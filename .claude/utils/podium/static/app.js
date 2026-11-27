@@ -257,8 +257,8 @@ function bar(c) {
     ${quickRow(c)}
     ${thumbs(c.session_id)}
     <div class="compose"><div class="ac" id="ac" hidden></div>
-    <textarea id="reply" placeholder="${busy ? "Ela está trabalhando: a mensagem entra na fila dela" : "Responder ou comandar (digite / para ver os comandos)"}">${esc(drafts.get(c.session_id) || "")}</textarea></div>
-    <div class="row"><button type="button" class="btn pri" data-act="send">Enviar</button><button type="button" class="btn" data-act="esc">Interromper</button>
+    <textarea id="reply" placeholder="${c.state === "waiting_question" ? "Ou escreva aqui a sua resposta: vai como Outra resposta" : busy ? "Ela está trabalhando: a mensagem entra na fila dela" : "Responder ou comandar (digite / para ver os comandos)"}">${esc(drafts.get(c.session_id) || "")}</textarea></div>
+    <div class="row"><button type="button" class="btn pri" data-act="send">${c.state === "waiting_question" ? "Enviar como resposta" : "Enviar"}</button><button type="button" class="btn" data-act="esc">Interromper</button>
     <button type="button" class="btn" data-act="tmux">${paneOpen ? "Fechar terminal" : "Ver terminal"}</button>
     <button type="button" class="btn" data-act="park">${c.parked ? "Voltar para a fila" : "Estacionar"}</button>
     ${c.state === "waiting_reply" && !(c.background || []).length ? `<button type="button" class="btn" data-act="restart" title="Fecha (/exit) e reabre na mesma conversa, para carregar hooks e configurações novas">${confirmEnd === "restart:" + c.session_id ? "Confirmar reiniciar" : "Reiniciar"}</button>` : ""}

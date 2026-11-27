@@ -106,6 +106,20 @@ class ActionsTest(unittest.TestCase):
         self.post("answer", {"option": "other", "text": "Laranja"})
         self.assertEqual(self.app.runner.calls, [("press", "lab", "4"), ("type", "lab", "Laranja")])
 
+    def test_typed_reply_during_question_becomes_other_answer(self):
+        # o maestro digitou na caixa e deu Enter com a pergunta aberta; antes a caixa recusava
+        self.put(session(st.WAITING_QUESTION, {"kind": "question", "tool_input": Q}))
+        self.post("reply", {"text": "o que o repo do onion tem a ver?"})
+        self.assertEqual(self.app.runner.calls, [("press", "lab", "4"), ("type", "lab", "o que o repo do onion tem a ver?")])
+        self.assertTrue(self.app.store.get_session(SID)["pending"]["answered"])
+
+    def test_typed_reply_during_permission_points_to_deny_and_instruct(self):
+        self.put(session(st.WAITING_PERMISSION, {"kind": "permission", "request_id": "r1"}))
+        with self.assertRaises(RunnerError) as cm:
+            self.post("reply", {"text": "não faça isso"})
+        self.assertIn("Negar e instruir", str(cm.exception))
+        self.assertEqual(self.app.runner.calls, [])
+
     def test_answer_rejects_bad_option_multi_and_readonly(self):
         self.put(session(st.WAITING_QUESTION, {"kind": "question", "tool_input": Q}))
         for bad in ({"option": 3}, {"option": -1}, {"option": "x"}, {"option": "other"}):

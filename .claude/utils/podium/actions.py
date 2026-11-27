@@ -78,9 +78,15 @@ def create(app, body: dict):
 def reply(app, sid: str, body: dict):
     s = _session(app, sid)
     slot = _writable(s)
-    if s["state"] in MENU_STATES:
-        raise RunnerError("A sessão está com um menu aberto (permissão ou pergunta). Responda o menu ou use Interromper.")
     text = str(body.get("text") or "")
+    # Pergunta aberta (AskUserQuestion): o texto digitado vira a "Outra resposta" (o maestro digitou e deu
+    # Enter, e a caixa recusava; medido em 2026-11-27). Pergunta com várias partes segue pelo terminal.
+    if s["state"] == st.WAITING_QUESTION and text.strip():
+        return answer(app, sid, {"option": "other", "text": text})
+    if s["state"] == st.WAITING_PERMISSION:
+        raise RunnerError("Ela está pedindo permissão. Para mandar esse texto, use Negar e instruir; ou Aprovar/Negar.")
+    if s["state"] in MENU_STATES:
+        raise RunnerError("A sessão está com um menu aberto. Responda o menu ou use Interromper.")
     app.runner.type_text(slot, text)
     first = text.strip().split()[0] if text.strip() else ""
     builtin = next((b for b in cmdmod.BUILTINS if first == "/" + b[0]), None)
