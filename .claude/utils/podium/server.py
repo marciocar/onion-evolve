@@ -28,6 +28,7 @@ import actions
 import commands as cmdmod
 import discovery
 import health as healthmod
+import procmem
 import quick as quickmod
 import state as st
 from ingest import Ingestor
@@ -130,6 +131,7 @@ class App:
         self._last_inotify = 0.0
         self._inotify = None
         self.health = None
+        self.mem: dict[str, dict] = {}
         self._stop = threading.Event()
         self._last_prune = 0.0
         self.loop_errors = 0
@@ -170,6 +172,23 @@ class App:
                     self.store.put_session(s)
                 gone.add(sid)
         return gone
+
+    def _session_memory(self, sessions: dict) -> dict:
+        """session_id → {gb, top}: a sessão inteira, com os filhos (testes, tsc)."""
+        try:
+            beacons = {f["pid"]: f["session_id"] for f in discovery.scan(self.repo)}
+            raw = procmem.sample(beacons)
+        except OSError:
+            return {}
+        out = {}
+        for sid, s in sessions.items():
+            if s.get("state") == st.ENDED:
+                continue
+            e = raw.get(sid) or (raw.get("slot:" + s["slot"]) if s.get("slot") else None)
+            if e:
+                out[sid] = {"gb": round(e["bytes"] / 2**30, 2), "source": e["source"],
+                            "top": {"comm": e["top"]["comm"], "gb": round(e["top"]["bytes"] / 2**30, 2)} if e["top"] else None}
+        return out
 
     def _discover(self, sessions: dict, now: float) -> set[str]:
         """Sessões abertas no terminal (sem hook): entram como só leitura; o estado vem do transcript."""
@@ -246,7 +265,8 @@ class App:
                     self._last_inotify = now
                     self._inotify = healthmod.inotify_instances(Path("/proc"), os.getuid())
                 self.health = healthmod.sample(inotify=self._inotify)
-                self._publish({"type": "health", "health": self.health})
+                self.mem = self._session_memory(sessions)
+                self._publish({"type": "health", "health": self.health, "mem": self.mem})
             except Exception:
                 self.loop_errors += 1
         if now - self._last_prune > PRUNE_EVERY_S:
@@ -311,6 +331,7 @@ class App:
             "repo": self.repo.name,
             "build": self.build_id(),
             "health": self.health,
+            "mem": self.mem,
             "queue": [c["session_id"] for c in waiting],
             "sessions": [cardmod.summary(c) for c in live + ended],
         }

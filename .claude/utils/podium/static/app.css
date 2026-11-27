@@ -64,6 +64,11 @@ body.rack-min .rack{padding:14px 8px;display:flex;flex-direction:column;align-it
 .strip .t{grid-column:1/-1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .strip .w{font-variant-numeric:tabular-nums;color:var(--mute);font-size:13px;white-space:nowrap}
 .strip.wait .w{color:var(--red);font-weight:600}
+.mem{font-size:11px;font-weight:600;padding:1px 6px;border-radius:999px;margin-right:6px;color:var(--mute);border:1px solid var(--line)}
+.mem.lv1{color:#b7791f;border-color:#b7791f}
+.mem.lv2{color:#fff;background:var(--red);border-color:var(--red)}
+.chip.memwarm{border-color:#b7791f}
+.chip.memhot{border-color:var(--red);color:var(--red)}
 .strip .bg{grid-column:1/-1;font-size:12px;color:var(--ok);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .strip .k.kind-pr{background:#1f6feb;color:#fff}
 .strip .k.kind-deploy{background:transparent;color:var(--ok);border:1px solid var(--ok)}

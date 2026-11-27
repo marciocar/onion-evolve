@@ -141,7 +141,7 @@ function strip(s) {
   const w = WAIT.includes(s.state) && !s.parked, act = activity(s), bg = bgLine(s.background);
   return `<button type="button" class="strip ${w ? "wait" : ""} ${s.session_id === sel ? "sel" : ""}" data-id="${esc(s.session_id)}">
     <span class="k ${w ? "" : "work"} kind-${esc((s.wait_kind || {}).key || "")}">${esc(kindLabel(s))}</span>
-    <span class="w">${s.state === "ended" ? "" : ago(s.state_since)}</span>
+    <span class="w">${memBadge(s.session_id)}${s.state === "ended" ? "" : ago(s.state_since)}</span>
     <span class="t">${esc(s.title || "(sem título)")}${s.readonly ? '<span class="ro">só leitura</span>' : ""}</span>
     <span class="s ${act.startsWith("Pode") ? "stale" : ""}">${esc(act || plain(s.where) || s.branch || "")}</span>
     ${bg ? `<span class="bg">${esc(bg)}</span>` : ""}</button>`;
@@ -300,7 +300,7 @@ function renderCard() {
     <span class="st ${w ? "" : "work"}">${c.state === "waiting_reply" && c.wait_kind && c.wait_kind.key !== "reply" ? "espera você: " + esc(c.wait_kind.label.toLowerCase()) : (STATE[c.state] || esc(c.state))}${c.state === "ended" ? (c.ended_reason ? " (" + esc(c.ended_reason) + ")" : "") : since(c.state_since)}</span>
     ${c.slot ? `<span class="chip"><i>tmux</i> ${esc(c.slot)}</span>` : ""}${c.readonly ? '<span class="ro">aberta fora do Pódio: só leitura</span>' : ""}
     ${c.parked ? `<span class="chip"><i>estacionada</i> ${ago(c.parked_at)}</span>` : ""}</div>
-    <div class="chips">${chips(c)}</div>
+    <div class="chips">${memChip(c.session_id)}${chips(c)}</div>
     <div class="grid">
       ${c.first_prompt ? `<details class="box orig"><summary>Pedido original</summary><div class="md">${md(c.first_prompt.text)}</div></details>` : ""}
       ${recap ? `<div class="box where"><h3>Onde estamos</h3><div class="md">${md(recap)}</div><div class="src">recap do Claude Code${c.recap ? ", " + ago(c.recap.ts) + " atrás" : ""}</div></div>` : ""}
@@ -672,7 +672,14 @@ function checkBuild(build) {
   notice("O Pódio foi atualizado. Recarregue a página quando terminar de escrever (F5).", 15000);
 }
 // --- saúde da máquina -----------------------------------------------------------------------------
-let lastHealthLevel = 0;
+let lastHealthLevel = 0, memBySid = {};
+const MEM_WARN = 2, MEM_CRIT = 3.5;
+const gbText = g => (g >= 10 ? Math.round(g) : g.toFixed(1)).toString().replace(".", ",") + " GB";
+function memBadge(sid) {
+  const m = memBySid[sid]; if (!m) return "";
+  const lv = m.gb >= MEM_CRIT ? 2 : m.gb >= MEM_WARN ? 1 : 0;
+  return `<span class="mem lv${lv}" title="Memória da sessão com os processos dela${m.top ? `; o maior: ${esc(m.top.comm)} ${gbText(m.top.gb)}` : ""}">${gbText(m.gb)}</span>`;
+}
 function renderHealth(h) {
   const el = $("health"); if (!h) { el.hidden = true; return; }
   const parts = [];
@@ -692,8 +699,14 @@ function renderHealth(h) {
   if (h.level === 2 && lastHealthLevel < 2) notice("Máquina no aperto: " + why.join("; ") + ". Considere estacionar ou encerrar sessões pesadas.", 15000);
   lastHealthLevel = h.level;
 }
+function memChip(sid) {
+  const m = memBySid[sid];
+  if (!m) return '<span id="memchip"></span>';
+  return `<span id="memchip" class="chip ${m.gb >= MEM_CRIT ? "memhot" : m.gb >= MEM_WARN ? "memwarm" : ""}"><i>memória</i> ${gbText(m.gb)}${m.top ? ` · maior: ${esc(m.top.comm)} ${gbText(m.top.gb)}` : ""}</span>`;
+}
 function applySnapshot(snap) {
   checkBuild(snap.build);
+  memBySid = snap.mem || {};
   renderHealth(snap.health);
   sessions.clear(); for (const s of snap.sessions) sessions.set(s.session_id, s);
   $("repo").textContent = "· " + snap.repo;
@@ -728,7 +741,10 @@ function connect() {
     renderRack();
     if (s.session_id === sel) loadCard(sel);
   });
-  es.addEventListener("health", ev => renderHealth(JSON.parse(ev.data).health));
+  es.addEventListener("health", ev => {
+    const d = JSON.parse(ev.data); renderHealth(d.health);
+    if (d.mem) { memBySid = d.mem; renderRack(); const chip = $("memchip"); if (chip && sel) chip.outerHTML = memChip(sel); }
+  });
   es.onerror = () => { $("live").textContent = "reconectando…"; $("live").className = "live off"; };
 }
 api("/api/commands").then(r => { commands = r.commands || []; }).catch(() => {});
