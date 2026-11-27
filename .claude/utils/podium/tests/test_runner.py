@@ -51,6 +51,11 @@ class RunnerRealTmuxTest(unittest.TestCase):
     def tearDown(self):
         subprocess.run(["tmux", "-L", self.socket, "kill-server"], capture_output=True)
         os.environ.pop("FAKE_OUT", None)
+        # O falso claude pode estar subindo e gravando na pasta: espera ele morrer antes de apagá-la
+        # (corrida achada em 1 de 8 rodadas: "Directory not empty").
+        end = time.time() + 5
+        while time.time() < end and subprocess.run(["pgrep", "-f", str(self.fake)], capture_output=True).returncode == 0:
+            time.sleep(0.05)
         self.tmp.cleanup()
 
     def keys(self, wait_for=b"", timeout=5):

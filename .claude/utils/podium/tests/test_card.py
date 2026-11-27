@@ -151,6 +151,19 @@ class CardTest(unittest.TestCase):
         c = card.build({"session_id": "s", "slot": "outra", "state": "working", "cwd": str(self.repo)}, None, self.repo)
         self.assertEqual(c["git"]["branch"], "master", "sem worktree do slot, cai no cwd")
 
+    def test_mid_turn_does_not_show_previous_answer_as_current(self):
+        p = Path(self.tmp.name) / "turno.jsonl"
+        rows = [{"type": "user", "timestamp": "2026-11-27T10:00:01Z", "message": {"content": "a"}},
+                {"type": "assistant", "timestamp": "2026-11-27T10:00:02Z", "message": {"content": [{"type": "text", "text": "resposta a"}]}},
+                {"type": "user", "timestamp": "2026-11-27T10:00:03Z", "message": {"content": "b"}}]
+        p.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        r = TranscriptReader(p); r.refresh()
+        c = card.build({"session_id": "s", "state": "working", "last_assistant_message": "resposta a"}, r.digest, None)
+        self.assertIsNone(c["where"], "a mensagem do Stop é do turno anterior")
+        self.assertIsNone(c["last_answer"])
+        self.assertEqual(c["prev_turn"]["answer"]["text"], "resposta a")
+        self.assertEqual(c["last_prompt"]["text"], "b")
+
     def test_card_without_transcript_uses_stop_message(self):
         c = card.build({"session_id": "s", "state": "waiting_reply", "last_assistant_message": "oi"}, None, None)
         self.assertEqual(c["where"], {"source": "stop_hook", "text": "oi"})

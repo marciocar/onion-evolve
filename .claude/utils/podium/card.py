@@ -32,7 +32,8 @@ def build(session: dict, digest: Digest | None, repo: Path | None, now: float | 
         where = {"source": "recap", "text": d.recap["text"]}
     elif d.last_answer:
         where = {"source": "last_answer", "text": d.last_answer["text"]}
-    elif session.get("last_assistant_message"):
+    elif session.get("last_assistant_message") and d.last_prompt is None:
+        # Só sem transcript: com um pedido novo em andamento, a mensagem do Stop é do turno ANTERIOR.
         where = {"source": "stop_hook", "text": session["last_assistant_message"]}
     since = session.get("state_since")
     return {
@@ -46,12 +47,17 @@ def build(session: dict, digest: Digest | None, repo: Path | None, now: float | 
         "pending": session.get("pending"),
         "ended_reason": session.get("ended_reason"),
         "pending_reply_ts": session.get("pending_reply_ts"),
+        "current_tool": session.get("current_tool"),
+        "last_event_ts": session.get("last_event_ts"),
+        "parked": bool(session.get("parked")),
+        "parked_at": session.get("parked_at"),
         "title": d.title or (wl or {}).get("title") or _clip((_prompt(d.first_prompt) or {}).get("text"), 80),
         "where": where,
         "recap": {"text": d.recap["text"], "ts": d.recap["ts"], "fresh": fresh} if d.recap else None,
         "first_prompt": _prompt(d.first_prompt),
         "last_prompt": _prompt(d.last_prompt),
         "last_answer": d.last_answer,
+        "prev_turn": {"prompt": _prompt(d.prev_prompt), "answer": d.prev_answer} if d.prev_prompt else None,
         "turn": {"tools": d.turn_tools, "files": d.turn_files, "commands": d.turn_commands},
         "todos": d.todos,
         "worklog": wl,
@@ -67,7 +73,8 @@ def summary(card: dict) -> dict:
     """Versão curta para a lista da fila."""
     where = (card.get("where") or {}).get("text")
     return {k: card.get(k) for k in ("session_id", "slot", "readonly", "state", "state_since", "waiting_s",
-                                      "title", "ended_reason", "pending_reply_ts")} | {
+                                      "title", "ended_reason", "pending_reply_ts", "current_tool",
+                                      "last_event_ts", "parked")} | {
         "pending_kind": (card.get("pending") or {}).get("kind"),
         "where": _clip(where, 240),
         "branch": (card.get("git") or {}).get("branch"),

@@ -1,5 +1,8 @@
 // Pódio — página. Tudo o que vem da API é dado não confiável (R15.2): vai para o DOM escapado.
 "use strict";
+// Erro de JS aparece na faixa de aviso: a página nunca fica parada em silêncio.
+window.addEventListener("error", e => { const f = document.getElementById("fatal"); if (f) { f.textContent = "Erro na página: " + e.message + " (linha " + e.lineno + ")"; f.hidden = false; } });
+window.addEventListener("unhandledrejection", e => { const f = document.getElementById("fatal"); if (f) { f.textContent = "Erro na página: " + (e.reason && e.reason.message || e.reason); f.hidden = false; } });
 {
 const WAIT = ["waiting_reply", "waiting_permission", "waiting_question"];
 const KIND = {waiting_reply: "Resposta", waiting_permission: "Permissão", waiting_question: "Escolha",
@@ -12,7 +15,8 @@ const safeUrl = u => /^https?:\/\//i.test(String(u || "")) ? String(u) : "#";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
 // --- token: vem no fragmento (#t=…), fica só nesta aba e sai da barra de endereço -------------------
-let token = "", wanted = null;
+let token = "", wanted = null, snapshotOnly = /(?:^#|&)retrato=1/.test(location.hash), autoHist = /(?:^#|&)hist=1/.test(location.hash);
+const autotesteHash = location.hash;  // lido antes de o fragmento (com o token) sair da barra
 try {
   const ws = location.hash.match(/(?:^#|&)s=([\w-]+)/); if (ws) wanted = ws[1];
   const m = location.hash.match(/(?:^#|&)t=([\w-]+)/);
@@ -25,12 +29,24 @@ const cards = new Map();      // id → cartão completo
 const drafts = new Map();     // id → rascunho da resposta
 const attachments = new Map(); // id → [{path, url, name}] imagens coladas, ainda não enviadas
 const MAX_IMG = 10 * 1024 * 1024;
+const optimistic = new Map(); // id → {text, ts}: o pedido aparece na hora, antes de a sessão confirmar
+const OPTIMISTIC_MS = 20000;
+let forceStick = false;
+const norm = s => String(s || "").replace(/\s+/g, " ").trim();
 let sel = null, commands = [], acItems = [], acIdx = 0, cardReq = 0, pendingSlot = null, confirmEnd = null, paneOpen = false;
-const DELIVERY_WAIT_S = 10;
+const DELIVERY_WAIT_S = 10, STALE_S = 600;
+let quickItems = [], quickEdit = false, notifyOn = false, blinkTimer = null;
+const histCache = new Map(), histOpen = new Set(), histTurnOpen = new Set();
+try { notifyOn = localStorage.getItem("podium-notify") === "1" && "Notification" in window && Notification.permission === "granted"; } catch (e) { /* sem localStorage */ }
 
 function fatal(msg) { const f = $("fatal"); f.textContent = msg; f.hidden = false; }
 async function api(path, opts = {}) {
-  const r = await fetch(path, {...opts, headers: {"X-Podium-Token": token, "Content-Type": "application/json", ...(opts.headers || {})}});
+  // Teto de 10 s: nada fica "carregando" para sempre (medido: um fetch pendurado no Chrome do Windows).
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 10000);
+  let r;
+  try { r = await fetch(path, {...opts, signal: ctl.signal, headers: {"X-Podium-Token": token, "Content-Type": "application/json", ...(opts.headers || {})}}); }
+  catch (e) { throw new Error(e.name === "AbortError" ? "O servidor do Pódio não respondeu em 10 s." : "Sem conexão com o servidor do Pódio."); }
+  finally { clearTimeout(timer); }
   let body = null;
   try { body = await r.json(); } catch (e) { /* corpo vazio */ }
   if (r.status === 401) fatal("Token inválido ou ausente. Abra o Pódio pelo link que o servidor mostrou (ou pelo atalho).");
@@ -83,31 +99,40 @@ function since(ts) { const a = ago(ts); return !a ? "" : a === "agora" ? " agora
 function groups() {
   const all = [...sessions.values()];
   return {
-    wait: all.filter(s => WAIT.includes(s.state)).sort((a, b) => (a.state_since || 0) - (b.state_since || 0)),
-    work: all.filter(s => s.state === "working" || s.state === "starting").sort((a, b) => (b.state_since || 0) - (a.state_since || 0)),
+    wait: all.filter(s => WAIT.includes(s.state) && !s.parked).sort((a, b) => (a.state_since || 0) - (b.state_since || 0)),
+    parked: all.filter(s => s.parked && s.state !== "ended").sort((a, b) => (a.state_since || 0) - (b.state_since || 0)),
+    work: all.filter(s => (s.state === "working" || s.state === "starting") && !s.parked).sort((a, b) => (b.state_since || 0) - (a.state_since || 0)),
     ended: all.filter(s => s.state === "ended").sort((a, b) => (b.state_since || 0) - (a.state_since || 0)),
   };
 }
 const plain = s => String(s || "").replace(/```[^`]*```/g, " ").replace(/^\s*(?:[-*]|\d+[.)]|#{1,6})\s+/gm, "")
   .replace(/\*\*|__|`/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim();
+function activity(s) {
+  if (s.state !== "working" && s.state !== "starting") return "";
+  const t = s.current_tool, idle = s.last_event_ts && Date.now() / 1000 - s.last_event_ts > STALE_S;
+  const when = ago(t && t.since);
+  const now = t && t.name ? `${t.name} ${!when || when === "agora" ? "agora" : "há " + when}${t.summary ? ": " + t.summary : ""}` : "";
+  return (idle ? "Pode estar parada? Sem sinal há " + ago(s.last_event_ts) + (now ? " · " : "") : "") + now;
+}
 function strip(s) {
-  const w = WAIT.includes(s.state);
+  const w = WAIT.includes(s.state) && !s.parked, act = activity(s);
   return `<button type="button" class="strip ${w ? "wait" : ""} ${s.session_id === sel ? "sel" : ""}" data-id="${esc(s.session_id)}">
     <span class="k ${w ? "" : "work"}">${KIND[s.state] || esc(s.state)}</span>
     <span class="t">${esc(s.title || "(sem título)")}${s.readonly ? '<span class="ro">só leitura</span>' : ""}</span>
     <span class="w">${s.state === "ended" ? "" : ago(s.state_since)}</span>
-    <span class="s">${esc(plain(s.where) || s.branch || "")}</span></button>`;
+    <span class="s ${act.startsWith("Pode") ? "stale" : ""}">${esc(act || plain(s.where) || s.branch || "")}</span></button>`;
 }
 function renderRack() {
   const g = groups();
   $("rack").innerHTML = (sessions.size ? "" : '<p class="note">Nenhuma sessão ainda.</p>') +
     `<h2>Esperando você · ${g.wait.length}</h2>${g.wait.map(strip).join("") || '<p class="note">Ninguém esperando.</p>'}
      <h2>Trabalhando · ${g.work.length}</h2>${g.work.map(strip).join("")}
+     ${g.parked.length ? `<h2>Estacionadas · ${g.parked.length}</h2>${g.parked.map(strip).join("")}` : ""}
      ${g.ended.length ? `<h2>Encerradas</h2>${g.ended.map(strip).join("")}` : ""}
-     <p class="note">Alt+↓ próxima da fila · Ctrl+Enter envia · / lista os comandos</p>`;
+     <p class="note">Enter envia · Shift+Enter quebra a linha · Ctrl+Shift+Enter envia e vai para a próxima · Alt+↓ próxima da fila · / lista os comandos</p>`;
   $("nq").textContent = g.wait.length;
   $("nw").textContent = g.work.length;
-  document.title = (g.wait.length ? `(${g.wait.length}) ` : "") + "Pódio" + ($("repo").textContent ? " " + $("repo").textContent : "");
+  if (!blinkTimer) document.title = titleBase();
 }
 
 // --- cartão --------------------------------------------------------------------------------------
@@ -157,50 +182,80 @@ function turnBox(c) {
 }
 function bar(c) {
   if (c.state === "ended") return `<div class="row"><button type="button" class="btn pri" data-act="reopen" ${c.slot ? "" : "disabled"}>Reabrir sessão</button><span id="toast" class="toast"></span><span class="hint">claude --resume num tmux novo</span></div>`;
-  if (c.readonly) return `<p class="note">Sessão aberta fora do Pódio: dá para acompanhar, mas não responder por aqui. Para isso, encerre-a e reabra pelo Pódio.</p>`;
+  if (c.readonly) return `<p class="note">Sessão aberta fora do Pódio: dá para acompanhar, mas não responder por aqui. Para isso, encerre-a e reabra pelo Pódio.</p>
+    <div class="row"><button type="button" class="btn" data-act="park">${c.parked ? "Voltar para a fila" : "Estacionar"}</button><span id="toast" class="toast"></span></div>`;
   const busy = c.state === "working" || c.state === "starting";
   const late = c.pending_reply_ts && Date.now() / 1000 - c.pending_reply_ts > DELIVERY_WAIT_S;
   return `${c.pending_reply_ts ? `<p class="${late ? "warn" : "note"}">${late ? "A sessão ainda não confirmou a sua última mensagem. Veja o terminal: ela pode estar num menu." : "Mensagem enviada; esperando a sessão confirmar…"}</p>` : ""}
+    ${quickRow(c)}
     ${thumbs(c.session_id)}
     <div class="compose"><div class="ac" id="ac" hidden></div>
     <textarea id="reply" placeholder="${busy ? "Ela está trabalhando: a mensagem entra na fila dela" : "Responder ou comandar (digite / para ver os comandos)"}">${esc(drafts.get(c.session_id) || "")}</textarea></div>
     <div class="row"><button type="button" class="btn pri" data-act="send">Enviar</button><button type="button" class="btn" data-act="esc">Interromper</button>
     <button type="button" class="btn" data-act="tmux">${paneOpen ? "Fechar terminal" : "Ver terminal"}</button>
+    <button type="button" class="btn" data-act="park">${c.parked ? "Voltar para a fila" : "Estacionar"}</button>
     <button type="button" class="btn" data-act="end">${confirmEnd === c.session_id ? "Confirmar encerrar" : "Encerrar"}</button>
-    <span id="toast" class="toast"></span><span class="hint">Ctrl+Enter envia</span></div>
+    <span id="toast" class="toast"></span><span class="hint">Enter envia · Shift+Enter quebra a linha</span></div>
     <div id="pane" ${paneOpen ? "" : "hidden"}></div>`;
 }
-let renderedSel = null;
+let renderedSel = null, renders = 0;
+let pointerHeld = false, renderPending = false, newFormOpen = false;
 function renderCard() {
+  // Com o formulário de "Nova sessão" aberto, o cartão é dele. No meio de um clique, adia: redesenhar
+  // entre o pointerdown e o pointerup troca o botão e o clique se perde (revisão do maestro).
+  if (newFormOpen) return;
+  if (pointerHeld) { renderPending = true; return; }
+  renders++;
+  if (snapshotOnly) $("live").textContent = "retrato · " + renders + " desenhos";
   const el = $("card");
   if (!sel) { el.innerHTML = `<div class="empty">${sessions.size ? "Escolha uma sessão na fila." : "Nenhuma sessão ainda. Use <b>Nova sessão</b> ou abra uma sessão do Claude Code neste repositório."}</div>`; return; }
   const c = cards.get(sel), s = sessions.get(sel);
   if (!c) { el.innerHTML = `<div class="empty">Carregando ${esc((s || {}).title || "")}…</div>`; return; }
   const w = WAIT.includes(c.state), where = c.where || {};
-  const keepFocus = document.activeElement && document.activeElement.id === "reply";
-  const caret = keepFocus ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  // Todo campo editável do cartão sobrevive ao redesenho: valor, foco e cursor (o ✎ perdia o texto).
+  const sameSession = renderedSel === sel;
+  const fields = {};
+  if (sameSession) el.querySelectorAll("input[id], textarea[id]").forEach(f => { fields[f.id] = f.type === "checkbox" ? f.checked : f.value; });
+  const act = document.activeElement, focusId = sameSession && act && act.id && el.contains(act) ? act.id : null;
+  const caret = focusId && typeof act.selectionStart === "number" ? [act.selectionStart, act.selectionEnd] : null;
   // Acompanha o fim como num chat: rola sozinho ao abrir e quando chega resposta, a menos que o
   // maestro tenha subido para ler algo.
   const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-  const stick = renderedSel !== sel || nearBottom;
+  const stick = renderedSel !== sel || nearBottom || forceStick;
+  forceStick = false;
   const recap = where.source === "recap" ? where.text : null;
-  const answer = (c.last_answer && c.last_answer.text) || (where.source !== "recap" ? where.text : null);
+  // Ordem de chat: turno anterior em cima, o pedido atual embaixo e, abaixo dele, a resposta ou o
+  // "trabalhando". Enquanto a sessão não confirma o pedido enviado, ele já aparece ("enviando…").
+  let lastPrompt = c.last_prompt, prev = c.prev_turn, sending = false;
+  let answer = (c.last_answer && c.last_answer.text) || (where.source === "stop_hook" ? where.text : null);
+  let working = c.state === "working" || c.state === "starting";
+  const opt = optimistic.get(c.session_id);
+  if (opt) {
+    if ((c.last_prompt && norm(c.last_prompt.text) === norm(opt.text)) || Date.now() - opt.ts > OPTIMISTIC_MS) optimistic.delete(c.session_id);
+    else { prev = c.last_prompt ? {prompt: c.last_prompt, answer: c.last_answer} : prev; lastPrompt = {text: opt.text}; answer = null; working = true; sending = true; }
+  }
   el.innerHTML = `<div class="head"><button type="button" class="btn back" id="back">← Sessões</button><h2>${esc(c.title || "(sem título)")}</h2>
     <span class="st ${w ? "" : "work"}">${STATE[c.state] || esc(c.state)}${c.state === "ended" ? (c.ended_reason ? " (" + esc(c.ended_reason) + ")" : "") : since(c.state_since)}</span>
-    ${c.slot ? `<span class="chip"><i>tmux</i> ${esc(c.slot)}</span>` : ""}${c.readonly ? '<span class="ro">aberta fora do Pódio: só leitura</span>' : ""}</div>
+    ${c.slot ? `<span class="chip"><i>tmux</i> ${esc(c.slot)}</span>` : ""}${c.readonly ? '<span class="ro">aberta fora do Pódio: só leitura</span>' : ""}
+    ${c.parked ? `<span class="chip"><i>estacionada</i> ${ago(c.parked_at)}</span>` : ""}</div>
     <div class="chips">${chips(c)}</div>
     <div class="grid">
       ${c.first_prompt ? `<details class="box orig"><summary>Pedido original</summary><div class="md">${md(c.first_prompt.text)}</div></details>` : ""}
       ${recap ? `<div class="box where"><h3>Onde estamos</h3><div class="md">${md(recap)}</div><div class="src">recap do Claude Code${c.recap ? ", " + ago(c.recap.ts) + " atrás" : ""}</div></div>` : ""}
-      <div class="box"><h3>Seu último pedido</h3><div class="md">${md((c.last_prompt || {}).text || "—")}</div></div>
+      ${c.state !== "starting" ? `<details class="box hist" data-hist="${esc(c.session_id)}" ${histOpen.has(c.session_id) ? "open" : ""}><summary>Turnos mais antigos</summary>${histHtml(c.session_id)}</details>` : ""}
+      ${prev && prev.prompt ? `<div class="box prevturn"><h3>Turno anterior</h3><div class="pq">${esc(plain(prev.prompt.text).slice(0, 280))}${plain(prev.prompt.text).length > 280 ? "…" : ""}</div>
+        ${prev.answer ? `<div class="md">${md(prev.answer.text)}</div>` : '<p class="note">(sem resposta de texto)</p>'}</div>` : ""}
+      <div class="box"><h3>Seu último pedido${sending ? ' <span class="sending">enviando…</span>' : ""}</h3><div class="md">${md((lastPrompt || {}).text || "—")}</div></div>
       ${turnBox(c)}
-      <div class="box answer"><h3>${c.state === "working" || c.state === "starting" ? "Última resposta (a sessão segue trabalhando)" : "Resposta"}</h3>
-        ${answer ? `<div class="md">${md(answer)}</div>` : '<p class="note">Ainda sem resposta neste turno.</p>'}</div>
+      ${working && !answer ? `<div class="box working"><span class="spin" aria-hidden="true"></span><div><b>Trabalhando…</b>
+        <div class="note">${esc(activity({...c, state: "working"}) || (sending ? "Entregando o seu pedido" : "Pensando"))}</div></div></div>` : ""}
+      ${answer ? `<div class="box answer"><h3>${working ? "Resposta parcial (a sessão segue trabalhando)" : "Resposta"}</h3><div class="md">${md(answer)}</div></div>` : ""}
       ${askBox(c)}
     </div>
     <div class="bar">${bar(c)}</div>`;
   renderedSel = sel;
-  if (keepFocus && $("reply")) { $("reply").focus(); $("reply").setSelectionRange(caret[0], caret[1]); }
+  for (const [id, v] of Object.entries(fields)) { const f = $(id); if (f && el.contains(f)) { if (f.type === "checkbox") f.checked = v; else f.value = v; } }
+  if (focusId && $(focusId)) { const f = $(focusId); f.focus(); if (caret) { try { f.setSelectionRange(caret[0], caret[1]); } catch (e) { /* campo sem seleção */ } } }
   if (stick) el.scrollTop = el.scrollHeight;
   if (paneOpen) loadPane();
 }
@@ -218,10 +273,15 @@ async function loadPane() {
 async function loadCard(id) {
   const req = ++cardReq;
   try { const c = await api("/api/sessions/" + encodeURIComponent(id)); if (req === cardReq || id !== sel) cards.set(id, c); }
-  catch (e) { /* a sessão pode ter saído; o retrato seguinte corrige */ }
+  catch (e) {
+    if (id === sel && !cards.get(id)) {
+      $("card").innerHTML = `<div class="empty"><p>${esc(e.message)}</p><button type="button" class="btn" data-retry="${esc(id)}">Tentar de novo</button></div>`;
+      return;
+    }
+  }
   if (id === sel) renderCard();
 }
-function select(id) { if (id !== sel) { paneOpen = false; confirmEnd = null; } sel = id; document.body.classList.add("open"); renderRack(); renderCard(); loadCard(id); }
+function select(id) { newFormOpen = false; if (id !== sel) { paneOpen = false; confirmEnd = null; } sel = id; document.body.classList.add("open"); renderRack(); renderCard(); loadCard(id); }
 
 // --- imagens coladas ----------------------------------------------------------------------------
 function thumbs(sid) {
@@ -267,21 +327,93 @@ async function act(path, body, okMsg) {
   try { await api(path, {method: "POST", body: JSON.stringify(body || {})}); toast(okMsg); return true; }
   catch (e) { toast(e.message, true); return false; }
 }
+async function sendText(c, text, fromBox) {
+  const base = "/api/sessions/" + encodeURIComponent(c.session_id), busy = c.state === "working" || c.state === "starting";
+  try {
+    const r = await api(base + "/reply", {method: "POST", body: JSON.stringify({text})});
+    if (!r.local) { optimistic.set(c.session_id, {text, ts: Date.now()}); forceStick = true; setTimeout(() => { if (sel === c.session_id) renderCard(); }, OPTIMISTIC_MS + 500); }
+    if (fromBox) { drafts.delete(c.session_id); const b = $("reply"); if (b) b.value = ""; clearImages(c.session_id); }
+    renderCard();
+    toast(r.menu ? "Esse comando abre um painel no terminal: use Ver terminal, e Interromper (Esc) para fechar"
+          : r.local ? "Comando do Claude Code executado no terminal" : busy ? "Entrou na fila da sessão" : "Enviado");
+    setTimeout(() => { if (sel === c.session_id) loadCard(sel); }, (DELIVERY_WAIT_S + 1) * 1000);
+    return true;
+  } catch (e) { toast(e.message, true); return false; }
+}
+function nextInQueue(after) {
+  const q = groups().wait.filter(s => s.session_id !== after);
+  if (q.length) select(q[0].session_id); else notice("Enviado. A fila está vazia: ninguém mais esperando você.");
+}
+function quickRow(c) {
+  if (quickEdit) return `<div class="quick edit"><label for="quicktext">Respostas rápidas (uma por linha, até 12)</label>
+    <textarea id="quicktext" rows="5">${esc(quickItems.join("\n"))}</textarea>
+    <div class="row"><button type="button" class="btn pri" data-act="quicksave">Salvar</button><button type="button" class="btn" data-act="quickedit">Cancelar</button></div></div>`;
+  const on = c.state === "waiting_reply";
+  return `<div class="quick">${quickItems.map(q => `<button type="button" class="qbtn" data-act="quick" data-text="${esc(q)}" ${on ? "" : "disabled"} title="${on ? "Envia direto" : "Ativo quando a sessão espera a sua resposta"}">${esc(q)}</button>`).join("")}
+    <button type="button" class="qbtn edit" data-act="quickedit" title="Editar respostas rápidas">✎</button></div>`;
+}
+function histHtml(sid) {
+  const h = histCache.get(sid);
+  if (!histOpen.has(sid)) return "";
+  if (!h) return '<p class="note">Carregando…</p>';
+  const past = h.slice(0, -2);  // o turno anterior e o atual já aparecem abaixo
+  if (!past.length) return '<p class="note">Nenhum turno mais antigo nesta sessão.</p>';
+  // Uma linha por turno (quando e o começo do pedido); o clique abre a resposta daquele turno.
+  return `<div class="histlist">${past.map((t, i) => {
+    const key = sid + ":" + (t.prompt_ts || i);
+    const snippet = plain(t.prompt).slice(0, 140) + (plain(t.prompt).length > 140 ? "…" : "");
+    return `<details class="turnh" data-turn="${esc(key)}" ${histTurnOpen.has(key) ? "open" : ""}><summary><span class="when">${t.prompt_ts ? "há " + (ago(t.prompt_ts) || "instantes") : ""}</span><span class="hp">${esc(snippet)}</span></summary>
+      <div class="hbody">${plain(t.prompt).length > 140 ? `<div class="pq">${md(t.prompt)}</div>` : ""}<div class="md">${t.answer ? md(t.answer) : '<p class="note">(sem resposta de texto)</p>'}</div></div></details>`;
+  }).join("")}</div>`;
+}
+async function loadHistory(sid) {
+  try { const r = await api("/api/sessions/" + encodeURIComponent(sid) + "/history"); histCache.set(sid, r.turns || []); }
+  catch (e) { histCache.set(sid, []); }
+  if (sid === sel) { const keep = $("card").scrollTop; renderCard(); $("card").scrollTop = keep; }
+}
+
+// --- avisos ---------------------------------------------------------------------------------------
+const attentive = () => document.visibilityState === "visible" && document.hasFocus();
+function notifyEnter(s) {
+  if (s.parked || attentive()) return;
+  startBlink();  // o título pisca mesmo com as notificações desligadas ou bloqueadas
+  if (!notifyOn) return;
+  try {
+    const n = new Notification("Pódio: " + (s.title || "sessão"), {body: (KIND[s.state] || "") + " · " + plain(s.where || "").slice(0, 140),
+                                                                    tag: s.session_id, renotify: true});
+    n.onclick = () => { window.focus(); select(s.session_id); n.close(); };
+  } catch (e) { /* navegador sem suporte */ }
+}
+function testNotification() {
+  if (!("Notification" in window)) { notice("Este navegador não tem notificações."); return; }
+  if (Notification.permission !== "granted") { notice("Ative os avisos primeiro (botão Ativar avisos)."); return; }
+  try { new Notification("Pódio: aviso de teste", {body: "Se você está vendo isto, os avisos chegam até você.", tag: "podium-teste", renotify: true}); }
+  catch (e) { notice("O navegador recusou a notificação: " + e.message); return; }
+  notice("Aviso de teste enviado. Se não apareceu, confira o Não perturbe do Windows e se o Chrome pode notificar (Configurações > Sistema > Notificações).", 9000);
+}
+function startBlink() {
+  if (blinkTimer || attentive()) return;
+  let on = false;
+  blinkTimer = setInterval(() => { on = !on; document.title = (on ? "● " : "") + titleBase(); }, 1000);
+}
+function stopBlink() { if (blinkTimer) { clearInterval(blinkTimer); blinkTimer = null; } document.title = titleBase(); }
+function titleBase() { const n = groups().wait.length; return (n ? `(${n}) ` : "") + "Pódio" + ($("repo").textContent ? " " + $("repo").textContent : ""); }
+function renderNotifyBtn() {
+  const b = $("notifybtn"); if (!b) return;
+  if (!("Notification" in window)) { b.hidden = true; return; }
+  b.textContent = notifyOn ? "Avisos ligados" : "Ativar avisos";
+  b.classList.toggle("on", notifyOn);
+}
+document.addEventListener("visibilitychange", () => { if (attentive()) stopBlink(); });
+window.addEventListener("focus", stopBlink);
+
 async function onAction(kind, el) {
   const c = cards.get(sel); if (!c) return;
   const base = "/api/sessions/" + encodeURIComponent(c.session_id), box = $("reply");
-  if (kind === "send") {
+  if (kind === "send" || kind === "sendnext") {
     const typed = box.value.trim();
     if (!typed && !(attachments.get(c.session_id) || []).length) { box.focus(); return; }
-    const text = withImages(c.session_id, typed);
-    const busy = c.state === "working" || c.state === "starting";
-    try {
-      const r = await api(base + "/reply", {method: "POST", body: JSON.stringify({text})});
-      drafts.delete(c.session_id); box.value = ""; clearImages(c.session_id); renderCard();
-      toast(r.menu ? "Esse comando abre um painel no terminal: use Ver terminal, e Interromper (Esc) para fechar"
-            : r.local ? "Comando do Claude Code executado no terminal" : busy ? "Entrou na fila da sessão" : "Enviado");
-      setTimeout(() => { if (sel === c.session_id) loadCard(sel); }, (DELIVERY_WAIT_S + 1) * 1000);
-    } catch (e) { toast(e.message, true); }
+    if (await sendText(c, withImages(c.session_id, typed), true) && kind === "sendnext") nextInQueue(c.session_id);
   }
   if (kind === "end") {
     if (confirmEnd !== c.session_id) { confirmEnd = c.session_id; renderCard(); setTimeout(() => { if (confirmEnd === c.session_id) { confirmEnd = null; renderCard(); } }, 5000); return; }
@@ -292,6 +424,14 @@ async function onAction(kind, el) {
     confirmEnd = null; act(base + "/end", {kill: true}, "tmux encerrado");
   }
   if (kind === "panerefresh") loadPane();
+  if (kind === "park") act(base + "/park", {parked: !c.parked}, c.parked ? "De volta à fila" : "Estacionada: fora da fila até você interagir");
+  if (kind === "quick") sendText(c, el.dataset.text, false);
+  if (kind === "quickedit") { quickEdit = !quickEdit; renderCard(); }
+  if (kind === "quicksave") {
+    const items = ($("quicktext").value || "").split("\n").map(x => x.trim()).filter(Boolean);
+    try { const r = await api("/api/quick", {method: "POST", body: JSON.stringify({items})}); quickItems = r.items; quickEdit = false; renderCard(); toast("Respostas rápidas salvas"); }
+    catch (e) { toast(e.message, true); }
+  }
   if (kind === "esc") act(base + "/interrupt", {}, "Esc enviado");
   if (kind === "allow") act(base + "/permission", {decision: "allow"}, "Aprovado");
   if (kind === "deny") act(base + "/permission", {decision: "deny"}, "Negado");
@@ -311,6 +451,20 @@ async function onAction(kind, el) {
     }
     act(base + "/answer", {question: +el.dataset.q, option: +el.dataset.opt}, "Resposta enviada");
   }
+}
+
+// --- teclas da caixa de resposta (função pura; testada em node) --------------------------------
+// Enter envia; Shift+Enter quebra a linha; Ctrl/⌘+Enter também envia; Ctrl/⌘+Shift+Enter envia e vai
+// para a próxima. Com a lista de comandos aberta, Enter e Tab escolhem o comando. Durante a composição
+// de acento (IME), nada é interceptado.
+function keyIntent(e, acOpen) {
+  if (e.isComposing || e.keyCode === 229) return null;
+  const mod = e.ctrlKey || e.metaKey;
+  if (acOpen && (e.key === "Tab" || (e.key === "Enter" && !mod && !e.shiftKey))) return "ac-accept";
+  if (e.key !== "Enter") return null;
+  if (mod && e.shiftKey) return "sendnext";
+  if (e.shiftKey) return null;
+  return "send";
 }
 
 // --- autocomplete de comandos ao digitar / ------------------------------------------------------
@@ -351,9 +505,10 @@ function acAccept(i) {
 // --- eventos -------------------------------------------------------------------------------------
 document.addEventListener("click", e => {
   const st = e.target.closest(".strip"); if (st) { select(st.dataset.id); return; }
-  if (e.target.closest("#back")) { document.body.classList.remove("open"); return; }
+  if (e.target.closest("#back")) { document.body.classList.remove("open"); if (newFormOpen) { newFormOpen = false; renderCard(); } return; }
   const a = e.target.closest("[data-ac]"); if (a) { acAccept(+a.dataset.ac); return; }
   const cp = e.target.closest("[data-copy]"); if (cp) { copyFrom(cp); return; }
+  const rt = e.target.closest("[data-retry]"); if (rt) { $("card").innerHTML = '<div class="empty">Carregando…</div>'; loadCard(rt.dataset.retry); return; }
   const rm = e.target.closest("[data-rm]"); if (rm) { const l = attachments.get(sel) || []; const [x] = l.splice(+rm.dataset.rm, 1); if (x) URL.revokeObjectURL(x.url); renderCard(); return; }
   const o = e.target.closest("[data-opt]"); if (o) { onAction("opt", o); return; }
   const b = e.target.closest("[data-act]"); if (b) onAction(b.dataset.act, b);
@@ -375,14 +530,15 @@ document.addEventListener("keydown", e => {
   const box = $("reply"), acOpen = $("ac") && !$("ac").hidden && acItems.length;
   if (e.target === box && acOpen) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); acIdx = (acIdx + (e.key === "ArrowDown" ? 1 : -1) + acItems.length) % acItems.length; acUpdate(); return; }
-    if ((e.key === "Tab" || e.key === "Enter") && !e.ctrlKey && !e.metaKey) { e.preventDefault(); acAccept(acIdx); return; }
+    if (keyIntent(e, true) === "ac-accept") { e.preventDefault(); acAccept(acIdx); return; }
     if (e.key === "Escape") { e.preventDefault(); $("ac").hidden = true; acItems = []; return; }
   }
-  if (e.target === box && e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onAction("send"); return; }
+  if (e.target === box) { const k = keyIntent(e, false); if (k === "send" || k === "sendnext") { e.preventDefault(); onAction(k); return; } }
   if (e.altKey && e.key === "ArrowDown") { e.preventDefault(); const q = groups().wait; if (q.length) { const i = q.findIndex(s => s.session_id === sel); select(q[(i + 1) % q.length].session_id); } }
+  if (e.target.id === "quicktext" && e.key === "Escape") { quickEdit = false; renderCard(); }
 });
 $("newbtn").addEventListener("click", () => {
-  sel = null; document.body.classList.add("open"); renderRack();
+  sel = null; newFormOpen = false; document.body.classList.add("open"); renderRack(); newFormOpen = true;
   $("card").innerHTML = `<div class="head"><button type="button" class="btn back" id="back">← Sessões</button><h2>Nova sessão</h2></div>
     <form class="box newf" id="nf"><label for="nn">Nome curto (vira o nome do tmux)</label><input id="nn" required pattern="[A-Za-z0-9-]{2,40}" placeholder="ex.: dashboard-tenants">
     <label for="np">Primeiro pedido (opcional)</label><textarea id="np" rows="4" placeholder="ex.: /engineer:start wdqp10abcd"></textarea>
@@ -400,15 +556,30 @@ function applySnapshot(snap) {
   $("repo").textContent = "· " + snap.repo;
   if (sel && !sessions.has(sel)) sel = null;
   if (wanted && sessions.has(wanted)) { sel = wanted; wanted = null; }
-  if (!sel && window.innerWidth > 760) { const q = groups().wait; if (q.length) sel = q[0].session_id; }
+  if (!sel && !newFormOpen && window.innerWidth > 760) { const q = groups().wait; if (q.length) sel = q[0].session_id; }
   renderRack(); renderCard(); if (sel) loadCard(sel);
 }
 function connect() {
+  if (snapshotOnly && token) {  // modo retrato: um retrato pela API, sem conexão ao vivo (capturas de tela)
+    api("/api/sessions").then(snap => {
+      $("live").className = "live"; applySnapshot(snap);
+      // &hist=1 abre os turnos antigos sozinho (verificação do laço de redesenho em captura de tela)
+      if (autoHist) {  // lido no início: o fragmento é apagado da barra logo depois (leva o token)
+        let tries = 0;
+        const tryOpen = () => { const d = document.querySelector("details[data-hist]"); if (d) d.open = true; else if (++tries < 20) setTimeout(tryOpen, 200); };
+        setTimeout(tryOpen, 200);
+      }
+    }).catch(e => fatal(e.message));
+    return;
+  }
   if (!token) { fatal("Abra o Pódio pelo link com o token que o servidor mostrou (ou pelo atalho)."); return; }
   const es = new EventSource("/api/events?t=" + encodeURIComponent(token));
   es.addEventListener("snapshot", ev => { $("live").textContent = "ao vivo"; $("live").className = "live"; applySnapshot(JSON.parse(ev.data)); });
   es.addEventListener("session", ev => {
-    const s = JSON.parse(ev.data).session; sessions.set(s.session_id, s);
+    const s = JSON.parse(ev.data).session, prev = sessions.get(s.session_id); sessions.set(s.session_id, s);
+    const nowWaiting = WAIT.includes(s.state) && !s.parked, wasWaiting = prev && WAIT.includes(prev.state) && !prev.parked;
+    if (nowWaiting && !wasWaiting) notifyEnter(s);
+    if (s.session_id === sel && s.state === "waiting_reply" && prev && prev.state !== "waiting_reply") histCache.delete(s.session_id);
     if (pendingSlot && s.slot === pendingSlot && s.state !== "ended") { pendingSlot = null; select(s.session_id); return; }
     renderRack();
     if (s.session_id === sel) loadCard(sel);
@@ -416,6 +587,47 @@ function connect() {
   es.onerror = () => { $("live").textContent = "reconectando…"; $("live").className = "live off"; };
 }
 api("/api/commands").then(r => { commands = r.commands || []; }).catch(() => {});
+api("/api/quick").then(r => { quickItems = r.items || []; if (sel) renderCard(); }).catch(() => {});
+renderNotifyBtn();
+$("notifybtn").addEventListener("click", async () => {
+  if (notifyOn) { notifyOn = false; }
+  else {
+    try { notifyOn = (await Notification.requestPermission()) === "granted"; } catch (e) { notifyOn = false; }
+    if (!notifyOn) alertNote("O navegador bloqueou os avisos. Libere nas permissões do site (ícone ao lado do endereço).");
+  }
+  try { localStorage.setItem("podium-notify", notifyOn ? "1" : "0"); } catch (e) { /* sem localStorage */ }
+  renderNotifyBtn();
+});
+function alertNote(msg) { notice(msg, 7000); }
+let noticeTimer = null;
+function notice(msg, ms = 4500) {
+  const n = $("notice"); n.textContent = msg; n.hidden = false;
+  clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { n.hidden = true; }, ms);
+}
+$("testnotify").addEventListener("click", testNotification);
+// clique: nada de redesenho entre pointerdown e pointerup (ver renderCard)
+document.addEventListener("pointerdown", e => { if ($("card").contains(e.target)) pointerHeld = true; }, true);
+const releasePointer = () => { if (!pointerHeld) return; pointerHeld = false; if (renderPending) { renderPending = false; setTimeout(renderCard, 0); } };
+document.addEventListener("pointerup", releasePointer, true);
+document.addEventListener("pointercancel", releasePointer, true);
+if (/(?:^#|&)autoteste=1/.test(autotesteHash)) {
+  window.__podium = {renderCard, applySnapshot, select, onAction, keyIntent, state: () => ({sel, newFormOpen, pointerHeld, renders})};
+  const sc = document.createElement("script"); sc.src = "/static/selftest.js"; document.body.appendChild(sc);
+}
+document.addEventListener("toggle", e => {
+  const d = e.target; if (!d.matches) return;
+  if (d.matches("details[data-turn]")) { if (d.open) histTurnOpen.add(d.dataset.turn); else histTurnOpen.delete(d.dataset.turn); return; }
+  if (!d.matches("details[data-hist]")) return;
+  const sid = d.dataset.hist;
+  // O redesenho cria o <details> já aberto e o navegador dispara "toggle" de novo: se o estado já
+  // bate, é eco do redesenho. Responder a ele com outro redesenho travava a página num laço.
+  if (d.open === histOpen.has(sid)) return;
+  if (d.open) {
+    histOpen.add(sid);
+    if (!histCache.has(sid)) loadHistory(sid);
+    else { const keep = $("card").scrollTop; renderCard(); $("card").scrollTop = keep; }
+  } else histOpen.delete(sid);
+}, true);
 setInterval(() => { renderRack(); if (sel && cards.get(sel) && document.activeElement?.id !== "reply") renderCard(); }, 30000);
 connect();
 }

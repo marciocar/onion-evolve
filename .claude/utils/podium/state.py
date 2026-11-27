@@ -26,6 +26,7 @@ QUESTION_TOOL = "AskUserQuestion"
 LATE_PERMISSION_NOTICE_S = 30.0
 LATE_IDLE_NOTICE_S = 20.0
 RECENT_TOOLS_MAX = 20
+STALE_S = 600  # sem evento há 10 min trabalhando: a página pergunta "pode estar parada?"
 
 
 def new_session(session_id: str) -> dict:
@@ -49,6 +50,9 @@ def new_session(session_id: str) -> dict:
         "pending": None,          # {kind, tool_use_id, tool_name, tool_input, since}
         "pending_reply_ts": None,  # preenchido pelo servidor quando a página envia (fase 6)
         "recent_tools": [],       # [[tool_use_id, tool_name, input_hash]] dos PreToolUse recentes
+        "current_tool": None,     # {name, summary, since}: o que a sessão está fazendo agora
+        "parked": False,          # estacionada pelo maestro: fora da fila até ele interagir
+        "parked_at": None,
     }
 
 
@@ -58,6 +62,21 @@ def _input_hash(tool_input) -> str:
     except (TypeError, ValueError):
         blob = str(tool_input)
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:16]
+
+
+def tool_summary(name, tool_input) -> str:
+    """Uma linha legível do que a ferramenta recebeu (comando, arquivo, padrão)."""
+    inp = tool_input if isinstance(tool_input, dict) else {}
+    if inp.get("_truncated"):
+        return ""
+    for key in ("command", "file_path", "notebook_path", "pattern", "url", "description", "prompt", "query"):
+        v = inp.get(key)
+        if isinstance(v, str) and v.strip():
+            line = v.strip().splitlines()[0]
+            if key in ("file_path", "notebook_path"):
+                line = "/".join(line.split("/")[-2:])
+            return line[:80]
+    return ""
 
 
 def _set_state(s: dict, state: str, ts: float) -> None:
@@ -99,6 +118,16 @@ def apply(session: dict | None, record: dict) -> tuple[dict, list]:
         s["state_since"] = ts
     if event in ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure"):
         s["last_activity_ts"] = ts
+    s.setdefault("current_tool", None)
+    s.setdefault("parked", False)
+    s.setdefault("parked_at", None)
+    if event == "PreToolUse":
+        s["current_tool"] = {"name": data.get("tool_name"), "since": ts,
+                             "summary": tool_summary(data.get("tool_name"), data.get("tool_input"))}
+    elif event in ("PostToolUse", "PostToolUseFailure", "Stop", "UserPromptSubmit", "SessionEnd", "SessionStart"):
+        s["current_tool"] = None
+    if event == "UserPromptSubmit":
+        s["parked"], s["parked_at"] = False, None  # o maestro interagiu: volta para a fila
 
     if event == "SessionStart":
         s["source"] = data.get("source")
@@ -186,6 +215,11 @@ def apply(session: dict | None, record: dict) -> tuple[dict, list]:
         s["stop_candidate_ts"] = None
         _clear_pending(s, ts)
         _set_state(s, ENDED, ts)
+
+    # Estacionar esconde só o "esperando sua resposta". Permissão ou pergunta nova exigem o maestro:
+    # a sessão sai do estacionamento (achado da revisão do maestro, 2026-11-27).
+    if s["state"] in (WAITING_PERMISSION, WAITING_QUESTION) and s.get("parked"):
+        s["parked"], s["parked_at"] = False, None
 
     effects.append(("changed", s["session_id"]))
     return s, effects

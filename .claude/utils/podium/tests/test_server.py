@@ -160,6 +160,14 @@ class ServerTest(unittest.TestCase):
         status, _, body = self.req("GET", "/api/sessions", self.auth())
         snap = json.loads(body)
         self.assertEqual(snap["queue"], [SID])
+        status, _, body = self.req("GET", f"/api/sessions/{SID}/history", self.auth())
+        self.assertEqual(json.loads(body)["turns"][-1]["prompt"], "<script>alert(1)</script> faça X")
+        origin0 = {"Origin": f"http://127.0.0.1:{self.port}"}
+        self.assertEqual(self.req("POST", f"/api/sessions/{SID}/park", self.auth(origin0), body="{}")[0], 202)
+        self.assertTrue(self.wait_for(lambda: json.loads(self.req("GET", "/api/sessions", self.auth())[2])["queue"] == []),
+                        "estacionada sai da fila")
+        self.req("POST", f"/api/sessions/{SID}/park", self.auth(origin0), body=json.dumps({"parked": False}))
+        self.assertTrue(self.wait_for(lambda: json.loads(self.req("GET", "/api/sessions", self.auth())[2])["queue"] == [SID]))
         self.assertEqual(snap["sessions"][0]["title"], "Tarefa X")
         status, _, body = self.req("GET", f"/api/sessions/{SID}", self.auth())
         card = json.loads(body)
@@ -224,6 +232,16 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 415, "o Content-Type diz imagem, os bytes não")
         self.assertEqual(self.req("POST", "/api/uploads", self.auth(), body=png)[0], 403, "sem Origin")
         self.assertEqual(server.prune_uploads(self.state, time.time() + 8 * 24 * 3600), 1)
+
+    def test_quick_and_history_endpoints(self):
+        origin = self.auth({"Origin": f"http://127.0.0.1:{self.port}"})
+        status, _, body = self.req("GET", "/api/quick", self.auth())
+        self.assertEqual(json.loads(body)["items"][0], "pode seguir")
+        status, _, body = self.req("POST", "/api/quick", origin, body=json.dumps({"items": ["ok", "/compact"]}))
+        self.assertEqual((status, json.loads(body)["items"]), (200, ["ok", "/compact"]))
+        self.assertEqual(self.req("POST", "/api/quick", origin, body=json.dumps({"items": "x"}))[0], 400)
+        self.assertEqual(self.req("POST", "/api/quick", self.auth(), body="{}")[0], 403, "escrita exige Origin")
+        self.assertEqual(self.req("GET", "/api/sessions/nao-existe-xx/history", self.auth())[0], 404)
 
     def test_port_in_use_raises(self):
         with self.assertRaises(OSError):

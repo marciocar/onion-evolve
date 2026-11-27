@@ -161,6 +161,47 @@ class StateTest(unittest.TestCase):
         ended, _ = run([rec("SessionEnd", 1)])
         self.assertIs(st.interrupted(ended, 5), ended)
 
+    def test_current_tool_tracks_what_is_running(self):
+        s, _ = run([rec("UserPromptSubmit", 1),
+                    rec("PreToolUse", 2, tool_name="Bash", tool_use_id="t1", tool_input={"command": "pnpm test\n--watch"})])
+        self.assertEqual(s["current_tool"], {"name": "Bash", "since": 2, "summary": "pnpm test"})
+        s, _ = st.apply(s, rec("PostToolUse", 9, tool_name="Bash", tool_use_id="t1"))
+        self.assertIsNone(s["current_tool"])
+        s, _ = st.apply(s, rec("PreToolUse", 10, tool_name="Edit", tool_use_id="t2", tool_input={"file_path": "/a/b/c/d.ts"}))
+        self.assertEqual(s["current_tool"]["summary"], "c/d.ts")
+        s, _ = st.apply(s, rec("Stop", 11))
+        self.assertIsNone(s["current_tool"])
+        self.assertEqual(st.tool_summary("X", {"_truncated": True}), "")
+
+    def test_parked_until_maestro_interacts(self):
+        s, _ = run([rec("UserPromptSubmit", 1), rec("Stop", 2)])
+        s["parked"], s["parked_at"] = True, 3
+        s, _ = st.tick(s, 9)
+        self.assertEqual((s["state"], s["parked"]), (st.WAITING_REPLY, True), "estacionada continua estacionada")
+        s, _ = st.apply(s, rec("Notification", 40, notification_type="idle_prompt"))
+        self.assertTrue(s["parked"])
+        s, _ = st.apply(s, rec("UserPromptSubmit", 50))
+        self.assertEqual((s["parked"], s["parked_at"]), (False, None))
+
+    def test_parked_session_asking_permission_or_question_comes_back(self):
+        q = {"questions": [{"question": "Cor?"}]}
+        cases = [
+            [rec("PreToolUse", 5, tool_name="Bash", tool_use_id="t1", tool_input={"command": "rm x"}),
+             rec("PermissionRequest", 5.1, tool_name="Bash", tool_input={"command": "rm x"})],
+            [rec("Notification", 5, notification_type="permission_prompt")],
+            [rec("PreToolUse", 5, tool_name="AskUserQuestion", tool_use_id="q1", tool_input=q)],
+        ]
+        for evs in cases:
+            s, _ = run([rec("UserPromptSubmit", 1)])
+            s["parked"], s["parked_at"] = True, 2
+            s, _ = run(evs, s)
+            self.assertIn(s["state"], (st.WAITING_PERMISSION, st.WAITING_QUESTION))
+            self.assertFalse(s["parked"], evs[-1]["event"])
+        s, _ = run([rec("UserPromptSubmit", 1), rec("Stop", 2)])
+        s["parked"] = True
+        s, _ = st.tick(s, 9)
+        self.assertTrue(s["parked"], "fim de turno comum continua estacionado")
+
     def test_session_end(self):
         s, _ = run([rec("SessionStart", 1), rec("SessionEnd", 2, reason="prompt_input_exit")])
         self.assertEqual(s["state"], st.ENDED)

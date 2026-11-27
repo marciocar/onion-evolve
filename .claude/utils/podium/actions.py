@@ -186,6 +186,16 @@ def reopen(app, sid: str, body: dict):
     return HTTPStatus.ACCEPTED, app.runner.reopen(s["slot"], sid)
 
 
+def park(app, sid: str, body: dict):
+    s = _session(app, sid)
+    if s["state"] == st.ENDED:
+        raise RunnerError("A sessão está encerrada.")
+    on = body.get("parked", True) is not False
+    now = time.time()
+    app.update_session(sid, lambda x: x.update(parked=on, parked_at=now if on else None))
+    return HTTPStatus.ACCEPTED, {"ok": True, "parked": on}
+
+
 ROUTES = [
     (re.compile(rf"^/api/sessions/{SID_RE}/reply$"), reply),
     (re.compile(rf"^/api/sessions/{SID_RE}/interrupt$"), interrupt),
@@ -193,11 +203,12 @@ ROUTES = [
     (re.compile(rf"^/api/sessions/{SID_RE}/reopen$"), reopen),
     (re.compile(rf"^/api/sessions/{SID_RE}/permission$"), permission),
     (re.compile(rf"^/api/sessions/{SID_RE}/answer$"), answer),
+    (re.compile(rf"^/api/sessions/{SID_RE}/park$"), park),
 ]
 
 
 def dispatch(app, path: str, body: dict):
-    if app.runner is None and not path.endswith("/permission"):
+    if app.runner is None and not path.endswith(("/permission", "/park")):
         return HTTPStatus.SERVICE_UNAVAILABLE, {"error": "tmux indisponível neste servidor"}
     if path == "/api/sessions":
         return create(app, body)

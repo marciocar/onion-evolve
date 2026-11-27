@@ -18,7 +18,8 @@ HEAD_MAX_BYTES = 4 * 1024 * 1024
 MARKER_CHUNK = 4 * 1024 * 1024
 
 HUMAN_SKIP_PREFIXES = ("<command-", "<local-command", "<task-notification", "<system-reminder",
-                       "Caveat:", "<bash-", "<agent-message")
+                       "Caveat:", "<bash-", "<agent-message",
+                       "[Request interrupted")  # marca do Claude Code ao interromper; não é pedido do maestro
 RECAP_SUFFIX = re.compile(r"\s*\((?:disable|turn off) recaps in /config\)\s*$")
 WORKLOG_RE = re.compile(r"\.claude/sessions/([A-Za-z0-9][A-Za-z0-9._-]*)/")
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
@@ -74,6 +75,8 @@ class Digest:
         self.first_prompt = None     # {"text", "ts"}
         self.last_prompt = None      # {"text", "ts"}
         self.last_answer = None      # {"text", "ts"}
+        self.prev_prompt = None      # o turno anterior, que "sobe" quando chega um pedido novo
+        self.prev_answer = None
         self.turn_tools: dict[str, int] = {}
         self.turn_files: list[str] = []
         self.turn_commands: list[str] = []
@@ -105,6 +108,8 @@ class Digest:
             item = {"text": text, "ts": parse_ts(row.get("timestamp"))}
             if self.first_prompt is None:
                 self.first_prompt = item
+            if self.last_prompt is not None:
+                self.prev_prompt, self.prev_answer = self.last_prompt, self.last_answer
             self.last_prompt = item
             self.last_answer = None
             self.turn_tools, self.turn_files, self.turn_commands = {}, [], []
@@ -208,6 +213,34 @@ def _last_line_with(path: Path, size: int, marker: bytes, stop_at: int) -> dict 
             carry = chunk[: nl] if nl >= 0 and start > 0 else b""
             pos = start
     return None
+
+
+HISTORY_TAIL_BYTES = 16 * 1024 * 1024
+
+
+def history(path, n: int = 5) -> list[dict]:
+    """Os últimos `n` turnos (pedido do maestro + última resposta de texto), do mais antigo ao mais novo.
+
+    Lê só a cauda (até 16 MB): turnos mais antigos que isso ficam de fora, e a lista diz quantos achou."""
+    path = Path(path)
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return []
+    start = max(0, size - HISTORY_TAIL_BYTES)
+    rows = _parse_lines(_complete_lines(_read_range(path, start, size), drop_first_partial=start > 0))
+    turns: list[dict] = []
+    for row in rows:
+        text = human_text(row)
+        if text is not None:
+            turns.append({"prompt": text, "prompt_ts": parse_ts(row.get("timestamp")), "answer": None, "answer_ts": None})
+            continue
+        if turns and row.get("type") == "assistant" and not row.get("isSidechain"):
+            for b in (row.get("message") or {}).get("content") or []:
+                if isinstance(b, dict) and b.get("type") == "text" and (b.get("text") or "").strip():
+                    turns[-1]["answer"] = b["text"]
+                    turns[-1]["answer_ts"] = parse_ts(row.get("timestamp"))
+    return turns[-n:] if n > 0 else []
 
 
 class TranscriptReader:

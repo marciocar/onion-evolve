@@ -83,6 +83,13 @@ class DigestTest(unittest.TestCase):
         self.assertFalse(d.recap_is_fresh())
         self.assertEqual(d.last_prompt["text"], "b")
 
+    def test_previous_turn_moves_up(self):
+        write(self.path, [user("a", 1), assistant(2, "resposta a"), user("b", 3)])
+        d = self.read().digest
+        self.assertEqual((d.prev_prompt["text"], d.prev_answer["text"]), ("a", "resposta a"))
+        self.assertEqual(d.last_prompt["text"], "b")
+        self.assertIsNone(d.last_answer, "o turno novo começa sem resposta")
+
     def test_new_prompt_resets_turn(self):
         write(self.path, [user("a", 1), assistant(2, "x", [("Edit", {"file_path": "/f"})]), user("b", 3)])
         d = self.read().digest
@@ -97,6 +104,8 @@ class DigestTest(unittest.TestCase):
             user("resumo da compactação", 4, isCompactSummary=True),
             user("meta", 5, isMeta=True),
             user("subagente", 6, isSidechain=True),
+            user("[Request interrupted by user]", 7),
+            user("[Request interrupted by user for tool use]", 8),
             tool_result(7),
             {"type": "system", "subtype": "compact_boundary"},
         ])
@@ -115,6 +124,18 @@ class DigestTest(unittest.TestCase):
         write(self.path, [user("<command-message>engineer:help</command-message>\n<command-name>/engineer:help</command-name>\n"
                                "<command-args>pr</command-args>", 2)])
         self.assertEqual(self.read().digest.last_prompt["text"], "/engineer:help pr")
+
+    def test_history_last_turns(self):
+        rows = []
+        for i in range(8):
+            rows += [user(f"pedido {i}", 2 * i), assistant(2 * i + 1, f"resposta {i}", [("Bash", {"command": "x"})])]
+        rows += [user("<task-notification>x</task-notification>", 30), user("último", 40)]
+        write(self.path, rows)
+        h = tr.history(self.path, 3)
+        self.assertEqual([t["prompt"] for t in h], ["pedido 6", "pedido 7", "último"])
+        self.assertEqual(h[1]["answer"], "resposta 7")
+        self.assertIsNone(h[2]["answer"], "turno atual ainda sem resposta")
+        self.assertEqual(tr.history(Path(self.tmp.name) / "nada.jsonl"), [])
 
     def test_recap_suffix_variants(self):
         write(self.path, [{"type": "system", "subtype": "away_summary", "timestamp": T0.format(1),

@@ -26,10 +26,11 @@ import card as cardmod
 import runner as runnermod
 import actions
 import commands as cmdmod
+import quick as quickmod
 import state as st
 from ingest import Ingestor
 from store import Store
-from transcript import TranscriptReader
+from transcript import TranscriptReader, history as transcript_history
 
 DEFAULT_PORT = 7801
 LOOP_INTERVAL_S = 0.3
@@ -224,7 +225,7 @@ class App:
         live = [c for c in cards if c["state"] != st.ENDED]
         ended = sorted((c for c in cards if c["state"] == st.ENDED), key=lambda c: c.get("state_since") or 0,
                        reverse=True)[:MAX_ENDED_LISTED]
-        waiting = sorted((c for c in live if c["state"] in st.WAITING_STATES),
+        waiting = sorted((c for c in live if c["state"] in st.WAITING_STATES and not c.get("parked")),
                          key=lambda c: (c.get("state_since") or 0, c["session_id"]))
         return {
             "version": ver,
@@ -347,6 +348,14 @@ def make_handler(app: App):
                 return self._sse()
             if path == "/api/commands":
                 return self._json(HTTPStatus.OK, {"commands": app.catalog.get()})
+            if path == "/api/quick":
+                return self._json(HTTPStatus.OK, {"items": quickmod.load(app.state_dir)})
+            hm = re.fullmatch(r"/api/sessions/([A-Za-z0-9-]{8,64})/history", path)
+            if hm:
+                s = app.store.get_session(hm.group(1))
+                if not s or not s.get("transcript_path"):
+                    return self._error(HTTPStatus.NOT_FOUND, "sessão não encontrada")
+                return self._json(HTTPStatus.OK, {"turns": transcript_history(s["transcript_path"], 6)})
             m = re.fullmatch(r"/api/sessions/([^/]+)(/pane)?", path)
             if m:
                 sid = m.group(1)
@@ -391,6 +400,11 @@ def make_handler(app: App):
                 return self._error(HTTPStatus.BAD_REQUEST, "JSON inválido")
             if not isinstance(body, dict):
                 return self._error(HTTPStatus.BAD_REQUEST, "JSON inválido")
+            if path == "/api/quick":
+                try:
+                    return self._json(HTTPStatus.OK, {"items": quickmod.save(app.state_dir, body.get("items"))})
+                except ValueError as e:
+                    return self._error(HTTPStatus.BAD_REQUEST, str(e))
             try:
                 status, out = actions.dispatch(app, path, body)
             except runnermod.RunnerError as e:
