@@ -104,7 +104,11 @@ class Runner:
             role = getattr(self, "mestra_role", None)
             if not role or not Path(role).is_file():
                 raise RunnerError("O papel da Mestra não foi preparado pelo servidor.")
-            extra = ["--append-system-prompt-file", str(role), "--disallowedTools", MESTRA_DENIED_TOOLS, *extra]
+            # --system-prompt-snapshot off: com o padrão (on), o Claude Code grava o prompt de sistema uma vez por
+            # conversa e o reusa no --resume, e o papel novo não entrava ao reiniciar (medido em 2026-11-27: a
+            # Mestra reiniciada disse que o papel dela não tinha a seção de delegação).
+            extra = ["--append-system-prompt-file", str(role), "--system-prompt-snapshot", "off",
+                     "--disallowedTools", MESTRA_DENIED_TOOLS, *extra]
         if self.exists(slot):
             raise RunnerError(f"Já existe uma sessão com o nome {slot}.")
         self._tmux("new-session", "-d", "-s", self.tmux_name(slot), "-x", "200", "-y", "50",

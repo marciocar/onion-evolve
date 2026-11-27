@@ -215,3 +215,6 @@ summary.sec{cursor:pointer}
 .est-st.st-done{color:var(--ok);border-color:var(--ok)}
 .est-st.st-waiting_report,.est-st.st-merged{color:#b7791f;border-color:#b7791f}
 .est-st.st-failed{color:#fff;background:var(--red);border-color:var(--red)}
+.deleg{border-color:#b7791f}
+.deleg .dgrow{display:block;padding:4px 0;cursor:pointer}
+.deleg .dgrow input{margin-right:8px}

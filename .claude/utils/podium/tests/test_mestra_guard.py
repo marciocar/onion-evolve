@@ -86,6 +86,7 @@ class LaunchTest(unittest.TestCase):
         i = new.index("--append-system-prompt-file")
         self.assertEqual(new[i + 1], role.name)
         self.assertIn("SendMessage", new[new.index("--disallowedTools") + 1])
+        self.assertEqual(new[new.index("--system-prompt-snapshot") + 1], "off", "papel novo entra ao reiniciar")
 
     def test_mestra_name_is_reserved_and_needs_role(self):
         r = runnermod.Runner(Path("/tmp/repo"), exec_fn=lambda argv, **kw: subprocess.CompletedProcess(argv, 1, "", ""))

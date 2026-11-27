@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 STATE_NAME = "esteira.json"
+DELEGATION_NAME = "esteira-delegacao.json"
 UNKNOWN_RETRIES = 6  # o GitHub responde mergeable=UNKNOWN até calcular; pergunta de novo a cada volta
 BAD_CHECKS = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 VIEW_FIELDS = "number,title,state,baseRefName,headRefOid,mergeable,statusCheckRollup,url"
@@ -95,8 +96,13 @@ def instruction(item: dict) -> str:
 class Esteira:
     def __init__(self, state_dir: Path, gh: Gh):
         self.path = Path(state_dir) / STATE_NAME
+        self.dpath = Path(state_dir) / DELEGATION_NAME
         self.gh = gh
         self.batch = self._load()
+        try:
+            self.delegation = json.loads(self.dpath.read_text())
+        except (OSError, ValueError):
+            self.delegation = None
 
     def _load(self) -> dict | None:
         try:
@@ -114,6 +120,39 @@ class Esteira:
 
     def view(self) -> dict | None:
         return self.batch
+
+    # --- delegação do maestro (2026-11-27): "liberar o merge" para tasks escolhidas, até o fim do dia ---------
+    def _save_delegation(self) -> None:
+        fd = os.open(self.dpath, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(self.delegation, f, ensure_ascii=False)
+
+    def delegate(self, sids: list[str], until: float, now: float | None = None) -> dict:
+        now = now or time.time()
+        if not sids:
+            raise EsteiraError("Marque ao menos uma task para delegar.")
+        if until <= now:
+            raise EsteiraError("A delegação precisa terminar no futuro.")
+        self.delegation = {"sids": sorted(set(sids)), "until": until, "granted_at": now, "ended": None}
+        self._save_delegation()
+        return self.delegation
+
+    def revoke(self, reason: str) -> None:
+        if self.delegation and not self.delegation.get("ended"):
+            self.delegation["ended"] = {"reason": reason, "ts": time.time()}
+            self._save_delegation()
+
+    def delegated(self, sids: list[str], now: float | None = None) -> bool:
+        d = self.delegation
+        return bool(d and not d.get("ended") and (now or time.time()) < d["until"] and sids
+                    and set(sids) <= set(d["sids"]))
+
+    def view_delegation(self, now: float | None = None) -> dict | None:
+        d = self.delegation
+        if not d:
+            return None
+        active = not d.get("ended") and (now or time.time()) < d["until"]
+        return {**d, "active": active}
 
     # --- propor ---------------------------------------------------------------------------------
     def propose(self, prs: list[dict], by: str, now: float | None = None) -> dict:
@@ -161,7 +200,11 @@ class Esteira:
         if any(not i.get("sid") for i in items):
             raise EsteiraError("Todo PR do lote precisa da sessão dona (ela acompanha a pipeline e finaliza).")
         self.batch = {"id": f"lote-{int(now or time.time())}", "status": "proposed", "by": by,
-                      "proposed_at": now or time.time(), "approved_at": None, "halt": None, "items": items}
+                      "proposed_at": now or time.time(), "approved_at": None, "approved_by": None, "halt": None,
+                      "items": items}
+        if by == "mestra" and self.delegated([i["sid"] for i in items], now):
+            # O maestro delegou estas tasks: o servidor aprova na hora (a Mestra não ganha a ação de aprovar).
+            self.batch.update(status="running", approved_at=now or time.time(), approved_by="delegação do maestro")
         self._save()
         return self.batch
 
@@ -169,7 +212,7 @@ class Esteira:
     def approve(self, now: float | None = None) -> dict:
         if not self.batch or self.batch["status"] != "proposed":
             raise EsteiraError("Não há lote esperando aprovação.")
-        self.batch.update(status="running", approved_at=now or time.time())
+        self.batch.update(status="running", approved_at=now or time.time(), approved_by="maestro")
         self._save()
         return self.batch
 
@@ -185,6 +228,7 @@ class Esteira:
             item["state"], item["note"] = "failed", reason
         self.batch.update(status="halted", halt={"reason": reason, "pr": item and item["pr"], "ts": time.time()})
         self._save()
+        self.revoke(f"a esteira parou: {reason}")  # qualquer parada devolve o merge ao maestro
 
     # --- o motor ----------------------------------------------------------------------------------
     def tick(self, cards: dict[str, dict], send, end, now: float | None = None) -> str | None:

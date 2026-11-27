@@ -96,6 +96,14 @@ def _kind(s: dict) -> str:
     return "Trabalhando" if st == "working" else st or "?"
 
 
+def fmt_delegation(d: dict | None, sessions: list[dict]) -> str:
+    if not d or not d.get("active"):
+        return ""
+    names = {s["session_id"]: s.get("slot") or s["session_id"][:8] for s in sessions}
+    until = time.strftime("%H:%M", time.localtime(d["until"]))
+    return f"MERGES DELEGADOS pelo maestro até {until}: " + ", ".join(names.get(s, s[:8]) for s in d["sids"])
+
+
 def fmt_status(snap: dict, mview: dict) -> str:
     allsess = [s for s in snap.get("sessions", []) if s.get("slot") != "mestra"]
     sessions = [s for s in allsess if s.get("state") != "ended"]
@@ -104,6 +112,9 @@ def fmt_status(snap: dict, mview: dict) -> str:
     handsoff = {sid for sid, v in (mview.get("sessions") or {}).items() if v.get("hands_off_min")}
     out = [f"Pódio · {len(sessions)} sessões abertas" + (f" · {ended} encerradas" if ended else "")
            + (" · MESTRA PAUSADA" if mview.get("paused") else "")]
+    deleg = fmt_delegation(snap.get("delegation"), allsess)
+    if deleg:
+        out.append(deleg)
     if not sessions:
         out.append("Nenhuma sessão aberta: nada esperando o maestro.")
     for key, title in GROUPS:
@@ -269,14 +280,20 @@ def run(argv: list[str], repo: Path) -> int:
             print(fmt_log(c.call("GET", "/api/mestra").get("history", [])[: a.n]))
         elif a.cmd == "esteira":
             if a.acao == "status":
-                print(fmt_esteira(c.call("GET", "/api/esteira").get("esteira")))
+                r = c.call("GET", "/api/esteira")
+                print(fmt_esteira(r.get("esteira")))
+                d = fmt_delegation(r.get("delegation"), c.call("GET", "/api/sessions").get("sessions", []))
+                if d:
+                    print(d)
             elif a.acao == "propose":
                 prs = []
                 for ref in a.prs:
                     num, _, sess = ref.partition(":")
                     prs.append({"pr": int(num.lstrip("#")), "sid": resolve(c, sess)["session_id"] if sess else None})
-                print(fmt_esteira(c.call("POST", "/api/esteira/propose", {"prs": prs})))
-                print("O maestro aprova na tela inicial do Pódio.")
+                b = c.call("POST", "/api/esteira/propose", {"prs": prs})
+                print(fmt_esteira(b))
+                print("Aprovado pela delegação do maestro: a esteira já está rodando." if b.get("approved_by")
+                      else "O maestro aprova na tela inicial do Pódio.")
             else:
                 print(fmt_esteira(c.call("POST", f"/api/esteira/{a.acao}", {})))
         elif a.cmd in ("pause", "resume"):

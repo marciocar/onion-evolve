@@ -121,6 +121,7 @@ const isMestra = s => s.slot === "mestra";
 const waitsYou = s => WAIT.includes(s.state) && !s.parked && !watching(s) && !isMestra(s);
 let mestraView = {paused: false, escalations: [], history: [], sessions: {}};
 let esteiraView = null;  // lote de merge (F11): proposto, rodando, parado, concluído
+let delegView = null, delegForm = false;  // merges delegados à Mestra (o maestro "libera o merge" por hoje)
 const mestraLive = () => [...sessions.values()].find(s => isMestra(s) && s.state !== "ended");
 function mestraBlock() {
   if (query) return "";  // com busca ativa, a fila mostra só o que casa
@@ -278,6 +279,21 @@ function esteiraBox() {
   return `<div class="box ${["proposed", "halted"].includes(b.status) ? "ask" : ""} esteira"><h3>${esc(head)}${b.by === "mestra" ? " · proposto pela Mestra" : ""}</h3>
     <ol class="est-list">${rows}</ol><div class="row">${btns}</div></div>`;
 }
+function delegBox(all) {
+  const d = delegView;
+  if (d && d.active) {
+    const names = d.sids.map(sid => esc((sessions.get(sid) || {}).title || sid.slice(0, 8))).join(" · ");
+    return `<div class="box deleg"><h3>Merges delegados à Mestra até ${new Date(d.until * 1000).toTimeString().slice(0, 5)}</h3>
+      <div>${names}</div><p class="note">Ela aprova sozinha o lote destas tasks quando o PR fica pronto. Qualquer parada da esteira cancela a delegação.</p>
+      <div class="row"><button type="button" class="btn" data-esteira="revoke">Revogar</button></div></div>`;
+  }
+  const ended = d && d.ended ? `<p class="note">A última delegação terminou: ${esc(d.ended.reason)}.</p>` : "";
+  if (!delegForm) return `<div class="row">${ended}<button type="button" class="btn" data-deleg="open">Delegar merges à Mestra…</button></div>`;
+  return `<div class="box deleg"><h3>Delegar merges à Mestra até 23:59</h3>
+    ${all.map(s => `<label class="dgrow"><input type="checkbox" id="dg-${esc(s.session_id)}" data-dg="${esc(s.session_id)}"> ${esc(s.title || s.session_id.slice(0, 8))}</label>`).join("")}
+    <p class="note">Para as tasks marcadas, ela mesma aprova o lote quando o PR fica pronto (pre-pr ok, sem conflito, sem check falhando): merge no master é deploy em produção. Qualquer parada da esteira cancela a delegação, e você pode revogar quando quiser.</p>
+    <div class="row"><button type="button" class="btn red" data-deleg="go">Delegar</button><button type="button" class="btn" data-deleg="close">Cancelar</button></div></div>`;
+}
 function renderHome(el) {
   const m = mestraLive(), all = [...sessions.values()].filter(s => !isMestra(s) && s.state !== "ended");
   const escs = (mestraView.escalations || []).filter(e => sessions.has(e.sid) && sessions.get(e.sid).state !== "ended");
@@ -301,6 +317,7 @@ function renderHome(el) {
           <span class="t">${esc(s.title || "(sem título)")}</span><span class="s">${esc(plain(s.where) || "")}</span></button>`).join("")}
         ${n ? "" : `<p class="note">Nada esperando você${m ? "." : ". Com a Mestra fechada, toda sessão que parar te avisa direto."}</p>`}
       </section>
+      ${m ? `<section class="homesec">${delegBox(all)}</section>` : ""}
       ${esteiraView && !esteiraNeedsYou() && esteiraBox() ? `<section class="homesec">${esteiraBox()}</section>` : ""}
       ${mc && mc.last_answer ? `<section class="homesec"><h3 class="sec">O que a Mestra disse · ${ago(mc.last_answer.ts)}</h3>
         <div class="box answer md">${md(mc.last_answer.text)}</div></section>` : ""}
@@ -807,11 +824,25 @@ document.addEventListener("click", async e => {
   if (e.target.closest("#back")) { document.body.classList.remove("open"); if (newFormOpen) { newFormOpen = false; renderCard(); } return; }
   const a = e.target.closest("[data-ac]"); if (a) { acAccept(+a.dataset.ac); return; }
   const cp = e.target.closest("[data-copy]"); if (cp) { copyFrom(cp); return; }
+  const dg = e.target.closest("[data-deleg]");
+  if (dg) {
+    const what = dg.dataset.deleg;
+    if (what === "open" || what === "close") { delegForm = what === "open"; renderCard(); return; }
+    const sids = [...document.querySelectorAll("[data-dg]")].filter(x => x.checked).map(x => x.dataset.dg);
+    if (!sids.length) { notice("Marque ao menos uma task."); return; }
+    dg.disabled = true;
+    try { await api("/api/esteira/delegate", {method: "POST", body: JSON.stringify({sids})});
+          const r = await api("/api/esteira"); delegView = r.delegation; delegForm = false; renderCard();
+          notice(`Merges delegados à Mestra até 23:59 (${sids.length} ${sids.length === 1 ? "task" : "tasks"}).`); }
+    catch (err) { notice(err.message); } finally { dg.disabled = false; }
+    return;
+  }
   const eb = e.target.closest("[data-esteira]");
   if (eb) {
     eb.disabled = true;
-    try { const r = await api("/api/esteira/" + eb.dataset.esteira, {method: "POST", body: "{}"}); esteiraView = r; checkNeeds(); renderRack(); renderCard();
-          notice(eb.dataset.esteira === "approve" ? "Lote aprovado: a esteira começou." : "Lote encerrado."); }
+    try { await api("/api/esteira/" + eb.dataset.esteira, {method: "POST", body: "{}"});
+          const r = await api("/api/esteira"); esteiraView = r.esteira; delegView = r.delegation; checkNeeds(); renderRack(); renderCard();
+          notice({approve: "Lote aprovado: a esteira começou.", revoke: "Delegação revogada: os lotes voltam para você aprovar."}[eb.dataset.esteira] || "Lote encerrado."); }
     catch (err) { notice(err.message); } finally { eb.disabled = false; }
     return;
   }
@@ -944,6 +975,7 @@ function applySnapshot(snap) {
   memBySid = snap.mem || {};
   if (snap.mestra) mestraView = snap.mestra;
   esteiraView = snap.esteira || null;
+  delegView = snap.delegation || null;
   renderHealth(snap.health);
   sessions.clear(); for (const s of snap.sessions) sessions.set(s.session_id, s);
   checkNeeds();
@@ -979,7 +1011,7 @@ function connect() {
     if (!sel && isMestra(s)) loadCard(s.session_id);  // a tela inicial mostra a última resposta dela
     if (s.session_id === sel) loadCard(sel);
   });
-  es.addEventListener("esteira", ev => { esteiraView = JSON.parse(ev.data).esteira || null; checkNeeds(); renderRack(); if (!sel) renderCard(); });
+  es.addEventListener("esteira", ev => { const d = JSON.parse(ev.data); esteiraView = d.esteira || null; delegView = d.delegation || null; checkNeeds(); renderRack(); if (!sel) renderCard(); });
   es.addEventListener("mestra", ev => { mestraView = JSON.parse(ev.data).mestra || mestraView; checkNeeds(); renderRack(); renderCard(); });
   es.addEventListener("health", ev => {
     const d = JSON.parse(ev.data); renderHealth(d.health);

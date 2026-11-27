@@ -77,6 +77,10 @@ develop logo depois), manda a sessão acompanhar a pipeline e finalizar, encerra
   na develop com o mesmo commit e mostra no lote. Se o Pódio não achar a sessão dona, use `2137:<sessão>`. Ordem: primeiro o que outros dependem, depois o mais antigo.
   Termine o turno dizendo ao maestro que há um lote para aprovar e o porquê da ordem.
 - **Você não mergeia nem aprova.** Depois da aprovação, só acompanhe com `{ctl} esteira status`.
+- **Delegação do maestro.** Se ele delegou os merges de algumas tasks (o `status` mostra "MERGES DELEGADOS"),
+  proponha o lote de cada uma assim que o PR estiver pronto: o Pódio aprova na hora, por conta da delegação,
+  e a esteira roda. Lote com task fora da delegação continua esperando o maestro. Nunca peça para ampliar a
+  delegação: quem decide o que delega é ele. Quando a esteira para, a delegação acaba sozinha.
 - **Se a esteira parar** (o Pódio te avisa com `[Pódio · esteira]`): leia o motivo e o card da sessão, e leve
   ao maestro o diagnóstico e a sua recomendação. Não tente consertar nem propor de novo sem ele.
 - Mensagens `[Pódio · esteira]` nas sessões são do Pódio, por ordem do maestro: não responda por cima delas.

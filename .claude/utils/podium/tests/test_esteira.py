@@ -68,6 +68,31 @@ class EsteiraTest(unittest.TestCase):
         b = self.e.propose([{"pr": 2137, "sid": "s1"}], "mestra", 1)
         self.assertEqual(b["items"][0]["twin"]["pr"], 2147, "a gêmea aberta na develop com o mesmo commit")
 
+    def test_delegation_auto_approves_only_covered_tasks(self):
+        self.e.delegate(["s1"], until=1000, now=1)
+        b = self.e.propose([{"pr": 2148, "sid": "s2"}], "mestra", 2)
+        self.assertEqual(b["status"], "proposed", "s2 não foi delegada")
+        self.e.cancel()
+        b = self.e.propose([{"pr": 2137, "sid": "s1"}], "mestra", 3)
+        self.assertEqual((b["status"], b["approved_by"]), ("running", "delegação do maestro"))
+
+    def test_delegation_expires_and_does_not_cover_terminal_proposals(self):
+        self.e.delegate(["s1"], until=10, now=1)
+        self.assertEqual(self.e.propose([{"pr": 2137, "sid": "s1"}], "terminal", 2)["status"], "proposed",
+                         "a delegação é para a Mestra")
+        self.e.cancel()
+        self.assertEqual(self.e.propose([{"pr": 2137, "sid": "s1"}], "mestra", 20)["status"], "proposed", "venceu")
+
+    def test_any_halt_revokes_the_delegation(self):
+        self.e.delegate(["s1", "s2"], until=10 ** 10, now=1)
+        self.e.propose([{"pr": 2137, "sid": "s1"}], "mestra", 2)
+        self.gh.prs[2137]["headRefOid"] = SHA_C
+        self.tick(10)
+        self.assertFalse(self.e.view_delegation()["active"])
+        self.assertIn("a esteira parou", self.e.view_delegation()["ended"]["reason"])
+        self.e.cancel() if self.e.view()["status"] in ("proposed", "running") else None
+        self.assertEqual(self.e.propose([{"pr": 2148, "sid": "s2"}], "mestra", 20)["status"], "proposed")
+
     def test_refuses_closed_failing_conflicting_or_orphan(self):
         for mut, msg in ((lambda p: p.update(state="MERGED"), "aberto"),
                          (lambda p: p.update(statusCheckRollup=[{"name": "ci", "conclusion": "FAILURE"}]), "falhando"),
