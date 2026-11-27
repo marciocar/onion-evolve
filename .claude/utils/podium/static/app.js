@@ -105,10 +105,16 @@ function ago(ts) {
 function since(ts) { const a = ago(ts); return !a ? "" : a === "agora" ? " agora mesmo" : " há " + a; }
 
 // --- fila ----------------------------------------------------------------------------------------
+// Parada no prompt, mas com tarefa em segundo plano (pipeline, monitor): ela mesma retoma quando a tarefa
+// termina. Não espera você: grupo próprio, sem vermelho e sem aviso (pedido do maestro, 2026-11-27).
+// Dá para mandar mensagem normalmente; ao terminar a tarefa, a sessão volta a trabalhar e depois à fila.
+const watching = s => s.state === "waiting_reply" && !s.parked && (s.background || []).length > 0;
+const waitsYou = s => WAIT.includes(s.state) && !s.parked && !watching(s);
 function groups() {
   const all = [...sessions.values()];
   return {
-    wait: all.filter(s => WAIT.includes(s.state) && !s.parked).sort((a, b) => (a.state_since || 0) - (b.state_since || 0)),
+    watch: all.filter(watching).sort((a, b) => (b.state_since || 0) - (a.state_since || 0)),
+    wait: all.filter(waitsYou).sort((a, b) => (a.state_since || 0) - (b.state_since || 0)),
     parked: all.filter(s => s.parked && s.state !== "ended").sort((a, b) => (a.state_since || 0) - (b.state_since || 0)),
     work: all.filter(s => (s.state === "working" || s.state === "starting") && !s.parked).sort((a, b) => (b.state_since || 0) - (a.state_since || 0)),
     ended: all.filter(s => s.state === "ended").sort((a, b) => (b.state_since || 0) - (a.state_since || 0)),
@@ -138,7 +144,7 @@ function kindLabel(s) {
   return s.state === "waiting_reply" && s.wait_kind ? s.wait_kind.label : (KIND[s.state] || s.state);
 }
 function strip(s) {
-  const w = WAIT.includes(s.state) && !s.parked, act = activity(s), bg = bgLine(s.background);
+  const w = waitsYou(s), act = activity(s), bg = bgLine(s.background);
   return `<button type="button" class="strip ${w ? "wait" : ""} ${s.session_id === sel ? "sel" : ""}" data-id="${esc(s.session_id)}">
     <span class="k ${w ? "" : "work"} kind-${esc((s.wait_kind || {}).key || "")}">${esc(kindLabel(s))}</span>
     <span class="w">${memBadge(s.session_id)}${s.state === "ended" ? "" : ago(s.state_since)}</span>
@@ -177,11 +183,12 @@ function renderRack() {
   $("rackmin").textContent = ui.rackMin ? "»" : "«";
   $("rackmin").title = ui.rackMin ? "Mostrar as sessões" : "Recolher a coluna";
   if (ui.rackMin) {
-    $("racklist").innerHTML = `<div class="minicount hot" title="Esperando você">${g.wait.length}</div><div class="minicount" title="Trabalhando">${g.work.length}</div>`;
+    $("racklist").innerHTML = `<div class="minicount hot" title="Esperando você">${g.wait.length}</div><div class="minicount" title="Trabalhando">${g.work.length + g.watch.length}</div>`;
   } else {
     $("racklist").innerHTML = (sessions.size ? "" : '<p class="note">Nenhuma sessão ainda.</p>') +
       waitGroup(f(g.wait)) +
       group("work", "Trabalhando", f(g.work), query ? "" : "Nenhuma trabalhando.") +
+      group("watch", "Acompanhando em segundo plano", f(g.watch)) +
       group("parked", "Estacionadas", f(g.parked)) +
       group("ended", "Encerradas", f(g.ended)) +
       `<p class="note">Enter envia · Shift+Enter quebra a linha · Ctrl+Shift+Enter envia e vai para a próxima · Alt+↓ próxima · J/K descem e sobem na fila · / lista os comandos</p>`;
@@ -298,7 +305,7 @@ function renderCard() {
     else { prev = c.last_prompt ? {prompt: c.last_prompt, answer: c.last_answer} : prev; lastPrompt = {text: opt.text}; answer = null; working = true; sending = true; }
   }
   el.innerHTML = `<div class="head"><button type="button" class="btn back" id="back">← Sessões</button><h2>${esc(c.title || "(sem título)")}</h2>
-    <span class="st ${w ? "" : "work"}">${c.state === "waiting_reply" && c.wait_kind && c.wait_kind.key !== "reply" ? "espera você: " + esc(c.wait_kind.label.toLowerCase()) : (STATE[c.state] || esc(c.state))}${c.state === "ended" ? (c.ended_reason ? " (" + esc(c.ended_reason) + ")" : "") : since(c.state_since)}</span>
+    <span class="st ${w && !watching(c) ? "" : "work"}">${watching(c) ? "acompanhando em segundo plano: retoma sozinha quando a tarefa terminar" : c.state === "waiting_reply" && c.wait_kind && c.wait_kind.key !== "reply" ? "espera você: " + esc(c.wait_kind.label.toLowerCase()) : (STATE[c.state] || esc(c.state))}${c.state === "ended" ? (c.ended_reason ? " (" + esc(c.ended_reason) + ")" : "") : since(c.state_since)}</span>
     ${c.slot ? `<span class="chip"><i>tmux</i> ${esc(c.slot)}</span>` : ""}${c.readonly ? '<span class="ro">aberta fora do Pódio: só leitura</span>' : ""}
     ${c.parked ? `<span class="chip"><i>estacionada</i> ${ago(c.parked_at)}</span>` : ""}</div>
     <div class="chips">${memChip(c.session_id)}${chips(c)}</div>
@@ -798,7 +805,7 @@ function connect() {
   es.addEventListener("session", ev => {
     const msg = JSON.parse(ev.data); checkBuild(msg.build);
     const s = msg.session, prev = sessions.get(s.session_id); sessions.set(s.session_id, s);
-    const nowWaiting = WAIT.includes(s.state) && !s.parked, wasWaiting = prev && WAIT.includes(prev.state) && !prev.parked;
+    const nowWaiting = waitsYou(s), wasWaiting = prev && waitsYou(prev);
     if (nowWaiting && !wasWaiting) notifyEnter(s);
     if (s.session_id === sel && s.state === "waiting_reply" && prev && prev.state !== "waiting_reply") histCache.delete(s.session_id);
     if (pendingSlot && s.slot === pendingSlot && s.state !== "ended") { pendingSlot = null; select(s.session_id); return; }
@@ -835,7 +842,7 @@ const releasePointer = () => { if (!pointerHeld) return; pointerHeld = false; if
 document.addEventListener("pointerup", releasePointer, true);
 document.addEventListener("pointercancel", releasePointer, true);
 if (/(?:^#|&)autoteste=1/.test(autotesteHash)) {
-  window.__podium = {renderCard, renderRack, applySnapshot, select, onAction, keyIntent, actionable, fitForSend, attachments, state: () => ({sel, newFormOpen, pointerHeld, renders, faviconN})};
+  window.__podium = {renderCard, renderRack, applySnapshot, select, onAction, keyIntent, actionable, fitForSend, attachments, sessions, state: () => ({sel, newFormOpen, pointerHeld, renders, faviconN})};
   const sc = document.createElement("script"); sc.src = "/static/selftest.js"; document.body.appendChild(sc);
 }
 document.addEventListener("toggle", e => {

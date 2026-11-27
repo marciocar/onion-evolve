@@ -60,6 +60,12 @@
   check("Próxima ignora Acompanhando e Sem pendência", passive.length === 0);
   check("Próxima vai da espera mais antiga para a mais nova", sorted);
 
+  // 4b2) com tarefa em segundo plano, a sessão não espera você: grupo próprio, fora da contagem
+  const firstOther = document.querySelector('#racklist h2.grp:not([data-grp="wait"])');
+  const waitIds = []; for (let n = document.querySelector('[data-grp="wait"]')?.nextElementSibling; n && n !== firstOther; n = n.nextElementSibling) if (n.classList.contains("strip")) waitIds.push(n.dataset.id);
+  check("Esperando você não lista quem só acompanha uma tarefa", waitIds.every(id => !(P.sessions?.get?.(id)?.background || []).length) && !P.actionable().some(s => (s.background || []).length),
+        waitIds.join(","));
+
   // 4c) busca, agrupar pela etiqueta, compacto, ícone da aba e J/K
   const all = document.querySelectorAll("#racklist .strip").length;
   const q = $("q"); q.value = "zzzz-nada-casa"; q.dispatchEvent(new Event("input"));
