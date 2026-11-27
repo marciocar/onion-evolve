@@ -44,6 +44,22 @@
   check("nova sessão continua aberta após reconexão", $("nf") && $("nn").value === "minha-sessao" && P.state().sel === null);
   P.select(before);
 
+  // 4b) fila recolhível e "Próxima" só para quem precisa de ação, da espera mais antiga para a mais nova
+  const h = document.querySelector('[data-grp="wait"]');
+  const before5 = document.querySelectorAll("#rack .strip").length;
+  h.click();
+  check("recolher um grupo esconde as faixas dele", document.querySelectorAll("#rack .strip").length < before5 || before5 === 0);
+  document.querySelector('[data-grp="wait"]').click();
+  document.querySelector('[data-rack="close"]').click();
+  check("recolher a coluna deixa só os contadores", document.body.classList.contains("rack-min") && !document.querySelector("#rack .strip"));
+  document.querySelector('[data-rack="open"]').click();
+  check("expandir a coluna volta as faixas", !document.body.classList.contains("rack-min"));
+  const list = P.actionable();
+  const passive = list.filter(s => s.wait_kind && ["deploy", "none"].includes(s.wait_kind.key));
+  const sorted = list.every((s, i) => i === 0 || (list[i - 1].state_since || 0) <= (s.state_since || 0));
+  check("Próxima ignora Acompanhando e Sem pendência", passive.length === 0);
+  check("Próxima vai da espera mais antiga para a mais nova", sorted);
+
   // 5) teclas
   const k = (key, o = {}) => P.keyIntent({key, ctrlKey: false, metaKey: false, shiftKey: false, isComposing: false, ...o}, !!o.ac);
   check("Enter envia", k("Enter") === "send");

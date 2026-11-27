@@ -25,6 +25,25 @@ button,input,textarea{font:inherit;color:inherit}
 .btn:focus-visible,.strip:focus-visible,.opt:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-offset:2px}
 .desk{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr)}
 .rack{overflow-y:auto;padding:14px 12px 24px max(3vw,16px);border-right:1px solid var(--line)}
+.rackhead{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:0 0 2px}
+.rackhead .note{margin-right:auto}
+.rackbtn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:6px;width:30px;height:28px;cursor:pointer;font-size:15px;line-height:1}
+.rackbtn:hover{border-color:var(--ink)}
+.rack h2.grp{cursor:pointer;user-select:none;display:flex;align-items:center;gap:6px;padding:4px 2px;border-radius:4px}
+.rack h2.grp:hover{color:var(--ink)}
+.rack h2.grp .caret{width:12px;display:inline-block}
+body.rack-min .desk{grid-template-columns:56px minmax(0,1fr)}
+body.rack-min .rack{padding:14px 8px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.minicount{font-weight:650;font-variant-numeric:tabular-nums;color:var(--mute);font-size:15px}
+.minicount.hot{color:var(--red)}
+.bar .right{margin-left:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+.bar .right .hint{margin-left:0}
+.bar .row{flex-wrap:nowrap}
+.bar .row .toast{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:1500px){.bar .right .hint{display:none}}
+@media (max-width:760px){.bar .row{flex-wrap:wrap}}
+.nextbtn{white-space:nowrap}
+.nextbtn .nc{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:var(--red);color:#fff;font-size:12px;margin-left:4px}
 .rack h2{font-weight:600;font-size:13px;line-height:1;color:var(--mute);margin:18px 4px 8px}
 .rack h2:first-child{margin-top:4px}
 .strip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;cursor:pointer}

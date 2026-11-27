@@ -146,14 +146,30 @@ function strip(s) {
     <span class="s ${act.startsWith("Pode") ? "stale" : ""}">${esc(act || plain(s.where) || s.branch || "")}</span>
     ${bg ? `<span class="bg">${esc(bg)}</span>` : ""}</button>`;
 }
+// Grupos recolhíveis e a coluna inteira recolhível: preferência deste navegador (localStorage).
+const ui = (() => { try { return JSON.parse(localStorage.getItem("podium-ui") || "{}"); } catch (e) { return {}; } })();
+ui.closed = ui.closed || {};
+const saveUi = () => { try { localStorage.setItem("podium-ui", JSON.stringify(ui)); } catch (e) { /* sem localStorage */ } };
+function group(key, title, list, empty) {
+  if (!list.length && !empty) return "";
+  const closed = !!ui.closed[key];
+  return `<h2 class="grp" data-grp="${key}" role="button" tabindex="0" aria-expanded="${!closed}"><span class="caret">${closed ? "▸" : "▾"}</span>${title} · ${list.length}</h2>
+    ${closed ? "" : (list.map(strip).join("") || `<p class="note">${empty}</p>`)}`;
+}
 function renderRack() {
   const g = groups();
-  $("rack").innerHTML = (sessions.size ? "" : '<p class="note">Nenhuma sessão ainda.</p>') +
-    `<h2>Esperando você · ${g.wait.length}</h2>${g.wait.map(strip).join("") || '<p class="note">Ninguém esperando.</p>'}
-     <h2>Trabalhando · ${g.work.length}</h2>${g.work.map(strip).join("")}
-     ${g.parked.length ? `<h2>Estacionadas · ${g.parked.length}</h2>${g.parked.map(strip).join("")}` : ""}
-     ${g.ended.length ? `<h2>Encerradas</h2>${g.ended.map(strip).join("")}` : ""}
-     <p class="note">Enter envia · Shift+Enter quebra a linha · Ctrl+Shift+Enter envia e vai para a próxima · Alt+↓ próxima da fila · / lista os comandos</p>`;
+  document.body.classList.toggle("rack-min", !!ui.rackMin);
+  if (ui.rackMin) {
+    $("rack").innerHTML = `<button type="button" class="rackbtn" data-rack="open" title="Mostrar as sessões">»</button>
+      <div class="minicount hot" title="Esperando você">${g.wait.length}</div><div class="minicount" title="Trabalhando">${g.work.length}</div>`;
+  } else {
+    $("rack").innerHTML = `<div class="rackhead">${sessions.size ? "" : '<span class="note">Nenhuma sessão ainda.</span>'}<button type="button" class="rackbtn" data-rack="close" title="Recolher a coluna">«</button></div>` +
+      group("wait", "Esperando você", g.wait, "Ninguém esperando.") +
+      group("work", "Trabalhando", g.work, "Nenhuma trabalhando.") +
+      group("parked", "Estacionadas", g.parked) +
+      group("ended", "Encerradas", g.ended) +
+      `<p class="note">Enter envia · Shift+Enter quebra a linha · Ctrl+Shift+Enter envia e vai para a próxima · Alt+↓ próxima · / lista os comandos</p>`;
+  }
   $("nq").textContent = g.wait.length;
   $("nw").textContent = g.work.length;
   if (!blinkTimer) document.title = titleBase();
@@ -222,7 +238,9 @@ function bar(c) {
     <button type="button" class="btn" data-act="tmux">${paneOpen ? "Fechar terminal" : "Ver terminal"}</button>
     <button type="button" class="btn" data-act="park">${c.parked ? "Voltar para a fila" : "Estacionar"}</button>
     <button type="button" class="btn" data-act="end">${confirmEnd === c.session_id ? "Confirmar encerrar" : "Encerrar"}</button>
-    <span id="toast" class="toast"></span><span class="hint">Enter envia · Shift+Enter quebra a linha</span></div>
+    <span id="toast" class="toast"></span>
+    <span class="right"><span class="hint">Enter envia · Shift+Enter quebra a linha</span>
+    <button type="button" class="btn nextbtn" data-act="next" title="A espera mais antiga que precisa de resposta ou decisão sua (Alt+↓)">Próxima ›${nextCount()}</button></span></div>
     <div id="pane" ${paneOpen ? "" : "hidden"}></div>`;
 }
 let renderedSel = null, renders = 0;
@@ -369,9 +387,20 @@ async function sendText(c, text, fromBox) {
     return true;
   } catch (e) { toast(e.message, true); return false; }
 }
-function nextInQueue(after) {
-  const q = groups().wait.filter(s => s.session_id !== after);
-  if (q.length) select(q[0].session_id); else notice("Enviado. A fila está vazia: ninguém mais esperando você.");
+// Quem precisa de uma ação SUA (resposta ou decisão), da espera mais antiga para a mais nova. Fora:
+// "Acompanhando"/"Aguardando deploy" (a sessão segue sozinha), "Sem pendência" e estacionadas.
+const PASSIVE = new Set(["deploy", "none"]);
+function actionable() {
+  return groups().wait.filter(s => !(s.state === "waiting_reply" && s.wait_kind && PASSIVE.has(s.wait_kind.key)));
+}
+function nextInQueue(after, sent = true) {
+  const q = actionable().filter(s => s.session_id !== after);
+  if (q.length) select(q[0].session_id);
+  else notice(sent ? "Enviado. Ninguém mais esperando uma ação sua." : "Ninguém mais esperando uma ação sua.");
+}
+function nextCount() {
+  const n = actionable().filter(s => s.session_id !== sel).length;
+  return n ? ` <span class="nc">${n}</span>` : "";
 }
 function quickRow(c) {
   if (quickEdit) return `<div class="quick edit"><label for="quicktext">Respostas rápidas (uma por linha, até 12)</label>
@@ -446,6 +475,7 @@ async function onAction(kind, el) {
     confirmEnd = null; act(base + "/end", {kill: true}, "tmux encerrado");
   }
   if (kind === "panerefresh") loadPane();
+  if (kind === "next") { nextInQueue(c.session_id, false); return; }
   if (kind === "takeover") {
     if (confirmEnd !== "take:" + c.session_id) { confirmEnd = "take:" + c.session_id; renderCard(); setTimeout(() => { if (confirmEnd === "take:" + c.session_id) { confirmEnd = null; renderCard(); } }, 6000); return; }
     confirmEnd = null; renderCard(); toast("Fechando no terminal e reabrindo aqui…");
@@ -538,6 +568,8 @@ document.addEventListener("click", e => {
   if (e.target.closest("#back")) { document.body.classList.remove("open"); if (newFormOpen) { newFormOpen = false; renderCard(); } return; }
   const a = e.target.closest("[data-ac]"); if (a) { acAccept(+a.dataset.ac); return; }
   const cp = e.target.closest("[data-copy]"); if (cp) { copyFrom(cp); return; }
+  const gr = e.target.closest("[data-grp]"); if (gr) { ui.closed[gr.dataset.grp] = !ui.closed[gr.dataset.grp]; saveUi(); renderRack(); return; }
+  const rk = e.target.closest("[data-rack]"); if (rk) { ui.rackMin = rk.dataset.rack === "close"; saveUi(); renderRack(); return; }
   const rt = e.target.closest("[data-retry]"); if (rt) { $("card").innerHTML = '<div class="empty">Carregando…</div>'; loadCard(rt.dataset.retry); return; }
   const rm = e.target.closest("[data-rm]"); if (rm) { const l = attachments.get(sel) || []; const [x] = l.splice(+rm.dataset.rm, 1); if (x) URL.revokeObjectURL(x.url); renderCard(); return; }
   const o = e.target.closest("[data-opt]"); if (o) { onAction("opt", o); return; }
@@ -547,6 +579,10 @@ document.addEventListener("paste", e => {
   if (e.target.id !== "reply") return;
   const files = [...(e.clipboardData?.items || [])].filter(i => i.kind === "file" && i.type.startsWith("image/")).map(i => i.getAsFile()).filter(Boolean);
   if (files.length) { e.preventDefault(); addImages(files); }
+});
+document.addEventListener("keydown", e => {
+  const gr = e.target.closest && e.target.closest("[data-grp]");
+  if (gr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); gr.click(); }
 });
 document.addEventListener("dragover", e => { if (e.target.id === "reply") e.preventDefault(); });
 document.addEventListener("drop", e => {
@@ -564,7 +600,7 @@ document.addEventListener("keydown", e => {
     if (e.key === "Escape") { e.preventDefault(); $("ac").hidden = true; acItems = []; return; }
   }
   if (e.target === box) { const k = keyIntent(e, false); if (k === "send" || k === "sendnext") { e.preventDefault(); onAction(k); return; } }
-  if (e.altKey && e.key === "ArrowDown") { e.preventDefault(); const q = groups().wait; if (q.length) { const i = q.findIndex(s => s.session_id === sel); select(q[(i + 1) % q.length].session_id); } }
+  if (e.altKey && e.key === "ArrowDown") { e.preventDefault(); nextInQueue(sel, false); }
   if (e.target.id === "quicktext" && e.key === "Escape") { quickEdit = false; renderCard(); }
 });
 $("newbtn").addEventListener("click", () => {
@@ -651,7 +687,7 @@ const releasePointer = () => { if (!pointerHeld) return; pointerHeld = false; if
 document.addEventListener("pointerup", releasePointer, true);
 document.addEventListener("pointercancel", releasePointer, true);
 if (/(?:^#|&)autoteste=1/.test(autotesteHash)) {
-  window.__podium = {renderCard, applySnapshot, select, onAction, keyIntent, state: () => ({sel, newFormOpen, pointerHeld, renders})};
+  window.__podium = {renderCard, applySnapshot, select, onAction, keyIntent, actionable, state: () => ({sel, newFormOpen, pointerHeld, renders})};
   const sc = document.createElement("script"); sc.src = "/static/selftest.js"; document.body.appendChild(sc);
 }
 document.addEventListener("toggle", e => {
