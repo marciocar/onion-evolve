@@ -59,7 +59,14 @@ function inline(s) {
   return s.replace(/`([^`]+)`/g, (_, c) => "<code>" + c + "</code>")
     .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
     .replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s).,;:!?]|$)/g, "$1<i>$2</i>")
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    // URL solta no texto também vira link em nova aba (pedido do maestro: o link do mockup não abria).
+    // Fora de <code> e de links já montados; pontuação do fim da frase fica fora do link.
+    .replace(/(<a\b[^>]*>.*?<\/a>|<code>.*?<\/code>)|https?:\/\/(?:(?!&quot;|&#39;|&lt;|&gt;)[^\s<>])+/g, (m, keep) => {
+      if (keep) return keep;
+      const tail = (m.match(/[.,;:!?)\]]+$/) || [""])[0], url = tail ? m.slice(0, -tail.length) : m;
+      return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${tail}`;
+    });
 }
 function md(text) {
   const out = [], parts = esc(text).split(/^```[^\n]*\n?/m);
