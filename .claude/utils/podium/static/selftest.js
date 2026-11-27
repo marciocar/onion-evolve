@@ -102,6 +102,23 @@
   const big = await P.fitForSend("x".repeat(30 * 1024)), small = await P.fitForSend("oi");
   check("mensagem longa vai para arquivo", /\.txt$/.test(big) && big.length < 400 && small === "oi");
 
+  // 4e) barra de resposta presa no rodapé e foco na caixa ao trocar de sessão (não no J/K)
+  const cardEl = $("card"); cardEl.scrollTop = 0; await sleep(50);
+  const barR = document.querySelector("#card .bar").getBoundingClientRect();
+  check("a barra fica no fim da tela mesmo rolando para cima", Math.abs(barR.bottom - window.innerHeight) < 4 && document.scrollingElement.scrollHeight <= window.innerHeight + 1,
+        `bar.bottom=${Math.round(barR.bottom)} janela=${window.innerHeight} página=${document.scrollingElement.scrollHeight}`);
+  const sl = [...document.querySelectorAll("#racklist .strip")];
+  if (sl.length > 1) {
+    document.activeElement.blur && document.activeElement.blur();
+    sl[1].click();
+    for (let i = 0; i < 50 && document.activeElement?.id !== "reply"; i++) await sleep(100);
+    check("clicar numa sessão já foca a caixa de resposta", document.activeElement?.id === "reply" || !$("reply"), document.activeElement && document.activeElement.id);
+    document.activeElement.blur();
+    document.dispatchEvent(new KeyboardEvent("keydown", {key: "j", bubbles: true}));
+    await sleep(600);
+    check("J/K não prende o foco na caixa", document.activeElement?.id !== "reply");
+  }
+
   // 5) teclas
   const k = (key, o = {}) => P.keyIntent({key, ctrlKey: false, metaKey: false, shiftKey: false, isComposing: false, ...o}, !!o.ac);
   check("Enter envia", k("Enter") === "send");

@@ -321,6 +321,11 @@ function renderCard() {
   renderedSel = sel;
   for (const [id, v] of Object.entries(fields)) { const f = $(id); if (f && el.contains(f)) { if (f.type === "checkbox") f.checked = v; else f.value = v; } }
   if (focusId && $(focusId)) { const f = $(focusId); f.focus(); if (caret) { try { f.setSelectionRange(caret[0], caret[1]); } catch (e) { /* campo sem seleção */ } } }
+  if (focusReplyFor === sel) {
+    focusReplyFor = null;
+    const r = $("reply");
+    if (r && !focusId) { r.focus({preventScroll: true}); r.setSelectionRange(r.value.length, r.value.length); }
+  }
   if (stick) el.scrollTop = el.scrollHeight;
   if (paneOpen) loadPane();
 }
@@ -346,7 +351,10 @@ async function loadCard(id) {
   }
   if (id === sel) renderCard();
 }
-function select(id) { newFormOpen = false; if (id !== sel) { paneOpen = false; confirmEnd = null; } sel = id; document.body.classList.add("open"); renderRack(); renderCard(); loadCard(id); }
+// Trocar de sessão já deixa o cursor na caixa de resposta (pedido do maestro). O J/K não: com o foco na
+// caixa, a próxima tecla J iria para o texto em vez de descer a fila. No celular, não abre o teclado sozinho.
+let focusReplyFor = null;
+function select(id, focus = true) { focusReplyFor = focus && !matchMedia("(max-width:760px)").matches ? id : null; newFormOpen = false; if (id !== sel) { paneOpen = false; confirmEnd = null; } sel = id; document.body.classList.add("open"); renderRack(); renderCard(); loadCard(id); }
 
 // --- imagens coladas ----------------------------------------------------------------------------
 function thumbs(sid) {
@@ -700,7 +708,7 @@ document.addEventListener("keydown", e => {
     if (!strips.length) return;
     const i = strips.findIndex(x => x.dataset.id === sel);
     const n = i < 0 ? 0 : Math.max(0, Math.min(strips.length - 1, i + (e.key === "j" ? 1 : -1)));
-    e.preventDefault(); select(strips[n].dataset.id); strips[n].scrollIntoView({block: "nearest"});
+    e.preventDefault(); select(strips[n].dataset.id, false); strips[n].scrollIntoView({block: "nearest"});
   }
   if (e.target.id === "quicktext" && e.key === "Escape") { quickEdit = false; renderCard(); }
 });
