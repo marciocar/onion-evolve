@@ -254,6 +254,7 @@ function bar(c) {
     <div class="row"><button type="button" class="btn pri" data-act="send">Enviar</button><button type="button" class="btn" data-act="esc">Interromper</button>
     <button type="button" class="btn" data-act="tmux">${paneOpen ? "Fechar terminal" : "Ver terminal"}</button>
     <button type="button" class="btn" data-act="park">${c.parked ? "Voltar para a fila" : "Estacionar"}</button>
+    ${c.state === "waiting_reply" && !(c.background || []).length ? `<button type="button" class="btn" data-act="restart" title="Fecha (/exit) e reabre na mesma conversa, para carregar hooks e configurações novas">${confirmEnd === "restart:" + c.session_id ? "Confirmar reiniciar" : "Reiniciar"}</button>` : ""}
     <button type="button" class="btn" data-act="end">${confirmEnd === c.session_id ? "Confirmar encerrar" : "Encerrar"}</button>
     <span id="toast" class="toast"></span>
     <span class="right"><span class="hint">Enter envia · Shift+Enter quebra a linha</span>
@@ -505,6 +506,11 @@ async function onAction(kind, el) {
   if (kind === "end") {
     if (confirmEnd !== c.session_id) { confirmEnd = c.session_id; renderCard(); setTimeout(() => { if (confirmEnd === c.session_id) { confirmEnd = null; renderCard(); } }, 5000); return; }
     confirmEnd = null; act(base + "/end", {}, "Encerrando (/exit)…");
+  }
+  if (kind === "restart") {
+    const k = "restart:" + c.session_id;
+    if (confirmEnd !== k) { confirmEnd = k; renderCard(); setTimeout(() => { if (confirmEnd === k) { confirmEnd = null; renderCard(); } }, 5000); return; }
+    confirmEnd = null; act(base + "/restart", {}, "Reiniciando: /exit e --resume…");
   }
   if (kind === "kill") {
     if (confirmEnd !== "kill:" + c.session_id) { confirmEnd = "kill:" + c.session_id; loadPane(); return; }

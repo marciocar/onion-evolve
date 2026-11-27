@@ -270,6 +270,35 @@ def reopen(app, sid: str, body: dict):
     return HTTPStatus.ACCEPTED, app.runner.reopen(slot, sid)
 
 
+RESTART_WAIT_S = 30
+
+
+def restart(app, sid: str, body: dict):
+    """Fecha a sessão (/exit) e a reabre na mesma conversa (--resume), para ela carregar hooks e settings novos.
+    Só com a sessão parada esperando o maestro e sem tarefa em segundo plano: o /exit encerraria o trabalho."""
+    s = _session(app, sid)
+    if s.get("readonly") or not s.get("slot"):
+        return takeover(app, sid, body)  # do terminal: trazer já é fechar e reabrir
+    slot = _writable(s)
+    if s["state"] != st.WAITING_REPLY or s.get("pending"):
+        raise RunnerError("Ela está trabalhando ou com um menu aberto. Reinicie quando ela terminar o turno.")
+    card = app.get_card(sid) if hasattr(app, "get_card") else None
+    bg = (card or {}).get("background") or []
+    if bg:
+        raise RunnerError(f"Ela tem {len(bg)} tarefa(s) em segundo plano ({bg[0].get('summary') or bg[0].get('name')}). "
+                          "Reiniciar agora encerraria isso. Espere terminar.")
+    app.runner.end(slot)
+    for _ in range(int(RESTART_WAIT_S * 10)):
+        if not app.runner.exists(slot):
+            break
+        time.sleep(0.1)
+    else:
+        raise RunnerError(f"Ela não fechou em {RESTART_WAIT_S} s depois do /exit; nada foi reaberto. Veja o terminal.")
+    time.sleep(0.5)  # deixa o transcript ser fechado antes do --resume
+    app.update_session(sid, lambda x: x.update(state=st.ENDED, ended_reason="reiniciada pelo Pódio"))
+    return HTTPStatus.ACCEPTED, app.runner.reopen(slot, sid)
+
+
 def park(app, sid: str, body: dict):
     s = _session(app, sid)
     if s["state"] == st.ENDED:
@@ -288,6 +317,7 @@ ROUTES = [
     (re.compile(rf"^/api/sessions/{SID_RE}/permission$"), permission),
     (re.compile(rf"^/api/sessions/{SID_RE}/answer$"), answer),
     (re.compile(rf"^/api/sessions/{SID_RE}/park$"), park),
+    (re.compile(rf"^/api/sessions/{SID_RE}/restart$"), lambda app, sid, body: _locked(restart, app, sid, body)),
     (re.compile(rf"^/api/sessions/{SID_RE}/takeover$"), lambda app, sid, body: _locked(takeover, app, sid, body)),
 ]
 
