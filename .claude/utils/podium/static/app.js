@@ -626,8 +626,30 @@ function checkBuild(build) {
   if (!typing) { location.reload(); return; }
   notice("O Pódio foi atualizado. Recarregue a página quando terminar de escrever (F5).", 15000);
 }
+// --- saúde da máquina -----------------------------------------------------------------------------
+let lastHealthLevel = 0;
+function renderHealth(h) {
+  const el = $("health"); if (!h) { el.hidden = true; return; }
+  const parts = [];
+  if (h.mem_pct != null) parts.push(`memória ${Math.round(h.mem_pct)}%`);
+  if (h.slice_gb != null && h.slice_high_gb) parts.push(`sessões ${h.slice_gb}/${h.slice_high_gb} GB`);
+  if (h.load1 != null) parts.push(`carga ${h.load1.toFixed(1)}`);
+  el.textContent = "Máquina: " + parts.join(" · ");
+  el.className = "health lv" + h.level;
+  const why = [];
+  if (h.levels.mem) why.push(`WSL usando ${h.mem_used_gb} de ${h.mem_total_gb} GB (o Windows fica sem fôlego e pode congelar a VM)`);
+  if (h.levels.slice) why.push(`sessões do Claude perto do teto de memória (${h.slice_gb}/${h.slice_high_gb} GB)`);
+  if (h.levels.load) why.push(`carga ${h.load1} em ${h.cpus} CPUs`);
+  if (h.levels.psi) why.push(`pressão de memória do kernel ${h.psi_avg10}%`);
+  if (h.levels.inotify) why.push(`vigias de arquivo ${h.inotify}/${h.inotify_limit}`);
+  el.title = why.length ? why.join("\n") : `memória ${h.mem_used_gb}/${h.mem_total_gb} GB · pressão ${h.psi_avg10 ?? "?"}% · vigias de arquivo ${h.inotify ?? "?"}/${h.inotify_limit ?? "?"}`;
+  el.hidden = false;
+  if (h.level === 2 && lastHealthLevel < 2) notice("Máquina no aperto: " + why.join("; ") + ". Considere estacionar ou encerrar sessões pesadas.", 15000);
+  lastHealthLevel = h.level;
+}
 function applySnapshot(snap) {
   checkBuild(snap.build);
+  renderHealth(snap.health);
   sessions.clear(); for (const s of snap.sessions) sessions.set(s.session_id, s);
   $("repo").textContent = "· " + snap.repo;
   if (sel && !sessions.has(sel)) sel = null;
@@ -661,6 +683,7 @@ function connect() {
     renderRack();
     if (s.session_id === sel) loadCard(sel);
   });
+  es.addEventListener("health", ev => renderHealth(JSON.parse(ev.data).health));
   es.onerror = () => { $("live").textContent = "reconectando…"; $("live").className = "live off"; };
 }
 api("/api/commands").then(r => { commands = r.commands || []; }).catch(() => {});

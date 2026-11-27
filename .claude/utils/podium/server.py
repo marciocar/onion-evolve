@@ -27,6 +27,7 @@ import runner as runnermod
 import actions
 import commands as cmdmod
 import discovery
+import health as healthmod
 import quick as quickmod
 import state as st
 from ingest import Ingestor
@@ -40,6 +41,7 @@ MAX_ENDED_LISTED = 20
 PRUNE_EVERY_S = 3600
 TMUX_CHECK_EVERY_S = 5
 DISCOVERY_EVERY_S = 5
+HEALTH_EVERY_S = 10
 TMUX_GRACE_S = 15          # sessão recém-criada ainda pode não ter tmux listado
 MAX_BODY = 64 * 1024
 MAX_UPLOAD = 10 * 1024 * 1024
@@ -124,6 +126,10 @@ class App:
         self.on_effect = on_effect or self._default_effect
         self._last_tmux_check = 0.0
         self._last_discovery = 0.0
+        self._last_health = 0.0
+        self._last_inotify = 0.0
+        self._inotify = None
+        self.health = None
         self._stop = threading.Event()
         self._last_prune = 0.0
         self.loop_errors = 0
@@ -233,6 +239,16 @@ class App:
                 self.on_effect(eff)
             except Exception:  # um efeito que falha não derruba o laço
                 self.loop_errors += 1
+        if now - self._last_health >= HEALTH_EVERY_S:
+            self._last_health = now
+            try:
+                if now - self._last_inotify >= healthmod.INOTIFY_EVERY_S:
+                    self._last_inotify = now
+                    self._inotify = healthmod.inotify_instances(Path("/proc"), os.getuid())
+                self.health = healthmod.sample(inotify=self._inotify)
+                self._publish({"type": "health", "health": self.health})
+            except Exception:
+                self.loop_errors += 1
         if now - self._last_prune > PRUNE_EVERY_S:
             self.store.prune_events(now)
             prune_uploads(self.state_dir, now)
@@ -294,6 +310,7 @@ class App:
             "now": time.time(),
             "repo": self.repo.name,
             "build": self.build_id(),
+            "health": self.health,
             "queue": [c["session_id"] for c in waiting],
             "sessions": [cardmod.summary(c) for c in live + ended],
         }

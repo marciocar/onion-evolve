@@ -17,6 +17,9 @@ button,input,textarea{font:inherit;color:inherit}
 .live{font-size:13px;color:var(--ok)}
 .live.off{color:var(--red)}
 .sp{flex:1}
+.health{font-size:13px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:2px 10px;white-space:nowrap;cursor:help}
+.health.lv1{color:#b7791f;border-color:#b7791f}
+.health.lv2{color:#fff;background:var(--red);border-color:var(--red)}
 .btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 14px;cursor:pointer;min-height:40px;font-weight:500}
 .btn:hover{border-color:var(--ink)}
 .btn:disabled{opacity:.5;cursor:default}
