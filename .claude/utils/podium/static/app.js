@@ -170,6 +170,7 @@ function bar(c) {
     <span id="toast" class="toast"></span><span class="hint">Ctrl+Enter envia</span></div>
     <div id="pane" ${paneOpen ? "" : "hidden"}></div>`;
 }
+let renderedSel = null;
 function renderCard() {
   const el = $("card");
   if (!sel) { el.innerHTML = `<div class="empty">${sessions.size ? "Escolha uma sessão na fila." : "Nenhuma sessão ainda. Use <b>Nova sessão</b> ou abra uma sessão do Claude Code neste repositório."}</div>`; return; }
@@ -178,19 +179,29 @@ function renderCard() {
   const w = WAIT.includes(c.state), where = c.where || {};
   const keepFocus = document.activeElement && document.activeElement.id === "reply";
   const caret = keepFocus ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  // Acompanha o fim como num chat: rola sozinho ao abrir e quando chega resposta, a menos que o
+  // maestro tenha subido para ler algo.
+  const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  const stick = renderedSel !== sel || nearBottom;
+  const recap = where.source === "recap" ? where.text : null;
+  const answer = (c.last_answer && c.last_answer.text) || (where.source !== "recap" ? where.text : null);
   el.innerHTML = `<div class="head"><button type="button" class="btn back" id="back">← Sessões</button><h2>${esc(c.title || "(sem título)")}</h2>
     <span class="st ${w ? "" : "work"}">${STATE[c.state] || esc(c.state)}${c.state === "ended" ? (c.ended_reason ? " (" + esc(c.ended_reason) + ")" : "") : since(c.state_since)}</span>
     ${c.slot ? `<span class="chip"><i>tmux</i> ${esc(c.slot)}</span>` : ""}${c.readonly ? '<span class="ro">aberta fora do Pódio: só leitura</span>' : ""}</div>
     <div class="chips">${chips(c)}</div>
-    <div class="grid"><div class="box where"><h3>Onde estamos</h3>${where.text ? `<div class="md">${md(where.text)}</div>` : '<p class="note">Ainda sem resposta nesta sessão.</p>'}
-      ${where.source ? `<div class="src">${SRC[where.source] || ""}${where.source === "recap" && c.recap ? ", " + ago(c.recap.ts) + " atrás" : ""}</div>` : ""}</div>
-      ${askBox(c)}
-      <div class="box"><h3>Seu último pedido</h3><div class="md">${md((c.last_prompt || {}).text || "—")}</div>
-        ${c.last_answer && where.source !== "last_answer" ? `<h3 class="gap">Última resposta</h3><div class="md">${md(c.last_answer.text)}</div>` : ""}</div>
+    <div class="grid">
+      ${c.first_prompt ? `<details class="box orig"><summary>Pedido original</summary><div class="md">${md(c.first_prompt.text)}</div></details>` : ""}
+      ${recap ? `<div class="box where"><h3>Onde estamos</h3><div class="md">${md(recap)}</div><div class="src">recap do Claude Code${c.recap ? ", " + ago(c.recap.ts) + " atrás" : ""}</div></div>` : ""}
+      <div class="box"><h3>Seu último pedido</h3><div class="md">${md((c.last_prompt || {}).text || "—")}</div></div>
       ${turnBox(c)}
-      ${c.first_prompt && c.first_prompt.text !== (c.last_prompt || {}).text ? `<details class="box orig"><summary>Pedido original</summary><div class="md">${md(c.first_prompt.text)}</div></details>` : ""}</div>
+      <div class="box answer"><h3>${c.state === "working" || c.state === "starting" ? "Última resposta (a sessão segue trabalhando)" : "Resposta"}</h3>
+        ${answer ? `<div class="md">${md(answer)}</div>` : '<p class="note">Ainda sem resposta neste turno.</p>'}</div>
+      ${askBox(c)}
+    </div>
     <div class="bar">${bar(c)}</div>`;
+  renderedSel = sel;
   if (keepFocus && $("reply")) { $("reply").focus(); $("reply").setSelectionRange(caret[0], caret[1]); }
+  if (stick) el.scrollTop = el.scrollHeight;
   if (paneOpen) loadPane();
 }
 async function loadPane() {

@@ -47,11 +47,12 @@ button,input,textarea{font:inherit;color:inherit}
 .chip{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;background:var(--card);color:var(--ink);text-decoration:none;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 a.chip:hover{border-color:var(--ink)}
 .chip i{font-style:normal;color:var(--mute)}
-.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;margin-top:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px;margin-top:14px;align-items:start}
 .box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
 .box h3{font-weight:600;font-size:13px;line-height:1.2;color:var(--mute);margin:0 0 6px}
 .box h3.gap{margin-top:14px}
-.where{grid-column:1/-1;border-left:5px solid var(--ink);font-size:17px;line-height:1.5}
+.where{grid-column:1/-1;border-left:5px solid var(--mute)}
+.answer{grid-column:1/-1;border-left:5px solid var(--ink);font-size:16px;line-height:1.55}
 .where p{margin:0}
 .src{font-size:12px;color:var(--mute);margin-top:6px}
 .md{overflow-wrap:anywhere}

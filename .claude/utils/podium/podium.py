@@ -30,7 +30,14 @@ def _resolve_repo(arg: str | None) -> Path:
     return root
 
 
-def cmd_install(repo: Path) -> int:
+def cmd_install(repo: Path, dry_run: bool = False) -> int:
+    if dry_run:
+        try:
+            print(installer.preview(repo), end="")
+        except installer.InstallError as e:
+            print(f"podium: {e}", file=sys.stderr)
+            return 1
+        return 0
     try:
         for m in installer.install(repo):
             print(m)
@@ -79,8 +86,12 @@ def cmd_doctor(repo: Path) -> int:
     else:
         line(True, f"Claude Code {ver}")
     line(installer.installed(repo), f"hooks do Pódio em {repo}/.claude/settings.local.json")
+    scripts = installer.hook_scripts(repo)
+    for s in scripts:
+        line(Path(s).is_file(), f"script dos hooks existe: {s}")
     link = repo / paths.LINK_SUBDIR
-    line(link.exists() and link.resolve() == paths.CODE_DIR, f"código exposto em {link}")
+    if link.is_symlink() and not link.exists():
+        print(f"⚠️  link quebrado {link} (de uma instalação antiga; pode apagar)")
     tracked = installer.state_tracked(repo)
     line(not tracked, "estado do Pódio fora do git" if not tracked else
          f"{len(tracked)} arquivo(s) do estado do Pódio estão no git (token e prompts!): git rm -r --cached .claude/podium")
@@ -132,7 +143,9 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="podium", description="Central local das sessões do Claude Code")
     p.add_argument("--repo", help="repositório atendido (padrão: o do diretório atual)")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("install", "uninstall", "doctor"):
+    ip = sub.add_parser("install")
+    ip.add_argument("--dry-run", action="store_true", help="mostra o diff do settings.local.json sem gravar")
+    for name in ("uninstall", "doctor"):
         sub.add_parser(name)
     sp = sub.add_parser("serve")
     sp.add_argument("--port", type=int, default=7801)
@@ -141,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
     repo = _resolve_repo(args.repo)
     if args.cmd == "serve":
         return cmd_serve(repo, args.port, args.new_token)
+    if args.cmd == "install":
+        return cmd_install(repo, args.dry_run)
     return {"install": cmd_install, "uninstall": cmd_uninstall, "doctor": cmd_doctor}[args.cmd](repo)
 
 

@@ -36,11 +36,18 @@ class InstallError(Exception):
     pass
 
 
-def build_command(state_dir: Path, event: str) -> str:
-    return (
-        'python3 -I "$CLAUDE_PROJECT_DIR/.claude/utils/podium/podium_hook.py" '
-        f"--state-dir {shlex.quote(str(state_dir))} {event}"
-    )
+HOOK_SCRIPT = paths.CODE_DIR / "podium_hook.py"
+
+
+def build_command(state_dir: Path, event: str, script: Path = HOOK_SCRIPT) -> str:
+    """Caminho absoluto real do script, e saída 0 SEMPRE.
+
+    Achado na revisão do maestro (2026-11-27): com `$CLAUDE_PROJECT_DIR/.claude/utils/podium/...`, um
+    script ausente (worktree nova, link apagado) faz o python3 sair com 2, e código 2 em PreToolUse ou
+    UserPromptSubmit BLOQUEIA a ação no Claude Code. O `|| true` só mexe no código de saída: o stdout
+    do PermissionRequest (a decisão) passa igual."""
+    s = shlex.quote(str(script))
+    return f"[ -f {s} ] && python3 -I {s} --state-dir {shlex.quote(str(state_dir))} {event} || true"
 
 
 def _is_ours(hook: dict) -> bool:
@@ -172,9 +179,38 @@ def ensure_excluded(repo: Path) -> str:
     return f"estado do Pódio ignorado pelo git ({path})"
 
 
+def preview(repo: Path) -> str:
+    """Diff do settings.local.json que o install gravaria (nada é escrito)."""
+    import difflib
+    repo = Path(repo).resolve()
+    settings_path = repo / ".claude" / SETTINGS_NAME
+    current = _load(settings_path)
+    new = merge(current, repo / paths.STATE_SUBDIR)
+    dump = lambda d: (json.dumps(d, indent=2, ensure_ascii=False) + "\n").splitlines(keepends=True)
+    diff = "".join(difflib.unified_diff(dump(current) if settings_path.exists() else [], dump(new),
+                                        fromfile=f"{settings_path} (atual)", tofile=f"{settings_path} (com o Pódio)"))
+    return diff or "nenhuma mudança: os hooks já estão instalados\n"
+
+
+def hook_scripts(repo: Path) -> list[str]:
+    """Scripts que os hooks instalados chamam (para o doctor conferir que existem)."""
+    import re as _re
+    data = _load(Path(repo) / ".claude" / SETTINGS_NAME)
+    out = set()
+    for groups in (data.get("hooks") or {}).values():
+        for g in groups if isinstance(groups, list) else []:
+            for h in (g.get("hooks") or []) if isinstance(g, dict) else []:
+                cmd = str((h or {}).get("command", ""))
+                if MARK in cmd:
+                    m = _re.search(r"python3 -I (\S+)", cmd)
+                    if m:
+                        out.add(shlex.split(m.group(1))[0])
+    return sorted(out)
+
+
 def install(repo: Path) -> list[str]:
     repo = Path(repo).resolve()
-    msgs = [ensure_excluded(repo), ensure_link(repo)]
+    msgs = [ensure_excluded(repo)]
     tracked = state_tracked(repo)
     if tracked:
         msgs.append(f"ATENÇÃO: {len(tracked)} arquivo(s) do estado já estão no git; rode: "
