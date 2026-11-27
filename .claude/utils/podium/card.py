@@ -58,6 +58,7 @@ def build(session: dict, digest: Digest | None, repo: Path | None, now: float | 
         "first_prompt": _prompt(d.first_prompt),
         "last_prompt": _prompt(d.last_prompt),
         "last_answer": d.last_answer,
+        "turn_texts": d.turn_texts,
         "prev_turn": {"prompt": _prompt(d.prev_prompt), "answer": d.prev_answer} if d.prev_prompt else None,
         "turn": {"tools": d.turn_tools, "files": d.turn_files, "commands": d.turn_commands},
         "todos": d.todos,

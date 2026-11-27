@@ -26,6 +26,8 @@ EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 MAX_COMMANDS = 12
 MAX_FILES = 50
 MAX_PRS = 3
+MAX_TURN_TEXTS = 20
+MAX_TURN_CHARS = 60_000
 BG_ID_RE = re.compile(r"(?:running in background with ID|agentId)\W+([A-Za-z0-9_-]{6,40})")
 NOTIFY_RE = re.compile(r"<task-notification>(.*?)</task-notification>", re.S)
 TASK_ID_RE = re.compile(r"<task-id>([A-Za-z0-9_-]+)</task-id>")
@@ -104,6 +106,7 @@ class Digest:
         self.last_answer = None      # {"text", "ts"}
         self.prev_prompt = None      # o turno anterior, que "sobe" quando chega um pedido novo
         self.prev_answer = None
+        self.turn_texts: list[dict] = []  # tudo o que a sessão escreveu no turno, em ordem
         self.turn_tools: dict[str, int] = {}
         self.turn_files: list[str] = []
         self.turn_commands: list[str] = []
@@ -169,6 +172,7 @@ class Digest:
             self.last_prompt = item
             self.phase, self.phase_ts = "working", item["ts"]
             self.last_answer = None
+            self.turn_texts = []
             self.turn_tools, self.turn_files, self.turn_commands = {}, [], []
             return
         if t == "assistant" and not row.get("isSidechain"):
@@ -183,6 +187,12 @@ class Digest:
                 continue
             if b.get("type") == "text" and (b.get("text") or "").strip():
                 self.last_answer = {"text": b["text"], "ts": parse_ts(row.get("timestamp"))}
+                # Medido (2026-11-28): o relatório do turno vinha num texto anterior e a frase final só
+                # dizia "confirme A, B, C e D". O cartão precisa do turno inteiro.
+                self.turn_texts.append(self.last_answer)
+                while len(self.turn_texts) > MAX_TURN_TEXTS or (
+                        len(self.turn_texts) > 1 and sum(len(x["text"]) for x in self.turn_texts) > MAX_TURN_CHARS):
+                    self.turn_texts.pop(0)
             elif b.get("type") == "tool_use":
                 name = b.get("name") or "?"
                 inp = b.get("input") if isinstance(b.get("input"), dict) else {}

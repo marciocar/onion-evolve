@@ -135,6 +135,8 @@ details.hist summary{cursor:pointer;color:var(--mute);font-size:14px}
 .turnh[open] .hp{white-space:normal}
 .hbody{padding:4px 4px 12px 5.5em}
 .hbody .pq{color:var(--mute);font-size:14px;border-left:3px solid var(--line);padding-left:10px;margin:0 0 8px}
+.answer .earlier{opacity:.78;border-bottom:1px dashed var(--line);padding-bottom:10px;margin-bottom:12px;font-size:15px}
+.answer .final{font-size:16px}
 .prevturn{grid-column:1/-1;opacity:.88}
 .prevturn .pq{color:var(--mute);font-size:14px;border-left:3px solid var(--line);padding-left:10px;margin:0 0 8px}
 .working{grid-column:1/-1;display:flex;gap:12px;align-items:center;border-left:5px solid var(--mute)}

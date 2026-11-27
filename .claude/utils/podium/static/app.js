@@ -80,7 +80,16 @@ function md(text) {
         out.push('<div class="tbl"><table><thead><tr>' + cells(lines[0]).map(c => "<th>" + c + "</th>").join("") + "</tr></thead><tbody>" +
           lines.slice(2).map(l => "<tr>" + cells(l).map(c => "<td>" + c + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>");
       } else if (/^#{1,4} /.test(lines[0]) && lines.length === 1) out.push("<h4>" + inline(lines[0].replace(/^#+ /, "")) + "</h4>");
-      else out.push("<p>" + lines.map(inline).join("<br>") + "</p>");
+      else {
+        // Título no meio de um bloco (comum nos relatórios das sessões): vira título, o resto segue parágrafo.
+        let para = [];
+        const flush = () => { if (para.length) { out.push("<p>" + para.map(inline).join("<br>") + "</p>"); para = []; } };
+        for (const l of lines) {
+          if (/^#{1,6} /.test(l)) { flush(); out.push("<h4>" + inline(l.replace(/^#+ /, "")) + "</h4>"); }
+          else para.push(l);
+        }
+        flush();
+      }
     }
   });
   return out.join("");
@@ -113,6 +122,12 @@ function activity(s) {
   const when = ago(t && t.since);
   const now = t && t.name ? `${t.name} ${!when || when === "agora" ? "agora" : "há " + when}${t.summary ? ": " + t.summary : ""}` : "";
   return (idle ? "Pode estar parada? Sem sinal há " + ago(s.last_event_ts) + (now ? " · " : "") : "") + now;
+}
+// O que a sessão escreveu ANTES da mensagem final, no mesmo turno (relatórios, achados, progresso).
+function earlierTexts(c, sending) {
+  if (sending) return [];
+  const all = c.turn_texts || [];
+  return all.length > 1 ? all.slice(0, -1) : [];
 }
 function bgLine(list) {
   if (!list || !list.length) return "";
@@ -261,7 +276,9 @@ function renderCard() {
       ${turnBox(c)}
       ${working && !answer ? `<div class="box working"><span class="spin" aria-hidden="true"></span><div><b>Trabalhando…</b>
         <div class="note">${esc(activity({...c, state: "working"}) || (sending ? "Entregando o seu pedido" : "Pensando"))}</div></div></div>` : ""}
-      ${answer ? `<div class="box answer"><h3>${working ? "Resposta parcial (a sessão segue trabalhando)" : "Resposta"}</h3><div class="md">${md(answer)}</div></div>` : ""}
+      ${answer ? `<div class="box answer"><h3>${working ? "Resposta parcial (a sessão segue trabalhando)" : "Resposta"}</h3>
+        ${earlierTexts(c, sending).map(t => `<div class="md earlier">${md(t.text)}</div>`).join("")}
+        <div class="md final">${md(answer)}</div></div>` : ""}
       ${askBox(c)}
     </div>
     <div class="bar">${bar(c)}</div>`;

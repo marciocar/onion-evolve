@@ -90,6 +90,18 @@ class DigestTest(unittest.TestCase):
         self.assertEqual(d.last_prompt["text"], "b")
         self.assertIsNone(d.last_answer, "o turno novo começa sem resposta")
 
+    def test_turn_texts_keep_the_whole_turn(self):
+        rows = [user("valida", 1), assistant(2, "Disparei as lentes."),
+                assistant(3, None, [("Agent", {"description": "lente"})]),
+                assistant(4, "# Relatório\n- A) ajuste 1\n- B) ajuste 2"),
+                assistant(5, "Espero você confirmar se aplico A e B.")]
+        write(self.path, rows)
+        d = self.read().digest
+        self.assertEqual([t["text"][:10] for t in d.turn_texts], ["Disparei a", "# Relatóri", "Espero voc"])
+        self.assertEqual(d.last_answer["text"], "Espero você confirmar se aplico A e B.")
+        write(self.path, rows + [user("sim", 6)])
+        self.assertEqual(self.read().digest.turn_texts, [], "pedido novo começa um turno vazio")
+
     def test_new_prompt_resets_turn(self):
         write(self.path, [user("a", 1), assistant(2, "x", [("Edit", {"file_path": "/f"})]), user("b", 3)])
         d = self.read().digest
