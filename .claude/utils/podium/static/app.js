@@ -126,8 +126,8 @@ function strip(s) {
   const w = WAIT.includes(s.state) && !s.parked, act = activity(s), bg = bgLine(s.background);
   return `<button type="button" class="strip ${w ? "wait" : ""} ${s.session_id === sel ? "sel" : ""}" data-id="${esc(s.session_id)}">
     <span class="k ${w ? "" : "work"} kind-${esc((s.wait_kind || {}).key || "")}">${esc(kindLabel(s))}</span>
-    <span class="t">${esc(s.title || "(sem título)")}${s.readonly ? '<span class="ro">só leitura</span>' : ""}</span>
     <span class="w">${s.state === "ended" ? "" : ago(s.state_since)}</span>
+    <span class="t">${esc(s.title || "(sem título)")}${s.readonly ? '<span class="ro">só leitura</span>' : ""}</span>
     <span class="s ${act.startsWith("Pode") ? "stale" : ""}">${esc(act || plain(s.where) || s.branch || "")}</span>
     ${bg ? `<span class="bg">${esc(bg)}</span>` : ""}</button>`;
 }
@@ -599,7 +599,8 @@ function connect() {
   const es = new EventSource("/api/events?t=" + encodeURIComponent(token));
   es.addEventListener("snapshot", ev => { $("live").textContent = "ao vivo"; $("live").className = "live"; applySnapshot(JSON.parse(ev.data)); });
   es.addEventListener("session", ev => {
-    const s = JSON.parse(ev.data).session, prev = sessions.get(s.session_id); sessions.set(s.session_id, s);
+    const msg = JSON.parse(ev.data); checkBuild(msg.build);
+    const s = msg.session, prev = sessions.get(s.session_id); sessions.set(s.session_id, s);
     const nowWaiting = WAIT.includes(s.state) && !s.parked, wasWaiting = prev && WAIT.includes(prev.state) && !prev.parked;
     if (nowWaiting && !wasWaiting) notifyEnter(s);
     if (s.session_id === sel && s.state === "waiting_reply" && prev && prev.state !== "waiting_reply") histCache.delete(s.session_id);

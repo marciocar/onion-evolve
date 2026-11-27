@@ -250,7 +250,7 @@ class App:
                 self.cards[sid] = c
                 self.version += 1
                 ver = self.version
-            self._publish({"type": "session", "version": ver, "session": cardmod.summary(c)})
+            self._publish({"type": "session", "version": ver, "build": self.build_id(), "session": cardmod.summary(c)})
 
     def run_loop(self) -> None:
         while not self._stop.is_set():
