@@ -110,13 +110,16 @@ def _write_response(app, rid: str, obj: dict) -> None:
     os.replace(tmp, d / f"{rid}.json")  # o hook só vê o arquivo completo
 
 
+INSTRUCT_DELAYS = (1.0, 1.5)  # antes do Esc e antes de digitar (o teste usa valores curtos)
+
+
 def _instruct_after_deny(app, slot: str, text: str) -> None:
     """Medido no spike: depois de um deny com motivo, o modelo repetiu o comando. Então: Esc, e a
     instrução entra como pedido do maestro."""
     try:
-        time.sleep(1.0)
+        time.sleep(INSTRUCT_DELAYS[0])
         app.runner.interrupt(slot)
-        time.sleep(1.5)
+        time.sleep(INSTRUCT_DELAYS[1])
         app.runner.type_text(slot, text)
     except RunnerError:
         pass

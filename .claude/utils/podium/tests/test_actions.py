@@ -68,6 +68,9 @@ class ActionsTest(unittest.TestCase):
         self.assertEqual(self.app.runner.calls, [], "sem tmux: nem Esc nem texto")
 
     def test_deny_with_instruction_interrupts_then_types(self):
+        old = actions.INSTRUCT_DELAYS
+        actions.INSTRUCT_DELAYS = (0.05, 0.05)
+        self.addCleanup(setattr, actions, "INSTRUCT_DELAYS", old)
         self.put(session(st.WAITING_PERMISSION, {"kind": "permission", "request_id": "c" * 32}))
         status, out = self.post("permission", {"decision": "deny", "message": "rode só o SELECT"})
         self.assertTrue(out["instructed"])
