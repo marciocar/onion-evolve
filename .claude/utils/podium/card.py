@@ -1,0 +1,107 @@
+"""Cartão de retomada: junta estado, transcript, worklog e git num JSON estável (contrato da API).
+
+Uso manual (só leitura): python3 -I card.py <transcript.jsonl> [--repo <repo>]
+"""
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import gitinfo  # noqa: E402
+import worklog  # noqa: E402
+from transcript import Digest, TranscriptReader  # noqa: E402
+
+CARD_VERSION = 1
+
+
+def build(session: dict, digest: Digest | None, repo: Path | None, now: float | None = None) -> dict:
+    now = time.time() if now is None else now
+    d = digest or Digest()
+    wl = worklog.read(repo, d.latest_worklog()) if repo and d.latest_worklog() else None
+    worktree = gitinfo.pick_worktree((wl or {}).get("worktree"), d.turn_files, session.get("cwd"))
+    fresh = d.recap_is_fresh()
+    where = None
+    if fresh:
+        where = {"source": "recap", "text": d.recap["text"]}
+    elif d.last_answer:
+        where = {"source": "last_answer", "text": d.last_answer["text"]}
+    elif session.get("last_assistant_message"):
+        where = {"source": "stop_hook", "text": session["last_assistant_message"]}
+    since = session.get("state_since")
+    return {
+        "v": CARD_VERSION,
+        "session_id": session.get("session_id"),
+        "slot": session.get("slot"),
+        "readonly": bool(session.get("readonly")),
+        "state": session.get("state"),
+        "state_since": since,
+        "waiting_s": round(now - since) if since else None,
+        "pending": session.get("pending"),
+        "ended_reason": session.get("ended_reason"),
+        "title": d.title or (wl or {}).get("title") or _clip((_prompt(d.first_prompt) or {}).get("text"), 80),
+        "where": where,
+        "recap": {"text": d.recap["text"], "ts": d.recap["ts"], "fresh": fresh} if d.recap else None,
+        "first_prompt": _prompt(d.first_prompt),
+        "last_prompt": _prompt(d.last_prompt),
+        "last_answer": d.last_answer,
+        "turn": {"tools": d.turn_tools, "files": d.turn_files, "commands": d.turn_commands},
+        "todos": d.todos,
+        "worklog": wl,
+        "git": gitinfo.info(worktree, now),
+        "recent_prs": d.prs,
+        "permission_mode": d.permission_mode or session.get("permission_mode"),
+        "background_tasks": session.get("background_tasks") or [],
+        "compactions": d.compactions,
+    }
+
+
+def summary(card: dict) -> dict:
+    """Versão curta para a lista da fila."""
+    where = (card.get("where") or {}).get("text")
+    return {k: card.get(k) for k in ("session_id", "slot", "readonly", "state", "state_since", "waiting_s",
+                                      "title", "ended_reason")} | {
+        "pending_kind": (card.get("pending") or {}).get("kind"),
+        "where": _clip(where, 240),
+        "branch": (card.get("git") or {}).get("branch"),
+    }
+
+
+PASTED_TAG_RE = __import__("re").compile(r"</?pasted_content(?:\s+id=\"[^\"]*\")?>")
+
+
+def _prompt(item):
+    """Tira a etiqueta de colagem do texto do maestro (o conteúdo é dele; a etiqueta só polui)."""
+    if not item:
+        return item
+    return {**item, "text": PASTED_TAG_RE.sub("", item.get("text") or "").strip()}
+
+
+def _clip(text, n):
+    if not text:
+        return text
+    text = " ".join(text.split())
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def main(argv: list[str]) -> int:
+    if not argv:
+        print(__doc__, file=sys.stderr)
+        return 2
+    repo = Path(argv[argv.index("--repo") + 1]) if "--repo" in argv else None
+    t0 = time.perf_counter()
+    r = TranscriptReader(argv[0])
+    r.refresh()
+    t1 = time.perf_counter()
+    card = build({"session_id": Path(argv[0]).stem, "state": "?"}, r.digest, repo)
+    t2 = time.perf_counter()
+    card["_timing_ms"] = {"transcript": round((t1 - t0) * 1000), "card": round((t2 - t1) * 1000)}
+    print(json.dumps(card, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
