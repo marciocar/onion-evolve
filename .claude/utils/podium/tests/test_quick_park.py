@@ -1,5 +1,6 @@
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -58,6 +59,55 @@ class ParkTest(unittest.TestCase):
         s["state"] = st.ENDED; self.app.store.put_session(s)
         with self.assertRaises(RunnerError):
             actions.dispatch(self.app, f"/api/sessions/{SID}/park", {})
+
+
+class ReopenSlotTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.app = MiniApp(self.tmp.name)
+        class R:
+            calls = []
+            def live_slots(self): return {"migrar-auth"}
+            def reopen(self, slot, sid): self.calls.append((slot, sid)); return {"slot": slot}
+        self.app.runner = R()
+        self.app.get_card = lambda sid: {"title": "Migrar auth"}
+
+    def tearDown(self):
+        self.app.store.close(); self.tmp.cleanup()
+
+    def test_terminal_session_gets_a_slot_from_title(self):
+        s = st.new_session(SID); s.update(state=st.ENDED, readonly=True, slot=None, discovered=True)
+        self.app.store.put_session(s)
+        status, out = actions.dispatch(self.app, f"/api/sessions/{SID}/reopen", {})
+        self.assertEqual(out["slot"], "migrar-auth-2", "título em kebab-case, sem colidir com tmux vivo")
+        status, out = actions.dispatch(self.app, f"/api/sessions/{SID}/reopen", {"name": "Ação Rápida!"})
+        self.assertEqual(out["slot"], "acao-rapida")
+
+    def test_concurrent_takeover_is_refused(self):
+        import threading
+        s = st.new_session(SID); s.update(state=st.ENDED, readonly=True, slot=None, discovered=True)
+        self.app.store.put_session(s)
+        gate = threading.Event()
+        orig = self.app.runner.reopen
+        self.app.runner.reopen = lambda slot, sid: (gate.wait(2), orig(slot, sid))[1]
+        results = []
+        def go():
+            try:
+                results.append(actions.dispatch(self.app, f"/api/sessions/{SID}/reopen", {})[0])
+            except RunnerError as e:
+                results.append(str(e))
+        t1 = threading.Thread(target=go); t1.start()
+        time.sleep(0.2)
+        go()  # segundo clique enquanto o primeiro ainda reabre
+        gate.set(); t1.join()
+        self.assertEqual(sum(1 for r in results if r == 202), 1, results)
+        self.assertTrue(any("já está sendo aberta" in str(r) for r in results))
+
+    def test_still_open_in_terminal_explains(self):
+        s = st.new_session(SID); s.update(state=st.WAITING_REPLY, readonly=True, discovered=True)
+        self.app.store.put_session(s)
+        with self.assertRaises(RunnerError) as cm:
+            actions.dispatch(self.app, f"/api/sessions/{SID}/reopen", {})
+        self.assertIn("/exit", str(cm.exception))
 
 
 if __name__ == "__main__":

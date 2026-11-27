@@ -243,6 +243,26 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.req("POST", "/api/quick", self.auth(), body="{}")[0], 403, "escrita exige Origin")
         self.assertEqual(self.req("GET", "/api/sessions/nao-existe-xx/history", self.auth())[0], 404)
 
+    def test_restart_shows_every_stored_session(self):
+        import state as st_
+        from store import Store
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            sdir = Path(tmp.name)
+            store = Store(sdir)
+            for i in range(3):
+                s = st_.new_session(f"aaaa000{i}-1111-2222-3333-444455556666")
+                s.update(state=st_.WAITING_REPLY, state_since=100 + i, readonly=True, discovered=True)
+                store.put_session(s)
+            store.close()
+            app, httpd, _ = server.start(sdir, self.repo, port=0, runner=FakeRunner())
+            try:
+                self.assertEqual(len(app.snapshot()["sessions"]), 3)
+            finally:
+                server.shutdown(app, httpd)
+        finally:
+            tmp.cleanup()
+
     def test_port_in_use_raises(self):
         with self.assertRaises(OSError):
             server.start(self.state, self.repo, port=self.port)

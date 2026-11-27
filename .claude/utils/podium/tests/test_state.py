@@ -202,6 +202,13 @@ class StateTest(unittest.TestCase):
         s, _ = st.tick(s, 9)
         self.assertTrue(s["parked"], "fim de turno comum continua estacionado")
 
+    def test_end_of_a_stale_copy_does_not_end_the_session(self):
+        s, _ = run([rec("SessionStart", 1, slot="tag-2", source="resume")])
+        s, _ = st.apply(s, rec("SessionEnd", 5, slot="tag", reason="other"))
+        self.assertNotEqual(s["state"], st.ENDED, "fim da cópia antiga")
+        s, _ = st.apply(s, rec("SessionEnd", 6, slot="tag-2", reason="other"))
+        self.assertEqual(s["state"], st.ENDED)
+
     def test_session_end(self):
         s, _ = run([rec("SessionStart", 1), rec("SessionEnd", 2, reason="prompt_input_exit")])
         self.assertEqual(s["state"], st.ENDED)

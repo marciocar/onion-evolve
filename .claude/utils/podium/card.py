@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import gitinfo  # noqa: E402
+import waitkind  # noqa: E402
 import worklog  # noqa: E402
 from transcript import Digest, TranscriptReader  # noqa: E402
 
@@ -66,7 +67,20 @@ def build(session: dict, digest: Digest | None, repo: Path | None, now: float | 
         "permission_mode": d.permission_mode or session.get("permission_mode"),
         "background_tasks": session.get("background_tasks") or [],
         "compactions": d.compactions,
+        "background": sorted(d.background.values(), key=lambda b: b.get("since") or 0),
+        "wait_kind": _wait_kind(session, where, d),
     }
+
+
+def _wait_kind(session: dict, where, d) -> dict | None:
+    if session.get("state") != "waiting_reply":
+        return None
+    kind = waitkind.classify((where or {}).get("text"))
+    # Parada, mas com tarefa em segundo plano: está acompanhando algo (pipeline, deploy, build), a não
+    # ser que o pedido ao maestro seja explícito.
+    if d.background and kind["key"] in ("reply", "merge", "deploy", "none"):
+        return {"key": "deploy", "label": "Acompanhando"}
+    return kind
 
 
 def summary(card: dict) -> dict:
@@ -76,6 +90,8 @@ def summary(card: dict) -> dict:
                                       "title", "ended_reason", "pending_reply_ts", "current_tool",
                                       "last_event_ts", "parked")} | {
         "pending_kind": (card.get("pending") or {}).get("kind"),
+        "wait_kind": card.get("wait_kind"),
+        "background": card.get("background") or [],
         "where": _clip(where, 240),
         "branch": (card.get("git") or {}).get("branch"),
     }

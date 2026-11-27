@@ -16,6 +16,25 @@ import commands as cmdmod
 import state as st
 from runner import RunnerError
 
+_busy: set[str] = set()
+_busy_lock = threading.Lock()
+
+
+class _OnePerSession:
+    """Um reabrir/trazer por vez por sessão: medido, dois cliques quase juntos abriram duas cópias."""
+    def __init__(self, sid):
+        self.sid = sid
+
+    def __enter__(self):
+        with _busy_lock:
+            if self.sid in _busy:
+                raise RunnerError("Esta sessão já está sendo aberta no Pódio; aguarde.")
+            _busy.add(self.sid)
+
+    def __exit__(self, *exc):
+        with _busy_lock:
+            _busy.discard(self.sid)
+
 SID_RE = r"([A-Za-z0-9-]{8,64})"
 MENU_STATES = (st.WAITING_PERMISSION, st.WAITING_QUESTION)
 
@@ -177,13 +196,75 @@ def end(app, sid: str, body: dict):
     return HTTPStatus.ACCEPTED, {"ok": True}
 
 
+def _slot_for(app, s: dict, wanted: str | None) -> str:
+    """Nome para o tmux de uma sessão que veio do terminal: o pedido, ou o título em kebab-case."""
+    import unicodedata
+    base = wanted or s.get("title") or ""
+    if not base:
+        card = app.get_card(s["session_id"]) if hasattr(app, "get_card") else None
+        base = (card or {}).get("title") or "sessao"
+    base = unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode().lower()
+    base = re.sub(r"[^a-z0-9]+", "-", base).strip("-")[:30].strip("-") or "sessao"
+    live = app.runner.live_slots() or set()
+    taken = live | {x.get("slot") for x in app.store.list_sessions() if x.get("slot") and x["state"] != st.ENDED}
+    slot, n = base if len(base) >= 2 else "sessao", 2
+    while slot in taken:
+        slot, n = f"{base[:27]}-{n}", n + 1
+    return slot
+
+
+def takeover(app, sid: str, body: dict):
+    """Traz para o Pódio uma sessão aberta no terminal: encerra o processo (SIGTERM, como um /exit) e a
+    reabre num tmux do Pódio com --resume. Só com a sessão parada esperando o maestro."""
+    import os
+    import signal
+    import discovery
+    s = _session(app, sid)
+    if s.get("slot") and not s.get("readonly"):
+        raise RunnerError("Esta sessão já está no Pódio.")
+    if s["state"] == st.ENDED:
+        return reopen(app, sid, body)
+    if s["state"] != st.WAITING_REPLY:
+        raise RunnerError("Ela está trabalhando ou com um menu aberto. Espere ela terminar o turno para trazer.")
+    card = app.get_card(sid) if hasattr(app, "get_card") else None
+    bg = (card or {}).get("background") or []
+    if bg:
+        # Medido em 2026-11-28: trazer encerrou o acompanhamento de uma pipeline que rodava em segundo plano.
+        raise RunnerError(f"Ela tem {len(bg)} tarefa(s) em segundo plano ({bg[0].get('summary') or bg[0].get('name')}). "
+                          "Trazer agora encerraria isso. Espere terminar.")
+    found = {f["session_id"]: f for f in discovery.scan(app.repo)}
+    pid = (found.get(sid) or {}).get("pid")
+    if not pid:
+        raise RunnerError("Não achei o processo dela. Digite /exit no terminal e clique em Reabrir no Pódio.")
+    if not discovery.is_claude_of(pid, app.repo):
+        raise RunnerError("O processo registrado não é um claude deste repositório; nada foi encerrado.")
+    os.kill(pid, signal.SIGTERM)
+    for _ in range(100):
+        if not discovery.pid_alive(pid):
+            break
+        time.sleep(0.1)
+    else:
+        raise RunnerError("A sessão não encerrou em 10 s; nada foi reaberto. Feche-a no terminal (/exit).")
+    time.sleep(0.5)  # deixa o transcript ser fechado antes do --resume
+    app.update_session(sid, lambda x: x.update(state=st.ENDED, ended_reason="trazida para o Pódio"))
+    return reopen(app, sid, body)
+
+
+def _locked(fn, app, sid, body):
+    with _OnePerSession(sid):
+        return fn(app, sid, body)
+
+
 def reopen(app, sid: str, body: dict):
     s = _session(app, sid)
     if s["state"] != st.ENDED:
+        if s.get("discovered"):
+            raise RunnerError("Ela ainda está aberta no terminal. Digite /exit lá e depois clique em Reabrir aqui.")
         raise RunnerError("A sessão ainda está aberta.")
-    if s.get("readonly") or not s.get("slot"):
-        raise RunnerError("Esta sessão não tem nome do Pódio. Reabra pelo terminal com: claude --resume " + sid)
-    return HTTPStatus.ACCEPTED, app.runner.reopen(s["slot"], sid)
+    slot = s.get("slot") or _slot_for(app, s, body.get("name"))
+    if app.runner.exists(slot) if hasattr(app.runner, "exists") else False:
+        raise RunnerError(f"Já existe um tmux {slot} aberto para ela.")
+    return HTTPStatus.ACCEPTED, app.runner.reopen(slot, sid)
 
 
 def park(app, sid: str, body: dict):
@@ -200,10 +281,11 @@ ROUTES = [
     (re.compile(rf"^/api/sessions/{SID_RE}/reply$"), reply),
     (re.compile(rf"^/api/sessions/{SID_RE}/interrupt$"), interrupt),
     (re.compile(rf"^/api/sessions/{SID_RE}/end$"), end),
-    (re.compile(rf"^/api/sessions/{SID_RE}/reopen$"), reopen),
+    (re.compile(rf"^/api/sessions/{SID_RE}/reopen$"), lambda app, sid, body: _locked(reopen, app, sid, body)),
     (re.compile(rf"^/api/sessions/{SID_RE}/permission$"), permission),
     (re.compile(rf"^/api/sessions/{SID_RE}/answer$"), answer),
     (re.compile(rf"^/api/sessions/{SID_RE}/park$"), park),
+    (re.compile(rf"^/api/sessions/{SID_RE}/takeover$"), lambda app, sid, body: _locked(takeover, app, sid, body)),
 ]
 
 

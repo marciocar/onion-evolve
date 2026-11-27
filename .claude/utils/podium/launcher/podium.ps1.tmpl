@@ -1,0 +1,34 @@
+# Pódio: abre a central das sessões de __REPO_NAME__ (gerado por `podium install-launcher`).
+# Se o servidor não está no ar, sobe-o no WSL SEM JANELA; esse wsl.exe é o que mantém o WSL vivo
+# quando nenhum terminal está aberto (RFC-0006, D10). Usa `bash -lic` para herdar o ambiente do
+# maestro (PATH, nvm e a função `claude` com o cgroup de memória).
+param([switch]$NoBrowser)
+$ErrorActionPreference = "Stop"
+$Distro = "__DISTRO__"
+$Repo = "__REPO__"
+$Code = "__CODE__"
+$Port = __PORT__
+
+function Test-Port([int]$p) {
+  try {
+    $c = New-Object Net.Sockets.TcpClient
+    $r = $c.BeginConnect("127.0.0.1", $p, $null, $null)
+    $ok = $r.AsyncWaitHandle.WaitOne(400)
+    if ($ok) { $c.EndConnect($r) }
+    $c.Close(); return $ok
+  } catch { return $false }
+}
+
+if (-not (Test-Port $Port)) {
+  $cmd = "exec python3 -I '$Code/podium.py' --repo '$Repo' serve --port $Port >> '$Repo/.claude/podium/server.log' 2>&1"
+  Start-Process -WindowStyle Hidden -FilePath "wsl.exe" -ArgumentList "-d $Distro --exec bash -lic `"$cmd`""
+  for ($i = 0; $i -lt 80 -and -not (Test-Port $Port); $i++) { Start-Sleep -Milliseconds 250 }
+  if (-not (Test-Port $Port)) {
+    Add-Type -AssemblyName System.Windows.Forms
+    [System.Windows.Forms.MessageBox]::Show("O Pódio não subiu em 20 s. Veja $Repo/.claude/podium/server.log no WSL.", "Pódio") | Out-Null
+    exit 1
+  }
+}
+$token = ((& wsl.exe -d $Distro --exec cat "$Repo/.claude/podium/token") | Out-String).Trim()
+$url = "http://localhost:$Port/#t=$token"
+if ($NoBrowser) { Write-Output $url } else { Start-Process $url }

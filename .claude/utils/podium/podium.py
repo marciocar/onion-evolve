@@ -110,10 +110,58 @@ def cmd_doctor(repo: Path) -> int:
             print(f"⚠️  {info_path} ilegível")
     else:
         print("ℹ️  servidor parado")
-    err = paths.state_dir(repo, create=False) / "hook-errors.log"
+    sdir = paths.state_dir(repo, create=False)
+    if sdir.is_dir():
+        mode = sdir.stat().st_mode & 0o777
+        line(mode & 0o077 == 0, f"estado privado ({oct(mode)}): {sdir}")
+        tok = sdir / "token"
+        if tok.exists():
+            line(tok.stat().st_mode & 0o077 == 0, "token só legível por você")
+    try:
+        import runner as runnermod
+        from store import Store
+        live = runnermod.Runner(repo).live_slots()
+        if live is not None and (sdir / "podium.db").exists():
+            st = Store(sdir)
+            alive = {s["slot"] for s in st.list_sessions() if s.get("slot") and s["state"] != "ended"}
+            st.close()
+            orphans = sorted(live - alive)
+            if orphans:
+                print(f"⚠️  tmux do Pódio sem sessão viva: {', '.join(orphans)} (feche com: tmux kill-session -t podium-…)")
+    except Exception as e:  # o doctor nunca quebra por causa de uma conferência extra
+        print(f"⚠️  não consegui conferir os tmux ({e.__class__.__name__})")
+    err = sdir / "hook-errors.log"
     if err.exists() and err.stat().st_size:
         print(f"⚠️  há erros de hook registrados em {err}")
     return 1 if problems else 0
+
+
+def cmd_stop(repo: Path) -> int:
+    import json
+    import os
+    import signal
+    import time
+    info = paths.state_dir(repo, create=False) / "server.json"
+    try:
+        pid = int(json.loads(info.read_text())["pid"])
+    except (OSError, ValueError, KeyError):
+        print("o Pódio não está no ar")
+        return 0
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        info.unlink(missing_ok=True)
+        print("o Pódio não estava no ar (registro antigo apagado)")
+        return 0
+    for _ in range(40):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            print("Pódio desligado. As sessões no tmux continuam; o WSL volta a poder desligar sem janela aberta.")
+            return 0
+        time.sleep(0.1)
+    print(f"o servidor (pid {pid}) não saiu em 4 s", file=sys.stderr)
+    return 1
 
 
 def cmd_serve(repo: Path, port: int, new_token: bool) -> int:
@@ -147,6 +195,11 @@ def main(argv: list[str] | None = None) -> int:
     ip.add_argument("--dry-run", action="store_true", help="mostra o diff do settings.local.json sem gravar")
     for name in ("uninstall", "doctor"):
         sub.add_parser(name)
+    lp = sub.add_parser("install-launcher", help="cria o atalho do Windows (abre o Pódio sem terminal)")
+    lp.add_argument("--port", type=int, default=7801)
+    lp.add_argument("--distro")
+    lp.add_argument("--no-shortcut", action="store_true", help="só gera o script, sem atalho na Área de Trabalho")
+    sub.add_parser("stop", help="desliga o servidor do Pódio deste repo")
     sp = sub.add_parser("serve")
     sp.add_argument("--port", type=int, default=7801)
     sp.add_argument("--new-token", action="store_true", help="gera um token novo (invalida links antigos)")
@@ -156,6 +209,17 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_serve(repo, args.port, args.new_token)
     if args.cmd == "install":
         return cmd_install(repo, args.dry_run)
+    if args.cmd == "install-launcher":
+        import launcher
+        try:
+            for m in launcher.install(repo, args.port, args.distro, shortcut=not args.no_shortcut):
+                print(m)
+        except launcher.LauncherError as e:
+            print(f"podium: {e}", file=sys.stderr)
+            return 1
+        return 0
+    if args.cmd == "stop":
+        return cmd_stop(repo)
     return {"install": cmd_install, "uninstall": cmd_uninstall, "doctor": cmd_doctor}[args.cmd](repo)
 
 

@@ -164,6 +164,17 @@ class CardTest(unittest.TestCase):
         self.assertEqual(c["prev_turn"]["answer"]["text"], "resposta a")
         self.assertEqual(c["last_prompt"]["text"], "b")
 
+    def test_background_turns_generic_wait_into_watching(self):
+        from transcript import Digest
+        d = Digest(); d.last_answer = {"text": "Revisei o diff; agora é fazer o merge do PR quando os checks passarem.", "ts": 1}
+        d.last_prompt = {"text": "x", "ts": 0}
+        sess = {"session_id": "s", "state": "waiting_reply"}
+        self.assertEqual(card.build(sess, d, None)["wait_kind"]["key"], "merge")
+        d.background = {"b1": {"name": "Bash", "summary": "aws codepipeline", "since": 1}}
+        self.assertEqual(card.build(sess, d, None)["wait_kind"]["label"], "Acompanhando")
+        d.last_answer = {"text": "Falta o seu OK para abrir o PR.", "ts": 1}
+        self.assertEqual(card.build(sess, d, None)["wait_kind"]["key"], "pr", "pedido explícito vence")
+
     def test_card_without_transcript_uses_stop_message(self):
         c = card.build({"session_id": "s", "state": "waiting_reply", "last_assistant_message": "oi"}, None, None)
         self.assertEqual(c["where"], {"source": "stop_hook", "text": "oi"})

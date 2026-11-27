@@ -36,12 +36,21 @@ class Runner:
         # socket próprio (tmux -L) só nos testes: nunca encostar no tmux do maestro.
         self.tmux_base = ["tmux", "-L", socket] if socket else ["tmux"]
         self.exec = exec_fn or _default_exec
-        self.claude = claude_bin or shutil.which("claude") or "claude"
+        # Sem claude_bin, a sessão sobe pela função/alias `claude` do shell do maestro (bash -lic):
+        # medido em 2026-11-28, o .bashrc dele põe cada sessão num cgroup com teto de memória
+        # (claude.slice) e o nvm só existe no shell interativo. Chamar o binário direto furava os dois.
+        self.claude_bin = claude_bin
         self.prefix = "podium-" + re.sub(r"[^A-Za-z0-9-]", "-", self.repo.name).lower() + "-"
 
     # --- nomes ---------------------------------------------------------------------------------
     def tmux_name(self, slot: str) -> str:
         return self.prefix + slot
+
+    def claude_argv(self, extra: list[str]) -> list[str]:
+        """Argumentos vão como parâmetros posicionais do bash ("$@"), nunca interpolados no texto."""
+        if self.claude_bin:
+            return [self.claude_bin, *extra]
+        return ["bash", "-lic", 'claude "$@"', "claude", *extra]
 
     @staticmethod
     def check_slot(slot: str) -> str:
@@ -87,7 +96,7 @@ class Runner:
         if self.exists(slot):
             raise RunnerError(f"Já existe uma sessão com o nome {slot}.")
         self._tmux("new-session", "-d", "-s", self.tmux_name(slot), "-x", "200", "-y", "50",
-                   "-c", str(self.repo), "-e", f"PODIUM_SLOT={slot}", self.claude, *extra)
+                   "-c", str(self.repo), "-e", f"PODIUM_SLOT={slot}", *self.claude_argv(extra))
 
     def create(self, slot: str, worktree: bool = False) -> dict:
         slot = self.check_slot(slot)

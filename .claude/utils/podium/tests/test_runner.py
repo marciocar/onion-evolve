@@ -142,6 +142,13 @@ class RunnerRealTmuxTest(unittest.TestCase):
         self.assertIsNone(self.r.attach_hint_windows("x-1", env={}))
         self.assertIsNone(self.r.attach_hint_windows("x-1", env={"WSL_DISTRO_NAME": "a b; rm"}), "distro estranha não vira comando")
 
+    def test_default_launch_goes_through_user_shell_without_interpolation(self):
+        r = rn.Runner(self.repo, socket=self.socket)
+        argv = r.claude_argv(["--resume", "abc; rm -rf ~", "--add-dir", "/x y"])
+        self.assertEqual(argv[:4], ["bash", "-lic", 'claude "$@"', "claude"])
+        self.assertEqual(argv[4:], ["--resume", "abc; rm -rf ~", "--add-dir", "/x y"], "argumentos intactos, como $1..$n")
+        self.assertEqual(self.r.claude_argv(["-x"]), [str(self.fake), "-x"])
+
     def test_live_slots_without_server_is_empty_not_unknown(self):
         self.assertEqual(self.r.live_slots(), set())
 

@@ -114,13 +114,22 @@ function activity(s) {
   const now = t && t.name ? `${t.name} ${!when || when === "agora" ? "agora" : "há " + when}${t.summary ? ": " + t.summary : ""}` : "";
   return (idle ? "Pode estar parada? Sem sinal há " + ago(s.last_event_ts) + (now ? " · " : "") : "") + now;
 }
+function bgLine(list) {
+  if (!list || !list.length) return "";
+  const b = list[0];
+  return `⟳ ${list.length} em segundo plano: ${b.name || ""}${b.summary ? " " + b.summary : ""}${list.length > 1 ? " e mais " + (list.length - 1) : ""}`;
+}
+function kindLabel(s) {
+  return s.state === "waiting_reply" && s.wait_kind ? s.wait_kind.label : (KIND[s.state] || s.state);
+}
 function strip(s) {
-  const w = WAIT.includes(s.state) && !s.parked, act = activity(s);
+  const w = WAIT.includes(s.state) && !s.parked, act = activity(s), bg = bgLine(s.background);
   return `<button type="button" class="strip ${w ? "wait" : ""} ${s.session_id === sel ? "sel" : ""}" data-id="${esc(s.session_id)}">
-    <span class="k ${w ? "" : "work"}">${KIND[s.state] || esc(s.state)}</span>
+    <span class="k ${w ? "" : "work"} kind-${esc((s.wait_kind || {}).key || "")}">${esc(kindLabel(s))}</span>
     <span class="t">${esc(s.title || "(sem título)")}${s.readonly ? '<span class="ro">só leitura</span>' : ""}</span>
     <span class="w">${s.state === "ended" ? "" : ago(s.state_since)}</span>
-    <span class="s ${act.startsWith("Pode") ? "stale" : ""}">${esc(act || plain(s.where) || s.branch || "")}</span></button>`;
+    <span class="s ${act.startsWith("Pode") ? "stale" : ""}">${esc(act || plain(s.where) || s.branch || "")}</span>
+    ${bg ? `<span class="bg">${esc(bg)}</span>` : ""}</button>`;
 }
 function renderRack() {
   const g = groups();
@@ -168,7 +177,7 @@ function chips(c) {
   if (wl.slug) out.push(`<span class="chip"><i>worklog</i> ${esc(wl.slug)}</span>`);
   if ((c.recent_prs || []).length) out.push(`<span class="chip"><i>PRs citados</i> ${c.recent_prs.map(p => `<a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener noreferrer">#${esc(p.number)}</a>`).join(" ")}</span>`);
   if (c.permission_mode) out.push(`<span class="chip"><i>modo</i> ${esc(c.permission_mode)}</span>`);
-  if ((c.background_tasks || []).length) out.push(`<span class="chip"><i>em segundo plano</i> ${c.background_tasks.length}</span>`);
+  if ((c.background || []).length) out.push(`<span class="chip bgchip"><i>em segundo plano</i> ${c.background.length}</span>`);
   return out.join("");
 }
 function turnBox(c) {
@@ -178,12 +187,15 @@ function turnBox(c) {
                  ...(t.commands || []).map(x => `<li class="mono">$ ${esc(x)}</li>`)];
   return `<div class="box turn"><h3>Neste turno</h3>
     ${cur && cur.text ? `<div class="task"><b>Tarefa atual:</b> ${esc(cur.text)}${cur.total ? ` (${cur.done} de ${cur.total})` : ""}</div>` : ""}
-    ${tools ? `<div class="note">${esc(tools)}</div>` : ""}<ul>${items.join("") || "<li>Nada registrado ainda</li>"}</ul></div>`;
+    ${tools ? `<div class="note">${esc(tools)}</div>` : ""}<ul>${items.join("") || "<li>Nada registrado ainda</li>"}</ul>
+    ${(c.background || []).length ? `<h3 class="gap">Em segundo plano</h3><ul>${c.background.map(b => `<li class="mono">⟳ ${esc(b.name)}${b.summary ? ": " + esc(b.summary) : ""}${b.since ? ` <span class="note">(há ${ago(b.since) || "instantes"})</span>` : ""}</li>`).join("")}</ul>` : ""}</div>`;
 }
 function bar(c) {
-  if (c.state === "ended") return `<div class="row"><button type="button" class="btn pri" data-act="reopen" ${c.slot ? "" : "disabled"}>Reabrir sessão</button><span id="toast" class="toast"></span><span class="hint">claude --resume num tmux novo</span></div>`;
-  if (c.readonly) return `<p class="note">Sessão aberta fora do Pódio: dá para acompanhar, mas não responder por aqui. Para isso, encerre-a e reabra pelo Pódio.</p>
-    <div class="row"><button type="button" class="btn" data-act="park">${c.parked ? "Voltar para a fila" : "Estacionar"}</button><span id="toast" class="toast"></span></div>`;
+  if (c.state === "ended") return `<div class="row"><button type="button" class="btn pri" data-act="reopen">${c.slot ? "Reabrir sessão" : "Reabrir no Pódio"}</button><span id="toast" class="toast"></span><span class="hint">retoma a mesma conversa (claude --resume) num tmux do Pódio</span></div>`;
+  if (c.readonly) return `<p class="note">Aberta no terminal: dá para acompanhar${c.pending && c.pending.request_id ? " e aprovar permissão" : ""} por aqui, mas não responder.
+    ${(c.background || []).length ? "Ela tem tarefa em segundo plano: trazer agora encerraria isso. Espere terminar." : c.state === "waiting_reply" ? "<b>Trazer para o Pódio</b> fecha a sessão no terminal e a reabre aqui, com a mesma conversa." : "Para trazer ao Pódio, espere ela terminar o turno."}</p>
+    <div class="row">${c.state === "waiting_reply" && !(c.background || []).length ? `<button type="button" class="btn pri" data-act="takeover">${confirmEnd === "take:" + c.session_id ? "Confirmar: fechar no terminal e trazer" : "Trazer para o Pódio"}</button>` : ""}
+    <button type="button" class="btn" data-act="park">${c.parked ? "Voltar para a fila" : "Estacionar"}</button><span id="toast" class="toast"></span></div>`;
   const busy = c.state === "working" || c.state === "starting";
   const late = c.pending_reply_ts && Date.now() / 1000 - c.pending_reply_ts > DELIVERY_WAIT_S;
   return `${c.pending_reply_ts ? `<p class="${late ? "warn" : "note"}">${late ? "A sessão ainda não confirmou a sua última mensagem. Veja o terminal: ela pode estar num menu." : "Mensagem enviada; esperando a sessão confirmar…"}</p>` : ""}
@@ -235,7 +247,7 @@ function renderCard() {
     else { prev = c.last_prompt ? {prompt: c.last_prompt, answer: c.last_answer} : prev; lastPrompt = {text: opt.text}; answer = null; working = true; sending = true; }
   }
   el.innerHTML = `<div class="head"><button type="button" class="btn back" id="back">← Sessões</button><h2>${esc(c.title || "(sem título)")}</h2>
-    <span class="st ${w ? "" : "work"}">${STATE[c.state] || esc(c.state)}${c.state === "ended" ? (c.ended_reason ? " (" + esc(c.ended_reason) + ")" : "") : since(c.state_since)}</span>
+    <span class="st ${w ? "" : "work"}">${c.state === "waiting_reply" && c.wait_kind && c.wait_kind.key !== "reply" ? "espera você: " + esc(c.wait_kind.label.toLowerCase()) : (STATE[c.state] || esc(c.state))}${c.state === "ended" ? (c.ended_reason ? " (" + esc(c.ended_reason) + ")" : "") : since(c.state_since)}</span>
     ${c.slot ? `<span class="chip"><i>tmux</i> ${esc(c.slot)}</span>` : ""}${c.readonly ? '<span class="ro">aberta fora do Pódio: só leitura</span>' : ""}
     ${c.parked ? `<span class="chip"><i>estacionada</i> ${ago(c.parked_at)}</span>` : ""}</div>
     <div class="chips">${chips(c)}</div>
@@ -384,13 +396,6 @@ function notifyEnter(s) {
     n.onclick = () => { window.focus(); select(s.session_id); n.close(); };
   } catch (e) { /* navegador sem suporte */ }
 }
-function testNotification() {
-  if (!("Notification" in window)) { notice("Este navegador não tem notificações."); return; }
-  if (Notification.permission !== "granted") { notice("Ative os avisos primeiro (botão Ativar avisos)."); return; }
-  try { new Notification("Pódio: aviso de teste", {body: "Se você está vendo isto, os avisos chegam até você.", tag: "podium-teste", renotify: true}); }
-  catch (e) { notice("O navegador recusou a notificação: " + e.message); return; }
-  notice("Aviso de teste enviado. Se não apareceu, confira o Não perturbe do Windows e se o Chrome pode notificar (Configurações > Sistema > Notificações).", 9000);
-}
 function startBlink() {
   if (blinkTimer || attentive()) return;
   let on = false;
@@ -424,6 +429,14 @@ async function onAction(kind, el) {
     confirmEnd = null; act(base + "/end", {kill: true}, "tmux encerrado");
   }
   if (kind === "panerefresh") loadPane();
+  if (kind === "takeover") {
+    if (confirmEnd !== "take:" + c.session_id) { confirmEnd = "take:" + c.session_id; renderCard(); setTimeout(() => { if (confirmEnd === "take:" + c.session_id) { confirmEnd = null; renderCard(); } }, 6000); return; }
+    confirmEnd = null; renderCard(); toast("Fechando no terminal e reabrindo aqui…");
+    try {
+      const r = await api(base + "/takeover", {method: "POST", body: "{}"});
+      pendingSlot = r.slot; notice("Sessão trazida para o Pódio como " + r.slot + ". Ela aparece em instantes.");
+    } catch (e) { toast(e.message, true); }
+  }
   if (kind === "park") act(base + "/park", {parked: !c.parked}, c.parked ? "De volta à fila" : "Estacionada: fora da fila até você interagir");
   if (kind === "quick") sendText(c, el.dataset.text, false);
   if (kind === "quickedit") { quickEdit = !quickEdit; renderCard(); }
@@ -551,7 +564,17 @@ $("newbtn").addEventListener("click", () => {
 });
 
 // --- tempo real ----------------------------------------------------------------------------------
+let pageBuild = null;
+function checkBuild(build) {
+  if (!build) return;
+  if (pageBuild === null) { pageBuild = build; return; }
+  if (build === pageBuild) return;
+  const box = $("reply"), typing = (box && box.value.trim()) || document.getElementById("quicktext");
+  if (!typing) { location.reload(); return; }
+  notice("O Pódio foi atualizado. Recarregue a página quando terminar de escrever (F5).", 15000);
+}
 function applySnapshot(snap) {
+  checkBuild(snap.build);
   sessions.clear(); for (const s of snap.sessions) sessions.set(s.session_id, s);
   $("repo").textContent = "· " + snap.repo;
   if (sel && !sessions.has(sel)) sel = null;
@@ -604,7 +627,6 @@ function notice(msg, ms = 4500) {
   const n = $("notice"); n.textContent = msg; n.hidden = false;
   clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { n.hidden = true; }, ms);
 }
-$("testnotify").addEventListener("click", testNotification);
 // clique: nada de redesenho entre pointerdown e pointerup (ver renderCard)
 document.addEventListener("pointerdown", e => { if ($("card").contains(e.target)) pointerHeld = true; }, true);
 const releasePointer = () => { if (!pointerHeld) return; pointerHeld = false; if (renderPending) { renderPending = false; setTimeout(renderCard, 0); } };

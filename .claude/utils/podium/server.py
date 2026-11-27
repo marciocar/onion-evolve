@@ -26,6 +26,7 @@ import card as cardmod
 import runner as runnermod
 import actions
 import commands as cmdmod
+import discovery
 import quick as quickmod
 import state as st
 from ingest import Ingestor
@@ -38,6 +39,7 @@ SSE_KEEPALIVE_S = 15
 MAX_ENDED_LISTED = 20
 PRUNE_EVERY_S = 3600
 TMUX_CHECK_EVERY_S = 5
+DISCOVERY_EVERY_S = 5
 TMUX_GRACE_S = 15          # sessão recém-criada ainda pode não ter tmux listado
 MAX_BODY = 64 * 1024
 MAX_UPLOAD = 10 * 1024 * 1024
@@ -121,6 +123,7 @@ class App:
         self.runner = runner
         self.on_effect = on_effect or self._default_effect
         self._last_tmux_check = 0.0
+        self._last_discovery = 0.0
         self._stop = threading.Event()
         self._last_prune = 0.0
         self.loop_errors = 0
@@ -162,13 +165,59 @@ class App:
                 gone.add(sid)
         return gone
 
+    def _discover(self, sessions: dict, now: float) -> set[str]:
+        """Sessões abertas no terminal (sem hook): entram como só leitura; o estado vem do transcript."""
+        if now - self._last_discovery < DISCOVERY_EVERY_S:
+            return set()
+        self._last_discovery = now
+        try:
+            found = {f["session_id"]: f for f in discovery.scan(self.repo)}
+        except OSError:
+            return set()
+        changed = set()
+        for sid, f in found.items():
+            s = sessions.get(sid)
+            if s and s.get("hooked"):
+                continue  # os hooks já contam a história dela
+            if s is None:
+                s = st.new_session(sid)
+                s["state_since"] = now
+            reader = self.readers.get(sid)
+            if reader is None or str(reader.path) != f["transcript_path"]:
+                reader = self.readers[sid] = TranscriptReader(f["transcript_path"])
+            reader.refresh()
+            d = reader.digest
+            new_state = st.WAITING_REPLY if d.phase == "idle" else st.WORKING
+            before = (s.get("state"), s.get("state_since"), s.get("discovered"))
+            s.update(discovered=True, readonly=True, slot=None, transcript_path=f["transcript_path"],
+                     cwd=f["cwd"], pid=f["pid"], ended_reason=None)
+            if s["state"] != new_state:
+                s["state"], s["state_since"] = new_state, d.phase_ts or now
+            s["last_event_ts"] = max(s.get("last_event_ts") or 0, d.phase_ts or 0) or now
+            if before != (s["state"], s["state_since"], True):
+                with self.lock:
+                    self.store.put_session(s)
+                sessions[sid] = s
+                changed.add(sid)
+        for sid, s in sessions.items():
+            if s.get("discovered") and not s.get("hooked") and s["state"] != st.ENDED and sid not in found:
+                s.update(state=st.ENDED, state_since=now, ended_reason="fechada no terminal")
+                with self.lock:
+                    self.store.put_session(s)
+                changed.add(sid)
+        return changed
+
     # --- laço de fundo ------------------------------------------------------------------------
     def step(self, now: float | None = None) -> set[str]:
         now = time.time() if now is None else now
         with self.lock:
             changed, effects = self.ingestor.run_once(now)
             sessions = {s["session_id"]: s for s in self.store.list_sessions()}
-        dirty = set(changed) | self._check_tmux(sessions, now)
+        dirty = set(changed) | self._check_tmux(sessions, now) | self._discover(sessions, now)
+        # Toda sessão do banco precisa de cartão: ao reiniciar, as que não mudaram também aparecem
+        # (medido: depois de reiniciar, só 1 de 9 sessões descobertas apareceu).
+        with self.lock:
+            dirty |= {sid for sid in sessions if sid not in self.cards}
         for sid, s in sessions.items():
             path = s.get("transcript_path")
             if not path or (s["state"] == st.ENDED and sid in self.cards and sid not in changed):
@@ -218,6 +267,19 @@ class App:
                 q.put(None)
 
     # --- leitura para a API -------------------------------------------------------------------
+    @staticmethod
+    def build_id() -> str:
+        """Muda quando os arquivos da página mudam: a página aberta percebe e se recarrega."""
+        parts = []
+        for f in sorted(STATIC_DIR.glob("*")):
+            try:
+                st_ = f.stat()
+                parts.append(f"{f.name}:{st_.st_mtime_ns}:{st_.st_size}")
+            except OSError:
+                pass
+        import hashlib
+        return hashlib.sha1("|".join(parts).encode()).hexdigest()[:12]
+
     def snapshot(self) -> dict:
         with self.lock:
             cards = list(self.cards.values())
@@ -231,6 +293,7 @@ class App:
             "version": ver,
             "now": time.time(),
             "repo": self.repo.name,
+            "build": self.build_id(),
             "queue": [c["session_id"] for c in waiting],
             "sessions": [cardmod.summary(c) for c in live + ended],
         }

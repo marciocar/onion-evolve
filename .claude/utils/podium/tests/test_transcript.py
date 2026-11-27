@@ -137,6 +137,23 @@ class DigestTest(unittest.TestCase):
         self.assertIsNone(h[2]["answer"], "turno atual ainda sem resposta")
         self.assertEqual(tr.history(Path(self.tmp.name) / "nada.jsonl"), [])
 
+    def test_background_tasks_start_and_finish(self):
+        bash = {"type": "assistant", "timestamp": T0.format(2), "message": {"content": [
+            {"type": "tool_use", "id": "tu1", "name": "Bash",
+             "input": {"command": "for i in $(seq 1 80); do aws codepipeline get-pipeline-execution; done", "run_in_background": True}}]}}
+        result = {"type": "user", "timestamp": T0.format(3), "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "tu1", "content": "Command running in background with ID: bfzonusw7. Output is being written to: /tmp/x"}]}}
+        fg = {"type": "assistant", "timestamp": T0.format(4), "message": {"content": [
+            {"type": "tool_use", "id": "tu2", "name": "Bash", "input": {"command": "ls"}}]}}
+        write(self.path, [user("acompanha", 1), bash, result, fg])
+        r = self.read()
+        self.assertEqual(list(r.digest.background), ["bfzonusw7"])
+        self.assertEqual(r.digest.background["bfzonusw7"]["summary"], "for i in $(seq 1 80); do aws codepipeline get-pipeline-execution; done")
+        with open(self.path, "a") as f:
+            f.write(json.dumps(user("<task-notification>\n<task-id>bfzonusw7</task-id>\n<status>stopped</status>\n</task-notification>", 9)) + "\n")
+        r.refresh()
+        self.assertEqual(r.digest.background, {}, "aviso de término tira a tarefa")
+
     def test_recap_suffix_variants(self):
         write(self.path, [{"type": "system", "subtype": "away_summary", "timestamp": T0.format(1),
                            "content": "Tudo pronto. (turn off recaps in /config)"}])

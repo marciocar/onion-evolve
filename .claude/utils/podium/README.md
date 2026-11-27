@@ -1,0 +1,87 @@
+# Pódio — a central das suas sessões do Claude Code
+
+Uma página no navegador onde você vê **quem está esperando você**, lembra **onde cada sessão estava**
+e **responde** sem abrir terminal. Roda só na sua máquina (WSL), um repositório por vez.
+Desenho e decisões: [RFC-0006](../../../docs/evolution/rfc/rfc-0006-podium-session-central.md).
+
+## Instalar num repositório
+
+```bash
+P=~/onion-pessoal/.claude/utils/podium
+python3 -I $P/podium.py --repo ~/granaai install --dry-run   # mostra o diff do settings.local.json
+python3 -I $P/podium.py --repo ~/granaai install             # grava (com backup) e ignora o estado no git
+python3 -I $P/podium.py --repo ~/granaai install-launcher    # atalho "Pódio granaai" na Área de Trabalho
+python3 -I $P/podium.py --repo ~/granaai doctor              # confere tudo
+```
+
+- O `install` mexe **só** no `<repo>/.claude/settings.local.json` (nunca no `settings.json`) e põe
+  `/.claude/podium/` no `.git/info/exclude`. O `uninstall` desfaz e devolve o arquivo como estava.
+- Os hooks chamam o script pelo caminho absoluto e **sempre saem com código 0**: se o Pódio sumir,
+  a sessão segue normalmente (nunca bloqueia uma ação).
+- Sessões que já estavam abertas passam a aparecer quando forem reabertas (pelo Pódio ou no terminal).
+
+## Usar
+
+- **Abrir:** clique no atalho "Pódio <repo>". Se o servidor não estiver no ar, ele sobe no WSL sem
+  janela; esse processo também mantém o WSL vivo sem terminal aberto. A porta padrão é 7801.
+- **Desligar:** `python3 -I $P/podium.py --repo ~/granaai stop` (as sessões no tmux continuam).
+- **Fila:** à esquerda, quem espera você há mais tempo fica em cima (resposta, permissão ou pergunta).
+- **Cartão:** em ordem de conversa — pedido original, recap do Claude Code, turno anterior, seu último
+  pedido e a resposta logo acima da caixa. Enquanto a sessão trabalha, "Trabalhando…" mostra o que
+  ela está fazendo.
+- **Teclas:** Enter envia · Shift+Enter quebra a linha · Ctrl+Shift+Enter envia e vai para a próxima
+  · Alt+↓ próxima da fila · `/` lista os comandos do repo.
+- **Imagens:** cole (Ctrl+V) ou arraste na caixa. Elas ficam em `.claude/podium/uploads/` (apagadas
+  em 7 dias) e a mensagem leva o caminho; a sessão abre a imagem para ver.
+- **Permissão e pergunta:** aprove, negue ou negue com instrução pela página; o menu do terminal
+  continua valendo ao mesmo tempo (vale quem responder primeiro).
+- **Estacionar:** tira a sessão da fila e dos avisos até você interagir. Pedido de permissão ou
+  pergunta tiram do estacionamento.
+- **Avisos:** "Ativar avisos" liga a notificação do navegador; o título da aba pisca quando alguém
+  entra na fila e a janela não está em foco. "Testar aviso" confere se o Windows deixa passar.
+- **Entrar no terminal da sessão:** "Ver terminal" mostra a tela e o comando
+  (`wsl -d Ubuntu tmux attach -t podium-<repo>-<nome>`; sair sem fechar: Ctrl+B e depois D).
+
+## Como funciona (resumo)
+
+```
+navegador ──HTTP+SSE──▶ podium serve (127.0.0.1) ──tmux──▶ claude (bash -lic: sua função claude)
+                              ▲
+             spool.jsonl ◀── hooks do Claude Code (settings.local.json)
+```
+
+- Cada sessão criada pelo Pódio roda num tmux sem janela, aberta pela **sua** função `claude` do
+  `.bashrc` (com o cgroup de memória `claude.slice`), com `PODIUM_SLOT=<nome>` no ambiente.
+- A resposta é **digitada** no tmux (a colagem rebaixaria o texto a "material de terceiros").
+- O recap nativo do Claude Code é provocado com um "foco perdido" depois de cada turno.
+- O cartão lê só a cauda do transcript (até 170 MB medidos, ~0,1 s).
+
+## Segurança
+
+- Servidor só em `127.0.0.1`; toda rota de dados exige o token (arquivo 0600); o `Host` é conferido
+  em toda resposta (contra DNS rebinding); escrita exige a mesma origem; CSP `default-src 'self'`.
+- Tudo o que vem do transcript é escapado na página; links só `http(s)`.
+- O texto que você envia vai para o prompt do Claude, nunca para um shell (tmux por lista de
+  argumentos). Imagens: só PNG/JPEG/GIF/WEBP, conferidas pelos bytes, até 10 MB.
+- O estado (`token`, `spool.jsonl` com seus prompts, `podium.db`, `uploads/`) fica fora do git.
+
+## Limites conhecidos
+
+- Sessões abertas **fora** do Pódio aparecem como "só leitura": dá para acompanhar e aprovar
+  permissão, mas não responder por texto.
+- O recap depende de um comportamento não documentado do Claude Code (o foco perdido). Se mudar, o
+  cartão usa a última resposta.
+- Pergunta com várias partes ou múltipla escolha: responda pelo terminal.
+- `/cost`, `/help`, `/model` e outros abrem um painel no terminal; use "Ver terminal" e Interromper
+  (Esc) para fechar.
+- Um repositório por servidor e uma máquina. Celular e acesso externo estão fora do MVP.
+
+## Testes
+
+```bash
+cd ~/onion-pessoal/.claude/utils/podium
+timeout 180 nice -n 10 python3 -m unittest discover -s tests
+```
+
+Na página, `#t=<token>&retrato=1&autoteste=1` roda o autoteste no navegador (não envia nada a
+nenhuma sessão) e mostra o resultado no canto.

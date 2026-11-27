@@ -104,10 +104,17 @@ def apply(session: dict | None, record: dict) -> tuple[dict, list]:
     sid = data.get("session_id") or (session or {}).get("session_id")
     s = copy.deepcopy(session) if session else new_session(sid)
     event = record.get("event")
+    # Duas cópias da mesma conversa (medido: um "Trazer para o Pódio" duplicado abriu dois tmux com o
+    # mesmo --resume): o fim de uma cópia que não é a atual não encerra a sessão.
+    if (event == "SessionEnd" and record.get("slot") and s.get("slot")
+            and record["slot"] != s["slot"] and s.get("state") != ENDED):
+        return s, []
     ts = float(record.get("ts") or 0)
     effects: list = []
 
     s["last_event_ts"] = max(ts, s["last_event_ts"] or 0)
+    s["hooked"] = True          # chegou evento de hook: a máquina de estados manda, não a descoberta
+    s["discovered"] = False
     if record.get("slot"):
         s["slot"] = record["slot"]
         s["readonly"] = False

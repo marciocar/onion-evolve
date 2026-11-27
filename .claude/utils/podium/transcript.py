@@ -26,6 +26,33 @@ EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 MAX_COMMANDS = 12
 MAX_FILES = 50
 MAX_PRS = 3
+BG_ID_RE = re.compile(r"(?:running in background with ID|agentId)\W+([A-Za-z0-9_-]{6,40})")
+NOTIFY_RE = re.compile(r"<task-notification>(.*?)</task-notification>", re.S)
+TASK_ID_RE = re.compile(r"<task-id>([A-Za-z0-9_-]+)</task-id>")
+STATUS_RE = re.compile(r"<status>(\w+)</status>")
+DONE_STATUSES = {"completed", "failed", "stopped", "killed", "error", "cancelled", "canceled"}
+
+
+def _row_text(row: dict) -> str:
+    """Todo texto de uma linha (conteúdo do usuário, resultados de ferramenta, fila de mensagens)."""
+    parts = []
+    if isinstance(row.get("content"), str):
+        parts.append(row["content"])
+    c = (row.get("message") or {}).get("content")
+    if isinstance(c, str):
+        parts.append(c)
+    elif isinstance(c, list):
+        for b in c:
+            if not isinstance(b, dict):
+                continue
+            if isinstance(b.get("text"), str):
+                parts.append(b["text"])
+            inner = b.get("content")
+            if isinstance(inner, str):
+                parts.append(inner)
+            elif isinstance(inner, list):
+                parts.extend(x.get("text", "") for x in inner if isinstance(x, dict))
+    return "\n".join(parts)
 
 
 def parse_ts(value) -> float | None:
@@ -84,9 +111,36 @@ class Digest:
         self.worklogs: dict[str, int] = {}   # slug → ordem do último toque
         self.compactions = 0
         self._seq = 0
+        # Só para sessões descobertas (sem hook): "idle" quando o turno terminou, "working" quando há
+        # pedido ou ferramenta em andamento. Medido: o fim de turno grava system/turn_duration.
+        self.phase = None
+        self.phase_ts = None
+        # Tarefas em segundo plano (Bash/Agent com run_in_background): começam no tool_result
+        # ("running in background with ID: X") e terminam na <task-notification> com status final.
+        self.background: dict[str, dict] = {}
+        self._bg_pending: dict[str, dict] = {}   # tool_use_id → descrição, até o id da tarefa chegar
+
+    def _track_background(self, row: dict) -> None:
+        text = _row_text(row)
+        if not text:
+            return
+        if "<task-notification>" in text:
+            for block in NOTIFY_RE.findall(text):
+                tid, status = TASK_ID_RE.search(block), STATUS_RE.search(block)
+                if tid and status and status.group(1).lower() in DONE_STATUSES:
+                    self.background.pop(tid.group(1), None)
+        c = (row.get("message") or {}).get("content")
+        if row.get("type") == "user" and isinstance(c, list):
+            for b in c:
+                if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") in self._bg_pending:
+                    m = BG_ID_RE.search(_row_text({"message": {"content": [b]}}))
+                    info = self._bg_pending.pop(b["tool_use_id"])
+                    if m:
+                        self.background[m.group(1)] = info
 
     def feed(self, row: dict) -> None:
         self._seq += 1
+        self._track_background(row)
         t = row.get("type")
         if t == "ai-title" and row.get("aiTitle"):
             self.title = row["aiTitle"]
@@ -103,6 +157,8 @@ class Digest:
                 self.recap = {"text": RECAP_SUFFIX.sub("", row["content"]).strip(), "ts": parse_ts(row.get("timestamp"))}
             elif sub == "compact_boundary":
                 self.compactions += 1
+            elif sub == "turn_duration":
+                self.phase, self.phase_ts = "idle", parse_ts(row.get("timestamp"))
         text = human_text(row)
         if text is not None:
             item = {"text": text, "ts": parse_ts(row.get("timestamp"))}
@@ -111,6 +167,7 @@ class Digest:
             if self.last_prompt is not None:
                 self.prev_prompt, self.prev_answer = self.last_prompt, self.last_answer
             self.last_prompt = item
+            self.phase, self.phase_ts = "working", item["ts"]
             self.last_answer = None
             self.turn_tools, self.turn_files, self.turn_commands = {}, [], []
             return
@@ -130,6 +187,10 @@ class Digest:
                 name = b.get("name") or "?"
                 inp = b.get("input") if isinstance(b.get("input"), dict) else {}
                 self.turn_tools[name] = self.turn_tools.get(name, 0) + 1
+                if inp.get("run_in_background") and b.get("id"):
+                    from state import tool_summary
+                    self._bg_pending[b["id"]] = {"name": name, "summary": tool_summary(name, inp),
+                                                  "since": parse_ts(row.get("timestamp"))}
                 fp = inp.get("file_path") or inp.get("notebook_path")
                 if name in EDIT_TOOLS and isinstance(fp, str) and fp not in self.turn_files:
                     self.turn_files.append(fp)
