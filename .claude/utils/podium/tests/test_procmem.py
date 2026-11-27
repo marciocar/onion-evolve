@@ -53,6 +53,21 @@ class ProcMemTest(unittest.TestCase):
         self.assertTrue(e["top"]["comm"].startswith("python"), e["top"])
         self.assertGreater(e["top"]["bytes"], 200 * 2**20)
 
+    def test_cgroup_counts_process_memory_and_reports_cache_apart(self):
+        # 3,8 GB no selo com 1,7 GB de processos: o resto era cache de arquivos (medido em 2026-11-27)
+        line = next((l for l in Path(f"/proc/{self.proc.pid}/cgroup").read_text().splitlines() if l.startswith("0::")), "")
+        rel = line[3:].strip()
+        if not (Path(rel).name.startswith("run-") and rel.endswith(".scope")):
+            self.skipTest("o processo de teste não está num run-*.scope")
+        root = Path(self.tmp.name) / "cg"
+        d = root / rel.lstrip("/"); d.mkdir(parents=True)
+        (d / "memory.stat").write_text(f"anon {2 * 2**30}\nfile {int(2.1 * 2**30)}\nshmem {2**20}\nkernel {2**29}\n")
+        (d / "memory.current").write_text(str(5 * 2**30))
+        e = procmem.sample({}, cgroup_root=root)["slot:teste-mem"]
+        self.assertEqual(e["source"], "cgroup")
+        self.assertEqual(e["bytes"], 2 * 2**30 + 2**20, "anon + shmem, sem o cache")
+        self.assertEqual(e["cache"], int(2.1 * 2**30) - 2**20)
+
     def test_nested_claude_with_same_slot_does_not_steal_the_entry(self):
         # um `claude -p` rodado DENTRO da sessão herda o PODIUM_SLOT; a entrada continua sendo a da mãe
         nested = """import os, sys, time

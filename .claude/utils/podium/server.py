@@ -202,7 +202,7 @@ class App:
                 continue
             e = raw.get(sid) or (raw.get("slot:" + s["slot"]) if s.get("slot") else None)
             if e:
-                out[sid] = {"gb": round(e["bytes"] / 2**30, 2), "source": e["source"],
+                out[sid] = {"gb": round(e["bytes"] / 2**30, 2), "cache_gb": round(e.get("cache", 0) / 2**30, 2), "source": e["source"],
                             "top": {"comm": e["top"]["comm"], "gb": round(e["top"]["bytes"] / 2**30, 2)} if e["top"] else None}
         return out
 

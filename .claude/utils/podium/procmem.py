@@ -125,11 +125,17 @@ def sample(beacon_pids: dict[int, str], proc: Path = Path("/proc"), uid: int | N
     for pid, keys in roots.items():
         members = tree(pid)
         scope = own_scope(proc, pid, cgroup_root)
-        cur = _read(scope / "memory.current") if scope else None
-        total = int(cur) if cur and cur.strip().isdigit() else sum(procs[p]["rss"] for p in members)
+        # O memory.current conta o cache de arquivos (node_modules lidos por um tsc numa worktree nova): medido
+        # em 2026-11-27, 3,8 GB no selo com só 1,7 GB de processos. O cache o kernel devolve sozinho; o selo mostra
+        # o que pesa de verdade (anon + shmem) e o cache vai à parte.
+        stat = _read(scope / "memory.stat") if scope else None
+        kv = dict((ln.split() + ["0"])[:2] for ln in (stat or "").splitlines() if ln.strip())
+        cur = stat if kv.get("anon", "").isdigit() else None
+        total = int(kv["anon"]) + int(kv.get("shmem", "0") or 0) if cur else sum(procs[p]["rss"] for p in members)
+        cache = int(kv.get("file", "0") or 0) - int(kv.get("shmem", "0") or 0) if cur else 0
         others = [procs[p] for p in members if p != pid]
         top = max(others, key=lambda k: k["rss"], default=None)
-        entry = {"bytes": total, "pid": pid, "source": "cgroup" if cur else "árvore",
+        entry = {"bytes": total, "cache": max(cache, 0), "pid": pid, "source": "cgroup" if cur else "árvore",
                  "top": {"comm": top["comm"], "bytes": top["rss"]} if top and top["rss"] > 100 * 2**20 else None}
         for k in keys:
             out[k] = entry

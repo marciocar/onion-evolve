@@ -749,7 +749,7 @@ const gbText = g => (g >= 10 ? Math.round(g) : g.toFixed(1)).toString().replace(
 function memBadge(sid) {
   const m = memBySid[sid]; if (!m) return "";
   const lv = m.gb >= MEM_CRIT ? 2 : m.gb >= MEM_WARN ? 1 : 0;
-  return `<span class="mem lv${lv}" title="Memória da sessão com os processos dela${m.top ? `; o maior: ${esc(m.top.comm)} ${gbText(m.top.gb)}` : ""}">${gbText(m.gb)}</span>`;
+  return `<span class="mem lv${lv}" title="Memória dos processos da sessão (sem o cache de arquivos${m.cache_gb ? ", mais " + gbText(m.cache_gb) + " de cache que o sistema libera sozinho" : ""})${m.top ? `; o maior: ${esc(m.top.comm)} ${gbText(m.top.gb)}` : ""}">${gbText(m.gb)}</span>`;
 }
 function renderHealth(h) {
   const el = $("health"); if (!h) { el.hidden = true; return; }
@@ -773,7 +773,7 @@ function renderHealth(h) {
 function memChip(sid) {
   const m = memBySid[sid];
   if (!m) return '<span id="memchip"></span>';
-  return `<span id="memchip" class="chip ${m.gb >= MEM_CRIT ? "memhot" : m.gb >= MEM_WARN ? "memwarm" : ""}"><i>memória</i> ${gbText(m.gb)}${m.top ? ` · maior: ${esc(m.top.comm)} ${gbText(m.top.gb)}` : ""}</span>`;
+  return `<span id="memchip" class="chip ${m.gb >= MEM_CRIT ? "memhot" : m.gb >= MEM_WARN ? "memwarm" : ""}"><i>memória</i> ${gbText(m.gb)}${m.top ? ` · maior: ${esc(m.top.comm)} ${gbText(m.top.gb)}` : ""}${m.cache_gb >= 0.1 ? ` · +${gbText(m.cache_gb)} de cache` : ""}</span>`;
 }
 function applySnapshot(snap) {
   checkBuild(snap.build);
