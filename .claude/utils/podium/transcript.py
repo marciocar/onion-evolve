@@ -36,6 +36,10 @@ def parse_ts(value) -> float | None:
         return None
 
 
+COMMAND_NAME_RE = re.compile(r"<command-name>\s*(/?[^<\s]+)\s*</command-name>")
+COMMAND_ARGS_RE = re.compile(r"<command-args>(.*?)</command-args>", re.S)
+
+
 def human_text(row: dict) -> str | None:
     """Texto de um pedido do maestro, ou None se a linha não for um pedido humano."""
     if row.get("type") != "user" or row.get("isMeta") or row.get("isSidechain") or row.get("isCompactSummary"):
@@ -47,6 +51,13 @@ def human_text(row: dict) -> str | None:
         content = "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
     if not isinstance(content, str) or not content.strip():
         return None
+    # Comando com "/" digitado pelo maestro (medido: <command-message>…<command-name>/x</command-name><command-args>…).
+    cm = COMMAND_NAME_RE.search(content)
+    if cm and content.lstrip().startswith(("<command-message>", "<command-name>")):
+        name = cm.group(1) if cm.group(1).startswith("/") else "/" + cm.group(1)
+        am = COMMAND_ARGS_RE.search(content)
+        args = (am.group(1).strip() if am else "")
+        return f"{name} {args}".strip()
     if content.lstrip().startswith(HUMAN_SKIP_PREFIXES):
         return None
     return content

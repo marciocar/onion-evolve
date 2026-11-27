@@ -23,6 +23,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import card as cardmod
+import runner as runnermod
+import actions
 import commands as cmdmod
 import state as st
 from ingest import Ingestor
@@ -34,6 +36,9 @@ LOOP_INTERVAL_S = 0.3
 SSE_KEEPALIVE_S = 15
 MAX_ENDED_LISTED = 20
 PRUNE_EVERY_S = 3600
+TMUX_CHECK_EVERY_S = 5
+TMUX_GRACE_S = 15          # sessão recém-criada ainda pode não ter tmux listado
+MAX_BODY = 64 * 1024
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 TOKEN_NAME = "token"
 SERVER_INFO_NAME = "server.json"
@@ -62,7 +67,7 @@ def load_or_create_token(state_dir: Path, rotate: bool = False) -> str:
 class App:
     """Estado vivo do servidor: ingestor, leitores de transcript, cartões e assinantes SSE."""
 
-    def __init__(self, state_dir: Path, repo: Path, port: int, token: str, on_effect=None):
+    def __init__(self, state_dir: Path, repo: Path, port: int, token: str, on_effect=None, runner=None):
         self.state_dir = Path(state_dir)
         self.repo = Path(repo)
         self.port = port
@@ -74,18 +79,57 @@ class App:
         self.version = 0
         self.lock = threading.RLock()
         self.subscribers: list[queue.Queue] = []
-        self.on_effect = on_effect or (lambda eff: None)
+        self.runner = runner
+        self.on_effect = on_effect or self._default_effect
+        self._last_tmux_check = 0.0
         self._stop = threading.Event()
         self._last_prune = 0.0
         self.loop_errors = 0
         self.catalog = cmdmod.Catalog(self.repo)
 
+    def _default_effect(self, eff) -> None:
+        if eff[0] == "focus_out" and self.runner:
+            try:
+                self.runner.focus_out(eff[1])
+            except runnermod.RunnerError:
+                pass
+
+    def update_session(self, sid: str, fn) -> dict | None:
+        """Muda uma sessão no armazenamento (sob a mesma trava do laço) e republica o cartão."""
+        with self.lock:
+            s = self.store.get_session(sid)
+            if not s:
+                return None
+            fn(s)
+            self.store.put_session(s)
+        self._rebuild({sid}, {sid: s}, time.time())
+        return s
+
+    def _check_tmux(self, sessions: dict, now: float) -> set[str]:
+        """Sessão do Pódio cujo tmux sumiu sem SessionEnd (morto por fora) vira encerrada."""
+        if not self.runner or now - self._last_tmux_check < TMUX_CHECK_EVERY_S:
+            return set()
+        self._last_tmux_check = now
+        live = self.runner.live_slots()
+        if live is None:
+            return set()  # tmux ilegível: lacuna, nunca "todas morreram"
+        gone = set()
+        for sid, s in sessions.items():
+            if (s["state"] != st.ENDED and s.get("slot") and not s.get("readonly")
+                    and s["slot"] not in live and now - (s.get("last_event_ts") or 0) > TMUX_GRACE_S):
+                s.update(state=st.ENDED, state_since=now, ended_reason="tmux_gone", stop_candidate_ts=None, pending=None)
+                with self.lock:
+                    self.store.put_session(s)
+                gone.add(sid)
+        return gone
+
     # --- laço de fundo ------------------------------------------------------------------------
     def step(self, now: float | None = None) -> set[str]:
         now = time.time() if now is None else now
-        changed, effects = self.ingestor.run_once(now)
-        sessions = {s["session_id"]: s for s in self.store.list_sessions()}
-        dirty = set(changed)
+        with self.lock:
+            changed, effects = self.ingestor.run_once(now)
+            sessions = {s["session_id"]: s for s in self.store.list_sessions()}
+        dirty = set(changed) | self._check_tmux(sessions, now)
         for sid, s in sessions.items():
             path = s.get("transcript_path")
             if not path or (s["state"] == st.ENDED and sid in self.cards and sid not in changed):
@@ -95,7 +139,19 @@ class App:
                 reader = self.readers[sid] = TranscriptReader(path)
             if reader.refresh():
                 dirty.add(sid)
-        for sid in dirty:
+        self._rebuild(dirty, sessions, now)
+        for eff in effects:
+            try:
+                self.on_effect(eff)
+            except Exception:  # um efeito que falha não derruba o laço
+                self.loop_errors += 1
+        if now - self._last_prune > PRUNE_EVERY_S:
+            self.store.prune_events(now)
+            self._last_prune = now
+        return dirty
+
+    def _rebuild(self, sids, sessions: dict, now: float) -> None:
+        for sid in sids:
             s = sessions.get(sid)
             if not s:
                 continue
@@ -106,15 +162,6 @@ class App:
                 self.version += 1
                 ver = self.version
             self._publish({"type": "session", "version": ver, "session": cardmod.summary(c)})
-        for eff in effects:
-            try:
-                self.on_effect(eff)
-            except Exception:  # um efeito que falha não derruba o laço
-                self.loop_errors += 1
-        if now - self._last_prune > PRUNE_EVERY_S:
-            self.store.prune_events(now)
-            self._last_prune = now
-        return dirty
 
     def run_loop(self) -> None:
         while not self._stop.is_set():
@@ -267,7 +314,13 @@ def make_handler(app: App):
                 if not SESSION_ID_RE.fullmatch(sid):
                     return self._error(HTTPStatus.NOT_FOUND, "sessão não encontrada")
                 if m.group(2):
-                    return self._error(HTTPStatus.NOT_IMPLEMENTED, "o painel do tmux chega na fase 6")
+                    c = app.get_card(sid)
+                    if not c or not c.get("slot") or not app.runner:
+                        return self._error(HTTPStatus.NOT_FOUND, "esta sessão não tem tmux do Pódio")
+                    return self._json(HTTPStatus.OK, {"tmux": app.runner.tmux_name(c["slot"]),
+                                                      "attach": app.runner.attach_hint(c["slot"]),
+                                                      "attach_windows": app.runner.attach_hint_windows(c["slot"]),
+                                                      "text": app.runner.pane(c["slot"])})
                 c = app.get_card(sid)
                 return self._json(HTTPStatus.OK, c) if c else self._error(HTTPStatus.NOT_FOUND, "sessão não encontrada")
             return self._error(HTTPStatus.NOT_FOUND, "rota não encontrada")
@@ -278,12 +331,24 @@ def make_handler(app: App):
             g = self._guard(write=True)
             if g is None:
                 return
-            length = int(self.headers.get("Content-Length") or 0)
-            if length > 64 * 1024:
+            path, _ = g
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return self._error(HTTPStatus.BAD_REQUEST, "Content-Length inválido")
+            if length > MAX_BODY:
                 return self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "corpo grande demais")
-            if length:
-                self.rfile.read(length)
-            return self._error(HTTPStatus.NOT_IMPLEMENTED, "ações de escrita chegam na fase 6")
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}") if length else {}
+            except ValueError:
+                return self._error(HTTPStatus.BAD_REQUEST, "JSON inválido")
+            if not isinstance(body, dict):
+                return self._error(HTTPStatus.BAD_REQUEST, "JSON inválido")
+            try:
+                status, out = actions.dispatch(app, path, body)
+            except runnermod.RunnerError as e:
+                return self._error(HTTPStatus.CONFLICT, str(e))
+            return self._json(status, out)
 
         def _static(self, rel: str) -> None:
             try:
@@ -336,12 +401,15 @@ class PodiumServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
 
-def start(state_dir: Path, repo: Path, port: int = DEFAULT_PORT, rotate_token: bool = False, on_effect=None):
+def start(state_dir: Path, repo: Path, port: int = DEFAULT_PORT, rotate_token: bool = False, on_effect=None,
+          runner=None):
     """Sobe servidor e laço em threads; devolve (app, httpd, url). Porta 0 = efêmera (testes)."""
     token = load_or_create_token(state_dir, rotate_token)
     httpd = PodiumServer(("127.0.0.1", port), None)
     real_port = httpd.server_address[1]
-    app = App(state_dir, repo, real_port, token, on_effect)
+    if runner is None and runnermod.available():
+        runner = runnermod.Runner(repo)
+    app = App(state_dir, repo, real_port, token, on_effect, runner)
     httpd.RequestHandlerClass = make_handler(app)
     app.step()  # retrato inicial antes de aceitar conexões
     threading.Thread(target=app.run_loop, name="podium-loop", daemon=True).start()

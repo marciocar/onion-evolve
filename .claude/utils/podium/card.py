@@ -22,7 +22,10 @@ def build(session: dict, digest: Digest | None, repo: Path | None, now: float | 
     now = time.time() if now is None else now
     d = digest or Digest()
     wl = worklog.read(repo, d.latest_worklog()) if repo and d.latest_worklog() else None
-    worktree = gitinfo.pick_worktree((wl or {}).get("worktree"), d.turn_files, session.get("cwd"))
+    slot_wt = None
+    if repo and session.get("slot"):
+        slot_wt = str(Path(repo).parent / f"{Path(repo).name}-{session['slot']}")  # convenção do runner.create
+    worktree = gitinfo.pick_worktree((wl or {}).get("worktree"), d.turn_files, session.get("cwd"), slot_wt)
     fresh = d.recap_is_fresh()
     where = None
     if fresh:
@@ -42,6 +45,7 @@ def build(session: dict, digest: Digest | None, repo: Path | None, now: float | 
         "waiting_s": round(now - since) if since else None,
         "pending": session.get("pending"),
         "ended_reason": session.get("ended_reason"),
+        "pending_reply_ts": session.get("pending_reply_ts"),
         "title": d.title or (wl or {}).get("title") or _clip((_prompt(d.first_prompt) or {}).get("text"), 80),
         "where": where,
         "recap": {"text": d.recap["text"], "ts": d.recap["ts"], "fresh": fresh} if d.recap else None,
@@ -63,7 +67,7 @@ def summary(card: dict) -> dict:
     """Versão curta para a lista da fila."""
     where = (card.get("where") or {}).get("text")
     return {k: card.get(k) for k in ("session_id", "slot", "readonly", "state", "state_since", "waiting_s",
-                                      "title", "ended_reason")} | {
+                                      "title", "ended_reason", "pending_reply_ts")} | {
         "pending_kind": (card.get("pending") or {}).get("kind"),
         "where": _clip(where, 240),
         "branch": (card.get("git") or {}).get("branch"),

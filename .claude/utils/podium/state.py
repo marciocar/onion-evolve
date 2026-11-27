@@ -103,9 +103,11 @@ def apply(session: dict | None, record: dict) -> tuple[dict, list]:
     if event == "SessionStart":
         s["source"] = data.get("source")
         s["ended_reason"] = None
-        s["stop_candidate_ts"] = None
         _clear_pending(s)
         _set_state(s, STARTING, ts)
+        # Aberta ou reaberta e parada: está esperando o maestro. O debounce decide (medido: reaberta
+        # pelo --resume ficava "iniciando" para sempre, na coluna de quem trabalha).
+        s["stop_candidate_ts"] = ts
 
     elif event == "UserPromptSubmit":
         s["stop_candidate_ts"] = None
@@ -186,6 +188,21 @@ def apply(session: dict | None, record: dict) -> tuple[dict, list]:
 
     effects.append(("changed", s["session_id"]))
     return s, effects
+
+
+def interrupted(session: dict, now: float) -> dict:
+    """O maestro mandou Esc pela página. Medido em 2026-11-27: um Bash interrompido não dispara
+    PostToolUse nem Stop, e a sessão ficava "trabalhando" até o próximo evento. O Esc vira candidato
+    a fim de turno (o debounce decide); um evento que chegue depois a devolve para trabalhando."""
+    if session["state"] == ENDED:
+        return session
+    s = copy.deepcopy(session)
+    _clear_pending(s, now)  # Esc num menu de permissão ou pergunta também o fecha
+    if s["state"] in (WAITING_PERMISSION, WAITING_QUESTION):
+        _set_state(s, WORKING, now)
+    if s["state"] in (STARTING, WORKING):
+        s["stop_candidate_ts"] = now
+    return s
 
 
 def tick(session: dict, now: float) -> tuple[dict, list]:

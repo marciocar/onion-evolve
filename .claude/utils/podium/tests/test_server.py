@@ -14,6 +14,32 @@ import spool
 SID = "0cb3cc4b-1111-2222-3333-444455556666"
 
 
+class FakeRunner:
+    """Registra as chamadas; os testes do servidor nunca encostam no tmux."""
+    def __init__(self):
+        self.calls = []
+        self.live = {"lab"}
+
+    def tmux_name(self, slot): return "podium-repo-" + slot
+    def attach_hint(self, slot): return "tmux attach -t " + self.tmux_name(slot)
+    def attach_hint_windows(self, slot): return "wsl -d Ubuntu " + self.attach_hint(slot)
+    def pane(self, slot, lines=200): return "❯ painel de " + slot
+    def live_slots(self): return set(self.live)
+    def focus_out(self, slot): self.calls.append(("focus_out", slot))
+    def type_text(self, slot, text): self.calls.append(("type", slot, text))
+    def interrupt(self, slot): self.calls.append(("esc", slot))
+    def end(self, slot): self.calls.append(("end", slot))
+    def kill(self, slot): self.calls.append(("kill", slot))
+    def reopen(self, slot, sid): self.calls.append(("reopen", slot, sid)); return {"slot": slot}
+    def wait_ready(self, slot, timeout=30): return True
+
+    def create(self, name, worktree=False):
+        import runner
+        slot = runner.Runner.check_slot(name)
+        self.calls.append(("create", slot, worktree))
+        return {"slot": slot, "tmux": self.tmux_name(slot), "worktree": None, "branch": None}
+
+
 def rec(event, ts, **data):
     return {"v": 1, "event": event, "ts": ts, "slot": "lab", "data": {"session_id": SID, **data}}
 
@@ -33,7 +59,9 @@ class ServerTest(unittest.TestCase):
                                               "message": {"content": "<script>alert(1)</script> faça X"}}) + "\n"
                                   + json.dumps({"type": "ai-title", "aiTitle": "Tarefa X"}) + "\n")
         cls.effects = []
-        cls.app, cls.httpd, cls.url = server.start(cls.state, cls.repo, port=0, on_effect=cls.effects.append)
+        cls.runner = FakeRunner()
+        cls.app, cls.httpd, cls.url = server.start(cls.state, cls.repo, port=0, on_effect=cls.effects.append,
+                                                   runner=cls.runner)
         cls.port = cls.app.port
         cls.token = cls.app.token
 
@@ -90,7 +118,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.req("POST", "/api/sessions", self.auth(), body="{}")[0], 403, "sem Origin")
         self.assertEqual(self.req("POST", "/api/sessions", self.auth({"Origin": "http://evil.example"}), body="{}")[0], 403)
         ok = self.req("POST", "/api/sessions", self.auth({"Origin": f"http://localhost:{self.port}"}), body="{}")
-        self.assertEqual(ok[0], 501, "passou pelas guardas; a ação chega na fase 6")
+        self.assertEqual(ok[0], 409, "passou pelas guardas; o nome vazio é recusado pela ação")
         self.assertEqual(self.req("GET", "/api/sessions", self.auth({"Origin": "http://evil.example"}))[0], 403)
 
     def test_static_path_traversal(self):
@@ -137,7 +165,43 @@ class ServerTest(unittest.TestCase):
         card = json.loads(body)
         self.assertEqual(card["first_prompt"]["text"], "<script>alert(1)</script> faça X",
                          "a API devolve o dado cru; quem escapa é a página")
-        self.assertEqual(self.req("GET", f"/api/sessions/{SID}/pane", self.auth())[0], 501)
+        status, _, body = self.req("GET", f"/api/sessions/{SID}/pane", self.auth())
+        self.assertEqual(json.loads(body)["text"], "❯ painel de lab")
+        self.assertEqual(json.loads(body)["attach_windows"], "wsl -d Ubuntu tmux attach -t podium-repo-lab")
+
+        # escrita: resposta digitada, entrega pendente até o UserPromptSubmit
+        origin = {"Origin": f"http://127.0.0.1:{self.port}"}
+        status, _, _ = self.req("POST", f"/api/sessions/{SID}/reply", self.auth(origin), body=json.dumps({"text": "segue"}))
+        self.assertEqual(status, 202)
+        self.assertIn(("type", "lab", "segue"), self.runner.calls)
+        self.assertIsNotNone(self.app.get_card(SID)["pending_reply_ts"])
+        spool.append(self.state, rec("UserPromptSubmit", time.time(), prompt="segue"))
+        self.assertTrue(self.wait_for(lambda: self.app.get_card(SID)["pending_reply_ts"] is None))
+        self.assertEqual(self.req("POST", f"/api/sessions/{SID}/interrupt", self.auth(origin), body="{}")[0], 202)
+        self.assertIn(("esc", "lab"), self.runner.calls)
+        self.assertTrue(self.wait_for(lambda: self.app.get_card(SID)["state"] == "waiting_reply"),
+                        "Esc sem Stop: o debounce leva a sessão para a fila")
+        self.assertEqual(self.req("POST", f"/api/sessions/{SID}/permission", self.auth(origin), body="{}")[0], 501)
+        self.assertEqual(self.req("POST", f"/api/sessions/{SID}/reply", self.auth(origin), body="[1]")[0], 400)
+        self.assertEqual(self.req("POST", f"/api/sessions/{SID}/reopen", self.auth(origin), body="{}")[0], 409,
+                         "sessão aberta não reabre")
+        status, _, body = self.req("POST", "/api/sessions", self.auth(origin), body=json.dumps({"name": "Nova-Coisa"}))
+        self.assertEqual((status, json.loads(body)["slot"]), (201, "nova-coisa"))
+
+        # o tmux some por fora: a sessão vira encerrada (tmux_gone) depois da carência
+        self.runner.live = set()
+        self.app._last_tmux_check = 0
+        real = server.TMUX_GRACE_S
+        server.TMUX_GRACE_S = 0
+        try:
+            self.assertTrue(self.wait_for(lambda: self.app.get_card(SID)["state"] == "ended"))
+        finally:
+            server.TMUX_GRACE_S = real
+            self.runner.live = {"lab"}
+        self.assertEqual(self.app.get_card(SID)["ended_reason"], "tmux_gone")
+        status, _, _ = self.req("POST", f"/api/sessions/{SID}/reopen", self.auth(origin), body="{}")
+        self.assertEqual(status, 202)
+        self.assertIn(("reopen", "lab", SID), self.runner.calls)
 
     def test_commands_endpoint(self):
         self.assertEqual(self.req("GET", "/api/commands")[0], 401)

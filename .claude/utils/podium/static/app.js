@@ -22,7 +22,8 @@ try {
 const sessions = new Map();   // id → resumo
 const cards = new Map();      // id → cartão completo
 const drafts = new Map();     // id → rascunho da resposta
-let sel = null, commands = [], acItems = [], acIdx = 0, cardReq = 0;
+let sel = null, commands = [], acItems = [], acIdx = 0, cardReq = 0, pendingSlot = null, confirmEnd = null, paneOpen = false;
+const DELIVERY_WAIT_S = 10;
 
 function fatal(msg) { const f = $("fatal"); f.textContent = msg; f.hidden = false; }
 async function api(path, opts = {}) {
@@ -143,10 +144,15 @@ function bar(c) {
   if (c.state === "ended") return `<div class="row"><button type="button" class="btn pri" data-act="reopen" ${c.slot ? "" : "disabled"}>Reabrir sessão</button><span id="toast" class="toast"></span><span class="hint">claude --resume num tmux novo</span></div>`;
   if (c.readonly) return `<p class="note">Sessão aberta fora do Pódio: dá para acompanhar, mas não responder por aqui. Para isso, encerre-a e reabra pelo Pódio.</p>`;
   const busy = c.state === "working" || c.state === "starting";
-  return `<div class="compose"><div class="ac" id="ac" hidden></div>
+  const late = c.pending_reply_ts && Date.now() / 1000 - c.pending_reply_ts > DELIVERY_WAIT_S;
+  return `${c.pending_reply_ts ? `<p class="${late ? "warn" : "note"}">${late ? "A sessão ainda não confirmou a sua última mensagem. Veja o terminal: ela pode estar num menu." : "Mensagem enviada; esperando a sessão confirmar…"}</p>` : ""}
+    <div class="compose"><div class="ac" id="ac" hidden></div>
     <textarea id="reply" placeholder="${busy ? "Ela está trabalhando: a mensagem entra na fila dela" : "Responder ou comandar (digite / para ver os comandos)"}">${esc(drafts.get(c.session_id) || "")}</textarea></div>
     <div class="row"><button type="button" class="btn pri" data-act="send">Enviar</button><button type="button" class="btn" data-act="esc">Interromper</button>
-    <button type="button" class="btn" data-act="tmux">Abrir no tmux</button><span id="toast" class="toast"></span><span class="hint">Ctrl+Enter envia</span></div>`;
+    <button type="button" class="btn" data-act="tmux">${paneOpen ? "Fechar terminal" : "Ver terminal"}</button>
+    <button type="button" class="btn" data-act="end">${confirmEnd === c.session_id ? "Confirmar encerrar" : "Encerrar"}</button>
+    <span id="toast" class="toast"></span><span class="hint">Ctrl+Enter envia</span></div>
+    <div id="pane" ${paneOpen ? "" : "hidden"}></div>`;
 }
 function renderCard() {
   const el = $("card");
@@ -169,6 +175,18 @@ function renderCard() {
       ${c.first_prompt && c.first_prompt.text !== (c.last_prompt || {}).text ? `<details class="box orig"><summary>Pedido original</summary><div class="md">${md(c.first_prompt.text)}</div></details>` : ""}</div>
     <div class="bar">${bar(c)}</div>`;
   if (keepFocus && $("reply")) { $("reply").focus(); $("reply").setSelectionRange(caret[0], caret[1]); }
+  if (paneOpen) loadPane();
+}
+async function loadPane() {
+  const c = cards.get(sel), box = $("pane"); if (!c || !box) return;
+  try {
+    const p = await api("/api/sessions/" + encodeURIComponent(c.session_id) + "/pane");
+    box.innerHTML = `<div class="box pane"><h3>Terminal (só leitura). Para entrar: no WSL, <code>${esc(p.attach)}</code>${p.attach_windows ? `; no PowerShell, <code>${esc(p.attach_windows)}</code>` : ""}. Sair sem fechar a sessão: Ctrl+B e depois D</h3>
+      <pre class="mono">${esc((p.text || "").replace(/\s+$/, "")) || "(vazio)"}</pre>
+      <div class="row"><button type="button" class="btn" data-act="panerefresh">Atualizar</button>
+      <button type="button" class="btn" data-act="kill">${confirmEnd === "kill:" + c.session_id ? "Confirmar: matar o tmux" : "Matar o tmux"}</button></div></div>`;
+    const pre = box.querySelector("pre"); if (pre) pre.scrollTop = pre.scrollHeight;
+  } catch (e) { box.innerHTML = `<p class="warn">${esc(e.message)}</p>`; }
 }
 async function loadCard(id) {
   const req = ++cardReq;
@@ -176,7 +194,7 @@ async function loadCard(id) {
   catch (e) { /* a sessão pode ter saído; o retrato seguinte corrige */ }
   if (id === sel) renderCard();
 }
-function select(id) { sel = id; document.body.classList.add("open"); renderRack(); renderCard(); loadCard(id); }
+function select(id) { if (id !== sel) { paneOpen = false; confirmEnd = null; } sel = id; document.body.classList.add("open"); renderRack(); renderCard(); loadCard(id); }
 
 // --- ações (o servidor executa a partir da fase 6) ---------------------------------------------
 function toast(msg, err) { const t = $("toast"); if (t) { t.textContent = msg; t.className = "toast" + (err ? " err" : ""); } }
@@ -189,8 +207,24 @@ async function onAction(kind, el) {
   const base = "/api/sessions/" + encodeURIComponent(c.session_id), box = $("reply");
   if (kind === "send") {
     const text = box.value.trim(); if (!text) { box.focus(); return; }
-    if (await act(base + "/reply", {text}, "Enviado; aguardando a sessão confirmar")) { drafts.delete(c.session_id); box.value = ""; }
+    const busy = c.state === "working" || c.state === "starting";
+    try {
+      const r = await api(base + "/reply", {method: "POST", body: JSON.stringify({text})});
+      drafts.delete(c.session_id); box.value = "";
+      toast(r.menu ? "Esse comando abre um painel no terminal: use Ver terminal, e Interromper (Esc) para fechar"
+            : r.local ? "Comando do Claude Code executado no terminal" : busy ? "Entrou na fila da sessão" : "Enviado");
+      setTimeout(() => { if (sel === c.session_id) loadCard(sel); }, (DELIVERY_WAIT_S + 1) * 1000);
+    } catch (e) { toast(e.message, true); }
   }
+  if (kind === "end") {
+    if (confirmEnd !== c.session_id) { confirmEnd = c.session_id; renderCard(); setTimeout(() => { if (confirmEnd === c.session_id) { confirmEnd = null; renderCard(); } }, 5000); return; }
+    confirmEnd = null; act(base + "/end", {}, "Encerrando (/exit)…");
+  }
+  if (kind === "kill") {
+    if (confirmEnd !== "kill:" + c.session_id) { confirmEnd = "kill:" + c.session_id; loadPane(); return; }
+    confirmEnd = null; act(base + "/end", {kill: true}, "tmux encerrado");
+  }
+  if (kind === "panerefresh") loadPane();
   if (kind === "esc") act(base + "/interrupt", {}, "Esc enviado");
   if (kind === "allow") act(base + "/permission", {decision: "allow"}, "Aprovado");
   if (kind === "deny") act(base + "/permission", {decision: "deny"}, "Negado");
@@ -200,7 +234,7 @@ async function onAction(kind, el) {
     if (await act(base + "/permission", {decision: "deny", message: text, interrupt: true}, "Negado com instrução")) { box.value = ""; drafts.delete(c.session_id); }
   }
   if (kind === "reopen") act(base + "/reopen", {}, "Reabrindo…");
-  if (kind === "tmux") toast(`tmux attach -t ${c.slot || "?"}`);
+  if (kind === "tmux") { paneOpen = !paneOpen; renderCard(); }
   if (kind === "opt") {
     if (el.dataset.opt === "other") { box && box.focus(); return; }
     act(base + "/answer", {question: +el.dataset.q, option: +el.dataset.opt}, "Resposta enviada");
@@ -270,7 +304,9 @@ $("newbtn").addEventListener("click", () => {
     <label class="ck"><input type="checkbox" id="nwt"> Criar numa worktree irmã (../&lt;repo&gt;-&lt;nome&gt;)</label>
     <div class="row"><button class="btn pri" type="submit">Criar</button><span id="toast" class="toast"></span></div></form>`;
   $("nf").addEventListener("submit", ev => { ev.preventDefault();
-    act("/api/sessions", {name: $("nn").value.trim(), prompt: $("np").value, worktree: $("nwt").checked}, "Criando…"); });
+    const name = $("nn").value.trim().toLowerCase();
+    act("/api/sessions", {name, prompt: $("np").value, worktree: $("nwt").checked}, "Criando… a sessão aparece na fila em alguns segundos")
+      .then(ok => { if (ok) pendingSlot = name; }); });
 });
 
 // --- tempo real ----------------------------------------------------------------------------------
@@ -286,7 +322,9 @@ function connect() {
   const es = new EventSource("/api/events?t=" + encodeURIComponent(token));
   es.addEventListener("snapshot", ev => { $("live").textContent = "ao vivo"; $("live").className = "live"; applySnapshot(JSON.parse(ev.data)); });
   es.addEventListener("session", ev => {
-    const s = JSON.parse(ev.data).session; sessions.set(s.session_id, s); renderRack();
+    const s = JSON.parse(ev.data).session; sessions.set(s.session_id, s);
+    if (pendingSlot && s.slot === pendingSlot && s.state !== "ended") { pendingSlot = null; select(s.session_id); return; }
+    renderRack();
     if (s.session_id === sel) loadCard(sel);
   });
   es.onerror = () => { $("live").textContent = "reconectando…"; $("live").className = "live off"; };

@@ -144,6 +144,13 @@ class CardTest(unittest.TestCase):
         self.assertEqual(gitinfo.pick_worktree(None, [str(self.wt / "a.py")], str(self.repo)), str(self.wt))
         self.assertEqual(gitinfo.pick_worktree(None, [], str(self.repo)), str(self.repo))
 
+    def test_slot_worktree_created_by_podium(self):
+        git(self.repo, "worktree", "add", "-q", "-b", "feature/tela", str(self.repo.parent / "repo-tela"))
+        c = card.build({"session_id": "s", "slot": "tela", "state": "working", "cwd": str(self.repo)}, None, self.repo)
+        self.assertEqual(c["git"]["branch"], "feature/tela")
+        c = card.build({"session_id": "s", "slot": "outra", "state": "working", "cwd": str(self.repo)}, None, self.repo)
+        self.assertEqual(c["git"]["branch"], "master", "sem worktree do slot, cai no cwd")
+
     def test_card_without_transcript_uses_stop_message(self):
         c = card.build({"session_id": "s", "state": "waiting_reply", "last_assistant_message": "oi"}, None, None)
         self.assertEqual(c["where"], {"source": "stop_hook", "text": "oi"})

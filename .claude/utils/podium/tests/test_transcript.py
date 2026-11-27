@@ -91,8 +91,8 @@ class DigestTest(unittest.TestCase):
 
     def test_non_human_user_rows_are_filtered(self):
         write(self.path, [
+            user("<command-name>/clear</command-name>", 0),
             user("pedido real", 1),
-            user("<command-name>/clear</command-name>", 2),
             user("<task-notification>x</task-notification>", 3),
             user("resumo da compactação", 4, isCompactSummary=True),
             user("meta", 5, isMeta=True),
@@ -103,6 +103,18 @@ class DigestTest(unittest.TestCase):
         d = self.read().digest
         self.assertEqual(d.last_prompt["text"], "pedido real")
         self.assertEqual(d.compactions, 1)
+
+    def test_slash_command_counts_as_human_prompt(self):
+        write(self.path, [user("pedido", 1),
+                          user("<command-message>engineer:help</command-message>\n<command-name>/engineer:help</command-name>\n"
+                               "<command-args>pr</command-args>", 2),
+                          user("<command-name>/cost</command-name>\n<command-message>cost</command-message>\n<command-args></command-args>", 3),
+                          user("<local-command-stdout>Total cost: $0.01</local-command-stdout>", 4)])
+        d = self.read().digest
+        self.assertEqual(d.last_prompt["text"], "/cost")
+        write(self.path, [user("<command-message>engineer:help</command-message>\n<command-name>/engineer:help</command-name>\n"
+                               "<command-args>pr</command-args>", 2)])
+        self.assertEqual(self.read().digest.last_prompt["text"], "/engineer:help pr")
 
     def test_recap_suffix_variants(self):
         write(self.path, [{"type": "system", "subtype": "away_summary", "timestamp": T0.format(1),

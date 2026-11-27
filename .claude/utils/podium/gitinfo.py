@@ -35,12 +35,15 @@ def toplevel(path: str) -> str | None:
     return _toplevel_cache[d]
 
 
-def pick_worktree(worklog_worktree: str | None, edited_files: list[str], fallback: str | None) -> str | None:
-    """Worktree do worklog, senão a raiz git mais frequente entre os arquivos editados, senão o cwd."""
-    if worklog_worktree:
-        p = os.path.expanduser(worklog_worktree)
-        if os.path.isdir(p):
-            return p
+def pick_worktree(worklog_worktree: str | None, edited_files: list[str], fallback: str | None,
+                  slot_worktree: str | None = None) -> str | None:
+    """Worktree do worklog, senão a criada pelo Pódio para o slot, senão a raiz git mais frequente
+    entre os arquivos editados, senão o cwd."""
+    for cand in (worklog_worktree, slot_worktree):
+        if cand:
+            p = os.path.expanduser(cand)
+            if os.path.isdir(p):
+                return p
     roots = Counter(r for r in (toplevel(f) for f in edited_files if os.path.isabs(f)) if r)
     if roots:
         return roots.most_common(1)[0][0]

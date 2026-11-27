@@ -132,6 +132,35 @@ class StateTest(unittest.TestCase):
         self.assertEqual(s["state"], st.WORKING)
         self.assertIsNone(s["pending_reply_ts"])
 
+    def test_idle_after_start_or_resume_enters_queue(self):
+        s, _ = run([rec("SessionStart", 1, source="resume")])
+        self.assertEqual(s["state"], st.STARTING)
+        s, eff = st.tick(s, 4.5)
+        self.assertEqual(s["state"], st.WAITING_REPLY)
+        s, _ = run([rec("SessionStart", 1, source="startup"), rec("UserPromptSubmit", 2.5, prompt="x")])
+        s, _ = st.tick(s, 10)
+        self.assertEqual(s["state"], st.WORKING, "prompt inicial antes do debounce cancela")
+
+    def test_interrupt_without_stop_enters_queue_after_debounce(self):
+        # Medido: Esc num Bash longo não gera PostToolUse nem Stop; o último evento é o PreToolUse.
+        s, _ = run([rec("UserPromptSubmit", 1),
+                    rec("PreToolUse", 2, tool_name="Bash", tool_use_id="t1", tool_input={"command": "sleep 30"})])
+        s = st.interrupted(s, 10)
+        self.assertEqual(s["stop_candidate_ts"], 10)
+        self.assertEqual(st.tick(s, 12)[0]["state"], st.WORKING, "ainda no debounce")
+        self.assertEqual(st.tick(s, 13.1)[0]["state"], st.WAITING_REPLY)
+        s2, _ = st.apply(s, rec("PreToolUse", 11, tool_name="Read", tool_use_id="t2", tool_input={}))
+        self.assertEqual(st.tick(s2, 20)[0]["state"], st.WORKING, "atividade depois do Esc devolve para trabalhando")
+
+    def test_interrupt_on_permission_menu_clears_pending(self):
+        s, _ = run([rec("PreToolUse", 2, tool_name="Bash", tool_use_id="t1", tool_input={"command": "rm x"}),
+                    rec("PermissionRequest", 2.1, tool_name="Bash", tool_input={"command": "rm x"})])
+        s = st.interrupted(s, 5)
+        self.assertIsNone(s["pending"])
+        self.assertEqual(st.tick(s, 9)[0]["state"], st.WAITING_REPLY)
+        ended, _ = run([rec("SessionEnd", 1)])
+        self.assertIs(st.interrupted(ended, 5), ended)
+
     def test_session_end(self):
         s, _ = run([rec("SessionStart", 1), rec("SessionEnd", 2, reason="prompt_input_exit")])
         self.assertEqual(s["state"], st.ENDED)
