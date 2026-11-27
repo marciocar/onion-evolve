@@ -39,12 +39,50 @@ PRUNE_EVERY_S = 3600
 TMUX_CHECK_EVERY_S = 5
 TMUX_GRACE_S = 15          # sessão recém-criada ainda pode não ter tmux listado
 MAX_BODY = 64 * 1024
+MAX_UPLOAD = 10 * 1024 * 1024
+UPLOAD_TTL_S = 7 * 24 * 3600
+IMAGE_MAGIC = [(b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"), (b"GIF87a", "gif"), (b"GIF89a", "gif")]
+
+
+def image_ext(data: bytes) -> str | None:
+    """Tipo pela assinatura dos bytes (nunca pelo Content-Type declarado)."""
+    for magic, ext in IMAGE_MAGIC:
+        if data.startswith(magic):
+            return ext
+    if len(data) > 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def save_upload(state_dir: Path, data: bytes) -> Path:
+    ext = image_ext(data)
+    if ext is None:
+        raise ValueError("só imagens PNG, JPEG, GIF ou WEBP")
+    d = Path(state_dir) / "uploads"
+    d.mkdir(mode=0o700, exist_ok=True)
+    path = d / f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(6)}.{ext}"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    return path
+
+
+def prune_uploads(state_dir: Path, now: float) -> int:
+    n = 0
+    for p in (Path(state_dir) / "uploads").glob("*"):
+        try:
+            if p.is_file() and now - p.stat().st_mtime > UPLOAD_TTL_S:
+                p.unlink()
+                n += 1
+        except OSError:
+            pass
+    return n
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 TOKEN_NAME = "token"
 SERVER_INFO_NAME = "server.json"
 SESSION_ID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; "
        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon"}
@@ -147,6 +185,7 @@ class App:
                 self.loop_errors += 1
         if now - self._last_prune > PRUNE_EVERY_S:
             self.store.prune_events(now)
+            prune_uploads(self.state_dir, now)
             self._last_prune = now
         return dirty
 
@@ -336,6 +375,14 @@ def make_handler(app: App):
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 return self._error(HTTPStatus.BAD_REQUEST, "Content-Length inválido")
+            if path == "/api/uploads":
+                if length <= 0 or length > MAX_UPLOAD:
+                    return self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "imagem vazia ou maior que 10 MB")
+                try:
+                    saved = save_upload(app.state_dir, self.rfile.read(length))
+                except ValueError as e:
+                    return self._error(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, str(e))
+                return self._json(HTTPStatus.CREATED, {"path": str(saved), "name": saved.name})
             if length > MAX_BODY:
                 return self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "corpo grande demais")
             try:

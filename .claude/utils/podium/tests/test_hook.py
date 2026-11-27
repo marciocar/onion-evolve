@@ -57,7 +57,7 @@ class HookTest(unittest.TestCase):
         self.assertEqual(self.state.stat().st_mode & 0o777, 0o700)
 
     def test_without_slot_records_none(self):
-        run_hook(self.state, "PermissionRequest", PERMISSION)
+        run_hook(self.state, "PreToolUse", PERMISSION)
         (rec,) = self.records()
         self.assertIsNone(rec["slot"])
         self.assertEqual(rec["data"]["tool_input"]["command"], "date > a.txt")

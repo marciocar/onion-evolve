@@ -81,6 +81,20 @@ class InstallOnDiskTest(unittest.TestCase):
         self.assertEqual(json.loads(self.settings.read_text()), ONION_LIKE)
         self.assertFalse(link.exists())
 
+    def test_install_excludes_state_from_git(self):
+        self.assertFalse(installer.state_ignored(self.repo))
+        installer.install(self.repo)
+        self.assertTrue(installer.state_ignored(self.repo))
+        exclude = (self.repo / ".git" / "info" / "exclude").read_text()
+        self.assertEqual(exclude.count(installer.EXCLUDE_LINE), 1)
+        installer.install(self.repo)
+        self.assertEqual((self.repo / ".git" / "info" / "exclude").read_text(), exclude, "idempotente")
+        st = self.repo / ".claude" / "podium" / "spool.jsonl"
+        st.write_text("{}\n")
+        subprocess.run(["git", "-C", str(self.repo), "add", "-f", str(st)], check=True)
+        self.assertEqual(installer.state_tracked(self.repo), [".claude/podium/spool.jsonl"])
+        self.assertTrue(any("ATENÇÃO" in m for m in installer.install(self.repo)))
+
     def test_install_without_settings_file(self):
         installer.install(self.repo)
         data = json.loads(self.settings.read_text())

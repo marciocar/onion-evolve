@@ -81,6 +81,10 @@ def cmd_doctor(repo: Path) -> int:
     line(installer.installed(repo), f"hooks do Pódio em {repo}/.claude/settings.local.json")
     link = repo / paths.LINK_SUBDIR
     line(link.exists() and link.resolve() == paths.CODE_DIR, f"código exposto em {link}")
+    tracked = installer.state_tracked(repo)
+    line(not tracked, "estado do Pódio fora do git" if not tracked else
+         f"{len(tracked)} arquivo(s) do estado do Pódio estão no git (token e prompts!): git rm -r --cached .claude/podium")
+    line(installer.state_ignored(repo), "estado do Pódio ignorado pelo git (.gitignore ou .git/info/exclude)")
     info_path = paths.state_dir(repo, create=False) / "server.json"
     if info_path.exists():
         import json

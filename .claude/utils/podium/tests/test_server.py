@@ -76,7 +76,7 @@ class ServerTest(unittest.TestCase):
         c.putheader("Host", host or f"127.0.0.1:{self.port}")
         for k, v in (headers or {}).items():
             c.putheader(k, v)
-        data = body.encode() if body else b""
+        data = body if isinstance(body, bytes) else (body.encode() if body else b"")
         c.putheader("Content-Length", str(len(data)))
         c.endheaders(data)
         r = c.getresponse()
@@ -181,7 +181,9 @@ class ServerTest(unittest.TestCase):
         self.assertIn(("esc", "lab"), self.runner.calls)
         self.assertTrue(self.wait_for(lambda: self.app.get_card(SID)["state"] == "waiting_reply"),
                         "Esc sem Stop: o debounce leva a sessão para a fila")
-        self.assertEqual(self.req("POST", f"/api/sessions/{SID}/permission", self.auth(origin), body="{}")[0], 501)
+        self.assertEqual(self.req("POST", f"/api/sessions/{SID}/permission", self.auth(origin), body="{}")[0], 409,
+                         "sem pedido pendente")
+        self.assertEqual(self.req("POST", f"/api/sessions/{SID}/answer", self.auth(origin), body="{}")[0], 409)
         self.assertEqual(self.req("POST", f"/api/sessions/{SID}/reply", self.auth(origin), body="[1]")[0], 400)
         self.assertEqual(self.req("POST", f"/api/sessions/{SID}/reopen", self.auth(origin), body="{}")[0], 409,
                          "sessão aberta não reabre")
@@ -208,6 +210,20 @@ class ServerTest(unittest.TestCase):
         status, _, body = self.req("GET", "/api/commands", self.auth())
         names = {c["name"] for c in json.loads(body)["commands"]}
         self.assertIn("compact", names)
+
+    def test_upload_images_only(self):
+        origin = self.auth({"Origin": f"http://127.0.0.1:{self.port}", "Content-Type": "image/png"})
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+        status, _, body = self.req("POST", "/api/uploads", origin, body=png)
+        self.assertEqual(status, 201)
+        path = Path(json.loads(body)["path"])
+        self.assertEqual(path.parent, self.state / "uploads")
+        self.assertEqual(path.read_bytes(), png)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        status, _, _ = self.req("POST", "/api/uploads", origin, body="<svg onload=alert(1)>")
+        self.assertEqual(status, 415, "o Content-Type diz imagem, os bytes não")
+        self.assertEqual(self.req("POST", "/api/uploads", self.auth(), body=png)[0], 403, "sem Origin")
+        self.assertEqual(server.prune_uploads(self.state, time.time() + 8 * 24 * 3600), 1)
 
     def test_port_in_use_raises(self):
         with self.assertRaises(OSError):

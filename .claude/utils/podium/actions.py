@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import json
+import os
 import re
 import threading
 import time
@@ -70,6 +72,95 @@ def reply(app, sid: str, body: dict):
                                  "local": builtin is not None, "menu": bool(builtin and builtin[2])}
 
 
+def _mark_answered(app, sid: str) -> None:
+    def fn(x):
+        if x.get("pending"):
+            x["pending"]["answered"] = True
+    app.update_session(sid, fn)
+
+
+def _write_response(app, rid: str, obj: dict) -> None:
+    if not re.fullmatch(r"[0-9a-f]{32}", rid or ""):
+        raise RunnerError("Pedido de permissão sem identificador válido.")
+    d = app.state_dir / "responses"
+    d.mkdir(mode=0o700, exist_ok=True)
+    tmp = d / f".{rid}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(obj, f)
+    os.replace(tmp, d / f"{rid}.json")  # o hook só vê o arquivo completo
+
+
+def _instruct_after_deny(app, slot: str, text: str) -> None:
+    """Medido no spike: depois de um deny com motivo, o modelo repetiu o comando. Então: Esc, e a
+    instrução entra como pedido do maestro."""
+    try:
+        time.sleep(1.0)
+        app.runner.interrupt(slot)
+        time.sleep(1.5)
+        app.runner.type_text(slot, text)
+    except RunnerError:
+        pass
+
+
+def permission(app, sid: str, body: dict):
+    s = _session(app, sid)
+    p = s.get("pending") or {}
+    if s["state"] != st.WAITING_PERMISSION or p.get("kind") != "permission":
+        raise RunnerError("Não há pedido de permissão pendente nesta sessão.")
+    if p.get("answered"):
+        raise RunnerError("Esse pedido já foi respondido; aguarde a sessão.")
+    decision = body.get("decision")
+    if decision not in ("allow", "deny"):
+        raise RunnerError("Decisão inválida.")
+    message = str(body.get("message") or "").strip()
+    slot = s.get("slot") if not s.get("readonly") else None
+    if p.get("request_id"):
+        # Caminho do hook: vale até para sessão aberta fora do Pódio (basta ter os hooks).
+        _write_response(app, p["request_id"], {"behavior": decision, **({"message": message} if message else {})})
+    elif slot:
+        # Só o aviso chegou (sem o hook esperando): responde o menu por tecla.
+        app.runner.press(slot, "1" if decision == "allow" else "Escape")
+    else:
+        raise RunnerError("Este pedido só pode ser respondido no terminal da sessão.")
+    _mark_answered(app, sid)
+    instructed = bool(decision == "deny" and message and slot)
+    if instructed:
+        threading.Thread(target=_instruct_after_deny, args=(app, slot, message), daemon=True).start()
+    return HTTPStatus.ACCEPTED, {"ok": True, "instructed": instructed}
+
+
+def answer(app, sid: str, body: dict):
+    s = _session(app, sid)
+    slot = _writable(s)
+    p = s.get("pending") or {}
+    if s["state"] != st.WAITING_QUESTION or p.get("kind") != "question":
+        raise RunnerError("Não há pergunta pendente nesta sessão.")
+    if p.get("answered"):
+        raise RunnerError("Essa pergunta já foi respondida; aguarde a sessão.")
+    qs = ((p.get("tool_input") or {}).get("questions")) or []
+    if len(qs) != 1 or qs[0].get("multiSelect"):
+        raise RunnerError("Pergunta com várias partes ou múltipla escolha: responda pelo terminal (Ver terminal).")
+    options = qs[0].get("options") or []
+    if body.get("option") == "other" or body.get("text"):
+        text = str(body.get("text") or "").strip()
+        if not text:
+            raise RunnerError("Escreva a resposta na caixa e envie de novo.")
+        app.runner.press(slot, str(len(options) + 1))  # a opção "Type something" do Claude Code
+        time.sleep(0.4)
+        app.runner.type_text(slot, text)
+    else:
+        try:
+            i = int(body.get("option"))
+        except (TypeError, ValueError):
+            raise RunnerError("Opção inválida.")
+        if not 0 <= i < min(len(options), 8):
+            raise RunnerError("Opção inválida.")
+        app.runner.press(slot, str(i + 1))
+    _mark_answered(app, sid)
+    return HTTPStatus.ACCEPTED, {"ok": True}
+
+
 def interrupt(app, sid: str, body: dict):
     app.runner.interrupt(_writable(_session(app, sid)))
     now = time.time()
@@ -100,12 +191,13 @@ ROUTES = [
     (re.compile(rf"^/api/sessions/{SID_RE}/interrupt$"), interrupt),
     (re.compile(rf"^/api/sessions/{SID_RE}/end$"), end),
     (re.compile(rf"^/api/sessions/{SID_RE}/reopen$"), reopen),
+    (re.compile(rf"^/api/sessions/{SID_RE}/permission$"), permission),
+    (re.compile(rf"^/api/sessions/{SID_RE}/answer$"), answer),
 ]
-LATER = re.compile(rf"^/api/sessions/{SID_RE}/(permission|answer)$")
 
 
 def dispatch(app, path: str, body: dict):
-    if app.runner is None:
+    if app.runner is None and not path.endswith("/permission"):
         return HTTPStatus.SERVICE_UNAVAILABLE, {"error": "tmux indisponível neste servidor"}
     if path == "/api/sessions":
         return create(app, body)
@@ -113,6 +205,4 @@ def dispatch(app, path: str, body: dict):
         m = rx.fullmatch(path)
         if m:
             return fn(app, m.group(1), body)
-    if LATER.fullmatch(path):
-        return HTTPStatus.NOT_IMPLEMENTED, {"error": "permissão e pergunta pela página chegam na fase 7"}
     return HTTPStatus.NOT_FOUND, {"error": "rota não encontrada"}

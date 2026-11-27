@@ -141,7 +141,8 @@ def apply(session: dict | None, record: dict) -> tuple[dict, list]:
         prev = s["pending"] or {}
         # O AskUserQuestion chega primeiro pelo PreToolUse: a espera começa lá, não aqui.
         since = prev.get("since") if tid and prev.get("tool_use_id") == tid else ts
-        s["pending"] = {"kind": kind, "tool_use_id": tid, "tool_name": name, "tool_input": tinput, "since": since}
+        s["pending"] = {"kind": kind, "tool_use_id": tid, "tool_name": name, "tool_input": tinput, "since": since,
+                        "request_id": record.get("request_id"), "answered": False}
         _set_state(s, WAITING_QUESTION if kind == "question" else WAITING_PERMISSION, ts)
 
     elif event in ("PostToolUse", "PostToolUseFailure"):

@@ -12,8 +12,9 @@ const safeUrl = u => /^https?:\/\//i.test(String(u || "")) ? String(u) : "#";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
 // --- token: vem no fragmento (#t=…), fica só nesta aba e sai da barra de endereço -------------------
-let token = "";
+let token = "", wanted = null;
 try {
+  const ws = location.hash.match(/(?:^#|&)s=([\w-]+)/); if (ws) wanted = ws[1];
   const m = location.hash.match(/(?:^#|&)t=([\w-]+)/);
   if (m) { token = m[1]; sessionStorage.setItem("podium-token", token); history.replaceState(null, "", location.pathname); }
   else token = sessionStorage.getItem("podium-token") || "";
@@ -22,6 +23,8 @@ try {
 const sessions = new Map();   // id → resumo
 const cards = new Map();      // id → cartão completo
 const drafts = new Map();     // id → rascunho da resposta
+const attachments = new Map(); // id → [{path, url, name}] imagens coladas, ainda não enviadas
+const MAX_IMG = 10 * 1024 * 1024;
 let sel = null, commands = [], acItems = [], acIdx = 0, cardReq = 0, pendingSlot = null, confirmEnd = null, paneOpen = false;
 const DELIVERY_WAIT_S = 10;
 
@@ -45,10 +48,15 @@ function inline(s) {
 function md(text) {
   const out = [], parts = esc(text).split(/^```[^\n]*\n?/m);
   parts.forEach((part, i) => {
-    if (i % 2) { out.push("<pre><code>" + part.replace(/\n$/, "") + "</code></pre>"); return; }
+    if (i % 2) { out.push('<div class="codebox"><button type="button" class="copy" data-copy>Copiar</button><pre><code>' + part.replace(/\n$/, "") + "</code></pre></div>"); return; }
     for (const block of part.split(/\n{2,}/)) {
       const lines = block.split("\n").filter(l => l.trim());
       if (!lines.length) continue;
+      // Desenho de terminal (tabela do Claude Code com │ ─ ┌): mantém o alinhamento num bloco copiável.
+      if (lines.filter(l => /[│─┌┐└┘├┤┬┴┼║═╔╗╚╝]/.test(l)).length * 2 >= lines.length) {
+        out.push('<div class="codebox"><button type="button" class="copy" data-copy>Copiar</button><pre class="drawing"><code>' + lines.join("\n") + "</code></pre></div>");
+        continue;
+      }
       if (lines.every(l => /^\s*[-*] /.test(l))) out.push("<ul>" + lines.map(l => "<li>" + inline(l.replace(/^\s*[-*] /, "")) + "</li>").join("") + "</ul>");
       else if (lines.every(l => /^\s*\d+[.)] /.test(l))) out.push("<ol>" + lines.map(l => "<li>" + inline(l.replace(/^\s*\d+[.)] /, "")) + "</li>").join("") + "</ol>");
       else if (lines.length >= 2 && lines.every(l => l.trim().startsWith("|")) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[1])) {
@@ -68,6 +76,8 @@ function ago(ts) {
   const m = Math.floor((Date.now() / 1000 - ts) / 60);
   return m < 1 ? "agora" : m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min";
 }
+
+function since(ts) { const a = ago(ts); return !a ? "" : a === "agora" ? " agora mesmo" : " há " + a; }
 
 // --- fila ----------------------------------------------------------------------------------------
 function groups() {
@@ -108,8 +118,13 @@ function describeInput(inp) {
 }
 function askBox(c) {
   const p = c.pending;
-  if (!p || c.readonly) return "";
+  if (!p) return "";
+  if (p.answered) return `<div class="box ask"><h3>${p.kind === "question" ? "Pergunta" : "Permissão"}</h3><div>Respondido. Aguardando a sessão seguir…</div></div>`;
+  if (p.kind === "question" && c.readonly) return `<div class="box ask"><h3>Pergunta</h3><div>Esta sessão foi aberta fora do Pódio: responda no terminal dela.</div></div>`;
+  if (p.kind !== "question" && c.readonly && !p.request_id) return "";
   if (p.kind === "question") {
+    const multi = (p.tool_input && p.tool_input.questions || []).length !== 1 || ((p.tool_input.questions[0] || {}).multiSelect);
+    if (multi) return `<div class="box ask"><h3>Pergunta</h3><div>Pergunta com várias partes ou múltipla escolha: responda pelo terminal (Ver terminal).</div></div>`;
     const qs = (p.tool_input && p.tool_input.questions) || [];
     return `<div class="box ask"><h3>Pergunta</h3>${qs.map((q, qi) => `<div class="qtext">${esc(q.question)}</div>
       <div class="opts">${(q.options || []).map((o, i) => `<button type="button" class="opt" data-q="${qi}" data-opt="${i}"><b>${i + 1}. ${esc(o.label)}</b><span>${esc(o.description || "")}</span></button>`).join("")}
@@ -117,9 +132,9 @@ function askBox(c) {
   }
   const desc = (p.tool_input && p.tool_input.description) || p.message || "";
   return `<div class="box ask"><h3>Pede permissão${p.tool_name ? " · " + esc(p.tool_name) : ""}</h3><div>${esc(desc)}</div>
-    ${describeInput(p.tool_input) ? `<pre class="mono">${esc(describeInput(p.tool_input))}</pre>` : ""}
+    ${describeInput(p.tool_input) ? `<div class="codebox"><button type="button" class="copy" data-copy>Copiar</button><pre class="mono">${esc(describeInput(p.tool_input))}</pre></div>` : ""}
     <div class="row"><button type="button" class="btn red" data-act="allow">Aprovar</button><button type="button" class="btn" data-act="deny">Negar</button>
-    <button type="button" class="btn" data-act="denyi">Negar e instruir…</button></div></div>`;
+    ${c.readonly ? "" : '<button type="button" class="btn" data-act="denyi">Negar e instruir…</button>'}</div></div>`;
 }
 function chips(c) {
   const wl = c.worklog || {}, g = c.git || {}, out = [];
@@ -146,6 +161,7 @@ function bar(c) {
   const busy = c.state === "working" || c.state === "starting";
   const late = c.pending_reply_ts && Date.now() / 1000 - c.pending_reply_ts > DELIVERY_WAIT_S;
   return `${c.pending_reply_ts ? `<p class="${late ? "warn" : "note"}">${late ? "A sessão ainda não confirmou a sua última mensagem. Veja o terminal: ela pode estar num menu." : "Mensagem enviada; esperando a sessão confirmar…"}</p>` : ""}
+    ${thumbs(c.session_id)}
     <div class="compose"><div class="ac" id="ac" hidden></div>
     <textarea id="reply" placeholder="${busy ? "Ela está trabalhando: a mensagem entra na fila dela" : "Responder ou comandar (digite / para ver os comandos)"}">${esc(drafts.get(c.session_id) || "")}</textarea></div>
     <div class="row"><button type="button" class="btn pri" data-act="send">Enviar</button><button type="button" class="btn" data-act="esc">Interromper</button>
@@ -163,7 +179,7 @@ function renderCard() {
   const keepFocus = document.activeElement && document.activeElement.id === "reply";
   const caret = keepFocus ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   el.innerHTML = `<div class="head"><button type="button" class="btn back" id="back">← Sessões</button><h2>${esc(c.title || "(sem título)")}</h2>
-    <span class="st ${w ? "" : "work"}">${STATE[c.state] || esc(c.state)}${c.state === "ended" ? (c.ended_reason ? " (" + esc(c.ended_reason) + ")" : "") : " há " + ago(c.state_since)}</span>
+    <span class="st ${w ? "" : "work"}">${STATE[c.state] || esc(c.state)}${c.state === "ended" ? (c.ended_reason ? " (" + esc(c.ended_reason) + ")" : "") : since(c.state_since)}</span>
     ${c.slot ? `<span class="chip"><i>tmux</i> ${esc(c.slot)}</span>` : ""}${c.readonly ? '<span class="ro">aberta fora do Pódio: só leitura</span>' : ""}</div>
     <div class="chips">${chips(c)}</div>
     <div class="grid"><div class="box where"><h3>Onde estamos</h3>${where.text ? `<div class="md">${md(where.text)}</div>` : '<p class="note">Ainda sem resposta nesta sessão.</p>'}
@@ -196,6 +212,44 @@ async function loadCard(id) {
 }
 function select(id) { if (id !== sel) { paneOpen = false; confirmEnd = null; } sel = id; document.body.classList.add("open"); renderRack(); renderCard(); loadCard(id); }
 
+// --- imagens coladas ----------------------------------------------------------------------------
+function thumbs(sid) {
+  const list = attachments.get(sid) || [];
+  return list.length ? `<div class="thumbs">${list.map((a, i) => `<figure><img src="${esc(a.url)}" alt="imagem ${i + 1}">
+    <button type="button" class="rm" data-rm="${i}" aria-label="remover imagem ${i + 1}">×</button><figcaption>imagem ${i + 1}</figcaption></figure>`).join("")}</div>` : "";
+}
+async function addImages(files) {
+  const sid = sel; if (!sid) return;
+  for (const f of files) {
+    if (!/^image\/(png|jpeg|gif|webp)$/.test(f.type)) { toast("Só imagens PNG, JPEG, GIF ou WEBP", true); continue; }
+    if (f.size > MAX_IMG) { toast("Imagem maior que 10 MB", true); continue; }
+    toast("Enviando imagem…");
+    try {
+      const r = await fetch("/api/uploads", {method: "POST", headers: {"X-Podium-Token": token, "Content-Type": f.type}, body: f});
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(body.error || "HTTP " + r.status);
+      const list = attachments.get(sid) || [];
+      list.push({path: body.path, name: body.name, url: URL.createObjectURL(f)});
+      attachments.set(sid, list);
+      if (sid === sel) { renderCard(); toast("Imagem anexada"); }
+    } catch (e) { toast(e.message, true); }
+  }
+}
+function withImages(sid, text) {
+  const list = attachments.get(sid) || [];
+  if (!list.length) return text;
+  const refs = list.map((a, i) => `Imagem ${i + 1} anexada (abra com a ferramenta Read): ${a.path}`).join("\n");
+  return (text || "Veja a imagem anexada.") + "\n\n" + refs;
+}
+function clearImages(sid) { for (const a of attachments.get(sid) || []) URL.revokeObjectURL(a.url); attachments.delete(sid); }
+async function copyFrom(btn) {
+  const pre = btn.parentElement.querySelector("pre"); if (!pre) return;
+  const text = pre.textContent;
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("copy"); s.removeAllRanges(); }
+  btn.textContent = "Copiado ✓"; setTimeout(() => { btn.textContent = "Copiar"; }, 1800);
+}
+
 // --- ações (o servidor executa a partir da fase 6) ---------------------------------------------
 function toast(msg, err) { const t = $("toast"); if (t) { t.textContent = msg; t.className = "toast" + (err ? " err" : ""); } }
 async function act(path, body, okMsg) {
@@ -206,11 +260,13 @@ async function onAction(kind, el) {
   const c = cards.get(sel); if (!c) return;
   const base = "/api/sessions/" + encodeURIComponent(c.session_id), box = $("reply");
   if (kind === "send") {
-    const text = box.value.trim(); if (!text) { box.focus(); return; }
+    const typed = box.value.trim();
+    if (!typed && !(attachments.get(c.session_id) || []).length) { box.focus(); return; }
+    const text = withImages(c.session_id, typed);
     const busy = c.state === "working" || c.state === "starting";
     try {
       const r = await api(base + "/reply", {method: "POST", body: JSON.stringify({text})});
-      drafts.delete(c.session_id); box.value = "";
+      drafts.delete(c.session_id); box.value = ""; clearImages(c.session_id); renderCard();
       toast(r.menu ? "Esse comando abre um painel no terminal: use Ver terminal, e Interromper (Esc) para fechar"
             : r.local ? "Comando do Claude Code executado no terminal" : busy ? "Entrou na fila da sessão" : "Enviado");
       setTimeout(() => { if (sel === c.session_id) loadCard(sel); }, (DELIVERY_WAIT_S + 1) * 1000);
@@ -231,12 +287,17 @@ async function onAction(kind, el) {
   if (kind === "denyi") {
     const text = (box && box.value.trim()) || "";
     if (!text) { box.placeholder = "Escreva a instrução e clique de novo em Negar e instruir"; box.focus(); return; }
-    if (await act(base + "/permission", {decision: "deny", message: text, interrupt: true}, "Negado com instrução")) { box.value = ""; drafts.delete(c.session_id); }
+    if (await act(base + "/permission", {decision: "deny", message: text}, "Negado; a instrução vai em seguida")) { box.value = ""; drafts.delete(c.session_id); }
   }
   if (kind === "reopen") act(base + "/reopen", {}, "Reabrindo…");
   if (kind === "tmux") { paneOpen = !paneOpen; renderCard(); }
   if (kind === "opt") {
-    if (el.dataset.opt === "other") { box && box.focus(); return; }
+    if (el.dataset.opt === "other") {
+      const text = (box && box.value.trim()) || "";
+      if (!text) { if (box) { box.placeholder = "Escreva a sua resposta e clique de novo em Outra resposta"; box.focus(); } return; }
+      if (await act(base + "/answer", {option: "other", text}, "Resposta enviada")) { box.value = ""; drafts.delete(c.session_id); }
+      return;
+    }
     act(base + "/answer", {question: +el.dataset.q, option: +el.dataset.opt}, "Resposta enviada");
   }
 }
@@ -281,8 +342,21 @@ document.addEventListener("click", e => {
   const st = e.target.closest(".strip"); if (st) { select(st.dataset.id); return; }
   if (e.target.closest("#back")) { document.body.classList.remove("open"); return; }
   const a = e.target.closest("[data-ac]"); if (a) { acAccept(+a.dataset.ac); return; }
+  const cp = e.target.closest("[data-copy]"); if (cp) { copyFrom(cp); return; }
+  const rm = e.target.closest("[data-rm]"); if (rm) { const l = attachments.get(sel) || []; const [x] = l.splice(+rm.dataset.rm, 1); if (x) URL.revokeObjectURL(x.url); renderCard(); return; }
   const o = e.target.closest("[data-opt]"); if (o) { onAction("opt", o); return; }
   const b = e.target.closest("[data-act]"); if (b) onAction(b.dataset.act, b);
+});
+document.addEventListener("paste", e => {
+  if (e.target.id !== "reply") return;
+  const files = [...(e.clipboardData?.items || [])].filter(i => i.kind === "file" && i.type.startsWith("image/")).map(i => i.getAsFile()).filter(Boolean);
+  if (files.length) { e.preventDefault(); addImages(files); }
+});
+document.addEventListener("dragover", e => { if (e.target.id === "reply") e.preventDefault(); });
+document.addEventListener("drop", e => {
+  if (e.target.id !== "reply") return;
+  const files = [...(e.dataTransfer?.files || [])].filter(f => f.type.startsWith("image/"));
+  if (files.length) { e.preventDefault(); addImages(files); }
 });
 document.addEventListener("input", e => { if (e.target.id === "reply") { drafts.set(sel, e.target.value); acIdx = 0; acUpdate(); } });
 document.addEventListener("keyup", e => { if (e.target.id === "reply" && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) acUpdate(); });
@@ -314,6 +388,7 @@ function applySnapshot(snap) {
   sessions.clear(); for (const s of snap.sessions) sessions.set(s.session_id, s);
   $("repo").textContent = "· " + snap.repo;
   if (sel && !sessions.has(sel)) sel = null;
+  if (wanted && sessions.has(wanted)) { sel = wanted; wanted = null; }
   if (!sel && window.innerWidth > 760) { const q = groups().wait; if (q.length) sel = q[0].session_id; }
   renderRack(); renderCard(); if (sel) loadCard(sel);
 }

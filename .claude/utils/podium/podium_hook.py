@@ -3,7 +3,12 @@
 Lê o JSON que o Claude Code manda no stdin e grava um registro no spool. Regras:
 - fail-open: qualquer erro vai para hook-errors.log e o processo sai 0, sem travar a sessão;
 - nunca escreve no stdout (no UserPromptSubmit, a saída entraria no contexto da sessão).
-  A exceção futura é o PermissionRequest (fase 7), que devolve a decisão por stdout.
+  A exceção é o PermissionRequest: espera a decisão da página e a devolve por stdout.
+
+PermissionRequest (medido no spike, RFC-0006 §10.1): o menu do terminal aparece EM PARALELO e vale
+quem responder primeiro. O hook espera `responses/<request_id>.json` e sai sem decidir se o teto
+vencer, se a sessão andar (o maestro respondeu no tmux) ou se a sessão acabar. O AskUserQuestion
+também passa por aqui, mas a página o responde por tecla: o hook só registra e sai.
 """
 from __future__ import annotations
 
@@ -12,6 +17,7 @@ import os
 import sys
 import time
 import traceback
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -19,6 +25,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import spool  # noqa: E402
 
 MAX_FIELD_BYTES = 8 * 1024
+PERMISSION_WAIT_S = 600
+POLL_S = 0.5
+RESPONSES_DIR = "responses"
+QUESTION_TOOL = "AskUserQuestion"
+# Provam que o pedido já foi resolvido por outro caminho (o tmux, por exemplo). Outro PermissionRequest
+# ou o PostToolUse de OUTRA ferramenta não provam nada (ferramentas em paralelo).
+TURN_MOVED_ON = ("Stop", "SessionEnd", "UserPromptSubmit")
+TOOL_DONE = ("PostToolUse", "PostToolUseFailure")
 HEAD_CHARS = 2000
 TRIM_FIELDS = ("tool_input", "tool_response")
 RECORD_VERSION = 1
@@ -79,6 +93,69 @@ def _log_error(state_dir: Path | None, msg: str) -> None:
         pass
 
 
+SERVER_CHECK_S = 10
+
+
+def server_alive(state_dir: Path) -> bool:
+    """Sem servidor do Pódio no ar, ninguém responde pela página: não vale esperar."""
+    try:
+        pid = int(json.loads((state_dir / "server.json").read_text())["pid"])
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return True
+
+
+def decision_output(resp: dict) -> str | None:
+    behavior = resp.get("behavior")
+    if behavior not in ("allow", "deny"):
+        return None
+    dec = {"behavior": behavior}
+    if behavior == "deny" and isinstance(resp.get("message"), str) and resp["message"].strip():
+        dec["message"] = resp["message"].strip()[:4000]
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": dec}})
+
+
+def wait_decision(state_dir: Path, record: dict, wait_s: float = PERMISSION_WAIT_S, poll_s: float = POLL_S) -> str | None:
+    """Espera a resposta da página. Devolve o JSON de decisão, ou None (o menu do terminal resolve)."""
+    rid = record["request_id"]
+    mine = record.get("data") or {}
+    sid = mine.get("session_id")
+    resp_path = state_dir / RESPONSES_DIR / f"{rid}.json"
+    offset = spool.spool_path(state_dir).stat().st_size  # só o que vier DEPOIS do pedido
+    end = time.time() + wait_s
+    next_check = time.time() + SERVER_CHECK_S
+    while time.time() < end:
+        if time.time() >= next_check:
+            if not server_alive(state_dir):
+                return None
+            next_check = time.time() + SERVER_CHECK_S
+        if resp_path.exists():
+            try:
+                resp = json.loads(resp_path.read_text())
+            except ValueError:
+                resp = {}
+            try:
+                resp_path.unlink()
+            except OSError:
+                pass
+            return decision_output(resp)
+        records, offset, _ = spool.read_from(state_dir, offset)
+        for r in records:
+            d = r.get("data") or {}
+            if d.get("session_id") != sid:
+                continue
+            if r.get("event") in TURN_MOVED_ON:
+                return None
+            if (r.get("event") in TOOL_DONE and d.get("tool_name") == mine.get("tool_name")
+                    and d.get("tool_input") == mine.get("tool_input")):
+                return None
+        time.sleep(poll_s)
+    return None
+
+
 def main(argv: list[str]) -> int:
     state_dir = None
     try:
@@ -87,7 +164,17 @@ def main(argv: list[str]) -> int:
         if not state_dir.is_dir():
             state_dir.mkdir(parents=True, exist_ok=True)
             os.chmod(state_dir, 0o700)
-        spool.append(state_dir, build_record(event, raw, dict(os.environ)))
+        record = build_record(event, raw, dict(os.environ))
+        waits = (event == "PermissionRequest" and record["data"].get("tool_name") != QUESTION_TOOL
+                 and server_alive(state_dir))
+        if event == "PermissionRequest":
+            record["request_id"] = uuid.uuid4().hex
+        spool.append(state_dir, record)
+        if waits:
+            out = wait_decision(state_dir, record)
+            if out:
+                sys.stdout.write(out)
+                sys.stdout.flush()
     except Exception:  # fail-open: a sessão nunca paga por um erro do Pódio
         _log_error(state_dir, traceback.format_exc().replace("\n", " | "))
     return 0

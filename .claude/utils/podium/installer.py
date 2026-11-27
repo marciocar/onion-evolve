@@ -16,6 +16,7 @@ from pathlib import Path
 import paths
 
 MARK = "/podium/podium_hook.py"
+EXCLUDE_LINE = "/.claude/podium/"
 SETTINGS_NAME = "settings.local.json"
 
 # (evento, matcher, timeout em segundos). O PermissionRequest vai esperar a página na fase 7.
@@ -136,9 +137,48 @@ def ensure_link(repo: Path) -> str:
     return f"link criado: {link} -> {target}"
 
 
+def _git(repo: Path, *args: str) -> str | None:
+    import subprocess
+    try:
+        r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def state_ignored(repo: Path) -> bool:
+    """O estado do Pódio (token, spool com prompts, banco, imagens) não pode entrar no git."""
+    return _git(repo, "check-ignore", "-q", ".claude/podium/spool.jsonl") is not None
+
+
+def state_tracked(repo: Path) -> list[str]:
+    out = _git(repo, "ls-files", "--", ".claude/podium")
+    return [ln for ln in (out or "").splitlines() if ln.strip()]
+
+
+def ensure_excluded(repo: Path) -> str:
+    """Põe o estado no `.git/info/exclude` (local; não mexe no .gitignore do repo)."""
+    if state_ignored(repo):
+        return "estado do Pódio já ignorado pelo git"
+    rel = (_git(repo, "rev-parse", "--git-path", "info/exclude") or "").strip()
+    if not rel:
+        raise InstallError("não consegui achar o .git/info/exclude; nada foi alterado")
+    path = Path(rel) if Path(rel).is_absolute() else Path(repo) / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = path.read_text() if path.exists() else ""
+    if EXCLUDE_LINE not in text.splitlines():
+        with open(path, "a") as f:
+            f.write(("" if text.endswith("\n") or not text else "\n") + "# Pódio: estado local (token, prompts, imagens)\n" + EXCLUDE_LINE + "\n")
+    return f"estado do Pódio ignorado pelo git ({path})"
+
+
 def install(repo: Path) -> list[str]:
     repo = Path(repo).resolve()
-    msgs = [ensure_link(repo)]
+    msgs = [ensure_excluded(repo), ensure_link(repo)]
+    tracked = state_tracked(repo)
+    if tracked:
+        msgs.append(f"ATENÇÃO: {len(tracked)} arquivo(s) do estado já estão no git; rode: "
+                    f"git -C {repo} rm -r --cached .claude/podium")
     sdir = paths.state_dir(repo)
     settings_path = repo / ".claude" / SETTINGS_NAME
     current = _load(settings_path)
