@@ -139,6 +139,12 @@ class ServerTest(unittest.TestCase):
                          "a API devolve o dado cru; quem escapa é a página")
         self.assertEqual(self.req("GET", f"/api/sessions/{SID}/pane", self.auth())[0], 501)
 
+    def test_commands_endpoint(self):
+        self.assertEqual(self.req("GET", "/api/commands")[0], 401)
+        status, _, body = self.req("GET", "/api/commands", self.auth())
+        names = {c["name"] for c in json.loads(body)["commands"]}
+        self.assertIn("compact", names)
+
     def test_port_in_use_raises(self):
         with self.assertRaises(OSError):
             server.start(self.state, self.repo, port=self.port)

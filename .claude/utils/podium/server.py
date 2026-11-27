@@ -23,6 +23,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import card as cardmod
+import commands as cmdmod
 import state as st
 from ingest import Ingestor
 from store import Store
@@ -77,6 +78,7 @@ class App:
         self._stop = threading.Event()
         self._last_prune = 0.0
         self.loop_errors = 0
+        self.catalog = cmdmod.Catalog(self.repo)
 
     # --- laço de fundo ------------------------------------------------------------------------
     def step(self, now: float | None = None) -> set[str]:
@@ -257,6 +259,8 @@ def make_handler(app: App):
                 return self._json(HTTPStatus.OK, app.snapshot())
             if path == "/api/events":
                 return self._sse()
+            if path == "/api/commands":
+                return self._json(HTTPStatus.OK, {"commands": app.catalog.get()})
             m = re.fullmatch(r"/api/sessions/([^/]+)(/pane)?", path)
             if m:
                 sid = m.group(1)

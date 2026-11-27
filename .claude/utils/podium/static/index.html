@@ -3,9 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <title>Pódio</title>
+<link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<p>Pódio no ar. A página chega na fase 5; por enquanto, use <code>/api/sessions</code> com o token.</p>
+<header class="top">
+  <h1>Pódio <span id="repo"></span></h1>
+  <div class="count"><span class="hot"><b id="nq">0</b> esperando você</span><span><b id="nw">0</b> trabalhando</span></div>
+  <span id="live" class="live off">conectando…</span>
+  <div class="sp"></div>
+  <button class="btn" id="newbtn" type="button">Nova sessão</button>
+</header>
+<main class="desk">
+  <nav class="rack" id="rack" aria-label="Sessões"></nav>
+  <section class="card" id="card" aria-live="polite"></section>
+</main>
+<div id="fatal" class="fatal" hidden></div>
+<script src="/static/app.js"></script>
 </body>
 </html>
