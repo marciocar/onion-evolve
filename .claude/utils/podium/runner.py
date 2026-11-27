@@ -96,7 +96,7 @@ class Runner:
         if self.exists(slot):
             raise RunnerError(f"Já existe uma sessão com o nome {slot}.")
         self._tmux("new-session", "-d", "-s", self.tmux_name(slot), "-x", "200", "-y", "50",
-                   "-c", str(self.repo), "-e", f"PODIUM_SLOT={slot}", *self.claude_argv(extra))
+                   "-c", str(self.repo), "-e", f"PODIUM_SLOT={slot}", "-e", f"PODIUM_REPO={self.repo}", *self.claude_argv(extra))
 
     def create(self, slot: str, worktree: bool = False) -> dict:
         slot = self.check_slot(slot)

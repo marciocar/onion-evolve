@@ -217,6 +217,22 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 202)
         self.assertIn(("reopen", "lab", SID), self.runner.calls)
 
+    def test_actor_comes_from_the_token_not_a_header(self):
+        # a Mestra não pode se passar pelo maestro: o ator vem da chave usada (RFC-0006 D15)
+        o = {"Origin": f"http://127.0.0.1:{self.port}"}
+        ghost = "/api/sessions/ffff0000-1111-2222-3333-444455556666/permission"
+        mestra = {"X-Podium-Token": self.app.mestra_token, "X-Podium-Actor": "maestro", **o}
+        status, _, body = self.req("POST", ghost, mestra, body=json.dumps({"decision": "allow"}))
+        self.assertEqual(status, 409)
+        self.assertIn("do maestro", json.loads(body)["error"], "com a chave dela, o cabeçalho 'maestro' não vale")
+        status, _, body = self.req("POST", ghost, self.auth({"X-Podium-Actor": "mestra", **o}), body=json.dumps({"decision": "allow"}))
+        self.assertIn("não encontrada", json.loads(body)["error"], "com a chave do maestro, segue o caminho do maestro")
+        self.assertEqual(self.req("POST", "/api/mestra", mestra, body=json.dumps({"paused": True}))[0], 403,
+                         "só o maestro pausa a Mestra")
+        self.assertEqual(self.req("GET", "/api/mestra", {"X-Podium-Token": self.app.mestra_token})[0], 200, "ela lê")
+        self.assertNotEqual(self.app.mestra_token, self.token)
+        self.assertEqual((self.state / "mestra-token").stat().st_mode & 0o777, 0o600)
+
     def test_commands_endpoint(self):
         self.assertEqual(self.req("GET", "/api/commands")[0], 401)
         status, _, body = self.req("GET", "/api/commands", self.auth())

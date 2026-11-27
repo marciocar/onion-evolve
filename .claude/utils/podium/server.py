@@ -28,6 +28,7 @@ import actions
 import commands as cmdmod
 import discovery
 import health as healthmod
+import mestra as mestramod
 import procmem
 import quick as quickmod
 import state as st
@@ -110,8 +111,11 @@ MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=ut
         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon"}
 
 
-def load_or_create_token(state_dir: Path, rotate: bool = False) -> str:
-    path = Path(state_dir) / TOKEN_NAME
+MESTRA_TOKEN_NAME = "mestra-token"
+
+
+def load_or_create_token(state_dir: Path, rotate: bool = False, name: str = TOKEN_NAME) -> str:
+    path = Path(state_dir) / name
     if path.exists() and not rotate:
         tok = path.read_text().strip()
         if len(tok) >= 32:
@@ -132,6 +136,10 @@ class App:
         self.repo = Path(repo)
         self.port = port
         self.token = token
+        # A Mestra fala com o servidor com o token DELA: o ator vem da chave, não de um cabeçalho que ela
+        # poderia forjar (RFC-0006 D15). Ler o token do maestro é vetado na sessão dela (hook, F10.2).
+        self.mestra_token = load_or_create_token(self.state_dir, name=MESTRA_TOKEN_NAME)
+        self.mestra = mestramod.Mestra(self.state_dir)
         self.store = Store(self.state_dir)
         self.ingestor = Ingestor(self.store, self.state_dir)
         self.readers: dict[str, TranscriptReader] = {}
@@ -352,6 +360,14 @@ class App:
             "sessions": [cardmod.summary(c) for c in live + ended],
         }
 
+    def mestra_view(self) -> dict:
+        """O que a tela inicial e o `podium ctl` precisam da Mestra: pausa, escaladas e o registro."""
+        return {"paused": self.mestra.paused, "escalations": self.mestra.escalations(),
+                "history": self.mestra.history(30), "sessions": self.mestra.view_sessions()}
+
+    def publish_mestra(self) -> None:
+        self._publish({"type": "mestra", "mestra": self.mestra_view()})
+
     def get_card(self, sid: str) -> dict | None:
         with self.lock:
             return self.cards.get(sid)
@@ -432,8 +448,15 @@ def make_handler(app: App):
             return origin in allowed_origins
 
         def _token_ok(self, query: dict) -> bool:
-            given = self.headers.get("X-Podium-Token") or (query.get("t") or [""])[0]
-            return bool(given) and hmac.compare_digest(given.encode(), app.token.encode())
+            given = (self.headers.get("X-Podium-Token") or (query.get("t") or [""])[0]).encode()
+            if given and hmac.compare_digest(given, app.token.encode()):
+                hdr = self.headers.get("X-Podium-Actor") or "maestro"
+                self.actor = hdr if hdr in ("maestro", "terminal") else "maestro"
+                return True
+            if given and hmac.compare_digest(given, app.mestra_token.encode()):
+                self.actor = "mestra"
+                return True
+            return False
 
         def _guard(self, write: bool) -> tuple[str, dict] | None:
             if not self._host_ok():
@@ -463,6 +486,8 @@ def make_handler(app: App):
                 return self._json(HTTPStatus.OK, app.snapshot())
             if path == "/api/events":
                 return self._sse()
+            if path == "/api/mestra":
+                return self._json(HTTPStatus.OK, app.mestra_view())
             if path == "/api/commands":
                 return self._json(HTTPStatus.OK, {"commands": app.catalog.get()})
             if path == "/api/quick":
@@ -522,8 +547,14 @@ def make_handler(app: App):
                     return self._json(HTTPStatus.OK, {"items": quickmod.save(app.state_dir, body.get("items"))})
                 except ValueError as e:
                     return self._error(HTTPStatus.BAD_REQUEST, str(e))
+            if path == "/api/mestra":
+                if getattr(self, "actor", "maestro") == "mestra":
+                    return self._error(HTTPStatus.FORBIDDEN, "só o maestro pausa ou retoma a Mestra")
+                app.mestra.set_paused(bool(body.get("paused")))
+                app.publish_mestra()
+                return self._json(HTTPStatus.OK, app.mestra_view())
             try:
-                status, out = actions.dispatch(app, path, body)
+                status, out = actions.dispatch(app, path, body, getattr(self, "actor", "maestro"))
             except runnermod.RunnerError as e:
                 return self._error(HTTPStatus.CONFLICT, str(e))
             return self._json(status, out)

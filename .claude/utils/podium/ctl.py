@@ -1,0 +1,280 @@
+"""`podium ctl`: os olhos e as mãos da Mestra (RFC-0006 §15, F10.1), também úteis à mão no terminal.
+
+Fala com o servidor local do Pódio. Na sessão Mestra (PODIUM_SLOT=mestra) usa o token DELA, e o servidor
+aplica as regras dela; fora dela, usa o token do maestro com o ator `terminal`. A saída é texto curto,
+pensado para um modelo ler: o que espera quem, há quanto tempo e o que falta.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+GROUPS = (("wait", "Esperando você"), ("watch", "Acompanhando em segundo plano"), ("work", "Trabalhando"),
+          ("parked", "Estacionadas"))
+
+
+class CtlError(Exception):
+    pass
+
+
+class Client:
+    def __init__(self, repo: Path):
+        state = Path(repo) / ".claude" / "podium"
+        try:
+            info = json.loads((state / "server.json").read_text())
+        except (OSError, ValueError):
+            raise CtlError("o Pódio não está no ar neste repositório (sem server.json)") from None
+        self.port = int(info["port"])
+        self.is_mestra = os.environ.get("PODIUM_SLOT") == "mestra"
+        tok = state / ("mestra-token" if self.is_mestra else "token")
+        try:
+            self.token = tok.read_text().strip()
+        except OSError:
+            raise CtlError(f"sem o token em {tok}") from None
+
+    def call(self, method: str, path: str, body: dict | None = None):
+        url = f"http://127.0.0.1:{self.port}{path}"
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(url, data=data, method=method)
+        req.add_header("Host", f"127.0.0.1:{self.port}")
+        req.add_header("X-Podium-Token", self.token)
+        if not self.is_mestra:
+            req.add_header("X-Podium-Actor", "terminal")
+        if method != "GET":
+            req.add_header("Origin", f"http://127.0.0.1:{self.port}")
+            req.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            try:
+                msg = json.loads(e.read()).get("error")
+            except ValueError:
+                msg = None
+            raise CtlError(msg or f"HTTP {e.code}") from None
+        except urllib.error.URLError as e:
+            raise CtlError(f"o Pódio não respondeu na porta {self.port} ({e.reason})") from None
+
+
+# --- formatação ---------------------------------------------------------------------------------
+def _ago(ts) -> str:
+    if not ts:
+        return ""
+    m = int((time.time() - ts) // 60)
+    return "agora" if m < 1 else f"{m} min" if m < 60 else f"{m // 60} h {m % 60} min"
+
+
+def _clip(s, n: int) -> str:
+    s = " ".join(str(s or "").split())
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def _group_of(s: dict) -> str | None:
+    if s.get("state") == "ended":
+        return None
+    if s.get("parked"):
+        return "parked"
+    if s.get("state") in ("waiting_reply", "waiting_permission", "waiting_question"):
+        return "watch" if s.get("state") == "waiting_reply" and s.get("background") else "wait"
+    return "work"
+
+
+def _kind(s: dict) -> str:
+    st = s.get("state")
+    if st == "waiting_permission":
+        return "Permissão"
+    if st == "waiting_question":
+        return "Pergunta"
+    if st == "waiting_reply":
+        return (s.get("wait_kind") or {}).get("label") or "Resposta"
+    return "Trabalhando" if st == "working" else st or "?"
+
+
+def fmt_status(snap: dict, mview: dict) -> str:
+    sessions = [s for s in snap.get("sessions", []) if s.get("slot") != "mestra"]
+    blocked = {sid for sid, v in (mview.get("sessions") or {}).items() if v.get("blocked")}
+    handsoff = {sid for sid, v in (mview.get("sessions") or {}).items() if v.get("hands_off_min")}
+    out = [f"Pódio · {len(sessions)} sessões" + (" · MESTRA PAUSADA" if mview.get("paused") else "")]
+    for key, title in GROUPS:
+        rows = [s for s in sessions if _group_of(s) == key]
+        if not rows:
+            continue
+        rows.sort(key=lambda s: s.get("state_since") or 0)
+        out.append(f"\n{title} ({len(rows)})")
+        for s in rows:
+            tags = []
+            if s["session_id"] in blocked:
+                tags.append("FORA DA MESTRA")
+            if s["session_id"] in handsoff:
+                tags.append("maestro mexendo")
+            if s.get("readonly"):
+                tags.append("só leitura")
+            head = f"- [{s.get('slot') or s['session_id'][:8]}] {_kind(s)} · {_ago(s.get('state_since'))} · {_clip(s.get('title'), 60)}"
+            out.append(head + (f" ({', '.join(tags)})" if tags else ""))
+            if s.get("where"):
+                out.append(f"    {_clip(s['where'], 220)}")
+            for b in (s.get("background") or [])[:2]:
+                out.append(f"    ⟳ {b.get('name') or ''} {_clip(b.get('summary'), 100)}")
+    esc = mview.get("escalations") or []
+    if esc:
+        out.append(f"\nEscaladas ao maestro, ainda abertas ({len(esc)}): " +
+                   ", ".join(_clip(e.get("summary"), 50) for e in esc))
+    return "\n".join(out)
+
+
+def fmt_card(c: dict, mstat: dict | None) -> str:
+    out = [f"{c.get('title') or '(sem título)'} [{c.get('slot') or c.get('session_id')}]",
+           f"estado: {_kind(c)} há {_ago(c.get('state_since'))}" + (" · só leitura" if c.get("readonly") else "")]
+    wl = c.get("worklog") or {}
+    g = c.get("git") or {}
+    bits = []
+    if g.get("branch"):
+        bits.append(f"branch {g['branch']}")
+    if (c.get("where_dir") or {}).get("worktree"):
+        bits.append(f"worktree {c['where_dir']['worktree']}")
+    if wl.get("clickup"):
+        bits.append(f"task {wl['clickup'].get('id')}")
+    if c.get("recent_prs"):
+        bits.append("PRs " + " ".join("#" + str(p.get("number")) for p in c["recent_prs"]))
+    if bits:
+        out.append(" · ".join(bits))
+    if mstat and mstat.get("blocked"):
+        out.append(f"FORA DA MESTRA: {mstat['blocked'].get('reason')} (volta quando o maestro responder)")
+    if mstat and mstat.get("hands_off_min"):
+        out.append(f"O maestro mexeu nela: espere mais {mstat['hands_off_min']} min")
+    if mstat and mstat.get("last"):
+        out.append(f"Sua última mensagem a ela ({_ago(mstat['last'].get('ts'))}): {_clip(mstat['last'].get('text'), 160)}")
+    if (c.get("recap") or {}).get("text"):
+        out.append(f"\nOnde estamos (recap): {_clip(c['recap']['text'], 600)}")
+    if (c.get("first_prompt") or {}).get("text"):
+        out.append(f"\nPedido original: {_clip(c['first_prompt']['text'], 500)}")
+    if (c.get("last_prompt") or {}).get("text"):
+        out.append(f"\nÚltimo pedido: {_clip(c['last_prompt']['text'], 500)}")
+    texts = c.get("turn_texts") or []
+    if texts:
+        out.append("\nResposta (turno atual):\n" + "\n---\n".join(str(t.get("text") if isinstance(t, dict) else t)[:3000]
+                                                         for t in texts[-3:]))
+    elif (c.get("last_answer") or {}).get("text"):
+        out.append("\nÚltima resposta:\n" + c["last_answer"]["text"][:6000])
+    p = c.get("pending") or {}
+    if p.get("kind") == "question":
+        for qi, q in enumerate(((p.get("tool_input") or {}).get("questions")) or []):
+            out.append(f"\nPERGUNTA ABERTA{' ' + str(qi + 1) if qi else ''}: {q.get('question')}")
+            for i, o in enumerate(q.get("options") or [], 1):
+                out.append(f"  {i}. {o.get('label')}: {_clip(o.get('description'), 200)}")
+            out.append("  (podium ctl answer <sessão> <número> | podium ctl answer <sessão> \"texto livre\")")
+    elif p.get("kind") == "permission":
+        out.append(f"\nPEDIDO DE PERMISSÃO: {p.get('tool_name')} {_clip(json.dumps(p.get('tool_input'), ensure_ascii=False), 400)}"
+                   "\n  (permissão é do maestro: escale com podium ctl escalate)")
+    for b in c.get("background") or []:
+        out.append(f"⟳ em segundo plano: {b.get('name') or ''} {_clip(b.get('summary'), 160)} (há {_ago(b.get('since'))})")
+    return "\n".join(out)
+
+
+def fmt_log(rows: list[dict]) -> str:
+    if not rows:
+        return "Nada registrado ainda."
+    out = []
+    for r in rows:
+        mark = "✓" if r.get("ok") else "✗ recusado:"
+        when = time.strftime("%H:%M", time.localtime(r.get("ts") or 0))
+        out.append(f"{when} {mark} {r.get('action')} · {_clip(r.get('title'), 40)} · {_clip(r.get('detail'), 140)}")
+    return "\n".join(out)
+
+
+# --- comandos -----------------------------------------------------------------------------------
+def resolve(client: Client, ref: str) -> dict:
+    sessions = [s for s in client.call("GET", "/api/sessions").get("sessions", [])]
+    ref_l = ref.lower()
+    for test in (lambda s: s["session_id"] == ref, lambda s: s.get("slot") == ref,
+                 lambda s: s["session_id"].startswith(ref) and len(ref) >= 4,
+                 lambda s: (s.get("slot") or "").startswith(ref_l),
+                 lambda s: ref_l in (s.get("title") or "").lower()):
+        hits = [s for s in sessions if test(s)]
+        live = [s for s in hits if s.get("state") != "ended"] or hits
+        if len(live) == 1:
+            return live[0]
+        if len(live) > 1:
+            raise CtlError(f"'{ref}' casa com {len(live)} sessões: " + ", ".join(s.get("slot") or s["session_id"][:8] for s in live))
+    raise CtlError(f"nenhuma sessão casa com '{ref}' (use o nome do tmux, o começo do id ou parte do título)")
+
+
+def run(argv: list[str], repo: Path) -> int:
+    p = argparse.ArgumentParser(prog="podium ctl", description="olhos e mãos da Mestra no Pódio")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status", help="a fila inteira, agrupada")
+    for name in ("card", "park", "unpark", "restart"):
+        sub.add_parser(name).add_argument("sessao")
+    hp = sub.add_parser("history", help="turnos anteriores de uma sessão")
+    hp.add_argument("sessao")
+    sp = sub.add_parser("send", help="manda uma mensagem (a Mestra assina '[Mestra]')")
+    sp.add_argument("sessao")
+    sp.add_argument("texto", help="o texto, ou - para ler da entrada")
+    ap = sub.add_parser("answer", help="responde a pergunta aberta: número da opção ou texto livre")
+    ap.add_argument("sessao")
+    ap.add_argument("resposta")
+    np = sub.add_parser("new", help="abre uma sessão nova")
+    np.add_argument("nome")
+    np.add_argument("--worktree", action="store_true")
+    np.add_argument("--prompt", default="")
+    ep = sub.add_parser("escalate", help="leva uma pendência ao maestro, com a sua recomendação")
+    ep.add_argument("sessao")
+    ep.add_argument("--summary", required=True, help="o que o maestro precisa decidir, em uma ou duas frases")
+    ep.add_argument("--option", action="append", default=[], help="uma opção (repita para cada uma)")
+    ep.add_argument("--recommend", type=int, help="número da opção que você recomenda (1, 2…)")
+    ep.add_argument("--why", default="", help="por que você recomenda")
+    lp = sub.add_parser("log", help="o que a Mestra fez (e o que foi recusado)")
+    lp.add_argument("-n", type=int, default=20)
+    for name in ("pause", "resume"):
+        sub.add_parser(name, help="só o maestro")
+    a = p.parse_args(argv)
+    c = Client(repo)
+    try:
+        if a.cmd == "status":
+            print(fmt_status(c.call("GET", "/api/sessions"), c.call("GET", "/api/mestra")))
+        elif a.cmd == "log":
+            print(fmt_log(c.call("GET", "/api/mestra").get("history", [])[: a.n]))
+        elif a.cmd in ("pause", "resume"):
+            c.call("POST", "/api/mestra", {"paused": a.cmd == "pause"})
+            print("Mestra pausada." if a.cmd == "pause" else "Mestra retomada.")
+        elif a.cmd == "new":
+            out = c.call("POST", "/api/sessions", {"name": a.nome, "worktree": a.worktree, "prompt": a.prompt})
+            print(f"Sessão criada: {out.get('slot')}" + (f" (worktree {out['worktree']})" if out.get("worktree") else ""))
+        else:
+            s = resolve(c, a.sessao)
+            sid, base = s["session_id"], f"/api/sessions/{s['session_id']}"
+            if a.cmd == "card":
+                mstat = (c.call("GET", "/api/mestra").get("sessions") or {}).get(sid)
+                print(fmt_card(c.call("GET", base), mstat))
+            elif a.cmd == "history":
+                h = c.call("GET", base + "/history")
+                for t in h.get("turns", [])[-8:]:
+                    print(f"• {_clip((t.get('prompt') or {}).get('text'), 200)}\n  → {_clip((t.get('answer') or {}).get('text'), 400)}")
+            elif a.cmd == "send":
+                text = sys.stdin.read() if a.texto == "-" else a.texto
+                c.call("POST", base + "/reply", {"text": text})
+                print(f"Enviado para {s.get('slot')}.")
+            elif a.cmd == "answer":
+                body = {"option": int(a.resposta) - 1} if a.resposta.isdigit() else {"option": "other", "text": a.resposta}
+                c.call("POST", base + "/answer", body)
+                print(f"Respondido em {s.get('slot')}.")
+            elif a.cmd in ("park", "unpark"):
+                c.call("POST", base + "/park", {"parked": a.cmd == "park"})
+                print("Estacionada." if a.cmd == "park" else "De volta à fila.")
+            elif a.cmd == "restart":
+                c.call("POST", base + "/restart", {})
+                print(f"Reiniciando {s.get('slot')}.")
+            elif a.cmd == "escalate":
+                rec = a.recommend - 1 if a.recommend else None
+                c.call("POST", base + "/escalate", {"summary": a.summary, "options": a.option, "recommend": rec, "why": a.why})
+                print("Levado ao maestro.")
+    except CtlError as e:
+        print(f"podium ctl: {e}", file=sys.stderr)
+        return 1
+    return 0

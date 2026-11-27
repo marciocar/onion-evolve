@@ -1,0 +1,150 @@
+"""As regras da Mestra valem no servidor (RFC-0006 D15): assinatura, o que é só do maestro, "sua vez",
+insistência, pausa, escaladas e o registro. Com o dispatch de verdade e um runner falso."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from _support import PODIUM_DIR  # noqa: F401
+import actions
+import mestra as mestramod
+import state as st
+from runner import RunnerError
+from store import Store
+
+SID = "bbbb1111-2222-3333-4444-555566667777"
+Q = {"questions": [{"question": "Onde vai o PR?", "options": [{"label": "GranaAi"}, {"label": "Upstream"}]}]}
+
+
+class FakeRunner:
+    def __init__(self): self.calls = []
+    def press(self, slot, key): self.calls.append(("press", slot, key))
+    def type_text(self, slot, text): self.calls.append(("type", slot, text))
+    def interrupt(self, slot): self.calls.append(("esc", slot))
+    def end(self, slot): self.calls.append(("end", slot))
+
+
+class App:
+    def __init__(self, d):
+        self.state_dir = Path(d); self.store = Store(self.state_dir); self.runner = FakeRunner()
+        self.mestra = mestramod.Mestra(self.state_dir)
+        self.card = {"title": "Liquidações", "last_answer": {"text": "Posso seguir para a fase 3?"}}
+    def update_session(self, sid, fn):
+        s = self.store.get_session(sid); fn(s); self.store.put_session(s); return s
+    def get_card(self, sid): return self.card
+
+
+class MestraRulesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.app = App(self.tmp.name)
+        self.addCleanup(self.app.store.close)
+        self.put(st.WAITING_REPLY)
+
+    def put(self, state, pending=None):
+        s = st.new_session(SID); s.update(state=state, slot="lab", readonly=False, state_since=1, pending=pending)
+        self.app.store.put_session(s)
+
+    def as_mestra(self, path, body):
+        return actions.dispatch(self.app, f"/api/sessions/{SID}/{path}", body, "mestra")
+
+    def as_maestro(self, path, body):
+        return actions.dispatch(self.app, f"/api/sessions/{SID}/{path}", body, "maestro")
+
+    def typed(self):
+        return [c[2] for c in self.app.runner.calls if c[0] == "type"]
+
+    def test_message_is_signed_and_logged(self):
+        self.as_mestra("reply", {"text": "pode seguir"})
+        self.assertEqual(self.typed(), ["[Mestra] pode seguir"])
+        log = self.app.mestra.history()
+        self.assertEqual((log[0]["action"], log[0]["ok"], log[0]["title"]), ("reply", True, "Liquidações"))
+        self.assertEqual(self.app.mestra.view_sessions()[SID]["last"]["text"], "[Mestra] pode seguir")
+
+    def test_only_maestro_things_are_refused(self):
+        self.put(st.WAITING_PERMISSION, {"kind": "permission", "request_id": "r1"})
+        for path in ("permission", "end", "interrupt", "takeover"):
+            with self.assertRaises(RunnerError, msg=path):
+                self.as_mestra(path, {"decision": "allow"})
+        self.assertEqual(self.app.runner.calls, [], "nada chegou à sessão")
+        refused = [r for r in self.app.mestra.history() if not r["ok"]]
+        self.assertEqual(len(refused), 4, "recusas também vão para o registro")
+
+    def test_bang_and_unlisted_slash_commands_are_refused(self):
+        for text in ("! gh pr merge 1", "/exit", "/permissions", "/model opus"):
+            with self.assertRaises(RunnerError, msg=text):
+                self.as_mestra("reply", {"text": text})
+        self.as_mestra("reply", {"text": "/engineer:pre-pr"})
+        self.assertEqual(self.typed(), ["/engineer:pre-pr"], "comando da lista vai sem assinatura (não daria para assinar)")
+
+    def test_question_free_text_is_signed(self):
+        self.put(st.WAITING_QUESTION, {"kind": "question", "tool_input": Q})
+        self.as_mestra("answer", {"option": "other", "text": "GranaAi primeiro"})
+        self.assertEqual(self.typed(), ["[Mestra] GranaAi primeiro"])
+
+    def test_hands_off_after_maestro_touches(self):
+        self.as_maestro("reply", {"text": "eu mesmo respondo"})
+        with self.assertRaises(RunnerError) as cm:
+            self.as_mestra("reply", {"text": "pode seguir"})
+        self.assertIn("maestro mexeu", str(cm.exception))
+        s = self.app.mestra._sess(SID); s["touched"] -= mestramod.HANDS_OFF_S + 1
+        self.as_mestra("reply", {"text": "pode seguir"})
+
+    def test_no_progress_blocks_until_maestro_answers(self):
+        # o laço da prévia: a sessão repete o pedido; a 3ª resposta é recusada e a sessão volta ao maestro
+        self.as_mestra("reply", {"text": "pode seguir"})
+        self.as_mestra("reply", {"text": "pode seguir, o plano está aprovado"})
+        with self.assertRaises(RunnerError) as cm:
+            self.as_mestra("reply", {"text": "pode seguir!"})
+        self.assertIn("sem progresso", str(cm.exception))
+        self.assertTrue(self.app.mestra.view_sessions()[SID]["blocked"])
+        with self.assertRaises(RunnerError):
+            self.as_mestra("reply", {"text": "outra coisa"})
+        self.as_maestro("reply", {"text": "resolvi"})
+        self.assertFalse(self.app.mestra.view_sessions()[SID]["blocked"], "o maestro respondeu: volta para a Mestra")
+
+    def test_progress_resets_the_repeat_count(self):
+        for i in range(5):
+            self.app.card = {"title": "x", "last_answer": {"text": f"Fase {i} pronta, sigo para a {i + 1}?"}}
+            self.as_mestra("reply", {"text": "pode seguir"})
+        self.assertFalse(self.app.mestra.view_sessions()[SID]["blocked"])
+
+    def test_hourly_cap(self):
+        for i in range(mestramod.RATE_MAX):
+            self.app.card = {"title": "x", "last_answer": {"text": f"etapa {i} completamente diferente {i * 7}"}}
+            self.as_mestra("reply", {"text": f"ok {i}"})
+        self.app.card = {"title": "x", "last_answer": {"text": "mais uma etapa nova"}}
+        with self.assertRaises(RunnerError) as cm:
+            self.as_mestra("reply", {"text": "ok"})
+        self.assertIn("1 hora", str(cm.exception))
+
+    def test_pause_refuses_everything(self):
+        self.app.mestra.set_paused(True)
+        with self.assertRaises(RunnerError) as cm:
+            self.as_mestra("reply", {"text": "pode seguir"})
+        self.assertIn("pausada", str(cm.exception))
+        self.app.mestra.set_paused(False)
+        self.as_mestra("reply", {"text": "pode seguir"})
+
+    def test_escalation_is_resolved_when_maestro_acts(self):
+        status, esc = self.as_mestra("escalate", {"summary": "Onde vai o PR?", "options": ["GranaAi", "Upstream"],
+                                                  "recommend": 0, "why": "vale já"})
+        self.assertEqual((esc["recommend"], esc["options"]), (0, ["GranaAi", "Upstream"]))
+        self.assertEqual(len(self.app.mestra.escalations()), 1)
+        with self.assertRaises(RunnerError):
+            self.as_maestro("escalate", {"summary": "x"})
+        self.as_maestro("reply", {"text": "vai no GranaAi"})
+        self.assertEqual(self.app.mestra.escalations(), [])
+
+    def test_state_survives_restart(self):
+        self.as_mestra("reply", {"text": "pode seguir"})
+        self.app.mestra.set_paused(True)
+        again = mestramod.Mestra(Path(self.tmp.name))
+        self.assertTrue(again.paused)
+        self.assertIn(SID, again.view_sessions())
+        self.assertEqual((Path(self.tmp.name) / "mestra.json").stat().st_mode & 0o777, 0o600)
+
+
+if __name__ == "__main__":
+    unittest.main()

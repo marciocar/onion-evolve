@@ -13,6 +13,7 @@ import time
 from http import HTTPStatus
 
 import commands as cmdmod
+import mestra as mestramod
 import state as st
 from runner import RunnerError
 
@@ -326,16 +327,92 @@ ROUTES = [
     (re.compile(rf"^/api/sessions/{SID_RE}/park$"), park),
     (re.compile(rf"^/api/sessions/{SID_RE}/restart$"), lambda app, sid, body: _locked(restart, app, sid, body)),
     (re.compile(rf"^/api/sessions/{SID_RE}/takeover$"), lambda app, sid, body: _locked(takeover, app, sid, body)),
+    (re.compile(rf"^/api/sessions/{SID_RE}/escalate$"), lambda app, sid, body: escalate(app, sid, body)),
+    (re.compile(rf"^/api/sessions/{SID_RE}/touch$"), lambda app, sid, body: touch(app, sid, body)),
 ]
 
 
-def dispatch(app, path: str, body: dict):
-    if app.runner is None and not path.endswith(("/permission", "/park")):
-        return HTTPStatus.SERVICE_UNAVAILABLE, {"error": "tmux indisponível neste servidor"}
+def escalate(app, sid: str, body: dict):
+    """A Mestra leva uma pendência ao maestro: resumo, opções da sessão, a recomendação dela e o porquê."""
+    _session(app, sid)
+    opts = body.get("options") or []
+    if not isinstance(opts, list) or not all(isinstance(o, str) for o in opts):
+        raise RunnerError("options precisa ser uma lista de textos.")
+    rec = body.get("recommend")
+    esc = app.mestra.escalate(sid, str(body.get("summary") or ""), opts,
+                              int(rec) if isinstance(rec, (int, str)) and str(rec).isdigit() else None,
+                              str(body.get("why") or ""))
+    return HTTPStatus.CREATED, esc
+
+
+def touch(app, sid: str, body: dict):
+    """A página avisa que o maestro está digitando nesta sessão: começa a janela "sua vez"."""
+    _session(app, sid)
+    return HTTPStatus.OK, {"ok": True}
+
+
+def _ask_of(app, sid: str | None) -> str:
+    """O pedido atual da sessão (pergunta aberta ou a última resposta): a régua de progresso da insistência."""
+    if not sid:
+        return ""
+    c = (app.get_card(sid) if hasattr(app, "get_card") else None) or {}
+    p = c.get("pending") or {}
+    qs = ((p.get("tool_input") or {}).get("questions")) or []
+    if qs:
+        return " ".join(str(q.get("question") or "") for q in qs)
+    return str(((c.get("last_answer") or {}).get("text")) or "")
+
+
+def _title_of(app, sid: str | None) -> str:
+    c = (app.get_card(sid) if sid and hasattr(app, "get_card") else None) or {}
+    return str(c.get("title") or "")
+
+
+ACTION_OF = {"reply": "reply", "interrupt": "interrupt", "end": "end", "reopen": "reopen", "permission": "permission",
+             "answer": "answer", "park": "park", "restart": "restart", "takeover": "takeover", "escalate": "escalate",
+             "touch": "touch"}
+
+
+def dispatch(app, path: str, body: dict, actor: str = "maestro"):
     if path == "/api/sessions":
-        return create(app, body)
-    for rx, fn in ROUTES:
-        m = rx.fullmatch(path)
-        if m:
-            return fn(app, m.group(1), body)
-    return HTTPStatus.NOT_FOUND, {"error": "rota não encontrada"}
+        action, sid, fn = "create", None, lambda a, _sid, b: create(a, b)
+    else:
+        m = re.fullmatch(rf"/api/sessions/{SID_RE}/([a-z]+)", path)
+        route = next(((rx, f) for rx, f in ROUTES if rx.fullmatch(path)), None)
+        if not m or not route:
+            return HTTPStatus.NOT_FOUND, {"error": "rota não encontrada"}
+        action, sid, fn = ACTION_OF.get(m.group(2), m.group(2)), m.group(1), route[1]
+    if app.runner is None and action not in ("permission", "park", "escalate", "touch"):
+        return HTTPStatus.SERVICE_UNAVAILABLE, {"error": "tmux indisponível neste servidor"}
+    mestra = getattr(app, "mestra", None)
+    if mestra is None:  # testes antigos sem a Mestra: só o caminho do maestro
+        if action in ("escalate", "touch"):
+            return HTTPStatus.NOT_FOUND, {"error": "rota não encontrada"}
+        return fn(app, sid, body)
+    if actor == "mestra":
+        if action == "touch":
+            raise RunnerError("'touch' é da página do maestro.")
+        try:
+            body = mestra.check(action, sid, body, _ask_of(app, sid))
+        except mestramod.Refused as e:
+            mestra.log("mestra", action, sid, ok=False, detail=str(e), title=_title_of(app, sid))
+            raise RunnerError(str(e)) from None
+        status, out = fn(app, sid, body)
+        detail = str(body.get("text") or body.get("summary") or body.get("option") or body.get("name") or "")
+        if action in ("reply", "answer"):
+            mestra.sent(sid, detail)
+        mestra.log("mestra", action, sid, ok=True, detail=detail, title=_title_of(app, sid))
+        if hasattr(app, "publish_mestra"):
+            app.publish_mestra()
+        return status, out
+    if action == "escalate":
+        raise RunnerError("Escalar é da Mestra.")
+    status, out = fn(app, sid, body)
+    if sid:  # o maestro mexeu: janela "sua vez", e a sessão volta à Mestra se estava fora; a escalada se resolve
+        mestra.touch(sid)
+        if action != "touch":
+            mestra.resolve(sid)
+            mestra.log(actor, action, sid, ok=True, title=_title_of(app, sid))
+            if hasattr(app, "publish_mestra"):
+                app.publish_mestra()
+    return status, out

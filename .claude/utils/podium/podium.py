@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import shutil
 import subprocess
+import os
 import sys
 from pathlib import Path
 
@@ -188,6 +189,15 @@ def cmd_serve(repo: Path, port: int, new_token: bool) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    # `podium ctl …` tem o próprio parser (a Mestra o chama a cada passo). O repo vem de --repo, do
+    # PODIUM_REPO que o Pódio põe nas sessões dele, ou do diretório atual.
+    if "ctl" in argv:
+        i = argv.index("ctl")
+        pre = argv[:i]
+        repo_arg = pre[pre.index("--repo") + 1] if "--repo" in pre and pre.index("--repo") + 1 < len(pre) else None
+        import ctl
+        return ctl.run(argv[i + 1:], _resolve_repo(repo_arg or os.environ.get("PODIUM_REPO")))
     p = argparse.ArgumentParser(prog="podium", description="Central local das sessões do Claude Code")
     p.add_argument("--repo", help="repositório atendido (padrão: o do diretório atual)")
     sub = p.add_subparsers(dest="cmd", required=True)
