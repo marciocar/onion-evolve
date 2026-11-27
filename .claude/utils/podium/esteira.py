@@ -1,0 +1,270 @@
+"""Esteira de merge (RFC-0006 D16, F11.1): lote proposto → aprovado pelo maestro → um PR por vez.
+
+Por PR do master, em ordem:
+1. confere no GitHub: aberto, commit igual ao APROVADO, sem conflito, nenhum check falhando
+   (no granaai os PRs do master não têm check nenhum: medido em 2026-11-27; o portão real é o pre-pr);
+2. `gh pr merge --merge --match-head-commit <sha aprovado>`, e a gêmea da develop logo depois (decisão
+   do maestro: não espera a pipeline);
+3. manda à sessão dona "[Pódio · esteira]": acompanhar a pipeline de produção, finalizar (task, aviso a
+   quem pediu, worktree e branch, /meta:diary) e responder com o marcador `ESTEIRA OK #N` ou
+   `ESTEIRA FALHOU #N: …`;
+4. lê o marcador: OK → encerra a sessão e passa ao próximo; FALHOU → para a esteira inteira.
+Qualquer surpresa (commit mudou, conflito, check vermelho, merge recusado, sessão sumiu) PARA tudo.
+A pipeline não tem prazo (decisão do maestro): só o marcador de falha para.
+
+Quem faz o merge é o servidor do Pódio, por um ato aprovado pelo maestro preso ao commit, e não uma
+sessão: a guarda de merge do granaai segue vetando merge digitado por modelo.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import time
+from pathlib import Path
+
+STATE_NAME = "esteira.json"
+UNKNOWN_RETRIES = 6  # o GitHub responde mergeable=UNKNOWN até calcular; pergunta de novo a cada volta
+BAD_CHECKS = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
+VIEW_FIELDS = "number,title,state,baseRefName,headRefOid,mergeable,statusCheckRollup,url"
+
+
+class EsteiraError(Exception):
+    pass
+
+
+class Gh:
+    """O `gh` no repositório atendido. `exec_fn` troca o processo nos testes."""
+
+    def __init__(self, repo: Path, exec_fn=None):
+        self.repo = Path(repo)
+        self.exec = exec_fn or (lambda argv: subprocess.run(argv, cwd=self.repo, capture_output=True, text=True,
+                                                            timeout=90, check=False))
+
+    def view(self, pr: int) -> dict:
+        r = self.exec(["gh", "pr", "view", str(int(pr)), "--json", VIEW_FIELDS])
+        if r.returncode != 0:
+            raise EsteiraError(f"não consegui ler o PR #{pr}: {(r.stderr or r.stdout or '').strip()[:200]}")
+        return json.loads(r.stdout)
+
+    def open_on(self, base: str) -> list[dict]:
+        r = self.exec(["gh", "pr", "list", "--base", base, "--state", "open", "--limit", "100", "--json", VIEW_FIELDS])
+        if r.returncode != 0:
+            raise EsteiraError(f"não consegui listar os PRs da {base}: {(r.stderr or r.stdout or '').strip()[:200]}")
+        return json.loads(r.stdout)
+
+    def merge(self, pr: int, sha: str) -> None:
+        r = self.exec(["gh", "pr", "merge", str(int(pr)), "--merge", "--match-head-commit", sha])
+        if r.returncode != 0:
+            raise EsteiraError(f"o GitHub recusou o merge do #{pr}: {(r.stderr or r.stdout or '').strip()[:300]}")
+
+
+def failing_checks(view: dict) -> list[str]:
+    out = []
+    for c in view.get("statusCheckRollup") or []:
+        verdict = (c.get("conclusion") or c.get("state") or "").upper()
+        if verdict in BAD_CHECKS:
+            out.append(f"{c.get('name') or c.get('context')}={verdict}")
+    return out
+
+
+def pending_checks(view: dict) -> list[str]:
+    return [str(c.get("name") or c.get("context")) for c in view.get("statusCheckRollup") or []
+            if (c.get("status") or "").upper() in ("QUEUED", "IN_PROGRESS", "PENDING")
+            or (c.get("state") or "").upper() == "PENDING"]
+
+
+def marker(pr: int, text: str) -> tuple[str, str] | None:
+    m = re.search(rf"ESTEIRA\s+(OK|FALHOU)\s+#{int(pr)}\b[:\s]*(.*)", text or "")
+    return (m.group(1), m.group(2).strip()[:400]) if m else None
+
+
+def instruction(item: dict) -> str:
+    twin = f" e a gêmea #{item['twin']['pr']} na develop" if item.get("twin") else ""
+    n = item["pr"]
+    return (f"[Pódio · esteira] O maestro aprovou o lote e o Pódio mergeou o seu PR #{n} no {item['base']} "
+            f"(commit {item['sha'][:7]}){twin}. Agora, nesta ordem: "
+            f"1) acompanhe a pipeline de produção até o fim; "
+            f"2) se ela passar, faça as finalizações: atualize a task (status seguinte e um comentário com o PR, o "
+            f"commit e o deploy), avise quem pediu a task, remova a worktree e a branch local desta task e rode o "
+            f"/meta:diary; 3) termine com a linha exata `ESTEIRA OK #{n}`. "
+            f"Se a pipeline falhar, não tente consertar: responda `ESTEIRA FALHOU #{n}: <estágio e motivo>`.")
+
+
+class Esteira:
+    def __init__(self, state_dir: Path, gh: Gh):
+        self.path = Path(state_dir) / STATE_NAME
+        self.gh = gh
+        self.batch = self._load()
+
+    def _load(self) -> dict | None:
+        try:
+            b = json.loads(self.path.read_text())
+            return b if isinstance(b, dict) else None
+        except (OSError, ValueError):
+            return None
+
+    def _save(self) -> None:
+        tmp = self.path.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(self.batch, f, ensure_ascii=False)
+        os.replace(tmp, self.path)
+
+    def view(self) -> dict | None:
+        return self.batch
+
+    # --- propor ---------------------------------------------------------------------------------
+    def propose(self, prs: list[dict], by: str, now: float | None = None) -> dict:
+        """`prs`: [{"pr": 2137, "sid": "…"}] na ordem desejada. Gêmea da develop (mesmo commit de um PR do
+        master do lote) vira par do master; o resto entra na ordem dada."""
+        if self.batch and self.batch["status"] in ("proposed", "running"):
+            raise EsteiraError("Já há um lote " + ("esperando a sua aprovação" if self.batch["status"] == "proposed"
+                                                   else "rodando") + ". Cancele antes de propor outro.")
+        if not prs:
+            raise EsteiraError("O lote está vazio.")
+        views = []
+        for p in prs:
+            v = self.gh.view(int(p["pr"]))
+            if v.get("state") != "OPEN":
+                raise EsteiraError(f"O PR #{v['number']} não está aberto ({v.get('state')}).")
+            bad = failing_checks(v)
+            if bad:
+                raise EsteiraError(f"O PR #{v['number']} tem check falhando: {', '.join(bad)}.")
+            if v.get("mergeable") == "CONFLICTING":
+                raise EsteiraError(f"O PR #{v['number']} tem conflito com a base.")
+            views.append((v, p.get("sid")))
+        mains, twins = [], []
+        for v, sid in views:
+            (twins if v["baseRefName"] == "develop" else mains).append((v, sid))
+        items = []
+        for v, sid in mains:
+            items.append({"pr": v["number"], "title": v.get("title", ""), "base": v["baseRefName"], "url": v.get("url"),
+                          "sha": v["headRefOid"], "sid": sid, "state": "pending", "note": "", "twin": None})
+        # A gêmea da develop é achada pelo commit mesmo sem vir na lista (a Mestra leu assim o papel, e é o
+        # natural: o maestro pensa no PR, não no par). Só entra se estiver aberta e limpa.
+        listed = {v["number"] for v, _ in views}
+        if mains:
+            for v in self.gh.open_on("develop"):
+                if v["number"] not in listed and any(v["headRefOid"] == m["headRefOid"] for m, _ in mains) \
+                        and not failing_checks(v) and v.get("mergeable") != "CONFLICTING":
+                    twins.append((v, None))
+        for v, sid in twins:
+            host = next((i for i in items if i["sha"] == v["headRefOid"] and not i["twin"]), None)
+            twin = {"pr": v["number"], "title": v.get("title", ""), "base": v["baseRefName"], "sha": v["headRefOid"],
+                    "url": v.get("url"), "state": "pending"}
+            if host:
+                host["twin"] = twin
+            else:  # develop sozinho (sem par no master): entra como item próprio
+                items.append({**twin, "sid": sid, "note": "", "twin": None})
+        if any(not i.get("sid") for i in items):
+            raise EsteiraError("Todo PR do lote precisa da sessão dona (ela acompanha a pipeline e finaliza).")
+        self.batch = {"id": f"lote-{int(now or time.time())}", "status": "proposed", "by": by,
+                      "proposed_at": now or time.time(), "approved_at": None, "halt": None, "items": items}
+        self._save()
+        return self.batch
+
+    # --- aprovar / cancelar (só o maestro; o servidor confere o ator) ----------------------------
+    def approve(self, now: float | None = None) -> dict:
+        if not self.batch or self.batch["status"] != "proposed":
+            raise EsteiraError("Não há lote esperando aprovação.")
+        self.batch.update(status="running", approved_at=now or time.time())
+        self._save()
+        return self.batch
+
+    def cancel(self, reason: str = "cancelado pelo maestro") -> dict:
+        if not self.batch or self.batch["status"] not in ("proposed", "running"):
+            raise EsteiraError("Não há lote para cancelar.")
+        self.batch.update(status="cancelled", halt={"reason": reason, "ts": time.time()})
+        self._save()
+        return self.batch
+
+    def _halt(self, item: dict | None, reason: str) -> None:
+        if item:
+            item["state"], item["note"] = "failed", reason
+        self.batch.update(status="halted", halt={"reason": reason, "pr": item and item["pr"], "ts": time.time()})
+        self._save()
+
+    # --- o motor ----------------------------------------------------------------------------------
+    def tick(self, cards: dict[str, dict], send, end, now: float | None = None) -> str | None:
+        """Uma volta do motor. `send(sid, text)` digita na sessão; `end(sid)` encerra. Devolve um evento curto
+        para o registro e para acordar a Mestra (ou None se nada mudou)."""
+        b = self.batch
+        if not b or b["status"] != "running":
+            return None
+        now = now or time.time()
+        item = next((i for i in b["items"] if i["state"] != "done"), None)
+        if item is None:
+            b["status"] = "done"
+            self._save()
+            return "lote concluído"
+        try:
+            if item["state"] == "pending":
+                return self._merge_step(item, now, send)
+            if item["state"] == "waiting_report":
+                return self._report_step(item, cards, end)
+        except EsteiraError as e:
+            self._halt(item, str(e))
+            return f"esteira parou no #{item['pr']}: {e}"
+        return None
+
+    def _ready(self, pr: dict) -> str | None:
+        """None = pode mergear agora; "wait" = perguntar de novo; erro sobe como EsteiraError."""
+        v = self.gh.view(pr["pr"])
+        if v.get("state") == "MERGED":
+            return "merged"
+        if v.get("state") != "OPEN":
+            raise EsteiraError(f"o PR #{pr['pr']} não está mais aberto ({v.get('state')})")
+        if v["headRefOid"] != pr["sha"]:
+            raise EsteiraError(f"o commit do #{pr['pr']} mudou depois da aprovação ({pr['sha'][:7]} → "
+                               f"{v['headRefOid'][:7]}): ele volta para o maestro aprovar de novo")
+        bad = failing_checks(v)
+        if bad:
+            raise EsteiraError(f"o #{pr['pr']} tem check falhando: {', '.join(bad)}")
+        if v.get("mergeable") == "CONFLICTING":
+            raise EsteiraError(f"o #{pr['pr']} tem conflito com a {pr['base']}")
+        if v.get("mergeable") != "MERGEABLE" or pending_checks(v):
+            pr["unknown"] = pr.get("unknown", 0) + 1
+            if pr["unknown"] > UNKNOWN_RETRIES and not pending_checks(v):
+                raise EsteiraError(f"o GitHub não diz se o #{pr['pr']} pode ser mergeado ({v.get('mergeable')})")
+            return "wait"
+        return None
+
+    def _merge_step(self, item: dict, now: float, send) -> str | None:
+        for pr in [item] + ([item["twin"]] if item.get("twin") else []):
+            if pr["state"] == "merged":
+                continue
+            r = self._ready(pr)
+            if r == "wait":
+                self._save()
+                return None
+            if r != "merged":
+                self.gh.merge(pr["pr"], pr["sha"])
+            pr["state"], pr["merged_at"] = "merged", now
+            self._save()
+        item["state"], item["sent_at"] = "waiting_report", now
+        send(item["sid"], instruction(item))
+        self._save()
+        return f"#{item['pr']} mergeado" + (f" (e a gêmea #{item['twin']['pr']})" if item.get("twin") else "") + \
+            "; a sessão acompanha a pipeline"
+
+    def _report_step(self, item: dict, cards: dict[str, dict], end) -> str | None:
+        c = cards.get(item["sid"]) or {}
+        if not c or c.get("state") == "ended":
+            raise EsteiraError(f"a sessão do #{item['pr']} encerrou antes de reportar a pipeline")
+        ans = c.get("last_answer") or {}
+        if c.get("state") != "waiting_reply" or (ans.get("ts") or 0) < item.get("sent_at", 0):
+            return None
+        mk = marker(item["pr"], ans.get("text", ""))
+        if not mk:
+            return None  # parou sem o marcador: é uma parada comum, a Mestra cuida
+        if mk[0] == "FALHOU":
+            raise EsteiraError(f"a pipeline do #{item['pr']} falhou: {mk[1] or 'sem detalhe'}")
+        item["state"], item["note"] = "done", "pipeline ok, finalizado"
+        last = all(i["state"] == "done" for i in self.batch["items"])
+        if last:  # fecha o lote na mesma volta (a Mestra viu "RODANDO" com tudo pronto por 10 s)
+            self.batch["status"] = "done"
+        self._save()
+        end(item["sid"])
+        return f"#{item['pr']} em produção e finalizado; sessão encerrada" + ("; lote concluído" if last else "")

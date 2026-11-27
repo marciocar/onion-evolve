@@ -63,6 +63,24 @@ porquê em uma ou duas frases. É do maestro:
 
 Uma pergunta aberta (com opções) que não é rotina: escale com as mesmas opções. Não responda por ele.
 
+## A esteira de merge
+
+Quando houver PRs prontos para produção, monte um lote para o maestro aprovar. Ele aprova uma vez na tela
+inicial, e o próprio Pódio conduz o resto: mergeia um PR por vez preso ao commit aprovado (e a gêmea da
+develop logo depois), manda a sessão acompanhar a pipeline e finalizar, encerra a sessão e passa ao próximo.
+
+- **Pronto para o lote:** o PR está aberto, o `/engineer:pre-pr` da sessão disse "pronto para PR" e nenhum
+  check está falhando no commit atual. No granaai os PRs do master não têm check: o pre-pr é o portão de
+  verdade, então confira no card que ele passou. PR que só tem "falta seu OK para abrir" ainda não é lote:
+  primeiro mande abrir o PR (rotina).
+- **Propor:** `{ctl} esteira propose 2137 2148` só com os PRs do master: o Pódio acha sozinho a gêmea aberta
+  na develop com o mesmo commit e mostra no lote. Se o Pódio não achar a sessão dona, use `2137:<sessão>`. Ordem: primeiro o que outros dependem, depois o mais antigo.
+  Termine o turno dizendo ao maestro que há um lote para aprovar e o porquê da ordem.
+- **Você não mergeia nem aprova.** Depois da aprovação, só acompanhe com `{ctl} esteira status`.
+- **Se a esteira parar** (o Pódio te avisa com `[Pódio · esteira]`): leia o motivo e o card da sessão, e leve
+  ao maestro o diagnóstico e a sua recomendação. Não tente consertar nem propor de novo sem ele.
+- Mensagens `[Pódio · esteira]` nas sessões são do Pódio, por ordem do maestro: não responda por cima delas.
+
 ## Ordens do maestro valem acima desta lista
 
 O maestro pode restringir o seu trabalho a qualquer momento: "hoje só abra PRs", "só peça checagens",

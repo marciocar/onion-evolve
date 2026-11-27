@@ -120,6 +120,7 @@ const watching = s => s.state === "waiting_reply" && !s.parked && (s.background 
 const isMestra = s => s.slot === "mestra";
 const waitsYou = s => WAIT.includes(s.state) && !s.parked && !watching(s) && !isMestra(s);
 let mestraView = {paused: false, escalations: [], history: [], sessions: {}};
+let esteiraView = null;  // lote de merge (F11): proposto, rodando, parado, concluído
 const mestraLive = () => [...sessions.values()].find(s => isMestra(s) && s.state !== "ended");
 function mestraBlock() {
   if (query) return "";  // com busca ativa, a fila mostra só o que casa
@@ -215,7 +216,7 @@ function renderRack() {
       `<p class="note">Enter envia · Shift+Enter quebra a linha · Ctrl+Shift+Enter envia e vai para a próxima · Alt+↓ próxima · J/K descem e sobem na fila · / lista os comandos</p>`;
   }
   updateFavicon(actionable().length);
-  $("nq").textContent = g.wait.filter(needsYou).length;
+  $("nq").textContent = g.wait.filter(needsYou).length + (esteiraNeedsYou() ? 1 : 0);
   $("nw").textContent = g.work.length;
   if (!blinkTimer) document.title = titleBase();
 }
@@ -258,6 +259,25 @@ function escBlock(e, inCard) {
     ${e.why ? `<p class="note"><b>Por quê:</b> ${esc(e.why)}</p>` : ""}
     <div class="opts">${opts}<button type="button" class="opt" data-esc="${esc(e.sid)}" data-esc-i="other"><b>Outra resposta…</b><span>${inCard ? "Escreva na caixa abaixo e envie" : "Abre a sessão para você escrever"}</span></button></div></div>`;
 }
+const EST_PT = {pending: "na fila", merged: "mergeado", waiting_report: "sessão acompanhando a pipeline",
+                done: "em produção e finalizado", failed: "falhou"};
+function esteiraBox() {
+  const b = esteiraView;
+  if (!b || ((b.status === "done" || b.status === "cancelled") && (b.approved_at || b.proposed_at) < today0())) return "";
+  const head = {proposed: "Lote de merge para aprovar", running: "Esteira rodando", halted: "A esteira parou",
+                done: "Lote concluído", cancelled: "Lote cancelado"}[b.status] || b.status;
+  const rows = b.items.map(it => `<li><b><a href="${esc(safeUrl(it.url || ""))}" target="_blank" rel="noopener noreferrer">#${esc(it.pr)}</a></b>
+      ${esc(it.base)} · <code>${esc(it.sha.slice(0, 7))}</code> · ${esc(it.title)}${it.twin ? ` <span class="note">+ gêmea #${esc(it.twin.pr)} na develop</span>` : ""}
+      <span class="est-st st-${esc(it.state)}">${esc(EST_PT[it.state] || it.state)}</span>${it.note && it.state === "failed" ? `<div class="warn">${esc(it.note)}</div>` : ""}
+      <span class="note"> · <a href="#" data-open="${esc(it.sid)}">${esc((sessions.get(it.sid) || {}).title || "sessão")}</a></span></li>`).join("");
+  const btns = b.status === "proposed"
+    ? `<button type="button" class="btn red" data-esteira="approve">Aprovar lote</button><button type="button" class="btn" data-esteira="cancel">Agora não</button>
+       <p class="note">Um PR por vez: o Pódio mergeia preso ao commit acima e a gêmea logo depois; a sessão acompanha a pipeline de produção, finaliza e é encerrada; o próximo só entra depois. Qualquer falha para tudo. Commit que mudar depois da aprovação sai do lote.</p>`
+    : b.status === "running" ? `<button type="button" class="btn" data-esteira="cancel">Parar a esteira</button>`
+    : b.status === "halted" ? `<p class="warn">${esc((b.halt || {}).reason || "")}</p><button type="button" class="btn" data-esteira="cancel">Encerrar este lote</button>` : "";
+  return `<div class="box ${["proposed", "halted"].includes(b.status) ? "ask" : ""} esteira"><h3>${esc(head)}${b.by === "mestra" ? " · proposto pela Mestra" : ""}</h3>
+    <ol class="est-list">${rows}</ol><div class="row">${btns}</div></div>`;
+}
 function renderHome(el) {
   const m = mestraLive(), all = [...sessions.values()].filter(s => !isMestra(s) && s.state !== "ended");
   const escs = (mestraView.escalations || []).filter(e => sessions.has(e.sid) && sessions.get(e.sid).state !== "ended");
@@ -268,18 +288,20 @@ function renderHome(el) {
   const mc = m && cards.get(m.session_id);
   if (m && !mc) loadCard(m.session_id);
   const state = !m ? "fechada" : mestraView.paused ? "pausada" : mestraView.active ? "cuidando" : "sem conseguir cuidar agora: os avisos vão direto para você";
-  const n = escs.length + yours.length;
+  const n = escs.length + yours.length + (esteiraNeedsYou() ? 1 : 0);
   el.innerHTML = `<div class="head home"><h2>Mestra</h2>
       <span class="st ${n ? "" : "work"}">${all.length} ${all.length === 1 ? "sessão aberta" : "sessões abertas"} · ${n ? `${n} ${n === 1 ? "precisa" : "precisam"} de você` : "nada esperando você"}${withHer.length ? ` · ${withHer.length} com a Mestra` : ""}</span>
       <span class="chip"><i>Mestra</i> ${esc(state)}</span>
       ${m ? `<button type="button" class="btn" data-mestra="${mestraView.paused ? "resume" : "pause"}">${mestraView.paused ? "Retomar" : "Pausar"}</button>` : `<button type="button" class="btn pri" data-mestra="start">Iniciar a Mestra</button>`}</div>
     <div class="grid">
       <section class="homesec"><h3 class="sec">Precisam de você${n ? " · " + n : ""}</h3>
+        ${esteiraNeedsYou() ? esteiraBox() : ""}
         ${escs.map(e => escBlock(e, false)).join("")}
         ${yours.map(s => `<button type="button" class="strip wait homeitem" data-id="${esc(s.session_id)}"><span class="k">${esc(kindLabel(s))}</span><span class="w">${ago(s.state_since)}</span>
           <span class="t">${esc(s.title || "(sem título)")}</span><span class="s">${esc(plain(s.where) || "")}</span></button>`).join("")}
         ${n ? "" : `<p class="note">Nada esperando você${m ? "." : ". Com a Mestra fechada, toda sessão que parar te avisa direto."}</p>`}
       </section>
+      ${esteiraView && !esteiraNeedsYou() && esteiraBox() ? `<section class="homesec">${esteiraBox()}</section>` : ""}
       ${mc && mc.last_answer ? `<section class="homesec"><h3 class="sec">O que a Mestra disse · ${ago(mc.last_answer.ts)}</h3>
         <div class="box answer md">${md(mc.last_answer.text)}</div></section>` : ""}
       ${m ? `<section class="homesec"><div class="compose"><textarea id="mestramsg" placeholder="Fale com a Mestra: “o que precisa de mim?”, “hoje só abra PRs”, “diga para Liquidações seguir com a 1”"></textarea></div>
@@ -573,9 +595,15 @@ function withMestra(s) {
 }
 const needsYou = s => waitsYou(s) && !withMestra(s);
 let needSet = null;
+const esteiraNeedsYou = () => esteiraView && ["proposed", "halted"].includes(esteiraView.status);
 function checkNeeds() {
   const now = new Set([...sessions.values()].filter(needsYou).map(s => s.session_id));
-  if (needSet) for (const sid of now) if (!needSet.has(sid)) notifyEnter(sessions.get(sid));
+  if (esteiraNeedsYou()) now.add(`esteira:${esteiraView.id}:${esteiraView.status}`);
+  if (needSet) for (const sid of now) if (!needSet.has(sid)) {
+    if (sid.startsWith("esteira:")) notifyEnter({session_id: sid, title: esteiraView.status === "halted" ? "A esteira de merge parou" : "Lote de merge para aprovar",
+                                                 state: "waiting_reply", where: (esteiraView.halt || {}).reason || `${esteiraView.items.length} PRs`});
+    else notifyEnter(sessions.get(sid));
+  }
   needSet = now;
 }
 function nextInQueue(after, sent = true) {
@@ -652,7 +680,7 @@ function startBlink() {
   blinkTimer = setInterval(() => { on = !on; document.title = (on ? "● " : "") + titleBase(); }, 1000);
 }
 function stopBlink() { if (blinkTimer) { clearInterval(blinkTimer); blinkTimer = null; } document.title = titleBase(); }
-function titleBase() { const n = actionable().length; return (n ? `(${n}) ` : "") + "Pódio" + ($("repo").textContent ? " " + $("repo").textContent : ""); }
+function titleBase() { const n = actionable().length + (esteiraNeedsYou() ? 1 : 0); return (n ? `(${n}) ` : "") + "Pódio" + ($("repo").textContent ? " " + $("repo").textContent : ""); }
 function renderNotifyBtn() {
   const b = $("notifybtn"); if (!b) return;
   if (!("Notification" in window)) { b.hidden = true; return; }
@@ -779,6 +807,14 @@ document.addEventListener("click", async e => {
   if (e.target.closest("#back")) { document.body.classList.remove("open"); if (newFormOpen) { newFormOpen = false; renderCard(); } return; }
   const a = e.target.closest("[data-ac]"); if (a) { acAccept(+a.dataset.ac); return; }
   const cp = e.target.closest("[data-copy]"); if (cp) { copyFrom(cp); return; }
+  const eb = e.target.closest("[data-esteira]");
+  if (eb) {
+    eb.disabled = true;
+    try { const r = await api("/api/esteira/" + eb.dataset.esteira, {method: "POST", body: "{}"}); esteiraView = r; checkNeeds(); renderRack(); renderCard();
+          notice(eb.dataset.esteira === "approve" ? "Lote aprovado: a esteira começou." : "Lote encerrado."); }
+    catch (err) { notice(err.message); } finally { eb.disabled = false; }
+    return;
+  }
   const eo = e.target.closest("[data-esc]"); if (eo) { eo.disabled = true; await pickEscalation(eo.dataset.esc, eo.dataset.escI); return; }
   const op = e.target.closest("[data-open]"); if (op) { e.preventDefault(); select(op.dataset.open); return; }
   const mb = e.target.closest("[data-mestra]");
@@ -907,6 +943,7 @@ function applySnapshot(snap) {
   checkBuild(snap.build);
   memBySid = snap.mem || {};
   if (snap.mestra) mestraView = snap.mestra;
+  esteiraView = snap.esteira || null;
   renderHealth(snap.health);
   sessions.clear(); for (const s of snap.sessions) sessions.set(s.session_id, s);
   checkNeeds();
@@ -942,6 +979,7 @@ function connect() {
     if (!sel && isMestra(s)) loadCard(s.session_id);  // a tela inicial mostra a última resposta dela
     if (s.session_id === sel) loadCard(sel);
   });
+  es.addEventListener("esteira", ev => { esteiraView = JSON.parse(ev.data).esteira || null; checkNeeds(); renderRack(); if (!sel) renderCard(); });
   es.addEventListener("mestra", ev => { mestraView = JSON.parse(ev.data).mestra || mestraView; checkNeeds(); renderRack(); renderCard(); });
   es.addEventListener("health", ev => {
     const d = JSON.parse(ev.data); renderHealth(d.health);

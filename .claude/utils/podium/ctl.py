@@ -182,6 +182,25 @@ def fmt_card(c: dict, mstat: dict | None) -> str:
     return "\n".join(out)
 
 
+STATE_PT = {"pending": "na fila", "merged": "mergeado", "waiting_report": "mergeado; sessão acompanhando a pipeline",
+            "done": "em produção e finalizado", "failed": "FALHOU"}
+
+
+def fmt_esteira(b: dict | None) -> str:
+    if not b:
+        return "Nenhum lote."
+    st = {"proposed": "PROPOSTO, esperando a aprovação do maestro", "running": "RODANDO", "halted": "PAROU",
+          "done": "CONCLUÍDO", "cancelled": "CANCELADO"}.get(b["status"], b["status"])
+    out = [f"Lote {b['id']}: {st}"]
+    if b.get("halt"):
+        out.append(f"Motivo: {b['halt'].get('reason')}")
+    for i, it in enumerate(b.get("items", []), 1):
+        twin = f" + gêmea #{it['twin']['pr']} (develop, {STATE_PT.get(it['twin']['state'], it['twin']['state'])})" if it.get("twin") else ""
+        out.append(f"{i}. #{it['pr']} {it['base']} {it['sha'][:7]} · {_clip(it.get('title'), 60)} · "
+                   f"{STATE_PT.get(it['state'], it['state'])}{twin}" + (f" · {it['note']}" if it.get("note") else ""))
+    return "\n".join(out)
+
+
 def fmt_log(rows: list[dict]) -> str:
     if not rows:
         return "Nada registrado ainda."
@@ -234,6 +253,9 @@ def run(argv: list[str], repo: Path) -> int:
     ep.add_argument("--option", action="append", default=[], help="uma opção (repita para cada uma)")
     ep.add_argument("--recommend", type=int, help="número da opção que você recomenda (1, 2…)")
     ep.add_argument("--why", default="", help="por que você recomenda")
+    tp = sub.add_parser("esteira", help="lote de merge: propose <PR>[:<sessão>] …, status, approve, cancel")
+    tp.add_argument("acao", choices=("propose", "status", "approve", "cancel"))
+    tp.add_argument("prs", nargs="*", help="na ordem: 2137 2149 (a gêmea da develop é achada pelo commit) ou 2137:liquidacoes")
     lp = sub.add_parser("log", help="o que a Mestra fez (e o que foi recusado)")
     lp.add_argument("-n", type=int, default=20)
     for name in ("pause", "resume"):
@@ -245,6 +267,18 @@ def run(argv: list[str], repo: Path) -> int:
             print(fmt_status(c.call("GET", "/api/sessions"), c.call("GET", "/api/mestra")))
         elif a.cmd == "log":
             print(fmt_log(c.call("GET", "/api/mestra").get("history", [])[: a.n]))
+        elif a.cmd == "esteira":
+            if a.acao == "status":
+                print(fmt_esteira(c.call("GET", "/api/esteira").get("esteira")))
+            elif a.acao == "propose":
+                prs = []
+                for ref in a.prs:
+                    num, _, sess = ref.partition(":")
+                    prs.append({"pr": int(num.lstrip("#")), "sid": resolve(c, sess)["session_id"] if sess else None})
+                print(fmt_esteira(c.call("POST", "/api/esteira/propose", {"prs": prs})))
+                print("O maestro aprova na tela inicial do Pódio.")
+            else:
+                print(fmt_esteira(c.call("POST", f"/api/esteira/{a.acao}", {})))
         elif a.cmd in ("pause", "resume"):
             c.call("POST", "/api/mestra", {"paused": a.cmd == "pause"})
             print("Mestra pausada." if a.cmd == "pause" else "Mestra retomada.")

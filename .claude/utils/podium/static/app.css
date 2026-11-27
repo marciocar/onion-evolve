@@ -209,3 +209,9 @@ summary.sec{cursor:pointer}
 .donelist .when{color:var(--mute);font-variant-numeric:tabular-nums}
 .mestra-said{border-left:3px solid var(--ok);padding-left:10px}
 #mestramsg{width:100%;min-height:64px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px 12px;font-size:16px;resize:vertical}
+.esteira .est-list{margin:4px 0 10px;padding-left:20px}
+.esteira .est-list li{padding:4px 0}
+.est-st{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:6px;color:var(--mute)}
+.est-st.st-done{color:var(--ok);border-color:var(--ok)}
+.est-st.st-waiting_report,.est-st.st-merged{color:#b7791f;border-color:#b7791f}
+.est-st.st-failed{color:#fff;background:var(--red);border-color:var(--red)}

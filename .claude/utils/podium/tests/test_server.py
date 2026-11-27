@@ -233,6 +233,15 @@ class ServerTest(unittest.TestCase):
         self.assertNotEqual(self.app.mestra_token, self.token)
         self.assertEqual((self.state / "mestra-token").stat().st_mode & 0o777, 0o600)
 
+    def test_only_maestro_approves_the_batch(self):
+        o = {"Origin": f"http://127.0.0.1:{self.port}"}
+        mestra = {"X-Podium-Token": self.app.mestra_token, **o}
+        for what in ("approve", "cancel"):
+            self.assertEqual(self.req("POST", f"/api/esteira/{what}", mestra, body="{}")[0], 403, what)
+        status, _, body = self.req("POST", "/api/esteira/approve", self.auth(o), body="{}")
+        self.assertEqual(status, 409, "o maestro pode, mas não há lote")
+        self.assertEqual(self.req("GET", "/api/esteira", {"X-Podium-Token": self.app.mestra_token})[0], 200)
+
     def test_commands_endpoint(self):
         self.assertEqual(self.req("GET", "/api/commands")[0], 401)
         status, _, body = self.req("GET", "/api/commands", self.auth())

@@ -30,6 +30,7 @@ import discovery
 import health as healthmod
 import mestra as mestramod
 import wake as wakemod
+import esteira as esteiramod
 import procmem
 import quick as quickmod
 import state as st
@@ -160,6 +161,7 @@ class App:
         self.mestra = mestramod.Mestra(self.state_dir)
         self.mestra_role = prepare_mestra(self.state_dir, self.repo)
         self.waker = wakemod.Waker()
+        self.esteira = esteiramod.Esteira(self.state_dir, esteiramod.Gh(self.repo))
         self._mestra_active = False
         self.store = Store(self.state_dir)
         self.ingestor = Ingestor(self.store, self.state_dir)
@@ -387,7 +389,58 @@ class App:
             "queue": [c["session_id"] for c in waiting],
             "sessions": [cardmod.summary(c) for c in live + ended],
             "mestra": self.mestra_view(),
+            "esteira": self.esteira.view(),
         }
+
+    # --- esteira de merge (F11) ------------------------------------------------------------------
+    ESTEIRA_EVERY_S = 10
+
+    def esteira_loop(self) -> None:
+        """Thread própria: o `gh` leva segundos e não pode segurar o laço principal."""
+        while not self._stop.is_set():
+            try:
+                self.esteira_tick(time.time())
+            except Exception:
+                self.loop_errors += 1
+            self._stop.wait(self.ESTEIRA_EVERY_S)
+
+    def _slot_of(self, sid: str) -> str:
+        s = self.store.get_session(sid) or {}
+        if not s.get("slot") or s.get("readonly"):
+            raise esteiramod.EsteiraError("a sessão dona do PR não está no Pódio (aberta fora dele ou sem tmux)")
+        return s["slot"]
+
+    def esteira_tick(self, now: float) -> str | None:
+        if self.runner is None:
+            return None
+        with self.lock:
+            cards = dict(self.cards)
+        ev = self.esteira.tick(cards, lambda sid, text: self.runner.type_text(self._slot_of(sid), text),
+                               lambda sid: self.runner.end(self._slot_of(sid)), now)
+        if ev:
+            b = self.esteira.view() or {}
+            self.mestra.log("podio", "esteira", None, ok=b.get("status") != "halted", detail=ev, title="Esteira")
+            self._publish({"type": "esteira", "esteira": b})
+            self.tell_mestra(f"[Pódio · esteira] {ev}." + (" A esteira PAROU: leve ao maestro o diagnóstico e a sua "
+                                                            "recomendação (podium ctl esteira status)." if b.get("status") == "halted" else ""))
+        return ev
+
+    def tell_mestra(self, text: str) -> None:
+        """Recado do Pódio à Mestra, se ela estiver aberta, não pausada e parada no prompt (senão fica no registro)."""
+        with self.lock:
+            m = self.waker.mestra_card(dict(self.cards))
+        if m and not self.mestra.paused and m.get("state") == "waiting_reply" and self.runner is not None:
+            try:
+                self.runner.type_text("mestra", text)
+            except runnermod.RunnerError:
+                self.loop_errors += 1
+
+    def find_session_for_pr(self, pr: int) -> str | None:
+        with self.lock:
+            cards = list(self.cards.values())
+        live = [c for c in cards if c.get("state") != "ended" and c.get("slot") != "mestra"
+                and any(int(p.get("number") or 0) == int(pr) for p in c.get("recent_prs") or [])]
+        return max(live, key=lambda c: c.get("state_since") or 0)["session_id"] if len(live) >= 1 else None
 
     def _wake(self, now: float) -> None:
         """Sessão que parou esperando o maestro vai primeiro à Mestra (D14), num aviso agrupado."""
@@ -546,6 +599,8 @@ def make_handler(app: App):
                 return self._sse()
             if path == "/api/mestra":
                 return self._json(HTTPStatus.OK, app.mestra_view())
+            if path == "/api/esteira":
+                return self._json(HTTPStatus.OK, {"esteira": app.esteira.view()})
             if path == "/api/commands":
                 return self._json(HTTPStatus.OK, {"commands": app.catalog.get()})
             if path == "/api/quick":
@@ -605,6 +660,29 @@ def make_handler(app: App):
                     return self._json(HTTPStatus.OK, {"items": quickmod.save(app.state_dir, body.get("items"))})
                 except ValueError as e:
                     return self._error(HTTPStatus.BAD_REQUEST, str(e))
+            if path.startswith("/api/esteira/"):
+                actor = getattr(self, "actor", "maestro")
+                what = path.rsplit("/", 1)[1]
+                try:
+                    if what == "propose":
+                        prs = []
+                        for it in body.get("prs") or []:
+                            sid = it.get("sid") or app.find_session_for_pr(int(it["pr"]))
+                            prs.append({"pr": int(it["pr"]), "sid": sid})
+                        out = app.esteira.propose(prs, by=actor)
+                    elif what in ("approve", "cancel"):
+                        if actor == "mestra":
+                            return self._error(HTTPStatus.FORBIDDEN, "aprovar ou cancelar o lote é do maestro")
+                        out = app.esteira.approve() if what == "approve" else app.esteira.cancel()
+                    else:
+                        return self._error(HTTPStatus.NOT_FOUND, "rota não encontrada")
+                except (esteiramod.EsteiraError, KeyError, ValueError, TypeError) as e:
+                    return self._error(HTTPStatus.CONFLICT, str(e))
+                app.mestra.log(actor, "esteira_" + what, None, ok=True, detail=str(len(out.get("items", []))) + " PRs",
+                               title="Esteira")
+                app._publish({"type": "esteira", "esteira": out})
+                app.publish_mestra()
+                return self._json(HTTPStatus.OK, out)
             if path == "/api/mestra/start":
                 if getattr(self, "actor", "maestro") == "mestra":
                     return self._error(HTTPStatus.FORBIDDEN, "só o maestro inicia a Mestra")
@@ -688,6 +766,7 @@ def start(state_dir: Path, repo: Path, port: int = DEFAULT_PORT, rotate_token: b
     httpd.RequestHandlerClass = make_handler(app)
     app.step()  # retrato inicial antes de aceitar conexões
     threading.Thread(target=app.run_loop, name="podium-loop", daemon=True).start()
+    threading.Thread(target=app.esteira_loop, name="podium-esteira", daemon=True).start()
     threading.Thread(target=httpd.serve_forever, name="podium-http", daemon=True).start()
     info = {"pid": os.getpid(), "port": real_port, "started": time.time(), "repo": str(repo)}
     (Path(state_dir) / SERVER_INFO_NAME).write_text(json.dumps(info))
