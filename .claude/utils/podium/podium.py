@@ -81,31 +81,63 @@ def cmd_doctor(repo: Path) -> int:
     line(installer.installed(repo), f"hooks do Pódio em {repo}/.claude/settings.local.json")
     link = repo / paths.LINK_SUBDIR
     line(link.exists() and link.resolve() == paths.CODE_DIR, f"código exposto em {link}")
+    info_path = paths.state_dir(repo, create=False) / "server.json"
+    if info_path.exists():
+        import json
+        import os
+        try:
+            info = json.loads(info_path.read_text())
+            os.kill(int(info["pid"]), 0)
+            print(f"✅ servidor no ar: porta {info['port']}, pid {info['pid']} (pare com: kill {info['pid']})")
+        except ProcessLookupError:
+            print(f"⚠️  {info_path} ficou de um servidor que já morreu; pode apagar")
+        except (ValueError, KeyError, OSError):
+            print(f"⚠️  {info_path} ilegível")
+    else:
+        print("ℹ️  servidor parado")
     err = paths.state_dir(repo, create=False) / "hook-errors.log"
     if err.exists() and err.stat().st_size:
         print(f"⚠️  há erros de hook registrados em {err}")
     return 1 if problems else 0
 
 
-def cmd_serve(repo: Path) -> int:
-    print("podium: o servidor chega na fase 4 do plano", file=sys.stderr)
-    return 2
+def cmd_serve(repo: Path, port: int, new_token: bool) -> int:
+    import signal
+    import threading
+
+    import server
+
+    sdir = paths.state_dir(repo)
+    try:
+        app, httpd, url = server.start(sdir, repo, port, rotate_token=new_token)
+    except OSError as e:
+        print(f"podium: não consegui abrir a porta {port} ({e}); outro Pódio já está rodando? "
+              f"Veja {sdir / server.SERVER_INFO_NAME}", file=sys.stderr)
+        return 1
+    print(f"Pódio de {repo.name} no ar. Abra: {url}", flush=True)
+    done = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, lambda *_: done.set())
+    done.wait()
+    server.shutdown(app, httpd)
+    print("Pódio encerrado.", flush=True)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="podium", description="Central local das sessões do Claude Code")
     p.add_argument("--repo", help="repositório atendido (padrão: o do diretório atual)")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("install", "uninstall", "doctor", "serve"):
+    for name in ("install", "uninstall", "doctor"):
         sub.add_parser(name)
+    sp = sub.add_parser("serve")
+    sp.add_argument("--port", type=int, default=7801)
+    sp.add_argument("--new-token", action="store_true", help="gera um token novo (invalida links antigos)")
     args = p.parse_args(argv)
     repo = _resolve_repo(args.repo)
-    return {
-        "install": cmd_install,
-        "uninstall": cmd_uninstall,
-        "doctor": cmd_doctor,
-        "serve": cmd_serve,
-    }[args.cmd](repo)
+    if args.cmd == "serve":
+        return cmd_serve(repo, args.port, args.new_token)
+    return {"install": cmd_install, "uninstall": cmd_uninstall, "doctor": cmd_doctor}[args.cmd](repo)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,358 @@
+"""Servidor do Pódio: fila e cartões por HTTP + SSE, só em 127.0.0.1 e só para quem tem o token.
+
+Segurança (RFC-0006 §9, architecture.md §6):
+- escuta só em 127.0.0.1;
+- toda resposta confere o Host (contra DNS rebinding);
+- toda rota /api/* exige o token (cabeçalho X-Podium-Token, ou ?t= no SSE);
+- toda escrita (e toda requisição com Origin) exige Origin igual ao do próprio servidor;
+- CSP restrita, nosniff, no-referrer, no-store na API; estáticos só de static/, com validação de caminho.
+"""
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import queue
+import re
+import secrets
+import threading
+import time
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import card as cardmod
+import state as st
+from ingest import Ingestor
+from store import Store
+from transcript import TranscriptReader
+
+DEFAULT_PORT = 7801
+LOOP_INTERVAL_S = 0.3
+SSE_KEEPALIVE_S = 15
+MAX_ENDED_LISTED = 20
+PRUNE_EVERY_S = 3600
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+TOKEN_NAME = "token"
+SERVER_INFO_NAME = "server.json"
+SESSION_ID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
+       "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon"}
+
+
+def load_or_create_token(state_dir: Path, rotate: bool = False) -> str:
+    path = Path(state_dir) / TOKEN_NAME
+    if path.exists() and not rotate:
+        tok = path.read_text().strip()
+        if len(tok) >= 32:
+            return tok
+    tok = secrets.token_urlsafe(32)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(tok + "\n")
+    os.chmod(path, 0o600)
+    return tok
+
+
+class App:
+    """Estado vivo do servidor: ingestor, leitores de transcript, cartões e assinantes SSE."""
+
+    def __init__(self, state_dir: Path, repo: Path, port: int, token: str, on_effect=None):
+        self.state_dir = Path(state_dir)
+        self.repo = Path(repo)
+        self.port = port
+        self.token = token
+        self.store = Store(self.state_dir)
+        self.ingestor = Ingestor(self.store, self.state_dir)
+        self.readers: dict[str, TranscriptReader] = {}
+        self.cards: dict[str, dict] = {}
+        self.version = 0
+        self.lock = threading.RLock()
+        self.subscribers: list[queue.Queue] = []
+        self.on_effect = on_effect or (lambda eff: None)
+        self._stop = threading.Event()
+        self._last_prune = 0.0
+        self.loop_errors = 0
+
+    # --- laço de fundo ------------------------------------------------------------------------
+    def step(self, now: float | None = None) -> set[str]:
+        now = time.time() if now is None else now
+        changed, effects = self.ingestor.run_once(now)
+        sessions = {s["session_id"]: s for s in self.store.list_sessions()}
+        dirty = set(changed)
+        for sid, s in sessions.items():
+            path = s.get("transcript_path")
+            if not path or (s["state"] == st.ENDED and sid in self.cards and sid not in changed):
+                continue
+            reader = self.readers.get(sid)
+            if reader is None or str(reader.path) != path:
+                reader = self.readers[sid] = TranscriptReader(path)
+            if reader.refresh():
+                dirty.add(sid)
+        for sid in dirty:
+            s = sessions.get(sid)
+            if not s:
+                continue
+            reader = self.readers.get(sid)
+            c = cardmod.build(s, reader.digest if reader and reader.loaded else None, self.repo, now)
+            with self.lock:
+                self.cards[sid] = c
+                self.version += 1
+                ver = self.version
+            self._publish({"type": "session", "version": ver, "session": cardmod.summary(c)})
+        for eff in effects:
+            try:
+                self.on_effect(eff)
+            except Exception:  # um efeito que falha não derruba o laço
+                self.loop_errors += 1
+        if now - self._last_prune > PRUNE_EVERY_S:
+            self.store.prune_events(now)
+            self._last_prune = now
+        return dirty
+
+    def run_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                self.step()
+            except Exception:
+                self.loop_errors += 1
+            self._stop.wait(LOOP_INTERVAL_S)
+
+    def stop(self) -> None:
+        self._stop.set()
+        with self.lock:
+            for q in self.subscribers:
+                q.put(None)
+
+    # --- leitura para a API -------------------------------------------------------------------
+    def snapshot(self) -> dict:
+        with self.lock:
+            cards = list(self.cards.values())
+            ver = self.version
+        live = [c for c in cards if c["state"] != st.ENDED]
+        ended = sorted((c for c in cards if c["state"] == st.ENDED), key=lambda c: c.get("state_since") or 0,
+                       reverse=True)[:MAX_ENDED_LISTED]
+        waiting = sorted((c for c in live if c["state"] in st.WAITING_STATES),
+                         key=lambda c: (c.get("state_since") or 0, c["session_id"]))
+        return {
+            "version": ver,
+            "now": time.time(),
+            "repo": self.repo.name,
+            "queue": [c["session_id"] for c in waiting],
+            "sessions": [cardmod.summary(c) for c in live + ended],
+        }
+
+    def get_card(self, sid: str) -> dict | None:
+        with self.lock:
+            return self.cards.get(sid)
+
+    # --- SSE -----------------------------------------------------------------------------------
+    def subscribe(self) -> queue.Queue:
+        q: queue.Queue = queue.Queue(maxsize=1000)
+        with self.lock:
+            self.subscribers.append(q)
+        return q
+
+    def unsubscribe(self, q: queue.Queue) -> None:
+        with self.lock:
+            if q in self.subscribers:
+                self.subscribers.remove(q)
+
+    def _publish(self, msg: dict) -> None:
+        with self.lock:
+            subs = list(self.subscribers)
+        for q in subs:
+            try:
+                q.put_nowait(msg)
+            except queue.Full:  # assinante lento demais: derruba, a página reconecta e recebe o retrato
+                self.unsubscribe(q)
+                try:
+                    q.get_nowait()  # abre espaço para o sinal de encerrar
+                except queue.Empty:
+                    pass
+                try:
+                    q.put_nowait(None)
+                except queue.Full:
+                    pass
+
+
+def make_handler(app: App):
+    allowed_hosts = {f"127.0.0.1:{app.port}", f"localhost:{app.port}"}
+    allowed_origins = {f"http://{h}" for h in allowed_hosts}
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "Podium"
+        sys_version = ""
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, fmt, *args):  # sem log de acesso: a URL do SSE carrega o token
+            pass
+
+        # --- respostas ----------------------------------------------------------------------
+        def _headers(self, status: int, ctype: str, length: int | None, api: bool) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", ctype)
+            if length is not None:
+                self.send_header("Content-Length", str(length))
+            self.send_header("Content-Security-Policy", CSP)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.send_header("Cache-Control", "no-store" if api else "no-cache")
+            self.end_headers()
+
+        def _json(self, status: int, obj) -> None:
+            body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+            self._headers(status, "application/json; charset=utf-8", len(body), api=True)
+            if self.command != "HEAD":
+                self.wfile.write(body)
+
+        def _error(self, status: int, msg: str) -> None:
+            self._json(status, {"error": msg})
+
+        # --- conferências -------------------------------------------------------------------
+        def _host_ok(self) -> bool:
+            return self.headers.get("Host", "") in allowed_hosts
+
+        def _origin_ok(self, write: bool) -> bool:
+            origin = self.headers.get("Origin")
+            if origin is None:
+                return not write
+            return origin in allowed_origins
+
+        def _token_ok(self, query: dict) -> bool:
+            given = self.headers.get("X-Podium-Token") or (query.get("t") or [""])[0]
+            return bool(given) and hmac.compare_digest(given.encode(), app.token.encode())
+
+        def _guard(self, write: bool) -> tuple[str, dict] | None:
+            if not self._host_ok():
+                self._error(HTTPStatus.FORBIDDEN, "host não permitido")
+                return None
+            parts = urlsplit(self.path)
+            query = parse_qs(parts.query)
+            if not self._origin_ok(write):
+                self._error(HTTPStatus.FORBIDDEN, "origem não permitida")
+                return None
+            if parts.path.startswith("/api/") and not self._token_ok(query):
+                self._error(HTTPStatus.UNAUTHORIZED, "token ausente ou inválido")
+                return None
+            return parts.path, query
+
+        # --- métodos ------------------------------------------------------------------------
+        def do_GET(self):
+            g = self._guard(write=False)
+            if g is None:
+                return
+            path, _ = g
+            if path == "/" or path == "/index.html":
+                return self._static("index.html")
+            if path.startswith("/static/"):
+                return self._static(path[len("/static/"):])
+            if path == "/api/sessions":
+                return self._json(HTTPStatus.OK, app.snapshot())
+            if path == "/api/events":
+                return self._sse()
+            m = re.fullmatch(r"/api/sessions/([^/]+)(/pane)?", path)
+            if m:
+                sid = m.group(1)
+                if not SESSION_ID_RE.fullmatch(sid):
+                    return self._error(HTTPStatus.NOT_FOUND, "sessão não encontrada")
+                if m.group(2):
+                    return self._error(HTTPStatus.NOT_IMPLEMENTED, "o painel do tmux chega na fase 6")
+                c = app.get_card(sid)
+                return self._json(HTTPStatus.OK, c) if c else self._error(HTTPStatus.NOT_FOUND, "sessão não encontrada")
+            return self._error(HTTPStatus.NOT_FOUND, "rota não encontrada")
+
+        do_HEAD = do_GET
+
+        def do_POST(self):
+            g = self._guard(write=True)
+            if g is None:
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 64 * 1024:
+                return self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "corpo grande demais")
+            if length:
+                self.rfile.read(length)
+            return self._error(HTTPStatus.NOT_IMPLEMENTED, "ações de escrita chegam na fase 6")
+
+        def _static(self, rel: str) -> None:
+            try:
+                target = (STATIC_DIR / rel).resolve()
+            except (OSError, ValueError):
+                return self._error(HTTPStatus.NOT_FOUND, "arquivo não encontrado")
+            if STATIC_DIR.resolve() not in target.parents or not target.is_file():
+                return self._error(HTTPStatus.NOT_FOUND, "arquivo não encontrado")
+            body = target.read_bytes()
+            self._headers(HTTPStatus.OK, MIME.get(target.suffix, "application/octet-stream"), len(body), api=False)
+            if self.command != "HEAD":
+                self.wfile.write(body)
+
+        def _sse(self) -> None:
+            self.close_connection = True
+            self._headers(HTTPStatus.OK, "text/event-stream; charset=utf-8", None, api=True)
+            q = app.subscribe()
+            try:
+                self._sse_send("snapshot", app.snapshot())
+                last = time.time()
+                while True:
+                    try:
+                        msg = q.get(timeout=1.0)
+                    except queue.Empty:
+                        msg = False
+                    if msg is None:
+                        break
+                    if msg:
+                        self._sse_send(msg["type"], msg)
+                        last = time.time()
+                    elif time.time() - last >= SSE_KEEPALIVE_S:
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+                        last = time.time()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            finally:
+                app.unsubscribe(q)
+
+        def _sse_send(self, event: str, data) -> None:
+            payload = json.dumps(data, ensure_ascii=False)
+            self.wfile.write(f"event: {event}\ndata: {payload}\n\n".encode("utf-8"))
+            self.wfile.flush()
+
+    return Handler
+
+
+class PodiumServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def start(state_dir: Path, repo: Path, port: int = DEFAULT_PORT, rotate_token: bool = False, on_effect=None):
+    """Sobe servidor e laço em threads; devolve (app, httpd, url). Porta 0 = efêmera (testes)."""
+    token = load_or_create_token(state_dir, rotate_token)
+    httpd = PodiumServer(("127.0.0.1", port), None)
+    real_port = httpd.server_address[1]
+    app = App(state_dir, repo, real_port, token, on_effect)
+    httpd.RequestHandlerClass = make_handler(app)
+    app.step()  # retrato inicial antes de aceitar conexões
+    threading.Thread(target=app.run_loop, name="podium-loop", daemon=True).start()
+    threading.Thread(target=httpd.serve_forever, name="podium-http", daemon=True).start()
+    info = {"pid": os.getpid(), "port": real_port, "started": time.time(), "repo": str(repo)}
+    (Path(state_dir) / SERVER_INFO_NAME).write_text(json.dumps(info))
+    return app, httpd, f"http://localhost:{real_port}/#t={token}"
+
+
+def shutdown(app: App, httpd) -> None:
+    app.stop()
+    httpd.shutdown()
+    httpd.server_close()
+    app.store.close()
+    try:
+        (app.state_dir / SERVER_INFO_NAME).unlink()
+    except FileNotFoundError:
+        pass
