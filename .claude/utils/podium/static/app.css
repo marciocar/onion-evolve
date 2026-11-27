@@ -134,8 +134,9 @@ a.chip:hover{border-color:var(--ink)}
 .task{margin-bottom:8px}
 details.orig{grid-column:1/-1}
 details.orig summary{cursor:pointer;color:var(--mute);font-size:14px}
-.bar{position:sticky;bottom:0;margin-top:16px;padding:12px 0 14px;background:var(--bg);border-top:1px solid var(--line)}
+.bar{position:sticky;bottom:0;margin-top:auto;padding:12px 0 14px;background:var(--bg);border-top:1px solid var(--line)}
 .compose{position:relative}
+.card>:not(.bar):nth-last-child(2){margin-bottom:16px}
 .bar textarea{width:100%;min-height:76px;max-height:40vh;resize:vertical;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px 12px;font-size:16px}
 .hint{color:var(--mute);font-size:13px;margin-left:auto}
 .toast{font-weight:500;font-size:14px;color:var(--ok)}

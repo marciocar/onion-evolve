@@ -107,6 +107,12 @@
   const barR = document.querySelector("#card .bar").getBoundingClientRect();
   check("a barra fica no fim da tela mesmo rolando para cima", Math.abs(barR.bottom - window.innerHeight) < 4 && document.scrollingElement.scrollHeight <= window.innerHeight + 1,
         `bar.bottom=${Math.round(barR.bottom)} janela=${window.innerHeight} página=${document.scrollingElement.scrollHeight}`);
+  // cartão curto (o print do maestro): a barra desce até o fim da tela, não para logo abaixo do chat
+  const hidden = [...cardEl.children].filter(x => !x.classList.contains("bar"));
+  hidden.forEach(x => { x.dataset.st = x.style.display; x.style.display = "none"; });
+  const shortR = document.querySelector("#card .bar").getBoundingClientRect();
+  hidden.forEach(x => { x.style.display = x.dataset.st; delete x.dataset.st; });
+  check("cartão curto: a barra fica no fim da tela", Math.abs(shortR.bottom - window.innerHeight) < 4, `bar.bottom=${Math.round(shortR.bottom)} janela=${window.innerHeight}`);
   const sl = [...document.querySelectorAll("#racklist .strip")];
   if (sl.length > 1) {
     document.activeElement.blur && document.activeElement.blur();
