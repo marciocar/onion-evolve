@@ -1,0 +1,183 @@
+"""Instala e remove os hooks do Pódio no `<repo>/.claude/settings.local.json`.
+
+Nunca toca o `settings.json` (que vem do Onion e é atualizado por merge 3-way). As entradas do
+Pódio são reconhecidas pelo caminho do comando (`/podium/podium_hook.py`), sem campo extra.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import shlex
+import tempfile
+import time
+from pathlib import Path
+
+import paths
+
+MARK = "/podium/podium_hook.py"
+SETTINGS_NAME = "settings.local.json"
+
+# (evento, matcher, timeout em segundos). O PermissionRequest vai esperar a página na fase 7.
+EVENTS = [
+    ("SessionStart", None, 10),
+    ("SessionEnd", None, 10),
+    ("UserPromptSubmit", None, 10),
+    ("Stop", None, 10),
+    ("Notification", None, 10),
+    ("PreToolUse", "*", 10),
+    ("PostToolUse", "*", 10),
+    ("PermissionRequest", "*", 660),
+]
+
+
+class InstallError(Exception):
+    pass
+
+
+def build_command(state_dir: Path, event: str) -> str:
+    return (
+        'python3 -I "$CLAUDE_PROJECT_DIR/.claude/utils/podium/podium_hook.py" '
+        f"--state-dir {shlex.quote(str(state_dir))} {event}"
+    )
+
+
+def _is_ours(hook: dict) -> bool:
+    return isinstance(hook, dict) and MARK in str(hook.get("command", ""))
+
+
+def strip(settings: dict) -> dict:
+    """Remove só as entradas do Pódio; limpa grupos e eventos que ficarem vazios."""
+    out = copy.deepcopy(settings)
+    hooks = out.get("hooks")
+    if not isinstance(hooks, dict):
+        return out
+    for event in list(hooks):
+        groups = hooks[event]
+        if not isinstance(groups, list):
+            continue
+        kept = []
+        for group in groups:
+            if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
+                kept.append(group)
+                continue
+            inner = [h for h in group["hooks"] if not _is_ours(h)]
+            if inner:
+                kept.append({**group, "hooks": inner})
+            elif not any(_is_ours(h) for h in group["hooks"]):
+                kept.append(group)
+        if kept:
+            hooks[event] = kept
+        else:
+            del hooks[event]
+    if not hooks:
+        del out["hooks"]
+    return out
+
+
+def merge(settings: dict, state_dir: Path) -> dict:
+    out = strip(settings)
+    hooks = out.setdefault("hooks", {})
+    for event, matcher, timeout in EVENTS:
+        group: dict = {"hooks": [{"type": "command", "command": build_command(state_dir, event), "timeout": timeout}]}
+        if matcher is not None:
+            group = {"matcher": matcher, **group}
+        hooks.setdefault(event, []).append(group)
+    return out
+
+
+def _load(path: Path) -> dict:
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8") or "{}")
+    except ValueError as e:
+        raise InstallError(f"{path} não é JSON válido; nada foi alterado ({e})") from e
+    if not isinstance(data, dict):
+        raise InstallError(f"{path} não é um objeto JSON; nada foi alterado")
+    return data
+
+
+def _write_atomic(path: Path, data: dict) -> None:
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".podium-", suffix=".json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def _backup(path: Path) -> Path | None:
+    if not path.exists():
+        return None
+    bak = path.with_name(f"{path.name}.podium-bak-{time.strftime('%Y%m%dT%H%M%S')}")
+    bak.write_bytes(path.read_bytes())
+    return bak
+
+
+def ensure_link(repo: Path) -> str:
+    """Expõe o código em `<repo>/.claude/utils/podium` (link para este diretório)."""
+    link = Path(repo) / paths.LINK_SUBDIR
+    target = paths.CODE_DIR
+    if link.is_symlink():
+        if link.resolve() == target:
+            return "link já existe"
+        raise InstallError(f"{link} já aponta para {os.readlink(link)}; remova antes de instalar")
+    if link.exists():
+        if link.resolve() == target:
+            return "código já está no lugar"
+        raise InstallError(f"{link} já existe e não é o Pódio; nada foi alterado")
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(target, target_is_directory=True)
+    return f"link criado: {link} -> {target}"
+
+
+def install(repo: Path) -> list[str]:
+    repo = Path(repo).resolve()
+    msgs = [ensure_link(repo)]
+    sdir = paths.state_dir(repo)
+    settings_path = repo / ".claude" / SETTINGS_NAME
+    current = _load(settings_path)
+    new = merge(current, sdir)
+    if new == current:
+        msgs.append("hooks já instalados; nada mudou")
+        return msgs
+    bak = _backup(settings_path)
+    _write_atomic(settings_path, new)
+    msgs.append(f"hooks instalados em {settings_path}" + (f" (backup: {bak.name})" if bak else ""))
+    msgs.append(f"estado em {sdir}")
+    msgs.append("sessões já abertas só passam a enviar eventos depois de reabertas")
+    return msgs
+
+
+def uninstall(repo: Path) -> list[str]:
+    repo = Path(repo).resolve()
+    msgs = []
+    settings_path = repo / ".claude" / SETTINGS_NAME
+    current = _load(settings_path)
+    new = strip(current)
+    if new != current:
+        bak = _backup(settings_path)
+        _write_atomic(settings_path, new)
+        msgs.append(f"hooks removidos de {settings_path} (backup: {bak.name})")
+    else:
+        msgs.append("nenhum hook do Pódio encontrado")
+    link = repo / paths.LINK_SUBDIR
+    if link.is_symlink() and link.resolve() == paths.CODE_DIR:
+        link.unlink()
+        msgs.append(f"link removido: {link}")
+    msgs.append(f"estado mantido em {repo / paths.STATE_SUBDIR} (apague à mão se quiser)")
+    return msgs
+
+
+def installed(repo: Path) -> bool:
+    settings_path = Path(repo) / ".claude" / SETTINGS_NAME
+    try:
+        data = _load(settings_path)
+    except InstallError:
+        return False
+    return strip(data) != data
