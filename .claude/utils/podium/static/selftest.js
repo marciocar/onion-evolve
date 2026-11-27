@@ -6,6 +6,22 @@
   const P = window.__podium, $ = id => document.getElementById(id), results = [];
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const check = (name, ok, detail) => results.push({name, ok: !!ok, detail});
+  // Só no laboratório (&escteste=1 no endereço): clica a opção recomendada da 1ª escalada e confere que
+  // a sessão recebeu a resposta. ENVIA de verdade, por isso nunca roda sem o parâmetro.
+  if (P.escteste) {
+    for (let i = 0; i < 25 && !document.querySelector(".esc .opt.rec"); i++) await sleep(200);
+    const rec = document.querySelector(".esc .opt.rec"), sid = rec && rec.dataset.esc;
+    if (rec) rec.click();
+    let c = null;
+    for (let i = 0; i < 40; i++) { await sleep(250); c = await (await fetch("/api/sessions/" + sid, {headers: {"X-Podium-Token": sessionStorage.getItem("podium-token") || ""}})).json(); if ((c.pending || {}).answered || c.state !== "waiting_question") break; }
+    check("clicar a opção recomendada responde a pergunta da sessão", !!rec && c && ((c.pending || {}).answered || c.state !== "waiting_question"), c && c.state);
+    check("a escalada some da tela inicial", !document.querySelector(`.esc [data-esc="${sid}"]`));
+  }
+  // a casa é a tela da Mestra (F10.4): sem sessão escolhida, confere a tela inicial e abre a 1ª faixa
+  for (let i = 0; i < 25 && !document.querySelector("#card .head"); i++) await sleep(200);
+  check("abre na tela da Mestra", !P.state().sel && !!document.querySelector("#card .head.home"));
+  const firstStrip = document.querySelector('#racklist .strip:not([data-id=""])');
+  if (!$("reply") && firstStrip) P.select(firstStrip.dataset.id);
   for (let i = 0; i < 50 && !$("reply"); i++) await sleep(200);
   if (!$("reply")) { $("live").textContent = "autoteste: o cartão não carregou"; return; }
 

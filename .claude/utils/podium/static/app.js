@@ -122,6 +122,7 @@ const waitsYou = s => WAIT.includes(s.state) && !s.parked && !watching(s) && !is
 let mestraView = {paused: false, escalations: [], history: [], sessions: {}};
 const mestraLive = () => [...sessions.values()].find(s => isMestra(s) && s.state !== "ended");
 function mestraBlock() {
+  if (query) return "";  // com busca ativa, a fila mostra só o que casa
   const m = mestraLive(), closed = !!ui.closed.mestra, paused = mestraView.paused;
   const head = `<h2 class="grp" data-grp="mestra" role="button" tabindex="0" aria-expanded="${!closed}"><span class="caret">${closed ? "▸" : "▾"}</span>Mestra${paused ? " · pausada" : ""}</h2>`;
   if (closed) return head;
@@ -245,6 +246,75 @@ function askBox(c) {
     <div class="row"><button type="button" class="btn red" data-act="allow">Aprovar</button><button type="button" class="btn" data-act="deny">Negar</button>
     ${c.readonly ? "" : '<button type="button" class="btn" data-act="denyi">Negar e instruir…</button>'}</div></div>`;
 }
+// --- tela inicial (RFC-0006 D12, F10.4): a Mestra é a casa ----------------------------------------
+const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() / 1000; };
+const DONE_ACTS = new Set(["reply", "answer", "park", "restart", "reopen", "create"]);
+function escBlock(e, inCard) {
+  const s = sessions.get(e.sid) || {};
+  const opts = (e.options || []).map((o, i) => `<button type="button" class="opt ${i === e.recommend ? "rec" : ""}" data-esc="${esc(e.sid)}" data-esc-i="${i}">
+      <b>${i + 1}. ${esc(o)}${i === e.recommend ? ' <span class="star">★ a Mestra recomenda</span>' : ""}</b></button>`).join("");
+  return `<div class="box ask esc"><h3>${inCard ? "A Mestra trouxe para você" : `<a href="#" data-open="${esc(e.sid)}">${esc(s.title || e.sid.slice(0, 8))}</a> · ${esc(kindLabel(s))} · ${ago(e.ts)}`}</h3>
+    <div class="qtext">${md(e.summary || "")}</div>
+    ${e.why ? `<p class="note"><b>Por quê:</b> ${esc(e.why)}</p>` : ""}
+    <div class="opts">${opts}<button type="button" class="opt" data-esc="${esc(e.sid)}" data-esc-i="other"><b>Outra resposta…</b><span>${inCard ? "Escreva na caixa abaixo e envie" : "Abre a sessão para você escrever"}</span></button></div></div>`;
+}
+function renderHome(el) {
+  const m = mestraLive(), all = [...sessions.values()].filter(s => !isMestra(s) && s.state !== "ended");
+  const escs = (mestraView.escalations || []).filter(e => sessions.has(e.sid) && sessions.get(e.sid).state !== "ended");
+  const escSids = new Set(escs.map(e => e.sid));
+  const yours = all.filter(s => needsYou(s) && !escSids.has(s.session_id)).sort((a, b) => (a.state_since || 0) - (b.state_since || 0));
+  const withHer = all.filter(withMestra);
+  const done = (mestraView.history || []).filter(r => r.ok && DONE_ACTS.has(r.action) && r.ts >= today0());
+  const mc = m && cards.get(m.session_id);
+  if (m && !mc) loadCard(m.session_id);
+  const state = !m ? "fechada" : mestraView.paused ? "pausada" : mestraView.active ? "cuidando" : "sem conseguir cuidar agora: os avisos vão direto para você";
+  const n = escs.length + yours.length;
+  el.innerHTML = `<div class="head home"><h2>Mestra</h2>
+      <span class="st ${n ? "" : "work"}">${all.length} ${all.length === 1 ? "sessão aberta" : "sessões abertas"} · ${n ? `${n} ${n === 1 ? "precisa" : "precisam"} de você` : "nada esperando você"}${withHer.length ? ` · ${withHer.length} com a Mestra` : ""}</span>
+      <span class="chip"><i>Mestra</i> ${esc(state)}</span>
+      ${m ? `<button type="button" class="btn" data-mestra="${mestraView.paused ? "resume" : "pause"}">${mestraView.paused ? "Retomar" : "Pausar"}</button>` : `<button type="button" class="btn pri" data-mestra="start">Iniciar a Mestra</button>`}</div>
+    <div class="grid">
+      <section class="homesec"><h3 class="sec">Precisam de você${n ? " · " + n : ""}</h3>
+        ${escs.map(e => escBlock(e, false)).join("")}
+        ${yours.map(s => `<button type="button" class="strip wait homeitem" data-id="${esc(s.session_id)}"><span class="k">${esc(kindLabel(s))}</span><span class="w">${ago(s.state_since)}</span>
+          <span class="t">${esc(s.title || "(sem título)")}</span><span class="s">${esc(plain(s.where) || "")}</span></button>`).join("")}
+        ${n ? "" : `<p class="note">Nada esperando você${m ? "." : ". Com a Mestra fechada, toda sessão que parar te avisa direto."}</p>`}
+      </section>
+      ${mc && mc.last_answer ? `<section class="homesec"><h3 class="sec">O que a Mestra disse · ${ago(mc.last_answer.ts)}</h3>
+        <div class="box answer md">${md(mc.last_answer.text)}</div></section>` : ""}
+      ${m ? `<section class="homesec"><div class="compose"><textarea id="mestramsg" placeholder="Fale com a Mestra: “o que precisa de mim?”, “hoje só abra PRs”, “diga para Liquidações seguir com a 1”"></textarea></div>
+        <div class="row"><button type="button" class="btn pri" data-mestra="say">Enviar à Mestra</button><a href="#" data-open="${esc(m.session_id)}" class="hint">abrir a conversa inteira</a></div></section>` : ""}
+      <section class="homesec"><details ${done.length && done.length <= 6 ? "open" : ""}><summary class="sec">Resolvi sozinha hoje · ${done.length}</summary>
+        ${done.length ? `<ul class="donelist">${done.map(r => `<li><span class="when">${new Date(r.ts * 1000).toTimeString().slice(0, 5)}</span> <a href="#" data-open="${esc(r.sid)}">${esc(r.title || "")}</a>: ${esc(r.detail || r.action)}</li>`).join("")}</ul>` : '<p class="note">Nada ainda hoje.</p>'}
+      </details></section>
+    </div>`;
+}
+function mestraMark(c) {
+  const m = (mestraView.sessions || {})[c.session_id] || {}, e = (mestraView.escalations || []).find(x => x.sid === c.session_id);
+  return (m.blocked ? `<p class="warn">Fora da Mestra: ${esc(m.blocked.reason)}. Ela volta a cuidar desta sessão quando você responder.</p>` : "")
+    + (m.last ? `<p class="note mestra-said">↳ <b>Mestra respondeu</b> ${ago(m.last.ts)}: ${esc(m.last.text)}</p>` : "")
+    + (e ? escBlock(e, true) : "");
+}
+async function pickEscalation(sid, which) {
+  const e = (mestraView.escalations || []).find(x => x.sid === sid);
+  if (!e) return;
+  if (which === "other") { select(sid); return; }
+  const text = e.options[+which];
+  try {
+    const c = await api("/api/sessions/" + encodeURIComponent(sid));
+    const qs = (((c.pending || {}).tool_input) || {}).questions || [];
+    const labels = qs.length === 1 ? (qs[0].options || []).map(o => o.label) : [];
+    // a Mestra às vezes escreve a opção com a descrição ("Azul (o padrão…)"): casa pelo começo do texto
+    const norm = x => String(x || "").trim().toLowerCase();
+    let i = labels.findIndex(l => norm(l) === norm(text));
+    if (i < 0) i = labels.findIndex(l => norm(text).startsWith(norm(l) + " ") || norm(text).startsWith(norm(l) + "("));
+    if (c.state === "waiting_question" && i >= 0) await api(`/api/sessions/${encodeURIComponent(sid)}/answer`, {method: "POST", body: JSON.stringify({option: i})});
+    else await api(`/api/sessions/${encodeURIComponent(sid)}/reply`, {method: "POST", body: JSON.stringify({text})});
+    mestraView.escalations = (mestraView.escalations || []).filter(x => x.sid !== sid);
+    notice(`Enviado a ${(sessions.get(sid) || {}).title || "sessão"}: ${text}`);
+    renderRack(); renderCard();
+  } catch (err) { notice(err.message); }
+}
 function chips(c) {
   const wl = c.worklog || {}, g = c.git || {}, out = [];
   if (wl.clickup) out.push(`<a class="chip" href="${esc(safeUrl(wl.clickup.url))}" target="_blank" rel="noopener noreferrer"><i>ClickUp</i> ${esc(wl.clickup.id)}</a>`);
@@ -298,7 +368,7 @@ function renderCard() {
   renders++;
   if (snapshotOnly) $("live").textContent = "retrato · " + renders + " desenhos";
   const el = $("card");
-  if (!sel) { el.innerHTML = `<div class="empty">${sessions.size ? "Escolha uma sessão na fila." : "Nenhuma sessão ainda. Use <b>Nova sessão</b> ou abra uma sessão do Claude Code neste repositório."}</div>`; return; }
+  if (!sel) { renderHome(el); return; }
   const c = cards.get(sel), s = sessions.get(sel);
   if (!c) { el.innerHTML = `<div class="empty">Carregando ${esc((s || {}).title || "")}…</div>`; return; }
   const w = WAIT.includes(c.state), where = c.where || {};
@@ -342,6 +412,7 @@ function renderCard() {
       ${answer ? `<div class="box answer"><h3>${working ? "Resposta parcial (a sessão segue trabalhando)" : "Resposta"}</h3>
         ${earlierTexts(c, sending).map(t => `<div class="md earlier">${md(t.text)}</div>`).join("")}
         <div class="md final">${md(answer)}</div></div>` : ""}
+      ${isMestra(c) ? "" : mestraMark(c)}
       ${askBox(c)}
     </div>
     <div class="bar">${bar(c)}</div>`;
@@ -708,11 +779,18 @@ document.addEventListener("click", async e => {
   if (e.target.closest("#back")) { document.body.classList.remove("open"); if (newFormOpen) { newFormOpen = false; renderCard(); } return; }
   const a = e.target.closest("[data-ac]"); if (a) { acAccept(+a.dataset.ac); return; }
   const cp = e.target.closest("[data-copy]"); if (cp) { copyFrom(cp); return; }
+  const eo = e.target.closest("[data-esc]"); if (eo) { eo.disabled = true; await pickEscalation(eo.dataset.esc, eo.dataset.escI); return; }
+  const op = e.target.closest("[data-open]"); if (op) { e.preventDefault(); select(op.dataset.open); return; }
   const mb = e.target.closest("[data-mestra]");
   if (mb) {
     const what = mb.dataset.mestra; mb.disabled = true;
     try {
-      if (what === "start") { await api("/api/mestra/start", {method: "POST", body: "{}"}); notice("Abrindo a Mestra: ela começa olhando a fila."); }
+      if (what === "say") {
+        const box = $("mestramsg"), text = (box && box.value.trim()) || "", m = mestraLive();
+        if (!text || !m) { if (box) box.focus(); return; }
+        await api(`/api/sessions/${encodeURIComponent(m.session_id)}/reply`, {method: "POST", body: JSON.stringify({text})});
+        box.value = ""; notice("Enviado à Mestra.");
+      } else if (what === "start") { await api("/api/mestra/start", {method: "POST", body: "{}"}); notice("Abrindo a Mestra: ela começa olhando a fila."); }
       else { mestraView = await api("/api/mestra", {method: "POST", body: JSON.stringify({paused: what === "pause"})}); renderRack(); }
     } catch (err) { notice(err.message); } finally { mb.disabled = false; }
     return;
@@ -737,6 +815,9 @@ document.addEventListener("paste", e => {
 document.addEventListener("keydown", e => {
   const gr = e.target.closest && e.target.closest("[data-grp]");
   if (gr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); gr.click(); }
+});
+document.addEventListener("keydown", e => {
+  if (e.target.id === "mestramsg" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); document.querySelector('[data-mestra="say"]')?.click(); }
 });
 document.addEventListener("dragover", e => { if (e.target.id === "reply") e.preventDefault(); });
 document.addEventListener("drop", e => {
@@ -765,6 +846,7 @@ document.addEventListener("keydown", e => {
   }
   if (e.target.id === "quicktext" && e.key === "Escape") { quickEdit = false; renderCard(); }
 });
+$("homebtn").addEventListener("click", () => { sel = null; newFormOpen = false; document.body.classList.remove("open"); renderRack(); renderCard(); });
 $("newbtn").addEventListener("click", () => {
   sel = null; newFormOpen = false; document.body.classList.add("open"); renderRack(); newFormOpen = true;
   $("card").innerHTML = `<div class="head"><button type="button" class="btn back" id="back">← Sessões</button><h2>Nova sessão</h2></div>
@@ -831,7 +913,7 @@ function applySnapshot(snap) {
   $("repo").textContent = "· " + snap.repo;
   if (sel && !sessions.has(sel)) sel = null;
   if (wanted && sessions.has(wanted)) { sel = wanted; wanted = null; }
-  if (!sel && !newFormOpen && window.innerWidth > 760) { const q = groups().wait; if (q.length) sel = q[0].session_id; }
+  // A casa é a tela da Mestra (D12): ao abrir, nenhuma sessão vem selecionada.
   renderRack(); renderCard(); if (sel) loadCard(sel);
 }
 function connect() {
@@ -857,9 +939,10 @@ function connect() {
     if (s.session_id === sel && s.state === "waiting_reply" && prev && prev.state !== "waiting_reply") histCache.delete(s.session_id);
     if (pendingSlot && s.slot === pendingSlot && s.state !== "ended") { pendingSlot = null; select(s.session_id); return; }
     renderRack();
+    if (!sel && isMestra(s)) loadCard(s.session_id);  // a tela inicial mostra a última resposta dela
     if (s.session_id === sel) loadCard(sel);
   });
-  es.addEventListener("mestra", ev => { mestraView = JSON.parse(ev.data).mestra || mestraView; checkNeeds(); renderRack(); });
+  es.addEventListener("mestra", ev => { mestraView = JSON.parse(ev.data).mestra || mestraView; checkNeeds(); renderRack(); renderCard(); });
   es.addEventListener("health", ev => {
     const d = JSON.parse(ev.data); renderHealth(d.health);
     if (d.mem) { memBySid = d.mem; renderRack(); const chip = $("memchip"); if (chip && sel) chip.outerHTML = memChip(sel); }
@@ -890,7 +973,7 @@ const releasePointer = () => { if (!pointerHeld) return; pointerHeld = false; if
 document.addEventListener("pointerup", releasePointer, true);
 document.addEventListener("pointercancel", releasePointer, true);
 if (/(?:^#|&)autoteste=1/.test(autotesteHash)) {
-  window.__podium = {renderCard, renderRack, applySnapshot, select, onAction, keyIntent, actionable, fitForSend, attachments, sessions, state: () => ({sel, newFormOpen, pointerHeld, renders, faviconN})};
+  window.__podium = {escteste: /(?:^#|&)escteste=1/.test(autotesteHash), renderCard, renderRack, applySnapshot, select, onAction, keyIntent, actionable, fitForSend, attachments, sessions, state: () => ({sel, newFormOpen, pointerHeld, renders, faviconN})};
   const sc = document.createElement("script"); sc.src = "/static/selftest.js"; document.body.appendChild(sc);
 }
 document.addEventListener("toggle", e => {

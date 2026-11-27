@@ -394,6 +394,13 @@ class App:
         with self.lock:
             cards = dict(self.cards)
         self.waker.observe(cards, now)
+        # escalada de sessão que já andou (o maestro respondeu pelo terminal, ou ela encerrou) se fecha sozinha
+        stale = [e["sid"] for e in self.mestra.escalations()
+                 if (cards.get(e["sid"]) or {}).get("state") not in wakemod.WAITING]
+        for sid in stale:
+            self.mestra.resolve(sid)
+        if stale:
+            self.publish_mestra()
         m = self.waker.mestra_card(cards)
         touched = (self.mestra.data.get("sessions", {}).get(m["session_id"], {}) or {}).get("touched") if m else None
         sids = self.waker.due(cards, self.mestra.paused, touched, now)

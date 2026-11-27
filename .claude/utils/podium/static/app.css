@@ -195,3 +195,17 @@ details.hist summary{cursor:pointer;color:var(--mute);font-size:14px}
 .mestra-off,.mestra-ctl{margin:4px 0 10px}
 .mestra-off .note{margin:6px 0 0}
 .mestra-tag{border-style:solid;color:var(--ok);border-color:var(--ok)}
+.head.home h2{flex-basis:auto}
+.homesec{grid-column:1/-1}
+h3.sec,summary.sec{font-weight:600;font-size:13px;color:var(--mute);margin:4px 0 8px;cursor:default}
+summary.sec{cursor:pointer}
+.homesec .esc{margin-bottom:10px}
+.esc .opt.rec{border:2px solid var(--ok)}
+.esc .star{color:var(--ok);font-weight:500;font-size:13px;margin-left:6px}
+.esc h3 a{color:inherit}
+.homeitem{width:100%;margin-bottom:8px}
+.donelist{margin:0;padding-left:18px;font-size:14px}
+.donelist li{padding:3px 0}
+.donelist .when{color:var(--mute);font-variant-numeric:tabular-nums}
+.mestra-said{border-left:3px solid var(--ok);padding-left:10px}
+#mestramsg{width:100%;min-height:64px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px 12px;font-size:16px;resize:vertical}
