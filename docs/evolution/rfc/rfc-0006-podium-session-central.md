@@ -317,3 +317,32 @@ Decisões do start (2026-11-26), em sequência às do §4:
   um "enviar mesmo assim" explícito.
 - **Falsa sensação de controle.** Uma sessão aberta fora do Pódio não pode ser respondida por ele, e
   isso precisa estar evidente na página, não escondido.
+
+## 15. A Mestra: a sessão que orquestra as outras (2026-11-27)
+
+O pedido original do maestro era uma central que **orquestrasse** as sessões, não só as mostrasse.
+O Pódio entregou a visão (fila, cartão, resposta pela página). A Mestra é a parte que falta: uma
+sessão do Claude Code cujo trabalho é cuidar das outras. O desenho saiu de seis rodadas de perguntas
+com o maestro; cada decisão abaixo é dele.
+
+### 15.1 Decisões
+
+| Id | Decisão | Porquê |
+|---|---|---|
+| D11 | **A Mestra é uma sessão do Claude Code aberta pelo Pódio**, com o mesmo modelo das outras e o papel no prompt de sistema (`--append-system-prompt-file`, repassado a cada reabertura). | O papel sobrevive à compactação; julgar rotina e montar lote é onde um julgamento ruim custa mais. |
+| D12 | **Ela é a tela inicial do Pódio**: resumo, "Precisam de você" com as opções da sessão e a recomendação dela, "Resolvi sozinha (N)" e o botão de pausa. As sessões ficam a um clique. | O maestro fala com uma só e decide ali mesmo. |
+| D13 | **Gerente da rotina.** Sozinha: mandar seguir o plano aprovado, pedir checagens (testes, tsc, lint, pre-pr, validate-task), abrir PR, lembrar padrões da casa. Com recomendação ao maestro: produto, escolha entre caminhos, merge, deploy, produção, permissões. | Economiza o tempo do maestro sem tirar dele o que tem risco. |
+| D14 | **Ela filtra os avisos.** Quando uma sessão para, a Mestra olha primeiro; o maestro só é avisado do que ela escala. Se ela estiver pausada, caída ou parada por alguns minutos, os avisos voltam direto ao maestro. | Menos interrupção, sem sessão esquecida por falha dela. |
+| D15 | **As regras dela valem no servidor, não na palavra dela.** Toda mensagem sai assinada "[Mestra]"; ela nunca aprova permissão, nunca encerra nem interrompe; 15 min longe de sessão em que o maestro mexeu; insistência (mesma pergunta 2 vezes sem progresso, ou 8 mensagens por hora para a mesma sessão) devolve a sessão ao maestro até ele responder; pausa a qualquer momento. | Mecanismo, não memória (doutrina da batuta). A assinatura impede que uma frase dela seja lida como ordem do maestro. |
+| D16 | **Esteira de merge por lote aprovado.** Ela monta o lote (PRs prontos, ordem, base, commit exato, checks verdes); o maestro aprova uma vez; o **Pódio** faz cada merge preso ao commit aprovado (`--match-head-commit`), a sessão acompanha a pipeline e faz as finalizações (task, aviso a quem pediu, limpeza da worktree e da branch, `/meta:diary`, encerrar a sessão), e a Mestra puxa o próximo. Qualquer falha (pipeline, conflito, check vermelho) para a esteira inteira e chama o maestro. Commit mudado depois da aprovação tira o PR do lote. | Merge no master é deploy em produção. A guarda de merge do granaai continua vetando merge digitado por sessão; o merge sai de um ato aprovado pelo maestro, não de um caminho por fora da guarda. |
+| D17 | **Trabalho novo por proposta**: ela sugere tasks do ClickUp (atribuídas ao maestro, em "to do") e a ordem; aprovada, abre a sessão com o `/engineer:start`. | O maestro segue dono da prioridade. |
+| D18 | **Uma Mestra por dia, com passagem.** Fecha o dia às 20h com a nota de passagem; a do dia seguinte começa por ela e dá o "bom dia" na primeira abertura. | Contexto sempre leve, e a nota vira histórico. |
+| D19 | **Carga pela saúde da máquina**: com a máquina apertada, ela segura o próximo passo pesado de uma sessão até aliviar. | O travamento do WSL de 2026-11-27 veio de quatro suítes de teste ao mesmo tempo. |
+
+### 15.2 Fases
+
+| Fase | Entrega | Pronto quando |
+|---|---|---|
+| 10 | Mestra básica: `podium ctl`, a sessão e o papel, acordar e filtrar avisos, tela inicial e registro. | O maestro passa uma manhã falando só com a Mestra, e ela resolve sozinha a rotina sem pisar no que é dele. |
+| 11 | Esteira de merge. | Um lote aprovado entra em produção do começo ao fim sem o maestro tocar em nada, e uma falha para a esteira. |
+| 12 | Propostas do ClickUp, bom dia, fechamento às 20h, carga pela saúde da máquina. | Um dia começa e termina pela Mestra. |
