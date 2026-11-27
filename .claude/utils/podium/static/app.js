@@ -156,20 +156,37 @@ function group(key, title, list, empty) {
   return `<h2 class="grp" data-grp="${key}" role="button" tabindex="0" aria-expanded="${!closed}"><span class="caret">${closed ? "▸" : "▾"}</span>${title} · ${list.length}</h2>
     ${closed ? "" : (list.map(strip).join("") || `<p class="note">${empty}</p>`)}`;
 }
+// Busca: título, branch, task do ClickUp e etiqueta (o campo fica no cabeçalho fixo, fora do redesenho).
+let query = "";
+const matches = s => !query || [s.title, s.branch, s.clickup, kindLabel(s), s.slot].join(" ").toLowerCase().includes(query);
+function waitGroup(list) {
+  if (!ui.groupKind) return group("wait", "Esperando você", list, query ? "Nada na busca." : "Ninguém esperando.");
+  // Agrupado pela etiqueta: quem precisa de ação primeiro; dentro, a espera mais antiga primeiro.
+  const closed = !!ui.closed.wait, buckets = new Map();
+  for (const s of list) { const k = kindLabel(s); if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(s); }
+  const passive = s => s.state === "waiting_reply" && s.wait_kind && PASSIVE.has(s.wait_kind.key);
+  const order = [...buckets.entries()].sort((a, b) => passive(a[1][0]) - passive(b[1][0]) || (a[1][0].state_since || 0) - (b[1][0].state_since || 0));
+  return `<h2 class="grp" data-grp="wait" role="button" tabindex="0" aria-expanded="${!closed}"><span class="caret">${closed ? "▸" : "▾"}</span>Esperando você · ${list.length}</h2>
+    ${closed ? "" : order.map(([k, l]) => `<h3 class="sub">${esc(k)} · ${l.length}</h3>${l.map(strip).join("")}`).join("") || `<p class="note">${query ? "Nada na busca." : "Ninguém esperando."}</p>`}`;
+}
 function renderRack() {
-  const g = groups();
+  const g = groups(), f = l => l.filter(matches);
   document.body.classList.toggle("rack-min", !!ui.rackMin);
+  document.body.classList.toggle("compact", !!ui.compact);
+  document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", !!ui[b.dataset.view === "group" ? "groupKind" : "compact"]));
+  $("rackmin").textContent = ui.rackMin ? "»" : "«";
+  $("rackmin").title = ui.rackMin ? "Mostrar as sessões" : "Recolher a coluna";
   if (ui.rackMin) {
-    $("rack").innerHTML = `<button type="button" class="rackbtn" data-rack="open" title="Mostrar as sessões">»</button>
-      <div class="minicount hot" title="Esperando você">${g.wait.length}</div><div class="minicount" title="Trabalhando">${g.work.length}</div>`;
+    $("racklist").innerHTML = `<div class="minicount hot" title="Esperando você">${g.wait.length}</div><div class="minicount" title="Trabalhando">${g.work.length}</div>`;
   } else {
-    $("rack").innerHTML = `<div class="rackhead">${sessions.size ? "" : '<span class="note">Nenhuma sessão ainda.</span>'}<button type="button" class="rackbtn" data-rack="close" title="Recolher a coluna">«</button></div>` +
-      group("wait", "Esperando você", g.wait, "Ninguém esperando.") +
-      group("work", "Trabalhando", g.work, "Nenhuma trabalhando.") +
-      group("parked", "Estacionadas", g.parked) +
-      group("ended", "Encerradas", g.ended) +
-      `<p class="note">Enter envia · Shift+Enter quebra a linha · Ctrl+Shift+Enter envia e vai para a próxima · Alt+↓ próxima · / lista os comandos</p>`;
+    $("racklist").innerHTML = (sessions.size ? "" : '<p class="note">Nenhuma sessão ainda.</p>') +
+      waitGroup(f(g.wait)) +
+      group("work", "Trabalhando", f(g.work), query ? "" : "Nenhuma trabalhando.") +
+      group("parked", "Estacionadas", f(g.parked)) +
+      group("ended", "Encerradas", f(g.ended)) +
+      `<p class="note">Enter envia · Shift+Enter quebra a linha · Ctrl+Shift+Enter envia e vai para a próxima · Alt+↓ próxima · J/K descem e sobem na fila · / lista os comandos</p>`;
   }
+  updateFavicon(actionable().length);
   $("nq").textContent = g.wait.length;
   $("nw").textContent = g.work.length;
   if (!blinkTimer) document.title = titleBase();
@@ -398,6 +415,25 @@ function nextInQueue(after, sent = true) {
   if (q.length) select(q[0].session_id);
   else notice(sent ? "Enviado. Ninguém mais esperando uma ação sua." : "Ninguém mais esperando uma ação sua.");
 }
+$("q").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); renderRack(); });
+$("q").addEventListener("keydown", e => { if (e.key === "Escape") { e.target.value = ""; query = ""; renderRack(); e.target.blur(); } });
+// Ícone da aba com quantas sessões esperam uma ação sua (visível mesmo entre dezenas de abas).
+let faviconN = -1;
+function updateFavicon(n) {
+  if (n === faviconN) return;
+  faviconN = n;
+  try {
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const x = c.getContext("2d");
+    x.fillStyle = "#16191c"; x.beginPath(); x.roundRect(4, 4, 56, 56, 12); x.fill();
+    x.fillStyle = "#eef1f3"; x.font = "bold 34px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("P", 32, 34);
+    if (n > 0) {
+      x.fillStyle = "#e8251a"; x.beginPath(); x.arc(44, 20, 18, 0, Math.PI * 2); x.fill();
+      x.fillStyle = "#fff"; x.font = "bold 24px sans-serif"; x.fillText(n > 9 ? "9+" : String(n), 44, 21);
+    }
+    $("favicon").href = c.toDataURL("image/png");
+  } catch (e) { /* sem canvas: fica o ícone padrão */ }
+}
 function nextCount() {
   const n = actionable().filter(s => s.session_id !== sel).length;
   return n ? ` <span class="nc">${n}</span>` : "";
@@ -569,7 +605,8 @@ document.addEventListener("click", e => {
   const a = e.target.closest("[data-ac]"); if (a) { acAccept(+a.dataset.ac); return; }
   const cp = e.target.closest("[data-copy]"); if (cp) { copyFrom(cp); return; }
   const gr = e.target.closest("[data-grp]"); if (gr) { ui.closed[gr.dataset.grp] = !ui.closed[gr.dataset.grp]; saveUi(); renderRack(); return; }
-  const rk = e.target.closest("[data-rack]"); if (rk) { ui.rackMin = rk.dataset.rack === "close"; saveUi(); renderRack(); return; }
+  if (e.target.closest("#rackmin")) { ui.rackMin = !ui.rackMin; saveUi(); renderRack(); return; }
+  const vw = e.target.closest("[data-view]"); if (vw) { const k = vw.dataset.view === "group" ? "groupKind" : "compact"; ui[k] = !ui[k]; saveUi(); renderRack(); return; }
   const rt = e.target.closest("[data-retry]"); if (rt) { $("card").innerHTML = '<div class="empty">Carregando…</div>'; loadCard(rt.dataset.retry); return; }
   const rm = e.target.closest("[data-rm]"); if (rm) { const l = attachments.get(sel) || []; const [x] = l.splice(+rm.dataset.rm, 1); if (x) URL.revokeObjectURL(x.url); renderCard(); return; }
   const o = e.target.closest("[data-opt]"); if (o) { onAction("opt", o); return; }
@@ -601,6 +638,14 @@ document.addEventListener("keydown", e => {
   }
   if (e.target === box) { const k = keyIntent(e, false); if (k === "send" || k === "sendnext") { e.preventDefault(); onAction(k); return; } }
   if (e.altKey && e.key === "ArrowDown") { e.preventDefault(); nextInQueue(sel, false); }
+  const typing = e.target.closest && e.target.closest("input, textarea, [contenteditable]");
+  if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "j" || e.key === "k")) {
+    const strips = [...document.querySelectorAll("#racklist .strip")];
+    if (!strips.length) return;
+    const i = strips.findIndex(x => x.dataset.id === sel);
+    const n = i < 0 ? 0 : Math.max(0, Math.min(strips.length - 1, i + (e.key === "j" ? 1 : -1)));
+    e.preventDefault(); select(strips[n].dataset.id); strips[n].scrollIntoView({block: "nearest"});
+  }
   if (e.target.id === "quicktext" && e.key === "Escape") { quickEdit = false; renderCard(); }
 });
 $("newbtn").addEventListener("click", () => {
@@ -710,7 +755,7 @@ const releasePointer = () => { if (!pointerHeld) return; pointerHeld = false; if
 document.addEventListener("pointerup", releasePointer, true);
 document.addEventListener("pointercancel", releasePointer, true);
 if (/(?:^#|&)autoteste=1/.test(autotesteHash)) {
-  window.__podium = {renderCard, applySnapshot, select, onAction, keyIntent, actionable, state: () => ({sel, newFormOpen, pointerHeld, renders})};
+  window.__podium = {renderCard, renderRack, applySnapshot, select, onAction, keyIntent, actionable, state: () => ({sel, newFormOpen, pointerHeld, renders, faviconN})};
   const sc = document.createElement("script"); sc.src = "/static/selftest.js"; document.body.appendChild(sc);
 }
 document.addEventListener("toggle", e => {

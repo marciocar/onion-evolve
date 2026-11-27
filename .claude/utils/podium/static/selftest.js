@@ -50,15 +50,41 @@
   h.click();
   check("recolher um grupo esconde as faixas dele", document.querySelectorAll("#rack .strip").length < before5 || before5 === 0);
   document.querySelector('[data-grp="wait"]').click();
-  document.querySelector('[data-rack="close"]').click();
+  $("rackmin").click();
   check("recolher a coluna deixa só os contadores", document.body.classList.contains("rack-min") && !document.querySelector("#rack .strip"));
-  document.querySelector('[data-rack="open"]').click();
+  $("rackmin").click();
   check("expandir a coluna volta as faixas", !document.body.classList.contains("rack-min"));
   const list = P.actionable();
   const passive = list.filter(s => s.wait_kind && ["deploy", "none"].includes(s.wait_kind.key));
   const sorted = list.every((s, i) => i === 0 || (list[i - 1].state_since || 0) <= (s.state_since || 0));
   check("Próxima ignora Acompanhando e Sem pendência", passive.length === 0);
   check("Próxima vai da espera mais antiga para a mais nova", sorted);
+
+  // 4c) busca, agrupar pela etiqueta, compacto, ícone da aba e J/K
+  const all = document.querySelectorAll("#racklist .strip").length;
+  const q = $("q"); q.value = "zzzz-nada-casa"; q.dispatchEvent(new Event("input"));
+  check("busca sem resultado esvazia a fila", document.querySelectorAll("#racklist .strip").length === 0);
+  const first = P.actionable()[0];
+  if (first) { q.value = (first.title || "").slice(0, 8); q.dispatchEvent(new Event("input"));
+    check("busca pelo título acha a sessão", !!document.querySelector(`#racklist .strip[data-id="${first.session_id}"]`)); }
+  q.value = ""; q.dispatchEvent(new Event("input"));
+  check("limpar a busca volta tudo", document.querySelectorAll("#racklist .strip").length === all);
+  document.querySelector('[data-view="group"]').click();
+  check("agrupar pela etiqueta cria subgrupos", document.querySelectorAll("#racklist h3.sub").length > 0 || P.actionable().length === 0);
+  document.querySelector('[data-view="group"]').click();
+  document.querySelector('[data-view="compact"]').click();
+  const s1 = document.querySelector("#racklist .strip .s");
+  check("compacto esconde o resumo", document.body.classList.contains("compact") && (!s1 || getComputedStyle(s1).display === "none"));
+  document.querySelector('[data-view="compact"]').click();
+  check("ícone da aba mostra a contagem", P.state().faviconN === P.actionable().length && $("favicon").href.startsWith("data:image/png"));
+  const strips = [...document.querySelectorAll("#racklist .strip")];
+  if (strips.length > 1) {
+    P.select(strips[0].dataset.id); document.activeElement.blur && document.activeElement.blur();
+    document.dispatchEvent(new KeyboardEvent("keydown", {key: "j", bubbles: true}));
+    check("J desce para a próxima faixa", P.state().sel === strips[1].dataset.id);
+    document.dispatchEvent(new KeyboardEvent("keydown", {key: "k", bubbles: true}));
+    check("K sobe", P.state().sel === strips[0].dataset.id);
+  }
 
   // 5) teclas
   const k = (key, o = {}) => P.keyIntent({key, ctrlKey: false, metaKey: false, shiftKey: false, isComposing: false, ...o}, !!o.ac);

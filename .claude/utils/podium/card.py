@@ -92,6 +92,7 @@ def summary(card: dict) -> dict:
                                       "last_event_ts", "parked")} | {
         "pending_kind": (card.get("pending") or {}).get("kind"),
         "wait_kind": card.get("wait_kind"),
+        "clickup": ((card.get("worklog") or {}).get("clickup") or {}).get("id"),
         "background": card.get("background") or [],
         "where": _clip(where, 240),
         "branch": (card.get("git") or {}).get("branch"),
