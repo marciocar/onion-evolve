@@ -194,3 +194,4 @@ details.hist summary{cursor:pointer;color:var(--mute);font-size:14px}
 @media (max-width:760px){.desk{display:block}.rack{border:0;padding-right:max(3vw,16px);height:100%}.card{display:none;padding-left:max(3vw,16px);height:100%}body.open .rack{display:none}body.open .card{display:flex}.back{display:inline-flex}.grid{grid-template-columns:minmax(0,1fr)}.hint{display:none}}
 .mestra-off,.mestra-ctl{margin:4px 0 10px}
 .mestra-off .note{margin:6px 0 0}
+.mestra-tag{border-style:solid;color:var(--ok);border-color:var(--ok)}

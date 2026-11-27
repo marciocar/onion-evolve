@@ -163,11 +163,11 @@ function kindLabel(s) {
   return s.state === "waiting_reply" && s.wait_kind ? s.wait_kind.label : (KIND[s.state] || s.state);
 }
 function strip(s) {
-  const w = waitsYou(s), act = activity(s), bg = bgLine(s.background);
+  const w = needsYou(s), act = activity(s), bg = bgLine(s.background);
   return `<button type="button" class="strip ${w ? "wait" : ""} ${s.session_id === sel ? "sel" : ""}" data-id="${esc(s.session_id)}">
     <span class="k ${w ? "" : "work"} kind-${esc((s.wait_kind || {}).key || "")}">${esc(kindLabel(s))}</span>
     <span class="w">${memBadge(s.session_id)}${s.state === "ended" ? "" : ago(s.state_since)}</span>
-    <span class="t">${esc(s.title || "(sem título)")}${s.readonly ? '<span class="ro">só leitura</span>' : ""}</span>
+    <span class="t">${esc(s.title || "(sem título)")}${s.readonly ? '<span class="ro">só leitura</span>' : ""}${withMestra(s) ? '<span class="ro mestra-tag">com a Mestra</span>' : escalated(s.session_id) ? '<span class="ro mestra-tag">Mestra recomenda</span>' : ""}</span>
     <span class="s ${act.startsWith("Pode") ? "stale" : ""}">${esc(act || plain(s.where) || s.branch || "")}</span>
     ${bg ? `<span class="bg">${esc(bg)}</span>` : ""}</button>`;
 }
@@ -214,7 +214,7 @@ function renderRack() {
       `<p class="note">Enter envia · Shift+Enter quebra a linha · Ctrl+Shift+Enter envia e vai para a próxima · Alt+↓ próxima · J/K descem e sobem na fila · / lista os comandos</p>`;
   }
   updateFavicon(actionable().length);
-  $("nq").textContent = g.wait.length;
+  $("nq").textContent = g.wait.filter(needsYou).length;
   $("nw").textContent = g.work.length;
   if (!blinkTimer) document.title = titleBase();
 }
@@ -488,7 +488,24 @@ async function sendText(c, text, fromBox) {
 // "Acompanhando"/"Aguardando deploy" (a sessão segue sozinha), "Sem pendência" e estacionadas.
 const PASSIVE = new Set(["deploy", "none"]);
 function actionable() {
-  return groups().wait.filter(s => !(s.state === "waiting_reply" && s.wait_kind && PASSIVE.has(s.wait_kind.key)));
+  return groups().wait.filter(s => !(s.state === "waiting_reply" && s.wait_kind && PASSIVE.has(s.wait_kind.key)) && needsYou(s));
+}
+// Com a Mestra cuidando (D14), uma sessão que parou é dela primeiro. Vira SUA quando: é pedido de permissão,
+// ela escalou, a sessão saiu da mão dela, ela está fechada/pausada/presa, ou passou o prazo sem ela agir.
+const escalated = sid => (mestraView.escalations || []).some(e => e.sid === sid);
+function withMestra(s) {
+  if (!waitsYou(s) || !mestraView.active || s.state === "waiting_permission" || escalated(s.session_id)) return false;
+  const m = (mestraView.sessions || {})[s.session_id] || {};
+  if (m.blocked || m.hands_off_min) return false;
+  const acted = m.last && m.last.ts >= (s.state_since || 0);
+  return acted || Date.now() / 1000 - (s.state_since || 0) < (mestraView.grace_s || 300);
+}
+const needsYou = s => waitsYou(s) && !withMestra(s);
+let needSet = null;
+function checkNeeds() {
+  const now = new Set([...sessions.values()].filter(needsYou).map(s => s.session_id));
+  if (needSet) for (const sid of now) if (!needSet.has(sid)) notifyEnter(sessions.get(sid));
+  needSet = now;
 }
 function nextInQueue(after, sent = true) {
   const q = actionable().filter(s => s.session_id !== after);
@@ -564,7 +581,7 @@ function startBlink() {
   blinkTimer = setInterval(() => { on = !on; document.title = (on ? "● " : "") + titleBase(); }, 1000);
 }
 function stopBlink() { if (blinkTimer) { clearInterval(blinkTimer); blinkTimer = null; } document.title = titleBase(); }
-function titleBase() { const n = groups().wait.length; return (n ? `(${n}) ` : "") + "Pódio" + ($("repo").textContent ? " " + $("repo").textContent : ""); }
+function titleBase() { const n = actionable().length; return (n ? `(${n}) ` : "") + "Pódio" + ($("repo").textContent ? " " + $("repo").textContent : ""); }
 function renderNotifyBtn() {
   const b = $("notifybtn"); if (!b) return;
   if (!("Notification" in window)) { b.hidden = true; return; }
@@ -810,6 +827,7 @@ function applySnapshot(snap) {
   if (snap.mestra) mestraView = snap.mestra;
   renderHealth(snap.health);
   sessions.clear(); for (const s of snap.sessions) sessions.set(s.session_id, s);
+  checkNeeds();
   $("repo").textContent = "· " + snap.repo;
   if (sel && !sessions.has(sel)) sel = null;
   if (wanted && sessions.has(wanted)) { sel = wanted; wanted = null; }
@@ -835,14 +853,13 @@ function connect() {
   es.addEventListener("session", ev => {
     const msg = JSON.parse(ev.data); checkBuild(msg.build);
     const s = msg.session, prev = sessions.get(s.session_id); sessions.set(s.session_id, s);
-    const nowWaiting = waitsYou(s), wasWaiting = prev && waitsYou(prev);
-    if (nowWaiting && !wasWaiting) notifyEnter(s);
+    checkNeeds();
     if (s.session_id === sel && s.state === "waiting_reply" && prev && prev.state !== "waiting_reply") histCache.delete(s.session_id);
     if (pendingSlot && s.slot === pendingSlot && s.state !== "ended") { pendingSlot = null; select(s.session_id); return; }
     renderRack();
     if (s.session_id === sel) loadCard(sel);
   });
-  es.addEventListener("mestra", ev => { mestraView = JSON.parse(ev.data).mestra || mestraView; renderRack(); });
+  es.addEventListener("mestra", ev => { mestraView = JSON.parse(ev.data).mestra || mestraView; checkNeeds(); renderRack(); });
   es.addEventListener("health", ev => {
     const d = JSON.parse(ev.data); renderHealth(d.health);
     if (d.mem) { memBySid = d.mem; renderRack(); const chip = $("memchip"); if (chip && sel) chip.outerHTML = memChip(sel); }
@@ -890,6 +907,6 @@ document.addEventListener("toggle", e => {
     else { const keep = $("card").scrollTop; renderCard(); $("card").scrollTop = keep; }
   } else histOpen.delete(sid);
 }, true);
-setInterval(() => { renderRack(); if (sel && cards.get(sel) && document.activeElement?.id !== "reply") renderCard(); }, 30000);
+setInterval(() => { checkNeeds(); renderRack(); if (sel && cards.get(sel) && document.activeElement?.id !== "reply") renderCard(); }, 30000);
 connect();
 }

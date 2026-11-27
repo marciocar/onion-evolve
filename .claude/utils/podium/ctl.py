@@ -259,8 +259,12 @@ def run(argv: list[str], repo: Path) -> int:
                 print(fmt_card(c.call("GET", base), mstat))
             elif a.cmd == "history":
                 h = c.call("GET", base + "/history")
-                for t in h.get("turns", [])[-8:]:
-                    print(f"• {_clip((t.get('prompt') or {}).get('text'), 200)}\n  → {_clip((t.get('answer') or {}).get('text'), 400)}")
+                turns = h.get("turns", [])[-8:]
+                if not turns:
+                    print("Sem turnos anteriores.")
+                for t in turns:  # o histórico traz texto puro (medido pela Mestra no laboratório: quebrava aqui)
+                    when = time.strftime("%H:%M", time.localtime(t.get("prompt_ts") or 0))
+                    print(f"• {when} maestro: {_clip(t.get('prompt'), 300)}\n  → {_clip(t.get('answer'), 600) or '(sem resposta)'}")
             elif a.cmd == "send":
                 text = sys.stdin.read() if a.texto == "-" else a.texto
                 c.call("POST", base + "/reply", {"text": text})

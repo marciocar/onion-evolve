@@ -29,6 +29,7 @@ import commands as cmdmod
 import discovery
 import health as healthmod
 import mestra as mestramod
+import wake as wakemod
 import procmem
 import quick as quickmod
 import state as st
@@ -158,6 +159,8 @@ class App:
         self.mestra_token = load_or_create_token(self.state_dir, name=MESTRA_TOKEN_NAME)
         self.mestra = mestramod.Mestra(self.state_dir)
         self.mestra_role = prepare_mestra(self.state_dir, self.repo)
+        self.waker = wakemod.Waker()
+        self._mestra_active = False
         self.store = Store(self.state_dir)
         self.ingestor = Ingestor(self.store, self.state_dir)
         self.readers: dict[str, TranscriptReader] = {}
@@ -297,6 +300,10 @@ class App:
             if reader.refresh():
                 dirty.add(sid)
         self._rebuild(dirty, sessions, now)
+        try:
+            self._wake(now)
+        except Exception:  # acordar a Mestra nunca derruba o laço
+            self.loop_errors += 1
         for eff in effects:
             try:
                 self.on_effect(eff)
@@ -382,10 +389,32 @@ class App:
             "mestra": self.mestra_view(),
         }
 
+    def _wake(self, now: float) -> None:
+        """Sessão que parou esperando o maestro vai primeiro à Mestra (D14), num aviso agrupado."""
+        with self.lock:
+            cards = dict(self.cards)
+        self.waker.observe(cards, now)
+        m = self.waker.mestra_card(cards)
+        touched = (self.mestra.data.get("sessions", {}).get(m["session_id"], {}) or {}).get("touched") if m else None
+        sids = self.waker.due(cards, self.mestra.paused, touched, now)
+        if sids and self.runner is not None:
+            msg = self.waker.message(sids, cards)
+            try:
+                self.runner.type_text("mestra", msg)
+                self.waker.delivered(now)
+                self.mestra.log("podio", "wake", m["session_id"], ok=True, detail=msg, title="Mestra")
+            except runnermod.RunnerError as e:
+                self.mestra.log("podio", "wake", m["session_id"], ok=False, detail=str(e), title="Mestra")
+        active = self.waker.active(cards, self.mestra.paused, now)
+        if active != self._mestra_active or sids:
+            self._mestra_active = active
+            self.publish_mestra()
+
     def mestra_view(self) -> dict:
         """O que a tela inicial e o `podium ctl` precisam da Mestra: pausa, escaladas e o registro."""
         return {"paused": self.mestra.paused, "escalations": self.mestra.escalations(),
-                "history": self.mestra.history(30), "sessions": self.mestra.view_sessions()}
+                "history": self.mestra.history(30), "sessions": self.mestra.view_sessions(),
+                "active": self._mestra_active, "inbox": list(self.waker.inbox), "grace_s": wakemod.STUCK_S}
 
     def publish_mestra(self) -> None:
         self._publish({"type": "mestra", "mestra": self.mestra_view()})
