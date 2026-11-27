@@ -175,6 +175,15 @@ class CardTest(unittest.TestCase):
         d.last_answer = {"text": "Falta o seu OK para abrir o PR.", "ts": 1}
         self.assertEqual(card.build(sess, d, None)["wait_kind"]["key"], "pr", "pedido explícito vence")
 
+    def test_prompt_in_transcript_after_send_confirms_delivery(self):
+        # a linha com "!" não dispara UserPromptSubmit; o pedido gravado no transcript confirma a entrega
+        from transcript import Digest
+        d = Digest(); d.last_prompt = {"text": "! gh pr merge 1", "ts": 1000.5}
+        self.assertIsNone(card.build({"session_id": "s", "state": "working", "pending_reply_ts": 1000.0}, d, None)["pending_reply_ts"])
+        d.last_prompt = {"text": "pedido velho", "ts": 900.0}
+        self.assertEqual(card.build({"session_id": "s", "state": "working", "pending_reply_ts": 1000.0}, d, None)["pending_reply_ts"], 1000.0,
+                         "pedido de antes do envio não confirma nada")
+
     def test_card_without_transcript_uses_stop_message(self):
         c = card.build({"session_id": "s", "state": "waiting_reply", "last_assistant_message": "oi"}, None, None)
         self.assertEqual(c["where"], {"source": "stop_hook", "text": "oi"})

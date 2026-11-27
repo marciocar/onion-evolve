@@ -68,6 +68,7 @@ def parse_ts(value) -> float | None:
 
 COMMAND_NAME_RE = re.compile(r"<command-name>\s*(/?[^<\s]+)\s*</command-name>")
 COMMAND_ARGS_RE = re.compile(r"<command-args>(.*?)</command-args>", re.S)
+BASH_INPUT_RE = re.compile(r"^\s*<bash-input>(.*?)</bash-input>", re.S)
 
 
 def human_text(row: dict) -> str | None:
@@ -88,6 +89,11 @@ def human_text(row: dict) -> str | None:
         am = COMMAND_ARGS_RE.search(content)
         args = (am.group(1).strip() if am else "")
         return f"{name} {args}".strip()
+    # Linha com "!" (modo bash): o Claude Code grava <bash-input>cmd</bash-input> e não dispara o
+    # UserPromptSubmit (medido em 2026-11-27, os merges da Natacha). É pedido do maestro: mostra como "! cmd".
+    bm = BASH_INPUT_RE.match(content)
+    if bm:
+        return "! " + bm.group(1).strip()
     if content.lstrip().startswith(HUMAN_SKIP_PREFIXES):
         return None
     return content

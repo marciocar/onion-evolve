@@ -185,6 +185,10 @@ class ServerTest(unittest.TestCase):
         self.assertIsNotNone(self.app.get_card(SID)["pending_reply_ts"])
         spool.append(self.state, rec("UserPromptSubmit", time.time(), prompt="segue"))
         self.assertTrue(self.wait_for(lambda: self.app.get_card(SID)["pending_reply_ts"] is None))
+        # linha com "!" roda no shell e não dispara UserPromptSubmit: sem marca de entrega pendente
+        status, _, body = self.req("POST", f"/api/sessions/{SID}/reply", self.auth(origin), body=json.dumps({"text": "! gh pr merge 1"}))
+        self.assertEqual((status, json.loads(body)["local"]), (202, True))
+        self.assertIsNone(self.app.get_card(SID)["pending_reply_ts"])
         self.assertEqual(self.req("POST", f"/api/sessions/{SID}/interrupt", self.auth(origin), body="{}")[0], 202)
         self.assertIn(("esc", "lab"), self.runner.calls)
         self.assertTrue(self.wait_for(lambda: self.app.get_card(SID)["state"] == "waiting_reply"),

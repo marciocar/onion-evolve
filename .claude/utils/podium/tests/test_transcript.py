@@ -137,6 +137,12 @@ class DigestTest(unittest.TestCase):
                                "<command-args>pr</command-args>", 2)])
         self.assertEqual(self.read().digest.last_prompt["text"], "/engineer:help pr")
 
+    def test_bash_mode_line_counts_as_human_prompt(self):
+        write(self.path, [user("pedido", 1),
+                          user("<bash-input> gh pr merge 2137 --merge</bash-input>", 2),
+                          user("<bash-stdout>(Bash completed with no output)</bash-stdout><bash-stderr></bash-stderr>", 3)])
+        self.assertEqual(self.read().digest.last_prompt["text"], "! gh pr merge 2137 --merge")
+
     def test_history_last_turns(self):
         rows = []
         for i in range(8):

@@ -84,11 +84,12 @@ def reply(app, sid: str, body: dict):
     app.runner.type_text(slot, text)
     first = text.strip().split()[0] if text.strip() else ""
     builtin = next((b for b in cmdmod.BUILTINS if first == "/" + b[0]), None)
-    if builtin is None:
+    bash_mode = text.lstrip().startswith("!")  # roda no shell: o UserPromptSubmit não dispara, não há o que confirmar
+    if builtin is None and not bash_mode:
         # Confirmação de entrega: o UserPromptSubmit da sessão limpa a marca (state.apply).
         app.update_session(sid, lambda x: x.update(pending_reply_ts=time.time()))
     return HTTPStatus.ACCEPTED, {"ok": True, "queued": s["state"] in (st.WORKING, st.STARTING),
-                                 "local": builtin is not None, "menu": bool(builtin and builtin[2])}
+                                 "local": builtin is not None or bash_mode, "menu": bool(builtin and builtin[2])}
 
 
 def _mark_answered(app, sid: str) -> None:

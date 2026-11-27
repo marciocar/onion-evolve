@@ -37,6 +37,11 @@ def build(session: dict, digest: Digest | None, repo: Path | None, now: float | 
         # Só sem transcript: com um pedido novo em andamento, a mensagem do Stop é do turno ANTERIOR.
         where = {"source": "stop_hook", "text": session["last_assistant_message"]}
     since = session.get("state_since")
+    # Entrega confirmada também pelo transcript: um pedido gravado depois do envio (a linha com "!" não
+    # dispara UserPromptSubmit; medido em 2026-11-27). Folga de 5 s para relógios e gravação.
+    pending_ts = session.get("pending_reply_ts")
+    if pending_ts and d.last_prompt and (d.last_prompt.get("ts") or 0) >= pending_ts - 5:
+        pending_ts = None
     return {
         "v": CARD_VERSION,
         "session_id": session.get("session_id"),
@@ -47,7 +52,7 @@ def build(session: dict, digest: Digest | None, repo: Path | None, now: float | 
         "waiting_s": round(now - since) if since else None,
         "pending": session.get("pending"),
         "ended_reason": session.get("ended_reason"),
-        "pending_reply_ts": session.get("pending_reply_ts"),
+        "pending_reply_ts": pending_ts,
         "current_tool": session.get("current_tool"),
         "last_event_ts": session.get("last_event_ts"),
         "parked": bool(session.get("parked")),
