@@ -116,9 +116,21 @@ function since(ts) { const a = ago(ts); return !a ? "" : a === "agora" ? " agora
 // termina. Não espera você: grupo próprio, sem vermelho e sem aviso (pedido do maestro, 2026-11-27).
 // Dá para mandar mensagem normalmente; ao terminar a tarefa, a sessão volta a trabalhar e depois à fila.
 const watching = s => s.state === "waiting_reply" && !s.parked && (s.background || []).length > 0;
-const waitsYou = s => WAIT.includes(s.state) && !s.parked && !watching(s);
+// A Mestra (RFC-0006 §15) fica num grupo só dela, no topo: ela não "espera você" nem conta na fila.
+const isMestra = s => s.slot === "mestra";
+const waitsYou = s => WAIT.includes(s.state) && !s.parked && !watching(s) && !isMestra(s);
+let mestraView = {paused: false, escalations: [], history: [], sessions: {}};
+const mestraLive = () => [...sessions.values()].find(s => isMestra(s) && s.state !== "ended");
+function mestraBlock() {
+  const m = mestraLive(), closed = !!ui.closed.mestra, paused = mestraView.paused;
+  const head = `<h2 class="grp" data-grp="mestra" role="button" tabindex="0" aria-expanded="${!closed}"><span class="caret">${closed ? "▸" : "▾"}</span>Mestra${paused ? " · pausada" : ""}</h2>`;
+  if (closed) return head;
+  if (!m) return head + `<div class="mestra-off"><button type="button" class="btn pri" data-mestra="start">Iniciar a Mestra</button>
+    <p class="note">Uma sessão que cuida das outras: resolve a rotina e te traz o resto com recomendação.</p></div>`;
+  return head + strip(m) + `<div class="mestra-ctl"><button type="button" class="btn" data-mestra="${paused ? "resume" : "pause"}">${paused ? "Retomar a Mestra" : "Pausar a Mestra"}</button></div>`;
+}
 function groups() {
-  const all = [...sessions.values()];
+  const all = [...sessions.values()].filter(s => !isMestra(s));
   return {
     watch: all.filter(watching).sort((a, b) => (b.state_since || 0) - (a.state_since || 0)),
     wait: all.filter(waitsYou).sort((a, b) => (a.state_since || 0) - (b.state_since || 0)),
@@ -193,6 +205,7 @@ function renderRack() {
     $("racklist").innerHTML = `<div class="minicount hot" title="Esperando você">${g.wait.length}</div><div class="minicount" title="Trabalhando">${g.work.length + g.watch.length}</div>`;
   } else {
     $("racklist").innerHTML = (sessions.size ? "" : '<p class="note">Nenhuma sessão ainda.</p>') +
+      mestraBlock() +
       waitGroup(f(g.wait)) +
       group("work", "Trabalhando", f(g.work), query ? "" : "Nenhuma trabalhando.") +
       group("watch", "Acompanhando em segundo plano", f(g.watch)) +
@@ -673,11 +686,20 @@ function acAccept(i) {
 }
 
 // --- eventos -------------------------------------------------------------------------------------
-document.addEventListener("click", e => {
+document.addEventListener("click", async e => {
   const st = e.target.closest(".strip"); if (st) { select(st.dataset.id); return; }
   if (e.target.closest("#back")) { document.body.classList.remove("open"); if (newFormOpen) { newFormOpen = false; renderCard(); } return; }
   const a = e.target.closest("[data-ac]"); if (a) { acAccept(+a.dataset.ac); return; }
   const cp = e.target.closest("[data-copy]"); if (cp) { copyFrom(cp); return; }
+  const mb = e.target.closest("[data-mestra]");
+  if (mb) {
+    const what = mb.dataset.mestra; mb.disabled = true;
+    try {
+      if (what === "start") { await api("/api/mestra/start", {method: "POST", body: "{}"}); notice("Abrindo a Mestra: ela começa olhando a fila."); }
+      else { mestraView = await api("/api/mestra", {method: "POST", body: JSON.stringify({paused: what === "pause"})}); renderRack(); }
+    } catch (err) { notice(err.message); } finally { mb.disabled = false; }
+    return;
+  }
   const gr = e.target.closest("[data-grp]"); if (gr) { ui.closed[gr.dataset.grp] = !ui.closed[gr.dataset.grp]; saveUi(); renderRack(); return; }
   if (e.target.closest("#rackmin")) { ui.rackMin = !ui.rackMin; saveUi(); renderRack(); return; }
   const vw = e.target.closest("[data-view]"); if (vw) { const k = vw.dataset.view === "group" ? "groupKind" : "compact"; ui[k] = !ui[k]; saveUi(); renderRack(); return; }
@@ -785,6 +807,7 @@ function memChip(sid) {
 function applySnapshot(snap) {
   checkBuild(snap.build);
   memBySid = snap.mem || {};
+  if (snap.mestra) mestraView = snap.mestra;
   renderHealth(snap.health);
   sessions.clear(); for (const s of snap.sessions) sessions.set(s.session_id, s);
   $("repo").textContent = "· " + snap.repo;
@@ -819,6 +842,7 @@ function connect() {
     renderRack();
     if (s.session_id === sel) loadCard(sel);
   });
+  es.addEventListener("mestra", ev => { mestraView = JSON.parse(ev.data).mestra || mestraView; renderRack(); });
   es.addEventListener("health", ev => {
     const d = JSON.parse(ev.data); renderHealth(d.health);
     if (d.mem) { memBySid = d.mem; renderRack(); const chip = $("memchip"); if (chip && sel) chip.outerHTML = memChip(sel); }

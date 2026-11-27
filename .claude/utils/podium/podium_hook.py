@@ -156,6 +156,22 @@ def wait_decision(state_dir: Path, record: dict, wait_s: float = PERMISSION_WAIT
     return None
 
 
+def _mestra_veto(data: dict, raw: str) -> None:
+    """Na sessão da Mestra, o veto do que contornaria o servidor (mestra_guard). Aqui falha FECHADO: um
+    erro ao julgar vira "deny", porque a regra existe justamente para o caso que ninguém previu."""
+    try:
+        import mestra_guard
+        full = json.loads(raw) if raw.strip() else {}
+        reason = mestra_guard.judge(str(full.get("tool_name") or ""), full.get("tool_input") or {})
+    except Exception as e:  # noqa: BLE001
+        reason = f"o veto da Mestra não conseguiu julgar ({e.__class__.__name__}); fechado por segurança"
+    if reason:
+        sys.stdout.write(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse", "permissionDecision": "deny",
+            "permissionDecisionReason": "Pódio: " + reason}}, ensure_ascii=False))
+        sys.stdout.flush()
+
+
 def main(argv: list[str]) -> int:
     state_dir = None
     try:
@@ -170,6 +186,8 @@ def main(argv: list[str]) -> int:
         if event == "PermissionRequest":
             record["request_id"] = uuid.uuid4().hex
         spool.append(state_dir, record)
+        if event == "PreToolUse" and os.environ.get("PODIUM_SLOT") == "mestra":
+            _mestra_veto(record["data"], raw)
         if waits:
             out = wait_decision(state_dir, record)
             if out:

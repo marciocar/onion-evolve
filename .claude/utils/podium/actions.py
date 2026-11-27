@@ -332,6 +332,23 @@ ROUTES = [
 ]
 
 
+MESTRA_FIRST = ("[Pódio] Você acaba de começar. Rode o status, olhe as sessões que esperam o maestro e "
+                "termine com o seu resumo para ele (Resolvi / Para você / De olho).")
+
+
+def mestra_start(app):
+    """Abre a sessão da Mestra (slot reservado, papel no prompt de sistema) e dá a ela o primeiro aviso."""
+    if app.runner is None:
+        raise RunnerError("tmux indisponível neste servidor")
+    live = [s for s in app.store.list_sessions() if s.get("slot") == "mestra" and s["state"] != st.ENDED]
+    if live or app.runner.exists("mestra"):
+        raise RunnerError("A Mestra já está aberta.")
+    info = app.runner.create_mestra()
+    threading.Thread(target=_deliver_initial, args=(app, "mestra", MESTRA_FIRST), daemon=True).start()
+    app.mestra.log("maestro", "mestra_start", None, ok=True)
+    return HTTPStatus.CREATED, info
+
+
 def escalate(app, sid: str, body: dict):
     """A Mestra leva uma pendência ao maestro: resumo, opções da sessão, a recomendação dela e o porquê."""
     _session(app, sid)

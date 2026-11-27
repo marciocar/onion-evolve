@@ -22,6 +22,11 @@ PANE_LINES = 200
 MAX_TEXT = 32 * 1024
 
 
+MESTRA_SLOT = "mestra"
+# Ferramentas que a Mestra não tem: falar com as sessões por fora do Pódio (SendMessage), mexer em arquivo,
+# e subagentes (que teriam as ferramentas que ela não tem). Medido: a CLI 2.1.332 aceita --disallowedTools.
+MESTRA_DENIED_TOOLS = "SendMessage,Edit,Write,NotebookEdit,Agent,Task,Workflow"
+
 class RunnerError(Exception):
     """Erro com mensagem pronta para o maestro (pt-BR)."""
 
@@ -93,13 +98,26 @@ class Runner:
 
     # --- criar e reabrir -----------------------------------------------------------------------
     def _new(self, slot: str, extra: list[str]) -> None:
+        if slot == MESTRA_SLOT:
+            # A Mestra (RFC-0006 D11/D15): o papel entra no prompt de sistema (sobrevive à compactação e é
+            # repassado a cada reabertura) e o harness tira dela as ferramentas que contornariam o servidor.
+            role = getattr(self, "mestra_role", None)
+            if not role or not Path(role).is_file():
+                raise RunnerError("O papel da Mestra não foi preparado pelo servidor.")
+            extra = ["--append-system-prompt-file", str(role), "--disallowedTools", MESTRA_DENIED_TOOLS, *extra]
         if self.exists(slot):
             raise RunnerError(f"Já existe uma sessão com o nome {slot}.")
         self._tmux("new-session", "-d", "-s", self.tmux_name(slot), "-x", "200", "-y", "50",
                    "-c", str(self.repo), "-e", f"PODIUM_SLOT={slot}", "-e", f"PODIUM_REPO={self.repo}", *self.claude_argv(extra))
 
+    def create_mestra(self) -> dict:
+        self._new(MESTRA_SLOT, [])
+        return {"slot": MESTRA_SLOT, "tmux": self.tmux_name(MESTRA_SLOT), "worktree": None, "branch": None}
+
     def create(self, slot: str, worktree: bool = False) -> dict:
         slot = self.check_slot(slot)
+        if slot == MESTRA_SLOT:
+            raise RunnerError("'mestra' é o nome reservado da Mestra; use Iniciar a Mestra.")
         extra: list[str] = []
         info = {"slot": slot, "tmux": self.tmux_name(slot), "worktree": None, "branch": None}
         if worktree:

@@ -128,6 +128,23 @@ def load_or_create_token(state_dir: Path, rotate: bool = False, name: str = TOKE
     return tok
 
 
+MESTRA_DIR = Path(__file__).resolve().parent / "mestra"
+
+
+def prepare_mestra(state_dir: Path, repo: Path) -> Path:
+    """O papel da Mestra (prompt de sistema) e o comando curto que ela usa, gerados a cada subida do servidor:
+    o papel acompanha o código do Pódio, e o caminho do ctl é o desta instalação."""
+    ctl = Path(state_dir) / "mestra-ctl"
+    script = Path(__file__).resolve().parent / "podium.py"
+    ctl.write_text(f'#!/bin/sh\nexec python3 -I "{script}" --repo "{repo}" ctl "$@"\n')
+    os.chmod(ctl, 0o700)
+    role = Path(state_dir) / "mestra-role.md"
+    text = (MESTRA_DIR / "ROLE.md.tmpl").read_text()
+    role.write_text(text.replace("{repo}", str(repo)).replace("{ctl}", ".claude/podium/mestra-ctl"))
+    os.chmod(role, 0o600)
+    return role
+
+
 class App:
     """Estado vivo do servidor: ingestor, leitores de transcript, cartões e assinantes SSE."""
 
@@ -140,6 +157,7 @@ class App:
         # poderia forjar (RFC-0006 D15). Ler o token do maestro é vetado na sessão dela (hook, F10.2).
         self.mestra_token = load_or_create_token(self.state_dir, name=MESTRA_TOKEN_NAME)
         self.mestra = mestramod.Mestra(self.state_dir)
+        self.mestra_role = prepare_mestra(self.state_dir, self.repo)
         self.store = Store(self.state_dir)
         self.ingestor = Ingestor(self.store, self.state_dir)
         self.readers: dict[str, TranscriptReader] = {}
@@ -148,6 +166,8 @@ class App:
         self.lock = threading.RLock()
         self.subscribers: list[queue.Queue] = []
         self.runner = runner
+        if runner is not None:
+            runner.mestra_role = self.mestra_role
         self.on_effect = on_effect or self._default_effect
         self._last_tmux_check = 0.0
         self._last_discovery = 0.0
@@ -347,7 +367,8 @@ class App:
         live = [c for c in cards if c["state"] != st.ENDED]
         ended = sorted((c for c in cards if c["state"] == st.ENDED), key=lambda c: c.get("state_since") or 0,
                        reverse=True)[:MAX_ENDED_LISTED]
-        waiting = sorted((c for c in live if c["state"] in st.WAITING_STATES and not c.get("parked")),
+        waiting = sorted((c for c in live if c["state"] in st.WAITING_STATES and not c.get("parked")
+                          and c.get("slot") != "mestra"),
                          key=lambda c: (c.get("state_since") or 0, c["session_id"]))
         return {
             "version": ver,
@@ -358,6 +379,7 @@ class App:
             "mem": self.mem,
             "queue": [c["session_id"] for c in waiting],
             "sessions": [cardmod.summary(c) for c in live + ended],
+            "mestra": self.mestra_view(),
         }
 
     def mestra_view(self) -> dict:
@@ -547,6 +569,14 @@ def make_handler(app: App):
                     return self._json(HTTPStatus.OK, {"items": quickmod.save(app.state_dir, body.get("items"))})
                 except ValueError as e:
                     return self._error(HTTPStatus.BAD_REQUEST, str(e))
+            if path == "/api/mestra/start":
+                if getattr(self, "actor", "maestro") == "mestra":
+                    return self._error(HTTPStatus.FORBIDDEN, "só o maestro inicia a Mestra")
+                try:
+                    status, out = actions.mestra_start(app)
+                except runnermod.RunnerError as e:
+                    return self._error(HTTPStatus.CONFLICT, str(e))
+                return self._json(status, out)
             if path == "/api/mestra":
                 if getattr(self, "actor", "maestro") == "mestra":
                     return self._error(HTTPStatus.FORBIDDEN, "só o maestro pausa ou retoma a Mestra")

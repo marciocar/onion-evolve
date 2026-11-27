@@ -97,10 +97,15 @@ def _kind(s: dict) -> str:
 
 
 def fmt_status(snap: dict, mview: dict) -> str:
-    sessions = [s for s in snap.get("sessions", []) if s.get("slot") != "mestra"]
+    allsess = [s for s in snap.get("sessions", []) if s.get("slot") != "mestra"]
+    sessions = [s for s in allsess if s.get("state") != "ended"]
+    ended = len(allsess) - len(sessions)
     blocked = {sid for sid, v in (mview.get("sessions") or {}).items() if v.get("blocked")}
     handsoff = {sid for sid, v in (mview.get("sessions") or {}).items() if v.get("hands_off_min")}
-    out = [f"Pódio · {len(sessions)} sessões" + (" · MESTRA PAUSADA" if mview.get("paused") else "")]
+    out = [f"Pódio · {len(sessions)} sessões abertas" + (f" · {ended} encerradas" if ended else "")
+           + (" · MESTRA PAUSADA" if mview.get("paused") else "")]
+    if not sessions:
+        out.append("Nenhuma sessão aberta: nada esperando o maestro.")
     for key, title in GROUPS:
         rows = [s for s in sessions if _group_of(s) == key]
         if not rows:
