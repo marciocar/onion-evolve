@@ -60,10 +60,26 @@ def image_ext(data: bytes) -> str | None:
     return None
 
 
-def save_upload(state_dir: Path, data: bytes) -> Path:
-    ext = image_ext(data)
+def text_ok(data: bytes) -> bool:
+    """Texto colado: UTF-8 válido e sem NUL (um binário disfarçado de texto não passa)."""
+    if b"\0" in data:
+        return False
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def save_upload(state_dir: Path, data: bytes, content_type: str = "") -> Path:
+    if (content_type or "").split(";")[0].strip().lower() == "text/plain":
+        if not text_ok(data):
+            raise ValueError("texto colado precisa ser UTF-8, sem bytes nulos")
+        ext = "txt"
+    else:
+        ext = image_ext(data)
     if ext is None:
-        raise ValueError("só imagens PNG, JPEG, GIF ou WEBP")
+        raise ValueError("só imagens PNG, JPEG, GIF ou WEBP, ou texto")
     d = Path(state_dir) / "uploads"
     d.mkdir(mode=0o700, exist_ok=True)
     path = d / f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(6)}.{ext}"
@@ -487,9 +503,9 @@ def make_handler(app: App):
                 return self._error(HTTPStatus.BAD_REQUEST, "Content-Length inválido")
             if path == "/api/uploads":
                 if length <= 0 or length > MAX_UPLOAD:
-                    return self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "imagem vazia ou maior que 10 MB")
+                    return self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "anexo vazio ou maior que 10 MB")
                 try:
-                    saved = save_upload(app.state_dir, self.rfile.read(length))
+                    saved = save_upload(app.state_dir, self.rfile.read(length), self.headers.get("Content-Type") or "")
                 except ValueError as e:
                     return self._error(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, str(e))
                 return self._json(HTTPStatus.CREATED, {"path": str(saved), "name": saved.name})

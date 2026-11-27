@@ -351,8 +351,12 @@ function select(id) { newFormOpen = false; if (id !== sel) { paneOpen = false; c
 // --- imagens coladas ----------------------------------------------------------------------------
 function thumbs(sid) {
   const list = attachments.get(sid) || [];
-  return list.length ? `<div class="thumbs">${list.map((a, i) => `<figure><img src="${esc(a.url)}" alt="imagem ${i + 1}">
-    <button type="button" class="rm" data-rm="${i}" aria-label="remover imagem ${i + 1}">×</button><figcaption>imagem ${i + 1}</figcaption></figure>`).join("")}</div>` : "";
+  let img = 0;
+  return list.length ? `<div class="thumbs">${list.map((a, i) => a.kind === "text"
+    ? `<figure class="txt"><div class="txthead">texto colado ${a.n}</div><div class="txtmeta">${a.lines} linhas · ${(a.chars / 1024).toFixed(1).replace(".", ",")} KB</div><div class="txtprev">${esc(a.head)}</div>
+    <button type="button" class="rm" data-rm="${i}" aria-label="remover texto colado ${a.n}">×</button><figcaption>vai como arquivo</figcaption></figure>`
+    : `<figure><img src="${esc(a.url)}" alt="imagem ${++img}">
+    <button type="button" class="rm" data-rm="${i}" aria-label="remover imagem ${img}">×</button><figcaption>imagem ${img}</figcaption></figure>`).join("")}</div>` : "";
 }
 async function addImages(files) {
   const sid = sel; if (!sid) return;
@@ -371,13 +375,53 @@ async function addImages(files) {
     } catch (e) { toast(e.message, true); }
   }
 }
+// --- texto colado grande vira arquivo (como o [Pasted text] do terminal) ----------------------------
+// Medido em 2026-11-27: colar um log grande dava "corpo grande demais" (64 KB no POST) e, abaixo disso,
+// a digitação pelo tmux é lenta. Acima do limiar, o texto vai para um .txt e a mensagem leva o caminho.
+const PASTE_MIN_CHARS = 4000, PASTE_MIN_LINES = 60, SEND_MAX_BYTES = 24 * 1024;
+const lineCount = s => s.split("\n").length;
+async function uploadText(text) {
+  const r = await fetch("/api/uploads", {method: "POST", headers: {"X-Podium-Token": token, "Content-Type": "text/plain; charset=utf-8"},
+                                         body: new Blob([text], {type: "text/plain"})});
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || "HTTP " + r.status);
+  return body.path;
+}
+async function addPastedText(box, text) {
+  const sid = sel; if (!sid) return;
+  const list = attachments.get(sid) || [];
+  const n = list.filter(a => a.kind === "text").length + 1;
+  const mark = `[texto colado ${n}]`;
+  const a = box.selectionStart, b = box.selectionEnd;
+  box.value = box.value.slice(0, a) + mark + box.value.slice(b);
+  box.setSelectionRange(a + mark.length, a + mark.length);
+  drafts.set(sid, box.value);
+  toast("Guardando o texto colado num arquivo…");
+  try {
+    const path = await uploadText(text);
+    list.push({kind: "text", n, path, lines: lineCount(text), chars: text.length, head: text.trim().split("\n")[0].slice(0, 80)});
+    attachments.set(sid, list);
+    if (sid === sel) { renderCard(); toast(`Texto colado ${n} anexado (${lineCount(text)} linhas)`); }
+  } catch (e) {
+    toast("Não consegui guardar o texto: " + e.message, true);
+    const cur = $("reply"); if (cur && sid === sel) { cur.value = cur.value.replace(mark, ""); drafts.set(sid, cur.value); }
+  }
+}
 function withImages(sid, text) {
   const list = attachments.get(sid) || [];
   if (!list.length) return text;
-  const refs = list.map((a, i) => `Imagem ${i + 1} anexada (abra com a ferramenta Read): ${a.path}`).join("\n");
-  return (text || "Veja a imagem anexada.") + "\n\n" + refs;
+  const imgs = list.filter(a => a.kind !== "text"), txts = list.filter(a => a.kind === "text");
+  const refs = [...imgs.map((a, i) => `Imagem ${i + 1} anexada (abra com a ferramenta Read): ${a.path}`),
+                ...txts.map(a => `[texto colado ${a.n}] = ${a.lines} linhas no arquivo (abra com a ferramenta Read): ${a.path}`)].join("\n");
+  return (text || (txts.length ? "Veja o texto colado." : "Veja a imagem anexada.")) + "\n\n" + refs;
 }
-function clearImages(sid) { for (const a of attachments.get(sid) || []) URL.revokeObjectURL(a.url); attachments.delete(sid); }
+async function fitForSend(text) {
+  // Mensagem final grande demais para digitar pelo tmux: vai inteira para um arquivo.
+  if (new TextEncoder().encode(text).length <= SEND_MAX_BYTES) return text;
+  const path = await uploadText(text);
+  return `A minha mensagem ficou longa (${lineCount(text)} linhas), então está inteira neste arquivo. Leia com a ferramenta Read e responda a ela: ${path}`;
+}
+function clearImages(sid) { for (const a of attachments.get(sid) || []) if (a.url) URL.revokeObjectURL(a.url); attachments.delete(sid); }
 async function copyFrom(btn) {
   const pre = btn.parentElement.querySelector("pre"); if (!pre) return;
   const text = pre.textContent;
@@ -501,7 +545,9 @@ async function onAction(kind, el) {
   if (kind === "send" || kind === "sendnext") {
     const typed = box.value.trim();
     if (!typed && !(attachments.get(c.session_id) || []).length) { box.focus(); return; }
-    if (await sendText(c, withImages(c.session_id, typed), true) && kind === "sendnext") nextInQueue(c.session_id);
+    let msg;
+    try { msg = await fitForSend(withImages(c.session_id, typed)); } catch (e) { toast("Não consegui guardar a mensagem longa: " + e.message, true); return; }
+    if (await sendText(c, msg, true) && kind === "sendnext") nextInQueue(c.session_id);
   }
   if (kind === "end") {
     if (confirmEnd !== c.session_id) { confirmEnd = c.session_id; renderCard(); setTimeout(() => { if (confirmEnd === c.session_id) { confirmEnd = null; renderCard(); } }, 5000); return; }
@@ -614,14 +660,18 @@ document.addEventListener("click", e => {
   if (e.target.closest("#rackmin")) { ui.rackMin = !ui.rackMin; saveUi(); renderRack(); return; }
   const vw = e.target.closest("[data-view]"); if (vw) { const k = vw.dataset.view === "group" ? "groupKind" : "compact"; ui[k] = !ui[k]; saveUi(); renderRack(); return; }
   const rt = e.target.closest("[data-retry]"); if (rt) { $("card").innerHTML = '<div class="empty">Carregando…</div>'; loadCard(rt.dataset.retry); return; }
-  const rm = e.target.closest("[data-rm]"); if (rm) { const l = attachments.get(sel) || []; const [x] = l.splice(+rm.dataset.rm, 1); if (x) URL.revokeObjectURL(x.url); renderCard(); return; }
+  const rm = e.target.closest("[data-rm]"); if (rm) { const l = attachments.get(sel) || []; const [x] = l.splice(+rm.dataset.rm, 1); if (x && x.url) URL.revokeObjectURL(x.url);
+    if (x && x.kind === "text") { const box = $("reply"); if (box) { box.value = box.value.replace(`[texto colado ${x.n}]`, ""); drafts.set(sel, box.value); } }
+    renderCard(); return; }
   const o = e.target.closest("[data-opt]"); if (o) { onAction("opt", o); return; }
   const b = e.target.closest("[data-act]"); if (b) onAction(b.dataset.act, b);
 });
 document.addEventListener("paste", e => {
   if (e.target.id !== "reply") return;
   const files = [...(e.clipboardData?.items || [])].filter(i => i.kind === "file" && i.type.startsWith("image/")).map(i => i.getAsFile()).filter(Boolean);
-  if (files.length) { e.preventDefault(); addImages(files); }
+  if (files.length) { e.preventDefault(); addImages(files); return; }
+  const text = e.clipboardData?.getData("text/plain") || "";
+  if (text.length >= PASTE_MIN_CHARS || lineCount(text) >= PASTE_MIN_LINES) { e.preventDefault(); addPastedText(e.target, text); }
 });
 document.addEventListener("keydown", e => {
   const gr = e.target.closest && e.target.closest("[data-grp]");
@@ -777,7 +827,7 @@ const releasePointer = () => { if (!pointerHeld) return; pointerHeld = false; if
 document.addEventListener("pointerup", releasePointer, true);
 document.addEventListener("pointercancel", releasePointer, true);
 if (/(?:^#|&)autoteste=1/.test(autotesteHash)) {
-  window.__podium = {renderCard, renderRack, applySnapshot, select, onAction, keyIntent, actionable, state: () => ({sel, newFormOpen, pointerHeld, renders, faviconN})};
+  window.__podium = {renderCard, renderRack, applySnapshot, select, onAction, keyIntent, actionable, fitForSend, attachments, state: () => ({sel, newFormOpen, pointerHeld, renders, faviconN})};
   const sc = document.createElement("script"); sc.src = "/static/selftest.js"; document.body.appendChild(sc);
 }
 document.addEventListener("toggle", e => {

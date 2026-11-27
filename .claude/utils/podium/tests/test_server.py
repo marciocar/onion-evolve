@@ -233,6 +233,19 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.req("POST", "/api/uploads", self.auth(), body=png)[0], 403, "sem Origin")
         self.assertEqual(server.prune_uploads(self.state, time.time() + 8 * 24 * 3600), 1)
 
+    def test_upload_pasted_text(self):
+        # colar um log grande vira .txt (o POST da resposta recusa acima de 64 KB)
+        origin = self.auth({"Origin": f"http://127.0.0.1:{self.port}", "Content-Type": "text/plain; charset=utf-8"})
+        text = ("linha de log com acentuação — " * 20 + "\n") * 400
+        status, _, body = self.req("POST", "/api/uploads", origin, body=text.encode())
+        self.assertEqual(status, 201)
+        path = Path(json.loads(body)["path"])
+        self.assertEqual(path.suffix, ".txt")
+        self.assertEqual(path.read_text(encoding="utf-8"), text)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.req("POST", "/api/uploads", origin, body=b"abc\x00def")[0], 415, "NUL não é texto")
+        self.assertEqual(self.req("POST", "/api/uploads", origin, body=b"\xff\xfe lixo")[0], 415, "não é UTF-8")
+
     def test_quick_and_history_endpoints(self):
         origin = self.auth({"Origin": f"http://127.0.0.1:{self.port}"})
         status, _, body = self.req("GET", "/api/quick", self.auth())

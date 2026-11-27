@@ -2,7 +2,7 @@
 // Nunca envia nada a uma sessão: redesenha, digita em campos, simula pointerdown/pointerup e reaplica
 // o retrato do servidor (só leitura). O resultado vai para o status do topo e, se falhar, para o aviso.
 "use strict";
-(async () => {
+(async () => { try {
   const P = window.__podium, $ = id => document.getElementById(id), results = [];
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const check = (name, ok, detail) => results.push({name, ok: !!ok, detail});
@@ -86,6 +86,22 @@
     check("K sobe", P.state().sel === strips[0].dataset.id);
   }
 
+  // 4d) colar texto grande vira anexo .txt com marcador; mensagem longa vai inteira para arquivo
+  for (let i = 0; i < 50 && !$("reply"); i++) await sleep(100);  // o J/K acima troca de cartão, e ele carrega por fetch
+  const rb = $("reply"); rb.value = "analise isto: "; rb.focus(); rb.setSelectionRange(14, 14);
+  const dt = new DataTransfer(); dt.setData("text/plain", Array.from({length: 300}, (_, i) => "linha de log " + i).join("\n"));
+  rb.dispatchEvent(new ClipboardEvent("paste", {clipboardData: dt, bubbles: true, cancelable: true}));
+  for (let i = 0; i < 30 && !document.querySelector(".thumbs figure.txt"); i++) await sleep(100);
+  check("colar texto grande vira anexo", !!document.querySelector(".thumbs figure.txt"));
+  check("no lugar da colagem fica o marcador", $("reply").value === "analise isto: [texto colado 1]", $("reply").value);
+  const att = (P.attachments.get(P.state().sel) || []).find(a => a.kind === "text");
+  check("o anexo aponta um .txt de 300 linhas", att && att.path.endsWith(".txt") && att.lines === 300);
+  document.querySelector(".thumbs figure.txt .rm").click();
+  check("remover o anexo tira o marcador", $("reply").value === "analise isto: " && !document.querySelector(".thumbs figure.txt"));
+  $("reply").value = ""; P.renderCard();
+  const big = await P.fitForSend("x".repeat(30 * 1024)), small = await P.fitForSend("oi");
+  check("mensagem longa vai para arquivo", /\.txt$/.test(big) && big.length < 400 && small === "oi");
+
   // 5) teclas
   const k = (key, o = {}) => P.keyIntent({key, ctrlKey: false, metaKey: false, shiftKey: false, isComposing: false, ...o}, !!o.ac);
   check("Enter envia", k("Enter") === "send");
@@ -100,4 +116,4 @@
   box.id = "selftest-result"; box.className = "selftest";
   box.textContent = `autoteste: ${ok}/${results.length} ok\n` + results.map(x => (x.ok ? "✔ " : "✘ ") + x.name + (x.ok || !x.detail ? "" : ` (${x.detail})`)).join("\n");
   document.body.appendChild(box);
-})();
+} catch (e) { const b = document.createElement("pre"); b.id = "selftest-result"; b.className = "selftest"; b.textContent = "autoteste quebrou: " + e.message + "\n" + e.stack; document.body.appendChild(b); } })();
