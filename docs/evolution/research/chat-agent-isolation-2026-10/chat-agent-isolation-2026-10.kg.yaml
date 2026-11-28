@@ -20,7 +20,11 @@ meta:
                                # Gatilhos antecipados: (1) [LIDOS na rodada de primárias de 2026-10-15]; (2) o degrau
                                # 0 ou 1 ser aplicado no vivo; (3) update do Claude Code/SDK no bridge.
   # kg-backlog-guard: on
-  # ═══ TETO: 143 NÓS ═══
+  # ═══ TETO: 144 NÓS ═══
+  #   PLANO DO SUDO DAS SESSÕES (2026-11-28, +1): o selo do maestro «Selar + mitigação já» sobre o plano em 8 etapas
+  #   do Delphi sudo-nopasswd-sessions-1127, revisto por 3 especialistas (D_SUDO_PLAN_EIGHT_STAGES_1128). O motivo do
+  #   teto: é a mesma raiz de confiança deste grafo (o agente no mesmo UID que os segredos), agora na conta das sessões
+  #   da VPS e não só no convidado do /chat; decisão nova, não detalhe de nó existente.
   #   SDK DO BRIDGE NA LINHA ATUAL (2026-10-16, +1): o gatilho (3) da revisita acima disparou (SAC-156): o Agent SDK do
   #   bridge sobe de 0.3.232 para 0.3.301 (CLI 2.1.301), com o contrato SDK↔lançador medido e o piso do CVE-2026-39861
   #   virando guarda nos dois lados (E_SDK_0_3_301_CONTRATO_E_PISO_1016). O motivo do teto: é a guarda de pin que o
@@ -2286,6 +2290,24 @@ nodes:
       locator: "o argv capturado pelo spawnClaudeCodeProcess nos dois SDKs; check_args do deploy/chat-runner/launcher.py; systemd-run com o sandbox do template e a API falsa no loopback"
       method: "measurement: captura do argv nos dois SDKs, bancada do bridge e do core com mutantes, dogfood local e sob DynamicUser"
       locality: "host"
+  - id: D_SUDO_PLAN_EIGHT_STAGES_1128
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 5
+    confidence: 0.9
+    verified_at: "2026-11-28"
+    verified_against: "decisão do maestro em 2026-11-28, por pergunta com opções (/meta:decide): escolhida «Selar + mitigação já»"
+    label: "Plano do sudo em 8 etapas: conta admin separada; medição e fila tipada; composes fora da home, de dono root; conta claude (piloto kg-ssot); usuário e segredo por serviço; tirar docker e sudo do marcio; deploy só por ato humano; rotação dos segredos expostos."
+    narrative: "Selado por /meta:decide em 2026-11-28: escolhida «Selar + mitigação já»; descartadas: «Selar e priorizar o procfs» · «Ajustar ainda». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    x_destination: mechanism
+    x_guard: "SAC-572"
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-11-28: «Os 3 especialistas mudaram o plano do sudo (senha digitada na conta marcio é capturável pela sessão; 9 serviços como marcio com segredos legíveis pelo procfs; 10 composes editáveis na home). Plano final em 8 etapas, de 2 a 3 semanas, a partir do Delphi sudo-nopasswd-sessions-1127 (2 aceites, 2 objeções incorporadas). Selo?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-11-28"
+      locality: "pessoa"
 
 edges:
   - from: E_SECDEP_PROXY_PATTERN_PLATFORM
@@ -2917,4 +2939,7 @@ edges:
     edge_type: SUPPORTS
   - from: E_SDK_0_3_301_CONTRATO_E_PISO_1016
     to: E_DEGRAU2_EM_PRODUCAO_1016
+    edge_type: TRACES_TO
+  - from: D_SUDO_PLAN_EIGHT_STAGES_1128
+    to: C_OPCAO_2_SEPARATE_UID_RUNNER
     edge_type: TRACES_TO
