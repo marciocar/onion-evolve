@@ -82,10 +82,12 @@
 #             · `class:` só aceita client|internal, na linha do membro (4 espaços), sem aspas na chave: o awk das guardas
 #               lê a classe dali, e a leitura dele tem de bater com a do yaml (classe aninhada ou com chave entre aspas
 #               divergiria; se o awk lesse `internal` onde o yaml diz client, um cliente sairia da varredura);
-#             · um `internal` não pode carregar nome de cliente: id, aliases e `name:` não contêm (como pedaço entre
-#               separadores, sem caixa, 4+ caracteres) id ou alias de membro `client` que seja adotante ou método, nem
-#               termo da fonte privada de clientes (projection-safety.sh --emit-declared, quando legível; o termo nunca
-#               é impresso, porque o log do CI é público).
+#             · um `internal` não pode carregar nome de cliente: id, aliases e `name:` não contêm (na forma espremida,
+#               só letras e dígitos, sem caixa, 4+ caracteres) id ou alias de membro `client` que seja adotante ou
+#               método, nem termo da fonte privada de clientes (projection-safety.sh --emit-declared; o termo nunca é
+#               impresso, porque o log do CI é público; lista ilegível = AVISO de não verificado);
+#             · um `internal` tem algum nome (id ou alias) com o prefixo onion- (é peça ou serviço do próprio Onion), e
+#               a passagem de client para internal contra o registro-base dá AVISO.
 #
 # Uso       : bash .claude/validation/members-validate.sh [<path-do-members.yaml>] [--json] [--jwks <dir>] [--base <yaml>|none]
 #               <path> : caminho PASSADO COMO ARGUMENTO; default = o members.yaml
@@ -534,9 +536,10 @@ if isinstance(doc, dict):
     # CLASSE (SAC-569) — ver o cabeçalho. Default seguro: sem `class:` é client.
     CLASSES = {"client", "internal"}
     def mclass(m):
-        return m.get("class", "client")
+        c = m.get("class", "client")
+        return c if isinstance(c, str) else "client"   # tipo errado já é erro abaixo; aqui cai no default seguro
     for m in members:
-        if isinstance(m, dict) and "class" in m and m.get("class") not in CLASSES:
+        if isinstance(m, dict) and "class" in m and (not isinstance(m.get("class"), str) or m.get("class") not in CLASSES):
             err(f"membro '{m.get('id')}': 'class' inválida ({m.get('class')!r}); esperado client ou internal (ausente = client)")
     # a leitura do awk das guardas: por membro, a 1ª linha `    class: X` (4 espaços) entre um `- id:` e o próximo
     awk_cls, cur = {}, None
@@ -561,17 +564,26 @@ if isinstance(doc, dict):
     for m in members:
         if isinstance(m, dict) and mclass(m) == "client" and m.get("kind") in ("adopter", "method"):
             client_names.update(n for n in _names(m) if len(n) >= 4)
-    private_terms = []
+    private_terms, private_read = [], False
+    has_internal = any(isinstance(m, dict) and mclass(m) == "internal" for m in members)
     ps = os.path.join(here, "projection-safety.sh")
-    if os.path.isfile(ps):
+    if has_internal and os.path.isfile(ps):
         try:
             r = subprocess.run(["bash", ps, "--emit-declared"], capture_output=True, text=True, timeout=30)
             if r.returncode == 0:
+                private_read = True
                 private_terms = [t.strip().lower() for t in r.stdout.splitlines() if len(t.strip()) >= 4]
         except Exception:
             pass
+    if has_internal and not private_read:
+        warn("a lista privada de clientes não foi lida (ONION_CLIENT_TERMS_FILE ou ~/.config/onion/client-terms.txt; no CI, o secret): os membros internal foram conferidos só contra os nomes dos membros client — NÃO VERIFICADO contra a lista")
+    def _sq(t):
+        return re.sub(r"[^a-z0-9]", "", t.lower())
     def _has(hay, needle):
-        return re.search(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])", hay) is not None
+        # forma ESPREMIDA (só letras e dígitos), como o P8 do projection-safety: «Zorba Tron» acha «onion-vps-zorba-tron»,
+        # e o nome colado («xcliente-acmex») também conta — internal com pedaço de nome de cliente não passa
+        n = _sq(needle)
+        return len(n) >= 4 and n in _sq(hay)
     for m in members:
         if not isinstance(m, dict) or mclass(m) != "internal":
             continue
@@ -583,6 +595,21 @@ if isinstance(doc, dict):
                 break
         if any(_has(h, t) for h in hays for t in private_terms):
             err(f"membro '{m.get('id')}': class internal carrega um nome da fonte privada de clientes (o termo não é impresso: o log do CI é público) — deixe o membro client ou tire o nome")
+        # internal é peça ou serviço do PRÓPRIO Onion: algum nome dele (id ou alias) leva o prefixo onion-. Sem isso,
+        # escrever `class: internal` num adotante tirava o cliente da varredura sem nada reprovar (refutador de 2026-11-28)
+        if not any(n.startswith("onion-") for n in _names(m)):
+            err(f"membro '{m.get('id')}': class internal exige um id ou alias com o prefixo onion- (internal é peça ou serviço do próprio Onion; projeto de adotante é client)")
+    # AVISO: membro que era client no registro-base e virou internal (a passagem tira o nome da varredura; o revisor confere)
+    if base_file:
+        try:
+            _bdoc = yaml.safe_load(open(base_file, encoding="utf-8")) or {}
+            _bcls = {x.get("id"): (x.get("class", "client") if isinstance(x.get("class", "client"), str) else "client")
+                     for x in (_bdoc.get("members") or []) if isinstance(x, dict)}
+        except Exception:
+            _bcls = {}
+        for m in members:
+            if isinstance(m, dict) and mclass(m) == "internal" and _bcls.get(m.get("id")) == "client":
+                warn(f"membro '{m.get('id')}' passou de client para internal: o nome dele sai da varredura de nome de cliente (REGRA 36 e REGRA 106) — confirme que é peça ou serviço do próprio Onion")
 
     # AVISO de membro NOVO fora do prefixo do tipo (SOFT, ver o cabeçalho)
     if base_file:

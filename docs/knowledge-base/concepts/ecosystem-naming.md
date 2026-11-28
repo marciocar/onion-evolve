@@ -92,9 +92,14 @@ Desde 2026-11-28 (decisão do maestro, SAC-569), o registro separa três coisas:
 
 O **default é seguro**: membro sem `class:` é `client`. Esquecer a classe nunca tira um cliente da proteção.
 
-Um membro `internal` não pode carregar nome de cliente. O validador reprova quando o id, um alias ou o
-`name:` dele contêm o id ou o alias de um membro `client`, ou um termo da lista privada de clientes. O
-termo da lista nunca é impresso.
+Um membro `internal` não pode carregar nome de cliente. O validador compara os nomes só pelas letras e
+dígitos, sem maiúsculas, e reprova quando o id, um alias ou o `name:` dele contêm o id ou o alias de um
+membro `client`, ou um termo da lista privada de clientes. O termo da lista nunca é impresso. Se a lista não
+puder ser lida, o validador avisa que essa parte não foi verificada.
+
+Todo `internal` precisa ter um id ou um alias com o prefixo `onion-`, porque ele é peça ou serviço do
+próprio Onion. Quando um membro passa de `client` para `internal`, o validador avisa no PR, para o revisor
+confirmar.
 
 A REGRA 119 e o filtro P2 do `projection-safety.sh` não mudam com a classe. Os dois tratam todo nome do
 registro como público (a 119 só acusa nome que **não** está no registro), então valem igual para as duas
