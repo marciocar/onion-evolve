@@ -688,7 +688,8 @@ def make_handler(app: App):
                             sids = [str(s) for s in body.get("sids") or []]
                             lt = time.localtime()
                             end_of_day = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 23, 59, 59, 0, 0, -1))
-                            app.esteira.delegate(sids, float(body.get("until") or end_of_day))
+                            until = None if body.get("forever") else float(body.get("until") or end_of_day)
+                            app.esteira.delegate(sids, until, everything=bool(body.get("all")))
                             out = app.esteira.view() or {}
                         elif what == "revoke":
                             app.esteira.revoke("revogada pelo maestro")
@@ -700,7 +701,8 @@ def make_handler(app: App):
                 except (esteiramod.EsteiraError, KeyError, ValueError, TypeError) as e:
                     return self._error(HTTPStatus.CONFLICT, str(e))
                 d = app.esteira.view_delegation() or {}
-                detail = (f"{len(d.get('sids', []))} tasks até {time.strftime('%H:%M', time.localtime(d.get('until') or 0))}"
+                detail = (("todas as sessões" if d.get("all") else f"{len(d.get('sids', []))} tasks")
+                          + (" sem prazo" if d.get("until") is None else f" até {time.strftime('%H:%M', time.localtime(d['until']))}")
                           if what == "delegate" else "revogada" if what == "revoke" else
                           f"{len(out.get('items', []))} PRs" + (" · aprovado pela delegação do maestro"
                                                                if out.get("approved_by") == "delegação do maestro" else ""))

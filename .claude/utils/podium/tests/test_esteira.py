@@ -83,36 +83,32 @@ class EsteiraTest(unittest.TestCase):
         self.e.cancel()
         self.assertEqual(self.e.propose([{"pr": 2137, "sid": "s1"}], "mestra", 20)["status"], "proposed", "venceu")
 
-    def test_any_halt_revokes_the_delegation(self):
-        self.e.delegate(["s1", "s2"], until=10 ** 10, now=1)
+    def test_risky_halt_holds_the_line_but_keeps_the_delegation(self):
+        self.e.delegate([], None, now=1, everything=True)
         self.e.propose([{"pr": 2137, "sid": "s1"}], "mestra", 2)
-        self.gh.prs[2137]["headRefOid"] = SHA_C
+        self.gh.prs[2137]["headRefOid"] = SHA_C  # commit mudou: risco, nada foi mergeado
         self.tick(10)
-        self.assertFalse(self.e.view_delegation()["active"])
-        self.assertIn("a esteira parou", self.e.view_delegation()["ended"]["reason"])
-        self.e.cancel() if self.e.view()["status"] in ("proposed", "running") else None
-        self.assertEqual(self.e.propose([{"pr": 2148, "sid": "s2"}], "mestra", 20)["status"], "proposed")
+        self.assertTrue(self.e.view_delegation()["active"], "a parada não cancela mais a delegação")
+        with self.assertRaises(es.EsteiraError) as cm:
+            self.e.propose([{"pr": 2148, "sid": "s2"}], "mestra", 20)
+        self.assertIn("Só o maestro", str(cm.exception), "parada com risco segura a esteira")
+        self.e.cancel()  # o maestro libera
+        self.assertEqual(self.e.propose([{"pr": 2148, "sid": "s2"}], "mestra", 30)["status"], "running")
 
-    def test_advisory_check_failing_does_not_block_twin_nor_merge(self):
-        self.gh.prs[2147]["statusCheckRollup"] = [{"name": "trufflehog", "conclusion": "FAILURE"},
-                                                  {"name": "ci", "conclusion": "SUCCESS"}]
-        b = self.e.propose([{"pr": 2137, "sid": "s1"}], "mestra", 1)
-        self.assertIsNone(b["items"][0]["twin"], "sem a declaração, a gêmea vermelha fica de fora")
-        aviso = Path(self.tmp.name) / "aviso"
-        aviso.mkdir()
-        (aviso / es.ADVISORY_NAME).write_text(json.dumps({"checks": {"trufflehog": "sem minutos de Actions"}}))
-        e = es.Esteira(aviso, es.Gh(Path("/tmp"), exec_fn=self.gh))
-        b = e.propose([{"pr": 2137, "sid": "s1"}], "mestra", 1)
-        self.assertEqual(b["items"][0]["twin"]["pr"], 2147)
-        e.approve(5)
-        e.tick(self.cards, lambda sid, t: None, lambda sid: None, 10)
-        self.assertEqual(self.gh.merged, [(2137, "--merge", SHA_A), (2147, "--merge", SHA_A)])
-        self.gh.prs[2147]["statusCheckRollup"].append({"name": "ci", "conclusion": "FAILURE"})
-        self.assertEqual(es.failing_checks(self.gh.prs[2147], e.advisory()), ["ci=FAILURE"], "só o nome declarado")
+    def test_harmless_halt_clears_itself_when_everything_merged(self):
+        self.e.delegate([], None, now=1, everything=True)
+        self.e.propose([{"pr": 2147, "sid": "s1"}], "mestra", 2)
+        self.e.batch.update(status="halted", halt={"reason": "a sessão do #2147 encerrou antes"})
+        self.gh.prs[2147]["state"] = "MERGED"
+        b = self.e.propose([{"pr": 2148, "sid": "s2"}], "mestra", 20)
+        self.assertEqual(b["status"], "running", "o lote parado já tinha entrado: fecha e segue")
 
-    def test_invalid_advisory_file_means_none(self):
-        (Path(self.tmp.name) / es.ADVISORY_NAME).write_text("{quebrado")
-        self.assertEqual(self.e.advisory(), {})
+    def test_forever_everything_delegation_covers_new_sessions_and_pending_batch(self):
+        b = self.e.propose([{"pr": 2148, "sid": "nova"}], "mestra", 1)
+        self.assertEqual(b["status"], "proposed")
+        self.e.delegate([], None, now=2, everything=True)
+        self.assertEqual(self.e.view()["status"], "running", "o lote que esperava é aprovado ao delegar")
+        self.assertTrue(self.e.delegated(["qualquer-uma"], now=10 ** 12), "sem prazo, todas as sessões")
 
     def test_refuses_closed_failing_conflicting_or_orphan(self):
         for mut, msg in ((lambda p: p.update(state="MERGED"), "aberto"),

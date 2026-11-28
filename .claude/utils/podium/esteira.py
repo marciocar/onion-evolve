@@ -163,14 +163,21 @@ class Esteira:
         with os.fdopen(fd, "w") as f:
             json.dump(self.delegation, f, ensure_ascii=False)
 
-    def delegate(self, sids: list[str], until: float, now: float | None = None) -> dict:
+    def delegate(self, sids: list[str], until: float | None, now: float | None = None, everything: bool = False) -> dict:
+        """`everything`: todas as sessões, inclusive as abertas depois. `until` None: sem prazo, até o maestro revogar.
+        Pedido do maestro (2026-11-28): "não quero ter que aprovar todo merge"."""
         now = now or time.time()
-        if not sids:
+        if not sids and not everything:
             raise EsteiraError("Marque ao menos uma task para delegar.")
-        if until <= now:
+        if until is not None and until <= now:
             raise EsteiraError("A delegação precisa terminar no futuro.")
-        self.delegation = {"sids": sorted(set(sids)), "until": until, "granted_at": now, "ended": None}
+        self.delegation = {"sids": [] if everything else sorted(set(sids)), "all": bool(everything), "until": until,
+                           "granted_at": now, "ended": None}
         self._save_delegation()
+        if self.batch and self.batch["status"] == "proposed" and self.batch.get("by") == "mestra" \
+                and self.delegated([i["sid"] for i in self.batch["items"]], now):
+            self.batch.update(status="running", approved_at=now, approved_by="delegação do maestro")
+            self._save()
         return self.delegation
 
     def revoke(self, reason: str) -> None:
@@ -178,23 +185,30 @@ class Esteira:
             self.delegation["ended"] = {"reason": reason, "ts": time.time()}
             self._save_delegation()
 
+    def _alive(self, now: float | None = None) -> bool:
+        d = self.delegation
+        return bool(d and not d.get("ended") and (d.get("until") is None or (now or time.time()) < d["until"]))
+
     def delegated(self, sids: list[str], now: float | None = None) -> bool:
         d = self.delegation
-        return bool(d and not d.get("ended") and (now or time.time()) < d["until"] and sids
-                    and set(sids) <= set(d["sids"]))
+        return bool(self._alive(now) and sids and (d.get("all") or set(sids) <= set(d["sids"])))
 
     def view_delegation(self, now: float | None = None) -> dict | None:
         d = self.delegation
         if not d:
             return None
-        active = not d.get("ended") and (now or time.time()) < d["until"]
-        return {**d, "active": active}
+        return {**d, "active": self._alive(now)}
 
     # --- propor ---------------------------------------------------------------------------------
     def propose(self, prs: list[dict], by: str, now: float | None = None) -> dict:
         """`prs`: [{"pr": 2137, "sid": "…"}] na ordem desejada. Gêmea da develop (mesmo commit de um PR do
         master do lote) vira par do master; o resto entra na ordem dada."""
-        if self.batch and self.batch["status"] in ("proposed", "running"):
+        if self.batch and self.batch["status"] == "halted":
+            self._clear_harmless_halt()
+        if self.batch and self.batch["status"] in ("proposed", "running", "halted"):
+            if self.batch["status"] == "halted":
+                raise EsteiraError(f"A esteira parou ({(self.batch.get('halt') or {}).get('reason')}). Só o maestro "
+                                   "libera: leve a ele o diagnóstico e a sua recomendação.")
             raise EsteiraError("Já há um lote " + ("esperando a sua aprovação" if self.batch["status"] == "proposed"
                                                    else "rodando") + ". Cancele antes de propor outro.")
         if not prs:
@@ -244,6 +258,21 @@ class Esteira:
         self._save()
         return self.batch
 
+    def _clear_harmless_halt(self) -> None:
+        """Parada sem risco: todos os PRs do lote já entraram (o GitHub confirma) e nenhuma pipeline falhou. Aí não
+        há o que decidir, e o lote fecha como concluído. Com falha de pipeline, conflito, check vermelho ou commit
+        mudado sem merge, a esteira segue parada até o maestro liberar."""
+        b = self.batch
+        if any("pipeline" in (i.get("note") or "") and "falhou" in (i.get("note") or "") for i in b["items"]):
+            return
+        prs = [i for i in b["items"]] + [i["twin"] for i in b["items"] if i.get("twin")]
+        try:
+            if all(self.gh.view(p["pr"]).get("state") == "MERGED" for p in prs):
+                b.update(status="done", halt={**(b.get("halt") or {}), "cleared": "todos os PRs já tinham entrado"})
+                self._save()
+        except EsteiraError:
+            return
+
     # --- aprovar / cancelar (só o maestro; o servidor confere o ator) ----------------------------
     def approve(self, now: float | None = None) -> dict:
         if not self.batch or self.batch["status"] != "proposed":
@@ -253,9 +282,10 @@ class Esteira:
         return self.batch
 
     def cancel(self, reason: str = "cancelado pelo maestro") -> dict:
-        if not self.batch or self.batch["status"] not in ("proposed", "running"):
+        if not self.batch or self.batch["status"] not in ("proposed", "running", "halted"):
             raise EsteiraError("Não há lote para cancelar.")
-        self.batch.update(status="cancelled", halt={"reason": reason, "ts": time.time()})
+        prev = self.batch.get("halt")
+        self.batch.update(status="cancelled", halt={"reason": reason, "ts": time.time(), "after": prev})
         self._save()
         return self.batch
 
@@ -264,7 +294,8 @@ class Esteira:
             item["state"], item["note"] = "failed", reason
         self.batch.update(status="halted", halt={"reason": reason, "pr": item and item["pr"], "ts": time.time()})
         self._save()
-        self.revoke(f"a esteira parou: {reason}")  # qualquer parada devolve o merge ao maestro
+        # A parada NÃO revoga mais a delegação (2026-11-28): segura a esteira até o maestro liberar, mas a
+        # delegação volta a valer sozinha quando ele libera (ou quando a parada se mostra sem risco).
 
     # --- o motor ----------------------------------------------------------------------------------
     def tick(self, cards: dict[str, dict], send, end, now: float | None = None) -> str | None:

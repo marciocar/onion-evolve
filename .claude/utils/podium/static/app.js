@@ -285,7 +285,7 @@ function esteiraBox() {
     ? `<button type="button" class="btn red" data-esteira="approve">Aprovar lote</button><button type="button" class="btn" data-esteira="cancel">Agora não</button>
        <p class="note">Um PR por vez: o Pódio mergeia preso ao commit acima e a gêmea logo depois; a sessão acompanha a pipeline de produção, finaliza e é encerrada; o próximo só entra depois. Qualquer falha para tudo. Commit que mudar depois da aprovação sai do lote.</p>`
     : b.status === "running" ? `<button type="button" class="btn" data-esteira="cancel">Parar a esteira</button>`
-    : b.status === "halted" ? `<p class="warn">${esc((b.halt || {}).reason || "")}</p><button type="button" class="btn" data-esteira="cancel">Encerrar este lote</button>` : "";
+    : b.status === "halted" ? `<p class="warn">${esc((b.halt || {}).reason || "")}</p><button type="button" class="btn" data-esteira="cancel">Liberar a esteira (encerra este lote)</button><span class="note"> A Mestra volta a propor os próximos.</span>` : "";
   return `<div class="box ${["proposed", "halted"].includes(b.status) ? "ask" : ""} esteira"><h3>${esc(head)}${b.by === "mestra" ? " · proposto pela Mestra" : ""}</h3>
     <ol class="est-list">${rows}</ol><div class="row">${btns}</div></div>`;
 }
@@ -298,13 +298,14 @@ function advisoryBox() {
 function delegBox(all) {
   const d = delegView;
   if (d && d.active) {
-    const names = d.sids.map(sid => esc((sessions.get(sid) || {}).title || sid.slice(0, 8))).join(" · ");
-    return `<div class="box deleg"><h3>Merges delegados à Mestra até ${new Date(d.until * 1000).toTimeString().slice(0, 5)}</h3>
-      <div>${names}</div><p class="note">Ela aprova sozinha o lote destas tasks quando o PR fica pronto. Qualquer parada da esteira cancela a delegação.</p>
+    const names = d.all ? "todas as sessões, inclusive as que forem abertas depois" : d.sids.map(sid => esc((sessions.get(sid) || {}).title || sid.slice(0, 8))).join(" · ");
+    const until = d.until ? `até ${new Date(d.until * 1000).toTimeString().slice(0, 5)}` : "sem prazo";
+    return `<div class="box deleg"><h3>Merges delegados à Mestra · ${until}</h3>
+      <div>${names}</div><p class="note">Ela aprova sozinha o lote quando o PR fica pronto. Se a esteira parar por risco (pipeline com falha, conflito, check vermelho, commit mudado), ela segura tudo até você liberar; a delegação continua.</p>
       <div class="row"><button type="button" class="btn" data-esteira="revoke">Revogar</button></div></div>`;
   }
   const ended = d && d.ended ? `<p class="note">A última delegação terminou: ${esc(d.ended.reason)}.</p>` : "";
-  if (!delegForm) return `<div class="row">${ended}<button type="button" class="btn" data-deleg="open">Delegar merges à Mestra…</button></div>`;
+  if (!delegForm) return `<div class="row">${ended}<button type="button" class="btn red" data-deleg="all">Delegar todos os merges à Mestra, sem prazo</button><button type="button" class="btn" data-deleg="open">Escolher tasks…</button></div>`;
   return `<div class="box deleg"><h3>Delegar merges à Mestra até 23:59</h3>
     ${all.map(s => `<label class="dgrow"><input type="checkbox" id="dg-${esc(s.session_id)}" data-dg="${esc(s.session_id)}"> ${esc(s.title || s.session_id.slice(0, 8))}</label>`).join("")}
     <p class="note">Para as tasks marcadas, ela mesma aprova o lote quando o PR fica pronto (pre-pr ok, sem conflito, sem check falhando): merge no master é deploy em produção. Qualquer parada da esteira cancela a delegação, e você pode revogar quando quiser.</p>
@@ -896,12 +897,13 @@ document.addEventListener("click", async e => {
   if (dg) {
     const what = dg.dataset.deleg;
     if (what === "open" || what === "close") { delegForm = what === "open"; renderCard(); return; }
-    const sids = [...document.querySelectorAll("[data-dg]")].filter(x => x.checked).map(x => x.dataset.dg);
-    if (!sids.length) { notice("Marque ao menos uma task."); return; }
+    const all = what === "all";
+    const sids = all ? [] : [...document.querySelectorAll("[data-dg]")].filter(x => x.checked).map(x => x.dataset.dg);
+    if (!all && !sids.length) { notice("Marque ao menos uma task."); return; }
     dg.disabled = true;
-    try { await api("/api/esteira/delegate", {method: "POST", body: JSON.stringify({sids})});
+    try { await api("/api/esteira/delegate", {method: "POST", body: JSON.stringify(all ? {all: true, forever: true} : {sids})});
           const r = await api("/api/esteira"); delegView = r.delegation; delegForm = false; renderCard();
-          notice(`Merges delegados à Mestra até 23:59 (${sids.length} ${sids.length === 1 ? "task" : "tasks"}).`); }
+          notice(all ? "Todos os merges delegados à Mestra, sem prazo. Revogue quando quiser." : `Merges delegados à Mestra até 23:59 (${sids.length} ${sids.length === 1 ? "task" : "tasks"}).`); }
     catch (err) { notice(err.message); } finally { dg.disabled = false; }
     return;
   }

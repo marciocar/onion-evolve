@@ -100,8 +100,9 @@ def fmt_delegation(d: dict | None, sessions: list[dict]) -> str:
     if not d or not d.get("active"):
         return ""
     names = {s["session_id"]: s.get("slot") or s["session_id"][:8] for s in sessions}
-    until = time.strftime("%H:%M", time.localtime(d["until"]))
-    return f"MERGES DELEGADOS pelo maestro até {until}: " + ", ".join(names.get(s, s[:8]) for s in d["sids"])
+    until = "sem prazo" if d.get("until") is None else "até " + time.strftime("%H:%M", time.localtime(d["until"]))
+    who = "todas as sessões (inclusive as novas)" if d.get("all") else ", ".join(names.get(s, s[:8]) for s in d["sids"])
+    return f"MERGES DELEGADOS pelo maestro, {until}: {who}"
 
 
 def fmt_status(snap: dict, mview: dict) -> str:
