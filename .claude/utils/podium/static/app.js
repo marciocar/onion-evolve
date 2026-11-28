@@ -109,6 +109,15 @@ function ago(ts) {
   return m < 1 ? "agora" : m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min";
 }
 
+// Data e hora de um pedido ou resposta (pedido do maestro): "hoje 14:32", "ontem 20:41", "26/11 09:10".
+function stamp(ts) {
+  if (!ts) return "";
+  const d = new Date(ts * 1000), now = new Date(), hm = d.toTimeString().slice(0, 5);
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 86400000);
+  const label = diff === 0 ? "hoje " + hm : diff === 1 ? "ontem " + hm : `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${hm}`;
+  return ` <span class="stamp" title="${d.toLocaleString("pt-BR")}">${label}</span>`;
+}
 function since(ts) { const a = ago(ts); return !a ? "" : a === "agora" ? " agora mesmo" : " há " + a; }
 
 // --- fila ----------------------------------------------------------------------------------------
@@ -331,7 +340,7 @@ function renderHome(el) {
 function mestraMark(c) {
   const m = (mestraView.sessions || {})[c.session_id] || {}, e = (mestraView.escalations || []).find(x => x.sid === c.session_id);
   return (m.blocked ? `<p class="warn">Fora da Mestra: ${esc(m.blocked.reason)}. Ela volta a cuidar desta sessão quando você responder.</p>` : "")
-    + (m.last ? `<p class="note mestra-said">↳ <b>Mestra respondeu</b> ${ago(m.last.ts)}: ${esc(m.last.text)}</p>` : "")
+    + (m.last ? `<p class="note mestra-said">↳ <b>Mestra respondeu</b>${stamp(m.last.ts)}: ${esc(m.last.text)}</p>` : "")
     + (e ? escBlock(e, true) : "");
 }
 async function pickEscalation(sid, which) {
@@ -439,16 +448,16 @@ function renderCard() {
     ${c.parked ? `<span class="chip"><i>estacionada</i> ${ago(c.parked_at)}</span>` : ""}</div>
     <div class="chips">${memChip(c.session_id)}${chips(c)}</div>
     <div class="grid">
-      ${c.first_prompt ? `<details class="box orig"><summary>Pedido original</summary><div class="md">${md(c.first_prompt.text)}</div></details>` : ""}
+      ${c.first_prompt ? `<details class="box orig"><summary>Pedido original${stamp(c.first_prompt.ts)}</summary><div class="md">${md(c.first_prompt.text)}</div></details>` : ""}
       ${recap ? `<div class="box where"><h3>Onde estamos</h3><div class="md">${md(recap)}</div><div class="src">recap do Claude Code${c.recap ? ", " + ago(c.recap.ts) + " atrás" : ""}</div></div>` : ""}
       ${c.state !== "starting" ? `<details class="box hist" data-hist="${esc(c.session_id)}" ${histOpen.has(c.session_id) ? "open" : ""}><summary>Turnos mais antigos</summary>${histHtml(c.session_id)}</details>` : ""}
-      ${prev && prev.prompt ? `<div class="box prevturn"><h3>Turno anterior</h3><div class="pq">${esc(plain(prev.prompt.text).slice(0, 280))}${plain(prev.prompt.text).length > 280 ? "…" : ""}</div>
-        ${prev.answer ? `<div class="md">${md(prev.answer.text)}</div>` : '<p class="note">(sem resposta de texto)</p>'}</div>` : ""}
-      <div class="box"><h3>Seu último pedido${sending ? ' <span class="sending">enviando…</span>' : ""}</h3><div class="md">${md((lastPrompt || {}).text || "—")}</div></div>
+      ${prev && prev.prompt ? `<div class="box prevturn"><h3>Turno anterior${stamp(prev.prompt.ts)}</h3><div class="pq">${esc(plain(prev.prompt.text).slice(0, 280))}${plain(prev.prompt.text).length > 280 ? "…" : ""}</div>
+        ${prev.answer ? `<div class="md">${prev.answer.ts ? `<div class="src">resposta${stamp(prev.answer.ts)}</div>` : ""}${md(prev.answer.text)}</div>` : '<p class="note">(sem resposta de texto)</p>'}</div>` : ""}
+      <div class="box"><h3>Seu último pedido${sending ? ' <span class="sending">enviando…</span>' : stamp((lastPrompt || {}).ts)}</h3><div class="md">${md((lastPrompt || {}).text || "—")}</div></div>
       ${turnBox(c)}
       ${working && !answer ? `<div class="box working"><span class="spin" aria-hidden="true"></span><div><b>Trabalhando…</b>
         <div class="note">${esc(activity({...c, state: "working"}) || (sending ? "Entregando o seu pedido" : "Pensando"))}</div></div></div>` : ""}
-      ${answer ? `<div class="box answer"><h3>${working ? "Resposta parcial (a sessão segue trabalhando)" : "Resposta"}</h3>
+      ${answer ? `<div class="box answer"><h3>${working ? "Resposta parcial (a sessão segue trabalhando)" : "Resposta"}${stamp((c.last_answer || {}).ts)}</h3>
         ${earlierTexts(c, sending).map(t => `<div class="md earlier">${md(t.text)}</div>`).join("")}
         <div class="md final">${md(answer)}</div></div>` : ""}
       ${isMestra(c) ? "" : mestraMark(c)}
@@ -669,7 +678,7 @@ function histHtml(sid) {
   return `<div class="histlist">${past.map((t, i) => {
     const key = sid + ":" + (t.prompt_ts || i);
     const snippet = plain(t.prompt).slice(0, 140) + (plain(t.prompt).length > 140 ? "…" : "");
-    return `<details class="turnh" data-turn="${esc(key)}" ${histTurnOpen.has(key) ? "open" : ""}><summary><span class="when">${t.prompt_ts ? "há " + (ago(t.prompt_ts) || "instantes") : ""}</span><span class="hp">${esc(snippet)}</span></summary>
+    return `<details class="turnh" data-turn="${esc(key)}" ${histTurnOpen.has(key) ? "open" : ""}><summary><span class="when">${t.prompt_ts ? stamp(t.prompt_ts) : ""}</span><span class="hp">${esc(snippet)}</span></summary>
       <div class="hbody">${plain(t.prompt).length > 140 ? `<div class="pq">${md(t.prompt)}</div>` : ""}<div class="md">${t.answer ? md(t.answer) : '<p class="note">(sem resposta de texto)</p>'}</div></div></details>`;
   }).join("")}</div>`;
 }

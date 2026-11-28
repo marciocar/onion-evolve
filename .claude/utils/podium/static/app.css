@@ -218,3 +218,4 @@ summary.sec{cursor:pointer}
 .deleg{border-color:#b7791f}
 .deleg .dgrow{display:block;padding:4px 0;cursor:pointer}
 .deleg .dgrow input{margin-right:8px}
+.stamp{font-weight:400;color:var(--mute);font-size:12px;margin-left:6px;font-variant-numeric:tabular-nums}

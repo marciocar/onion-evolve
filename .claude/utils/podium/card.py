@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import sys
+import re
 import time
 from pathlib import Path
 
@@ -73,18 +74,40 @@ def build(session: dict, digest: Digest | None, repo: Path | None, now: float | 
         "permission_mode": d.permission_mode or session.get("permission_mode"),
         "background_tasks": session.get("background_tasks") or [],
         "compactions": d.compactions,
-        "background": sorted(d.background.values(), key=lambda b: b.get("since") or 0),
-        "wait_kind": _wait_kind(session, where, d),
+        "background": live_background(d, now),
+        "wait_kind": _wait_kind(session, where, d, live_background(d, now)),
     }
 
 
-def _wait_kind(session: dict, where, d) -> dict | None:
+BG_MAX_AGE_S = 6 * 3600
+_TIMEOUT_RE = re.compile(r"\btimeout\s+(?:-\S+\s+)*(\d+)(s|m|h)?\b")
+
+
+def live_background(d, now: float) -> list[dict]:
+    """Tarefas em segundo plano que ainda podem estar vivas. O fim delas vem pelo <task-notification> do
+    transcript, e às vezes não vem: medido em 2026-11-28, duas tarefas com `timeout 2400` e `timeout 1500`
+    seguiam "rodando" 10 horas depois e escondiam a sessão da Mestra (ficou em "Acompanhando"). Regras:
+    com `timeout N` no comando, acaba em N + 2 min; nenhuma passa de 6 horas."""
+    out = []
+    for b in d.background.values():
+        since = b["since"] if isinstance(b.get("since"), (int, float)) else now
+        limit = BG_MAX_AGE_S
+        m = _TIMEOUT_RE.search(str(b.get("summary") or ""))
+        if m:
+            n = int(m.group(1)) * {"m": 60, "h": 3600}.get(m.group(2) or "", 1)
+            limit = min(limit, n + 120)
+        if now - since <= limit:
+            out.append(b)
+    return sorted(out, key=lambda b: b.get("since") or 0)
+
+
+def _wait_kind(session: dict, where, d, bg: list | None = None) -> dict | None:
     if session.get("state") != "waiting_reply":
         return None
     kind = waitkind.classify((where or {}).get("text"))
     # Parada, mas com tarefa em segundo plano: está acompanhando algo (pipeline, deploy, build), a não
     # ser que o pedido ao maestro seja explícito.
-    if d.background and kind["key"] in ("reply", "merge", "deploy", "none"):
+    if (d.background if bg is None else bg) and kind["key"] in ("reply", "merge", "deploy", "none"):
         return {"key": "deploy", "label": "Acompanhando"}
     return kind
 

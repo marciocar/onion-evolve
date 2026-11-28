@@ -169,11 +169,11 @@ class CardTest(unittest.TestCase):
         d = Digest(); d.last_answer = {"text": "Revisei o diff; agora é fazer o merge do PR quando os checks passarem.", "ts": 1}
         d.last_prompt = {"text": "x", "ts": 0}
         sess = {"session_id": "s", "state": "waiting_reply"}
-        self.assertEqual(card.build(sess, d, None)["wait_kind"]["key"], "merge")
+        self.assertEqual(card.build(sess, d, None, now=10)["wait_kind"]["key"], "merge")
         d.background = {"b1": {"name": "Bash", "summary": "aws codepipeline", "since": 1}}
-        self.assertEqual(card.build(sess, d, None)["wait_kind"]["label"], "Acompanhando")
+        self.assertEqual(card.build(sess, d, None, now=10)["wait_kind"]["label"], "Acompanhando")
         d.last_answer = {"text": "Falta o seu OK para abrir o PR.", "ts": 1}
-        self.assertEqual(card.build(sess, d, None)["wait_kind"]["key"], "pr", "pedido explícito vence")
+        self.assertEqual(card.build(sess, d, None, now=10)["wait_kind"]["key"], "pr", "pedido explícito vence")
 
     def test_prompt_in_transcript_after_send_confirms_delivery(self):
         # a linha com "!" não dispara UserPromptSubmit; o pedido gravado no transcript confirma a entrega
@@ -183,6 +183,23 @@ class CardTest(unittest.TestCase):
         d.last_prompt = {"text": "pedido velho", "ts": 900.0}
         self.assertEqual(card.build({"session_id": "s", "state": "working", "pending_reply_ts": 1000.0}, d, None)["pending_reply_ts"], 1000.0,
                          "pedido de antes do envio não confirma nada")
+
+    def test_finished_background_without_notification_stops_counting(self):
+        # medido em 2026-11-28: tarefas com timeout 2400/1500 "rodando" 10 h depois escondiam a sessão da Mestra
+        from transcript import Digest
+        d = Digest(); d.last_answer = {"text": "Os dois PRs estão abertos; o merge segue com a esteira.", "ts": 10}
+        d.last_prompt = {"text": "fez?", "ts": 5}
+        d.background = {"a": {"name": "Bash", "summary": "timeout 2400 bash -c 'while …'", "since": 0},
+                        "b": {"name": "Bash", "summary": "npm run watch", "since": 0}}
+        sess = {"session_id": "s", "state": "waiting_reply"}
+        c = card.build(sess, d, None, now=1000)
+        self.assertEqual(len(c["background"]), 2, "dentro do prazo, as duas contam")
+        self.assertEqual(c["wait_kind"]["label"], "Acompanhando")
+        c = card.build(sess, d, None, now=2400 + 121)
+        self.assertEqual([b["summary"] for b in c["background"]], ["npm run watch"], "o timeout venceu")
+        c = card.build(sess, d, None, now=6 * 3600 + 1)
+        self.assertEqual(c["background"], [], "nenhuma passa de 6 h")
+        self.assertNotEqual(c["wait_kind"]["label"], "Acompanhando", "volta para a fila e acorda a Mestra")
 
     def test_card_without_transcript_uses_stop_message(self):
         c = card.build({"session_id": "s", "state": "waiting_reply", "last_assistant_message": "oi"}, None, None)
