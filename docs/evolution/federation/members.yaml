@@ -43,6 +43,10 @@
 # `rename_trigger:` (o evento nomeado em que o rename acontece). Alias não colide com id nem com outro alias, e as
 # guardas varrem o alias como varrem o id. O MAPA de todas as peças é ecosystem-naming-map.md, ao lado deste arquivo
 # (core-only; o members-validate.sh reprova membro fora dele). Doutrina: docs/knowledge-base/concepts/ecosystem-naming.md.
+# CLASSE (2026-11-28, decisão do maestro «chave + nome + classe», SAC-569): o id é CHAVE estável, nome e aliases são
+# RÓTULOS, e cada membro declara `class: client|internal` (linha do membro, 4 espaços, sem aspas). A varredura de nome de
+# cliente (REGRA 36 e REGRA 106) protege só o client; o internal (peça ou serviço do próprio Onion) tem nome público.
+# DEFAULT SEGURO: sem `class:` é client. Um internal não pode carregar nome de cliente (o members-validate.sh reprova).
 # (Compatível com /meta:federation-* quando a Federação formal graduar — ver ../rfc/rfc-0001 §gatilho.)
 version: 2
 trust_policy_version: 1
@@ -972,6 +976,9 @@ members:
     name: watcher-onion-evolve (o vigia de webhooks da messaging, instância do core)
     role: standalone            # tier 3: fala só com o core
     kind: method                # serviço sem repo próprio, como os membros de teste (lacuna L7): o código é o watcher/ do onion-messaging
+    class: internal             # serviço do próprio Onion: nome público, fora da varredura de nome de cliente (SAC-569)
+    aliases: [onion-vps-watcher]   # padrão de nomes (D_ECOSYSTEM_NAMING_PATTERN_1127): serviço da VPS é onion-vps-<serviço>
+    rename_trigger: "renomear na próxima rotação da chave A2A do vigia (o kid leva o id: watcher-onion-evolve-N)"
     parent: onion-evolve        # tier 3 pendura na fonte; quem o constrói e instala é o onion-messaging (tools/acts/watcher-install.sh, PR #62 dele)
     onion_version: n/a          # não vendoriza o framework; só assina sinais
     adopted_at: 2026-11-23
@@ -1026,6 +1033,9 @@ members:
     name: onion-svc-librechat (repo de serviço da VPS, LibreChat)
     role: standalone
     kind: method                # provisório: não há kind para repo de serviço sem vendor (lacuna L7)
+    class: internal             # serviço do próprio Onion: nome público, fora da varredura de nome de cliente (SAC-569)
+    aliases: [onion-vps-librechat]   # padrão de nomes (D_ECOSYSTEM_NAMING_PATTERN_1127): serviço da VPS é onion-vps-<serviço>
+    rename_trigger: "renomear junto com a renomeação do repo do serviço pela sessão onion-vps-ops"
     owner_session: onion-vps-ops # a sessão dona merja o PR deste repo pelo caminho verificado (D_SERVICE_REPOS_OWNER_VPS_OPS_1120)
     sponsor: maestro
     parent: onion-evolve
@@ -1050,6 +1060,9 @@ members:
     name: onion-svc-gokapi (repo de serviço da VPS, Gokapi)
     role: standalone
     kind: method                # provisório: não há kind para repo de serviço sem vendor (lacuna L7)
+    class: internal             # serviço do próprio Onion: nome público, fora da varredura de nome de cliente (SAC-569)
+    aliases: [onion-vps-gokapi]   # padrão de nomes (D_ECOSYSTEM_NAMING_PATTERN_1127): serviço da VPS é onion-vps-<serviço>
+    rename_trigger: "renomear junto com a renomeação do repo do serviço pela sessão onion-vps-ops"
     owner_session: onion-vps-ops # a sessão dona merja o PR deste repo pelo caminho verificado (D_SERVICE_REPOS_OWNER_VPS_OPS_1120)
     sponsor: maestro
     parent: onion-evolve
@@ -1074,6 +1087,9 @@ members:
     name: onion-svc-logto (repo de serviço da VPS, Logto)
     role: standalone
     kind: method                # provisório: não há kind para repo de serviço sem vendor (lacuna L7)
+    class: internal             # serviço do próprio Onion: nome público, fora da varredura de nome de cliente (SAC-569)
+    aliases: [onion-vps-logto]   # padrão de nomes (D_ECOSYSTEM_NAMING_PATTERN_1127): serviço da VPS é onion-vps-<serviço>
+    rename_trigger: "renomear junto com a renomeação do repo do serviço pela sessão onion-vps-ops"
     owner_session: onion-vps-ops # a sessão dona merja o PR deste repo pelo caminho verificado (D_SERVICE_REPOS_OWNER_VPS_OPS_1120)
     sponsor: maestro
     parent: onion-evolve
@@ -1098,6 +1114,9 @@ members:
     name: onion-svc-waha (repo de serviço da VPS, WAHA)
     role: standalone
     kind: method                # provisório: não há kind para repo de serviço sem vendor (lacuna L7)
+    class: internal             # serviço do próprio Onion: nome público, fora da varredura de nome de cliente (SAC-569)
+    aliases: [onion-vps-waha]   # padrão de nomes (D_ECOSYSTEM_NAMING_PATTERN_1127): serviço da VPS é onion-vps-<serviço>
+    rename_trigger: "renomear junto com a renomeação do repo do serviço pela sessão onion-vps-ops"
     owner_session: onion-vps-ops # a sessão dona merja o PR deste repo pelo caminho verificado (D_SERVICE_REPOS_OWNER_VPS_OPS_1120)
     sponsor: maestro
     parent: onion-evolve
@@ -1122,6 +1141,9 @@ members:
     name: onion-svc-vaultwarden (repo de serviço da VPS, Vaultwarden)
     role: standalone
     kind: method                # provisório: não há kind para repo de serviço sem vendor (lacuna L7)
+    class: internal             # serviço do próprio Onion: nome público, fora da varredura de nome de cliente (SAC-569)
+    aliases: [onion-vps-vaultwarden]   # padrão de nomes (D_ECOSYSTEM_NAMING_PATTERN_1127): serviço da VPS é onion-vps-<serviço>
+    rename_trigger: "renomear junto com a renomeação do repo do serviço pela sessão onion-vps-ops"
     owner_session: onion-vps-ops # a sessão dona merja o PR deste repo pelo caminho verificado (D_SERVICE_REPOS_OWNER_VPS_OPS_1120)
     sponsor: maestro
     parent: onion-evolve
@@ -1240,6 +1262,7 @@ members:
 #    remote: github.com/<org>/<repo>
 #    aliases: [<nome-do-padrao>]     # SÓ membro antigo fora do padrão de nomes; exige rename_trigger
 #    rename_trigger: "<evento nomeado>"
+#    class: client | internal       # ausente = client (protegido); internal só para peça ou serviço do próprio Onion
 #    local_path: "<path-absoluto-no-filesystem-do-maestro>"
 #    onion_version: <commit-curto>   # = .claude/.onion-version do projeto após /meta:adopt
 #    adopted_at: <AAAA-MM-DD>

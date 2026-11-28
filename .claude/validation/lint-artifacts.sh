@@ -4515,9 +4515,15 @@ ${_decl}"
   # `aliases: [..]` em vez de rename, e o alias é nome registrado como o id. Se a guarda lesse só o id, o alias seria
   # o ponto cego exato que esta regra existe para fechar. Mesmo filtro do id; a forma em fluxo numa linha só é
   # cobrada pelo members-validate.sh (REGRA 66), porque este leitor é awk.
+  # CLASSE (2026-11-28, SAC-569): só o membro `class: client` (ou SEM classe: o default seguro) entra na varredura; o
+  # `internal` (peça ou serviço do próprio Onion) tem nome público. A leitura é por membro, na linha de 4 espaços; o
+  # members-validate.sh reprova quando a leitura deste awk diverge da do yaml.
   [ -r "${members}" ] && ids="$(awk 'function keep(v) { return (v !~ /^onion-/ && v !~ /^marcio/ && v !~ /^selftest-/ && length(v)>=4) }
-    /^[[:space:]]*-[[:space:]]*id:[[:space:]]/{v=$0; sub(/^[^:]*:[[:space:]]*/,"",v); sub(/[[:space:]]*#.*$/,"",v); gsub(/^[[:space:]]+|[[:space:]]+$/,"",v); if (keep(v)) print v; next}
-    /^[[:space:]]+aliases:[[:space:]]*\[/{v=$0; sub(/^[^\[]*\[/,"",v); sub(/\].*$/,"",v); n=split(v,A,","); for (i=1;i<=n;i++) { a=A[i]; gsub(/^[[:space:]"\047]+|[[:space:]"\047]+$/,"",a); if (keep(a)) print a } }' "${members}" 2>/dev/null || true)"
+    function flush(   i) { if (id != "" && cls != "internal") { if (keep(id)) print id; for (i=1;i<=na;i++) if (keep(al[i])) print al[i] } }
+    /^[[:space:]]*-[[:space:]]*id:[[:space:]]/{flush(); v=$0; sub(/^[^:]*:[[:space:]]*/,"",v); sub(/[[:space:]]*#.*$/,"",v); gsub(/^[[:space:]]+|[[:space:]]+$/,"",v); id=v; cls=""; na=0; next}
+    /^    class:[[:space:]]*/{ if (id != "" && cls == "") { v=$0; sub(/^    class:[[:space:]]*/,"",v); sub(/[[:space:]#].*$/,"",v); gsub(/["\047]/,"",v); cls=v }; next }
+    /^[[:space:]]+aliases:[[:space:]]*\[/{v=$0; sub(/^[^\[]*\[/,"",v); sub(/\].*$/,"",v); n=split(v,A,","); for (i=1;i<=n;i++) { a=A[i]; gsub(/^[[:space:]"\047]+|[[:space:]"\047]+$/,"",a); if (a != "") al[++na]=a } }
+    END { flush() }' "${members}" 2>/dev/null || true)"
   # '|| true': num adotante LIMPO (sem members.yaml nem nome comercial) terms+ids são vazios;
   # grep -v não casa nada → exit 1 → sob 'set -euo pipefail' abortaria o LINT INTEIRO. O core
   # nunca vê isso (sempre tem termos), mas todo adotante greenfield veria — achado ao rodar o

@@ -6,9 +6,9 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.0.0 |
+| **Versão** | 1.1.0 |
 | **Data de Criação** | 2026-11-27 |
-| **Última Atualização** | 2026-11-27 |
+| **Última Atualização** | 2026-11-28 |
 | **Categoria** | Concepts |
 | **Aplicação** | Sistema Onion: como nomear cada peça do ecossistema no registro da federação (`members.yaml`) |
 
@@ -77,7 +77,30 @@ O alias é um nome registrado de verdade:
 Quando o gatilho chega, o rename é um ato próprio: o id passa a ser o alias, e todas as referências
 mudam no mesmo movimento.
 
-## 4. Quem confere
+## 4. Chave, nome e classe
+
+Desde 2026-11-28 (decisão do maestro, SAC-569), o registro separa três coisas:
+
+- o **id** é uma chave estável. Ele não muda à toa, porque outros arquivos apontam para ele;
+- o **nome** e os **aliases** são rótulos. Eles podem crescer sem mudar a chave;
+- a **classe** (`class: client` ou `class: internal`) diz se o nome precisa de proteção.
+
+| Classe | O que é | O que a varredura faz |
+|---|---|---|
+| `client` | projeto de um adotante ou qualquer membro cujo nome identifica alguém de fora | a REGRA 36 e a REGRA 106 procuram o id e os aliases no que viaja e reprovam se acharem |
+| `internal` | peça ou serviço do próprio Onion | o nome é público: a varredura não o procura |
+
+O **default é seguro**: membro sem `class:` é `client`. Esquecer a classe nunca tira um cliente da proteção.
+
+Um membro `internal` não pode carregar nome de cliente. O validador reprova quando o id, um alias ou o
+`name:` dele contêm o id ou o alias de um membro `client`, ou um termo da lista privada de clientes. O
+termo da lista nunca é impresso.
+
+A REGRA 119 e o filtro P2 do `projection-safety.sh` não mudam com a classe. Os dois tratam todo nome do
+registro como público (a 119 só acusa nome que **não** está no registro), então valem igual para as duas
+classes.
+
+## 5. Quem confere
 
 O `bash .claude/validation/members-validate.sh` confere o registro. A REGRA 66 (Registro da federação
 validado no gate) o roda no lint.
@@ -86,7 +109,8 @@ validado no gate) o roda no lint.
 |---|---|
 | Forma do alias, colisão com id ou alias, prefixo nu, alias sem gatilho, leitura divergente entre o validador e as guardas | **reprova** |
 | Membro **novo** fora dos prefixos do padrão | **aviso** (não reprova) |
-| No core, o mapa de nomes ao lado do registro (obrigatório): todo membro uma vez, com os mesmos aliases e o mesmo gatilho | **reprova** |
+| No core, o mapa de nomes ao lado do registro (obrigatório): todo membro uma vez, com os mesmos aliases, o mesmo gatilho e a mesma classe | **reprova** |
+| Classe fora de `client`/`internal`, leitura da classe divergente entre o validador e as guardas, `internal` com nome de cliente | **reprova** |
 
 O aviso de membro novo não reprova por uma razão concreta. O registro não tem um campo com o tipo da
 peça, e o projeto comum de um adotante não tem prefixo no padrão. Um erro que reprovasse acusaria todo
@@ -97,10 +121,11 @@ da `origin/main`.
 peças com estas colunas: id atual, tipo, conforme o padrão, alias e gatilho de rename. Esse arquivo não
 viaja no `/meta:adopt`, porque cita ids de adotante, e as guardas que varrem o que viaja o reprovariam.
 
-## 5. Como registrar uma peça nova
+## 6. Como registrar uma peça nova
 
 1. Escolha o prefixo pelo tipo da peça (seção 1).
 2. Antes de registrar, faça o grep do nome contra o framework (`.claude/` e `docs/`). O id vira termo
    de varredura, e um nome que já aparece no que viaja faz a REGRA 36 ou a REGRA 106 reprovar.
-3. Registre no `members.yaml` e acrescente a linha no mapa, no mesmo PR.
-4. Rode `bash .claude/validation/members-validate.sh`.
+3. Decida a classe: `internal` só para peça ou serviço do próprio Onion; na dúvida, deixe sem `class:` (vale `client`).
+4. Registre no `members.yaml` e acrescente a linha no mapa, com a classe, no mesmo PR.
+5. Rode `bash .claude/validation/members-validate.sh`.

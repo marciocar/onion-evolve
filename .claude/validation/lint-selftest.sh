@@ -66447,11 +66447,11 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
   else record_fail "ecosystem-naming: (b2)" "rc=${rc}: ${out:0:200}"; fi
   # (c) o MAPA: membro fora dele reprova; mapa completo passa; alias divergente reprova
   mkdir -p "${sb}/m"; cp "${fx}/members-good-aliases.yaml" "${sb}/m/members.yaml"
-  printf '| id atual | tipo | conforme | alias | gatilho de rename |\n|---|---|---|---|---|\n| `onion-evolve` | fonte | sim | — | — |\n| `cerebro-legado-acme` | company brain | não | `company-brain-acme` | renomear na migração fictícia |\n' > "${sb}/m/ecosystem-naming-map.md"
+  printf '| id atual | tipo | conforme | alias | gatilho de rename | classe |\n|---|---|---|---|---|---|\n| `onion-evolve` | fonte | sim | — | — | client |\n| `cerebro-legado-acme` | company brain | não | `company-brain-acme` | renomear na migração fictícia | client |\n' > "${sb}/m/ecosystem-naming-map.md"
   rc=0; out="$(bash "${mv}" "${sb}/m/members.yaml" 2>&1)" || rc=$?
   if [ "${rc}" -eq 1 ] && grep -q "membro 'onion-peca-ficticia' do registro não está no mapa" <<< "${out}"; then record_pass "ecosystem-naming: (c) membro fora do mapa reprova"
   else record_fail "ecosystem-naming: (c) mapa incompleto" "rc=${rc}: ${out:0:200}"; fi
-  printf '| `onion-peca-ficticia` | peça do Onion | sim | — | — |\n' >> "${sb}/m/ecosystem-naming-map.md"
+  printf '| `onion-peca-ficticia` | peça do Onion | sim | — | — | client |\n' >> "${sb}/m/ecosystem-naming-map.md"
   rc=0; bash "${mv}" "${sb}/m/members.yaml" >/dev/null 2>&1 || rc=$?
   if [ "${rc}" -eq 0 ]; then record_pass "ecosystem-naming: (c2) mapa completo passa"; else record_fail "ecosystem-naming: (c2) mapa completo" "rc=${rc}"; fi
   sed -i 's/`company-brain-acme`/`company-brain-outra`/' "${sb}/m/ecosystem-naming-map.md"
@@ -66481,7 +66481,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
   elif grep -q "\[vendor-scrub\] identificador de adotante 'company-brain-zqvx'" <<< "${out}"; then record_pass "ecosystem-naming: (e) REGRA 36 acusa o ALIAS na superfície vendorizada"
   else record_fail "ecosystem-naming: (e) REGRA 36" "o alias não foi acusado: ${out: -300}"; fi
   if _en_mut "${lsb}/.claude/validation/lint-artifacts.sh" "${lsb}/.claude/validation/lint-artifacts.sh.mut" \
-       'if (keep(a)) print a }' 'if (0) print a }'; then
+       'for (i=1;i<=na;i++) if (keep(al[i])) print al[i]' 'for (i=1;i<=na;i++) if (0) print al[i]'; then
     mv "${lsb}/.claude/validation/lint-artifacts.sh.mut" "${lsb}/.claude/validation/lint-artifacts.sh"
     out="$(_en_lint)"
     if grep -q 'Sumário' <<< "${out}" && ! grep -q "company-brain-zqvx" <<< "${out}"; then record_pass "ecosystem-naming: (e-MUT) sem a leitura do alias a REGRA 36 cala — o alias seria ponto cego"
@@ -66490,6 +66490,63 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
   rm -rf "${sb}"
 }
 _family run_ecosystem_naming_selftests
+
+# member-class — «chave + nome + classe» (2026-11-28, decisão do maestro, SAC-569): cada membro declara `class:
+# client|internal`, ausente = client (o default seguro). A varredura de nome de cliente (REGRA 36 no lint, REGRA 106 pelo
+# door-leak-scan.sh) protege só o client; o internal tem nome público; o members-validate.sh reprova internal com nome de
+# cliente. Nomes INVENTADOS, em sandbox. Os mutantes: o default virar internal (tirar a classe de um cliente deixaria de
+# proteger) e a checagem de nome de cliente sumir do validador.
+run_member_class_selftests() {
+  echo ""
+  echo "▸ member-class — client protegido (também sem classe), internal com nome público, internal com nome de cliente reprova"
+  python3 -c 'import yaml' >/dev/null 2>&1 || { record_skip "member-class: python3+yaml ausente"; return; }
+  local mv="${SCRIPT_DIR}/members-validate.sh" fx="${FIX_DIR}/members" dls="${SCRIPT_DIR}/door-leak-scan.sh" sb rc out
+  sb="$(TMPDIR=/tmp mktemp -d)"
+  _mc_mut() { python3 -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read(); a,n=sys.argv[3],sys.argv[4]
+if s.count(a)!=1: sys.exit(3)
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4"; }
+  printf 'members:\n  - id: cliente-explicito-zqvx\n    kind: adopter\n    class: client\n  - id: cliente-sem-classe-zqvx\n    kind: adopter\n    aliases: [company-brain-zqvx]\n  - id: servico-interno-zqvx\n    kind: method\n    class: internal\n    aliases: [onion-vps-zqvx]\n  - id: onion-peca-cliente-zqvx\n    kind: adopter\n' > "${sb}/m.yaml"
+  # (a) REGRA 106 (door-leak-scan): client explícito e SEM classe entram; internal sai
+  _mc_dls() { local sub word; sub="$(bash "$1" --members "${sb}/m.yaml" --emit-sub-ids 2>&1)"; word="$(bash "$1" --members "${sb}/m.yaml" --emit-word-ids 2>&1)"
+    grep -qx 'cliente-explicito-zqvx' <<< "${sub}" && grep -qx 'cliente-sem-classe-zqvx' <<< "${sub}" && grep -qx 'company-brain-zqvx' <<< "${sub}" \
+      && grep -qx 'onion-peca-cliente-zqvx' <<< "${word}" && ! grep -q 'servico-interno-zqvx' <<< "${sub}" && ! grep -q 'onion-vps-zqvx' <<< "${word}"; }
+  if _mc_dls "${dls}"; then record_pass "member-class: (a) door-leak-scan varre o client (explícito e sem classe, com alias) e deixa o internal fora"
+  else record_fail "member-class: (a) door-leak-scan" "sub/word fora do esperado"; fi
+  if _mc_mut "${dls}" "${sb}/dls-mut.sh" 'c = (cls == "" ? "client" : cls)' 'c = (cls == "" ? "internal" : cls)'; then
+    if _mc_dls "${sb}/dls-mut.sh"; then record_fail "member-class: (a-MUT)" "com o default internal o cliente sem classe seguiu varrido — o caso não prova o default"
+    else record_pass "member-class: (a-MUT) MUTANTE com default internal tira o cliente sem classe da varredura — o default client é load-bearing"; fi
+  else record_fail "member-class: (a-MUT) mutante não aplicou" "âncora do default ausente ou repetida no door-leak-scan.sh"; fi
+  # (b) REGRA 36 no lint de um SANDBOX: o cliente sem classe acusa, o alias do internal não; MUTANTE: só class: client conta
+  local lsb="${sb}/lint"
+  _archive_staged "${lsb}" .claude/validation .claude/utils .claude/commands
+  mkdir -p "${lsb}/docs/evolution/federation" "${lsb}/.claude/commands"
+  cp "${sb}/m.yaml" "${lsb}/docs/evolution/federation/members.yaml"
+  printf 'citando cliente-sem-classe-zqvx aqui\n' > "${lsb}/.claude/commands/demo-cliente.md"
+  printf 'citando servico-interno-zqvx aqui\n' > "${lsb}/.claude/commands/demo-interno.md"
+  _mc_lint() { (cd "${lsb}" && ONION_CLIENT_TERMS_FILE=/dev/null LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${lsb}/.claude/commands/$1" 2>&1 || true); }
+  local oc oi; oc="$(_mc_lint demo-cliente.md)"; oi="$(_mc_lint demo-interno.md)"
+  if ! grep -q 'Sumário' <<< "${oc}${oi}"; then record_fail "member-class: (b) o lint do sandbox não completou" "${oc: -200}"
+  elif grep -q "identificador de adotante 'cliente-sem-classe-zqvx'" <<< "${oc}" && ! grep -q 'servico-interno-zqvx' <<< "${oi}"; then
+    record_pass "member-class: (b) REGRA 36 acusa o cliente SEM classe e cala o internal"
+  else record_fail "member-class: (b) REGRA 36" "cliente: ${oc: -200} | interno: ${oi: -200}"; fi
+  if _mc_mut "${lsb}/.claude/validation/lint-artifacts.sh" "${lsb}/.claude/validation/lint-artifacts.sh.mut" 'if (id != "" && cls != "internal")' 'if (id != "" && cls == "client")'; then
+    mv "${lsb}/.claude/validation/lint-artifacts.sh.mut" "${lsb}/.claude/validation/lint-artifacts.sh"
+    oc="$(_mc_lint demo-cliente.md)"
+    if grep -q 'Sumário' <<< "${oc}" && ! grep -q 'cliente-sem-classe-zqvx' <<< "${oc}"; then record_pass "member-class: (b-MUT) MUTANTE que só varre class: client cala o cliente sem classe — o default seguro é load-bearing"
+    else record_fail "member-class: (b-MUT)" "o mutante ainda acusou (ou o lint não completou): ${oc: -200}"; fi
+  else record_fail "member-class: (b-MUT) mutante não aplicou" "âncora do filtro de classe ausente ou repetida na REGRA 36"; fi
+  # (c) validador: internal com nome de cliente reprova; MUTANTE sem a checagem passa
+  rc=0; bash "${mv}" "${fx}/members-bad-internal-client-name.yaml" >/dev/null 2>&1 || rc=$?
+  if [ "${rc}" -eq 1 ]; then record_pass "member-class: (c) internal com nome de cliente reprova no validador"; else record_fail "member-class: (c)" "rc=${rc}"; fi
+  if _mc_mut "${mv}" "${sb}/mv-mut.sh" '            if any(_has(h, cn) for h in hays):' '            if False:'; then
+    rc=0; bash "${sb}/mv-mut.sh" "${fx}/members-bad-internal-client-name.yaml" >/dev/null 2>&1 || rc=$?
+    if [ "${rc}" -eq 0 ]; then record_pass "member-class: (c-MUT) MUTANTE sem a checagem deixa o internal com nome de cliente passar — a checagem é load-bearing"
+    else record_fail "member-class: (c-MUT)" "o mutante seguiu reprovando (rc=${rc}): o fixture depende de outra coisa"; fi
+  else record_fail "member-class: (c-MUT) mutante não aplicou" "âncora da checagem ausente ou repetida no members-validate.sh"; fi
+  rm -rf "${sb}"
+}
+_family run_member_class_selftests
 
 # ═══ ONION-BENCH: INÍCIO DO SUMÁRIO — daqui ao fim é MOTOR outra vez (agregação e veredito) ═══
 
