@@ -31,6 +31,7 @@ import health as healthmod
 import mestra as mestramod
 import wake as wakemod
 import esteira as esteiramod
+import helpers as helpersmod
 import procmem
 import quick as quickmod
 import state as st
@@ -162,6 +163,7 @@ class App:
         self.mestra_role = prepare_mestra(self.state_dir, self.repo)
         self.waker = wakemod.Waker()
         self.esteira = esteiramod.Esteira(self.state_dir, esteiramod.Gh(self.repo))
+        self.helpers = helpersmod.Helpers(self.repo, self.state_dir, lambda: self.mestra_role, on_done=self._helper_done)
         self._mestra_active = False
         self.store = Store(self.state_dir)
         self.ingestor = Ingestor(self.store, self.state_dir)
@@ -377,7 +379,7 @@ class App:
         ended = sorted((c for c in cards if c["state"] == st.ENDED), key=lambda c: c.get("state_since") or 0,
                        reverse=True)[:MAX_ENDED_LISTED]
         waiting = sorted((c for c in live if c["state"] in st.WAITING_STATES and not c.get("parked")
-                          and c.get("slot") != "mestra"),
+                          and not (c.get("slot") or "").startswith("mestra")),
                          key=lambda c: (c.get("state_since") or 0, c["session_id"]))
         return {
             "version": ver,
@@ -441,7 +443,7 @@ class App:
     def find_session_for_pr(self, pr: int) -> str | None:
         with self.lock:
             cards = list(self.cards.values())
-        live = [c for c in cards if c.get("state") != "ended" and c.get("slot") != "mestra"
+        live = [c for c in cards if c.get("state") != "ended" and not (c.get("slot") or "").startswith("mestra")
                 and any(int(p.get("number") or 0) == int(pr) for p in c.get("recent_prs") or [])]
         return max(live, key=lambda c: c.get("state_since") or 0)["session_id"] if len(live) >= 1 else None
 
@@ -449,7 +451,12 @@ class App:
         """Sessão que parou esperando o maestro vai primeiro à Mestra (D14), num aviso agrupado."""
         with self.lock:
             cards = dict(self.cards)
-        self.waker.observe(cards, now)
+        asked = {sid for sid, v in self.mestra.view_sessions().items() if v.get("ask")}
+        self.waker.observe(cards, now, skip=asked)
+        if self.runner is not None:  # ajudantes: inicia as que couberem (menos com a máquina apertada)
+            for job in self.helpers.tick((self.health or {}).get("level", 0)):
+                self.mestra.log("podio", "ajudante", job["sid"], ok=True, detail=f"{job['mode']}: começou", title=job["slot"])
+                self.publish_mestra()
         # escalada de sessão que já andou (o maestro respondeu pelo terminal, ou ela encerrou) se fecha sozinha
         stale = [e["sid"] for e in self.mestra.escalations()
                  if (cards.get(e["sid"]) or {}).get("state") not in wakemod.WAITING]
@@ -473,11 +480,29 @@ class App:
             self._mestra_active = active
             self.publish_mestra()
 
+    def _helper_done(self, job: dict, rc, tail: str) -> None:
+        """Ajudante terminou. Se não entregou no cartão (o pedido segue pendente), o cartão recebe uma nota com o fim
+        do que ela escreveu: nunca fica preso em "Mestra analisando…"."""
+        pending = (self.mestra.view_sessions().get(job["sid"]) or {}).get("ask")
+        if pending:
+            self.mestra.report(job["sid"], "nota", f"A ajudante terminou sem entregar no cartão (saída {rc}). O fim do que "
+                                                   f"ela escreveu:\n\n{tail.strip()[-1200:] or '(nada)'}")
+        self.mestra.log("podio", "ajudante", job["sid"], ok=not pending, title=job["slot"],
+                        detail=f"{job['mode']}: terminou ({rc})" + ("; sem entregar" if pending else ""))
+        rep = (self.mestra.view_sessions().get(job["sid"]) or {}).get("report") or {}
+        esc = next((e for e in self.mestra.escalations() if e["sid"] == job["sid"]), None)
+        what = (f"escalou ao maestro: {esc['summary'][:200]}" if esc else
+                f"deixou no cartão: {(rep.get('text') or '')[:300]}" if rep else "não entregou nada")
+        self.waker.note(f"Uma ajudante terminou o pedido \"{job['mode']}\" na sessão {job['slot']} e {what}. Se ela "
+                        "disse que o PR está pronto para a esteira, encaixe-o na ordem da fila combinada com o maestro.")
+        self.publish_mestra()
+
     def mestra_view(self) -> dict:
         """O que a tela inicial e o `podium ctl` precisam da Mestra: pausa, escaladas e o registro."""
         return {"paused": self.mestra.paused, "escalations": self.mestra.escalations(),
                 "history": self.mestra.history(30), "sessions": self.mestra.view_sessions(),
-                "active": self._mestra_active, "inbox": list(self.waker.inbox), "grace_s": wakemod.STUCK_S}
+                "active": self._mestra_active, "inbox": list(self.waker.inbox), "grace_s": wakemod.STUCK_S,
+                "helpers": self.helpers.view()}
 
     def publish_mestra(self) -> None:
         self._publish({"type": "mestra", "mestra": self.mestra_view()})

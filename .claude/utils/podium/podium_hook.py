@@ -186,7 +186,7 @@ def main(argv: list[str]) -> int:
         if event == "PermissionRequest":
             record["request_id"] = uuid.uuid4().hex
         spool.append(state_dir, record)
-        if event == "PreToolUse" and os.environ.get("PODIUM_SLOT") == "mestra":
+        if event == "PreToolUse" and os.environ.get("PODIUM_SLOT", "").startswith("mestra"):  # e as ajudantes
             _mestra_veto(record["data"], raw)
         if waits:
             out = wait_decision(state_dir, record)

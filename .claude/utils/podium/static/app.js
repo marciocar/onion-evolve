@@ -127,7 +127,8 @@ function since(ts) { const a = ago(ts); return !a ? "" : a === "agora" ? " agora
 const watching = s => s.state === "waiting_reply" && !s.parked && (s.background || []).length > 0;
 // A Mestra (RFC-0006 §15) fica num grupo só dela, no topo: ela não "espera você" nem conta na fila.
 const isMestra = s => s.slot === "mestra";
-const waitsYou = s => WAIT.includes(s.state) && !s.parked && !watching(s) && !isMestra(s);
+const isHelper = s => (s.slot || "").startsWith("mestra-aj-");  // ajudante da Mestra: não é sessão da fila
+const waitsYou = s => WAIT.includes(s.state) && !s.parked && !watching(s) && !isMestra(s) && !isHelper(s);
 let mestraView = {paused: false, escalations: [], history: [], sessions: {}};
 let esteiraView = null;  // lote de merge (F11): proposto, rodando, parado, concluído
 let delegView = null, delegForm = false;
@@ -140,10 +141,12 @@ function mestraBlock() {
   if (closed) return head;
   if (!m) return head + `<div class="mestra-off"><button type="button" class="btn pri" data-mestra="start">Iniciar a Mestra</button>
     <p class="note">Uma sessão que cuida das outras: resolve a rotina e te traz o resto com recomendação.</p></div>`;
-  return head + strip(m) + `<div class="mestra-ctl"><button type="button" class="btn" data-mestra="${paused ? "resume" : "pause"}">${paused ? "Retomar a Mestra" : "Pausar a Mestra"}</button></div>`;
+  const hv = mestraView.helpers || {running: [], queued: []};
+  const hl = hv.running.length || hv.queued.length ? `<p class="note">Ajudantes: ${hv.running.length} trabalhando${hv.queued.length ? `, ${hv.queued.length} na fila` : ""}${hv.running.length ? " (" + hv.running.map(r => esc(r.slot)).join(", ") + ")" : ""}</p>` : "";
+  return head + strip(m) + hl + `<div class="mestra-ctl"><button type="button" class="btn" data-mestra="${paused ? "resume" : "pause"}">${paused ? "Retomar a Mestra" : "Pausar a Mestra"}</button></div>`;
 }
 function groups() {
-  const all = [...sessions.values()].filter(s => !isMestra(s));
+  const all = [...sessions.values()].filter(s => !isMestra(s) && !isHelper(s));
   return {
     watch: all.filter(watching).sort((a, b) => (b.state_since || 0) - (a.state_since || 0)),
     wait: all.filter(waitsYou).sort((a, b) => (a.state_since || 0) - (b.state_since || 0)),
@@ -312,7 +315,7 @@ function delegBox(all) {
     <div class="row"><button type="button" class="btn red" data-deleg="go">Delegar</button><button type="button" class="btn" data-deleg="close">Cancelar</button></div></div>`;
 }
 function renderHome(el) {
-  const m = mestraLive(), all = [...sessions.values()].filter(s => !isMestra(s) && s.state !== "ended");
+  const m = mestraLive(), all = [...sessions.values()].filter(s => !isMestra(s) && !isHelper(s) && s.state !== "ended");
   const escs = (mestraView.escalations || []).filter(e => sessions.has(e.sid) && sessions.get(e.sid).state !== "ended");
   const escSids = new Set(escs.map(e => e.sid));
   const yours = all.filter(s => needsYou(s) && !escSids.has(s.session_id)).sort((a, b) => (a.state_since || 0) - (b.state_since || 0));
@@ -357,7 +360,8 @@ const ASK_PT = {analyze: "analisando", resolve: "resolvendo", finalize: "finaliz
 const REPORT_PT = {analise: "Análise da Mestra", resumo: "Resumo da Mestra", feito: "O que a Mestra fez", nota: "Nota da Mestra"};
 function mestraMark(c) {
   const m = (mestraView.sessions || {})[c.session_id] || {}, e = (mestraView.escalations || []).find(x => x.sid === c.session_id);
-  const ask = m.ask ? `<div class="box mestra-ask"><span class="spin" aria-hidden="true"></span> <b>Mestra ${ASK_PT[m.ask.mode] || "cuidando"}…</b> pedido${stamp(m.ask.ts)}${m.ask.note ? `<div class="note">Sua observação: ${esc(m.ask.note)}</div>` : ""}</div>` : "";
+  const qpos = ((mestraView.helpers || {}).queued || []).find(q => q.sid === c.session_id);
+  const ask = m.ask ? `<div class="box mestra-ask"><span class="spin" aria-hidden="true"></span> <b>${qpos ? `Na fila da Mestra (${qpos.pos}º)` : `Mestra ${ASK_PT[m.ask.mode] || "cuidando"}…`}</b> pedido${stamp(m.ask.ts)}${m.ask.note ? `<div class="note">Sua observação: ${esc(m.ask.note)}</div>` : ""}</div>` : "";
   const rep = m.report ? `<div class="box mestra-report"><h3>${esc(REPORT_PT[m.report.mode] || "Nota da Mestra")}${stamp(m.report.ts)}</h3><div class="md">${md(m.report.text)}</div></div>` : "";
   return ask + rep + (m.blocked ? `<p class="warn">Fora da Mestra: ${esc(m.blocked.reason)}. Ela volta a cuidar desta sessão quando você responder.</p>` : "")
     + (m.last ? `<p class="note mestra-said">↳ <b>Mestra respondeu</b>${stamp(m.last.ts)}: ${esc(m.last.text)}</p>` : "")

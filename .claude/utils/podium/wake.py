@@ -19,7 +19,7 @@ WORKING_TOO_LONG_S = 15 * 60
 
 def waits_maestro(c: dict) -> bool:
     """Parou esperando o maestro (a mesma regra do grupo "Esperando você" da página)."""
-    if c.get("slot") == "mestra" or c.get("parked") or c.get("state") not in WAITING:
+    if (c.get("slot") or "").startswith("mestra") or c.get("parked") or c.get("state") not in WAITING:
         return False
     return not (c.get("state") == "waiting_reply" and c.get("background"))
 
@@ -39,9 +39,14 @@ class Waker:
         self.inbox: dict[str, float] = {}
         self.delivered_at: float | None = None
         self.primed = False
+        self.notes: list[str] = []  # recados do Pódio à Mestra (ex.: ajudante terminou), entregues quando ela está livre
 
-    def observe(self, cards: dict[str, dict], now: float) -> None:
-        waiting = {sid for sid, c in cards.items() if waits_maestro(c)}
+    def note(self, text: str) -> None:
+        self.notes.append(text)
+
+    def observe(self, cards: dict[str, dict], now: float, skip: set | None = None) -> None:
+        """`skip`: sessões com uma ajudante cuidando (pedido do cartão): a Mestra principal não é acordada por elas."""
+        waiting = {sid for sid, c in cards.items() if waits_maestro(c) and sid not in (skip or set())}
         if self.primed:  # na primeira volta (servidor subindo), o que já esperava não vira aviso novo
             for sid in waiting - self.prev:
                 self.inbox.setdefault(sid, now)
@@ -57,23 +62,29 @@ class Waker:
 
     def due(self, cards: dict[str, dict], paused: bool, maestro_touched: float | None, now: float) -> list[str] | None:
         m = self.mestra_card(cards)
-        if not self.inbox or not m or paused:
+        if not (self.inbox or self.notes) or not m or paused:
             return None
         if m.get("state") != "waiting_reply" or m.get("pending_reply_ts"):
             return None
         if maestro_touched and now - maestro_touched < QUIET_AFTER_MAESTRO_S:
             return None
-        if now - min(self.inbox.values()) < BATCH_S:
+        if self.inbox and now - min(self.inbox.values()) < BATCH_S and not self.notes:
             return None
         return sorted(self.inbox, key=self.inbox.get)
 
     def message(self, sids: list[str], cards: dict[str, dict]) -> str:
         parts = [f"{cards[s].get('slot') or s[:8]} ({kind_of(cards[s])})" for s in sids if s in cards]
-        return (f"[Pódio] {'Parou' if len(parts) == 1 else 'Pararam'} esperando o maestro: {', '.join(parts)}. "
-                "Rode o status, resolva a rotina, escale o resto e termine com o seu resumo.")
+        out = []
+        if self.notes:
+            out.append("[Pódio] " + " ".join(self.notes))
+        if parts:
+            out.append(f"[Pódio] {'Parou' if len(parts) == 1 else 'Pararam'} esperando o maestro: {', '.join(parts)}.")
+        out.append("Rode o status, resolva a rotina, escale o resto e termine com o seu resumo.")
+        return " ".join(out)
 
     def delivered(self, now: float) -> None:
         self.inbox.clear()
+        self.notes.clear()
         self.delivered_at = now
 
     def active(self, cards: dict[str, dict], paused: bool, now: float) -> bool:

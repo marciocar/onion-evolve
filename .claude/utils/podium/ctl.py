@@ -31,7 +31,7 @@ class Client:
         except (OSError, ValueError):
             raise CtlError("o Pódio não está no ar neste repositório (sem server.json)") from None
         self.port = int(info["port"])
-        self.is_mestra = os.environ.get("PODIUM_SLOT") == "mestra"
+        self.is_mestra = os.environ.get("PODIUM_SLOT", "").startswith("mestra")  # a Mestra e as ajudantes dela
         tok = state / ("mestra-token" if self.is_mestra else "token")
         try:
             self.token = tok.read_text().strip()
@@ -106,7 +106,7 @@ def fmt_delegation(d: dict | None, sessions: list[dict]) -> str:
 
 
 def fmt_status(snap: dict, mview: dict) -> str:
-    allsess = [s for s in snap.get("sessions", []) if s.get("slot") != "mestra"]
+    allsess = [s for s in snap.get("sessions", []) if not (s.get("slot") or "").startswith("mestra")]
     sessions = [s for s in allsess if s.get("state") != "ended"]
     ended = len(allsess) - len(sessions)
     blocked = {sid for sid, v in (mview.get("sessions") or {}).items() if v.get("blocked")}
@@ -130,6 +130,11 @@ def fmt_status(snap: dict, mview: dict) -> str:
                 tags.append("FORA DA MESTRA")
             if s["session_id"] in handsoff:
                 tags.append("maestro mexendo")
+            mv = (mview.get("sessions") or {}).get(s["session_id"]) or {}
+            if mv.get("ask"):
+                tags.append("AJUDANTE CUIDANDO")
+            if any(e.get("sid") == s["session_id"] for e in mview.get("escalations") or []):
+                tags.append("escalada aberta")
             if s.get("readonly"):
                 tags.append("só leitura")
             head = f"- [{s.get('slot') or s['session_id'][:8]}] {_kind(s)} · {_ago(s.get('state_since'))} · {_clip(s.get('title'), 60)}"

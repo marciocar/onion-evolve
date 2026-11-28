@@ -421,10 +421,10 @@ ASK_MODES = {
                 "recomendação; se não houver, `report {slot} --mode analise`."),
     "resolve": ("Resolva a sessão {slot} ({title}) dentro das suas regras. " + CHECKLIST + " Faça o que for rotina; o "
                 "que não for, `escalate` com a recomendação. No fim, `report {slot} --mode feito` com o que você fez."),
-    "finalize": ("Leve a sessão {slot} ({title}) até produção. " + CHECKLIST + " Se a task tiver fase seguinte ou "
-                 "pendência, resolva ou escale antes. Depois: mande abrir o PR (se faltar), confira o pre-pr e proponha "
-                 "o lote na esteira. Acompanhe até a sessão ser encerrada. Vá registrando no cartão com `report "
-                 "{slot} --mode feito`."),
+    "finalize": ("Deixe a sessão {slot} ({title}) pronta para produção. " + CHECKLIST + " Se a task tiver fase "
+                 "seguinte ou pendência, resolva ou escale antes. Depois mande abrir o PR (se faltar) e confira o "
+                 "pre-pr. NÃO proponha o lote: termine com `report {slot} --mode feito` dizendo \"pronto para a "
+                 "esteira: #N\". Quem propõe é a Mestra principal, na ordem da fila que o maestro combinou com ela."),
     "unblock": ("A sessão {slot} ({title}) parece travada. Leia o card, o histórico e o terminal (`pane {slot}`): "
                 "descubra por que parou (menu aberto, erro, espera de algo, laço). Se o caminho for rotina, destrave; "
                 "se não, `escalate` com a causa e as opções. Registre no cartão com `report {slot} --mode feito`."),
@@ -454,8 +454,11 @@ def ask_mestra(app, sid: str, body: dict):
     s = _session(app, sid)
     if s.get("slot") == "mestra":
         raise RunnerError("Esta já é a Mestra.")
+    if app.mestra.paused:
+        raise RunnerError("A Mestra está pausada.")
+    helpers = getattr(app, "helpers", None)
     m = next((x for x in app.store.list_sessions() if x.get("slot") == "mestra" and x["state"] != st.ENDED), None)
-    if not m:
+    if not helpers and not m:
         raise RunnerError("A Mestra não está aberta. Inicie a Mestra na tela inicial.")
     title = ((app.get_card(sid) if hasattr(app, "get_card") else None) or {}).get("title") or s.get("slot") or sid[:8]
     msg = f"[Maestro, pelo cartão] " + ASK_MODES[mode].format(slot=s.get("slot") or sid[:8], title=title)
@@ -463,6 +466,9 @@ def ask_mestra(app, sid: str, body: dict):
     if note:
         msg += f" Observação do maestro: {note}"
     app.mestra.hand_over(sid, mode, note)
+    if helpers:  # uma ajudante isolada por pedido, em paralelo (pedido do maestro, 2026-11-28)
+        helpers.enqueue(sid, s.get("slot") or sid[:8], mode, msg.replace("[Maestro, pelo cartão] ", ""))
+        return HTTPStatus.ACCEPTED, {"ok": True, "queued": helpers.position(sid)}
     app.runner.type_text("mestra", msg)
     return HTTPStatus.ACCEPTED, {"ok": True}
 

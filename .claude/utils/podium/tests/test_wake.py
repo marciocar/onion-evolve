@@ -57,6 +57,20 @@ class WakeTest(unittest.TestCase):
         self.stop("bg", t=100, background=[{"name": "Bash"}])
         self.assertEqual(self.w.inbox, {})
 
+    def test_note_from_helper_reaches_her_without_waiting_the_batch(self):
+        self.w.note("Uma ajudante terminou o pedido \"finalize\" na sessão x e deixou no cartão: pronto para a esteira: #9.")
+        sids = self.w.due(self.cards, False, None, 1)
+        self.assertEqual(sids, [], "só o recado, sem sessão nova")
+        self.assertIn("pronto para a esteira: #9", self.w.message(sids, self.cards))
+        self.w.delivered(1)
+        self.assertIsNone(self.w.due(self.cards, False, None, 2))
+
+    def test_helper_sessions_and_asked_sessions_do_not_wake_her(self):
+        self.stop("aj", t=100, slot="mestra-aj-3")
+        self.cards["b"] = card("b", "waiting_reply", since=101)
+        self.w.observe(self.cards, 101, skip={"b"})
+        self.assertEqual(self.w.inbox, {}, "ajudante não é sessão; e a sessão com ajudante cuidando não acorda a principal")
+
     def test_active_falls_back_to_maestro(self):
         self.assertTrue(self.w.active(self.cards, False, 100))
         self.assertFalse(self.w.active(self.cards, True, 100), "pausada")
