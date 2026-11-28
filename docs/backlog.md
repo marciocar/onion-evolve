@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1265 itens abertos** em 187 grafo(s) com aberto (de 249 no escopo) · 176 grupo(s), agrupados por `owner:` (82 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1264 itens abertos** em 187 grafo(s) com aberto (de 249 no escopo) · 176 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1964,13 +1964,6 @@
 | 4.5 | `Q_CORTEX_PPTX_DOCX_PROXIMO_PASSO` | cortex-2026-10 | Costura da receita completa de pptx e docx: como a receita provada na curadoria (Python, a partir do git, com captura pelo Chromiu |
 | 4.5 | `Q_CORTEX_REGISTRO_DE_USO_GATILHO` | cortex-2026-10 | Parque do registro de uso: algum adotante precisa contar o uso de comando sem coletor e sem identificar a pessoa, o que a telemetr |
 
-## curadoria — 2 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 4.5 | `Q_COORD_CUR_REMEDIR_ESTACIONAMENTO_TRANSPORTE` | coordenacao-sessoes-2026-10 | Re-medir o estacionamento do transporte (Q_COMPOSITION_LIVE_ROUNDTRIP, da curadoria) com a medida da ida e volta. |
-| 4.0 | `Q_PURPOSE_IN_GRAPH_CONTRACT_1117` | lgpd-package-core-seal-2026-11 | A finalidade do tratamento entra no contrato do grafo, e como se concilia o histórico em git com a eliminação de dado pessoal? |
-
 ## duolingo-actor-2026-10 — 1 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -2010,6 +2003,12 @@
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 4.0 | `C_MA_EVIDENCE_FEED` | company-brain-multiaudiencia-2026-10 | Trabalho: uma coleta recorrente só leitura (nuvem, plataforma, alertas de dependência) que alimenta nós evidence lidos pelo neg |
+
+## curadoria — 1 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 4.0 | `Q_PURPOSE_IN_GRAPH_CONTRACT_1117` | lgpd-package-core-seal-2026-11 | A finalidade do tratamento entra no contrato do grafo, e como se concilia o histórico em git com a eliminação de dado pessoal? |
 
 ## guardrails-2nd-pr-state-2026-07 — 1 item(ns)
 
