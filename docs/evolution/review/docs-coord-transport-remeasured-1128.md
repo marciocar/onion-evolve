@@ -2,7 +2,8 @@
 branch: docs/coord-transport-remeasured-1128
 pr: pendente
 date: 2026-11-28
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: d87f9887cbd11d92f8930ee93a724579cf96a875a4450390d984c19e6e4ed727
+reviewed_code_sha256: 51eed7f203d7b3f73de13bdca39497b3f6f2a6cae111829bc6bdc17da535c868
 findings_total: 2
 findings_real: 0
 findings_blocking: 0
