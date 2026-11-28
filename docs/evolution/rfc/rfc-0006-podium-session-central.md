@@ -346,3 +346,15 @@ com o maestro; cada decisão abaixo é dele.
 | 10 | Mestra básica: `podium ctl`, a sessão e o papel, acordar e filtrar avisos, tela inicial e registro. | O maestro passa uma manhã falando só com a Mestra, e ela resolve sozinha a rotina sem pisar no que é dele. |
 | 11 | Esteira de merge. | Um lote aprovado entra em produção do começo ao fim sem o maestro tocar em nada, e uma falha para a esteira. |
 | 12 | Propostas do ClickUp, bom dia, fechamento às 20h, carga pela saúde da máquina. | Um dia começa e termina pela Mestra. |
+
+### 15.3 Aprendizado da Mestra (2026-11-28)
+
+Pedido do maestro: "precisamos de uma estratégia de aprendizado para a Mestra ir melhorando conforme as
+decisões que tomaremos no dia a dia". Decisões dele, numa rodada de perguntas:
+
+| Id | Decisão | Porquê |
+|---|---|---|
+| D20 | **Livro de decisões gravado pelo Pódio**: cada escalada (recomendação dela × escolha do maestro, tempo de resposta), cada correção do maestro dirigida a ela, a rotina que ela resolveu, recusas, laços e eventos da esteira. | O sinal de aprendizado já existe e se perdia na conversa; quem grava é o mecanismo, não a memória dela. |
+| D21 | **Fechamento às 20h com lições propostas**: a Mestra lê o livro do dia, escreve a nota de passagem e propõe poucas lições curtas com evidência. **O maestro aprova, edita ou descarta cada uma**; só as aprovadas mudam o comportamento dela. | Evita que um caso isolado vire regra. |
+| D22 | **Caderno local + diário do Onion**: as lições aprovadas entram no papel da Mestra ("Caderno"); as que valem além do repositório também viram entrada do `/meta:diary`. Lição pode ser aposentada. | Regra do granaai fica no granaai; o que serve à orquestração em geral volta para o Onion. |
+| D23 | **Painel "como ela vem indo"**: acerto das recomendações (total e por tipo), rotina perdida, tempo poupado (estimado, com a base do cálculo à mostra), tempo de resposta do maestro, recusas e laços, esteira (entregues e paradas), lições aprovadas × descartadas. | O maestro vê se o aprendizado está funcionando. |
