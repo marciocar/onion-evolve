@@ -2300,12 +2300,12 @@ nodes:
     verified_at: "2026-11-28"
     verified_against: "decisão do maestro em 2026-11-28, por pergunta com opções (/meta:decide): escolhida «Selar + mitigação já»"
     label: "Plano do sudo em 8 etapas: conta admin separada; medição e fila tipada; composes fora da home, de dono root; conta claude (piloto kg-ssot); usuário e segredo por serviço; tirar docker e sudo do marcio; deploy só por ato humano; rotação dos segredos expostos."
-    narrative: "Selado por /meta:decide em 2026-11-28: escolhida «Selar + mitigação já»; descartadas: «Selar e priorizar o procfs» · «Ajustar ainda». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    narrative: "Selado por /meta:decide em 2026-11-28: escolhida «Selar + mitigação já»; descartadas: «Selar e priorizar o procfs» · «Ajustar ainda». Destino: mecanismo. A guarda do x_guard (SAC-572) cobre só a etapa 1 (o levantamento só de leitura); as etapas 2 a 7 seguem como cards a abrir pela vps-ops depois do Supabase do TicketAi, e a etapa 0 é ato do maestro. O ACHADO QUE MUDOU O PLANO (dos 3 especialistas, depois do Delphi): a senha de sudo digitada num terminal da conta das sessões pode ser capturada por elas, que controlam o .bashrc e o tmux; por isso sudo com senha na mesma conta não protege, e a aprovação de ato de root mora na conta admin separada, com SSH próprio (etapa 0). A MITIGAÇÃO JÁ escolhida, como a opção dizia: desde já o maestro não digita senha de sudo em terminal da conta das sessões, e o gpg-agent fica com cache 0 enquanto houver sessão; a etapa 0 entra como card para o maestro; as etapas 1 e 2 começam com a vps-ops depois do Supabase. A opção descartada «priorizar o procfs» punha a etapa 4 (serviços com usuário próprio) antes de tudo, adiando o Supabase. Prazo previsto do plano: 2 a 3 semanas (previsão, não compromisso). Fonte do desenho: o Delphi sudo-nopasswd-sessions-1127 (4 sessões, 3 rodadas; 2 aceites e 2 objeções, ambas incorporadas), fora da pergunta."
     x_destination: mechanism
     x_guard: "SAC-572"
     provenance:
       source: "maestro, na sessão do /meta:decide"
-      locator: "pergunta com opções de 2026-11-28: «Os 3 especialistas mudaram o plano do sudo (senha digitada na conta marcio é capturável pela sessão; 9 serviços como marcio com segredos legíveis pelo procfs; 10 composes editáveis na home). Plano final em 8 etapas, de 2 a 3 semanas, a partir do Delphi sudo-nopasswd-sessions-1127 (2 aceites, 2 objeções incorporadas). Selo?»"
+      locator: "pergunta com opções de 2026-11-28 (resumo, não citação): os 3 especialistas mudaram o plano do sudo; achados: senha digitada na conta das sessões é capturável por elas, 9 serviços na conta das sessões com segredos legíveis pelo procfs, 10 composes editáveis na home; plano final em 8 etapas (0 a 7), de 2 a 3 semanas; selo?"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-11-28"
       locality: "pessoa"
 
