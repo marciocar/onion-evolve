@@ -4520,7 +4520,7 @@ ${_decl}"
   # members-validate.sh reprova quando a leitura deste awk diverge da do yaml.
   [ -r "${members}" ] && ids="$(awk 'function keep(v) { return (v !~ /^onion-/ && v !~ /^marcio/ && v !~ /^selftest-/ && length(v)>=4) }
     function flush(   i) { if (id != "" && cls != "internal") { if (keep(id)) print id; for (i=1;i<=na;i++) if (keep(al[i])) print al[i] } }
-    /^[[:space:]]*-[[:space:]]*id:[[:space:]]/{flush(); v=$0; sub(/^[^:]*:[[:space:]]*/,"",v); sub(/[[:space:]]*#.*$/,"",v); gsub(/^[[:space:]]+|[[:space:]]+$/,"",v); id=v; cls=""; na=0; next}
+    /^[[:space:]]*-[[:space:]]*id:[[:space:]]/{flush(); v=$0; sub(/^[^:]*:[[:space:]]*/,"",v); sub(/[[:space:]]*#.*$/,"",v); gsub(/^[[:space:]]+|[[:space:]]+$/,"",v); gsub(/["\047]/,"",v); id=v; cls=""; na=0; next}
     /^    class:[[:space:]]*/{ if (id != "" && cls == "") { v=$0; sub(/^    class:[[:space:]]*/,"",v); sub(/[[:space:]#].*$/,"",v); gsub(/["\047]/,"",v); cls=v }; next }
     /^[[:space:]]+aliases:[[:space:]]*\[/{v=$0; sub(/^[^\[]*\[/,"",v); sub(/\].*$/,"",v); n=split(v,A,","); for (i=1;i<=n;i++) { a=A[i]; gsub(/^[[:space:]"\047]+|[[:space:]"\047]+$/,"",a); if (a != "") al[++na]=a } }
     END { flush() }' "${members}" 2>/dev/null || true)"

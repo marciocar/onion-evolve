@@ -66544,6 +66544,16 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
     if [ "${rc}" -eq 0 ]; then record_pass "member-class: (c-MUT) MUTANTE sem a checagem deixa o internal com nome de cliente passar — a checagem é load-bearing"
     else record_fail "member-class: (c-MUT)" "o mutante seguiu reprovando (rc=${rc}): o fixture depende de outra coisa"; fi
   else record_fail "member-class: (c-MUT) mutante não aplicou" "âncora da checagem ausente ou repetida no members-validate.sh"; fi
+  # (d) a lista privada: internal com termo dela (grafia com espaço contra o alias com hífen) reprova SEM imprimir o termo
+  printf 'Zqvx Trombone\n' > "${sb}/ct.txt"
+  sed 's/aliases: \[onion-vps-ficticio\]/aliases: [onion-vps-zqvx-trombone]/' "${fx}/members-good-class.yaml" > "${sb}/z.yaml"
+  rc=0; out="$(ONION_CLIENT_TERMS_FILE="${sb}/ct.txt" bash "${mv}" "${sb}/z.yaml" 2>&1)" || rc=$?
+  if [ "${rc}" -eq 1 ] && grep -q 'nome da fonte privada de clientes' <<< "${out}" && ! grep -qi 'trombone' <<< "${out}"; then
+    record_pass "member-class: (d) internal com termo da lista privada (espaço × hífen) reprova e o termo não é impresso"
+  else record_fail "member-class: (d) lista privada" "rc=${rc}: ${out:0:200}"; fi
+  rc=0; out="$(ONION_CLIENT_TERMS_FILE="${sb}/nao-existe.txt" bash "${mv}" "${fx}/members-good-class.yaml" 2>&1)" || rc=$?
+  if [ "${rc}" -eq 0 ] && grep -q 'NÃO VERIFICADO contra a lista' <<< "${out}"; then record_pass "member-class: (d2) lista ilegível com internal presente vira AVISO de não verificado (rc 0, nunca verde mudo)"
+  else record_fail "member-class: (d2)" "rc=${rc}: ${out:0:200}"; fi
   rm -rf "${sb}"
 }
 _family run_member_class_selftests

@@ -57,6 +57,8 @@ members	members/members-good-class.yaml	-	pass
 members	members/members-bad-class-invalid.yaml	-	fail	
 members	members/members-bad-internal-client-name.yaml	-	fail	
 members	members/members-bad-class-quoted-key.yaml	-	fail	
+members	members/members-bad-internal-no-onion-prefix.yaml	-	fail	
+members	members/members-bad-class-not-text.yaml	-	fail	
 members	members/members-bad-superseded-unknown.yaml	-	fail	
 members	members/members-bad-source-door-no-pin.yaml	-	fail	
 members	members/members-bad-mini-na.yaml	-	fail	
