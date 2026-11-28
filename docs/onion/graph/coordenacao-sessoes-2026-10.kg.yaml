@@ -347,15 +347,15 @@ nodes:
     node_type: question
     layer: audit
     plane: DEV
-    status: open
+    status: done
     owner: curadoria
     impact: 3
-    confidence: 0.5
-    verified_at: "2026-10-28"
+    confidence: 0.8
+    verified_at: "2026-11-28"
     evidence_class: testimony
-    verified_against: "relato da curadoria ao censo cruzado de 2026-10-28"
+    verified_against: "relato da curadoria em 2026-11-28: re-medição gravada em Q_COMPOSITION_LIVE_ROUNDTRIP no PR #391 do repo dela (merge 2026-11-28T23:41Z)"
     label: "Re-medir o estacionamento do transporte (Q_COMPOSITION_LIVE_ROUNDTRIP, da curadoria) com a medida da ida e volta."
-    narrative: "O nó mora no grafo da curadoria; estacionou esperando a medida viva entre máquinas. Gatilho: Q_IDA_E_VOLTA_VPS_NOTEBOOK_MEDIDA_1027 fechada."
+    narrative: "O nó mora no grafo da curadoria; estacionou esperando a medida viva entre máquinas. Gatilho: Q_IDA_E_VOLTA_VPS_NOTEBOOK_MEDIDA_1027 fechada. RE-MEDIDO em 2026-11-28, a pedido da batuta e antes do gatilho: a curadoria conferiu contra o vivo que o gatilho segue ABERTO (última medida entre máquinas em 2026-11-09, inconclusiva; só a ida e volta em loopback passou, em 2026-10-25). Resultado gravado no nó dela: o transporte SEGUE PARQUEADO por D_COMPOSITION_STAY_PARKED_1025, sem desestacionar. A próxima medida candidata entre máquinas é o canal A2A notebook-VPS (previsto para ~05/12). Esta pergunta fecha porque o registro que ela pedia está feito; a reabertura do estacionamento é decisão do maestro quando houver a medida nova."
   - id: Q_COORD_KGSSOT_ARESTA_ENTRE_REPOS_URL_FIXADA
     node_type: question
     layer: audit
