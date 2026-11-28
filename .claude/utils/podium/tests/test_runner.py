@@ -153,5 +153,38 @@ class RunnerRealTmuxTest(unittest.TestCase):
         self.assertEqual(self.r.live_slots(), set())
 
 
+class SubmitCheckTest(unittest.TestCase):
+    """Medido em 2026-11-28: o Enter virou quebra de linha e a mensagem ficou parada na caixa; o runner confere."""
+    def runner_with_pane(self, panes):
+        calls = []
+        def fake(argv, **kw):
+            calls.append(argv)
+            if "capture-pane" in argv:
+                return subprocess.CompletedProcess(argv, 0, panes.pop(0) if panes else EMPTY, "")
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        r = rn.Runner(Path("/tmp/repo"), exec_fn=fake)
+        r.exists = lambda slot: True
+        return r, calls
+
+    def test_box_reading(self):
+        r, _ = self.runner_with_pane([STUCK])
+        self.assertTrue(r.input_has_text("x"))
+        r, _ = self.runner_with_pane([EMPTY])
+        self.assertFalse(r.input_has_text("x"))
+
+    def test_presses_enter_again_when_text_stays_in_the_box(self):
+        rn.SUBMIT_CHECK_S, old = 0, rn.SUBMIT_CHECK_S
+        self.addCleanup(setattr, rn, "SUBMIT_CHECK_S", old)
+        r, calls = self.runner_with_pane([STUCK, EMPTY])
+        r.type_text("x", "[texto colado 1]")
+        enters = [a for a in calls if a[-1] == "Enter"]
+        self.assertEqual(len(enters), 2, "um Enter normal e um de confirmação")
+
+
+RULE = "─" * 60
+EMPTY = f"✻ Cogitated for 18s · done 6:28 PM\n{RULE}\n❯ \n{RULE}\n  ⏵⏵ auto mode on"
+STUCK = f"✻ Cogitated for 18s\n{RULE}\n❯ [texto colado 1]\n\n  [texto colado 1] = 1 linhas no arquivo\n{RULE}\n  ⏵⏵ auto mode on"
+
+
 if __name__ == "__main__":
     unittest.main()

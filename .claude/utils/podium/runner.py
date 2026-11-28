@@ -22,6 +22,8 @@ PANE_LINES = 200
 MAX_TEXT = 32 * 1024
 
 
+SUBMIT_CHECK_S = 1.0
+SUBMIT_RETRIES = 2
 MESTRA_SLOT = "mestra"
 # Ferramentas que a Mestra não tem: falar com as sessões por fora do Pódio (SendMessage), mexer em arquivo,
 # e subagentes (que teriam as ferramentas que ela não tem). Medido: a CLI 2.1.332 aceita --disallowedTools.
@@ -175,6 +177,24 @@ class Runner:
                 self._tmux("send-keys", "-t", target, "M-Enter")
         time.sleep(0.3)  # o Claude Code processa a digitação antes do Enter (medido no spike)
         self._tmux("send-keys", "-t", target, "Enter")
+        # Confirma o envio. Medido em 2026-11-28: com uma linha longa (o caminho do texto colado), o Claude Code tratou
+        # a digitação como colagem e o Enter virou quebra de linha; duas mensagens do maestro ficaram paradas na caixa,
+        # uma embaixo da outra. Se a caixa ainda tem texto, aperta Enter de novo (até duas vezes).
+        for _ in range(SUBMIT_RETRIES):
+            time.sleep(SUBMIT_CHECK_S)
+            if not self.input_has_text(slot):
+                break
+            self._tmux("send-keys", "-t", target, "Enter")
+
+    def input_has_text(self, slot: str) -> bool:
+        """A caixa de entrada do Claude Code (entre as duas últimas linhas de ─) ainda tem texto digitado?"""
+        lines = self.pane(slot, 60).splitlines()
+        rules = [i for i, ln in enumerate(lines) if ln.strip().startswith("──") and set(ln.strip()) <= {"─"}]
+        if len(rules) < 2:
+            return False
+        box = [ln.strip() for ln in lines[rules[-2] + 1:rules[-1]]]
+        text = " ".join(x for x in box if x).lstrip("❯").strip()
+        return bool(text)
 
     def interrupt(self, slot: str) -> None:
         self._tmux("send-keys", "-t", self._require(slot), "Escape")
