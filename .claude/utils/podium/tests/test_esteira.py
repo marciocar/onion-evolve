@@ -159,6 +159,16 @@ class EsteiraTest(unittest.TestCase):
         self.assertEqual(self.e.view()["status"], "done")
         self.assertIsNone(self.tick(80))
 
+    def test_develop_only_item_needs_no_session(self):
+        # a gêmea sozinha na develop: sem pipeline de produção, não espera relatório (medido em 2026-11-28)
+        self.e.propose([{"pr": 2147, "sid": "s1"}], "mestra", 1); self.e.approve(2)
+        self.cards["s1"] = {"state": "ended"}
+        ev = self.tick(10)
+        self.assertIn("mergeado na develop", ev)
+        self.assertEqual(self.e.view()["status"], "done")
+        self.assertEqual(self.sent, [], "nenhuma instrução a uma sessão")
+        self.assertEqual(self.gh.merged, [(2147, "--merge", SHA_A)])
+
     def test_commit_changed_after_approval_halts_without_merging(self):
         self.propose_two(); self.e.approve(5)
         self.gh.prs[2137]["headRefOid"] = SHA_C

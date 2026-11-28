@@ -246,7 +246,7 @@ function askBox(c) {
   if (p.kind !== "question" && c.readonly && !p.request_id) return "";
   if (p.kind === "question") {
     const multi = (p.tool_input && p.tool_input.questions || []).length !== 1 || ((p.tool_input.questions[0] || {}).multiSelect);
-    if (multi) return multiAsk(p.tool_input.questions || []);
+    if (multi) return multiAsk(p.tool_input.questions || [], c.session_id);
     const qs = (p.tool_input && p.tool_input.questions) || [];
     return `<div class="box ask"><h3>Pergunta</h3>${qs.map((q, qi) => `<div class="qtext">${esc(q.question)}</div>
       <div class="opts">${(q.options || []).map((o, i) => `<button type="button" class="opt" data-q="${qi}" data-opt="${i}"><b>${i + 1}. ${esc(o.label)}</b><span>${esc(o.description || "")}</span></button>`).join("")}
@@ -370,17 +370,35 @@ async function pickEscalation(sid, which) {
     renderRack(); renderCard();
   } catch (err) { notice(err.message); }
 }
-// Pergunta com várias partes ou múltipla escolha (medido no laboratório, 2026-11-28): uma resposta por parte e um
-// envio só. Escolha única aceita texto livre ("Outra"); múltipla escolha não (o menu do terminal perde o texto).
-function multiAsk(qs) {
-  return `<div class="box ask multiask"><h3>Pergunta em ${qs.length} ${qs.length === 1 ? "parte" : "partes"}</h3>${qs.map((q, qi) => `
-    <fieldset class="mq"><legend>${q.header ? `<span class="mqh">${esc(q.header)}</span> ` : ""}${esc(q.question)}${q.multiSelect ? ' <span class="note">(marque uma ou mais)</span>' : ""}</legend>
-      ${(q.options || []).map((o, i) => `<label class="mqo"><input type="${q.multiSelect ? "checkbox" : "radio"}" name="mq-${qi}" id="mq-${qi}-${i}" data-mq="${qi}" value="${i}">
+// Pergunta com várias partes ou múltipla escolha (medido no laboratório, 2026-11-28), em passos como o menu
+// do terminal (pedido do maestro): uma parte por vez, "1 de N", revisão no fim e um envio só. Escolha única
+// avança ao clicar e aceita texto livre ("Outra"); múltipla escolha não (o menu do terminal perde o texto).
+const mqStep = new Map();  // sessão → passo atual (o último passo é a revisão)
+const isMultiQ = c => { const qs = (((c.pending || {}).tool_input) || {}).questions || [];
+  return c.state === "waiting_question" && !(c.pending || {}).answered && (qs.length !== 1 || !!(qs[0] || {}).multiSelect); };
+function mqAnswerText(q, qi) {
+  const picked = [...document.querySelectorAll(`[data-mq="${qi}"]:checked`)].map(x => x.value);
+  if (!picked.length) return "";
+  if (picked[0] === "other") return (($(`mq-${qi}-t`) || {}).value || "").trim();
+  return picked.map(i => ((q.options || [])[+i] || {}).label || "").join(", ");
+}
+function multiAsk(qs, sid) {
+  const n = qs.length, step = Math.min(mqStep.get(sid) || 0, n);
+  const done = qi => !!mqAnswerText(qs[qi], qi);
+  const tabs = qs.map((q, qi) => `<button type="button" class="mqtab ${qi === step ? "on" : ""}" data-mqgo="${qi}">${done(qi) ? "☒" : "☐"} ${esc(q.header || "Parte " + (qi + 1))}</button>`).join("")
+    + `<button type="button" class="mqtab ${step === n ? "on" : ""}" data-mqgo="${n}">✔ Revisar</button>`;
+  const parts = qs.map((q, qi) => `
+    <fieldset class="mq" ${qi === step ? "" : "hidden"}><legend><span class="mqh">${qi + 1} de ${n}</span> ${esc(q.question)}${q.multiSelect ? ' <span class="note">(marque uma ou mais)</span>' : ""}</legend>
+      ${(q.options || []).map((o, i) => `<label class="mqo"><input type="${q.multiSelect ? "checkbox" : "radio"}" name="mq-${qi}" id="mq-${qi}-${i}" data-mq="${qi}" ${q.multiSelect ? "" : 'data-mqauto="1"'} value="${i}">
         <span><b>${esc(o.label)}</b>${o.description ? `<span class="note"> ${esc(o.description)}</span>` : ""}</span></label>`).join("")}
       ${q.multiSelect ? "" : `<label class="mqo"><input type="radio" name="mq-${qi}" id="mq-${qi}-o" data-mq="${qi}" value="other"><span><b>Outra:</b></span>
-        <input type="text" class="mqt" id="mq-${qi}-t" data-mqt="${qi}" placeholder="escreva a sua resposta"></label>`}
-    </fieldset>`).join("")}
-    <div class="row"><button type="button" class="btn pri" data-act="answermulti">Enviar respostas</button></div></div>`;
+        <input type="text" class="mqt" id="mq-${qi}-t" data-mqt="${qi}" placeholder="escreva a sua resposta e clique em Próxima"></label>`}
+      <div class="row">${qi ? `<button type="button" class="btn" data-mqgo="${qi - 1}">‹ Voltar</button>` : ""}<button type="button" class="btn pri" data-mqgo="${qi + 1}">Próxima ›</button></div>
+    </fieldset>`).join("");
+  const review = `<div class="mqrev" ${step === n ? "" : "hidden"}><h4>Revise as respostas</h4><ol>${qs.map((q, qi) => `<li><b>${esc(q.header || q.question)}</b>: ${
+      done(qi) ? esc(mqAnswerText(q, qi)) : `<a href="#" data-mqgo="${qi}" class="warn">falta responder</a>`}</li>`).join("")}</ol>
+    <div class="row"><button type="button" class="btn" data-mqgo="${n - 1}">‹ Voltar</button><button type="button" class="btn pri" data-act="answermulti">Enviar respostas</button></div></div>`;
+  return `<div class="box ask multiask"><h3>Pergunta em ${n} ${n === 1 ? "parte" : "partes"}</h3><div class="mqtabs">${tabs}</div>${parts}${review}</div>`;
 }
 function collectMulti(qs) {
   return qs.map((q, qi) => {
@@ -419,11 +437,11 @@ function bar(c) {
   const busy = c.state === "working" || c.state === "starting";
   const late = c.pending_reply_ts && Date.now() / 1000 - c.pending_reply_ts > DELIVERY_WAIT_S;
   return `${c.pending_reply_ts ? `<p class="${late ? "warn" : "note"}">${late ? "A sessão ainda não confirmou a sua última mensagem. Veja o terminal: ela pode estar num menu." : "Mensagem enviada; esperando a sessão confirmar…"}</p>` : ""}
-    ${quickRow(c)}
+    ${isMultiQ(c) ? '<p class="note">Responda a pergunta pelos passos acima: uma parte por vez, revisão e envio.</p>' : quickRow(c)}
     ${thumbs(c.session_id)}
-    <div class="compose"><div class="ac" id="ac" hidden></div>
+    <div class="compose" ${isMultiQ(c) ? "hidden" : ""}><div class="ac" id="ac" hidden></div>
     <textarea id="reply" placeholder="${c.state === "waiting_question" ? "Ou escreva aqui a sua resposta: vai como Outra resposta" : busy ? "Ela está trabalhando: a mensagem entra na fila dela" : "Responder ou comandar (digite / para ver os comandos)"}">${esc(drafts.get(c.session_id) || "")}</textarea></div>
-    <div class="row"><button type="button" class="btn pri" data-act="send">${c.state === "waiting_question" ? "Enviar como resposta" : "Enviar"}</button><button type="button" class="btn" data-act="esc">Interromper</button>
+    <div class="row">${isMultiQ(c) ? "" : `<button type="button" class="btn pri" data-act="send">${c.state === "waiting_question" ? "Enviar como resposta" : "Enviar"}</button>`}<button type="button" class="btn" data-act="esc">Interromper</button>
     <button type="button" class="btn" data-act="tmux">${paneOpen ? "Fechar terminal" : "Ver terminal"}</button>
     <button type="button" class="btn" data-act="park">${c.parked ? "Voltar para a fila" : "Estacionar"}</button>
     ${c.state === "waiting_reply" && !(c.background || []).length ? `<button type="button" class="btn" data-act="restart" title="Fecha (/exit) e reabre na mesma conversa, para carregar hooks e configurações novas">${confirmEnd === "restart:" + c.session_id ? "Confirmar reiniciar" : "Reiniciar"}</button>` : ""}
@@ -887,6 +905,8 @@ document.addEventListener("click", async e => {
     catch (err) { notice(err.message); } finally { dg.disabled = false; }
     return;
   }
+  const mg = e.target.closest("[data-mqgo]");
+  if (mg) { e.preventDefault(); mqStep.set(sel, +mg.dataset.mqgo); renderCard(); return; }
   const eb = e.target.closest("[data-esteira]");
   if (eb) {
     eb.disabled = true;
@@ -944,6 +964,11 @@ document.addEventListener("drop", e => {
 });
 document.addEventListener("input", e => {
   if (e.target.dataset && e.target.dataset.mqt !== undefined) { const r = $(`mq-${e.target.dataset.mqt}-o`); if (r) r.checked = true; }
+});
+// escolha única numa pergunta em passos: marcar a opção já leva ao passo seguinte (como o menu do terminal)
+document.addEventListener("change", e => {
+  if (e.target.dataset && e.target.dataset.mqauto) { const qi = +e.target.dataset.mq; setTimeout(() => { mqStep.set(sel, qi + 1); renderCard(); }, 150); }
+  else if (e.target.dataset && e.target.dataset.mq !== undefined) renderCard();  // atualiza ☐/☒ nas abas
 });
 document.addEventListener("input", e => { if (e.target.id === "reply") { drafts.set(sel, e.target.value); acIdx = 0; acUpdate(); } });
 document.addEventListener("keyup", e => { if (e.target.id === "reply" && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) acUpdate(); });

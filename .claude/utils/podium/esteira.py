@@ -29,6 +29,11 @@ DELEGATION_NAME = "esteira-delegacao.json"
 # Checks que o maestro declarou só aviso (ex.: trufflehog sem minutos de Actions, 2026-11-28): falham sem parar a
 # esteira. Formato: {"checks": {"<nome do check>": "<porquê>"}}. Lido a cada consulta, vale sem reiniciar o Pódio.
 ADVISORY_NAME = "esteira-avisos.json"
+# Só o merge nestas bases dispara a pipeline de produção. PR na develop (a gêmea sozinha, por exemplo) não precisa
+# de sessão acompanhando: medido em 2026-11-28, a gêmea #2156 entrou sozinha depois do conserto do trufflehog, a
+# sessão dona já tinha sido encerrada pela esteira (no #2155), e a esteira parou esperando um relatório que
+# nunca viria, cancelando a delegação do maestro.
+PROD_BASES = {"master", "main"}
 UNKNOWN_RETRIES = 6  # o GitHub responde mergeable=UNKNOWN até calcular; pergunta de novo a cada volta
 BAD_CHECKS = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 VIEW_FIELDS = "number,title,state,baseRefName,headRefOid,mergeable,statusCheckRollup,url"
@@ -318,6 +323,13 @@ class Esteira:
                 self.gh.merge(pr["pr"], pr["sha"])
             pr["state"], pr["merged_at"] = "merged", now
             self._save()
+        if item["base"] not in PROD_BASES:
+            item["state"], item["note"] = "done", f"mergeado na {item['base']} (sem pipeline de produção)"
+            last = all(i["state"] == "done" for i in self.batch["items"])
+            if last:
+                self.batch["status"] = "done"
+            self._save()
+            return f"#{item['pr']} mergeado na {item['base']}" + ("; lote concluído" if last else "")
         item["state"], item["sent_at"] = "waiting_report", now
         send(item["sid"], instruction(item))
         self._save()

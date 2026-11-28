@@ -225,3 +225,9 @@ summary.sec{cursor:pointer}
 .multiask .mqo{display:flex;gap:8px;align-items:flex-start;padding:4px 0;cursor:pointer}
 .multiask .mqo input[type=radio],.multiask .mqo input[type=checkbox]{margin-top:4px}
 .multiask .mqt{flex:1;min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:4px 8px}
+.multiask .mqtabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.multiask .mqtab{border:1px solid var(--line);background:var(--card);color:var(--mute);border-radius:999px;padding:4px 12px;cursor:pointer;font-size:13px}
+.multiask .mqtab.on{color:var(--ink);border-color:var(--ink);font-weight:600}
+.multiask .mqrev{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+.multiask .mqrev h4{margin:0 0 6px;font-size:14px}
+.multiask .mqrev ol{margin:0 0 10px;padding-left:20px}
