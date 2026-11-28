@@ -52444,9 +52444,9 @@ run_door_leak_scan_selftests() {
     elif [ "${bit}" -eq 2 ]; then record_fail "door-leak-scan: (m) mutante ABORTOU o lint (não prova nada)" "${tgt}: ${old:0:60}"
     else record_fail "door-leak-scan: (m) mutante NÃO morde" "${tgt}: ${old:0:60} (${mode} ${arg})"; fi
   done <<'EOF_MUT'
-scan@@@($2=="adopter"||$2=="method") && $1 ~ /^onion-/ {print $1}@@@0 {print $1}@@@only-hit@@@.claude/commands/x/leak-id.md
+scan@@@($2=="adopter"||$2=="method") && $3!="internal" && $1 ~ /^onion-/ {print $1}@@@0 {print $1}@@@only-hit@@@.claude/commands/x/leak-id.md
 scan@@@grep -rHnoE --exclude-dir=.git "/home/(${_accts})/"@@@grep -rHnoE --exclude-dir=.git "/home/(nobody-zz)/"@@@only-hit@@@.claude/validation/fixtures/dls/leak-home.sh
-scan@@@($2=="adopter"||$2=="method") && $1 ~ /^onion-/ {print $1}@@@$1 ~ /^onion-/ {print $1}@@@only-silent@@@.claude/commands/x/public.md
+scan@@@($2=="adopter"||$2=="method") && $3!="internal" && $1 ~ /^onion-/ {print $1}@@@$1 ~ /^onion-/ {print $1}@@@only-silent@@@.claude/commands/x/public.md
 scan@@@grep -rHnoiwF --exclude-dir=.git -f@@@grep -rHnoiF --exclude-dir=.git -f@@@only-silent@@@.claude/commands/x/public.md
 scan@@@"/home/(${_accts})/" -- "${PATHS[@]}"@@@"/home/[^/ ]+/" -- "${PATHS[@]}"@@@only-silent@@@.claude/commands/x/placeholder.md
 lint@@@{ [ "${IS_DERIVED}" -eq 1 ] || [ "$(_role)" != "source" ]; } && return 0   # só a FONTE@@@:   # só a FONTE@@@adopter@@@.claude/commands/x/leak-id.md
