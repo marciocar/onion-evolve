@@ -26,6 +26,9 @@ from pathlib import Path
 
 STATE_NAME = "esteira.json"
 DELEGATION_NAME = "esteira-delegacao.json"
+# Checks que o maestro declarou só aviso (ex.: trufflehog sem minutos de Actions, 2026-11-28): falham sem parar a
+# esteira. Formato: {"checks": {"<nome do check>": "<porquê>"}}. Lido a cada consulta, vale sem reiniciar o Pódio.
+ADVISORY_NAME = "esteira-avisos.json"
 UNKNOWN_RETRIES = 6  # o GitHub responde mergeable=UNKNOWN até calcular; pergunta de novo a cada volta
 BAD_CHECKS = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 VIEW_FIELDS = "number,title,state,baseRefName,headRefOid,mergeable,statusCheckRollup,url"
@@ -61,9 +64,11 @@ class Gh:
             raise EsteiraError(f"o GitHub recusou o merge do #{pr}: {(r.stderr or r.stdout or '').strip()[:300]}")
 
 
-def failing_checks(view: dict) -> list[str]:
+def failing_checks(view: dict, advisory=()) -> list[str]:
     out = []
     for c in view.get("statusCheckRollup") or []:
+        if (c.get("name") or c.get("context")) in advisory:
+            continue
         verdict = (c.get("conclusion") or c.get("state") or "").upper()
         if verdict in BAD_CHECKS:
             out.append(f"{c.get('name') or c.get('context')}={verdict}")
@@ -97,6 +102,7 @@ class Esteira:
     def __init__(self, state_dir: Path, gh: Gh):
         self.path = Path(state_dir) / STATE_NAME
         self.dpath = Path(state_dir) / DELEGATION_NAME
+        self.apath = Path(state_dir) / ADVISORY_NAME
         self.gh = gh
         self.batch = self._load()
         try:
@@ -120,6 +126,31 @@ class Esteira:
 
     def view(self) -> dict | None:
         return self.batch
+
+    def advisory(self) -> dict:
+        """Checks só-aviso declarados pelo maestro; arquivo ausente ou inválido = nenhum."""
+        try:
+            checks = json.loads(self.apath.read_text()).get("checks")
+            return checks if isinstance(checks, dict) else {}
+        except (OSError, ValueError, AttributeError):
+            return {}
+
+    def set_advisory(self, name: str, why: str = "", remove: bool = False) -> dict:
+        """Só o maestro (o servidor confere o ator). Nome vazio ou motivo vazio ao incluir é recusado."""
+        name = (name or "").strip()
+        if not name:
+            raise EsteiraError("Diga o nome do check.")
+        checks = self.advisory()
+        if remove:
+            checks.pop(name, None)
+        else:
+            if not (why or "").strip():
+                raise EsteiraError("Diga por que o check vira só aviso (fica registrado no painel).")
+            checks[name] = why.strip()[:300]
+        fd = os.open(self.apath, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump({"checks": checks}, f, ensure_ascii=False)
+        return checks
 
     # --- delegação do maestro (2026-11-27): "liberar o merge" para tasks escolhidas, até o fim do dia ---------
     def _save_delegation(self) -> None:
@@ -168,7 +199,7 @@ class Esteira:
             v = self.gh.view(int(p["pr"]))
             if v.get("state") != "OPEN":
                 raise EsteiraError(f"O PR #{v['number']} não está aberto ({v.get('state')}).")
-            bad = failing_checks(v)
+            bad = failing_checks(v, self.advisory())
             if bad:
                 raise EsteiraError(f"O PR #{v['number']} tem check falhando: {', '.join(bad)}.")
             if v.get("mergeable") == "CONFLICTING":
@@ -187,7 +218,7 @@ class Esteira:
         if mains:
             for v in self.gh.open_on("develop"):
                 if v["number"] not in listed and any(v["headRefOid"] == m["headRefOid"] for m, _ in mains) \
-                        and not failing_checks(v) and v.get("mergeable") != "CONFLICTING":
+                        and not failing_checks(v, self.advisory()) and v.get("mergeable") != "CONFLICTING":
                     twins.append((v, None))
         for v, sid in twins:
             host = next((i for i in items if i["sha"] == v["headRefOid"] and not i["twin"]), None)
@@ -263,7 +294,7 @@ class Esteira:
         if v["headRefOid"] != pr["sha"]:
             raise EsteiraError(f"o commit do #{pr['pr']} mudou depois da aprovação ({pr['sha'][:7]} → "
                                f"{v['headRefOid'][:7]}): ele volta para o maestro aprovar de novo")
-        bad = failing_checks(v)
+        bad = failing_checks(v, self.advisory())
         if bad:
             raise EsteiraError(f"o #{pr['pr']} tem check falhando: {', '.join(bad)}")
         if v.get("mergeable") == "CONFLICTING":

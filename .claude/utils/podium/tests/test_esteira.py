@@ -93,6 +93,27 @@ class EsteiraTest(unittest.TestCase):
         self.e.cancel() if self.e.view()["status"] in ("proposed", "running") else None
         self.assertEqual(self.e.propose([{"pr": 2148, "sid": "s2"}], "mestra", 20)["status"], "proposed")
 
+    def test_advisory_check_failing_does_not_block_twin_nor_merge(self):
+        self.gh.prs[2147]["statusCheckRollup"] = [{"name": "trufflehog", "conclusion": "FAILURE"},
+                                                  {"name": "ci", "conclusion": "SUCCESS"}]
+        b = self.e.propose([{"pr": 2137, "sid": "s1"}], "mestra", 1)
+        self.assertIsNone(b["items"][0]["twin"], "sem a declaração, a gêmea vermelha fica de fora")
+        aviso = Path(self.tmp.name) / "aviso"
+        aviso.mkdir()
+        (aviso / es.ADVISORY_NAME).write_text(json.dumps({"checks": {"trufflehog": "sem minutos de Actions"}}))
+        e = es.Esteira(aviso, es.Gh(Path("/tmp"), exec_fn=self.gh))
+        b = e.propose([{"pr": 2137, "sid": "s1"}], "mestra", 1)
+        self.assertEqual(b["items"][0]["twin"]["pr"], 2147)
+        e.approve(5)
+        e.tick(self.cards, lambda sid, t: None, lambda sid: None, 10)
+        self.assertEqual(self.gh.merged, [(2137, "--merge", SHA_A), (2147, "--merge", SHA_A)])
+        self.gh.prs[2147]["statusCheckRollup"].append({"name": "ci", "conclusion": "FAILURE"})
+        self.assertEqual(es.failing_checks(self.gh.prs[2147], e.advisory()), ["ci=FAILURE"], "só o nome declarado")
+
+    def test_invalid_advisory_file_means_none(self):
+        (Path(self.tmp.name) / es.ADVISORY_NAME).write_text("{quebrado")
+        self.assertEqual(self.e.advisory(), {})
+
     def test_refuses_closed_failing_conflicting_or_orphan(self):
         for mut, msg in ((lambda p: p.update(state="MERGED"), "aberto"),
                          (lambda p: p.update(statusCheckRollup=[{"name": "ci", "conclusion": "FAILURE"}]), "falhando"),

@@ -183,7 +183,7 @@ class Runner:
         self._tmux("send-keys", "-t", self._require(slot), "-H", "1b", "5b", "4f")
 
     def press(self, slot: str, key: str) -> None:
-        if not re.fullmatch(r"[1-9]|Enter|Escape|Up|Down|Tab", key):
+        if not re.fullmatch(r"[1-9]|Enter|Escape|Up|Down|Tab|Right", key):
             raise RunnerError("Tecla não permitida.")
         self._tmux("send-keys", "-t", self._require(slot), key)
 

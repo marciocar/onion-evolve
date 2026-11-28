@@ -120,6 +120,30 @@ class ActionsTest(unittest.TestCase):
         self.assertIn("Negar e instruir", str(cm.exception))
         self.assertEqual(self.app.runner.calls, [])
 
+    def test_multi_part_question_follows_the_measured_keys(self):
+        # medido no laboratório (2026-11-28): número escolhe e avança; múltipla: números marcam, → avança; "1" envia
+        actions.KEY_PAUSE_S, old = 0, actions.KEY_PAUSE_S
+        self.addCleanup(setattr, actions, "KEY_PAUSE_S", old)
+        two = {"questions": [Q["questions"][0],
+                             {"question": "Extras?", "multiSelect": True, "options": [{"label": "Borda"}, {"label": "Sombra"}, {"label": "Ícone"}]}]}
+        self.put(session(st.WAITING_QUESTION, {"kind": "question", "tool_input": two}))
+        self.post("answer", {"answers": [{"option": 1}, {"options": [2, 0]}]})
+        self.assertEqual(self.app.runner.calls, [("press", "lab", "2"), ("press", "lab", "1"), ("press", "lab", "3"),
+                                                 ("press", "lab", "Right"), ("press", "lab", "1")])
+        self.put(session(st.WAITING_QUESTION, {"kind": "question", "tool_input": two}))
+        self.app.runner.calls.clear()
+        self.post("answer", {"answers": [{"text": "Roxo escuro"}, {"options": [1]}]})
+        self.assertEqual(self.app.runner.calls[:2], [("press", "lab", "4"), ("type", "lab", "Roxo escuro")])
+        self.assertEqual(self.app.runner.calls[-1], ("press", "lab", "1"))
+
+    def test_multi_part_refuses_incomplete_or_text_in_multiselect(self):
+        two = {"questions": [Q["questions"][0], {"question": "Extras?", "multiSelect": True, "options": [{"label": "A"}]}]}
+        for bad in ([{"option": 0}], [{"option": 0}, {"options": []}], [{"option": 0}, {"text": "livre"}], [{"option": 9}, {"options": [0]}]):
+            self.put(session(st.WAITING_QUESTION, {"kind": "question", "tool_input": two}))
+            with self.assertRaises(RunnerError, msg=bad):
+                self.post("answer", {"answers": bad})
+        self.assertEqual(self.app.runner.calls, [], "nada digitado se a resposta está incompleta")
+
     def test_answer_rejects_bad_option_multi_and_readonly(self):
         self.put(session(st.WAITING_QUESTION, {"kind": "question", "tool_input": Q}))
         for bad in ({"option": 3}, {"option": -1}, {"option": "x"}, {"option": "other"}):

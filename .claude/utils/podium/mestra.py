@@ -141,6 +141,10 @@ class Mestra:
                                   "product:validate-task, product:task-check).")
             elif text.strip():
                 body["text"] = text if stripped.startswith(SIGN.strip()) else SIGN + stripped
+            if isinstance(body.get("answers"), list):
+                body["answers"] = [({**a, "text": SIGN + str(a["text"]).strip()} if isinstance(a, dict) and
+                                    str(a.get("text") or "").strip() and not str(a["text"]).strip().startswith(SIGN.strip())
+                                    else a) for a in body["answers"]]
             if sid:
                 self._insistence(sid, ask, now)
         return body

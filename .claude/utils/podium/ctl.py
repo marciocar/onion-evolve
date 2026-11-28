@@ -184,7 +184,8 @@ def fmt_card(c: dict, mstat: dict | None) -> str:
             out.append(f"\nPERGUNTA ABERTA{' ' + str(qi + 1) if qi else ''}: {q.get('question')}")
             for i, o in enumerate(q.get("options") or [], 1):
                 out.append(f"  {i}. {o.get('label')}: {_clip(o.get('description'), 200)}")
-            out.append("  (podium ctl answer <sessão> <número> | podium ctl answer <sessão> \"texto livre\")")
+            out.append("  (uma parte: answer <sessão> <número> | answer <sessão> \"texto\"; várias partes ou múltipla escolha: "
+                       "answer <sessão> '[{\"option\":1},{\"options\":[1,3]},{\"text\":\"…\"}]', na ordem das perguntas)")
     elif p.get("kind") == "permission":
         out.append(f"\nPEDIDO DE PERMISSÃO: {p.get('tool_name')} {_clip(json.dumps(p.get('tool_input'), ensure_ascii=False), 400)}"
                    "\n  (permissão é do maestro: escale com podium ctl escalate)")
@@ -285,6 +286,8 @@ def run(argv: list[str], repo: Path) -> int:
                 d = fmt_delegation(r.get("delegation"), c.call("GET", "/api/sessions").get("sessions", []))
                 if d:
                     print(d)
+                for name, why in (r.get("advisory") or {}).items():
+                    print(f"Check só aviso (não para a esteira): {name}: {why}")
             elif a.acao == "propose":
                 prs = []
                 for ref in a.prs:
@@ -321,7 +324,14 @@ def run(argv: list[str], repo: Path) -> int:
                 c.call("POST", base + "/reply", {"text": text})
                 print(f"Enviado para {s.get('slot')}.")
             elif a.cmd == "answer":
-                body = {"option": int(a.resposta) - 1} if a.resposta.isdigit() else {"option": "other", "text": a.resposta}
+                if a.resposta.lstrip().startswith("["):
+                    # várias partes: [{"option":1},{"options":[1,3]},{"text":"…"}] com os números como no card (1, 2…)
+                    raw = json.loads(a.resposta)
+                    body = {"answers": [({"option": x["option"] - 1} if "option" in x else
+                                         {"options": [i - 1 for i in x["options"]]} if "options" in x else {"text": x.get("text", "")})
+                                        for x in raw]}
+                else:
+                    body = {"option": int(a.resposta) - 1} if a.resposta.isdigit() else {"option": "other", "text": a.resposta}
                 c.call("POST", base + "/answer", body)
                 print(f"Respondido em {s.get('slot')}.")
             elif a.cmd in ("park", "unpark"):

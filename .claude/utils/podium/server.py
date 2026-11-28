@@ -391,6 +391,7 @@ class App:
             "mestra": self.mestra_view(),
             "esteira": self.esteira.view(),
             "delegation": self.esteira.view_delegation(),
+            "advisory": self.esteira.advisory(),
         }
 
     # --- esteira de merge (F11) ------------------------------------------------------------------
@@ -421,7 +422,8 @@ class App:
         if ev:
             b = self.esteira.view() or {}
             self.mestra.log("podio", "esteira", None, ok=b.get("status") != "halted", detail=ev, title="Esteira")
-            self._publish({"type": "esteira", "esteira": b, "delegation": self.esteira.view_delegation()})
+            self._publish({"type": "esteira", "esteira": b, "delegation": self.esteira.view_delegation(),
+                           "advisory": self.esteira.advisory()})
             self.tell_mestra(f"[Pódio · esteira] {ev}." + (" A esteira PAROU: leve ao maestro o diagnóstico e a sua "
                                                             "recomendação (podium ctl esteira status)." if b.get("status") == "halted" else ""))
         return ev
@@ -602,7 +604,8 @@ def make_handler(app: App):
                 return self._json(HTTPStatus.OK, app.mestra_view())
             if path == "/api/esteira":
                 return self._json(HTTPStatus.OK, {"esteira": app.esteira.view(),
-                                                  "delegation": app.esteira.view_delegation()})
+                                                  "delegation": app.esteira.view_delegation(),
+                                                  "advisory": app.esteira.advisory()})
             if path == "/api/commands":
                 return self._json(HTTPStatus.OK, {"commands": app.catalog.get()})
             if path == "/api/quick":
@@ -672,6 +675,12 @@ def make_handler(app: App):
                             sid = it.get("sid") or app.find_session_for_pr(int(it["pr"]))
                             prs.append({"pr": int(it["pr"]), "sid": sid})
                         out = app.esteira.propose(prs, by=actor)
+                    elif what == "advisory":
+                        if actor == "mestra":
+                            return self._error(HTTPStatus.FORBIDDEN, "check só aviso é decisão do maestro")
+                        app.esteira.set_advisory(str(body.get("name") or ""), str(body.get("why") or ""),
+                                                 bool(body.get("remove")))
+                        out = app.esteira.view() or {}
                     elif what in ("approve", "cancel", "delegate", "revoke"):
                         if actor == "mestra":
                             return self._error(HTTPStatus.FORBIDDEN, "aprovar, cancelar e delegar são do maestro")
@@ -697,7 +706,7 @@ def make_handler(app: App):
                                                                if out.get("approved_by") == "delegação do maestro" else ""))
                 app.mestra.log(actor, "esteira_" + what, None, ok=True, detail=detail, title="Esteira")
                 app._publish({"type": "esteira", "esteira": app.esteira.view(),
-                              "delegation": app.esteira.view_delegation()})
+                              "delegation": app.esteira.view_delegation(), "advisory": app.esteira.advisory()})
                 app.publish_mestra()
                 return self._json(HTTPStatus.OK, out)
             if path == "/api/mestra/start":

@@ -219,3 +219,9 @@ summary.sec{cursor:pointer}
 .deleg .dgrow{display:block;padding:4px 0;cursor:pointer}
 .deleg .dgrow input{margin-right:8px}
 .stamp{font-weight:400;color:var(--mute);font-size:12px;margin-left:6px;font-variant-numeric:tabular-nums}
+.multiask .mq{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0 0 10px;background:var(--card)}
+.multiask legend{font-weight:600;padding:0 4px}
+.multiask .mqh{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--mute);font-weight:500}
+.multiask .mqo{display:flex;gap:8px;align-items:flex-start;padding:4px 0;cursor:pointer}
+.multiask .mqo input[type=radio],.multiask .mqo input[type=checkbox]{margin-top:4px}
+.multiask .mqt{flex:1;min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:4px 8px}

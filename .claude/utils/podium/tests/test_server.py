@@ -236,7 +236,7 @@ class ServerTest(unittest.TestCase):
     def test_only_maestro_approves_the_batch(self):
         o = {"Origin": f"http://127.0.0.1:{self.port}"}
         mestra = {"X-Podium-Token": self.app.mestra_token, **o}
-        for what in ("approve", "cancel", "delegate", "revoke"):
+        for what in ("approve", "cancel", "delegate", "revoke", "advisory"):
             self.assertEqual(self.req("POST", f"/api/esteira/{what}", mestra, body="{}")[0], 403, what)
         status, _, body = self.req("POST", "/api/esteira/approve", self.auth(o), body="{}")
         self.assertEqual(status, 409, "o maestro pode, mas não há lote")

@@ -160,6 +160,52 @@ def permission(app, sid: str, body: dict):
     return HTTPStatus.ACCEPTED, {"ok": True, "instructed": instructed}
 
 
+KEY_PAUSE_S = 0.4
+
+
+def _answer_multi(app, slot: str, qs: list, answers) -> None:
+    """Pergunta com várias partes ou múltipla escolha (medido no laboratório em 2026-11-28, CLI 2.1.332): o menu
+    tem uma aba por pergunta e uma aba "Submit" no fim.
+    - escolha única: o número da opção escolhe e passa para a próxima aba; texto livre = número de "Type
+      something", o texto e Enter (também passa);
+    - múltipla escolha: cada número marca/desmarca; a seta → passa. Texto livre ali NÃO funciona por tecla (o
+      texto se perde e o Enter marca outra opção), então não é aceito;
+    - na aba "Submit", "1" envia ("Submit answers")."""
+    if not isinstance(answers, list) or len(answers) != len(qs):
+        raise RunnerError(f"Responda as {len(qs)} partes da pergunta.")
+    plan = []
+    for q, a in zip(qs, answers):
+        opts = q.get("options") or []
+        if not isinstance(a, dict):
+            raise RunnerError("Resposta inválida.")
+        if q.get("multiSelect"):
+            picks = a.get("options")
+            if not isinstance(picks, list) or not picks or not all(isinstance(i, int) and 0 <= i < min(len(opts), 8) for i in picks):
+                raise RunnerError(f"Marque ao menos uma opção em \"{q.get('header') or q.get('question')}\".")
+            plan.append(("multi", sorted(set(picks))))
+        elif str(a.get("text") or "").strip():
+            plan.append(("text", (len(opts), str(a["text"]).strip())))
+        else:
+            i = a.get("option")
+            if not isinstance(i, int) or not 0 <= i < min(len(opts), 8):
+                raise RunnerError(f"Escolha uma opção em \"{q.get('header') or q.get('question')}\".")
+            plan.append(("one", i))
+    for kind, val in plan:
+        if kind == "one":
+            app.runner.press(slot, str(val + 1))
+        elif kind == "text":
+            app.runner.press(slot, str(val[0] + 1))
+            time.sleep(KEY_PAUSE_S)
+            app.runner.type_text(slot, val[1])
+        else:
+            for i in val:
+                app.runner.press(slot, str(i + 1))
+                time.sleep(KEY_PAUSE_S)
+            app.runner.press(slot, "Right")
+        time.sleep(KEY_PAUSE_S)
+    app.runner.press(slot, "1")  # aba "Submit": "Submit answers"
+
+
 def answer(app, sid: str, body: dict):
     s = _session(app, sid)
     slot = _writable(s)
@@ -169,8 +215,10 @@ def answer(app, sid: str, body: dict):
     if p.get("answered"):
         raise RunnerError("Essa pergunta já foi respondida; aguarde a sessão.")
     qs = ((p.get("tool_input") or {}).get("questions")) or []
-    if len(qs) != 1 or qs[0].get("multiSelect"):
-        raise RunnerError("Pergunta com várias partes ou múltipla escolha: responda pelo terminal (Ver terminal).")
+    if body.get("answers") is not None or len(qs) != 1 or qs[0].get("multiSelect"):
+        _answer_multi(app, slot, qs, body.get("answers"))
+        _mark_answered(app, sid)
+        return HTTPStatus.ACCEPTED, {"ok": True}
     options = qs[0].get("options") or []
     if body.get("option") == "other" or body.get("text"):
         text = str(body.get("text") or "").strip()

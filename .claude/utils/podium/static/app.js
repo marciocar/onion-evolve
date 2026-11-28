@@ -130,7 +130,8 @@ const isMestra = s => s.slot === "mestra";
 const waitsYou = s => WAIT.includes(s.state) && !s.parked && !watching(s) && !isMestra(s);
 let mestraView = {paused: false, escalations: [], history: [], sessions: {}};
 let esteiraView = null;  // lote de merge (F11): proposto, rodando, parado, concluído
-let delegView = null, delegForm = false;  // merges delegados à Mestra (o maestro "libera o merge" por hoje)
+let delegView = null, delegForm = false;
+let advisoryView = {};  // checks que o maestro declarou só aviso (não param a esteira)  // merges delegados à Mestra (o maestro "libera o merge" por hoje)
 const mestraLive = () => [...sessions.values()].find(s => isMestra(s) && s.state !== "ended");
 function mestraBlock() {
   if (query) return "";  // com busca ativa, a fila mostra só o que casa
@@ -245,7 +246,7 @@ function askBox(c) {
   if (p.kind !== "question" && c.readonly && !p.request_id) return "";
   if (p.kind === "question") {
     const multi = (p.tool_input && p.tool_input.questions || []).length !== 1 || ((p.tool_input.questions[0] || {}).multiSelect);
-    if (multi) return `<div class="box ask"><h3>Pergunta</h3><div>Pergunta com várias partes ou múltipla escolha: responda pelo terminal (Ver terminal).</div></div>`;
+    if (multi) return multiAsk(p.tool_input.questions || []);
     const qs = (p.tool_input && p.tool_input.questions) || [];
     return `<div class="box ask"><h3>Pergunta</h3>${qs.map((q, qi) => `<div class="qtext">${esc(q.question)}</div>
       <div class="opts">${(q.options || []).map((o, i) => `<button type="button" class="opt" data-q="${qi}" data-opt="${i}"><b>${i + 1}. ${esc(o.label)}</b><span>${esc(o.description || "")}</span></button>`).join("")}
@@ -288,6 +289,12 @@ function esteiraBox() {
   return `<div class="box ${["proposed", "halted"].includes(b.status) ? "ask" : ""} esteira"><h3>${esc(head)}${b.by === "mestra" ? " · proposto pela Mestra" : ""}</h3>
     <ol class="est-list">${rows}</ol><div class="row">${btns}</div></div>`;
 }
+function advisoryBox() {
+  const names = Object.keys(advisoryView || {});
+  if (!names.length) return "";
+  return `<div class="box deleg"><h3>Checks só aviso (não param a esteira)</h3>${names.map(n => `<div class="row"><b>${esc(n)}</b>
+    <span class="note">${esc(advisoryView[n])}</span><button type="button" class="btn" data-advisory-rm="${esc(n)}">Voltar a barrar</button></div>`).join("")}</div>`;
+}
 function delegBox(all) {
   const d = delegView;
   if (d && d.active) {
@@ -326,7 +333,7 @@ function renderHome(el) {
           <span class="t">${esc(s.title || "(sem título)")}</span><span class="s">${esc(plain(s.where) || "")}</span></button>`).join("")}
         ${n ? "" : `<p class="note">Nada esperando você${m ? "." : ". Com a Mestra fechada, toda sessão que parar te avisa direto."}</p>`}
       </section>
-      ${m ? `<section class="homesec">${delegBox(all)}</section>` : ""}
+      ${m ? `<section class="homesec">${delegBox(all)}${advisoryBox()}</section>` : advisoryBox() ? `<section class="homesec">${advisoryBox()}</section>` : ""}
       ${esteiraView && !esteiraNeedsYou() && esteiraBox() ? `<section class="homesec">${esteiraBox()}</section>` : ""}
       ${mc && mc.last_answer ? `<section class="homesec"><h3 class="sec">O que a Mestra disse · ${ago(mc.last_answer.ts)}</h3>
         <div class="box answer md">${md(mc.last_answer.text)}</div></section>` : ""}
@@ -362,6 +369,26 @@ async function pickEscalation(sid, which) {
     notice(`Enviado a ${(sessions.get(sid) || {}).title || "sessão"}: ${text}`);
     renderRack(); renderCard();
   } catch (err) { notice(err.message); }
+}
+// Pergunta com várias partes ou múltipla escolha (medido no laboratório, 2026-11-28): uma resposta por parte e um
+// envio só. Escolha única aceita texto livre ("Outra"); múltipla escolha não (o menu do terminal perde o texto).
+function multiAsk(qs) {
+  return `<div class="box ask multiask"><h3>Pergunta em ${qs.length} ${qs.length === 1 ? "parte" : "partes"}</h3>${qs.map((q, qi) => `
+    <fieldset class="mq"><legend>${q.header ? `<span class="mqh">${esc(q.header)}</span> ` : ""}${esc(q.question)}${q.multiSelect ? ' <span class="note">(marque uma ou mais)</span>' : ""}</legend>
+      ${(q.options || []).map((o, i) => `<label class="mqo"><input type="${q.multiSelect ? "checkbox" : "radio"}" name="mq-${qi}" id="mq-${qi}-${i}" data-mq="${qi}" value="${i}">
+        <span><b>${esc(o.label)}</b>${o.description ? `<span class="note"> ${esc(o.description)}</span>` : ""}</span></label>`).join("")}
+      ${q.multiSelect ? "" : `<label class="mqo"><input type="radio" name="mq-${qi}" id="mq-${qi}-o" data-mq="${qi}" value="other"><span><b>Outra:</b></span>
+        <input type="text" class="mqt" id="mq-${qi}-t" data-mqt="${qi}" placeholder="escreva a sua resposta"></label>`}
+    </fieldset>`).join("")}
+    <div class="row"><button type="button" class="btn pri" data-act="answermulti">Enviar respostas</button></div></div>`;
+}
+function collectMulti(qs) {
+  return qs.map((q, qi) => {
+    const picked = [...document.querySelectorAll(`[data-mq="${qi}"]:checked`)].map(x => x.value);
+    if (q.multiSelect) return {options: picked.map(Number)};
+    if (picked[0] === "other") return {text: (($(`mq-${qi}-t`) || {}).value || "").trim()};
+    return picked.length ? {option: Number(picked[0])} : null;
+  });
 }
 function chips(c) {
   const wl = c.worklog || {}, g = c.git || {}, out = [];
@@ -423,7 +450,7 @@ function renderCard() {
   // Todo campo editável do cartão sobrevive ao redesenho: valor, foco e cursor (o ✎ perdia o texto).
   const sameSession = renderedSel === sel;
   const fields = {};
-  if (sameSession) el.querySelectorAll("input[id], textarea[id]").forEach(f => { fields[f.id] = f.type === "checkbox" ? f.checked : f.value; });
+  if (sameSession) el.querySelectorAll("input[id], textarea[id]").forEach(f => { fields[f.id] = f.type === "checkbox" || f.type === "radio" ? f.checked : f.value; });
   const act = document.activeElement, focusId = sameSession && act && act.id && el.contains(act) ? act.id : null;
   const caret = focusId && typeof act.selectionStart === "number" ? [act.selectionStart, act.selectionEnd] : null;
   // Acompanha o fim como num chat: rola sozinho ao abrir e quando chega resposta, a menos que o
@@ -465,7 +492,7 @@ function renderCard() {
     </div>
     <div class="bar">${bar(c)}</div>`;
   renderedSel = sel;
-  for (const [id, v] of Object.entries(fields)) { const f = $(id); if (f && el.contains(f)) { if (f.type === "checkbox") f.checked = v; else f.value = v; } }
+  for (const [id, v] of Object.entries(fields)) { const f = $(id); if (f && el.contains(f)) { if (f.type === "checkbox" || f.type === "radio") f.checked = v; else f.value = v; } }
   if (focusId && $(focusId)) { const f = $(focusId); f.focus(); if (caret) { try { f.setSelectionRange(caret[0], caret[1]); } catch (e) { /* campo sem seleção */ } } }
   if (focusReplyFor === sel) {
     focusReplyFor = null;
@@ -766,6 +793,12 @@ async function onAction(kind, el) {
     if (await act(base + "/permission", {decision: "deny", message: text}, "Negado; a instrução vai em seguida")) { box.value = ""; drafts.delete(c.session_id); }
   }
   if (kind === "reopen") act(base + "/reopen", {}, "Reabrindo…");
+  if (kind === "answermulti") {
+    const qs = (((c.pending || {}).tool_input) || {}).questions || [], answers = collectMulti(qs);
+    const miss = answers.findIndex(a => !a || (a.options && !a.options.length) || (a.text !== undefined && !a.text));
+    if (miss >= 0) { toast(`Falta responder "${qs[miss].header || qs[miss].question}".`, true); return; }
+    act(base + "/answer", {answers}, "Respostas enviadas");
+  }
   if (kind === "tmux") { paneOpen = !paneOpen; renderCard(); }
   if (kind === "opt") {
     if (el.dataset.opt === "other") {
@@ -833,6 +866,14 @@ document.addEventListener("click", async e => {
   if (e.target.closest("#back")) { document.body.classList.remove("open"); if (newFormOpen) { newFormOpen = false; renderCard(); } return; }
   const a = e.target.closest("[data-ac]"); if (a) { acAccept(+a.dataset.ac); return; }
   const cp = e.target.closest("[data-copy]"); if (cp) { copyFrom(cp); return; }
+  const ar = e.target.closest("[data-advisory-rm]");
+  if (ar) {
+    ar.disabled = true;
+    try { await api("/api/esteira/advisory", {method: "POST", body: JSON.stringify({name: ar.dataset.advisoryRm, remove: true})});
+          const r = await api("/api/esteira"); advisoryView = r.advisory || {}; renderCard(); notice(`O check ${ar.dataset.advisoryRm} volta a barrar a esteira.`); }
+    catch (err) { notice(err.message); } finally { ar.disabled = false; }
+    return;
+  }
   const dg = e.target.closest("[data-deleg]");
   if (dg) {
     const what = dg.dataset.deleg;
@@ -900,6 +941,9 @@ document.addEventListener("drop", e => {
   if (e.target.id !== "reply") return;
   const files = [...(e.dataTransfer?.files || [])].filter(f => f.type.startsWith("image/"));
   if (files.length) { e.preventDefault(); addImages(files); }
+});
+document.addEventListener("input", e => {
+  if (e.target.dataset && e.target.dataset.mqt !== undefined) { const r = $(`mq-${e.target.dataset.mqt}-o`); if (r) r.checked = true; }
 });
 document.addEventListener("input", e => { if (e.target.id === "reply") { drafts.set(sel, e.target.value); acIdx = 0; acUpdate(); } });
 document.addEventListener("keyup", e => { if (e.target.id === "reply" && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) acUpdate(); });
@@ -985,6 +1029,7 @@ function applySnapshot(snap) {
   if (snap.mestra) mestraView = snap.mestra;
   esteiraView = snap.esteira || null;
   delegView = snap.delegation || null;
+  advisoryView = snap.advisory || {};
   renderHealth(snap.health);
   sessions.clear(); for (const s of snap.sessions) sessions.set(s.session_id, s);
   checkNeeds();
@@ -1020,7 +1065,7 @@ function connect() {
     if (!sel && isMestra(s)) loadCard(s.session_id);  // a tela inicial mostra a última resposta dela
     if (s.session_id === sel) loadCard(sel);
   });
-  es.addEventListener("esteira", ev => { const d = JSON.parse(ev.data); esteiraView = d.esteira || null; delegView = d.delegation || null; checkNeeds(); renderRack(); if (!sel) renderCard(); });
+  es.addEventListener("esteira", ev => { const d = JSON.parse(ev.data); esteiraView = d.esteira || null; delegView = d.delegation || null; advisoryView = d.advisory || {}; checkNeeds(); renderRack(); if (!sel) renderCard(); });
   es.addEventListener("mestra", ev => { mestraView = JSON.parse(ev.data).mestra || mestraView; checkNeeds(); renderRack(); renderCard(); });
   es.addEventListener("health", ev => {
     const d = JSON.parse(ev.data); renderHealth(d.health);
