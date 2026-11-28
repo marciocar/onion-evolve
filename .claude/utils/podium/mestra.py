@@ -28,7 +28,7 @@ RATE_MAX = 8
 REPEATS_MAX = 2
 SIMILAR = 0.9
 # O que ela pode fazer. Fora daqui (permissão, encerrar, interromper, matar o tmux, trazer do terminal) é do maestro.
-ALLOWED = {"reply", "answer", "park", "create", "reopen", "restart", "escalate"}
+ALLOWED = {"reply", "answer", "park", "create", "reopen", "restart", "escalate", "report"}
 # Comandos com "/" que ela pode mandar (não levam assinatura): rotina do ciclo de engenharia e o diário.
 SLASH_OK = re.compile(r"^/(compact|engineer:[a-z-]+|meta:diary|product:(validate-task|task-check))(\s|$)")
 LOG_NAME = "actions.jsonl"
@@ -93,9 +93,9 @@ class Mestra:
         out = {}
         for sid, s in (self.data.get("sessions") or {}).items():
             left = HANDS_OFF_S - (now - s["touched"]) if s.get("touched") else 0
-            v = {"blocked": s.get("blocked"), "last": s.get("last"),
+            v = {"blocked": s.get("blocked"), "last": s.get("last"), "ask": s.get("ask"), "report": s.get("report"),
                  "hands_off_min": int(left // 60) + 1 if left > 0 else 0}
-            if v["blocked"] or v["last"] or v["hands_off_min"]:
+            if v["blocked"] or v["last"] or v["hands_off_min"] or v["ask"] or v["report"]:
                 out[sid] = v
         return out
 
@@ -113,11 +113,27 @@ class Mestra:
             s["asks"] = []
         self._save()
 
-    def hand_over(self, sid: str) -> None:
-        """O maestro pediu à Mestra para cuidar desta sessão: tira a janela "sua vez" e devolve a sessão a ela."""
+    def hand_over(self, sid: str, mode: str = "", note: str = "", now: float | None = None) -> None:
+        """O maestro pediu à Mestra para cuidar desta sessão: tira a janela "sua vez", devolve a sessão a ela e
+        marca o pedido em andamento (o cartão mostra "Mestra analisando…" até ela entregar)."""
         s = self._sess(sid)
-        s.update(touched=None, blocked=None, asks=[], repeats=0)
+        s.update(touched=None, blocked=None, asks=[], repeats=0,
+                 ask={"mode": mode, "note": note[:300], "ts": now or time.time()} if mode else None)
         self._save()
+
+    def report(self, sid: str, mode: str, text: str, now: float | None = None) -> dict:
+        """Nota da Mestra no cartão da sessão: análise sem decisão a tomar, resumo, ou o que ela fez."""
+        s = self._sess(sid)
+        s["report"] = {"mode": mode, "text": text[:6000], "ts": now or time.time()}
+        s["ask"] = None
+        self._save()
+        return s["report"]
+
+    def delivered_ask(self, sid: str) -> None:
+        s = self.data.get("sessions", {}).get(sid)
+        if s and s.get("ask"):
+            s["ask"] = None
+            self._save()
 
     # --- a regra -------------------------------------------------------------------------------
     def check(self, action: str, sid: str | None, body: dict, ask: str, now: float | None = None) -> dict:
@@ -185,6 +201,7 @@ class Mestra:
         s = self._sess(sid)
         s["sent"] = [t for t in s.get("sent", []) if now - t < RATE_WINDOW_S] + [now]
         s["last"] = {"ts": now, "text": (text or "")[:300]}
+        s["ask"] = None  # agiu na sessão: o pedido do cartão foi atendido
         self._save()
 
     # --- registro ------------------------------------------------------------------------------
@@ -221,6 +238,8 @@ class Mestra:
                "recommend": recommend if recommend is not None and 0 <= recommend < len(options) else None,
                "why": why[:600]}
         self.data.setdefault("escalations", {})[sid] = esc
+        if sid in self.data.get("sessions", {}):
+            self.data["sessions"][sid]["ask"] = None  # a escalada entrega o pedido do cartão
         self._save()
         return esc
 

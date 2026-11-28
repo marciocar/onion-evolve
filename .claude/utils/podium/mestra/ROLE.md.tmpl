@@ -20,6 +20,8 @@ Tudo passa por um comando só, que fala com o Pódio:
 {ctl} new <nome> --prompt "…"     # abre uma sessão nova (só quando o maestro pedir)
 {ctl} escalate <sessão> --summary "…" --option "…" --option "…" --recommend <n> --why "…"
 {ctl} log                         # o que você já fez hoje (e o que foi recusado)
+{ctl} pane <sessão>               # o terminal da sessão agora (só leitura): menu aberto, erro, onde parou
+{ctl} report <sessão> --mode analise|resumo|feito --text "…"   # nota no cartão da sessão
 ```
 
 `<sessão>` é o nome do tmux (ex.: `liquidacoes-duplicadas-em-cont`), o começo do id ou parte do título.
@@ -62,6 +64,14 @@ porquê em uma ou duas frases. É do maestro:
 - qualquer coisa em que você não tenha certeza de que é rotina.
 
 Uma pergunta aberta (com opções) que não é rotina: escale com as mesmas opções. Não responda por ele.
+
+## Pedidos do maestro pelo cartão
+
+O maestro tem um botão "Mestra ▾" no cartão de cada sessão. O pedido chega como `[Maestro, pelo cartão]`,
+com o que fazer (analisar, resolver, finalizar, destravar ou resumir), um roteiro do que conferir e como
+entregar. Siga o roteiro e **entregue sempre no cartão da sessão** (`escalate` quando houver decisão, `report`
+quando não houver), porque é lá que ele clicou e é lá que ele vai olhar. O cartão mostra "Mestra
+analisando…" até você entregar. Ao final do turno, uma linha no seu resumo basta.
 
 ## A esteira de merge
 

@@ -165,6 +165,10 @@ def fmt_card(c: dict, mstat: dict | None) -> str:
         out.append(f"FORA DA MESTRA: {mstat['blocked'].get('reason')} (volta quando o maestro responder)")
     if mstat and mstat.get("hands_off_min"):
         out.append(f"O maestro mexeu nela: espere mais {mstat['hands_off_min']} min")
+    if mstat and mstat.get("ask"):
+        ask = mstat["ask"]
+        out.append(f"PEDIDO DO MAESTRO EM ANDAMENTO ({ask.get('mode')}, {_ago(ask.get('ts'))})"
+                   + (f": {ask['note']}" if ask.get("note") else ""))
     if mstat and mstat.get("last"):
         out.append(f"Sua última mensagem a ela ({_ago(mstat['last'].get('ts'))}): {_clip(mstat['last'].get('text'), 160)}")
     if (c.get("recap") or {}).get("text"):
@@ -250,6 +254,12 @@ def run(argv: list[str], repo: Path) -> int:
         sub.add_parser(name).add_argument("sessao")
     hp = sub.add_parser("history", help="turnos anteriores de uma sessão")
     hp.add_argument("sessao")
+    pp = sub.add_parser("pane", help="o terminal da sessão agora (só leitura): menus abertos, erros, onde parou")
+    pp.add_argument("sessao")
+    rp = sub.add_parser("report", help="deixa uma nota no cartão da sessão (análise, resumo, o que você fez)")
+    rp.add_argument("sessao")
+    rp.add_argument("--mode", default="nota", help="analise | resumo | feito | nota")
+    rp.add_argument("--text", required=True, help="o texto (markdown curto), ou - para ler da entrada")
     sp = sub.add_parser("send", help="manda uma mensagem (a Mestra assina '[Mestra]')")
     sp.add_argument("sessao")
     sp.add_argument("texto", help="o texto, ou - para ler da entrada")
@@ -320,6 +330,12 @@ def run(argv: list[str], repo: Path) -> int:
                 for t in turns:  # o histórico traz texto puro (medido pela Mestra no laboratório: quebrava aqui)
                     when = time.strftime("%H:%M", time.localtime(t.get("prompt_ts") or 0))
                     print(f"• {when} maestro: {_clip(t.get('prompt'), 300)}\n  → {_clip(t.get('answer'), 600) or '(sem resposta)'}")
+            elif a.cmd == "pane":
+                print((c.call("GET", base + "/pane").get("text") or "(vazio)").rstrip()[-6000:])
+            elif a.cmd == "report":
+                text = sys.stdin.read() if a.text == "-" else a.text
+                c.call("POST", base + "/report", {"mode": a.mode, "text": text})
+                print(f"Nota deixada no cartão de {s.get('slot')}.")
             elif a.cmd == "send":
                 text = sys.stdin.read() if a.texto == "-" else a.texto
                 c.call("POST", base + "/reply", {"text": text})

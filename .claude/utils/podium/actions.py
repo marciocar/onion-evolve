@@ -378,6 +378,7 @@ ROUTES = [
     (re.compile(rf"^/api/sessions/{SID_RE}/escalate$"), lambda app, sid, body: escalate(app, sid, body)),
     (re.compile(rf"^/api/sessions/{SID_RE}/touch$"), lambda app, sid, body: touch(app, sid, body)),
     (re.compile(rf"^/api/sessions/{SID_RE}/askmestra$"), lambda app, sid, body: ask_mestra(app, sid, body)),
+    (re.compile(rf"^/api/sessions/{SID_RE}/report$"), lambda app, sid, body: report(app, sid, body)),
 ]
 
 
@@ -411,19 +412,45 @@ def escalate(app, sid: str, body: dict):
     return HTTPStatus.CREATED, esc
 
 
+CHECKLIST = ("Confira: onde a sessão está e o que falta; se a task termina neste PR ou tem fase seguinte; achados "
+             "colaterais sem card no ClickUp; pendências (doc, aviso a alguém, limpeza); se o PR está pronto para a "
+             "esteira; riscos.")
 ASK_MODES = {
-    "analyze": "Analise a sessão {slot} ({title}): leia o card e o histórico e me traga o diagnóstico e a sua "
-               "recomendação. Não aja nela, só analise.",
-    "resolve": "Resolva a sessão {slot} ({title}) dentro das suas regras: o que for rotina, faça; o que não for, "
-               "escale para mim com a sua recomendação.",
+    "analyze": ("Analise a sessão {slot} ({title}). " + CHECKLIST + " Não aja nela. Entregue no cartão dela: se houver "
+                "decisão, `escalate` com o diagnóstico em poucas linhas, os próximos passos como opções e a sua "
+                "recomendação; se não houver, `report {slot} --mode analise`."),
+    "resolve": ("Resolva a sessão {slot} ({title}) dentro das suas regras. " + CHECKLIST + " Faça o que for rotina; o "
+                "que não for, `escalate` com a recomendação. No fim, `report {slot} --mode feito` com o que você fez."),
+    "finalize": ("Leve a sessão {slot} ({title}) até produção. " + CHECKLIST + " Se a task tiver fase seguinte ou "
+                 "pendência, resolva ou escale antes. Depois: mande abrir o PR (se faltar), confira o pre-pr e proponha "
+                 "o lote na esteira. Acompanhe até a sessão ser encerrada. Vá registrando no cartão com `report "
+                 "{slot} --mode feito`."),
+    "unblock": ("A sessão {slot} ({title}) parece travada. Leia o card, o histórico e o terminal (`pane {slot}`): "
+                "descubra por que parou (menu aberto, erro, espera de algo, laço). Se o caminho for rotina, destrave; "
+                "se não, `escalate` com a causa e as opções. Registre no cartão com `report {slot} --mode feito`."),
+    "summarize": ("Resuma a sessão {slot} ({title}) para o maestro retomar: objetivo, o que foi feito, decisões "
+                  "tomadas, o que falta e o próximo passo. Leia o card e o `history`. Não aja nela. Entregue com "
+                  "`report {slot} --mode resumo` (curto, em tópicos)."),
 }
+ASK_LABEL = {"analyze": "analisar", "resolve": "resolver", "finalize": "finalizar", "unblock": "destravar",
+             "summarize": "resumir"}
+
+
+def report(app, sid: str, body: dict):
+    """A Mestra deixa uma nota no cartão da sessão (análise sem decisão, resumo, o que fez)."""
+    _session(app, sid)
+    mode = str(body.get("mode") or "nota")[:20]
+    text = str(body.get("text") or "").strip()
+    if not text:
+        raise RunnerError("A nota está vazia.")
+    return HTTPStatus.CREATED, app.mestra.report(sid, mode, text)
 
 
 def ask_mestra(app, sid: str, body: dict):
     """Botão do cartão (pedido do maestro, 2026-11-28): "pedir para a Mestra analisar/resolver" esta sessão."""
     mode = str(body.get("mode") or "")
     if mode not in ASK_MODES:
-        raise RunnerError("Peça 'analisar' ou 'resolver'.")
+        raise RunnerError("Pedido inválido: analisar, resolver, finalizar, destravar ou resumir.")
     s = _session(app, sid)
     if s.get("slot") == "mestra":
         raise RunnerError("Esta já é a Mestra.")
@@ -435,7 +462,7 @@ def ask_mestra(app, sid: str, body: dict):
     note = str(body.get("note") or "").strip()
     if note:
         msg += f" Observação do maestro: {note}"
-    app.mestra.hand_over(sid)
+    app.mestra.hand_over(sid, mode, note)
     app.runner.type_text("mestra", msg)
     return HTTPStatus.ACCEPTED, {"ok": True}
 
@@ -465,7 +492,7 @@ def _title_of(app, sid: str | None) -> str:
 
 ACTION_OF = {"reply": "reply", "interrupt": "interrupt", "end": "end", "reopen": "reopen", "permission": "permission",
              "answer": "answer", "park": "park", "restart": "restart", "takeover": "takeover", "escalate": "escalate",
-             "touch": "touch", "askmestra": "ask_mestra"}
+             "touch": "touch", "askmestra": "ask_mestra", "report": "report"}
 
 
 def dispatch(app, path: str, body: dict, actor: str = "maestro"):
@@ -500,8 +527,8 @@ def dispatch(app, path: str, body: dict, actor: str = "maestro"):
         if hasattr(app, "publish_mestra"):
             app.publish_mestra()
         return status, out
-    if action == "escalate":
-        raise RunnerError("Escalar é da Mestra.")
+    if action in ("escalate", "report"):
+        raise RunnerError("Escalar e deixar nota no cartão são da Mestra.")
     status, out = fn(app, sid, body)
     if action == "ask_mestra":  # o maestro passou a sessão à Mestra: sem janela "sua vez", escalada segue aberta
         mestra.log(actor, "ask_mestra", sid, ok=True, detail=str(body.get("mode")), title=_title_of(app, sid))

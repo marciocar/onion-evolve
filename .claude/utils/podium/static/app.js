@@ -345,9 +345,21 @@ function renderHome(el) {
       </details></section>
     </div>`;
 }
+let askMenu = false;
+const ASK_ITEMS = [
+  ["analyze", "Analisar", "Ela confere onde está, o que falta, fases, achados sem task, pendências, PR e riscos, e te traz o diagnóstico com as opções. Não age."],
+  ["resolve", "Resolver", "Mesmo roteiro, e ela faz o que é rotina (seguir, checagens, abrir PR, propor o lote); o resto vem para você com recomendação."],
+  ["finalize", "Finalizar", "Leva até produção: resolve pendências e fases, abre o PR, confere o pre-pr, propõe o lote e acompanha até a sessão ser encerrada."],
+  ["unblock", "Destravar", "Para sessão parada ou presa: ela lê o terminal e o histórico, acha a causa e destrava (se for rotina) ou te traz as opções."],
+  ["summarize", "Resumir", "Objetivo, o que foi feito, decisões, o que falta e o próximo passo, num resumo curto aqui no cartão. Não age."],
+];
+const ASK_PT = {analyze: "analisando", resolve: "resolvendo", finalize: "finalizando", unblock: "destravando", summarize: "resumindo"};
+const REPORT_PT = {analise: "Análise da Mestra", resumo: "Resumo da Mestra", feito: "O que a Mestra fez", nota: "Nota da Mestra"};
 function mestraMark(c) {
   const m = (mestraView.sessions || {})[c.session_id] || {}, e = (mestraView.escalations || []).find(x => x.sid === c.session_id);
-  return (m.blocked ? `<p class="warn">Fora da Mestra: ${esc(m.blocked.reason)}. Ela volta a cuidar desta sessão quando você responder.</p>` : "")
+  const ask = m.ask ? `<div class="box mestra-ask"><span class="spin" aria-hidden="true"></span> <b>Mestra ${ASK_PT[m.ask.mode] || "cuidando"}…</b> pedido${stamp(m.ask.ts)}${m.ask.note ? `<div class="note">Sua observação: ${esc(m.ask.note)}</div>` : ""}</div>` : "";
+  const rep = m.report ? `<div class="box mestra-report"><h3>${esc(REPORT_PT[m.report.mode] || "Nota da Mestra")}${stamp(m.report.ts)}</h3><div class="md">${md(m.report.text)}</div></div>` : "";
+  return ask + rep + (m.blocked ? `<p class="warn">Fora da Mestra: ${esc(m.blocked.reason)}. Ela volta a cuidar desta sessão quando você responder.</p>` : "")
     + (m.last ? `<p class="note mestra-said">↳ <b>Mestra respondeu</b>${stamp(m.last.ts)}: ${esc(m.last.text)}</p>` : "")
     + (e ? escBlock(e, true) : "");
 }
@@ -437,7 +449,9 @@ function bar(c) {
     <button type="button" class="btn" data-act="park">${c.parked ? "Voltar para a fila" : "Estacionar"}</button><span id="toast" class="toast"></span></div>`;
   const busy = c.state === "working" || c.state === "starting";
   const late = c.pending_reply_ts && Date.now() / 1000 - c.pending_reply_ts > DELIVERY_WAIT_S;
-  return `${c.pending_reply_ts ? `<p class="${late ? "warn" : "note"}">${late ? "A sessão ainda não confirmou a sua última mensagem. Veja o terminal: ela pode estar num menu." : "Mensagem enviada; esperando a sessão confirmar…"}</p>` : ""}
+  const menu = askMenu && !isMestra(c) && mestraLive() ? `<div class="askmenu"><div class="note">Pedir à Mestra (o texto da caixa vai junto como observação sua). Ela entrega aqui no cartão.</div>
+    ${ASK_ITEMS.map(([mode, label, desc]) => `<button type="button" class="opt" data-act="askmestra" data-mode="${mode}"><b>${label}</b><span>${desc}</span></button>`).join("")}</div>` : "";
+  return `${menu}${c.pending_reply_ts ? `<p class="${late ? "warn" : "note"}">${late ? "A sessão ainda não confirmou a sua última mensagem. Veja o terminal: ela pode estar num menu." : "Mensagem enviada; esperando a sessão confirmar…"}</p>` : ""}
     ${isMultiQ(c) ? '<p class="note">Responda a pergunta pelos passos acima: uma parte por vez, revisão e envio.</p>' : quickRow(c)}
     ${thumbs(c.session_id)}
     <div class="compose" ${isMultiQ(c) ? "hidden" : ""}><div class="ac" id="ac" hidden></div>
@@ -445,8 +459,7 @@ function bar(c) {
     <div class="row">${isMultiQ(c) ? "" : `<button type="button" class="btn pri" data-act="send">${c.state === "waiting_question" ? "Enviar como resposta" : "Enviar"}</button>`}<button type="button" class="btn" data-act="esc">Interromper</button>
     <button type="button" class="btn" data-act="tmux">${paneOpen ? "Fechar terminal" : "Ver terminal"}</button>
     <button type="button" class="btn" data-act="park">${c.parked ? "Voltar para a fila" : "Estacionar"}</button>
-    ${!isMestra(c) && mestraLive() ? `<button type="button" class="btn mestra-btn" data-act="askmestra" data-mode="analyze" title="A Mestra lê esta sessão e te traz o diagnóstico com a recomendação, sem agir. O texto da caixa vai junto como observação.">Mestra: analisar</button>
-    <button type="button" class="btn mestra-btn" data-act="askmestra" data-mode="resolve" title="A Mestra cuida desta sessão dentro das regras dela: faz o que é rotina e te escala o resto. O texto da caixa vai junto como observação.">Mestra: resolver</button>` : ""}
+    ${!isMestra(c) && mestraLive() ? `<button type="button" class="btn mestra-btn" data-act="askmenu">${askMenu ? "Mestra ▴" : "Mestra ▾"}</button>` : ""}
     ${c.state === "waiting_reply" && !(c.background || []).length ? `<button type="button" class="btn" data-act="restart" title="Fecha (/exit) e reabre na mesma conversa, para carregar hooks e configurações novas">${confirmEnd === "restart:" + c.session_id ? "Confirmar reiniciar" : "Reiniciar"}</button>` : ""}
     <button type="button" class="btn" data-act="end">${confirmEnd === c.session_id ? "Confirmar encerrar" : "Encerrar"}</button>
     <span id="toast" class="toast"></span>
@@ -548,7 +561,7 @@ async function loadCard(id) {
 // Trocar de sessão já deixa o cursor na caixa de resposta (pedido do maestro). O J/K não: com o foco na
 // caixa, a próxima tecla J iria para o texto em vez de descer a fila. No celular, não abre o teclado sozinho.
 let focusReplyFor = null;
-function select(id, focus = true) { focusReplyFor = focus && !matchMedia("(max-width:760px)").matches ? id : null; newFormOpen = false; if (id !== sel) { paneOpen = false; confirmEnd = null; } sel = id; document.body.classList.add("open"); renderRack(); renderCard(); loadCard(id); }
+function select(id, focus = true) { askMenu = false; focusReplyFor = focus && !matchMedia("(max-width:760px)").matches ? id : null; newFormOpen = false; if (id !== sel) { paneOpen = false; confirmEnd = null; } sel = id; document.body.classList.add("open"); renderRack(); renderCard(); loadCard(id); }
 
 // --- imagens coladas ----------------------------------------------------------------------------
 function thumbs(sid) {
@@ -814,10 +827,12 @@ async function onAction(kind, el) {
     if (await act(base + "/permission", {decision: "deny", message: text}, "Negado; a instrução vai em seguida")) { box.value = ""; drafts.delete(c.session_id); }
   }
   if (kind === "reopen") act(base + "/reopen", {}, "Reabrindo…");
+  if (kind === "askmenu") { askMenu = !askMenu; renderCard(); return; }
   if (kind === "askmestra") {
     const mode = el.dataset.mode, note = box ? box.value.trim() : "";
-    if (await act(base + "/askmestra", {mode, note}, mode === "analyze" ? "Pedido à Mestra: analisar" : "Pedido à Mestra: resolver")) {
+    if (await act(base + "/askmestra", {mode, note}, `Pedido à Mestra: ${(ASK_ITEMS.find(x => x[0] === mode) || [, mode])[1].toLowerCase()}`)) {
       if (box) { box.value = ""; drafts.delete(c.session_id); }
+      askMenu = false; renderCard();
     }
   }
   if (kind === "answermulti") {

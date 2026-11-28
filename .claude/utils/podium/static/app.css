@@ -232,3 +232,8 @@ summary.sec{cursor:pointer}
 .multiask .mqrev h4{margin:0 0 6px;font-size:14px}
 .multiask .mqrev ol{margin:0 0 10px;padding-left:20px}
 .btn.mestra-btn{border-color:var(--ok);color:var(--ok)}
+.askmenu{display:grid;gap:6px;margin:0 0 10px;padding:10px;border:1px solid var(--ok);border-radius:10px;background:var(--panel)}
+.askmenu .opt{display:block}
+.mestra-ask{grid-column:1/-1;border-color:var(--ok);display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.mestra-ask .note{flex-basis:100%}
+.mestra-report{grid-column:1/-1;border-left:5px solid var(--ok)}

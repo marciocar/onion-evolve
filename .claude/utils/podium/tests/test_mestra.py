@@ -143,6 +143,22 @@ class MestraRulesTest(unittest.TestCase):
         with self.assertRaises(RunnerError):
             self.as_mestra("askmestra", {"mode": "resolve"})
 
+    def test_card_request_shows_in_progress_until_delivered(self):
+        m = st.new_session("mmmm2222-2222-3333-4444-555566667777"); m.update(state=st.WAITING_REPLY, slot="mestra", readonly=False)
+        self.app.store.put_session(m)
+        actions.dispatch(self.app, f"/api/sessions/{SID}/askmestra", {"mode": "summarize"}, "maestro")
+        self.assertIn("report lab --mode resumo", self.app.runner.calls[-1][2], "o pedido diz como entregar")
+        self.assertEqual(self.app.mestra.view_sessions()[SID]["ask"]["mode"], "summarize")
+        self.as_mestra("report", {"mode": "resumo", "text": "- objetivo: X\n- falta: Y"})
+        v = self.app.mestra.view_sessions()[SID]
+        self.assertIsNone(v["ask"], "entregou: some o 'Mestra resumindo…'")
+        self.assertEqual(v["report"]["mode"], "resumo")
+        with self.assertRaises(RunnerError):
+            self.as_maestro("report", {"text": "o maestro não deixa nota em nome dela"})
+        for mode in ("analyze", "resolve", "finalize", "unblock"):
+            actions.dispatch(self.app, f"/api/sessions/{SID}/askmestra", {"mode": mode}, "maestro")
+            self.assertEqual(self.app.mestra.view_sessions()[SID]["ask"]["mode"], mode)
+
     def test_escalation_is_resolved_when_maestro_acts(self):
         status, esc = self.as_mestra("escalate", {"summary": "Onde vai o PR?", "options": ["GranaAi", "Upstream"],
                                                   "recommend": 0, "why": "vale já"})
