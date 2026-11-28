@@ -2,7 +2,8 @@
 branch: feat/member-class-client-internal
 pr: pendente
 date: 2026-11-28
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 0ec5825579d4d786f16430950bedbe0535d9586bc89b67c478f7c7d63b5a2c53
+reviewed_code_sha256: 8119c6b57a70f01aa4bc2000677a1a0fcbc19d741c473b5c0098ef6868b3b6a7
 findings_total: 7
 findings_real: 7
 findings_blocking: 0
