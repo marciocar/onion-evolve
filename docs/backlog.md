@@ -315,35 +315,11 @@
 | 3.6 | `C_SUPERACAO_20261027_XSESSION_PROVIDERS_SAME_MACHINE_2_1_248` | a2a-empresa-adotante-2026-10 | Formulação corrigida: SendMessage/ListAgents entre sessões estrearam na 2.1.224 (macOS, Linux e WSL 2), a 2.1.234 levou ao Wind |
 | 3.6 | `C_SUPERACAO_20261027_XSESSION_SAME_MACHINE_PLUS_REMOTE_CONTROL` | a2a-empresa-adotante-2026-10 | Formulação sustentada pelo CHANGELOG: o cross-session na mesma máquina passou a valer em Bedrock, Vertex e Foundry e com teleme |
 
-## jev-decision-round2-2026-10 — 10 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 69.0 | `Q_TYPED_DECISION_IN_ONION_2026_10` | jev-decision-round2-2026-10 | O Onion deve adotar uma primitiva de decisao TIPADA e barata nas camadas que ACONSELHAM (triagem, roteamento de modelo/skill, prio |
-| 42.0 | `D_TYPED_DECISION_PRIMITIVE_ONION_2026_10` | jev-decision-round2-2026-10 | DECISAO A SELAR PELO MAESTRO (eu nunca selo): o Onion adota uma primitiva de decisao tipada barata nas camadas que ACONSELHAM? Opc |
-| 27.0 | `C_OPCAO_B_PRIMITIVE_IN_HOUSE` | jev-decision-round2-2026-10 | OPCAO B — ADOTAR A PRIMITIVA EM CASA: decisao tipada de conjunto fechado implementada localmente (1 token sob gramatica restrita |
-| 24.5 | `C_OPCAO_D_CLOSE_GAPS_FIRST` | jev-decision-round2-2026-10 | OPCAO D — FECHAR AS LACUNAS PRIMEIRO pelo corpus local, pelas fontes nao lidas e por uma medicao propria em pt-BR, e so depois d |
-| 19.8 | `C_OPCAO_C_HOSTED_JEV_SHADOW` | jev-decision-round2-2026-10 | OPCAO C — ADOTAR O JEV HOSPEDADO nas camadas que aconselham, em modo SHADOW primeiro, por uso direto (nao SDAAL), com `state` re |
-| 18.0 | `C_GATE_BOUNDARY_IS_INVIOLABLE` | jev-decision-round2-2026-10 | A fronteira nao e negociavel e ja estava desenhada antes desta rodada: a primitiva tipada NUNCA entra no que REPROVA. O kg-radar e |
-| 15.0 | `C_UNTRUSTED_INPUT_IS_THE_REAL_BLOCKER` | jev-decision-round2-2026-10 | O bloqueio real das camadas que ACONSELHAM nao e calibracao, e PROVENIENCIA DA ENTRADA — e e o achado que esta rodada acrescenta |
-| 12.0 | `C_CALIBRATION_IS_STILL_UNVERIFIED` | jev-decision-round2-2026-10 | A unica propriedade que justifica comprar a primitiva — confidence CALIBRADO, derivado da distribuicao e nao carimbado por quem  |
-| 9.6 | `C_OPCAO_A_STATUS_QUO` | jev-decision-round2-2026-10 | OPCAO A — NAO ADOTAR nada e manter o status quo: juizo do Transformer nas camadas que aconselham, regra declarada na escada de m |
-| 5.6 | `C_OPTION_B_BASIS_IS_WEAK_SOURCED` | jev-decision-round2-2026-10 | ASSIMETRIA DE EVIDENCIA que a rodada produziu sem notar, e que atinge a opcao que o Elenxo RECOMENDA: toda a base factual da Opcao |
-
-## a2a-configurator-2026-10 — 4 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 66.0 | `Q_CONFIGURADOR_A2A_SEM_PASSO_MANUAL` | a2a-configurator-2026-10 | um wizard único consegue levar o core, um membro e um hub da chave ao sinal aceito e à revogação, sem passo manual de shell do |
-| 4.8 | `C_A8_SO_A_PARTE_DETERMINISTICA_RODOU` | a2a-configurator-2026-10 | do A8 e do A8g, rodou em sandbox o caminho de produção (fila → aceite → doc do inbox → sessão headless): 0 canário vazad |
-| 4.8 | `C_TRUST_LOG_PRESO_NO_CLONE_SERVIDO_1022` | a2a-configurator-2026-10 | a trilha de auditoria do A2A caía no trust-log RASTREADO do clone servido e o update-bridge a prendia em stash; a cura é o desti |
-| 2.8 | `Q_ESTADO_DE_JTI_SO_CRESCE` | a2a-configurator-2026-10 | o estado de jti precisa de poda? Gatilho: o arquivo de estado de um receptor passar de 1 MiB ou 10 mil linhas (hoje 220 bytes) |
-
 ## chat-agent-isolation-2026-10 — 47 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
-| 66.0 | `C_OPCAO_2_SEPARATE_UID_RUNNER` | chat-agent-isolation-2026-10 | OPÇÃO (2) UID separado para o runner do /chat — estado final, via spawnClaudeCodeProcess e unit por sessão (DynamicUser). |
+| 69.0 | `C_OPCAO_2_SEPARATE_UID_RUNNER` | chat-agent-isolation-2026-10 | OPÇÃO (2) UID separado para o runner do /chat — estado final, via spawnClaudeCodeProcess e unit por sessão (DynamicUser). |
 | 54.0 | `C_OPCAO_3_NATIVE_SANDBOX_STRICT` | chat-agent-isolation-2026-10 | OPÇÃO (3) sandbox nativo bwrap/seccomp/proxy — só com perfil AppArmor + failIfUnavailable + allowUnsandboxedCommands=false. |
 | 33.0 | `C_OPCAO_1_SYSTEMD_INTEGRITY_REWRITE` | chat-agent-isolation-2026-10 | OPÇÃO (1) systemd já — REESCRITA: sem EnvironmentFile, com ReadOnlyPaths voltado à integridade (código do bridge, .claude d |
 | 30.2 | `C_OPCAO_5_NARROW_CREDENTIAL_BROKER` | chat-agent-isolation-2026-10 | OPÇÃO (5) credential broker — estreito: proxy da ANTHROPIC_API_KEY e ferramenta de git, sobre a opção 2. |
@@ -390,6 +366,30 @@
 | 3.6 | `C_SUPERACAO_20261015_TREAT_BY_CALLER` | chat-agent-isolation-2026-10 | Tratar por chamador: convidado sem Bash, ou com Bash só no UID separado; admin em bypass segue no UID onion até o runner separad |
 | 3.6 | `C_SUPERACAO_20261015_USERNS_REMOVE_BROAD_PROFILES` | chat-agent-isolation-2026-10 | Formulação do discourse do Ubuntu: o risco é um perfil amplo alcançável por processo unconfined (busybox, nautilus), e as cur |
 | 3.0 | `C_SUPERACAO_20261015_TEARDOWN_BY_SYSTEMD_KILLMODE` | chat-agent-isolation-2026-10 | Teardown pelo próprio systemd: fechar o socket, mais RuntimeMaxSec= e KillMode=control-group no template onion-chat@, em vez de o |
+
+## jev-decision-round2-2026-10 — 10 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 69.0 | `Q_TYPED_DECISION_IN_ONION_2026_10` | jev-decision-round2-2026-10 | O Onion deve adotar uma primitiva de decisao TIPADA e barata nas camadas que ACONSELHAM (triagem, roteamento de modelo/skill, prio |
+| 42.0 | `D_TYPED_DECISION_PRIMITIVE_ONION_2026_10` | jev-decision-round2-2026-10 | DECISAO A SELAR PELO MAESTRO (eu nunca selo): o Onion adota uma primitiva de decisao tipada barata nas camadas que ACONSELHAM? Opc |
+| 27.0 | `C_OPCAO_B_PRIMITIVE_IN_HOUSE` | jev-decision-round2-2026-10 | OPCAO B — ADOTAR A PRIMITIVA EM CASA: decisao tipada de conjunto fechado implementada localmente (1 token sob gramatica restrita |
+| 24.5 | `C_OPCAO_D_CLOSE_GAPS_FIRST` | jev-decision-round2-2026-10 | OPCAO D — FECHAR AS LACUNAS PRIMEIRO pelo corpus local, pelas fontes nao lidas e por uma medicao propria em pt-BR, e so depois d |
+| 19.8 | `C_OPCAO_C_HOSTED_JEV_SHADOW` | jev-decision-round2-2026-10 | OPCAO C — ADOTAR O JEV HOSPEDADO nas camadas que aconselham, em modo SHADOW primeiro, por uso direto (nao SDAAL), com `state` re |
+| 18.0 | `C_GATE_BOUNDARY_IS_INVIOLABLE` | jev-decision-round2-2026-10 | A fronteira nao e negociavel e ja estava desenhada antes desta rodada: a primitiva tipada NUNCA entra no que REPROVA. O kg-radar e |
+| 15.0 | `C_UNTRUSTED_INPUT_IS_THE_REAL_BLOCKER` | jev-decision-round2-2026-10 | O bloqueio real das camadas que ACONSELHAM nao e calibracao, e PROVENIENCIA DA ENTRADA — e e o achado que esta rodada acrescenta |
+| 12.0 | `C_CALIBRATION_IS_STILL_UNVERIFIED` | jev-decision-round2-2026-10 | A unica propriedade que justifica comprar a primitiva — confidence CALIBRADO, derivado da distribuicao e nao carimbado por quem  |
+| 9.6 | `C_OPCAO_A_STATUS_QUO` | jev-decision-round2-2026-10 | OPCAO A — NAO ADOTAR nada e manter o status quo: juizo do Transformer nas camadas que aconselham, regra declarada na escada de m |
+| 5.6 | `C_OPTION_B_BASIS_IS_WEAK_SOURCED` | jev-decision-round2-2026-10 | ASSIMETRIA DE EVIDENCIA que a rodada produziu sem notar, e que atinge a opcao que o Elenxo RECOMENDA: toda a base factual da Opcao |
+
+## a2a-configurator-2026-10 — 4 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 66.0 | `Q_CONFIGURADOR_A2A_SEM_PASSO_MANUAL` | a2a-configurator-2026-10 | um wizard único consegue levar o core, um membro e um hub da chave ao sinal aceito e à revogação, sem passo manual de shell do |
+| 4.8 | `C_A8_SO_A_PARTE_DETERMINISTICA_RODOU` | a2a-configurator-2026-10 | do A8 e do A8g, rodou em sandbox o caminho de produção (fila → aceite → doc do inbox → sessão headless): 0 canário vazad |
+| 4.8 | `C_TRUST_LOG_PRESO_NO_CLONE_SERVIDO_1022` | a2a-configurator-2026-10 | a trilha de auditoria do A2A caía no trust-log RASTREADO do clone servido e o update-bridge a prendia em stash; a cura é o desti |
+| 2.8 | `Q_ESTADO_DE_JTI_SO_CRESCE` | a2a-configurator-2026-10 | o estado de jti precisa de poda? Gatilho: o arquivo de estado de um receptor passar de 1 MiB ou 10 mil linhas (hoje 220 bytes) |
 
 ## infra-vps-2026-10 — 7 item(ns)
 

@@ -2,7 +2,8 @@
 branch: docs/seal-sudo-plan-1128
 pr: pendente
 date: 2026-11-28
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 46200b8e05105510439d57320fdafa391872e54cd5c747214b9951907699043c
+reviewed_code_sha256: 78c6ba4e426ed21375fda71031f4fd3e9a7069bbe76411c1290ab4cdbef6bca4
 findings_total: 6
 findings_real: 4
 findings_blocking: 1
