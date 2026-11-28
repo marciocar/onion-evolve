@@ -445,6 +445,8 @@ function bar(c) {
     <div class="row">${isMultiQ(c) ? "" : `<button type="button" class="btn pri" data-act="send">${c.state === "waiting_question" ? "Enviar como resposta" : "Enviar"}</button>`}<button type="button" class="btn" data-act="esc">Interromper</button>
     <button type="button" class="btn" data-act="tmux">${paneOpen ? "Fechar terminal" : "Ver terminal"}</button>
     <button type="button" class="btn" data-act="park">${c.parked ? "Voltar para a fila" : "Estacionar"}</button>
+    ${!isMestra(c) && mestraLive() ? `<button type="button" class="btn mestra-btn" data-act="askmestra" data-mode="analyze" title="A Mestra lê esta sessão e te traz o diagnóstico com a recomendação, sem agir. O texto da caixa vai junto como observação.">Mestra: analisar</button>
+    <button type="button" class="btn mestra-btn" data-act="askmestra" data-mode="resolve" title="A Mestra cuida desta sessão dentro das regras dela: faz o que é rotina e te escala o resto. O texto da caixa vai junto como observação.">Mestra: resolver</button>` : ""}
     ${c.state === "waiting_reply" && !(c.background || []).length ? `<button type="button" class="btn" data-act="restart" title="Fecha (/exit) e reabre na mesma conversa, para carregar hooks e configurações novas">${confirmEnd === "restart:" + c.session_id ? "Confirmar reiniciar" : "Reiniciar"}</button>` : ""}
     <button type="button" class="btn" data-act="end">${confirmEnd === c.session_id ? "Confirmar encerrar" : "Encerrar"}</button>
     <span id="toast" class="toast"></span>
@@ -812,6 +814,12 @@ async function onAction(kind, el) {
     if (await act(base + "/permission", {decision: "deny", message: text}, "Negado; a instrução vai em seguida")) { box.value = ""; drafts.delete(c.session_id); }
   }
   if (kind === "reopen") act(base + "/reopen", {}, "Reabrindo…");
+  if (kind === "askmestra") {
+    const mode = el.dataset.mode, note = box ? box.value.trim() : "";
+    if (await act(base + "/askmestra", {mode, note}, mode === "analyze" ? "Pedido à Mestra: analisar" : "Pedido à Mestra: resolver")) {
+      if (box) { box.value = ""; drafts.delete(c.session_id); }
+    }
+  }
   if (kind === "answermulti") {
     const qs = (((c.pending || {}).tool_input) || {}).questions || [], answers = collectMulti(qs);
     const miss = answers.findIndex(a => !a || (a.options && !a.options.length) || (a.text !== undefined && !a.text));

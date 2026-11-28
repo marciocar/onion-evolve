@@ -231,3 +231,4 @@ summary.sec{cursor:pointer}
 .multiask .mqrev{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
 .multiask .mqrev h4{margin:0 0 6px;font-size:14px}
 .multiask .mqrev ol{margin:0 0 10px;padding-left:20px}
+.btn.mestra-btn{border-color:var(--ok);color:var(--ok)}

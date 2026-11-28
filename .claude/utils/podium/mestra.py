@@ -113,6 +113,12 @@ class Mestra:
             s["asks"] = []
         self._save()
 
+    def hand_over(self, sid: str) -> None:
+        """O maestro pediu à Mestra para cuidar desta sessão: tira a janela "sua vez" e devolve a sessão a ela."""
+        s = self._sess(sid)
+        s.update(touched=None, blocked=None, asks=[], repeats=0)
+        self._save()
+
     # --- a regra -------------------------------------------------------------------------------
     def check(self, action: str, sid: str | None, body: dict, ask: str, now: float | None = None) -> dict:
         """Confere uma ação da Mestra e devolve o corpo que segue (assinado). `ask` é o pedido atual da sessão

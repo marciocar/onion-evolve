@@ -377,6 +377,7 @@ ROUTES = [
     (re.compile(rf"^/api/sessions/{SID_RE}/takeover$"), lambda app, sid, body: _locked(takeover, app, sid, body)),
     (re.compile(rf"^/api/sessions/{SID_RE}/escalate$"), lambda app, sid, body: escalate(app, sid, body)),
     (re.compile(rf"^/api/sessions/{SID_RE}/touch$"), lambda app, sid, body: touch(app, sid, body)),
+    (re.compile(rf"^/api/sessions/{SID_RE}/askmestra$"), lambda app, sid, body: ask_mestra(app, sid, body)),
 ]
 
 
@@ -410,6 +411,35 @@ def escalate(app, sid: str, body: dict):
     return HTTPStatus.CREATED, esc
 
 
+ASK_MODES = {
+    "analyze": "Analise a sessão {slot} ({title}): leia o card e o histórico e me traga o diagnóstico e a sua "
+               "recomendação. Não aja nela, só analise.",
+    "resolve": "Resolva a sessão {slot} ({title}) dentro das suas regras: o que for rotina, faça; o que não for, "
+               "escale para mim com a sua recomendação.",
+}
+
+
+def ask_mestra(app, sid: str, body: dict):
+    """Botão do cartão (pedido do maestro, 2026-11-28): "pedir para a Mestra analisar/resolver" esta sessão."""
+    mode = str(body.get("mode") or "")
+    if mode not in ASK_MODES:
+        raise RunnerError("Peça 'analisar' ou 'resolver'.")
+    s = _session(app, sid)
+    if s.get("slot") == "mestra":
+        raise RunnerError("Esta já é a Mestra.")
+    m = next((x for x in app.store.list_sessions() if x.get("slot") == "mestra" and x["state"] != st.ENDED), None)
+    if not m:
+        raise RunnerError("A Mestra não está aberta. Inicie a Mestra na tela inicial.")
+    title = ((app.get_card(sid) if hasattr(app, "get_card") else None) or {}).get("title") or s.get("slot") or sid[:8]
+    msg = f"[Maestro, pelo cartão] " + ASK_MODES[mode].format(slot=s.get("slot") or sid[:8], title=title)
+    note = str(body.get("note") or "").strip()
+    if note:
+        msg += f" Observação do maestro: {note}"
+    app.mestra.hand_over(sid)
+    app.runner.type_text("mestra", msg)
+    return HTTPStatus.ACCEPTED, {"ok": True}
+
+
 def touch(app, sid: str, body: dict):
     """A página avisa que o maestro está digitando nesta sessão: começa a janela "sua vez"."""
     _session(app, sid)
@@ -435,7 +465,7 @@ def _title_of(app, sid: str | None) -> str:
 
 ACTION_OF = {"reply": "reply", "interrupt": "interrupt", "end": "end", "reopen": "reopen", "permission": "permission",
              "answer": "answer", "park": "park", "restart": "restart", "takeover": "takeover", "escalate": "escalate",
-             "touch": "touch"}
+             "touch": "touch", "askmestra": "ask_mestra"}
 
 
 def dispatch(app, path: str, body: dict, actor: str = "maestro"):
@@ -473,6 +503,11 @@ def dispatch(app, path: str, body: dict, actor: str = "maestro"):
     if action == "escalate":
         raise RunnerError("Escalar é da Mestra.")
     status, out = fn(app, sid, body)
+    if action == "ask_mestra":  # o maestro passou a sessão à Mestra: sem janela "sua vez", escalada segue aberta
+        mestra.log(actor, "ask_mestra", sid, ok=True, detail=str(body.get("mode")), title=_title_of(app, sid))
+        if hasattr(app, "publish_mestra"):
+            app.publish_mestra()
+        return status, out
     if sid:  # o maestro mexeu: janela "sua vez", e a sessão volta à Mestra se estava fora; a escalada se resolve
         mestra.touch(sid)
         if action != "touch":

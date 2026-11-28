@@ -127,6 +127,22 @@ class MestraRulesTest(unittest.TestCase):
         self.app.mestra.set_paused(False)
         self.as_mestra("reply", {"text": "pode seguir"})
 
+    def test_ask_mestra_button_hands_the_session_over(self):
+        # botão do cartão: o maestro mexeu (janela "sua vez") e pede à Mestra; ela recebe o pedido e pode agir
+        m = st.new_session("mmmm1111-2222-3333-4444-555566667777"); m.update(state=st.WAITING_REPLY, slot="mestra", readonly=False)
+        self.app.store.put_session(m)
+        self.as_maestro("reply", {"text": "eu mexi"})
+        self.app.runner.calls.clear()
+        actions.dispatch(self.app, f"/api/sessions/{SID}/askmestra", {"mode": "analyze", "note": "olhe o CHANGELOG"}, "maestro")
+        self.assertEqual(self.app.runner.calls[0][1], "mestra")
+        self.assertIn("Analise a sessão lab", self.app.runner.calls[0][2])
+        self.assertIn("olhe o CHANGELOG", self.app.runner.calls[0][2])
+        self.as_mestra("reply", {"text": "pode seguir"})  # a janela "sua vez" saiu
+        with self.assertRaises(RunnerError):
+            actions.dispatch(self.app, f"/api/sessions/{SID}/askmestra", {"mode": "x"}, "maestro")
+        with self.assertRaises(RunnerError):
+            self.as_mestra("askmestra", {"mode": "resolve"})
+
     def test_escalation_is_resolved_when_maestro_acts(self):
         status, esc = self.as_mestra("escalate", {"summary": "Onde vai o PR?", "options": ["GranaAi", "Upstream"],
                                                   "recommend": 0, "why": "vale já"})
