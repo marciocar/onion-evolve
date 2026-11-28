@@ -75,6 +75,18 @@
 #               .claude/.onion-version, marcador do registro real e origin no core) o mapa é obrigatório: apagá-lo
 #               não desliga a catraca; registro sintético de bancada fica fora.
 #
+# CLASSE (desde 2026-11-28, decisão do maestro «chave + nome + classe», SAC-569): o id é CHAVE estável; nome e aliases
+#             são RÓTULOS; cada membro declara `class: client|internal`. A varredura das guardas que derivam termos do
+#             registro (REGRA 36 e REGRA 106) protege só o `client`; o `internal` (peça e serviço do próprio Onion) tem
+#             nome público. DEFAULT SEGURO: membro SEM `class:` é `client` (continua protegido). Aqui:
+#             · `class:` só aceita client|internal, na linha do membro (4 espaços), sem aspas na chave: o awk das guardas
+#               lê a classe dali, e a leitura dele tem de bater com a do yaml (classe aninhada ou com chave entre aspas
+#               divergiria; se o awk lesse `internal` onde o yaml diz client, um cliente sairia da varredura);
+#             · um `internal` não pode carregar nome de cliente: id, aliases e `name:` não contêm (como pedaço entre
+#               separadores, sem caixa, 4+ caracteres) id ou alias de membro `client` que seja adotante ou método, nem
+#               termo da fonte privada de clientes (projection-safety.sh --emit-declared, quando legível; o termo nunca
+#               é impresso, porque o log do CI é público).
+#
 # Uso       : bash .claude/validation/members-validate.sh [<path-do-members.yaml>] [--json] [--jwks <dir>] [--base <yaml>|none]
 #               <path> : caminho PASSADO COMO ARGUMENTO; default = o members.yaml
 #                        do próprio repo (resolvido por BASH_SOURCE, nunca embutido).
@@ -151,10 +163,10 @@ fi
 command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' >/dev/null 2>&1 \
   || { echo "members-validate: python3+yaml ausente (exit 3, gracioso)." >&2; exit 3; }
 
-python3 - "$MEMBERS" "$JSON" "$JWKS" "$BASE_FILE" <<'PY'
+python3 - "$MEMBERS" "$JSON" "$JWKS" "$BASE_FILE" "$HERE" <<'PY'
 import sys, json, re, os, subprocess, shutil
 
-path, json_mode, jwks_dir, base_file = sys.argv[1], sys.argv[2] == "1", sys.argv[3], sys.argv[4]
+path, json_mode, jwks_dir, base_file, here = sys.argv[1], sys.argv[2] == "1", sys.argv[3], sys.argv[4], sys.argv[5]
 errors = []
 warnings = []
 
@@ -519,6 +531,59 @@ if isinstance(doc, dict):
     if sorted(awk_al) != sorted(yaml_al):
         err(f"registro: os leitores awk das guardas (REGRA 36, 106) leem os aliases {sorted(awk_al)} e o yaml lê {sorted(yaml_al)} — escreva `aliases: [a, b]` como chave simples do membro, sem aspas na chave, sem tag, sem escape e sem aninhar")
 
+    # CLASSE (SAC-569) — ver o cabeçalho. Default seguro: sem `class:` é client.
+    CLASSES = {"client", "internal"}
+    def mclass(m):
+        return m.get("class", "client")
+    for m in members:
+        if isinstance(m, dict) and "class" in m and m.get("class") not in CLASSES:
+            err(f"membro '{m.get('id')}': 'class' inválida ({m.get('class')!r}); esperado client ou internal (ausente = client)")
+    # a leitura do awk das guardas: por membro, a 1ª linha `    class: X` (4 espaços) entre um `- id:` e o próximo
+    awk_cls, cur = {}, None
+    for ln in raw.splitlines():
+        mm_id = re.match(r"^[ \t]*-[ \t]*id:[ \t]*([^#\s]+)", ln)
+        if mm_id:
+            cur = mm_id.group(1).strip("\"'"); continue
+        mm_c = re.match(r"^    class:[ \t]*([^#\s]+)", ln)
+        if cur is not None and mm_c and cur not in awk_cls:
+            awk_cls[cur] = mm_c.group(1).strip("\"'")
+    for m in members:
+        if not isinstance(m, dict) or not isinstance(m.get("id"), str):
+            continue
+        a_c, y_c = awk_cls.get(m["id"], "client"), mclass(m)
+        if a_c != y_c:
+            err(f"membro '{m['id']}': o awk das guardas lê a classe '{a_c}' e o yaml lê '{y_c}' — escreva `class: <client|internal>` como chave simples do membro, com 4 espaços, sem aspas e sem aninhar")
+    # um internal não carrega nome de cliente
+    def _names(m):
+        out = [m.get("id")] + (m.get("aliases") if isinstance(m.get("aliases"), list) else [])
+        return [x.lower() for x in out if isinstance(x, str) and x]
+    client_names = set()
+    for m in members:
+        if isinstance(m, dict) and mclass(m) == "client" and m.get("kind") in ("adopter", "method"):
+            client_names.update(n for n in _names(m) if len(n) >= 4)
+    private_terms = []
+    ps = os.path.join(here, "projection-safety.sh")
+    if os.path.isfile(ps):
+        try:
+            r = subprocess.run(["bash", ps, "--emit-declared"], capture_output=True, text=True, timeout=30)
+            if r.returncode == 0:
+                private_terms = [t.strip().lower() for t in r.stdout.splitlines() if len(t.strip()) >= 4]
+        except Exception:
+            pass
+    def _has(hay, needle):
+        return re.search(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])", hay) is not None
+    for m in members:
+        if not isinstance(m, dict) or mclass(m) != "internal":
+            continue
+        hays = _names(m) + ([m["name"].lower()] if isinstance(m.get("name"), str) else [])
+        own = set(_names(m))
+        for cn in sorted(client_names - own):
+            if any(_has(h, cn) for h in hays):
+                err(f"membro '{m.get('id')}': class internal carrega o nome do cliente '{cn}' (id, alias ou name) — nome de cliente não sai da varredura; deixe o membro client ou tire o nome")
+                break
+        if any(_has(h, t) for h in hays for t in private_terms):
+            err(f"membro '{m.get('id')}': class internal carrega um nome da fonte privada de clientes (o termo não é impresso: o log do CI é público) — deixe o membro client ou tire o nome")
+
     # AVISO de membro NOVO fora do prefixo do tipo (SOFT, ver o cabeçalho)
     if base_file:
         try:
@@ -558,7 +623,7 @@ if isinstance(doc, dict):
     if _canon and not os.path.isfile(os.path.join(_root, ".claude", ".onion-version")) and not os.path.isfile(map_path) and _is_core_checkout():
         err(f"mapa {os.path.basename(map_path)} AUSENTE ao lado do registro da fonte — apagá-lo desligaria a catraca dos nomes (D_ECOSYSTEM_NAMING_PATTERN_1127)")
     if os.path.isfile(map_path):
-        rows = {}; trig_rows = {}
+        rows = {}; trig_rows = {}; cls_rows = {}
         for n, ln in enumerate(open(map_path, encoding="utf-8").read().splitlines(), 1):
             mm = re.match(r"^\|\s*`([^`]+)`\s*\|(.*)$", ln)
             if not mm:
@@ -571,6 +636,7 @@ if isinstance(doc, dict):
                 err(f"mapa {os.path.basename(map_path)} linha {n}: '{mm.group(1)}' aparece duas vezes")
             rows[mm.group(1)] = al_map
             trig_rows[mm.group(1)] = cells[3] if len(cells) > 3 else ""
+            cls_rows[mm.group(1)] = cells[4] if len(cells) > 4 else ""
         def _als(m):
             v = m.get("aliases")
             return sorted(a for a in v if isinstance(a, str)) if isinstance(v, list) else []
@@ -583,7 +649,9 @@ if isinstance(doc, dict):
         for i2 in sorted(set(rows) & set(reg)):
             if rows[i2] != reg[i2]:
                 err(f"mapa {os.path.basename(map_path)}: aliases de '{i2}' divergem do registro (mapa {rows[i2]} × registro {reg[i2]})")
-            elif reg[i2] and isinstance(reg_trig[i2], str) and trig_rows.get(i2, "").strip() != reg_trig[i2].strip():
+            if cls_rows.get(i2, "").strip("` ") != mclass(by_id.get(i2) or {}):
+                err(f"mapa {os.path.basename(map_path)}: classe de '{i2}' diverge do registro (mapa «{cls_rows.get(i2, '')}» × registro «{mclass(by_id.get(i2) or {})}»; ausente no registro = client)")
+            if reg[i2] == rows[i2] and reg[i2] and isinstance(reg_trig[i2], str) and trig_rows.get(i2, "").strip() != reg_trig[i2].strip():
                 err(f"mapa {os.path.basename(map_path)}: gatilho de rename de '{i2}' diverge do registro (mapa «{trig_rows.get(i2, '')}» × registro «{reg_trig[i2]}»)")
 elif doc is not None:
     err("documento raiz não é um mapa (esperado: chaves version/trust_policy_version/members)")
