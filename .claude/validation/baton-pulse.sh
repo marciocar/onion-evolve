@@ -128,6 +128,12 @@
 #                          O padrão é SESSION_CAP_DEFAULT, logo abaixo do cabeçalho: o ÚNICO lugar do número no código, ao lado do
 #                          id da decisão vigente (SESSION_CAP_DECISION). O --check-cap confere que a decisão existe, não foi
 #                          superada (aresta SUPERSEDES) e diz o número, e que baton.md e baton-doctrine.md citam o mesmo.
+#   SESSION_CHILD          (2026-11-29, D_SESSION_AUTONOMY_GUARD_MERGE_1129) sessão FILHA declarada em children.tsv no diretório de
+#                          estado (`filha<TAB>dona<TAB>permanent|temporary<TAB>até AAAA-MM-DD|-<TAB>ref`), viva: informa a dona, que
+#                          responde por ela («cada sessão é Persona e é RESPONSÁVEL por cada sessão» que abre). Conta no teto.
+#   SESSION_TEMP_EXPIRED   filha temporary viva com o «até» vencido: a DONA encerra (cura como texto: `claude stop <id>` e a linha
+#                          sai do children.tsv). Quando o teto bate, quem decide é o CORE, a batuta do ecossistema: a dona da
+#                          sessão nova pede, e o core estaciona uma ociosa (parked.tsv) ou nega; o pulso só avisa.
 #   Estado ou árvore ilegível é lacuna (HYGIENE_UNMEASURED), nunca «em tmux».
 #   CICLO (SAC-577, peça A = SAC-589, 2026-11-29): por worktree do repo, o veredito do critério ÚNICO
 #   .claude/validation/cycle-classify.sh (achado ao lado; nunca reimplementado aqui). AVISO, nunca bloqueio:
@@ -683,6 +689,9 @@ def read_tsv(name):
 own_rows, own_p, own_st = read_tsv('owners.tsv')
 park_rows, park_p, park_st = read_tsv('parked.tsv')
 grant_rows, grant_p, grant_st = read_tsv('grants.tsv')
+child_rows, child_p, child_st = read_tsv('children.tsv')
+if child_st.startswith('unreadable'):
+    gaps.append(f'sessões filhas NÃO LIDAS: {child_p} {child_st} — a posse das filhas e o vencimento das temporárias ficam sem medida')
 park_unknown = park_st.startswith('unreadable')
 if park_unknown:
     gaps.append(f'parada por ordem NÃO MEDIDA: {park_p} {park_st} — fail-closed: nenhuma sessão alcançável é classificada '
@@ -1128,7 +1137,31 @@ if peers_ok:
             HY.append(('SESSION_STALE_BG_RECORD', p, f'{tag}: registro de fundo sem processo ({_why}), sem sinal de vida há {(now - _last) // 3600} h',
                        f'claude rm {_short}  (ato do maestro: a conversa fica, e o pulso só oferece, nunca roda)'))
 else: hy_gaps.append('lista de peers não lida: sem pid não há processo a medir')
-HORD = {c: i for i, c in enumerate(('SESSION_STOPPED', 'SESSION_NOT_IN_TMUX', 'SESSION_SAME_CHECKOUT', 'SESSION_CAP', 'SESSION_NATIVE_BG_LONG_DUTY', 'SESSION_STALE_BG_RECORD'))}
+# ── sessões filhas (2026-11-29): a dona declara a filha no children.tsv e responde por ela; a temporária vencida e viva
+# sai aviso para a DONA encerrar. Casa pelo NOME ou pelo id da sessão viva (interativa medida ou de fundo viva).
+if peers_ok and child_rows:
+    _alive = {}
+    for p in inter:
+        for k in (p['name'], p['sid']):
+            if k: _alive.setdefault(k, p)
+    for s in S.values():
+        if s['sid'] in LIVE and LIVE[s['sid']][0]:
+            p = {'pid': int(s['pid']) if str(s['pid'] or '').isdigit() else 0, 'sid': s['sid'], 'name': s['name'], 'cwd': s['cwd']}
+            for k in (s['name'], s['sid']):
+                if k: _alive.setdefault(k, p)
+    for row in child_rows:
+        row = [c.strip() for c in row] + [''] * 5
+        child, owner, kind, until, ref = row[:5]
+        if not child or not owner or kind not in ('permanent', 'temporary'): continue
+        p = _alive.get(child)
+        if not p: continue
+        if kind == 'temporary' and re.fullmatch(r'\d{4}-\d{2}-\d{2}', until or '') and until < today_iso:
+            HY.append(('SESSION_TEMP_EXPIRED', p, f'{child}: sessão filha TEMPORÁRIA da dona {owner}, viva, com o prazo {until} vencido{(" (" + ref + ")") if ref else ""}',
+                       f'a dona {owner} encerra: claude stop {p["sid"][:8] or child}, e tira a linha de {tilde(child_p)}'))
+        else:
+            HY.append(('SESSION_CHILD', p, f'{child}: sessão filha {"permanente" if kind == "permanent" else "temporária até " + until} da dona {owner}{(" (" + ref + ")") if ref else ""}, conta no teto',
+                       f'a dona {owner} responde por ela' + ('' if kind == 'permanent' else ' e a encerra no prazo')))
+HORD = {c: i for i, c in enumerate(('SESSION_STOPPED', 'SESSION_NOT_IN_TMUX', 'SESSION_SAME_CHECKOUT', 'SESSION_CAP', 'SESSION_NATIVE_BG_LONG_DUTY', 'SESSION_STALE_BG_RECORD', 'SESSION_TEMP_EXPIRED', 'SESSION_CHILD'))}
 HY.sort(key=lambda h: (HORD[h[0]], h[1]['pid'] if h[1] else 0))
 for g in hy_gaps: gaps.append(f'higiene das sessões NÃO MEDIDA (HYGIENE_UNMEASURED): {g}')
 hy_line = f'higiene: {len(inter)} interativa(s) viva(s) · ' + (' · '.join(f'{c} {sum(1 for h in HY if h[0] == c)}' for c in HORD) if peers_ok else 'NÃO MEDIDA')
