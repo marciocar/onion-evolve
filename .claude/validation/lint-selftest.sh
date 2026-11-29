@@ -27288,6 +27288,17 @@ print(len(docs), "+".join(m) or "-", ids)
 PYM
   }
 
+  _mig_keymap() {   # $1 = arquivo migrado → "ok" se as 8 chaves do cabeçalho estão em meta como x_<chave> (a regra do
+    #                 kg_migrate.py keys do vendor, SAC-583) e nenhuma virou purpose/note; senão, o que diverge
+    python3 -I -B - "$1" <<'PYK'
+import sys, yaml
+m = yaml.safe_load(open(sys.argv[1], encoding="utf-8")).get("meta") or {}
+keys = ["graph", "title", "layer", "created", "updated", "owner", "purpose", "como_usar"]
+bad = [k for k in keys if "x_" + k not in m] + [k for k in ("purpose", "note") if k in m]
+print("ok" if not bad else "diverge:" + ",".join(bad))
+PYK
+  }
+
   # (a) ANTIGA → CONVERTIDA E PASSA: documento único, contrato sem MUST, a mesma população de nós.
   d="$(mktemp -d)"; _mig_fixture "$d"
   local before after
@@ -27298,6 +27309,12 @@ PYM
   if [ "${rc}" -eq 0 ] && [ "${before%% *}" = 2 ] && [ "${after}" = "1 - ${before##* }" ] && [ "${_irc}" -eq 0 ]; then
     record_pass "migrate-seed: (a) semente antiga (2 documentos) → documento único, MUST vazio, mesmos nós, radar --integrity 0"
   else record_fail "migrate-seed: (a)" "rc=${rc} antes='${before}' depois='${after}' integrity=${_irc}: ${out}"; fi
+  # (a-keys) o cabeçalho vai para meta pela MESMA regra do kg_migrate.py keys (x_<chave>), SAC-583: a redação anterior
+  #          mandava purpose→purpose e como_usar→note. Mutante: voltar uma entrada do RENAME ao mapa velho reprova aqui.
+  local _km; _km="$(_mig_keymap "$d/${seed}")"
+  if [ "${_km}" = ok ]; then
+    record_pass "migrate-seed: (a-keys) as 8 chaves do cabeçalho v1 vão para meta como x_<chave>, o mapa do kg_migrate keys"
+  else record_fail "migrate-seed: (a-keys)" "mapa fora do kg_migrate keys: ${_km}"; fi
 
   # (b) JÁ CONVERTIDA → NO-OP: re-rodar não muda um byte (idempotência).
   h0="$(sha256sum "$d/${seed}" | cut -d' ' -f1)"
@@ -27325,6 +27342,10 @@ PYM
      && [ "${_irc}" -eq 0 ] && [ "${_hm0}" = "${_hm1}" ] && grep -q 'meu.kg.yaml.*cabeçalho no TOPO.*NÃO é a semente' <<< "${out}"; then
     record_pass "migrate-seed: (v2) semente com o cabeçalho no topo → meta, MUST vazio, mesmos nós; o grafo PRÓPRIO com a mesma forma fica intocado e avisado"
   else record_fail "migrate-seed: (v2)" "rc=${rc} antes='${before}' depois='${after}' integrity=${_irc} grafo-proprio-tocado=$([ "${_hm0}" = "${_hm1}" ] && echo nao || echo SIM): ${out}"; fi
+  _km="$(_mig_keymap "$d/${seed}")"
+  if [ "${_km}" = ok ]; then
+    record_pass "migrate-seed: (v2-keys) as 8 chaves do topo da v2 vão para meta como x_<chave>, o mapa do kg_migrate keys"
+  else record_fail "migrate-seed: (v2-keys)" "mapa fora do kg_migrate keys: ${_km}"; fi
   h0="$(sha256sum "$d/${seed}" | cut -d' ' -f1)"
   rc=0; out="$(bash "${helper}" "$d" --source "${REPO_ROOT}" 2>&1)" || rc=$?
   h1="$(sha256sum "$d/${seed}" | cut -d' ' -f1)"
@@ -27431,6 +27452,28 @@ run_seed_adoption_graph_selftests() {
     if _v3o="$(cd "${_v3sb}" && bash .claude/validation/kg-contract-check.sh g/semente.kg.yaml 2>&1)"; then _v3rc=0; else _v3rc=$?; fi
     if [ "${_v3rc}" -eq 0 ]; then record_pass "seed-graph: (v3) a semente nasce conforme ao contrato v3 (MUST e SHOULD vazios)"
     else record_fail "seed-graph: (v3)" "a semente sai fora do contrato v3 (rc=${_v3rc}): ${_v3o}"; fi
+    # (v3-nostamp) alvo SEM stamp e SEM commit (SAC-583, 2026-11-29): a data caía para "(sem data — ...)" e a semente
+    #              nascia com 2 MUST (form.pattern.meta.baseline, form.pattern.node.verified_at). Agora é a data da semeadura.
+    local _ns; _ns="$(mktemp -d)"; git -C "${_ns}" init -q 2>/dev/null
+    bash "${helper}" "${_ns}" >/dev/null 2>&1 || true
+    cp "${_ns}/docs/onion/graph/onion-adoption.kg.yaml" "${_v3sb}/g/semente-sem-stamp.kg.yaml" 2>/dev/null || true
+    if _v3o="$(cd "${_v3sb}" && bash .claude/validation/kg-contract-check.sh g/semente-sem-stamp.kg.yaml 2>&1)"; then _v3rc=0; else _v3rc=$?; fi
+    if [ "${_v3rc}" -eq 0 ]; then record_pass "seed-graph: (v3-nostamp) alvo sem stamp e sem commit → a semente segue conforme ao contrato"
+    else record_fail "seed-graph: (v3-nostamp)" "semente sem stamp fora do contrato (rc=${_v3rc}): ${_v3o}"; fi
+    rm -rf "${_ns}"
+    # (v3-MUT) uma chave VELHA do cabeçalho de volta ao topo do molde (como_usar antes de meta:) tem de ser pega pelo
+    #          contrato com form.unknown-key — prova que a asserção (v3) não passa por vacuidade (SAC-583).
+    local _mh _md; _mh="$(mktemp -d)"; _md="$(mktemp -d)"; git -C "${_md}" init -q 2>/dev/null
+    mkdir -p "${_mh}/.claude/utils/adopt" "${_mh}/.claude/validation"
+    cp "${REPO_ROOT}/.claude/validation/kg-fixture-paths.sh" "${_mh}/.claude/validation/"
+    sed 's/^meta:$/como_usar: "mutante"\nmeta:/' "${helper}" > "${_mh}/.claude/utils/adopt/seed-adoption-graph.sh"
+    bash "${_mh}/.claude/utils/adopt/seed-adoption-graph.sh" "${_md}" >/dev/null 2>&1 || true
+    cp "${_md}/docs/onion/graph/onion-adoption.kg.yaml" "${_v3sb}/g/semente-mutante.kg.yaml" 2>/dev/null || true
+    if _v3o="$(cd "${_v3sb}" && bash .claude/validation/kg-contract-check.sh g/semente-mutante.kg.yaml 2>&1)"; then _v3rc=0; else _v3rc=$?; fi
+    if [ "${_v3rc}" -ne 0 ] && grep -q 'form.unknown-key' <<< "${_v3o}" && grep -q '^como_usar:' "${_v3sb}/g/semente-mutante.kg.yaml"; then
+      record_pass "seed-graph: (v3-MUT) chave velha (como_usar) de volta ao topo da semente → o contrato a pega com form.unknown-key"
+    else record_fail "seed-graph: (v3-MUT)" "o mutante não foi pego (rc=${_v3rc}): ${_v3o}"; fi
+    rm -rf "${_mh}" "${_md}"
     # (v42) contrato v4.2 (2026-10-09, SAC-97): TODA provenance da semente diz onde a fonte mora — a fonte de cada
     #       nó é conhecida pelo semeador (stamp e commit = repo; execução do gate e core.hooksPath = host).
     #       Mutante: tirar uma linha `locality:` do molde deixa um bloco sem ela e reprova.
