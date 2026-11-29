@@ -4,12 +4,12 @@ pr: pendente
 date: 2026-11-29
 reviewed_diff_sha256: deceae8524177d7339bf20f643a8c4a170dee43ad2f30f0a08251c35d3763029
 reviewed_code_sha256: a15a717bc7c925a36650bdf906833e50256cbbeddbd7ddc4370f8ebc8989bd3a
-findings_total: 6
-findings_real: 5
+findings_total: 7
+findings_real: 6
 findings_blocking: 0
 tokens: 226390
 duration_min: 9
-findings_fixed: 4
+findings_fixed: 5
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
@@ -44,6 +44,11 @@ ganha a regra nova para o escritor de grafo.
    sem a cura reprova (medido).
 6. **2ª passada isolada sobre a cura:** a exclusão só por caminho deixava escapar um JSON plantado à mão. Real, não
    bloqueava. Curado: sai só o arquivo cujas chaves são todas do gravador do `kg_gate.py`; a bancada prova o plantado.
+
+7. **O CI reprovou o caso `profundidade-tab-inicial` do harness do kg-writer no piso 3.12** (achado do CI): com o
+   PyYAML 6.0.4, a libyaml recusa o tab na linha 1 por erro de parse, antes do teto de aninhamento. Real, bloqueava.
+   Curado em `ops/mcp-onion-kg-writer/selftest.py`: a recusa de parse vale nos dois caminhos; a invariante (não compõe,
+   não grava, processo vivo) segue cobrada. Local sem libyaml: `TOTAL 66`, PASS.
 
 ## Catraca
 O PR não toca nenhum caminho de `_guard_paths` do `ops/pr-merge-verified.sh` (derivado do `ops/moat-targets.tsv`):
