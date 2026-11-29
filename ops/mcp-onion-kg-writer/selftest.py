@@ -656,19 +656,15 @@ def main():
             'profundidade-quebra-ps': 'meta:\u2029  x_deep:\u2029    ' + '- ' * 30000 + 'x\u2029',
             'profundidade-tab-inicial': 'a:\t1\nb: ' + '[' * 30000 + ']' * 30000 + '\n',
         }
-        # O tab inicial só leva ao fundo pela libyaml: o parser puro recusa o tab na linha 1, antes de abrir coleção.
-        # Sem a libyaml no python do servidor (o PyYAML 6.0.3 não publica wheel cp315, e o sdist compila sem ela; medido
-        # em 2026-10-27), nenhum dos dois caminhos compõe o documento, e o caso prova isso: não grava e o processo segue
-        # vivo, com a recusa do teto ou o REPROVADO de parse. O servidor herda o interpretador deste harness.
-        try:
-            import yaml as _yaml
-            libyaml = getattr(_yaml, 'CSafeLoader', None) is not None
-        except ImportError:
-            libyaml = False
+        # O tab inicial levava ao fundo só pela libyaml do PyYAML 6.0.3; o parser puro recusa o tab na linha 1, antes de
+        # abrir coleção. Desde o PyYAML 6.0.4 (pino da kg-ssot 4.57.0) a libyaml também o recusa na linha 1: medido no
+        # piso 3.12 do CI do PR 1794 (2026-11-29), `parse.yaml-error` no contrato e nada gravado. Nos dois caminhos
+        # nenhum compõe o documento, e o caso prova isso: não grava e o processo segue vivo, com a recusa do teto ou o
+        # REPROVADO de parse. O servidor herda o interpretador deste harness.
         for nm, txt in fundo.items():
             e, pz = call(port, 'kg_write', {'slug': 'demo-fundo', 'yaml': txt})
             recusado = bool(e) and 'aninhamento acima do teto' in pz.get('recusa', '')
-            if nm == 'profundidade-tab-inicial' and not libyaml:
+            if nm == 'profundidade-tab-inicial':
                 recusado = recusado or (pz.get('data', {}).get('veredito') == 'REPROVADO'
                                         and 'nao parseia' in pz.get('data', {}).get('parse', ''))
             case(nm, len(txt.encode()) <= 512 * 1024 and recusado
