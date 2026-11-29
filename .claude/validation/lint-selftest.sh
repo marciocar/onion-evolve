@@ -62622,7 +62622,7 @@ if o in s:
   # (p6) classe inválida ⇒ rc 2 e o comando NÃO roda; o bilhete some ao sair (a fila não guarda quem desistiu)
   _c_p6bad() { _llset 3.00; rm -f "${d}/ran"; local a b; a="$(_llr "$1" run --priority P9 -- touch "${d}/ran")"
     b="$(_llr "$1" run --max 3 --priority P2 -- true)"; LL_WHY="P9 ${a} · P2 ${b} · fila: $(ls "${d}/vaga" 2>/dev/null | grep -c '^queue\.')"
-    [ "${a%%|*}" = 2 ] && [ ! -e "${d}/ran" ] && [ "${b%%|*}" = 0 ] && ! ls "${d}/vaga" 2>/dev/null | grep -q '^queue\.'; }
+    [ "${a%%|*}" = 2 ] && [ ! -e "${d}/ran" ] && [ "${b%%|*}" = 0 ] && ! compgen -G "${d}/vaga/queue.*" >/dev/null; }
   _llcase "(p6) classe P9 ⇒ rc 2 sem rodar; quem saiu não deixa bilhete" \
     'inválida (--priority ou ONION_LOAD_PRIORITY: P1, P2 ou P3)" >&2; return 2 ;; esac' 'inválida (--priority ou ONION_LOAD_PRIORITY: P1, P2 ou P3)" >&2; LL_PRIO=3 ;; esac' _c_p6bad
   # (i) LIGAÇÃO: o pre-commit espera antes da faixa de bancada; o pr-finalize antes do pré-voo; o lab sem o 16
@@ -64414,7 +64414,7 @@ BP_BL
   _bp_dp1() { local a m; a="$(BP_LOAD="${sb}/loadavg-3" _bpbl "$1" --tsv --self sid-beta)"; m="$(BP_LOAD="${sb}/loadavg-3" _bpbl "$1" --self sid-beta)"
     BP_WHY="$(grep -E '^(dispatch|offer)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|') · 1ª linha: $(head -1 <<< "${m}")"
     grep -q "^dispatch${T}SAC-901${T}IDLE_WITH_BACKLOG${T}beta·sid-beta${T}.*DESPACHAR: SAC-901 «\[beta\] pronto para pegar» · dono beta.*carga 3.00 < RESUME 12" <<< "${a}" \
-      && head -1 <<< "${m}" | grep -q '^DESPACHAR: SAC-901 '; }
+      && [[ "${m%%$'\n'*}" == 'DESPACHAR: SAC-901 '* ]]; }
   _bpcase "(dp1) carga 3 com card pronto da ociosa ⇒ DESPACHAR (tsv e 1ª linha do relatório)" \
     "elif _l1 < _res:" "elif False:" _bp_dp1
   # (dp2) load 13 (≥ RESUME 12): a oferta segue oferta, sem DESPACHAR
@@ -64426,7 +64426,7 @@ BP_BL
   _bp_dp3() { local st="${sb}/st-dp3-$(date +%N)" sha q; cp -r "${sb}/state-bl" "${st}"
     sha="$(BP_LOAD="${sb}/loadavg-3" BP_TM="${bl}/tm.sh" BP_STATE="${st}" _bpr "$1" --tsv --self sid-beta | awk -F'\t' '$1=="sha"{print $2}')"
     q="$(BP_LOAD="${sb}/loadavg-3" BP_TM="${bl}/tm.sh" BP_STATE="${st}" _bpr "$1" --quiet --self sid-beta --last-sha "${sha:-0}")"; BP_WHY="sha=${sha} · 1ª: $(head -1 <<< "${q}")"
-    [ -n "${sha}" ] && head -1 <<< "${q}" | grep -q '^DESPACHAR: SAC-901 ' && ! grep -q '· sem mudança' <<< "${q}"; }
+    [ -n "${sha}" ] && [[ "${q%%$'\n'*}" == 'DESPACHAR: SAC-901 '* ]] && ! grep -q '· sem mudança' <<< "${q}"; }
   _bpcase "(dp3) --quiet com sha igual: 1ª linha DESPACHAR e a batida não cala" \
     "    for o in DISPATCH: print(dline(o))
 ag_line" "    pass
@@ -64438,7 +64438,7 @@ ag_line" _bp_dp3
   _bp_dp5() { local st="${sb}/st-dp5-$(date +%N)" f; cp -r "${sb}/state-bl" "${st}"
     BP_LOAD="${sb}/loadavg-3" BP_TM="${bl}/tm.sh" BP_STATE="${st}" _bpr "$1" --tsv --self sid-beta >/dev/null; f="${st}/last-pulse-sid-beta.tsv"
     BP_WHY="carimbo: $(tr '\t\n' ' |' < "${f}" 2>/dev/null || echo ausente)"
-    head -1 "${f}" 2>/dev/null | grep -qE "^pulse${T}[0-9]+${T}[0-9a-f]+\$" && grep -q "^dispatch${T}SAC-901${T}" "${f}" && [ "$(stat -c %a "${f}")" = 600 ]; }
+    local h1; h1="$(head -1 "${f}" 2>/dev/null)"; grep -qE "^pulse${T}[0-9]+${T}[0-9a-f]+\$" <<< "${h1}" && grep -q "^dispatch${T}SAC-901${T}" "${f}" && [ "$(stat -c %a "${f}")" = 600 ]; }
   _bpcase "(dp5) o pulso grava o carimbo com o DESPACHAR (0600) para o hook de fim de turno" \
     "stamp_pulse(sha)   #" "pass   #" _bp_dp5
   _bpcase "(dp4) carga ilegível ⇒ sem DESPACHAR, com lacuna" \
