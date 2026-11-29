@@ -31,6 +31,13 @@ _ADV_SEP = "\t"
 _ADV_REPOS = [p for p in _ao.environ.get("ONION_ADOPTER_REPOS", "").split("\n") if p.startswith("/")]
 _ADV_ALLOWS = [_ao.path.realpath(p) for p in _ao.environ.get("ONION_ADOPTER_ALLOWS", "").split("\n") if p.startswith("/")]
 _ADV_COMMON = {}
+# as worktrees concedidas pelo dono (D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129): também estão em _ADV_ALLOWS (a escrita de
+# arquivo nelas passa), mas o git nelas mexe no repositório que o dono divide com elas. Ali só passa a escrita da própria
+# branch, e o resto (refs alheias, config, worktrees, reflog, gc, remotes, notes, tag) se julga como repo alheio.
+_ADV_GRANTS = [_ao.path.realpath(p) for p in _ao.environ.get("ONION_ADOPTER_GRANTS", "").split("\n") if p.startswith("/")]
+_ADV_GRANT_GIT_OK = {"commit", "add", "rm", "mv", "restore", "checkout", "switch", "stash", "reset", "merge", "rebase",
+                     "cherry-pick", "revert", "pull", "push", "am", "apply", "clean", "sparse-checkout"}
+_ADV_PROTECTED_BRANCHES = {"main", "master"}
 
 # subcomandos do git que escrevem no repositório ou na árvore de trabalho dele (o mesmo vocabulário do
 # moat-judge, menos `init`/`clone`, que criam repo novo: o alvo deles é um caminho, julgado como escrita de shell em
@@ -263,9 +270,55 @@ def _adv_git(words, env, detail):
             _adv_emit("inanalisavel", "(repositório só conhecido em runtime)",
                       "git %s cujo repositório não se prova, num comando que cita um repo registrado — %s" % (sub, detail))
         return
-    r = _adv_foreign(_ao.path.normpath(where if _ao.path.isabs(where) else _ao.path.join(JCWD, where)))
+    wp = _ao.path.normpath(where if _ao.path.isabs(where) else _ao.path.join(JCWD, where))
+    g = _adv_granted(wp)
+    if g:
+        why = _adv_grant_git_refusal(sub, rest)
+        if why:
+            _adv_emit("alheio", g, "git %s na worktree concedida %s: %s (a worktree divide refs e config com o dono; a "
+                      "concessão cobre só a escrita da própria branch) — %s" % (sub, g, why, detail))
+        return
+    r = _adv_foreign(wp)
     if r:
         _adv_emit("alheio", r, "git %s em %s — %s" % (sub, r, detail))
+
+
+def _adv_granted(p):
+    """-> a worktree concedida que contém o caminho absoluto `p`, ou None."""
+    if not p or p == UNKNOWN or not _ao.path.isabs(p):
+        return None
+    rp = _ao.path.realpath(p)
+    for g in _ADV_GRANTS:
+        if rp == g or rp.startswith(g.rstrip("/") + "/"):
+            return g
+    return None
+
+
+def _adv_grant_git_refusal(sub, rest):
+    """-> o motivo de recusa do git `sub` na worktree concedida, ou "" quando é escrita da própria branch."""
+    if sub not in _ADV_GRANT_GIT_OK:
+        return "o subcomando não é escrita da própria branch"
+    pos = _adv_positionals(rest)
+    if sub in ("checkout", "switch") and any(a in ("-B", "-C", "--orphan", "--force-create") or a.startswith("--orphan=") for a in rest):
+        return "recria ou força uma branch"
+    if sub in ("checkout", "switch") and "--" not in rest and any(a in _ADV_PROTECTED_BRANCHES for a in pos):
+        return "troca para o ramo de produção do dono"
+    if sub == "rebase" and len(pos) > 1:
+        return "o rebase com branch nomeada reescreve outra branch"
+    if sub == "stash" and rest[:1] in (["clear"], ["drop"]):
+        return "apaga o stash do repositório compartilhado"
+    if sub == "push":
+        if any(a in ("--all", "--mirror", "--tags", "--delete", "-d", "--prune", "--follow-tags") or a.startswith("--delete=") for a in rest):
+            return "o push mexe em mais que a própria branch"
+        if pos and (pos[0] == "." or pos[0].startswith(("/", "~", "./", "../", "file://"))):
+            return "o push para caminho local escreve nas refs do dono"
+        for spec in pos[1:]:
+            dst = spec.split(":", 1)[-1].lstrip("+")
+            if dst.startswith(":") or spec.startswith(":"):
+                return "o push apaga uma ref"
+            if dst.replace("refs/heads/", "") in _ADV_PROTECTED_BRANCHES or spec.startswith("+"):
+                return "o push mira o ramo de produção ou força"
+    return ""
 
 
 def moat_unanalyzable(seg, why, whole=False):

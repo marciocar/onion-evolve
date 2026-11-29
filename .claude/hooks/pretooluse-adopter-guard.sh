@@ -52,6 +52,10 @@
 #    por repo, com escritores orquestrados». A worktree que o dono de um repo registrado concedeu a ESTE projeto, com
 #    prazo, numa linha do .claude/owner-grants.tsv do checkout principal dele, entra como um `allow` enquanto vale
 #    (lib/adopter-scope.sh, onion_adopter_grants). O checkout principal do dono e o próprio arquivo seguem vetados.
+#    A worktree DIVIDE o repositório com o dono (refs, config, outras worktrees, reflog), então no git o allow do
+#    caminho não basta (1ª passada do refutador: `git -C <wt> update-ref refs/heads/main` e `config core.hooksPath`
+#    passavam): na worktree concedida o juiz deixa só a escrita da própria branch (lib/adopter-judge.py,
+#    _ADV_GRANT_GIT_OK) e veta o resto como repo alheio.
 #  · Escape = o maestro roda fora da sessão (`!` no prompt). Não há variável de bypass por desenho.
 input=$(cat)
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"
@@ -120,7 +124,7 @@ case "$tool" in
     while IFS= read -r a; do
       [ -n "$a" ] || continue; a="$(realpath -m -- "$a" 2>/dev/null)"
       case "$p" in "$a"|"$a"/*) exit 0 ;; esac
-    done < <(onion_adopter_allows "$root")
+    done < <(onion_adopter_allows "$root" "$repos")
     c="$(_common "$p")"; [ -n "$c" ] || exit 0
     [ "$c" = "$(_common "$rr")" ] && exit 0               # worktree deste projeto fora da raiz
     while IFS= read -r r; do
@@ -140,7 +144,8 @@ esac
 # `--git-dir`/`GIT_DIR`, ou cita o arquivo da lista. Fora disso o juiz não teria o que ver.
 flat=$(printf '%s' "$cmd" | tr -d "\"'\\\\")
 rr="$(realpath -m -- "$root" 2>/dev/null)"
-allows="$(onion_adopter_allows "$root")"
+allows="$(onion_adopter_allows "$root" "$repos")"
+grants="$(onion_adopter_grants "$root" "$repos")"   # as worktrees concedidas pelo dono: no git, só a escrita da própria branch
 # o próprio projeto (o registro o lista) e os `allow` não entram no sinal: o nome do próprio repo está em todo comando
 # um awk só: a 1ª redação abria um grep por repo registrado (28 nesta máquina) e custava ~60 ms a mais por comando
 signal=$(RR="$rr" ROOT="$root" ALLOWS="$allows" awk '
@@ -167,7 +172,7 @@ closed() {  # SEM tokenizador: fecha SÓ o que cita um repo registrado E um verb
 }
 [ "$nopy" = 1 ] && closed "a análise não rodou (python3 ausente ou quebrado, ou JSON do hook ilegível)"
 out=$(ONION_CWD="$hcwd" ONION_MOAT_JUDGE="${here}/lib/adopter-judge.py" ONION_ADOPTER_REPOS="$repos" \
-      ONION_ADOPTER_ALLOWS="$allows" ONION_ADOPTER_SELF_TSV="${selftsv}"$'\n'"${stamp}" onion_invocation_lines "$cmd")
+      ONION_ADOPTER_ALLOWS="$allows" ONION_ADOPTER_GRANTS="$grants" ONION_ADOPTER_SELF_TSV="${selftsv}"$'\n'"${stamp}" onion_invocation_lines "$cmd")
 grep -qx '__ONION_MOAT_OK__' <<< "$out" || closed "a análise não chegou ao fim"
 line=$(printf '%s\n' "$out" | grep -m1 '^__ONION_ADOPTER__' || true)
 [ -z "$line" ] && exit 0

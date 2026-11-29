@@ -118,9 +118,20 @@ worktree como um `allow` só quando **todas** valem:
   principal dele (condição 3);
 - o prazo tem a forma `AAAA-MM-DD` e hoje (UTC) não passou dele.
 
-O que não casa é ignorado, e o veto segue como antes. O arquivo mora no repo do dono, que o veto proíbe o
-escritor de tocar: a concessão não se forja do lado do escritor. Commitada pelo dono, ela é o rastro da
-condição 5 (quem pediu, quem escreveu, o card).
+Mais duas: o prazo é uma data real e vai no máximo a 30 dias de hoje (sem teto, `9999-12-31` virava
+allow eterno), e a linha editada no Windows (CRLF) vale.
+
+**A worktree divide o repositório com o dono**: refs, config, as outras worktrees e o reflog. Por isso,
+no git, o caminho concedido não basta. Na worktree concedida só passa a **escrita da própria branch**
+(commit, add, restore, checkout, stash, reset, merge, rebase, push da branch para o remoto). Vetam, como
+repo alheio: `update-ref`, `branch`, `tag`, `notes`, `config`, `worktree`, `reflog`, `gc`, `remote`, o
+`push` para a main, com `--mirror`/`--all`/`--delete`, para caminho local (`push .`) e o `checkout -B`.
+Sem essa restrição (1ª passada do refutador), o escritor reescrevia a main do dono e, por
+`config core.hooksPath`, rodava código no checkout dele.
+
+O que não casa é ignorado, e o veto segue como antes. O arquivo mora no checkout principal do dono, que o
+veto proíbe o escritor de tocar. Commitada pelo dono, a linha é o rastro da condição 5 (quem pediu, quem
+escreveu, o card).
 
 Fluxo: o dono cria a worktree e a branch para o escritor (`git worktree add ~/worktrees/<repo>/<branch>
 -b <branch>`), escreve a linha da concessão e avisa. O escritor commita e empurra a branch dali e abre o
