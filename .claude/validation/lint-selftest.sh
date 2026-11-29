@@ -64548,6 +64548,11 @@ run_cycle_classify_selftests() {
   printf 'z\na\nc\n' > "${sb}/o/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/o" commit -qam "squash de feat/ib + mudança posterior"
   "${G[@]}" -C "${sb}/r" fetch -q origin
   printf 'Resumo.\nTrivial: só renomeia um rótulo\n' > "${sb}/light.txt"
+  # mv: a guarda sai de .claude/ para docs/ · nx: caminho não-ASCII novo, fora da base
+  "${G[@]}" -C "${sb}/r" worktree add -q -b feat/mv "${sb}/mv" origin/main
+  "${G[@]}" -C "${sb}/mv" mv .claude/validation/x.sh docs/x-antigo.md; "${G[@]}" -C "${sb}/mv" commit -qm "docs: arquiva"
+  "${G[@]}" -C "${sb}/r" worktree add -q -b feat/nx "${sb}/nx" origin/main
+  printf 'n\n' > "${sb}/nx/.claude/validation/ação.sh"; "${G[@]}" -C "${sb}/nx" add -A; "${G[@]}" -C "${sb}/nx" commit -qm "feat: ação"
   _ccase() {  # <nome> <SUT> <OLD> <NEW> <função>: a função recebe o caminho do script sob teste
     local name="$1" src="$2" old="$3" new="$4" fn="$5" rc_i=1 rc_m=1 k="${sb}/k$(date +%N)/.claude/validation"
     mkdir -p "${k}"; cp "${sut}" "${k}/cycle-classify.sh"; cp "${pulse}" "${k}/baton-pulse.sh"
@@ -64589,6 +64594,16 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # (g) o patch da branch já está na base, que andou no mesmo arquivo depois ⇒ in-base
   _cc_g() { local o; o="$(bash "$1/cycle-classify.sh" worktree "${sb}/ib")"; CC_WHY="${o}"; [ "$(cut -f9 <<< "${o}")" = in-base ]; }
   _ccase "patch já na base é in-base" cycle-classify.sh "if _ap.returncode == 0: ups = 'in-base'" "if False: ups = 'in-base'" _cc_g
+  # (i) renomear a guarda para docs/ não vira trivial: a origem conta
+  _cc_i() { local o; o="$(bash "$1/cycle-classify.sh" worktree "${sb}/mv")"; CC_WHY="${o}"; [ "$(cut -f4 <<< "${o}")" = important ]; }
+  _ccase "renomeação conta a origem" cycle-classify.sh "'--name-only', '--no-renames', '-z'" "'--name-only', '-z'" _cc_i
+  # (j) caminho não-ASCII fora da base não sai in-base (o -z entrega o caminho cru, sem aspas)
+  _cc_j() { local o; o="$(bash "$1/cycle-classify.sh" worktree "${sb}/nx")"; CC_WHY="${o}"; [ "$(cut -f9 <<< "${o}")" != in-base ] && [ "$(cut -f1 <<< "${o}")" = CYCLE_IMPORTANT_NO_SESSION ]; }
+  _ccase "caminho não-ASCII não é in-base" cycle-classify.sh "'--no-renames', '-z', f'{mb}..HEAD')" "'--no-renames', f'{mb}..HEAD')" _cc_j
+  # (k) sessão no checkout principal que cita «feat/wx» não casa a branch «feat/w»
+  _cc_k() { local o; mkdir -p "${sb}/r/.claude/sessions/outra"; printf 'branch: feat/wx\n' > "${sb}/r/.claude/sessions/outra/STATE.md"
+    o="$(bash "$1/cycle-classify.sh" worktree "${sb}/wt")"; rm -rf "${sb}/r/.claude/sessions"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = CYCLE_IMPORTANT_NO_SESSION ]; }
+  _ccase "sessão casa a branch com fronteira" cycle-classify.sh "re.search(r'(?<![\\w/.-])' + re.escape(branch) + r'(?![\\w/.-])', txt)" "branch in txt" _cc_k
   # (h) o pulso mostra o aviso da worktree recente e cala a in-base
   _cc_h() { local o; : > "${sb}/dc.tsv"
     o="$(env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS LC_ALL=C BATON_STATE_DIR="${sb}/st" BATON_PROJECTS_DIR="${sb}/proj" BATON_PROC="${sb}/proc" \
