@@ -90,3 +90,17 @@ axes:
     sources:
       - { url: "https://aaif.io", kind: primary, tier: 9, last_checked: "2026-10-27", note: "Agentic AI Foundation (Linux Foundation), casa neutra do MCP e do A2A; diretriz do maestro de 2026-10-27: consultar antes de propor padrão próprio" }
       - { url: "https://aaif.io/blog", kind: primary, tier: 9, last_checked: "2026-10-27", note: "anúncios de projeto hospedado (o A2A entrou em 2026-08-17); diretriz do maestro de 2026-10-27" }
+  # Grupo de FONTES DE IDEIAS DE AGENTES (SAC-600, aberto em 2026-11-29). É GRUPO NOVO porque o
+  # claude-code-atual cobra o produto da Anthropic toda semana, e estes repositórios são catálogos de agentes,
+  # skills e plugins. São fonte de IDEIAS e nada se copia delas: toda adoção passa pelo /meta:dissect e
+  # pela forja. O last_checked mede a existência e os metadados (gh api repos/<r>: não arquivado, licença,
+  # último push), não o conteúdo; antes de absorver qualquer coisa, abre-se o README real da fonte.
+  # Onde a revisita proposta é P2M, a linha diz isso: a REGRA 69 não tem valor bimestral (palavra fora
+  # de weekly, monthly, quarterly e yearly vale 45 dias), então essas fontes são cobradas como mensais.
+  - id: ideias-de-agentes
+    cadence: monthly
+    sources:
+      - { url: "https://github.com/anthropics/claude-plugins-official", kind: primary, tier: 9, last_checked: "2026-11-29", note: "diretório oficial de plugins, a régua do formato; Apache-2.0; revisita P1M; fonte de ideias, não se copia: adoção só por /meta:dissect e forja" }
+      - { url: "https://github.com/VoltAgent/awesome-claude-code-subagents", kind: aggregator, tier: 6, last_checked: "2026-11-29", note: "catálogo curado de subagentes, serve para achar lacunas; MIT; revisita P1M; fonte de ideias, não se copia: adoção só por /meta:dissect e forja" }
+      - { url: "https://github.com/wshobson/agents", kind: engineer, tier: 6, last_checked: "2026-11-29", note: "ideias de orquestração; MIT; revisita proposta P2M, cobrada como mensal; fonte de ideias, não se copia: adoção só por /meta:dissect e forja" }
+      - { url: "https://github.com/msitarzewski/agency-agents", kind: aggregator, tier: 5, last_checked: "2026-11-29", note: "ideias de papéis, agentes por persona; MIT; revisita proposta P2M, cobrada como mensal; fonte de ideias, não se copia: adoção só por /meta:dissect e forja" }
