@@ -45,6 +45,7 @@ flowchart TD
   onion_svc_logto["onion-svc-logto<br/>standalone · greenfield"]:::standalone
   onion_svc_waha["onion-svc-waha<br/>standalone · greenfield"]:::standalone
   onion_svc_vaultwarden["onion-svc-vaultwarden<br/>standalone · greenfield"]:::standalone
+  onion_vps_supabase["onion-vps-supabase<br/>standalone · greenfield"]:::standalone
   onion_messaging["onion-messaging<br/>standalone · greenfield"]:::standalone
   consultoria_analise_de_caso["consultoria-analise-de-caso<br/>standalone · greenfield"]:::standalone
   brain_onion_evolve["brain-onion-evolve<br/>standalone · greenfield"]:::standalone
@@ -90,6 +91,7 @@ flowchart TD
   onion_svc_logto -->|adopts| onion_evolve
   onion_svc_waha -->|adopts| onion_evolve
   onion_svc_vaultwarden -->|adopts| onion_evolve
+  onion_vps_supabase -->|adopts| onion_evolve
   onion_messaging -->|adopts| onion_evolve
   consultoria_analise_de_caso -->|adopts| onion_evolve
   brain_onion_evolve -->|adopts| onion_evolve
@@ -143,6 +145,7 @@ flowchart TD
 | onion-svc-logto | standalone | greenfield | servico-vps | `n/a` |
 | onion-svc-waha | standalone | greenfield | servico-vps | `n/a` |
 | onion-svc-vaultwarden | standalone | greenfield | servico-vps | `n/a` |
+| onion-vps-supabase | standalone | greenfield | servico-vps | `n/a` |
 | onion-messaging | standalone | greenfield | mensageria, channels-mcp, a2a | `e4c954ebad47` |
 | consultoria-analise-de-caso | standalone | greenfield | consultoria, extract-meeting, pain-price | `e4c954ebad47` |
 | brain-onion-evolve | standalone | greenfield | persona, ecosystem-brain | `n/a` |
