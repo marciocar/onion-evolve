@@ -840,7 +840,7 @@ _guard_pr_gate() {
   # dono por repo), as guardas de segredo e de .env ou a dispensa de CI segue pedindo a palavra dele, mesmo com
   # refutador isolado aprovando. Pelo arquivo não se distingue afrouxar de apertar: a lista é conservadora (tocou, pede).
   local _w; _w="$(_word_only_hits)"
-  [ -z "${_w}" ] || die "o PR #${PR} toca ${_w% }: afrouxar o I3, as guardas de segredo ou a dispensa de CI segue com a palavra do maestro, mesmo com refutador isolado (D_SESSION_AUTONOMY_GUARD_MERGE_1129, exceção confirmada). Peça com --one-touch-request e ele responde «pode rodar». Nada foi feito."
+  [ -z "${_w}" ] || die "o PR #${PR} toca GUARDA que pode afrouxar a proteção (${_w% }): afrouxar o I3, as guardas de segredo ou a dispensa de CI segue com a palavra do maestro, mesmo com refutador isolado (D_SESSION_AUTONOMY_GUARD_MERGE_1129, exceção confirmada). Peça com --one-touch-request e ele responde «pode rodar». Nada foi feito."
   # (M1 da revisão de 2026-11-18) os três arquivos que SÃO a catraca: com o resíduo auto-atestado a sessão poderia se dar
   # `owner_session:` num repo de cliente sob o dono do core, ou abrir o script. Até 2026-11-29 o PR que tocava qualquer um
   # seguia do maestro; desde D_SESSION_AUTONOMY_GUARD_MERGE_1129 passa pela sessão com as exigências a mais abaixo. O
