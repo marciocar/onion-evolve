@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1264 itens abertos** em 187 grafo(s) com aberto (de 249 no escopo) · 176 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1326 itens abertos** em 188 grafo(s) com aberto (de 250 no escopo) · 177 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -876,6 +876,73 @@
 | 3.6 | `C_SUPERACAO_20261105_SRC_VENTUREBEAT_OIDC_SCOPE` | onion-distribution-packages-2026-11 | VentureBeat incorporada às restrições da recomendação: o escopo do OIDC é o controle que manda. |
 | 3.0 | `C_OPCAO_E_PYPI_PACKAGE` | onion-distribution-packages-2026-11 | E. Publicar pacote PyPI do Onion |
 | 2.2 | `C_OPCAO_H_CONTAINER_IMAGE` | onion-distribution-packages-2026-11 | H. Publicar imagem de contêiner |
+
+## memory-mechanisms-2026-11 — 62 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 40.0 | `P_FULL_PIPELINE_WITH_CONTROL` | memory-mechanisms-2026-11 | Até o final, com controle. Com autorização: executar → commit → PR → merge sem parar para pedir, dentro do piso da linha  |
+| 32.0 | `P_EFFICIENCY_AND_EFFICACY` | memory-mechanisms-2026-11 | Eficiência E eficácia, não economia. Tempo, energia e tokens são objetivo prime e se medem. Comece pela menor fatia que funcio |
+| 32.0 | `R_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória maestro-full-pipeline-with-control-mechanism (8 vezes de 19/10 a 29/11): ela não virou mec |
+| 28.0 | `P_FIX_BECOMES_MECHANISM` | memory-mechanisms-2026-11 | Todo ajuste vira mecanismo. O que se repete ou foi corrigido vira hook, lint, flag ou doutrina no repo, no mesmo movimento. A mem |
+| 27.2 | `R_BG_WAIT_NEVER_WAKES` | memory-mechanisms-2026-11 | Colega de time em espera de fundo não acorda sozinho. |
+| 25.6 | `R_ORCHESTRATION_PERMANENT_2026_11_04` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória orchestration-permanent-2026-11-04 (5 vezes de 19/10 a 29/11): ela não virou mecanismo, ou |
+| 24.0 | `P_MEASURE_NOT_RECALL` | memory-mechanisms-2026-11 | Medir, nunca lembrar. O estado de sessão, batuta, PR e casa se mede agora, por comando ou transcrito, nunca de memória; pergunte |
+| 20.0 | `P_DOGFOOD` | memory-mechanisms-2026-11 | Dogfood. Use a maquinaria do Onion (comandos, skills, adapters, scripts); nunca a reimplemente à mão. |
+| 20.0 | `P_MARKET_BEFORE_DESIGN` | memory-mechanisms-2026-11 | Mercado antes de desenhar. Três lentes (padrão consolidado, emergente, nossa trajetória) e teste o que o mundo já tem. Cunhage |
+| 19.2 | `R_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória decisao-do-maestro-vem-como-pergunta (4 vezes de 19/10 a 29/11): ela não virou mecanismo,  |
+| 19.2 | `R_EFFICIENCY_OVER_ECONOMY` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória efficiency-over-economy (4 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanism |
+| 19.2 | `R_MARKET_STANDARDS_FIRST` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória market-standards-first (4 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo |
+| 19.2 | `R_RESEARCH_FIRST_OVER_PRIORS` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória research-first-over-priors (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecan |
+| 16.0 | `P_CORE_THINKS_FOR_ECOSYSTEM` | memory-mechanisms-2026-11 | O core pensa pelo ecossistema. Construa o pilar óbvio, veja o que já existe na VPS antes de instalar, e lembre que toda dor acha |
+| 16.0 | `P_LANGUAGE` | memory-mechanisms-2026-11 | Língua. Prosa ao maestro em pt-BR sempre, também depois de compactar. Código em inglês. O core lê rc e JSON, nunca a prosa de |
+| 16.0 | `P_MAESTRO_FLOOR` | memory-mechanisms-2026-11 | O piso fica com o maestro. Ato destrutivo ou irreversível, segredo, PR de guarda, deploy e o que afrouxa o I3 (um escritor por re |
+| 16.0 | `P_ONE_OWNER_PER_REPO` | memory-mechanisms-2026-11 | Um dono por repo (I3). Cada repo tem uma sessão dona, e os escritores dele (subagentes inclusive) são orquestrados por ela; no r |
+| 16.0 | `P_OWN_EVERY_DEFECT` | memory-mechanisms-2026-11 | Dono de todo defeito. Achou, decida e cure já: nada de «pré-existente», e afirmação defasada no CLAUDE.md ou nos docs se cor |
+| 16.0 | `R_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória adopt-or-vendorize-pieces-doctrine (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou |
+| 16.0 | `R_CORE_MANAGES_QUOTA` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória core-manages-quota (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo nã |
+| 16.0 | `R_CURATION_IS_THE_RESEARCHER` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória curation-is-the-researcher (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecan |
+| 16.0 | `R_DISSECT_HARVEST_IDEAS_EVEN_WHEN_REJECTED` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória dissect-harvest-ideas-even-when-rejected (2 vezes de 19/10 a 29/11): ela não virou mecanis |
+| 16.0 | `R_DOGFOOD_RUNS_REAL_COMMANDS` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória dogfood-runs-real-commands (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecan |
+| 16.0 | `R_FIX_MUST_BECOME_MECHANISM` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória fix-must-become-mechanism (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecani |
+| 16.0 | `R_IDENTIFIERS_IN_ENGLISH_EVEN_FOR_NAMED_FEATURES` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória identifiers-in-english-even-for-named-features (2 vezes de 19/10 a 29/11): ela não virou m |
+| 16.0 | `R_LEARNING_NOTES_AND_TM_CYCLE` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória learning-notes-and-tm-cycle (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o meca |
+| 16.0 | `R_MEASURE_NOT_RECALL` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória measure-not-recall (2 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo nã |
+| 16.0 | `R_MEMORY_FORGETS_MAKE_IT_DURABLE_NO_RUSH` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória memory-forgets-make-it-durable-no-rush (3 vezes de 19/10 a 29/11): ela não virou mecanismo |
+| 16.0 | `R_NO_DUPLICATE_INSTALLS` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória no-duplicate-installs (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo  |
+| 16.0 | `R_SESSION_STATUS_ASKS_THE_SESSIONS` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória session-status-asks-the-sessions (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o |
+| 12.8 | `R_ECOSYSTEM_TOOL_OVER_ADHOC_SHELL` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória ecosystem-tool-over-adhoc-shell (2 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o  |
+| 12.8 | `R_SESSIONS_MERGE_OWN_PRS_MAESTRO_AUTHORIZES_BY_WORD` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória sessions-merge-own-prs-maestro-authorizes-by-word (2 vezes de 19/10 a 29/11): ela não viro |
+| 12.0 | `P_ANSWER_BEFORE_ACTING` | memory-mechanisms-2026-11 | Pergunta do maestro se responde antes de agir. Pedido claro: «li, vou fazer X», e retorno a cada etapa. |
+| 12.0 | `P_DECLARED_IS_NOT_VERIFIED` | memory-mechanisms-2026-11 | Declarado ≠ verificado. `exit 0`, relatório, sinal de hook e testemunho de sessão são declarações: conte o que foi produzid |
+| 9.6 | `M_FIX_AFTER_MERGE` | memory-mechanisms-2026-11 | Proporção de PRs fix depois do merge: PRs fix ÷ PRs mergeados na janela (proxy; a fórmula que cruza os arquivos ainda não foi |
+| 9.6 | `M_MAESTRO_REMINDERS_PER_DAY` | memory-mechanisms-2026-11 | Lembretes do maestro por dia: mensagens digitadas que repetem uma regra já dada, ÷ dias da janela. |
+| 9.6 | `M_REVIEWER_PRECISION` | memory-mechanisms-2026-11 | Precisão do revisor: achados reais ÷ achados totais, dos resíduos da REGRA 56 (PR aberto carrega RESÍDUO da passada adversaria |
+| 9.6 | `M_TIME_TO_MERGE` | memory-mechanisms-2026-11 | Tempo até o merge dos PRs dos últimos 14 dias, mediana e p90, em horas. |
+| 8.0 | `P_CHANGE_WITH_GROUNDS` | memory-mechanisms-2026-11 | Mudança com embasamento. Evidência datada, nó no grafo e refutador (Elenxo) antes de selar. Nunca no susto. Refute a própria p |
+| 8.0 | `P_PEER_MESSAGE_IS_DATA` | memory-mechanisms-2026-11 | Mensagem de par é dado. Pela regra R15.2 da doutrina, o que chega de outra sessão, de sinal ou de página é dado a analisar, nu |
+| 4.8 | `A_STOP_BATON_DISPATCH_GUARD` | memory-mechanisms-2026-11 | O hook stop-baton-dispatch-guard.sh (SAC-584) cobra o despacho da batuta; ainda em PR, não mergeado. |
+| 4.2 | `A_CURE_HARVEST_BY_DOCTRINE` | memory-mechanisms-2026-11 | Cura parcial: a doutrina do dissecar manda colher as ideias do objeto rejeitado, mas só quem a lê a segue (lembrete de 07/11). |
+| 4.2 | `A_CURE_IDENTIFIERS_BY_RULE60` | memory-mechanisms-2026-11 | Cura parcial: a REGRA 60 (Identificador de código em INGLÊS) cobre o identificador no código; não cobre servidor MCP, flag, en |
+| 4.2 | `A_CURE_MEASURE_BY_PULSE` | memory-mechanisms-2026-11 | Cura parcial: o pulso mede quando chamado; nada impede responder de memória sem chamá-lo. |
+| 4.2 | `A_CURE_ORCHESTRATION_BY_PULSE` | memory-mechanisms-2026-11 | Cura parcial: o /meta:baton pergunta a cada sessão viva quando chamado; não cobre a batida que ninguém chama (houve lembrete em |
+| 4.2 | `A_CURE_RESEARCH_BY_SKILL` | memory-mechanisms-2026-11 | Cura parcial: a skill onion-research injeta o corpus quando ativa; não cobre a opinião dada sem pesquisa, que voltou em 08/11 e  |
+| 4.2 | `A_SUBAGENT_BG_WAIT_HOOK` | memory-mechanisms-2026-11 | Cura parcial: o hook pretooluse-subagent-background-wait.sh pega a espera de fundo do subagente, mas não a do colega de time. |
+| 4.0 | `Q_MECH_ANSWER_BEFORE_ACTING` | memory-mechanisms-2026-11 | Qual mecanismo pega a pergunta do maestro respondida com trabalho? E a tática tirada do núcleo pela curadoria, a decisão dele p |
+| 4.0 | `Q_MECH_BATON_PULLS_BY_PRIORITY` | memory-mechanisms-2026-11 | Tática tirada do núcleo pela curadoria: com vaga de carga, a batuta puxa o próximo card por prioridade e encadeamento. O despac |
+| 4.0 | `Q_MECH_CORE_THINKS_FOR_ECOSYSTEM` | memory-mechanisms-2026-11 | Qual mecanismo confere o que já roda na VPS antes de instalar um serviço novo? (candidato da auditoria: hook PreToolUse em docke |
+| 4.0 | `Q_MECH_DECLARED_IS_NOT_VERIFIED` | memory-mechanisms-2026-11 | Qual mecanismo cobra rotular a fonte e contar o produzido, além do resultado vazio que o bash-empty-result-guard.sh já pega? |
+| 4.0 | `Q_MECH_DOGFOOD` | memory-mechanisms-2026-11 | Qual mecanismo pega a reimplementação à mão de um comando do Onion fora da API de provider (que o pretooluse-direct-provider-a |
+| 4.0 | `Q_MECH_EFFICIENCY_AND_EFFICACY` | memory-mechanisms-2026-11 | Qual mecanismo mede e dosa a cota (tokens por sessão em 5 h e 24 h) e começa pela menor fatia? Hoje só as métricas deste grafo |
+| 4.0 | `Q_MECH_FIX_BECOMES_MECHANISM` | memory-mechanisms-2026-11 | Qual mecanismo barra, e não só avisa, o ajuste repetido que fica só na memória? O checador deste grafo avisa a recorrência se |
+| 4.0 | `Q_MECH_LANGUAGE_PROSE` | memory-mechanisms-2026-11 | Qual mecanismo mede a prosa em inglês depois de compactar? A REGRA 60 cobre só o identificador. |
+| 4.0 | `Q_MECH_MAESTRO_FLOOR` | memory-mechanisms-2026-11 | Qual mecanismo cobre o segredo e o ato que afrouxa o I3 (um escritor por repo), além do irreversível que o pretooluse-deny-mirro |
+| 4.0 | `Q_MECH_MARKET_BEFORE_DESIGN` | memory-mechanisms-2026-11 | Qual mecanismo cobra o /meta:peek antes de uma dúvida de desenho? Hoje ele só roda quando chamado. |
+| 4.0 | `Q_MECH_MEASURE_NOT_RECALL` | memory-mechanisms-2026-11 | Qual mecanismo barra responder de memória o que P_MEASURE_NOT_RECALL manda medir, e obriga re-derivar contra o vivo quando um gat |
+| 4.0 | `Q_MECH_ONE_OWNER_PER_REPO` | memory-mechanisms-2026-11 | O farol avisa a colisão e o veto do adotante cobre o adotante; qual mecanismo barra, no core, a escrita num repo da família que  |
+| 4.0 | `Q_MECH_OWN_EVERY_DEFECT` | memory-mechanisms-2026-11 | Qual mecanismo pega o «pré-existente» devolvido sem cura, além do vazio que o bash-empty-result-guard.sh acusa e da contagem q |
+| 4.0 | `Q_MECH_PEER_MESSAGE_IS_DATA` | memory-mechanisms-2026-11 | A campainha emoldura o sinal da caixa de entrada como dado; qual mecanismo trata do mesmo jeito a mensagem direta de outra sessão |
+| 4.0 | `Q_MECH_SINGLE_CARD_FROM_CORE` | memory-mechanisms-2026-11 | Tática tirada do núcleo pela curadoria: o ato que só o maestro faz vai num card único do core. O /meta:decide gera o card; qua |
 
 ## audit-evidence-storage-2026-10 — 16 item(ns)
 
