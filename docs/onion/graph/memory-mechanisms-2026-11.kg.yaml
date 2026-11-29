@@ -6,7 +6,9 @@
 # Recorrência: events SUPPORTS claim (a contagem é o número de arestas); cura: artifact CONSTRAINS claim. Só a cura que
 #   fecha a classe inteira é confirmed; a parcial fica open e o label diz o que ela não cobre. Evento com valid_from
 #   DEPOIS do valid_from de uma cura confirmed diz que ela não pegou, e o checador não a conta.
-# Métrica: entity com reverify_every (duração ISO 8601, campo do contrato); cada medida é evidence TRACES_TO a entity, e a nova SUPERSEDES a anterior.
+# Métrica: entity com reverify_every (duração ISO 8601, campo do contrato); cada medida é evidence TRACES_TO a entity, e a nova
+#   SUPERSEDES a anterior (a série). A cada medida, o verified_at da entity sobe para a data dela: é ele que o kg_validate
+#   --due e o kg_query --due nativos cobram; o checador confere que os dois andaram juntos.
 # O núcleo (.claude/rules/core-principles.md) é projeção das rule de impact 5 (x_core_order, x_core_title), teto 15:
 #   edite aqui e rode `bash .claude/validation/core-principles-project.sh --write`.
 # Consultas: bash .claude/validation/memory-mechanism-check.sh (rc 0 sem achado, 1 com achado, 2 erro).
