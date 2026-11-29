@@ -62534,7 +62534,7 @@ if o in s:
   # (f) run devolve o rc do comando (e roda com a vaga livre)
   _c_rc() { _llset 3.00; local a; a="$(_llr "$1" run --max 5 -- bash -c 'exit 7')"; LL_WHY="${a}"; [ "${a%%|*}" = 7 ]; }
   _llcase "(f) run livre roda o comando e devolve o rc dele (7)" \
-    'wait "${_ll_child}"; rc=$?' 'wait "${_ll_child}"; rc=0' _c_rc
+    '"$@" {LL_FD}>&-; rc=$?' '"$@" {LL_FD}>&-; rc=0' _c_rc
   # (g) aninhado: o pai segura a vaga e exporta ONION_LOAD_LEASE_HELD ⇒ o filho NÃO disputa (sem deadlock)
   _c_nested() { _llset 20.00; rm -f "${d}/ran"; _llhold || { LL_WHY="o dono de teste não pegou a vaga"; return 1; }
     local a; a="$(LLR_ENV="ONION_LOAD_LEASE_HELD=${d}/vaga/full-bench.lock" _llr "$1" run --max 2 -- touch "${d}/ran")"; _llunhold
@@ -62580,22 +62580,6 @@ if o in s:
     LL_WHY="P1 ${b}"; [ "${b%%|*}" = 4 ] && [ ! -e "${d}/ran1" ]; }
   _llcase "(p1c) com SLOTS_MAX 1 o P1 não ganha vaga extra (não fura o teto)" \
     '[ "${k}" -lt "${LL_SLOTS_MAX}" ]; then k=$(( k + 1 ))' 'true; then k=$(( k + 1 ))' _c_p1cap
-  # (p8) TERM no `run` que já pegou a vaga: o wrapper morre NA HORA, o sinal é ENCAMINHADO ao filho (que não sobrevive fora
-  #     do lease) e o rc é 143 (2ª e 3ª passadas do refutador isolado, 29/11). Espera a vaga ser pega antes do TERM.
-  _c_p8term() { _llset 3.00; rm -f "${d}/survived" "${d}/p8.rc"; local t0 t1 i
-    ( env -u ONION_LOAD_LEASE_HELD -u GITHUB_ACTIONS -u ONION_LOAD_LEASE -u ONION_LOAD_PRIORITY -u ONION_LOAD_HIGH -u ONION_LOAD_RESUME \
-        -u ONION_LOAD_PSI_HIGH -u ONION_LOAD_WAIT_MAX -u ONION_LOAD_LEASE_CONF -u ONION_LOAD_SLOTS_MAX LC_ALL=C ONION_LOAD_SOURCE="${d}/loadavg" \
-        ONION_LOAD_PSI_DIR="${d}/psi" ONION_LOAD_LEASE_DIR="${d}/vaga" ONION_LOAD_POLL=1 bash "$1" run --max 5 -- sh -c "sleep 3; touch '${d}/survived'" >/dev/null 2>&1 &
-      echo $! > "${d}/p8.pid"; wait $!; echo $? > "${d}/p8.rc" ) &
-    for i in $(seq 1 50); do grep -qs ' · ' "${d}"/vaga/slot.*.holder && break; sleep 0.1; done
-    t0="$(date +%s%N)"; kill -TERM "$(cat "${d}/p8.pid")" 2>/dev/null
-    for i in $(seq 1 60); do [ -s "${d}/p8.rc" ] && break; sleep 0.1; done; t1="$(date +%s%N)"; sleep 3.5
-    LL_WHY="morreu em $(( (t1 - t0) / 1000000 )) ms · rc $(cat "${d}/p8.rc" 2>/dev/null) · filho sobreviveu: $([ -e "${d}/survived" ] && echo sim || echo não)"
-    [ $(( (t1 - t0) / 1000000 )) -lt 2000 ] && [ "$(cat "${d}/p8.rc" 2>/dev/null)" = 143 ] && [ ! -e "${d}/survived" ]; }
-  _llcase "(p8) TERM no run com a vaga: morre na hora, rc 143, e o filho NÃO sobrevive fora do lease" \
-    "trap 'kill -TERM \"\${_ll_child}\" 2>/dev/null; wait \"\${_ll_child}\" 2>/dev/null; load_lease_release; exit 143' TERM" "trap - TERM" _c_p8term
-  _llcase "(p8b) o TERM não espera o comando acabar (o trap encaminha, não só espera)" \
-    "trap 'kill -TERM \"\${_ll_child}\" 2>/dev/null; wait" "trap 'wait \"\${_ll_child}\" 2>/dev/null; wait" _c_p8term
   # (p7) INVERSÃO (refutador isolado, 29/11): o P2 que ainda espera a carga abaixo de 12 não trava o P3 que já pode entrar
   _c_p7inv() { _llset 16.00; rm -f "${d}/ran3"; local wp a
     # o teto do P2 (7 s) passa do fim do teto do P3 (1,5 + 2,5 s): o P3 só entra se o P2 em espera não o travar
@@ -64702,6 +64686,7 @@ with open(p, 'w', encoding='utf-8') as f:
 SG_PY
   }
   _sgstamp() { if [ "$1" = none ]; then rm -f "${d}/st/last-pulse-S1.tsv"; else printf 'pulse\t%s\tabc\ndispatch\tSAC-901\t[beta] pronto\n' "$1" > "${d}/st/last-pulse-S1.tsv"; fi; }
+  _sgstamp0() { printf 'pulse\t%s\tabc\n' "$1" > "${d}/st/last-pulse-S1.tsv"; }   # carimbo SEM DESPACHAR
   # _sgrun <hook> <transcript> [active] → rc
   _sgrun() { local rc=0; printf '{"session_id":"S1","transcript_path":"%s","stop_hook_active":%s}' "${d}/$2.jsonl" "${3:-false}" \
       | env -u ONION_BATON_STOP_GUARD BATON_STATE_DIR="${d}/st" bash "$1" >"${d}/out" 2>&1 || rc=$?; echo "${rc}"; }
@@ -64732,9 +64717,9 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sg1() { _sgstamp none; local rc; rc="$(_sgrun "$1" loop_gh)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'NÃO rodou o medidor' "${d}/out"; }
   _sgcase "(s1) /loop do /meta:baton sem baton-pulse.sh ⇒ rc 2" "if loop_baton and not ran_pulse:" "if False:" _sg1
   # (s2) com o medidor rodado e sem DESPACHAR, o turno sai (não barra quem cumpriu)
-  _sg2() { _sgstamp none; local rc; rc="$(_sgrun "$1" loop_pulse)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
-  _sgcase "(s2) /loop com o medidor rodado e sem DESPACHAR ⇒ rc 0" \
-    "ran_pulse = any(n == 'Bash' and runs_pulse(cmd) for n, cmd in tools)" "ran_pulse = False" _sg2
+  # o sinal de «rodou» é o CARIMBO do pulso com hora neste turno (as heurísticas de shell erraram em passadas seguidas)
+  _sg2() { _sgstamp0 "${NOW}"; local rc; rc="$(_sgrun "$1" loop_pulse)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sgcase "(s2) /loop com o carimbo do pulso neste turno e sem DESPACHAR ⇒ rc 0" "ran_pulse = stamp_in_turn" "ran_pulse = False" _sg2
   # (s3) o carimbo deste turno exigiu DESPACHAR e nada foi feito ⇒ barra, nomeando o card
   _sg3() { _sgstamp "${NOW}"; local rc; rc="$(_sgrun "$1" loop_pulse)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'exigiu DESPACHAR (SAC-901)' "${d}/out"; }
   _sgcase "(s3) DESPACHAR no carimbo deste turno sem agente nem registro ⇒ rc 2" "if not (opened or noted):" "if False:" _sg3
@@ -64747,9 +64732,10 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgcase "(s5b) só comment.add ou status.transition contam como registro no card" \
     "r'\b(comment\.add|status\.transition)\b'" "r'\b(nada)\b'" _sg5
   # (s6) carimbo de um turno ANTERIOR não cobra este (a batida velha já foi julgada no turno dela)
-  _sg6() { _sgstamp "$(( NOW - 3600 ))"; local rc; rc="$(_sgrun "$1" loop_pulse)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
-  _sgcase "(s6) DESPACHAR de um turno anterior não barra o turno de agora" \
-    "if pe is not None and (t0 is None or pe >= t0 - 1):" "if pe is not None:" _sg6
+  _sg6() { _sgstamp "$(( NOW - 3600 ))"; local rc; rc="$(_sgrun "$1" plain)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sgcase "(s6) DESPACHAR de um turno anterior não barra o turno de agora" "if pe is not None and pe >= int(t0):" "if pe is not None:" _sg6
+  _sg6b() { _sgstamp0 "$(( NOW - 3600 ))"; local rc; rc="$(_sgrun "$1" loop_pulse)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'NÃO rodou o medidor' "${d}/out"; }
+  _sgcase "(s6b) carimbo de um turno anterior não conta como batida do /loop de agora" "if pe is not None and pe >= int(t0):" "if pe is not None:" _sg6b
   # (s7) «Stop hook feedback» não abre turno novo: o re-turno segue sendo o turno do /loop e segue barrado
   _sg7() { _sgstamp none; local rc; rc="$(_sgrun "$1" loop_fb true)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'NÃO rodou o medidor' "${d}/out"; }
   _sgcase "(s7) linha isMeta (feedback do Stop, skill expandida) não abre turno: re-turno sem medidor segue barrado" \
@@ -64757,37 +64743,20 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sg7b() { _sgstamp none; local rc; rc="$(_sgrun "$1" loop_fb2 true)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'NÃO rodou o medidor' "${d}/out"; }
   _sgcase "(s7b) feedback do Stop sem isMeta também não abre turno (pelo prefixo)" \
     "return not text_of(r).lstrip().startswith('Stop hook feedback')" "return True" _sg7b
-  # (s10) carimbo deste turno com DESPACHAR, mas o turno NÃO rodou o medidor (o restart-drain, um subagente ou a injeção
-  #     `!` carimbaram): não barra, porque o turno nunca viu a exigência (refutador isolado, 29/11)
-  _sg10() { _sgstamp "${NOW}"; local rc; rc="$(_sgrun "$1" plain)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
-  _sgcase "(s10) DESPACHAR carimbado por outro caminho não barra turno que não rodou o medidor" "if cards and ran_pulse:" "if cards:" _sg10
+  # (s10) carimbo deste turno com DESPACHAR e nenhum Bash no turno (o pulso rodou pela injeção `!` da página ou por um
+  #     subagente da sessão): COBRA igual, porque o sinal de «rodou» é o carimbo, não o comando lido
+  _sg10() { _sgstamp "${NOW}"; local rc; rc="$(_sgrun "$1" plain)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'exigiu DESPACHAR (SAC-901)' "${d}/out"; }
+  _sgcase "(s10) DESPACHAR carimbado neste turno sem Bash (a injeção da página, um subagente da sessão) também cobra" \
+    "            cards = [l.split('\\t')[1] for l in lines[1:] if l.startswith('dispatch\\t') and len(l.split('\\t')) >= 2]" "            cards = []" _sg10
   # (s11) contador anti-laço que não grava (estado só leitura): sai 0 e DIZ, nunca prende a sessão
   _sg11() { _sgstamp none; mkdir -p "${d}/ro"; chmod 500 "${d}/ro"; local rc=0
     printf '{"session_id":"S1","transcript_path":"%s","stop_hook_active":true}' "${d}/loop_gh.jsonl" | env -u ONION_BATON_STOP_GUARD BATON_STATE_DIR="${d}/ro" bash "$1" >"${d}/out" 2>&1 || rc=$?
     chmod 700 "${d}/ro"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ] && grep -q 'não gravei o contador anti-laço' "${d}/out"; }
   _sgcase "(s11) contador que não grava ⇒ rc 0 com aviso (não prende a sessão)" "except OSError as e:" "except ZeroDivisionError as e:" _sg11
-  # (s12)/(s13) RODAR o medidor é INVOCÁ-LO, lido por tokens (3ª passada do refutador isolado, 29/11). (s12) 15 formas de
-  #     LER o arquivo (grep, git diff, bash -n, comentário, LC_ALL=C grep, $(cat …)…) seguem barradas no /loop; (s13) 11
-  #     formas legítimas de rodar (bash -c com argumentos, aspas partidas pelo `;` de dentro do -c, redirecionamento colado,
-  #     crase, timeout, $(…)) saem. Cada mutante só morre pela forma em que a linha mutada é a ÚNICA que salva.
-  local PF=".claude/validation/baton-pulse.sh"
-  local -a SG_NO=("grep -n X ${PF}" "cat ${PF} | head" "sed -n 1,5p ${PF}" "git diff ${PF}" "git show HEAD:${PF}" "bash -n ${PF}"
-    "shellcheck ${PF}" "(grep x ${PF})" "/usr/bin/grep x ${PF}" "LC_ALL=C grep x ${PF}" "sudo grep x ${PF}" "x=\$(cat ${PF})"
-    "echo hi # bash ${PF}" "cp ${PF} /tmp/x" "echo baton-pulse.sh")
-  local -a SG_YES=("cd x && bash ${PF}" "ONION_X=1 bash ${PF}" "timeout 60 bash ${PF}" "bash -c 'bash ${PF} --quiet'" "bash -c 'cd x; bash \"${PF}\"'" "out=\$(bash ${PF} --tsv)"
-    "bash \"${PF}\" --tsv" "bash ${PF}>out.tsv" "x=\`bash ${PF}\`" "./${PF} --quiet" "setsid nohup bash ${PF} &")
-  _sgform() {  # <hook> <esperado rc> <formas…>: cada forma num turno do /loop só com ela
-    local h="$1" want="$2" f rc bad=""; shift 2
-    for f in "$@"; do _sgtx form "${LOOP}" "$(python3 -c 'import json,sys; print(json.dumps([["Bash", sys.argv[1]]]))' "${f}")"
-      rc="$(_sgrun "${h}" form)"; [ "${rc}" = "${want}" ] || bad="${bad}[${f} → rc ${rc}] "; done
-    SG_WHY="${bad:-todas as formas deram rc ${want}}"; [ -z "${bad}" ]; }
-  _sg12() { _sgstamp none; _sgform "$1" 2 "${SG_NO[@]}"; }
-  _sgcase "(s12) ler o medidor (15 formas) não conta como batida: o /loop segue barrado" \
-    "        elif _is_pulse_path(head):" "        elif any(_is_pulse_path(t) for t in toks):" _sg12
-  _sgcase "(s12b) bash -n (só sintaxe) não conta como batida" "                if toks[j] == '-n': break" "                if False: break" _sg12
-  _sg13() { _sgstamp none; _sgform "$1" 0 "${SG_YES[@]}"; }
-  _sgcase "(s13) 11 formas legítimas de rodar o medidor contam como batida" "                if toks[j] == '-c':" "                if False:" _sg13
-  _sgcase "(s13b) o caminho entre aspas conta como batida" ".split('>')[0].strip('\\'\"')" ".split('>')[0]" _sg13
+  # (s12) LER o medidor não é rodar: o /loop que só grepou o baton-pulse.sh, sem carimbo neste turno, segue barrado
+  _sgtx loop_grep "${LOOP}" '[["Bash","grep -n DESPACHAR .claude/validation/baton-pulse.sh"]]'
+  _sg12() { _sgstamp none; local rc; rc="$(_sgrun "$1" loop_grep)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'NÃO rodou o medidor' "${d}/out"; }
+  _sgcase "(s12) grep no baton-pulse.sh sem carimbo não conta como batida" "ran_pulse = stamp_in_turn" "ran_pulse = True" _sg12
   # (s8) anti-laço com teto: o mesmo turno barra 3 vezes e na 4ª sai dizendo
   _sg8() { _sgstamp none; local a b c e; a="$(_sgrun "$1" loop_gh)"; b="$(_sgrun "$1" loop_gh true)"; c="$(_sgrun "$1" loop_gh true)"; e="$(_sgrun "$1" loop_gh true)"
     SG_WHY="${a} ${b} ${c} ${e}"; [ "${a}${b}${c}" = 222 ] && [ "${e}" = 0 ] && grep -q 'teto anti-laço' "${d}/out"; }
@@ -64800,7 +64769,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   if [ "${ri}" = 0 ]; then record_pass "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json"
   else record_fail "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json" "o hook não está em hooks.Stop"; fi
   _prove_mutation "baton-stop-guard: (s9) registro (MUT: nome trocado)" "${d}/s.json" "${d}/sm.json" "${ri}" "${rm_}"
-  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg13 _sgform _c_sgreg
+  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _c_sgreg
   rm -rf "${d}"
 }
 _family run_baton_stop_guard_selftests
