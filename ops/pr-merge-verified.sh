@@ -466,7 +466,7 @@ _pmv_member_nonvendor() { # $1=slug $2=members.yaml → rc 0 se o 1º membro cuj
     END { flush(); print out }' <<< "$2")" = "n/a" ]
 }
 # (2026-11-29, insumo do hub dentro da decisão «cada sessão faz o próprio merge») o repo de ORGANIZAÇÃO (outro dono no
-# host) entra quando o membro declara `merge_optin: <branch de integração>` no members.yaml de origin/main (o registro é
+# host) entra quando o membro declara `merge_optin: <branch de integração>@<dono>/<repo>` no members.yaml (o registro é
 # PR de guarda, que pede o refutador; a branch não pode ser main/master/production/prod). Aí o merge vale SÓ nessa base,
 # com CI verde do próprio repo (nem o modo «repo sem CI», nem --ci-inoperante, nem --dispensa: CI fora do ar com o
 # resíduo local como evidência é dispensa, e dispensa é do maestro) e com o registro de cada merge no PR.
@@ -482,7 +482,9 @@ _pmv_main_tip() {
 _pmv_member_optin() { # $1=slug $2=members.yaml → o merge_optin do 1º membro cujo remote casa, ou nada
   awk -v want="$1" '
     function norm(v) { sub(/[[:space:]]+#.*$/, "", v); sub(/[[:space:]]*\(.*$/, "", v); gsub(/["'"'"' ]/, "", v); sub(/^(https?:\/\/)?(www\.)?github\.com\//, "", v); sub(/\.git$/, "", v); sub(/\/+$/, "", v); return tolower(v) }
-    function flush() { if (rem != "" && rem == want && out == "") out = opt; rem = ""; opt = "" }
+    # (3ª passada do refutador, R1) o opt-in AMARRA o repo no próprio valor (`<branch>@<dono>/<repo>`): trocar o remote:
+    # do membro, ou fundir blocos apagando um `- id:`, não leva o opt-in para outro repo
+    function flush() { if (rem != "" && rem == want && out == "") { at = index(opt, "@"); if (at > 1 && tolower(substr(opt, at + 1)) == want) out = substr(opt, 1, at - 1) }; rem = ""; opt = "" }
     /^[[:space:]]*-[[:space:]]+id:/ { flush() }
     /^[[:space:]]+merge_optin:/ { o = $0; sub(/^[[:space:]]+merge_optin:[[:space:]]*/, "", o); sub(/[[:space:]#].*$/, "", o); gsub(/["'"'"']/, "", o); opt = o }
     /^[[:space:]]+remote:/ { v = $0; sub(/^[[:space:]]+remote:[[:space:]]*/, "", v); rem = norm(v) }

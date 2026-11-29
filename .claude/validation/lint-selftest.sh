@@ -28176,7 +28176,7 @@ STUB
   _crs "(cr6) PORTA da família, mesmo com owner_session ⇒ recusa" 1 "PORTA" "${_cr_peca}" "${_pi}" --repo onion-bancada/porta2
   # (op) O OPT-IN DE ORGANIZAÇÃO (insumo do hub, 2026-11-29): repo de outro dono com merge_optin no registro mergeia pela
   #      sessão só na base de integração, com CI verde e registro; sem opt-in, na produção ou com CI vermelho, barra
-  printf '  - id: orgx\n    kind: adopter\n    owner_session: orgx\n    merge_optin: develop\n    remote: github.com/orgx/repo\n' >> "${_mfy}"
+  printf '  - id: orgx\n    kind: adopter\n    owner_session: orgx\n    merge_optin: develop@orgx/repo\n    remote: github.com/orgx/repo\n  - id: orgz\n    kind: adopter\n    owner_session: orgz\n    merge_optin: develop@orgx/repo\n    remote: github.com/orgz/repo\n' >> "${_mfy}"
   git -C "${fc}" add -A; git -C "${fc}" -c user.email=t@t -c user.name=t commit -qm registro-org
   git -C "${fc}" update-ref refs/remotes/origin/main HEAD
   git init -q "${d}/s-org"; git -C "${d}/s-org" remote add origin https://github.com/orgx/repo.git
@@ -28187,6 +28187,10 @@ STUB
   CR_BASE=main _crs "(op3) organização com opt-in, base main (produção) ⇒ recusa" 1 "vale só na base develop" "${d}/s-org" "${_pi}" --repo orgx/repo
   CR_BASE=develop CR_RED=1 _crs "(op4) organização com opt-in e CI vermelho ⇒ recusa (o resíduo não substitui o CI)" 1 "onion-review-verdict" "${d}/s-org" "${_pi}" --repo orgx/repo
   CR_BASE=develop _crs "(op5) organização com opt-in e --ci-inoperante ⇒ recusa (é dispensa de CI)" 1 "é dispensa de CI" "${d}/s-org" "${_pi}" --repo orgx/repo --ci-inoperante --motivo x
+  git init -q "${d}/s-orgz"; git -C "${d}/s-orgz" remote add origin https://github.com/orgz/repo.git
+  CR_BASE=develop _crs "(op7) o opt-in amarrado a outro repo (remote trocado no registro) ⇒ não vale aqui, recusa pelo dono" 1 "que este repo não declara" "${d}/s-orgz" "${_pi}" --repo orgz/repo
+  CR_BASE=develop _crm "(op7-MUT) sem conferir o repo do valor, o opt-in de orgx valeria em orgz — o amarre é a causa" \
+    's/if (at > 1 \&\& tolower(substr(opt, at + 1)) == want) out = substr(opt, 1, at - 1)/if (at > 1) out = substr(opt, 1, at - 1)/' "${_pi}" 0 "registro do merge de organização" "${d}/s-orgz" --repo orgz/repo
   CR_BASE=develop CR_DEFAULT=develop _crs "(op6) o opt-in aponta a branch padrão do repo (a produção) ⇒ recusa" 1 "a branch padrão do repo" "${d}/s-org" "${_pi}" --repo orgx/repo
   CR_BASE=main _crm "(op3-MUT) sem conferir a base, o PR na produção mergearia — a base é a causa" \
     's/^  \[ -n "\${_BASE_REF}" \] \&\& \[ "\${_BASE_REF}" = "\${_ORG_OPTIN}" \] \\$/  true \\/' "${_pi}" 0 "registro do merge de organização" "${d}/s-org" --repo orgx/repo
