@@ -48,6 +48,19 @@ Várias sessões escrevem no mesmo repo quando valem **as cinco condições**:
 4. **O merge é serializado pelo dono**, ou delegado por ele de forma explícita.
 5. **Fica rastro** de quem pediu, quem escreveu e qual PR.
 
+### 2.1 O grafo no nível 1 (uma pessoa, várias sessões, clones e worktrees)
+
+O grafo e o KG-SSOT são o centro do conhecimento, e por isso têm regra própria:
+
+- **Quem não é dono não escreve direto no nó do `.kg.yaml` do dono.** Ele propõe pela fila de propostas do
+  grafo (`docs/evolution/kg-inbox/`, aplicada pelo `/meta:kg-inbox`), e o dono aplica. A alternativa é
+  ficar com **nós próprios**, com prefixo de id por escritor, que ninguém mais edita.
+- **Projeção gerada** (o `docs/backlog.md`, o `docs/onion/kg-read-index.tsv` e as outras) é sempre
+  **regenerada depois do merge**, pelo gerador dela. Nunca se resolve à mão um conflito nela.
+
+O **nível 2** (pessoas diferentes: identidade, confiança, proveniência, LGPD) está fora desta regra. Ele
+é o card SAC-576 e vai a um Delphi.
+
 ## 3. O que continua proibido
 
 - Escrever em repo alheio **sem o dono saber**.
