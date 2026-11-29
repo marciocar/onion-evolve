@@ -297,7 +297,18 @@ def _adv_git(words, env, detail):
     wp = _ao.path.normpath(where if _ao.path.isabs(where) else _ao.path.join(JCWD, where))
     g = _adv_granted(wp)
     if g:
-        why = _adv_grant_git_refusal(sub, rest, _ADV_GRANTS[g])
+        # (3ª passada do refutador) a config injetada roda código no repositório do dono: `-c core.hooksPath`,
+        # `-c core.fsmonitor`, `GIT_CONFIG_*`, `GIT_EXEC_PATH`, `GIT_SSH_COMMAND`. Na worktree concedida, a única opção
+        # global é `-C <caminho>`, e nenhuma variável GIT_* vale no comando
+        k, glob = 1, ""
+        while k < i:
+            if gw[k] == "-C" and k + 1 < i:
+                k += 2; continue
+            glob = gw[k]; break
+        genv = sorted(x for x in env if str(x).startswith("GIT_"))
+        why = ("a opção global %s não é da concessão (só -C)" % glob.split("=", 1)[0]) if glob else \
+              ("a variável %s não é da concessão" % genv[0]) if genv else \
+              _adv_grant_git_refusal(sub, rest, _ADV_GRANTS[g])
         if why:
             _adv_emit("alheio", g, "git %s na worktree concedida %s: %s (a worktree divide refs e config com o dono; a "
                       "concessão cobre só a escrita da própria branch) — %s" % (sub, g, why, detail))

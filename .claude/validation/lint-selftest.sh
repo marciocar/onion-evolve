@@ -52050,12 +52050,19 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _agc "(g9g) concessão viva: push com --receive-pack → VETO"               2 "${A}" Bash 'git -C @WT@ push --receive-pack=x origin HEAD:feat-wt'
   _agc "(g9h) concessão viva: pull com refspec → VETO"                      2 "${A}" Bash 'git -C @WT@ pull . HEAD:main'
   _agc "(g9i) concessão viva: stash store → VETO"                           2 "${A}" Bash 'git -C @WT@ stash store HEAD'
+  # (g10) a 3ª passada: a config injetada (opção global e variável GIT_*) roda código no repositório do dono
+  _agc "(g10a) concessão viva: -c core.hooksPath antes do commit → VETO"    2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=@WT@/.h commit -am x'
+  _agc "(g10b) concessão viva: -c core.fsmonitor → VETO"                    2 "${A}" Bash "git -C @WT@ -c core.fsmonitor='sh -c x' commit -am x"
+  _agc "(g10c) concessão viva: GIT_CONFIG_COUNT no ambiente → VETO"         2 "${A}" Bash 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git -C @WT@ commit -am x'
+  _agc "(g10d) concessão viva: GIT_SSH_COMMAND no push → VETO"              2 "${A}" Bash 'GIT_SSH_COMMAND=x git -C @WT@ push origin HEAD:feat-wt'
   # a worktree fora da branch concedida: a concessão deixa de valer (o commit cai no veto de sempre)
   git -C "${wt}" checkout -q -b outra-branch 2>/dev/null
   _agc "(g9j) a worktree trocou de branch: a concessão não vale mais → VETO" 2 "${A}" Bash 'git -C @WT@ commit -am x'
   git -C "${wt}" checkout -q feat-wt 2>/dev/null
   _agc "(g9k) de volta à branch concedida: commit → passa"                  0 "${A}" Bash 'git -C @WT@ commit -am x'
   rm -f "${_gf}"
+  _agj "(g10a-MUT) sem recusar a opção global, o -c core.hooksPath passaria — a recusa é a causa" \
+    's/^        why = ("a opção global %s não é da concessão (só -C)" % glob.split("=", 1)\[0\]) if glob else \\$/        why = \\/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ -c core.hooksPath=@WT@/.h commit -am x'
   _agm "(g9j-MUT) sem conferir a branch da worktree, a concessão valeria em outra branch — a branch é a causa" \
     's/^      \[ "\$cur" = "\$b" \] || continue$/      :/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ checkout -q -b outra2 \&\& git -C @WT@ commit -am x'
   git -C "${wt}" checkout -q feat-wt 2>/dev/null
