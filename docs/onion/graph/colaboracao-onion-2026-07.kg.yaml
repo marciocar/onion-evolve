@@ -117,13 +117,13 @@ nodes:
     impact: 5
     confidence: 1.0
     status: confirmed
-    verified_at: "2026-09-01"
-    verified_against: 'kg-freshness Onda 7 (wf_405c7716-7b3, 2026-09-01): 3/3 claims medidas ao vivo. grep -n "IN_I3" docs/onion/graph/colaboracao-onion-2026-07.kg.yaml; sed -n ''73,80p'' docs => Nó IN_I3 (invariant, layer domain, plane PROD, impact 5, confidence 1.0, status confirmed) tem label "I3 — um …'
+    verified_at: "2026-11-29"
+    verified_against: 'decisão do maestro de 2026-11-29 (D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129) para a regra; e, para a entrega sem commit, grep -nE "cp |git add|git commit|git push" .claude/utils/co-evolution/co-relay.sh (o cp é o único transporte, sem git add/commit/push, medido na Onda 7 de 2026-09-01)'
     label: "I3 — um dono por recurso, com escritores orquestrados (desde 2026-11-29, D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129); entrega-sem-commit para quem não foi chamado pelo dono"
     narrative: "Até 2026-11-29 era «um escritor por recurso; sem commit cross-repo». Superado por decisão do maestro (D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129): outra sessão commita e empurra a própria branch no repo quando a sessão dona pede ou aceita, com o merge do dono e rastro. O carteiro (co-relay, co-deliver) segue entregando sem commit, que é o que a proveniência abaixo mede."
     provenance:
       source: ".claude/commands/meta/co-relay.md"
-      locator: "l.25 (\"A sessão do adotante nunca commita/pusha no repo alheio (I3 — um escritor por repo)\") + l.3 (ENTREGA-SEM-COMMIT)"
+      locator: "l.25 (\"A sessão do adotante nunca commita/pusha no repo alheio (I3 — um dono por repo)\") + l.3 (ENTREGA-SEM-COMMIT)"
       method: "reading: doutrina do carteiro upstream no core"
       locality: "repo"
   - id: RU_RELAY_MAESTRO
