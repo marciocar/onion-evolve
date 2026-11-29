@@ -54,8 +54,9 @@
 #    (lib/adopter-scope.sh, onion_adopter_grants). O checkout principal do dono e o próprio arquivo seguem vetados.
 #    A worktree DIVIDE o repositório com o dono (refs, config, outras worktrees, reflog), então no git o allow do
 #    caminho não basta (1ª passada do refutador: `git -C <wt> update-ref refs/heads/main` e `config core.hooksPath`
-#    passavam): na worktree concedida o juiz deixa só a escrita da própria branch (lib/adopter-judge.py,
-#    _ADV_GRANT_GIT_OK) e veta o resto como repo alheio.
+#    passavam): na worktree concedida o juiz deixa só uma LISTA FECHADA de formas de git (lib/adopter-judge.py,
+#    _adv_grant_git_refusal) e veta o resto como repo alheio. A concessão nomeia a branch, e a worktree fora dela (ou
+#    com o .git trocado) deixa de valer (2ª passada: rebase --exec, troca do .git e commit em outra branch passavam).
 #  · Escape = o maestro roda fora da sessão (`!` no prompt). Não há variável de bypass por desenho.
 input=$(cat)
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"
@@ -121,6 +122,11 @@ case "$tool" in
     [ -n "$repos" ] || exit 0
     rr="$(realpath -m -- "$root" 2>/dev/null)"
     case "$p" in "$rr"|"$rr"/*) exit 0 ;; esac          # o próprio projeto: o caminho quente, sem git
+    # o .git da worktree concedida (o arquivo que aponta o repositório) não é da concessão: trocá-lo põe o commit no dono
+    while IFS=$'\t' read -r a _b; do
+      [ -n "$a" ] || continue
+      case "$p" in "$a/.git"|"$a/.git/"*) deny "$a" "${tool} em ${fpath} (o .git da worktree concedida)" ;; esac
+    done < <(onion_adopter_grants "$root" "$repos")
     while IFS= read -r a; do
       [ -n "$a" ] || continue; a="$(realpath -m -- "$a" 2>/dev/null)"
       case "$p" in "$a"|"$a"/*) exit 0 ;; esac

@@ -87,12 +87,15 @@ onion_adopter_repos() {
 # O I3 passou de «um escritor por repo» a «um dono por repo, com escritores orquestrados». O dono de um repo registrado
 # concede a ESTA sessão escrever numa worktree própria do repo dele, com prazo, por uma linha em .claude/owner-grants.tsv
 # NO CHECKOUT PRINCIPAL DELE (o arquivo que o veto proíbe a esta sessão escrever, então a concessão não se forja daqui):
-#   grant	<raiz do escritor>	<worktree concedida>	<vence AAAA-MM-DD>	[<ref: card ou PR>]
+#   grant	<raiz do escritor>	<worktree concedida>	<branch>	<vence AAAA-MM-DD>	[<ref: card ou PR>]
 # Ela vale, e a worktree entra como um `allow`, só quando TODAS valem:
 #   · a raiz do escritor é esta raiz (realpath), e o repo do arquivo é um registrado que não é este projeto;
 #   · a worktree concedida existe, é uma worktree DESTE repo do dono (o mesmo git-common-dir) e NÃO é o checkout principal
 #     dele (condição 3: o escritor nunca escreve no checkout do dono);
-#   · o prazo é uma data AAAA-MM-DD e hoje (UTC) não passou dele.
+#   · a worktree tem o gitdir PRÓPRIO (<common>/worktrees/<nome>: trocar o arquivo .git dela para o do dono invalida) e
+#     está NA branch concedida (trocar de branch invalida: a concessão é de uma branch, não da worktree);
+#   · o prazo é uma data real AAAA-MM-DD, hoje (UTC) não passou dele e ele não vai além de 30 dias.
+# Saída: «<worktree><TAB><branch>», uma por linha (o juiz amarra o push à branch; o allow de caminho usa só a 1ª coluna).
 # O que não casa é ignorado (o veto segue como antes). TETO: conformidade, não fronteira; o dono escreve o arquivo à mão
 # ou pelo commit dele (o rastro da condição 5), e a guarda não confere quem o escreveu.
 ONION_OWNER_GRANTS_REL=".claude/owner-grants.tsv"
@@ -101,7 +104,7 @@ _onion_common() { git -c core.fsmonitor=false -C "$1" rev-parse --path-format=ab
 # onion_adopter_grants <raiz> [repos] — as worktrees concedidas a esta raiz e ainda no prazo, uma por linha. O caminho
 # quente (nenhum arquivo de concessão) não abre processo: o teste do arquivo vem antes de qualquer realpath ou git.
 onion_adopter_grants() {
-  local root rr r g today maxd k w t e _rest rc wc wt main
+  local root rr r g today maxd k w t b e _rest rc wc wt main gd cur
   root="${1:-.}"
   local repos="${2-__ONION_UNSET__}"
   [ "$repos" = __ONION_UNSET__ ] && repos="$(onion_adopter_repos "$root")"
@@ -113,8 +116,9 @@ onion_adopter_grants() {
     [ "$r" = "$rr" ] && continue
     g="${r}/${ONION_OWNER_GRANTS_REL}"
     rc=""; main=""
-    while IFS=$'\t' read -r k w t e _rest || [ -n "$k" ]; do
+    while IFS=$'\t' read -r k w t b e _rest || [ -n "$k" ]; do
       e="${e%$'\r'}"; _rest="${_rest%$'\r'}"
+      [[ "$b" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] && [ "$b" != main ] && [ "$b" != master ] || continue
       [ "$k" = grant ] || continue
       case "$w" in "~/"*) w="${HOME}/${w#"~/"}" ;; esac
       case "$t" in "~/"*) t="${HOME}/${t#"~/"}" ;; esac
@@ -130,7 +134,11 @@ onion_adopter_grants() {
       # o checkout principal REAL do dono é a 1ª worktree do repo, não o caminho registrado (que pode ser uma worktree)
       [ -n "$main" ] || main="$(git -c core.fsmonitor=false -C "$r" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p' | xargs -r realpath -m -- 2>/dev/null)"
       [ -n "$wt" ] && [ "$(realpath -m -- "$wt")" = "$t" ] && [ "$t" != "$r" ] && [ -n "$main" ] && [ "$t" != "$main" ] || continue
-      printf '%s\n' "$t"
+      gd="$(git -c core.fsmonitor=false -C "$t" rev-parse --path-format=absolute --git-dir 2>/dev/null | xargs -r realpath -m -- 2>/dev/null)"
+      case "$gd" in "${rc}/worktrees/"?*) : ;; *) continue ;; esac
+      cur="$(git -c core.fsmonitor=false -C "$t" symbolic-ref -q --short HEAD 2>/dev/null)"
+      [ "$cur" = "$b" ] || continue
+      printf '%s\t%s\n' "$t" "$b"
     done < "$g"
   done <<< "$repos"
 }
@@ -138,6 +146,6 @@ onion_adopter_grants() {
 # onion_adopter_allows <raiz> — os caminhos `allow` do arquivo local e as worktrees concedidas pelo dono (no prazo)
 # (o 2º argumento, opcional, é a lista de repos já calculada pelo chamador: o caminho quente não a refaz)
 onion_adopter_allows() {
-  if [ $# -ge 2 ]; then { _onion_adopter_tsv "${1:-.}" allow; onion_adopter_grants "${1:-.}" "$2"; } | awk 'NF && !seen[$0]++'
-  else { _onion_adopter_tsv "${1:-.}" allow; onion_adopter_grants "${1:-.}"; } | awk 'NF && !seen[$0]++'; fi
+  if [ $# -ge 2 ]; then { _onion_adopter_tsv "${1:-.}" allow; onion_adopter_grants "${1:-.}" "$2" | cut -f1; } | awk 'NF && !seen[$0]++'
+  else { _onion_adopter_tsv "${1:-.}" allow; onion_adopter_grants "${1:-.}" | cut -f1; } | awk 'NF && !seen[$0]++'; fi
 }

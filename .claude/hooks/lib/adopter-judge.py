@@ -34,10 +34,32 @@ _ADV_COMMON = {}
 # as worktrees concedidas pelo dono (D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129): também estão em _ADV_ALLOWS (a escrita de
 # arquivo nelas passa), mas o git nelas mexe no repositório que o dono divide com elas. Ali só passa a escrita da própria
 # branch, e o resto (refs alheias, config, worktrees, reflog, gc, remotes, notes, tag) se julga como repo alheio.
-_ADV_GRANTS = [_ao.path.realpath(p) for p in _ao.environ.get("ONION_ADOPTER_GRANTS", "").split("\n") if p.startswith("/")]
-_ADV_GRANT_GIT_OK = {"commit", "add", "rm", "mv", "restore", "checkout", "switch", "stash", "reset", "merge", "rebase",
-                     "cherry-pick", "revert", "pull", "push", "am", "apply", "clean", "sparse-checkout"}
-_ADV_PROTECTED_BRANCHES = {"main", "master"}
+_ADV_GRANTS = {}
+for _ln in _ao.environ.get("ONION_ADOPTER_GRANTS", "").split("\n"):
+    _gp, _, _gb = _ln.partition("\t")
+    if _gp.startswith("/") and _gb:
+        _ADV_GRANTS[_ao.path.realpath(_gp)] = _gb
+# LISTA FECHADA (2ª passada do refutador: a lista do que é proibido não fecha a classe — `rebase --exec`, troca do .git e
+# commit em outra branch passavam). Por subcomando, as opções permitidas; opção fora da lista recusa. Sem opção que rode
+# comando (exec, receive-pack, strategy de fora) e sem nomear outra branch.
+_ADV_GRANT_GIT_OPTS = {
+    "add": {"-A", "--all", "-u", "--update", "-p", "--patch", "-N", "--intent-to-add", "-v", "--verbose", "-f", "--force", "--"},
+    "rm": {"-r", "--cached", "-f", "--force", "-q", "--quiet", "--"},
+    "mv": {"-f", "-k", "-v", "-n", "--dry-run"},
+    "restore": {"-S", "--staged", "-W", "--worktree", "-s", "--source", "-p", "--patch", "-q", "--"},
+    "commit": {"-m", "--message", "-a", "--all", "--amend", "--no-edit", "-q", "--quiet", "-v", "-s", "--signoff",
+               "-F", "--file", "--allow-empty", "--no-verify", "-n", "--fixup", "--squash", "-S", "--gpg-sign", "--author", "--date"},
+    "reset": {"--soft", "--mixed", "--hard", "--keep", "-q", "--quiet", "--"},
+    "stash": set(),
+    "merge": {"--no-edit", "--ff", "--ff-only", "--no-ff", "--squash", "--abort", "--continue", "-m", "-q", "--no-commit"},
+    "rebase": {"--continue", "--abort", "--skip", "--autostash", "-q", "--onto"},
+    "cherry-pick": {"-x", "--no-commit", "-n", "--continue", "--abort", "--skip", "-m", "--mainline"},
+    "revert": {"--no-edit", "--no-commit", "-n", "--continue", "--abort", "--skip", "-m", "--mainline"},
+    "push": {"-u", "--set-upstream", "--force-with-lease", "-q", "--quiet", "-v", "--verbose", "--dry-run", "-n", "--no-verify"},
+    "checkout": {"--"},
+    "apply": {"--index", "--cached", "-3", "--3way", "-R", "--reverse", "-v", "--check", "--stat"},
+}
+_ADV_GRANT_STASH_OK = {"push", "pop", "apply", "list", "show"}
 
 # subcomandos do git que escrevem no repositório ou na árvore de trabalho dele (o mesmo vocabulário do
 # moat-judge, menos `init`/`clone`, que criam repo novo: o alvo deles é um caminho, julgado como escrita de shell em
@@ -113,6 +135,8 @@ def _adv_foreign(p):
     if not p or p == UNKNOWN or not _ao.path.isabs(p):
         return None
     rp = _ao.path.realpath(p)
+    if _adv_grant_dotgit(rp):
+        return _adv_grant_dotgit(rp)
     for a in _ADV_ALLOWS:
         if rp == a or rp.startswith(a.rstrip("/") + "/"):
             return None
@@ -273,7 +297,7 @@ def _adv_git(words, env, detail):
     wp = _ao.path.normpath(where if _ao.path.isabs(where) else _ao.path.join(JCWD, where))
     g = _adv_granted(wp)
     if g:
-        why = _adv_grant_git_refusal(sub, rest)
+        why = _adv_grant_git_refusal(sub, rest, _ADV_GRANTS[g])
         if why:
             _adv_emit("alheio", g, "git %s na worktree concedida %s: %s (a worktree divide refs e config com o dono; a "
                       "concessão cobre só a escrita da própria branch) — %s" % (sub, g, why, detail))
@@ -294,30 +318,55 @@ def _adv_granted(p):
     return None
 
 
-def _adv_grant_git_refusal(sub, rest):
-    """-> o motivo de recusa do git `sub` na worktree concedida, ou "" quando é escrita da própria branch."""
-    if sub not in _ADV_GRANT_GIT_OK:
-        return "o subcomando não é escrita da própria branch"
-    pos = _adv_positionals(rest)
-    if sub in ("checkout", "switch") and any(a in ("-B", "-C", "--orphan", "--force-create") or a.startswith("--orphan=") for a in rest):
-        return "recria ou força uma branch"
-    if sub in ("checkout", "switch") and "--" not in rest and any(a in _ADV_PROTECTED_BRANCHES for a in pos):
-        return "troca para o ramo de produção do dono"
+def _adv_grant_dotgit(rp):
+    """-> a worktree concedida cujo .git é o caminho `rp` (o arquivo que aponta o repositório não é da concessão)."""
+    for g in _ADV_GRANTS:
+        if rp == g + "/.git" or rp.startswith(g + "/.git/"):
+            return g
+    return None
+
+
+def _adv_grant_git_refusal(sub, rest, branch):
+    """-> o motivo de recusa do git `sub` na worktree concedida (da branch `branch`), ou "" quando a forma está na lista."""
+    allowed = _ADV_GRANT_GIT_OPTS.get(sub)
+    if allowed is None:
+        return "o subcomando não está na lista da concessão"
+    for a in rest:
+        if a == "--":
+            break
+        if not a.startswith("-") or a.split("=", 1)[0] in allowed:
+            continue
+        if not a.startswith("--") and len(a) > 2:   # flags curtas juntas (-am, -mmsg): cada letra até a que leva valor
+            bad = ""
+            for c in a[1:]:
+                if "-" + c not in allowed:
+                    bad = "-" + c; break
+                if c in "mFs":
+                    break
+            if not bad:
+                continue
+            return "a opção %s não está na lista da concessão" % bad
+        return "a opção %s não está na lista da concessão" % a.split("=", 1)[0]
+    pos = _adv_positionals(rest, {"-m", "--message", "-F", "--file", "-s", "--source", "--author", "--date", "--onto",
+                                  "--fixup", "--squash", "--mainline"})
+    norm = lambda x: _ar.sub(r"^(refs/heads/|heads/)", "", x.lstrip("+"))
+    if sub == "stash" and (not rest[:1] or rest[0] not in _ADV_GRANT_STASH_OK):
+        return "o stash só empilha, desempilha e lista" if rest[:1] else ""
+    if sub == "checkout" and "--" not in rest:
+        return "trocar de branch não é da concessão (ela é da branch %s)" % branch
     if sub == "rebase" and len(pos) > 1:
         return "o rebase com branch nomeada reescreve outra branch"
-    if sub == "stash" and rest[:1] in (["clear"], ["drop"]):
-        return "apaga o stash do repositório compartilhado"
     if sub == "push":
-        if any(a in ("--all", "--mirror", "--tags", "--delete", "-d", "--prune", "--follow-tags") or a.startswith("--delete=") for a in rest):
-            return "o push mexe em mais que a própria branch"
-        if pos and (pos[0] == "." or pos[0].startswith(("/", "~", "./", "../", "file://"))):
+        if len(pos) < 2:
+            return "o push nomeia o remoto e a branch (git push <remoto> HEAD:%s)" % branch
+        if pos[0] == "." or pos[0].startswith(("/", "~", "./", "../", "file://")):
             return "o push para caminho local escreve nas refs do dono"
         for spec in pos[1:]:
-            dst = spec.split(":", 1)[-1].lstrip("+")
-            if dst.startswith(":") or spec.startswith(":"):
-                return "o push apaga uma ref"
-            if dst.replace("refs/heads/", "") in _ADV_PROTECTED_BRANCHES or spec.startswith("+"):
-                return "o push mira o ramo de produção ou força"
+            if spec.startswith((":", "+")) or "*" in spec:
+                return "o push apaga, força ou espalha refs"
+            src, _, dst = spec.partition(":")
+            if norm(dst or src) not in (branch,) and not (not dst and src == "HEAD"):
+                return "o push mira %s, e a concessão é da branch %s" % (norm(dst or src), branch)
     return ""
 
 
