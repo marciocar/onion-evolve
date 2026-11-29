@@ -54,6 +54,10 @@
 #                    body-mismatch; signal.body_path/thread, quando presentes, têm de ser claims iguais;
 #                    chave JSON duplicada no envelope ou no payload → duplicate-key; id/direction/kind/
 #                    classification (NÃO assinados) com forma fechada e chave desconhecida no signal → veto
+#   5c. revocation — (2026-11-29) a lista de revogação (a2a-revocation.py check --member from --kid kid), quando o
+#                    receptor declara a2a.revocation: required ou o operador aponta A2A_REVOCATIONS_FILE: revogado →
+#                    revoked:member|kid; lista que não serve (ausente, ilegível, insegura, vencida) →
+#                    revocation-list-unavailable:<motivo> (falha fechada). Contrato: docs/evolution/federation/a2a-revocation-list.md
 #   6. never-live-pull — receptor mode:regulated → apply_mode:propose-only (aceita p/ o gate, nunca pull ao vivo)
 #
 # Invariantes hardcoded no veredito: gated SEMPRE true (sinal verificado ainda pende gate humano);
@@ -395,6 +399,40 @@ fi
 [ -n "${AUD}" ] || veto "jws-missing-aud" "jws"
 [ "${AUD}" = "${RECEIVER}" ] || veto "claim-aud-mismatch" "jws"
 [ -z "${TO}" ] || [ "${TO}" = "${RECEIVER}" ] || veto "signal-to-mismatch" "jws"
+
+# --- Camada 5c: lista de revogação (2026-11-29, D_DEV_BRAIN_REVOCATION_LIST_FORMAT_1129) -------------------
+# Depois da assinatura: o from e o kid já são PROVADOS, e é deles que a lista fala. A lista é de negação por cima
+# do pino (jwks + a2a.keys): o pino entra por PR, a revogação sai na hora, e a ponte e o repassador leem a MESMA
+# lista pelo MESMO leitor (a2a-revocation.py). Vale quando o RECEPTOR declara `a2a: { revocation: required }` no
+# registro (entra por PR, não some por env) ou quando o operador aponta A2A_REVOCATIONS_FILE. Valendo, lista que
+# não serve (ausente, ilegível, insegura, vencida) é VETO: falha fechada. Contrato:
+# docs/evolution/federation/a2a-revocation-list.md.
+REVO_REQ="$(python3 - "${MEMBERS}" "${RECEIVER}" <<'PY'
+import sys, yaml
+try: ms=(yaml.safe_load(open(sys.argv[1], encoding="utf-8")) or {}).get('members') or []
+except Exception: print("unreadable"); sys.exit(0)
+for m in ms:
+    if isinstance(m, dict) and m.get('id')==sys.argv[2]:
+        a = m.get('a2a') if isinstance(m.get('a2a'), dict) else {}
+        r = a.get('revocation')
+        print("required" if r == "required" else ("absent" if r is None else "invalid")); break
+else: print("absent")
+PY
+)"
+case "${REVO_REQ}" in
+  required|absent) ;;
+  *) veto "revocation-policy-unreadable" "revocation" ;;   # valor desconhecido não é «não exigido»
+esac
+if [ "${REVO_REQ}" = "required" ] || [ -n "${A2A_REVOCATIONS_FILE:-}" ]; then
+  REVO_OUT="$(python3 -I "${HERE}/a2a-revocation.py" check --member="${FROM}" --kid="${KID}" 2>/dev/null)"; REVO_RC=$?
+  REVO_WHY="$(printf '%s' "${REVO_OUT}" | jq -r 'if type=="object" and (.reason|type)=="string" then .reason else "" end' 2>/dev/null)"
+  case "${REVO_RC}:${REVO_WHY}" in
+    0:ok) ;;
+    1:member-revoked|1:kid-revoked) veto "revoked:${REVO_WHY%-revoked}" "revocation" ;;
+    3:revocation-list-*) veto "${REVO_WHY/revocation-list-/revocation-list-unavailable:}" "revocation" ;;
+    *) veto "revocation-list-unavailable:no-verdict" "revocation" ;;   # leitor que morre sem veredito: fecha
+  esac
+fi
 
 # --- Camada 5b: o CORPO entra na assinatura (2026-10-14, achado F1 do spike a2a cross-user) ---------
 # Antes: a assinatura cobria só os claims; trocar signal.body depois de assinar devolvia verified:true.

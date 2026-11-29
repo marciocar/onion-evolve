@@ -30,7 +30,9 @@ meta:
   # ═══ TETO anterior: 64 NÓS ═══
   #   1 question + 1 decision(OPEN) + 4 opções + 44 E_OBJECAO (17 confirmadas findings 1-17; 27 open comodismo)
   #   + 1 E_MERCADO + 1 E_LACUNAS + 12 C_SUPERACAO = 64. Nada agregado além do run de 2026-11-14.
-  # ═══ TETO: 69 NÓS (2026-11-27, 2º selo) ═══ +2: o desenho do canal (3 canais × 3 etapas, Delphi
+  # ═══ TETO: 70 NÓS (2026-11-29) ═══ +1: o formato da lista de revogação (item 1 do MVP do canal dev↔brain),
+  #   antecipado de 01/12 para 29/11 sob a batuta dourada do maestro.
+  # ═══ TETO anterior: 69 NÓS (2026-11-27, 2º selo) ═══ +2: o desenho do canal (3 canais × 3 etapas, Delphi
   #   dev-brain-3x3-1127, depois da pesquisa dev-brain-channel-design-2026-11) e a ordem na fila da messaging.
   # ═══ TETO anterior: 67 NÓS (2026-11-27) ═══ +3 decisões do maestro seladas pelo /meta:decide sobre o canal
   #   sessão↔sessão entre o Claude Code dos devs do hub e a brain do hub (Delphi dev-to-brain-channel-1127):
@@ -1139,6 +1141,23 @@ nodes:
       locator: "pergunta com opções de 2026-11-27: «Qual a ordem na fila da messaging: a ida e volta mínima antes ou depois dos 2 itens do WAHA?»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-11-27"
       locality: "pessoa"
+  - id: D_DEV_BRAIN_REVOCATION_LIST_FORMAT_1129
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-11-29"
+    verified_against: "a2a-revocation-bench.py 65/65; a2a-revocation-mutants.sh 25/25 mortos; run_a2a_revocation_selftests 16/16 (a camada 5c do a2a-verify.sh com 3 mutantes), rodados na worktree do PR em 2026-11-29"
+    label: "O item 1 do MVP do canal dev↔brain é uma lista de NEGAÇÃO no modelo da CRL (RFC 5280: sequence, this_update, next_update, motivo por entrada), em /srv/onion-a2a/revocations.json, escrita só pelo core e lida pelo MESMO leitor (a2a-revocation.py check) na ponte, no gate do core (camada 5c) e no repassador; lista ausente, ilegível, insegura ou vencida recusa (falha fechada)."
+    narrative: "Decidido pelo core em 29/11 sob a batuta dourada do maestro («aprovação total para todos sem mim, amanhã eu reviso»); a revisão do maestro é posterior. Descartado o JWKS sem a chave revogada: o JWKS do core é pinado por PR e sem prazo, então não revoga no mesmo ato nem fecha em falha. A lista vale por cima do pino (jwks + a2a.keys): o pino entra por PR, a revogação sai na hora. O gate a exige quando o receptor declara a2a.revocation: required (por PR) ou o operador aponta A2A_REVOCATIONS_FILE. O desligamento no Logto chega pelo webhook User.SuspensionStatus.Updated ao vigia, que chama o revoke com o logto_sub (fio ainda SIMULADO). Integridade pela posse do arquivo nesta etapa; lista assinada (JWS do emissor, molde Token Status List) fica para a etapa 3, quando um leitor morar em outra máquina. Contrato: docs/evolution/federation/a2a-revocation-list.md."
+    x_destination: guard
+    provenance:
+      source: "core (sessão onion-evolve, colega de time da batuta dourada)"
+      locator: "docs/evolution/federation/a2a-revocation-list.md · .claude/utils/federation-transport/a2a-revocation.py"
+      method: "design + bancada executada (leitor, escritor e camada do gate), com mutantes"
+      locality: "repo"
 edges:
   # SUPPORTS: achados confirmados 1-17 + mercado -> question
   - from: E_OBJECAO_01_CC_TEAMMATES_NATIVE_COORD
@@ -1394,5 +1413,8 @@ edges:
     to: D_A2A_BACKBONE_PRODUCT_2026_11
     edge_type: TRACES_TO
   - from: D_DEV_BRAIN_ROUNDTRIP_BEFORE_WAHA_1127
+    to: D_DEV_BRAIN_CHANNEL_DESIGN_1127
+    edge_type: TRACES_TO
+  - from: D_DEV_BRAIN_REVOCATION_LIST_FORMAT_1129
     to: D_DEV_BRAIN_CHANNEL_DESIGN_1127
     edge_type: TRACES_TO

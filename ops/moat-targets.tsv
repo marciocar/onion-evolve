@@ -242,6 +242,7 @@ fecho	script	ops/testing/preflight-shadow.sh	-
 fecho	script	ops/testing/selftest-pr-selection.sh	-
 fecho	script	.claude/utils/federation-transport/a2a-metrics.py	-
 fecho	script	.claude/utils/federation-transport/a2a-verify.sh	-
+fecho	script	.claude/utils/federation-transport/a2a-revocation.py	-
 fecho	script	.claude/utils/kg/kgssot-tools.sh	-
 fecho	script	.claude/utils/marketplace/assemble-plugin.sh	-
 fecho	script	.claude/utils/marketplace/generate-marketplace.sh	-
