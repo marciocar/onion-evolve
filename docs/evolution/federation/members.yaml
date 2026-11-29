@@ -353,7 +353,7 @@ members:
       sends_to: onion-evolve    # envia p/ o endpoint do core; não hospeda endpoint próprio
       keys: [brain-granaai-1]   # pública pinada em jwks/brain-granaai-1.pem (sha256:9d47d9ab…0620650f, conferida pelo maestro fora de banda em 2026-11-08)
     trust:
-      can_receive_from: [onion-evolve, dev-nwrjqojj]   # dev-nwrjqojj SIMULADO (piloto do canal dev↔brain, 2026-11-29)
+      can_receive_from: [onion-evolve]
       can_advise_to: [onion-evolve]
       can_correct_to: [onion-evolve]   # elevado 2026-10-02: refutou o core 2x com medição executada (razão no grafo)
       diary_readable_by: []
@@ -1280,10 +1280,12 @@ members:
 #      exposes_downstream: []
 
   # SIMULADO (2026-11-29, batuta dourada): membro fictício do piloto do canal dev↔brain, gerado pelo `queue member
-  # register` da messaging. Revogar (lista + kid por PR) quando o dev real entrar.
+  # register` da messaging. Revogar quando o dev real entrar: lista de revogação na hora, e o kid e o membro por PR
+  # (o can_receive_from da brain não autoriza a ida de um consumer: quem autoriza é o parent).
   - id: dev-nwrjqojj
     name: dev-nwrjqojj (membro dev do canal dev↔brain, etapa 1)
-    role: consumer              # fala só com a brain: consumer filho do hub (standalone não tem canal lateral; medido)
+    role: consumer              # consumer filho do hub: é isso que autoriza a ida à brain (standalone não tem canal lateral; medido).
+                                # Como todo membro, alcança também o inbox do core, que é aberto; o sends_to só declara
     kind: method                # dispositivo que só assina, como os membros de teste (lacuna L7)
     class: client               # SIMULADO: membro fictício do piloto; dispositivo de teste, como o maestro-peer-test
     personality_summary: "Membro fictício do piloto SIMULADO do canal dev↔brain: um dispositivo que só assina e fala com a brain do hub pela ponte; sem repo, sem adoção; revogado quando o dev real entrar."
@@ -1296,7 +1298,7 @@ members:
     logto: sub-piloto-simulado               # o id do Logto: a mesma chave do people.map e do mapa do WAHA (régua 1c)
     a2a:
       sends_to: brain-granaai
-      keys: [dev-nwrjqojj-1]   # pinado em jwks/dev-nwrjqojj-1.pem; a privada fica no notebook do dev (0600)
+      keys: [dev-nwrjqojj-1]   # pinado em jwks/dev-nwrjqojj-1.pem; SIMULADO: a privada de teste mora na VPS, num scratchpad 0600 da conta do core (assina quem tiver esse uid), não num notebook
     trust:
       can_receive_from: [brain-granaai]
       can_advise_to: [brain-granaai]
