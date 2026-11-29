@@ -124,7 +124,7 @@ case "$tool" in
     case "$p" in "$rr"|"$rr"/*) exit 0 ;; esac          # o próprio projeto: o caminho quente, sem git
     # o .git da worktree concedida (o arquivo que aponta o repositório) não é da concessão: trocá-lo põe o commit no dono;
     # e, com concessão viva, a config global do git e o perfil do shell também não (entram no git da worktree)
-    _gr="$(onion_adopter_grants "$root" "$repos")"
+    _gr="$(onion_adopter_grants "$root" "$repos")"; allows_w="$( { _onion_adopter_tsv "$root" allow; cut -f1 <<< "$_gr"; } | awk 'NF && !seen[$0]++')"
     while IFS=$'\t' read -r a _b; do
       [ -n "$a" ] || continue
       case "$p" in "$a/.git"|"$a/.git/"*) deny "$a" "${tool} em ${fpath} (o .git da worktree concedida)" ;; esac
@@ -137,7 +137,7 @@ case "$tool" in
     while IFS= read -r a; do
       [ -n "$a" ] || continue; a="$(realpath -m -- "$a" 2>/dev/null)"
       case "$p" in "$a"|"$a"/*) exit 0 ;; esac
-    done < <(onion_adopter_allows "$root" "$repos")
+    done <<< "$allows_w"
     c="$(_common "$p")"; [ -n "$c" ] || exit 0
     [ "$c" = "$(_common "$rr")" ] && exit 0               # worktree deste projeto fora da raiz
     while IFS= read -r r; do
@@ -157,8 +157,8 @@ esac
 # `--git-dir`/`GIT_DIR`, ou cita o arquivo da lista. Fora disso o juiz não teria o que ver.
 flat=$(printf '%s' "$cmd" | tr -d "\"'\\\\")
 rr="$(realpath -m -- "$root" 2>/dev/null)"
-allows="$(onion_adopter_allows "$root" "$repos")"
 grants="$(onion_adopter_grants "$root" "$repos")"   # as worktrees concedidas pelo dono: no git, só a escrita da própria branch
+allows="$( { _onion_adopter_tsv "$root" allow; cut -f1 <<< "$grants"; } | awk 'NF && !seen[$0]++')"
 # o próprio projeto (o registro o lista) e os `allow` não entram no sinal: o nome do próprio repo está em todo comando
 # um awk só: a 1ª redação abria um grep por repo registrado (28 nesta máquina) e custava ~60 ms a mais por comando
 signal=$(RR="$rr" ROOT="$root" ALLOWS="$allows" awk '
@@ -177,6 +177,15 @@ fi
 [ "$hit" = 0 ] && grep -qE '(^|[^[:alnum:]_-])(rm|rmdir|mv|unlink)([^[:alnum:]_-]).*\.claude/?([[:space:];&|)]|$)' <<< "$flat" && hit=1
 # com concessão viva, a config global do git e o perfil do shell também vão ao juiz (4ª passada do refutador)
 [ "$hit" = 0 ] && [ -n "$grants" ] && grep -qE '(\.gitconfig|\.config/git|/etc/gitconfig|\.bashrc|\.bash_profile|\.bash_login|\.profile|\.zshrc|\.zshenv|\.zprofile|\.bash_aliases)([^[:alnum:]_]|$)|config[[:space:]]+(--global|--system)' <<< "$flat" && hit=1
+# a worktree concedida (caminho e nome) também vai ao juiz: sem isto, a lista fechada só valia quando o caminho trazia
+# por acaso o nome do repo do dono (revisão de código do pre-pr, bloqueante 1)
+if [ "$hit" = 0 ] && [ -n "$grants" ]; then
+  while IFS=$'\t' read -r _gw _gb; do
+    [ -n "$_gw" ] || continue
+    grep -qF -- "$_gw" <<< "$flat" && { hit=1; break; }
+    _gn="${_gw##*/}"; [ "${#_gn}" -ge 4 ] && grep -qF -- "$_gn" <<< "$flat" && { hit=1; break; }
+  done <<< "$grants"
+fi
 [ "$hit" = 0 ] && exit 0
 write_verb='(^|[^[:alnum:]_-])(git|rm|rmdir|touch|mkdir|truncate|chmod|chown|chgrp|unlink|shred|tee|cp|mv|install|rsync|scp|ln|sed|dd|eval|xargs)([^[:alnum:]_-]|$)|>'
 

@@ -52032,7 +52032,7 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
     [ "${got}" = 0 ] && record_pass "adopter-guard: $1" || record_fail "adopter-guard: $1" "o mutante também vetou (rc=${got})"
   }
   _agj "(g7b-MUT) sem a restrição do git na worktree concedida, o update-ref da main do dono passaria — a restrição é a causa" \
-    's/^        why = _adv_grant_git_refusal(sub, rest, _ADV_GRANTS\[g\])$/        why = ""/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false update-ref refs/heads/main HEAD'
+    's/^              _adv_grant_git_refusal(sub, rest, _ADV_GRANTS\[g\])$/              ""/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false update-ref refs/heads/main HEAD'
   _agm "(g8-MUT) sem o teste do git-common-dir, o core concederia a worktree de outro repo — o common-dir é a causa" \
     's/wc="\$(_onion_common "\$t")"; \[ -n "\$rc" \] \&\& \[ "\$wc" = "\$rc" \] || continue/:/' "$(printf 'grant\t%s\t%s\tfeat-o\t%s' "${r}" "${sb}/outro-wt" "${_amanha}")" "git -C ${sb}/outro-wt -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x"
   _agm "(g5b-MUT) sem conferir a data no calendário, 2026-13-45 valeria — o date é a causa" \
@@ -52050,6 +52050,8 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _agc "(g9g) concessão viva: push com --receive-pack → VETO"               2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push --receive-pack=x origin HEAD:feat-wt'
   _agc "(g9h) concessão viva: pull com refspec → VETO"                      2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false pull . HEAD:main'
   _agc "(g9i) concessão viva: stash store → VETO"                           2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false stash store HEAD'
+  _agc "(g9l) concessão viva: stash push -m → passa"                        0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false stash push -m wip'
+  _agc "(g9m) concessão viva: git add . && commit → passa (o ponto não é source)" 0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false add . && git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -m x'
   # (g10) a 3ª passada: a config injetada (opção global e variável GIT_*) roda código no repositório do dono
   _agc "(g10a) concessão viva: -c core.hooksPath antes do commit → VETO"    2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.hooksPath=@WT@/.h commit -am x'
   _agc "(g10b) concessão viva: -c core.fsmonitor → VETO"                    2 "${A}" Bash "git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.fsmonitor='sh -c x' commit -am x"
@@ -52080,16 +52082,23 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _agj "(g12a-MUT) sem exigir o par, o commit com os hooks do dono ligados passaria — a exigência é a causa" \
     's/^        if not glob and safe != _ADV_GRANT_SAFE_C:$/        if False:/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ commit -am x'
   # a worktree fora da branch concedida: a concessão deixa de valer (o commit cai no veto de sempre)
+  printf 'grant\t%s\t%s\tfeat-wt\t%s\n' "${r}" "${wt}" "${_amanha}" > "${_gf}"
   git -C "${wt}" checkout -q -b outra-branch 2>/dev/null
-  _agc "(g9j) a worktree trocou de branch: a concessão não vale mais → VETO" 2 "${A}" Bash 'git -C @WT@ commit -am x'
+  _agc "(g9j) a worktree trocou de branch: a concessão não vale mais → VETO" 2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   git -C "${wt}" checkout -q feat-wt 2>/dev/null
-  _agc "(g9k) de volta à branch concedida: commit → passa"                  0 "${A}" Bash 'git -C @WT@ commit -am x'
+  _agc "(g9k) de volta à branch concedida: commit → passa"                  0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   rm -f "${_gf}"
-  _agj "(g10a-MUT) sem recusar a opção global, o -c core.hooksPath passaria — a recusa é a causa" \
-    's/^        why = ("a opção global %s não é da concessão (só -C)" % glob.split("=", 1)\[0\]) if glob else \\$/        why = \\/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ -c core.hooksPath=@WT@/.h commit -am x'
+  git -C "${wt}" checkout -q -b outra2 2>/dev/null
   _agm "(g9j-MUT) sem conferir a branch da worktree, a concessão valeria em outra branch — a branch é a causa" \
-    's/^      \[ "\$cur" = "\$b" \] || continue$/      :/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ checkout -q -b outra2 \&\& git -C @WT@ commit -am x'
+    's/^      \[ "\$cur" = "\$b" \] || continue$/      :/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   git -C "${wt}" checkout -q feat-wt 2>/dev/null
+  # (g13) o caminho da worktree que NÃO cita o nome do repo do dono também vai ao juiz (pre-pr, bloqueante 1)
+  git -C "${core}" worktree add -q -b feat-z "${sb}/zz-alpha" 2>/dev/null
+  printf 'grant\t%s\t%s\tfeat-z\t%s\n' "${r}" "${sb}/zz-alpha" "${_amanha}" > "${_gf}"
+  _agc "(g13a) worktree sem o nome do dono: update-ref → VETO"              2 "${A}" Bash "git -C ${sb}/zz-alpha -c x.y=1 update-ref refs/heads/main HEAD"
+  _agc "(g13b) worktree sem o nome do dono: cd e commit sem o par → VETO"  2 "${A}" Bash "cd ${sb}/zz-alpha && git commit -m x"
+  _agc "(g13c) worktree sem o nome do dono: a forma certa → passa"         0 "${A}" Bash "git -C ${sb}/zz-alpha -c core.hooksPath=/dev/null -c core.fsmonitor=false commit --allow-empty -m x"
+  rm -f "${_gf}"
   HOME="${sb}" _agc "(h12) \$HOME/<core> (HOME do hook = a bancada) → VETO" 2 "${A}" Bash 'git -C $HOME/core commit -m x' 
   # (i) a passada do refutador INDEPENDENTE (ca37a5ee2): --tags, as grafias que o cabeçalho prometia, o pai do carimbo
   git -C "${r}" checkout -q main
