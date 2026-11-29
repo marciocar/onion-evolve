@@ -353,7 +353,7 @@ members:
       sends_to: onion-evolve    # envia p/ o endpoint do core; não hospeda endpoint próprio
       keys: [brain-granaai-1]   # pública pinada em jwks/brain-granaai-1.pem (sha256:9d47d9ab…0620650f, conferida pelo maestro fora de banda em 2026-11-08)
     trust:
-      can_receive_from: [onion-evolve]
+      can_receive_from: [onion-evolve, dev-nwrjqojj]   # dev-nwrjqojj SIMULADO (piloto do canal dev↔brain, 2026-11-29)
       can_advise_to: [onion-evolve]
       can_correct_to: [onion-evolve]   # elevado 2026-10-02: refutou o core 2x com medição executada (razão no grafo)
       diary_readable_by: []
@@ -1278,3 +1278,29 @@ members:
 #      diary_readable_by: [onion-evolve]
 #      diary_classifications_shared: [public, collective]
 #      exposes_downstream: []
+
+  # SIMULADO (2026-11-29, batuta dourada): membro fictício do piloto do canal dev↔brain, gerado pelo `queue member
+  # register` da messaging. Revogar (lista + kid por PR) quando o dev real entrar.
+  - id: dev-nwrjqojj
+    name: dev-nwrjqojj (membro dev do canal dev↔brain, etapa 1)
+    role: consumer              # fala só com a brain: consumer filho do hub (standalone não tem canal lateral; medido)
+    kind: method                # dispositivo que só assina, como os membros de teste (lacuna L7)
+    class: client               # SIMULADO: membro fictício do piloto; dispositivo de teste, como o maestro-peer-test
+    personality_summary: "Membro fictício do piloto SIMULADO do canal dev↔brain: um dispositivo que só assina e fala com a brain do hub pela ponte; sem repo, sem adoção; revogado quando o dev real entrar."
+    specializations: [a2a-spike]
+    personality_last_sync: 2026-11-29
+    parent: brain-granaai
+    onion_version: n/a
+    mode: greenfield
+    adopted_at: 2026-11-29
+    logto: sub-piloto-simulado               # o id do Logto: a mesma chave do people.map e do mapa do WAHA (régua 1c)
+    a2a:
+      sends_to: brain-granaai
+      keys: [dev-nwrjqojj-1]   # pinado em jwks/dev-nwrjqojj-1.pem; a privada fica no notebook do dev (0600)
+    trust:
+      can_receive_from: [brain-granaai]
+      can_advise_to: [brain-granaai]
+      can_correct_to: []
+      diary_readable_by: []
+      diary_classifications_shared: []
+      exposes_downstream: []
