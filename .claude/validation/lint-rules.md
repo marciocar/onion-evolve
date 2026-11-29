@@ -31,7 +31,7 @@ São as regras que o gate mecânico do Onion aplica a **todo repo da rede**: o m
 lint roda no core e em cada adotante. **HARD** bloqueia o merge; **SOFT** avisa, mas não
 bloqueia o CI.
 
-**114 regras** no total — **100 HARD**, **55 SOFT**.
+**115 regras** no total — **101 HARD**, **55 SOFT**.
 
 ## Frontmatter & conformidade de artefato
 
@@ -125,6 +125,7 @@ Toda superfície DERIVADA fica em sincronia com a fonte única — contagens, ma
 | 96 | Diretiva de contexto INJETADO não corta listagem em silêncio | HARD | a projeção que o harness injeta é lida pela sessão COMO SE FOSSE o conjunto — não há |
 | 108 | Pin do grafo de adoção concorda com o carimbo | HARD + SOFT | o grafo que o warm-up manda ler PRIMEIRO mentir sobre a versão do Onion instalada |
 | 110 | Índice da KB conta o que o disco tem | HARD + SOFT | o índice de docs/knowledge-base declarar uma contagem e listar outra, com arquivos fora dele |
+| 123 | Núcleo de princípios é projeção do grafo, teto 15 | HARD | o núcleo sempre carregado (.claude/rules/core-principles.md, sem paths:) editado à mão, divergente do grafo |
 
 ## KG & proveniência
 

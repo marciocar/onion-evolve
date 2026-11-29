@@ -662,7 +662,13 @@ _CORE_ONLY_ADOPTION_EXCLUDES=(':(exclude).claude/skills/onion-publish'
                               ':(exclude).claude/rules/publish-lens.md'
                               ':(exclude).claude/commands/common/prompts/publish-doctrine.md'
                               ':(exclude).claude/validation/claude-md-size-ceiling.txt'
-                              ':(exclude).claude/utils/kg/kg-migrate-v3.py')
+                              ':(exclude).claude/utils/kg/kg-migrate-v3.py'
+                              ':(exclude).claude/rules/core-principles.md'
+                              ':(exclude).claude/validation/core-principles-project.sh'
+                              ':(exclude).claude/validation/memory-mechanism-check.sh')
+# 2026-11-29 (SAC-597): o núcleo sempre carregado é projeção de um grafo DO CORE (docs/onion/graph/, que não viaja), e
+# três das 15 linhas falam do core (batuta, ecossistema, card único). Fica core-only até o maestro decidir se viaja;
+# o projetor e o checador saem junto, porque sem o grafo um julgaria órfão e o outro não teria o que ler.
 # 2026-10-20 (D_U1_MIGRADOR_NO_KG_SSOT): o kg-migrate-v3.py é o migrador do corpus DO CORE (routing TSV, planilhas
 # julgadas, METHOD_CLASSES fixo no código) e viajava para todo adotante, onde nenhum corpus tem aquela forma. Um
 # hub migrou o próprio corpus ao contrato v4 à mão sem achá-lo (sinal de 2026-10-20). O migrador de adotante nasce
