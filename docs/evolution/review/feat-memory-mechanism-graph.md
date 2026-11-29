@@ -48,6 +48,13 @@ nota: "Refutador pediu mudanças (1 bloqueante, 6 reais, 4 nits). Curei 10. O bl
 | 10 | nit | Ramos sem bancada. | **Curado em parte.** Entraram casos para a projeção órfã, o diretório atual, o `x_core_order` repetido, o label com quebra de linha e o `--if-changed`. **Teto declarado:** o ramo «a guarda NÃO RODOU» e uma batida real do pulso ficam sem caso. O pulso custa ~15 s de censo e o `gh`. |
 | 11 | nit | Semântica do checador. | **Curado:** evento refutado ou superado não conta. **Declarado, não é defeito:** o evento no mesmo dia da cura conta como curado, e o mecanismo parcial de um princípio pode ser confirmed, porque a lacuna fica na question. Os dois estão no cabeçalho do checador. |
 
+## Depois da passada
+
+- A kg-ssot fechou o ajuste do piloto. O `verified_at` da métrica sobe a cada medida, e o `kg_validate --due` nativo a
+  cobra: medido com `--due 2026-12-30`, saem as 4 métricas. O checador ganhou `metric-verified-at-mismatch`, que confere
+  o `verified_at` contra a evidence mais nova, com um caso de bancada e um mutante. Esse delta é aditivo e não passou
+  pelo refutador.
+
 ## Verificação
 
 - O radar (`kg-radar --integrity --schema`) e o `kg-contract-check` dão rc 0 no grafo.

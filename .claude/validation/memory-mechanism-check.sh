@@ -13,6 +13,10 @@
 #   metric-without-recent-measure nó com reverify_every (duração ISO 8601, o campo do contrato: P7D, P2W, P1M) cuja
 #                                 medida mais nova (evidence TRACES_TO ele, não superada por SUPERSEDES, pelo valid_from)
 #                                 é mais velha que a cadência, ou que não tem medida; cadência ilegível também é achado.
+#   metric-verified-at-mismatch   o `verified_at` da métrica não é a data da evidence mais nova (ou falta). É ele que o
+#                                 `kg_validate --due` e o `kg_query --due` nativos leem: a cada medida nova, a evidence
+#                                 entra com SUPERSEDES da anterior (a série) e o verified_at da métrica sobe para a data
+#                                 dela (o vencimento). Este achado confere que as duas coisas andaram juntas.
 #   recurrence-without-cure       claim com 3 ou mais `event SUPPORTS` e sem cura que valha: artifact confirmed ou done,
 #                                 CONSTRAINS o claim, com valid_from, e NENHUM evento depois dele. Só a cura que fecha a
 #                                 classe inteira é confirmed (a parcial fica open e sai citada como parcial); evento depois
@@ -105,6 +109,9 @@ for nid, n in nodes.items():
     last = max(ds) if ds else None
     if last is None or last + datetime.timedelta(days=cad) < today:
         found.append(("metric-without-recent-measure", f"{nid}\tultima={last or 'nenhuma'}\tcadencia={cad}d"))
+    va = str(n.get("verified_at") or "")[:10]
+    if last is not None and va != str(last):
+        found.append(("metric-verified-at-mismatch", f"{nid}\tverified_at={va or 'ausente'}\tevidencia_mais_nova={last}"))
 # 3. recorrência com 3+ ocorrências sem cura que valha
 for nid, n in nodes.items():
     if n.get("node_type") != "claim" or n.get("status") in DEAD: continue
@@ -128,7 +135,7 @@ for nid, n in nodes.items():
 if summary:
     from collections import Counter
     c = Counter(k for k, _ in found)
-    parts = ", ".join(f"{c[k]} {k}" for k in ("principle-without-mechanism", "metric-without-recent-measure", "recurrence-without-cure") if c[k])
+    parts = ", ".join(f"{c[k]} {k}" for k in ("principle-without-mechanism", "metric-without-recent-measure", "metric-verified-at-mismatch", "recurrence-without-cure") if c[k])
     src = ", ".join(os.path.relpath(os.path.abspath(p), root) for p in paths)
     line = f"memory-mechanism-check: {len(found)} achado(s)" + (f" ({parts})" if parts else "") + f" · {src} · detalhe: bash .claude/validation/memory-mechanism-check.sh"
     if ifch:
