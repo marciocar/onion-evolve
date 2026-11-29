@@ -52068,6 +52068,9 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   git -C "${core}" config core.hooksPath .githooks
   _agc "(g12a) concessão viva: commit SEM desligar os hooks → VETO"          2 "${A}" Bash 'git -C @WT@ commit -am x'
   _agc "(g12b) concessão viva: commit com hooks e fsmonitor desligados → passa" 0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(g12d) concessão viva: EDITOR= no prefixo → VETO"                   2 "${A}" Bash 'EDITOR=@WT@/e.sh git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit --allow-empty'
+  _agc "(g12e) concessão viva: PATH= no prefixo do push → VETO"             2 "${A}" Bash 'PATH=@WT@/bin:/usr/bin git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push origin HEAD:feat-wt'
+  _agc "(g12f) concessão viva: X=1 dentro da mensagem do commit → passa"    0 "${A}" Bash "git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am 'troca X=1'"
   _agc "(g12c) concessão viva: só um do par → VETO"                         2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null commit -am x'
   git -C "${core}" config --unset core.hooksPath
   rm -f "${_gf}"

@@ -66,8 +66,12 @@ _ADV_GRANT_SAFE_C = {"core.hooksPath=/dev/null", "core.fsmonitor=false"}
 # (ONION_ADOPTER_CMD) e, com git na worktree concedida, qualquer uma dessas formas recusa. E a config GLOBAL do git e o
 # perfil do shell (que entram em toda chamada seguinte) não se escrevem enquanto há concessão viva.
 _ADV_CMD = _ao.environ.get("ONION_ADOPTER_CMD", "")
-_ADV_ENV_RE = _ar.compile(r"(^|[\s;&|(`$])(export|declare|typeset|source|set\s+-[a-zA-Z]*a|env)(\s|$)|(^|[\s;&|(`])\.\s+\S"
-                          r"|(^|[\s;&|(`])(HOME|XDG_[A-Z_]+|GIT_[A-Z0-9_]+|BASH_ENV|ENV|ZDOTDIR)=")
+# (7ª passada) lista FECHADA de variáveis: qualquer atribuição no comando, salvo LC_ALL, LANG e TZ, recusa (EDITOR, VISUAL,
+# PATH, LD_PRELOAD, SSH_ASKPASS e afins punham código do escritor no git)
+_ADV_ENV_OK = {"LC_ALL", "LANG", "TZ"}
+# a atribuição de PREFIXO (`X=1 git …`) chega no `env` do tokenizador; a solta (`X=1; git …`) só chega ao git exportada, e
+# export/declare/set -a/source/env estão aqui. Texto citado (a mensagem do commit) não conta.
+_ADV_ENV_RE = _ar.compile(r"(^|[\s;&|(`$])(export|declare|typeset|source|set\s+-[a-zA-Z]*a|env|alias)(\s|$)|(^|[\s;&|(`])\.\s+\S")
 _ADV_HOME = _ao.path.realpath(_ao.path.expanduser("~"))
 _ADV_PROFILE = {_ao.path.join(_ADV_HOME, f) for f in (".gitconfig", ".bashrc", ".bash_profile", ".bash_login", ".profile",
                                                        ".zshrc", ".zshenv", ".zprofile", ".bash_aliases")} | {"/etc/gitconfig"}
@@ -331,11 +335,10 @@ def _adv_git(words, env, detail):
             glob = gw[k] if gw[k] != "-c" else "-c " + (gw[k + 1] if k + 1 < i else ""); break
         if not glob and safe != _ADV_GRANT_SAFE_C:
             glob = "(falta %s)" % " ".join("-c " + x for x in sorted(_ADV_GRANT_SAFE_C - safe))
-        genv = sorted(x for x in env if str(x).startswith("GIT_") or str(x) in ("HOME", "BASH_ENV", "ENV", "ZDOTDIR")
-                      or str(x).startswith("XDG_"))
+        genv = sorted(x for x in env if str(x) not in _ADV_ENV_OK)
         why = ("a opção global %s não é da concessão (a forma é git -C <wt> -c core.hooksPath=/dev/null -c core.fsmonitor=false <sub>)" % glob) if glob else \
               ("a variável %s não é da concessão" % genv[0]) if genv else \
-              ("o comando mexe no ambiente (export, declare, source, env ou atribuição a GIT_*, HOME, XDG_*)"
+              ("o comando mexe no ambiente (export, declare, source, env, alias ou atribuição de variável fora de LC_ALL, LANG e TZ)"
                if _ADV_ENV_RE.search(_ADV_CMD) else "") or \
               _adv_grant_git_refusal(sub, rest, _ADV_GRANTS[g])
         if why:
