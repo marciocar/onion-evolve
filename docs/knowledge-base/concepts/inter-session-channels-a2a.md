@@ -24,8 +24,8 @@ related:
 
 **Siglas, na primeira vez:** A2A (*Agent-to-Agent*, o protocolo aberto de troca de mensagens entre
 agentes), MCP (*Model Context Protocol*, o protocolo que liga ferramentas a um agente), PID (o número do
-processo no sistema operacional), I3 (o invariante "um escritor por repo": nenhuma sessão commita no
-repositório de outra), MOAT (a fronteira de ações que só o maestro executa).
+processo no sistema operacional), I3 (o invariante "um dono por repo": nenhuma sessão commita no
+repositório de outra sem o dono pedir ou aceitar; ver [one-owner-orchestrated-writers.md](one-owner-orchestrated-writers.md)), MOAT (a fronteira de ações que só o maestro executa).
 
 ## 1. Qual canal eu uso? (o quadro de decisão)
 

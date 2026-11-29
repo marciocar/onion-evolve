@@ -64,7 +64,8 @@ esse custo; quando não pagam, o rebaixamento é a resposta certa, não a vergon
 - **A arquitetura do core segue do core**, pelo perfil de interconexão (`D_INTERCONNECT_PROFILE_A_V1_1110`,
   `D_INTERCONNECT_EXEC_ORDER_1110`). A doutrina diz em que estado a peça está e por qual gatilho ela anda;
   a forma do contrato entre as peças é do perfil.
-- **O invariante I3** (o core nunca commita em repo alheio) vale antes e depois. Adotar uma peça é tirar do
+- **O invariante I3** (um dono por repo, com escritores orquestrados desde 2026-11-29: o core só escreve no repo
+  da peça chamado pela sessão dona, na própria branch) vale antes e depois. Adotar uma peça é tirar do
   core a escrita que hoje ele faz nela.
 
 ## 🔗 Referências

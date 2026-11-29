@@ -57,8 +57,11 @@ lote. Membro regulado continua `propose-only`. Três regras da 2ª passada de re
 - **A revogação alcança a fila.** A chave revogada derruba a reverificação; o convite revogado depois do
   recebimento é conferido com `--invites`, e sem ele o doc declara `nao-medido`.
 
-### 5. I3: cada repo tem um escritor
-O core nunca commita no repo do membro, e o membro nunca commita no do core. A pública do membro chega
+### 5. I3: cada repo tem um dono
+Desde 2026-11-29 o I3 é «um dono por repo, com escritores orquestrados»
+([KB](../../../docs/knowledge-base/concepts/one-owner-orchestrated-writers.md)): outra sessão só escreve no repo
+quando o dono pede ou aceita, na própria branch e worktree, com o merge do dono. Pela federação, nada disso
+muda: o core não commita no repo do membro por conta própria, e o membro não commita no do core. A pública do membro chega
 ao core pelo carteiro upstream (`/meta:co-relay`, entrega sem commit no inbox) ou pelo canal combinado; o
 pino é commit do core, no core. O pacote de entrada que o core prepara é entregue, não instalado.
 
