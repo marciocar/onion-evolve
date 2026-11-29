@@ -1404,6 +1404,7 @@ nodes:
       Nasce do selo D_PY315_YAML_LEITOR_PURO_ATE_604_1027: até lá, no 3.15, o leitor YAML é o puro. O conserto já está mergeado no upstream (o PR 971 do yaml/pyyaml, de 2026-10-07, gera os wheels cp315 no CI) e não foi publicado; nenhum mantenedor deu data.
       Gatilho, medido pela API JSON do PyPI: `curl -fsS https://pypi.org/pypi/PyYAML/json` lista um release acima de 6.0.3 com um arquivo cujo nome tem `cp315`. Quando isso acontecer: (1) o kg-ssot sobe o pino com hash no tools/requirements.txt dele e o core adota a tag pelo vendor; (2) o CI do core passa a provar a libyaml também no 3.15 (hoje só o piso 3.12 a prova); (3) o maestro roda o apply de cada serviço de novo, porque o venv é endereçado pelo hash do requirements.txt e o drop-in aponta o novo.
       Fecha quando o pino novo estiver na origin/main do core e o verify dos dois serviços mostrar a libyaml presente.
+      2026-11-29: o passo (1) chegou. O PyPI publicou o 6.0.4 em 2026-11-20T23:34:39Z com wheels cp315 (medido pela API JSON do PyPI), e a kg-ssot 4.57.0 traz `PyYAML==6.0.4` com hash no tools/requirements.txt; o core adota a tag no PR chore/kg-ssot-4.57.0. Seguem abertos o (2) e o (3), mais dois comentários que ficaram falsos e são GUARDA (o TETO do passo Python no .github/workflows/onion-validate.yml e o PYYAML_FORCE_LIBYAML=0 do ops/migrate-python-service.sh), por isso num PR de guarda próprio.
     trace: "vendor/kg-ssot/tools/requirements.txt"
   - id: D_PY315_SERVICOS_VENV_DEDICADO_1027
     node_type: decision
