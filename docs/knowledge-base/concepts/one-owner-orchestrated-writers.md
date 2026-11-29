@@ -107,7 +107,7 @@ A sessão dona escreve, no **checkout principal** do repo dela, o arquivo `.clau
 linha por concessão (separada por TAB):
 
 ```
-grant	<raiz do escritor>	<worktree concedida>	<vence AAAA-MM-DD>	<ref: card ou PR>
+grant	<raiz do escritor>	<worktree concedida>	<branch>	<vence AAAA-MM-DD>	<ref: card ou PR>
 ```
 
 A guarda do escritor (`pretooluse-adopter-guard.sh`) lê o arquivo de cada repo registrado e trata a
@@ -116,16 +116,21 @@ worktree como um `allow` só quando **todas** valem:
 - a raiz do escritor é a do projeto que está escrevendo;
 - a worktree existe, é worktree **do repo do dono** (o mesmo git-common-dir) e **não** é o checkout
   principal dele (condição 3);
+- a worktree tem o gitdir **próprio** (`<common>/worktrees/<nome>`) e está **na branch concedida**, que não
+  é `main` nem `master`: trocar o `.git` dela ou trocar de branch faz a concessão deixar de valer;
 - o prazo tem a forma `AAAA-MM-DD` e hoje (UTC) não passou dele.
 
 Mais duas: o prazo é uma data real e vai no máximo a 30 dias de hoje (sem teto, `9999-12-31` virava
 allow eterno), e a linha editada no Windows (CRLF) vale.
 
 **A worktree divide o repositório com o dono**: refs, config, as outras worktrees e o reflog. Por isso,
-no git, o caminho concedido não basta. Na worktree concedida só passa a **escrita da própria branch**
-(commit, add, restore, checkout, stash, reset, merge, rebase, push da branch para o remoto). Vetam, como
-repo alheio: `update-ref`, `branch`, `tag`, `notes`, `config`, `worktree`, `reflog`, `gc`, `remote`, o
-`push` para a main, com `--mirror`/`--all`/`--delete`, para caminho local (`push .`) e o `checkout -B`.
+no git, o caminho concedido não basta. Na worktree concedida vale uma **lista fechada** de formas: add,
+rm, mv, restore, commit, reset, stash (push, pop, apply, list, show), merge, rebase sem branch nomeada,
+cherry-pick, revert, apply, `checkout -- <arquivos>` e `push <remoto> HEAD:<a branch concedida>`, cada uma só
+com as opções da lista. Opção fora da lista recusa, e é assim que `rebase --exec`, `push --receive-pack` e
+afins ficam de fora. Todo o resto (update-ref, branch, tag, notes, config, worktree, reflog, gc, remote,
+pull, o push para outra branch ou para caminho local) se julga como repo alheio, e o `.git` da worktree
+segue vetado.
 Sem essa restrição (1ª passada do refutador), o escritor reescrevia a main do dono e, por
 `config core.hooksPath`, rodava código no checkout dele.
 
