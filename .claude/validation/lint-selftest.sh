@@ -28317,7 +28317,10 @@ GITF
     _crs "(ex2) PR na guarda de segredo, com refutador APPROVED ⇒ recusa e pede a palavra" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
   local _jx='[{"filename":"ops/pr-merge-verified.sh","status":"modified","patch":"@@ -1 +1 @@\n-_DISPENSAVEIS=(onion-review-verdict)\n+_DISPENSAVEIS=(onion-review-verdict selftest)"},{"filename":"docs/evolution/review/feat-x.md","status":"added","patch":""}]'
   CR_JSON="${_jx}" CR_FILES="ops/pr-merge-verified.sh docs/evolution/review/feat-x.md" \
-    _crs "(ex3) PR que amplia a dispensa de CI no merge verificado ⇒ recusa e pede a palavra" 1 "a dispensa de CI" "${fc}" "${_pi}"
+    _crs "(ex3) PR que amplia a dispensa de CI no merge verificado ⇒ recusa (o script inteiro pede a palavra)" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
+  local _jv='[{"filename":"docs/evolution/federation/members.yaml","status":"modified"},{"filename":"docs/evolution/review/feat-x.md","status":"added","patch":""}]'
+  CR_JSON="${_jv}" CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \
+    _crs "(ex3b) registro com patch omitido pela API ⇒ pede a palavra (fail-closed)" 1 "patch ilegível ou omitido" "${fc}" "${_pi}"
   local _jy='[{"filename":"ops/pr-merge-verified.sh","status":"modified","patch":"@@ -1 +1 @@\n-# comentário velho\n+# comentário novo"},{"filename":"docs/evolution/review/feat-x.md","status":"added","patch":""}]'
   CR_JSON="${_jy}" CR_FILES="ops/pr-merge-verified.sh docs/evolution/review/feat-x.md" \
     _crs "(ex4) PR que muda o merge verificado longe da dispensa ⇒ também pede a palavra (a lista é conservadora)" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
@@ -28349,11 +28352,13 @@ GITF
   CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" CR_RESIDUE="${_cr_nf}" \
     _crmm "(m1g-MUT) com NO_FINDINGS na lista da catraca, o «sem achados» passaria" \
     's/^_RATCHET_OK_VERDICTS="APPROVED FIXED REJECTED_AND_FIXED"$/_RATCHET_OK_VERDICTS="APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS"/' "${_pi}" 0 "catraca julgada" "${fc}"
-  CR_FILES=".claude/hooks/pretooluse-moat-gate.sh docs/evolution/review/feat-x.md" CR_RESIDUE="${_cr_nf}" \
-    _crs "(m1c2) o hook do MOAT com NO_FINDINGS ⇒ recusa (o hook é catraca)" 1 "APROVADO ou CURADO" "${fc}" "${_pi}"
-  CR_FILES=".claude/hooks/pretooluse-moat-gate.sh docs/evolution/review/feat-x.md" CR_RESIDUE="${_cr_nf}" \
-    _crm "(m1c2-MUT) com a lista sem o hook e o juiz, o PR que tira o veto passaria com «sem achados»" \
-    's/|\\.claude\/hooks\/pretooluse-moat-gate\\.sh|\\.claude\/hooks\/lib\/moat-judge\\.py|\\.claude\/hooks\/lib\/invocation-lines\\.sh|\\.claude\/settings(\\.local)?\\.json//' "${_pi}" 0 "PR de GUARDA pela sessão" "${fc}"
+  CR_FILES=".claude/hooks/pretooluse-moat-gate.sh docs/evolution/review/feat-x.md" \
+    _crs "(m1c2) o hook do MOAT (o veto do --maestro e da --dispensa) ⇒ pede a palavra" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
+  CR_FILES="ops/moat-targets.tsv docs/evolution/review/feat-x.md" \
+    _crs "(m1c3) a tabela de alvos do MOAT ⇒ pede a palavra" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
+  CR_FILES=".claude/hooks/pretooluse-moat-gate.sh docs/evolution/review/feat-x.md" \
+    _crmm "(m1c2-MUT) sem o hook do MOAT na exceção, o PR que o neutraliza passaria só com o refutador — a lista é a causa" \
+    's/|\\.claude\/hooks\/pretooluse-moat-gate\\.sh|ops\/moat-targets\\.tsv)\$/)$/' "${_pi}" 0 "catraca julgada" "${fc}"
   CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \
     _crmm "(m1-rec-MUT) sem a chamada do registro, o merge sai sem registro" \
     's/^\[ "\${OT_LIVE}" -eq 1 \] || _autonomous_guard_record "\${JUDGED_HEAD}"$/:/' "${_pi}" 0 "catraca julgada" "${fc}"
