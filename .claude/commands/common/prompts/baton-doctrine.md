@@ -157,7 +157,9 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
   nome e da pasta ou declarado em `owners.tsv`; o que não casa fica sem sessão, dito. Nada disso vale para outra máquina.
 - **O pulso oferta, mas não despacha, e só grava com flag.** A fase 2 (2026-11-21) lista a oferta (card pronto de dono
   declarado, vaga de agente) e grava o TSV de pulsos só com `--record`; o único estado que ele grava sozinho é o cache
-  curto do backlog, fora do repo. Viajar às portas é a fase 3.
+  curto do backlog, fora do repo. Viajar às portas é a fase 3. Desde 2026-11-29 (SAC-584), oferta com vaga livre e
+  carga abaixo do RESUME sai como linha `DESPACHAR:` no topo da batida: o pulso **exige** a ação e a sessão despacha. O
+  pulso não despacha por ela.
 - **Não despacha.** O censo lista e diz quem age; mandar trabalho de uma sessão a outra é o degrau 3
   (`D_SO_MECANISMO_EM_DEGRAUS`), e o rascunho da próxima fila é o degrau 2, com gatilho próprio
   (`Q_SO_GATILHO_DE_CONSTRUCAO`).

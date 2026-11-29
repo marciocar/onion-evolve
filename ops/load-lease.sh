@@ -10,8 +10,9 @@
 #
 # Uso:
 #   bash ops/load-lease.sh check              rc 0 livre · rc 3 ocupado (load ≥ HIGH) · rc 2 não mediu
-#   bash ops/load-lease.sh wait [--max S]     rc 0 liberou · rc 4 teto estourado (diz o load) · rc 2 não mediu
-#   bash ops/load-lease.sh run [--max S] -- <cmd…>
+#   bash ops/load-lease.sh wait [--max S] [--priority P1|P2|P3]
+#                                             rc 0 liberou · rc 4 teto estourado (diz o load) · rc 2 não mediu
+#   bash ops/load-lease.sh run [--max S] [--priority P1|P2|P3] -- <cmd…>
 #                                             espera a carga E uma das N vagas de PASSO PESADO (flock; N
 #                                             derivado da carga, ver load_lease_acquire) e roda <cmd> segurando a vaga; rc = o do <cmd>, ou 4 se o teto estourou
 #                                             (pela carga ou pela vaga), sem rodar o <cmd>
@@ -43,8 +44,33 @@
 #   · DESLIGADO e DITO: ONION_LOAD_LEASE=off (escape declarado), o runner do CI (GITHUB_ACTIONS=true: um
 #     job por runner, a fila é do GitHub) e a plataforma sem /proc/loadavg passam direto, com uma linha
 #     dizendo por quê. Fonte que existe e não se lê = rc 2 (falha fechada).
+#   · CLASSE DO PEDIDO (SAC-584, 2026-11-29): --priority P1|P2|P3 ou ONION_LOAD_PRIORITY (a flag vence); sem classe,
+#     P3. Classe inválida = rc 2. P1 = batuta dourada ou frente selada que destrava outra sessão · P2 = PR que destrava
+#     outra sessão · P3 = rotina. Ver «FILA POR CLASSE» abaixo.
 #   · Fontes trocáveis para a bancada: ONION_LOAD_SOURCE (loadavg), ONION_LOAD_PSI_DIR, ONION_LOAD_MEMINFO,
 #     ONION_LOAD_LEASE_DIR (diretório da vaga).
+
+# ── FILA POR CLASSE (SAC-584, medido na noite de 2026-11-29) ───────────────────────────────────────────────
+# A carga ficou entre 12 e 25 a noite toda e a vaga ia a quem sondava primeiro: o PR P1 que destravava a messaging
+# (o da revogação) morreu 3 vezes esperando vaga, igual a um lint P3. Dar «P1» por mensagem não mudava nada, porque o
+# lease não repartia a vaga entre quem espera. Agora:
+#   · quem espera deixa um BILHETE (queue.<pid>: classe, pid, início do processo, hora) no diretório da vaga. Sob a
+#     trava de admissão, quem tem classe mais BAIXA cede enquanto houver bilhete VIVO de classe mais alta. Bilhete de
+#     dono morto, de pid reusado ou mais velho que ONION_LOAD_ORPHAN_MAX é apagado (não trava a fila para sempre).
+#   · VAGA RESERVADA AO P1: com a carga entre RESUME e HIGH, o P1 entra sem esperar cair abaixo de RESUME e conta
+#     uma vaga a mais que as N derivadas da carga (N+1 em toda carga abaixo de HIGH, nunca acima de ONION_LOAD_SLOTS_MAX).
+#   · o bilhete entra só DEPOIS de o dono passar a régua da própria classe, e sai enquanto ele volta a esperar a carga:
+#     quem ainda não pode entrar não trava quem já pode. Sai também no TERM/INT do `run` (trap) e, se ficou para trás,
+#     pela poda: dono morto, pid reusado ou bilhete mais velho que o teto de espera gravado nele. Com load ≥ HIGH (ou psi na régua) NINGUÉM entra, nem o P1:
+#     a régua do maestro segue teto duro.
+#   · a mesma classe disputa como antes (quem sonda primeiro): o defeito medido foi ENTRE classes.
+LL_PRIO_FLAG=""
+_ll_prio() {  # → LL_PRIO (1|2|3) · rc 2 se a classe declarada não é P1, P2 nem P3
+  local v="${LL_PRIO_FLAG:-${ONION_LOAD_PRIORITY:-P3}}"
+  case "${v}" in P1|p1) LL_PRIO=1 ;; P2|p2) LL_PRIO=2 ;; P3|p3) LL_PRIO=3 ;;
+    *) echo "load-lease: classe '${v}' inválida (--priority ou ONION_LOAD_PRIORITY: P1, P2 ou P3)" >&2; return 2 ;; esac
+  return 0
+}
 
 _ll_root() { local d; d="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"; printf '%s' "${d}"; }
 _LL_DIR_SELF="$(_ll_root)"
@@ -143,23 +169,26 @@ load_lease_wait() {
   _ll_load_settings || return 2
   local max="${1:-${LL_MAX}}"
   case "${max}" in ''|*[!0-9]*) echo "load-lease: teto '${max}' não é inteiro de segundos" >&2; return 2 ;; esac
+  _ll_prio || return 2
   _ll_bypass && return 0
-  local l t0=${SECONDS} el last=0
+  # a retomada do P1 é HIGH, não RESUME: é a vaga reservada «mesmo com a carga entre 12 e 15» (SAC-584)
+  local l t0=${SECONDS} el last=0 res="${LL_RESUME}"
+  [ "${LL_PRIO}" = 1 ] && res="${LL_HIGH}"
   l="$(_ll_load1)" || return 2
   if _ll_lt "${l}" "${LL_HIGH}" && ! _ll_psi_busy; then
     echo "load-lease: liberou — load ${l} < ${LL_HIGH} na chegada (psi cpu $(_ll_psi)%)" >&2; return 0
   fi
-  echo "load-lease: ⏳ ocupado (load ${l}, régua ${LL_HIGH}${LL_PSI_HIGH:+; psi ${LL_PSI_HIGH}}) — espero cair abaixo de ${LL_RESUME} (teto ${max}s, sondagem ${LL_POLL}s; psi cpu $(_ll_psi)%)" >&2
+  echo "load-lease: ⏳ ocupado (load ${l}, régua ${LL_HIGH}${LL_PSI_HIGH:+; psi ${LL_PSI_HIGH}}) — espero cair abaixo de ${res}$([ "${LL_PRIO}" = 1 ] && printf ' (P1: a vaga reservada)') (teto ${max}s, sondagem ${LL_POLL}s; psi cpu $(_ll_psi)%)" >&2
   while :; do
     el=$(( SECONDS - t0 ))
     if [ "${el}" -ge "${max}" ]; then
-      echo "load-lease: TETO ESTOURADO com load ${l} após ${el}s (régua: abaixo de ${LL_RESUME}; psi cpu $(_ll_psi)%) — o trabalho pesado NÃO foi liberado" >&2
+      echo "load-lease: TETO ESTOURADO com load ${l} após ${el}s (régua: abaixo de ${res}; psi cpu $(_ll_psi)%) — o trabalho pesado NÃO foi liberado" >&2
       return 4
     fi
     sleep "$(( LL_POLL < max - el ? LL_POLL : (max - el > 0 ? max - el : 1) ))"
     l="$(_ll_load1)" || return 2
-    if _ll_lt "${l}" "${LL_RESUME}" && ! _ll_psi_busy; then
-      echo "load-lease: liberou — load ${l} < ${LL_RESUME} após $(( SECONDS - t0 ))s de espera (psi cpu $(_ll_psi)%)" >&2; return 0
+    if _ll_lt "${l}" "${res}" && ! _ll_psi_busy; then
+      echo "load-lease: liberou — load ${l} < ${res} após $(( SECONDS - t0 ))s de espera (psi cpu $(_ll_psi)%)" >&2; return 0
     fi
     el=$(( SECONDS - t0 ))
     if [ $(( el - last )) -ge 300 ]; then last=${el}; echo "load-lease: ⏳ ainda load ${l} após ${el}s (teto ${max}s)" >&2; fi
@@ -271,11 +300,70 @@ _ll_slot_stale() {
   fi
   return 1
 }
+# ── bilhetes da fila por classe (SAC-584) ──
+LL_TICKET=""
+_ll_ticket_put() {  # $1 = dir · grava queue.<pid> com a classe
+  LL_TICKET="$1/queue.$$"
+  printf 'classe P%s · pid %s · início %s · pidns %s · teto %s · desde %s · %s\n' "${LL_PRIO}" "$$" "$(_ll_mystart)" "$(_ll_pidns)" \
+    "${2:-${LL_MAX}}" "$(date -u +%FT%TZ)" "${ONION_LOAD_LEASE_WHO:-${0##*/}}" > "${LL_TICKET}" 2>/dev/null || LL_TICKET=""
+}
+_ll_ticket_drop() { [ -n "${LL_TICKET}" ] && rm -f "${LL_TICKET}" 2>/dev/null; LL_TICKET=""; return 0; }
+# _ll_ticket_live <arquivo> → rc 0 = o dono vive (conta na fila) · rc 1 = morto/reusado/velho (e o bilhete é apagado)
+_ll_ticket_live() {
+  local f="$1" rec pid st0 ns0 nsme cur t teto
+  rec="$(cat "${f}" 2>/dev/null)" || return 1
+  pid="$(LC_ALL=C sed -n 's/.* pid \([0-9][0-9]*\) .*/\1/p' <<< "${rec}")"
+  st0="$(LC_ALL=C sed -n 's/.* início \([0-9][0-9]*\) .*/\1/p' <<< "${rec}")"
+  ns0="$(LC_ALL=C sed -n 's/.* pidns \([0-9][0-9]*\) .*/\1/p' <<< "${rec}")"
+  teto="$(LC_ALL=C sed -n 's/.* teto \([0-9][0-9]*\) .*/\1/p' <<< "${rec}")"
+  t="$(stat -c %Y "${f}" 2>/dev/null)" || return 1
+  # mais velho que o PRÓPRIO teto de espera do dono (gravado no bilhete; sem ele, ONION_LOAD_ORPHAN_MAX): quem esperava já
+  # desistiu ou morreu sem limpar (TERM, OOM, outro namespace de PID). Sai da fila (achado do refutador isolado, 29/11)
+  if [ $(( $(date -u +%s) - t )) -ge $(( ${teto:-${LL_ORPHAN_MAX}} + 60 )) ]; then rm -f "${f}" 2>/dev/null; return 1; fi
+  [ -n "${pid}" ] || { rm -f "${f}" 2>/dev/null; return 1; }
+  [ -d "$(_ll_proc)" ] || return 0
+  nsme="$(_ll_pidns)"
+  [ -n "${ns0}" ] && [ -n "${nsme}" ] && [ "${ns0}" != "${nsme}" ] && return 0   # outro namespace: na dúvida, conta
+  if ! cur="$(_ll_pstat "${pid}")"; then rm -f "${f}" 2>/dev/null; return 1; fi
+  if [ -n "${st0}" ] && [ "${st0}" != "${cur#* }" ]; then rm -f "${f}" 2>/dev/null; return 1; fi
+  return 0
+}
+# _ll_outranked <dir> → rc 0 (e quem, no stdout) = há bilhete vivo de classe MAIS ALTA que a minha
+_ll_outranked() {
+  local f c
+  for f in "$1"/queue.*; do
+    [ -e "${f}" ] || continue
+    [ "${f}" = "${LL_TICKET}" ] && continue
+    c="$(LC_ALL=C sed -n '1s/^classe P\([123]\) .*/\1/p' "${f}" 2>/dev/null)"
+    [ -n "${c}" ] || continue
+    [ "${c}" -lt "${LL_PRIO}" ] || continue
+    _ll_ticket_live "${f}" || continue
+    printf 'P%s (%s)' "${c}" "${f##*/}"; return 0
+  done
+  return 1
+}
+_ll_queue_line() {  # a fila de espera numa linha (status, mensagens)
+  local f out=""
+  for f in "$1"/queue.*; do
+    [ -e "${f}" ] || continue
+    _ll_ticket_live "${f}" || continue
+    out="${out:+${out} | }$(cut -d'·' -f1-2 "${f}" 2>/dev/null | tr -s ' ')"
+  done
+  printf '%s' "${out:-ninguém esperando}"
+}
+
 # load_lease_acquire [teto] → rc 0 com a vaga em LL_FD (exporta ONION_LOAD_LEASE_HELD) · 4 teto · 2 erro
 # Só serve SOURÇADO: a vaga vive enquanto o shell que a pegou viver (é fd, não arquivo).
 load_lease_acquire() {
+  local _rc
+  _ll_acquire_body "$@"; _rc=$?
+  _ll_ticket_drop   # o bilhete é da ESPERA: pegou a vaga, estourou o teto ou falhou, sai da fila
+  return "${_rc}"
+}
+_ll_acquire_body() {
   _ll_load_settings || return 2
-  local max="${1:-${LL_MAX}}" t0=${SECONDS} rc d l k i fd afd busy cand ci said=0 left stale why scan stale_said=0
+  _ll_prio || return 2
+  local max="${1:-${LL_MAX}}" t0=${SECONDS} rc d l k i fd afd busy cand ci said=0 left stale why scan stale_said=0 out_by said_prio=0 kp
   case "${max}" in ''|*[!0-9]*) echo "load-lease: teto '${max}' não é inteiro de segundos" >&2; return 2 ;; esac
   _ll_bypass && return 0
   command -v flock >/dev/null 2>&1 || { echo "load-lease: flock ausente (util-linux) — não há vaga para dar" >&2; return 2; }
@@ -285,15 +373,24 @@ load_lease_acquire() {
     echo "load-lease: ${d} é link, não é meu ou aceita escrita de outros — recuso usar como vaga" >&2; return 2
   fi
   load_lease_wait "${max}"; rc=$?; [ "${rc}" = 0 ] || return "${rc}"
+  # o bilhete entra DEPOIS de passar a régua da própria classe: um P2 que ainda espera a carga abaixo de RESUME não pode
+  # travar o P3 que já pode entrar (inversão medida pelo refutador isolado em 29/11: load 13, P2 e P3 rc 4, ninguém rodou)
+  _ll_ticket_put "${d}" "${max}"
   while :; do
     l="$(_ll_load1)" || return 2
     # a carga voltou à régua enquanto eu esperava vaga: nenhum novo entra; volto a esperar a CARGA no teto que resta
     if _ll_ge "${l}" "${LL_HIGH}" || _ll_psi_busy; then
       left=$(( max - (SECONDS - t0) )); [ "${left}" -gt 0 ] || left=0
+      _ll_ticket_drop   # voltou a esperar a CARGA: sai da fila enquanto espera, pelo mesmo motivo de cima
       load_lease_wait "${left}"; rc=$?; [ "${rc}" = 0 ] || return "${rc}"
+      _ll_ticket_put "${d}" "${max}"
       continue
     fi
     k="$(_ll_slots "${l}")"
+    # a vaga reservada ao P1 (SAC-584): N+1 em TODA carga abaixo de HIGH, com teto em ONION_LOAD_SLOTS_MAX. Monotônica: a 1ª
+    # cura (só com load ≥ RESUME) barrava o P1 em load 11 e o admitia em 13 (2ª passada do refutador isolado, 29/11); e o
+    # teto não deixa o P1 furar SLOTS_MAX (com SLOTS_MAX 1, o mutex declarado, não há vaga reservada)
+    kp=""; if [ "${LL_PRIO}" = 1 ] && [ "${k}" -lt "${LL_SLOTS_MAX}" ]; then k=$(( k + 1 )); kp=1; fi
     # CONTA OS DONOS, não o índice (achado da revisão independente de 2026-11-10, REJECTED no a19e127): a 1ª forma
     # tentava só as vagas 0..N−1, e com as vagas 1 a 3 tomadas e N=1 uma 4ª entrava na vaga 0 — 4 passos juntos.
     # Agora, sob a trava de ADMISSÃO (admit.lock: contar e pegar é um ato só), varro TODAS as SLOTS_MAX vagas, conto
@@ -304,6 +401,15 @@ load_lease_acquire() {
     # seguir na conta; varrer só até SLOTS_MAX o deixava invisível e admitia além de N (achado da revisão
     # independente de 2026-11-22, reproduzido). O candidato é a 1ª livre; ele nunca passa de SLOTS_MAX + órfãs, porque
     # com todas as vagas abaixo disso tomadas os donos legítimos já são SLOTS_MAX ≥ N.
+    # classe mais alta esperando: cedo a vez, sem contar vaga (a fila por classe vem antes da vaga)
+    if out_by="$(_ll_outranked "${d}")"; then
+      exec {afd}>&-
+      if [ "$(( SECONDS - t0 ))" -ge "${max}" ]; then
+        echo "load-lease: TETO ESTOURADO cedendo a vez a ${out_by} (sou P${LL_PRIO}) após $(( SECONDS - t0 ))s — NÃO rodei" >&2; return 4
+      fi
+      [ "${said_prio}" = 1 ] || { said_prio=1; echo "load-lease: ⏳ cedo a vez: há pedido de classe mais alta esperando (${out_by}; sou P${LL_PRIO})" >&2; }
+      sleep "$(( LL_POLL < 2 ? LL_POLL : 2 ))"; continue
+    fi
     busy=0; cand=""; ci=""; stale=0; scan=$(( 2 * LL_SLOTS_MAX ))
     for (( i = 0; i < scan; i++ )); do
       exec {fd}>>"${d}/slot.${i}.lock" || { exec {afd}>&-; echo "load-lease: não abri ${d}/slot.${i}.lock" >&2; return 2; }
@@ -320,11 +426,11 @@ load_lease_acquire() {
       LL_FD="${cand}"; LL_LOCK="${d}/slot.${ci}.lock"
       # o holder se grava AINDA SOB a trava de admissão: escrito depois, quem contasse no meio leria o dono anterior
       # (morto) e tiraria da conta uma vaga que acabou de ter dono
-      printf 'pid %s · %s · desde %s · início %s · pai %s · pidns %s\n' "$$" "${ONION_LOAD_LEASE_WHO:-${0##*/}}" "$(date -u +%FT%TZ)" \
-        "$(_ll_mystart)" "${PPID}" "$(_ll_pidns)" > "${d}/slot.${ci}.holder" 2>/dev/null || true
+      printf 'pid %s · %s · desde %s · início %s · pai %s · pidns %s · classe P%s\n' "$$" "${ONION_LOAD_LEASE_WHO:-${0##*/}}" "$(date -u +%FT%TZ)" \
+        "$(_ll_mystart)" "${PPID}" "$(_ll_pidns)" "${LL_PRIO}" > "${d}/slot.${ci}.holder" 2>/dev/null || true
       exec {afd}>&-
       export ONION_LOAD_LEASE_HELD="${LL_LOCK}"
-      echo "load-lease: vaga de passo pesado PEGA ($(( busy + 1 )) de ${k}: N derivado de load ${l}; ${LL_LOCK})" >&2
+      echo "load-lease: vaga de passo pesado PEGA ($(( busy + 1 )) de ${k}: N derivado de load ${l}${kp:+, +1 reservada ao P1}; classe P${LL_PRIO}; ${LL_LOCK})" >&2
       return 0
     fi
     [ -n "${cand}" ] && exec {cand}>&-
@@ -397,6 +503,7 @@ load_lease_status() {
   echo "    · derivada da memória: labs simultâneos ≤ ${labs} (disponível − ${reserve_gb} GB, ${lab_gb} GB cada)"
   local d; d="$(_ll_lockdir)"
   local k; k="$(_ll_slots "${l}" 2>/dev/null || echo '?')"
+  echo "  fila por classe (SAC-584): $(_ll_queue_line "${d}") · sem classe declarada vale P3; P1 retoma abaixo de HIGH e conta N+1 vagas"
   echo "  vagas de passo pesado: ${k} agora (piso((RESUME ${LL_RESUME} − load) / ${LL_SLOT_CPUS}), entre 1 e ${LL_SLOTS_MAX}) · donos: $(_ll_holders "${d}")"
   return 0
 }
@@ -406,7 +513,13 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
   set -u
   cmd="${1:-}"; shift || true
   max=""
-  if [ "${1:-}" = "--max" ]; then max="${2:-}"; shift 2 || { echo "load-lease: --max sem valor" >&2; exit 2; }; fi
+  while :; do
+    case "${1:-}" in
+      --max) max="${2:-}"; shift 2 || { echo "load-lease: --max sem valor" >&2; exit 2; } ;;
+      --priority) [ -n "${2:-}" ] || { echo "load-lease: --priority sem valor" >&2; exit 2; }; LL_PRIO_FLAG="$2"; shift 2 ;;
+      *) break ;;
+    esac
+  done
   case "${cmd}" in
     check) load_lease_check; exit $? ;;
     wait)  load_lease_wait ${max:+"${max}"}; exit $? ;;
@@ -414,12 +527,18 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
     run)
       [ "${1:-}" = "--" ] && shift
       [ "$#" -ge 1 ] || { echo "load-lease: run sem comando (uso: run [--max S] -- <cmd…>)" >&2; exit 2; }
+      trap '_ll_ticket_drop; exit 143' TERM; trap '_ll_ticket_drop; exit 130' INT   # morto na espera não deixa bilhete
       load_lease_acquire ${max:+"${max}"}; rc=$?; [ "${rc}" = 0 ] || exit "${rc}"
-      if [ -n "${LL_FD}" ]; then
-        "$@" {LL_FD}>&-; rc=$?
-      else
-        "$@"; rc=$?
-      fi
+      # pegou a vaga. O comando roda em 2º plano com o stdin HERDADO (0<&0: sem isto o bash não interativo liga o 2º plano
+      # a /dev/null) e o wrapper espera por ele. O TERM/INT que chega ao wrapper é ENCAMINHADO ao filho, e a vaga só
+      # solta depois que ele sai. Medido pelo refutador isolado em 29/11: com o trap do bilhete armado, o TERM esperava o
+      # comando acabar; sem trap nenhum, o wrapper morria e o filho órfão seguia queimando CPU com a vaga já solta.
+      if [ -n "${LL_FD}" ]; then "$@" {LL_FD}>&- 0<&0 & else "$@" 0<&0 & fi
+      _ll_child=$!
+      trap 'kill -TERM "${_ll_child}" 2>/dev/null; wait "${_ll_child}" 2>/dev/null; load_lease_release; exit 143' TERM
+      trap 'kill -INT "${_ll_child}" 2>/dev/null; wait "${_ll_child}" 2>/dev/null; load_lease_release; exit 130' INT
+      wait "${_ll_child}"; rc=$?
+      trap - TERM INT
       load_lease_release
       exit "${rc}" ;;
     *) sed -n '12,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;

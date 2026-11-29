@@ -140,7 +140,23 @@ transcripts. Os subagentes dessas sessões ficam fora por desenho: medi-los exig
 ## Modo `/loop` (o pulso recorrente)
 
 Arme com `/loop /meta:baton --quiet` em **modo dinâmico** (sem intervalo: o modelo marca o próprio ritmo). O padrão de
-mercado é **evento primeiro, batimento de reserva**:
+mercado é **evento primeiro, batimento de reserva**.
+
+**Cada batida roda o medidor de verdade (SAC-584, 2026-11-29).** Na noite de 29/11 o `/loop` disparou a cada ~30 min e a
+sessão trocou o medidor por consultas avulsas de `gh`: o `baton-pulse.sh` nunca rodou, a oferta nem apareceu, e o core
+ficou 5 h ocioso com carga abaixo de 3 e backlog cheio. Palavra do maestro, verbatim: «mais que memoria tem que virar
+maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
+
+1. Todo disparo do `/loop` do `/meta:baton` roda `bash .claude/validation/baton-pulse.sh . --quiet --last-sha <sha>
+   --self "$CLAUDE_CODE_SESSION_ID"`. Consulta avulsa (`gh`, `ls`, leitura de arquivo) não substitui a batida.
+2. Saiu linha `DESPACHAR: <card> …`: a sessão **despacha no mesmo turno** (abre o agente nomeado para o card) ou
+   **registra no card por que não despacha** (`bash .claude/utils/task-manager/tm.sh comment.add <card> "não despacho
+   porque …"`). Calar não é opção.
+3. Quem cobra é o hook de fim de turno `.claude/hooks/stop-baton-dispatch-guard.sh` (hooks.Stop do `settings.json`).
+   Ele barra o turno do `/loop` que não rodou o medidor, e o turno cujo pulso exigiu DESPACHAR sem agente aberto nem
+   registro no card. O pulso grava o que exigiu em `~/.local/state/onion/baton/last-pulse-<sessão>.tsv`, e o hook lê
+   esse carimbo. O mesmo turno barra no máximo 3 vezes (teto anti-laço, dito no stderr). `ONION_BATON_STOP_GUARD=off`
+   desliga, como escape declarado.
 
 - **Gatilho principal é evento:** fim de tarefa de um agente, a campainha (sinal novo), PR mergeado ou com CI vermelho,
   resposta de sessão. Chegou evento, rode o pulso.
@@ -155,6 +171,12 @@ mercado é **evento primeiro, batimento de reserva**:
   sessões que mudaram. Guarde o `sha` da saída para a próxima batida. Isto evita a fadiga de alerta.
 - **Oferta pendente não cala:** enquanto houver `IDLE_WITH_BACKLOG` ou vaga de agente com card pronto, a batida fala
   mesmo com o sha igual, e lista cada oferta (card, dono, sessão).
+- **DESPACHAR é ação exigida (SAC-584, 2026-11-29):** quando há vaga livre (a sessão ociosa dona do card, ou vaga de
+  agente desta sessão), o load de 1 min está abaixo do RESUME da régua do lease (12) e o card é pronto do dono, a oferta
+  sai como `DESPACHAR: <card> …` na **primeira linha** da saída (no `--tsv`, `dispatch`), e a batida não cala enquanto ela
+  existir. A sessão que lê a linha despacha o card (agente nomeado ou a própria sessão) ou diz por que não; ignorar a
+  linha é o defeito medido na noite de 29/11 (5 h ociosa com carga abaixo de 3). O pulso segue nível 0: ele exige, a
+  sessão despacha.
 - **No /loop o pulso também não empurra:** a oferta é informação, e a sessão `PARKED` segue sem mensagem.
 
 ## Estado declarado pelo maestro (lido, nunca escrito por este comando)

@@ -62477,7 +62477,7 @@ run_load_lease_selftests() {
     local w="$1" rc=0 out; shift
     # shellcheck disable=SC2086
     out="$(env -u ONION_LOAD_LEASE_HELD -u GITHUB_ACTIONS -u ONION_LOAD_LEASE -u ONION_LOAD_HIGH -u ONION_LOAD_RESUME \
-      -u ONION_LOAD_PSI_HIGH -u ONION_LOAD_WAIT_MAX -u ONION_LOAD_LEASE_CONF LC_ALL=C ONION_LOAD_SOURCE="${d}/loadavg" \
+      -u ONION_LOAD_PSI_HIGH -u ONION_LOAD_WAIT_MAX -u ONION_LOAD_LEASE_CONF -u ONION_LOAD_PRIORITY LC_ALL=C ONION_LOAD_SOURCE="${d}/loadavg" \
       ONION_LOAD_PSI_DIR="${d}/psi" ONION_LOAD_LEASE_DIR="${d}/vaga" ONION_LOAD_POLL=1 ${LLR_ENV:-} bash "${w}" "$@" 2>&1)" || rc=$?
     printf '%s|%s' "${rc}" "${out}"
   }
@@ -62524,7 +62524,7 @@ if o in s:
     a="$(_llr "$1" wait --max 20)"; wait "${wp}" 2>/dev/null || true; LL_WHY="${a}"
     [ "${a%%|*}" = 0 ] && [[ "${a#*|}" == *"liberou — load 11.00 < 12"* ]]; }
   _llcase "(d) histerese: 16 → 13 não libera; libera só abaixo de 12" \
-    'if _ll_lt "${l}" "${LL_RESUME}" && ! _ll_psi_busy; then' 'if _ll_lt "${l}" "${LL_HIGH}" && ! _ll_psi_busy; then' _c_hyst
+    'if _ll_lt "${l}" "${res}" && ! _ll_psi_busy; then' 'if _ll_lt "${l}" "${LL_HIGH}" && ! _ll_psi_busy; then' _c_hyst
   # (e) vaga disputada: outro dono segura a vaga ⇒ run estoura o teto (rc 4) SEM rodar o comando
   _c_contended() { _llset 3.00; rm -f "${d}/ran"; _llhold || { LL_WHY="o dono de teste não pegou a vaga"; return 1; }
     local a; a="$(LLR_ENV='ONION_LOAD_SLOTS_MAX=1' _llr "$1" run --max 2 -- touch "${d}/ran")"; _llunhold
@@ -62534,7 +62534,7 @@ if o in s:
   # (f) run devolve o rc do comando (e roda com a vaga livre)
   _c_rc() { _llset 3.00; local a; a="$(_llr "$1" run --max 5 -- bash -c 'exit 7')"; LL_WHY="${a}"; [ "${a%%|*}" = 7 ]; }
   _llcase "(f) run livre roda o comando e devolve o rc dele (7)" \
-    '"$@" {LL_FD}>&-; rc=$?' '"$@" {LL_FD}>&-; rc=0' _c_rc
+    'wait "${_ll_child}"; rc=$?' 'wait "${_ll_child}"; rc=0' _c_rc
   # (g) aninhado: o pai segura a vaga e exporta ONION_LOAD_LEASE_HELD ⇒ o filho NÃO disputa (sem deadlock)
   _c_nested() { _llset 20.00; rm -f "${d}/ran"; _llhold || { LL_WHY="o dono de teste não pegou a vaga"; return 1; }
     local a; a="$(LLR_ENV="ONION_LOAD_LEASE_HELD=${d}/vaga/full-bench.lock" _llr "$1" run --max 2 -- touch "${d}/ran")"; _llunhold
@@ -62558,6 +62558,89 @@ if o in s:
     [ "${a%%|*}" = 0 ] && [[ "${a#*|}" == *"sem fonte de carga"* ]] && [ "${b%%|*}" = 2 ]; }
   _llcase "(k) sem /proc/loadavg passa dizendo; fonte com lixo ⇒ rc 2" \
     'if [ ! -e "${ONION_LOAD_SOURCE:-/proc/loadavg}" ]; then echo' 'if false; then echo' _c_nosrc
+  # (p1)-(p6) FILA POR CLASSE (SAC-584, 2026-11-29): o P1 que destravava outra sessão morreu 3 vezes esperando vaga
+  #     igual a um P3. Cada caso contra a cópia limpa e um mutante que tem de reprovar.
+  # (p1) vaga reservada ao P1: load 13 (N=1) com a vaga 0 tomada ⇒ o P3 estoura o teto e o P1 entra (N+1)
+  _c_p1slot() { _llset 13.00; rm -f "${d}/ran1" "${d}/ran3"; LL_HOLD=0 _llhold || { LL_WHY="o dono de teste não pegou a vaga"; return 1; }
+    local a b; a="$(_llr "$1" run --max 2 -- touch "${d}/ran3")"
+    b="$(_llr "$1" run --max 2 --priority P1 -- touch "${d}/ran1")"; _llunhold
+    LL_WHY="P3 ${a} · P1 ${b}"; [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran3" ] && [ "${b%%|*}" = 0 ] && [ -e "${d}/ran1" ] && [[ "${b#*|}" == *"+1 reservada ao P1"* ]]; }
+  _llcase "(p1) vaga reservada ao P1: load 13 com a vaga tomada ⇒ P3 rc 4, P1 entra" \
+    'kp=""; if [ "${LL_PRIO}" = 1 ] && [ "${k}" -lt "${LL_SLOTS_MAX}" ]; then k=$(( k + 1 )); kp=1; fi' 'kp=""' _c_p1slot
+  # (p1b) MONOTÔNICA (2ª passada do refutador isolado, 29/11): em load 11 (abaixo de RESUME, N ainda 1) o P1 também ganha a
+  #     vaga reservada; a 1ª cura só a dava com load ≥ RESUME e barrava o P1 onde a carga era MENOR
+  _c_p1mono() { _llset 11.00; rm -f "${d}/ran1"; LL_HOLD=0 _llhold || { LL_WHY="o dono de teste não pegou a vaga"; return 1; }
+    local b; b="$(_llr "$1" run --max 2 --priority P1 -- touch "${d}/ran1")"; _llunhold
+    LL_WHY="P1 ${b}"; [ "${b%%|*}" = 0 ] && [ -e "${d}/ran1" ]; }
+  _llcase "(p1b) vaga reservada ao P1 também em load 11 (monotônica)" \
+    'if [ "${LL_PRIO}" = 1 ] && [ "${k}" -lt' 'if [ "${LL_PRIO}" = 1 ] && _ll_ge "${l}" "${LL_RESUME}" && [ "${k}" -lt' _c_p1mono
+  # (p1c) o P1 não fura ONION_LOAD_SLOTS_MAX: com SLOTS_MAX 1 (o mutex declarado), load 13 e a vaga tomada ⇒ rc 4
+  _c_p1cap() { _llset 13.00; rm -f "${d}/ran1"; LL_HOLD=0 _llhold || { LL_WHY="o dono de teste não pegou a vaga"; return 1; }
+    local b; b="$(LLR_ENV='ONION_LOAD_SLOTS_MAX=1' _llr "$1" run --max 2 --priority P1 -- touch "${d}/ran1")"; _llunhold
+    LL_WHY="P1 ${b}"; [ "${b%%|*}" = 4 ] && [ ! -e "${d}/ran1" ]; }
+  _llcase "(p1c) com SLOTS_MAX 1 o P1 não ganha vaga extra (não fura o teto)" \
+    '[ "${k}" -lt "${LL_SLOTS_MAX}" ]; then k=$(( k + 1 ))' 'true; then k=$(( k + 1 ))' _c_p1cap
+  # (p8) TERM no `run` que já pegou a vaga: o wrapper morre NA HORA, o sinal é ENCAMINHADO ao filho (que não sobrevive fora
+  #     do lease) e o rc é 143 (2ª e 3ª passadas do refutador isolado, 29/11). Espera a vaga ser pega antes do TERM.
+  _c_p8term() { _llset 3.00; rm -f "${d}/survived" "${d}/p8.rc"; local t0 t1 i
+    ( env -u ONION_LOAD_LEASE_HELD -u GITHUB_ACTIONS -u ONION_LOAD_LEASE -u ONION_LOAD_PRIORITY -u ONION_LOAD_HIGH -u ONION_LOAD_RESUME \
+        -u ONION_LOAD_PSI_HIGH -u ONION_LOAD_WAIT_MAX -u ONION_LOAD_LEASE_CONF -u ONION_LOAD_SLOTS_MAX LC_ALL=C ONION_LOAD_SOURCE="${d}/loadavg" \
+        ONION_LOAD_PSI_DIR="${d}/psi" ONION_LOAD_LEASE_DIR="${d}/vaga" ONION_LOAD_POLL=1 bash "$1" run --max 5 -- sh -c "sleep 3; touch '${d}/survived'" >/dev/null 2>&1 &
+      echo $! > "${d}/p8.pid"; wait $!; echo $? > "${d}/p8.rc" ) &
+    for i in $(seq 1 50); do grep -qs ' · ' "${d}"/vaga/slot.*.holder && break; sleep 0.1; done
+    t0="$(date +%s%N)"; kill -TERM "$(cat "${d}/p8.pid")" 2>/dev/null
+    for i in $(seq 1 60); do [ -s "${d}/p8.rc" ] && break; sleep 0.1; done; t1="$(date +%s%N)"; sleep 3.5
+    LL_WHY="morreu em $(( (t1 - t0) / 1000000 )) ms · rc $(cat "${d}/p8.rc" 2>/dev/null) · filho sobreviveu: $([ -e "${d}/survived" ] && echo sim || echo não)"
+    [ $(( (t1 - t0) / 1000000 )) -lt 2000 ] && [ "$(cat "${d}/p8.rc" 2>/dev/null)" = 143 ] && [ ! -e "${d}/survived" ]; }
+  _llcase "(p8) TERM no run com a vaga: morre na hora, rc 143, e o filho NÃO sobrevive fora do lease" \
+    "trap 'kill -TERM \"\${_ll_child}\" 2>/dev/null; wait \"\${_ll_child}\" 2>/dev/null; load_lease_release; exit 143' TERM" "trap - TERM" _c_p8term
+  _llcase "(p8b) o TERM não espera o comando acabar (o trap encaminha, não só espera)" \
+    "trap 'kill -TERM \"\${_ll_child}\" 2>/dev/null; wait" "trap 'wait \"\${_ll_child}\" 2>/dev/null; wait" _c_p8term
+  # (p7) INVERSÃO (refutador isolado, 29/11): o P2 que ainda espera a carga abaixo de 12 não trava o P3 que já pode entrar
+  _c_p7inv() { _llset 16.00; rm -f "${d}/ran3"; local wp a
+    # o teto do P2 (7 s) passa do fim do teto do P3 (1,5 + 2,5 s): o P3 só entra se o P2 em espera não o travar
+    ( LLR_ENV='ONION_LOAD_PRIORITY=P2' _llr "$1" run --max 7 -- true > "${d}/p2.out" ) & wp=$!
+    sleep 1.5; _llset 13.00
+    a="$(_llr "$1" run --max 2 -- touch "${d}/ran3")"; wait "${wp}" 2>/dev/null || true
+    LL_WHY="P3 ${a} · P2 $(cat "${d}/p2.out" 2>/dev/null | head -c 200)"; [ "${a%%|*}" = 0 ] && [ -e "${d}/ran3" ]; }
+  _llcase "(p7) P2 esperando a carga não trava o P3 que já passou a régua (load 13)" \
+    '  load_lease_wait "${max}"; rc=$?; [ "${rc}" = 0 ] || return "${rc}"
+  # o bilhete entra DEPOIS' '  _ll_ticket_put "${d}" "${max}"
+  load_lease_wait "${max}"; rc=$?; [ "${rc}" = 0 ] || return "${rc}"
+  # o bilhete entra DEPOIS' _c_p7inv
+  # (p2) o P1 retoma abaixo de HIGH: chega a 16, cai a 13 ⇒ o P1 libera em 13 (o P3 só abaixo de 12, caso d)
+  _c_p1res() { _llset 16.00; ( sleep 1.5; _llset 13.00 ) & local wp=$! a
+    a="$(LLR_ENV='ONION_LOAD_PRIORITY=P1' _llr "$1" wait --max 6)"; wait "${wp}" 2>/dev/null || true; LL_WHY="${a}"
+    [ "${a%%|*}" = 0 ] && [[ "${a#*|}" == *"liberou — load 13.00 < 15"* ]]; }
+  _llcase "(p2) P1 por ONION_LOAD_PRIORITY retoma em 13 (abaixo de HIGH), sem esperar 12" \
+    '[ "${LL_PRIO}" = 1 ] && res="${LL_HIGH}"' ':' _c_p1res
+  # (p3) quem tem classe mais baixa cede a vez ao bilhete VIVO de classe mais alta, mesmo com vaga livre
+  _c_p3yield() { _llset 3.00; rm -f "${d}/ran"; mkdir -p "${d}/vaga"; chmod 700 "${d}/vaga"; sleep 20 & local sp=$! a
+    printf 'classe P1 · pid %s · início %s · pidns %s · desde x · bancada\n' "${sp}" "$(awk '{ print $22 }' "/proc/${sp}/stat")" \
+      "$(readlink /proc/self/ns/pid | tr -dc 0-9)" > "${d}/vaga/queue.${sp}"
+    a="$(LLR_ENV='ONION_LOAD_PRIORITY=P2' _llr "$1" run --max 2 -- touch "${d}/ran")"; kill "${sp}" 2>/dev/null; wait "${sp}" 2>/dev/null
+    LL_WHY="${a}"; [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ] && [[ "${a#*|}" == *"cedo a vez"*"P1"* ]]; }
+  _llcase "(p3) P2 cede a vez ao bilhete vivo de um P1, mesmo com vaga livre (rc 4, não roda)" \
+    'if out_by="$(_ll_outranked "${d}")"; then' 'if false; then' _c_p3yield
+  # (p4) bilhete de dono MORTO não trava a fila: é apagado e o P3 entra
+  _c_p4dead() { _llset 3.00; rm -f "${d}/ran"; mkdir -p "${d}/vaga"; chmod 700 "${d}/vaga"; local a
+    printf 'classe P1 · pid 999999999 · início 1 · pidns %s · desde x · morto\n' "$(readlink /proc/self/ns/pid | tr -dc 0-9)" > "${d}/vaga/queue.999999999"
+    a="$(_llr "$1" run --max 3 -- touch "${d}/ran")"; LL_WHY="${a}"
+    [ "${a%%|*}" = 0 ] && [ -e "${d}/ran" ] && [ ! -e "${d}/vaga/queue.999999999" ]; }
+  _llcase "(p4) bilhete P1 de dono morto é apagado e não trava o P3" \
+    'if ! cur="$(_ll_pstat "${pid}")"; then rm -f "${f}" 2>/dev/null; return 1; fi' 'if false; then :; fi' _c_p4dead
+  # (p5) sem classe declarada vale P3: load 13 com a vaga tomada ⇒ rc 4 (não ganha a vaga reservada)
+  _c_p5def() { _llset 13.00; rm -f "${d}/ran"; LL_HOLD=0 _llhold || { LL_WHY="o dono de teste não pegou a vaga"; return 1; }
+    local a; a="$(_llr "$1" run --max 2 -- touch "${d}/ran")"; _llunhold
+    LL_WHY="${a}"; [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ]; }
+  _llcase "(p5) sem classe declarada o pedido vale P3 (não toma a vaga reservada)" \
+    'LL_PRIO_FLAG:-${ONION_LOAD_PRIORITY:-P3}' 'LL_PRIO_FLAG:-${ONION_LOAD_PRIORITY:-P1}' _c_p5def
+  # (p6) classe inválida ⇒ rc 2 e o comando NÃO roda; o bilhete some ao sair (a fila não guarda quem desistiu)
+  _c_p6bad() { _llset 3.00; rm -f "${d}/ran"; local a b; a="$(_llr "$1" run --priority P9 -- touch "${d}/ran")"
+    b="$(_llr "$1" run --max 3 --priority P2 -- true)"; LL_WHY="P9 ${a} · P2 ${b} · fila: $(ls "${d}/vaga" 2>/dev/null | grep -c '^queue\.')"
+    [ "${a%%|*}" = 2 ] && [ ! -e "${d}/ran" ] && [ "${b%%|*}" = 0 ] && ! ls "${d}/vaga" 2>/dev/null | grep -q '^queue\.'; }
+  _llcase "(p6) classe P9 ⇒ rc 2 sem rodar; quem saiu não deixa bilhete" \
+    'inválida (--priority ou ONION_LOAD_PRIORITY: P1, P2 ou P3)" >&2; return 2 ;; esac' 'inválida (--priority ou ONION_LOAD_PRIORITY: P1, P2 ou P3)" >&2; LL_PRIO=3 ;; esac' _c_p6bad
   # (i) LIGAÇÃO: o pre-commit espera antes da faixa de bancada; o pr-finalize antes do pré-voo; o lab sem o 16
   local hook="${REPO_ROOT}/.githooks/pre-commit" fin="${REPO_ROOT}/ops/pr-finalize.sh"
   local lab="${REPO_ROOT}/docs/evolution/research/exit2-coupling-against-2026-11/data/mods-managed/lab/run_all.sh" ri rm_
@@ -62698,9 +62781,9 @@ if o in s:
   _llcase "(x2) dono vivo, com pai vivo, há 5 h CONTA: só o órfão tem teto de idade" \
     '  return 1
 }
-# load_lease_acquire [teto]' '  return 0
+# ── bilhetes da fila por classe (SAC-584) ──' '  return 0
 }
-# load_lease_acquire [teto]' _c_olegit
+# ── bilhetes da fila por classe (SAC-584) ──' _c_olegit
   _c_oempty() { rm -rf "${d}/proc"; _llset 3.00; _llhold || return 1; mkdir -p "${d}/proc"
     : > "${d}/vaga/slot.0.holder"; touch -d '-3 hours' "${d}/vaga/slot.0.holder"
     local a; a="$(LLR_ENV="ONION_LOAD_SLOTS_MAX=1 ONION_LOAD_PROC=${d}/proc" _llr "$1" run --max 2 -- true)"; _llunhold
@@ -63690,6 +63773,7 @@ BP_PY
     env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS -u CLAUDE_CONFIG_DIR LC_ALL=C BATON_NOW="${NOW}" BATON_STATE_DIR="${BP_STATE:-${sb}/state}" BATON_PROJECTS_DIR="${BP_PROJ:-${sb}/proj}" \
       BATON_PROC="${BP_PROC:-${sb}/proc-empty}" BATON_TM="${BP_TM:-${sb}/sem-tm.sh}" BATON_OWNERSHIP="${BP_OWN:-${REPO_ROOT}/.claude/utils/orchestration/ownership.sh}" \
       BATON_LIVENESS="${BP_LIV:-${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh}" \
+      BATON_LOADAVG="${BP_LOAD:-${sb}/loadavg-20}" \
       ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista-privada.tsv" \
       BATON_DECIDE_TSV="${sb}/dc.tsv" ONION_ASK_DIR="${sb}/asks" bash "${w}" "${BP_REPO:-${r}}" --no-family --peers "${sb}/peers.json" "$@" 2>&1
   }
@@ -64285,6 +64369,8 @@ BP_BL
   printf '#!/bin/sh\necho "erro req-$(date +%%N) Authorization: Bearer lin_api_FAKESECRET123" >&2\nexit 1\n' > "${bl}/tm-varerr.sh"
   printf '#!/bin/sh\necho "nao e json"\n' > "${bl}/tm-junk.sh"
   printf '#!/bin/sh\necho "tm: provedor fora do ar" >&2\nexit 1\n' > "${bl}/tm-fail.sh"
+  printf '20.00 1 1 1/1 1\n' > "${sb}/loadavg-20"; printf '3.00 1 1 1/1 1\n' > "${sb}/loadavg-3"; printf '13.00 1 1 1/1 1\n' > "${sb}/loadavg-13"
+  printf 'lixo\n' > "${sb}/loadavg-lixo"
   _bpbl() { local st="${sb}/st-bl-$(date +%N)"; cp -r "${sb}/state-bl" "${st}"; BP_TM="${BP_TM:-${bl}/tm.sh}" BP_STATE="${st}" _bpr "$@"; }
   # (ca) ociosa sem fila declarada e com card pronto do prefixo dela sai IDLE_WITH_BACKLOG, com a oferta
   _bp_ca() { local a; a="$(_bpbl "$1" --tsv)"; BP_WHY="$(grep -E '^(session.sid-beta|offer|backlog)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
@@ -64326,7 +64412,64 @@ BP_BL
   _bp_cg() { local a; a="$(_bpbl "$1" --tsv --self sid-busy)"; BP_WHY="$(grep -E '^(agent_slots|offer)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
     grep -q "^agent_slots${T}sid-busy${T}MEASURED${T}-${T}${T}5${T}" <<< "${a}" && grep -q "^offer${T}SAC-908${T}vaga de agente${T}busy·sid-busy${T}" <<< "${a}"; }
   _bpcase "(cg) vaga de agente com card pronto da própria sessão é oferta" \
-    "slots = max(0, int(agent_cap) - busy_ag)" "slots = 0" _bp_cg
+    "slots = max(0, int(agent_cap) - busy_ag - len(mates))" "slots = 0" _bp_cg
+  # (cg2) COLEGAS DE TIME ocupam vaga (SAC-584, medido em 29/11: «5 de 5 livres» com 3 colegas rodando): dois nomes
+  #     vivos da sessão (um deles em dois processos) e um de OUTRA sessão ⇒ 3 de 5; o de outra sessão não conta
+  local mp="${sb}/proc-mates"; mkdir -p "${mp}/101" "${mp}/102" "${mp}/103" "${mp}/104"
+  printf 'claude\0--agent-id\0a1@session-sid-busy\0' > "${mp}/101/cmdline"; printf 'claude\0--agent-id\0a2@session-sid-busy\0' > "${mp}/102/cmdline"
+  printf 'claude\0--agent-id\0a1@session-sid-busy\0' > "${mp}/103/cmdline"; printf 'claude\0--agent-id\0x9@session-sid-beta\0' > "${mp}/104/cmdline"
+  _bp_cg2() { local a; a="$(BP_PROC="${sb}/proc-mates" _bpbl "$1" --tsv --self sid-busy)"; BP_WHY="$(grep '^agent_slots' <<< "${a}" | tr '\t' ' ')"
+    grep -q "^agent_slots${T}sid-busy${T}MEASURED${T}-${T}${T}3${T}.*2 por colega(s) de time vivo(s): a1, a2;" <<< "${a}"; }
+  _bpcase "(cg2) colegas de time vivos da sessão ocupam vaga de agente (3 de 5)" \
+    "slots = max(0, int(agent_cap) - busy_ag - len(mates))" "slots = max(0, int(agent_cap) - busy_ag)" _bp_cg2
+  _bpcase "(cg2b) colega de OUTRA sessão não ocupa vaga desta" \
+    "if _m and self_sid.startswith(_m.group(2)): mates.add(_m.group(1))" "if _m: mates.add(_m.group(1))" _bp_cg2
+  # (dp1)-(dp4) DESPACHAR (SAC-584, 2026-11-29): vaga livre + carga abaixo do RESUME + card pronto do dono = linha de
+  #     ação exigida, ANTES de tudo e em todo formato. Medido: com carga abaixo de 3 o core ficou 5 h ocioso só com oferta.
+  # (dp1) load 3: a oferta da ociosa vira `dispatch` no --tsv e «DESPACHAR:» na 1ª linha do relatório
+  _bp_dp1() { local a m; a="$(BP_LOAD="${sb}/loadavg-3" _bpbl "$1" --tsv --self sid-beta)"; m="$(BP_LOAD="${sb}/loadavg-3" _bpbl "$1" --self sid-beta)"
+    BP_WHY="$(grep -E '^(dispatch|offer)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|') · 1ª linha: $(head -1 <<< "${m}")"
+    grep -q "^dispatch${T}SAC-901${T}IDLE_WITH_BACKLOG${T}beta·sid-beta${T}.*DESPACHAR: SAC-901 «\[beta\] pronto para pegar» · dono beta.*carga 3.00 < RESUME 12" <<< "${a}" \
+      && head -1 <<< "${m}" | grep -q '^DESPACHAR: SAC-901 '; }
+  _bpcase "(dp1) carga 3 com card pronto da ociosa ⇒ DESPACHAR (tsv e 1ª linha do relatório)" \
+    "elif _l1 < _res:" "elif False:" _bp_dp1
+  # (dp2) load 13 (≥ RESUME 12): a oferta segue oferta, sem DESPACHAR
+  _bp_dp2() { local a; a="$(BP_LOAD="${sb}/loadavg-13" _bpbl "$1" --tsv --self sid-beta)"; BP_WHY="$(grep -E '^(dispatch|offer)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
+    grep -q "^offer${T}SAC-901${T}" <<< "${a}" && ! grep -q "^dispatch${T}" <<< "${a}"; }
+  _bpcase "(dp2) carga 13 ≥ RESUME ⇒ só oferta, sem DESPACHAR" \
+    "elif _l1 < _res:" "elif _l1 is not None:" _bp_dp2
+  # (dp3) no --quiet com o sha igual, a 1ª linha é o DESPACHAR e a batida não cala
+  _bp_dp3() { local st="${sb}/st-dp3-$(date +%N)" sha q; cp -r "${sb}/state-bl" "${st}"
+    sha="$(BP_LOAD="${sb}/loadavg-3" BP_TM="${bl}/tm.sh" BP_STATE="${st}" _bpr "$1" --tsv --self sid-beta | awk -F'\t' '$1=="sha"{print $2}')"
+    q="$(BP_LOAD="${sb}/loadavg-3" BP_TM="${bl}/tm.sh" BP_STATE="${st}" _bpr "$1" --quiet --self sid-beta --last-sha "${sha:-0}")"; BP_WHY="sha=${sha} · 1ª: $(head -1 <<< "${q}")"
+    [ -n "${sha}" ] && head -1 <<< "${q}" | grep -q '^DESPACHAR: SAC-901 ' && ! grep -q '· sem mudança' <<< "${q}"; }
+  _bpcase "(dp3) --quiet com sha igual: 1ª linha DESPACHAR e a batida não cala" \
+    "    for o in DISPATCH: print(dline(o))
+ag_line" "    pass
+ag_line" _bp_dp3
+  # (dp4) carga ilegível: sem DESPACHAR e lacuna dita (nunca despacho às cegas nem silêncio)
+  _bp_dp4() { local a; a="$(BP_LOAD="${sb}/loadavg-lixo" _bpbl "$1" --tsv --self sid-beta)"; BP_WHY="$(grep -E '^(dispatch|gap)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
+    ! grep -q "^dispatch${T}" <<< "${a}" && grep -q "^gap${T}.*DESPACHAR NÃO MEDIDO: load de 1 min ilegível" <<< "${a}"; }
+  # (dp5) o pulso CARIMBA o que exigiu, para o hook de fim de turno ler (SAC-584 (c)): last-pulse-<sessão>.tsv em 0600
+  _bp_dp5() { local st="${sb}/st-dp5-$(date +%N)" f; cp -r "${sb}/state-bl" "${st}"
+    BP_LOAD="${sb}/loadavg-3" BP_TM="${bl}/tm.sh" BP_STATE="${st}" _bpr "$1" --tsv --self sid-beta >/dev/null; f="${st}/last-pulse-sid-beta.tsv"
+    BP_WHY="carimbo: $(tr '\t\n' ' |' < "${f}" 2>/dev/null || echo ausente)"
+    head -1 "${f}" 2>/dev/null | grep -qE "^pulse${T}[0-9]+${T}[0-9a-f]+\$" && grep -q "^dispatch${T}SAC-901${T}" "${f}" && [ "$(stat -c %a "${f}")" = 600 ]; }
+  _bpcase "(dp5) o pulso grava o carimbo com o DESPACHAR (0600) para o hook de fim de turno" \
+    "stamp_pulse(sha)   #" "pass   #" _bp_dp5
+  _bpcase "(dp4) carga ilegível ⇒ sem DESPACHAR, com lacuna" \
+    "if _mine: gaps.append('DESPACHAR NÃO MEDIDO" "if False: gaps.append('DESPACHAR NÃO MEDIDO" _bp_dp4
+  # (dp6) DESPACHAR é só da sessão que roda o pulso: o card da ociosa vizinha (SAC-901 de beta) segue OFERTA, e o card
+  #     da própria sessão por vaga de agente (SAC-908 de busy) vira DESPACHAR (refutador isolado, 29/11: despacho duplicado)
+  _bp_dp6() { local a; a="$(BP_LOAD="${sb}/loadavg-3" _bpbl "$1" --tsv --self sid-busy)"; BP_WHY="$(grep -E '^(dispatch|offer)' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |')"
+    grep -q "^offer${T}SAC-901${T}" <<< "${a}" && ! grep -q "^dispatch${T}SAC-901${T}" <<< "${a}" && grep -q "^dispatch${T}SAC-908${T}vaga de agente${T}" <<< "${a}"; }
+  _bpcase "(dp6) DESPACHAR só da sessão que roda o pulso; a vizinha ociosa segue oferta" \
+    "_mine = [o for o in OFFERS if self_sid and o[5] == self_sid]" "_mine = list(OFFERS)" _bp_dp6
+  # (dp7) sessão em DRENAGEM para reinício (marcador .draining) não recebe DESPACHAR, e o aviso diz por quê
+  mkdir -p "${sb}/restart-dp7"; printf '2026-11-29T00:00:00Z\tbeta\n' > "${sb}/restart-dp7/sid-beta.draining"
+  _bp_dp7() { local a; a="$(ONION_RESTART_DIR="${sb}/restart-dp7" BP_LOAD="${sb}/loadavg-3" _bpbl "$1" --tsv --self sid-beta)"; BP_WHY="$(grep -E '^(dispatch|warn)' <<< "${a}" | cut -f1,2,8 | tr '\t\n' ' |' | head -c 400)"
+    ! grep -q "^dispatch${T}" <<< "${a}" && grep -q "^warn${T}.*DESPACHAR suspenso: esta sessão está em drenagem" <<< "${a}"; }
+  _bpcase "(dp7) sessão em drenagem não recebe DESPACHAR" "if _mine and _draining:" "if False:" _bp_dp7
   # (ch) as vagas descontam os AGENT_RUNNING da sessão (o STALLED não ocupa vaga): alpha tem agentes nos fixtures
   _bp_ch() { local a n busy; a="$(_bpbl "$1" --tsv --self sid-alpha)"
     busy="$(awk -F'\t' '$1=="agent" && $4=="sid-alpha" && $3=="AGENT_RUNNING"' <<< "${a}" | wc -l)"
@@ -64523,6 +64666,144 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   rm -rf "${sb}"
 }
 _family run_baton_pulse_selftests
+
+# ── HOOK DE FIM DE TURNO DA BATIDA (.claude/hooks/stop-baton-dispatch-guard.sh, SAC-584 (c), 2026-11-29) ──────────
+# POR QUE EXISTE: na noite de 29/11 o /loop do /meta:baton disparava e a sessão do core trocava o medidor por consultas
+# avulsas de gh; o baton-pulse.sh nunca rodou e a oferta nem apareceu. «mais que memoria tem que virar maquinaria».
+# Cada barra do hook (o loop sem medidor; o DESPACHAR sem despacho nem registro no card) e cada saída legítima
+# (agente aberto, comentário no card, carimbo de turno anterior, teto anti-laço) tem caso contra a cópia limpa e um
+# mutante que tem de reprovar. Transcripts e carimbo SINTÉTICOS, num estado em tmp (BATON_STATE_DIR).
+run_baton_stop_guard_selftests() {
+  echo ""
+  echo "▸ baton-stop-guard — o fim de turno da batida não passa sem o medidor nem com DESPACHAR ignorado"
+  local sut="${REPO_ROOT}/.claude/hooks/stop-baton-dispatch-guard.sh" lib="${REPO_ROOT}/.claude/hooks/lib/transcript-tail.py"
+  [ -f "${sut}" ] && [ -f "${lib}" ] || { record_fail "baton-stop-guard: SUT ausente" "${sut} ou ${lib}"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "baton-stop-guard: python3 ausente (SUT não exercido)"; return; }
+  local d; d="$(TMPDIR=/tmp mktemp -d)"; mkdir -p "${d}/h/lib" "${d}/st"; cp "${lib}" "${d}/h/lib/"
+  # _sgtx <nome> <prompt> <ferramentas JSON> [feedback] → transcript com um turno antigo e o turno de agora (60 s atrás)
+  _sgtx() { python3 - "${d}/$1.jsonl" "$2" "$3" "${4:-}" <<'SG_PY'
+import json, sys, datetime
+p, prompt, tools, fb = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.argv[4]
+ts = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=60)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+with open(p, 'w', encoding='utf-8') as f:
+    w = lambda r: f.write(json.dumps(r) + '\n')
+    w({'type': 'user', 'uuid': 'old', 'timestamp': '2020-01-01T00:00:00Z', 'message': {'role': 'user', 'content': 'turno antigo'}})
+    w({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 'o', 'name': 'Bash', 'input': {'command': 'bash .claude/validation/baton-pulse.sh'}}]}})
+    w({'type': 'user', 'uuid': 'now', 'timestamp': ts, 'message': {'role': 'user', 'content': prompt}})
+    w({'type': 'user', 'isMeta': True, 'message': {'role': 'user', 'content': 'texto expandido da skill'}})
+    for i, (n, c) in enumerate(tools):
+        if n == 'FEEDBACK':   # a forma medida no transcript real: isMeta true
+            w({'type': 'user', 'isMeta': True, 'message': {'role': 'user', 'content': 'Stop hook feedback:\n[hook]: barrado'}}); continue
+        if n == 'FEEDBACK2':  # a forma sem isMeta (versão de harness que não marque): o prefixo ainda a exclui
+            w({'type': 'user', 'message': {'role': 'user', 'content': 'Stop hook feedback:\n[hook]: barrado'}}); continue
+        w({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': f't{i}', 'name': n, 'input': {'command': c}}]}})
+        w({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': f't{i}', 'content': 'ok'}]}})
+    w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'fim do turno'}]}})
+SG_PY
+  }
+  _sgstamp() { if [ "$1" = none ]; then rm -f "${d}/st/last-pulse-S1.tsv"; else printf 'pulse\t%s\tabc\ndispatch\tSAC-901\t[beta] pronto\n' "$1" > "${d}/st/last-pulse-S1.tsv"; fi; }
+  # _sgrun <hook> <transcript> [active] → rc
+  _sgrun() { local rc=0; printf '{"session_id":"S1","transcript_path":"%s","stop_hook_active":%s}' "${d}/$2.jsonl" "${3:-false}" \
+      | env -u ONION_BATON_STOP_GUARD BATON_STATE_DIR="${d}/st" bash "$1" >"${d}/out" 2>&1 || rc=$?; echo "${rc}"; }
+  _sgcase() {  # <nome> <OLD> <NEW> <função>
+    local name="$1" old="$2" new="$3" fn="$4" rc_i=1 rc_m=1
+    cp "${sut}" "${d}/h/c.sh"; rm -f "${d}/st/"stop-guard-*; "${fn}" "${d}/h/c.sh" && rc_i=0
+    if [ "${rc_i}" = 0 ]; then record_pass "baton-stop-guard: ${name}"; else record_fail "baton-stop-guard: ${name}" "${SG_WHY:-caso não satisfeito} · $(head -c 300 "${d}/out" 2>/dev/null)"; fi
+    cp "${d}/h/c.sh" "${d}/h/m.sh"
+    OLD="${old}" NEW="${new}" python3 -c '
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
+' "${d}/h/m.sh"
+    rm -f "${d}/st/"stop-guard-*; "${fn}" "${d}/h/m.sh" && rc_m=0
+    _prove_mutation "baton-stop-guard: ${name} (MUT)" "${d}/h/c.sh" "${d}/h/m.sh" "${rc_i}" "${rc_m}"
+  }
+  local LOOP NOW; NOW="$(date +%s)"
+  LOOP="$(printf '<command-message>loop</command-message>\n<command-name>/loop</command-name>\n<command-args>/meta:baton --quiet</command-args>')"
+  _sgtx loop_gh "${LOOP}" '[["Bash","gh pr list --state open"]]'
+  _sgtx loop_pulse "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet --self S1"]]'
+  _sgtx loop_agent "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Agent",""]]'
+  _sgtx loop_note "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","bash .claude/utils/task-manager/tm.sh comment.add SAC-901 \"não despacho porque a carga subiu\""]]'
+  _sgtx loop_note_other "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","bash .claude/utils/task-manager/tm.sh comment.add SAC-9011 \"outro card\""]]'
+  _sgtx loop_fb "${LOOP}" '[["Bash","gh pr list"],["FEEDBACK",""]]'
+  _sgtx loop_fb2 "${LOOP}" '[["Bash","gh pr list"],["FEEDBACK2",""]]'
+  _sgtx plain "segue o trabalho" '[["Bash","ls"]]'
+  # (s1) o disparo do /loop do /meta:baton sem o medidor barra (o defeito da noite de 29/11)
+  _sg1() { _sgstamp none; local rc; rc="$(_sgrun "$1" loop_gh)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'NÃO rodou o medidor' "${d}/out"; }
+  _sgcase "(s1) /loop do /meta:baton sem baton-pulse.sh ⇒ rc 2" "if loop_baton and not ran_pulse:" "if False:" _sg1
+  # (s2) com o medidor rodado e sem DESPACHAR, o turno sai (não barra quem cumpriu)
+  _sg2() { _sgstamp none; local rc; rc="$(_sgrun "$1" loop_pulse)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sgcase "(s2) /loop com o medidor rodado e sem DESPACHAR ⇒ rc 0" \
+    "ran_pulse = any(n == 'Bash' and runs_pulse(cmd) for n, cmd in tools)" "ran_pulse = False" _sg2
+  # (s3) o carimbo deste turno exigiu DESPACHAR e nada foi feito ⇒ barra, nomeando o card
+  _sg3() { _sgstamp "${NOW}"; local rc; rc="$(_sgrun "$1" loop_pulse)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'exigiu DESPACHAR (SAC-901)' "${d}/out"; }
+  _sgcase "(s3) DESPACHAR no carimbo deste turno sem agente nem registro ⇒ rc 2" "if not (opened or noted):" "if False:" _sg3
+  # (s4) agente aberto no turno cumpre o DESPACHAR
+  _sg4() { _sgstamp "${NOW}"; local rc; rc="$(_sgrun "$1" loop_agent)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sgcase "(s4) DESPACHAR com agente aberto no turno ⇒ rc 0" "opened = any(n in ('Agent', 'Task') for n, _ in tools)" "opened = False" _sg4
+  # (s5) comentário no card pelo tm.sh cumpre; comentário em OUTRO card (SAC-9011) não cumpre
+  _sg5() { _sgstamp "${NOW}"; local a b; a="$(_sgrun "$1" loop_note)"; b="$(_sgrun "$1" loop_note_other)"; SG_WHY="no card ${a} · outro card ${b}"; [ "${a}" = 0 ] && [ "${b}" = 2 ]; }
+  _sgcase "(s5) tm.sh comment.add no card cumpre; em outro card (SAC-9011) não" "re.escape(c) + r'(?![A-Za-z0-9_-])'" "re.escape(c)" _sg5
+  _sgcase "(s5b) só comment.add ou status.transition contam como registro no card" \
+    "r'\b(comment\.add|status\.transition)\b'" "r'\b(nada)\b'" _sg5
+  # (s6) carimbo de um turno ANTERIOR não cobra este (a batida velha já foi julgada no turno dela)
+  _sg6() { _sgstamp "$(( NOW - 3600 ))"; local rc; rc="$(_sgrun "$1" loop_pulse)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sgcase "(s6) DESPACHAR de um turno anterior não barra o turno de agora" \
+    "if pe is not None and (t0 is None or pe >= t0 - 1):" "if pe is not None:" _sg6
+  # (s7) «Stop hook feedback» não abre turno novo: o re-turno segue sendo o turno do /loop e segue barrado
+  _sg7() { _sgstamp none; local rc; rc="$(_sgrun "$1" loop_fb true)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'NÃO rodou o medidor' "${d}/out"; }
+  _sgcase "(s7) linha isMeta (feedback do Stop, skill expandida) não abre turno: re-turno sem medidor segue barrado" \
+    "if r.get('type') != 'user' or r.get('isMeta'): return False" "if r.get('type') != 'user': return False" _sg7
+  _sg7b() { _sgstamp none; local rc; rc="$(_sgrun "$1" loop_fb2 true)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'NÃO rodou o medidor' "${d}/out"; }
+  _sgcase "(s7b) feedback do Stop sem isMeta também não abre turno (pelo prefixo)" \
+    "return not text_of(r).lstrip().startswith('Stop hook feedback')" "return True" _sg7b
+  # (s10) carimbo deste turno com DESPACHAR, mas o turno NÃO rodou o medidor (o restart-drain, um subagente ou a injeção
+  #     `!` carimbaram): não barra, porque o turno nunca viu a exigência (refutador isolado, 29/11)
+  _sg10() { _sgstamp "${NOW}"; local rc; rc="$(_sgrun "$1" plain)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sgcase "(s10) DESPACHAR carimbado por outro caminho não barra turno que não rodou o medidor" "if cards and ran_pulse:" "if cards:" _sg10
+  # (s11) contador anti-laço que não grava (estado só leitura): sai 0 e DIZ, nunca prende a sessão
+  _sg11() { _sgstamp none; mkdir -p "${d}/ro"; chmod 500 "${d}/ro"; local rc=0
+    printf '{"session_id":"S1","transcript_path":"%s","stop_hook_active":true}' "${d}/loop_gh.jsonl" | env -u ONION_BATON_STOP_GUARD BATON_STATE_DIR="${d}/ro" bash "$1" >"${d}/out" 2>&1 || rc=$?
+    chmod 700 "${d}/ro"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ] && grep -q 'não gravei o contador anti-laço' "${d}/out"; }
+  _sgcase "(s11) contador que não grava ⇒ rc 0 com aviso (não prende a sessão)" "except OSError as e:" "except ZeroDivisionError as e:" _sg11
+  # (s12)/(s13) RODAR o medidor é INVOCÁ-LO, lido por tokens (3ª passada do refutador isolado, 29/11). (s12) 15 formas de
+  #     LER o arquivo (grep, git diff, bash -n, comentário, LC_ALL=C grep, $(cat …)…) seguem barradas no /loop; (s13) 11
+  #     formas legítimas de rodar (bash -c com argumentos, aspas partidas pelo `;` de dentro do -c, redirecionamento colado,
+  #     crase, timeout, $(…)) saem. Cada mutante só morre pela forma em que a linha mutada é a ÚNICA que salva.
+  local PF=".claude/validation/baton-pulse.sh"
+  local -a SG_NO=("grep -n X ${PF}" "cat ${PF} | head" "sed -n 1,5p ${PF}" "git diff ${PF}" "git show HEAD:${PF}" "bash -n ${PF}"
+    "shellcheck ${PF}" "(grep x ${PF})" "/usr/bin/grep x ${PF}" "LC_ALL=C grep x ${PF}" "sudo grep x ${PF}" "x=\$(cat ${PF})"
+    "echo hi # bash ${PF}" "cp ${PF} /tmp/x" "echo baton-pulse.sh")
+  local -a SG_YES=("cd x && bash ${PF}" "ONION_X=1 bash ${PF}" "timeout 60 bash ${PF}" "bash -c 'bash ${PF} --quiet'" "bash -c 'cd x; bash \"${PF}\"'" "out=\$(bash ${PF} --tsv)"
+    "bash \"${PF}\" --tsv" "bash ${PF}>out.tsv" "x=\`bash ${PF}\`" "./${PF} --quiet" "setsid nohup bash ${PF} &")
+  _sgform() {  # <hook> <esperado rc> <formas…>: cada forma num turno do /loop só com ela
+    local h="$1" want="$2" f rc bad=""; shift 2
+    for f in "$@"; do _sgtx form "${LOOP}" "$(python3 -c 'import json,sys; print(json.dumps([["Bash", sys.argv[1]]]))' "${f}")"
+      rc="$(_sgrun "${h}" form)"; [ "${rc}" = "${want}" ] || bad="${bad}[${f} → rc ${rc}] "; done
+    SG_WHY="${bad:-todas as formas deram rc ${want}}"; [ -z "${bad}" ]; }
+  _sg12() { _sgstamp none; _sgform "$1" 2 "${SG_NO[@]}"; }
+  _sgcase "(s12) ler o medidor (15 formas) não conta como batida: o /loop segue barrado" \
+    "        elif _is_pulse_path(head):" "        elif any(_is_pulse_path(t) for t in toks):" _sg12
+  _sgcase "(s12b) bash -n (só sintaxe) não conta como batida" "                if toks[j] == '-n': break" "                if False: break" _sg12
+  _sg13() { _sgstamp none; _sgform "$1" 0 "${SG_YES[@]}"; }
+  _sgcase "(s13) 11 formas legítimas de rodar o medidor contam como batida" "                if toks[j] == '-c':" "                if False:" _sg13
+  _sgcase "(s13b) o caminho entre aspas conta como batida" ".split('>')[0].strip('\\'\"')" ".split('>')[0]" _sg13
+  # (s8) anti-laço com teto: o mesmo turno barra 3 vezes e na 4ª sai dizendo
+  _sg8() { _sgstamp none; local a b c e; a="$(_sgrun "$1" loop_gh)"; b="$(_sgrun "$1" loop_gh true)"; c="$(_sgrun "$1" loop_gh true)"; e="$(_sgrun "$1" loop_gh true)"
+    SG_WHY="${a} ${b} ${c} ${e}"; [ "${a}${b}${c}" = 222 ] && [ "${e}" = 0 ] && grep -q 'teto anti-laço' "${d}/out"; }
+  _sgcase "(s8) o mesmo turno barra 3 vezes e na 4ª sai, dizendo o teto" "if active and n >= 3:" "if False:" _sg8
+  # (s9) LIGAÇÃO: o hook está registrado em hooks.Stop do settings.json
+  local cfg="${REPO_ROOT}/.claude/settings.json" ri=1 rm_=1
+  _c_sgreg() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if any("stop-baton-dispatch-guard.sh" in h.get("command","") for m in d["hooks"]["Stop"] for h in m.get("hooks",[])) else 1)' "$1"; }
+  cp "${cfg}" "${d}/s.json"; sed 's#stop-baton-dispatch-guard\.sh#stop-baton-desligado.sh#' "${cfg}" > "${d}/sm.json"
+  _c_sgreg "${d}/s.json" && ri=0; _c_sgreg "${d}/sm.json" && rm_=0
+  if [ "${ri}" = 0 ]; then record_pass "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json"
+  else record_fail "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json" "o hook não está em hooks.Stop"; fi
+  _prove_mutation "baton-stop-guard: (s9) registro (MUT: nome trocado)" "${d}/s.json" "${d}/sm.json" "${ri}" "${rm_}"
+  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg13 _sgform _c_sgreg
+  rm -rf "${d}"
+}
+_family run_baton_stop_guard_selftests
 
 # ---------------------------------------------------------------------------
 # cycle_classify — o critério ÚNICO da trava do ciclo (SAC-577, peça A = SAC-589, 2026-11-29;
