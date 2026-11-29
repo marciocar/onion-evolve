@@ -48,7 +48,7 @@ related:
 | W | Topologia | Uma linha |
 |---|-----------|-----------|
 | W1 | Source-driven por path | sessão do core opera o alvo por path (adopt por-path, `--in-place`, ponta adormecida com commit isolado + log) |
-| W2 | Sessão do alvo (canônico) | um escritor por repo (I3); o core **indica**, a instância executa |
+| W2 | Sessão do alvo (canônico) | um dono por repo (I3, [superado em 2026-11-29](one-owner-orchestrated-writers.md)); o core **indica**, a instância executa, e escritores extras só entram chamados por ela |
 | W3 | Duas sessões, mesmo repo | handoff por worktree (escopo) OU sala-de-design/sala-de-obra (função); layout dos worktrees: `worktree-convention-2026.md` (interno do core — fixa localização/nomenclatura `~/worktrees/<repo>/<branch-slug>` dos worktrees duráveis do maestro) |
 | W4 | Par local (1 máquina) | carteiro-local automatiza transporte+notificação (`co-deliver`/`co-relay`) |
 | W5 | Membro remoto | git-async mediado pelo maestro (sem carteiro-local) |
@@ -93,7 +93,7 @@ Legenda (herdada do adoption-lifecycle): 🟢 implementado/vivo · 🟠 parcial/
 ## 3. O papel da federação por tipo de uso (narrativa)
 
 - **T0 — core:** autoridade emissora. Anuncia (CHANGELOG → `co-announce` → `co-deliver`), registra membros,
-  tria o `inbox/`. Lê tudo **por papel**, escreve **só em si** (invariante I3 — um escritor por repo). É quem
+  tria o `inbox/`. Lê tudo **por papel**, escreve **só em si**, salvo chamado pelo dono do alvo (invariante I3 — um dono por repo). É quem
   gradua a Federação formal quando o gatilho chegar.
 - **T1 — hub, 1-máquina (o caso real hoje):** consome downstream (`inbound/` + `/meta:adopt --update`),
   emite upstream (`inbox/` próprio → `co-relay` para o core). O "hub" só se diferencia do standalone quando
@@ -132,8 +132,9 @@ Consolidação dos gatilhos hoje espalhados em ≥4 docs, com o **estado real** 
 
 - **A2A runtime proibido** — agentes não executam em repos alheios; só o *formato* (Agent Card) é
   projeção one-way permitida, e ainda gated.
-- **Um escritor por repo (I3)** — o core nunca commita no repo do adotante; entrega é sempre
-  *sem-commit* (untracked no destino).
+- **Um dono por repo (I3)** — o core não commita no repo do adotante por conta própria; a entrega é
+  *sem-commit* (untracked no destino). Desde 2026-11-29 escreve lá só chamado pela sessão dona, na própria
+  branch ([one-owner-orchestrated-writers.md](one-owner-orchestrated-writers.md)).
 - **Maestro humano no ato 3** — transportar e notificar são automatizáveis; **executar** o que chega é
   gate humano, em qualquer tier.
 - **Registro nunca à frente (nem atrás) da realidade** — members.yaml espelha os stamps reais; campos de

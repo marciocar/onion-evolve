@@ -181,7 +181,13 @@ Regras de canal derivadas dos 4 adapters de trust (`.claude/utils/trust/adapters
 **isolados entre si**, nem sabem da existência uns dos outros; `private` é **imutável** — nem o core
 lê `private` de outro membro em nenhuma circunstância.
 
-### 3.3 Invariante I3 — um escritor por repo (entrega-sem-commit)
+### 3.3 Invariante I3 — um dono por repo (entrega-sem-commit)
+
+> **Superado em 2026-11-29** (`D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129`): de «um escritor por repo» para «um dono
+> por repo, com escritores orquestrados». Outra sessão escreve no repo quando a dona pede ou aceita, na própria
+> branch e worktree, com o merge serializado pela dona e rastro. Ver
+> `docs/knowledge-base/concepts/one-owner-orchestrated-writers.md`. A entrega sem commit abaixo segue valendo para
+> o produtor que não foi chamado.
 
 Regra dura, citada em `CLAUDE.md` e reforçada em toda a doutrina de doc-bridge: **o core nunca commita
 no repo alheio** (nem vice-versa). Os carteiros-locais `co-deliver.sh`/`co-relay.sh` escrevem o

@@ -255,7 +255,8 @@ amadurecidos operacionalmente:
   desenho; `co-deliver` agora só aceita membro `hub` ou `standalone` (T2/consumer fica fora do
   carteiro-local, por design).
 
-**Invariante I3** (um escritor por repo — o core nunca commita no repo alheio) e o **gate humano no
+**Invariante I3** (um dono por repo — o core não commita no repo alheio por conta própria; desde 2026-11-29, só
+chamado pela sessão dona, ver [one-owner-orchestrated-writers.md](one-owner-orchestrated-writers.md)) e o **gate humano no
 Ato 3** (propor→confirmar, W6) seguem intocados — nenhuma regressão.
 
 ## 5. O que cada perfil leva do core (e o que nunca leva)
