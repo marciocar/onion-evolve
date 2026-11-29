@@ -3,10 +3,10 @@ branch: feat/i3-owner-grants
 pr: pendente
 date: 2026-11-29
 reviewed_diff_sha256: pendente
-findings_total: 31
-findings_real: 31
-findings_blocking: 14
-findings_fixed: 28
+findings_total: 44
+findings_real: 44
+findings_blocking: 21
+findings_fixed: 40
 tokens: 1100000
 duration_min: 60
 verdict: REJECTED_AND_FIXED
@@ -43,3 +43,16 @@ o fsmonitor desligados no próprio comando.
 - O script em **arquivo** que o escritor roda segue fora do veto, como já era antes (teto do hook).
 - O driver do dono (filter, diff, merge) com caminho relativo rodaria da raiz da worktree; nenhum existe hoje.
 - Os vetos globais **anteriores** à concessão (`~/.ssh`, `~/.local/bin`, `~/.gitconfig` sem concessão): card SAC-580.
+
+## Depois da 8ª passada: o pre-pr (dois revisores isolados, em série)
+
+- **code review:** 2 bloqueantes curados. (1) o pré-filtro só mandava ao juiz o comando que citava o nome do repo do
+  dono, e a lista fechada valia por coincidência (o par `-c core.…` batia no nome da bancada): o caminho e o nome da
+  worktree concedida entram no sinal (casos gr13a a gr13c e o mutante do hook). (2) âncoras e ordem de casos da bancada.
+  Menores curados: palavras de ambiente só em posição de comando (`git add .` passa), `stash push -m`, concessões
+  calculadas uma vez.
+- **metaspec (guard-doctrine):** 5 mutantes que não mordiam (g2, g3, g5b, g8 e a falta do g13) curados; rótulos
+  renomeados para `grN`; a KB e o cabeçalho do hook com os tetos.
+
+Declarado: as curas do pre-pr não tiveram uma 9ª passada do refutador (ordem do líder); quem as cobre é a bancada,
+com mutante por condição.

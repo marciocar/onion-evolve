@@ -57,6 +57,10 @@
 #    passavam): na worktree concedida o juiz deixa só uma LISTA FECHADA de formas de git (lib/adopter-judge.py,
 #    _adv_grant_git_refusal) e veta o resto como repo alheio. A concessão nomeia a branch, e a worktree fora dela (ou
 #    com o .git trocado) deixa de valer (2ª passada: rebase --exec, troca do .git e commit em outra branch passavam).
+#    TETO da concessão: o script em ARQUIVO que o escritor roda segue fora (o teto de sempre); o driver do dono (filter,
+#    diff, merge) com caminho relativo rodaria da raiz da worktree; a config global e o ~/.ssh escritos ANTES da concessão
+#    (card SAC-580); e o comando que mexe no ambiente em outra parte da linha recusa a escrita concedida (falso positivo
+#    declarado: separe o comando).
 #  · Escape = o maestro roda fora da sessão (`!` no prompt). Não há variável de bypass por desenho.
 input=$(cat)
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"

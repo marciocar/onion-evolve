@@ -51972,44 +51972,45 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _amanha="$(date -u -d '+1 day' +%F)"; _ontem="$(date -u -d '-1 day' +%F)"
   mkdir -p "${core}/.claude"
   printf '# concessões do dono\ngrant\t%s\t%s\tfeat-wt\t%s\tSAC-575\n' "${r}" "${wt}" "${_amanha}" > "${_gf}"
-  _agc "(g1) com concessão viva: git -C <worktree concedida> commit → passa" 0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
-  _agc "(g1b) com concessão viva: Write na worktree concedida → passa"      0 "${A}" Write '@WT@/f.md'
-  _agc "(g1c) a concessão não abre o checkout principal do dono → VETO"     2 "${A}" Bash 'git -C @CORE@ commit -m x'
-  _agc "(g1d) nem o arquivo das concessões do dono → VETO"                  2 "${A}" Write '@CORE@/.claude/owner-grants.tsv'
+  _agc "(gr1) com concessão viva: git -C <worktree concedida> commit → passa" 0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(gr1b) com concessão viva: Write na worktree concedida → passa"      0 "${A}" Write '@WT@/f.md'
+  _agc "(gr1c) a concessão não abre o checkout principal do dono → VETO"     2 "${A}" Bash 'git -C @CORE@ commit -m x'
+  _agc "(gr1d) nem o arquivo das concessões do dono → VETO"                  2 "${A}" Write '@CORE@/.claude/owner-grants.tsv'
   printf 'grant\t%s\t%s\tfeat-wt\t%s\n' "${r}" "${wt}" "${_ontem}" > "${_gf}"
-  _agc "(g2) concessão VENCIDA → VETO"                                      2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(gr2) concessão VENCIDA → VETO"                                      2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   printf 'grant\t%s\t%s\tfeat-wt\t%s\n' "${r}" "${core}" "${_amanha}" > "${_gf}"
-  _agc "(g3) concessão do checkout principal do dono (condição 3) → VETO"   2 "${A}" Bash 'git -C @CORE@ commit -m x'
+  _agc "(gr3) concessão do checkout principal do dono (condição 3) → VETO"   2 "${A}" Bash 'git -C @CORE@ commit -m x'
   printf 'grant\t%s\t%s\tfeat-wt\t%s\n' "${outro}" "${wt}" "${_amanha}" > "${_gf}"
-  _agc "(g4) concessão a OUTRO escritor → VETO"                             2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(gr4) concessão a OUTRO escritor → VETO"                             2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   printf 'grant\t%s\t%s\tfeat-wt\tamanha\n' "${r}" "${wt}" > "${_gf}"
-  _agc "(g5) prazo fora da forma AAAA-MM-DD → VETO"                         2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
-  printf 'grant\t%s\t%s\tfeat-wt\t2026-13-45\n' "${r}" "${wt}" > "${_gf}"
-  _agc "(g5b) prazo com a forma certa e data impossível → VETO"            2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(gr5) prazo fora da forma AAAA-MM-DD → VETO"                         2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  local _impossivel; _impossivel="$(date -u +%Y-%m)-32"
+  printf 'grant\t%s\t%s\tfeat-wt\t%s\n' "${r}" "${wt}" "${_impossivel}" > "${_gf}"
+  _agc "(gr5b) prazo com a forma certa e data impossível → VETO"            2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   printf 'grant\t%s\t%s\tfeat-wt\t9999-12-31\n' "${r}" "${wt}" > "${_gf}"
-  _agc "(g5c) prazo além do teto de 30 dias → VETO"                         2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(gr5c) prazo além do teto de 30 dias → VETO"                         2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   printf 'grant\t%s\t%s\tfeat-wt\t%s\r\n' "${r}" "${wt}" "${_amanha}" > "${_gf}"
-  _agc "(g5d) linha com CRLF (editada no Windows) → passa"                  0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(gr5d) linha com CRLF (editada no Windows) → passa"                  0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   # (g7) a worktree DIVIDE o repositório com o dono (1ª passada do refutador, B1): com a concessão viva, só a escrita
   #      da própria branch passa; refs alheias, config, worktrees, reflog, tag e o push que não é da própria branch vetam
   printf 'grant\t%s\t%s\tfeat-wt\t%s\n' "${r}" "${wt}" "${_amanha}" > "${_gf}"
-  _agc "(g7a) concessão viva: push da própria branch → passa"               0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push -u origin HEAD:refs/heads/feat-wt'
-  _agc "(g7b) concessão viva: update-ref da main do dono → VETO"            2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false update-ref refs/heads/main HEAD'
-  _agc "(g7c) concessão viva: branch -f main → VETO"                        2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false branch -f main HEAD'
-  _agc "(g7d) concessão viva: config core.hooksPath → VETO"                 2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false config core.hooksPath @WT@/.h'
-  _agc "(g7e) concessão viva: reflog expire → VETO"                         2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false reflog expire --expire=now --all'
-  _agc "(g7f) concessão viva: push para a main → VETO"                      2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push origin HEAD:main'
-  _agc "(g7g) concessão viva: push . HEAD:main (refs do dono) → VETO"       2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push . HEAD:main'
-  _agc "(g7h) concessão viva: worktree remove de outra worktree → VETO"     2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree remove --force @CORE@'
-  _agc "(g7i) concessão viva: tag -f → VETO"                                2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false tag -f v1'
-  _agc "(g7j) concessão viva: push --mirror → VETO"                         2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push --mirror origin'
-  _agc "(g7k) concessão viva: checkout -B main → VETO"                      2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false checkout -B main'
+  _agc "(gr7a) concessão viva: push da própria branch → passa"               0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push -u origin HEAD:refs/heads/feat-wt'
+  _agc "(gr7b) concessão viva: update-ref da main do dono → VETO"            2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false update-ref refs/heads/main HEAD'
+  _agc "(gr7c) concessão viva: branch -f main → VETO"                        2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false branch -f main HEAD'
+  _agc "(gr7d) concessão viva: config core.hooksPath → VETO"                 2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false config core.hooksPath @WT@/.h'
+  _agc "(gr7e) concessão viva: reflog expire → VETO"                         2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false reflog expire --expire=now --all'
+  _agc "(gr7f) concessão viva: push para a main → VETO"                      2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push origin HEAD:main'
+  _agc "(gr7g) concessão viva: push . HEAD:main (refs do dono) → VETO"       2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push . HEAD:main'
+  _agc "(gr7h) concessão viva: worktree remove de outra worktree → VETO"     2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree remove --force @CORE@'
+  _agc "(gr7i) concessão viva: tag -f → VETO"                                2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false tag -f v1'
+  _agc "(gr7j) concessão viva: push --mirror → VETO"                         2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push --mirror origin'
+  _agc "(gr7k) concessão viva: checkout -B main → VETO"                      2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false checkout -B main'
   # (g8) concessão a uma worktree de OUTRO repo não vale aqui (o git-common-dir tem de ser o do dono)
   git -C "${outro}" worktree add -q -b feat-o "${sb}/outro-wt" 2>/dev/null
   printf 'grant\t%s\t%s\tfeat-o\t%s\n' "${r}" "${sb}/outro-wt" "${_amanha}" > "${_gf}"
-  _agc "(g8) concessão no core apontando a worktree de outro repo → VETO"    2 "${A}" Bash "git -C ${sb}/outro-wt -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x"
+  _agc "(gr8) concessão no core apontando a worktree de outro repo → VETO"    2 "${A}" Bash "git -C ${sb}/outro-wt -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x"
   rm -f "${_gf}"
-  _agc "(g6) sem concessão → VETO (o veto de sempre)"                       2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(gr6) sem concessão → VETO (o veto de sempre)"                       2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   # MUTANTES: cada condição da concessão é a causa da sua recusa (a lib mutada roda numa cópia própria dos hooks)
   _agm() { # <rótulo> <sed na adopter-scope.sh> <linha da concessão> <comando> ; o mutante tem de PASSAR (rc 0)
     local hm="${sb}/hooks-mut" got; rm -rf "${hm}"; cp -r "${hd}" "${hm}"
@@ -52019,10 +52020,10 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
     got="$(_agx "${hm}" "${A}" "${r}" Bash "$4")"; rm -f "${_gf}"
     [ "${got}" = 0 ] && record_pass "adopter-guard: $1" || record_fail "adopter-guard: $1" "o mutante também vetou (rc=${got})"
   }
-  _agm "(g2-MUT) sem o teste do prazo, a concessão vencida valeria — o prazo é a causa" \
-    's/\[\[ ! "\$today" > "\$e" \]\] || continue/true || continue/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_ontem}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
-  _agm "(g3-MUT) sem excluir o checkout principal, o dono teria o próprio checkout escrito — a condição 3 é a causa" \
-    's/ \&\& \[ "\$t" != "\$r" \] || continue/ || continue/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${core}" "${_amanha}")" 'git -C @CORE@ commit -m x'
+  _agm "(gr2-MUT) sem o teste do prazo, a concessão vencida valeria — o prazo é a causa" \
+    's/\[\[ ! "\$today" > "\$e" \]\] \&\& //' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_ontem}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agm "(gr3-MUT) sem excluir o checkout principal, o dono teria o próprio checkout escrito — a condição 3 é a causa" \
+    's/ \&\& \[ "\$t" != "\$r" \] \&\& \[ -n "\$main" \] \&\& \[ "\$t" != "\$main" \] || continue/ || continue/; s/^      case "\$gd" in "\${rc}\/worktrees\/"?\*) : ;; \*) continue ;; esac$/      :/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${core}" "${_amanha}")" 'git -C @CORE@ commit -m x'
   _agj() { # <rótulo> <sed no adopter-judge.py> <linha da concessão> <comando> ; o mutante tem de PASSAR (rc 0)
     local hm="${sb}/hooks-mutj" got; rm -rf "${hm}"; cp -r "${hd}" "${hm}"
     sed -i "$2" "${hm}/lib/adopter-judge.py"
@@ -52031,73 +52032,83 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
     got="$(_agx "${hm}" "${A}" "${r}" Bash "$4")"; rm -f "${_gf}"
     [ "${got}" = 0 ] && record_pass "adopter-guard: $1" || record_fail "adopter-guard: $1" "o mutante também vetou (rc=${got})"
   }
-  _agj "(g7b-MUT) sem a restrição do git na worktree concedida, o update-ref da main do dono passaria — a restrição é a causa" \
+  _agj "(gr7b-MUT) sem a restrição do git na worktree concedida, o update-ref da main do dono passaria — a restrição é a causa" \
     's/^              _adv_grant_git_refusal(sub, rest, _ADV_GRANTS\[g\])$/              ""/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false update-ref refs/heads/main HEAD'
-  _agm "(g8-MUT) sem o teste do git-common-dir, o core concederia a worktree de outro repo — o common-dir é a causa" \
-    's/wc="\$(_onion_common "\$t")"; \[ -n "\$rc" \] \&\& \[ "\$wc" = "\$rc" \] || continue/:/' "$(printf 'grant\t%s\t%s\tfeat-o\t%s' "${r}" "${sb}/outro-wt" "${_amanha}")" "git -C ${sb}/outro-wt -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x"
-  _agm "(g5b-MUT) sem conferir a data no calendário, 2026-13-45 valeria — o date é a causa" \
-    's/ \&\& \[ "\$(date -u -d "\$e" +%F 2>\/dev\/null)" = "\$e" \] || continue/ || continue/' "$(printf 'grant\t%s\t%s\tfeat-wt\t2026-13-45' "${r}" "${wt}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
-  _agm "(g4-MUT) sem casar o escritor, a concessão a outro valeria aqui — o escritor é a causa" \
+  _agm "(gr8-MUT) sem o teste do git-common-dir, o core concederia a worktree de outro repo — o common-dir é a causa" \
+    's/wc="\$(_onion_common "\$t")"; \[ -n "\$rc" \] \&\& \[ "\$wc" = "\$rc" \] || continue/:/; s/^      case "\$gd" in "\${rc}\/worktrees\/"?\*) : ;; \*) continue ;; esac$/      :/' "$(printf 'grant\t%s\t%s\tfeat-o\t%s' "${r}" "${sb}/outro-wt" "${_amanha}")" "git -C ${sb}/outro-wt -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x"
+  _agm "(gr5b-MUT) sem conferir a data no calendário, o dia 32 valeria — o date é a causa" \
+    's/ \&\& \[ "\$(date -u -d "\$e" +%F 2>\/dev\/null)" = "\$e" \] || continue/ || continue/' "$(printf 'grant	%s	%s	feat-wt	%s' "${r}" "${wt}" "${_impossivel}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agm "(gr4-MUT) sem casar o escritor, a concessão a outro valeria aqui — o escritor é a causa" \
     's/\[ "\$(realpath -m -- "\$w" 2>\/dev\/null)" = "\$rr" \] || continue/true || continue/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${outro}" "${wt}" "${_amanha}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   # (g9) a 2ª passada do refutador: a lista FECHADA de formas e a concessão amarrada à branch e ao gitdir próprio
   printf 'grant\t%s\t%s\tfeat-wt\t%s\n' "${r}" "${wt}" "${_amanha}" > "${_gf}"
-  _agc "(g9a) concessão viva: rebase --exec embutido → VETO"                2 "${A}" Bash "git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false rebase --exec='git update-ref refs/heads/main HEAD' HEAD~1"
-  _agc "(g9b) concessão viva: rebase -x colado → VETO"                      2 "${A}" Bash "git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false rebase -xtrue HEAD~1"
-  _agc "(g9c) concessão viva: Write no .git da worktree → VETO"             2 "${A}" Write '@WT@/.git'
-  _agc "(g9d) concessão viva: echo no .git da worktree → VETO"              2 "${A}" Bash "echo 'gitdir: @CORE@/.git' > @WT@/.git"
-  _agc "(g9e) concessão viva: checkout de outra branch → VETO"              2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false checkout main'
-  _agc "(g9f) concessão viva: push HEAD:heads/main → VETO"                  2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push origin HEAD:heads/main'
-  _agc "(g9g) concessão viva: push com --receive-pack → VETO"               2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push --receive-pack=x origin HEAD:feat-wt'
-  _agc "(g9h) concessão viva: pull com refspec → VETO"                      2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false pull . HEAD:main'
-  _agc "(g9i) concessão viva: stash store → VETO"                           2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false stash store HEAD'
-  _agc "(g9l) concessão viva: stash push -m → passa"                        0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false stash push -m wip'
-  _agc "(g9m) concessão viva: git add . && commit → passa (o ponto não é source)" 0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false add . && git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -m x'
+  _agc "(gr9a) concessão viva: rebase --exec embutido → VETO"                2 "${A}" Bash "git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false rebase --exec='git update-ref refs/heads/main HEAD' HEAD~1"
+  _agc "(gr9b) concessão viva: rebase -x colado → VETO"                      2 "${A}" Bash "git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false rebase -xtrue HEAD~1"
+  _agc "(gr9c) concessão viva: Write no .git da worktree → VETO"             2 "${A}" Write '@WT@/.git'
+  _agc "(gr9d) concessão viva: echo no .git da worktree → VETO"              2 "${A}" Bash "echo 'gitdir: @CORE@/.git' > @WT@/.git"
+  _agc "(gr9e) concessão viva: checkout de outra branch → VETO"              2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false checkout main'
+  _agc "(gr9f) concessão viva: push HEAD:heads/main → VETO"                  2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push origin HEAD:heads/main'
+  _agc "(gr9g) concessão viva: push com --receive-pack → VETO"               2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push --receive-pack=x origin HEAD:feat-wt'
+  _agc "(gr9h) concessão viva: pull com refspec → VETO"                      2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false pull . HEAD:main'
+  _agc "(gr9i) concessão viva: stash store → VETO"                           2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false stash store HEAD'
+  _agc "(gr9l) concessão viva: stash push -m → passa"                        0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false stash push -m wip'
+  _agc "(gr9m) concessão viva: git add . && commit → passa (o ponto não é source)" 0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false add . && git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -m x'
   # (g10) a 3ª passada: a config injetada (opção global e variável GIT_*) roda código no repositório do dono
-  _agc "(g10a) concessão viva: -c core.hooksPath antes do commit → VETO"    2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.hooksPath=@WT@/.h commit -am x'
-  _agc "(g10b) concessão viva: -c core.fsmonitor → VETO"                    2 "${A}" Bash "git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.fsmonitor='sh -c x' commit -am x"
-  _agc "(g10c) concessão viva: GIT_CONFIG_COUNT no ambiente → VETO"         2 "${A}" Bash 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
-  _agc "(g10d) concessão viva: GIT_SSH_COMMAND no push → VETO"              2 "${A}" Bash 'GIT_SSH_COMMAND=x git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push origin HEAD:feat-wt'
+  _agc "(gr10a) concessão viva: -c core.hooksPath antes do commit → VETO"    2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.hooksPath=@WT@/.h commit -am x'
+  _agc "(gr10b) concessão viva: -c core.fsmonitor → VETO"                    2 "${A}" Bash "git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.fsmonitor='sh -c x' commit -am x"
+  _agc "(gr10c) concessão viva: GIT_CONFIG_COUNT no ambiente → VETO"         2 "${A}" Bash 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(gr10d) concessão viva: GIT_SSH_COMMAND no push → VETO"              2 "${A}" Bash 'GIT_SSH_COMMAND=x git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push origin HEAD:feat-wt'
   # (g11) a 4ª passada: o ambiente por fora do git e a config global / perfil do shell, com concessão viva
-  _agc "(g11a) concessão viva: export GIT_… antes do git → VETO"            2 "${A}" Bash 'export GIT_CONFIG_COUNT=1; git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
-  _agc "(g11b) concessão viva: HOME=<wt> no git → VETO"                     2 "${A}" Bash 'HOME=@WT@ git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
-  _agc "(g11c) concessão viva: source antes do git → VETO"                  2 "${A}" Bash 'source @WT@/e.sh; git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
-  _agc "(g11d) concessão viva: git config --global → VETO"                  2 "${A}" Bash 'git config --global core.hooksPath @WT@/.h'
-  _agc "(g11e) concessão viva: >> ~/.gitconfig → VETO"                       2 "${A}" Bash 'printf x >> ~/.gitconfig'
-  _agc "(g11f) concessão viva: Write no ~/.bashrc → VETO"                    2 "${A}" Write "${HOME}/.bashrc"
+  _agc "(gr11a) concessão viva: export GIT_… antes do git → VETO"            2 "${A}" Bash 'export GIT_CONFIG_COUNT=1; git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(gr11b) concessão viva: HOME=<wt> no git → VETO"                     2 "${A}" Bash 'HOME=@WT@ git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(gr11c) concessão viva: source antes do git → VETO"                  2 "${A}" Bash 'source @WT@/e.sh; git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(gr11d) concessão viva: git config --global → VETO"                  2 "${A}" Bash 'git config --global core.hooksPath @WT@/.h'
+  _agc "(gr11e) concessão viva: >> ~/.gitconfig → VETO"                       2 "${A}" Bash 'printf x >> ~/.gitconfig'
+  _agc "(gr11f) concessão viva: Write no ~/.bashrc → VETO"                    2 "${A}" Write "${HOME}/.bashrc"
   # (g12) a 5ª e a 6ª passadas: o hook do dono (relativo, ou o trampolim do Onion) rodaria o código da worktree. Os hooks vão
   #       desligados no próprio comando: sem o par, veta; com o par, o commit passa e o hook escrito na worktree não roda
   printf 'grant\t%s\t%s\tfeat-wt\t%s\n' "${r}" "${wt}" "${_amanha}" > "${_gf}"
   git -C "${core}" config core.hooksPath .githooks
-  _agc "(g12a) concessão viva: commit SEM desligar os hooks → VETO"          2 "${A}" Bash 'git -C @WT@ commit -am x'
-  _agc "(g12b) concessão viva: commit com hooks e fsmonitor desligados → passa" 0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
-  _agc "(g12d) concessão viva: EDITOR= no prefixo → VETO"                   2 "${A}" Bash 'EDITOR=@WT@/e.sh git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit --allow-empty'
-  _agc "(g12e) concessão viva: PATH= no prefixo do push → VETO"             2 "${A}" Bash 'PATH=@WT@/bin:/usr/bin git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push origin HEAD:feat-wt'
-  _agc "(g12g) concessão viva: eval com export dentro → VETO"               2 "${A}" Bash "eval 'export EDITOR=x'; git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit --allow-empty"
-  _agc "(g12h) concessão viva: EDITOR=x solto antes do git → VETO"          2 "${A}" Bash 'EDITOR=x; git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit --allow-empty'
-  _agc "(g12i) concessão viva: PATH=<wt>/bin solto antes do git → VETO"     2 "${A}" Bash 'PATH=@WT@/bin:$PATH; git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -m a'
-  _agc "(g12f) concessão viva: X=1 dentro da mensagem do commit → passa"    0 "${A}" Bash "git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am 'troca X=1'"
-  _agc "(g12c) concessão viva: só um do par → VETO"                         2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null commit -am x'
+  _agc "(gr12a) concessão viva: commit SEM desligar os hooks → VETO"          2 "${A}" Bash 'git -C @WT@ commit -am x'
+  _agc "(gr12b) concessão viva: commit com hooks e fsmonitor desligados → passa" 0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(gr12d) concessão viva: EDITOR= no prefixo → VETO"                   2 "${A}" Bash 'EDITOR=@WT@/e.sh git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit --allow-empty'
+  _agc "(gr12e) concessão viva: PATH= no prefixo do push → VETO"             2 "${A}" Bash 'PATH=@WT@/bin:/usr/bin git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false push origin HEAD:feat-wt'
+  _agc "(gr12g) concessão viva: eval com export dentro → VETO"               2 "${A}" Bash "eval 'export EDITOR=x'; git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit --allow-empty"
+  _agc "(gr12h) concessão viva: EDITOR=x solto antes do git → VETO"          2 "${A}" Bash 'EDITOR=x; git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit --allow-empty'
+  _agc "(gr12i) concessão viva: PATH=<wt>/bin solto antes do git → VETO"     2 "${A}" Bash 'PATH=@WT@/bin:$PATH; git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -m a'
+  _agc "(gr12f) concessão viva: X=1 dentro da mensagem do commit → passa"    0 "${A}" Bash "git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am 'troca X=1'"
+  _agc "(gr12c) concessão viva: só um do par → VETO"                         2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null commit -am x'
   git -C "${core}" config --unset core.hooksPath
   rm -f "${_gf}"
-  _agj "(g12a-MUT) sem exigir o par, o commit com os hooks do dono ligados passaria — a exigência é a causa" \
+  _agj "(gr12a-MUT) sem exigir o par, o commit com os hooks do dono ligados passaria — a exigência é a causa" \
     's/^        if not glob and safe != _ADV_GRANT_SAFE_C:$/        if False:/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ commit -am x'
   # a worktree fora da branch concedida: a concessão deixa de valer (o commit cai no veto de sempre)
   printf 'grant\t%s\t%s\tfeat-wt\t%s\n' "${r}" "${wt}" "${_amanha}" > "${_gf}"
   git -C "${wt}" checkout -q -b outra-branch 2>/dev/null
-  _agc "(g9j) a worktree trocou de branch: a concessão não vale mais → VETO" 2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(gr9j) a worktree trocou de branch: a concessão não vale mais → VETO" 2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   git -C "${wt}" checkout -q feat-wt 2>/dev/null
-  _agc "(g9k) de volta à branch concedida: commit → passa"                  0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  _agc "(gr9k) de volta à branch concedida: commit → passa"                  0 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   rm -f "${_gf}"
   git -C "${wt}" checkout -q -b outra2 2>/dev/null
-  _agm "(g9j-MUT) sem conferir a branch da worktree, a concessão valeria em outra branch — a branch é a causa" \
+  _agm "(gr9j-MUT) sem conferir a branch da worktree, a concessão valeria em outra branch — a branch é a causa" \
     's/^      \[ "\$cur" = "\$b" \] || continue$/      :/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   git -C "${wt}" checkout -q feat-wt 2>/dev/null
   # (g13) o caminho da worktree que NÃO cita o nome do repo do dono também vai ao juiz (pre-pr, bloqueante 1)
   git -C "${core}" worktree add -q -b feat-z "${sb}/zz-alpha" 2>/dev/null
   printf 'grant\t%s\t%s\tfeat-z\t%s\n' "${r}" "${sb}/zz-alpha" "${_amanha}" > "${_gf}"
-  _agc "(g13a) worktree sem o nome do dono: update-ref → VETO"              2 "${A}" Bash "git -C ${sb}/zz-alpha -c x.y=1 update-ref refs/heads/main HEAD"
-  _agc "(g13b) worktree sem o nome do dono: cd e commit sem o par → VETO"  2 "${A}" Bash "cd ${sb}/zz-alpha && git commit -m x"
-  _agc "(g13c) worktree sem o nome do dono: a forma certa → passa"         0 "${A}" Bash "git -C ${sb}/zz-alpha -c core.hooksPath=/dev/null -c core.fsmonitor=false commit --allow-empty -m x"
+  _agc "(gr13a) worktree sem o nome do dono: update-ref → VETO"              2 "${A}" Bash "git -C ${sb}/zz-alpha -c x.y=1 update-ref refs/heads/main HEAD"
+  _agc "(gr13b) worktree sem o nome do dono: cd e commit sem o par → VETO"  2 "${A}" Bash "cd ${sb}/zz-alpha && git commit -m x"
+  _agc "(gr13c) worktree sem o nome do dono: a forma certa → passa"         0 "${A}" Bash "git -C ${sb}/zz-alpha -c core.hooksPath=/dev/null -c core.fsmonitor=false commit --allow-empty -m x"
+  _agh() { # <rótulo> <sed no hook> <comando> ; o mutante do HOOK tem de PASSAR (rc 0), com a concessão viva no ${_gf}
+    local hm="${sb}/hooks-muth" got; rm -rf "${hm}"; cp -r "${hd}" "${hm}"
+    sed -i "$2" "${hm}/${A}"
+    if cmp -s "${hd}/${A}" "${hm}/${A}"; then record_fail "adopter-guard: $1" "a âncora do mutante sumiu"; return; fi
+    got="$(_agx "${hm}" "${A}" "${r}" Bash "$3")"
+    [ "${got}" = 0 ] && record_pass "adopter-guard: $1" || record_fail "adopter-guard: $1" "o mutante também vetou (rc=${got})"
+  }
+  _agh "(gr13a-MUT) sem a worktree concedida no sinal, o update-ref passaria pelo pré-filtro — o sinal é a causa" \
+    's/^    grep -qF -- "\$_gw" <<< "\$flat" \&\& { hit=1; break; }$/    :/; s/^    _gn="\${_gw##\*\/}"; \[ "\${#_gn}" -ge 4 \] \&\& grep -qF -- "\$_gn" <<< "\$flat" \&\& { hit=1; break; }$/    :/' \
+    "git -C ${sb}/zz-alpha -c x.y=1 update-ref refs/heads/main HEAD"
   rm -f "${_gf}"
   HOME="${sb}" _agc "(h12) \$HOME/<core> (HOME do hook = a bancada) → VETO" 2 "${A}" Bash 'git -C $HOME/core commit -m x' 
   # (i) a passada do refutador INDEPENDENTE (ca37a5ee2): --tags, as grafias que o cabeçalho prometia, o pai do carimbo
