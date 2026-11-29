@@ -465,6 +465,21 @@ _pmv_member_nonvendor() { # $1=slug $2=members.yaml → rc 0 se o 1º membro cuj
     /^[[:space:]]+remote:/ { v = $0; sub(/^[[:space:]]+remote:[[:space:]]*/, "", v); rem = norm(v) }
     END { flush(); print out }' <<< "$2")" = "n/a" ]
 }
+# (2026-11-29, insumo do hub dentro da decisão «cada sessão faz o próprio merge») o repo de ORGANIZAÇÃO (outro dono no
+# host) entra quando o membro declara `merge_optin: <branch de integração>` no members.yaml de origin/main (o registro é
+# PR de guarda, que pede o refutador; a branch não pode ser main/master/production/prod). Aí o merge vale SÓ nessa base,
+# com CI verde do próprio repo (nem o modo «repo sem CI», nem --ci-inoperante, nem --dispensa: CI fora do ar com o
+# resíduo local como evidência é dispensa, e dispensa é do maestro) e com o registro de cada merge no PR.
+_ORG_OPTIN=""
+_pmv_member_optin() { # $1=slug $2=members.yaml → o merge_optin do 1º membro cujo remote casa, ou nada
+  awk -v want="$1" '
+    function norm(v) { sub(/[[:space:]]+#.*$/, "", v); sub(/[[:space:]]*\(.*$/, "", v); gsub(/["'"'"' ]/, "", v); sub(/^(https?:\/\/)?(www\.)?github\.com\//, "", v); sub(/\.git$/, "", v); sub(/\/+$/, "", v); return tolower(v) }
+    function flush() { if (rem != "" && rem == want && out == "") out = opt; rem = ""; opt = "" }
+    /^[[:space:]]*-[[:space:]]+id:/ { flush() }
+    /^[[:space:]]+merge_optin:/ { o = $0; sub(/^[[:space:]]+merge_optin:[[:space:]]*/, "", o); sub(/[[:space:]#].*$/, "", o); gsub(/["'"'"']/, "", o); opt = o }
+    /^[[:space:]]+remote:/ { v = $0; sub(/^[[:space:]]+remote:[[:space:]]*/, "", v); rem = norm(v) }
+    END { flush(); print out }' <<< "$2"
+}
 _own_repo_gate() {
   [ -n "${_SESSION_CWD}" ] || return 0
   # (A1 da revisão de 2026-11-18) --maestro só pula a catraca na sessão do CORE, cujo hook veta a flag na linha (o maestro
@@ -479,10 +494,16 @@ _own_repo_gate() {
   local _priv _lbl="'${_t}'" _lown=" (${_t%%/*})"
   _priv="$(_pmv_private_lines "${_t}" 2>/dev/null)"
   [ -n "${_priv}" ] && { _lbl="o membro privado '$(head -1 <<< "${_priv}" | cut -f1)'"; _lown=""; }
-  [ -n "${_corown}" ] && [ "${_t%%/*}" = "${_corown}" ] \
-    || die "${_lbl} é de outro dono${_lown}, não da família Onion de ${_corown}: repo de cliente ou de empresa só o dono mergeia, nunca a sessão, nem com resíduo isolado e CI verde (D_SESSIONS_MERGE_OWN_PRS_INCL_GUARD_1118). Nada foi feito."
   _m="$(git -C "${_PMV_DIR}" show origin/main:docs/evolution/federation/members.yaml 2>/dev/null)" \
     || die "não li docs/evolution/federation/members.yaml de origin/main do core: sem a lista fechada não sei se ${_lbl} é repo que a sessão pode mergear. Nada foi feito."
+  if [ -z "${_corown}" ] || [ "${_t%%/*}" != "${_corown}" ]; then
+    local _opt=""; [ -z "${_priv}" ] && _opt="$(_pmv_member_optin "${_t}" "${_m}")"
+    case "${_opt}" in
+      ""|main|master|production|prod) die "${_lbl} é de outro dono${_lown}, não da família Onion de ${_corown}: repo de cliente ou de empresa só o dono mergeia, nunca a sessão, nem com resíduo isolado e CI verde (D_SESSIONS_MERGE_OWN_PRS_INCL_GUARD_1118), salvo o opt-in de organização (merge_optin: <branch de integração> no members.yaml), que este repo não declara. Nada foi feito." ;;
+    esac
+    _ORG_OPTIN="${_opt}"
+    say "ℹ️  repo de organização com opt-in: o merge pela sessão vale só na base ${_ORG_OPTIN}, com CI verde e registro no PR"
+  fi
   _row="$(_pmv_member_row "${_t}" "${_m}")"
   # (D_PRIVATE_OWNER_SESSIONS_1119) só quando o alvo não casa nenhum remote público: a lista privada, com as condições dela
   local _via_priv=0
@@ -1443,6 +1464,12 @@ case "${_rebases}" in ''|*[!0-9]*) die "ONION_MERGE_REBASE_DONE='${_rebases}' n�
 # Ilegível ⇒ não mergeio: sem saber se a base é a ponta, o merge pode ser exatamente o do 478/479.
 # a base é lida UMA vez, aqui fora: _behind_base roda em $(…), e o que ela atribuísse morreria no subshell
 _BASE_REF="$(gh pr view "$PR" "${REPO_ARG[@]}" --json baseRefName --jq '.baseRefName' 2>/dev/null)"
+if [ -n "${_ORG_OPTIN}" ]; then
+  [ -n "${_BASE_REF}" ] && [ "${_BASE_REF}" = "${_ORG_OPTIN}" ] \
+    || die "repo de organização com opt-in: o merge pela sessão vale só na base ${_ORG_OPTIN}, e o PR #${PR} mira '${_BASE_REF:-ilegível}' (produção e hotfix ficam com o dono). Nada foi feito."
+  { [ "${CI_INOPERANTE}" -eq 0 ] && [ "${#DISPENSA[@]}" -eq 0 ] && [ "${ALLOW_DRAFT}" -eq 0 ]; } \
+    || die "repo de organização com opt-in: sem --ci-inoperante, --dispensa e --allow-draft (CI fora do ar com o resíduo local como evidência é dispensa de CI, e ela é do maestro). Nada foi feito."
+fi
 _behind_base() { # imprime quantos commits a base tem que o head não tem; rc≠0 = não consegui medir
   local _slug="${OWNER_REPO:-}" _b; [ "${#REPO_ARG[@]}" -ge 2 ] && _slug="${REPO_ARG[1]}"
   [ -n "${_BASE_REF}" ] || return 1
@@ -2229,6 +2256,16 @@ if [ "${OT_LIVE}" -eq 1 ]; then
 fi
 # o merge de guarda pela sessão sem a palavra deixa o registro ANTES do merge (precondição; ver _autonomous_guard_record)
 [ "${OT_LIVE}" -eq 1 ] || _autonomous_guard_record "${JUDGED_HEAD}"
+if [ -n "${_ORG_OPTIN}" ]; then
+  [ -z "${NO_CI_PROVADO}" ] \
+    || die "repo de organização com opt-in: o merge pela sessão exige o CI do próprio repo verde; o modo «repo sem CI» (gate local) não vale aqui. Nada foi mergeado."
+  _org_b="$(printf '%s\n' '<!-- onion-org-optin-merge -->' "## 🧾 Merge pela sessão em repo de organização (opt-in, base ${_ORG_OPTIN})" "" \
+    "| PR | #${PR} |" "|---|---|" "| head julgado | \`${JUDGED_HEAD}\` |" "| base | ${_BASE_REF} |" "| decisão | D_SESSION_AUTONOMY_GUARD_MERGE_1129 |")"
+  grep -qF -- "${JUDGED_HEAD}" <<< "${_org_b}" || die "o registro do merge de organização saiu incompleto. Nada foi mergeado."
+  gh pr comment "$PR" "${REPO_ARG[@]}" --body "${_org_b}" >/dev/null 2>&1 \
+    || die "não consegui REGISTRAR no PR #${PR} o merge de organização: o registro é precondição. Nada foi mergeado."
+  say "✓ registro do merge de organização no PR #${PR}, antes do merge"
+fi
 MERGE_EXTRA=(--match-head-commit "${JUDGED_HEAD}")
 [ "${SKIP_CI}" -eq 1 ] && MERGE_EXTRA=(--admin --match-head-commit "${JUDGED_HEAD}")
 # o forge recusou e o head do PR já não é o julgado: um push caiu entre o julgamento e o merge.

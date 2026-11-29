@@ -28134,7 +28134,7 @@ STUB
     o="$(cd "${cwd}" && PATH="${d}:${PATH}" STUB_N="${d}/n" STUB_MERGE_ARGS="${d}/merge-args" GH_STATE_BEFORE="OPEN|null" \
       GH_STATE_AFTER="MERGED|$(date -u +%Y-%m-%dT%H:%M:%SZ)" GH_MERGE_RC=0 GH_MERGE_OUT=merged GH_HEAD_REF=feat/x GH_WF_COUNT=5 \
       GH_PR_FILES="${CR_FILES:-docs/evolution/review/feat-x.md a.txt}" GH_RESIDUE="${CR_RESIDUE-${_cr_ok}}" ONION_MERGE_POLL_SECS=0 \
-      STUB_COMMENT="${d}/cr-comment" GH_COMMENT_RC="${CR_COMMENT_RC:-0}" GH_PR_FILES_JSON="${CR_JSON:-}" \
+      STUB_COMMENT="${d}/cr-comment" GH_COMMENT_RC="${CR_COMMENT_RC:-0}" GH_PR_FILES_JSON="${CR_JSON:-}" GH_BASE_REF="${CR_BASE:-main}" GH_VERDICT_FAIL="${CR_RED:-}" \
       STUB_GHREPO_LOG="${d}/ghrepo-cr.log" env -u ONION_PR_MERGE_VERIFIED_TEST "${fcl}" -c "${CR_PREFIX:-} bash '${scr}' 999 $*; exit \$?" 2>&1)" || rc=$?
     _CR_OUT="${o}"   # (pv*) a saída do caso, para conferir o que a recusa NÃO imprime
     if { [ "${want}" = 0 ] && [ "${rc}" -eq 0 ] && [ -s "${d}/merge-args" ]; } \
@@ -28167,6 +28167,21 @@ STUB
   _crs "(cr4) registrado sem owner_session ⇒ recusa" 1 "sem owner_session" "${_cr_peca}" "${_pi}" --repo onion-bancada/solto
   _crs "(cr5) a peça mergeando OUTRA peça listada ⇒ recusa (só o próprio repo)" 1 "não é o repo desta sessão" "${_cr_peca}" "${_pi}" --repo onion-bancada/peca2
   _crs "(cr6) PORTA da família, mesmo com owner_session ⇒ recusa" 1 "PORTA" "${_cr_peca}" "${_pi}" --repo onion-bancada/porta2
+  # (op) O OPT-IN DE ORGANIZAÇÃO (insumo do hub, 2026-11-29): repo de outro dono com merge_optin no registro mergeia pela
+  #      sessão só na base de integração, com CI verde e registro; sem opt-in, na produção ou com CI vermelho, barra
+  printf '  - id: orgx\n    kind: adopter\n    owner_session: orgx\n    merge_optin: develop\n    remote: github.com/orgx/repo\n' >> "${_mfy}"
+  git -C "${fc}" add -A; git -C "${fc}" -c user.email=t@t -c user.name=t commit -qm registro-org
+  git -C "${fc}" update-ref refs/remotes/origin/main HEAD
+  git init -q "${d}/s-org"; git -C "${d}/s-org" remote add origin https://github.com/orgx/repo.git
+  CR_BASE=develop _crs "(op1) organização com opt-in, base develop, CI verde ⇒ mergeia" 0 "registro do merge de organização" "${d}/s-org" "${_pi}" --repo orgx/repo
+  if grep -qF '<!-- onion-org-optin-merge -->' "${d}/cr-comment"; then record_pass "pr-merge-verified: (op1-rec) o merge de organização deixa o registro no PR"
+  else record_fail "pr-merge-verified: (op1-rec)" "comentário: $(head -c 120 "${d}/cr-comment")"; fi
+  CR_BASE=develop _crs "(op2) organização SEM opt-in ⇒ recusa pelo dono" 1 "que este repo não declara" "${_cr_cli}" "${_pi}" --repo cliente/repo
+  CR_BASE=main _crs "(op3) organização com opt-in, base main (produção) ⇒ recusa" 1 "vale só na base develop" "${d}/s-org" "${_pi}" --repo orgx/repo
+  CR_BASE=develop CR_RED=1 _crs "(op4) organização com opt-in e CI vermelho ⇒ recusa (o resíduo não substitui o CI)" 1 "onion-review-verdict" "${d}/s-org" "${_pi}" --repo orgx/repo
+  CR_BASE=develop _crs "(op5) organização com opt-in e --ci-inoperante ⇒ recusa (é dispensa de CI)" 1 "é dispensa de CI" "${d}/s-org" "${_pi}" --repo orgx/repo --ci-inoperante --motivo x
+  CR_BASE=main _crm "(op3-MUT) sem conferir a base, o PR na produção mergearia — a base é a causa" \
+    's/^  \[ -n "\${_BASE_REF}" \] \&\& \[ "\${_BASE_REF}" = "\${_ORG_OPTIN}" \] \\$/  true \\/' "${_pi}" 0 "registro do merge de organização" "${d}/s-org" --repo orgx/repo
   # MUTANTE que ABRE a lista: o ausente do registro passa a valer, e o cr3 mergearia
   sed "s/^    \"\") die \"\${_lbl} não está na lista fechada/    \"\") : ;; #/" "${_pi}" > "${fc}/ops/pmv-mut.sh"
   if cmp -s "${_pi}" "${fc}/ops/pmv-mut.sh"; then record_fail "pr-merge-verified: (cr3-MUT)" "a âncora da lista fechada sumiu"
