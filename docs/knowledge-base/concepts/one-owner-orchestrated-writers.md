@@ -95,25 +95,47 @@ abrir PR lá. O merge segue com o dono.
 
 Medido em origin/main de 2026-11-29:
 
-| Guarda | O que barra hoje | Como passa a aceitar (PR seguinte) |
+| Guarda | O que barrava | Como aceita o escritor orquestrado |
 |---|---|---|
 | Ramo `alheio` do `.claude/hooks/pretooluse-moat-gate.sh` (core) | `git push` que muda o ramo de produção, força ou apaga num clone de membro registrado. Branch de tópico e commit local **já passam** | Nada a mudar para a branch própria. O push na main segue vetado |
-| `.claude/hooks/pretooluse-adopter-guard.sh` com `lib/adopter-judge.py` (adotante) | Todo git que escreve e toda escrita de shell, Write e Edit num repo registrado que não é o do projeto | Aceitar o escritor que tem **concessão viva** do dono para aquele repo e branch |
+| `.claude/hooks/pretooluse-adopter-guard.sh` com `lib/adopter-judge.py` (adotante) | Todo git que escreve e toda escrita de shell, Write e Edit num repo registrado que não é o do projeto | Aceita a worktree que o dono **concedeu**, enquanto a concessão vale (`onion_adopter_grants` em `lib/adopter-scope.sh`) |
 | `.claude/adopter-guard.tsv` (adotante) | Linhas `allow` isentam um caminho **para sempre**, e só o maestro as escreve | A concessão do dono substitui o `allow` permanente para o caso orquestrado |
 
-A **concessão** proposta é uma linha versionada no repo do dono, escrita pela sessão dona (o commit dela
-é o rastro da condição 5), com o dono, o escritor, o repo, o prefixo de branch e o prazo. A guarda do
-escritor lê a concessão do repo alvo e deixa passar só a escrita na branch e na worktree concedidas,
-dentro do prazo. Sem concessão, ou com concessão vencida, barra como hoje.
+### 6.1 A concessão do dono
 
-Entrega em dois PRs: este, com o selo e a doutrina, e o seguinte, com as guardas, a concessão e a
-bancada (com concessão passa, sem ela barra, vencida barra).
+A sessão dona escreve, no **checkout principal** do repo dela, o arquivo `.claude/owner-grants.tsv`, uma
+linha por concessão (separada por TAB):
+
+```
+grant	<raiz do escritor>	<worktree concedida>	<vence AAAA-MM-DD>	<ref: card ou PR>
+```
+
+A guarda do escritor (`pretooluse-adopter-guard.sh`) lê o arquivo de cada repo registrado e trata a
+worktree como um `allow` só quando **todas** valem:
+
+- a raiz do escritor é a do projeto que está escrevendo;
+- a worktree existe, é worktree **do repo do dono** (o mesmo git-common-dir) e **não** é o checkout
+  principal dele (condição 3);
+- o prazo tem a forma `AAAA-MM-DD` e hoje (UTC) não passou dele.
+
+O que não casa é ignorado, e o veto segue como antes. O arquivo mora no repo do dono, que o veto proíbe o
+escritor de tocar: a concessão não se forja do lado do escritor. Commitada pelo dono, ela é o rastro da
+condição 5 (quem pediu, quem escreveu, o card).
+
+Fluxo: o dono cria a worktree e a branch para o escritor (`git worktree add ~/worktrees/<repo>/<branch>
+-b <branch>`), escreve a linha da concessão e avisa. O escritor commita e empurra a branch dali e abre o
+PR. O dono revisa e mergeia, e apaga a linha (ou deixa vencer).
+
+Bancada (`run_adopter_guard_selftests`, casos g1 a g6): com a concessão passa; vencida, do checkout
+principal, a outro escritor, com prazo mal formado e sem concessão, veta; e os mutantes do prazo, da
+condição 3 e do escritor provam que cada condição é a causa da sua recusa.
 
 ## 7. Teto declarado
 
-- Até o PR das guardas, a regra nova está escrita mas as guardas do adotante seguem barrando a escrita
-  alheia. Quem quiser escrever orquestrado antes disso usa o caminho de hoje: o dono abre a branch, ou o
-  maestro declara um `allow`.
+- A concessão vale para a sessão de um **adotante** (o veto dele é o `pretooluse-adopter-guard.sh`). A sessão
+  do core escrevendo num adotante passa pelo ramo `alheio` do MOAT, que já deixa a branch de tópico passar.
+- A guarda não confere a condição 4 (o merge pelo dono): ela é do caminho verificado de merge e do
+  julgamento da sessão dona.
 - No core, o ramo `alheio` do MOAT deixa passar a branch de tópico de **qualquer** escritor, chamado ou não: ele
   não confere concessão nem worktree própria, então as condições 2 a 5 não são cobradas ali. A cobrança é a
   concessão do PR seguinte, e até lá é julgamento da sessão.
