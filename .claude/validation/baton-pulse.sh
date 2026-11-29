@@ -79,7 +79,7 @@
 #                    IDLE_WITH_BACKLOG ou vaga com trabalho pronto (SAC-508).
 #   DESPACHAR        (SAC-584, 2026-11-29) a oferta vira LINHA DE AÇÃO EXIGIDA quando, ao mesmo tempo, há vaga livre (a
 #                    sessão ociosa dona do card, ou vaga de agente medida > 0 desta sessão), o load de 1 min está abaixo do
-#                    RESUME da régua do lease (ONION_LOAD_RESUME, senão ops/load-lease.conf, senão 12) e o card é pronto do
+#                    RESUME da régua do lease de carga (ONION_LOAD_RESUME, senão o conf do lease do core, senão 12) e o card é pronto do
 #                    dono. Medido na noite de 29/11: com vaga livre, carga abaixo de 3 e backlog cheio, o core ficou 5 h
 #                    ocioso, porque a oferta saía no meio do relatório. A linha «DESPACHAR: <card> …» sai ANTES de tudo, em
 #                    todo formato (no --tsv, `dispatch`), e a batida não cala enquanto ela existir. Carga não medida = sem
