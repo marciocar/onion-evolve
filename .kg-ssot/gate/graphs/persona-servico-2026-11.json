@@ -2,5 +2,13 @@
   "graph": "docs/onion/graph/persona-servico-2026-11.kg.yaml",
   "id": "persona-servico-2026-11",
   "must": [],
+  "nodes": {
+    "D_PS_DATAS_DO_HUB_ACEITAS_1106": "2e3c9a3ec9fb5e16a39d61b6a5d80ca4",
+    "E_PS_COBRANCA_DO_HUB_1106": "94297f586697ef157df51bbd25b2924d",
+    "Q_PS_ESCADA_DE_AUTONOMIA_1113": "0d873a96823d8ac2debe1d532a52b35c",
+    "Q_PS_PESQUISA_DO_RUNTIME_1110": "97d32ec2f4e22cb35bc8536b410909f9",
+    "Q_PS_PILOTO_EM_RASCUNHO_1117": "fb376382ffa15cb18b12cd6739dbba59",
+    "Q_PS_RODADA_DECIDE_D_MA_ARCH_1116": "e9ee08e084406a4fa46416808dff2ed3"
+  },
   "should": {}
 }

@@ -2,6 +2,11 @@
   "graph": "docs/onion/graph/drive-superacao-2026-08.kg.yaml",
   "id": "drive-superacao-2026-08",
   "must": [],
+  "nodes": {
+    "C_RUNTIME_ERA_PROSA_GATED": "77395289271732adbfde17cabe8e57e2",
+    "D_DRIVE_MECANIZA_O_RUNTIME": "6dc954c2d3236073c6e12406d67e10bd",
+    "E_DRIVE_CONDUZIU_FIO_REAL": "02eca16deec63a95f6a8e325cddd0330"
+  },
   "should": {
     "form.range.node.label": 3
   }

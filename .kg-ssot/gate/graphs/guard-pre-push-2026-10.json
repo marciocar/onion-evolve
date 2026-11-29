@@ -2,6 +2,16 @@
   "graph": "docs/evolution/research/guard-pre-push-2026-10/guard-pre-push-2026-10.kg.yaml",
   "id": "guard-pre-push-2026-10",
   "must": [],
+  "nodes": {
+    "C_TETO_O_QUE_O_PRE_PUSH_NAO_PEGA": "e883581f61f44a2e4dec7744a2e10757",
+    "D_MOTOR_EM_OPS_E_GATILHO_NO_PRE_PUSH_DO_GIT": "4ed76ce81265776c1949aadcccc6e1f4",
+    "E_ELENXO_2_REABRIU_B1_PELA_FORMA_DO_HASH": "72ae08b1b524419bda5152919d68619a",
+    "E_ELENXO_REPROVOU_O_MOTOR_QUE_LAVAVA_RESIDUO": "8bebddbf16a0088387020ebfd8479e38",
+    "E_O_DOGFOOD_ACHOU_DOIS_DEFEITOS_NO_PROPRIO_MOTOR": "02d29f85665a07e2258637b553194e33",
+    "E_TRES_PRS_AO_CI_COM_LINT_VERMELHO": "6811b08ee87ced13167f14bd1121477a",
+    "Q_BANCADA_FAIXAS_POR_TEMPO_MEDIDO": "31d618e9ff365e5256d7c037184d588d",
+    "Q_MERGE_VERIFICADO_EM_REPO_SEM_CI": "baec78f03742a89b7435680b810fd813"
+  },
   "should": {
     "form.range.node.label": 8,
     "form.required.node.provenance": 1

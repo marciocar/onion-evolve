@@ -2,6 +2,26 @@
   "graph": "docs/onion/graph/kg-console-rich-design-2026-07.kg.yaml",
   "id": "kg-console-rich-design-2026-07",
   "must": [],
+  "nodes": {
+    "A_kg_console": "c8f0a2df232c9160e50879b2dd6d27de",
+    "C_fcose_planned": "8ad5e043befaa2390466c8f533e0fa3e",
+    "C_narrative_beats_ceiling": "e9d0aabf8b6bc8e4a19129ed8c6e23a5",
+    "C_offline_csp": "1aae60ff0833573e506ebd6877978e75",
+    "C_seed_gated": "7ee8fb9da79e5c8331ce15a695fa2fae",
+    "C_single_artifact_ethos": "29299928543070f7bd4502478a7c7a35",
+    "D_contract_travels": "b4250bf28b8d61bce48931961f5ec1cf",
+    "D_narration_prebaked": "f66e352b51a4a88934618146c9c0f496",
+    "D_promote_to_core": "9e825b20a0990303ae451648cff64f17",
+    "D_regra47_mechanism": "b5f2f59616ffd923124113e196e86a11",
+    "D_renderer_cytoscape_core": "396deedcd94167940228384058d81e77",
+    "E_36_selftests": "d657acb3a8c8fcd3310edb8aadcaa58e",
+    "E_headless_valid": "71e4deb42a042bd81eb9eb706441cde7",
+    "E_m2_dogfood": "6a5d9941f4f2cdfcb767837c805800ac",
+    "E_market_2026": "2d6ab06127cdace09f09c870e2bb38bb",
+    "E_scale_881": "c1c69b60708d50448006960f652c41a5",
+    "Q_f3_wow": "c11539d936af77f7603fcc6ea6ea3bcd",
+    "Q_live_narration": "1c6ecc5e2bcddc083a7c38556555dd9f"
+  },
   "should": {
     "yaml.unquoted-date": 1
   }

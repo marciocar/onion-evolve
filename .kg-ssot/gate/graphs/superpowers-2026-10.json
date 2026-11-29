@@ -2,6 +2,13 @@
   "graph": "docs/evolution/dissect/superpowers-2026-10/superpowers-2026-10.kg.yaml",
   "id": "superpowers-2026-10",
   "must": [],
+  "nodes": {
+    "D_SUPERPOWERS_TRIAGEM_1014": "27a8e6ef124ad3fd515394ed6ce8e629",
+    "E_REMEDIDA_SUPERACAO_SUPERPOWERS_1027": "1d6c53b3b2e8b49c899d24893fb01039",
+    "E_TRIAGEM_SUPERPOWERS_1014": "9653727164b0a9394dc51666e66d1e5d",
+    "Q_REABRIR_CARIMBO_POR_PROBE": "74808e2f2b8f0ef976a2e1cde93ce743",
+    "Q_REABRIR_TRES_SKILLS": "ccd011ea3d82860f02ee61fc35cc908b"
+  },
   "should": {
     "form.required.node.provenance": 1
   }

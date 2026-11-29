@@ -14,12 +14,28 @@ do KG-SSOT, qualquer pasta com o carimbo .kg-ssot-version: os excluídos padrão
   failing — grafo → códigos MUST que ele carrega hoje (a dívida herdada, nomeada por caminho);
   debt    — código SHOULD → quantos grafos o carregam (granularity graph, o padrão) ou quantas ocorrências, somadas
             em todos os grafos (granularity node). A base guarda a granularidade; --granularity a troca num --update.
+            Desde o v4.28 a dívida conta também ratchet.valid-from-status-unknown, os nós que declaram
+            x_valid_from_status: unknown: não é aviso, é uma contagem que não pode crescer (guarda do selo da v5).
 
 Reprova (rc 1): grafo fora de failing que falha no MUST (grafo NOVO inclusive); grafo de failing com código MUST
 que não tinha; dívida de um código que sobe ou código de dívida novo. O contrato diferente do da base (nome do
 schema MUST ou sha256 dos schemas) é acusado numa linha "· identidade" e não decide o rc desde a 4.16.0: a
 comparação já é feita com o contrato de agora, e a regra nova que piora um grafo reprova por ela.
 --strict-identity volta a reprovar toda troca de identidade.
+
+Dívida trazida pelo contrato (a melhoria (d), decidida pelo maestro em 2026-11-28 depois de um Delphi com as sessões):
+um código SHOULD que o contrato passou a emitir depois da versão da base (a tabela INHERIT_SINCE), num nó cujo hash
+(o nó na forma do --touched mais as arestas que saem dele ou chegam a ele) é igual ao que a base gravou, não é piora:
+sai numa linha própria, o --update a grava no registro do grafo (inherited), e ela só pode cair (o --update seguinte
+grava o mínimo entre a gravada e a contagem de agora). Grafo novo, nó novo ou mudado, código fora da tabela ou já
+conhecido pela versão da base comparam como antes. A base precisa da versão do contrato (contract_version, no
+contract.json) e do hash por nó (nodes, no registro), gravados desde o contrato v4.28. A base mais antiga na pasta
+é completada pelo commit que a gravou por último (git log da pasta): os grafos daquele commit dão o hash por nó, e a
+tabela das identidades publicadas (spec/kg-contract-identities.json, gerada das tags pelo tools/kg_identities.py) dá
+a versão, pela identidade que a base gravou. Falha fechada, com o motivo numa linha: clone raso, base fora do git ou
+mudada desde o commit, nenhum commit, identidade fora da tabela; aí, e no arquivo único de --baseline X.json, compara
+como antes. Só herda o código que a base nunca gravou, e no máximo o aumento. O conteúdo do arquivo citado em trace não
+entra no hash.
 
 A base (desde a 4.16.0) é a pasta .kg-ssot/gate/: contract.json (a identidade), graphs/<meta.id>.json (um registro
 por grafo, com os códigos MUST e a contagem SHOULD) e accepted/ (uma regressão aceita por arquivo). Nada agregado é
@@ -39,6 +55,8 @@ Ganho (grafo que sai de failing, código que some, dívida que cai): passa, com 
 Depois da comparação, o detalhe da medição (os mesmos códigos de kg_validate.py, sem mudar o rc):
   MUST   <grafo> (novo|regredido|herdado): <código> · <código>   — um por grafo que reprova no MUST;
   SHOULD <código>: N grafos                                        — a dívida, por código.
+  RATCHET ratchet.valid-from-status-unknown: N nós               — desde o v4.28, a contagem do unknown (não é
+                                                                    aviso do kg_validate.py; por nó, em qualquer granularidade).
 Para ver as ocorrências de um grafo: kg_validate.py <grafo> (sem --schema, o mesmo contrato do gate).
 
 --update mostra a comparação antes de gravar; se algo piorou, só grava com --accept-regression "<motivo>", e o
@@ -54,16 +72,32 @@ Uso:
              [--classification-floor NÍVEL] [--classification-cites] [--classification-downgrade --base REF]
              [--area-policy ARQ [--area-policy-digest D]]
              [--update [--accept-regression MOTIVO] [--granularity graph|node]]
-       kg_gate.py --touched BASE [--repo DIR] [--exclude GLOB ...] [--no-default-excludes] [--allow-unreleased] [--sources]
+       kg_gate.py --touched BASE [--profile NOME] [--repo DIR] [--exclude GLOB ...] [--no-default-excludes] [--allow-unreleased] [--sources]
                   [--private-repos ARQ] [--classification-floor NÍVEL] [--classification-cites] [--classification-downgrade]
                   [--area-policy ARQ [--area-policy-digest D]]
+       kg_gate.py --profile-report NOME [--repo DIR] [--exclude GLOB ...] [--no-default-excludes]
 
 --touched BASE é outro modo, sem base de catraca: reprova (rc 1) só se um nó tocado desde o ancestral comum de BASE e
-HEAD carrega integrity.bare-decision ou integrity.superseded-without-successor. Tocado é o nó novo, o nó com qualquer
+HEAD carrega integrity.bare-decision, integrity.superseded-without-successor ou integrity.valid-from-status-conflict. Tocado é o nó novo, o nó com qualquer
 campo diferente (verified_at e verified_against sozinhos não contam, nem a classe de provenance.method trocada entre o apelido em português e a classe canônica em inglês, nos dois sentidos, com o detalhe idêntico, a troca do kg_migrate.py methods) e o nó que ganhou a dívida no diff (por exemplo, perdeu a aresta SUPPORTS ou SUPERSEDES que chegava a
 ele). Compara a árvore de trabalho, nó a nó; reformatar o YAML não toca. O grafo renomeado pareia pelo meta.id. O nó
 movido para outro grafo conta como novo no destino. rc 0: nenhum; rc 2: BASE que não resolve (clone raso) ou grafo
 alterado que não parseia. A conferência do carimbo do vendor vale como no modo da catraca.
+
+--profile NOME, só com --touched, cobra também no nó tocado os códigos SHOULD de um perfil estrito opcional, lidos do
+mapa spec/kg-strict-profiles.json (strict-1: form.deprecated.node.provenance.method, yaml.unquoted-date,
+integrity.bare-decision, integrity.untraced-decision e integrity.superseded-without-successor). O form.* sai do caminho
+do erro no nó; o yaml.unquoted-date, que o leitor dá por arquivo, cai no nó cuja subárvore tem a data sem aspas, e a data
+sem aspas fora de um nó (meta, aresta) não é cobrada pelo perfil. Pôr aspas numa data não toca o nó. Trocar só verified_at ou verified_against também não toca o nó, então a data sem aspas gravada só no
+carimbo não é cobrada. Perfil publicado é
+congelado: regra nova só num perfil novo. Perfil que o mapa não tem, ou --profile sem --touched, dá rc 2.
+
+--profile-report NOME é outro modo, que nunca reprova: mede o corpus inteiro e lista, por grafo e por código, a dívida
+do perfil estrito em todos os nós (não só nos tocados), pela mesma regra de lugar do --profile. Serve para rodar a
+cada tag e para ver o tamanho da dívida antes de ligar o perfil. rc 0, salvo perfil que o mapa não tem, mapa
+ilegível, --repo que não é repositório git, ou opção que não seja --repo, --exclude e --no-default-excludes (rc 2);
+o grafo que não parseia sai como não lido. Quais grafos ligaram o perfil não sai daqui: o perfil é
+ligado no CI de quem adota, não no grafo, e isso fica para uma decisão de desenho.
 
 --sources, nos dois modos, confere também cada fonte citada dos grafos medidos, como o kg_trace check --strict-sources,
 com os excludes do gate: o provenance.sha256 ou node_sha256 que não confere, o locator lido pelo esquema que não acha o
@@ -190,6 +224,9 @@ def measure_texts(items, corpus=None):
     for name, text in items:
         text = text if isinstance(text, kg_validate.JsonText) else kg_validate.as_source(name, text)  # *.json: perfil JSON
         counts = kg_validate.warning_counts(text, must, should, corpus)
+        unknown = kg_validate.unknown_date_count(text)  # v4.28: a contagem do unknown entra na catraca, sem poder crescer
+        if unknown:
+            counts[kg_validate.UNKNOWN_DATE_METRIC] = unknown
         out[name] = {"must": kg_validate.codes(text, must, corpus), "should": sorted(counts), "should_counts": dict(counts),
                      "id": graph_id(text)}
     return out
@@ -1160,22 +1197,54 @@ def stamp_problems(allow_unreleased=False):
     return out
 
 
-TOUCHED_CODES = ("integrity.bare-decision", "integrity.superseded-without-successor")
+TOUCHED_CODES = ("integrity.bare-decision", "integrity.superseded-without-successor", "integrity.valid-from-status-conflict")
+STRICT_PROFILES = kg_validate._ROOT / "spec" / "kg-strict-profiles.json"
 
 
-def _node_debt(text):
-    """(nós por id, {(id, código)} da dívida do --touched) de um grafo, ou (None, None) se ele não parseia."""
+def profile_codes(name, path=None):
+    """Os códigos que o perfil estrito cobra no nó tocado, lidos do mapa (spec/kg-strict-profiles.json): Broken (rc 2)
+    para o perfil que o mapa não tem, ou para o mapa que não se lê."""
+    path = pathlib.Path(path) if path is not None else STRICT_PROFILES
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise Broken(_("the strict profiles map does not read: {path} ({error})").format(path=path, error=exc)) from exc
+    profiles = data.get("profiles") if isinstance(data, dict) else None
+    profile = profiles.get(name) if isinstance(profiles, dict) else None
+    codes = profile.get("touched_codes") if isinstance(profile, dict) else None
+    if not isinstance(codes, list) or not codes or not all(isinstance(c, str) and c for c in codes):
+        known = ", ".join(sorted(profiles)) if isinstance(profiles, dict) else ""
+        raise Broken(_("unknown strict profile: {name} (the map has: {known})").format(name=repr(name), known=known))
+    return tuple(codes)
+
+
+def _node_debt(text, codes=TOUCHED_CODES):
+    """(nós por id, {(id, código)} da dívida do --touched) de um grafo, ou (None, None) se ele não parseia.
+
+    codes: os códigos cobrados, TOUCHED_CODES ou os de um perfil estrito. Os de coerência saem do lugar que o leitor dá;
+    o form.* do SHOULD, do caminho do erro no nó (nodes[i]); o yaml.unquoted-date, que o leitor dá por arquivo, cai no
+    nó cuja subárvore tem a data sem aspas (o parse a guarda como UnquotedDate). A data sem aspas fora de um nó (no meta,
+    numa aresta) não é de nó nenhum e não é cobrada por perfil: fica com o aviso do arquivo."""
     _head, doc, err = kg_validate.parse_v1(text)
     if err or not isinstance(doc, dict):
         return None, None
     listed = doc.get("nodes") if isinstance(doc.get("nodes"), list) else []
-    by_id, by_place = {}, {}
+    by_id, by_place, by_index = {}, {}, {}
     for i, n in enumerate(listed):
         if isinstance(n, dict) and isinstance(n.get("id"), str) and n["id"]:
             by_id[n["id"]] = n
             by_place[kg_validate.item_place("nodes", i, n)] = n["id"]
+            by_index[i] = n["id"]
     debt = {(by_place[place], code) for code, place in kg_validate.coherence_located(doc)
-            if code in TOUCHED_CODES and place in by_place}
+            if code in codes and place in by_place}
+    if "yaml.unquoted-date" in codes:
+        debt |= {(nid, "yaml.unquoted-date") for nid, n in by_id.items() if kg_validate._has_unquoted_date(n)}
+    if any(c.startswith("form.") for c in codes):
+        should = kg_validate._validator_at(str(kg_validate.CONTRACT_SHOULD))
+        for e in should.iter_errors(doc):
+            path = list(e.absolute_path)
+            if len(path) >= 2 and path[0] == "nodes" and path[1] in by_index:
+                debt |= {(by_index[path[1]], c) for c in kg_validate.form_codes(e) if c in codes}
     return by_id, debt
 
 
@@ -1207,6 +1276,148 @@ def _canon(node):
         return repr(body)
 
 
+# A dívida herdada (a melhoria (d), decidida pelo maestro em 2026-11-28 depois de um Delphi com as sessões): o código
+# SHOULD que o contrato passou a emitir numa versão, com a versão em que entrou. Só um código desta tabela pode ser
+# herdado, e só quando a base foi gravada com um contrato anterior a ela: o código fora da tabela compara como antes
+# (PIOROU com aceite). A tabela cresce a cada contrato que acrescenta aviso SHOULD; o que já está nela não muda.
+# Critério de entrada: só código LOCAL AO NÓ, decidido pelos campos do próprio nó fora de STAMP_FIELDS (o hash do nó não
+# vê o carimbo, o meta, as arestas declaradas em outro grafo nem o conteúdo do trace: um código que dependa deles seria
+# herdado sem o nó estar intacto de fato). A versão de contrato sem código SHOULD novo vai em INHERIT_NONE, para que o
+# teste de cobertura lembre de toda versão nova (test_toda_versao_do_contrato_esta_numa_das_duas_tabelas).
+INHERIT_NONE = ()
+INHERIT_SINCE = {
+    "form.enum.node.x_valid_from_status": "4.28",
+    "integrity.web-evidence-without-valid-from": "4.28",
+    "integrity.valid-from-status-conflict": "4.28",
+    "integrity.valid-from-status-none-on-evidence": "4.28",
+}
+
+
+def _canon_edge(edge):
+    try:
+        return json.dumps(edge, sort_keys=True, ensure_ascii=False, default=str)
+    except TypeError:
+        return repr(edge)
+
+
+def node_hashes(text):
+    """{id: hash} de cada nó com id único, ou None se o grafo não parseia. O hash é do nó na forma do --touched (sem o
+    carimbo, com a classe do method canônica) e das arestas que saem dele ou chegam a ele, em edges e external_edges:
+    o nó cujo contexto mudou (perdeu ou ganhou aresta, ou a aresta mudou de tipo ou de ponta) não é intacto, mesmo com
+    o texto igual. O conteúdo do arquivo citado em trace não entra (limite declarado)."""
+    _head, doc, err = kg_validate.parse_v1(text)
+    if err or not isinstance(doc, dict):
+        return None
+    listed = doc.get("nodes") if isinstance(doc.get("nodes"), list) else []
+    nodes = [n for n in listed if isinstance(n, dict) and isinstance(n.get("id"), str) and n["id"]]
+    seen = collections.Counter(n["id"] for n in nodes)
+    edges = [e for key in ("edges", "external_edges") if isinstance(doc.get(key), list)
+             for e in doc[key] if isinstance(e, dict)]
+    out = {}
+    for n in nodes:
+        nid = n["id"]
+        if seen[nid] > 1:  # id repetido não identifica nó: fica sem hash, e a dívida dele nunca é herdada
+            continue
+        ctx = sorted(_canon_edge(e) for e in edges if e.get("from") == nid or e.get("to") == nid)
+        body = _canon(n) + "\n" + "\n".join(ctx)
+        out[nid] = hashlib.sha256(body.encode("utf-8")).hexdigest()[:32]
+    return out
+
+
+IDENTITIES = kg_validate.CONTRACT_MUST.parent / "kg-contract-identities.json"  # gerada das tags (tools/kg_identities.py)
+
+
+def published_identities(path=None):
+    """{(nome do schema MUST, sha256 dos dois schemas): versão do contrato} das releases publicadas, da tabela embarcada
+    no kit; {} quando ela falta ou não se lê (aí a leitura pelo commit falha fechado)."""
+    try:
+        data = json.loads(pathlib.Path(path or IDENTITIES).read_text(encoding="utf-8"))
+        return {(r["contract"], r["contract_sha256"]): r["contract_version"] for r in data["identities"]
+                if isinstance(r, dict) and isinstance(r.get("contract_version"), str) and _vtuple(r["contract_version"])}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def legacy_reference(repo, base_path, base):
+    """(None, motivo) ou (commit, versão): para a base gravada antes da dívida trazida pelo contrato (sem a versão do
+    contrato nem o hash por nó), o commit que a gravou pela última vez, de onde saem os grafos como estavam, e a versão do
+    contrato que a gravou, lida da tabela das identidades publicadas (spec/kg-contract-identities.json, gerada das tags)
+    pela identidade que a base gravou: não depende do kit estar no histórico (o pacote, a imagem) nem da linha
+    CONTRACT_VERSION de um kit que poderia estar adulterado.
+
+    Falha fechada, com o motivo: base fora do repo ou fora do git, clone raso, base com mudança desde o commit, commit
+    não achado, ou identidade fora da tabela."""
+    repo = pathlib.Path(repo)
+    try:
+        rel = pathlib.Path(base_path).resolve().relative_to(repo.resolve()).as_posix()
+    except ValueError:
+        return None, _("the baseline is outside the repository")
+    if _git_out(repo, "rev-parse", "--is-inside-work-tree").returncode != 0:
+        return None, _("the repository is not git")
+    shallow = _git_out(repo, "rev-parse", "--is-shallow-repository")
+    if shallow.returncode != 0 or shallow.stdout.decode("ascii", "replace").strip() != "false":
+        return None, _("shallow clone: the history that wrote the baseline may be missing (fetch-depth: 0)")
+    status = _git_out(repo, "status", "--porcelain", "--", rel)
+    if status.returncode != 0 or status.stdout.strip():
+        return None, _("the baseline changed since its last commit")
+    out = _git_out(repo, "log", "-1", "--format=%H", "--", rel)
+    sha = out.stdout.decode("ascii", "replace").strip() if out.returncode == 0 else ""
+    if not sha:
+        return None, _("no commit wrote the baseline")
+    version = published_identities().get((base.get("contract"), base.get("contract_sha256")))
+    if version is None:
+        return None, _("the contract identity the baseline recorded is not one of a published release")
+    return sha, version
+
+
+def fill_from_commit(repo, base, sha, version):
+    """Completa a base antiga com a versão do contrato e o hash por nó de cada grafo como estava no commit sha."""
+    for rec in (base.get("_records") or {}).values():
+        if isinstance(rec.get("nodes"), dict):
+            continue
+        before = _base_text(repo, sha, rec["graph"])
+        hashes = node_hashes(before) if before is not None else None
+        if hashes is not None:
+            rec["nodes"] = hashes
+    base["contract_version"] = version
+
+
+def inherited_debt(base, measured, texts, hashes):
+    """(None, None) quando a dívida herdada não se aplica (base sem hash por nó ou sem a versão do contrato: gravada antes
+    da melhoria, ou o arquivo único); senão ({código: n}, {grafo: {código: n}}): as ocorrências de um código NOVO do
+    contrato (INHERIT_SINCE, posterior à versão da base) em nós intactos (o hash da base igual ao de agora) de grafos que
+    a base já tinha. Na granularidade graph, o grafo só é herdado quando toda ocorrência do código está em nó intacto."""
+    recs, version = base.get("_records"), base.get("contract_version")
+    if recs is None or version is None or not _vtuple(version):
+        return None, None
+    new_codes = {c for c, v in INHERIT_SINCE.items() if _vtuple(v) > _vtuple(version)}
+    total, per_graph = collections.Counter(), {}
+    if not new_codes:
+        return total, per_graph
+    node_gran = base.get("granularity", "graph") == "node"
+    for name, r in sorted(measured.items()):
+        here = new_codes & set(r["should"])
+        rec = recs.get(name)
+        if not here or rec is None or not isinstance(rec.get("nodes"), dict):
+            continue  # grafo novo, ou registro sem hash: cobra como antes
+        _nodes, debt = _node_debt(texts[name], here)
+        if debt is None:
+            continue
+        now_hash, old_hash = hashes.get(name) or {}, rec["nodes"]
+        intact = collections.Counter(code for nid, code in debt
+                                     if nid in old_hash and old_hash[nid] == now_hash.get(nid))
+        counts = r.get("should_counts") or {c: 1 for c in r["should"]}
+        for code in sorted(here):
+            if node_gran:
+                n = min(intact[code], counts.get(code, 0))
+            else:
+                n = 1 if intact[code] and intact[code] == counts.get(code, 0) else 0
+            if n:
+                total[code] += n
+                per_graph.setdefault(name, {})[code] = n
+    return total, per_graph
+
+
 def _git_out(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True)
 
@@ -1234,8 +1445,9 @@ def _base_text(repo, rev, name):
     return kg_validate.as_source(name, out.stdout.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n"))
 
 
-def touched_debt(repo, rev, items, exclude, skip_vendor=True):
-    """(sha do ancestral, [(grafo, id, código)], grafos alterados): a dívida nos nós tocados desde o ancestral comum."""
+def touched_debt(repo, rev, items, exclude, skip_vendor=True, codes=TOUCHED_CODES):
+    """(sha do ancestral, [(grafo, id, código)], grafos alterados): a dívida nos nós tocados desde o ancestral comum.
+    codes: TOUCHED_CODES, ou os do perfil estrito pedido com --profile."""
     sha = _common_ancestor(repo, rev)
     out = _git_out(repo, "ls-tree", "-r", "-z", "--name-only", sha)
     if out.returncode != 0:
@@ -1259,10 +1471,10 @@ def touched_debt(repo, rev, items, exclude, skip_vendor=True):
         if before == text:
             continue
         changed += 1
-        now_nodes, now_debt = _node_debt(text)
+        now_nodes, now_debt = _node_debt(text, codes)
         if now_nodes is None:
             raise Broken(_("changed graph does not parse: {name}").format(name=name))
-        old_nodes, old_debt = _node_debt(before) if before is not None else ({}, set())
+        old_nodes, old_debt = _node_debt(before, codes) if before is not None else ({}, set())
         old_nodes, old_debt = old_nodes or {}, old_debt or set()
         for nid, code in sorted(now_debt):
             if nid not in old_nodes or _canon(old_nodes[nid]) != _canon(now_nodes[nid]) or (nid, code) not in old_debt:
@@ -1281,6 +1493,10 @@ def numbers(measured, granularity="graph"):
             debt.update(r.get("should_counts") or {c: 1 for c in r["should"]})
     else:
         debt = collections.Counter(c for r in measured.values() for c in set(r["should"]))
+        for r in measured.values():  # v4.28: a contagem do unknown é por nó em qualquer granularidade
+            n = (r.get("should_counts") or {}).get(kg_validate.UNKNOWN_DATE_METRIC)
+            if n:
+                debt[kg_validate.UNKNOWN_DATE_METRIC] += n - 1
     name, digest = contract_identity()
     out = {"contract": name, "contract_sha256": digest, "graphs": len(measured), "failing": failing,
            "debt": dict(sorted(debt.items()))}
@@ -1305,7 +1521,7 @@ _RECORDED = {
 }
 
 
-def compare(base, now, present=None, debt_now=None, strict_identity=False, recorded=None):
+def compare(base, now, present=None, debt_now=None, strict_identity=False, recorded=None, inherited=None):
     """(rc, linhas, piorou), por grafo em failing e por código em debt. present: os grafos medidos agora. debt_now: a
     dívida de agora medida na granularidade da BASE, para a passada que troca a granularidade comparar maçã com maçã.
     recorded: uma lista que recebe cada piora no texto que a base grava (pt-BR, independente da língua da saída).
@@ -1313,8 +1529,10 @@ def compare(base, now, present=None, debt_now=None, strict_identity=False, recor
     A identidade do contrato (nome do schema MUST e sha256 dos schemas) é composta desde a 4.16.0: ela segue gravada e
     acusada quando muda, mas quem decide o rc é a comparação, feita com o contrato de agora. A troca sem veredito
     trocado passa com aviso, e a regra nova que piora um grafo reprova pela comparação. strict_identity volta ao rc 1
-    de antes em toda troca de identidade."""
+    de antes em toda troca de identidade. inherited: {código: n}, a dívida herdada desta passada (inherited_debt),
+    que sai da conta antes de comparar e aparece numa linha própria."""
     rc, lines, worse_any = 0, [], False
+    inherited = inherited or {}
 
     def worse(msgid, **kw):
         nonlocal rc, worse_any
@@ -1368,8 +1586,17 @@ def compare(base, now, present=None, debt_now=None, strict_identity=False, recor
         got_d = debt_now  # compara na unidade da base: trocar não é piora, mas a piora que vier junto aparece
         lines.append(_("· debt granularity changed: baseline by {old}, new by {new} — the debt is compared by {old},"
                        " and the new baseline is written by {new}").format(old=g_base, new=g_now))
+    for code, n in sorted((base.get("inherited") or {}).items()):
+        lines.append(_("· contract-carried debt in the baseline {code}: {n} (it may only fall)").format(code=code, n=n))
+    inherited = {c: min(n, max(0, got_d.get(c, 0) - want_d.get(c, 0)))
+                 for c, n in inherited.items() if want_d.get(c, 0) == 0}  # defesa: a base que já gravou o código não herda
+    inherited = {c: n for c, n in inherited.items() if n > 0}
+    for code in sorted(inherited):
+        lines.append(_("· contract-carried debt {code}: {n} (a SHOULD code new in the contract, on nodes unchanged since "
+                       "the baseline: no worsening; --update records it, and it may only fall)").format(
+                           code=code, n=inherited[code]))
     for code in sorted(set(want_d) | set(got_d)):
-        want, got = want_d.get(code, 0), got_d.get(code, 0)
+        want, got = want_d.get(code, 0), got_d.get(code, 0) - inherited.get(code, 0)
         if got > want:
             worse(N_("debt.{code}: {want} → {got}"), code=code, want=want, got=got)
         elif got < want:
@@ -1403,7 +1630,10 @@ def detail(base, now):
         lines.append(_("  MUST   {name} ({kind}): {codes}").format(name=name, kind=kind, codes=" · ".join(got)))
     node = now.get("granularity") == "node"
     for code, count in now["debt"].items():
-        if node:
+        if code == kg_validate.UNKNOWN_DATE_METRIC:  # v4.28: não é aviso do kg_validate, é a contagem da catraca, por nó
+            text = (_("  RATCHET {code}: {count} node marked unknown (not a warning; it cannot grow)") if count == 1
+                    else _("  RATCHET {code}: {count} nodes marked unknown (not a warning; it cannot grow)"))
+        elif node:
             text = _("  SHOULD {code}: {count} occurrence") if count == 1 else _("  SHOULD {code}: {count} occurrences")
         else:
             text = _("  SHOULD {code}: {count} graph") if count == 1 else _("  SHOULD {code}: {count} graphs")
@@ -1481,6 +1711,7 @@ def read_dir(path, measured=None):
     in_base = collections.Counter(rec["id"] for rec in records if rec["id"])
     granularity = head.get("granularity", "graph")
     failing, debt, moved = {}, collections.Counter(), []
+    by_name, inherited = {}, collections.Counter()
     for rec in records:
         name = rec["graph"]
         # o git mv: o caminho da base sumiu, o registro foi gravado pelo meta.id (único na base), e o mesmo id, único
@@ -1492,7 +1723,11 @@ def read_dir(path, measured=None):
             moved.append((rec["graph"], name, rec["id"]))
         if rec["must"]:
             failing[name] = sorted(rec["must"])
-        debt.update(rec["should"] if granularity == "node" else {c: 1 for c in rec["should"]})
+        debt.update(rec["should"] if granularity == "node" else
+                    {c: (n if c == kg_validate.UNKNOWN_DATE_METRIC else 1) for c, n in rec["should"].items()})
+        by_name[name] = rec
+        if isinstance(rec.get("inherited"), dict):
+            inherited.update({c: n for c, n in rec["inherited"].items() if type(n) is int and n > 0})
     base = {"contract": head["contract"], "graphs": len(records), "failing": dict(sorted(failing.items())),
             "debt": dict(sorted(debt.items()))}
     if "contract_sha256" in head:
@@ -1505,6 +1740,12 @@ def read_dir(path, measured=None):
         base["accepted_regressions"] = accepted
     if moved:
         base["moved"] = moved
+    if isinstance(head.get("contract_version"), str):
+        base["contract_version"] = head["contract_version"]
+    base["_records"] = by_name  # a dívida trazida pelo contrato pede a versão (gravada ou lida do commit); o registro
+    # sem nodes, de um grafo que não parseava, cobra como antes
+    if inherited:
+        base["inherited"] = dict(sorted(inherited.items()))
     return base
 
 
@@ -1546,18 +1787,22 @@ def _dump(value):
     return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
 
-def write_dir(path, measured, now, accepted, new_accepted=None):
+def write_dir(path, measured, now, accepted, new_accepted=None, hashes=None, inherited=None):
     """Grava a base na pasta: contract.json (a identidade e a granularidade), graphs/<registro>.json (um por grafo,
     com os códigos MUST e a contagem SHOULD dele) e accepted/<hash>.json (uma regressão aceita por arquivo).
     Nada agregado é gravado: a contagem de grafos e a dívida por código saem dos registros na leitura. Assim, duas
     branches que mexem em grafos diferentes mexem em arquivos diferentes, e o merge do git não conflita.
 
     A ordem protege a base: primeiro as regressões aceitas (o motivo existe antes da piora que ele explica), depois os
-    registros e a identidade, cada um por temporário, e só no fim a limpeza dos registros que saíram."""
+    registros e a identidade, cada um por temporário, e só no fim a limpeza dos registros que saíram.
+
+    hashes: {grafo: {id: hash}} (node_hashes), gravado como nodes no registro. inherited: {grafo: {código: n}}, a dívida
+    herdada do registro, já com o mínimo entre a anterior e a contagem de agora (só cai)."""
     items = list(accepted) + ([new_accepted] if new_accepted else [])
     if any(not isinstance(i, dict) for i in items):
         raise Broken(_("accepted regression out of format: each one is an object"))
-    head = {"contract": now["contract"], "contract_sha256": now["contract_sha256"]}
+    head = {"contract": now["contract"], "contract_sha256": now["contract_sha256"],
+            "contract_version": kg_validate.CONTRACT_VERSION}
     if now.get("kit"):
         head["kit"] = now["kit"]
     if now.get("granularity", "graph") != "graph":
@@ -1584,8 +1829,13 @@ def write_dir(path, measured, now, accepted, new_accepted=None):
         file = record_name(name, r.get("id"), nameable)
         if file.lower() in {k.lower() for k in plan}:  # dois caminhos com o mesmo hash curto: vai o hash inteiro
             file = "path-" + hashlib.sha256(name.encode("utf-8")).hexdigest() + ".json"
-        plan[file] = _dump({"graph": name, "id": r.get("id"), "must": sorted(r["must"]),
-                            "should": dict(sorted((r.get("should_counts") or {c: 1 for c in r["should"]}).items()))})
+        rec = {"graph": name, "id": r.get("id"), "must": sorted(r["must"]),
+               "should": dict(sorted((r.get("should_counts") or {c: 1 for c in r["should"]}).items()))}
+        if hashes is not None and hashes.get(name) is not None:
+            rec["nodes"] = dict(sorted(hashes[name].items()))
+        if inherited and inherited.get(name):
+            rec["inherited"] = dict(sorted(inherited[name].items()))
+        plan[file] = _dump(rec)
     keep = {k.lower() for k in plan}
     # a limpeza vem antes da escrita: se o processo cair entre as duas, falta registro (o gate reprova como grafo
     # novo, com barulho), em vez de sobrar um registro de grafo apagado cuja dívida esconderia uma piora
@@ -1621,12 +1871,20 @@ profile of the contract, in every mode, after 4.56.0; outside */fixtures/*, docs
 with the .kg-ssot-version stamp: the default excludes; or what --exclude says) against the MUST and the SHOULD of the current contract, and compares them with the baseline:
   failing - graph → MUST codes it carries today (the inherited debt, named by path);
   debt    - SHOULD code → how many graphs carry it (granularity graph, the default) or how many occurrences
-            (granularity node).
+            (granularity node). Since v4.28 the debt also counts ratchet.valid-from-status-unknown, the nodes
+            that declare x_valid_from_status: unknown: not a warning, a count that cannot grow.
 
 It fails (rc 1) when a graph outside failing fails MUST (a new graph included), when a graph in failing gains a MUST
 code, or when a debt code rises or appears. A contract identity different from the baseline's is reported on a
 "· identity" line and does not decide the rc (--strict-identity makes it fail). A gain passes, with a hint to lock it
 in with --update.
+A SHOULD code that a newer contract started to emit, on a node whose content and edges are unchanged since the
+baseline, is contract-carried debt: it is not a worsening, --update records it, and it may only fall. It needs a
+baseline written with the contract version and per-node hashes (from contract v4.28 on). An older baseline in the
+.kg-ssot/gate/ folder is completed from the commit that last wrote it (the graphs as they were there, and the
+contract version from the table of published identities, by the identity it recorded), and unchanged then means
+since that commit; without that history (a shallow clone, no commit, the baseline changed since it), with an
+identity outside the table, or with the single file --baseline X.json, it compares as before.
 
 The baseline is the .kg-ssot/gate/ folder: contract.json, graphs/<meta.id>.json (one record per graph) and accepted/
 (one accepted regression per file). --update shows the comparison before writing; if something got worse, it only
@@ -1642,16 +1900,33 @@ Usage:
              [--classification-floor LEVEL] [--classification-cites] [--classification-downgrade --base REF]
              [--area-policy FILE [--area-policy-digest D]]
              [--update [--accept-regression REASON] [--granularity graph|node]]
-       kg_gate.py --touched BASE [--repo DIR] [--exclude GLOB ...] [--no-default-excludes] [--allow-unreleased] [--sources]
+       kg_gate.py --touched BASE [--profile NAME] [--repo DIR] [--exclude GLOB ...] [--no-default-excludes] [--allow-unreleased] [--sources]
                   [--private-repos FILE] [--classification-floor LEVEL] [--classification-cites] [--classification-downgrade]
                   [--area-policy FILE [--area-policy-digest D]]
+       kg_gate.py --profile-report NAME [--repo DIR] [--exclude GLOB ...] [--no-default-excludes]
 
 --touched BASE is another mode, with no ratchet baseline: it fails (rc 1) only when a node touched since the common
-ancestor of BASE and HEAD carries integrity.bare-decision or integrity.superseded-without-successor. Touched means a new
+ancestor of BASE and HEAD carries integrity.bare-decision, integrity.superseded-without-successor or integrity.valid-from-status-conflict. Touched means a new
 node, a node with any field changed (verified_at and verified_against alone do not count, nor does a provenance.method class swapped between the Portuguese alias and the canonical English class, in both directions, with the detail identical, the kg_migrate.py methods swap), and a node that gained the debt in the diff (it lost the SUPPORTS or SUPERSEDES
 edge reaching it, for example). It compares the working tree node by node; reformatting the YAML touches nothing. A
 renamed graph is paired by meta.id. A node moved to another graph counts as new there. rc 0: none; rc 2: a BASE that
 does not resolve (shallow clone) or a changed graph that does not parse. The vendor stamp check works as in the ratchet.
+
+--profile NAME, only with --touched, also charges on a touched node the SHOULD codes of an opt-in strict profile, read
+from the map spec/kg-strict-profiles.json (strict-1: form.deprecated.node.provenance.method, yaml.unquoted-date,
+integrity.bare-decision, integrity.untraced-decision and integrity.superseded-without-successor). A form.* code comes
+from the error path in the node; yaml.unquoted-date, which the reader gives per file, falls on the node whose subtree has
+the unquoted date, and an unquoted date outside a node (meta, an edge) is not charged by the profile. Quoting a date does
+not touch the node. A published profile is frozen: a new rule goes only into a new profile. A profile the map does not
+have, or --profile without --touched, is rc 2.
+
+--profile-report NAME is another mode, which never fails: it measures the whole corpus and lists, per graph and per
+code, the strict profile's debt on every node (not only the touched ones), by the same placement rule as --profile.
+It is meant to run at every tag, and to show the size of the debt before turning the profile on. rc 0, except for a
+profile the map does not have, an unreadable map, a --repo that is not a git repository, or any option other than
+--repo, --exclude and --no-default-excludes (rc 2); a graph that does not parse is listed as not read. Which
+graphs turned the profile on does not come out here: the profile is turned on in the adopter's CI, not in the graph,
+and that is left to a design decision.
 
 --sources, in both modes, also checks each cited source of the measured graphs, as kg_trace check --strict-sources
 does, with the gate's excludes: a provenance.sha256 or node_sha256 that does not match, a locator read by its scheme
@@ -1741,11 +2016,13 @@ def run_touched(args):
         return 2
     exclude = (() if args.no_default_excludes else DEFAULT_EXCLUDE) + tuple(args.exclude)
     try:
+        codes = TOUCHED_CODES if args.profile is None else tuple(dict.fromkeys(
+            TOUCHED_CODES + profile_codes(args.profile)))
         floor = (read_floor(args.classification_floor, args.area_policy, args.area_policy_digest)
                  if args.area_policy is not None else None)
         items = corpus(args.repo, exclude, skip_vendor=not args.no_default_excludes)
         sha, found, changed = touched_debt(args.repo, args.touched, items, exclude,
-                                           skip_vendor=not args.no_default_excludes)
+                                           skip_vendor=not args.no_default_excludes, codes=codes)
         tampered = stamp_problems(args.allow_unreleased)
         sources, sources_failed = (source_check(args.repo, items, changed_paths(args.repo, sha)) if args.sources
                                    else ([], False))
@@ -1764,6 +2041,10 @@ def run_touched(args):
         return 2
     for line in tampered:
         print(line)
+    if args.profile is not None:
+        pcodes = profile_codes(args.profile)  # os do perfil; os de sempre do --touched seguem cobrados à parte
+        print(_("· --touched: strict profile {profile} applied ({count} codes: {codes})").format(
+            profile=args.profile, count=len(pcodes), codes=", ".join(pcodes)))
     for name, nid, code in found:
         print(_("✗ touched node carries the debt: {graph}#{node} {code}").format(graph=name, node=nid, code=code))
     if found:
@@ -1776,6 +2057,68 @@ def run_touched(args):
         print(line)
     return 1 if (found or tampered or sources_failed or private_failed or classified_failed or cited_failed
                  or lowered_failed) else 0
+
+
+# o que o --profile-report aceita junto: o resto julga, e ele só reporta
+REPORT_ALONE = ("baseline", "update", "allow_unreleased", "strict_identity", "accept_regression", "profile", "touched",
+                "granularity", "sources", "private_repos", "classification_floor", "classification_cites",
+                "classification_downgrade", "base", "area_policy", "area_policy_digest", "rituals_overdue", "as_of",
+                "runs", "grace")
+
+
+def profile_report(items, codes):
+    """({grafo: Counter(código)}, [grafos que não parseiam]): a dívida do perfil em todos os nós do corpus, pela regra de
+    lugar do --touched (_node_debt). A data sem aspas fora de um nó não é contada, como no --profile."""
+    debt, unread = {}, []
+    for name, text in items:
+        nodes, found = _node_debt(text, codes)
+        if nodes is None:
+            unread.append(name)
+            continue
+        counts = collections.Counter(code for _nid, code in found)
+        if counts:
+            debt[name] = counts
+    return debt, unread
+
+
+def run_profile_report(args):
+    """O modo --profile-report: lista a dívida do perfil no corpus inteiro e nunca reprova (rc 0); rc 2 para perfil que o
+    mapa não tem, mapa ilegível, repo que não é git, ou outra opção que julga junto."""
+    given = [k for k in REPORT_ALONE if getattr(args, k, None) not in (None, False, [], ())]
+    if given:
+        print(_("GATE BROKEN  --profile-report goes alone, with --repo, --exclude and --no-default-excludes only (it "
+                "reports and does not judge)"))
+        return 2
+    exclude = (() if args.no_default_excludes else DEFAULT_EXCLUDE) + tuple(args.exclude)
+    try:
+        codes = profile_codes(args.profile_report)
+        items = corpus(args.repo, exclude, skip_vendor=not args.no_default_excludes)
+    except (Broken, OSError, ValueError) as exc:
+        print(_("GATE BROKEN  {error}").format(error=exc))
+        return 2
+    debt, unread = profile_report(items, codes)
+    per_code = collections.Counter()
+    graphs_per_code = collections.Counter()
+    for counts in debt.values():
+        per_code.update(counts)
+        graphs_per_code.update(counts.keys())
+    print(_("· profile report {profile} ({count} codes: {codes}): {graphs} graphs measured, {debtors} with debt, "
+            "{total} occurrences on nodes").format(profile=args.profile_report, count=len(codes), codes=", ".join(codes),
+                                                  graphs=len(items) - len(unread), debtors=len(debt),
+                                                  total=sum(per_code.values())))
+    for code in codes:
+        print(_("  {code}: {count} occurrence(s) in {graphs} graph(s)").format(
+            code=code, count=per_code[code], graphs=graphs_per_code[code]))
+    for name in sorted(debt):
+        print(_("  {graph}: {codes}").format(graph=name, codes=", ".join(
+            f"{c} ×{n}" for c, n in sorted(debt[name].items()))))
+    for name in unread:
+        print(_("· not read (does not parse): {graph}").format(graph=name))
+    print(_("· which graphs turned the profile on is not measured: the profile is turned on in the adopter's CI, not in "
+            "the graph (an open design decision)"))
+    print(_("· the report never fails (rc 0); an unquoted date outside a node (meta, an edge) is not counted, as in "
+            "--profile"))
+    return 0
 
 
 def rituals_check(items, as_of, runs, grace):
@@ -1825,9 +2168,18 @@ def main(argv=None):
                            " before 4.16.0"))
     ap.add_argument("--accept-regression", metavar="REASON",
                     help=_("with --update: accepts a regression, with the reason in the baseline"))
+    ap.add_argument("--profile", metavar="NAME",
+                    help=_("only with --touched: also charge, on the touched nodes, the SHOULD codes of an opt-in strict "
+                           "profile from spec/kg-strict-profiles.json (for example strict-1); an unknown profile is rc 2"))
+    ap.add_argument("--profile-report", metavar="NAME",
+                    help=_("another mode, which never fails: lists, per graph and per code, the debt of an opt-in strict "
+                           "profile on every node of the corpus (for example strict-1); rc 2 for an unknown profile, an "
+                           "unreadable map, a --repo that is not git, or an option other than --repo, --exclude and "
+                           "--no-default-excludes"))
     ap.add_argument("--touched", metavar="BASE",
                     help=_("another mode: fails only when a node touched since the common ancestor of BASE and HEAD "
-                           "carries integrity.bare-decision or integrity.superseded-without-successor"))
+                           "carries integrity.bare-decision, integrity.superseded-without-successor or "
+                           "integrity.valid-from-status-conflict (v4.28)"))
     ap.add_argument("--granularity", choices=GRANULARITIES,
                     help=_("with --update: changes the granularity of the SHOULD debt (graph, the default, or node);"
                            " without it, the baseline's applies"))
@@ -1885,6 +2237,8 @@ def main(argv=None):
                     help=_("only with --rituals-overdue: the executor's slack, an ISO 8601 duration with time only"))
     args = ap.parse_args(argv)
     _utf8_stdio()
+    if args.profile_report is not None:  # vai sozinho: antes das outras conferências, que julgam
+        return run_profile_report(args)
     if (args.as_of is not None or args.runs or args.grace is not None) and not args.rituals_overdue:
         print(_("GATE BROKEN  --as-of, --runs, and --grace only go with --rituals-overdue"))
         return 2
@@ -1947,6 +2301,9 @@ def main(argv=None):
     if args.private_repos and args.update:
         print(_("GATE BROKEN  --private-repos does not go with --update (the check is not part of the baseline)"))
         return 2
+    if args.profile is not None and args.touched is None:
+        print(_("GATE BROKEN  --profile only goes with --touched (a strict profile charges only the touched nodes)"))
+        return 2
     if args.touched is not None:
         return run_touched(args)
     if args.granularity and not args.update:
@@ -1998,8 +2355,36 @@ def main(argv=None):
         print(_("GATE BROKEN  {error}").format(error=exc))
         return 2
     recorded = []  # as pioras no texto que a base grava (pt-BR), independente da língua da saída
-    rc, lines, worse = (compare(base, now, set(measured), debt_now, args.strict_identity, recorded) if base is not None
-                        else (0, [], False))
+    texts = dict(items)
+    hashes = {name: node_hashes(text) for name, text in items} if (args.update or base is not None) and not single else {}
+    legacy_note = None
+    if base is not None and not single and "_records" in base and "contract_version" not in base:
+        sha, why = legacy_reference(args.repo, read_from, base)
+        if sha is None:
+            legacy_note = _("· the baseline has no contract version and no per-node hashes, and they could not be read "
+                            "from the commit that wrote it ({why}): a SHOULD code new in the contract is compared as "
+                            "before; once the baseline is written with --update, the next new code on an unchanged node "
+                            "will be contract-carried debt").format(why=why)
+        else:
+            fill_from_commit(args.repo, base, sha, why)
+            legacy_note = _("· old baseline: the contract version ({version}) and the per-node hashes were read from "
+                            "commit {sha}, which last wrote it").format(version=why, sha=sha[:12])
+    inh_total, inh_graph = (inherited_debt(base, measured, texts, hashes) if base is not None and not single
+                            else (None, None))
+    rc, lines, worse = (compare(base, now, set(measured), debt_now, args.strict_identity, recorded, inh_total)
+                        if base is not None else (0, [], False))
+    changed_contract = base is not None and any(base.get(k) != now[k] for k in ("contract", "contract_sha256"))
+    if changed_contract and single:
+        lines.insert(0, _("· the single-file baseline (--baseline X.json) records neither the contract version nor "
+                          "per-node hashes: contract-carried debt needs the {folder}/ folder; a SHOULD code new in the "
+                          "contract is compared as before").format(folder=DEFAULT_BASELINE))
+    elif changed_contract and inh_total is None:
+        lines.insert(0, legacy_note or _("· the baseline has no contract version and no per-node hashes (written before "
+                                         "the contract-carried debt): a SHOULD code new in the contract is compared as "
+                                         "before; once the baseline is written with --update, the next new code on an "
+                                         "unchanged node will be contract-carried debt"))
+    elif changed_contract and legacy_note:
+        lines.insert(0, legacy_note)
     try:
         tampered = stamp_problems(args.allow_unreleased)
         if args.allow_unreleased and args.update and is_bench_vendor():
@@ -2036,7 +2421,17 @@ def main(argv=None):
         else:
             if path.exists() and not path.is_dir():
                 raise Broken(_("{path} exists and is not a folder: the 4.16.0 baseline is a folder").format(path=path))
-            write_dir(path, measured, now, accepted, added)
+            keep = {}
+            for name, r in measured.items():  # a dívida herdada só cai: o mínimo entre a gravada e a contagem de agora
+                counts = r.get("should_counts") or {c: 1 for c in r["should"]}
+                prev = ((base or {}).get("_records") or {}).get(name, {}).get("inherited") or {}
+                merged = {c: min(n, counts.get(c, 0)) for c, n in prev.items() if type(n) is int and n > 0}
+                for c, n in ((inh_graph or {}).get(name) or {}).items():
+                    merged[c] = merged.get(c, 0) + n
+                merged = {c: n for c, n in merged.items() if n > 0}
+                if merged:
+                    keep[name] = merged
+            write_dir(path, measured, now, accepted, added, hashes, keep)
             if read_from != path and read_from.is_file():
                 read_from.unlink()  # a migração: o arquivo único sai, e a pasta passa a ser a base
                 print(_("· baseline migrated: {old} → {new}/ (one record per graph; the verdict does not change)")

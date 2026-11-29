@@ -2,6 +2,16 @@
   "graph": "docs/evolution/research/evolve-cures-2026-10/evolve-cures-2026-10.kg.yaml",
   "id": "evolve-cures-2026-10",
   "must": [],
+  "nodes": {
+    "E_LEVA1_DIRETIVAS_DESCRITAS_NAO_ESCRITAS": "b960c16d13b3d1e68752b22235d9d392",
+    "E_LEVA1_LINK_DA_DOUTRINA_DE_CLIENTE": "6b629dbfae6eb50414c15f04371456e6",
+    "E_LEVA1_PREMISSA_DO_D9_CORRIGIDA": "5b9058c487930c300bbb4c2cc58e4333",
+    "E_LEVA1_SKILL_E_NAO_MEDIVEL": "f278ed7efdbd5aa601c57e55bf8717bf",
+    "E_LEVA2_CHECKPOINT_DO_DRIVE_NO_GRAFO": "e35ac47d42c9c37facfacfe55160384d",
+    "E_LEVA2_PECA4_DO_EVOLVE": "d2b91070806b62c9ff8c82577c924627",
+    "Q_CYCLE_COMPLETION_MEDE_RECENCIA_PELO_STATE": "5220736922ff43a4744c9d655af3025f",
+    "Q_LEVA2_CURAS_M_RESTANTES": "ba6afaf8824e4661c967081591b61c0b"
+  },
   "should": {
     "form.range.node.label": 6
   }

@@ -2,6 +2,15 @@
   "graph": "docs/evolution/research/hub-operacoes-enterprise-update-547-2026-10/hub-operacoes-enterprise-update-547-2026-10.kg.yaml",
   "id": "hub-operacoes-enterprise-update-547-2026-10",
   "must": [],
+  "nodes": {
+    "E_HUB_OPERACOES_ENTERPRISE_VEREDITO_DOS_TRES_FALSOS_POSITIVOS": "45a93198accd0b498decbbda1a693470",
+    "E_REGEN_POS_MERGE_MUDOU_O_INVENTARIO": "0bdd0e3b7220f7ffccc41b3c66f67ccd",
+    "E_UPDATE_547_CARIMBOU_0_HARD_E_CHEGOU_COM_1": "a59fe358beb1d84f5ddc663ed8656c1c",
+    "Q_CORTE_POR_PAPEL_SO_COBRE_STANDALONE": "133dffa3491363576d062fc36eb81341",
+    "Q_HELPERS_DO_UPDATE_SEM_TRAILER_DE_ASSINATURA": "db0fcb94442097c9f6bcb6768e66ce9a",
+    "Q_UPDATE_REMEDE_DEPOIS_DO_MERGE": "f47bdcfe31dfe04e5dc75de9ffae4779",
+    "Q_VETO_DE_FORCE_PUSH_SO_PROTEGE_O_LITERAL_MAIN": "3b003cdd173ce0c9b6f3c152737a3655"
+  },
   "should": {
     "form.range.node.label": 7
   }

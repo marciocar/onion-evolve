@@ -1,0 +1,11 @@
+{
+  "graph": "docs/onion/graph/image-bridge-2026-11.kg.yaml",
+  "id": "image-bridge-2026-11",
+  "must": [],
+  "nodes": {
+    "D_IB_TWO_FLOWS_SFTP_FIRST_1125": "6e21b54b7492bdfa16c7233ed179c975",
+    "E_IB_IMAGE_BY_PATH_ONLY_1125": "35f0f98b8ab3c1fee8832692bec01668",
+    "Q_IB_DOWNLOAD_KEY_AND_WINDOWS_RUN_1125": "ee3f52e7f50436e2a9ffb7ec3db4e810"
+  },
+  "should": {}
+}

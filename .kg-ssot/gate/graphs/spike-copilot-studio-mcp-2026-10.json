@@ -1,6 +1,28 @@
 {
   "graph": "docs/evolution/research/spike-copilot-studio-mcp-2026-10/spike-copilot-studio-mcp-2026-10.kg.yaml",
   "id": "spike-copilot-studio-mcp-2026-10",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 1
+  },
   "must": [],
-  "should": {}
+  "nodes": {
+    "C_IDENTIDADE_POR_CHAVE_POR_USUARIO": "ac45a941bee6e936a6903434e59cff5b",
+    "E_CS_DLP_GOVERNS_MCP": "f82e4551721dd389c2922c66d363baba",
+    "E_CS_MCP_AUTH_NONE_APIKEY_OAUTH": "d63b7d5f63d2e6adb6cf546090074284",
+    "E_CS_MCP_CONNECT_WIZARD_OR_CUSTOM_CONNECTOR": "76adeab35d3ccaf4208b18d8dbcff41a",
+    "E_CS_MCP_GA_STANDARD_HARNESS": "91c99779e9c24176470b4626341531cb",
+    "E_CS_MCP_NO_USER_IDENTITY_HEADER": "553adb637a1f65ed25085ff9ec8dd6ff",
+    "E_CS_MCP_REQUIRES_GENERATIVE_ORCHESTRATION": "6d0a126ebb1a8004871db69500226f4b",
+    "E_CS_MCP_SCHEMA_LIMITATIONS": "2324a21094bcf36c4f53b42a1c522b5d",
+    "E_CS_MCP_STREAMABLE_HTTP_ONLY": "f99136ac6f79c51346e6b918d851bcc2",
+    "E_CS_MCP_TOOLS_RESOURCES_NO_PROMPTS": "c48bba8bf3e7f2557f37ad0892edeb94",
+    "E_CS_PUBLISH_TEAMS_M365_CHANNEL": "46f9d8cb543304466832c83706eca760",
+    "E_CS_TRIAL_DEV_QUOTAS": "118335cc536936e5a95a5f9335cc3f7d",
+    "E_CS_TRIAL_TESTS_BUT_DOES_NOT_PUBLISH": "8e868bc06f96f6fdd51e2b7e97ebe1ba",
+    "Q_RECUSA_DO_CHECKLIST_PELO_SCHEMA_OU_GUARDA": "13802b172c03ca736b606c9ae96035be",
+    "Q_SPIKE_COPILOT_STUDIO_MCP": "45cead9414d9ab186c64f047b3dc54e9"
+  },
+  "should": {
+    "integrity.web-evidence-without-valid-from": 1
+  }
 }

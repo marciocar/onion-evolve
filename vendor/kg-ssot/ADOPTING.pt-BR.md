@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:172b3320964932ee -->
+<!-- translation-of: ADOPTING.md sha256:d2b9f2694197e732 -->
 # Adotar o contrato KG-SSOT
 
 [English](ADOPTING.md) | **Português (Brasil)**
@@ -238,6 +238,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # o gate lê o commit que gravou uma base antiga (dívida trazida pelo contrato)
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -372,6 +374,17 @@ trust root do Sigstore; se a pasta de dados (`.local/share`) também for só de 
 Aviso novo no SHOULD sobe a dívida por desenho. As rampas do contrato (SHOULD hoje, MUST depois) chegam assim,
 como compromisso medido.
 
+Do contrato v4.28 em diante, a base grava a versão do contrato e um hash por nó. Com essa base, um código SHOULD que
+um contrato posterior passa a emitir, num nó que não mudou (o conteúdo e as arestas que tocam nele), é dívida trazida
+pelo contrato: o gate a mostra numa linha própria, ela não é piora, e o `--update` a grava sem `--accept-regression`;
+ela só pode cair. O nó mudado ou novo é cobrado como antes. O update para a v4.28 encontra uma base gravada antes: na
+pasta `.kg-ssot/gate/`, com o histórico do git (`fetch-depth: 0` no CI), o gate lê os grafos do commit que gravou a base
+por último e a versão do contrato da tabela das identidades publicadas do kit (`spec/kg-contract-identities.json`),
+então os avisos da v4.28 em nós que não mudaram desde aquele commit não pedem `--accept-regression`, com o kit no
+vendor ou pelo pacote. Só estes casos vão com `--accept-regression "<motivo>"` uma vez, como antes, e o gate diz o
+motivo: o arquivo único `--baseline X.json`, o clone raso, a base mudada desde o commit dela ou em commit nenhum e a
+identidade fora da tabela. Nos dois casos, o `--update` desse PR grava a base nova.
+
 Da `contract-v4.0.x` para a `contract-v4.1.x`, nenhum veredito muda: entram quatro avisos SHOULD (carimbo sem alvo,
 testemunho em PROD, verificação antes do fato e decisão sem origem; a tabela está em
 [`spec/conformance/README.pt-BR.md`](spec/conformance/README.pt-BR.md)). Se a dívida SHOULD subir (por desenho, quando o
@@ -448,6 +461,21 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.56.1` para a `kg-ssot-v4.57.0`, entram os contratos v4.27 e v4.28, só SHOULD: nenhum grafo que passava
+reprova, e nenhum veredito MUST muda (uma exceção no gate: um nó tocado que já usava uma chave `x_valid_from_status`
+própria ao lado de `valid_from` passa a reprovar no `--touched`). O v4.27 traz o sinônimo condicional do `x_term` (`scope.level: condition` com
+`scope.when`); o v4.28 traz o `x_valid_from_status` (`unknown` ou `none`) e quatro avisos, entre eles o
+`integrity.web-evidence-without-valid-from`, para evidência web de impacto 4 ou mais sem `valid_from` (manual,
+capítulo 4). O gate ganha o perfil estrito opcional `strict-1` (`--touched BASE --profile strict-1`) e o
+`--profile-report`, e a dívida trazida pelo contrato (acima): com a pasta `.kg-ssot/gate/` e o histórico do git
+(`fetch-depth: 0` no CI), os avisos novos da v4.28 em nós que não mudaram desde o commit que gravou a base não pedem
+`--accept-regression`, com o kit vendorizado ou pelo pacote; rode `python3 -I -B vendor/kg-ssot/tools/kg_gate.py
+--update` para gravar a identidade nova e os hashes por nó. Nos quatro casos que ainda pedem (o arquivo único
+`--baseline X.json`, o clone raso, a base mudada desde o commit ou em commit nenhum, e a identidade fora da tabela),
+conserte os grafos ou registre a dívida uma vez, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update
+--accept-regression "contrato v4.28: evidência web sem valid_from, dívida que já existia"`. O vendor traz o
+`spec/kg-contract-identities.json` e os arquivos do perfil estrito.
 
 Da `kg-ssot-v4.54.0` para a `kg-ssot-v4.55.0`, entra o contrato v4.25, só SHOULD: nenhum grafo que passava reprova, e
 nenhum veredito MUST muda. O perfil canônico novo é o `x_ritual`, o ritual do agente, num nó `rule` ou `policy`, com o

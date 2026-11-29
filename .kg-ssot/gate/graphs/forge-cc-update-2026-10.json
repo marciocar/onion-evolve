@@ -2,5 +2,16 @@
   "graph": "docs/evolution/research/forge-cc-update-2026-10/forge-cc-update-2026-10.kg.yaml",
   "id": "forge-cc-update-2026-10",
   "must": [],
+  "nodes": {
+    "C_MEDIDOR_NAO_LIGA_ITEM_A_SUPERFICIE": "dc7338c6643cd74727f2e0799dac7131",
+    "D_COMANDO_PROPRIO_SCRIPT_MEDE_JUIZ_JULGA": "6a72b361d1a6959898ef02ae2bea0dd0",
+    "E_BANCADA_9_CASOS_9_MUTANTES": "d6780ce5967a125487bf016c367ca2e1",
+    "E_CENSO_DA_FORJA_0_PARA_6": "152e6fc9646fe56e5e99e811b5da8f58",
+    "E_DELTA_DO_SANDBOX_IGUAL_A_R8": "f63e965b66cbaab4a674624a48ebf6d0",
+    "E_DOGFOOD_DE_CARGA_ACHOU_O_OVERRIDE_MUDO": "17b1e795f8fec5e1bce6fa13625fe1cf",
+    "E_R8_FOI_FEITA_A_MAO": "e212450cd356c8d15e8e74e62da65120",
+    "E_REVERIFY_1027_CC_UPDATE_MEDIDOR_RODA": "636825f28093c3dae50be4bc5c02addc",
+    "Q_ISSUE_PELO_ADAPTER_EXECUTAVEL": "c9dfd5a9e7a6069012cc3f9027d39302"
+  },
   "should": {}
 }

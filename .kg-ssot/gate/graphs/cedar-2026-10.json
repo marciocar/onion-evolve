@@ -1,9 +1,25 @@
 {
   "graph": "docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml",
   "id": "cedar-2026-10",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 4
+  },
   "must": [],
+  "nodes": {
+    "D_CEDAR_1001": "eae055ee08e403114ad1219b1ed12da5",
+    "E_CORPUS_PAGOU_N0_A_N2": "c766c0f53211cd8d3b90a2cc1d702391",
+    "E_N0_IDENTIDADE": "d84fa70a6c4fcc8a81aadb1478438474",
+    "E_N1_CAPACIDADE": "0ed9c10ac648e4fa2dbf78fa98680eef",
+    "E_N2_LACUNA_EXECUCAO": "b8bcfd8b9e7d37571ee8370aeda0506a",
+    "E_N2_MECANISMO": "8bc59a127507f105749aeedf8636cafd",
+    "E_N3_NAO_TRANSFERE": "3a5c431026133c8ed96a3179e174a12b",
+    "E_N3_ORDEM_NINGUEM_DERIVA": "051b8f5a0d82db7474957c4e62b69430",
+    "E_N3_O_QUE_TRANSFERE": "97828e028e8171edd7d41d0a125ae8dc",
+    "Q_CEDAR_ABSORVER_OU_NAO_1001": "a45a9c0e3e6ef630a0b60485238b5826"
+  },
   "should": {
     "form.range.node.label": 10,
-    "form.required.node.provenance": 1
+    "form.required.node.provenance": 1,
+    "integrity.web-evidence-without-valid-from": 4
   }
 }

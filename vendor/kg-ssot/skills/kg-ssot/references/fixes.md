@@ -21,11 +21,15 @@ Each line is the code `kg-validate` prints and the fix. The text comes from the 
 | `integrity.measured-post-hoc` | The criterion was set after seeing the data. Measure again under it, or keep the result and say so in the narrative. |
 | `integrity.orphan-node` | Every node needs at least one edge. Link it to another node in edges (from: its id, to: the other id, edge_type: TRACES_TO, SUPPORTS, or DEPENDS_ON, whichever states the relation), or remove the node. |
 | `integrity.refutes-unreconciled` | If the refutation holds, change the status of the target to refuted or superseded; if not, remove the edge or use CONSTRAINS (the dissent that limits without overturning). |
+| `integrity.term-condition-field-duplicate` | Keep one condition per field; for either of two values (OR), write two synonyms with the same literal, one per value. |
 | `integrity.term-notation-duplicate` | Give one of them another notation, put them in different schemes (x_term.scheme), or retire the old term (status superseded, with SUPERSEDES from the new one). |
 | `integrity.testimony-in-prod` | Keep the node in DEV, or back it with a verified measurement or reading. |
 | `integrity.trace-target-missing` | Point trace: to where the file is now (it was moved or renamed?), or to the commit that had it. |
 | `integrity.untraced-decision` | Add trace, provenance, or a TRACES_TO edge leaving the decision. |
 | `integrity.verified-before-fact` | If the fact takes effect in the future (a rule read before it comes into force), the warning is expected and can stay in the gate baseline. If not, the dates are swapped: valid_from is when the fact started to hold, and verified_at is when it was verified. |
+| `integrity.web-evidence-without-valid-from` | Write valid_from with the date of the fact, not the date you read the source. If the source gives no date, write `x_valid_from_status: unknown`, which silences the warning on that node. |
+| `integrity.valid-from-status-conflict` | The date is either known or not: keep valid_from and drop the mark, or drop valid_from (a date of access is not the date of the fact). `kg_gate.py --touched` fails it on a touched node. |
+| `integrity.valid-from-status-none-on-evidence` | An observed fact almost always has a date: write `unknown` if nobody knows it; keep `none` for a rule, a definition, or a policy. |
 | `yaml.depth-over-128` | Flatten the structure: a real graph stays within 3 or 4 levels. |
 | `yaml.forbidden-key-on` | Replace on: with trigger:. |
 | `yaml.lone-surrogate` | Replace the lone escape with the whole character (the high and low pair) or remove it. |

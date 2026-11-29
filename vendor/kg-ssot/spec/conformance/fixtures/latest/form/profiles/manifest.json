@@ -1,5 +1,5 @@
 {
-  "description": "Os perfis canônicos das chaves x_ recorrentes (v4.11): x_term, x_mirror, x_doc_cycle, x_questionnaire e x_severity no nó, x_confidence e x_provisional na aresta. São SHOULD: julgados só quando a chave está presente, nunca reprovam. Desde o v4.12, também x_criterion (a versão de um critério pré-registrado) e x_measured_under (o resultado medido sob ele); a coerência entre eles está em latest/integrity/criterion/. Desde o v4.14, o x_term ganha scheme (o esquema do vocabulário, em forma de slug; sem ele, o esquema é o grafo); a notation repetida no mesmo esquema está em latest/integrity/term/.",
+  "description": "Os perfis canônicos das chaves x_ recorrentes (v4.11): x_term, x_mirror, x_doc_cycle, x_questionnaire e x_severity no nó, x_confidence e x_provisional na aresta. São SHOULD: julgados só quando a chave está presente, nunca reprovam. Desde o v4.12, também x_criterion (a versão de um critério pré-registrado) e x_measured_under (o resultado medido sob ele); a coerência entre eles está em latest/integrity/criterion/. Desde o v4.14, o x_term ganha scheme (o esquema do vocabulário, em forma de slug; sem ele, o esquema é o grafo); a notation repetida no mesmo esquema está em latest/integrity/term/. Desde o v4.27, o sinônimo do x_term ganha o escopo condicional: scope.level condition com scope.when, uma lista não vazia de condições {field, equals} que valem todas; o órgão emissor é a condição de nome convencionado field issuer. O when com level que não é condition alerta como form.misplaced; o field repetido no when está em latest/integrity/term/.",
   "layer": "form",
   "pending_on": [],
   "cases": [
@@ -434,6 +434,202 @@
       "codes": [],
       "warnings": [
         "form.type.node.x_measured_under.subject"
+      ]
+    },
+    {
+      "file": "valid-x-term-label-condition.kg.yaml",
+      "description": "o sinônimo condicional: scope.level condition com uma condição {field, equals} no when (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-x-term-label-condition-issuer.kg.yaml",
+      "description": "o órgão emissor como condição nomeada (field issuer), sozinho e junto de outra condição, que valem todas (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-x-term-label-condition-extension-key.kg.yaml",
+      "description": "a chave x_ livre dentro da condição e no escopo condicional, e o field com maiúscula e dígito, na forma das chaves (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-x-term-label-condition-or-two-labels.kg.yaml",
+      "description": "o OU como dois sinônimos com o mesmo literal e condições diferentes, sem aviso (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-x-term-label-scope-level-unknown.kg.yaml",
+      "description": "o level do escopo fora de domain, case e condition (v4.11; condition desde o v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.enum.node.x_term.labels.scope.level"
+      ]
+    },
+    {
+      "file": "warn-x-term-label-condition-without-when.kg.yaml",
+      "description": "o escopo condicional sem a lista de condições (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_term.labels.scope.when"
+      ]
+    },
+    {
+      "file": "warn-x-term-label-when-domain.kg.yaml",
+      "description": "o when com level domain: fora do lugar, e o leitor novo não o resolve sem contexto (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.misplaced.node.x_term.labels.scope.when"
+      ]
+    },
+    {
+      "file": "warn-x-term-label-when-case.kg.yaml",
+      "description": "o when com level case e o caso dito: fora do lugar (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.misplaced.node.x_term.labels.scope.when"
+      ]
+    },
+    {
+      "file": "warn-x-term-label-when-without-level.kg.yaml",
+      "description": "o when sem level: o level falta, e o when fica fora do lugar (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.misplaced.node.x_term.labels.scope.when",
+        "form.required.node.x_term.labels.scope.level"
+      ]
+    },
+    {
+      "file": "warn-x-term-label-when-empty.kg.yaml",
+      "description": "o escopo condicional com a lista de condições vazia (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.range.node.x_term.labels.scope.when"
+      ]
+    },
+    {
+      "file": "warn-x-term-label-when-not-list.kg.yaml",
+      "description": "o when como mapa solto, fora de lista (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_term.labels.scope.when"
+      ]
+    },
+    {
+      "file": "warn-x-term-label-when-item-not-map.kg.yaml",
+      "description": "a condição como texto solto: o código leva o caminho da lista (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_term.labels.scope.when.item"
+      ]
+    },
+    {
+      "file": "warn-x-term-label-when-missing-field.kg.yaml",
+      "description": "a condição sem field (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_term.labels.scope.when.field"
+      ]
+    },
+    {
+      "file": "warn-x-term-label-when-missing-equals.kg.yaml",
+      "description": "a condição sem equals (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_term.labels.scope.when.equals"
+      ]
+    },
+    {
+      "file": "warn-x-term-label-when-field-pattern.kg.yaml",
+      "description": "o field fora da forma das chaves (espaço, começo com dígito) (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_term.labels.scope.when.field"
+      ]
+    },
+    {
+      "file": "warn-x-term-label-when-equals-number.kg.yaml",
+      "description": "o equals sem aspas, que o YAML lê como número: o valor é texto (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_term.labels.scope.when.equals"
+      ]
+    },
+    {
+      "file": "warn-x-term-label-when-equals-boolean.kg.yaml",
+      "description": "o equals sem aspas, que o YAML 1.2 lê como booleano (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_term.labels.scope.when.equals"
+      ]
+    },
+    {
+      "file": "warn-x-term-label-when-equals-empty.kg.yaml",
+      "description": "o equals vazio (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.range.node.x_term.labels.scope.when.equals"
+      ]
+    },
+    {
+      "file": "warn-x-term-label-when-unknown-key.kg.yaml",
+      "description": "chave sem x_ dentro da condição (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.unknown-key.node.x_term.labels.scope.when.valor"
+      ]
+    },
+    {
+      "file": "valid-x-valid-from-status-unknown.kg.yaml",
+      "description": "x_valid_from_status: unknown, sem valid_from (v4.28)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-x-valid-from-status-none.kg.yaml",
+      "description": "x_valid_from_status: none numa afirmação (v4.28)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-x-valid-from-status-enum.kg.yaml",
+      "description": "x_valid_from_status fora do enum unknown e none (v4.28)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.enum.node.x_valid_from_status"
+      ]
+    },
+    {
+      "file": "warn-x-valid-from-status-not-text.kg.yaml",
+      "description": "x_valid_from_status booleano, fora do enum (v4.28)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.enum.node.x_valid_from_status"
       ]
     }
   ]

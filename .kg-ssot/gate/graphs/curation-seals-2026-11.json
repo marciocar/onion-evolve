@@ -2,5 +2,10 @@
   "graph": "docs/onion/graph/curation-seals-2026-11.kg.yaml",
   "id": "curation-seals-2026-11",
   "must": [],
+  "nodes": {
+    "D_SEAL_PIECE_CH_MECHANISM_1108": "1e57c5302b09a8e40ec9774d7671f78a",
+    "D_SEAL_YW_PARKS_1108": "0f6648fab96d8d1e448b560c6c825db9",
+    "E_CS_ONDA2_RESPOSTAS_DO_CORE_1108": "71709559c807b2508f57f652f4afde62"
+  },
   "should": {}
 }

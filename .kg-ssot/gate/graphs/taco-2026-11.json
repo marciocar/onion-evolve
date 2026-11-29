@@ -1,6 +1,34 @@
 {
   "graph": "docs/evolution/dissect/taco-2026-11/taco-2026-11.kg.yaml",
   "id": "taco-2026-11",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 2
+  },
   "must": [],
-  "should": {}
+  "nodes": {
+    "C_N3_CONSTRUCTION_EXTENSION_FALSE_ANALOGY": "25ec8c165ef00973849f601e5c368ade",
+    "C_N3_GENERIC_LAYER_TRANSFERS_AS_CONCEPT": "5a1405d9b2bdfdf59c09fb2c182fd22e",
+    "C_N3_SUBSTRATE_MISMATCH": "001152e6988b45454aba11d8e5f2503c",
+    "C_OBJ_PIECES_ALTERNATIVE": "66f8d836acd27efbdf43761af00d881e",
+    "D_TACO_VERDICT": "99e9cc14ef3f8a56049ed3a8ff611ad7",
+    "E_N0_IDENTITY": "31bb2f362deb30fb3e2074f25278320e",
+    "E_N1_VERBS": "42306b936c7798cce92abcfb7b33cfff",
+    "E_N2_MECHANISM": "d206f63aaf5a6692168f445a4ed9768f",
+    "E_N2_PROBE_PLAIN_CARD": "0cb32dcb9e704973ce5fa97f3880b6b2",
+    "E_N2_PROBE_SCHEMA_NOT_ENFORCED": "ccfd97caea042514b5e49ecdbbc7c305",
+    "E_OVERCOMING_SEARCH_A2A_SDKS": "fffb65f7a66531bc2c2eea04e3991b9c",
+    "I_DELEGATION_TOKEN_EXCHANGE": "7a0dec34f2b5e4a6e632369f7b2fcde6",
+    "I_GATE_THE_DECLARED_SCHEMA": "d4626d06164cf3911e7368bcfac7ff54",
+    "I_ONTOLOGY_NOT_PROTOCOL": "6b69a6552ef65b4aefb1dee9ad33251f",
+    "I_PEER_BY_SKILL": "45a4f941084557b283a8bd02339b9795",
+    "I_REGISTRY_ASSIGNED_TRUST_TIER": "e9202ab904edb33aafc981f60ded2e45",
+    "I_SCOPE_PER_TASK_TYPE": "7f45f42f9ec6dd7fe290c389ec1e3869",
+    "I_TASK_STORE_PER_OWNER": "2d39a189824b9622fa125417058025b1",
+    "I_TASK_TYPES_WITH_SCHEMAS_IN_CARD": "24b61c02af49995dbb5fc56e228bc3ee",
+    "I_WIRE_DIALECT_PARITY": "db12471fec980c875bb99fdea1a16d37",
+    "S_STAGE0": "c776fa8e3c75c35eb7ee9e96076253b6"
+  },
+  "should": {
+    "integrity.web-evidence-without-valid-from": 2
+  }
 }

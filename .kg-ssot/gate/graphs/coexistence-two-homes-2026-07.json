@@ -1,9 +1,29 @@
 {
   "graph": "docs/onion/graph/coexistence-two-homes-2026-07.kg.yaml",
   "id": "coexistence-two-homes-2026-07",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 1
+  },
   "must": [],
+  "nodes": {
+    "A_RESCUE": "80329f6e755cb17a2d85b50f1d70b605",
+    "C_FETCH_FIRST": "34bafedb0991fa845d85a2aac6cc7aa2",
+    "C_GIT_COEXISTS": "1cb256e64f53c1a1c924bcf63c65d6ab",
+    "C_HEGEL_THRESHOLD": "daa659adfbe6724f8e24000e0b3ed96d",
+    "C_MEMORY_LOCAL": "3cd88eecd433aba4317af38bff91e8be",
+    "C_OPT_DIARY_BRAIN": "605436ed5eebf6c6418bb49ed3ff001b",
+    "C_OPT_HYBRID": "82b43a15e00bf411a012476004654ba1",
+    "C_OPT_SYNC": "46ebb8c0979c17db61319fea11703fb4",
+    "D_MEMORY_VERDICT": "5d4204f4c975d97138cdd5e901653c92",
+    "D_ORIGIN_SOT": "c384f119dfd2b3b3ad788848ef624cee",
+    "D_VPS_PRIMARY": "5295916cb02f419f67aba29033dd711e",
+    "E_GROUNDING": "f08697ac726bf8fd11bf9360f0e180b6",
+    "E_RESCUE_DONE_0717": "70795fe2edb1ffdd98a5069539b064bb",
+    "Q_MEMORY_COEXIST": "6918fb411ceccbc673d8c3aa5bfc1d70"
+  },
   "should": {
     "form.required.node.verified_against": 2,
+    "integrity.web-evidence-without-valid-from": 1,
     "yaml.unquoted-date": 1
   }
 }

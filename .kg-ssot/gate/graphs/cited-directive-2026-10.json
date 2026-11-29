@@ -2,6 +2,16 @@
   "graph": "docs/evolution/research/guard-cited-directive-2026-10/cited-directive-2026-10.kg.yaml",
   "id": "cited-directive-2026-10",
   "must": [],
+  "nodes": {
+    "C_TETO_PROSA_NUA_E_AGENTES": "14d383a9ac6542fac6043121ff575fe8",
+    "C_TETO_REGEX_TRANSCRITAS_DE_UMA_VERSAO": "0dad1e188ff5ca0cc1b6300098fb2109",
+    "D_MOTOR_E_COPIA_LITERAL_DO_BINARIO": "25ff4cf0b003d0e983fd895002755da3",
+    "D_SUBSTRATO_CHECK_DE_LINT_MOTOR_PYTHON": "3af18a0d59e5d61c1086a3c0cbb19b98",
+    "E_DEFEITO_CITACAO_EXECUTADA": "25a0bd1a9893a62c0ea2ddeb48621c24",
+    "E_DOZE_MUTANTES_DEPOIS_DO_ELENXO": "7f26c677740535cb71f796868b5500d3",
+    "E_REEXTRACAO_2_1_295_SO_NOMES": "06b743c4442dd16857ead1bea9873e16",
+    "E_SEIS_MUTANTES_MORDERAM": "5327d56091be2b81d50e0060e1d3269f"
+  },
   "should": {
     "form.range.node.label": 6,
     "form.required.node.provenance": 2

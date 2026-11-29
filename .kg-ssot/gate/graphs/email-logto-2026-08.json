@@ -2,6 +2,27 @@
   "graph": "docs/evolution/research/email-logto-2026-08/email-logto-2026-08.kg.yaml",
   "id": "email-logto-2026-08",
   "must": [],
+  "nodes": {
+    "C_gaps_require_deploy_verification": "ee7a6dbfc3633cf1aa2bb5796c3fff01",
+    "C_isolate_variable_method": "60a823cf953c7a830b889a50366bfc93",
+    "C_premise_partially_false": "3b92adf422377b7ff9bfc9959e297b70",
+    "D_ack_from_provider_not_logto": "cd583874321ac08c1f8a8beab53b905a",
+    "D_dns_is_critical_path": "c9dd18c5024fb2cbbe9dd268e162e3eb",
+    "D_email_is_script_not_sdaal": "daa115010de2f0859fecef4ec234d00f",
+    "D_no_self_host_mta": "ff54fd16278aa05cf13eb8a979de2289",
+    "E_connector_live_invite_sent": "17119175a0872ee26e7d19e2b1024a06",
+    "E_dns_written_nondestructive": "bb3e3279002969d5f2311adcfe076507",
+    "E_domain_verified": "be784b2bf27c1b97c23b2f3b826dbbed",
+    "E_email_delivered_proven": "7e536c759c25b97d35751c26fbac44dc",
+    "E_five_doc_vs_behavior": "11f8a5cf8dfb7e6e857e9fda5b66c2af",
+    "E_inbox_confirmed_by_human": "03d781e9f69225fb6b55bf4489b48daf",
+    "E_logto_connectors": "f60416d358b9b25cac83048bcb2c64de",
+    "E_no_invite_acceptance_page": "3f5393d1002b9e984d433607c1eb71b9",
+    "E_ports_measured": "4e314f16b58f4ac1b67789558fcffac4",
+    "Q_postmark_pending_approval": "a7970992d43fbe2cd393c22d6ede7877",
+    "Q_provider_resend_vs_postmark": "1f59ac4f6e510149eb6bb70fb545edbb",
+    "Q_where_acceptance_page_lives": "aa212fd7ceb09a30726c75732fef8ebc"
+  },
   "should": {
     "form.range.node.label": 19,
     "yaml.unquoted-date": 1

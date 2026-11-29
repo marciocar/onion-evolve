@@ -1,6 +1,6 @@
 {
-  "version": "4.56.1",
-  "tag": "kg-ssot-v4.56.1",
+  "version": "4.57.0",
+  "tag": "kg-ssot-v4.57.0",
   "contract": {
     "must": "spec/kg-contract-v4.schema.json",
     "should": "spec/kg-contract-v4.should.schema.json"
@@ -21,6 +21,10 @@
     "spec/release.json",
     "spec/kg-contract-v4.schema.json",
     "spec/kg-contract-v4.should.schema.json",
+    "spec/kg-contract-v4.strict-1.schema.json",
+    "spec/kg-strict-profiles.json",
+    "spec/kg-contract-identities.json",
+    "spec/strict-profiles.schema.json",
     "spec/verdict.schema.json",
     "spec/due.schema.json",
     "spec/rituals.schema.json",
@@ -102,6 +106,9 @@
       "spec/release.json",
       "spec/kg-contract-v4.schema.json",
       "spec/kg-contract-v4.should.schema.json",
+      "spec/kg-contract-v4.strict-1.schema.json",
+      "spec/kg-strict-profiles.json",
+      "spec/kg-contract-identities.json",
       "tools/kg_i18n.py",
       "locale/",
       "tools/kg_validate.py",

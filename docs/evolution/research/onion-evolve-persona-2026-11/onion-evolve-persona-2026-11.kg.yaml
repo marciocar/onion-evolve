@@ -72,6 +72,7 @@ nodes:
     impact: 4
     confidence: 0.9
     verified_at: "2026-11-26"
+    valid_from: "2026-10-17"
     verified_against: "'the executing user's `MJ: Users` (`contextUser`) permissions are the **hard ceiling** (never widened).' · PR 5842, Summary item 1 · ancorada por verificador independente"
     source_tier: 6
     source_kind: primary
@@ -91,6 +92,7 @@ nodes:
     impact: 4
     confidence: 0.9
     verified_at: "2026-11-26"
+    valid_from: "2026-10-17"
     verified_against: "'Supports wildcard action matching, `Allow | RequireApproval | Deny`' · PR 5842, Summary item 1 (AIAgentUserPolicy governance) · ancorada por verificador independente"
     source_tier: 6
     source_kind: primary
@@ -110,6 +112,7 @@ nodes:
     impact: 4
     confidence: 0.9
     verified_at: "2026-11-26"
+    valid_from: "2026-10-17"
     verified_against: "'skips LLM execution when unchanged (unless forceWakeAfterMinutes heartbeat expires).' · PR 5842, Summary item 3 (Self-Scheduling & 3-Tier Wake Gate), Tier 0 · ancorada por verificador independente"
     source_tier: 6
     source_kind: primary
@@ -129,6 +132,7 @@ nodes:
     impact: 4
     confidence: 0.9
     verified_at: "2026-11-26"
+    valid_from: "2026-10-27"
     verified_against: "'Two approvals clicked within one sweep both arrive, with `wakeReason` / `InitialMessage` enumerating them.' · PR 6041, Deliverable 2: Event-driven wakes · ancorada por verificador independente"
     source_tier: 6
     source_kind: primary
@@ -567,6 +571,7 @@ nodes:
     impact: 4
     confidence: 0.9
     verified_at: "2026-11-26"
+    valid_from: "1972"
     verified_against: "'strategical responses to the effects of external, environmental and future demands' · Components (parágrafo de abertura) · ancorada por verificador independente"
     source_tier: 6
     source_kind: primary
@@ -586,6 +591,7 @@ nodes:
     impact: 4
     confidence: 0.9
     verified_at: "2026-11-26"
+    valid_from: "1972"
     verified_against: "'represents the structures and controls that are put into place to establish the rules, resources, rights' · Components, System 3 · ancorada por verificador independente"
     source_tier: 6
     source_kind: primary
@@ -605,6 +611,7 @@ nodes:
     impact: 4
     confidence: 0.9
     verified_at: "2026-11-26"
+    valid_from: "1972"
     verified_against: "'System 5 is concerned with balancing the 'here and now' and the 'there and then'' · Components (parágrafo de abertura) · ancorada por verificador independente"
     source_tier: 6
     source_kind: primary
@@ -624,6 +631,7 @@ nodes:
     impact: 4
     confidence: 0.9
     verified_at: "2026-11-26"
+    valid_from: "1972"
     verified_against: "'If more resources are required System 5 has to make the decision on which is the best option from System 4.' · Applying VSM · ancorada por verificador independente"
     source_tier: 6
     source_kind: primary
@@ -775,6 +783,7 @@ nodes:
     impact: 4
     confidence: 0.6
     verified_at: "2026-11-26"
+    valid_from: "2026-10-17"
     verified_against: "Procurei uma política que o agente não consiga editar e que tenha sido medida: No Onion, o PR de guarda espera a palavra digitada do maestro (hook de merge), mas o CLAUDE.md admite que um mod vence o veto sem chave de política gerenciada. Não há medida de que a persona fique fora da própria política."
     label: "OBJEÇÃO (bloqueia): o próprio agente Chief of Staff do MJ tem a ação Configure Agent User Policy e pode afrouxar o próprio freio dentro do teto; é captura pelo proponente, e um MVP que copie o padrão herda o buraco."
     narrative: "Alvo: 2 [memberjunction-cos] E_MJ_USER_POLICY_ALLOW_APPROVE_DENY. Afirmação de 1 agente (Elenxo), sem votação. Triagem: bloqueia. Critério pré-registrado: E1_EVIDENCIA_CONTRARIA. Evidência: Há evidência contrária no próprio PR. O PR 5842, linha 28, lista entre as 8 ações do próprio agente Chief of Staff a `Configure Agent User Policy` (`ConfigureAgentUserPolicyAction`). Cenário: o agente chama essa ação e troca RequireApproval por Allow em comunicação externa. O teto da claim 1 só impede passar da permissão do usuário, não impede afrouxar a política dentro dela. O resultado é o proponente governando o próprio freio, que é a captura pelo proponente de C_COLLAPSE_CREATES. O PR 6041, linha 11, tira 'policy saves' só das ferramentas do cockpit, não dessa ação. Um MVP do Onion que copie o padrão herda esse buraco. Superação procurada (classe nenhuma, achada: false): Procurei uma política que o agente não consiga editar e que tenha sido medida. Medida: No Onion, o PR de guarda espera a palavra digitada do maestro (hook de merge), mas o CLAUDE.md admite que um mod vence o veto sem chave de política gerenciada. Não há medida de que a persona fique fora da própria política."

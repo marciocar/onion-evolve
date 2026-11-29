@@ -91,6 +91,7 @@ In the top level, in `meta`, in a node, in an edge, and in an external edge, any
 | `reverify_on` | string | optional, since v4.8: the event trigger ("on every configuration change", "on each hire") |
 | `retain_for` | duration | optional, since v4.8: how long the evidence must be kept, in the same duration format |
 | `valid_from` | partial date | `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` |
+| `x_valid_from_status` | string | optional, since v4.28 (SHOULD): the date of the fact declared as absent, `unknown` (the fact has a date nobody knows) or `none` (the fact has no date: a rule, a definition, a policy). Never put the date you read a source in `valid_from`: write `unknown` instead. With `valid_from` as well it warns as `integrity.valid-from-status-conflict`, which `kg_gate.py --touched` fails on a touched node; `none` on an `evidence` warns |
 | `source_tier` | integer | 1 to 10 |
 | `source_kind` | string | |
 | `owner` | string | the role that answers for the node (`cto`, `engineering`), not a person's name: people change, the role stays |
@@ -210,7 +211,7 @@ verified, and when to verify it again.
 | `version` | string | the version of the document (or its hash, when the document has no version) |
 | `verified_at` | *date* | when the synonym was verified against the source |
 | `reverify_every` | duration | the cadence; it needs `verified_at`, and `--due` lists the synonym when it is due |
-| `scope` | map | `level`: `domain` (valid in the whole domain) or `case` (valid in one case only, named in `case`); `jurisdiction`, optional (`BR`, `BR-SP`) |
+| `scope` | map | `level`: `domain` (valid in the whole domain), `case` (valid in one case only, named in `case`), or `condition` (valid only where every condition in `when` holds, v4.27); `jurisdiction`, optional (`BR`, `BR-SP`) |
 | `retired` | boolean | `true` for the old name: a retired synonym still resolves, marked as retired. `kg_vocab.py` reads a value that is not a boolean as retired, and so does a `status` other than `current` |
 | `lang` | string | when it differs from the term's |
 
@@ -267,6 +268,49 @@ The whole example, from the open data dictionary of the Brazilian drug price reg
 A term in force is `confirmed` with the `provenance` of the source it was adopted from, like any other fact. Leave it
 `open` only while the definition is still being negotiated: `kg_vocab.py` resolves an open term the same way, but the
 queue of open nodes (`kg_query --open`) would list a settled definition as pending work.
+
+**A synonym that holds only under a condition (v4.27, SHOULD).** Some synonyms are right only when another field of
+the data says so: `desp.` means `Despacho` in a document whose type is a dispatch, and nowhere else. Give the synonym
+`scope.level: condition` and a `when`, a list that is not empty of conditions `{field, equals}`, which must all hold
+(AND). `field` is the name of a field in your data, in the form of the contract keys (`tipo_doc`, `CO_EAN`); `equals` is
+text that is not empty, compared exactly, without the folding of literals, so quote a number (`equals: "26"`; without
+quotes it is a number in YAML and warns as `form.type`). For OR, write two synonyms with the same literal, one per
+condition. No standard read for this profile puts a structured condition on a label: this is an extension of
+KG-SSOT, in the shape of the `dependsOn` set of a FHIR ConceptMap.
+
+The **issuing body** is a condition with a conventional name, `{field: issuer, equals: <body>}`, not a key of its own:
+the jargon of one body resolves only in the documents it issued. The hierarchical level of the body stays in your own
+vocabulary of bodies (the `equals` can be the `pref` of an `x_term` node of another scheme).
+
+```yaml
+    x_term:
+      pref: "Despacho"
+      labels:
+        - literal: "desp."
+          kind: alt
+          source: "the synonym table of the case"
+          scope:
+            level: condition
+            when:
+              - {field: tipo_doc, equals: despacho}
+        - literal: "ato"
+          kind: alt
+          source: "the synonym table of the case"
+          scope:
+            level: condition
+            when:
+              - {field: issuer, equals: "Municipal Secretariat of Health"}
+              - {field: tipo_doc, equals: portaria}
+```
+
+`kg_vocab.py lookup` resolves a conditional synonym only with the context that makes every condition true, given as
+`--when field=value` (repeatable); without it, the synonym does not resolve. A `when` with `level` `domain` or `case`
+warns as `form.misplaced.node.x_term.labels.scope.when`, and the reader treats that synonym as conditional, so a `when`
+added without changing the `level` never holds in the whole domain. A `case` next to the `when` restricts too: the
+synonym needs that `--case` and every condition. The same `field` twice in one `when` warns as
+`integrity.term-condition-field-duplicate`. A reader from before v4.27 reads `condition` as an unknown level, which
+never resolves, so it fails closed; it still applies a `when` written under `level: domain` everywhere, which is why
+that form warns. A refusal (a term known to be outside the vocabulary) is not part of the profile yet.
 
 ### `x_mirror`, `x_doc_cycle` and `x_questionnaire`
 
@@ -1097,6 +1141,9 @@ The schema cannot express these rules, and every reader must apply them:
 | the external end exists (only with the corpus) | MUST | `integrity.dangling-external` |
 | a PROD node backed only by testimony | SHOULD | `integrity.testimony-in-prod` |
 | `verified_at` earlier than `valid_from` | SHOULD | `integrity.verified-before-fact` |
+| an `evidence` with `impact` 4 or more and `provenance.locality: web`, without `valid_from` and without `x_valid_from_status` (since v4.28) | SHOULD | `integrity.web-evidence-without-valid-from` |
+| `x_valid_from_status` (`unknown` or `none`) together with `valid_from` (since v4.28) | SHOULD | `integrity.valid-from-status-conflict` |
+| `x_valid_from_status: none` on an `evidence` (since v4.28) | SHOULD | `integrity.valid-from-status-none-on-evidence` |
 | a live `decision` with no `trace`, no `provenance`, and no outgoing `TRACES_TO` | SHOULD | `integrity.untraced-decision` |
 | a node that receives `REFUTES` and stays live (neither `superseded` nor `refuted`; a `done` `question` is already answered) | SHOULD (MUST later) | `integrity.refutes-unreconciled` |
 | a cited criterion, or an `amends`, that is not a node of this graph with `x_criterion` | SHOULD | `integrity.criterion-unknown` |

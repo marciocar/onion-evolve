@@ -2,6 +2,28 @@
   "graph": "docs/evolution/research/stack-harmonia-2026-08/stack-harmonia-2026-08.kg.yaml",
   "id": "stack-harmonia-2026-08",
   "must": [],
+  "nodes": {
+    "C_assimetria_do_custo": "312270025ff8757fb25449f2b4de06ac",
+    "C_bypass_permissions_exposto": "913c4fbd4dbe3ba1a12a141a62547903",
+    "C_dissent_seguranca_isolamento": "a335f82199b094f6b5e0fdaed0e63908",
+    "C_medir_firewall_antes": "def3ab60c9d822c8fe58d73ef34266dc",
+    "C_nao_promover_doutrina": "c5279c151e2f943dc854829d721aba50",
+    "C_ntfy_default_publico": "8c7e178db4919dfc7f281d2ec8b83a0c",
+    "C_producao_nao_e_o_repo": "e35a8aa1b65c86f978777453f8f9f480",
+    "C_tunneling_nome_errado": "3d20538893902ab2da9a1a1f620083aa",
+    "C_waha_orfao_desligar": "231f9bb98c706491070f526f22401b44",
+    "D_anti_catalogo": "fed1b30d62e9272f63b7e4acb0b0c153",
+    "D_hosted_service_identity": "ff9964aef68d4641d9de02f5d98bba38",
+    "D_regra_5_portoes": "e9fa16b59e9f974ff03518e2a11725b0",
+    "D_sintese_reprovada": "0482c1cd37aa501e3a191529258cf736",
+    "E_BYPASS_REMEDIDO_SAC100_2026_10": "e1e876bee33259b6ad52ff6c9c200aff",
+    "E_downstream_parado_nao_partido": "3ae4a24132727e17bc37bca6e69f2a65",
+    "E_producao_alcancou_o_repo": "9a06a033a24643013b3805eb3dca256e",
+    "E_tres_erros_medidos": "d913cb8a243b078d090252d867db6d0d",
+    "PO_ferramenta_da_vps_nao_se_encerra": "6450bdaa54992affd3354d9cc1e14e38",
+    "Q_BYPASS_MODO_DE_PRODUCAO_NAO_LEGIVEL": "75f4119c1dd432ec0c25c975a3548334",
+    "Q_publicar_ou_nao": "744b75002110edf036ee6e5ad48d9008"
+  },
   "should": {
     "form.range.node.label": 17,
     "yaml.unquoted-date": 1

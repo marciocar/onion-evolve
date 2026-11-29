@@ -8,6 +8,94 @@ The contract version (`v4.N`) is the version of the `.kg.yaml` / `.kg.json` cont
 only when the contract changes. Each release section is also the body of its GitHub release.
 Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
+## [Unreleased]
+
+## [4.57.0] - 2026-11-29
+
+Contracts v4.27 and v4.28, SHOULD only: no graph that passed fails, and no MUST verdict changes. The conditional synonym of `x_term`, the date of the fact declared as absent (`x_valid_from_status`), the opt-in strict profile `strict-1` in `kg_gate.py --touched --profile`, and contract-carried debt, so a new SHOULD code on an unchanged node is not a worsening.
+
+- **Contract-carried debt in the adopter's gate.** The baseline now records the contract version (`contract_version`
+  in `contract.json`) and a hash per node (`nodes` in each graph record: the node as `--touched` compares it, plus the
+  edges that leave or reach it). A SHOULD code that the contract started to emit after the baseline's version
+  (`INHERIT_SINCE` in `kg_gate.py`, today the four v4.28 codes), on a node whose hash matches the baseline's, is
+  contract-carried debt: its own report line, no worsening, recorded by `--update` (`inherited` in the graph record)
+  without `--accept-regression`, and it may only fall. A baseline written before (no contract version, no hashes) in
+  the `.kg-ssot/gate/` folder is completed from the commit that last wrote it: the graphs as they were there give the
+  hashes, and the new table of published identities (`spec/kg-contract-identities.json`, generated from the
+  `kg-ssot-v*` tags and shipped with the kit) gives the contract version by the identity the baseline recorded, with
+  the vendored kit or the package. So whoever updates to v4.28 with the `.kg-ssot/gate/` folder and the git history
+  does not need `--accept-regression` for the v4.28 warnings on nodes unchanged since that commit; the command to accept
+  is only for the single file `--baseline X.json`, a shallow clone, a baseline that changed since its commit or is in
+  no commit, and an identity outside the table, and the gate says why on its own line. Only a code the baseline
+  never recorded is carried, and never more than the rise. A new graph, a new or changed node and a code outside the
+  table or already known to the baseline's version compare as before. The content of a file cited in `trace` is not in
+  the hash. `kg_ratchet.py`, which keeps aggregate counts, does not change. Decided after a Delphi with three adopter
+  sessions.
+- **Contract v4.28, SHOULD only: the date of the fact declared as absent.** A node can say `x_valid_from_status:
+  unknown` (the fact has a date that nobody knows) or `none` (the fact has no date: a rule, a definition, a policy),
+  judged only when present; another value warns as `form.enum.node.x_valid_from_status`. Three reader warnings, in both
+  readers: `integrity.web-evidence-without-valid-from` (an `evidence` with `impact` 4 or more and
+  `provenance.locality: web`, without `valid_from` and without the mark, which silences it on its node),
+  `integrity.valid-from-status-conflict` (the mark together with `valid_from`: the date is either known or not; it covers `none` as well as `unknown`, an extension of the sealed guard, because `none` with a date is also a contradiction) and
+  `integrity.valid-from-status-none-on-evidence`. `kg_gate.py --touched` now also fails a touched node that carries
+  the conflict, and both ratchets (the adopter's gate and `kg_ratchet.py`) count the nodes marked `unknown` as
+  `ratchet.valid-from-status-unknown`, per node in any granularity (the gate prints it on a `RATCHET` line, not as a
+  SHOULD warning), which cannot grow without `--accept-regression`, so `unknown` never becomes a
+  silent mute. A date of access never goes in `valid_from`. New suite group `latest/integrity/date/` and four cases in
+  `latest/form/profiles/`: the suite goes from 818 to 831 cases. Nothing that passed fails.
+- **Your gate's contract identity changes, and a new SHOULD code arrives.** The SHOULD schema changes, so the gate
+  prints the `· identity` notice on the first run after the update and passes, unless you run it with
+  `--strict-identity`; `kg_gate.py --update` records the new identity. A web `evidence` of `impact` 4 or more and no `valid_from` gets the
+  new code `integrity.web-evidence-without-valid-from` (in the core corpus measured on 2026-11-28: 674 nodes in 88
+  graphs). On a node unchanged since the baseline, with the `.kg-ssot/gate/` folder and the git history, it is
+  contract-carried debt: its own line in the report, no worsening, and no `--accept-regression`. Only on a new or
+  changed node, or in the four cases that still ask for it (the single file `--baseline X.json`, a shallow clone, a
+  baseline changed since its commit or in no commit, and an identity outside the table), it is new SHOULD debt that
+  fails the ratchet: write the date of the fact, or `x_valid_from_status: unknown` where the source gives none, or
+  accept the debt with the reason, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression
+  "contract v4.28: web evidence without the date of the fact, debt that already existed"`. A graph without such
+  evidence sees nothing new.
+- **Opt-in strict profile `strict-1` (gate only, the contract does not change).** `kg_gate.py --touched BASE --profile
+  strict-1` also charges, on the nodes touched since the common ancestor of BASE and HEAD, five SHOULD codes that the
+  reader already reports: `form.deprecated.node.provenance.method`, `yaml.unquoted-date`, `integrity.bare-decision`,
+  `integrity.untraced-decision` and `integrity.superseded-without-successor`. Untouched nodes keep their debt. An
+  unquoted date falls on the node whose subtree has it; one outside a node (meta, an edge) is not charged by the
+  profile, nor one written only in the stamp (verified_at or verified_against alone do not touch the node), and quoting a date does not touch the node. The profiles live in `spec/kg-strict-profiles.json`
+  (`kg-ssot.strict-profiles/1`, validated by `spec/strict-profiles.schema.json`): a published profile is frozen, and a
+  new rule goes only into a new profile, so a minor version never changes a profile someone turned on.
+  `spec/kg-contract-v4.strict-1.schema.json` is the part that an off-the-shelf JSON Schema validator can check on one
+  file (it refuses only the Portuguese alias of the `provenance.method` class); a warning is not a nonconformity. An unknown profile,
+  or `--profile` without `--touched`, is rc 2. Nothing that passed fails.
+- **The strict profile in the conformance suite, a full report, and a lock on frozen profiles.** A conformance case
+  may carry `profiles` (`{"strict-1": true}`): the file conforms to a profile when the codes the reader emits hold
+  none of the profile's codes and the profile's schema accepts it; `kg_conformance.py` compares that verdict too, and
+  a profile the map does not have is a broken suite (rc 2). The suite judges the whole file, and the gate charges only
+  nodes, so an unquoted date only in `meta` fails the suite's profile verdict and is not charged by the gate. Nine new cases in `latest/form/strict-1/`,
+  `latest/yaml/strict-1/`, and `latest/integrity/strict-1/`, all `valid: true`. `kg_gate.py --profile-report NAME`
+  is a mode that never fails: it lists, per graph and per code, the profile's debt on every node of the corpus, to run
+  at every tag and to size the debt before turning the profile on. Which graphs turned a profile on is not measured,
+  because the profile is turned on in the adopter's CI and not in the graph; that is left to a design decision. In
+  this repository, `spec/kg-strict-profiles.lock` holds, for each frozen profile, the sha256 of its codes and the path
+  and sha256 of its schema; the release hygiene fails when a frozen profile changes codes or schema, leaves the map,
+  unfreezes, or has a `frozen` that is not a boolean. A line of the lock that is in the newest `kg-ssot-v*` tag carrying
+  the file must stay the same (lines are only added), so editing the map and the lock in the same change fails too;
+  that anchor applies from the first release that ships the lock. Nothing that passed fails.
+- **Contract v4.27, SHOULD only: the conditional synonym of `x_term`.** A synonym takes `scope.level: condition` with
+  `scope.when`, a list that is not empty of conditions `{field, equals}` that must all hold (OR is two synonyms with the
+  same literal); the issuing body is the condition with the conventional name `issuer`. A `when` with another `level`
+  warns as `form.misplaced.node.x_term.labels.scope.when`, and the same `field` twice in one `when` as
+  `integrity.term-condition-field-duplicate`, in both readers. `kg_vocab.py lookup --when field=value` (repeatable) and
+  `when` in the MCP `kg_terms` give the context; without it a conditional synonym does not resolve, and the exports
+  keep it out of the plain SKOS labels and of the Ossie synonyms (`kg:conditionLabel` in SKOS-XL). A reader from before
+  v4.27 reads `condition` as an unknown level, which never resolves: it fails closed (it still applies a `when` under
+  `level: domain` everywhere, which is why that form warns). A `case` next to the `when` restricts too. The suite goes from 787 to 809
+  cases. Nothing that passed fails.
+- The reference reader's pinned dependencies move to PyYAML 6.0.4 (`tools/requirements.txt`, installed with
+  `--require-hashes`), which ships wheels with libyaml for Python 3.15. The conformance suite gives the same result
+  as with 6.0.3.
+- The manual tells whoever writes their own reader to list both `*.kg.yaml` and `*.kg.json` when walking a corpus
+  (chapter 7, Write a reader). A reader that lists only `*.kg.yaml` is blind to the graphs in the JSON profile.
+
 ## [4.56.1] - 2026-11-22
 
 No contract change: the gate now measures the `.kg.json` graphs it used to skip.

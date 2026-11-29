@@ -1,8 +1,25 @@
 {
   "graph": "docs/evolution/research/guard-private-repo-cite-2026-11/private-repo-cite-2026-11.kg.yaml",
   "id": "guard-private-repo-cite-2026-11",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 1
+  },
   "must": [],
+  "nodes": {
+    "C_CLASSE_NAO_CONFERIVEL_E_O_MARCADOR_PRIVATE_CITE": "a9869fe5258f6396835f27aafa85cecd",
+    "C_CLASSE_NAO_CONFERIVEL_SEM_LEITOR": "394c3aa7e124695619022c8befb1e82e",
+    "C_TETO_TERCEIRO_E_FORMAS_FORA_DA_LISTA": "ae75bc3a1b21afeb26970f9e3489b389",
+    "D_CHECK_DE_LINT_COM_CATRACA_E_LISTA_OFFLINE": "36c7a32e6f4e746a602cc525c92c3654",
+    "D_NO_PUBLIC_HISTORY_REWRITE_1113": "c4ad2aeb8a6a2773dbbc77fca30de355",
+    "D_PORTE_DO_PRIVATE_REPOS_DA_4510": "1d9abadad978b1339cb80d7e02fe05ac",
+    "D_VOCABULARIO_DO_NOME_NU_POR_TRES_FONTES": "daa61d857b1a2b370d612b9130da0a30",
+    "E_KGSSOT_MEDIU_43_NOS_DO_CORE_CITANDO_PRIVADO": "4ceeb1398b57fe1bd0c2b25394fe158f",
+    "E_MUTANTES_DO_VOCABULARIO_MORDEM": "3742d4182e533a7ebd4ae9fae7e1f79d",
+    "E_PORTE_EMPATA_COM_A_REFERENCIA": "a94737a7ab8d0b0d92a2f1c9a09f3b5a",
+    "E_REVISAO_INDEPENDENTE_REJEITOU_E_FOI_CURADA": "9b62d00618e17a8d281988efc339e15e",
+    "Q_CORE_PUBLICO_SEM_CITACAO_NAO_CONFERIVEL_NOVA": "5116f141c0358173191b67e7a993e729"
+  },
   "should": {
-    "form.required.node.provenance": 2
+    "integrity.web-evidence-without-valid-from": 1
   }
 }

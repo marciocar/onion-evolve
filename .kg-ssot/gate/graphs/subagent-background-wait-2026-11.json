@@ -2,5 +2,18 @@
   "graph": "docs/evolution/research/guard-subagent-background-wait-2026-11/subagent-background-wait-2026-11.kg.yaml",
   "id": "subagent-background-wait-2026-11",
   "must": [],
+  "nodes": {
+    "C_DOGFOOD_SEM_HARNESS_AO_VIVO": "c93afc77774641a92b21f5617f83aa0f",
+    "C_LATENCIA_MEDIDA": "41319bff9d03862ecde0c8f02c0a563d",
+    "C_TETO_CAMPO_RENOMEADO": "9547cc1b30e19ce6b670882b5bbdc0e6",
+    "C_TETO_NOHUP_E_OUTRAS_FERRAMENTAS": "3d56f7dbedc9a120f293d9e01c2e1007",
+    "D_MALFORMADO_FAIL_OPEN_DECLARADO": "97d9b0e94391eeda52973135b069612e",
+    "D_PRETOOLUSE_BASH_POR_CAMPO_JSON": "5f9a76907a9d902d1bbaea462b55283c",
+    "E_BANCADA_E_MUTANTES": "0de110957edf67989f0fff0819cab470",
+    "E_CENSO_CLASSE_NOVA": "13cc06afd5147593a38b6eb8d93ecfc8",
+    "E_DEFEITO_SUBAGENTES_PARADOS_NO_FUNDO": "6b5031c709ef91d463ac8a53f4077593",
+    "E_SONDA_AGENT_ID_2_1_322": "ab9e971159178dd68902c347ae02f382",
+    "Q_ELENXO_E_MERGE": "10223138309aceb49845fcae8fbd5ee8"
+  },
   "should": {}
 }

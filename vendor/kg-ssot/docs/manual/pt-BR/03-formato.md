@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/03-format.md sha256:0906c91b349b1d74 -->
+<!-- translation-of: docs/manual/03-format.md sha256:8e51cbe0df3a5a64 -->
 # 3. Referência do formato
 
 [English](../03-format.md) | **Português (Brasil)**
@@ -94,6 +94,7 @@ No topo, no `meta`, no nó, na aresta e na aresta externa, qualquer outra chave 
 | `reverify_on` | texto | opcional, desde o v4.8: o gatilho por evento ("a cada mudança de configuração", "a cada admissão") |
 | `retain_for` | duração | opcional, desde o v4.8: por quanto tempo a evidência tem de ser guardada, no mesmo formato de duração |
 | `valid_from` | data parcial | `AAAA`, `AAAA-MM` ou `AAAA-MM-DD` |
+| `x_valid_from_status` | texto | opcional, desde o v4.28 (SHOULD): a data do fato declarada como ausente, `unknown` (o fato tem data, que ninguém sabe) ou `none` (o fato não tem data: regra, definição, política). Nunca ponha no `valid_from` a data em que você leu a fonte: escreva `unknown`. Junto com `valid_from` alerta como `integrity.valid-from-status-conflict`, que o `kg_gate.py --touched` reprova no nó tocado; `none` numa `evidence` alerta |
 | `source_tier` | inteiro | 1 a 10 |
 | `source_kind` | texto | |
 | `owner` | texto | o papel que responde pelo nó (`cto`, `engenharia`), e não o nome de uma pessoa: a pessoa muda, o papel fica |
@@ -213,7 +214,7 @@ data em que foi conferido e quando conferir de novo.
 | `version` | texto | a versão do documento (ou o hash dele, quando o documento não tem versão) |
 | `verified_at` | *data* | quando o sinônimo foi conferido contra a fonte |
 | `reverify_every` | duração | a cadência; pede `verified_at`, e o `--due` lista o sinônimo quando vence |
-| `scope` | mapa | `level`: `domain` (vale no domínio inteiro) ou `case` (vale só num caso, nomeado em `case`); `jurisdiction`, opcional (`BR`, `BR-SP`) |
+| `scope` | mapa | `level`: `domain` (vale no domínio inteiro), `case` (vale só num caso, nomeado em `case`) ou `condition` (vale só onde todas as condições de `when` valem, v4.27); `jurisdiction`, opcional (`BR`, `BR-SP`) |
 | `retired` | booleano | `true` para o nome antigo: o sinônimo aposentado ainda resolve, marcado como aposentado. O `kg_vocab.py` lê um valor que não é booleano como aposentado, e um `status` diferente de `current` também |
 | `lang` | texto | quando difere da do termo |
 
@@ -270,6 +271,49 @@ O exemplo inteiro, tirado do dicionário de dados aberto da CMED/ANVISA, está e
 Um termo em vigor é `confirmed`, com a `provenance` da fonte de onde foi adotado, como qualquer outro fato. Deixe-o
 `open` só enquanto a definição ainda está em negociação: o `kg_vocab.py` resolve um termo aberto do mesmo jeito, mas a
 fila de nós abertos (`kg_query --open`) listaria uma definição assentada como trabalho pendente.
+
+**O sinônimo que só vale sob uma condição (v4.27, SHOULD).** Alguns sinônimos só estão certos quando outro campo do
+dado diz algo: `desp.` quer dizer `Despacho` num documento cujo tipo é despacho, e em nenhum outro. Dê ao sinônimo
+`scope.level: condition` e um `when`, uma lista não vazia de condições `{field, equals}`, que têm de valer todas (E).
+`field` é o nome de um campo do seu dado, na forma das chaves do contrato (`tipo_doc`, `CO_EAN`); `equals` é texto não
+vazio, comparado exato, sem a normalização dos literais; por isso, ponha aspas num número (`equals: "26"`; sem aspas,
+ele é número no YAML e alerta como `form.type`). Para o OU, escreva dois sinônimos com o mesmo literal, um por
+condição. Nenhum padrão lido para este perfil põe condição estruturada num rótulo: é extensão do KG-SSOT, na forma do
+conjunto `dependsOn` de um ConceptMap do FHIR.
+
+O **órgão emissor** é uma condição de nome convencionado, `{field: issuer, equals: <órgão>}`, e não uma chave própria:
+o jargão de um órgão só resolve nos documentos que ele emitiu. O nível hierárquico do órgão fica no seu próprio
+vocabulário de órgãos (o `equals` pode ser o `pref` de um nó `x_term` de outro esquema).
+
+```yaml
+    x_term:
+      pref: "Despacho"
+      labels:
+        - literal: "desp."
+          kind: alt
+          source: "a tabela de sinônimos do caso"
+          scope:
+            level: condition
+            when:
+              - {field: tipo_doc, equals: despacho}
+        - literal: "ato"
+          kind: alt
+          source: "a tabela de sinônimos do caso"
+          scope:
+            level: condition
+            when:
+              - {field: issuer, equals: "Secretaria Municipal de Saúde"}
+              - {field: tipo_doc, equals: portaria}
+```
+
+O `kg_vocab.py lookup` resolve um sinônimo condicional só com o contexto que torna todas as condições verdadeiras,
+dado por `--when campo=valor` (repetível); sem ele, o sinônimo não resolve. Um `when` com `level` `domain` ou `case`
+alerta como `form.misplaced.node.x_term.labels.scope.when`, e o leitor trata o sinônimo como condicional: um `when`
+acrescentado sem trocar o `level` nunca vale no domínio inteiro. Um `case` ao lado do `when` também restringe: o
+sinônimo pede aquele `--case` e todas as condições. O mesmo `field` duas vezes num `when` alerta como
+`integrity.term-condition-field-duplicate`. Um leitor anterior ao v4.27 lê `condition` como level desconhecido, que
+nunca resolve, e assim falha fechado; ele ainda aplica em todo lugar um `when` escrito sob `level: domain`, e por isso
+essa forma alerta. A recusa (o termo que se sabe fora do vocabulário) ainda não faz parte do perfil.
 
 ### `x_mirror`, `x_doc_cycle` e `x_questionnaire`
 
@@ -1095,6 +1139,9 @@ O schema não alcança estas regras, e todo leitor tem de aplicá-las:
 | a ponta externa existe (só com o corpus) | MUST | `integrity.dangling-external` |
 | nó PROD sustentado só por testemunho | SHOULD | `integrity.testimony-in-prod` |
 | `verified_at` anterior a `valid_from` | SHOULD | `integrity.verified-before-fact` |
+| uma `evidence` com `impact` 4 ou mais e `provenance.locality: web`, sem `valid_from` e sem `x_valid_from_status` (desde o v4.28) | SHOULD | `integrity.web-evidence-without-valid-from` |
+| `x_valid_from_status` (`unknown` ou `none`) junto com `valid_from` (desde o v4.28) | SHOULD | `integrity.valid-from-status-conflict` |
+| `x_valid_from_status: none` numa `evidence` (desde o v4.28) | SHOULD | `integrity.valid-from-status-none-on-evidence` |
 | `decision` viva sem `trace`, sem `provenance` e sem `TRACES_TO` saindo dela | SHOULD | `integrity.untraced-decision` |
 | nó que recebe `REFUTES` e segue vivo (nem `superseded` nem `refuted`; a `question` `done` já está respondida) | SHOULD (MUST depois) | `integrity.refutes-unreconciled` |
 | critério citado, ou `amends`, que não é um nó deste grafo com `x_criterion` | SHOULD | `integrity.criterion-unknown` |

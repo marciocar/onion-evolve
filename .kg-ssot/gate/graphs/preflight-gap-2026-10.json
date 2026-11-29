@@ -1,6 +1,19 @@
 {
   "graph": "docs/evolution/research/preflight-gap-2026-10/preflight-gap-2026-10.kg.yaml",
   "id": "preflight-gap-2026-10",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 1
+  },
   "must": [],
-  "should": {}
+  "nodes": {
+    "D_PRE_VOO_SEMPRE_E_SOMBRA": "1fced1d27c763b0eb63ed63d72723198",
+    "E_FAMILIAS_FORA_DO_PRE_VOO": "a0db6993890b060ed6c7c20c94e924f2",
+    "E_MAPA_INTEIRO_NO_FECHAMENTO_E_CARO": "e8b910f6d74b0c0e9a57bb2affa7c625",
+    "E_PRE_VOO_RODOU_EM_21_POR_CENTO": "d80da35c02c303c7f4a4c3085b704b6c",
+    "E_PRE_VOO_SEM_MAPA_PARA_REGRA_1735": "4d2046e31223b5578a0b01b35242c7db",
+    "Q_FAMILIAS_BARATAS_DO_MAPA_NO_PRE_VOO": "67a2f6bc7b7953e97e71a678b6bbfe95"
+  },
+  "should": {
+    "integrity.web-evidence-without-valid-from": 1
+  }
 }

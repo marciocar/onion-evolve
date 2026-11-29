@@ -1,8 +1,22 @@
 {
   "graph": "docs/onion/graph/review-gate-saldo-2026-09.kg.yaml",
   "id": "review-gate-saldo-2026-09",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 1
+  },
   "must": [],
+  "nodes": {
+    "C_PREVOO_MEDE_CREDENCIAL_NAO_SALDO": "61f846a066b8fc0a47d0c0fff024ffa4",
+    "D_ISOLATED_REFUTER_CRITERION_1116": "af850f5402cb759cc2a5ab9d5f877398",
+    "D_REVIEW_AUTO_WITH_FALLBACK_1113": "f9547b8ac8add5a06bb7352ac2dfa193",
+    "D_REVIEW_MODE_SWITCH_PADRAO_OFF": "898cc1f2c74699249ebf040a0e021cbd",
+    "D_SEM_CREDITO_POR_ORA": "6fee8c61ed3affaca0e8becc710d39e5",
+    "E_REVIEW_MODE_SWITCH_FORJADO": "f566b5703647adeceb5d357d13b23d09",
+    "E_REVISOR_CAI_POR_SALDO_DE_API": "c7f7ee97ab833531b128e2f3abb36aad",
+    "Q_REVISOR_SEM_SALDO_DERRUBA_TODO_PR": "ac52aa7023a9e50c624ea7dfda6b68de"
+  },
   "should": {
+    "integrity.web-evidence-without-valid-from": 1,
     "yaml.unquoted-date": 1
   }
 }

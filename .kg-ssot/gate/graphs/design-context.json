@@ -2,5 +2,18 @@
   "graph": "docs/design-context/design-context.kg.yaml",
   "id": "design-context",
   "must": [],
+  "nodes": {
+    "A_TOKENS_FOUNDATIONS": "e3dc17839a7561c1352625f0a1c551fd",
+    "A_TOKENS_SEMANTIC": "0fce98afd2167e39beefa14643f2c41a",
+    "C_BRIEF": "b617cd014715c1355a79df62728639df",
+    "D_PALETTE": "04e213ba91dd99b3fbb71391844c41ef",
+    "E_BRAND": "31ef88ac116ed77dcbbe9d6751b51700",
+    "E_TOKEN_ACCENT": "c2f29ecab5802b0c6db79628c6c9a955",
+    "E_TOKEN_ACTION_PRIMARY": "4aa92afc6c102bf6c3f775d9fe87ac54",
+    "E_TOKEN_ON_PRIMARY": "c0eb12ceaefea4f2aca8a203e2ea8adf",
+    "I_CONTRAST_CTA": "e6b94e8c6774efbf411037944b08ea4a",
+    "P_BRAND_USE": "1e86d61a9f7228bb9f9a5fe4afdf3fa0",
+    "ST_THEME": "0ee98742e06121c0bcef4287f7fe29ce"
+  },
   "should": {}
 }

@@ -2,6 +2,21 @@
   "graph": "docs/onion/graph/perception-instruments-2026-07.kg.yaml",
   "id": "perception-instruments-2026-07",
   "must": [],
+  "nodes": {
+    "C_3_GENERA": "df77ecde1a78d37662714d5186890fab",
+    "C_3_SOURCES": "c763a350e9210091546c4cec343356a5",
+    "C_4_ROLES": "dbce2d3af953d16f6c8558a60399a355",
+    "C_CANARY": "2464ea7e46725ff99e55c40d50738a18",
+    "C_FRESHNESS_LAZY": "038dfa27aac212672caad433ebae687f",
+    "C_HYP_FAROL_INSTRUMENT": "1ece937f14ef01dd8f0065f2a36aa70a",
+    "C_HYP_READS_CRUMBS": "e9fed0f849bacb5415887ef883c2c40b",
+    "C_UNIT_CHECK": "f4060eed184849edc8f7f42694c8911e",
+    "C_VEREDITO_AXIS": "a81475a8046106517d31cca43642cec8",
+    "D_INSTRUMENTS_DOCTRINE": "9c6ef7275ace74ff4a9982f118e0964c",
+    "E_FABLE_REVIEW": "b04e264455509b75a5569dc49e9f9496",
+    "E_REVERIFY_CANARY_BANCADA_1027": "818a8f102c5eb073365bac309fa72a0d",
+    "E_REVERIFY_FRESHNESS_LAZY_HOOK_RODADO_1027": "e0d674d2e6871c58c0a2dd992306d008"
+  },
   "should": {
     "form.required.node.verified_against": 9,
     "yaml.unquoted-date": 1

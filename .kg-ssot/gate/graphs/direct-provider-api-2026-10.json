@@ -2,5 +2,17 @@
   "graph": "docs/evolution/research/guard-direct-provider-api-2026-10/direct-provider-api-2026-10.kg.yaml",
   "id": "direct-provider-api-2026-10",
   "must": [],
+  "nodes": {
+    "C_TETO_A_LISTA_DE_HOSTS_E_VOCABULARIO": "163945c3be35280480f9ac6a8eab5a6b",
+    "C_TETO_O_QUE_A_REGRA_105_NAO_VE": "209fc8b283f0b60a66e25b05912fe50a",
+    "C_TETO_O_QUE_O_HOOK_NAO_VE": "ed43ba16fcbfe43b9d63e0457086f368",
+    "D_DOIS_SUBSTRATOS_UMA_FRONTEIRA": "a616e67fc47b12df4d52472dfe4b23c5",
+    "E_DEFEITO_SESSAO_CHAMA_O_LINEAR_DIRETO": "aaec3bc2dadfa54d28f50f0487eec9c9",
+    "E_ELENXO_ACHOU_FALSO_POSITIVO_E_ESCAPE": "5ec74b60f5d257ab7ad921cf30a1558b",
+    "E_MUTANTES_MORDEM": "966ac97c4b46dafe79172aa92e09b571",
+    "E_PASSIVO_ZERO_NO_ARQUIVO_RASTREADO": "f76f34e3a94029ea9c46f40f986712d4",
+    "E_REEXECUCAO_CONTRA_O_USO_REAL": "320803d648f399676cfee09af5cec8ee",
+    "Q_ESTENDER_O_ARMAMENTO_A_OUTRO_PROVEDOR": "8bb471d9d6be1fd08fbd55de41dc34ad"
+  },
   "should": {}
 }

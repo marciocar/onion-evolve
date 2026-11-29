@@ -2,6 +2,24 @@
   "graph": "docs/onion/graph/onion-family-topology-2026-07.kg.yaml",
   "id": "onion-family-topology-2026-07",
   "must": [],
+  "nodes": {
+    "AUTH_visitor": "ee87b5a33167099fe4c38827191bf71b",
+    "E_REVERIFY_DECOUPLE_SOURCE_BANCADA_1027": "bd21fcd1d60e868b211405ed4e3da9c9",
+    "E_REVERIFY_SOURCE_TAMBEM_E_A_PORTA_1027": "b1d12e7486be39951431c8ad3be4c73b",
+    "ROLE_consumer": "daf76315e853334a9f445b7d44e51f24",
+    "ROLE_decoupled_source": "4f241cb2a0b101bdbf85ec473b235f4d",
+    "ROLE_distilled": "5c7628368b457d9dc1f2c03984feb5c3",
+    "ROLE_hub": "1e83e6bb0aeb0552ded45a6b538bafb1",
+    "ROLE_source": "25c4a44b643a2fd8581264316345b38f",
+    "ROLE_standalone": "1c758b9e1ef4c38bbc73c519ed029bc6",
+    "TX_adopt": "f3ae758711c104acc649603c7ea25921",
+    "TX_create": "e2f7e730acc4365dc6368672d5ec24a9",
+    "TX_decouple": "5a22633dbbe04d6e0ba293a8a654a40d",
+    "TX_invite": "267716d68c65fa99d3d027527c45e75a",
+    "TX_promote_hub": "3d3ac708dfaa7ea63d8a39bf70940c89",
+    "TX_transfer": "44a95e2eb997d068f95b519f7514edb9",
+    "TX_update": "4b0a71ca97ac428f8a4bfa6889bfaa70"
+  },
   "should": {
     "form.range.node.label": 1,
     "yaml.unquoted-date": 1

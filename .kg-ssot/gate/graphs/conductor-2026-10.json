@@ -1,8 +1,26 @@
 {
   "graph": "docs/evolution/dissect/conductor-2026-10/conductor-2026-10.kg.yaml",
   "id": "conductor-2026-10",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 2
+  },
   "must": [],
+  "nodes": {
+    "A_PLAN_VERIFICACAO_PELO_MOTOR": "519a9f023bf93afca307a1b2f1dbddd3",
+    "D_CONDUCTOR_1011": "60db51a870bcaa112056d255527008ae",
+    "E_DOGFOOD_DISSECT_PARAVA_NO_VEREDITO": "a83dcba015f2166d7a0007c1283a56e3",
+    "E_N0_IDENTIDADE": "afc9ab5be854a1318831517359ff6e9e",
+    "E_N1_CORPUS_PAGOU": "8d51e8a1e9d2634e0bbeb8fcd17e48fe",
+    "E_N2_RECUPERACAO_DE_FORMA_CAPADA_NO_CODIGO": "2b459323e521debe7d575e8e3ab69136",
+    "E_N2_VALIDADOR_SEMANTICO_FAIL_OPEN": "2d50635da7657d90b1eb4b369efe8ffa",
+    "E_N3_FAIL_OPEN_NAO_TRANSFERE": "87ffddc3777c8cbf89e6a13b52e41e9a",
+    "E_N3_ONION_CONFIA_NO_RADAR_DECLARADO": "b5cd66dd6516fcfc2178f2fc18b022ac",
+    "E_N3_SCHEMA_NATIVO_LACUNA": "03b5f289b6bd410617ca6fa804b1ea1f",
+    "E_REMEDIDA_N1_CORPUS_1027": "f154b99751f3b5eea18061764b86ed56",
+    "Q_CONDUCTOR_ABSORVER_OU_NAO_1011": "76adefbc2629792e7f49bfd5e648cbf3"
+  },
   "should": {
-    "form.required.node.provenance": 1
+    "form.required.node.provenance": 1,
+    "integrity.web-evidence-without-valid-from": 2
   }
 }

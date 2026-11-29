@@ -2,5 +2,14 @@
   "graph": "docs/evolution/research/guard-one-touch-approval-2026-11/one-touch-approval-2026-11.kg.yaml",
   "id": "guard-one-touch-approval-2026-11",
   "must": [],
+  "nodes": {
+    "C_TETO_CONFORMIDADE_NAO_FRONTEIRA": "a8b4a9e1841b17835269d9044d8268be",
+    "C_TETO_ORDEM_INTERATIVA_SUPOSTA": "fdc782ac0fe868934233aedceb23d296",
+    "C_TETO_PALAVRA_SEM_IDENTIDADE": "41aeeec1bd7a8b3c1388540a78e68398",
+    "D_PEDIDO_PALAVRA_EXECUTOR": "6e52f61d2f3e350d3ebc73066c1a77c3",
+    "E_HOOK_RODA_ANTES_DA_ENTRADA_NO_TRANSCRIPT": "2a9021617c6d468b93d357665e3646c8",
+    "E_HUMANO_VERSUS_PEER_NO_TRANSCRIPT": "10cd6de3307f7a9186c41bbcd19b3480",
+    "E_MAESTRO_COPIA_COMANDO_PARA_O_TERMINAL": "5797aa7de7f0606000fb7d240f39229b"
+  },
   "should": {}
 }

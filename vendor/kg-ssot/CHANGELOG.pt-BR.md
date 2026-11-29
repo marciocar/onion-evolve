@@ -8,6 +8,90 @@ com as releases marcadas como `kg-ssot-vX.Y.Z`. A versão do contrato (`v4.N`) �
 Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As releases anteriores à 4.16.0 estão no
 [ADOPTING.pt-BR.md](ADOPTING.pt-BR.md).
 
+## [Unreleased]
+
+## [4.57.0] - 2026-11-29
+
+Contratos v4.27 e v4.28, só SHOULD: nenhum grafo que passava reprova, e nenhum veredito MUST muda. O sinônimo condicional do `x_term`, a data do fato declarada como ausente (`x_valid_from_status`), o perfil estrito opcional `strict-1` no `kg_gate.py --touched --profile` e a dívida trazida pelo contrato, para um código SHOULD novo num nó que não mudou não ser piora.
+
+- **Dívida trazida pelo contrato no gate do adotante.** A base passa a gravar a versão do contrato (`contract_version`
+  no `contract.json`) e um hash por nó (`nodes` em cada registro de grafo: o nó como o `--touched` o compara, mais as
+  arestas que saem dele ou chegam a ele). Um código SHOULD que o contrato passou a emitir depois da versão da base
+  (`INHERIT_SINCE` no `kg_gate.py`, hoje os quatro códigos da v4.28), num nó cujo hash bate com o da base, é dívida
+  trazida pelo contrato: linha própria no relatório, sem piora, gravada pelo `--update` (`inherited` no registro do
+  grafo) sem `--accept-regression`, e ela só pode cair. A base gravada antes (sem a versão do contrato nem o hash) na
+  pasta `.kg-ssot/gate/` é completada pelo commit que a gravou por último: os grafos como estavam ali dão o hash, e a
+  tabela nova das identidades publicadas (`spec/kg-contract-identities.json`, gerada das tags `kg-ssot-v*` e embarcada
+  no kit) dá a versão do contrato pela identidade que a base gravou, com o kit no vendor ou pelo pacote. Assim, quem
+  atualiza para a v4.28 com a pasta `.kg-ssot/gate/` e o histórico do git não precisa de `--accept-regression` para os
+  avisos da v4.28 em nós que não mudaram desde aquele commit; o comando de aceitar fica só para o arquivo único
+  `--baseline X.json`, o clone raso, a base mudada desde o commit dela ou em commit nenhum e a identidade fora da
+  tabela, e o gate diz o
+  motivo numa linha própria. Só é trazido o código que a base nunca gravou, e nunca mais que
+  o aumento. Grafo novo, nó novo ou mudado e código fora da tabela ou já conhecido pela versão da base comparam como
+  antes. O conteúdo do arquivo citado em `trace` não entra no hash. O `kg_ratchet.py`, que guarda contagens agregadas,
+  não muda. Decidido depois de um Delphi com três sessões adotantes.
+- **Contrato v4.28, só SHOULD: a data do fato declarada como ausente.** Um nó pode dizer `x_valid_from_status:
+  unknown` (o fato tem data, que ninguém sabe) ou `none` (o fato não tem data: regra, definição, política), julgado só
+  quando presente; outro valor alerta como `form.enum.node.x_valid_from_status`. Três avisos do leitor, nos dois
+  leitores: `integrity.web-evidence-without-valid-from` (uma `evidence` com `impact` 4 ou mais e
+  `provenance.locality: web`, sem `valid_from` e sem a marca, que o cala no nó), `integrity.valid-from-status-conflict`
+  (a marca junto com `valid_from`: ou a data é conhecida, ou não é; vale para `none` e para `unknown`, extensão da
+  guarda selada, porque `none` com data também é contradição) e `integrity.valid-from-status-none-on-evidence`. O
+  `kg_gate.py --touched` passa a reprovar também o nó tocado que carrega o conflito, e as duas catracas (o gate do
+  adotante e o `kg_ratchet.py`) contam os nós marcados `unknown` como `ratchet.valid-from-status-unknown`, por nó em qualquer
+  granularidade (o gate a imprime numa linha `RATCHET`, não como aviso SHOULD), que não pode
+  crescer sem `--accept-regression`, para o `unknown` nunca virar mordaça calada. A data de acesso nunca vai no
+  `valid_from`. Grupo novo da suíte, `latest/integrity/date/`, e quatro casos em `latest/form/profiles/`: a suíte vai
+  de 818 a 831 casos. Nada que passava reprova.
+- **A identidade do contrato no seu gate muda, e chega um código SHOULD novo.** O schema SHOULD muda, então o gate
+  imprime o aviso `· identidade` na primeira passada depois do update e passa, salvo com `--strict-identity`; o
+  `kg_gate.py --update` grava a identidade nova. Uma `evidence` web de `impact` 4 ou mais sem `valid_from` ganha o
+  código novo `integrity.web-evidence-without-valid-from` (no corpus do core medido em 2026-11-28: 674 nós em 88
+  grafos). Num nó que não mudou desde a base, com a pasta `.kg-ssot/gate/` e o histórico do git, ele é dívida trazida
+  pelo contrato: linha própria no relatório, sem piora e sem `--accept-regression`. Só num nó novo ou mudado, ou nos
+  quatro casos que ainda pedem aceite (o arquivo único `--baseline X.json`, o clone raso, a base mudada desde o commit
+  ou em commit nenhum, e a identidade fora da tabela), ele é dívida SHOULD nova que reprova na catraca: escreva a data
+  do fato, ou `x_valid_from_status: unknown` onde a fonte não dá nenhuma, ou aceite a dívida com o motivo,
+  `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "contract v4.28: web evidence without
+  the date of the fact, debt that already existed"`. O grafo sem essa evidência não vê nada novo.
+- **Perfil estrito opcional `strict-1` (só o gate; o contrato não muda).** `kg_gate.py --touched BASE --profile
+  strict-1` cobra também, nos nós tocados desde o ancestral comum de BASE e HEAD, cinco códigos SHOULD que o leitor já
+  dá: `form.deprecated.node.provenance.method`, `yaml.unquoted-date`, `integrity.bare-decision`,
+  `integrity.untraced-decision` e `integrity.superseded-without-successor`. O nó não tocado segue com a dívida. A data
+  sem aspas cai no nó cuja subárvore a tem; a de fora de um nó (meta, aresta) não é cobrada pelo perfil, nem a gravada só no carimbo (verified_at ou verified_against sozinhos não tocam o nó), e pôr aspas
+  numa data não toca o nó. Os perfis moram em `spec/kg-strict-profiles.json` (`kg-ssot.strict-profiles/1`, validado por
+  `spec/strict-profiles.schema.json`): perfil publicado é congelado, e regra nova só entra num perfil novo, então uma
+  versão menor nunca muda o perfil que alguém ligou. `spec/kg-contract-v4.strict-1.schema.json` é a parte que um
+  validador de JSON Schema de prateleira confere num arquivo (recusa só o apelido em português da classe de `provenance.method`);
+  aviso não é não conformidade. Perfil desconhecido, ou `--profile` sem `--touched`, dá rc 2. Nada que passava reprova.
+- **O perfil estrito na suíte de conformidade, um relatório completo e uma trava nos perfis congelados.** Um caso da
+  suíte pode trazer `profiles` (`{"strict-1": true}`): o arquivo conforma ao perfil quando os códigos que o leitor
+  emite não têm nenhum dos códigos do perfil e o esquema do perfil o aceita; o `kg_conformance.py` compara também esse
+  veredito, e perfil que o mapa não tem é suíte quebrada (rc 2). A suíte julga o arquivo inteiro, e o gate cobra só
+  nós, então a data sem aspas só no `meta` reprova o veredito do perfil na suíte e não é cobrada pelo gate. Nove casos novos em `latest/form/strict-1/`,
+  `latest/yaml/strict-1/` e `latest/integrity/strict-1/`, todos `valid: true`. O `kg_gate.py --profile-report NOME`
+  é um modo que nunca reprova: lista, por grafo e por código, a dívida do perfil em todos os nós do corpus, para rodar
+  a cada tag e para medir a dívida antes de ligar o perfil. Quais grafos ligaram um perfil não é medido, porque o
+  perfil é ligado no CI de quem adota e não no grafo; isso fica para uma decisão de desenho. Neste repositório, o
+  `spec/kg-strict-profiles.lock` guarda, por perfil congelado, o sha256 dos códigos e o caminho e o sha256 do esquema;
+  a higiene da release reprova quando um perfil congelado muda de códigos ou de esquema, sai do mapa, descongela, ou
+  tem um `frozen` que não é booleano. A linha da trava que está na tag `kg-ssot-v*` mais nova que leva o arquivo tem de
+  continuar igual (só se acrescenta linha), então editar o mapa e a trava no mesmo PR também reprova; essa âncora vale
+  a partir da primeira release que levar a trava. Nada que passava reprova.
+- **Contrato v4.27, só SHOULD: o sinônimo condicional do `x_term`.** Um sinônimo ganha `scope.level: condition` com
+  `scope.when`, uma lista não vazia de condições `{field, equals}` que têm de valer todas (o OU são dois sinônimos com o
+  mesmo literal); o órgão emissor é a condição de nome convencionado `issuer`. Um `when` com outro `level` alerta como
+  `form.misplaced.node.x_term.labels.scope.when`, e o mesmo `field` duas vezes num `when`, como
+  `integrity.term-condition-field-duplicate`, nos dois leitores. O `kg_vocab.py lookup --when campo=valor` (repetível) e
+  o `when` no `kg_terms` do MCP dão o contexto; sem ele, o sinônimo condicional não resolve, e os exportadores o deixam
+  fora dos rótulos do SKOS simples e dos sinônimos do Ossie (`kg:conditionLabel` no SKOS-XL). Um leitor anterior ao
+  v4.27 lê `condition` como level desconhecido, que nunca resolve: falha fechado (ele ainda aplica em todo lugar um
+  `when` sob `level: domain`, e por isso essa forma alerta). Um `case` ao lado do `when` também restringe. A suíte vai de 787 a 809 casos. Nada
+  que passava reprova.
+- O manual diz a quem escreve leitor próprio para listar `*.kg.yaml` e `*.kg.json` ao percorrer um corpus (capítulo 7,
+  Escrever um leitor). Um leitor que lista só `*.kg.yaml` fica cego para os grafos no perfil JSON.
+
 ## [4.56.1] - 2026-11-22
 
 O contrato não muda: o gate passa a medir os grafos `.kg.json` que antes pulava.

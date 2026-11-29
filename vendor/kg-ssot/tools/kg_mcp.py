@@ -278,7 +278,8 @@ TOOLS = {
     "kg_terms": {
         "description": P_("Resolves a domain term in the vocabulary of the store (the x_term profile, contract v4.11): "
                          "text matches the preferred term or a synonym, ignoring case, accents and repeated spaces, and "
-                         "a synonym scoped to a case only matches with the same case. Each match carries the term, how "
+                         "a synonym scoped to a case only matches with the same case, and a conditional synonym only "
+                         "when all its conditions hold in when (contract v4.27). Each match carries the term, how "
                          "it matched (pref, alt or hidden), whether that synonym is retired, the synonyms with source, "
                          "document version, verification date and due date, and, for a superseded term, the terms that "
                          "replace it. Use the term that replaces a superseded one, and treat a retired or due synonym "
@@ -289,6 +290,12 @@ TOOLS = {
                                      "description": P_("the text to resolve; without it, the terms are listed")},
                             "case": {"type": "string", "maxLength": 200,
                                      "description": P_("the case whose case-scoped synonyms count")},
+                            "when": {"type": "object", "maxProperties": 50,
+                                     "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$", "maxLength": 200},
+                                     "additionalProperties": {"type": "string", "maxLength": 500},
+                                     "description": P_("the context of the lookup, as {field: value}; a conditional "
+                                                       "synonym only matches when all its conditions hold here (the "
+                                                       "issuing body is the field issuer)")},
                             "as_of": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
                                       "description": P_("the date for the due synonyms (today by default)")},
                             "limit": {"type": "integer", "minimum": 1, "maximum": 200,
@@ -1350,8 +1357,8 @@ class Server:
             if args.get("text") is None:
                 res.update(terms=terms[:limit], total=len(terms))
             else:
-                hits = kg_vocab.lookup(terms, args["text"], args.get("case"))
-                res.update(query=args["text"], case=args.get("case"), total=len(hits),
+                hits = kg_vocab.lookup(terms, args["text"], args.get("case"), args.get("when") or None)
+                res.update(query=args["text"], case=args.get("case"), when=args.get("when") or None, total=len(hits),
                            matches=[{"via": h["via"], "literal": h["literal"], "retired": h["retired"],
                                      "scope": h["scope"], "term": h["term"]} for h in hits[:limit]])
             return res, False

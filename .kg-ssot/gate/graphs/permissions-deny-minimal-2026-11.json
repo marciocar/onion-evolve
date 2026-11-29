@@ -2,5 +2,13 @@
   "graph": "docs/evolution/research/permissions-deny-minimal-2026-11/permissions-deny-minimal-2026-11.kg.yaml",
   "id": "permissions-deny-minimal-2026-11",
   "must": [],
+  "nodes": {
+    "C_DENY_IS_NOT_A_BOUNDARY_1108": "26519366d4cb60c045c63663244937db",
+    "D_MINIMAL_PORTABLE_DENY_1108": "afcef14aa8a7e086003cf00ae3ed7ce3",
+    "E_ALLOWREAD_BEATS_READ_DENY_1109": "4bc97ac74be439bbf40f57d6c5652b31",
+    "E_BENCH_ON_REAL_ENGINE_1108": "26e189cbaa0f1f1bd93cb407807e93b4",
+    "E_READ_RULE_REACHES_BASH_1108": "d811ffbaf1825133d0e3981dc0ababe4",
+    "E_REAL_FLOW_CENSUS_1108": "644c86bf326b72451bb04235b9db3830"
+  },
   "should": {}
 }

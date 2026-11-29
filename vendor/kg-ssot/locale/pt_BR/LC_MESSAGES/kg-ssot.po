@@ -28,10 +28,14 @@ msgid ""
 "  2. each manifest.json (in fixtures/) validates against manifest.schema.json, follows its folder's pending_on rule\n"
 "     (empty in latest/, non-empty in proposals/) and points only to files that exist;\n"
 "  3. each case runs in the reader and is compared as a set; a .kg.json case is read by the JSON profile (as_source).\n"
+"  4. a case with profiles (the strict profiles of spec/kg-strict-profiles.json) also compares each profile's verdict:\n"
+"     the file conforms to a profile when the emitted codes (codes and warnings) hold none of the profile's codes and the\n"
+"     profile's schema accepts it. A warning is not a nonconformity: the profile verdict does not change valid.\n"
 "\n"
 "rc: 0 if all of latest/ passes · 1 if a latest/ case fails (including when the reader crashes on it)\n"
 "· 2 if the suite itself is broken: unreadable or invalid metaschema or manifest, pending_on outside the rule,\n"
-"unknown folder, a missing or repeated file or one outside every manifest, empty latest/.\n"
+"unknown folder, a missing or repeated file or one outside every manifest, empty latest/, a strict profile the\n"
+"profiles map does not have, or an unreadable map or profile schema.\n"
 "optional/ and proposals/ report and never change the rc.\n"
 "\n"
 "Usage:\n"
@@ -54,10 +58,14 @@ msgstr ""
 "  2. cada manifest.json (em fixtures/) valida contra manifest.schema.json, cumpre a regra de pending_on da pasta\n"
 "     (vazio em latest/, não vazio em proposals/) e aponta só para arquivos que existem;\n"
 "  3. cada caso roda no leitor e é comparado por conjunto; o caso .kg.json é lido pelo perfil JSON (as_source).\n"
+"  4. o caso com profiles (os perfis estritos de spec/kg-strict-profiles.json) compara também o veredito de cada perfil:\n"
+"     o arquivo conforma ao perfil quando os códigos emitidos (codes e warnings) não têm nenhum dos códigos do perfil e o\n"
+"     esquema do perfil o aceita. Aviso não é não conformidade: o veredito do perfil não muda valid.\n"
 "\n"
 "rc: 0 se latest/ passa inteiro · 1 se algum caso de latest/ falha (inclusive o leitor caindo nele)\n"
 "· 2 se a própria suíte está quebrada: metaschema ou manifesto ilegível ou inválido, pending_on fora\n"
-"da regra, pasta desconhecida, arquivo ausente, repetido ou fora de todo manifesto, latest/ vazia.\n"
+"da regra, pasta desconhecida, arquivo ausente, repetido ou fora de todo manifesto, latest/ vazia, perfil que o mapa\n"
+"dos perfis não tem, ou mapa ou esquema de perfil ilegível.\n"
 "optional/ e proposals/ reportam e nunca mudam o rc.\n"
 "\n"
 "Uso:\n"
@@ -293,6 +301,14 @@ msgid "  SHOULD {code}: {count} graphs"
 msgstr "  SHOULD {code}: {count} grafos"
 
 #: tools/kg_gate.py
+msgid "  RATCHET {code}: {count} node marked unknown (not a warning; it cannot grow)"
+msgstr "  RATCHET {code}: {count} nó marcado unknown (não é aviso; não pode crescer)"
+
+#: tools/kg_gate.py
+msgid "  RATCHET {code}: {count} nodes marked unknown (not a warning; it cannot grow)"
+msgstr "  RATCHET {code}: {count} nós marcados unknown (não é aviso; não pode crescer)"
+
+#: tools/kg_gate.py
 msgid "  SHOULD {code}: {count} occurrence"
 msgstr "  SHOULD {code}: {count} ocorrência"
 
@@ -317,12 +333,20 @@ msgid ""
 "with the .kg-ssot-version stamp: the default excludes; or what --exclude says) against the MUST and the SHOULD of the current contract, and compares them with the baseline:\n"
 "  failing - graph → MUST codes it carries today (the inherited debt, named by path);\n"
 "  debt    - SHOULD code → how many graphs carry it (granularity graph, the default) or how many occurrences\n"
-"            (granularity node).\n"
+"            (granularity node). Since v4.28 the debt also counts ratchet.valid-from-status-unknown, the nodes\n"
+"            that declare x_valid_from_status: unknown: not a warning, a count that cannot grow.\n"
 "\n"
 "It fails (rc 1) when a graph outside failing fails MUST (a new graph included), when a graph in failing gains a MUST\n"
 "code, or when a debt code rises or appears. A contract identity different from the baseline's is reported on a\n"
 "\"· identity\" line and does not decide the rc (--strict-identity makes it fail). A gain passes, with a hint to lock it\n"
 "in with --update.\n"
+"A SHOULD code that a newer contract started to emit, on a node whose content and edges are unchanged since the\n"
+"baseline, is contract-carried debt: it is not a worsening, --update records it, and it may only fall. It needs a\n"
+"baseline written with the contract version and per-node hashes (from contract v4.28 on). An older baseline in the\n"
+".kg-ssot/gate/ folder is completed from the commit that last wrote it (the graphs as they were there, and the\n"
+"contract version from the table of published identities, by the identity it recorded), and unchanged then means\n"
+"since that commit; without that history (a shallow clone, no commit, the baseline changed since it), with an\n"
+"identity outside the table, or with the single file --baseline X.json, it compares as before.\n"
 "\n"
 "The baseline is the .kg-ssot/gate/ folder: contract.json, graphs/<meta.id>.json (one record per graph) and accepted/\n"
 "(one accepted regression per file). --update shows the comparison before writing; if something got worse, it only\n"
@@ -338,16 +362,33 @@ msgid ""
 "             [--classification-floor LEVEL] [--classification-cites] [--classification-downgrade --base REF]\n"
 "             [--area-policy FILE [--area-policy-digest D]]\n"
 "             [--update [--accept-regression REASON] [--granularity graph|node]]\n"
-"       kg_gate.py --touched BASE [--repo DIR] [--exclude GLOB ...] [--no-default-excludes] [--allow-unreleased] [--sources]\n"
+"       kg_gate.py --touched BASE [--profile NAME] [--repo DIR] [--exclude GLOB ...] [--no-default-excludes] [--allow-unreleased] [--sources]\n"
 "                  [--private-repos FILE] [--classification-floor LEVEL] [--classification-cites] [--classification-downgrade]\n"
 "                  [--area-policy FILE [--area-policy-digest D]]\n"
+"       kg_gate.py --profile-report NAME [--repo DIR] [--exclude GLOB ...] [--no-default-excludes]\n"
 "\n"
 "--touched BASE is another mode, with no ratchet baseline: it fails (rc 1) only when a node touched since the common\n"
-"ancestor of BASE and HEAD carries integrity.bare-decision or integrity.superseded-without-successor. Touched means a new\n"
+"ancestor of BASE and HEAD carries integrity.bare-decision, integrity.superseded-without-successor or integrity.valid-from-status-conflict. Touched means a new\n"
 "node, a node with any field changed (verified_at and verified_against alone do not count, nor does a provenance.method class swapped between the Portuguese alias and the canonical English class, in both directions, with the detail identical, the kg_migrate.py methods swap), and a node that gained the debt in the diff (it lost the SUPPORTS or SUPERSEDES\n"
 "edge reaching it, for example). It compares the working tree node by node; reformatting the YAML touches nothing. A\n"
 "renamed graph is paired by meta.id. A node moved to another graph counts as new there. rc 0: none; rc 2: a BASE that\n"
 "does not resolve (shallow clone) or a changed graph that does not parse. The vendor stamp check works as in the ratchet.\n"
+"\n"
+"--profile NAME, only with --touched, also charges on a touched node the SHOULD codes of an opt-in strict profile, read\n"
+"from the map spec/kg-strict-profiles.json (strict-1: form.deprecated.node.provenance.method, yaml.unquoted-date,\n"
+"integrity.bare-decision, integrity.untraced-decision and integrity.superseded-without-successor). A form.* code comes\n"
+"from the error path in the node; yaml.unquoted-date, which the reader gives per file, falls on the node whose subtree has\n"
+"the unquoted date, and an unquoted date outside a node (meta, an edge) is not charged by the profile. Quoting a date does\n"
+"not touch the node. A published profile is frozen: a new rule goes only into a new profile. A profile the map does not\n"
+"have, or --profile without --touched, is rc 2.\n"
+"\n"
+"--profile-report NAME is another mode, which never fails: it measures the whole corpus and lists, per graph and per\n"
+"code, the strict profile's debt on every node (not only the touched ones), by the same placement rule as --profile.\n"
+"It is meant to run at every tag, and to show the size of the debt before turning the profile on. rc 0, except for a\n"
+"profile the map does not have, an unreadable map, a --repo that is not a git repository, or any option other than\n"
+"--repo, --exclude and --no-default-excludes (rc 2); a graph that does not parse is listed as not read. Which\n"
+"graphs turned the profile on does not come out here: the profile is turned on in the adopter's CI, not in the graph,\n"
+"and that is left to a design decision.\n"
 "\n"
 "--sources, in both modes, also checks each cited source of the measured graphs, as kg_trace check --strict-sources\n"
 "does, with the gate's excludes: a provenance.sha256 or node_sha256 that does not match, a locator read by its scheme\n"
@@ -434,12 +475,20 @@ msgstr ""
 "o carimbo .kg-ssot-version: os excluídos padrão; ou o que --exclude disser) contra o MUST e o SHOULD do contrato vigente, e compara com a linha de base:\n"
 "  failing - grafo → códigos MUST que ele carrega hoje (a dívida herdada, nomeada por caminho);\n"
 "  debt    - código SHOULD → quantos grafos o carregam (granularity graph, o padrão) ou quantas ocorrências\n"
-"            (granularity node).\n"
+"            (granularity node). Desde o v4.28 a dívida conta também ratchet.valid-from-status-unknown, os nós\n"
+"            que declaram x_valid_from_status: unknown: não é aviso, é uma contagem que não pode crescer.\n"
 "\n"
 "Reprova (rc 1) quando um grafo fora de failing falha no MUST (grafo novo inclusive), quando um grafo de failing\n"
 "ganha código MUST, ou quando a dívida de um código sobe ou aparece. A identidade do contrato diferente da da base é\n"
 "acusada numa linha \"· identidade\" e não decide o rc (--strict-identity faz reprovar). Um ganho passa, com a dica de\n"
 "travar com --update.\n"
+"Um código SHOULD que um contrato mais novo passou a emitir, num nó cujo conteúdo e arestas não mudaram desde a base,\n"
+"é dívida trazida pelo contrato: não é piora, o --update a grava, e ela só pode cair. Isso pede uma base gravada com\n"
+"a versão do contrato e o hash por nó (do contrato v4.28 em diante). A base mais antiga na pasta .kg-ssot/gate/ é\n"
+"completada pelo commit que a gravou por último (os grafos como estavam ali, e a versão do contrato pela tabela das\n"
+"identidades publicadas, pela identidade que ela gravou), e não mudar quer dizer então desde aquele commit; sem esse\n"
+"histórico (clone raso, nenhum commit, base mudada desde ele), com identidade fora da tabela ou com o arquivo único\n"
+"--baseline X.json, compara como antes.\n"
 "\n"
 "A base é a pasta .kg-ssot/gate/: contract.json, graphs/<meta.id>.json (um registro por grafo) e accepted/ (uma\n"
 "regressão aceita por arquivo). --update mostra a comparação antes de gravar; se algo piorou, só grava com\n"
@@ -455,16 +504,31 @@ msgstr ""
 "             [--classification-floor NÍVEL] [--classification-cites] [--classification-downgrade --base REF]\n"
 "             [--area-policy ARQ [--area-policy-digest D]]\n"
 "             [--update [--accept-regression MOTIVO] [--granularity graph|node]]\n"
-"       kg_gate.py --touched BASE [--repo DIR] [--exclude GLOB ...] [--no-default-excludes] [--allow-unreleased] [--sources]\n"
+"       kg_gate.py --touched BASE [--profile NOME] [--repo DIR] [--exclude GLOB ...] [--no-default-excludes] [--allow-unreleased] [--sources]\n"
 "                  [--private-repos ARQ] [--classification-floor NÍVEL] [--classification-cites] [--classification-downgrade]\n"
 "                  [--area-policy ARQ [--area-policy-digest D]]\n"
+"       kg_gate.py --profile-report NOME [--repo DIR] [--exclude GLOB ...] [--no-default-excludes]\n"
 "\n"
 "--touched BASE é outro modo, sem base de catraca: reprova (rc 1) só se um nó tocado desde o ancestral comum de BASE e\n"
-"HEAD carrega integrity.bare-decision ou integrity.superseded-without-successor. Tocado é o nó novo, o nó com qualquer\n"
+"HEAD carrega integrity.bare-decision, integrity.superseded-without-successor ou integrity.valid-from-status-conflict. Tocado é o nó novo, o nó com qualquer\n"
 "campo diferente (verified_at e verified_against sozinhos não contam, nem a classe de provenance.method trocada entre o apelido em português e a classe canônica em inglês, nos dois sentidos, com o detalhe idêntico, a troca do kg_migrate.py methods) e o nó que ganhou a dívida no diff (por exemplo, perdeu a aresta SUPPORTS ou SUPERSEDES que chegava a\n"
 "ele). Compara a árvore de trabalho, nó a nó; reformatar o YAML não toca. O grafo renomeado pareia pelo meta.id. O nó\n"
 "movido para outro grafo conta como novo no destino. rc 0: nenhum; rc 2: BASE que não resolve (clone raso) ou grafo\n"
 "alterado que não parseia. A conferência do carimbo do vendor vale como no modo da catraca.\n"
+"\n"
+"--profile NOME, só com --touched, cobra também no nó tocado os códigos SHOULD de um perfil estrito opcional, lidos do\n"
+"mapa spec/kg-strict-profiles.json (strict-1: form.deprecated.node.provenance.method, yaml.unquoted-date,\n"
+"integrity.bare-decision, integrity.untraced-decision e integrity.superseded-without-successor). O form.* sai do caminho\n"
+"do erro no nó; o yaml.unquoted-date, que o leitor dá por arquivo, cai no nó cuja subárvore tem a data sem aspas, e a data\n"
+"sem aspas fora de um nó (meta, aresta) não é cobrada pelo perfil. Pôr aspas numa data não toca o nó. Perfil publicado é\n"
+"congelado: regra nova só num perfil novo. Perfil que o mapa não tem, ou --profile sem --touched, dá rc 2.\n"
+"\n"
+"--profile-report NOME é outro modo, que nunca reprova: mede o corpus inteiro e lista, por grafo e por código, a dívida\n"
+"do perfil estrito em todos os nós (não só nos tocados), pela mesma regra de lugar do --profile. Serve para rodar a\n"
+"cada tag e para ver o tamanho da dívida antes de ligar o perfil. rc 0, salvo perfil que o mapa não tem, mapa\n"
+"ilegível, --repo que não é repositório git, ou opção que não seja --repo, --exclude e --no-default-excludes (rc 2);\n"
+"o grafo que não parseia sai como não lido. Quais grafos ligaram o perfil não sai daqui: o perfil é\n"
+"ligado no CI de quem adota, não no grafo, e isso fica para uma decisão de desenho.\n"
 "\n"
 "--sources, nos dois modos, confere também cada fonte citada dos grafos medidos, como o kg_trace check --strict-sources,\n"
 "com os excludes do gate: o provenance.sha256 ou node_sha256 que não confere, o locator lido pelo esquema que não acha o\n"
@@ -685,6 +749,54 @@ msgstr "· granularidade da dívida trocada: base por {old}, nova por {new} — 
 #: tools/kg_gate.py
 msgid "· identity {key}: the baseline is from {old}, the measurement is from {new} — the comparison below decides the verdict, measured with the current contract; write the new identity with --update whenever you want"
 msgstr "· identidade {key}: a base é de {old}, a medição é de {new} — o veredito decide pela comparação abaixo, medida com o contrato de agora; grave a identidade nova com --update quando quiser"
+
+#: tools/kg_gate.py
+msgid "· contract-carried debt in the baseline {code}: {n} (it may only fall)"
+msgstr "· dívida trazida pelo contrato na base {code}: {n} (só pode cair)"
+
+#: tools/kg_gate.py
+msgid "· contract-carried debt {code}: {n} (a SHOULD code new in the contract, on nodes unchanged since the baseline: no worsening; --update records it, and it may only fall)"
+msgstr "· dívida trazida pelo contrato {code}: {n} (um código SHOULD novo do contrato, em nós que não mudaram desde a base: sem piora; o --update a grava, e ela só pode cair)"
+
+#: tools/kg_gate.py
+msgid "· the baseline has no contract version and no per-node hashes (written before the contract-carried debt): a SHOULD code new in the contract is compared as before; once the baseline is written with --update, the next new code on an unchanged node will be contract-carried debt"
+msgstr "· a base não tem a versão do contrato nem o hash por nó (gravada antes da dívida trazida pelo contrato): um código SHOULD novo do contrato é comparado como antes; depois que a base for gravada com --update, o próximo código novo num nó que não mudou será dívida trazida pelo contrato"
+
+#: tools/kg_gate.py
+msgid "· the baseline has no contract version and no per-node hashes, and they could not be read from the commit that wrote it ({why}): a SHOULD code new in the contract is compared as before; once the baseline is written with --update, the next new code on an unchanged node will be contract-carried debt"
+msgstr "· a base não tem a versão do contrato nem o hash por nó, e eles não puderam ser lidos do commit que a gravou ({why}): um código SHOULD novo do contrato é comparado como antes; depois que a base for gravada com --update, o próximo código novo num nó que não mudou será dívida trazida pelo contrato"
+
+#: tools/kg_gate.py
+msgid "· old baseline: the contract version ({version}) and the per-node hashes were read from commit {sha}, which last wrote it"
+msgstr "· base antiga: a versão do contrato ({version}) e o hash por nó foram lidos do commit {sha}, o último que a gravou"
+
+#: tools/kg_gate.py
+msgid "· the single-file baseline (--baseline X.json) records neither the contract version nor per-node hashes: contract-carried debt needs the {folder}/ folder; a SHOULD code new in the contract is compared as before"
+msgstr "· a base de arquivo único (--baseline X.json) não grava a versão do contrato nem o hash por nó: a dívida trazida pelo contrato pede a pasta {folder}/; um código SHOULD novo do contrato é comparado como antes"
+
+#: tools/kg_gate.py
+msgid "the baseline is outside the repository"
+msgstr "a base está fora do repositório"
+
+#: tools/kg_gate.py
+msgid "the repository is not git"
+msgstr "o repositório não é git"
+
+#: tools/kg_gate.py
+msgid "shallow clone: the history that wrote the baseline may be missing (fetch-depth: 0)"
+msgstr "clone raso: pode faltar o histórico que gravou a base (fetch-depth: 0)"
+
+#: tools/kg_gate.py
+msgid "the baseline changed since its last commit"
+msgstr "a base mudou desde o último commit dela"
+
+#: tools/kg_gate.py
+msgid "no commit wrote the baseline"
+msgstr "nenhum commit gravou a base"
+
+#: tools/kg_gate.py
+msgid "the contract identity the baseline recorded is not one of a published release"
+msgstr "a identidade do contrato que a base gravou não é de nenhuma release publicada"
 
 #: tools/kg_gate.py
 msgid "· the corpus shrank: {old} → {new} graphs (deleted or excluded; check it in the PR)"
@@ -2561,8 +2673,8 @@ msgid "· {n} file(s) with external_edges: the external end was NOT verified (ru
 msgstr "· {n} arquivo(s) com external_edges: a ponta externa NÃO foi conferida (rode com --corpus <raiz do repo>)"
 
 #: tools/kg_validate.py
-msgid "x_term is the vocabulary profile (v4.11): pref is required; each item of labels needs literal, kind (alt or hidden), and source, and a label with reverify_every needs verified_at."
-msgstr "x_term é o perfil de vocabulário (v4.11): pref é obrigatório; cada item de labels precisa de literal, kind (alt ou hidden) e source, e o rótulo com reverify_every precisa de verified_at."
+msgid "x_term is the vocabulary profile (v4.11): pref is required; each item of labels needs literal, kind (alt or hidden), and source, and a label with reverify_every needs verified_at; scope.level is domain, case (with case), or condition (v4.27), and only condition takes when, a list that is not empty of {field, equals} that must all hold, with equals as quoted text (the issuing body is field: issuer)."
+msgstr "x_term é o perfil de vocabulário (v4.11): pref é obrigatório; cada item de labels precisa de literal, kind (alt ou hidden) e source, e o rótulo com reverify_every precisa de verified_at; scope.level é domain, case (com case) ou condition (v4.27), e só o condition leva when, uma lista não vazia de {field, equals} que têm de valer todas, com equals como texto entre aspas (o órgão emissor é field: issuer)."
 
 #: tools/kg_validate.py
 msgid "x_mirror copies a record of another system (v4.11): system, ref, state, and synced_at are required; resync_every is the cadence that the due report checks."
@@ -4504,8 +4616,8 @@ msgid "stamp in {dest}: attestation is malformed (--no-verify-attestation replac
 msgstr "carimbo em {dest}: attestation fora da forma (--no-verify-attestation o substitui)"
 
 #: tools/kg_gate.py
-msgid "another mode: fails only when a node touched since the common ancestor of BASE and HEAD carries integrity.bare-decision or integrity.superseded-without-successor"
-msgstr "outro modo: reprova só se um nó tocado desde o ancestral comum de BASE e HEAD carrega integrity.bare-decision ou integrity.superseded-without-successor"
+msgid "another mode: fails only when a node touched since the common ancestor of BASE and HEAD carries integrity.bare-decision, integrity.superseded-without-successor or integrity.valid-from-status-conflict (v4.28)"
+msgstr "outro modo: reprova só se um nó tocado desde o ancestral comum de BASE e HEAD carrega integrity.bare-decision, integrity.superseded-without-successor ou integrity.valid-from-status-conflict (v4.28)"
 
 #: tools/kg_gate.py
 msgid "if this is a shallow clone, it needs the history (fetch-depth: 0)"
@@ -5606,3 +5718,114 @@ msgstr "x_processing_purpose é a finalidade do tratamento do dado que o grafo g
 #: tools/kg_validate.py
 msgid "x_processing_purpose belongs in meta (v4.26): the unit is the graph, not the node."
 msgstr "x_processing_purpose fica no meta (v4.26): a unidade é o grafo, não o nó."
+
+#: tools/kg_validate.py
+msgid "A conditional synonym names the same field twice in scope.when: with two values it never resolves, and with one the second is noise."
+msgstr "Um sinônimo condicional cita o mesmo field duas vezes no scope.when: com dois valores ele nunca resolve, e com um só a segunda é ruído."
+
+#: tools/kg_validate.py
+msgid "Keep one condition per field; for either of two values (OR), write two synonyms with the same literal, one per value."
+msgstr "Deixe uma condição por field; para um de dois valores (OU), escreva dois sinônimos com o mesmo literal, um por valor."
+
+#: tools/kg_validate.py
+msgid "The web evidence has impact 4 or more but does not say when the fact holds: no valid_from and no x_valid_from_status."
+msgstr "A evidência web tem impact 4 ou mais, mas não diz quando o fato vale: não tem valid_from nem x_valid_from_status."
+
+#: tools/kg_validate.py
+msgid "The node declares x_valid_from_status (unknown or none) and also has a valid_from: the date is either known or it is not."
+msgstr "O nó declara x_valid_from_status (unknown ou none) e também tem valid_from: ou a data é conhecida, ou não é."
+
+#: tools/kg_validate.py
+msgid "The evidence declares x_valid_from_status: none, but an observed fact almost always has a date."
+msgstr "A evidência declara x_valid_from_status: none, mas um fato observado quase sempre tem data."
+
+#: tools/kg_validate.py
+msgid "Write valid_from with the date of the fact (not the date you read it); if the source gives none, write x_valid_from_status: unknown."
+msgstr "Escreva valid_from com a data do fato (não a data em que você leu); se a fonte não dá nenhuma, escreva x_valid_from_status: unknown."
+
+#: tools/kg_validate.py
+msgid "Keep valid_from and remove x_valid_from_status if the date is known; if not, remove valid_from (a date of access is not the date of the fact)."
+msgstr "Se a data é conhecida, mantenha valid_from e tire o x_valid_from_status; se não é, tire o valid_from (a data de acesso não é a data do fato)."
+
+#: tools/kg_validate.py
+msgid "If the fact has a date nobody knows, write unknown; keep none for a rule, a definition, or a policy that has no date of fact."
+msgstr "Se o fato tem uma data que ninguém sabe, escreva unknown; deixe none para regra, definição ou política, que não têm data do fato."
+
+#: tools/kg_vocab.py
+msgid "when {conditions}"
+msgstr "quando {conditions}"
+
+#: tools/kg_vocab.py
+msgid "when unreadable"
+msgstr "condição ilegível"
+
+#: tools/kg_vocab.py
+msgid "FIELD=VALUE"
+msgstr "CAMPO=VALOR"
+
+#: tools/kg_vocab.py
+msgid "lookup: one fact of the context (repeatable); a conditional label counts only when all its conditions hold"
+msgstr "lookup: um fato do contexto (repetível); um sinônimo condicional só vale quando todas as condições dele valem"
+
+#: tools/kg_vocab.py
+msgid "--when belongs to lookup"
+msgstr "--when é do lookup"
+
+#: tools/kg_vocab.py
+msgid "--when {spec}: write FIELD=VALUE, with the field in the form of a key"
+msgstr "--when {spec}: escreva CAMPO=VALOR, com o campo na forma de uma chave"
+
+#: tools/kg_vocab.py
+msgid "--when {field} given twice: a field has one value in the context"
+msgstr "--when {field} dado duas vezes: um campo tem um valor só no contexto"
+
+msgid "the strict profiles map does not read: {path} ({error})"
+msgstr "o mapa dos perfis estritos não se lê: {path} ({error})"
+
+msgid "unknown strict profile: {name} (the map has: {known})"
+msgstr "perfil estrito desconhecido: {name} (o mapa tem: {known})"
+
+msgid "· --touched: strict profile {profile} applied ({count} codes: {codes})"
+msgstr "· --touched: perfil estrito {profile} aplicado ({count} códigos: {codes})"
+
+msgid "GATE BROKEN  --profile only goes with --touched (a strict profile charges only the touched nodes)"
+msgstr "GATE QUEBRADO  --profile só vale com --touched (um perfil estrito cobra só os nós tocados)"
+
+msgid "only with --touched: also charge, on the touched nodes, the SHOULD codes of an opt-in strict profile from spec/kg-strict-profiles.json (for example strict-1); an unknown profile is rc 2"
+msgstr "só com --touched: cobra também, nos nós tocados, os códigos SHOULD de um perfil estrito opcional de spec/kg-strict-profiles.json (por exemplo strict-1); perfil desconhecido dá rc 2"
+
+#: tools/kg_conformance.py
+msgid "{rel}: unknown strict profile {name} in {file}"
+msgstr "{rel}: perfil estrito desconhecido {name} em {file}"
+
+#: tools/kg_gate.py
+msgid "another mode, which never fails: lists, per graph and per code, the debt of an opt-in strict profile on every node of the corpus (for example strict-1); rc 2 for an unknown profile, an unreadable map, a --repo that is not git, or an option other than --repo, --exclude and --no-default-excludes"
+msgstr "outro modo, que nunca reprova: lista, por grafo e por código, a dívida de um perfil estrito opcional em todos os nós do corpus (por exemplo strict-1); rc 2 para perfil desconhecido, mapa ilegível, --repo que não é git, ou opção que não seja --repo, --exclude e --no-default-excludes"
+
+#: tools/kg_gate.py
+msgid "GATE BROKEN  --profile-report goes alone, with --repo, --exclude and --no-default-excludes only (it reports and does not judge)"
+msgstr "GATE QUEBRADO  --profile-report vai sozinho, só com --repo, --exclude e --no-default-excludes (ele reporta e não julga)"
+
+#: tools/kg_gate.py
+msgid "· profile report {profile} ({count} codes: {codes}): {graphs} graphs measured, {debtors} with debt, {total} occurrences on nodes"
+msgstr "· relatório do perfil {profile} ({count} códigos: {codes}): {graphs} grafos medidos, {debtors} com dívida, {total} ocorrências em nós"
+
+#: tools/kg_gate.py
+msgid "  {code}: {count} occurrence(s) in {graphs} graph(s)"
+msgstr "  {code}: {count} ocorrência(s) em {graphs} grafo(s)"
+
+#: tools/kg_gate.py
+msgid "· not read (does not parse): {graph}"
+msgstr "· não lido (não parseia): {graph}"
+
+#: tools/kg_gate.py
+msgid "· which graphs turned the profile on is not measured: the profile is turned on in the adopter's CI, not in the graph (an open design decision)"
+msgstr "· quais grafos ligaram o perfil não é medido: o perfil é ligado no CI de quem adota, não no grafo (decisão de desenho em aberto)"
+
+#: tools/kg_gate.py
+msgid "· the report never fails (rc 0); an unquoted date outside a node (meta, an edge) is not counted, as in --profile"
+msgstr "· o relatório nunca reprova (rc 0); a data sem aspas fora de um nó (meta, aresta) não é contada, como no --profile"
+
+#: tools/kg_gate.py
+msgid "  {graph}: {codes}"
+msgstr "  {graph}: {codes}"

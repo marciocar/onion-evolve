@@ -2,6 +2,17 @@
   "graph": "docs/evolution/research/onion-brand-voice-2026-07/onion-brand-voice-2026-07.kg.yaml",
   "id": "onion-brand-voice-2026-07",
   "must": [],
+  "nodes": {
+    "C_BRAND_ARCH": "93ae48b5989b48b5b31705e0b0e90999",
+    "C_COMMERCIAL_BOUNDARY": "f175fb1572d05f8f8469405d371fa1c4",
+    "C_TENSION_RESOLVED": "2e829953071442a48778005200d2c50f",
+    "D_DOOR_TWEAKS": "ce769449b3d0bbfed9023b5d9c4ad968",
+    "D_MESSAGING_DEFINITIVE": "9000b9488f608d0629dc7aaa1992cc37",
+    "E_HOOK_IS_DATA": "4d9192907385bbdda5c797ae759beaf0",
+    "E_README_GOLD": "2acec0912d001347382cd2cee423f83c",
+    "Q_HERO_TAGLINE": "11863dce0fd1f69564102c90183594d3",
+    "Q_LEIGO_P6": "a23edded02ab939c5e1251676e7afbbf"
+  },
   "should": {
     "form.required.node.verified_against": 3,
     "integrity.untraced-decision": 1,

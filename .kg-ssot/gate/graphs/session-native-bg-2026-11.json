@@ -1,0 +1,11 @@
+{
+  "graph": "docs/onion/graph/session-native-bg-2026-11.kg.yaml",
+  "id": "session-native-bg-2026-11",
+  "must": [],
+  "nodes": {
+    "D_SNB_FIVE_CURES_1124": "1f4dc1eb820d42efd7b87229de1fb5a4",
+    "E_SNB_FORK_AND_DEAD_RECORD_1124": "29e379bf4f740928ec057a83c6a3ca0b",
+    "E_SNB_LIMITS_DECLARED_1124": "99f58fdfef3cb702cd95759b328ef3af"
+  },
+  "should": {}
+}

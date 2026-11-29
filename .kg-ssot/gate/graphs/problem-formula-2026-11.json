@@ -1,6 +1,48 @@
 {
   "graph": "docs/evolution/dissect/problem-formula-2026-11/problem-formula-2026-11.kg.yaml",
   "id": "problem-formula-2026-11",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 3
+  },
   "must": [],
-  "should": {}
+  "nodes": {
+    "C_N2_CURAR_PERGUNTA_ABRE_LICENCA": "896781e543955bb05f52d1881102d4c0",
+    "C_N3_ROTEADOR_NAO_COMANDO": "6ec72a50ea59d9e667e14f6f19a3020f",
+    "C_N3_SEM_EXCECAO_NAO_SE_SUSTENTA": "de8b6c8a1566c442826697b387bf95ed",
+    "D_PROBLEM_FORMULA_VERDICT": "1c5686b0aef3b4597e59deb85fe4f3c8",
+    "E_DESVIO_AMOSTRAS_COM_EMENDA_PENDENTE": "9d5133ef0bdf842bc49ba3e2422c84ab",
+    "E_L6_AMOSTRA_ABERTA_COM_EMENDA_PENDENTE": "7d99d749af7c379bf4b028790bb8fbed",
+    "E_N0_AGENTES_DE_CODIGO_GUARDRAILS": "fa663d196856a353ab6d349df4b45a1e",
+    "E_N0_AI_SRE_CAPITAL": "f767a992cef95d9948515212badb156c",
+    "E_N0_AUTONOMIA_POR_PAPEL": "cada808e011eb25ff627d030a2bcdfeb",
+    "E_N0_AUTO_MODE_FALSO_NEGATIVO": "34b786d14191f029b195f23a24f7d742",
+    "E_N0_CAPA_PROPORCIONAL": "26ba73c92aab449bba2317f14e3e85cf",
+    "E_N0_CORPUS_PECAS_VIZINHAS": "fb5231e379b5a7ebf43591f570cf413c",
+    "E_N0_CYNEFIN": "b317a5ae8848b617fdcd6c7714dc88f3",
+    "E_N0_ERROR_BUDGET_SRE": "50ed2555a9761fae6e07101d43196f36",
+    "E_N0_ITIL_OODA_PDCA": "7f213758fa9585127d1a78338cff16e5",
+    "E_N0_SEV_PAGERDUTY": "4f450549fc3a99b36fd8a1748ce108f4",
+    "E_N1_BURACO_MEDIDO": "9ccf5ddd10926c4615a3548542e24859",
+    "E_N1_CAPTURA_POR_LEITURA": "0d966d634cf6aff72280ee109b82fcb7",
+    "E_N1_ESCADA_POR_LEITURA": "96c53c5eb41205059e523379e01b1863",
+    "E_N2_V1_REPROVADA": "e5078cdd418d7d48e7673dd930ff7d36",
+    "E_N2_V2_OFICIAL": "5dfcb7286d9f849104cd3b58f046fc97",
+    "E_N2_V2_REPROVADA": "9ffb939c5215bd86138dce13d9933fe4",
+    "E_N3_BUSCA_SUPERACAO": "7f532aaddbaf5477e6400020ff45a9e8",
+    "Q_PF_EXPERIMENTO_AO_VIVO": "840c94dac35b112af4ffec2bfef50055",
+    "S_STAGE0": "f39e1ee03771cfee0926a5b9c56846b7",
+    "S_STAGE0_V2": "d7ad1070f620f8e2ec1f19339d990614",
+    "S_STAGE0_V3": "9602fc88e8934dcb6f04c7445559f84d",
+    "T_PF_B2": "0a34ba536319b87fcd8377fd0f3785fd",
+    "T_PF_E1": "38f7ddaa145e457818f1ee7935456c56",
+    "T_PF_E2": "f5b88f1937298c9f1f20dcea23239107",
+    "T_PF_E3": "edcca7c4bc243c201e84dfa9e17294c1",
+    "T_PF_L3": "b200aca67512887c86d5b5ed83c3fe00",
+    "T_PF_P0": "922a73892b3dea831c7a580dcbbac0a0",
+    "T_PF_P5": "f4790106c7098e729fa77d837dd498ab",
+    "T_PF_Q9": "47ea9f1cf6e8aab155d12d24760d565d"
+  },
+  "should": {
+    "integrity.web-evidence-without-valid-from": 3
+  }
 }

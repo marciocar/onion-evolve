@@ -1,0 +1,13 @@
+{
+  "graph": "docs/onion/graph/company-brain-vendor-2026-11.kg.yaml",
+  "id": "company-brain-vendor-2026-11",
+  "must": [],
+  "nodes": {
+    "C_CBV_CONFORMIDADE_DO_VENDOR": "93287df3ba073b88dbd62a494bbd7b3c",
+    "C_CBV_VENDOR_V010_CONFERE": "0aebdf57bdcb2fb04ee5805a045d3220",
+    "Q_CBV_MIGRAR_VALIDADOR_V1": "e0b0a8654fa208e1eca33856b55a578b",
+    "Q_CBV_TESTE_SUPOE_RAIZ": "875e6e9d2934a927125a73f5eecba330",
+    "Q_CBV_VENDOR_NAO_VIAJA": "e1ffe6dec5b1905a1d6081bbeac8a165"
+  },
+  "should": {}
+}

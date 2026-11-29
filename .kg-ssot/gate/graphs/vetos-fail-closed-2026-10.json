@@ -2,5 +2,17 @@
   "graph": "docs/evolution/research/guard-vetos-fail-closed-2026-10/vetos-fail-closed-2026-10.kg.yaml",
   "id": "vetos-fail-closed-2026-10",
   "must": [],
+  "nodes": {
+    "C_ENV_GUARD_FECHA_TUDO_SEM_PYTHON": "d0e6c0a3dfe828bdfcd9a08cc879ce65",
+    "C_ENV_GUARD_GLOB_ABSOLUTO_APOS_CD_VARIAVEL": "ee71162d81fd34b5a2f62074a38d5597",
+    "C_PREMODELSWITCH_ABRE_SEM_PYTHON": "ca4a0d468c2f47a67484827e41bbce78",
+    "E_ENV_GUARD_LINEAR": "1b2598d36dff2a79f7368ea3cbdfadcd",
+    "E_ONFAILURE_COBERTO_NA_REGRA": "c93eb974ebc9be38d59cdbd66721aada",
+    "E_PREMODELSWITCH_ONFAILURE_MEDIDO": "8bf9054f751cb7d803cd89e3f1e0c7b5",
+    "E_PUSH_OPCAO_ABREVIADA": "63808b30379b363fde86c8f1847f904e",
+    "E_RECORTE_SEM_PYTHON_MEDIDO": "92ff8fdbcd3596700860403dbe812a46",
+    "E_VETOS_ABRIAM_SEM_PYTHON": "75fe385c85676239d2c6fb1569fed0fa",
+    "Q_VETOS_FECHAM_POR_DENTRO_E_POR_FORA": "f9b24c75a69256c0521a88696da87b5d"
+  },
   "should": {}
 }

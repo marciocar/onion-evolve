@@ -2,6 +2,26 @@
   "graph": "docs/evolution/research/kg-read-leg-2026-08/kg-read-leg-2026-08.kg.yaml",
   "id": "kg-read-leg-2026-08",
   "must": [],
+  "nodes": {
+    "C_dissent_declare_victory": "55cee9855f1d9ef7a7c1539cafcaa983",
+    "C_residue_is_the_property": "12916d37f44b803147c84d572e99fb72",
+    "C_timing_hypothesis": "a2723e1db69cf9bd7636dc036564f2ec",
+    "D_KG_READ_LEG_HOOK_SUPERA_NENHUMA_DAS_TRES": "3b746a29cab472de3e4c07fdf5d3c477",
+    "D_build_none_of_three": "0a59d649279151d149d30075ce824d67",
+    "D_fix_glob_not_a_cure": "4a3b7940eb7383bca4a6b91995224695",
+    "E_ammunition_not_trigger": "e5e43d52f3337207bbb1a48b4d557929",
+    "E_claude_md_has_control": "886c16c49e3e8b6311caa5db6c532d25",
+    "E_cost_is_not_the_barrier": "2891fca3ba25efccb0c21c79469c76cf",
+    "E_glob_blind_36pct": "70bbfbf1dcfc0e4c2519e1ed4b5a532c",
+    "E_proximity_zero_failed": "6e9abbbf9ee6d47fcd6b1dd35c6d966a",
+    "E_recurrence_is_the_data": "92f4ee80b79a1c2595b14f3b821dd44e",
+    "E_replay_scoreboard": "8fa8a8208f5b66b67fc47b72c4c516ff",
+    "E_write_leg_only": "d1d1e4bd87fcecd4ffdb7ff1d9988365",
+    "Q_TRACE_DE_ARQUIVO_DA_RAIZ_CEGO": "afa13ed67154499f0dde99be0bb77664",
+    "Q_hook_injects_verdict": "673f76dd5f945c0e67119c83d2c44fb0",
+    "Q_read_leg": "50d9b123050a195c7c7edb33a752d9c4",
+    "Q_residue_gate": "e5b3e0b4c717cced22662b8f0f06d6a4"
+  },
   "should": {
     "form.range.node.label": 13,
     "yaml.unquoted-date": 1

@@ -1,0 +1,43 @@
+{
+  "description": "Perfil estrito strict-1, a parte de integridade: a decisão fechada sem apoio, a decisão sem rastro e o nó substituído sem sucessor são códigos do perfil.",
+  "layer": "integrity",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "fail-bare-decision.kg.yaml",
+      "description": "decision done sem narrative e sem SUPPORTS chegando: integrity.bare-decision",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.bare-decision"
+      ],
+      "profiles": {
+        "strict-1": false
+      }
+    },
+    {
+      "file": "fail-untraced-decision.kg.yaml",
+      "description": "decision viva sem trace, sem provenance e sem TRACES_TO saindo: integrity.untraced-decision",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.untraced-decision"
+      ],
+      "profiles": {
+        "strict-1": false
+      }
+    },
+    {
+      "file": "fail-superseded-without-successor.kg.yaml",
+      "description": "nó superseded sem SUPERSEDES chegando: integrity.superseded-without-successor",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.superseded-without-successor"
+      ],
+      "profiles": {
+        "strict-1": false
+      }
+    }
+  ]
+}

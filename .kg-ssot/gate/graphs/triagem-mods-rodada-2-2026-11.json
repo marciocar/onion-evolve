@@ -2,5 +2,13 @@
   "graph": "docs/evolution/research/triagem-mods-rodada-2-2026-11/triagem-mods-rodada-2-2026-11.kg.yaml",
   "id": "triagem-mods-rodada-2-2026-11",
   "must": [],
+  "nodes": {
+    "D_PARQUE_RODADA_2_MODS_1105": "f1a5736f8be23a3bffe7f88f04ec701f",
+    "E_MODS_CASOS_DA_CLASSE_DE_FRONTEIRA_1105": "3397005c9f07b0ce783147b566ab755b",
+    "E_SKILL_LISTING_ACIMA_DO_ORCAMENTO_1105": "2ba32ab3bf2122d47cf2e23b660360e3",
+    "E_SUPERPOWERS_NULO_E_DATAS_1105": "5ba1b773cab8f399d4657d221b3ec108",
+    "Q_CORE_SKILL_LISTING_PODAR": "b02a969f29a5983c07ae80a4e6a25a63",
+    "Q_TRIAGEM_MODS_RODADA_2": "94b2e0f4ffcc80ed3e6a0dc388219c91"
+  },
   "should": {}
 }

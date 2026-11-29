@@ -2,6 +2,24 @@
   "graph": "docs/onion/graph/onion-evolution-2026-07-30.kg.yaml",
   "id": "onion-evolution-2026-07-30",
   "must": [],
+  "nodes": {
+    "A_relatorio_evolve": "e89b414d4867985a757708907343726e",
+    "C_d2_analysis_diff": "242e6088c7a7cda9ce68813ee5b8b638",
+    "C_d2_test_diff": "1295fb21d892f020ba1cbac862a3aea7",
+    "C_d3_comment_dup": "fa8ab8bcce510afbdd07c08da0899304",
+    "C_d3_storypoints_dup": "058c17a5d21e1c3109616b52da2f7950",
+    "C_d6_sysdoc_mcp": "3a3d54c18c54c38b2b127a418a1917c1",
+    "C_d7_discussion_links": "33ef008445369c79cb3c54def9dee80b",
+    "C_refut_frontmatter_skills": "f19ae6bb5832af8048813b4e24da8c60",
+    "C_refut_kebab_compliance": "08790552c47d0e3dfb621658a40c7a45",
+    "D_veredito_saudavel": "e3c587f4298274803aa6a66dfa61dbab",
+    "E_CENSO0901_C_d3_comment_dup": "43fabfdda62519bbe7c7023632f8181f",
+    "E_REFUTA_C_d3_comment_dup": "994a6a020fc1fbd8e5697424cb9138ce",
+    "E_juiz_refutou_3": "c19a90b6e42fb14c5e913d3ff1a0476f",
+    "E_no_absolute_link_convention": "52a68de8d5b15c8ebefcb7ad35e7e4da",
+    "E_verificacao_principal": "18188fd1d17457c843ce00f00fd2ae4b",
+    "Q_saude_do_framework": "b89096a970e0ce4f65bf0e6ed68758ae"
+  },
   "should": {
     "form.range.node.label": 4,
     "yaml.unquoted-date": 1

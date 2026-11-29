@@ -2,5 +2,11 @@
   "graph": "docs/evolution/research/ci-runner-2604-2026-10/ci-runner-2604-2026-10.kg.yaml",
   "id": "ci-runner-2604-2026-10",
   "must": [],
+  "nodes": {
+    "D_RUNNER_FIXADO_2404_1019": "b6a57ec5aec5bb17a28b9634a944ea18",
+    "E_BANCADA_COMPLETA_VERDE_NO_2604": "648d70fec07459a1ef45cc9911ebb16e",
+    "E_RUNNER_2604_DERRUBA_GUARDAS_POR_AMBIENTE": "be8a95bb50890a1fe2c41a694146d991",
+    "Q_ADAPTAR_GUARDAS_AO_2604_E_VOLTAR_AO_LATEST": "90c981dfdcc8236705705b8895e2684b"
+  },
   "should": {}
 }

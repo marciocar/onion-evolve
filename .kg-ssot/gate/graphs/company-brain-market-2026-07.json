@@ -1,11 +1,48 @@
 {
   "graph": "docs/onion/graph/company-brain-market-2026-07.kg.yaml",
   "id": "company-brain-market-2026-07",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 1
+  },
   "must": [],
+  "nodes": {
+    "C_diff_git_vs_llm": "2ab267f49bce441d6512390e52d1b18b",
+    "C_diff_ir_alem_gated": "2f27cb9448c7c4fe6081151b7d4b11d7",
+    "C_diff_triad": "c1890b3216b2fd894df93e6808819ddc",
+    "C_three_verbs_selfcheck": "1e4903982232a5c0c9fbbbdc7f54bda7",
+    "D_amarra_d3_d6": "e595384c33d9699a25cb175ebfa8ee4a",
+    "D_mais_proximo": "625e74f05ca32321d64ce13814b233de",
+    "D_mais_valor": "fe80557fbf471b37f6d730ce855a0ca3",
+    "E_CENSO0901_D_mais_valor": "2d7d114a20f974d633dec4951bde89bc",
+    "E_CENSO0901_Q_p4_instrument": "ec8a2487b2919d46e1408c6f4af2998a",
+    "E_bottleneck_context": "10224866679cbc2ebdd8d784f42fa1e6",
+    "E_brain_stack_3seg": "341885a07324b9e22483c2f0f91f82d5",
+    "E_consolidation_is_the_line": "ca04a0dc2b23527c035af91898c73b64",
+    "E_context_drift_failures": "a8b5a4f774aee3b76e649c97e2918aca",
+    "E_gartner_shakeup": "056e8ebe57a1048c8f8a5ca0495394b4",
+    "E_knowledge_loss_cost": "8e1f384d8af66c514ba4232deb69f77c",
+    "E_market_memory_cagr": "fd127c024e13b83006c1f844b1f2fbf1",
+    "E_no_named_market": "a04c7c9422eb001e5c5149d98305ee7f",
+    "E_onion_inference_doctrine": "f269e798c56bfb8b5e44d758314db3eb",
+    "E_onion_kg_dogfood": "5a070cb7c8475b8d5c9f8f8a559573f9",
+    "E_onion_l1l6_gated": "7a6eb6ce56f25742c223171b52e62e73",
+    "E_onion_n1_device": "4c6ee6088f91958a516d938cc998029d",
+    "E_player_clickup_brain2": "e70a9d22fd57c8ca5dcc9e99a6a1c8c8",
+    "E_player_glean": "9fb2026def6decfee891f6fd65a3dab5",
+    "E_player_limitless_meta": "ad0704cf9257f2f7580e148c5cf90412",
+    "E_player_mem0": "1ac35c460deac33fec91e464258f2b68",
+    "E_player_ms_recall": "75061d3663df3d8fda6fed02437824d3",
+    "E_player_pkm_frag": "e531214bea166383190ee6395073d474",
+    "E_whitespace_no_unified": "9c6f4f5b55df3954cca405a1bfd8bed4",
+    "E_yc_rfs_company_brain": "f133ec4b65c68a45aedfcd027fa78d7b",
+    "Q_ntenant_proof": "aa03f90a47f79991169c57fd179dd2fb",
+    "Q_p4_instrument": "4157d24682b1fbe03dbd0773a799a2e6"
+  },
   "should": {
     "form.range.node.label": 19,
     "form.required.node.provenance": 1,
     "integrity.bare-decision": 1,
+    "integrity.web-evidence-without-valid-from": 1,
     "yaml.unquoted-date": 1
   }
 }

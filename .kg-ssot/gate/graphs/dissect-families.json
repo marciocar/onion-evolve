@@ -2,5 +2,18 @@
   "graph": ".claude/validation/dissect-families.kg.yaml",
   "id": "dissect-families",
   "must": [],
+  "nodes": {
+    "C_FAMILIES_REGISTRY_V1": "6dbe191e29a5ef60c2c2b80464db2524",
+    "C_PATTERN_THRESHOLD_CONTESTED": "d9d2a347d3f7b46614e3fe979871e34c",
+    "Q_MEDIA_N2_LOCAL_RUN": "7417dbc28e71c84cb7c99c941d14dec2",
+    "T_FAMILY_APP": "19aa2d2cee4c9ba791c53a725cfd812d",
+    "T_FAMILY_ATOR": "246ca62e54507580c396f03b230b385b",
+    "T_FAMILY_CATEGORIA": "3e7e5ab77a6d584c1f27862357337d7d",
+    "T_FAMILY_FERRAMENTA": "7c6984eb5cfae5c667468daeaf2af77e",
+    "T_FAMILY_IDEIA": "9f440f7b108741d61a4209fd9afff9fa",
+    "T_FAMILY_MIDIA": "c7e6715aacbbf7cbf7ba50836f64b125",
+    "T_FAMILY_PADRAO": "3a37e59d746a5eee9e73b66aec000a5d",
+    "T_FAMILY_PRATICA": "1bb675d69d2b52f992bd2f917587b881"
+  },
   "should": {}
 }

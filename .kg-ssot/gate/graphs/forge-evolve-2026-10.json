@@ -2,6 +2,17 @@
   "graph": "docs/evolution/research/forge-evolve-2026-10/forge-evolve-2026-10.kg.yaml",
   "id": "forge-evolve-2026-10",
   "must": [],
+  "nodes": {
+    "C_DOCUMENTACAO_INDISTINGUIVEL_DE_INVOCACAO_VIVA": "10c01b8e18fd57a75b74c736ee3cc177",
+    "D_O_RAIO_X_E_COMPOSICAO_DE_MEDIDORES": "8e826b210744c01e4be92627c337d048",
+    "E_A_SUPERFICIE_NASCEU_VIVA_NA_CARGA": "e75155f533ebad8269255e0ec8f37ce1",
+    "E_CHECKPOINT_DO_DRIVE_VIVE_EM_ARQUIVO_QUE_NAO_VIAJA": "d85df0c1f8ca10aecbbe66ead3fa1639",
+    "E_EVOLVE_DE_2_PARA_6_DE_7": "60374d626bf92757a79313c67df87284",
+    "E_O_ELENXO_REPROVOU_O_RAIO_X_POR_NUMERO_FALSO": "b625bec9c11d5c2d72491e9b747d4030",
+    "E_RUNCOMMAND_NUNCA_EXISTIU_E_SEGUE_NA_SUPERFICIE": "dfc895164b21c2c5256ae36c202e4cfb",
+    "Q_PECA_4_WORKFLOW_INLINE_CONTRA_A_SKILL": "f403296935aded318d1a9c42ab108f26",
+    "Q_RODAR_O_EVOLVE_E_A_PROXIMA_LEVA": "6b02f58679d2ea0f7812d12585b842e1"
+  },
   "should": {
     "form.range.node.label": 9,
     "integrity.bare-decision": 1

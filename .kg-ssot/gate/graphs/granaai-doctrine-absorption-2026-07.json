@@ -2,6 +2,21 @@
   "graph": "docs/onion/graph/granaai-doctrine-absorption-2026-07.kg.yaml",
   "id": "granaai-doctrine-absorption-2026-07",
   "must": [],
+  "nodes": {
+    "C_OLD_FAILOPEN": "2e4b60d109ebea185a0c213464285a97",
+    "C_S1": "219809669116309fcb566a43cb8d9d8e",
+    "C_S3a": "c206f76ded0a57c436e636f2e0c1ce8a",
+    "C_S3b": "ab3c9a8dfe916de82e29f23b4655186b",
+    "C_S4": "9c6522fa4a1260de4c6df2229a4d2da7",
+    "D_ABSORB_KB": "b9592cb2e7b41095132e369203d2ef42",
+    "D_BACKLOG": "37ffd1c8e2e7bf9dede2f79b5c7c83ef",
+    "D_S2_ABSORBED": "54a2ac0fb39f2ec4ad9ce2928fde4996",
+    "E_S1": "697dbc9d1e5987406d8eb1353c3f4f70",
+    "E_S2": "83613e293aa7499a6ba3aa61632b47b9",
+    "E_S3": "2b47847a5586cc8f7da588aced9f2ed4",
+    "E_S4": "359dac1477d81b3ad69557dab3c8b815",
+    "E_TRUST": "1a0d200aba4721ddea185ec58e46501b"
+  },
   "should": {
     "form.required.node.verified_against": 3,
     "yaml.unquoted-date": 1

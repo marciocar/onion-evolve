@@ -1,0 +1,11 @@
+{
+  "graph": "docs/onion/graph/one-touch-word-pr-2026-11.kg.yaml",
+  "id": "one-touch-word-pr-2026-11",
+  "must": [],
+  "nodes": {
+    "D_OT_WORD_WITH_PR_NUMBER_1125": "958445f701c966204befa7e3afe981fd",
+    "E_OT_WORD_PR_BENCH_1125": "8afb0eaf24f607cfcd7f79312376e140",
+    "E_OT_WORD_PR_LIMITS_1125": "1e7e3ebb3033eed87e7a448a0f8f2287"
+  },
+  "should": {}
+}

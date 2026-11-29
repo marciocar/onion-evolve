@@ -2,6 +2,20 @@
   "graph": "docs/evolution/research/guard-design-context-2026-10/design-context-guard-2026-10.kg.yaml",
   "id": "design-context-guard-2026-10",
   "must": [],
+  "nodes": {
+    "C_CEILING_BRIEF_BY_TRACE": "96dcf404d1b6211e397bf349d6cf73b0",
+    "C_CEILING_FIRST_CYCLE_SOFT": "3b3e6972c1728f3fc0969762a2a20c3c",
+    "C_CEILING_LINK_BY_PREFIX": "984819f67b57b12908d3f9239f7b3539",
+    "C_CEILING_MISSING_NEVER_EXPIRES": "3b9ea03ce46089e23cba9a396166286f",
+    "C_CEILING_ONLY_DEFAULT_PATHS": "c18d7758d23f9554ab7b0cfd208fb064",
+    "C_CEILING_SETUP_TOP_LEVEL_TARGETS": "5e3229963a06f71608d1690b7a37d967",
+    "C_CEILING_THEME_DETECTION": "b83d01bd04cd9bda1c58d3ed66831dc1",
+    "C_CEILING_TOKENS_GATE_FIXED_DIR": "6a788e5f6122a00ae6f72ebc61501014",
+    "D_GUARD_SUBSTRATE_LINT_CHECK": "ce6375b0ad3054cd657ebc0245bade49",
+    "E_DESIGN_GRAPH_GAPS_MEASURED": "30d21aedef7526db5544c15eb858b590",
+    "Q_LOCATOR_CHECK_HOME": "19f59c64107b613aa006681accfdfc49",
+    "Q_PROJECTION_CHECK_DEPENDENCY": "590b83e00c0eced30aa4d6f0dad97c00"
+  },
   "should": {
     "form.required.node.provenance": 1
   }

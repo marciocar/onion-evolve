@@ -1,9 +1,39 @@
 {
   "graph": "docs/onion/graph/session-2026-07-18-evolve-review-triage.kg.yaml",
   "id": "session-2026-07-18-evolve-review-triage",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 3
+  },
   "must": [],
+  "nodes": {
+    "C_ACTION_CAUSE": "fd176df5220e71cf759d1c574f093cb5",
+    "C_CREDENTIAL_CAUSE": "42f58fd000d25a282aaff8b6b72b5b5b",
+    "C_D1_WEIGHT": "26fd84fe1a39b084714155094196da73",
+    "C_DECLARED_VERIFIED": "99072873597078838694178e0fba73cb",
+    "C_EVOLVE_BACKLOG": "9e866205d3572de6ca13106d4b3cbb56",
+    "C_GENERATOR_LOCAL": "48910558eec12d3eec5750842bf7cc66",
+    "C_IDENTITY_DRIFT": "209b7e849538ae431ab9053ccf170789",
+    "C_ITEM6": "e75cabb88a6367a8db06644bb64b8f50",
+    "C_MEASURE_RIGHT_INFER_WRONG": "cc02cff96dc4bde092e48dd2aa878817",
+    "C_MODEL_CAUSE": "3c9644e4fd2a40f6ce2de5dcfcea8a76",
+    "C_SOFTPASS_GAP": "b5847e38a503ef92d03137d1c3ccb796",
+    "C_TRANSITORY": "e241e25e2cb14394421d2e1d6f0245ce",
+    "D_DRIVE_VERIFY": "19979be826f5a39e3444cc91bf2ea6f9",
+    "D_LOCAL_VALIDATOR_DOCTRINE": "2dd6d3fe1e6596ddc06bce4ea0b8956e",
+    "D_PIN": "0f64d7eff22088c978cddcf5fe03c89d",
+    "E_401_IN_RUNNER": "5bb976c4ce322c81670da103bdbc8ec1",
+    "E_ADOPT_SIGNAL": "0395a302843a6256dd780cdc4109642f",
+    "E_BOTH_PINS_FAIL": "15a6b05da930d18646a7fc32faf588b8",
+    "E_D1_JUDGE": "f27eddaa10310ee3a350c5d5a91edbec",
+    "E_EXPERIMENT": "29e25d4a403df0eadf8b0462e691236c",
+    "E_FAILOPEN_FIELD": "ed885c8fece1f740d83f5bcd8de6d5cd",
+    "E_ITEM6_VERIFY": "105f729468bd958f9ebdb01554e74fef",
+    "E_KEY_SWAP_CURED": "e0ef6e3b6815ea599a0c8552ac1772a8",
+    "E_TIMELINE": "7ba2dfd3ba59118745b88adcfb89131f"
+  },
   "should": {
     "form.required.node.verified_against": 7,
+    "integrity.web-evidence-without-valid-from": 3,
     "yaml.unquoted-date": 1
   }
 }

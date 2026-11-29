@@ -2,6 +2,16 @@
   "graph": "docs/evolution/research/radar-E3-2026-10-05-r7/radar-E3-2026-10-05-r7.kg.yaml",
   "id": "radar-E3-2026-10-05-r7",
   "must": [],
+  "nodes": {
+    "E_BYPASS_DE_DENY_ASK_NAO_TOCA_A_CASA": "4fd39651bed6af7f02df20e5c525d1d3",
+    "E_DELTA_E_UMA_VERSAO_CONTIGUA": "64e5296ccc8ac1d5860b8486b11f7b1c",
+    "E_MODS_FALHAM_ABERTO_NO_UPGRADE": "17a7119e62f786415928f8a539e6f768",
+    "E_PLUGIN_VALIDATE_FIX_NAO_TOCA_OS_PLUGINS": "bdd4e7854d476ae3f452a1ecfc727f80",
+    "E_REVERT_DO_AUTH_STATUS_NAO_TOCA": "4d6390e05377915eca0b692c14263f31",
+    "E_VETOS_PROPRIOS_TEM_A_MESMA_CLASSE": "560e08d6d0463fbc1b3fa9491bf5c631",
+    "Q_AGENT_SPAWN_E_O_ACOPLAMENTO_DECLARADO_E_NAO_USADO": "bcf8b1caffbb800e7a2aebc4f2b989c9",
+    "Q_CURAR_OS_VETOS_DE_MERGE_E_PUSH": "ee93ec8179a026139e13893253f8a6f6"
+  },
   "should": {
     "form.range.node.label": 5
   }

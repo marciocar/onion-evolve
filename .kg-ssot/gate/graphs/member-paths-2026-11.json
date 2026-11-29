@@ -2,6 +2,13 @@
   "graph": "docs/evolution/research/member-paths-2026-11/member-paths-2026-11.kg.yaml",
   "id": "member-paths-2026-11",
   "must": [],
+  "nodes": {
+    "C_TETO_GATES_DE_SEGURANCA_SEM_MAPA": "de41224d113855580b78cff81b17c69d",
+    "C_TETO_MAPA_FORA_DAS_PROJECOES": "a3aad3cf87dc9787b40398abc0b2b347",
+    "D_MAPA_LOCAL_E_RESOLVEDOR_UNICO": "bf29ac38860a492279fe6593e2c00bc3",
+    "E_LOCAL_PATH_NA_CEGAVA_TRES_FERRAMENTAS": "8b7e56b031eee8c437dfd94cffcd40dc",
+    "Q_REGISTRO_DO_CONSULTORIA_DIVERGE_DO_CLONE": "1e59d8702d7315026976e5c772db3c50"
+  },
   "should": {
     "form.required.node.provenance": 1
   }

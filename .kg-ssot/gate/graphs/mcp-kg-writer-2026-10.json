@@ -2,5 +2,12 @@
   "graph": "docs/evolution/research/mcp-kg-writer-2026-10/mcp-kg-writer-2026-10.kg.yaml",
   "id": "mcp-kg-writer-2026-10",
   "must": [],
+  "nodes": {
+    "A_MCP_KG_WRITER_SERVER": "786588e60f433b2f747909ef63b21003",
+    "D_MCP_KG_WRITER_CHAT_DA_CASA": "ddda3756e13249a71bd99522ecd5d3dd",
+    "D_WRITER_MEDIR_E_ATUALIZAR_1018": "bac89c1040a704a57d02584b89673c3c",
+    "E_WRITER_2CBE59D9_PROBE_AUTENTICADO_1021": "ec096a9196735cb385c7b715b150c8c7",
+    "Q_CADASTRO_ABERTO_E_DISCO": "4fb7af11fbe907d7abf36e6dacfd5a32"
+  },
   "should": {}
 }
