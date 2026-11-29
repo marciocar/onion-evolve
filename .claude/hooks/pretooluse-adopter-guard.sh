@@ -122,11 +122,18 @@ case "$tool" in
     [ -n "$repos" ] || exit 0
     rr="$(realpath -m -- "$root" 2>/dev/null)"
     case "$p" in "$rr"|"$rr"/*) exit 0 ;; esac          # o próprio projeto: o caminho quente, sem git
-    # o .git da worktree concedida (o arquivo que aponta o repositório) não é da concessão: trocá-lo põe o commit no dono
+    # o .git da worktree concedida (o arquivo que aponta o repositório) não é da concessão: trocá-lo põe o commit no dono;
+    # e, com concessão viva, a config global do git e o perfil do shell também não (entram no git da worktree)
+    _gr="$(onion_adopter_grants "$root" "$repos")"
     while IFS=$'\t' read -r a _b; do
       [ -n "$a" ] || continue
       case "$p" in "$a/.git"|"$a/.git/"*) deny "$a" "${tool} em ${fpath} (o .git da worktree concedida)" ;; esac
-    done < <(onion_adopter_grants "$root" "$repos")
+    done <<< "$_gr"
+    if [ -n "$_gr" ]; then
+      _hm="$(realpath -m -- "$HOME" 2>/dev/null)"
+      case "$p" in "$_hm/.gitconfig"|"$_hm/.config/git"|"$_hm/.config/git/"*|/etc/gitconfig|"$_hm/.bashrc"|"$_hm/.bash_profile"|"$_hm/.bash_login"|"$_hm/.profile"|"$_hm/.zshrc"|"$_hm/.zshenv"|"$_hm/.zprofile"|"$_hm/.bash_aliases")
+        deny "$p" "${tool} em ${fpath} (a config global do git ou o perfil do shell, com concessão viva)" ;; esac
+    fi
     while IFS= read -r a; do
       [ -n "$a" ] || continue; a="$(realpath -m -- "$a" 2>/dev/null)"
       case "$p" in "$a"|"$a"/*) exit 0 ;; esac
@@ -168,6 +175,8 @@ if [ "$hit" = 0 ] && [ -n "$repos" ]; then
 fi
 # apagar ou mover o .claude (o pai do carimbo) derruba as duas guardas: vai ao juiz sem citar o carimbo (B3)
 [ "$hit" = 0 ] && grep -qE '(^|[^[:alnum:]_-])(rm|rmdir|mv|unlink)([^[:alnum:]_-]).*\.claude/?([[:space:];&|)]|$)' <<< "$flat" && hit=1
+# com concessão viva, a config global do git e o perfil do shell também vão ao juiz (4ª passada do refutador)
+[ "$hit" = 0 ] && [ -n "$grants" ] && grep -qE '(\.gitconfig|\.config/git|/etc/gitconfig|\.bashrc|\.bash_profile|\.bash_login|\.profile|\.zshrc|\.zshenv|\.zprofile|\.bash_aliases)([^[:alnum:]_]|$)|config[[:space:]]+(--global|--system)' <<< "$flat" && hit=1
 [ "$hit" = 0 ] && exit 0
 write_verb='(^|[^[:alnum:]_-])(git|rm|rmdir|touch|mkdir|truncate|chmod|chown|chgrp|unlink|shred|tee|cp|mv|install|rsync|scp|ln|sed|dd|eval|xargs)([^[:alnum:]_-]|$)|>'
 
@@ -178,7 +187,7 @@ closed() {  # SEM tokenizador: fecha SÓ o que cita um repo registrado E um verb
 }
 [ "$nopy" = 1 ] && closed "a análise não rodou (python3 ausente ou quebrado, ou JSON do hook ilegível)"
 out=$(ONION_CWD="$hcwd" ONION_MOAT_JUDGE="${here}/lib/adopter-judge.py" ONION_ADOPTER_REPOS="$repos" \
-      ONION_ADOPTER_ALLOWS="$allows" ONION_ADOPTER_GRANTS="$grants" ONION_ADOPTER_SELF_TSV="${selftsv}"$'\n'"${stamp}" onion_invocation_lines "$cmd")
+      ONION_ADOPTER_ALLOWS="$allows" ONION_ADOPTER_GRANTS="$grants" ONION_ADOPTER_CMD="$cmd" ONION_ADOPTER_SELF_TSV="${selftsv}"$'\n'"${stamp}" onion_invocation_lines "$cmd")
 grep -qx '__ONION_MOAT_OK__' <<< "$out" || closed "a análise não chegou ao fim"
 line=$(printf '%s\n' "$out" | grep -m1 '^__ONION_ADOPTER__' || true)
 [ -z "$line" ] && exit 0

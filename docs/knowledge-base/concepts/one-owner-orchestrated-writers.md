@@ -155,5 +155,9 @@ condição 3 e do escritor provam que cada condição é a causa da sua recusa.
 - No core, o ramo `alheio` do MOAT deixa passar a branch de tópico de **qualquer** escritor, chamado ou não: ele
   não confere concessão nem worktree própria, então as condições 2 a 5 não são cobradas ali. A cobrança é a
   concessão do PR seguinte, e até lá é julgamento da sessão.
+- Com concessão viva, o git na worktree também recusa o comando que mexe no ambiente (`export`, `declare`,
+  `source`, `env`, atribuição a `GIT_*`, `HOME`, `XDG_*`), e o escritor não escreve a config global do git nem o
+  perfil do shell (eles entram no git da worktree). Script em **arquivo** que o escritor roda segue fora do
+  veto, como já era antes da concessão (teto declarado do `pretooluse-adopter-guard.sh`).
 - A concessão é conformidade, não fronteira de segurança: no mesmo usuário Unix um agente pode forjar o
   arquivo. O que se impede é a escrita por engano e sem rastro.
