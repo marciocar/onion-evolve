@@ -122,6 +122,13 @@
 #                          id da decisão vigente (SESSION_CAP_DECISION). O --check-cap confere que a decisão existe, não foi
 #                          superada (aresta SUPERSEDES) e diz o número, e que baton.md e baton-doctrine.md citam o mesmo.
 #   Estado ou árvore ilegível é lacuna (HYGIENE_UNMEASURED), nunca «em tmux».
+#   CICLO (SAC-577, peça A = SAC-589, 2026-11-29): por worktree do repo, o veredito do critério ÚNICO
+#   .claude/validation/cycle-classify.sh (achado ao lado; nunca reimplementado aqui). AVISO, nunca bloqueio:
+#   CYCLE_IMPORTANT_NO_SESSION  branch com trabalho importante (diff fora de doc/projeção) e sem sessão de feature.
+#                          Só avisa a worktree recente (HEAD com menos de BATON_CYCLE_AGE_DAYS dias) ou com sujeira; a
+#                          antiga sai contada numa linha (branch já mergeada por squash segue com diff contra o merge-base), e a
+#                          worktree sem sujeira cujo conteúdo já está na base (in-base) ou de upstream apagado ([gone]) é resíduo, não frente.
+#   CYCLE_UNMEASURED       o critério falhou ou não achou merge-base: lacuna, nunca «ciclo ok».
 #   Teto do que dá para medir: atividade é escrita no transcript ou prompt; uma sessão que só espera um processo
 #   longo em primeiro plano escreve no transcript ao voltar, então sai ociosa enquanto espera (o harness diz busy e
 #   isso vence, quando a lista de peers foi lida). Sem lista de peers, a classe é só pela idade do farol.
@@ -142,6 +149,7 @@
 #   BATON_DECIDE_TSV=<arquivo> (saída pronta do decide-census --tsv)  BATON_CLAUDE=<binário>  ONION_ASK_DIR=<dir>
 #   BATON_LIVENESS=<session-liveness.sh> (bancada: a regra de «viva» mutada)  BATON_PROC=<dir> (um /proc falso: a bancada da higiene)  BATON_TOPLEVEL_TIMEOUT_S=<seg> (teto do rev-parse por cwd, padrão 5)
 #   BATON_TM=<tm.sh> (bancada: um task manager falso)  BATON_BACKLOG_TTL_S=<seg> (cache do backlog, padrão 300)
+#   BATON_CYCLE=<cycle-classify.sh> (bancada: o critério mutado)  BATON_CYCLE_AGE_DAYS=<dias> (janela do aviso do ciclo, padrão 7)
 #   BATON_CONFIG_DIRS=<dir[:dir]> (pastas de config extras; fonte de produção, não override: sai na linha «pastas de config»)
 # Exit: 0 = medido (inclusive com lacunas DECLARADAS) · 2 = entrada quebrada (opção, data, python3/PyYAML ausente, ou a
 #       regra de «viva» ilegível com a lista de peers lida: não se classifica sessão às cegas).
@@ -345,7 +353,7 @@ else
   fi
 fi
 
-OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 
 PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${REPO}" "${FMT}" "${QUIET}" "${SINCE}" "${LAST}" "${IDLE}" "${PEERS}" "${PEERS_SRC}" \
   "${FAMILY}" "${SKIP}" "${SELF}" "${HERE}" "${DC_FILE}" "${DC_RC}" "${LOAD_LINE}" "${OVR}" "${STALL}" "${MAXI}" \
@@ -1164,6 +1172,32 @@ else:
 if slots_note.startswith('vagas de agente NÃO'): gaps.append(slots_note)
 backlog_orphan = sorted(l for l in BACKLOG if not any(l in [str(x).lower() for x in s.get('labels', [])] for s in S.values()))
 
+# ── trava do ciclo (SAC-577, peça A = SAC-589): o veredito do cycle-classify.sh por worktree; aviso, nunca bloqueio ──
+cyc_tool = os.environ.get('BATON_CYCLE') or os.path.join(here, 'cycle-classify.sh')
+try: cyc_age = int(os.environ.get('BATON_CYCLE_AGE_DAYS') or 7)
+except ValueError: cyc_age = 7
+CYC, cyc_old, cyc_gone, cyc_n, cyc_measured = [], 0, 0, 0, True
+if not os.path.isfile(cyc_tool):
+    cyc_measured = False; gaps.append(f'trava do ciclo NÃO MEDIDA: {tilde(cyc_tool)} ausente — não é «ciclo ok»')
+else:
+    _wts = [real(ln[9:]) for ln in wtl.splitlines() if ln.startswith('worktree ')]
+    for _w in _wts:
+        try: _r = subprocess.run(['bash', cyc_tool, 'worktree', _w], capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired: _r = None
+        _f = _r.stdout.rstrip('\n').split('\t') if _r is not None and _r.returncode == 0 else []
+        if len(_f) < 10:
+            CYC.append(('CYCLE_UNMEASURED', _w, '-', f'critério rc {"timeout" if _r is None else _r.returncode}: não medido, não é «ciclo ok»')); continue
+        cyc_n += 1
+        v, _top, _br, _cls, _card, _sess, _he, _dirty, _ups, _why = _f[:10]
+        if v == 'CYCLE_UNMEASURED': CYC.append((v, _w, _br, _why)); continue
+        if v != 'CYCLE_IMPORTANT_NO_SESSION': continue
+        try: _age_d = (now - int(_he)) // 86400
+        except ValueError: _age_d = None
+        if _dirty != 'yes' and _ups in ('gone', 'in-base'): cyc_gone += 1; continue   # já na base ou branch remota apagada: resíduo de worktree (decide-census), não frente
+        if _dirty != 'yes' and _age_d is not None and _age_d >= cyc_age: cyc_old += 1; continue
+        CYC.append((v, _w, _br, f'{_why} · card {_card} · HEAD há {"?" if _age_d is None else _age_d} d{" · com sujeira" if _dirty == "yes" else ""}'
+                    f' · cura: /engineer:start <card> nesta worktree (ou `Trivial: <motivo>` no PR, se for leve)'))
+
 # ── o que mudou: eventos datados depois de --since, e o sha do estado ───────────────────
 events = []
 if since_ts is not None:
@@ -1184,7 +1218,8 @@ state = {'s': sorted((s['sid'], s['cls'], len(s['queue'])) for s in S.values()),
          'ag': sorted((a['sid'], a['aid'], a['cls']) for a in AG if a['cls'] in AG_ALERT), 'ag_n': [acnt[c] for c in AG_ALERT],
          'pc': sorted((p['id'], p['cls'], p['owner']) for p in PIECES), 'rs': sorted(RS),
          'hy': sorted((h[0], h[1]['sid'] if h[1] else '', h[1]['name'] if h[1] else '') for h in HY),
-         'of': sorted((o[0], o[2], o[4], o[6]) for o in OFFERS)}
+         'of': sorted((o[0], o[2], o[4], o[6]) for o in OFFERS),
+         'cyc': sorted((c[0], c[1], c[2]) for c in CYC), 'cyc_m': cyc_measured}
 sha = hashlib.sha256(json.dumps(state, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 # «sem mudança» só quando o sha BATE (achado do refutador, 2026-11-12): com só --since, uma sessão que caiu ou um PR que
 # ficou vermelho sem evento datado passava calado. Sem --last-sha não há base, e a batida fala.
@@ -1225,6 +1260,7 @@ if fmt == '--tsv':
               f'dono {p["owner"]} · sponsor {p["sponsor"] or "—"} · {p["note"]}' + (f' · arranque: {p["card"]}' if p['card'] else ''))))
     for c, p, note, cure in HY: print('\t'.join(tsvc(x) for x in ('hygiene', p['sid'] if p else '-', c, os.path.basename(p['cwd']) if p else '-', '', '', '/proc',
               f'{note} · cura: {cure}')))
+    for c, w, b, note in CYC: print('\t'.join(tsvc(x) for x in ('cycle', b, c, w, '', '', 'cycle-classify', note)))
     for r in signals: print(f'signal\t{tsvc(r.get("ref"))}\t-\t-\t\t\tdecide-census\t{tsvc(r.get("label"))}')
     print(f'maestro\tasks\t-\t-\t\t{sum(1 for a in asks if a["live"])}\tmaestro-ask\tvencidas {sum(1 for a in asks if not a["live"])}')
     print(f'maestro\tseal_candidates\t-\t-\t\t{len(seals)}\tdecide-census\tcheckpoints {len(checkpoints)} · nós open owner:maestro {len(owned.get("maestro", []))}')
@@ -1313,6 +1349,11 @@ if not PIECES: print(f'- nenhuma peça declarada ({pieces_src})')
 print('\n## Higiene das sessões (tmux nomeado, --worktree, teto; aviso, nunca bloqueio)')
 for c, p, note, cure in HY: print(f'- {c} · {note} · cura: {md_code(cure)}')
 if not HY: print('- nenhum aviso' if peers_ok else '- NÃO MEDIDA (sem lista de peers)')
+print('\n## Trava do ciclo (worktree com trabalho importante e sem sessão de feature; aviso, nunca bloqueio)')
+for c, w, b, note in CYC[:8]: print(f'- {c} `{b}` {tilde(w)} · {note}')
+if len(CYC) > 8: print(f'- … +{len(CYC) - 8} aviso(s) (--tsv lista todos, kind `cycle`)')
+if not CYC: print('- nenhum aviso' if cyc_measured else '- NÃO MEDIDA (critério ausente)')
+if cyc_measured: print(f'- medidas {cyc_n} worktree(s); fora do aviso: {cyc_gone} já na base ou com a branch remota apagada (resíduo, sem sujeira), {cyc_old} por idade (HEAD ≥ {cyc_age} d, sem sujeira)')
 print('\n## Fila declarada sem sessão casada')
 if orphan_queue:
     for o, v in sorted(orphan_queue.items()):

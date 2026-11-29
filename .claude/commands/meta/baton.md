@@ -98,6 +98,13 @@ flag do canal da campainha, e o daemon de fundo é transitório (sai sem cliente
 serviço longo fica no tmux; o fundo nativo é para tarefa curta e para trocar de terminal. Não medido no 2.1.331: que
 a retomada depois do `claude stop` mantém o mesmo id e que `stop`, `attach` e `rm` aceitam o id curto que o harness lista.
 
+Trava do ciclo (SAC-577, peça A = SAC-589, 2026-11-29): por worktree do repo, o veredito do critério ÚNICO
+`.claude/validation/cycle-classify.sh` (importante × trivial: o diff decide; `Trivial: <motivo>` no PR é o caminho
+leve; o prefixo `docs:`/`chore:` não rebaixa). `CYCLE_IMPORTANT_NO_SESSION` = branch com trabalho fora de doc e
+projeção e sem `.claude/sessions/<slug>/`. É **aviso, nunca bloqueio**: só a worktree recente (HEAD com menos de 7
+dias) ou com sujeira entra; a que já está na base (o patch aplica ao contrário) sai contada como resíduo. Cura (texto):
+`/engineer:start <card>` naquela worktree. A peça C (regra do lint) chama o mesmo critério; não o reescreva.
+
 Pastas de config declaradas: a sessão que roda com `CLAUDE_CONFIG_DIR` próprio (o hub, por exemplo) não aparece na
 lista de peers padrão nem em `~/.claude/projects`. Declare a pasta em `~/.local/state/onion/baton/config-dirs.tsv` (um
 caminho por linha) ou em `BATON_CONFIG_DIRS` (separada por `:`), e o pulso lê dela só a lista de peers e o `stat` dos
