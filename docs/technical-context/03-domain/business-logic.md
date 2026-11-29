@@ -189,8 +189,8 @@ lê `private` de outro membro em nenhuma circunstância.
 > `docs/knowledge-base/concepts/one-owner-orchestrated-writers.md`. A entrega sem commit abaixo segue valendo para
 > o produtor que não foi chamado.
 
-Regra dura, citada em `CLAUDE.md` e reforçada em toda a doutrina de doc-bridge: **o core nunca commita
-no repo alheio** (nem vice-versa). Os carteiros-locais `co-deliver.sh`/`co-relay.sh` escrevem o
+Regra dura, reforçada em toda a doutrina de doc-bridge: **o core não commita no repo alheio por conta
+própria** (nem vice-versa). Os carteiros-locais `co-deliver.sh`/`co-relay.sh` escrevem o
 anúncio como **UNTRACKED** no `inbound/`/`inbox/` do outro repo — nunca fazem `git commit` lá; o
 commit e o processamento (`git mv` para `_processed/`) é sempre da sessão **dona** daquele repo
 (`.claude/utils/co-evolution/co-deliver.sh:11-22`; citação formal em

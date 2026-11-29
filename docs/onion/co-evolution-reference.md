@@ -73,7 +73,7 @@ sinal              → /meta:co-evolve   → /meta:co-announce → /meta:co-deli
 
 ## Invariantes (valem em qualquer fluxo)
 
-- **Um escritor por repo** — o core nunca commita no repo alheio (entrega untracked é OK).
+- **Um dono por repo** (I3, desde 2026-11-29; ver [a KB](../knowledge-base/concepts/one-owner-orchestrated-writers.md)) — o core não commita no repo alheio por conta própria (entrega untracked é OK); só chamado pela sessão dona, na própria branch.
 - **Maestro humano** — roteia e decide ordem de merge / rollback.
 - **git-async** — coordenação por markdown commitado; sem IA↔IA viva.
 - **Append-only** — `CHANGELOG` e `_processed/` nunca se reescrevem (auditoria).

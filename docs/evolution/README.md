@@ -49,7 +49,7 @@ Detalhes e fronteiras: [ADR transporte por pull](../analysis/onion-adr-federatio
 
 - **Orquestração, não autonomia:** o humano (você) é o **maestro**; agentes rodam async, cada um no seu escopo. O risco que se controla é **ler+interpretar+executar** automático sem gate — **não** "agentes se falarem". **Transportar** e **notificar** mensagens podem ser automáticos (determinísticos); **executar** o que chega é gate humano. A2A é ortogonal. Por isso o **A2A-runtime cross-repo fica `hold`** (auto-execução distribuída + atomicidade multi-repo inexistente), não por proibir conversa. Eixo completo: [`../knowledge-base/decisions/onion-adr-comms-transport-vs-execution-2026-06.md`](../knowledge-base/decisions/onion-adr-comms-transport-vs-execution-2026-06.md).
 - **Coordenação = git-async:** mensagens são **markdown commitado** (padrão *drop-box* / GitHub Squad). "Async dentro do repo escala melhor que tempo-real."
-- **Um escritor por repo:** cada repo tem uma sessão dona; **git worktrees** para paralelismo no mesmo repo
+- **Um dono por repo** (I3; até 2026-11-29 «um escritor por repo», ver [a KB](../knowledge-base/concepts/one-owner-orchestrated-writers.md)): cada repo tem uma sessão dona, e outra só escreve lá chamada por ela, na própria branch; **git worktrees** para paralelismo no mesmo repo
   (layout canônico: [`worktree-convention-2026.md`](worktree-convention-2026.md)).
 - **Eficiência > cerimônia:** o mínimo que destrava; maquinaria formal só quando se paga.
 

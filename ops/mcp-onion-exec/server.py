@@ -85,7 +85,7 @@ def propose_kg_write(a):
     return {'status': 'proposta recebida', 'arquivo': f'docs/evolution/kg-inbox/{fname}',
             'radar_advisory': radar,
             'nota': 'PROPOSTA na fila — o core revisa e sela (radar aqui é advisory, não gate). '
-                    'Isto NÃO alterou o grafo vivo: um escritor por repo (I3).'}
+                    'Isto NÃO alterou o grafo vivo: quem aplica é o dono do grafo (I3, um dono por repo).'}
 
 
 TOOLS = {
