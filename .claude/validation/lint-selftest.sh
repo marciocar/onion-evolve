@@ -64648,6 +64648,18 @@ BP_HY
     ! grep -q "SESSION_CAP" <<< "${a}"; }
   _bpcase "(as2) o teto padrão é 10: 7 interativas não disparam SESSION_CAP sem flag" \
     'SESSION_CAP_DEFAULT="10"' 'SESSION_CAP_DEFAULT="4"' _bp_as2
+  # (ch) SESSÕES FILHAS (D_SESSION_AUTONOMY_GUARD_MERGE_1129): a dona declara a filha no children.tsv e responde por ela; a
+  #      temporária viva com o prazo vencido sai SESSION_TEMP_EXPIRED com a cura para a DONA. Estado próprio (não suja os outros).
+  mkdir -p "${sb}/state-ch"
+  printf '# filha\tdona\ttipo\taté\tref\nh-tmux\tcore\tpermanent\t-\tSAC-574\nh-stop\tvps-ops\ttemporary\t2000-01-01\tSAC-574\n' > "${sb}/state-ch/children.tsv"
+  _bp_ch() { local a; a="$(BP_STATE="${sb}/state-ch" _bphy "$1")"; BP_WHY="$(grep -E 'SESSION_CHILD|SESSION_TEMP' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
+    grep -q "^hygiene${T}sid-h-tmux${T}SESSION_CHILD${T}.*h-tmux: sessão filha permanente da dona core" <<< "${a}"; }
+  _bpcase "(ch) a filha registrada com a dona sai SESSION_CHILD nomeando a dona" \
+    "        if not p: continue" "        continue" _bp_ch
+  _bp_ch2() { local a; a="$(BP_STATE="${sb}/state-ch" _bphy "$1")"; BP_WHY="$(grep -E 'SESSION_CHILD|SESSION_TEMP' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
+    grep -q "^hygiene${T}sid-h-stop${T}SESSION_TEMP_EXPIRED${T}.*h-stop: sessão filha TEMPORÁRIA da dona vps-ops, viva, com o prazo 2000-01-01 vencido.*a dona vps-ops encerra: claude stop" <<< "${a}"; }
+  _bpcase "(ch2) a temporária viva e vencida sai SESSION_TEMP_EXPIRED com a cura para a dona" \
+    "and until < today_iso:" "and False:" _bp_ch2
   # (at) sem environ legível e com a árvore cortada: lacuna HYGIENE_UNMEASURED, nunca «fora do tmux» nem «em tmux»
   _bp_at() { local a; a="$(_bphy "$1")"; BP_WHY="$(grep -E "h-unread|HYGIENE" <<< "${a}" | tr '\t' ' ')"
     grep -q "^gap${T}.*HYGIENE_UNMEASURED.*h-unread (pid 4007).*tmux NÃO medido" <<< "${a}" && ! grep -q "^hygiene${T}sid-h-unread${T}" <<< "${a}"; }
