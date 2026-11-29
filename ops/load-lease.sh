@@ -60,8 +60,8 @@
 #   · VAGA RESERVADA AO P1: com a carga entre RESUME e HIGH, o P1 entra sem esperar cair abaixo de RESUME e conta
 #     uma vaga a mais que as N derivadas da carga (N+1 em toda carga abaixo de HIGH, nunca acima de ONION_LOAD_SLOTS_MAX).
 #   · o bilhete entra só DEPOIS de o dono passar a régua da própria classe, e sai enquanto ele volta a esperar a carga:
-#     quem ainda não pode entrar não trava quem já pode. Sai também no TERM/INT do `run` (trap) e, se ficou para trás,
-#     pela poda: dono morto, pid reusado ou bilhete mais velho que o teto de espera gravado nele. Com load ≥ HIGH (ou psi na régua) NINGUÉM entra, nem o P1:
+#     quem ainda não pode entrar não trava quem já pode. Quem morre esperando deixa o bilhete, e a poda o apaga na
+#     hora: dono morto, pid reusado ou bilhete mais velho que o teto de espera gravado nele. Com load ≥ HIGH (ou psi na régua) NINGUÉM entra, nem o P1:
 #     a régua do maestro segue teto duro.
 #   · a mesma classe disputa como antes (quem sonda primeiro): o defeito medido foi ENTRE classes.
 LL_PRIO_FLAG=""
@@ -527,18 +527,16 @@ if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
     run)
       [ "${1:-}" = "--" ] && shift
       [ "$#" -ge 1 ] || { echo "load-lease: run sem comando (uso: run [--max S] -- <cmd…>)" >&2; exit 2; }
-      trap '_ll_ticket_drop; exit 143' TERM; trap '_ll_ticket_drop; exit 130' INT   # morto na espera não deixa bilhete
       load_lease_acquire ${max:+"${max}"}; rc=$?; [ "${rc}" = 0 ] || exit "${rc}"
-      # pegou a vaga. O comando roda em 2º plano com o stdin HERDADO (0<&0: sem isto o bash não interativo liga o 2º plano
-      # a /dev/null) e o wrapper espera por ele. O TERM/INT que chega ao wrapper é ENCAMINHADO ao filho, e a vaga só
-      # solta depois que ele sai. Medido pelo refutador isolado em 29/11: com o trap do bilhete armado, o TERM esperava o
-      # comando acabar; sem trap nenhum, o wrapper morria e o filho órfão seguia queimando CPU com a vaga já solta.
-      if [ -n "${LL_FD}" ]; then "$@" {LL_FD}>&- 0<&0 & else "$@" 0<&0 & fi
-      _ll_child=$!
-      trap 'kill -TERM "${_ll_child}" 2>/dev/null; wait "${_ll_child}" 2>/dev/null; load_lease_release; exit 143' TERM
-      trap 'kill -INT "${_ll_child}" 2>/dev/null; wait "${_ll_child}" 2>/dev/null; load_lease_release; exit 130' INT
-      wait "${_ll_child}"; rc=$?
-      trap - TERM INT
+      # SEM trap de sinal, como na origin/main: o trap que apagava o bilhete segurava o TERM até o fim do comando ou do
+      # sleep da espera e fazia o laço do chamador sobreviver ao Ctrl-C (2ª e 5ª passadas do refutador isolado, 29/11).
+      # O bilhete de quem morreu esperando é podado na hora pelo pid (dono morto ou pid reusado). LIMITE HERDADO e
+      # DECLARADO: TERM/HUP só ao pid do wrapper deixa o comando órfão com a vaga solta (card filho SAC-608).
+      if [ -n "${LL_FD}" ]; then
+        "$@" {LL_FD}>&-; rc=$?
+      else
+        "$@"; rc=$?
+      fi
       load_lease_release
       exit "${rc}" ;;
     *) sed -n '12,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;

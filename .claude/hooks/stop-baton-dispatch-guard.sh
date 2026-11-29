@@ -10,8 +10,8 @@
 #
 # BARRA (exit 2) o fim do turno em dois casos:
 #   (1) o turno veio de um disparo do /loop do /meta:baton (`<command-name>/loop</command-name>` com
-#       `meta:baton` nos argumentos) e NÃO rodou o medidor: nenhum Bash com `baton-pulse.sh` no turno;
-#   (2) o turno RODOU o medidor e o último pulso desta sessão, gravado NESTE turno, emitiu «DESPACHAR: <card>» (o carimbo
+#       `meta:baton` nos argumentos) e NÃO rodou o medidor: nenhum carimbo do pulso desta sessão com hora neste turno;
+#   (2) o último pulso desta sessão, gravado NESTE turno, emitiu «DESPACHAR: <card>» (o carimbo
 #       <estado>/last-pulse-<sessão>.tsv, escrito pelo baton-pulse.sh) e o turno não abriu nenhum Agent nem
 #       comentou ou transicionou o card pelo tm.sh (`tm.sh comment.add|status.transition <card>`).
 #
@@ -98,67 +98,37 @@ for r in rows[1:]:
             tools.append((c.get('name') or '', str(inp_.get('command') or '') if isinstance(inp_, dict) else ''))
 
 reasons = []
-# (1) disparo do /loop do /meta:baton sem o medidor
-loop_baton = (re.search(r'<command-name>/?loop</command-name>', prompt) is not None
-              and re.search(r'<command-args>[^<]*meta:baton', prompt) is not None)
-# RODOU = INVOCOU o script, lido por TOKENS (shlex) em cada segmento do comando: o COMANDO do segmento, depois de
-# atribuições VAR=… e de envoltórios (timeout N, nohup, setsid, command, exec, env, nice, time), é `bash|sh [opções]
-# <…>baton-pulse.sh` (o `-c '…'` é lido por dentro; `bash -n` só confere sintaxe e não conta) ou o próprio caminho do
-# script. Ler, grepar, diferenciar, copiar ou comentar o arquivo NÃO é batida. A 1ª e a 2ª forma (substring e regex)
-# contavam `git diff`, `LC_ALL=C grep`, `bash -n` e comentário como batida, e não viam `bash -c` nem o caminho entre aspas
-# (3ª passada do refutador isolado, 29/11).
-import shlex
-WRAP = {'timeout', 'nohup', 'setsid', 'command', 'exec', 'env', 'nice', 'time'}
-def _is_pulse_path(t): return re.search(r'(?:^|/)baton-pulse\.sh$', t.split('>')[0].strip('\'"')) is not None
-def runs_pulse(cmd, depth=0):
-    if depth > 3: return False
-    cmd = cmd.replace('$(', ' ( ').replace('`', ' ` ')
-    for seg in re.split(r'&&|\|\||[;|&\n(){}`]', cmd):
-        try: toks = shlex.split(seg, comments=True)
-        except ValueError: toks = seg.split()
-        i = 0
-        while i < len(toks) and (re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', toks[i]) or toks[i] in WRAP
-                                 or (i > 0 and toks[i - 1] in WRAP and (toks[i].startswith('-') or re.fullmatch(r'[0-9.]+[smhd]?', toks[i])))):
-            i += 1
-        if i >= len(toks): continue
-        head = toks[i]
-        if head in ('bash', 'sh') or head.endswith(('/bash', '/sh')):
-            j = i + 1
-            while j < len(toks) and toks[j].startswith('-'):
-                if toks[j] == '-n': break
-                if toks[j] == '-c':
-                    if j + 1 < len(toks) and runs_pulse(toks[j + 1], depth + 1): return True
-                    break
-                j += 1
-            else:
-                if j < len(toks) and _is_pulse_path(toks[j]): return True
-        elif _is_pulse_path(head):
-            return True
-    return False
-ran_pulse = any(n == 'Bash' and runs_pulse(cmd) for n, cmd in tools)
-if loop_baton and not ran_pulse:
-    reasons.append('este turno veio do /loop do /meta:baton e NÃO rodou o medidor. Rode '
-                   '`bash .claude/validation/baton-pulse.sh --quiet --last-sha <sha> --self "$CLAUDE_CODE_SESSION_ID"` '
-                   '(consulta avulsa de gh não substitui a batida)')
-
-# (2) o carimbo deste turno exigiu DESPACHAR e nada foi despachado nem registrado no card
+# O SINAL DE «RODOU O MEDIDOR» é o CARIMBO que o próprio pulso grava (<estado>/last-pulse-<sessão>.tsv), com hora no
+# turno de agora. Ler o comando de shell não converge: a substring, a regex e o parser por tokens erraram em passadas
+# seguidas do refutador isolado (29/11), contando `git diff`, comentário e heredoc como batida e deixando de ver `if …;
+# then bash …`, `sudo bash …` e `source …`. O carimbo é dado de máquina, escrito por quem rodou. Vale qualquer caminho
+# que rodou o pulso nesta sessão neste turno: o Bash, a injeção `!` da página e um subagente da sessão (que herda o id).
+# Carimbo que não grava (lacuna dita pelo pulso) deixa o /loop barrado até o teto anti-laço.
 state = os.environ.get('BATON_STATE_DIR') or os.path.join(os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state'), 'onion/baton')
-cards = []
-if sid and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', sid):
+cards, stamp_in_turn = [], False
+if sid and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', sid) and t0 is not None:
     sp = os.path.join(state, f'last-pulse-{sid}.tsv')
     try:
         lines = open(sp, encoding='utf-8').read().splitlines()
         head = lines[0].split('\t') if lines else []
         pe = int(head[1]) if len(head) >= 2 and head[0] == 'pulse' and head[1].isdigit() else None
-        if pe is not None and (t0 is None or pe >= t0 - 1):
+        if pe is not None and pe >= int(t0):
+            stamp_in_turn = True
             cards = [l.split('\t')[1] for l in lines[1:] if l.startswith('dispatch\t') and len(l.split('\t')) >= 2]
     except (OSError, ValueError):
-        cards = []
-# o carimbo só cobra o turno que RODOU o medidor (Bash com baton-pulse.sh): o pulso rodado por outro caminho (o
-# restart-drain do /meta:restart, um subagente que herda o id da sessão) não vira exigência para este turno (refutador
-# isolado, 29/11). LIMITE DECLARADO: a injeção `!` da página do /meta:baton mostra o DESPACHAR ao modelo sem Bash no
-# transcript; no /loop o caso (1) força o Bash do medidor, mas o /meta:baton MANUAL fica sem esta cobrança.
-if cards and ran_pulse:
+        pass
+ran_pulse = stamp_in_turn
+
+# (1) disparo do /loop do /meta:baton sem o medidor
+loop_baton = (re.search(r'<command-name>/?loop</command-name>', prompt) is not None
+              and re.search(r'<command-args>[^<]*meta:baton', prompt) is not None)
+if loop_baton and not ran_pulse:
+    reasons.append('este turno veio do /loop do /meta:baton e NÃO rodou o medidor (nenhum carimbo do pulso desta sessão '
+                   'neste turno). Rode `bash .claude/validation/baton-pulse.sh --quiet --last-sha <sha> --self '
+                   '"$CLAUDE_CODE_SESSION_ID"` (consulta avulsa de gh não substitui a batida)')
+
+# (2) o carimbo deste turno exigiu DESPACHAR e nada foi despachado nem registrado no card
+if cards:
     opened = any(n in ('Agent', 'Task') for n, _ in tools)
     noted = any(n == 'Bash' and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd)
                 and any(re.search(r'(?<![A-Za-z0-9_-])' + re.escape(c) + r'(?![A-Za-z0-9_-])', cmd) for c in cards)

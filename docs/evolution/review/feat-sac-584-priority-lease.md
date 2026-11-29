@@ -3,17 +3,17 @@ branch: feat/sac-584-priority-lease
 pr: pendente
 date: 2026-11-29
 reviewed_diff_sha256: pendente
-findings_total: 21
-findings_real: 19
-findings_blocking: 5
-tokens: 378289
-duration_min: 22
-findings_fixed: 13
+findings_total: 31
+findings_real: 28
+findings_blocking: 9
+tokens: 779014
+duration_min: 37
+findings_fixed: 21
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "Agente refutador separado (general-purpose), só leitura, sem o contexto da conversa, com mandato de refutar; não escreveu o código. 1ª passada: REPROVA com 3 médios a altos. 2ª passada, sobre as curas: REPROVA com 2 médios novos (o trap do run e a vaga do P1 não monotônica). 3ª passada, sobre essas curas: ver o achado 22."
-nota: "tokens somam a 1ª e a 2ª passadas do refutador (195362 + 182927, medidos pelo harness); duration_min é o relógio do harness (10 + 12 min). A 3ª passada entra no achado 22 quando voltar. O PR toca guarda (ops/load-lease.sh, .claude/hooks/, .claude/settings.json, lint-selftest.sh): o merge espera o maestro."
+reviewer: "Agente refutador separado (general-purpose), só leitura, sem o contexto da conversa, com mandato de refutar; não escreveu o código. Cinco passadas, cada uma sobre as curas da anterior: 1ª REPROVA (3 médios a altos), 2ª REPROVA (2 médios), 3ª REPROVA (o filho órfão e a regex), 4ª REPROVA (o Ctrl-C quebrado pelo 2º plano e o parser de shell), 5ª REPROVA só pelo trap da espera e APROVA o carimbo. A cura da 5ª (tirar o trap) volta o run à forma exata da origin/main."
+nota: "tokens somam as cinco passadas, medidos pelo harness: 195362 + 182927 + 136388 + 126845 + 137392 (uma 3ª passada anterior travou numa aprovação sem quem respondesse, foi parada e não entra na conta). duration_min é o relógio do harness (10 + 12 + 4 + 5 + 6 min). Incidente da 4ª passada, relatado pelo próprio refutador: um cd falho fez ele criar mut.py no checkout principal; ele apagou e o git status foi conferido limpo. O PR toca guarda (ops/load-lease.sh, .claude/hooks/, .claude/settings.json, lint-selftest.sh): o merge espera o maestro."
 ---
 
 # Passada adversarial: `feat/sac-584-priority-lease`
@@ -89,17 +89,41 @@ Primeiro PR do card SAC-584, o gargalo de priorização medido na noite de 29/11
 21. **A6: o comentário dizia que a injeção `!` não cobra.** Real, baixo. Curado: o limite ficou declarado (no
     `/meta:baton` manual o DESPACHAR da injeção fica sem cobrança).
 
-### 3ª passada
+### 3ª passada: REPROVA
 
-22. Pendente.
+22. **A1-n: sem trap, o TERM ao wrapper deixava o filho órfão fora do lease.** Real, mas é **limite herdado da
+    origin/main** (o `run` de lá não tinha trap; a 5ª passada mediu os dois iguais). A cura tentada (2º plano com sinal
+    encaminhado) foi derrubada pela 4ª passada (achado 24). Vai como card filho SAC-608 (grupo de processo próprio).
+23. **A5-a/b: a regex de «rodou o medidor» contava leitura como batida e não via `bash -c` nem aspas.** Real,
+    bloqueava. A cura por parser de tokens foi derrubada pela 4ª passada (achado 25).
+
+### 4ª passada: REPROVA
+
+24. **O comando em 2º plano nasce com INT ignorado: o Ctrl-C parou de funcionar; o neto seguia órfão; o HUP não era
+    coberto.** Real, alto. Curado voltando o `run` ao primeiro plano (a forma da origin/main).
+25. **O parser de shell por tokens ainda errava** (aspas, heredoc, comentário, `if …; then`, `sudo`, `source`). Real,
+    bloqueava. Curado trocando a heurística pelo sinal determinístico: o carimbo do pulso com hora no turno. Bancada:
+    (s2), (s6b), (s10), (s12).
+26. **O wrapper declarava 130 com o comando terminado normal.** Real, baixo. Some com a volta ao primeiro plano.
+27. **Janela de corrida entre o 2º plano e o trap.** Plausível. Some com a volta ao primeiro plano.
+
+### 5ª passada: REPROVA a espera, APROVA o carimbo
+
+28. **O trap da fase de espera fazia o laço do chamador sobreviver ao Ctrl-C** (`exit 130` em vez de morrer pelo
+    sinal). Real, médio. Curado: o trap saiu; o bilhete de quem morre é podado pelo pid (caso p4).
+29. **O trap adiava o TERM até o fim do `sleep` da espera** (14 s contra 87 ms da origin/main). Real. Curado pelo mesmo
+    movimento.
+30. **O comentário do (s10) contradizia o caso.** Real, baixo. Curado.
+31. **Riscos aceitos e declarados do carimbo:** qualquer pulso desta sessão no turno conta (restart, subagente, injeção
+    `!`); estado diferente só com `BATON_STATE_DIR` inline ou `sudo`. Plausível, baixo.
 
 ## Bancada
 
 Cada caso roda contra a cópia limpa e contra um mutante que tem de reprovar.
 
-- `load_lease`: (p1), (p1b), (p1c), (p2) a (p8), mais os casos antigos com as âncoras ajustadas.
+- `load_lease`: (p1), (p1b), (p1c), (p2) a (p7), mais os casos antigos com as âncoras ajustadas.
 - `baton_pulse`: (dp1) a (dp7), (cg2) e (cg2b).
-- `baton_stop_guard`: (s1) a (s12) e o registro (s9).
+- `baton_stop_guard`: (s1) a (s12), (s6b), (s7b), (s5b) e o registro (s9).
 
 ## Medido ao vivo
 
