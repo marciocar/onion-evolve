@@ -75,8 +75,8 @@ class Waker:
     def message(self, sids: list[str], cards: dict[str, dict]) -> str:
         parts = [f"{cards[s].get('slot') or s[:8]} ({kind_of(cards[s])})" for s in sids if s in cards]
         out = []
-        if self.notes:
-            out.append("[Pódio] " + " ".join(self.notes))
+        if self.notes:  # recado que já começa com "[Pódio]" não ganha o prefixo de novo
+            out.append(" ".join(n if n.startswith("[Pódio]") else "[Pódio] " + n for n in self.notes))
         if parts:
             out.append(f"[Pódio] {'Parou' if len(parts) == 1 else 'Pararam'} esperando o maestro: {', '.join(parts)}.")
         out.append("Rode o status, resolva a rotina, escale o resto e termine com o seu resumo.")

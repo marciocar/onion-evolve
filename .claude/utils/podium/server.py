@@ -34,6 +34,7 @@ import esteira as esteiramod
 import helpers as helpersmod
 import caderno as cadernomod
 import ledger as ledgermod
+import dia as diamod
 import procmem
 import quick as quickmod
 import state as st
@@ -164,6 +165,9 @@ class App:
         self.mestra = mestramod.Mestra(self.state_dir)
         self.caderno = cadernomod.Caderno(self.state_dir)
         self.ledger = ledgermod.Ledger(self.state_dir)
+        self.dia = diamod.Dia(self.state_dir)
+        self._page_day = None      # o maestro abriu a página hoje? (a troca da Mestra espera por isso)
+        self._rotating = False
         self.mestra_role = prepare_mestra(self.state_dir, self.repo, self.caderno.role_section())
         self.waker = wakemod.Waker()
         self.esteira = esteiramod.Esteira(self.state_dir, esteiramod.Gh(self.repo))
@@ -475,7 +479,9 @@ class App:
         m = self.waker.mestra_card(cards)
         touched = (self.mestra.data.get("sessions", {}).get(m["session_id"], {}) or {}).get("touched") if m else None
         sids = self.waker.due(cards, self.mestra.paused, touched, now)
-        if sids and self.runner is not None:
+        # `sids` vazio com recado pendente ainda é entrega (medido em 2026-11-29: o pedido de fechamento e os recados das
+        # ajudantes ficavam parados, porque a lista vazia contava como "nada a entregar")
+        if sids is not None and self.runner is not None:
             msg = self.waker.message(sids, cards)
             try:
                 self.runner.type_text("mestra", msg)
@@ -483,8 +489,9 @@ class App:
                 self.mestra.log("podio", "wake", m["session_id"], ok=True, detail=msg, title="Mestra")
             except runnermod.RunnerError as e:
                 self.mestra.log("podio", "wake", m["session_id"], ok=False, detail=str(e), title="Mestra")
+        self._day_cycle(cards, m, now)
         active = self.waker.active(cards, self.mestra.paused, now)
-        if active != self._mestra_active or sids:
+        if active != self._mestra_active or sids is not None:
             self._mestra_active = active
             self.publish_mestra()
 
@@ -515,12 +522,56 @@ class App:
                         "disse que o PR está pronto para a esteira, encaixe-o na ordem da fila combinada com o maestro.")
         self.publish_mestra()
 
+    def _day_cycle(self, cards: dict, m: dict | None, now: float) -> None:
+        """Fechamento às 20h e Mestra nova de manhã (F12.2/F12.4). Nunca troca a Mestra sem nota de passagem."""
+        if not m or self.mestra.paused or self.runner is None:
+            return
+        if not self.dia.data.get("mestra_day"):
+            self.dia.mestra_started(now)  # Mestra já aberta antes deste código: é a de hoje (fecha às 20h, troca amanhã)
+        ctl = ".claude/podium/mestra-ctl"
+        if self.dia.closing_due(now):
+            self.waker.note(diamod.CLOSING.format(hora=time.strftime("%H:%M", time.localtime(now)), ctl=ctl))
+            self.dia.closing_asked(now)
+            self.mestra.log("podio", "fechamento", m["session_id"], ok=True, detail="pedido de fechamento do dia", title="Mestra")
+            return
+        if self._page_day != diamod.today(now) or not self.dia.rotation_due(now) or self._rotating:
+            return
+        if not self.dia.wrote_since_start():  # a Mestra antiga não fechou o dia: pede o fechamento antes de trocar
+            if self.dia.data.get("closing_asked") != diamod.today(now):
+                self.waker.note(diamod.CLOSING.format(hora="antes da troca de Mestra", ctl=ctl))
+                self.dia.closing_asked(now)
+            return
+        if m.get("state") != "waiting_reply" or m.get("pending") or m.get("background"):
+            return
+        self._rotating = True
+        threading.Thread(target=self._rotate_mestra, args=(m["session_id"],), daemon=True).start()
+
+    def _rotate_mestra(self, old_sid: str) -> None:
+        try:
+            self.runner.end("mestra")
+            for _ in range(300):
+                if not self.runner.exists("mestra"):
+                    break
+                time.sleep(0.1)
+            else:
+                self.mestra.log("podio", "nova_mestra", old_sid, ok=False, detail="a Mestra antiga não fechou", title="Mestra")
+                return
+            time.sleep(1)
+            self.update_session(old_sid, lambda x: x.update(state=st.ENDED, ended_reason="troca do dia (Mestra nova)"))
+            actions.mestra_start(self)
+            self.mestra.log("podio", "nova_mestra", None, ok=True, detail="Mestra nova do dia, com a nota de passagem",
+                            title="Mestra")
+        except Exception as e:  # noqa: BLE001
+            self.mestra.log("podio", "nova_mestra", old_sid, ok=False, detail=str(e)[:200], title="Mestra")
+        finally:
+            self._rotating = False
+
     def mestra_view(self) -> dict:
         """O que a tela inicial e o `podium ctl` precisam da Mestra: pausa, escaladas e o registro."""
         return {"paused": self.mestra.paused, "escalations": self.mestra.escalations(),
                 "history": self.mestra.history(30), "sessions": self.mestra.view_sessions(),
                 "active": self._mestra_active, "inbox": list(self.waker.inbox), "grace_s": wakemod.STUCK_S,
-                "helpers": self.helpers.view()}
+                "helpers": self.helpers.view(), "dia": self.dia.view()}
 
     def publish_mestra(self) -> None:
         self._publish({"type": "mestra", "mestra": self.mestra_view()})
@@ -760,6 +811,14 @@ def make_handler(app: App):
                               "delegation": app.esteira.view_delegation(), "advisory": app.esteira.advisory()})
                 app.publish_mestra()
                 return self._json(HTTPStatus.OK, out)
+            if path == "/api/dia/passagem":
+                try:
+                    note = app.dia.set_passagem(str(body.get("text") or ""))
+                except ValueError as e:
+                    return self._error(HTTPStatus.CONFLICT, str(e))
+                app.mestra.log(getattr(self, "actor", "maestro"), "passagem", None, ok=True, detail=note["text"][:200], title="Mestra")
+                app.publish_mestra()
+                return self._json(HTTPStatus.OK, note)
             if path.startswith("/api/caderno/"):
                 actor = getattr(self, "actor", "maestro")
                 what = path.rsplit("/", 1)[1]
@@ -815,6 +874,8 @@ def make_handler(app: App):
         def _sse(self) -> None:
             self.close_connection = True
             self._headers(HTTPStatus.OK, "text/event-stream; charset=utf-8", None, api=True)
+            if getattr(self, "actor", "maestro") != "mestra":
+                app._page_day = diamod.today()  # o maestro abriu a página hoje: a troca de Mestra pode acontecer
             q = app.subscribe()
             try:
                 self._sse_send("snapshot", app.snapshot())

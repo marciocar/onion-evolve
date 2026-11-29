@@ -352,6 +352,8 @@ function renderHome(el) {
         ${n ? "" : `<p class="note">Nada esperando você${m ? "." : ". Com a Mestra fechada, toda sessão que parar te avisa direto."}</p>`}
       </section>
       ${cadernoBox() ? `<section class="homesec">${cadernoBox()}</section>` : ""}
+      ${((mestraView.dia || {}).passagem) ? `<section class="homesec"><details class="box"><summary class="sec">Nota de passagem de ${esc(mestraView.dia.passagem.day.split("-").reverse().join("/"))}${stamp(mestraView.dia.passagem.ts)}</summary>
+        <div class="md">${md(mestraView.dia.passagem.text)}</div></details></section>` : ""}
       ${m ? `<section class="homesec">${delegBox(all)}${advisoryBox()}</section>` : advisoryBox() ? `<section class="homesec">${advisoryBox()}</section>` : ""}
       ${esteiraView && !esteiraNeedsYou() && esteiraBox() ? `<section class="homesec">${esteiraBox()}</section>` : ""}
       ${mc && mc.last_answer ? `<section class="homesec"><h3 class="sec">O que a Mestra disse · ${ago(mc.last_answer.ts)}</h3>

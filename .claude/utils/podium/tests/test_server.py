@@ -249,6 +249,21 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 409, "o maestro pode, mas não há lote")
         self.assertEqual(self.req("GET", "/api/esteira", {"X-Podium-Token": self.app.mestra_token})[0], 200)
 
+    def test_note_only_wake_reaches_the_mestra(self):
+        # medido em 2026-11-29: recado sem sessão nova (fechamento, ajudante terminou) não era entregue
+        msid = "aaaa9999-1111-2222-3333-444455556666"
+        with self.app.lock:
+            self.app.cards[msid] = {"session_id": msid, "slot": "mestra", "state": "waiting_reply", "state_since": 1}
+        try:
+            self.app.waker.note("Fechamento do dia de teste.")
+            self.runner.calls.clear()
+            self.app._wake(time.time())
+            typed = [c for c in self.runner.calls if c[0] == "type" and c[1] == "mestra"]
+            self.assertTrue(typed and "Fechamento do dia de teste." in typed[0][2], self.runner.calls)
+        finally:
+            with self.app.lock:
+                self.app.cards.pop(msid, None)
+
     def test_commands_endpoint(self):
         self.assertEqual(self.req("GET", "/api/commands")[0], 401)
         status, _, body = self.req("GET", "/api/commands", self.auth())

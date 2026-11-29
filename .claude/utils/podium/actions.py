@@ -395,7 +395,13 @@ def mestra_start(app):
     if live or app.runner.exists("mestra"):
         raise RunnerError("A Mestra já está aberta.")
     info = app.runner.create_mestra()
-    threading.Thread(target=_deliver_initial, args=(app, "mestra", MESTRA_FIRST), daemon=True).start()
+    dia = getattr(app, "dia", None)
+    first = MESTRA_FIRST
+    if dia is not None:
+        dia.mestra_started()
+        if dia.last_passagem():
+            first = dia.morning_prompt()  # a Mestra nova começa pela nota de passagem e dá o bom dia
+    threading.Thread(target=_deliver_initial, args=(app, "mestra", first), daemon=True).start()
     app.mestra.log("maestro", "mestra_start", None, ok=True)
     return HTTPStatus.CREATED, info
 

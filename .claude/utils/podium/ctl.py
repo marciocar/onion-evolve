@@ -306,6 +306,8 @@ def run(argv: list[str], repo: Path) -> int:
     tp = sub.add_parser("esteira", help="lote de merge: propose <PR>[:<sessão>] …, status, approve, cancel")
     tp.add_argument("acao", choices=("propose", "status", "approve", "cancel"))
     tp.add_argument("prs", nargs="*", help="na ordem: 2137 2149 (a gêmea da develop é achada pelo commit) ou 2137:liquidacoes")
+    np2 = sub.add_parser("passagem", help="grava a nota de passagem do dia (para a Mestra de amanhã)")
+    np2.add_argument("texto", help="o texto, ou - para ler da entrada")
     bp = sub.add_parser("livro", help="o livro de decisões do dia (base do fechamento e das lições)")
     bp.add_argument("--dia", help="AAAA-MM-DD (padrão: hoje)")
     cp = sub.add_parser("caderno", help="as lições do caderno (aprovadas, propostas, aposentadas)")
@@ -345,6 +347,10 @@ def run(argv: list[str], repo: Path) -> int:
                       else "O maestro aprova na tela inicial do Pódio.")
             else:
                 print(fmt_esteira(c.call("POST", f"/api/esteira/{a.acao}", {})))
+        elif a.cmd == "passagem":
+            text = sys.stdin.read() if a.texto == "-" else a.texto
+            c.call("POST", "/api/dia/passagem", {"text": text})
+            print("Nota de passagem gravada; a Mestra de amanhã começa por ela.")
         elif a.cmd == "livro":
             r = c.call("GET", "/api/livro" + (f"?dia={a.dia}" if a.dia else ""))
             print(fmt_livro(r.get("summary") or {}, r.get("events") or []))
