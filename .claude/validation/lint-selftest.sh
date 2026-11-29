@@ -64525,6 +64525,83 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
 _family run_baton_pulse_selftests
 
 # ---------------------------------------------------------------------------
+# cycle_classify — o critério ÚNICO da trava do ciclo (SAC-577, peça A = SAC-589, 2026-11-29;
+# .claude/validation/cycle-classify.sh) e o aviso dele no pulso da batuta. Cada caso reprova contra o mutante dele.
+run_cycle_classify_selftests() {
+  echo ""
+  echo "▸ cycle_classify — importante × trivial, caminho leve, card, sessão, «já na base» e o aviso no baton-pulse.sh"
+  local sut="${REPO_ROOT}/.claude/validation/cycle-classify.sh" pulse="${REPO_ROOT}/.claude/validation/baton-pulse.sh"
+  [ -f "${sut}" ] && [ -f "${pulse}" ] || { record_fail "cycle_classify: SUT ausente" "${sut} ou ${pulse}"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "cycle_classify: python3 ausente (SUT não exercido)"; return; }
+  local sb G=(git -c user.name=bancada -c user.email=bancada@example.invalid -c commit.gpgsign=false -c init.defaultBranch=main)
+  sb="$(TMPDIR=/tmp mktemp -d)"
+  # repo com «origin/main» local: a base é a ref remota, como em produção
+  "${G[@]}" init -q "${sb}/o"; mkdir -p "${sb}/o/.claude/validation" "${sb}/o/docs"
+  printf 'a\n' > "${sb}/o/.claude/validation/x.sh"; printf 'd\n' > "${sb}/o/docs/a.md"
+  "${G[@]}" -C "${sb}/o" add -A; "${G[@]}" -C "${sb}/o" commit -q -m base
+  "${G[@]}" clone -q "${sb}/o" "${sb}/r"
+  # wt: branch com maquinaria e sem sessão · ib: branch cujo patch a base já absorveu (e andou no mesmo arquivo depois)
+  "${G[@]}" -C "${sb}/r" worktree add -q -b feat/w "${sb}/wt" origin/main
+  printf 'a\nb\n' > "${sb}/wt/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/wt" commit -qam "chore: SAC-9 muda a guarda"
+  "${G[@]}" -C "${sb}/r" worktree add -q -b feat/ib "${sb}/ib" origin/main
+  printf 'a\nc\n' > "${sb}/ib/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/ib" commit -qam "feat: c"
+  printf 'z\na\nc\n' > "${sb}/o/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/o" commit -qam "squash de feat/ib + mudança posterior"
+  "${G[@]}" -C "${sb}/r" fetch -q origin
+  printf 'Resumo.\nTrivial: só renomeia um rótulo\n' > "${sb}/light.txt"
+  _ccase() {  # <nome> <SUT> <OLD> <NEW> <função>: a função recebe o caminho do script sob teste
+    local name="$1" src="$2" old="$3" new="$4" fn="$5" rc_i=1 rc_m=1 k="${sb}/k$(date +%N)/.claude/validation"
+    mkdir -p "${k}"; cp "${sut}" "${k}/cycle-classify.sh"; cp "${pulse}" "${k}/baton-pulse.sh"
+    [ -f "${REPO_ROOT}/.claude/validation/session-beacon.sh" ] && cp "${REPO_ROOT}/.claude/validation/session-beacon.sh" "${k}/"
+    [ -f "${REPO_ROOT}/.claude/validation/decide-census.sh" ] && cp "${REPO_ROOT}/.claude/validation/decide-census.sh" "${k}/"
+    "${fn}" "${k}" && rc_i=0
+    if [ "${rc_i}" = 0 ]; then record_pass "cycle_classify: ${name}"; else record_fail "cycle_classify: ${name}" "${CC_WHY:-caso não satisfeito}"; fi
+    cp "${k}/${src}" "${k}/${src}.orig"
+    OLD="${old}" NEW="${new}" python3 -c '
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
+' "${k}/${src}"
+    "${fn}" "${k}" && rc_m=0
+    _prove_mutation "cycle_classify: ${name} (MUT)" "${k}/${src}.orig" "${k}/${src}" "${rc_i}" "${rc_m}"
+  }
+  _cc() { printf '%s\n' "${@:3}" | bash "$1/cycle-classify.sh" classify --subject "$2"; }
+  # (a) só doc e projeção ⇒ trivial
+  _cc_a() { local o; o="$(_cc "$1" "feat: x" docs/a.md README.md .kg-ssot/gate/graphs/g.json)"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = trivial ]; }
+  _ccase "só doc e projeção é trivial" cycle-classify.sh "    if p.startswith('docs/'): return True" "    if p.startswith('docs/'): return False" _cc_a
+  # (b) .md de comando em .claude/ com prefixo chore: ⇒ importante (o prefixo não rebaixa; a pasta .claude/ é maquinaria)
+  _cc_b() { local o; o="$(_cc "$1" "chore: ajusta" .claude/commands/meta/x.md)"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = important ] && grep -q 'não rebaixa' <<< "${o}"; }
+  _ccase "comando em .claude/ com chore: é importante" cycle-classify.sh "    if p.startswith('.claude/'): return False" "    if False: return False" _cc_b
+  # (c) o marcador «Trivial: <motivo>» no corpo é o caminho leve
+  _cc_c() { local o; o="$(printf 'ops/a.sh\n' | bash "$1/cycle-classify.sh" classify --body-file "${sb}/light.txt")"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = trivial ] && [ "$(cut -f5 <<< "${o}")" = "só renomeia um rótulo" ]; }
+  _ccase "Trivial: <motivo> é o caminho leve" cycle-classify.sh "LIGHT = re.compile(r'^\\s*Trivial:" "LIGHT = re.compile(r'^\\s*NUNCA:" _cc_c
+  # (d) «UTF-8» não é card; «SAC-9» é
+  _cc_d() { local o; o="$(_cc "$1" "fix: UTF-8 na fronteira, SAC-9" ops/a.sh)"; CC_WHY="${o}"; [ "$(cut -f3 <<< "${o}")" = "SAC-9" ]; }
+  _ccase "sigla UTF-8 não é card" cycle-classify.sh "NOT_CARD = {'UTF', " "NOT_CARD = {'XXX', " _cc_d
+  # (e) o registro de membros mora em docs/ e é maquinaria
+  _cc_e() { local o; o="$(_cc "$1" "feat: registra" docs/evolution/federation/members.yaml docs/a.md)"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = important ]; }
+  _ccase "members.yaml é maquinaria" cycle-classify.sh "NOT_DOC = ('docs/evolution/federation/members.yaml',)" "NOT_DOC = ()" _cc_e
+  # (f) worktree com maquinaria e sem sessão ⇒ aviso; com sessão ⇒ CYCLE_OK
+  _cc_f() { local a b; rm -rf "${sb}/wt/.claude/sessions"; a="$(bash "$1/cycle-classify.sh" worktree "${sb}/wt")"
+    mkdir -p "${sb}/wt/.claude/sessions/sac-9"; : > "${sb}/wt/.claude/sessions/sac-9/STATE.md"; b="$(bash "$1/cycle-classify.sh" worktree "${sb}/wt")"
+    rm -rf "${sb}/wt/.claude/sessions"; CC_WHY="sem: ${a} | com: ${b}"
+    [ "$(cut -f1 <<< "${a}")" = CYCLE_IMPORTANT_NO_SESSION ] && [ "$(cut -f1 <<< "${b}")" = CYCLE_OK ] && [ "$(cut -f5 <<< "${a}")" = SAC-9 ]; }
+  _ccase "worktree sem sessão avisa, com sessão é ok" cycle-classify.sh "elif sess != 'no': v = 'CYCLE_OK'" "elif False: v = 'CYCLE_OK'" _cc_f
+  # (g) o patch da branch já está na base, que andou no mesmo arquivo depois ⇒ in-base
+  _cc_g() { local o; o="$(bash "$1/cycle-classify.sh" worktree "${sb}/ib")"; CC_WHY="${o}"; [ "$(cut -f9 <<< "${o}")" = in-base ]; }
+  _ccase "patch já na base é in-base" cycle-classify.sh "if _ap.returncode == 0: ups = 'in-base'" "if False: ups = 'in-base'" _cc_g
+  # (h) o pulso mostra o aviso da worktree recente e cala a in-base
+  _cc_h() { local o; : > "${sb}/dc.tsv"
+    o="$(env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS LC_ALL=C BATON_STATE_DIR="${sb}/st" BATON_PROJECTS_DIR="${sb}/proj" BATON_PROC="${sb}/proc" \
+      BATON_TM="${sb}/sem-tm.sh" BATON_DECIDE_TSV="${sb}/dc.tsv" ONION_ASK_DIR="${sb}/asks" ONION_PRIVATE_OWNERS_FILE="${sb}/sem.tsv" \
+      bash "$1/baton-pulse.sh" "${sb}/r" --no-family --no-peers --no-gh --no-backlog 2>&1)"
+    CC_WHY="$(sed -n '/## Trava do ciclo/,/^## Fila/p' <<< "${o}" | tr '\n' '|')"
+    grep -q 'CYCLE_IMPORTANT_NO_SESSION `feat/w`' <<< "${o}" && ! grep -q '`feat/ib`' <<< "${o}" && grep -q 'fora do aviso: 1 já na base' <<< "${o}"; }
+  _ccase "o pulso avisa a worktree sem sessão" baton-pulse.sh "        if v != 'CYCLE_IMPORTANT_NO_SESSION': continue" "        continue" _cc_h
+  rm -rf "${sb}"
+}
+_family run_cycle_classify_selftests
+
+# ---------------------------------------------------------------------------
 # session_open — ops/session-open.sh: o ABRIDOR ÚNICO das sessões (core-only, D_SESSION_CAP_8_AND_TMUX_MIGRATION_1116),
 # e o LEITOR ÚNICO de posse que ele lê (.claude/utils/orchestration/ownership.sh, D_SESSION_ONE_OWNERSHIP_REGISTRY_BY_NAME_1120).
 # tmux new-session -A por repo (nome = o da sessão dona), RETOMADA SÓ POR ID EXATO resolvido pelo nome no harness ou no
