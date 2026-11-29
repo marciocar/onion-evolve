@@ -116,7 +116,7 @@ cost = lambda f: times.get(f, med)
 _sem = sorted(f for f in rest if f not in times) if os.environ.get("TIMES") else []
 if _sem:
     print("selftest-shard-plan: %d familia(s) sem tempo na tabela entram pela mediana (%.0f s): %s"
-          % (len(_sem), med, ",".join(_sem[:12])), file=sys.stderr)
+          % (len(_sem), med, ",".join(_sem)), file=sys.stderr)   # TODAS: o corte em 12 calava a 13ª em diante (medido no #1801)
 # AS PESADAS SEPARADAS (2026-11-12, tarde): a faixa 1 do plano de 6 juntava as quatro mais caras
 # (selftest_selection, kg_backlog, selftest_lanes, outbox_channel) e mais a fatia da `fixtures`, e estourou o
 # passo em 3 de 4 pushes à main (runs 43265160002, 43268758579 e 43279234372). O modelo achava a pilha
