@@ -547,7 +547,12 @@ HOME_SEG = re.compile(r"/{1,2}(?:home|root|Users)/[A-Za-z0-9_.@+-]+")
 def data_scope(f):
     functional = os.path.dirname(f) == FUNCTIONAL_DIR and os.path.basename(f) in FUNCTIONAL_NAMES
     own_artifact = f in (base_rel, allow_rel)  # o baseline (repo por hash) e a lista pública são da própria guarda
-    if f.startswith("vendor/") or fix.search(f) or functional or own_artifact or f.endswith(".kg.yaml"):
+    # A BASE DO GATE do contrato (.kg-ssot/gate/graphs/*.json) é saída do kg_gate.py --update, nunca escrita à mão: só
+    # caminho do grafo, id, códigos com contagem e, desde a kg-ssot 4.57.0 (contrato v4.28), o hash por nó (`nodes`).
+    # Esses hashes são hex mistos que não são commit, e a camada HEX-NAO-CONFERIDO-EM-DADO dava 9.299 HARD no update.
+    # O texto que um humano escreve na base (o motivo do --accept-regression) mora em .kg-ssot/gate/accepted/, que segue julgado.
+    gate_base = f.startswith(".kg-ssot/gate/graphs/") and f.endswith(".json")
+    if f.startswith("vendor/") or fix.search(f) or functional or own_artifact or gate_base or f.endswith(".kg.yaml"):
         return False
     low = f.lower()
     if low.endswith(DATA_BIN):
