@@ -104,7 +104,7 @@ for nid, n in nodes.items():
     if not m:
         found.append(("metric-without-recent-measure", f"{nid}\tcadencia ilegivel: {n.get('reverify_every')!r}")); continue
     cad = int(m.group(1)) * DAYS[m.group(2)]
-    ds = [day(nodes[e]) for e in into(nid, "TRACES_TO", "evidence") if e not in superseded]
+    ds = [day(nodes[e]) for e in into(nid, "TRACES_TO", "evidence") if e not in superseded and nodes[e].get("status") not in DEAD]
     ds = [x for x in ds if x]
     last = max(ds) if ds else None
     if last is None or last + datetime.timedelta(days=cad) < today:
