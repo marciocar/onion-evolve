@@ -27,7 +27,7 @@ selo no carimbo) vive em [`common:prompts:publish-doctrine`](../../commands/comm
 ## A lei (o que esta skill NÃO faz)
 
 - **Não empurra: quem empurra é o maestro.** O `--push` só existe depois de uma AskUserQuestion
-  explícita (I3: um escritor por repo), e quem o roda é o maestro, pelo `!` no prompt. Pela sessão, o
+  explícita (I3: um dono por repo), e quem o roda é o maestro, pelo `!` no prompt. Pela sessão, o
   veto do MOAT barra o ato (REGRA 117 (Ato de deploy tem assinatura no veto)).
 - **Não publica fora da fonte.** Verifique `bash .claude/validation/onion-version.sh | grep '^role:'`.
   Se não for `source`, pare e explique que publicar portas é ato do core.

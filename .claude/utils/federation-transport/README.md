@@ -57,7 +57,7 @@ declaradas, não silenciosas — precedente: divergência `cli`-default do forge
 - git-async continua o **system-of-record e o fallback** — os outros aceleram, não substituem.
 - **Aceitação gated** por humano/tipo (`members.yaml` = policy-as-data) — nenhuma via auto-aplica sinal.
 - **Nunca IA-fala-IA autônoma**; a2a-live transporta só **sinais gated**, nunca conversas.
-- **I3** (um escritor por repo, entrega-sem-commit) preservado em toda via.
+- **I3** (um dono por repo, entrega-sem-commit) preservado em toda via.
 
 ## Reuso (não reinventa)
 

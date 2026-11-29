@@ -22,7 +22,7 @@ máquina** — automatizando o `cp` que o maestro fazia à mão. É o **espelho 
 
 ## Invariante (por que relaya SEM commit)
 
-A sessão do adotante **nunca** commita/pusha no repo alheio (**I3 — um escritor por repo**). O carteiro
+A sessão do adotante **nunca** commita/pusha no repo alheio (**I3 — um dono por repo**). O carteiro
 escreve o sinal como **untracked** no `inbox/` do core. Funciona porque o hook `co-evolution-inbox-check.sh`
 **conta arquivos do diretório** (não exige commit) — então o 📬 dispara na próxima sessão do core. O
 **commit + triagem** (ler, virar fix/feature/backlog, `git mv` para `inbox/_processed/`) é da **sessão do

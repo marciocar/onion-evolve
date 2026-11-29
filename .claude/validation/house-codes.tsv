@@ -36,7 +36,7 @@
 # linhas static aqui, viraram termos do esquema dissect.
 #
 # kind	code	opacity	gloss	accept	domain
-static	I3	alta	o invariante "um escritor por repo" (só a sessão dona do repositório commita nele)	escritor|commita no repo|repo alheio	-
+static	I3	alta	o invariante "um dono por repo" (só a sessão dona do repositório commita nele, ou quem ela chama, na própria branch)	escritor|dono por repo|commita no repo|repo alheio	-
 static	r\d{1,3}	alta	a rodada N do radar do Claude Code (a medição do que cada versão nova do Claude Code muda no Onion)	radar|Claude Code|cc-update	rodada|radar|Claude Code|cc-update|2\.1\.\d+
 static	E1	alta	o eixo E1 do radar de mundo (agentes com grafo de conhecimento)	KG|grafo|conhecimento	radar|eixo
 static	E2	alta	o eixo E2 do radar de mundo (sistemas que se auto-melhoram)	self-improving|auto-?melhor|auto-?evolu	radar|eixo

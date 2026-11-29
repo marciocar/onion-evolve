@@ -13,7 +13,7 @@ argument-hint: "[--list | <slug-da-proposta>]  (sem arg = processa TODA a fila; 
 
 A perna que faltava do **write-leg (F4b)**: `propose_kg_write` (via MCP `onion-exec`, ou qualquer
 produtor) grava uma **proposta** em `docs/evolution/kg-inbox/<slug>-<ts>.proposal.kg.yaml` — **nunca
-no grafo vivo** (I3, um escritor por repo). Este comando é o **selo**: o único ato que integra uma
+no grafo vivo** (I3, um dono por repo). Este comando é o **selo**: o único ato que integra uma
 proposta ao grafo vivo, ou a recusa. Sem ele a fila acumula sem controle (o gatilho que o criou:
 2 propostas paradas, medido 2026-08-21).
 
@@ -33,7 +33,7 @@ Ler `role:` do stamp `.claude/.onion-version` (só se ausente, cair para
 | `source` (core) | `docs/evolution/kg-inbox/` **deste** repo | grafos **deste** repo |
 | `adopted` \| `hub` | `docs/evolution/kg-inbox/` **deste** repo (a fila local do adotante) | grafos **deste** repo |
 
-A I3 (um escritor por repo) proíbe escrever **repo alheio** — não a própria fila. Até 2026-09-04 este
+A I3 (um dono por repo) proíbe escrever **repo alheio** — não a própria fila. Até 2026-09-04 este
 comando confundia as duas coisas e **parava** em `role: adopted`, deixando o adotante sem mecanismo de
 selagem: um adotante com colaborador (dono + visitante que propõe nós) forjou um comando local
 `/portal:selar` para suprir, e sinalizou upstream. A forma é a mesma nos dois papéis — muda só quem é o
@@ -178,4 +178,4 @@ Saída:
 
 - Produtor da fila (**core-only**, `ops/` não é vendorizado): `ops/mcp-onion-exec/server.py` (`propose_kg_write`) · README: o `docs/evolution/kg-inbox/README.md` **deste** repo (`docs/evolution/` não viaja)
 - Doutrina write-leg: `docs/evolution/research/librechat-kg-runtime-2026-08/` (`D_WRITE_LEG_AS_PROPOSAL`, `Q_SEALING_NO_MECHANISM`)
-- Fronteira I3 / um escritor por repo: `docs/knowledge-base/concepts/knowledge-graph-sdaal.md`
+- Fronteira I3 / um dono por repo: `docs/knowledge-base/concepts/knowledge-graph-sdaal.md`
