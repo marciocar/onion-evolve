@@ -114,5 +114,8 @@ bancada (com concessão passa, sem ela barra, vencida barra).
 - Até o PR das guardas, a regra nova está escrita mas as guardas do adotante seguem barrando a escrita
   alheia. Quem quiser escrever orquestrado antes disso usa o caminho de hoje: o dono abre a branch, ou o
   maestro declara um `allow`.
+- No core, o ramo `alheio` do MOAT deixa passar a branch de tópico de **qualquer** escritor, chamado ou não: ele
+  não confere concessão nem worktree própria, então as condições 2 a 5 não são cobradas ali. A cobrança é a
+  concessão do PR seguinte, e até lá é julgamento da sessão.
 - A concessão é conformidade, não fronteira de segurança: no mesmo usuário Unix um agente pode forjar o
   arquivo. O que se impede é a escrita por engano e sem rastro.

@@ -59,7 +59,7 @@ lote. Membro regulado continua `propose-only`. Três regras da 2ª passada de re
 
 ### 5. I3: cada repo tem um dono
 Desde 2026-11-29 o I3 é «um dono por repo, com escritores orquestrados»
-([KB](../../../docs/knowledge-base/concepts/one-owner-orchestrated-writers.md)): outra sessão só escreve no repo
+([KB](../../../../docs/knowledge-base/concepts/one-owner-orchestrated-writers.md)): outra sessão só escreve no repo
 quando o dono pede ou aceita, na própria branch e worktree, com o merge do dono. Pela federação, nada disso
 muda: o core não commita no repo do membro por conta própria, e o membro não commita no do core. A pública do membro chega
 ao core pelo carteiro upstream (`/meta:co-relay`, entrega sem commit no inbox) ou pelo canal combinado; o
