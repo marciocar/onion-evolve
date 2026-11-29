@@ -64537,15 +64537,16 @@ run_cycle_classify_selftests() {
   sb="$(TMPDIR=/tmp mktemp -d)"
   # repo com «origin/main» local: a base é a ref remota, como em produção
   "${G[@]}" init -q "${sb}/o"; mkdir -p "${sb}/o/.claude/validation" "${sb}/o/docs"
-  printf 'a\n' > "${sb}/o/.claude/validation/x.sh"; printf 'd\n' > "${sb}/o/docs/a.md"
+  printf 'a\n1\n2\n3\n4\n5\n6\n7\n8\n9\n' > "${sb}/o/.claude/validation/x.sh"; printf 'd\n' > "${sb}/o/docs/a.md"
   "${G[@]}" -C "${sb}/o" add -A; "${G[@]}" -C "${sb}/o" commit -q -m base
   "${G[@]}" clone -q "${sb}/o" "${sb}/r"
   # wt: branch com maquinaria e sem sessão · ib: branch cujo patch a base já absorveu (e andou no mesmo arquivo depois)
   "${G[@]}" -C "${sb}/r" worktree add -q -b feat/w "${sb}/wt" origin/main
-  printf 'a\nb\n' > "${sb}/wt/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/wt" commit -qam "chore: SAC-9 muda a guarda"
+  printf 'b\n' >> "${sb}/wt/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/wt" commit -qam "chore: SAC-9 muda a guarda"
   "${G[@]}" -C "${sb}/r" worktree add -q -b feat/ib "${sb}/ib" origin/main
-  printf 'a\nc\n' > "${sb}/ib/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/ib" commit -qam "feat: c"
-  printf 'z\na\nc\n' > "${sb}/o/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/o" commit -qam "squash de feat/ib + mudança posterior"
+  sed -i '1s/.*/c/' "${sb}/ib/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/ib" commit -qam "feat: c"
+  # a base absorve o patch de feat/ib (linha 1) e depois anda no fim do mesmo arquivo, longe do contexto do hunk
+  sed -i '1s/.*/c/' "${sb}/o/.claude/validation/x.sh"; printf 'z\n' >> "${sb}/o/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/o" commit -qam "squash de feat/ib + mudança posterior"
   "${G[@]}" -C "${sb}/r" fetch -q origin
   printf 'Resumo.\nTrivial: só renomeia um rótulo\n' > "${sb}/light.txt"
   # mv: a guarda sai de .claude/ para docs/ · nx: caminho não-ASCII novo, fora da base
