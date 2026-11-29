@@ -2,7 +2,8 @@
 branch: fix/diary-instance-fallback
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 455913ccd85577879068f0cf80d0646278b4ca00d01d398814d28b72acf8fff6
+reviewed_code_sha256: 3289ae106f8de18007d39d98425ad2edf8d24ffd3f17245cdc250a5efd577de1
 findings_total: 3
 findings_real: 3
 findings_blocking: 0
