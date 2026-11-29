@@ -1,6 +1,6 @@
 # Autonomia de merge das sessões — o que cada sessão faz sozinha e o que sobra ao maestro
 
-> **Versão**: 1.0.0 | **Última atualização**: 2026-11-29 | **Categoria**: Conceitos
+> **Versão**: 1.0.0 | **Última atualização**: 2026-11-29 | **Categoria**: Operação do core (core-only)
 > Cada sessão do ecossistema abre o próprio PR, julga se está ok, mergeia e testa o que subiu. O PR que
 > muda guarda, inclusive o que muda a própria catraca, também é dela, quando um refutador isolado aprova e
 > o CI está verde. O merge deixa um registro no PR para o maestro revisar depois. A palavra dele continua
@@ -16,11 +16,11 @@
 | **Versão** | 1.0.0 |
 | **Data de Criação** | 2026-11-29 |
 | **Última Atualização** | 2026-11-29 |
-| **Categoria** | Conceitos |
+| **Categoria** | Operação do core (core-only: não viaja aos adotantes) |
 | **Origem** | Decisão do maestro de 2026-11-29 («Livres, com refutador isolado»), card SAC-574 |
 | **Grafo** | `docs/onion/graph/coordenacao-selos-arquivo-2026-11.kg.yaml` (decisão `D_SESSION_AUTONOMY_GUARD_MERGE_1129`, ligada a `D_SESSIONS_MERGE_OWN_PRS_INCL_GUARD_1118`) |
 | **Mecanismo** | `ops/pr-merge-verified.sh` (core-only): `_guard_pr_gate`, `_ratchet_self_is_main`, `_autonomous_guard_record` |
-| **Padrões-irmãos** | [nascimento de peça](piece-birth.md) · [doutrina da batuta](../../../.claude/commands/common/prompts/baton-doctrine.md) · [doutrina das guardas](../../../.claude/commands/common/prompts/guard-doctrine.md) |
+| **Padrões-irmãos** | [nascimento de peça](../knowledge-base/concepts/piece-birth.md) · [doutrina da batuta](../../.claude/commands/common/prompts/baton-doctrine.md) · [doutrina das guardas](../../.claude/commands/common/prompts/guard-doctrine.md) |
 
 ---
 

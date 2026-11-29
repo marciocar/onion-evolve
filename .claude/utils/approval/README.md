@@ -151,7 +151,7 @@ mesmo formato: `<estado>/acts/approval-<evento>-<UTC>.log`, cuja última linha �
 - Desde 2026-11-29 (`D_SESSION_AUTONOMY_GUARD_MERGE_1129`) a palavra é **aceita, não exigida** no PR de guarda da
   sessão do core: com o resíduo de refutador isolado (na catraca, aprovando ou curando, e julgado pelo script de
   origin/main) a sessão mergeia sozinha e deixa o registro no PR para o maestro revisar depois
-  ([`session-merge-autonomy.md`](../../../docs/knowledge-base/concepts/session-merge-autonomy.md)).
+  (`docs/onion/session-merge-autonomy.md`, core-only).
 - Repo de **outro dono** (cliente) segue recusado **sempre**, mesmo com autorização viva.
 - A palavra vale só para o merge do **repo da própria sessão**: com ela, o core não mergeia repo de outra sessão (o
   `--foreign-repo` é recusado junto). Repo com sessão própria viva tem o PR e o merge feitos por ela; o core só avisa.
