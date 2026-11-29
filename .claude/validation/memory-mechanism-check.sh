@@ -18,19 +18,24 @@
 #                                 classe inteira é confirmed (a parcial fica open e sai citada como parcial); evento depois
 #                                 da cura confirmed diz que ela não pegou (o lembrete voltou com o mecanismo no ar).
 #
-# Uso:  bash .claude/validation/memory-mechanism-check.sh [--today AAAA-MM-DD] [--summary] [grafo.kg.yaml ...]
-#       sem grafo, lê o grafo canônico do repo. --summary imprime UMA linha (a que o pulso mostra).
+# Uso:  bash .claude/validation/memory-mechanism-check.sh [--today AAAA-MM-DD] [--summary [--if-changed ARQ]] [grafo ...]
+#       sem grafo, lê o grafo canônico do repo do script (não o do diretório atual). --summary imprime UMA linha (a que
+#       o pulso mostra); com --if-changed ARQ, só a imprime quando difere da guardada em ARQ, e a guarda (o --quiet do
+#       /loop fala quando muda). Evento refutado ou superado não conta como ocorrência.
+# TETO declarado: «fechar a classe» é exigido da CURA de recorrência (claim); para o MECANISMO de um princípio (rule),
+#       um artifact confirmed que cobre parte basta, e a parte que falta mora numa question aberta (convenção do piloto).
 # rc:   0 = sem achado · 1 = com achado · 2 = não pôde julgar (grafo ausente, python3/PyYAML faltando, opção ruim).
 set -uo pipefail
 
-ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DEFAULT_GRAPH="${ROOT}/docs/onion/graph/memory-mechanisms-2026-11.kg.yaml"
-TODAY=""; SUMMARY="0"; GRAPHS=()
+TODAY=""; SUMMARY="0"; IFCH=""; GRAPHS=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --today) [ "$#" -ge 2 ] || { echo "memory-mechanism-check: --today pede AAAA-MM-DD" >&2; exit 2; }; TODAY="$2"; shift ;;
     --summary) SUMMARY="1" ;;
-    -h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    --if-changed) [ "$#" -ge 2 ] || { echo "memory-mechanism-check: --if-changed pede um arquivo" >&2; exit 2; }; IFCH="$2"; shift ;;
+    -h|--help) sed -n '2,28p' "${BASH_SOURCE[0]}"; exit 0 ;;
     -*) echo "memory-mechanism-check: opção desconhecida: $1" >&2; exit 2 ;;
     *) GRAPHS+=("$1") ;;
   esac
@@ -42,14 +47,14 @@ for g in "${GRAPHS[@]}"; do
 done
 command -v python3 >/dev/null 2>&1 || { echo "memory-mechanism-check: python3 ausente — não julguei" >&2; exit 2; }
 
-PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${TODAY}" "${SUMMARY}" "${GRAPHS[@]}" <<'PY'
+PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${TODAY}" "${SUMMARY}" "${IFCH}" "${ROOT}" "${GRAPHS[@]}" <<'PY'
 import datetime, os, re, sys
 try:
     import yaml
 except ImportError:
     print("memory-mechanism-check: PyYAML ausente — não julguei", file=sys.stderr); sys.exit(2)
 
-today_s, summary, paths = sys.argv[1], sys.argv[2] == "1", sys.argv[3:]
+today_s, summary, ifch, root, paths = sys.argv[1], sys.argv[2] == "1", sys.argv[3], sys.argv[4], sys.argv[5:]
 try:
     today = datetime.date.fromisoformat(today_s) if today_s else datetime.datetime.now(datetime.timezone.utc).date()
 except ValueError:
@@ -103,7 +108,7 @@ for nid, n in nodes.items():
 # 3. recorrência com 3+ ocorrências sem cura que valha
 for nid, n in nodes.items():
     if n.get("node_type") != "claim" or n.get("status") in DEAD: continue
-    evs = into(nid, "SUPPORTS", "event")
+    evs = [e for e in into(nid, "SUPPORTS", "event") if nodes[e].get("status") not in DEAD]
     if len(evs) < 3: continue
     last_ev = max((x for x in (day(nodes[e]) for e in evs) if x), default=None)
     cures, failed, partial = [], [], []
@@ -124,8 +129,21 @@ if summary:
     from collections import Counter
     c = Counter(k for k, _ in found)
     parts = ", ".join(f"{c[k]} {k}" for k in ("principle-without-mechanism", "metric-without-recent-measure", "recurrence-without-cure") if c[k])
-    src = ", ".join(os.path.relpath(p) for p in paths)
-    print(f"memory-mechanism-check: {len(found)} achado(s)" + (f" ({parts})" if parts else "") + f" · {src} · detalhe: bash .claude/validation/memory-mechanism-check.sh")
+    src = ", ".join(os.path.relpath(os.path.abspath(p), root) for p in paths)
+    line = f"memory-mechanism-check: {len(found)} achado(s)" + (f" ({parts})" if parts else "") + f" · {src} · detalhe: bash .claude/validation/memory-mechanism-check.sh"
+    if ifch:
+        try:
+            with open(ifch, encoding="utf-8") as fh: prev = fh.read().strip()
+        except OSError: prev = None
+        if prev != line:
+            print(line)
+            try:
+                os.makedirs(os.path.dirname(os.path.abspath(ifch)), exist_ok=True)
+                with open(ifch, "w", encoding="utf-8") as fh: fh.write(line + "\n")
+            except OSError as exc:
+                print(f"memory-mechanism-check: não gravei {ifch}: {exc}", file=sys.stderr)
+    else:
+        print(line)
 else:
     for k, v in found: print(f"{k}\t{v}")
 sys.exit(1 if found else 0)

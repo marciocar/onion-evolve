@@ -16,7 +16,7 @@
 #       (teto, ordem, título) · 2 = não pôde projetar (grafo ausente, python3/PyYAML faltando, opção ruim).
 set -uo pipefail
 
-ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # o repo do SCRIPT, não o do diretório atual
 GRAPH="${ROOT}/docs/onion/graph/memory-mechanisms-2026-11.kg.yaml"
 OUT="${ROOT}/.claude/rules/core-principles.md"
 MODE=""
@@ -36,7 +36,7 @@ command -v python3 >/dev/null 2>&1 || { echo "core-principles-project: python3 a
 
 TMP="$(mktemp)" || exit 2
 trap 'rm -f "${TMP}"' EXIT
-REL_GRAPH="${GRAPH#"${ROOT}"/}"
+_gabs="$(cd "$(dirname "${GRAPH}")" && pwd)/$(basename "${GRAPH}")"; REL_GRAPH="${_gabs#"${ROOT}"/}"
 PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${GRAPH}" "${REL_GRAPH}" > "${TMP}" <<'PY'
 import sys
 try:

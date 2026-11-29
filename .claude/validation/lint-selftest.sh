@@ -60188,6 +60188,14 @@ run_memory_mechanism_selftests() {
   { echo 'nodes:'; _mm_rule P_A 1 "Título." "x."; } | sed 's/label: "Título\. x\."/label: "Outro. x."/' > "${sb}/gt.kg.yaml"
   if (cd "${sb}" && bash "${P}" --print --graph "${sb}/gt.kg.yaml" >/dev/null 2>&1); then rc=0; else rc=$?; fi
   [ "${rc}" -eq 1 ] && record_pass "memory-mechanism: (b) label que não abre pelo x_core_title → rc 1" || record_fail "memory-mechanism: (b) título" "rc=${rc}"
+  { echo 'nodes:'; _mm_rule P_A 1 "A." "x."; _mm_rule P_B 1 "B." "y."; } > "${sb}/gd.kg.yaml"
+  if (cd "${sb}" && bash "${P}" --print --graph "${sb}/gd.kg.yaml" >/dev/null 2>&1); then rc=0; else rc=$?; fi
+  [ "${rc}" -eq 1 ] && record_pass "memory-mechanism: (b) x_core_order repetido → rc 1" || record_fail "memory-mechanism: (b) ordem repetida" "rc=${rc}"
+  printf 'nodes:\n  - id: P_N\n    node_type: rule\n    impact: 5\n    label: "Q. linha\\nquebrada"\n    x_core_order: 1\n    x_core_title: "Q."\n' > "${sb}/gn.kg.yaml"
+  if (cd "${sb}" && bash "${P}" --print --graph "${sb}/gn.kg.yaml" >/dev/null 2>&1); then rc=0; else rc=$?; fi
+  [ "${rc}" -eq 1 ] && record_pass "memory-mechanism: (b) label com quebra de linha → rc 1" || record_fail "memory-mechanism: (b) quebra de linha" "rc=${rc}"
+  if o="$(cd /tmp && LC_ALL=C bash "${REPO_ROOT}/.claude/validation/core-principles-project.sh" --check --graph "${REPO_ROOT}/docs/onion/graph/memory-mechanisms-2026-11.kg.yaml" --out "${REPO_ROOT}/.claude/rules/core-principles.md" 2>&1)"; then rc=0; else rc=$?; fi
+  [ "${rc}" -eq 0 ] && record_pass "memory-mechanism: (b) de outro diretório atual, o --check julga o repo do script (rc 0)" || record_fail "memory-mechanism: (b) diretório atual" "rc=${rc}: $(head -3 <<< "${o}" | tr '\n' '|')"
   if (cd "${sb}" && bash "${P}" --check --graph "${sb}/nada.kg.yaml" --out "${out}" >/dev/null 2>&1); then rc=0; else rc=$?; fi
   [ "${rc}" -eq 2 ] && record_pass "memory-mechanism: (b) grafo ausente → rc 2 (não projeta, não passa)" || record_fail "memory-mechanism: (b) grafo ausente" "rc=${rc}"
   # (c) o checador num grafo-fixture: uma linha por achado esperado, nada a mais
@@ -60206,6 +60214,7 @@ nodes:
   - {id: E2, node_type: event, status: confirmed, valid_from: "2026-11-02"}
   - {id: E3, node_type: event, status: confirmed, valid_from: "2026-11-03"}
   - {id: E4, node_type: event, status: confirmed, valid_from: "2026-11-20"}
+  - {id: E5, node_type: event, status: refuted, valid_from: "2026-11-21"}
   - {id: M_FRESH, node_type: entity, status: open, reverify_every: P7D}
   - {id: M_STALE, node_type: entity, status: open, reverify_every: P1W}
   - {id: M_BAD, node_type: entity, status: open, reverify_every: "7 dias"}
@@ -60231,6 +60240,7 @@ edges:
   - {from: A_OPEN, to: R_PART, edge_type: CONSTRAINS}
   - {from: E1, to: R_TWO, edge_type: SUPPORTS}
   - {from: E2, to: R_TWO, edge_type: SUPPORTS}
+  - {from: E5, to: R_TWO, edge_type: SUPPORTS}
   - {from: V_NEW, to: M_FRESH, edge_type: TRACES_TO}
   - {from: V_OLD, to: M_STALE, edge_type: TRACES_TO}
   - {from: V_SUP, to: M_STALE, edge_type: TRACES_TO}
@@ -60244,11 +60254,18 @@ EOF_G
     'recurrence-without-cure	R_PART	ocorrencias=3	cura parcial (open): A_OPEN')"
   if o="$(cd "${sb}" && LC_ALL=C bash "${C}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1)"; then rc=0; else rc=$?; fi
   if [ "${rc}" -eq 1 ] && [ "${o}" = "${want}" ]; then
-    record_pass "memory-mechanism: (c) checador: sem mecanismo, pendente, métrica vencida (reverify_every em D e W; superada não conta), cadência ilegível, cura que não pegou, cura parcial open; cura que pegou, <3 e superseded calam"
+    record_pass "memory-mechanism: (c) checador (evento refutado não conta): sem mecanismo, pendente, métrica vencida (reverify_every em D e W; superada não conta), cadência ilegível, cura que não pegou, cura parcial open; cura que pegou, <3 e superseded calam"
   else record_fail "memory-mechanism: (c) checador" "rc=${rc}; [$(tr '\n' '|' <<< "${o}")]"; fi
   if o="$(cd "${sb}" && LC_ALL=C bash "${C}" --today 2026-12-30 "${sb}/m.kg.yaml" 2>&1)"; then rc=0; else rc=$?; fi
   if grep -q $'^metric-without-recent-measure\tM_FRESH\t' <<< "${o}"; then record_pass "memory-mechanism: (c) --today depois da cadência vence a métrica fresca"
   else record_fail "memory-mechanism: (c) --today" "[$(tr '\n' '|' <<< "${o}")]"; fi
+  local ic="${sb}/state/last" i1 i2 i3
+  i1="$(cd "${sb}" && bash "${C}" --today 2026-11-29 --summary --if-changed "${ic}" "${sb}/m.kg.yaml" 2>&1 || true)"
+  i2="$(cd "${sb}" && bash "${C}" --today 2026-11-29 --summary --if-changed "${ic}" "${sb}/m.kg.yaml" 2>&1 || true)"
+  i3="$(cd "${sb}" && bash "${C}" --today 2026-12-30 --summary --if-changed "${ic}" "${sb}/m.kg.yaml" 2>&1 || true)"
+  if grep -q '^memory-mechanism-check: 6 achado' <<< "${i1}" && [ -z "${i2}" ] && grep -q '^memory-mechanism-check: 7 achado' <<< "${i3}"; then
+    record_pass "memory-mechanism: (c) --if-changed fala na 1ª vez, cala na repetida e fala de novo quando o resumo muda (o --quiet do /loop)"
+  else record_fail "memory-mechanism: (c) --if-changed" "[${i1}] [${i2}] [${i3}]"; fi
   printf 'nodes:\n  - {id: P_X, node_type: rule, status: open}\n  - {id: A_X, node_type: artifact, status: done}\nedges:\n  - {from: A_X, to: P_X, edge_type: CONSTRAINS}\n' > "${sb}/clean.kg.yaml"
   if o="$(cd "${sb}" && bash "${C}" "${sb}/clean.kg.yaml" 2>&1)"; then rc=0; else rc=$?; fi
   [ "${rc}" -eq 0 ] && [ -z "${o}" ] && record_pass "memory-mechanism: (c) grafo sem achado → rc 0 e silencioso" || record_fail "memory-mechanism: (c) limpo" "rc=${rc} [${o}]"
@@ -60273,10 +60290,20 @@ EOF_G
   if grep -qE "${_rx}" <<< "${l}" && grep -qE "${_rx}" "${hf}" && ! grep -q 'core-principles.md: REGRA 53' <<< "${l}"; then
     record_pass "memory-mechanism: (d) o lint de produção emite a REGRA 123 HARD no núcleo editado, e a REGRA 53 o deixa sem paths:"
   else record_fail "memory-mechanism: (d) dispatcher" "$(grep -E 'core-principles' <<< "${l}" | head -3 | tr '\n' '|')"; fi
+  # a cópia em SUBPASTA não escapa da REGRA 53 (a isenção é pelo caminho inteiro), e regra sem o grafo é ÓRFÃ (REGRA 123)
+  mkdir -p "${sd}/.claude/rules/x"; cp "${sd}/.claude/rules/core-principles.md" "${sd}/.claude/rules/x/core-principles.md"
+  rm -f "${sd}/docs/onion/graph/memory-mechanisms-2026-11.kg.yaml"
+  ( cd "${sd}" && git add -A ) >/dev/null 2>&1
+  l="$(cd "${sd}" && LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${sd}/.claude/rules/core-principles.md" 2>&1 || true)"
+  local l53; l53="$(cd "${sd}" && LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${sd}/.claude/rules/x/core-principles.md" 2>&1 || true)"
+  if grep -qE '^VIOLATION: \.claude/rules/core-principles\.md: REGRA 123 .*projeção ÓRFÃ' <<< "${l}" \
+     && grep -qE '^VIOLATION: \.claude/rules/x/core-principles\.md: (REGRA 53 |regra path-scoped)' <<< "${l53}"; then
+    record_pass "memory-mechanism: (d) núcleo sem o grafo → REGRA 123 «projeção ÓRFÃ»; cópia em subpasta → REGRA 53 (a isenção é pelo caminho)"
+  else record_fail "memory-mechanism: (d) órfã/subpasta" "$(grep -E 'core-principles' <<< "${l}${l53}" | head -3 | tr '\n' '|')"; fi
   rm -rf "${sd}" "${hf}"
   # (p) o pulso chama o checador numa linha só, informativa, que devolve o rc do pulso
-  if grep -qE '^_rc=\$\?; .*memory-mechanism-check\.sh" --summary.*; exit "\$\{_rc\}"' "${REPO_ROOT}/.claude/validation/baton-pulse.sh"; then
-    record_pass "memory-mechanism: (p) o baton-pulse chama o checador (--summary) e sai com o rc do pulso"
+  if grep -qE '^_rc=\$\?; if .*_mma=\(--summary\); .*--if-changed .*memory-mechanism-check\.sh" "\$\{_mma\[@\]\}".*; exit "\$\{_rc\}"' "${REPO_ROOT}/.claude/validation/baton-pulse.sh"; then
+    record_pass "memory-mechanism: (p) o baton-pulse chama o checador (--summary; --if-changed no --quiet) e sai com o rc do pulso"
   else record_fail "memory-mechanism: (p) pulso" "a linha do checador sumiu do baton-pulse.sh, ou perdeu o exit do rc"; fi
   # (m) MUTANTES na cópia: cada um reverte uma cura e EXIGE que o caso nomeado mude de veredito
   _mm_mut() { # $1=arquivo-fonte $2=cópia $3=antigo $4=novo → 0 se aplicou exatamente uma vez

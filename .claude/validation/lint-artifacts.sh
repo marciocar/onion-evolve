@@ -1422,10 +1422,11 @@ check_rules_pathscoped() {
     #    doutrina, ou perda por `git clean`), o caminho é a guarda de RASTREAMENTO genérica do repo,
     #    não um predicado especial aqui.
     # (a0) A ÚNICA regra SEMPRE carregada (SAC-597, 2026-11-29): core-principles.md não tem `paths:` DE PROPÓSITO —
-    #      o Claude Code carrega regra sem `paths:` no session_start (medido no instructions-loaded.jsonl, abf06d82).
+    #      o Claude Code carrega regra sem `paths:` no session_start (medido pelo hook instructions-loaded-log.sh).
     #      Ela é projeção do grafo e quem a julga é a REGRA 123 (Núcleo de princípios é projeção do grafo, teto 15);
-    #      isentar por NOME, e só este, impede que «sem paths:» vire porta para qualquer lente inchar o contexto.
-    [ "${rule##*/}" = "core-principles.md" ] && continue
+    #      isentar pelo CAMINHO INTEIRO, e só este, impede que «sem paths:» vire porta para qualquer lente inchar o
+    #      contexto (o harness carrega .claude/rules/ recursivo: um rules/x/core-principles.md não escapa).
+    [ "${rule}" = "${rules_dir}/core-principles.md" ] && continue
     # (a1) CORPO não-vazio — o outro sobrevivente da REGRA 91 fundida: lente que só tem frontmatter
     #      é carregada pelo harness e não diz nada, que é gasto de contexto sem doutrina.
     if [ -z "$(awk 'NR>1 && /^---[[:space:]]*$/{f=1;next} f' "${rule}" | tr -d '[:space:]')" ]; then
@@ -6784,7 +6785,7 @@ check_core_principles_projection() {
   local _err _rc=0
   _err="$(bash "${proj}" --check --graph "${graph}" --out "${rule}" 2>&1 >/dev/null)" || _rc=$?
   if [ "${_rc}" -eq 1 ]; then
-    violation "HARD" "${rule}" "o núcleo não é a projeção do grafo, ou o grafo fura o contrato (teto 15, ordem, título): $(grep -m1 '^core-principles-project:' <<< "${_err}") — edite o grafo e rode: bash .claude/validation/core-principles-project.sh --write"
+    violation "HARD" "${rule}" "o núcleo não é a projeção do grafo, ou o grafo fura o contrato (teto 15, ordem, título): $(grep -m1 '^core-principles-project:' <<< "${_err}") — edite o grafo e rode (core-only): bash .claude/validation/core-principles-project.sh --write"
   elif [ "${_rc}" -ne 0 ]; then
     violation "HARD" "${proj}" "a guarda NÃO RODOU (rc=${_rc}: $(head -1 <<< "${_err}")) — o núcleo não foi verificado; isto não é aprovação"
   fi

@@ -662,13 +662,14 @@ _CORE_ONLY_ADOPTION_EXCLUDES=(':(exclude).claude/skills/onion-publish'
                               ':(exclude).claude/rules/publish-lens.md'
                               ':(exclude).claude/commands/common/prompts/publish-doctrine.md'
                               ':(exclude).claude/validation/claude-md-size-ceiling.txt'
-                              ':(exclude).claude/utils/kg/kg-migrate-v3.py'
-                              ':(exclude).claude/rules/core-principles.md'
-                              ':(exclude).claude/validation/core-principles-project.sh'
-                              ':(exclude).claude/validation/memory-mechanism-check.sh')
-# 2026-11-29 (SAC-597): o núcleo sempre carregado é projeção de um grafo DO CORE (docs/onion/graph/, que não viaja), e
-# três das 15 linhas falam do core (batuta, ecossistema, card único). Fica core-only até o maestro decidir se viaja;
-# o projetor e o checador saem junto, porque sem o grafo um julgaria órfão e o outro não teria o que ler.
+                              ':(exclude).claude/utils/kg/kg-migrate-v3.py')
+# 2026-11-29 (SAC-597): o núcleo sempre carregado é projeção de um grafo DO CORE (docs/onion/graph/, que não viaja para
+# NENHUM destino: nem adoção nem porta), e linhas dele falam do core (batuta, ecossistema). Fica fora de todo destino até
+# o maestro decidir se viaja; o projetor e o checador saem junto, porque sem o grafo a REGRA 123 julgaria a regra órfã
+# (HARD, e a etapa 5c do publish-door exige 0 HARD) e o checador não teria o que ler. Refutador do PR, achado 1.
+_CORE_GRAPH_PROJECTION_EXCLUDES=(':(exclude).claude/rules/core-principles.md'
+                                 ':(exclude).claude/validation/core-principles-project.sh'
+                                 ':(exclude).claude/validation/memory-mechanism-check.sh')
 # 2026-10-20 (D_U1_MIGRADOR_NO_KG_SSOT): o kg-migrate-v3.py é o migrador do corpus DO CORE (routing TSV, planilhas
 # julgadas, METHOD_CLASSES fixo no código) e viajava para todo adotante, onde nenhum corpus tem aquela forma. Um
 # hub migrou o próprio corpus ao contrato v4 à mão sem achá-lo (sinal de 2026-10-20). O migrador de adotante nasce
@@ -680,7 +681,7 @@ _CORE_ONLY_ADOPTION_EXCLUDES=(':(exclude).claude/skills/onion-publish'
 # mandar algo que mandava) para tirá-las só do lado antigo do delta de remoção. As outras exclusões
 # (identidade, contrato do próprio alvo, corte de papel) têm outro significado e nunca entram aqui: medir o
 # lado antigo sem elas estenderia a remoção do --update aos cortes de papel, decisão separada.
-if [ "${MODE}" = "retired" ]; then printf '%s\n' "${_CORE_ONLY_ADOPTION_EXCLUDES[@]}"; exit 0; fi
+if [ "${MODE}" = "retired" ]; then printf '%s\n' "${_CORE_ONLY_ADOPTION_EXCLUDES[@]}" "${_CORE_GRAPH_PROJECTION_EXCLUDES[@]}"; exit 0; fi
 
 if [ "${MODE}" = "manifest" ]; then
   git -C "${REPO}" rev-parse HEAD >/dev/null 2>&1 || {
@@ -695,6 +696,7 @@ if [ "${MODE}" = "manifest" ]; then
     done
   fi
   while IFS= read -r local_p; do [ -n "${local_p}" ] && _spec+=("${local_p}"); done < <(_emit_role_excludes "${REPO}" "${ROLE}")
+  _spec+=("${_CORE_GRAPH_PROJECTION_EXCLUDES[@]}")   # todo destino: o grafo que as gera não viaja
   [ "${KIND}" = adoption ] && _spec+=("${_CORE_ONLY_ADOPTION_EXCLUDES[@]}")   # antes dos companheiros: eles derivam do que já saiu
   # o rc do corte de comandos É LIDO: `< <(…)` o engolia, e foi assim que o fail-open passou calado.
   _cmd_out="$(_emit_command_excludes "${REPO}" "${ROLE}")" || exit 3
