@@ -28134,7 +28134,7 @@ STUB
     o="$(cd "${cwd}" && PATH="${d}:${PATH}" STUB_N="${d}/n" STUB_MERGE_ARGS="${d}/merge-args" GH_STATE_BEFORE="OPEN|null" \
       GH_STATE_AFTER="MERGED|$(date -u +%Y-%m-%dT%H:%M:%SZ)" GH_MERGE_RC=0 GH_MERGE_OUT=merged GH_HEAD_REF=feat/x GH_WF_COUNT=5 \
       GH_PR_FILES="${CR_FILES:-docs/evolution/review/feat-x.md a.txt}" GH_RESIDUE="${CR_RESIDUE-${_cr_ok}}" ONION_MERGE_POLL_SECS=0 \
-      STUB_COMMENT="${d}/cr-comment" GH_COMMENT_RC="${CR_COMMENT_RC:-0}" \
+      STUB_COMMENT="${d}/cr-comment" GH_COMMENT_RC="${CR_COMMENT_RC:-0}" GH_PR_FILES_JSON="${CR_JSON:-}" \
       STUB_GHREPO_LOG="${d}/ghrepo-cr.log" env -u ONION_PR_MERGE_VERIFIED_TEST "${fcl}" -c "${CR_PREFIX:-} bash '${scr}' 999 $*; exit \$?" 2>&1)" || rc=$?
     _CR_OUT="${o}"   # (pv*) a saída do caso, para conferir o que a recusa NÃO imprime
     if { [ "${want}" = 0 ] && [ "${rc}" -eq 0 ] && [ -s "${d}/merge-args" ]; } \
@@ -28282,6 +28282,21 @@ GITF
       || record_pass "pr-merge-verified: (m1l-MUT, registro) e sem registro auditável nenhum: era o furo do B2"
   fi
   rm -rf "${d}/outro-clone"
+  # (ex) A EXCEÇÃO confirmada pelo maestro: o PR que afrouxa o I3, o segredo ou a dispensa de CI pede a palavra mesmo com
+  #      refutador isolado aprovando. O mutante que afrouxa o I3 (o veto de repo alheio) é barrado.
+  CR_FILES=".claude/hooks/lib/adopter-judge.py docs/evolution/review/feat-x.md" \
+    _crs "(ex1) PR que afrouxa o I3 (adopter-judge.py), com refutador APPROVED ⇒ recusa e pede a palavra" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
+  CR_FILES=".claude/hooks/pretooluse-env-guard.sh docs/evolution/review/feat-x.md" \
+    _crs "(ex2) PR na guarda de segredo, com refutador APPROVED ⇒ recusa e pede a palavra" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
+  local _jx='[{"filename":"ops/pr-merge-verified.sh","status":"modified","patch":"@@ -1 +1 @@\n-_DISPENSAVEIS=(onion-review-verdict)\n+_DISPENSAVEIS=(onion-review-verdict selftest)"},{"filename":"docs/evolution/review/feat-x.md","status":"added","patch":""}]'
+  CR_JSON="${_jx}" CR_FILES="ops/pr-merge-verified.sh docs/evolution/review/feat-x.md" \
+    _crs "(ex3) PR que amplia a dispensa de CI no merge verificado ⇒ recusa e pede a palavra" 1 "a dispensa de CI" "${fc}" "${_pi}"
+  local _jy='[{"filename":"ops/pr-merge-verified.sh","status":"modified","patch":"@@ -1 +1 @@\n-# comentário velho\n+# comentário novo"},{"filename":"docs/evolution/review/feat-x.md","status":"added","patch":""}]'
+  CR_JSON="${_jy}" CR_FILES="ops/pr-merge-verified.sh docs/evolution/review/feat-x.md" \
+    _crs "(ex4) PR que muda o merge verificado longe da dispensa ⇒ mergeia com o refutador (a catraca)" 0 "catraca julgada" "${fc}" "${_pi}"
+  CR_FILES=".claude/hooks/lib/adopter-judge.py docs/evolution/review/feat-x.md" \
+    _crm "(ex1-MUT) sem a exceção, o PR que afrouxa o I3 mergearia só com o refutador — a exceção é a causa" \
+    's/^  \[ -z "\${_w}" \] || die "o PR #/  true || die "o PR #/' "${_pi}" 0 "PR de GUARDA pela sessão" "${fc}"
   # MUTANTES: cada exigência a mais é a causa da sua recusa. O mutante que toca a catraca roda como o script de
   # origin/main (commitado e com a ref apontada só durante o caso), senão o teste de origin/main o recusaria antes
   _crmm() { # como o _crm, com o mutante promovido a origin/main durante o caso

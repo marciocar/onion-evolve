@@ -82,22 +82,55 @@ Tirar o rótulo marca o PR como revisado.
 
 O merge pela palavra (`--one-touch`) não deixa esse registro, porque o maestro já viu o pedido.
 
+### 3.1 A exceção confirmada pelo maestro
+
+O maestro, verbatim: «confirmo a exceção, siga em frente». Segue pedindo a palavra dele, **mesmo com o
+refutador isolado aprovando**, o PR que pode **afrouxar**:
+
+- o I3, que passou a «um dono por repo, com escritores orquestrados» (`D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129`):
+  o veto de repo alheio do adotante (`pretooluse-adopter-guard.sh`, `lib/adopter-judge.py`, `lib/adopter-scope.sh`) e o
+  juiz do MOAT, que tem o ramo alheio (`lib/moat-judge.py`);
+- as guardas de segredo e de `.env` (`pretooluse-env-guard.sh`, `pretooluse-deny-mirror.sh`);
+- a dispensa de CI: as linhas do `ops/pr-merge-verified.sh` que tratam `--dispensa`, `--ci-inoperante` e a lista
+  dos dispensáveis, lidas no patch do PR.
+
+Pelo arquivo não se distingue afrouxar de apertar, então a lista é conservadora: tocou, pede a palavra
+(`_word_only_hits` no merge verificado). Patch ilegível com o script no PR também pede (fail-closed).
+
+### 3.2 Sessões abrem sessões
+
+O maestro, verbatim: «reforço: incluindo elas podem criar e clonar novas sessões permanentes ou temporárias
+conforme a necessidade, cada uma é Persona é RESPONSÁVEL por cada Sessão.»
+
+- **Abrir:** qualquer sessão abre outra pelo abridor do core, `bash <core>/ops/session-open.sh <nome> --new`,
+  por caminho absoluto (o veto de repo alheio deixa passar o script em arquivo). Clonar é a mesma coisa num
+  clone ou numa worktree própria (`claude --worktree`), nunca no checkout de outra sessão.
+- **Responder:** a sessão que abre é a **dona** e declara a filha em
+  `~/.local/state/onion/baton/children.tsv`, uma linha por filha:
+  `<filha><TAB><dona><TAB>permanent|temporary<TAB><até AAAA-MM-DD ou -><TAB><ref>`. O pulso da batuta
+  (`baton-pulse.sh`) mostra a filha viva com a dona (`SESSION_CHILD`) e avisa a temporária viva com o prazo
+  vencido (`SESSION_TEMP_EXPIRED`), com a cura para a dona: `claude stop <id>` e a linha sai do arquivo.
+- **O teto:** segue o vigente, 10 sessões interativas e 5 agentes (`D_SESSION_CAP_10_PLUS_5_AGENTS_1119`), e a
+  filha conta nele. Quando o teto bate, decide o **core**, que segura a batuta do ecossistema: a dona pede, e o
+  core estaciona uma ociosa (`parked.tsv`) ou nega. O pulso só avisa (`SESSION_CAP`).
+- **A higiene** de sempre vale para a filha: tmux nomeado, worktree própria, nunca duas no mesmo checkout.
+
 ## 4. Mapa por sessão
 
 Estado em 2026-11-29, lido no `members.yaml` de origin/main e no `CLAUDE.md` de cada repo (só leitura).
 O merge de todas passa pelo script do core por caminho absoluto: o `pretooluse-merge-gate.sh`
 vendorizado veta o `gh pr merge` cru no adotante carimbado.
 
-| Sessão | O que faz sozinha hoje | O que sobra ao maestro | O que ela precisa mudar do lado dela |
-|---|---|---|---|
-| **core** | PR e merge do core, inclusive guarda e catraca (com esta mudança). Merge de repo da família pelo `--foreign-repo`. Deploy só nas formas `delega` | `--dispensa`, `--ci-inoperante`, `--maestro`; deploy, publicação de porta e relógio fora das formas `delega` | Nada além deste PR |
-| **vps-ops** | Merge do próprio repo e dos repos de serviço da mesma `owner_session` (D_SERVICE_REPOS_OWNER_VPS_OPS_1120) | Deploy, produção, firewall, segredo, publicação | **CLAUDE.md, regra 8:** hoje diz que o PR que toca o limite da sessão (`CLAUDE.md`, `.claude/hooks/`, `.claude/settings*.json`, `.claude/adopter-guard.tsv`, `.claude/rules/`) e o PR de update do Onion seguem do maestro. Pela decisão, passam a ser dela com refutador isolado e CI verde. A regra também diz que o merge em repo de serviço segue do maestro, o que o script já não exige |
-| **messaging** | Merge do próprio repo (`owner_session: onion-messaging`) | Deploy, segredo, publicação | Nenhuma trava contrária no `CLAUDE.md`. Recomendado: escrever a regra do PR de guarda (refutador isolado + registro), porque o script do core só a impõe na sessão do core |
-| **kg-ssot** | Merge do próprio repo (`owner_session: onion-kg-ssot`), já documentado no `CLAUDE.md` | A release (tag `kg-ssot-vX.Y.Z`) é publicação e segue com o veto local dela | Recomendado: a mesma regra do PR de guarda no `CLAUDE.md` |
-| **curadoria** | Merge do próprio repo (`owner_session: onion-curation`), já documentado no `CLAUDE.md` | Deploy, segredo, publicação | Recomendado: a mesma regra do PR de guarda no `CLAUDE.md` |
-| **ticket-ai** | Merge do próprio repo (`owner_session: ticket-ai`) | Deploy e produção, salvo o que o maestro autorizou à parte e nomeado | Recomendado: a mesma regra do PR de guarda no `CLAUDE.md` |
-| **slm** | Merge do próprio repo (`owner_session: onion-slm`) | Deploy, segredo, publicação | Recomendado: a mesma regra do PR de guarda no `CLAUDE.md` |
-| **brain-granaai** | **Nada pelo script do core.** O repo é de outro dono (empresa), e a regra 1 da catraca o recusa sempre. O membro também não tem `owner_session` | Todo merge no repo dele | **Decisão do maestro pendente.** A regra 1 foi pedida por ele em 2026-11-18 («evitar casos de merge na master da granaai»). Esta decisão não a revoga sozinha. Se ele quiser a autonomia ali, o caminho é um PR de guarda no core que diga como (a regra 1 e o `owner_session`), nunca um contorno |
+| Sessão | O que faz sozinha hoje | Pode abrir sessões | O que sobra ao maestro | O que ela precisa mudar do lado dela |
+|---|---|---|---|---|
+| **core** | PR e merge do core, inclusive guarda e catraca (com esta mudança). Merge de repo da família pelo `--foreign-repo`. Deploy só nas formas `delega` | Sim, pelo abridor do core, declarando a filha no `children.tsv` e contando no teto | `--dispensa`, `--ci-inoperante`, `--maestro`; deploy, publicação de porta e relógio fora das formas `delega` | Nada além deste PR |
+| **vps-ops** | Merge do próprio repo e dos repos de serviço da mesma `owner_session` (D_SERVICE_REPOS_OWNER_VPS_OPS_1120) | Sim, pelo abridor do core, declarando a filha no `children.tsv` e contando no teto | Deploy, produção, firewall, segredo, publicação | **CLAUDE.md, regra 8:** hoje diz que o PR que toca o limite da sessão (`CLAUDE.md`, `.claude/hooks/`, `.claude/settings*.json`, `.claude/adopter-guard.tsv`, `.claude/rules/`) e o PR de update do Onion seguem do maestro. Pela decisão, passam a ser dela com refutador isolado e CI verde. A regra também diz que o merge em repo de serviço segue do maestro, o que o script já não exige |
+| **messaging** | Merge do próprio repo (`owner_session: onion-messaging`) | Sim, pelo abridor do core, declarando a filha no `children.tsv` e contando no teto | Deploy, segredo, publicação | Nenhuma trava contrária no `CLAUDE.md`. Recomendado: escrever a regra do PR de guarda (refutador isolado + registro), porque o script do core só a impõe na sessão do core |
+| **kg-ssot** | Merge do próprio repo (`owner_session: onion-kg-ssot`), já documentado no `CLAUDE.md` | Sim, pelo abridor do core, declarando a filha no `children.tsv` e contando no teto | A release (tag `kg-ssot-vX.Y.Z`) é publicação e segue com o veto local dela | Recomendado: a mesma regra do PR de guarda no `CLAUDE.md` |
+| **curadoria** | Merge do próprio repo (`owner_session: onion-curation`), já documentado no `CLAUDE.md` | Sim, pelo abridor do core, declarando a filha no `children.tsv` e contando no teto | Deploy, segredo, publicação | Recomendado: a mesma regra do PR de guarda no `CLAUDE.md` |
+| **ticket-ai** | Merge do próprio repo (`owner_session: ticket-ai`) | Sim, pelo abridor do core, declarando a filha no `children.tsv` e contando no teto | Deploy e produção, salvo o que o maestro autorizou à parte e nomeado | Recomendado: a mesma regra do PR de guarda no `CLAUDE.md` |
+| **slm** | Merge do próprio repo (`owner_session: onion-slm`) | Sim, pelo abridor do core, declarando a filha no `children.tsv` e contando no teto | Deploy, segredo, publicação | Recomendado: a mesma regra do PR de guarda no `CLAUDE.md` |
+| **brain-granaai** | **Nada pelo script do core.** O repo é de outro dono (empresa), e a regra 1 da catraca o recusa sempre. O membro também não tem `owner_session` | Roda em outra conta do Claude: o abridor e o pulso desta conta não a enxergam (card de config-dirs pendente) | Todo merge no repo dele | **Decisão do maestro pendente.** A regra 1 foi pedida por ele em 2026-11-18 («evitar casos de merge na master da granaai»). Esta decisão não a revoga sozinha. Se ele quiser a autonomia ali, o caminho é um PR de guarda no core que diga como (a regra 1 e o `owner_session`), nunca um contorno |
 
 ## 5. Teto declarado
 
@@ -107,4 +140,7 @@ vendorizado veta o `gh pr merge` cru no adotante carimbado.
   resíduo. O que se impede é o merge por engano, sem refutador e sem rastro.
 - O registro mora no forge (comentário e rótulo). Se o repo for apagado, ele vai junto.
 - Nas outras sessões, o script do core não exige o resíduo no PR de guarda delas: a lista de guarda é do
-  core. A regra do lado delas é a linha «o que ela precisa mudar» do mapa.
+  core. A regra do lado delas é a linha «o que ela precisa mudar» do mapa. Enquanto o registro auditável
+  padrão não chega a elas, cada uma registra o merge de guarda num comentário no PR: «revisão do maestro
+  pendente».
+- O `children.tsv` é declarado pela dona: o pulso não descobre filha que ninguém declarou.
