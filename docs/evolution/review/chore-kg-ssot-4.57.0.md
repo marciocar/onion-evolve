@@ -2,14 +2,14 @@
 branch: chore/kg-ssot-4.57.0
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: 8f47f497433ccdce88a9a06bc6231869d3e5e692ddb0da89ead5e82747a5922b
+reviewed_diff_sha256: pendente
 reviewed_code_sha256: 67e54f4fff3adcf4b0b8395bef5bcc8418c7f2b10e6f3e36c230703796dbca7e
-findings_total: 9
-findings_real: 8
+findings_total: 11
+findings_real: 10
 findings_blocking: 0
-tokens: 336452
-duration_min: 13
-findings_fixed: 6
+tokens: 422956
+duration_min: 14
+findings_fixed: 7
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
@@ -54,6 +54,13 @@ ganha a regra nova para o escritor de grafo.
 9. **Cobertura perdida:** com o 6.0.4 no piso 3.12, nenhum caso exercita a libyaml seguindo onde o parser puro erra.
    Real, não bloqueia (os casos fundos seguem cobrindo o teto, e o armazém tem o próprio `_too_deep`). Declarado no
    comentário do caso como dívida.
+10. **O CI reprovou o mutante `profundidade-tab-inicial` da bancada** (achado do CI, run 46249090364): com o 6.0.4 no
+    runner, a libyaml também erra no texto antes do teto, e o mutante ficou equivalente COM libyaml. Real, bloqueava.
+    Curado em `.claude/validation/lint-selftest.sh`: a bancada mede a divergência no próprio texto (`tab_diverges`) e
+    só exige a mordida quando ela existe; erro da sonda falha fechado. 4ª passada isolada: APPROVED (sonda = 1 no
+    3.12 com 6.0.1 + libyaml, 0 no 3.15 sem libyaml).
+11. **A equivalência com libyaml presente é a mesma cobertura perdida do 9.** A linha de PASS imprime `libyaml=` para
+    ela aparecer. Dívida: achar um texto que ainda divirja na 6.0.4.
 
 ## Catraca
 O PR não toca nenhum caminho de `_guard_paths` do `ops/pr-merge-verified.sh` (derivado do `ops/moat-targets.tsv`):
