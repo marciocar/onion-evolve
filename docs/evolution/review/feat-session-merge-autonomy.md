@@ -3,10 +3,10 @@ branch: feat/session-merge-autonomy
 pr: pendente
 date: 2026-11-29
 reviewed_diff_sha256: pendente
-findings_total: 22
-findings_real: 22
-findings_blocking: 6
-findings_fixed: 20
+findings_total: 31
+findings_real: 31
+findings_blocking: 7
+findings_fixed: 26
 tokens: 580000
 duration_min: 25
 verdict: REJECTED_AND_FIXED
@@ -42,3 +42,12 @@ organização, amarrado ao repo no próprio valor.
 - `elenxo_isolado: true` é auto-atestado no resíduo; a defesa é o registro no PR para o maestro revisar depois.
 - O registro postado e o merge que o forge recusa deixam o comentário e o rótulo num PR aberto (menor da 1ª passada).
 - O `_row` do membro (kind, owner_session) ainda vem da origin/main local; o opt-in já exige a ponta do remoto antes.
+
+## Depois da 3ª passada: o pre-pr (revisor de código isolado)
+
+- Bloqueante curado: a exceção deixava de fora o hook do MOAT e a tabela de alvos, que vetam à sessão o `--maestro`
+  e a `--dispensa` (casos m1c2, m1c3 e o mutante).
+- Menores curados: o EPIPE do pipeline que abria a exceção em patch grande; o caso do patch omitido (ex3b); o ex3
+  redundante; a mensagem sem rede; a documentação. Declarados: o aviso permanente da filha (`SESSION_CHILD`) é
+  informativo, e «conta no teto» é a contagem de sempre; a recusa do opt-in «repo sem CI» acontece depois do registro.
+- Bancada: 628 verdes.

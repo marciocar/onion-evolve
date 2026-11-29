@@ -41,7 +41,7 @@ veto de force-push.
 
 | Grupo | Ponto | O que fazia | Depois desta decisão |
 |---|---|---|---|
-| Catraca de PR de guarda | `ops/pr-merge-verified.sh:788` (`_guard_pr_gate`) | PR que toca a catraca (members.yaml, o próprio script, `moat-targets.tsv`, o hook do MOAT, o juiz, o tokenizador, o settings) recusava «segue do maestro mesmo com resíduo isolado» | **Passa pela sessão** com as exigências da seção 3 |
+| Catraca de PR de guarda | `ops/pr-merge-verified.sh`, `_guard_pr_gate` (l.788 em origin/main antes da mudança) | PR que toca a catraca (members.yaml, o próprio script, `moat-targets.tsv`, o hook do MOAT, o juiz, o tokenizador, o settings) recusava «segue do maestro mesmo com resíduo isolado» | **Passa pela sessão** com as exigências da seção 3 |
 | Catraca de PR de guarda | `ops/pr-merge-verified.sh:789` | PR de guarda fora da catraca já passava com resíduo isolado (desde 2026-11-18) | Igual, e agora deixa registro |
 | Catraca de PR de guarda | `ops/pr-merge-verified.sh:776` | A palavra com número («pode rodar 1763») não basta em PR que muda a catraca | Igual (a palavra com número amarra um head que o maestro não viu). A sessão não precisa dela: o refutador basta |
 | Catraca de PR de guarda | `.claude/hooks/userprompt-one-touch-approval.sh` + `--one-touch` | A palavra destravava o PR de guarda | Igual. É aceita e deixa de ser exigida |
@@ -95,7 +95,11 @@ refutador isolado aprovando**, o PR que pode **afrouxar**:
   carregam (`lib/invocation-lines.sh`), a lista local do adotante (`.claude/adopter-guard.tsv`) e, no `members.yaml`, as
   linhas `local_path` e `merge_optin` (patch ilegível ou omitido também pede);
 - a dispensa de CI: o `ops/pr-merge-verified.sh` **inteiro**, porque ela mora nele e a busca por palavra não pegava
-  mudança de lógica sem a palavra.
+  mudança de lógica sem a palavra;
+- o que veta à sessão o `--maestro`, a `--dispensa` e o `--ci-inoperante`: o hook do MOAT
+  (`pretooluse-moat-gate.sh`) e a tabela de alvos (`ops/moat-targets.tsv`).
+
+Com isso, da catraca só o `members.yaml` (fora das linhas que ampliam) passa pela sessão com o refutador.
 
 Pelo arquivo não se distingue afrouxar de apertar, então a lista é conservadora: tocou, pede a palavra
 (`_word_only_hits` no merge verificado). Patch ilegível com o script no PR também pede (fail-closed).

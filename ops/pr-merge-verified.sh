@@ -509,11 +509,11 @@ _own_repo_gate() {
   if [ -z "${_corown}" ] || [ "${_t%%/*}" != "${_corown}" ]; then
     # (2ª passada do refutador, N1) o registro do opt-in vem da ponta da main lida no REMOTO, nunca da ref local, que a
     # sessão reescreve (`git fetch origin X:refs/remotes/origin/main`); sem a ponta, não há opt-in (fecha)
-    local _opt="" _tipm _mt _dflt
+    local _opt="" _tipm _mt _dflt _optwhy="que este repo não declara"
     if [ -z "${_priv}" ] && _tipm="$(_pmv_main_tip)" && [ -n "${_tipm}" ] \
        && _mt="$(git --no-replace-objects -C "${_PMV_DIR}" show "${_tipm}:docs/evolution/federation/members.yaml" 2>/dev/null)"; then
       _opt="$(_pmv_member_optin "${_t}" "${_mt}")"
-    fi
+    elif [ -z "${_priv}" ]; then _optwhy="que não li (a ponta da main não se leu no remoto: sem rede, ou o commit não está neste clone)"; fi
     # (N2) a branch do opt-in nunca é a padrão do repo (a de produção, com o nome que tiver), nem main/master/production/prod
     if [ -n "${_opt}" ]; then
       _dflt="$(gh api "repos/${_t}" --jq '.default_branch' 2>/dev/null)" || _dflt=""
@@ -522,7 +522,7 @@ _own_repo_gate() {
         || die "${_lbl}: o opt-in aponta a branch padrão do repo (${_dflt}), que é a produção: o merge pela sessão vale só na integração. Nada foi feito."
     fi
     case "$(tr '[:upper:]' '[:lower:]' <<< "${_opt}")" in
-      ""|main|master|production|prod) die "${_lbl} é de outro dono${_lown}, não da família Onion de ${_corown}: repo de cliente ou de empresa só o dono mergeia, nunca a sessão, nem com resíduo isolado e CI verde (D_SESSIONS_MERGE_OWN_PRS_INCL_GUARD_1118), salvo o opt-in de organização (merge_optin: <branch de integração> no members.yaml), que este repo não declara. Nada foi feito." ;;
+      ""|main|master|production|prod) die "${_lbl} é de outro dono${_lown}, não da família Onion de ${_corown}: repo de cliente ou de empresa só o dono mergeia, nunca a sessão, nem com resíduo isolado e CI verde (D_SESSIONS_MERGE_OWN_PRS_INCL_GUARD_1118), salvo o opt-in de organização (merge_optin: <branch>@<dono>/<repo> no members.yaml), ${_optwhy}. Nada foi feito." ;;
     esac
     _ORG_OPTIN="${_opt}"
     say "ℹ️  repo de organização com opt-in: o merge pela sessão vale só na base ${_ORG_OPTIN}, com CI verde e registro no PR"
@@ -872,8 +872,9 @@ _guard_pr_gate() {
 # da dispensa de CI (lidas no patch do PR; patch ilegível com o script no PR = pede a palavra, fail-closed)
 # (2ª passada do refutador, N3) mais: o settings que REGISTRA os hooks (desregistrar desliga o veto), o tokenizador que eles
 # carregam, a lista local do adotante, e o merge verificado INTEIRO (a dispensa de CI mora nele, e o grep por palavra não
-# pegava mudança de lógica sem a palavra). No members.yaml, só as linhas que ampliam (local_path, merge_optin).
-_WORD_ONLY_RE='^(\.claude/hooks/pretooluse-adopter-guard\.sh|\.claude/hooks/lib/adopter-(judge\.py|scope\.sh)|\.claude/hooks/lib/moat-judge\.py|\.claude/hooks/lib/invocation-lines\.sh|\.claude/hooks/pretooluse-env-guard\.sh|\.claude/hooks/pretooluse-deny-mirror\.sh|\.claude/settings(\.local)?\.json|\.claude/adopter-guard\.tsv|ops/pr-merge-verified\.sh)$'
+# pegava mudança de lógica sem a palavra), e o hook do MOAT com a tabela de alvos (revisão de código do pre-pr: são eles
+# que vetam à sessão o --maestro, a --dispensa e o --ci-inoperante). No members.yaml, só as linhas que ampliam.
+_WORD_ONLY_RE='^(\.claude/hooks/pretooluse-adopter-guard\.sh|\.claude/hooks/lib/adopter-(judge\.py|scope\.sh)|\.claude/hooks/lib/moat-judge\.py|\.claude/hooks/lib/invocation-lines\.sh|\.claude/hooks/pretooluse-env-guard\.sh|\.claude/hooks/pretooluse-deny-mirror\.sh|\.claude/settings(\.local)?\.json|\.claude/adopter-guard\.tsv|ops/pr-merge-verified\.sh|\.claude/hooks/pretooluse-moat-gate\.sh|ops/moat-targets\.tsv)$'
 _word_only_hits() {
   local _h _pt _slug="${_PMV_CORE_SLUG}"
   _h="$(LC_ALL=C grep -E "${_WORD_ONLY_RE}" <<< "${_PR_FILES}" | head -3 | tr '\n' ' ')"
@@ -881,7 +882,7 @@ _word_only_hits() {
     _pt="$(gh api "repos/${_slug}/pulls/${PR}/files?per_page=100" --paginate --jq '.[] | select(.filename == "docs/evolution/federation/members.yaml") | .patch // ""' 2>/dev/null)" || _pt=""
     if [ -z "$(tr -d '[:space:]' <<< "${_pt}")" ]; then
       _h="${_h}docs/evolution/federation/members.yaml (patch ilegível ou omitido: não sei se amplia o registro) "
-    elif LC_ALL=C grep -E '^[+-]' <<< "${_pt}" | LC_ALL=C grep -qE '^[+-][[:space:]]*(local_path|merge_optin):'; then
+    elif LC_ALL=C grep -qE '^[+-][[:space:]]*(local_path|merge_optin):' <<< "${_pt}"; then
       _h="${_h}docs/evolution/federation/members.yaml (local_path ou merge_optin) "
     fi
   fi
