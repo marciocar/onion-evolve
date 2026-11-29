@@ -657,8 +657,9 @@ def main():
             'profundidade-tab-inicial': 'a:\t1\nb: ' + '[' * 30000 + ']' * 30000 + '\n',
         }
         # O tab inicial levava ao fundo só pela libyaml do PyYAML 6.0.3; o parser puro recusa o tab na linha 1, antes de
-        # abrir coleção. Desde o PyYAML 6.0.4 (pino da kg-ssot 4.57.0) a libyaml também o recusa na linha 1: medido no
-        # piso 3.12 do CI do PR 1794 (2026-11-29), `parse.yaml-error` no contrato e nada gravado. Nos dois caminhos
+        # abrir coleção. Desde o PyYAML 6.0.4 (pino da kg-ssot 4.57.0) a libyaml também erra antes do teto: medido no
+        # piso 3.12 do CI do PR 1794 (2026-11-29), `parse.yaml-error` no contrato e nada gravado (a linha exata do erro
+        # na 6.0.4 não foi medida). Perda declarada: nenhum caso exercita mais a libyaml seguindo onde o puro erra. Nos dois caminhos
         # nenhum compõe o documento, e o caso prova isso: não grava e o processo segue vivo, com a recusa do teto ou o
         # REPROVADO de parse. O servidor herda o interpretador deste harness.
         for nm, txt in fundo.items():
