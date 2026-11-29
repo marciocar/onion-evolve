@@ -877,6 +877,12 @@ onion-vps-ops	specialization	operacao
 onion-vps-ops	specialization	vps	
 onion-vps-ops	tier	standalone	
 onion-vps-ops	trust-advises	onion-evolve	
+onion-vps-supabase	adopts	onion-evolve	
+onion-vps-supabase	mode	greenfield	
+onion-vps-supabase	pin	n/a	
+onion-vps-supabase	specialization	servico-vps	
+onion-vps-supabase	tier	standalone	
+onion-vps-supabase	trust-advises	onion-evolve	
 pain-price-specialist	related	product-agent	
 pain-price-specialist	related	research-agent	
 pmbok-specialist	related	/docs/build-compliance-docs	

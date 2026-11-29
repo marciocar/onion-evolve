@@ -2,7 +2,8 @@
 branch: chore/register-onion-svc-supabase
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 4a6f5a143e2201106705a613eb10a8c0a0d0df8750c39777181f9436b371b259
+reviewed_code_sha256: 01b9c487ad8aed82b50e07d8a2d83ab0c8f60b33641035b5748cbe276f277392
 findings_total: 0
 findings_real: 0
 findings_blocking: 0
