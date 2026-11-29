@@ -1,0 +1,44 @@
+---
+branch: feat/session-merge-autonomy
+pr: pendente
+date: 2026-11-29
+reviewed_diff_sha256: pendente
+findings_total: 22
+findings_real: 22
+findings_blocking: 6
+findings_fixed: 20
+tokens: 580000
+duration_min: 25
+verdict: REJECTED_AND_FIXED
+elenxo: true
+elenxo_isolado: true
+reviewer: "refutador isolado (agente general-purpose novo, opus, só leitura, sem o contexto da conversa), 3 passadas sobre o diff contra origin/main, com reprodução em sandbox na 1ª"
+nota: "3 passadas: B1 (a ref origin/main local reescrevível) e B2 (outro clone pulava o gate) na 1ª; N1 (opt-in lido da ref local), N2 (a sessão se concedia o opt-in) e N3 (a exceção não cobria settings, tokenizador e o merge verificado) na 2ª; R1 (o opt-in mudava de repo trocando o remote) na 3ª. Todos curados, com caso e mutante; a cura do R1 é coberta pela bancada (op7 e o mutante), sem 4ª passada. Bancada pr_merge_verified e baton_pulse: 626 verdes."
+---
+
+# Passada adversarial: `feat/session-merge-autonomy`
+
+## O que muda
+
+A autonomia de merge das sessões (card SAC-574), decisões do maestro de 2026-11-29: o PR de guarda, inclusive a
+catraca, mergeado pela sessão com refutador isolado, CI verde e registro no PR; a exceção (afrouxar o I3, o segredo
+ou a dispensa de CI segue com a palavra); sessões que abrem sessões (`children.tsv`); e o opt-in de repo de
+organização, amarrado ao repo no próprio valor.
+
+## As 3 passadas
+
+| # | Bloqueante | Cura |
+|---|---|---|
+| 1 | B1: a conferência byte a byte lia a origin/main local | ponta da main por ls-remote na URL constante |
+| 1 | B2: rodar o script de outro clone do core pulava o gate | recusa quando a sessão é a do core e o script é de outro checkout |
+| 2 | N1: o opt-in lia o registro da ref local | o registro do opt-in vem da ponta do remoto |
+| 2 | N2: a sessão se concedia o opt-in; lista de produção fixa | a linha merge_optin/local_path pede a palavra; a branch padrão do repo recusa |
+| 2 | N3: a exceção não cobria settings, tokenizador, adopter-guard.tsv e a lógica da dispensa | entram na lista; o merge verificado inteiro pede a palavra; patch vazio pede |
+| 3 | R1: trocar o remote: de um membro com opt-in mudava o repo do opt-in | `merge_optin: <branch>@<dono>/<repo>`, o repo amarrado no valor |
+
+## Limites declarados
+
+- A conferência do script é feita pelo próprio script: uma cópia editada apaga a linha (camada de conformidade).
+- `elenxo_isolado: true` é auto-atestado no resíduo; a defesa é o registro no PR para o maestro revisar depois.
+- O registro postado e o merge que o forge recusa deixam o comentário e o rótulo num PR aberto (menor da 1ª passada).
+- O `_row` do membro (kind, owner_session) ainda vem da origin/main local; o opt-in já exige a ponta do remoto antes.

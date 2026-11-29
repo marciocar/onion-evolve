@@ -103,7 +103,7 @@ Pelo arquivo não se distingue afrouxar de apertar, então a lista é conservado
 ### 3.1b O opt-in de repo de organização
 
 Insumo do hub, dentro da decisão de cada sessão fazer o próprio merge. O repo de **outro dono** (uma
-organização) entra quando o membro declara `merge_optin: <branch de integração>` no `members.yaml`. O registro
+organização) entra quando o membro declara `merge_optin: <branch de integração>@<dono>/<repo>` no `members.yaml`: o repo vai no próprio valor, e trocar o `remote:` do membro não leva o opt-in para outro repo. O registro
 é PR de guarda e pede o refutador isolado. A branch não pode ser `main`, `master`, `production` nem `prod`. A
 partir daí:
 
@@ -151,7 +151,7 @@ vendorizado veta o `gh pr merge` cru no adotante carimbado.
 | **curadoria** | Merge do próprio repo (`owner_session: onion-curation`), já documentado no `CLAUDE.md` | Sim, pelo abridor do core, declarando a filha no `children.tsv` e contando no teto | Deploy, segredo, publicação | Recomendado: a mesma regra do PR de guarda no `CLAUDE.md` |
 | **ticket-ai** | Merge do próprio repo (`owner_session: ticket-ai`) | Sim, pelo abridor do core, declarando a filha no `children.tsv` e contando no teto | Deploy e produção, salvo o que o maestro autorizou à parte e nomeado | Recomendado: a mesma regra do PR de guarda no `CLAUDE.md` |
 | **slm** | Merge do próprio repo (`owner_session: onion-slm`) | Sim, pelo abridor do core, declarando a filha no `children.tsv` e contando no teto | Deploy, segredo, publicação | Recomendado: a mesma regra do PR de guarda no `CLAUDE.md` |
-| **brain-granaai** | Hoje nada pelo script do core: o repo é de outro dono (empresa), e a regra 1 da catraca o recusa. Com este PR, entra pelo **opt-in de organização**: `merge_optin: <branch de integração>` no `members.yaml`, e o merge vale só nessa base, com CI verde do próprio repo e registro no PR | Roda em outra conta do Claude: o abridor e o pulso desta conta não a enxergam (card de config-dirs pendente) | Merge na produção e no hotfix; CI fora do ar (é dispensa) | Pedir ao core o PR de registro (é guarda: refutador isolado) com `owner_session` e `merge_optin: develop`; selar o opt-in no grafo do hub |
+| **brain-granaai** | Hoje nada pelo script do core: o repo é de outro dono (empresa), e a regra 1 da catraca o recusa. Com este PR, entra pelo **opt-in de organização**: `merge_optin: <branch>@<dono>/<repo>` no `members.yaml`, e o merge vale só nessa base, com CI verde do próprio repo e registro no PR | Roda em outra conta do Claude: o abridor e o pulso desta conta não a enxergam (card de config-dirs pendente) | Merge na produção e no hotfix; CI fora do ar (é dispensa) | Pedir ao core o PR de registro (é guarda: refutador isolado) com `owner_session` e `merge_optin: develop@<dono>/<repo>`; selar o opt-in no grafo do hub |
 
 ## 5. Teto declarado
 
