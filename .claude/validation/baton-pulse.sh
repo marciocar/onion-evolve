@@ -77,6 +77,13 @@
 #                    fuso BATON_TZ (padrão America/Sao_Paulo). Doutrina: baton-doctrine.md, cláusula 11.
 #   OFERTA           informação, nunca despacho: card, dono e sessão. No --quiet a batida NÃO cala enquanto houver
 #                    IDLE_WITH_BACKLOG ou vaga com trabalho pronto (SAC-508).
+#   DESPACHAR        (SAC-584, 2026-11-29) a oferta vira LINHA DE AÇÃO EXIGIDA quando, ao mesmo tempo, há vaga livre (a
+#                    sessão ociosa dona do card, ou vaga de agente medida > 0 desta sessão), o load de 1 min está abaixo do
+#                    RESUME da régua do lease (ONION_LOAD_RESUME, senão ops/load-lease.conf, senão 12) e o card é pronto do
+#                    dono. Medido na noite de 29/11: com vaga livre, carga abaixo de 3 e backlog cheio, o core ficou 5 h
+#                    ocioso, porque a oferta saía no meio do relatório. A linha «DESPACHAR: <card> …» sai ANTES de tudo, em
+#                    todo formato (no --tsv, `dispatch`), e a batida não cala enquanto ela existir. Carga não medida = sem
+#                    DESPACHAR e lacuna dita. Segue nível 0: o pulso mede e exige; quem despacha é a sessão.
 #   --record (SAC-509, desligado por padrão): acrescenta a <estado>/pulses.tsv uma linha por sessão medida:
 #                    epoch · sha · sessão · classe · min ociosa · tamanho da fila · oferta feita · aceita. «aceita» sai `-`:
 #                    o pulso não sabe se a sessão pegou o card; quem fecha é a batida seguinte, cruzando as linhas.
@@ -317,6 +324,14 @@ _ll="$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)/ops/load-lease.sh
 if [ -f "${_ll}" ]; then
   bash "${_ll}" check >/dev/null 2>&1; case "$?" in 0) LOAD_LINE="${LOAD_LINE} · lease livre" ;; 3) LOAD_LINE="${LOAD_LINE} · lease OCUPADO (load ≥ HIGH)" ;; *) LOAD_LINE="${LOAD_LINE} · lease não mediu" ;; esac
 else LOAD_LINE="${LOAD_LINE} · lease ausente neste papel"; fi
+# o número da carga e o RESUME da régua, para o DESPACHAR (SAC-584). BATON_LOADAVG troca a fonte (bancada).
+LOAD1="$(LC_ALL=C awk 'NR==1 { print $1 }' "${BATON_LOADAVG:-/proc/loadavg}" 2>/dev/null)"
+case "${LOAD1}" in ''|*[!0-9.]*) LOAD1="" ;; esac
+RESUME_RULE="${ONION_LOAD_RESUME:-}"
+if [ -z "${RESUME_RULE}" ] && [ -r "${_ll%.sh}.conf" ]; then
+  RESUME_RULE="$(LC_ALL=C awk -F= '$0 !~ /^[[:space:]]*#/ && $1 == "ONION_LOAD_RESUME" { sub(/^[^=]*=/, ""); gsub(/[[:space:]]/, ""); print; exit }' "${_ll%.sh}.conf")"
+fi
+case "${RESUME_RULE}" in ''|*[!0-9.]*) RESUME_RULE="12" ;; esac
 
 # ── backlog do task manager (fase 2, SAC-507): no máximo UMA leitura por batida, com cache curto ──
 # O tm.sh resolve o provider e lê a chave do .env como DADO (tm.sh, «Segredo»): este script nunca abre o .env.
@@ -353,14 +368,14 @@ else
   fi
 fi
 
-OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 
 PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${REPO}" "${FMT}" "${QUIET}" "${SINCE}" "${LAST}" "${IDLE}" "${PEERS}" "${PEERS_SRC}" \
   "${FAMILY}" "${SKIP}" "${SELF}" "${HERE}" "${DC_FILE}" "${DC_RC}" "${LOAD_LINE}" "${OVR}" "${STALL}" "${MAXI}" \
-  "${TMPD}/cfg.tsv" "${CFG_SRC}" "${SESSION_CAP_DECISION}" "${BL_FILE}" "${BL_SRC}" "${AGENT_CAP_DEFAULT}" "${RECORD}" "${BL_ERR}" <<'PY'
+  "${TMPD}/cfg.tsv" "${CFG_SRC}" "${SESSION_CAP_DECISION}" "${BL_FILE}" "${BL_SRC}" "${AGENT_CAP_DEFAULT}" "${RECORD}" "${BL_ERR}" "${LOAD1}" "${RESUME_RULE}" <<'PY'
 import sys, os, re, json, glob, time, hashlib, subprocess, datetime
 (repo, fmt, quiet, since, last_sha, idle_min, peers_file, peers_src, family, skip, self_sid, here, dc_file, dc_rc,
- load_line, ovr, stall_min, max_inter, cfg_file, cfg_src, cap_decision, bl_file, bl_src, agent_cap, record, bl_err) = sys.argv[1:27]
+ load_line, ovr, stall_min, max_inter, cfg_file, cfg_src, cap_decision, bl_file, bl_src, agent_cap, record, bl_err, load1, resume_rule) = sys.argv[1:29]
 stall_s = int(stall_min) * 60
 quiet = quiet == '1'; idle_s = int(idle_min) * 60
 self_sid = self_sid or os.environ.get('CLAUDE_CODE_SESSION_ID', '')
@@ -1164,12 +1179,76 @@ if not self_sid: slots_note = 'vagas de agente NÃO MEDIDAS: sem --self (nem CLA
 elif not agents_measured: slots_note = 'vagas de agente NÃO MEDIDAS: transcripts de subagente ilegíveis'
 else:
     busy_ag = sum(1 for a in AG if a['sid'] == self_sid and a['cls'] in ('AGENT_RUNNING',))
-    slots = max(0, int(agent_cap) - busy_ag)
-    slots_note = f'vagas de agente desta sessão: {slots} de {agent_cap} ({busy_ag} ocupada(s) por AGENT_RUNNING; teto AGENT_CAP_DEFAULT)'
-    if slots > 0 and self_s is not None and self_s['cls'] not in ('IDLE_WITH_BACKLOG', 'PARKED', 'PARK_UNMEASURED', 'UNREACHABLE'):
+    # COLEGAS DE TIME (SAC-584, medido em 29/11): o Agent com nome roda como PROCESSO próprio, num painel, e não deixa
+    # transcript em subagents/. O pulso dizia «5 de 5 livres» com 3 colegas rodando, e o DESPACHAR mandaria abrir acima
+    # do teto. Conta cada processo vivo com `--agent-id <nome>@session-<prefixo do sid>` em <proc> (BATON_PROC), por nome
+    # distinto. <proc> ilegível = colegas NÃO MEDIDOS: as vagas viram lacuna (nunca «5 livres» por falta de leitura).
+    mates, mates_ok = set(), os.path.isdir(proc_root)
+    if mates_ok:
+        for _pd in glob.glob(os.path.join(glob.escape(proc_root), '[0-9]*')):
+            try: _argv = open(os.path.join(_pd, 'cmdline'), 'rb').read().split(b'\0')
+            except OSError: continue
+            for _i, _a in enumerate(_argv[:-1]):
+                if _a == b'--agent-id':
+                    _m = re.fullmatch(r'([A-Za-z0-9][A-Za-z0-9_-]{0,63})@session-([A-Za-z0-9_-]{4,128})', _argv[_i + 1].decode('utf-8', 'replace'))
+                    if _m and self_sid.startswith(_m.group(2)): mates.add(_m.group(1))
+    if not mates_ok:
+        slots_note = f'vagas de agente NÃO MEDIDAS: colegas de time não lidos ({proc_root} ilegível)'
+    else:
+        slots = max(0, int(agent_cap) - busy_ag - len(mates))
+        slots_note = (f'vagas de agente desta sessão: {slots} de {agent_cap} ({busy_ag} ocupada(s) por AGENT_RUNNING, {len(mates)} por colega(s) de time vivo(s)'
+                      + (f': {", ".join(sorted(mates))}' if mates else '') + '; teto AGENT_CAP_DEFAULT)')
+    if slots is not None and slots > 0 and self_s is not None and self_s['cls'] not in ('IDLE_WITH_BACKLOG', 'PARKED', 'PARK_UNMEASURED', 'UNREACHABLE'):
         for cid, title in [c for c in self_s.get('backlog', []) if c[0] not in offered_cards][:slots]:
             offered_cards.add(cid); OFFERS.append((stag(self_s), '/'.join(self_s['labels']), cid, title, 'vaga de agente', self_sid, ADV.get(cid, '')))
 if slots_note.startswith('vagas de agente NÃO'): gaps.append(slots_note)
+# ── DESPACHAR (SAC-584): oferta + vaga livre + carga abaixo do RESUME = linha de ação exigida ──────────────
+# SÓ da sessão que roda o pulso (--self): é ela quem despacha, e o hook de fim de turno cobra dela. A oferta para uma
+# sessão vizinha ociosa segue oferta (repassar à dona é a escada de escalada, card filho); exigir que ESTA sessão abra
+# agente para o card de outra duplicaria o despacho em toda sessão que roda o pulso (achado do refutador isolado, 29/11).
+# A vaga livre é a da via da oferta: IDLE_WITH_BACKLOG/IDLE_WITH_QUEUE = a própria sessão ociosa é a vaga; «vaga de
+# agente» = slots > 0. Sessão em DRENAGEM para reinício (marcador .draining) não recebe despacho novo. Carga não medida
+# não despacha e vira lacuna.
+DISPATCH = []
+try: _l1 = float(load1) if load1 else None
+except ValueError: _l1 = None
+_res = float(resume_rule)
+_mine = [o for o in OFFERS if self_sid and o[5] == self_sid]
+_draining = bool(self_sid) and ('draining', self_sid) in RS
+if _mine and _draining:
+    warns.append('DESPACHAR suspenso: esta sessão está em drenagem para reinício (sem despacho novo); as ofertas seguem só como oferta')
+elif _l1 is None:
+    if _mine: gaps.append('DESPACHAR NÃO MEDIDO: load de 1 min ilegível; as ofertas seguem só como oferta')
+elif _l1 < _res:
+    for o in _mine:
+        if o[4] in ('IDLE_WITH_BACKLOG', 'IDLE_WITH_QUEUE') or (o[4] == 'vaga de agente' and (slots or 0) > 0):
+            DISPATCH.append(o)
+dispatch_note = (f'carga {load1} < RESUME {resume_rule}' if _l1 is not None and _l1 < _res else
+                 (f'carga {load1} ≥ RESUME {resume_rule}: sem despacho' if _l1 is not None else 'carga não medida'))
+def dline(o): return (f'DESPACHAR: {o[2]} «{o[3]}» · dono {o[1]} · sessão {o[0]} · via {o[4]} · {dispatch_note}'
+                      + (f' · adiantável (prevista {o[6]})' if o[6] else ''))
+# ── CARIMBO DO ÚLTIMO PULSO (SAC-584 (c), 2026-11-29): o hook de fim de turno (.claude/hooks/stop-baton-dispatch-guard.sh)
+# lê o que o pulso desta sessão exigiu. Medido na noite de 29/11: o /loop rodava e a sessão não fazia nada. Uma linha
+# `pulse <epoch real> <sha>` e uma `dispatch <card>` por DESPACHAR, em <estado>/last-pulse-<sessão>.tsv (0600, escrita
+# atômica). Sem sessão (--self nem CLAUDE_CODE_SESSION_ID) não há de quem carimbar: lacuna dita. O carimbo sem
+# DESPACHAR também se grava: a batida nova apaga a exigência da velha.
+def stamp_pulse(sha_v):
+    if not self_sid:   # sem DESPACHAR não há exigência a carimbar; com ele, a falta é dita
+        if DISPATCH: gaps.append('carimbo do pulso NÃO gravado: sem --self (nem CLAUDE_CODE_SESSION_ID), o hook de fim de turno não lê o DESPACHAR')
+        return
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', self_sid): gaps.append('carimbo do pulso NÃO gravado: id de sessão fora do formato'); return
+    sp = os.path.join(state_dir, f'last-pulse-{self_sid}.tsv'); tmp = f'{sp}.tmp.{os.getpid()}'
+    try:
+        os.makedirs(state_dir, exist_ok=True)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.fchmod(fd, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+            fh.write(f'pulse\t{int(time.time())}\t{sha_v}\n')
+            for o in DISPATCH: fh.write(f'dispatch\t{o[2]}\t{str(o[3]).replace(chr(9), " ").replace(chr(10), " ")}\n')
+        os.replace(tmp, sp)
+    except OSError as e:
+        gaps.append(f'carimbo do pulso NÃO gravado ({tilde(sp)}): {e}')
+        try: os.unlink(tmp)
+        except OSError: pass
 backlog_orphan = sorted(l for l in BACKLOG if not any(l in [str(x).lower() for x in s.get('labels', [])] for s in S.values()))
 
 # ── trava do ciclo (SAC-577, peça A = SAC-589): o veredito do cycle-classify.sh por worktree; aviso, nunca bloqueio ──
@@ -1222,13 +1301,14 @@ state = {'s': sorted((s['sid'], s['cls'], len(s['queue'])) for s in S.values()),
          'ag': sorted((a['sid'], a['aid'], a['cls']) for a in AG if a['cls'] in AG_ALERT), 'ag_n': [acnt[c] for c in AG_ALERT],
          'pc': sorted((p['id'], p['cls'], p['owner']) for p in PIECES), 'rs': sorted(RS),
          'hy': sorted((h[0], h[1]['sid'] if h[1] else '', h[1]['name'] if h[1] else '') for h in HY),
-         'of': sorted((o[0], o[2], o[4], o[6]) for o in OFFERS),
+         'of': sorted((o[0], o[2], o[4], o[6]) for o in OFFERS), 'dp': sorted((o[0], o[2]) for o in DISPATCH),
          'cyc': sorted((c[0], c[1], c[2]) for c in CYC), 'cyc_m': cyc_measured}
 sha = hashlib.sha256(json.dumps(state, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+stamp_pulse(sha)   # depois do sha: a lacuna do carimbo sai na saída, mas não muda o sha (não cala nem acorda a batida sozinha)
 # «sem mudança» só quando o sha BATE (achado do refutador, 2026-11-12): com só --since, uma sessão que caiu ou um PR que
 # ficou vermelho sem evento datado passava calado. Sem --last-sha não há base, e a batida fala.
 # oferta pendente NÃO deixa a batida calar (SAC-508): sessão ociosa com card pronto é exatamente o que o /loop quer ver
-changed = (not last_sha) or last_sha != sha or bool(events) or bool(OFFERS)
+changed = (not last_sha) or last_sha != sha or bool(events) or bool(OFFERS)   # DESPACHAR ⊆ OFFERS: a oferta já acorda
 
 # ── --record (SAC-509, desligado por padrão): uma linha por sessão medida em <estado>/pulses.tsv ─────────
 if record == '1':
@@ -1253,6 +1333,7 @@ if record == '1':
 def tsvc(x): return str(x).replace('\t', ' ').replace('\n', ' ')
 if fmt == '--tsv':
     print('kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail')
+    for o in DISPATCH: print('\t'.join(tsvc(x) for x in ('dispatch', o[2], o[4], o[0], '', '', o[1], dline(o))))
     for s in sess_sorted:
         print('\t'.join(tsvc(x) for x in ('session', s['sid'], s['cls'], os.path.basename(s['cwd']), '' if s['idle_for'] is None else mins(s['idle_for']),
               len(s['queue']), '+'.join(s['src']), f'{s["name"]} · {s["note"]} · rótulo {"/".join(s["labels"]) or "—"}' + (f' · batuta-de-projeto: {"sim" if s["grant"][1] else "não"} ({s["grant"][0]}, por {s["grant"][2]})' if s.get('grant') else '') + f' · fila: {"; ".join(s["queue"]) or "—"}' + f' · backlog: {"; ".join(c for c, _ in s.get("backlog", [])) or "—"}')))
@@ -1283,6 +1364,9 @@ if fmt == '--tsv':
 
 head = f'baton-pulse · {iso(now)} · sha {sha}'
 cls_line = (' · '.join(f'{c} {cnt[c]}' for c in CLASSES)) if sessions_measured else 'sessões NÃO MEDIDAS (nenhuma fonte legível): não é zero'
+# DESPACHAR vem ANTES de tudo, em todo formato: no --quiet e no relatório a 1ª linha é a ação exigida (SAC-584)
+if fmt != '--tsv':
+    for o in DISPATCH: print(dline(o))
 ag_line = ('subagentes: ' + ' · '.join(f'{c} {acnt[c]}' for c in AORD)) if agents_measured else 'subagentes NÃO MEDIDOS'
 if quiet and not changed:
     unm = ' · '.join(x for x, ok in (('⚠️ PRs NÃO medidos', prs_measured), ('⚠️ sinais NÃO medidos', signals_measured),
