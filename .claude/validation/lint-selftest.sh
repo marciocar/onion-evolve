@@ -51978,8 +51978,11 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _agc "(gr1d) nem o arquivo das concessões do dono → VETO"                  2 "${A}" Write '@CORE@/.claude/owner-grants.tsv'
   printf 'grant\t%s\t%s\tfeat-wt\t%s\n' "${r}" "${wt}" "${_ontem}" > "${_gf}"
   _agc "(gr2) concessão VENCIDA → VETO"                                      2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
-  printf 'grant\t%s\t%s\tfeat-wt\t%s\n' "${r}" "${core}" "${_amanha}" > "${_gf}"
-  _agc "(gr3) concessão do checkout principal do dono (condição 3) → VETO"   2 "${A}" Bash 'git -C @CORE@ commit -m x'
+  # o checkout principal numa branch concedível (dono-x), para só a condição 3 barrar (main e master já se recusam)
+  git -C "${core}" checkout -q -b dono-x 2>/dev/null
+  printf 'grant\t%s\t%s\tdono-x\t%s\n' "${r}" "${core}" "${_amanha}" > "${_gf}"
+  _agc "(gr3) concessão do checkout principal do dono (condição 3) → VETO"   2 "${A}" Bash 'git -C @CORE@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -m x'
+  git -C "${core}" checkout -q main 2>/dev/null
   printf 'grant\t%s\t%s\tfeat-wt\t%s\n' "${outro}" "${wt}" "${_amanha}" > "${_gf}"
   _agc "(gr4) concessão a OUTRO escritor → VETO"                             2 "${A}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   printf 'grant\t%s\t%s\tfeat-wt\tamanha\n' "${r}" "${wt}" > "${_gf}"
@@ -52022,8 +52025,10 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   }
   _agm "(gr2-MUT) sem o teste do prazo, a concessão vencida valeria — o prazo é a causa" \
     's/\[\[ ! "\$today" > "\$e" \]\] \&\& //' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_ontem}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+  git -C "${core}" checkout -q dono-x 2>/dev/null
   _agm "(gr3-MUT) sem excluir o checkout principal, o dono teria o próprio checkout escrito — a condição 3 é a causa" \
-    's/ \&\& \[ "\$t" != "\$r" \] \&\& \[ -n "\$main" \] \&\& \[ "\$t" != "\$main" \] || continue/ || continue/; s/^      case "\$gd" in "\${rc}\/worktrees\/"?\*) : ;; \*) continue ;; esac$/      :/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${core}" "${_amanha}")" 'git -C @CORE@ commit -m x'
+    's/ \&\& \[ "\$t" != "\$r" \] \&\& \[ -n "\$main" \] \&\& \[ "\$t" != "\$main" \] || continue/ || continue/; s/^      case "\$gd" in "\${rc}\/worktrees\/"?\*) : ;; \*) continue ;; esac$/      :/' "$(printf 'grant\t%s\t%s\tdono-x\t%s' "${r}" "${core}" "${_amanha}")" 'git -C @CORE@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -m x'
+  git -C "${core}" checkout -q main 2>/dev/null
   _agj() { # <rótulo> <sed no adopter-judge.py> <linha da concessão> <comando> ; o mutante tem de PASSAR (rc 0)
     local hm="${sb}/hooks-mutj" got; rm -rf "${hm}"; cp -r "${hd}" "${hm}"
     sed -i "$2" "${hm}/lib/adopter-judge.py"
