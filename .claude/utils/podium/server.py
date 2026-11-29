@@ -33,6 +33,7 @@ import wake as wakemod
 import esteira as esteiramod
 import helpers as helpersmod
 import caderno as cadernomod
+import ledger as ledgermod
 import procmem
 import quick as quickmod
 import state as st
@@ -162,6 +163,7 @@ class App:
         self.mestra_token = load_or_create_token(self.state_dir, name=MESTRA_TOKEN_NAME)
         self.mestra = mestramod.Mestra(self.state_dir)
         self.caderno = cadernomod.Caderno(self.state_dir)
+        self.ledger = ledgermod.Ledger(self.state_dir)
         self.mestra_role = prepare_mestra(self.state_dir, self.repo, self.caderno.role_section())
         self.waker = wakemod.Waker()
         self.esteira = esteiramod.Esteira(self.state_dir, esteiramod.Gh(self.repo))
@@ -427,6 +429,7 @@ class App:
         if ev:
             b = self.esteira.view() or {}
             self.mestra.log("podio", "esteira", None, ok=b.get("status") != "halted", detail=ev, title="Esteira")
+            self.ledger.add("esteira", event=ev, status=b.get("status"))
             self._publish({"type": "esteira", "esteira": b, "delegation": self.esteira.view_delegation(),
                            "advisory": self.esteira.advisory()})
             self.tell_mestra(f"[Pódio · esteira] {ev}." + (" A esteira PAROU: leve ao maestro o diagnóstico e a sua "
@@ -464,6 +467,8 @@ class App:
         stale = [e["sid"] for e in self.mestra.escalations()
                  if (cards.get(e["sid"]) or {}).get("state") not in wakemod.WAITING]
         for sid in stale:
+            self.ledger.add("decision", sid=sid, title=(cards.get(sid) or {}).get("title"), chosen=None, agreed=None,
+                            chosen_text="", how="fora do Pódio (terminal, ou a sessão seguiu)")
             self.mestra.resolve(sid)
         if stale:
             self.publish_mestra()
@@ -640,6 +645,10 @@ def make_handler(app: App):
                 return self._sse()
             if path == "/api/mestra":
                 return self._json(HTTPStatus.OK, app.mestra_view())
+            if path == "/api/livro":
+                day = (parse_qs(urlsplit(self.path).query).get("dia") or [None])[0]
+                start, end = ledgermod.day_bounds(day)
+                return self._json(HTTPStatus.OK, {"summary": app.ledger.summary(day), "events": app.ledger.read(start, end)})
             if path == "/api/caderno":
                 return self._json(HTTPStatus.OK, {"caderno": app.caderno.view()})
             if path == "/api/esteira":

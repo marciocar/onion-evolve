@@ -14,6 +14,7 @@ from http import HTTPStatus
 
 import commands as cmdmod
 import mestra as mestramod
+import ledger as ledgermod
 import state as st
 from runner import RunnerError
 
@@ -491,6 +492,18 @@ def _ask_of(app, sid: str | None) -> str:
     return str(((c.get("last_answer") or {}).get("text")) or "")
 
 
+def _chosen_text(card: dict, body: dict) -> str:
+    """O que o maestro escolheu, em texto: o texto enviado, ou o rótulo da opção da pergunta aberta."""
+    if body.get("text"):
+        return str(body["text"])
+    qs = (((card.get("pending") or {}).get("tool_input") or {}).get("questions")) or []
+    opt = body.get("option")
+    if qs and isinstance(opt, int):
+        opts = qs[0].get("options") or []
+        return str((opts[opt] if 0 <= opt < len(opts) else {}).get("label") or "")
+    return ""
+
+
 def _title_of(app, sid: str | None) -> str:
     c = (app.get_card(sid) if sid and hasattr(app, "get_card") else None) or {}
     return str(c.get("title") or "")
@@ -520,12 +533,24 @@ def dispatch(app, path: str, body: dict, actor: str = "maestro"):
     if actor == "mestra":
         if action == "touch":
             raise RunnerError("'touch' é da página do maestro.")
+        ledger = getattr(app, "ledger", None)
         try:
             body = mestra.check(action, sid, body, _ask_of(app, sid))
         except mestramod.Refused as e:
             mestra.log("mestra", action, sid, ok=False, detail=str(e), title=_title_of(app, sid))
+            if ledger:
+                ledger.add("refused", sid=sid, title=_title_of(app, sid), action=action, reason=str(e))
             raise RunnerError(str(e)) from None
+        card = (app.get_card(sid) if sid and hasattr(app, "get_card") else None) or {}
         status, out = fn(app, sid, body)
+        if ledger and action in ("reply", "answer"):
+            ledger.add("routine", sid=sid, title=card.get("title"), wait_kind=(card.get("wait_kind") or {}).get("label"),
+                       text=str(body.get("text") or body.get("option") or body.get("answers") or "")[:300],
+                       waited_s=round(time.time() - (card.get("state_since") or time.time())))
+        if ledger and action == "escalate":
+            ledger.add("escalation", sid=sid, title=card.get("title"), wait_kind=(card.get("wait_kind") or {}).get("label"),
+                       summary=str(body.get("summary") or "")[:600], options=body.get("options") or [],
+                       recommend=out.get("recommend") if isinstance(out, dict) else None, why=str(body.get("why") or "")[:400])
         detail = str(body.get("text") or body.get("summary") or body.get("option") or body.get("name") or "")
         if action in ("reply", "answer"):
             mestra.sent(sid, detail)
@@ -535,7 +560,19 @@ def dispatch(app, path: str, body: dict, actor: str = "maestro"):
         return status, out
     if action in ("escalate", "report"):
         raise RunnerError("Escalar e deixar nota no cartão são da Mestra.")
+    esc = next((e for e in mestra.escalations() if e["sid"] == sid), None) if sid else None
+    card = (app.get_card(sid) if sid and hasattr(app, "get_card") else None) or {}
     status, out = fn(app, sid, body)
+    ledger = getattr(app, "ledger", None)
+    if ledger and sid and card.get("slot") == "mestra" and action == "reply":
+        ledger.add("correction", text=str(body.get("text") or "")[:1500])  # o maestro falou direto com a Mestra
+    if ledger and esc and action in ("reply", "answer"):
+        chosen = _chosen_text(card, body)
+        idx = ledgermod.match_option(esc.get("options") or [], chosen)
+        ledger.add("decision", sid=sid, title=card.get("title"), wait_kind=(card.get("wait_kind") or {}).get("label"),
+                   recommend=esc.get("recommend"), chosen=idx, chosen_text=chosen[:300],
+                   agreed=(idx == esc.get("recommend")) if idx is not None and esc.get("recommend") is not None else None,
+                   response_s=round(time.time() - esc["ts"]))
     if action == "ask_mestra":  # o maestro passou a sessão à Mestra: sem janela "sua vez", escalada segue aberta
         mestra.log(actor, "ask_mestra", sid, ok=True, detail=str(body.get("mode")), title=_title_of(app, sid))
         if hasattr(app, "publish_mestra"):

@@ -159,6 +159,27 @@ class MestraRulesTest(unittest.TestCase):
             actions.dispatch(self.app, f"/api/sessions/{SID}/askmestra", {"mode": mode}, "maestro")
             self.assertEqual(self.app.mestra.view_sessions()[SID]["ask"]["mode"], mode)
 
+    def test_ledger_records_escalation_decision_routine_and_correction(self):
+        import ledger as lg
+        self.app.ledger = lg.Ledger(Path(self.tmp.name))
+        self.app.card = {"title": "Liquidações", "wait_kind": {"label": "Decisão"}, "last_answer": {"text": "Q?"}}
+        self.as_mestra("escalate", {"summary": "Onde vai o PR?", "options": ["GranaAi (o padrão)", "Upstream"], "recommend": 0, "why": "w"})
+        self.as_maestro("reply", {"text": "Upstream"})  # discordou
+        self.as_mestra("escalate", {"summary": "Segue?", "options": ["Pode seguir", "Segura"], "recommend": 1})
+        self.as_maestro("reply", {"text": "pode seguir"})  # rotina perdida, e discordou
+        s = self.app.mestra._sess(SID); s["touched"] = None
+        self.as_mestra("reply", {"text": "pode seguir"})
+        m = st.new_session("mmmm3333-2222-3333-4444-555566667777"); m.update(state=st.WAITING_REPLY, slot="mestra", readonly=False)
+        self.app.store.put_session(m)
+        self.app.card = {"title": "Mestra", "slot": "mestra"}
+        actions.dispatch(self.app, "/api/sessions/mmmm3333-2222-3333-4444-555566667777/reply", {"text": "PRs sobem um por vez"}, "maestro")
+        sm = self.app.ledger.summary()
+        self.assertEqual((sm["escalations"], sm["decisions"], sm["routine"]), (2, 2, 1))
+        self.assertEqual((sm["agreement"]["agreed"], sm["agreement"]["judged"]), (0, 2))
+        self.assertEqual([x["chosen"] for x in sm["missed_routine"]], ["pode seguir"])
+        self.assertEqual([c["text"] for c in sm["corrections"]], ["PRs sobem um por vez"])
+        self.assertEqual(lg.match_option(["Azul (o padrão)", "Verde"], "Azul"), 0)
+
     def test_escalation_is_resolved_when_maestro_acts(self):
         status, esc = self.as_mestra("escalate", {"summary": "Onde vai o PR?", "options": ["GranaAi", "Upstream"],
                                                   "recommend": 0, "why": "vale já"})

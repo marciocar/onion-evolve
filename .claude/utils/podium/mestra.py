@@ -149,7 +149,8 @@ class Mestra:
             s = self._sess(sid)
             if s.get("blocked"):
                 raise Refused(f"Esta sessão está com o maestro ({s['blocked'].get('reason')}). Ela volta para você quando ele responder.")
-            if s.get("touched") and now - s["touched"] < HANDS_OFF_S:
+            # "sua vez" segura só o que mexe na sessão; escalar ao maestro e deixar nota no cartão falam com ele
+            if s.get("touched") and now - s["touched"] < HANDS_OFF_S and action not in ("escalate", "report"):
                 mins = int((HANDS_OFF_S - (now - s["touched"])) // 60) + 1
                 raise Refused(f"O maestro mexeu nesta sessão agora há pouco. Deixe com ele por mais {mins} min.")
         if action in ("reply", "answer"):

@@ -223,6 +223,28 @@ def fmt_esteira(b: dict | None) -> str:
     return "\n".join(out)
 
 
+def fmt_livro(s: dict, events: list[dict]) -> str:
+    ag = s.get("agreement") or {}
+    out = [f"Livro de decisões de {s.get('day')}",
+           f"- Escaladas: {s.get('escalations', 0)}; decididas pelo maestro: {s.get('decisions', 0)}",
+           f"- Sua recomendação bateu com a escolha dele: {ag.get('agreed', 0)} de {ag.get('judged', 0)}"
+           + "".join(f"\n    · {k}: {v['agreed']} de {v['judged']}" for k, v in (ag.get("by_kind") or {}).items()),
+           f"- Rotina resolvida sozinha: {s.get('routine', 0)}; recusas do servidor: {s.get('refused', 0)} (laços: {s.get('blocked', 0)})",
+           f"- Esteira: {s['esteira']['merged']} mergeados, {s['esteira']['halted']} paradas" if s.get("esteira") else "",
+           f"- Tempo de resposta do maestro (mediana): {round(s['median_response_s'] / 60, 1)} min" if s.get("median_response_s") else ""]
+    if s.get("missed_routine"):
+        out.append("\nRotina perdida (escaladas que o maestro respondeu com um simples 'pode seguir'):")
+        out += [f"- {m.get('title')}: \"{m.get('chosen')}\"" for m in s["missed_routine"]]
+    disagree = [e for e in events if e.get("kind") == "decision" and e.get("agreed") is False]
+    if disagree:
+        out.append("\nO maestro escolheu diferente da sua recomendação:")
+        out += [f"- {e.get('title')}: você recomendou a opção {e['recommend'] + 1}, ele escolheu \"{e.get('chosen_text')}\"" for e in disagree]
+    if s.get("corrections"):
+        out.append("\nO que o maestro te disse direto (correções, ordens, regras novas):")
+        out += [f"- {time.strftime('%H:%M', time.localtime(c['ts']))}: {_clip(c.get('text'), 400)}" for c in s["corrections"]]
+    return "\n".join(x for x in out if x)
+
+
 def fmt_log(rows: list[dict]) -> str:
     if not rows:
         return "Nada registrado ainda."
@@ -284,6 +306,8 @@ def run(argv: list[str], repo: Path) -> int:
     tp = sub.add_parser("esteira", help="lote de merge: propose <PR>[:<sessão>] …, status, approve, cancel")
     tp.add_argument("acao", choices=("propose", "status", "approve", "cancel"))
     tp.add_argument("prs", nargs="*", help="na ordem: 2137 2149 (a gêmea da develop é achada pelo commit) ou 2137:liquidacoes")
+    bp = sub.add_parser("livro", help="o livro de decisões do dia (base do fechamento e das lições)")
+    bp.add_argument("--dia", help="AAAA-MM-DD (padrão: hoje)")
     cp = sub.add_parser("caderno", help="as lições do caderno (aprovadas, propostas, aposentadas)")
     cp.add_argument("--todas", action="store_true")
     lip = sub.add_parser("licao", help="propõe uma lição ao maestro (ele aprova na tela inicial)")
@@ -321,6 +345,9 @@ def run(argv: list[str], repo: Path) -> int:
                       else "O maestro aprova na tela inicial do Pódio.")
             else:
                 print(fmt_esteira(c.call("POST", f"/api/esteira/{a.acao}", {})))
+        elif a.cmd == "livro":
+            r = c.call("GET", "/api/livro" + (f"?dia={a.dia}" if a.dia else ""))
+            print(fmt_livro(r.get("summary") or {}, r.get("events") or []))
         elif a.cmd == "caderno":
             items = c.call("GET", "/api/caderno").get("caderno", [])
             st = {"approved": "APROVADA", "proposed": "proposta", "retired": "aposentada", "discarded": "descartada"}
