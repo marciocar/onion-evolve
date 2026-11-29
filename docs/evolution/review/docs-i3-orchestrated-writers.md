@@ -1,0 +1,51 @@
+---
+branch: docs/i3-orchestrated-writers
+pr: pendente
+date: 2026-11-29
+reviewed_diff_sha256: pendente
+reviewed_code_sha256: pendente
+findings_total: 9
+findings_real: 9
+findings_blocking: 2
+findings_fixed: 7
+tokens: 224708
+duration_min: 3
+verdict: REJECTED_AND_FIXED
+elenxo: true
+elenxo_isolado: true
+reviewer: "refutador isolado (agente general-purpose novo, opus, só leitura, sem o contexto da conversa), sobre o diff inteiro contra origin/main, com as guardas citadas conferidas contra o código"
+nota: "2 bloqueantes curados: links relativos das doutrinas com um nível a menos e o IN_I3 do grafo ainda afirmando a regra velha (recarimbado com label e narrative). Menores curados: narrativa do nó D alinhada à KB sobre o MOAT, teto do MOAT no §7 da KB, glossário e comandos irmãos. Ficam para o PR das guardas: as mensagens dos hooks moat-gate, adopter-guard e house-code-gloss. ADRs datados não mudam."
+---
+
+# Passada adversarial: `docs/i3-orchestrated-writers`
+
+## O que muda
+
+A superação do I3 (o invariante de um escritor por repo) para «um dono por repo, com escritores
+orquestrados», decisão do maestro de 2026-11-29 (card SAC-575):
+
+- o selo `D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129` no grafo de colaboração, ligado ao `IN_I3` e com ele
+  recarimbado;
+- a KB `one-owner-orchestrated-writers.md`, ligada do índice, com as cinco condições, a exceção
+  confirmada pelo maestro, a regra do grafo no nível 1 e a medição das guardas;
+- as doutrinas, KBs, comandos e o glossário que afirmavam a regra velha.
+
+As guardas não mudam aqui: elas ficam para o PR seguinte, com a concessão do dono.
+
+## Achados e curas
+
+| # | Achado | Gravidade | Cura |
+|---|---|---|---|
+| 1 | Links `../../../docs/...` a partir de `.claude/commands/common/prompts/` caíam em `.claude/docs/` | bloqueante | `../../../../` |
+| 2 | `IN_I3` ainda dizia «um escritor por recurso; sem commit cross-repo» | bloqueante | label e narrative novos, apontando a decisão |
+| 3 | A narrativa do nó D dizia que o MOAT barra hoje; a KB dizia que não muda | menor | narrativa alinhada: o MOAT só barra o push na main, com força ou que apaga |
+| 4 | Teto não declarado: o MOAT do core não cobra as condições 2 a 5 | menor | declarado no §7 |
+| 5 | Comandos e glossário irmãos ainda diziam «um escritor por repo» | menor | glossário, co-deliver, co-relay, co-announce, co-evolve, publish, kg-inbox, a skill de publicação e o README do transporte |
+| 6 | Mensagens dos hooks com a regra velha | menor | adiado ao PR das guardas, que toca esses hooks |
+| 7 | ADRs e KBs datados citam a regra velha | menor | aceito: são datados |
+| 8 | Nenhum nome de cliente nem hex privado | — | conferido |
+| 9 | `IN_I3` com o carimbo velho depois do label novo (2ª passada) | menor | `verified_at` 2026-11-29, `verified_against` e `locator` novos |
+
+## Re-revisão
+
+O mesmo refutador, sobre as curas: **APPROVED**, 0 bloqueantes; o menor 9 foi curado depois.
