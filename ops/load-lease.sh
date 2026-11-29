@@ -310,16 +310,16 @@ _ll_ticket_put() {  # $1 = dir · grava queue.<pid> com a classe
 _ll_ticket_drop() { [ -n "${LL_TICKET}" ] && rm -f "${LL_TICKET}" 2>/dev/null; LL_TICKET=""; return 0; }
 # _ll_ticket_live <arquivo> → rc 0 = o dono vive (conta na fila) · rc 1 = morto/reusado/velho (e o bilhete é apagado)
 _ll_ticket_live() {
-  local f="$1" rec pid st0 ns0 nsme cur t teto
+  local f="$1" rec pid st0 ns0 nsme cur t wait_max
   rec="$(cat "${f}" 2>/dev/null)" || return 1
   pid="$(LC_ALL=C sed -n 's/.* pid \([0-9][0-9]*\) .*/\1/p' <<< "${rec}")"
   st0="$(LC_ALL=C sed -n 's/.* início \([0-9][0-9]*\) .*/\1/p' <<< "${rec}")"
   ns0="$(LC_ALL=C sed -n 's/.* pidns \([0-9][0-9]*\) .*/\1/p' <<< "${rec}")"
-  teto="$(LC_ALL=C sed -n 's/.* teto \([0-9][0-9]*\) .*/\1/p' <<< "${rec}")"
+  wait_max="$(LC_ALL=C sed -n 's/.* teto \([0-9][0-9]*\) .*/\1/p' <<< "${rec}")"
   t="$(stat -c %Y "${f}" 2>/dev/null)" || return 1
   # mais velho que o PRÓPRIO teto de espera do dono (gravado no bilhete; sem ele, ONION_LOAD_ORPHAN_MAX): quem esperava já
   # desistiu ou morreu sem limpar (TERM, OOM, outro namespace de PID). Sai da fila (achado do refutador isolado, 29/11)
-  if [ $(( $(date -u +%s) - t )) -ge $(( ${teto:-${LL_ORPHAN_MAX}} + 60 )) ]; then rm -f "${f}" 2>/dev/null; return 1; fi
+  if [ $(( $(date -u +%s) - t )) -ge $(( ${wait_max:-${LL_ORPHAN_MAX}} + 60 )) ]; then rm -f "${f}" 2>/dev/null; return 1; fi
   [ -n "${pid}" ] || { rm -f "${f}" 2>/dev/null; return 1; }
   [ -d "$(_ll_proc)" ] || return 0
   nsme="$(_ll_pidns)"
