@@ -138,11 +138,6 @@ onion_adopter_grants() {
       case "$gd" in "${rc}/worktrees/"?*) : ;; *) continue ;; esac
       cur="$(git -c core.fsmonitor=false -C "$t" symbolic-ref -q --short HEAD 2>/dev/null)"
       [ "$cur" = "$b" ] || continue
-      # (5ª passada do refutador) o diretório de hooks EFETIVO da worktree não pode cair dentro dela: com um
-      # core.hooksPath relativo (o core usa `.githooks`), o commit liberado rodaria o hook que o escritor escreveu ali,
-      # e o reference-transaction roda em todo update de ref, sem --no-verify. O dono concede com hooksPath absoluto.
-      hp="$(git -c core.fsmonitor=false -C "$t" rev-parse --path-format=absolute --git-path hooks 2>/dev/null | xargs -r realpath -m -- 2>/dev/null)"
-      case "$hp" in ""|"$t"|"$t"/*) continue ;; esac
       printf '%s\t%s\n' "$t" "$b"
     done < "$g"
   done <<< "$repos"

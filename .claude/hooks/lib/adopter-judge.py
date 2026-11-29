@@ -60,6 +60,7 @@ _ADV_GRANT_GIT_OPTS = {
     "apply": {"--index", "--cached", "-3", "--3way", "-R", "--reverse", "-v", "--check", "--stat"},
 }
 _ADV_GRANT_STASH_OK = {"push", "pop", "apply", "list", "show"}
+_ADV_GRANT_SAFE_C = {"core.hooksPath=/dev/null", "core.fsmonitor=false"}
 # (4ª passada do refutador) com concessão viva o ambiente e a config do git chegam por fora do git: `export GIT_…`,
 # `declare -x`, `source <arquivo>`, `HOME=<wt>` com um .gitconfig lá, `XDG_CONFIG_HOME=…`. O comando inteiro é lido
 # (ONION_ADOPTER_CMD) e, com git na worktree concedida, qualquer uma dessas formas recusa. E a config GLOBAL do git e o
@@ -318,14 +319,21 @@ def _adv_git(words, env, detail):
         # (3ª passada do refutador) a config injetada roda código no repositório do dono: `-c core.hooksPath`,
         # `-c core.fsmonitor`, `GIT_CONFIG_*`, `GIT_EXEC_PATH`, `GIT_SSH_COMMAND`. Na worktree concedida, a única opção
         # global é `-C <caminho>`, e nenhuma variável GIT_* vale no comando
-        k, glob = 1, ""
+        # (6ª passada) todo git que dispara hook roda código da árvore que o escritor controla (o trampolim do Onion faz
+        # `exec` do hook da worktree; o reference-transaction roda em todo update de ref, sem --no-verify). Na worktree
+        # concedida os hooks e o fsmonitor vão DESLIGADOS no próprio comando, e essas são as únicas globais além de -C.
+        k, glob, safe = 1, "", set()
         while k < i:
             if gw[k] == "-C" and k + 1 < i:
                 k += 2; continue
-            glob = gw[k]; break
+            if gw[k] == "-c" and k + 1 < i and gw[k + 1] in _ADV_GRANT_SAFE_C:
+                safe.add(gw[k + 1]); k += 2; continue
+            glob = gw[k] if gw[k] != "-c" else "-c " + (gw[k + 1] if k + 1 < i else ""); break
+        if not glob and safe != _ADV_GRANT_SAFE_C:
+            glob = "(falta %s)" % " ".join("-c " + x for x in sorted(_ADV_GRANT_SAFE_C - safe))
         genv = sorted(x for x in env if str(x).startswith("GIT_") or str(x) in ("HOME", "BASH_ENV", "ENV", "ZDOTDIR")
                       or str(x).startswith("XDG_"))
-        why = ("a opção global %s não é da concessão (só -C)" % glob.split("=", 1)[0]) if glob else \
+        why = ("a opção global %s não é da concessão (a forma é git -C <wt> -c core.hooksPath=/dev/null -c core.fsmonitor=false <sub>)" % glob) if glob else \
               ("a variável %s não é da concessão" % genv[0]) if genv else \
               ("o comando mexe no ambiente (export, declare, source, env ou atribuição a GIT_*, HOME, XDG_*)"
                if _ADV_ENV_RE.search(_ADV_CMD) else "") or \
