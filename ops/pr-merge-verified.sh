@@ -296,6 +296,13 @@ if [ "${ONION_PR_MERGE_VERIFIED_TEST:-0}" = 1 ]; then
     _SESSION_CWD=""; _CORE_SESSION=0
   elif [ -n "${_SESSION_CWD}" ]; then printf '  %s\n' "ℹ️  ONION_PR_MERGE_VERIFIED_TEST ignorada: é modo de bancada, e esta sessão não é a do core (D_SESSIONS_MERGE_OWN_PRS_INCL_GUARD_1118)"; fi
 fi
+# (refutador isolado de 2026-11-29, B2) a sessão cujo checkout tem o origin do core É a sessão do core, de onde quer
+# que o script venha. Rodado de OUTRO checkout (um `git clone` em /tmp), o _CORE_SESSION saía 0 e o gate de guarda,
+# o resíduo e o registro auditável eram pulados. No core, o merge roda o script do checkout da própria sessão.
+if [ -n "${_SESSION_CWD}" ] && [ "${_CORE_SESSION}" != 1 ] \
+   && [ "$(_slug_norm "$(git -C "${_SESSION_CWD}" remote get-url origin 2>/dev/null)")" = "$(_slug_norm "${_PMV_CORE_CONST}")" ]; then
+  die "esta sessão é a do core (o origin de ${_SESSION_CWD} é ${_PMV_CORE_CONST}), e o script veio de outro checkout (${_PMV_DIR}): na sessão do core, o merge roda o ops/pr-merge-verified.sh do checkout dela. Nada foi feito."
+fi
 _PMV_MEMBERS_SRC="$(awk '
   /^[[:space:]]*-[[:space:]]+id:/ { if (src && rem != "") { print rem; exit } src = 0; rem = "" }
   /^[[:space:]]+kind:[[:space:]]*source([[:space:]#]|$)/ { src = 1 }
@@ -800,7 +807,7 @@ _guard_pr_gate() {
   # «sem achados»; (c) o registro auditável no PR, adiante, antes do merge. A palavra do maestro segue aceita, não exigida.
   local _cat; _cat="$(_ratchet_hits <<< "${_PR_FILES}" | head -3 | tr '\n' ' ')"
   [ -z "${_cat}" ] || _ratchet_self_is_main \
-    || die "o PR #${PR} toca a própria catraca (${_cat% }): pela sessão, quem julga é o ops/pr-merge-verified.sh de origin/main, byte a byte, e este (${_RSM_MINE:0:12}) difere (${_RSM_MAIN:0:12}). Rode do checkout do core em origin/main. Nada foi feito."
+    || die "o PR #${PR} toca a própria catraca (${_cat% }): pela sessão, quem julga é o ops/pr-merge-verified.sh da ponta da main do remoto, byte a byte, e este (${_RSM_MINE:0:12}) não confere (${_RSM_MAIN:-ausente na ponta}). Rode do checkout do core na main atual (git pull). Nada foi feito."
   _isolated_residue_ok "${_PMV_CORE_SLUG}" "o PR #${PR} toca GUARDA (${_g% }): a sessão o mergeia só com o resíduo da branch declarando refutador independente (D_SESSION_AUTONOMY_GUARD_MERGE_1129); sem ele, o merge é do maestro (! bash ops/pr-merge-verified.sh ${PR} --maestro)"
   if [ -n "${_cat}" ]; then
     case " ${_RATCHET_OK_VERDICTS} " in
@@ -811,10 +818,27 @@ _guard_pr_gate() {
   _AG_REC=1; _AG_GUARD="${_g% }"; _AG_RATCHET="${_cat% }"
   say "✓ PR de GUARDA pela sessão: resíduo ${_IR_REL} com refutador independente (elenxo_isolado: true), verdict ${_IR_V}, diff ${_IR_H:0:12}$([ -n "${_cat}" ] && printf ', catraca julgada pelo script de origin/main') (D_SESSION_AUTONOMY_GUARD_MERGE_1129)"
 }
-# o script que roda é o de origin/main no MESMO caminho, byte a byte (o mesmo teste do _delegated_foreign_gate)
+# o script que roda é o da PONTA DA MAIN DO REMOTO no MESMO caminho, byte a byte. (refutador isolado de 2026-11-29, B1) a
+# ref origin/main local é da sessão (`git fetch origin feat/x:refs/remotes/origin/main` a avança sem force): a ponta se
+# mede como o moat-judge.py mede a dele, por `git ls-remote` na URL constante, com a config do git isolada (sem
+# insteadOf, sem GIT_*, só https), e o objeto tem de existir aqui. Sem rede, ou sem o objeto, recusa (fail-closed).
+# TETO: é o próprio script que confere; uma cópia editada apaga esta função. O que a conferência impede é o script
+# da branch do PR julgar a si mesmo por engano, não um agente que reescreve o script de propósito.
+_pmv_main_tip() {
+  local _l _v; local -a _u=()
+  for _v in $(compgen -e); do case "${_v}" in GIT_*) _u+=(-u "${_v}") ;; esac; done
+  _l="$(cd / && env "${_u[@]}" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+        git -c protocol.allow=never -c protocol.https.allow=always ls-remote "https://github.com/${_PMV_CORE_CONST}" refs/heads/main 2>/dev/null | head -1)"
+  [[ "${_l}" =~ ^([0-9a-f]{40})[[:space:]]+refs/heads/main$ ]] && printf '%s' "${BASH_REMATCH[1]}"
+}
 _ratchet_self_is_main() {
-  _RSM_MINE="$(git -C "${_PMV_DIR}" hash-object -- "${_PMV_SELF}" 2>/dev/null)"
-  _RSM_MAIN="$(git -C "${_PMV_DIR}" rev-parse -q --verify "origin/main:${_PMV_SELF#"${_PMV_DIR}"/}" 2>/dev/null)"
+  local _tip
+  _RSM_MINE="$(git --no-replace-objects -C "${_PMV_DIR}" hash-object -- "${_PMV_SELF}" 2>/dev/null)"
+  _tip="$(_pmv_main_tip)"
+  [ -n "${_tip}" ] || { _RSM_MAIN="a ponta da main não se leu no remoto"; return 1; }
+  git --no-replace-objects -C "${_PMV_DIR}" cat-file -e "${_tip}^{commit}" 2>/dev/null \
+    || { _RSM_MAIN="o commit ${_tip:0:12} da ponta da main não está neste clone (git fetch)"; return 1; }
+  _RSM_MAIN="$(git --no-replace-objects -C "${_PMV_DIR}" rev-parse -q --verify "${_tip}:${_PMV_SELF#"${_PMV_DIR}"/}" 2>/dev/null)"
   [ -n "${_RSM_MINE}" ] && [ "${_RSM_MINE}" = "${_RSM_MAIN}" ]
 }
 # ══ REGISTRO AUDITÁVEL DO MERGE DE GUARDA PELA SESSÃO (D_SESSION_AUTONOMY_GUARD_MERGE_1129, 2026-11-29) ══════════════

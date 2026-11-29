@@ -27898,6 +27898,13 @@ STUB
   # o PATH fixo da sessão do core (5ª passada) desligado nas cópias de bancada, cujo gh é o falso do PATH; o rf23 o prova
   sed -i 's/^\[ "\${_CORE_SESSION}" = 1 \] && _pmv_fix_path$/: bancada-path/' "${fc}/ops/pr-merge-verified.sh" "${fc}/ops/pmv-intacto.sh"
   grep -q '^: bancada-path$' "${fc}/ops/pmv-intacto.sh" || record_fail "pr-merge-verified: (costura do PATH)" "a âncora do PATH fixo sumiu"
+  # (2026-11-29, B1) a ponta da main se mede no remoto pela URL constante; no sandbox, sem rede, ela é a origin/main dele
+  local _cst
+  for _cst in "${fc}/ops/pr-merge-verified.sh" "${fc}/ops/pmv-intacto.sh"; do
+    awk '/^_pmv_main_tip\(\) \{$/ { print "_pmv_main_tip() { git -C \"${_PMV_DIR}\" rev-parse -q --verify refs/remotes/origin/main; }  # costura de bancada"; skip = 1; next }
+         skip && /^}$/ { skip = 0; next } !skip' "${_cst}" > "${_cst}.t" && mv "${_cst}.t" "${_cst}"
+    grep -q '# costura de bancada$' "${_cst}" || record_fail "pr-merge-verified: (costura da ponta da main)" "a âncora do _pmv_main_tip sumiu"
+  done
   cmp -s "${sut}" "${fc}/ops/pr-merge-verified.sh" && record_fail "pr-merge-verified: (fr-costura)" "a âncora da guarda de ambiente sumiu: a bancada rodaria o gh real"
   git -C "${fc}" add -A; git -C "${fc}" -c user.email=t@t -c user.name=t commit -qm base
   git -C "${fc}" update-ref refs/remotes/origin/main HEAD; git -C "${fc}" remote add origin "${d}/sem-remoto.git"
@@ -28234,9 +28241,47 @@ STUB
     _crs "(m1h) guarda fora da catraca com NO_FINDINGS ⇒ mergeia (a exigência a mais é só da catraca)" 0 "PR de GUARDA pela sessão" "${fc}" "${_pi}"
   CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" CR_COMMENT_RC=1 \
     _crs "(m1i) o registro no PR falha ⇒ recusa sem merge (o registro é precondição)" 1 "não consegui REGISTRAR" "${fc}" "${_pi}"
-  { cat "${_pi}"; printf '\n# cópia editada na árvore\n'; } > "${fc}/ops/pmv-edit.sh"
+  # o MESMO caminho com bytes diferentes: a cópia commitada na main e editada depois na árvore
+  local _om_e; _om_e="$(git -C "${fc}" rev-parse refs/remotes/origin/main)"
+  cp "${_pi}" "${fc}/ops/pmv-edit.sh"; git -C "${fc}" add ops/pmv-edit.sh
+  git -C "${fc}" -c user.email=t@t -c user.name=t commit -qm pmv-edit; git -C "${fc}" update-ref refs/remotes/origin/main HEAD
+  printf '\n# cópia editada na árvore\n' >> "${fc}/ops/pmv-edit.sh"
   CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \
-    _crs "(m1j) catraca julgada por uma cópia editada (≠ origin/main) ⇒ recusa sem merge" 1 "byte a byte" "${fc}" "${fc}/ops/pmv-edit.sh"
+    _crs "(m1j) catraca julgada pelo mesmo caminho com bytes ≠ da ponta da main ⇒ recusa sem merge" 1 "byte a byte" "${fc}" "${fc}/ops/pmv-edit.sh"
+  git -C "${fc}" update-ref refs/remotes/origin/main "${_om_e}"
+  # (m1k) a ponta da main REAL (sem costura) vem do ls-remote na URL constante, com a config do git isolada: um git
+  # falso responde a ponta certa só nessa forma; a ref local adulterada responde outra
+  mkdir -p "${d}/m1k"
+  cat > "${d}/m1k/git" <<'GITF'
+#!/usr/bin/env bash
+a=" $* "
+if [[ "$a" == *" ls-remote https://github.com/marciocar/onion-evolve refs/heads/main "* ]] && [[ "$a" == *" protocol.allow=never "* ]] \
+   && [ "${GIT_CONFIG_GLOBAL:-}" = /dev/null ] && [ -z "${GIT_DIR:-}" ]; then
+  printf '%s\trefs/heads/main\n' 1111111111111111111111111111111111111111; exit 0
+fi
+printf '2222222222222222222222222222222222222222\n'
+GITF
+  chmod +x "${d}/m1k/git"
+  local _mt; _mt="$(awk '/^_pmv_main_tip\(\) \{$/{f=1} f{print} f&&/^}$/{exit}' "${sut}")"
+  o="$(GIT_DIR=/x PATH="${d}/m1k:${PATH}" bash -c "_PMV_CORE_CONST=marciocar/onion-evolve; ${_mt}"$'\n_pmv_main_tip' 2>&1)"
+  [ "${o}" = 1111111111111111111111111111111111111111 ] && record_pass "pr-merge-verified: (m1k) a ponta da main vem do ls-remote na URL constante, com GIT_* fora e a config isolada" \
+    || record_fail "pr-merge-verified: (m1k)" "veio '${o}'"
+  o="$(GIT_DIR=/x PATH="${d}/m1k:${PATH}" bash -c "_PMV_CORE_CONST=marciocar/onion-evolve; _PMV_DIR=/x; _pmv_main_tip() { git -C \"\${_PMV_DIR}\" rev-parse -q --verify refs/remotes/origin/main; }"$'\n_pmv_main_tip' 2>&1)"
+  [ "${o}" != 1111111111111111111111111111111111111111 ] && record_pass "pr-merge-verified: (m1k-MUT) lendo a ref local, a ponta seria a que a sessão escreveu ('${o:0:12}') — o ls-remote é a causa" \
+    || record_fail "pr-merge-verified: (m1k-MUT)" "o mutante também leu o remoto"
+  # (m1l, B2) a sessão do core (cwd com origin = a constante) rodando o script de OUTRO checkout ⇒ recusa
+  rm -rf "${d}/outro-clone"; git clone -q "${fc}" "${d}/outro-clone" 2>/dev/null
+  CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \
+    _crs "(m1l) sessão do core rodando o script de outro clone ⇒ recusa antes de qualquer efeito" 1 "veio de outro checkout" "${fc}" "${d}/outro-clone/ops/pmv-intacto.sh"
+  sed 's/^  die "esta sessão é a do core (o origin de/  : "esta sessão é a do core (o origin de/' "${d}/outro-clone/ops/pmv-intacto.sh" > "${d}/outro-clone/ops/pmv-mut.sh"
+  if cmp -s "${d}/outro-clone/ops/pmv-intacto.sh" "${d}/outro-clone/ops/pmv-mut.sh"; then record_fail "pr-merge-verified: (m1l-MUT)" "a âncora do mutante sumiu"
+  else
+    CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \
+      _crs "(m1l-MUT) sem a recusa, o outro clone pula o gate de guarda e mergeia a catraca — a recusa é a causa" 0 "merged" "${fc}" "${d}/outro-clone/ops/pmv-mut.sh"
+    [ -s "${d}/cr-comment" ] && record_fail "pr-merge-verified: (m1l-MUT, registro)" "o mutante registrou: o furo não se reproduziu" \
+      || record_pass "pr-merge-verified: (m1l-MUT, registro) e sem registro auditável nenhum: era o furo do B2"
+  fi
+  rm -rf "${d}/outro-clone"
   # MUTANTES: cada exigência a mais é a causa da sua recusa. O mutante que toca a catraca roda como o script de
   # origin/main (commitado e com a ref apontada só durante o caso), senão o teste de origin/main o recusaria antes
   _crmm() { # como o _crm, com o mutante promovido a origin/main durante o caso
