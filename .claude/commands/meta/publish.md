@@ -38,7 +38,7 @@ pelo `/meta:forge` em 2026-10-10. O caminho antigo de plugins agora passa por aq
 
 ## Degrau e limites
 
-- **Core-only.** Maestro-invocado. Publicar é ato voltado ao público (I3: um escritor por repo).
+- **Core-only.** Maestro-invocado. Publicar é ato voltado ao público (I3: um dono por repo).
 - **O `--push` é a confirmação explícita, e quem o roda é o maestro.** Esta superfície pergunta com
   AskUserQuestion e, no "sim", entrega o comando exato para o maestro rodar pelo `!` no prompt. Pela
   sessão, o veto do MOAT barra `publish-door.sh --push` (REGRA 117 (Ato de deploy tem assinatura no

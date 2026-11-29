@@ -20,7 +20,7 @@ a capacidade de downstream existe, mas o anúncio **nunca era exercido** ao ship
 > relevante **sem esperar** o adotante rodar `--update`. E não é `/meta:federation-publish` (esse escreve
 > no **ledger de contratos** — Federação formal; este é o **doc-bridge leve**, canal `inbound/`).
 
-> **Invariante (um escritor por repo).** A sessão do core **nunca** escreve/pusha no repo do adotante.
+> **Invariante (um dono por repo).** A sessão do core **nunca** escreve/pusha no repo do adotante por conta própria.
 > Este comando só escreve na **staging do core** (`federation/outbox/<id>/`). O **maestro** é o transporte:
 > revisa e copia para o `inbound/` do adotante. O hook "you have mail" do adotante o capta na sessão dele.
 

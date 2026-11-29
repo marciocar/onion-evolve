@@ -23,7 +23,7 @@ mínimo** liberado (NÃO-gated) pelo [ADR de formato/localização do ledger](..
 
 ## Invariante (por que entrega SEM commit)
 
-A sessão do core **nunca** commita/pusha no repo alheio (**I3 — um escritor por repo**). O carteiro escreve
+A sessão do core **nunca** commita/pusha no repo alheio (**I3 — um dono por repo**). O carteiro escreve
 o arquivo como **untracked** no `inbound/` do alvo. Funciona porque o hook `co-evolution-inbox-check.sh`
 **conta arquivos do diretório** (não exige commit) — então o 📥 dispara na próxima sessão do adotante. O
 **commit + processamento** (ler, mover blip no radar, `git mv` para `inbound/_processed/`) é da **sessão do
