@@ -11,7 +11,8 @@ tokens: 91096
 duration_min: 3
 findings_fixed: 1
 verdict: FIXED
-elenxo: false
+elenxo: true
+elenxo_isolado: true
 reviewer: "subagente general-purpose isolado (sonnet), só leitura, sem o contexto da conversa, com mandato de refutar"
 nota: "O teto da leitura do backlog na batida da batuta sobe de 100 para 500, ajustável por BATON_BACKLOG_LIMIT."
 ---
