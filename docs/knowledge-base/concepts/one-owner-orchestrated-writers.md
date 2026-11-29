@@ -119,10 +119,11 @@ worktree como um `allow` só quando **todas** valem:
 - a worktree tem o gitdir **próprio** (`<common>/worktrees/<nome>`) e está **na branch concedida**, que não
   é `main` nem `master`: trocar o `.git` dela ou trocar de branch faz a concessão deixar de valer;
 - o prazo tem a forma `AAAA-MM-DD` e hoje (UTC) não passou dele;
-- o diretório de hooks efetivo da worktree **não cai dentro dela**. Com `core.hooksPath` relativo (o core usa
-  `.githooks`), o commit liberado rodaria o hook que o escritor escreveu na worktree, e o
-  `reference-transaction` roda em todo update de ref, sem `--no-verify`. O dono que guarda os hooks na árvore
-  concede com `core.hooksPath` absoluto, apontando o checkout principal dele.
+- e todo git na worktree concedida vai com os **hooks e o fsmonitor desligados no próprio comando**:
+  `git -C <wt> -c core.hooksPath=/dev/null -c core.fsmonitor=false <subcomando>`. É a única forma aceita, e
+  essas são as únicas opções globais além de `-C`. Qualquer hook roda código da árvore que o escritor controla:
+  o trampolim do Onion faz `exec` do hook da worktree, e o `reference-transaction` roda em todo update de ref,
+  sem `--no-verify`. O gate de qualidade do escritor é o CI do PR, não o hook local.
 
 Mais duas: o prazo é uma data real e vai no máximo a 30 dias de hoje (sem teto, `9999-12-31` virava
 allow eterno), e a linha editada no Windows (CRLF) vale.
