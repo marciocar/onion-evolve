@@ -3,7 +3,6 @@ branch: docs/i3-orchestrated-writers
 pr: pendente
 date: 2026-11-29
 reviewed_diff_sha256: pendente
-reviewed_code_sha256: pendente
 findings_total: 9
 findings_real: 9
 findings_blocking: 2
