@@ -133,7 +133,7 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
 10. **A batuta-de-projeto (concessão em camadas) — lida, nunca concedida pelo pulso.** O core (a batuta do ecossistema)
     **concede** a batuta-de-projeto a cada sessão-dona, por delegação do maestro (que é dono de tudo): a sessão rege e
     defende o seu projeto, trabalha o backlog aberto do seu repo por conta (um dono por repo: outras sessões só escrevem lá chamadas por ela,
-    na própria branch e worktree, [I3 superado em 2026-11-29](../../../docs/knowledge-base/concepts/one-owner-orchestrated-writers.md)), e reporta ao core. A
+    na própria branch e worktree, [I3 superado em 2026-11-29](../../../../docs/knowledge-base/concepts/one-owner-orchestrated-writers.md)), e reporta ao core. A
     concessão mora em `grants.tsv` do estado da batuta (`sessão<TAB>camada<TAB>batuta-de-projeto<TAB>concedida-por`),
     **estado declarado, irmão de `owners.tsv` e `parked.tsv`**: o pulso o **LÊ e reporta** (anota a batuta de cada sessão
     na linha dela e conta no cabeçalho; ilegível é lacuna fail-closed, nunca «nenhuma»), e **nunca o escreve** — conceder
