@@ -50,7 +50,7 @@ _ADV_GRANT_GIT_OPTS = {
     "commit": {"-m", "--message", "-a", "--all", "--amend", "--no-edit", "-q", "--quiet", "-v", "-s", "--signoff",
                "-F", "--file", "--allow-empty", "--no-verify", "-n", "--fixup", "--squash", "-S", "--gpg-sign", "--author", "--date"},
     "reset": {"--soft", "--mixed", "--hard", "--keep", "-q", "--quiet", "--"},
-    "stash": set(),
+    "stash": {"-m", "--message", "-u", "--include-untracked", "-q", "--quiet", "--index"},
     "merge": {"--no-edit", "--ff", "--ff-only", "--no-ff", "--squash", "--abort", "--continue", "-m", "-q", "--no-commit"},
     "rebase": {"--continue", "--abort", "--skip", "--autostash", "-q", "--onto"},
     "cherry-pick": {"-x", "--no-commit", "-n", "--continue", "--abort", "--skip", "-m", "--mainline"},
@@ -71,8 +71,9 @@ _ADV_CMD = _ao.environ.get("ONION_ADOPTER_CMD", "")
 _ADV_ENV_OK = {"LC_ALL", "LANG", "TZ"}
 # a atribuição de PREFIXO (`X=1 git …`) chega no `env` do tokenizador; a solta (`X=1; git …`) só chega ao git exportada, e
 # export/declare/set -a/source/env estão aqui. Texto citado (a mensagem do commit) não conta.
-_ADV_ENV_RE = _ar.compile(r"(^|[\s;&|(`$])(export|declare|typeset|source|set\s+-[a-zA-Z]*a|env|alias|eval|readonly|mapfile|readarray|read|local)(\s|$)"
-                          r"|(^|[\s;&|(`])\.\s+\S|(^|[\s;&|(`])printf\s+-v"
+# as palavras só em POSIÇÃO DE COMANDO (início, ou depois de ; & | ( `): `git add .` e um arquivo chamado `read` não contam
+_ADV_ENV_RE = _ar.compile(r"(^|[;&|(`])\s*(export|declare|typeset|source|set\s+-[a-zA-Z]*a|env|alias|eval|readonly|mapfile|readarray|read|local)(\s|$)"
+                          r"|(^|[;&|(`])\s*\.\s+\S|(^|[;&|(`])\s*printf\s+-v"
                           # (8ª passada) a atribuição solta a uma variável já exportada (EDITOR=…; PATH=…; git) muda o ambiente
                           # do git: qualquer `NOME=` fora de aspas, salvo LC_ALL, LANG e TZ
                           r"|(^|[\s;&|(`])(?!(?:LC_ALL|LANG|TZ)=)[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=")
