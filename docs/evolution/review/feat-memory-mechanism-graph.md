@@ -1,0 +1,56 @@
+---
+branch: feat/memory-mechanism-graph
+pr: pendente
+date: 2026-11-29
+reviewed_diff_sha256: pendente
+findings_total: 11
+findings_real: 10
+findings_blocking: 1
+tokens: 168716
+duration_min: 15
+findings_fixed: 10
+verdict: FIXED
+elenxo: true
+elenxo_isolado: true
+reviewer: "subagente general-purpose (opus), refutador independente, só leitura, com as 4 lentes do pre-pr num agente só (teto de 1 subagente em voo)"
+nota: "Refutador pediu mudanças (1 bloqueante, 6 reais, 4 nits). Curei 10. O bloqueante: o núcleo, o projetor e o checador viajavam às portas sem o grafo, e a REGRA 123 daria HARD de projeção órfã na publicação. Agora saem de todo destino. Um item não é defeito, é convenção declarada: o mecanismo parcial de um princípio pode ser confirmed, porque a lacuna mora numa question; a cura de recorrência, não."
+---
+
+# Passada adversarial: `feat/memory-mechanism-graph`
+
+## O que muda
+
+- **Grafo fonte única** `docs/onion/graph/memory-mechanisms-2026-11.kg.yaml` (SAC-597, fase 2, subtarefa SAC-598). Vem do
+  piloto da kg-ssot e foi ampliado com a auditoria das memórias e com a revisão da curadoria do núcleo. Tem 15 `rule` de
+  impact 5, os mecanismos (`artifact CONSTRAINS rule`) ou a `question` aberta, 21 recorrências com 70 eventos, as curas
+  (só a que fecha a classe é confirmed) e 4 métricas com `reverify_every`.
+- **Checador** `.claude/validation/memory-mechanism-check.sh`. Acusa princípio sem mecanismo, métrica sem medida recente
+  e recorrência com 3 ou mais ocorrências sem cura que pegou. O pulso da batuta o chama numa linha. No `--quiet` do
+  `/loop`, a linha só sai quando o resumo muda.
+- **Núcleo** `.claude/rules/core-principles.md`, sem `paths:`, que carrega sempre. Ele é projeção do grafo pelo
+  `core-principles-project.sh`, e a **REGRA 123 (Núcleo de princípios é projeção do grafo, teto 15)** o confere no lint.
+- A **REGRA 53 (Regra path-scoped declara `paths:` que casa algo real)** isenta só esse caminho.
+
+## Achados do refutador e o que foi feito
+
+| # | Sev. | Achado | Destino |
+|---|---|---|---|
+| 1 | bloqueante | A exclusão valia só para adoção. O núcleo, o projetor e o checador iam às portas sem o grafo, e a REGRA 123 daria HARD de projeção órfã, que barra o `publish-door` (etapa 5c). | **Curado.** `_CORE_GRAPH_PROJECTION_EXCLUDES` vale em todo destino. Medido: `--kind door` e `--kind adoption` listam as 3 exclusões. |
+| 2 | real | O índice de leitura do KG estava defasado (REGRA 84, Índice de leitura do KG em sincronia com os traces). | **Curado.** Foi regenerado pelo `kg-trace.sh --emit-index` e ganhou 20 linhas. |
+| 3 | real | A raiz vinha do diretório atual. Rodado de outro lugar, o cabeçalho saía com caminho absoluto e a REGRA 123 dava HARD falso. | **Curado.** A raiz agora vem do local do script. A bancada ganhou o caso «de outro diretório atual». |
+| 4 | real | No `--quiet` do `/loop`, a linha do pulso não saía, e o comentário dizia o contrário. | **Curado.** Entrou o `--if-changed` no checador: no `--quiet`, a linha sai quando o resumo muda. Há caso de bancada para a 1ª vez, a repetida e a mudança. |
+| 5 | real | A isenção da REGRA 53 comparava só o nome do arquivo. | **Curado.** A comparação agora é pelo caminho inteiro. A cópia em subpasta é acusada (caso de bancada). |
+| 6 | real | Os 5 eventos da espera de fundo citavam a auditoria, que não os contém. | **Curado.** A proveniência agora é o relato ao piloto da kg-ssot, e declara que a auditoria conta 1 lembrete. |
+| 7 | real | A linha 6 do núcleo (o piso) omitia o que o MOAT reserva ao maestro: PR de guarda e deploy. | **Curado.** O piso passou a incluir «PR de guarda, deploy». |
+| 8 | nit | Hex de sessão no comentário do lint. | **Curado.** O comentário cita o hook `instructions-loaded-log.sh`. |
+| 9 | nit | «SDAAL» e «R15.2» apareciam sem glosa no texto sempre carregado. | **Curado.** A linha 11 sem «SDAAL». A linha 13 diz «Pela regra R15.2 da doutrina». |
+| 10 | nit | Ramos sem bancada. | **Curado em parte.** Entraram casos para a projeção órfã, o diretório atual, o `x_core_order` repetido, o label com quebra de linha e o `--if-changed`. **Teto declarado:** o ramo «a guarda NÃO RODOU» e uma batida real do pulso ficam sem caso. O pulso custa ~15 s de censo e o `gh`. |
+| 11 | nit | Semântica do checador. | **Curado:** evento refutado ou superado não conta. **Declarado, não é defeito:** o evento no mesmo dia da cura conta como curado, e o mecanismo parcial de um princípio pode ser confirmed, porque a lacuna fica na question. Os dois estão no cabeçalho do checador. |
+
+## Verificação
+
+- O radar (`kg-radar --integrity --schema`) e o `kg-contract-check` dão rc 0 no grafo.
+- O `core-principles-project.sh --check` dá rc 0, inclusive rodado de `/tmp`.
+- A bancada da família `memory_mechanism` passa verde.
+- A carga foi medida por comando: o Claude Code carrega o `core-principles.md` com `load_reason: session_start`, e numa
+  sessão `claude -p` o modelo respondeu com o título da linha 4 sem ler arquivo.

@@ -1555,4 +1555,4 @@ if since_ts is not None:
     if not events: print('- nenhum evento datado')
 print(f'\nsha do estado: `{sha}` (passe --last-sha {sha} na próxima batida)')
 PY
-_rc=$?; [ "${FMT}" = "--markdown" ] && [ "${QUIET}" = "0" ] && [ -f "${HERE}/memory-mechanism-check.sh" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "$(bash "${HERE}/memory-mechanism-check.sh" --summary 2>&1 | head -1)"; exit "${_rc}"  # SAC-597: o laço da batuta testa o grafo dos princípios a cada batida
+_rc=$?; if [ "${FMT}" = "--markdown" ] && [ -f "${HERE}/memory-mechanism-check.sh" ]; then _mma=(--summary); [ "${QUIET}" = "1" ] && _mma+=(--if-changed "${_bsd}/memory-check.last"); _mm="$(bash "${HERE}/memory-mechanism-check.sh" "${_mma[@]}" 2>&1 | head -1)"; [ -n "${_mm}" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "${_mm}"; fi; exit "${_rc}"  # SAC-597: a batida testa o grafo dos princípios; no --quiet do /loop, só quando o resumo muda
