@@ -1267,7 +1267,23 @@ nodes:
       locator: "seções Confirmadas, Não verificadas/refutadas, Reprovações recusadas e Superações da tarefa de escrita"
       method: "judges: contabilidade da rodada"
       locality: "host"
+  - id: Q_PERSONA_FIDELITY_MEASURE_1129
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.7
+    verified_at: "2026-11-29"
+    verified_against: "refutador isolado em 2026-11-29: nenhum nó aberto do grafo carrega este resto depois do fechamento da pergunta-mãe"
+    label: "O instrumento de fidelidade da persona (juiz cego contra decisões reais em holdout, normalizado pelo acaso e pela consistência do maestro) e o delta de sycophancy no modelo do Onion já existem, e o que medem?"
+    narrative: "Resto de Q_MAESTRO_PERSONA_1105: o selo de D_MAESTRO_PERSONA_SOURCE_2026_11 escolheu a opção A com a medida antes de qualquer projeção por papel."
+    trace: "docs/evolution/research/maestro-persona-2026-11/maestro-persona-2026-11.kg.yaml"
+
 edges:
+  - from: Q_PERSONA_FIDELITY_MEASURE_1129
+    to: D_MAESTRO_PERSONA_SOURCE_2026_11
+    edge_type: TRACES_TO
   - from: C_OPCAO_A_KG_SSOT_PERSONA_GRAPH_PROJECTED_BY_ROLE
     to: D_MAESTRO_PERSONA_SOURCE_2026_11
     edge_type: DEPENDS_ON
