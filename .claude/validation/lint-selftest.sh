@@ -62800,6 +62800,7 @@ run_private_repo_cite_selftests() {
   mkdir -p "${sb}/.kg-ssot/gate/graphs" "${sb}/.kg-ssot/gate/accepted"
   printf '{"graph": "g/x.kg.yaml", "nodes": {"E_X": "1e499c4a48af014ca3617fdea8353ab8"}}\n' > "${sb}/.kg-ssot/gate/graphs/x.json"
   printf '{"reason": "lido em repo-secreto (HEAD abc1239)"}\n' > "${sb}/.kg-ssot/gate/accepted/y.json"
+  printf '{"graph": "g/z.kg.yaml", "nota": "lido em repo-secreto (HEAD abc123a)"}\n' > "${sb}/.kg-ssot/gate/graphs/z.json"
   printf 'lido em private-cite:HHHHHHHHHHHHHHHHHHHHHH (0a1b2c3d)\n' > "${sb}/r/data/t.txt"
   printf 'em donoteste/planos-x e /home/zeuser/y\n' > "${sb}/r/data/u.tsv"
   printf '/home/zeuser/fora-de-data.md\n' > "${sb}/r/nota.md"
@@ -62814,10 +62815,11 @@ run_private_repo_cite_selftests() {
      && grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\tr/data/t.txt\tlinha 1:' <<< "${o}" \
      && grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\t.kg-ssot/gate/accepted/y.json\tlinha 1:' <<< "${o}" \
      && ! grep -q 'gate/graphs/x.json' <<< "${o}" \
-     && [ "$(grep -c 'EM-DADO\|MARCADOR-COM-COMMIT' <<< "${o}")" -eq 6 ] && ! grep -q 'PRIVADO-SEM-MARCADOR-EM-DADO' <<< "${o}" \
+     && grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\t.kg-ssot/gate/graphs/z.json\tlinha 1:' <<< "${o}" \
+     && [ "$(grep -c 'EM-DADO\|MARCADOR-COM-COMMIT' <<< "${o}")" -eq 7 ] && ! grep -q 'PRIVADO-SEM-MARCADOR-EM-DADO' <<< "${o}" \
      && [ "${rc2}" -eq 1 ] && grep -q $'^HARD\tPRIVADO-SEM-MARCADOR-EM-DADO\tr/data/u.tsv\tlinha 1:' <<< "${o2}" \
      && ! grep -q 'zeuser\|planos-x\|0a1b2c3d' <<< "${o}${o2}"; then
-    record_pass "private-repo-cite: (s) arquivo de dado tocado → CAMINHO-DE-MAQUINA-EM-DADO (csv, json com //home, tsv), MARCADOR-COM-COMMIT (txt) e, com --private-repos, PRIVADO-SEM-MARCADOR-EM-DADO, sem ecoar; /home nu, /home., ./home/, md fora de data/ e config funcional calam; a base gerada do gate (.kg-ssot/gate/graphs/, hash por nó) cala e o accepted/ segue julgado"
+    record_pass "private-repo-cite: (s) arquivo de dado tocado → CAMINHO-DE-MAQUINA-EM-DADO (csv, json com //home, tsv), MARCADOR-COM-COMMIT (txt) e, com --private-repos, PRIVADO-SEM-MARCADOR-EM-DADO, sem ecoar; /home nu, /home., ./home/, md fora de data/ e config funcional calam; a base gerada do gate (.kg-ssot/gate/graphs/, só as chaves do gravador) cala; o accepted/ e o JSON plantado com outra chave seguem julgados"
   else record_fail "private-repo-cite: (s) arquivo de dado" "rc=${rc}/${rc2}; [$(tr '\n' '|' <<< "${o}" | head -c 500)] [$(grep -c PRIVADO-SEM-MARCADOR-EM-DADO <<< "${o2}")]"; fi
   rm -rf "${sb}/r" "${sb}/ops" "${sb}/priv.txt" "${sb}/.kg-ssot"
   # (s2) o COMMIT SOLTO em dado (refutador do #1649, B2). Falha fechada no hex NOVO da linha acrescentada:
