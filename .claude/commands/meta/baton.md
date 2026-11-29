@@ -164,7 +164,7 @@ Em `~/.local/state/onion/baton/` (ou `BATON_STATE_DIR`), fora do repo, por usuá
 Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ninguém é despachado):
 
 - **Backlog por prefixo de dono (SAC-507).** O medidor lê os cards abertos do task manager por
-  `tm.sh item.list --state-type backlog,unstarted,triage --limit 100`. O brief pedia `search.query ""`, mas a revisão
+  `tm.sh item.list --state-type backlog,unstarted,triage --limit 500` (o teto vem de `BATON_BACKLOG_LIMIT`; era 100 até 2026-11-29, quando havia 231 abertos e a batida via menos da metade). O brief pedia `search.query ""`, mas a revisão
   isolada mediu que essa busca traz 100 cards abertos e fechados misturados e esconde os abertos mais antigos. O `tm.sh`
   lê a chave do `.env` como dado; o pulso não abre o `.env`. Hoje só o adapter do Linear tem o verbo: nos outros
   providers a leitura falha e vira lacuna. Card cujo título começa por `[<rótulo>]` (ou `[a/b]`, para dois donos) é
@@ -174,7 +174,7 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   `~/.local/state/onion/baton/backlog-cache-<repo>.json` (300 s, `BATON_BACKLOG_TTL_S`; arquivo só do usuário, gravado só
   se a resposta é JSON com a lista de cards). Leitura que falha é lacuna declarada, nunca «zero cards». Só o rc entra no
   sha (assim a queda do provedor não faz a batida falar a cada vez); o stderr sai num aviso, com token mascarado.
-  `--no-backlog` desliga. Teto declarado: 100 cards abertos; bateu nele, o pulso avisa.
+  `--no-backlog` desliga. Teto declarado: 500 cards abertos (`BATON_BACKLOG_LIMIT`); bateu nele, o pulso avisa.
 - **Vagas de agente.** O teto é 5 (`AGENT_CAP_DEFAULT`, da mesma `D_SESSION_CAP_10_PLUS_5_AGENTS_1119`; o `--check-cap`
   confere «5 agentes» no rótulo). As vagas da sessão `--self` são 5 menos os `AGENT_RUNNING` dela. O `AGENT_STALLED` sai
   no aviso dele e não ocupa vaga: medido em 2026-11-21, a sessão do core tinha parados de dias atrás, que zerariam as

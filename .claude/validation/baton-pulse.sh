@@ -57,7 +57,7 @@
 #                    [company-brain]: `[<rótulo>]` casa um rótulo da sessão). «· maestro» ou «bloqueado no maestro» no
 #                    título NÃO é pronto (espera o maestro). Pronto é só backlog, unstarted ou triage: em andamento
 #                    (started) já tem quem toque, e concluído ou cancelado acabou. `[a/b]` vale para os dois donos.
-#   BACKLOG          `tm.sh item.list --state-type backlog,unstarted,triage --with-description --limit 100` (só os abertos, numa leitura;
+#   BACKLOG          `tm.sh item.list --state-type backlog,unstarted,triage --with-description --limit ${BATON_BACKLOG_LIMIT:-500}` (só os abertos, numa leitura;
 #                    a revisão isolada mediu que `search.query ""` traz 100 abertos e fechados misturados e esconde os
 #                    abertos antigos). O tm.sh lê a chave do .env como DADO; este script não abre o .env. Hoje só o
 #                    adapter do Linear tem o verbo: nos outros a leitura falha e vira lacuna. No máximo UMA leitura por
@@ -326,7 +326,7 @@ else
   else
     _tm="${BATON_TM:-$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)/.claude/utils/task-manager/tm.sh}"
     if [ ! -f "${_tm}" ]; then BL_SRC="falhou: ${_tm} ausente"
-    elif (cd "${REPO}" && timeout 30 bash "${_tm}" item.list --state-type backlog,unstarted,triage --with-description --limit 100) > "${TMPD}/backlog.json" 2> "${TMPD}/backlog.err"; then
+    elif (cd "${REPO}" && timeout 30 bash "${_tm}" item.list --state-type backlog,unstarted,triage --with-description --limit "${BATON_BACKLOG_LIMIT:-500}") > "${TMPD}/backlog.json" 2> "${TMPD}/backlog.err"; then
       BL_FILE="${TMPD}/backlog.json"; BL_SRC="tm.sh item.list (leitura desta batida)"
       # o cache só grava leitura que terminou E é JSON com «issues» (resposta torta não fica 300 s no cache):
       # escrita atômica, só do usuário: títulos E corpos de card (podem trazer dado pessoal) ficam fora do repo, em 0600
@@ -413,7 +413,8 @@ if bl_file:
         _iss = _bd.get('issues') if isinstance(_bd, dict) else None
         if not isinstance(_iss, list): raise ValueError('sem a lista «issues»')
         backlog_ok = True
-        if _bd.get('truncated') or len(_iss) >= 100: bl_warns.append(f'backlog: a leitura bateu no teto de 100 cards abertos ({len(_iss)}): card além dele não é visto')
+        _lim = int(os.environ.get('BATON_BACKLOG_LIMIT') or 500)
+        if _bd.get('truncated') or len(_iss) >= _lim: bl_warns.append(f'backlog: a leitura bateu no teto de {_lim} cards abertos ({len(_iss)}): card além dele não é visto')
         for it in _iss:
             if not isinstance(it, dict): continue
             title = str(it.get('title') or ''); st = it.get('state') or {}
