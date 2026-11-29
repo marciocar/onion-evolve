@@ -2,8 +2,7 @@
 branch: feat/a2a-revocation-list
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: 55d4799f1643b2c83629e7519ad95d6ec91861e532d59806da2a9788c79b6add
-reviewed_code_sha256: 65fa40b311db88a6dfa0972ae3a61aa512d47987b196852b0afa5881460da9f1
+reviewed_diff_sha256: pendente
 findings_total: 6
 findings_real: 6
 findings_blocking: 0

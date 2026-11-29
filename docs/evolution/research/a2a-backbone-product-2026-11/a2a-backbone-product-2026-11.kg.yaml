@@ -1150,13 +1150,13 @@ nodes:
     confidence: 0.8
     verified_at: "2026-11-29"
     verified_against: "a2a-revocation-bench.py 65/65; a2a-revocation-mutants.sh 25/25 mortos; run_a2a_revocation_selftests 16/16 (a camada 5c do a2a-verify.sh com 3 mutantes), rodados na worktree do PR em 2026-11-29"
-    label: "O item 1 do MVP do canal dev↔brain é uma lista de NEGAÇÃO no modelo da CRL (RFC 5280: sequence, this_update, next_update, motivo por entrada), num arquivo de sistema fora das contas (o caminho está no contrato), escrita só pelo core e lida pelo MESMO leitor (a2a-revocation.py check) na ponte, no gate do core (camada 5c) e no repassador; lista ausente, ilegível, insegura ou vencida recusa (falha fechada)."
+    label: "Item 1 do MVP dev↔brain: lista de NEGAÇÃO no modelo da CRL (RFC 5280), escrita só pelo core e lida pelo MESMO leitor (a2a-revocation.py) na ponte, no gate (camada 5c) e no repassador; lista ausente, ilegível ou vencida recusa (falha fechada)."
     narrative: "Decidido pelo core em 29/11 sob a batuta dourada do maestro («aprovação total para todos sem mim, amanhã eu reviso»); a revisão do maestro é posterior. Descartado o JWKS sem a chave revogada: o JWKS do core é pinado por PR e sem prazo, então não revoga no mesmo ato nem fecha em falha. A lista vale por cima do pino (jwks + a2a.keys): o pino entra por PR, a revogação sai na hora. O gate a exige quando o receptor declara a2a.revocation: required (por PR) ou o operador aponta A2A_REVOCATIONS_FILE. O desligamento no Logto chega pelo webhook User.SuspensionStatus.Updated ao vigia, que chama o revoke com o logto_sub (fio ainda SIMULADO). Integridade pela posse do arquivo nesta etapa; lista assinada (JWS do emissor, molde Token Status List) fica para a etapa 3, quando um leitor morar em outra máquina. Contrato: docs/evolution/federation/a2a-revocation-list.md."
     x_destination: guard
     provenance:
       source: "core (sessão onion-evolve, colega de time da batuta dourada)"
       locator: "docs/evolution/federation/a2a-revocation-list.md · .claude/utils/federation-transport/a2a-revocation.py"
-      method: "design + bancada executada (leitor, escritor e camada do gate), com mutantes"
+      method: "measurement: bancada executada do leitor, do escritor e da camada do gate, com mutantes"
       locality: "repo"
 edges:
   # SUPPORTS: achados confirmados 1-17 + mercado -> question
