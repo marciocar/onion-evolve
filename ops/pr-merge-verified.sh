@@ -129,6 +129,14 @@
 #           outra sessão. A fronteira é o nível 2 (aprovação fora da banda, numa identidade que o agente não controla:
 #           DM assinada pela ponte da onion-messaging, ou review no forge por conta humana; RFC 9470, CIBA, NIST
 #           800-63-4 AAL2/AAL3), declarado no esquema e recusado na v1, como o nível 3 (passkey/2FA).
+#   PR DE GUARDA SEM A PALAVRA (sem flag, D_SESSION_AUTONOMY_GUARD_MERGE_1129, 2026-11-29, decisão do maestro: «Livres,
+#           com refutador isolado»): na sessão do core, o PR de guarda INCLUSIVE o que toca a própria catraca (members.yaml,
+#           este script, o moat-targets.tsv, o hook do MOAT e o juiz, o settings) é mergeado pela sessão quando o resíduo
+#           da REGRA 56 declara `elenxo: true`, `elenxo_isolado: true`, verdict aceito e o diff carimbado, e o CI está
+#           verde. Na catraca, a mais: o script que julga é o de origin/main byte a byte, e o verdict é APPROVED, FIXED ou
+#           REJECTED_AND_FIXED. Todo merge de guarda por este caminho deixa ANTES o registro no PR (comentário com a marca
+#           `onion-autonomous-guard-merge` + rótulo `maestro-review`) para o maestro revisar depois. A palavra («pode
+#           rodar») segue aceita e não deixa registro (ele já viu). --dispensa, --ci-inoperante e --maestro seguem dele.
 #   LISTA PRIVADA DE SESSÕES DONAS (sem flag, D_PRIVATE_OWNER_SESSIONS_1119, 2026-11-19): a catraca do repo próprio lê
 #           também ${ONION_PRIVATE_OWNERS_FILE:-~/.config/onion/private-owner-sessions.tsv}, FORA do repo, com
 #           `member_id<TAB>dono/repo<TAB>owner_session` por linha, para o membro de consultoria que no members.yaml tem
@@ -780,14 +788,72 @@ _guard_pr_gate() {
   local _g; _g="$(_guard_hits <<< "${_PR_FILES}" | head -5 | tr '\n' ' ')"
   [ -z "${_g}" ] && return 0
   # (M1 da revisão de 2026-11-18) os três arquivos que SÃO a catraca: com o resíduo auto-atestado a sessão poderia se dar
-  # `owner_session:` num repo de cliente sob o dono do core, ou abrir o script. PR que toca qualquer um segue do maestro.
+  # `owner_session:` num repo de cliente sob o dono do core, ou abrir o script. Até 2026-11-29 o PR que tocava qualquer um
+  # seguia do maestro; desde D_SESSION_AUTONOMY_GUARD_MERGE_1129 passa pela sessão com as exigências a mais abaixo. O
+  # repo de cliente segue recusado pela regra (1) da catraca do repo próprio, que lê o dono da CONSTANTE, não do registro.
   # (2ª revisão, 2026-11-18) e o que a catraca PRESSUPÕE: o veto do hook do core ao --maestro e à variável de bancada
   # (A1/A2 se apoiam nele). O hook, o juiz e o tokenizador que ele carrega, e o settings que o registra (o local também:
   # pode desligar hooks). Sem eles na lista, um PR de guarda tirava o veto e o seguinte atravessava a catraca.
+  # (2026-11-29, D_SESSION_AUTONOMY_GUARD_MERGE_1129) a catraca também passa pela sessão, com três exigências a mais que
+  # o resto da guarda: (a) quem julga é o script de origin/main, byte a byte (a cópia da árvore, que o próprio PR pode
+  # ter mudado, não julga a si mesma); (b) o refutador isolado APROVOU ou CUROU (${_RATCHET_OK_VERDICTS}), nunca só
+  # «sem achados»; (c) o registro auditável no PR, adiante, antes do merge. A palavra do maestro segue aceita, não exigida.
   local _cat; _cat="$(_ratchet_hits <<< "${_PR_FILES}" | head -3 | tr '\n' ' ')"
-  [ -z "${_cat}" ] || die "o PR #${PR} toca GUARDA e a própria catraca (${_cat% }): esse merge segue do maestro mesmo com resíduo isolado (D_SESSIONS_MERGE_OWN_PRS_INCL_GUARD_1118). Peça: ! bash ops/pr-merge-verified.sh ${PR} --maestro. Nada foi feito."
-  _isolated_residue_ok "${_PMV_CORE_SLUG}" "o PR #${PR} toca GUARDA (${_g% }): a sessão o mergeia só com o resíduo da branch declarando refutador independente (D_SESSIONS_MERGE_OWN_PRS_INCL_GUARD_1118); sem ele, o merge é do maestro (! bash ops/pr-merge-verified.sh ${PR} --maestro)"
-  say "✓ PR de GUARDA pela sessão: resíduo ${_IR_REL} com refutador independente (elenxo_isolado: true), verdict ${_IR_V}, diff ${_IR_H:0:12} (D_SESSIONS_MERGE_OWN_PRS_INCL_GUARD_1118)"
+  [ -z "${_cat}" ] || _ratchet_self_is_main \
+    || die "o PR #${PR} toca a própria catraca (${_cat% }): pela sessão, quem julga é o ops/pr-merge-verified.sh de origin/main, byte a byte, e este (${_RSM_MINE:0:12}) difere (${_RSM_MAIN:0:12}). Rode do checkout do core em origin/main. Nada foi feito."
+  _isolated_residue_ok "${_PMV_CORE_SLUG}" "o PR #${PR} toca GUARDA (${_g% }): a sessão o mergeia só com o resíduo da branch declarando refutador independente (D_SESSION_AUTONOMY_GUARD_MERGE_1129); sem ele, o merge é do maestro (! bash ops/pr-merge-verified.sh ${PR} --maestro)"
+  if [ -n "${_cat}" ]; then
+    case " ${_RATCHET_OK_VERDICTS} " in
+      *" ${_IR_V} "*) : ;;
+      *) die "o PR #${PR} toca a própria catraca (${_cat% }): pela sessão, o refutador isolado tem de ter APROVADO ou CURADO (${_RATCHET_OK_VERDICTS}), e ${_IR_REL} diz '${_IR_V}' (D_SESSION_AUTONOMY_GUARD_MERGE_1129). Nada foi mergeado." ;;
+    esac
+  fi
+  _AG_REC=1; _AG_GUARD="${_g% }"; _AG_RATCHET="${_cat% }"
+  say "✓ PR de GUARDA pela sessão: resíduo ${_IR_REL} com refutador independente (elenxo_isolado: true), verdict ${_IR_V}, diff ${_IR_H:0:12}$([ -n "${_cat}" ] && printf ', catraca julgada pelo script de origin/main') (D_SESSION_AUTONOMY_GUARD_MERGE_1129)"
+}
+# o script que roda é o de origin/main no MESMO caminho, byte a byte (o mesmo teste do _delegated_foreign_gate)
+_ratchet_self_is_main() {
+  _RSM_MINE="$(git -C "${_PMV_DIR}" hash-object -- "${_PMV_SELF}" 2>/dev/null)"
+  _RSM_MAIN="$(git -C "${_PMV_DIR}" rev-parse -q --verify "origin/main:${_PMV_SELF#"${_PMV_DIR}"/}" 2>/dev/null)"
+  [ -n "${_RSM_MINE}" ] && [ "${_RSM_MINE}" = "${_RSM_MAIN}" ]
+}
+# ══ REGISTRO AUDITÁVEL DO MERGE DE GUARDA PELA SESSÃO (D_SESSION_AUTONOMY_GUARD_MERGE_1129, 2026-11-29) ══════════════
+# O maestro: «se está ok merge e teste se funcionou o que subiu ... ai sim o que sobrar é meu», e para os PRs de guarda
+# «Livres, com refutador isolado»: a sessão mergeia, ele revisa DEPOIS. O depois precisa de onde olhar: um comentário
+# no PR com a marca `onion-autonomous-guard-merge` (PR, head julgado, resíduo, veredito, diff revisado, guarda e catraca
+# tocadas) e o rótulo `maestro-review`. A consulta do maestro: gh pr list --state merged --label maestro-review.
+# O comentário é PRECONDIÇÃO (como o da dispensa): o corpo é conferido antes de postar, e se o post falhar o merge não
+# acontece. O rótulo é melhor esforço (cria o rótulo se faltar; falhou, avisa): o comentário já é o registro.
+_RATCHET_OK_VERDICTS="APPROVED FIXED REJECTED_AND_FIXED"
+_AG_REC=0; _AG_GUARD=""; _AG_RATCHET=""
+_AG_MARK="<!-- onion-autonomous-guard-merge -->"
+_AG_LABEL="maestro-review"
+_autonomous_guard_record() {
+  [ "${_AG_REC}" -eq 1 ] || return 0
+  local _b _x
+  _b="$(printf '%s\n' "${_AG_MARK}" \
+    "## 🧾 Merge de GUARDA pela sessão, sem a palavra do maestro (revisão dele depois)" "" \
+    "| campo | valor |" "|---|---|" \
+    "| PR | #${PR} |" \
+    "| head julgado | \`${1}\` |" \
+    "| resíduo | \`${_IR_REL}\` |" \
+    "| veredito do refutador isolado | ${_IR_V} |" \
+    "| diff revisado (sha256) | \`${_IR_H}\` |" \
+    "| guarda tocada | ${_AG_GUARD:-—} |" \
+    "| catraca tocada | ${_AG_RATCHET:-—} |" \
+    "| decisão | D_SESSION_AUTONOMY_GUARD_MERGE_1129 |" "" \
+    "Fila de revisão do maestro: \`gh pr list --state merged --label ${_AG_LABEL}\` (tirar o rótulo = revisado).")"
+  for _x in "${_AG_MARK}" "#${PR}" "${1}" "${_IR_V}" "${_IR_H}"; do
+    grep -qF -- "${_x}" <<< "${_b}" || die "o corpo do registro do merge de guarda saiu INCOMPLETO (falta: ${_x}): merge abortado antes de postar. Nada foi mergeado."
+  done
+  gh pr comment "$PR" "${REPO_ARG[@]}" --body "${_b}" >/dev/null 2>&1 \
+    || die "não consegui REGISTRAR no PR #${PR} o merge de guarda pela sessão: o registro é precondição (é dele que o maestro revisa depois). Nada foi mergeado."
+  say "✓ registro auditável no PR #${PR} (comentário ${_AG_MARK}), antes do merge"
+  if ! gh pr edit "$PR" "${REPO_ARG[@]}" --add-label "${_AG_LABEL}" >/dev/null 2>&1; then
+    gh label create "${_AG_LABEL}" "${REPO_ARG[@]}" --color FBCA04 >/dev/null 2>&1 || true
+    gh pr edit "$PR" "${REPO_ARG[@]}" --add-label "${_AG_LABEL}" >/dev/null 2>&1 \
+      || say "⚠️  não pus o rótulo ${_AG_LABEL} no PR #${PR}: o registro é o comentário; ache-o pela marca ${_AG_MARK}"
+  fi
 }
 # o «pode rodar» confere a autorização ANTES do gate de guarda: repo, ref, PR e o sha lido agora; o sha que mudou GASTA
 # a autorização (ela valia para o merge do sha X, não para a sequência) e recusa em uma linha
@@ -2114,6 +2180,8 @@ if [ "${OT_LIVE}" -eq 1 ]; then
   _o="$(_ot_engine consume --session "${_OT_SID}" --pr "${PR}" --outcome used)" || die "«pode rodar»: ${_o#✗ } Nada foi mergeado."
   say "${_o}"
 fi
+# o merge de guarda pela sessão sem a palavra deixa o registro ANTES do merge (precondição; ver _autonomous_guard_record)
+[ "${OT_LIVE}" -eq 1 ] || _autonomous_guard_record "${JUDGED_HEAD}"
 MERGE_EXTRA=(--match-head-commit "${JUDGED_HEAD}")
 [ "${SKIP_CI}" -eq 1 ] && MERGE_EXTRA=(--admin --match-head-commit "${JUDGED_HEAD}")
 # o forge recusou e o head do PR já não é o julgado: um push caiu entre o julgamento e o merge.

@@ -28123,10 +28123,11 @@ STUB
   _cr_ok="$(printf -- '---\\nverdict: APPROVED\\nreviewed_diff_sha256: %s\\nelenxo: true\\nelenxo_isolado: true\\n---\\n' "${_cr_h1118}")"
   _crs() { # $1=rótulo $2=esperado (0 mergeia | 1 recusa sem merge) $3=trecho $4=cwd da sessão $5=script ; resto=args
     local lbl="$1" want="$2" txt="$3" cwd="$4" scr="$5" o rc=0; shift 5
-    echo 0 > "${d}/n"; : > "${d}/merge-args"
+    echo 0 > "${d}/n"; : > "${d}/merge-args"; : > "${d}/cr-comment"
     o="$(cd "${cwd}" && PATH="${d}:${PATH}" STUB_N="${d}/n" STUB_MERGE_ARGS="${d}/merge-args" GH_STATE_BEFORE="OPEN|null" \
       GH_STATE_AFTER="MERGED|$(date -u +%Y-%m-%dT%H:%M:%SZ)" GH_MERGE_RC=0 GH_MERGE_OUT=merged GH_HEAD_REF=feat/x GH_WF_COUNT=5 \
       GH_PR_FILES="${CR_FILES:-docs/evolution/review/feat-x.md a.txt}" GH_RESIDUE="${CR_RESIDUE-${_cr_ok}}" ONION_MERGE_POLL_SECS=0 \
+      STUB_COMMENT="${d}/cr-comment" GH_COMMENT_RC="${CR_COMMENT_RC:-0}" \
       STUB_GHREPO_LOG="${d}/ghrepo-cr.log" env -u ONION_PR_MERGE_VERIFIED_TEST "${fcl}" -c "${CR_PREFIX:-} bash '${scr}' 999 $*; exit \$?" 2>&1)" || rc=$?
     _CR_OUT="${o}"   # (pv*) a saída do caso, para conferir o que a recusa NÃO imprime
     if { [ "${want}" = 0 ] && [ "${rc}" -eq 0 ] && [ -s "${d}/merge-args" ]; } \
@@ -28202,18 +28203,70 @@ STUB
   _crm "(a3b-MUT) roda sem o export" 's/^  if \[ "\${#REPO_ARG\[@\]}" -lt 2 \] \&\& \[ "\${_CORE_SESSION}" != 1 \]; then GH_REPO="\${_t}"; export GH_REPO; fi$/  :/' "${_pi}" 0 "merged" "${_cr_peca}"
   if grep -qvx 'onion-bancada/peca' "${d}/ghrepo-cr.log"; then record_pass "pr-merge-verified: (a3b-MUT) sem o export o gh resolveria sozinho (GH_REPO vazio) — o export é a causa"
   else record_fail "pr-merge-verified: (a3b-MUT)" "o mutante também entregou o GH_REPO"; fi
-  # M1: PR que toca a própria catraca segue do maestro, mesmo com resíduo isolado
+  # M1 (2026-11-18) → D_SESSION_AUTONOMY_GUARD_MERGE_1129 (2026-11-29, «Livres, com refutador isolado»): o PR que toca a
+  # própria catraca passa pela sessão com o resíduo isolado APROVADO ou CURADO, julgado pelo script de origin/main, e o
+  # merge deixa ANTES o registro auditável no PR (comentário com a marca + rótulo maestro-review)
+  _crrec() { # $1=rótulo — o comentário do caso anterior tem a marca, o head julgado e o veredito
+    if grep -qF '<!-- onion-autonomous-guard-merge -->' "${d}/cr-comment" && grep -qF 'deadbeefdeadbeef' "${d}/cr-comment" \
+       && grep -qF 'D_SESSION_AUTONOMY_GUARD_MERGE_1129' "${d}/cr-comment"; then record_pass "pr-merge-verified: $1"
+    else record_fail "pr-merge-verified: $1" "comentário: $(head -c 200 "${d}/cr-comment" | tr '\n' '|')"; fi
+  }
   CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \
-    _crs "(m1) PR que toca o members.yaml com resíduo isolado ⇒ recusa (a catraca não se muda sozinha)" 1 "a própria catraca" "${fc}" "${_pi}"
+    _crs "(m1) PR que toca o members.yaml com resíduo isolado APPROVED ⇒ a sessão mergeia sem a palavra" 0 "catraca julgada pelo script de origin/main" "${fc}" "${_pi}"
+  _crrec "(m1-rec) o merge da catraca pela sessão grava ANTES o registro auditável no PR (marca, head, decisão)"
   CR_FILES="ops/pr-merge-verified.sh docs/evolution/review/feat-x.md" \
-    _crs "(m1b) PR que toca o ops/pr-merge-verified.sh com resíduo isolado ⇒ recusa" 1 "a própria catraca" "${fc}" "${_pi}"
+    _crs "(m1b) PR que toca o ops/pr-merge-verified.sh com resíduo isolado ⇒ mergeia, julgado pelo de origin/main" 0 "catraca julgada pelo script de origin/main" "${fc}" "${_pi}"
   CR_FILES=".claude/hooks/lib/moat-judge.py docs/evolution/review/feat-x.md" \
-    _crs "(m1c) PR que toca o moat-judge.py (o veto de que A1/A2 dependem) com resíduo isolado ⇒ recusa" 1 "a própria catraca" "${fc}" "${_pi}"
+    _crs "(m1c) PR que toca o moat-judge.py com resíduo isolado ⇒ mergeia" 0 "catraca julgada pelo script de origin/main" "${fc}" "${_pi}"
   CR_FILES=".claude/settings.json docs/evolution/review/feat-x.md" \
-    _crs "(m1d) PR que toca o settings.json (o registro do hook) com resíduo isolado ⇒ recusa" 1 "a própria catraca" "${fc}" "${_pi}"
-  CR_FILES=".claude/hooks/lib/moat-judge.py docs/evolution/review/feat-x.md" \
-    _crm "(m1c-MUT) com a lista sem o hook e o juiz, o PR que tira o veto mergearia" \
+    _crs "(m1d) PR que toca o settings.json com resíduo isolado ⇒ mergeia" 0 "catraca julgada pelo script de origin/main" "${fc}" "${_pi}"
+  CR_FILES=".claude/hooks/pretooluse-merge-gate.sh docs/evolution/review/feat-x.md" \
+    _crs "(m1e) PR de guarda fora da catraca pela sessão ⇒ mergeia e também registra" 0 "PR de GUARDA pela sessão" "${fc}" "${_pi}"
+  _crrec "(m1e-rec) o PR de guarda fora da catraca também deixa o registro auditável"
+  # o que a catraca exige A MAIS: sem refutador isolado, só «sem achados», o script editado e o registro que falha recusam
+  local _cr_nf; _cr_nf="$(printf -- '---\\nverdict: NO_FINDINGS\\nreviewed_diff_sha256: %s\\nelenxo: true\\nelenxo_isolado: true\\n---\\n' "${_cr_h1118}")"
+  CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \
+  CR_RESIDUE="$(printf -- '---\\nverdict: APPROVED\\nreviewed_diff_sha256: %s\\nelenxo: true\\n---\\n' "${_cr_h1118}")" \
+    _crs "(m1f) catraca SEM refutador isolado (elenxo_isolado ausente) ⇒ recusa sem merge" 1 "não declara elenxo_isolado: true" "${fc}" "${_pi}"
+  CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" CR_RESIDUE="${_cr_nf}" \
+    _crs "(m1g) catraca com verdict NO_FINDINGS ⇒ recusa (exige APROVADO ou CURADO)" 1 "APROVADO ou CURADO" "${fc}" "${_pi}"
+  CR_FILES=".claude/hooks/pretooluse-merge-gate.sh docs/evolution/review/feat-x.md" CR_RESIDUE="${_cr_nf}" \
+    _crs "(m1h) guarda fora da catraca com NO_FINDINGS ⇒ mergeia (a exigência a mais é só da catraca)" 0 "PR de GUARDA pela sessão" "${fc}" "${_pi}"
+  CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" CR_COMMENT_RC=1 \
+    _crs "(m1i) o registro no PR falha ⇒ recusa sem merge (o registro é precondição)" 1 "não consegui REGISTRAR" "${fc}" "${_pi}"
+  { cat "${_pi}"; printf '\n# cópia editada na árvore\n'; } > "${fc}/ops/pmv-edit.sh"
+  CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \
+    _crs "(m1j) catraca julgada por uma cópia editada (≠ origin/main) ⇒ recusa sem merge" 1 "byte a byte" "${fc}" "${fc}/ops/pmv-edit.sh"
+  # MUTANTES: cada exigência a mais é a causa da sua recusa. O mutante que toca a catraca roda como o script de
+  # origin/main (commitado e com a ref apontada só durante o caso), senão o teste de origin/main o recusaria antes
+  _crmm() { # como o _crm, com o mutante promovido a origin/main durante o caso
+    local lbl="$1" mut="$2" base="$3" _om0; shift 3
+    sed "${mut}" "${base}" > "${fc}/ops/pmv-mut.sh"
+    if cmp -s "${base}" "${fc}/ops/pmv-mut.sh"; then record_fail "pr-merge-verified: ${lbl}" "a âncora do mutante sumiu"; return; fi
+    _om0="$(git -C "${fc}" rev-parse refs/remotes/origin/main)"
+    git -C "${fc}" add ops/pmv-mut.sh; git -C "${fc}" -c user.email=t@t -c user.name=t commit -qm mutante
+    git -C "${fc}" update-ref refs/remotes/origin/main HEAD
+    local w="$1" t="$2" c="$3"; shift 3
+    _crs "${lbl}" "${w}" "${t}" "${c}" "${fc}/ops/pmv-mut.sh" "$@"
+    git -C "${fc}" update-ref refs/remotes/origin/main "${_om0}"
+  }
+  CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \
+    _crm "(m1j-MUT) sem o teste de origin/main, a cópia editada julgaria a catraca e mergearia" \
+    's/^  \[ -z "\${_cat}" \] || _ratchet_self_is_main \\$/  true || _ratchet_self_is_main \\/' "${_pi}" 0 "catraca julgada" "${fc}"
+  CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" CR_RESIDUE="${_cr_nf}" \
+    _crmm "(m1g-MUT) com NO_FINDINGS na lista da catraca, o «sem achados» passaria" \
+    's/^_RATCHET_OK_VERDICTS="APPROVED FIXED REJECTED_AND_FIXED"$/_RATCHET_OK_VERDICTS="APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS"/' "${_pi}" 0 "catraca julgada" "${fc}"
+  CR_FILES=".claude/hooks/lib/moat-judge.py docs/evolution/review/feat-x.md" CR_RESIDUE="${_cr_nf}" \
+    _crs "(m1c2) moat-judge.py com NO_FINDINGS ⇒ recusa (o juiz é catraca)" 1 "APROVADO ou CURADO" "${fc}" "${_pi}"
+  CR_FILES=".claude/hooks/lib/moat-judge.py docs/evolution/review/feat-x.md" CR_RESIDUE="${_cr_nf}" \
+    _crm "(m1c2-MUT) com a lista sem o hook e o juiz, o PR que tira o veto passaria com «sem achados»" \
     's/|\\.claude\/hooks\/pretooluse-moat-gate\\.sh|\\.claude\/hooks\/lib\/moat-judge\\.py|\\.claude\/hooks\/lib\/invocation-lines\\.sh|\\.claude\/settings(\\.local)?\\.json//' "${_pi}" 0 "PR de GUARDA pela sessão" "${fc}"
+  CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \
+    _crmm "(m1-rec-MUT) sem a chamada do registro, o merge sai sem registro" \
+    's/^\[ "\${OT_LIVE}" -eq 1 \] || _autonomous_guard_record "\${JUDGED_HEAD}"$/:/' "${_pi}" 0 "catraca julgada" "${fc}"
+  if [ -s "${d}/cr-comment" ]; then record_fail "pr-merge-verified: (m1-rec-MUT)" "o mutante também registrou: o registro não vem da chamada"
+  else record_pass "pr-merge-verified: (m1-rec-MUT) sem a chamada, nenhum comentário: a chamada é a causa do registro"; fi
+  rm -f "${fc}/ops/pmv-edit.sh"
   # A2, 3º critério: o checkout da sessão com origin = o core honra a variável (as cópias de bancada rodam sob ela)
   git init -q "${d}/s-core2"; git -C "${d}/s-core2" remote add origin https://github.com/marciocar/onion-evolve.git
   sed 's#^_PMV_CORE_CONST=onion-bancada/core$#_PMV_CORE_CONST=marciocar/onion-evolve#' "${_pi}" > "${fc}/ops/pmv-real.sh"
@@ -28221,8 +28274,6 @@ STUB
   CR_PREFIX="ONION_PR_MERGE_VERIFIED_TEST=1" _crm "(a2c-MUT) sem o 3º critério, a variável é ignorada e a catraca recusa" \
     's/^     || { \[ -n "\${_SESSION_CWD}" \] \&\& \[ "\$(_slug_norm/     || { false \&\& [ "$(_slug_norm/' "${fc}/ops/pmv-real.sh" 1 "TEST ignorada" "${d}/s-core2" --repo cliente/repo
   rm -f "${fc}/ops/pmv-real.sh"
-  CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \
-    _crm "(m1-MUT) sem a recusa da catraca, o members.yaml com resíduo mergearia" 's/^  \[ -z "\${_cat}" \] || die/  true || die/' "${_pi}" 0 "PR de GUARDA pela sessão" "${fc}"
   # B1: esquema em maiúsculas não vira dono "https:"
   local _sn; _sn="$(awk '/^_slug_norm\(\) \{/{print; exit}' "${_pi}")"
   o="$(bash -c "${_sn}"$'\n_slug_norm HTTPS://GitHub.com/Cliente/Repo.git' 2>&1)"
@@ -28389,8 +28440,8 @@ print(json.dumps(e))' "$@" >> "${_ottp}"
   }
   _otmut() { sed "$1" "${_otx}" > "${_ote}"; cmp -s "${_otx}" "${_ote}" && record_fail "pr-merge-verified: $2" "a âncora do mutante sumiu"; }
   _otrestore() { cp "${_otx}" "${_ote}"; }
-  # (ot0) sem as flags, o caminho antigo não muda: o PR que toca a catraca segue do maestro
-  _otrun "${fc}" "${_pi}"; _otcase "(ot0) M1 sem --one-touch ⇒ recusa como antes (a própria catraca)" 1 "a própria catraca"
+  # (ot0) sem as flags e sem resíduo, o PR que toca a catraca não passa (D_SESSION_AUTONOMY_GUARD_MERGE_1129: a palavra ou o refutador)
+  _otrun "${fc}" "${_pi}"; _otcase "(ot0) M1 sem --one-touch e sem resíduo isolado ⇒ recusa (a palavra ou o refutador)" 1 "toca GUARDA"
   _otrun "${fc}" "${_pi}" --one-touch; _otcase "(ot0b) --one-touch sem autorização viva ⇒ recusa em uma linha" 1 "não há autorização viva"
   # (ot1) o pedido: uma linha, ato + repo + PR + sha curto, «responda: pode rodar», sem merge
   _otrun "${fc}" "${_pi}" --one-touch-request
