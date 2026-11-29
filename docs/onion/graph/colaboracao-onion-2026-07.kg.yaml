@@ -112,6 +112,11 @@ nodes:
       locality: "repo"
   - id: IN_I3
     node_type: invariant
+    x_term:
+      pref: "invariante de um dono por repo, com escritores orquestrados"
+      notation: "I3"
+      scheme: invariante
+      lang: pt-BR
     layer: domain
     plane: PROD
     impact: 5
