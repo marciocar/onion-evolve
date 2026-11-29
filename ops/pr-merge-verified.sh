@@ -794,6 +794,11 @@ _guard_pr_gate() {
   if [ "${#REPO_ARG[@]}" -ge 2 ] && [ "$(_slug_norm "${REPO_ARG[1]}")" != "${_PMV_CORE_SLUG}" ]; then return 0; fi
   local _g; _g="$(_guard_hits <<< "${_PR_FILES}" | head -5 | tr '\n' ' ')"
   [ -z "${_g}" ] && return 0
+  # (2026-11-29, a EXCEÇÃO confirmada pelo maestro: «confirmo a exceção, siga em frente») o PR que pode AFROUXAR o I3 (um
+  # dono por repo), as guardas de segredo e de .env ou a dispensa de CI segue pedindo a palavra dele, mesmo com
+  # refutador isolado aprovando. Pelo arquivo não se distingue afrouxar de apertar: a lista é conservadora (tocou, pede).
+  local _w; _w="$(_word_only_hits)"
+  [ -z "${_w}" ] || die "o PR #${PR} toca ${_w% }: afrouxar o I3, as guardas de segredo ou a dispensa de CI segue com a palavra do maestro, mesmo com refutador isolado (D_SESSION_AUTONOMY_GUARD_MERGE_1129, exceção confirmada). Peça com --one-touch-request e ele responde «pode rodar». Nada foi feito."
   # (M1 da revisão de 2026-11-18) os três arquivos que SÃO a catraca: com o resíduo auto-atestado a sessão poderia se dar
   # `owner_session:` num repo de cliente sob o dono do core, ou abrir o script. Até 2026-11-29 o PR que tocava qualquer um
   # seguia do maestro; desde D_SESSION_AUTONOMY_GUARD_MERGE_1129 passa pela sessão com as exigências a mais abaixo. O
@@ -817,6 +822,24 @@ _guard_pr_gate() {
   fi
   _AG_REC=1; _AG_GUARD="${_g% }"; _AG_RATCHET="${_cat% }"
   say "✓ PR de GUARDA pela sessão: resíduo ${_IR_REL} com refutador independente (elenxo_isolado: true), verdict ${_IR_V}, diff ${_IR_H:0:12}$([ -n "${_cat}" ] && printf ', catraca julgada pelo script de origin/main') (D_SESSION_AUTONOMY_GUARD_MERGE_1129)"
+}
+# os arquivos da EXCEÇÃO (pedem a palavra do maestro): os vetos do I3 (o de repo alheio do adotante, a lib dele e o ramo
+# alheio do juiz do MOAT), os de segredo (a leitura do .env e o espelho do deny) e, no merge verificado, as linhas
+# da dispensa de CI (lidas no patch do PR; patch ilegível com o script no PR = pede a palavra, fail-closed)
+_WORD_ONLY_RE='^(\.claude/hooks/pretooluse-adopter-guard\.sh|\.claude/hooks/lib/adopter-(judge\.py|scope\.sh)|\.claude/hooks/lib/moat-judge\.py|\.claude/hooks/pretooluse-env-guard\.sh|\.claude/hooks/pretooluse-deny-mirror\.sh)$'
+_word_only_hits() {
+  local _h _pt _slug="${_PMV_CORE_SLUG}"
+  _h="$(LC_ALL=C grep -E "${_WORD_ONLY_RE}" <<< "${_PR_FILES}" | head -3 | tr '\n' ' ')"
+  if grep -qxF 'ops/pr-merge-verified.sh' <<< "${_PR_FILES}"; then
+    if _pt="$(gh api "repos/${_slug}/pulls/${PR}/files?per_page=100" --paginate --jq '.[] | select(.filename == "ops/pr-merge-verified.sh") | .patch // ""' 2>/dev/null)"; then
+      LC_ALL=C grep -E '^[+-]' <<< "${_pt}" | LC_ALL=C grep -vE '^(\+\+\+|---)( |$)' \
+        | LC_ALL=C grep -qE '_DISPENSAVEIS|DISPENSA|CI_INOPERANTE|ci-inoperante|--dispensa|só do maestro' \
+        && _h="${_h}ops/pr-merge-verified.sh (a dispensa de CI) "
+    else
+      _h="${_h}ops/pr-merge-verified.sh (patch ilegível: não sei se mexe na dispensa de CI) "
+    fi
+  fi
+  printf '%s' "${_h}"
 }
 # o script que roda é o da PONTA DA MAIN DO REMOTO no MESMO caminho, byte a byte. (refutador isolado de 2026-11-29, B1) a
 # ref origin/main local é da sessão (`git fetch origin feat/x:refs/remotes/origin/main` a avança sem force): a ponta se
