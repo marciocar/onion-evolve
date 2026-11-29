@@ -71,7 +71,12 @@ _ADV_CMD = _ao.environ.get("ONION_ADOPTER_CMD", "")
 _ADV_ENV_OK = {"LC_ALL", "LANG", "TZ"}
 # a atribuição de PREFIXO (`X=1 git …`) chega no `env` do tokenizador; a solta (`X=1; git …`) só chega ao git exportada, e
 # export/declare/set -a/source/env estão aqui. Texto citado (a mensagem do commit) não conta.
-_ADV_ENV_RE = _ar.compile(r"(^|[\s;&|(`$])(export|declare|typeset|source|set\s+-[a-zA-Z]*a|env|alias)(\s|$)|(^|[\s;&|(`])\.\s+\S")
+_ADV_ENV_RE = _ar.compile(r"(^|[\s;&|(`$])(export|declare|typeset|source|set\s+-[a-zA-Z]*a|env|alias|eval|readonly|mapfile|readarray|read|local)(\s|$)"
+                          r"|(^|[\s;&|(`])\.\s+\S|(^|[\s;&|(`])printf\s+-v"
+                          # (8ª passada) a atribuição solta a uma variável já exportada (EDITOR=…; PATH=…; git) muda o ambiente
+                          # do git: qualquer `NOME=` fora de aspas, salvo LC_ALL, LANG e TZ
+                          r"|(^|[\s;&|(`])(?!(?:LC_ALL|LANG|TZ)=)[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=")
+_ADV_QUOTED = _ar.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
 _ADV_HOME = _ao.path.realpath(_ao.path.expanduser("~"))
 _ADV_PROFILE = {_ao.path.join(_ADV_HOME, f) for f in (".gitconfig", ".bashrc", ".bash_profile", ".bash_login", ".profile",
                                                        ".zshrc", ".zshenv", ".zprofile", ".bash_aliases")} | {"/etc/gitconfig"}
@@ -338,8 +343,8 @@ def _adv_git(words, env, detail):
         genv = sorted(x for x in env if str(x) not in _ADV_ENV_OK)
         why = ("a opção global %s não é da concessão (a forma é git -C <wt> -c core.hooksPath=/dev/null -c core.fsmonitor=false <sub>)" % glob) if glob else \
               ("a variável %s não é da concessão" % genv[0]) if genv else \
-              ("o comando mexe no ambiente (export, declare, source, env, alias ou atribuição de variável fora de LC_ALL, LANG e TZ)"
-               if _ADV_ENV_RE.search(_ADV_CMD) else "") or \
+              ("o comando mexe no ambiente (eval, export, declare, source, env, alias, read ou atribuição de variável fora de LC_ALL, LANG e TZ)"
+               if _ADV_ENV_RE.search(_ADV_QUOTED.sub("''", _ADV_CMD)) else "") or \
               _adv_grant_git_refusal(sub, rest, _ADV_GRANTS[g])
         if why:
             _adv_emit("alheio", g, "git %s na worktree concedida %s: %s (a worktree divide refs e config com o dono; a "
