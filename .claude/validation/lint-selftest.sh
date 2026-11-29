@@ -52055,6 +52055,13 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _agc "(g10b) concessão viva: -c core.fsmonitor → VETO"                    2 "${A}" Bash "git -C @WT@ -c core.fsmonitor='sh -c x' commit -am x"
   _agc "(g10c) concessão viva: GIT_CONFIG_COUNT no ambiente → VETO"         2 "${A}" Bash 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git -C @WT@ commit -am x'
   _agc "(g10d) concessão viva: GIT_SSH_COMMAND no push → VETO"              2 "${A}" Bash 'GIT_SSH_COMMAND=x git -C @WT@ push origin HEAD:feat-wt'
+  # (g11) a 4ª passada: o ambiente por fora do git e a config global / perfil do shell, com concessão viva
+  _agc "(g11a) concessão viva: export GIT_… antes do git → VETO"            2 "${A}" Bash 'export GIT_CONFIG_COUNT=1; git -C @WT@ commit -am x'
+  _agc "(g11b) concessão viva: HOME=<wt> no git → VETO"                     2 "${A}" Bash 'HOME=@WT@ git -C @WT@ commit -am x'
+  _agc "(g11c) concessão viva: source antes do git → VETO"                  2 "${A}" Bash 'source @WT@/e.sh; git -C @WT@ commit -am x'
+  _agc "(g11d) concessão viva: git config --global → VETO"                  2 "${A}" Bash 'git config --global core.hooksPath @WT@/.h'
+  _agc "(g11e) concessão viva: >> ~/.gitconfig → VETO"                       2 "${A}" Bash 'printf x >> ~/.gitconfig'
+  _agc "(g11f) concessão viva: Write no ~/.bashrc → VETO"                    2 "${A}" Write "${HOME}/.bashrc"
   # a worktree fora da branch concedida: a concessão deixa de valer (o commit cai no veto de sempre)
   git -C "${wt}" checkout -q -b outra-branch 2>/dev/null
   _agc "(g9j) a worktree trocou de branch: a concessão não vale mais → VETO" 2 "${A}" Bash 'git -C @WT@ commit -am x'

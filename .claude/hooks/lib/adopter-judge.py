@@ -60,6 +60,17 @@ _ADV_GRANT_GIT_OPTS = {
     "apply": {"--index", "--cached", "-3", "--3way", "-R", "--reverse", "-v", "--check", "--stat"},
 }
 _ADV_GRANT_STASH_OK = {"push", "pop", "apply", "list", "show"}
+# (4ª passada do refutador) com concessão viva o ambiente e a config do git chegam por fora do git: `export GIT_…`,
+# `declare -x`, `source <arquivo>`, `HOME=<wt>` com um .gitconfig lá, `XDG_CONFIG_HOME=…`. O comando inteiro é lido
+# (ONION_ADOPTER_CMD) e, com git na worktree concedida, qualquer uma dessas formas recusa. E a config GLOBAL do git e o
+# perfil do shell (que entram em toda chamada seguinte) não se escrevem enquanto há concessão viva.
+_ADV_CMD = _ao.environ.get("ONION_ADOPTER_CMD", "")
+_ADV_ENV_RE = _ar.compile(r"(^|[\s;&|(`$])(export|declare|typeset|source|set\s+-[a-zA-Z]*a|env)(\s|$)|(^|[\s;&|(`])\.\s+\S"
+                          r"|(^|[\s;&|(`])(HOME|XDG_[A-Z_]+|GIT_[A-Z0-9_]+|BASH_ENV|ENV|ZDOTDIR)=")
+_ADV_HOME = _ao.path.realpath(_ao.path.expanduser("~"))
+_ADV_PROFILE = {_ao.path.join(_ADV_HOME, f) for f in (".gitconfig", ".bashrc", ".bash_profile", ".bash_login", ".profile",
+                                                       ".zshrc", ".zshenv", ".zprofile", ".bash_aliases")} | {"/etc/gitconfig"}
+_ADV_PROFILE_DIRS = (_ao.path.join(_ADV_HOME, ".config", "git"),)
 
 # subcomandos do git que escrevem no repositório ou na árvore de trabalho dele (o mesmo vocabulário do
 # moat-judge, menos `init`/`clone`, que criam repo novo: o alvo deles é um caminho, julgado como escrita de shell em
@@ -137,6 +148,8 @@ def _adv_foreign(p):
     rp = _ao.path.realpath(p)
     if _adv_grant_dotgit(rp):
         return _adv_grant_dotgit(rp)
+    if _adv_profile(rp):
+        return rp + " (a config global do git ou o perfil do shell, com concessão viva)"
     for a in _ADV_ALLOWS:
         if rp == a or rp.startswith(a.rstrip("/") + "/"):
             return None
@@ -229,6 +242,11 @@ def _adv_git(words, env, detail):
         break
     sub = gw[i] if i < len(gw) else ""
     rest = gw[i + 1:]
+    if _ADV_GRANTS and sub == "config" and any(a in ("--global", "--system") or a.startswith(("--file", "-f")) for a in rest) \
+            and not any(a in ("--get", "--get-all", "--get-regexp", "-l", "--list") for a in rest):
+        _adv_emit("alheio", "(config global do git)", "git config global com concessão viva: ela entra no git da worktree "
+                  "concedida e em toda sessão desta máquina — %s" % detail)
+        return
     lists = any(a in ("-l", "--list", "-a", "--all", "-r", "--remotes", "-v", "-vv", "--contains", "--merged",
                       "--no-merged", "--points-at", "--show-current", "--format") or a.startswith("--format=")
                 for a in rest)
@@ -305,9 +323,12 @@ def _adv_git(words, env, detail):
             if gw[k] == "-C" and k + 1 < i:
                 k += 2; continue
             glob = gw[k]; break
-        genv = sorted(x for x in env if str(x).startswith("GIT_"))
+        genv = sorted(x for x in env if str(x).startswith("GIT_") or str(x) in ("HOME", "BASH_ENV", "ENV", "ZDOTDIR")
+                      or str(x).startswith("XDG_"))
         why = ("a opção global %s não é da concessão (só -C)" % glob.split("=", 1)[0]) if glob else \
               ("a variável %s não é da concessão" % genv[0]) if genv else \
+              ("o comando mexe no ambiente (export, declare, source, env ou atribuição a GIT_*, HOME, XDG_*)"
+               if _ADV_ENV_RE.search(_ADV_CMD) else "") or \
               _adv_grant_git_refusal(sub, rest, _ADV_GRANTS[g])
         if why:
             _adv_emit("alheio", g, "git %s na worktree concedida %s: %s (a worktree divide refs e config com o dono; a "
@@ -327,6 +348,13 @@ def _adv_granted(p):
         if rp == g or rp.startswith(g.rstrip("/") + "/"):
             return g
     return None
+
+
+def _adv_profile(rp):
+    """-> verdadeiro se `rp` é a config global do git ou o perfil do shell (vetados enquanto há concessão viva)."""
+    if not _ADV_GRANTS:
+        return False
+    return rp in _ADV_PROFILE or any(rp == d or rp.startswith(d + "/") for d in _ADV_PROFILE_DIRS)
 
 
 def _adv_grant_dotgit(rp):
