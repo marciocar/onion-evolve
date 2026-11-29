@@ -1782,6 +1782,7 @@ docs/evolution/kg-inbox/_sealed/gap-web-search-capability-20260821-215136.propos
 docs/evolution/outbox/diary/2026-07-05-vps-lineage-odyssey.md	D_posture_anchored_correctly	docs/onion/graph/m2-bridge-logto-2026-07.kg.yaml
 docs/evolution/outbox/diary/2026-07-05-vps-lineage-odyssey.md	Q_vps_declared	docs/onion/graph/m2-bridge-logto-2026-07.kg.yaml
 docs/evolution/outbox/diary/2026-07-09-security-gate-degrades-to-veto.md	C_a2a_gate_narrow	docs/onion/graph/m2-bridge-logto-2026-07.kg.yaml
+docs/evolution/research/a2a-backbone-product-2026-11/a2a-backbone-product-2026-11.kg.yaml	Q_A2A_BACKBONE_PRODUCT_2026_11	docs/evolution/research/a2a-backbone-product-2026-11/a2a-backbone-product-2026-11.kg.yaml
 docs/evolution/research/a2a-configurator-2026-10/a2a-configurator-2026-10.kg.yaml	E_CORPUS_PRIOR_BRIDGE_AND_A2A_1015	docs/evolution/research/chat-agent-isolation-2026-10/chat-agent-isolation-2026-10.kg.yaml
 docs/evolution/research/a2a-cross-user-spike-2026-10/SPIKE-PROTOCOL.md	C_CONSENTIMENTO_POR_MENSAGEM_MATA_CONVERSA	docs/evolution/research/a2a-cross-user-spike-2026-10/a2a-cross-user-spike-2026-10.kg.yaml
 docs/evolution/research/a2a-cross-user-spike-2026-10/SPIKE-PROTOCOL.md	C_VOLTA_ENTRE_USUARIOS_EXIGE_TASKS_GET	docs/evolution/research/a2a-cross-user-spike-2026-10/a2a-cross-user-spike-2026-10.kg.yaml
@@ -1790,6 +1791,7 @@ docs/evolution/research/a2a-cross-user-spike-2026-10/SPIKE-PROTOCOL.md	E_CURADOR
 docs/evolution/research/a2a-cross-user-spike-2026-10/SPIKE-PROTOCOL.md	E_NEGATIVOS_GATE_SERVIDO_2026_10_14	docs/evolution/research/a2a-cross-user-spike-2026-10/a2a-cross-user-spike-2026-10.kg.yaml
 docs/evolution/research/a2a-cross-user-spike-2026-10/SPIKE-PROTOCOL.md	Q_CONVERSA_CROSS_USER_IGUAL_AO_NATIVO	docs/evolution/research/a2a-cross-user-spike-2026-10/a2a-cross-user-spike-2026-10.kg.yaml
 docs/evolution/research/a2a-cross-user-spike-2026-10/notebook/fetch-replies.sh	E_DEGRAU_B_VOLTA_TINHA_DOIS_BLOQUEIOS_1022	docs/evolution/research/a2a-cross-user-spike-2026-10/a2a-cross-user-spike-2026-10.kg.yaml
+docs/evolution/research/a2a-empresa-adotante-2026-10/a2a-empresa-adotante-2026-10.kg.yaml	Q_A2A_EMPRESA_ADOTANTE_2026_10	docs/evolution/research/a2a-empresa-adotante-2026-10/a2a-empresa-adotante-2026-10.kg.yaml
 docs/evolution/research/a2a-ida-e-volta-vps-notebook-2026-10/PRE-REGISTRO.md	E_IDA_E_VOLTA_P12_CANAL_NATIVO_1109	docs/onion/graph/sinais-de-campo-2026-09.kg.yaml
 docs/evolution/research/a2a-ida-e-volta-vps-notebook-2026-10/PRE-REGISTRO.md	E_IDA_E_VOLTA_P12_RETESTE_1109	docs/onion/graph/sinais-de-campo-2026-09.kg.yaml
 docs/evolution/research/a2a-ida-e-volta-vps-notebook-2026-10/PRE-REGISTRO.md	E_IDA_E_VOLTA_R1_TRANSPORTE_FECHOU_JUIZ_INCONCLUSIVO_1028	docs/onion/graph/sinais-de-campo-2026-09.kg.yaml
@@ -1824,6 +1826,7 @@ docs/evolution/research/agent-command-composition-2026-09/agent-command-composit
 docs/evolution/research/agent-command-composition-2026-09/agent-command-composition-2026-09.kg.yaml	Q_CONTEXT_KUBERNETES_IS_NOT_THE_DESTINATION_ART	docs/evolution/research/agent-command-composition-2026-09/agent-command-composition-2026-09.kg.yaml
 docs/evolution/research/agent-command-composition-2026-09/agent-command-composition-2026-09.kg.yaml	Q_DESTINO_DIFERENCIAL_OU_LACUNA	docs/onion/graph/forge-comando-framework-2026-09.kg.yaml
 docs/evolution/research/agent-repo-ownership-2026-11/SYNTHESIS.md	Q_AGENT_REPO_OWNERSHIP_1112	docs/evolution/research/agent-repo-ownership-2026-11/agent-repo-ownership-2026-11.kg.yaml
+docs/evolution/research/agent-requester-privilege-2026-11/agent-requester-privilege-2026-11.kg.yaml	Q_NIST_HALF_CLOSED_SEAL_REVIEW_1115	docs/evolution/research/agent-requester-privilege-2026-11/agent-requester-privilege-2026-11.kg.yaml
 docs/evolution/research/automation-levels-2026-11/data/corpus.md	Q_AUTOMATION_LEVELS_1111	docs/evolution/research/automation-levels-2026-11/automation-levels-2026-11.kg.yaml
 docs/evolution/research/automation-levels-2026-11/data/lgpd-operator.md	E_LGPD_OPERATOR_RESEARCH_1111	docs/evolution/research/automation-levels-2026-11/automation-levels-2026-11.kg.yaml
 docs/evolution/research/automation-levels-2026-11/data/market.md	E_AUTOMATION_CORPUS_1111	docs/evolution/research/automation-levels-2026-11/automation-levels-2026-11.kg.yaml
@@ -2131,6 +2134,7 @@ docs/evolution/research/jev-type-safe-ai-2026-10/jev-type-safe-ai-2026-10.kg.yam
 docs/evolution/research/kg-freshness-dogfood-2026-08/calibration-gold-standard-2026-08-29.md	Q_EXP_JUIZ_FABLE_CALIBRACAO	docs/evolution/research/fable-5-1-superacao-2026-09/fable-5-1-superacao-2026-09.kg.yaml
 docs/evolution/research/kg-freshness-dogfood-2026-08/kg-freshness-dogfood-2026-08.kg.yaml	Q_EXP_WORKER_FABLE_NOS_COMPOSTOS	docs/evolution/research/fable-5-1-superacao-2026-09/fable-5-1-superacao-2026-09.kg.yaml
 docs/evolution/research/kg-multi-graph-view-2026-09/kg-multi-graph-view-2026-09.kg.yaml	E_LACUNAS_KG_MULTI_GRAPH_0904	docs/evolution/research/kg-multi-graph-view-2026-09/kg-multi-graph-view-2026-09.kg.yaml
+docs/evolution/research/kg-multi-graph-view-2026-09/kg-multi-graph-view-2026-09.kg.yaml	Q_KG_MULTI_GRAPH_RESIDUE_1129	docs/evolution/research/kg-multi-graph-view-2026-09/kg-multi-graph-view-2026-09.kg.yaml
 docs/evolution/research/kg-multi-graph-view-2026-09/kg-multi-graph-view-2026-09.kg.yaml	Q_KG_MULTI_GRAPH_VIEW_0904	docs/evolution/research/kg-multi-graph-view-2026-09/kg-multi-graph-view-2026-09.kg.yaml
 docs/evolution/research/kg-read-leg-2026-08	E_OBJECAO_LOST_IN_THE_MIDDLE_E_O_MECANISMO_CAUSAL	docs/evolution/research/poda-instruction-bloat-2026-09/poda-instruction-bloat-2026-09.kg.yaml
 docs/evolution/research/kg-read-leg-2026-08/SYNTHESIS.md	C_residue_is_the_property	docs/evolution/research/kg-read-leg-2026-08/kg-read-leg-2026-08.kg.yaml
@@ -2162,6 +2166,7 @@ docs/evolution/research/m8-serial-2026-08/SYNTHESIS.md	Q_juiz_adversarial_nao_ro
 docs/evolution/research/m8-serial-2026-08/ledger-por-item.tsv	E_DELTA_ENTRE_ITEM2_E_ITEM3	docs/evolution/research/m8-serial-2026-08/m8-serial-2026-08.kg.yaml
 docs/evolution/research/maestro-persona-2026-11/SYNTHESIS.md	Q_MAESTRO_PERSONA_1105	docs/evolution/research/maestro-persona-2026-11/maestro-persona-2026-11.kg.yaml
 docs/evolution/research/maestro-persona-2026-11/maestro-persona-2026-11.kg.yaml	E_OBJECAO_NO_OPTION_EMITS_ACT_CLAIM	docs/evolution/research/persona-runtime-2026-11/persona-runtime-2026-11.kg.yaml
+docs/evolution/research/maestro-persona-2026-11/maestro-persona-2026-11.kg.yaml	Q_PERSONA_FIDELITY_MEASURE_1129	docs/evolution/research/maestro-persona-2026-11/maestro-persona-2026-11.kg.yaml
 docs/evolution/research/maestro-vivo-2026-08/SYNTHESIS.md	E_F0_AGENTES	docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml
 docs/evolution/research/maestro-vivo-2026-08/SYNTHESIS.md	E_F0_COMANDOS_META	docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml
 docs/evolution/research/maestro-vivo-2026-08/SYNTHESIS.md	E_F0_COMANDOS_WORKFLOW	docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml
@@ -2182,6 +2187,7 @@ docs/evolution/research/market-peek-machinery-2026-11/SYNTHESIS.md	Q_PEEK_LADDER
 docs/evolution/research/merge-process-onion-2026-10/SYNTHESIS.md	E_LACUNAS_MERGE_PROCESS_2026_10	docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml
 docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml	E_OBJECAO_REGEN_PR_PER_MERGE_DOUBLES_QUEUE	docs/evolution/research/postmerge-projection-writer-2026-10/postmerge-projection-writer-2026-10.kg.yaml
 docs/evolution/research/messaging-standards-2026-11/SYNTHESIS.md	D_MESSAGING_IDENTIDADE_DOIS_ADAPTERS_1106	docs/evolution/research/messaging-standards-2026-11/messaging-standards-2026-11.kg.yaml
+docs/evolution/research/messaging-standards-2026-11/messaging-standards-2026-11.kg.yaml	Q_MESSAGING_STANDARDS_1106	docs/evolution/research/messaging-standards-2026-11/messaging-standards-2026-11.kg.yaml
 docs/evolution/research/meta-research-lens-2026-09/SYNTHESIS.md	C_BITEMPORAL_E_REVISITA_FECHAM_O_ENVELHECIMENTO	docs/evolution/research/meta-research-lens-2026-09/meta-research-lens-2026-09.kg.yaml
 docs/evolution/research/meta-research-lens-2026-09/SYNTHESIS.md	C_ESCOLHA_DE_FONTES_E_DADO_MAIS_GUARDA	docs/evolution/research/meta-research-lens-2026-09/meta-research-lens-2026-09.kg.yaml
 docs/evolution/research/meta-research-lens-2026-09/SYNTHESIS.md	C_LENTE_E_SPEC_CARREGADA_NAO_COMANDO_NOVO	docs/evolution/research/meta-research-lens-2026-09/meta-research-lens-2026-09.kg.yaml

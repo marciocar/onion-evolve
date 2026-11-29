@@ -5,9 +5,9 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1264 itens abertos** em 187 grafo(s) com aberto (de 249 no escopo) · 176 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1254 itens abertos** em 187 grafo(s) com aberto (de 249 no escopo) · 176 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
-## agent-requester-privilege-2026-11 — 20 item(ns)
+## agent-requester-privilege-2026-11 — 19 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -15,7 +15,6 @@
 | 81.0 | `C_ELENXO_RECOMMENDATION_1113` | agent-requester-privilege-2026-11 | Recomendação do Elenxo: delegação (sub=solicitante, act=agente), nunca impersonation; autorização a jusante; aprovação hum |
 | 26.0 | `C_LESSER_OF_AGENT_AND_REQUESTER_1113` | agent-requester-privilege-2026-11 | Hipótese da pergunta: privilégio efetivo = menor entre agente e solicitante é o padrão de 2026. Sustentada como prática de me |
 | 16.8 | `C_AUDIT_KIT_NORMATIVE_BASIS_1113` | agent-requester-privilege-2026-11 | Hipótese da pergunta: aprovação por papel e o kit de auditoria (política, inventário de contas, matriz de papéis, log por at |
-| 12.0 | `Q_NIST_HALF_CLOSED_SEAL_REVIEW_1115` | agent-requester-privilege-2026-11 | Fechadas as duas metades (conteúdo do item Excessive Agency da edição 2026 e atualidade datada do NIST em 2026-11), a revisão  |
 | 4.5 | `C_SUPERACAO_20261115_COMPLETE_MEDIATION_GRADUATED_2026` | agent-requester-privilege-2026-11 | A formulação corrigida: a mediação completa já era a estratégia 7 da edição 2025; o que a edição 2026 acrescenta é a po |
 | 3.0 | `C_SUPERACAO_20261113_ASI08_PER_ACT_LOG` | agent-requester-privilege-2026-11 | A trilha por ato vem do log, não do token: OWASP ASI08 item 10 pede logs à prova de adulteração, com carimbo de tempo, ligados |
 | 3.0 | `C_SUPERACAO_20261113_HARDY_CLAUSE_VS_RESTRICTION` | agent-requester-privilege-2026-11 | Hardy, no mesmo parágrafo: cada cláusula nova abria falha de segurança em programa seguro, cada restrição nova quebrava progr |
@@ -151,20 +150,6 @@
 | 4.2 | `C_OPCAO_C_ADOTAR_SARIF_E_INTERCAMBIO` | engenharia-de-corpus-de-regras-2026-10 | OPÇÃO C — ADOTAR intercâmbio: emitir SARIF do lint e usar ferramenta externa (reviewdog para anotar PR, baseline por commit)  |
 | 3.0 | `C_OPCAO_D_ADOTAR_MOTOR_DE_POLITICA_ANALISAVEL` | engenharia-de-corpus-de-regras-2026-10 | OPÇÃO D — ADOTAR motor de política analisável (Cedar/OPA) para expressar o corpus de guardas e ganhar análise de sobreposi |
 
-## kg-multi-graph-view-2026-09 — 9 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 84.0 | `Q_KG_MULTI_GRAPH_VIEW_0904` | kg-multi-graph-view-2026-09 | Qual e o mecanismo certo para "N grafos .kg.yaml PEER, 1 visao" no Knowledge Graph SDAAL do Onion, quando um adotante tem 4 vertic |
-| 15.0 | `C_OPCAO_O5_PONTEIRO_XREF_COM_RESOLVER` | kg-multi-graph-view-2026-09 | OPCAO O5: referencia cross-arquivo como PONTEIRO tipado (proxy-node / campo `xref:` no padrao do `trace:`) + resolver-irmao HARD q |
-| 12.0 | `C_OPCAO_O2_CONSUMIDOR_IRMAO_LACO` | kg-multi-graph-view-2026-09 | OPCAO O2: o radar permanece de ARQUIVO UNICO e awk-puro; a agregacao vive num CONSUMIDOR-IRMAO que faz o laco por grafo — padrao |
-| 9.6 | `C_OPCAO_O7_BACKLOG_PARAMETRIZA_RAIZ` | kg-multi-graph-view-2026-09 | OPCAO O7: kg-backlog-project.sh parametriza a RAIZ canonica (hoje `docs/onion/graph` hardcoded em l.55/l.89/l.155/l.160) alem do m |
-| 6.2 | `C_OPCAO_O1_RADAR_CORPUS_GLOB` | kg-multi-graph-view-2026-09 | OPCAO O1: kg-radar.sh ganha modo multi-arquivo (--corpus <glob>) agregando atencao/estado/reconciliacao de N grafos numa unica inv |
-| 3.6 | `C_OPCAO_O3_SEM_VISAO_AGREGADA` | kg-multi-graph-view-2026-09 | OPCAO O3: nenhuma visao agregada — cada grafo julgado sozinho por desenho, agregar e anti-padrao. Confianca 0.3: o Elenxo NAO re |
-| 2.4 | `C_OPCAO_O4_ARESTA_CROSS_ARQUIVO_PRIMEIRA_CLASSE` | kg-multi-graph-view-2026-09 | OPCAO O4: referencia cross-arquivo vira ARESTA de 1a classe no schema (edge com file:id, resolvida pelo motor). Confianca 0.2: o E |
-| 1.8 | `C_OPCAO_O8_CONSOLE_MULTI_GRAFO` | kg-multi-graph-view-2026-09 | OPCAO O8: kg-console.sh/kg-view.sh aceitam N arquivos e renderizam painel comparativo multi-grafo. Confianca 0.2: o Elenxo REPROVA |
-| 1.4 | `C_OPCAO_O6_GRAFO_NIVEL_ZERO_IMPORTS` | kg-multi-graph-view-2026-09 | OPCAO O6: grafo de nivel 0 que IMPORTA nos de outros arquivos (owl:imports), formando um grafo composto. Confianca 0.15 (a mais ba |
-
 ## onion-core-ports-multi-model-2026-11 — 16 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -277,14 +262,13 @@
 | 3.6 | `C_SUPERACAO_20261104_UNREAD_GENTIC_BASH_RULE` | exit2-coupling-against-2026-11 | Primária em permissions.md para o que o blog só relatava. |
 | 3.6 | `C_SUPERACAO_20261104_UNREAD_VULN_TODAY` | exit2-coupling-against-2026-11 | O advisory do fornecedor. |
 
-## a2a-empresa-adotante-2026-10 — 33 item(ns)
+## a2a-empresa-adotante-2026-10 — 32 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 72.0 | `C_OPCAO_C_OPEN_A2A_MCP_STREAMABLE_WIRE` | a2a-empresa-adotante-2026-10 | OPÇÃO C) A2A aberto 1.0 (AAIF/LF) + MCP remoto por Streamable HTTP como formato de fio. |
 | 60.5 | `C_OPCAO_COMBINACAO_B_SPEAKS_C_PLUS_D` | a2a-empresa-adotante-2026-10 | Combinação recomendada: B falando C (A2A do Onion como perfil do padrão aberto) entre pessoas + D com isolatePeerMachines para  |
 | 56.0 | `C_OPCAO_D_NATIVE_SAME_PERSON_ONLY` | a2a-empresa-adotante-2026-10 | OPÇÃO D) Canais nativos Anthropic (cross-session via Remote Control, isolatePeerMachines): só para a mesma pessoa entre máquin |
-| 50.0 | `Q_A2A_EMPRESA_ADOTANTE_2026_10` | a2a-empresa-adotante-2026-10 | Como uma empresa adotante do Onion deve conectar sessões de agentes de pessoas e máquinas diferentes, com ida e volta viva, iden |
 | 32.0 | `C_OPCAO_B_SELF_HOSTED_RECEIVER` | a2a-empresa-adotante-2026-10 | OPÇÃO B) Mesmo receptor em self-host pela empresa (VPS ou serverless com armazenamento durável). |
 | 5.4 | `C_SUPERACAO_20261027_A2A_AUTHZ_MUST_NO_INJECTION_CONTROL` | a2a-empresa-adotante-2026-10 | Formulação corrigida pela spec A2A 1.0.0: autorização OBRIGATÓRIA em toda operação, com modelo e lógica a cargo da impleme |
 | 5.4 | `C_SUPERACAO_20261027_A2A_AUTH_REQUIRED_HUMAN_APPROVAL` | a2a-empresa-adotante-2026-10 | Formulação corrigida pela spec A2A 1.0 (§7.6): o protocolo TEM estado para pedir aprovação humana (TASK_STATE_AUTH_REQUIRED,  |
@@ -391,23 +375,10 @@
 | 4.8 | `C_TRUST_LOG_PRESO_NO_CLONE_SERVIDO_1022` | a2a-configurator-2026-10 | a trilha de auditoria do A2A caía no trust-log RASTREADO do clone servido e o update-bridge a prendia em stash; a cura é o desti |
 | 2.8 | `Q_ESTADO_DE_JTI_SO_CRESCE` | a2a-configurator-2026-10 | o estado de jti precisa de poda? Gatilho: o arquivo de estado de um receptor passar de 1 MiB ou 10 mil linhas (hoje 220 bytes) |
 
-## infra-vps-2026-10 — 7 item(ns)
+## messaging-standards-2026-11 — 36 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
-| 66.0 | `Q_INFRA_VPS_TREATMENT_2026` | infra-vps-2026-10 | Como o Onion deve tratar INFRA/VPS — sistema operacional, servicos, Docker, firewall, reboot e updates pendentes, sessoes orfas  |
-| 22.0 | `C_OPCAO_B_LEAN_CENSO_COMPOE_NATIVOS` | infra-vps-2026-10 | OPÇÃO B linha (B enxuta), recomendada pelo Elenxo: censo shell que compõe sinais nativos (needrestart -b, reboot-required.pkgs, |
-| 12.0 | `C_OPCAO_B_GRAFO_CENSO_COMANDO` | infra-vps-2026-10 | OPCAO B — grafo de dominio da VPS como SSOT viva + censo determinístico ops/vps-census.sh medindo o vivo contra o grafo + coman |
-| 5.4 | `Q_VPS_EXPOSURE_CHECK_VAZA_TOPOLOGIA` | infra-vps-2026-10 | VAZAMENTO JA EXISTENTE, achado ao medir a pergunta do maestro: a guarda vps-exposure-check.sh mora em .claude/validation/ (raiz qu |
-| 4.0 | `C_OPCAO_A_NADA_NOVO` | infra-vps-2026-10 | OPCAO A — nada novo: manter ops/ + grafos de dominio + docker-specialist/linux-security-specialist + vps-exposure-check.sh. A FA |
-| 0.9 | `C_OPCAO_C_VERTICAL_INFRA` | infra-vps-2026-10 | OPCAO C — vertical de engenharia infra que viaja para adotantes. Reprovada pela recomendacao do Elenxo: nenhum 2o adotante pediu |
-| 0.4 | `C_OPCAO_D_QUARTA_DIMENSAO` | infra-vps-2026-10 | OPCAO D — 4a dimensao peer. Reprovada pela recomendacao do Elenxo: as 3 dimensoes peer sao doutrina selada (nem design/ foi prom |
-
-## messaging-standards-2026-11 — 37 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 65.0 | `Q_MESSAGING_STANDARDS_1106` | messaging-standards-2026-11 | Qual pilha de padrões de mercado (envelope, fila, campainha, identidade, adapters, prior art) o onion-messaging deve adotar para  |
 | 60.0 | `C_OPCAO_QUEUE_1_SQLITE_WAL_OUTBOX_INBOX` | messaging-standards-2026-11 | Fila 1: SQLite em WAL com um daemon escritor, outbox e inbox, ack explícito, tentativas com teto, tabela dead_letter, dedupe por  |
 | 35.0 | `C_OPCAO_BELL_I_OWN_CHANNEL_FROM_SPIKE` | messaging-standards-2026-11 | Campainha i: channel próprio derivado do a2a-channel.ts do spike, só em sessão interativa com a flag de dev, sem permission rel |
 | 33.0 | `C_OPCAO_ENVELOPE_C_CLOUDEVENTS_IN_A2A_SIGNAL` | messaging-standards-2026-11 | Envelope C (os dois): CloudEvents 1.0 no corpo do sinal A2A, amarrado pelo body_sha256 assinado; já é a forma de a2a-accept.sh e |
@@ -445,17 +416,6 @@
 | 2.2 | `C_OPCAO_QUEUE_2_REDIS_STREAMS` | messaging-standards-2026-11 | Fila 2: Redis Streams com consumer groups (nesta VPS o Docker fura o ufw, e já houve Redis sem auth exposto) |
 | 1.5 | `C_OPCAO_ENVELOPE_B_CLOUDEVENTS_ONLY` | messaging-standards-2026-11 | Envelope B: CloudEvents 1.0 puro, fora do A2A |
 
-## nanochat-onion-2026-10 — 6 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 63.0 | `Q_NANOCHAT_ONION_DOMAIN_MODEL_2026_10` | nanochat-onion-2026-10 | Como o Nanochat (karpathy/nanochat) e o Onion podem se relacionar no TREINO de um modelo de dominio — o dominio sendo a doutrina |
-| 30.6 | `C_OPCAO_C_DOMAIN_SLM_TOOL_SDAAL` | nanochat-onion-2026-10 | OPCAO C — SLM-FERRAMENTA DE DOMINIO ESTREITO via adapter SDAAL (Motor 2): tarefa tipada de CONJUNTO FECHADO e verificavel (class |
-| 16.5 | `C_OPCAO_B_NANOCHAT_STUDY_BENCH` | nanochat-onion-2026-10 | OPCAO B — NANOCHAT COMO BANCADA DE ESTUDO/DOGFOOD do ciclo de vida de modelo, sem produto (sentido b). A FAVOR: MIT, minimo e le |
-| 14.0 | `C_OPCAO_A_NO_TRAINING_LLM_AS_VM` | nanochat-onion-2026-10 | OPCAO A — NAO TREINAR; manter LLM-as-VM. O Onion continua doutrina em markdown + grafo interpretada por Transformer de terceiro, |
-| 10.8 | `C_OPCAO_D_CORPUS_DATASET_THIRD_PARTY` | nanochat-onion-2026-10 | OPCAO D — DATASET DO CORPUS para fine-tune de modelo de terceiro (sentido c): gerar SFT/preferencias a partir dos grafos, Elenxo |
-| 8.4 | `Q_EVAL_DE_DOMINIO_DO_ONION` | nanochat-onion-2026-10 | O EVAL DE DOMINIO, pre-requisito de B, C e D e que hoje NAO EXISTE: tarefas estreitas com gabarito tirado do proprio corpus (class |
-
 ## plugin-write-2026-11 — 13 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -473,105 +433,6 @@
 | 4.5 | `C_FALSO_POSITIVO_E_O_DEFEITO_DOMINANTE` | plugin-write-2026-11 | A vizinha ensina: a guarda do .env deu dois falsos positivos hoje, relatados pelo maestro, e mais dois nesta forja (um grep em .cl |
 | 4.2 | `C_CONSEQUENCIA_A_SESSAO_NAO_FORJA_MOD` | plugin-write-2026-11 | Consequência declarada: nesta árvore a sessão não forja mod em .claude/skills nem na pasta de skills do usuário, e a skill em |
 | 4.0 | `Q_ELENXO_PENDENTE` | plugin-write-2026-11 | O Elenxo não rodou: a passada adversarial é da sessão principal, em revisor novo, com mandato de achar o falso positivo. Enquan |
-
-## maestro-persona-2026-11 — 12 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 58.5 | `Q_MAESTRO_PERSONA_1105` | maestro-persona-2026-11 | Como o Onion copia voz, preferências e julgamento do maestro em todo papel de sessão (core, brain, curadoria, kg-ssot) sem copia |
-| 30.0 | `C_OPCAO_A_KG_SSOT_PERSONA_GRAPH_PROJECTED_BY_ROLE` | maestro-persona-2026-11 | A. Fonte única no KG-SSOT: grafo maestro-persona com nós de voz, julgamento e limite (porquê e evidência em cada um), projetad |
-| 9.8 | `C_OPCAO_D_IDENTITY_IN_WEIGHTS_OR_SLM` | maestro-persona-2026-11 | D. Identidade nos pesos (fine-tune/SFT de identidade) ou SLM |
-| 5.4 | `C_SUPERACAO_20261105_GSS_V3_83_PERCENT` | maestro-persona-2026-11 | Correção pela v3 de 2411.10109 (28/06/2026): em itens do GSS fora do treino, agentes de entrevistas de duas horas com 1.052 amer |
-| 5.4 | `C_SUPERACAO_20261105_PANZA_STYLE_N1_RATER` | maestro-persona-2026-11 | O Panza mede fidelidade de ESTILO de e-mail com BLEU e MAUVE (MAUVE 0,6-1,0 no próprio usuário, ~0 nos outros), sem LLM-juiz; a  |
-| 5.4 | `C_SUPERACAO_20261105_RFC8693_ACT_CLAIM` | maestro-persona-2026-11 | RFC 8693 (OAuth 2.0 Token Exchange, Standards Track, jan/2020), seções 1.1 e 4.1: o claim act separa o ator do titular e disting |
-| 5.4 | `C_SUPERACAO_20261105_SUMMARY_WEAK_SIGNAL_NO_SIGNIFICANCE` | maestro-persona-2026-11 | Twin-2K (GPT-4.1-mini): resumo 3,7 pp abaixo do texto completo (68,02 contra 71,72; acaso 59,17, reteste 81,72), JSON 1,24 pp abai |
-| 5.4 | `C_SUPERACAO_20261105_WIMSE_SECRET_NOT_DEPLOY` | maestro-persona-2026-11 | O draft individual WIMSE (-02, sem posição formal) exige que o agente nunca tenha a credencial bruta, guardada em cofre que não |
-| 5.0 | `C_OPCAO_B_NATIVE_USER_MEMORY_SHARED` | maestro-persona-2026-11 | B. Memória de usuário nativa do Claude Code (CLAUDE.md de usuário, auto memory, autoMemoryDirectory) compartilhada entre repos |
-| 4.5 | `C_OPCAO_E_NOT_NOW` | maestro-persona-2026-11 | E. Não fazer agora |
-| 3.6 | `C_SUPERACAO_20261105_FT500_TIES_NOT_BEATS` | maestro-persona-2026-11 | Llama-3.1-8B com 500 exemplos MAIS memória hierárquica EMPATOU com Claude-3.5-Sonnet com ICL e memória (25,43±4,48 contra 25,0 |
-| 2.2 | `C_OPCAO_C_EMERGENT_PERSONALITY_SYNC_FOR_MAESTRO` | maestro-persona-2026-11 | C. Personalidade emergente por /meta:personality-sync estendida ao maestro |
-
-## second-brain-company-brain-2026-11 — 12 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 57.5 | `Q_SECOND_BRAIN_COMPANY_BRAIN_2026_11` | second-brain-company-brain-2026-11 | Second Brain pessoal × Company Brain interconectáveis como vertical do Onion: o que o mercado faz em nov/2026, que mercados isso |
-| 20.4 | `C_OPCAO_B_SISTER_VERTICAL_FEDERATED` | second-brain-company-brain-2026-11 | OPÇÃO B) Second Brain como vertical irmã do Company Brain, com interconexão federada (A2A, kg-ssot) entre os dois. |
-| 18.0 | `C_OPCAO_C_DECISION_CENTER_FIRST` | second-brain-company-brain-2026-11 | OPÇÃO C) Começar pela central de decisão do company-brain (PR #29 / SAC-554), com o indivíduo como usuário dentro do Company |
-| 13.2 | `C_OPCAO_A_RESUME_ADR003_ONDEVICE` | second-brain-company-brain-2026-11 | OPÇÃO A) Retomar o ADR-003 do Onion Pessoal: KG cifrado no celular, só contexto de-identificado à nuvem. |
-| 12.8 | `E_LACUNAS_SECOND_BRAIN_2026_11` | second-brain-company-brain-2026-11 | Contabilidade: 37 objeções sobreviventes do Elenxo, 37 modeladas (0 não modeladas), 0 recusadas pelo motor; 6 claims refutadas, |
-| 3.2 | `C_OPCAO_D_COMPLEMENTARY_ROUND` | second-brain-company-brain-2026-11 | OPÇÃO D) Rodada complementar antes de decidir: mercados/falhas (GPT Store, Bloomberg, snyk ToxicSkills, Zep wallet fallacy) e ei |
-| 3.0 | `C_SUPERACAO_20261125_C2B_PAYS_PER_USE_OR_OFF_PLATFORM` | second-brain-company-brain-2026-11 | Marketplaces corporativos de IA funcionam como canal de compra (AgentExchange, 04/03/2025, 200+ parceiros); lojas de chatbot não  |
-| 3.0 | `C_SUPERACAO_20261125_CLAUDE_MARKETPLACE_PREVIEW_MARCH` | second-brain-company-brain-2026-11 | O Claude Marketplace abriu em prévia limitada em mar/2026 (seis parceiros, compra pelo gasto comprometido, sem comissão) e virou |
-| 3.0 | `C_SUPERACAO_20261125_GOVERNANCE_NOT_NAMESPACE_SCOPE` | second-brain-company-brain-2026-11 | Memória pessoal e da empresa podem dividir o substrato de armazenamento e recuperação, mas o company brain precisa de governan |
-| 3.0 | `C_SUPERACAO_20261125_MEMORY_LOCKIN_LOSSY_BRIDGES` | second-brain-company-brain-2026-11 | Memória de agente é lock-in: desde mar/2026 só migra por pontes pontuais e com perda (Claude importa de ChatGPT, Gemini, Copilo |
-| 3.0 | `C_SUPERACAO_20261125_RELAY_SHUTDOWN_NOTION_MAIL_AGENTS` | second-brain-company-brain-2026-11 | O Relay.app encerrou (free 15/08/2026, pagas 14/09/2026; equipe foi ao Chrome do Google). O Notion Mail não foi absorção: a Not |
-| 3.0 | `C_SUPERACAO_20261125_STANFORD_HCP_USER_GOVERNED_NOT_EMPLOYER` | second-brain-company-brain-2026-11 | Stanford DEL (03/2026): contexto pessoal é camada governada pelo usuário, compartilhável por papel, consentimento e finalidade; |
-
-## a2a-backbone-product-2026-11 — 45 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 55.0 | `Q_A2A_BACKBONE_PRODUCT_2026_11` | a2a-backbone-product-2026-11 | Vale a pena o core do Onion ASSUMIR a orquestração DEFINITIVA de um backbone A2A agente-neutro, como PRODUTO (self-hostable, gov |
-| 38.4 | `C_OPCAO_BUILD_PRODUCT_SERVICE` | a2a-backbone-product-2026-11 | OPÇÃO A) Construir o backbone A2A agente-neutro como produto+serviço (self-hostable, governado), definitivo, agora. |
-| 16.0 | `C_OPCAO_INTERNAL_ONLY` | a2a-backbone-product-2026-11 | OPÇÃO B) Só uso interno: dogfood da camada de governança-de-grafo sobre A2A adotado, parqueando produto+serviço. |
-| 9.6 | `E_LACUNAS_A2A_BACKBONE_2026_11` | a2a-backbone-product-2026-11 | Contabilidade da rodada: 44 objeções do Elenxo SOBREVIVENTES, TODAS 44 modeladas como E_OBJECAO_ (0 não modeladas). 8 claims re |
-| 4.5 | `E_OBJECAO_22_100_COS_SUPPORT_A2A` | a2a-backbone-product-2026-11 | 100+ empresas apoiam A2A (AWS, Cisco, MS, Salesforce, SAP, ServiceNow na massa crítica do padrão aberto): reforça adotar sobre  |
-| 4.5 | `E_OBJECAO_23_SIGNED_AGENT_CARDS_NATIVE` | a2a-backbone-product-2026-11 | Identidade assinada (Signed Agent Cards) é nativa do A2A, logo não se constrói identidade; mas o texto não traz auditoria/cert |
-| 4.5 | `E_OBJECAO_24_A2A_COMPLEMENTARY_MCP_INTEROP` | a2a-backbone-product-2026-11 | Interop A2A x MCP já demonstrada (ADK/LangGraph/AutoGen/CrewAI): a interoperabilidade é commons resolvido, aparando o que resta  |
-| 4.4 | `C_OPCAO_ADOPT_STITCH` | a2a-backbone-product-2026-11 | OPÇÃO C) Adotar/costurar um padrão existente: A2A 1.0 + MCP + CloudEvents/NATS + OTel + W3C PROV + OAuth2.1/OIDC + Agent Card J |
-| 3.6 | `C_SUPERACAO_20261114_ADOPT_A2A_COMMONS` | a2a-backbone-product-2026-11 | Adotar A2A como protocolo commons (150+ orgs). |
-| 3.6 | `C_SUPERACAO_20261114_ADOPT_A2A_PROTOCOL_LAYER` | a2a-backbone-product-2026-11 | Adotar A2A 1.0 como camada de protocolo e costurar por cima, em vez de inventar protocolo. |
-| 3.6 | `C_SUPERACAO_20261114_BUILD_ONLY_GOVERNANCE_LAYER` | a2a-backbone-product-2026-11 | Construir só a camada acima do protocolo (governança/grafo), sem reivindicar o protocolo. |
-| 3.6 | `E_OBJECAO_28_SOC2_TYPE2_6_12_MONTHS` | a2a-backbone-product-2026-11 | SOC2 Type 2 exige 3-12 meses de observação: um serviço vendável a cliente regulado NÃO existe antes de meses; o alvo promete  |
-| 3.6 | `E_OBJECAO_29_SOC2_HIDDEN_COSTS_PRODUCT_VS_SERVICE` | a2a-backbone-product-2026-11 | O modo PRODUTO self-host deixa o SOC2 com o adotante; o modo SERVIÇO o carrega (mais pentest US$5-15k, tooling US$5-50k, consulto |
-| 3.6 | `E_OBJECAO_30_LF_ROADMAP_GOVERNANCE_GAP` | a2a-backbone-product-2026-11 | O roadmap da LF aponta lacunas em registro, testes/ferramentas e segurança/deploy — EXATAMENTE o espaço de uma camada de gover |
-| 3.3 | `C_SUPERACAO_20261114_ADOPT_A2A_V1` | a2a-backbone-product-2026-11 | Adotar A2A 1.0 (padrão aberto pronto para produção, comitê técnico de 8 empresas). |
-| 3.2 | `E_OBJECAO_21_MARKET_BUILDS_MCP_NOT_A2A` | a2a-backbone-product-2026-11 | 'O incentivo de mercado é construir MCP servers, não agentes A2A' fura a tese de um backbone A2A como produto: se o mercado cons |
-| 3.2 | `E_OBJECAO_26_SECURITY_PRIVACY_SOVEREIGNTY_DRIVER` | a2a-backbone-product-2026-11 | Segurança/privacidade é o PILAR de demanda da tese self-host (61% citam risco de compliance), e foi cortado por orçamento: sem  |
-| 3.2 | `E_OBJECAO_39_UNREAD_ARTHUR_GOVERN_MULTI_AGENT` | a2a-backbone-product-2026-11 | Fonte-chave NÃO LIDA (arthur.ai how-enterprises-govern-multi-agent-ai-systems): a prova de demanda paga por governança/self-host |
-| 3.2 | `E_OBJECAO_40_UNREAD_MINTMCP_PLATFORMS_COMPARED` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (mintmcp.com agent-management-platforms-compared): comparativo de plataformas onde Archestra e concorrentes aparec |
-| 3.2 | `E_OBJECAO_43_UNREAD_SYNADIA_JEPSEN_NATS` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (synadia jepsen-nats-2.12.1): análise Jepsen do NATS JetStream, o transporte escolhido do backbone; operar como S |
-| 3.0 | `C_SUPERACAO_20261114_A2A_BACKBONE_CATEGORY_DISTINCT` | a2a-backbone-product-2026-11 | O incentivo de construir MCP servers supera o de agentes A2A individuais — mas isso NÃO enfraquece a tese de um backbone de coo |
-| 3.0 | `C_SUPERACAO_20261114_A2A_PRODUCTION_CONTESTED` | a2a-backbone-product-2026-11 | A adoção de A2A em produção é CONTESTADA, não ausente: a LF reporta deployments em produção em múltiplas indústrias e 15 |
-| 3.0 | `C_SUPERACAO_20261114_ADOPT_A2A_CRITICAL_MASS` | a2a-backbone-product-2026-11 | Adotar A2A (massa crítica medida: 100+ e 150+ orgs apoiadoras). |
-| 3.0 | `C_SUPERACAO_20261114_ADOPT_A2A_MCP_COMPLEMENTARY` | a2a-backbone-product-2026-11 | Adotar A2A+MCP complementares (interop demonstrada: ADK/LangGraph/AutoGen/CrewAI). |
-| 3.0 | `C_SUPERACAO_20261114_ADOPT_A2A_NOT_COMMODITIZE` | a2a-backbone-product-2026-11 | A2A TEM integração profunda e verificada em Google/MS/AWS e é camada líder de orquestração agente-a-agente — mas SEM 'padr |
-| 3.0 | `C_SUPERACAO_20261114_ADOPT_SIGNED_AGENT_CARDS` | a2a-backbone-product-2026-11 | Adotar Signed Agent Cards do A2A para identidade (nativo no padrão v1.0). |
-| 3.0 | `C_SUPERACAO_20261114_GOVERNANCE_ABOVE_PROTOCOL` | a2a-backbone-product-2026-11 | O protocolo A2A entrega neutralidade NO FIO (transporte, complementar ao MCP), mas orquestração, governança, registry/roteament |
-| 3.0 | `C_SUPERACAO_20261114_SOVEREIGNTY_DEMAND_INDEPENDENT` | a2a-backbone-product-2026-11 | A DEMANDA por evitar lock-in e por portabilidade/auditabilidade é real e documentada por fontes INDEPENDENTES do vendor (ISG, Inf |
-| 2.4 | `E_OBJECAO_18_SOC2_COST_12K_100K_SERVICE` | a2a-backbone-product-2026-11 | O custo de operar o modo SERVIÇO com SOC2 (US$12k-100k+ de auditoria) é objeção real cortada em vez de medida: as primárias g |
-| 2.4 | `E_OBJECAO_19_SOC2_FIRST_YEAR_25K_200K` | a2a-backbone-product-2026-11 | O custo de primeiro ano de SOC2 (US$25k-200k+) e manutenção (US$15-40k/ano) pesa no modo SERVIÇO e foi descartado por ser núme |
-| 2.4 | `E_OBJECAO_20_HN_A2A_NOT_IN_PRODUCTION` | a2a-backbone-product-2026-11 | 'A2A não chegou a produção' (HN) é sinal de ADOÇÃO REAL que pesa contra um produto A2A-cêntrico e só foi descartado por ti |
-| 2.4 | `E_OBJECAO_25_IDC_85_USE_AGENTS` | a2a-backbone-product-2026-11 | 85% já usam agentes (80% de terceiros / 48% internos): sinal de demanda-base por coordenação de agentes HETEROGÊNEOS (pro-tese |
-| 2.4 | `E_OBJECAO_31_BAND_GOVERNANCE_RUNTIME_MODEL_UNKNOWN` | a2a-backbone-product-2026-11 | A página não diz se BAND é SaaS/self-host/OSS nem se suporta A2A/MCP ou tem certs: cortar deixa o wedge 'aberto vs fechado' sem |
-| 2.4 | `E_OBJECAO_32_COORDINATION_CATEGORY_UNDEFINED` | a2a-backbone-product-2026-11 | A camada de coordenação ainda NÃO é categoria definida e é incerto se virará padrão: corta nos dois sentidos — sem incumb |
-| 2.4 | `E_OBJECAO_33_CC_20_TO_100K_MESSAGES` | a2a-backbone-product-2026-11 | CC 2.1.323 elevou de ~20 para 100.000 as mensagens inter-sessão sem prompt, expandindo a coordenação Claude<->Claude nativa e e |
-| 2.4 | `E_OBJECAO_34_CC_MCP_TASKS_CHURN` | a2a-backbone-product-2026-11 | A superfície MCP do cliente muda rápido (2.1.319 adiciona MCP tasks; 2.1.323 remove cliente MCP v1): alvo móvel para um backbon |
-| 1.8 | `E_OBJECAO_35_UNREAD_API7_A2A_GATEWAY` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (api7.ai/blog/a2a-protocol-gateway-layer) sobre lacunas/maturidade do A2A: justamente o que decide se há espaço  |
-| 1.8 | `E_OBJECAO_36_UNREAD_MICROSOFT_AGENT_FRAMEWORK` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (devblogs.microsoft.com agent-framework) sobre maturidade/lacunas do A2A 1.0 pela ótica do fornecedor concorrente |
-| 1.8 | `E_OBJECAO_37_UNREAD_TYK_A2A_ARCHITECTURE` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (tyk.io a2a-protocol-architecture-and-technical-specification) sobre a especificação e arquitetura do A2A. |
-| 1.8 | `E_OBJECAO_41_UNREAD_CIO_GOVERNANCE_MODEL` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (cio.com why-cios-should-choose-ai-governance-model-before-agents): sinal de decisor sobre governança antes do de |
-| 1.8 | `E_OBJECAO_42_UNREAD_KITEWORKS_SOVEREIGN_GOVERNANCE` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (kiteworks sovereign-ai-governance-problem): demanda por governança de IA soberana, pilar da tese self-host. |
-| 1.8 | `E_OBJECAO_44_UNREAD_GETAGENCY_SOC2_COST` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (getagency soc-2-compliance-cost-2026): custo real do SOC2, a conta do modo SERVIÇO. |
-| 1.6 | `E_OBJECAO_27_COHERE_SPONSORED_STUDY_CAVEAT` | a2a-backbone-product-2026-11 | O estudo IDC é encomendado pela Cohere e não avalia construir-ou-não nem cita A2A/BAND: a ressalva correta que reforça o achad |
-| 1.2 | `C_OPCAO_DO_NOTHING` | a2a-backbone-product-2026-11 | OPÇÃO D) Não fazer: não assumir backbone nem construir camada de governança. |
-| 1.2 | `E_OBJECAO_38_UNREAD_TECHSTRONG_A2A` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (techstrong.ai) sobre maturidade/lacunas do A2A 1.0: sinal de analista não medido. |
-
-## ocr-local-sei-2026-09 — 10 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 54.0 | `Q_OCR_LOCAL_SEI_0908` | ocr-local-sei-2026-09 | Qual motor de OCR LOCAL escolher para ler PDF-imagem de documento administrativo brasileiro do SEI (fonte serifada, tabelas, carim |
-| 14.0 | `C_OPCAO_PROCEDIMENTO_CONSENSO_DOIS_MOTORES` | ocr-local-sei-2026-09 | OPCAO (9) — O PROCEDIMENTO, que o Elenxo recomenda decidir ANTES do motor: consenso entre 2 motores ARQUITETURALMENTE INDEPENDEN |
-| 9.0 | `C_OPCAO_BASELINE_SEM_OCR_PDFTOTEXT` | ocr-local-sei-2026-09 | OPCAO (8) — O PASSO 0, e a de maior confianca do grafo (0.9): antes de instalar QUALQUER motor, rodar `pdftotext -layout` e `pdf |
-| 6.0 | `C_OPCAO_TESSERACT5_TESSDATA_BEST` | ocr-local-sei-2026-09 | OPCAO (1): Tesseract 5 instalado por apt com por.traineddata do tessdata_best — saida TSV com confidence e bounding box POR PALA |
-| 3.6 | `C_OPCAO_DOCTR_TORCH_VENV` | ocr-local-sei-2026-09 | OPCAO (3): docTR (python-doctr + torch) em venv isolado. Compatibilidade com Python 3.12 CONFIRMADA em tier 9 (E_DOCTR_PYTHON_311_ |
-| 3.2 | `C_OPCAO_DOTSOCR_3B_CPU` | ocr-local-sei-2026-09 | OPCAO (5): dots.ocr / dots.mocr 3B em CPU, sem flash-attn/vLLM (que nao instalam sem GPU). O arco do dossie aponta este como estad |
-| 2.7 | `C_OPCAO_DOCLING_IBM` | ocr-local-sei-2026-09 | OPCAO (7): Docling (IBM, Apache-2.0) — CANDIDATO AUSENTE DO ESCOPO ORIGINAL da pergunta, que apareceu como vencedor em TABELA no |
-| 2.7 | `C_OPCAO_PADDLEOCR_VL_CPU` | ocr-local-sei-2026-09 | OPCAO (2): PaddleOCR / PaddleOCR-VL 0.9B em CPU, venv isolado. Confianca 0.3: TODAS as claims a favor foram refutadas nesta rodada |
-| 2.4 | `C_OPCAO_SURYA_EVIDENCIA_CONTRADITORIA` | ocr-local-sei-2026-09 | OPCAO (4): Surya (datalab-to) — NAO RECOMENDAVEL A PARTIR DESTE DOSSIE, e a razao nao e desempenho: e que o corpo de evidencia s |
-| 1.2 | `C_OPCAO_MINERU_OLMOCR` | ocr-local-sei-2026-09 | OPCAO (6): MinerU 2.5 / olmOCR. Praticamente NAO PESQUISADOS nesta rodada — aparecem so como termo de comparacao dentro de claim |
 
 ## onion-brain-mcp-remoto-2026-10 — 7 item(ns)
 
@@ -714,19 +575,6 @@
 | 10.5 | `C_OPCAO_D_NAO_DECIDIR_E_REABRIR_AS_FAIXAS_NAO_LIDAS` | motores-de-regras-deterministicos-2026-10 | OPCAO D — nao decidir agora: reabrir a pesquisa nas faixas nao lidas (Drools, Camunda/DMN e o status ISO/OMG, OpenL Tablets, Eas |
 | 9.6 | `C_OPCAO_C_HIBRIDO_SHELL_EXTRAI_MOTOR_DECIDE` | motores-de-regras-deterministicos-2026-10 | OPCAO C — hibrido: o shell continua EXTRAINDO fatos e devolvendo exit 2, e um motor declarativo decide atras de um handler de ho |
 | 7.5 | `C_OPCAO_B_MIGRAR_O_GATE_PARA_MOTOR_DECLARATIVO` | motores-de-regras-deterministicos-2026-10 | OPCAO B — migrar o gate determinístico para um motor declarativo (Cedar, OPA/Rego, DMN ou JDM) e expressar as 93 regras como po |
-
-## zoho-glpi-adapters-2026-09 — 8 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 48.0 | `Q_ZOHO_GLPI_ADAPTERS_0923` | zoho-glpi-adapters-2026-09 | Como integrar Zoho Projects (como task manager) e GLPI (como FONTE DE ATIVIDADE para apuracao/relatorios/apresentacoes) ao Onion v |
-| 21.0 | `C_OPCAO_A_ACTIVITY_SOURCE_IRMA_READONLY` | zoho-glpi-adapters-2026-09 | OPCAO A — GLPI FORA do task-manager: nasce familia SDAAL irma read-only `.claude/utils/activity-source/` com 4-6 metodos proprio |
-| 9.6 | `C_OPCAO_D3_PILOTO_ONLINE_DATADO` | zoho-glpi-adapters-2026-09 | OPCAO D3 — online como PILOTO de leitura com corte datado e gatilho nomeado, condicionado a sonda de cobertura de dados passar.  |
-| 9.0 | `C_SONDA_ANTES_DE_QUALQUER_ADAPTER` | zoho-glpi-adapters-2026-09 | CLAIM DE METODO — NENHUM adapter (nem activity-source, nem Zoho) se escreve antes de uma sonda de 3 medidas na instancia REAL, p |
-| 5.0 | `C_OPCAO_D1_ONLINE_PRIMEIRO_VPS_DEPOIS` | zoho-glpi-adapters-2026-09 | OPCAO D1 (ORDEM DE HOSPEDAGEM — a proposta explicita do maestro): usar o GLPI online agora e trazer para a VPS depois. Confianca |
-| 4.8 | `C_OPCAO_C_SEM_ADAPTER_INGESTAO_KG` | zoho-glpi-adapters-2026-09 | OPCAO C — sem adapter algum: ingestao periodica GLPI->KG (plugin Advanced Dashboard + export CSV, ou SQL direto no banco) e a ap |
-| 4.8 | `C_OPCAO_D2_VPS_PRIMEIRO` | zoho-glpi-adapters-2026-09 | OPCAO D2 — self-hosted na VPS PRIMEIRO (Docker, prefixo onion-vps- conforme a convencao da casa), online nunca ou so como espelh |
-| 0.6 | `C_OPCAO_B_GLPI_DENTRO_TASK_MANAGER` | zoho-glpi-adapters-2026-09 | OPCAO B — GLPI DENTRO do task-manager, com ~10 metodos stub (createTask/deleteTask/createSubtask/updateStatus/...): e a classe d |
 
 ## jev-type-safe-ai-2026-10 — 12 item(ns)
 
@@ -898,6 +746,55 @@
 | 3.6 | `C_SUPERACAO_20261021_VANTA_300M_FORTUNE_DRATA_98M` | audit-evidence-storage-2026-10 | Mercado corrigido: a Vanta passou de US$ 300M de ARR com mais de 16.000 clientes (Fortune, 29/04/2026, número da empresa); a Drat |
 | 3.6 | `C_SUPERACAO_20261021_VANTA_OSCAL_EXPORT_EDGE` | audit-evidence-storage-2026-10 | A Vanta tem OSCAL como BORDA de exportação de controles, testes e evidência (post de 04/05/2026, planos Plus, Professional, Ent |
 
+## a2a-backbone-product-2026-11 — 44 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 38.4 | `C_OPCAO_BUILD_PRODUCT_SERVICE` | a2a-backbone-product-2026-11 | OPÇÃO A) Construir o backbone A2A agente-neutro como produto+serviço (self-hostable, governado), definitivo, agora. |
+| 16.0 | `C_OPCAO_INTERNAL_ONLY` | a2a-backbone-product-2026-11 | OPÇÃO B) Só uso interno: dogfood da camada de governança-de-grafo sobre A2A adotado, parqueando produto+serviço. |
+| 9.6 | `E_LACUNAS_A2A_BACKBONE_2026_11` | a2a-backbone-product-2026-11 | Contabilidade da rodada: 44 objeções do Elenxo SOBREVIVENTES, TODAS 44 modeladas como E_OBJECAO_ (0 não modeladas). 8 claims re |
+| 4.5 | `E_OBJECAO_22_100_COS_SUPPORT_A2A` | a2a-backbone-product-2026-11 | 100+ empresas apoiam A2A (AWS, Cisco, MS, Salesforce, SAP, ServiceNow na massa crítica do padrão aberto): reforça adotar sobre  |
+| 4.5 | `E_OBJECAO_23_SIGNED_AGENT_CARDS_NATIVE` | a2a-backbone-product-2026-11 | Identidade assinada (Signed Agent Cards) é nativa do A2A, logo não se constrói identidade; mas o texto não traz auditoria/cert |
+| 4.5 | `E_OBJECAO_24_A2A_COMPLEMENTARY_MCP_INTEROP` | a2a-backbone-product-2026-11 | Interop A2A x MCP já demonstrada (ADK/LangGraph/AutoGen/CrewAI): a interoperabilidade é commons resolvido, aparando o que resta  |
+| 4.4 | `C_OPCAO_ADOPT_STITCH` | a2a-backbone-product-2026-11 | OPÇÃO C) Adotar/costurar um padrão existente: A2A 1.0 + MCP + CloudEvents/NATS + OTel + W3C PROV + OAuth2.1/OIDC + Agent Card J |
+| 3.6 | `C_SUPERACAO_20261114_ADOPT_A2A_COMMONS` | a2a-backbone-product-2026-11 | Adotar A2A como protocolo commons (150+ orgs). |
+| 3.6 | `C_SUPERACAO_20261114_ADOPT_A2A_PROTOCOL_LAYER` | a2a-backbone-product-2026-11 | Adotar A2A 1.0 como camada de protocolo e costurar por cima, em vez de inventar protocolo. |
+| 3.6 | `C_SUPERACAO_20261114_BUILD_ONLY_GOVERNANCE_LAYER` | a2a-backbone-product-2026-11 | Construir só a camada acima do protocolo (governança/grafo), sem reivindicar o protocolo. |
+| 3.6 | `E_OBJECAO_28_SOC2_TYPE2_6_12_MONTHS` | a2a-backbone-product-2026-11 | SOC2 Type 2 exige 3-12 meses de observação: um serviço vendável a cliente regulado NÃO existe antes de meses; o alvo promete  |
+| 3.6 | `E_OBJECAO_29_SOC2_HIDDEN_COSTS_PRODUCT_VS_SERVICE` | a2a-backbone-product-2026-11 | O modo PRODUTO self-host deixa o SOC2 com o adotante; o modo SERVIÇO o carrega (mais pentest US$5-15k, tooling US$5-50k, consulto |
+| 3.6 | `E_OBJECAO_30_LF_ROADMAP_GOVERNANCE_GAP` | a2a-backbone-product-2026-11 | O roadmap da LF aponta lacunas em registro, testes/ferramentas e segurança/deploy — EXATAMENTE o espaço de uma camada de gover |
+| 3.3 | `C_SUPERACAO_20261114_ADOPT_A2A_V1` | a2a-backbone-product-2026-11 | Adotar A2A 1.0 (padrão aberto pronto para produção, comitê técnico de 8 empresas). |
+| 3.2 | `E_OBJECAO_21_MARKET_BUILDS_MCP_NOT_A2A` | a2a-backbone-product-2026-11 | 'O incentivo de mercado é construir MCP servers, não agentes A2A' fura a tese de um backbone A2A como produto: se o mercado cons |
+| 3.2 | `E_OBJECAO_26_SECURITY_PRIVACY_SOVEREIGNTY_DRIVER` | a2a-backbone-product-2026-11 | Segurança/privacidade é o PILAR de demanda da tese self-host (61% citam risco de compliance), e foi cortado por orçamento: sem  |
+| 3.2 | `E_OBJECAO_39_UNREAD_ARTHUR_GOVERN_MULTI_AGENT` | a2a-backbone-product-2026-11 | Fonte-chave NÃO LIDA (arthur.ai how-enterprises-govern-multi-agent-ai-systems): a prova de demanda paga por governança/self-host |
+| 3.2 | `E_OBJECAO_40_UNREAD_MINTMCP_PLATFORMS_COMPARED` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (mintmcp.com agent-management-platforms-compared): comparativo de plataformas onde Archestra e concorrentes aparec |
+| 3.2 | `E_OBJECAO_43_UNREAD_SYNADIA_JEPSEN_NATS` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (synadia jepsen-nats-2.12.1): análise Jepsen do NATS JetStream, o transporte escolhido do backbone; operar como S |
+| 3.0 | `C_SUPERACAO_20261114_A2A_BACKBONE_CATEGORY_DISTINCT` | a2a-backbone-product-2026-11 | O incentivo de construir MCP servers supera o de agentes A2A individuais — mas isso NÃO enfraquece a tese de um backbone de coo |
+| 3.0 | `C_SUPERACAO_20261114_A2A_PRODUCTION_CONTESTED` | a2a-backbone-product-2026-11 | A adoção de A2A em produção é CONTESTADA, não ausente: a LF reporta deployments em produção em múltiplas indústrias e 15 |
+| 3.0 | `C_SUPERACAO_20261114_ADOPT_A2A_CRITICAL_MASS` | a2a-backbone-product-2026-11 | Adotar A2A (massa crítica medida: 100+ e 150+ orgs apoiadoras). |
+| 3.0 | `C_SUPERACAO_20261114_ADOPT_A2A_MCP_COMPLEMENTARY` | a2a-backbone-product-2026-11 | Adotar A2A+MCP complementares (interop demonstrada: ADK/LangGraph/AutoGen/CrewAI). |
+| 3.0 | `C_SUPERACAO_20261114_ADOPT_A2A_NOT_COMMODITIZE` | a2a-backbone-product-2026-11 | A2A TEM integração profunda e verificada em Google/MS/AWS e é camada líder de orquestração agente-a-agente — mas SEM 'padr |
+| 3.0 | `C_SUPERACAO_20261114_ADOPT_SIGNED_AGENT_CARDS` | a2a-backbone-product-2026-11 | Adotar Signed Agent Cards do A2A para identidade (nativo no padrão v1.0). |
+| 3.0 | `C_SUPERACAO_20261114_GOVERNANCE_ABOVE_PROTOCOL` | a2a-backbone-product-2026-11 | O protocolo A2A entrega neutralidade NO FIO (transporte, complementar ao MCP), mas orquestração, governança, registry/roteament |
+| 3.0 | `C_SUPERACAO_20261114_SOVEREIGNTY_DEMAND_INDEPENDENT` | a2a-backbone-product-2026-11 | A DEMANDA por evitar lock-in e por portabilidade/auditabilidade é real e documentada por fontes INDEPENDENTES do vendor (ISG, Inf |
+| 2.4 | `E_OBJECAO_18_SOC2_COST_12K_100K_SERVICE` | a2a-backbone-product-2026-11 | O custo de operar o modo SERVIÇO com SOC2 (US$12k-100k+ de auditoria) é objeção real cortada em vez de medida: as primárias g |
+| 2.4 | `E_OBJECAO_19_SOC2_FIRST_YEAR_25K_200K` | a2a-backbone-product-2026-11 | O custo de primeiro ano de SOC2 (US$25k-200k+) e manutenção (US$15-40k/ano) pesa no modo SERVIÇO e foi descartado por ser núme |
+| 2.4 | `E_OBJECAO_20_HN_A2A_NOT_IN_PRODUCTION` | a2a-backbone-product-2026-11 | 'A2A não chegou a produção' (HN) é sinal de ADOÇÃO REAL que pesa contra um produto A2A-cêntrico e só foi descartado por ti |
+| 2.4 | `E_OBJECAO_25_IDC_85_USE_AGENTS` | a2a-backbone-product-2026-11 | 85% já usam agentes (80% de terceiros / 48% internos): sinal de demanda-base por coordenação de agentes HETEROGÊNEOS (pro-tese |
+| 2.4 | `E_OBJECAO_31_BAND_GOVERNANCE_RUNTIME_MODEL_UNKNOWN` | a2a-backbone-product-2026-11 | A página não diz se BAND é SaaS/self-host/OSS nem se suporta A2A/MCP ou tem certs: cortar deixa o wedge 'aberto vs fechado' sem |
+| 2.4 | `E_OBJECAO_32_COORDINATION_CATEGORY_UNDEFINED` | a2a-backbone-product-2026-11 | A camada de coordenação ainda NÃO é categoria definida e é incerto se virará padrão: corta nos dois sentidos — sem incumb |
+| 2.4 | `E_OBJECAO_33_CC_20_TO_100K_MESSAGES` | a2a-backbone-product-2026-11 | CC 2.1.323 elevou de ~20 para 100.000 as mensagens inter-sessão sem prompt, expandindo a coordenação Claude<->Claude nativa e e |
+| 2.4 | `E_OBJECAO_34_CC_MCP_TASKS_CHURN` | a2a-backbone-product-2026-11 | A superfície MCP do cliente muda rápido (2.1.319 adiciona MCP tasks; 2.1.323 remove cliente MCP v1): alvo móvel para um backbon |
+| 1.8 | `E_OBJECAO_35_UNREAD_API7_A2A_GATEWAY` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (api7.ai/blog/a2a-protocol-gateway-layer) sobre lacunas/maturidade do A2A: justamente o que decide se há espaço  |
+| 1.8 | `E_OBJECAO_36_UNREAD_MICROSOFT_AGENT_FRAMEWORK` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (devblogs.microsoft.com agent-framework) sobre maturidade/lacunas do A2A 1.0 pela ótica do fornecedor concorrente |
+| 1.8 | `E_OBJECAO_37_UNREAD_TYK_A2A_ARCHITECTURE` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (tyk.io a2a-protocol-architecture-and-technical-specification) sobre a especificação e arquitetura do A2A. |
+| 1.8 | `E_OBJECAO_41_UNREAD_CIO_GOVERNANCE_MODEL` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (cio.com why-cios-should-choose-ai-governance-model-before-agents): sinal de decisor sobre governança antes do de |
+| 1.8 | `E_OBJECAO_42_UNREAD_KITEWORKS_SOVEREIGN_GOVERNANCE` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (kiteworks sovereign-ai-governance-problem): demanda por governança de IA soberana, pilar da tese self-host. |
+| 1.8 | `E_OBJECAO_44_UNREAD_GETAGENCY_SOC2_COST` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (getagency soc-2-compliance-cost-2026): custo real do SOC2, a conta do modo SERVIÇO. |
+| 1.6 | `E_OBJECAO_27_COHERE_SPONSORED_STUDY_CAVEAT` | a2a-backbone-product-2026-11 | O estudo IDC é encomendado pela Cohere e não avalia construir-ou-não nem cita A2A/BAND: a ressalva correta que reforça o achad |
+| 1.2 | `C_OPCAO_DO_NOTHING` | a2a-backbone-product-2026-11 | OPÇÃO D) Não fazer: não assumir backbone nem construir camada de governança. |
+| 1.2 | `E_OBJECAO_38_UNREAD_TECHSTRONG_A2A` | a2a-backbone-product-2026-11 | Fonte NÃO LIDA (techstrong.ai) sobre maturidade/lacunas do A2A 1.0: sinal de analista não medido. |
+
 ## machine-path-2026-10 — 8 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -1023,6 +920,16 @@
 |--:|---|---|---|
 | 31.2 | `Q_E3_DELTA_2_1_259` | radar-E3-2026-09-03 | O que mudou no Claude Code entre 2.1.257 e 2.1.259 que altera a ADEQUACAO da estrategia do Onion (tiering, hooks exit 2, orquestra |
 
+## nanochat-onion-2026-10 — 5 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 30.6 | `C_OPCAO_C_DOMAIN_SLM_TOOL_SDAAL` | nanochat-onion-2026-10 | OPCAO C — SLM-FERRAMENTA DE DOMINIO ESTREITO via adapter SDAAL (Motor 2): tarefa tipada de CONJUNTO FECHADO e verificavel (class |
+| 16.5 | `C_OPCAO_B_NANOCHAT_STUDY_BENCH` | nanochat-onion-2026-10 | OPCAO B — NANOCHAT COMO BANCADA DE ESTUDO/DOGFOOD do ciclo de vida de modelo, sem produto (sentido b). A FAVOR: MIT, minimo e le |
+| 14.0 | `C_OPCAO_A_NO_TRAINING_LLM_AS_VM` | nanochat-onion-2026-10 | OPCAO A — NAO TREINAR; manter LLM-as-VM. O Onion continua doutrina em markdown + grafo interpretada por Transformer de terceiro, |
+| 10.8 | `C_OPCAO_D_CORPUS_DATASET_THIRD_PARTY` | nanochat-onion-2026-10 | OPCAO D — DATASET DO CORPUS para fine-tune de modelo de terceiro (sentido c): gerar SFT/preferencias a partir dos grafos, Elenxo |
+| 8.4 | `Q_EVAL_DE_DOMINIO_DO_ONION` | nanochat-onion-2026-10 | O EVAL DE DOMINIO, pre-requisito de B, C e D e que hoje NAO EXISTE: tarefas estreitas com gabarito tirado do proprio corpus (class |
+
 ## maestro — 25 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -1052,6 +959,23 @@
 | 2.0 | `Q_COORD_MAESTRO_DISSECAR_CLAI` | coordenacao-sessoes-2026-10 | A dissecação do clai (baalimago/clai), deixada para depois. |
 | 2.0 | `Q_COORD_MAESTRO_SGE_REGISTRO_PENDENTES` | coordenacao-sessoes-2026-10 | As decisões do maestro que o sge tem em espera, em um nó: as 4 ligações «normalizado» da SAEB, as branches antigas de update |
 | 1.6 | `Q_IT_AGENT_MAIL_RIDER_READING` | inbox-triage-1108 | A rider da licença do Agent Mail alcança uma ideia gerada do zero no onion-messaging, ou só o código? |
+
+## maestro-persona-2026-11 — 12 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 30.0 | `C_OPCAO_A_KG_SSOT_PERSONA_GRAPH_PROJECTED_BY_ROLE` | maestro-persona-2026-11 | A. Fonte única no KG-SSOT: grafo maestro-persona com nós de voz, julgamento e limite (porquê e evidência em cada um), projetad |
+| 9.8 | `C_OPCAO_D_IDENTITY_IN_WEIGHTS_OR_SLM` | maestro-persona-2026-11 | D. Identidade nos pesos (fine-tune/SFT de identidade) ou SLM |
+| 5.4 | `C_SUPERACAO_20261105_GSS_V3_83_PERCENT` | maestro-persona-2026-11 | Correção pela v3 de 2411.10109 (28/06/2026): em itens do GSS fora do treino, agentes de entrevistas de duas horas com 1.052 amer |
+| 5.4 | `C_SUPERACAO_20261105_PANZA_STYLE_N1_RATER` | maestro-persona-2026-11 | O Panza mede fidelidade de ESTILO de e-mail com BLEU e MAUVE (MAUVE 0,6-1,0 no próprio usuário, ~0 nos outros), sem LLM-juiz; a  |
+| 5.4 | `C_SUPERACAO_20261105_RFC8693_ACT_CLAIM` | maestro-persona-2026-11 | RFC 8693 (OAuth 2.0 Token Exchange, Standards Track, jan/2020), seções 1.1 e 4.1: o claim act separa o ator do titular e disting |
+| 5.4 | `C_SUPERACAO_20261105_SUMMARY_WEAK_SIGNAL_NO_SIGNIFICANCE` | maestro-persona-2026-11 | Twin-2K (GPT-4.1-mini): resumo 3,7 pp abaixo do texto completo (68,02 contra 71,72; acaso 59,17, reteste 81,72), JSON 1,24 pp abai |
+| 5.4 | `C_SUPERACAO_20261105_WIMSE_SECRET_NOT_DEPLOY` | maestro-persona-2026-11 | O draft individual WIMSE (-02, sem posição formal) exige que o agente nunca tenha a credencial bruta, guardada em cofre que não |
+| 5.0 | `C_OPCAO_B_NATIVE_USER_MEMORY_SHARED` | maestro-persona-2026-11 | B. Memória de usuário nativa do Claude Code (CLAUDE.md de usuário, auto memory, autoMemoryDirectory) compartilhada entre repos |
+| 4.5 | `C_OPCAO_E_NOT_NOW` | maestro-persona-2026-11 | E. Não fazer agora |
+| 4.2 | `Q_PERSONA_FIDELITY_MEASURE_1129` | maestro-persona-2026-11 | O instrumento de fidelidade da persona (juiz cego contra decisões reais em holdout, normalizado pelo acaso e pela consistência d |
+| 3.6 | `C_SUPERACAO_20261105_FT500_TIES_NOT_BEATS` | maestro-persona-2026-11 | Llama-3.1-8B com 500 exemplos MAIS memória hierárquica EMPATOU com Claude-3.5-Sonnet com ICL e memória (25,43±4,48 contra 25,0 |
+| 2.2 | `C_OPCAO_C_EMERGENT_PERSONALITY_SYNC_FOR_MAESTRO` | maestro-persona-2026-11 | C. Personalidade emergente por /meta:personality-sync estendida ao maestro |
 
 ## onion-identity-2026-07 — 5 item(ns)
 
@@ -1099,7 +1023,7 @@
 | 16.8 | `C_SELF_EVAL_IS_NOT_INDEPENDENT_BENCH` | slm-capitalizacao-2026-10 | LEITURA (bench do mecanismo): o que AA vende e medicao INDEPENDENTE ("Providers cannot pay for results"); um bench do Onion sobre  |
 | 14.4 | `C_OPEN_BENCH_RUNS_ON_CREDIT_NOT_REVENUE` | slm-capitalizacao-2026-10 | LEITURA (bench aberto comunitario): os benches abertos desta rodada (HF Open LLM Leaderboard, MMTEB) nao declaram monetizacao —  |
 
-## company-brain-non-devs-2026-11 — 7 item(ns)
+## company-brain-non-devs-2026-11 — 6 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -1109,7 +1033,6 @@
 | 21.0 | `Q_PECA_MCP_REMOTO_COM_LOGIN_POR_PESSOA_1111` | company-brain-non-devs-2026-11 | o kg-mcp ganha uma borda pública com TLS e o perfil OAuth do MCP, validando a audiência do token, para o Claude desktop e celula |
 | 7.2 | `Q_PECA_A2A_PARA_CONTAS_PESSOAIS_1111` | company-brain-non-devs-2026-11 | quem usa conta pessoal consulta o Brain pelo mesmo servidor, com o próprio login, e a sessão dele fala com o hub pela A2A e pela |
 | 7.2 | `Q_PECA_ESCRITA_COM_APROVACAO_1111` | company-brain-non-devs-2026-11 | quem não usa git propõe mudança no grafo pela área própria, e a promoção ao canônico vira PR com gate e aprovação humana |
-| 7.2 | `Q_PECA_VERTICAL_COMPANY_BRAIN_CONTEXT_1111` | company-brain-non-devs-2026-11 | o core abre a vertical company-brain-context pelo /meta:create-vertical, com a persona que fala por ela, como contexto de domínio |
 
 ## problem-formula-2026-11 — 3 item(ns)
 
@@ -1251,6 +1174,17 @@
 | 2.0 | `I_REGISTRY_ASSIGNED_TRUST_TIER` | taco-2026-11 | Tier de confiança atribuído pelo registro por verificação de terceiro, separado das certificações auto-declaradas no card. |
 | 1.2 | `I_WIRE_DIALECT_PARITY` | taco-2026-11 | Bancada que roda o mesmo cenário nos dois dialetos do A2A (0.3 e 1.0), escritos à mão, para provar que o servidor fala os dois. |
 
+## infra-vps-2026-10 — 6 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 22.0 | `C_OPCAO_B_LEAN_CENSO_COMPOE_NATIVOS` | infra-vps-2026-10 | OPÇÃO B linha (B enxuta), recomendada pelo Elenxo: censo shell que compõe sinais nativos (needrestart -b, reboot-required.pkgs, |
+| 12.0 | `C_OPCAO_B_GRAFO_CENSO_COMANDO` | infra-vps-2026-10 | OPCAO B — grafo de dominio da VPS como SSOT viva + censo determinístico ops/vps-census.sh medindo o vivo contra o grafo + coman |
+| 5.4 | `Q_VPS_EXPOSURE_CHECK_VAZA_TOPOLOGIA` | infra-vps-2026-10 | VAZAMENTO JA EXISTENTE, achado ao medir a pergunta do maestro: a guarda vps-exposure-check.sh mora em .claude/validation/ (raiz qu |
+| 4.0 | `C_OPCAO_A_NADA_NOVO` | infra-vps-2026-10 | OPCAO A — nada novo: manter ops/ + grafos de dominio + docker-specialist/linux-security-specialist + vps-exposure-check.sh. A FA |
+| 0.9 | `C_OPCAO_C_VERTICAL_INFRA` | infra-vps-2026-10 | OPCAO C — vertical de engenharia infra que viaja para adotantes. Reprovada pela recomendacao do Elenxo: nenhum 2o adotante pediu |
+| 0.4 | `C_OPCAO_D_QUARTA_DIMENSAO` | infra-vps-2026-10 | OPCAO D — 4a dimensao peer. Reprovada pela recomendacao do Elenxo: as 3 dimensoes peer sao doutrina selada (nem design/ foi prom |
+
 ## dissect-families — 11 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -1282,6 +1216,34 @@
 |--:|---|---|---|
 | 21.2 | `Q_RODAR_O_EVOLVE_E_A_PROXIMA_LEVA` | forge-evolve-2026-10 | O EVOLVE ESTA FORJADO E NAO FOI RODADO, e isso e deliberado: o dogfood desta forja era a CARGA (a superficie executa a injecao), n |
 | 7.2 | `Q_PECA_4_WORKFLOW_INLINE_CONTRA_A_SKILL` | forge-evolve-2026-10 | A PECA QUE FALTA E UMA CONTRADICAO INTERNA, nao so uma lacuna: o evolve manda "Autore o script Workflow" INLINE, e a skill `onion- |
+
+## zoho-glpi-adapters-2026-09 — 7 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 21.0 | `C_OPCAO_A_ACTIVITY_SOURCE_IRMA_READONLY` | zoho-glpi-adapters-2026-09 | OPCAO A — GLPI FORA do task-manager: nasce familia SDAAL irma read-only `.claude/utils/activity-source/` com 4-6 metodos proprio |
+| 9.6 | `C_OPCAO_D3_PILOTO_ONLINE_DATADO` | zoho-glpi-adapters-2026-09 | OPCAO D3 — online como PILOTO de leitura com corte datado e gatilho nomeado, condicionado a sonda de cobertura de dados passar.  |
+| 9.0 | `C_SONDA_ANTES_DE_QUALQUER_ADAPTER` | zoho-glpi-adapters-2026-09 | CLAIM DE METODO — NENHUM adapter (nem activity-source, nem Zoho) se escreve antes de uma sonda de 3 medidas na instancia REAL, p |
+| 5.0 | `C_OPCAO_D1_ONLINE_PRIMEIRO_VPS_DEPOIS` | zoho-glpi-adapters-2026-09 | OPCAO D1 (ORDEM DE HOSPEDAGEM — a proposta explicita do maestro): usar o GLPI online agora e trazer para a VPS depois. Confianca |
+| 4.8 | `C_OPCAO_C_SEM_ADAPTER_INGESTAO_KG` | zoho-glpi-adapters-2026-09 | OPCAO C — sem adapter algum: ingestao periodica GLPI->KG (plugin Advanced Dashboard + export CSV, ou SQL direto no banco) e a ap |
+| 4.8 | `C_OPCAO_D2_VPS_PRIMEIRO` | zoho-glpi-adapters-2026-09 | OPCAO D2 — self-hosted na VPS PRIMEIRO (Docker, prefixo onion-vps- conforme a convencao da casa), online nunca ou so como espelh |
+| 0.6 | `C_OPCAO_B_GLPI_DENTRO_TASK_MANAGER` | zoho-glpi-adapters-2026-09 | OPCAO B — GLPI DENTRO do task-manager, com ~10 metodos stub (createTask/deleteTask/createSubtask/updateStatus/...): e a classe d |
+
+## second-brain-company-brain-2026-11 — 11 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 20.4 | `C_OPCAO_B_SISTER_VERTICAL_FEDERATED` | second-brain-company-brain-2026-11 | OPÇÃO B) Second Brain como vertical irmã do Company Brain, com interconexão federada (A2A, kg-ssot) entre os dois. |
+| 18.0 | `C_OPCAO_C_DECISION_CENTER_FIRST` | second-brain-company-brain-2026-11 | OPÇÃO C) Começar pela central de decisão do company-brain (PR #29 / SAC-554), com o indivíduo como usuário dentro do Company |
+| 13.2 | `C_OPCAO_A_RESUME_ADR003_ONDEVICE` | second-brain-company-brain-2026-11 | OPÇÃO A) Retomar o ADR-003 do Onion Pessoal: KG cifrado no celular, só contexto de-identificado à nuvem. |
+| 12.8 | `E_LACUNAS_SECOND_BRAIN_2026_11` | second-brain-company-brain-2026-11 | Contabilidade: 37 objeções sobreviventes do Elenxo, 37 modeladas (0 não modeladas), 0 recusadas pelo motor; 6 claims refutadas, |
+| 3.2 | `C_OPCAO_D_COMPLEMENTARY_ROUND` | second-brain-company-brain-2026-11 | OPÇÃO D) Rodada complementar antes de decidir: mercados/falhas (GPT Store, Bloomberg, snyk ToxicSkills, Zep wallet fallacy) e ei |
+| 3.0 | `C_SUPERACAO_20261125_C2B_PAYS_PER_USE_OR_OFF_PLATFORM` | second-brain-company-brain-2026-11 | Marketplaces corporativos de IA funcionam como canal de compra (AgentExchange, 04/03/2025, 200+ parceiros); lojas de chatbot não  |
+| 3.0 | `C_SUPERACAO_20261125_CLAUDE_MARKETPLACE_PREVIEW_MARCH` | second-brain-company-brain-2026-11 | O Claude Marketplace abriu em prévia limitada em mar/2026 (seis parceiros, compra pelo gasto comprometido, sem comissão) e virou |
+| 3.0 | `C_SUPERACAO_20261125_GOVERNANCE_NOT_NAMESPACE_SCOPE` | second-brain-company-brain-2026-11 | Memória pessoal e da empresa podem dividir o substrato de armazenamento e recuperação, mas o company brain precisa de governan |
+| 3.0 | `C_SUPERACAO_20261125_MEMORY_LOCKIN_LOSSY_BRIDGES` | second-brain-company-brain-2026-11 | Memória de agente é lock-in: desde mar/2026 só migra por pontes pontuais e com perda (Claude importa de ChatGPT, Gemini, Copilo |
+| 3.0 | `C_SUPERACAO_20261125_RELAY_SHUTDOWN_NOTION_MAIL_AGENTS` | second-brain-company-brain-2026-11 | O Relay.app encerrou (free 15/08/2026, pagas 14/09/2026; equipe foi ao Chrome do Google). O Notion Mail não foi absorção: a Not |
+| 3.0 | `C_SUPERACAO_20261125_STANFORD_HCP_USER_GOVERNED_NOT_EMPLOYER` | second-brain-company-brain-2026-11 | Stanford DEL (03/2026): contexto pessoal é camada governada pelo usuário, compartilhável por papel, consentimento e finalidade; |
 
 ## task-manager-capabilities-2026-10 — 6 item(ns)
 
@@ -1451,6 +1413,20 @@
 | 12.0 | `Q_CEDAR_ABSORVER_OU_NAO_1001` | cedar-2026-10 | O Onion absorve, costura, parqueia ou rejeita o Cedar — e, mais precisamente, a capacidade que o torna interessante: ANALISE EST |
 | 2.4 | `E_N2_LACUNA_EXECUCAO` | cedar-2026-10 | LACUNA NOMEADA do N2, e ela nasce `open` por doutrina: o mecanismo foi lido em BLOG DE ENGENHARIA DO FORNECEDOR, nao executado nem |
 
+## kg-multi-graph-view-2026-09 — 9 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 15.0 | `C_OPCAO_O5_PONTEIRO_XREF_COM_RESOLVER` | kg-multi-graph-view-2026-09 | OPCAO O5: referencia cross-arquivo como PONTEIRO tipado (proxy-node / campo `xref:` no padrao do `trace:`) + resolver-irmao HARD q |
+| 12.0 | `C_OPCAO_O2_CONSUMIDOR_IRMAO_LACO` | kg-multi-graph-view-2026-09 | OPCAO O2: o radar permanece de ARQUIVO UNICO e awk-puro; a agregacao vive num CONSUMIDOR-IRMAO que faz o laco por grafo — padrao |
+| 9.6 | `C_OPCAO_O7_BACKLOG_PARAMETRIZA_RAIZ` | kg-multi-graph-view-2026-09 | OPCAO O7: kg-backlog-project.sh parametriza a RAIZ canonica (hoje `docs/onion/graph` hardcoded em l.55/l.89/l.155/l.160) alem do m |
+| 6.2 | `C_OPCAO_O1_RADAR_CORPUS_GLOB` | kg-multi-graph-view-2026-09 | OPCAO O1: kg-radar.sh ganha modo multi-arquivo (--corpus <glob>) agregando atencao/estado/reconciliacao de N grafos numa unica inv |
+| 5.6 | `Q_KG_MULTI_GRAPH_RESIDUE_1129` | kg-multi-graph-view-2026-09 | Como a atenção se compara entre grafos de densidades diferentes, e o que se faz com a raiz do backlog fixa e o console com vári |
+| 3.6 | `C_OPCAO_O3_SEM_VISAO_AGREGADA` | kg-multi-graph-view-2026-09 | OPCAO O3: nenhuma visao agregada — cada grafo julgado sozinho por desenho, agregar e anti-padrao. Confianca 0.3: o Elenxo NAO re |
+| 2.4 | `C_OPCAO_O4_ARESTA_CROSS_ARQUIVO_PRIMEIRA_CLASSE` | kg-multi-graph-view-2026-09 | OPCAO O4: referencia cross-arquivo vira ARESTA de 1a classe no schema (edge com file:id, resolvida pelo motor). Confianca 0.2: o E |
+| 1.8 | `C_OPCAO_O8_CONSOLE_MULTI_GRAFO` | kg-multi-graph-view-2026-09 | OPCAO O8: kg-console.sh/kg-view.sh aceitam N arquivos e renderizam painel comparativo multi-grafo. Confianca 0.2: o Elenxo REPROVA |
+| 1.4 | `C_OPCAO_O6_GRAFO_NIVEL_ZERO_IMPORTS` | kg-multi-graph-view-2026-09 | OPCAO O6: grafo de nivel 0 que IMPORTA nos de outros arquivos (owl:imports), formando um grafo composto. Confianca 0.15 (a mais ba |
+
 ## review-gate-saldo-2026-09 — 1 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -1520,6 +1496,20 @@
 | 5.7 | `Q_CORPUS_TEM_GRAFO_QUE_O_YAML_REJEITA` | onion-plugin-publication-2026-08 | ACHADO LATERAL, medido 2026-09-06 ao trocar o predicado de selo para leitura YAML de verdade: QUATRO .kg.yaml versionados sao ACEI |
 | 5.4 | `Q_BEACON_NAO_LIBERA_NO_STOP` | onion-plugin-publication-2026-08 | ACHADO (2026-09-05, medido ao vivo): o `session-beacon.sh check` seguiu reportando 'VIVA (dono verificado)' para uma sessao que o  |
 | 5.4 | `Q_SUPERADO_SEM_SUPERADOR_VIVO_MERECE_GUARDA` | onion-plugin-publication-2026-08 | CANDIDATO A GUARDA, com o dado que EU NAO TINHA quando decidi nao mecanizar (2026-09-06). Eu recusei mecanizar a classe 'no supera |
+
+## ocr-local-sei-2026-09 — 9 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 14.0 | `C_OPCAO_PROCEDIMENTO_CONSENSO_DOIS_MOTORES` | ocr-local-sei-2026-09 | OPCAO (9) — O PROCEDIMENTO, que o Elenxo recomenda decidir ANTES do motor: consenso entre 2 motores ARQUITETURALMENTE INDEPENDEN |
+| 9.0 | `C_OPCAO_BASELINE_SEM_OCR_PDFTOTEXT` | ocr-local-sei-2026-09 | OPCAO (8) — O PASSO 0, e a de maior confianca do grafo (0.9): antes de instalar QUALQUER motor, rodar `pdftotext -layout` e `pdf |
+| 6.0 | `C_OPCAO_TESSERACT5_TESSDATA_BEST` | ocr-local-sei-2026-09 | OPCAO (1): Tesseract 5 instalado por apt com por.traineddata do tessdata_best — saida TSV com confidence e bounding box POR PALA |
+| 3.6 | `C_OPCAO_DOCTR_TORCH_VENV` | ocr-local-sei-2026-09 | OPCAO (3): docTR (python-doctr + torch) em venv isolado. Compatibilidade com Python 3.12 CONFIRMADA em tier 9 (E_DOCTR_PYTHON_311_ |
+| 3.2 | `C_OPCAO_DOTSOCR_3B_CPU` | ocr-local-sei-2026-09 | OPCAO (5): dots.ocr / dots.mocr 3B em CPU, sem flash-attn/vLLM (que nao instalam sem GPU). O arco do dossie aponta este como estad |
+| 2.7 | `C_OPCAO_DOCLING_IBM` | ocr-local-sei-2026-09 | OPCAO (7): Docling (IBM, Apache-2.0) — CANDIDATO AUSENTE DO ESCOPO ORIGINAL da pergunta, que apareceu como vencedor em TABELA no |
+| 2.7 | `C_OPCAO_PADDLEOCR_VL_CPU` | ocr-local-sei-2026-09 | OPCAO (2): PaddleOCR / PaddleOCR-VL 0.9B em CPU, venv isolado. Confianca 0.3: TODAS as claims a favor foram refutadas nesta rodada |
+| 2.4 | `C_OPCAO_SURYA_EVIDENCIA_CONTRADITORIA` | ocr-local-sei-2026-09 | OPCAO (4): Surya (datalab-to) — NAO RECOMENDAVEL A PARTIR DESTE DOSSIE, e a razao nao e desempenho: e que o corpo de evidencia s |
+| 1.2 | `C_OPCAO_MINERU_OLMOCR` | ocr-local-sei-2026-09 | OPCAO (6): MinerU 2.5 / olmOCR. Praticamente NAO PESQUISADOS nesta rodada — aparecem so como termo de comparacao dentro de claim |
 
 ## passada-adversarial-2026-09 — 2 item(ns)
 
