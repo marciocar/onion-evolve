@@ -2,14 +2,14 @@
 branch: chore/kg-ssot-4.57.0
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: deceae8524177d7339bf20f643a8c4a170dee43ad2f30f0a08251c35d3763029
+reviewed_diff_sha256: pendente
 reviewed_code_sha256: a15a717bc7c925a36650bdf906833e50256cbbeddbd7ddc4370f8ebc8989bd3a
-findings_total: 7
-findings_real: 6
+findings_total: 9
+findings_real: 8
 findings_blocking: 0
-tokens: 226390
-duration_min: 9
-findings_fixed: 5
+tokens: 336452
+duration_min: 13
+findings_fixed: 6
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
@@ -49,6 +49,11 @@ ganha a regra nova para o escritor de grafo.
    PyYAML 6.0.4, a libyaml recusa o tab na linha 1 por erro de parse, antes do teto de aninhamento. Real, bloqueava.
    Curado em `ops/mcp-onion-kg-writer/selftest.py`: a recusa de parse vale nos dois caminhos; a invariante (não compõe,
    não grava, processo vivo) segue cobrada. Local sem libyaml: `TOTAL 66`, PASS.
+8. **3ª passada isolada sobre a cura do caso (APPROVED):** o comentário dizia «na linha 1» sem medir na 6.0.4. Real,
+   não bloqueava. Curado: «erra antes do teto», com a linha exata declarada como não medida.
+9. **Cobertura perdida:** com o 6.0.4 no piso 3.12, nenhum caso exercita a libyaml seguindo onde o parser puro erra.
+   Real, não bloqueia (os casos fundos seguem cobrindo o teto, e o armazém tem o próprio `_too_deep`). Declarado no
+   comentário do caso como dívida.
 
 ## Catraca
 O PR não toca nenhum caminho de `_guard_paths` do `ops/pr-merge-verified.sh` (derivado do `ops/moat-targets.tsv`):
