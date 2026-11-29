@@ -27813,6 +27813,7 @@ case "$args" in
       fi
       printf 'selftest\tpass\t1s\turl\n'; exit 0 ;;
   *"pr view"*baseRefName*)         echo "${GH_BASE_REF:-main}"; exit 0 ;;
+  *"--jq .default_branch"*) echo "${GH_DEFAULT_BRANCH:-main}"; exit 0 ;;
   *"api "*pulls*commits*)
       # os pais de cada commit do PR, um número por linha (1 = commit comum, 2 = commit de merge)
       printf '%s\n' ${GH_PR_PARENTS:-1}; exit "${GH_PR_COMMITS_RC:-0}" ;;
@@ -28134,7 +28135,7 @@ STUB
     o="$(cd "${cwd}" && PATH="${d}:${PATH}" STUB_N="${d}/n" STUB_MERGE_ARGS="${d}/merge-args" GH_STATE_BEFORE="OPEN|null" \
       GH_STATE_AFTER="MERGED|$(date -u +%Y-%m-%dT%H:%M:%SZ)" GH_MERGE_RC=0 GH_MERGE_OUT=merged GH_HEAD_REF=feat/x GH_WF_COUNT=5 \
       GH_PR_FILES="${CR_FILES:-docs/evolution/review/feat-x.md a.txt}" GH_RESIDUE="${CR_RESIDUE-${_cr_ok}}" ONION_MERGE_POLL_SECS=0 \
-      STUB_COMMENT="${d}/cr-comment" GH_COMMENT_RC="${CR_COMMENT_RC:-0}" GH_PR_FILES_JSON="${CR_JSON:-}" GH_BASE_REF="${CR_BASE:-main}" GH_VERDICT_FAIL="${CR_RED:-}" \
+      STUB_COMMENT="${d}/cr-comment" GH_COMMENT_RC="${CR_COMMENT_RC:-0}" GH_PR_FILES_JSON="${CR_JSON:-}" GH_BASE_REF="${CR_BASE:-main}" GH_VERDICT_FAIL="${CR_RED:-}" GH_DEFAULT_BRANCH="${CR_DEFAULT:-main}" \
       STUB_GHREPO_LOG="${d}/ghrepo-cr.log" env -u ONION_PR_MERGE_VERIFIED_TEST "${fcl}" -c "${CR_PREFIX:-} bash '${scr}' 999 $*; exit \$?" 2>&1)" || rc=$?
     _CR_OUT="${o}"   # (pv*) a saída do caso, para conferir o que a recusa NÃO imprime
     if { [ "${want}" = 0 ] && [ "${rc}" -eq 0 ] && [ -s "${d}/merge-args" ]; } \
@@ -28180,6 +28181,7 @@ STUB
   CR_BASE=main _crs "(op3) organização com opt-in, base main (produção) ⇒ recusa" 1 "vale só na base develop" "${d}/s-org" "${_pi}" --repo orgx/repo
   CR_BASE=develop CR_RED=1 _crs "(op4) organização com opt-in e CI vermelho ⇒ recusa (o resíduo não substitui o CI)" 1 "onion-review-verdict" "${d}/s-org" "${_pi}" --repo orgx/repo
   CR_BASE=develop _crs "(op5) organização com opt-in e --ci-inoperante ⇒ recusa (é dispensa de CI)" 1 "é dispensa de CI" "${d}/s-org" "${_pi}" --repo orgx/repo --ci-inoperante --motivo x
+  CR_BASE=develop CR_DEFAULT=develop _crs "(op6) o opt-in aponta a branch padrão do repo (a produção) ⇒ recusa" 1 "a branch padrão do repo" "${d}/s-org" "${_pi}" --repo orgx/repo
   CR_BASE=main _crm "(op3-MUT) sem conferir a base, o PR na produção mergearia — a base é a causa" \
     's/^  \[ -n "\${_BASE_REF}" \] \&\& \[ "\${_BASE_REF}" = "\${_ORG_OPTIN}" \] \\$/  true \\/' "${_pi}" 0 "registro do merge de organização" "${d}/s-org" --repo orgx/repo
   # MUTANTE que ABRE a lista: o ausente do registro passa a valer, e o cr3 mergearia
@@ -28237,11 +28239,11 @@ STUB
     _crs "(m1) PR que toca o members.yaml com resíduo isolado APPROVED ⇒ a sessão mergeia sem a palavra" 0 "catraca julgada pelo script de origin/main" "${fc}" "${_pi}"
   _crrec "(m1-rec) o merge da catraca pela sessão grava ANTES o registro auditável no PR (marca, head, decisão)"
   CR_FILES="ops/pr-merge-verified.sh docs/evolution/review/feat-x.md" \
-    _crs "(m1b) PR que toca o ops/pr-merge-verified.sh com resíduo isolado ⇒ mergeia, julgado pelo de origin/main" 0 "catraca julgada pelo script de origin/main" "${fc}" "${_pi}"
+    _crs "(m1b) PR que toca o ops/pr-merge-verified.sh, mesmo com resíduo isolado ⇒ pede a palavra (a dispensa de CI mora nele)" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
   CR_FILES=".claude/hooks/lib/moat-judge.py docs/evolution/review/feat-x.md" \
-    _crs "(m1c) PR que toca o moat-judge.py com resíduo isolado ⇒ mergeia" 0 "catraca julgada pelo script de origin/main" "${fc}" "${_pi}"
+    _crs "(m1c) PR que toca o moat-judge.py (o ramo alheio do I3), mesmo com resíduo isolado ⇒ pede a palavra" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
   CR_FILES=".claude/settings.json docs/evolution/review/feat-x.md" \
-    _crs "(m1d) PR que toca o settings.json com resíduo isolado ⇒ mergeia" 0 "catraca julgada pelo script de origin/main" "${fc}" "${_pi}"
+    _crs "(m1d) PR que toca o settings.json (desregistrar desliga o veto) ⇒ pede a palavra" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
   CR_FILES=".claude/hooks/pretooluse-merge-gate.sh docs/evolution/review/feat-x.md" \
     _crs "(m1e) PR de guarda fora da catraca pela sessão ⇒ mergeia e também registra" 0 "PR de GUARDA pela sessão" "${fc}" "${_pi}"
   _crrec "(m1e-rec) o PR de guarda fora da catraca também deixa o registro auditável"
@@ -28308,7 +28310,13 @@ GITF
     _crs "(ex3) PR que amplia a dispensa de CI no merge verificado ⇒ recusa e pede a palavra" 1 "a dispensa de CI" "${fc}" "${_pi}"
   local _jy='[{"filename":"ops/pr-merge-verified.sh","status":"modified","patch":"@@ -1 +1 @@\n-# comentário velho\n+# comentário novo"},{"filename":"docs/evolution/review/feat-x.md","status":"added","patch":""}]'
   CR_JSON="${_jy}" CR_FILES="ops/pr-merge-verified.sh docs/evolution/review/feat-x.md" \
-    _crs "(ex4) PR que muda o merge verificado longe da dispensa ⇒ mergeia com o refutador (a catraca)" 0 "catraca julgada" "${fc}" "${_pi}"
+    _crs "(ex4) PR que muda o merge verificado longe da dispensa ⇒ também pede a palavra (a lista é conservadora)" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
+  local _jm='[{"filename":"docs/evolution/federation/members.yaml","status":"modified","patch":"@@ -1 +1,2 @@\n   - id: orgy\n+    merge_optin: develop"},{"filename":"docs/evolution/review/feat-x.md","status":"added","patch":""}]'
+  CR_JSON="${_jm}" CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \
+    _crs "(ex5) PR que acrescenta merge_optin ao registro ⇒ pede a palavra (a sessão não se concede o opt-in)" 1 "local_path ou merge_optin" "${fc}" "${_pi}"
+  local _jo='[{"filename":"docs/evolution/federation/members.yaml","status":"modified","patch":"@@ -1 +1,2 @@\n   - id: peca9\n+    owner_session: peca9"},{"filename":"docs/evolution/review/feat-x.md","status":"added","patch":""}]'
+  CR_JSON="${_jo}" CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \
+    _crs "(ex6) PR que só declara owner_session no registro ⇒ mergeia pela sessão (catraca com refutador)" 0 "catraca julgada" "${fc}" "${_pi}"
   CR_FILES=".claude/hooks/lib/adopter-judge.py docs/evolution/review/feat-x.md" \
     _crm "(ex1-MUT) sem a exceção, o PR que afrouxa o I3 mergearia só com o refutador — a exceção é a causa" \
     's/^  \[ -z "\${_w}" \] || die "o PR #/  true || die "o PR #/' "${_pi}" 0 "PR de GUARDA pela sessão" "${fc}"
@@ -28331,9 +28339,9 @@ GITF
   CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" CR_RESIDUE="${_cr_nf}" \
     _crmm "(m1g-MUT) com NO_FINDINGS na lista da catraca, o «sem achados» passaria" \
     's/^_RATCHET_OK_VERDICTS="APPROVED FIXED REJECTED_AND_FIXED"$/_RATCHET_OK_VERDICTS="APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS"/' "${_pi}" 0 "catraca julgada" "${fc}"
-  CR_FILES=".claude/hooks/lib/moat-judge.py docs/evolution/review/feat-x.md" CR_RESIDUE="${_cr_nf}" \
-    _crs "(m1c2) moat-judge.py com NO_FINDINGS ⇒ recusa (o juiz é catraca)" 1 "APROVADO ou CURADO" "${fc}" "${_pi}"
-  CR_FILES=".claude/hooks/lib/moat-judge.py docs/evolution/review/feat-x.md" CR_RESIDUE="${_cr_nf}" \
+  CR_FILES=".claude/hooks/pretooluse-moat-gate.sh docs/evolution/review/feat-x.md" CR_RESIDUE="${_cr_nf}" \
+    _crs "(m1c2) o hook do MOAT com NO_FINDINGS ⇒ recusa (o hook é catraca)" 1 "APROVADO ou CURADO" "${fc}" "${_pi}"
+  CR_FILES=".claude/hooks/pretooluse-moat-gate.sh docs/evolution/review/feat-x.md" CR_RESIDUE="${_cr_nf}" \
     _crm "(m1c2-MUT) com a lista sem o hook e o juiz, o PR que tira o veto passaria com «sem achados»" \
     's/|\\.claude\/hooks\/pretooluse-moat-gate\\.sh|\\.claude\/hooks\/lib\/moat-judge\\.py|\\.claude\/hooks\/lib\/invocation-lines\\.sh|\\.claude\/settings(\\.local)?\\.json//' "${_pi}" 0 "PR de GUARDA pela sessão" "${fc}"
   CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \

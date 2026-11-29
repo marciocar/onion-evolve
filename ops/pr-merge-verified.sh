@@ -471,6 +471,14 @@ _pmv_member_nonvendor() { # $1=slug $2=members.yaml → rc 0 se o 1º membro cuj
 # com CI verde do próprio repo (nem o modo «repo sem CI», nem --ci-inoperante, nem --dispensa: CI fora do ar com o
 # resíduo local como evidência é dispensa, e dispensa é do maestro) e com o registro de cada merge no PR.
 _ORG_OPTIN=""
+# a ponta da main do core, medida no REMOTO (definida aqui porque o opt-in e a catraca a usam)
+_pmv_main_tip() {
+  local _l _v; local -a _u=()
+  for _v in $(compgen -e); do case "${_v}" in GIT_*) _u+=(-u "${_v}") ;; esac; done
+  _l="$(cd / && env "${_u[@]}" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+        git -c protocol.allow=never -c protocol.https.allow=always ls-remote "https://github.com/${_PMV_CORE_CONST}" refs/heads/main 2>/dev/null | head -1)"
+  [[ "${_l}" =~ ^([0-9a-f]{40})[[:space:]]+refs/heads/main$ ]] && printf '%s' "${BASH_REMATCH[1]}"
+}
 _pmv_member_optin() { # $1=slug $2=members.yaml → o merge_optin do 1º membro cujo remote casa, ou nada
   awk -v want="$1" '
     function norm(v) { sub(/[[:space:]]+#.*$/, "", v); sub(/[[:space:]]*\(.*$/, "", v); gsub(/["'"'"' ]/, "", v); sub(/^(https?:\/\/)?(www\.)?github\.com\//, "", v); sub(/\.git$/, "", v); sub(/\/+$/, "", v); return tolower(v) }
@@ -497,8 +505,21 @@ _own_repo_gate() {
   _m="$(git -C "${_PMV_DIR}" show origin/main:docs/evolution/federation/members.yaml 2>/dev/null)" \
     || die "não li docs/evolution/federation/members.yaml de origin/main do core: sem a lista fechada não sei se ${_lbl} é repo que a sessão pode mergear. Nada foi feito."
   if [ -z "${_corown}" ] || [ "${_t%%/*}" != "${_corown}" ]; then
-    local _opt=""; [ -z "${_priv}" ] && _opt="$(_pmv_member_optin "${_t}" "${_m}")"
-    case "${_opt}" in
+    # (2ª passada do refutador, N1) o registro do opt-in vem da ponta da main lida no REMOTO, nunca da ref local, que a
+    # sessão reescreve (`git fetch origin X:refs/remotes/origin/main`); sem a ponta, não há opt-in (fecha)
+    local _opt="" _tipm _mt _dflt
+    if [ -z "${_priv}" ] && _tipm="$(_pmv_main_tip)" && [ -n "${_tipm}" ] \
+       && _mt="$(git --no-replace-objects -C "${_PMV_DIR}" show "${_tipm}:docs/evolution/federation/members.yaml" 2>/dev/null)"; then
+      _opt="$(_pmv_member_optin "${_t}" "${_mt}")"
+    fi
+    # (N2) a branch do opt-in nunca é a padrão do repo (a de produção, com o nome que tiver), nem main/master/production/prod
+    if [ -n "${_opt}" ]; then
+      _dflt="$(gh api "repos/${_t}" --jq '.default_branch' 2>/dev/null)" || _dflt=""
+      [ -n "${_dflt}" ] || die "${_lbl}: não li a branch padrão do repo, e sem ela não sei se o opt-in (${_opt}) é a produção. Nada foi feito."
+      [ "$(tr '[:upper:]' '[:lower:]' <<< "${_opt}")" != "$(tr '[:upper:]' '[:lower:]' <<< "${_dflt}")" ] \
+        || die "${_lbl}: o opt-in aponta a branch padrão do repo (${_dflt}), que é a produção: o merge pela sessão vale só na integração. Nada foi feito."
+    fi
+    case "$(tr '[:upper:]' '[:lower:]' <<< "${_opt}")" in
       ""|main|master|production|prod) die "${_lbl} é de outro dono${_lown}, não da família Onion de ${_corown}: repo de cliente ou de empresa só o dono mergeia, nunca a sessão, nem com resíduo isolado e CI verde (D_SESSIONS_MERGE_OWN_PRS_INCL_GUARD_1118), salvo o opt-in de organização (merge_optin: <branch de integração> no members.yaml), que este repo não declara. Nada foi feito." ;;
     esac
     _ORG_OPTIN="${_opt}"
@@ -847,17 +868,19 @@ _guard_pr_gate() {
 # os arquivos da EXCEÇÃO (pedem a palavra do maestro): os vetos do I3 (o de repo alheio do adotante, a lib dele e o ramo
 # alheio do juiz do MOAT), os de segredo (a leitura do .env e o espelho do deny) e, no merge verificado, as linhas
 # da dispensa de CI (lidas no patch do PR; patch ilegível com o script no PR = pede a palavra, fail-closed)
-_WORD_ONLY_RE='^(\.claude/hooks/pretooluse-adopter-guard\.sh|\.claude/hooks/lib/adopter-(judge\.py|scope\.sh)|\.claude/hooks/lib/moat-judge\.py|\.claude/hooks/pretooluse-env-guard\.sh|\.claude/hooks/pretooluse-deny-mirror\.sh)$'
+# (2ª passada do refutador, N3) mais: o settings que REGISTRA os hooks (desregistrar desliga o veto), o tokenizador que eles
+# carregam, a lista local do adotante, e o merge verificado INTEIRO (a dispensa de CI mora nele, e o grep por palavra não
+# pegava mudança de lógica sem a palavra). No members.yaml, só as linhas que ampliam (local_path, merge_optin).
+_WORD_ONLY_RE='^(\.claude/hooks/pretooluse-adopter-guard\.sh|\.claude/hooks/lib/adopter-(judge\.py|scope\.sh)|\.claude/hooks/lib/moat-judge\.py|\.claude/hooks/lib/invocation-lines\.sh|\.claude/hooks/pretooluse-env-guard\.sh|\.claude/hooks/pretooluse-deny-mirror\.sh|\.claude/settings(\.local)?\.json|\.claude/adopter-guard\.tsv|ops/pr-merge-verified\.sh)$'
 _word_only_hits() {
   local _h _pt _slug="${_PMV_CORE_SLUG}"
   _h="$(LC_ALL=C grep -E "${_WORD_ONLY_RE}" <<< "${_PR_FILES}" | head -3 | tr '\n' ' ')"
-  if grep -qxF 'ops/pr-merge-verified.sh' <<< "${_PR_FILES}"; then
-    if _pt="$(gh api "repos/${_slug}/pulls/${PR}/files?per_page=100" --paginate --jq '.[] | select(.filename == "ops/pr-merge-verified.sh") | .patch // ""' 2>/dev/null)"; then
-      LC_ALL=C grep -E '^[+-]' <<< "${_pt}" | LC_ALL=C grep -vE '^(\+\+\+|---)( |$)' \
-        | LC_ALL=C grep -qE '_DISPENSAVEIS|DISPENSA|CI_INOPERANTE|ci-inoperante|--dispensa|só do maestro' \
-        && _h="${_h}ops/pr-merge-verified.sh (a dispensa de CI) "
-    else
-      _h="${_h}ops/pr-merge-verified.sh (patch ilegível: não sei se mexe na dispensa de CI) "
+  if grep -qxF 'docs/evolution/federation/members.yaml' <<< "${_PR_FILES}"; then
+    _pt="$(gh api "repos/${_slug}/pulls/${PR}/files?per_page=100" --paginate --jq '.[] | select(.filename == "docs/evolution/federation/members.yaml") | .patch // ""' 2>/dev/null)" || _pt=""
+    if [ -z "$(tr -d '[:space:]' <<< "${_pt}")" ]; then
+      _h="${_h}docs/evolution/federation/members.yaml (patch ilegível ou omitido: não sei se amplia o registro) "
+    elif LC_ALL=C grep -E '^[+-]' <<< "${_pt}" | LC_ALL=C grep -qE '^[+-][[:space:]]*(local_path|merge_optin):'; then
+      _h="${_h}docs/evolution/federation/members.yaml (local_path ou merge_optin) "
     fi
   fi
   printf '%s' "${_h}"
@@ -868,13 +891,6 @@ _word_only_hits() {
 # insteadOf, sem GIT_*, só https), e o objeto tem de existir aqui. Sem rede, ou sem o objeto, recusa (fail-closed).
 # TETO: é o próprio script que confere; uma cópia editada apaga esta função. O que a conferência impede é o script
 # da branch do PR julgar a si mesmo por engano, não um agente que reescreve o script de propósito.
-_pmv_main_tip() {
-  local _l _v; local -a _u=()
-  for _v in $(compgen -e); do case "${_v}" in GIT_*) _u+=(-u "${_v}") ;; esac; done
-  _l="$(cd / && env "${_u[@]}" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-        git -c protocol.allow=never -c protocol.https.allow=always ls-remote "https://github.com/${_PMV_CORE_CONST}" refs/heads/main 2>/dev/null | head -1)"
-  [[ "${_l}" =~ ^([0-9a-f]{40})[[:space:]]+refs/heads/main$ ]] && printf '%s' "${BASH_REMATCH[1]}"
-}
 _ratchet_self_is_main() {
   local _tip
   _RSM_MINE="$(git --no-replace-objects -C "${_PMV_DIR}" hash-object -- "${_PMV_SELF}" 2>/dev/null)"

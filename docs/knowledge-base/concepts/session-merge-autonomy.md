@@ -91,8 +91,11 @@ refutador isolado aprovando**, o PR que pode **afrouxar**:
   o veto de repo alheio do adotante (`pretooluse-adopter-guard.sh`, `lib/adopter-judge.py`, `lib/adopter-scope.sh`) e o
   juiz do MOAT, que tem o ramo alheio (`lib/moat-judge.py`);
 - as guardas de segredo e de `.env` (`pretooluse-env-guard.sh`, `pretooluse-deny-mirror.sh`);
-- a dispensa de CI: as linhas do `ops/pr-merge-verified.sh` que tratam `--dispensa`, `--ci-inoperante` e a lista
-  dos dispensáveis, lidas no patch do PR.
+- o que desliga ou encolhe esses vetos sem tocá-los: o `settings.json` que registra os hooks, o tokenizador que eles
+  carregam (`lib/invocation-lines.sh`), a lista local do adotante (`.claude/adopter-guard.tsv`) e, no `members.yaml`, as
+  linhas `local_path` e `merge_optin` (patch ilegível ou omitido também pede);
+- a dispensa de CI: o `ops/pr-merge-verified.sh` **inteiro**, porque ela mora nele e a busca por palavra não pegava
+  mudança de lógica sem a palavra.
 
 Pelo arquivo não se distingue afrouxar de apertar, então a lista é conservadora: tocou, pede a palavra
 (`_word_only_hits` no merge verificado). Patch ilegível com o script no PR também pede (fail-closed).
@@ -104,6 +107,10 @@ organização) entra quando o membro declara `merge_optin: <branch de integraç�
 é PR de guarda e pede o refutador isolado. A branch não pode ser `main`, `master`, `production` nem `prod`. A
 partir daí:
 
+- o registro do opt-in é lido na **ponta da main medida no remoto**, nunca na ref local, que a sessão reescreve;
+- conceder o opt-in é exceção da palavra: a sessão não se concede (a linha `merge_optin` no registro pede o maestro);
+- a branch do opt-in nunca é a **branch padrão** do repo (a produção, com o nome que tiver), nem main, master,
+  production ou prod, sem diferenciar maiúsculas;
 - o merge pela sessão vale **só** na base declarada; produção e hotfix ficam com o dono;
 - exige o **CI verde do próprio repo**: nem o modo «repo sem CI», nem `--ci-inoperante`, nem `--dispensa`. CI
   fora do ar com o resíduo local como evidência é dispensa de CI, e ela é do maestro pela exceção;
