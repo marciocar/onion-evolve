@@ -2,14 +2,13 @@
 branch: chore/vendor-kg-ssot-4.58.0
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: 34636215430d0a0331c2ce09861c42a47cebd44ac49f15dc52d40cb52f55d0b0
-reviewed_code_sha256: 3280dfb4235e17061e2aa8b91c72e29d4c9deb1388527dd004d1e4f6436230e0
-findings_total: 10
-findings_real: 5
+reviewed_diff_sha256: pendente
+findings_total: 11
+findings_real: 6
 findings_blocking: 1
 tokens: 246046
 duration_min: 9
-findings_fixed: 3
+findings_fixed: 4
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
@@ -24,13 +23,16 @@ nota: "atualização de dependência em caminho leve declarado: vendor kg-ssot 4
 - `integrity.trace-not-a-path`: 1664 ocorrências medidas na 1ª rodada; as sem mudança entram como dívida do contrato.
   Cinco perguntas tocadas tinham `trace:` em prosa: viraram o caminho, e o texto antigo foi para o `verified_against`.
   A base grava 1659.
-- `integrity.answered-question-open`: 45 perguntas. 12 fechadas, 8 curadas por direção de aresta (a pergunta
-  `TRACES_TO` a decisão de onde nasceu; num dos casos a segunda aresta virou `CONSTRAINS`) e 25 aceitas.
+- `integrity.answered-question-open`: 45 perguntas. 11 fechadas, 9 curadas por aresta (em 8 a pergunta
+  `TRACES_TO` a decisão de onde nasceu, e num desses casos a segunda aresta virou `CONSTRAINS`; na 9ª, a de vários
+  grafos, a pergunta segue aberta e a decisão passa a `CONSTRAINS`) e 25 aceitas.
   As 25 têm **um motivo só**, o registro «contract v4.29: answered questions still open», não um por pergunta.
 
 ## Achados do refutador
 1. **O selo de `Q_KG_MULTI_GRAPH_VIEW_0904` não decidia tudo** (raiz do backlog, console com vários arquivos e
-   normalização da atenção). Real, bloqueava. Curado: `Q_KG_MULTI_GRAPH_RESIDUE_1129`. 2ª passada APPROVED.
+   normalização da atenção). Real, bloqueava. A 1ª cura, um nó novo (2ª passada APPROVED), estourou o teto de nós do
+   grafo (REGRA 58). Cura final, a alternativa que o próprio refutador deu: a pergunta é reaberta, a narrativa diz o
+   que falta e a aresta vira `CONSTRAINS`.
 2. **A medida de fidelidade da persona ficou sem nó aberto.** Real, não bloqueava. Curado:
    `Q_PERSONA_FIDELITY_MEASURE_1129`. Os demais restos vivos apontados (A2A empresa, Zoho, Nanochat) têm nó; a
    sequência «depois B» do Second Brain fica só na decisão.
@@ -44,6 +46,12 @@ nota: "atualização de dependência em caminho leve declarado: vendor kg-ssot 4
 9. As duas linhas novas da `kg-grammar.md` batiam com o leitor, com duas omissões. Real, curado.
 10. `docs/backlog.md` defasado no commit revisado: o `pr-finalize` regenera.
 
+## Achado do pr-finalize
+11. **REGRA 100 acusava `ops/x.sh` no CHANGELOG do vendor**, um caminho de exemplo do upstream. O baseline só encolhe
+    e o vendor não se edita. Curado no `ops-citation-travel-check.sh`: dentro de `vendor/kg-ssot/`, `ops/<arquivo>` que
+    não existe no core cala; o que existe segue acusado. Caso (xxvi), 26/26, e o mutante sem o filtro reprova.
+    Teto declarado: script do core já removido, citado pelo vendor, passa.
+
 ## Catraca
-O PR atualiza vendor, grafos, a base `.kg-ssot/gate/` e a `kg-grammar.md`; nenhum caminho de `_guard_paths` do
+O PR atualiza vendor, grafos, a base `.kg-ssot/gate/`, a `kg-grammar.md` e o checador da REGRA 100; nenhum caminho de `_guard_paths` do
 `ops/pr-merge-verified.sh`.

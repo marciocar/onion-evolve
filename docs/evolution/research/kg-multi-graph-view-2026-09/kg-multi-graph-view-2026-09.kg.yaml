@@ -55,9 +55,8 @@ nodes:
   - id: Q_KG_MULTI_GRAPH_VIEW_0904
     node_type: question
     plane: DEV
-    status: done
-    verified_at: "2026-11-29"
-    verified_against: "fechada em 2026-11-29 pelo aviso integrity.answered-question-open (contrato v4.29): respondida pela decisão D_KG_MULTI_GRAPH_VIEW_0904 (done), conferida no grafo; o selo responde às subperguntas 1 e 2; a raiz do backlog (3), o console com vários arquivos (4) e a normalização da atenção entre grafos seguem em Q_KG_MULTI_GRAPH_RESIDUE_1129"
+    status: open
+    narrative: "2026-11-29: segue aberta. O selo de D_KG_MULTI_GRAPH_VIEW_0904 (radar de arquivo único) responde às duas primeiras subperguntas; a raiz fixa do backlog, o console com vários arquivos e a normalização da atenção entre grafos (E_OBJECAO_5_ATENCAO_COM_GRAU_BRUTO_NAO_E_COMPARAVEL e E_OBJECAO_6_DEFEITO_JA_VIVO_NO_BACKLOG_MD) não foram decididos. A aresta da decisão passa a CONSTRAINS."
     impact: 5
     confidence: 0.7
     label: 'Qual e o mecanismo certo para "N grafos .kg.yaml PEER, 1 visao" no Knowledge Graph SDAAL do Onion, quando um adotante tem 4 verticais soberanas no mesmo repo/dominio (trabalho, saude, relacoes, aprendizado) e as ligacoes cross-vertical hoje sao TEXTO na label, nao arestas? Quatro sub-perguntas: (1) kg-radar.sh ganha --corpus <glob> ou permanece de arquivo unico; (2) referencia cross-arquivo vira aresta de 1a classe, ponteiro tipado com resolver, import de nivel 0, ou nada; (3) kg-backlog-project.sh ja generaliza por marcador ou falta parametrizar a raiz canonica hardcoded; (4) kg-console/kg-view aceitam N arquivos. Segue `open`: a rodada estabeleceu os MECANISMOS e as objecoes medidas, mas quem sela e o maestro — e uma das quatro (a comparabilidade da atencao) revelou um defeito JA VIVO em producao que precisa de decisao propria.'
@@ -553,23 +552,8 @@ nodes:
       locator: "E_W3C_MERGE_E_ESCOLHA_EXPLICITA (https://www.w3.org/TR/rdf11-datasets/ secao 3.2, tier 10, 3-0) — a evidencia de maior autoridade da rodada, lida contra a tentacao de usar o achado 1 para reprovar O1"
       method: "reading: provenance derivada na migração ao contrato v4 (trace do nó; rota A1 da triagem); não reverificado"
       locality: "web"
-  - id: Q_KG_MULTI_GRAPH_RESIDUE_1129
-    node_type: question
-    layer: audit
-    plane: DEV
-    status: open
-    impact: 4
-    confidence: 0.7
-    verified_at: "2026-11-29"
-    verified_against: "refutador isolado em 2026-11-29: nenhum nó aberto do grafo carrega este resto depois do fechamento da pergunta-mãe"
-    label: "Como a atenção se compara entre grafos de densidades diferentes, e o que se faz com a raiz do backlog fixa e o console com vários arquivos, que o selo do radar de arquivo único não decidiu?"
-    narrative: "Resto de Q_KG_MULTI_GRAPH_VIEW_0904. A normalização era a condição que a recomendação pedia para selar antes ou junto de qualquer agregação (E_OBJECAO_5_ATENCAO_COM_GRAU_BRUTO_NAO_E_COMPARAVEL e E_OBJECAO_6_DEFEITO_JA_VIVO_NO_BACKLOG_MD)."
-    trace: "docs/evolution/research/kg-multi-graph-view-2026-09/kg-multi-graph-view-2026-09.kg.yaml"
 
 edges:
-  - from: Q_KG_MULTI_GRAPH_RESIDUE_1129
-    to: D_KG_MULTI_GRAPH_VIEW_0904
-    edge_type: TRACES_TO
   # ── evidência web -> pergunta ────────────────────────────────────────────────────────
   - from: E_W3C_SEM_SEMANTICA_UNICA_DATASETS
     to: Q_KG_MULTI_GRAPH_VIEW_0904
@@ -663,7 +647,7 @@ edges:
   # ── a decisão e suas opções ──────────────────────────────────────────────────────────
   - from: D_KG_MULTI_GRAPH_VIEW_0904
     to: Q_KG_MULTI_GRAPH_VIEW_0904
-    edge_type: SUPPORTS
+    edge_type: CONSTRAINS
 
   - from: D_KG_MULTI_GRAPH_VIEW_0904
     to: C_OPCAO_O1_RADAR_CORPUS_GLOB
