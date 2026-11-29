@@ -1165,6 +1165,32 @@ members:
       diary_classifications_shared: []
       exposes_downstream: []
 
+  - id: onion-vps-supabase
+    name: onion-vps-supabase (repo de serviço da VPS, Supabase self-hosted)
+    role: standalone
+    kind: method                # provisório: não há kind para repo de serviço sem vendor (lacuna L7)
+    class: internal             # serviço do próprio Onion: nome público, fora da varredura de nome de cliente (SAC-569)
+    # já nasce no padrão de nomes (D_ECOSYSTEM_NAMING_PATTERN_1127): serviço da VPS é onion-vps-<serviço>, sem alias
+    owner_session: onion-vps-ops # a sessão dona merja o PR deste repo pelo caminho verificado (D_SERVICE_REPOS_OWNER_VPS_OPS_1120)
+    sponsor: maestro
+    parent: onion-evolve
+    remote: https://github.com/marciocar/onion-vps-supabase (privado)
+    local_path: /home/marcio/onion-vps-supabase
+    onion_version: n/a          # não vendoriza o framework (sem .claude/)
+    integration_branch: main
+    adopted_at: 2026-11-29      # data do registro; não houve adoção
+    mode: greenfield
+    personality_summary: "Repo de serviço da VPS (Supabase self-hosted, uma stack por produto): compose, scripts de operação e de restore. Dono: a sessão onion-vps-ops."
+    specializations: [servico-vps]
+    personality_last_sync: 2026-11-29
+    trust:
+      can_receive_from: [onion-evolve]
+      can_advise_to: [onion-evolve]
+      can_correct_to: []
+      diary_readable_by: []
+      diary_classifications_shared: []
+      exposes_downstream: []
+
   - id: onion-messaging
     # Registro no MESMO dia da adoção (2026-11-06): registrar é ato de segurança — a REGRA 36 ignora o
     # prefixo `onion-`, e só o registro protege um repo assim [[vendor-scrub-blind-spot]].

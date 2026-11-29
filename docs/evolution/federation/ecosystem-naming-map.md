@@ -63,6 +63,7 @@ membro é `client`. Hoje só os serviços da VPS e o vigia são `internal`; marc
 | `onion-svc-logto` | serviço da VPS | não | `onion-vps-logto` | renomear junto com a renomeação do repo do serviço pela sessão onion-vps-ops | internal |
 | `onion-svc-waha` | serviço da VPS | não | `onion-vps-waha` | renomear junto com a renomeação do repo do serviço pela sessão onion-vps-ops | internal |
 | `onion-svc-vaultwarden` | serviço da VPS | não | `onion-vps-vaultwarden` | renomear junto com a renomeação do repo do serviço pela sessão onion-vps-ops | internal |
+| `onion-vps-supabase` | serviço da VPS | sim | — | — | internal |
 | `onion-messaging` | peça do Onion | sim | — | — | client |
 | `consultoria-analise-de-caso` | projeto adotante | n/a | — | — | client |
 | `brain-onion-evolve` | Persona do Onion Evolve (categoria à parte) | sim | — | — | client |
