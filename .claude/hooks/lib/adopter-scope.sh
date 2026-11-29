@@ -96,35 +96,48 @@ onion_adopter_repos() {
 # O que não casa é ignorado (o veto segue como antes). TETO: conformidade, não fronteira; o dono escreve o arquivo à mão
 # ou pelo commit dele (o rastro da condição 5), e a guarda não confere quem o escreveu.
 ONION_OWNER_GRANTS_REL=".claude/owner-grants.tsv"
+ONION_OWNER_GRANT_MAX_DAYS=30   # prazo máximo de uma concessão, contado de hoje (2ª passada do refutador: sem teto, 9999-12-31 era allow eterno)
 _onion_common() { git -c core.fsmonitor=false -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | xargs -r realpath -m -- 2>/dev/null; }
-# onion_adopter_grants <raiz> — as worktrees concedidas a esta raiz e ainda no prazo, uma por linha
+# onion_adopter_grants <raiz> [repos] — as worktrees concedidas a esta raiz e ainda no prazo, uma por linha. O caminho
+# quente (nenhum arquivo de concessão) não abre processo: o teste do arquivo vem antes de qualquer realpath ou git.
 onion_adopter_grants() {
-  local root rr r g today k w t e _rest rc wc wt
-  root="${1:-.}"; rr="$(realpath -m -- "$root" 2>/dev/null)" || return 0
-  today="$(date -u +%F)"
+  local root rr r g today maxd k w t e _rest rc wc wt main
+  root="${1:-.}"
+  local repos="${2-__ONION_UNSET__}"
+  [ "$repos" = __ONION_UNSET__ ] && repos="$(onion_adopter_repos "$root")"
+  rr=""
   while IFS= read -r r; do
-    [ -n "$r" ] || continue
+    [ -n "$r" ] && [ -f "${r}/${ONION_OWNER_GRANTS_REL}" ] || continue
+    [ -n "$rr" ] || { rr="$(realpath -m -- "$root" 2>/dev/null)" || return 0; today="$(date -u +%F)"; maxd="$(date -u -d "+${ONION_OWNER_GRANT_MAX_DAYS} days" +%F)"; }
     r="$(realpath -m -- "$r" 2>/dev/null)" || continue
     [ "$r" = "$rr" ] && continue
     g="${r}/${ONION_OWNER_GRANTS_REL}"
-    [ -f "$g" ] || continue
-    rc=""
+    rc=""; main=""
     while IFS=$'\t' read -r k w t e _rest || [ -n "$k" ]; do
+      e="${e%$'\r'}"; _rest="${_rest%$'\r'}"
       [ "$k" = grant ] || continue
       case "$w" in "~/"*) w="${HOME}/${w#"~/"}" ;; esac
       case "$t" in "~/"*) t="${HOME}/${t#"~/"}" ;; esac
       [[ "$w" == /* && "$t" == /* ]] || continue
       [ "$(realpath -m -- "$w" 2>/dev/null)" = "$rr" ] || continue
-      [[ "$e" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && [[ ! "$today" > "$e" ]] || continue
+      # a data é REAL (o date a reconhece e devolve a mesma), não passou e não vai além do teto
+      [[ "$e" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && [ "$(date -u -d "$e" +%F 2>/dev/null)" = "$e" ] || continue
+      [[ ! "$today" > "$e" ]] && [[ ! "$e" > "$maxd" ]] || continue
       t="$(realpath -m -- "$t" 2>/dev/null)"; [ -d "$t" ] || continue
       [ -n "$rc" ] || rc="$(_onion_common "$r")"
       wc="$(_onion_common "$t")"; [ -n "$rc" ] && [ "$wc" = "$rc" ] || continue
       wt="$(git -c core.fsmonitor=false -C "$t" rev-parse --show-toplevel 2>/dev/null)"
-      [ -n "$wt" ] && [ "$(realpath -m -- "$wt")" = "$t" ] && [ "$t" != "$r" ] || continue
+      # o checkout principal REAL do dono é a 1ª worktree do repo, não o caminho registrado (que pode ser uma worktree)
+      [ -n "$main" ] || main="$(git -c core.fsmonitor=false -C "$r" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p' | xargs -r realpath -m -- 2>/dev/null)"
+      [ -n "$wt" ] && [ "$(realpath -m -- "$wt")" = "$t" ] && [ "$t" != "$r" ] && [ -n "$main" ] && [ "$t" != "$main" ] || continue
       printf '%s\n' "$t"
     done < "$g"
-  done < <(onion_adopter_repos "$root")
+  done <<< "$repos"
 }
 
 # onion_adopter_allows <raiz> — os caminhos `allow` do arquivo local e as worktrees concedidas pelo dono (no prazo)
-onion_adopter_allows() { { _onion_adopter_tsv "${1:-.}" allow; onion_adopter_grants "${1:-.}"; } | awk 'NF && !seen[$0]++'; }
+# (o 2º argumento, opcional, é a lista de repos já calculada pelo chamador: o caminho quente não a refaz)
+onion_adopter_allows() {
+  if [ $# -ge 2 ]; then { _onion_adopter_tsv "${1:-.}" allow; onion_adopter_grants "${1:-.}" "$2"; } | awk 'NF && !seen[$0]++'
+  else { _onion_adopter_tsv "${1:-.}" allow; onion_adopter_grants "${1:-.}"; } | awk 'NF && !seen[$0]++'; fi
+}

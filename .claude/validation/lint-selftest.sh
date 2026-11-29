@@ -51984,6 +51984,30 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _agc "(g4) concessão a OUTRO escritor → VETO"                             2 "${A}" Bash 'git -C @WT@ commit -am x'
   printf 'grant\t%s\t%s\tamanha\n' "${r}" "${wt}" > "${_gf}"
   _agc "(g5) prazo fora da forma AAAA-MM-DD → VETO"                         2 "${A}" Bash 'git -C @WT@ commit -am x'
+  printf 'grant\t%s\t%s\t2026-13-45\n' "${r}" "${wt}" > "${_gf}"
+  _agc "(g5b) prazo com a forma certa e data impossível → VETO"            2 "${A}" Bash 'git -C @WT@ commit -am x'
+  printf 'grant\t%s\t%s\t9999-12-31\n' "${r}" "${wt}" > "${_gf}"
+  _agc "(g5c) prazo além do teto de 30 dias → VETO"                         2 "${A}" Bash 'git -C @WT@ commit -am x'
+  printf 'grant\t%s\t%s\t%s\r\n' "${r}" "${wt}" "${_amanha}" > "${_gf}"
+  _agc "(g5d) linha com CRLF (editada no Windows) → passa"                  0 "${A}" Bash 'git -C @WT@ commit -am x'
+  # (g7) a worktree DIVIDE o repositório com o dono (1ª passada do refutador, B1): com a concessão viva, só a escrita
+  #      da própria branch passa; refs alheias, config, worktrees, reflog, tag e o push que não é da própria branch vetam
+  printf 'grant\t%s\t%s\t%s\n' "${r}" "${wt}" "${_amanha}" > "${_gf}"
+  _agc "(g7a) concessão viva: push da própria branch → passa"               0 "${A}" Bash 'git -C @WT@ push -u origin HEAD:refs/heads/feat-wt'
+  _agc "(g7b) concessão viva: update-ref da main do dono → VETO"            2 "${A}" Bash 'git -C @WT@ update-ref refs/heads/main HEAD'
+  _agc "(g7c) concessão viva: branch -f main → VETO"                        2 "${A}" Bash 'git -C @WT@ branch -f main HEAD'
+  _agc "(g7d) concessão viva: config core.hooksPath → VETO"                 2 "${A}" Bash 'git -C @WT@ config core.hooksPath @WT@/.h'
+  _agc "(g7e) concessão viva: reflog expire → VETO"                         2 "${A}" Bash 'git -C @WT@ reflog expire --expire=now --all'
+  _agc "(g7f) concessão viva: push para a main → VETO"                      2 "${A}" Bash 'git -C @WT@ push origin HEAD:main'
+  _agc "(g7g) concessão viva: push . HEAD:main (refs do dono) → VETO"       2 "${A}" Bash 'git -C @WT@ push . HEAD:main'
+  _agc "(g7h) concessão viva: worktree remove de outra worktree → VETO"     2 "${A}" Bash 'git -C @WT@ worktree remove --force @CORE@'
+  _agc "(g7i) concessão viva: tag -f → VETO"                                2 "${A}" Bash 'git -C @WT@ tag -f v1'
+  _agc "(g7j) concessão viva: push --mirror → VETO"                         2 "${A}" Bash 'git -C @WT@ push --mirror origin'
+  _agc "(g7k) concessão viva: checkout -B main → VETO"                      2 "${A}" Bash 'git -C @WT@ checkout -B main'
+  # (g8) concessão a uma worktree de OUTRO repo não vale aqui (o git-common-dir tem de ser o do dono)
+  git -C "${outro}" worktree add -q -b feat-o "${sb}/outro-wt" 2>/dev/null
+  printf 'grant\t%s\t%s\t%s\n' "${r}" "${sb}/outro-wt" "${_amanha}" > "${_gf}"
+  _agc "(g8) concessão no core apontando a worktree de outro repo → VETO"    2 "${A}" Bash "git -C ${sb}/outro-wt commit -am x"
   rm -f "${_gf}"
   _agc "(g6) sem concessão → VETO (o veto de sempre)"                       2 "${A}" Bash 'git -C @WT@ commit -am x'
   # MUTANTES: cada condição da concessão é a causa da sua recusa (a lib mutada roda numa cópia própria dos hooks)
@@ -51999,6 +52023,20 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
     's/\[\[ ! "\$today" > "\$e" \]\] || continue/true || continue/' "$(printf 'grant\t%s\t%s\t%s' "${r}" "${wt}" "${_ontem}")" 'git -C @WT@ commit -am x'
   _agm "(g3-MUT) sem excluir o checkout principal, o dono teria o próprio checkout escrito — a condição 3 é a causa" \
     's/ \&\& \[ "\$t" != "\$r" \] || continue/ || continue/' "$(printf 'grant\t%s\t%s\t%s' "${r}" "${core}" "${_amanha}")" 'git -C @CORE@ commit -m x'
+  _agj() { # <rótulo> <sed no adopter-judge.py> <linha da concessão> <comando> ; o mutante tem de PASSAR (rc 0)
+    local hm="${sb}/hooks-mutj" got; rm -rf "${hm}"; cp -r "${hd}" "${hm}"
+    sed -i "$2" "${hm}/lib/adopter-judge.py"
+    if cmp -s "${hd}/lib/adopter-judge.py" "${hm}/lib/adopter-judge.py"; then record_fail "adopter-guard: $1" "a âncora do mutante sumiu"; return; fi
+    printf '%s\n' "$3" > "${_gf}"
+    got="$(_agx "${hm}" "${A}" "${r}" Bash "$4")"; rm -f "${_gf}"
+    [ "${got}" = 0 ] && record_pass "adopter-guard: $1" || record_fail "adopter-guard: $1" "o mutante também vetou (rc=${got})"
+  }
+  _agj "(g7b-MUT) sem a restrição do git na worktree concedida, o update-ref da main do dono passaria — a restrição é a causa" \
+    's/^        why = _adv_grant_git_refusal(sub, rest)$/        why = ""/' "$(printf 'grant\t%s\t%s\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ update-ref refs/heads/main HEAD'
+  _agm "(g8-MUT) sem o teste do git-common-dir, o core concederia a worktree de outro repo — o common-dir é a causa" \
+    's/wc="\$(_onion_common "\$t")"; \[ -n "\$rc" \] \&\& \[ "\$wc" = "\$rc" \] || continue/:/' "$(printf 'grant\t%s\t%s\t%s' "${r}" "${sb}/outro-wt" "${_amanha}")" "git -C ${sb}/outro-wt commit -am x"
+  _agm "(g5b-MUT) sem conferir a data no calendário, 2026-13-45 valeria — o date é a causa" \
+    's/ \&\& \[ "\$(date -u -d "\$e" +%F 2>\/dev\/null)" = "\$e" \] || continue/ || continue/' "$(printf 'grant\t%s\t%s\t2026-13-45' "${r}" "${wt}")" 'git -C @WT@ commit -am x'
   _agm "(g4-MUT) sem casar o escritor, a concessão a outro valeria aqui — o escritor é a causa" \
     's/\[ "\$(realpath -m -- "\$w" 2>\/dev\/null)" = "\$rr" \] || continue/true || continue/' "$(printf 'grant\t%s\t%s\t%s' "${outro}" "${wt}" "${_amanha}")" 'git -C @WT@ commit -am x'
   HOME="${sb}" _agc "(h12) \$HOME/<core> (HOME do hook = a bancada) → VETO" 2 "${A}" Bash 'git -C $HOME/core commit -m x' 
