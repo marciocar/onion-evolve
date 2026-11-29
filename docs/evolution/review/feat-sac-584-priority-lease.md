@@ -4,12 +4,12 @@ pr: pendente
 date: 2026-11-29
 reviewed_diff_sha256: f1eb2a34882ebe6a68e18cdfe56471f9be7eb72d80e3afc221ad55363d3819ca
 reviewed_code_sha256: b8ae9370893333649d2947ea6fd5f04fa3a50d9375e12ed0815c0e379bea9d01
-findings_total: 31
-findings_real: 28
-findings_blocking: 9
+findings_total: 32
+findings_real: 29
+findings_blocking: 10
 tokens: 779014
 duration_min: 37
-findings_fixed: 21
+findings_fixed: 22
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
@@ -117,6 +117,13 @@ Primeiro PR do card SAC-584, o gargalo de priorização medido na noite de 29/11
 30. **O comentário do (s10) contradizia o caso.** Real, baixo. Curado.
 31. **Riscos aceitos e declarados do carimbo:** qualquer pulso desta sessão no turno conta (restart, subagente, injeção
     `!`); estado diferente só com `BATON_STATE_DIR` inline ou `sudo`. Plausível, baixo.
+
+### Achado do CI
+
+32. **`shard-plan: (m)` reprovou no CI** (run 46308800462, job 5). O aviso do plano de fatias trunca a lista de famílias
+    sem tempo em 12 nomes (`_sem[:12]`). Com a família nova `baton_stop_guard`, a `selftest_selection` caiu para a 14ª
+    posição e sumiu do aviso. Real, bloqueava; a bomba era anterior a este PR (o corte em 12 cala qualquer família
+    da 13ª em diante). Curado em `ops/testing/selftest-shard-plan.sh`: o aviso nomeia todas.
 
 ## Bancada
 
