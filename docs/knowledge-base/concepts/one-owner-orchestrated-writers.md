@@ -124,6 +124,12 @@ worktree como um `allow` só quando **todas** valem:
   essas são as únicas opções globais além de `-C`. Qualquer hook roda código da árvore que o escritor controla:
   o trampolim do Onion faz `exec` do hook da worktree, e o `reference-transaction` roda em todo update de ref,
   sem `--no-verify`. O gate de qualidade do escritor é o CI do PR, não o hook local.
+  No comando também não vale variável de ambiente além de `LC_ALL`, `LANG` e `TZ`, nem `export`, `declare`,
+  `source`, `env` ou `alias` antes do git: `EDITOR`, `PATH`, `LD_PRELOAD` e `SSH_ASKPASS` punham código do
+  escritor no git (7ª passada do refutador).
+- **O atrito é declarado:** o escritor orquestrado escreve o par em todo git
+  (`git -C <wt> -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -m …`). O `git commit` simples, como os
+  comandos `/engineer:*` e `/git:*` emitem, veta na worktree concedida, e o brief do escritor tem de dizer a forma.
 
 Mais duas: o prazo é uma data real e vai no máximo a 30 dias de hoje (sem teto, `9999-12-31` virava
 allow eterno), e a linha editada no Windows (CRLF) vale.
@@ -164,5 +170,7 @@ condição 3 e do escritor provam que cada condição é a causa da sua recusa.
   `source`, `env`, atribuição a `GIT_*`, `HOME`, `XDG_*`), e o escritor não escreve a config global do git nem o
   perfil do shell (eles entram no git da worktree). Script em **arquivo** que o escritor roda segue fora do
   veto, como já era antes da concessão (teto declarado do `pretooluse-adopter-guard.sh`).
+- O driver do dono (filter, diff, merge) com caminho **relativo** rodaria a partir da raiz da worktree. Hoje nenhum
+  existe nesta máquina (medido na 7ª passada); quem criar um declara caminho absoluto.
 - A concessão é conformidade, não fronteira de segurança: no mesmo usuário Unix um agente pode forjar o
   arquivo. O que se impede é a escrita por engano e sem rastro.
