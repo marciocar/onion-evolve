@@ -145,7 +145,7 @@ fi
 _main_rc=0
 export PRC_KG_UTILS="${_HERE}/../utils/kg" PRC_PRIVATE="${PRIV}"
 KG_FIXTURE_RE="${KG_FIXTURE_RE:-x^}" python3 -I -B - "${ROOT:-.}" "${MODE}" "${ALLOW_REL}" "${BASE_REL}" "${MEMBERS_REL}" "${_TMP}" "${SHOW}" "${HUMAN}" <<'PY' || _main_rc=$?
-import hashlib, os, re, subprocess, sys
+import hashlib, json, os, re, subprocess, sys
 import yaml
 root, mode, allow_rel, base_rel, members_rel, tmp, show, human = sys.argv[1:9]
 show, human = show == "1", human == "1"
@@ -544,6 +544,13 @@ FUNCTIONAL_DIR, FUNCTIONAL_NAMES = "ops", {"moat-targets.tsv", "cc-sdk-targets.t
 HEX_COMMIT = re.compile(r"(?<![0-9A-Za-z_-])[0-9A-Fa-f]{7,40}(?![0-9A-Za-z_-])")
 NONCOMMIT_LABEL = re.compile(r"(?i)(?:\bmd5(?:sum)?|\bsha-?(?:1|256)|\bsess(?:ion|ão|ao)|\bsubagent[e]?|\buuid)\b[^\n]{0,40}$")
 HOME_SEG = re.compile(r"/{1,2}(?:home|root|Users)/[A-Za-z0-9_.@+-]+")
+GATE_BASE_KEYS = {"graph", "id", "must", "should", "nodes", "inherited"}
+def _gate_base_shape(f):
+    try:
+        d = json.loads(rd(os.path.join(root, f)))
+    except Exception:
+        return False
+    return isinstance(d, dict) and set(d) <= GATE_BASE_KEYS
 def data_scope(f):
     functional = os.path.dirname(f) == FUNCTIONAL_DIR and os.path.basename(f) in FUNCTIONAL_NAMES
     own_artifact = f in (base_rel, allow_rel)  # o baseline (repo por hash) e a lista pública são da própria guarda
@@ -551,7 +558,9 @@ def data_scope(f):
     # caminho do grafo, id, códigos com contagem e, desde a kg-ssot 4.57.0 (contrato v4.28), o hash por nó (`nodes`).
     # Esses hashes são hex mistos que não são commit, e a camada HEX-NAO-CONFERIDO-EM-DADO dava 9.299 HARD no update.
     # O texto que um humano escreve na base (o motivo do --accept-regression) mora em .kg-ssot/gate/accepted/, que segue julgado.
-    gate_base = f.startswith(".kg-ssot/gate/graphs/") and f.endswith(".json")
+    # Estreita pela FORMA, não só pelo caminho (refutador isolado, 2026-11-29): sai só o JSON cujas chaves são todas do
+    # gravador; um arquivo plantado à mão com outra chave, ou que nem é JSON, segue julgado como dado.
+    gate_base = f.startswith(".kg-ssot/gate/graphs/") and f.endswith(".json") and _gate_base_shape(f)
     if f.startswith("vendor/") or fix.search(f) or functional or own_artifact or gate_base or f.endswith(".kg.yaml"):
         return False
     low = f.lower()
