@@ -2,7 +2,8 @@
 branch: feat/cycle-guard-a
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: b2539784c3cee9ed92db2e3904794dfed2b235d039af189eefbc6f9197adbd45
+reviewed_code_sha256: 7944b28a0f50e85735d08bdc3106707d6489a29927d8558a7ff1310176d201a5
 findings_total: 8
 findings_real: 8
 findings_blocking: 2
