@@ -3,12 +3,12 @@ branch: chore/kg-ssot-4.57.0
 pr: pendente
 date: 2026-11-29
 reviewed_diff_sha256: pendente
-findings_total: 4
-findings_real: 3
+findings_total: 6
+findings_real: 5
 findings_blocking: 0
-tokens: 136976
-duration_min: 6
-findings_fixed: 2
+tokens: 226390
+duration_min: 9
+findings_fixed: 4
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
@@ -36,7 +36,15 @@ ganha a regra nova para o escritor de grafo.
 4. **Quatro `valid_from` antigos no grafo da persona com cara de data de acesso** (fora do diff, impact 3). Candidato ao
    `/meta:kg-freshness`; não é deste PR.
 
+5. **A REGRA 121 dava 9.299 HARD no update** (achado do `pr-finalize`, não do refutador): o hash por nó que a 4.57.0
+   grava em `.kg-ssot/gate/graphs/*.json` é hex misto, e a camada HEX-NAO-CONFERIDO-EM-DADO o lia como commit. Real,
+   bloqueava. Curado em `.claude/validation/private-repo-cite-check.sh`: a base gerada sai do escopo de dado; o
+   `accepted/` (motivo escrito por humano) e o `contract.json` seguem julgados. Bancada (s) nos dois lados; o mutante
+   sem a cura reprova (medido).
+6. **2ª passada isolada sobre a cura:** a exclusão só por caminho deixava escapar um JSON plantado à mão. Real, não
+   bloqueava. Curado: sai só o arquivo cujas chaves são todas do gravador do `kg_gate.py`; a bancada prova o plantado.
+
 ## Catraca
 O PR não toca nenhum caminho de `_guard_paths` do `ops/pr-merge-verified.sh` (derivado do `ops/moat-targets.tsv`):
-`vendor/kg-ssot/` e `.kg-ssot/gate/` não estão na lista. A base do gate é catraca de dívida do contrato, mas não
+`vendor/kg-ssot/`, `.kg-ssot/gate/` e `.claude/validation/private-repo-cite-check.sh` não estão na lista. A base do gate é catraca de dívida do contrato, mas não
 catraca do merge.
