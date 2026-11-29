@@ -17153,6 +17153,152 @@ _a2a_tool_link() {  # $1 = caminho da ferramenta, $2 = destino no PATH do caso
     *) ln -s "$1" "$2" ;;
   esac
 }
+run_a2a_revocation_selftests() {
+  # A lista de revogação (D_DEV_BRAIN_REVOCATION_LIST_FORMAT_1129): a bancada do leitor (a2a-revocation-bench.py)
+  # e a camada 5c do gate (a2a-verify.sh), com o receptor que EXIGE a lista no registro e o que não exige.
+  # Os mutantes do leitor rodam à parte (a2a-revocation-mutants.sh, ~3 min); aqui ficam os mutantes da camada do gate.
+  local ft="${REPO_ROOT}/.claude/utils/federation-transport" helper out rc
+  helper="${ft}/a2a-verify.sh"
+  if [ ! -f "${ft}/a2a-revocation.py" ]; then record_fail "a2a-revocation" "leitor ausente"; return; fi
+  if ! command -v openssl >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1 \
+     || ! command -v python3 >/dev/null 2>&1 || ! python3 -c 'import yaml' >/dev/null 2>&1; then
+    record_skip "a2a-revocation: tooling p/ forjar fixtures ausente → skip (não-SUT)"; return
+  fi
+  local bout brc=0; bout="$(python3 "${ft}/a2a-revocation-bench.py" 2>&1)" || brc=$?
+  if [ "${brc}" -eq 0 ] && grep -qE '^a2a-revocation-bench: ([0-9]+)/\1$' <<< "${bout}"; then
+    record_pass "a2a-revocation: bancada do leitor $(grep -oE '[0-9]+/[0-9]+$' <<< "${bout}")"
+  else record_fail "a2a-revocation: bancada do leitor" "$(grep '✗' <<< "${bout}" | head -5)"; fi
+
+  local sync; sync="$(mktemp -d)"; printf '#!/bin/sh\necho yes\n' > "${sync}/timedatectl"; chmod +x "${sync}/timedatectl"
+  local sb; sb="$(mktemp -d)"; mkdir -p "${sb}/docs/evolution/federation" "${sb}/jwks" "${sb}/rl"; chmod 755 "${sb}/rl"
+  printf '%s\n' \
+    'members:' \
+    '  - id: onion-evolve' \
+    '    role: source' \
+    '    kind: source' \
+    '    remote: github.com/marciocar/onion-evolve' \
+    '    a2a: { keys: [k0] }' \
+    '    trust: { can_receive_from: [acme] }' \
+    '  - id: rv' \
+    '    role: hub' \
+    '    kind: adopter' \
+    '    parent: onion-evolve' \
+    '    a2a: { revocation: required }' \
+    '  - id: acme' \
+    '    role: consumer' \
+    '    kind: adopter' \
+    '    parent: rv' \
+    '    a2a: { keys: [k1, k2], sends_to: rv }' > "${sb}/docs/evolution/federation/members.yaml"
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "${sb}/priv.pem" 2>/dev/null
+  openssl pkey -in "${sb}/priv.pem" -pubout -out "${sb}/jwks/k1.pem" 2>/dev/null
+  cp "${sb}/jwks/k1.pem" "${sb}/jwks/k2.pem"
+  local NOW; NOW="$(date +%s)"
+  local rl="${sb}/rl/revocations.json"
+  # $1 = members JSON · $2 = keys JSON · $3 = next_update (epoch); escrita por rename, 0644, como o escritor
+  _rv_list() {
+    python3 -c '
+import json, os, sys, time
+p, m, k, now, nu = sys.argv[1], json.loads(sys.argv[2]), json.loads(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
+T = lambda e: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(e))
+d = {"version": 1, "type": "onion-a2a-revocation-list", "issuer": "onion-evolve", "sequence": 1,
+     "this_update": T(min(now - 60, nu - 60)), "next_update": T(nu), "members": m, "keys": k}
+open(p + ".t", "w").write(json.dumps(d)); os.chmod(p + ".t", 0o644); os.rename(p + ".t", p)
+' "${rl}" "$1" "$2" "${NOW}" "${3:-$((NOW+86400))}"
+  }
+  _rv_jws() {  # $1 = aud · $2 = jti · $3 = kid
+    _a2a_fx_jws_raw "$(printf '{"iss":"acme","aud":"%s","iat":%s,"exp":%s,"jti":"%s","body_sha256":"%s"}' \
+      "$1" "${NOW}" "$((NOW+300))" "$2" "$(printf '' | _a2a_fx_sha)")" "${3:-k1}" "${sb}/priv.pem"
+  }
+  # $1 = receptor · $2 = jti · $3 = kid · $4 = gate (default: o real) · RVF = A2A_REVOCATIONS_FILE (vazio = não apontada)
+  _rv_verify() {
+    local env; env="$(printf '{"jws":"%s","signal":{"from":"acme","to":"%s","kind":"signal"}}' "$(_rv_jws "$1" "$2" "${3:-k1}")" "$1")"
+    rc=0
+    out="$(PATH="${sync}:${PATH}" A2A_CLOCK_TRUST=attested A2A_JWKS_DIR="${sb}/jwks" A2A_REVOCATIONS_FILE="${RVF:-}" \
+      bash "${4:-${helper}}" --receiver "$1" --repo "${sb}" --dry-run --envelope - <<< "${env}" 2>/dev/null)" || rc=$?
+  }
+  _rv_case() {  # $1 = rótulo · $2 = rc esperado · $3 = trecho esperado no veredito
+    if [ "${rc}" -eq "$2" ] && grep -qF "$3" <<< "${out}"; then record_pass "a2a-revocation: $1"
+    else record_fail "a2a-revocation: $1" "rc=${rc} out='${out}'"; fi
+  }
+  RVF="" _rv_verify onion-evolve jti-rv-0
+  _rv_case "(RV.0) receptor sem a exigência e sem lista apontada → verified (nada muda)" 0 '"verified":true'
+  RVF="${rl}" _rv_verify rv jti-rv-1
+  _rv_case "(RV.1) receptor exige e a lista não existe → veto revocation-list-unavailable:absent" 1 '"reason":"revocation-list-unavailable:absent"'
+  _rv_case "(RV.1b) o veto sai na camada revocation" 1 '"layer_failed":"revocation"'
+  _rv_list '[]' '[]'
+  RVF="${rl}" _rv_verify rv jti-rv-2
+  _rv_case "(RV.2) lista legível sem o membro → verified" 0 '"verified":true'
+  _rv_list '[{"member":"acme","revoked_at":"2026-11-29T00:00:00Z","reason":"logto-suspended"}]' '[]'
+  RVF="${rl}" _rv_verify rv jti-rv-3
+  _rv_case "(RV.3) membro revogado → veto revoked:member" 1 '"reason":"revoked:member"'
+  _rv_list '[]' '[{"kid":"k1","member":"acme","revoked_at":"2026-11-29T00:00:00Z","reason":"key-compromise"}]'
+  RVF="${rl}" _rv_verify rv jti-rv-4 k1
+  _rv_case "(RV.4) kid revogado → veto revoked:kid" 1 '"reason":"revoked:kid"'
+  RVF="${rl}" _rv_verify rv jti-rv-4b k2
+  _rv_case "(RV.4b) o outro kid do mesmo membro segue → verified" 0 '"verified":true'
+  _rv_list '[]' '[]' "$((NOW-30))"
+  RVF="${rl}" _rv_verify rv jti-rv-5
+  _rv_case "(RV.5) lista vencida → veto revocation-list-unavailable:stale" 1 '"reason":"revocation-list-unavailable:stale"'
+  printf '{' > "${rl}"; chmod 644 "${rl}"
+  RVF="${rl}" _rv_verify rv jti-rv-6
+  _rv_case "(RV.6) lista ilegível → veto revocation-list-unavailable:not-json" 1 '"reason":"revocation-list-unavailable:not-json"'
+  _rv_list '[{"member":"acme","revoked_at":"2026-11-29T00:00:00Z","reason":"cessation-of-operation"}]' '[]'
+  RVF="${rl}" _rv_verify onion-evolve jti-rv-7
+  _rv_case "(RV.7) lista apontada pelo operador vale também sem a exigência no registro" 1 '"reason":"revoked:member"'
+  sed -i 's/revocation: required/revocation: maybe/' "${sb}/docs/evolution/federation/members.yaml"
+  RVF="" _rv_verify rv jti-rv-8
+  sed -i 's/revocation: maybe/revocation: required/' "${sb}/docs/evolution/federation/members.yaml"
+  _rv_case "(RV.8) a2a.revocation com valor desconhecido → veto revocation-policy-unreadable" 1 '"reason":"revocation-policy-unreadable"'
+  # o gate numa árvore sem o leitor ao lado: exigida, a lista sem veredito fecha (nunca verified)
+  local nr; nr="$(mktemp -d)"; local nft="${nr}/.claude/utils/federation-transport"
+  mkdir -p "${nft}" "${nr}/.claude/validation"
+  cp "${helper}" "${ft}/a2a-ssrf-check.sh" "${nft}/"
+  cp "${REPO_ROOT}/.claude/validation/trust-topology-check.sh" "${nr}/.claude/validation/"
+  _rv_list '[]' '[]'
+  RVF="${rl}" _rv_verify rv jti-rv-9 k1 "${nft}/a2a-verify.sh"
+  _rv_case "(RV.9) leitor ausente e lista exigida → veto revocation-list-unavailable:no-verdict" 1 '"reason":"revocation-list-unavailable:no-verdict"'
+  # MUTANTE 1: sem o bloco 5c, o membro revogado volta a verificar (tem de reprovar o RV.3)
+  cp "${ft}/a2a-revocation.py" "${nft}/"
+  local mut="${nft}/a2a-verify-m1.sh"
+  LC_ALL=C sed -e 's/^if \[ "\${REVO_REQ}" = "required" \] || \[ -n "\${A2A_REVOCATIONS_FILE:-}" \]; then$/if false; then  # MUTANTE/' "${helper}" > "${mut}"
+  if [ "$(grep -c '# MUTANTE' "${mut}")" != "1" ]; then record_fail "a2a-revocation: (RV.MUT1) âncora" "o sed não trocou exatamente uma linha"
+  else
+    _rv_list '[{"member":"acme","revoked_at":"2026-11-29T00:00:00Z","reason":"logto-suspended"}]' '[]'
+    RVF="${rl}" _rv_verify rv jti-rv-m1 k1 "${mut}"
+    if [ "${rc}" -eq 0 ] && grep -q '"verified":true' <<< "${out}"; then
+      record_pass "a2a-revocation: (RV.MUT1) sem a camada 5c o membro revogado verifica (o RV.3 vigia a camada)"
+    else record_fail "a2a-revocation: (RV.MUT1) mutante não exercido" "rc=${rc} out='${out}'"; fi
+  fi
+  # MUTANTE 2: leitor sem veredito tratado como permitido (tem de reprovar o RV.9)
+  rm -f "${nft}/a2a-revocation.py"
+  local mut2="${nft}/a2a-verify-m2.sh"
+  LC_ALL=C sed -e 's/^    \*) veto "revocation-list-unavailable:no-verdict" "revocation" ;;.*$/    *) ;;  # MUTANTE/' "${helper}" > "${mut2}"
+  if [ "$(grep -c '# MUTANTE' "${mut2}")" != "1" ]; then record_fail "a2a-revocation: (RV.MUT2) âncora" "o sed não trocou exatamente uma linha"
+  else
+    _rv_list '[]' '[]'
+    RVF="${rl}" _rv_verify rv jti-rv-m2 k1 "${mut2}"
+    if [ "${rc}" -eq 0 ] && grep -q '"verified":true' <<< "${out}"; then
+      record_pass "a2a-revocation: (RV.MUT2) leitor sem veredito tratado como permitido verifica (o RV.9 vigia o fecho)"
+    else record_fail "a2a-revocation: (RV.MUT2) mutante não exercido" "rc=${rc} out='${out}'"; fi
+  fi
+  # MUTANTE 3: exigência do registro ignorada (só a env liga): tem de reprovar o RV.1 (receptor exige, env vazia)
+  cp "${ft}/a2a-revocation.py" "${nft}/"
+  local mut3="${nft}/a2a-verify-m3.sh"
+  LC_ALL=C sed -e 's/^if \[ "\${REVO_REQ}" = "required" \] || \[ -n "\${A2A_REVOCATIONS_FILE:-}" \]; then$/if [ -n "${A2A_REVOCATIONS_FILE:-}" ]; then  # MUTANTE/' "${helper}" > "${mut3}"
+  if [ "$(grep -c '# MUTANTE' "${mut3}")" != "1" ]; then record_fail "a2a-revocation: (RV.MUT3) âncora" "o sed não trocou exatamente uma linha"
+  elif [ -e /srv/onion-a2a/revocations.json ]; then
+    record_skip "a2a-revocation: (RV.MUT3) o caminho padrão existe neste host; o caso sem env não é determinístico aqui"
+  else
+    RVF="" _rv_verify rv jti-rv-m3 k1 "${mut3}"; local m3="${out}" m3rc="${rc}"
+    RVF="" _rv_verify rv jti-rv-m3r k1
+    # o real, com a exigência e sem env, cai no caminho padrão (/srv/...): fecha por qualquer motivo de lista
+    if [ "${m3rc}" -eq 0 ] && grep -q '"verified":true' <<< "${m3}" && [ "${rc}" -eq 1 ] && grep -q 'revocation-list-unavailable' <<< "${out}"; then
+      record_pass "a2a-revocation: (RV.MUT3) a exigência no registro liga a lista sem env (o mutante que a ignora verifica)"
+    else record_fail "a2a-revocation: (RV.MUT3)" "mut rc=${m3rc} '${m3}' · real rc=${rc} '${out}'"; fi
+  fi
+  rm -rf "${sb}" "${sync}" "${nr}"
+}
+
 run_a2a_verify_selftests() {
   # relógio SINCRONIZADO stubado (SAC-150 N8): a medição agora vence o atestado A2A_CLOCK_TRUST, então os casos
   # que não testam o relógio levam um timedatectl que diz "yes" à frente do PATH — o host do CI (que pode dizer
@@ -35335,6 +35481,9 @@ _family run_a2a_ssrf_selftests
 
 # Modo a2a-verify — gate "verificação-antes-de-agir" do a2a-live (F2.2 fundação; 6 camadas + fail-safe).
 _family run_a2a_verify_selftests
+
+# Modo a2a-revocation — a lista de revogação da federação: o leitor e a camada 5c do gate (falha fechada).
+_family run_a2a_revocation_selftests
 
 # Modo agent-card — gerador do Agent Card A2A do core, filtrado ao próprio core (F2.2 fundação; confidencialidade).
 _family run_agent_card_selftests
