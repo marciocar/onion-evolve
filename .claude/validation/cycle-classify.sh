@@ -10,10 +10,13 @@
 #
 # ── O CRITÉRIO ──────────────────────────────────────────────────────────────────────────────────
 #   trivial     TODO caminho tocado é documento ou projeção: docs/**, *.md fora de .claude/, .claude/diary/*.md,
-#               .kg-ssot/gate/graphs/**. Exceção nomeada: o registro docs/evolution/federation/members.yaml é maquinaria.
+#               .kg-ssot/gate/graphs/**. Exceções (são maquinaria): o registro docs/evolution/federation/members.yaml,
+#               CLAUDE.md/AGENTS.md/GEMINI.md na raiz, .github/ .codex/ .agents/ .cursor/ .gemini/, e código (.sh .py .js …)
+#               mesmo dentro de docs/. A renomeação conta a origem e o destino.
 #   important   qualquer outro caminho (.claude/ inteiro — comandos, agentes, validação, hooks, utils —, ops/, .github/,
 #               código). O caminho desconhecido cai do lado importante: o aviso é barato e a peça C mede antes de barrar.
-#   light       o marcador `Trivial: <motivo>` numa linha do corpo (motivo não vazio) rebaixa para trivial. É o único
+#   light       o marcador `Trivial: <motivo>` numa linha do corpo DO PR (motivo não vazio) rebaixa para trivial; no modo
+#               worktree não há PR e a mensagem de commit não rebaixa. É o único
 #               caminho leve: o prefixo `docs:`/`chore:` do assunto é DECLARAÇÃO e não rebaixa diff que toca maquinaria
 #               (sai na razão, para a divergência ficar visível).
 #   empty       nenhum caminho: não há trabalho a classificar.
@@ -49,7 +52,8 @@ import os, re, subprocess, sys
 
 CARD = re.compile(r'\b[A-Z]{2,6}-[0-9]+\b')
 # siglas de padrão que têm a forma de id de card e não são card (medido no 1º pulso: «UTF-8» saía como card)
-NOT_CARD = {'UTF', 'ISO', 'SHA', 'RFC', 'CVE', 'SOC', 'TLS', 'AES', 'RSA', 'MD', 'ADR', 'HTTP', 'IEC', 'NBR', 'ABNT', 'WCAG', 'GPT'}
+NOT_CARD = {'UTF', 'ISO', 'SHA', 'RFC', 'CVE', 'SOC', 'TLS', 'AES', 'RSA', 'MD', 'ADR', 'HTTP', 'IEC', 'NBR', 'ABNT', 'WCAG', 'GPT',
+            'CHANGE', 'HMAC', 'PR'}
 LIGHT = re.compile(r'^\s*Trivial:\s*(\S.*)$', re.M)
 SESS_REF = re.compile(r'\.claude/sessions/[A-Za-z0-9._-]+')
 RUNTIME = re.compile(r'^\.claude/[^/]+\.jsonl$')
@@ -58,10 +62,17 @@ PREFIX = re.compile(r'^\s*(docs|chore)(\([^)]*\))?!?:', re.I)
 # registro em docs/ que é maquinaria (o PR que o toca é de guarda): o caminho decide, não a pasta. Medido no dogfood dos
 # 50 PRs: o #1749 (registro de membro) saía trivial por morar em docs/.
 NOT_DOC = ('docs/evolution/federation/members.yaml',)
+# .md que é instrução ou contrato de máquina, não texto (achado do refutador isolado, 2026-11-29): o arquivo de
+# instrução do agente na raiz e as pastas de configuração de forge e de harness
+INSTR_ROOT = ('CLAUDE.md', 'AGENTS.md', 'GEMINI.md')
+CONFIG_DIRS = ('.github/', '.codex/', '.agents/', '.cursor/', '.gemini/')
+# código dentro de docs/ (harness de pesquisa, spike) é código: a extensão decide
+CODE_EXT = ('.sh', '.py', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.rb', '.go', '.rs', '.bash')
 
 def is_doc(p):
     p = p.strip().strip('"')
-    if p in NOT_DOC: return False
+    while p.startswith('./'): p = p[2:]   # «./.claude/x.md» não escapa do teste de .claude/
+    if p in NOT_DOC or p in INSTR_ROOT or p.startswith(CONFIG_DIRS) or p.lower().endswith(CODE_EXT): return False
     if p.startswith('.claude/diary/') and p.endswith('.md'): return True   # migalha do diário é texto, não maquinaria
     if p.startswith('.claude/'): return False
     if p.startswith('docs/'): return True
@@ -71,7 +82,8 @@ def is_doc(p):
 def classify(paths, subject='', body='', branch=''):
     paths = [p.strip() for p in paths if p.strip()]
     m = LIGHT.search(body or '')
-    card = '|'.join(sorted({c for c in CARD.findall(' '.join((subject or '', body or '', branch or ''))) if c.split('-')[0] not in NOT_CARD})) or '-'
+    # a branch vai em maiúsculas: «feat/sac-589-x» carrega o card SAC-589
+    card = '|'.join(sorted({c for c in CARD.findall(' '.join((subject or '', body or '', (branch or '').upper()))) if c.split('-')[0] not in NOT_CARD})) or '-'
     session = 'yes' if SESS_REF.search(body or '') else 'no'
     light = m.group(1).strip()[:120] if m else '-'
     if not paths: return ('empty', 'nenhum caminho tocado', card, session, light)
@@ -84,8 +96,12 @@ def classify(paths, subject='', body='', branch=''):
 
 def tsv(*xs): return '\t'.join(str(x).replace('\t', ' ').replace('\n', ' ') for x in xs)
 
+# --no-optional-locks: o status não reescreve o índice da worktree alheia (o pulso passa por todas a cada batida e
+# disputaria o index.lock com a sessão que está commitando); core.quotePath=false: caminho não-ASCII sai cru
+GITC = ['git', '--no-optional-locks', '-c', 'core.quotePath=false']
+
 def git(d, *a):
-    r = subprocess.run(['git', '-C', d, *a], capture_output=True, text=True)
+    r = subprocess.run([*GITC, '-C', d, *a], capture_output=True, text=True)
     return r.returncode, r.stdout
 
 def sessions_in(root, branch):
@@ -102,7 +118,8 @@ def sessions_in(root, branch):
             if branch is None: hits.append(n); break
             try: txt = open(fp, encoding='utf-8', errors='replace').read(65536)
             except OSError: continue
-            if branch and branch in txt: hits.append(n); break
+            # fronteira: «feat/m» não casa com «feat/mx» (achado do refutador)
+            if branch and re.search(r'(?<![\w/.-])' + re.escape(branch) + r'(?![\w/.-])', txt): hits.append(n); break
     return hits
 
 mode, args = sys.argv[1], sys.argv[2:]
@@ -141,19 +158,25 @@ if rc != 0:
     print(tsv('CYCLE_UNMEASURED', top, br, '-', '-', '-', '-', '-', '-', f'sem merge-base com {base}: não medido, não é «sem trabalho»')); sys.exit(0)
 mb = mb.strip()
 paths = set()
-rc1, out = git(top, 'diff', '--name-only', f'{mb}..HEAD')
-rc2, st = git(top, 'status', '--porcelain', '--untracked-files=all')
+# --no-renames: a renomeação conta a ORIGEM e o destino (mover uma guarda para docs/ não vira trivial); -z: o caminho
+# vem cru, sem aspas nem escape
+rc1, out = git(top, 'diff', '--name-only', '--no-renames', '-z', f'{mb}..HEAD')
+rc2, st = git(top, 'status', '--porcelain', '--no-renames', '-z', '--untracked-files=all')
 if rc1 != 0 or rc2 != 0:
     print(tsv('CYCLE_UNMEASURED', top, br, '-', '-', '-', '-', '-', '-', f'git diff rc {rc1} / status rc {rc2}')); sys.exit(0)
-paths.update(l for l in out.splitlines() if l.strip())
+_committed = [l for l in out.split('\0') if l]
+paths.update(_committed)
 dirty = 'no'
-for l in st.splitlines():
-    p = l[3:].split(' -> ')[-1].strip().strip('"')
+for l in st.split('\0'):
+    p = l[3:]
     # fora do trabalho: a pasta de sessões (gitignored) e a telemetria de runtime que os hooks reescrevem no topo de .claude/
     if p and not p.startswith('.claude/sessions/') and not RUNTIME.match(p): paths.add(p); dirty = 'yes'
 _, subj = git(top, 'log', '-1', '--format=%s', f'{mb}..HEAD')
 _, msgs = git(top, 'log', '--format=%B', f'{mb}..HEAD')
-cls, why, card, _, light = classify(sorted(paths), subj.strip(), msgs, br)
+# o caminho leve é declaração NO PR (o corpo que a peça C lê); na worktree não há PR, então a mensagem de commit só
+# serve para achar o card, nunca para rebaixar (achado do refutador: um «Trivial: nada» num commit calava a branch)
+cls, why, _, _, light = classify(sorted(paths), subj.strip(), '', br)
+_, _, card, _, _ = classify([], subj.strip(), msgs, br)
 # sessão: na própria worktree (qualquer sessão com STATE/context) ou no checkout principal citando a branch
 own = sessions_in(top, None)
 _, common = git(top, 'rev-parse', '--path-format=absolute', '--git-common-dir')
@@ -170,20 +193,19 @@ up = up.strip()
 ups = 'none' if not up or up.startswith('|') else ('gone' if '[gone]' in up else 'tracked')
 # já na base: o conteúdo de TODO caminho commitado é igual ao do base (o merge por squash não deixa ancestral; o
 # --delete-branch não roda nesta casa, então o [gone] quase nunca aparece — medido no 1º pulso: 0 de 68)
-_committed = [l for l in out.splitlines() if l.strip()]
 if _committed and dirty == 'no':
-    _rq = subprocess.run(['git', '-C', top, 'diff', '--quiet', 'HEAD', base, '--', *_committed], capture_output=True)
+    _rq = subprocess.run([*GITC, '-C', top, 'diff', '--quiet', 'HEAD', base, '--', *(':(literal)' + c for c in _committed)], capture_output=True)
     if _rq.returncode == 0: ups = 'in-base'
     else:
         # a base andou nos mesmos arquivos depois do merge: o patch da branch APLICA AO CONTRÁRIO sobre a base num
         # índice temporário (nada toca o índice nem a árvore da worktree) = a mudança já está lá
         import tempfile
-        _pr = subprocess.run(['git', '-C', top, 'diff', '--binary', f'{mb}..HEAD'], capture_output=True)
+        _pr = subprocess.run([*GITC, '-C', top, 'diff', '--binary', '--no-renames', f'{mb}..HEAD'], capture_output=True)
         with tempfile.TemporaryDirectory() as _td:
             _env = dict(os.environ, GIT_INDEX_FILE=os.path.join(_td, 'idx'))
-            _ok = subprocess.run(['git', '-C', top, 'read-tree', base], env=_env, capture_output=True).returncode == 0
+            _ok = subprocess.run([*GITC, '-C', top, 'read-tree', base], env=_env, capture_output=True).returncode == 0
             if _ok and _pr.returncode == 0 and _pr.stdout:
-                _ap = subprocess.run(['git', '-C', top, 'apply', '--cached', '--check', '-R'], input=_pr.stdout, env=_env, capture_output=True)
+                _ap = subprocess.run([*GITC, '-C', top, 'apply', '--cached', '--check', '-R'], input=_pr.stdout, env=_env, capture_output=True)
                 if _ap.returncode == 0: ups = 'in-base'
 print(tsv(v, top, br, cls, card, sess, he.strip() or '-', dirty, ups, why))
 PY

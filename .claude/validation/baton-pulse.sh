@@ -1176,12 +1176,16 @@ backlog_orphan = sorted(l for l in BACKLOG if not any(l in [str(x).lower() for x
 cyc_tool = os.environ.get('BATON_CYCLE') or os.path.join(here, 'cycle-classify.sh')
 try: cyc_age = int(os.environ.get('BATON_CYCLE_AGE_DAYS') or 7)
 except ValueError: cyc_age = 7
+# teto TOTAL da varredura (o refutador mediu 24,8 s nas 69 worktrees com carga ~10): passou dele, o resto é lacuna nomeada
+cyc_deadline = time.monotonic() + 90
 CYC, cyc_old, cyc_gone, cyc_n, cyc_measured = [], 0, 0, 0, True
 if not os.path.isfile(cyc_tool):
     cyc_measured = False; gaps.append(f'trava do ciclo NÃO MEDIDA: {tilde(cyc_tool)} ausente — não é «ciclo ok»')
 else:
     _wts = [real(ln[9:]) for ln in wtl.splitlines() if ln.startswith('worktree ')]
-    for _w in _wts:
+    for _i, _w in enumerate(_wts):
+        if time.monotonic() > cyc_deadline:
+            cyc_measured = False; gaps.append(f'trava do ciclo: teto de 90 s da varredura estourado, {len(_wts) - _i} worktree(s) NÃO medida(s) — não é «ciclo ok»'); break
         try: _r = subprocess.run(['bash', cyc_tool, 'worktree', _w], capture_output=True, text=True, timeout=30)
         except subprocess.TimeoutExpired: _r = None
         _f = _r.stdout.rstrip('\n').split('\t') if _r is not None and _r.returncode == 0 else []
@@ -1352,7 +1356,7 @@ if not HY: print('- nenhum aviso' if peers_ok else '- NÃO MEDIDA (sem lista de 
 print('\n## Trava do ciclo (worktree com trabalho importante e sem sessão de feature; aviso, nunca bloqueio)')
 for c, w, b, note in CYC[:8]: print(f'- {c} `{b}` {tilde(w)} · {note}')
 if len(CYC) > 8: print(f'- … +{len(CYC) - 8} aviso(s) (--tsv lista todos, kind `cycle`)')
-if not CYC: print('- nenhum aviso' if cyc_measured else '- NÃO MEDIDA (critério ausente)')
+if not CYC: print('- nenhum aviso' if cyc_measured else '- NÃO MEDIDA por inteiro (ver as lacunas): não é «nenhum aviso»')
 if cyc_measured: print(f'- medidas {cyc_n} worktree(s); fora do aviso: {cyc_gone} já na base ou com a branch remota apagada (resíduo, sem sujeira), {cyc_old} por idade (HEAD ≥ {cyc_age} d, sem sujeira)')
 print('\n## Fila declarada sem sessão casada')
 if orphan_queue:
