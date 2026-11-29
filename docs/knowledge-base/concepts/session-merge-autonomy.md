@@ -37,18 +37,18 @@ bancadas), ele escolheu **«Livres, com refutador isolado»** e descartou «Segu
 A decisão é sobre **autorizar**. Ela não tira a proteção de segredo, o I3 (um escritor por repo) nem o
 veto de force-push.
 
-## 2. Onde a palavra era exigida (medido em origin/main antes da mudança)
+## 2. Onde a palavra era exigida (medido em origin/main antes da mudança; citado por função, porque as linhas mudam)
 
 | Grupo | Ponto | O que fazia | Depois desta decisão |
 |---|---|---|---|
 | Catraca de PR de guarda | `ops/pr-merge-verified.sh`, `_guard_pr_gate` (l.788 em origin/main antes da mudança) | PR que toca a catraca (members.yaml, o próprio script, `moat-targets.tsv`, o hook do MOAT, o juiz, o tokenizador, o settings) recusava «segue do maestro mesmo com resíduo isolado» | **Passa pela sessão** com as exigências da seção 3 |
-| Catraca de PR de guarda | `ops/pr-merge-verified.sh:789` | PR de guarda fora da catraca já passava com resíduo isolado (desde 2026-11-18) | Igual, e agora deixa registro |
-| Catraca de PR de guarda | `ops/pr-merge-verified.sh:776` | A palavra com número («pode rodar 1763») não basta em PR que muda a catraca | Igual (a palavra com número amarra um head que o maestro não viu). A sessão não precisa dela: o refutador basta |
+| Catraca de PR de guarda | `_guard_pr_gate` (o resíduo isolado) | PR de guarda fora da catraca já passava com resíduo isolado (desde 2026-11-18) | Igual, e agora deixa registro |
+| Catraca de PR de guarda | `_guard_pr_gate` (a palavra com número) | A palavra com número («pode rodar 1763») não basta em PR que muda a catraca | Igual (a palavra com número amarra um head que o maestro não viu). A sessão não precisa dela: o refutador basta |
 | Catraca de PR de guarda | `.claude/hooks/userprompt-one-touch-approval.sh` + `--one-touch` | A palavra destravava o PR de guarda | Igual. É aceita e deixa de ser exigida |
-| Merge em repo alheio | `ops/pr-merge-verified.sh:468` (regra 1 da catraca do repo próprio) | Repo de outro dono (cliente, empresa) é recusado sempre | **Fica.** O dono vem da constante do script, não do registro |
-| Merge em repo alheio | `ops/pr-merge-verified.sh:480` e `:505` | Sem `owner_session`, ou repo que não é o da sessão, recusa | Fica. A sessão do core segue com `--foreign-repo` (`ops/moat-targets.tsv:197`) |
+| Merge em repo alheio | `_own_repo_gate`, regra 1 da catraca do repo próprio | Repo de outro dono (cliente, empresa) é recusado sempre | **Fica.** O dono vem da constante do script, não do registro |
+| Merge em repo alheio | `_own_repo_gate`, regras 2 e 3 | Sem `owner_session`, ou repo que não é o da sessão, recusa | Fica. A sessão do core segue com `--foreign-repo` (`ops/moat-targets.tsv:197`) |
 | Merge em repo alheio | `ops/moat-targets.tsv:187` + `pretooluse-moat-gate.sh:222` | `--repo` alheio sem `--foreign-repo` é ato do maestro | Fica |
-| Dispensar CI | `ops/pr-merge-verified.sh:329`, `ops/moat-targets.tsv:187` | `--dispensa`, `--ci-inoperante` e `--maestro` são do maestro | **Fica.** Dispensar CI não é julgamento da sessão |
+| Dispensar CI | o bloco que recusa `--dispensa`/`--ci-inoperante` na sessão do core, `ops/moat-targets.tsv:187` | `--dispensa`, `--ci-inoperante` e `--maestro` são do maestro | **Fica.** Dispensar CI não é julgamento da sessão |
 | Ato de produção | `pretooluse-moat-gate.sh:207-235`, `ops/moat-targets.tsv` (linhas `deploy`, `ato`, `relogio`) | Deploy, publicação, push de porta e relógio vetados à sessão, salvo as formas `delega` | Fica |
 | Proteção contra dano | `pretooluse-merge-gate.sh:121` e `:164`, `pretooluse-protect-main.sh`, `pretooluse-env-guard.sh`, o ramo `alheio` do MOAT e `pretooluse-adopter-guard.sh` | `gh pr merge` cru, push na main, force-push, leitura de `.env` e escrita em repo alheio (I3) | **Fica.** Não é «pedir a palavra», é rota e proteção |
 

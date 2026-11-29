@@ -3,17 +3,17 @@ branch: feat/session-merge-autonomy
 pr: pendente
 date: 2026-11-29
 reviewed_diff_sha256: pendente
-findings_total: 31
-findings_real: 31
-findings_blocking: 7
-findings_fixed: 26
+findings_total: 34
+findings_real: 34
+findings_blocking: 8
+findings_fixed: 29
 tokens: 580000
 duration_min: 25
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "refutador isolado (agente general-purpose novo, opus, só leitura, sem o contexto da conversa), 3 passadas sobre o diff contra origin/main, com reprodução em sandbox na 1ª"
-nota: "3 passadas: B1 (a ref origin/main local reescrevível) e B2 (outro clone pulava o gate) na 1ª; N1 (opt-in lido da ref local), N2 (a sessão se concedia o opt-in) e N3 (a exceção não cobria settings, tokenizador e o merge verificado) na 2ª; R1 (o opt-in mudava de repo trocando o remote) na 3ª. Todos curados, com caso e mutante; a cura do R1 é coberta pela bancada (op7 e o mutante), sem 4ª passada. Bancada pr_merge_verified e baton_pulse: 626 verdes."
+nota: "3 passadas: B1 (a ref origin/main local reescrevível) e B2 (outro clone pulava o gate) na 1ª; N1 (opt-in lido da ref local), N2 (a sessão se concedia o opt-in) e N3 (a exceção não cobria settings, tokenizador e o merge verificado) na 2ª; R1 (o opt-in mudava de repo trocando o remote) na 3ª. Todos curados, com caso e mutante; a cura do R1 é coberta pela bancada (op7 e o mutante), sem 4ª passada. Bancada pr_merge_verified e baton_pulse: 630 verdes ao fim do pre-pr."
 ---
 
 # Passada adversarial: `feat/session-merge-autonomy`
@@ -51,3 +51,11 @@ organização, amarrado ao repo no próprio valor.
   redundante; a mensagem sem rede; a documentação. Declarados: o aviso permanente da filha (`SESSION_CHILD`) é
   informativo, e «conta no teto» é a contagem de sempre; a recusa do opt-in «repo sem CI» acontece depois do registro.
 - Bancada: 628 verdes.
+
+## O 2º revisor do pre-pr (meta-specs, isolado)
+
+- Bloqueante curado: o `_guard_pr_gate` saía cedo antes de conferir a exceção, e o `.claude/adopter-guard.tsv` não
+  está na lista de guarda; o PR que só o tocava passava sem a palavra. A exceção vem antes da saída cedo (m1c4 e o
+  mutante da ordem).
+- Menores curados: as citações de linha da KB viraram citações por função.
+- Bancada: 630 verdes.
