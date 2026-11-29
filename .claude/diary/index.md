@@ -4,7 +4,7 @@
 > Leia este índice para se orientar — não releia o diário inteiro.
 > Entradas ⏰ têm `review_after` vencido. Entradas 📤 são compartilháveis via co-relay.
 
-**Total:** 143 entradas · **Stale:** 13 · **Compartilháveis:** 143 · **Com significância:** 64
+**Total:** 144 entradas · **Stale:** 13 · **Compartilháveis:** 144 · **Com significância:** 65
 
 Gerado em: 2026-11-29
 
@@ -12,6 +12,7 @@ Gerado em: 2026-11-29
 
 | Data | Tipo | Classificação | Slug | Significância (por que ler) | Revisar em | Classe |
 |---|---|---|---|---|---|---|
+| 2026-11-29 | learning | public 📤 | vaga-de-carga-e-o-gargalo-real | Priorizar por mensagem não mudou nada: o lease de carga mede a máquina e não reparte a vaga, então o PR que destrava a frente principal morreu três vezes esperando igual ao resto. | 2027-02-27 | dynamic |
 | 2026-11-29 | learning | public 📤 | batuta-dourada-aprendizados-da-noite | Numa noite com autonomia total, o que travou não foi permissão: foi carga da máquina, ciclo pulado e revisão sem teto de passadas. | 2027-02-27 | dynamic |
 | 2026-11-12 | learning | public 📤 | parado-se-mede-pelo-sintoma | Três revisores pareceram ocupados por até três horas; medir o sintoma (tool_use sem resultado) pegou a causa que ninguém tinha nomeado. | 2027-02-10 | dynamic |
 | 2026-11-12 | decision | public 📤 | o-encanamento-nao-se-vende | O maestro corrigiu uma síntese unânime: a fundação não se vende sozinha, mas as qualidades medidas dela sim. | 2027-02-10 | static |
