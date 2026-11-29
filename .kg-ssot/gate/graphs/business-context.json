@@ -2,5 +2,9 @@
   "graph": "docs/business-context/business-context.kg.yaml",
   "id": "business-context",
   "must": [],
+  "nodes": {
+    "E_AUDIENCE": "a2b115efc5ce6e4549c35e20f3b4cc43",
+    "E_POSITIONING": "27ee5a6774adf5c3ef4c8f811b896b88"
+  },
   "should": {}
 }

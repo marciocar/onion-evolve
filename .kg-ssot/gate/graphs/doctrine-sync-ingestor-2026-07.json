@@ -2,6 +2,18 @@
   "graph": "docs/evolution/research/doctrine-sync-ingestor-2026-07/doctrine-sync-ingestor.kg.yaml",
   "id": "doctrine-sync-ingestor-2026-07",
   "must": [],
+  "nodes": {
+    "C_FED_AS_KG": "4407ab9db24b7b71a2a175bca0eba067",
+    "C_FIELD_SEAM": "3efd1927523b8303385c614bd5eda0ce",
+    "C_INGESTOR_GAP": "9bc13c0ea404736de6fa2dcbab673662",
+    "D_FASE1_WRITEKG": "92d78d23179229d23b1294f954e18bd3",
+    "D_FEDKG_SPIKE": "2cfae3ecbc70ab80d3c12b9a788bf3fa",
+    "D_INGESTOR_KGBACKED": "72e3e6b4c66812d619d83ecc2cb28f00",
+    "E_DOCTRINE_TERRAIN": "6185410e52f57e3829c6ef5441f28ded",
+    "E_GRANAAI_DOCTRINE": "9650ea246412cb28ea88c1146624ecd9",
+    "E_PENDING_SIGNAL": "639f45d6e4e5856c446236d4dd9e8121",
+    "E_PESSOAL_LIFEKG": "7c17796ed52899f25ec5f0dd4af3f7eb"
+  },
   "should": {
     "form.required.node.verified_against": 2,
     "integrity.untraced-decision": 2,

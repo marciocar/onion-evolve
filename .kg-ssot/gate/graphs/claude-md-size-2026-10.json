@@ -2,5 +2,15 @@
   "graph": "docs/evolution/research/guard-claude-md-size-2026-10/claude-md-size-2026-10.kg.yaml",
   "id": "claude-md-size-2026-10",
   "must": [],
+  "nodes": {
+    "C_TETO_CATRACA_PRECISA_DA_INTEGRACAO": "128ced82708947340472220ca15bbf9d",
+    "C_TETO_MEDE_BYTES_NAO_COMPORTAMENTO": "758a7dd4abc5cc4b30971a421b3395db",
+    "C_TETO_NAO_VE_OUTRAS_CARGAS_PERMANENTES": "22ef87ec6673302aa02f2185f3345d13",
+    "C_TETO_NO_CITADO_SO_POR_EXISTENCIA": "6a65e9ccb21df573ee01c800b554517e",
+    "D_SUBSTRATO_CHECK_DE_LINT_COM_BASELINE": "c90861a2ba194a9ae251bcb159da3e1f",
+    "D_TETO_NAO_VIAJA_NO_TRANSPORTE": "34285e8c2f115b9a9beb2470edb4bd3e",
+    "D_TETO_NASCE_COM_64B_DE_FOLGA": "180951c2b0aecc392e15c651e5c52679",
+    "E_CLAUDE_MD_CRESCEU_52_DEPOIS_DO_SELO": "baa7f051e07fd5abecaba923e8d99b71"
+  },
   "should": {}
 }

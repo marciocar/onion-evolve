@@ -1,9 +1,29 @@
 {
   "graph": "docs/evolution/research/librechat-2026-08/librechat-2026-08.kg.yaml",
   "id": "librechat-2026-08",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 3
+  },
   "must": [],
+  "nodes": {
+    "D_FRONTEIRA_CONSULTA_VS_EXECUCAO": "4300f8edbab90ab48a80d8d096a50cf1",
+    "D_STACK_PADRAO_ONION_VPS": "76c6f5c15a62c71d78d8149986872069",
+    "D_TOP5_INTEGRACOES": "3c23101f0d7e53901c32f6c7efb54511",
+    "E_HEADROOM_RAM_MEDIDO_1009": "8daf5c9cfda61a05843f8d4753166c46",
+    "E_HEADROOM_SWAP_100": "30b5e44df4788a06091c73b5d7785d84",
+    "E_LIBRECHAT_V087_STABLE": "d2442cc55015c4e47f437c4d23508e43",
+    "E_OIDC_GENERICO_SEM_GUIA_LOGTO": "8bb1778363e4a94753488d53767a7d4f",
+    "E_PEGADINHAS_OPERACIONAIS": "9f735a78b0290dfe5ea9c17250ef19ba",
+    "E_PLUGINS_DEPRECADOS_AGENTS_MCP": "94951a2231d1f23905a42a02127a9b1b",
+    "E_ROADMAP_MANDA_ESPERAR": "bba7c306dd05ae7cc0ba89cda5d41ec6",
+    "E_SKILLSYNC_DORMANT_V087": "b5a8c63bba17cb68c85d9c9d47d78f99",
+    "E_SKILLS_FORMATO_IDENTICO": "67c2ef4874793b29e3482e9923de4277",
+    "Q_EMBEDDINGS_KEY_PENDENTE": "14809c5859376ec0db30b55192e49348",
+    "Q_KG_RUNTIME_NO_LIBRECHAT": "afcbb9076aa537b392989c5ccd0e3915"
+  },
   "should": {
     "form.range.node.label": 3,
+    "integrity.web-evidence-without-valid-from": 3,
     "yaml.unquoted-date": 1
   }
 }

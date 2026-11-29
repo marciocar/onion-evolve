@@ -2,6 +2,20 @@
   "graph": "docs/evolution/research/guard-relay-public-review-2026-10/relay-public-review-2026-10.kg.yaml",
   "id": "relay-public-review-2026-10",
   "must": [],
+  "nodes": {
+    "C_TETO_CONFIRMACAO_REFLEXA": "721cb486d1b4eed2d76caacb9f0fcdbb",
+    "C_TETO_FORA_DO_CARTEIRO": "0aa0d2b57b2e5b2cda5c7e606c9feffb",
+    "C_TETO_LISTA_DE_TERMOS": "b77d97d44e4f2b3def2cf8b2a14298d7",
+    "C_TETO_PARAFRASE": "5b1845c3148a511bf1f9e7c1ab3ff733",
+    "C_TETO_REGUA_NA_LINHA_1": "5051579c9bef875fd6596784402f6c23",
+    "D_DUAS_METADES_REMETENTE_PARA_DESTINO_BARRA": "3e247109904b900601a4ea5cd7046a57",
+    "D_INDICE_NAO_ARVORE": "0450c38e3d26eaa5669b0438389ab3f1",
+    "D_NAO_MEDIDA_SE_TRATA_COMO_PUBLICA": "9723959ae122750fa7231af8f068fb2d",
+    "E_BANCADA_CASOS_E_MUTANTES": "1e9501c6831892f98b4ee7b131c38243",
+    "E_CENSO_SEM_GUARDA_DA_CLASSE": "002f8606c9b5812a2bd0cf5d01eeed96",
+    "E_DEFEITO_SINAL_COM_DETALHE_NO_INBOX_PUBLICO": "3630e5083d37db07292cfa3b28c3805a",
+    "E_ELENXO_APROVOU_COM_RESSALVAS_CURADAS": "e050fc1402e14062ad8f67f95dea939e"
+  },
   "should": {
     "form.required.node.provenance": 2
   }

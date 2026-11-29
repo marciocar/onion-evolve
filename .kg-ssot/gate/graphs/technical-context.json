@@ -2,5 +2,9 @@
   "graph": "docs/technical-context/technical-context.kg.yaml",
   "id": "technical-context",
   "must": [],
+  "nodes": {
+    "EV_BUILD_THEME": "98b3a99b0d7ed58a710ff5f466f92043",
+    "ST_THEME_APPLIED": "e717e15e82fdd08157f7cea5ce66859f"
+  },
   "should": {}
 }

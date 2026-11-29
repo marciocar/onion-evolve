@@ -2,5 +2,11 @@
   "graph": "docs/evolution/dissect/vexa-2026-10/vexa-2026-10.kg.yaml",
   "id": "vexa-2026-10",
   "must": [],
+  "nodes": {
+    "D_VEXA_2610": "d9f2e64b39eb55c37f96bcbbf421d838",
+    "E_CURADORIA_VEXA_1016": "86b09d77a3adf684380f5c6fbb5abc03",
+    "Q_VEXA_PORTAO_MEET": "569bd9b3aa86b5f3b53e5b1bdcb715c1",
+    "Q_VEXA_TEAMS_PARQUEADO": "97920eb3ba77c4792be857d7ca72c67a"
+  },
   "should": {}
 }

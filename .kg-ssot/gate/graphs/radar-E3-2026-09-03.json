@@ -1,8 +1,32 @@
 {
   "graph": "docs/evolution/research/radar-E3-2026-09-03/radar-E3-2026-09-03.kg.yaml",
   "id": "radar-E3-2026-09-03",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 1
+  },
   "must": [],
+  "nodes": {
+    "D_COMANDOS_SEM_MODEL_OU_NO_LINEUP": "788f1f81a68c2082c9f0ff7f467723ba",
+    "E_ESCADA_DE_MODELOS_IMPLEMENTADA_0903": "e8bda5e7ae4d356a51b6ea6fc6cc058a",
+    "E_F10_GITLAB_NA_PLATAFORMA": "216033a44ee0b941e7c9d7995816f09d",
+    "E_F11_MANAGED_SETTINGS_FAIL_LOUD": "db9f61b53889029f944bc312014405df",
+    "E_F1_MODEL_FRONTMATTER_VALE_INTERATIVO": "8671046972d51766c001ff292c90cd87",
+    "E_F2_AUTO_MODE_MANTEM_SESSAO": "5cfd4f93c07382cd91a30d0cb3e4a669",
+    "E_F3_PERMISSION_PROMPTS_NONE": "f37d5c3fae7406bcd20bbf12f2e76c2d",
+    "E_F4_CLAUDE_JSON_CONCORRENTE": "6d26858d6bc45a59920e8dc0209d82e2",
+    "E_F5_DENY_READ_COBERTURA_E_O_ALLOW_DO_ENV": "b4ab594ed123b437ed50333be4745f6d",
+    "E_F6_PLUGIN_VALIDATE_JSON": "f0d29be51cfdbdce61ee93e5bbe247fa",
+    "E_F7_MANAGED_MCP_E_ALLOWLIST": "73103194cabc9d0d5ceef1f6919a769e",
+    "E_F8_STOP_HOOK_NAO_SE_APLICA": "24e25d3dc958ebd24bcae76a4131b70b",
+    "E_F9_WORKTREE_E_WORKFLOW": "8cc2e375f969eca6536c0015683635df",
+    "E_FALLBACK_NATIVO_MEDIDO_0903": "4f8f8f319fcc300e3c8cc5ea1ec1fc9e",
+    "E_LACUNAS_E3_0903": "d60ca2b2301b350f98809061c4bd6de3",
+    "E_OMISSOES_JUIZ_0903": "a419e16a71d3ebcc68c9ef45c4977921",
+    "E_REVERIFY_1027_LACUNAS_E3_UMA_FECHOU": "1cfac6f4829ce216315fd8582aa92ff4",
+    "Q_E3_DELTA_2_1_259": "f69dfeb648fa1e593c7a4a81eb2cb201"
+  },
   "should": {
-    "form.range.node.label": 15
+    "form.range.node.label": 15,
+    "integrity.web-evidence-without-valid-from": 1
   }
 }

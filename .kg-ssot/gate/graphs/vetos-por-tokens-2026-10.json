@@ -1,9 +1,30 @@
 {
   "graph": "docs/evolution/research/guard-vetos-por-tokens-2026-10/vetos-por-tokens-2026-10.kg.yaml",
   "id": "vetos-por-tokens-2026-10",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 1
+  },
   "must": [],
+  "nodes": {
+    "C_FUNCAO_DA_STRING_SO_ERA_JULGADA_NA_DEFINICAO": "eebf73405473e3854b8dfdefc5707cb1",
+    "C_TETO_APROVACAO_DE_MOD_SOBRE_EXIT_2": "3a8bc15cff73a73857fb484af157da90",
+    "C_TETO_FRONTEIRA_DO_QUE_O_HOOK_VE": "6e1c4d3aa5c692640f9786bda11d2097",
+    "C_TETO_MUTANTES_QUE_AS_CAMADAS_ESCONDEM": "526b4bb086385aba96aad19750e012bc",
+    "C_TETO_SHLEX_NAO_E_PARSER_DE_BASH": "c941dfd36a32dfdd79527cf839202081",
+    "D_TOKENIZADOR_SHLEX_COM_RECUSA": "648ef18e1e18e8ce5924787075d63b56",
+    "E_A_REEXECUCAO_MENTIA_POR_ESTADO": "90938d5358e77949d25696ac277156e3",
+    "E_DEFEITO_QUINZE_FORMAS_E_UM_FALSO_POSITIVO": "4dcc69de11f9aa772c94f7750b2a27e8",
+    "E_ELENXO_2A_PASSADA_O_DIRETORIO_ERRADO": "2c1d0f1ca6d2a711cdb8419be0a0eab5",
+    "E_ELENXO_3A_PASSADA_A_ISENCAO_E_A_FALHA_ABERTA": "6069b3c71829a6081a244b0117232287",
+    "E_ELENXO_REPROVOU_A_1A_REESCRITA": "490e6238a65e2b03c61349be921639a9",
+    "E_ESTUDO_O_CLAUDE_CODE_RECUSA_O_QUE_NAO_PROVA": "21bf0e94fab50725369d2e79cabfd57c",
+    "E_ESTUDO_O_CORPUS_NUNCA_CONSIDEROU_TOKENIZADOR": "f7ca6b07013cdba9989f00e5abd3fe94",
+    "E_ESTUDO_SO_O_SHLEX_EXISTE_EM_TODO_LUGAR": "9f6f262bde2b809750654baf0e09d529",
+    "E_REEXECUCAO_DOS_COMANDOS_REAIS": "99443efb879a487866d634bcdf730187"
+  },
   "should": {
     "form.range.node.label": 11,
-    "form.required.node.provenance": 1
+    "form.required.node.provenance": 1,
+    "integrity.web-evidence-without-valid-from": 1
   }
 }

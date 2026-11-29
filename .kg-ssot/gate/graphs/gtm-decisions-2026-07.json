@@ -1,10 +1,39 @@
 {
   "graph": "docs/onion/graph/gtm-decisions-2026-07.kg.yaml",
   "id": "gtm-decisions-2026-07",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 2
+  },
   "must": [],
+  "nodes": {
+    "C_D1_rec": "d42e3c4bf75d2b373ec014dab8789794",
+    "C_D3_rec": "f351132be4e575ab261ba6a63391b556",
+    "C_D5_rec": "3a3ec02db57d314628df67f835161563",
+    "C_D6_rec": "0ac3f8d2f206bde4169c9a5c3d3eaede",
+    "D_D1": "ac81c00c12d10c8d5be6229731b651f3",
+    "D_D2_activation": "fa85d86898895ce5001688424286480a",
+    "D_D3": "fd98988e7fa7f5febe0f9189010bc7c4",
+    "D_D5": "faf249baeed4444e86211e9f53754d3f",
+    "D_D6": "1d5e776c861f0ad814b354eb7148b00e",
+    "E_CENSO0901_Q_instrument_metrics": "a03e84032ec802c0404f43d91553c96f",
+    "E_anthropic_pricing": "9b2a495e1df67df32bc782198abbe0de",
+    "E_compliance_grc_market": "4f515fd666e9a8db6a0018fafedc1bfc",
+    "E_consulting_daterate": "267593038b1235797ce1ffc2ba02f432",
+    "E_consumer_pipoca": "992f3126fb8ac7831a015b189692bd5b",
+    "E_hybrid_pricing_trend": "98f8a51d723c80c4b2d66692f6e99c8f",
+    "E_maestro_ratify_20260725": "30e73bbe85597fe602ada26142db438b",
+    "E_mentoria_pricing": "949afcca69e2043f041ef98513b7a4e7",
+    "E_safe_cert": "09556e78ef1d9b64c51300cacd5fbe14",
+    "E_whitespace_compliance": "ad5af151c98fccbc93428d19f8042d21",
+    "Q_d6_message_vs_pipeline": "a7039a2da1d31fbea1df537fd54431f4",
+    "Q_instrument_metrics": "066acf1bef48120e65da1c72a55bc969",
+    "Q_open_trigger": "bfd9e0298bd91d9828fe6daa13b4f097",
+    "Q_p4_no_field_proof": "88ebb48aa33f277c11f96846dbce9d7d"
+  },
   "should": {
     "form.range.node.label": 4,
     "form.required.node.provenance": 4,
+    "integrity.web-evidence-without-valid-from": 2,
     "yaml.unquoted-date": 1
   }
 }

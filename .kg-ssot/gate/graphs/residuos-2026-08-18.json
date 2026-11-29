@@ -2,6 +2,17 @@
   "graph": "docs/onion/graph/residuos-2026-08-18.kg.yaml",
   "id": "residuos-2026-08-18",
   "must": [],
+  "nodes": {
+    "D_ALINHAR_GERADOR_DE_KB": "f2966f0c6a17320be1671a199b7da7d7",
+    "D_CURA_POR_CONSTRUCAO_NO_ASSEMBLER": "18f0ad8aada1b78c2c1dbfb4255b002d",
+    "D_GUARDA_DO_MARCADOR_NA_FONTE": "f416c505836330fe6301f15907f2d7fc",
+    "E_DIARY_MARKER_IN_SOURCE": "d35f66111de5a2f1b43b4bcaa73a89e6",
+    "E_KB_GENERATOR_DRIFT": "cfdfcd065362aeb7c1f4f9aa05fa110b",
+    "E_NENHUM_AGENDADO_PAROU": "84fdac30f95351b829eb666f0dbb5bcf",
+    "E_PLUGIN_DEAD_LINKS_15": "b858847de7548327d73aa8fd6b5d36fb",
+    "Q_ALARME_DE_AUSENCIA_DE_AGENDADO": "58df66d917d8ab9728132644e8d11a38",
+    "R_MECANISMO_ANTES_DE_INSTANCIA": "2758423ffcb2c9dc8d4eb54e3a5c9b6d"
+  },
   "should": {
     "yaml.unquoted-date": 1
   }

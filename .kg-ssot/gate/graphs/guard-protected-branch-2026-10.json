@@ -2,5 +2,12 @@
   "graph": "docs/evolution/research/guard-protected-branch-2026-10/protected-branch-2026-10.kg.yaml",
   "id": "guard-protected-branch-2026-10",
   "must": [],
+  "nodes": {
+    "C_TETO_PUSH_DIRETO_NO_ADOTANTE_SEGUE_SEM_VETO": "31f1057856ee00d48d732148a8d1a239",
+    "C_TETO_RESOLUCAO_LOCAL_E_FONTES": "a8c98ffb864c235fda32b249e5f1efdf",
+    "D_RAMO_DE_PRODUCAO_RESOLVIDO_NA_LIB": "0eaaa94e4b4dd169169d6119eab40394",
+    "E_MASTER_PASSAVA_RC0_REPRODUZIDO": "41684bcd102eb52ff8ba5963c66a953b",
+    "E_VINTE_E_SEIS_CASOS_SEIS_MUTANTES_MORDEM": "cd98ab7befb6ba8c58d3523aa3de997a"
+  },
   "should": {}
 }

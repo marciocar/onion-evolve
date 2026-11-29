@@ -2,5 +2,10 @@
   "graph": "docs/onion/graph/meeting-notice-absence-2026-11.kg.yaml",
   "id": "meeting-notice-absence-2026-11",
   "must": [],
+  "nodes": {
+    "D_MN_RECORD_AND_REVIEW_1109": "e652aa80899a61be5a43ea90d412f794",
+    "E_MN_REVIEW_DEFENSIBLE_CONDITIONS_1109": "44618b48255d3f13773feafec59be55e",
+    "Q_MN_LEGAL_READING_1109": "50da52e164fc7968b4a1b6a850118388"
+  },
   "should": {}
 }

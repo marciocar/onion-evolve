@@ -2,6 +2,22 @@
   "graph": "docs/evolution/research/breadcrumb-doctrine-2026-07/breadcrumb-doctrine.kg.yaml",
   "id": "breadcrumb-doctrine-2026-07",
   "must": [],
+  "nodes": {
+    "C_DRAFT_V1": "6561a22172cd2193e82ba5ac1d19a63c",
+    "C_FAMILY": "d67428c7a7c3705f6d0efeedc0780a1f",
+    "C_GENUS_ABSORPTION": "235cfa30bddf76bf01de68e4c151da1a",
+    "C_GENUS_PROVENANCE": "2d29d484c9370a3636ec1c7de25fe0ed",
+    "C_GENUS_TRAIL": "a597e41b8df06ed949952a28b477a687",
+    "C_HYP_2GENERA": "12910aeefaf59a548005383c915d8a45",
+    "C_KG_ASYMMETRY": "f616f2affd56386553a5945119a3b133",
+    "C_LOCUS_SLIP": "dc3f6a103241a218122d0a43a9e06fa0",
+    "C_SSOT_TIE": "3af87dd5a2685754c98f8e046105bb54",
+    "C_VALIDITY_AXIS": "83e7ebd87470c16356d6ec603d5ceea9",
+    "D_UNIFIED_DOCTRINE": "8200ef2a7b51a28217bd28914054c242",
+    "E_FABLE_VERDICT": "91575e59f9510903ef89b0a0a2f3aa2b",
+    "E_GREP_TRACE": "8759d3e651630a3a1a90c9764e2d4e84",
+    "E_PRIOR_STIGMERGY": "ce59c6ab3df1b3e1eb4925cb58d8b430"
+  },
   "should": {
     "form.required.node.verified_against": 9,
     "yaml.unquoted-date": 1

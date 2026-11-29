@@ -2,5 +2,11 @@
   "graph": "docs/onion/graph/consulting-adopter-seal-2026-11.kg.yaml",
   "id": "consulting-adopter-seal-2026-11",
   "must": [],
+  "nodes": {
+    "D_CONSULTING_LIBRECHAT_DEMO_HELD_1111": "8102a61be57a6a724e19624045d75653",
+    "D_CONSULTING_RUNG2_NOT_MEASURED_DEMAND_YET_1111": "5d4ed61d023844476d0418c8f4d75f3e",
+    "D_CONSULTING_VALIDATE_WORKFLOW_NOT_NOW_1111": "e4b97f18886569249f0645ded51160e6",
+    "E_CONSULTING_RELAY_1111": "3982480f6fbb6dec18a1217392d2fd0a"
+  },
   "should": {}
 }

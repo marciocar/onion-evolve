@@ -2,6 +2,20 @@
   "graph": "docs/onion/graph/vendor-multi-branch-2026-07.kg.yaml",
   "id": "vendor-multi-branch-2026-07",
   "must": [],
+  "nodes": {
+    "C_cause_is_two_branches": "2d51ddf2cf2dd9f22ce26c5ae08aa25c",
+    "C_field_report": "3cc20cc2abff07e9cbb8a00b97680453",
+    "C_test_is_ancestry": "39e20da216c1b7d127cdfa11764b0939",
+    "C_trigger_is_fallback_seed": "965f13242098bc2d9117b8e3cc6a724e",
+    "C_warn_is_not_a_stop": "968b16cac38cc2826f23f5e1111b4012",
+    "D_structural_guard": "4f4aa8f9271d18682bee3f72735ad05d",
+    "E_CENSO0901_Q_volume_not_reproduced": "54ecbecdefa266ea991e410abbcc6232",
+    "E_content_test_discriminates": "f3974c0af9b46f17e650b2e6cffc8eca",
+    "E_guard_already_covers": "226ba8c8c8ecc8b5433b61999d5f0fec",
+    "E_reproduction_3_tries": "f72406f5a0413248497c9e7d35b88762",
+    "Q_three_or_more_branches": "185e2cd3cdf70da20691fca1064a81d5",
+    "Q_volume_not_reproduced": "3f6ea973603bd7ddec336870334c3173"
+  },
   "should": {
     "form.range.node.label": 10
   }

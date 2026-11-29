@@ -2,6 +2,17 @@
   "graph": "docs/evolution/research/medidores-silenciosos-2026-10/medidores-silenciosos-2026-10.kg.yaml",
   "id": "medidores-silenciosos-2026-10",
   "must": [],
+  "nodes": {
+    "C_MEDIDOR_QUE_CORTA_OU_ZERA_EM_SILENCIO": "8e57badc4e898b5c718d07b749e634c4",
+    "C_O_EVOLVE_NAO_E_FRACO_E_SEM_GATILHO": "f9734748386b548eb4606dd7e0f04d53",
+    "C_TERCEIRA_CAUSA_DE_MUTANTE_QUE_NAO_MORDE": "da8f70ad49e64e5ba23d3c157e272610",
+    "D_GUARDA_DA_CLASSE_CORTE_NAO_DECLARADO": "d67517ced564f31a64fa4fc8be9184f9",
+    "E_AS_DUAS_CURAS_COM_CONTRAPROVA": "b1acbc477ab388b3d8a104f702146545",
+    "E_O_ELENXO_REPROVOU_O_PR_QUE_DENUNCIAVA_CORTE": "6b2e65f35cf0d6241f0a2320952ba1f5",
+    "E_O_EVOLVE_E_2_DE_7_NAO_ZERO": "7ef37a0ea83061a93b13c1da8fd88ebd",
+    "E_REPLACE_PRIMEIRO_ACERTOU_O_COMENTARIO": "8edbd3c4b382ff67406e4061290d18ab",
+    "Q_GATILHO_DO_EVOLVE_QUAL_E": "85fbc61c8478a7228291f195f4ab8bff"
+  },
   "should": {
     "form.range.node.label": 8
   }

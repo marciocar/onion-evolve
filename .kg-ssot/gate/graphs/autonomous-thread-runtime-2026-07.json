@@ -1,9 +1,27 @@
 {
   "graph": "docs/evolution/research/autonomous-thread-runtime-2026-07/autonomous-thread-runtime.kg.yaml",
   "id": "autonomous-thread-runtime-2026-07",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 2
+  },
   "must": [],
+  "nodes": {
+    "C_CONTRACT_FIXED": "efe37e874379031db51f6d225a6ffb56",
+    "C_CONTRACT_RAW": "14ab3fc8bf7f2360bc4b44eb7a3d4631",
+    "C_DETERMINISTIC_MERGE": "2276bef9743271ff0fc41a0e53520096",
+    "C_GATED": "3d7342688bdd5afb0b29876addcd0a0b",
+    "C_GRADUATED_LADDER": "33862695fb473a73c1ff1e2d37c28429",
+    "C_W6_PERITEM": "4b27f7f26765709ac7ce5707110c269f",
+    "D_RUNTIME_CONTRACT": "9b35e329e33aaf377bf1fbd4d5d41b8c",
+    "E_FABLE_REVIEW": "e9a4970082299734805617bbf36572ba",
+    "E_MEDIDO_D_RUNTIME_CONTRACT_2026_09": "e73a913fd2bb167b8b35ec9025702f30",
+    "E_SRC_DETERMINISTIC": "a60b0dcc8481cfc816ca7a7bfbe0e796",
+    "E_SRC_GRADUATED": "ab14f9c9e68cd95a442e2da097bde158",
+    "E_SRC_HITL": "348a82e10879e53074772bdf1d13881b"
+  },
   "should": {
     "form.required.node.verified_against": 5,
+    "integrity.web-evidence-without-valid-from": 2,
     "yaml.unquoted-date": 1
   }
 }

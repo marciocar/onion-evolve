@@ -2,6 +2,18 @@
   "graph": "docs/evolution/research/guard-env-falso-positivo-2026-10/env-falso-positivo-2026-10.kg.yaml",
   "id": "env-falso-positivo-2026-10",
   "must": [],
+  "nodes": {
+    "C_TETO_DISCO_NO_MOMENTO_DO_VETO": "8af24516c2adee6804f99b67a5b60004",
+    "C_TETO_GREP_RECURSIVO_SEM_INCLUDE": "fec399118cf8439bb4a13726d783d290",
+    "C_TETO_U4_RESIDUAL": "6ecf66b291a700d4c2cf629d84c11a0a",
+    "D_GREP_E_HEREDOC_SEGUEM_VETADOS": "4dfe3b6dea668756216ba34519a3781b",
+    "D_U4_LISTAR_NOMEAR_CITAR_PASSAM": "08c8de891919e9cc77f92bba05d2e737",
+    "E_ENV_GUARD_VETOU_COMANDO_SEM_ENV": "4d78c8781d62cc0ad2ea7b5e34c8efc9",
+    "E_GLOB_JULGADO_PELO_DISCO": "856742259054fb6365e76b497f7d9c59",
+    "E_U4_ESCAPES_ANTERIORES": "5b02a443edd27215ab6d1b96bd61a635",
+    "E_U4_REPLAY_VETOS_REAIS_1020": "b73874c2f702aa143907c67b763f661f",
+    "Q_ENV_GUARD_SEM_FALSO_POSITIVO": "a4487bcfedd1695715c361a814f2a4bd"
+  },
   "should": {
     "form.required.node.provenance": 1,
     "integrity.untraced-decision": 1

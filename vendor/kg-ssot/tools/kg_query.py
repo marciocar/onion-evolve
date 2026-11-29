@@ -1184,15 +1184,16 @@ def fold(text):
 
 def domain_label(raw):
     """O sinônimo que vale no domínio inteiro: literal em texto, kind alt ou hidden, não aposentado (retired false ou
-    ausente, e status current ou ausente) e sem escopo de caso. O escopo ilegível conta como caso: falha fechada, a
-    mesma regra do kg_vocab.py (que importa esta)."""
+    ausente, e status current ou ausente) e sem escopo de caso nem condição. O escopo ilegível conta como caso: falha
+    fechada, a mesma regra do kg_vocab.py (que importa esta). Desde o v4.27, o when em qualquer level torna o sinônimo
+    condicional, que não vale no domínio inteiro, nem com level domain (o when esquecido sem trocar o level)."""
     if not isinstance(raw, dict) or not isinstance(raw.get("literal"), str) or not raw["literal"].strip() or \
             raw.get("kind") not in ("alt", "hidden"):
         return False
     if raw.get("retired", False) is not False or raw.get("status", "current") != "current":
         return False
     scope = raw.get("scope")
-    return "scope" not in raw or (isinstance(scope, dict) and scope.get("level") == "domain")
+    return "scope" not in raw or (isinstance(scope, dict) and scope.get("level") == "domain" and "when" not in scope)
 
 
 def term_forms(corpus, text):

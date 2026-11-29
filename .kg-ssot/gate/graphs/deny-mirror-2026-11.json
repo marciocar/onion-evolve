@@ -1,0 +1,15 @@
+{
+  "graph": "docs/evolution/research/guard-deny-mirror-2026-11/deny-mirror-2026-11.kg.yaml",
+  "id": "deny-mirror-2026-11",
+  "must": [],
+  "nodes": {
+    "D_ESPELHO_DO_DENY_POR_HOOK_E_EVAL_NA_LIB_1125": "3bd052ff4d18d153448565525c09d9c8",
+    "E_BANCADA_DO_ESPELHO_COM_MUTANTES_1125": "cd916a165999d349b35d88b6fc3c5d5c",
+    "E_CORPUS_DE_TRANSCRIPTS_SEM_FALSO_POSITIVO_1125": "6bdb9884e9fdda130f01352522f6d55d",
+    "E_HOOKS_DEIXAVAM_ABERTO_O_QUE_SO_O_DENY_COBRIA_1125": "e94060c33c448aa7a0ef5ad0c36bddaf",
+    "T_ALVO_DINAMICO_DO_RM_PASSA_1125": "c448a1c43fa4cb62badbf52d1ac59e4f",
+    "T_EVAL_E_SCRIPT_OPACOS_1125": "915eee8bac830df57e8bb4e416afd963",
+    "T_LEASE_E_RESET_FORA_DE_PROPOSITO_1125": "61b15faf642d23e025dd468fec576a45"
+  },
+  "should": {}
+}

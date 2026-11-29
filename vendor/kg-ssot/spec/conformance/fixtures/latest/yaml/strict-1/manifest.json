@@ -1,0 +1,41 @@
+{
+  "description": "Perfil estrito strict-1, a parte do YAML: a data sem aspas é código do perfil; a data entre aspas não.",
+  "layer": "yaml",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "fail-unquoted-date.kg.yaml",
+      "description": "uma data sem aspas, que o leitor YAML resolve como data: o aviso yaml.unquoted-date é do perfil",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "yaml.unquoted-date"
+      ],
+      "profiles": {
+        "strict-1": false
+      }
+    },
+    {
+      "file": "pass-quoted-date.kg.yaml",
+      "description": "a mesma data, no mesmo campo (verified_at), entre aspas: nenhum aviso, conforma ao strict-1",
+      "valid": true,
+      "codes": [],
+      "warnings": [],
+      "profiles": {
+        "strict-1": true
+      }
+    },
+    {
+      "file": "fail-unquoted-date-in-meta.kg.yaml",
+      "description": "a data sem aspas só no meta (x_quando): o arquivo não conforma ao strict-1, porque a suíte julga o arquivo inteiro; o gate, que cobra só nós, não a cobra (kg_gate.py --touched --profile e --profile-report)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "yaml.unquoted-date"
+      ],
+      "profiles": {
+        "strict-1": false
+      }
+    }
+  ]
+}

@@ -2,5 +2,13 @@
   "graph": "docs/onion/graph/doorbell-hardening-2026-11.kg.yaml",
   "id": "doorbell-hardening-2026-11",
   "must": [],
+  "nodes": {
+    "E_DB_LACUNAS_MEDIDAS_NO_HUB_1108": "2eff6dc007b224f95e2632e2d1b54857",
+    "Q_DB_ADOTANTE_TOCA_PARA_A_SAIDA_1111": "95bac8c0b59a0a31a083c303856f6ccd",
+    "Q_DB_ESTADO_UNICO_SEM_TRAVA_1111": "592f2d7098fabc0cdfc817e557c004aa",
+    "Q_DB_EXPIRED_CORE_HALF": "2f25dee1ac7c28f730f86c706c6a7349",
+    "Q_DB_PRIMEIRA_EXECUCAO_EMUDECE_1111": "07c5c8bfce1f8bcb26c445ff4dee33ae",
+    "Q_DB_TETO_DE_AVISOS_SEM_DESTINO_1111": "9b29e7ab40faa58a1c4321aed52486e9"
+  },
   "should": {}
 }

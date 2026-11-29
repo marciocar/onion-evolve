@@ -2,6 +2,15 @@
   "graph": "docs/onion/graph/constellation.kg.yaml",
   "id": "constellation-overlay",
   "must": [],
+  "nodes": {
+    "C_ARISTOTLE_KB": "96cb67600bbfd4553e4fc65483a0869e",
+    "C_ARISTOTLE_STAR": "408b04de5fd330cc3e1a2ac673161077",
+    "C_RECONCILED_AGREE": "14a65440a8259c7067f9b00e3e5d3079",
+    "ENT_DIALOGIC_RESEARCH": "6b1c1c050e743a955035e718bd6b275f",
+    "ENT_KB_CORE": "c077b0cc0b852923bafeb021c580d4a3",
+    "ENT_STAR_PESSOAL": "d91f96a8eb7b6bf7774801008fbd9bc8",
+    "E_STAR_CAUGHT_ITSELF": "cd0459ed7b21b8104dd5bd328beeaf71"
+  },
   "should": {
     "yaml.unquoted-date": 1
   }

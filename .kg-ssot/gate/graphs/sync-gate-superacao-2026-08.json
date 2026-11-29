@@ -2,6 +2,11 @@
   "graph": "docs/onion/graph/sync-gate-superacao-2026-08.kg.yaml",
   "id": "sync-gate-superacao-2026-08",
   "must": [],
+  "nodes": {
+    "C_CHAINED_SYNC_IS_FLAWED": "04cea5487f7c5954c7d9a8f49863f436",
+    "D_SYNC_GATED_IN_MERGE_PROOF": "78b5134fa1f7b0075e0205800270d73f",
+    "E_CURE_PROVEN_BY_BEHAVIOR": "8e2c251588421c21509890995019a476"
+  },
   "should": {
     "form.range.node.label": 2
   }

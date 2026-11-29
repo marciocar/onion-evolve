@@ -1,0 +1,15 @@
+{
+  "description": "caso com o veredito de um perfil estrito",
+  "layer": "form",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "pass-canonical-method.kg.yaml",
+      "description": "conforma ao strict-1",
+      "valid": true,
+      "codes": [],
+      "warnings": [],
+      "profiles": {}
+    }
+  ]
+}

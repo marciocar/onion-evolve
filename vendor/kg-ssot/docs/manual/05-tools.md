@@ -249,7 +249,7 @@ The last lines:
 
 ```text
 —
-latest: 787/787 (gates the rc)
+latest: 831/831 (gates the rc)
 optional: 10/24 (report only)
 ```
 
@@ -947,7 +947,7 @@ adapter: the product does not depend on it, and it does not depend on any partic
 | `kg_list` | Lists the graphs in the store |
 | `kg_history` | The operations on a graph, newest first |
 | `kg_query` | The `kg_query.py` query and projection over the store: filters, the open queue, the neighborhood, and `fields`, paginated by cursor; since 4.43.0, also `due`, `as_of`, `has`, `missing` and `chain` |
-| `kg_terms` | Since 4.19.0: resolves a domain term by its preferred name or a synonym (the `x_term` profile), with the source, version, and verification date of each synonym and the term that replaces a superseded one; without `text`, lists the terms |
+| `kg_terms` | Since 4.19.0: resolves a domain term by its preferred name or a synonym (the `x_term` profile), with the source, version, and verification date of each synonym and the term that replaces a superseded one; since contract v4.27, `when` (`{field: value}`) is the context in which a conditional synonym matches; without `text`, lists the terms |
 | `kg_schema_help` | The current contract, for a model: the full MUST and SHOULD schemas, a minimal example that passes, the integrity rules, and the fix for the most common codes |
 
 Since 4.17.2, each tool announces the MCP annotations in `tools/list`: the read tools (`kg_validate`, `kg_get`,
@@ -1825,6 +1825,7 @@ lists them, resolves a text or a code to its term, exports them, and checks the 
 python3 -I -B vendor/kg-ssot/tools/kg_vocab.py terms --root . --as-of 2027-05-01      # terms, synonyms, what is due
 python3 -I -B vendor/kg-ssot/tools/kg_vocab.py lookup "codigo de barras" --root .     # the term behind a text
 python3 -I -B vendor/kg-ssot/tools/kg_vocab.py lookup "cod barras" --case "edital 12" --root .
+python3 -I -B vendor/kg-ssot/tools/kg_vocab.py lookup "desp." --when tipo_doc=despacho --when issuer=conselho --root .
 python3 -I -B vendor/kg-ssot/tools/kg_vocab.py export --to skos --root . > vocab.ttl
 python3 -I -B vendor/kg-ssot/tools/kg_vocab.py export --to ossie --root . > vocab.ossie.json
 python3 -I -B vendor/kg-ssot/tools/kg_vocab.py lookup rodada:O1 --root .              # a code, qualified by scheme
@@ -1832,7 +1833,10 @@ python3 -I -B vendor/kg-ssot/tools/kg_vocab.py lint --root . --baseline .kg-ssot
 ```
 
 - **`lookup` compares without case, accents, or repeated spaces.** It matches the preferred term or a synonym. A
-  synonym scoped to a case only matches with `--case` set to that case. A retired synonym still matches, marked as
+  synonym scoped to a case only matches with `--case` set to that case. A conditional synonym (contract v4.27) only
+  matches when every condition of its `when` holds in the context given by `--when field=value` (repeatable, one value
+  per field, compared exactly); without the context, or with a `when` that cannot be read, it does not match, and the
+  JSON output carries the context as `when`. A retired synonym still matches, marked as
   retired, and a superseded term comes with the terms that replace it. rc 1 when nothing matches.
 - **`terms` shows when each synonym is due** (`verified_at` plus `reverify_every`, on the `--as-of` date, today by
   default). A retired synonym is never due.
@@ -1841,13 +1845,15 @@ python3 -I -B vendor/kg-ssot/tools/kg_vocab.py lint --root . --baseline .kg-ssot
   sees them. Each label becomes an `skosxl:Label` with its literal form and its provenance (`dc:source`, `kg:locator`,
   `kg:sourceVersion`, `kg:verifiedAt`, `kg:reverifyEvery`). A case-scoped synonym is linked by `kg:caseLabel`, with
   `kg:scope` and `kg:case`, and not by `skosxl:altLabel`, which would imply an `skos:altLabel` valid for the whole
-  concept. A scope that cannot be read counts as a case that never matches. A retired one goes as `isothes:status "retired"`
+  concept. A conditional synonym goes, for the same reason, by `kg:conditionLabel`, with `kg:scope "condition"` and
+  one `kg:when [ kg:field ... ; kg:equals ... ]` per condition. A scope that cannot be read counts as a case that never matches. A retired one goes as `isothes:status "retired"`
   and an `skos:historyNote`. A synonym that repeats a literal already said in the concept goes by `kg:repeatedLabel`, so the concept
   never has the same label twice. A superseded term gets `dct:isReplacedBy`. The concept IRI is `<base><meta.id>#<id>`, the
   same one `kg_prov_export.py` gives the node (`--base`, `urn:kg-ssot:graph:` by default); without `meta.id`, the
   relative path given, or the file name, never an absolute path.
 - **`export --to ossie`** writes one item per live term for [Apache Ossie](https://github.com/open-semantic-interchange/OSI):
-  `name` (the preferred term), `description`, `ai_context.synonyms` (the current domain synonyms), and a
+  `name` (the preferred term), `description`, `ai_context.synonyms` (the current domain synonyms; a case-scoped or
+  conditional one stays out, because Ossie synonyms carry no context), and a
   `custom_extensions` entry from `KG_SSOT` with the provenance of each synonym, because Ossie has no field for it. You
   merge each item into the entity of your semantic model (dataset, field, or metric) by name.
 - **The scheme and the code (4.23, contract v4.14).** `terms` gives each term its effective `scheme` (the declared

@@ -1,10 +1,39 @@
 {
   "graph": "docs/evolution/research/zoho-glpi-adapters-2026-09/zoho-glpi-adapters-2026-09.kg.yaml",
   "id": "zoho-glpi-adapters-2026-09",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 7
+  },
   "must": [],
+  "nodes": {
+    "C_OPCAO_A_ACTIVITY_SOURCE_IRMA_READONLY": "acfceebfb9d3df94c769aee2c55ee967",
+    "C_OPCAO_B_GLPI_DENTRO_TASK_MANAGER": "a247d01932680f3a3eca12866e36ae73",
+    "C_OPCAO_C_SEM_ADAPTER_INGESTAO_KG": "dae0d2e94d2ab3d6c0e99eb322d42bae",
+    "C_OPCAO_D1_ONLINE_PRIMEIRO_VPS_DEPOIS": "62852c4b8a9f585c93541c2f5e22fef4",
+    "C_OPCAO_D2_VPS_PRIMEIRO": "0df8bd331662c03a70e91358b2aa3aeb",
+    "C_OPCAO_D3_PILOTO_ONLINE_DATADO": "6007258146f79fd8dfa4d9a31b7a327c",
+    "C_SONDA_ANTES_DE_QUALQUER_ADAPTER": "7514667d31b55e5339e028dd5af659bd",
+    "D_ZOHO_GLPI_ADAPTERS_0923": "4ae8e7a4a74b58103722e362e8689836",
+    "E_FORGE_PRECEDENTE_MEDIDO_16_METODOS": "75a14faf7cbaf39243a91cb934066752",
+    "E_GLPI_CLOUD_SAAS_OVH_EUROPA": "08f787fa189c3aa608f5af6f98999266",
+    "E_GLPI_DOCKER_PAGINA_SILENTE": "1c36dc3fcb5b5581014e009b6022ada6",
+    "E_GLPI_EXPORT_DOC_DESACONSELHA_PHPMYADMIN": "1e499c4a48af014ca3617fdea8353ab8",
+    "E_GLPI_GRAPHQL_READONLY": "6228638cbf0d64ef9f95db77b4ad3335",
+    "E_LACUNAS_DECLARADAS_ZOHO_GLPI_0923": "51257fdcd726d27d97f1a23c999ea43b",
+    "E_MERCADO_ZOHO_GLPI_0923": "b4d1fec602c921467139b9aa74dbf519",
+    "E_OBJECAO_1_READONLY_NEM_SUFICIENTE_NEM_SEGURO": "3121bc07cd80d40471668d2f70f2e0e6",
+    "E_OBJECAO_2_ZOHO_V3_CORTE_DEZ_2025": "544165b9f4a0cf87bafd00b39bec1d83",
+    "E_OBJECAO_3_INSTANCIA_REAL_NUNCA_MEDIDA": "2d1aaa9154022303687ea2c3747c17c6",
+    "E_OBJECAO_4_EXPORT_DOCUMENTADO_INVERTE_A_ORDEM": "b093f6d264f4c1d3c307d4d6d8b1125d",
+    "E_OBJECAO_5_ACHADO_VAZIO_COM_DEZ_NAO_LIDAS": "f1aab7c8d44140f9600d679fc4909fad",
+    "E_OBJECAO_6_BASTA_TROCAR_BASE_URL_DESCARTADO": "6a7ee9808aa5ac383c802ed07f96eb89",
+    "E_ZOHO_SEM_ENDPOINT_TRANSICAO": "c048238cbd703c8a798325aac58a09ea",
+    "Q_ZOHO_GLPI_ADAPTERS_0923": "c9f2ad10366e5403f62b75954360f30a"
+  },
   "should": {
     "form.range.node.label": 22,
     "form.required.node.provenance": 1,
-    "integrity.bare-decision": 1
+    "integrity.bare-decision": 1,
+    "integrity.web-evidence-without-valid-from": 7
   }
 }

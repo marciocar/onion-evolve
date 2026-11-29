@@ -2,6 +2,12 @@
   "graph": "docs/evolution/dissect/anarlog-2026-10/anarlog-2026-10.kg.yaml",
   "id": "anarlog-2026-10",
   "must": [],
+  "nodes": {
+    "D_ANARLOG_2610": "dd5149a8b79a86248b6cfb5a3fb81c88",
+    "E_AVISO_WINDOWS_RECUSA": "6e7f5c80a0c131827d57d3b944445659",
+    "E_CURADORIA_ANARLOG_1016": "055df818cfc5970d12f98d28be6e04c5",
+    "Q_ANARLOG_PORTAO_EXPORT": "73b1d3a07ec7798bc41dc5bf3df6a486"
+  },
   "should": {
     "form.required.node.provenance": 1
   }

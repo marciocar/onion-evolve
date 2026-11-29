@@ -99,7 +99,7 @@ CONTRACT_SHOULD = _ROOT / "spec" / "kg-contract-v4.should.schema.json"
 # A versão do contrato que este leitor julga. Uma regra que só o leitor vê (o perfil YAML, a quebra de linha) não muda
 # os bytes dos schemas sozinha: a higiene cobra que a descrição de um deles declare "No v<versão>", e é isso que
 # move o sha256 que o gate guarda como identidade.
-CONTRACT_VERSION = "4.26"
+CONTRACT_VERSION = "4.28"
 
 
 class Yaml12BoolLoader(yaml.SafeLoader):
@@ -1295,6 +1295,11 @@ def coherence_located(doc, corpus=None):
       (from externo, to local); sem ele, a ponta externa não foi conferida e a aresta não conta.
     - desde o v4.12, os avisos do critério pré-registrado entre nós do mesmo grafo (criterion_located);
     - desde o v4.14, a notation repetida no mesmo esquema do vocabulário (term_located);
+    - desde o v4.27, o field repetido no scope.when de um sinônimo condicional (term_condition_located);
+    - desde o v4.28, a data do fato (valid_from_located): integrity.web-evidence-without-valid-from (evidence de impacto 4
+      ou mais, com provenance.locality web, sem valid_from e sem x_valid_from_status), integrity.valid-from-status-conflict
+      (x_valid_from_status unknown ou none junto com valid_from) e integrity.valid-from-status-none-on-evidence (none
+      numa evidence: um fato quase sempre tem data);
     - desde o v4.19, integrity.bare-decision: decision done sem narrative com texto e sem SUPPORTS chegando a ela (a
       fechada que não diz por que nem no que se apoia);
     - desde o v4.19, integrity.superseded-without-successor: nó superseded sem SUPERSEDES chegando a ele (o substituto
@@ -1353,7 +1358,63 @@ def coherence_located(doc, corpus=None):
             out.append(("integrity.bare-decision", place))
         if status == "superseded" and nid not in superseded_in:
             out.append(("integrity.superseded-without-successor", place))
-    return out + criterion_located(doc) + term_located(doc)
+    return out + criterion_located(doc) + term_located(doc) + term_condition_located(doc) + valid_from_located(doc)
+
+
+VALID_FROM_STATUS = ("unknown", "none")
+
+
+def valid_from_located(doc):
+    """A data do fato (v4.28, candidato 13 da decisão da v5). Três avisos, em qualquer nó:
+    - integrity.web-evidence-without-valid-from: evidence com impact 4 ou mais e provenance.locality web, sem valid_from
+      e sem x_valid_from_status em unknown ou none. É a regra 4b da medição da v5 (v5_measure.py): web é a locality, não a
+      forma do source. O x_valid_from_status declarado cala o aviso no nó: a ausência fica dita, em vez de calada.
+    - integrity.valid-from-status-conflict: x_valid_from_status em unknown ou none junto com valid_from: ou a data é
+      conhecida, ou não é. É a guarda (a) do selo, e o kg_gate.py --touched a cobra como erro no nó tocado.
+    - integrity.valid-from-status-none-on-evidence: x_valid_from_status none numa evidence: um fato observado quase
+      sempre tem data; none é para regra, definição ou política. Guarda (c) do selo.
+    O valor fora de unknown e none já alerta pelo schema (form.enum.node.x_valid_from_status) e não cala nada aqui. O
+    impact que não é número não conta como 4 ou mais."""
+    out = []
+    for n, place in _located(doc, "nodes"):
+        status = n.get("x_valid_from_status")
+        declared = status in VALID_FROM_STATUS
+        has_date = "valid_from" in n and n.get("valid_from") is not None
+        prov = n.get("provenance") if isinstance(n.get("provenance"), dict) else {}
+        impact = n.get("impact")
+        high = isinstance(impact, (int, float)) and not isinstance(impact, bool) and impact >= 4
+        if (n.get("node_type") == "evidence" and prov.get("locality") == "web" and high and not has_date
+                and not declared):
+            out.append(("integrity.web-evidence-without-valid-from", place))
+        if declared and has_date:
+            out.append(("integrity.valid-from-status-conflict", place))
+        if status == "none" and n.get("node_type") == "evidence":
+            out.append(("integrity.valid-from-status-none-on-evidence", place))
+    return out
+
+
+def term_condition_located(doc):
+    """integrity.term-condition-field-duplicate (v4.27): o mesmo field duas vezes no scope.when de um sinônimo do x_term.
+    O uniqueItems do JSON Schema compara a condição inteira e não vê {field: a, equals: 1} com {field: a, equals: 2}, que
+    é um sinônimo morto (as condições valem todas juntas). Em qualquer nó, vivo ou não, e em qualquer level: é forma, não
+    vigência. O aviso cai uma vez por field repetido, a cada repetição depois da primeira. Só conta o field em texto; a
+    condição fora da forma já alerta pelo schema."""
+    out = []
+    for n, place in _located(doc, "nodes"):
+        term = n.get("x_term")
+        labels = term.get("labels") if isinstance(term, dict) else None
+        for lab in labels if isinstance(labels, list) else []:
+            scope = lab.get("scope") if isinstance(lab, dict) else None
+            when = scope.get("when") if isinstance(scope, dict) else None
+            seen = set()
+            for cond in when if isinstance(when, list) else []:
+                field = cond.get("field") if isinstance(cond, dict) else None
+                if not isinstance(field, str):
+                    continue
+                if field in seen:
+                    out.append(("integrity.term-condition-field-duplicate", place))
+                seen.add(field)
+    return out
 
 
 def term_located(doc):
@@ -1533,6 +1594,19 @@ def yaml_profile_warnings(text, raw):
 def coherence_warnings(doc, corpus=None):
     """Os avisos de coherence_located() contados por código (Counter)."""
     return collections.Counter(code for code, _ in coherence_located(doc, corpus))
+
+
+UNKNOWN_DATE_METRIC = "ratchet.valid-from-status-unknown"
+
+
+def unknown_date_count(text):
+    """Quantos nós declaram x_valid_from_status: unknown (v4.28, guarda (b) do selo da decisão da v5). Não é aviso: é a
+    contagem que as catracas (a do gate do adotante e a do kg_ratchet) somam à dívida, com a chave UNKNOWN_DATE_METRIC,
+    para o unknown não crescer em silêncio, nem virar mordaça escrita por script. 0 para o que não parseia."""
+    _, doc, parse_code = parse_v1(text)
+    if parse_code:
+        return 0
+    return sum(1 for n, _place in _located(doc, "nodes") if n.get("x_valid_from_status") == "unknown")
 
 
 def warning_counts(text, validator, should_validator, corpus=None):
@@ -1744,6 +1818,14 @@ MESSAGES = {
                                         "zone that a date alone does not give.",
     "integrity.term-notation-duplicate": "Two live terms have the same notation in the same scheme: a code names one "
                                          "concept per scheme.",
+    "integrity.term-condition-field-duplicate": "A conditional synonym names the same field twice in scope.when: with "
+                                                "two values it never resolves, and with one the second is noise.",
+    "integrity.web-evidence-without-valid-from": "The web evidence has impact 4 or more but does not say when the fact "
+                                                 "holds: no valid_from and no x_valid_from_status.",
+    "integrity.valid-from-status-conflict": "The node declares x_valid_from_status (unknown or none) and also has a "
+                                            "valid_from: the date is either known or it is not.",
+    "integrity.valid-from-status-none-on-evidence": "The evidence declares x_valid_from_status: none, but an observed "
+                                                    "fact almost always has a date.",
     "integrity.trace-target-missing": "The node's trace: points to a path that does not exist in the repository.",
     "integrity.trace-locator-missing": "The node's provenance.locator is a JSON Pointer that does not resolve inside "
                                        "the JSON file it names.",
@@ -1825,6 +1907,14 @@ HINTS = {
     "integrity.term-notation-duplicate": "Give one of them another notation, put them in different schemes "
                                          "(x_term.scheme), or retire the old term (status superseded, with SUPERSEDES "
                                          "from the new one).",
+    "integrity.term-condition-field-duplicate": "Keep one condition per field; for either of two values (OR), write "
+                                                "two synonyms with the same literal, one per value.",
+    "integrity.web-evidence-without-valid-from": "Write valid_from with the date of the fact (not the date you read "
+                                                 "it); if the source gives none, write x_valid_from_status: unknown.",
+    "integrity.valid-from-status-conflict": "Keep valid_from and remove x_valid_from_status if the date is known; if "
+                                            "not, remove valid_from (a date of access is not the date of the fact).",
+    "integrity.valid-from-status-none-on-evidence": "If the fact has a date nobody knows, write unknown; keep none for a "
+                                                    "rule, a definition, or a policy that has no date of fact.",
     "integrity.trace-target-missing": "Point trace: to where the file is now (it was moved or renamed?), or to the "
                                       "commit that had it.",
     "integrity.trace-locator-missing": "Point the locator to where the value is now (was the key renamed or moved?), "
@@ -1923,7 +2013,10 @@ SCOPE_TEXT = {"node": "in the node", "edge": "in the edge", "meta": "in meta", "
 # A dica por perfil canônico (v4.11): o perfil é SHOULD, e o aviso de qualquer campo dele ensina a forma inteira.
 PROFILE_HINTS = {
     ("node", "x_term"): "x_term is the vocabulary profile (v4.11): pref is required; each item of labels needs literal, "
-                        "kind (alt or hidden), and source, and a label with reverify_every needs verified_at.",
+                        "kind (alt or hidden), and source, and a label with reverify_every needs verified_at; scope.level "
+                        "is domain, case (with case), or condition (v4.27), and only condition takes when, a list that is "
+                        "not empty of {field, equals} that must all hold, with equals as quoted text (the issuing body "
+                        "is field: issuer).",
     ("node", "x_mirror"): "x_mirror copies a record of another system (v4.11): system, ref, state, and synced_at are "
                           "required; resync_every is the cadence that the due report checks.",
     ("node", "x_doc_cycle"): "x_doc_cycle is the life cycle of an external document (v4.11): issuer and state are "

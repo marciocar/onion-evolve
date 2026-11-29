@@ -2,5 +2,11 @@
   "graph": "docs/evolution/dissect/duolingo-actor-2026-10/duolingo-actor-2026-10.kg.yaml",
   "id": "duolingo-actor-2026-10",
   "must": [],
+  "nodes": {
+    "D_DUOLINGO_ACTOR_TRIAGEM_1026": "4dee50d9c6619cf1816c16162ed467db",
+    "E_CURADORIA_DUOLINGO_1026": "fd96f8f2b5d3901e989094cefed94709",
+    "E_REMEDIDA_DUOLINGO_1027": "9e806481523f865255dafe2801234395",
+    "Q_DUOLINGO_REVISITA_CARTA_3T_2026": "613afa3eaca4aefa3c644b2964931c3a"
+  },
   "should": {}
 }

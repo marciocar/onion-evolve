@@ -2,6 +2,23 @@
   "graph": "docs/onion/graph/graduated-automation-elenxo-2026-07.kg.yaml",
   "id": "graduated-automation-elenxo-2026-07",
   "must": [],
+  "nodes": {
+    "C1_HAVE_GRADUATED": "bf0b6659c9038d12c1ad7d1d02363b5b",
+    "C2_AUTOMATE_READY": "065fef5a7f0853d89eb294471fc56c67",
+    "C3_LADDER_COMPLETE": "e505beb3768d10255bc58f3c6bc4bd3c",
+    "D_MAXIM": "007cd52e33379795d64ed4aae8e1b0f7",
+    "D_MECHANISM_OR_PROSE": "24fb598a048bb316b6a8a1e08043fd31",
+    "D_OVERCOMING": "a0bea32e75587047c9cac4dc8f641024",
+    "E_ACTION_NOT_PROVEN": "97b002f189b1a23a4b9359ed7f754327",
+    "E_DOCTRINE_EXISTS_SCATTERED": "fca019829f06d95c35b7adabcfdb5a9c",
+    "E_EFFECT_GATE_LIVE": "75dddfe75285340bd6e24bb5e53f20bc",
+    "E_MECHANISM_ORPHAN": "0561c2522c99b56175861e12366f2500",
+    "E_RUNGS_MISSING": "0ca706093370f37705c948d7c88cca96",
+    "Q_COUNTABLE_CRITERIA": "ab9da2417e7484615eedb23076ccefd9",
+    "Q_GRADUATED_AUTOMATION": "c81fc06d956b2c6e76499d68060f6991",
+    "Q_MONITORED_RUNG": "c3290a675ec0da4a33cb687f0002b773",
+    "Q_PREDICTIVE_ALERTS": "fadd672d72adb605e7dd0466718c089f"
+  },
   "should": {
     "form.range.node.label": 2
   }

@@ -1,10 +1,37 @@
 {
   "graph": "docs/evolution/research/deck-patterns-2026-09/deck-patterns-2026-09.kg.yaml",
   "id": "deck-patterns-2026-09",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 1
+  },
   "must": [],
+  "nodes": {
+    "C_OPCAO_A_ARCO_ATOS_DECK_DE_CAMPO": "f0832639f3797ad74ee1f3ee45039996",
+    "C_OPCAO_B_ARCO_DIATAXIS": "082079c25baba43758b59f9187a26439",
+    "C_OPCAO_C_ARCO_DOC_CLAUDE_CODE": "953b24a8ba08b5c35461e9b8798d9d3f",
+    "C_OPCAO_D_ARCO_SRL_PLEA_DA_CASA": "dc6c099b4bcde203274f9e1499436c4a",
+    "C_OPCAO_E_APLICAR_OS_QUATRO_ACHADOS": "2ab0502cfbcb56b54f5056d638d8b272",
+    "C_OPCAO_F_PARAR_E_MEDIR_O_ALVO": "9d10115f474db42cc5b234241982fdd0",
+    "C_OPCAO_G_FUSAO_A_D_C_COM_GATE_F": "148491b3e372d0ee0259993200fe7cee",
+    "D_DECK_ARCO_PREMIUM_0924": "bf3a1bc5bca0bb401153e4a50cbaa8a9",
+    "E_DIATAXIS_CANONICAL_SEPARACAO": "e887608496418ceb8d209b5f176565a9",
+    "E_DISCLOSURE_TETO_DUAS_CAMADAS": "6dc006ad7e1a27c7c7b320de8fc72412",
+    "E_DIVIO_QUATRO_TIPOS_DOCUMENTACAO": "c5e6202c7b6e1348a8a8d3f7f1e998ce",
+    "E_LACUNAS_DECK_PATTERNS_0924": "539abc665c6db6e7a119cbe3a402e7ba",
+    "E_MERCADO_DECK_PATTERNS_0924": "d3ab47132fcea129d2aa58a785172ea5",
+    "E_NAVEGACAO_EXPECTATIVAS_EXPLICITAS": "9db8090fea02450c998d81862f9bbebe",
+    "E_OBJECAO_1_DIATAXIS_NAO_PRESCREVE_ORDEM": "5d87826347f039bf4523638a73913616",
+    "E_OBJECAO_2_DISCLOSURE_SEM_PONTE_E_TETO_JA_FEITO": "bf8bc484b9a4139e28ede24c271db50c",
+    "E_OBJECAO_3_QUATRO_ACHADOS_SAO_DUAS_FONTES": "f65311eb48da214d949592fb63a97830",
+    "E_OBJECAO_4_NAVEGACAO_NAO_DISCRIMINA_E_JA_ENTREGUE": "9b8e2dbb9c896da74d8022f2f6ed3aa4",
+    "E_OBJECAO_5_CORPUS_VAZIO_E_FALSO_NEGATIVO": "3319cfeffd4f510da289d9de3381ec14",
+    "E_OBJECAO_6_DECK_DE_65_SLIDES_NAO_EXISTE": "0243865d451a67857c4e566d536df573",
+    "Q_DECK_PATTERNS_ORDER_0924": "bedb13f878a52f57e9620c8e9218767b"
+  },
   "should": {
     "form.range.node.label": 20,
     "form.required.node.provenance": 1,
-    "integrity.bare-decision": 1
+    "integrity.bare-decision": 1,
+    "integrity.web-evidence-without-valid-from": 1
   }
 }

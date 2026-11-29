@@ -1,0 +1,30 @@
+meta:
+  schema_version: "1"
+  id: valid-web-evidence-status-unknown
+nodes:
+  - id: Q_A
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "A pergunta sintética A."
+  - id: E_A
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.7
+    label: "O nó sintético E_A."
+    verified_at: "2026-11-28"
+    verified_against: "a página lida"
+    x_valid_from_status: unknown
+    provenance:
+      source: "https://example.org/relatorio"
+      locator: "seção 2"
+      method: "reading: li a seção 2"
+      locality: "web"
+edges:
+  - from: E_A
+    to: Q_A
+    edge_type: SUPPORTS

@@ -2,5 +2,16 @@
   "graph": "docs/evolution/research/guard-hookspath-absolute-2026-10/hookspath-absolute-2026-10.kg.yaml",
   "id": "hookspath-absolute-2026-10",
   "must": [],
+  "nodes": {
+    "C_TETO_CONSERTO_NO_LOCAL": "fdf7c5271abc7c3ea55b21ee8eee6fa9",
+    "C_TETO_SUBAGENTE_E_SESSAO_PRINCIPAL": "5bd7e625790770bf0d3c7b90a8b53a3b",
+    "D_SUBSTRATO_LEMBRETE_NO_HOOK_DE_BASE_ATUAL": "72fe78ffe1d91140d5efa3fb39774d5b",
+    "D_WORKTREECREATE_PROPRIO_PARQUEADO_1026": "0c66a156ea528f292c4ae9eeaefdcc41",
+    "E_BANCADA_E_MUTANTE_HOOKSPATH": "a63b8038cd101cfac949e48d395bfcb3",
+    "E_DEFEITO_HOOKSPATH_ABSOLUTO_RODA_HOOK_DA_MAIN": "95de35910e926f9fc8e4b08701cf466b",
+    "E_DOGFOOD_CORE_VOLTOU_A_ABSOLUTO": "68aeee5164086d1fa4f1f2eff15ef281",
+    "E_ELENXO_1A_PASSADA_FALSOS_POSITIVOS": "d2804f590e83c1c5dcbf9218c434d917",
+    "E_REVERIFY_1027_HOOK_FALA_SUBAGENTE_NAO_OUVE": "c8e81f7518531aceb7f76c8edebcf55b"
+  },
   "should": {}
 }

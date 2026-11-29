@@ -2,6 +2,16 @@
   "graph": "docs/evolution/research/guard-kg-id-valid-from-2026-10/kg-id-valid-from-2026-10.kg.yaml",
   "id": "kg-id-valid-from-2026-10",
   "must": [],
+  "nodes": {
+    "C_TETO_DATAS_ISO_SEM_ASPAS": "e65a0dd8f64419ad9d4c1ac63dc24d03",
+    "C_TETO_PERFIL_YAML_E_DO_CONTRATO": "98803b8198731662b3dcdbdc99ca84e0",
+    "D_GATILHO_E_TRIGGER": "748e98a9b9b14e2b7b5ea02e67fd7156",
+    "D_ID_FORA_DO_ALFABETO_REPROVA_NO_INTEGRITY": "dd179dd6d8f96af8cf1086defa7ad877",
+    "D_VALID_FROM_INTEIRO_E_SOFT": "ec63137c1a827ba28733991400548dcd",
+    "E_DEFEITO_DADO_MEDIDO_POR_LEITOR_TIPADO": "19367a8f8d9624b69dc40a638eec4332",
+    "E_ORIGEM_DOS_IDS_FOI_MODELAGEM_A_MAO": "8ca74de39d557fe8cb51738c0d76ecb5",
+    "E_PRIMEIRA_REDACAO_ACUSOU_35_NOS_CORRETOS": "dfc5a8e349df052f8c154e81aa6a23e6"
+  },
   "should": {
     "form.range.node.label": 6,
     "form.required.node.provenance": 3

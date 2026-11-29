@@ -2,6 +2,13 @@
   "graph": "docs/onion/graph/doctrine-behavior-over-declaration-2026-07.kg.yaml",
   "id": "doctrine-behavior-over-declaration-2026-07",
   "must": [],
+  "nodes": {
+    "C_TESE": "92e1416a7203b91187f100823fcbb8df",
+    "D_KB": "05ffaaa25be9593f67fae4c8e407bfec",
+    "E_DEVFANTASMA": "72648ad9dfa09ff336c3646584084d11",
+    "E_L1": "8cb6ccc9e502e874fa75ea10601a8998",
+    "E_L2": "060d93361d23de3dc0bb0aa4ebf3427e"
+  },
   "should": {
     "form.range.node.label": 4,
     "form.required.node.provenance": 1,

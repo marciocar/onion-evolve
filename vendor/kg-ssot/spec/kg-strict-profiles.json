@@ -1,0 +1,20 @@
+{
+  "$schema": "./strict-profiles.schema.json",
+  "format": "kg-ssot.strict-profiles/1",
+  "policy": "A published profile never changes: its codes are frozen. A new rule enters only in a new profile (strict-2, strict-3, ...), released in a minor version as an opt-in addition. Turning a profile on is the adopter's choice; a warning that a profile does not list is never a nonconformity.",
+  "profiles": {
+    "strict-1": {
+      "frozen": true,
+      "since_contract": "v4.27",
+      "schema": "spec/kg-contract-v4.strict-1.schema.json",
+      "touched_codes": [
+        "form.deprecated.node.provenance.method",
+        "yaml.unquoted-date",
+        "integrity.bare-decision",
+        "integrity.untraced-decision",
+        "integrity.superseded-without-successor"
+      ],
+      "description": "The first strict profile. kg_gate.py --touched BASE --profile strict-1 fails a node touched since the common ancestor of BASE and HEAD that carries one of these SHOULD codes; untouched nodes keep their debt."
+    }
+  }
+}

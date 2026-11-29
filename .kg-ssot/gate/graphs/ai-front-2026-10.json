@@ -2,5 +2,11 @@
   "graph": "docs/evolution/dissect/ai-front-2026-10/ai-front-2026-10.kg.yaml",
   "id": "ai-front-2026-10",
   "must": [],
+  "nodes": {
+    "D_AI_FRONT_PILOTO3_1026": "c39d29cb94e29958ccdb31303e4357fc",
+    "E_CURADORIA_AI_FRONT_1026": "cf47e94e40eaa469adf9b87f6b0f07d3",
+    "E_REMEDIDA_AI_FRONT_1027": "f2981793b55b7c96349c426907ee1ab2",
+    "Q_AI_FRONT_PILOTO3_RESULTADO": "96807e417604a8385df921e2ae2c9bf2"
+  },
   "should": {}
 }

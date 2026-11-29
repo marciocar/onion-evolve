@@ -1,0 +1,15 @@
+{
+  "graph": "docs/evolution/research/guard-agent-color-2026-11/agent-color-2026-11.kg.yaml",
+  "id": "agent-color-2026-11",
+  "must": [],
+  "nodes": {
+    "C_TETO_COR_SO_DE_TOPO_E_DIRETORIO": "de273de2ad4d14e1c1422e9fdd61a3ac",
+    "C_TETO_PALETA_DATADA": "4b3a2394a174545fe3a673bb128b400f",
+    "D_GUARDA_NOVA_E_NAO_EXTENSAO_DA_102": "edfd41e50567195cc27d709469a1e452",
+    "D_MAPA_CATEGORIA_COR_GIT_DEPLOYMENT_ORANGE": "6f0125179771fc41674b297fd4c726f6",
+    "E_BANCADA_AGENT_COLOR": "58dc60d800e82ec3d9bf580703dbbcd4",
+    "E_CORES_FORA_DA_CATEGORIA_1122": "b5fc977129bf4a46c842ce4381b8870d",
+    "E_PALETA_DOC_E_BINARIO_2_1_330": "77fc70d0113e87401c8048f0ddc3228e"
+  },
+  "should": {}
+}

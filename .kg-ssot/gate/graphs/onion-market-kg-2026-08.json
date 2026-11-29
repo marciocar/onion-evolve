@@ -1,9 +1,52 @@
 {
   "graph": "docs/evolution/research/onion-market-kg-2026-08/onion-market-kg-2026-08.kg.yaml",
   "id": "onion-market-kg-2026-08",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 2
+  },
   "must": [],
+  "nodes": {
+    "A_RESEARCH_MARKET": "1aa536c78ca964828e27a0025b523ec7",
+    "C_MD_AUDITAVEL_DECLARADO_SEM_ARQUIVO": "4b0cad6b63709a55fc08a10aabc2480d",
+    "C_MD_LUDICIDADE_E_FUNCAO_SO_EM_UM_LUGAR": "0477c145d3184b04f5460608b6aa7837",
+    "C_dissent_corpus_e_cmdb": "9c2778e32366781a44d8c46bfddcc643",
+    "C_objecao_mattpocock_vence": "f825562d78748872be5a5447ecd50045",
+    "C_sub_hook_injeta": "85186fd05340bbe5ff2ec693fdd349fe",
+    "C_sub_residuo": "a4a428ca7a8a09f5b566c5ad30ffb487",
+    "C_sub_rules_paths": "78b4d517f2f9d9fb97b9db4cdf31bd6a",
+    "C_tese_texto_vs_script": "e02735efddd05cc918cb97000f270cf0",
+    "C_w2_dissent_paralisia_vestida_de_rigor": "ae9f1a67bc9e3f6b453693ea10c0fddf",
+    "C_w2_mecanizar_pode_ser_a_catedral": "b33da98900866e2a6a46a73e7e1db000",
+    "C_w2_moat_substancia_sim_palavra_nao": "189c52c482ea3f15360814b10d6fad75",
+    "C_w2_tese_mae_refutada_na_junta": "0f5c039a6686fb4b22fcfc43a1c2a019",
+    "D_MD_O_QUE_SERVE_E_O_QUE_NAO_SERVE": "464a03191bbc367397a6db9cea3a5e66",
+    "D_categoria_diferente_nao_concorrente": "580efc5e0e7766d00b2030cc97e1b652",
+    "D_consumivel_em_fatias": "447997faf95799c118f403299128af7d",
+    "D_extracted_inferred_transfere": "c038426ae3d97a5b94116fdb95a81231",
+    "D_ratificado_e_refinado": "8cbd0edd741cf2872ee395e622ad193f",
+    "D_w2_nao_derivar_nada_novo": "f8611e037a8c649513611da2d0189b46",
+    "E_MD_DETERMINISMO_VALE_SO_PARA_O_ESQUELETO": "ef93b43c984caa1489d8ef3708898347",
+    "E_MD_PICO_APRESENTADO_COMO_REGUA": "c69b297b2445a652ef4b542bdaffccc5",
+    "E_MD_TRACAO_MEDIDA_NAO_DECLARADA": "1b48b2c2b722d6e63f4a022e4dca1e79",
+    "E_busca_por_nome_acha_incumbente": "3a71ddccabb2f0d7eca66ceffc96d19d",
+    "E_categoria_kg_codebase": "2c004b4608768524c6931a0687039db3",
+    "E_cerimonia_medida": "ac6215891dce7253e7133a19f289cf4d",
+    "E_cmdb_e_o_mesmo_sintoma": "a6a29d5179aa9aa2617e05a68b7c92f5",
+    "E_descoberta_precisa_n_passadas": "35ed0c5b20fe7a30050f7ecb7354df3b",
+    "E_kg_e_arquivo_nao_motor": "2dfbac24e7f09ef3cdd17e553284e9b6",
+    "E_leitura_errada_consolidados": "d351850c2558605b747711d65f8c4b39",
+    "E_placar_relitigio": "26f0e73150118c256f9c80a03be3b314",
+    "E_plataforma_desqualifica": "dad71e8a4680b20dbefb23f153c9c929",
+    "E_unico_disparo_foi_social": "ce676a0b37f362fb56740288bc2c7e69",
+    "E_w2_placar_cinco_de_cinco": "e9fe852d1ac9bbc1a1599e1401b8260f",
+    "E_w2_plataforma_confirmada_por_junho": "0bb3c3d53b6d78e4da8efe73ee0cc233",
+    "E_w2_porta_contra_experimento_n6": "0bf185865e29408e857a9f882658751b",
+    "E_w2_rules_existe_agora": "63caa94e36e2c99bc00c504413622f1c",
+    "Q_coevolucao": "690a0e71e5d93eff04eb0c35a572f709"
+  },
   "should": {
     "form.range.node.label": 35,
+    "integrity.web-evidence-without-valid-from": 2,
     "yaml.unquoted-date": 1
   }
 }

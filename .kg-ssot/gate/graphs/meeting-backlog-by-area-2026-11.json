@@ -1,0 +1,11 @@
+{
+  "graph": "docs/onion/graph/meeting-backlog-by-area-2026-11.kg.yaml",
+  "id": "meeting-backlog-by-area-2026-11",
+  "must": [],
+  "nodes": {
+    "D_MB_AREA_BACKLOG_RECONCILE_1122": "2802cdfdeb416c6aca7a541163749832",
+    "E_MB_FIELD_TEST_AND_PROPOSAL_1122": "9a58fa4a272e0e1a75b204110d0914bd",
+    "Q_MB_OPEN_GAPS_1122": "4bf8f312028797f18ff5938503d0e74d"
+  },
+  "should": {}
+}

@@ -2,5 +2,17 @@
   "graph": "docs/evolution/research/task-progress-story-points-2026-10/task-progress-story-points-2026-10.kg.yaml",
   "id": "task-progress-story-points-2026-10",
   "must": [],
+  "nodes": {
+    "C_TETO_STATUS_BINARIO_POR_SUBTASK": "00d6fb920dfd61e4ab88708fb5a2c08a",
+    "D_LEITURA_DE_PONTOS_E_CAPACIDADE_PROPRIA": "8f436f821aa22c8796c380300ab2ea0a",
+    "D_MIXED_CAI_NA_CONTAGEM": "8993d8a3f15c95d5c38dc6149e752bf7",
+    "D_PROGRESS_E_DERIVACAO_COM_HELPER": "3c3a33defdb934b29f6915d15a59f84d",
+    "E_DEFEITO_PERCENTUAL_SEM_METODO": "3a21bd137e92d54feb7e9d1ae594c237",
+    "E_ELENXO_REPROVOU_E_FOI_CURADO": "ac7686f1e8db10a944c298a1637d17c5",
+    "E_PERCENTUAL_PONDERADO_E_DECLARADO": "3e83703775f4d0af4b4ed76d47e37885",
+    "E_PROGRESS_MUTANTES_MORDEM": "9289d8ecbcef871aa72dd48a00d93c7a",
+    "E_REVERIFY_1027_PROGRESS_HELPER_30_DE_30": "2e3624943be4949bc268e7c5f65024ba",
+    "Q_ADAPTER_LER_STORY_POINTS": "7bfda7532156339e3d303caf7601f2cd"
+  },
   "should": {}
 }

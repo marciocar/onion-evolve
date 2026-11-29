@@ -234,6 +234,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the gate reads the commit that wrote an old baseline (contract-carried debt)
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -369,6 +371,18 @@ trust root there; if the data directory (`.local/share`) is read-only too, point
 A new SHOULD warning raises the debt by design. The contract's ramps (SHOULD today, MUST later) arrive this way, as a
 measured commitment.
 
+From contract v4.28 on, the baseline records the contract version and a hash per node. With such a baseline, a
+SHOULD code that a later contract starts to emit, on a node that did not change (its content and the edges that
+touch it), is contract-carried debt: the gate reports it on its own line, it is not a worsening, and `--update`
+records it without `--accept-regression`; it may only fall. A changed or new node is charged as before. The update
+to v4.28 meets a baseline written before: in the `.kg-ssot/gate/` folder, with the git history (`fetch-depth: 0` in
+CI), the gate reads the graphs from the commit that last wrote the baseline and the contract version from the kit's
+table of published identities (`spec/kg-contract-identities.json`), so the v4.28 warnings on nodes unchanged since
+that commit need no `--accept-regression`, with the vendored kit or the package. Only these cases go with
+`--accept-regression "<reason>"` once, as before, and the gate says why: the single file `--baseline X.json`, a
+shallow clone, a baseline changed since its commit or in no commit, and an identity outside the table. Either way, the `--update` of
+that PR writes the new baseline.
+
 From `contract-v4.0.x` to `contract-v4.1.x`, no verdict changes: four SHOULD warnings come in (a stamp without a
 target, testimony in PROD, verification before the fact, and a decision without an origin; the table is in
 [`spec/conformance/README.md`](spec/conformance/README.md)). If the SHOULD debt goes up (by design, when the corpus has
@@ -446,6 +460,21 @@ MUST without SHOULD debt are recorded by `python3 -I -B vendor/kg-ssot/tools/kg_
 the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
+
+From `kg-ssot-v4.56.1` to `kg-ssot-v4.57.0`, contracts v4.27 and v4.28 come in, SHOULD only: no graph that passed
+fails, and no MUST verdict changes (one exception in the gate: a touched node that already used an `x_valid_from_status`
+key of its own next to `valid_from` now fails `--touched`). v4.27 brings the conditional synonym of `x_term` (`scope.level: condition` with
+`scope.when`); v4.28 brings `x_valid_from_status` (`unknown` or `none`) and four warnings, among them
+`integrity.web-evidence-without-valid-from` for a web evidence of impact 4 or more without `valid_from` (manual,
+chapter 4). The gate gains the opt-in strict profile `strict-1` (`--touched BASE --profile strict-1`) and
+`--profile-report`, and contract-carried debt (above): with the `.kg-ssot/gate/` folder and the git history
+(`fetch-depth: 0` in CI), the new v4.28 warnings on nodes unchanged since the commit that wrote the baseline need no
+`--accept-regression`, with the vendored kit or the package; run `python3 -I -B vendor/kg-ssot/tools/kg_gate.py
+--update` to record the new identity and the per-node hashes. In the four cases that still ask for it (the single
+file `--baseline X.json`, a shallow clone, a baseline changed since its commit or in no commit, and an identity
+outside the table), fix the graphs or record the debt once, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update
+--accept-regression "contract v4.28: web evidence without valid_from, debt that already existed"`. The vendor
+brings `spec/kg-contract-identities.json` and the strict profile files.
 
 From `kg-ssot-v4.54.0` to `kg-ssot-v4.55.0`, contract v4.25 comes in, SHOULD only: no graph that passed fails, and no MUST
 verdict changes. The new canonical profile is `x_ritual`, the agent ritual, on a `rule` or `policy` node, with its

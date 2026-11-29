@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/07-conformance-and-readers.md sha256:6e5887ce411602a6 -->
+<!-- translation-of: docs/manual/07-conformance-and-readers.md sha256:58bc55a864807e13 -->
 # 7. Conformidade e leitores
 
 [English](../07-conformance-and-readers.md) | **Português (Brasil)**
@@ -61,6 +61,11 @@ entendeu. A referência completa é [`spec/conformance/README.pt-BR.md`](../../.
 
 O leitor de referência, [`tools/kg_validate.py`](../../../tools/kg_validate.py), é o molde. Os comentários dele
 explicam cada regra, para você o ler ao lado da suíte.
+
+Um leitor que percorre um corpus, e não só o arquivo que recebe, lista os dois sufixos: `*.kg.yaml` e `*.kg.json`.
+Um leitor que lista só `*.kg.yaml` fica cego para os grafos no perfil JSON e não diz nada sobre eles, o mesmo ponto
+cego que o gate tinha antes da 4.56.1. O gate mede os dois, e o `kg_validate.py --corpus DIR` confere as
+`external_edges` contra os dois sob `DIR`.
 
 ### Três armadilhas que a suíte pega
 

@@ -2,5 +2,11 @@
   "graph": "docs/onion/graph/lgpd-package-core-seal-2026-11.kg.yaml",
   "id": "lgpd-package-core-seal-2026-11",
   "must": [],
+  "nodes": {
+    "D_SEAL_LGPD_MINIMUM_PACKAGE_1116": "b193d29a161cd7513578349b64bfa9d8",
+    "E_LGPD_INCIDENT_DEADLINE_UNVERIFIED_1116": "cc9f336f026fd5171562bc354b56688a",
+    "E_LGPD_LAW_READ_BY_CORE_1116": "cc3a3f2616eb0e1a42106c6bc2a2b64c",
+    "Q_PURPOSE_IN_GRAPH_CONTRACT_1117": "0b9b18b46c17ab094bd69b56719c7f2a"
+  },
   "should": {}
 }

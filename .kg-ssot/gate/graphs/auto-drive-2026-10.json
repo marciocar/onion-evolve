@@ -2,5 +2,16 @@
   "graph": "docs/evolution/research/auto-drive-2026-10/auto-drive-2026-10.kg.yaml",
   "id": "auto-drive-2026-10",
   "must": [],
+  "nodes": {
+    "D_AUTO_DRIVE_DEGRAU_AUTOMATE": "4a3010cb6ff5e30e21eaa9bdb5e035fe",
+    "E_DOGFOOD_POR_COMANDO_REAL": "d498778f1acdcb5ab290a6a0890d8201",
+    "E_FORJA_AUTOMATE_COM_AS_OBJECOES": "245eb84c47382f2e733c46d3908a22d8",
+    "E_LEVA_CONDUZIDA_ATE_O_MERGE_POR_ORDEM": "6bbbad87f21c114fb549d85080778d63",
+    "E_OPINIAO_CARIMBO_PELO_QUE_FOI_LIDO": "8f45c4cc76db8aca4ae9fcf1fe1c530f",
+    "E_OPINIAO_EXPANSAO_AINDA_NAO_CONFIAVEL": "0500f5d484d8fba1021aeddee9f86237",
+    "E_OPINIAO_RISCOS_QUE_FALTAVAM": "268f6a871be8e7c1fcb548f47bf04c9c",
+    "Q_GUARDA_API_DIRETA_DE_PROVEDOR": "bfb332ab4341040102e0e61f5017ab9b",
+    "Q_SEGUNDA_OPINIAO_KG_SSOT": "ce58947fd4fbce9f1bc42721409bb4b8"
+  },
   "should": {}
 }

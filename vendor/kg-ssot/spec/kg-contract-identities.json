@@ -1,0 +1,259 @@
+{
+  "schema": "kg-ssot.contract-identities/1",
+  "identities": [
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "5d3fec7b48f5ad2af1ce80d8193c50032cdbc7aa14827ce04e4c165de10082e5",
+      "contract_version": "4.2",
+      "tags": [
+        "kg-ssot-v4.3.1",
+        "kg-ssot-v4.3.2",
+        "kg-ssot-v4.3.3",
+        "kg-ssot-v4.3.4",
+        "kg-ssot-v4.3.5",
+        "kg-ssot-v4.4.0",
+        "kg-ssot-v4.5.0",
+        "kg-ssot-v4.6.0",
+        "kg-ssot-v4.7.0",
+        "kg-ssot-v4.7.1"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "f7fbce270bf8c9bf737f138dcedf32137c77f922dc3f0c2a650417f9f9a3533c",
+      "contract_version": "4.2",
+      "tags": [
+        "kg-ssot-v4.7.2"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "4b26d6967feadbaaa1fe24b943adf409d017a9a126296a179899a1e2d6aae84c",
+      "contract_version": "4.2",
+      "tags": [
+        "kg-ssot-v4.7.3",
+        "kg-ssot-v4.7.4",
+        "kg-ssot-v4.8.0",
+        "kg-ssot-v4.8.1",
+        "kg-ssot-v4.8.2",
+        "kg-ssot-v4.9.0",
+        "kg-ssot-v4.9.1",
+        "kg-ssot-v4.10.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "de9e1d3f348f0236d15757e70f6e64f3c0c82586996c6f5fef43d28bc09c2d3c",
+      "contract_version": "4.4",
+      "tags": [
+        "kg-ssot-v4.11.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "bd3c534c028ed5a0c5bace1f8fabf75391db5ffa6f4117f6fac7573ac7f7e6e0",
+      "contract_version": "4.5",
+      "tags": [
+        "kg-ssot-v4.12.0",
+        "kg-ssot-v4.13.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "62909ed940b6fa5f482470d7bca1e63be485bf54c3003cb9e3ad036f756e621e",
+      "contract_version": "4.6",
+      "tags": [
+        "kg-ssot-v4.13.1"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "89ffb64b9f4b815f412aafba338d3674756227864e9d1ec503cf307da85e4ab4",
+      "contract_version": "4.7",
+      "tags": [
+        "kg-ssot-v4.14.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "f4e5253a8bf8bab8f7540037538926c1c093c9fde1dc9db389571b97934e0f58",
+      "contract_version": "4.8",
+      "tags": [
+        "kg-ssot-v4.15.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "745565d30449c036a0c86319e5eb3d57feb7f7cad840cb4f446e7dae6b6ba7c4",
+      "contract_version": "4.9",
+      "tags": [
+        "kg-ssot-v4.15.1",
+        "kg-ssot-v4.16.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "5f1c60dd90294dc00d05623cac355545b3b3df2475103b8e0a7bae81549f3f22",
+      "contract_version": "4.10",
+      "tags": [
+        "kg-ssot-v4.16.1",
+        "kg-ssot-v4.17.0",
+        "kg-ssot-v4.17.1",
+        "kg-ssot-v4.17.2",
+        "kg-ssot-v4.18.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "66547e100997eb5a2e54c0c2f141809d4595bc69ef18ecb89d39e2264e0dc6cd",
+      "contract_version": "4.11",
+      "tags": [
+        "kg-ssot-v4.19.0",
+        "kg-ssot-v4.19.1",
+        "kg-ssot-v4.20.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "2b66689ecf66f54eaf0c68357bf0a8bfc4d484bf1de35de3f4663a96cae4d0c4",
+      "contract_version": "4.12",
+      "tags": [
+        "kg-ssot-v4.21.0",
+        "kg-ssot-v4.21.1"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "d524a68f7d866118d05c4fa32c97a8c6b1a7819f1415bc98c175e29a0cc3bd60",
+      "contract_version": "4.13",
+      "tags": [
+        "kg-ssot-v4.22.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "f4e01f24c03c3bc4da446816d0e6b03dce965602e77693d4156f4acc896a011f",
+      "contract_version": "4.14",
+      "tags": [
+        "kg-ssot-v4.23.0",
+        "kg-ssot-v4.24.0",
+        "kg-ssot-v4.25.0",
+        "kg-ssot-v4.25.1",
+        "kg-ssot-v4.26.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "de323c8474b4dff0b85dabc990c4dc23e0eef5a298bc98bc2bc325fb1e8a38e3",
+      "contract_version": "4.15",
+      "tags": [
+        "kg-ssot-v4.27.0",
+        "kg-ssot-v4.28.0",
+        "kg-ssot-v4.29.0",
+        "kg-ssot-v4.29.1",
+        "kg-ssot-v4.30.0",
+        "kg-ssot-v4.31.0",
+        "kg-ssot-v4.31.1"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "af2a899587a7fbb7fed692f5f02b9e4b063e29932798b1ef117ed39d09d233d8",
+      "contract_version": "4.16",
+      "tags": [
+        "kg-ssot-v4.32.0",
+        "kg-ssot-v4.33.0",
+        "kg-ssot-v4.34.0",
+        "kg-ssot-v4.35.0",
+        "kg-ssot-v4.36.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "5d791c7cc46c73a6f09c7d0844fac867cca3a5f3c7de5f9ce4815325ccef16df",
+      "contract_version": "4.17",
+      "tags": [
+        "kg-ssot-v4.37.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "0d0ef07222d892c45fbc10e197f0fdf69361473063a0b53d80637a393c430444",
+      "contract_version": "4.18",
+      "tags": [
+        "kg-ssot-v4.38.0",
+        "kg-ssot-v4.39.0",
+        "kg-ssot-v4.39.1",
+        "kg-ssot-v4.40.0",
+        "kg-ssot-v4.40.1",
+        "kg-ssot-v4.40.2",
+        "kg-ssot-v4.41.0",
+        "kg-ssot-v4.42.0",
+        "kg-ssot-v4.43.0",
+        "kg-ssot-v4.44.0",
+        "kg-ssot-v4.45.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "d1204e445df4840f780b3c518e544199e3482b64dd321e1cb7f86e80e232dbaf",
+      "contract_version": "4.19",
+      "tags": [
+        "kg-ssot-v4.46.0",
+        "kg-ssot-v4.47.0",
+        "kg-ssot-v4.48.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "fdd806f337f9cfd7cc51a621a006c9e4a5541b5bc53526c4ffbeeaafb3069411",
+      "contract_version": "4.21",
+      "tags": [
+        "kg-ssot-v4.49.0",
+        "kg-ssot-v4.50.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "198504d6eb090d91d4e9e1a1e9ce3b97ee69c87c0d72e7c28ccec195a1d93f36",
+      "contract_version": "4.22",
+      "tags": [
+        "kg-ssot-v4.51.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "4dd22c062b51b75dc4ce8dabe4b875cf6c9df1e353dee0e4f03ea496a345a9a1",
+      "contract_version": "4.23",
+      "tags": [
+        "kg-ssot-v4.52.0",
+        "kg-ssot-v4.53.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "ece957fb1576651e7274e239e8e0550688920d329135eedeb2e2ccb344fa9685",
+      "contract_version": "4.24",
+      "tags": [
+        "kg-ssot-v4.54.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "b78a2b21f6dc5a1491bb45cb72cd6955a7ba832f7ef246e25c82157f8e74b968",
+      "contract_version": "4.25",
+      "tags": [
+        "kg-ssot-v4.55.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "302df7e7e6d6d828cd665b2f69fb63d7e3203f784132c9ef1e1a3cb231849693",
+      "contract_version": "4.26",
+      "tags": [
+        "kg-ssot-v4.56.0",
+        "kg-ssot-v4.56.1"
+      ]
+    }
+  ]
+}

@@ -1,8 +1,33 @@
 {
   "graph": "docs/evolution/research/plugin-directory-landscape-2026-09/plugin-directory-landscape-2026-09.kg.yaml",
   "id": "plugin-directory-landscape-2026-09",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 3
+  },
   "must": [],
+  "nodes": {
+    "E_CMD_NU_NAO_RESOLVE": "64e603b72d4f041ed5a15d3cc5479d19",
+    "E_CURADORIA_DUAS_CAMADAS": "90f6761762a639c0530f6da1fc62e8b1",
+    "E_DIRETORIO_OFICIAL_AUTO_ADICIONADO": "bec7b6a998d1b1161094b3b44154c1d5",
+    "E_GRANULARIDADE_VERTICAL_COESA": "22df88f04b8647091c273418ef7839c3",
+    "E_LACUNAS_PLUGIN_DIRECTORY_0904": "8e5b25f94c419c46806af6f741e4dfe6",
+    "E_MARKETPLACE_COMUNITARIO_PIN_POR_SHA": "9ff48f8ef6e74a54c03101a740f1632d",
+    "E_MCP_SERVER_REGISTRAVEL_POR_PLUGIN": "130b180618b09041b89b339fef56c9a9",
+    "E_MERCADO_PLUGIN_DIRECTORY_0904": "9ed9303f2aac79c646c03a6eeefa875a",
+    "E_MIRROR_READONLY_NIGHTLY": "ca27c4dae1f8743c78964bf5740923f5",
+    "E_NAMESPACE_SEMPRE_QUALIFICADO": "60b5d0ce3c94385951c05297b9768739",
+    "E_ONION_MEDIDO_LOCAL_0904": "1a2ec0a2bf98aaeb675ed4cf091fbbac",
+    "E_POLITICA_DESCRICAO_PRECISA": "5fc8224edba83b5de93daf3e6dbc18f2",
+    "E_POLITICA_TRES_EXEMPLOS_E_SUPORTE": "86e29ca19af73757cb2905fd66fa9337",
+    "E_REPO_PUBLICO_OBRIGATORIO": "32d31aae29235a66b12fcd9113351547",
+    "E_REVERIFY_1027_PLUGINS_NASCEM_NA_PUBLICACAO": "ef64887f2236efd66eb8d75714036a68",
+    "E_SESSIONSTART_HOOKS_EMBARCADOS": "2789981abb4fa88aead9cc3a50dede87",
+    "E_TOP_INSTALL_FRONTEND_DESIGN": "c1d1a4964e0854a5a34ff54c34f75313",
+    "E_TOP_INSTALL_SUPERPOWERS": "0bd556599be29c5ea3a1734f4c5e879d",
+    "Q_PLUGIN_DIRECTORY_LANDSCAPE_2026_09": "64d6fae2e4546893ef1a60abca65bea2"
+  },
   "should": {
-    "form.range.node.label": 7
+    "form.range.node.label": 7,
+    "integrity.web-evidence-without-valid-from": 3
   }
 }

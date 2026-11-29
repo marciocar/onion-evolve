@@ -1,10 +1,29 @@
 {
   "graph": "docs/evolution/research/vaultwarden-logto-2026-08/vaultwarden-logto-2026-08.kg.yaml",
   "id": "vaultwarden-logto-2026-08",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 3
+  },
   "must": [],
+  "nodes": {
+    "C_SSO_NAO_REDUZ_SEGREDO": "ef5e9e27a9fca1c128e3382ab50fa439",
+    "D_VIAVEL_COM_EXPECTATIVA_CALIBRADA": "043065f80fb9aa666da3f5b4b6f66545",
+    "E_CONSOLE_DO_LOGTO_FECHADO_SAC100_2026_10": "0e17634684cd0779d717ea44e6ecf02c",
+    "E_ES384_CAIU_NA_MEDICAO": "e80e5c0cb6551200e99b865c5ade549a",
+    "E_ES384_ERA_O_BLOQUEADOR_CANDIDATO": "6b9bb0b0d34eccb0e4c8aa78924d6be3",
+    "E_PRIMEIRO_CASO_DOCUMENTADO": "89d2eec8d5ea52c1f9013d7986445513",
+    "E_SEM_EQUIVALENTE_A_KEY_CONNECTOR": "5b45201e26dd25549e7f728a9bc5f79c",
+    "E_SSO_MADURO_MAS_JOVEM": "3a64263c50f3dc9bb99085edc71e7b9c",
+    "E_SSO_VALIDADO_PONTA_A_PONTA": "4a89f45bb1af76191df8bce4d3951278",
+    "E_TERRENO_E_COPIAVEL": "a5fb23b89cc469247c357fb782347007",
+    "I_CONSOLE_DO_LOGTO_ESTA_PUBLICO": "c655fc7024b840406a8eb65fb68f1904",
+    "I_PROVISION_FICOU_PARA_TRAS_NO_RENAME": "b16cbcc2f82039ae77f8735efb14979b",
+    "Q_QUATRO_PENDENCIAS_DO_TERRENO": "621f295fbfcfcef5643747359011a074"
+  },
   "should": {
     "form.range.node.label": 9,
     "form.required.node.provenance": 1,
+    "integrity.web-evidence-without-valid-from": 3,
     "yaml.unquoted-date": 1
   }
 }

@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:ac6f8cf9f21184a8 -->
+<!-- translation-of: docs/manual/05-tools.md sha256:d3e8f2a2dc711b6c -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -251,7 +251,7 @@ As últimas linhas:
 
 ```text
 —
-latest: 787/787 (reprova)
+latest: 831/831 (reprova)
 optional: 10/24 (só reporta)
 ```
 
@@ -933,7 +933,7 @@ produto não depende dele, e ele não depende de nenhum cliente específico.
 | `kg_list` | Lista os grafos do armazém |
 | `kg_history` | As operações de um grafo, da mais nova para a mais antiga |
 | `kg_query` | A consulta e a projeção do `kg_query.py` sobre o armazém: filtros, a fila dos abertos, a vizinhança e `fields`, paginada por cursor; desde a 4.43.0, também `due`, `as_of`, `has`, `missing` e `chain` |
-| `kg_terms` | Desde a 4.19.0: resolve um termo de domínio pelo nome preferido ou por um sinônimo (o perfil `x_term`), com a fonte, a versão e a data de conferência de cada sinônimo e o termo que substitui um termo substituído; sem `text`, lista os termos |
+| `kg_terms` | Desde a 4.19.0: resolve um termo de domínio pelo nome preferido ou por um sinônimo (o perfil `x_term`), com a fonte, a versão e a data de conferência de cada sinônimo e o termo que substitui um termo substituído; desde o contrato v4.27, `when` (`{campo: valor}`) é o contexto em que um sinônimo condicional casa; sem `text`, lista os termos |
 | `kg_schema_help` | O contrato vigente, para um modelo: os schemas MUST e SHOULD inteiros, um exemplo mínimo que passa, as regras de integridade e a correção dos códigos mais comuns |
 
 Desde a 4.17.2, cada ferramenta anuncia no `tools/list` as anotações do MCP: as de leitura (`kg_validate`, `kg_get`,
@@ -1797,6 +1797,7 @@ resolve um texto ou um código para o termo, exporta e confere contra eles os c�
 python3 -I -B vendor/kg-ssot/tools/kg_vocab.py terms --root . --as-of 2027-05-01      # termos, sinônimos, o que vence
 python3 -I -B vendor/kg-ssot/tools/kg_vocab.py lookup "codigo de barras" --root .     # o termo por trás de um texto
 python3 -I -B vendor/kg-ssot/tools/kg_vocab.py lookup "cod barras" --case "edital 12" --root .
+python3 -I -B vendor/kg-ssot/tools/kg_vocab.py lookup "desp." --when tipo_doc=despacho --when issuer=conselho --root .
 python3 -I -B vendor/kg-ssot/tools/kg_vocab.py export --to skos --root . > vocab.ttl
 python3 -I -B vendor/kg-ssot/tools/kg_vocab.py export --to ossie --root . > vocab.ossie.json
 python3 -I -B vendor/kg-ssot/tools/kg_vocab.py lookup rodada:O1 --root .              # um código, qualificado pelo esquema
@@ -1804,7 +1805,10 @@ python3 -I -B vendor/kg-ssot/tools/kg_vocab.py lint --root . --baseline .kg-ssot
 ```
 
 - **O `lookup` compara sem maiúscula, acento nem espaço repetido.** Casa o termo preferido ou um sinônimo. O sinônimo
-  com escopo de caso só casa com `--case` igual ao caso dele. O sinônimo aposentado ainda casa, marcado como
+  com escopo de caso só casa com `--case` igual ao caso dele. O sinônimo condicional (contrato v4.27) só casa quando
+  todas as condições do `when` dele valem no contexto dado por `--when campo=valor` (repetível, um valor por campo,
+  comparado exato); sem o contexto, ou com um `when` que não se lê, não casa, e a saída JSON traz o contexto em
+  `when`. O sinônimo aposentado ainda casa, marcado como
   aposentado, e o termo substituído vem com os termos que o substituem. rc 1 quando nada casa.
 - **O `terms` mostra quando cada sinônimo vence** (`verified_at` mais `reverify_every`, na data do `--as-of`, hoje por
   padrão). O sinônimo aposentado nunca vence.
@@ -1813,13 +1817,15 @@ python3 -I -B vendor/kg-ssot/tools/kg_vocab.py lint --root . --baseline .kg-ssot
   SKOS simples enxergá-los. Cada rótulo vira um `skosxl:Label` com a forma literal e a proveniência (`dc:source`,
   `kg:locator`, `kg:sourceVersion`, `kg:verifiedAt`, `kg:reverifyEvery`). O sinônimo de caso é ligado por `kg:caseLabel`, com
   `kg:scope` e `kg:case`, e não por `skosxl:altLabel`, que implicaria um `skos:altLabel` válido para o conceito
-  inteiro. Um escopo que não se lê conta como um caso que nunca casa. O aposentado sai como `isothes:status "retired"` e uma
+  inteiro. O sinônimo condicional vai, pelo mesmo motivo, por `kg:conditionLabel`, com `kg:scope "condition"` e um
+  `kg:when [ kg:field ... ; kg:equals ... ]` por condição. Um escopo que não se lê conta como um caso que nunca casa. O aposentado sai como `isothes:status "retired"` e uma
   `skos:historyNote`. O sinônimo que repete um literal já dito no conceito vai por `kg:repeatedLabel`, e o conceito nunca
   tem o mesmo rótulo duas vezes. O termo substituído ganha `dct:isReplacedBy`. O IRI do conceito é `<base><meta.id>#<id>`, o mesmo
   que o `kg_prov_export.py` dá ao nó (`--base`, `urn:kg-ssot:graph:` por padrão); sem `meta.id`, o caminho relativo
   dado, ou o nome do arquivo, nunca um caminho absoluto.
 - **O `export --to ossie`** grava um item por termo vivo para o [Apache Ossie](https://github.com/open-semantic-interchange/OSI):
-  `name` (o termo preferido), `description`, `ai_context.synonyms` (os sinônimos atuais de domínio) e uma entrada de
+  `name` (o termo preferido), `description`, `ai_context.synonyms` (os sinônimos atuais de domínio; o de caso e o
+  condicional ficam de fora, porque o sinônimo do Ossie não tem contexto) e uma entrada de
   `custom_extensions` do `KG_SSOT` com a proveniência de cada sinônimo, porque o Ossie não tem campo para ela. Você
   junta cada item à entidade do seu modelo semântico (dataset, field ou metric) pelo nome.
 - **O esquema e o código (4.23, contrato v4.14).** O `terms` dá a cada termo o `scheme` efetivo (o `x_term.scheme`

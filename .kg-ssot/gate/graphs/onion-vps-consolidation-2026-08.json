@@ -2,6 +2,12 @@
   "graph": "docs/onion/graph/onion-vps-consolidation-2026-08.kg.yaml",
   "id": "onion-vps-consolidation-2026-08",
   "must": [],
+  "nodes": {
+    "CL_net_exposure_incident": "35374d09f36618104ae806afe52a431e",
+    "D_catalog_doctrine_promoted": "ee831a6dcbb259902ad9d88fe3159ec9",
+    "D_containment_docker_user": "347328043184c288572c0a0cc977911d",
+    "D_naming_onion_vps": "70e5b8c2b7570221113efdf94674599b"
+  },
   "should": {
     "form.range.node.label": 4,
     "yaml.unquoted-date": 1

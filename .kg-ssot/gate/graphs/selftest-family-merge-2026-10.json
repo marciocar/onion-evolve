@@ -2,5 +2,14 @@
   "graph": "docs/evolution/research/selftest-family-merge-2026-10/selftest-family-merge-2026-10.kg.yaml",
   "id": "selftest-family-merge-2026-10",
   "must": [],
+  "nodes": {
+    "D_DRIVER_DE_MERGE_DAS_FAMILIAS": "1fec2077de1a3b22bae412f95d55cb31",
+    "E_FAMILIAS_NA_MESMA_ANCORA_2026_10_15": "81b5cf6930159593680f3c7e3223a252",
+    "E_PATCH_ID_MUDA_PELO_CONTEXTO": "228141df7579e07e8fe84b70e17fd1b5",
+    "E_REPLAY_HISTORICO_COM_O_DRIVER": "871a801b4eb967386e3dcec35bc62d76",
+    "E_UNION_APAGA_EDICAO_DA_MESMA_LINHA": "7b8d925de71a15f946c9c522cc840879",
+    "Q_FAMILIA_POR_ARQUIVO": "7c1cd2d9fb5f0e2db304a16860fcb455",
+    "Q_REREVISAO_SO_PELO_CONTEXTO": "30505353630f9a97544bda68bbb528a1"
+  },
   "should": {}
 }

@@ -2,5 +2,17 @@
   "graph": "docs/evolution/research/guard-agent-frontmatter-keys-2026-10/agent-frontmatter-keys-2026-10.kg.yaml",
   "id": "agent-frontmatter-keys-2026-10",
   "must": [],
+  "nodes": {
+    "C_TETO_COMANDOS_SKILLS_E_PLUGINS": "4237c98a9619f254cb067c9f14b53198",
+    "C_TETO_DOC_OFICIAL_ENVELHECE": "6201728a3443d1eac0ba407a98c5aca7",
+    "C_TETO_SO_CHAVE_DE_TOPO": "b1cc44f3cd4a1bdef27cb5d25d9d6d37",
+    "D_SUBSTRATO_CHECK_DE_LINT_COM_SSOT_TSV": "1f60abee7a7a0bea2405c2aae3c5bc8d",
+    "E_CENSO_SEM_GUARDA_DA_CLASSE": "e94a95cdd997ecdc74accc550b1a095b",
+    "E_DEFEITO_CHAVE_DESCONHECIDA_PASSA_CALADA": "51a5898ed71234ddebed1aaf8abbb45f",
+    "E_ELENXO_REPROVOU_E_FOI_CURADO": "033325a1e336e21a95e1e36cafa25c0d",
+    "E_MUTANTES_MORDEM": "76ea09c8206b354080ce8856a66a83f7",
+    "E_SONDA_BATE_COM_A_ALLOWLIST": "36af5fd1cb34a5bb6b69b56f59ef3b76",
+    "E_TABELA_OFICIAL_LIDA": "a1664cea4c5d4595e14aefe43c92dbf1"
+  },
   "should": {}
 }

@@ -1,0 +1,17 @@
+{
+  "graph": "docs/onion/graph/onion-attach-2026-11.kg.yaml",
+  "id": "onion-attach-2026-11",
+  "must": [],
+  "nodes": {
+    "D_DELEGATED_AGENT_ALWAYS_NAMED_1125": "2beb75192169c56baab3b86b11e335b6",
+    "D_NATIVE_BG_SHORT_TASKS_ONLY_1125": "aba26275616f655209545e36a569a0f0",
+    "D_ONION_ATTACH_ONE_ENTRY_1125": "10a9f4b4ddfa6d3db6be7bb9bd74a737",
+    "D_TMUX_SINGLE_SERVER_DEFAULT_1125": "a6e41c2eca0e99cfc3a0d2de0bf140db",
+    "E_OAT_COPY_PASTE_OSC52_1125": "9ea23c049f34810cbcd56f0fd997f7b6",
+    "E_OAT_LIMITS_DECLARED_1125": "7a2c5eafa5a80582a9d6f9a896d8cff6",
+    "E_OAT_RESUME_REFUSED_FOR_MULTI_OWNER_1125": "c348ef78dc056339d7c2d58447110804",
+    "E_OAT_TMUX_CONF_VERSIONED_1125": "a3435dd7e2f2891635c7f8ec9aaac9e8",
+    "E_OAT_TWO_TMUX_KINDS_AND_NATIVE_BG_1125": "975ae847ccadfc9834f9742b2ff05092"
+  },
+  "should": {}
+}

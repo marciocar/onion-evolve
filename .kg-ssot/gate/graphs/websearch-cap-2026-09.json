@@ -2,6 +2,16 @@
   "graph": "docs/evolution/research/websearch-cap-2026-09/websearch-cap-2026-09.kg.yaml",
   "id": "websearch-cap-2026-09",
   "must": [],
+  "nodes": {
+    "E_BINARIO_2_1_258_MAX_CONCURRENT_SUBAGENTS_20": "97d635c7a7353b92545538bbf41d9512",
+    "E_BINARIO_2_1_258_TETO_200_E_CONTADOR_DE_SESSAO": "35fa9323f154c419d986a53a5c9f3924",
+    "E_CAP_DEFAULT_200_PER_SESSION": "ab62855a954b8daff34a4125bacb834d",
+    "E_CAP_EXHAUSTED_MODEL_CONTINUES": "60bbfa5678b6edf7c66e150247bf01bb",
+    "E_LACUNAS_DECLARADAS_WEBSEARCH_CAP_0902": "84d07052f5fe55424c139f6c43aa5cc4",
+    "E_MERCADO_SEM_SINAL_WEBSEARCH_CAP": "e47c2d05bd0eb8de15242bcd80b7f4a4",
+    "E_WEBFETCH_AUSENTE_NA_FONTE": "89b3f1a5da9e46eb5fe9bfdec98c2a57",
+    "Q_WEBSEARCH_CAP_2_1_258": "1c5b626a60a234d0d124058f90bd7fa7"
+  },
   "should": {
     "form.range.node.label": 6
   }

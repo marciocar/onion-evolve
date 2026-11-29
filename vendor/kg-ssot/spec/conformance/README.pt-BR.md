@@ -1,4 +1,4 @@
-<!-- translation-of: spec/conformance/README.md sha256:27374e00e559a01c -->
+<!-- translation-of: spec/conformance/README.md sha256:41c8466513f55054 -->
 # Suíte de conformidade do `.kg.yaml` e do `.kg.json`
 
 [English](README.md) | **Português (Brasil)**
@@ -44,6 +44,7 @@ real, e não texto embutido no JSON, para que qualquer CLI receba o caminho e o 
 | `valid` | Caso. `true` exige `codes: []`. `false` exige pelo menos um código. |
 | `codes` | Caso. Violações de **MUST**: reprovam o arquivo. |
 | `warnings` | Caso. Violações de **SHOULD**: só alertam, e o arquivo continua válido. Opcional; ausente, vale `[]`. |
+| `profiles` | Caso, opcional. Para cada perfil estrito opcional de `spec/kg-strict-profiles.json` (`strict-1`, ...), se o arquivo conforma a ele: `true` ou `false`. Veja abaixo. |
 
 O `manifest.schema.json` (JSON Schema 2020-12) valida todo manifesto. A suíte se valida com a mesma tecnologia do
 contrato, como a JSON-Schema-Test-Suite faz no CI dela. Em `metaschema-tests/` ficam os manifestos que o metaschema
@@ -67,7 +68,7 @@ Cada código é um slug estável por camada, e o metaschema confere a forma.
 |---|---|---|
 | parse | `parse.<motivo>` | `parse.yaml-error`, `parse.duplicate-key`, `parse.empty-document`, `parse.not-single-document`, `parse.root-not-mapping` |
 | form | `form.<tipo>.<escopo>.<campo>` | `form.required.node.label`, `form.enum.node.node_type`, `form.range.node.impact`, `form.pattern.edge.to`, `form.type.node.item` |
-| integrity | `integrity.<regra>` | `integrity.duplicate-id`, `integrity.dangling-from`, `integrity.dangling-to`, `integrity.dangling-trigger`, `integrity.orphan-node` (MUST); `integrity.testimony-in-prod`, `integrity.verified-before-fact`, `integrity.untraced-decision`, `integrity.refutes-unreconciled` os cinco códigos `integrity.criterion-*` e `integrity.measured-*` do v4.12 e o `integrity.term-notation-duplicate` do v4.14 (SHOULD) |
+| integrity | `integrity.<regra>` | `integrity.duplicate-id`, `integrity.dangling-from`, `integrity.dangling-to`, `integrity.dangling-trigger`, `integrity.orphan-node` (MUST); `integrity.testimony-in-prod`, `integrity.verified-before-fact`, `integrity.untraced-decision`, `integrity.refutes-unreconciled` os cinco códigos `integrity.criterion-*` e `integrity.measured-*` do v4.12 e o `integrity.term-notation-duplicate` do v4.14 (SHOULD), `integrity.term-condition-field-duplicate` do v4.27 (SHOULD), `integrity.web-evidence-without-valid-from`, `integrity.valid-from-status-conflict` e `integrity.valid-from-status-none-on-evidence` do v4.28 (SHOULD) |
 | yaml | `yaml.<regra>` | `yaml.forbidden-key-on` (MUST), `yaml.unquoted-date` (SHOULD) |
 | semantic | `semantic.<regra>` | `semantic.contradiction` (MUST); `semantic.supersedes-unreconciled`, `semantic.answered-question-open`, `semantic.decision-done-dev`, `semantic.stale-missing`, `semantic.stale-old`, `semantic.review-overdue`, `semantic.testimony-unmarked` e os `semantic.domain-*` da camada domain (SHOULD), só em `optional/` |
 
@@ -102,6 +103,9 @@ O que o v4 mudou de severidade, e o que entrou:
 | `form.misplaced.node.x_ritual` (o ritual do agente num nó que não é `rule` nem `policy`, v4.25) | — | SHOULD |
 | `form.type`, `form.range`, `form.required`, `form.pattern` ou `form.unknown-key` em `meta.x_processing_purpose` ou nas chaves dele (a finalidade do tratamento fora da forma, v4.26) | — | SHOULD |
 | `form.misplaced.node.x_processing_purpose` (a finalidade do tratamento no nó, v4.26) | — | SHOULD |
+| `form.enum`, `form.required`, `form.type`, `form.range`, `form.pattern` ou `form.unknown-key` em `node.x_term.labels.scope.level` ou `node.x_term.labels.scope.when` e nas chaves dele (o escopo condicional de um sinônimo fora da forma, v4.27) | — | SHOULD |
+| `form.misplaced.node.x_term.labels.scope.when` (um `when` com `level` que não é `condition`, v4.27) | — | SHOULD |
+| `form.enum.node.x_valid_from_status` (um valor que não é `unknown` nem `none`, v4.28) | — | SHOULD |
 | `form.pattern.node.provenance.method` (fora da forma `'<classe>: <detalhe>'`, com a classe em `measurement`, `reading`, `judges`, `derived` ou `testimony` ou, desde o v4.16, nos alias em português `medição`, `leitura`, `juízes`, `derivado`, `testemunho`, que alertam como `form.deprecated.node.provenance.method` desde o v4.21) | — | SHOULD (MUST no v5) |
 | `form.unknown-key.node.provenance.<chave>` (chave desconhecida dentro de `provenance`) | SHOULD | SHOULD |
 
@@ -273,6 +277,12 @@ O v4.25 põe no SHOULD o ritual do agente (`latest/form/ritual/`), julgado só q
 
 O v4.26 põe no SHOULD a finalidade do tratamento (`latest/form/purpose/`), julgada só quando presente e só pela forma: no `meta`, `x_processing_purpose`, uma lista não vazia de ponteiros para um vocabulário com versão fixada, nunca um catálogo dentro do contrato. Cada item é um mapa com `ref` (obrigatório: um IRI absoluto `https://`, para um vocabulário externo como o DPV do grupo comunitário de privacidade do W3C, ou a forma `<caminho>.kg.yaml#<id>` do `externalRef`, para um nó `x_term` do vocabulário do próprio adotante no mesmo repo), `scheme` (obrigatório: o slug do vocabulário, na forma do `x_term.scheme`), `release` (o IRI `https://` do release datado do vocabulário, obrigatório quando o `ref` é IRI, porque é ele que fixa a versão) e `label` (texto não vazio, opcional; nunca dado pessoal nem nome de cliente, porque vai para o git). Outra chave sem `x_` dentro do item alerta como `form.unknown-key`. Fora da forma alerta como `form.type.meta.x_processing_purpose` (não é lista), `form.range.meta.x_processing_purpose` (a lista vazia), `form.type.meta.x_processing_purpose.item` (o item que não é mapa), `form.required.meta.x_processing_purpose.<chave>` e `form.pattern` ou `form.type` em `meta.x_processing_purpose.<chave>`. A forma do IRI é simples (`https://` seguido de texto sem espaço, na classe de espaço do v4.23) e não valida o IRI. Do `ref` local só a forma é julgada: se o arquivo e o nó existem, e se o nó tem `x_term`, não é deste perfil. No nó, `x_processing_purpose` alerta como `form.misplaced.node.x_processing_purpose`; na aresta, é chave `x_` livre. Nada que passava reprova.
 
+**Perfis estritos.** Um perfil estrito é um conjunto opcional de códigos SHOULD que quem o liga trata como erro (`kg_gate.py --touched BASE --profile strict-1`, só nos nós tocados). Os grupos `latest/form/strict-1/`, `latest/yaml/strict-1/` e `latest/integrity/strict-1/` trazem o campo `profiles`: um arquivo conforma ao perfil quando os códigos que o leitor emite (`codes` e `warnings`) não têm nenhum dos códigos do perfil e o esquema do perfil (`spec/kg-contract-v4.strict-1.schema.json`, no `strict-1`) o aceita. Aviso não é não conformidade: todo caso desses grupos é `valid: true`, e o veredito do perfil nunca muda o `valid`. A suíte julga o arquivo inteiro, e o gate cobra só nós: a data sem aspas só no `meta` faz o arquivo não conformar (`fail-unquoted-date-in-meta`), enquanto o `kg_gate.py --touched --profile` e o `--profile-report` não a cobram. Perfil publicado é congelado; regra nova só num perfil novo.
+
+O v4.27 põe no SHOULD o sinônimo condicional do perfil `x_term` (`latest/form/profiles/`): `scope.level: condition` com `scope.when`, uma lista não vazia de condições `{field, equals}` que têm de valer todas (E; o OU são dois sinônimos com o mesmo literal). `field` segue a forma das chaves do contrato (`[A-Za-z_][A-Za-z0-9_-]*`), e `equals` é texto não vazio, comparado exato (um número sem aspas alerta como `form.type`). O órgão emissor é uma condição de nome convencionado, `issuer`, e não uma chave própria. Fora da forma alerta como `form.enum.node.x_term.labels.scope.level`, `form.required.node.x_term.labels.scope.when` (um `condition` sem a lista), `form.type` ou `form.range` em `node.x_term.labels.scope.when`, `form.type.node.x_term.labels.scope.when.item`, `form.required`, `form.pattern`, `form.type` ou `form.range` em `node.x_term.labels.scope.when.<chave>` e `form.unknown-key` numa chave sem `x_` dentro de uma condição. Um `when` com `level` que não é `condition` alerta como `form.misplaced.node.x_term.labels.scope.when`. O mesmo `field` duas vezes num `when` alerta como `integrity.term-condition-field-duplicate` (`latest/integrity/term/`), em qualquer nó e em qualquer `level`, uma vez por repetição, porque o `uniqueItems` compara a condição inteira. Nada que passava reprova.
+
+O v4.28 traz a data do fato declarada como ausente, no SHOULD (`latest/form/profiles/` e `latest/integrity/date/`): no nó, `x_valid_from_status`, com `unknown` (o fato tem data, que ninguém sabe) ou `none` (o fato não tem data: regra, definição, política), julgado só quando presente; outro valor alerta como `form.enum.node.x_valid_from_status`. Vêm com ele três avisos do leitor: `integrity.web-evidence-without-valid-from` (uma `evidence` com `impact` 4 ou mais e `provenance.locality: web`, sem `valid_from` e sem `x_valid_from_status` em `unknown` ou `none`: o aviso que a marca cala no nó), `integrity.valid-from-status-conflict` (o status junto com `valid_from`) e `integrity.valid-from-status-none-on-evidence` (`none` numa `evidence`). Nada que passava reprova.
+
 O mesmo código pode ser MUST num caso e SHOULD em outro, porque a severidade é do caso, não do código.
 
 ## Pastas
@@ -294,7 +304,7 @@ estiverem seladas, isto é, mergeadas no grafo do produto, **e** o schema de `sp
 (por exemplo, `trigger` em `integrity-trigger`). O PR da promoção esvazia `pending_on` e cita o nó selado. Nada
 antecipa decisão aberta.
 
-**O placar de hoje.** O leitor de referência passa em 100% de `latest/`: 787 casos contra o contrato v4, 32 deles
+**O placar de hoje.** O leitor de referência passa em 100% de `latest/`: 831 casos contra o contrato v4, 32 deles
 `.kg.json`. Os grupos do rascunho do v4 saíram de `proposals/` para `latest/form/` (`provenance-required`,
 `placeholder-source`, `unknown-key`, `method-vocabulary`, `should-remains`), e os casos herdados do v3 cujo veredito o
 v4 muda viraram casos `bad-*`. Todo caso usa `method` válido na classe canônica em inglês (`measurement: caso de conformidade`, desde o v4.21), para que os avisos de

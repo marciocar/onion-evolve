@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:kg-ssot:spec:conformance:manifest.schema.json",
   "title": "manifest.json de um grupo da suíte de conformidade do .kg.yaml e do .kg.json",
-  "description": "Cada grupo da suíte é uma pasta com um manifest.json e um .kg.yaml (ou .kg.json, lido pelo perfil JSON) real por caso. O manifesto diz o veredito esperado de cada caso: valid, os códigos MUST (codes, reprovam) e os códigos SHOULD (warnings, só alertam). A regra de pending_on por pasta (vazio em latest/, não vazio em proposals/) é do runner, porque o metaschema não vê a pasta.",
+  "description": "Cada grupo da suíte é uma pasta com um manifest.json e um .kg.yaml (ou .kg.json, lido pelo perfil JSON) real por caso. O manifesto diz o veredito esperado de cada caso: valid, os códigos MUST (codes, reprovam) e os códigos SHOULD (warnings, só alertam). A regra de pending_on por pasta (vazio em latest/, não vazio em proposals/) é do runner, porque o metaschema não vê a pasta. O campo profiles do caso diz, para um perfil estrito opcional, se o arquivo conforma a ele.",
   "type": "object",
   "required": ["description", "layer", "pending_on", "cases"],
   "additionalProperties": false,
@@ -43,6 +43,12 @@
         "corpus": {
           "description": "Caso de corpus (v4.3): o diretório, relativo ao manifesto, que faz de raiz do repo para conferir a ponta externa das external_edges. O leitor sem corpus reporta n/a.",
           "type": "string", "minLength": 1
+        },
+        "profiles": {
+          "description": "Caso de perfil estrito (os perfis de spec/kg-strict-profiles.json): para cada perfil, se o arquivo conforma a ele. Conforma quando os códigos que o leitor emite (codes e warnings) não têm nenhum dos códigos do perfil e o esquema do perfil aceita o arquivo. Aviso não é não conformidade: o veredito do perfil não muda valid.",
+          "type": "object", "minProperties": 1,
+          "propertyNames": { "pattern": "^strict-[1-9][0-9]*$" },
+          "additionalProperties": { "type": "boolean" }
         }
       },
       "if": { "properties": { "valid": { "const": true } } },

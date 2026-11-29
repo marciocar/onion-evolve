@@ -2,6 +2,23 @@
   "graph": "docs/evolution/research/guard-hooks-python-isolated-2026-11/hooks-python-isolated-2026-11.kg.yaml",
   "id": "guard-hooks-python-isolated-2026-11",
   "must": [],
+  "nodes": {
+    "C_API_DIRETA_SEM_PYTHON_CALA": "c5cec479520d59baf4abee5d01a60372",
+    "C_TETO_DE_CHAVES_FECHA_LEGITIMO": "1e49fdc2dd1382c014f2ca3c5f3eecb7",
+    "C_TETO_EXECUTAVEL_NAO_FIXADO": "2aa2faaa4c1b250de7ce75462eb10f30",
+    "C_TETO_FORMA_DO_SEGREDO": "e27605fbf864202c7bcb47c2836447ba",
+    "C_TETO_GATE_DO_GIT": "70067c36796c6e9bd13fec313c737f9c",
+    "C_TETO_LEXICO": "b120a146f7d525bdb3e82fac257c8552",
+    "C_VIAJA_PARA_PORTAS_E_ADOTANTES": "53342c1e8ff7f0b0dc466f71618caad7",
+    "D_FALHA_DE_ANALISE_FECHA_PELA_FORMA": "31d671343dfd5d58e39c71e97c644b99",
+    "D_GUARDA_POR_ALVO_DERIVADO": "e59ce7ce385558f23d8b6009f7e130ad",
+    "E_CENSO_ANTES_E_DEPOIS": "2d930641c668d3b2f322a753b5a76e8a",
+    "E_DEFEITO_MODULO_SOMBRA": "c56e8cbac5adba6daf7c1ec745ec9d93",
+    "E_MODO_ISOLADO_MEDIDO": "c12b97ab9e983b6ec139903a5e8cdf7b",
+    "E_O_QUE_I_QUEBRA": "915ba2cd51ad2c4a53ca6a802501de68",
+    "E_PASSADA_REPROVOU_A_1A_CURA": "d8075be6ed3fd28a20985628cc950e5c",
+    "Q_HOOKS_RODAM_PYTHON_ISOLADO": "d20401d611c9cadb96b2dfb42c63bf4b"
+  },
   "should": {
     "form.required.node.provenance": 2
   }

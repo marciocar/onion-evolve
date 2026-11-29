@@ -2,5 +2,18 @@
   "graph": "docs/evolution/research/guard-task-manager-capabilities-2026-10/task-manager-capabilities-2026-10.kg.yaml",
   "id": "task-manager-capabilities-2026-10",
   "must": [],
+  "nodes": {
+    "C_TETO_DERIVADO_E_MINI": "0c67194d241a8c70d71300b90ca78acc",
+    "C_TETO_FONTE_EXISTE_NAO_SUSTENTA": "a1890db459bba9ee428d55dba92007ea",
+    "C_TETO_METODO_CITADO_EM_PROSA": "eb4e698f8b3942dde3bf719c85a2d3a6",
+    "C_TETO_SUPERFICIE_DE_CAMPO_E_PRESENCA": "e0208e85b6c2d8d7da072ed77197d59f",
+    "D_FORMATO_TSV_IRMAO_DO_ADAPTER": "5ec34915fbb8bcc01943fadaca0295a8",
+    "D_SUBSTRATO_CHECK_DE_LINT_QUE_VIAJA": "a4c9deef1920ca3a819fb6646655fc78",
+    "E_CENSO_SEM_GUARDA_DA_CLASSE": "5b9e23e8da9af5c33293fc3b8af9d2dd",
+    "E_DEFEITO_BULK_DECLARADO_SEM_ADAPTER": "770917b6382e5f081ec47fe4bf033893",
+    "E_DEFEITO_MAPA_SEM_FONTE_NA_INTERFACE": "2522efbc2959a7c4b7889ef9aa8b5e46",
+    "E_DOGFOOD_E_MUTANTES": "244cb8087a022d3f088595a2ef87160a",
+    "E_ELENXO_REPROVOU_E_FOI_CURADO": "c66d4d3bad8aea0f4315f55e81f613e2"
+  },
   "should": {}
 }

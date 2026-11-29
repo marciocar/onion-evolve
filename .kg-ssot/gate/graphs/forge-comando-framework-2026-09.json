@@ -2,6 +2,16 @@
   "graph": "docs/onion/graph/forge-comando-framework-2026-09.kg.yaml",
   "id": "forge-comando-framework-2026-09",
   "must": [],
+  "nodes": {
+    "C_CONVENCAO_NO_DESTINO_MORRE": "bbaa2a0a3da5e7212bcc4b8f65316037",
+    "C_DESTINO_SEM_DONO": "f186c6047de5e4b2ce06849841ec93f9",
+    "C_FACE_QUE_VIAJA_TEM_MOTOR_CORTADO": "64ded20f81696c37acaee8bb399d2bb8",
+    "D_FORGE_FACE_QUE_VIAJA_ABERTA": "ebc9e9c90c30f1c79d65ec2ddbe20c23",
+    "D_FORGE_META_COMANDO": "e73784211f03252cbf3a424689304ea5",
+    "E_SETE_PECAS_SAO_UMA_INSTANCIA": "240e4fb768c1f03783c53161e2c2f43f",
+    "O_N1_NAO_E_PADRAO": "29a32bc044282d09ace04bf08e8f6195",
+    "Q_DESTINO_DIFERENCIAL_OU_LACUNA": "c671ed0e19b03559a3e2c6de65d46f5a"
+  },
   "should": {
     "form.range.node.label": 6
   }

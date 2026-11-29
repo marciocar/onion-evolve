@@ -1,0 +1,79 @@
+{
+  "description": "A data do fato (v4.28): avisos SHOULD integrity.web-evidence-without-valid-from (evidence com impact 4 ou mais e provenance.locality web, sem valid_from e sem x_valid_from_status em unknown ou none), integrity.valid-from-status-conflict (x_valid_from_status em unknown ou none junto com valid_from) e integrity.valid-from-status-none-on-evidence (none numa evidence). O x_valid_from_status declarado cala o primeiro aviso no nó; o valor fora do enum alerta pelo schema (form.enum.node.x_valid_from_status) e não cala nada.",
+  "layer": "integrity",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "valid-web-evidence-with-valid-from.kg.yaml",
+      "description": "evidência web de impacto 4 com a data do fato",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-web-evidence-status-unknown.kg.yaml",
+      "description": "evidência web de impacto 4 sem data, com x_valid_from_status: unknown, que cala o aviso",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-web-evidence-impact-3.kg.yaml",
+      "description": "evidência web de impacto 3 sem data: abaixo do limiar",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-repo-evidence-without-valid-from.kg.yaml",
+      "description": "evidência de impacto 4 sem data, com locality repo: não é web",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-rule-status-none.kg.yaml",
+      "description": "regra com x_valid_from_status: none: não tem data do fato",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-web-evidence-without-valid-from.kg.yaml",
+      "description": "evidência web de impacto 4 sem valid_from e sem x_valid_from_status",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.web-evidence-without-valid-from"
+      ]
+    },
+    {
+      "file": "warn-valid-from-status-conflict.kg.yaml",
+      "description": "x_valid_from_status: unknown junto com valid_from",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.valid-from-status-conflict"
+      ]
+    },
+    {
+      "file": "warn-valid-from-status-none-on-evidence.kg.yaml",
+      "description": "x_valid_from_status: none numa evidência que não é web",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.valid-from-status-none-on-evidence"
+      ]
+    },
+    {
+      "file": "warn-valid-from-status-unknown-is-not-a-status.kg.yaml",
+      "description": "x_valid_from_status fora do enum não cala o aviso da evidência web",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.enum.node.x_valid_from_status",
+        "integrity.web-evidence-without-valid-from"
+      ]
+    }
+  ]
+}

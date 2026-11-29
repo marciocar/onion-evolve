@@ -2,6 +2,22 @@
   "graph": "docs/evolution/research/telescope-doctrine-2026-07/telescope-doctrine.kg.yaml",
   "id": "telescope-doctrine-2026-07",
   "must": [],
+  "nodes": {
+    "C_ACT_VISLUMBRE": "72256cc258003b72188aa06b5206c771",
+    "C_FURO_C": "5e8e2de39f51ce3036ef024249215045",
+    "C_GATED": "e5be862a0b3a000fdf492ba3e729036b",
+    "C_INV9_FIXED": "d64311348408b9c5a8f1a55afe46955c",
+    "C_INV9_RAW": "d14f248781aff781a1e1a8d37d12a54f",
+    "C_NAME_TELESCOPE": "b67bfcd2411ebd119b79372619335192",
+    "C_PEEK_RAW": "f70150efcacfd472232a4c4836c19c0a",
+    "D_NAME_DECISION": "45d9e25afdebe8a729fc94d7ceaea9f4",
+    "D_VALIDATION_PATTERN": "8979a3af82ffbd46c6b4f7899e81edc7",
+    "E_FURO_A": "af0bd95d074b29cc11fd4ac48bff5f73",
+    "E_FURO_B": "2e3e17d49c0b137d7016a6cca86c9e7d",
+    "E_LENS_MARKET": "059fff7b4e4b3834b8cd9fb4fa51ca5f",
+    "E_LENS_RISK": "a1fce3299289e2d307106b87be7bd617",
+    "E_LENS_TRANSFORMER": "b74cd4e043fa159c38eb3a71d054e46a"
+  },
   "should": {
     "form.required.node.verified_against": 6,
     "integrity.bare-decision": 1,

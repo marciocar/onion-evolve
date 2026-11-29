@@ -1,0 +1,23 @@
+meta:
+  schema_version: "1"
+  id: valid-x-valid-from-status-none
+nodes:
+  - id: Q_A
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "A pergunta sintética A."
+  - id: C_A
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    label: "A afirmação sintética C_A."
+    x_valid_from_status: none
+edges:
+  - from: C_A
+    to: Q_A
+    edge_type: SUPPORTS

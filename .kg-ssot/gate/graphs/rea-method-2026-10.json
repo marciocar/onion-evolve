@@ -2,5 +2,11 @@
   "graph": "docs/evolution/dissect/rea-method-2026-10/rea-method-2026-10.kg.yaml",
   "id": "rea-method-2026-10",
   "must": [],
+  "nodes": {
+    "D_REA_METHOD_2610": "10d88725b5451a6e7706e11d41afb444",
+    "E_CORE_JA_SUPERA_REA_1016": "7d9b80eb551de5fe12edc99245623100",
+    "Q_REABRIR_AUTORIDADE_NO_PROBE": "c57c7d10ff48c0f5996cd391704d296c",
+    "Q_REABRIR_PARIDADE_POS_FORGE": "2b64da4eff2183dcc2bee0650f698701"
+  },
   "should": {}
 }

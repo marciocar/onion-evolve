@@ -2,6 +2,19 @@
   "graph": "docs/onion/graph/kg-diagnose-design-2026-07.kg.yaml",
   "id": "kg-diagnose-design-2026-07",
   "must": [],
+  "nodes": {
+    "A_kg_md": "0b8a5a2d77fbfca6429f069543d0e066",
+    "C_p6_wrapper_fino": "66336534c9d32f3a9d63daf5c8b60b17",
+    "C_soberania_engajamento": "27d70658b362bf833e0bd08a879a1931",
+    "D_diagnose_mode": "c56fa05cabba159abd36f1761b95fbc1",
+    "D_reusa_nao_duplica": "f675cbaec066e39bbdad83ebffc0aa43",
+    "E_CENSO0901_Q_automacao_pipeline": "e29f8d93023aa99263ef7a3f54bf566c",
+    "E_dogfood_de_campo": "7633c005a6b093fc7fc0ba3ebcf18319",
+    "E_lacuna_pipeline": "c2de2dbc0ef1ac401231a452f099f109",
+    "E_map_e_software_diagnose_e_negocio": "c56ad0d89252a5aceb1cf41aa0aeb840",
+    "E_radar_ja_diagnostica": "71499efc25b0469354a7885056ee02bb",
+    "Q_automacao_pipeline": "6afb0edaa6a05f2819ca5b579179d0e4"
+  },
   "should": {
     "form.range.node.label": 5,
     "yaml.unquoted-date": 1

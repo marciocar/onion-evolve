@@ -1,0 +1,41 @@
+{
+  "description": "Perfil estrito strict-1, a parte de forma: o arquivo conforma ao strict-1 quando não carrega nenhum código do perfil e o esquema kg-contract-v4.strict-1.schema.json o aceita. Aviso não é não conformidade: os três casos são válidos no contrato.",
+  "layer": "form",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "pass-canonical-method.kg.yaml",
+      "description": "o method com a classe canônica em inglês: conforma ao strict-1",
+      "valid": true,
+      "codes": [],
+      "warnings": [],
+      "profiles": {
+        "strict-1": true
+      }
+    },
+    {
+      "file": "fail-method-alias.kg.yaml",
+      "description": "o method com o apelido em português (medição): o aviso form.deprecated é do perfil, e o esquema strict-1 também o recusa",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.deprecated.node.provenance.method"
+      ],
+      "profiles": {
+        "strict-1": false
+      }
+    },
+    {
+      "file": "pass-other-warning.kg.yaml",
+      "description": "um aviso SHOULD que não é do perfil (o rótulo acima de 280 caracteres): o arquivo conforma ao strict-1 mesmo assim",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.range.node.label"
+      ],
+      "profiles": {
+        "strict-1": true
+      }
+    }
+  ]
+}

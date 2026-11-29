@@ -690,8 +690,10 @@ function containsValue(value, hit) {
 /** Os avisos de coerência, que cruzam campos ou arestas (coherence_located da referência), um por ocorrência:
  * integrity.testimony-in-prod, integrity.verified-before-fact, integrity.untraced-decision e
  * integrity.refutes-unreconciled; desde o v4.12, os do critério pré-registrado (criterionCodes); desde o v4.14, a
- * notation repetida no mesmo esquema (termCodes); desde o v4.19, integrity.bare-decision e
- * integrity.superseded-without-successor, com a aresta declarada neste grafo (local ou external_edges com from externo). */
+ * notation repetida no mesmo esquema (termCodes); desde o v4.27, o field repetido no scope.when (termConditionCodes);
+ * desde o v4.28, a data do fato (validFromCodes);
+ * desde o v4.19, integrity.bare-decision e integrity.superseded-without-successor, com a aresta declarada neste grafo
+ * (local ou external_edges com from externo). */
 export function coherenceCodes(doc, corpus = null) {
   const out = [];
   const edges = Array.isArray(doc.edges) ? doc.edges : [];
@@ -750,7 +752,31 @@ export function coherenceCodes(doc, corpus = null) {
     }
     if (status === 'superseded' && !supersededIn.has(nid)) out.push('integrity.superseded-without-successor');
   }
-  return out.concat(criterionCodes(doc), termCodes(doc));
+  return out.concat(criterionCodes(doc), termCodes(doc), termConditionCodes(doc), validFromCodes(doc));
+}
+
+/** A data do fato (v4.28), a valid_from_located da referência: integrity.web-evidence-without-valid-from (evidence com
+ * impact 4 ou mais e provenance.locality web, sem valid_from e sem x_valid_from_status em unknown ou none),
+ * integrity.valid-from-status-conflict (o status declarado junto com valid_from) e
+ * integrity.valid-from-status-none-on-evidence (none numa evidence). valid_from null conta como ausente; o impact que
+ * não é número não conta como 4 ou mais. */
+export function validFromCodes(doc) {
+  const out = [];
+  for (const n of located(doc, 'nodes')) {
+    const status = get(n, 'x_valid_from_status');
+    const declared = status === 'unknown' || status === 'none';
+    const vf = get(n, 'valid_from');
+    const hasDate = vf !== undefined && vf !== null;
+    const prov = isObj(get(n, 'provenance')) ? get(n, 'provenance') : {};
+    const impact = get(n, 'impact');
+    const high = typeof impact === 'number' && impact >= 4;
+    if (get(n, 'node_type') === 'evidence' && get(prov, 'locality') === 'web' && high && !hasDate && !declared) {
+      out.push('integrity.web-evidence-without-valid-from');
+    }
+    if (declared && hasDate) out.push('integrity.valid-from-status-conflict');
+    if (status === 'none' && get(n, 'node_type') === 'evidence') out.push('integrity.valid-from-status-none-on-evidence');
+  }
+  return out;
 }
 
 const TEXT_LOCATOR = new RegExp('^(line|char)=(?:([0-9]+)(?:,([0-9]*))?|,([0-9]+))'
@@ -842,6 +868,29 @@ export function termCodes(doc) {
     const key = JSON.stringify([typeof scheme === 'string' && scheme ? scheme : graph, notation]);
     if (seen.has(key)) out.push('integrity.term-notation-duplicate');
     seen.add(key);
+  }
+  return out;
+}
+
+/** integrity.term-condition-field-duplicate (v4.27), a term_condition_located da referência: o mesmo field duas vezes no
+ * scope.when de um sinônimo do x_term, em qualquer nó e em qualquer level; o aviso cai a cada repetição depois da
+ * primeira. Só conta o field em texto. */
+export function termConditionCodes(doc) {
+  const out = [];
+  for (const n of located(doc, 'nodes')) {
+    const term = get(n, 'x_term');
+    const labels = isObj(term) ? get(term, 'labels') : undefined;
+    for (const lab of Array.isArray(labels) ? labels : []) {
+      const scope = isObj(lab) ? get(lab, 'scope') : undefined;
+      const when = isObj(scope) ? get(scope, 'when') : undefined;
+      const seen = new Set();
+      for (const cond of Array.isArray(when) ? when : []) {
+        const field = isObj(cond) ? get(cond, 'field') : undefined;
+        if (typeof field !== 'string') continue;
+        if (seen.has(field)) out.push('integrity.term-condition-field-duplicate');
+        seen.add(field);
+      }
+    }
   }
   return out;
 }

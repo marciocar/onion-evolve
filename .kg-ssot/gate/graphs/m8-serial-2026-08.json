@@ -2,6 +2,17 @@
   "graph": "docs/evolution/research/m8-serial-2026-08/m8-serial-2026-08.kg.yaml",
   "id": "m8-serial-2026-08",
   "must": [],
+  "nodes": {
+    "A_M8_SERIAL_RUN": "2d10c632db95195a0d5bf7d5587de664",
+    "C_CONTRATO_M6_NAO_COBRE_SERIAL": "6584b9ed0fdfed3a8701f113a869aa23",
+    "C_DRIFT_44_PCT_NA_VPS": "e9d78ba7023f2aea456acedbba3d2907",
+    "C_GATILHO_M6_DISPAROU_VERDE": "b10148b0285949ad4c9dd9ce5d14aa15",
+    "C_SERIAL_ACUMULA_CONTEXTO": "eedea70e24ef90ad2e8232d7544bf677",
+    "C_TESTE_FORCADO_NAO_PROVA_O_GATILHO": "34e1927f2dbb10b129bce2575a01b5cd",
+    "E_CUSTO_ERRADO_POR_2X": "39a21f23830c57c2ff53a792ad11cd13",
+    "E_DELTA_ENTRE_ITEM2_E_ITEM3": "e20c526518bb0de790f06728528171a1",
+    "E_FALLBACK_SERIAL_RODA": "801f8cd4380c23d442920571bb454ec3"
+  },
   "should": {
     "form.range.node.label": 6
   }

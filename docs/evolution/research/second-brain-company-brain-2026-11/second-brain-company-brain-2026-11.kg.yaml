@@ -581,6 +581,7 @@ nodes:
     impact: 4
     confidence: 0.6
     verified_at: "2026-11-25"
+    valid_from: "1998-02-19"
     verified_against: "planalto.gov.br/ccivil_03/leis/l9609.htm, art. 4º caput e §2º ('Pertencerão, com exclusividade, ao empregado'), conferido verbatim por WebFetch do escritor em 2026-11-25"
     label: "Achado 6 é jurisdição errada para a casa: na Lei 9.609/98 art. 4º §2º, o programa criado sem relação com o contrato e sem recurso do empregador é do empregado; 'work product' do common law não vale aqui."
     narrative: "Objeção do Elenxo (afirmação de UM agente, sem votação; confidence ≤ 0,6). triage=bloqueia, critério E1_EVIDENCIA_CONTRARIA, superação achada: não. Alvo: achado 6 (E_F06_GOWLING_EMPLOYER_OWNS_WORK_PRODUCT). CENÁRIO do Elenxo: a fronteira adota 'o empregador é dono de tudo' e um adotante BR leva notas e skills do cérebro pessoal, feitas fora do contrato e sem recurso do empregador, ao company brain como ativo da empresa; erra contra o colaborador. LIMITE da objeção: a Lei 9.609 cobre programa de computador; notas/conhecimento caem na Lei 9.610 e invenção na Lei 9.279 art. 88, não lidas na rodada. 'Produto de trabalho' também não é conhecimento tácito/habilidade, o objeto do item (2)."

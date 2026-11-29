@@ -2,6 +2,17 @@
   "graph": "docs/onion/graph/kg-diagnose-automation-2026-07.kg.yaml",
   "id": "kg-diagnose-automation-2026-07",
   "must": [],
+  "nodes": {
+    "A_helper": "c802ee11fda507c1477bc6f74fcb7cdb",
+    "C_pausa_e_o_valor": "1b4a2e14bca20b9a32bcd7585c5309a3",
+    "C_precedente_interactive": "16f1d049b4083957207340373bae42a1",
+    "D_linha_vermelha": "326f283e34ba7418f3db6f97d1a78832",
+    "D_scaffold_e_doutrina": "2b618620c4c585ec0a707b74a2d4e81b",
+    "E_gap_scaffold": "b8a3f0fa0c01ab930b692fd01df9e2d2",
+    "E_reusa_state_pointer": "2d4bc792c0aacbfc0010df953797f73b",
+    "E_skeleton_vazio_reprova": "62772e089a348ef343a75680359ed842",
+    "Q_orquestrador_gated": "189866f3f046dc77fe0b05b0008606cf"
+  },
   "should": {
     "form.range.node.label": 1,
     "yaml.unquoted-date": 1

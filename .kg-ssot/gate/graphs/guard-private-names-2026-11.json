@@ -2,6 +2,15 @@
   "graph": "docs/evolution/research/guard-private-names-2026-11/private-names-2026-11.kg.yaml",
   "id": "guard-private-names-2026-11",
   "must": [],
+  "nodes": {
+    "C_TETO_O_QUE_A_GUARDA_NAO_VE": "5604b8c12a33296b43c1acc903549f91",
+    "C_TETO_SEM_MAQUINA_SO_A_LISTA": "c66e670295cf34f5b8adb0361e08bbad",
+    "D_DERIVA_DA_MAQUINA_E_JULGA_O_DIFF": "e56f4bfc726e2d08f6c23a7d3efa06c0",
+    "E_FALSO_POSITIVO_MEDIDO_NA_HISTORIA": "0433aadadbb67491fb97e6abd66f7784",
+    "E_MUTANTES_MORDEM": "ae7bb727a27718de7716443d3ba341e6",
+    "E_SELO_DE_1104_CITOU_O_REPO_DO_CLIENTE": "e91134ac3ff6f59cf9c64b879af3692f",
+    "Q_DIFF_SEM_NOME_PRIVADO": "fc226946c772ddddb0c12924569d74d5"
+  },
   "should": {
     "form.required.node.provenance": 1
   }

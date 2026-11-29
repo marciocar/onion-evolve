@@ -1,10 +1,27 @@
 {
   "graph": "docs/evolution/research/onion-d2-data-currency-2026-07/onion-d2-data-currency-2026-07.kg.yaml",
   "id": "onion-d2-data-currency-2026-07",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 1
+  },
   "must": [],
+  "nodes": {
+    "C_A_ELIMINADA": "f6efe444e887ebfb6a048024ef705105",
+    "C_CARD_FUNDE_DUAS": "f23668ee2156d17f57cd4c2da1e7f06f",
+    "C_P5_ESCOPO_N1": "c026772dbff4c2ba1e08f2c496747059",
+    "D_FALLBACK_D": "45aa70d249165fa6a2b5bd1b9e5521fb",
+    "D_RATIFY_DIRECAO_C": "d94a018a72803c1f647b9f9af2a5e3cd",
+    "E_EU_AI_ACT": "26560fb96b9debc63e0529b3acde71f5",
+    "E_FAILSAFE_RATIFIED": "6020f3cf6a20e324a04b643405d0a487",
+    "E_P5_FRONTEIRA_SAIDA": "bcb337699b51c44ae429bec2542d9d87",
+    "E_RFC4_SINGLE_SOURCE": "ec8a8a0f0b7873221bc535c8aadd400d",
+    "E_SSOT_PROTOTIPO": "2c2ebc26fc16c70cec21499bda803459",
+    "Q_ATIVACAO_GATILHO": "b1e67a52b1a7d83b332c611ee49569df"
+  },
   "should": {
     "form.required.node.verified_against": 2,
     "integrity.untraced-decision": 1,
+    "integrity.web-evidence-without-valid-from": 1,
     "yaml.unquoted-date": 1
   }
 }

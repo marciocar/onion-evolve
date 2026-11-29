@@ -2,6 +2,25 @@
   "graph": "docs/onion/graph/technical-context-core-2026-07.kg.yaml",
   "id": "technical-context-core-2026-07",
   "must": [],
+  "nodes": {
+    "F_ADR": "5ba99e4178c14c6c9500345f83bd4f0b",
+    "F_AIDEV": "a8f572ce048a8e7d84f3595be16b6a57",
+    "F_BIZLOGIC": "92f32c2a97e15e5c815e8b4ba4e3fd9e",
+    "F_CHALLENGES": "963dac86fa914e392a21ba01f691a01a",
+    "F_CHARTER": "b9bdf060b040ece5f43e622f4a84d15d",
+    "F_CODEBASE": "192321109324d0b75c550b0dcb6107f0",
+    "F_CONTRIB": "31caf6afc074e5bb4052052635ab7d26",
+    "F_INDEX": "0ac0ce1569dfe983727f61ba4b9a6d4b",
+    "L1_CORE": "6cf4aec90885a6d0a44b3bba103a635c",
+    "L2_AICTX": "e89c2d5f8ed7faa5a839223c320aa052",
+    "L3_DOMAIN": "d5ec5a4b408a1f4983125d14765bc85d",
+    "L4_WORKFLOW": "9208f3a83598152312681ebd627c7109",
+    "SUB_COEVO": "c02b1ac430dcc0b8eebc20ef0e3e79d7",
+    "SUB_KG": "2090dc621c0fc209007abdbbd6569be4",
+    "SUB_PHASED": "b39f4c0d11dde15fbe83ccf537150d63",
+    "SUB_SDAAL": "554b1ed3f1abd7d3a6968e7a4c9915e1",
+    "SUB_VALIDATION": "dd908ba0a8572a998fe7613a67a4d1c0"
+  },
   "should": {
     "form.range.node.label": 1,
     "yaml.unquoted-date": 1

@@ -1,6 +1,18 @@
 {
   "graph": "docs/evolution/research/machinery-enforcement-2026-10/machinery-enforcement-2026-10.kg.yaml",
   "id": "machinery-enforcement-2026-10",
+  "inherited": {
+    "integrity.web-evidence-without-valid-from": 1
+  },
   "must": [],
-  "should": {}
+  "nodes": {
+    "D_COBRAR_NA_SAIDA_E_NO_TRANSPORTE": "1ff6d2f2d9f89d91eacca9e6c84e2c87",
+    "E_RESIDUO_SEM_GERADOR_NASCE_FORA_DO_ESQUEMA": "89265b4bd680ed58302f8558e7fc8d22",
+    "E_VETO_EM_WRITE_REFUTADO_PELA_MEDICAO": "1ab07750bc074ac4099fe923653adbc0",
+    "Q_ADAPTER_DECLARA_PONTO_DE_COBRANCA": "af65e3a3e5cd731cc5a9c323f0d157c0",
+    "Q_VETOS_REFUTADOS_COM_GATILHO": "d2616ab612e02f512e74585e60f2abfe"
+  },
+  "should": {
+    "integrity.web-evidence-without-valid-from": 1
+  }
 }

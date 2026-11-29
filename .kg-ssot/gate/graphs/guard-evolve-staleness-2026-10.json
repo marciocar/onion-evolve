@@ -2,6 +2,16 @@
   "graph": "docs/evolution/research/guard-evolve-staleness-2026-10/evolve-staleness-2026-10.kg.yaml",
   "id": "guard-evolve-staleness-2026-10",
   "must": [],
+  "nodes": {
+    "C_RELOGIO_NAO_E_VEDADO_AO_EVOLVE_E_A_GUARDA_NAO_DECIDE_ISSO": "8f5e79d1eceba41c036fcc30db349f45",
+    "D_DUAS_PERNAS_DERIVADAS_EM_VEZ_DE_LAST_RUN_DIGITADO": "2336565a5276542dc8b22f67a000c52c",
+    "E_DOIS_CASOS_NASCERAM_DE_MUTANTE": "6a158243124230445a76fb9970d2121f",
+    "E_O_ELENXO_REPROVOU_O_GATILHO_E_A_TESE_CAIU": "2058724052355cc74c09f0023f1715a3",
+    "E_O_EVOLVE_ERA_O_UNICO_ORGAO_SEM_GATILHO": "090a8a05e0593d712f4e668b27e8a106",
+    "E_O_GATILHO_DISPAROU_NO_DIA_EM_QUE_NASCEU": "c884c25f19bd1bfaa4212fa5aa9c4eaf",
+    "E_TETO_DECLARADO_DO_GATILHO": "46f83b3ddbfd10d818caf4cc3668b823",
+    "Q_O_GATILHO_NASCE_ANTES_DO_COMANDO_RE_FORJADO": "7caf86ad2234dad32eddfb5c65467e70"
+  },
   "should": {
     "form.range.node.label": 8
   }

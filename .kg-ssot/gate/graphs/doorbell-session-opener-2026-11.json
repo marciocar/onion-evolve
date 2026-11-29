@@ -2,5 +2,11 @@
   "graph": "docs/onion/graph/doorbell-session-opener-2026-11.kg.yaml",
   "id": "doorbell-session-opener-2026-11",
   "must": [],
+  "nodes": {
+    "D_DSO_NOTICE_AND_OPENER_1109": "1e88190386e587463c2ee2b7bffd3385",
+    "E_DSO_CHANNEL_NEEDS_FLAG_1109": "48045dbf1908c44ecbc6b9289b1ddcec",
+    "E_DSO_LIMITS_DECLARED_1109": "d45c88ecdcd8ab3b20d76290d7eb4c6c",
+    "E_DSO_PENDING_COUNT_MEASURED_1109": "28ba60f8a881d18562703b8e02d385e4"
+  },
   "should": {}
 }

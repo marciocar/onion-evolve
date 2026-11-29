@@ -1,5 +1,5 @@
 {
-  "description": "A notation do vocabulário (v4.14): aviso SHOULD integrity.term-notation-duplicate quando dois nós vivos (status que não é superseded nem refuted) com x_term têm a mesma notation no mesmo esquema, só entre nós do mesmo grafo. O esquema é o x_term.scheme ou, sem ele, o próprio grafo, de nome meta.id (o esquema declarado igual ao meta.id é o mesmo); a notation se compara exata. É a convenção do SKOS (§6.5.3). O corpus inteiro, a citação esquema:código e o código na prosa são do kg_vocab.py lint, não do leitor.",
+  "description": "A notation do vocabulário (v4.14): aviso SHOULD integrity.term-notation-duplicate quando dois nós vivos (status que não é superseded nem refuted) com x_term têm a mesma notation no mesmo esquema, só entre nós do mesmo grafo. O esquema é o x_term.scheme ou, sem ele, o próprio grafo, de nome meta.id (o esquema declarado igual ao meta.id é o mesmo); a notation se compara exata. É a convenção do SKOS (§6.5.3). O corpus inteiro, a citação esquema:código e o código na prosa são do kg_vocab.py lint, não do leitor. Desde o v4.27, aviso SHOULD integrity.term-condition-field-duplicate quando o scope.when de um sinônimo do x_term cita o mesmo field mais de uma vez, com o mesmo valor ou não (o uniqueItems do JSON Schema compara a condição inteira); em qualquer nó e em qualquer level, uma vez por repetição.",
   "layer": "integrity",
   "pending_on": [],
   "cases": [
@@ -59,6 +59,31 @@
       "warnings": [
         "integrity.term-notation-duplicate"
       ]
+    },
+    {
+      "file": "warn-term-condition-field-duplicate.kg.yaml",
+      "description": "o mesmo field duas vezes no when, com valores diferentes: o sinônimo nunca resolve (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.term-condition-field-duplicate"
+      ]
+    },
+    {
+      "file": "warn-term-condition-field-duplicate-same-value.kg.yaml",
+      "description": "o mesmo field duas vezes no when com o mesmo valor: o uniqueItems pegaria só este, e o leitor o dá pelo field (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.term-condition-field-duplicate"
+      ]
+    },
+    {
+      "file": "valid-condition-fields-distinct.kg.yaml",
+      "description": "dois fields diferentes no when, e o mesmo field em dois sinônimos: nenhum aviso (v4.27)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
     }
   ]
 }

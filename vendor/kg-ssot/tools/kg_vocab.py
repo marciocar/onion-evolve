@@ -7,8 +7,9 @@ por SUPERSEDES. Quatro comandos:
 
   terms    lista os termos, com os sinônimos e o vencimento de cada um na data (--as-of, hoje por padrão);
   lookup   resolve um texto para o termo: casa o preferido ou um sinônimo, sem distinguir maiúscula, acento nem
-           espaço repetido. O sinônimo com escopo de caso só casa com --case igual; o aposentado casa e sai marcado,
-           e o termo aposentado sai com o termo que o substitui;
+           espaço repetido. O sinônimo com escopo de caso só casa com --case igual; o condicional (contrato v4.27)
+           só casa quando todas as condições do when valem no contexto de --when campo=valor; o aposentado casa e
+           sai marcado, e o termo aposentado sai com o termo que o substitui;
   lint     confere os códigos da prosa (label e narrative) contra o vocabulário: a notation repetida no corpus, o
            código sem termo e o código ambíguo entre esquemas (desde a 4.23, contrato v4.14), com --pattern, --external
            e a catraca --baseline/--update;
@@ -21,7 +22,7 @@ de fora; o SHOULD já avisa. Saída humana, ou JSON no formato kg-ssot.vocab/1 (
 
 Uso:
   kg_vocab.py terms  [--root DIR [--exclude GLOB]... [--no-default-excludes] | ARQ...] [--as-of AAAA-MM-DD] [--format human|json]
-  kg_vocab.py lookup TEXTO [--case CASO] [--root DIR | ARQ...] [--as-of AAAA-MM-DD] [--format human|json]
+  kg_vocab.py lookup TEXTO [--case CASO] [--when CAMPO=VALOR]... [--root DIR | ARQ...] [--as-of AAAA-MM-DD] [--format human|json]
   kg_vocab.py export --to skos|ossie [--base IRI] [--root DIR | ARQ...]
   kg_vocab.py lint   [--root DIR | ARQ...] [--pattern REGEX] [--external ESQUEMA=REGEX]... [--baseline ARQ [--update]]
                      [--format human|json]
@@ -64,18 +65,57 @@ def _date(v):
 fold = kg_query.fold  # a mesma forma de comparar do --text do kg_query
 SCHEME = re.compile(r"[a-z0-9][a-z0-9-]*")  # a forma do x_term.scheme no SHOULD (v4.14)
 LIVE_OUT = ("superseded", "refuted")
+FIELD = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")  # a forma do field de uma condição, a das chaves do contrato (v4.27)
 # o código opaco na prosa: uma a três maiúsculas e um a três dígitos (A7, O1, V3, S14, CC6b) ou r e dígitos (r1, r16).
 # Não cobre REGRA N, SAC-N nem ids de nó, que têm mecanismo próprio; o --pattern troca a regex.
 DEFAULT_CODE = r"(?<![\w-])(?:[A-Z]{1,3}[0-9]{1,3}[a-z]?|r[0-9]{1,3})(?![\w-])"
 LINT_BASELINE_VERSION = "kg-ssot.vocab-lint-baseline/1"
 
 
+def _conditions(v):
+    """As condições legíveis de um scope.when (v4.27): [{field, equals}], ou None quando a lista é ilegível (não é lista,
+    é vazia, ou alguma condição não é mapa, tem field fora da forma das chaves ou equals que não é texto não vazio).
+    Uma condição ilegível derruba a lista inteira: ler só as boas afrouxaria o E e casaria em contexto demais."""
+    if not isinstance(v, list) or not v:
+        return None
+    out = []
+    for c in v:
+        if not isinstance(c, dict):
+            return None
+        field, equals = c.get("field"), c.get("equals")
+        if not isinstance(field, str) or not FIELD.fullmatch(field) or not isinstance(equals, str) or not equals:
+            return None
+        out.append({"field": field, "equals": equals})
+    return out
+
+
 def _scope(v):
     """O escopo legível do sinônimo. Um scope presente e fora da forma (level desconhecido, texto solto, case sem o nome
     do caso) falha fechado: vira um escopo de caso sem caso, que nunca casa nem vai para o SKOS simples e o Ossie. O
-    escopo ilegível nunca vale para o domínio inteiro (achado do Elenxo da 4.19.0)."""
+    escopo ilegível nunca vale para o domínio inteiro (achado do Elenxo da 4.19.0).
+
+    Desde o v4.27, o level condition: o sinônimo só vale quando todas as condições do when valem no contexto pedido. Um
+    when em qualquer level (domain ou case, que o SHOULD acusa como form.misplaced) também faz o escopo condicional, para
+    o when esquecido sem trocar o level nunca valer no domínio inteiro. O condicional com when ilegível sai sem when e
+    nunca casa (falha fechado). O leitor anterior ao v4.27 lê condition como level desconhecido, o caso sem caso: também
+    nunca casa."""
     if v is None:
         return None
+    if isinstance(v, dict) and (v.get("level") == "condition" or "when" in v):
+        out = {"level": "condition"}
+        when = _conditions(v.get("when"))
+        if when:
+            out["when"] = when
+        if "case" in v:
+            # o case junto do when restringe também (o E com o caso): sem nome de caso legível, o escopo fica sem when e
+            # nunca casa. Descartar o case alargaria o sinônimo de um caso para todos (achado da revisão do v4.27)
+            if _text(v.get("case")):
+                out["case"] = v["case"]
+            else:
+                out.pop("when", None)
+        if _text(v.get("jurisdiction")):
+            out["jurisdiction"] = v["jurisdiction"]
+        return out
     if not isinstance(v, dict) or v.get("level") not in ("domain", "case"):
         return {"level": "case"}
     out = {"level": v["level"]}
@@ -139,9 +179,20 @@ def terms(corpus, as_of):
     return out
 
 
-def lookup(all_terms, text, case=None):
+def holds(scope, when):
+    """O escopo condicional vale no contexto when ({campo: valor})? Só quando o when do escopo é legível e cada condição
+    tem o campo no contexto com o valor igual, comparado exato (sem dobrar caixa nem acento: o valor é dado, não
+    literal). Sem contexto, sem when legível ou com uma condição só que falte, não vale (falha fechado)."""
+    conds = scope.get("when")
+    if not conds or not when:
+        return False
+    return all(when.get(c["field"]) == c["equals"] for c in conds)
+
+
+def lookup(all_terms, text, case=None, when=None):
     """Os termos que o texto resolve: [{term, via, literal, retired, scope}]. via é pref, alt, hidden ou notation. A
-    notation casa exata (código é código), sozinha ou qualificada pelo esquema (esquema:notation, desde a 4.23)."""
+    notation casa exata (código é código), sozinha ou qualificada pelo esquema (esquema:notation, desde a 4.23). when
+    ({campo: valor}, desde o v4.27) é o contexto em que o sinônimo condicional casa: todas as condições dele têm de valer."""
     want = fold(text)
     hits = []
     for t in all_terms:
@@ -157,6 +208,9 @@ def lookup(all_terms, text, case=None):
             scope = lab.get("scope")
             if scope and scope["level"] == "case" and (case is None or scope.get("case") != case):
                 continue  # o sinônimo de outro caso, de caso nenhum pedido ou de escopo ilegível não vale aqui
+            if scope and scope["level"] == "condition" and (
+                    not holds(scope, when) or ("case" in scope and scope["case"] != case)):
+                continue  # o condicional fora do contexto pedido, sem contexto, com when ilegível ou de outro caso não vale
             hits.append({"term": t, "via": lab["kind"], "literal": lab["literal"],
                          "retired": lab["status"] == "retired", "scope": scope})
     return hits
@@ -348,7 +402,8 @@ def skos(all_terms, base=DEFAULT_BASE, meta_ids=None):
     o skos:hiddenLabel dos sinônimos atuais de domínio; cada rótulo vira um skosxl:Label com a forma literal e a
     proveniência (dc:source, kg:locator, kg:sourceVersion, kg:verifiedAt, kg:reverifyEvery). O sinônimo de caso é
     ligado por kg:caseLabel (kg:scope e kg:case), nunca por skosxl:altLabel, que implicaria um skos:altLabel do
-    conceito inteiro; o aposentado, por kg:retiredLabel (isothes:status "retired" e uma skos:historyNote). O sinônimo
+    conceito inteiro; o condicional (v4.27), pelo mesmo motivo, por kg:conditionLabel, com cada condição num kg:when
+    (kg:field e kg:equals); o aposentado, por kg:retiredLabel (isothes:status "retired" e uma skos:historyNote). O sinônimo
     que repete um literal já dito no conceito vai por kg:repeatedLabel (S13 do SKOS). O termo aposentado ganha dct:isReplacedBy.
     Desde a 4.23, cada conceito diz o seu esquema (skos:inScheme), <base>scheme/<nome>, com o nome escapado inteiro (a
     barra também): o declarado e o do grafo (o meta.id) são o mesmo espaço de nomes; cada esquema sai uma vez como
@@ -385,7 +440,8 @@ def skos(all_terms, base=DEFAULT_BASE, meta_ids=None):
             li = iri(base, g, t["id"], f"-label-{i}")
             llang = lab.get("lang") or lang
             scope = lab.get("scope") or {}
-            in_case = scope.get("level") == "case"
+            # o de caso e o condicional (v4.27) valem só num contexto: fora do skos:altLabel do conceito inteiro
+            in_case = scope.get("level") in ("case", "condition")
             repeated = (lab["literal"], _lang_key(llang)) in plain_seen
             if lab["status"] == "current" and not in_case and not repeated:
                 plain_seen.add((lab["literal"], _lang_key(llang)))
@@ -398,8 +454,9 @@ def skos(all_terms, base=DEFAULT_BASE, meta_ids=None):
                 lines.append(f"kg:retiredLabel {li}")
             elif in_case:
                 # skosxl:altLabel seguido de skosxl:literalForm implica skos:altLabel do conceito inteiro (S56 do
-                # SKOS-XL): o rótulo de caso fica fora dele, ligado por kg:caseLabel
-                lines.append(f"kg:caseLabel {li}")
+                # SKOS-XL): o rótulo de caso fica fora dele, ligado por kg:caseLabel, e o condicional, por
+                # kg:conditionLabel
+                lines.append(f"kg:{'conditionLabel' if scope['level'] == 'condition' else 'caseLabel'} {li}")
             else:
                 lines.append(f"skosxl:{'altLabel' if lab['kind'] == 'alt' else 'hiddenLabel'} {li}")
             props = [f"{li} a skosxl:Label" + (", isothes:SimpleNonPreferredTerm" if lab["kind"] == "alt" else ""),
@@ -419,6 +476,8 @@ def skos(all_terms, base=DEFAULT_BASE, meta_ids=None):
                 props.append(f"kg:scope {_lit(scope['level'])}")
                 if "case" in scope:
                     props.append(f"kg:case {_lit(scope['case'])}")
+                for cond in scope.get("when", []):
+                    props.append(f"kg:when [ kg:field {_lit(cond['field'])} ; kg:equals {_lit(cond['equals'])} ]")
                 if "jurisdiction" in scope:
                     props.append(f"dct:coverage {_lit(scope['jurisdiction'])}")
             labels.append(" ;\n    ".join(props) + " .")
@@ -430,7 +489,8 @@ def skos(all_terms, base=DEFAULT_BASE, meta_ids=None):
 
 def ossie(all_terms, meta_ids=None):
     """A camada do Apache Ossie: um item por termo vivo, com o nome (o preferido), o ai_context.synonyms (os sinônimos
-    atuais e de domínio, alt e hidden) e um custom_extensions do KG_SSOT com a proveniência de cada sinônimo (o Ossie
+    atuais e de domínio, alt e hidden; o de caso e o condicional ficam de fora, porque o synonyms do Ossie não tem
+    contexto e os faria valer sempre) e um custom_extensions do KG_SSOT com a proveniência de cada sinônimo (o Ossie
     não tem onde guardá-la). Quem usa junta o item à entidade do modelo semântico (dataset, field ou metric) pelo nome.
     O termo é citado como <meta.id>#<id>; sem meta.id, pelo caminho relativo dado ou pelo nome do arquivo, nunca pelo
     caminho absoluto (graph_name)."""
@@ -441,7 +501,8 @@ def ossie(all_terms, meta_ids=None):
             continue
         live, seen = [], {t["pref"]}
         for lab in t["labels"]:  # os atuais de domínio, sem repetir o preferido nem outro sinônimo
-            if lab["status"] == "current" and (lab.get("scope") or {}).get("level") != "case" and lab["literal"] not in seen:
+            if lab["status"] == "current" and (lab.get("scope") or {}).get("level") not in ("case", "condition") and \
+                    lab["literal"] not in seen:
                 seen.add(lab["literal"])
                 live.append(lab)
         provenance = [{k: lab[k] for k in ("literal", "kind", "source", "locator", "version", "verified_at",
@@ -463,7 +524,13 @@ def _label_line(lab, as_of):
     if lab["status"] == "retired":
         bits.append(_("retired"))
     scope = lab.get("scope")
-    if scope:
+    if scope and scope["level"] == "condition":
+        # o E das condições (v4.27); o when ilegível sai como tal, e o sinônimo nunca casa
+        bits.append(_("when {conditions}").format(conditions=" & ".join(f"{c['field']}={c['equals']}" for c in scope["when"]))
+                    if "when" in scope else _("when unreadable"))
+        if "case" in scope:
+            bits.append(_("case {case}").format(case=scope["case"]))
+    elif scope:
         bits.append(_("case {case}").format(case=scope.get("case", "?")) if scope["level"] == "case" else _("domain"))
     if "source" in lab:
         bits.append(_("source {source}").format(source=lab["source"]) + (f" ({lab['version']})" if "version" in lab else ""))
@@ -568,6 +635,9 @@ def main(argv=None):
     ap.add_argument("--no-default-excludes", action="store_true", help=_("with --root, also read the vendor and the fixtures"))
     ap.add_argument("--as-of", metavar=_("YYYY-MM-DD"), help=_("the date for the due labels (today by default)"))
     ap.add_argument("--case", help=_("lookup: the case whose case-scoped labels count"))
+    ap.add_argument("--when", action="append", default=[], metavar=_("FIELD=VALUE"),
+                    help=_("lookup: one fact of the context (repeatable); a conditional label counts only when all its "
+                           "conditions hold"))
     ap.add_argument("--to", choices=("skos", "ossie"), help=_("export: the target format"))
     ap.add_argument("--base", default=DEFAULT_BASE, help=_("export --to skos: the base of the concept IRIs"))
     ap.add_argument("--pattern", default=DEFAULT_CODE, help=_("lint: the regex of a code in prose"))
@@ -596,6 +666,16 @@ def main(argv=None):
         return broken(_("--pattern, --external, --baseline, and --update belong to lint"))
     if args.update and not args.baseline:
         return broken(_("--update needs --baseline"))
+    if args.when and args.command != "lookup":
+        return broken(_("--when belongs to lookup"))
+    when = {}
+    for spec in args.when:
+        field, eq, value = spec.partition("=")
+        if not eq or not FIELD.fullmatch(field):
+            return broken(_("--when {spec}: write FIELD=VALUE, with the field in the form of a key").format(spec=repr(spec)))
+        if field in when:
+            return broken(_("--when {field} given twice: a field has one value in the context").format(field=field))
+        when[field] = value
     externals = []
     for spec in args.external:
         name, eq, rx = spec.partition("=")
@@ -628,9 +708,10 @@ def main(argv=None):
                "unreadable": corpus.unreadable}
         out = json.dumps(doc, ensure_ascii=False, indent=1) if args.format == "json" else human_terms(all_terms, as_of)
     else:
-        hits = lookup(all_terms, text, args.case)
+        hits = lookup(all_terms, text, args.case, when or None)
         rc = 0 if hits else 1
         doc = {"schema_version": SCHEMA_VERSION, "as_of": as_of.isoformat(), "query": text, "case": args.case,
+               "when": when or None,
                "matches": [{"via": h["via"], "literal": h["literal"], "retired": h["retired"], "scope": h["scope"],
                             "term": h["term"]} for h in hits], "unreadable": corpus.unreadable}
         out = json.dumps(doc, ensure_ascii=False, indent=1) if args.format == "json" else human_lookup(text, hits)

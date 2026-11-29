@@ -2,6 +2,14 @@
   "graph": "docs/evolution/research/inbox-triage-2026-10-04/inbox-triage-2026-10-04.kg.yaml",
   "id": "inbox-triage-2026-10-04",
   "must": [],
+  "nodes": {
+    "C_TETO_ADOCAO_INICIAL_NAO_PASSA_A_LISTA": "6ef927fdfb9a629d3b1d430206c4adbe",
+    "D_EXIGIDOS_ATRAVESSAM_O_GITIGNORE": "ff183f80ace9728a46d9b16274f68360",
+    "E_CLICKUP_STATUS_POR_LIST_MEDIDO_AO_VIVO": "0e9611d2775da70fd5cd6b2ccec4ad90",
+    "E_SO_O_HUB_FOI_AFETADO": "38bffb0fe5280fc07422ab9cc48b3388",
+    "E_UPDATE_PERDIA_ARQUIVO_NOVO_IGNORADO": "0adf6e747f12a5825cbc8f575c3d64e2",
+    "Q_CLICKUP_DELETE_PELO_MCP_NAO_MEDIDO": "e97b3a5bdb5026caa57ca82dac1f0f15"
+  },
   "should": {
     "form.range.node.label": 5,
     "form.required.node.provenance": 1,

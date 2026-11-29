@@ -1,0 +1,39 @@
+meta:
+  schema_version: "1"
+  id: valid-x-term-label-condition-or-two-labels
+nodes:
+  - id: Q_A
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "A pergunta sintética A."
+  - id: EN_A
+    node_type: entity
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.8
+    label: "A entidade sintética A."
+    x_term:
+      pref: "Despacho"
+      labels:
+        - literal: "desp."
+          kind: alt
+          source: "tabela sintética de sinônimos"
+          scope:
+            level: condition
+            when:
+              - {field: tipo_doc, equals: despacho}
+        - literal: "desp."
+          kind: alt
+          source: "tabela sintética de sinônimos"
+          scope:
+            level: condition
+            when:
+              - {field: tipo_doc, equals: despacho-decisorio}
+edges:
+  - from: EN_A
+    to: Q_A
+    edge_type: TRACES_TO

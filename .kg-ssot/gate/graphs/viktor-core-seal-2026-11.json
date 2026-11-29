@@ -2,5 +2,9 @@
   "graph": "docs/onion/graph/viktor-core-seal-2026-11.kg.yaml",
   "id": "viktor-core-seal-2026-11",
   "must": [],
+  "nodes": {
+    "D_SEAL_VIKTOR_PARK_PANORAMA_1116": "0370b3abe12bcb61ef86a3dd6afaa195",
+    "E_VIKTOR_SEAL_BASIS_1116": "865eca311819a32b641cf2d6926db922"
+  },
   "should": {}
 }

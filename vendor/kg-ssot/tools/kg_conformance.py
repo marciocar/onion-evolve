@@ -9,11 +9,15 @@ Passos:
   1. auto-teste do metaschema: aceita metaschema-tests/good/ e recusa metaschema-tests/bad/;
   2. cada manifest.json (em fixtures/) valida contra manifest.schema.json, cumpre a regra de pending_on da pasta
      (vazio em latest/, não vazio em proposals/) e aponta só para arquivos que existem;
-  3. cada caso roda no leitor e é comparado por conjunto; o caso .kg.json é lido pelo perfil JSON (as_source).
+  3. cada caso roda no leitor e é comparado por conjunto; o caso .kg.json é lido pelo perfil JSON (as_source);
+  4. o caso com profiles (os perfis estritos de spec/kg-strict-profiles.json) compara também o veredito de cada perfil:
+     o arquivo conforma ao perfil quando os códigos emitidos (codes e warnings) não têm nenhum dos códigos do perfil e o
+     esquema do perfil o aceita. Aviso não é não conformidade: o veredito do perfil não muda valid.
 
 rc: 0 se latest/ passa inteiro · 1 se algum caso de latest/ falha (inclusive o leitor caindo nele)
 · 2 se a própria suíte está quebrada: metaschema ou manifesto ilegível ou inválido, pending_on fora
-da regra, pasta desconhecida, arquivo ausente, repetido ou fora de todo manifesto, latest/ vazia.
+da regra, pasta desconhecida, arquivo ausente, repetido ou fora de todo manifesto, latest/ vazia, perfil que o mapa
+dos perfis não tem, ou mapa ou esquema de perfil ilegível.
 optional/ e proposals/ reportam e nunca mudam o rc.
 
 Uso:
@@ -42,6 +46,7 @@ else:  # script ou vendor: o leitor de referência mora ao lado
 _ = kg_i18n._
 
 FOLDERS = ("latest", "optional", "proposals")
+PROFILES_MAP = pathlib.Path("spec") / "kg-strict-profiles.json"
 
 
 class SuiteBroken(Exception):
@@ -56,8 +61,8 @@ def load_json(path):
             path=path, kind=exc.__class__.__name__, exc=exc)) from exc
 
 
-def suite_errors(suite, meta_validator):
-    """Defeitos da própria suíte. Qualquer um vale rc 2."""
+def suite_errors(suite, meta_validator, profiles=None):
+    """Defeitos da própria suíte. Qualquer um vale rc 2. profiles: os nomes do mapa dos perfis estritos."""
     out = []
     tests = suite / "metaschema-tests"
     found = {"good": 0, "bad": 0}
@@ -100,6 +105,8 @@ def suite_errors(suite, meta_validator):
         out += [_("{rel}: corpus {corpus} of {file} is not a directory").format(rel=rel, corpus=repr(c["corpus"]),
                                                                                file=c["file"]) for c in data["cases"]
                 if "corpus" in c and not (m.parent / c["corpus"]).is_dir()]
+        out += [_("{rel}: unknown strict profile {name} in {file}").format(rel=rel, name=repr(n), file=c["file"])
+                for c in data["cases"] for n in c.get("profiles", {}) if profiles is None or n not in profiles]
         referenced |= {(m.parent / f).resolve() for f in files}
         latest_cases += len(files) if folder == "latest" else 0
     # Um arquivo de caso fora de todo manifesto nunca roda, e ninguém fica sabendo.
@@ -111,8 +118,35 @@ def suite_errors(suite, meta_validator):
     return out
 
 
-def run_cases(suite, validator, should_validator, proposals=None):
-    """proposals: (validator, should_validator) só para proposals/; None usa o par de latest/."""
+def load_profiles(root):
+    """{nome: (códigos, validador do esquema do perfil)} do mapa spec/kg-strict-profiles.json. SuiteBroken se o mapa
+    ou o esquema de um perfil não se lê."""
+    data = load_json(root / PROFILES_MAP)
+    out = {}
+    for name, prof in (data.get("profiles") or {}).items():
+        schema = load_json(root / prof["schema"]) if prof.get("schema") else {}
+        try:
+            Draft202012Validator.check_schema(schema)
+        except SchemaError as exc:
+            raise SuiteBroken(_("{path}: is not a valid JSON Schema: {message}").format(
+                path=prof.get("schema"), message=exc.message)) from exc
+        out[name] = (frozenset(prof.get("touched_codes") or ()), kg_validate.make_validator(schema))
+    return out
+
+
+def profile_verdict(text, emitted, profile):
+    """O arquivo conforma ao perfil: nenhum código do perfil entre os emitidos, e o esquema do perfil o aceita (um
+    arquivo que não parseia não conforma)."""
+    codes, schema = profile
+    if codes & set(emitted):
+        return False
+    _head, doc, err = kg_validate.parse_v1(text)
+    return not err and not any(True for _e in schema.iter_errors(doc))
+
+
+def run_cases(suite, validator, should_validator, proposals=None, profiles=None):
+    """proposals: (validator, should_validator) só para proposals/; None usa o par de latest/. profiles: os perfis
+    estritos (load_profiles), para os casos que trazem profiles."""
     results = []
     cases_root = suite / "fixtures"
     for m in sorted(cases_root.glob("*/**/manifest.json")):
@@ -129,6 +163,9 @@ def run_cases(suite, validator, should_validator, proposals=None):
                 "pending_on": data["pending_on"],
                 "expected": {"codes": want_codes, "warnings": want_warn},
             }
+            want_prof = dict(sorted(case.get("profiles", {}).items()))
+            if want_prof:
+                row["expected"]["profiles"] = want_prof
             try:
                 text = kg_validate.as_source(path.name, path.read_text(encoding="utf-8"))  # .kg.json: o perfil JSON
                 corpus = kg_validate.corpus_index(m.parent / case["corpus"]) if "corpus" in case else None
@@ -137,8 +174,12 @@ def run_cases(suite, validator, should_validator, proposals=None):
             except Exception as exc:  # noqa: BLE001 — o leitor caiu: falha DO CASO, o gate da pasta decide o rc
                 row.update({"pass": False, "emitted": None, "error": f"{exc.__class__.__name__}: {exc}"})
             else:
-                row.update({"pass": got_codes == want_codes and got_warn == want_warn,
-                            "emitted": {"codes": got_codes, "warnings": got_warn}})
+                emitted = {"codes": got_codes, "warnings": got_warn}
+                if want_prof:
+                    emitted["profiles"] = {n: profile_verdict(text, got_codes + got_warn, (profiles or {})[n])
+                                           for n in want_prof}
+                row.update({"pass": got_codes == want_codes and got_warn == want_warn
+                            and emitted.get("profiles", {}) == want_prof, "emitted": emitted})
             results.append(row)
     return results
 
@@ -175,10 +216,14 @@ Steps:
   2. each manifest.json (in fixtures/) validates against manifest.schema.json, follows its folder's pending_on rule
      (empty in latest/, non-empty in proposals/) and points only to files that exist;
   3. each case runs in the reader and is compared as a set; a .kg.json case is read by the JSON profile (as_source).
+  4. a case with profiles (the strict profiles of spec/kg-strict-profiles.json) also compares each profile's verdict:
+     the file conforms to a profile when the emitted codes (codes and warnings) hold none of the profile's codes and the
+     profile's schema accepts it. A warning is not a nonconformity: the profile verdict does not change valid.
 
 rc: 0 if all of latest/ passes · 1 if a latest/ case fails (including when the reader crashes on it)
 · 2 if the suite itself is broken: unreadable or invalid metaschema or manifest, pending_on outside the rule,
-unknown folder, a missing or repeated file or one outside every manifest, empty latest/.
+unknown folder, a missing or repeated file or one outside every manifest, empty latest/, a strict profile the
+profiles map does not have, or an unreadable map or profile schema.
 optional/ and proposals/ report and never change the rc.
 
 Usage:
@@ -213,7 +258,8 @@ def main(argv=None):
         except SchemaError as exc:
             raise SuiteBroken(_("manifest.schema.json is not a valid JSON Schema: {message}").format(
                 message=exc.message)) from exc
-        broken = suite_errors(suite, Draft202012Validator(meta))
+        profiles = load_profiles(root)
+        broken = suite_errors(suite, Draft202012Validator(meta), profiles)
         if broken:
             raise SuiteBroken("\n".join(broken))
         schemas = []
@@ -234,7 +280,7 @@ def main(argv=None):
         for line in str(exc).splitlines():
             print(_("BROKEN SUITE  {line}").format(line=line))
         return 2
-    results = run_cases(suite, validator, should_validator, proposals)
+    results = run_cases(suite, validator, should_validator, proposals, profiles)
     for r in results:
         line = f"{'PASS' if r['pass'] else 'FAIL'}  {r['case']}"
         if not r["pass"]:

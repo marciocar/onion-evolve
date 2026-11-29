@@ -2,5 +2,12 @@
   "graph": "docs/onion/graph/chat-channel-contract-2026-11.kg.yaml",
   "id": "chat-channel-contract-2026-11",
   "must": [],
+  "nodes": {
+    "D_CHAT_PSEUDONYM_IDS_AND_ROLE_VOCAB_1122": "95487b9ed536fe51c3feaf573b379597",
+    "E_CHAT_CONTRACT_BUILT_1122": "f33a14f54798ecf61a0d98a4b2c26bab",
+    "E_CHAT_ORIGIN_MAESTRO_ASK_1121": "2ae9e3ba3043c13a562ab10beeb6298e",
+    "E_CHAT_WAHA_CAPABILITIES_MEASURED_1122": "61da5f13b300442e13f119843dd12827",
+    "Q_CHAT_WAHA_ADAPTER_CONFORMANT_1122": "30158e5e259d73eb2f96eabad7af254c"
+  },
   "should": {}
 }
