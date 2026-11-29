@@ -153,9 +153,9 @@ Fluxo: o dono cria a worktree e a branch para o escritor (`git worktree add ~/wo
 -b <branch>`), escreve a linha da concessão e avisa. O escritor commita e empurra a branch dali e abre o
 PR. O dono revisa e mergeia, e apaga a linha (ou deixa vencer).
 
-Bancada (`run_adopter_guard_selftests`, casos g1 a g6): com a concessão passa; vencida, do checkout
-principal, a outro escritor, com prazo mal formado e sem concessão, veta; e os mutantes do prazo, da
-condição 3 e do escritor provam que cada condição é a causa da sua recusa.
+Bancada (`run_adopter_guard_selftests`, casos gr1 a gr13): a escrita da própria branch passa; cada condição
+veta quando falta; e cada condição tem mutante que prova que ela é a causa da sua recusa (prazo, calendário,
+condição 3, escritor, common-dir, branch, a lista do git, o par que desliga hooks e o sinal do pré-filtro).
 
 ## 7. Teto declarado
 
@@ -167,10 +167,12 @@ condição 3 e do escritor provam que cada condição é a causa da sua recusa.
   não confere concessão nem worktree própria, então as condições 2 a 5 não são cobradas ali. A cobrança é a
   concessão do PR seguinte, e até lá é julgamento da sessão.
 - Com concessão viva, o git na worktree também recusa o comando que mexe no ambiente (`export`, `declare`,
-  `source`, `env`, atribuição a `GIT_*`, `HOME`, `XDG_*`), e o escritor não escreve a config global do git nem o
+  `source`, `env`, `eval`, `read` e qualquer `NOME=` fora de `LC_ALL`, `LANG` e `TZ`), e o escritor não escreve a config global do git nem o
   perfil do shell (eles entram no git da worktree). Script em **arquivo** que o escritor roda segue fora do
   veto, como já era antes da concessão (teto declarado do `pretooluse-adopter-guard.sh`).
 - O driver do dono (filter, diff, merge) com caminho **relativo** rodaria a partir da raiz da worktree. Hoje nenhum
   existe nesta máquina (medido na 7ª passada); quem criar um declara caminho absoluto.
+- Falso positivo declarado: o comando que mexe no ambiente em **outra** parte da linha (`FOO=1 make; git -C <wt> …`)
+  recusa a escrita concedida. Separe os comandos.
 - A concessão é conformidade, não fronteira de segurança: no mesmo usuário Unix um agente pode forjar o
   arquivo. O que se impede é a escrita por engano e sem rastro.
