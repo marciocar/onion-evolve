@@ -27732,6 +27732,12 @@ case "$args" in
       [ "${GH_PRAPI_RC:-0}" -ne 0 ] && { echo "gh: Not Found (HTTP 404)" >&2; exit "${GH_PRAPI_RC}"; }
       printf '%s\t%s\t%s\t%s\n' "${GH_PRAPI_STATE:-open}" "${GH_PRAPI_MERGED:-false}" "${STUB_HEAD_SHA:-deadbeefdeadbeefdeadbeefdeadbeefdeadbeef}" "${GH_HEAD_REF:-feat/alguma-coisa}"; exit 0 ;;
   # o aviso de serialização (repo alheio): os PRs abertos, e os arquivos de cada um por arquivo em STUB_PRFILES_DIR/<n>
+  # o comentário ANTES do "pr list": o corpo do registro auditável cita «gh pr list», e o caso de baixo o engolia
+  "pr comment "*)
+      body=""; prev=""
+      for a in "$@"; do [ "$prev" = "--body" ] && body="$a"; prev="$a"; done
+      printf '%s' "$body" > "${STUB_COMMENT}"
+      exit "${GH_COMMENT_RC:-0}" ;;
   *"pr list"*) [ -n "${GH_OPEN_PRS:-}" ] && printf '%s\n' ${GH_OPEN_PRS}; exit 0 ;;
   *"pr view"*"--json files"*)
       _pn="${args#*pr view }"; _pn="${_pn%% *}"
@@ -28189,7 +28195,7 @@ STUB
   if cmp -s "${_pi}" "${fc}/ops/pmv-mut.sh"; then record_fail "pr-merge-verified: (cr3-MUT)" "a âncora da lista fechada sumiu"
   else _crs "(cr3-MUT) com a lista aberta, o repo fora do registro mergearia — a lista fechada é a causa" 0 "catraca do repo próprio" "${d}/s-nada" "${fc}/ops/pmv-mut.sh" --repo onion-bancada/nada; fi
   # MUTANTE sem a recusa pelo dono: o cliente listado do cr2 mergearia
-  sed 's/^  \[ -n "\${_corown}" \] && \[ "\${_t%%\/\*}" = "\${_corown}" \] \\$/  true \\/' "${_pi}" > "${fc}/ops/pmv-mut.sh"
+  sed 's/^  if \[ -z "\${_corown}" \] || \[ "\${_t%%\/\*}" != "\${_corown}" \]; then$/  if false; then/' "${_pi}" > "${fc}/ops/pmv-mut.sh"
   if cmp -s "${_pi}" "${fc}/ops/pmv-mut.sh"; then record_fail "pr-merge-verified: (cr2-MUT)" "a âncora da recusa pelo dono sumiu"
   else _crs "(cr2-MUT) sem a recusa pelo dono, o cliente listado mergearia — o dono é a causa" 0 "sessão dona cliente" "${_cr_cli}" "${fc}/ops/pmv-mut.sh" --repo cliente/repo; fi
   # ── a revisão separada do cf2729c53 (REJECTED, 2026-11-18): A1, A2, A3, M1 e B1, cada um com caso e mutante ──────
@@ -28426,7 +28432,7 @@ GITF
   CR_PREFIX="ONION_PRIVATE_OWNERS_FILE='${_pv}/aberta.tsv' CI= GITHUB_ACTIONS=" _crm "(pv3-MUT) sem a recusa do modo, a lista 644 valeria" \
     's/^  \[\[ "\${_mode}" =~ ^\[0-7\]{3,4}\$ \]\] \&\& \[ \$(( 8#\${_mode} \& 8#077 )) -eq 0 \] \\$/  true \\/' "${_pi}" 0 "merged" "${d}/s-sig-a" --repo onion-bancada/sigilo-a
   CR_PREFIX="${_pvp}" _crm "(pv4-MUT) sem a recusa pelo dono, o slug de outro dono listado mergearia" \
-    's/^  \[ -n "\${_corown}" \] && \[ "\${_t%%\/\*}" = "\${_corown}" \] \\$/  true \\/' "${_pi}" 0 "merged" "${d}/s-sig-d" --repo outrodono/sigilo-d
+    's/^  if \[ -z "\${_corown}" \] || \[ "\${_t%%\/\*}" != "\${_corown}" \]; then$/  if false; then/' "${_pi}" 0 "merged" "${d}/s-sig-d" --repo outrodono/sigilo-d
   CR_PREFIX="${_pvp}" _crm "(pv5-MUT) sem exigir kind: adopter, a porta neutra mergearia" \
     's/^  \[ "\${_mk}" = adopter \] || die/  true || die/' "${_pi}" 0 "merged" "${d}/s-sig-c" --repo onion-bancada/sigilo-c
   CR_PREFIX="${_pvp}" _crm "(pv6-MUT) sem exigir remote: n/a, o membro público ganharia um 2º endereço" \
@@ -28742,7 +28748,7 @@ p=sys.argv[2];a=json.load(open(p));r=a["request"];r["created_at"]=o.utc(o.time.t
   _othook "pode rodar" "${_otpid}" >/dev/null; _ottr "${_otpid}" human typed 0 "pode rodar"
   OT_FILES="a.txt" _otrun "${_cr_cli}" "${_pi}" --repo cliente/repo --one-touch
   _otcase "(ot10) repo de cliente com autorização viva ⇒ recusa pelo dono, sempre" 1 "repo de cliente ou de empresa"
-  sed 's/^  \[ -n "\${_corown}" \] && \[ "\${_t%%\/\*}" = "\${_corown}" \] \\$/  true \\/' "${_pi}" > "${fc}/ops/pmv-mut.sh"
+  sed 's/^  if \[ -z "\${_corown}" \] || \[ "\${_t%%\/\*}" != "\${_corown}" \]; then$/  if false; then/' "${_pi}" > "${fc}/ops/pmv-mut.sh"
   if cmp -s "${_pi}" "${fc}/ops/pmv-mut.sh"; then record_fail "pr-merge-verified: (ot10-MUT)" "a âncora da recusa pelo dono sumiu"
   else
     _otn=$((_otn+1)); _otpid="pid-${_otn}"
