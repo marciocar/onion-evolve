@@ -10,11 +10,13 @@
 # Três achados, uma linha TSV cada (classe em inglês, para máquina):
 #   principle-without-mechanism   rule/policy sem `artifact CONSTRAINS` vindo de artifact confirmed ou done. Um artifact
 #                                 open (mecanismo ainda em PR) não conta; ele sai citado como pendente.
-#   metric-without-recent-measure nó com x_cadence_days cuja medida mais nova (evidence TRACES_TO ele, não superada por
-#                                 SUPERSEDES, pelo valid_from) é mais velha que a cadência, ou que não tem medida.
+#   metric-without-recent-measure nó com reverify_every (duração ISO 8601, o campo do contrato: P7D, P2W, P1M) cuja
+#                                 medida mais nova (evidence TRACES_TO ele, não superada por SUPERSEDES, pelo valid_from)
+#                                 é mais velha que a cadência, ou que não tem medida; cadência ilegível também é achado.
 #   recurrence-without-cure       claim com 3 ou mais `event SUPPORTS` e sem cura que valha: artifact confirmed ou done,
-#                                 CONSTRAINS o claim, com valid_from, e NENHUM evento depois dele. Evento depois da cura
-#                                 diz que a cura não pegou (o lembrete voltou com o mecanismo já no ar).
+#                                 CONSTRAINS o claim, com valid_from, e NENHUM evento depois dele. Só a cura que fecha a
+#                                 classe inteira é confirmed (a parcial fica open e sai citada como parcial); evento depois
+#                                 da cura confirmed diz que ela não pegou (o lembrete voltou com o mecanismo no ar).
 #
 # Uso:  bash .claude/validation/memory-mechanism-check.sh [--today AAAA-MM-DD] [--summary] [grafo.kg.yaml ...]
 #       sem grafo, lê o grafo canônico do repo. --summary imprime UMA linha (a que o pulso mostra).
@@ -41,7 +43,7 @@ done
 command -v python3 >/dev/null 2>&1 || { echo "memory-mechanism-check: python3 ausente — não julguei" >&2; exit 2; }
 
 PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${TODAY}" "${SUMMARY}" "${GRAPHS[@]}" <<'PY'
-import datetime, os, sys
+import datetime, os, re, sys
 try:
     import yaml
 except ImportError:
@@ -85,10 +87,14 @@ for nid, n in nodes.items():
         pend = ("\tpendente: " + ", ".join(mech)) if mech else ""
         found.append(("principle-without-mechanism", f"{nid}{pend}"))
 # 2. métrica sem medida recente
+DAYS = {"D": 1, "W": 7, "M": 30, "Y": 365}
 superseded = {e.get("to") for e in edges if e.get("edge_type") == "SUPERSEDES"}
 for nid, n in nodes.items():
-    cad = n.get("x_cadence_days")
-    if not isinstance(cad, int) or isinstance(cad, bool) or n.get("status") in DEAD: continue
+    if "reverify_every" not in n or n.get("status") in DEAD: continue
+    m = re.fullmatch(r"P(\d+)([DWMY])", str(n.get("reverify_every") or ""))
+    if not m:
+        found.append(("metric-without-recent-measure", f"{nid}\tcadencia ilegivel: {n.get('reverify_every')!r}")); continue
+    cad = int(m.group(1)) * DAYS[m.group(2)]
     ds = [day(nodes[e]) for e in into(nid, "TRACES_TO", "evidence") if e not in superseded]
     ds = [x for x in ds if x]
     last = max(ds) if ds else None
@@ -100,16 +106,18 @@ for nid, n in nodes.items():
     evs = into(nid, "SUPPORTS", "event")
     if len(evs) < 3: continue
     last_ev = max((x for x in (day(nodes[e]) for e in evs) if x), default=None)
-    cures, failed = [], []
+    cures, failed, partial = [], [], []
     for a in into(nid, "CONSTRAINS", "artifact"):
         an = nodes[a]
-        if an.get("status") not in LIVE: continue
+        if an.get("status") not in LIVE:
+            partial.append(a); continue
         since = day(an)
         if since is None: failed.append(f"{a}(sem valid_from)")
         elif last_ev is not None and last_ev > since: failed.append(f"{a}(lembrete em {last_ev} depois de {since})")
         else: cures.append(a)
     if not cures:
         note = ("\tcura que não pegou: " + ", ".join(failed)) if failed else ""
+        note += ("\tcura parcial (open): " + ", ".join(partial)) if partial else ""
         found.append(("recurrence-without-cure", f"{nid}\tocorrencias={len(evs)}{note}"))
 
 if summary:
