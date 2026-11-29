@@ -55,6 +55,7 @@ membro é `client`. Hoje só os serviços da VPS e o vigia são `internal`; marc
 | `bomtexto` | projeto adotante | n/a | — | — | client |
 | `maestro-notebook-test` | membro de teste (dispositivo) | n/a | — | — | client |
 | `maestro-peer-test` | membro de teste (dispositivo) | n/a | — | — | client |
+| `dev-nwrjqojj` | membro de teste (dispositivo, piloto SIMULADO do canal dev↔brain) | n/a | — | — | client |
 | `watcher-onion-evolve` | serviço do core (vigia de webhooks) | não | `onion-vps-watcher` | renomear na próxima rotação da chave A2A do vigia (o kid leva o id: watcher-onion-evolve-N) | internal |
 | `onion-vps-ops` | peça do Onion (operação da VPS) | sim | — | — | client |
 | `onion-svc-librechat` | serviço da VPS | não | `onion-vps-librechat` | renomear junto com a renomeação do repo do serviço pela sessão onion-vps-ops | internal |
