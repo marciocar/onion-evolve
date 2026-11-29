@@ -28356,6 +28356,11 @@ GITF
     _crs "(m1c2) o hook do MOAT (o veto do --maestro e da --dispensa) ⇒ pede a palavra" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
   CR_FILES="ops/moat-targets.tsv docs/evolution/review/feat-x.md" \
     _crs "(m1c3) a tabela de alvos do MOAT ⇒ pede a palavra" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
+  CR_FILES=".claude/adopter-guard.tsv docs/evolution/review/feat-x.md" \
+    _crs "(m1c4) só a lista local do adotante (fora da lista de guarda) ⇒ pede a palavra" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
+  CR_FILES=".claude/adopter-guard.tsv docs/evolution/review/feat-x.md" \
+    _crm "(m1c4-MUT) sem a exceção antes da saída cedo, a lista local passaria sem a palavra — a ordem é a causa" \
+    's/^  \[ -z "\${_w}" \] || die "o PR #/  true || die "o PR #/' "${_pi}" 0 "merged" "${fc}"
   CR_FILES=".claude/hooks/pretooluse-moat-gate.sh docs/evolution/review/feat-x.md" \
     _crmm "(m1c2-MUT) sem o hook do MOAT na exceção, o PR que o neutraliza passaria só com o refutador — a lista é a causa" \
     's/|\\.claude\/hooks\/pretooluse-moat-gate\\.sh|ops\/moat-targets\\.tsv)\$/)$/' "${_pi}" 0 "catraca julgada" "${fc}"

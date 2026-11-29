@@ -836,13 +836,15 @@ _guard_pr_gate() {
   fi
   [ "${OT_LIVE}" -eq 1 ] && { say "✓ PR de guarda pelo «pode rodar» (nível 1): a autorização viva substitui o --maestro"; return 0; }
   if [ "${#REPO_ARG[@]}" -ge 2 ] && [ "$(_slug_norm "${REPO_ARG[1]}")" != "${_PMV_CORE_SLUG}" ]; then return 0; fi
-  local _g; _g="$(_guard_hits <<< "${_PR_FILES}" | head -5 | tr '\n' ' ')"
-  [ -z "${_g}" ] && return 0
+  # (revisão de meta-specs do pre-pr) ANTES da saída cedo: o .claude/adopter-guard.tsv não está na lista de guarda, e o PR
+  # que só o tocava saía daqui sem a palavra.
   # (2026-11-29, a EXCEÇÃO confirmada pelo maestro: «confirmo a exceção, siga em frente») o PR que pode AFROUXAR o I3 (um
   # dono por repo), as guardas de segredo e de .env ou a dispensa de CI segue pedindo a palavra dele, mesmo com
   # refutador isolado aprovando. Pelo arquivo não se distingue afrouxar de apertar: a lista é conservadora (tocou, pede).
   local _w; _w="$(_word_only_hits)"
   [ -z "${_w}" ] || die "o PR #${PR} toca GUARDA que pode afrouxar a proteção (${_w% }): afrouxar o I3, as guardas de segredo ou a dispensa de CI segue com a palavra do maestro, mesmo com refutador isolado (D_SESSION_AUTONOMY_GUARD_MERGE_1129, exceção confirmada). Peça com --one-touch-request e ele responde «pode rodar». Nada foi feito."
+  local _g; _g="$(_guard_hits <<< "${_PR_FILES}" | head -5 | tr '\n' ' ')"
+  [ -z "${_g}" ] && return 0
   # (M1 da revisão de 2026-11-18) os três arquivos que SÃO a catraca: com o resíduo auto-atestado a sessão poderia se dar
   # `owner_session:` num repo de cliente sob o dono do core, ou abrir o script. Até 2026-11-29 o PR que tocava qualquer um
   # seguia do maestro; desde D_SESSION_AUTONOMY_GUARD_MERGE_1129 passa pela sessão com as exigências a mais abaixo. O
