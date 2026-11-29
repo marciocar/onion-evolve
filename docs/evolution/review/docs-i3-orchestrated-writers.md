@@ -48,3 +48,10 @@ As guardas não mudam aqui: elas ficam para o PR seguinte, com a concessão do d
 ## Re-revisão
 
 O mesmo refutador, sobre as curas: **APPROVED**, 0 bloqueantes; o menor 9 foi curado depois.
+
+## Pre-pr (/engineer:pre-pr, quatro revisores em paralelo)
+
+- **metaspec:** sem bloqueante. Menores: os carteiros co-relay e co-deliver (a regra deles, entrega sem commit, segue valendo) e a contagem de KBs (o inventário foi regenerado).
+- **code review:** sem bloqueante. Menores curados: o parágrafo do business-logic deixou de ser absoluto, e as mensagens do `aside-router.sh` e do `mcp-onion-exec/server.py` foram atualizadas. O `status: done` com `x_destination: mechanism` é a convenção do selador: a guarda é cobrada pelo `x_guard`.
+- **doc sync:** documentação viva atualizada em evolution/README, co-evolution-reference, outbox/README, kg-inbox/README e adoption-lifecycle. Ficam como estão os comentários de script (session-beacon, dedicated-branch, starter-kg-inbox, materialize-door, update-persona-hub) e os grafos datados.
+- **test plan:** o selftest do house-code-gloss passa. O caso que lê a linha real do `house-codes.tsv` fica opcional (o selftest viaja sem o corpus).

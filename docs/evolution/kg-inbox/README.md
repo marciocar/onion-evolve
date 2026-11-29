@@ -3,7 +3,7 @@
 **O que é.** Staging onde agentes EXTERNOS (LibreChat via Bridge-MCP `propose_kg_write`)
 depositam propostas de nó/aresta como `.kg.yaml` de proposta — **nunca** no grafo vivo.
 
-**Por que existe (I3 — um escritor por repo).** Um agente de chat não escreve o grafo direto: ele
+**Por que existe (I3 — um dono por repo; no grafo, quem não é dono propõe por esta fila e o dono aplica).** Um agente de chat não escreve o grafo direto: ele
 PROPÕE, e a sessão **do dono deste repo** revisa e sela com o radar. Rima com a federação (quem não é
 dono sinaliza, o dono sela) — só muda o transporte. Spec: pesquisa F4b
 (`docs/evolution/research/librechat-kg-runtime-2026-08/`).

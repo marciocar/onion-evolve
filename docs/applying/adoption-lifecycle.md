@@ -64,7 +64,7 @@
 
 ## 4. Sincronização
 
-- **Da instância (produto):** usa o **gitflow do próprio repo** — feature → PR → branch de integração (ex. `evolve`, resolvida por [`resolve-integration-branch.sh`](../../.claude/validation/resolve-integration-branch.sh)) → `/git/sync`. É escrita na **sessão da instância** (`um escritor por repo`).
+- **Da instância (produto):** usa o **gitflow do próprio repo** — feature → PR → branch de integração (ex. `evolve`, resolvida por [`resolve-integration-branch.sh`](../../.claude/validation/resolve-integration-branch.sh)) → `/git/sync`. É escrita na **sessão da instância** (`um dono por repo`, o I3).
 - **Do registro (Core):** após o update, atualizar o pin da instância em [`federation/members.yaml`](../evolution/federation/members.yaml) — o registro **reflete a realidade** (nunca à frente). 🟢 (hoje manual).
 - **Proveniência:** o `source_commit` do `.onion-version` é a versão de cada instância (member-version awareness).
 

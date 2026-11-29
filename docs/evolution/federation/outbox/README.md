@@ -6,7 +6,7 @@ uma entrada do [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## Por que existe
 
-A sessão do core **nunca escreve/pusha no repo do adotante** (invariante "um escritor por repo"). E o
+A sessão do core **não escreve nem pusha no repo do adotante por conta própria** (invariante I3, "um dono por repo" desde 2026-11-29). E o
 adotante é **cego** ao core — só vê o que é commitado no **próprio** `inbound/`. A outbox resolve a ponte:
 o core rascunha aqui (no seu próprio repo), o **maestro** revisa e copia para o `inbound/` do adotante,
 onde o hook "you have mail" o capta na próxima sessão dele.
