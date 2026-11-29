@@ -2,8 +2,7 @@
 branch: feat/memory-mechanism-graph
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: e2eec0fa625a550c9aabffbf1fd1310865299a770fd48e0c013fcddc24d2dfc5
-reviewed_code_sha256: 331dcf8091c57f19d7577a1d767a9e96f30f4387244427835ef50b9cdeab3ace
+reviewed_diff_sha256: pendente
 findings_total: 11
 findings_real: 10
 findings_blocking: 1
@@ -44,7 +43,7 @@ nota: "Refutador pediu mudanças (1 bloqueante, 6 reais, 4 nits). Curei 10. O bl
 | 6 | real | Os 5 eventos da espera de fundo citavam a auditoria, que não os contém. | **Curado.** A proveniência agora é o relato ao piloto da kg-ssot, e declara que a auditoria conta 1 lembrete. |
 | 7 | real | A linha 6 do núcleo (o piso) omitia o que o MOAT reserva ao maestro: PR de guarda e deploy. | **Curado.** O piso passou a incluir «PR de guarda, deploy». |
 | 8 | nit | Hex de sessão no comentário do lint. | **Curado.** O comentário cita o hook `instructions-loaded-log.sh`. |
-| 9 | nit | «SDAAL» e «R15.2» apareciam sem glosa no texto sempre carregado. | **Curado.** A linha 11 sem «SDAAL». A linha 13 diz «Pela regra R15.2 da doutrina». |
+| 9 | nit | «SDAAL» e «R15.2» apareciam sem glosa no texto sempre carregado. | **Curado.** A linha 11 sem «SDAAL». Os códigos I3 e R15.2 viraram termo (`x_term`) dos nós que os definem, como pede o lint de nomes da kg-ssot; o texto da linha 13 ficou sem o código. |
 | 10 | nit | Ramos sem bancada. | **Curado em parte.** Entraram casos para a projeção órfã, o diretório atual, o `x_core_order` repetido, o label com quebra de linha e o `--if-changed`. **Teto declarado:** o ramo «a guarda NÃO RODOU» e uma batida real do pulso ficam sem caso. O pulso custa ~15 s de censo e o `gh`. |
 | 11 | nit | Semântica do checador. | **Curado:** evento refutado ou superado não conta. **Declarado, não é defeito:** o evento no mesmo dia da cura conta como curado, e o mecanismo parcial de um princípio pode ser confirmed, porque a lacuna fica na question. Os dois estão no cabeçalho do checador. |
 
