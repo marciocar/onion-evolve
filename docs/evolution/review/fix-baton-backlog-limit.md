@@ -2,7 +2,8 @@
 branch: fix/baton-backlog-limit
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 0df10827ed2dd164dbe993b4c4fb94f1ee73b6ca592b44404957521d3eb29715
+reviewed_code_sha256: 099fe9f4fe9de1ff3257e577f19aa16ec57e4b5c528c287b44a5635343b21f4c
 findings_total: 4
 findings_real: 2
 findings_blocking: 0
