@@ -60112,6 +60112,26 @@ run_mcp_onion_kg_writer_selftests() {
   # EQUIVALENTE por construção, e o veredito dele abaixo o declara assim, medido. O caminho da libyaml se prova num
   # python que a tenha (o 3.12 do SO, a passada no piso).
   libyaml="$(python3 -I -c 'import yaml; print(1 if getattr(yaml, "CSafeLoader", None) is not None else 0)' 2>/dev/null)"
+  # (2026-11-29, kg-ssot 4.57.0 com PyYAML 6.0.4) ter a libyaml não basta: a da 6.0.4 também erra no texto do caso antes
+  # do teto (medido no CI do PR 1794), e o mutante fica equivalente COM ela. Mede-se a divergência no próprio texto: o
+  # parser C desce além de 64 níveis sem erro? Só então o mutante tem de morder.
+  local tab_diverges
+  tab_diverges="$(python3 -I -c '
+import yaml
+C = getattr(yaml, "CSafeLoader", None)
+if C is None:
+    print(0); raise SystemExit
+txt = "a:\t1\nb: " + "[" * 30000 + "]" * 30000 + "\n"
+d = 0
+try:
+    for ev in yaml.parse(txt, Loader=C):
+        if isinstance(ev, (yaml.SequenceStartEvent, yaml.MappingStartEvent)):
+            d += 1
+            if d > 64:
+                break
+except yaml.YAMLError:
+    pass
+print(1 if d > 64 else 0)' 2>/dev/null)"
   if o="$(LC_ALL=C python3 -I -B "${h}" --code-root "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
   if [ "${rc}" -eq 0 ] && grep -qE "^TOTAL ${want_total} " <<< "${o}" && ! grep -q '^FAIL ' <<< "${o}"; then
     record_pass "mcp-onion-kg-writer: (a) servidor real por HTTP — ${want_total} casos (401, e-mail, área, GitStore, aresta externa, delete, aninhamento, veredito)"
@@ -60220,8 +60240,8 @@ EOF_MUT
     # pelo rc do helper, nunca pela prosa: ≥2 = não plantou (âncora ausente 3, repetida 4, linha de base vermelha 5…)
     if [ "${mrc}" -ge 2 ]; then record_fail "mcp-onion-kg-writer: (m) mutante não aplicou (rc ${mrc} do helper)" "${want}"; continue; fi
     if [ "${mrc}" -eq 1 ] && grep -q "^FAIL ${want} " <<< "${mo}"; then record_pass "mcp-onion-kg-writer: (m) mutante morde → FAIL ${want}"
-    elif [ "${want}" = profundidade-tab-inicial ] && [ "${libyaml}" = 0 ] && [ "${mrc}" -eq 0 ]; then
-      record_pass "mcp-onion-kg-writer: (m) ${want}: sem libyaml no python3 ($(python3 -V 2>&1), CSafeLoader ausente, medido) o mutante é equivalente — o caminho C se prova no piso com libyaml"
+    elif [ "${want}" = profundidade-tab-inicial ] && [ "${tab_diverges}" = 0 ] && [ "${mrc}" -eq 0 ]; then
+      record_pass "mcp-onion-kg-writer: (m) ${want}: no python3 ($(python3 -V 2>&1), libyaml=${libyaml}) o parser C não desce além do teto no texto do caso (medido), então o mutante é equivalente — dívida declarada no caso: falta um texto em que a libyaml do PyYAML 6.0.4 siga onde o puro erra"
     else record_fail "mcp-onion-kg-writer: (m) mutante NÃO morde" "${want} (rc=${mrc}) $(grep -E '^(FAIL|TOTAL)' <<< "${mo}" | head -3 | tr '\n' '|')"; fi
   done
   rm -rf "${sb}"
