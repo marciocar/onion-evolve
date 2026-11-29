@@ -413,7 +413,8 @@ if bl_file:
         _iss = _bd.get('issues') if isinstance(_bd, dict) else None
         if not isinstance(_iss, list): raise ValueError('sem a lista «issues»')
         backlog_ok = True
-        _lim = int(os.environ.get('BATON_BACKLOG_LIMIT') or 500)
+        try: _lim = max(1, int(os.environ.get('BATON_BACKLOG_LIMIT') or 500))
+        except ValueError: _lim = 500   # valor inválido: o tm.sh já recusou a leitura nova; o cache antigo segue com o padrão
         if _bd.get('truncated') or len(_iss) >= _lim: bl_warns.append(f'backlog: a leitura bateu no teto de {_lim} cards abertos ({len(_iss)}): card além dele não é visto')
         for it in _iss:
             if not isinstance(it, dict): continue
