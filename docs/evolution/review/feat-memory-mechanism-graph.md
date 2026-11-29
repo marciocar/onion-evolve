@@ -2,14 +2,13 @@
 branch: feat/memory-mechanism-graph
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: c9607cb014277b9f2ecf7a0a3892475a024195cefa4587f6c3ad624ba851bf46
-reviewed_code_sha256: d500f7ad076900b4abc6f0a9fa284025dff328041bfdf7563f484cf38793699a
-findings_total: 11
-findings_real: 10
+reviewed_diff_sha256: pendente
+findings_total: 14
+findings_real: 13
 findings_blocking: 1
-tokens: 168716
-duration_min: 15
-findings_fixed: 10
+tokens: 263229
+duration_min: 17
+findings_fixed: 13
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
@@ -52,8 +51,9 @@ nota: "Refutador pediu mudanças (1 bloqueante, 6 reais, 4 nits). Curei 10. O bl
 
 - A kg-ssot fechou o ajuste do piloto. O `verified_at` da métrica sobe a cada medida, e o `kg_validate --due` nativo a
   cobra: medido com `--due 2026-12-30`, saem as 4 métricas. O checador ganhou `metric-verified-at-mismatch`, que confere
-  o `verified_at` contra a evidence mais nova, com um caso de bancada e um mutante. Esse delta é aditivo e não passou
-  pelo refutador.
+  o `verified_at` contra a evidence mais nova, com um caso de bancada e um mutante. O delta passou por um 2º refutador isolado
+  (só ele, ~95 mil tokens): APPROVED, com 1 real e 2 nits, os 3 curados. O real: uma evidence refutada ainda contava
+  como a medida vigente. O 1º nit: o ramo «verified_at ausente» não tinha caso. O 2º nit: esta frase.
 
 ## Verificação
 

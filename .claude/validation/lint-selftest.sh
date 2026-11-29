@@ -60219,6 +60219,11 @@ nodes:
   - {id: M_STALE, node_type: entity, status: open, reverify_every: P1W, verified_at: "2026-11-01"}
   - {id: M_DRIFT, node_type: entity, status: open, reverify_every: P7D, verified_at: "2026-11-20"}
   - {id: V_DRIFT, node_type: evidence, status: confirmed, valid_from: "2026-11-28"}
+  - {id: M_REF, node_type: entity, status: open, reverify_every: P7D, verified_at: "2026-11-25"}
+  - {id: V_REF_OK, node_type: evidence, status: confirmed, valid_from: "2026-11-25"}
+  - {id: V_REF_BAD, node_type: evidence, status: refuted, valid_from: "2026-11-28"}
+  - {id: M_NOVA, node_type: entity, status: open, reverify_every: P7D}
+  - {id: V_NOVA, node_type: evidence, status: confirmed, valid_from: "2026-11-28"}
   - {id: M_BAD, node_type: entity, status: open, reverify_every: "7 dias"}
   - {id: R_PART, node_type: claim, status: open}
   - {id: V_NEW, node_type: evidence, status: confirmed, valid_from: "2026-11-28"}
@@ -60248,17 +60253,21 @@ edges:
   - {from: V_SUP, to: M_STALE, edge_type: TRACES_TO}
   - {from: V_SUPER, to: V_SUP, edge_type: SUPERSEDES}
   - {from: V_DRIFT, to: M_DRIFT, edge_type: TRACES_TO}
+  - {from: V_REF_OK, to: M_REF, edge_type: TRACES_TO}
+  - {from: V_REF_BAD, to: M_REF, edge_type: TRACES_TO}
+  - {from: V_NOVA, to: M_NOVA, edge_type: TRACES_TO}
 EOF_G
   local want
   want="$(printf '%s\n' 'principle-without-mechanism	P_NONE' 'principle-without-mechanism	P_PEND	pendente: A_OPEN' \
     'metric-without-recent-measure	M_STALE	ultima=2026-11-01	cadencia=7d' \
     'metric-verified-at-mismatch	M_DRIFT	verified_at=2026-11-20	evidencia_mais_nova=2026-11-28' \
+    'metric-verified-at-mismatch	M_NOVA	verified_at=ausente	evidencia_mais_nova=2026-11-28' \
     "metric-without-recent-measure	M_BAD	cadencia ilegivel: '7 dias'" \
     'recurrence-without-cure	R_FAILED	ocorrencias=3	cura que não pegou: A_LIVE(lembrete em 2026-11-20 depois de 2026-11-10)' \
     'recurrence-without-cure	R_PART	ocorrencias=3	cura parcial (open): A_OPEN')"
   if o="$(cd "${sb}" && LC_ALL=C bash "${C}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1)"; then rc=0; else rc=$?; fi
   if [ "${rc}" -eq 1 ] && [ "${o}" = "${want}" ]; then
-    record_pass "memory-mechanism: (c) checador (evento refutado não conta): sem mecanismo, pendente, métrica vencida (reverify_every em D e W; superada não conta), cadência ilegível, verified_at atrás da evidência, cura que não pegou, cura parcial open; cura que pegou, <3 e superseded calam"
+    record_pass "memory-mechanism: (c) checador (evento refutado não conta): sem mecanismo, pendente, métrica vencida (reverify_every em D e W; superada não conta), cadência ilegível, verified_at atrás da evidência ou ausente (evidência refutada não conta), cura que não pegou, cura parcial open; cura que pegou, <3 e superseded calam"
   else record_fail "memory-mechanism: (c) checador" "rc=${rc}; [$(tr '\n' '|' <<< "${o}")]"; fi
   if o="$(cd "${sb}" && LC_ALL=C bash "${C}" --today 2026-12-30 "${sb}/m.kg.yaml" 2>&1)"; then rc=0; else rc=$?; fi
   if grep -q $'^metric-without-recent-measure\tM_FRESH\t' <<< "${o}"; then record_pass "memory-mechanism: (c) --today depois da cadência vence a métrica fresca"
@@ -60267,7 +60276,7 @@ EOF_G
   i1="$(cd "${sb}" && bash "${C}" --today 2026-11-29 --summary --if-changed "${ic}" "${sb}/m.kg.yaml" 2>&1 || true)"
   i2="$(cd "${sb}" && bash "${C}" --today 2026-11-29 --summary --if-changed "${ic}" "${sb}/m.kg.yaml" 2>&1 || true)"
   i3="$(cd "${sb}" && bash "${C}" --today 2026-12-30 --summary --if-changed "${ic}" "${sb}/m.kg.yaml" 2>&1 || true)"
-  if grep -q '^memory-mechanism-check: 7 achado' <<< "${i1}" && [ -z "${i2}" ] && grep -q '^memory-mechanism-check: 9 achado' <<< "${i3}"; then
+  if grep -q '^memory-mechanism-check: 8 achado' <<< "${i1}" && [ -z "${i2}" ] && grep -q '^memory-mechanism-check: 12 achado' <<< "${i3}"; then
     record_pass "memory-mechanism: (c) --if-changed fala na 1ª vez, cala na repetida e fala de novo quando o resumo muda (o --quiet do /loop)"
   else record_fail "memory-mechanism: (c) --if-changed" "[${i1}] [${i2}] [${i3}]"; fi
   printf 'nodes:\n  - {id: P_X, node_type: rule, status: open}\n  - {id: A_X, node_type: artifact, status: done}\nedges:\n  - {from: A_X, to: P_X, edge_type: CONSTRAINS}\n' > "${sb}/clean.kg.yaml"
@@ -60329,12 +60338,17 @@ EOF_G
     grep -q 'M_DRIFT' <<< "${o}" && record_fail "memory-mechanism: (m) mutante NÃO morde" "verified_at atrás" \
       || record_pass "memory-mechanism: (m) mutante morde → o verified_at atrás da evidência deixaria de acusar"
   else record_fail "memory-mechanism: (m) mutante não aplicou" "verified_at atrás"; fi
+  if _mm_mut "${chk}" "${M}" 'if e not in superseded and nodes[e].get("status") not in DEAD]' 'if e not in superseded]'; then
+    o="$(cd "${sb}" && bash "${M}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1 || true)"
+    grep -q $'^metric-verified-at-mismatch\tM_REF' <<< "${o}" && record_pass "memory-mechanism: (m) mutante morde → a evidência refutada voltaria a ser a medida vigente" \
+      || record_fail "memory-mechanism: (m) mutante NÃO morde" "evidência refutada"
+  else record_fail "memory-mechanism: (m) mutante não aplicou" "evidência refutada"; fi
   if _mm_mut "${chk}" "${M}" 'if len(evs) < 3: continue' 'if len(evs) < 2: continue'; then
     o="$(cd "${sb}" && bash "${M}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1 || true)"
     grep -q 'R_TWO' <<< "${o}" && record_pass "memory-mechanism: (m) mutante morde → o limiar de 3 ocorrências" \
       || record_fail "memory-mechanism: (m) mutante NÃO morde" "limiar de 3"
   else record_fail "memory-mechanism: (m) mutante não aplicou" "limiar de 3"; fi
-  if _mm_mut "${chk}" "${M}" 'if e not in superseded]' ']'; then
+  if _mm_mut "${chk}" "${M}" 'if e not in superseded and nodes[e].get("status") not in DEAD]' 'if nodes[e].get("status") not in DEAD]'; then
     o="$(cd "${sb}" && bash "${M}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1 || true)"
     grep -q $'^metric-without-recent-measure\tM_STALE' <<< "${o}" && record_fail "memory-mechanism: (m) mutante NÃO morde" "evidência superada" \
       || record_pass "memory-mechanism: (m) mutante morde → a evidência superada voltaria a contar"
