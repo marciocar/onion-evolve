@@ -380,6 +380,12 @@ corporate-compliance-specialist	related	security-information-master
 design-system-specialist	related	brand-generator	
 design-system-specialist	related	branding-positioning-specialist	
 design-system-specialist	related	react-developer	
+dev-nwrjqojj	adopts	brain-granaai	
+dev-nwrjqojj	mode	greenfield	
+dev-nwrjqojj	pin	n/a	
+dev-nwrjqojj	specialization	a2a-spike	
+dev-nwrjqojj	tier	consumer	
+dev-nwrjqojj	trust-advises	brain-granaai	
 docker-specialist	related	devops-engineer	
 docker-specialist	related	postgres-specialist	
 docs-reverse-engineer	related	/docs/reverse-consolidate	

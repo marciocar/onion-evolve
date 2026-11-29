@@ -2,7 +2,8 @@
 branch: chore/members-dev-pilot-sim-1129
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: e3d235d8d69af0a02847b0bf21630e8e08e33673c845e1176769095236b5fa23
+reviewed_code_sha256: cc654377b10bccdd3e796b5b79422c3667ffc84b93e44f1dae34f19ad3fabf07
 findings_total: 5
 findings_real: 5
 findings_blocking: 0
