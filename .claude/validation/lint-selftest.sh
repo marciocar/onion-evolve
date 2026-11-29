@@ -52062,6 +52062,17 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _agc "(g11d) concessão viva: git config --global → VETO"                  2 "${A}" Bash 'git config --global core.hooksPath @WT@/.h'
   _agc "(g11e) concessão viva: >> ~/.gitconfig → VETO"                       2 "${A}" Bash 'printf x >> ~/.gitconfig'
   _agc "(g11f) concessão viva: Write no ~/.bashrc → VETO"                    2 "${A}" Write "${HOME}/.bashrc"
+  # (g12) a 5ª passada: com core.hooksPath RELATIVO no dono (o core usa .githooks), o hook sairia da própria worktree,
+  #       escrito pelo escritor: a concessão não vale; com hooksPath absoluto (fora da worktree), vale
+  git -C "${core}" config core.hooksPath .githooks
+  _agc "(g12a) dono com core.hooksPath relativo: a concessão não vale → VETO" 2 "${A}" Bash 'git -C @WT@ commit -am x'
+  git -C "${core}" config core.hooksPath "${core}/.githooks"
+  _agc "(g12b) dono com core.hooksPath absoluto fora da worktree → passa"    0 "${A}" Bash 'git -C @WT@ commit -am x'
+  git -C "${core}" config --unset core.hooksPath
+  git -C "${core}" config core.hooksPath .githooks
+  _agm "(g12a-MUT) sem conferir o diretório de hooks, o hook da worktree rodaria — a conferência é a causa" \
+    's/^      case "\$hp" in ""|"\$t"|"\$t"\/\*) continue ;; esac$/      :/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ commit -am x'
+  git -C "${core}" config --unset core.hooksPath
   # a worktree fora da branch concedida: a concessão deixa de valer (o commit cai no veto de sempre)
   git -C "${wt}" checkout -q -b outra-branch 2>/dev/null
   _agc "(g9j) a worktree trocou de branch: a concessão não vale mais → VETO" 2 "${A}" Bash 'git -C @WT@ commit -am x'

@@ -104,7 +104,7 @@ _onion_common() { git -c core.fsmonitor=false -C "$1" rev-parse --path-format=ab
 # onion_adopter_grants <raiz> [repos] — as worktrees concedidas a esta raiz e ainda no prazo, uma por linha. O caminho
 # quente (nenhum arquivo de concessão) não abre processo: o teste do arquivo vem antes de qualquer realpath ou git.
 onion_adopter_grants() {
-  local root rr r g today maxd k w t b e _rest rc wc wt main gd cur
+  local root rr r g today maxd k w t b e _rest rc wc wt main gd cur hp
   root="${1:-.}"
   local repos="${2-__ONION_UNSET__}"
   [ "$repos" = __ONION_UNSET__ ] && repos="$(onion_adopter_repos "$root")"
@@ -138,6 +138,11 @@ onion_adopter_grants() {
       case "$gd" in "${rc}/worktrees/"?*) : ;; *) continue ;; esac
       cur="$(git -c core.fsmonitor=false -C "$t" symbolic-ref -q --short HEAD 2>/dev/null)"
       [ "$cur" = "$b" ] || continue
+      # (5ª passada do refutador) o diretório de hooks EFETIVO da worktree não pode cair dentro dela: com um
+      # core.hooksPath relativo (o core usa `.githooks`), o commit liberado rodaria o hook que o escritor escreveu ali,
+      # e o reference-transaction roda em todo update de ref, sem --no-verify. O dono concede com hooksPath absoluto.
+      hp="$(git -c core.fsmonitor=false -C "$t" rev-parse --path-format=absolute --git-path hooks 2>/dev/null | xargs -r realpath -m -- 2>/dev/null)"
+      case "$hp" in ""|"$t"|"$t"/*) continue ;; esac
       printf '%s\t%s\n' "$t" "$b"
     done < "$g"
   done <<< "$repos"
