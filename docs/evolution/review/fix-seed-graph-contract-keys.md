@@ -2,7 +2,7 @@
 branch: fix/seed-graph-contract-keys
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: e51b6d8a534bcb41a09172caab0a98f0ed884c0f68d696ca0d776660c8228fb2
+reviewed_diff_sha256: c984febc2c8cd8c9c3433ad5f56577591612999c9152c3d8183195a58c4ae080
 reviewed_code_sha256: ab1d0125aedc8e4c18a2d16c5b60bb7b6121a97ace620833830312f37f085838
 findings_total: 4
 findings_real: 4
