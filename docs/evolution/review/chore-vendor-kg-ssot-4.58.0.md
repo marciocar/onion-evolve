@@ -6,14 +6,14 @@ reviewed_diff_sha256: pendente
 findings_total: 11
 findings_real: 6
 findings_blocking: 1
-tokens: 246046
-duration_min: 9
+tokens: 278199
+duration_min: 11
 findings_fixed: 4
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
 reviewer: general-purpose (refutador isolado, só leitura, sem o contexto da conversa)
-nota: "atualização de dependência em caminho leve declarado: vendor kg-ssot 4.57.0 → 4.58.0 pelo kg_vendor.py; o PR não toca guarda nem catraca do merge; 1ª passada REPROVED, 2ª passada APPROVED sobre a cura"
+nota: "atualização de dependência em caminho leve declarado: vendor kg-ssot 4.57.0 → 4.58.0 pelo kg_vendor.py; o PR não toca guarda nem catraca do merge; 1ª passada REPROVED, 2ª e 3ª passadas APPROVED sobre as curas"
 ---
 
 # Passada: `chore/vendor-kg-ssot-4.58.0`
@@ -50,7 +50,9 @@ nota: "atualização de dependência em caminho leve declarado: vendor kg-ssot 4
 11. **REGRA 100 acusava `ops/x.sh` no CHANGELOG do vendor**, um caminho de exemplo do upstream. O baseline só encolhe
     e o vendor não se edita. Curado no `ops-citation-travel-check.sh`: dentro de `vendor/kg-ssot/`, `ops/<arquivo>` que
     não existe no core cala; o que existe segue acusado. Caso (xxvi), 26/26, e o mutante sem o filtro reprova.
-    Teto declarado: script do core já removido, citado pelo vendor, passa.
+    Teto declarado no comentário: script do core já removido passa, e citação com curinga é testada ao pé da letra
+    (apontado pela 3ª passada). 3ª passada isolada: APPROVED (sem o filtro, só o caso (xxvi) reprova; sem a restrição
+    ao vendor, a bancada cai a 18/26).
 
 ## Catraca
 O PR atualiza vendor, grafos, a base `.kg-ssot/gate/`, a `kg-grammar.md` e o checador da REGRA 100; nenhum caminho de `_guard_paths` do

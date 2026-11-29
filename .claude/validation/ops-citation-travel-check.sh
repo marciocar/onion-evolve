@@ -265,7 +265,8 @@ collect_violations() { # <repo_dir>
 # O `ops/` DO UPSTREAM VENDORIZADO (2026-11-29, kg-ssot 4.58.0): o CHANGELOG dele cita `ops/x.sh` como EXEMPLO, o
 # vendor não se edita aqui e o baseline só encolhe. Dentro de vendor/kg-ssot/, um `ops/<arquivo>` que não existe no
 # core não é ponteiro para o core: cala. O que existe no core segue acusado, e fora do vendor nada muda.
-# TETO: um script do core já removido, citado pelo vendor, passa.
+# TETO: um script do core já removido, citado pelo vendor, passa; e a citação com curinga (`ops/dir/prefixo-*`) é
+# testada ao pé da letra, então cala mesmo que a família exista.
 _drop_upstream_ops() { # <repo_dir> — stdin/stdout: <rel>|<token>
   local rel tok
   while IFS='|' read -r rel tok; do
