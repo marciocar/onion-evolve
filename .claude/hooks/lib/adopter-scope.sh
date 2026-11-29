@@ -83,5 +83,48 @@ onion_adopter_repos() {
   } | sed 's#/*$##' | awk 'NF && !seen[$0]++'
 }
 
-# onion_adopter_allows <raiz> — os caminhos `allow` do arquivo local
-onion_adopter_allows() { _onion_adopter_tsv "${1:-.}" allow | awk 'NF && !seen[$0]++'; }
+# ── A CONCESSÃO DO DONO (D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129, 2026-11-29, card SAC-575) ─────────────────────────
+# O I3 passou de «um escritor por repo» a «um dono por repo, com escritores orquestrados». O dono de um repo registrado
+# concede a ESTA sessão escrever numa worktree própria do repo dele, com prazo, por uma linha em .claude/owner-grants.tsv
+# NO CHECKOUT PRINCIPAL DELE (o arquivo que o veto proíbe a esta sessão escrever, então a concessão não se forja daqui):
+#   grant	<raiz do escritor>	<worktree concedida>	<vence AAAA-MM-DD>	[<ref: card ou PR>]
+# Ela vale, e a worktree entra como um `allow`, só quando TODAS valem:
+#   · a raiz do escritor é esta raiz (realpath), e o repo do arquivo é um registrado que não é este projeto;
+#   · a worktree concedida existe, é uma worktree DESTE repo do dono (o mesmo git-common-dir) e NÃO é o checkout principal
+#     dele (condição 3: o escritor nunca escreve no checkout do dono);
+#   · o prazo é uma data AAAA-MM-DD e hoje (UTC) não passou dele.
+# O que não casa é ignorado (o veto segue como antes). TETO: conformidade, não fronteira; o dono escreve o arquivo à mão
+# ou pelo commit dele (o rastro da condição 5), e a guarda não confere quem o escreveu.
+ONION_OWNER_GRANTS_REL=".claude/owner-grants.tsv"
+_onion_common() { git -c core.fsmonitor=false -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | xargs -r realpath -m -- 2>/dev/null; }
+# onion_adopter_grants <raiz> — as worktrees concedidas a esta raiz e ainda no prazo, uma por linha
+onion_adopter_grants() {
+  local root rr r g today k w t e _rest rc wc wt
+  root="${1:-.}"; rr="$(realpath -m -- "$root" 2>/dev/null)" || return 0
+  today="$(date -u +%F)"
+  while IFS= read -r r; do
+    [ -n "$r" ] || continue
+    r="$(realpath -m -- "$r" 2>/dev/null)" || continue
+    [ "$r" = "$rr" ] && continue
+    g="${r}/${ONION_OWNER_GRANTS_REL}"
+    [ -f "$g" ] || continue
+    rc=""
+    while IFS=$'\t' read -r k w t e _rest || [ -n "$k" ]; do
+      [ "$k" = grant ] || continue
+      case "$w" in "~/"*) w="${HOME}/${w#"~/"}" ;; esac
+      case "$t" in "~/"*) t="${HOME}/${t#"~/"}" ;; esac
+      [[ "$w" == /* && "$t" == /* ]] || continue
+      [ "$(realpath -m -- "$w" 2>/dev/null)" = "$rr" ] || continue
+      [[ "$e" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && [[ ! "$today" > "$e" ]] || continue
+      t="$(realpath -m -- "$t" 2>/dev/null)"; [ -d "$t" ] || continue
+      [ -n "$rc" ] || rc="$(_onion_common "$r")"
+      wc="$(_onion_common "$t")"; [ -n "$rc" ] && [ "$wc" = "$rc" ] || continue
+      wt="$(git -c core.fsmonitor=false -C "$t" rev-parse --show-toplevel 2>/dev/null)"
+      [ -n "$wt" ] && [ "$(realpath -m -- "$wt")" = "$t" ] && [ "$t" != "$r" ] || continue
+      printf '%s\n' "$t"
+    done < "$g"
+  done < <(onion_adopter_repos "$root")
+}
+
+# onion_adopter_allows <raiz> — os caminhos `allow` do arquivo local e as worktrees concedidas pelo dono (no prazo)
+onion_adopter_allows() { { _onion_adopter_tsv "${1:-.}" allow; onion_adopter_grants "${1:-.}"; } | awk 'NF && !seen[$0]++'; }

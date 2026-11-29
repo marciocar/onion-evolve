@@ -48,6 +48,10 @@
 #    literal e não o acha —, `find … -exec sh -c '…"$1"' _ {}`, python em ARQUIVO, e a remoção do próprio hook ou a
 #    edição do settings.json do adotante passam. O python -c que cita um repo registrado com um verbo de escrita do
 #    git (`subprocess.run(['git','-C',<core>,'commit'])`, `os.chdir(<core>); os.system('git commit')`) FECHA. O heredoc sem terminador que cita push ou merge FECHA (era aviso; no adotante, veto).
+#  · A CONCESSÃO DO DONO (2026-11-29, D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129, card SAC-575): o I3 virou «um dono
+#    por repo, com escritores orquestrados». A worktree que o dono de um repo registrado concedeu a ESTE projeto, com
+#    prazo, numa linha do .claude/owner-grants.tsv do checkout principal dele, entra como um `allow` enquanto vale
+#    (lib/adopter-scope.sh, onion_adopter_grants). O checkout principal do dono e o próprio arquivo seguem vetados.
 #  · Escape = o maestro roda fora da sessão (`!` no prompt). Não há variável de bypass por desenho.
 input=$(cat)
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"
@@ -86,7 +90,7 @@ fi
 [ -d "$hcwd" ] || hcwd=$PWD
 
 deny() {
-  echo "GUARDA-PRETOOLUSE (adotante/repo alheio): $2 — ${1} é um repo registrado e não é este projeto (I3: a sessão do adotante escreve só no próprio repo; o host não protege a main dele). Negado. O que deve mudar no core vai como sinal pelo /meta:co-relay (entrega no inbox dele, sem commit); o resto é da sessão daquele repo, ou do maestro, fora da sessão (\`!\` no prompt)." >&2
+  echo "GUARDA-PRETOOLUSE (adotante/repo alheio): $2 — ${1} é um repo registrado e não é este projeto (I3: um dono por repo; a sessão do adotante escreve fora do próprio repo só numa worktree que o dono concedeu, pelo .claude/owner-grants.tsv dele, com prazo; o host não protege a main). Negado. O que deve mudar no core vai como sinal pelo /meta:co-relay (entrega no inbox dele, sem commit); o resto é da sessão daquele repo, ou do maestro, fora da sessão (\`!\` no prompt)." >&2
   exit 2
 }
 deny_list() {

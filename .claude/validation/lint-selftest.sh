@@ -51966,6 +51966,41 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _agc "(h9) git -C <core> fetch origin main:main → VETO"         2 "${A}" Bash 'git -C @CORE@ fetch -q origin main:main'
   _agc "(h10) git fetch DO core por caminho (leitura) → passa"    0 "${A}" Bash 'git fetch -q @CORE@ main'
   _agc "(h11) leituras em subcomando de escrita → passa"          0 "${A}" Bash 'git -C @CORE@ notes list; git -C @CORE@ clean -n; git -C @CORE@ tag -n5; git -C @CORE@ sparse-checkout list'
+  # (g) A CONCESSÃO DO DONO (D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129, SAC-575): o dono do core concede ao adotante a
+  #     worktree própria (core-wt) com prazo, numa linha do .claude/owner-grants.tsv do checkout principal dele
+  local _gf="${core}/.claude/owner-grants.tsv" _amanha _ontem
+  _amanha="$(date -u -d '+1 day' +%F)"; _ontem="$(date -u -d '-1 day' +%F)"
+  mkdir -p "${core}/.claude"
+  printf '# concessões do dono\ngrant\t%s\t%s\t%s\tSAC-575\n' "${r}" "${wt}" "${_amanha}" > "${_gf}"
+  _agc "(g1) com concessão viva: git -C <worktree concedida> commit → passa" 0 "${A}" Bash 'git -C @WT@ commit -am x'
+  _agc "(g1b) com concessão viva: Write na worktree concedida → passa"      0 "${A}" Write '@WT@/f.md'
+  _agc "(g1c) a concessão não abre o checkout principal do dono → VETO"     2 "${A}" Bash 'git -C @CORE@ commit -m x'
+  _agc "(g1d) nem o arquivo das concessões do dono → VETO"                  2 "${A}" Write '@CORE@/.claude/owner-grants.tsv'
+  printf 'grant\t%s\t%s\t%s\n' "${r}" "${wt}" "${_ontem}" > "${_gf}"
+  _agc "(g2) concessão VENCIDA → VETO"                                      2 "${A}" Bash 'git -C @WT@ commit -am x'
+  printf 'grant\t%s\t%s\t%s\n' "${r}" "${core}" "${_amanha}" > "${_gf}"
+  _agc "(g3) concessão do checkout principal do dono (condição 3) → VETO"   2 "${A}" Bash 'git -C @CORE@ commit -m x'
+  printf 'grant\t%s\t%s\t%s\n' "${outro}" "${wt}" "${_amanha}" > "${_gf}"
+  _agc "(g4) concessão a OUTRO escritor → VETO"                             2 "${A}" Bash 'git -C @WT@ commit -am x'
+  printf 'grant\t%s\t%s\tamanha\n' "${r}" "${wt}" > "${_gf}"
+  _agc "(g5) prazo fora da forma AAAA-MM-DD → VETO"                         2 "${A}" Bash 'git -C @WT@ commit -am x'
+  rm -f "${_gf}"
+  _agc "(g6) sem concessão → VETO (o veto de sempre)"                       2 "${A}" Bash 'git -C @WT@ commit -am x'
+  # MUTANTES: cada condição da concessão é a causa da sua recusa (a lib mutada roda numa cópia própria dos hooks)
+  _agm() { # <rótulo> <sed na adopter-scope.sh> <linha da concessão> <comando> ; o mutante tem de PASSAR (rc 0)
+    local hm="${sb}/hooks-mut" got; rm -rf "${hm}"; cp -r "${hd}" "${hm}"
+    sed -i "$2" "${hm}/lib/adopter-scope.sh"
+    if cmp -s "${hd}/lib/adopter-scope.sh" "${hm}/lib/adopter-scope.sh"; then record_fail "adopter-guard: $1" "a âncora do mutante sumiu"; return; fi
+    printf '%s\n' "$3" > "${_gf}"
+    got="$(_agx "${hm}" "${A}" "${r}" Bash "$4")"; rm -f "${_gf}"
+    [ "${got}" = 0 ] && record_pass "adopter-guard: $1" || record_fail "adopter-guard: $1" "o mutante também vetou (rc=${got})"
+  }
+  _agm "(g2-MUT) sem o teste do prazo, a concessão vencida valeria — o prazo é a causa" \
+    's/\[\[ ! "\$today" > "\$e" \]\] || continue/true || continue/' "$(printf 'grant\t%s\t%s\t%s' "${r}" "${wt}" "${_ontem}")" 'git -C @WT@ commit -am x'
+  _agm "(g3-MUT) sem excluir o checkout principal, o dono teria o próprio checkout escrito — a condição 3 é a causa" \
+    's/ \&\& \[ "\$t" != "\$r" \] || continue/ || continue/' "$(printf 'grant\t%s\t%s\t%s' "${r}" "${core}" "${_amanha}")" 'git -C @CORE@ commit -m x'
+  _agm "(g4-MUT) sem casar o escritor, a concessão a outro valeria aqui — o escritor é a causa" \
+    's/\[ "\$(realpath -m -- "\$w" 2>\/dev\/null)" = "\$rr" \] || continue/true || continue/' "$(printf 'grant\t%s\t%s\t%s' "${outro}" "${wt}" "${_amanha}")" 'git -C @WT@ commit -am x'
   HOME="${sb}" _agc "(h12) \$HOME/<core> (HOME do hook = a bancada) → VETO" 2 "${A}" Bash 'git -C $HOME/core commit -m x' 
   # (i) a passada do refutador INDEPENDENTE (ca37a5ee2): --tags, as grafias que o cabeçalho prometia, o pai do carimbo
   git -C "${r}" checkout -q main
