@@ -2,7 +2,8 @@
 branch: chore/radar-roster-agent-sources
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 0b75188c9e4fb393f814a66767398aa83f1d77c500a5e2e6e1aca152144d187d
+reviewed_code_sha256: a445d72c90e55801f6aaa2776664133a45fbd3ecd1d6ec3279dece8177b19445
 findings_total: 3
 findings_real: 3
 findings_blocking: 1
