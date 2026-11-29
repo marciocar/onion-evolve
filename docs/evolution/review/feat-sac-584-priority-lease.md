@@ -2,19 +2,18 @@
 branch: feat/sac-584-priority-lease
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: f1eb2a34882ebe6a68e18cdfe56471f9be7eb72d80e3afc221ad55363d3819ca
-reviewed_code_sha256: b8ae9370893333649d2947ea6fd5f04fa3a50d9375e12ed0815c0e379bea9d01
-findings_total: 32
-findings_real: 29
+reviewed_diff_sha256: pendente
+findings_total: 33
+findings_real: 30
 findings_blocking: 10
-tokens: 779014
-duration_min: 37
+tokens: 864799
+duration_min: 39
 findings_fixed: 22
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "Agente refutador separado (general-purpose), só leitura, sem o contexto da conversa, com mandato de refutar; não escreveu o código. Cinco passadas, cada uma sobre as curas da anterior: 1ª REPROVA (3 médios a altos), 2ª REPROVA (2 médios), 3ª REPROVA (o filho órfão e a regex), 4ª REPROVA (o Ctrl-C quebrado pelo 2º plano e o parser de shell), 5ª REPROVA só pelo trap da espera e APROVA o carimbo. A cura da 5ª (tirar o trap) volta o run à forma exata da origin/main."
-nota: "tokens somam as cinco passadas, medidos pelo harness: 195362 + 182927 + 136388 + 126845 + 137392 (uma 3ª passada anterior travou numa aprovação sem quem respondesse, foi parada e não entra na conta). duration_min é o relógio do harness (10 + 12 + 4 + 5 + 6 min). Incidente da 4ª passada, relatado pelo próprio refutador: um cd falho fez ele criar mut.py no checkout principal; ele apagou e o git status foi conferido limpo. O PR toca guarda (ops/load-lease.sh, .claude/hooks/, .claude/settings.json, lint-selftest.sh): o merge espera o maestro."
+reviewer: "Agente refutador separado (general-purpose), só leitura, sem o contexto da conversa, com mandato de refutar; não escreveu o código. Cinco passadas, cada uma sobre as curas da anterior: 1ª REPROVA (3 médios a altos), 2ª REPROVA (2 médios), 3ª REPROVA (o filho órfão e a regex), 4ª REPROVA (o Ctrl-C quebrado pelo 2º plano e o parser de shell), 5ª REPROVA só pelo trap da espera e APROVA o carimbo. A cura da 5ª (tirar o trap) volta o run à forma exata da origin/main. 6ª passada, sobre a cura do achado do CI (o aviso do plano de fatias): APROVA."
+nota: "tokens somam as cinco passadas, medidos pelo harness: 195362 + 182927 + 136388 + 126845 + 137392 + 85785 (6ª passada incluída; uma 3ª passada anterior travou numa aprovação sem quem respondesse, foi parada e não entra na conta). duration_min é o relógio do harness (10 + 12 + 4 + 5 + 6 + 2 min). Incidente da 4ª passada, relatado pelo próprio refutador: um cd falho fez ele criar mut.py no checkout principal; ele apagou e o git status foi conferido limpo. O PR toca guarda (ops/load-lease.sh, .claude/hooks/, .claude/settings.json, lint-selftest.sh): o merge espera o maestro."
 ---
 
 # Passada adversarial: `feat/sac-584-priority-lease`
@@ -124,6 +123,10 @@ Primeiro PR do card SAC-584, o gargalo de priorização medido na noite de 29/11
     sem tempo em 12 nomes (`_sem[:12]`). Com a família nova `baton_stop_guard`, a `selftest_selection` caiu para a 14ª
     posição e sumiu do aviso. Real, bloqueava; a bomba era anterior a este PR (o corte em 12 cala qualquer família
     da 13ª em diante). Curado em `ops/testing/selftest-shard-plan.sh`: o aviso nomeia todas.
+
+33. **6ª passada (APROVA): o caso (m) só pega a volta do corte por acaso**, porque hoje 12 famílias sem tempo vêm antes
+    de `selftest_selection` na ordem alfabética. Real, baixo, não bloqueia. Não curado. Limite declarado: o caso poderia
+    conferir o número do aviso contra a quantidade de nomes.
 
 ## Bancada
 
