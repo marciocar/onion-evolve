@@ -132,7 +132,8 @@ const waitsYou = s => WAIT.includes(s.state) && !s.parked && !watching(s) && !is
 let mestraView = {paused: false, escalations: [], history: [], sessions: {}};
 let esteiraView = null;  // lote de merge (F11): proposto, rodando, parado, concluído
 let delegView = null, delegForm = false;
-let advisoryView = {};  // checks que o maestro declarou só aviso (não param a esteira)  // merges delegados à Mestra (o maestro "libera o merge" por hoje)
+let advisoryView = {};
+let cadernoView = [], cadEdit = null;  // caderno da Mestra: lições propostas e aprovadas  // checks que o maestro declarou só aviso (não param a esteira)  // merges delegados à Mestra (o maestro "libera o merge" por hoje)
 const mestraLive = () => [...sessions.values()].find(s => isMestra(s) && s.state !== "ended");
 function mestraBlock() {
   if (query) return "";  // com busca ativa, a fila mostra só o que casa
@@ -292,6 +293,19 @@ function esteiraBox() {
   return `<div class="box ${["proposed", "halted"].includes(b.status) ? "ask" : ""} esteira"><h3>${esc(head)}${b.by === "mestra" ? " · proposto pela Mestra" : ""}</h3>
     <ol class="est-list">${rows}</ol><div class="row">${btns}</div></div>`;
 }
+function cadernoBox() {
+  const props = cadernoView.filter(i => i.status === "proposed"), ok = cadernoView.filter(i => i.status === "approved");
+  if (!props.length && !ok.length) return "";
+  const row = (i, btns) => `<li class="lic"><div><b>${esc(i.id)}</b> ${cadEdit === i.id
+      ? `<textarea id="cad-${esc(i.id)}" class="cadedit">${esc(i.text)}</textarea>` : esc(i.text)}${i.scope === "geral" ? ' <span class="mqh">geral</span>' : ""}</div>
+    <div class="note">De onde veio: ${esc(i.evidence)}${i.original ? ` · editada por você (original: ${esc(i.original)})` : ""}</div><div class="row">${btns}</div></li>`;
+  return `<div class="box caderno"><h3>Caderno da Mestra${props.length ? ` · ${props.length} para você revisar` : ""}</h3>
+    ${props.length ? `<p class="note">Lições propostas: só entram no papel dela (e das ajudantes) depois que você aprovar.</p><ul class="liclist">${props.map(i => row(i,
+      cadEdit === i.id ? `<button type="button" class="btn pri" data-cad="edit" data-id="${esc(i.id)}">Salvar e aprovar</button><button type="button" class="btn" data-cad="cancel">Cancelar</button>`
+        : `<button type="button" class="btn pri" data-cad="approve" data-id="${esc(i.id)}">Aprovar</button><button type="button" class="btn" data-cad="editopen" data-id="${esc(i.id)}">Editar</button><button type="button" class="btn" data-cad="discard" data-id="${esc(i.id)}">Descartar</button>`)).join("")}</ul>` : ""}
+    ${ok.length ? `<details ${props.length ? "" : "open"}><summary class="sec">Aprovadas · ${ok.length}</summary><ul class="liclist">${ok.map(i => row(i,
+      `<button type="button" class="btn" data-cad="retire" data-id="${esc(i.id)}">Aposentar</button>`)).join("")}</ul></details>` : ""}</div>`;
+}
 function advisoryBox() {
   const names = Object.keys(advisoryView || {});
   if (!names.length) return "";
@@ -337,6 +351,7 @@ function renderHome(el) {
           <span class="t">${esc(s.title || "(sem título)")}</span><span class="s">${esc(plain(s.where) || "")}</span></button>`).join("")}
         ${n ? "" : `<p class="note">Nada esperando você${m ? "." : ". Com a Mestra fechada, toda sessão que parar te avisa direto."}</p>`}
       </section>
+      ${cadernoBox() ? `<section class="homesec">${cadernoBox()}</section>` : ""}
       ${m ? `<section class="homesec">${delegBox(all)}${advisoryBox()}</section>` : advisoryBox() ? `<section class="homesec">${advisoryBox()}</section>` : ""}
       ${esteiraView && !esteiraNeedsYou() && esteiraBox() ? `<section class="homesec">${esteiraBox()}</section>` : ""}
       ${mc && mc.last_answer ? `<section class="homesec"><h3 class="sec">O que a Mestra disse · ${ago(mc.last_answer.ts)}</h3>
@@ -912,6 +927,20 @@ document.addEventListener("click", async e => {
   if (e.target.closest("#back")) { document.body.classList.remove("open"); if (newFormOpen) { newFormOpen = false; renderCard(); } return; }
   const a = e.target.closest("[data-ac]"); if (a) { acAccept(+a.dataset.ac); return; }
   const cp = e.target.closest("[data-copy]"); if (cp) { copyFrom(cp); return; }
+  const cb = e.target.closest("[data-cad]");
+  if (cb) {
+    const what = cb.dataset.cad, id = cb.dataset.id;
+    if (what === "editopen") { cadEdit = id; renderCard(); return; }
+    if (what === "cancel") { cadEdit = null; renderCard(); return; }
+    const text = what === "edit" ? (($("cad-" + id) || {}).value || "") : undefined;
+    cb.disabled = true;
+    try { await api("/api/caderno/decide", {method: "POST", body: JSON.stringify({id, what, text})});
+          cadernoView = (await api("/api/caderno")).caderno || []; cadEdit = null; renderCard();
+          notice({approve: "Lição aprovada: já vale para a Mestra e as ajudantes.", edit: "Lição editada e aprovada.",
+                  discard: "Lição descartada.", retire: "Lição aposentada."}[what]); }
+    catch (err) { notice(err.message); } finally { cb.disabled = false; }
+    return;
+  }
   const ar = e.target.closest("[data-advisory-rm]");
   if (ar) {
     ar.disabled = true;
@@ -1084,6 +1113,7 @@ function applySnapshot(snap) {
   esteiraView = snap.esteira || null;
   delegView = snap.delegation || null;
   advisoryView = snap.advisory || {};
+  cadernoView = snap.caderno || [];
   renderHealth(snap.health);
   sessions.clear(); for (const s of snap.sessions) sessions.set(s.session_id, s);
   checkNeeds();
@@ -1119,6 +1149,7 @@ function connect() {
     if (!sel && isMestra(s)) loadCard(s.session_id);  // a tela inicial mostra a última resposta dela
     if (s.session_id === sel) loadCard(sel);
   });
+  es.addEventListener("caderno", ev => { cadernoView = JSON.parse(ev.data).caderno || []; if (!sel) renderCard(); });
   es.addEventListener("esteira", ev => { const d = JSON.parse(ev.data); esteiraView = d.esteira || null; delegView = d.delegation || null; advisoryView = d.advisory || {}; checkNeeds(); renderRack(); if (!sel) renderCard(); });
   es.addEventListener("mestra", ev => { mestraView = JSON.parse(ev.data).mestra || mestraView; checkNeeds(); renderRack(); renderCard(); });
   es.addEventListener("health", ev => {

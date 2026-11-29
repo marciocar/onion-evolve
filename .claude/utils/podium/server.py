@@ -32,6 +32,7 @@ import mestra as mestramod
 import wake as wakemod
 import esteira as esteiramod
 import helpers as helpersmod
+import caderno as cadernomod
 import procmem
 import quick as quickmod
 import state as st
@@ -134,7 +135,7 @@ def load_or_create_token(state_dir: Path, rotate: bool = False, name: str = TOKE
 MESTRA_DIR = Path(__file__).resolve().parent / "mestra"
 
 
-def prepare_mestra(state_dir: Path, repo: Path) -> Path:
+def prepare_mestra(state_dir: Path, repo: Path, extra: str = "") -> Path:
     """O papel da Mestra (prompt de sistema) e o comando curto que ela usa, gerados a cada subida do servidor:
     o papel acompanha o código do Pódio, e o caminho do ctl é o desta instalação."""
     ctl = Path(state_dir) / "mestra-ctl"
@@ -143,7 +144,7 @@ def prepare_mestra(state_dir: Path, repo: Path) -> Path:
     os.chmod(ctl, 0o700)
     role = Path(state_dir) / "mestra-role.md"
     text = (MESTRA_DIR / "ROLE.md.tmpl").read_text()
-    role.write_text(text.replace("{repo}", str(repo)).replace("{ctl}", ".claude/podium/mestra-ctl"))
+    role.write_text(text.replace("{repo}", str(repo)).replace("{ctl}", ".claude/podium/mestra-ctl") + extra)
     os.chmod(role, 0o600)
     return role
 
@@ -160,7 +161,8 @@ class App:
         # poderia forjar (RFC-0006 D15). Ler o token do maestro é vetado na sessão dela (hook, F10.2).
         self.mestra_token = load_or_create_token(self.state_dir, name=MESTRA_TOKEN_NAME)
         self.mestra = mestramod.Mestra(self.state_dir)
-        self.mestra_role = prepare_mestra(self.state_dir, self.repo)
+        self.caderno = cadernomod.Caderno(self.state_dir)
+        self.mestra_role = prepare_mestra(self.state_dir, self.repo, self.caderno.role_section())
         self.waker = wakemod.Waker()
         self.esteira = esteiramod.Esteira(self.state_dir, esteiramod.Gh(self.repo))
         self.helpers = helpersmod.Helpers(self.repo, self.state_dir, lambda: self.mestra_role, on_done=self._helper_done)
@@ -394,6 +396,7 @@ class App:
             "esteira": self.esteira.view(),
             "delegation": self.esteira.view_delegation(),
             "advisory": self.esteira.advisory(),
+            "caderno": self.caderno.view(),
         }
 
     # --- esteira de merge (F11) ------------------------------------------------------------------
@@ -479,6 +482,16 @@ class App:
         if active != self._mestra_active or sids:
             self._mestra_active = active
             self.publish_mestra()
+
+    def caderno_changed(self, item: dict) -> None:
+        """Decisão do maestro sobre uma lição: o papel é regerado (as ajudantes já nascem com ele) e a Mestra
+        principal recebe um recado, para a lição valer agora, sem esperar ela reiniciar."""
+        self.mestra_role = prepare_mestra(self.state_dir, self.repo, self.caderno.role_section())
+        if self.runner is not None:
+            self.runner.mestra_role = self.mestra_role
+        verb = {"approved": "aprovou", "retired": "aposentou", "discarded": "descartou"}.get(item["status"], item["status"])
+        self.waker.note(f"O maestro {verb} a lição {item['id']} do caderno: \"{item['text']}\"."
+                        + (" Ela vale como regra a partir de agora." if item["status"] == "approved" else ""))
 
     def _helper_done(self, job: dict, rc, tail: str) -> None:
         """Ajudante terminou. Se não entregou no cartão (o pedido segue pendente), o cartão recebe uma nota com o fim
@@ -627,6 +640,8 @@ def make_handler(app: App):
                 return self._sse()
             if path == "/api/mestra":
                 return self._json(HTTPStatus.OK, app.mestra_view())
+            if path == "/api/caderno":
+                return self._json(HTTPStatus.OK, {"caderno": app.caderno.view()})
             if path == "/api/esteira":
                 return self._json(HTTPStatus.OK, {"esteira": app.esteira.view(),
                                                   "delegation": app.esteira.view_delegation(),
@@ -735,6 +750,26 @@ def make_handler(app: App):
                 app._publish({"type": "esteira", "esteira": app.esteira.view(),
                               "delegation": app.esteira.view_delegation(), "advisory": app.esteira.advisory()})
                 app.publish_mestra()
+                return self._json(HTTPStatus.OK, out)
+            if path.startswith("/api/caderno/"):
+                actor = getattr(self, "actor", "maestro")
+                what = path.rsplit("/", 1)[1]
+                try:
+                    if what == "propose":
+                        out = app.caderno.propose(str(body.get("text") or ""), str(body.get("evidence") or ""),
+                                                  str(body.get("scope") or "repo"), by=actor)
+                    elif what == "decide":
+                        if actor == "mestra":
+                            return self._error(HTTPStatus.FORBIDDEN, "só o maestro aprova, edita ou aposenta uma lição")
+                        out = app.caderno.decide(str(body.get("id") or ""), str(body.get("what") or ""), body.get("text"))
+                        app.caderno_changed(out)
+                    else:
+                        return self._error(HTTPStatus.NOT_FOUND, "rota não encontrada")
+                except cadernomod.CadernoError as e:
+                    return self._error(HTTPStatus.CONFLICT, str(e))
+                app.mestra.log(actor, "caderno_" + what, None, ok=True, detail=f"{out['id']} {out['status']}: {out['text'][:120]}",
+                               title="Caderno")
+                app._publish({"type": "caderno", "caderno": app.caderno.view()})
                 return self._json(HTTPStatus.OK, out)
             if path == "/api/mestra/start":
                 if getattr(self, "actor", "maestro") == "mestra":

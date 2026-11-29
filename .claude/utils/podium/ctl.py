@@ -284,6 +284,12 @@ def run(argv: list[str], repo: Path) -> int:
     tp = sub.add_parser("esteira", help="lote de merge: propose <PR>[:<sessão>] …, status, approve, cancel")
     tp.add_argument("acao", choices=("propose", "status", "approve", "cancel"))
     tp.add_argument("prs", nargs="*", help="na ordem: 2137 2149 (a gêmea da develop é achada pelo commit) ou 2137:liquidacoes")
+    cp = sub.add_parser("caderno", help="as lições do caderno (aprovadas, propostas, aposentadas)")
+    cp.add_argument("--todas", action="store_true")
+    lip = sub.add_parser("licao", help="propõe uma lição ao maestro (ele aprova na tela inicial)")
+    lip.add_argument("texto", help="a regra, curta e acionável")
+    lip.add_argument("--evidencia", required=True, help="quando e como o maestro decidiu isso")
+    lip.add_argument("--geral", action="store_true", help="vale além deste repositório (vira entrada do /meta:diary)")
     lp = sub.add_parser("log", help="o que a Mestra fez (e o que foi recusado)")
     lp.add_argument("-n", type=int, default=20)
     for name in ("pause", "resume"):
@@ -315,6 +321,16 @@ def run(argv: list[str], repo: Path) -> int:
                       else "O maestro aprova na tela inicial do Pódio.")
             else:
                 print(fmt_esteira(c.call("POST", f"/api/esteira/{a.acao}", {})))
+        elif a.cmd == "caderno":
+            items = c.call("GET", "/api/caderno").get("caderno", [])
+            st = {"approved": "APROVADA", "proposed": "proposta", "retired": "aposentada", "discarded": "descartada"}
+            shown = [i for i in items if a.todas or i["status"] in ("approved", "proposed")]
+            print("\n".join(f"{i['id']} [{st.get(i['status'], i['status'])}{', geral' if i['scope'] == 'geral' else ''}] "
+                            f"{i['text']}  (de onde veio: {i['evidence']})" for i in shown) or "Caderno vazio.")
+        elif a.cmd == "licao":
+            it = c.call("POST", "/api/caderno/propose", {"text": a.texto, "evidence": a.evidencia,
+                                                         "scope": "geral" if a.geral else "repo"})
+            print(f"Lição {it['id']} proposta; o maestro aprova na tela inicial.")
         elif a.cmd in ("pause", "resume"):
             c.call("POST", "/api/mestra", {"paused": a.cmd == "pause"})
             print("Mestra pausada." if a.cmd == "pause" else "Mestra retomada.")
