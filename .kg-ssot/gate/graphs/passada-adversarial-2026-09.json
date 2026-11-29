@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/passada-adversarial-2026-09/passada-adversarial-2026-09.kg.yaml",
   "id": "passada-adversarial-2026-09",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "A_ADOTANTE_GREENFIELD_NASCE_COM_HARD": "62704721ddfb6f1cf8f80aa4ca08217a",
@@ -64,6 +67,7 @@
   },
   "should": {
     "form.range.node.label": 54,
-    "integrity.bare-decision": 2
+    "integrity.bare-decision": 2,
+    "integrity.trace-not-a-path": 1
   }
 }

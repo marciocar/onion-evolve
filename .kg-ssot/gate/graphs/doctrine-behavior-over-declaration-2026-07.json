@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/doctrine-behavior-over-declaration-2026-07.kg.yaml",
   "id": "doctrine-behavior-over-declaration-2026-07",
+  "inherited": {
+    "integrity.trace-not-a-path": 2
+  },
   "must": [],
   "nodes": {
     "C_TESE": "92e1416a7203b91187f100823fcbb8df",
@@ -13,6 +16,7 @@
     "form.range.node.label": 4,
     "form.required.node.provenance": 1,
     "integrity.bare-decision": 1,
+    "integrity.trace-not-a-path": 2,
     "yaml.unquoted-date": 1
   }
 }

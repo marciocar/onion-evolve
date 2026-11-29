@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/radar-E3-2026-10-21-r15/radar-E3-2026-10-21-r15.kg.yaml",
   "id": "radar-E3-2026-10-21-r15",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "C_SUPERACAO_20261021_AVISO_DE_TETO_LIDO_NO_BINARIO": "c63fb89c6fa2c092567c5e6d9324075e",
@@ -18,5 +21,7 @@
     "Q_REVER_A_MEMORIA_DO_FALLBACK_DE_BUSCA_NA_2_1_307": "7823a7409c7619a535d38716b91ce016",
     "Q_REVISOR_NO_PIN_1_0_257_PROVADO_NUM_PR_COM_A_LABEL": "0b593106c97fc4f47c5c50de21049b0b"
   },
-  "should": {}
+  "should": {
+    "integrity.trace-not-a-path": 1
+  }
 }

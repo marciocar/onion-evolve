@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/a2a-backbone-product-2026-11/a2a-backbone-product-2026-11.kg.yaml",
   "id": "a2a-backbone-product-2026-11",
   "inherited": {
+    "integrity.trace-not-a-path": 46,
     "integrity.web-evidence-without-valid-from": 2
   },
   "must": [],
@@ -74,9 +75,10 @@
     "E_OBJECAO_42_UNREAD_KITEWORKS_SOVEREIGN_GOVERNANCE": "423372b26824d123827945d184655d98",
     "E_OBJECAO_43_UNREAD_SYNADIA_JEPSEN_NATS": "0402ab73968cc4d528eeec73c8b17da0",
     "E_OBJECAO_44_UNREAD_GETAGENCY_SOC2_COST": "91423771f30ba2ebb39a03210657b0fa",
-    "Q_A2A_BACKBONE_PRODUCT_2026_11": "8d360956d0b9b46e00dc68821158697c"
+    "Q_A2A_BACKBONE_PRODUCT_2026_11": "1d479652d96605706f66128f55372778"
   },
   "should": {
+    "integrity.trace-not-a-path": 46,
     "integrity.web-evidence-without-valid-from": 2
   }
 }

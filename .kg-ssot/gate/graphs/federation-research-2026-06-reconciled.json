@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/federation-research-2026-06-reconciled.kg.yaml",
   "id": "federation-research-2026-06-reconciled",
+  "inherited": {
+    "integrity.trace-not-a-path": 123
+  },
   "must": [],
   "nodes": {
     "B2_1_a2a_adr_ssot": "efe168fd64a28e75e7e960b520e9bcf8",
@@ -900,6 +903,7 @@
     "form.required.node.provenance": 22,
     "form.required.node.verified_against": 74,
     "integrity.bare-decision": 4,
+    "integrity.trace-not-a-path": 123,
     "yaml.unquoted-date": 1
   }
 }

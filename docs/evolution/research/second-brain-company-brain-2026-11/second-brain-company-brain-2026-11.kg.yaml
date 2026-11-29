@@ -62,12 +62,14 @@ nodes:
     node_type: question
     layer: audit
     plane: DEV
-    status: open
+    status: done
+    verified_at: "2026-11-29"
+    verified_against: "fechada em 2026-11-29 pelo aviso integrity.answered-question-open (contrato v4.29): respondida pela decisão D_SECOND_BRAIN_VERTICAL_2026_11 (done), conferida no grafo. trace anterior (prosa, trocado pela âncora): «run /onion-research modo decision de 2026-11-25; pergunta computada pelo workflow; corpus prévio: compartilhamento-individuo-organizacao-2026-09, company-brain-market-2026-07, bridge-produto-2026-08, ADR-003 do Onion Pessoal · projeção: docs/evolution/research/second-brain-company-brain-2026-11/SYNTHESIS.md»"
     impact: 5
     confidence: 0.5
     label: "Second Brain pessoal × Company Brain interconectáveis como vertical do Onion: o que o mercado faz em nov/2026, que mercados isso abre (b2b a c2c) e qual opção o Onion toma (ADR-003, vertical irmã federada, central de decisão ou rodada complementar)?"
     narrative: "Pergunta do run em modo decisão (2026-11-25), em três partes: (1) estado de mercado e comunidade em segundo cérebro pessoal com IA, memória pessoal de agente, PKM com grafo e a ponte com o company brain (valor mútuo, consentimento, fronteira indivíduo×organização); (2) mercados de vender, alugar ou bilhetar habilidade, conhecimento, estratégia, agentes e contatos (b2b, b2c, b2b2c, c2c, c2b, agente-para-consumidor), quem tenta, capital e onde falha; (3) opções do Onion com recomendação e riscos (privacidade, vigilância do empregador, propriedade do conhecimento do colaborador). A decisão é do maestro (D_SECOND_BRAIN_VERTICAL_2026_11, OPEN)."
-    trace: "run /onion-research modo decision de 2026-11-25; pergunta computada pelo workflow; corpus prévio: compartilhamento-individuo-organizacao-2026-09, company-brain-market-2026-07, bridge-produto-2026-08, ADR-003 do Onion Pessoal · projeção: docs/evolution/research/second-brain-company-brain-2026-11/SYNTHESIS.md"
+    trace: "docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml docs/evolution/research/second-brain-company-brain-2026-11/SYNTHESIS.md"
   - id: D_SECOND_BRAIN_VERTICAL_2026_11
     node_type: decision
     layer: audit

@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/audit-evidence-storage-2026-10/audit-evidence-storage-2026-10.kg.yaml",
   "id": "audit-evidence-storage-2026-10",
   "inherited": {
+    "integrity.trace-not-a-path": 57,
     "integrity.web-evidence-without-valid-from": 6
   },
   "must": [],
@@ -86,6 +87,7 @@
     "Q_AUDIT_EVIDENCE_STORAGE_2026_10": "358917426cf131d99cf051f8ae2f55be"
   },
   "should": {
+    "integrity.trace-not-a-path": 57,
     "integrity.web-evidence-without-valid-from": 6
   }
 }

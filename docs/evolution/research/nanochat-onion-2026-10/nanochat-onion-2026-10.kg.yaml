@@ -84,11 +84,11 @@ nodes:
   - id: Q_NANOCHAT_ONION_DOMAIN_MODEL_2026_10
     node_type: question
     plane: DEV
-    status: open
+    status: done
     impact: 5
     confidence: 0.7
-    verified_at: "2026-10-05"
-    verified_against: 'rodada /onion-research modo decision de 2026-10-05: 17 fontes, 32 claims, 14 confirmadas 3/2; Elenxo 33 objecoes, 20 sobreviventes; README, LEADERBOARD.md e arvore do master re-medidos pela API do GitHub na escrita'
+    verified_at: "2026-11-29"
+    verified_against: "fechada em 2026-11-29 pelo aviso integrity.answered-question-open (contrato v4.29): respondida pela decisão D_NANOCHAT_ONION_DOMAIN_TRAINING_2026_10 (done), conferida no grafo; as medidas de pesquisa que faltam seguem nas lacunas do grafo e o eval de domínio em Q_EVAL_DE_DOMINIO_DO_ONION. verified_against anterior: «rodada /onion-research modo decision de 2026-10-05: 17 fontes, 32 claims, 14 confirmadas 3/2; Elenxo 33 objecoes, 20 sobreviventes; README, LEADERBOARD.md e arvore do master re-medidos pela API do GitHub na escrita»"
     label: 'Como o Nanochat (karpathy/nanochat) e o Onion podem se relacionar no TREINO de um modelo de dominio — o dominio sendo a doutrina e a maquinaria do proprio Onion (Dogfood, KG-SSOT First, Runtime SDAAL, Elenxo)? RESPONDIDO nesta rodada: o que o Nanochat e hoje (harness de pesquisa de PRE-TREINO generico, MIT, US$48 ate o CORE do GPT-2, master estreitado e leaderboard parado desde 2026-03-14); os tres sentidos de "o Onion virar modelo" separados em opcoes; a escala de dados que mata o pre-treino de dominio. ABERTO: forks de dominio (nenhum lido), preco medido de GPU, literatura de classificador tipado <1B e o eval de dominio, que nao existe.'
     trace: 'https://github.com/karpathy/nanochat'
 

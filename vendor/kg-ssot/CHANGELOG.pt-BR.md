@@ -10,6 +10,39 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.58.0] - 2026-11-29
+
+Contrato v4.29, só SHOULD: nenhum grafo que passava reprova, e nenhum veredito MUST muda. Dois avisos do leitor da
+decisão da v5 (candidatos 8 e 14), nos dois leitores; o `strict-1` não muda.
+
+- **Contrato v4.29: a pergunta respondida que segue aberta.** `integrity.answered-question-open` avisa na `question`
+  ainda pendente (nem `done`, nem `superseded`, nem `refuted`) que um nó do mesmo grafo já respondeu, por uma de duas
+  formas: um nó assentado (nem `open`, nem `refuted`, nem `superseded`) a `SUPERSEDES`, que é a regra do aviso
+  «pergunta RESPONDIDA» do radar, ou uma `decision` `done` a `SUPPORTS` ou `TRACES_TO`. Só a lista `edges` conta: o nó de
+  outro grafo não tem o status lido aqui. Não há tipo de aresta novo (o enum de `edge_type` segue fechado): feche a
+  pergunta (`done`; respondida não é superada) ou, se ela segue aberta de fato, diga por quê na narrative e use a aresta
+  que diz o que ela é (a pergunta `TRACES_TO` a decisão de onde nasceu, ou `CONSTRAINS` quando só refina).
+- **Contrato v4.29: o trace que não é âncora.** `integrity.trace-not-a-path` avisa no `trace` com texto que não é
+  caminho, URL, nó (`kg-node://`) nem lista deles (separada por espaço, `·`, vírgula ou ponto e vírgula): o trace com
+  comando (cano, crase ou `$(` antes do primeiro `#` de um pedaço que não é URL, ou `grep`, `rg`, `bash`, `python`,
+  `curl`, `jq`, `sed`, `awk`, `WebFetch` e `WebSearch` entre espaços) ou com prosa. A parte julgada é a de antes de `#`,
+  `:` ou `?`, como no `kg_trace.py`: `ops/x.sh:257,330` e `docs/a.md:232-233,310-314` são caminhos, e um `|` na query de
+  uma URL não é comando; letra de qualquer escrita é caractere de caminho. O como-foi-medido vai em `provenance.method`,
+  e o lugar dentro da fonte em `provenance.locator`. Nenhum disco é lido: quem confere se o caminho existe segue sendo o
+  `kg_trace.py`. O arquivo da raiz sem ponto (`LICENSE`), o id solto de um nó, a expansão de chaves
+  (`docs/x-{a,b}.md`), o prefixo de repositório (`repo:docs/x.md`), o til da pasta pessoal e o caminho do Windows são lidos como
+  palavra; depois do primeiro `:` de um pedaço nada é julgado (como no `kg_trace.py`), e o acento escrito decomposto (NFD, a letra seguida da marca combinante) é lido como prosa. Só a URL http(s) fica isenta das marcas de comando: `/var/log/x.log|sort` é comando. É muita dívida real: medido em 2026-11-29, pega 913 dos 3324 nós deste repositório (27%, 37% dos traces) e
+  1673 dos 9507 nós do core (18%, 24% dos traces), e uma amostra aleatória de 20 disparos deu 20 traces que não são
+  âncora (comandos e prosa). No gate do adotante é dívida herdada do contrato (abaixo).
+- **O que o seu gate vê.** O contrato SHOULD muda, então o gate imprime uma vez o aviso `· identity`, e o
+  `kg_gate.py --update` grava a identidade nova. O `integrity.trace-not-a-path` lê só o campo do próprio nó e é dívida
+  herdada do contrato (`INHERIT_SINCE`): no nó intacto desde a base, nenhuma piora e nenhum `--accept-regression`. O
+  `integrity.answered-question-open` depende do status de outro nó, que o hash da pergunta não vê, e fica fora dessa
+  tabela: onde ele aparecer, feche a pergunta ou aceite a dívida com o motivo, `python3 -I -B
+  vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "contract v4.29: answered questions still open"`. Dois
+  grupos novos na suíte, `latest/integrity/answered/` e `latest/integrity/anchor/`, e onze casos antigos que passam a
+  levar também o aviso novo: a suíte vai de 831 a 866 casos.
+
 ## [4.57.0] - 2026-11-29
 
 Contratos v4.27 e v4.28, só SHOULD: nenhum grafo que passava reprova, e nenhum veredito MUST muda. O sinônimo condicional do `x_term`, a data do fato declarada como ausente (`x_valid_from_status`), o perfil estrito opcional `strict-1` no `kg_gate.py --touched --profile` e a dívida trazida pelo contrato, para um código SHOULD novo num nó que não mudou não ser piora.

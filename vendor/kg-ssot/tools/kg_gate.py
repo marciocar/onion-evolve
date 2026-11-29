@@ -1290,6 +1290,10 @@ INHERIT_SINCE = {
     "integrity.web-evidence-without-valid-from": "4.28",
     "integrity.valid-from-status-conflict": "4.28",
     "integrity.valid-from-status-none-on-evidence": "4.28",
+    # v4.29: o trace é campo do próprio nó, e entra. O integrity.answered-question-open (também do v4.29) fica de fora
+    # pelo critério: depende do status de OUTRA decisão, que o hash da pergunta não vê. A pergunta intacta que passa a
+    # avisar porque a decisão fechou compara como antes (PIOROU com aceite).
+    "integrity.trace-not-a-path": "4.29",
 }
 
 

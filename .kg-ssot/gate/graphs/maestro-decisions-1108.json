@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/maestro-decisions-1108.kg.yaml",
   "id": "maestro-decisions-1108",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "D_MD_ADOPT_UPDATE_OUT_OF_PERSONALITY_1109": "a2649a191efce74de3e2e8246d183fc3",
@@ -35,5 +38,7 @@
     "Q_MD_WAHA_PROJECT_USE_TERMS_1108": "c7b7741f31b24cc5f2548510c4c71790",
     "Q_MD_WAHA_READ_ONLY_BAN_FAQ_1108": "b0a1837e5ff444eaa733334c896240e6"
   },
-  "should": {}
+  "should": {
+    "integrity.trace-not-a-path": 1
+  }
 }

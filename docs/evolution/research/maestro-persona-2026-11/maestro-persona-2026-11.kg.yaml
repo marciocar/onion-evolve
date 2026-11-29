@@ -40,11 +40,11 @@ nodes:
     node_type: question
     layer: audit
     plane: DEV
-    status: open
+    status: done
     impact: 5
     confidence: 0.45
-    verified_at: "2026-11-05"
-    verified_against: "run wf_ded7babd-681 de /onion-research em modo decision, 2026-11-05: 19 claims confirmadas, 6 refutadas, 50 objeções julgadas, 40 sobreviventes, 6 superações achadas; id do run confirmado no diário do workflow (agentCount 106, totalTokens 7.377.462, durationMs 2.015.900); origem: pedido do maestro 'abre a pesquisa da persona em modo decision', pergunta computada pelo workflow"
+    verified_at: "2026-11-29"
+    verified_against: "fechada em 2026-11-29 pelo aviso integrity.answered-question-open (contrato v4.29): respondida pela decisão D_MAESTRO_PERSONA_SOURCE_2026_11 (done), conferida no grafo. verified_against anterior: «run wf_ded7babd-681 de /onion-research em modo decision, 2026-11-05: 19 claims confirmadas, 6 refutadas, 50 objeções julgadas, 40 sobreviventes, 6 superações achadas; id do run confirmado no diário do workflow (agentCount 106, totalTokens 7.377.462, durationMs 2.015.900); origem: pedido do maestro 'abre a pesquisa da persona em modo decision', pergunta computada pelo workflow»"
     label: "Como o Onion copia voz, preferências e julgamento do maestro em todo papel de sessão (core, brain, curadoria, kg-ssot) sem copiar a autoridade dele, e por qual fonte (KG, memória nativa, personality-sync, pesos ou nada agora)?"
     narrative: "Persona do maestro no ecossistema Onion: como fazer o Onion copiar a personalidade, a voz, as preferências e o julgamento do maestro para falar e agir como ele em qualquer papel de sessão (core onion-evolve, brain de empresa, curadoria onion-curation, kg-ssot), até entendermos o processo de criação de instâncias de Personas com Habilidades e ferramentas. Restrição de partida: a persona copia voz e julgamento, NUNCA a autoridade do maestro (mensagem de peer não é aprovação dele; merge alheio, deploy, segredo e postura do host seguem dele). Resposta curta: (1) nenhuma camada de texto (memória, CLAUDE.md, output style) impõe autoridade, e o próprio hook é conformidade, não fronteira (E_CC_MEMORY_IS_CONTEXT_NOT_ENFORCEMENT, E_OBJECAO_A1_NO_DETERMINISTIC_AUTHORITY_LAYER); (2) memória que o agente escreve a partir do que lê é superfície de envenenamento medida no próprio Claude Code SDK (E_MEMGHOST_CLAUDE_CODE_SDK_71); (3) contexto sobre o usuário eleva sycophancy, inclusive na opção A (E_OBJECAO_A5_SYCOPHANCY_RISK_ALSO_HITS_A); (4) pesos não superaram contexto completo no Twin-2K (E_OBJECAO_CUT_FT500_BELOW_FULL_TEXT); (5) fidelidade só vale normalizada por acaso e reteste, e ninguém a mediu no modelo do Onion (E_OBJECAO_A10_FIDELITY_MUST_BE_NORMALIZED). Fica open: o selo é do maestro."
     trace: "docs/evolution/research/maestro-persona-2026-11/SYNTHESIS.md"

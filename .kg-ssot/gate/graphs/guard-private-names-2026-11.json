@@ -12,6 +12,7 @@
     "Q_DIFF_SEM_NOME_PRIVADO": "fc226946c772ddddb0c12924569d74d5"
   },
   "should": {
-    "form.required.node.provenance": 1
+    "form.required.node.provenance": 1,
+    "integrity.answered-question-open": 1
   }
 }

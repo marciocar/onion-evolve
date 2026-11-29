@@ -27,6 +27,7 @@
   },
   "should": {
     "form.range.node.label": 15,
+    "integrity.answered-question-open": 1,
     "integrity.web-evidence-without-valid-from": 1
   }
 }

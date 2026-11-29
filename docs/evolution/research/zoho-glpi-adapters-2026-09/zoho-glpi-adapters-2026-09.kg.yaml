@@ -47,7 +47,9 @@ nodes:
   - id: Q_ZOHO_GLPI_ADAPTERS_0923
     node_type: question
     plane: DEV
-    status: open
+    status: done
+    verified_at: "2026-11-29"
+    verified_against: "fechada em 2026-11-29 pelo aviso integrity.answered-question-open (contrato v4.29): respondida pela decisão D_ZOHO_GLPI_ADAPTERS_0923 (done), conferida no grafo; a sonda da instância segue em C_SONDA_ANTES_DE_QUALQUER_ADAPTER"
     impact: 5
     confidence: 0.6
     label: 'Como integrar Zoho Projects (como task manager) e GLPI (como FONTE DE ATIVIDADE para apuracao/relatorios/apresentacoes) ao Onion via adapters SDAAL — e qual o caminho de migracao de GLPI hospedado/online para self-hosted numa VPS sem reescrever o adapter? Segue `open`: a rodada levantou a FORMA das duas APIs mas nao mediu a INSTANCIA real da empresa (hospedagem, versao, cobertura dos dados de atividade), que e o que decide tanto o desenho quanto a ordem de hospedagem. A hipotese da casa ("Zoho cabe nos 14 metodos, GLPI nao") SOBREVIVE ao Elenxo, mas pelo motivo ERRADO — ver D_ZOHO_GLPI_ADAPTERS_0923.'

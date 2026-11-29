@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/claude-code-2.1-onion-2026-08/claude-code-2.1-onion-2026-08.kg.yaml",
   "id": "claude-code-2.1-onion-2026-08",
   "inherited": {
+    "integrity.trace-not-a-path": 1,
     "integrity.web-evidence-without-valid-from": 5
   },
   "must": [],
@@ -46,6 +47,7 @@
     "form.range.node.label": 33,
     "form.required.node.provenance": 1,
     "integrity.bare-decision": 2,
+    "integrity.trace-not-a-path": 1,
     "integrity.untraced-decision": 1,
     "integrity.web-evidence-without-valid-from": 5,
     "yaml.unquoted-date": 1

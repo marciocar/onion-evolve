@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/kg-freshness-dogfood-2026-08/kg-freshness-dogfood-2026-08.kg.yaml",
   "id": "kg-freshness-dogfood-2026-08",
+  "inherited": {
+    "integrity.trace-not-a-path": 27
+  },
   "must": [],
   "nodes": {
     "C_A_GUARDA_BLOQUEIA_A_PROPRIA_CURA": "2987c8f907cb5be435730690483a7425",
@@ -39,6 +42,7 @@
   },
   "should": {
     "form.range.node.label": 32,
-    "form.required.node.provenance": 3
+    "form.required.node.provenance": 3,
+    "integrity.trace-not-a-path": 27
   }
 }

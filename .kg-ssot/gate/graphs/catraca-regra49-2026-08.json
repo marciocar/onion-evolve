@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/catraca-regra49-2026-08.kg.yaml",
   "id": "catraca-regra49-2026-08",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "C_ALIBI_POR_PROXIMIDADE_NAO_E_RECONCILIACAO": "7d0ee39b4df1a7642e3dc0ff5085e3d0",
@@ -47,6 +50,7 @@
   "should": {
     "form.range.node.label": 40,
     "form.required.node.provenance": 1,
-    "integrity.bare-decision": 4
+    "integrity.bare-decision": 4,
+    "integrity.trace-not-a-path": 1
   }
 }

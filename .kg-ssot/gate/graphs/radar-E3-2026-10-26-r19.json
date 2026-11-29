@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/radar-E3-2026-10-26-r19/radar-E3-2026-10-26-r19.kg.yaml",
   "id": "radar-E3-2026-10-26-r19",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "C_SUPERACAO_20261026_A_EXTENSAO_DO_VSCODE_E_FONTE_DE_VERSAO": "49052b836ae5206d158a0e544aad14e4",
@@ -28,5 +31,7 @@
     "Q_O_QUE_O_DELTA_TOCA_NO_ONION": "1504f745a125fdcd398a7fa0cb94990b",
     "Q_SUBIR_SDK_DO_BRIDGE_PARA_0_3_311_E_PIN_DO_REVISOR_PARA_V1_0_263_1026": "07f30fde2949b0494f8d6d21ca738f36"
   },
-  "should": {}
+  "should": {
+    "integrity.trace-not-a-path": 1
+  }
 }

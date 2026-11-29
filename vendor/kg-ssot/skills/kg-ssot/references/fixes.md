@@ -30,6 +30,8 @@ Each line is the code `kg-validate` prints and the fix. The text comes from the 
 | `integrity.web-evidence-without-valid-from` | Write valid_from with the date of the fact, not the date you read the source. If the source gives no date, write `x_valid_from_status: unknown`, which silences the warning on that node. |
 | `integrity.valid-from-status-conflict` | The date is either known or not: keep valid_from and drop the mark, or drop valid_from (a date of access is not the date of the fact). `kg_gate.py --touched` fails it on a touched node. |
 | `integrity.valid-from-status-none-on-evidence` | An observed fact almost always has a date: write `unknown` if nobody knows it; keep `none` for a rule, a definition, or a policy. |
+| `integrity.answered-question-open` | Close the question (status: done; answered is not superseded). If it really stays open, say why in the narrative and use the edge that says what it is: the question TRACES_TO the decision it came from, or CONSTRAINS when it only refines. |
+| `integrity.trace-not-a-path` | Leave in trace: only where to go back to (a path, a URL, a node), and move how it was measured to provenance.method and the place inside the source to provenance.locator. |
 | `yaml.depth-over-128` | Flatten the structure: a real graph stays within 3 or 4 levels. |
 | `yaml.forbidden-key-on` | Replace on: with trigger:. |
 | `yaml.lone-surrogate` | Replace the lone escape with the whole character (the high and low pair) or remove it. |

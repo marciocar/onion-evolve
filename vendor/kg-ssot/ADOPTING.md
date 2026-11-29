@@ -461,6 +461,22 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.57.0` to `kg-ssot-v4.58.0`, contract v4.29 comes in, SHOULD only: no graph that passed fails, and no
+MUST verdict changes. Two reader warnings from the v5 decision (manual, chapter 4). `integrity.trace-not-a-path` warns on
+a `trace` with a command or prose instead of a path, a URL or a node; it is frequent (913 of the 3324 nodes of this
+repository and 1673 of the 9507 nodes of the core, 18% to 27%), and the fix is to keep only the
+anchor in `trace` and move how it was measured to `provenance.method` and the place inside the source to
+`provenance.locator`. It is contract-carried debt: with the `.kg-ssot/gate/` folder and the git history (`fetch-depth: 0`
+in CI), a node unchanged since the commit that wrote the baseline does not worsen and needs no `--accept-regression`; run
+`python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update` to record the new identity. `integrity.answered-question-open`
+warns on a pending `question` that a settled node `SUPERSEDES`, or that a `decision` `done` `SUPPORTS` or `TRACES_TO`; it
+depends on the status of another node, so it is not inherited debt. Where it appears, close the question (`done`), or,
+if it really stays open, turn the edge around (the question `TRACES_TO` the decision it came from), or record the debt
+once, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "contract v4.29: answered questions
+still open"`. The same command covers `integrity.trace-not-a-path` in the four cases where inherited debt does not apply
+(the single file `--baseline X.json`, a shallow clone, a baseline changed since its commit or in no commit, and an identity
+outside the table). `strict-1` does not change.
+
 From `kg-ssot-v4.56.1` to `kg-ssot-v4.57.0`, contracts v4.27 and v4.28 come in, SHOULD only: no graph that passed
 fails, and no MUST verdict changes (one exception in the gate: a touched node that already used an `x_valid_from_status`
 key of its own next to `valid_from` now fails `--touched`). v4.27 brings the conditional synonym of `x_term` (`scope.level: condition` with

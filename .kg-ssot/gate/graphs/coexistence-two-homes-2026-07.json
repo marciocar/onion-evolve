@@ -2,6 +2,7 @@
   "graph": "docs/onion/graph/coexistence-two-homes-2026-07.kg.yaml",
   "id": "coexistence-two-homes-2026-07",
   "inherited": {
+    "integrity.trace-not-a-path": 1,
     "integrity.web-evidence-without-valid-from": 1
   },
   "must": [],
@@ -23,6 +24,7 @@
   },
   "should": {
     "form.required.node.verified_against": 2,
+    "integrity.trace-not-a-path": 1,
     "integrity.web-evidence-without-valid-from": 1,
     "yaml.unquoted-date": 1
   }

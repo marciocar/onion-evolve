@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/onion-core-ports-multi-model-2026-11/onion-core-ports-multi-model-2026-11.kg.yaml",
   "id": "onion-core-ports-multi-model-2026-11",
   "inherited": {
+    "integrity.trace-not-a-path": 14,
     "integrity.web-evidence-without-valid-from": 8
   },
   "must": [],
@@ -73,6 +74,7 @@
     "Q_ONION_CORE_PORTS_MULTI_MODEL_2026_11": "003e643ebf94508d97b690c4fa8ed052"
   },
   "should": {
+    "integrity.trace-not-a-path": 14,
     "integrity.web-evidence-without-valid-from": 8
   }
 }

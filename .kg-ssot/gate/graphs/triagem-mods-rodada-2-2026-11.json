@@ -10,5 +10,7 @@
     "Q_CORE_SKILL_LISTING_PODAR": "b02a969f29a5983c07ae80a4e6a25a63",
     "Q_TRIAGEM_MODS_RODADA_2": "94b2e0f4ffcc80ed3e6a0dc388219c91"
   },
-  "should": {}
+  "should": {
+    "integrity.answered-question-open": 1
+  }
 }

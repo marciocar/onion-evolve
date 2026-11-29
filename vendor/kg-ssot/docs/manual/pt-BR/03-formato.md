@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/03-format.md sha256:8e51cbe0df3a5a64 -->
+<!-- translation-of: docs/manual/03-format.md sha256:c544c69370099272 -->
 # 3. Referência do formato
 
 [English](../03-format.md) | **Português (Brasil)**
@@ -1142,6 +1142,8 @@ O schema não alcança estas regras, e todo leitor tem de aplicá-las:
 | uma `evidence` com `impact` 4 ou mais e `provenance.locality: web`, sem `valid_from` e sem `x_valid_from_status` (desde o v4.28) | SHOULD | `integrity.web-evidence-without-valid-from` |
 | `x_valid_from_status` (`unknown` ou `none`) junto com `valid_from` (desde o v4.28) | SHOULD | `integrity.valid-from-status-conflict` |
 | `x_valid_from_status: none` numa `evidence` (desde o v4.28) | SHOULD | `integrity.valid-from-status-none-on-evidence` |
+| uma `question` pendente (nem `done`, nem `superseded`, nem `refuted`) que um nó assentado `SUPERSEDES`, ou que uma `decision` `done` `SUPPORTS` ou `TRACES_TO`, na lista `edges` (desde o v4.29) | SHOULD | `integrity.answered-question-open` |
+| um `trace` com texto que não é caminho (julgado antes de `#`, `:` ou `?`, então `x.sh:257,330` é caminho), URL, nó (`kg-node://`) nem lista deles: comando (cano, crase ou `$(` antes do primeiro `#` de um pedaço que não é URL, ou `grep`, `rg`, `bash`, `python`, `curl`, `jq`, `sed`, `awk`, `WebFetch`, `WebSearch` entre espaços) ou prosa (desde o v4.29) | SHOULD | `integrity.trace-not-a-path` |
 | `decision` viva sem `trace`, sem `provenance` e sem `TRACES_TO` saindo dela | SHOULD | `integrity.untraced-decision` |
 | nó que recebe `REFUTES` e segue vivo (nem `superseded` nem `refuted`; a `question` `done` já está respondida) | SHOULD (MUST depois) | `integrity.refutes-unreconciled` |
 | critério citado, ou `amends`, que não é um nó deste grafo com `x_criterion` | SHOULD | `integrity.criterion-unknown` |

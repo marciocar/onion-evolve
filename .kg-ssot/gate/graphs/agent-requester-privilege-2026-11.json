@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/agent-requester-privilege-2026-11/agent-requester-privilege-2026-11.kg.yaml",
   "id": "agent-requester-privilege-2026-11",
   "inherited": {
+    "integrity.trace-not-a-path": 45,
     "integrity.web-evidence-without-valid-from": 14
   },
   "must": [],
@@ -105,7 +106,7 @@
     "E_SLACK_USER_TOKEN_SAME_ACCESS": "bc019f12f8d0a6a1427e1ebe5bfabd5b",
     "E_T8_SIGNED_IMMUTABLE_LOGS": "4834b52b8e34db1b585a870c71a8730d",
     "Q_AGENT_REQUESTER_PRIVILEGE_1113": "a3a3ef39ac0281f2c5150f95fadd0201",
-    "Q_NIST_HALF_CLOSED_SEAL_REVIEW_1115": "a28145ffc406d20e0f19a75c7f1364f6",
+    "Q_NIST_HALF_CLOSED_SEAL_REVIEW_1115": "7dca32f3ae9583987f4662cf1201674b",
     "Q_OWASP_HALF_CLOSED_SEAL_REVIEW_1114": "a67db1a06329eeaa063c3638cf113a48",
     "T_OWASP_AGENTIC_THREAT_T8": "22205726c45caca7f96c9a73957346f9",
     "T_OWASP_AGENTIC_THREAT_T9": "b19fdb0da48540f093c892f259f8ce60",
@@ -115,6 +116,7 @@
     "T_OWASP_LLM06": "8611b91cd71cc4d003f812c40e47affe"
   },
   "should": {
+    "integrity.trace-not-a-path": 45,
     "integrity.web-evidence-without-valid-from": 14
   }
 }

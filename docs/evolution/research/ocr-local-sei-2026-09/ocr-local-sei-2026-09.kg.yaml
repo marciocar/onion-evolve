@@ -38,7 +38,9 @@ nodes:
   - id: Q_OCR_LOCAL_SEI_0908
     node_type: question
     plane: DEV
-    status: open
+    status: done
+    verified_at: "2026-11-29"
+    verified_against: "fechada em 2026-11-29 pelo aviso integrity.answered-question-open (contrato v4.29): respondida pela decisão D_OCR_LOCAL_SEI_0908 (done), conferida no grafo"
     impact: 5
     confidence: 0.6
     label: 'Qual motor de OCR LOCAL escolher para ler PDF-imagem de documento administrativo brasileiro do SEI (fonte serifada, tabelas, carimbo/assinatura eletronica sobreposta), com ALTA CONFIABILIDADE dominante, corpus de 26 paginas das quais 3 sao artefato VINCULANTE, em Ubuntu/Python 3.12/poppler 24.02, projeto dependency-light, sem GPU confirmada e com a restricao dura de que NADA sai da maquina (NDA)? Segue `open`, e o veredito do Elenxo e que ela NAO E DECIDIVEL a partir desta rodada: 39 fontes e 23 claims produziram 5 confirmacoes, das quais NENHUMA mede o eixo dominante (acuracia em portugues administrativo com carimbo sobreposto), NENHUMA mede alucinacao-sob-oclusao de nenhum motor, e ZERO paginas do corpus real foram abertas.'

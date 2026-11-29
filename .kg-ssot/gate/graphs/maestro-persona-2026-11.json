@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/maestro-persona-2026-11/maestro-persona-2026-11.kg.yaml",
   "id": "maestro-persona-2026-11",
   "inherited": {
+    "integrity.trace-not-a-path": 54,
     "integrity.web-evidence-without-valid-from": 23
   },
   "must": [],
@@ -79,9 +80,10 @@
     "E_SYCOPHANCY_VARIES_BY_MODEL": "a778195b45230e37393cb28a0e2311fa",
     "E_TWIN2K_RETEST_CEILING": "98d667b0bdc973e2c5cbe49b49cc0a13",
     "E_WIMSE_AUTHORITY_ONLY_NARROWS": "cab18796d161f09760112e64ec42866e",
-    "Q_MAESTRO_PERSONA_1105": "7df147baafd68762ac08d1478f1995ce"
+    "Q_MAESTRO_PERSONA_1105": "d799e4f1b07f1a47a64acd6dfbaa3703"
   },
   "should": {
+    "integrity.trace-not-a-path": 54,
     "integrity.web-evidence-without-valid-from": 23
   }
 }

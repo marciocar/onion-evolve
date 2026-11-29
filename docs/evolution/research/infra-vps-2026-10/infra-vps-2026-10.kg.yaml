@@ -36,12 +36,12 @@ nodes:
   - id: Q_INFRA_VPS_TREATMENT_2026
     node_type: question
     plane: DEV
-    status: open
+    status: done
     impact: 5
     confidence: 0.55
     label: 'Como o Onion deve tratar INFRA/VPS — sistema operacional, servicos, Docker, firewall, reboot e updates pendentes, sessoes orfas — dado que todo projeto roda sobre infra? Opcoes: (A) nada novo; (B) grafo de dominio da VPS como SSOT viva + censo determinístico ops/vps-census.sh + comando /ops:vps forjado; (B linha) B enxuta, censo shell que compoe sinais nativos e estende vps-exposure-check.sh; (C) vertical de engenharia infra que viaja; (D) 4a dimensao peer. Restricoes duras: core-only primeiro, viaja so com 2o adotante pedindo; nunca encerrar nem propor encerrar ferramenta da VPS; reboot e upgrade sao decisao humana, a ferramenta so propoe; nenhum cron nem auto-start (MOAT W7); acoplar ao Claude Code so onde a capacidade nao existe fora. PERMANECE ABERTA ate o maestro selar D_INFRA_VPS_TREATMENT.'
-    verified_at: "2026-10-05"
-    verified_against: "rodada de 2026-10-05: 33 fontes, 26 claims, 17 confirmadas, 8 refutadas, 0 nao verificadas; 12 objecoes sobreviventes do Elenxo, 12 modeladas; estado vivo re-medido nesta sessao (uname, diretório de boot, reboot-required.pkgs, which, systemctl, docker ps)"
+    verified_at: "2026-11-29"
+    verified_against: "fechada em 2026-11-29 pelo aviso integrity.answered-question-open (contrato v4.29): respondida pela decisão D_INFRA_VPS_TREATMENT (done), conferida no grafo. verified_against anterior: «rodada de 2026-10-05: 33 fontes, 26 claims, 17 confirmadas, 8 refutadas, 0 nao verificadas; 12 objecoes sobreviventes do Elenxo, 12 modeladas; estado vivo re-medido nesta sessao (uname, diretório de boot, reboot-required.pkgs, which, systemctl, docker ps)»"
     trace: 'docs/evolution/research/infra-vps-2026-10/infra-vps-2026-10.kg.yaml'
 
   # ═══════════════════ MEDICAO LOCAL (tier 10) ═══════════════════

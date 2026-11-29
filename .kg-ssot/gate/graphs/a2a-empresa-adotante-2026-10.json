@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/a2a-empresa-adotante-2026-10/a2a-empresa-adotante-2026-10.kg.yaml",
   "id": "a2a-empresa-adotante-2026-10",
   "inherited": {
+    "integrity.trace-not-a-path": 77,
     "integrity.web-evidence-without-valid-from": 24
   },
   "must": [],
@@ -121,12 +122,13 @@
     "E_XSESSION_SCOPED_TO_SAME_USER": "adf807ed8a8e33975e299360bc9d90b5",
     "E_YORK_A2A_STATEFUL_RICHER": "4c61eab4f14367d2796689be2f29cc65",
     "E_YORK_MCP_LIGHTER_STATE_IN_APP": "3a35d19e97185cd00b9004d40c93cc90",
-    "Q_A2A_EMPRESA_ADOTANTE_2026_10": "39c2b1e19a27848c5d2ee14c3cfc9071",
+    "Q_A2A_EMPRESA_ADOTANTE_2026_10": "93538e9fe07b068191c5699f99a203ed",
     "Q_A2A_EMPRESA_RODADA_PRIMARIAS_1027": "e18490a3d701d4d97be8ceffbfbe4b0b",
     "Q_A2A_EMPRESA_SELO_CONDICOES_1027": "1e493b94757114c4d72ca6077a320184",
     "Q_AAIF_G4_SUPERSEDE_PROPOSAL_1027": "b51d49aae5f695282617f851ba5b7414"
   },
   "should": {
+    "integrity.trace-not-a-path": 77,
     "integrity.web-evidence-without-valid-from": 24
   }
 }

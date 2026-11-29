@@ -1883,12 +1883,14 @@ nodes:
     node_type: question
     layer: audit
     plane: DEV
-    status: open
+    status: done
+    verified_at: "2026-11-29"
+    verified_against: "fechada em 2026-11-29 pelo aviso integrity.answered-question-open (contrato v4.29): respondida pela decisão D_AGENT_PRIVILEGE_ADOPTED_1115 (done), conferida no grafo. trace anterior (prosa, trocado pela âncora): «run /onion-research de 2026-11-15; objeção E_OBJECAO_OWASP_NIST_VERSION_UNCHECKED; Q_OWASP_HALF_CLOSED_SEAL_REVIEW_1114; Elenxo gapsClosed e recommendation»"
     impact: 4
     confidence: 0.6
     label: "Fechadas as duas metades (conteúdo do item Excessive Agency da edição 2026 e atualidade datada do NIST em 2026-11), a revisão do selo pode proceder? Resta só a etiqueta 'novo na 2026' do trecho de contexto do usuário (limite, não bloqueia)."
     narrative: "Esta rodada NÃO sela (o escritor nunca sela). SUPERSEDE Q_OWASP_HALF_CLOSED_SEAL_REVIEW_1114, cujos dois bloqueios declarados foram resolvidos: (a) o texto do item Excessive Agency da edição 2026 (agora LLM03:2026) está ancorado (E_OWASP_LLM03_2026_*); (b) há citação primária datada da atualidade do NIST em 2026-11 (E_NIST_RMF_1_0_BEING_REVISED_2026, E_NIST_AI_600_1_RELEASED_2024, E_NIST_2026_ONLY_CRITICAL_INFRA_CONCEPT_NOTE). A objeção E_OBJECAO_OWASP_NIST_VERSION_UNCHECKED tem as duas metades nomeadas fechadas; sobra uma restrição de grau LIMITE (a etiqueta 'novo na 2026' do trecho de contexto do usuário, E_OBJECAO_LLM03_2026_USER_CONTEXT_FRAMED_NEW), que não bloqueia o selo. Caminho residual: ou medir a verificação diferencial contra o texto 2025, ou re-escopar a recomendação apresentando o trecho como prescrição DA 2026 sem a moldura de novidade. A decisão de selo é do maestro."
-    trace: "run /onion-research de 2026-11-15; objeção E_OBJECAO_OWASP_NIST_VERSION_UNCHECKED; Q_OWASP_HALF_CLOSED_SEAL_REVIEW_1114; Elenxo gapsClosed e recommendation"
+    trace: "docs/evolution/research/agent-requester-privilege-2026-11/agent-requester-privilege-2026-11.kg.yaml"
   - id: D_AGENT_PRIVILEGE_ADOPTED_1115
     node_type: decision
     layer: audit

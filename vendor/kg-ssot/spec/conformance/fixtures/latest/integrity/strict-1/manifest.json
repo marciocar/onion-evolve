@@ -5,10 +5,11 @@
   "cases": [
     {
       "file": "fail-bare-decision.kg.yaml",
-      "description": "decision done sem narrative e sem SUPPORTS chegando: integrity.bare-decision",
+      "description": "decision done sem narrative e sem SUPPORTS chegando: integrity.bare-decision (desde o v4.29 também integrity.answered-question-open, que o caso não mede)",
       "valid": true,
       "codes": [],
       "warnings": [
+        "integrity.answered-question-open",
         "integrity.bare-decision"
       ],
       "profiles": {

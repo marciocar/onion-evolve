@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/contrato-kg-absorcao-2026-10/contrato-kg-absorcao-2026-10.kg.yaml",
   "id": "contrato-kg-absorcao-2026-10",
+  "inherited": {
+    "integrity.trace-not-a-path": 4
+  },
   "must": [],
   "nodes": {
     "D_GATE_CHAMA_O_VALIDADOR_DO_CONTRATO": "52eeb6068d46a3d4cbae29c0fa242a5b",
@@ -32,5 +35,7 @@
     "Q_PORT_JS_DO_RADAR_DIVERGE": "90b5ee4ae8f1de3197f7efc83e76f881",
     "Q_REBASE_QUEBRA_PROVENANCE_DA_BRANCH": "ac92ee1f2326b085f99fe8a2c2d9ac5e"
   },
-  "should": {}
+  "should": {
+    "integrity.trace-not-a-path": 4
+  }
 }

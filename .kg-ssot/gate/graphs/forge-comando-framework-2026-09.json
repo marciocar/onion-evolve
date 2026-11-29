@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/forge-comando-framework-2026-09.kg.yaml",
   "id": "forge-comando-framework-2026-09",
+  "inherited": {
+    "integrity.trace-not-a-path": 2
+  },
   "must": [],
   "nodes": {
     "C_CONVENCAO_NO_DESTINO_MORRE": "bbaa2a0a3da5e7212bcc4b8f65316037",
@@ -13,6 +16,7 @@
     "Q_DESTINO_DIFERENCIAL_OU_LACUNA": "c671ed0e19b03559a3e2c6de65d46f5a"
   },
   "should": {
-    "form.range.node.label": 6
+    "form.range.node.label": 6,
+    "integrity.trace-not-a-path": 2
   }
 }

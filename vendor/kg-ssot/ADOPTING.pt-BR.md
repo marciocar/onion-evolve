@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:d2b9f2694197e732 -->
+<!-- translation-of: ADOPTING.md sha256:18f6e64cc45bb49a -->
 # Adotar o contrato KG-SSOT
 
 [English](ADOPTING.md) | **Português (Brasil)**
@@ -461,6 +461,22 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.57.0` para a `kg-ssot-v4.58.0`, entra o contrato v4.29, só SHOULD: nenhum grafo que passava reprova, e
+nenhum veredito MUST muda. São dois avisos do leitor da decisão da v5 (manual, capítulo 4). `integrity.trace-not-a-path`
+avisa no `trace` com comando ou prosa no lugar de caminho, URL ou nó; é frequente (913 dos 3324 nós deste repositório e
+1673 dos 9507 nós do core, de 18% a 27%), e o conserto é deixar no `trace` só a âncora e levar o
+como foi medido para `provenance.method` e o lugar dentro da fonte para `provenance.locator`. É dívida trazida pelo
+contrato: com a pasta `.kg-ssot/gate/` e o histórico do git (`fetch-depth: 0` no CI), o nó intacto desde o commit que
+gravou a linha de base não piora e não pede `--accept-regression`; rode `python3 -I -B vendor/kg-ssot/tools/kg_gate.py
+--update` para gravar a identidade nova. `integrity.answered-question-open` avisa na `question` pendente que um nó
+assentado `SUPERSEDES`, ou que uma `decision` `done` `SUPPORTS` ou `TRACES_TO`; depende do status de outro nó, por isso
+não é dívida herdada. Onde aparecer, feche a pergunta (`done`), ou, se ela de fato segue aberta, vire a aresta (a pergunta
+`TRACES_TO` a decisão de onde nasceu), ou grave a dívida uma vez, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update
+--accept-regression "contrato v4.29: perguntas respondidas que seguem abertas"`. O mesmo comando cobre o
+`integrity.trace-not-a-path` nos quatro casos em que a dívida herdada não vale (o arquivo único `--baseline X.json`, o
+clone raso, a linha de base mudada depois do commit ou fora de commit, e a identidade fora da tabela). O `strict-1` não
+muda.
 
 Da `kg-ssot-v4.56.1` para a `kg-ssot-v4.57.0`, entram os contratos v4.27 e v4.28, só SHOULD: nenhum grafo que passava
 reprova, e nenhum veredito MUST muda (uma exceção no gate: um nó tocado que já usava uma chave `x_valid_from_status`

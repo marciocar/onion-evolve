@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/adopter-shape-bench-2026-10/adopter-shape-bench-2026-10.kg.yaml",
   "id": "adopter-shape-bench-2026-10",
+  "inherited": {
+    "integrity.trace-not-a-path": 6
+  },
   "must": [],
   "nodes": {
     "C_TETO_BUNDLE_DE_PLUGIN": "9dfb232e6bc42443f010326510c356fc",
@@ -31,5 +34,7 @@
     "Q_ENV_SCRATCHPAD_ISENCAO_SEGURA": "e7dc05eb9bcf086cba13ebe5bb5162aa",
     "Q_GITHOOK_TRES_VEZES_NAO_REPRODUZIDO": "f90ab3358e5ffd02dada06447902f2d1"
   },
-  "should": {}
+  "should": {
+    "integrity.trace-not-a-path": 6
+  }
 }

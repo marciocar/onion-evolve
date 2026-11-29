@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/kg-multi-graph-view-2026-09/kg-multi-graph-view-2026-09.kg.yaml",
   "id": "kg-multi-graph-view-2026-09",
   "inherited": {
+    "integrity.trace-not-a-path": 1,
     "integrity.web-evidence-without-valid-from": 5
   },
   "must": [],
@@ -37,12 +38,13 @@
     "E_SPARQL_SERVICE_FEDERADO": "646dc67f5dd1b73108149be8cf0d7711",
     "E_W3C_MERGE_E_ESCOLHA_EXPLICITA": "87a083720ff2dbf9c7e692fed462cd98",
     "E_W3C_SEM_SEMANTICA_UNICA_DATASETS": "bd99452d88ec6d4406e7c14431369a01",
-    "Q_KG_MULTI_GRAPH_VIEW_0904": "d1631de286a2a30afe45be73dc77a059"
+    "Q_KG_MULTI_GRAPH_VIEW_0904": "a89db3a5b3ed38091cf9e865e6200528"
   },
   "should": {
     "form.range.node.label": 32,
     "form.required.node.provenance": 1,
     "integrity.bare-decision": 1,
+    "integrity.trace-not-a-path": 1,
     "integrity.web-evidence-without-valid-from": 5
   }
 }

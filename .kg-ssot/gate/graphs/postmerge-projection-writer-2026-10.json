@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/postmerge-projection-writer-2026-10/postmerge-projection-writer-2026-10.kg.yaml",
   "id": "postmerge-projection-writer-2026-10",
   "inherited": {
+    "integrity.trace-not-a-path": 31,
     "integrity.web-evidence-without-valid-from": 18
   },
   "must": [],
@@ -112,6 +113,7 @@
     "Q_POSTMERGE_PROJECTION_WRITER_2026_10": "9631ac3a3c250179866a7f246da29b9b"
   },
   "should": {
+    "integrity.trace-not-a-path": 31,
     "integrity.web-evidence-without-valid-from": 18
   }
 }

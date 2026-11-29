@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/spike-standard-2026-11.kg.yaml",
   "id": "spike-standard-2026-11",
+  "inherited": {
+    "integrity.trace-not-a-path": 2
+  },
   "must": [],
   "nodes": {
     "D_SPIKE_COMMAND_IN_ENGINEER_1122": "6c1c1b5ffc8cde72a5161af37f3a5d79",
@@ -13,5 +16,7 @@
     "Q_SPIKE_ORDER_MEASURER_1122": "f91735c69ec6094af02cd39cc41d6de3",
     "Q_SPIKE_XFIELDS_PASS_GATES_1122": "364cbde8f891f422325966c372e85c87"
   },
-  "should": {}
+  "should": {
+    "integrity.trace-not-a-path": 2
+  }
 }

@@ -72,28 +72,33 @@
     },
     {
       "file": "warn-decision-done-without-provenance.kg.yaml",
-      "description": "decision done sem provenance alerta, mesmo com trace e narrative (v4.21)",
-      "valid": true,
-      "codes": [],
-      "warnings": [
-        "form.required.node.provenance"
-      ]
-    },
-    {
-      "file": "warn-decision-done-untraced-without-provenance.kg.yaml",
-      "description": "decision done sem provenance e sem origem nenhuma alerta duas vezes: a provenance que falta (v4.21) e a origem que falta (integrity.untraced-decision)",
+      "description": "decision done sem provenance alerta, mesmo com trace e narrative (v4.21) (desde o v4.29 também integrity.answered-question-open, que o caso não mede)",
       "valid": true,
       "codes": [],
       "warnings": [
         "form.required.node.provenance",
+        "integrity.answered-question-open"
+      ]
+    },
+    {
+      "file": "warn-decision-done-untraced-without-provenance.kg.yaml",
+      "description": "decision done sem provenance e sem origem nenhuma alerta duas vezes: a provenance que falta (v4.21) e a origem que falta (integrity.untraced-decision) (desde o v4.29 também integrity.answered-question-open, que o caso não mede)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.provenance",
+        "integrity.answered-question-open",
         "integrity.untraced-decision"
       ]
     },
     {
       "file": "valid-decision-done-with-provenance.kg.yaml",
-      "description": "decision done com provenance não alerta (v4.21)",
+      "description": "decision done com provenance não alerta (v4.21) (desde o v4.29 também integrity.answered-question-open, que o caso não mede)",
       "valid": true,
-      "codes": []
+      "codes": [],
+      "warnings": [
+        "integrity.answered-question-open"
+      ]
     },
     {
       "file": "valid-decision-open-without-provenance.kg.yaml",

@@ -55,11 +55,13 @@ nodes:
     node_type: question
     layer: audit
     plane: DEV
-    status: open
+    status: done
+    verified_at: "2026-11-29"
+    verified_against: "fechada em 2026-11-29 pelo aviso integrity.answered-question-open (contrato v4.29): respondida pela decisão D_A2A_BACKBONE_PRODUCT_2026_11 (done), conferida no grafo. trace anterior (prosa, trocado pela âncora): «run /onion-research modo decision de 2026-11-14; pergunta computada pelo workflow; corpus TESE do maestro (backbone como produto+serviço) + backbone-piece-shape-2026-11 (forma A selada) + no-external-service-dependency»"
     impact: 5
     confidence: 0.5
     label: "Vale a pena o core do Onion ASSUMIR a orquestração DEFINITIVA de um backbone A2A agente-neutro, como PRODUTO (self-hostable, governado) e como SERVIÇO, servindo Claude, Codex e outros, pesado contra o padrão de mercado e contra concorrentes financiados (BAND, Archestra)?"
-    trace: "run /onion-research modo decision de 2026-11-14; pergunta computada pelo workflow; corpus TESE do maestro (backbone como produto+serviço) + backbone-piece-shape-2026-11 (forma A selada) + no-external-service-dependency"
+    trace: "docs/evolution/research/a2a-backbone-product-2026-11/a2a-backbone-product-2026-11.kg.yaml"
     narrative: |-
       Pergunta do run em modo decision (2026-11-14). Opções reais: (A) construir o backbone como
       produto+serviço, definitivo, agora; (B) só uso interno (dogfood da camada de governança-de-grafo

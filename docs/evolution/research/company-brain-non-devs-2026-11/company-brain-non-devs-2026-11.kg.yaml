@@ -119,11 +119,11 @@ nodes:
     node_type: question
     layer: audit
     plane: DEV
-    status: open
+    status: done
     impact: 3
     confidence: 0.6
-    verified_at: "2026-11-11"
-    verified_against: "docs/ tem os contextos business, technical, compliance e design; não há company-brain-context"
+    verified_at: "2026-11-29"
+    verified_against: "fechada em 2026-11-29 pelo aviso integrity.answered-question-open (contrato v4.29): respondida pela decisão D_VERTICAL_COMPANY_BRAIN_CONTEXT_AGORA_1111 (done), conferida no grafo e pelo artefato A_VERTICAL_COMPANY_BRAIN_CONTEXT_1112. verified_against anterior: «docs/ tem os contextos business, technical, compliance e design; não há company-brain-context»"
     label: "o core abre a vertical company-brain-context pelo /meta:create-vertical, com a persona que fala por ela, como contexto de domínio do adotante"
   - id: D_PRIMEIRA_ENTREGA_SLACK_1111
     node_type: decision

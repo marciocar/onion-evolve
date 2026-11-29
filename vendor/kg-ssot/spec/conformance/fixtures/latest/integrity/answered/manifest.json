@@ -1,0 +1,79 @@
+{
+  "description": "A pergunta respondida que segue aberta (v4.29, o candidato 8 da decisão da v5): aviso SHOULD do leitor, integrity.answered-question-open, na question pendente (nem done, nem superseded, nem refuted) que um nó do mesmo grafo já respondeu: SUPERSEDES de um nó assentado (nem open, nem refuted, nem superseded), a forma do aviso «pergunta RESPONDIDA» do radar, ou SUPPORTS ou TRACES_TO de uma decision done. Só a aresta da lista edges conta. O enum de edge_type segue fechado: não há tipo «responde».",
+  "layer": "integrity",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "warn-answered-question-superseded.kg.yaml",
+      "description": "question open que recebe SUPERSEDES de uma evidence confirmed: a forma do radar, respondida pede done",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.answered-question-open"
+      ]
+    },
+    {
+      "file": "warn-answered-question-drifted.kg.yaml",
+      "description": "question drifted (pendente, não fechada) que recebe SUPERSEDES de uma decision done",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.answered-question-open"
+      ]
+    },
+    {
+      "file": "warn-answered-question-decision-supports.kg.yaml",
+      "description": "question open que recebe SUPPORTS de uma decision done: a decisão já respondeu",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.answered-question-open"
+      ]
+    },
+    {
+      "file": "warn-answered-question-decision-traces.kg.yaml",
+      "description": "question open que recebe TRACES_TO de uma decision done, duas vezes: um aviso por nó",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.answered-question-open"
+      ]
+    },
+    {
+      "file": "valid-answered-question-done.kg.yaml",
+      "description": "a mesma pergunta fechada como done: nada a alertar",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-answered-question-superseder-open.kg.yaml",
+      "description": "o superseder ainda open: a resposta não assentou, nada a alertar (a regra do radar)",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-answered-question-decision-open.kg.yaml",
+      "description": "decision open que apoia a pergunta: ainda não respondeu",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-answered-question-evidence-supports.kg.yaml",
+      "description": "evidence confirmed que apoia a pergunta por SUPPORTS: evidência parcial, não resposta (o candidato 12 ficou fora)",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-question-traces-to-decision.kg.yaml",
+      "description": "a pergunta que segue aberta e nasceu da decisão: a aresta sai da pergunta (o conserto)",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-answered-node-not-question.kg.yaml",
+      "description": "um claim que recebe TRACES_TO de uma decision done: o aviso é só da question",
+      "valid": true,
+      "codes": []
+    }
+  ]
+}

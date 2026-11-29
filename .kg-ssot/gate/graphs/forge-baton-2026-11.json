@@ -20,5 +20,7 @@
     "Q_BATON_PHASE2_MATCH_AND_MEASURE_1112": "b707e2d80e675e6c7ceab562a1c19f61",
     "Q_BATON_PHASE3_TRAVEL_TO_DOORS_1112": "41095d205a8164c58db7aedee9e3bc2e"
   },
-  "should": {}
+  "should": {
+    "integrity.answered-question-open": 1
+  }
 }

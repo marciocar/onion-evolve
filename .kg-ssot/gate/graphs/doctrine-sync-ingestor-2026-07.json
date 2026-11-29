@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/doctrine-sync-ingestor-2026-07/doctrine-sync-ingestor.kg.yaml",
   "id": "doctrine-sync-ingestor-2026-07",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "C_FED_AS_KG": "4407ab9db24b7b71a2a175bca0eba067",
@@ -16,6 +19,7 @@
   },
   "should": {
     "form.required.node.verified_against": 2,
+    "integrity.trace-not-a-path": 1,
     "integrity.untraced-decision": 2,
     "yaml.unquoted-date": 1
   }

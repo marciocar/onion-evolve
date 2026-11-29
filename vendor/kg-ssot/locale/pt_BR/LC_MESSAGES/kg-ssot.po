@@ -5751,6 +5751,22 @@ msgstr "Se a data é conhecida, mantenha valid_from e tire o x_valid_from_status
 msgid "If the fact has a date nobody knows, write unknown; keep none for a rule, a definition, or a policy that has no date of fact."
 msgstr "Se o fato tem uma data que ninguém sabe, escreva unknown; deixe none para regra, definição ou política, que não têm data do fato."
 
+#: tools/kg_validate.py
+msgid "The question is still pending, but a node in this graph already answers it: a settled node SUPERSEDES it, or a decision that is done SUPPORTS it or TRACES_TO it."
+msgstr "A pergunta segue pendente, mas um nó deste grafo já a respondeu: um nó assentado a SUPERSEDES, ou uma decisão done a SUPPORTS ou TRACES_TO."
+
+#: tools/kg_validate.py
+msgid "Close the question (status: done; answered is not superseded). If it really stays open, the edge does not answer it: say why in the narrative and use the edge that says what it is (the question TRACES_TO the decision it came from, or CONSTRAINS when it only refines)."
+msgstr "Feche a pergunta (status: done; respondida não é superada). Se ela segue aberta de fato, a aresta não a responde: diga por quê na narrative e use a aresta que diz o que ela é (a pergunta TRACES_TO a decisão de onde nasceu, ou CONSTRAINS quando só refina)."
+
+#: tools/kg_validate.py
+msgid "The node's trace: is not an anchor: it holds a command or prose instead of a path, a URL or a node."
+msgstr "O trace: do nó não é âncora: tem um comando ou prosa no lugar de um caminho, uma URL ou um nó."
+
+#: tools/kg_validate.py
+msgid "Leave in trace: only where to go back to (a path, a URL, a node), and move how it was measured to provenance.method and the place inside the source to provenance.locator."
+msgstr "Deixe em trace: só para onde voltar (um caminho, uma URL, um nó), e leve o como-foi-medido para provenance.method e o lugar dentro da fonte para provenance.locator."
+
 #: tools/kg_vocab.py
 msgid "when {conditions}"
 msgstr "quando {conditions}"

@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/radar-E3-2026-09-04-r4/radar-E3-2026-09-04-r4.kg.yaml",
   "id": "radar-E3-2026-09-04-r4",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "E_LACUNAS_E3_R4_0904": "b6110db80fe95369467e26eea7986ff8",
@@ -15,6 +18,7 @@
     "Q_E3_DELTA_2_1_261": "0a7bf063ed8d26b94581c8ba3e63a6dc"
   },
   "should": {
-    "form.range.node.label": 10
+    "form.range.node.label": 10,
+    "integrity.trace-not-a-path": 1
   }
 }

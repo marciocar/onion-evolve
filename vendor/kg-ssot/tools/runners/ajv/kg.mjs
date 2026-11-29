@@ -674,6 +674,58 @@ const TESTIMONY_METHOD = /^(?:testimony|testemunho): /;  // a canônica e o alia
 // Só espaço no sentido do str.isspace do Python (o strip da referência): o trim() do JS tira o U+FEFF, que o Python
 // não tira, e não tira \x1c a \x1f nem o \x85, que o Python tira
 const PY_BLANK = /^[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$/;
+// v4.29, o trace_is_anchor da referência: a classe de espaço do \s e do strip() do Python, explícita
+const PY_WS = '\\t-\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
+const TRACE_SHELL_MARK = /[|`]|\$\(/;
+const TRACE_SHELL_WORD = new RegExp(`(?:^|[${PY_WS}])(?:grep|rg|bash|python3?|curl|jq|sed|awk|WebFetch|WebSearch)[${PY_WS}]`, 'u');
+const TRACE_SEPARATOR = new RegExp(`[${PY_WS}]*\\u00b7[${PY_WS}]*|[${PY_WS}]+`, 'u');
+const TRACE_SUBLIST = /[,;]/;
+// o str.isalnum do Python: letra (L*) ou número (N*) de qualquer escrita, mais a pontuação de caminho
+const TRACE_PATH_CHARS = /^[\p{L}\p{N}_./@+-]+$/u;
+const TRACE_URL = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
+const PY_SPACE_CHAR = new RegExp(`^[${PY_WS}]$`, 'u');
+const pyStrip = (s, chars = null) => {
+  const inSet = chars === null ? (c) => PY_SPACE_CHAR.test(c) : (c) => chars.includes(c);
+  const a = [...s];
+  let i = 0;
+  let j = a.length;
+  while (i < j && inSet(a[i])) i += 1;
+  while (j > i && inSet(a[j - 1])) j -= 1;
+  return a.slice(i, j).join('');
+};
+function traceUnwrap(piece) {
+  let p = pyStrip(pyStrip(pyStrip(piece), '"\'<>'));
+  if (p.slice(0, 10).toLowerCase() === 'kg-node://') p = p.slice(10).replace(/^\/+/, '');
+  return p;
+}
+// só a URL http(s) fica isenta da marca de comando (o caminho absoluto e o private-cite: não), sem a flag i
+const TRACE_HTTP = /^[Hh][Tt][Tt][Pp][Ss]?:\/\//;
+function traceIsUrl(piece) {
+  return TRACE_HTTP.test(traceUnwrap(piece));
+}
+function tracePathOk(p) {
+  if (!p) return false;
+  if (p.startsWith('private-cite:') || p.startsWith('/') || TRACE_URL.test(p)) return true;
+  const path = pyStrip(pyStrip(pyStrip(p.split(/[#:?]/, 1)[0]), '"\'<>'));
+  if (!path || !TRACE_PATH_CHARS.test(path)) return false;
+  return path.includes('/') || path.includes('.');
+}
+function tracePieceIsAnchor(piece) {
+  if (tracePathOk(traceUnwrap(piece))) return true;
+  const subs = piece.split(TRACE_SUBLIST).filter((s) => !PY_BLANK.test(s));
+  if (subs.length > 1) return subs.every((s) => tracePathOk(traceUnwrap(s)));
+  return subs.length === 1 && /[,;]$/.test(pyStrip(piece)) && tracePathOk(traceUnwrap(subs[0]));
+}
+/** O trace é âncora (v4.29), como o trace_is_anchor da referência: caminho (a parte antes de #, : ou ?, então
+ * caminho:257,330 entra inteiro), URL, nó (kg-node://) ou lista deles; não é âncora o trace com comando (a marca fora
+ * dos pedaços que são URL) nem com prosa. Só o próprio trace é lido. */
+export function traceIsAnchor(trace) {
+  const text = pyStrip(trace);
+  const pieces = text.split(TRACE_SEPARATOR).filter((x) => x && !/^[,;]+$/.test(x));
+  if (TRACE_SHELL_WORD.test(` ${text} `)) return false;
+  if (pieces.some((x) => !traceIsUrl(x) && TRACE_SHELL_MARK.test(x.split('#', 1)[0]))) return false;
+  return pieces.length > 0 && pieces.every(tracePieceIsAnchor);
+}
 
 /** Algum VALOR sob value (ele incluído; as chaves não) satisfaz hit? Sem recursão (_contains da referência). */
 function containsValue(value, hit) {
@@ -693,7 +745,9 @@ function containsValue(value, hit) {
  * notation repetida no mesmo esquema (termCodes); desde o v4.27, o field repetido no scope.when (termConditionCodes);
  * desde o v4.28, a data do fato (validFromCodes);
  * desde o v4.19, integrity.bare-decision e integrity.superseded-without-successor, com a aresta declarada neste grafo
- * (local ou external_edges com from externo). */
+ * (local ou external_edges com from externo); desde o v4.29, integrity.answered-question-open (question pendente que
+ * um nó deste grafo já respondeu: SUPERSEDES de um nó assentado, a forma do radar, ou SUPPORTS ou TRACES_TO de uma
+ * decision done, só na lista edges) e integrity.trace-not-a-path (traceIsAnchor). */
 export function coherenceCodes(doc, corpus = null) {
   const out = [];
   const edges = Array.isArray(doc.edges) ? doc.edges : [];
@@ -713,6 +767,16 @@ export function coherenceCodes(doc, corpus = null) {
   };
   const supported = incoming('SUPPORTS');
   const supersededIn = incoming('SUPERSEDES');
+  const byId = new Map();
+  for (const n of located(doc, 'nodes')) if (typeof get(n, 'id') === 'string' && !byId.has(n.id)) byId.set(n.id, n);
+  const answers = (e) => { // v4.29: a aresta deste grafo pela qual um nó já respondeu a pergunta
+    const a = typeof get(e, 'from') === 'string' ? byId.get(e.from) : undefined;
+    if (a === undefined || typeof get(e, 'to') !== 'string') return false;
+    if (get(e, 'edge_type') === 'SUPERSEDES') return !['open', 'refuted', 'superseded'].includes(get(a, 'status'));
+    return ['SUPPORTS', 'TRACES_TO'].includes(get(e, 'edge_type')) && get(a, 'node_type') === 'decision'
+      && get(a, 'status') === 'done';
+  };
+  const answered = new Set(edges.filter((e) => isObj(e) && answers(e)).map((e) => e.to));
   if (corpus !== null && corpus !== undefined) { // v4.5: a REFUTES que chega de outro grafo, só com o corpus (a ponta externa conferida)
     const ext = Array.isArray(doc.external_edges) ? doc.external_edges : [];
     for (const e of ext) {
@@ -751,6 +815,10 @@ export function coherenceCodes(doc, corpus = null) {
       out.push('integrity.bare-decision');
     }
     if (status === 'superseded' && !supersededIn.has(nid)) out.push('integrity.superseded-without-successor');
+    if (get(n, 'node_type') === 'question' && !['done', 'superseded', 'refuted'].includes(status) && answered.has(nid)) {
+      out.push('integrity.answered-question-open');
+    }
+    if (typeof trace === 'string' && !PY_BLANK.test(trace) && !traceIsAnchor(trace)) out.push('integrity.trace-not-a-path');
   }
   return out.concat(criterionCodes(doc), termCodes(doc), termConditionCodes(doc), validFromCodes(doc));
 }

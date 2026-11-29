@@ -2,6 +2,7 @@
   "graph": "docs/onion/graph/onion-identity-2026-07.kg.yaml",
   "id": "onion-identity-2026-07",
   "inherited": {
+    "integrity.trace-not-a-path": 48,
     "integrity.web-evidence-without-valid-from": 3
   },
   "must": [],
@@ -118,6 +119,7 @@
     "form.required.node.verified_against": 6,
     "form.required.node.verified_at": 4,
     "integrity.bare-decision": 1,
+    "integrity.trace-not-a-path": 48,
     "integrity.web-evidence-without-valid-from": 3,
     "yaml.unquoted-date": 1
   }

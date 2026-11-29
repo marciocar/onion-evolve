@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/testes-evidencia-2026-09.kg.yaml",
   "id": "testes-evidencia-2026-09",
+  "inherited": {
+    "integrity.trace-not-a-path": 11
+  },
   "must": [],
   "nodes": {
     "D_PR_DA_ONDA_0": "8fa7cc50c9b6645844d813e5d79dd637",
@@ -44,6 +47,7 @@
   "should": {
     "form.range.node.label": 34,
     "form.required.node.provenance": 5,
+    "integrity.trace-not-a-path": 11,
     "integrity.untraced-decision": 8
   }
 }

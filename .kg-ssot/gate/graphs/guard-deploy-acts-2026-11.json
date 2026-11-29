@@ -29,6 +29,7 @@
     "Q_VETO_BARRA_O_ATO_DE_DEPLOY": "61684b26a2125150ed82c86145e2c5fb"
   },
   "should": {
-    "form.required.node.provenance": 5
+    "form.required.node.provenance": 5,
+    "integrity.answered-question-open": 1
   }
 }

@@ -10,6 +10,40 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.58.0] - 2026-11-29
+
+Contract v4.29, SHOULD only: no graph that passed fails, and no MUST verdict changes. Two reader warnings from the v5
+decision (candidates 8 and 14), in both readers; `strict-1` does not change.
+
+- **Contract v4.29: the answered question that stays open.** `integrity.answered-question-open` warns on a `question`
+  still pending (not `done`, `superseded` or `refuted`) that a node of the same graph already answers, in one of two
+  forms: a settled node (not `open`, `refuted` or `superseded`) `SUPERSEDES` it, which is the rule of the radar's
+  «answered question» warning, or a `decision` that is `done` `SUPPORTS` it or `TRACES_TO` it. Only the `edges` list
+  counts: a node in another graph has no status read here. There is no new edge type (the `edge_type` enum stays
+  closed): close the question (`done`; answered is not superseded), or, if it really stays open, say why in the
+  narrative and use the edge that says what it is (the question `TRACES_TO` the decision it came from, or `CONSTRAINS`
+  when it only refines).
+- **Contract v4.29: the trace that is not an anchor.** `integrity.trace-not-a-path` warns on a `trace` with text that
+  is not a path, a URL, a node (`kg-node://`) or a list of them (separated by spaces, `·`, commas or semicolons): a
+  trace with a command (a pipe, a backtick or `$(` before the first `#` of a piece that is not a URL, or `grep`, `rg`,
+  `bash`, `python`, `curl`, `jq`, `sed`, `awk`, `WebFetch` or `WebSearch` between spaces) or with prose. The part before
+  `#`, `:` or `?` is what is judged, as in `kg_trace.py`, so `ops/x.sh:257,330` and `docs/a.md:232-233,310-314` are
+  paths, and a `|` in the query of a URL is not a command; a letter of any script is a path character. How it was
+  measured goes in `provenance.method`, and the place inside the source in `provenance.locator`. No disk is read:
+  `kg_trace.py` is still what checks that the path exists. A root file without a dot (`LICENSE`), a bare node id, a
+  brace expansion (`docs/x-{a,b}.md`), a repository prefix (`repo:docs/x.md`), the home-directory tilde and a Windows path read as words; after the first `:` of a piece nothing is judged (as in `kg_trace.py`), and an accent written decomposed (NFD, a letter followed by a combining mark) reads as prose. Only an http(s) URL is exempt from the command marks: `/var/log/x.log|sort` is a command.
+  It is a lot of real debt: measured on 2026-11-29, it hits 913 of the 3324 nodes of this repository (27%, 37% of the
+  traces) and 1673 of the 9507 nodes of the core (18%, 24% of the traces), and a random sample of 20 hits was 20 traces
+  that are not anchors (commands and prose). On an adopter's gate it is contract-carried debt (below).
+- **What your gate sees.** The SHOULD contract changes, so the gate prints the `· identity` notice once, and
+  `kg_gate.py --update` records the new identity. `integrity.trace-not-a-path` reads only the node's own field and is
+  contract-carried debt (`INHERIT_SINCE`): on a node unchanged since the baseline, no worsening and no
+  `--accept-regression`. `integrity.answered-question-open` depends on the status of another node, which the
+  question's hash does not see, so it stays out of that table: where it appears, close the question or accept the debt
+  with the reason, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "contract v4.29:
+  answered questions still open"`. Two new suite groups, `latest/integrity/answered/` and `latest/integrity/anchor/`,
+  and eleven older cases that now also carry the new warning: the suite goes from 831 to 866 cases.
+
 ## [4.57.0] - 2026-11-29
 
 Contracts v4.27 and v4.28, SHOULD only: no graph that passed fails, and no MUST verdict changes. The conditional synonym of `x_term`, the date of the fact declared as absent (`x_valid_from_status`), the opt-in strict profile `strict-1` in `kg_gate.py --touched --profile`, and contract-carried debt, so a new SHOULD code on an unchanged node is not a worsening.

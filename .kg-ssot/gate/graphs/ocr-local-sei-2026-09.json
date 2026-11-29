@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/ocr-local-sei-2026-09/ocr-local-sei-2026-09.kg.yaml",
   "id": "ocr-local-sei-2026-09",
   "inherited": {
+    "integrity.trace-not-a-path": 1,
     "integrity.web-evidence-without-valid-from": 7
   },
   "must": [],
@@ -32,12 +33,13 @@
     "E_OBJECAO_7_DESACORDO_REFUTADO_SUSTENTA_CE": "946ac5821fc6fdb1237115e2db82a44d",
     "E_OBJECAO_8_SURYA_QUATRO_REFUTADAS_EM_BLOCO": "5a08a7659c01251dbe21b0be102941b6",
     "E_SURYA_CPU_EXIGE_LLAMACPP": "49a86179f74030b5bf5b4e0ee22ae231",
-    "Q_OCR_LOCAL_SEI_0908": "25d0f4e725c9bc610cfc3092679ca4c8"
+    "Q_OCR_LOCAL_SEI_0908": "8ebc639efa1de95a4ccd060128f96281"
   },
   "should": {
     "form.range.node.label": 25,
     "form.required.node.provenance": 1,
     "integrity.bare-decision": 1,
+    "integrity.trace-not-a-path": 1,
     "integrity.web-evidence-without-valid-from": 7
   }
 }

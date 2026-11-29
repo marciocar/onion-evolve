@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/audit-evidence-machinery-2026-10/audit-evidence-machinery-2026-10.kg.yaml",
   "id": "audit-evidence-machinery-2026-10",
   "inherited": {
+    "integrity.trace-not-a-path": 52,
     "integrity.web-evidence-without-valid-from": 8
   },
   "must": [],
@@ -87,6 +88,7 @@
     "Q_AUDIT_EVIDENCE_MACHINERY_2026_10": "6b71f5f43c44b5393d70d56b296192a7"
   },
   "should": {
+    "integrity.trace-not-a-path": 52,
     "integrity.web-evidence-without-valid-from": 8
   }
 }

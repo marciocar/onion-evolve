@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/relay-gustavo-pulga-triage-2026-07.kg.yaml",
   "id": "relay-gustavo-pulga-triage-2026-07",
+  "inherited": {
+    "integrity.trace-not-a-path": 7
+  },
   "must": [],
   "nodes": {
     "C_p1_gerador_vertical": "c8e9882b2708bbd7807e178dd6f291b9",
@@ -27,6 +30,7 @@
   "should": {
     "form.range.node.label": 4,
     "integrity.bare-decision": 2,
+    "integrity.trace-not-a-path": 7,
     "yaml.unquoted-date": 1
   }
 }

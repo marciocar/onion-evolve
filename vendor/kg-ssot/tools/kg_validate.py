@@ -99,7 +99,7 @@ CONTRACT_SHOULD = _ROOT / "spec" / "kg-contract-v4.should.schema.json"
 # A versão do contrato que este leitor julga. Uma regra que só o leitor vê (o perfil YAML, a quebra de linha) não muda
 # os bytes dos schemas sozinha: a higiene cobra que a descrição de um deles declare "No v<versão>", e é isso que
 # move o sha256 que o gate guarda como identidade.
-CONTRACT_VERSION = "4.28"
+CONTRACT_VERSION = "4.29"
 
 
 class Yaml12BoolLoader(yaml.SafeLoader):
@@ -1306,6 +1306,12 @@ def coherence_located(doc, corpus=None):
       não está dito). Nas duas, conta a aresta declarada neste grafo: a local (to = o nó) e a external_edges com from
       externo e to = o nó, com ou sem o corpus, porque é a declaração que falta que o aviso aponta; uma aresta que só
       outro grafo declara não é lida aqui.
+    - desde o v4.29, integrity.answered-question-open (o candidato 8 da decisão da v5): question pendente (nem done, nem
+      superseded, nem refuted) que um nó deste grafo já respondeu, por uma de duas formas: a do radar, SUPERSEDES de um
+      nó assentado (nem open, nem refuted, nem superseded), que é a mesma regra do aviso «pergunta RESPONDIDA» dele; ou
+      SUPPORTS ou TRACES_TO de uma decision done. Só a aresta da lista edges conta: o nó de outro grafo não tem o status
+      lido aqui. Não há tipo de aresta novo (o enum de edge_type é fechado): o conserto é a forma de hoje.
+    - desde o v4.29, integrity.trace-not-a-path (o candidato 14): trace que não é âncora (trace_is_anchor).
     Um campo de tipo errado (from ou id em lista ou mapa) já reprova no MUST: aqui ele é ignorado, nunca quebra.
     """
     out = []
@@ -1326,6 +1332,22 @@ def coherence_located(doc, corpus=None):
         return got
 
     supported, superseded_in = incoming("SUPPORTS"), incoming("SUPERSEDES")
+    node_list = [n for n, _place in _located(doc, "nodes")]
+    status_of = {}
+    for n in node_list:  # o id repetido já reprova no MUST; aqui vale o primeiro, como no kg.mjs
+        if isinstance(n.get("id"), str):
+            status_of.setdefault(n["id"], n)
+
+    def answers(e):  # v4.29: a aresta deste grafo pela qual um nó já respondeu a pergunta
+        a = status_of.get(e.get("from")) if isinstance(e.get("from"), str) else None
+        if a is None or not isinstance(e.get("to"), str):
+            return False
+        if e.get("edge_type") == "SUPERSEDES":  # a forma do radar: o superseder assentado
+            return a.get("status") not in ("open", "refuted", "superseded")
+        return (e.get("edge_type") in ("SUPPORTS", "TRACES_TO") and a.get("node_type") == "decision"
+                and a.get("status") == "done")
+
+    answered = {e["to"] for e in edges if isinstance(e, dict) and answers(e)}
     if corpus is not None:
         ext = doc.get("external_edges") if isinstance(doc.get("external_edges"), list) else []
         refuted |= {e.get("to") for e in ext
@@ -1358,7 +1380,81 @@ def coherence_located(doc, corpus=None):
             out.append(("integrity.bare-decision", place))
         if status == "superseded" and nid not in superseded_in:
             out.append(("integrity.superseded-without-successor", place))
+        if (n.get("node_type") == "question" and status not in ("done", "superseded", "refuted")
+                and nid in answered):
+            out.append(("integrity.answered-question-open", place))
+        if isinstance(trace, str) and trace.strip() and not trace_is_anchor(trace):
+            out.append(("integrity.trace-not-a-path", place))
     return out + criterion_located(doc) + term_located(doc) + term_condition_located(doc) + valid_from_located(doc)
+
+
+# v4.29, o candidato 14 da decisão da v5: o trace é âncora, e o como-foi-medido vai em provenance (method e locator)
+TRACE_SHELL_MARK = re.compile(r"[|`]|\$\(")  # o cano, a crase e a substituição de comando, fora de URL, antes do #
+TRACE_SHELL_WORD = re.compile(r"(?:^|\s)(?:grep|rg|bash|python3?|curl|jq|sed|awk|WebFetch|WebSearch)\s")
+TRACE_SEPARATOR = re.compile(r"\s*\u00b7\s*|\s+")  # a lista de âncoras: · ou espaço; vírgula e ; dentro do pedaço
+TRACE_SUBLIST = re.compile(r"[,;]")  # a lista sem espaço (a.md,b.md) e a vírgula ou o ; que fecham um pedaço
+TRACE_PATH_PUNCT = "_./@+-"
+TRACE_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
+
+
+def _trace_unwrap(piece):
+    p = piece.strip().strip("\"'<>").strip()
+    if p[:10].casefold() == "kg-node://":
+        p = p[10:].lstrip("/")
+    return p
+
+
+TRACE_HTTP = re.compile(r"[Hh][Tt][Tt][Pp][Ss]?://")  # sem IGNORECASE: o re do Python e o /i do JS dobram caixa diferente
+
+
+def _trace_is_url(piece):
+    """Só a URL http(s) fica isenta da marca de comando: o caminho absoluto e o private-cite: não (/var/log/x|sort)."""
+    return bool(TRACE_HTTP.match(_trace_unwrap(piece)))
+
+
+def _trace_path_ok(p):
+    """A parte antes de #, : ou ? (a linha, a lista de linhas e faixas, a seção, a âncora e a query ficam fora, como no
+    cut_ref do kg_trace.py), com letra ou dígito de qualquer escrita (str.isalnum; no kg.mjs, as classes L e N do Unicode) ou um de
+    TRACE_PATH_PUNCT, e com barra ou ponto."""
+    if not p:
+        return False
+    if p.startswith(("private-cite:", "/")) or TRACE_URL.match(p):
+        return True  # a citação privada, o caminho absoluto e a URL: âncoras que o kg_trace conta à parte
+    path = re.split(r"[#:?]", p, maxsplit=1)[0].strip().strip("\"'<>").strip()
+    if not path or not all(c.isalnum() or c in TRACE_PATH_PUNCT for c in path):
+        return False
+    return "/" in path or "." in path
+
+
+def _trace_piece_is_anchor(piece):
+    if _trace_path_ok(_trace_unwrap(piece)):
+        return True  # caminho:257,330 e caminho:232-233,310-314 entram aqui, inteiros
+    subs = [s for s in TRACE_SUBLIST.split(piece) if s.strip()]
+    return len(subs) > 1 and all(_trace_path_ok(_trace_unwrap(s)) for s in subs) or (
+        len(subs) == 1 and piece.rstrip().endswith((",", ";")) and _trace_path_ok(_trace_unwrap(subs[0])))
+
+
+def trace_is_anchor(trace):
+    """O trace é âncora (v4.29): um caminho, uma URL, um nó (kg-node://<caminho>#<id>) ou uma lista deles, separada por
+    espaço ou ·, ou por vírgula ou ponto e vírgula. Cada pedaço é julgado inteiro primeiro, pela parte antes de #, : ou ?
+    (então caminho:257,330 é um caminho com uma lista de linhas), e só se não passar é partido na vírgula e no ponto e
+    vírgula. Não é âncora o trace com comando (cano, crase ou $( antes do primeiro # num pedaço que não é URL, ou um dos
+    comandos de TRACE_SHELL_WORD entre espaços) nem o que tem prosa (uma palavra fora da forma). A URL com | na query é
+    URL. Sem disco: o kg_trace.py é quem confere se o caminho existe. Só lê o próprio trace (um id solto não é conferido
+    contra os nós do grafo), para o código ser local ao nó, como a dívida herdada do kg_gate pede. Limites declarados: o
+    arquivo sem ponto na raiz (LICENSE), o id solto, a expansão de chaves (docs/x-{a,b}.md), o prefixo de repositório
+    (repo:docs/x.md, lido como caminho «repo»), o til da pasta pessoal, o caminho do Windows (C: e barra invertida) e o nome com parêntese são lidos como
+    palavra; o caminho com espaço passa por acaso, quando os dois pedaços têm barra ou ponto. Depois do primeiro : de um
+    pedaço nada é julgado, como no cut_ref (docs/a.md:qualquer-coisa passa). O acento decomposto (NFD, a letra seguida da
+    marca combinante) é lido como prosa: a marca não é letra nem dígito. A vírgula ou o ponto e vírgula soltos entre
+    espaços (docs/a.md , docs/b.md) são separador da lista, e o pedaço feito só deles é descartado."""
+    text = trace.strip()
+    pieces = [x for x in TRACE_SEPARATOR.split(text) if x and not all(c in ",;" for c in x)]
+    if TRACE_SHELL_WORD.search(" " + text + " "):
+        return False
+    if any(TRACE_SHELL_MARK.search(x.split("#", 1)[0]) for x in pieces if not _trace_is_url(x)):
+        return False
+    return bool(pieces) and all(_trace_piece_is_anchor(x) for x in pieces)
 
 
 VALID_FROM_STATUS = ("unknown", "none")
@@ -1806,6 +1902,11 @@ MESSAGES = {
                                "and no SUPPORTS edge reaching it.",
     "integrity.superseded-without-successor": "The node is superseded, but no SUPERSEDES edge reaches it: the graph "
                                               "does not say what replaced it.",
+    "integrity.answered-question-open": "The question is still pending, but a node in this graph already answers it: "
+                                        "a settled node SUPERSEDES it, or a decision that is done SUPPORTS it or "
+                                        "TRACES_TO it.",
+    "integrity.trace-not-a-path": "The node's trace: is not an anchor: it holds a command or prose instead of a path, "
+                                  "a URL or a node.",
     "integrity.criterion-unknown": "The cited criterion is not a node with x_criterion in the graph it names.",
     "integrity.criterion-amends-mismatch": "The amendment points to a version of another criterion (a different "
                                            "x_criterion.id), or its chain of amends comes back to itself.",
@@ -1888,6 +1989,13 @@ HINTS = {
     "integrity.superseded-without-successor": "Add a SUPERSEDES edge from the node that replaced it; if the successor "
                                               "lives in another graph, declare it here in external_edges "
                                               "(from: <path>#<id>, to: this node).",
+    "integrity.answered-question-open": "Close the question (status: done; answered is not superseded). If it really "
+                                        "stays open, the edge does not answer it: say why in the narrative and use "
+                                        "the edge that says what it is (the question TRACES_TO the decision it came "
+                                        "from, or CONSTRAINS when it only refines).",
+    "integrity.trace-not-a-path": "Leave in trace: only where to go back to (a path, a URL, a node), and move how it "
+                                  "was measured to provenance.method and the place inside the source to "
+                                  "provenance.locator.",
     "integrity.criterion-unknown": "Cite the id of the node that holds the criterion version (x_criterion); a "
                                    "criterion in another graph is <path>#<id>, which kg_criterion.py check verifies.",
     "integrity.criterion-amends-mismatch": "Point amends to the previous version of the same criterion (never to itself "

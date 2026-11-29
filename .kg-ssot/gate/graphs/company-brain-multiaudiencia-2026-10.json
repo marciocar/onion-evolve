@@ -34,5 +34,7 @@
     "Q_MA_WIKI_BRIDGE": "c566140eca27f6d4ebf0aaebb08625e1",
     "Q_MA_WRITE_SURFACE": "513139b6277b77d437ea2d57a371f6a3"
   },
-  "should": {}
+  "should": {
+    "integrity.answered-question-open": 2
+  }
 }

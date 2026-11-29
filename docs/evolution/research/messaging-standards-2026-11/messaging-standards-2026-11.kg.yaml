@@ -90,14 +90,14 @@ nodes:
     node_type: question
     layer: audit
     plane: DEV
-    status: open
+    status: done
     impact: 5
     confidence: 0.5
-    verified_at: "2026-11-06"
-    verified_against: "run de /onion-research em modo decision de 2026-11-06 (o id do run não veio na tarefa de escrita): 20 claims confirmadas, 5 refutadas, 50 objeções julgadas pelo Elenxo, 28 sobreviventes, 18 superações achadas"
+    verified_at: "2026-11-29"
+    verified_against: "fechada em 2026-11-29 pelo aviso integrity.answered-question-open (contrato v4.29): respondida pela decisão D_MESSAGING_STACK_2026_11 (done), conferida no grafo. verified_against anterior: «run de /onion-research em modo decision de 2026-11-06 (o id do run não veio na tarefa de escrita): 20 claims confirmadas, 5 refutadas, 50 objeções julgadas pelo Elenxo, 28 sobreviventes, 18 superações achadas». trace anterior (prosa, trocado pela âncora): «pergunta do run de /onion-research em modo decision de 2026-11-06, computada pelo workflow»"
     label: "Qual pilha de padrões de mercado (envelope, fila, campainha, identidade, adapters, prior art) o onion-messaging deve adotar para ligar sessões do Claude Code, pessoas, máquinas e agentes, local na VPS compartilhada e pronto em 3 dias?"
     narrative: "Pergunta computada pelo workflow: qual pilha de padrões de mercado de novembro de 2026 o projeto próprio de mensageria do Onion (repo onion-messaging, vendorizável como o kg-ssot) deve adotar para comunicar sessões do Claude Code, pessoas, máquinas e agentes, com versão local mínima numa VPS compartilhada e pronta em 3 dias? Itens: (1) envelope e protocolo: A2A 1.0, CloudEvents 1.0 ou os dois; (2) fila e entrega: SQLite em WAL com outbox/inbox, Redis Streams com consumer groups, NATS JetStream ou outra, com pelo menos uma vez, ack, reenvio a quem estava offline, idempotência e dead-letter; (3) campainha na sessão pelo channel MCP do Claude Code (capability experimental claude/channel, notifications/claude/channel, prévia de pesquisa, sem confirmação de entrega, só com a sessão aberta); (4) identidade e convite: login por URL (device flow RFC 8628) ou outro; (5) adapters: Slack por Socket Mode, e-mail, git assíncrono; (6) projetos abertos que já existem (A2A push e tasks, MCP, AAIF, pontes de channel da comunidade). Critérios: padrão de mercado, simplicidade local, VPS compartilhada de 8 CPUs, sem dependência de serviço externo, segurança (gate A2A, nunca segredo no evento, aceite humano) e prazo de 3 dias. Corpus prévio que pesa: S6 em produção (convite por membro, 2026-10-15), A7-C1 (channel do spike com ack e reply, 2026-10-22), D_PERSONA_RUNTIME_2026_11 (bot próprio no Agent SDK no bridge) e D_CS_TRES_DEGRAUS_NA_SEGUNDA_1106 (campainha, Slack como evento, sessão com sessão), estes dois últimos citados pela tarefa e fora desta árvore. Fica open: o selo é do maestro."
-    trace: "pergunta do run de /onion-research em modo decision de 2026-11-06, computada pelo workflow"
+    trace: "docs/evolution/research/messaging-standards-2026-11/messaging-standards-2026-11.kg.yaml"
   - id: D_MESSAGING_STACK_2026_11
     node_type: decision
     layer: audit

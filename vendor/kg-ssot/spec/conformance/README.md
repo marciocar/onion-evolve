@@ -65,7 +65,7 @@ Each code is a stable slug per layer, and the metaschema checks its shape.
 |---|---|---|
 | parse | `parse.<reason>` | `parse.yaml-error`, `parse.duplicate-key`, `parse.empty-document`, `parse.not-single-document`, `parse.root-not-mapping` |
 | form | `form.<kind>.<scope>.<field>` | `form.required.node.label`, `form.enum.node.node_type`, `form.range.node.impact`, `form.pattern.edge.to`, `form.type.node.item` |
-| integrity | `integrity.<rule>` | `integrity.duplicate-id`, `integrity.dangling-from`, `integrity.dangling-to`, `integrity.dangling-trigger`, `integrity.orphan-node` (MUST); `integrity.testimony-in-prod`, `integrity.verified-before-fact`, `integrity.untraced-decision`, `integrity.refutes-unreconciled`, the five `integrity.criterion-*` and `integrity.measured-*` codes of v4.12, and `integrity.term-notation-duplicate` of v4.14 (SHOULD), `integrity.term-condition-field-duplicate` of v4.27 (SHOULD), `integrity.web-evidence-without-valid-from`, `integrity.valid-from-status-conflict` and `integrity.valid-from-status-none-on-evidence` of v4.28 (SHOULD) |
+| integrity | `integrity.<rule>` | `integrity.duplicate-id`, `integrity.dangling-from`, `integrity.dangling-to`, `integrity.dangling-trigger`, `integrity.orphan-node` (MUST); `integrity.testimony-in-prod`, `integrity.verified-before-fact`, `integrity.untraced-decision`, `integrity.refutes-unreconciled`, the five `integrity.criterion-*` and `integrity.measured-*` codes of v4.12, and `integrity.term-notation-duplicate` of v4.14 (SHOULD), `integrity.term-condition-field-duplicate` of v4.27 (SHOULD), `integrity.web-evidence-without-valid-from`, `integrity.valid-from-status-conflict` and `integrity.valid-from-status-none-on-evidence` of v4.28 (SHOULD); `integrity.answered-question-open` and `integrity.trace-not-a-path` of v4.29 (SHOULD) |
 | yaml | `yaml.<rule>` | `yaml.forbidden-key-on` (MUST), `yaml.unquoted-date` (SHOULD) |
 | semantic | `semantic.<rule>` | `semantic.contradiction` (MUST); `semantic.supersedes-unreconciled`, `semantic.answered-question-open`, `semantic.decision-done-dev`, `semantic.stale-missing`, `semantic.stale-old`, `semantic.review-overdue`, `semantic.testimony-unmarked`, and the `semantic.domain-*` codes of the domain layer (SHOULD), only in `optional/` |
 
@@ -282,6 +282,8 @@ v4.27 adds the conditional synonym to the `x_term` profile, in the SHOULD (`late
 
 v4.28 adds the date of the fact declared as absent, in the SHOULD (`latest/form/profiles/` and `latest/integrity/date/`): on a node, `x_valid_from_status`, with `unknown` (the fact has a date that nobody knows) or `none` (the fact has no date: a rule, a definition, a policy), judged only when present; another value warns as `form.enum.node.x_valid_from_status`. Three reader warnings come with it: `integrity.web-evidence-without-valid-from` (an `evidence` with `impact` 4 or more and `provenance.locality: web`, without `valid_from` and without `x_valid_from_status` in `unknown` or `none`: the warning the mark silences on its node), `integrity.valid-from-status-conflict` (the status together with `valid_from`) and `integrity.valid-from-status-none-on-evidence` (`none` on an `evidence`). Nothing that passed fails.
 
+v4.29 adds two reader warnings from the v5 decision, in the SHOULD (`latest/integrity/answered/` and `latest/integrity/anchor/`): `integrity.answered-question-open`, on a pending `question` that a node of the same graph already answers (a settled node `SUPERSEDES` it, the radar's rule, or a `done` `decision` `SUPPORTS` it or `TRACES_TO` it, in the `edges` list), and `integrity.trace-not-a-path`, on a `trace` that is not a path, a URL, a node or a list of them. Eleven older cases with a `done` `decision` pointing to an open `question`, and the `trace` made only of U+FEFF, now also list the new warning; their verdict does not change.
+
 The same code can be MUST in one case and SHOULD in another, because severity belongs to the case, not to the code.
 
 ## Folders
@@ -303,7 +305,7 @@ sealed, that is, merged into the product graph, **and** the schema in `spec/` al
 (for example, `trigger` in `integrity-trigger`). The promotion PR empties `pending_on` and cites the sealed node.
 Nothing gets ahead of an open decision.
 
-**Today's score.** The reference reader passes 100% of `latest/`: 831 cases against contract v4, 32 of them
+**Today's score.** The reference reader passes 100% of `latest/`: 866 cases against contract v4, 32 of them
 `.kg.json`. The groups from the v4 draft moved from `proposals/` to `latest/form/` (`provenance-required`,
 `placeholder-source`, `unknown-key`, `method-vocabulary`, `should-remains`), and the cases inherited from v3 whose
 verdict v4 changes became `bad-*` cases. Every case uses a valid `method` in the canonical English class (`measurement: caso de conformidade`, since v4.21), so

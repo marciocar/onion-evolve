@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-29",
+  "reason": "contract v4.29: answered questions still open",
+  "worse": [
+    "✗ PIOROU  debt.integrity.answered-question-open: 0 → 25"
+  ]
+}

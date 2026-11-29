@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/onion-evolution-2026-07-30.kg.yaml",
   "id": "onion-evolution-2026-07-30",
+  "inherited": {
+    "integrity.trace-not-a-path": 4
+  },
   "must": [],
   "nodes": {
     "A_relatorio_evolve": "e89b414d4867985a757708907343726e",
@@ -22,6 +25,7 @@
   },
   "should": {
     "form.range.node.label": 4,
+    "integrity.trace-not-a-path": 4,
     "yaml.unquoted-date": 1
   }
 }

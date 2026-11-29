@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/playbook-sdaal-2026-10/playbook-sdaal-2026-10.kg.yaml",
   "id": "playbook-sdaal-2026-10",
   "inherited": {
+    "integrity.trace-not-a-path": 33,
     "integrity.web-evidence-without-valid-from": 11
   },
   "must": [],
@@ -93,6 +94,7 @@
     "Q_SUBDECISAO_3_FECHAMENTO_1012": "ef1334cc2e88f0a13668cd6c80aca843"
   },
   "should": {
+    "integrity.trace-not-a-path": 33,
     "integrity.web-evidence-without-valid-from": 11
   }
 }
