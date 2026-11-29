@@ -1555,3 +1555,4 @@ if since_ts is not None:
     if not events: print('- nenhum evento datado')
 print(f'\nsha do estado: `{sha}` (passe --last-sha {sha} na próxima batida)')
 PY
+_rc=$?; [ "${FMT}" = "--markdown" ] && [ "${QUIET}" = "0" ] && [ -f "${HERE}/memory-mechanism-check.sh" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "$(bash "${HERE}/memory-mechanism-check.sh" --summary 2>&1 | head -1)"; exit "${_rc}"  # SAC-597: o laço da batuta testa o grafo dos princípios a cada batida

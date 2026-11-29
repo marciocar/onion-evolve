@@ -235,7 +235,7 @@ SELFTEST_LOCAL=0; SELFTEST_FULL="${ONION_SELFTEST_FULL:-0}"; SELFTEST_LOCAL_WHY=
 SELFTEST_FIXTURES_LANE="${ONION_SELFTEST_FIXTURES_LANE:-}"
 # papel do repo (core | adopted): lido do stamp; ausente = core. Famílias/fixtures core-only pulam com ⊘ no adotante.
 SELFTEST_ROLE="$(awk -F': *' '/^role:/{print $2; exit}' "${REPO_ROOT}/.claude/.onion-version" 2>/dev/null || true)"
-SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,onion_attach"
+SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,onion_attach,memory_mechanism"
 # HERMÉTICA POR CONSTRUÇÃO (mesma doutrina do unset de GIT_DIR acima): as variáveis de worker foram CONSUMIDAS;
 # se ficassem exportadas, uma família que invoca a bancada (selftest_lanes) herdaria fila/shard/child do pai e a
 # bancada aninhada viraria um worker mudo — foi o que matou o worker 4 no 3º dogfood (2026-09-03).
@@ -60145,6 +60145,164 @@ EOF_MUT
   rm -rf "${sb}"
 }
 _family run_agent_color_selftests
+
+# REGRA 123 (Núcleo de princípios é projeção do grafo, teto 15) e o checador memory-mechanism-check.sh — SAC-597, fase 2
+# (2026-11-29). O núcleo sempre carregado é projeção das rule de impact 5 do grafo memory-mechanisms-2026-11.kg.yaml; o
+# checador acusa princípio sem mecanismo, métrica sem medida recente e recorrência ≥3 sem cura que pegou. Casos: (a) o
+# corpus real: a projeção bate e o checador julga (rc 0 ou 1, nunca 2) · (b) o projetor num grafo-fixture: --write, --check,
+# divergência, teto 16, título que não abre o label, grafo ausente → rc 2 · (c) o checador num grafo-fixture: cada achado,
+# cura que pegou cala, cura com lembrete depois NÃO cala, artifact open sai pendente, evidência superada não conta, --today
+# vence a métrica, grafo ausente → rc 2 · (d) o lint de produção: núcleo editado à mão → REGRA 123 HARD, e a REGRA 53 não
+# acusa a regra sem paths: · (p) o pulso chama o checador numa linha que preserva o rc · (m) MUTANTES na cópia, cada um
+# tem de morder o caso nomeado — mutante que não se aplica é FALHA.
+run_memory_mechanism_selftests() {
+  local proj="${REPO_ROOT}/.claude/validation/core-principles-project.sh" chk="${REPO_ROOT}/.claude/validation/memory-mechanism-check.sh"
+  if [ ! -f "${proj}" ] || [ ! -f "${chk}" ]; then record_fail "memory-mechanism" "projetor ou checador ausente"; return; fi
+  local o rc
+  # (a) O CORPUS REAL, pelo CAMINHO LITERAL (REGRA 59): a projeção bate o grafo, e o checador julga sem erro
+  if o="$(cd "${REPO_ROOT}" && LC_ALL=C bash "${REPO_ROOT}/.claude/validation/core-principles-project.sh" --check --graph "${REPO_ROOT}/docs/onion/graph/memory-mechanisms-2026-11.kg.yaml" --out "${REPO_ROOT}/.claude/rules/core-principles.md" 2>&1)"; then rc=0; else rc=$?; fi
+  if [ "${rc}" -eq 0 ]; then record_pass "memory-mechanism: (a) o núcleo real é a projeção do grafo real"
+  else record_fail "memory-mechanism: (a) projeção real" "rc=${rc}: $(head -3 <<< "${o}" | tr '\n' '|')"; fi
+  if o="$(cd "${REPO_ROOT}" && LC_ALL=C bash "${REPO_ROOT}/.claude/validation/memory-mechanism-check.sh" --summary 2>&1)"; then rc=0; else rc=$?; fi
+  if [ "${rc}" -le 1 ] && grep -qE '^memory-mechanism-check: [0-9]+ achado\(s\)' <<< "${o}" && [ "$(grep -c . <<< "${o}")" = 1 ]; then
+    record_pass "memory-mechanism: (a) o checador julga o grafo real (rc ${rc}, uma linha no --summary)"
+  else record_fail "memory-mechanism: (a) checador real" "rc=${rc}: ${o}"; fi
+  local sb; sb="$(TMPDIR=/tmp mktemp -d)"
+  local P="${sb}/p.sh" C="${sb}/c.sh"; cp "${proj}" "${P}"; cp "${chk}" "${C}"
+  _mm_rule() { # $1=id $2=ordem $3=título $4=resto [$5=impact]
+    printf '  - id: %s\n    node_type: rule\n    status: open\n    impact: %s\n    label: "%s %s"\n    x_core_order: %s\n    x_core_title: "%s"\n' "$1" "${5:-5}" "$3" "$4" "$2" "$3"; }
+  # (b) o projetor num grafo-fixture
+  { echo 'nodes:'; _mm_rule P_A 2 "Bê." "segundo."; _mm_rule P_B 1 "Á." "primeiro."; _mm_rule P_C 3 "Fora." "impact 4." 4; } > "${sb}/g.kg.yaml"
+  local out="${sb}/core.md" ob
+  (cd "${sb}" && LC_ALL=C bash "${P}" --write --graph "${sb}/g.kg.yaml" --out "${out}" >/dev/null 2>&1)
+  if [ -f "${out}" ] && [ "$(grep -E '^[0-9]+\. ' "${out}" | tr '\n' '|')" = '1. **Á.** primeiro.|2. **Bê.** segundo.|' ] && ! grep -q '^---' "${out}" \
+     && (cd "${sb}" && bash "${P}" --check --graph "${sb}/g.kg.yaml" --out "${out}" >/dev/null 2>&1); then
+    record_pass "memory-mechanism: (b) --write projeta só impact 5, na ordem de x_core_order, sem frontmatter; --check → rc 0"
+  else record_fail "memory-mechanism: (b) --write" "$(cat "${out}" 2>/dev/null | tr '\n' '|')"; fi
+  echo "4. **À mão.** editado." >> "${out}"
+  if (cd "${sb}" && bash "${P}" --check --graph "${sb}/g.kg.yaml" --out "${out}" >/dev/null 2>&1); then rc=0; else rc=$?; fi
+  [ "${rc}" -eq 1 ] && record_pass "memory-mechanism: (b) núcleo editado à mão → --check rc 1" || record_fail "memory-mechanism: (b) edição à mão" "rc=${rc}"
+  { echo 'nodes:'; for i in $(seq 1 16); do _mm_rule "P_${i}" "${i}" "T${i}." "x."; done; } > "${sb}/g16.kg.yaml"
+  if (cd "${sb}" && bash "${P}" --print --graph "${sb}/g16.kg.yaml" >/dev/null 2>&1); then rc=0; else rc=$?; fi
+  [ "${rc}" -eq 1 ] && record_pass "memory-mechanism: (b) 16 rule de impact 5 → rc 1 (teto 15)" || record_fail "memory-mechanism: (b) teto" "rc=${rc}"
+  { echo 'nodes:'; _mm_rule P_A 1 "Título." "x."; } | sed 's/label: "Título\. x\."/label: "Outro. x."/' > "${sb}/gt.kg.yaml"
+  if (cd "${sb}" && bash "${P}" --print --graph "${sb}/gt.kg.yaml" >/dev/null 2>&1); then rc=0; else rc=$?; fi
+  [ "${rc}" -eq 1 ] && record_pass "memory-mechanism: (b) label que não abre pelo x_core_title → rc 1" || record_fail "memory-mechanism: (b) título" "rc=${rc}"
+  if (cd "${sb}" && bash "${P}" --check --graph "${sb}/nada.kg.yaml" --out "${out}" >/dev/null 2>&1); then rc=0; else rc=$?; fi
+  [ "${rc}" -eq 2 ] && record_pass "memory-mechanism: (b) grafo ausente → rc 2 (não projeta, não passa)" || record_fail "memory-mechanism: (b) grafo ausente" "rc=${rc}"
+  # (c) o checador num grafo-fixture: uma linha por achado esperado, nada a mais
+  cat > "${sb}/m.kg.yaml" <<'EOF_G'
+nodes:
+  - {id: P_OK, node_type: rule, status: open, impact: 5}
+  - {id: P_NONE, node_type: rule, status: open, impact: 5}
+  - {id: P_PEND, node_type: rule, status: open, impact: 5}
+  - {id: P_DEAD, node_type: rule, status: superseded, impact: 5}
+  - {id: A_LIVE, node_type: artifact, status: confirmed, valid_from: "2026-11-10"}
+  - {id: A_OPEN, node_type: artifact, status: open}
+  - {id: R_CURED, node_type: claim, status: open}
+  - {id: R_FAILED, node_type: claim, status: open}
+  - {id: R_TWO, node_type: claim, status: open}
+  - {id: E1, node_type: event, status: confirmed, valid_from: "2026-11-01"}
+  - {id: E2, node_type: event, status: confirmed, valid_from: "2026-11-02"}
+  - {id: E3, node_type: event, status: confirmed, valid_from: "2026-11-03"}
+  - {id: E4, node_type: event, status: confirmed, valid_from: "2026-11-20"}
+  - {id: M_FRESH, node_type: entity, status: open, x_cadence_days: 7}
+  - {id: M_STALE, node_type: entity, status: open, x_cadence_days: 7}
+  - {id: V_NEW, node_type: evidence, status: confirmed, valid_from: "2026-11-28"}
+  - {id: V_OLD, node_type: evidence, status: confirmed, valid_from: "2026-11-01"}
+  - {id: V_SUP, node_type: evidence, status: confirmed, valid_from: "2026-11-28"}
+  - {id: V_SUPER, node_type: evidence, status: confirmed, valid_from: "2026-11-01"}
+edges:
+  - {from: A_LIVE, to: P_OK, edge_type: CONSTRAINS}
+  - {from: A_OPEN, to: P_PEND, edge_type: CONSTRAINS}
+  - {from: E1, to: R_CURED, edge_type: SUPPORTS}
+  - {from: E2, to: R_CURED, edge_type: SUPPORTS}
+  - {from: E3, to: R_CURED, edge_type: SUPPORTS}
+  - {from: A_LIVE, to: R_CURED, edge_type: CONSTRAINS}
+  - {from: E1, to: R_FAILED, edge_type: SUPPORTS}
+  - {from: E2, to: R_FAILED, edge_type: SUPPORTS}
+  - {from: E4, to: R_FAILED, edge_type: SUPPORTS}
+  - {from: A_LIVE, to: R_FAILED, edge_type: CONSTRAINS}
+  - {from: E1, to: R_TWO, edge_type: SUPPORTS}
+  - {from: E2, to: R_TWO, edge_type: SUPPORTS}
+  - {from: V_NEW, to: M_FRESH, edge_type: TRACES_TO}
+  - {from: V_OLD, to: M_STALE, edge_type: TRACES_TO}
+  - {from: V_SUP, to: M_STALE, edge_type: TRACES_TO}
+  - {from: V_SUPER, to: V_SUP, edge_type: SUPERSEDES}
+EOF_G
+  local want
+  want="$(printf '%s\n' 'principle-without-mechanism	P_NONE' 'principle-without-mechanism	P_PEND	pendente: A_OPEN' \
+    'metric-without-recent-measure	M_STALE	ultima=2026-11-01	cadencia=7d' \
+    'recurrence-without-cure	R_FAILED	ocorrencias=3	cura que não pegou: A_LIVE(lembrete em 2026-11-20 depois de 2026-11-10)')"
+  if o="$(cd "${sb}" && LC_ALL=C bash "${C}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1)"; then rc=0; else rc=$?; fi
+  if [ "${rc}" -eq 1 ] && [ "${o}" = "${want}" ]; then
+    record_pass "memory-mechanism: (c) checador: sem mecanismo, pendente, métrica vencida (superada não conta), cura que não pegou; cura que pegou, <3 e superseded calam"
+  else record_fail "memory-mechanism: (c) checador" "rc=${rc}; [$(tr '\n' '|' <<< "${o}")]"; fi
+  if o="$(cd "${sb}" && LC_ALL=C bash "${C}" --today 2026-12-30 "${sb}/m.kg.yaml" 2>&1)"; then rc=0; else rc=$?; fi
+  if grep -q $'^metric-without-recent-measure\tM_FRESH\t' <<< "${o}"; then record_pass "memory-mechanism: (c) --today depois da cadência vence a métrica fresca"
+  else record_fail "memory-mechanism: (c) --today" "[$(tr '\n' '|' <<< "${o}")]"; fi
+  printf 'nodes:\n  - {id: P_X, node_type: rule, status: open}\n  - {id: A_X, node_type: artifact, status: done}\nedges:\n  - {from: A_X, to: P_X, edge_type: CONSTRAINS}\n' > "${sb}/clean.kg.yaml"
+  if o="$(cd "${sb}" && bash "${C}" "${sb}/clean.kg.yaml" 2>&1)"; then rc=0; else rc=$?; fi
+  [ "${rc}" -eq 0 ] && [ -z "${o}" ] && record_pass "memory-mechanism: (c) grafo sem achado → rc 0 e silencioso" || record_fail "memory-mechanism: (c) limpo" "rc=${rc} [${o}]"
+  if (cd "${sb}" && bash "${C}" "${sb}/nada.kg.yaml" >/dev/null 2>&1); then rc=0; else rc=$?; fi
+  [ "${rc}" -eq 2 ] && record_pass "memory-mechanism: (c) grafo ausente → rc 2 (não é zero achado)" || record_fail "memory-mechanism: (c) grafo ausente" "rc=${rc}"
+  # (d) O CAMINHO DE PRODUÇÃO: o lint-artifacts real acusa o núcleo editado à mão (REGRA 123, HARD) e a REGRA 53 não
+  #     acusa a regra sem paths:. A HARD é lida no ONION_LINT_HARD_FILE.
+  local sd hf l; sd="$(TMPDIR=/tmp mktemp -d)"; hf="${sd}.hard"; : > "${hf}"
+  cp -a "${SANDBOX}/.claude" "${sd}/" 2>/dev/null
+  mkdir -p "${sd}/docs/onion/graph" "${sd}/.claude/rules"
+  cp "${REPO_ROOT}/docs/onion/graph/memory-mechanisms-2026-11.kg.yaml" "${sd}/docs/onion/graph/"
+  cp "${REPO_ROOT}/.claude/rules/core-principles.md" "${sd}/.claude/rules/"
+  echo "16. **À mão.** editado." >> "${sd}/.claude/rules/core-principles.md"
+  ( cd "${sd}" && git init -q . 2>/dev/null; git add -A ) >/dev/null 2>&1
+  l="$(cd "${sd}" && ONION_LINT_HARD_FILE="${hf}" LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${sd}/.claude/rules/core-principles.md" 2>&1 || true)"
+  # o --write que a cura da mensagem manda rodar, pelo caminho literal: regrava a projeção e o núcleo volta a bater
+  local wo; wo="$(cd "${sd}" && LC_ALL=C bash .claude/validation/core-principles-project.sh --write 2>&1)"
+  if cmp -s "${sd}/.claude/rules/core-principles.md" "${REPO_ROOT}/.claude/rules/core-principles.md"; then
+    record_pass "memory-mechanism: (d) o --write da cura regrava o núcleo editado à mão e ele volta a ser a projeção"
+  else record_fail "memory-mechanism: (d) --write" "${wo}"; fi
+  local _rx='^VIOLATION: \.claude/rules/core-principles\.md: REGRA 123 \(Núcleo de princípios é projeção do grafo, teto 15\): o núcleo não é a projeção do grafo'
+  if grep -qE "${_rx}" <<< "${l}" && grep -qE "${_rx}" "${hf}" && ! grep -q 'core-principles.md: REGRA 53' <<< "${l}"; then
+    record_pass "memory-mechanism: (d) o lint de produção emite a REGRA 123 HARD no núcleo editado, e a REGRA 53 o deixa sem paths:"
+  else record_fail "memory-mechanism: (d) dispatcher" "$(grep -E 'core-principles' <<< "${l}" | head -3 | tr '\n' '|')"; fi
+  rm -rf "${sd}" "${hf}"
+  # (p) o pulso chama o checador numa linha só, informativa, que devolve o rc do pulso
+  if grep -qE '^_rc=\$\?; .*memory-mechanism-check\.sh" --summary.*; exit "\$\{_rc\}"' "${REPO_ROOT}/.claude/validation/baton-pulse.sh"; then
+    record_pass "memory-mechanism: (p) o baton-pulse chama o checador (--summary) e sai com o rc do pulso"
+  else record_fail "memory-mechanism: (p) pulso" "a linha do checador sumiu do baton-pulse.sh, ou perdeu o exit do rc"; fi
+  # (m) MUTANTES na cópia: cada um reverte uma cura e EXIGE que o caso nomeado mude de veredito
+  _mm_mut() { # $1=arquivo-fonte $2=cópia $3=antigo $4=novo → 0 se aplicou exatamente uma vez
+    cp "$1" "$2"
+    python3 -I -B -c 'import sys; p,a,b=sys.argv[1:4]; s=open(p).read(); sys.exit(3) if s.count(a)!=1 else open(p,"w").write(s.replace(a,b))' "$2" "$3" "$4"; }
+  local M="${sb}/mut.sh"
+  if _mm_mut "${chk}" "${M}" 'elif last_ev is not None and last_ev > since:' 'elif False:'; then
+    o="$(cd "${sb}" && bash "${M}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1)"
+    grep -q 'R_FAILED' <<< "${o}" && record_fail "memory-mechanism: (m) mutante NÃO morde" "cura com lembrete depois" \
+      || record_pass "memory-mechanism: (m) mutante morde → a cura com lembrete depois deixaria de acusar"
+  else record_fail "memory-mechanism: (m) mutante não aplicou" "cura com lembrete depois"; fi
+  if _mm_mut "${chk}" "${M}" 'if len(evs) < 3: continue' 'if len(evs) < 2: continue'; then
+    o="$(cd "${sb}" && bash "${M}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1)"
+    grep -q 'R_TWO' <<< "${o}" && record_pass "memory-mechanism: (m) mutante morde → o limiar de 3 ocorrências" \
+      || record_fail "memory-mechanism: (m) mutante NÃO morde" "limiar de 3"
+  else record_fail "memory-mechanism: (m) mutante não aplicou" "limiar de 3"; fi
+  if _mm_mut "${chk}" "${M}" 'if e not in superseded]' ']'; then
+    o="$(cd "${sb}" && bash "${M}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1)"
+    grep -q 'M_STALE' <<< "${o}" && record_fail "memory-mechanism: (m) mutante NÃO morde" "evidência superada" \
+      || record_pass "memory-mechanism: (m) mutante morde → a evidência superada voltaria a contar"
+  else record_fail "memory-mechanism: (m) mutante não aplicou" "evidência superada"; fi
+  if _mm_mut "${proj}" "${M}" 'if len(rules) > CAP:' 'if False:'; then
+    if (cd "${sb}" && bash "${M}" --print --graph "${sb}/g16.kg.yaml" >/dev/null 2>&1); then
+      record_pass "memory-mechanism: (m) mutante morde → o teto de 15"
+    else record_fail "memory-mechanism: (m) mutante NÃO morde" "teto de 15"; fi
+  else record_fail "memory-mechanism: (m) mutante não aplicou" "teto de 15"; fi
+  if _mm_mut "${proj}" "${M}" 'if ! diff -u "${OUT}" "${TMP}" >&2; then' 'if false; then'; then
+    if (cd "${sb}" && bash "${M}" --check --graph "${sb}/g.kg.yaml" --out "${out}" >/dev/null 2>&1); then
+      record_pass "memory-mechanism: (m) mutante morde → o --check que compara"
+    else record_fail "memory-mechanism: (m) mutante NÃO morde" "--check"; fi
+  else record_fail "memory-mechanism: (m) mutante não aplicou" "--check"; fi
+  rm -rf "${sb}"
+}
+_family run_memory_mechanism_selftests
 
 # Modo mcp-onion-kg — o servidor MCP read(KG) do DEGRAU 1 de D_ONION_BRAIN_MCP_REMOTO (2026-10-12). O harness
 # (ops/mcp-onion-kg/selftest.py) sobe o servidor de VERDADE em 127.0.0.1 numa porta efêmera, contra uma raiz-

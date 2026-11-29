@@ -1,0 +1,1657 @@
+# kg-backlog-guard: on
+# SAC-597, fase 2: a memória vira mecanismo, com este grafo como fonte única (desenho do kg-ssot, piloto de 2026-11-29,
+# ampliado com a auditoria das memórias do core).
+# Convenção: artifact CONSTRAINS rule (o mecanismo faz a regra valer); rule sem isso ganha question aberta.
+#   Mecanismo só conta se roda sozinho ou é o caminho obrigatório; o que só ajuda quando chamado vira question.
+# Recorrência: events SUPPORTS claim (a contagem é o número de arestas); cura: artifact CONSTRAINS claim. Evento com
+#   valid_from DEPOIS do valid_from da cura diz que a cura não pegou, e o checador não a conta.
+# Métrica: entity com x_cadence_days; cada medida é evidence TRACES_TO a entity, e a nova SUPERSEDES a anterior.
+# O núcleo (.claude/rules/core-principles.md) é projeção das rule de impact 5 (x_core_order, x_core_title), teto 15:
+#   edite aqui e rode `bash .claude/validation/core-principles-project.sh --write`.
+# Consultas: bash .claude/validation/memory-mechanism-check.sh (rc 0 sem achado, 1 com achado, 2 erro).
+# Teto: 200 nós. Cada medição nova acrescenta uma evidence e cada lembrete um event; perto do teto, o evento antigo de
+#   recorrência curada se resume numa evidence de contagem (SUPERSEDES), em vez de o grafo crescer sem fim.
+# ═══ TETO: 200 NÓS ═══
+meta:
+  schema_version: "1"
+  id: memory-mechanisms-2026-11
+  layer: audit
+  review_after: "2026-12-29"
+nodes:
+  - id: "P_MEASURE_NOT_RECALL"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "Medir, nunca lembrar. O estado de sessão, batuta, PR e casa se mede agora, por comando ou transcrito, nunca de memória; pergunte «consigo ler isso?» antes de especificar em volta."
+    x_core_order: 1
+    x_core_title: "Medir, nunca lembrar."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 1 do núcleo"}
+  - id: "P_DECLARED_IS_NOT_VERIFIED"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "Declarado ≠ verificado. `exit 0`, relatório, sinal de hook e testemunho de sessão são declarações: conte o que foi produzido, no caminho que a produção usa, e rotule a fonte. A pior verdade é a que não temos certeza."
+    x_core_order: 2
+    x_core_title: "Declarado ≠ verificado."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 2 do núcleo"}
+  - id: "P_FIX_BECOMES_MECHANISM"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "Todo ajuste vira mecanismo. O que se repete ou foi corrigido vira hook, lint, flag ou doutrina no repo, no mesmo movimento. A memória é ponte, não destino."
+    x_core_order: 3
+    x_core_title: "Todo ajuste vira mecanismo."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 3 do núcleo"}
+  - id: "P_DOGFOOD"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "Dogfood. Use a maquinaria do Onion (comandos, skills, adapters, scripts); nunca a reimplemente à mão."
+    x_core_order: 4
+    x_core_title: "Dogfood."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 4 do núcleo"}
+  - id: "P_FULL_PIPELINE_WITH_CONTROL"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "Até o final, com controle. Com autorização: executar → commit → PR → merge sem parar para pedir. O controle é o grafo, o card e a batuta. O ato que só o maestro faz vai num card único do core."
+    x_core_order: 5
+    x_core_title: "Até o final, com controle."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 5 do núcleo"}
+  - id: "P_EFFICIENCY_AND_EFFICACY"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "Eficiência E eficácia, não economia. Tempo, energia e tokens são objetivo prime e se medem. Comece pela menor fatia que funciona (spike, PoC, MVP) e melhore no laço."
+    x_core_order: 6
+    x_core_title: "Eficiência E eficácia, não economia."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 6 do núcleo"}
+  - id: "P_MARKET_BEFORE_DESIGN"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "Mercado antes de desenhar. Três lentes (padrão consolidado, emergente, nossa trajetória) e teste o que o mundo já tem. Cunhagem nossa só onde falta, e declarada como nossa."
+    x_core_order: 7
+    x_core_title: "Mercado antes de desenhar."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 7 do núcleo"}
+  - id: "P_ANSWER_BEFORE_ACTING"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "Pergunta do maestro se responde antes de agir. Pedido claro: «li, vou fazer X», e retorno a cada etapa. Decisão dele chega como pergunta com opções (`/meta:decide`), com uma sessão dona."
+    x_core_order: 8
+    x_core_title: "Pergunta do maestro se responde antes de agir."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 8 do núcleo"}
+  - id: "P_OWN_EVERY_DEFECT"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "Dono de todo defeito. Achou, decida e cure já. Nada de «pré-existente». Erro de ferramenta se diz na hora."
+    x_core_order: 9
+    x_core_title: "Dono de todo defeito."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 9 do núcleo"}
+  - id: "P_CHANGE_WITH_GROUNDS"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "Mudança com embasamento. Evidência datada, nó no grafo, refutador (Elenxo) e SDAAL antes de selar. Nunca no susto. Refute a própria proposta antes de apresentar."
+    x_core_order: 10
+    x_core_title: "Mudança com embasamento."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 10 do núcleo"}
+  - id: "P_CORE_THINKS_FOR_ECOSYSTEM"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "O core pensa pelo ecossistema. Construa o pilar óbvio, veja o que já existe na VPS antes de instalar, e lembre que toda dor achada é valor de mercado."
+    x_core_order: 11
+    x_core_title: "O core pensa pelo ecossistema."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 11 do núcleo"}
+  - id: "P_BATON_PULLS_BY_PRIORITY"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "Batuta é dono do resultado. Quem segura toca até o fim. Com vaga de carga, puxe o próximo por prioridade e encadeamento."
+    x_core_order: 12
+    x_core_title: "Batuta é dono do resultado."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 12 do núcleo"}
+  - id: "P_INTEGRITY"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "Integridade. Afirmação defasada no CLAUDE.md ou nos docs se corrige no mesmo fluxo, sem pedido."
+    x_core_order: 13
+    x_core_title: "Integridade."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 13 do núcleo"}
+  - id: "P_LANGUAGE"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "Língua. Prosa ao maestro em pt-BR sempre, também depois de compactar. Código em inglês. O core lê rc e JSON, nunca a prosa de ferramenta."
+    x_core_order: 14
+    x_core_title: "Língua."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 14 do núcleo"}
+  - id: "P_GATED_DERIVES_FRESH"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 5
+    confidence: 0.8
+    label: "Gated se re-deriva fresco. Quando o gate abre, re-derive contra o vivo. Tempo estimado só quando a informação vale o custo."
+    x_core_order: 15
+    x_core_title: "Gated se re-deriva fresco."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4, linha 15 do núcleo"}
+  - id: "A_BATON_PULSE"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 4
+    confidence: 0.8
+    label: "O pulso da batuta (baton-pulse.sh) mede o estado das sessões por comando, sem memória."
+    trace: ".claude/validation/baton-pulse.sh"
+    valid_from: "2026-11-12"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/baton-pulse.sh", locator: "arquivo"}
+  - id: "A_BASH_EMPTY_RESULT_GUARD"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 4
+    confidence: 0.8
+    label: "O hook bash-empty-result-guard.sh diz quando um comando devolve vazio, em vez de deixar o vazio passar por resposta. Cobre só o vazio."
+    trace: ".claude/hooks/bash-empty-result-guard.sh"
+    valid_from: "2026-08-02"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/hooks/bash-empty-result-guard.sh", locator: "arquivo"}
+  - id: "A_MEMORY_MECHANISM_CHECK"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 4
+    confidence: 0.8
+    label: "O checador memory-mechanism-check.sh lê este grafo e acusa princípio sem mecanismo, métrica vencida e recorrência sem cura; o pulso o chama a cada batida, como aviso."
+    trace: ".claude/validation/memory-mechanism-check.sh"
+    valid_from: "2026-11-29"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/memory-mechanism-check.sh", locator: "arquivo"}
+  - id: "A_DIRECT_PROVIDER_API_HOOK"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 4
+    confidence: 0.8
+    label: "O hook pretooluse-direct-provider-api.sh barra a chamada direta à API do provider, que o adapter do Onion faz. Cobre só o task manager e o forge."
+    trace: ".claude/hooks/pretooluse-direct-provider-api.sh"
+    valid_from: "2026-10-12"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/hooks/pretooluse-direct-provider-api.sh", locator: "arquivo"}
+  - id: "A_PR_FINALIZE"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 4
+    confidence: 0.8
+    label: "O motor pr-finalize.sh leva o PR do commit ao CI verde e ao resíduo carimbado, sem parar no meio."
+    trace: "ops/pr-finalize.sh"
+    valid_from: "2026-10-05"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: "ops/pr-finalize.sh", locator: "arquivo"}
+  - id: "A_MERGE_GATE_HOOK"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 4
+    confidence: 0.8
+    label: "O hook pretooluse-merge-gate.sh barra o merge sem as condições do gate: é o controle do «até o final»."
+    trace: ".claude/hooks/pretooluse-merge-gate.sh"
+    valid_from: "2026-09-02"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/hooks/pretooluse-merge-gate.sh", locator: "arquivo"}
+  - id: "A_REVIEW_RESIDUE_RULE"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 4
+    confidence: 0.8
+    label: "A REGRA 56 (PR aberto carrega RESÍDUO da passada adversarial) no lint-artifacts.sh exige o refutador e o resíduo antes do merge."
+    trace: ".claude/validation/lint-artifacts.sh"
+    valid_from: "2026-08-06"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/lint-artifacts.sh", locator: "arquivo"}
+  - id: "A_INVENTORY_SSOT"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 4
+    confidence: 0.8
+    label: "O inventory.sh gera as contagens, e a REGRA 9 (Contagens no CLAUDE.md em sincronia com a SSOT) barra o número defasado no CLAUDE.md."
+    trace: ".claude/validation/inventory.sh"
+    valid_from: "2026-06-14"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/inventory.sh", locator: "arquivo"}
+  - id: "A_ENGLISH_IDENTIFIER_RULE"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 4
+    confidence: 0.8
+    label: "A REGRA 60 (Identificador de código em INGLÊS) no lint-artifacts.sh barra identificador fora do inglês."
+    trace: ".claude/validation/lint-artifacts.sh"
+    valid_from: "2026-08-09"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/lint-artifacts.sh", locator: "arquivo"}
+  - id: "A_ONION_RESEARCH_SKILL"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 4
+    confidence: 0.8
+    label: "A skill onion-research injeta o corpus dos grafos e conduz a pesquisa ao /onion-research antes de opinar."
+    trace: ".claude/skills/onion-research/SKILL.md"
+    valid_from: "2026-09-02"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/skills/onion-research/SKILL.md", locator: "arquivo"}
+  - id: "A_DISSECT_DOCTRINE"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 4
+    confidence: 0.8
+    label: "A doutrina do dissecar manda colher as ideias até do objeto rejeitado."
+    trace: ".claude/commands/common/prompts/dissect-doctrine.md"
+    valid_from: "2026-10-01"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/commands/common/prompts/dissect-doctrine.md", locator: "arquivo"}
+  - id: "A_SUBAGENT_BG_WAIT_HOOK"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 4
+    confidence: 0.8
+    label: "Cura parcial: o hook pretooluse-subagent-background-wait.sh pega a espera de fundo do subagente, mas não a do colega de time."
+    trace: ".claude/hooks/pretooluse-subagent-background-wait.sh"
+    valid_from: "2026-11-12"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/hooks/pretooluse-subagent-background-wait.sh", locator: "arquivo"}
+  - id: "A_STOP_BATON_DISPATCH_GUARD"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.6
+    label: "O hook stop-baton-dispatch-guard.sh (SAC-584) cobra o despacho da batuta; ainda em PR, não mergeado."
+    trace: ".claude/hooks/stop-baton-dispatch-guard.sh"
+    x_pending_pr: "SAC-584"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+  - id: "A_CORE_PRINCIPLES_PROJECTION"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 5
+    confidence: 0.8
+    label: "O projetor core-principles-project.sh gera o núcleo .claude/rules/core-principles.md (sem paths:, carrega sempre) das rule de impact 5 deste grafo, com teto de 15; a REGRA 123 confere a projeção no lint."
+    trace: ".claude/validation/core-principles-project.sh"
+    valid_from: "2026-11-29"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/core-principles-project.sh", locator: "arquivo"}
+  - id: "Q_MECH_MEASURE_NOT_RECALL"
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.5
+    label: "Qual mecanismo barra responder de memória o que P_MEASURE_NOT_RECALL manda medir? O medidor existe, mas nada impede pular a medição (candidato: hook UserPromptSubmit que, a «como estão as sessões?», injeta «rode /meta:baton agora»)."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+  - id: "Q_MECH_DECLARED_IS_NOT_VERIFIED"
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.5
+    label: "Qual mecanismo cobra rotular a fonte e contar o produzido, além do resultado vazio que o bash-empty-result-guard.sh já pega?"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+  - id: "Q_MECH_FIX_BECOMES_MECHANISM"
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.5
+    label: "Qual mecanismo barra, e não só avisa, o ajuste repetido que fica só na memória? O checador deste grafo avisa a recorrência sem cura; nada a impede."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+  - id: "Q_MECH_DOGFOOD"
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.5
+    label: "Qual mecanismo pega a reimplementação à mão de um comando do Onion fora da API de provider (que o pretooluse-direct-provider-api.sh já barra)?"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+  - id: "Q_MECH_EFFICIENCY_AND_EFFICACY"
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.5
+    label: "Qual mecanismo mede e dosa a cota (tokens por sessão em 5 h e 24 h) e começa pela menor fatia? Hoje só as métricas deste grafo têm cadência."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+  - id: "Q_MECH_MARKET_BEFORE_DESIGN"
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.5
+    label: "Qual mecanismo cobra o /meta:peek antes de uma dúvida de desenho? Hoje ele só roda quando chamado."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+  - id: "Q_MECH_ANSWER_BEFORE_ACTING"
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.5
+    label: "Qual mecanismo pega a pergunta do maestro respondida com trabalho, ou a decisão dele pedida em prosa em vez do /meta:decide? (candidatos da auditoria: hook UserPromptSubmit e hook Stop)"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+  - id: "Q_MECH_OWN_EVERY_DEFECT"
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.5
+    label: "Qual mecanismo pega o «pré-existente» devolvido sem cura, além do vazio que o bash-empty-result-guard.sh já acusa?"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+  - id: "Q_MECH_CORE_THINKS_FOR_ECOSYSTEM"
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.5
+    label: "Qual mecanismo confere o que já roda na VPS antes de instalar um serviço novo? (candidato da auditoria: hook PreToolUse em docker compose up e apt install)"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+  - id: "Q_MECH_LANGUAGE_PROSE"
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.5
+    label: "Qual mecanismo mede a prosa em inglês depois de compactar? A REGRA 60 cobre só o identificador."
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+  - id: "Q_MECH_GATED_DERIVES_FRESH"
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.5
+    label: "Qual mecanismo obriga re-derivar contra o vivo quando um gate abre, em vez de usar o plano pré-cozido?"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+  - id: "R_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória maestro-full-pipeline-with-control-mechanism (8 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1019"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-19 que repete a regra da memória maestro-full-pipeline-with-control-mechanism."
+    valid_from: "2026-10-19"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, maestro-full-pipeline-with-control-mechanism, 2026-10-19"}
+  - id: "EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1021"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-21 que repete a regra da memória maestro-full-pipeline-with-control-mechanism."
+    valid_from: "2026-10-21"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, maestro-full-pipeline-with-control-mechanism, 2026-10-21"}
+  - id: "EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1022"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-22 que repete a regra da memória maestro-full-pipeline-with-control-mechanism."
+    valid_from: "2026-10-22"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, maestro-full-pipeline-with-control-mechanism, 2026-10-22"}
+  - id: "EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1024"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-24 que repete a regra da memória maestro-full-pipeline-with-control-mechanism."
+    valid_from: "2026-10-24"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, maestro-full-pipeline-with-control-mechanism, 2026-10-24"}
+  - id: "EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1024_2"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-24 que repete a regra da memória maestro-full-pipeline-with-control-mechanism."
+    valid_from: "2026-10-24"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, maestro-full-pipeline-with-control-mechanism, 2026-10-24"}
+  - id: "EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1115"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-15 que repete a regra da memória maestro-full-pipeline-with-control-mechanism."
+    valid_from: "2026-11-15"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, maestro-full-pipeline-with-control-mechanism, 2026-11-15"}
+  - id: "EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1122"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-22 que repete a regra da memória maestro-full-pipeline-with-control-mechanism."
+    valid_from: "2026-11-22"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, maestro-full-pipeline-with-control-mechanism, 2026-11-22"}
+  - id: "EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1129"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-29 que repete a regra da memória maestro-full-pipeline-with-control-mechanism."
+    valid_from: "2026-11-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, maestro-full-pipeline-with-control-mechanism, 2026-11-29"}
+  - id: "R_ORCHESTRATION_PERMANENT_2026_11_04"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória orchestration-permanent-2026-11-04 (5 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_ORCHESTRATION_PERMANENT_2026_11_04_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_ORCHESTRATION_PERMANENT_2026_11_04_1023"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-23 que repete a regra da memória orchestration-permanent-2026-11-04."
+    valid_from: "2026-10-23"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, orchestration-permanent-2026-11-04, 2026-10-23"}
+  - id: "EV_ORCHESTRATION_PERMANENT_2026_11_04_1025"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-25 que repete a regra da memória orchestration-permanent-2026-11-04."
+    valid_from: "2026-10-25"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, orchestration-permanent-2026-11-04, 2026-10-25"}
+  - id: "EV_ORCHESTRATION_PERMANENT_2026_11_04_1029"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-29 que repete a regra da memória orchestration-permanent-2026-11-04."
+    valid_from: "2026-10-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, orchestration-permanent-2026-11-04, 2026-10-29"}
+  - id: "EV_ORCHESTRATION_PERMANENT_2026_11_04_1103"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-03 que repete a regra da memória orchestration-permanent-2026-11-04."
+    valid_from: "2026-11-03"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, orchestration-permanent-2026-11-04, 2026-11-03"}
+  - id: "EV_ORCHESTRATION_PERMANENT_2026_11_04_1125"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-25 que repete a regra da memória orchestration-permanent-2026-11-04."
+    valid_from: "2026-11-25"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, orchestration-permanent-2026-11-04, 2026-11-25"}
+  - id: "R_MARKET_STANDARDS_FIRST"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória market-standards-first (4 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_MARKET_STANDARDS_FIRST_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_MARKET_STANDARDS_FIRST_1028"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-28 que repete a regra da memória market-standards-first."
+    valid_from: "2026-10-28"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, market-standards-first, 2026-10-28"}
+  - id: "EV_MARKET_STANDARDS_FIRST_1028_2"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-28 que repete a regra da memória market-standards-first."
+    valid_from: "2026-10-28"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, market-standards-first, 2026-10-28"}
+  - id: "EV_MARKET_STANDARDS_FIRST_1105"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-05 que repete a regra da memória market-standards-first."
+    valid_from: "2026-11-05"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, market-standards-first, 2026-11-05"}
+  - id: "EV_MARKET_STANDARDS_FIRST_1124"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-24 que repete a regra da memória market-standards-first."
+    valid_from: "2026-11-24"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, market-standards-first, 2026-11-24"}
+  - id: "R_EFFICIENCY_OVER_ECONOMY"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória efficiency-over-economy (4 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_EFFICIENCY_OVER_ECONOMY_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_EFFICIENCY_OVER_ECONOMY_1106"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-06 que repete a regra da memória efficiency-over-economy."
+    valid_from: "2026-11-06"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, efficiency-over-economy, 2026-11-06"}
+  - id: "EV_EFFICIENCY_OVER_ECONOMY_1122"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-22 que repete a regra da memória efficiency-over-economy."
+    valid_from: "2026-11-22"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, efficiency-over-economy, 2026-11-22"}
+  - id: "EV_EFFICIENCY_OVER_ECONOMY_1123"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-23 que repete a regra da memória efficiency-over-economy."
+    valid_from: "2026-11-23"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, efficiency-over-economy, 2026-11-23"}
+  - id: "EV_EFFICIENCY_OVER_ECONOMY_1129"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-29 que repete a regra da memória efficiency-over-economy."
+    valid_from: "2026-11-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, efficiency-over-economy, 2026-11-29"}
+  - id: "R_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória decisao-do-maestro-vem-como-pergunta (4 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA_1019"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-19 que repete a regra da memória decisao-do-maestro-vem-como-pergunta."
+    valid_from: "2026-10-19"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, decisao-do-maestro-vem-como-pergunta, 2026-10-19"}
+  - id: "EV_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA_1021"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-21 que repete a regra da memória decisao-do-maestro-vem-como-pergunta."
+    valid_from: "2026-10-21"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, decisao-do-maestro-vem-como-pergunta, 2026-10-21"}
+  - id: "EV_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA_1112"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-12 que repete a regra da memória decisao-do-maestro-vem-como-pergunta."
+    valid_from: "2026-11-12"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, decisao-do-maestro-vem-como-pergunta, 2026-11-12"}
+  - id: "EV_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA_1119"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-19 que repete a regra da memória decisao-do-maestro-vem-como-pergunta."
+    valid_from: "2026-11-19"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, decisao-do-maestro-vem-como-pergunta, 2026-11-19"}
+  - id: "R_DOGFOOD_RUNS_REAL_COMMANDS"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória dogfood-runs-real-commands (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_DOGFOOD_RUNS_REAL_COMMANDS_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_DOGFOOD_RUNS_REAL_COMMANDS_1021"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-21 que repete a regra da memória dogfood-runs-real-commands."
+    valid_from: "2026-10-21"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, dogfood-runs-real-commands, 2026-10-21"}
+  - id: "EV_DOGFOOD_RUNS_REAL_COMMANDS_1106"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-06 que repete a regra da memória dogfood-runs-real-commands."
+    valid_from: "2026-11-06"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, dogfood-runs-real-commands, 2026-11-06"}
+  - id: "EV_DOGFOOD_RUNS_REAL_COMMANDS_1108"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-08 que repete a regra da memória dogfood-runs-real-commands."
+    valid_from: "2026-11-08"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, dogfood-runs-real-commands, 2026-11-08"}
+  - id: "R_RESEARCH_FIRST_OVER_PRIORS"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória research-first-over-priors (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_RESEARCH_FIRST_OVER_PRIORS_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_RESEARCH_FIRST_OVER_PRIORS_1108"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-08 que repete a regra da memória research-first-over-priors."
+    valid_from: "2026-11-08"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, research-first-over-priors, 2026-11-08"}
+  - id: "EV_RESEARCH_FIRST_OVER_PRIORS_1112"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-12 que repete a regra da memória research-first-over-priors."
+    valid_from: "2026-11-12"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, research-first-over-priors, 2026-11-12"}
+  - id: "EV_RESEARCH_FIRST_OVER_PRIORS_1112_2"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-12 que repete a regra da memória research-first-over-priors."
+    valid_from: "2026-11-12"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, research-first-over-priors, 2026-11-12"}
+  - id: "R_SESSION_STATUS_ASKS_THE_SESSIONS"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória session-status-asks-the-sessions (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_SESSION_STATUS_ASKS_THE_SESSIONS_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_SESSION_STATUS_ASKS_THE_SESSIONS_1027"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-27 que repete a regra da memória session-status-asks-the-sessions."
+    valid_from: "2026-10-27"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, session-status-asks-the-sessions, 2026-10-27"}
+  - id: "EV_SESSION_STATUS_ASKS_THE_SESSIONS_1111"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-11 que repete a regra da memória session-status-asks-the-sessions."
+    valid_from: "2026-11-11"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, session-status-asks-the-sessions, 2026-11-11"}
+  - id: "EV_SESSION_STATUS_ASKS_THE_SESSIONS_1129"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-29 que repete a regra da memória session-status-asks-the-sessions."
+    valid_from: "2026-11-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, session-status-asks-the-sessions, 2026-11-29"}
+  - id: "R_LEARNING_NOTES_AND_TM_CYCLE"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória learning-notes-and-tm-cycle (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_LEARNING_NOTES_AND_TM_CYCLE_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_LEARNING_NOTES_AND_TM_CYCLE_1104"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-04 que repete a regra da memória learning-notes-and-tm-cycle."
+    valid_from: "2026-11-04"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, learning-notes-and-tm-cycle, 2026-11-04"}
+  - id: "EV_LEARNING_NOTES_AND_TM_CYCLE_1129"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-29 que repete a regra da memória learning-notes-and-tm-cycle."
+    valid_from: "2026-11-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, learning-notes-and-tm-cycle, 2026-11-29"}
+  - id: "EV_LEARNING_NOTES_AND_TM_CYCLE_1129_2"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-29 que repete a regra da memória learning-notes-and-tm-cycle."
+    valid_from: "2026-11-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, learning-notes-and-tm-cycle, 2026-11-29"}
+  - id: "R_NO_DUPLICATE_INSTALLS"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória no-duplicate-installs (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_NO_DUPLICATE_INSTALLS_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_NO_DUPLICATE_INSTALLS_1110"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-10 que repete a regra da memória no-duplicate-installs."
+    valid_from: "2026-11-10"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, no-duplicate-installs, 2026-11-10"}
+  - id: "EV_NO_DUPLICATE_INSTALLS_1111"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-11 que repete a regra da memória no-duplicate-installs."
+    valid_from: "2026-11-11"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, no-duplicate-installs, 2026-11-11"}
+  - id: "EV_NO_DUPLICATE_INSTALLS_1125"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-25 que repete a regra da memória no-duplicate-installs."
+    valid_from: "2026-11-25"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, no-duplicate-installs, 2026-11-25"}
+  - id: "R_CORE_MANAGES_QUOTA"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória core-manages-quota (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_CORE_MANAGES_QUOTA_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_CORE_MANAGES_QUOTA_1106"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-06 que repete a regra da memória core-manages-quota."
+    valid_from: "2026-11-06"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, core-manages-quota, 2026-11-06"}
+  - id: "EV_CORE_MANAGES_QUOTA_1108"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-08 que repete a regra da memória core-manages-quota."
+    valid_from: "2026-11-08"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, core-manages-quota, 2026-11-08"}
+  - id: "EV_CORE_MANAGES_QUOTA_1125"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-25 que repete a regra da memória core-manages-quota."
+    valid_from: "2026-11-25"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, core-manages-quota, 2026-11-25"}
+  - id: "R_MEMORY_FORGETS_MAKE_IT_DURABLE_NO_RUSH"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória memory-forgets-make-it-durable-no-rush (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_MEMORY_FORGETS_MAKE_IT_DURABLE_NO_RUSH_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_MEMORY_FORGETS_MAKE_IT_DURABLE_NO_RUSH_1023"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-23 que repete a regra da memória memory-forgets-make-it-durable-no-rush."
+    valid_from: "2026-10-23"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, memory-forgets-make-it-durable-no-rush, 2026-10-23"}
+  - id: "EV_MEMORY_FORGETS_MAKE_IT_DURABLE_NO_RUSH_1125"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-25 que repete a regra da memória memory-forgets-make-it-durable-no-rush."
+    valid_from: "2026-11-25"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, memory-forgets-make-it-durable-no-rush, 2026-11-25"}
+  - id: "EV_MEMORY_FORGETS_MAKE_IT_DURABLE_NO_RUSH_1129"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-29 que repete a regra da memória memory-forgets-make-it-durable-no-rush."
+    valid_from: "2026-11-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, memory-forgets-make-it-durable-no-rush, 2026-11-29"}
+  - id: "R_FIX_MUST_BECOME_MECHANISM"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória fix-must-become-mechanism (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_FIX_MUST_BECOME_MECHANISM_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_FIX_MUST_BECOME_MECHANISM_1118"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-18 que repete a regra da memória fix-must-become-mechanism."
+    valid_from: "2026-11-18"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, fix-must-become-mechanism, 2026-11-18"}
+  - id: "EV_FIX_MUST_BECOME_MECHANISM_1125"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-25 que repete a regra da memória fix-must-become-mechanism."
+    valid_from: "2026-11-25"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, fix-must-become-mechanism, 2026-11-25"}
+  - id: "EV_FIX_MUST_BECOME_MECHANISM_1129"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-29 que repete a regra da memória fix-must-become-mechanism."
+    valid_from: "2026-11-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, fix-must-become-mechanism, 2026-11-29"}
+  - id: "R_CURATION_IS_THE_RESEARCHER"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória curation-is-the-researcher (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_CURATION_IS_THE_RESEARCHER_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_CURATION_IS_THE_RESEARCHER_1029"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-29 que repete a regra da memória curation-is-the-researcher."
+    valid_from: "2026-10-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, curation-is-the-researcher, 2026-10-29"}
+  - id: "EV_CURATION_IS_THE_RESEARCHER_1104"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-04 que repete a regra da memória curation-is-the-researcher."
+    valid_from: "2026-11-04"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, curation-is-the-researcher, 2026-11-04"}
+  - id: "EV_CURATION_IS_THE_RESEARCHER_1120"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-20 que repete a regra da memória curation-is-the-researcher."
+    valid_from: "2026-11-20"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, curation-is-the-researcher, 2026-11-20"}
+  - id: "R_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória adopt-or-vendorize-pieces-doctrine (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE_1028"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-28 que repete a regra da memória adopt-or-vendorize-pieces-doctrine."
+    valid_from: "2026-10-28"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, adopt-or-vendorize-pieces-doctrine, 2026-10-28"}
+  - id: "EV_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE_1028_2"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-28 que repete a regra da memória adopt-or-vendorize-pieces-doctrine."
+    valid_from: "2026-10-28"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, adopt-or-vendorize-pieces-doctrine, 2026-10-28"}
+  - id: "EV_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE_1110"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-10 que repete a regra da memória adopt-or-vendorize-pieces-doctrine."
+    valid_from: "2026-11-10"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, adopt-or-vendorize-pieces-doctrine, 2026-11-10"}
+  - id: "R_SESSIONS_MERGE_OWN_PRS_MAESTRO_AUTHORIZES_BY_WORD"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória sessions-merge-own-prs-maestro-authorizes-by-word (2 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_SESSIONS_MERGE_OWN_PRS_MAESTRO_AUTHORIZES_BY_WORD_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_SESSIONS_MERGE_OWN_PRS_MAESTRO_AUTHORIZES_BY_WORD_1118"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-18 que repete a regra da memória sessions-merge-own-prs-maestro-authorizes-by-word."
+    valid_from: "2026-11-18"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, sessions-merge-own-prs-maestro-authorizes-by-word, 2026-11-18"}
+  - id: "EV_SESSIONS_MERGE_OWN_PRS_MAESTRO_AUTHORIZES_BY_WORD_1129"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-29 que repete a regra da memória sessions-merge-own-prs-maestro-authorizes-by-word."
+    valid_from: "2026-11-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, sessions-merge-own-prs-maestro-authorizes-by-word, 2026-11-29"}
+  - id: "R_ECOSYSTEM_TOOL_OVER_ADHOC_SHELL"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória ecosystem-tool-over-adhoc-shell (2 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_ECOSYSTEM_TOOL_OVER_ADHOC_SHELL_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_ECOSYSTEM_TOOL_OVER_ADHOC_SHELL_1121"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-21 que repete a regra da memória ecosystem-tool-over-adhoc-shell."
+    valid_from: "2026-11-21"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, ecosystem-tool-over-adhoc-shell, 2026-11-21"}
+  - id: "EV_ECOSYSTEM_TOOL_OVER_ADHOC_SHELL_1121_2"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-21 que repete a regra da memória ecosystem-tool-over-adhoc-shell."
+    valid_from: "2026-11-21"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, ecosystem-tool-over-adhoc-shell, 2026-11-21"}
+  - id: "R_IDENTIFIERS_IN_ENGLISH_EVEN_FOR_NAMED_FEATURES"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória identifiers-in-english-even-for-named-features (2 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_IDENTIFIERS_IN_ENGLISH_EVEN_FOR_NAMED_FEATURES_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_IDENTIFIERS_IN_ENGLISH_EVEN_FOR_NAMED_FEATURES_1108"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-08 que repete a regra da memória identifiers-in-english-even-for-named-features."
+    valid_from: "2026-11-08"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, identifiers-in-english-even-for-named-features, 2026-11-08"}
+  - id: "EV_IDENTIFIERS_IN_ENGLISH_EVEN_FOR_NAMED_FEATURES_1108_2"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-08 que repete a regra da memória identifiers-in-english-even-for-named-features."
+    valid_from: "2026-11-08"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, identifiers-in-english-even-for-named-features, 2026-11-08"}
+  - id: "R_MEASURE_NOT_RECALL"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória measure-not-recall (2 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_MEASURE_NOT_RECALL_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_MEASURE_NOT_RECALL_1023"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-10-23 que repete a regra da memória measure-not-recall."
+    valid_from: "2026-10-23"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, measure-not-recall, 2026-10-23"}
+  - id: "EV_MEASURE_NOT_RECALL_1110"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-10 que repete a regra da memória measure-not-recall."
+    valid_from: "2026-11-10"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, measure-not-recall, 2026-11-10"}
+  - id: "R_DISSECT_HARVEST_IDEAS_EVEN_WHEN_REJECTED"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "O maestro relembra a regra da memória dissect-harvest-ideas-even-when-rejected (2 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo não a pegou."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_DISSECT_HARVEST_IDEAS_EVEN_WHEN_REJECTED_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_DISSECT_HARVEST_IDEAS_EVEN_WHEN_REJECTED_1107"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-07 que repete a regra da memória dissect-harvest-ideas-even-when-rejected."
+    valid_from: "2026-11-07"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, dissect-harvest-ideas-even-when-rejected, 2026-11-07"}
+  - id: "EV_DISSECT_HARVEST_IDEAS_EVEN_WHEN_REJECTED_1107_2"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 2
+    confidence: 0.7
+    label: "Lembrete do maestro em 2026-11-07 que repete a regra da memória dissect-harvest-ideas-even-when-rejected."
+    valid_from: "2026-11-07"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, dissect-harvest-ideas-even-when-rejected, 2026-11-07"}
+  - id: "R_BG_WAIT_NEVER_WAKES"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.85
+    label: "Colega de time em espera de fundo não acorda sozinho."
+    provenance: {method: "derived: contagem das arestas SUPPORTS deste grafo", source: "os eventos EV_BG_WAIT_* deste grafo", locator: "arestas SUPPORTS"}
+  - id: "EV_BG_WAIT_1125"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "Ocorrência de 2026-11-25: colega em espera de fundo não acordou (memória subagent-bg-wait-never-wakes)."
+    valid_from: "2026-11-25"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-25"}
+  - id: "EV_BG_WAIT_AUTONOMY_FORGE_1129"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "Ocorrência de 2026-11-29 00:50Z: o colega autonomy-forge em espera de fundo não acordou."
+    valid_from: "2026-11-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29T00:50Z"}
+  - id: "EV_BG_WAIT_REVOCATION_BRIDGE_1129"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "Ocorrência de 2026-11-29 02:52Z: o colega revocation-bridge em espera de fundo não acordou."
+    valid_from: "2026-11-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29T02:52Z"}
+  - id: "EV_BG_WAIT_KGSSOT_457_1129"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "Ocorrência de 2026-11-29 06:20Z: o colega kgssot-457 em espera de fundo não acordou."
+    valid_from: "2026-11-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29T06:20Z"}
+  - id: "EV_BG_WAIT_CYCLE_GUARD_1129"
+    node_type: "event"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "Ocorrência de 2026-11-29 13:23Z: o colega cycle-guard em espera de fundo não acordou."
+    valid_from: "2026-11-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29T13:23Z"}
+  - id: "M_TIME_TO_MERGE"
+    node_type: "entity"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "Tempo até o merge dos PRs dos últimos 14 dias, mediana e p90, em horas."
+    x_cadence_days: 7
+    provenance: {method: "measurement: comando gh pr list sobre os PRs mergeados", source: "gh pr list --state merged --limit 300 --json createdAt,mergedAt,title", locator: "janela de 14 dias"}
+  - id: "E_TIME_TO_MERGE_1129"
+    node_type: "evidence"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "Tempo até o merge em 2026-11-29: mediana 3,1 h e p90 46,3 h, em 126 PRs (o relatório deu p90 50,9 h com outro corte de percentil)."
+    valid_from: "2026-11-29"
+    verified_at: "2026-11-29"
+    provenance: {method: "measurement: comando gh pr list sobre os PRs mergeados", source: "gh pr list --state merged --limit 300 --json createdAt,mergedAt,title", locator: "janela de 14 dias até 2026-11-29T13:40Z; p90 = índice int(0,9·(n−1))"}
+  - id: "M_REVIEWER_PRECISION"
+    node_type: "entity"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "Precisão do revisor: achados reais ÷ achados totais, dos resíduos da REGRA 56 (PR aberto carrega RESÍDUO da passada adversarial)."
+    x_cadence_days: 7
+    provenance: {method: "reading: frontmatter dos resíduos em docs/evolution/review/", source: "docs/evolution/review/*.md (findings_real, findings_total)", locator: "janela de 14 dias"}
+  - id: "E_REVIEWER_PRECISION_1129"
+    node_type: "evidence"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "Precisão do revisor em 2026-11-29: 0,89 (778 de 878 achados), em 126 resíduos."
+    valid_from: "2026-11-29"
+    verified_at: "2026-11-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§5, precisão do revisor"}
+  - id: "M_FIX_AFTER_MERGE"
+    node_type: "entity"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "Proporção de PRs fix depois do merge: PRs fix ÷ PRs mergeados na janela (proxy; a fórmula que cruza os arquivos ainda não foi medida)."
+    x_cadence_days: 7
+    provenance: {method: "measurement: comando gh pr list sobre os PRs mergeados", source: "gh pr list --state merged --limit 300 --json createdAt,mergedAt,title", locator: "título começando em fix, janela de 14 dias"}
+  - id: "E_FIX_AFTER_MERGE_1129"
+    node_type: "evidence"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "Proporção de fix em 2026-11-29: 22 de 126 PRs mergeados (17%), proxy pelo título."
+    valid_from: "2026-11-29"
+    verified_at: "2026-11-29"
+    provenance: {method: "measurement: comando gh pr list sobre os PRs mergeados", source: "gh pr list --state merged --limit 300 --json createdAt,mergedAt,title", locator: "janela de 14 dias até 2026-11-29T13:40Z"}
+  - id: "M_MAESTRO_REMINDERS_PER_DAY"
+    node_type: "entity"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.8
+    label: "Lembretes do maestro por dia: mensagens digitadas que repetem uma regra já dada, ÷ dias da janela."
+    x_cadence_days: 7
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "extrator dos transcritos da auditoria (mensagens digitadas)", locator: "janela de 14 dias"}
+  - id: "E_MAESTRO_REMINDERS_PER_DAY_1129"
+    node_type: "evidence"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "Lembretes do maestro em 2026-11-29: 2,9 por dia (40 em 14 dias, pico de 12 em 25/11)."
+    valid_from: "2026-11-29"
+    verified_at: "2026-11-29"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.2"}
+edges:
+  - from: A_BATON_PULSE
+    to: P_MEASURE_NOT_RECALL
+    edge_type: CONSTRAINS
+  - from: A_BASH_EMPTY_RESULT_GUARD
+    to: P_DECLARED_IS_NOT_VERIFIED
+    edge_type: CONSTRAINS
+  - from: A_MEMORY_MECHANISM_CHECK
+    to: P_FIX_BECOMES_MECHANISM
+    edge_type: CONSTRAINS
+  - from: A_DIRECT_PROVIDER_API_HOOK
+    to: P_DOGFOOD
+    edge_type: CONSTRAINS
+  - from: A_PR_FINALIZE
+    to: P_FULL_PIPELINE_WITH_CONTROL
+    edge_type: CONSTRAINS
+  - from: A_MERGE_GATE_HOOK
+    to: P_FULL_PIPELINE_WITH_CONTROL
+    edge_type: CONSTRAINS
+  - from: A_BASH_EMPTY_RESULT_GUARD
+    to: P_OWN_EVERY_DEFECT
+    edge_type: CONSTRAINS
+  - from: A_REVIEW_RESIDUE_RULE
+    to: P_CHANGE_WITH_GROUNDS
+    edge_type: CONSTRAINS
+  - from: A_STOP_BATON_DISPATCH_GUARD
+    to: P_BATON_PULLS_BY_PRIORITY
+    edge_type: CONSTRAINS
+  - from: A_INVENTORY_SSOT
+    to: P_INTEGRITY
+    edge_type: CONSTRAINS
+  - from: A_ENGLISH_IDENTIFIER_RULE
+    to: P_LANGUAGE
+    edge_type: CONSTRAINS
+  - from: A_CORE_PRINCIPLES_PROJECTION
+    to: P_FIX_BECOMES_MECHANISM
+    edge_type: TRACES_TO
+  - from: Q_MECH_MEASURE_NOT_RECALL
+    to: P_MEASURE_NOT_RECALL
+    edge_type: TRACES_TO
+  - from: Q_MECH_DECLARED_IS_NOT_VERIFIED
+    to: P_DECLARED_IS_NOT_VERIFIED
+    edge_type: TRACES_TO
+  - from: Q_MECH_FIX_BECOMES_MECHANISM
+    to: P_FIX_BECOMES_MECHANISM
+    edge_type: TRACES_TO
+  - from: Q_MECH_DOGFOOD
+    to: P_DOGFOOD
+    edge_type: TRACES_TO
+  - from: Q_MECH_EFFICIENCY_AND_EFFICACY
+    to: P_EFFICIENCY_AND_EFFICACY
+    edge_type: TRACES_TO
+  - from: Q_MECH_MARKET_BEFORE_DESIGN
+    to: P_MARKET_BEFORE_DESIGN
+    edge_type: TRACES_TO
+  - from: Q_MECH_ANSWER_BEFORE_ACTING
+    to: P_ANSWER_BEFORE_ACTING
+    edge_type: TRACES_TO
+  - from: Q_MECH_OWN_EVERY_DEFECT
+    to: P_OWN_EVERY_DEFECT
+    edge_type: TRACES_TO
+  - from: Q_MECH_CORE_THINKS_FOR_ECOSYSTEM
+    to: P_CORE_THINKS_FOR_ECOSYSTEM
+    edge_type: TRACES_TO
+  - from: Q_MECH_LANGUAGE_PROSE
+    to: P_LANGUAGE
+    edge_type: TRACES_TO
+  - from: Q_MECH_GATED_DERIVES_FRESH
+    to: P_GATED_DERIVES_FRESH
+    edge_type: TRACES_TO
+  - from: R_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM
+    to: P_FULL_PIPELINE_WITH_CONTROL
+    edge_type: TRACES_TO
+  - from: EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1019
+    to: R_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM
+    edge_type: SUPPORTS
+  - from: EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1021
+    to: R_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM
+    edge_type: SUPPORTS
+  - from: EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1022
+    to: R_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM
+    edge_type: SUPPORTS
+  - from: EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1024
+    to: R_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM
+    edge_type: SUPPORTS
+  - from: EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1024_2
+    to: R_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM
+    edge_type: SUPPORTS
+  - from: EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1115
+    to: R_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM
+    edge_type: SUPPORTS
+  - from: EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1122
+    to: R_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM
+    edge_type: SUPPORTS
+  - from: EV_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM_1129
+    to: R_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM
+    edge_type: SUPPORTS
+  - from: R_ORCHESTRATION_PERMANENT_2026_11_04
+    to: P_MEASURE_NOT_RECALL
+    edge_type: TRACES_TO
+  - from: A_BATON_PULSE
+    to: R_ORCHESTRATION_PERMANENT_2026_11_04
+    edge_type: CONSTRAINS
+  - from: EV_ORCHESTRATION_PERMANENT_2026_11_04_1023
+    to: R_ORCHESTRATION_PERMANENT_2026_11_04
+    edge_type: SUPPORTS
+  - from: EV_ORCHESTRATION_PERMANENT_2026_11_04_1025
+    to: R_ORCHESTRATION_PERMANENT_2026_11_04
+    edge_type: SUPPORTS
+  - from: EV_ORCHESTRATION_PERMANENT_2026_11_04_1029
+    to: R_ORCHESTRATION_PERMANENT_2026_11_04
+    edge_type: SUPPORTS
+  - from: EV_ORCHESTRATION_PERMANENT_2026_11_04_1103
+    to: R_ORCHESTRATION_PERMANENT_2026_11_04
+    edge_type: SUPPORTS
+  - from: EV_ORCHESTRATION_PERMANENT_2026_11_04_1125
+    to: R_ORCHESTRATION_PERMANENT_2026_11_04
+    edge_type: SUPPORTS
+  - from: R_MARKET_STANDARDS_FIRST
+    to: P_MARKET_BEFORE_DESIGN
+    edge_type: TRACES_TO
+  - from: EV_MARKET_STANDARDS_FIRST_1028
+    to: R_MARKET_STANDARDS_FIRST
+    edge_type: SUPPORTS
+  - from: EV_MARKET_STANDARDS_FIRST_1028_2
+    to: R_MARKET_STANDARDS_FIRST
+    edge_type: SUPPORTS
+  - from: EV_MARKET_STANDARDS_FIRST_1105
+    to: R_MARKET_STANDARDS_FIRST
+    edge_type: SUPPORTS
+  - from: EV_MARKET_STANDARDS_FIRST_1124
+    to: R_MARKET_STANDARDS_FIRST
+    edge_type: SUPPORTS
+  - from: R_EFFICIENCY_OVER_ECONOMY
+    to: P_EFFICIENCY_AND_EFFICACY
+    edge_type: TRACES_TO
+  - from: EV_EFFICIENCY_OVER_ECONOMY_1106
+    to: R_EFFICIENCY_OVER_ECONOMY
+    edge_type: SUPPORTS
+  - from: EV_EFFICIENCY_OVER_ECONOMY_1122
+    to: R_EFFICIENCY_OVER_ECONOMY
+    edge_type: SUPPORTS
+  - from: EV_EFFICIENCY_OVER_ECONOMY_1123
+    to: R_EFFICIENCY_OVER_ECONOMY
+    edge_type: SUPPORTS
+  - from: EV_EFFICIENCY_OVER_ECONOMY_1129
+    to: R_EFFICIENCY_OVER_ECONOMY
+    edge_type: SUPPORTS
+  - from: R_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA
+    to: P_ANSWER_BEFORE_ACTING
+    edge_type: TRACES_TO
+  - from: EV_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA_1019
+    to: R_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA
+    edge_type: SUPPORTS
+  - from: EV_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA_1021
+    to: R_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA
+    edge_type: SUPPORTS
+  - from: EV_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA_1112
+    to: R_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA
+    edge_type: SUPPORTS
+  - from: EV_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA_1119
+    to: R_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA
+    edge_type: SUPPORTS
+  - from: R_DOGFOOD_RUNS_REAL_COMMANDS
+    to: P_DOGFOOD
+    edge_type: TRACES_TO
+  - from: EV_DOGFOOD_RUNS_REAL_COMMANDS_1021
+    to: R_DOGFOOD_RUNS_REAL_COMMANDS
+    edge_type: SUPPORTS
+  - from: EV_DOGFOOD_RUNS_REAL_COMMANDS_1106
+    to: R_DOGFOOD_RUNS_REAL_COMMANDS
+    edge_type: SUPPORTS
+  - from: EV_DOGFOOD_RUNS_REAL_COMMANDS_1108
+    to: R_DOGFOOD_RUNS_REAL_COMMANDS
+    edge_type: SUPPORTS
+  - from: R_RESEARCH_FIRST_OVER_PRIORS
+    to: P_MARKET_BEFORE_DESIGN
+    edge_type: TRACES_TO
+  - from: A_ONION_RESEARCH_SKILL
+    to: R_RESEARCH_FIRST_OVER_PRIORS
+    edge_type: CONSTRAINS
+  - from: EV_RESEARCH_FIRST_OVER_PRIORS_1108
+    to: R_RESEARCH_FIRST_OVER_PRIORS
+    edge_type: SUPPORTS
+  - from: EV_RESEARCH_FIRST_OVER_PRIORS_1112
+    to: R_RESEARCH_FIRST_OVER_PRIORS
+    edge_type: SUPPORTS
+  - from: EV_RESEARCH_FIRST_OVER_PRIORS_1112_2
+    to: R_RESEARCH_FIRST_OVER_PRIORS
+    edge_type: SUPPORTS
+  - from: R_SESSION_STATUS_ASKS_THE_SESSIONS
+    to: P_MEASURE_NOT_RECALL
+    edge_type: TRACES_TO
+  - from: EV_SESSION_STATUS_ASKS_THE_SESSIONS_1027
+    to: R_SESSION_STATUS_ASKS_THE_SESSIONS
+    edge_type: SUPPORTS
+  - from: EV_SESSION_STATUS_ASKS_THE_SESSIONS_1111
+    to: R_SESSION_STATUS_ASKS_THE_SESSIONS
+    edge_type: SUPPORTS
+  - from: EV_SESSION_STATUS_ASKS_THE_SESSIONS_1129
+    to: R_SESSION_STATUS_ASKS_THE_SESSIONS
+    edge_type: SUPPORTS
+  - from: R_LEARNING_NOTES_AND_TM_CYCLE
+    to: P_FULL_PIPELINE_WITH_CONTROL
+    edge_type: TRACES_TO
+  - from: EV_LEARNING_NOTES_AND_TM_CYCLE_1104
+    to: R_LEARNING_NOTES_AND_TM_CYCLE
+    edge_type: SUPPORTS
+  - from: EV_LEARNING_NOTES_AND_TM_CYCLE_1129
+    to: R_LEARNING_NOTES_AND_TM_CYCLE
+    edge_type: SUPPORTS
+  - from: EV_LEARNING_NOTES_AND_TM_CYCLE_1129_2
+    to: R_LEARNING_NOTES_AND_TM_CYCLE
+    edge_type: SUPPORTS
+  - from: R_NO_DUPLICATE_INSTALLS
+    to: P_CORE_THINKS_FOR_ECOSYSTEM
+    edge_type: TRACES_TO
+  - from: EV_NO_DUPLICATE_INSTALLS_1110
+    to: R_NO_DUPLICATE_INSTALLS
+    edge_type: SUPPORTS
+  - from: EV_NO_DUPLICATE_INSTALLS_1111
+    to: R_NO_DUPLICATE_INSTALLS
+    edge_type: SUPPORTS
+  - from: EV_NO_DUPLICATE_INSTALLS_1125
+    to: R_NO_DUPLICATE_INSTALLS
+    edge_type: SUPPORTS
+  - from: R_CORE_MANAGES_QUOTA
+    to: P_EFFICIENCY_AND_EFFICACY
+    edge_type: TRACES_TO
+  - from: EV_CORE_MANAGES_QUOTA_1106
+    to: R_CORE_MANAGES_QUOTA
+    edge_type: SUPPORTS
+  - from: EV_CORE_MANAGES_QUOTA_1108
+    to: R_CORE_MANAGES_QUOTA
+    edge_type: SUPPORTS
+  - from: EV_CORE_MANAGES_QUOTA_1125
+    to: R_CORE_MANAGES_QUOTA
+    edge_type: SUPPORTS
+  - from: R_MEMORY_FORGETS_MAKE_IT_DURABLE_NO_RUSH
+    to: P_FIX_BECOMES_MECHANISM
+    edge_type: TRACES_TO
+  - from: EV_MEMORY_FORGETS_MAKE_IT_DURABLE_NO_RUSH_1023
+    to: R_MEMORY_FORGETS_MAKE_IT_DURABLE_NO_RUSH
+    edge_type: SUPPORTS
+  - from: EV_MEMORY_FORGETS_MAKE_IT_DURABLE_NO_RUSH_1125
+    to: R_MEMORY_FORGETS_MAKE_IT_DURABLE_NO_RUSH
+    edge_type: SUPPORTS
+  - from: EV_MEMORY_FORGETS_MAKE_IT_DURABLE_NO_RUSH_1129
+    to: R_MEMORY_FORGETS_MAKE_IT_DURABLE_NO_RUSH
+    edge_type: SUPPORTS
+  - from: R_FIX_MUST_BECOME_MECHANISM
+    to: P_FIX_BECOMES_MECHANISM
+    edge_type: TRACES_TO
+  - from: EV_FIX_MUST_BECOME_MECHANISM_1118
+    to: R_FIX_MUST_BECOME_MECHANISM
+    edge_type: SUPPORTS
+  - from: EV_FIX_MUST_BECOME_MECHANISM_1125
+    to: R_FIX_MUST_BECOME_MECHANISM
+    edge_type: SUPPORTS
+  - from: EV_FIX_MUST_BECOME_MECHANISM_1129
+    to: R_FIX_MUST_BECOME_MECHANISM
+    edge_type: SUPPORTS
+  - from: R_CURATION_IS_THE_RESEARCHER
+    to: P_BATON_PULLS_BY_PRIORITY
+    edge_type: TRACES_TO
+  - from: EV_CURATION_IS_THE_RESEARCHER_1029
+    to: R_CURATION_IS_THE_RESEARCHER
+    edge_type: SUPPORTS
+  - from: EV_CURATION_IS_THE_RESEARCHER_1104
+    to: R_CURATION_IS_THE_RESEARCHER
+    edge_type: SUPPORTS
+  - from: EV_CURATION_IS_THE_RESEARCHER_1120
+    to: R_CURATION_IS_THE_RESEARCHER
+    edge_type: SUPPORTS
+  - from: R_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE
+    to: P_CORE_THINKS_FOR_ECOSYSTEM
+    edge_type: TRACES_TO
+  - from: EV_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE_1028
+    to: R_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE
+    edge_type: SUPPORTS
+  - from: EV_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE_1028_2
+    to: R_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE
+    edge_type: SUPPORTS
+  - from: EV_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE_1110
+    to: R_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE
+    edge_type: SUPPORTS
+  - from: R_SESSIONS_MERGE_OWN_PRS_MAESTRO_AUTHORIZES_BY_WORD
+    to: P_FULL_PIPELINE_WITH_CONTROL
+    edge_type: TRACES_TO
+  - from: EV_SESSIONS_MERGE_OWN_PRS_MAESTRO_AUTHORIZES_BY_WORD_1118
+    to: R_SESSIONS_MERGE_OWN_PRS_MAESTRO_AUTHORIZES_BY_WORD
+    edge_type: SUPPORTS
+  - from: EV_SESSIONS_MERGE_OWN_PRS_MAESTRO_AUTHORIZES_BY_WORD_1129
+    to: R_SESSIONS_MERGE_OWN_PRS_MAESTRO_AUTHORIZES_BY_WORD
+    edge_type: SUPPORTS
+  - from: R_ECOSYSTEM_TOOL_OVER_ADHOC_SHELL
+    to: P_DOGFOOD
+    edge_type: TRACES_TO
+  - from: EV_ECOSYSTEM_TOOL_OVER_ADHOC_SHELL_1121
+    to: R_ECOSYSTEM_TOOL_OVER_ADHOC_SHELL
+    edge_type: SUPPORTS
+  - from: EV_ECOSYSTEM_TOOL_OVER_ADHOC_SHELL_1121_2
+    to: R_ECOSYSTEM_TOOL_OVER_ADHOC_SHELL
+    edge_type: SUPPORTS
+  - from: R_IDENTIFIERS_IN_ENGLISH_EVEN_FOR_NAMED_FEATURES
+    to: P_LANGUAGE
+    edge_type: TRACES_TO
+  - from: A_ENGLISH_IDENTIFIER_RULE
+    to: R_IDENTIFIERS_IN_ENGLISH_EVEN_FOR_NAMED_FEATURES
+    edge_type: CONSTRAINS
+  - from: EV_IDENTIFIERS_IN_ENGLISH_EVEN_FOR_NAMED_FEATURES_1108
+    to: R_IDENTIFIERS_IN_ENGLISH_EVEN_FOR_NAMED_FEATURES
+    edge_type: SUPPORTS
+  - from: EV_IDENTIFIERS_IN_ENGLISH_EVEN_FOR_NAMED_FEATURES_1108_2
+    to: R_IDENTIFIERS_IN_ENGLISH_EVEN_FOR_NAMED_FEATURES
+    edge_type: SUPPORTS
+  - from: R_MEASURE_NOT_RECALL
+    to: P_MEASURE_NOT_RECALL
+    edge_type: TRACES_TO
+  - from: A_BATON_PULSE
+    to: R_MEASURE_NOT_RECALL
+    edge_type: CONSTRAINS
+  - from: EV_MEASURE_NOT_RECALL_1023
+    to: R_MEASURE_NOT_RECALL
+    edge_type: SUPPORTS
+  - from: EV_MEASURE_NOT_RECALL_1110
+    to: R_MEASURE_NOT_RECALL
+    edge_type: SUPPORTS
+  - from: R_DISSECT_HARVEST_IDEAS_EVEN_WHEN_REJECTED
+    to: P_MARKET_BEFORE_DESIGN
+    edge_type: TRACES_TO
+  - from: A_DISSECT_DOCTRINE
+    to: R_DISSECT_HARVEST_IDEAS_EVEN_WHEN_REJECTED
+    edge_type: CONSTRAINS
+  - from: EV_DISSECT_HARVEST_IDEAS_EVEN_WHEN_REJECTED_1107
+    to: R_DISSECT_HARVEST_IDEAS_EVEN_WHEN_REJECTED
+    edge_type: SUPPORTS
+  - from: EV_DISSECT_HARVEST_IDEAS_EVEN_WHEN_REJECTED_1107_2
+    to: R_DISSECT_HARVEST_IDEAS_EVEN_WHEN_REJECTED
+    edge_type: SUPPORTS
+  - from: R_BG_WAIT_NEVER_WAKES
+    to: P_FIX_BECOMES_MECHANISM
+    edge_type: TRACES_TO
+  - from: A_SUBAGENT_BG_WAIT_HOOK
+    to: R_BG_WAIT_NEVER_WAKES
+    edge_type: CONSTRAINS
+  - from: EV_BG_WAIT_1125
+    to: R_BG_WAIT_NEVER_WAKES
+    edge_type: SUPPORTS
+  - from: EV_BG_WAIT_AUTONOMY_FORGE_1129
+    to: R_BG_WAIT_NEVER_WAKES
+    edge_type: SUPPORTS
+  - from: EV_BG_WAIT_REVOCATION_BRIDGE_1129
+    to: R_BG_WAIT_NEVER_WAKES
+    edge_type: SUPPORTS
+  - from: EV_BG_WAIT_KGSSOT_457_1129
+    to: R_BG_WAIT_NEVER_WAKES
+    edge_type: SUPPORTS
+  - from: EV_BG_WAIT_CYCLE_GUARD_1129
+    to: R_BG_WAIT_NEVER_WAKES
+    edge_type: SUPPORTS
+  - from: E_TIME_TO_MERGE_1129
+    to: M_TIME_TO_MERGE
+    edge_type: TRACES_TO
+  - from: M_TIME_TO_MERGE
+    to: P_EFFICIENCY_AND_EFFICACY
+    edge_type: TRACES_TO
+  - from: E_REVIEWER_PRECISION_1129
+    to: M_REVIEWER_PRECISION
+    edge_type: TRACES_TO
+  - from: M_REVIEWER_PRECISION
+    to: P_EFFICIENCY_AND_EFFICACY
+    edge_type: TRACES_TO
+  - from: E_FIX_AFTER_MERGE_1129
+    to: M_FIX_AFTER_MERGE
+    edge_type: TRACES_TO
+  - from: M_FIX_AFTER_MERGE
+    to: P_EFFICIENCY_AND_EFFICACY
+    edge_type: TRACES_TO
+  - from: E_MAESTRO_REMINDERS_PER_DAY_1129
+    to: M_MAESTRO_REMINDERS_PER_DAY
+    edge_type: TRACES_TO
+  - from: M_MAESTRO_REMINDERS_PER_DAY
+    to: P_EFFICIENCY_AND_EFFICACY
+    edge_type: TRACES_TO

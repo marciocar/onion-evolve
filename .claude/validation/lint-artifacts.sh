@@ -1421,6 +1421,11 @@ check_rules_pathscoped() {
     #    GAP DECLARADO, com gatilho: se uma lente untracked de fato causar dano (adotante sem a
     #    doutrina, ou perda por `git clean`), o caminho é a guarda de RASTREAMENTO genérica do repo,
     #    não um predicado especial aqui.
+    # (a0) A ÚNICA regra SEMPRE carregada (SAC-597, 2026-11-29): core-principles.md não tem `paths:` DE PROPÓSITO —
+    #      o Claude Code carrega regra sem `paths:` no session_start (medido no instructions-loaded.jsonl, abf06d82).
+    #      Ela é projeção do grafo e quem a julga é a REGRA 123 (Núcleo de princípios é projeção do grafo, teto 15);
+    #      isentar por NOME, e só este, impede que «sem paths:» vire porta para qualquer lente inchar o contexto.
+    [ "${rule##*/}" = "core-principles.md" ] && continue
     # (a1) CORPO não-vazio — o outro sobrevivente da REGRA 91 fundida: lente que só tem frontmatter
     #      é carregada pelo harness e não diz nada, que é gasto de contexto sem doutrina.
     if [ -z "$(awk 'NR>1 && /^---[[:space:]]*$/{f=1;next} f' "${rule}" | tr -d '[:space:]')" ]; then
@@ -6748,6 +6753,44 @@ check_agent_color() {
   return 0
 }
 check_agent_color
+
+# ===========================================================================
+# REGRA 123 — Núcleo de princípios é projeção do grafo, teto 15 [HARD]
+# previne: o núcleo sempre carregado (.claude/rules/core-principles.md, sem paths:) editado à mão, divergente do grafo
+#   que é a fonte única, ou inchado acima de 15 linhas.
+#   DANO MEDIDO (SAC-597, 2026-11-29): o índice da memória carregado na sessão corta cada descrição em ~35 caracteres;
+#   o modelo recebia o nome do arquivo, não a regra, e o maestro relembrava regras já dadas (2,9 por dia em 14 dias,
+#   pico de 12 em 25/11). O núcleo cura isso carregando em toda sessão; a guarda impede que ele vire uma segunda
+#   memória, editada à mão e sem fonte. O juiz é o core-principles-project.sh --check (a projeção das rule de impact 5
+#   de docs/onion/graph/memory-mechanisms-2026-11.kg.yaml). Passivo: ZERO, nasce HARD e sem catraca. Grafo e regra
+#   não viajam (core-only no vendor-manifest): sem os dois, nada a julgar; regra sem grafo é projeção órfã.
+# ===========================================================================
+check_core_principles_projection() {
+  local proj="${SCRIPT_DIR}/core-principles-project.sh"
+  local graph="${REPO_ROOT}/docs/onion/graph/memory-mechanisms-2026-11.kg.yaml"
+  local rule="${CLAUDE_DIR}/rules/core-principles.md"
+  [ -f "${proj}" ] || return 0
+  if [ -n "${ONLY_PATH}" ]; then
+    case "${ONLY_PATH}" in
+      */rules/core-principles.md|*/memory-mechanisms-2026-11.kg.yaml|*/core-principles-project.sh|*/lint-artifacts.sh) : ;;
+      *) return 0 ;;
+    esac
+  fi
+  local _R="REGRA 123 (Núcleo de princípios é projeção do grafo, teto 15)"
+  if [ ! -f "${graph}" ]; then
+    [ -f "${rule}" ] && violation "HARD" "${rule}" "projeção ÓRFÃ: o núcleo existe sem o grafo ${graph#"${REPO_ROOT}"/} que o gera — restaure o grafo, ou remova a regra"
+    return 0
+  fi
+  local _err _rc=0
+  _err="$(bash "${proj}" --check --graph "${graph}" --out "${rule}" 2>&1 >/dev/null)" || _rc=$?
+  if [ "${_rc}" -eq 1 ]; then
+    violation "HARD" "${rule}" "o núcleo não é a projeção do grafo, ou o grafo fura o contrato (teto 15, ordem, título): $(grep -m1 '^core-principles-project:' <<< "${_err}") — edite o grafo e rode: bash .claude/validation/core-principles-project.sh --write"
+  elif [ "${_rc}" -ne 0 ]; then
+    violation "HARD" "${proj}" "a guarda NÃO RODOU (rc=${_rc}: $(head -1 <<< "${_err}")) — o núcleo não foi verificado; isto não é aprovação"
+  fi
+  return 0
+}
+check_core_principles_projection
 
 # ===========================================================================
 # SUMÁRIO FINAL
