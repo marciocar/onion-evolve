@@ -183,7 +183,7 @@ _own_merge_alone() {  # $1 = linha da tabela → «sim|não<TAB>por quê»
     if [ "${rem}" != "$(_own_slug_norm "${OWN_CORE_SLUG}")" ]; then
       printf 'não\to kind: source do registro aponta %s, e a constante do core é %s: registro mexido, a catraca recusa\n' "${rem}" "${OWN_CORE_SLUG}"; return 1
     fi
-    printf 'sim\té o core (kind: source); %s; PR que toca guarda exige o resíduo com elenxo_isolado: true, e o que toca a própria catraca (lista M1) segue do maestro\n' "${dyn}"; return 0
+    printf 'sim\té o core (kind: source); %s; PR que toca guarda exige o resíduo com elenxo_isolado: true, inclusive o que toca a própria catraca (lista M1), este julgado pelo script de origin/main com o refutador aprovando ou curando e com registro no PR (D_SESSION_AUTONOMY_GUARD_MERGE_1129)\n' "${dyn}"; return 0
   fi
   if [ "${own}" = "-" ]; then
     printf 'não\t%s está no registro (kind: %s) sem owner_session: declarar a sessão dona é PR no members.yaml; até lá, o merge é do maestro\n' "${id}" "${kind}"; return 1

@@ -65,7 +65,12 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
    guarda,** pelo merge verificado do core sem `--maestro` quando o resíduo da branch declara `elenxo_isolado: true`
    e verdict aceito, só no repo dela e só se ele está na lista fechada (o core e os membros com `owner_session:`, dono
    da família); repo de cliente ou de empresa segue só do maestro, e deploy, produção, firewall, segredo e publicação
-   externa também.
+   externa também. **Desde 2026-11-29 (`D_SESSION_AUTONOMY_GUARD_MERGE_1129`, «Livres, com refutador isolado») isso
+   vale também para o PR que toca a própria catraca** (members.yaml, o merge verificado, o `moat-targets.tsv`, o hook
+   do MOAT e o settings): julgado pelo script de origin/main, com o refutador isolado aprovando ou curando, e com o
+   registro no PR (marca `onion-autonomous-guard-merge` e rótulo `maestro-review`) para o maestro revisar depois. A
+   batuta não espera a palavra para esses merges; `--dispensa`, `--ci-inoperante` e `--maestro` seguem dele. O mapa
+   por sessão está em [`session-merge-autonomy.md`](../../../docs/knowledge-base/concepts/session-merge-autonomy.md).
 
 7. **O pulso da batuta (baton) mede quem está parado com trabalho pronto, e fala só quando muda.** Pedido do maestro
    em 2026-11-12: as sessões ficavam ociosas esperando algo, com trabalho necessário em outra fila. O
