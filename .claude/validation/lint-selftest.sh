@@ -34734,6 +34734,41 @@ run_diary_crumbs_selftests() {
     record_pass "diary-crumbs: (i) superada não vence (índice 1 stale, hook 1) — só a vencida comum conta"
   else record_fail "diary-crumbs: (i) superada" "esperava rc 0, '(1 stale' e hook 1; rc=${rc} hook=${_hn} out='$(_emit "${out}" | tail -2)'"; fi
 
+  # (j) .onion-version SEM `instance:` (e sem o arquivo) → o nome cai no basename do repo, no índice e no
+  #     INSTANCE_ID do /meta:diary create. O awk sai 0 sem saída: o `|| basename` antigo nunca disparava.
+  #     Com `instance:` o valor dela vence. Mutante: voltar o `||` original tem de reprovar os dois alvos.
+  local _cmd="${REPO_ROOT}/.claude/commands/meta/diary.md" _mdir _name _got _want
+  _mdir="$(mktemp -d)"; _name="$(basename "${d}")"
+  _dij_probe() {  # $1 = diary-index.sh, $2 = trecho do comando → "<título>|<INSTANCE_ID>"
+    local t i
+    bash "$1" "${d}" >/dev/null 2>&1 || { echo "rc"; return 0; }
+    t="$(sed -n 's/^# Diário — //p' "${d}/.claude/diary/index.md")"
+    i="$(REPO="${d}" bash -c "set -eu; $(cat "$2")"$'\n''printf %s "$INSTANCE_ID"' 2>/dev/null)" || i="rc"
+    printf '%s|%s' "${t}" "${i}"
+  }
+  sed -n '/^INSTANCE_ID=/,/^```/{/^```/!p;}' "${_cmd}" > "${_mdir}/snippet.sh"
+  sed -e 's/^INSTANCE_ID=\(.*\) || true)$/INSTANCE_ID=\1 || basename "$REPO")/' -e '/^\[ -n "\$INSTANCE_ID" \]/d' \
+    "${di}" > "${_mdir}/mutant.sh"
+  sed -e 's/ || true)"$/ || basename "$REPO")"/' -e '/^\[ -n "\$INSTANCE_ID" \]/d' \
+    "${_mdir}/snippet.sh" > "${_mdir}/mutant-snippet.sh"
+  local _why=""
+  _want="${_name}|${_name}"
+  _got="$(_dij_probe "${di}" "${_mdir}/snippet.sh")"; [ "${_got}" = "${_want}" ] || _why="${_why} sem-arquivo='${_got}'"
+  printf 'role: adopted\n' > "${d}/.claude/.onion-version"
+  _got="$(_dij_probe "${di}" "${_mdir}/snippet.sh")"; [ "${_got}" = "${_want}" ] || _why="${_why} sem-instance='${_got}'"
+  if cmp -s "${di}" "${_mdir}/mutant.sh" || cmp -s "${_mdir}/snippet.sh" "${_mdir}/mutant-snippet.sh"; then
+    _why="${_why} mutante-nao-aplicou"
+  else
+    _got="$(_dij_probe "${_mdir}/mutant.sh" "${_mdir}/mutant-snippet.sh")"
+    [ "${_got}" = "|" ] || _why="${_why} mutante-sobreviveu='${_got}'"
+  fi
+  printf 'role: adopted\ninstance: fake-instance\n' > "${d}/.claude/.onion-version"
+  _got="$(_dij_probe "${di}" "${_mdir}/snippet.sh")"; [ "${_got}" = "fake-instance|fake-instance" ] || _why="${_why} com-instance='${_got}'"
+  if [ -z "${_why}" ]; then record_pass "diary-crumbs: (j) sem instance: → basename no índice e no create; mutante '||' reprova"
+  else record_fail "diary-crumbs: (j) fallback de instance" "${_why}"; fi
+  unset -f _dij_probe
+  rm -rf "${_mdir}"
+
   rm -rf "${d}"
 }
 

@@ -141,7 +141,10 @@ if [ "$INVALID" -gt 0 ]; then
 fi
 
 # Instância
-INSTANCE_ID=$(awk '/^instance:/{print $2; exit}' "$REPO/.claude/.onion-version" 2>/dev/null || basename "$REPO")
+# O fallback testa a SAÍDA vazia, não o rc: sem a linha `instance:` o awk sai 0 sem imprimir nada,
+# e um `|| basename` nunca dispara (o título saía vazio). `|| true` cobre o arquivo ausente sob set -e.
+INSTANCE_ID=$(awk '/^instance:/{print $2; exit}' "$REPO/.claude/.onion-version" 2>/dev/null || true)
+[ -n "$INSTANCE_ID" ] || INSTANCE_ID=$(basename "$REPO")
 
 # Escrever index.md
 cat > "$INDEX" <<EOF

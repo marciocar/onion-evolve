@@ -18,8 +18,8 @@ detect_tier() {
   local SELF_ID
 
   # Detectar ID desta instância via .onion-version ou basename do repo
-  SELF_ID="$(awk '/^instance:/{print $2; exit}' "$REPO/.claude/.onion-version" 2>/dev/null \
-    || basename "$REPO")"
+  SELF_ID="$(awk '/^instance:/{print $2; exit}' "$REPO/.claude/.onion-version" 2>/dev/null || true)"
+  [ -n "$SELF_ID" ] || SELF_ID="$(basename "$REPO")"   # saída vazia, não rc: sem `instance:` o awk sai 0
 
   if [ ! -f "$MEMBERS" ]; then
     echo "ERROR: members.yaml não encontrado em $MEMBERS" >&2

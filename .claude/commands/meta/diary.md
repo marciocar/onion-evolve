@@ -38,7 +38,8 @@ REPO="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 DIARY_DIR="$REPO/.claude/diary"
 mkdir -p "$DIARY_DIR"
 TODAY="$(date +%F)"
-INSTANCE_ID="$(awk '/^instance:/{print $2}' "$REPO/.claude/.onion-version" 2>/dev/null || basename "$REPO")"
+INSTANCE_ID="$(awk '/^instance:/{print $2; exit}' "$REPO/.claude/.onion-version" 2>/dev/null || true)"
+[ -n "$INSTANCE_ID" ] || INSTANCE_ID="$(basename "$REPO")"   # saída vazia, não rc: sem `instance:` o awk sai 0
 ```
 
 **Coleta guiada** (perguntar ao maestro o que não pode ser auto-detectado):
