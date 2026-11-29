@@ -2,7 +2,8 @@
 branch: feat/sac-584-priority-lease
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 0bd120a55315c5e9442db842a51fb385982a8285295e9eb63f3003c1b79d012e
+reviewed_code_sha256: 0af52d428a23f1463b1906c24ab442a97f8aeb1f884254456ab27158693cc571
 findings_total: 31
 findings_real: 28
 findings_blocking: 9
