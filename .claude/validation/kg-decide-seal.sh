@@ -9,7 +9,7 @@
 #        [--decided-by maestro|core]
 #   bash .claude/validation/kg-decide-seal.sh <grafo.kg.yaml> --new <D_ID> --label "<afirmação ≤280>" \
 #        --link <ID_EXISTENTE> [--edge-type TRACES_TO] [--impact 3] --chosen ... --rejected ... --date ... --question ... \
-#        --destination mechanism|design [--guard ...]
+#        --destination mechanism|design [--guard ...] [--partial]
 #   bash .claude/validation/kg-decide-seal.sh --batch <lote.tsv> --preview --date AAAA-MM-DD --question "<pergunta>"   (a lista VISÍVEL + o sha256)
 #   bash .claude/validation/kg-decide-seal.sh --batch <lote.tsv> --approve <sha256> --date AAAA-MM-DD --question "<pergunta>"
 #
@@ -61,6 +61,13 @@
 #   (D_PLAIN_LANGUAGE_STITCH_1121, no grafo coordenacao-selos-arquivo-2026-11, e o selo da opção descartada como nó). Não se mistura com --other (resposta livre é do maestro) nem com --batch
 #   (o lote é aprovação do maestro sobre a lista visível): rc 2. O radar reconhece só o método «decisão do maestro»
 #   como selo aceito em DEV, então a decisão do core em DEV segue no aviso decision-done-em-DEV até a revisão.
+# A PERGUNTA RESPONDIDA (contrato v4.29, kg-ssot 4.58.0, integrity.answered-question-open): o /meta:decide existe para
+#   RESPONDER. Quando o nó selado é uma decision com TRACES_TO, SUPPORTS ou SUPERSEDES (na lista `edges` do grafo) para
+#   uma question `open`, o selo FECHA a pergunta (status done, verified_at, verified_against dizendo qual selo a
+#   respondeu e o texto anterior), no --new --link e no selo pelo id. `--partial` é a porta para o selo que NÃO
+#   responde tudo: a aresta vira CONSTRAINS e a pergunta segue open. Recusas (rc 2): --partial sem pergunta aberta a
+#   manter, com --edge-type diferente de CONSTRAINS, sobre aresta SUPERSEDES ou com --batch; --guard apontando a
+#   pergunta que o selo fecharia (a dívida sumiria); pergunta a fechar com campo cego.
 # Com --new: cria o nó `D_*` com as mesmas marcas e uma aresta <D_ID> --<edge-type>--> <ID_EXISTENTE>
 #   (nó sem aresta reprova no radar como órfão; a ligação é o que diz DE ONDE a decisão veio).
 #
@@ -100,7 +107,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RADAR="${DECIDE_SEAL_RADAR:-${HERE}/kg-radar.sh}"
 [ -n "${DECIDE_SEAL_RADAR:-}" ] && echo "kg-decide-seal: ⚠️ override ativo — DECIDE_SEAL_RADAR=${DECIDE_SEAL_RADAR} (não é o gate de produção)" >&2
 GRAPH=""; NODE=""; NEW=""; CHOSEN=""; REJECTED=""; DATE=""; QUESTION=""; OTHER="0"; LABEL=""; LINK=""; ETYPE="TRACES_TO"; IMPACT="3"
-BATCH=""; APPROVE=""; PREVIEW="0"; DESTINATION=""; GUARD=""; DECIDED_BY="maestro"
+BATCH=""; APPROVE=""; PREVIEW="0"; DESTINATION=""; GUARD=""; DECIDED_BY="maestro"; PARTIAL="0"; ETYPE_SET="0"
 _need() { [ $# -ge 2 ] && [ -n "$2" ] || { echo "kg-decide-seal: $1 exige um valor" >&2; exit 2; }; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -111,7 +118,8 @@ while [ $# -gt 0 ]; do
     --question) _need "$@"; QUESTION="$2"; shift ;;
     --label) _need "$@"; LABEL="$2"; shift ;;
     --link) _need "$@"; LINK="$2"; shift ;;
-    --edge-type) _need "$@"; ETYPE="$2"; shift ;;
+    --edge-type) _need "$@"; ETYPE="$2"; ETYPE_SET="1"; shift ;;
+    --partial) PARTIAL="1" ;;
     --impact) _need "$@"; IMPACT="$2"; shift ;;
     --other) OTHER="1" ;;
     --destination) _need "$@"; DESTINATION="$2"; shift ;;
@@ -125,6 +133,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+[ "${PARTIAL}" = "0" ] || [ -z "${BATCH}" ] || { echo "kg-decide-seal: --partial não se mistura com --batch (o lote não responde pergunta) — nada escrito" >&2; exit 2; }
 case "${DECIDED_BY}" in maestro|core) ;; *) echo "kg-decide-seal: --decided-by aceita maestro ou core (recebi: ${DECIDED_BY}) — nada escrito" >&2; exit 2 ;; esac
 if [ "${DECIDED_BY}" = core ]; then
   [ "${OTHER}" = "0" ] || { echo "kg-decide-seal: --decided-by core não se mistura com --other: a resposta livre é do maestro — nada escrito" >&2; exit 2; }
@@ -549,9 +558,9 @@ if [ -n "${BATCH}" ]; then
   PYOUT="$(_lot_py write "${BATCH}" "${APPROVE}" "${DATE}" "${QUESTION}" "${GRAPH}" "${STAGE}" 0)" || exit 2
 else
 PYOUT="$(PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${GRAPH}" "${NODE}" "${NEW}" "${CHOSEN}" "${REJECTED}" "${DATE}" \
-  "${QUESTION}" "${OTHER}" "${LABEL}" "${LINK}" "${ETYPE}" "${IMPACT}" "${STAGE}" "${DESTINATION}" "${GUARD}" "${DECIDED_BY}" <<'PY'
+  "${QUESTION}" "${OTHER}" "${LABEL}" "${LINK}" "${ETYPE}" "${IMPACT}" "${STAGE}" "${DESTINATION}" "${GUARD}" "${DECIDED_BY}" "${PARTIAL}" "${ETYPE_SET}" <<'PY'
 import sys, re, datetime
-path, node, new, chosen, rejected, date, question, other, label, link, etype, impact, stage, dest, guard, decided_by = sys.argv[1:17]
+path, node, new, chosen, rejected, date, question, other, label, link, etype, impact, stage, dest, guard, decided_by, partial, etype_set = sys.argv[1:19]
 def die(m): print('kg-decide-seal: ' + m + ' — nada escrito', file=sys.stderr); sys.exit(2)
 try:
     import yaml
@@ -617,6 +626,37 @@ def prov_lines(fi):
     return [f'{s}provenance:', f'{s}  source: {q(source)}', f'{s}  locator: {q(locator)}',
             f'{s}  method: {q(method)}', f'{s}  locality: "pessoa"']
 
+def _blind(o, top=True):   # chave cega em qualquer nível; VALOR cego só abaixo do 1º nível (prosa fica fora)
+    out = []
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if re.search(r'blind|cego', str(k), re.I): out.append(str(k))
+            if isinstance(v, (dict, list)): out += _blind(v, False)
+            elif not top and isinstance(v, str) and re.search(r'blind|cego', v, re.I): out.append(f'{k}={v}')
+    elif isinstance(o, list):
+        for v in o: out += _blind(v, False)
+    return out
+
+def node_span(lines, nid):  # (início, fim, recuo dos campos) do bloco do nó
+    hits = [i for i, l in enumerate(lines) if re.match(r'^(\s*)-\s+id:\s*["\']?' + re.escape(nid) + r'["\']?\s*(#.*)?$', l)]
+    if len(hits) != 1: die(f'{nid}: não achei UMA linha `- id:` em forma de bloco (achei {len(hits)})')
+    i = hits[0]; ind = len(lines[i]) - len(lines[i].lstrip()); end = len(lines)
+    for j in range(i + 1, len(lines)):
+        l = lines[j]
+        if not l.strip(): continue
+        lind = len(l) - len(l.lstrip())
+        if lind < ind or (lind == ind and l.lstrip().startswith('-')) or (lind <= ind and l.lstrip().startswith('#')):
+            end = j; break
+    while end > i + 1 and not lines[end - 1].strip(): end -= 1
+    return i, end, ind + 2
+
+if partial == '1' and new:
+    if etype_set == '1' and etype != 'CONSTRAINS': die(f'--partial liga com CONSTRAINS; não se mistura com --edge-type {etype}')
+    tgt = (byid.get(link) or [{}])[0]
+    if tgt.get('node_type') != 'question' or tgt.get('status') != 'open':
+        die(f'--partial pede que o --link ({link}) seja uma question open: não há pergunta a manter aberta')
+    etype = 'CONSTRAINS'
+
 if not new:
     if node not in byid: die(f'nó inexistente em {path}: {node}')
     if len(byid[node]) > 1: die(f'id duplicado em {path}: {node}')
@@ -626,16 +666,6 @@ if not new:
     # lista POSITIVA (achado 1 do refutador): a negativa deixava re-carimbar `confirmed` em PROD com proveniência
     # medida — 195 decisões do corpus expostas. Só `open` está em aberto para o maestro.
     if st != 'open': die(f'{node} está {st}, não open — selo não se re-carimba; decisão nova é nó novo (--new) que SUPERSEDES')
-    def _blind(o, top=True):   # chave cega em qualquer nível; VALOR cego só abaixo do 1º nível (prosa fica fora)
-        out = []
-        if isinstance(o, dict):
-            for k, v in o.items():
-                if re.search(r'blind|cego', str(k), re.I): out.append(str(k))
-                if isinstance(v, (dict, list)): out += _blind(v, False)
-                elif not top and isinstance(v, str) and re.search(r'blind|cego', v, re.I): out.append(f'{k}={v}')
-        elif isinstance(o, list):
-            for v in o: out += _blind(v, False)
-        return out
     blind = _blind(n)
     if blind: die(f'{node} tem campo CEGO ({", ".join(blind)}): gate humano às cegas não recebe selo de sessão')
     hits = [i for i, l in enumerate(lines) if re.match(r'^(\s*)-\s+id:\s*["\']?' + re.escape(node) + r'["\']?\s*(#.*)?$', l)]
@@ -714,6 +744,57 @@ else:
     out = '\n'.join(lines)
     if not out.endswith('\n'): out += '\n'
     target = new
+# A PERGUNTA RESPONDIDA (contrato v4.29): ver o cabeçalho. Só a aresta da lista `edges` conta, como no leitor.
+ANSWERS = ('TRACES_TO', 'SUPPORTS', 'SUPERSEDES')
+try: d1 = yaml.safe_load(out) or {}
+except Exception as e: die(f'a escrita não parseia ({one(e)[:120]})')
+is_decision = bool(new) or byid[node][0].get('node_type') == 'decision'
+answered = []
+for e in (d1.get('edges') or []):
+    if not is_decision or not isinstance(e, dict) or str(e.get('from')) != target or e.get('edge_type') not in ANSWERS: continue
+    qn = (byid.get(str(e.get('to'))) or [{}])[0]
+    if qn.get('node_type') == 'question' and qn.get('status') == 'open': answered.append((str(e.get('to')), e.get('edge_type')))
+closed = []; kept = []
+if partial == '1':
+    if not new and not answered:
+        die(f'--partial: {target} não é uma decision com TRACES_TO ou SUPPORTS para uma question open — não há o que manter aberto')
+    olines = out.split('\n')
+    for qid, et_ in answered:
+        if et_ == 'SUPERSEDES': die(f'--partial sobre {target} SUPERSEDES {qid}: superar é responder; tire a flag ou reveja a aresta')
+        E = r'["\']?'
+        pat_b = re.compile(r'(?m)^(\s*-\s+from:\s*' + E + re.escape(target) + E + r'\s*\n\s+to:\s*' + E + re.escape(qid) + E + r'\s*\n\s+edge_type:\s*)' + et_ + r'\b')
+        pat_f = re.compile(r'(\{\s*from:\s*' + E + re.escape(target) + E + r'\s*,\s*to:\s*' + E + re.escape(qid) + E + r'\s*,\s*edge_type:\s*)' + et_ + r'\b')
+        joined = '\n'.join(olines)
+        joined, n1 = pat_b.subn(r'\g<1>CONSTRAINS', joined)
+        joined, n2_ = pat_f.subn(r'\g<1>CONSTRAINS', joined)
+        if n1 + n2_ < 1: die(f'--partial: não achei a aresta {target} {et_} {qid} numa forma que eu saiba reescrever')
+        olines = joined.split('\n'); kept.append(qid)
+    if new: kept = [link]
+    out = '\n'.join(olines)
+else:
+    for qid in dict.fromkeys(a_ for a_, _ in answered):
+        qn = byid[qid][0]
+        if len(byid[qid]) > 1: die(f'id duplicado em {path}: {qid}')
+        if dest == 'mechanism' and guard == qid:
+            die(f'--guard {guard} é a pergunta que este selo fecharia, e a dívida sumiria: aponte outro nó Q_ ou o card, ou use --partial')
+        if _blind(qn): die(f'{qid} tem campo CEGO: o selo não fecha gate humano às cegas (use --partial)')
+        olines = out.split('\n')
+        i, end, fi = node_span(olines, qid)
+        body = []; k = i + 1
+        while k < end:
+            l = olines[k]; lind = len(l) - len(l.lstrip())
+            m = re.match(r'^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:', l)
+            if lind == fi and m and m.group(1) in ('status', 'verified_at', 'verified_against'):
+                k += 1
+                while k < end and (not olines[k].strip() or len(olines[k]) - len(olines[k].lstrip()) > fi): k += 1
+                continue
+            body.append(l); k += 1
+        note = f'respondida pelo selo {target} em {date} (/meta:decide)'
+        if qn.get('verified_against'): note += f'; verified_against anterior: «{one(qn["verified_against"])}»'
+        s = ' ' * fi
+        olines = olines[:i + 1] + body + [f'{s}status: done', f'{s}verified_at: "{date}"', f'{s}verified_against: {q(note)}'] + olines[end:]
+        out = '\n'.join(olines); closed.append(qid)
+if not out.endswith('\n'): out += '\n'
 # releitura: a escrita tem de reler como escrita, senão nada vai ao disco
 try: d2 = yaml.safe_load(out) or {}
 except Exception as e: die(f'a escrita não parseia ({one(e)[:120]})')
@@ -728,7 +809,12 @@ if n2.get('x_destination') != dest or (dest == 'mechanism' and str(n2.get('x_gua
     die('a escrita não releu com o destino declarado (x_destination/x_guard)')
 if not new and oldn and not str(n2.get('narrative')).startswith(oldn):
     die('a narrative anterior não sobreviveu verbatim à escrita')
+st2 = {str(n.get('id')): n.get('status') for n in (d2.get('nodes') or []) if isinstance(n, dict)}
+if any(st2.get(x) != 'done' for x in closed) or any(st2.get(x) != 'open' for x in kept):
+    die('a escrita não releu com o estado declarado das perguntas')
 open(stage, 'w', encoding='utf-8').write(out)
+if closed: print('kg-decide-seal: pergunta(s) respondida(s) e fechada(s): ' + ', '.join(closed) + ' (se o selo não responde tudo, use --partial)')
+if kept: print('kg-decide-seal: --partial — segue(m) aberta(s), com a decisão em CONSTRAINS: ' + ', '.join(kept))
 print(f'kg-decide-seal: escrito {target} em {path} — escolhida «{chosen}», descartadas {len(rej)}, destino {dest}'
       + (f' (guarda a construir: {guard})' if dest == 'mechanism' else '')
       + (' — decidido pelo core, revisão do maestro pendente' if decided_by == 'core' else ''))

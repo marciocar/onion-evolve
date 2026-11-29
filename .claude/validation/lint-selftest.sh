@@ -49524,8 +49524,8 @@ run_ops_citation_travel_selftests() {
   local o rc
   # (a) o --selftest próprio: acusa o defeito verbatim e cala nas três declarações + fora do escopo
   if o="$(LC_ALL=C bash "${chk}" --selftest 2>&1)"; then rc=0; else rc=$?; fi
-  if [ "${rc}" -eq 0 ] && grep -qF 'selftest: 25/25 verdes' <<< "${o}"; then
-    record_pass "ops-citation-travel: (a) --selftest verde (25 casos: o defeito verbatim, as três declarações, fora do escopo, catraca por contagem, os achados da passada adversarial, os 2 da SAC-149, os 3 do 2º vocabulário, o /meta:publish cortado da adoção, sinal de campo 2026-10-19, e os 3 do 3º, o kg-migrate-v3.py cortado da adoção, 2026-10-20)"
+  if [ "${rc}" -eq 0 ] && grep -qF 'selftest: 26/26 verdes' <<< "${o}"; then
+    record_pass "ops-citation-travel: (a) --selftest verde (26 casos, com o do ops/ de exemplo no vendor, 2026-11-29: o defeito verbatim, as três declarações, fora do escopo, catraca por contagem, os achados da passada adversarial, os 2 da SAC-149, os 3 do 2º vocabulário, o /meta:publish cortado da adoção, sinal de campo 2026-10-19, e os 3 do 3º, o kg-migrate-v3.py cortado da adoção, 2026-10-20)"
   else record_fail "ops-citation-travel: (a) --selftest" "rc=${rc}; $(grep '✗' <<< "${o}" | head -3 | tr '\n' '|')"; fi
   # (b) O MODO QUE A PRODUÇÃO CONSOME, no corpus real: --format tsv sai 0, sem HARD, e com o passivo à vista.
   #     CAMINHO LITERAL: a REGRA 59 casa o nome do arquivo para achar o par.
@@ -59466,6 +59466,65 @@ console.log(a, b, c);' "${pnd}/open.js"
       record_pass "decide: (pn6) página: enviado com «não confere» ou «aguarda leitura» segue aberto, enviado sem estado e selado fecham, estado de outra rodada não conta; (MUT) envio decidindo antes do estado reprova"
     else record_fail "decide: (pn6)" "${_p6}"; fi
   fi
+  # (s21) A PERGUNTA RESPONDIDA (contrato v4.29, integrity.answered-question-open): o selo FECHA a pergunta open que a
+  #       decisão responde (--new --link e selo pelo id); --partial liga com CONSTRAINS e a deixa open. Recusas rc 2:
+  #       --partial sem pergunta aberta, com --edge-type que responde, e --guard na pergunta que o selo fecharia.
+  #       Num repo git com o vendor: o gate do contrato julga. Cópia LIMPA e mutantes no mesmo arranjo: p fecha a
+  #       pergunta mesmo com --partial; f não fecha nunca; g deixa o selo fechar a própria guarda.
+  local _pq="${sb}/partial" _pqv _pqm _pqres="" _pqc
+  _pq_run() {  # $1=cópia $2=new|id $3..=flags do selo → "rc:status-da-pergunta:tipo-da-aresta"
+    local c="$1" how="$2"; shift 2
+    local d="${_pq}/${c}/repo" g; rm -rf "${d}"; mkdir -p "${d}/docs" "${d}/vendor"; "${G[@]}" -C "${d}" init -q . 2>/dev/null
+    ln -s "${REPO_ROOT}/vendor/kg-ssot" "${d}/vendor/kg-ssot"; g="${d}/docs/g.kg.yaml"
+    _dec_graph parcial "$(_dec_node Q_ALVO question open 'qual caminho segue?')" "$(_dec_node D_PESQUISA decision open 'escolher o caminho')" > "${g}"
+    printf '  - from: D_PESQUISA\n    to: Q_ALVO\n    edge_type: TRACES_TO\n' >> "${g}"
+    "${G[@]}" -C "${d}" add docs/g.kg.yaml; "${G[@]}" -C "${d}" commit -q -m c1
+    local r=0; local -a node=()
+    if [ "${how}" = new ]; then node=(--new D_SELO_NOVO --label "decidiu-se o caminho" --link Q_ALVO); else node=(D_PESQUISA); fi
+    bash "${_pq}/${c}/validation/kg-decide-seal.sh" "${g}" "${node[@]}" --chosen a --rejected b --date 2026-10-12 --question q "$@" >/dev/null 2>&1 || r=$?
+    python3 -I -B -c '
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1]))
+src = "D_SELO_NOVO" if sys.argv[3] == "new" else "D_PESQUISA"
+q = [n for n in d["nodes"] if n["id"] == "Q_ALVO"][0]
+e = [x["edge_type"] for x in d["edges"] if x["from"] == src and x["to"] == "Q_ALVO"]
+sys.stdout.write(":".join([sys.argv[2], q["status"], "+".join(e) or "-"]))' "${g}" "${r}" "${how}"
+  }
+  if [ -f "${REPO_ROOT}/vendor/kg-ssot/tools/kg_gate.py" ] && python3 -c 'import yaml, jsonschema' >/dev/null 2>&1; then
+    for _pqv in limpa p f g; do
+      rm -rf "${_pq}/${_pqv}"; mkdir -p "${_pq}/${_pqv}/validation" "${_pq}/${_pqv}/utils/kg"
+      cp "${seal}" "${REPO_ROOT}/.claude/validation/kg-contract-check.sh" "${_pq}/${_pqv}/validation/"
+      printf '#!/usr/bin/env bash\nexec bash "%s" "$@"\n' "${REPO_ROOT}/.claude/validation/kg-radar.sh" > "${_pq}/${_pqv}/validation/kg-radar.sh"
+      cp "${REPO_ROOT}/.claude/utils/kg/kgssot-tools.sh" "${REPO_ROOT}/.claude/utils/kg/machine_path.py" "${_pq}/${_pqv}/utils/kg/"
+      _pqm="${_pq}/${_pqv}/validation/kg-decide-seal.sh"
+      case "${_pqv}" in
+        p) sed -i -e "s|^if partial == '1' and new:\$|if False:|" -e "s|^if partial == '1':\$|if False:|" "${_pqm}" ;;
+        f) sed -i "s|answered.append((str(e.get('to')), e.get('edge_type')))\$|pass|" "${_pqm}" ;;
+        g) sed -i "s|^        if dest == 'mechanism' and guard == qid:\$|        if False:|" "${_pqm}" ;;
+      esac
+      if [ "${_pqv}" != limpa ] && cmp -s "${seal}" "${_pqm}"; then _pqres="${_pqres} ${_pqv}:âncora-não-casou"; continue; fi
+      _pqc="$(_pq_run "${_pqv}" new --destination design) $(_pq_run "${_pqv}" new --destination design --partial)"
+      _pqc="${_pqc} $(_pq_run "${_pqv}" id --destination design) $(_pq_run "${_pqv}" id --destination design --partial)"
+      _pqc="${_pqc} $(_pq_run "${_pqv}" new --destination design --partial --edge-type TRACES_TO)"
+      _pqc="${_pqc} $(_pq_run "${_pqv}" id --destination mechanism --guard Q_ALVO)"
+      _pqres="${_pqres}|${_pqv}=${_pqc}"
+    done
+    local _pqwant="|limpa=0:done:TRACES_TO 0:open:CONSTRAINS 0:done:TRACES_TO 0:open:CONSTRAINS 2:open:- 2:open:TRACES_TO"
+    local _pqbad=""
+    [[ "${_pqres}" == "${_pqwant}|p="* ]] || _pqbad="${_pqbad} cópia-limpa-ou-ordem"
+    [[ "${_pqres}" == *"|p=0:done:TRACES_TO 0:done:TRACES_TO "* ]] || _pqbad="${_pqbad} mutante-p-não-fechou-no-partial"
+    [[ "${_pqres}" == *"|f=3:open:- "* ]] || _pqbad="${_pqbad} mutante-f-não-reprovou-no-contrato"
+    [[ "${_pqres}" == *"|g="*" 0:done:TRACES_TO" ]] || _pqbad="${_pqbad} mutante-g-não-fechou-a-guarda"
+    if [ -z "${_pqbad}" ]; then
+      record_pass "decide: (s21) o selo fecha a pergunta respondida (--new e pelo id); --partial a deixa open com CONSTRAINS; --partial com aresta que responde e --guard na pergunta fechada → rc 2; mutantes: fechar no --partial, nunca fechar (rc 3 pelo contrato) e fechar a própria guarda"
+    else record_fail "decide: (s21)" "${_pqbad} :: ${_pqres}"; fi
+  else record_skip "decide: (s21) vendor do contrato ou PyYAML/jsonschema ausentes (SUT não exercido)"; fi
+  # --partial sem pergunta aberta ligada (nó sem aresta para pergunta) → rc 2, nada escrito
+  local gnp="${sb}/sem-pergunta.kg.yaml" _hnp
+  _dec_graph semp "$(_dec_node D_SOLTA decision open 'decidir sem pergunta')" > "${gnp}"; _hnp="$(sha256sum "${gnp}" | cut -d' ' -f1)"
+  if out="$(bash "${seal}" "${gnp}" D_SOLTA --chosen a --rejected b --date 2026-10-12 --question q --destination design --partial 2>&1)"; then rc=0; else rc=$?; fi
+  if [ "${rc}" -eq 2 ] && [ "$(sha256sum "${gnp}" | cut -d' ' -f1)" = "${_hnp}" ]; then record_pass "decide: (s22) --partial sem pergunta aberta a manter → rc 2, nada escrito"
+  else record_fail "decide: (s22)" "esperava rc 2 sem escrever, veio ${rc}"; fi
   fi
   fi
   # ── MODO TRIAGEM EM LOTE (cláusula 10, D_FORGE_DECIDE_BATCH_TRIAGE_MODE_1111, 2026-11-11) ───────────────
