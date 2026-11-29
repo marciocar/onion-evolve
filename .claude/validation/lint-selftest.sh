@@ -27462,7 +27462,8 @@ run_seed_adoption_graph_selftests() {
     else record_fail "seed-graph: (v3-nostamp)" "semente sem stamp fora do contrato (rc=${_v3rc}): ${_v3o}"; fi
     rm -rf "${_ns}"
     # (v3-MUT) uma chave VELHA do cabeçalho de volta ao topo do molde (como_usar antes de meta:) tem de ser pega pelo
-    #          contrato com form.unknown-key — prova que a asserção (v3) não passa por vacuidade (SAC-583).
+    #          contrato com form.unknown-key — prova que a asserção (v3) não passa por vacuidade (SAC-583). Ela NÃO é o
+    #          mutante da cura da data: quem pega a volta do "(sem data — ...)" é a (v3-nostamp).
     local _mh _md; _mh="$(mktemp -d)"; _md="$(mktemp -d)"; git -C "${_md}" init -q 2>/dev/null
     mkdir -p "${_mh}/.claude/utils/adopt" "${_mh}/.claude/validation"
     cp "${REPO_ROOT}/.claude/validation/kg-fixture-paths.sh" "${_mh}/.claude/validation/"

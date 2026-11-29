@@ -81,10 +81,10 @@ TODAY="$(_f adopted_at)"
 if [ -z "${TODAY}" ]; then
   TODAY="$(git -C "${DEST}" log -1 --format=%cd --date=short 2>/dev/null || true)"
 fi
-# Sem stamp e sem commit, a data é a da SEMEADURA (UTC): é fato medido agora, e o contrato exige AAAA-MM-DD em
+# Sem stamp e sem commit, a data é a da SEMEADURA (o mesmo `date +%F` do write-stamp.sh): é fato medido agora, e o contrato exige AAAA-MM-DD em
 # meta.baseline e verified_at. A redação anterior escrevia "(sem data — ...)" e a semente nascia com 2 MUST
 # (form.pattern.meta.baseline, form.pattern.node.verified_at) — medido em 2026-11-29, SAC-583.
-[ -n "${TODAY}" ] || TODAY="$(date -u +%F)"
+[ -n "${TODAY}" ] || TODAY="$(date +%F)"
 
 case "${GATE}" in
   proven)   GATE_STATUS="confirmed"

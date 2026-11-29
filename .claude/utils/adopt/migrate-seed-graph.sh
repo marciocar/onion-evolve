@@ -97,9 +97,12 @@ except Exception as e:
 
 SEED = "docs/onion/graph/onion-adoption.kg.yaml"
 HEADER_KEYS = ["graph", "title", "layer", "created", "updated", "owner", "purpose", "como_usar"]
-# A MESMA regra do `kg_migrate.py keys` do vendor kg-ssot (key_plan: nova = "x_" + chave) — SAC-583, 2026-11-29:
-# a redação anterior mandava purpose→purpose e como_usar→note, divergindo do migrador oficial (x_purpose,
-# x_como_usar) e misturando o texto do cabeçalho antigo com campos que o contrato define.
+# O MESMO NOME do `kg_migrate.py keys` do vendor kg-ssot (key_plan: nova = "x_" + chave) — SAC-583, 2026-11-29.
+# O LUGAR segue sendo `meta`, de propósito (o kg_migrate deixa no topo; aqui o cabeçalho é metadado do grafo).
+# A redação anterior (3d561219a, 2026-10-13) mandava purpose→purpose e como_usar→note, divergindo do migrador
+# oficial. A semente ATUAL segue escrevendo meta.purpose e meta.note NATIVOS, com texto dela: são campos do
+# contrato. O texto do cabeçalho ANTIGO é dado legado e vai para x_, como o migrador oficial o trataria. Quem já
+# migrou pelo mapa antigo fica como está (no-op): os dois estados são conformes ao contrato.
 RENAME = {h: "x_" + h for h in HEADER_KEYS}
 SEP = re.compile(r"^---[ \t]*$")
 DATE_LINE = re.compile(r"^(\s*(?:- )?[A-Za-z_]+:[ \t]+)(\d{4}-\d{2}-\d{2})[ \t]*$")
