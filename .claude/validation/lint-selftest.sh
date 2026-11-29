@@ -60198,7 +60198,7 @@ nodes:
   - {id: P_PEND, node_type: rule, status: open, impact: 5}
   - {id: P_DEAD, node_type: rule, status: superseded, impact: 5}
   - {id: A_LIVE, node_type: artifact, status: confirmed, valid_from: "2026-11-10"}
-  - {id: A_OPEN, node_type: artifact, status: open}
+  - {id: A_OPEN, node_type: artifact, status: open, valid_from: "2026-11-10"}
   - {id: R_CURED, node_type: claim, status: open}
   - {id: R_FAILED, node_type: claim, status: open}
   - {id: R_TWO, node_type: claim, status: open}
@@ -60206,8 +60206,10 @@ nodes:
   - {id: E2, node_type: event, status: confirmed, valid_from: "2026-11-02"}
   - {id: E3, node_type: event, status: confirmed, valid_from: "2026-11-03"}
   - {id: E4, node_type: event, status: confirmed, valid_from: "2026-11-20"}
-  - {id: M_FRESH, node_type: entity, status: open, x_cadence_days: 7}
-  - {id: M_STALE, node_type: entity, status: open, x_cadence_days: 7}
+  - {id: M_FRESH, node_type: entity, status: open, reverify_every: P7D}
+  - {id: M_STALE, node_type: entity, status: open, reverify_every: P1W}
+  - {id: M_BAD, node_type: entity, status: open, reverify_every: "7 dias"}
+  - {id: R_PART, node_type: claim, status: open}
   - {id: V_NEW, node_type: evidence, status: confirmed, valid_from: "2026-11-28"}
   - {id: V_OLD, node_type: evidence, status: confirmed, valid_from: "2026-11-01"}
   - {id: V_SUP, node_type: evidence, status: confirmed, valid_from: "2026-11-28"}
@@ -60223,6 +60225,10 @@ edges:
   - {from: E2, to: R_FAILED, edge_type: SUPPORTS}
   - {from: E4, to: R_FAILED, edge_type: SUPPORTS}
   - {from: A_LIVE, to: R_FAILED, edge_type: CONSTRAINS}
+  - {from: E1, to: R_PART, edge_type: SUPPORTS}
+  - {from: E2, to: R_PART, edge_type: SUPPORTS}
+  - {from: E3, to: R_PART, edge_type: SUPPORTS}
+  - {from: A_OPEN, to: R_PART, edge_type: CONSTRAINS}
   - {from: E1, to: R_TWO, edge_type: SUPPORTS}
   - {from: E2, to: R_TWO, edge_type: SUPPORTS}
   - {from: V_NEW, to: M_FRESH, edge_type: TRACES_TO}
@@ -60233,10 +60239,12 @@ EOF_G
   local want
   want="$(printf '%s\n' 'principle-without-mechanism	P_NONE' 'principle-without-mechanism	P_PEND	pendente: A_OPEN' \
     'metric-without-recent-measure	M_STALE	ultima=2026-11-01	cadencia=7d' \
-    'recurrence-without-cure	R_FAILED	ocorrencias=3	cura que não pegou: A_LIVE(lembrete em 2026-11-20 depois de 2026-11-10)')"
+    "metric-without-recent-measure	M_BAD	cadencia ilegivel: '7 dias'" \
+    'recurrence-without-cure	R_FAILED	ocorrencias=3	cura que não pegou: A_LIVE(lembrete em 2026-11-20 depois de 2026-11-10)' \
+    'recurrence-without-cure	R_PART	ocorrencias=3	cura parcial (open): A_OPEN')"
   if o="$(cd "${sb}" && LC_ALL=C bash "${C}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1)"; then rc=0; else rc=$?; fi
   if [ "${rc}" -eq 1 ] && [ "${o}" = "${want}" ]; then
-    record_pass "memory-mechanism: (c) checador: sem mecanismo, pendente, métrica vencida (superada não conta), cura que não pegou; cura que pegou, <3 e superseded calam"
+    record_pass "memory-mechanism: (c) checador: sem mecanismo, pendente, métrica vencida (reverify_every em D e W; superada não conta), cadência ilegível, cura que não pegou, cura parcial open; cura que pegou, <3 e superseded calam"
   else record_fail "memory-mechanism: (c) checador" "rc=${rc}; [$(tr '\n' '|' <<< "${o}")]"; fi
   if o="$(cd "${sb}" && LC_ALL=C bash "${C}" --today 2026-12-30 "${sb}/m.kg.yaml" 2>&1)"; then rc=0; else rc=$?; fi
   if grep -q $'^metric-without-recent-measure\tM_FRESH\t' <<< "${o}"; then record_pass "memory-mechanism: (c) --today depois da cadência vence a métrica fresca"
@@ -60276,17 +60284,22 @@ EOF_G
     python3 -I -B -c 'import sys; p,a,b=sys.argv[1:4]; s=open(p).read(); sys.exit(3) if s.count(a)!=1 else open(p,"w").write(s.replace(a,b))' "$2" "$3" "$4"; }
   local M="${sb}/mut.sh"
   if _mm_mut "${chk}" "${M}" 'elif last_ev is not None and last_ev > since:' 'elif False:'; then
-    o="$(cd "${sb}" && bash "${M}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1)"
+    o="$(cd "${sb}" && bash "${M}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1 || true)"
     grep -q 'R_FAILED' <<< "${o}" && record_fail "memory-mechanism: (m) mutante NÃO morde" "cura com lembrete depois" \
       || record_pass "memory-mechanism: (m) mutante morde → a cura com lembrete depois deixaria de acusar"
   else record_fail "memory-mechanism: (m) mutante não aplicou" "cura com lembrete depois"; fi
+  if _mm_mut "${chk}" "${M}" 'if an.get("status") not in LIVE:' 'if False:'; then
+    o="$(cd "${sb}" && bash "${M}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1 || true)"
+    grep -q 'R_PART' <<< "${o}" && record_fail "memory-mechanism: (m) mutante NÃO morde" "cura parcial open" \
+      || record_pass "memory-mechanism: (m) mutante morde → a cura parcial (open) passaria a calar a recorrência"
+  else record_fail "memory-mechanism: (m) mutante não aplicou" "cura parcial open"; fi
   if _mm_mut "${chk}" "${M}" 'if len(evs) < 3: continue' 'if len(evs) < 2: continue'; then
-    o="$(cd "${sb}" && bash "${M}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1)"
+    o="$(cd "${sb}" && bash "${M}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1 || true)"
     grep -q 'R_TWO' <<< "${o}" && record_pass "memory-mechanism: (m) mutante morde → o limiar de 3 ocorrências" \
       || record_fail "memory-mechanism: (m) mutante NÃO morde" "limiar de 3"
   else record_fail "memory-mechanism: (m) mutante não aplicou" "limiar de 3"; fi
   if _mm_mut "${chk}" "${M}" 'if e not in superseded]' ']'; then
-    o="$(cd "${sb}" && bash "${M}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1)"
+    o="$(cd "${sb}" && bash "${M}" --today 2026-11-29 "${sb}/m.kg.yaml" 2>&1 || true)"
     grep -q 'M_STALE' <<< "${o}" && record_fail "memory-mechanism: (m) mutante NÃO morde" "evidência superada" \
       || record_pass "memory-mechanism: (m) mutante morde → a evidência superada voltaria a contar"
   else record_fail "memory-mechanism: (m) mutante não aplicou" "evidência superada"; fi
