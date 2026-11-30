@@ -36198,7 +36198,7 @@ run_role_cut_selftests() {
   # CORE por ora, hub inclusive. Lida da SSOT (o array _CORE_GRAPH_PROJECTION_EXCLUDES do manifesto), nunca redigida aqui;
   # qualquer OUTRO exclude novo para o hub segue reprovando. O caso (b3-core-only) abaixo prova que ela está no hub.
   local _CORE_ONLY_NAMED=()
-  mapfile -t _CORE_ONLY_NAMED < <(sed -n '/^_CORE_GRAPH_PROJECTION_EXCLUDES=(/,/)$/p' "${vm}" | grep -oE "':\(exclude\)[^']+'" | tr -d "'")
+  mapfile -t _CORE_ONLY_NAMED < <(awk 'index($0, "_CORE_GRAPH_PROJECTION_EXCLUDES=(") == 1 {f=1} f {print} f && /\)$/ {exit}' "${vm}" | grep -oE "':\(exclude\)[^']+'" | tr -d "'")
   [ "${#_CORE_ONLY_NAMED[@]}" -eq 3 ] || record_fail "role-cut: (b3) setup" "não li as 3 exceções do núcleo (_CORE_GRAPH_PROJECTION_EXCLUDES) do manifesto: ${#_CORE_ONLY_NAMED[@]}"
   _IDENTITY_EXCLUDES_EXPECTED+=("${_CORE_ONLY_NAMED[@]}")
   local _hub _hub_lst="${d}/hub.lst" _hub_tar="${d}/hub.tar"
