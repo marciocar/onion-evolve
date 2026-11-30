@@ -13,6 +13,12 @@ on:
   # mesma ref cancela o anterior (concurrency abaixo), então uma rajada de pushes julga só o último.
   push:
     branches: [main]
+  # FILA DE MERGE (SAC-625, preparo): o GitHub só dispara `merge_group` num repo com a fila ligada, e a fila só
+  # existe em repo de ORGANIZAÇÃO (o core hoje é de dono User: o gatilho fica inerte até o maestro decidir).
+  # Sem ele, o check exigido (lint-onion-artifacts) nunca chega no ramo temporário gh-readonly-queue/main/… e a
+  # fila trava. O lint e o kg-gate comparam com origin/main, então julgam a diff do GRUPO inteiro.
+  merge_group:
+    types: [checks_requested]
   # workflow_dispatch: o alarme do main (ops/testing/main-bench-alarm.sh) dispara o lint na branch
   # `revert/<sha12>` — PR aberto por GITHUB_TOKEN não dispara `pull_request`.
   workflow_dispatch: {}

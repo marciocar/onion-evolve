@@ -46,6 +46,12 @@ on:
     types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
+  # FILA DE MERGE (SAC-625, preparo): o GitHub só dispara `merge_group` num repo com a fila ligada, e a fila só
+  # existe em repo de ORGANIZAÇÃO (o core hoje é de dono User: o gatilho fica inerte até o maestro decidir).
+  # Sem ele, o check exigido nunca chega no ramo temporário gh-readonly-queue/main/… e a fila trava. O nível
+  # da bancada para este evento é a COMPLETA (o ramo do `else` no passo do nível: fora do PR, sempre completa).
+  merge_group:
+    types: [checks_requested]
   schedule:
     # 04:17 UTC — a rede debaixo do filtro. Roda a bancada inteira na main todo dia, independente
     # de qualquer seleção. Com a completa no push ao main ela é redundante NO DIA EM QUE HÁ MERGE, e
