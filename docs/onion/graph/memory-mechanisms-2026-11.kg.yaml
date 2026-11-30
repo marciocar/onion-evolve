@@ -383,6 +383,28 @@ nodes:
     trace: ".claude/validation/core-principles-project.sh"
     valid_from: "2026-11-29"
     provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/core-principles-project.sh", locator: "arquivo"}
+  - id: "D_CORE_PRINCIPLES_CORE_ONLY_1130"
+    node_type: "decision"
+    plane: "DEV"
+    status: "done"
+    impact: 5
+    confidence: 0.9
+    label: "O núcleo de 15 princípios fica só no core por ora: não viaja para nenhum destino (adopted, hub, standalone, plugins nem portas). A versão portátil, sem biografia, fica para depois de medir no core."
+    valid_from: "2026-11-30"
+    verified_at: "2026-11-30"
+    verified_against: "decisão do maestro em 2026-11-30 (~03:05Z), repassada pela sessão do core ao colega mech-graph"
+    x_card: "SAC-622"
+    narrative: "Por quê: o núcleo é projeção de um grafo do core, que não viaja, e linhas dele falam do core (batuta, ecossistema). Levá-lo ao hub e à porta pública levaria biografia a adotantes e ao público antes de medir se ele corta os lembretes. A bancada do recorte por papel declara a exceção pelo nome, e o hub segue levando todo o resto do core."
+    provenance: {method: "testimony: decisão do maestro repassada pela sessão do core", source: "maestro, pela sessão do core (team-lead)", locator: "2026-11-30T03:05Z"}
+  - id: "Q_PORTABLE_CORE_PRINCIPLES"
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.5
+    label: "Depois de medir no core que o núcleo corta os lembretes, qual projeção sem biografia viaja aos adotantes e às portas, e para quais destinos? (card SAC-622)"
+    x_card: "SAC-622"
+    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
   - id: "Q_MECH_MEASURE_NOT_RECALL"
     node_type: "question"
     plane: "DEV"
@@ -1429,6 +1451,12 @@ edges:
     edge_type: CONSTRAINS
   - from: A_CORE_PRINCIPLES_PROJECTION
     to: P_FIX_BECOMES_MECHANISM
+    edge_type: TRACES_TO
+  - from: D_CORE_PRINCIPLES_CORE_ONLY_1130
+    to: A_CORE_PRINCIPLES_PROJECTION
+    edge_type: CONSTRAINS
+  - from: Q_PORTABLE_CORE_PRINCIPLES
+    to: D_CORE_PRINCIPLES_CORE_ONLY_1130
     edge_type: TRACES_TO
   - from: Q_MECH_MEASURE_NOT_RECALL
     to: P_MEASURE_NOT_RECALL
