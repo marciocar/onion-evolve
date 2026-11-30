@@ -1,20 +1,19 @@
 ---
 branch: chore/vendor-kg-ssot-4.58.0
-pr: pendente
+pr: 1797
 date: 2026-11-29
-reviewed_diff_sha256: 742d9a56197cb8ffae8d0ab5f506e5c7632e919ce2b2e2f2ba93c21a40a5309a
-reviewed_code_sha256: 9ea0ab1c7c779cda031596ca9cf3e0b909d1019b7c668fcf63953e27bcc48095
-findings_total: 11
-findings_real: 6
-findings_blocking: 1
-tokens: 278199
-duration_min: 11
-findings_fixed: 4
+reviewed_diff_sha256: pendente
+findings_total: 27
+findings_real: 22
+findings_blocking: 0
+tokens: 413242
+duration_min: 24
+findings_fixed: 12
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
 reviewer: general-purpose (refutador isolado, só leitura, sem o contexto da conversa)
-nota: "atualização de dependência em caminho leve declarado: vendor kg-ssot 4.57.0 → 4.58.0 pelo kg_vendor.py; o PR não toca guarda nem catraca do merge; 1ª passada REPROVED, 2ª e 3ª passadas APPROVED sobre as curas"
+nota: "atualização de dependência (vendor kg-ssot 4.57.0 → 4.58.0) mais a cura do selador do /meta:decide que o contrato v4.29 quebrou; 4 bloqueadores ao longo das passadas, todos curados (findings_blocking 0 no estado final); 5ª passada APPROVED; o PR não toca caminho de guarda do merge"
 ---
 
 # Passada: `chore/vendor-kg-ssot-4.58.0`
@@ -55,6 +54,33 @@ nota: "atualização de dependência em caminho leve declarado: vendor kg-ssot 4
     (apontado pela 3ª passada). 3ª passada isolada: APPROVED (sem o filtro, só o caso (xxvi) reprova; sem a restrição
     ao vendor, a bancada cai a 18/26).
 
+## O CI e o selador
+12. **O CI reprovou cinco superfícies** que o pré-voo não roda: o selador (`decide` s17), a semente de adoção, o molde de
+    update, uma fixture do escritor de grafo e a contagem do selftest da REGRA 100. Real, bloqueava o CI. Causa do
+    selador medida antes da cura: rc 3, o contrato acusava `integrity.answered-question-open` no grafo selado.
+    Curado; a 1ª cura fechava a pergunta por padrão.
+
+## 4ª passada (REPROVED, 8 achados)
+13. **`--partial` reescrevia a narrative de outro nó** (a troca valia no arquivo inteiro). Bloqueava. Curado: a troca
+    fica no bloco `edges:` e o YAML antes e depois é conferido.
+14. **O selo fechava a pergunta que é guarda de outra decisão.** Bloqueava. Curado: rc 2.
+15. **Fechar por padrão fechava pergunta não respondida** («Depois» fechava). Bloqueava. Decisão do core, opção A:
+    `--answers` ou `--partial`, e sem uma das duas rc 2 antes de escrever.
+16–20. Pergunta `PROD` (rebaixada a DEV), pergunta `confirmed` (agora pendente), casos de bancada e doutrina: curados.
+    Texto velho no `label` e na `narrative` da pergunta fechada: não curado (card filho).
+
+## 5ª passada (APPROVED)
+21–27. Não bloqueiam, no card filho SAC-610: guarda de decisão em outro grafo; dono `superseded` ainda trava;
+    comandos sugeridos sem as flags; `edges:` com comentário recusa o `--partial`; arestas repetidas; bancada sem caso
+    para `SUPERSEDES`, `--batch` e campo cego; texto velho no nó fechado. A família `decide` não rodou no clone do
+    refutador (teto de carga); rodou local, com `seed_adoption_graph`, `adopter_shape`, `ops_citation_travel` e
+    `decide_delphi`: 147 passaram, 0 falharam.
+
+## Painel
+O painel do `/meta:decide` não leva `--answers`/`--partial`: o selo volta recusado, sem escrever. O campo precisa ser
+por opção (SAC-610).
+
 ## Catraca
-O PR atualiza vendor, grafos, a base `.kg-ssot/gate/`, a `kg-grammar.md` e o checador da REGRA 100; nenhum caminho de `_guard_paths` do
+O PR atualiza vendor, grafos, a base `.kg-ssot/gate/`, a `kg-grammar.md`, o checador da REGRA 100, o selador do
+`/meta:decide`, a semente de adoção e a bancada; nenhum caminho de `_guard_paths` do
 `ops/pr-merge-verified.sh`.
