@@ -1235,8 +1235,12 @@ dispatch_note = (f'carga {load1} < RESUME {resume_rule}' if _l1 is not None and 
 #   2. vagas cheias, e há sessão PAR ociosa que é dona do card (o rótulo dela casa o prefixo do título) → ESCALATE_PEER,
 #      com a mensagem pronta e o pedido de retorno; uma par recebe no máximo um card por batida;
 #   3. nenhuma par dona ociosa, card P1 ou P2 e as interativas abaixo do teto de sessões → ESCALATE_NEW_SESSION, com o
-#      comando exato (o abridor não tem --temp; o equivalente é sessão NOVA com nome do card numa worktree nova);
+#      comando exato. O abridor não tem --temp, e o `--dir` só vale com --resume: o equivalente medido em 2026-11-30 é a
+#      worktree em ~/<card> e `session-open.sh <card> --new`, que abre ali (nome fora do registro abre em ~/<nome>);
 #   4. carga ≥ RESUME, teto de sessões, card abaixo de P2 sem par, ou sessões não medidas → ESCALATE_WAIT com a causa.
+# Card já OFERTADO a uma par ociosa (IDLE_WITH_BACKLOG) é dela: vai ao degrau 2 com ESSA par, nunca ao 1 desta sessão
+# (despacho duplicado, achado do refutador isolado em 30/11). A sessão PARKED, PARK_UNMEASURED ou UNREACHABLE não sobe
+# escada, e vaga de agente NÃO MEDIDA vira espera dita, nunca «cheia».
 # Os degraus 2 e 3 são linha de ação exigida (como o DESPACHAR): saem no topo, não deixam o --quiet calar e vão ao
 # carimbo, que o hook de fim de turno cobra. O 4 é dito e entra no sha, sem acordar a batida sozinho.
 LADDER = []   # (classe, card, título, prioridade, alvo, detalhe)
@@ -1244,7 +1248,11 @@ _IDLE = ('IDLE_WITH_BACKLOG', 'IDLE_NO_QUEUE', 'IDLE_WITH_QUEUE')
 def _owners_of(title):
     m = BL_PREFIX.match(title or '')
     return {o.strip().lower() for o in re.split(r'[/,]', m.group(1)) if o.strip()} if m else set()
-if self_s is not None and self_sid and not _draining and backlog_ok:
+_offered_to = {o[2]: o[5] for o in OFFERS if o[4] == 'IDLE_WITH_BACKLOG' and o[5] != self_sid}   # card → sid da par que o tem
+ladder_note = ('NÃO MEDIDA (sem --self)' if not self_sid else 'NÃO MEDIDA (backlog ilegível)' if not backlog_ok else
+               'NÃO MEDIDA (esta sessão não está nas fontes)' if self_s is None else 'suspensa (sessão em drenagem)' if _draining else
+               f'suspensa (sessão {self_s["cls"]})' if self_s['cls'] in ('PARKED', 'PARK_UNMEASURED', 'UNREACHABLE') else '')
+if not ladder_note:
     _load_ok = _l1 is not None and _l1 < _res
     _disp = {o[2] for o in DISPATCH}
     _cap_left = (slots or 0) - sum(1 for o in DISPATCH if o[4] == 'vaga de agente') if slots is not None else 0
@@ -1253,27 +1261,35 @@ if self_s is not None and self_sid and not _draining and backlog_ok:
     _used_peers, _n_new = set(), 0
     _pr = lambda c: (CARD_PRIO.get(c[0], 0) or 9)   # sem prioridade vai por último
     for cid, title in sorted(self_s.get('backlog', []), key=lambda c: (_pr(c), c[0])):
-        if cid in _disp: continue
         prio = CARD_PRIO.get(cid, 0); own = _owners_of(title)
-        peer = next((p for p in sess_sorted if p['sid'] != self_sid and p['cls'] in _IDLE and p['sid'] not in _used_peers
-                     and ('draining', p['sid']) not in RS and own & {str(x).lower() for x in p.get('labels', [])}), None)
+        _ok_peer = lambda p: (p['sid'] != self_sid and p['cls'] in _IDLE and p['sid'] not in _used_peers and p['name']
+                              and ('draining', p['sid']) not in RS)
+        if cid in _offered_to:
+            peer = next((p for p in sess_sorted if p['sid'] == _offered_to[cid] and _ok_peer(p)), None)
+        else:
+            peer = next((p for p in sess_sorted if _ok_peer(p) and own & {str(x).lower() for x in p.get('labels', [])}), None)
         can_new = prio in (1, 2) and _inter_n is not None and _inter_n + _n_new < int(max_inter)
-        step = 1 if _load_ok and _cap_left > 0 else (2 if _load_ok and peer else (3 if _load_ok and can_new else 4))
+        free = cid not in _offered_to and _cap_left > 0
+        step = (1 if (cid in _disp or (_load_ok and free)) else 2 if _load_ok and peer and (cid in _offered_to or slots is not None) else
+                4 if slots is None or cid in _offered_to else 3 if _load_ok and can_new else 4)
         if step == 1:
+            if cid in _disp: continue   # já despachado pela oferta de vaga (o degrau 1 de sempre)
             _cap_left -= 1
             DISPATCH.append((stag(self_s), '/'.join(self_s['labels']), cid, title, 'vaga de agente', self_sid, ADV.get(cid, '')))
         elif step == 2:
             _used_peers.add(peer['sid']); pn = peer['name'] or peer['sid'][:8]
             LADDER.append(('ESCALATE_PEER', cid, title, prio, pn,
-                           f'SendMessage para «{pn}»: «Assuma o card {cid} «{title}»: repasse do core, as vagas de agente dele estão '
-                           f'cheias. Responda com o estado em 3 linhas quando pegar e quando terminar.»'))
+                           f'SendMessage para «{pn}»: «Assuma o card {cid} «{title}» (repasse da sessão {stag(self_s)}: o card é '
+                           f'da sua fila e você está ociosa). Responda com o estado em 3 linhas quando pegar e quando terminar.»'))
         elif step == 3:
             _n_new += 1; slug = 'card-' + re.sub(r'[^a-z0-9-]', '-', cid.lower())
             LADDER.append(('ESCALATE_NEW_SESSION', cid, title, prio, slug,
-                           f'git worktree add ../{slug} origin/main && bash ops/session-open.sh {slug} --new --dir ../{slug}  '
-                           f'(sessão temporária para o card; feche ao terminar)'))  # (core-only): cita ops/session-open.sh (REGRA 100)
+                           f'git worktree add ~/{slug} origin/main && bash ops/session-open.sh {slug} --new  '
+                           f'(sessão temporária para o card; feche ao terminar e remova a worktree)'))  # (core-only): cita ops/session-open.sh (REGRA 100)
         else:
             why = ('carga ' + (f'{load1} ≥ RESUME {resume_rule}' if _l1 is not None else 'não medida') if not _load_ok else
+                   'vagas de agente NÃO MEDIDAS' if slots is None else
+                   f'o card é da par ociosa {_offered_to[cid][:8]}, que já recebeu um card nesta batida' if cid in _offered_to else
                    'sessões interativas não medidas' if _inter_n is None and prio in (1, 2) else
                    f'teto de {max_inter} sessões interativas' if prio in (1, 2) else
                    f'sem sessão par dona ociosa, e o card é P{prio or "-"} (sessão nova só para P1 ou P2)')
@@ -1289,7 +1305,7 @@ def dline(o): return (f'DESPACHAR: {o[2]} «{o[3]}» · dono {o[1]} · sessão {
 # DESPACHAR também se grava: a batida nova apaga a exigência da velha.
 def stamp_pulse(sha_v):
     if not self_sid:   # sem DESPACHAR não há exigência a carimbar; com ele, a falta é dita
-        if DISPATCH or LADDER_ACT: gaps.append('carimbo do pulso NÃO gravado: sem --self (nem CLAUDE_CODE_SESSION_ID), o hook de fim de turno não lê o DESPACHAR')
+        if DISPATCH or LADDER_ACT: gaps.append('carimbo do pulso NÃO gravado: sem --self (nem CLAUDE_CODE_SESSION_ID), o hook de fim de turno não lê o DESPACHAR nem a escada')
         return
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', self_sid): gaps.append('carimbo do pulso NÃO gravado: id de sessão fora do formato'); return
     sp = os.path.join(state_dir, f'last-pulse-{self_sid}.tsv'); tmp = f'{sp}.tmp.{os.getpid()}'
@@ -1483,7 +1499,7 @@ for o in OFFERS: print(f'- {o[4]} · sessão {o[0]} · dono {o[1]} · {o[2]} «{
 if not OFFERS: print('- nenhuma' if backlog_ok else '- NÃO MEDIDO (backlog ilegível): não é «nenhuma»')
 print('\n## Escada de escalada (cards desta sessão: vaga própria → par dona ociosa → sessão nova P1/P2 → espera dita)')
 for x in LADDER: print(f'- {lline(x)}')
-if not LADDER: print('- nenhum degrau além do DESPACHAR' if self_sid else '- NÃO MEDIDA (sem --self)')
+if not LADDER: print(f'- {ladder_note}' if ladder_note else '- nenhum degrau além do DESPACHAR')
 if backlog_orphan: print(f'- dono com card pronto e sem sessão medida: {", ".join(backlog_orphan)}')
 # cláusula 11: ao terminar uma tarefa, a sessão revisa item a item o que tem data futura e pode ser adiantado
 print('\n## Adiantáveis (data é previsão: ao terminar uma tarefa, revise item a item se faz sentido adiantar)')
