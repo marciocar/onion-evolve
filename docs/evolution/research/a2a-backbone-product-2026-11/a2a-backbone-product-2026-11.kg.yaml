@@ -30,7 +30,9 @@ meta:
   # ═══ TETO anterior: 64 NÓS ═══
   #   1 question + 1 decision(OPEN) + 4 opções + 44 E_OBJECAO (17 confirmadas findings 1-17; 27 open comodismo)
   #   + 1 E_MERCADO + 1 E_LACUNAS + 12 C_SUPERACAO = 64. Nada agregado além do run de 2026-11-14.
-  # ═══ TETO: 70 NÓS (2026-11-29) ═══ +1: o formato da lista de revogação (item 1 do MVP do canal dev↔brain),
+  # ═══ TETO: 72 NÓS (2026-11-30) ═══ +2: o wrapper do drop-in da caixa por membro na ponte (SAC-613, itens 3 e 4
+  #   do MVP) e o achado de que o tasks/get do onion-bridge#114 dá 502 com done/ e rejected/ da conta da brain em 0750.
+  # ═══ TETO anterior: 70 NÓS (2026-11-29) ═══ +1: o formato da lista de revogação (item 1 do MVP do canal dev↔brain),
   #   antecipado de 01/12 para 29/11 sob a batuta dourada do maestro.
   # ═══ TETO anterior: 69 NÓS (2026-11-27, 2º selo) ═══ +2: o desenho do canal (3 canais × 3 etapas, Delphi
   #   dev-brain-3x3-1127, depois da pesquisa dev-brain-channel-design-2026-11) e a ordem na fila da messaging.
@@ -1158,6 +1160,41 @@ nodes:
       locator: "docs/evolution/federation/a2a-revocation-list.md · .claude/utils/federation-transport/a2a-revocation.py"
       method: "measurement: bancada executada do leitor, do escritor e da camada do gate, com mutantes"
       locality: "repo"
+  - id: D_DEV_BRAIN_BRIDGE_INBOX_DROPIN_1130
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.75
+    verified_at: "2026-11-30"
+    verified_against: "ops/bridge-a2a-inbox.sh na worktree feat/bridge-a2a-inbox: família run_bridge_a2a_inbox_selftests com um mutante por caso, casos (i1)-(i4) do moat-gate, refutador isolado (opus) na 1ª passada REPROVOU com 6 achados, curados no mesmo PR; nada rodado contra a unit viva"
+    label: "A caixa por membro do onion-bridge#114 entra na ponte por um wrapper do core (ops/bridge-a2a-inbox.sh), não por bloco colado à mão; a troca é /srv/onion-dev-brain, a pasta do repassador da vps-ops."
+    narrative: "Divisão de escopo do SAC-611 pedida pela vps-ops: a ponte é do core, então o drop-in 50-a2a-member-inbox.conf sai de um wrapper no molde do bridge-hardening (trava do update-bridge, recusa root, ensaio por padrão numa unit transitória, backup, rollback impresso, verify no processo vivo, undo). Decisões do core sem o maestro: ReadWritePaths com '-' (sem a pasta a ponte sobe e a entrega recusa 503, em vez de 226/NAMESPACE derrubar o /chat); o ensaio e o verify rodam o MESMO leitor de revogação que a ponte chama, no clone servido, e leem as credenciais do processo em /proc/<pid>/status (não do /etc/group); o undo volta ao estado de antes do primeiro install ainda não desfeito. Valores: lista em /srv/onion-a2a/revocations.json com dono uid 1000 e UM receptor (brain-granaai); a /srv/onion-a2a/exchange do bloco do #114 foi descartada. O ato tools/acts/dev-brain-channel.sh da vps-ops o chama por ${CORE_ROOT}/ops/. PR de guarda: o merge é do maestro; o --apply é ato do maestro."
+    x_destination: guard
+    x_path_is_content: "citação"
+    provenance:
+      source: "core (sessão onion-evolve, colega de time bridge-inbox)"
+      locator: "ops/bridge-a2a-inbox.sh · .claude/validation/lint-selftest.sh (run_bridge_a2a_inbox_selftests) · card SAC-613"
+      method: "measurement: bancada executada com falsos de systemctl/systemd-run/nsenter e o leitor real da revogação, com mutantes"
+      locality: "repo"
+  - id: E_DEV_BRAIN_TASKS_GET_502_ON_BRAIN_OWNED_BOXES_1130
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.85
+    verified_at: "2026-11-30"
+    verified_against: "leitura de src/a2a-member-inbox.ts (readTask: lstat de <troca>/<caixa>/<membro>, erro diferente de ENOENT = 502 caixa-ilegivel) no branch feat/a2a-member-inbox do onion-bridge e de tools/acts/dev-brain-relay.sh l.164/190 da vps-ops (done/ e rejected/ marcio:marcio 0750); o refutador rodou o readTask real com node 22: done/ em 0000 deu 502, em 0755 deu submitted"
+    label: "Com o layout de hoje da vps-ops, o tasks/get do onion-bridge#114 dá 502 em toda leitura: a conta onion não atravessa done/ e rejected/ (conta da brain, 0750) e o lstat devolve EACCES, que a ponte trata como caixa ilegível."
+    narrative: "Achado ao medir o SAC-613. O wrapper do core passa a reprovar o ensaio e o verify quando a conta do serviço não atravessa outbound/, rejected/ ou done/ (ou não lê a pasta do membro nelas). A cura é da vps-ops (grupo onion-xchg com x em done/ e rejected/, ou ACL de leitura para onion) ou do #114 (EACCES como ausência); levada ao team-lead para decidir com a vps-ops."
+    x_path_is_content: "citação"
+    provenance:
+      source: "core (sessão onion-evolve, colega de time bridge-inbox) e refutador isolado"
+      locator: "onion-bridge src/a2a-member-inbox.ts readTask · onion-vps-ops tools/acts/dev-brain-relay.sh"
+      method: "measurement: leitura dos dois códigos e execução do readTask real pelo refutador"
+      locality: "repo"
 edges:
   # SUPPORTS: achados confirmados 1-17 + mercado -> question
   - from: E_OBJECAO_01_CC_TEAMMATES_NATIVE_COORD
@@ -1418,3 +1455,9 @@ edges:
   - from: D_DEV_BRAIN_REVOCATION_LIST_FORMAT_1129
     to: D_DEV_BRAIN_CHANNEL_DESIGN_1127
     edge_type: TRACES_TO
+  - from: D_DEV_BRAIN_BRIDGE_INBOX_DROPIN_1130
+    to: D_DEV_BRAIN_CHANNEL_DESIGN_1127
+    edge_type: TRACES_TO
+  - from: E_DEV_BRAIN_TASKS_GET_502_ON_BRAIN_OWNED_BOXES_1130
+    to: D_DEV_BRAIN_BRIDGE_INBOX_DROPIN_1130
+    edge_type: CONSTRAINS
