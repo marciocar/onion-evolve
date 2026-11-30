@@ -123,8 +123,8 @@ _onion_code_diff() {
 # _onion_code_lines (stdin = diff -U0) → só o que é código: cabeçalho do arquivo, modo, renomeação, +/− e o index de binário
 # O cabeçalho do arquivo só vale ANTES do 1º `@@` (achado da passada adversarial): depois dele, `--- x` é uma linha
 # REMOVIDA que começava com `-- ` (comentário SQL/Lua), não o cabeçalho. Do `@@` fica só o CONTEXTO DE FUNÇÃO que o
-# git imprime depois do 2º `@@` (`@@ -1 +1 @@ _foo() {`): não muda com a linha vizinha, e pega o `return 0` que
-# foi parar em OUTRA função. TETO DECLARADO: a mesma linha movida dentro da mesma função (ou em arquivo sem
+# git imprime depois do 2º `@@` (`@@ -1 +1 @@ _foo() {`), e SÓ quando é cabeçalho de função (isfn): não muda com a
+# linha vizinha, e pega o `return 0` que foi parar em OUTRA função. TETO DECLARADO: a mesma linha movida dentro da mesma função (ou em arquivo sem
 # contexto de função) não muda o hash.
 _onion_code_lines() {
   LC_ALL=C awk '
@@ -133,9 +133,16 @@ _onion_code_lines() {
     !inh && (/^(old|new|deleted file|new file) mode / || /^(rename|copy) (from|to) / || /^similarity index /) { body[++n] = $0; next }
     !inh && (/^GIT binary patch/ || /^Binary files /) { bin = 1; next }
     !inh && /^(\+\+\+|---) / { next }
-    /^@@ /         { inh = 1; f = $0; sub(/^@@ [^@]* @@ ?/, "", f); if (f != "") body[++n] = "@@ " f; next }
+    /^@@ /         { inh = 1; f = $0; sub(/^@@ [^@]* @@ ?/, "", f); if (isfn(f)) body[++n] = "@@ " f; next }
     /^[-+\\]/      { body[++n] = $0; next }
     END { flush() }
+    # o contexto do `@@` só conta quando é CABEÇALHO DE FUNÇÃO de verdade: o heurístico padrão do git usa a última
+    # linha que começa por letra, e num texto comum essa linha é a VIZINHA — mudada pela main, ela quebrava o selo de
+    # novo (medido na bancada pre_push, «rebase limpo sobre main que mexe noutra linha»)
+    function isfn(t) {
+      return t ~ /^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_:.-]*[[:space:]]*\(\)[[:space:]]*\{?/ \
+          || t ~ /^[[:space:]]*(def|class|func|fn|function|sub|module|interface|struct|impl)[[:space:]]/
+    }
     function flush(   i) {
       if (hdr == "") return
       print hdr; if (bin) print idx
