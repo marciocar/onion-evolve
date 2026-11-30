@@ -2,7 +2,8 @@
 branch: feat/memory-mechanism-graph
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 4f47f00a2dfafc329654dbeaadfb7d320eec452f2305d7cb99651c0a3988fc56
+reviewed_code_sha256: 918e41cdca69688d3ef3bde5f71b0abbe2737b0afa2ed349c92a588c2bab4f42
 findings_total: 14
 findings_real: 13
 findings_blocking: 1
