@@ -7,7 +7,7 @@ Desenho e decisões: RFC-0006 do Onion (docs/evolution/rfc/rfc-0006-podium-sessi
 ## Instalar num repositório
 
 ```bash
-P=~/onion-pessoal/.claude/utils/podium
+P=.claude/utils/podium   # dentro do repositório que adotou o Onion
 python3 -I $P/podium.py --repo ~/meu-repo install --dry-run   # mostra o diff do settings.local.json
 python3 -I $P/podium.py --repo ~/meu-repo install             # grava (com backup) e ignora o estado no git
 python3 -I $P/podium.py --repo ~/meu-repo install-launcher    # atalho "Pódio meu-repo" na Área de Trabalho
@@ -16,8 +16,9 @@ python3 -I $P/podium.py --repo ~/meu-repo doctor              # confere tudo
 
 - O `install` mexe **só** no `<repo>/.claude/settings.local.json` (nunca no `settings.json`) e põe
   `/.claude/podium/` no `.git/info/exclude`. O `uninstall` desfaz e devolve o arquivo como estava.
-- Os hooks chamam o script pelo caminho absoluto e **sempre saem com código 0**: se o Pódio sumir,
-  a sessão segue normalmente (nunca bloqueia uma ação).
+- Os hooks chamam o script pelo caminho absoluto e **sempre saem com código 0**: se o Pódio sumir ou
+  der erro, a sessão segue normalmente. Bloqueiam só de propósito, por decisão (`deny`): a guarda do código
+  do Pódio em toda sessão e o veto da Mestra na sessão dela.
 - Sessões que já estavam abertas passam a aparecer quando forem reabertas (pelo Pódio ou no terminal).
 
 ## Usar
@@ -47,7 +48,8 @@ python3 -I $P/podium.py --repo ~/meu-repo doctor              # confere tudo
 Uma sessão do Claude Code que cuida das outras. Ela é a tela inicial do Pódio.
 
 - **Abrir:** "Abrir a Mestra" na tela inicial. Ela roda com o papel em `mestra/ROLE.md.tmpl` e sem
-  Edit, Write, Agent nem SendMessage; age só pelo `.claude/podium/mestra-ctl`.
+  Edit, Write, Agent nem SendMessage. Age nas sessões só pelo `.claude/podium/mestra-ctl`; lê o resto
+  (`gh pr view`, `git log`, o task manager) direto.
 - **O que faz sozinha:** manda seguir o plano aprovado, pede checagens, lembra padrões da casa. O
   resto (produto, caminho, permissão, produção) ela escala com recomendação, em "Precisam de você".
 - **Regras no servidor:** toda mensagem dela sai com "[Mestra]"; nunca aprova permissão nem encerra;
@@ -80,8 +82,9 @@ navegador ──HTTP+SSE──▶ podium serve (127.0.0.1) ──tmux──▶ c
   em toda resposta (contra DNS rebinding); escrita exige a mesma origem; CSP `default-src 'self'`.
 - Tudo o que vem do transcript é escapado na página; links só `http(s)`.
 - O texto que você envia vai para o prompt do Claude, nunca para um shell (tmux por lista de
-  argumentos). Imagens: só PNG/JPEG/GIF/WEBP, conferidas pelos bytes, até 10 MB.
-- O estado (`token`, `spool.jsonl` com seus prompts, `podium.db`, `uploads/`) fica fora do git.
+  argumentos). Anexos: imagem PNG/JPEG/GIF/WEBP conferida pelos bytes, ou texto UTF-8 (colagem grande), até 10 MB.
+- O estado (`token`, `spool.jsonl` com seus prompts e o começo das saídas de ferramenta, `podium.db`, `uploads/`)
+  fica fora do git e só no seu disco. O spool não esconde segredo que uma ferramenta tenha impresso.
 
 ## Limites conhecidos
 
@@ -92,6 +95,12 @@ navegador ──HTTP+SSE──▶ podium serve (127.0.0.1) ──tmux──▶ c
 - `/cost`, `/help`, `/model` e outros abrem um painel no terminal; use "Ver terminal" e Interromper
   (Esc) para fechar.
 - Um repositório por servidor e uma máquina. Celular e acesso externo estão fora do MVP.
+- Ambiente medido: WSL2 (o atalho e o indicador de máquina são do Windows/Linux), sessões abertas pela função
+  `claude` do `.bashrc` (cai no `claude` do PATH sem ela), esteira em GitFlow (master + develop, merge commit)
+  com o `gh` autenticado, e vínculo de task pelo id do ClickUp.
+- As regras da Mestra valem no servidor para o que ela faz pelo `mestra-ctl`; o que impede que ela fale com o
+  servidor como o maestro (lendo o token dele, por exemplo) é o veto no hook, que é **por texto**: um comando
+  montado para esconder a intenção pode passar. Ela roda com o mesmo usuário do sistema que você.
 - Sessões atendidas podem ler o código do Pódio, mas não gravar nele nem em `.claude/podium/` (a guarda
   `code_guard.py` nega no hook). No Bash a guarda é por texto: um caminho montado em variável passa.
 - A confirmação de entrega de mensagem mandada com a sessão trabalhando vem da caixa de entrada vazia
@@ -100,7 +109,7 @@ navegador ──HTTP+SSE──▶ podium serve (127.0.0.1) ──tmux──▶ c
 ## Testes
 
 ```bash
-cd ~/onion-pessoal/.claude/utils/podium
+cd .claude/utils/podium
 timeout 180 nice -n 10 python3 -m unittest discover -s tests
 ```
 

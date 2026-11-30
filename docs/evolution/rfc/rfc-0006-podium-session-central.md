@@ -108,7 +108,9 @@ hooks do Onion se comportam igual fora da CLI, e é um build bem maior. Fica com
 
    Regra de ouro: **todo hook é fail-open.** Se o servidor estiver fora, o hook grava o evento num
    spool local e sai com 0 em milissegundos; a sessão nunca trava por causa do Pódio. A única espera
-   permitida é a do `PermissionRequest`, e ela tem teto (§6.2).
+   permitida é a do `PermissionRequest`, e ela tem teto (§6.2). *(Atualizado em 2026-11-30: fail-open vale
+   para ERRO do Pódio. O hook também nega de propósito, no PreToolUse: o veto da Mestra (§15, falha fechado)
+   e a guarda do código do Pódio em toda sessão (§16).)*
 2. **Servidor.** Um processo local que guarda o estado, lê os transcripts, serve a página e envia as
    atualizações por SSE (Server-Sent Events).
 3. **Runner tmux.** Cria sessões (`tmux new -d -s podium-granaai-<nome> -c ~/granaai claude`),
@@ -136,8 +138,8 @@ dá para ver e acompanhar, mas não para responder.
 1. A sessão termina o turno e o hook `Stop` envia `{session_id, slot, transcript_path, cwd, ts}`.
 2. O servidor marca a sessão como `waiting_reply`, monta o cartão de retomada (§7) e a coloca na fila.
 3. O maestro abre o cartão, escreve a resposta e envia.
-4. O runner cola o texto no painel tmux (`load-buffer` + `paste-buffer`, para que quebras de linha
-   não enviem antes da hora) e manda Enter.
+4. O runner **digita** o texto no painel tmux (`send-keys -l` por linha, quebra por `M-Enter`) e manda
+   Enter. *(A colagem por `paste-buffer`, do desenho original, caiu no spike: §10.1, H3.)*
 5. O hook `UserPromptSubmit` confirma, e a sessão sai da fila. **A saída da fila é pela confirmação
    do hook, não pelo envio**: se a colagem falhar, a sessão continua na fila.
 
@@ -228,8 +230,9 @@ superfície de ataque:
   por ele. A página escapa tudo o que renderiza, e o Markdown passa por um renderizador sem HTML cru.
 - **O texto do maestro vai para o prompt do Claude, nunca para um shell.** O runner chama o `tmux`
   com lista de argumentos, sem interpolar texto em comando.
-- **Segredos:** o cartão não mostra o conteúdo de arquivos `.env` lidos; respeita a mesma lista do
-  `pretooluse-env-guard.sh`.
+- **Segredos:** *(pendente, não construído)* o desenho previa que o cartão não mostrasse o conteúdo de
+  arquivos `.env` lidos, pela lista do `pretooluse-env-guard.sh`. Hoje o spool guarda o começo das saídas de
+  ferramenta como vieram, só no disco do maestro e fora do git.
 
 ## 10. Spike (antes de qualquer código de produto)
 
@@ -313,8 +316,8 @@ Decisões do start (2026-11-26), em sequência às do §4:
   versões. Mitigação: o leitor de transcript é tolerante a campos novos, e o `/meta:cc-update` passa
   a reler este RFC.
 - **`send-keys` em sessão ocupada.** Texto enviado enquanto a sessão trabalha entra na fila de
-  entrada do Claude Code. Mitigação: a página só habilita **Enviar** fora do estado `working`, com
-  um "enviar mesmo assim" explícito.
+  entrada do Claude Code. *(Superado no uso: o envio durante o trabalho é aceito e entregue no meio do
+  turno; a confirmação vem da caixa de entrada vazia, porque nesse caso o Claude Code não dispara hook.)*
 - **Falsa sensação de controle.** Uma sessão aberta fora do Pódio não pode ser respondida por ele, e
   isso precisa estar evidente na página, não escondido.
 
@@ -334,7 +337,7 @@ com o maestro; cada decisão abaixo é dele.
 | D13 | **Gerente da rotina.** Sozinha: mandar seguir o plano aprovado, pedir checagens (testes, tsc, lint, pre-pr, validate-task), abrir PR, lembrar padrões da casa. Com recomendação ao maestro: produto, escolha entre caminhos, merge, deploy, produção, permissões. | Economiza o tempo do maestro sem tirar dele o que tem risco. |
 | D14 | **Ela filtra os avisos.** Quando uma sessão para, a Mestra olha primeiro; o maestro só é avisado do que ela escala. Se ela estiver pausada, caída ou parada por alguns minutos, os avisos voltam direto ao maestro. | Menos interrupção, sem sessão esquecida por falha dela. |
 | D15 | **As regras dela valem no servidor, não na palavra dela.** Toda mensagem sai assinada "[Mestra]"; ela nunca aprova permissão, nunca encerra nem interrompe; 15 min longe de sessão em que o maestro mexeu; insistência (mesma pergunta 2 vezes sem progresso, ou 8 mensagens por hora para a mesma sessão) devolve a sessão ao maestro até ele responder; pausa a qualquer momento. | Mecanismo, não memória (doutrina da batuta). A assinatura impede que uma frase dela seja lida como ordem do maestro. |
-| D16 | **Esteira de merge por lote aprovado.** Ela monta o lote (PRs prontos, ordem, base, commit exato, checks verdes); o maestro aprova uma vez; o **Pódio** faz cada merge preso ao commit aprovado (`--match-head-commit`), a sessão acompanha a pipeline e faz as finalizações (task, aviso a quem pediu, limpeza da worktree e da branch, `/meta:diary`, encerrar a sessão), e a Mestra puxa o próximo. Qualquer falha (pipeline, conflito, check vermelho) para a esteira inteira e chama o maestro. Commit mudado depois da aprovação tira o PR do lote. | Merge no master é deploy em produção. A guarda de merge do granaai continua vetando merge digitado por sessão; o merge sai de um ato aprovado pelo maestro, não de um caminho por fora da guarda. |
+| D16 | **Esteira de merge por lote aprovado.** Ela monta o lote (PRs prontos, ordem, base, commit exato, checks verdes); o maestro aprova uma vez; o **Pódio** faz cada merge preso ao commit aprovado (`--match-head-commit`), a sessão acompanha a pipeline e faz as finalizações (task, aviso a quem pediu, limpeza da worktree e da branch, `/meta:diary`, encerrar a sessão), e a Mestra puxa o próximo. Qualquer falha (pipeline, conflito, check vermelho) para a esteira inteira e chama o maestro. Commit mudado depois da aprovação também para a esteira (o PR volta para o maestro aprovar de novo). | Merge no master é deploy em produção. A guarda de merge do granaai continua vetando merge digitado por sessão; o merge sai de um ato aprovado pelo maestro, não de um caminho por fora da guarda. |
 | D17 | **Trabalho novo por proposta**: ela sugere tasks do ClickUp (atribuídas ao maestro, em "to do") e a ordem; aprovada, abre a sessão com o `/engineer:start`. | O maestro segue dono da prioridade. |
 | D18 | **Uma Mestra por dia, com passagem.** Fecha o dia às 20h com a nota de passagem; a do dia seguinte começa por ela e dá o "bom dia" na primeira abertura. | Contexto sempre leve, e a nota vira histórico. |
 | D19 | **Carga pela saúde da máquina**: com a máquina apertada, ela segura o próximo passo pesado de uma sessão até aliviar. | O travamento do WSL de 2026-11-27 veio de quatro suítes de teste ao mesmo tempo. |
@@ -361,8 +364,8 @@ decisões que tomaremos no dia a dia". Decisões dele, numa rodada de perguntas:
 
 ## 16. Veredito do protótipo (2026-11-30)
 
-Construído em `~/onion-pessoal/.claude/utils/podium/` (branch `feature/podium-session-central`, 50
-commits, 230 testes de unidade e 38 checagens do autoteste no navegador) e usado no `~/granaai` de
+Construído em `.claude/utils/podium/` (branch `feature/podium-session-central`, 241 testes de unidade e 38
+checagens do autoteste no navegador) e usado num repositório adotante de
 2026-11-27 a 2026-11-30, com 9 a 10 sessões vivas.
 
 | Fase | Pronto quando | Veredito |
