@@ -64345,8 +64345,9 @@ I = [('SAC-901', '[beta] pronto para pegar', 'unstarted'), ('SAC-902', '[beta] d
      ('SAC-903', '[beta] bloqueado no maestro: chave', 'started'), ('SAC-904', '[beta] já feito', 'completed'),
      ('SAC-905', '[alpha] card do alpha', 'backlog'), ('SAC-906', '[nobody2] sem sessão', 'unstarted'),
      ('SAC-907', 'sem prefixo de dono', 'unstarted'), ('SAC-908', '[busy] card da sessão ocupada', 'unstarted'),
-     ('SAC-909', '[beta/busy] card de dois donos', 'unstarted'), ('SAC-910', '[beta] em andamento', 'started')]
-PRIO = {'SAC-908': 2, 'SAC-909': 3}   # a escada de escalada (SAC-599) lê a prioridade do card
+     ('SAC-909', '[beta/busy] card de dois donos', 'unstarted'), ('SAC-910', '[beta] em andamento', 'started'),
+     ('SAC-912', '[busy] urgente da sessão ocupada', 'unstarted'), ('SAC-913', '[gamma] card da sessão parada', 'unstarted')]
+PRIO = {'SAC-908': 2, 'SAC-909': 3, 'SAC-912': 1, 'SAC-913': 1}   # a escada de escalada (SAC-599) lê a prioridade do card
 json.dump({'query': '', 'count': len(I), 'issues': [{'identifier': i, 'title': ti, 'state': {'name': st, 'type': st}, 'priority': PRIO.get(i, 0)} for i, ti, st in I]},
           open(f'{d}/issues.json', 'w'))
 BP_BL
@@ -64456,17 +64457,17 @@ BP_BL
   # (L1b) SEM DESPACHO DUPLICADO (refutador isolado, 30/11): card ofertado a uma par ociosa (beta com o rótulo busy) não é
   #     despachado também pela vaga livre desta sessão; sobe ao degrau 2 com essa par
   _bp_l1b() { local a; a="$(BP_LST="${stl}" _bpld "$1" --tsv --self sid-busy)"; BP_WHY="$(grep -E '^(dispatch|escalate|offer)' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |')"
-    ! grep -q "^dispatch${T}SAC-908${T}" <<< "${a}" && grep -q "^escalate${T}SAC-908${T}ESCALATE_PEER${T}beta${T}" <<< "${a}"; }
+    ! grep -qE "^dispatch${T}SAC-90[89]${T}|^dispatch${T}SAC-912${T}" <<< "${a}" && grep -q "^escalate${T}SAC-912${T}ESCALATE_PEER${T}beta${T}" <<< "${a}"; }
   _bpcase "(L1b) card ofertado à par ociosa não é despachado também pela vaga desta sessão" \
     "        free = cid not in _offered_to and _cap_left > 0" "        free = _cap_left > 0" _bp_l1b
-  # (L2) vagas cheias (5 colegas de time) e o card é da par ociosa beta: ESCALATE_PEER no topo, no TSV e no carimbo; a
-  #     mesma par não recebe um 2º card na batida (SAC-909, P3, espera dita)
+  # (L2) vagas cheias (5 colegas de time) e os cards são da par ociosa beta: o de MAIOR prioridade (SAC-912, P1) sobe como
+  #     ESCALATE_PEER no topo, no TSV e no carimbo; a mesma par não recebe um 2º card na batida (o SAC-908 espera, dito)
   _bp_l2() { local st="${sb}/st-l2-$(date +%N)" a m; cp -r "${stl}" "${st}"
     a="$(BP_PROC="${m5}" BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_LOAD="${sb}/loadavg-3" _bpr "$1" --tsv --self sid-busy)"
     m="$(BP_PROC="${m5}" BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_LOAD="${sb}/loadavg-3" _bpr "$1" --self sid-busy)"
     BP_WHY="$(grep -E '^(escalate|agent_slots)' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |') · carimbo: $(tr '\t\n' ' |' < "${st}/last-pulse-sid-busy.tsv" 2>/dev/null)"
-    grep -q "^escalate${T}SAC-908${T}ESCALATE_PEER${T}beta${T}" <<< "${a}" && grep -q "^escalate${T}SAC-909${T}ESCALATE_WAIT${T}" <<< "${a}" \
-      && grep -q '^ESCALATE_PEER: SAC-908 ' <<< "${m}" && grep -q "^escalate${T}ESCALATE_PEER${T}SAC-908${T}beta\$" "${st}/last-pulse-sid-busy.tsv"; }
+    grep -q "^escalate${T}SAC-912${T}ESCALATE_PEER${T}beta${T}" <<< "${a}" && grep -q "^escalate${T}SAC-908${T}ESCALATE_WAIT${T}.*já recebeu um card" <<< "${a}" \
+      && grep -q '^ESCALATE_PEER: SAC-912 ' <<< "${m}" && grep -q "^escalate${T}ESCALATE_PEER${T}SAC-912${T}beta\$" "${st}/last-pulse-sid-busy.tsv"; }
   _bpcase "(L2) degrau 2: vagas cheias e o card é da par ociosa ⇒ ESCALATE_PEER (topo, TSV e carimbo)" \
     "            peer = next((p for p in sess_sorted if p['sid'] == _offered_to[cid] and _ok_peer(p)), None)" "            peer = None" _bp_l2
   # (L3) vagas cheias e nenhuma par dona ociosa do SAC-908 (P2): ESCALATE_NEW_SESSION com o comando do abridor
@@ -64481,7 +64482,7 @@ BP_BL
     "    _load_ok = _l1 is not None and _l1 < _res" "    _load_ok = _l1 is not None" _bp_l4
   # (L5) sessão PARKED não sobe escada (a parada por ordem nunca vira despacho nem sessão nova)
   _bp_l5() { local m; m="$(_bpld "$1" --self sid-gamma)"; BP_WHY="$(grep -A2 '^## Escada' <<< "${m}" | tr '\n' '|')"
-    grep -q '^- suspensa (sessão PARKED)$' <<< "${m}" && ! grep -q '^ESCALATE_' <<< "${m}"; }
+    grep -q '^- suspensa (sessão PARKED)$' <<< "${m}" && ! grep -qE '^(ESCALATE_|DESPACHAR: SAC-913)' <<< "${m}" && grep -q 'SAC-913' <<< "$(_bpld "$1" --tsv --self sid-gamma)"; }
   _bpcase "(L5) sessão PARKED não sobe a escada" \
     "f'suspensa (sessão {self_s[\"cls\"]})' if self_s['cls'] in ('PARKED', 'PARK_UNMEASURED', 'UNREACHABLE') else ''" "''" _bp_l5
   # (L6) vaga de agente NÃO MEDIDA (sem /proc) não é «cheia»: o card só desta sessão espera, dito, sem sessão nova
@@ -64492,9 +64493,15 @@ BP_BL
   # (L7) par em DRENAGEM para reinício não recebe repasse: o SAC-909 (dela por oferta) espera, dito
   mkdir -p "${sb}/restart-l7"; printf '2026-11-30T00:00:00Z\tbeta\n' > "${sb}/restart-l7/sid-beta.draining"
   _bp_l7() { local a; a="$(ONION_RESTART_DIR="${sb}/restart-l7" BP_PROC="${m5}" _bpld "$1" --tsv --self sid-busy)"; BP_WHY="$(grep -E '^escalate' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |')"
-    grep -q "^escalate${T}SAC-909${T}ESCALATE_WAIT${T}" <<< "${a}" && ! grep -q "^escalate${T}SAC-909${T}ESCALATE_PEER" <<< "${a}"; }
+    grep -q "^escalate${T}SAC-909${T}ESCALATE_WAIT${T}.*está em drenagem" <<< "${a}" && ! grep -q "^escalate${T}SAC-909${T}ESCALATE_PEER" <<< "${a}"; }
   _bpcase "(L7) par em drenagem não recebe repasse" \
     "                              and ('draining', p['sid']) not in RS)" "                              )" _bp_l7
+  # (L8) a vaga própria vai ao card de MAIOR prioridade: com 1 vaga (4 colegas), o SAC-912 (P1, no fim do backlog) é
+  #     despachado e o SAC-908 (P2) sobe a escada (2ª passada do refutador isolado, 30/11: um P4 tomava a vaga do P1)
+  local m4="${sb}/proc-mates4"; for _i in 1 2 3 4; do mkdir -p "${m4}/30${_i}"; printf 'claude\0--agent-id\0q%s@session-sid-busy\0' "${_i}" > "${m4}/30${_i}/cmdline"; done
+  _bp_l8() { local a; a="$(BP_PROC="${m4}" _bpld "$1" --tsv --self sid-busy)"; BP_WHY="$(grep -E '^(dispatch|escalate|agent_slots)' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |')"
+    grep -q "^dispatch${T}SAC-912${T}vaga de agente${T}" <<< "${a}" && ! grep -q "^dispatch${T}SAC-908${T}" <<< "${a}"; }
+  _bpcase "(L8) a vaga própria vai ao card de maior prioridade" "key=lambda c: (CARD_PRIO.get(c[0], 0) or 9))[:slots]" "key=lambda c: 0)[:slots]" _bp_l8
   _bpcase "(dp4) carga ilegível ⇒ sem DESPACHAR, com lacuna" \
     "if _mine: gaps.append('DESPACHAR NÃO MEDIDO" "if False: gaps.append('DESPACHAR NÃO MEDIDO" _bp_dp4
   # (dp6) DESPACHAR é só da sessão que roda o pulso: o card da ociosa vizinha (SAC-901 de beta) segue OFERTA, e o card
@@ -64533,7 +64540,7 @@ BP_BL
   _bp_cl() { local a; a="$(_bpbl "$1" --tsv --self sid-busy)"; BP_WHY="$(grep -E '^offer' <<< "${a}" | cut -f1-4 | tr '\t' ' ' | tr '\n' '|')"
     [ "$(grep -c "^offer${T}SAC-909${T}" <<< "${a}")" = 1 ] && grep -q "^offer${T}SAC-909${T}IDLE_WITH_BACKLOG${T}beta·sid-beta${T}" <<< "${a}"; }
   _bpcase "(cl) um card é ofertado uma vez só (a ociosa antes da vaga de agente)" \
-    "if c[0] not in offered_cards][:slots]" "if True][:slots]" _bp_cl
+    "for c in self_s.get('backlog', []) if c[0] not in offered_cards]," "for c in self_s.get('backlog', []) if True]," _bp_cl
   # (cm) com o provedor fora do ar o sha fica estável (o stderr com request-id não entra nele) e o token sai mascarado
   _bp_cm() { local x y a; a="$(BP_TM="${bl}/tm-varerr.sh" _bpbl "$1" --tsv)"; x="$(awk -F'\t' '$1=="sha"{print $2}' <<< "${a}")"
     y="$(BP_TM="${bl}/tm-varerr.sh" _bpbl "$1" --tsv | awk -F'\t' '$1=="sha"{print $2}')"; BP_WHY="sha ${x} · ${y} · $(grep 'stderr do tm' <<< "${a}" | cut -c1-160)"
@@ -64744,7 +64751,8 @@ SG_PY
   _sgstamp0() { printf 'pulse\t%s\tabc\n' "$1" > "${d}/st/last-pulse-S1.tsv"; }   # carimbo SEM DESPACHAR
   # _sgrun <hook> <transcript> [active] → rc
   _sgrun() { local rc=0; printf '{"session_id":"S1","transcript_path":"%s","stop_hook_active":%s}' "${d}/$2.jsonl" "${3:-false}" \
-      | env -u ONION_BATON_STOP_GUARD BATON_STATE_DIR="${d}/st" bash "$1" >"${d}/out" 2>&1 || rc=$?; echo "${rc}"; }
+      | env -u ONION_BATON_STOP_GUARD BATON_STATE_DIR="${d}/st" ONION_STOP_GUARD_TMUX="${SG_TMUX:-${d}/tmux-no}" bash "$1" >"${d}/out" 2>&1 || rc=$?; echo "${rc}"; }
+  printf '#!/bin/sh\nexit 1\n' > "${d}/tmux-no"; printf '#!/bin/sh\n[ "$2" = card-sac-908 ] && [ "$5" = card-sac-908 ]\n' > "${d}/tmux-yes"; chmod +x "${d}/tmux-no" "${d}/tmux-yes"
   _sgcase() {  # <nome> <OLD> <NEW> <função>
     local name="$1" old="$2" new="$3" fn="$4" rc_i=1 rc_m=1
     cp "${sut}" "${d}/h/c.sh"; rm -f "${d}/st/"stop-guard-*; "${fn}" "${d}/h/c.sh" && rc_i=0
@@ -64818,7 +64826,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgtx esc_msg "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["SendMessage","beta"]]'
   _sgtx esc_agent "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Agent",""]]'
   _sgtx esc_open "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","git worktree add ~/card-sac-908 origin/main && bash ops/session-open.sh card-sac-908 --new"]]'
-  _sgtx esc_openfail "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["BashFail","bash ops/session-open.sh card-sac-908 --new"]]'
+  _sgtx esc_dry "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","bash ops/session-open.sh card-sac-908 --new --dry-run"]]'
   _sgtx esc_msg_other "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["SendMessage","gamma"]]'
   # (e1) ESCALATE_PEER sem a mensagem à par nem registro no card ⇒ barra
   _sge1() { _sgesc ESCALATE_PEER beta; local rc; rc="$(_sgrun "$1" esc_none)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'subiu o card SAC-908 na escada (ESCALATE_PEER)' "${d}/out"; }
@@ -64829,15 +64837,15 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sge2() { _sgesc ESCALATE_PEER beta; local rc; rc="$(_sgrun "$1" esc_msg)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _sgcase "(e2) SendMessage à par dona cumpre o ESCALATE_PEER" "(cmd.strip() == target or cmd.strip().startswith(target + ' ['))" "(cmd.strip() == '#')" _sge2
   # (e3) ESCALATE_NEW_SESSION: abrir Agent NÃO cumpre (as vagas estavam cheias); o abridor cumpre
-  _sge3() { _sgesc ESCALATE_NEW_SESSION card-sac-908; local a b; a="$(_sgrun "$1" esc_agent)"; b="$(_sgrun "$1" esc_open)"; SG_WHY="agent ${a} · abridor ${b}"; [ "${a}" = 2 ] && [ "${b}" = 0 ]; }
-  _sgcase "(e3) ESCALATE_NEW_SESSION: Agent não cumpre, o abridor da sessão cumpre" "    elif cls_ == 'ESCALATE_NEW_SESSION':" "    elif False:" _sge3
+  _sge3() { _sgesc ESCALATE_NEW_SESSION card-sac-908; local a b; a="$(_sgrun "$1" esc_agent)"; b="$(SG_TMUX="${d}/tmux-yes" _sgrun "$1" esc_open)"; SG_WHY="agent ${a} · sessão no tmux ${b}"; [ "${a}" = 2 ] && [ "${b}" = 0 ]; }
+  _sgcase "(e3) ESCALATE_NEW_SESSION: Agent não cumpre; a sessão medida no tmux cumpre" "    elif cls_ == 'ESCALATE_NEW_SESSION':" "    elif False:" _sge3
   # (e2b) SendMessage a OUTRA sessão não cumpre o ESCALATE_PEER de beta
   _sge2b() { _sgesc ESCALATE_PEER beta; local rc; rc="$(_sgrun "$1" esc_msg_other)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
   _sgcase "(e2b) mensagem a outra sessão não cumpre o repasse" \
-    "n == 'SendMessage' and (cmd.strip() == target or cmd.strip().startswith(target + ' ['))" "n == 'SendMessage' and True" _sge2b
-  # (e3b) o abridor que FALHOU (is_error) não cumpre o ESCALATE_NEW_SESSION: o texto do comando não prova a sessão aberta
-  _sge3b() { _sgesc ESCALATE_NEW_SESSION card-sac-908; local rc; rc="$(_sgrun "$1" esc_openfail)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
-  _sgcase "(e3b) o abridor que falhou não cumpre a sessão nova" "n == 'Bash' and _i not in failed" "n == 'Bash'" _sge3b
+    "n == 'SendMessage' and _i not in failed and (cmd.strip() == target or cmd.strip().startswith(target + ' ['))" "n == 'SendMessage' and _i not in failed and True" _sge2b
+  # (e3b) o ENSAIO do abridor (--dry-run, rc 0) não cumpre: sem sessão no tmux, o turno segue barrado (2ª passada, 30/11)
+  _sge3b() { _sgesc ESCALATE_NEW_SESSION card-sac-908; local rc; rc="$(_sgrun "$1" esc_dry)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
+  _sgcase "(e3b) o ensaio do abridor sem sessão no tmux não cumpre a sessão nova" "        done = _noted(card) or _session_exists(target)" "        done = True" _sge3b
   # (s8) anti-laço com teto: o mesmo turno barra 3 vezes e na 4ª sai dizendo
   _sg8() { _sgstamp none; local a b c e; a="$(_sgrun "$1" loop_gh)"; b="$(_sgrun "$1" loop_gh true)"; c="$(_sgrun "$1" loop_gh true)"; e="$(_sgrun "$1" loop_gh true)"
     SG_WHY="${a} ${b} ${c} ${e}"; [ "${a}${b}${c}" = 222 ] && [ "${e}" = 0 ] && grep -q 'teto anti-laço' "${d}/out"; }

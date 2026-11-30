@@ -1202,7 +1202,10 @@ else:
         slots_note = (f'vagas de agente desta sessão: {slots} de {agent_cap} ({busy_ag} ocupada(s) por AGENT_RUNNING, {len(mates)} por colega(s) de time vivo(s)'
                       + (f': {", ".join(sorted(mates))}' if mates else '') + '; teto AGENT_CAP_DEFAULT)')
     if slots is not None and slots > 0 and self_s is not None and self_s['cls'] not in ('IDLE_WITH_BACKLOG', 'PARKED', 'PARK_UNMEASURED', 'UNREACHABLE'):
-        for cid, title in [c for c in self_s.get('backlog', []) if c[0] not in offered_cards][:slots]:
+        # a vaga própria vai ao card de MAIOR prioridade (o backlog vem na ordem do task manager, não da prioridade): sem
+        # isto um P4 tomava a vaga e o P1 subia à escada (2ª passada do refutador isolado do SAC-599, 30/11)
+        for cid, title in sorted([c for c in self_s.get('backlog', []) if c[0] not in offered_cards],
+                                 key=lambda c: (CARD_PRIO.get(c[0], 0) or 9))[:slots]:
             offered_cards.add(cid); OFFERS.append((stag(self_s), '/'.join(self_s['labels']), cid, title, 'vaga de agente', self_sid, ADV.get(cid, '')))
 if slots_note.startswith('vagas de agente NÃO'): gaps.append(slots_note)
 # ── DESPACHAR (SAC-584): oferta + vaga livre + carga abaixo do RESUME = linha de ação exigida ──────────────
@@ -1284,12 +1287,16 @@ if not ladder_note:
         elif step == 3:
             _n_new += 1; slug = 'card-' + re.sub(r'[^a-z0-9-]', '-', cid.lower())
             LADDER.append(('ESCALATE_NEW_SESSION', cid, title, prio, slug,
-                           f'git worktree add ~/{slug} origin/main && bash ops/session-open.sh {slug} --new  '
-                           f'(sessão temporária para o card; feche ao terminar e remova a worktree)'))  # (core-only): cita ops/session-open.sh (REGRA 100)
+                           f'git fetch -q origin && {{ [ -d ~/{slug} ] || git worktree add ~/{slug} origin/main; }} && '
+                           f'bash ops/session-open.sh {slug} --new --no-attach  (sessão temporária para o card; feche ao terminar e '
+                           f'remova a worktree)'))  # (core-only): cita ops/session-open.sh (REGRA 100)
         else:
             why = ('carga ' + (f'{load1} ≥ RESUME {resume_rule}' if _l1 is not None else 'não medida') if not _load_ok else
                    'vagas de agente NÃO MEDIDAS' if slots is None else
-                   f'o card é da par ociosa {_offered_to[cid][:8]}, que já recebeu um card nesta batida' if cid in _offered_to else
+                   (lambda o: f'o card é da par {(o["name"] if o else "") or _offered_to[cid][:8]}, que ' +
+                    ('está em drenagem para reinício' if ('draining', _offered_to[cid]) in RS else
+                     'já recebeu um card nesta batida' if _offered_to[cid] in _used_peers else 'não pode receber repasse agora'))
+                   (next((p for p in sess_sorted if p['sid'] == _offered_to[cid]), None)) if cid in _offered_to else
                    'sessões interativas não medidas' if _inter_n is None and prio in (1, 2) else
                    f'teto de {max_inter} sessões interativas' if prio in (1, 2) else
                    f'sem sessão par dona ociosa, e o card é P{prio or "-"} (sessão nova só para P1 ou P2)')
@@ -1381,7 +1388,7 @@ stamp_pulse(sha)   # depois do sha: a lacuna do carimbo sai na saída, mas não 
 # «sem mudança» só quando o sha BATE (achado do refutador, 2026-11-12): com só --since, uma sessão que caiu ou um PR que
 # ficou vermelho sem evento datado passava calado. Sem --last-sha não há base, e a batida fala.
 # oferta pendente NÃO deixa a batida calar (SAC-508): sessão ociosa com card pronto é exatamente o que o /loop quer ver
-changed = (not last_sha) or last_sha != sha or bool(events) or bool(OFFERS) or bool(DISPATCH) or bool(LADDER_ACT)   # o degrau 1 da escada pode despachar fora das ofertas
+changed = (not last_sha) or last_sha != sha or bool(events) or bool(OFFERS) or bool(LADDER_ACT)   # a escada exigida acorda a batida como a oferta
 
 # ── --record (SAC-509, desligado por padrão): uma linha por sessão medida em <estado>/pulses.tsv ─────────
 if record == '1':
