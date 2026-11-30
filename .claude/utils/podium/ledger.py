@@ -65,8 +65,10 @@ class Ledger:
                 out.append(r)
         return out
 
-    def summary(self, day: str | None = None) -> dict:
+    def summary(self, day: str | None = None, days: int = 1) -> dict:
+        """Resumo de um dia (padrão hoje) ou dos últimos `days` dias até ele, inclusive."""
         start, end = day_bounds(day)
+        start -= (max(days, 1) - 1) * 86400
         rows = self.read(start, end)
         dec = [r for r in rows if r["kind"] == "decision"]
         judged = [r for r in dec if r.get("agreed") is not None]
@@ -83,7 +85,7 @@ class Ledger:
         median_resp = resp[len(resp) // 2] if resp else None
         est_saved = (median_resp or 0) * len(routine)
         return {
-            "day": time.strftime("%Y-%m-%d", time.localtime(start)),
+            "day": time.strftime("%Y-%m-%d", time.localtime(end - 1)), "days": max(days, 1),
             "escalations": sum(1 for r in rows if r["kind"] == "escalation"),
             "decisions": len(dec),
             "agreement": {"agreed": len(agreed), "judged": len(judged),

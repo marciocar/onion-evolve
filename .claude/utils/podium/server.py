@@ -712,6 +712,11 @@ def make_handler(app: App):
                 day = (parse_qs(urlsplit(self.path).query).get("dia") or [None])[0]
                 start, end = ledgermod.day_bounds(day)
                 return self._json(HTTPStatus.OK, {"summary": app.ledger.summary(day), "events": app.ledger.read(start, end)})
+            if path == "/api/painel":  # "como ela vem indo" (D23): hoje e os últimos 7 dias, mais o caderno
+                cad = app.caderno.view()
+                return self._json(HTTPStatus.OK, {
+                    "hoje": app.ledger.summary(), "semana": app.ledger.summary(days=7),
+                    "licoes": {s: sum(1 for i in cad if i["status"] == s) for s in ("approved", "discarded", "proposed", "retired")}})
             if path == "/api/caderno":
                 return self._json(HTTPStatus.OK, {"caderno": app.caderno.view()})
             if path == "/api/esteira":

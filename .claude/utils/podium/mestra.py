@@ -235,9 +235,11 @@ class Mestra:
     # --- escaladas (pendências estruturadas para a tela inicial, D12) ----------------------------
     def escalate(self, sid: str, summary: str, options: list[str], recommend: int | None, why: str,
                  now: float | None = None) -> dict:
-        esc = {"sid": sid, "ts": now or time.time(), "summary": summary[:600], "options": [o[:200] for o in options][:8],
+        # Sem corte curto: a opção clicada é o texto que vai à sessão. Medido em 2026-11-29: o limite de 200 caracteres
+        # cortou "Aprovar com ajustes: (a)…(b) atualizar o livro de" e o item (c) nunca chegou à sessão.
+        esc = {"sid": sid, "ts": now or time.time(), "summary": summary[:3000], "options": [o[:3000] for o in options][:8],
                "recommend": recommend if recommend is not None and 0 <= recommend < len(options) else None,
-               "why": why[:600]}
+               "why": why[:2000]}
         self.data.setdefault("escalations", {})[sid] = esc
         if sid in self.data.get("sessions", {}):
             self.data["sessions"][sid]["ask"] = None  # a escalada entrega o pedido do cartão

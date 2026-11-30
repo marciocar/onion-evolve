@@ -190,6 +190,12 @@ class MestraRulesTest(unittest.TestCase):
         self.as_maestro("reply", {"text": "vai no GranaAi"})
         self.assertEqual(self.app.mestra.escalations(), [])
 
+    def test_long_escalation_option_is_kept_whole(self):
+        # medido em 2026-11-29: a opção clicada saiu cortada em 200 caracteres e o item (c) não chegou à sessão
+        longa = "Aprovar com ajustes: (a) " + "x" * 260 + "; (c) abrir card no ClickUp para M1/M2"
+        status, esc = self.as_mestra("escalate", {"summary": "s", "options": [longa, "Segura"], "recommend": 0})
+        self.assertEqual(esc["options"][0], longa)
+
     def test_state_survives_restart(self):
         self.as_mestra("reply", {"text": "pode seguir"})
         self.app.mestra.set_paused(True)

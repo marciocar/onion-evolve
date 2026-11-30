@@ -133,7 +133,8 @@ let mestraView = {paused: false, escalations: [], history: [], sessions: {}};
 let esteiraView = null;  // lote de merge (F11): proposto, rodando, parado, concluído
 let delegView = null, delegForm = false;
 let advisoryView = {};
-let cadernoView = [], cadEdit = null;  // caderno da Mestra: lições propostas e aprovadas  // checks que o maestro declarou só aviso (não param a esteira)  // merges delegados à Mestra (o maestro "libera o merge" por hoje)
+let cadernoView = [], cadEdit = null;
+let painel = null, painelAt = 0;  // "como ela vem indo" (D23), recarregado a cada 2 min na tela inicial  // caderno da Mestra: lições propostas e aprovadas  // checks que o maestro declarou só aviso (não param a esteira)  // merges delegados à Mestra (o maestro "libera o merge" por hoje)
 const mestraLive = () => [...sessions.values()].find(s => isMestra(s) && s.state !== "ended");
 function mestraBlock() {
   if (query) return "";  // com busca ativa, a fila mostra só o que casa
@@ -293,6 +294,24 @@ function esteiraBox() {
   return `<div class="box ${["proposed", "halted"].includes(b.status) ? "ask" : ""} esteira"><h3>${esc(head)}${b.by === "mestra" ? " · proposto pela Mestra" : ""}</h3>
     <ol class="est-list">${rows}</ol><div class="row">${btns}</div></div>`;
 }
+const pct = (a, n) => n ? `${Math.round(100 * a / n)}% (${a} de ${n})` : "sem decisões ainda";
+const mins = s => s == null ? "—" : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`;
+function painelBox() {
+  if (!painel) { if (Date.now() - painelAt > 5000) { painelAt = Date.now(); api("/api/painel").then(p => { painel = p; if (!sel) renderCard(); }).catch(() => {}); } return ""; }
+  if (Date.now() - painelAt > 120000) { painelAt = Date.now(); api("/api/painel").then(p => { painel = p; if (!sel) renderCard(); }).catch(() => {}); }
+  const col = (t, s) => { const ag = s.agreement || {};
+    return `<div class="pcol"><h4>${t}</h4><ul>
+      <li><b>Acerto das recomendações:</b> ${pct(ag.agreed || 0, ag.judged || 0)}${Object.keys(ag.by_kind || {}).length ? `<div class="note">${Object.entries(ag.by_kind).map(([k, v]) => `${esc(k)}: ${v.agreed} de ${v.judged}`).join(" · ")}</div>` : ""}</li>
+      <li><b>Rotina perdida:</b> ${(s.missed_routine || []).length} ${(s.missed_routine || []).length === 1 ? "escalada" : "escaladas"} que você respondeu com um simples "pode seguir"</li>
+      <li><b>Resolveu sozinha:</b> ${s.routine || 0}</li>
+      <li><b>Tempo poupado (estimativa):</b> ${s.saved_estimate_s ? mins(s.saved_estimate_s) : "—"}<div class="note">${esc(s.saved_basis || "")}</div></li>
+      <li><b>Seu tempo de resposta às escaladas:</b> ${mins(s.median_response_s)} (mediana)</li>
+      <li><b>Recusas do servidor:</b> ${s.refused || 0}${s.blocked ? ` · laços: ${s.blocked}` : ""}</li>
+      <li><b>Esteira:</b> ${(s.esteira || {}).merged || 0} entregas · ${(s.esteira || {}).halted || 0} paradas</li></ul></div>`; };
+  const l = painel.licoes || {};
+  return `<details class="box painel"><summary class="sec">Como a Mestra vem indo</summary><div class="pgrid">${col("Hoje", painel.hoje || {})}${col("Últimos 7 dias", painel.semana || {})}</div>
+    <p class="note">Lições: ${l.approved || 0} aprovadas · ${l.discarded || 0} descartadas · ${l.proposed || 0} esperando você · ${l.retired || 0} aposentadas. O livro começou em 29/11; os números crescem com os dias.</p></details>`;
+}
 function cadernoBox() {
   const props = cadernoView.filter(i => i.status === "proposed"), ok = cadernoView.filter(i => i.status === "approved");
   if (!props.length && !ok.length) return "";
@@ -352,6 +371,7 @@ function renderHome(el) {
         ${n ? "" : `<p class="note">Nada esperando você${m ? "." : ". Com a Mestra fechada, toda sessão que parar te avisa direto."}</p>`}
       </section>
       ${cadernoBox() ? `<section class="homesec">${cadernoBox()}</section>` : ""}
+      ${m ? `<section class="homesec">${painelBox()}</section>` : ""}
       ${((mestraView.dia || {}).passagem) ? `<section class="homesec"><details class="box"><summary class="sec">Nota de passagem de ${esc(mestraView.dia.passagem.day.split("-").reverse().join("/"))}${stamp(mestraView.dia.passagem.ts)}</summary>
         <div class="md">${md(mestraView.dia.passagem.text)}</div></details></section>` : ""}
       ${m ? `<section class="homesec">${delegBox(all)}${advisoryBox()}</section>` : advisoryBox() ? `<section class="homesec">${advisoryBox()}</section>` : ""}

@@ -107,7 +107,7 @@ class Caderno:
         if any(it["text"].lower() == text.lower() and it["status"] in ("proposed", "approved") for it in self.items):
             raise CadernoError("Essa lição já está no caderno.")
         now = now or time.time()
-        it = {"id": f"L{len(self.items) + 1}", "text": text[:600], "evidence": evidence[:600], "scope": scope,
+        it = {"id": f"L{len(self.items) + 1}", "text": text[:1500], "evidence": evidence[:1500], "scope": scope,
               "status": "proposed", "by": by, "created": now, "decided": None}
         self.items.append(it)
         self._save()
@@ -122,7 +122,7 @@ class Caderno:
                 if not (text or "").strip():
                     raise CadernoError("O texto editado está vazio.")
                 it["original"] = it.get("original") or it["text"]
-                it["text"] = text.strip()[:600]
+                it["text"] = text.strip()[:1500]
             it.update(status="approved", decided=now)
         elif what == "discard":
             if it["status"] != "proposed":
