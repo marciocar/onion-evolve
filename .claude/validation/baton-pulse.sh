@@ -1288,8 +1288,8 @@ if not ladder_note:
             _n_new += 1; slug = 'card-' + re.sub(r'[^a-z0-9-]', '-', cid.lower())
             LADDER.append(('ESCALATE_NEW_SESSION', cid, title, prio, slug,
                            f'git fetch -q origin && {{ [ -d ~/{slug} ] || git worktree add ~/{slug} origin/main; }} && '
-                           f'bash ops/session-open.sh {slug} --new --no-attach  (sessão temporária para o card; feche ao terminar e '
-                           f'remova a worktree)'))  # (core-only): cita ops/session-open.sh (REGRA 100)
+                           f'bash ops/session-open.sh {slug} --new --no-attach'  # (core-only): cita ops/session-open.sh (REGRA 100)
+                           f'  (sessão temporária para o card; feche ao terminar e remova a worktree)'))
         else:
             why = ('carga ' + (f'{load1} ≥ RESUME {resume_rule}' if _l1 is not None else 'não medida') if not _load_ok else
                    'vagas de agente NÃO MEDIDAS' if slots is None else
