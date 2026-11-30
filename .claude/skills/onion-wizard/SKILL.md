@@ -5,7 +5,7 @@ description: >
   "ajuda a CONHECER"). Ative quando o maestro quer EXECUTAR um desses e quer ser guiado (ex.: "cria um
   repo pro cliente", "adota o projeto X", "promove a hub", "atualiza o X"), mesmo sem dizer "wizard". NÃO é
   para ensinar/orientar (isso é onboarding) nem para operações fora da topologia.
-allowed-tools: AskUserQuestion Read Bash(bash .claude/utils/wizard/*) Bash(bash .claude/validation/onion-version.sh*) Bash(git rev-parse*) Skill
+allowed-tools: AskUserQuestion Read Bash(bash .claude/utils/wizard/*) Bash(bash .claude/validation/onion-version.sh*) Bash(git rev-parse*) Bash(python3 -I *.claude/utils/podium/podium.py*) Skill
 ---
 
 # Onion Wizard — a Condução guiada (ajuda a FAZER)
@@ -67,6 +67,18 @@ Após confirmação explícita, **execute o `trace` da transição**, não uma c
 > papel `standalone` pelo mesmo manifesto que distribui esta skill, então virava ponteiro morto lá —
 > e a 1ª tentativa de cura foi cortar a skill inteira do papel, o que trocava capacidade por verde.
 > Citar o COMANDO, e declarar onde ele não existe, resolve sem amputar.)
+
+### 6. Opcionais depois do movimento — SEMPRE perguntar, nunca instalar sozinho
+Depois de um adopt, create ou update que terminou, ofereça o que o Onion traz desligado. Hoje: o **Pódio**
+(`.claude/utils/podium/`, RFC-0006), a central das sessões no navegador com a Mestra que orquestra as outras.
+O código já chega com o framework, **inerte**: nada carrega até alguém instalar, e há quem prefira não usar.
+- Se `python3 -I <alvo>/.claude/utils/podium/podium.py --repo <alvo> doctor` diz que já está instalado, não
+  pergunte de novo; num update, só lembre que o servidor precisa ser reiniciado para pegar o código novo.
+- Senão, uma pergunta (AskUserQuestion): **"Quer instalar o Pódio neste projeto?"**, com uma linha do que ele
+  faz e do que exige (tmux, Python 3.12, `gh` para a esteira; medido em WSL2). Opções: instalar agora / não
+  instalar / explicar melhor. "Não" é resposta completa: não insista nem pergunte de novo no mesmo movimento.
+- Com "sim": `install --dry-run` primeiro (mostra o diff do `settings.local.json` do alvo; o install mexe só
+  nele e no `.git/info/exclude`, nunca no `settings.json` versionado), confirmação, e só então `install`. Depois aponte o README do Pódio no alvo para o primeiro uso.
 
 ## Resumível (STATE.md)
 Movimentos longos (adopt faseado) são retomáveis — o próprio `/meta:adopt` já checkpointa em
