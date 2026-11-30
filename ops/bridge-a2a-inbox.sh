@@ -149,7 +149,7 @@ EOF
 # dela. Só lê e usa access(2): `test -w` responde EROFS de montagem só-leitura sem escrever nada.
 check_script() {
   echo 'n_fail=0; ok() { echo "OK $*"; }; bad() { echo "FALHA $*"; n_fail=$((n_fail+1)); }'
-  printf 'p=%q; g=%q; r=%q; u=%q\n' "${INBOUND}" "${XGRP}" "${REVOCATIONS_FILE}" "${REVOCATIONS_OWNER_UID}"
+  printf 'p=%q; g=%q; r=%q; u=%q; x=%q\n' "${INBOUND}" "${XGRP}" "${REVOCATIONS_FILE}" "${REVOCATIONS_OWNER_UID}" "${EXCHANGE_DIR}"
   # a caixa: a pasta inbound/ é root 0755 (o dev não grava nos ancestrais), então a prova da MONTAGEM é o findmnt
   echo 'if [ ! -d "$p" ]; then bad "caixa AUSENTE $p"; else'
   echo '  o="$(findmnt -no OPTIONS -T "$p" 2>/dev/null | cut -d, -f1)"; m="$(findmnt -no TARGET -T "$p" 2>/dev/null)"'
@@ -161,6 +161,17 @@ check_script() {
   echo '    elif test -w "$md"; then ok "pasta do membro gravável $md"; else bad "pasta do membro SEM escrita $md"; fi'
   echo '  done; [ "$n" -gt 0 ] || echo "AVISO nenhuma pasta de membro em $p (o ato da vps-ops cria inbound/<membro>; até lá a entrega recusa 503)"'
   echo 'fi'
+  # as caixas de LEITURA do tasks/get (#114, readTask): a ponte faz lstat de <troca>/<caixa>/<membro> e qualquer erro que
+  # não seja ENOENT vira 502. Caixa que existe e a conta do serviço não atravessa quebra TODA leitura (achado do SAC-613:
+  # done/ e rejected/ nasciam da conta da brain em 0750)
+  echo 'for b in outbound rejected done; do bd="$x/$b"; [ -e "$bd" ] || [ -L "$bd" ] || continue'
+  echo '  if [ -L "$bd" ] || [ ! -d "$bd" ] || ! test -x "$bd"; then bad "caixa de leitura $bd NÃO atravessável pela conta do serviço (o tasks/get dá 502)"; continue; fi'
+  echo '  for md in "$p"/*/; do [ -d "$md" ] || continue; t="$bd/$(basename "$md")"; [ -e "$t" ] || [ -L "$t" ] || continue'
+  echo '    if [ -L "$t" ] || [ ! -d "$t" ]; then bad "caixa de leitura do membro não é diretório de verdade (o tasks/get dá 502) $t"'
+  echo '    elif ! test -r "$t" || ! test -x "$t"; then bad "caixa de leitura do membro ILEGÍVEL pela conta do serviço (o tasks/get dá 502) $t"'
+  echo '    else ok "caixa de leitura $t"; fi'
+  echo '  done'
+  echo 'done'
   echo 'if [ -L "$r" ] || [ ! -f "$r" ]; then bad "lista de revogação AUSENTE ou não é arquivo $r"'
   echo 'elif ! test -r "$r"; then bad "lista de revogação ILEGÍVEL pela conta do serviço $r"'
   echo 'elif [ "$(stat -c %u "$r")" != "$u" ]; then bad "lista de revogação com dono uid $(stat -c %u "$r"), esperado $u: $r"'
