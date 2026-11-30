@@ -243,7 +243,7 @@ SELFTEST_LOCAL=0; SELFTEST_FULL="${ONION_SELFTEST_FULL:-0}"; SELFTEST_LOCAL_WHY=
 SELFTEST_FIXTURES_LANE="${ONION_SELFTEST_FIXTURES_LANE:-}"
 # papel do repo (core | adopted): lido do stamp; ausente = core. Famílias/fixtures core-only pulam com ⊘ no adotante.
 SELFTEST_ROLE="$(awk -F': *' '/^role:/{print $2; exit}' "${REPO_ROOT}/.claude/.onion-version" 2>/dev/null || true)"
-SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,onion_attach,memory_mechanism"
+SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,onion_attach,memory_mechanism,bridge_a2a_inbox"
 # HERMÉTICA POR CONSTRUÇÃO (mesma doutrina do unset de GIT_DIR acima): as variáveis de worker foram CONSUMIDAS;
 # se ficassem exportadas, uma família que invoca a bancada (selftest_lanes) herdaria fila/shard/child do pai e a
 # bancada aninhada viraria um worker mudo — foi o que matou o worker 4 no 3º dogfood (2026-09-03).
@@ -11711,6 +11711,11 @@ run_moat_gate_selftests() {
   if [ -f "${REPO_ROOT}/ops/stt-service.sh" ]; then
     _st_ok=1; _mg_map "${REPO_ROOT}/ops/stt-service.sh" > "${d}/proj/ops/stt-service.sh"
   fi
+  # o wrapper da caixa por membro do bridge (2026-11-30, SAC-613), RASTREADO e com os caminhos mapeados como o TSV
+  local _bai_ok=0
+  if [ -f "${REPO_ROOT}/ops/bridge-a2a-inbox.sh" ]; then
+    _bai_ok=1; _mg_map "${REPO_ROOT}/ops/bridge-a2a-inbox.sh" > "${d}/proj/ops/bridge-a2a-inbox.sh"
+  fi
   git init -q -b main "${d}/adotante"
   git -C "${d}/adotante" remote add origin https://github.com/onion-bancada/adotante.git
   mkdir -p "${d}/adotante/docs/evolution/inbound"
@@ -11758,6 +11763,8 @@ EOF
   # teto declarado) e o nome do wrapper no código; a cópia inteira fecha antes por outro caminho (sudo com opção de runtime)
   [ "${_cr_ok}" = 1 ] && printf '#!/usr/bin/env bash\nNAME=chat-runner\nU=/etc/systemd/system/onion-chat@.service\na=(install -m 0644 unit.service)\n"${a[@]}" "$U"\n' > "${d}/scratch/cr-copia.sh"
   # idem para o wrapper do STT em lote: só a regra da CÓPIA a pega (escrita por ARRAY + o nome do wrapper no código)
+  # idem para o wrapper da caixa por membro: só a regra da CÓPIA a pega (escrita por ARRAY + o nome do wrapper no código)
+  [ "${_bai_ok}" = 1 ] && printf '#!/usr/bin/env bash\nNAME=bridge-a2a-inbox\nU=/etc/systemd/system/onion-vps-bridge.service.d/50-a2a-member-inbox.conf\na=(install -m 0644 drop.conf)\n"${a[@]}" "$U"\n' > "${d}/scratch/bai-copia.sh"
   [ "${_st_ok}" = 1 ] && printf '#!/usr/bin/env bash\nNAME=stt-service\nU=/etc/systemd/system/onion-vps-stt.service\na=(install -m 0644 unit.service)\n"${a[@]}" "$U"\n' > "${d}/scratch/st-copia.sh"
   # a cópia NÃO rastreada do wrapper da fila e o script mínimo com função que embrulha sudo (2026-10-15)
   if [ "${_queue_ok}" = 1 ]; then
@@ -12145,7 +12152,7 @@ EOF" "${L}" \
       '_moat_emit("inanalisavel", "ONION_BRIDGE_HARDENING_TEST",' '(lambda *a: None)("inanalisavel", "ONION_BRIDGE_HARDENING_TEST",'
     _mgcase "(b5) CÓPIA do wrapper fora do projeto → FECHA (o nome do wrapper + alvo no corpo)" "2:cópia não versionada de um wrapper" "${P}" \
       "bash ${d}/scratch/bh-copia.sh install --apply" "${J}" \
-      '_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "bridge-hardening", "chat-runner", "stt-service")' '_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "chat-runner", "stt-service")'
+      '_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "bridge-hardening", "chat-runner", "stt-service", "bridge-a2a-inbox")' '_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "chat-runner", "stt-service", "bridge-a2a-inbox")'
     fi
   else
     record_skip "moat-gate: (b*) sem ops/bridge-hardening.sh — casos do drop-in de integridade pulados"
@@ -12171,7 +12178,7 @@ EOF" "${L}" \
       '_moat_emit("inanalisavel", "ONION_CHAT_RUNNER_TEST",' '(lambda *a: None)("inanalisavel", "ONION_CHAT_RUNNER_TEST",'
     _mgcase "(m6) CÓPIA do wrapper fora do projeto → FECHA (o nome do wrapper + alvo no corpo)" "2:cópia não versionada de um wrapper" "${P}" \
       "bash ${d}/scratch/cr-copia.sh install --apply" "${J}" \
-      '_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "bridge-hardening", "chat-runner", "stt-service")' '_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "bridge-hardening", "stt-service")'
+      '_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "bridge-hardening", "chat-runner", "stt-service", "bridge-a2a-inbox")' '_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "bridge-hardening", "stt-service", "bridge-a2a-inbox")'
     fi
   else
     record_skip "moat-gate: (m*) sem ops/chat-runner.sh — casos do runner do convidado pulados"
@@ -12195,10 +12202,29 @@ EOF" "${L}" \
       '_moat_emit("inanalisavel", "ONION_STT_SERVICE_TEST",' '(lambda *a: None)("inanalisavel", "ONION_STT_SERVICE_TEST",'
     _mgcase "(s6) CÓPIA do wrapper fora do projeto → FECHA (o nome do wrapper + alvo no corpo)" "2:cópia não versionada de um wrapper" "${P}" \
       "bash ${d}/scratch/st-copia.sh install --apply" "${J}" \
-      '_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "bridge-hardening", "chat-runner", "stt-service")' '_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "bridge-hardening", "chat-runner")'
+      '_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "bridge-hardening", "chat-runner", "stt-service", "bridge-a2a-inbox")' '_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "bridge-hardening", "chat-runner", "bridge-a2a-inbox")'
     fi
   else
     record_skip "moat-gate: (s*) sem ops/stt-service.sh — casos do STT em lote pulados"
+  fi
+  # ── a caixa por membro do bridge (2026-11-30, SAC-613): só o wrapper escreve o 50-a2a-member-inbox.conf ──
+  if [ "${_bai_ok}" = 1 ]; then
+    local BAID; BAID="$(awk -F'\t' '$4=="ops/bridge-a2a-inbox.sh" && $3 ~ /\.conf$/ {print $3; exit}' "${P}/ops/moat-targets.tsv")"
+    if [ -z "${BAID}" ]; then record_fail "moat-gate: (i0)" "ops/moat-targets.tsv sem a linha do ops/bridge-a2a-inbox.sh (core-only)"
+    else
+    _mgcase "(i1) tee direto no drop-in da caixa → VETO nomeando o wrapper (mais específico que /etc/systemd)" "2:ops/bridge-a2a-inbox.sh" "${P}" \
+      "sudo tee ${BAID} < drop.conf" "${J}" '            if best is None or len(pat) > len(best[1]):' '            if best is None:'
+    _mgcase "(i2) o ENSAIO do wrapper VERSIONADO (com o drop-in citado na linha) → passa" 0 "${P}" \
+      "bash ops/bridge-a2a-inbox.sh install && echo \"drop-in em ${BAID}\"" "${J}" '    if _moat_versioned(p) and not copied:' '    if False:'
+    _mgcase "(i3) modo de teste do wrapper na linha de comando → FECHA" "2:modo de teste do wrapper da caixa por membro" "${P}" \
+      "export ONION_BRIDGE_A2A_INBOX_TEST=1; ONION_BRIDGE_A2A_INBOX_DROPIN_DIR=/tmp/x bash ops/bridge-a2a-inbox.sh show" "${J}" \
+      '_moat_emit("inanalisavel", "ONION_BRIDGE_A2A_INBOX_TEST",' '(lambda *a: None)("inanalisavel", "ONION_BRIDGE_A2A_INBOX_TEST",'
+    _mgcase "(i4) CÓPIA do wrapper fora do projeto → FECHA (o nome do wrapper + alvo no corpo)" "2:cópia não versionada de um wrapper" "${P}" \
+      "bash ${d}/scratch/bai-copia.sh install --apply" "${J}" \
+      '_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "bridge-hardening", "chat-runner", "stt-service", "bridge-a2a-inbox")' '_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "bridge-hardening", "chat-runner", "stt-service")'
+    fi
+  else
+    record_skip "moat-gate: (i*) sem ops/bridge-a2a-inbox.sh — casos da caixa por membro pulados"
   fi
   # ── o ATO (2026-11-05, REGRA 117): o wrapper versionado é fronteira para o alvo, não para o ato ─────────
   # Defeito datado: `bash ops/<wrapper>.sh --apply` e `ops/publish-door.sh --push` passavam com exit 0 (estudo
@@ -13401,6 +13427,317 @@ PY
   _bhcase "(h30) verify em que o systemctl show do DropInPaths falha → rc 2 NÃO MEDI, nunca 'NÃO está carregado'" \
     '2>/dev/null)" || { say "NÃO MEDI: o systemctl show de ${UNIT} falhou (DropInPaths)"; return 2; }' '2>/dev/null)"' _c_showfail
   [ -d "${d}/h" ] && chmod -R u+rwX "${d}/h" 2>/dev/null
+  rm -rf "${d}"
+}
+
+# Modo bridge-a2a-inbox (SAC-613, 2026-11-30): o wrapper do drop-in da caixa por membro do onion-vps-bridge
+# (onion-bridge#114). Tudo pela sandbox, com falsos de systemctl, systemd-run, nsenter, setpriv, findmnt, journalctl,
+# curl e sleep: nenhum sudo, nenhuma unit viva. Cada caso tem o mutante que o morde (ops/bridge-a2a-inbox.sh, core-only).
+run_bridge_a2a_inbox_selftests() {
+  local -; set +e
+  local wr="${REPO_ROOT}/ops/bridge-a2a-inbox.sh"
+  if [ ! -f "${wr}" ]; then record_skip "bridge-a2a-inbox: sem ops/bridge-a2a-inbox.sh (core-only) — nada a testar"; return; fi
+  command -v flock >/dev/null 2>&1 || { record_skip "bridge-a2a-inbox: flock ausente → pulado"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "bridge-a2a-inbox: python3 ausente → pulado"; return; }
+  [ "$(id -u)" = 0 ] && { record_skip "bridge-a2a-inbox: rodando como root (o wrapper recusa root) → pulado"; return; }
+  local d; d="$(mktemp -d)"
+  mkdir -p "${d}/stub" "${d}/fake" "${d}/st"
+  printf '#!/bin/sh\necho "sudo-stub: a bancada nunca chama sudo" >&2\nexit 97\n' > "${d}/stub/sudo"
+  # a "montagem" da sandbox: um caminho é ponto de montagem gravável se está em st/mounts (o restart aplicou o drop-in)
+  # ou em st/mounts-ens (a unit transitória do ensaio, enquanto roda)
+  cat > "${d}/fake/systemctl" <<'EOF'
+#!/bin/sh
+F="$BAI_FAKE"; DI="$ONION_BRIDGE_A2A_INBOX_DROPIN_DIR"; P="$ONION_BRIDGE_A2A_INBOX_PROC"; echo "systemctl $*" >> "$F/calls"
+case "$1" in
+  show)
+    shift; props=""; val=0
+    while [ $# -gt 0 ]; do case "$1" in -p) props="$props $2"; shift 2 ;; --value) val=1; shift ;; *) shift ;; esac; done
+    case "$props" in *DropInPaths*) [ -f "$F/show-fail" ] && exit 1 ;; esac
+    for p in $props; do
+      case "$p" in
+        MainPID) v="$(cat "$F/mainpid")" ;;
+        InvocationID) v="$(cat "$F/inv")" ;;
+        DropInPaths) v="$(cat "$F/dropins")" ;;
+        LoadState) v=loaded; [ -f "$F/notfound" ] && v=not-found ;;
+        User) v="$(id -un)" ;;
+        ProtectSystem) v=strict ;; ProtectHome) v=read-only ;; PrivateTmp) v=yes ;; NoNewPrivileges) v=yes ;; UMask) v=0027 ;;
+        ReadWritePaths) v="/home/svc /var/lib/onion-bridge" ;;
+        ReadOnlyPaths) v="-/home/svc/onion-bridge" ;;
+        InaccessiblePaths) v="-/home/svc/.ssh" ;;
+        *) v="" ;;
+      esac
+      if [ "$val" = 1 ]; then echo "$v"; else echo "$p=$v"; fi
+    done ;;
+  daemon-reload) : ;;
+  restart)
+    [ -f "$F/restart-fail" ] && exit 1
+    [ -f "$F/same-inv" ] || echo "inv-$(date +%s%N)" > "$F/inv"
+    ls "$DI"/*.conf | paste -sd' ' - > "$F/dropins"
+    : > "$F/mounts"; mkdir -p "$P/4242"; printf 'PATH=/usr/bin\000HOME=/home/svc\000' > "$P/4242/environ"
+    if [ -z "${BAI_RESTART_NOEFFECT:-}" ] && [ -f "$DI/50-a2a-member-inbox.conf" ]; then
+      sed -n 's/^Environment=//p' "$DI/50-a2a-member-inbox.conf" | tr '\n' '\000' >> "$P/4242/environ"
+      sed -n 's/^ReadWritePaths=-\{0,1\}//p' "$DI/50-a2a-member-inbox.conf" >> "$F/mounts"
+    fi
+    echo 4242 > "$F/mainpid" ;;
+  *) : ;;
+esac
+EOF
+  cat > "${d}/fake/systemd-run" <<'EOF'
+#!/bin/sh
+F="$BAI_FAKE"; : > "$F/sr-args"; : > "$F/mounts-ens"
+while [ $# -gt 0 ]; do
+  case "$1" in --quiet|--pipe|--wait|--collect) shift ;; -p) echo "$2" >> "$F/sr-args"; shift 2 ;; *) break ;; esac
+done
+if [ ! -f "$F/noeffect" ]; then
+  for p in $(sed -n 's/^ReadWritePaths=//p' "$F/sr-args"); do echo "${p#-}" >> "$F/mounts-ens"; done
+fi
+"$@"; rc=$?; rm -f "$F/mounts-ens"; exit $rc
+EOF
+  printf '#!/bin/sh\n[ -f "$BAI_FAKE/priv-fail" ] && { echo "sudo: a password is required" >&2; exit 1; }\n[ -f "$BAI_FAKE/cut-after-falha" ] && { echo "OK x"; echo "FALHA caixa SEM montagem gravável própria /x"; echo "sh: 1: Cannot fork" >&2; exit 2; }\nwhile [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "${d}/fake/nsenter"
+  printf '#!/bin/sh\nwhile [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "${d}/fake/setpriv"
+  printf '#!/bin/sh\nfor p; do :; done\nif [ -f "$BAI_FAKE/rw-not-own" ]; then t=/; o=rw; elif grep -qxF "$p" "$BAI_FAKE/mounts" "$BAI_FAKE/mounts-ens" 2>/dev/null; then t="$p"; o=rw; else t=/; o=ro; fi\ncase "$*" in *TARGET*) echo "$t" ;; *) echo "$o,relatime" ;; esac\n' > "${d}/fake/findmnt"
+  cat > "${d}/fake/journalctl" <<'EOF'
+#!/bin/sh
+F="$BAI_FAKE"; DI="$ONION_BRIDGE_A2A_INBOX_DROPIN_DIR"
+[ -f "$F/noauth" ] || echo "[onion-bridge] identidade: JWKS OK | auth: enforce"
+if [ ! -f "$F/noboxline" ] && [ -f "$DI/50-a2a-member-inbox.conf" ]; then
+  x="$(sed -n 's/^Environment=A2A_EXCHANGE_DIR=//p' "$DI/50-a2a-member-inbox.conf")"
+  echo "[onion-bridge] a2a: caixa por membro pela pasta de troca para brain-granaai em $x"
+fi
+EOF
+  printf '#!/bin/sh\n[ -f "$BAI_FAKE/health-bad" ] && exit 22\necho "{\\"ok\\":true}"\n' > "${d}/fake/curl"
+  printf '#!/bin/sh\nexit 0\n' > "${d}/fake/sleep"
+  chmod +x "${d}/stub/sudo" "${d}/fake/"*
+  # _baireset: a pasta de troca do ato da vps-ops (inbound/<membro> 2770), a lista de revogação e os drop-ins de hoje
+  _baireset() {
+    rm -rf "${d}/x" "${d}/rev" "${d}/dropin" "${d}/bk" "${d}/st" "${d}/proc" "${d}/lock" "${d}/inb-real"
+    mkdir -p "${d}/st" "${d}/x/inbound/dev-pilot" "${d}/rev" "${d}/dropin" "${d}/proc/4241"
+    chmod 0755 "${d}/x" "${d}/x/inbound"; chmod 2770 "${d}/x/inbound/dev-pilot" 2>/dev/null || chmod 0770 "${d}/x/inbound/dev-pilot"
+    printf '{"revoked":[]}\n' > "${d}/rev/revocations.json"; chmod 0644 "${d}/rev/revocations.json"
+    printf '[Service]\nProtectSystem=strict\n' > "${d}/dropin/20-hardening.conf"
+    ls "${d}/dropin"/*.conf | paste -sd' ' - > "${d}/st/dropins"
+    printf 'PATH=/usr/bin\000' > "${d}/proc/4241/environ"
+    echo inv-0 > "${d}/st/inv"; echo 4241 > "${d}/st/mainpid"; : > "${d}/st/calls"; : > "${d}/st/mounts"
+  }
+  # _bair <wrapper> <args…> → "rc|saída", env de teste completo; BAIR_ENV extra (palavras VAR=valor)
+  _bair() {
+    local w="$1" rc=0 out; shift
+    out="$(cd "${d}" && env PATH="${d}/fake:${d}/stub:${PATH}" LC_ALL=C BAI_FAKE="${d}/st" \
+      ONION_BRIDGE_A2A_INBOX_TEST=1 ONION_BRIDGE_A2A_INBOX_DROPIN_DIR="${d}/dropin" ONION_BRIDGE_A2A_INBOX_BACKUP_DIR="${d}/bk" \
+      ONION_BRIDGE_A2A_INBOX_LOCK="${d}/lock" ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR="${d}/x" \
+      ONION_BRIDGE_A2A_INBOX_REVOCATIONS_FILE="${BAI_REV:-${d}/rev/revocations.json}" ONION_BRIDGE_A2A_INBOX_PROC="${d}/proc" \
+      ${BAIR_ENV:-} bash "${w}" "$@" 2>&1)" || rc=$?
+    printf '%s|%s' "${rc}" "${out}"
+  }
+  # _baicase <nome> <ANTIGO> <NOVO> <função-de-caso> — intacto e mutante (cópia com ANTIGO→NOVO, 1ª ocorrência)
+  _baicase() {
+    local name="$1" old="$2" new="$3" fn="$4" rc_i=1 rc_m=1
+    # a trava de PRODUÇÃO nunca é aberta pela bancada, nem por um mutante que caia no ramo de produção
+    sed "s#^PROD_LOCK=.*#PROD_LOCK=${d}/lock#" "${wr}" > "${d}/w.sh"
+    _baireset; BAI_WHY=""; "${fn}" "${d}/w.sh" && rc_i=0
+    if [ "${rc_i}" = 0 ]; then record_pass "bridge-a2a-inbox: ${name}"; else record_fail "bridge-a2a-inbox: ${name}" "${BAI_WHY:-caso não satisfeito}"; fi
+    cp "${d}/w.sh" "${d}/m.sh"
+    OLD="${old}" NEW="${new}" python3 -I - "${d}/m.sh" <<'PY'
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if o in s:
+    open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
+PY
+    _baireset; "${fn}" "${d}/m.sh" && rc_m=0
+    _prove_mutation "bridge-a2a-inbox: ${name} (MUT)" "${d}/w.sh" "${d}/m.sh" "${rc_i}" "${rc_m}"
+  }
+  _bairc() { [ "${1%%|*}" = "$2" ]; }
+  _baihas() { case "${1#*|}" in *"$2"*) true ;; *) false ;; esac; }
+  _baicalls() { grep -c "systemctl $1" "${d}/st/calls" 2>/dev/null || true; }
+  local DI="${d}/dropin/50-a2a-member-inbox.conf"
+  _a_dry() { local r; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"
+    _bairc "${r}" 0 && _baihas "${r}" "ENSAIO OK" && _baihas "${r}" "OK pasta do membro gravável ${d}/x/inbound/dev-pilot" \
+      && [ ! -e "${DI}" ] && [ ! -e "${d}/bk/last-install" ] && [ "$(_baicalls restart)" = 0 ] && [ "$(_baicalls daemon-reload)" = 0 ]; }
+  _a_render() { local r; r="$(_bair "$1" show)"; BAI_WHY="${r:0:400}"
+    _bairc "${r}" 0 && _baihas "${r}" "# onion-bridge-a2a-inbox: v1" \
+      && _baihas "${r}" "Environment=A2A_REVOCATIONS_FILE=${d}/rev/revocations.json"$'\n' \
+      && _baihas "${r}" "Environment=A2A_REVOCATIONS_OWNER_UID=$(id -u)"$'\n' \
+      && _baihas "${r}" "Environment=A2A_EXCHANGE_DIR=${d}/x"$'\n' && _baihas "${r}" "Environment=A2A_EXCHANGE_RECEIVERS=brain-granaai"$'\n' \
+      && _baihas "${r}" "ReadWritePaths=-${d}/x/inbound" && [ "$(grep -c '^Environment=' <<< "${r#*|}")" = 4 ]; }
+  _a_props() { local r; r="$(_bair "$1" install)"; BAI_WHY="${r:0:400} | $(tr '\n' ' ' < "${d}/st/sr-args" 2>/dev/null)"
+    _bairc "${r}" 0 && grep -qx "User=$(id -un)" "${d}/st/sr-args" && grep -qx "ReadWritePaths=/home/svc /var/lib/onion-bridge -${d}/x/inbound" "${d}/st/sr-args" \
+      && grep -qx "ReadOnlyPaths=-/home/svc/onion-bridge" "${d}/st/sr-args" && grep -qx "ProtectSystem=strict" "${d}/st/sr-args"; }
+  _a_ensfail() { local r; : > "${d}/st/noeffect"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:500}"
+    _bairc "${r}" 1 && _baihas "${r}" "o ENSAIO reprovou" && _baihas "${r}" "FALHA caixa SEM montagem gravável própria" \
+      && [ ! -e "${DI}" ] && [ "$(_baicalls restart)" = 0 ]; }
+  _a_apply() { local r; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:700}"
+    _bairc "${r}" 0 && _baihas "${r}" "OK — 50-a2a-member-inbox.conf instalado e provado" && [ -f "${DI}" ] \
+      && [ "$(cat "${d}/bk/last-install" 2>/dev/null)" = none ] && grep -q daemon-reload <<< "$(grep -m1 'daemon-reload\|restart' "${d}/st/calls")" \
+      && tr '\0' '\n' < "${d}/proc/4242/environ" | grep -qx "A2A_EXCHANGE_DIR=${d}/x" && _baihas "${r}" "verify OK"; }
+  _a_preinbox() { local r; rm -rf "${d}/x/inbound"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a caixa ${d}/x/inbound não existe" && [ ! -e "${DI}" ]; }
+  _a_prelink() { local r; mv "${d}/x/inbound" "${d}/inb-real"; ln -s "${d}/inb-real" "${d}/x/inbound"
+    r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "SYMLINK no caminho" && [ ! -e "${DI}" ]; }
+  _a_pregrp() { local r; r="$(BAIR_ENV="ONION_BRIDGE_A2A_INBOX_XGRP=onion-bench-nogroup" _bair "$1" install)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a conta $(id -un) não está no grupo onion-bench-nogroup" && [ ! -e "${DI}" ]; }
+  _a_preowner() { local r; r="$(BAI_REV=/etc/passwd _bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a lista de revogação /etc/passwd tem dono uid 0, esperado $(id -u)" && [ ! -e "${DI}" ]; }
+  _a_premissing() { local r; rm -f "${d}/rev/revocations.json"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 1 && _baihas "${r}" "não existe ou não é arquivo" && [ ! -e "${DI}" ]; }
+  _a_prerevlink() { local r; mv "${d}/rev/revocations.json" "${d}/rev/real.json"; ln -s real.json "${d}/rev/revocations.json"
+    r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a lista de revogação" && [ ! -e "${DI}" ]; }
+  _a_preread() { local r; chmod 000 "${d}/rev/revocations.json"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
+    chmod 0644 "${d}/rev/revocations.json"; _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a lista de revogação ${d}/rev/revocations.json não é legível" && [ ! -e "${DI}" ]; }
+  _a_health() { local r; : > "${d}/st/health-bad"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 2 && [ ! -e "${DI}" ] && [ "$(_baicalls restart)" = 0 ]; }
+  _a_sameinv() { local r; : > "${d}/st/same-inv"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 1 && _baihas "${r}" "a invocação não mudou" && _baihas "${r}" "ROLLBACK MANUAL"; }
+  _a_noauth() { local r; : > "${d}/st/noauth"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 1 && _baihas "${r}" "sem 'auth: enforce'"; }
+  _a_nobox() { local r; : > "${d}/st/noboxline"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 1 && _baihas "${r}" "sem a linha da caixa" && _baihas "${r}" "sudo rm -f ${DI}"; }
+  _a_noop() { local r n; r="$(_bair "$1" install --apply)"; _bairc "${r}" 0 || { BAI_WHY="1ª: ${r:0:300}"; return 1; }
+    n="$(_baicalls restart)"; r="$(_bair "$1" install --apply)"; BAI_WHY="2ª: ${r:0:300}"
+    _bairc "${r}" 0 && _baihas "${r}" "NOOP" && [ "$(_baicalls restart)" = "${n}" ]; }
+  _a_noopverify() { local r n; BAIR_ENV="BAI_RESTART_NOEFFECT=1" _bair "$1" install --apply >/dev/null
+    n="$(_baicalls restart)"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:400}"
+    _bairc "${r}" 0 && _baihas "${r}" "segue para o restart" && [ "$(_baicalls restart)" -gt "${n}" ]; }
+  _a_noeffect() { local r; r="$(BAIR_ENV="BAI_RESTART_NOEFFECT=1" _bair "$1" install --apply)"; BAI_WHY="${r:0:600}"
+    _bairc "${r}" 1 && _baihas "${r}" "o verify no processo vivo reprovou" && _baihas "${r}" "ROLLBACK MANUAL" && _baihas "${r}" "NÃO tem: A2A_REVOCATIONS_FILE="; }
+  _a_backup() { local r b; printf '[Service]\nEnvironment=A2A_EXCHANGE_DIR=/velho\n' > "${DI}"
+    r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:500}"; b="$(ls "${d}/bk"/50-a2a-member-inbox.conf.* 2>/dev/null | head -1)"
+    _bairc "${r}" 0 && [ -n "${b}" ] && grep -qx 'Environment=A2A_EXCHANGE_DIR=/velho' "${b}" && [ "$(cat "${d}/bk/last-install")" = "${b}" ] \
+      && _baihas "${r}" "install -m 0644 ${b} ${DI}" && _baihas "${r}" "NÃO foi gerado por este wrapper"; }
+  _a_undofirst() { local r; _bair "$1" install --apply >/dev/null; r="$(_bair "$1" undo --apply)"; BAI_WHY="${r:0:500}"
+    _bairc "${r}" 0 && [ ! -e "${DI}" ] && [ ! -e "${d}/bk/last-install" ] && _baihas "${r}" "OK — undo feito" \
+      && ! grep -q 50-a2a "${d}/st/dropins"; }
+  _a_undorestore() { local r; printf '[Service]\nEnvironment=A2A_EXCHANGE_DIR=/velho\n' > "${DI}"; _bair "$1" install --apply >/dev/null
+    r="$(_bair "$1" undo --apply)"; BAI_WHY="${r:0:500}"
+    _bairc "${r}" 0 && grep -qx 'Environment=A2A_EXCHANGE_DIR=/velho' "${DI}" && ls "${d}/bk"/*.undo >/dev/null 2>&1; }
+  _a_undodry() { local r n; _bair "$1" install --apply >/dev/null; n="$(_baicalls restart)"; r="$(_bair "$1" undo)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 0 && _baihas "${r}" "ENSAIO: nada foi escrito" && [ -f "${DI}" ] && [ -f "${d}/bk/last-install" ] && [ "$(_baicalls restart)" = "${n}" ]; }
+  _a_undoforeign() { local r; printf '[Service]\nEnvironment=X=1\n' > "${DI}"; r="$(_bair "$1" undo --apply)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 1 && grep -qx 'Environment=X=1' "${DI}" && [ "$(_baicalls restart)" = 0 ]; }
+  _a_undonoop() { local r; r="$(_bair "$1" undo --apply)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 0 && _baihas "${r}" "NOOP" && [ "$(_baicalls restart)" = 0 ]; }
+  _a_undobadrec() { local r; _bair "$1" install --apply >/dev/null; printf '%s\n' "${d}/bk/sumiu.conf" > "${d}/bk/last-install"
+    r="$(_bair "$1" undo --apply)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "nada foi tocado" && [ -f "${DI}" ]; }
+  _a_env() { local r rc=0; r="$(cd "${d}" && env PATH="${d}/stub:${PATH}" ONION_BRIDGE_A2A_INBOX_LOCK="${d}/x" bash "$1" show 2>&1)" || rc=$?
+    BAI_WHY="rc=${rc} ${r:0:200}"; [ "${rc}" = 3 ] && case "${r}" in *"produção não se redireciona"*) true ;; *) false ;; esac; }
+  _a_copy() { local r rc=0; r="$(cd "${d}" && env PATH="${d}/stub:${PATH}" bash "$1" show 2>&1)" || rc=$?
+    BAI_WHY="rc=${rc} ${r:0:200}"; [ "${rc}" = 3 ] && case "${r}" in *"não é arquivo rastreado"*) true ;; *) false ;; esac; }
+  _a_lock() { local r; rm -f "${d}/held"
+    ( flock -x 8; : > "${d}/held"; command sleep 4 ) 8>"${d}/lock" &
+    local _n=0; while [ ! -f "${d}/held" ] && [ "${_n}" -lt 50 ]; do command sleep 0.1; _n=$((_n + 1)); done
+    r="$(_bair "$1" install)"; BAI_WHY="${r:0:200}"; wait; _bairc "${r}" 2; }
+  _a_notloaded() { local r; _bair "$1" install --apply >/dev/null; ls "${d}/dropin"/2*.conf | paste -sd' ' - > "${d}/st/dropins"
+    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "NÃO está carregado"; }
+  _a_verify() { local r; _bair "$1" install --apply >/dev/null; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"
+    _bairc "${r}" 0 && _baihas "${r}" "verify OK" || return 1
+    # o modo de falha: a pasta do membro aberta a OUTROS (a ponte recusaria a entrega com 503)
+    chmod o+w "${d}/x/inbound/dev-pilot"; r="$(_bair "$1" verify)"; BAI_WHY="pós-chmod: ${r:0:400}"
+    _bairc "${r}" 1 && _baihas "${r}" "FALHA pasta do membro gravável por OUTROS (a ponte recusa 503) ${d}/x/inbound/dev-pilot"; }
+  _a_envmiss() { local r; _bair "$1" install --apply >/dev/null
+    tr '\0' '\n' < "${d}/proc/4242/environ" | grep -v '^A2A_EXCHANGE_RECEIVERS=' | tr '\n' '\0' > "${d}/st/e2"; mv "${d}/st/e2" "${d}/proc/4242/environ"
+    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "NÃO tem: A2A_EXCHANGE_RECEIVERS=brain-granaai"; }
+  _a_envunread() { local r; _bair "$1" install --apply >/dev/null; rm -f "${d}/proc/4242/environ"
+    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 2 && _baihas "${r}" "NÃO MEDI: não li o environ"; }
+  _a_nomount() { local r; _bair "$1" install --apply >/dev/null; : > "${d}/st/rw-not-own"
+    # a caixa gravável, mas pela montagem de OUTRO caminho (não o bind próprio do drop-in): o verify não a aceita
+    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "FALHA caixa SEM montagem gravável própria (montagem: rw em /)"; }
+  _a_memberlink() { local r; mkdir -p "${d}/elsewhere"; ln -s "${d}/elsewhere" "${d}/x/inbound/dev-evil"
+    r="$(_bair "$1" install)"; BAI_WHY="${r:0:400}"; _bairc "${r}" 1 && _baihas "${r}" "FALHA pasta do membro é LINK"; }
+  _a_nomembers() { local r; rmdir "${d}/x/inbound/dev-pilot"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:400}"
+    _bairc "${r}" 0 && _baihas "${r}" "AVISO nenhuma pasta de membro"; }
+  _a_privfail() { local r; _bair "$1" install --apply >/dev/null; : > "${d}/st/priv-fail"; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"
+    _bairc "${r}" 2 && _baihas "${r}" "NÃO MEDI: o check no namespace do MainPID" && _baihas "${r}" "sudo: a password is required"; }
+  _a_cutfalha() { local r; _bair "$1" install --apply >/dev/null; : > "${d}/st/cut-after-falha"; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"
+    _bairc "${r}" 1 && ! _baihas "${r}" "NÃO MEDI"; }
+  _a_help() { local r rc=0; r="$(bash "$1" --help 2>&1)" || rc=$?
+    BAI_WHY="rc=${rc} fim='$(tail -1 <<< "${r}")'"; [ "${rc}" = 0 ] && case "${r}" in *"3 uso inválido"*) true ;; *) false ;; esac; }
+  _a_opt() { local r; r="$(_bair "$1" install --unit outra)"; BAI_WHY="${r:0:200}"; _bairc "${r}" 3; }
+  _a_applyverify() { local r; r="$(_bair "$1" verify --apply)"; BAI_WHY="${r:0:200}"; _bairc "${r}" 3 && _baihas "${r}" "--apply só no install e no undo"; }
+  _a_testprod() { local r; r="$(BAIR_ENV="ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR=/srv/onion-dev-brain" _bair "$1" show)"; BAI_WHY="${r:0:200}"
+    _bairc "${r}" 3 && _baihas "${r}" "caminho de produção"; }
+  _a_notfound() { local r; : > "${d}/st/notfound"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:200}"; _bairc "${r}" 2 && _baihas "${r}" "não está carregada"; }
+  _baicase "(a1) install sem --apply é ENSAIO: rc 0, nada instalado, sem registro de undo, nenhum restart" \
+    $'if [ "${APPLY}" = 0 ]; then\n  say "ENSAIO OK' $'if false; then\n  say "ENSAIO OK' _a_dry
+  _baicase "(a2) o drop-in: as 4 variáveis do #114 (lista, dono, troca, UM receptor) e a caixa gravável com '-'" \
+    $'printf \'A2A_EXCHANGE_RECEIVERS=%s\\n\' "${RECEIVERS}"' ':' _a_render
+  _baicase "(a3) o ensaio leva à unit transitória as propriedades da unit de hoje + a caixa gravável" \
+    'props+=(-p "ReadWritePaths=${RW_TODAY:+${RW_TODAY} }-${INBOUND}")' 'props+=(-p "ReadWritePaths=${RW_TODAY}")' _a_props
+  _baicase "(a4) ensaio em que a caixa não fica gravável → rc 1, nada instalado" \
+    $'  echo \'  if [ "$o" != rw ] || [ "$m" != "$p" ]; then bad' $'  echo \'  if false; then bad' _a_ensfail
+  _baicase "(a5) --apply: registro do undo, daemon-reload antes do restart, as variáveis no environ do processo novo, verify OK" \
+    'priv install "${own[@]}" -m 0644 "${TMPD}/${DROPIN_NAME}" "${DROPIN_DIR}/${DROPIN_NAME}" || fail_after' 'true || fail_after' _a_apply
+  _baicase "(a6) pré-voo: a caixa <troca>/inbound ausente → rc 1 nomeando-a" \
+    'if ! priv test -d "${INBOUND}"; then pre+=' 'if false; then pre+=' _a_preinbox
+  _baicase "(a7) pré-voo: a caixa com SYMLINK no caminho → rc 1, nada instalado" \
+    'elif [ "$(priv realpath -m -- "${INBOUND}")" != "${INBOUND}" ]; then pre+=' 'elif false; then pre+=' _a_prelink
+  _baicase "(a8) pré-voo: a conta do serviço fora do grupo da troca → rc 1" \
+    'case " $(id -nG "${SVC_USER}" 2>/dev/null) " in *" ${XGRP} "*) : ;;' 'case " $(id -nG "${SVC_USER}" 2>/dev/null) " in *) : ;;' _a_pregrp
+  _baicase "(a9) pré-voo: a lista de revogação com outro dono → rc 1 nomeando o uid" \
+    '[ "${_u}" = "${REVOCATIONS_OWNER_UID}" ] || pre+=' 'true || pre+=' _a_preowner
+  _baicase "(a10) pré-voo: a lista de revogação ausente → rc 1" \
+    'if priv test -L "${REVOCATIONS_FILE}" || ! priv test -f "${REVOCATIONS_FILE}"; then pre+=' 'if false; then pre+=' _a_premissing
+  _baicase "(a11) pré-voo: a lista de revogação é SYMLINK → rc 1 no pré-voo" \
+    'if priv test -L "${REVOCATIONS_FILE}" ||' 'if false ||' _a_prerevlink
+  _baicase "(a12) pré-voo: a lista de revogação ilegível pela conta do serviço → rc 1" \
+    'as_svc test -r "${REVOCATIONS_FILE}" || pre+=' 'true || pre+=' _a_preread
+  _baicase "(a13) /health doente antes do --apply → rc 2, nada escrito, nenhum restart" \
+    "grep -q '\"ok\":true' <<<\"\$(curl -fsS -m 5 \"\${HEALTH_LOCAL}\" 2>/dev/null)\"" 'true' _a_health
+  _baicase "(a14) restart que não troca a invocação → rc 1 com ROLLBACK (a prova seria do boot antigo)" \
+    '[ -n "${inv}" ] && [ "${inv}" != "${old_inv}" ] ||' '[ -n "${inv}" ] ||' _a_sameinv
+  _baicase "(a15) boot desta invocação sem 'auth: enforce' → rc 1" \
+    'grep -q "auth: enforce" <<<"${boot}" || fail_after' 'true || fail_after' _a_noauth
+  _baicase "(a16) boot desta invocação sem a linha da caixa (ponte sem o #114) → rc 1 com o rollback do drop-in" \
+    '    || fail_after "boot desta invocação sem a linha da caixa' '    || true "boot desta invocação sem a linha da caixa' _a_nobox
+  _baicase "(a17) 2º --apply idêntico → NOOP, sem novo restart" \
+    'if cmp -s "${TMPD}/atual.conf" "${TMPD}/${DROPIN_NAME}"; then' 'if false; then' _a_noop
+  _baicase "(a18) drop-in idêntico no disco mas NÃO provado no processo vivo → não é NOOP, reinicia" \
+    '    if [ "${local_vrc}" = 0 ]; then' '    if true; then' _a_noopverify
+  _baicase "(a19) restart que não aplica o drop-in → verify do processo vivo reprova → rc 1 com ROLLBACK" \
+    '_vrc=0; verify_live || _vrc=$?' '_vrc=0; true || _vrc=$?' _a_noeffect
+  _baicase "(a20) --apply sobre drop-in estranho: backup com o conteúdo velho, registro aponta o backup, rollback o reinstala" \
+    'priv install -m 0600 "${DROPIN_DIR}/${DROPIN_NAME}" "${BK}" || die 2' 'true || die 2' _a_backup
+  _baicase "(a21) undo --apply depois do 1º install: remove o drop-in, apaga o registro, reinicia, fora da unit" \
+    'priv rm -f -- "${DROPIN_DIR}/${DROPIN_NAME}" || fail_after' 'true || fail_after' _a_undofirst
+  _baicase "(a22) undo --apply depois de install sobre um anterior: restaura o anterior" \
+    'priv install "${own[@]}" -m 0644 "${rec}" "${DROPIN_DIR}/${DROPIN_NAME}" || fail_after' 'true || fail_after' _a_undorestore
+  _baicase "(a23) undo sem --apply é ENSAIO: rc 0, drop-in e registro intactos, nenhum restart" \
+    'if [ "${APPLY}" = 0 ]; then say "ENSAIO: nada foi escrito. Para desfazer' 'if false; then say "ENSAIO: nada foi escrito. Para desfazer' _a_undodry
+  _baicase "(a24) undo de drop-in estranho sem registro → rc 1, intocado" \
+    'grep -qxF "${MARKER}" "${TMPD}/atual.conf" || die 1 "o ${DROPIN_NAME} instalado NÃO foi gerado' 'true || die 1 "o ${DROPIN_NAME} instalado NÃO foi gerado' _a_undoforeign
+  _baicase "(a25) undo sem nada instalado → NOOP rc 0, nenhum restart" \
+    $'Serviço intocado."; exit 0\n  fi\n  say "undo vai' $'Serviço intocado."\n  fi\n  say "undo vai' _a_undonoop
+  _baicase "(a26) undo com registro que aponta backup sumido → rc 1, nada tocado" \
+    'priv test -f "${rec}" || die 1' 'true || die 1' _a_undobadrec
+  _baicase "(a27) ONION_BRIDGE_A2A_INBOX_* sem o modo de teste → rc 3 (produção não se redireciona)" \
+    "if compgen -e | grep -E '^ONION_BRIDGE_A2A_INBOX_' >/dev/null; then" 'if false; then' _a_env
+  _baicase "(a28) cópia do wrapper fora de um checkout, em produção → rc 3 antes de qualquer sudo" \
+    '    || die 3 "${_f} não é arquivo rastreado' '    || true "${_f} não é arquivo rastreado' _a_copy
+  _baicase "(a29) trava ocupada (update-bridge ou outro wrapper da ponte) → rc 2" 'flock -n 9 || die 2' 'true || die 2' _a_lock
+  _baicase "(a30) verify com o drop-in NÃO carregado na unit → rc 1" \
+    '  case " ${dp} " in *"/${DROPIN_NAME} "*) : ;; *) say "o ${DROPIN_NAME} NÃO está carregado' '  case " ${dp} " in *) : ;; xx) say "o ${DROPIN_NAME} NÃO está carregado' _a_notloaded
+  _baicase "(a31) verify OK; pasta do membro aberta a outros → rc 1 nomeando-a" \
+    $'  echo \'    elif [ $(( 0$(stat -c %a "$md") & 2 )) != 0 ]; then bad' $'  echo \'    elif false; then bad' _a_verify
+  _baicase "(a32) verify: o processo vivo sem uma das variáveis (restart que não aconteceu) → rc 1 nomeando-a" \
+    '[ "${#miss[@]}" = 0 ] || { say "o processo vivo' 'true || { say "o processo vivo' _a_envmiss
+  _baicase "(a33) verify: environ do MainPID ilegível → rc 2 NÃO MEDI, nunca reprovado" \
+    '[ -n "${envs}" ] || { say "NÃO MEDI: não li o environ' 'true || { say "NÃO MEDI: não li o environ' _a_envunread
+  _baicase "(a34) verify: a caixa gravável sem bind próprio no namespace vivo → rc 1" \
+    $'  echo \'  if [ "$o" != rw ] || [ "$m" != "$p" ]; then bad' $'  echo \'  if [ "$o" != rw ]; then bad' _a_nomount
+  _baicase "(a35) pasta de membro que é LINK → o ensaio reprova (a ponte daria 502)" \
+    $'  echo \'    if [ -L "$md" ]; then bad' $'  echo \'    if false; then bad' _a_memberlink
+  _baicase "(a36) sem pasta de membro ainda → AVISO, ensaio rc 0 (a entrega recusa 503 até o ato criá-la)" \
+    '[ "$n" -gt 0 ] || echo "AVISO' '[ "$n" -gt 0 ] || bad "AVISO' _a_nomembers
+  _baicase "(a37) verify em que o sudo -n do nsenter falha (sem a linha n_fail) → rc 2 NÃO MEDI" \
+    "  if ! grep -qE '^n_fail=[0-9]+\$' <<<\"\${out}\"; then" "  if false; then" _a_privfail
+  _baicase "(a38) FALHA medida e o sh morre antes do n_fail → rc 1 REPROVOU, nunca o NÃO MEDI" \
+    "    grep -q '^FALHA ' <<<\"\${out}\" && {" "    false && {" _a_cutfalha
+  _baicase "(a39) --help mostra o EXIT inteiro (até '3 uso inválido')" "'/^# USO/,/^# MODO DE TESTE/p'" "'/^# USO/,/^# EXIT/p'" _a_help
+  _baicase "(a40) opção fora da lista fechada → rc 3" '    *) die 3 "opção não aceita: $1' '    *) shift 2; continue; die 3 "opção não aceita: $1' _a_opt
+  _baicase "(a41) --apply fora do install e do undo → rc 3" \
+    '*) die 3 "--apply só no install e no undo" ;;' '*) APPLY=1; shift ;;' _a_applyverify
+  _baicase "(a42) modo de teste com a pasta de troca de produção → rc 3" \
+    'case "${_r}/" in "${PROD_EXCHANGE_DIR}/"*|' 'case "${_r}/" in "/nunca/"*|' _a_testprod
+  _baicase "(a43) unit não carregada → rc 2 antes de qualquer escrita" \
+    '[ "$(systemctl show -p LoadState --value "${UNIT}" 2>/dev/null)" = loaded ] || die 2' 'true || die 2' _a_notfound
   rm -rf "${d}"
 }
 
@@ -47494,6 +47831,7 @@ _family run_moat_gate_selftests
 _family run_a2a_invite_live_selftests
 _family run_a2a_queue_live_selftests
 _family run_bridge_hardening_selftests
+_family run_bridge_a2a_inbox_selftests
 _family run_chat_runner_selftests
 _family run_migrate_python_service_selftests
 _family run_stt_service_selftests

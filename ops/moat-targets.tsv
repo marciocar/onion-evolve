@@ -46,6 +46,9 @@
 #     bridge-hardening.sh renderiza o 30-integrity.conf, ensaia numa unit transitória, guarda o anterior, instala,
 #     reinicia e prova no namespace vivo. Os placeholders `{}` dos .claude/settings*.json da conta do serviço nascem
 #     por ele (sem arquivo não há bind só-leitura, e o agente poderia criá-lo). O resto de /etc/systemd segue do maestro.
+#   · o drop-in da CAIXA POR MEMBRO do bridge (onion-bridge#114, 2026-11-30, SAC-613) tem wrapper próprio:
+#     bridge-a2a-inbox.sh renderiza o 50-a2a-member-inbox.conf (as 4 variáveis A2A_* e a caixa gravável), roda o
+#     pré-voo, ensaia numa unit transitória, guarda o anterior, instala, reinicia e prova no processo vivo; o undo volta.
 #   · o RUNNER do convidado (degrau 2 do isolamento do /chat, 2026-10-16) tem wrapper próprio: chat-runner.sh lê o
 #     lançador e os modelos das units do bridge servido, renderiza, ensaia numa unit transitória, guarda as ACLs do
 #     estado do bridge, cria o grupo onion-chat, aplica as ACLs, instala o socket, o template e o lançador, prova o
@@ -114,6 +117,7 @@ deploy	path	/etc/caddy	ops/install-caddy-config.sh
 deploy	path	/etc/systemd	-
 deploy	path	/etc/systemd/system/onion-vps-bridge.service.d/30-integrity.conf	ops/bridge-hardening.sh
 deploy	path	/etc/systemd/system/onion-vps-bridge.service.d/40-chat-runner.conf	ops/chat-runner.sh
+deploy	path	/etc/systemd/system/onion-vps-bridge.service.d/50-a2a-member-inbox.conf	ops/bridge-a2a-inbox.sh
 deploy	path	/etc/systemd/system/onion-chat.socket	ops/chat-runner.sh
 deploy	path	/etc/systemd/system/onion-chat@.service	ops/chat-runner.sh
 deploy	path	/etc/systemd/system/onion-chat@.service.d	ops/chat-runner.sh
@@ -179,6 +183,7 @@ ato	script	ops/migrate-python-service.sh	--yes
 ato	script	ops/a2a-invite-live.sh	--apply
 ato	script	ops/a2a-queue-live.sh	--apply
 ato	script	ops/bridge-hardening.sh	--apply
+ato	script	ops/bridge-a2a-inbox.sh	--apply
 ato	script	ops/chat-runner.sh	--apply
 ato	script	ops/stt-service.sh	--apply
 ato	script	ops/slack-persona.sh	--apply,creds,start
