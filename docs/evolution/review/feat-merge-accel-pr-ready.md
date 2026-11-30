@@ -2,7 +2,8 @@
 title: 'Resíduo — o raio-x do PR antes do merge e o selo estável sob rebase (SAC-625, PR-1 do plano aprovado)'
 date: 2026-11-30
 branch: feat/merge-accel-pr-ready
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: b97cb844f6cc4ea8fbebfff352db65e99abcc1cce23a20f84103d40427373963
+reviewed_code_sha256: 86ceba03f49712ecb8b4d279098fe8f17087a888ec750adc40237dca8b833c00
 findings_total: 16
 findings_real: 6
 findings_fixed: 6
