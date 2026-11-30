@@ -108,10 +108,11 @@ campo, segue válido e não entra na conta. O lote (cláusula 10) não sela deci
 Dano medido: dos 49 selos da semana de 14 a 21/11, 9 viraram mecanismo e 40 ficaram texto, sem como separar
 o desenho de propósito da decisão que devia ter virado guarda.
 
-**A pergunta respondida fecha no mesmo selo** (2026-11-29, contrato v4.29): o comando existe para responder. O selo
-cuja decisão traça, apoia ou supera uma `question` aberta a fecha, e o `verified_against` dela diz qual selo a
-respondeu. A resposta que não cobre a pergunta inteira leva `--partial` (aresta `CONSTRAINS`, pergunta aberta). Dano
-que o `--partial` evita: um selo de uma parte, tratado como resposta, tirava do backlog as partes não decididas.
+**A pergunta ligada fecha por declaração, no mesmo selo** (2026-11-29, contrato v4.29): quando a decisão traça, apoia
+ou supera uma `question` pendente, quem sela diz o que ela responde: `--answers Q_A[,Q_B]` ou `--partial`. Sem uma das
+duas, o selador recusa antes de escrever. A aresta não prova resposta (ela diz também de onde a decisão veio), e o
+texto da opção não se adivinha: «Depois» não responde nada. Dano medido na passada adversarial: com o fechamento por
+padrão, o selo de uma parte, ou um adiamento, tirava a pergunta do backlog, e o nó selado não se sela de novo.
 
 ### 7. Nunca selar às cegas, nem campo humano, nem o que não foi perguntado
 A sessão grava **só** o que o maestro respondeu. Pergunta pulada não sela; recomendação da sessão não

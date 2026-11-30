@@ -115,9 +115,11 @@ conta as quatro classes. A classe só sai onde a medição a prova; a **pista de
      (ou `--destination design`, sem `--guard`): todo selo declara se a decisão vira guarda ou é desenho
      (cláusula 6); o medidor conta a dívida das `mechanism` sem guarda feita na linha `guard-debt`;
    - decisão sem nó: `--new D_<ID> --label "<afirmação>" --link <nó de onde veio>` no grafo do tema;
-   - **a pergunta respondida fecha no selo** (contrato v4.29): decisão com `TRACES_TO`, `SUPPORTS` ou `SUPERSEDES`
-     para uma `question` `open` (no `--new --link` ou no selo pelo id) fecha a pergunta. Resposta **parcial** leva
-     `--partial`: a aresta vira `CONSTRAINS` e a pergunta segue aberta. Na dúvida se responde tudo, pergunte;
+   - **pergunta ligada pede escolha explícita** (contrato v4.29): decisão com `TRACES_TO`, `SUPPORTS` ou `SUPERSEDES`
+     para uma `question` pendente (no `--new --link` ou no selo pelo id) leva `--answers Q_A[,Q_B]` (fecha só essas;
+     as outras ligadas viram `CONSTRAINS`) ou `--partial` (não fecha nenhuma). Sem uma das duas o selador sai rc 2 e
+     lista as perguntas. Adiar («Depois», «Parquear») ou responder uma parte é `--partial`; na dúvida, pergunte. O
+     painel (`--painel`) ainda não leva o campo: o nó com pergunta ligada volta recusado e se sela pelo terminal;
    - resposta livre ("Other"): a mesma chamada com `--other`; ambígua → não sela, pergunta de novo.
    - decisão do **core** na ausência do maestro, dentro da autorização dele: a mesma chamada com
      `--decided-by core` (o padrão é `maestro`); o selo diz quem decidiu e fica marcado para a revisão dele.
