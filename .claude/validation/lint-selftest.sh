@@ -13596,7 +13596,8 @@ PY
     r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a lista de revogação" && [ ! -e "${DI}" ]; }
   _a_preread() { local r; chmod 000 "${d}/rev/revocations.json"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
     chmod 0644 "${d}/rev/revocations.json"; _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a lista de revogação ${d}/rev/revocations.json não é legível" && [ ! -e "${DI}" ]; }
-  _a_premode() { local r; chmod 0770 "${d}/x/inbound/dev-pilot"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:400}"
+  _a_premode() { local r; chmod g-s "${d}/x/inbound/dev-pilot";  # (o chmod 0770 do GNU PRESERVA o setgid de diretório)
+    r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:400}"
     _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a pasta de membro ${d}/x/inbound/dev-pilot é $(id -gn) 770, esperado $(id -gn) 2770" && [ ! -e "${DI}" ]; }
   _a_premlink() { local r; mkdir -p "${d}/elsewhere"; ln -s "${d}/elsewhere" "${d}/x/inbound/dev-evil"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:400}"
     _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a pasta de membro ${d}/x/inbound/dev-evil é LINK"; }
