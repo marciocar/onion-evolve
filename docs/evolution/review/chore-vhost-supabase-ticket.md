@@ -2,7 +2,8 @@
 branch: chore/vhost-supabase-ticket
 pr: pendente
 date: 2026-11-30
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 9957a00f12fc08937953cd7f3cb1083586457552f87e74b7c34ae6c8bf2c2d8b
+reviewed_code_sha256: 0b18cbdf3025925eacb361082dcbe4deb74dfe2af3162c6b127f496e99545b9a
 findings_total: 2
 findings_real: 2
 findings_blocking: 0
