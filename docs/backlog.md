@@ -881,7 +881,7 @@
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
-| 40.0 | `P_FULL_PIPELINE_WITH_CONTROL` | memory-mechanisms-2026-11 | Até o final, com controle. Com autorização: executar → commit → PR → merge sem parar para pedir, dentro do piso da linha  |
+| 40.0 | `P_FULL_PIPELINE_WITH_CONTROL` | memory-mechanisms-2026-11 | Até o final, com controle. Com autorização: executar → commit → PR → merge sem parar para pedir, dentro do piso do maestr |
 | 32.0 | `P_EFFICIENCY_AND_EFFICACY` | memory-mechanisms-2026-11 | Eficiência E eficácia, não economia. Tempo, energia e tokens são objetivo prime e se medem. Comece pela menor fatia que funcio |
 | 32.0 | `R_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória maestro-full-pipeline-with-control-mechanism (8 vezes de 19/10 a 29/11): ela não virou mec |
 | 28.0 | `P_FIX_BECOMES_MECHANISM` | memory-mechanisms-2026-11 | Todo ajuste vira mecanismo. O que se repete ou foi corrigido vira hook, lint, flag ou doutrina no repo, no mesmo movimento. A mem |
@@ -895,7 +895,7 @@
 | 19.2 | `R_MARKET_STANDARDS_FIRST` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória market-standards-first (4 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo |
 | 19.2 | `R_RESEARCH_FIRST_OVER_PRIORS` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória research-first-over-priors (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecan |
 | 16.0 | `P_CORE_THINKS_FOR_ECOSYSTEM` | memory-mechanisms-2026-11 | O core pensa pelo ecossistema. Construa o pilar óbvio, veja o que já existe na VPS antes de instalar, e lembre que toda dor acha |
-| 16.0 | `P_LANGUAGE` | memory-mechanisms-2026-11 | Língua. Prosa ao maestro em pt-BR sempre, também depois de compactar. Código em inglês. O core lê rc e JSON, nunca a prosa de |
+| 16.0 | `P_LANGUAGE` | memory-mechanisms-2026-11 | Língua. Prosa ao maestro em pt-BR sempre, também depois de compactar. Código em inglês. O core lê o rc (código de saída) e  |
 | 16.0 | `P_MAESTRO_FLOOR` | memory-mechanisms-2026-11 | O piso fica com o maestro. Ato destrutivo ou irreversível, segredo, PR de guarda, deploy e o que afrouxa o I3 (um escritor por re |
 | 16.0 | `P_ONE_OWNER_PER_REPO` | memory-mechanisms-2026-11 | Um dono por repo (I3). Cada repo tem uma sessão dona, e os escritores dele (subagentes inclusive) são orquestrados por ela; no r |
 | 16.0 | `P_OWN_EVERY_DEFECT` | memory-mechanisms-2026-11 | Dono de todo defeito. Achou, decida e cure já: nada de «pré-existente», e afirmação defasada no CLAUDE.md ou nos docs se cor |

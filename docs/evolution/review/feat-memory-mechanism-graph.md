@@ -2,8 +2,7 @@
 branch: feat/memory-mechanism-graph
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: e9e731342fed0c864aa00c6858f0e57ce48b399961c7fe607f00770be73a4c7d
-reviewed_code_sha256: 2e28f46c544ac8bbea19cb8781f04d11469780ac80533852bbf246260777170b
+reviewed_diff_sha256: pendente
 findings_total: 14
 findings_real: 13
 findings_blocking: 1
@@ -55,6 +54,11 @@ nota: "Refutador pediu mudanças (1 bloqueante, 6 reais, 4 nits). Curei 10. O bl
   o `verified_at` contra a evidence mais nova, com um caso de bancada e um mutante. O delta passou por um 2º refutador isolado
   (só ele, ~95 mil tokens): APPROVED, com 1 real e 2 nits, os 3 curados. O real: uma evidence refutada ainda contava
   como a medida vigente. O 1º nit: o ramo «verified_at ausente» não tinha caso. O 2º nit: esta frase.
+
+- A curadoria APROVOU o núcleo e propôs 4 polimentos de uma linha (L1, L5, L12, L15), aplicados no grafo e projetados.
+  A revisão desse delta é a dela: o texto é o que ela escreveu. Não rodei refutador novo, porque a mudança é só de texto
+  e não toca código. Conferi o radar, o contrato, o lint de nomes e o `--check` do projetor (todos rc 0), e o pré-voo
+  passou 191 casos.
 
 ## Verificação
 
