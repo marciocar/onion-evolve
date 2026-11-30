@@ -13539,7 +13539,8 @@ EOF
   _baicase() {
     local name="$1" old="$2" new="$3" fn="$4" rc_i=1 rc_m=1
     # a trava de PRODUÇÃO nunca é aberta pela bancada, nem por um mutante que caia no ramo de produção
-    sed "s#^PROD_LOCK=.*#PROD_LOCK=${d}/lock#" "${wr}" > "${d}/w.sh"
+    # (num caminho DIFERENTE do da trava de teste: o wrapper recusa o modo de teste com a trava de produção)
+    sed "s#^PROD_LOCK=.*#PROD_LOCK=${d}/prod-lock#" "${wr}" > "${d}/w.sh"
     _baireset; BAI_WHY=""; "${fn}" "${d}/w.sh" && rc_i=0
     if [ "${rc_i}" = 0 ]; then record_pass "bridge-a2a-inbox: ${name}"; else record_fail "bridge-a2a-inbox: ${name}" "${BAI_WHY:-caso não satisfeito}"; fi
     cp "${d}/w.sh" "${d}/m.sh"
@@ -13703,7 +13704,7 @@ PY
   _a_applyverify() { local r; r="$(_bair "$1" verify --apply)"; BAI_WHY="${r:0:200}"; _bairc "${r}" 3 && _baihas "${r}" "--apply só no install e no undo"; }
   _a_testprod() { local r; r="$(BAIR_ENV="ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR=/srv/onion-dev-brain" _bair "$1" show)"; BAI_WHY="${r:0:200}"
     _bairc "${r}" 3 && _baihas "${r}" "caminho de produção"; }
-  _a_testlock() { local r; r="$(BAIR_ENV="ONION_BRIDGE_A2A_INBOX_LOCK=/tmp/onion-update-bridge.lock" _bair "$1" show)"; BAI_WHY="${r:0:200}"
+  _a_testlock() { local r; r="$(BAIR_ENV="ONION_BRIDGE_A2A_INBOX_LOCK=${d}/prod-lock" _bair "$1" show)"; BAI_WHY="${r:0:200}"
     _bairc "${r}" 3 && _baihas "${r}" "trava de produção"; }
   _a_notfound() { local r; : > "${d}/st/notfound"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:200}"; _bairc "${r}" 2 && _baihas "${r}" "não está carregada"; }
   _baicase "(a1) install sem --apply é ENSAIO: rc 0, nada instalado, sem registro de undo, sem daemon-reload" \
