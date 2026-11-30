@@ -317,6 +317,10 @@ class App:
             self._wake(now)
         except Exception:  # acordar a Mestra nunca derruba o laço
             self.loop_errors += 1
+        try:
+            self._confirm_by_box(sessions, now)
+        except Exception:
+            self.loop_errors += 1
         for eff in effects:
             try:
                 self.on_effect(eff)
@@ -457,6 +461,28 @@ class App:
         live = [c for c in cards if c.get("state") != "ended" and not (c.get("slot") or "").startswith("mestra")
                 and any(int(p.get("number") or 0) == int(pr) for p in c.get("recent_prs") or [])]
         return max(live, key=lambda c: c.get("state_since") or 0)["session_id"] if len(live) >= 1 else None
+
+    BOX_CHECK_AFTER_S = 8
+    BOX_CHECK_EVERY_S = 10
+
+    def _confirm_by_box(self, sessions: dict, now: float) -> None:
+        """Mensagem sem confirmação há alguns segundos: se a caixa de entrada da sessão está vazia, ela foi entregue.
+        Medido em 2026-11-29: mensagem enviada com a sessão trabalhando entra na fila do Claude Code e é entregue no
+        meio do turno, sem UserPromptSubmit nem pedido gravado; o cartão ficava em "ainda não confirmou" para sempre."""
+        if self.runner is None or now - getattr(self, "_last_box_check", 0) < self.BOX_CHECK_EVERY_S:
+            return
+        self._last_box_check = now
+        for sid, s in sessions.items():
+            ts = s.get("pending_reply_ts")
+            if not ts or now - ts < self.BOX_CHECK_AFTER_S or not s.get("slot") or s.get("readonly"):
+                continue
+            if s.get("state") in (st.WAITING_PERMISSION, st.WAITING_QUESTION):
+                continue  # num menu, a caixa não diz nada; o aviso segue
+            try:
+                if not self.runner.input_has_text(s["slot"]):
+                    self.update_session(sid, lambda x: x.update(pending_reply_ts=None))
+            except runnermod.RunnerError:
+                continue
 
     def _wake(self, now: float) -> None:
         """Sessão que parou esperando o maestro vai primeiro à Mestra (D14), num aviso agrupado."""

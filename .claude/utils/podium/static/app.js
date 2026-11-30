@@ -408,7 +408,11 @@ function mestraMark(c) {
   const m = (mestraView.sessions || {})[c.session_id] || {}, e = (mestraView.escalations || []).find(x => x.sid === c.session_id);
   const qpos = ((mestraView.helpers || {}).queued || []).find(q => q.sid === c.session_id);
   const ask = m.ask ? `<div class="box mestra-ask"><span class="spin" aria-hidden="true"></span> <b>${qpos ? `Na fila da Mestra (${qpos.pos}º)` : `Mestra ${ASK_PT[m.ask.mode] || "cuidando"}…`}</b> pedido${stamp(m.ask.ts)}${m.ask.note ? `<div class="note">Sua observação: ${esc(m.ask.note)}</div>` : ""}</div>` : "";
-  const rep = m.report ? `<div class="box mestra-report"><h3>${esc(REPORT_PT[m.report.mode] || "Nota da Mestra")}${stamp(m.report.ts)}</h3><div class="md">${md(m.report.text)}</div></div>` : "";
+  // nota mais antiga que o pedido atual da sessão fica recolhida ("nota anterior"): o assunto já andou
+  const old = m.report && (c.last_prompt || {}).ts && m.report.ts < c.last_prompt.ts;
+  const rep = !m.report ? "" : old
+    ? `<details class="box mestra-report old"><summary class="sec">${esc(REPORT_PT[m.report.mode] || "Nota da Mestra")} (anterior)${stamp(m.report.ts)}</summary><div class="md">${md(m.report.text)}</div></details>`
+    : `<div class="box mestra-report"><h3>${esc(REPORT_PT[m.report.mode] || "Nota da Mestra")}${stamp(m.report.ts)}</h3><div class="md">${md(m.report.text)}</div></div>`;
   return ask + rep + (m.blocked ? `<p class="warn">Fora da Mestra: ${esc(m.blocked.reason)}. Ela volta a cuidar desta sessão quando você responder.</p>` : "")
     + (m.last ? `<p class="note mestra-said">↳ <b>Mestra respondeu</b>${stamp(m.last.ts)}: ${esc(m.last.text)}</p>` : "")
     + (e ? escBlock(e, true) : "");

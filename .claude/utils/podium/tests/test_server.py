@@ -10,6 +10,7 @@ from pathlib import Path
 from _support import PODIUM_DIR  # noqa: F401
 import server
 import spool
+import state as st
 
 SID = "0cb3cc4b-1111-2222-3333-444455556666"
 
@@ -268,6 +269,19 @@ class ServerTest(unittest.TestCase):
         finally:
             with self.app.lock:
                 self.app.cards.pop(msid, None)
+
+    def test_pending_reply_clears_when_the_box_is_empty(self):
+        # mensagem entregue no meio do turno (sessão trabalhando) não tem UserPromptSubmit: a caixa vazia confirma
+        sid = "bbbb9999-1111-2222-3333-444455556666"
+        s = st.new_session(sid); s.update(state="waiting_reply", slot="lab", readonly=False, pending_reply_ts=time.time() - 60)
+        self.app.store.put_session(s)
+        self.runner.input_has_text = lambda slot: False
+        try:
+            self.app._last_box_check = 0
+            self.app._confirm_by_box({sid: s}, time.time())
+            self.assertIsNone(self.app.store.get_session(sid)["pending_reply_ts"])
+        finally:
+            del self.runner.input_has_text
 
     def test_commands_endpoint(self):
         self.assertEqual(self.req("GET", "/api/commands")[0], 401)
