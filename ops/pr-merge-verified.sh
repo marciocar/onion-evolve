@@ -1562,7 +1562,8 @@ while [ "$_mg" = CONFLICTING ] || [ "${_behind}" -gt 0 ]; do
   say "PR #${PR} ${_rb_state} — auto-rebase ${_rebases}/${_REBASE_MAX} na worktree ${_wt} (pr-finalize --rebase --push)"
   # o teto da espera pelo lease fica ABAIXO do timeout de quem chama (o merge-serial dá 1200 s ao verificado, e o
   # lease espera 1800 s por padrão): sem isto o timeout vencia antes e o adiamento virava "não sei" (revisão de 2026-11-22)
-  _rb_out="$(cd "$_wt" && ONION_LOAD_WAIT_MAX="${ONION_MERGE_LEASE_WAIT_MAX:-600}" bash ops/pr-finalize.sh --rebase --push 2>&1)"; _rb_rc=$?
+  # 1 espera só (SAC-625): a fila da carga, no caminho do merge, é da SÉRIE (ops/merge-serial.sh), fora do lock e do teto dela
+  _rb_out="$(cd "$_wt" && ONION_LOAD_WAIT_MAX="${ONION_MERGE_LEASE_WAIT_MAX:-600}" ONION_LOAD_QUEUE_ROUNDS=1 bash ops/pr-finalize.sh --rebase --push 2>&1)"; _rb_rc=$?
   fi
   # ══ ADIADO PELA CARGA (defeito medido em 2026-11-21/22) ═══════════════════════════════════════════════════════
   # O pr-finalize pega a vaga do lease de carga depois do rebase LOCAL e antes do pré-voo, do lint e do push; quando o
