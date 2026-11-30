@@ -2,6 +2,7 @@
 # Gerado por: bash .claude/validation/kg-machine-path-check.sh --emit-baseline
 # passivo<TAB>grafo<TAB>nó<TAB>campo<TAB>token — caminho tolerado; o número só ENCOLHE (crescer vs origin/main é HARD).
 # isento<TAB>grafo<TAB>nó<TAB>marcador — nó com x_path_is_content (selo P4) que isenta algo; isenção nova sai SOFT até entrar aqui.
+isento	docs/evolution/research/a2a-backbone-product-2026-11/a2a-backbone-product-2026-11.kg.yaml	D_DEV_BRAIN_BRIDGE_INBOX_DROPIN_1130	citação
 isento	docs/evolution/research/chat-agent-isolation-2026-10/chat-agent-isolation-2026-10.kg.yaml	E_SYSTEMD_PROCSUBSET_PID_KEEPS_ENVIRON	citação
 isento	docs/evolution/research/chat-agent-isolation-2026-10/chat-agent-isolation-2026-10.kg.yaml	E_SYSTEMD_PROTECTPROC_HIDES_OTHER_USERS_ONLY	citação
 isento	docs/evolution/research/codex-as-core-2026-10/codex-as-core-2026-10.kg.yaml	E_CUSTOM_AGENTS_ARE_TOML	citação
