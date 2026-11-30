@@ -2,8 +2,8 @@
 branch: feat/session-merge-autonomy
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: 10104827ba508eeb798983ec12bae84b9b080fc572ab3b9d014e161bff4d2fcd
-reviewed_code_sha256: f9fa03f9e473e76ae254c657409b4817a7a6e4908c815508daade7b255fb946e
+reviewed_diff_sha256: pendente
+reviewed_code_sha256: pendente
 findings_total: 34
 findings_real: 34
 findings_blocking: 8
@@ -14,7 +14,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "refutador isolado (agente general-purpose novo, opus, só leitura, sem o contexto da conversa), 3 passadas sobre o diff contra origin/main, com reprodução em sandbox na 1ª"
-nota: "3 passadas: B1 (a ref origin/main local reescrevível) e B2 (outro clone pulava o gate) na 1ª; N1 (opt-in lido da ref local), N2 (a sessão se concedia o opt-in) e N3 (a exceção não cobria settings, tokenizador e o merge verificado) na 2ª; R1 (o opt-in mudava de repo trocando o remote) na 3ª. Todos curados, com caso e mutante; a cura do R1 é coberta pela bancada (op7 e o mutante), sem 4ª passada. Bancada pr_merge_verified e baton_pulse: 630 verdes ao fim do pre-pr."
+nota: "3 passadas: B1 (a ref origin/main local reescrevível) e B2 (outro clone pulava o gate) na 1ª; N1 (opt-in lido da ref local), N2 (a sessão se concedia o opt-in) e N3 (a exceção não cobria settings, tokenizador e o merge verificado) na 2ª; R1 (o opt-in mudava de repo trocando o remote) na 3ª. Todos curados, com caso e mutante; a cura do R1 é coberta pela bancada (op7 e o mutante), sem 4ª passada. Bancada pr_merge_verified e baton_pulse: 630 verdes ao fim do pre-pr. Rebase de 30/11 (~15:40Z) sobre a main com o bloco CICLO (SAC-589): o hash de código mudou (f9fa03f9e473 → 16bdd2b7c48a) só pelo contexto de um hunk do cabeçalho de baton-pulse.sh; uma 4ª passada de refutador isolado (sonnet, só leitura) comparou o diff antigo e o novo: nenhuma linha + ou − diferente, as duas intenções preservadas, bash -n ok. APROVA."
 ---
 
 # Passada adversarial: `feat/session-merge-autonomy`
