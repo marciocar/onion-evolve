@@ -2,8 +2,7 @@
 branch: feat/sac-599-escalation-ladder
 pr: pendente
 date: 2026-11-30
-reviewed_diff_sha256: c67c6b7de532b59ab5e8a3ec4203494e20e63d9469aa76c66ef53ea975553675
-reviewed_code_sha256: 163ec8ced47c3f3b46a1b37f0fc1a0a9203905d0a3d42573c57ac10b5fc8e902
+reviewed_diff_sha256: pendente
 findings_total: 25
 findings_real: 21
 findings_blocking: 4
@@ -14,7 +13,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "Agente refutador separado (general-purpose), só leitura, sem o contexto da conversa, com mandato de refutar; não escreveu o código. 1ª passada: REPROVA com 3 bloqueantes. 2ª passada, sobre as curas: REPROVA com 1 bloqueante (o hook aceitava o texto do comando da sessão nova). 3ª passada, sobre essas curas: APROVA, com 6 ressalvas declaradas (achados 19 a 25)."
-nota: "tokens e duration_min somam as três passadas (145380 + 144317 + 121506; 4 + 5 + 3 min, relógio do harness). PR encadeado sobre o #1801 (SAC-584). Toca guarda (.claude/hooks/, lint-selftest.sh): o merge é do maestro."
+nota: "tokens e duration_min somam as três passadas (145380 + 144317 + 121506; 4 + 5 + 3 min, relógio do harness). PR encadeado sobre o #1801 (SAC-584). Depois da 3ª passada, só uma mudança de forma: o marcador (core-only) da REGRA 100 foi para a linha que cita ops/session-open.sh (o lint do pr-finalize apontou), e a string do comando é a mesma. Toca guarda (.claude/hooks/, lint-selftest.sh): o merge é do maestro."
 ---
 
 # Passada adversarial: `feat/sac-599-escalation-ladder`
