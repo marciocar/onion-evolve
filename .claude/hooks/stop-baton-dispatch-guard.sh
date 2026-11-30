@@ -89,14 +89,18 @@ def ts_epoch(r):
     except ValueError: return None
 t0 = ts_epoch(start)
 
-tools = []   # (nome, comando-ou-'')
+tools, failed = [], set()   # (nome, comando-ou-destinatário, id) · ids cujo resultado veio com is_error
 for r in rows[1:]:
+    if r.get('type') == 'user':
+        for c in (r.get('message') or {}).get('content') or []:
+            if isinstance(c, dict) and c.get('type') == 'tool_result' and c.get('is_error'): failed.add(c.get('tool_use_id'))
+        continue
     if r.get('type') != 'assistant': continue
     for c in (r.get('message') or {}).get('content') or []:
         if isinstance(c, dict) and c.get('type') == 'tool_use':
             inp_ = c.get('input') or {}
             # Bash → o comando; SendMessage → o destinatário (o repasse da escada de escalada se cumpre por ele)
-            tools.append((c.get('name') or '', str(inp_.get('command') or inp_.get('to') or '') if isinstance(inp_, dict) else ''))
+            tools.append((c.get('name') or '', str(inp_.get('command') or inp_.get('to') or '') if isinstance(inp_, dict) else '', c.get('id')))
 
 reasons = []
 # O SINAL DE «RODOU O MEDIDOR» é o CARIMBO que o próprio pulso grava (<estado>/last-pulse-<sessão>.tsv), com hora no
@@ -131,10 +135,10 @@ if loop_baton and not ran_pulse:
 
 # (2) o carimbo deste turno exigiu DESPACHAR e nada foi despachado nem registrado no card
 if cards:
-    opened = any(n in ('Agent', 'Task') for n, _ in tools)
+    opened = any(n in ('Agent', 'Task') for n, _, _i in tools)
     noted = any(n == 'Bash' and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd)
                 and any(re.search(r'(?<![A-Za-z0-9_-])' + re.escape(c) + r'(?![A-Za-z0-9_-])', cmd) for c in cards)
-                for n, cmd in tools)
+                for n, cmd, _i in tools)
     if not (opened or noted):
         reasons.append('o pulso deste turno exigiu DESPACHAR (' + ', '.join(cards) + ') e o turno não abriu agente nem '
                        'registrou no card. Despache agora (Agent nomeado) ou diga no card por que não: '
@@ -144,13 +148,16 @@ if cards:
 # registrando no card. Abrir Agent NÃO cumpre: as vagas de agente estavam cheias, e é por isso que a escada subiu.
 def _noted(card):
     return any(n == 'Bash' and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd)
-               and re.search(r'(?<![A-Za-z0-9_-])' + re.escape(card) + r'(?![A-Za-z0-9_-])', cmd) for n, cmd in tools)
+               and re.search(r'(?<![A-Za-z0-9_-])' + re.escape(card) + r'(?![A-Za-z0-9_-])', cmd) for n, cmd, _i in tools)
 for cls_, card, target in esc:
     if cls_ == 'ESCALATE_PEER':
-        done = _noted(card) or any(n == 'SendMessage' and cmd.strip() == target for n, cmd in tools)
+        # o destinatário EXATO, ou o nome com o [ref] que a ferramenta pede quando dois nomes colidem
+        done = _noted(card) or any(n == 'SendMessage' and (cmd.strip() == target or cmd.strip().startswith(target + ' [')) for n, cmd, _i in tools)
         how = f'mande a mensagem pronta do pulso à sessão «{target}» (SendMessage)'
     elif cls_ == 'ESCALATE_NEW_SESSION':
-        done = _noted(card) or any(n == 'Bash' and 'session-open.sh' in cmd and target in cmd for n, cmd in tools)
+        # o abridor com ESSE nome (token inteiro) e que NÃO falhou: o texto do comando sozinho não prova que a sessão abriu
+        done = _noted(card) or any(n == 'Bash' and _i not in failed
+                                   and re.search(r'session-open\.sh\s+' + re.escape(target) + r'(?:\s|$)', cmd) for n, cmd, _i in tools)
         how = f'abra a sessão temporária «{target}» pelo comando do pulso'
     else:
         continue
