@@ -2,7 +2,8 @@
 title: 'Resíduo — a fila de merge pronta e inerte: merge_group nos checks exigidos e o ruleset com merge_queue à parte (SAC-625, cura 2)'
 date: 2026-11-30
 branch: docs/merge-accel-queue
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: a2a3f168ca0facbddcde3f23d1dde8ab421576505f1a272efc8290df14a7a995
+reviewed_code_sha256: dd4b94292eca251465763193f2dd1919e4d59f6e181765290b55cb3389b70c4b
 findings_total: 8
 findings_real: 2
 findings_fixed: 1
