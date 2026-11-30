@@ -16,6 +16,8 @@
 # Uso:
 #   bash ops/pr-finalize.sh [--rebase] [--push] [--check] [-m "<assunto do commit de projeções>"]
 #
+#   ONION_LOAD_QUEUE_ROUNDS=N (1..20, padrão 3): esperas do lease de carga antes do exit 75 (ADIADO). TETO DECLARADO da
+#             espera: N × ONION_LOAD_WAIT_MAX (padrão 1800 s ⇒ até 90 min). Quem chama com teto próprio passa 1.
 #   --check   faz o pré-voo inteiro numa worktree DESCARTÁVEL e diz o que faria — projeções que
 #             mudariam, o carimbo do resíduo (ou a recusa), as violações HARD do commit — sem escrever
 #             nada no repo: nem árvore, nem índice, nem resíduo, nem ref, nem push. Saída 0 = a rodada
@@ -381,10 +383,25 @@ if [ -r ops/load-lease.sh ]; then
   . ops/load-lease.sh
   export ONION_LOAD_LEASE_WHO=pr-finalize
   _ll_rc=0
+  # o teto da fila da carga é validado ANTES da 1ª espera (achado da passada adversarial): inválido morria só depois de 30 min
+  _ll_rounds="${ONION_LOAD_QUEUE_ROUNDS:-3}"
+  case "${_ll_rounds}" in ''|*[!0-9]*) die "ONION_LOAD_QUEUE_ROUNDS='${_ll_rounds}' não é inteiro ≥ 1" ;; esac
+  [ "$((10#${_ll_rounds}))" -ge 1 ] && [ "$((10#${_ll_rounds}))" -le 20 ] || die "ONION_LOAD_QUEUE_ROUNDS='${_ll_rounds}' fora de 1..20"
+  _ll_rounds="$((10#${_ll_rounds}))"
   # SEMPRE uma vaga desde 2026-11-10 (a batuta): só com ONION_SELFTEST_FULL=1 ela era pega, e três
   # fechamentos com pré-voo, mais agentes com bancada e mutantes, rodaram juntos (load 16–19). A cura
   # improvisada foi um `flock` à mão em volta do pr-finalize; agora é a mesma vaga da bancada e dos mutantes.
   load_lease_acquire || _ll_rc=$?
+  # A CARGA VIRA FILA (SAC-625, plano aprovado pelo maestro em 2026-11-30): o teto do lease estourado era o fim da rodada
+  # (exit 75, «rode de novo») e alguém tinha de voltar e rodar. Agora a rodada volta à fila sozinha até
+  # ONION_LOAD_QUEUE_ROUNDS esperas (padrão 3; teto declarado = rodadas × ONION_LOAD_WAIT_MAX). Nada foi enviado entre
+  # uma espera e outra. Só esgotadas as rodadas vale o exit 75 de antes. O verificado passa 1: quem refaz é a série.
+  _ll_round=1
+  while [ "${_ll_rc}" = 4 ] && [ "${_ll_round}" -lt "${_ll_rounds}" ]; do
+    _ll_round=$((_ll_round + 1))
+    echo "PR-FINALIZE: carga: o teto da espera estourou sem vaga — volto à fila (espera ${_ll_round}/${_ll_rounds}); nada foi enviado" >&2
+    _ll_rc=0; load_lease_acquire || _ll_rc=$?
+  done
   # rc 75 (EX_TEMPFAIL) = ADIADO PELA CARGA, contrato com quem chama (o pr-merge-verified, 2026-11-22): com o rc 1 de
   # sempre, o auto-rebase lia o teto do lease como "conflito de FONTE". O rc 2 (não mediu) segue rc 1: não é adiamento.
   if [ "${_ll_rc}" = 4 ]; then

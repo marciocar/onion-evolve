@@ -74,6 +74,7 @@
 #   ONION_MERGE_SERIAL_CI_WAIT       teto de espera pelo CI de um head, s (2700)
 #   ONION_MERGE_SERIAL_POLL          intervalo de leitura do CI, s (60)
 #   ONION_MERGE_SERIAL_ROUNDS        rodadas por PR (CI → lock → verificado) antes de desistir (6)
+#   ONION_MERGE_LOAD_ROUNDS          adiamentos pela carga (verificado rc 5) por PR, esperados FORA do lock (3; não gastam as rodadas acima)
 #   ONION_MERGE_SERIAL_MERGE_TIMEOUT teto da chamada ao verificado dentro do lock, s (1200)
 #   ONION_MERGE_REBASE_MAX           rebases automáticos por PR na série inteira (2)
 # =============================================================================
@@ -100,6 +101,11 @@ main() {
   local _lock_wait="${ONION_MERGE_SERIAL_LOCK_WAIT:-1800}" _ci_wait="${ONION_MERGE_SERIAL_CI_WAIT:-2700}"
   local _poll="${ONION_MERGE_SERIAL_POLL:-60}" _rounds_max="${ONION_MERGE_SERIAL_ROUNDS:-6}"
   local _merge_to="${ONION_MERGE_SERIAL_MERGE_TIMEOUT:-1200}" _rebase_max="${ONION_MERGE_REBASE_MAX:-2}"
+  # A CARGA VIRA FILA (SAC-625): o verificado adiado pela carga (rc 5) parava a série inteira, e alguém tinha de rodar
+  # de novo. Agora a série espera a carga FORA do lock (ops/load-lease.sh wait) e refaz o PR, até ONION_MERGE_LOAD_ROUNDS
+  # vezes por PR (padrão 3). Teto declarado: rodadas × o teto da espera do lease.
+  local _load_rounds_max="${ONION_MERGE_LOAD_ROUNDS:-3}"
+  case "${_load_rounds_max}" in ''|*[!0-9]*) echo "ONION_MERGE_LOAD_ROUNDS='${_load_rounds_max}' não é inteiro" >&2; return 2 ;; esac
   local _v; for _v in "${_lock_wait}" "${_ci_wait}" "${_poll}" "${_rounds_max}" "${_merge_to}" "${_rebase_max}"; do
     case "${_v}" in ''|*[!0-9]*) die "parâmetro de ambiente não inteiro: '${_v}'" ;; esac
   done
@@ -198,14 +204,14 @@ main() {
 
   exec 9>>"${_lock}" || die "não consegui abrir o arquivo do lock ${_lock}"
 
-  local _pr _round _rebases _rc _out _mot _final _ok=0
+  local _pr _round _rebases _rc _out _mot _final _ok=0 _load_rounds=0
   local -a _ARGS
   for _pr in "${PRS[@]}"; do
     if [ -n "${SKIP[${_pr}]:-}" ]; then
       printf '#%s já estava MERGED antes desta série (mergedAt=%s) — não é merge deste run\n' "${_pr}" "${SKIP[${_pr}]}"
       continue
     fi
-    _rebases=0; _round=0; _rc=1
+    _rebases=0; _round=0; _rc=1; _load_rounds=0
     while :; do
       _round=$((_round+1))
       [ "${_round}" -le "${_rounds_max}" ] \
@@ -242,6 +248,25 @@ main() {
       case "${_rc}" in
         0) break ;;
         4) _rebases=$((_rebases+1)); say "#${_pr} rebaseado (${_rebases}/${_rebase_max}) — lock solto; o CI do head novo é esperado fora dele"; continue ;;
+        5) _load_rounds=$((${_load_rounds:-0}+1))
+           # a rodada da carga tem teto PRÓPRIO: não come o _rounds_max (CI/rebase), que culparia a coisa errada
+           _round=$((_round-1))
+           if [ "${_load_rounds}" -le "${_load_rounds_max}" ]; then
+             say "#${_pr} adiado pela CARGA (${_load_rounds}/${_load_rounds_max}) — espero a carga E uma vaga fora do lock e refaço"
+             # `run -- true`, não `wait` (achado da passada adversarial): o `wait` só olha a carga, e o adiamento pode
+             # vir de VAGA ocupada com a carga baixa — aí a série refazia na hora e a espera caía de novo dentro do lock.
+             # Pegar e soltar uma vaga prova que havia vaga agora. Sem o fd do lock (solto, mas aberto).
+             local _lw _lwrc
+             _lw="$(bash "$(dirname "${_verified}")/load-lease.sh" run -- true 9>&- 2>&1)"; _lwrc=$?
+             case "${_lwrc}" in
+               0) : ;;
+               2) printf '#%s NÃO mergeou — o lease de carga não mediu (load-lease rc=2: %s); a série PARA aqui\n' "${_pr}" "$(tail -1 <<< "${_lw}")"; return 1 ;;
+               *) say "#${_pr} a espera da carga também estourou o teto (load-lease rc=${_lwrc}: $(tail -1 <<< "${_lw}")) — refaço assim mesmo" ;;
+             esac
+             continue
+           fi
+           printf '#%s NÃO mergeou — adiado pela carga %s vez(es) neste PR (teto ONION_MERGE_LOAD_ROUNDS); a série PARA aqui\n' "${_pr}" "${_load_rounds_max}"
+           return 1 ;;
         124|137) printf '#%s NÃO mergeou (ou não sei) — o verificado passou do teto de %ss; confira o PR no forge; a série PARA aqui\n' "${_pr}" "${_merge_to}"; return 1 ;;
       esac
       # head andou entre a espera e o lock (check novo nasceu): outra rodada, não falha

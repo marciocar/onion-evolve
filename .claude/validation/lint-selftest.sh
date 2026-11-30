@@ -30416,6 +30416,7 @@ case "${mode}" in
   rebase)  n="$(cat "${s}/hn")"; n=$((n+1)); echo "${n}" > "${s}/hn"; echo "h${pr}x${n}" > "${s}/head"
            echo "${CI_AFTER_REBASE:-2}" > "${s}/ci_left"; echo MERGEABLE > "${s}/mergeable"; echo "↻ PR #${pr} rebaseado"; rc=4 ;;
   pending) echo "✗ há check PENDENTE — merge recusado (esperar não é opcional)"; rc=1 ;;
+  load)    echo "✗ auto-rebase ADIADO PELA CARGA — o lease de carga não liberou a vaga do pr-finalize (pr-finalize rc=75)"; rc=5 ;;
   *)       echo "✗ check-run do head concluiu em falha e NÃO foi dispensado: lint — merge recusado"; rc=1 ;;
 esac
 echo "merge-end ${pr}" >> "${MS_EV}"
@@ -30468,6 +30469,58 @@ GH
   }
   _reset() { rm -rf "${st}"; mkdir -p "${st}"; : > "${ev}"; }
   local lock="${repo}/.git/onion-merge-serial.lock"
+  # o lease de mentira ao lado do verificado: registra a espera (a série espera a carga FORA do lock)
+  printf '#!/usr/bin/env bash\n[ -e "/proc/$$/fd/9" ] && echo "lease-wait-com-lock" >> "${MS_EV}"\necho "lease-wait $1" >> "${MS_EV}"\n[ -n "${LQ_LEASE_RC:-}" ] && { echo "load-lease: não mediu a carga"; exit "${LQ_LEASE_RC}"; }\nexit 0\n' > "${repo}/ops/load-lease.sh"
+
+  # (lq) A CARGA VIRA FILA (SAC-625): o verificado adiado pela carga (rc 5) duas vezes e depois verde ⇒ a série espera a
+  #      carga FORA do lock (load-lease wait) e refaz, sem parar; adiado além do teto ⇒ para nomeando o teto
+  _reset
+  _msp 71 b71 MERGEABLE 0 pass "" "load load ok"
+  ONION_MERGE_LOAD_ROUNDS= _ms 71
+  if [ "${_ms_rc}" -eq 0 ] && [ "$(grep -c '^lease-wait run$' "${ev}")" -eq 2 ] && ! grep -q 'lease-wait-com-lock' "${ev}" \
+     && grep -qF '#71 adiado pela CARGA (2/3)' <<< "${_ms_out}" && grep -q '^#71 MERGED mergedAt=' <<< "${_ms_out}"; then
+    record_pass "merge-serial: (lq) adiado pela carga 2x ⇒ espera a carga E uma vaga fora do lock (load-lease run) e refaz, e o PR entra (a série não para)"
+  else record_fail "merge-serial: (lq) fila da carga" "rc=${_ms_rc} ev=[$(tr '\n' ';' < "${ev}")] out=${_ms_out}"; fi
+  _reset
+  _msp 71 b71 MERGEABLE 0 pass "" "load load load"
+  ONION_MERGE_LOAD_ROUNDS=2 _ms 71
+  if [ "${_ms_rc}" -eq 1 ] && grep -qF '#71 NÃO mergeou — adiado pela carga 2 vez(es) neste PR (teto ONION_MERGE_LOAD_ROUNDS)' <<< "${_ms_out}" \
+     && [ "$(grep -c '^merge-start 71' "${ev}")" -eq 3 ]; then
+    record_pass "merge-serial: (lq2) adiado além do teto (ONION_MERGE_LOAD_ROUNDS=2) ⇒ para nomeando o teto, depois de 3 tentativas"
+  else record_fail "merge-serial: (lq2) teto da fila da carga" "rc=${_ms_rc} out=${_ms_out}"; fi
+  # (lq4) o lease que NÃO MEDE (rc 2) na espera ⇒ a série para nomeando o lease, sem refazer às cegas
+  _reset
+  _msp 71 b71 MERGEABLE 0 pass "" "load ok"
+  LQ_LEASE_RC=2 ONION_MERGE_LOAD_ROUNDS= _ms 71
+  if [ "${_ms_rc}" -eq 1 ] && grep -qF '#71 NÃO mergeou — o lease de carga não mediu (load-lease rc=2' <<< "${_ms_out}" && [ "$(grep -c '^merge-start 71' "${ev}")" -eq 1 ]; then
+    record_pass "merge-serial: (lq4) o lease que não mede na espera ⇒ a série para nomeando o lease, sem refazer"
+  else record_fail "merge-serial: (lq4) lease que não mede" "rc=${_ms_rc} out=${_ms_out}"; fi
+  # (lq5) a rodada da carga NÃO come o teto de rodadas de CI/rebase: com ONION_MERGE_SERIAL_ROUNDS=2 e 2 adiamentos, o PR entra
+  _reset
+  _msp 71 b71 MERGEABLE 0 pass "" "load load ok"
+  ONION_MERGE_SERIAL_ROUNDS=2 ONION_MERGE_LOAD_ROUNDS= _ms 71
+  if [ "${_ms_rc}" -eq 0 ] && grep -q '^#71 MERGED mergedAt=' <<< "${_ms_out}"; then
+    record_pass "merge-serial: (lq5) os adiamentos pela carga não gastam o teto de rodadas de CI/rebase"
+  else record_fail "merge-serial: (lq5) carga comendo rodadas" "rc=${_ms_rc} out=${_ms_out}"; fi
+  # (lq3) o pr-finalize volta à fila da carga sozinho: o bloco REAL dele (do `_ll_rounds=` ao `done`, extraído do texto)
+  #       com um lease que estoura o teto 2x e libera na 3ª ⇒ rc 0 em 3 esperas; com ONION_LOAD_QUEUE_ROUNDS=1, a 1ª
+  #       recusa já sai (o verificado passa 1: quem refaz é a série)
+  local _pfq; _pfq="$(python3 -I -c 'import sys
+s = open(sys.argv[1], encoding="utf-8").read().split("\n")
+a = next(i for i, l in enumerate(s) if l.startswith("  _ll_rounds="))
+b = next(i for i in range(a, len(s)) if s[i] == "  done")
+print("\n".join(s[a:b + 1]))' "${REPO_ROOT}/ops/pr-finalize.sh" 2>&1)"
+  local _q1 _q2 _q3 _q4
+  _lqrun() { env -u ONION_LOAD_QUEUE_ROUNDS "$@" bash -c 'die() { echo "DIE $*"; exit 9; }; _n=0; load_lease_acquire() { _n=$((_n+1)); set -- ${LQ_SEQ}; shift $((_n-1)); return "${1:-0}"; }
+_ll_rc=0
+'"${_pfq}"'
+echo "rc=${_ll_rc} n=${_n}"' 2>&1; }
+  _q1="$(_lqrun LQ_SEQ="4 4 0")"; _q2="$(_lqrun LQ_SEQ="4 4 0" ONION_LOAD_QUEUE_ROUNDS=1)"
+  _q3="$(_lqrun LQ_SEQ="4 4 4 4")"; _q4="$(_lqrun LQ_SEQ="0" ONION_LOAD_QUEUE_ROUNDS=abc)"
+  if grep -q '^rc=0 n=3$' <<< "${_q1}" && grep -qF 'volto à fila (espera 3/3)' <<< "${_q1}" && grep -q '^rc=4 n=1$' <<< "${_q2}" \
+     && grep -q '^rc=4 n=3$' <<< "${_q3}" && grep -q "^DIE ONION_LOAD_QUEUE_ROUNDS='abc'" <<< "${_q4}" && ! grep -q '^rc=' <<< "${_q4}"; then
+    record_pass "merge-serial: (lq3) o pr-finalize volta à fila da carga sozinho (2 tetos e libera na 3ª ⇒ rc 0; 3 tetos ⇒ rc 4 no teto declarado; 1 rodada sai na hora; valor inválido morre ANTES da 1ª espera)"
+  else record_fail "merge-serial: (lq3) fila do pr-finalize" "q1=[${_q1}] q2=[${_q2}] q3=[${_q3}] q4=[${_q4}]"; fi
 
   # (c)+(s) DUAS séries concorrentes: a espera de CI corre em PARALELO, e só o merge é exclusivo
   _reset
