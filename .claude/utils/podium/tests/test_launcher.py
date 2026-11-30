@@ -7,8 +7,8 @@ import launcher
 
 class LauncherTest(unittest.TestCase):
     def test_render_fills_values(self):
-        text = launcher.render(Path("/home/julin/granaai"), 7801, "Ubuntu")
-        self.assertIn('$Repo = "/home/julin/granaai"', text)
+        text = launcher.render(Path("/home/user/meurepo"), 7801, "Ubuntu")
+        self.assertIn('$Repo = "/home/user/meurepo"', text)
         self.assertIn("$Port = 7801", text)
         self.assertIn('$Distro = "Ubuntu"', text)
         self.assertIn(str(PODIUM_DIR), text)

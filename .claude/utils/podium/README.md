@@ -2,16 +2,16 @@
 
 Uma página no navegador onde você vê **quem está esperando você**, lembra **onde cada sessão estava**
 e **responde** sem abrir terminal. Roda só na sua máquina (WSL), um repositório por vez.
-Desenho e decisões: [RFC-0006](../../../docs/evolution/rfc/rfc-0006-podium-session-central.md).
+Desenho e decisões: RFC-0006 do Onion (docs/evolution/rfc/rfc-0006-podium-session-central.md, no repositório do core).
 
 ## Instalar num repositório
 
 ```bash
 P=~/onion-pessoal/.claude/utils/podium
-python3 -I $P/podium.py --repo ~/granaai install --dry-run   # mostra o diff do settings.local.json
-python3 -I $P/podium.py --repo ~/granaai install             # grava (com backup) e ignora o estado no git
-python3 -I $P/podium.py --repo ~/granaai install-launcher    # atalho "Pódio granaai" na Área de Trabalho
-python3 -I $P/podium.py --repo ~/granaai doctor              # confere tudo
+python3 -I $P/podium.py --repo ~/meu-repo install --dry-run   # mostra o diff do settings.local.json
+python3 -I $P/podium.py --repo ~/meu-repo install             # grava (com backup) e ignora o estado no git
+python3 -I $P/podium.py --repo ~/meu-repo install-launcher    # atalho "Pódio meu-repo" na Área de Trabalho
+python3 -I $P/podium.py --repo ~/meu-repo doctor              # confere tudo
 ```
 
 - O `install` mexe **só** no `<repo>/.claude/settings.local.json` (nunca no `settings.json`) e põe
@@ -24,7 +24,7 @@ python3 -I $P/podium.py --repo ~/granaai doctor              # confere tudo
 
 - **Abrir:** clique no atalho "Pódio <repo>". Se o servidor não estiver no ar, ele sobe no WSL sem
   janela; esse processo também mantém o WSL vivo sem terminal aberto. A porta padrão é 7801.
-- **Desligar:** `python3 -I $P/podium.py --repo ~/granaai stop` (as sessões no tmux continuam).
+- **Desligar:** `python3 -I $P/podium.py --repo ~/meu-repo stop` (as sessões no tmux continuam).
 - **Fila:** à esquerda, quem espera você há mais tempo fica em cima (resposta, permissão ou pergunta).
 - **Cartão:** em ordem de conversa — pedido original, recap do Claude Code, turno anterior, seu último
   pedido e a resposta logo acima da caixa. Enquanto a sessão trabalha, "Trabalhando…" mostra o que
@@ -104,5 +104,5 @@ cd ~/onion-pessoal/.claude/utils/podium
 timeout 180 nice -n 10 python3 -m unittest discover -s tests
 ```
 
-Na página, `#t=<token>&retrato=1&autoteste=1` roda o autoteste no navegador (não envia nada a
+Na página, o endereço com `autoteste=1` no fragmento (depois do `#t=<token>`, com `retrato=1`) roda o autoteste no navegador (não envia nada a
 nenhuma sessão) e mostra o resultado no canto.

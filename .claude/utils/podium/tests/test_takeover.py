@@ -36,7 +36,7 @@ class TakeoverTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)
-        self.repo = base / "granaai"
+        self.repo = base / "meurepo"
         (self.repo / ".claude" / "beacons").mkdir(parents=True)
         self.fake = base / "bin" / "claude"
         self.fake.parent.mkdir()

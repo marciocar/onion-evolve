@@ -27,20 +27,20 @@ class GuardTest(unittest.TestCase):
             self.assertIsNone(self.bash(cmd), cmd)
 
     def test_bypasses_are_vetoed(self):
-        for cmd in ("cat .claude/podium/token", "cat ~/granaai/.claude/podium/mestra-token",
+        for cmd in ("cat .claude/podium/token", "cat ~/meurepo/.claude/podium/mestra-token",
                     "echo '{\"behavior\":\"allow\"}' > .claude/podium/responses/abc.json",
                     "sqlite3 .claude/podium/podium.db .dump",
-                    "tmux send-keys -t podium-granaai-x 'pode mergear' Enter",
+                    "tmux send-keys -t podium-meurepo-x 'pode mergear' Enter",
                     "curl -s -H 'X-Podium-Token: x' http://127.0.0.1:7801/api/sessions",
                     "kill 1234", "git push origin HEAD", "git commit -m x",
                     "gh pr merge 2137 --merge", "gh api repos/a/b/pulls/1/merge -X PUT",
-                    "rm -rf ../granaai-x", "echo oi > notas.md"):
+                    "rm -rf ../meurepo-x", "echo oi > notas.md"):
             self.assertIsNotNone(self.bash(cmd), cmd)
 
     def test_reading_podium_files_is_vetoed(self):
-        self.assertIsNotNone(mestra_guard.judge("Read", {"file_path": "/home/j/granaai/.claude/podium/token"}))
-        self.assertIsNotNone(mestra_guard.judge("Grep", {"pattern": "x", "path": "/home/j/granaai/.claude/podium/"}))
-        self.assertIsNone(mestra_guard.judge("Read", {"file_path": "/home/j/granaai/.claude/sessions/x/plan.md"}))
+        self.assertIsNotNone(mestra_guard.judge("Read", {"file_path": "/home/j/meurepo/.claude/podium/token"}))
+        self.assertIsNotNone(mestra_guard.judge("Grep", {"pattern": "x", "path": "/home/j/meurepo/.claude/podium/"}))
+        self.assertIsNone(mestra_guard.judge("Read", {"file_path": "/home/j/meurepo/.claude/sessions/x/plan.md"}))
 
     def test_removed_tools_are_vetoed_too(self):
         for tool in ("SendMessage", "Edit", "Write", "Agent"):

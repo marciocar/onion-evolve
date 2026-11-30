@@ -13,7 +13,7 @@ from runner import RunnerError
 from store import Store
 
 SID = "bbbb1111-2222-3333-4444-555566667777"
-Q = {"questions": [{"question": "Onde vai o PR?", "options": [{"label": "GranaAi"}, {"label": "Upstream"}]}]}
+Q = {"questions": [{"question": "Onde vai o PR?", "options": [{"label": "Origem"}, {"label": "Upstream"}]}]}
 
 
 class FakeRunner:
@@ -80,8 +80,8 @@ class MestraRulesTest(unittest.TestCase):
 
     def test_question_free_text_is_signed(self):
         self.put(st.WAITING_QUESTION, {"kind": "question", "tool_input": Q})
-        self.as_mestra("answer", {"option": "other", "text": "GranaAi primeiro"})
-        self.assertEqual(self.typed(), ["[Mestra] GranaAi primeiro"])
+        self.as_mestra("answer", {"option": "other", "text": "Origem primeiro"})
+        self.assertEqual(self.typed(), ["[Mestra] Origem primeiro"])
 
     def test_hands_off_after_maestro_touches(self):
         self.as_maestro("reply", {"text": "eu mesmo respondo"})
@@ -163,7 +163,7 @@ class MestraRulesTest(unittest.TestCase):
         import ledger as lg
         self.app.ledger = lg.Ledger(Path(self.tmp.name))
         self.app.card = {"title": "Liquidações", "wait_kind": {"label": "Decisão"}, "last_answer": {"text": "Q?"}}
-        self.as_mestra("escalate", {"summary": "Onde vai o PR?", "options": ["GranaAi (o padrão)", "Upstream"], "recommend": 0, "why": "w"})
+        self.as_mestra("escalate", {"summary": "Onde vai o PR?", "options": ["Origem (o padrão)", "Upstream"], "recommend": 0, "why": "w"})
         self.as_maestro("reply", {"text": "Upstream"})  # discordou
         self.as_mestra("escalate", {"summary": "Segue?", "options": ["Pode seguir", "Segura"], "recommend": 1})
         self.as_maestro("reply", {"text": "pode seguir"})  # rotina perdida, e discordou
@@ -181,13 +181,13 @@ class MestraRulesTest(unittest.TestCase):
         self.assertEqual(lg.match_option(["Azul (o padrão)", "Verde"], "Azul"), 0)
 
     def test_escalation_is_resolved_when_maestro_acts(self):
-        status, esc = self.as_mestra("escalate", {"summary": "Onde vai o PR?", "options": ["GranaAi", "Upstream"],
+        status, esc = self.as_mestra("escalate", {"summary": "Onde vai o PR?", "options": ["Origem", "Upstream"],
                                                   "recommend": 0, "why": "vale já"})
-        self.assertEqual((esc["recommend"], esc["options"]), (0, ["GranaAi", "Upstream"]))
+        self.assertEqual((esc["recommend"], esc["options"]), (0, ["Origem", "Upstream"]))
         self.assertEqual(len(self.app.mestra.escalations()), 1)
         with self.assertRaises(RunnerError):
             self.as_maestro("escalate", {"summary": "x"})
-        self.as_maestro("reply", {"text": "vai no GranaAi"})
+        self.as_maestro("reply", {"text": "vai no Origem"})
         self.assertEqual(self.app.mestra.escalations(), [])
 
     def test_long_escalation_option_is_kept_whole(self):

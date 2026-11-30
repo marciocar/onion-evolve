@@ -1,7 +1,7 @@
 """Guarda do código do Pódio nas sessões que ele atende (RFC-0006 §16, em aberto até 2026-11-30).
 
-Uma sessão do repositório atendido (granaai) editou o código do Pódio para resolver o próprio problema
-(a do trufflehog, 2026-11-29). O Pódio é mantido no repositório dele (~/onion-pessoal), com testes e
+Uma sessão do repositório atendido editou o código do Pódio para resolver o próprio problema
+(a do trufflehog, 2026-11-29). O Pódio é mantido no repositório dele (o repositório de onde ele foi instalado), com testes e
 commit; mudança feita de dentro de uma sessão atendida não passa por nada disso e some na próxima
 atualização. O hook do Pódio chama `judge` no PreToolUse de toda sessão e devolve "deny" com o motivo:
 a sessão pode LER o código (para entender o Pódio), mas não gravar nele, nem no estado dele
@@ -20,11 +20,10 @@ from pathlib import Path
 
 CODE_DIR = Path(__file__).resolve().parent
 WRITE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
-REASON = ("o código do Pódio é mantido no repositório dele (~/onion-pessoal), com testes e commit; uma sessão "
+REASON = ("o código do Pódio é mantido no repositório dele (o repositório de onde ele foi instalado), com testes e commit; uma sessão "
           "atendida não grava nele nem no estado dele (.claude/podium/). Descreva ao maestro o que precisa mudar "
           "no Pódio, e ele leva à sessão que cuida do Pódio")
-# O caminho do código ou do estado aparece no comando.
-BASH_TARGET = re.compile(r"(onion-pessoal|\.claude/utils/podium|\.claude/podium)(/|\b)")
+
 BASH_WRITE = re.compile(
     r"(^|[\s;&|(`])(rm|mv|cp|tee|dd|truncate|chmod|chown|ln|install|touch|unlink|patch)\s"
     r"|\b(sed|perl)\s+(-[a-zA-Z]*\s+)*-[a-zA-Z]*i"
@@ -48,6 +47,11 @@ def _code_repo(code_dir: Path) -> Path:
     return code_dir
 
 
+def _bash_target(code_dir: Path) -> re.Pattern:
+    """O caminho do código (pelo nome do repositório do Pódio ou pelo link da instalação) ou do estado."""
+    return re.compile(rf"({re.escape(_code_repo(code_dir).name)}|\.claude/utils/podium|\.claude/podium)(/|\b)")
+
+
 def judge(tool_name: str, tool_input: dict, cwd: str | None, state_dir: Path | None = None,
           code_dir: Path = CODE_DIR) -> str | None:
     """None = passa; texto = o motivo do veto."""
@@ -65,6 +69,6 @@ def judge(tool_name: str, tool_input: dict, cwd: str | None, state_dir: Path | N
         return REASON if any(_inside(target, g) for g in guarded) else None
     if tool_name == "Bash":
         cmd = str(ti.get("command") or "")
-        if BASH_TARGET.search(cmd) and BASH_WRITE.search(cmd):
+        if _bash_target(code_dir).search(cmd) and BASH_WRITE.search(cmd):
             return REASON
     return None

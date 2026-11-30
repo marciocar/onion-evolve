@@ -1,6 +1,6 @@
 """Leitura do worklog do Onion (`<repo>/.claude/sessions/<slug>/`) para o cartão.
 
-Formatos medidos no granaai (2026-11-26): `context.md` com título, `Task:`/`Branch:`/`Worktree:`;
+Formatos medidos num repositório adotante (2026-11-26): `context.md` com título, `Task:`/`Branch:`/`Worktree:`;
 id do ClickUp em URL, em `Task: <id>`, em `**Task ID**: <id>` ou em `task-id.txt`; `plan.md` com
 checklist `[x]/[~]/[ ]` ou fases `[ACTIVE]`. Nenhum `STATE.md`.
 """

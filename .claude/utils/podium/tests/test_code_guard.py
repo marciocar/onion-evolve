@@ -13,7 +13,7 @@ class CodeGuardTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.repo = Path(self.tmp.name) / "granaai"
+        self.repo = Path(self.tmp.name) / "meurepo"
         (self.repo / ".claude" / "utils").mkdir(parents=True)
         (self.repo / ".claude" / "utils" / "podium").symlink_to(PODIUM_DIR)  # o link da instalação
         self.state = self.repo / ".claude" / "podium"

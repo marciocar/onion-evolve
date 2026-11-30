@@ -2,7 +2,7 @@
 
 Por PR do master, em ordem:
 1. confere no GitHub: aberto, commit igual ao APROVADO, sem conflito, nenhum check falhando
-   (no granaai os PRs do master não têm check nenhum: medido em 2026-11-27; o portão real é o pre-pr);
+   (PR do master sem check nenhum é comum: o portão real é o pre-pr);
 2. `gh pr merge --merge --match-head-commit <sha aprovado>`, e a gêmea da develop logo depois (decisão
    do maestro: não espera a pipeline);
 3. manda à sessão dona "[Pódio · esteira]": acompanhar a pipeline de produção, finalizar (task, aviso a
@@ -13,7 +13,7 @@ Qualquer surpresa (commit mudou, conflito, check vermelho, merge recusado, sess�
 A pipeline não tem prazo (decisão do maestro): só o marcador de falha para.
 
 Quem faz o merge é o servidor do Pódio, por um ato aprovado pelo maestro preso ao commit, e não uma
-sessão: a guarda de merge do granaai segue vetando merge digitado por modelo.
+sessão: a guarda de merge do repositório segue vetando merge digitado por modelo.
 """
 from __future__ import annotations
 

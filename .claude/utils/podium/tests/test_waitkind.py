@@ -3,7 +3,7 @@ import unittest
 from _support import PODIUM_DIR  # noqa: F401
 import waitkind
 
-# Finais reescritos a partir das 9 sessões reais do granaai (2026-11-28).
+# Finais reescritos a partir das 9 sessões reais de um repositório adotante (2026-11-28).
 CASES = {
     "O build está em andamento desde 12:14; agora são 12:40. Voltei a acompanhar e aviso quando terminar.": "deploy",
     "Testes verdes no master e na develop. Falta só o seu OK para abrir o PR para o master, com a gêmea na develop.": "pr",

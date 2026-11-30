@@ -45,7 +45,7 @@ class WorklogTest(unittest.TestCase):
         self.mk("c", CONTEXT_FORMS["bold"])
         self.mk("d", "# Sem id\n", task_id="86abcdefg\n")
         self.mk("e", "# Smoke\nClickUp: wdqp10tc77 (subtasks: wdqp10tc78)\n"
-                     "Worktree: /home/x/granaai-smoke · branch feature/smoke-multi (de origin/master a59)\n")
+                     "Worktree: /home/x/meurepo-smoke · branch feature/smoke-multi (de origin/master a59)\n")
         self.assertEqual(worklog.read(self.repo, "a")["clickup"]["id"], "86ag7zqxz")
         b = worklog.read(self.repo, "b")
         self.assertEqual(b["clickup"]["url"], "https://app.clickup.com/t/wdqp10tqdt")
@@ -57,7 +57,7 @@ class WorklogTest(unittest.TestCase):
         e = worklog.read(self.repo, "e")
         self.assertEqual(e["clickup"]["id"], "wdqp10tc77")
         self.assertEqual(e["branch"], "feature/smoke-multi")
-        self.assertEqual(e["worktree"], "/home/x/granaai-smoke")
+        self.assertEqual(e["worktree"], "/home/x/meurepo-smoke")
 
     def test_pasted_tag_is_stripped_from_prompts(self):
         c = card.build({"session_id": "s", "state": "working"}, None, None)
