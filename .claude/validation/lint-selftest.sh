@@ -13438,6 +13438,9 @@ run_bridge_a2a_inbox_selftests() {
   local -; set +e
   local wr="${REPO_ROOT}/ops/bridge-a2a-inbox.sh"
   if [ ! -f "${wr}" ]; then record_skip "bridge-a2a-inbox: sem ops/bridge-a2a-inbox.sh (core-only) — nada a testar"; return; fi
+  # o receptor vem do PRÓPRIO wrapper (ops/, core-only): o nome do membro não entra nesta superfície, que viaja
+  local BAI_RCV; BAI_RCV="$(sed -n 's/^RECEIVERS=\([A-Za-z0-9._-]*\).*/\1/p' "${wr}")"
+  [ -n "${BAI_RCV}" ] || { record_fail "bridge-a2a-inbox: receptor" "não li o RECEIVERS= de ${wr}"; return; }
   local BAI_READER="${REPO_ROOT}/.claude/utils/federation-transport/a2a-revocation.py"
   [ -f "${BAI_READER}" ] || { record_fail "bridge-a2a-inbox: leitor" "sem ${BAI_READER}: o ensaio roda o leitor real da revogação"; return; }
   command -v flock >/dev/null 2>&1 || { record_skip "bridge-a2a-inbox: flock ausente → pulado"; return; }
@@ -13481,7 +13484,7 @@ case "$1" in
       sed -n 's/^Environment=//p' "$DI/50-a2a-member-inbox.conf" | tr '\n' '\000' >> "$P/4242/environ"
       sed -n 's/^ReadWritePaths=-\{0,1\}//p' "$DI/50-a2a-member-inbox.conf" >> "$F/mounts"
       x="$(sed -n 's/^Environment=A2A_EXCHANGE_DIR=//p' "$DI/50-a2a-member-inbox.conf")"
-      [ -f "$F/noboxline" ] || echo "[onion-bridge] a2a: caixa por membro pela pasta de troca para brain-granaai em $x" >> "$F/bootlog"
+      [ -f "$F/noboxline" ] || echo "[onion-bridge] a2a: caixa por membro pela pasta de troca para $BAI_RCV em $x" >> "$F/bootlog"
     fi
     echo 4242 > "$F/mainpid" ;;
   *) : ;;
@@ -13527,7 +13530,7 @@ EOF
   _baienv() { printf '%s\n' PATH="${d}/fake:${d}/stub:${PATH}" LC_ALL=C BAI_FAKE="${d}/st" ONION_BRIDGE_A2A_INBOX_TEST=1 \
     ONION_BRIDGE_A2A_INBOX_DROPIN_DIR="${d}/dropin" ONION_BRIDGE_A2A_INBOX_BACKUP_DIR="${d}/bk" ONION_BRIDGE_A2A_INBOX_LOCK="${d}/lock" \
     ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR="${d}/x" ONION_BRIDGE_A2A_INBOX_REVOCATIONS_FILE="${BAI_REV:-${d}/rev/revocations.json}" \
-    ONION_BRIDGE_A2A_INBOX_PROC="${d}/proc" ONION_BRIDGE_A2A_INBOX_READER="${BAI_READER}"; }
+    ONION_BRIDGE_A2A_INBOX_PROC="${d}/proc" ONION_BRIDGE_A2A_INBOX_READER="${BAI_READER}" BAI_RCV="${BAI_RCV}"; }
   # _bair <wrapper> <args…> → "rc|saída", env de teste completo; BAIR_ENV extra (palavras VAR=valor)
   _bair() {
     local w="$1" rc=0 out; shift
@@ -13571,7 +13574,7 @@ PY
     _bairc "${r}" 0 && _baihas "${r}" "# onion-bridge-a2a-inbox: v1" \
       && _baihas "${r}" "Environment=A2A_REVOCATIONS_FILE=${d}/rev/revocations.json"$'\n' \
       && _baihas "${r}" "Environment=A2A_REVOCATIONS_OWNER_UID=$(id -u)"$'\n' \
-      && _baihas "${r}" "Environment=A2A_EXCHANGE_DIR=${d}/x"$'\n' && _baihas "${r}" "Environment=A2A_EXCHANGE_RECEIVERS=brain-granaai"$'\n' \
+      && _baihas "${r}" "Environment=A2A_EXCHANGE_DIR=${d}/x"$'\n' && _baihas "${r}" "Environment=A2A_EXCHANGE_RECEIVERS=${BAI_RCV}"$'\n' \
       && _baihas "${r}" "ReadWritePaths=-${d}/x/inbound" && [ "$(grep -c '^Environment=' <<< "${r#*|}")" = 4 ]; }
   _a_props() { local r; r="$(_bair "$1" install)"; BAI_WHY="${r:0:400} | $(tr '\n' ' ' < "${d}/st/sr-args" 2>/dev/null)"
     _bairc "${r}" 0 && grep -qx "User=$(id -un)" "${d}/st/sr-args" && grep -qx "ReadWritePaths=/home/svc /var/lib/onion-bridge -${d}/x/inbound" "${d}/st/sr-args" \
@@ -13581,7 +13584,7 @@ PY
   _a_apply() { local r; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:700}"
     _bairc "${r}" 0 && _baihas "${r}" "OK — 50-a2a-member-inbox.conf instalado e carregado na unit" && [ -f "${DI}" ] \
       && [ "$(cat "${d}/bk/last-install" 2>/dev/null)" = none ] && [ "$(_baicalls daemon-reload)" = 1 ] && [ "$(_baicalls restart)" = 0 ] \
-      && grep -q 50-a2a "${d}/st/dropins" && [ ! -e "${d}/x/inbound/brain-granaai" ]; }
+      && grep -q 50-a2a "${d}/st/dropins" && [ ! -e "${d}/x/inbound/${BAI_RCV}" ]; }
   _a_next() { local r; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:700}"
     _bairc "${r}" 0 && _baihas "${r}" "bash ops/update-bridge.sh --restart" && _baihas "${r}" "bash ops/bridge-a2a-inbox.sh verify"; }
   _a_preinbox() { local r; rm -rf "${d}/x/inbound"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:300}"
@@ -13605,8 +13608,8 @@ PY
     _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a pasta de membro ${d}/x/inbound/dev-evil é LINK"; }
   # a ponte grava na pasta do REMETENTE (inbound/<signal.from>/): o ensaio mede a do dev, e nada nasce com o nome do receptor
   _a_sender() { local r; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:500}"
-    _bairc "${r}" 0 && _baihas "${r}" "OK pasta do membro gravável ${d}/x/inbound/dev-pilot" && ! _baihas "${r}" "inbound/brain-granaai" \
-      && [ ! -e "${d}/x/inbound/brain-granaai" ]; }
+    _bairc "${r}" 0 && _baihas "${r}" "OK pasta do membro gravável ${d}/x/inbound/dev-pilot" && ! _baihas "${r}" "inbound/${BAI_RCV}" \
+      && [ ! -e "${d}/x/inbound/${BAI_RCV}" ]; }
   _a_noop() { local r n; _baiup "$1"; n="$(ls "${d}/bk" | wc -l)"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
     _bairc "${r}" 0 && _baihas "${r}" "NOOP — o 50-a2a-member-inbox.conf instalado é idêntico" && [ "$(ls "${d}/bk" | wc -l)" = "${n}" ]; }
   _a_noopdisk() { local r n; _bair "$1" install --apply >/dev/null; n="$(ls "${d}/bk" | wc -l)"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:400}"
@@ -13671,7 +13674,7 @@ PY
     _bairc "${r}" 1 && _baihas "${r}" "NÃO tem a linha da caixa"; }
   _a_envmiss() { local r; _baiup "$1"
     tr '\0' '\n' < "${d}/proc/4242/environ" | grep -v '^A2A_EXCHANGE_RECEIVERS=' | tr '\n' '\0' > "${d}/st/e2"; mv "${d}/st/e2" "${d}/proc/4242/environ"
-    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "NÃO tem: A2A_EXCHANGE_RECEIVERS=brain-granaai"; }
+    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "NÃO tem: A2A_EXCHANGE_RECEIVERS=${BAI_RCV}"; }
   _a_envunread() { local r; _baiup "$1"; rm -f "${d}/proc/4242/environ"
     r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 2 && _baihas "${r}" "NÃO MEDI: não li o environ"; }
   _a_nomount() { local r; _baiup "$1"; : > "${d}/st/rw-not-own"
@@ -13749,7 +13752,7 @@ PY
   _baicase "(a16) pré-voo: pasta de membro que é LINK → rc 1 nomeando-a" \
     'if priv test -L "${_md}"; then pre+=' 'if false; then pre+=' _a_premlink
   _baicase "(a17) a caixa é a do REMETENTE: o ensaio mede inbound/<dev>, e nada nasce com o nome do receptor" \
-    'for md in "$p"/*/; do [ -d "$md" ] || continue; md="${md%/}"; n=$((n+1))' 'for md in "$p"/brain-granaai/; do [ -d "$md" ] || continue; md="${md%/}"; n=$((n+1))' _a_sender
+    'for md in "$p"/*/; do [ -d "$md" ] || continue; md="${md%/}"; n=$((n+1))' "for md in \"\$p\"/${BAI_RCV}/; do [ -d \"\$md\" ] || continue; md=\"\${md%/}\"; n=\$((n+1))" _a_sender
   _baicase "(a18) 2º --apply idêntico, processo provado → NOOP, nada escrito" \
     'if cmp -s "${TMPD}/atual.conf" "${TMPD}/${DROPIN_NAME}"; then' 'if false; then' _a_noop
   _baicase "(a19) 2º --apply idêntico sem o restart → NOOP no disco, nada escrito, aponta o restart" \
