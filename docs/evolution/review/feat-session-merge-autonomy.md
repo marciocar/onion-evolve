@@ -3,7 +3,6 @@ branch: feat/session-merge-autonomy
 pr: pendente
 date: 2026-11-29
 reviewed_diff_sha256: pendente
-reviewed_code_sha256: pendente
 findings_total: 34
 findings_real: 34
 findings_blocking: 8
