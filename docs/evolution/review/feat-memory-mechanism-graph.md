@@ -2,8 +2,7 @@
 branch: feat/memory-mechanism-graph
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: 4f47f00a2dfafc329654dbeaadfb7d320eec452f2305d7cb99651c0a3988fc56
-reviewed_code_sha256: 918e41cdca69688d3ef3bde5f71b0abbe2737b0afa2ed349c92a588c2bab4f42
+reviewed_diff_sha256: pendente
 findings_total: 14
 findings_real: 13
 findings_blocking: 1
@@ -60,6 +59,17 @@ nota: "Refutador pediu mudanças (1 bloqueante, 6 reais, 4 nits). Curei 10. O bl
   A revisão desse delta é a dela: o texto é o que ela escreveu. Não rodei refutador novo, porque a mudança é só de texto
   e não toca código. Conferi o radar, o contrato, o lint de nomes e o `--check` do projetor (todos rc 0), e o pré-voo
   passou 191 casos.
+
+- O CI da bancada inteira pegou duas falhas, e as duas são deste PR:
+  - **role-cut (b3, m-hub, p):** por decisão do maestro, o hub e a porta source recebem a superfície inteira do core,
+    menos a identidade. A exclusão do núcleo, do projetor e do checador agora vale só para adopted, standalone e plugins.
+    Nos derivados sem o grafo, a REGRA 123 (Núcleo de princípios é projeção do grafo, teto 15) e a família da bancada
+    se declaram sem objeto (a família pula com aviso visível). Os 3 arquivos saíram da lista de aposentados do
+    `--update`, porque ninguém os teve.
+  - **shard-plan (m):** o aviso do plano de fatias mostrava só 12 nomes. Com a família nova, a 13ª sumia do aviso,
+    contra o «nunca em silêncio» do próprio plano. Agora ele nomeia todas.
+  - Rodei de novo `role_cut, shard_plan, memory_mechanism, hub_role_guard, core_only_role, ops_citation_travel, door,
+    door_mini`: 155 casos verdes. São curas pegas pela própria bancada, sem refutador novo.
 
 ## Verificação
 
