@@ -64,7 +64,7 @@ class HelpersTest(unittest.TestCase):
         argv, kw = self.calls[0]
         self.assertTrue(kw["env"]["PODIUM_SLOT"].startswith("mestra-aj-"), "mesma chave e mesmo veto da Mestra")
         self.assertIn("SendMessage", argv[argv.index("--disallowedTools") + 1])
-        self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk")
+        self.assertEqual(argv[argv.index("--permission-mode") + 1], "auto", "o mesmo modo da Mestra; dontAsk negava leituras")
         role = Path(argv[argv.index("--append-system-prompt-file") + 1]).read_text()
         self.assertIn("UMA sessão: `liquidacoes`", role)
         self.assertIn("nunca proponha lote", role)

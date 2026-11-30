@@ -312,6 +312,14 @@ function painelBox() {
   return `<details class="box painel"><summary class="sec">Como a Mestra vem indo</summary><div class="pgrid">${col("Hoje", painel.hoje || {})}${col("Últimos 7 dias", painel.semana || {})}</div>
     <p class="note">Lições: ${l.approved || 0} aprovadas · ${l.discarded || 0} descartadas · ${l.proposed || 0} esperando você · ${l.retired || 0} aposentadas. O livro começou em 29/11; os números crescem com os dias.</p></details>`;
 }
+function propostasBox() {
+  const ps = mestraView.proposals || [];
+  if (!ps.length) return "";
+  return `<div class="box propostas"><h3>Trabalho novo proposto pela Mestra · ${ps.length}</h3><ul class="liclist">${ps.map(p => `<li class="lic">
+      <div><b>${p.url ? `<a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener noreferrer">${esc(p.task_id)}</a>` : esc(p.task_id)}</b> ${esc(p.title)}</div>
+      <div class="note">${esc(p.why)}</div>
+      <div class="row"><button type="button" class="btn pri" data-prop="open" data-id="${esc(p.id)}">Abrir sessão (/engineer:start)</button><button type="button" class="btn" data-prop="dismiss" data-id="${esc(p.id)}">Agora não</button></div></li>`).join("")}</ul></div>`;
+}
 function cadernoBox() {
   const props = cadernoView.filter(i => i.status === "proposed"), ok = cadernoView.filter(i => i.status === "approved");
   if (!props.length && !ok.length) return "";
@@ -370,6 +378,7 @@ function renderHome(el) {
           <span class="t">${esc(s.title || "(sem título)")}</span><span class="s">${esc(plain(s.where) || "")}</span></button>`).join("")}
         ${n ? "" : `<p class="note">Nada esperando você${m ? "." : ". Com a Mestra fechada, toda sessão que parar te avisa direto."}</p>`}
       </section>
+      ${propostasBox() ? `<section class="homesec">${propostasBox()}</section>` : ""}
       ${cadernoBox() ? `<section class="homesec">${cadernoBox()}</section>` : ""}
       ${m ? `<section class="homesec">${painelBox()}</section>` : ""}
       ${((mestraView.dia || {}).passagem) ? `<section class="homesec"><details class="box"><summary class="sec">Nota de passagem de ${esc(mestraView.dia.passagem.day.split("-").reverse().join("/"))}${stamp(mestraView.dia.passagem.ts)}</summary>
@@ -562,6 +571,8 @@ function renderCard() {
       ${answer ? `<div class="box answer"><h3>${working ? "Resposta parcial (a sessão segue trabalhando)" : "Resposta"}${stamp((c.last_answer || {}).ts)}</h3>
         ${earlierTexts(c, sending).map(t => `<div class="md earlier">${md(t.text)}</div>`).join("")}
         <div class="md final">${md(answer)}</div></div>` : ""}
+      ${working && answer ? `<div class="box working"><span class="spin" aria-hidden="true"></span><div><b>Trabalhando…</b>
+        <div class="note">${esc(activity({...c, state: "working"}) || "Pensando")}</div></div></div>` : ""}
       ${isMestra(c) ? "" : mestraMark(c)}
       ${askBox(c)}
     </div>
@@ -949,6 +960,14 @@ document.addEventListener("click", async e => {
   if (e.target.closest("#back")) { document.body.classList.remove("open"); if (newFormOpen) { newFormOpen = false; renderCard(); } return; }
   const a = e.target.closest("[data-ac]"); if (a) { acAccept(+a.dataset.ac); return; }
   const cp = e.target.closest("[data-copy]"); if (cp) { copyFrom(cp); return; }
+  const pb = e.target.closest("[data-prop]");
+  if (pb) {
+    pb.disabled = true;
+    try { const r = await api(`/api/propostas/${encodeURIComponent(pb.dataset.id)}/${pb.dataset.prop}`, {method: "POST", body: "{}"});
+          notice(pb.dataset.prop === "open" ? `Sessão ${(r.session || {}).slot || ""} aberta com o /engineer:start.` : "Proposta dispensada."); }
+    catch (err) { notice(err.message); } finally { pb.disabled = false; }
+    return;
+  }
   const cb = e.target.closest("[data-cad]");
   if (cb) {
     const what = cb.dataset.cad, id = cb.dataset.id;

@@ -196,6 +196,14 @@ class MestraRulesTest(unittest.TestCase):
         status, esc = self.as_mestra("escalate", {"summary": "s", "options": [longa, "Segura"], "recommend": 0})
         self.assertEqual(esc["options"][0], longa)
 
+    def test_task_proposals(self):
+        p = self.app.mestra.propose_task("86b7abc", "Exportar relatórios em CSV", "https://app.clickup.com/t/86b7abc", "prazo sexta")
+        self.assertEqual([x["id"] for x in self.app.mestra.proposals()], [p["id"]])
+        with self.assertRaises(mestramod.Refused):
+            self.app.mestra.propose_task("86b7abc", "de novo", "", "")
+        self.app.mestra.close_proposal(p["id"], "dismissed")
+        self.assertEqual(self.app.mestra.proposals(), [])
+
     def test_state_survives_restart(self):
         self.as_mestra("reply", {"text": "pode seguir"})
         self.app.mestra.set_paused(True)

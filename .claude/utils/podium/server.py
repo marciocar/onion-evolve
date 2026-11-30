@@ -583,7 +583,7 @@ class App:
         return {"paused": self.mestra.paused, "escalations": self.mestra.escalations(),
                 "history": self.mestra.history(30), "sessions": self.mestra.view_sessions(),
                 "active": self._mestra_active, "inbox": list(self.waker.inbox), "grace_s": wakemod.STUCK_S,
-                "helpers": self.helpers.view(), "dia": self.dia.view()}
+                "helpers": self.helpers.view(), "dia": self.dia.view(), "proposals": self.mestra.proposals()}
 
     def publish_mestra(self) -> None:
         self._publish({"type": "mestra", "mestra": self.mestra_view()})
@@ -826,6 +826,27 @@ def make_handler(app: App):
                 app.mestra.log(actor, "esteira_" + what, None, ok=True, detail=detail, title="Esteira")
                 app._publish({"type": "esteira", "esteira": app.esteira.view(),
                               "delegation": app.esteira.view_delegation(), "advisory": app.esteira.advisory()})
+                app.publish_mestra()
+                return self._json(HTTPStatus.OK, out)
+            if path.startswith("/api/propostas"):
+                actor = getattr(self, "actor", "maestro")
+                parts = path.strip("/").split("/")  # api, propostas[, <id>, open|dismiss]
+                try:
+                    if len(parts) == 2:
+                        out = app.mestra.propose_task(str(body.get("task_id") or ""), str(body.get("title") or ""),
+                                                      str(body.get("url") or ""), str(body.get("why") or ""))
+                    elif len(parts) == 4 and parts[3] in ("open", "dismiss"):
+                        if actor == "mestra":
+                            return self._error(HTTPStatus.FORBIDDEN, "abrir sessão para uma task é do maestro")
+                        out = app.mestra.close_proposal(parts[2], "opened" if parts[3] == "open" else "dismissed")
+                        if parts[3] == "open":
+                            out = {**out, "session": actions.open_task_session(app, out)}
+                    else:
+                        return self._error(HTTPStatus.NOT_FOUND, "rota não encontrada")
+                except (mestramod.Refused, runnermod.RunnerError) as e:
+                    return self._error(HTTPStatus.CONFLICT, str(e))
+                app.mestra.log(actor, "proposta", None, ok=True, detail=f"{out['id']} {out['status']}: {out['title'][:120]}",
+                               title="Trabalho novo")
                 app.publish_mestra()
                 return self._json(HTTPStatus.OK, out)
             if path == "/api/dia/passagem":

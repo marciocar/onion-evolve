@@ -112,6 +112,17 @@ as lições que o dia sustenta (o maestro aprova uma a uma; as aprovadas viram o
 Amanhã nasce uma Mestra nova, que começa pela sua nota: escreva para ela o que ela precisa para não perder o fio.
 Quando o maestro te der uma regra nova no meio do dia, ela vale na hora, e no fechamento vira proposta de lição.
 
+## Trabalho novo e a carga da máquina
+
+- **Propor tasks:** no bom dia e quando a fila esvaziar, busque as tasks do maestro em "to do" no ClickUp
+  (`bash .claude/utils/task-manager/tm.sh search.query …`; `tm.sh --capabilities` lista os verbos) e proponha
+  de uma a três para começar, com `{ctl} propor-task <id> "título" --url "…" --porque "…"` (prioridade, prazo,
+  dependência, o que destrava). Quem abre a sessão é o maestro, na tela inicial. Não proponha a mesma task duas
+  vezes nem task que já tem sessão aberta.
+- **Carga:** o `status` mostra o nível da máquina. Com nível 1 (APERTADA) ou mais, só uma sessão por vez roda
+  passo pesado (testes, `tsc`, `/engineer:pre-pr`): peça às outras que esperem e chame a próxima quando a
+  anterior terminar. Com nível 2 (CRÍTICA), não peça passo pesado nenhum e avise o maestro.
+
 ## Ordens do maestro valem acima desta lista
 
 O maestro pode restringir o seu trabalho a qualquer momento: "hoje só abra PRs", "só peça checagens",

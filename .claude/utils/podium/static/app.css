@@ -245,3 +245,6 @@ summary.sec{cursor:pointer}
 .painel .pcol h4{margin:0 0 6px;font-size:14px}
 .painel .pcol ul{margin:0;padding-left:18px;font-size:14px}
 .painel .pcol li{padding:3px 0}
+.propostas{border-color:var(--ok)}
+.propostas .liclist{list-style:none;margin:6px 0;padding:0}
+.propostas .lic{border-top:1px solid var(--line);padding:8px 0}

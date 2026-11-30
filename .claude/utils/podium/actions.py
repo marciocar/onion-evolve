@@ -406,6 +406,20 @@ def mestra_start(app):
     return HTTPStatus.CREATED, info
 
 
+def open_task_session(app, prop: dict) -> dict:
+    """Abre a sessão de uma task proposta pela Mestra e aprovada pelo maestro, já com o /engineer:start."""
+    import unicodedata
+    base = unicodedata.normalize("NFKD", prop["title"]).encode("ascii", "ignore").decode().lower()
+    base = re.sub(r"[^a-z0-9]+", "-", base).strip("-")[:30].strip("-") or "task"
+    live = app.runner.live_slots() or set()
+    slot, n = base, 2
+    while slot in live or slot.startswith("mestra"):
+        slot, n = f"{base[:27]}-{n}", n + 1
+    info = app.runner.create(slot)
+    threading.Thread(target=_deliver_initial, args=(app, slot, f"/engineer:start {prop['task_id']}"), daemon=True).start()
+    return info
+
+
 def escalate(app, sid: str, body: dict):
     """A Mestra leva uma pendência ao maestro: resumo, opções da sessão, a recomendação dela e o porquê."""
     _session(app, sid)

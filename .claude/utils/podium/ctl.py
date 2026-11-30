@@ -113,6 +113,15 @@ def fmt_status(snap: dict, mview: dict) -> str:
     handsoff = {sid for sid, v in (mview.get("sessions") or {}).items() if v.get("hands_off_min")}
     out = [f"Pódio · {len(sessions)} sessões abertas" + (f" · {ended} encerradas" if ended else "")
            + (" · MESTRA PAUSADA" if mview.get("paused") else "")]
+    h = snap.get("health") or {}
+    if h:
+        lv = h.get("level", 0)
+        out.append(f"Máquina: nível {lv} ({'ok' if lv == 0 else 'APERTADA' if lv == 1 else 'CRÍTICA'})"
+                   + (f" · memória {h.get('mem_pct')}%" if h.get("mem_pct") is not None else "")
+                   + (f" · carga {h.get('load1')}" if h.get("load1") is not None else ""))
+    props = mview.get("proposals") or []
+    if props:
+        out.append("Propostas de trabalho esperando o maestro: " + ", ".join(f"{p['task_id']} ({_clip(p['title'], 40)})" for p in props))
     deleg = fmt_delegation(snap.get("delegation"), allsess)
     if deleg:
         out.append(deleg)
@@ -308,6 +317,11 @@ def run(argv: list[str], repo: Path) -> int:
     tp.add_argument("prs", nargs="*", help="na ordem: 2137 2149 (a gêmea da develop é achada pelo commit) ou 2137:liquidacoes")
     np2 = sub.add_parser("passagem", help="grava a nota de passagem do dia (para a Mestra de amanhã)")
     np2.add_argument("texto", help="o texto, ou - para ler da entrada")
+    tk = sub.add_parser("propor-task", help="sugere ao maestro uma task do ClickUp para começar (ele abre a sessão)")
+    tk.add_argument("task_id")
+    tk.add_argument("titulo")
+    tk.add_argument("--url", default="")
+    tk.add_argument("--porque", required=True, help="por que esta e por que agora")
     bp = sub.add_parser("livro", help="o livro de decisões do dia (base do fechamento e das lições)")
     bp.add_argument("--dia", help="AAAA-MM-DD (padrão: hoje)")
     cp = sub.add_parser("caderno", help="as lições do caderno (aprovadas, propostas, aposentadas)")
@@ -347,6 +361,9 @@ def run(argv: list[str], repo: Path) -> int:
                       else "O maestro aprova na tela inicial do Pódio.")
             else:
                 print(fmt_esteira(c.call("POST", f"/api/esteira/{a.acao}", {})))
+        elif a.cmd == "propor-task":
+            p = c.call("POST", "/api/propostas", {"task_id": a.task_id, "title": a.titulo, "url": a.url, "why": a.porque})
+            print(f"Proposta {p['id']} feita; o maestro abre a sessão na tela inicial.")
         elif a.cmd == "passagem":
             text = sys.stdin.read() if a.texto == "-" else a.texto
             c.call("POST", "/api/dia/passagem", {"text": text})

@@ -250,5 +250,30 @@ class Mestra:
         if self.data.get("escalations", {}).pop(sid, None) is not None:
             self._save()
 
+    # --- propostas de trabalho novo (D17, F12.6): a Mestra sugere tasks; abrir a sessão é do maestro ----------
+    def propose_task(self, task_id: str, title: str, url: str, why: str, now: float | None = None) -> dict:
+        task_id, title = (task_id or "").strip(), (title or "").strip()
+        if not task_id or not title:
+            raise Refused("Proposta precisa do id e do título da task.")
+        props = self.data.setdefault("proposals", [])
+        if any(p["task_id"] == task_id and p["status"] == "open" for p in props):
+            raise Refused("Essa task já está proposta.")
+        p = {"id": f"P{len(props) + 1}", "task_id": task_id[:40], "title": title[:200], "url": (url or "")[:300],
+             "why": (why or "")[:1000], "ts": now or time.time(), "status": "open"}
+        props.append(p)
+        self._save()
+        return p
+
+    def close_proposal(self, pid: str, status: str) -> dict:
+        for p in self.data.get("proposals", []):
+            if p["id"] == pid and p["status"] == "open":
+                p["status"] = status
+                self._save()
+                return p
+        raise Refused("Proposta não encontrada.")
+
+    def proposals(self) -> list[dict]:
+        return [p for p in self.data.get("proposals", []) if p["status"] == "open"]
+
     def escalations(self) -> list[dict]:
         return sorted(self.data.get("escalations", {}).values(), key=lambda e: e["ts"])

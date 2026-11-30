@@ -245,6 +245,11 @@ class ServerTest(unittest.TestCase):
         lid = json.loads(body)["id"]
         self.assertEqual(self.req("POST", "/api/caderno/decide", self.auth(o), body=json.dumps({"id": lid, "what": "approve"}))[0], 200)
         self.assertIn("## Caderno", self.app.mestra_role.read_text(), "aprovada entra no papel na hora")
+        status, _, body = self.req("POST", "/api/propostas", mestra, body=json.dumps({"task_id": "86x", "title": "T", "why": "w"}))
+        self.assertEqual(status, 200, "a Mestra propõe task")
+        pid = json.loads(body)["id"]
+        self.assertEqual(self.req("POST", f"/api/propostas/{pid}/open", mestra, body="{}")[0], 403, "abrir é do maestro")
+        self.assertEqual(self.req("POST", f"/api/propostas/{pid}/dismiss", self.auth(o), body="{}")[0], 200)
         status, _, body = self.req("POST", "/api/esteira/approve", self.auth(o), body="{}")
         self.assertEqual(status, 409, "o maestro pode, mas não há lote")
         self.assertEqual(self.req("GET", "/api/esteira", {"X-Podium-Token": self.app.mestra_token})[0], 200)

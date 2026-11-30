@@ -20,7 +20,11 @@ HELPER_TIMEOUT_S = 30 * 60
 SLOT_PREFIX = "mestra-aj-"
 # Mesma lista da Mestra: as ajudantes falam com as sessões só pelo mestra-ctl.
 DENIED = "SendMessage,Edit,Write,NotebookEdit,Agent,Task,Workflow"
-ALLOWED = "Bash(.claude/podium/mestra-ctl *),Read,Grep,Glob"
+ALLOWED = "Bash(.claude/podium/mestra-ctl *),Bash(.claude/podium/mestra-ctl:*),Read,Grep,Glob"
+# Modo "auto" (o mesmo da Mestra): com "dontAsk", tudo fora da lista era negado. Medido em 2026-11-29: uma ajudante
+# não conseguiu ler `git log`/`gh pr view` nem entregar no cartão (o comando veio com outra forma) e terminou pedindo
+# ao maestro para "liberar o mestra-ctl". As travas seguem as mesmas: ferramentas tiradas e o veto do hook.
+PERMISSION_MODE = "auto"
 ADDENDUM = """
 
 ## Você é uma ajudante da Mestra
@@ -28,7 +32,12 @@ ADDENDUM = """
 Você foi aberta para UM pedido do maestro, sobre UMA sessão: `{slot}`. Não aja em nenhuma outra sessão e
 **nunca proponha lote na esteira**: a ordem dos merges é combinada entre o maestro e a Mestra principal, que
 você não conhece. Quando o PR estiver pronto, diga isso no cartão ("pronto para a esteira: #N"); a Mestra
-principal recebe um recado quando você termina. Siga o roteiro do pedido, entregue no
+principal recebe um recado quando você termina.
+
+Para entregar, chame o `.claude/podium/mestra-ctl` direto, como primeira palavra do comando, com o texto em
+`--text "…"` (sem `cd` antes, sem pipe, sem heredoc). Para conferir, leia à vontade: `git log`, `git show`,
+`gh pr view`, `gh pr checks`, o `tm.sh item.read` e os arquivos. Se uma ação for recusada, entregue no cartão o
+que você já sabe e diga o que faltou: não termine sem entregar. Siga o roteiro do pedido, entregue no
 cartão de `{slot}` (`escalate` quando houver decisão, `report` quando não houver) e termine. Ninguém vai ler a sua
 resposta final além do registro: o que importa é o que você entregar no cartão.
 """
@@ -88,7 +97,7 @@ class Helpers:
     # --- uma ajudante ---------------------------------------------------------------------------------
     def argv(self, job: dict, role_file: Path) -> list[str]:
         extra = ["-p", job["prompt"], "--append-system-prompt-file", str(role_file),
-                 "--disallowedTools", DENIED, "--allowedTools", ALLOWED, "--permission-mode", "dontAsk"]
+                 "--disallowedTools", DENIED, "--allowedTools", ALLOWED, "--permission-mode", PERMISSION_MODE]
         if self.claude_bin:
             return [self.claude_bin, *extra]
         return ["bash", "-lic", 'claude "$@"', "claude", *extra]  # o claude() do .bashrc: cgroup e nvm
