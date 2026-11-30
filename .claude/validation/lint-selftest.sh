@@ -36346,9 +36346,9 @@ run_role_cut_selftests() {
     record_pass "role-cut: (m) companheiros do comando cortado (doutrina↔lente em ciclo, censo só-da-bancada, workflow, lente viva com ponteiro) NÃO viajam; os do mantido e o censo compartilhado viajam; o ponteiro morto é AVISADO"
   else record_fail "role-cut: (m)" "${_fbad:- divergência só no aviso: $(tr '\n' ' ' < "${d}/m.err")}"; fi
   _fh="$(bash "${vm}" --role hub --repo "${rf}" 2>/dev/null)"
-  if ! grep -vxF -e ':(exclude).claude/rules/core-principles.md' -e ':(exclude).claude/validation/core-principles-project.sh' \
-         -e ':(exclude).claude/validation/memory-mechanism-check.sh' <<< "${_fh}" \
-       | grep -qE '^:\(exclude\)\.claude/(commands|rules|validation|workflows)/'; then
+  local _fh_sem_nucleo; _fh_sem_nucleo="$(grep -vxF -e ':(exclude).claude/rules/core-principles.md' -e ':(exclude).claude/validation/core-principles-project.sh' \
+         -e ':(exclude).claude/validation/memory-mechanism-check.sh' <<< "${_fh}" || true)"
+  if ! grep -qE '^:\(exclude\)\.claude/(commands|rules|validation|workflows)/' <<< "${_fh_sem_nucleo}"; then
     record_pass "role-cut: (m-hub) o hub não perde companheiro nenhum (não corta comando, logo não deriva corte; o núcleo só-do-core é a exceção nomeada)"
   else record_fail "role-cut: (m-hub)" "o hub cortou: $(grep '^:(exclude)' <<< "${_fh}" | tr '\n' ' ')"; fi
   # (m-MUT) sem a derivação, o caso (m) tem de reprovar — prova que ele mede a cura, não o corte antigo.
@@ -36509,10 +36509,10 @@ run_role_cut_selftests() {
 
   # (b3-core-only) O NÚCLEO NÃO VIAJA, NEM PARA O HUB (decisão do maestro, 2026-11-30): os 3 excludes estão no manifesto
   #     do hub e no da porta source. MUTANTE: tirar o corte do manifesto reprova este caso.
-  local _co_ok=1 _co_x
+  local _co_ok=1 _co_x _co_src; _co_src="$(bash "${vm}" --role source --repo "${REPO_ROOT}" 2>/dev/null || true)"
   for _co_x in .claude/rules/core-principles.md .claude/validation/core-principles-project.sh .claude/validation/memory-mechanism-check.sh; do
     grep -qxF ":(exclude)${_co_x}" <<< "${_hub}" || _co_ok=0
-    bash "${vm}" --role source --repo "${REPO_ROOT}" 2>/dev/null | grep -qxF ":(exclude)${_co_x}" || _co_ok=0
+    grep -qxF ":(exclude)${_co_x}" <<< "${_co_src}" || _co_ok=0
   done
   local _vm_mut="${d}/vm-core-only-mut.sh"
   sed 's#^  _spec+=("${_CORE_GRAPH_PROJECTION_EXCLUDES\[@\]}").*#  :#' "${vm}" > "${_vm_mut}"
