@@ -35,12 +35,12 @@ nodes:
     impact: 3
     confidence: 0.85
     valid_from: "2026-10-11"
-    source_tier: 1
+    source_tier: 9
     source_kind: vendor-doc
     verified_at: "2026-10-11"
     verified_against: "WebFetch da página de subagentes e grep do CHANGELOG oficial por frontmatter"
     label: "A tabela oficial de campos de subagente lista 18 chaves em 2026-10-11; o autoCompactWindow, do CHANGELOG da 2.1.296, ainda não está nela. A allowlist leva as 19, mais 3 de runtime achadas pelo Elenxo, cada uma com a fonte."
-    narrative: "Campos da tabela: name, description, tools, disallowedTools, model, permissionMode, maxTurns, skills, mcpServers, hooks, memory, background, omitClaudeMd, effort, isolation, color, initialPrompt, experimental. O CHANGELOG da 2.1.296 diz 'Added autoCompactWindow to subagent frontmatter'. Chave oficial nova que a doc ganhar é acusada até entrar no .tsv: adoção explícita, nunca calada."
+    narrative: "Campos da tabela: name, description, tools, disallowedTools, model, permissionMode, maxTurns, skills, mcpServers, hooks, memory, background, omitClaudeMd, effort, isolation, color, initialPrompt, experimental. O CHANGELOG da 2.1.296 diz 'Added autoCompactWindow to subagent frontmatter'. Chave oficial nova que a doc ganhar é acusada até entrar no .tsv: adoção explícita, nunca calada. Em 2026-11-30 o source_tier foi corrigido de 1 para 9: a leitura invertida da escala DREAM (10 é a fonte mais forte) carimbou como fraca a documentação oficial do próprio fornecedor; achado pela medida do candidato 11 da kg-ssot."
     provenance:
       source: "https://code.claude.com/docs/en/sub-agents"
       locator: "seção Supported frontmatter fields; e a seção ## 2.1.296 de https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
