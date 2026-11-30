@@ -92,7 +92,8 @@ navegador ──HTTP+SSE──▶ podium serve (127.0.0.1) ──tmux──▶ c
 - `/cost`, `/help`, `/model` e outros abrem um painel no terminal; use "Ver terminal" e Interromper
   (Esc) para fechar.
 - Um repositório por servidor e uma máquina. Celular e acesso externo estão fora do MVP.
-- Uma sessão do repositório consegue editar o código do Pódio instalado nele; não há guarda para isso.
+- Sessões atendidas podem ler o código do Pódio, mas não gravar nele nem em `.claude/podium/` (a guarda
+  `code_guard.py` nega no hook). No Bash a guarda é por texto: um caminho montado em variável passa.
 - A confirmação de entrega de mensagem mandada com a sessão trabalhando vem da caixa de entrada vazia
   (o Claude Code não dispara hook nesse caso), alguns segundos depois.
 

@@ -172,6 +172,24 @@ def _mestra_veto(data: dict, raw: str) -> None:
         sys.stdout.flush()
 
 
+def _code_veto(raw: str, state_dir: Path) -> None:
+    """Em toda sessão atendida: o código e o estado do Pódio não se gravam de dentro dela (code_guard).
+    Falha ABERTA, como o resto do hook: um erro ao julgar não pode travar o trabalho da sessão."""
+    try:
+        import code_guard
+        full = json.loads(raw) if raw.strip() else {}
+        reason = code_guard.judge(str(full.get("tool_name") or ""), full.get("tool_input") or {},
+                                  full.get("cwd"), state_dir)
+    except Exception:  # noqa: BLE001
+        _log_error(state_dir, "code_guard: " + traceback.format_exc().replace("\n", " | "))
+        return
+    if reason:
+        sys.stdout.write(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse", "permissionDecision": "deny",
+            "permissionDecisionReason": "Pódio: " + reason}}, ensure_ascii=False))
+        sys.stdout.flush()
+
+
 def main(argv: list[str]) -> int:
     state_dir = None
     try:
@@ -188,6 +206,8 @@ def main(argv: list[str]) -> int:
         spool.append(state_dir, record)
         if event == "PreToolUse" and os.environ.get("PODIUM_SLOT", "").startswith("mestra"):  # e as ajudantes
             _mestra_veto(record["data"], raw)
+        elif event == "PreToolUse":
+            _code_veto(raw, state_dir)
         if waits:
             out = wait_decision(state_dir, record)
             if out:

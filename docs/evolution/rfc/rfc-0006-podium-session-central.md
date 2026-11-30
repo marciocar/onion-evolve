@@ -386,6 +386,10 @@ commits, 230 testes de unidade e 38 checagens do autoteste no navegador) e usado
 - **Parada inofensiva se limpa sozinha** quando o GitHub confirma o merge; a de risco segura a esteira
   até o maestro.
 
+- **Guarda do código do Pódio** (2026-11-30): uma sessão do granaai editou o Pódio para resolver o
+  próprio problema. Agora o hook nega, em toda sessão atendida, gravar no código do Pódio ou no estado
+  dele; ler continua livre. Só a sessão que trabalha no repositório do Pódio grava nele.
+
 **Achados que valem para o core.**
 - Mensagem enfileirada enquanto a sessão trabalha é entregue no meio do turno **sem**
   `UserPromptSubmit` nem prompt no transcript; a linha com `!` também não dispara o hook. Quem
@@ -397,8 +401,6 @@ commits, 230 testes de unidade e 38 checagens do autoteste no navegador) e usado
   período vieram do servidor, nenhuma da memória dela.
 
 **Em aberto.**
-- Guarda para que uma sessão do repositório não edite o código do Pódio instalado nele (aconteceu
-  uma vez).
 - Nome definitivo (§13.1), vários repositórios, celular.
 - Levar ao core: o Pódio e a Mestra como utilitário opcional do Onion, com a doutrina da batuta. A
   demonstração para o Marcio é o próximo passo.
