@@ -664,7 +664,9 @@ _CORE_ONLY_ADOPTION_EXCLUDES=(':(exclude).claude/skills/onion-publish'
                               ':(exclude).claude/validation/claude-md-size-ceiling.txt'
                               ':(exclude).claude/utils/kg/kg-migrate-v3.py')
 # 2026-11-29 (SAC-597): o núcleo sempre carregado é projeção de um grafo DO CORE (docs/onion/graph/, que não viaja para
-# NENHUM destino: nem adoção nem porta), e linhas dele falam do core (batuta, ecossistema). Fica fora de todo destino até
+# NENHUM destino: nem adoção nem porta), e linhas dele falam do core (batuta, ecossistema). Fica fora de adopted, standalone
+# e plugins; o hub e a porta source recebem tudo do core para trabalhar como ele (decisão do maestro; role-cut b3 e p), e
+# lá, sem o grafo, a REGRA 123 e a bancada se declaram sem objeto. Até
 # o maestro decidir se viaja; o projetor e o checador saem junto, porque sem o grafo a REGRA 123 julgaria a regra órfã
 # (HARD, e a etapa 5c do publish-door exige 0 HARD) e o checador não teria o que ler. Refutador do PR, achado 1.
 _CORE_GRAPH_PROJECTION_EXCLUDES=(':(exclude).claude/rules/core-principles.md'
@@ -681,7 +683,7 @@ _CORE_GRAPH_PROJECTION_EXCLUDES=(':(exclude).claude/rules/core-principles.md'
 # mandar algo que mandava) para tirá-las só do lado antigo do delta de remoção. As outras exclusões
 # (identidade, contrato do próprio alvo, corte de papel) têm outro significado e nunca entram aqui: medir o
 # lado antigo sem elas estenderia a remoção do --update aos cortes de papel, decisão separada.
-if [ "${MODE}" = "retired" ]; then printf '%s\n' "${_CORE_ONLY_ADOPTION_EXCLUDES[@]}" "${_CORE_GRAPH_PROJECTION_EXCLUDES[@]}"; exit 0; fi
+if [ "${MODE}" = "retired" ]; then printf '%s\n' "${_CORE_ONLY_ADOPTION_EXCLUDES[@]}"; exit 0; fi
 
 if [ "${MODE}" = "manifest" ]; then
   git -C "${REPO}" rev-parse HEAD >/dev/null 2>&1 || {
@@ -696,7 +698,8 @@ if [ "${MODE}" = "manifest" ]; then
     done
   fi
   while IFS= read -r local_p; do [ -n "${local_p}" ] && _spec+=("${local_p}"); done < <(_emit_role_excludes "${REPO}" "${ROLE}")
-  _spec+=("${_CORE_GRAPH_PROJECTION_EXCLUDES[@]}")   # todo destino: o grafo que as gera não viaja
+  # fora de adopted, standalone e plugins; o hub e a porta source levam a superfície inteira (role-cut b3 e p)
+  case "${ROLE}" in hub|source) : ;; *) _spec+=("${_CORE_GRAPH_PROJECTION_EXCLUDES[@]}") ;; esac
   [ "${KIND}" = adoption ] && _spec+=("${_CORE_ONLY_ADOPTION_EXCLUDES[@]}")   # antes dos companheiros: eles derivam do que já saiu
   # o rc do corte de comandos É LIDO: `< <(…)` o engolia, e foi assim que o fail-open passou calado.
   _cmd_out="$(_emit_command_excludes "${REPO}" "${ROLE}")" || exit 3

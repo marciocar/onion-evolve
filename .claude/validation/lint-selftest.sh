@@ -60158,6 +60158,9 @@ _family run_agent_color_selftests
 run_memory_mechanism_selftests() {
   local proj="${REPO_ROOT}/.claude/validation/core-principles-project.sh" chk="${REPO_ROOT}/.claude/validation/memory-mechanism-check.sh"
   if [ ! -f "${proj}" ] || [ ! -f "${chk}" ]; then record_fail "memory-mechanism" "projetor ou checador ausente"; return; fi
+  # o grafo é do core e não viaja: no hub e na porta source o projetor e o checador chegam sem ele (role-cut b3 e p)
+  if [ ! -f "${REPO_ROOT}/docs/onion/graph/memory-mechanisms-2026-11.kg.yaml" ]; then
+    record_skip "memory-mechanism: o grafo dos princípios é do core e não está aqui (hub ou porta) — família sem objeto"; return; fi
   local o rc
   # (a) O CORPUS REAL, pelo CAMINHO LITERAL (REGRA 59): a projeção bate o grafo, e o checador julga sem erro
   if o="$(cd "${REPO_ROOT}" && LC_ALL=C bash "${REPO_ROOT}/.claude/validation/core-principles-project.sh" --check --graph "${REPO_ROOT}/docs/onion/graph/memory-mechanisms-2026-11.kg.yaml" --out "${REPO_ROOT}/.claude/rules/core-principles.md" 2>&1)"; then rc=0; else rc=$?; fi

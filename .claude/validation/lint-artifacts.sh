@@ -6763,8 +6763,9 @@ check_agent_color
 #   o modelo recebia o nome do arquivo, não a regra, e o maestro relembrava regras já dadas (2,9 por dia em 14 dias,
 #   pico de 12 em 25/11). O núcleo cura isso carregando em toda sessão; a guarda impede que ele vire uma segunda
 #   memória, editada à mão e sem fonte. O juiz é o core-principles-project.sh --check (a projeção das rule de impact 5
-#   de docs/onion/graph/memory-mechanisms-2026-11.kg.yaml). Passivo: ZERO, nasce HARD e sem catraca. Grafo e regra
-#   não viajam (core-only no vendor-manifest): sem os dois, nada a julgar; regra sem grafo é projeção órfã.
+#   de docs/onion/graph/memory-mechanisms-2026-11.kg.yaml). Passivo: ZERO, nasce HARD e sem catraca. O grafo não viaja
+#   e a regra só vai ao hub: sem os dois, nada a julgar; no derivado sem o grafo, também não; na fonte, regra sem grafo
+#   é projeção órfã.
 # ===========================================================================
 check_core_principles_projection() {
   local proj="${SCRIPT_DIR}/core-principles-project.sh"
@@ -6779,6 +6780,8 @@ check_core_principles_projection() {
   fi
   local _R="REGRA 123 (Núcleo de princípios é projeção do grafo, teto 15)"
   if [ ! -f "${graph}" ]; then
+    # no derivado (o hub recebe o núcleo para trabalhar como o core; o grafo é do core e não viaja) não há o que julgar
+    [ "${IS_DERIVED}" -eq 1 ] && return 0
     [ -f "${rule}" ] && violation "HARD" "${rule}" "projeção ÓRFÃ: o núcleo existe sem o grafo ${graph#"${REPO_ROOT}"/} que o gera — restaure o grafo, ou remova a regra"
     return 0
   fi
