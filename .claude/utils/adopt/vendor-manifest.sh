@@ -664,9 +664,11 @@ _CORE_ONLY_ADOPTION_EXCLUDES=(':(exclude).claude/skills/onion-publish'
                               ':(exclude).claude/validation/claude-md-size-ceiling.txt'
                               ':(exclude).claude/utils/kg/kg-migrate-v3.py')
 # 2026-11-29 (SAC-597): o núcleo sempre carregado é projeção de um grafo DO CORE (docs/onion/graph/, que não viaja para
-# NENHUM destino: nem adoção nem porta), e linhas dele falam do core (batuta, ecossistema). Fica fora de adopted, standalone
-# e plugins; o hub e a porta source recebem tudo do core para trabalhar como ele (decisão do maestro; role-cut b3 e p), e
-# lá, sem o grafo, a REGRA 123 e a bancada se declaram sem objeto. Até
+# NENHUM destino: nem adoção nem porta), e linhas dele falam do core (batuta, ecossistema). DECISÃO DO MAESTRO de
+# 2026-11-30 (~03:05Z, nó D_CORE_PRINCIPLES_CORE_ONLY_1130 de docs/onion/graph/memory-mechanisms-2026-11.kg.yaml): o
+# núcleo fica SÓ NO CORE por ora, fora de TODO destino, hub e porta source inclusive. É a ÚNICA exceção à regra de que o
+# hub leva tudo do core, e a bancada do recorte por papel (role-cut b3, m-hub e core-only) a declara pelo nome. A versão
+# portátil, sem biografia, é o card SAC-622. Até
 # o maestro decidir se viaja; o projetor e o checador saem junto, porque sem o grafo a REGRA 123 julgaria a regra órfã
 # (HARD, e a etapa 5c do publish-door exige 0 HARD) e o checador não teria o que ler. Refutador do PR, achado 1.
 _CORE_GRAPH_PROJECTION_EXCLUDES=(':(exclude).claude/rules/core-principles.md'
@@ -698,8 +700,7 @@ if [ "${MODE}" = "manifest" ]; then
     done
   fi
   while IFS= read -r local_p; do [ -n "${local_p}" ] && _spec+=("${local_p}"); done < <(_emit_role_excludes "${REPO}" "${ROLE}")
-  # fora de adopted, standalone e plugins; o hub e a porta source levam a superfície inteira (role-cut b3 e p)
-  case "${ROLE}" in hub|source) : ;; *) _spec+=("${_CORE_GRAPH_PROJECTION_EXCLUDES[@]}") ;; esac
+  _spec+=("${_CORE_GRAPH_PROJECTION_EXCLUDES[@]}")   # todo destino, hub e porta inclusive (decisão do maestro, 2026-11-30)
   [ "${KIND}" = adoption ] && _spec+=("${_CORE_ONLY_ADOPTION_EXCLUDES[@]}")   # antes dos companheiros: eles derivam do que já saiu
   # o rc do corte de comandos É LIDO: `< <(…)` o engolia, e foi assim que o fail-open passou calado.
   _cmd_out="$(_emit_command_excludes "${REPO}" "${ROLE}")" || exit 3

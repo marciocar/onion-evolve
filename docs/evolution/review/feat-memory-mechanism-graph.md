@@ -2,8 +2,7 @@
 branch: feat/memory-mechanism-graph
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: 6f4ebe5ffbf23d6bd1083bf7198d5ad284568863f3d2a1288f1adc23a3cf51f5
-reviewed_code_sha256: 2817045fb15880815f7b741f7defc9aec0d58cb1325c262d9352add9b330eedf
+reviewed_diff_sha256: pendente
 findings_total: 14
 findings_real: 13
 findings_blocking: 1
@@ -71,6 +70,12 @@ nota: "Refutador pediu mudanças (1 bloqueante, 6 reais, 4 nits). Curei 10. O bl
     contra o «nunca em silêncio» do próprio plano. A mesma cura entrou na main pelo #1801, e no rebase fiquei com a versão dela.
   - Rodei de novo `role_cut, shard_plan, memory_mechanism, hub_role_guard, core_only_role, ops_citation_travel, door,
     door_mini`: 155 casos verdes. São curas pegas pela própria bancada, sem refutador novo.
+
+- **Decisão do maestro (2026-11-30, ~03:05Z):** o núcleo fica só no core, fora de todo destino, hub e porta source
+  inclusive. Ela reverte a cura anterior do role-cut, que levava o núcleo ao hub e à porta. A decisão está selada no
+  grafo (D_CORE_PRINCIPLES_CORE_ONLY_1130). A bancada do recorte por papel declara a exceção pelo nome, lida do array
+  `_CORE_GRAPH_PROJECTION_EXCLUDES` do manifesto, e o hub segue levando todo o resto. O caso novo (b3-core-only) prova o
+  corte no hub e na porta, com mutante. A versão portátil, sem biografia, ficou no card SAC-622.
 
 ## Verificação
 

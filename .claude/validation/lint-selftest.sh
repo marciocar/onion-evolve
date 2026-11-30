@@ -36193,6 +36193,14 @@ run_role_cut_selftests() {
   local _IDENTITY_EXCLUDES_EXPECTED=()
   mapfile -t _IDENTITY_EXCLUDES_EXPECTED < <(sed -n "s/^_IDENTITY_EXCLUDES=(\\('\\)\\(.*\\)'.*)$/\\2/p" "${vm}")
   [ "${#_IDENTITY_EXCLUDES_EXPECTED[@]}" -gt 0 ] || record_fail "role-cut: (b3) setup" "não consegui ler _IDENTITY_EXCLUDES do manifesto — o oráculo do caso virou opinião"
+  # A 2ª EXCEÇÃO NOMEADA (decisão do maestro de 2026-11-30, ~03:05Z, nó D_CORE_PRINCIPLES_CORE_ONLY_1130): o núcleo de
+  # princípios (.claude/rules/core-principles.md), o projetor e o checador são projeção de um grafo do core e ficam SÓ NO
+  # CORE por ora, hub inclusive. Lida da SSOT (o array _CORE_GRAPH_PROJECTION_EXCLUDES do manifesto), nunca redigida aqui;
+  # qualquer OUTRO exclude novo para o hub segue reprovando. O caso (b3-core-only) abaixo prova que ela está no hub.
+  local _CORE_ONLY_NAMED=()
+  mapfile -t _CORE_ONLY_NAMED < <(sed -n '/^_CORE_GRAPH_PROJECTION_EXCLUDES=(/,/)$/p' "${vm}" | grep -oE "':\(exclude\)[^']+'" | tr -d "'")
+  [ "${#_CORE_ONLY_NAMED[@]}" -eq 3 ] || record_fail "role-cut: (b3) setup" "não li as 3 exceções do núcleo (_CORE_GRAPH_PROJECTION_EXCLUDES) do manifesto: ${#_CORE_ONLY_NAMED[@]}"
+  _IDENTITY_EXCLUDES_EXPECTED+=("${_CORE_ONLY_NAMED[@]}")
   local _hub _hub_lst="${d}/hub.lst" _hub_tar="${d}/hub.tar"
   _hub="$(bash "${vm}" --role hub --repo "${REPO_ROOT}" 2>/dev/null)"
   local _hub_spec=(); mapfile -t _hub_spec <<< "${_hub}"
@@ -36222,7 +36230,7 @@ run_role_cut_selftests() {
   _exc_esp="$(printf '%s\n' "${_IDENTITY_EXCLUDES_EXPECTED[@]}" | sort)"
   # a divergência de ARQUIVOS tem de ser exatamente o que aqueles excludes removem, nem um a mais
   local _div; _div="$(diff "${_hub_lst}" "${_core_lst}" | grep '^[<>]' | sed 's/^[<>] //' || true)"
-  local _div_fora; _div_fora="$(grep -v '/jwks/.*\.pem$' <<< "${_div}" | grep -c . || true)"
+  local _div_fora; _div_fora="$(grep -v '/jwks/.*\.pem$' <<< "${_div}" | grep -vxF -e .claude/rules/core-principles.md -e .claude/validation/core-principles-project.sh -e .claude/validation/memory-mechanism-check.sh | grep -c . || true)"
   if [ "${_exc_hub}" = "${_exc_esp}" ] && [ "${_div_fora}" -eq 0 ]; then
     record_pass "role-cut: (b3) o hub recebe a superfície INTEIRA do core ($(grep -c . "${_core_lst}") arquivos) menos SÓ a chave privada de identidade — trabalha como o core sem vazar"
   else record_fail "role-cut: (b3)" "hub com exclude(s) inesperado(s) [$(tr '\n' ' ' <<< "${_exc_hub}")] e ${_div_fora} arquivo(s) divergentes fora da exceção nomeada — a fidelidade deixou de ser total por algo que ninguém declarou"; fi
@@ -36338,8 +36346,10 @@ run_role_cut_selftests() {
     record_pass "role-cut: (m) companheiros do comando cortado (doutrina↔lente em ciclo, censo só-da-bancada, workflow, lente viva com ponteiro) NÃO viajam; os do mantido e o censo compartilhado viajam; o ponteiro morto é AVISADO"
   else record_fail "role-cut: (m)" "${_fbad:- divergência só no aviso: $(tr '\n' ' ' < "${d}/m.err")}"; fi
   _fh="$(bash "${vm}" --role hub --repo "${rf}" 2>/dev/null)"
-  if ! grep -qE '^:\(exclude\)\.claude/(commands|rules|validation|workflows)/' <<< "${_fh}"; then
-    record_pass "role-cut: (m-hub) o hub não perde companheiro nenhum (não corta comando, logo não deriva corte)"
+  if ! grep -vxF -e ':(exclude).claude/rules/core-principles.md' -e ':(exclude).claude/validation/core-principles-project.sh' \
+         -e ':(exclude).claude/validation/memory-mechanism-check.sh' <<< "${_fh}" \
+       | grep -qE '^:\(exclude\)\.claude/(commands|rules|validation|workflows)/'; then
+    record_pass "role-cut: (m-hub) o hub não perde companheiro nenhum (não corta comando, logo não deriva corte; o núcleo só-do-core é a exceção nomeada)"
   else record_fail "role-cut: (m-hub)" "o hub cortou: $(grep '^:(exclude)' <<< "${_fh}" | tr '\n' ' ')"; fi
   # (m-MUT) sem a derivação, o caso (m) tem de reprovar — prova que ele mede a cura, não o corte antigo.
   local mut3="${d}/vm-sem-companheiro.sh"
@@ -36496,6 +36506,21 @@ run_role_cut_selftests() {
       record_pass "role-cut: (t-MUT) com o fail-open de antes o standalone sai rc 0 com o resolvedor em erro — (t) é load-bearing"
     else record_fail "role-cut: (t-MUT)" "o mutante ainda falha (rc=${_rc_tm}) — (t) não prova o fail-closed"; fi
   else record_fail "role-cut: (t-MUT) setup" "a mutação não foi aplicada"; fi
+
+  # (b3-core-only) O NÚCLEO NÃO VIAJA, NEM PARA O HUB (decisão do maestro, 2026-11-30): os 3 excludes estão no manifesto
+  #     do hub e no da porta source. MUTANTE: tirar o corte do manifesto reprova este caso.
+  local _co_ok=1 _co_x
+  for _co_x in .claude/rules/core-principles.md .claude/validation/core-principles-project.sh .claude/validation/memory-mechanism-check.sh; do
+    grep -qxF ":(exclude)${_co_x}" <<< "${_hub}" || _co_ok=0
+    bash "${vm}" --role source --repo "${REPO_ROOT}" 2>/dev/null | grep -qxF ":(exclude)${_co_x}" || _co_ok=0
+  done
+  local _vm_mut="${d}/vm-core-only-mut.sh"
+  sed 's#^  _spec+=("${_CORE_GRAPH_PROJECTION_EXCLUDES\[@\]}").*#  :#' "${vm}" > "${_vm_mut}"
+  local _mut_hub; _mut_hub="$(bash "${_vm_mut}" --role hub --repo "${REPO_ROOT}" 2>/dev/null)"
+  if cmp -s "${vm}" "${_vm_mut}"; then record_fail "role-cut: (b3-core-only) mutante" "a mutação não se aplicou"
+  elif [ "${_co_ok}" -eq 1 ] && ! grep -qxF ':(exclude).claude/rules/core-principles.md' <<< "${_mut_hub}"; then
+    record_pass "role-cut: (b3-core-only) o núcleo de princípios fica fora do hub e da porta source (decisão do maestro), e o mutante sem o corte o deixaria viajar"
+  else record_fail "role-cut: (b3-core-only)" "o núcleo só-do-core aparece no manifesto do hub ou da porta (ok=${_co_ok})"; fi
 
   # (p) SOURCE = HUB = a superfície inteira (a porta onion-core leva toda a maquinaria; b3 mede o hub).
   local _so; _so="$(bash "${vm}" --role source --repo "${REPO_ROOT}" 2>/dev/null)"
