@@ -49319,6 +49319,15 @@ run_hook_regen_table_selftests() {
     sed -i '/^-- um$/d' q.sql && git add q.sql; h5a="$(onion_codehash "$R")"
     git checkout -q HEAD -- q.sql && sed -i '/^-- dois$/d' q.sql && git add q.sql; h5b="$(onion_codehash "$R")"
     [ -n "${h5a}" ] && [ "${h5a}" != "${h5b}" ] || { echo "FALHA hs5 remover '-- um' e '-- dois' deram o mesmo hash"; exit 0; }
+    # (hs6) a linha que o git usaria de «contexto de função» num texto COMUM (a última que começa por letra) muda na
+    #       main: o hash NÃO muda — só cabeçalho de função de verdade entra (medido no pre_push: o rebase limpo quebrava)
+    git checkout -q HEAD -- q.sql && printf '%s\n' 'alfa' 'beta' '  x' '  y' 'epsilon' > t.txt && git add t.txt && git commit -qm t && git update-ref refs/remotes/origin/main HEAD
+    git checkout -qb pr6 && sed -i '5s/.*/epsilon-do-pr/' t.txt && git add t.txt && git commit -qm pr6; h6a="$(onion_codehash "$R")"
+    git checkout -q main 2>/dev/null || git checkout -q -b main6 "$(git rev-parse refs/remotes/origin/main)"
+    sed -i '2s/.*/beta-da-main/' t.txt && git commit -qam main6 && git update-ref refs/remotes/origin/main HEAD
+    git checkout -q pr6 && git rebase -q refs/remotes/origin/main >/dev/null 2>&1 || { echo "FALHA hs6 rebase"; exit 0; }
+    h6b="$(onion_codehash "$R")"
+    [ -n "${h6a}" ] && [ "${h6a}" = "${h6b}" ] || { echo "FALHA hs6 a linha vizinha (falso contexto de função) mudou o hash"; exit 0; }
     echo OK
   ) > "${_rw}/out" 2>&1
   if [ "$(tail -1 "${_rw}/out")" = OK ]; then

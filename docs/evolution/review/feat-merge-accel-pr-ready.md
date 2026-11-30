@@ -2,8 +2,7 @@
 title: 'Resíduo — o raio-x do PR antes do merge e o selo estável sob rebase (SAC-625, PR-1 do plano aprovado)'
 date: 2026-11-30
 branch: feat/merge-accel-pr-ready
-reviewed_diff_sha256: b97cb844f6cc4ea8fbebfff352db65e99abcc1cce23a20f84103d40427373963
-reviewed_code_sha256: 86ceba03f49712ecb8b4d279098fe8f17087a888ec750adc40237dca8b833c00
+reviewed_diff_sha256: pendente
 findings_total: 16
 findings_real: 6
 findings_fixed: 6
@@ -93,12 +92,20 @@ nota: >-
 | R2 a função ausente do verificado não recusa | morreu (e) |
 | R5 a leitura dos arquivos sem o previous_filename | morreu (f) |
 | G1 a recusa do lint não cita o log | morreu (nc3) |
+| H6 qualquer contexto do `@@` entra (não só cabeçalho de função) | morreu (hs6; rodado à mão com cópia e restauração) |
 
-10 de 10. Na 1ª rodada, três mutantes não valiam: H5 e R5 sobreviviam por falha do caso, não do código (o
+11 de 11. Na 1ª rodada, três mutantes não valiam: H5 e R5 sobreviviam por falha do caso, não do código (o
 contexto de função distinguia as duas remoções sem o `-` da linha; o `gh` de mentira devolvia o nome antigo
 mesmo sem a leitura pedir), e o G1 estava mal escrito. Os casos foram endurecidos e os três refeitos.
 Também foi curado um defeito do próprio caso (hs): o `out` dele morava dentro do repo do sandbox, o `git add -A` o
 rastreava, e o rebase o reescrevia por baixo do fd aberto, de modo que a saída sumia.
+
+## Achado do CI (depois da 1ª abertura do PR)
+
+A bancada `pre_push` («rebase limpo sobre main que mexe noutra linha → passa») reprovou no CI. O contexto do `@@`
+que o git imprime para um texto comum é a última linha que começa por letra — e essa linha era a VIZINHA, mudada pela
+main: o selo quebrava de novo. Cura: o contexto só entra quando é cabeçalho de função de verdade (`isfn`), e o caso
+(hs6) reproduz o modo de falha. As duas famílias passam (70/70).
 
 ## NÃO-VERIFICADO
 
