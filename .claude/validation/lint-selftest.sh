@@ -13511,7 +13511,7 @@ EOF
   # _baireset: a pasta de troca do ato da vps-ops (inbound/<membro> 2770), a lista de revogação e os drop-ins de hoje
   _baireset() {
     rm -rf "${d}/x" "${d}/rev" "${d}/dropin" "${d}/bk" "${d}/st" "${d}/proc" "${d}/lock" "${d}/inb-real"
-    mkdir -p "${d}/st" "${d}/x/inbound/dev-pilot" "${d}/rev" "${d}/dropin" "${d}/proc/4241"
+    mkdir -p "${d}/st" "${d}/x/inbound/dev-pilot" "${d}/x/outbound/dev-pilot" "${d}/x/done" "${d}/x/rejected" "${d}/rev" "${d}/dropin" "${d}/proc/4241"
     chmod 0755 "${d}/x" "${d}/x/inbound"; chmod 2770 "${d}/x/inbound/dev-pilot" 2>/dev/null || chmod 0770 "${d}/x/inbound/dev-pilot"
     printf '{"revoked":[]}\n' > "${d}/rev/revocations.json"; chmod 0644 "${d}/rev/revocations.json"
     printf '[Service]\nProtectSystem=strict\n' > "${d}/dropin/20-hardening.conf"
@@ -13738,6 +13738,14 @@ PY
     'case "${_r}/" in "${PROD_EXCHANGE_DIR}/"*|' 'case "${_r}/" in "/nunca/"*|' _a_testprod
   _baicase "(a43) unit não carregada → rc 2 antes de qualquer escrita" \
     '[ "$(systemctl show -p LoadState --value "${UNIT}" 2>/dev/null)" = loaded ] || die 2' 'true || die 2' _a_notfound
+  _a_donex() { local r; chmod 0600 "${d}/x/done"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"; chmod 0755 "${d}/x/done"
+    _bairc "${r}" 1 && _baihas "${r}" "FALHA caixa de leitura ${d}/x/done NÃO atravessável" && [ ! -e "${DI}" ]; }
+  _a_outr() { local r; chmod 0300 "${d}/x/outbound/dev-pilot"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"; chmod 0755 "${d}/x/outbound/dev-pilot"
+    _bairc "${r}" 1 && _baihas "${r}" "FALHA caixa de leitura do membro ILEGÍVEL pela conta do serviço (o tasks/get dá 502) ${d}/x/outbound/dev-pilot"; }
+  _baicase "(a44) caixa de leitura do tasks/get (done/) que a conta do serviço não atravessa → o ensaio reprova (a ponte daria 502)" \
+    'if [ -L "$bd" ] || [ ! -d "$bd" ] || ! test -x "$bd"; then bad' 'if false; then bad' _a_donex
+  _baicase "(a45) outbound/<membro> ilegível pela conta do serviço → o ensaio reprova nomeando-o" \
+    'elif ! test -r "$t" || ! test -x "$t"; then bad' 'elif false; then bad' _a_outr
   rm -rf "${d}"
 }
 
