@@ -2,7 +2,8 @@
 title: 'Resíduo — caminho rápido do merge verificado: a bancada disjunta e a worktree com o mesmo conteúdo (SAC-625, cura A)'
 date: 2026-11-30
 branch: feat/merge-accel-fastpath
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: a2afed6898711d1437fa3306d1885fb3069b7722013d331bdd1711131f236bfb
+reviewed_code_sha256: 8d376a4ab1dab7e3743984f147b8e17659df4549b8dffabf6eb0ee2e5aaac073
 findings_total: 8
 findings_real: 4
 findings_fixed: 4
