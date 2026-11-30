@@ -1,12 +1,12 @@
 # Fila de merge do GitHub no core: passo a passo (SAC-625, cura 2)
 
-> **Estado em 2026-11-30: NÃO aplicável.** Nó: `E_MERGE_QUEUE_SO_EM_ORGANIZACAO` (grafo `merge-accel-2026-11`). As peças (o spec e o `merge_group`) vêm no PR docs/merge-accel-queue. A fila de merge só existe em repositório de **organização**
+> **Estado em 2026-11-30: NÃO aplicável.** Nó: `E_MERGE_QUEUE_SO_EM_ORGANIZACAO` (grafo `merge-accel-2026-11`). O maestro selou o trem de merge local primeiro (opção 1); a fila nativa só reabre se a medida do trem falhar. As peças (o spec e o `merge_group`) ficam paradas na branch LOCAL docs/merge-accel-queue, sem PR. A fila de merge só existe em repositório de **organização**
 > (fonte primária: `github/docs`, `data/reusables/gated-features/merge-queue.md`: «available in any public
 > repository owned by an organization, or in private repositories owned by organizations using GitHub
 > Enterprise Cloud»). O core `marciocar/onion-evolve` é de dono **User**. Este roteiro fica pronto para o
 > dia em que o maestro decidir levar o repo a uma organização. Nada aqui foi aplicado.
 
-## O que o PR da fila (docs/merge-accel-queue) traz
+## O que a branch local docs/merge-accel-queue traz (insumo parado da opção 2)
 
 | Peça | O que faz |
 |---|---|

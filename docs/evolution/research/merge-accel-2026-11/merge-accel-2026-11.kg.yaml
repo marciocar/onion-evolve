@@ -115,14 +115,19 @@ nodes:
   - id: D_MERGE_ACCEL_ORDEM_2026_11
     node_type: decision
     plane: DEV
-    status: open
+    status: done
     impact: 5
-    confidence: 0.6
+    confidence: 0.7
     verified_at: "2026-11-30"
-    verified_against: "proposta do merge-accel ao core em 2026-11-30 (SendMessage), sobre as medições deste grafo"
-    label: "Ordem proposta: A (caminho rápido) → B (faixas equilibradas e mais faixas) → C (escritor pós-merge, cura 1, gatilho atingido) → D (ruleset com merge_queue e o passo a passo, se o maestro levar o repo a uma organização)."
-    narrative: "B: o seletivo não pode sair mais lento que a completa. A causa nº 1 das esperas (a bancada de 67 mil linhas que todo PR edita) pede uma cura estrutural, famílias em arquivos próprios, que entra como candidata a B2 depois do replay da cura A. OPEN até o maestro selar. Alternativa: manter a ordem original (1 → 2 → 3). A cura 2 depende de um ato do maestro (transferir o repo para uma organização) que muda a URL de portas, adotantes e remotes."
+    verified_against: "selo do maestro sobre a cura 2, repassado pelo core em 2026-11-30, verbatim: «Opção 1, depois de feito medir, se não ficar como esperado avaliamos a opção 2»; ordem aprovada pelo core dentro do mandato do maestro"
+    label: "Ordem: A (caminho rápido) → B (faixas recalibradas e selftest_lanes partida) → T (trem de merge local no pr-merge-verified) → C (escritor pós-merge). A organização (fila nativa) só se a medida do trem falhar."
+    narrative: "META: o lote de 7 PRs sai de ~4 h (medido em 30/11), com tempo medido depois de cada PR. GATILHO DE REAVALIAÇÃO: se o trem local não atingir a meta, reabre a opção 2 (transferir o repo para uma organização e usar a fila nativa); a branch local docs/merge-accel-queue (merge_group nos workflows exigidos e o spec com merge_queue) fica parada como insumo preparado para a opção 2, sem PR. B: o seletivo não pode sair mais lento que a completa. A causa nº 1 das esperas (a bancada de 67 mil linhas que todo PR edita) pede uma cura estrutural, famílias em arquivos próprios, que entra como candidata a B2 depois do replay da cura A. OPEN até o maestro selar. Alternativa: manter a ordem original (1 → 2 → 3). A cura 2 depende de um ato do maestro (transferir o repo para uma organização) que muda a URL de portas, adotantes e remotes."
     trace: "SAC-625"
+    provenance:
+      source: "maestro, selo da cura 2 repassado pelo core (team-lead) ao merge-accel em 2026-11-30"
+      locator: "mensagem do core «Selo da cura 2: trem local», verbatim «Opção 1, depois de feito medir, se não ficar como esperado avaliamos a opção 2»; ordem A→B→T→C aprovada pelo core"
+      method: "testimony: decisão do maestro repassada pelo core, 2026-11-30"
+      locality: "pessoa"
 edges:
   - from: E_MEDICAO_ESPERAS_POS_REBASE_2026_11_30
     to: Q_MERGE_ACCEL_2026_11

@@ -11,6 +11,7 @@ tokens: 81026
 duration_min: 240
 verdict: FIXED
 elenxo: true
+elenxo_isolado: true
 nota: >-
   SAC-625, pedido do maestro em 2026-11-30: acelerar o merge ao CI sem perder cobertura. A medição de antes
   (60 merges, 21 rebaseados) mostrou que 8 das 18 esperas pelo CI do head novo eram só a bancada mudada dos
