@@ -19,6 +19,7 @@ SLOT_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
 TMUX_TIMEOUT_S = 5
 READY_WAIT_S = 30
 PANE_LINES = 200
+CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 MAX_TEXT = 32 * 1024
 
 
@@ -165,6 +166,9 @@ class Runner:
     def type_text(self, slot: str, text: str) -> None:
         target = self._require(slot)
         text = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+        # Caractere de controle vira tecla no TUI (Ctrl-U apaga a linha, ESC interrompe, Ctrl-C...): o send-keys -l
+        # repassa os bytes (medido num tmux isolado). Texto é texto: tira C0/C1 e DEL, menos a quebra de linha e o tab.
+        text = CONTROL_CHARS.sub("", text)
         if not text.strip():
             raise RunnerError("Mensagem vazia.")
         if len(text.encode("utf-8")) > MAX_TEXT:

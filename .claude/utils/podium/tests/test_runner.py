@@ -180,6 +180,14 @@ class SubmitCheckTest(unittest.TestCase):
         enters = [a for a in calls if a[-1] == "Enter"]
         self.assertEqual(len(enters), 2, "um Enter normal e um de confirmação")
 
+    def test_control_characters_never_reach_the_tui(self):
+        rn.SUBMIT_CHECK_S, old = 0, rn.SUBMIT_CHECK_S
+        self.addCleanup(setattr, rn, "SUBMIT_CHECK_S", old)
+        r, calls = self.runner_with_pane([EMPTY])
+        r.type_text("x", "[Mestra] oi\x15/exit\x03\x1bZ\tok\nfim")
+        typed = [a[-1] for a in calls if "-l" in a]
+        self.assertEqual(typed, ["[Mestra] oi/exitZ\tok", "fim"], "Ctrl-U, Ctrl-C e ESC saem; tab e quebra ficam")
+
 
 RULE = "─" * 60
 EMPTY = f"✻ Cogitated for 18s · done 6:28 PM\n{RULE}\n❯ \n{RULE}\n  ⏵⏵ auto mode on"

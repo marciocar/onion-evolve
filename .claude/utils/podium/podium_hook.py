@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+sys.dont_write_bytecode = True  # rodar o Pódio não suja a árvore do repositório com __pycache__
 import time
 import traceback
 import uuid

@@ -59,14 +59,14 @@ class HelpersTest(unittest.TestCase):
             p.done.set()
 
     def test_helper_is_a_mestra_slot_with_role_addendum_and_locked_tools(self):
-        self.h.enqueue("s1", "liquidacoes", "finalize", "Deixe pronta")
+        self.h.enqueue("s1", "relatorios", "finalize", "Deixe pronta")
         self.h.tick(0)
         argv, kw = self.calls[0]
         self.assertTrue(kw["env"]["PODIUM_SLOT"].startswith("mestra-aj-"), "mesma chave e mesmo veto da Mestra")
         self.assertIn("SendMessage", argv[argv.index("--disallowedTools") + 1])
         self.assertEqual(argv[argv.index("--permission-mode") + 1], "auto", "o mesmo modo da Mestra; dontAsk negava leituras")
         role = Path(argv[argv.index("--append-system-prompt-file") + 1]).read_text()
-        self.assertIn("UMA sessão: `liquidacoes`", role)
+        self.assertIn("UMA sessão: `relatorios`", role)
         self.assertIn("nunca proponha lote", role)
         self.procs[0].done.set()
 

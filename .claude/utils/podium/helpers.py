@@ -10,6 +10,7 @@ resto espera na fila ("na fila da Mestra, 2º").
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import threading
 import time
@@ -123,7 +124,10 @@ class Helpers:
         try:
             rc = proc.wait(timeout=HELPER_TIMEOUT_S)
         except subprocess.TimeoutExpired:
-            proc.kill()
+            try:  # o grupo inteiro (start_new_session): matar só o bash deixava o claude filho órfão
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (AttributeError, OSError, TypeError):
+                proc.kill()
             rc = "timeout"
         try:
             tail = Path(job["log"]).read_text(errors="replace")[-1500:]

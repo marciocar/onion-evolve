@@ -15,11 +15,22 @@ CTL = ".claude/podium/mestra-ctl"
 
 
 class GuardTest(unittest.TestCase):
+    def test_review_bypasses_are_closed(self):
+        for cmd in ("PODIUM_SLOT= .claude/podium/mestra-ctl esteira approve",
+                    "env -u PODIUM_SLOT .claude/podium/mestra-ctl esteira approve",
+                    "unset PODIUM_SLOT; .claude/podium/mestra-ctl esteira approve",
+                    "cd .claude/podium && cat t*n", "TMUX= /usr/bin/tmux send-keys -t x y"):
+            self.assertIsNotNone(mestra_guard.judge("Bash", {"command": cmd}), cmd)
+        for ti in ({"file_path": "/r/.claude/./podium/token"}, {"file_path": "/r/.claude/utils/../podium/token"}):
+            self.assertIsNotNone(mestra_guard.judge("Read", ti), ti)
+        self.assertIsNotNone(mestra_guard.judge("Grep", {"pattern": ".", "path": ".claude", "glob": "**/token"}))
+        self.assertIsNone(mestra_guard.judge("Bash", {"command": ".claude/podium/mestra-ctl status"}))
+
     def bash(self, cmd):
         return mestra_guard.judge("Bash", {"command": cmd})
 
     def test_her_own_commands_pass(self):
-        for cmd in (f"{CTL} status", f"{CTL} card liquidacoes", f'{CTL} send x "pode seguir"',
+        for cmd in (f"{CTL} status", f"{CTL} card relatorios", f'{CTL} send x "pode seguir"',
                     f'{CTL} escalate x --summary "a > b?" --option A', "gh pr view 2137 --json state",
                     "git log --oneline -5", "gh pr checks 2137 2>&1 | head", f"{CTL} status > /dev/null"):
             if "a > b" in cmd:
@@ -63,7 +74,7 @@ class HookVetoTest(unittest.TestCase):
         self.assertIn("tmux", out["permissionDecisionReason"])
 
     def test_other_sessions_are_untouched(self):
-        r = self.run_hook("liquidacoes", {"session_id": "s1", "tool_name": "Bash", "tool_input": {"command": "tmux ls"}})
+        r = self.run_hook("relatorios", {"session_id": "s1", "tool_name": "Bash", "tool_input": {"command": "tmux ls"}})
         self.assertEqual(r.stdout, "", "só a Mestra tem esse veto")
 
     def test_allowed_command_prints_nothing(self):

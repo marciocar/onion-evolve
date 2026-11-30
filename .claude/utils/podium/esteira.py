@@ -20,17 +20,19 @@ from __future__ import annotations
 import json
 import os
 import re
+import functools
 import subprocess
+import threading
 import time
 from pathlib import Path
 
 STATE_NAME = "esteira.json"
 DELEGATION_NAME = "esteira-delegacao.json"
-# Checks que o maestro declarou só aviso (ex.: trufflehog sem minutos de Actions, 2026-11-28): falham sem parar a
+# Checks que o maestro declarou só aviso (ex.: um scanner de segredos que falha por problema de conta, não por segredo, 2026-11-28): falham sem parar a
 # esteira. Formato: {"checks": {"<nome do check>": "<porquê>"}}. Lido a cada consulta, vale sem reiniciar o Pódio.
 ADVISORY_NAME = "esteira-avisos.json"
 # Só o merge nestas bases dispara a pipeline de produção. PR na develop (a gêmea sozinha, por exemplo) não precisa
-# de sessão acompanhando: medido em 2026-11-28, a gêmea #2156 entrou sozinha depois do conserto do trufflehog, a
+# de sessão acompanhando: medido em 2026-11-28, uma gêmea entrou sozinha depois do conserto do check que falhava, a
 # sessão dona já tinha sido encerrada pela esteira (no #2155), e a esteira parou esperando um relatório que
 # nunca viria, cancelando a delegação do maestro.
 PROD_BASES = {"master", "main"}
@@ -87,8 +89,20 @@ def pending_checks(view: dict) -> list[str]:
 
 
 def marker(pr: int, text: str) -> tuple[str, str] | None:
-    m = re.search(rf"ESTEIRA\s+(OK|FALHOU)\s+#{int(pr)}\b[:\s]*(.*)", text or "")
-    return (m.group(1), m.group(2).strip()[:400]) if m else None
+    """O marcador vale só numa LINHA PRÓPRIA (a última que o tiver). Citado no meio de uma frase ("quando
+    terminar respondo ESTEIRA OK #N") não conta: encerraria a sessão com a pipeline ainda rodando."""
+    found = re.findall(rf"^\s*[`*]*ESTEIRA\s+(OK|FALHOU)\s+#{int(pr)}\b[`*]*[:\s]*(.*)$", text or "", re.M)
+    return (found[-1][0], found[-1][1].strip()[:400]) if found else None
+
+
+def _locked(fn):
+    """A thread da esteira (tick) e a do HTTP (aprovar, cancelar, propor, delegar) mexem no mesmo lote:
+    sem a trava, um cancelar respondido no meio de um tick deixava o merge acontecer depois dele."""
+    @functools.wraps(fn)
+    def wrap(self, *a, **kw):
+        with self.lock:
+            return fn(self, *a, **kw)
+    return wrap
 
 
 def instruction(item: dict) -> str:
@@ -109,6 +123,7 @@ class Esteira:
         self.dpath = Path(state_dir) / DELEGATION_NAME
         self.apath = Path(state_dir) / ADVISORY_NAME
         self.gh = gh
+        self.lock = threading.RLock()
         self.batch = self._load()
         try:
             self.delegation = json.loads(self.dpath.read_text())
@@ -140,6 +155,7 @@ class Esteira:
         except (OSError, ValueError, AttributeError):
             return {}
 
+    @_locked
     def set_advisory(self, name: str, why: str = "", remove: bool = False) -> dict:
         """Só o maestro (o servidor confere o ator). Nome vazio ou motivo vazio ao incluir é recusado."""
         name = (name or "").strip()
@@ -163,6 +179,7 @@ class Esteira:
         with os.fdopen(fd, "w") as f:
             json.dump(self.delegation, f, ensure_ascii=False)
 
+    @_locked
     def delegate(self, sids: list[str], until: float | None, now: float | None = None, everything: bool = False) -> dict:
         """`everything`: todas as sessões, inclusive as abertas depois. `until` None: sem prazo, até o maestro revogar.
         Pedido do maestro (2026-11-28): "não quero ter que aprovar todo merge"."""
@@ -180,6 +197,7 @@ class Esteira:
             self._save()
         return self.delegation
 
+    @_locked
     def revoke(self, reason: str) -> None:
         if self.delegation and not self.delegation.get("ended"):
             self.delegation["ended"] = {"reason": reason, "ts": time.time()}
@@ -200,6 +218,7 @@ class Esteira:
         return {**d, "active": self._alive(now)}
 
     # --- propor ---------------------------------------------------------------------------------
+    @_locked
     def propose(self, prs: list[dict], by: str, now: float | None = None) -> dict:
         """`prs`: [{"pr": 2137, "sid": "…"}] na ordem desejada. Gêmea da develop (mesmo commit de um PR do
         master do lote) vira par do master; o resto entra na ordem dada."""
@@ -274,6 +293,7 @@ class Esteira:
             return
 
     # --- aprovar / cancelar (só o maestro; o servidor confere o ator) ----------------------------
+    @_locked
     def approve(self, now: float | None = None) -> dict:
         if not self.batch or self.batch["status"] != "proposed":
             raise EsteiraError("Não há lote esperando aprovação.")
@@ -281,6 +301,7 @@ class Esteira:
         self._save()
         return self.batch
 
+    @_locked
     def cancel(self, reason: str = "cancelado pelo maestro") -> dict:
         if not self.batch or self.batch["status"] not in ("proposed", "running", "halted"):
             raise EsteiraError("Não há lote para cancelar.")
@@ -298,6 +319,7 @@ class Esteira:
         # delegação volta a valer sozinha quando ele libera (ou quando a parada se mostra sem risco).
 
     # --- o motor ----------------------------------------------------------------------------------
+    @_locked
     def tick(self, cards: dict[str, dict], send, end, now: float | None = None) -> str | None:
         """Uma volta do motor. `send(sid, text)` digita na sessão; `end(sid)` encerra. Devolve um evento curto
         para o registro e para acordar a Mestra (ou None se nada mudou)."""

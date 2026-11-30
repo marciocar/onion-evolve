@@ -387,7 +387,7 @@ function renderHome(el) {
       ${esteiraView && !esteiraNeedsYou() && esteiraBox() ? `<section class="homesec">${esteiraBox()}</section>` : ""}
       ${mc && mc.last_answer ? `<section class="homesec"><h3 class="sec">O que a Mestra disse · ${ago(mc.last_answer.ts)}</h3>
         <div class="box answer md">${md(mc.last_answer.text)}</div></section>` : ""}
-      ${m ? `<section class="homesec"><div class="compose"><textarea id="mestramsg" placeholder="Fale com a Mestra: “o que precisa de mim?”, “hoje só abra PRs”, “diga para Liquidações seguir com a 1”"></textarea></div>
+      ${m ? `<section class="homesec"><div class="compose"><textarea id="mestramsg" placeholder="Fale com a Mestra: “o que precisa de mim?”, “hoje só abra PRs”, “diga para Relatórios seguir com a 1”"></textarea></div>
         <div class="row"><button type="button" class="btn pri" data-mestra="say">Enviar à Mestra</button><a href="#" data-open="${esc(m.session_id)}" class="hint">abrir a conversa inteira</a></div></section>` : ""}
       <section class="homesec"><details ${done.length && done.length <= 6 ? "open" : ""}><summary class="sec">Resolvi sozinha hoje · ${done.length}</summary>
         ${done.length ? `<ul class="donelist">${done.map(r => `<li><span class="when">${new Date(r.ts * 1000).toTimeString().slice(0, 5)}</span> <a href="#" data-open="${esc(r.sid)}">${esc(r.title || "")}</a>: ${esc(r.detail || r.action)}</li>`).join("")}</ul>` : '<p class="note">Nada ainda hoje.</p>'}
@@ -1099,7 +1099,7 @@ $("newbtn").addEventListener("click", () => {
   sel = null; newFormOpen = false; document.body.classList.add("open"); renderRack(); newFormOpen = true;
   $("card").innerHTML = `<div class="head"><button type="button" class="btn back" id="back">← Sessões</button><h2>Nova sessão</h2></div>
     <form class="box newf" id="nf"><label for="nn">Nome curto (vira o nome do tmux)</label><input id="nn" required pattern="[A-Za-z0-9-]{2,40}" placeholder="ex.: dashboard-tenants">
-    <label for="np">Primeiro pedido (opcional)</label><textarea id="np" rows="4" placeholder="ex.: /engineer:start wdqp10abcd"></textarea>
+    <label for="np">Primeiro pedido (opcional)</label><textarea id="np" rows="4" placeholder="ex.: /engineer:start xk7m20abcd"></textarea>
     <label class="ck"><input type="checkbox" id="nwt"> Criar numa worktree irmã (../&lt;repo&gt;-&lt;nome&gt;)</label>
     <div class="row"><button class="btn pri" type="submit">Criar</button><span id="toast" class="toast"></span></div></form>`;
   $("nf").addEventListener("submit", ev => { ev.preventDefault();

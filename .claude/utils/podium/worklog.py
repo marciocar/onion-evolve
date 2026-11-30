@@ -32,7 +32,7 @@ def _read(path: Path) -> str | None:
         return None
 
 
-# Reserva: id no meio da frase ("ClickUp: épico `wdqp10kg3c`", "Task pai wdqp10prb2", "Task: [x] … (wdqp10m1gt)").
+# Reserva: id no meio da frase ("ClickUp: épico `xk7m20kg3c`", "Task pai xk7m20prb2", "Task: [x] … (xk7m20m1gt)").
 ID_TOKEN_RE = re.compile(r"(?<![\w/.-])(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])([a-z0-9]{7,12})(?![\w/-])(?!\.\w)")
 TASK_LINE_RE = re.compile(r"(?i)clickup|\btask\b")
 NO_TASK_RE = re.compile(r"(?i)ainda não existe|a criar|não foi criad|sem task")

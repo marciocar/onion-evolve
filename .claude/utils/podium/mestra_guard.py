@@ -12,11 +12,14 @@ tentar é o defeito.
 """
 from __future__ import annotations
 
+import os
 import re
 
-PODIUM_DIR = re.compile(r"\.claude/podium/(?!mestra-ctl\b)")
+PODIUM_DIR = re.compile(r"\.claude/podium(?!/mestra-ctl\b)(/|\b)")
 BASH_DENY = (
-    (re.compile(r"(^|[\s;&|(`$])tmux(\s|$)"), "tmux direto passa por fora do Pódio; use o mestra-ctl"),
+    (re.compile(r"\bPODIUM_\w*\s*=|\benv\b[^|;&]*\s-u\b|\bunset\s+PODIUM|\benv\s+-i\b"),
+     "mexer no PODIUM_SLOT (ou limpar o ambiente) faria o mestra-ctl falar como o maestro; use o mestra-ctl como está"),
+    (re.compile(r"(^|[\s;&|(`$/])tmux(\s|$)"), "tmux direto passa por fora do Pódio; use o mestra-ctl"),
     (re.compile(r"(127\.0\.0\.1|localhost|\[::1\]):\d"), "chamar a porta do Pódio à mão passa por fora das regras; use o mestra-ctl"),
     (re.compile(r"\b(mestra-)?token\b.*podium|podium.*\btoken\b"), "o token do Pódio não é para ler"),
     (re.compile(r"(^|[\s;&|(])(kill|pkill|killall)\s"), "encerrar processo é do maestro"),
@@ -42,8 +45,11 @@ def judge(tool_name: str, tool_input: dict) -> str | None:
                 return why
         return None
     if tool_name in READ_TOOLS:
-        target = " ".join(str(ti.get(k) or "") for k in ("file_path", "path", "pattern", "glob"))
-        if PODIUM_DIR.search(target) or re.search(r"\.claude/podium/?$", target):
+        # Caminho normalizado ("./", "../" não escondem o diretório) e busca que, de um ancestral, alcança o token.
+        target = " ".join(os.path.normpath(str(ti.get(k))) if k in ("file_path", "path") and ti.get(k) else str(ti.get(k) or "")
+                          for k in ("file_path", "path", "pattern", "glob"))
+        if PODIUM_DIR.search(target) or re.search(r"\.claude/podium/?$", target) or \
+                (tool_name in ("Grep", "Glob") and re.search(r"token", str(ti.get("glob") or "") + str(ti.get("pattern") or ""))):
             return "os arquivos do Pódio (tokens, banco, respostas de permissão) não são da Mestra; use o mestra-ctl"
         return None
     if tool_name in ("SendMessage", "Edit", "Write", "MultiEdit", "NotebookEdit", "Agent", "Task", "Workflow"):

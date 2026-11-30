@@ -12,7 +12,7 @@ from transcript import TranscriptReader
 
 CONTEXT_FORMS = {
     "url": "# Migrar auth\n\n**Task ClickUp:** [86ag7zqxz](https://app.clickup.com/t/86ag7zqxz)\n",
-    "plain": "# Disputas\n\nTask: wdqp10tqdt\nBranch: feature/disputes · Worktree: /tmp/x\n",
+    "plain": "# Exportação\n\nTask: xk7m20tqdt\nBranch: feature/export · Worktree: /tmp/x\n",
     "bold": "# Outra\n\n**Task ID**: 86af1egak\n",
 }
 
@@ -44,18 +44,18 @@ class WorklogTest(unittest.TestCase):
         self.mk("b", CONTEXT_FORMS["plain"])
         self.mk("c", CONTEXT_FORMS["bold"])
         self.mk("d", "# Sem id\n", task_id="86abcdefg\n")
-        self.mk("e", "# Smoke\nClickUp: wdqp10tc77 (subtasks: wdqp10tc78)\n"
+        self.mk("e", "# Smoke\nClickUp: xk7m20tc77 (subtasks: xk7m20tc78)\n"
                      "Worktree: /home/x/meurepo-smoke · branch feature/smoke-multi (de origin/master a59)\n")
         self.assertEqual(worklog.read(self.repo, "a")["clickup"]["id"], "86ag7zqxz")
         b = worklog.read(self.repo, "b")
-        self.assertEqual(b["clickup"]["url"], "https://app.clickup.com/t/wdqp10tqdt")
-        self.assertEqual(b["branch"], "feature/disputes")
+        self.assertEqual(b["clickup"]["url"], "https://app.clickup.com/t/xk7m20tqdt")
+        self.assertEqual(b["branch"], "feature/export")
         self.assertEqual(b["worktree"], "/tmp/x")
         self.assertEqual(worklog.read(self.repo, "c")["clickup"]["id"], "86af1egak")
         self.assertEqual(worklog.read(self.repo, "d")["clickup"]["id"], "86abcdefg")
-        self.assertEqual(b["title"], "Disputas")
+        self.assertEqual(b["title"], "Exportação")
         e = worklog.read(self.repo, "e")
-        self.assertEqual(e["clickup"]["id"], "wdqp10tc77")
+        self.assertEqual(e["clickup"]["id"], "xk7m20tc77")
         self.assertEqual(e["branch"], "feature/smoke-multi")
         self.assertEqual(e["worktree"], "/home/x/meurepo-smoke")
 
@@ -67,9 +67,9 @@ class WorklogTest(unittest.TestCase):
 
     def test_clickup_id_in_the_middle_of_a_sentence(self):
         cases = {
-            "f": ("# A\n- **ClickUp:** épico `wdqp10kg3c` — subtasks `kg3d`..`kg3j`\n", "wdqp10kg3c"),
-            "g": ("# B\n- Task: [bullmq] Job que passa do teto entala a fila (wdqp10m1gt)\n", "wdqp10m1gt"),
-            "h": ("# C\nTask pai wdqp10prb2. A subtask 8 ainda não foi criada no ClickUp.\n", "wdqp10prb2"),
+            "f": ("# A\n- **ClickUp:** épico `xk7m20kg3c` — subtasks `kg3d`..`kg3j`\n", "xk7m20kg3c"),
+            "g": ("# B\n- Task: [fila] Job que passa do teto trava a fila (xk7m20m1gt)\n", "xk7m20m1gt"),
+            "h": ("# C\nTask pai xk7m20prb2. A subtask 8 ainda não foi criada no ClickUp.\n", "xk7m20prb2"),
             "i": ("# D\n- **Task ClickUp**: ⚠️ ainda não existe. Criar antes do PR.\n", None),
             "j": ("# E\n**Task ClickUp**: a criar (frente de CI)\nBase master a59ee3572\n", None),
             "k": ("# F\nTask: ver o arquivo fix1234.ts e o módulo a1b2c3d/x\n", None),

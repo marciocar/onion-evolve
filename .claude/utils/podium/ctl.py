@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 import sys
+sys.dont_write_bytecode = True  # rodar o Pódio não suja a árvore do repositório com __pycache__
 import time
 import urllib.error
 import urllib.request
@@ -314,7 +315,7 @@ def run(argv: list[str], repo: Path) -> int:
     ep.add_argument("--why", default="", help="por que você recomenda")
     tp = sub.add_parser("esteira", help="lote de merge: propose <PR>[:<sessão>] …, status, approve, cancel")
     tp.add_argument("acao", choices=("propose", "status", "approve", "cancel"))
-    tp.add_argument("prs", nargs="*", help="na ordem: 2137 2149 (a gêmea da develop é achada pelo commit) ou 2137:liquidacoes")
+    tp.add_argument("prs", nargs="*", help="na ordem: 2137 2149 (a gêmea da develop é achada pelo commit) ou 2137:relatorios")
     np2 = sub.add_parser("passagem", help="grava a nota de passagem do dia (para a Mestra de amanhã)")
     np2.add_argument("texto", help="o texto, ou - para ler da entrada")
     tk = sub.add_parser("propor-task", help="sugere ao maestro uma task do ClickUp para começar (ele abre a sessão)")

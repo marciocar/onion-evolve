@@ -28,7 +28,7 @@ class App:
     def __init__(self, d):
         self.state_dir = Path(d); self.store = Store(self.state_dir); self.runner = FakeRunner()
         self.mestra = mestramod.Mestra(self.state_dir)
-        self.card = {"title": "Liquidações", "last_answer": {"text": "Posso seguir para a fase 3?"}}
+        self.card = {"title": "Relatórios", "last_answer": {"text": "Posso seguir para a fase 3?"}}
     def update_session(self, sid, fn):
         s = self.store.get_session(sid); fn(s); self.store.put_session(s); return s
     def get_card(self, sid): return self.card
@@ -59,7 +59,7 @@ class MestraRulesTest(unittest.TestCase):
         self.as_mestra("reply", {"text": "pode seguir"})
         self.assertEqual(self.typed(), ["[Mestra] pode seguir"])
         log = self.app.mestra.history()
-        self.assertEqual((log[0]["action"], log[0]["ok"], log[0]["title"]), ("reply", True, "Liquidações"))
+        self.assertEqual((log[0]["action"], log[0]["ok"], log[0]["title"]), ("reply", True, "Relatórios"))
         self.assertEqual(self.app.mestra.view_sessions()[SID]["last"]["text"], "[Mestra] pode seguir")
 
     def test_only_maestro_things_are_refused(self):
@@ -162,7 +162,7 @@ class MestraRulesTest(unittest.TestCase):
     def test_ledger_records_escalation_decision_routine_and_correction(self):
         import ledger as lg
         self.app.ledger = lg.Ledger(Path(self.tmp.name))
-        self.app.card = {"title": "Liquidações", "wait_kind": {"label": "Decisão"}, "last_answer": {"text": "Q?"}}
+        self.app.card = {"title": "Relatórios", "wait_kind": {"label": "Decisão"}, "last_answer": {"text": "Q?"}}
         self.as_mestra("escalate", {"summary": "Onde vai o PR?", "options": ["Origem (o padrão)", "Upstream"], "recommend": 0, "why": "w"})
         self.as_maestro("reply", {"text": "Upstream"})  # discordou
         self.as_mestra("escalate", {"summary": "Segue?", "options": ["Pode seguir", "Segura"], "recommend": 1})

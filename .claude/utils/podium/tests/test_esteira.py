@@ -17,7 +17,7 @@ class FakeGh:
             2137: {"number": 2137, "title": "Remoção", "state": "OPEN", "baseRefName": "master", "headRefOid": SHA_A,
                    "mergeable": "MERGEABLE", "statusCheckRollup": [], "url": "u"},
             2147: {"number": 2147, "title": "Remoção (gêmea)", "state": "OPEN", "baseRefName": "develop", "headRefOid": SHA_A,
-                   "mergeable": "MERGEABLE", "statusCheckRollup": [{"name": "trufflehog", "conclusion": "SUCCESS"}], "url": "u"},
+                   "mergeable": "MERGEABLE", "statusCheckRollup": [{"name": "secret-scan", "conclusion": "SUCCESS"}], "url": "u"},
             2148: {"number": 2148, "title": "Contestações", "state": "OPEN", "baseRefName": "master", "headRefOid": SHA_B,
                    "mergeable": "MERGEABLE", "statusCheckRollup": [], "url": "u"},
         }
@@ -195,6 +195,32 @@ class EsteiraTest(unittest.TestCase):
         self.propose_two(); self.e.approve(5); self.tick(10)
         again = es.Esteira(Path(self.tmp.name), es.Gh(Path("/tmp"), exec_fn=self.gh))
         self.assertEqual(again.view()["items"][0]["state"], "waiting_report")
+
+    def test_marker_counts_only_on_its_own_line(self):
+        self.assertIsNone(es.marker(2137, "Quando terminar respondo ESTEIRA OK #2137 conforme pedido."))
+        self.assertIsNone(es.marker(2137, "Não vou escrever ESTEIRA FALHOU #2137 ainda."))
+        self.assertEqual(es.marker(2137, "Pipeline verde.\n\n`ESTEIRA OK #2137`")[0], "OK")
+        self.assertEqual(es.marker(2137, "**ESTEIRA FALHOU #2137**: deploy caiu"), ("FALHOU", "deploy caiu"))
+
+    def test_cancel_during_a_slow_tick_never_merges_after_it(self):
+        import threading
+        self.propose_two(); self.e.approve(2)
+        slow, real = threading.Event(), self.gh.__call__
+        def gh(argv):
+            if argv[:3] == ["gh", "pr", "view"]:
+                slow.set(); threading.Event().wait(0.3)
+            return real(argv)
+        self.e.gh = es.Gh(Path("/tmp"), exec_fn=gh)
+        t = threading.Thread(target=self.tick, args=(3,)); t.start()
+        slow.wait(2)
+        merged_before_cancel = list(self.gh.merged)
+        self.e.cancel()  # espera a volta em curso terminar; nada roda depois dele
+        t.join()
+        after = list(self.gh.merged)
+        self.tick(4)
+        self.assertEqual(self.gh.merged, after, "nenhum merge depois do cancelar")
+        self.assertEqual(self.e.view()["status"], "cancelled")
+        self.assertGreaterEqual(len(after), len(merged_before_cancel))
 
 
 if __name__ == "__main__":
