@@ -64346,7 +64346,8 @@ I = [('SAC-901', '[beta] pronto para pegar', 'unstarted'), ('SAC-902', '[beta] d
      ('SAC-905', '[alpha] card do alpha', 'backlog'), ('SAC-906', '[nobody2] sem sessão', 'unstarted'),
      ('SAC-907', 'sem prefixo de dono', 'unstarted'), ('SAC-908', '[busy] card da sessão ocupada', 'unstarted'),
      ('SAC-909', '[beta/busy] card de dois donos', 'unstarted'), ('SAC-910', '[beta] em andamento', 'started')]
-json.dump({'query': '', 'count': len(I), 'issues': [{'identifier': i, 'title': ti, 'state': {'name': st, 'type': st}} for i, ti, st in I]},
+PRIO = {'SAC-908': 2, 'SAC-909': 3}   # a escada de escalada (SAC-599) lê a prioridade do card
+json.dump({'query': '', 'count': len(I), 'issues': [{'identifier': i, 'title': ti, 'state': {'name': st, 'type': st}, 'priority': PRIO.get(i, 0)} for i, ti, st in I]},
           open(f'{d}/issues.json', 'w'))
 BP_BL
   printf '#!/bin/sh\necho x >> "%s/calls"\n[ "$1 $2 $3 $4" = "item.list --state-type backlog,unstarted,triage --with-description" ] || exit 9\ncat "${BP_ISSUES:-%s/issues.json}"\n' "${bl}" "${bl}" > "${bl}/tm.sh"
@@ -64429,8 +64430,8 @@ BP_BL
     [ -n "${sha}" ] && [[ "${q%%$'\n'*}" == 'DESPACHAR: SAC-901 '* ]] && ! grep -q '· sem mudança' <<< "${q}"; }
   _bpcase "(dp3) --quiet com sha igual: 1ª linha DESPACHAR e a batida não cala" \
     "    for o in DISPATCH: print(dline(o))
-ag_line" "    pass
-ag_line" _bp_dp3
+    for x in LADDER_ACT" "    pass
+    for x in LADDER_ACT" _bp_dp3
   # (dp4) carga ilegível: sem DESPACHAR e lacuna dita (nunca despacho às cegas nem silêncio)
   _bp_dp4() { local a; a="$(BP_LOAD="${sb}/loadavg-lixo" _bpbl "$1" --tsv --self sid-beta)"; BP_WHY="$(grep -E '^(dispatch|gap)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
     ! grep -q "^dispatch${T}" <<< "${a}" && grep -q "^gap${T}.*DESPACHAR NÃO MEDIDO: load de 1 min ilegível" <<< "${a}"; }
@@ -64441,6 +64442,36 @@ ag_line" _bp_dp3
     local h1; h1="$(head -1 "${f}" 2>/dev/null)"; grep -qE "^pulse${T}[0-9]+${T}[0-9a-f]+\$" <<< "${h1}" && grep -q "^dispatch${T}SAC-901${T}" "${f}" && [ "$(stat -c %a "${f}")" = 600 ]; }
   _bpcase "(dp5) o pulso grava o carimbo com o DESPACHAR (0600) para o hook de fim de turno" \
     "stamp_pulse(sha)   #" "pass   #" _bp_dp5
+  # (L1)-(L4) ESCADA DE ESCALADA (SAC-599): os cards prontos da sessão que roda o pulso (busy: SAC-908 P2 e SAC-909 P3)
+  #     descem os degraus. (L1)/(L2) usam um estado em que beta, ociosa, tem o rótulo busy (owners.tsv): ela é PAR dona.
+  local stl="${sb}/state-ladder"; cp -r "${sb}/state-bl" "${stl}"; printf 'sid-beta\tbusy\n' >> "${stl}/owners.tsv"
+  local m5="${sb}/proc-mates5"; local _i; for _i in 1 2 3 4 5; do mkdir -p "${m5}/20${_i}"; printf 'claude\0--agent-id\0m%s@session-sid-busy\0' "${_i}" > "${m5}/20${_i}/cmdline"; done
+  _bpld() { local st="${sb}/st-ld-$(date +%N)"; cp -r "${BP_LST:-${sb}/state-bl}" "${st}"; BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_LOAD="${BP_LOAD:-${sb}/loadavg-3}" _bpr "$@"; }
+  # (L1) vaga própria livre: o card que a par ociosa também vê é DESPACHADO pela vaga da sessão, e nada sobe na escada
+  _bp_l1() { local a; a="$(BP_LST="${stl}" _bpld "$1" --tsv --self sid-busy)"; BP_WHY="$(grep -E '^(dispatch|escalate)' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |')"
+    grep -q "^dispatch${T}SAC-908${T}vaga de agente${T}" <<< "${a}" && ! grep -q "^escalate${T}SAC-908${T}" <<< "${a}"; }
+  _bpcase "(L1) degrau 1: vaga própria livre despacha o card, sem subir a escada (mutante pula do 1 para o 3)" \
+    "step = 1 if _load_ok and _cap_left > 0 else" "step = 3 if _load_ok and _cap_left > 0 else" _bp_l1
+  # (L2) vagas cheias (5 colegas de time) e par dona ociosa: ESCALATE_PEER para beta, no topo do relatório e no carimbo;
+  #     a mesma par não recebe um 2º card na batida (SAC-909, P3, espera dita)
+  _bp_l2() { local st="${sb}/st-l2-$(date +%N)" a m; cp -r "${stl}" "${st}"
+    a="$(BP_PROC="${m5}" BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_LOAD="${sb}/loadavg-3" _bpr "$1" --tsv --self sid-busy)"
+    m="$(BP_PROC="${m5}" BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_LOAD="${sb}/loadavg-3" _bpr "$1" --self sid-busy)"
+    BP_WHY="$(grep -E '^(escalate|agent_slots)' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |') · carimbo: $(tr '\t\n' ' |' < "${st}/last-pulse-sid-busy.tsv" 2>/dev/null)"
+    grep -q "^escalate${T}SAC-908${T}ESCALATE_PEER${T}beta${T}" <<< "${a}" && grep -q "^escalate${T}SAC-909${T}ESCALATE_WAIT${T}" <<< "${a}" \
+      && grep -q '^ESCALATE_PEER: SAC-908 ' <<< "${m}" && grep -q "^escalate${T}ESCALATE_PEER${T}SAC-908${T}beta\$" "${st}/last-pulse-sid-busy.tsv"; }
+  _bpcase "(L2) degrau 2: vagas cheias e par dona ociosa ⇒ ESCALATE_PEER (topo, TSV e carimbo)" \
+    "        peer = next((p for p in sess_sorted if p['sid'] != self_sid" "        peer = None and next((p for p in sess_sorted if p['sid'] != self_sid" _bp_l2
+  # (L3) vagas cheias e nenhuma par dona ociosa do SAC-908 (P2): ESCALATE_NEW_SESSION com o comando do abridor
+  _bp_l3() { local a; a="$(BP_PROC="${m5}" _bpld "$1" --tsv --self sid-busy)"; BP_WHY="$(grep -E '^escalate' <<< "${a}" | cut -f1-4,8 | tr '\t\n' ' |' | head -c 500)"
+    grep -q "^escalate${T}SAC-908${T}ESCALATE_NEW_SESSION${T}card-sac-908${T}.*session-open.sh card-sac-908 --new" <<< "${a}"; }
+  _bpcase "(L3) degrau 3: sem par dona ociosa, card P2 abaixo do teto ⇒ ESCALATE_NEW_SESSION" \
+    "        can_new = prio in (1, 2) and" "        can_new = prio in () and" _bp_l3
+  # (L4) carga 13 ≥ RESUME: espera declarada com a causa, nunca sessão nova (a carga decide primeiro)
+  _bp_l4() { local a; a="$(BP_PROC="${m5}" BP_LOAD="${sb}/loadavg-13" _bpld "$1" --tsv --self sid-busy)"; BP_WHY="$(grep -E '^escalate' <<< "${a}" | cut -f1-4,8 | tr '\t\n' ' |' | head -c 500)"
+    grep -q "^escalate${T}SAC-908${T}ESCALATE_WAIT${T}.*carga 13.00 ≥ RESUME 12" <<< "${a}" && ! grep -q "ESCALATE_NEW_SESSION" <<< "${a}"; }
+  _bpcase "(L4) degrau 4: carga ≥ RESUME ⇒ espera dita, sem sessão nova" \
+    "    _load_ok = _l1 is not None and _l1 < _res" "    _load_ok = _l1 is not None" _bp_l4
   _bpcase "(dp4) carga ilegível ⇒ sem DESPACHAR, com lacuna" \
     "if _mine: gaps.append('DESPACHAR NÃO MEDIDO" "if False: gaps.append('DESPACHAR NÃO MEDIDO" _bp_dp4
   # (dp6) DESPACHAR é só da sessão que roda o pulso: o card da ociosa vizinha (SAC-901 de beta) segue OFERTA, e o card
@@ -64680,7 +64711,7 @@ with open(p, 'w', encoding='utf-8') as f:
             w({'type': 'user', 'isMeta': True, 'message': {'role': 'user', 'content': 'Stop hook feedback:\n[hook]: barrado'}}); continue
         if n == 'FEEDBACK2':  # a forma sem isMeta (versão de harness que não marque): o prefixo ainda a exclui
             w({'type': 'user', 'message': {'role': 'user', 'content': 'Stop hook feedback:\n[hook]: barrado'}}); continue
-        w({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': f't{i}', 'name': n, 'input': {'command': c}}]}})
+        w({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': f't{i}', 'name': n, 'input': ({'to': c} if n == 'SendMessage' else {'command': c})}]}})
         w({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': f't{i}', 'content': 'ok'}]}})
     w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'fim do turno'}]}})
 SG_PY
@@ -64757,6 +64788,23 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgtx loop_grep "${LOOP}" '[["Bash","grep -n DESPACHAR .claude/validation/baton-pulse.sh"]]'
   _sg12() { _sgstamp none; local rc; rc="$(_sgrun "$1" loop_grep)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'NÃO rodou o medidor' "${d}/out"; }
   _sgcase "(s12) grep no baton-pulse.sh sem carimbo não conta como batida" "ran_pulse = stamp_in_turn" "ran_pulse = True" _sg12
+  # (e1)-(e3) a ESCADA DE ESCALADA cobrada no fim do turno (SAC-599): o carimbo traz `escalate <classe> <card> <alvo>`
+  _sgesc() { printf 'pulse\t%s\tabc\nescalate\t%s\tSAC-908\t%s\n' "${NOW}" "$1" "$2" > "${d}/st/last-pulse-S1.tsv"; }
+  _sgtx esc_none "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"]]'
+  _sgtx esc_msg "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["SendMessage","beta"]]'
+  _sgtx esc_agent "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Agent",""]]'
+  _sgtx esc_open "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","git worktree add ../card-sac-908 origin/main && bash ops/session-open.sh card-sac-908 --new --dir ../card-sac-908"]]'
+  # (e1) ESCALATE_PEER sem a mensagem à par nem registro no card ⇒ barra
+  _sge1() { _sgesc ESCALATE_PEER beta; local rc; rc="$(_sgrun "$1" esc_none)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'subiu o card SAC-908 na escada (ESCALATE_PEER)' "${d}/out"; }
+  _sgcase "(e1) ESCALATE_PEER ignorado barra o turno" "    if not done:
+        reasons.append(f'o pulso deste turno subiu" "    if False:
+        reasons.append(f'o pulso deste turno subiu" _sge1
+  # (e2) a mensagem à par (SendMessage para beta) cumpre o ESCALATE_PEER
+  _sge2() { _sgesc ESCALATE_PEER beta; local rc; rc="$(_sgrun "$1" esc_msg)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sgcase "(e2) SendMessage à par dona cumpre o ESCALATE_PEER" "n == 'SendMessage' and cmd.strip() == target" "n == 'SendMessage' and cmd.strip() == '#'" _sge2
+  # (e3) ESCALATE_NEW_SESSION: abrir Agent NÃO cumpre (as vagas estavam cheias); o abridor cumpre
+  _sge3() { _sgesc ESCALATE_NEW_SESSION card-sac-908; local a b; a="$(_sgrun "$1" esc_agent)"; b="$(_sgrun "$1" esc_open)"; SG_WHY="agent ${a} · abridor ${b}"; [ "${a}" = 2 ] && [ "${b}" = 0 ]; }
+  _sgcase "(e3) ESCALATE_NEW_SESSION: Agent não cumpre, o abridor da sessão cumpre" "    elif cls_ == 'ESCALATE_NEW_SESSION':" "    elif False:" _sge3
   # (s8) anti-laço com teto: o mesmo turno barra 3 vezes e na 4ª sai dizendo
   _sg8() { _sgstamp none; local a b c e; a="$(_sgrun "$1" loop_gh)"; b="$(_sgrun "$1" loop_gh true)"; c="$(_sgrun "$1" loop_gh true)"; e="$(_sgrun "$1" loop_gh true)"
     SG_WHY="${a} ${b} ${c} ${e}"; [ "${a}${b}${c}" = 222 ] && [ "${e}" = 0 ] && grep -q 'teto anti-laço' "${d}/out"; }
@@ -64769,7 +64817,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   if [ "${ri}" = 0 ]; then record_pass "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json"
   else record_fail "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json" "o hook não está em hooks.Stop"; fi
   _prove_mutation "baton-stop-guard: (s9) registro (MUT: nome trocado)" "${d}/s.json" "${d}/sm.json" "${ri}" "${rm_}"
-  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _c_sgreg
+  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge3 _c_sgreg
   rm -rf "${d}"
 }
 _family run_baton_stop_guard_selftests

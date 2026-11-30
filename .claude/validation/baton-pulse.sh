@@ -429,6 +429,7 @@ def future_date(v):
     except ValueError: return ''   # «2026-13-45» não é data: não vira adiantável
     return m.group(1) if m.group(1) > today_iso else ''
 ADV = {}   # card ou nó adiantável → data prevista
+CARD_PRIO = {}   # card → prioridade do task manager (1 urgente, 2 alta, 3 normal, 4 baixa, 0 sem); a escada de escalada lê
 BACKLOG, backlog_ok, backlog_skipped, bl_warns, backlog_wait = {}, False, 0, [], 0   # rótulo → [(id, título)]; avisos vão a warns adiante
 if bl_file:
     try:
@@ -451,6 +452,8 @@ if bl_file:
             if WAIT_TITLE.search(title) or (_due and WAIT_DECL.search(str(it.get('description') or ''))):
                 backlog_wait += 1; continue
             if _due: ADV[str(it.get('identifier') or it.get('id') or '?')] = _due
+            try: CARD_PRIO[str(it.get('identifier') or it.get('id') or '?')] = int(it.get('priority') or 0)
+            except (TypeError, ValueError): pass
             for own in {o.strip().lower() for o in re.split(r'[/,]', m.group(1)) if o.strip()}:
                 BACKLOG.setdefault(own, []).append((str(it.get('identifier') or it.get('id') or '?'), title))
     except Exception as e:
@@ -1225,6 +1228,58 @@ elif _l1 < _res:
             DISPATCH.append(o)
 dispatch_note = (f'carga {load1} < RESUME {resume_rule}' if _l1 is not None and _l1 < _res else
                  (f'carga {load1} ≥ RESUME {resume_rule}: sem despacho' if _l1 is not None else 'carga não medida'))
+# ── ESCADA DE ESCALADA (SAC-599, 2026-11-29; palavra do maestro: «faça isso ser maquinaria também e não sorte») ─────────
+# Cada card pronto da sessão que roda o pulso (--self), em ordem de prioridade, desce os degraus. A CARGA decide primeiro
+# (a medida da vaga de carga); a contagem de agentes sozinha nunca decide:
+#   1. vaga de agente própria livre        → DESPACHAR (a linha de sempre, via «vaga de agente»);
+#   2. vagas cheias, e há sessão PAR ociosa que é dona do card (o rótulo dela casa o prefixo do título) → ESCALATE_PEER,
+#      com a mensagem pronta e o pedido de retorno; uma par recebe no máximo um card por batida;
+#   3. nenhuma par dona ociosa, card P1 ou P2 e as interativas abaixo do teto de sessões → ESCALATE_NEW_SESSION, com o
+#      comando exato (o abridor não tem --temp; o equivalente é sessão NOVA com nome do card numa worktree nova);
+#   4. carga ≥ RESUME, teto de sessões, card abaixo de P2 sem par, ou sessões não medidas → ESCALATE_WAIT com a causa.
+# Os degraus 2 e 3 são linha de ação exigida (como o DESPACHAR): saem no topo, não deixam o --quiet calar e vão ao
+# carimbo, que o hook de fim de turno cobra. O 4 é dito e entra no sha, sem acordar a batida sozinho.
+LADDER = []   # (classe, card, título, prioridade, alvo, detalhe)
+_IDLE = ('IDLE_WITH_BACKLOG', 'IDLE_NO_QUEUE', 'IDLE_WITH_QUEUE')
+def _owners_of(title):
+    m = BL_PREFIX.match(title or '')
+    return {o.strip().lower() for o in re.split(r'[/,]', m.group(1)) if o.strip()} if m else set()
+if self_s is not None and self_sid and not _draining and backlog_ok:
+    _load_ok = _l1 is not None and _l1 < _res
+    _disp = {o[2] for o in DISPATCH}
+    _cap_left = (slots or 0) - sum(1 for o in DISPATCH if o[4] == 'vaga de agente') if slots is not None else 0
+    try: _inter_n = inter_sessions
+    except NameError: _inter_n = None
+    _used_peers, _n_new = set(), 0
+    _pr = lambda c: (CARD_PRIO.get(c[0], 0) or 9)   # sem prioridade vai por último
+    for cid, title in sorted(self_s.get('backlog', []), key=lambda c: (_pr(c), c[0])):
+        if cid in _disp: continue
+        prio = CARD_PRIO.get(cid, 0); own = _owners_of(title)
+        peer = next((p for p in sess_sorted if p['sid'] != self_sid and p['cls'] in _IDLE and p['sid'] not in _used_peers
+                     and ('draining', p['sid']) not in RS and own & {str(x).lower() for x in p.get('labels', [])}), None)
+        can_new = prio in (1, 2) and _inter_n is not None and _inter_n + _n_new < int(max_inter)
+        step = 1 if _load_ok and _cap_left > 0 else (2 if _load_ok and peer else (3 if _load_ok and can_new else 4))
+        if step == 1:
+            _cap_left -= 1
+            DISPATCH.append((stag(self_s), '/'.join(self_s['labels']), cid, title, 'vaga de agente', self_sid, ADV.get(cid, '')))
+        elif step == 2:
+            _used_peers.add(peer['sid']); pn = peer['name'] or peer['sid'][:8]
+            LADDER.append(('ESCALATE_PEER', cid, title, prio, pn,
+                           f'SendMessage para «{pn}»: «Assuma o card {cid} «{title}»: repasse do core, as vagas de agente dele estão '
+                           f'cheias. Responda com o estado em 3 linhas quando pegar e quando terminar.»'))
+        elif step == 3:
+            _n_new += 1; slug = 'card-' + re.sub(r'[^a-z0-9-]', '-', cid.lower())
+            LADDER.append(('ESCALATE_NEW_SESSION', cid, title, prio, slug,
+                           f'git worktree add ../{slug} origin/main && bash ops/session-open.sh {slug} --new --dir ../{slug}  '
+                           f'(sessão temporária para o card; feche ao terminar)'))  # (core-only): cita ops/session-open.sh (REGRA 100)
+        else:
+            why = ('carga ' + (f'{load1} ≥ RESUME {resume_rule}' if _l1 is not None else 'não medida') if not _load_ok else
+                   'sessões interativas não medidas' if _inter_n is None and prio in (1, 2) else
+                   f'teto de {max_inter} sessões interativas' if prio in (1, 2) else
+                   f'sem sessão par dona ociosa, e o card é P{prio or "-"} (sessão nova só para P1 ou P2)')
+            LADDER.append(('ESCALATE_WAIT', cid, title, prio, '-', f'espera declarada: {why}'))
+LADDER_ACT = [x for x in LADDER if x[0] != 'ESCALATE_WAIT']
+def lline(x): return f'{x[0]}: {x[1]} «{x[2]}» · P{x[3] or "-"} · {x[5]}'
 def dline(o): return (f'DESPACHAR: {o[2]} «{o[3]}» · dono {o[1]} · sessão {o[0]} · via {o[4]} · {dispatch_note}'
                       + (f' · adiantável (prevista {o[6]})' if o[6] else ''))
 # ── CARIMBO DO ÚLTIMO PULSO (SAC-584 (c), 2026-11-29): o hook de fim de turno (.claude/hooks/stop-baton-dispatch-guard.sh)
@@ -1234,7 +1289,7 @@ def dline(o): return (f'DESPACHAR: {o[2]} «{o[3]}» · dono {o[1]} · sessão {
 # DESPACHAR também se grava: a batida nova apaga a exigência da velha.
 def stamp_pulse(sha_v):
     if not self_sid:   # sem DESPACHAR não há exigência a carimbar; com ele, a falta é dita
-        if DISPATCH: gaps.append('carimbo do pulso NÃO gravado: sem --self (nem CLAUDE_CODE_SESSION_ID), o hook de fim de turno não lê o DESPACHAR')
+        if DISPATCH or LADDER_ACT: gaps.append('carimbo do pulso NÃO gravado: sem --self (nem CLAUDE_CODE_SESSION_ID), o hook de fim de turno não lê o DESPACHAR')
         return
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', self_sid): gaps.append('carimbo do pulso NÃO gravado: id de sessão fora do formato'); return
     sp = os.path.join(state_dir, f'last-pulse-{self_sid}.tsv'); tmp = f'{sp}.tmp.{os.getpid()}'
@@ -1244,6 +1299,7 @@ def stamp_pulse(sha_v):
         with os.fdopen(fd, 'w', encoding='utf-8') as fh:
             fh.write(f'pulse\t{int(time.time())}\t{sha_v}\n')
             for o in DISPATCH: fh.write(f'dispatch\t{o[2]}\t{str(o[3]).replace(chr(9), " ").replace(chr(10), " ")}\n')
+            for x in LADDER_ACT: fh.write(f'escalate\t{x[0]}\t{x[1]}\t{x[4]}\n')
         os.replace(tmp, sp)
     except OSError as e:
         gaps.append(f'carimbo do pulso NÃO gravado ({tilde(sp)}): {e}')
@@ -1302,13 +1358,14 @@ state = {'s': sorted((s['sid'], s['cls'], len(s['queue'])) for s in S.values()),
          'pc': sorted((p['id'], p['cls'], p['owner']) for p in PIECES), 'rs': sorted(RS),
          'hy': sorted((h[0], h[1]['sid'] if h[1] else '', h[1]['name'] if h[1] else '') for h in HY),
          'of': sorted((o[0], o[2], o[4], o[6]) for o in OFFERS), 'dp': sorted((o[0], o[2]) for o in DISPATCH),
+         'esc': sorted((x[0], x[1], x[4]) for x in LADDER),
          'cyc': sorted((c[0], c[1], c[2]) for c in CYC), 'cyc_m': cyc_measured}
 sha = hashlib.sha256(json.dumps(state, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 stamp_pulse(sha)   # depois do sha: a lacuna do carimbo sai na saída, mas não muda o sha (não cala nem acorda a batida sozinha)
 # «sem mudança» só quando o sha BATE (achado do refutador, 2026-11-12): com só --since, uma sessão que caiu ou um PR que
 # ficou vermelho sem evento datado passava calado. Sem --last-sha não há base, e a batida fala.
 # oferta pendente NÃO deixa a batida calar (SAC-508): sessão ociosa com card pronto é exatamente o que o /loop quer ver
-changed = (not last_sha) or last_sha != sha or bool(events) or bool(OFFERS)   # DESPACHAR ⊆ OFFERS: a oferta já acorda
+changed = (not last_sha) or last_sha != sha or bool(events) or bool(OFFERS) or bool(DISPATCH) or bool(LADDER_ACT)   # o degrau 1 da escada pode despachar fora das ofertas
 
 # ── --record (SAC-509, desligado por padrão): uma linha por sessão medida em <estado>/pulses.tsv ─────────
 if record == '1':
@@ -1334,6 +1391,7 @@ def tsvc(x): return str(x).replace('\t', ' ').replace('\n', ' ')
 if fmt == '--tsv':
     print('kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail')
     for o in DISPATCH: print('\t'.join(tsvc(x) for x in ('dispatch', o[2], o[4], o[0], '', '', o[1], dline(o))))
+    for x in LADDER: print('\t'.join(tsvc(v) for v in ('escalate', x[1], x[0], x[4], '', '', f'P{x[3] or "-"}', lline(x))))
     for s in sess_sorted:
         print('\t'.join(tsvc(x) for x in ('session', s['sid'], s['cls'], os.path.basename(s['cwd']), '' if s['idle_for'] is None else mins(s['idle_for']),
               len(s['queue']), '+'.join(s['src']), f'{s["name"]} · {s["note"]} · rótulo {"/".join(s["labels"]) or "—"}' + (f' · batuta-de-projeto: {"sim" if s["grant"][1] else "não"} ({s["grant"][0]}, por {s["grant"][2]})' if s.get('grant') else '') + f' · fila: {"; ".join(s["queue"]) or "—"}' + f' · backlog: {"; ".join(c for c, _ in s.get("backlog", [])) or "—"}')))
@@ -1367,6 +1425,7 @@ cls_line = (' · '.join(f'{c} {cnt[c]}' for c in CLASSES)) if sessions_measured 
 # DESPACHAR vem ANTES de tudo, em todo formato: no --quiet e no relatório a 1ª linha é a ação exigida (SAC-584)
 if fmt != '--tsv':
     for o in DISPATCH: print(dline(o))
+    for x in LADDER_ACT: print(lline(x))
 ag_line = ('subagentes: ' + ' · '.join(f'{c} {acnt[c]}' for c in AORD)) if agents_measured else 'subagentes NÃO MEDIDOS'
 if quiet and not changed:
     unm = ' · '.join(x for x, ok in (('⚠️ PRs NÃO medidos', prs_measured), ('⚠️ sinais NÃO medidos', signals_measured),
@@ -1398,6 +1457,8 @@ if quiet:
     print(f'- sha do estado: {sha}')
     for s in sess_sorted:
         if s['cls'] == 'IDLE_WITH_QUEUE': print(f'- IDLE_WITH_QUEUE: {s["name"] or s["sid"][:8]} ({os.path.basename(s["cwd"])}) · {len(s["queue"])} item(ns) de fila')
+    for x in LADDER:
+        if x[0] == 'ESCALATE_WAIT': print(f'- {lline(x)}')
     if OFFERS: print(f'- oferta pendente: {len(OFFERS)} (a batida não cala enquanto houver; oferta é informação, não despacho)')
     for o in OFFERS: print(f'- OFERTA ({o[4]}): {o[2]} «{o[3]}» · dono {o[1]} · sessão {o[0]}' + (f' · adiantável (prevista {o[6]})' if o[6] else ''))
     for p in prs:
@@ -1420,6 +1481,9 @@ if not S: print('| — | nenhuma sessão nas fontes medidas | | | | |')
 print('\n## Ofertas (fase 2: card pronto de dono declarado no título; informação, nunca despacho)')
 for o in OFFERS: print(f'- {o[4]} · sessão {o[0]} · dono {o[1]} · {o[2]} «{o[3]}»' + (f' · adiantável (prevista {o[6]})' if o[6] else ''))
 if not OFFERS: print('- nenhuma' if backlog_ok else '- NÃO MEDIDO (backlog ilegível): não é «nenhuma»')
+print('\n## Escada de escalada (cards desta sessão: vaga própria → par dona ociosa → sessão nova P1/P2 → espera dita)')
+for x in LADDER: print(f'- {lline(x)}')
+if not LADDER: print('- nenhum degrau além do DESPACHAR' if self_sid else '- NÃO MEDIDA (sem --self)')
 if backlog_orphan: print(f'- dono com card pronto e sem sessão medida: {", ".join(backlog_orphan)}')
 # cláusula 11: ao terminar uma tarefa, a sessão revisa item a item o que tem data futura e pode ser adiantado
 print('\n## Adiantáveis (data é previsão: ao terminar uma tarefa, revise item a item se faz sentido adiantar)')

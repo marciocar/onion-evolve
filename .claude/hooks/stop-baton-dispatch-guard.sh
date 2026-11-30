@@ -95,7 +95,8 @@ for r in rows[1:]:
     for c in (r.get('message') or {}).get('content') or []:
         if isinstance(c, dict) and c.get('type') == 'tool_use':
             inp_ = c.get('input') or {}
-            tools.append((c.get('name') or '', str(inp_.get('command') or '') if isinstance(inp_, dict) else ''))
+            # Bash → o comando; SendMessage → o destinatário (o repasse da escada de escalada se cumpre por ele)
+            tools.append((c.get('name') or '', str(inp_.get('command') or inp_.get('to') or '') if isinstance(inp_, dict) else ''))
 
 reasons = []
 # O SINAL DE «RODOU O MEDIDOR» é o CARIMBO que o próprio pulso grava (<estado>/last-pulse-<sessão>.tsv), com hora no
@@ -105,7 +106,7 @@ reasons = []
 # que rodou o pulso nesta sessão neste turno: o Bash, a injeção `!` da página e um subagente da sessão (que herda o id).
 # Carimbo que não grava (lacuna dita pelo pulso) deixa o /loop barrado até o teto anti-laço.
 state = os.environ.get('BATON_STATE_DIR') or os.path.join(os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state'), 'onion/baton')
-cards, stamp_in_turn = [], False
+cards, esc, stamp_in_turn = [], [], False
 if sid and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', sid) and t0 is not None:
     sp = os.path.join(state, f'last-pulse-{sid}.tsv')
     try:
@@ -115,6 +116,7 @@ if sid and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', sid) and t0 is not None:
         if pe is not None and pe >= int(t0):
             stamp_in_turn = True
             cards = [l.split('\t')[1] for l in lines[1:] if l.startswith('dispatch\t') and len(l.split('\t')) >= 2]
+            esc = [tuple(l.split('\t')[1:4]) for l in lines[1:] if l.startswith('escalate\t') and len(l.split('\t')) >= 4]
     except (OSError, ValueError):
         pass
 ran_pulse = stamp_in_turn
@@ -137,6 +139,24 @@ if cards:
         reasons.append('o pulso deste turno exigiu DESPACHAR (' + ', '.join(cards) + ') e o turno não abriu agente nem '
                        'registrou no card. Despache agora (Agent nomeado) ou diga no card por que não: '
                        '`bash .claude/utils/task-manager/tm.sh comment.add <card> "não despacho porque …"`')
+# (3) a ESCADA DE ESCALADA (SAC-599): o degrau 2 (ESCALATE_PEER) se cumpre mandando a mensagem à par (SendMessage com
+# aquele destinatário) ou registrando no card por que não; o 3 (ESCALATE_NEW_SESSION), abrindo a sessão pelo abridor ou
+# registrando no card. Abrir Agent NÃO cumpre: as vagas de agente estavam cheias, e é por isso que a escada subiu.
+def _noted(card):
+    return any(n == 'Bash' and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd)
+               and re.search(r'(?<![A-Za-z0-9_-])' + re.escape(card) + r'(?![A-Za-z0-9_-])', cmd) for n, cmd in tools)
+for cls_, card, target in esc:
+    if cls_ == 'ESCALATE_PEER':
+        done = _noted(card) or any(n == 'SendMessage' and cmd.strip() == target for n, cmd in tools)
+        how = f'mande a mensagem pronta do pulso à sessão «{target}» (SendMessage)'
+    elif cls_ == 'ESCALATE_NEW_SESSION':
+        done = _noted(card) or any(n == 'Bash' and 'session-open.sh' in cmd and target in cmd for n, cmd in tools)
+        how = f'abra a sessão temporária «{target}» pelo comando do pulso'
+    else:
+        continue
+    if not done:
+        reasons.append(f'o pulso deste turno subiu o card {card} na escada ({cls_}) e o turno não agiu: {how}, ou diga no card '
+                       f'por que não (`bash .claude/utils/task-manager/tm.sh comment.add {card} "não escalo porque …"`)')
 if not reasons:
     sys.exit(0)
 
