@@ -13437,6 +13437,8 @@ run_bridge_a2a_inbox_selftests() {
   local -; set +e
   local wr="${REPO_ROOT}/ops/bridge-a2a-inbox.sh"
   if [ ! -f "${wr}" ]; then record_skip "bridge-a2a-inbox: sem ops/bridge-a2a-inbox.sh (core-only) — nada a testar"; return; fi
+  local BAI_READER="${REPO_ROOT}/.claude/utils/federation-transport/a2a-revocation.py"
+  [ -f "${BAI_READER}" ] || { record_fail "bridge-a2a-inbox: leitor" "sem ${BAI_READER}: o ensaio roda o leitor real da revogação"; return; }
   command -v flock >/dev/null 2>&1 || { record_skip "bridge-a2a-inbox: flock ausente → pulado"; return; }
   command -v python3 >/dev/null 2>&1 || { record_skip "bridge-a2a-inbox: python3 ausente → pulado"; return; }
   [ "$(id -u)" = 0 ] && { record_skip "bridge-a2a-inbox: rodando como root (o wrapper recusa root) → pulado"; return; }
@@ -13474,6 +13476,7 @@ case "$1" in
     [ -f "$F/same-inv" ] || echo "inv-$(date +%s%N)" > "$F/inv"
     ls "$DI"/*.conf | paste -sd' ' - > "$F/dropins"
     : > "$F/mounts"; mkdir -p "$P/4242"; printf 'PATH=/usr/bin\000HOME=/home/svc\000' > "$P/4242/environ"
+    printf 'Uid:\t%s\t%s\t%s\t%s\nGid:\t%s\t%s\t%s\t%s\nGroups:\t%s\n' "$(id -u)" "$(id -u)" "$(id -u)" "$(id -u)" "$(id -g)" "$(id -g)" "$(id -g)" "$(id -g)" "$(id -G)" > "$P/4242/status"
     if [ -z "${BAI_RESTART_NOEFFECT:-}" ] && [ -f "$DI/50-a2a-member-inbox.conf" ]; then
       sed -n 's/^Environment=//p' "$DI/50-a2a-member-inbox.conf" | tr '\n' '\000' >> "$P/4242/environ"
       sed -n 's/^ReadWritePaths=-\{0,1\}//p' "$DI/50-a2a-member-inbox.conf" >> "$F/mounts"
@@ -13513,10 +13516,12 @@ EOF
     rm -rf "${d}/x" "${d}/rev" "${d}/dropin" "${d}/bk" "${d}/st" "${d}/proc" "${d}/lock" "${d}/inb-real"
     mkdir -p "${d}/st" "${d}/x/inbound/dev-pilot" "${d}/x/outbound/dev-pilot" "${d}/x/done" "${d}/x/rejected" "${d}/rev" "${d}/dropin" "${d}/proc/4241"
     chmod 0755 "${d}/x" "${d}/x/inbound"; chmod 2770 "${d}/x/inbound/dev-pilot" 2>/dev/null || chmod 0770 "${d}/x/inbound/dev-pilot"
-    printf '{"revoked":[]}\n' > "${d}/rev/revocations.json"; chmod 0644 "${d}/rev/revocations.json"
+    chmod 0755 "${d}/rev"; python3 -I "${BAI_READER}" init --issuer onion-bench --file "${d}/rev/revocations.json" >/dev/null 2>&1
+    chmod 0644 "${d}/rev/revocations.json" 2>/dev/null
     printf '[Service]\nProtectSystem=strict\n' > "${d}/dropin/20-hardening.conf"
     ls "${d}/dropin"/*.conf | paste -sd' ' - > "${d}/st/dropins"
     printf 'PATH=/usr/bin\000' > "${d}/proc/4241/environ"
+    printf 'Uid:\t%s\nGid:\t%s\nGroups:\t%s\n' "$(id -u)" "$(id -g)" "$(id -G)" > "${d}/proc/4241/status"
     echo inv-0 > "${d}/st/inv"; echo 4241 > "${d}/st/mainpid"; : > "${d}/st/calls"; : > "${d}/st/mounts"
   }
   # _bair <wrapper> <args…> → "rc|saída", env de teste completo; BAIR_ENV extra (palavras VAR=valor)
@@ -13525,7 +13530,7 @@ EOF
     out="$(cd "${d}" && env PATH="${d}/fake:${d}/stub:${PATH}" LC_ALL=C BAI_FAKE="${d}/st" \
       ONION_BRIDGE_A2A_INBOX_TEST=1 ONION_BRIDGE_A2A_INBOX_DROPIN_DIR="${d}/dropin" ONION_BRIDGE_A2A_INBOX_BACKUP_DIR="${d}/bk" \
       ONION_BRIDGE_A2A_INBOX_LOCK="${d}/lock" ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR="${d}/x" \
-      ONION_BRIDGE_A2A_INBOX_REVOCATIONS_FILE="${BAI_REV:-${d}/rev/revocations.json}" ONION_BRIDGE_A2A_INBOX_PROC="${d}/proc" \
+      ONION_BRIDGE_A2A_INBOX_REVOCATIONS_FILE="${BAI_REV:-${d}/rev/revocations.json}" ONION_BRIDGE_A2A_INBOX_PROC="${d}/proc" ONION_BRIDGE_A2A_INBOX_READER="${BAI_READER}" \
       ${BAIR_ENV:-} bash "${w}" "$@" 2>&1)" || rc=$?
     printf '%s|%s' "${rc}" "${out}"
   }
@@ -13550,6 +13555,8 @@ PY
   _baihas() { case "${1#*|}" in *"$2"*) true ;; *) false ;; esac; }
   _baicalls() { grep -c "systemctl $1" "${d}/st/calls" 2>/dev/null || true; }
   local DI="${d}/dropin/50-a2a-member-inbox.conf"
+  # sem a lista inicializada pelo leitor real, todo caso cairia no mesmo "o leitor RECUSA": a fixture morta se acusa aqui
+  _baireset; [ -s "${d}/rev/revocations.json" ] || { record_fail "bridge-a2a-inbox: (a0) fixture" "o leitor ${BAI_READER} não inicializou a lista de bancada"; rm -rf "${d}"; return; }
   _a_dry() { local r; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"
     _bairc "${r}" 0 && _baihas "${r}" "ENSAIO OK" && _baihas "${r}" "OK pasta do membro gravável ${d}/x/inbound/dev-pilot" \
       && [ ! -e "${DI}" ] && [ ! -e "${d}/bk/last-install" ] && [ "$(_baicalls restart)" = 0 ] && [ "$(_baicalls daemon-reload)" = 0 ]; }
@@ -13747,6 +13754,32 @@ PY
   _baicase "(a45) outbound/<membro> ilegível pela conta do serviço → o ensaio reprova nomeando-o" \
     'elif ! test -r "$t" || ! test -x "$t"; then bad' 'elif false; then bad' _a_outr
   rm -rf "${d}"
+  _a_readerrej() { local r; chmod 0664 "${d}/rev/revocations.json"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"
+    _bairc "${r}" 1 && _baihas "${r}" "FALHA o leitor da ponte RECUSA a lista (rc 3" && [ ! -e "${DI}" ]; }
+  _a_procgrp() { local r; _bair "$1" install --apply >/dev/null; printf 'Uid:\t%s\nGid:\t99999\nGroups:\t\n' "$(id -u)" > "${d}/proc/4242/status"
+    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"; _bairc "${r}" 1 && _baihas "${r}" "NÃO está no grupo $(id -gn)"; }
+  _a_procunread() { local r; _bair "$1" install --apply >/dev/null; rm -f "${d}/proc/4242/status"
+    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"; _bairc "${r}" 2 && _baihas "${r}" "NÃO MEDI: não li as credenciais"; }
+  _a_reckeep() { local r; printf '[Service]\nEnvironment=FOREIGN=1\n' > "${DI}"
+    BAIR_ENV="BAI_RESTART_NOEFFECT=1" _bair "$1" install --apply >/dev/null; _bair "$1" install --apply >/dev/null
+    r="$(_bair "$1" undo --apply)"; BAI_WHY="${r:0:400} | $(cat "${DI}" 2>/dev/null | tr '\n' ' ')"
+    _bairc "${r}" 0 && grep -qx 'Environment=FOREIGN=1' "${DI}"; }
+  _a_testlock() { local r; r="$(BAIR_ENV="ONION_BRIDGE_A2A_INBOX_LOCK=/tmp/onion-update-bridge.lock" _bair "$1" show)"; BAI_WHY="${r:0:200}"
+    _bairc "${r}" 3 && _baihas "${r}" "trava de produção"; }
+  _a_memberx() { local r; chmod 0660 "${d}/x/inbound/dev-pilot"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:400}"; chmod 0770 "${d}/x/inbound/dev-pilot"
+    _bairc "${r}" 1 && _baihas "${r}" "FALHA pasta do membro SEM escrita ${d}/x/inbound/dev-pilot"; }
+  _baicase "(a46) lista que o leitor real recusa (arquivo gravável pelo grupo) → o ensaio reprova (a ponte daria 503)" \
+    'if [ "$vrc" = 0 ] || [ "$vrc" = 1 ]; then ok' 'if true; then ok' _a_readerrej
+  _baicase "(a47) verify: o processo vivo fora do grupo da troca (credenciais do /proc, não do /etc/group) → rc 1" \
+    'case " ${pgroups} ${pgid} " in *" ${xgid} "*) : ;;' 'case " ${pgroups} ${pgid} " in *) : ;;' _a_procgrp
+  _baicase "(a48) verify: credenciais do MainPID ilegíveis → rc 2 NÃO MEDI" \
+    '[[ "${puid}" =~ ^[0-9]+$ ]] && [[ "${pgid}" =~ ^[0-9]+$ ]] || {' 'true || {' _a_procunread
+  _baicase "(a49) 2º install sobre o 1º sem prova mantém o registro: o undo devolve o drop-in de ANTES do 1º" \
+    'if priv test -e "${RECORD}"; then' 'if false; then' _a_reckeep
+  _baicase "(a50) modo de teste com a trava de produção → rc 3" \
+    '&& die 3 "modo de teste com a trava de produção' '&& true "modo de teste com a trava de produção' _a_testlock
+  _baicase "(a51) pasta do membro sem x (gravável e não atravessável) → o ensaio reprova" \
+    'elif test -w "$md" && test -x "$md"; then ok' 'elif test -w "$md"; then ok' _a_memberx
 }
 
 # ---------------------------------------------------------------------------

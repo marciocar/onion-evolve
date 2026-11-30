@@ -39,7 +39,8 @@
 #
 # MODO DE TESTE (bancada): ONION_BRIDGE_A2A_INBOX_TEST=1 com ONION_BRIDGE_A2A_INBOX_DROPIN_DIR,
 #   ONION_BRIDGE_A2A_INBOX_BACKUP_DIR, ONION_BRIDGE_A2A_INBOX_LOCK, ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR,
-#   ONION_BRIDGE_A2A_INBOX_REVOCATIONS_FILE e ONION_BRIDGE_A2A_INBOX_PROC (o /proc de sandbox); opcional
+#   ONION_BRIDGE_A2A_INBOX_REVOCATIONS_FILE, ONION_BRIDGE_A2A_INBOX_PROC (o /proc de sandbox) e
+#   ONION_BRIDGE_A2A_INBOX_READER (o leitor de revogação; a bancada usa o real do repo); opcional
 #   ONION_BRIDGE_A2A_INBOX_XGRP (o grupo da troca; padrão, o grupo primário de quem roda). Nele nada passa por sudo:
 #   systemctl, systemd-run, nsenter, setpriv, journalctl, findmnt e curl vêm do PATH (a bancada põe falsos), quem roda
 #   faz o papel da conta do serviço e do dono da lista, e nenhum caminho pode cair sob a pasta de produção.
@@ -56,6 +57,9 @@ PROD_EXCHANGE_DIR=/srv/onion-dev-brain
 PROD_REVOCATIONS_FILE=/srv/onion-a2a/revocations.json
 PROD_REVOCATIONS_OWNER_UID=1000
 PROD_PROC=/proc
+# o leitor de referência da revogação no clone que a ponte SERVE (o #114 o chama como REVOCATION_READER, em
+# config.onionCwd): o ensaio e o verify rodam o MESMO leitor, com a mesma régua de dono, modo e forma da lista
+PROD_READER=/home/onion/onion-evolve/.claude/utils/federation-transport/a2a-revocation.py
 RECEIVERS=brain-granaai   # UM só: a pasta não tem o receptor no caminho, e o #114 recusa a lista inteira com dois
 HEALTH_LOCAL="http://127.0.0.1:8787/health"
 DROPIN_NAME=50-a2a-member-inbox.conf
@@ -81,6 +85,8 @@ if [ "${ONION_BRIDGE_A2A_INBOX_TEST:-}" = 1 ]; then
   EXCHANGE_DIR="${ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR:?modo de teste exige ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR}"
   REVOCATIONS_FILE="${ONION_BRIDGE_A2A_INBOX_REVOCATIONS_FILE:?modo de teste exige ONION_BRIDGE_A2A_INBOX_REVOCATIONS_FILE}"
   PROC="${ONION_BRIDGE_A2A_INBOX_PROC:?modo de teste exige ONION_BRIDGE_A2A_INBOX_PROC}"
+  READER="${ONION_BRIDGE_A2A_INBOX_READER:?modo de teste exige ONION_BRIDGE_A2A_INBOX_READER}"
+  UNIT=onion-bench-a2a-inbox   # nunca o nome da unit viva: um systemctl real fora dos falsos não a alcança
   SVC_USER="$(id -un)"; REVOCATIONS_OWNER_UID="$(id -u)"   # na bancada (CI) quem roda faz os dois papéis
   XGRP="${ONION_BRIDGE_A2A_INBOX_XGRP:-$(id -gn)}"
   for _p in "${DROPIN_DIR}" "${BACKUP_DIR}" "${EXCHANGE_DIR}" "${REVOCATIONS_FILE}" "${PROC}"; do
@@ -88,6 +94,7 @@ if [ "${ONION_BRIDGE_A2A_INBOX_TEST:-}" = 1 ]; then
     case "${_r}/" in "${PROD_EXCHANGE_DIR}/"*|"$(dirname "${PROD_REVOCATIONS_FILE}")/"*|/etc/systemd/*|/proc/*|"${PROD_BACKUP_DIR}/"*)
       die 3 "modo de teste com caminho de produção: recusado (${_r})" ;; esac
   done
+  [ "$(realpath -m -- "${LOCK}")" = "$(realpath -m -- "${PROD_LOCK}")" ] && die 3 "modo de teste com a trava de produção: recusado (${LOCK})"
 else
   [ -n "${ONION_BRIDGE_A2A_INBOX_TEST:-}" ] && die 3 "ONION_BRIDGE_A2A_INBOX_TEST só aceita 1"
   if compgen -e | grep -E '^ONION_BRIDGE_A2A_INBOX_' >/dev/null; then
@@ -95,6 +102,7 @@ else
   fi
   DROPIN_DIR="${PROD_DROPIN_DIR}"; BACKUP_DIR="${PROD_BACKUP_DIR}"; LOCK="${PROD_LOCK}"; EXCHANGE_DIR="${PROD_EXCHANGE_DIR}"
   REVOCATIONS_FILE="${PROD_REVOCATIONS_FILE}"; REVOCATIONS_OWNER_UID="${PROD_REVOCATIONS_OWNER_UID}"; PROC="${PROD_PROC}"
+  READER="${PROD_READER}"
   # o wrapper roda como root por sudo o que ele mesmo renderiza: tem de ser o RASTREADO e limpo de um checkout
   _f="${SELF_DIR}/$(basename "${BASH_SOURCE[0]}")"
   git -C "${SELF_DIR}" ls-files --error-unmatch -- "${_f}" >/dev/null 2>&1 \
@@ -150,6 +158,7 @@ EOF
 check_script() {
   echo 'n_fail=0; ok() { echo "OK $*"; }; bad() { echo "FALHA $*"; n_fail=$((n_fail+1)); }'
   printf 'p=%q; g=%q; r=%q; u=%q; x=%q\n' "${INBOUND}" "${XGRP}" "${REVOCATIONS_FILE}" "${REVOCATIONS_OWNER_UID}" "${EXCHANGE_DIR}"
+  printf 'rd=%q\n' "${READER}"
   # a caixa: a pasta inbound/ é root 0755 (o dev não grava nos ancestrais), então a prova da MONTAGEM é o findmnt
   echo 'if [ ! -d "$p" ]; then bad "caixa AUSENTE $p"; else'
   echo '  o="$(findmnt -no OPTIONS -T "$p" 2>/dev/null | cut -d, -f1)"; m="$(findmnt -no TARGET -T "$p" 2>/dev/null)"'
@@ -158,7 +167,7 @@ check_script() {
   echo '  n=0; for md in "$p"/*/; do [ -d "$md" ] || continue; md="${md%/}"; n=$((n+1))'
   echo '    if [ -L "$md" ]; then bad "pasta do membro é LINK (a ponte dá 502) $md"'
   echo '    elif [ $(( 0$(stat -c %a "$md") & 2 )) != 0 ]; then bad "pasta do membro gravável por OUTROS (a ponte recusa 503) $md"'
-  echo '    elif test -w "$md"; then ok "pasta do membro gravável $md"; else bad "pasta do membro SEM escrita $md"; fi'
+  echo '    elif test -w "$md" && test -x "$md"; then ok "pasta do membro gravável $md"; else bad "pasta do membro SEM escrita $md"; fi'
   echo '  done; [ "$n" -gt 0 ] || echo "AVISO nenhuma pasta de membro em $p (o ato da vps-ops cria inbound/<membro>; até lá a entrega recusa 503)"'
   echo 'fi'
   # as caixas de LEITURA do tasks/get (#114, readTask): a ponte faz lstat de <troca>/<caixa>/<membro> e qualquer erro que
@@ -176,6 +185,12 @@ check_script() {
   echo 'elif ! test -r "$r"; then bad "lista de revogação ILEGÍVEL pela conta do serviço $r"'
   echo 'elif [ "$(stat -c %u "$r")" != "$u" ]; then bad "lista de revogação com dono uid $(stat -c %u "$r"), esperado $u: $r"'
   echo 'else ok "lista de revogação legível, dono uid $u: $r"; fi'
+  # a régua do leitor é mais que existir e ter dono (modo da pasta e do arquivo, dono igual ao da pasta, forma, validade):
+  # roda-se o MESMO leitor que a ponte chama, com o mesmo ambiente; 0 (allowed) ou 1 (revoked) = a lista serve
+  echo 'if [ ! -f "$rd" ]; then bad "leitor de revogação AUSENTE no clone servido (a ponte dá 503 em tudo) $rd"; else'
+  echo '  v="$(env -i PATH=/usr/bin:/bin A2A_REVOCATIONS_FILE="$r" A2A_REVOCATIONS_OWNER_UID="$u" python3 -I "$rd" check --member=onion-bridge-a2a-inbox-probe 2>/dev/null)"; vrc=$?'
+  echo '  if [ "$vrc" = 0 ] || [ "$vrc" = 1 ]; then ok "o leitor da ponte aceita a lista (rc $vrc)"; else bad "o leitor da ponte RECUSA a lista (rc $vrc: $(printf %s "$v" | tr -cd "[:alnum:]{}\":,_ -" | cut -c1-120)): a ponte dá 503"; fi'
+  echo 'fi'
   echo 'echo "n_fail=$n_fail"; [ "$n_fail" = 0 ]'
 }
 
@@ -191,7 +206,10 @@ if [ "${SUB}" = show ]; then cat "${TMPD}/${DROPIN_NAME}"; exit 0; fi
 
 # in_ns <pid>: o sh de checagem no namespace de montagem do pid, como a conta do serviço COM os grupos suplementares
 # (o nsenter -S/-G sozinho os zera, e a escrita na caixa vem do grupo da troca)
-in_ns() { priv nsenter -t "$1" -m --wdns=/ -- setpriv --reuid="${SVC_USER}" --regid="${SVC_USER}" --init-groups -- sh -s; }
+in_ns() {
+  local g=(--clear-groups); [ -n "$4" ] && g=(--groups="$(tr ' ' ',' <<<"$4")")
+  priv nsenter -t "$1" -m --wdns=/ -- setpriv --reuid="$2" --regid="$3" "${g[@]}" -- sh -s
+}
 
 # ── verify: o processo VIVO ──────────────────────────────────────────────────────────────────────────
 verify_live() {
@@ -205,7 +223,17 @@ verify_live() {
   [ -n "${envs}" ] || { say "NÃO MEDI: não li o environ do MainPID ${pid} (sudo -n ou processo que acabou de morrer)"; return 2; }
   while IFS= read -r l; do grep -qxF -- "${l}" <<<"${envs}" || miss+=("${l}"); done < <(env_lines)
   [ "${#miss[@]}" = 0 ] || { say "o processo vivo (MainPID ${pid}) NÃO tem: ${miss[*]} (o restart depois do install não aconteceu?)"; return 1; }
-  out="$(check_script | in_ns "${pid}" 2>&1)"; rc=$?
+  # as credenciais do PROCESSO, não as do /etc/group: um grupo recriado com outro gid, ou um onion posto no grupo sem
+  # restart, deixaria o processo sem a escrita e o --init-groups diria que tem (refutador, achado 4)
+  local st puid pgid pgroups xgid
+  st="$(priv cat "${PROC}/${pid}/status" 2>/dev/null)"
+  puid="$(awk '/^Uid:/{print $2; exit}' <<<"${st}")"; pgid="$(awk '/^Gid:/{print $2; exit}' <<<"${st}")"
+  pgroups="$(awk '/^Groups:/{$1=""; print; exit}' <<<"${st}" | xargs)"
+  [[ "${puid}" =~ ^[0-9]+$ ]] && [[ "${pgid}" =~ ^[0-9]+$ ]] || { say "NÃO MEDI: não li as credenciais do MainPID ${pid} (${PROC}/${pid}/status)"; return 2; }
+  xgid="$(getent group "${XGRP}" 2>/dev/null | cut -d: -f3)"
+  [ -n "${xgid}" ] || { say "o grupo da troca ${XGRP} não existe"; return 1; }
+  case " ${pgroups} ${pgid} " in *" ${xgid} "*) : ;; *) say "o processo vivo (MainPID ${pid}) NÃO está no grupo ${XGRP} (gid ${xgid}; grupos do processo: ${pgroups:-nenhum}): reinicie depois de pôr a conta no grupo"; return 1 ;; esac
+  out="$(check_script | in_ns "${pid}" "${puid}" "${pgid}" "${pgroups}" 2>&1)"; rc=$?
   printf '%s\n' "${out}"
   # NÃO MEDIU ≠ REPROVOU (o molde do bridge-hardening): sem a linha n_fail=<N> o sh nem chegou ao fim — mas FALHA já
   # medida antes de ele morrer é reprovação, nunca escondida atrás do "não medi"
@@ -214,11 +242,12 @@ verify_live() {
     say "NÃO MEDI: o check no namespace do MainPID ${pid} não rodou até o fim (rc ${rc}; sudo -n, nsenter, setpriv ou alvo ilegível): $(tail -1 <<<"${out}" | cut -c1-200)"; return 2
   fi
   [ "${rc}" = 0 ] && grep -qx 'n_fail=0' <<<"${out}" || return 1
-  say "verify OK — MainPID ${pid}: as 4 variáveis no environ e $(grep -c '^OK ' <<<"${out}") checagem(ns) no namespace, 0 falha"
+  say "verify OK — MainPID ${pid}: as 4 variáveis no environ, o grupo ${XGRP} no processo e $(grep -c '^OK ' <<<"${out}") checagem(ns) no namespace, 0 falha$(grep -q '^AVISO nenhuma pasta de membro' <<<"${out}" && echo ' — a ESCRITA na pasta do membro NÃO foi medida (nenhuma pasta de membro ainda)')"
 }
 if [ "${SUB}" = verify ]; then verify_live; exit $?; fi
 
 # ── comum a install e undo ─────────────────────────────────────────────────────────────────────────────
+priv true || die 2 "o sudo -n não respondeu: nada foi medido (um pré-voo sem sudo diria reprovado o que não mediu)"
 [ "$(systemctl show -p LoadState --value "${UNIT}" 2>/dev/null)" = loaded ] || die 2 "a unit ${UNIT} não está carregada (systemctl show LoadState)"
 priv test -d "${DROPIN_DIR}" || die 2 "não medi o diretório de drop-ins ${DROPIN_DIR}"
 installed=0
@@ -285,7 +314,7 @@ if [ "${SUB}" = undo ]; then
   fi
   say "undo vai ${plan}, daemon-reload e restart de ${UNIT}"
   if [ "${APPLY}" = 0 ]; then say "ENSAIO: nada foi escrito. Para desfazer, repita com --apply (reinicia ${UNIT})."; exit 0; fi
-  TS="$(date +%Y%m%d-%H%M%S)"; BK=""
+  TS="$(date +%Y%m%d-%H%M%S-%N)"; BK=""
   if [ "${installed}" = 1 ]; then
     BK="${BACKUP_DIR}/${DROPIN_NAME}.${TS}.undo"
     priv install -d -m 0700 "${BACKUP_DIR}" && priv install -m 0600 "${DROPIN_DIR}/${DROPIN_NAME}" "${BK}" \
@@ -375,7 +404,7 @@ fi
 # ── --apply ──────────────────────────────────────────────────────────────────────────────────────────
 grep -q '"ok":true' <<<"$(curl -fsS -m 5 "${HEALTH_LOCAL}" 2>/dev/null)" \
   || die 2 "/health já está doente ANTES da instalação — triagem primeiro (não se reinicia serviço doente)"
-TS="$(date +%Y%m%d-%H%M%S)"
+TS="$(date +%Y%m%d-%H%M%S-%N)"
 BK=""
 priv install -d -m 0700 "${BACKUP_DIR}" || die 2 "não criei ${BACKUP_DIR}: sem rede de segurança não se troca"
 if [ "${installed}" = 1 ]; then
@@ -386,9 +415,16 @@ if [ "${installed}" = 1 ]; then
 else
   ROLLBACK_LINES=("sudo rm -f ${DROPIN_DIR}/${DROPIN_NAME}   # (ou: ops/bridge-a2a-inbox.sh undo --apply)")
 fi
-# o registro do undo: gravado ANTES de trocar, para um install que morra no meio ainda ser desfeito pelo undo
-printf '%s\n' "${BK:-none}" > "${TMPD}/record"
-priv install -m 0600 "${TMPD}/record" "${RECORD}" || die 2 "não gravei o registro ${RECORD}: o undo não saberia o que restaurar"
+# o registro do undo: gravado ANTES de trocar, para um install que morra no meio ainda ser desfeito pelo undo. Só o
+# PRIMEIRO install desde o último undo o grava: um 2º install (o mesmo drop-in, o processo sem a prova) apontaria o
+# backup da cópia do próprio wrapper, e o anterior de verdade se perderia (refutador, achado 3). O undo volta ao estado
+# de antes do primeiro install ainda não desfeito.
+if priv test -e "${RECORD}"; then
+  say "registro do undo mantido (${RECORD} = $(priv cat "${RECORD}")): o undo volta ao estado de antes do primeiro install"
+else
+  printf '%s\n' "${BK:-none}" > "${TMPD}/record"
+  priv install -m 0600 "${TMPD}/record" "${RECORD}" || die 2 "não gravei o registro ${RECORD}: o undo não saberia o que restaurar"
+fi
 own=(-o root -g root); [ "${TEST}" = 1 ] && own=()   # na bancada quem roda não é root
 priv install "${own[@]}" -m 0644 "${TMPD}/${DROPIN_NAME}" "${DROPIN_DIR}/${DROPIN_NAME}" || fail_after "não instalei o ${DROPIN_NAME}"
 INV=""
