@@ -87,7 +87,7 @@ fi
 # bancada lê, para que a régua do teto e a do plano sejam o MESMO modelo.
 TIMES="${ONION_SHARD_TIMES:-${ROOT}/ops/testing/selftest-family-times.tsv}"
 [ -f "${TIMES}" ] || TIMES=""
-printf '%s\n' "${FAMS[@]}" | N="${N}" TIMES="${TIMES}" W="${ONION_SHARD_WORKERS:-4}" PROJECT="${PROJECT}" IMPROVE="${ONION_SHARD_IMPROVE:-1}" HEAVY="${ONION_SHARD_HEAVY_FRACTION:-0.5}" python3 -c '
+printf '%s\n' "${FAMS[@]}" | N="${N}" TIMES="${TIMES}" W="${ONION_SHARD_WORKERS:-4}" PROJECT="${PROJECT}" IMPROVE="${ONION_SHARD_IMPROVE:-1}" HEAVY="${ONION_SHARD_HEAVY_FRACTION:-0.6}" python3 -c '
 import json, os, sys
 fams = [l.strip() for l in sys.stdin if l.strip()]
 n = max(1, int(os.environ["N"]))
@@ -122,15 +122,15 @@ if _sem:
 # passo em 3 de 4 pushes à main (runs 43265160002, 43268758579 e 43279234372). O modelo achava a pilha
 # eficiente (4 workers, 4 pesadas em paralelo), mas a parede dela é o MÁXIMO de quatro variáveis ruidosas
 # (cada uma de 1,2 a 1,4× a mediana no pior run) somado à MAIOR fatia de `fixtures` entre os workers (1,05 a
-# 1,45× a média), e nada disso o modelo vê. Pesada = família com custo ≥ ONION_SHARD_HEAVY_FRACTION (0,5) da
+# 1,45× a média), e nada disso o modelo vê. Pesada = família com custo ≥ ONION_SHARD_HEAVY_FRACTION (0,6 desde 2026-11-30, SAC-625; era 0,5) da
 # mais cara. Com N maior que o número de pesadas, cada pesada tem faixa própria e essa faixa NÃO recebe fatia
 # da `fixtures`: a pesada começa no 0 e a parede da faixa é a dela. As leves completam as faixas pela fila
 # simulada, e a `fixtures` se reparte só entre as faixas sem pesada (fixtures_lane i/k, k = essas faixas).
 # Com N ≤ pesadas, o plano avisa e volta ao modo antigo (sem separação, `fixtures` em todas).
 heavy = []
 if times:
-    try: hf = float(os.environ.get("HEAVY", "0.5"))
-    except ValueError: hf = 0.5
+    try: hf = float(os.environ.get("HEAVY", "0.6"))
+    except ValueError: hf = 0.6
     top = max((cost(f) for f in rest), default=0.0)
     heavy = sorted((f for f in rest if top > 0 and cost(f) >= hf * top), key=lambda f: (-cost(f), pos[f]))
 sep = bool(heavy) and n > len(heavy)

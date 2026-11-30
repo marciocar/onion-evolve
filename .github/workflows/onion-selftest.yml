@@ -129,7 +129,10 @@ jobs:
           ONION_SHARD_FAMILIES: ${{ steps.n.outputs.familias }}
         run: |
           set -euo pipefail
-          plano="$(bash ops/testing/selftest-shard-plan.sh 7)"
+          # 8 faixas e o corte de pesada em 0,6 (SAC-625, 2026-11-30): com a tabela re-medida (11 runs completos de
+          # 28 a 30/11) e a selftest_lanes partida, 7 faixas projetavam 961 s na pior (acima dos 65% do teto) e 8
+          # faixas com o corte 0,6 projetam 776 s, o piso da kg_backlog sozinha. O caso (h) da shard_plan confere.
+          plano="$(bash ops/testing/selftest-shard-plan.sh 8)"
           echo "plano: ${plano}"
           echo "faixas=${plano}" >> "${GITHUB_OUTPUT}"
 

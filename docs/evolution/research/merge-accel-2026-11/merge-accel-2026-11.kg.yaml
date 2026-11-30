@@ -5,7 +5,7 @@ meta:
   baseline: "2026-11-30"
   review_after: "2026-12-30"   # 30d: o que move esta decisão é FERRAMENTA (merge queue e rulesets do GitHub,
                                # o runner hospedado) e a forma da bancada, que muda a cada leva de PRs.
-  # ═══ TETO: 10 NÓS ═══
+  # ═══ TETO: 10 NÓS ═══ (8 usados)
   # SAC-625 (Linear), pedido do maestro em 2026-11-30: acelerar o caminho do merge ao CI no core, mantendo a
   # qualidade, a eficiência e a eficácia. Este grafo guarda a MEDIÇÃO de antes, o mapa das causas e a ordem
   # das curas proposta pelo colega merge-accel. A ordem (D_MERGE_ACCEL_ORDEM_2026_11) fica OPEN: o maestro sela.
@@ -144,6 +144,24 @@ nodes:
       locator: "SAC-626, seção «Decisão do maestro (30/11)», verbatim «seguir assim, vamos organizar a maquinaria para nos livrar deste problema»"
       method: "testimony: decisão do maestro, lida do card pelo tm.sh em 2026-11-30"
       locality: "pessoa"
+  - id: E_SELFTEST_LANES_PARTIDA_E_TABELA_REMEDIDA_2026_11_30
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.85
+    verified_at: "2026-11-30"
+    verified_against: "artefatos selftest-report.tsv de 3 runs (46371499044, 46353136220, 46355844813), collect-family-times.sh de 11 runs completos, e a rodada local da família antiga contra as duas novas"
+    source_tier: 10
+    source_kind: primary
+    label: "Cura B: a parede de cada faixa do CI é max(família mais cara, soma serial ÷ 3,7). A selftest_lanes (834 a 1181 s) foi partida em duas, com união dos ✓ idêntica; a tabela foi re-medida e o plano passou a 8 faixas com corte de pesada 0,6."
+    narrative: "Modelo conferido nas 21 faixas de 3 runs (erro de poucos %). A tabela antiga subestimava 12 a 29%. Partição: (0)–(g2) na bancada real e (h)–(t4) na cópia hermética, sem estado comum; local 508 s + 961 s contra 1710 s da família inteira, e os mesmos 30 casos ✓. Projeção: o seletivo de 184 famílias cai de 21–23 min para ~10 (pior faixa 542 s de família + 2.100 s de soma); a completa sai de 961 s projetados (acima dos 65% do teto) para 776 s, o piso da kg_backlog sozinha. A medida real vem do CI do próprio PR."
+    trace: "ops/testing/selftest-shard-plan.sh"
+    provenance:
+      source: "gh run download (selftest-evidence-*) e gh api actions/runs/<id>/jobs; ops/testing/collect-family-times.sh"
+      locator: "lanes 1–7 dos runs 46371499044, 46353136220 e 46355844813; runs completos 46205100865..46353136220"
+      method: "measurement: rodado pelo merge-accel em 2026-11-30"
+      locality: "repo"
 edges:
   - from: E_MEDICAO_ESPERAS_POS_REBASE_2026_11_30
     to: Q_MERGE_ACCEL_2026_11
@@ -169,3 +187,9 @@ edges:
   - from: D_PR_QUEUE_CAP_2026_11
     to: Q_MERGE_ACCEL_2026_11
     edge_type: TRACES_TO
+  - from: E_SELFTEST_LANES_PARTIDA_E_TABELA_REMEDIDA_2026_11_30
+    to: D_MERGE_ACCEL_ORDEM_2026_11
+    edge_type: SUPPORTS
+  - from: E_MEDICAO_TEMPOS_CI_2026_11_30
+    to: E_SELFTEST_LANES_PARTIDA_E_TABELA_REMEDIDA_2026_11_30
+    edge_type: SUPPORTS
