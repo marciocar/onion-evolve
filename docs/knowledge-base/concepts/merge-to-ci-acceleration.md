@@ -54,7 +54,7 @@ A seleção por família quase não economiza: 9 de 17 runs caíram na bancada c
   roda no executor hospedado do GitHub, já dividido em 7 faixas. O ganho na bancada está em **equilibrar as
   faixas**, não em dividir entre 2 vagas.
 
-## 🧭 A ordem proposta (o maestro sela)
+## 🧭 A ordem (selo do maestro para a cura 2; ordem aprovada pelo core)
 
 1. **A, o caminho rápido:**
    - a bancada mudada nos dois lados entra sem esperar quando as **famílias são disjuntas** e nenhum lado
@@ -62,12 +62,16 @@ A seleção por família quase não economiza: 9 de 17 runs caíram na bancada c
    - a worktree fora do head julgado entra sem esperar quando o **conteúdo do PR é o mesmo** (modo e blob de
      cada arquivo; no resíduo, tudo menos o carimbo do sha) antes e depois do rebase;
    - e, na bancada, nenhuma família que um lado mudou pode citar arquivo que o outro lado mudou.
-2. **B, as faixas equilibradas:** o modo seletivo não pode sair mais lento que o completo; partir as famílias
-   pesadas; usar mais faixas (o repo público tem até 20 jobs simultâneos).
-3. **C, o escritor pós-merge (as projeções fora do PR):** o gatilho selado em 14/10 já foi atingido, com 41%
+2. **B, as faixas recalibradas:** a tabela de tempos com a medida de agora, um modelo de paralelismo que
+   não empilhe trabalho numa faixa só, e a família `selftest_lanes` partida (ela sozinha é o piso do seletivo).
+3. **T, o trem de merge local:** o verificado empilha os PRs prontos numa branch de integração, roda o CI uma
+   vez na árvore combinada e mergeia todos se passar. Meta: o lote de 7 PRs sair das ~4 h de 30/11, medido
+   depois de cada PR.
+4. **C, o escritor pós-merge (as projeções fora do PR):** o gatilho selado em 14/10 já foi atingido, com 41%
    dos commits da main sendo de projeção contra o teto de 25%.
-4. **D, a fila de merge:** o ruleset com a regra `merge_queue` e os workflows respondendo a `merge_group`,
-   prontos para quando o maestro decidir sobre a organização.
+
+A fila nativa do GitHub (organização) só reabre se a medida do trem falhar: selo do maestro, «Opção 1, depois
+de feito medir, se não ficar como esperado avaliamos a opção 2».
 
 ## ⚠️ O que a cura A rende hoje (medido, não prometido)
 
