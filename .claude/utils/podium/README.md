@@ -42,6 +42,24 @@ python3 -I $P/podium.py --repo ~/granaai doctor              # confere tudo
 - **Entrar no terminal da sessão:** "Ver terminal" mostra a tela e o comando
   (`wsl -d Ubuntu tmux attach -t podium-<repo>-<nome>`; sair sem fechar: Ctrl+B e depois D).
 
+## A Mestra (RFC-0006 §15)
+
+Uma sessão do Claude Code que cuida das outras. Ela é a tela inicial do Pódio.
+
+- **Abrir:** "Abrir a Mestra" na tela inicial. Ela roda com o papel em `mestra/ROLE.md.tmpl` e sem
+  Edit, Write, Agent nem SendMessage; age só pelo `.claude/podium/mestra-ctl`.
+- **O que faz sozinha:** manda seguir o plano aprovado, pede checagens, lembra padrões da casa. O
+  resto (produto, caminho, permissão, produção) ela escala com recomendação, em "Precisam de você".
+- **Regras no servidor:** toda mensagem dela sai com "[Mestra]"; nunca aprova permissão nem encerra;
+  fica 15 min longe de sessão em que você mexeu; insistência devolve a sessão a você; "Pausar" para
+  tudo.
+- **Esteira de merge:** ela propõe o lote, você aprova (ou delega os merges a ela), e o Pódio faz cada
+  merge preso ao commit aprovado, com a gêmea da develop logo depois. Qualquer falha para a esteira.
+- **Menu "Mestra ▾" no cartão:** analisar, resolver, finalizar, destravar, resumir. Cada pedido roda
+  numa ajudante em paralelo (até 3) e a resposta volta no próprio cartão.
+- **O dia:** às 20h ela escreve a nota de passagem e propõe lições; você aprova cada uma no Caderno.
+  De manhã abre uma Mestra nova, que começa pela nota.
+
 ## Como funciona (resumo)
 
 ```
@@ -71,10 +89,12 @@ navegador ──HTTP+SSE──▶ podium serve (127.0.0.1) ──tmux──▶ c
   permissão, mas não responder por texto.
 - O recap depende de um comportamento não documentado do Claude Code (o foco perdido). Se mudar, o
   cartão usa a última resposta.
-- Pergunta com várias partes ou múltipla escolha: responda pelo terminal.
 - `/cost`, `/help`, `/model` e outros abrem um painel no terminal; use "Ver terminal" e Interromper
   (Esc) para fechar.
 - Um repositório por servidor e uma máquina. Celular e acesso externo estão fora do MVP.
+- Uma sessão do repositório consegue editar o código do Pódio instalado nele; não há guarda para isso.
+- A confirmação de entrega de mensagem mandada com a sessão trabalhando vem da caixa de entrada vazia
+  (o Claude Code não dispara hook nesse caso), alguns segundos depois.
 
 ## Testes
 

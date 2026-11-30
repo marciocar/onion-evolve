@@ -1,6 +1,6 @@
 ---
 title: 'RFC-0006 — Pódio: a central das sessões do maestro, pelo navegador'
-status: draft (2026-11-26) — desenho para revisão; nada construído, spike pendente
+status: protótipo aprovado em uso real (2026-11-30) — fases 0, 1, 10, 11 e 12 entregues; ver §16
 drafted-in: onion-pessoal (cópia pessoal), para avaliação posterior com o core
 scope: um repositório por vez; o MVP atende só o ~/granaai
 relates-to: doutrina da batuta (baton-doctrine.md), /meta:baton, maestro-ask.sh, decide-panel
@@ -8,8 +8,8 @@ relates-to: doutrina da batuta (baton-doctrine.md), /meta:baton, maestro-ask.sh,
 
 # RFC-0006 — Pódio: a central das sessões do maestro
 
-> **Estado: DRAFT.** Este documento registra o problema, as decisões já tomadas na conversa de
-> 2026-11-26 e o spike que precisa passar antes de qualquer código. "Pódio" é nome de trabalho
+> **Estado: PROTÓTIPO APROVADO EM USO REAL (2026-11-30).** O desenho abaixo foi escrito em
+> 2026-11-26, antes do código; o que o uso confirmou, mudou ou deixou em aberto está no §16. "Pódio" é nome de trabalho
 > (o lugar de onde o maestro rege); o nome definitivo está em aberto (§13).
 
 ## 1. Problema
@@ -358,3 +358,48 @@ decisões que tomaremos no dia a dia". Decisões dele, numa rodada de perguntas:
 | D21 | **Fechamento às 20h com lições propostas**: a Mestra lê o livro do dia, escreve a nota de passagem e propõe poucas lições curtas com evidência. **O maestro aprova, edita ou descarta cada uma**; só as aprovadas mudam o comportamento dela. | Evita que um caso isolado vire regra. |
 | D22 | **Caderno local + diário do Onion**: as lições aprovadas entram no papel da Mestra ("Caderno"); as que valem além do repositório também viram entrada do `/meta:diary`. Lição pode ser aposentada. | Regra do granaai fica no granaai; o que serve à orquestração em geral volta para o Onion. |
 | D23 | **Painel "como ela vem indo"**: acerto das recomendações (total e por tipo), rotina perdida, tempo poupado (estimado, com a base do cálculo à mostra), tempo de resposta do maestro, recusas e laços, esteira (entregues e paradas), lições aprovadas × descartadas. | O maestro vê se o aprendizado está funcionando. |
+
+## 16. Veredito do protótipo (2026-11-30)
+
+Construído em `~/onion-pessoal/.claude/utils/podium/` (branch `feature/podium-session-central`, 50
+commits, 230 testes de unidade e 38 checagens do autoteste no navegador) e usado no `~/granaai` de
+2026-11-27 a 2026-11-30, com 9 a 10 sessões vivas.
+
+| Fase | Pronto quando | Veredito |
+|---|---|---|
+| 0 | As seis hipóteses têm veredito. | **Passou** (§10.1). |
+| 1 | O maestro passa um dia inteiro sem abrir terminal. | **Passou, com ressalva.** O registro de 27/11 19:43 a 30/11 tem 53 respostas do maestro pela página e 4 pelo terminal; cada ida ao terminal virou correção no mesmo dia (Enter virando quebra de linha, aviso falso de "não confirmou", opção cortada). |
+| 2 | Responde sem ler a resposta inteira. | **Parcial, por outro caminho.** Atalhos e notificações entraram; o resumo de 3 linhas por modelo virou o pedido "Mestra: resumir" do cartão. |
+| 3 | Fila do Pódio e `/meta:baton` contam a mesma história. | **Não feita.** A Mestra ocupou esse lugar; a integração com a batuta fica para o core. |
+| 10 | Uma manhã falando só com a Mestra. | **Passou.** 19 mensagens de rotina dela, 7 escaladas aceitas e 3 recusadas pelo servidor sem insistência; as 2 escaladas decididas no livro bateram com a recomendação. |
+| 11 | Um lote entra em produção sem o maestro tocar em nada. | **Passou.** 8 lotes (#2155 a #2175, cada um com a gêmea da develop), com os merges delegados à Mestra; duas paradas reais pararam a esteira como o D16 manda. |
+| 12 | Um dia começa e termina pela Mestra. | **Passou.** Fechamento das 20h real com nota de passagem e 8 lições propostas, todas aprovadas; Mestra nova de manhã pela nota. |
+
+**O que o uso mudou no desenho.**
+- **Delegação dos merges** (supera a aprovação lote a lote do D16): o maestro pode delegar os merges
+  à Mestra para todas as sessões, sem prazo, e revogar a qualquer hora. Motivo dele: aprovar cada
+  merge tirava o sentido de passar a rotina para ela.
+- **Ajudantes** (`claude -p` com a mesma chave e o mesmo veto da Mestra, no máximo 3, e 1 com a
+  máquina apertada) atendem os pedidos do cartão sem parar a rotina dela.
+- **Check só aviso**, decidido só pelo maestro: o trufflehog da develop fica vermelho por cobrança do
+  GitHub, não por segredo.
+- **Parada inofensiva se limpa sozinha** quando o GitHub confirma o merge; a de risco segura a esteira
+  até o maestro.
+
+**Achados que valem para o core.**
+- Mensagem enfileirada enquanto a sessão trabalha é entregue no meio do turno **sem**
+  `UserPromptSubmit` nem prompt no transcript; a linha com `!` também não dispara o hook. Quem
+  confirma entrega precisa olhar a caixa de entrada.
+- Digitação rápida de linha longa é lida como colagem, e o Enter vira quebra de linha.
+- `--system-prompt-snapshot` (ligado por padrão) faz o `--resume` reusar o papel antigo; papel que
+  muda precisa de `off`.
+- Regra de orquestração vale no servidor, não na palavra do modelo (D15): todas as recusas do
+  período vieram do servidor, nenhuma da memória dela.
+
+**Em aberto.**
+- Guarda para que uma sessão do repositório não edite o código do Pódio instalado nele (aconteceu
+  uma vez).
+- Nome definitivo (§13.1), vários repositórios, celular.
+- Levar ao core: o Pódio e a Mestra como utilitário opcional do Onion, com a doutrina da batuta. A
+  demonstração para o Marcio é o próximo passo.
+
