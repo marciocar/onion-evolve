@@ -14,7 +14,7 @@ verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
 reviewer: general-purpose (refutador isolado, só leitura, sem o contexto da conversa)
-nota: "atualização de dependência (vendor kg-ssot 4.57.0 → 4.58.0) mais a cura do selador do /meta:decide que o contrato v4.29 quebrou; 4 bloqueadores ao longo das passadas, todos curados (findings_blocking 0 no estado final); 5ª passada APPROVED; o PR não toca caminho de guarda do merge"
+nota: "atualização de dependência (vendor kg-ssot 4.57.0 → 4.58.0) mais a cura do selador do /meta:decide que o contrato v4.29 quebrou; 4 bloqueadores ao longo das passadas, todos curados (findings_blocking 0 no estado final); 5ª passada APPROVED; o PR toca guarda (linhas fecho do moat-targets): merge do maestro"
 ---
 
 # Passada: `chore/vendor-kg-ssot-4.58.0`
@@ -82,6 +82,7 @@ O painel do `/meta:decide` não leva `--answers`/`--partial`: o selo volta recus
 por opção (SAC-610).
 
 ## Catraca
-O PR atualiza vendor, grafos, a base `.kg-ssot/gate/`, a `kg-grammar.md`, o checador da REGRA 100, o selador do
-`/meta:decide`, a semente de adoção e a bancada; nenhum caminho de `_guard_paths` do
-`ops/pr-merge-verified.sh`.
+**O PR toca caminho de guarda do merge.** O `_guard_paths` do `ops/pr-merge-verified.sh` soma à lista fixa as linhas
+`fecho` do `ops/moat-targets.tsv`, e três arquivos do PR estão lá: `.claude/validation/kg-decide-seal.sh`,
+`.claude/validation/lint-selftest.sh` e `.claude/validation/ops-citation-travel-check.sh`. Por decisão do core nesta
+frente, o merge é do maestro. As redações anteriores deste resíduo diziam o contrário, por conferir só a lista fixa.
