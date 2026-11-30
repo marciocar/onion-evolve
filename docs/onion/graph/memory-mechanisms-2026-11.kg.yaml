@@ -27,7 +27,7 @@ nodes:
     status: "open"
     impact: 5
     confidence: 0.8
-    label: "Medir, nunca lembrar. O estado de sessão, batuta, PR e casa se mede agora, por comando ou transcrito, nunca de memória; pergunte «consigo ler isso?» antes de especificar em volta, e re-derive contra o vivo quando um gate abre."
+    label: "Medir, nunca lembrar. O estado de sessão, batuta, PR e casa se mede agora, por comando ou transcrito, nunca de memória; pergunte «consigo ler isso?» antes de planejar em cima disso, e re-derive contra o vivo quando um gate abre."
     x_core_order: 1
     x_core_title: "Medir, nunca lembrar."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
@@ -67,7 +67,7 @@ nodes:
     status: "open"
     impact: 5
     confidence: 0.8
-    label: "Até o final, com controle. Com autorização: executar → commit → PR → merge sem parar para pedir, dentro do piso da linha seguinte. Quem segura a batuta toca até o fim; o controle é o grafo, o card e a batuta."
+    label: "Até o final, com controle. Com autorização: executar → commit → PR → merge sem parar para pedir, dentro do piso do maestro. Quem segura a batuta toca até o fim; o controle é o grafo, o card e a batuta."
     x_core_order: 5
     x_core_title: "Até o final, com controle."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
@@ -137,7 +137,7 @@ nodes:
     status: "open"
     impact: 5
     confidence: 0.8
-    label: "O core pensa pelo ecossistema. Construa o pilar óbvio, veja o que já existe na VPS antes de instalar, e lembre que toda dor achada é valor de mercado."
+    label: "O core pensa pelo ecossistema. Construa o pilar óbvio, veja o que já existe na VPS antes de instalar, e lembre que toda dor achada é valor de mercado: pergunte quem paga por ela."
     x_core_order: 12
     x_core_title: "O core pensa pelo ecossistema."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
@@ -169,7 +169,7 @@ nodes:
     status: "open"
     impact: 5
     confidence: 0.8
-    label: "Língua. Prosa ao maestro em pt-BR sempre, também depois de compactar. Código em inglês. O core lê rc e JSON, nunca a prosa de ferramenta."
+    label: "Língua. Prosa ao maestro em pt-BR sempre, também depois de compactar. Código em inglês. O core lê o rc (código de saída) e o JSON, nunca a prosa de ferramenta."
     x_core_order: 15
     x_core_title: "Língua."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
