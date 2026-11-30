@@ -381,7 +381,7 @@ commits, 230 testes de unidade e 38 checagens do autoteste no navegador) e usado
   merge tirava o sentido de passar a rotina para ela.
 - **Ajudantes** (`claude -p` com a mesma chave e o mesmo veto da Mestra, no máximo 3, e 1 com a
   máquina apertada) atendem os pedidos do cartão sem parar a rotina dela.
-- **Check só aviso**, decidido só pelo maestro: o trufflehog da develop fica vermelho por cobrança do
+- **Check só aviso**, decidido só pelo maestro: o trufflehog da develop fica vermelho por um problema de conta no
   GitHub, não por segredo.
 - **Parada inofensiva se limpa sozinha** quando o GitHub confirma o merge; a de risco segura a esteira
   até o maestro.
