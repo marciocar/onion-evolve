@@ -8,8 +8,8 @@
 
 ## 📊 Estatísticas
 
-- **118 documentos de conteúdo** de knowledge base (exceto `index.md` e READMEs de (sub)categoria)
-- **61** em `concepts/` · **9** em `frameworks/` · **7** em `tools/` · **5** em `platforms/` · **4** em `patterns/` · **1** em `architectures/` · **2** em `meta/` · **8** em `agentic-patterns/` (+ 4 READMEs de (sub)categoria) · **4** em `education/` (+ 1 README de categoria) · **17** em `decisions/` (+ 1 README de categoria)
+- **119 documentos de conteúdo** de knowledge base (exceto `index.md` e READMEs de (sub)categoria)
+- **62** em `concepts/` · **9** em `frameworks/` · **7** em `tools/` · **5** em `platforms/` · **4** em `patterns/` · **1** em `architectures/` · **2** em `meta/` · **8** em `agentic-patterns/` (+ 4 READMEs de (sub)categoria) · **4** em `education/` (+ 1 README de categoria) · **17** em `decisions/` (+ 1 README de categoria)
 
 ---
 
@@ -17,7 +17,7 @@
 
 ```
 docs/knowledge-base/
-├── concepts/            # 61 — Conceitos fundamentais
+├── concepts/            # 62 — Conceitos fundamentais
 ├── frameworks/          # 9  — Frameworks e metodologias
 ├── tools/               # 7  — Ferramentas e recursos
 ├── platforms/           # 5  — Plataformas e tecnologias
@@ -34,7 +34,7 @@ docs/knowledge-base/
 
 ---
 
-## 🧠 Conceitos Fundamentais (61)
+## 🧠 Conceitos Fundamentais (62)
 
 - [Abstraction Patterns Catalog](concepts/abstraction-patterns-catalog.md) — catálogo de padrões de abstração
 - [Onboarding do adotante](concepts/adopter-onboarding.md) — a fonte canônica da orientação de adoção (vendorizada); guias por adotante apontam para cá, não duplicam
@@ -62,6 +62,7 @@ docs/knowledge-base/
 - [Meeting Transcription to Knowledge Base](concepts/meeting-transcription-to-knowledge-base.md) — framework EXTRACT
 - [Multi-repo Federation](concepts/multi-repo-federation.md) — contratos spec-as-code + ledger git (topologia peer)
 - [Onion Abstraction Doctrine](concepts/onion-abstraction-doctrine.md) — quando algo vira SDAAL (e quando não vira): Teste do Eixo (≥2 impls reais · escolha do `.env` · consumidor cego) + Teste do Gatilho; 3ª irmã das doutrinas de decisão
+- [Acelerar o caminho do merge ao CI](concepts/merge-to-ci-acceleration.md) — por que uma leva de PRs leva horas (a bancada de 67 mil linhas mudada dos dois lados, projeções, worktree fora do head), a fila de merge só existe em organização, e a ordem das curas sem perder cobertura (SAC-625)
 - [Onion Dogfooding Doctrine](concepts/onion-dogfooding-doctrine.md) — padrão master de evolução: rodar de verdade → aprender → resolver (fix → re-dogfood); o "re-" unificado (toda verdade tem TTL) + `read(KG)`/`write(KG)` no loop
 - [Doutrina do `/meta:drive`](concepts/onion-drive-doctrine.md) — contrato do driver de plano: o laço, o roteamento por KIND de nó, a tabela de selagem e os anti-padrões
 - [Elenxo & Bulbo](concepts/onion-elenxo-doctrine.md) — **a doutrina fundacional**: o método que se refuta em público (5 etapas obrigatórias — prescrição que reprova, não rótulo) + a arquitetura de 4 camadas com porosidade epistêmica; inclui a tabela empréstimo-vs-cunhagem

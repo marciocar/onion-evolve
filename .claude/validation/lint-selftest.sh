@@ -49,7 +49,7 @@ set -euo pipefail
 # `--checkpoint` só leem e selecionam, e com a vaga cheia saíam rc 4 depois do teto, sem rodar nada; o checkpoint do
 # pre-commit (`|| true`) esperaria até 30 min por uma seleção que não roda bancada.
 _ONION_LEASE_SH="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/ops/load-lease.sh"; _onion_noexec=0
-for _onion_a in "$@"; do case "${_onion_a}" in --list|--map|--dry-run|--checkpoint) _onion_noexec=1 ;; esac; done
+for _onion_a in "$@"; do case "${_onion_a}" in --list|--map|--dry-run|--checkpoint|--blocks-pair) _onion_noexec=1 ;; esac; done
 if [ "${_onion_noexec}" = 0 ] && [ -z "${ONION_LOAD_LEASE_HELD:-}" ] && [ -r "${_ONION_LEASE_SH}" ]; then
   # shellcheck source=/dev/null
   . "${_ONION_LEASE_SH}"
@@ -197,6 +197,13 @@ STRICT="${ONION_SELFTEST_STRICT:-0}"
 #                              D_MERGE_PROCESS_ONION_2026_10); a própria bancada MODIFICADA no range vai
 #                              à regra do BLOCO lida do range (bloco ⇒ ela + leitores + núcleo; motor ⇒
 #                              tudo — D_CI_PR_BLOCOS_MUDADOS_DA_BANCADA); range ilegível ⇒ tudo
+#   --blocks-pair <A>..<B>     só a regra do BLOCO, entre dois commits EXATOS (sem merge-base): imprime o CSV
+#                              das famílias cujo bloco mudou de A para B (com o fecho de acoplamento lido em B)
+#                              ou ALL, e sai sem rodar nada. É o juiz do caminho rápido do merge verificado
+#                              para a bancada mudada dos dois lados de um rebase (SAC-625).
+#   --blocks-root <dir>        o repositório onde --blocks-pair lê os commits (default: o desta bancada)
+#   --blocks-cites <arquivo>   com --blocks-pair: caminhos (um por linha); a 2ª linha da saída passa a ser
+#                              `cita=família:caminho,…` — as famílias selecionadas cujo bloco (em B) cita algum
 #   --jobs N|auto              N workers (auto = nproc); 1 = serial (default). O teto REAL de famílias
 #                              simultâneas é da MÁQUINA, não do processo: ver "VAGAS DA MÁQUINA" abaixo
 #   --local                    faixa LOCAL (pre-commit, pr-finalize): com --affected*, o failsafe "tudo"
@@ -227,6 +234,7 @@ SELFTEST_LIST=0; SELFTEST_MAP=0; SELFTEST_TIMING="${ONION_SELFTEST_TIMING:-0}"
 SELFTEST_JOBS="${ONION_SELFTEST_JOBS:-1}"; SELFTEST_FAMILIES="${ONION_SELFTEST_FAMILIES:-}"
 SELFTEST_CHILD="${ONION_SELFTEST_CHILD:-0}"; SELFTEST_AFFECTED=(); SELFTEST_AFFECTED_STAGED=0; SELFTEST_DRY=0
 SELFTEST_AFFECTED_RANGE=""; SELFTEST_RANGE_FAILSAFE=""
+SELFTEST_BLOCKS_PAIR=""; SELFTEST_BLOCKS_ROOT=""; SELFTEST_BLOCKS_CITES=""
 SELFTEST_QUEUE="${ONION_SELFTEST_QUEUE:-}"; SELFTEST_SHARD="${ONION_SELFTEST_SHARD:-}"
 SELFTEST_LOCAL=0; SELFTEST_FULL="${ONION_SELFTEST_FULL:-0}"; SELFTEST_LOCAL_WHY=""
 # FAIXA DA MATRIZ para a família `fixtures` (2026-10-05): ela é ~1600 s de CPU no runner de 2 núcleos e,
@@ -271,6 +279,9 @@ while [ $# -gt 0 ]; do
     --affected-staged) SELFTEST_AFFECTED_STAGED=1 ;;
     --affected-range) shift; SELFTEST_AFFECTED_RANGE="${1:-}"; case "${SELFTEST_AFFECTED_RANGE}" in -*) SELFTEST_AFFECTED_RANGE="" ;; esac; [ -n "${SELFTEST_AFFECTED_RANGE}" ] || { SELFTEST_EXPECTED_EXIT=1; echo "lint-selftest: --affected-range exige <A...B>" >&2; exit 2; } ;;
     --affected-range=*) SELFTEST_AFFECTED_RANGE="${1#--affected-range=}" ;;
+    --blocks-pair) shift; SELFTEST_BLOCKS_PAIR="${1:-}"; case "${SELFTEST_BLOCKS_PAIR}" in *..*) ;; *) SELFTEST_EXPECTED_EXIT=1; echo "lint-selftest: --blocks-pair exige <A>..<B>" >&2; exit 2 ;; esac ;;
+    --blocks-cites) shift; SELFTEST_BLOCKS_CITES="${1:-}"; [ -r "${SELFTEST_BLOCKS_CITES}" ] || { SELFTEST_EXPECTED_EXIT=1; echo "lint-selftest: --blocks-cites exige um arquivo legível" >&2; exit 2; } ;;
+    --blocks-root) shift; SELFTEST_BLOCKS_ROOT="${1:-}"; [ -d "${SELFTEST_BLOCKS_ROOT}" ] || { SELFTEST_EXPECTED_EXIT=1; echo "lint-selftest: --blocks-root exige um diretório" >&2; exit 2; } ;;
     --affected) shift; while [ $# -gt 0 ]; do case "$1" in --*) break ;; esac; SELFTEST_AFFECTED+=("$1"); shift; done; continue ;;
     -h|--help) SELFTEST_EXPECTED_EXIT=1; sed -n '/^# Uso:/,/^SELFTEST_LIST=/p' "${BASH_SOURCE[0]}" | grep -v '^SELFTEST_LIST='; exit 0 ;;
     *) SELFTEST_EXPECTED_EXIT=1; echo "lint-selftest: argumento desconhecido '$1' (veja --help)" >&2; exit 2 ;;
@@ -895,7 +906,7 @@ _selftest_block_families() {
   command -v python3 >/dev/null 2>&1 || { echo "ALL"; echo "  failsafe: python3 ausente — não sei ler o bloco que mudou → tudo" >&2; return 0; }
   # FAIL-CLOSED (achado da passada de 2026-10-13): o leitor que QUEBRA (SyntaxError, exceção) não imprimia nada, e
   # saída vazia era lida como "nenhuma família pelo bloco" — estreitava no incerto. Agora rc≠0 ⇒ tudo.
-  python3 - "${REPO_ROOT}" ".claude/validation/lint-selftest.sh" "$1" <<'PYBLOCK' || { echo "ALL"; echo "  failsafe: o leitor do bloco falhou (python rc≠0) — não sei o que mudou → tudo" >&2; }
+  ONION_BLOCKS_CITES="${SELFTEST_BLOCKS_CITES:-}" python3 - "${SELFTEST_BLOCKS_ROOT:-${REPO_ROOT}}" ".claude/validation/lint-selftest.sh" "$1" <<'PYBLOCK' || { echo "ALL"; echo "  failsafe: o leitor do bloco falhou (python rc≠0) — não sei o que mudou → tudo" >&2; }
 import os, re, subprocess, sys
 root, rel, mode = sys.argv[1:4]
 def say(msg): print(msg, file=sys.stderr)
@@ -906,7 +917,17 @@ def git(*a):
     if r.returncode != 0: raise RuntimeError(" ".join(a[:2]))
     return r.stdout
 try:
-    if mode.startswith("range:"):
+    if mode.startswith("pair:"):
+        # PAR EXATO (SAC-625, o caminho rápido do merge verificado): A e B são os dois commits comparados, SEM
+        # merge-base — os dois lados de um rebase não são ancestrais um do outro, e o que se quer é o que mudou
+        # de A para B, com o fecho de acoplamento lido no arquivo de B
+        a, b = mode[len("pair:"):].split("..", 1)
+        mb = git("rev-parse", "--verify", a + "^{commit}").strip()
+        b = git("rev-parse", "--verify", b + "^{commit}").strip()
+        old = git("show", mb + ":" + rel)
+        new = git("show", b + ":" + rel)
+        diff = git("diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", mb, b, "--", rel)
+    elif mode.startswith("range:"):
         # NÍVEL PR (decisão do maestro de 2026-10-13, «Blocos mudados + núcleo»): o par é a merge-base e a
         # ponta do range, que é exatamente o que o `git diff A...B` do PR compara
         a, b = mode[len("range:"):].split("...", 1)
@@ -916,7 +937,7 @@ try:
         diff = git("diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", mb, b, "--", rel)
     else:
         old = git("show", "HEAD:" + rel)
-    if mode.startswith("range:"): pass
+    if mode.startswith("range:") or mode.startswith("pair:"): pass
     elif mode == "staged":
         new = git("show", ":" + rel)
         diff = git("diff", "--cached", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--", rel)
@@ -1117,8 +1138,30 @@ if not sel:
 else:
     say("  bloco: %s mudou em %d família(s): %s" % (rel, len(sel), ",".join(sorted(sel))))
 print(",".join(sorted(sel)))
+# --blocks-cites (SAC-625): as famílias selecionadas cujo bloco, no arquivo de B, cita um dos caminhos dados —
+# a família disjunta que testa o arquivo do outro lado não foi rodada contra ele
+cf = os.environ.get("ONION_BLOCKS_CITES", "")
+if cf:
+    paths = [p.strip() for p in open(cf, encoding="utf-8") if p.strip()]
+    Rn, Ln = pn[0], pn[1]; hits = []
+    for f in sorted(sel):
+        body = "\n".join(Ln[i - 1] for i in range(1, len(Ln) + 1) if Rn[i] in (("fam", f), ("inv", f)))
+        for p in paths:
+            if p in body: hits.append("%s:%s" % (f, p)); break
+    for h in hits: say("  cita: %s" % h)
+    print("cita=" + ",".join(hits))
 PYBLOCK
 }
+
+# --blocks-pair <A>..<B> (SAC-625): só a regra do BLOCO, entre dois commits exatos, e sai — nenhuma família roda.
+# O juiz do caminho rápido do ops/pr-merge-verified.sh quando a bancada mudou nos DOIS lados de um rebase: ele
+# pergunta o que a main mudou (head julgado → head novo) e o que o PR mudou (base nova → head novo), e só pula
+# o CI se as famílias forem disjuntas e nenhum lado tocou o motor. Saída: CSV, vazio ou ALL (motivo no stderr).
+if [ -n "${SELFTEST_BLOCKS_PAIR}" ]; then
+  SELFTEST_EXPECTED_EXIT=1
+  _selftest_block_families "pair:${SELFTEST_BLOCKS_PAIR}"
+  exit 0
+fi
 
 _selftest_affected_families() {
   local map p hit known sel="" always bundled="" bundled_rc=0 bfams
@@ -55594,8 +55637,11 @@ GH
     ( git clone -q "${MSC_ORIGIN}" "${MSC_REPO}" 2>/dev/null; cd "${MSC_REPO}" && git config user.email t@t && git config user.name t \
       && mkdir -p src docs/onion && seq 1 20 > src/pr.txt && echo o > src/outro.txt && echo p0 > docs/onion/testing-inventory.md \
       && printf 'count: 2\n- a0\n#\n#\n#\n#\n- b0\n' > docs/backlog.md \
+      && { [ -z "${MSC_BENCH:-}" ] || { mkdir -p .claude/validation && printf '%s\n' "${_MSC_BENCH_SRC}" > .claude/validation/lint-selftest.sh; }; } \
       && git add -A && git commit -qm base && git push -q origin HEAD:main \
       && git checkout -qb feat/x && sed -i '1s/.*/pr/' src/pr.txt && echo p-pr > docs/onion/testing-inventory.md \
+      && { [ -z "${MSC_BENCH:-}" ] || sed -i 's/echo a1$/echo a1-pr/' .claude/validation/lint-selftest.sh; } \
+      && { [ -z "${MSC_BENCH_PRMOTOR:-}" ] || sed -i 's/^motor() { :; }$/motor() { : pr; }/' .claude/validation/lint-selftest.sh; } \
       && { [ "$1" != two ] || printf 'count: 3\n- a0\n#\n#\n#\n#\n- b0\n- b\n' > docs/backlog.md; } \
       && git commit -qam pr && git push -q origin feat/x && git checkout -q main \
       && git worktree add -q "${MSC_WT}" feat/x ) >/dev/null 2>&1
@@ -55611,6 +55657,12 @@ GH
         bl)    printf 'count: 3\n- a0\n#\n#\n#\n#\n- b0\n- m\n' > docs/backlog.md ;;
         two)   printf 'count: 3\n- a0\n- a\n#\n#\n#\n#\n- b0\n' > docs/backlog.md ;;
         tip)   exit 0 ;;
+        # a BANCADA dos dois lados (SAC-625): o PR muda o bloco alpha (echo a1); a main muda…
+        bench-beta)  sed -i 's/echo b1$/echo b1-main/' .claude/validation/lint-selftest.sh ;;   # …outra família
+        bench-alpha) sed -i 's/echo a0$/echo a0-main/' .claude/validation/lint-selftest.sh ;;   # …a MESMA família
+        bench-motor) sed -i 's/^motor() { :; }$/motor() { true; }/' .claude/validation/lint-selftest.sh ;;   # …o motor
+        bench-cite)  sed -i 's/echo b1$/echo src\/pr.txt/' .claude/validation/lint-selftest.sh ;;   # …outra família, que CITA arquivo do PR
+        bench-and-pr) sed -i 's/echo b1$/echo b1-main/' .claude/validation/lint-selftest.sh && sed -i '20s/.*/main/' src/pr.txt ;;   # …a bancada E arquivo do PR
         *)     echo outro2 > src/outro.txt ;;
       esac && git commit -qam main-anda && git push -q origin HEAD:main ) >/dev/null 2>&1
     mkdir -p "${MSC_WT}/ops"
@@ -55749,6 +55801,85 @@ json.dump(d,open(sys.argv[2],"w",encoding="utf-8"))' "${REPO_ROOT}/ops/github-ru
   if [ "${_rc}" -eq 4 ] && [ ! -s "${d}/margs" ] && grep -qF "o head novo está 'CONFLICTING', não MERGEABLE" <<< "${_o}"; then
     record_pass "merge-skip-ci: (i) head novo não MERGEABLE ⇒ espera, sem merge"
   else record_fail "merge-skip-ci: (i) mergeable" "rc=${_rc} out=${_o}"; fi
+
+  # ── SAC-625: a worktree fora do head julgado e a bancada mudada dos dois lados ─────────────────────────
+  # Medido em 30/11 (60 merges, 21 rebaseados): 8 esperas eram só o monolito da bancada, que quase todo PR
+  # muda, e 3 eram a worktree já rebaseada por uma rodada anterior com o MESMO conteúdo. O juiz da bancada é a
+  # regra do BLOCO REAL (--blocks-pair da bancada irmã do SUT), lendo uma bancada sintética no sandbox.
+  # MUTANTES no resíduo docs/evolution/review/feat-merge-accel-fastpath.md — cada um reprova o caso dele.
+  # (w1) a worktree JÁ rebaseada (sem push) e com o mesmo conteúdo do PR ⇒ caminho rápido, e o rastro diz
+  _msc_setup outro
+  ( cd "${MSC_WT}" && git fetch -q origin && git -c user.email=t@t -c user.name=t rebase -q origin/main ) >/dev/null 2>&1
+  MSC_MERGED=1 _msc --no-wait-after-rebase
+  if [ "${_rc}" -eq 0 ] && grep -qF -- "--admin --match-head-commit $(_newhead)" "${d}/margs" \
+     && grep -qF "com o MESMO conteúdo do PR" "${d}/comments" && ! grep -qF "o verde lido não seria" "${d}/comments"; then
+    record_pass "merge-skip-ci: (w1) worktree já rebaseada com o mesmo conteúdo do PR ⇒ caminho rápido, o rastro nomeia a worktree"
+  else record_fail "merge-skip-ci: (w1) worktree já rebaseada" "rc=${_rc} margs=[$(cat "${d}/margs")] com=[$(cat "${d}/comments")] out=${_o}"; fi
+  # (w2) a worktree com commit local que SÓ reindenta (o furo do patch-id, achado 1 da revisão adversarial) ⇒ espera
+  _msc_setup outro
+  ( cd "${MSC_WT}" && sed -i '10s/.*/  10/' src/pr.txt && git -c user.email=t@t -c user.name=t commit -qam reindenta ) >/dev/null 2>&1
+  _msc --no-wait-after-rebase
+  if [ "${_rc}" -eq 4 ] && [ ! -s "${d}/margs" ] && grep -qF "o conteúdo do PR mudou no rebase" "${d}/comments"; then
+    record_pass "merge-skip-ci: (w2) commit local só de espaço em branco ⇒ o conteúdo difere, espera (o patch-id não serve)"
+  else record_fail "merge-skip-ci: (w2) só espaço" "rc=${_rc} margs=[$(cat "${d}/margs")] com=[$(cat "${d}/comments")] out=${_o}"; fi
+  # (w3)/(w4) o resíduo de revisão: recarimbo de sha não conta (w4, passa); mudança de outra linha conta (w3, espera)
+  local _wr
+  for _wr in w4 w3; do
+    _msc_setup outro
+    ( cd "${MSC_WT}" && mkdir -p docs/evolution/review && printf 'reviewed_diff_sha256: 1\nverdict: OK\n' > docs/evolution/review/x.md \
+      && git add docs/evolution/review/x.md && git -c user.email=t@t -c user.name=t commit -qm residuo && git push -q origin HEAD:refs/heads/feat/x \
+      && git rev-parse HEAD > "${d}/old" \
+      && if [ "${_wr}" = w4 ]; then sed -i 's/^reviewed_diff_sha256: 1$/reviewed_diff_sha256: 2/' docs/evolution/review/x.md; else sed -i 's/^verdict: OK$/verdict: FALHOU/' docs/evolution/review/x.md; fi \
+      && git -c user.email=t@t -c user.name=t commit -qam local ) >/dev/null 2>&1
+    MSC_MERGED=1 _msc --no-wait-after-rebase
+    if [ "${_wr}" = w4 ]; then
+      if [ "${_rc}" -eq 0 ] && grep -qF "com o MESMO conteúdo do PR" "${d}/comments"; then
+        record_pass "merge-skip-ci: (w4) só o recarimbo do sha do resíduo mudou na worktree ⇒ o mesmo conteúdo, caminho rápido"
+      else record_fail "merge-skip-ci: (w4) recarimbo" "rc=${_rc} margs=[$(cat "${d}/margs")] com=[$(cat "${d}/comments")] out=${_o}"; fi
+    else
+      if [ "${_rc}" -eq 4 ] && [ ! -s "${d}/margs" ] && grep -qF "o conteúdo do PR mudou no rebase" "${d}/comments"; then
+        record_pass "merge-skip-ci: (w3) outra linha do resíduo mudou na worktree ⇒ espera (o lint de artefatos julga o resíduo)"
+      else record_fail "merge-skip-ci: (w3) resíduo" "rc=${_rc} margs=[$(cat "${d}/margs")] com=[$(cat "${d}/comments")] out=${_o}"; fi
+    fi
+  done
+  # (bj) a bancada mudou dos DOIS lados. Bancada sintética com motor, marcadores e duas famílias.
+  local _MSC_BENCH_SRC
+  _MSC_BENCH_SRC="$(printf '%s\n' '#!/usr/bin/env bash' 'motor() { :; }' '# ═══ ONION-BENCH: FIM DO MOTOR — sintético' \
+    'run_alpha_selftests() {' '  echo a0' '  echo pad1' '  echo pad2' '  echo pad3' '  echo a1' '}' '_family run_alpha_selftests || true' '' \
+    'run_beta_selftests() {' '  echo b0' '  echo pad4' '  echo b1' '}' '_family run_beta_selftests || true' \
+    '# ═══ ONION-BENCH: INÍCIO DO SUMÁRIO — sintético' 'echo fim')"
+  # (bj1) a main mudou OUTRA família ⇒ disjuntas ⇒ caminho rápido, nomeando as famílias dos dois lados
+  MSC_BENCH=1 _msc_setup bench-beta; MSC_MERGED=1 _msc --no-wait-after-rebase
+  if [ "${_rc}" -eq 0 ] && grep -qF -- "--admin --match-head-commit $(_newhead)" "${d}/margs" \
+     && grep -qF "a bancada mudou dos dois lados em famílias disjuntas (main: beta; PR: alpha)" "${d}/comments"; then
+    record_pass "merge-skip-ci: (bj1) bancada mudada dos dois lados em famílias disjuntas ⇒ caminho rápido, nomeando main: beta e PR: alpha"
+  else record_fail "merge-skip-ci: (bj1) famílias disjuntas" "rc=${_rc} margs=[$(cat "${d}/margs")] com=[$(cat "${d}/comments")] out=${_o}"; fi
+  # (bj2) a main mudou a MESMA família (outra linha, rebase limpo) ⇒ espera, nomeando a família
+  MSC_BENCH=1 _msc_setup bench-alpha; _msc --no-wait-after-rebase
+  if [ "${_rc}" -eq 4 ] && [ ! -s "${d}/margs" ] && grep -qF "a main e o PR mudaram a mesma família da bancada (alpha)" "${d}/comments"; then
+    record_pass "merge-skip-ci: (bj2) a mesma família da bancada nos dois lados ⇒ espera o CI (rc 4), nomeando a família"
+  else record_fail "merge-skip-ci: (bj2) mesma família" "rc=${_rc} margs=[$(cat "${d}/margs")] com=[$(cat "${d}/comments")] out=${_o}"; fi
+  # (bj3) a main mudou o MOTOR da bancada ⇒ espera (o juiz do bloco diz ALL)
+  MSC_BENCH=1 _msc_setup bench-motor; _msc --no-wait-after-rebase
+  if [ "${_rc}" -eq 4 ] && [ ! -s "${d}/margs" ] && grep -qF "a main mudou o motor da bancada" "${d}/comments"; then
+    record_pass "merge-skip-ci: (bj3) a main mudou o motor da bancada ⇒ espera o CI (rc 4)"
+  else record_fail "merge-skip-ci: (bj3) motor" "rc=${_rc} margs=[$(cat "${d}/margs")] com=[$(cat "${d}/comments")] out=${_o}"; fi
+  # (bj4) o PR mudou o motor (a main, outra família) ⇒ espera
+  MSC_BENCH=1 MSC_BENCH_PRMOTOR=1 _msc_setup bench-beta; _msc --no-wait-after-rebase
+  if [ "${_rc}" -eq 4 ] && [ ! -s "${d}/margs" ] && grep -qF "o PR mudou o motor da bancada" "${d}/comments"; then
+    record_pass "merge-skip-ci: (bj4) o PR mudou o motor da bancada ⇒ espera o CI (rc 4)"
+  else record_fail "merge-skip-ci: (bj4) motor do PR" "rc=${_rc} margs=[$(cat "${d}/margs")] com=[$(cat "${d}/comments")] out=${_o}"; fi
+  # (bj5) famílias disjuntas, mas a que a main mudou CITA arquivo do PR (achado 3 da revisão) ⇒ espera
+  MSC_BENCH=1 _msc_setup bench-cite; _msc --no-wait-after-rebase
+  if [ "${_rc}" -eq 4 ] && [ ! -s "${d}/margs" ] && grep -qF "família que a main mudou cita arquivo do PR (beta:src/pr.txt)" "${d}/comments"; then
+    record_pass "merge-skip-ci: (bj5) a família que a main mudou cita arquivo do PR ⇒ espera, nomeando família e arquivo"
+  else record_fail "merge-skip-ci: (bj5) citação cruzada" "rc=${_rc} margs=[$(cat "${d}/margs")] com=[$(cat "${d}/comments")] out=${_o}"; fi
+  # (bj6) a bancada E outro arquivo do PR cruzados ⇒ espera sem perguntar ao juiz
+  MSC_BENCH=1 _msc_setup bench-and-pr; _msc --no-wait-after-rebase
+  if [ "${_rc}" -eq 4 ] && [ ! -s "${d}/margs" ] && grep -qF "src/pr.txt" "${d}/comments" && ! grep -qF "famílias disjuntas" "${d}/comments" \
+     && ! grep -qF "a bancada mudou" "${d}/comments"; then
+    record_pass "merge-skip-ci: (bj6) a bancada e outro arquivo do PR cruzados ⇒ espera, sem consultar o juiz"
+  else record_fail "merge-skip-ci: (bj6) bancada + arquivo" "rc=${_rc} margs=[$(cat "${d}/margs")] com=[$(cat "${d}/comments")] out=${_o}"; fi
 
   # ── STRICT LOCAL (FASE 0 de D_POSTMERGE_PROJECTION_WRITER_2026_10, 2026-10-14) ─────────────────────
   # O ruleset tem strict=false: o forge mergeia PR ATRÁS do main com a árvore combinada que o CI nunca viu.

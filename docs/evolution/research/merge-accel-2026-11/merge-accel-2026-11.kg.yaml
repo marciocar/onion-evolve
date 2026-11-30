@@ -1,0 +1,147 @@
+# kg-backlog-guard: on
+meta:
+  id: merge-accel-2026-11
+  schema_version: "1"
+  baseline: "2026-11-30"
+  review_after: "2026-12-30"   # 30d: o que move esta decisão é FERRAMENTA (merge queue e rulesets do GitHub,
+                               # o runner hospedado) e a forma da bancada, que muda a cada leva de PRs.
+  # ═══ TETO: 10 NÓS ═══
+  # SAC-625 (Linear), pedido do maestro em 2026-11-30: acelerar o caminho do merge ao CI no core, mantendo a
+  # qualidade, a eficiência e a eficácia. Este grafo guarda a MEDIÇÃO de antes, o mapa das causas e a ordem
+  # das curas proposta pelo colega merge-accel. A ordem (D_MERGE_ACCEL_ORDEM_2026_11) fica OPEN: o maestro sela.
+external_edges:
+  - from: Q_MERGE_ACCEL_2026_11
+    to: "docs/evolution/research/postmerge-projection-writer-2026-10/postmerge-projection-writer-2026-10.kg.yaml#D_POSTMERGE_PROJECTION_WRITER_2026_10"
+    edge_type: TRACES_TO
+  - from: E_GATILHO_B1_PROJECOES_41_POR_CENTO_2026_11_30
+    to: "docs/evolution/research/postmerge-projection-writer-2026-10/postmerge-projection-writer-2026-10.kg.yaml#D_B1_GATED_VARIANTE_CHECKRUN_REGISTRADA"
+    edge_type: SUPPORTS
+nodes:
+  - id: Q_MERGE_ACCEL_2026_11
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.7
+    verified_at: "2026-11-30"
+    verified_against: "card SAC-625 lido por tm.sh item.read em 2026-11-30"
+    label: "Como acelerar o caminho do merge ao CI no core (7 PRs em sequência levam ~4 h) sem perder cobertura: a árvore que entra tem de ser a que o CI testou, ou a rede (bancada completa no push ao main, com alarme e revert) tem de pegar?"
+    narrative: "O maestro propôs três curas em 2026-11-30: (1) projeções fora do PR, pelo escritor pós-merge; (2) a fila de merge do GitHub com lote; (3) a bancada dividida entre as 2 vagas do executor. A medição de antes (E_MEDICAO_ESPERAS_POS_REBASE_2026_11_30, E_MEDICAO_TEMPOS_CI_2026_11_30, E_MERGE_QUEUE_SO_EM_ORGANIZACAO) mudou a premissa de duas delas."
+    trace: "SAC-625"
+  - id: E_MEDICAO_ESPERAS_POS_REBASE_2026_11_30
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.9
+    verified_at: "2026-11-30"
+    verified_against: "gh pr list --state merged --limit 60 e o rastro do pr-merge-verified em cada PR (linha 'espera:' ou 'SEM esperar o CI')"
+    source_tier: 10
+    source_kind: primary
+    label: "60 últimos merges, 21 auto-rebaseados. Esperaram o CI do head novo: 8 pela bancada mudada dos dois lados, 6 por projeção regenerada diferente, 3 pela worktree fora do head julgado, 1 por arquivo real; 3 entraram pelo caminho rápido."
+    narrative: "Projeções da espera: backlog, testing-inventory, inventory e federation. A causa nº 1 não é projeção: é o monolito da bancada (67 mil linhas, 159 commits em 15 dias), que quase todo PR muda porque cada peça traz a sua família. O replay do juiz de blocos (--blocks-pair) sobre os 9 casos reais da bancada deu 1 de 9 disjunto hoje: nos outros o lado da main cai em ALL porque 8 famílias têm linha de string na coluna 0 com cara de definição de função, e a leitura do bloco marca a família inteira como ambígua (a2a_verify, 806 linhas, é a que mais aparece)."
+    trace: "ops/pr-merge-verified.sh"
+    provenance:
+      source: "gh pr view <N> --json comments (rastro do pr-merge-verified) dos 60 PRs mergeados até 2026-11-30T03:08Z"
+      locator: "linha 'espera: …' ou 'SEM esperar o CI' do comentário de auto-rebase"
+      method: "measurement: gh + grep, rodado pelo merge-accel em 2026-11-30"
+      locality: "repo"
+  - id: E_MEDICAO_TEMPOS_CI_2026_11_30
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-11-30"
+    verified_against: "gh run list --limit 200 e gh api actions/runs/<id>/jobs de 25 runs do onion-selftest"
+    source_tier: 10
+    source_kind: primary
+    label: "CI por PR: lint ~6 min, bancada 16,7 min de mediana (máx 37) em ubuntu-latest, 7 faixas, fila zero. A seleção por família quase não economiza: 9 de 17 runs caíram na completa, e o seletivo saiu mais lento (23 min) que a completa (16)."
+    narrative: "No seletivo (59 a 184 famílias), a faixa 1 roda 21 min e outras 1 a 3: desequilíbrio. O core não usa o executor da VPS de 2 vagas (SAC-595 é o executor da messaging). O piso da completa é a família kg_backlog sozinha (820 s na tabela de tempos de 2026-11-23). A soma serial é 18.271 s; com 7 faixas × 4 workers o piso teórico é ~650 s."
+    trace: ".github/workflows/onion-selftest.yml"
+    provenance:
+      source: "gh run list / gh api repos/marciocar/onion-evolve/actions/runs/<id>/jobs"
+      locator: "runs de pull_request do onion-selftest, jobs plano/selftest (faixa)/selftest-gate"
+      method: "measurement: gh, rodado pelo merge-accel em 2026-11-30"
+      locality: "repo"
+  - id: E_MERGE_QUEUE_SO_EM_ORGANIZACAO
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.95
+    verified_at: "2026-11-30"
+    verified_against: "raw.githubusercontent.com/github/docs/main/data/reusables/gated-features/merge-queue.md, lido em 2026-11-30; gh api repos/marciocar/onion-evolve → owner.type=User"
+    source_tier: 10
+    source_kind: primary
+    label: "A fila de merge do GitHub só existe em repo de ORGANIZAÇÃO. O core é de dono User: a cura 2, como pedida, é impossível sem transferir o repo."
+    valid_from: "2026-11-30"
+    narrative: "Texto primário: «available in any public repository owned by an organization, or in private repositories owned by organizations using GitHub Enterprise Cloud». Quando houver organização: os workflows exigidos têm de responder a merge_group (sem isso o check exigido nunca chega e o merge falha); a regra do ruleset é merge_queue com check_response_timeout_minutes, grouping_strategy (ALLGREEN|HEADGREEN), max_entries_to_build, max_entries_to_merge, merge_method, min_entries_to_merge e min_entries_to_merge_wait_minutes. O lote falho sai da fila e a fila refaz o ramo temporário (gh-readonly-queue/<base>) sem o PR que falhou."
+    trace: "docs/evolution/research/merge-accel-2026-11/merge-queue-runbook.md"
+    provenance:
+      source: "github/docs: gated-features/merge-queue.md, managing-a-merge-queue.md, merge-group-event-with-required-checks.md; REST repos/rules"
+      locator: "reusable gated-features/merge-queue (fpt/ghec)"
+      method: "reading: fonte primária do GitHub, 2026-11-30"
+      locality: "web"
+  - id: E_GATILHO_B1_PROJECOES_41_POR_CENTO_2026_11_30
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-11-30"
+    verified_against: "git log origin/main --format=%s -300 | grep -c 'projeções geradas regeneradas' = 124"
+    source_tier: 10
+    source_kind: primary
+    label: "124 dos últimos 300 commits do main são «docs: projeções geradas regeneradas» (41%): passa o gatilho de 25% que destrava o escritor pós-merge na variante check run (D_B1_GATED_VARIANTE_CHECKRUN_REGISTRADA)."
+    narrative: "O gatilho selado em 2026-10-14 era: o main quebrar por combinação de merges OU os commits de projeção seguirem acima de 25% do main em 2 semanas. A medição de 2026-11-30 é uma janela de 300 commits, não as 2 semanas exatas; a ordem de grandeza (41% contra 25%) não depende da janela."
+    trace: "docs/onion/"
+    provenance:
+      source: "git log de origin/main@a36141621"
+      locator: "assunto 'docs: projeções geradas regeneradas'"
+      method: "measurement: git log + grep -c, rodado pelo merge-accel em 2026-11-30"
+      locality: "repo"
+  - id: C_CURA_A_CAMINHO_RAPIDO_BANCADA_E_WORKTREE
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    verified_at: "2026-11-30"
+    verified_against: "bancada merge_skip_ci com os casos w1, bj1, bj2 e bj3 e seis mutantes (resíduo feat-merge-accel-fastpath.md)"
+    label: "Cura A: o caminho rápido aceita a bancada mudada dos dois lados em famílias DISJUNTAS (juiz --blocks-pair) e a worktree fora do head julgado quando o conteúdo do PR é o mesmo antes e depois do rebase."
+    narrative: "PR feat/merge-accel-fastpath. O conteúdo compara modo e blob de cada arquivo do PR (sem projeção gerada; no resíduo, sem o carimbo do sha), e família da bancada que cita arquivo do outro lado faz esperar. Replay nos casos reais: worktree, 2 de 3 com o conteúdo idêntico (o 3º head nunca foi empurrado e não se mede); bancada, 1 de 9. Rendimento esperado: 3 a 4 das 18 esperas. Na bancada o lado da main soma várias levas, e qualquer ambiguidade de leitura em qualquer uma vira «tudo»: 8 famílias são lidas como ambíguas inteiras por string multilinha na coluna 0, e curar essa leitura (protótipo medido) só troca o motivo nos mesmos 8 casos (aparecem radar_json_format, o acoplamento _fa_doc de federation_a2a e duas mudanças reais de motor). O rendimento sobe com a cura da leitura de string na coluna 0 dentro de família, e a cura de fundo é tirar o monolito do caminho de todo PR (famílias em arquivos próprios). A rede continua a mesma: bancada completa no push ao main, com alarme e PR de revert."
+    trace: "ops/pr-merge-verified.sh"
+  - id: D_MERGE_ACCEL_ORDEM_2026_11
+    node_type: decision
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    verified_at: "2026-11-30"
+    verified_against: "proposta do merge-accel ao core em 2026-11-30 (SendMessage), sobre as medições deste grafo"
+    label: "Ordem proposta: A (caminho rápido) → B (faixas equilibradas e mais faixas) → C (escritor pós-merge, cura 1, gatilho atingido) → D (ruleset com merge_queue e o passo a passo, se o maestro levar o repo a uma organização)."
+    narrative: "B: o seletivo não pode sair mais lento que a completa. A causa nº 1 das esperas (a bancada de 67 mil linhas que todo PR edita) pede uma cura estrutural, famílias em arquivos próprios, que entra como candidata a B2 depois do replay da cura A. OPEN até o maestro selar. Alternativa: manter a ordem original (1 → 2 → 3). A cura 2 depende de um ato do maestro (transferir o repo para uma organização) que muda a URL de portas, adotantes e remotes."
+    trace: "SAC-625"
+edges:
+  - from: E_MEDICAO_ESPERAS_POS_REBASE_2026_11_30
+    to: Q_MERGE_ACCEL_2026_11
+    edge_type: SUPPORTS
+  - from: E_MEDICAO_TEMPOS_CI_2026_11_30
+    to: Q_MERGE_ACCEL_2026_11
+    edge_type: SUPPORTS
+  - from: E_MERGE_QUEUE_SO_EM_ORGANIZACAO
+    to: D_MERGE_ACCEL_ORDEM_2026_11
+    edge_type: CONSTRAINS
+  - from: E_GATILHO_B1_PROJECOES_41_POR_CENTO_2026_11_30
+    to: D_MERGE_ACCEL_ORDEM_2026_11
+    edge_type: SUPPORTS
+  - from: E_MEDICAO_ESPERAS_POS_REBASE_2026_11_30
+    to: C_CURA_A_CAMINHO_RAPIDO_BANCADA_E_WORKTREE
+    edge_type: SUPPORTS
+  - from: C_CURA_A_CAMINHO_RAPIDO_BANCADA_E_WORKTREE
+    to: D_MERGE_ACCEL_ORDEM_2026_11
+    edge_type: SUPPORTS
+  - from: D_MERGE_ACCEL_ORDEM_2026_11
+    to: Q_MERGE_ACCEL_2026_11
+    edge_type: TRACES_TO

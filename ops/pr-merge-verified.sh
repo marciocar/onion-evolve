@@ -1138,12 +1138,78 @@ SKIP_CI=0; SKIP_DECISION=""; GATE_SHA=""
 _LATEST_PER_NAME_JQ='[.check_runs[]] | group_by(.name) | map(max_by(.id)) | .[] | .name + "\t" + .status + "\t" + (.conclusion // "-")'
 _SKIP_HERE="$(cd "$(dirname "${_PMV_SELF}")" && pwd)"
 _ALARM_TITLE="🚨 main quebrado — a bancada completa reprovou no push ao main"   # o TITLE de ops/testing/main-bench-alarm.sh
+# _pr_content_sig <worktree> <base> <head> <lib> → a assinatura EXATA do conteúdo do PR: para cada caminho que o PR
+# muda (base..head, sem as projeções geradas da lib), o modo e o blob dele no head (ou «ausente»). Resíduo de
+# revisão (docs/evolution/review/*.md) entra pelo conteúdo SEM as linhas reviewed_*_sha256, que o pr-finalize
+# recarimba a cada rebase; o resto do resíduo conta (o lint de artefatos o julga). A 1ª versão usava
+# `git patch-id --stable`, e a revisão adversarial mediu o furo: ele ignora espaço em branco e posição do
+# hunk, e um commit local que só reindenta passaria. rc≠0 = não medi (o chamador espera).
+_pr_content_sig() {
+  local _w="$1" _b="$2" _h="$3" _lib="$4" _g _ex=() _x _names _ls _out=""
+  _g="$(. "${_lib}" >/dev/null 2>&1; printf '%s %s' "${ONION_GENERATED:-}" "${ONION_GENERATED_DIRS:-}")"
+  [ -n "${_g// /}" ] || return 1
+  for _x in ${_g}; do _ex+=(":(exclude)${_x%/}"); done
+  _names="$(git -C "${_w}" -c core.quotepath=off diff --no-ext-diff --no-renames --name-only "${_b}" "${_h}" -- . "${_ex[@]}")" || return 1
+  while IFS= read -r _x; do
+    [ -n "${_x}" ] || continue
+    case "${_x}" in
+      docs/evolution/review/*.md)
+        if git -C "${_w}" cat-file -e "${_h}:${_x}" 2>/dev/null; then
+          _ls="review $(git -C "${_w}" show "${_h}:${_x}" | grep -v '^reviewed_\(diff\|code\)_sha256:' | sha256sum | cut -c1-64)" || return 1
+        else _ls="ausente"; fi ;;
+      *)
+        _ls="$(git -C "${_w}" ls-tree "${_h}" -- "${_x}")" || return 1
+        [ -n "${_ls}" ] || _ls="ausente"
+        _ls="${_ls%%$'\t'*}" ;;
+    esac
+    _out="${_out}${_x}"$'\t'"${_ls}"$'\n'
+  done <<< "${_names}"
+  printf '%s' "${_out}" | LC_ALL=C sort | sha256sum | cut -c1-64
+}
+# _bench_blocks_disjoint <worktree> <head julgado> <base nova> <head novo> → rc 0 = a main e o PR mudaram famílias
+# DISJUNTAS da bancada e nenhum lado tocou o motor (imprime "main: …; PR: …"); rc 1 = não (imprime o porquê). O
+# juiz é a regra do BLOCO da bancada IRMÃ deste script (a da main, como o ruleset e a lib), lendo os commits na
+# worktree: o que a main mudou = head julgado → head novo (o arquivo do lado "depois" tem os blocos do PR, e o fecho
+# de acoplamento pega bloco do PR que chama helper de bloco que a main mudou); o que o PR mudou = base nova → head novo.
+_BENCH_REL=".claude/validation/lint-selftest.sh"
+# CITAÇÃO CRUZADA (achado 3 da revisão adversarial): família disjunta não basta. Se a família que a main mudou
+# cita um arquivo que o PR muda, ninguém a rodou contra o arquivo do PR, e vice-versa. O juiz recebe a lista do
+# OUTRO lado (--blocks-cites) e devolve, na 2ª linha, `cita=família:caminho,…`; qualquer citação ⇒ espera.
+# $5 = arquivos do PR (fora a bancada e as projeções) · $6 = arquivos que a main mudou (idem)
+_bench_blocks_disjoint() {
+  local _w="$1" _o="$2" _nb="$3" _n="$4" _j="${_SKIP_HERE}/../${_BENCH_REL}" _mo _po _m _p _mc _pc _x _cf
+  [ -r "${_j}" ] || { echo "sem a bancada irmã (${_BENCH_REL}) não sei ler os blocos"; return 1; }
+  _cf="$(mktemp)" || { echo "sem arquivo temporário para a lista de citações"; return 1; }
+  printf '%s\n' "$5" > "${_cf}"
+  _mo="$(LC_ALL=C env -u ONION_SELFTEST_REPLAY_SYNTH_BOUNDS bash "${_j}" --blocks-pair "${_o}..${_n}" --blocks-root "${_w}" --blocks-cites "${_cf}" 2>/dev/null)" \
+    || { rm -f "${_cf}"; echo "o juiz do bloco falhou no lado da main (bancada irmã sem --blocks-pair?)"; return 1; }
+  printf '%s\n' "$6" > "${_cf}"
+  _po="$(LC_ALL=C env -u ONION_SELFTEST_REPLAY_SYNTH_BOUNDS bash "${_j}" --blocks-pair "${_nb}..${_n}" --blocks-root "${_w}" --blocks-cites "${_cf}" 2>/dev/null)" \
+    || { rm -f "${_cf}"; echo "o juiz do bloco falhou no lado do PR (bancada irmã sem --blocks-pair?)"; return 1; }
+  rm -f "${_cf}"
+  _m="${_mo%%$'\n'*}"; _p="${_po%%$'\n'*}"
+  [ "${_m}" != ALL ] || { echo "a main mudou o motor da bancada (ou um bloco ilegível)"; return 1; }
+  [ "${_p}" != ALL ] || { echo "o PR mudou o motor da bancada (ou um bloco ilegível)"; return 1; }
+  case "${_mo}" in *$'\n'cita=*) ;; *) echo "o juiz não devolveu a linha de citações (lado da main)"; return 1 ;; esac
+  case "${_po}" in *$'\n'cita=*) ;; *) echo "o juiz não devolveu a linha de citações (lado do PR)"; return 1 ;; esac
+  _mc="${_mo##*$'\n'cita=}"; _pc="${_po##*$'\n'cita=}"
+  [ -z "${_mc}" ] || { echo "família que a main mudou cita arquivo do PR (${_mc%%,*})"; return 1; }
+  [ -z "${_pc}" ] || { echo "família que o PR mudou cita arquivo que a main mudou (${_pc%%,*})"; return 1; }
+  for _x in ${_m//,/ }; do
+    case ",${_p}," in *",${_x},"*) echo "a main e o PR mudaram a mesma família da bancada (${_x})"; return 1 ;; esac
+  done
+  echo "main: ${_m:-só comentário}; PR: ${_p:-só comentário}"
+}
 _skip_ci_decide() { # $1=head julgado (antes do rebase) $2=head novo $3=worktree $4=HEAD da worktree antes do rebase
-  local _old="$1" _new="$2" _w="$3" _wb="$4" _slug _req _runs _r _bad _al _omb _nmb _bd _pf _x _hit=""
+  local _old="$1" _new="$2" _w="$3" _wb="$4" _slug _req _runs _r _bad _al _omb _nmb _bd _pf _x _hit="" _extra=""
   SKIP_DECISION=""
   [ "${WAIT_CI_AFTER_REBASE}" -eq 1 ] && { SKIP_DECISION="espera: opt-out --wait-ci-after-rebase"; return 1; }
-  [ -n "${_old}" ] && [ "${_wb}" = "${_old}" ] \
-    || { SKIP_DECISION="espera: a worktree estava em ${_wb:0:8} e o PR em ${_old:0:8} — o verde lido não seria do head rebaseado"; return 1; }
+  [ -n "${_old}" ] || { SKIP_DECISION="espera: sem o head julgado não sei de quem é o verde"; return 1; }
+  # A worktree fora do head julgado (SAC-625): antes, esperar SEMPRE. Medido em 30/11: 3 de 18 esperas eram a
+  # worktree já rebaseada por uma rodada anterior, com o MESMO conteúdo do PR. A condição agora é o conteúdo:
+  # adiada para depois dos merge-bases, e o patch do PR (sem projeção nem resíduo) tem de ser o MESMO antes e
+  # depois do rebase. Commit local que o PR não mostrava (o caso (g)) muda o patch, e continua esperando.
+  local _wb_off=0; [ "${_wb}" = "${_old}" ] || _wb_off=1
   _slug="${OWNER_REPO:-}"; [ "${#REPO_ARG[@]}" -ge 2 ] && _slug="${REPO_ARG[1]}"
   _al="$(gh issue list "${REPO_ARG[@]}" --state open --limit 100 --json number,title \
          --jq ".[] | select(.title == \"${_ALARM_TITLE}\") | .number" 2>/dev/null)" \
@@ -1193,11 +1259,35 @@ for r in d.get("rules",[]):
   local _lib="${_SKIP_HERE}/../.claude/validation/onion-regen-lib.sh"
   [ -r "${_lib}" ] && ( . "${_lib}" >/dev/null 2>&1; declare -F onion_is_generated >/dev/null ) \
     || { SKIP_DECISION="espera: sem onion-regen-lib.sh não sei o que é projeção gerada"; return 1; }
+  if [ "${_wb_off}" -eq 1 ]; then
+    local _pa _pb
+    _pa="$(_pr_content_sig "${_w}" "${_omb}" "${_old}" "${_lib}")" && _pb="$(_pr_content_sig "${_w}" "${_nmb}" "${_new}" "${_lib}")" \
+      || { SKIP_DECISION="espera: a worktree estava em ${_wb:0:8} e o PR em ${_old:0:8}, e não consegui comparar o conteúdo — o verde lido não seria do head rebaseado"; return 1; }
+    [ "${_pa}" = "${_pb}" ] \
+      || { SKIP_DECISION="espera: a worktree estava em ${_wb:0:8} e o PR em ${_old:0:8}, e o conteúdo do PR mudou no rebase — o verde lido não seria do head rebaseado"; return 1; }
+    _extra="${_extra}, a worktree estava em ${_wb:0:8} (fora do head julgado) com o MESMO conteúdo do PR"
+  fi
   _hit="$(. "${_lib}" >/dev/null 2>&1; while IFS= read -r _x; do
             [ -n "${_x}" ] || continue
             grep -qxF -- "${_x}" <<< "${_pf}" || continue
             onion_is_generated "${_x}" || printf '%s\n' "${_x}"
           done <<< "${_bd}")"
+  # A BANCADA DOS DOIS LADOS (SAC-625): medido em 30/11, 8 de 18 esperas eram só o monolito da bancada, que
+  # quase todo PR muda (cada peça traz a sua família). Cruzamento ali não espera quando o juiz do BLOCO da
+  # própria bancada diz que os dois lados mudaram famílias DISJUNTAS e nenhum tocou o motor.
+  # Só pergunta ao juiz (~15 s por lado) quando a bancada é o ÚNICO cruzamento: outro arquivo já manda esperar.
+  if [ "${_hit}" = "${_BENCH_REL}" ]; then
+    local _bj
+    local _prf _mnf
+    _prf="$(. "${_lib}" >/dev/null 2>&1; while IFS= read -r _x; do [ -n "${_x}" ] && [ "${_x}" != "${_BENCH_REL}" ] && ! onion_is_generated "${_x}" && printf '%s\n' "${_x}"; done <<< "${_pf}" | LC_ALL=C sort -u)"
+    _mnf="$(. "${_lib}" >/dev/null 2>&1; while IFS= read -r _x; do [ -n "${_x}" ] && [ "${_x}" != "${_BENCH_REL}" ] && ! onion_is_generated "${_x}" && printf '%s\n' "${_x}"; done <<< "${_bd}" | LC_ALL=C sort -u)"
+    if _bj="$(_bench_blocks_disjoint "${_w}" "${_old}" "${_nmb}" "${_new}" "${_prf}" "${_mnf}")"; then
+      _hit="$(grep -vxF -- "${_BENCH_REL}" <<< "${_hit}" || true)"
+      _extra="${_extra}, a bancada mudou dos dois lados em famílias disjuntas (${_bj})"
+    else
+      SKIP_DECISION="espera: o rebase trouxe mudança em arquivo(s) do PR: $(printf '%s\n' "${_hit}" | head -5 | paste -sd' ' -) — ${_bj}"; return 1
+    fi
+  fi
   [ -z "${_hit}" ] || { SKIP_DECISION="espera: o rebase trouxe mudança em arquivo(s) do PR: $(printf '%s\n' "${_hit}" | head -5 | paste -sd' ' -)"; return 1; }
   # (8) FASE 0 de D_POSTMERGE_PROJECTION_WRITER_2026_10: o pr-finalize regenerou as projeções na árvore
   # COMBINADA e as commitou no head novo. Se alguma ficou diferente do que o head anterior (o que o CI julgou)
@@ -1218,7 +1308,7 @@ for r in d.get("rules",[]):
   local _m _k=0; _m="$(pr_mergeable)"
   while [ "${_m}" = UNKNOWN ] && [ "${_k}" -lt 6 ]; do sleep "${_POLL_SECS}"; _m="$(pr_mergeable)"; _k=$((_k+1)); done
   [ "${_m}" = MERGEABLE ] || { SKIP_DECISION="espera: o head novo está '${_m:-ilegível}', não MERGEABLE"; return 1; }
-  SKIP_DECISION="SEM esperar o CI do head novo: rebase limpo, checks exigidos ($(printf '%s\n' "${_req}" | paste -sd, -)) verdes no head anterior ${_old:0:8}, o rebase não tocou arquivo do PR, projeções regeneradas na árvore combinada idênticas às do head anterior, sem alarme de main aberto"
+  SKIP_DECISION="SEM esperar o CI do head novo: rebase limpo, checks exigidos ($(printf '%s\n' "${_req}" | paste -sd, -)) verdes no head anterior ${_old:0:8}, o rebase não tocou arquivo do PR${_extra}, projeções regeneradas na árvore combinada idênticas às do head anterior, sem alarme de main aberto"
   return 0
 }
 _mg="$(pr_mergeable)"
