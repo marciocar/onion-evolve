@@ -2,8 +2,7 @@
 branch: feat/sac-599-escalation-ladder
 pr: pendente
 date: 2026-11-30
-reviewed_diff_sha256: bc724806c36100053ded05a1f222d79e370089e33ed1a2efb850b585df12e279
-reviewed_code_sha256: 56c43f7b234d0a00ad1ea12cb5a02af8c2a7c00e92cecbc5504c83307ab5227b
+reviewed_diff_sha256: pendente
 findings_total: 25
 findings_real: 21
 findings_blocking: 4
@@ -14,7 +13,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "Agente refutador separado (general-purpose), só leitura, sem o contexto da conversa, com mandato de refutar; não escreveu o código. 1ª passada: REPROVA com 3 bloqueantes. 2ª passada, sobre as curas: REPROVA com 1 bloqueante (o hook aceitava o texto do comando da sessão nova). 3ª passada, sobre essas curas: APROVA, com 6 ressalvas declaradas (achados 19 a 25)."
-nota: "tokens e duration_min somam as três passadas (145380 + 144317 + 121506; 4 + 5 + 3 min, relógio do harness). PR encadeado sobre o #1801 (SAC-584). Depois da 3ª passada, só uma mudança de forma: o marcador (core-only) da REGRA 100 foi para a linha que cita ops/session-open.sh (o lint do pr-finalize apontou), e a string do comando é a mesma. Toca guarda (.claude/hooks/, lint-selftest.sh): o merge é do maestro."
+nota: "tokens e duration_min somam as três passadas (145380 + 144317 + 121506; 4 + 5 + 3 min, relógio do harness). PR encadeado sobre o #1801 (SAC-584). Depois da 3ª passada, só uma mudança de forma: o marcador (core-only) da REGRA 100 foi para a linha que cita ops/session-open.sh (o lint do pr-finalize apontou), e a string do comando é a mesma. Rebase depois do squash do #1801 na main: o diff da escada contra a origin/main é IDÊNTICO ao revisado (o diff normalizado, sem index e @@, dá o mesmo sha256 6dfc2b9235f5 nos dois), por isso o carimbo volta a pendente sem nova passada. Toca guarda (.claude/hooks/, lint-selftest.sh): o merge é do maestro."
 ---
 
 # Passada adversarial: `feat/sac-599-escalation-ladder`
