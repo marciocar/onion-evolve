@@ -67,7 +67,7 @@ nota: "Refutador pediu mudanças (1 bloqueante, 6 reais, 4 nits). Curei 10. O bl
     se declaram sem objeto (a família pula com aviso visível). Os 3 arquivos saíram da lista de aposentados do
     `--update`, porque ninguém os teve.
   - **shard-plan (m):** o aviso do plano de fatias mostrava só 12 nomes. Com a família nova, a 13ª sumia do aviso,
-    contra o «nunca em silêncio» do próprio plano. Agora ele nomeia todas.
+    contra o «nunca em silêncio» do próprio plano. A mesma cura entrou na main pelo #1801, e no rebase fiquei com a versão dela.
   - Rodei de novo `role_cut, shard_plan, memory_mechanism, hub_role_guard, core_only_role, ops_citation_travel, door,
     door_mini`: 155 casos verdes. São curas pegas pela própria bancada, sem refutador novo.
 
