@@ -2,8 +2,7 @@
 title: 'Resíduo — caminho rápido do merge verificado: a bancada disjunta e a worktree com o mesmo conteúdo (SAC-625, cura A)'
 date: 2026-11-30
 branch: feat/merge-accel-fastpath
-reviewed_diff_sha256: 6c5844a091f0e6831c7fcab68c9fa31bf4091558eeae0de733e5ff3f77c164c2
-reviewed_code_sha256: f973306b3e50b9466f9f36bf92eca03b45dcbda078829b624ac45b0cb3d0d950
+reviewed_diff_sha256: pendente
 findings_total: 8
 findings_real: 4
 findings_fixed: 4
@@ -96,6 +95,12 @@ de carga, como o `--list`). Com `--blocks-cites <arquivo>`, a 2ª linha da saíd
 - Bancada: 1 de 9. O lado da main soma várias levas de merge, e qualquer ambiguidade de leitura em qualquer
   uma delas vira «tudo». Por exemplo, 8 famílias são lidas como ambíguas inteiras por uma string multilinha
   na coluna 0. A cura estrutural (famílias em arquivos próprios) fica proposta no grafo.
+
+## Depois da passada
+
+Só documentação mudou depois da passada adversarial (commit 4ce312366): a ordem selada pelo maestro no nó
+`D_MERGE_ACCEL_ORDEM_2026_11`, a KB e o passo a passo apontando a branch local da fila, e `elenxo_isolado: true`.
+Nenhuma linha de `ops/` nem da bancada mudou; o recarimbo cobre isso.
 
 ## NÃO-VERIFICADO
 
