@@ -12,8 +12,9 @@ duration_min: 17
 findings_fixed: 10
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: refutador isolado (general-purpose, opus), duas passadas sem fork, com mandato de REFUTAR
-nota: "1ª passada REPROVOU (6 achados, todos curados); 2ª passada APROVOU com ressalvas (1 médio e 6 baixos; curados o médio, 3 baixos e a parte rc 2 de outro, o resto declarado). tokens = soma das duas passadas (169074 + 194686); duration_min = 6 + 10 min arredondados."
+nota: "1ª passada REPROVOU (6 achados, todos curados); 2ª passada APROVOU com ressalvas (1 médio e 6 baixos; curados o médio, 3 baixos e a parte rc 2 de outro, o resto declarado). tokens = soma das duas passadas (169074 + 194686); duration_min = 6 + 10 min arredondados. Campo elenxo_isolado acrescentado em 30/11 12:30Z pelo core: as duas passadas já foram de refutador isolado sem fork (campo reviewer); faltava só a declaração que o merge verificado lê."
 ---
 
 # Passada adversarial: `feat/bridge-a2a-inbox`
