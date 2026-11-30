@@ -1188,7 +1188,7 @@ nodes:
     verified_at: "2026-11-30"
     verified_against: "leitura de src/a2a-member-inbox.ts (readTask: lstat de <troca>/<caixa>/<membro>, erro diferente de ENOENT = 502 caixa-ilegivel) no branch feat/a2a-member-inbox do onion-bridge e de tools/acts/dev-brain-relay.sh l.164/190 da vps-ops (done/ e rejected/ marcio:marcio 0750); o refutador rodou o readTask real com node 22: done/ em 0000 deu 502, em 0755 deu submitted"
     label: "Com o layout de hoje da vps-ops, o tasks/get do onion-bridge#114 dá 502 em toda leitura: a conta onion não atravessa done/ e rejected/ (conta da brain, 0750) e o lstat devolve EACCES, que a ponte trata como caixa ilegível."
-    narrative: "Achado ao medir o SAC-613. O wrapper do core passa a reprovar o ensaio e o verify quando a conta do serviço não atravessa outbound/, rejected/ ou done/ (ou não lê a pasta do membro nelas). A cura é da vps-ops (grupo onion-xchg com x em done/ e rejected/, ou ACL de leitura para onion) ou do #114 (EACCES como ausência); levada ao team-lead para decidir com a vps-ops."
+    narrative: "Achado ao medir o SAC-613. O wrapper do core passa a reprovar o ensaio e o verify quando a conta do serviço não atravessa (x) inbound/, outbound/, rejected/ ou done/ ou a pasta do membro nelas; leitura (r) não se exige, e a cura mínima da vps-ops (2710 e 0710, onion-vps-ops#63 e #64) passa. A cura é da vps-ops (grupo onion-xchg com x em done/ e rejected/, ou ACL de leitura para onion) ou do #114 (EACCES como ausência); levada ao team-lead para decidir com a vps-ops."
     x_path_is_content: "citação"
     provenance:
       source: "core (sessão onion-evolve, colega de time bridge-inbox) e refutador isolado"
