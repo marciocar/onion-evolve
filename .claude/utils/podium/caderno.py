@@ -16,6 +16,59 @@ NAME = "caderno.json"
 SCOPES = ("repo", "geral")
 
 
+def _slug(text: str) -> str:
+    import re
+    import unicodedata
+    s = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+    words = re.findall(r"[a-z0-9]+", s)[:7]
+    return "-".join(words) or "licao"
+
+
+def diary_entry(repo: Path, item: dict, now: float | None = None) -> Path:
+    """Ponte para o /meta:diary (D22): a lição "geral" aprovada vira uma entrada do diário do Onion, no formato dele,
+    visível ao core (classification protected) para o Marcio e o Onion aproveitarem."""
+    now = now or time.time()
+    day = time.strftime("%Y-%m-%d", time.localtime(now))
+    review = time.strftime("%Y-%m-%d", time.localtime(now + 90 * 86400))
+    instance = Path(repo).name
+    try:
+        for ln in (Path(repo) / ".claude" / ".onion-version").read_text().splitlines():
+            if ln.startswith("instance:"):
+                instance = ln.split(":", 1)[1].strip() or instance
+    except OSError:
+        pass
+    d = Path(repo) / ".claude" / "diary"
+    d.mkdir(parents=True, exist_ok=True)
+    path = d / f"{day}-podium-{_slug(item['text'])}.md"
+    path.write_text(f"""---
+date: {day}
+instance: {instance}
+type: learning
+classification: protected
+tags: [podium, mestra, orquestracao]
+affects: [meta, engineering]
+breadcrumb_for: []
+share_with: []
+next_recommended: ""
+review_after: {review}
+conflict_class: static
+---
+
+## Signal
+{item['text']}
+
+## Evidence
+- {item['evidence']}
+- Proposta {'pela Mestra' if item.get('by') == 'mestra' else 'no Pódio'} e aprovada pelo maestro em {day} (lição {item['id']} do
+  caderno da Mestra, Pódio, RFC-0006 §15.3).{chr(10) + '- Texto editado pelo maestro; a proposta original era: ' + item['original'] if item.get('original') else ''}
+
+## Next crumb
+Se a regra vale para a orquestração de sessões em geral (não só neste repositório), levar ao core do Onion junto com o
+Pódio e a Mestra (RFC-0006), para virar parte do papel padrão da Mestra.
+""")
+    return path
+
+
 class CadernoError(Exception):
     pass
 

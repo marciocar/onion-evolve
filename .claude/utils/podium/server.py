@@ -15,6 +15,7 @@ import os
 import queue
 import re
 import secrets
+import subprocess
 import threading
 import time
 from http import HTTPStatus
@@ -501,6 +502,17 @@ class App:
         self.mestra_role = prepare_mestra(self.state_dir, self.repo, self.caderno.role_section())
         if self.runner is not None:
             self.runner.mestra_role = self.mestra_role
+        if item["status"] == "approved" and item.get("scope") == "geral" and not item.get("diary"):
+            try:  # ponte para o /meta:diary (D22): vira migalha do diário do Onion e o índice é regerado
+                path = cadernomod.diary_entry(self.repo, item)
+                item["diary"] = str(path)
+                self.caderno._save()
+                idx = self.repo / ".claude" / "validation" / "diary-index.sh"
+                if idx.is_file():
+                    subprocess.run(["bash", str(idx)], cwd=str(self.repo), capture_output=True, timeout=60, check=False)
+                self.mestra.log("podio", "diario", None, ok=True, detail=f"{item['id']} → {path.name}", title="Caderno")
+            except Exception as e:  # noqa: BLE001
+                self.mestra.log("podio", "diario", None, ok=False, detail=str(e)[:200], title="Caderno")
         verb = {"approved": "aprovou", "retired": "aposentou", "discarded": "descartou"}.get(item["status"], item["status"])
         self.waker.note(f"O maestro {verb} a lição {item['id']} do caderno: \"{item['text']}\"."
                         + (" Ela vale como regra a partir de agora." if item["status"] == "approved" else ""))
