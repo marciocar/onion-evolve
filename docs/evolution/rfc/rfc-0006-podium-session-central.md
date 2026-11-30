@@ -408,3 +408,20 @@ checagens do autoteste no navegador) e usado num repositório adotante de
 - Levar ao core: o Pódio e a Mestra como utilitário opcional do Onion, com a doutrina da batuta. A
   demonstração para o Marcio é o próximo passo.
 
+**Passada adversarial (2026-11-30): o que ficou como limite, com o porquê.** Três refutadores (maquinaria, "o
+artefato mente?", lado do adotante) acharam 39 pontos; os defeitos foram curados neste PR (trava da esteira,
+marcador em linha própria, caracteres de controle, guarda do código por caminho e no layout vendorizado, desvios
+do veto da Mestra, primeiro pedido de sessão nova com as regras da resposta, a Mestra sem o "trazer do
+terminal"). O maestro decidiu deixar estes como limite declarado, para o core opinar:
+- **Texto depois de um comando "/" da lista sai sem a assinatura.** Bloquear tiraria o `/compact` com instrução;
+  no uso real a Mestra nunca mandou "/" com texto.
+- **Com a delegação, o servidor não confere se o PR proposto é da sessão indicada.** Conferir pelo cartão recusaria
+  PR recém-aberto; o caminho confiável é comparar o branch do PR com o da sessão no GitHub.
+- **Sessão encerrada antes de confirmar a pipeline conta como parada inofensiva.** Tratar como risco devolveria o
+  merge ao maestro, que delegou para não aprovar cada um; nunca aconteceu no uso.
+- **Check preso em "pendente" segura a esteira sem prazo nem aviso.**
+- **A ajudante fica numa sessão só pelo prompt**, não por uma chave própria no servidor.
+- **A guarda contra a Mestra usar o token do maestro é por texto.** Ela roda com o mesmo usuário do sistema; o
+  reforço seria o servidor identificar o processo que pede. A ameaça medida é erro, não malícia.
+- **Os 15 min de "mãos fora" não contam o que o maestro digita direto no terminal da sessão.**
+

@@ -153,17 +153,13 @@ class Mestra:
             if s.get("touched") and now - s["touched"] < HANDS_OFF_S and action not in ("escalate", "report"):
                 mins = int((HANDS_OFF_S - (now - s["touched"])) // 60) + 1
                 raise Refused(f"O maestro mexeu nesta sessão agora há pouco. Deixe com ele por mais {mins} min.")
+        if action == "create" and str(body.get("prompt") or "").strip():
+            # O primeiro pedido de uma sessão nova segue as mesmas regras da resposta (achado da passada adversarial)
+            body["prompt"] = self._signed(str(body["prompt"]))
         if action in ("reply", "answer"):
             text = str(body.get("text") or "")
-            stripped = text.lstrip()
-            if stripped.startswith("!"):
-                raise Refused("Linha com '!' roda no shell, fora das guardas da sessão: não é da Mestra.")
-            if stripped.startswith("/"):
-                if not SLASH_OK.match(stripped):
-                    raise Refused("Esse comando com '/' não está na lista da Mestra (compact, engineer:*, meta:diary, "
-                                  "product:validate-task, product:task-check).")
-            elif text.strip():
-                body["text"] = text if stripped.startswith(SIGN.strip()) else SIGN + stripped
+            if text.strip():
+                body["text"] = self._signed(text)
             if isinstance(body.get("answers"), list):
                 body["answers"] = [({**a, "text": SIGN + str(a["text"]).strip()} if isinstance(a, dict) and
                                     str(a.get("text") or "").strip() and not str(a["text"]).strip().startswith(SIGN.strip())
@@ -171,6 +167,21 @@ class Mestra:
             if sid:
                 self._insistence(sid, ask, now)
         return body
+
+    @staticmethod
+    def _signed(text: str) -> str:
+        """Linha com "!" é recusada (roda no shell, fora das guardas); comando com "/" só da lista; o resto sai
+        assinado. LIMITE declarado: o texto depois de um comando da lista passa sem assinatura (o /compact com
+        instrução é uso legítimo); decisão do maestro de 2026-11-30, levada ao core como pergunta aberta."""
+        stripped = text.lstrip()
+        if stripped.startswith("!"):
+            raise Refused("Linha com '!' roda no shell, fora das guardas da sessão: não é da Mestra.")
+        if stripped.startswith("/"):
+            if not SLASH_OK.match(stripped):
+                raise Refused("Esse comando com '/' não está na lista da Mestra (compact, engineer:*, meta:diary, "
+                              "product:validate-task, product:task-check).")
+            return text
+        return text if stripped.startswith(SIGN.strip()) else SIGN + stripped
 
     def _insistence(self, sid: str, ask: str, now: float) -> None:
         s = self._sess(sid)

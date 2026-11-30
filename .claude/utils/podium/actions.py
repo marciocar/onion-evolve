@@ -556,6 +556,11 @@ def dispatch(app, path: str, body: dict, actor: str = "maestro"):
         ledger = getattr(app, "ledger", None)
         try:
             body = mestra.check(action, sid, body, _ask_of(app, sid))
+            if action == "restart":
+                s = _session(app, sid)
+                if s.get("readonly") or not s.get("slot"):
+                    # trazer do terminal encerra o claude aberto no terminal do maestro (SIGTERM): é dele
+                    raise mestramod.Refused("Esta sessão está aberta no terminal do maestro; trazer para o Pódio é dele.")
         except mestramod.Refused as e:
             mestra.log("mestra", action, sid, ok=False, detail=str(e), title=_title_of(app, sid))
             if ledger:

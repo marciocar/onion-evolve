@@ -71,6 +71,23 @@ class MestraRulesTest(unittest.TestCase):
         refused = [r for r in self.app.mestra.history() if not r["ok"]]
         self.assertEqual(len(refused), 4, "recusas também vão para o registro")
 
+    def test_first_prompt_of_a_new_session_follows_the_reply_rules(self):
+        m = self.app.mestra
+        with self.assertRaises(mestramod.Refused):
+            m.check("create", None, {"name": "x", "prompt": "!rm -rf ~/algo"}, "")
+        self.assertEqual(m.check("create", None, {"name": "x", "prompt": "comece pelo plano"}, "")["prompt"],
+                         "[Mestra] comece pelo plano")
+        self.assertEqual(m.check("create", None, {"name": "x", "prompt": "/engineer:start abc123"}, "")["prompt"],
+                         "/engineer:start abc123")
+        self.assertEqual(m.check("create", None, {"name": "x"}, ""), {"name": "x"}, "sem primeiro pedido segue igual")
+
+    def test_bringing_a_terminal_session_is_the_maestros(self):
+        s = self.app.store.get_session(SID); s.update(readonly=True, slot=None); self.app.store.put_session(s)
+        with self.assertRaises(RunnerError):
+            self.as_mestra("restart", {})
+        self.assertEqual(self.app.runner.calls, [])
+        self.assertFalse(self.app.mestra.history()[-1]["ok"])
+
     def test_bang_and_unlisted_slash_commands_are_refused(self):
         for text in ("! gh pr merge 1", "/exit", "/permissions", "/model opus"):
             with self.assertRaises(RunnerError, msg=text):
