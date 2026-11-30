@@ -13800,7 +13800,7 @@ PY
   _baicase "(a42) verify: pasta do membro sem x (gravável e não atravessável) → rc 1" \
     'elif test -w "$md" && test -x "$md"; then ok' 'elif test -w "$md"; then ok' _a_memberx
   _baicase "(a43) sem pasta de membro ainda → AVISO, ensaio rc 0 (a entrega recusa 503 até o repassador criá-la)" \
-    '[ "$n" -gt 0 ] || echo "AVISO' '[ "$n" -gt 0 ] || bad "AVISO' _a_nomembers
+    '[ "$ne" -gt 0 ] || echo "AVISO' '[ "$ne" -gt 0 ] || bad "AVISO' _a_nomembers
   _baicase "(a44) verify em que o sudo -n do nsenter falha (sem a linha n_fail) → rc 2 NÃO MEDI" \
     "  if ! grep -qE '^n_fail=[0-9]+\$' <<<\"\${out}\"; then" "  if false; then" _a_privfail
   _baicase "(a45) FALHA medida e o sh morre antes do n_fail → rc 1 REPROVOU, nunca o NÃO MEDI" \
