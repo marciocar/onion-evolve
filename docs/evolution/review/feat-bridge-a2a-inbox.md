@@ -1,9 +1,8 @@
 ---
 branch: feat/bridge-a2a-inbox
-pr: pendente
+pr: 1802
 date: 2026-11-30
-reviewed_diff_sha256: ae7b8f14dd9c2da05c94d4412f105932e7acc8cd76d8494e9167a35ef1021b88
-reviewed_code_sha256: 62b29e7a166cdbeec4b956c0adf49715a9c78452bab2f5ac3fe01729ff459a05
+reviewed_diff_sha256: pendente
 findings_total: 13
 findings_real: 13
 findings_blocking: 9
@@ -83,3 +82,7 @@ nota: "1ª passada REPROVOU (6 achados, todos curados); 2ª passada APROVOU com 
 - A cópia de root delegada (`@rootcopy`) não existe para este wrapper. Ele recusa root, e o maestro o roda como operador pelo `!`.
 - Sem restart, o /health antes do `--apply` saiu do wrapper. O restart e a prova de boot (`auth: enforce`) são do `ops/update-bridge.sh --restart`.
 - O hook do MOAT barrou uma 3ª execução do refutador no modo de teste: uma função que desloca os argumentos cita um alvo do MOAT. É uma limitação geral do hook, anterior a este diff.
+
+## Re-revisão (depois do 1º carimbo, 2026-11-30)
+
+Depois do primeiro `pr-finalize --push`, o CI da #1802 acusou a família `kg_machine_path`: a isenção `x_path_is_content: "citação"` do nó `D_DEV_BRAIN_BRIDGE_INBOX_DROPIN_1130` não estava no baseline da REGRA 99 (Caminho de máquina em nó de .kg.yaml). A cura foi uma linha em `.claude/validation/kg-machine-path-baseline.txt`, emitida pela máquina (`kg-machine-path-check.sh --emit-baseline`), sem tocar em lógica. Revisei eu mesmo, sem refutador novo: o caminho É o conteúdo do nó, porque são os valores decididos do drop-in. O outro vermelho do mesmo CI, `pr-merge-verified (ot23)` (o «pode rodar» do meio do turno), é de uma família que este diff não toca, e a mesma bancada passou na main (a3614162, 04:25Z). Ficou declarado como intermitente, a reconferir no CI desta rodada.
