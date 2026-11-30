@@ -15,3 +15,4 @@ waha.caddy	~/onion-vps-waha	origin/master	caddy/waha.caddy	waha.onionevolve.com	
 gokapi.caddy	~/onion-vps-gokapi	origin/master	caddy/gokapi.caddy	transfer.onionevolve.com	127.0.0.1:3050
 hooks.caddy	~/onion-messaging	origin/main	caddy/hooks.caddy	hooks.onionevolve.com	127.0.0.1:8791
 ticketai.caddy	~/ticket-ai	origin/main	caddy/ticketai.caddy	ticket.onionevolve.com	127.0.0.1:3070
+supabase-ticket.caddy	~/onion-vps-supabase	origin/main	caddy/supabase-ticket.caddy	supabase-ticket.onionevolve.com	127.0.0.1:3071
