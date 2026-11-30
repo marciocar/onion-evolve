@@ -2,7 +2,8 @@
 branch: feat/sac-599-escalation-ladder
 pr: pendente
 date: 2026-11-30
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 587e33fd83f8803e3e6860417a4b644fe1f8a022c6f474936980f870ac6021b3
+reviewed_code_sha256: ba343a9ad0a4dd5a5ece1f9196767a42bf9e953d85b95b4e69c59cc369d52edc
 findings_total: 25
 findings_real: 21
 findings_blocking: 4
