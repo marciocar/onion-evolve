@@ -693,7 +693,7 @@ def _moat_versioned(path):
 _MOAT_ARG_WRITERS = {"a2a-invite.sh": ({"create", "revoke"}, ("--file", "--invite-out", "--token-out"))}
 _MOAT_ARG_WRITER_MARK = "MOAT-ARG-WRITER:"
 # os wrappers que escrevem por função (a cópia deles fora do projeto fecha, ver _moat_script) (core-only)
-_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "bridge-hardening", "chat-runner", "stt-service")
+_MOAT_WRAPPER_COPIES = ("a2a-queue-live", "bridge-hardening", "chat-runner", "stt-service", "bridge-a2a-inbox")
 # o NOME do motor escritor também é AÇÃO para a relevância (SAC-148, 2026-10-15): nas formas que o juiz não segue
 # (`python3 -c`, `xargs -I`, função que faz `shift`), a linha que cita o motor e um alvo do MOAT fechava só se
 # trouxesse um verbo da lista — e `a2a-invite.sh revoke --file <servido>` não traz nenhum. Medido: rc 0 nas três.
@@ -1249,6 +1249,12 @@ def moat_command(words, raw_words, base, depth, env, piped, stdin_from):
             or (isinstance(env, dict) and "ONION_BRIDGE_HARDENING_TEST" in env) \
             or "ONION_BRIDGE_HARDENING_TEST" in globals().get("ASSIGN", {}):
         _moat_emit("inanalisavel", "ONION_BRIDGE_HARDENING_TEST", "", "modo de teste do wrapper do drop-in de integridade fora da bancada — %s" % detail)
+    # e para o wrapper da caixa por membro do bridge (ops/bridge-a2a-inbox.sh) (core-only), de 2026-11-30 (SAC-613): o modo
+    # de teste dele instala o drop-in e chama systemctl/systemd-run/nsenter do PATH, sem sudo — pela sessão, lavaria falsos
+    if any(re.match(r"^(export\s+)?ONION_BRIDGE_A2A_INBOX_TEST=", w) for w in list(raw_words) + list(words)) \
+            or (isinstance(env, dict) and "ONION_BRIDGE_A2A_INBOX_TEST" in env) \
+            or "ONION_BRIDGE_A2A_INBOX_TEST" in globals().get("ASSIGN", {}):
+        _moat_emit("inanalisavel", "ONION_BRIDGE_A2A_INBOX_TEST", "", "modo de teste do wrapper da caixa por membro fora da bancada — %s" % detail)
     # e para o wrapper do runner do convidado (ops/chat-runner.sh) (core-only), de 2026-10-16: o modo de teste dele cria
     # grupo, aplica ACL e instala units por systemctl/setfacl/groupadd do PATH, sem sudo — pela sessão, lavaria falsos
     if any(re.match(r"^(export\s+)?ONION_CHAT_RUNNER_TEST=", w) for w in list(raw_words) + list(words)) \

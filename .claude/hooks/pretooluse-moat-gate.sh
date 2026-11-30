@@ -99,6 +99,8 @@ signal=$(
     printf '%s\n' ONION_A2A_QUEUE_TEST
     # e do wrapper do drop-in de integridade do bridge (ops/bridge-hardening.sh) (core-only)
     printf '%s\n' ONION_BRIDGE_HARDENING_TEST
+    # e do wrapper da caixa por membro do bridge (ops/bridge-a2a-inbox.sh) (core-only)
+    printf '%s\n' ONION_BRIDGE_A2A_INBOX_TEST
     # e do wrapper do runner do convidado (ops/chat-runner.sh) (core-only)
     printf '%s\n' ONION_CHAT_RUNNER_TEST
     # e do wrapper do STT em lote (ops/stt-service.sh) (core-only)
