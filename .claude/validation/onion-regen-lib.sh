@@ -90,17 +90,58 @@ onion_is_generated() {
   return 1
 }
 
-# onion_codehash <resíduo> → patch-id estável do diff STAGEADO contra a base, sem o resíduo e sem as
-# projeções geradas. `git patch-id --stable`: estável sob rebase limpo, muda quando o hunk muda.
+# onion_codehash <resíduo> → hash do CÓDIGO do diff STAGEADO contra a base, sem o resíduo e sem as projeções geradas.
+# SÓ AS LINHAS +/− POR ARQUIVO (SAC-625, 2026-11-30): a 1ª forma era `git patch-id --stable`, que inclui as linhas de
+# CONTEXTO do hunk — e o selo do #1795 quebrou 2 vezes com o código idêntico, só porque a main mudou linha VIZINHA
+# no rebase (medido: o +/− antes e depois deu o mesmo sha, o patch-id não). Agora entram o cabeçalho do arquivo
+# (`diff --git`, modo, renomeação), as linhas +/− na ordem e, para binário, a linha `index` (o único sinal do
+# conteúdo dele). Ficam fora: contexto, `@@` (números de linha) e o `index` de texto (traz o blob da BASE).
 onion_codehash() {
-  local res="$1" base ex g
+  local res="$1" base
   base="$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null)" \
     || { echo "onion_codehash: sem merge-base com origin/main nem main" >&2; return 1; }
+  _onion_code_diff "${res}" "${base}" | _onion_code_lines | sha256sum | cut -c1-64
+}
+# a forma ANTIGA (patch-id com contexto), mantida só para o recarimbo aceitar o resíduo selado antes da troca
+onion_codehash_legacy() {
+  local res="$1" base
+  base="$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null)" || return 1
+  _onion_code_diff "${res}" "${base}" 3 | git patch-id --stable | sort | sha256sum | cut -c1-64
+}
+# _onion_code_diff <resíduo> <base> [contexto=0] → o diff stageado contra a base, sem resíduo nem projeções
+_onion_code_diff() {
+  local res="$1" base="$2" u="${3:-0}" ex g
   ex=(":(exclude)${res}")
   for g in ${ONION_GENERATED}; do ex+=(":(exclude)${g}"); done
   for g in ${ONION_GENERATED_DIRS}; do ex+=(":(exclude)${g%/}"); done
-  git -c core.abbrev=40 -c diff.noprefix=false diff --no-ext-diff --no-color --cached "${base}" -- . "${ex[@]}" \
-    | git patch-id --stable | sort | sha256sum | cut -c1-64
+  # o índice da KB fica fora do hash da forma NOVA (SAC-625): o pr-finalize regrava as CONTAGENS dele depois do
+  # rebase, e isso mudaria o «código revisado» sem ninguém ter mudado código — a quebra do #1795 de novo
+  [ "${u}" = 0 ] && ex+=(":(exclude)docs/knowledge-base/index.md")
+  local bin=(); [ "${u}" = 0 ] && bin=(--binary)
+  git -c core.abbrev=40 -c diff.noprefix=false diff --no-ext-diff --no-color "${bin[@]}" "-U${u}" --cached "${base}" -- . "${ex[@]}"
+}
+# _onion_code_lines (stdin = diff -U0) → só o que é código: cabeçalho do arquivo, modo, renomeação, +/− e o index de binário
+# O cabeçalho do arquivo só vale ANTES do 1º `@@` (achado da passada adversarial): depois dele, `--- x` é uma linha
+# REMOVIDA que começava com `-- ` (comentário SQL/Lua), não o cabeçalho. Do `@@` fica só o CONTEXTO DE FUNÇÃO que o
+# git imprime depois do 2º `@@` (`@@ -1 +1 @@ _foo() {`): não muda com a linha vizinha, e pega o `return 0` que
+# foi parar em OUTRA função. TETO DECLARADO: a mesma linha movida dentro da mesma função (ou em arquivo sem
+# contexto de função) não muda o hash.
+_onion_code_lines() {
+  LC_ALL=C awk '
+    /^diff --git / { flush(); hdr = $0; idx = ""; bin = 0; n = 0; inh = 0; next }
+    !inh && /^index /      { idx = $0; next }
+    !inh && (/^(old|new|deleted file|new file) mode / || /^(rename|copy) (from|to) / || /^similarity index /) { body[++n] = $0; next }
+    !inh && (/^GIT binary patch/ || /^Binary files /) { bin = 1; next }
+    !inh && /^(\+\+\+|---) / { next }
+    /^@@ /         { inh = 1; f = $0; sub(/^@@ [^@]* @@ ?/, "", f); if (f != "") body[++n] = "@@ " f; next }
+    /^[-+\\]/      { body[++n] = $0; next }
+    END { flush() }
+    function flush(   i) {
+      if (hdr == "") return
+      print hdr; if (bin) print idx
+      for (i = 1; i <= n; i++) print body[i]
+      hdr = ""
+    }'
 }
 
 # onion_r56_restamp <caminho do resíduo> <caminho relativo ao repo> <sha do diff> → rc 0 = recarimbou
@@ -120,6 +161,12 @@ onion_r56_restamp() {
     if LC_ALL=C grep -q '^reviewed_code_sha256:' "${f}"; then
       LC_ALL=C sed -i "s|^reviewed_code_sha256: .*|reviewed_code_sha256: ${code}|" "${f}"
     else LC_ALL=C sed -i "/^reviewed_diff_sha256:/a reviewed_code_sha256: ${code}" "${f}"; fi
+    return 0
+  fi
+  # resíduo selado com a forma ANTIGA do hash (antes de 2026-11-30): vale se a forma antiga do código de agora bate,
+  # e o recarimbo já grava a forma nova — a troca do algoritmo não pode virar «o código mudou» em PR aberto
+  if [ -n "${rcode}" ] && [ "${rcode}" != "${code}" ] && [ "${rcode}" = "$(onion_codehash_legacy "${rel}" 2>/dev/null)" ]; then
+    LC_ALL=C sed -i "s|^reviewed_diff_sha256: .*|reviewed_diff_sha256: ${sha}|; s|^reviewed_code_sha256: .*|reviewed_code_sha256: ${code}|" "${f}"
     return 0
   fi
   if [ -n "${rcode}" ] && [ "${rcode}" = "${code}" ]; then

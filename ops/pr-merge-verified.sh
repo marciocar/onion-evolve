@@ -638,6 +638,15 @@ if [ "${ALLOW_DRAFT}" -ne 1 ]; then
   esac
 fi
 
+# ── O RAIO-X ANTES DOS GATES (SAC-625, 2026-11-30): ops/pr-ready.sh mede TUDO o que este script vai cobrar e diz,
+# de uma vez, cada pendência com a cura. É INFORMATIVO: os gates abaixo continuam decidindo, um por um. Só no repo
+# do core, fora da bancada (que tem o próprio gh de mentira) e fora do merge alheio delegado.
+if [ -z "${ONION_PR_MERGE_VERIFIED_TEST:-}" ] && [ "${#REPO_ARG[@]}" -lt 2 ] && [ -x "$(dirname "${_PMV_SELF}")/pr-ready.sh" ]; then
+  say "raio-x do PR #${PR} (ops/pr-ready.sh, informativo — quem decide são os gates abaixo):"
+  # o verificado escolhe o verificado: o ONION_PR_READY_PMV herdado não decide o que o raio-x extrai (achado A1);
+  # teto de 120 s — um `gh` pendurado não segura o merge
+  env -u ONION_PR_READY_PMV -u ONION_PR_READY_LEASE timeout 120 bash "$(dirname "${_PMV_SELF}")/pr-ready.sh" "${PR}" --quiet 2>&1 | sed 's/^/    /' || true
+fi
 HEAD_SHA="$(gh pr view "$PR" "${REPO_ARG[@]}" --json headRefOid --jq '.headRefOid' 2>/dev/null)"
 [ -z "$HEAD_SHA" ] && die "não consegui ler o headRefOid do PR #${PR}"
 OWNER_REPO="$(gh pr view "$PR" "${REPO_ARG[@]}" --json headRepository,headRepositoryOwner \
@@ -1737,6 +1746,14 @@ rm -f "${_cr_err}"
 # então um adotante sem CI recusava para sempre mesmo com a declaração do repo à mão. O --ci-inoperante não
 # passa este argumento: no CI morto, o gate segue sendo o do Onion.
 _GATE_DESC=""
+# O LOG INTEIRO DO GATE LOCAL (SAC-625): a recusa citava só a 1ª linha do sumário, e quem ia curar não via o resto.
+# Agora a saída inteira do lint, da bancada e do gate declarado vai para um arquivo, e a recusa cita o caminho.
+_GATE_LOG=""
+_gate_log() { # $1 = rótulo, stdin = saída → anexa ao log da rodada (cria na 1ª vez); falha de E/S não muda o veredito
+  [ -n "${_GATE_LOG}" ] || _GATE_LOG="$(mktemp "${TMPDIR:-/tmp}/pmv-gate-${PR:-x}-XXXXXX.log" 2>/dev/null)" || { _GATE_LOG=""; return 0; }
+  { printf '══ %s ══\n' "$1"; cat; printf '\n'; } >> "${_GATE_LOG}" 2>/dev/null || true
+}
+_gate_cite() { [ -n "${_GATE_LOG}" ] && printf ' Log inteiro do gate local: %s' "${_GATE_LOG}"; }
 _run_local_gate() {
   local _root="$1" _px="$2" _lint_out _lint_rc _bench_out _bench_rc _bench_pass _g_out _g_rc _hint="" _declared=0
   if [ -f "${_root}/ops/local-gate.sh" ]; then
@@ -1748,15 +1765,17 @@ _run_local_gate() {
   if [ "${_declared}" -eq 0 ] && [ -f "${_root}/.claude/validation/lint-artifacts.sh" ] && [ -f "${_root}/.claude/validation/lint-selftest.sh" ]; then
     say "    rodando o gate determinístico LOCAL em ${_root} (é ele que substitui o CI; não aceito número citado)"
     _lint_out="$(LC_ALL=C bash "${_root}/.claude/validation/lint-artifacts.sh" 2>&1)"; _lint_rc=$?
+    _gate_log "lint-artifacts.sh rc=${_lint_rc}" <<< "${_lint_out}"
     grep -qF 'MORREU' <<< "${_lint_out}" \
-      && die "${_px}: o lint MORREU antes do sumário — não pude julgar, logo não libero."
+      && die "${_px}: o lint MORREU antes do sumário — não pude julgar, logo não libero.$(_gate_cite)"
     [ "${_lint_rc}" -eq 0 ] \
-      || die "${_px}: lint local rc=${_lint_rc} (há HARD). A cobertura que substituiria o CI está VERMELHA — recusa. $(printf '%s\n' "${_lint_out}" | grep -m1 'Violações HARD')"
+      || die "${_px}: lint local rc=${_lint_rc} (há HARD). A cobertura que substituiria o CI está VERMELHA — recusa. $(printf '%s\n' "${_lint_out}" | grep -m1 'Violações HARD')$(_gate_cite)"
     _bench_out="$(LC_ALL=C bash "${_root}/.claude/validation/lint-selftest.sh" --jobs auto 2>&1)"; _bench_rc=$?
+    _gate_log "lint-selftest.sh rc=${_bench_rc}" <<< "${_bench_out}"
     grep -qF 'ABORTOU' <<< "${_bench_out}" \
-      && die "${_px}: a bancada ABORTOU antes da soma — o verde parcial não vale. Recusa.${_hint}"
+      && die "${_px}: a bancada ABORTOU antes da soma — o verde parcial não vale. Recusa.${_hint}$(_gate_cite)"
     [ "${_bench_rc}" -eq 0 ] \
-      || die "${_px}: bancada local rc=${_bench_rc}. $(printf '%s\n' "${_bench_out}" | grep -m1 'Falharam')${_hint}"
+      || die "${_px}: bancada local rc=${_bench_rc}. $(printf '%s\n' "${_bench_out}" | grep -m1 'Falharam')${_hint}$(_gate_cite)"
     # ⚠️ ÂNCORA NO SUMÁRIO, NÃO NA PRIMEIRA OCORRÊNCIA DA PALAVRA. A 1ª versão era
     # `awk '/Passaram/{print $3; exit}'` e casou o NOME DE UM CASO — existe um caso chamado
     # `selftest-lanes: (h) --jobs 2 agrega 2 workers ⇒ Passaram 2, exit 0`, que aparece na linha 61 de
@@ -1773,8 +1792,9 @@ _run_local_gate() {
   elif [ "${_declared}" -eq 1 ]; then
     say "    rodando o gate DECLARADO pelo repo em ${_root} (ops/local-gate.sh)"
     _g_out="$(cd "${_root}" && LC_ALL=C bash ops/local-gate.sh 2>&1)"; _g_rc=$?
+    _gate_log "ops/local-gate.sh rc=${_g_rc}" <<< "${_g_out}"
     [ "${_g_rc}" -eq 0 ] \
-      || die "${_px}: o gate declarado do repo (ops/local-gate.sh) saiu rc=${_g_rc} — a cobertura que substituiria o CI está VERMELHA. Recusa. Última linha: $(printf '%s\n' "${_g_out}" | tail -1)"
+      || die "${_px}: o gate declarado do repo (ops/local-gate.sh) saiu rc=${_g_rc} — a cobertura que substituiria o CI está VERMELHA. Recusa. Última linha: $(printf '%s\n' "${_g_out}" | tail -1)$(_gate_cite)"
     say "    ✓ gate local EXERCIDO: ops/local-gate.sh rc 0"
     _GATE_DESC="gate declarado do repo (ops/local-gate.sh) rc 0"
   else
