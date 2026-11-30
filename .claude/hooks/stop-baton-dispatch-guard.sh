@@ -146,19 +146,26 @@ if cards:
 # (3) a ESCADA DE ESCALADA (SAC-599): o degrau 2 (ESCALATE_PEER) se cumpre mandando a mensagem à par (SendMessage com
 # aquele destinatário) ou registrando no card por que não; o 3 (ESCALATE_NEW_SESSION), abrindo a sessão pelo abridor ou
 # registrando no card. Abrir Agent NÃO cumpre: as vagas de agente estavam cheias, e é por isso que a escada subiu.
+def _session_exists(name):
+    import subprocess
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}', name or ''): return False
+    tm = os.environ.get('ONION_STOP_GUARD_TMUX') or 'tmux'
+    try: return subprocess.run([tm, '-L', name, 'has-session', '-t', name], capture_output=True, timeout=5).returncode == 0
+    except (OSError, subprocess.SubprocessError): return False
 def _noted(card):
     return any(n == 'Bash' and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd)
                and re.search(r'(?<![A-Za-z0-9_-])' + re.escape(card) + r'(?![A-Za-z0-9_-])', cmd) for n, cmd, _i in tools)
 for cls_, card, target in esc:
     if cls_ == 'ESCALATE_PEER':
         # o destinatário EXATO, ou o nome com o [ref] que a ferramenta pede quando dois nomes colidem
-        done = _noted(card) or any(n == 'SendMessage' and (cmd.strip() == target or cmd.strip().startswith(target + ' [')) for n, cmd, _i in tools)
+        done = _noted(card) or any(n == 'SendMessage' and _i not in failed and (cmd.strip() == target or cmd.strip().startswith(target + ' ['))
+                                   for n, cmd, _i in tools)
         how = f'mande a mensagem pronta do pulso à sessão «{target}» (SendMessage)'
     elif cls_ == 'ESCALATE_NEW_SESSION':
-        # o abridor com ESSE nome (token inteiro) e que NÃO falhou: o texto do comando sozinho não prova que a sessão abriu
-        done = _noted(card) or any(n == 'Bash' and _i not in failed
-                                   and re.search(r'session-open\.sh\s+' + re.escape(target) + r'(?:\s|$)', cmd) for n, cmd, _i in tools)
-        how = f'abra a sessão temporária «{target}» pelo comando do pulso'
+        # a sessão temporária EXISTE, medida no tmux (o abridor cria `tmux -L <nome>`): ler o comando, ou confiar no rc dele,
+        # deixava o ensaio (--dry-run, rc 0) e um `echo` cumprirem sem sessão nenhuma (2ª passada do refutador, 30/11)
+        done = _noted(card) or _session_exists(target)
+        how = f'abra a sessão temporária «{target}» pelo comando do pulso (o hook confere a sessão no tmux)'
     else:
         continue
     if not done:
