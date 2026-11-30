@@ -140,6 +140,8 @@ if [ "${TEST}" = 0 ]; then
     || die "${_rc}" "${_f} tem mudança não commitada: rode o wrapper como está no commit"
   if [ "${APPLY}" = 1 ]; then
     git -C "${SELF_DIR}" fetch --quiet origin main 2>/dev/null || die 2 "não busquei o origin/main (git fetch): não sei se este wrapper é o da main"
+    git -C "${SELF_DIR}" rev-parse --verify -q refs/remotes/origin/main >/dev/null 2>&1 \
+      || die 2 "sem refs/remotes/origin/main depois do fetch: não sei se este wrapper é o da main"
     git -C "${SELF_DIR}" diff --quiet origin/main -- "${_f}" 2>/dev/null \
       || die 1 "${_f} DIVERGE do origin/main: o --apply só roda o wrapper da main (rode de um checkout em origin/main)"
   fi
@@ -172,9 +174,10 @@ EOF
 # check_script → o sh que roda DENTRO do namespace (ensaio ou processo vivo), como a conta do serviço com os grupos
 # dela. Só lê e usa access(2): `test -w` responde EROFS de montagem só-leitura sem escrever nada.
 check_script() {
+  local ne="${1:-0}"   # quantas pastas de membro o ROOT vê em inbound/ (a conta do serviço tem de ver as mesmas)
   echo 'n_fail=0; ok() { echo "OK $*"; }; bad() { echo "FALHA $*"; n_fail=$((n_fail+1)); }'
   printf 'p=%q; g=%q; r=%q; u=%q; x=%q\n' "${INBOUND}" "${XGRP}" "${REVOCATIONS_FILE}" "${REVOCATIONS_OWNER_UID}" "${EXCHANGE_DIR}"
-  printf 'rd=%q\n' "${READER}"
+  printf 'rd=%q; ne=%q\n' "${READER}" "${ne}"
   # a caixa: a pasta inbound/ é root 0755 (o dev não grava nos ancestrais), então a prova da MONTAGEM é o findmnt
   echo 'if [ ! -d "$p" ]; then bad "caixa AUSENTE $p"; else'
   echo '  o="$(findmnt -no OPTIONS -T "$p" 2>/dev/null | cut -d, -f1)"; m="$(findmnt -no TARGET -T "$p" 2>/dev/null)"'
@@ -185,7 +188,10 @@ check_script() {
   echo '    if [ -L "$md" ]; then bad "pasta do membro é LINK (a ponte dá 502) $md"'
   echo '    elif [ $(( 0$(stat -c %a "$md") & 2 )) != 0 ]; then bad "pasta do membro gravável por OUTROS (a ponte recusa 503) $md"'
   echo '    elif test -w "$md" && test -x "$md"; then ok "pasta do membro gravável $md"; else bad "pasta do membro SEM escrita $md"; fi'
-  echo '  done; [ "$n" -gt 0 ] || echo "AVISO nenhuma pasta de membro em $p (o repassador da vps-ops cria inbound/<remetente>; até lá a entrega recusa 503)"'
+  # o glob é da conta do serviço: inbound/ só atravessável (sem r) o deixa vazio e toda a medida abaixo cairia fora
+  # calada — a contagem do root é o juiz (refutador, 2ª passada, achado 1)
+  echo '  done; [ "$n" = "$ne" ] || bad "a conta do serviço vê $n pasta(s) de membro em $p, o root vê $ne (inbound/ sem leitura para ela?): a medida das pastas não vale"'
+  echo '  [ "$n" -gt 0 ] || [ "$ne" -gt 0 ] || echo "AVISO nenhuma pasta de membro em $p (o repassador da vps-ops cria inbound/<remetente>; até lá a entrega recusa 503)"'
   echo 'fi'
   # as caixas de LEITURA do tasks/get (#114, readTask l.247-252 e 271-273): a ponte faz lstat de <troca>/<caixa>/<membro>
   # e qualquer erro que não seja ENOENT vira 502 — o que ela precisa é ATRAVESSAR (x) inbound/, outbound/, rejected/ e
@@ -228,6 +234,9 @@ NEXT_STEPS="próximo passo (do maestro, \`!\` no prompt): bash ops/update-bridge
   e depois: bash ops/bridge-a2a-inbox.sh verify   # mede o processo vivo"
 
 # in_ns <pid> <uid> <gid> <grupos>: o sh de checagem no namespace de montagem do pid, com as credenciais do PROCESSO
+# member_count: as pastas de membro em inbound/ vistas como ROOT (o juiz do glob da conta do serviço)
+member_count() { priv find "${INBOUND}" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) 2>/dev/null | wc -l | tr -d ' '; }
+
 in_ns() {
   local g=(--clear-groups); [ -n "$4" ] && g=(--groups="$(tr ' ' ',' <<<"$4")")
   priv nsenter -t "$1" -m --wdns=/ -- setpriv --reuid="$2" --regid="$3" "${g[@]}" -- sh -s
@@ -264,7 +273,7 @@ verify_live() {
   boot="$(priv journalctl "_SYSTEMD_INVOCATION_ID=${inv}" --no-pager 2>/dev/null)" || { say "NÃO MEDI: não li o journal da invocação ${inv:0:8}"; return 2; }
   grep -qF "${BOOT_LINE} ${RECEIVERS} em ${EXCHANGE_DIR}" <<<"${boot}" \
     || { say "o boot da invocação ${inv:0:8} NÃO tem a linha da caixa ('${BOOT_LINE} ${RECEIVERS} em ${EXCHANGE_DIR}'): a ponte servida tem o #114?"; return 1; }
-  out="$(check_script | in_ns "${pid}" "${puid}" "${pgid}" "${pgroups}" 2>&1)"; rc=$?
+  out="$(check_script "$(member_count)" | in_ns "${pid}" "${puid}" "${pgid}" "${pgroups}" 2>&1)"; rc=$?
   printf '%s\n' "${out}"
   # NÃO MEDIU ≠ REPROVOU (o molde do bridge-hardening): sem a linha n_fail=<N> o sh nem chegou ao fim — mas FALHA já
   # medida antes de ele morrer é reprovação, nunca escondida atrás do "não medi"
@@ -310,7 +319,8 @@ if [ "${SUB}" = undo ]; then
     grep -qxF "${MARKER}" "${TMPD}/atual.conf" || die 1 "o ${DROPIN_NAME} instalado NÃO foi gerado por este wrapper (sem o marcador) e não há registro de install: nada foi tocado"
     plan="remover ${DROPIN_DIR}/${DROPIN_NAME} (o install o criou)"
   else
-    priv rm -f -- "${RECORD}" 2>/dev/null
+    # o registro órfão (drop-in tirado à mão) só sai com --apply: o ensaio não escreve nada (refutador, 2ª passada, achado 2)
+    [ "${APPLY}" = 1 ] && priv rm -f -- "${RECORD}" 2>/dev/null
     say "nada a desfazer — não há ${DROPIN_NAME} instalado nem install a desfazer. Serviço intocado."; exit 0
   fi
   say "undo vai ${plan} e rodar o daemon-reload (o restart fica com o ops/update-bridge.sh --restart)"
@@ -401,7 +411,7 @@ done < <(systemctl show "${UNIT}" -p User -p ProtectSystem -p ProtectHome -p Pri
 grep -q '^User=' <<<"$(printf '%s\n' "${props[@]}")" || die 2 "não medi as propriedades da unit ${UNIT} (systemctl show)"
 props+=(-p "ReadWritePaths=${RW_TODAY:+${RW_TODAY} }-${INBOUND}")
 say "ensaio numa unit transitória (systemd-run --collect, nada persistente) com $(( ${#props[@]} / 2 )) propriedade(s):"
-ens="$(check_script | priv systemd-run --quiet --pipe --wait --collect "${props[@]}" /bin/sh -s 2>&1)"; erc=$?
+ens="$(check_script "$(member_count)" | priv systemd-run --quiet --pipe --wait --collect "${props[@]}" /bin/sh -s 2>&1)"; erc=$?
 printf '%s\n' "${ens}" | sed 's/^/    /'
 if [ "${erc}" != 0 ] || ! grep -qx 'n_fail=0' <<<"${ens}"; then
   say "o ENSAIO reprovou (rc ${erc}): nada foi escrito. Leia as linhas FALHA acima."; exit 1

@@ -48,7 +48,8 @@
 #     por ele (sem arquivo não há bind só-leitura, e o agente poderia criá-lo). O resto de /etc/systemd segue do maestro.
 #   · o drop-in da CAIXA POR MEMBRO do bridge (onion-bridge#114, 2026-11-30, SAC-613) tem wrapper próprio:
 #     bridge-a2a-inbox.sh renderiza o 50-a2a-member-inbox.conf (as 4 variáveis A2A_* e a caixa gravável), roda o
-#     pré-voo, ensaia numa unit transitória, guarda o anterior, instala, reinicia e prova no processo vivo; o undo volta.
+#     pré-voo, ensaia numa unit transitória, guarda o anterior, instala e roda o daemon-reload (o restart é do
+#     update-bridge.sh --restart); o verify prova no processo vivo; o undo volta.
 #   · o RUNNER do convidado (degrau 2 do isolamento do /chat, 2026-10-16) tem wrapper próprio: chat-runner.sh lê o
 #     lançador e os modelos das units do bridge servido, renderiza, ensaia numa unit transitória, guarda as ACLs do
 #     estado do bridge, cria o grupo onion-chat, aplica as ACLs, instala o socket, o template e o lançador, prova o

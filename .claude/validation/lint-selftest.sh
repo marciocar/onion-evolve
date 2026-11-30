@@ -13499,7 +13499,9 @@ fi
 "$@"; rc=$?; rm -f "$F/mounts-ens"; exit $rc
 EOF
   printf '#!/bin/sh\n[ -f "$BAI_FAKE/priv-fail" ] && { echo "sudo: a password is required" >&2; exit 1; }\n[ -f "$BAI_FAKE/cut-after-falha" ] && { echo "OK x"; echo "FALHA caixa SEM montagem gravável própria /x"; echo "sh: 1: Cannot fork" >&2; exit 2; }\nwhile [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "${d}/fake/nsenter"
-  printf '#!/bin/sh\nwhile [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "${d}/fake/setpriv"
+  # glob-blind: a conta do serviço (dentro do setpriv) perde a leitura de inbound/ que o root (fora) tem — no modo de teste
+  # os dois são o mesmo usuário, então a diferença de visão se simula aqui, só durante o sh de checagem
+  printf '#!/bin/sh\nwhile [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done\nshift\nib="$ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR/inbound"\nif [ -f "$BAI_FAKE/glob-blind" ]; then chmod 0311 "$ib"; "$@"; rc=$?; chmod 0755 "$ib"; exit $rc; fi\nexec "$@"\n' > "${d}/fake/setpriv"
   printf '#!/bin/sh\nfor p; do :; done\nif [ -f "$BAI_FAKE/rw-not-own" ]; then t=/; o=rw; elif grep -qxF "$p" "$BAI_FAKE/mounts" "$BAI_FAKE/mounts-ens" 2>/dev/null; then t="$p"; o=rw; else t=/; o=ro; fi\ncase "$*" in *TARGET*) echo "$t" ;; *) echo "$o,relatime" ;; esac\n' > "${d}/fake/findmnt"
   printf '#!/bin/sh\ncat "$BAI_FAKE/bootlog" 2>/dev/null\n' > "${d}/fake/journalctl"
   chmod +x "${d}/stub/sudo" "${d}/fake/"*
@@ -13699,6 +13701,12 @@ PY
     _bairc "${r}" 1 && _baihas "${r}" "FALHA audit/ LEGÍVEL pela conta do serviço"; }
   _a_readerrej() { local r; chmod 0664 "${d}/rev/revocations.json"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"
     _bairc "${r}" 1 && _baihas "${r}" "FALHA o leitor da ponte RECUSA a lista (rc 3" && [ ! -e "${DI}" ]; }
+  _a_globblind() { local r; _baiup "$1"; : > "${d}/st/glob-blind"; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"
+    _bairc "${r}" 1 && _baihas "${r}" "a conta do serviço vê 0 pasta(s) de membro em ${d}/x/inbound, o root vê 1"; }
+  _a_undodryrec() { local r; _bair "$1" install --apply >/dev/null; rm -f "${DI}"; r="$(_bair "$1" undo)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 0 && _baihas "${r}" "nada a desfazer" && [ -f "${d}/bk/last-install" ]; }
+  _a_outx() { local r; chmod 0600 "${d}/x/outbound/dev-pilot"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"; chmod 2750 "${d}/x/outbound/dev-pilot"
+    _bairc "${r}" 1 && _baihas "${r}" "NÃO atravessável pela conta do serviço (o tasks/get dá 502; cura no ato do repassador da vps-ops, SAC-611) ${d}/x/outbound/dev-pilot"; }
   _a_help() { local r rc=0; r="$(bash "$1" --help 2>&1)" || rc=$?
     BAI_WHY="rc=${rc} fim='$(tail -1 <<< "${r}")'"; [ "${rc}" = 0 ] && case "${r}" in *"3 uso inválido"*) true ;; *) false ;; esac; }
   _a_opt() { local r; r="$(_bair "$1" install --unit outra)"; BAI_WHY="${r:0:200}"; _bairc "${r}" 3; }
@@ -13823,6 +13831,12 @@ PY
     '&& die 3 "modo de teste com a trava de produção' '&& true "modo de teste com a trava de produção' _a_testlock
   _baicase "(a59) unit não carregada → rc 2 antes de qualquer escrita" \
     '[ "$(systemctl show -p LoadState --value "${UNIT}" 2>/dev/null)" = loaded ] || die 2' 'true || die 2' _a_notfound
+  _baicase "(a60) verify: inbound/ só atravessável esconde as pastas do glob da conta do serviço → rc 1, nunca o OK de zero pastas" \
+    '  echo '"'"'  done; [ "$n" = "$ne" ] || bad' '  echo '"'"'  done; true || bad' _a_globblind
+  _baicase "(a61) undo em ENSAIO com o registro órfão (drop-in tirado à mão) não apaga o registro" \
+    '[ "${APPLY}" = 1 ] && priv rm -f -- "${RECORD}" 2>/dev/null' 'priv rm -f -- "${RECORD}" 2>/dev/null' _a_undodryrec
+  _baicase "(a62) outbound/<membro> sem travessia → o ensaio reprova (o tasks/get lê a volta ali)" \
+    'for b in inbound outbound rejected done; do' 'for b in inbound rejected done; do' _a_outx
   [ -d "${d}/x" ] && chmod -R u+rwx "${d}/x" 2>/dev/null
   rm -rf "${d}"
 }
