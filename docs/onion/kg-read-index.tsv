@@ -2867,6 +2867,7 @@ ops/testing/preflight-shadow.sh	Q_FAMILIAS_BARATAS_DO_MAPA_NO_PRE_VOO	docs/evolu
 ops/testing/selection-replay.sh	E_SELETOR_POR_ARQUIVO_E_ARRANQUE_MEDIDO_2026_10_13	docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml
 ops/testing/selftest-pr-selection.sh	C_OPCAO_D_TWO_TIER_BENCH_NO_QUEUE	docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml
 ops/testing/selftest-pr-selection.sh	E_PASSO_D_EXECUTADO_2026_10_13	docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml
+ops/testing/selftest-shard-plan.sh	E_SELFTEST_LANES_PARTIDA_E_TABELA_REMEDIDA_2026_11_30	docs/evolution/research/merge-accel-2026-11/merge-accel-2026-11.kg.yaml
 ops/testing/selftest-shard-plan.sh	Q_BANCADA_FAIXAS_POR_TEMPO_MEDIDO	docs/evolution/research/guard-pre-push-2026-10/guard-pre-push-2026-10.kg.yaml
 ops/testing/selftest-summary.sh	E_O_SUMARIO_REPORTA_NAO_JULGA	docs/onion/graph/testes-evidencia-2026-09.kg.yaml
 ops/update-bridge.sh	E_DEPLOY_DO_BRIDGE_REPROVA_O_QUE_NAO_PROVOU_1016	docs/evolution/research/radar-E3-2026-10-16-r12/radar-E3-2026-10-16-r12.kg.yaml
