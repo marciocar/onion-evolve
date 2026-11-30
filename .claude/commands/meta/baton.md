@@ -157,6 +157,13 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
    registro no card. O pulso grava o que exigiu em `~/.local/state/onion/baton/last-pulse-<sessão>.tsv`, e o hook lê
    esse carimbo. O mesmo turno barra no máximo 3 vezes (teto anti-laço, dito no stderr). `ONION_BATON_STOP_GUARD=off`
    desliga, como escape declarado.
+4. **Escada de escalada (SAC-599).** Card pronto desta sessão que não cabe na vaga própria desce os degraus, decidido
+   pela CARGA primeiro: vaga de agente própria livre → `DESPACHAR`; vagas cheias e sessão par ociosa dona do card (o
+   rótulo dela casa o prefixo do título) → `ESCALATE_PEER`, com a mensagem pronta para mandar à par; nenhuma par, card
+   P1 ou P2 e as interativas abaixo do teto → `ESCALATE_NEW_SESSION`, com o comando da sessão temporária; carga ≥ 12,
+   teto de sessões ou card abaixo de P2 → `ESCALATE_WAIT`, com a causa. As duas do meio saem no topo da batida como
+   linha de ação exigida, e o hook de fim de turno cobra: a mensagem à par (SendMessage) ou o abridor da sessão, ou o
+   registro no card de por que não. Abrir agente não cumpre a escada, porque as vagas estavam cheias.
 
 - **Gatilho principal é evento:** fim de tarefa de um agente, a campainha (sinal novo), PR mergeado ou com CI vermelho,
   resposta de sessão. Chegou evento, rode o pulso.
