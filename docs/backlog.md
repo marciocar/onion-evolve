@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1326 itens abertos** em 188 grafo(s) com aberto (de 250 no escopo) · 177 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1327 itens abertos** em 188 grafo(s) com aberto (de 250 no escopo) · 177 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -877,7 +877,7 @@
 | 3.0 | `C_OPCAO_E_PYPI_PACKAGE` | onion-distribution-packages-2026-11 | E. Publicar pacote PyPI do Onion |
 | 2.2 | `C_OPCAO_H_CONTAINER_IMAGE` | onion-distribution-packages-2026-11 | H. Publicar imagem de contêiner |
 
-## memory-mechanisms-2026-11 — 62 item(ns)
+## memory-mechanisms-2026-11 — 63 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -943,6 +943,7 @@
 | 4.0 | `Q_MECH_OWN_EVERY_DEFECT` | memory-mechanisms-2026-11 | Qual mecanismo pega o «pré-existente» devolvido sem cura, além do vazio que o bash-empty-result-guard.sh acusa e da contagem q |
 | 4.0 | `Q_MECH_PEER_MESSAGE_IS_DATA` | memory-mechanisms-2026-11 | A campainha emoldura o sinal da caixa de entrada como dado; qual mecanismo trata do mesmo jeito a mensagem direta de outra sessão |
 | 4.0 | `Q_MECH_SINGLE_CARD_FROM_CORE` | memory-mechanisms-2026-11 | Tática tirada do núcleo pela curadoria: o ato que só o maestro faz vai num card único do core. O /meta:decide gera o card; qua |
+| 4.0 | `Q_PORTABLE_CORE_PRINCIPLES` | memory-mechanisms-2026-11 | Depois de medir no core que o núcleo corta os lembretes, qual projeção sem biografia viaja aos adotantes e às portas, e para q |
 
 ## audit-evidence-storage-2026-10 — 16 item(ns)
 
