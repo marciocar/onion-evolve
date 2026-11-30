@@ -2,7 +2,8 @@
 title: 'Resíduo — a carga vira fila: o pr-finalize e a série esperam e retomam sozinhos (SAC-625, PR-2 do plano aprovado)'
 date: 2026-11-30
 branch: feat/merge-accel-load-queue
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: e3b0dee3ffa63482698dbe7b507f85d08d292f49b4463a0947b36cac99ea6a9a
+reviewed_code_sha256: e49ff30448d92322bc4767807eaba49e9aac1d1645e7812f08e4bae16d46ad2b
 findings_total: 10
 findings_real: 1
 findings_fixed: 6
