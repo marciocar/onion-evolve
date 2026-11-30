@@ -13431,8 +13431,9 @@ PY
 }
 
 # Modo bridge-a2a-inbox (SAC-613, 2026-11-30): o wrapper do drop-in da caixa por membro do onion-vps-bridge
-# (onion-bridge#114). Tudo pela sandbox, com falsos de systemctl, systemd-run, nsenter, setpriv, findmnt, journalctl,
-# curl e sleep: nenhum sudo, nenhuma unit viva. Cada caso tem o mutante que o morde (ops/bridge-a2a-inbox.sh, core-only).
+# (onion-bridge#114). Tudo pela sandbox, com falsos de systemctl, systemd-run, nsenter, setpriv, findmnt e journalctl e
+# o leitor REAL da revogação: nenhum sudo, nenhuma unit viva. O restart (do ops/update-bridge.sh --restart, fora do
+# wrapper) a bancada simula chamando o systemctl falso. Cada caso tem o mutante que o morde (core-only).
 run_bridge_a2a_inbox_selftests() {
   local -; set +e
   local wr="${REPO_ROOT}/ops/bridge-a2a-inbox.sh"
@@ -13470,16 +13471,17 @@ case "$1" in
       esac
       if [ "$val" = 1 ]; then echo "$v"; else echo "$p=$v"; fi
     done ;;
-  daemon-reload) : ;;
+  daemon-reload) [ -f "$F/reload-noeffect" ] || ls "$DI"/*.conf 2>/dev/null | paste -sd' ' - > "$F/dropins" ;;
   restart)
-    [ -f "$F/restart-fail" ] && exit 1
-    [ -f "$F/same-inv" ] || echo "inv-$(date +%s%N)" > "$F/inv"
-    ls "$DI"/*.conf | paste -sd' ' - > "$F/dropins"
+    echo "inv-$(date +%s%N)" > "$F/inv"
     : > "$F/mounts"; mkdir -p "$P/4242"; printf 'PATH=/usr/bin\000HOME=/home/svc\000' > "$P/4242/environ"
     printf 'Uid:\t%s\t%s\t%s\t%s\nGid:\t%s\t%s\t%s\t%s\nGroups:\t%s\n' "$(id -u)" "$(id -u)" "$(id -u)" "$(id -u)" "$(id -g)" "$(id -g)" "$(id -g)" "$(id -g)" "$(id -G)" > "$P/4242/status"
+    echo "[onion-bridge] identidade: JWKS OK | auth: enforce" > "$F/bootlog"
     if [ -z "${BAI_RESTART_NOEFFECT:-}" ] && [ -f "$DI/50-a2a-member-inbox.conf" ]; then
       sed -n 's/^Environment=//p' "$DI/50-a2a-member-inbox.conf" | tr '\n' '\000' >> "$P/4242/environ"
       sed -n 's/^ReadWritePaths=-\{0,1\}//p' "$DI/50-a2a-member-inbox.conf" >> "$F/mounts"
+      x="$(sed -n 's/^Environment=A2A_EXCHANGE_DIR=//p' "$DI/50-a2a-member-inbox.conf")"
+      [ -f "$F/noboxline" ] || echo "[onion-bridge] a2a: caixa por membro pela pasta de troca para brain-granaai em $x" >> "$F/bootlog"
     fi
     echo 4242 > "$F/mainpid" ;;
   *) : ;;
@@ -13499,41 +13501,40 @@ EOF
   printf '#!/bin/sh\n[ -f "$BAI_FAKE/priv-fail" ] && { echo "sudo: a password is required" >&2; exit 1; }\n[ -f "$BAI_FAKE/cut-after-falha" ] && { echo "OK x"; echo "FALHA caixa SEM montagem gravável própria /x"; echo "sh: 1: Cannot fork" >&2; exit 2; }\nwhile [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "${d}/fake/nsenter"
   printf '#!/bin/sh\nwhile [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "${d}/fake/setpriv"
   printf '#!/bin/sh\nfor p; do :; done\nif [ -f "$BAI_FAKE/rw-not-own" ]; then t=/; o=rw; elif grep -qxF "$p" "$BAI_FAKE/mounts" "$BAI_FAKE/mounts-ens" 2>/dev/null; then t="$p"; o=rw; else t=/; o=ro; fi\ncase "$*" in *TARGET*) echo "$t" ;; *) echo "$o,relatime" ;; esac\n' > "${d}/fake/findmnt"
-  cat > "${d}/fake/journalctl" <<'EOF'
-#!/bin/sh
-F="$BAI_FAKE"; DI="$ONION_BRIDGE_A2A_INBOX_DROPIN_DIR"
-[ -f "$F/noauth" ] || echo "[onion-bridge] identidade: JWKS OK | auth: enforce"
-if [ ! -f "$F/noboxline" ] && [ -f "$DI/50-a2a-member-inbox.conf" ]; then
-  x="$(sed -n 's/^Environment=A2A_EXCHANGE_DIR=//p' "$DI/50-a2a-member-inbox.conf")"
-  echo "[onion-bridge] a2a: caixa por membro pela pasta de troca para brain-granaai em $x"
-fi
-EOF
-  printf '#!/bin/sh\n[ -f "$BAI_FAKE/health-bad" ] && exit 22\necho "{\\"ok\\":true}"\n' > "${d}/fake/curl"
-  printf '#!/bin/sh\nexit 0\n' > "${d}/fake/sleep"
+  printf '#!/bin/sh\ncat "$BAI_FAKE/bootlog" 2>/dev/null\n' > "${d}/fake/journalctl"
   chmod +x "${d}/stub/sudo" "${d}/fake/"*
-  # _baireset: a pasta de troca do ato da vps-ops (inbound/<membro> 2770), a lista de revogação e os drop-ins de hoje
+  # _baireset: a pasta de troca do ato do repassador (inbound/<remetente> 2770, done/ e rejected/ só com travessia, como
+  # a cura mínima da vps-ops; audit/ fechado), a lista de revogação inicializada pelo leitor real e os drop-ins de hoje
   _baireset() {
-    rm -rf "${d}/x" "${d}/rev" "${d}/dropin" "${d}/bk" "${d}/st" "${d}/proc" "${d}/lock" "${d}/inb-real"
-    mkdir -p "${d}/st" "${d}/x/inbound/dev-pilot" "${d}/x/outbound/dev-pilot" "${d}/x/done" "${d}/x/rejected" "${d}/rev" "${d}/dropin" "${d}/proc/4241"
-    chmod 0755 "${d}/x" "${d}/x/inbound"; chmod 2770 "${d}/x/inbound/dev-pilot" 2>/dev/null || chmod 0770 "${d}/x/inbound/dev-pilot"
+    [ -d "${d}/x" ] && chmod -R u+rwx "${d}/x" 2>/dev/null
+    rm -rf "${d}/x" "${d}/rev" "${d}/dropin" "${d}/bk" "${d}/st" "${d}/proc" "${d}/lock" "${d}/inb-real" "${d}/elsewhere"
+    mkdir -p "${d}/st" "${d}/x/inbound/dev-pilot" "${d}/x/outbound/dev-pilot" "${d}/x/done/dev-pilot" "${d}/x/rejected/dev-pilot" \
+      "${d}/x/audit" "${d}/rev" "${d}/dropin" "${d}/proc/4241"
+    chmod 0755 "${d}/x" "${d}/x/inbound" "${d}/x/outbound"; chmod 2770 "${d}/x/inbound/dev-pilot"
+    chmod 0710 "${d}/x/done" "${d}/x/rejected" "${d}/x/done/dev-pilot" "${d}/x/rejected/dev-pilot"; chmod 2750 "${d}/x/outbound/dev-pilot"
+    chmod 0300 "${d}/x/audit"
     chmod 0755 "${d}/rev"; python3 -I "${BAI_READER}" init --issuer onion-bench --file "${d}/rev/revocations.json" >/dev/null 2>&1
     chmod 0644 "${d}/rev/revocations.json" 2>/dev/null
     printf '[Service]\nProtectSystem=strict\n' > "${d}/dropin/20-hardening.conf"
     ls "${d}/dropin"/*.conf | paste -sd' ' - > "${d}/st/dropins"
     printf 'PATH=/usr/bin\000' > "${d}/proc/4241/environ"
     printf 'Uid:\t%s\nGid:\t%s\nGroups:\t%s\n' "$(id -u)" "$(id -g)" "$(id -G)" > "${d}/proc/4241/status"
+    echo "[onion-bridge] auth: enforce" > "${d}/st/bootlog"
     echo inv-0 > "${d}/st/inv"; echo 4241 > "${d}/st/mainpid"; : > "${d}/st/calls"; : > "${d}/st/mounts"
   }
+  _baienv() { printf '%s\n' PATH="${d}/fake:${d}/stub:${PATH}" LC_ALL=C BAI_FAKE="${d}/st" ONION_BRIDGE_A2A_INBOX_TEST=1 \
+    ONION_BRIDGE_A2A_INBOX_DROPIN_DIR="${d}/dropin" ONION_BRIDGE_A2A_INBOX_BACKUP_DIR="${d}/bk" ONION_BRIDGE_A2A_INBOX_LOCK="${d}/lock" \
+    ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR="${d}/x" ONION_BRIDGE_A2A_INBOX_REVOCATIONS_FILE="${BAI_REV:-${d}/rev/revocations.json}" \
+    ONION_BRIDGE_A2A_INBOX_PROC="${d}/proc" ONION_BRIDGE_A2A_INBOX_READER="${BAI_READER}"; }
   # _bair <wrapper> <args…> → "rc|saída", env de teste completo; BAIR_ENV extra (palavras VAR=valor)
   _bair() {
     local w="$1" rc=0 out; shift
-    out="$(cd "${d}" && env PATH="${d}/fake:${d}/stub:${PATH}" LC_ALL=C BAI_FAKE="${d}/st" \
-      ONION_BRIDGE_A2A_INBOX_TEST=1 ONION_BRIDGE_A2A_INBOX_DROPIN_DIR="${d}/dropin" ONION_BRIDGE_A2A_INBOX_BACKUP_DIR="${d}/bk" \
-      ONION_BRIDGE_A2A_INBOX_LOCK="${d}/lock" ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR="${d}/x" \
-      ONION_BRIDGE_A2A_INBOX_REVOCATIONS_FILE="${BAI_REV:-${d}/rev/revocations.json}" ONION_BRIDGE_A2A_INBOX_PROC="${d}/proc" ONION_BRIDGE_A2A_INBOX_READER="${BAI_READER}" \
-      ${BAIR_ENV:-} bash "${w}" "$@" 2>&1)" || rc=$?
+    local -a e; mapfile -t e < <(_baienv)
+    out="$(cd "${d}" && env "${e[@]}" ${BAIR_ENV:-} bash "${w}" "$@" 2>&1)" || rc=$?
     printf '%s|%s' "${rc}" "${out}"
   }
+  # _bairst: o ops/update-bridge.sh --restart que o maestro roda depois do install (aqui, o systemctl falso)
+  _bairst() { local -a e; mapfile -t e < <(_baienv); env "${e[@]}" ${BAIR_ENV:-} "${d}/fake/systemctl" restart; }
   # _baicase <nome> <ANTIGO> <NOVO> <função-de-caso> — intacto e mutante (cópia com ANTIGO→NOVO, 1ª ocorrência)
   _baicase() {
     local name="$1" old="$2" new="$3" fn="$4" rc_i=1 rc_m=1
@@ -13557,9 +13558,12 @@ PY
   local DI="${d}/dropin/50-a2a-member-inbox.conf"
   # sem a lista inicializada pelo leitor real, todo caso cairia no mesmo "o leitor RECUSA": a fixture morta se acusa aqui
   _baireset; [ -s "${d}/rev/revocations.json" ] || { record_fail "bridge-a2a-inbox: (a0) fixture" "o leitor ${BAI_READER} não inicializou a lista de bancada"; rm -rf "${d}"; return; }
+  # _baiup <w>: install --apply + o restart do maestro (o estado "no ar" de que os casos do verify partem)
+  _baiup() { _bair "$1" install --apply >/dev/null; _bairst; }
   _a_dry() { local r; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"
     _bairc "${r}" 0 && _baihas "${r}" "ENSAIO OK" && _baihas "${r}" "OK pasta do membro gravável ${d}/x/inbound/dev-pilot" \
-      && [ ! -e "${DI}" ] && [ ! -e "${d}/bk/last-install" ] && [ "$(_baicalls restart)" = 0 ] && [ "$(_baicalls daemon-reload)" = 0 ]; }
+      && _baihas "${r}" "OK caixa de leitura ${d}/x/done/dev-pilot" \
+      && [ ! -e "${DI}" ] && [ ! -e "${d}/bk/last-install" ] && [ "$(_baicalls daemon-reload)" = 0 ]; }
   _a_render() { local r; r="$(_bair "$1" show)"; BAI_WHY="${r:0:400}"
     _bairc "${r}" 0 && _baihas "${r}" "# onion-bridge-a2a-inbox: v1" \
       && _baihas "${r}" "Environment=A2A_REVOCATIONS_FILE=${d}/rev/revocations.json"$'\n' \
@@ -13570,12 +13574,13 @@ PY
     _bairc "${r}" 0 && grep -qx "User=$(id -un)" "${d}/st/sr-args" && grep -qx "ReadWritePaths=/home/svc /var/lib/onion-bridge -${d}/x/inbound" "${d}/st/sr-args" \
       && grep -qx "ReadOnlyPaths=-/home/svc/onion-bridge" "${d}/st/sr-args" && grep -qx "ProtectSystem=strict" "${d}/st/sr-args"; }
   _a_ensfail() { local r; : > "${d}/st/noeffect"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:500}"
-    _bairc "${r}" 1 && _baihas "${r}" "o ENSAIO reprovou" && _baihas "${r}" "FALHA caixa SEM montagem gravável própria" \
-      && [ ! -e "${DI}" ] && [ "$(_baicalls restart)" = 0 ]; }
+    _bairc "${r}" 1 && _baihas "${r}" "o ENSAIO reprovou" && _baihas "${r}" "FALHA caixa SEM montagem gravável própria" && [ ! -e "${DI}" ]; }
   _a_apply() { local r; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:700}"
-    _bairc "${r}" 0 && _baihas "${r}" "OK — 50-a2a-member-inbox.conf instalado e provado" && [ -f "${DI}" ] \
-      && [ "$(cat "${d}/bk/last-install" 2>/dev/null)" = none ] && grep -q daemon-reload <<< "$(grep -m1 'daemon-reload\|restart' "${d}/st/calls")" \
-      && tr '\0' '\n' < "${d}/proc/4242/environ" | grep -qx "A2A_EXCHANGE_DIR=${d}/x" && _baihas "${r}" "verify OK"; }
+    _bairc "${r}" 0 && _baihas "${r}" "OK — 50-a2a-member-inbox.conf instalado e carregado na unit" && [ -f "${DI}" ] \
+      && [ "$(cat "${d}/bk/last-install" 2>/dev/null)" = none ] && [ "$(_baicalls daemon-reload)" = 1 ] && [ "$(_baicalls restart)" = 0 ] \
+      && grep -q 50-a2a "${d}/st/dropins" && [ ! -e "${d}/x/inbound/brain-granaai" ]; }
+  _a_next() { local r; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:700}"
+    _bairc "${r}" 0 && _baihas "${r}" "bash ops/update-bridge.sh --restart" && _baihas "${r}" "bash ops/bridge-a2a-inbox.sh verify"; }
   _a_preinbox() { local r; rm -rf "${d}/x/inbound"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:300}"
     _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a caixa ${d}/x/inbound não existe" && [ ! -e "${DI}" ]; }
   _a_prelink() { local r; mv "${d}/x/inbound" "${d}/inb-real"; ln -s "${d}/inb-real" "${d}/x/inbound"
@@ -13590,79 +13595,118 @@ PY
     r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a lista de revogação" && [ ! -e "${DI}" ]; }
   _a_preread() { local r; chmod 000 "${d}/rev/revocations.json"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
     chmod 0644 "${d}/rev/revocations.json"; _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a lista de revogação ${d}/rev/revocations.json não é legível" && [ ! -e "${DI}" ]; }
-  _a_health() { local r; : > "${d}/st/health-bad"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
-    _bairc "${r}" 2 && [ ! -e "${DI}" ] && [ "$(_baicalls restart)" = 0 ]; }
-  _a_sameinv() { local r; : > "${d}/st/same-inv"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
-    _bairc "${r}" 1 && _baihas "${r}" "a invocação não mudou" && _baihas "${r}" "ROLLBACK MANUAL"; }
-  _a_noauth() { local r; : > "${d}/st/noauth"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
-    _bairc "${r}" 1 && _baihas "${r}" "sem 'auth: enforce'"; }
-  _a_nobox() { local r; : > "${d}/st/noboxline"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
-    _bairc "${r}" 1 && _baihas "${r}" "sem a linha da caixa" && _baihas "${r}" "sudo rm -f ${DI}"; }
-  _a_noop() { local r n; r="$(_bair "$1" install --apply)"; _bairc "${r}" 0 || { BAI_WHY="1ª: ${r:0:300}"; return 1; }
-    n="$(_baicalls restart)"; r="$(_bair "$1" install --apply)"; BAI_WHY="2ª: ${r:0:300}"
-    _bairc "${r}" 0 && _baihas "${r}" "NOOP" && [ "$(_baicalls restart)" = "${n}" ]; }
-  _a_noopverify() { local r n; BAIR_ENV="BAI_RESTART_NOEFFECT=1" _bair "$1" install --apply >/dev/null
-    n="$(_baicalls restart)"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:400}"
-    _bairc "${r}" 0 && _baihas "${r}" "segue para o restart" && [ "$(_baicalls restart)" -gt "${n}" ]; }
-  _a_noeffect() { local r; r="$(BAIR_ENV="BAI_RESTART_NOEFFECT=1" _bair "$1" install --apply)"; BAI_WHY="${r:0:600}"
-    _bairc "${r}" 1 && _baihas "${r}" "o verify no processo vivo reprovou" && _baihas "${r}" "ROLLBACK MANUAL" && _baihas "${r}" "NÃO tem: A2A_REVOCATIONS_FILE="; }
+  _a_premode() { local r; chmod 0770 "${d}/x/inbound/dev-pilot"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:400}"
+    _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a pasta de membro ${d}/x/inbound/dev-pilot é $(id -gn) 770, esperado $(id -gn) 2770" && [ ! -e "${DI}" ]; }
+  _a_premlink() { local r; mkdir -p "${d}/elsewhere"; ln -s "${d}/elsewhere" "${d}/x/inbound/dev-evil"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:400}"
+    _bairc "${r}" 1 && _baihas "${r}" "PRÉ-VOO: a pasta de membro ${d}/x/inbound/dev-evil é LINK"; }
+  # a ponte grava na pasta do REMETENTE (inbound/<signal.from>/): o ensaio mede a do dev, e nada nasce com o nome do receptor
+  _a_sender() { local r; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:500}"
+    _bairc "${r}" 0 && _baihas "${r}" "OK pasta do membro gravável ${d}/x/inbound/dev-pilot" && ! _baihas "${r}" "inbound/brain-granaai" \
+      && [ ! -e "${d}/x/inbound/brain-granaai" ]; }
+  _a_noop() { local r n; _baiup "$1"; n="$(ls "${d}/bk" | wc -l)"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 0 && _baihas "${r}" "NOOP — o 50-a2a-member-inbox.conf instalado é idêntico" && [ "$(ls "${d}/bk" | wc -l)" = "${n}" ]; }
+  _a_noopdisk() { local r n; _bair "$1" install --apply >/dev/null; n="$(ls "${d}/bk" | wc -l)"; r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:400}"
+    _bairc "${r}" 0 && _baihas "${r}" "NOOP no disco" && _baihas "${r}" "bash ops/update-bridge.sh --restart" && [ "$(ls "${d}/bk" | wc -l)" = "${n}" ]; }
   _a_backup() { local r b; printf '[Service]\nEnvironment=A2A_EXCHANGE_DIR=/velho\n' > "${DI}"
     r="$(_bair "$1" install --apply)"; BAI_WHY="${r:0:500}"; b="$(ls "${d}/bk"/50-a2a-member-inbox.conf.* 2>/dev/null | head -1)"
     _bairc "${r}" 0 && [ -n "${b}" ] && grep -qx 'Environment=A2A_EXCHANGE_DIR=/velho' "${b}" && [ "$(cat "${d}/bk/last-install")" = "${b}" ] \
       && _baihas "${r}" "install -m 0644 ${b} ${DI}" && _baihas "${r}" "NÃO foi gerado por este wrapper"; }
   _a_undofirst() { local r; _bair "$1" install --apply >/dev/null; r="$(_bair "$1" undo --apply)"; BAI_WHY="${r:0:500}"
     _bairc "${r}" 0 && [ ! -e "${DI}" ] && [ ! -e "${d}/bk/last-install" ] && _baihas "${r}" "OK — undo feito" \
-      && ! grep -q 50-a2a "${d}/st/dropins"; }
+      && ! grep -q 50-a2a "${d}/st/dropins" && _baihas "${r}" "bash ops/update-bridge.sh --restart" && [ "$(_baicalls restart)" = 0 ]; }
   _a_undorestore() { local r; printf '[Service]\nEnvironment=A2A_EXCHANGE_DIR=/velho\n' > "${DI}"; _bair "$1" install --apply >/dev/null
     r="$(_bair "$1" undo --apply)"; BAI_WHY="${r:0:500}"
     _bairc "${r}" 0 && grep -qx 'Environment=A2A_EXCHANGE_DIR=/velho' "${DI}" && ls "${d}/bk"/*.undo >/dev/null 2>&1; }
-  _a_undodry() { local r n; _bair "$1" install --apply >/dev/null; n="$(_baicalls restart)"; r="$(_bair "$1" undo)"; BAI_WHY="${r:0:300}"
-    _bairc "${r}" 0 && _baihas "${r}" "ENSAIO: nada foi escrito" && [ -f "${DI}" ] && [ -f "${d}/bk/last-install" ] && [ "$(_baicalls restart)" = "${n}" ]; }
+  _a_undodry() { local r n; _bair "$1" install --apply >/dev/null; n="$(_baicalls daemon-reload)"; r="$(_bair "$1" undo)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 0 && _baihas "${r}" "ENSAIO: nada foi escrito" && [ -f "${DI}" ] && [ -f "${d}/bk/last-install" ] && [ "$(_baicalls daemon-reload)" = "${n}" ]; }
   _a_undoforeign() { local r; printf '[Service]\nEnvironment=X=1\n' > "${DI}"; r="$(_bair "$1" undo --apply)"; BAI_WHY="${r:0:300}"
-    _bairc "${r}" 1 && grep -qx 'Environment=X=1' "${DI}" && [ "$(_baicalls restart)" = 0 ]; }
+    _bairc "${r}" 1 && grep -qx 'Environment=X=1' "${DI}" && [ "$(_baicalls daemon-reload)" = 0 ]; }
   _a_undonoop() { local r; r="$(_bair "$1" undo --apply)"; BAI_WHY="${r:0:300}"
-    _bairc "${r}" 0 && _baihas "${r}" "NOOP" && [ "$(_baicalls restart)" = 0 ]; }
+    _bairc "${r}" 0 && _baihas "${r}" "nada a desfazer" && [ "$(_baicalls daemon-reload)" = 0 ]; }
   _a_undobadrec() { local r; _bair "$1" install --apply >/dev/null; printf '%s\n' "${d}/bk/sumiu.conf" > "${d}/bk/last-install"
     r="$(_bair "$1" undo --apply)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "nada foi tocado" && [ -f "${DI}" ]; }
+  _a_reckeep() { local r; printf '[Service]\nEnvironment=FOREIGN=1\n' > "${DI}"; _bair "$1" install --apply >/dev/null
+    printf '# editado depois do 1º install\n' >> "${DI}"; _bair "$1" install --apply >/dev/null
+    r="$(_bair "$1" undo --apply)"; BAI_WHY="${r:0:400} | $(tr '\n' ' ' < "${DI}" 2>/dev/null)"
+    _bairc "${r}" 0 && grep -qx 'Environment=FOREIGN=1' "${DI}" && ! grep -q 'editado depois' "${DI}"; }
   _a_env() { local r rc=0; r="$(cd "${d}" && env PATH="${d}/stub:${PATH}" ONION_BRIDGE_A2A_INBOX_LOCK="${d}/x" bash "$1" show 2>&1)" || rc=$?
     BAI_WHY="rc=${rc} ${r:0:200}"; [ "${rc}" = 3 ] && case "${r}" in *"produção não se redireciona"*) true ;; *) false ;; esac; }
   _a_copy() { local r rc=0; r="$(cd "${d}" && env PATH="${d}/stub:${PATH}" bash "$1" show 2>&1)" || rc=$?
     BAI_WHY="rc=${rc} ${r:0:200}"; [ "${rc}" = 3 ] && case "${r}" in *"não é arquivo rastreado"*) true ;; *) false ;; esac; }
+  _a_copyapply() { local r rc=0; r="$(cd "${d}" && env PATH="${d}/stub:${PATH}" bash "$1" install --apply 2>&1)" || rc=$?
+    BAI_WHY="rc=${rc} ${r:0:200}"; [ "${rc}" = 1 ] && case "${r}" in *"não é arquivo rastreado"*) true ;; *) false ;; esac; }
+  # o --apply de produção só com o wrapper igual ao origin/main: um checkout de bancada com origin local (bare)
+  _a_origin() { local g="${d}/git" r rc=0
+    chmod -R u+rwx "${g}" 2>/dev/null; rm -rf "${g}"; mkdir -p "${g}"
+    git init -q --bare "${g}/o.git" && git clone -q "${g}/o.git" "${g}/wc" 2>/dev/null && mkdir -p "${g}/wc/ops" && cp "$1" "${g}/wc/ops/bridge-a2a-inbox.sh" \
+      && git -C "${g}/wc" add ops && git -C "${g}/wc" -c user.name=bench -c user.email=bench@onion.invalid -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm base \
+      && git -C "${g}/wc" push -q origin HEAD:main 2>/dev/null || { BAI_WHY="fixture git não montou"; return 1; }
+    r="$(cd "${g}" && env PATH="${d}/stub:${PATH}" bash "${g}/wc/ops/bridge-a2a-inbox.sh" install --apply 2>&1)" || rc=$?
+    # em dia com a main: passa o portão e para no sudo (o stub), nunca no "DIVERGE"
+    [ "${rc}" = 2 ] && case "${r}" in *"sudo -n não respondeu"*) true ;; *) false ;; esac || { BAI_WHY="em dia: rc=${rc} ${r:0:200}"; return 1; }
+    printf '# commit local, fora da main\n' >> "${g}/wc/ops/bridge-a2a-inbox.sh"
+    git -C "${g}/wc" -c user.name=bench -c user.email=bench@onion.invalid -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qam local
+    rc=0; r="$(cd "${g}" && env PATH="${d}/stub:${PATH}" bash "${g}/wc/ops/bridge-a2a-inbox.sh" install --apply 2>&1)" || rc=$?
+    BAI_WHY="à frente da main: rc=${rc} ${r:0:200}"; [ "${rc}" = 1 ] && case "${r}" in *"DIVERGE do origin/main"*) true ;; *) false ;; esac; }
   _a_lock() { local r; rm -f "${d}/held"
     ( flock -x 8; : > "${d}/held"; command sleep 4 ) 8>"${d}/lock" &
     local _n=0; while [ ! -f "${d}/held" ] && [ "${_n}" -lt 50 ]; do command sleep 0.1; _n=$((_n + 1)); done
     r="$(_bair "$1" install)"; BAI_WHY="${r:0:200}"; wait; _bairc "${r}" 2; }
-  _a_notloaded() { local r; _bair "$1" install --apply >/dev/null; ls "${d}/dropin"/2*.conf | paste -sd' ' - > "${d}/st/dropins"
-    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "NÃO está carregado"; }
-  _a_verify() { local r; _bair "$1" install --apply >/dev/null; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"
+  _a_verify() { local r; _baiup "$1"; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"
     _bairc "${r}" 0 && _baihas "${r}" "verify OK" || return 1
     # o modo de falha: a pasta do membro aberta a OUTROS (a ponte recusaria a entrega com 503)
     chmod o+w "${d}/x/inbound/dev-pilot"; r="$(_bair "$1" verify)"; BAI_WHY="pós-chmod: ${r:0:400}"
     _bairc "${r}" 1 && _baihas "${r}" "FALHA pasta do membro gravável por OUTROS (a ponte recusa 503) ${d}/x/inbound/dev-pilot"; }
-  _a_envmiss() { local r; _bair "$1" install --apply >/dev/null
+  _a_norestart() { local r; _bair "$1" install --apply >/dev/null; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 1 && _baihas "${r}" "NÃO tem: A2A_REVOCATIONS_FILE=" && _baihas "${r}" "ops/update-bridge.sh --restart"; }
+  _a_notloaded() { local r; _baiup "$1"; ls "${d}/dropin"/2*.conf | paste -sd' ' - > "${d}/st/dropins"
+    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "NÃO está carregado"; }
+  _a_differs() { local r; _baiup "$1"; printf '# à mão\n' >> "${DI}"; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 1 && _baihas "${r}" "DIFERE do que este wrapper renderiza"; }
+  _a_bootline() { local r; : > "${d}/st/noboxline"; _baiup "$1"; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"
+    _bairc "${r}" 1 && _baihas "${r}" "NÃO tem a linha da caixa"; }
+  _a_envmiss() { local r; _baiup "$1"
     tr '\0' '\n' < "${d}/proc/4242/environ" | grep -v '^A2A_EXCHANGE_RECEIVERS=' | tr '\n' '\0' > "${d}/st/e2"; mv "${d}/st/e2" "${d}/proc/4242/environ"
     r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "NÃO tem: A2A_EXCHANGE_RECEIVERS=brain-granaai"; }
-  _a_envunread() { local r; _bair "$1" install --apply >/dev/null; rm -f "${d}/proc/4242/environ"
+  _a_envunread() { local r; _baiup "$1"; rm -f "${d}/proc/4242/environ"
     r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 2 && _baihas "${r}" "NÃO MEDI: não li o environ"; }
-  _a_nomount() { local r; _bair "$1" install --apply >/dev/null; : > "${d}/st/rw-not-own"
-    # a caixa gravável, mas pela montagem de OUTRO caminho (não o bind próprio do drop-in): o verify não a aceita
+  _a_nomount() { local r; _baiup "$1"; : > "${d}/st/rw-not-own"
     r="$(_bair "$1" verify)"; BAI_WHY="${r:0:300}"; _bairc "${r}" 1 && _baihas "${r}" "FALHA caixa SEM montagem gravável própria (montagem: rw em /)"; }
-  _a_memberlink() { local r; mkdir -p "${d}/elsewhere"; ln -s "${d}/elsewhere" "${d}/x/inbound/dev-evil"
-    r="$(_bair "$1" install)"; BAI_WHY="${r:0:400}"; _bairc "${r}" 1 && _baihas "${r}" "FALHA pasta do membro é LINK"; }
+  _a_memberlink() { local r; _baiup "$1"; mkdir -p "${d}/elsewhere"; ln -s "${d}/elsewhere" "${d}/x/inbound/dev-evil"
+    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"; _bairc "${r}" 1 && _baihas "${r}" "FALHA pasta do membro é LINK"; }
+  _a_memberx() { local r; _baiup "$1"; chmod 2660 "${d}/x/inbound/dev-pilot"; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"; chmod 2770 "${d}/x/inbound/dev-pilot"
+    _bairc "${r}" 1 && _baihas "${r}" "FALHA pasta do membro SEM escrita ${d}/x/inbound/dev-pilot"; }
   _a_nomembers() { local r; rmdir "${d}/x/inbound/dev-pilot"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:400}"
     _bairc "${r}" 0 && _baihas "${r}" "AVISO nenhuma pasta de membro"; }
-  _a_privfail() { local r; _bair "$1" install --apply >/dev/null; : > "${d}/st/priv-fail"; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"
+  _a_privfail() { local r; _baiup "$1"; : > "${d}/st/priv-fail"; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"
     _bairc "${r}" 2 && _baihas "${r}" "NÃO MEDI: o check no namespace do MainPID" && _baihas "${r}" "sudo: a password is required"; }
-  _a_cutfalha() { local r; _bair "$1" install --apply >/dev/null; : > "${d}/st/cut-after-falha"; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"
+  _a_cutfalha() { local r; _baiup "$1"; : > "${d}/st/cut-after-falha"; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"
     _bairc "${r}" 1 && ! _baihas "${r}" "NÃO MEDI"; }
+  _a_procgrp() { local r; _baiup "$1"; printf 'Uid:\t%s\nGid:\t99999\nGroups:\t\n' "$(id -u)" > "${d}/proc/4242/status"
+    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"; _bairc "${r}" 1 && _baihas "${r}" "NÃO está no grupo $(id -gn)"; }
+  _a_procunread() { local r; _baiup "$1"; rm -f "${d}/proc/4242/status"
+    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"; _bairc "${r}" 2 && _baihas "${r}" "NÃO MEDI: não li as credenciais"; }
+  _a_donex() { local r; chmod 0600 "${d}/x/done"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"; chmod 0710 "${d}/x/done"
+    _bairc "${r}" 1 && _baihas "${r}" "FALHA caixa de leitura ${d}/x/done NÃO atravessável" && _baihas "${r}" "SAC-611" && [ ! -e "${DI}" ]; }
+  # a cura MÍNIMA da vps-ops: done/<m> só com travessia (sem r) — o ensaio tem de aprovar
+  _a_xonly() { local r; chmod 0100 "${d}/x/done/dev-pilot" "${d}/x/rejected/dev-pilot"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"
+    chmod 0710 "${d}/x/done/dev-pilot" "${d}/x/rejected/dev-pilot"; _bairc "${r}" 0 && _baihas "${r}" "OK caixa de leitura ${d}/x/rejected/dev-pilot"; }
+  _a_rejx() { local r; chmod 0600 "${d}/x/rejected/dev-pilot"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"; chmod 0710 "${d}/x/rejected/dev-pilot"
+    _bairc "${r}" 1 && _baihas "${r}" "FALHA caixa de leitura do membro NÃO atravessável pela conta do serviço (o tasks/get dá 502; cura no ato do repassador da vps-ops, SAC-611) ${d}/x/rejected/dev-pilot"; }
+  _a_auditopen() { local r; chmod 0750 "${d}/x/audit"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"
+    _bairc "${r}" 1 && _baihas "${r}" "FALHA audit/ LEGÍVEL pela conta do serviço"; }
+  _a_readerrej() { local r; chmod 0664 "${d}/rev/revocations.json"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"
+    _bairc "${r}" 1 && _baihas "${r}" "FALHA o leitor da ponte RECUSA a lista (rc 3" && [ ! -e "${DI}" ]; }
   _a_help() { local r rc=0; r="$(bash "$1" --help 2>&1)" || rc=$?
     BAI_WHY="rc=${rc} fim='$(tail -1 <<< "${r}")'"; [ "${rc}" = 0 ] && case "${r}" in *"3 uso inválido"*) true ;; *) false ;; esac; }
   _a_opt() { local r; r="$(_bair "$1" install --unit outra)"; BAI_WHY="${r:0:200}"; _bairc "${r}" 3; }
   _a_applyverify() { local r; r="$(_bair "$1" verify --apply)"; BAI_WHY="${r:0:200}"; _bairc "${r}" 3 && _baihas "${r}" "--apply só no install e no undo"; }
   _a_testprod() { local r; r="$(BAIR_ENV="ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR=/srv/onion-dev-brain" _bair "$1" show)"; BAI_WHY="${r:0:200}"
     _bairc "${r}" 3 && _baihas "${r}" "caminho de produção"; }
+  _a_testlock() { local r; r="$(BAIR_ENV="ONION_BRIDGE_A2A_INBOX_LOCK=/tmp/onion-update-bridge.lock" _bair "$1" show)"; BAI_WHY="${r:0:200}"
+    _bairc "${r}" 3 && _baihas "${r}" "trava de produção"; }
   _a_notfound() { local r; : > "${d}/st/notfound"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:200}"; _bairc "${r}" 2 && _baihas "${r}" "não está carregada"; }
-  _baicase "(a1) install sem --apply é ENSAIO: rc 0, nada instalado, sem registro de undo, nenhum restart" \
+  _baicase "(a1) install sem --apply é ENSAIO: rc 0, nada instalado, sem registro de undo, sem daemon-reload" \
     $'if [ "${APPLY}" = 0 ]; then\n  say "ENSAIO OK' $'if false; then\n  say "ENSAIO OK' _a_dry
   _baicase "(a2) o drop-in: as 4 variáveis do #114 (lista, dono, troca, UM receptor) e a caixa gravável com '-'" \
     $'printf \'A2A_EXCHANGE_RECEIVERS=%s\\n\' "${RECEIVERS}"' ':' _a_render
@@ -13670,116 +13714,115 @@ PY
     'props+=(-p "ReadWritePaths=${RW_TODAY:+${RW_TODAY} }-${INBOUND}")' 'props+=(-p "ReadWritePaths=${RW_TODAY}")' _a_props
   _baicase "(a4) ensaio em que a caixa não fica gravável → rc 1, nada instalado" \
     $'  echo \'  if [ "$o" != rw ] || [ "$m" != "$p" ]; then bad' $'  echo \'  if false; then bad' _a_ensfail
-  _baicase "(a5) --apply: registro do undo, daemon-reload antes do restart, as variáveis no environ do processo novo, verify OK" \
+  _baicase "(a5) --apply: registro do undo, drop-in instalado e carregado pelo daemon-reload, SEM restart" \
     'priv install "${own[@]}" -m 0644 "${TMPD}/${DROPIN_NAME}" "${DROPIN_DIR}/${DROPIN_NAME}" || fail_after' 'true || fail_after' _a_apply
-  _baicase "(a6) pré-voo: a caixa <troca>/inbound ausente → rc 1 nomeando-a" \
+  _baicase "(a6) --apply sem o daemon-reload → o drop-in não aparece na unit → rc 1" \
+    $'priv systemctl daemon-reload || fail_after "daemon-reload falhou"\ndp=' $'true || fail_after "daemon-reload falhou"\ndp=' _a_apply
+  _baicase "(a7) a saída do --apply manda o maestro ao ops/update-bridge.sh --restart e ao verify" \
+    $'A ponte só o lê no próximo restart."\nsay "${NEXT_STEPS}"' 'A ponte só o lê no próximo restart."' _a_next
+  _baicase "(a8) pré-voo: a caixa <troca>/inbound ausente → rc 1 nomeando-a" \
     'if ! priv test -d "${INBOUND}"; then pre+=' 'if false; then pre+=' _a_preinbox
-  _baicase "(a7) pré-voo: a caixa com SYMLINK no caminho → rc 1, nada instalado" \
+  _baicase "(a9) pré-voo: a caixa com SYMLINK no caminho → rc 1, nada instalado" \
     'elif [ "$(priv realpath -m -- "${INBOUND}")" != "${INBOUND}" ]; then pre+=' 'elif false; then pre+=' _a_prelink
-  _baicase "(a8) pré-voo: a conta do serviço fora do grupo da troca → rc 1" \
+  _baicase "(a10) pré-voo: a conta do serviço fora do grupo da troca → rc 1" \
     'case " $(id -nG "${SVC_USER}" 2>/dev/null) " in *" ${XGRP} "*) : ;;' 'case " $(id -nG "${SVC_USER}" 2>/dev/null) " in *) : ;;' _a_pregrp
-  _baicase "(a9) pré-voo: a lista de revogação com outro dono → rc 1 nomeando o uid" \
+  _baicase "(a11) pré-voo: a lista de revogação com outro dono → rc 1 nomeando o uid" \
     '[ "${_u}" = "${REVOCATIONS_OWNER_UID}" ] || pre+=' 'true || pre+=' _a_preowner
-  _baicase "(a10) pré-voo: a lista de revogação ausente → rc 1" \
+  _baicase "(a12) pré-voo: a lista de revogação ausente → rc 1" \
     'if priv test -L "${REVOCATIONS_FILE}" || ! priv test -f "${REVOCATIONS_FILE}"; then pre+=' 'if false; then pre+=' _a_premissing
-  _baicase "(a11) pré-voo: a lista de revogação é SYMLINK → rc 1 no pré-voo" \
+  _baicase "(a13) pré-voo: a lista de revogação é SYMLINK → rc 1 no pré-voo" \
     'if priv test -L "${REVOCATIONS_FILE}" ||' 'if false ||' _a_prerevlink
-  _baicase "(a12) pré-voo: a lista de revogação ilegível pela conta do serviço → rc 1" \
+  _baicase "(a14) pré-voo: a lista de revogação ilegível pela conta do serviço → rc 1" \
     'as_svc test -r "${REVOCATIONS_FILE}" || pre+=' 'true || pre+=' _a_preread
-  _baicase "(a13) /health doente antes do --apply → rc 2, nada escrito, nenhum restart" \
-    "grep -q '\"ok\":true' <<<\"\$(curl -fsS -m 5 \"\${HEALTH_LOCAL}\" 2>/dev/null)\"" 'true' _a_health
-  _baicase "(a14) restart que não troca a invocação → rc 1 com ROLLBACK (a prova seria do boot antigo)" \
-    '[ -n "${inv}" ] && [ "${inv}" != "${old_inv}" ] ||' '[ -n "${inv}" ] ||' _a_sameinv
-  _baicase "(a15) boot desta invocação sem 'auth: enforce' → rc 1" \
-    'grep -q "auth: enforce" <<<"${boot}" || fail_after' 'true || fail_after' _a_noauth
-  _baicase "(a16) boot desta invocação sem a linha da caixa (ponte sem o #114) → rc 1 com o rollback do drop-in" \
-    '    || fail_after "boot desta invocação sem a linha da caixa' '    || true "boot desta invocação sem a linha da caixa' _a_nobox
-  _baicase "(a17) 2º --apply idêntico → NOOP, sem novo restart" \
+  _baicase "(a15) pré-voo: pasta de membro fora de <grupo da troca> 2770 → rc 1 nomeando-a" \
+    '[ "${_gm}" = "${XGRP} 2770" ] || pre+=' 'true || pre+=' _a_premode
+  _baicase "(a16) pré-voo: pasta de membro que é LINK → rc 1 nomeando-a" \
+    'if priv test -L "${_md}"; then pre+=' 'if false; then pre+=' _a_premlink
+  _baicase "(a17) a caixa é a do REMETENTE: o ensaio mede inbound/<dev>, e nada nasce com o nome do receptor" \
+    'for md in "$p"/*/; do [ -d "$md" ] || continue; md="${md%/}"; n=$((n+1))' 'for md in "$p"/brain-granaai/; do [ -d "$md" ] || continue; md="${md%/}"; n=$((n+1))' _a_sender
+  _baicase "(a18) 2º --apply idêntico, processo provado → NOOP, nada escrito" \
     'if cmp -s "${TMPD}/atual.conf" "${TMPD}/${DROPIN_NAME}"; then' 'if false; then' _a_noop
-  _baicase "(a18) drop-in idêntico no disco mas NÃO provado no processo vivo → não é NOOP, reinicia" \
-    '    if [ "${local_vrc}" = 0 ]; then' '    if true; then' _a_noopverify
-  _baicase "(a19) restart que não aplica o drop-in → verify do processo vivo reprova → rc 1 com ROLLBACK" \
-    '_vrc=0; verify_live || _vrc=$?' '_vrc=0; true || _vrc=$?' _a_noeffect
+  _baicase "(a19) 2º --apply idêntico sem o restart → NOOP no disco, nada escrito, aponta o restart" \
+    '    if [ "${local_vrc}" = 0 ]; then' '    if true; then' _a_noopdisk
   _baicase "(a20) --apply sobre drop-in estranho: backup com o conteúdo velho, registro aponta o backup, rollback o reinstala" \
     'priv install -m 0600 "${DROPIN_DIR}/${DROPIN_NAME}" "${BK}" || die 2' 'true || die 2' _a_backup
-  _baicase "(a21) undo --apply depois do 1º install: remove o drop-in, apaga o registro, reinicia, fora da unit" \
+  _baicase "(a21) undo --apply depois do 1º install: remove o drop-in, apaga o registro, daemon-reload, SEM restart" \
     'priv rm -f -- "${DROPIN_DIR}/${DROPIN_NAME}" || fail_after' 'true || fail_after' _a_undofirst
   _baicase "(a22) undo --apply depois de install sobre um anterior: restaura o anterior" \
     'priv install "${own[@]}" -m 0644 "${rec}" "${DROPIN_DIR}/${DROPIN_NAME}" || fail_after' 'true || fail_after' _a_undorestore
-  _baicase "(a23) undo sem --apply é ENSAIO: rc 0, drop-in e registro intactos, nenhum restart" \
+  _baicase "(a23) undo sem --apply é ENSAIO: rc 0, drop-in e registro intactos, sem daemon-reload" \
     'if [ "${APPLY}" = 0 ]; then say "ENSAIO: nada foi escrito. Para desfazer' 'if false; then say "ENSAIO: nada foi escrito. Para desfazer' _a_undodry
   _baicase "(a24) undo de drop-in estranho sem registro → rc 1, intocado" \
     'grep -qxF "${MARKER}" "${TMPD}/atual.conf" || die 1 "o ${DROPIN_NAME} instalado NÃO foi gerado' 'true || die 1 "o ${DROPIN_NAME} instalado NÃO foi gerado' _a_undoforeign
-  _baicase "(a25) undo sem nada instalado → NOOP rc 0, nenhum restart" \
+  _baicase "(a25) undo --apply sem nada instalado → rc 0 «nada a desfazer», sem daemon-reload (idempotente)" \
     $'Serviço intocado."; exit 0\n  fi\n  say "undo vai' $'Serviço intocado."\n  fi\n  say "undo vai' _a_undonoop
   _baicase "(a26) undo com registro que aponta backup sumido → rc 1, nada tocado" \
     'priv test -f "${rec}" || die 1' 'true || die 1' _a_undobadrec
-  _baicase "(a27) ONION_BRIDGE_A2A_INBOX_* sem o modo de teste → rc 3 (produção não se redireciona)" \
-    "if compgen -e | grep -E '^ONION_BRIDGE_A2A_INBOX_' >/dev/null; then" 'if false; then' _a_env
-  _baicase "(a28) cópia do wrapper fora de um checkout, em produção → rc 3 antes de qualquer sudo" \
-    '    || die 3 "${_f} não é arquivo rastreado' '    || true "${_f} não é arquivo rastreado' _a_copy
-  _baicase "(a29) trava ocupada (update-bridge ou outro wrapper da ponte) → rc 2" 'flock -n 9 || die 2' 'true || die 2' _a_lock
-  _baicase "(a30) verify com o drop-in NÃO carregado na unit → rc 1" \
-    '  case " ${dp} " in *"/${DROPIN_NAME} "*) : ;; *) say "o ${DROPIN_NAME} NÃO está carregado' '  case " ${dp} " in *) : ;; xx) say "o ${DROPIN_NAME} NÃO está carregado' _a_notloaded
-  _baicase "(a31) verify OK; pasta do membro aberta a outros → rc 1 nomeando-a" \
-    $'  echo \'    elif [ $(( 0$(stat -c %a "$md") & 2 )) != 0 ]; then bad' $'  echo \'    elif false; then bad' _a_verify
-  _baicase "(a32) verify: o processo vivo sem uma das variáveis (restart que não aconteceu) → rc 1 nomeando-a" \
-    '[ "${#miss[@]}" = 0 ] || { say "o processo vivo' 'true || { say "o processo vivo' _a_envmiss
-  _baicase "(a33) verify: environ do MainPID ilegível → rc 2 NÃO MEDI, nunca reprovado" \
-    '[ -n "${envs}" ] || { say "NÃO MEDI: não li o environ' 'true || { say "NÃO MEDI: não li o environ' _a_envunread
-  _baicase "(a34) verify: a caixa gravável sem bind próprio no namespace vivo → rc 1" \
-    $'  echo \'  if [ "$o" != rw ] || [ "$m" != "$p" ]; then bad' $'  echo \'  if [ "$o" != rw ]; then bad' _a_nomount
-  _baicase "(a35) pasta de membro que é LINK → o ensaio reprova (a ponte daria 502)" \
-    $'  echo \'    if [ -L "$md" ]; then bad' $'  echo \'    if false; then bad' _a_memberlink
-  _baicase "(a36) sem pasta de membro ainda → AVISO, ensaio rc 0 (a entrega recusa 503 até o ato criá-la)" \
-    '[ "$n" -gt 0 ] || echo "AVISO' '[ "$n" -gt 0 ] || bad "AVISO' _a_nomembers
-  _baicase "(a37) verify em que o sudo -n do nsenter falha (sem a linha n_fail) → rc 2 NÃO MEDI" \
-    "  if ! grep -qE '^n_fail=[0-9]+\$' <<<\"\${out}\"; then" "  if false; then" _a_privfail
-  _baicase "(a38) FALHA medida e o sh morre antes do n_fail → rc 1 REPROVOU, nunca o NÃO MEDI" \
-    "    grep -q '^FALHA ' <<<\"\${out}\" && {" "    false && {" _a_cutfalha
-  _baicase "(a39) --help mostra o EXIT inteiro (até '3 uso inválido')" "'/^# USO/,/^# MODO DE TESTE/p'" "'/^# USO/,/^# EXIT/p'" _a_help
-  _baicase "(a40) opção fora da lista fechada → rc 3" '    *) die 3 "opção não aceita: $1' '    *) shift 2; continue; die 3 "opção não aceita: $1' _a_opt
-  _baicase "(a41) --apply fora do install e do undo → rc 3" \
-    '*) die 3 "--apply só no install e no undo" ;;' '*) APPLY=1; shift ;;' _a_applyverify
-  _baicase "(a42) modo de teste com a pasta de troca de produção → rc 3" \
-    'case "${_r}/" in "${PROD_EXCHANGE_DIR}/"*|' 'case "${_r}/" in "/nunca/"*|' _a_testprod
-  _baicase "(a43) unit não carregada → rc 2 antes de qualquer escrita" \
-    '[ "$(systemctl show -p LoadState --value "${UNIT}" 2>/dev/null)" = loaded ] || die 2' 'true || die 2' _a_notfound
-  _a_donex() { local r; chmod 0600 "${d}/x/done"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"; chmod 0755 "${d}/x/done"
-    _bairc "${r}" 1 && _baihas "${r}" "FALHA caixa de leitura ${d}/x/done NÃO atravessável" && [ ! -e "${DI}" ]; }
-  _a_outr() { local r; chmod 0300 "${d}/x/outbound/dev-pilot"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"; chmod 0755 "${d}/x/outbound/dev-pilot"
-    _bairc "${r}" 1 && _baihas "${r}" "FALHA caixa de leitura do membro ILEGÍVEL pela conta do serviço (o tasks/get dá 502) ${d}/x/outbound/dev-pilot"; }
-  _baicase "(a44) caixa de leitura do tasks/get (done/) que a conta do serviço não atravessa → o ensaio reprova (a ponte daria 502)" \
-    'if [ -L "$bd" ] || [ ! -d "$bd" ] || ! test -x "$bd"; then bad' 'if false; then bad' _a_donex
-  _baicase "(a45) outbound/<membro> ilegível pela conta do serviço → o ensaio reprova nomeando-o" \
-    'elif ! test -r "$t" || ! test -x "$t"; then bad' 'elif false; then bad' _a_outr
-  rm -rf "${d}"
-  _a_readerrej() { local r; chmod 0664 "${d}/rev/revocations.json"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"
-    _bairc "${r}" 1 && _baihas "${r}" "FALHA o leitor da ponte RECUSA a lista (rc 3" && [ ! -e "${DI}" ]; }
-  _a_procgrp() { local r; _bair "$1" install --apply >/dev/null; printf 'Uid:\t%s\nGid:\t99999\nGroups:\t\n' "$(id -u)" > "${d}/proc/4242/status"
-    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"; _bairc "${r}" 1 && _baihas "${r}" "NÃO está no grupo $(id -gn)"; }
-  _a_procunread() { local r; _bair "$1" install --apply >/dev/null; rm -f "${d}/proc/4242/status"
-    r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"; _bairc "${r}" 2 && _baihas "${r}" "NÃO MEDI: não li as credenciais"; }
-  _a_reckeep() { local r; printf '[Service]\nEnvironment=FOREIGN=1\n' > "${DI}"
-    BAIR_ENV="BAI_RESTART_NOEFFECT=1" _bair "$1" install --apply >/dev/null; _bair "$1" install --apply >/dev/null
-    r="$(_bair "$1" undo --apply)"; BAI_WHY="${r:0:400} | $(cat "${DI}" 2>/dev/null | tr '\n' ' ')"
-    _bairc "${r}" 0 && grep -qx 'Environment=FOREIGN=1' "${DI}"; }
-  _a_testlock() { local r; r="$(BAIR_ENV="ONION_BRIDGE_A2A_INBOX_LOCK=/tmp/onion-update-bridge.lock" _bair "$1" show)"; BAI_WHY="${r:0:200}"
-    _bairc "${r}" 3 && _baihas "${r}" "trava de produção"; }
-  _a_memberx() { local r; chmod 0660 "${d}/x/inbound/dev-pilot"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:400}"; chmod 0770 "${d}/x/inbound/dev-pilot"
-    _bairc "${r}" 1 && _baihas "${r}" "FALHA pasta do membro SEM escrita ${d}/x/inbound/dev-pilot"; }
-  _baicase "(a46) lista que o leitor real recusa (arquivo gravável pelo grupo) → o ensaio reprova (a ponte daria 503)" \
-    'if [ "$vrc" = 0 ] || [ "$vrc" = 1 ]; then ok' 'if true; then ok' _a_readerrej
-  _baicase "(a47) verify: o processo vivo fora do grupo da troca (credenciais do /proc, não do /etc/group) → rc 1" \
-    'case " ${pgroups} ${pgid} " in *" ${xgid} "*) : ;;' 'case " ${pgroups} ${pgid} " in *) : ;;' _a_procgrp
-  _baicase "(a48) verify: credenciais do MainPID ilegíveis → rc 2 NÃO MEDI" \
-    '[[ "${puid}" =~ ^[0-9]+$ ]] && [[ "${pgid}" =~ ^[0-9]+$ ]] || {' 'true || {' _a_procunread
-  _baicase "(a49) 2º install sobre o 1º sem prova mantém o registro: o undo devolve o drop-in de ANTES do 1º" \
+  _baicase "(a27) 2º install não sobrescreve o registro: o undo devolve o drop-in de ANTES do 1º" \
     'if priv test -e "${RECORD}"; then' 'if false; then' _a_reckeep
-  _baicase "(a50) modo de teste com a trava de produção → rc 3" \
-    '&& die 3 "modo de teste com a trava de produção' '&& true "modo de teste com a trava de produção' _a_testlock
-  _baicase "(a51) pasta do membro sem x (gravável e não atravessável) → o ensaio reprova" \
+  _baicase "(a28) ONION_BRIDGE_A2A_INBOX_* sem o modo de teste → rc 3 (produção não se redireciona)" \
+    "if compgen -e | grep -E '^ONION_BRIDGE_A2A_INBOX_' >/dev/null; then" 'if false; then' _a_env
+  _baicase "(a29) cópia do wrapper fora de um checkout, em produção → rc 3 antes de qualquer sudo" \
+    '    || die "${_rc}" "${_f} não é arquivo rastreado' '    || true "${_rc}" "${_f} não é arquivo rastreado' _a_copy
+  _baicase "(a30) cópia fora de um checkout com --apply → rc 1 (recusado, não uso inválido)" \
+    '_rc=3; [ "${APPLY}" = 1 ] && _rc=1' '_rc=3' _a_copyapply
+  _baicase "(a31) --apply de produção com o wrapper à frente do origin/main → rc 1 DIVERGE; em dia, passa o portão" \
+    '      || die 1 "${_f} DIVERGE do origin/main' '      || true "${_f} DIVERGE do origin/main' _a_origin
+  _baicase "(a32) trava ocupada (update-bridge ou outro wrapper da ponte) → rc 2" 'flock -n 9 || die 2' 'true || die 2' _a_lock
+  _baicase "(a33) verify OK depois do restart; pasta do membro aberta a outros → rc 1 nomeando-a" \
+    $'  echo \'    elif [ $(( 0$(stat -c %a "$md") & 2 )) != 0 ]; then bad' $'  echo \'    elif false; then bad' _a_verify
+  _baicase "(a34) verify sem o restart: o processo vivo sem as variáveis → rc 1 apontando o update-bridge --restart" \
+    '[ "${#miss[@]}" = 0 ] || { say "o processo vivo' 'true || { say "o processo vivo' _a_norestart
+  _baicase "(a35) verify com o drop-in NÃO carregado na unit → rc 1" \
+    '  case " ${dp} " in *"/${DROPIN_NAME} "*) : ;; *) say "o ${DROPIN_NAME} NÃO está carregado' '  case " ${dp} " in *) : ;; xx) say "o ${DROPIN_NAME} NÃO está carregado' _a_notloaded
+  _baicase "(a36) verify com o drop-in instalado diferente do renderizado → rc 1" \
+    '[ "${inst}" = "$(cat "${TMPD}/${DROPIN_NAME}")" ] || {' 'true || {' _a_differs
+  _baicase "(a37) verify sem a linha da caixa no boot desta invocação (ponte sem o #114) → rc 1" \
+    $'  grep -qF "${BOOT_LINE} ${RECEIVERS} em ${EXCHANGE_DIR}" <<<"${boot}" \\\n    || { say' $'  true \\\n    || { say' _a_bootline
+  _baicase "(a38) verify: o processo vivo sem uma das variáveis → rc 1 nomeando-a" \
+    'grep -qxF -- "${l}" <<<"${envs}" || miss+=' 'true || miss+=' _a_envmiss
+  _baicase "(a39) verify: environ do MainPID ilegível → rc 2 NÃO MEDI, nunca reprovado" \
+    '[ -n "${envs}" ] || { say "NÃO MEDI: não li o environ' 'true || { say "NÃO MEDI: não li o environ' _a_envunread
+  _baicase "(a40) verify: a caixa gravável sem bind próprio no namespace vivo → rc 1" \
+    $'  echo \'  if [ "$o" != rw ] || [ "$m" != "$p" ]; then bad' $'  echo \'  if [ "$o" != rw ]; then bad' _a_nomount
+  _baicase "(a41) verify: pasta de membro que é LINK → rc 1 (a ponte daria 502)" \
+    $'  echo \'    if [ -L "$md" ]; then bad' $'  echo \'    if false; then bad' _a_memberlink
+  _baicase "(a42) verify: pasta do membro sem x (gravável e não atravessável) → rc 1" \
     'elif test -w "$md" && test -x "$md"; then ok' 'elif test -w "$md"; then ok' _a_memberx
+  _baicase "(a43) sem pasta de membro ainda → AVISO, ensaio rc 0 (a entrega recusa 503 até o repassador criá-la)" \
+    '[ "$n" -gt 0 ] || echo "AVISO' '[ "$n" -gt 0 ] || bad "AVISO' _a_nomembers
+  _baicase "(a44) verify em que o sudo -n do nsenter falha (sem a linha n_fail) → rc 2 NÃO MEDI" \
+    "  if ! grep -qE '^n_fail=[0-9]+\$' <<<\"\${out}\"; then" "  if false; then" _a_privfail
+  _baicase "(a45) FALHA medida e o sh morre antes do n_fail → rc 1 REPROVOU, nunca o NÃO MEDI" \
+    "    grep -q '^FALHA ' <<<\"\${out}\" && {" "    false && {" _a_cutfalha
+  _baicase "(a46) verify: o processo vivo fora do grupo da troca (credenciais do /proc, não do /etc/group) → rc 1" \
+    'case " ${pgroups} ${pgid} " in *" ${xgid} "*) : ;;' 'case " ${pgroups} ${pgid} " in *) : ;;' _a_procgrp
+  _baicase "(a47) verify: credenciais do MainPID ilegíveis → rc 2 NÃO MEDI" \
+    '[[ "${puid}" =~ ^[0-9]+$ ]] && [[ "${pgid}" =~ ^[0-9]+$ ]] || {' 'true || {' _a_procunread
+  _baicase "(a48) caixa de leitura do tasks/get (done/) que a conta do serviço não atravessa → o ensaio reprova apontando o SAC-611" \
+    'if [ -L "$bd" ] || [ ! -d "$bd" ] || ! test -x "$bd"; then bad' 'if false; then bad' _a_donex
+  _baicase "(a49) a cura mínima da vps-ops (done/<m> e rejected/<m> só com x, sem r) → o ensaio APROVA (exigir r a reprovaria)" \
+    'elif ! test -x "$t"; then bad' 'elif ! test -r "$t" || ! test -x "$t"; then bad' _a_xonly
+  _baicase "(a50) rejected/<membro> sem travessia → o ensaio reprova nomeando-o" \
+    'elif ! test -x "$t"; then bad' 'elif false; then bad' _a_rejx
+  _baicase "(a51) audit/ legível pela conta do serviço → o ensaio reprova" \
+    'if [ -e "$x/audit" ] && test -r "$x/audit"; then bad' 'if false; then bad' _a_auditopen
+  _baicase "(a52) audit/ fechado (o da cura) → o ensaio aprova; acusar a mera existência do audit/ o reprovaria" \
+    'if [ -e "$x/audit" ] && test -r "$x/audit"; then bad' 'if [ -e "$x/audit" ]; then bad' _a_dry
+  _baicase "(a53) lista que o leitor real recusa (arquivo gravável pelo grupo) → o ensaio reprova (a ponte daria 503)" \
+    'if [ "$vrc" = 0 ] || [ "$vrc" = 1 ]; then ok' 'if true; then ok' _a_readerrej
+  _baicase "(a54) --help mostra o EXIT inteiro (até '3 uso inválido')" "'/^# USO/,/^# MODO DE TESTE/p'" "'/^# USO/,/^# EXIT/p'" _a_help
+  _baicase "(a55) opção fora da lista fechada → rc 3" '    *) die 3 "opção não aceita: $1' '    *) shift 2; continue; die 3 "opção não aceita: $1' _a_opt
+  _baicase "(a56) --apply fora do install e do undo → rc 3" \
+    '*) die 3 "--apply só no install e no undo" ;;' '*) APPLY=1; shift ;;' _a_applyverify
+  _baicase "(a57) modo de teste com a pasta de troca de produção → rc 3" \
+    'case "${_r}/" in "${PROD_EXCHANGE_DIR}/"*|' 'case "${_r}/" in "/nunca/"*|' _a_testprod
+  _baicase "(a58) modo de teste com a trava de produção → rc 3" \
+    '&& die 3 "modo de teste com a trava de produção' '&& true "modo de teste com a trava de produção' _a_testlock
+  _baicase "(a59) unit não carregada → rc 2 antes de qualquer escrita" \
+    '[ "$(systemctl show -p LoadState --value "${UNIT}" 2>/dev/null)" = loaded ] || die 2' 'true || die 2' _a_notfound
+  [ -d "${d}/x" ] && chmod -R u+rwx "${d}/x" 2>/dev/null
+  rm -rf "${d}"
 }
 
 # ---------------------------------------------------------------------------
