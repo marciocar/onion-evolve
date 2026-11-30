@@ -1300,7 +1300,9 @@ _selftest_affected_families() {
 # dos dois lados do diff; linha fora de família não compra tudo aqui) e o NÚCLEO LOCAL fixo abaixo.
 # NÚCLEO LOCAL, e por quê cada um: a infra da bancada quebra primeiro a própria maquinaria de seleção e
 # de faixas — e se ELA quebra, a completa do CI deixa de ser confiável:
-#   · selftest_lanes      — --list/--map/--jobs/fila/trailers/relatório (as faixas em si);
+#   · selftest_lanes      — --list/--map/--affected/failsafe/âncoras/trap de abort (a bancada real);
+#   · selftest_lanes_hermetic — a 2ª metade dela (a cópia hermética: --jobs, fila, trailers, shard, relatório e
+#                           sonda de disco), separada em 2026-11-30 porque a família inteira era o piso do CI (SAC-625);
 #   · selftest_selection  — o seletor por caso (bloco, empacotado, núcleo);
 #   · selftest_selection_failsafe — a 2ª metade dela (failsafe do hook sem família e checkpoint), separada
 #                           em 2026-11-12 para caber numa faixa do CI;
@@ -1308,7 +1310,7 @@ _selftest_affected_families() {
 #   · machine_slots       — o semáforo da máquina e esta faixa local;
 #   · shell_pipefail_robustness — catraca estática barata (1 s) do antipadrão que só o CI de 2 cores expõe.
 # Mais as famílias `*` do mapa (rodam em todo commit). `--full`/ONION_SELFTEST_FULL=1 anula esta faixa.
-SELFTEST_LOCAL_CORE="selftest_lanes,selftest_selection,selftest_selection_failsafe,two_tier_bench,machine_slots,shell_pipefail_robustness"
+SELFTEST_LOCAL_CORE="selftest_lanes,selftest_lanes_hermetic,selftest_selection,selftest_selection_failsafe,two_tier_bench,machine_slots,shell_pipefail_robustness"
 # núcleo da bancada no nível PR quando um BLOCO de família muda (o local + o seletor por arquivo e o arranque)
 SELFTEST_BENCH_CORE="${SELFTEST_LOCAL_CORE},selector_per_file,shared_startup"
 # Donos (famílias) das linhas mudadas da bancada, dos dois lados do diff. $1 = staged|worktree|range.
@@ -39004,6 +39006,22 @@ PYABORT
   if [ -z "${_bad_g2}" ]; then
     record_pass "selftest-lanes: (g2) manifesto de vertical (inclusive um que ninguém cita) ⇒ plugin_bundle pelo prefixo, sem failsafe 'tudo'"
   else record_fail "selftest-lanes: (g2) manifesto caiu no failsafe ou perdeu a família que o cobre" "${_bad_g2}"; fi
+  # (h)–(t4) moram na família selftest_lanes_hermetic, logo abaixo (SAC-625): a cópia hermética de .claude/ e
+  # docs/ e as suas ~15 bancadas aninhadas eram metade do custo desta família, que era o piso do seletivo do CI.
+}
+_family run_selftest_lanes_selftests
+
+# ── selftest_lanes_hermetic — os casos (h)–(t4) da selftest_lanes, na cópia hermética (SAC-625) ──────────────
+# POR QUE A FAMÍLIA FOI PARTIDA (medido em 2026-11-30): a selftest_lanes era o piso da bancada no CI — 834 s de
+# mediana na tabela e 1181 s numa faixa com contenda, sozinha maior que o resto da faixa. Metade (0)–(g2) roda a
+# bancada REAL; metade (h)–(t4) roda uma CÓPIA hermética com famílias sintéticas. As duas metades não dividem
+# estado (nenhuma variável da 1ª é lida na 2ª), então viram duas famílias que o plano põe em faixas distintas.
+# COBERTURA IDÊNTICA: os mesmos casos, na mesma ordem, com os mesmos nomes «selftest-lanes: (x)»; a prova (união
+# dos ✓ das duas = os ✓ da família inteira de antes) está no resíduo docs/evolution/review/feat-merge-accel-shards.md.
+run_selftest_lanes_hermetic_selftests() {
+  local sut="${REPO_ROOT}/.claude/validation/lint-selftest.sh"
+  if [ ! -f "${sut}" ]; then record_fail "selftest-lanes" "bancada ausente: ${sut}"; return; fi
+  local out rc n
   # (h)(i)(j) cópia hermética com famílias sintéticas (REPO_ROOT da cópia = sandbox)
   # o top-level da bancada copia .claude/docs/CLAUDE.md p/ o sandbox e lê inventory.sh --env (grep vazio sob
   # pipefail aborta): a cópia leva .claude/ e docs/ inteiros (33 MB) — REPO_ROOT da cópia = este sandbox
@@ -39236,7 +39254,7 @@ PYDWF
 
 
 }
-_family run_selftest_lanes_selftests
+_family run_selftest_lanes_hermetic_selftests
 
 # Modo selftest-selection — SELEÇÃO POR CASO do pre-commit (SAC-72, 2026-10-11). Cada regra nova tem caso:
 # (a) núcleo justificado: commit só de doc roda só o núcleo, e o núcleo diz POR QUÊ; (b) empacotado: skill
@@ -55821,7 +55839,7 @@ print(("OK " if ok else "FALHA ") + "%d famílias do --list, %d sem tempo%s" % (
   # (n) AS PESADAS EM FAIXAS SEPARADAS, SEM FATIA DA FIXTURES (2026-11-12, tarde). A faixa 1 do plano de 6 juntava
   #     selftest_selection, kg_backlog, selftest_lanes e outbox_channel com uma fatia da `fixtures` e estourou o
   #     passo em 3 de 4 pushes à main. No plano que o workflow roda, com a tabela versionada, cada família com
-  #     custo ≥ metade da mais cara cai numa faixa diferente, essa faixa não leva `fixtures`, e as fatias da
+  #     custo ≥ o corte do plano (0,6 da mais cara desde 2026-11-30; era a metade) cai numa faixa diferente, essa faixa não leva `fixtures`, e as fatias da
   #     `fixtures` cobrem 0..k-1 nas outras (k = N − pesadas).
   #     MUTANTES: `sep = bool(heavy) and n > len(heavy)` → `sep = False` reprova este caso (e o (h)); a fatia
   #     `fx_lanes.index(i)/len(fx_lanes)` → `i/n` também (o (a) não vê, porque planeja com N=4, sem separação).
@@ -55833,7 +55851,10 @@ t = {}
 for l in open(os.environ["TAB"], encoding="utf-8"):
     p = l.rstrip("\n").split("\t")
     if len(p) == 2 and not p[0].startswith("#") and p[0] != "fixtures": t[p[0]] = float(p[1])
-top = max(t.values()); heavy = [f for f, v in t.items() if v >= 0.5 * top]
+# o corte de pesada é o DEFAULT do próprio plano (0,6 desde 2026-11-30, SAC-625), lido do script: um número fixo aqui
+# divergiria do plano em silêncio na próxima recalibração
+hf = float(re.search(r"ONION_SHARD_HEAVY_FRACTION:-([0-9.]+)", open(os.environ["SUT"], encoding="utf-8").read()).group(1))
+top = max(t.values()); heavy = [f for f, v in t.items() if v >= hf * top]
 e = dict(os.environ, ONION_SHARD_TIMES=os.environ["TAB"]); e.pop("ONION_SHARD_FAMILIES", None); e.pop("ONION_SHARD_WORKERS", None); e.pop("ONION_SHARD_HEAVY_FRACTION", None)
 sh = json.loads(subprocess.run(["bash", os.environ["SUT"], str(n)], capture_output=True, text=True, env=e).stdout)
 where = {f: s["n"] for s in sh for f in s["familias"].split(",")}
@@ -56443,7 +56464,7 @@ PYMS
     out="$(bash "${sut}" --affected "${_p}" --local --dry-run 2>&1 || true)"
     local _l; _l="$(grep -m1 '^dry-run: famílias=' <<< "${out}" || true)"
     if grep -q 'famílias=<todas>' <<< "${_l}" || ! grep -q 'a completa é do CI' <<< "${out}" \
-       || ! grep -q 'machine_slots' <<< "${_l}" || ! grep -q 'selftest_lanes' <<< "${_l}" || ! grep -q 'two_tier_bench' <<< "${_l}"; then _bad_e="${_bad_e} ${_p}"; fi
+       || ! grep -q 'machine_slots' <<< "${_l}" || ! grep -qE '(^|[=,])selftest_lanes(,|$)' <<< "${_l}" || ! grep -qE '(^|[=,])selftest_lanes_hermetic(,|$)' <<< "${_l}" || ! grep -q 'two_tier_bench' <<< "${_l}"; then _bad_e="${_bad_e} ${_p}"; fi
   done
   # polaridade (o nível PR e quem chama sem --local não mudam): sem --local, a infra segue comprando tudo
   out="$(bash "${sut}" --affected .github/workflows/onion-selftest.yml --dry-run 2>&1 || true)"
@@ -56484,9 +56505,12 @@ PYMS
     && git -C "${s}" switch -q -c feat/x
   # SEM ONION_FINALIZE_CHECKPOINT: desde 2026-10-15 (SAC-141) o pré-voo roda sempre — a variável era lembrada
   # em 21% dos fechamentos. A 3ª rodada, com a mesma árvore, tem de pular pelo cache e dizer.
-  ( cd "${s}" && GH_CONFIG_DIR="${s}/nogh" bash "${pf}" > "${s}/o1" 2>&1 ) || true
-  ( cd "${s}" && ONION_SELFTEST_FULL=1 GH_CONFIG_DIR="${s}/nogh" bash "${pf}" > "${s}/o2" 2>&1 ) || true
-  ( cd "${s}" && GH_CONFIG_DIR="${s}/nogh" bash "${pf}" > "${s}/o3" 2>&1 ) || true
+  # `env -u ONION_IN_PREFLIGHT` (SAC-625, 2026-11-30): rodando DENTRO do pré-voo de um pr-finalize de verdade, a
+  # marca de aninhamento vazava para o sandbox, o pré-voo do sandbox se pulava e (g)/(g2) reprovavam sem defeito
+  # no SUT — medido quando a selftest_lanes partida pôs machine_slots no pré-voo. O sandbox é um pr-finalize de fora.
+  ( cd "${s}" && env -u ONION_IN_PREFLIGHT GH_CONFIG_DIR="${s}/nogh" bash "${pf}" > "${s}/o1" 2>&1 ) || true
+  ( cd "${s}" && env -u ONION_IN_PREFLIGHT ONION_SELFTEST_FULL=1 GH_CONFIG_DIR="${s}/nogh" bash "${pf}" > "${s}/o2" 2>&1 ) || true
+  ( cd "${s}" && env -u ONION_IN_PREFLIGHT GH_CONFIG_DIR="${s}/nogh" bash "${pf}" > "${s}/o3" 2>&1 ) || true
   # sob `set -e`: sem args.log (o pré-voo nem rodou) o sed sai 2 e a atribuição abortaria a suíte — o `|| true`
   # deixa o caso REPROVAR em vez de matar a bancada (achado do mutante "checkpoint de volta", 2026-10-15)
   local a1 a2 a3; a1="$(sed -n 1p "${s}/args.log" 2>/dev/null)" || true; a2="$(sed -n 2p "${s}/args.log" 2>/dev/null)" || true
@@ -57262,7 +57286,7 @@ run_selector_per_file_selftests() {
   else record_fail "selector-per-file: (d) desconhecido" "sel=${s:0:160}"; fi
   # (e) INFRA → no pre-commit (--local) núcleo local + quem cita; sem --local segue a completa (nível PR)
   local sl sa; sl="$(_spf_sel --affected .github/workflows/onion-validate.yml --local)"; sa="$(_spf_sel --affected .github/workflows/onion-validate.yml)"
-  if [ "${sa}" = "ALL" ] && [ "${sl}" != "ALL" ] && [[ "${sl}" == *",selftest_lanes,"* ]] && [[ "${sl}" == *",machine_slots,"* ]]; then
+  if [ "${sa}" = "ALL" ] && [ "${sl}" != "ALL" ] && [[ "${sl}" == *",selftest_lanes,"* ]] && [[ "${sl}" == *",selftest_lanes_hermetic,"* ]] && [[ "${sl}" == *",machine_slots,"* ]]; then
     record_pass "selector-per-file: (e) infra ⇒ completa sem --local; faixa local (núcleo local) com --local"
   else record_fail "selector-per-file: (e) infra" "local=${sl:0:120} | sem-local=${sa:0:40}"; fi
   # (f) o MAPA declara a forma: diretório de docs/ só nomeado sai `weak-named`, e o resíduo não herda o ancestral
@@ -57329,7 +57353,7 @@ open(p, "w", encoding="utf-8").write("\n".join(L))' "${tmp}" "$1" || { rm -f "${
   if c="$(_spf_commit fam)"; then
     out="$(LC_ALL=C bash "${pol}" --range "HEAD...${c}" 2>/dev/null || true)"
     _f="$(sed -n 's/^familias=//p' <<< "${out}")"; _n="$(tr ',' '\n' <<< "${_f}" | grep -c . || true)"
-    if grep -qx 'nivel=seletivo' <<< "${out}" && [[ ",${_f}," == *",a2a_accept,"* ]] && [[ ",${_f}," == *",selftest_lanes,"* ]] \
+    if grep -qx 'nivel=seletivo' <<< "${out}" && [[ ",${_f}," == *",a2a_accept,"* ]] && [[ ",${_f}," == *",selftest_lanes,"* ]] && [[ ",${_f}," == *",selftest_lanes_hermetic,"* ]] \
        && [[ ",${_f}," == *",machine_slots,"* ]] && [[ ",${_f}," == *",shared_startup,"* ]] && [ "${_n}" -lt "${total:-0}" ]; then
       record_pass "selector-per-file: (i) nível PR, bloco de a2a_accept mudado ⇒ seletivo: ela + núcleo da bancada (${_n} de ${total})"
     else record_fail "selector-per-file: (i) bloco no nível PR" "$(head -c 260 <<< "${out}")"; fi
