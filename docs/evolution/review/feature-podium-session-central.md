@@ -2,7 +2,7 @@
 branch: feature/podium-session-central
 pr: 1804
 date: 2026-11-30
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 3e2a1d16c0ae15992969b04f0b45279d0e926010a3dfec865bcd6ef2d99f0662
 findings_total: 39
 findings_real: 35
 tokens: 438559
