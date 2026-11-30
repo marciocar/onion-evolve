@@ -235,6 +235,8 @@ fecho	script	ops/load-lease.sh	-
 fecho	script	ops/materialize-door.sh	-
 fecho	script	ops/merge-drivers/selftest-families.py	-
 fecho	script	ops/pr-finalize.sh	-
+fecho	script	ops/pr-ready.sh	-
+fecho	script	.claude/validation/kb-index-check.sh	-
 fecho	script	ops/merge-serial.sh	-
 fecho	script	ops/testing/preflight-families.sh	-
 fecho	script	ops/testing/preflight-run.sh	-

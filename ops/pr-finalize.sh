@@ -291,6 +291,17 @@ _regen() {  # regenera TODA projeção gerada com catraca no lint e stageia só 
     local map; map="$(mktemp)"
     bash .claude/validation/graph.sh --map > "${map}" 2>/dev/null && [ -s "${map}" ] && mv "${map}" docs/onion/federation-map.md || rm -f "${map}"
   fi
+  # as CONTAGENS do índice da KB (REGRA 110), derivadas do disco (SAC-625): dois PRs que acrescentam uma KB cada
+  # fazem o mesmo 61→62, e o rebase sai limpo e velho (medido no #1795). Só os números; as entradas são humanas.
+  # Só stageia se o índice estava LIMPO na árvore antes: edição à mão não stageada não entra de carona.
+  local kbi=docs/knowledge-base/index.md
+  # E só no PR que TOCA a KB (achado da passada adversarial): sem isso, os números velhos vindos da main entravam de
+  # carona num PR que nem mexe em docs/knowledge-base/.
+  local kbt; kbt="$(git diff --name-only origin/main...HEAD -- docs/knowledge-base/ 2>/dev/null; git diff --cached --name-only -- docs/knowledge-base/ 2>/dev/null)"
+  if [ -n "${kbt}" ] && [ -f .claude/validation/kb-index-check.sh ] && [ -f "${kbi}" ] && git diff --quiet -- "${kbi}"; then
+    bash .claude/validation/kb-index-check.sh . --write-counts >/dev/null || die "kb-index-check.sh --write-counts falhou"
+    git diff --quiet -- "${kbi}" || git add -- "${kbi}" || return 1
+  fi
   # lista EXPLÍCITA: docs/onion/metrics/*.jsonl churna sozinho e não pertence a PR nenhum
   local f; for f in ${GENERATED}; do
     if [ -f "${f}" ]; then git add -- "${f}" || return 1; fi

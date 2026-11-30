@@ -21,7 +21,11 @@
 # Severidade: HARD no core; SOFT no derivado (adotante/porta), onde a KB vendorizada pode ganhar KB local e o
 #   índice é do core — avisa, não trava o lint de quem não o escreve.
 #
-# Uso: kb-index-check.sh [REPO_DIR] [--format tsv|text] [--derived]
+# Uso: kb-index-check.sh [REPO_DIR] [--format tsv|text] [--derived] [--write-counts]
+#   --write-counts (SAC-625, 2026-11-30): regrava SÓ os NÚMEROS a partir do disco — `## … (N)` de seção de pasta
+#     única, `**N documentos de conteúdo**`, `**N** em \`pasta/\`` e o `# N` da árvore — e sai 0 (imprime o que
+#     mudou). As ENTRADAS seguem humanas. É o que o pr-finalize roda depois do rebase: dois PRs que acrescentam
+#     uma KB cada fazem o mesmo 61→62 e o merge textual sai LIMPO e velho (o #1795 trouxe 61 contra 62 em disco).
 #   tsv: severidade · código · caminho · mensagem (uma linha por achado; nada = em dia)
 # Exit: 0 mediu (os achados estão na saída) · 2 erro de uso/ambiente.
 # TETO: não julga o TEXTO de cada entrada (descrição desatualizada, título errado) nem link morto (é da REGRA dos
@@ -30,12 +34,13 @@
 # =============================================================================
 set -uo pipefail
 export LC_ALL=C
-REPO="."; FMT="text"; DERIVED=0
+REPO="."; FMT="text"; DERIVED=0; WRITE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --format) FMT="${2:-text}"; shift ;;
     --format=*) FMT="${1#--format=}" ;;
     --derived) DERIVED=1 ;;
+    --write-counts) WRITE=1 ;;
     -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
     --*) echo "kb-index-check: opção desconhecida: $1" >&2; exit 2 ;;
     *) REPO="$1" ;;
@@ -44,9 +49,9 @@ while [ $# -gt 0 ]; do
 done
 command -v python3 >/dev/null 2>&1 || { echo "kb-index-check: python3 ausente" >&2; exit 2; }
 [ -f "${REPO}/docs/knowledge-base/index.md" ] || exit 0
-python3 -I - "${REPO}" "${FMT}" "${DERIVED}" <<'PY'
+python3 -I - "${REPO}" "${FMT}" "${DERIVED}" "${WRITE}" <<'PY'
 import os, re, sys
-repo, fmt, derived = sys.argv[1], sys.argv[2], sys.argv[3] == '1'
+repo, fmt, derived, write = sys.argv[1], sys.argv[2], sys.argv[3] == '1', sys.argv[4] == '1'
 kb = os.path.join(repo, 'docs', 'knowledge-base')
 idx_rel = 'docs/knowledge-base/index.md'
 text = open(os.path.join(kb, 'index.md'), encoding='utf-8').read()
@@ -156,6 +161,46 @@ for mm in re.finditer(r'^[├└]── ([a-z0-9-]+)/\s+#\s*(\d+)\b', raw, re.M)
     if d in disk and int(mm.group(2)) != len(disk[d][0]):
         add(SEV, 'ARVORE', 'a árvore da estrutura diz %s em %s/, e o disco tem %d' % (mm.group(2), d, len(disk[d][0])))
 
+if write:
+    # só a seção que é a ÚNICA da sua pasta E cujo título é único no índice (achado da passada adversarial: o mapa
+    # por título trocava o número de uma seção homônima de outra pasta); fora de bloco cercado e de comentário HTML
+    titles = [m.group(1).strip() for m in heads]
+    one = {g['titles'][0]: (d, g) for d, g in groups.items() if len(g['titles']) == 1 and titles.count(g['titles'][0]) == 1}
+    out_lines, fence, comment = [], False, False
+    for ln in raw.split('\n'):
+        st = ln.strip()
+        if not comment and st.startswith('```'):
+            fence = not fence; out_lines.append(ln); continue
+        if not fence and '<!--' in ln and '-->' not in ln.split('<!--', 1)[1]:
+            comment = True
+        if fence or comment:
+            if comment and '-->' in ln: comment = False
+            out_lines.append(ln); continue
+        m = HEAD.match(ln)
+        if m and m.group(1).strip() in one:
+            d, g = one[m.group(1).strip()]
+            if d in disk:
+                files, readmes = disk[d]
+                a, b = m.span(2); ln = ln[:a] + str(len(files)) + ln[b:]
+                m2 = HEAD.match(ln)
+                if m2 and m2.group(3) is not None:   # (N + M README): o M também é do disco
+                    a, b = m2.span(3); ln = ln[:a] + str(readmes) + ln[b:]
+        ln = re.sub(r'\*\*(\d+) documentos de conteúdo\*\*', lambda mm: '**%d documentos de conteúdo**' % total, ln)
+        ln = re.sub(r'\*\*(\d+)\*\* em `([a-z0-9-]+)/`', lambda mm: ('**%d** em `%s/`' % (len(disk[mm.group(2)][0]), mm.group(2))) if mm.group(2) in disk else mm.group(0), ln)
+        out_lines.append(ln)
+    new = '\n'.join(out_lines)
+    # a árvore da estrutura vive DENTRO de um bloco cercado, de propósito: ela é tratada à parte, só pelo desenho dela
+    def fix_tree(m):
+        d = m.group(1)
+        if d not in disk: return m.group(0)
+        a, b = m.span(2); a -= m.start(); b -= m.start()
+        return m.group(0)[:a] + str(len(disk[d][0])) + m.group(0)[b:]
+    new = re.sub(r'^[├└]── ([a-z0-9-]+)/\s+#\s*(\d+)\b', fix_tree, new, flags=re.M)
+    if new != raw:
+        dst = os.path.join(kb, 'index.md'); tmp = dst + '.tmp-write-counts'
+        open(tmp, 'w', encoding='utf-8').write(new); os.replace(tmp, dst)
+        print('kb-index: contagens regravadas a partir do disco em %s' % idx_rel)
+    sys.exit(0)
 for sev, code, path, msg in out:
     if fmt == 'tsv':
         print('%s\t%s\t%s\t%s' % (sev, code, path, msg))

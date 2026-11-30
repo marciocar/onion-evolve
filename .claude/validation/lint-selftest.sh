@@ -29475,8 +29475,10 @@ STUB0
   else record_fail "pr-merge-verified: (nc2) repo sem CI não mergeou pelo modo declarado" "rc=${_mv_rc} corpo=[$(cat "${d}/comment")] out=${_mv_out}"; fi
   # (nc3) estado 2 com o gate local VERMELHO ⇒ recusa, nada mergeado
   _mnc "${sut}" "${nc}" GH_WF_COUNT=0 FAKE_LINT_RC=1
-  if [ "${_mv_rc}" -ne 0 ] && grep -q "lint local rc=1" <<< "${_mv_out}" && ! grep -q "MERGED — provado" <<< "${_mv_out}"; then
-    record_pass "pr-merge-verified: (nc3) repo sem CI com o gate local vermelho ⇒ recusa"
+  local _glog; _glog="$(sed -n 's/.*Log inteiro do gate local: \([^ ]*\).*/\1/p' <<< "${_mv_out}" | head -1)"
+  if [ "${_mv_rc}" -ne 0 ] && grep -q "lint local rc=1" <<< "${_mv_out}" && ! grep -q "MERGED — provado" <<< "${_mv_out}" \
+     && [ -n "${_glog}" ] && [ -s "${_glog}" ] && grep -q '══ lint-artifacts.sh rc=1 ══' "${_glog}"; then
+    record_pass "pr-merge-verified: (nc3) repo sem CI com o gate local vermelho ⇒ recusa, citando o arquivo com o log INTEIRO do gate (SAC-625)"
   else record_fail "pr-merge-verified: (nc3) gate vermelho passou" "rc=${_mv_rc} out=${_mv_out}"; fi
   # (nc4) estado 3 — o repo TEM workflow e zero check-runs no head ⇒ espera (janela pós-push), sem gate, sem merge
   _mnc "${sut}" "${nc}" GH_WF_COUNT=3
@@ -49270,6 +49272,60 @@ run_hook_regen_table_selftests() {
   else record_fail "hook-regen: (r56) o recarimbo lava resíduo" "$(tail -1 "${_rw}/out")"; fi
   rm -rf "${_rw}"
 
+  # (hs) O SELO ESTÁVEL SOB REBASE (SAC-625, 2026-11-30): o hash de código levava as linhas de CONTEXTO (patch-id), e o
+  #      selo do #1795 quebrou 2 vezes com o código idêntico. Por EXECUÇÃO, sourçando a lib real:
+  #      (hs1) a base muda uma linha do CONTEXTO do hunk (a 2 de distância) e o PR é reaplicado igual ⇒ o hash NÃO muda;
+  #      (hs2) uma linha + do PR muda ⇒ o hash muda;
+  #      (hs3) resíduo selado com o hash ANTIGO (patch-id) ⇒ o recarimbo aceita e já grava o novo.
+  #      MUTANTES no resíduo docs/evolution/review/feat-merge-accel-pr-ready.md.
+  _rw="$(mktemp -d)"
+  (
+    set -uo pipefail
+    trap 'echo "MORREU na linha ${LINENO} (rc $?): ${BASH_COMMAND}"' ERR
+    # o repo mora num SUBdiretório: o `out` ao lado dele não pode ser rastreado (o `git add -A` o pegava, e o rebase o reescrevia por baixo do fd aberto — a saída sumia)
+    mkdir -p "${_rw}/r" && cd "${_rw}/r" && git init -q -b main && git config user.email t@t && git config user.name t
+    seq 1 12 > a.txt && git add a.txt && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
+    git checkout -qb pr && sed -i '6s/.*/seis-do-pr/' a.txt && mkdir -p docs/evolution/review
+    printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > docs/evolution/review/pr.md
+    git add -A && git commit -qm pr
+    # shellcheck source=/dev/null
+    . "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh"
+    R=docs/evolution/review/pr.md
+    h0="$(onion_codehash "$R")"; l0="$(onion_codehash_legacy "$R")"
+    # a main muda a linha 8 (no contexto de 3 linhas do hunk do PR, sem encostar nele) e o PR é reaplicado por cima, igual
+    git checkout -q main && sed -i '8s/.*/oito-da-main/' a.txt && git commit -qam main && git update-ref refs/remotes/origin/main HEAD
+    git checkout -q pr && git rebase -q main >/dev/null 2>&1 || { echo "FALHA rebase"; exit 0; }
+    h1="$(onion_codehash "$R")"; l1="$(onion_codehash_legacy "$R")"
+    [ -n "${h0}" ] && [ "${h0}" = "${h1}" ] || { echo "FALHA hs1 contexto mudou o hash (${h0:0:12} → ${h1:0:12})"; exit 0; }
+    [ "${l0}" != "${l1}" ] || { echo "FALHA hs1-controle: o patch-id antigo NÃO mudou — o caso não reproduz o defeito"; exit 0; }
+    sed -i '6s/.*/seis-mudado/' a.txt && git add a.txt
+    h2="$(onion_codehash "$R")"
+    [ "${h2}" != "${h1}" ] || { echo "FALHA hs2 linha + mudada e o hash igual"; exit 0; }
+    git checkout -q HEAD -- a.txt
+    printf -- '---\nreviewed_diff_sha256: %s\nreviewed_code_sha256: %s\nverdict: APPROVED\n---\n' "$(printf '%064d' 1)" "${l1}" > "$R"
+    git add "$R"
+    onion_r56_restamp "$R" "$R" "$(printf '%064d' 9)" >/dev/null || { echo "FALHA hs3 o resíduo com hash antigo foi recusado"; exit 0; }
+    grep -q "^reviewed_code_sha256: ${h1}$" "$R" || { echo "FALHA hs3 o recarimbo não gravou o hash novo"; exit 0; }
+    # (hs4) a MESMA linha posta em outra FUNÇÃO muda o hash (o contexto de função do `@@` entra; achado A2)
+    printf '%s\n' 'f1() {' '  a=1' '  b=2' '  c=3' '  d=4' '}' 'f2() {' '  e=5' '  f=6' '  g=7' '  h=8' '}' > s.sh && git add s.sh && git commit -qm s
+    git update-ref refs/remotes/origin/main HEAD
+    sed -i '3a\  return 0' s.sh && git add s.sh; ha="$(onion_codehash "$R")"
+    git checkout -q HEAD -- s.sh && sed -i '9a\  return 0' s.sh && git add s.sh; hb="$(onion_codehash "$R")"
+    [ -n "${ha}" ] && [ "${ha}" != "${hb}" ] || { echo "FALHA hs4 return 0 em outra função deu o mesmo hash"; exit 0; }
+    # (hs5) REMOVER uma linha que começa com `-- ` (vira `--- …` no diff) muda o hash (achado A2)
+    #       — remover `-- um` e remover `-- dois` dão hashes DIFERENTES (antes, as duas viravam só o cabeçalho). As
+    #       linhas vizinhas começam com espaço de propósito: sem contexto de função, só o `-…` distingue os dois
+    git checkout -q HEAD -- s.sh && printf '%s\n' '  a' '-- um' '  b' '-- dois' '  c' > q.sql && git add q.sql && git commit -qm q && git update-ref refs/remotes/origin/main HEAD
+    sed -i '/^-- um$/d' q.sql && git add q.sql; h5a="$(onion_codehash "$R")"
+    git checkout -q HEAD -- q.sql && sed -i '/^-- dois$/d' q.sql && git add q.sql; h5b="$(onion_codehash "$R")"
+    [ -n "${h5a}" ] && [ "${h5a}" != "${h5b}" ] || { echo "FALHA hs5 remover '-- um' e '-- dois' deram o mesmo hash"; exit 0; }
+    echo OK
+  ) > "${_rw}/out" 2>&1
+  if [ "$(tail -1 "${_rw}/out")" = OK ]; then
+    record_pass "hook-regen: (hs) selo estável: contexto vizinho não muda o hash (o patch-id antigo mudava), linha + muda, resíduo com hash antigo é aceito e recarimbado, linha em outra função e remoção de '-- ' mudam"
+  else record_fail "hook-regen: (hs) selo instável" "$(tail -c 600 "${_rw}/out" 2>&1 | tr "\n" " ")"; fi
+  rm -rf "${_rw}"
+
   # ── COMPORTAMENTO do motor, por EXECUÇÃO: extrai `_onion_regen` e exercita as 3 polaridades.
   #    A bancada copia as OPÇÕES DE SHELL do runner ([[bancada-espelha-o-runner]]).
   local d; d="$(mktemp -d)"; trap 'rm -rf "'"${d}"'"' RETURN
@@ -50041,6 +50097,23 @@ docs/knowledge-base/
 KBI
   if o="$(LC_ALL=C bash "${chk}" "${f}" --format tsv 2>&1)" && [ -z "${o}" ]; then record_pass "kb-index: (b) índice coerente com o disco ⇒ cala (a prosa da seção que cita outra pasta não confunde)"
   else record_fail "kb-index: (b) índice coerente" "${o:0:240}"; fi
+  # (w) --write-counts (SAC-625): o rebase LIMPO de dois PRs que acrescentam uma KB cada deixa os números velhos (o
+  #     #1795 trouxe 61 contra 62). A cópia de (b) ganha concepts/c.md e a entrada dele, com os números de antes:
+  #     a guarda acusa; o --write-counts regrava SÓ os números, a guarda cala, e as linhas de entrada ficam iguais.
+  local fw; fw="$(mktemp -d)"; cp -a "${f}/." "${fw}/"
+  : > "${fw}/docs/knowledge-base/concepts/c.md"
+  sed -i 's#^- \[B\](concepts/b.md) — b$#&\n- [C](concepts/c.md) — c#' "${fw}/docs/knowledge-base/index.md"
+  local wa wb ew0 ew1
+  wa="$(LC_ALL=C bash "${chk}" "${fw}" --format tsv 2>&1)"
+  ew0="$(grep -E '^\s*- \[' "${fw}/docs/knowledge-base/index.md")"
+  LC_ALL=C bash "${chk}" "${fw}" --write-counts >/dev/null 2>&1
+  wb="$(LC_ALL=C bash "${chk}" "${fw}" --format tsv 2>&1)"
+  ew1="$(grep -E '^\s*- \[' "${fw}/docs/knowledge-base/index.md")"
+  if grep -q 'CONTAGEM' <<< "${wa}" && grep -q 'ESTATISTICA' <<< "${wa}" && grep -q 'ARVORE' <<< "${wa}" && [ -z "${wb}" ] && [ "${ew0}" = "${ew1}" ] \
+     && grep -q '^## 🧠 Conceitos (3)$' "${fw}/docs/knowledge-base/index.md" && grep -q '\*\*4 documentos de conteúdo\*\*' "${fw}/docs/knowledge-base/index.md"; then
+    record_pass "kb-index: (w) --write-counts regrava só os números (seção, estatísticas, árvore) a partir do disco; as entradas não mudam"
+  else record_fail "kb-index: (w) --write-counts" "antes=${wa:0:160} depois=${wb:0:160}"; fi
+  rm -rf "${fw}"
   # (b2) formas legítimas de entrada que a 1ª redação reprovava (passada adversarial): âncora, título, negrito, `./`,
   #      lista numerada, uma pasta em duas seções e um `## X (9)` dentro de bloco cercado; e o inverso, a entrada
   #      só em comentário HTML não conta como listada
@@ -56291,6 +56364,91 @@ for ln in m.group(1).splitlines():
   else record_skip "merge-skip-ci: (l) ops/apply-ruleset-main.sh ausente"; fi
 }
 _family run_merge_skip_ci_selftests || true
+
+# ── pr_ready — o raio-x do PR antes do caminho verificado (ops/pr-ready.sh, SAC-625, 2026-11-30) ──────────────────
+# POR QUE EXISTE: o merge do maestro era recusado por causa CONHECIDA, uma de cada vez (o #1802 sem elenxo_isolado,
+# o #1795 com o selo quebrado, PRs atrás da main). O pr-ready mede TUDO antes, sem efeito, com as FUNÇÕES do próprio
+# verificado (extraídas do texto dele). SANDBOX: um `gh` de mentira e um load-lease de mentira; o SUT e o verificado
+# são os REAIS. MUTANTES no resíduo docs/evolution/review/feat-merge-accel-pr-ready.md.
+run_pr_ready_selftests() {
+  local sut="${REPO_ROOT}/ops/pr-ready.sh"
+  [ -f "${sut}" ] || { record_skip "pr-ready: ops/ ausente (adotante) → pulado"; return; }
+  local d; d="$(mktemp -d)"; trap 'rm -rf "'"${d}"'"' RETURN
+  mkdir -p "${d}/bin"
+  cat > "${d}/bin/gh" <<'GH'
+#!/usr/bin/env bash
+a="$*"
+extra=""
+isol="elenxo_isolado: true"; [ "${PRR_ISOL:-sim}" = nao ] && isol="elenxo_isolado: false"
+case "$a" in
+  *"pr view"*)
+    printf '{"headRefOid":"%s","headRefName":"feat/zz-ready","baseRefName":"main","isDraft":%s,"mergeable":"%s","state":"OPEN"}\n' \
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "${PRR_DRAFT:-false}" "${PRR_MG:-MERGEABLE}"; exit 0 ;;
+  *"pulls/"*"/files"*)
+    # a leitura do verificado: o nome de cada arquivo e, numa renomeação, o nome ANTIGO na linha seguinte
+    printf 'src/x.txt\ndocs/evolution/review/feat-zz-ready.md\n'
+    [ -n "${PRR_EXTRA_FILE:-}" ] && printf '%s\n' "${PRR_EXTRA_FILE}"
+    # o nome antigo só sai se a leitura PEDE o previous_filename (é o que o caso (f) prova)
+    if [ -n "${PRR_PREV:-}" ]; then printf 'ops/renomeado.tsv\n'; case "$a" in *previous_filename*) printf '%s\n' "${PRR_PREV}" ;; esac; fi
+    exit 0 ;;
+  *"compare/"*) echo "${PRR_BEHIND:-0}"; exit 0 ;;
+  *"check-runs"*) printf 'selftest-gate\tcompleted\t%s\nlint-onion-artifacts\tcompleted\tsuccess\n' "${PRR_GATE:-success}"; exit 0 ;;
+  *"contents/docs/evolution/review/feat-zz-ready.md"*)
+    printf -- '---\nverdict: FIXED\nelenxo: true\n%s\nreviewed_diff_sha256: %s\n---\n' "${isol}" "0000000000000000000000000000000000000000000000000000000000000007"; exit 0 ;;
+esac
+echo "gh-stub: chamada não esperada: $a" >&2; exit 1
+GH
+  chmod +x "${d}/bin/gh"
+  printf '#!/usr/bin/env bash\necho "  medido agora : load1 %s · psi"\necho "  régua VIGENTE: HIGH 15 · RESUME 12"\n' '${PRR_LOAD:-3.00}' > "${d}/lease.sh"
+  local _o _rc
+  _prr() { _o="$(cd "${REPO_ROOT}" && PATH="${d}/bin:${PATH}" ONION_PR_READY_LEASE="${d}/lease.sh" LC_ALL=C bash "${_sutx:-${sut}}" 999 "$@" 2>&1)"; _rc=$?; }
+  local _sutx=""
+  # (a) tudo em dia ⇒ PRONTO, rc 0, e diz que não toca guarda
+  _prr
+  if [ "${_rc}" -eq 0 ] && grep -q '^PRONTO — PR #999' <<< "${_o}" && grep -qF 'não toca guarda' <<< "${_o}"; then
+    record_pass "pr-ready: (a) PR em dia ⇒ PRONTO (rc 0), com cada medida dita"
+  else record_fail "pr-ready: (a) PRONTO" "rc=${_rc} out=${_o}"; fi
+  # (b) várias pendências de uma vez ⇒ uma linha FALTA por pendência, com a cura (atrás da main, check vermelho,
+  #     resíduo sem elenxo_isolado, carga no teto) — é o ponto do raio-x: TODAS, não a 1ª
+  PRR_BEHIND=3 PRR_GATE=failure PRR_ISOL=nao PRR_LOAD=16.2 _prr
+  if [ "${_rc}" -eq 1 ] && grep -qF 'FALTA o PR está 3 commit(s) atrás de main — cura: na worktree da branch: ONION_LOAD_PRIORITY=P1 bash ops/pr-finalize.sh --rebase --push' <<< "${_o}" \
+     && grep -qF 'FALTA o check exigido selftest-gate está failure' <<< "${_o}" \
+     && grep -qF "não declara elenxo_isolado: true (veio 'false')" <<< "${_o}" \
+     && grep -qF 'FALTA carga 16.2 no teto (15)' <<< "${_o}" && [ "$(grep -c '^FALTA ' <<< "${_o}")" -eq 4 ]; then
+    record_pass "pr-ready: (b) quatro pendências ⇒ quatro linhas FALTA, cada uma com a cura (rc 1)"
+  else record_fail "pr-ready: (b) pendências" "rc=${_rc} out=${_o}"; fi
+  # (c) rascunho e conflito ⇒ FALTA com a cura certa
+  PRR_DRAFT=true PRR_MG=CONFLICTING _prr
+  if [ "${_rc}" -eq 1 ] && grep -qF 'FALTA o PR é rascunho — cura: gh pr ready 999' <<< "${_o}" && grep -qF 'FALTA o PR está em CONFLITO' <<< "${_o}"; then
+    record_pass "pr-ready: (c) rascunho e conflito ⇒ FALTA, com gh pr ready e o pr-finalize --rebase"
+  else record_fail "pr-ready: (c) rascunho/conflito" "rc=${_rc} out=${_o}"; fi
+  # (d) a classificação de guarda e catraca é a do VERIFICADO (as funções extraídas): o PR que toca o próprio
+  #     verificado é CATRACA; o que toca um workflow é GUARDA
+  PRR_EXTRA_FILE=ops/pr-merge-verified.sh _prr; local _dc="${_o}"
+  PRR_EXTRA_FILE=.github/workflows/onion-selftest.yml _prr
+  if grep -qF 'PR de CATRACA (ops/pr-merge-verified.sh)' <<< "${_dc}" && grep -qF 'PR de GUARDA (.github/workflows/onion-selftest.yml)' <<< "${_o}"; then
+    record_pass "pr-ready: (d) catraca e guarda pelas funções do próprio verificado (pr-merge-verified.sh é catraca; workflow é guarda)"
+  else record_fail "pr-ready: (d) guarda/catraca" "catraca=${_dc} | guarda=${_o}"; fi
+  # (e) FONTE ÚNICA: um verificado sem a função que o raio-x usa ⇒ rc 2 nomeando a função (não chuta)
+  local x="${d}/pmv"; mkdir -p "${x}"; sed 's/^_ratchet_hits() {/_ratchet_hits_renomeada() {/' "${REPO_ROOT}/ops/pr-merge-verified.sh" > "${x}/pmv.sh"
+  _o="$(cd "${REPO_ROOT}" && PATH="${d}/bin:${PATH}" ONION_PR_READY_LEASE="${d}/lease.sh" ONION_PR_READY_PMV="${x}/pmv.sh" LC_ALL=C bash "${sut}" 999 2>&1)"; _rc=$?
+  if [ "${_rc}" -eq 2 ] && grep -qF 'o verificado não tem mais _ratchet_hits' <<< "${_o}"; then
+    record_pass "pr-ready: (e) verificado sem a função extraída ⇒ rc 2 nomeando-a (a regra nunca é reescrita aqui)"
+  else record_fail "pr-ready: (e) fonte única" "rc=${_rc} out=${_o}"; fi
+  # (e2) o bloco extraído que ENGOLE outra definição de topo (o `}` da coluna 0 sumiu) é recusado: nunca roda código
+  #      de topo do verificado dentro do raio-x (achado A7 da passada adversarial)
+  awk '/^_ratchet_hits\(\) \{/{print "_ratchet_hits() {"; print "  echo quebrada"; next} {print}' "${REPO_ROOT}/ops/pr-merge-verified.sh" > "${x}/pmv2.sh"
+  _o="$(cd "${REPO_ROOT}" && PATH="${d}/bin:${PATH}" ONION_PR_READY_LEASE="${d}/lease.sh" ONION_PR_READY_PMV="${x}/pmv2.sh" LC_ALL=C bash "${sut}" 999 2>&1)"; _rc=$?
+  if [ "${_rc}" -eq 2 ] && grep -qF 'o verificado não tem mais _ratchet_hits' <<< "${_o}"; then
+    record_pass "pr-ready: (e2) bloco extraído que engole outra definição de topo ⇒ recusado (rc 2), sem eval de código de topo"
+  else record_fail "pr-ready: (e2) bloco que engole topo" "rc=${_rc} out=${_o}"; fi
+  # (f) a RENOMEAÇÃO de uma guarda conta pelo nome ANTIGO (a leitura do verificado, com o previous_filename)
+  PRR_PREV=ops/moat-targets.tsv _prr
+  if grep -qF 'PR de CATRACA (ops/moat-targets.tsv)' <<< "${_o}"; then
+    record_pass "pr-ready: (f) PR que renomeia a catraca é catraca pelo nome antigo (previous_filename, a leitura do verificado)"
+  else record_fail "pr-ready: (f) renomeação" "out=${_o}"; fi
+}
+_family run_pr_ready_selftests || true
 
 # Modo selftest-family-merge — o driver de merge das famílias da bancada (SAC-146, 2026-10-15). Medido: os PRs
 # #1133, #1134 e #1135 acrescentaram cada um uma família depois da MESMA linha, e cada merge deixou o próximo em

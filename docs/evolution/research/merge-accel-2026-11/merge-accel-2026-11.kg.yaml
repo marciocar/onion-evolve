@@ -119,9 +119,9 @@ nodes:
     impact: 5
     confidence: 0.7
     verified_at: "2026-11-30"
-    verified_against: "selo do maestro sobre a cura 2, repassado pelo core em 2026-11-30, verbatim: «Opção 1, depois de feito medir, se não ficar como esperado avaliamos a opção 2»; ordem aprovada pelo core dentro do mandato do maestro"
-    label: "Ordem: A (caminho rápido) → B (faixas recalibradas e selftest_lanes partida) → T (trem de merge local no pr-merge-verified) → C (escritor pós-merge). A organização (fila nativa) só se a medida do trem falhar."
-    narrative: "META: o lote de 7 PRs sai de ~4 h (medido em 30/11), com tempo medido depois de cada PR. GATILHO DE REAVALIAÇÃO: se o trem local não atingir a meta, reabre a opção 2 (transferir o repo para uma organização e usar a fila nativa); a branch local docs/merge-accel-queue (merge_group nos workflows exigidos e o spec com merge_queue) fica parada como insumo preparado para a opção 2, sem PR. B: o seletivo não pode sair mais lento que a completa. A causa nº 1 das esperas (a bancada de 67 mil linhas que todo PR edita) pede uma cura estrutural, famílias em arquivos próprios, que entra como candidata a B2 depois do replay da cura A. OPEN até o maestro selar. Alternativa: manter a ordem original (1 → 2 → 3). A cura 2 depende de um ato do maestro (transferir o repo para uma organização) que muda a URL de portas, adotantes e remotes."
+    verified_against: "selos do maestro de 2026-11-30 repassados pelo core: cura 2 «Opção 1, depois de feito medir, se não ficar como esperado avaliamos a opção 2»; plano da fila «Aprovo, com 2º agente»"
+    label: "Ordem (selo do maestro, 2026-11-30, «Aprovo, com 2º agente»): 1 pr-ready e selo estável → 2 a carga vira fila → B faixas da bancada → 4 a fila de PRs vira máquina (SAC-626) → 5 trem local. As projeções pós-merge vão ao 2º agente (postmerge-writer)."
+    narrative: "META: zero recusa de merge por causa CONHECIDA, e o lote de 7 PRs bem abaixo das ~4 h de 30/11, medido depois de cada PR. A 1ª ordem (A → B → T → C) foi refeita pelo maestro em 2026-11-30: o pr-ready (raio-x de tudo o que o verificado cobra) e o selo estável sob rebase vêm antes do trem, porque cada recusa por causa conhecida gastava uma rodada do maestro. GATILHO DE REAVALIAÇÃO (selo da cura 2): se o trem local não atingir a meta, reabre a opção 2 (organização e a fila nativa); a branch local docs/merge-accel-queue fica parada como insumo dela, sem PR."
     trace: "SAC-625"
     provenance:
       source: "maestro, selo da cura 2 repassado pelo core (team-lead) ao merge-accel em 2026-11-30"
