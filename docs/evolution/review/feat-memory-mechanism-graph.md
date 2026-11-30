@@ -2,8 +2,7 @@
 branch: feat/memory-mechanism-graph
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: 2933fde6da3daf1777ceb4e72df151f3d0fba7edd5bc30b8ebb0195073311838
-reviewed_code_sha256: 34917527622ff3989c84fe51072096d615af2b703e4dc361d7ce39a6729e8e27
+reviewed_diff_sha256: pendente
 findings_total: 14
 findings_real: 13
 findings_blocking: 1
@@ -77,6 +76,9 @@ nota: "Refutador pediu mudanças (1 bloqueante, 6 reais, 4 nits). Curei 10. O bl
   grafo (D_CORE_PRINCIPLES_CORE_ONLY_1130). A bancada do recorte por papel declara a exceção pelo nome, lida do array
   `_CORE_GRAPH_PROJECTION_EXCLUDES` do manifesto, e o hub segue levando todo o resto. O caso novo (b3-core-only) prova o
   corte no hub e na porta, com mutante. A versão portátil, sem biografia, ficou no card SAC-622.
+- O pré-voo e o CI pegaram dois defeitos nos casos novos da bancada, os dois curados. Um era um `produtor | grep -q` sob
+  pipefail, trocado por here-string. O outro era uma âncora `sed -n '/^X/'` apontando para fora de `.claude/validation`,
+  trocada por `awk`. São curas pegas pela própria bancada, sem refutador novo.
 
 ## Verificação
 
