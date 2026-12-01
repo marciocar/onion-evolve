@@ -38255,11 +38255,11 @@ GH
   #     guarda e parado é PR_GREEN_IDLE (o #13 toca guarda, o #12 é vermelho: não); behind 4 > 3 é PR_STALE_BEHIND e
   #     behind 3 não; e «verde» nunca sai sem o behind_by
   _l() { grep -E "#$1 · " <<< "${_o}"; }
-  if _l 13 | grep -qF 'CI verde · behind_by 0 · guarda sim · 25 h sem movimento · dono · PR_STALE' && ! _l 13 | grep -qF PR_GREEN_IDLE \
-     && _l 14 | grep -qF 'PR_EXTERNAL_UNTRIAGED' && ! _l 17 | grep -qF 'PR_EXTERNAL' && ! _l 16 | grep -qF 'PR_STALE,' \
-     && _l 11 | grep -qF 'CI verde · behind_by 0 · guarda não' && _l 11 | grep -qF PR_GREEN_IDLE \
-     && _l 16 | grep -qF 'behind_by 3' && ! _l 16 | grep -qF PR_STALE_BEHIND \
-     && _l 12 | grep -qF 'CI vermelho · behind_by 4' && _l 12 | grep -qF PR_STALE_BEHIND && ! _l 12 | grep -qF PR_GREEN_IDLE; then
+  if grep -qF 'CI verde · behind_by 0 · guarda sim · 25 h sem movimento · dono · PR_STALE' <<< "$(_l 13)" && ! grep -qF PR_GREEN_IDLE <<< "$(_l 13)" \
+     && grep -qF 'PR_EXTERNAL_UNTRIAGED' <<< "$(_l 14)" && ! grep -qF 'PR_EXTERNAL' <<< "$(_l 17)" && ! grep -qF 'PR_STALE,' <<< "$(_l 16)" \
+     && grep -qF 'CI verde · behind_by 0 · guarda não' <<< "$(_l 11)" && grep -qF PR_GREEN_IDLE <<< "$(_l 11)" \
+     && grep -qF 'behind_by 3' <<< "$(_l 16)" && ! grep -qF PR_STALE_BEHIND <<< "$(_l 16)" \
+     && grep -qF 'CI vermelho · behind_by 4' <<< "$(_l 12)" && grep -qF PR_STALE_BEHIND <<< "$(_l 12)" && ! grep -qF PR_GREEN_IDLE <<< "$(_l 12)"; then
     record_pass "pr-queue: (b) PR_STALE (25 h sim, 23 h não), PR_EXTERNAL_UNTRIAGED (bot e dono não), PR_GREEN_IDLE (só verde sem guarda), PR_STALE_BEHIND (4 > 3 sim, 3 não), e todo CI com o behind_by"
   else record_fail "pr-queue: (b) bandeiras" "out=${_o}"; fi
   # (c) o relatório: resíduo pelo nome da branch (feat/a ⇒ feat-a.md), behind_by medido, e o compare que falha vira «?»
