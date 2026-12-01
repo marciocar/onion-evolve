@@ -2,7 +2,8 @@
 title: 'Resíduo — a fila de PRs do core vira maquinaria: teto 3, congelamento no pr-finalize e ordem de drenagem (SAC-626)'
 date: 2026-12-01
 branch: feat/pr-queue-cap
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: b5604ec0f9546aa8cb30424d71695787c0b1b5b5bbb1c8e37041eb0085f9a847
+reviewed_code_sha256: ef3e0436984202e3de59d5cf013b798b7993e704afb9a65a5912499725995a07
 findings_total: 23
 findings_real: 8
 findings_fixed: 15
