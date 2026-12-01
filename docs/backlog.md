@@ -1351,6 +1351,13 @@
 | 21.2 | `Q_RODAR_O_EVOLVE_E_A_PROXIMA_LEVA` | forge-evolve-2026-10 | O EVOLVE ESTA FORJADO E NAO FOI RODADO, e isso e deliberado: o dogfood desta forja era a CARGA (a superficie executa a injecao), n |
 | 7.2 | `Q_PECA_4_WORKFLOW_INLINE_CONTRA_A_SKILL` | forge-evolve-2026-10 | A PECA QUE FALTA E UMA CONTRADICAO INTERNA, nao so uma lacuna: o evolve manda "Autore o script Workflow" INLINE, e a skill `onion- |
 
+## merge-accel-2026-11 — 2 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 21.0 | `Q_MERGE_ACCEL_2026_11` | merge-accel-2026-11 | Como acelerar o caminho do merge ao CI no core (7 PRs em sequência levam ~4 h) sem perder cobertura: a árvore que entra tem de s |
+| 8.4 | `C_CURA_A_CAMINHO_RAPIDO_BANCADA_E_WORKTREE` | merge-accel-2026-11 | Cura A: o caminho rápido aceita a bancada mudada dos dois lados em famílias DISJUNTAS (juiz --blocks-pair) e a worktree fora do  |
+
 ## task-manager-capabilities-2026-10 — 6 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -1461,13 +1468,6 @@
 | 5.1 | `Q_docker_cgroup_driver` | m2-bridge-logto-2026-07 | FIX L2: a semântica de cgroup_parent depende do cgroup driver do docker. Medido: driver = systemd (há system.slice/docker-<hash> |
 | 4.8 | `Q_signup_close_not_via_api` | m2-bridge-logto-2026-07 | DIVIDA NOMEADA: o fechamento do registro do tenant `admin` (sign_up identifiers -> []) foi feito por SQL direto, nao pela API nem  |
 | 3.6 | `Q_gated_m3` | m2-bridge-logto-2026-07 | GATED (não neste flip): RBAC MULTI-OPERADOR / plataforma admin M3 (Logto Organizations só no gatilho 1º role:consumer real) — |
-
-## merge-accel-2026-11 — 2 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 17.5 | `Q_MERGE_ACCEL_2026_11` | merge-accel-2026-11 | Como acelerar o caminho do merge ao CI no core (7 PRs em sequência levam ~4 h) sem perder cobertura: a árvore que entra tem de s |
-| 8.4 | `C_CURA_A_CAMINHO_RAPIDO_BANCADA_E_WORKTREE` | merge-accel-2026-11 | Cura A: o caminho rápido aceita a bancada mudada dos dois lados em famílias DISJUNTAS (juiz --blocks-pair) e a worktree fora do  |
 
 ## ops-citation-travel-2026-10 — 5 item(ns)
 
