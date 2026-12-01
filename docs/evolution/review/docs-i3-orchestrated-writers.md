@@ -2,7 +2,7 @@
 branch: docs/i3-orchestrated-writers
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: 0c1cf2ec6d46ecaacdf624b9740542a90a8194412ae8828bfbd0247e865267fb
+reviewed_diff_sha256: 659fc48341670d7cbdd92817eafba616a4002257670a2f411ae217e542085a0f
 reviewed_code_sha256: fe26a133389fb1ff530063dc04d52368bce827f545863ab4799665826b35cd26
 findings_total: 9
 findings_real: 9
