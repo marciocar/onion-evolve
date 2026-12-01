@@ -1588,4 +1588,20 @@ if since_ts is not None:
     if not events: print('- nenhum evento datado')
 print(f'\nsha do estado: `{sha}` (passe --last-sha {sha} na próxima batida)')
 PY
-_rc=$?; if [ "${FMT}" = "--markdown" ] && [ -f "${HERE}/memory-mechanism-check.sh" ]; then _mma=(--summary); [ "${QUIET}" = "1" ] && _mma+=(--if-changed "${_bsd}/memory-check.last"); _mm="$(bash "${HERE}/memory-mechanism-check.sh" "${_mma[@]}" 2>&1 | head -1)"; [ -n "${_mm}" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "${_mm}"; fi; exit "${_rc}"  # SAC-597: a batida testa o grafo dos princípios; no --quiet do /loop, só quando o resumo muda
+_rc=$?
+# A FILA DE PRs (SAC-626): o pulso lista TODOS os PRs abertos do core pelo ops/pr-queue.sh (core-only) — teto,
+# PR_QUEUE_OVER_CAP, PR_STALE, PR_EXTERNAL_UNTRIAGED e a ordem de drenagem. Antes, a lista vinha só do decide-census, e
+# 2 PRs ficaram esquecidos. Fora do core (sem o script) a seção não aparece; fila ilegível diz NÃO MEDIDA, nunca zero.
+_pq="$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)/ops/pr-queue.sh"
+if [ "${FMT}" = "--markdown" ] && [ -f "${_pq}" ] && [ "${NOGH}" != 1 ]; then
+  # cache de 10 min no estado da batuta: o /loop bate a cada poucos minutos, e a medição custa 2N chamadas de API
+  _pqc="${_bsd}/pr-queue.summary"; _pqo=""
+  if [ -s "${_pqc}" ] && [ $(( $(date +%s) - $(stat -c %Y "${_pqc}" 2>/dev/null || echo 0) )) -lt "${BATON_PR_QUEUE_TTL:-600}" ]; then
+    _pqo="$(cat "${_pqc}")"; _pqrc=0
+  else _pqo="$(cd "${REPO}" && timeout 120 bash "${_pq}" --summary 2>&1)"; _pqrc=$?
+    [ "${_pqrc}" = 0 ] && { mkdir -p "${_bsd}" 2>/dev/null; printf '%s\n' "${_pqo}" > "${_pqc}.tmp" 2>/dev/null && mv -f "${_pqc}.tmp" "${_pqc}" 2>/dev/null; }
+  fi
+  if [ "${_pqrc}" = 0 ]; then printf '\n## Fila de PRs do core (ops/pr-queue.sh)\n%s\n' "$(sed 's/^/- /' <<< "${_pqo}")"
+  else printf '\n## Fila de PRs do core (ops/pr-queue.sh)\n- NÃO MEDIDA: %s\n' "$(tail -1 <<< "${_pqo}")"; fi
+fi
+if [ "${FMT}" = "--markdown" ] && [ -f "${HERE}/memory-mechanism-check.sh" ]; then _mma=(--summary); [ "${QUIET}" = "1" ] && _mma+=(--if-changed "${_bsd}/memory-check.last"); _mm="$(bash "${HERE}/memory-mechanism-check.sh" "${_mma[@]}" 2>&1 | head -1)"; [ -n "${_mm}" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "${_mm}"; fi; exit "${_rc}"  # SAC-597: a batida testa o grafo dos princípios; no --quiet do /loop, só quando o resumo muda

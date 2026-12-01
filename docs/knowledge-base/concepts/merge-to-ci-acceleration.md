@@ -89,6 +89,29 @@ Rendimento esperado da cura A: **3 a 4 das 18 esperas**. A cura de fundo da caus
 monolito do caminho de todo PR, com cada família no seu arquivo. Assim o PR que traz uma peça cria um arquivo
 novo em vez de editar o mesmo arquivo de 67 mil linhas que todos editam.
 
+## 🚦 A fila de PRs com teto (SAC-626)
+
+Cada merge desatualiza os outros PRs abertos, e cada um paga um CI inteiro de novo. Por isso a fila tem um teto,
+decidido pelo maestro em 30/11: **3 PRs abertos no core**.
+
+- **Medida:** o `pr-queue.sh` lista todos os PRs abertos com a ociosidade, o estado, o `behind_by` e o resíduo de
+  cada um. Ele marca três bandeiras:
+  - `PR_QUEUE_OVER_CAP`: a fila passou do teto;
+  - `PR_STALE`: o PR está há mais de 24 h sem movimento;
+  - `PR_EXTERNAL_UNTRIAGED`: o autor não é o dono do repo nem um bot.
+
+  O pulso da batuta imprime essa seção.
+- **Ordem de drenagem (critério único):**
+  1. a prioridade do card citado no título;
+  2. o PR limpo e na ponta da main;
+  3. o mais ocioso.
+- **Congelamento:** com a fila acima do teto, o pr-finalize recusa o push que abriria um PR **novo** antes de
+  commitar ou rebasear qualquer coisa. Passam três casos:
+  - a branch que já tem PR;
+  - a que cita um card isento (o que ataca a causa da fila, listado num arquivo);
+  - e, só com aviso, o caso de fila ilegível.
+- **Limite:** quem abre PR por fora do pr-finalize não passa pelo congelamento; o pulso mostra a fila do mesmo jeito.
+
 ## 🛡️ O que não muda
 
 - A rede continua sendo a **bancada completa no push à main**, com alarme e PR de revert.

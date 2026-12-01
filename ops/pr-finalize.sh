@@ -211,6 +211,24 @@ _commit() {  # $1 = assunto; commita SÓ se há algo stageado
   return 0
 }
 
+# ── O TETO DA FILA DE PRs (SAC-626, decisão do maestro de 2026-11-30) ────────────────────────────────────────────
+# Com a fila do core acima do teto (3), o push que ABRIRIA um PR novo é recusado AQUI, ANTES do commit do índice,
+# do rebase, do pré-voo e da espera da carga: drenar vem antes de abrir, e a recusa não deixa nada local feito. A
+# branch que já tem PR segue (empurrar o que existe não é PR novo), e a que cita um card isento
+# (ops/pr-queue-exempt.tsv: o que ataca a causa) também — inclusive pelo assunto do -m, que ainda vai virar commit.
+# Fila ilegível (rc 2) AVISA e segue: congelar todo o trabalho porque a rede caiu seria pior que a fila. Erro de uso
+# ou de configuração (rc 3) morre. Escape declarado: ONION_PR_QUEUE=off.
+if [ "${PUSH}" = 1 ] && [ "${ONION_PR_QUEUE:-on}" != off ] && [ -r ops/pr-queue.sh ]; then
+  _step "fila de PRs (teto)"
+  _pq_out="$(ONION_PR_QUEUE_SUBJECT="${SUBJ}" timeout 180 bash ops/pr-queue.sh --check-new "${BR}" 2>&1)"; _pq_rc=$?
+  case "${_pq_rc}" in
+    0) echo "PR-FINALIZE: ${_pq_out##*$'\n'}" ;;
+    1) printf '%s\n' "${_pq_out}" | sed 's/^/PR-FINALIZE: /' >&2
+       die "a fila de PRs do core está acima do teto: nada foi commitado, rebaseado nem enviado (drene antes; ONION_PR_QUEUE=off só por decisão nomeada)" ;;
+    3) die "pr-queue recusou a configuração: ${_pq_out##*$'\n'}" ;;
+    *) echo "PR-FINALIZE: ⚠️ a fila de PRs NÃO foi medida (pr-queue rc=${_pq_rc}: ${_pq_out##*$'\n'}) — sigo, e o pulso da batuta mede de novo" >&2 ;;
+  esac
+fi
 _PRECOMMIT=0
 if [ "${REBASE}" = 1 ]; then
   _step "rebase sobre a origin/main"

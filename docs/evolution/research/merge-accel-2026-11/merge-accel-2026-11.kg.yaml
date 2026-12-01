@@ -128,6 +128,22 @@ nodes:
       locator: "mensagem do core «Selo da cura 2: trem local», verbatim «Opção 1, depois de feito medir, se não ficar como esperado avaliamos a opção 2»; ordem A→B→T→C aprovada pelo core"
       method: "testimony: decisão do maestro repassada pelo core, 2026-11-30"
       locality: "pessoa"
+  - id: D_PR_QUEUE_CAP_2026_11
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.8
+    verified_at: "2026-11-30"
+    verified_against: "decisão do maestro em 2026-11-30 no card SAC-626; ops/pr-queue.sh rodado contra a fila real (10 e 11 PRs abertos), bancada pr_queue (a a g) e 15 mutantes mortos (resíduo feat-pr-queue-cap.md)"
+    label: "A fila de PRs do core vira maquinaria: teto 3, PR novo congelado no pr-finalize acima dele (salvo card isento em ops/pr-queue-exempt.tsv), ordem única de drenagem e o pulso lista todos."
+    narrative: "Em 30/11 eram 10 PRs abertos, 2 esquecidos pela batuta e 1 de autor externo sem triagem; cada merge desatualizava os outros. ops/pr-queue.sh mede idade, estado, behind_by e resíduo de cada PR, as bandeiras PR_QUEUE_OVER_CAP, PR_STALE (mais de 24 h) e PR_EXTERNAL_UNTRIAGED, e a ordem: prioridade do card no Linear, depois verde na ponta da main, depois o mais velho. O pr-finalize consulta antes da carga e do pré-voo: a branch que já tem PR passa, a que cita card isento (SAC-625, SAC-626) passa, e a fila ilegível só avisa. Critério de pronto do card: fila em 3 ou menos por uma semana medida."
+    trace: "SAC-626"
+    provenance:
+      source: "maestro, decisão de 2026-11-30 registrada no card SAC-626 do Linear"
+      locator: "SAC-626, seção «Decisão do maestro (30/11)», verbatim «seguir assim, vamos organizar a maquinaria para nos livrar deste problema»"
+      method: "testimony: decisão do maestro, lida do card pelo tm.sh em 2026-11-30"
+      locality: "pessoa"
 edges:
   - from: E_MEDICAO_ESPERAS_POS_REBASE_2026_11_30
     to: Q_MERGE_ACCEL_2026_11
@@ -148,5 +164,8 @@ edges:
     to: D_MERGE_ACCEL_ORDEM_2026_11
     edge_type: SUPPORTS
   - from: D_MERGE_ACCEL_ORDEM_2026_11
+    to: Q_MERGE_ACCEL_2026_11
+    edge_type: TRACES_TO
+  - from: D_PR_QUEUE_CAP_2026_11
     to: Q_MERGE_ACCEL_2026_11
     edge_type: TRACES_TO
