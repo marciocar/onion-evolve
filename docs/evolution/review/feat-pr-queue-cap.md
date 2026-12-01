@@ -2,8 +2,7 @@
 title: 'Resíduo — a fila de PRs do core vira maquinaria: teto 3, congelamento no pr-finalize e ordem de drenagem (SAC-626)'
 date: 2026-12-01
 branch: feat/pr-queue-cap
-reviewed_diff_sha256: a5d9abe6265d80ae28f5a556ea525638a829b54db095a5d4f5b5843dbab77a6a
-reviewed_code_sha256: 1005b616f6a10c89438708f71575d64b2a92027458ea96d1def365f39fe54d2d
+reviewed_diff_sha256: pendente
 findings_total: 13
 findings_real: 6
 findings_fixed: 9
@@ -52,17 +51,42 @@ nota: >-
    aparece com `--no-gh` nem fora do core.
 5. **`ops/moat-targets.tsv`**: linha `fecho` do `ops/pr-queue.sh` (REGRA 117), porque o pr-finalize o executa.
 
-## Bancada (família `pr_queue`, 7 casos)
+## Escopo acrescentado pelo core (2026-12-01, depois da passada adversarial)
+
+O core pediu quatro coisas no card e uma no PR. Todas entraram com bancada e mutante:
+
+1. **«Verde» nunca sai sozinho.** Toda linha do pulso e do relatório leva o CI (do `statusCheckRollup`) E o
+   `behind_by`, mais se o PR toca guarda (pelo `ops/review/guard-paths.sh`).
+2. **`PR_GREEN_IDLE`**: o PR verde, sem guarda, do dono e parado há mais de 30 min é oferta de merge imediato.
+3. **`PR_STALE_BEHIND`**: avisa quando o `behind_by` passa de `ONION_PR_QUEUE_BEHIND_MAX` (padrão 20).
+4. **A ordem de drenagem passa a ser pelo custo de entrar**:
+   1. o PR verde e na ponta;
+   2. o verde sem conflito, que custa só o rebase automático;
+   3. o resto.
+
+   Dentro de cada degrau, vale a prioridade do card e depois a ociosidade. Na fila real, a regra antiga punha
+   o #1806 e o #1808 por último, embora estivessem verdes.
+5. **Escopo só no core.** Com `.claude/.onion-version` de papel diferente de `source`, o script sai 0 sem medir nem
+   travar (caso h). O pr-finalize não viaja aos adotantes hoje (medido: ausente na curadoria e na messaging). A
+   trava existe para o dia em que ele viajar, ou para a porta pública que o carrega.
+
+O caso (i) da bancada confere a chamada da seção no pulso. Depois da 1ª abertura do PR, o CI pegou a família
+`memory_mechanism` (p), que exige `_rc=$?; if …` numa linha só. A seção virou a função `_pr_queue_section`,
+chamada naquela mesma linha antes do `exit`.
+
+## Bancada (família `pr_queue`, 9 casos)
 
 | Caso | Prova |
 |---|---|
-| a | 7 abertos com teto 3: PR_QUEUE_OVER_CAP e a ordem única; o aviso do gh no stderr não quebra a leitura |
-| b | PR_STALE: com 25 h sim, com 23 h não. PR_EXTERNAL_UNTRIAGED só para o autor de fora: o bot e o dono não recebem |
+| a | 7 abertos com teto 3: PR_QUEUE_OVER_CAP e a ordem pelo custo de entrar; o aviso do gh no stderr não quebra a leitura |
+| b | PR_STALE: 25 h sim, 23 h não. PR_EXTERNAL_UNTRIAGED: o bot e o dono não. PR_GREEN_IDLE: só o verde sem guarda. PR_STALE_BEHIND: 4 sobre teto 3 sim, 3 não. Todo CI sai com o behind_by |
 | c | relatório: resíduo pelo nome da branch, behind_by medido; a chamada que estoura o prazo vira «?» |
 | d | PR novo acima do teto: CONGELADO, com a fila e a ordem. Citar SAC-6250 não isenta pelo SAC-625 |
 | e | passam: a branch com PR, o card isento no commit ou no assunto ainda por commitar, e a fila no teto |
 | f | gh que falha dá rc 2 «NÃO MEDI», nunca fila vazia; teto inválido dá rc 3 |
 | g | o pr-finalize consulta antes do commit e do rebase; rc 1 e rc 3 morrem |
+| h | repo com `role: consumer` não trava nem mede; `role: source` trava como o core |
+| i | o pulso chama a seção (`--summary`, fora do `--no-gh`) antes do `exit` com o rc do pulso |
 
 ## Passada adversarial (revisor independente, sem a minha conclusão)
 
@@ -101,8 +125,16 @@ nota: >-
 | P13 sem o assunto pendente | e |
 | P14 stderr no JSON | a a e |
 | P15 teto inválido com rc 2 | f |
+| P16 a trava vale fora do core | h |
+| P17 PR_GREEN_IDLE ignora a guarda | b |
+| P18 PR_STALE_BEHIND com `>=` | b |
+| P19 o degrau ignora o conflito (DIRTY) | a, d (sobreviveu na 1ª rodada; o #18, verde e DIRTY, entrou no fixture) |
+| P20 a ordem volta à prioridade antes do custo | a, d |
+| P21 falha de check conta como verde | b |
+| P22 o pulso não chama a seção | i |
+| P23 o resumo sem o behind_by | b |
 
-15 de 15. Na 1ª rodada, seis mutantes não valiam: cinco quebravam a sintaxe, porque o comentário do marcador
+23 de 23 (os 8 últimos cobrem o escopo acrescentado). Na 1ª rodada, seis mutantes não valiam: cinco quebravam a sintaxe, porque o comentário do marcador
 engolia o resto da linha, e um não tinha o marcador. Foram refeitos com o marcador num lugar inerte, e os seis
 morreram pelo caso certo, sem erro de sintaxe.
 
