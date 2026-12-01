@@ -98,18 +98,22 @@ decidido pelo maestro em 30/11: **3 PRs abertos no core**.
   cada um. Ele marca três bandeiras:
   - `PR_QUEUE_OVER_CAP`: a fila passou do teto;
   - `PR_STALE`: o PR está há mais de 24 h sem movimento;
-  - `PR_EXTERNAL_UNTRIAGED`: o autor não é o dono do repo nem um bot.
+  - `PR_EXTERNAL_UNTRIAGED`: o autor não é o dono do repo nem um bot;
+  - `PR_GREEN_IDLE`: PR verde, sem guarda e parado há mais de 30 min, ou seja, oferta de merge imediato;
+  - `PR_STALE_BEHIND`: o `behind_by` passou do limite, aviso que vem antes de o rebase virar conflito.
 
-  O pulso da batuta imprime essa seção.
-- **Ordem de drenagem (critério único):**
-  1. a prioridade do card citado no título;
-  2. o PR limpo e na ponta da main;
-  3. o mais ocioso.
+  «Verde» nunca sai sozinho: cada linha leva o CI e o `behind_by`. O pulso da batuta imprime essa seção.
+- **Ordem de drenagem (critério único):** primeiro o custo de entrar, depois a prioridade do card, depois a
+  ociosidade. O custo tem três degraus:
+  1. verde e na ponta;
+  2. verde sem conflito, que custa só o rebase automático;
+  3. o resto.
 - **Congelamento:** com a fila acima do teto, o pr-finalize recusa o push que abriria um PR **novo** antes de
   commitar ou rebasear qualquer coisa. Passam três casos:
   - a branch que já tem PR;
   - a que cita um card isento (o que ataca a causa da fila, listado num arquivo);
   - e, só com aviso, o caso de fila ilegível.
+- **Escopo:** só o core. Num repo de adotante ou porta, a fila do core não trava nada.
 - **Limite:** quem abre PR por fora do pr-finalize não passa pelo congelamento; o pulso mostra a fila do mesmo jeito.
 
 ## 🛡️ O que não muda

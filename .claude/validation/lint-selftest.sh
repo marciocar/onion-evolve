@@ -38200,27 +38200,32 @@ run_pr_queue_selftests() {
   [ -f "${sut}" ] || { record_skip "pr-queue: ops/ ausente (adotante) → pulado"; return; }
   local d; d="$(mktemp -d)"; trap 'rm -rf "'"${d}"'"' RETURN
   mkdir -p "${d}/bin"
-  # 7 PRs: #11 P1 CLEAN na ponta; #16 P1 CLEAN mas 3 atrás e 23 h ocioso; #12 P1 DIRTY; #15 P2 (compare lento ⇒ «?»);
-  # #13 sem card, CLEAN na ponta, 25 h; #17 de bot; #14 de autor externo. O compare do #15 demora mais que o prazo da
-  # chamada (1 s na bancada): vira «?»
+  # 7 PRs: #11 P1 verde na ponta; #16 P1 verde, CLEAN, 3 atrás, 23 h; #12 P1 DIRTY e vermelho, 4 atrás; #15 P2 verde (o
+  # compare demora mais que o prazo da chamada, 1 s na bancada: vira «?»); #13 sem card, verde na ponta, 25 h, toca
+  # GUARDA; #17 de bot, pendente; #14 de autor externo, sem CI; #18 P1 verde mas DIRTY (conflito: degrau 2). Guarda de mentira: casa ops/guarded.
   cat > "${d}/bin/gh" <<'GH'
 #!/usr/bin/env bash
 a="$*"
 [ -n "${PQ_GH_FAIL:-}" ] && { echo "gh: HTTP 502" >&2; exit 1; }
 now="$(date -u +%s)"; t() { date -u -d "@$((now - $1 * 3600 - 60))" +%Y-%m-%dT%H:%M:%SZ; }
-r() { printf '{"number":%s,"title":"%s","author":{"login":"%s"},"updatedAt":"%s","headRefName":"%s","mergeStateStatus":"%s","isDraft":false,"headRefOid":"h%s"}' "$1" "$2" "$3" "$(t "$4")" "$5" "$6" "$1"; }
+ci() { case "$1" in g) echo '[{"status":"COMPLETED","conclusion":"SUCCESS"},{"status":"COMPLETED","conclusion":"SKIPPED"}]' ;;
+  r) echo '[{"status":"COMPLETED","conclusion":"SUCCESS"},{"status":"COMPLETED","conclusion":"FAILURE"}]' ;;
+  p) echo '[{"status":"IN_PROGRESS","conclusion":""}]' ;; *) echo '[]' ;; esac; }
+r() { printf '{"number":%s,"title":"%s","author":{"login":"%s"},"updatedAt":"%s","headRefName":"%s","mergeStateStatus":"%s","isDraft":false,"headRefOid":"h%s","statusCheckRollup":%s}' "$1" "$2" "$3" "$(t "$4")" "$5" "$6" "$1" "$(ci "$7")"; }
 case "$a" in
   *"pr list"*)
     echo "aviso: há versão nova do gh" >&2
-    printf '[%s,%s,%s,%s,%s,%s,%s]\n' "$(r 11 'feat: a (SAC-1)' dono 2 feat/a CLEAN)" "$(r 16 'feat: f (SAC-1)' dono 23 feat/f CLEAN)" \
-      "$(r 12 'feat: b (SAC-1)' dono 5 feat/b DIRTY)" "$(r 15 'feat: e (SAC-2)' dono 3 feat/tem-pr CLEAN)" "$(r 13 'fix: c' dono 25 fix/c CLEAN)" \
-      "$(r 17 'chore: bump' 'app/github-actions' 2 chore/bump DIRTY)" "$(r 14 'feat: d' alguem 1 feat/d BLOCKED)"
+    printf '[%s,%s,%s,%s,%s,%s,%s,%s]\n' "$(r 11 'feat: a (SAC-1)' dono 2 feat/a CLEAN g)" "$(r 16 'feat: f (SAC-1)' dono 23 feat/f CLEAN g)" \
+      "$(r 12 'feat: b (SAC-1)' dono 5 feat/b DIRTY r)" "$(r 15 'feat: e (SAC-2)' dono 3 feat/tem-pr CLEAN g)" "$(r 13 'fix: c' dono 25 fix/c CLEAN g)" \
+      "$(r 17 'chore: bump' 'app/github-actions' 2 chore/bump DIRTY p)" "$(r 14 'feat: d' alguem 1 feat/d BLOCKED n)" \
+      "$(r 18 'feat: g (SAC-1)' dono 4 feat/g DIRTY g)"
     exit 0 ;;
   *"repo view"*"nameWithOwner"*) echo dono/core; exit 0 ;;
   *"compare/main...h16"*) echo 3; exit 0 ;;
   *"compare/main...h12"*) echo 4; exit 0 ;;
   *"compare/main...h15"*) sleep 4; echo 9; exit 0 ;;
   *"compare/"*) echo 0; exit 0 ;;
+  *"pulls/13/files"*) printf 'ops/guarded\nREADME.md\n'; exit 0 ;;
   *"pulls/"*"/files"*) echo "docs/evolution/review/feat-a.md"; exit 0 ;;
 esac
 echo "gh-stub: chamada não esperada: $a" >&2; exit 1
@@ -38228,6 +38233,7 @@ GH
   chmod +x "${d}/bin/gh"
   printf '#!/usr/bin/env bash\ncase "$2" in SAC-1) echo "{\\"priority\\":1}" ;; SAC-2) echo "{\\"priority\\":2}" ;; *) exit 1 ;; esac\n' > "${d}/tm.sh"
   printf '# card\tmotivo\nSAC-625\tataca a causa\n' > "${d}/exempt.tsv"
+  printf '#!/usr/bin/env bash\ngrep -q "^ops/guarded$" && { echo ops/guarded; exit 0; }; exit 1\n' > "${d}/guard.sh"
   ( mkdir -p "${d}/r" && cd "${d}/r" && git init -q -b main && git config user.email t@t && git config user.name t \
     && echo a > a && git add a && git commit -qm base && git update-ref refs/remotes/origin/main HEAD \
     && git checkout -qb feat/nova && echo b > b && git add b && git commit -qm "feat: algo novo" \
@@ -38235,31 +38241,38 @@ GH
     && git checkout -qb feat/prefixo main && echo p > p && git add p && git commit -qm "feat: outra coisa (SAC-6250)" ) >/dev/null 2>&1
   local _o _rc
   _pq() { _o="$(PATH="${d}/bin:${PATH}" ONION_PR_QUEUE_TM="${d}/tm.sh" ONION_PR_QUEUE_EXEMPT="${d}/exempt.tsv" ONION_PR_QUEUE_REPO="${d}/r" \
-               ONION_PR_QUEUE_CAP="${PQ_CAP:-3}" ONION_PR_QUEUE_CALL_TIMEOUT=1 LC_ALL=C bash "${sut}" "$@" 2>&1)"; _rc=$?; }
-  local ORD='#11 #16 #12 #15 #13 #17 #14'
-  # (a) 7 abertos, teto 3 ⇒ PR_QUEUE_OVER_CAP; a ordem: prioridade (P1, P2, sem card), depois CLEAN E na ponta
-  #     (#16 é CLEAN mas atrás: vem depois do #11, embora mais ocioso), depois o mais ocioso (#17 antes do #14)
+               ONION_PR_QUEUE_CAP="${PQ_CAP:-3}" ONION_PR_QUEUE_CALL_TIMEOUT=1 ONION_PR_QUEUE_GUARD="${d}/guard.sh" ONION_PR_QUEUE_BEHIND_MAX=3 LC_ALL=C bash "${sut}" "$@" 2>&1)"; _rc=$?; }
+  local ORD='#11 #13 #16 #15 #12 #18 #17 #14'
+  # (a) 8 abertos, teto 3 ⇒ PR_QUEUE_OVER_CAP; a ordem: 1º o degrau de custo (verde na ponta: #11 #13; verde sem
+  #     conflito: #16 #15; o resto: #12 #18 #17 #14 — o #18 é verde mas tem conflito), dentro dele a prioridade (o #12 é P1 mas tem conflito e vem depois do
+  #     #15 P2 verde) e depois o mais ocioso (#17 antes do #14)
   _pq --summary
-  if [ "${_rc}" -eq 0 ] && grep -qF 'fila de PRs do core: 7 aberto(s), teto 3 — PR_QUEUE_OVER_CAP' <<< "${_o}" \
+  if [ "${_rc}" -eq 0 ] && grep -qF 'fila de PRs do core: 8 aberto(s), teto 3 — PR_QUEUE_OVER_CAP' <<< "${_o}" \
      && grep -qF "ordem de drenagem: ${ORD}" <<< "${_o}"; then
-    record_pass "pr-queue: (a) 7 abertos com teto 3 ⇒ PR_QUEUE_OVER_CAP e a ordem única (prioridade, CLEAN na ponta, ociosidade); o aviso do gh no stderr não quebra a leitura"
+    record_pass "pr-queue: (a) 8 abertos com teto 3 ⇒ PR_QUEUE_OVER_CAP e a ordem única (degrau de custo, prioridade, ociosidade); o aviso do gh no stderr não quebra a leitura"
   else record_fail "pr-queue: (a) teto e ordem" "rc=${_rc} out=${_o}"; fi
-  # (b) as bandeiras: 25 h é PR_STALE e 23 h não; autor de fora é PR_EXTERNAL_UNTRIAGED, bot e dono não
-  if grep -qF '#13 PR_STALE (25 h sem movimento' <<< "${_o}" && grep -qF '#14 PR_EXTERNAL_UNTRIAGED' <<< "${_o}" \
-     && ! grep -qE '#(11|16|17) PR_' <<< "${_o}"; then
-    record_pass "pr-queue: (b) PR_STALE acima de 24 h (25 sim, 23 não) e PR_EXTERNAL_UNTRIAGED só para autor de fora (o bot e o dono não)"
+  # (b) as bandeiras: 25 h é PR_STALE e 23 h não; autor de fora é PR_EXTERNAL_UNTRIAGED, bot e dono não; verde sem
+  #     guarda e parado é PR_GREEN_IDLE (o #13 toca guarda, o #12 é vermelho: não); behind 4 > 3 é PR_STALE_BEHIND e
+  #     behind 3 não; e «verde» nunca sai sem o behind_by
+  _l() { grep -E "#$1 · " <<< "${_o}"; }
+  if _l 13 | grep -qF 'CI verde · behind_by 0 · guarda sim · 25 h sem movimento · dono · PR_STALE' && ! _l 13 | grep -qF PR_GREEN_IDLE \
+     && _l 14 | grep -qF 'PR_EXTERNAL_UNTRIAGED' && ! _l 17 | grep -qF 'PR_EXTERNAL' && ! _l 16 | grep -qF 'PR_STALE,' \
+     && _l 11 | grep -qF 'CI verde · behind_by 0 · guarda não' && _l 11 | grep -qF PR_GREEN_IDLE \
+     && _l 16 | grep -qF 'behind_by 3' && ! _l 16 | grep -qF PR_STALE_BEHIND \
+     && _l 12 | grep -qF 'CI vermelho · behind_by 4' && _l 12 | grep -qF PR_STALE_BEHIND && ! _l 12 | grep -qF PR_GREEN_IDLE; then
+    record_pass "pr-queue: (b) PR_STALE (25 h sim, 23 h não), PR_EXTERNAL_UNTRIAGED (bot e dono não), PR_GREEN_IDLE (só verde sem guarda), PR_STALE_BEHIND (4 > 3 sim, 3 não), e todo CI com o behind_by"
   else record_fail "pr-queue: (b) bandeiras" "out=${_o}"; fi
   # (c) o relatório: resíduo pelo nome da branch (feat/a ⇒ feat-a.md), behind_by medido, e o compare que falha vira «?»
   _pq
-  if [ "${_rc}" -eq 0 ] && grep -qE '#11 · dono · 2 h sem movimento · CLEAN · behind_by 0 · resíduo sim' <<< "${_o}" \
-     && grep -qE '#16 · .* · behind_by 3 · resíduo não' <<< "${_o}" && grep -qE '#15 · .* · behind_by \? ·' <<< "${_o}"; then
+  if [ "${_rc}" -eq 0 ] && grep -qE '#11 · dono · 2 h sem movimento · CLEAN · CI verde · behind_by 0 · guarda não · resíduo sim' <<< "${_o}" \
+     && grep -qE '#16 · .* · behind_by 3 · guarda não · resíduo não' <<< "${_o}" && grep -qE '#15 · .* · behind_by \? ·' <<< "${_o}"; then
     record_pass "pr-queue: (c) relatório com resíduo pelo nome da branch, behind_by medido, e a chamada que estoura o prazo vira «?» sem derrubar a medição"
   else record_fail "pr-queue: (c) relatório" "rc=${_rc} out=${_o}"; fi
   # (d) CONGELAMENTO: branch sem PR, fila acima do teto, sem card isento ⇒ rc 1 com a fila e a ordem; SAC-6250 não é
   #     SAC-625 (a palavra inteira)
   _pq --check-new feat/nova; local _c1="${_rc}" _o1="${_o}"
   _pq --check-new feat/prefixo; local _c2="${_rc}"
-  if [ "${_c1}" -eq 1 ] && grep -qF 'CONGELADO — a fila do core tem 7 PR(s) abertos, acima do teto 3' <<< "${_o1}" \
+  if [ "${_c1}" -eq 1 ] && grep -qF 'CONGELADO — a fila do core tem 8 PR(s) abertos, acima do teto 3' <<< "${_o1}" \
      && grep -qF "drene nesta ordem: ${ORD}" <<< "${_o1}" && [ "${_c2}" -eq 1 ]; then
     record_pass "pr-queue: (d) PR novo com a fila acima do teto ⇒ CONGELADO (rc 1) com a fila e a ordem; citar SAC-6250 não isenta pelo SAC-625"
   else record_fail "pr-queue: (d) congelamento" "nova=${_c1} (${_o1}) prefixo=${_c2}"; fi
@@ -38269,7 +38282,7 @@ GH
   _pq --check-new feat/isenta; local _d2="${_rc}" _o2="${_o}"
   _o="$(PATH="${d}/bin:${PATH}" ONION_PR_QUEUE_TM="${d}/tm.sh" ONION_PR_QUEUE_EXEMPT="${d}/exempt.tsv" ONION_PR_QUEUE_REPO="${d}/r" \
         ONION_PR_QUEUE_SUBJECT="feat: o trem (SAC-625)" LC_ALL=C bash "${sut}" --check-new feat/nova 2>&1)"; local _d3=$?
-  PQ_CAP=7 _pq --check-new feat/nova; local _d4="${_rc}"
+  PQ_CAP=8 _pq --check-new feat/nova; local _d4="${_rc}"
   if [ "${_d1}" -eq 0 ] && [ "${_d2}" -eq 0 ] && grep -qF 'cita SAC-625, isento' <<< "${_o2}" && [ "${_d3}" -eq 0 ] && [ "${_d4}" -eq 0 ]; then
     record_pass "pr-queue: (e) branch com PR, card isento no commit ou no assunto por commitar, e fila no teto ⇒ rc 0"
   else record_fail "pr-queue: (e) passagens" "tem-pr=${_d1} isenta=${_d2} (${_o2}) assunto=${_d3} no-teto=${_d4}"; fi
@@ -38289,6 +38302,27 @@ ok = 0 <= a < b and all(k in blk and "die " in blk.split(k, 1)[1].split("\n")[0]
 sys.exit(0 if ok else 1)' "${fin}"; then
     record_pass "pr-queue: (g) o pr-finalize consulta a fila antes do commit e do rebase, e o congelado (rc 1) e a configuração inválida (rc 3) morrem"
   else record_fail "pr-queue: (g) ligação no pr-finalize" "a consulta à fila não vem antes do commit/rebase, ou o rc 1/3 não morre"; fi
+  # (h) ESCOPO só no core: o mesmo repo com carimbo de adotante (role: consumer) não trava nem mede, mesmo com a fila
+  #     do stub acima do teto; o carimbo `role: source` trava como o core sem carimbo
+  mkdir -p "${d}/r/.claude"; printf 'version: 9\nrole: consumer\n' > "${d}/r/.claude/.onion-version"
+  _pq --check-new feat/nova; local _h1="${_rc}" _oh="${_o}"
+  _pq --summary; local _h2="${_rc}" _oh2="${_o}"
+  printf 'version: 9\nrole: "source"\n' > "${d}/r/.claude/.onion-version"
+  _pq --check-new feat/nova; local _h3="${_rc}"
+  rm -f "${d}/r/.claude/.onion-version"
+  if [ "${_h1}" -eq 0 ] && grep -qF 'não é o core (role: consumer)' <<< "${_oh}" && [ "${_h2}" -eq 0 ] && ! grep -qF 'fila de PRs do core:' <<< "${_oh2}" && [ "${_h3}" -eq 1 ]; then
+    record_pass "pr-queue: (h) repo de adotante (role: consumer) não trava nem mede; role: source trava como o core"
+  else record_fail "pr-queue: (h) escopo só no core" "consumer=${_h1} (${_oh}) summary=${_h2} source=${_h3}"; fi
+  # (i) o pulso da batuta imprime a seção: a função chama o --summary (fora do --no-gh) e roda na linha final, antes
+  #     do exit com o rc do pulso
+  local bp="${REPO_ROOT}/.claude/validation/baton-pulse.sh"
+  if [ -f "${bp}" ] && python3 -I -c 'import re,sys
+s = open(sys.argv[1], encoding="utf-8").read()
+f = re.search(r"\n_pr_queue_section\(\) \{\n(.*?)\n\}\n", s, re.S)
+ok = bool(f) and "--summary" in f.group(1) and "\"${NOGH}\" != 1" in f.group(1) and re.search(r"^_rc=\$\?; .*; _pr_queue_section; exit \"\$\{_rc\}\"", s, re.M)
+sys.exit(0 if ok else 1)' "${bp}"; then
+    record_pass "pr-queue: (i) o pulso da batuta chama a seção da fila (--summary, fora do --no-gh) antes de sair com o rc do pulso"
+  else record_fail "pr-queue: (i) pulso" "a função _pr_queue_section ou a chamada dela na linha final do baton-pulse sumiu"; fi
 }
 _family run_pr_queue_selftests || true
 _family run_marketplace_generate_selftests || true
