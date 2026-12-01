@@ -3,7 +3,7 @@ branch: feat/bridge-a2a-inbox
 pr: 1802
 date: 2026-11-30
 reviewed_diff_sha256: dc3c54e06d5b84d356f3869927c854ff77d05467b9a3ba3eb862225f15375e19
-reviewed_code_sha256: f9beb170d66152a7f2363f4b0fd754cddbbc1bcf414b74b5479b064f1ced3738
+reviewed_code_sha256: b9b368f2b8376559f1e16470632f5aae4afcb488e3519c87681e1579f4fc3e28
 findings_total: 13
 findings_real: 13
 findings_blocking: 9
@@ -88,3 +88,12 @@ nota: "1ª passada REPROVOU (6 achados, todos curados); 2ª passada APROVOU com 
 ## Re-revisão (depois do 1º carimbo, 2026-11-30)
 
 Depois do primeiro `pr-finalize --push`, o CI da #1802 acusou a família `kg_machine_path`: a isenção `x_path_is_content: "citação"` do nó `D_DEV_BRAIN_BRIDGE_INBOX_DROPIN_1130` não estava no baseline da REGRA 99 (Caminho de máquina em nó de .kg.yaml). A cura foi uma linha em `.claude/validation/kg-machine-path-baseline.txt`, emitida pela máquina (`kg-machine-path-check.sh --emit-baseline`), sem tocar em lógica. Revisei eu mesmo, sem refutador novo: o caminho É o conteúdo do nó, porque são os valores decididos do drop-in. O outro vermelho do mesmo CI, `pr-merge-verified (ot23)` (o «pode rodar» do meio do turno), é de uma família que este diff não toca, e a mesma bancada passou na main (a3614162, 04:25Z). Ficou declarado como intermitente, a reconferir no CI desta rodada.
+
+## Recarimbo do selo na fórmula nova (2026-12-01, core)
+
+O selo `f9beb170…` foi gravado com a fórmula ANTIGA (`onion_codehash_legacy`, patch-id com contexto). O #1812 a aceita no recarimbo, mas não a converte para a fórmula nova. Por isso o rebase sobre o #1814 mudou o contexto, e o selo quebrou sem que o código tivesse mudado. A prova:
+
+- **Fórmula nova** (`onion_codehash`, só linhas ±) sobre o head enviado `05ee8a7df` (base `da68a1591`): `b9b368f2b8376559f1e16470632f5aae4afcb488e3519c87681e1579f4fc3e28`.
+- **Fórmula nova** sobre o head rebaseado (base `eea11225d`): `b9b368f2…`, igual. As 974 linhas de código conferidas são idênticas.
+
+O selo passa a ser o da fórmula nova. Não houve re-revisão porque não houve código novo.
