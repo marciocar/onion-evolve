@@ -16,6 +16,7 @@
     "Q_REVISOR_SEM_SALDO_DERRUBA_TODO_PR": "ac52aa7023a9e50c624ea7dfda6b68de"
   },
   "should": {
+    "integrity.inverted-supports": 1,
     "integrity.web-evidence-without-valid-from": 1,
     "yaml.unquoted-date": 1
   }

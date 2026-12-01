@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/inbox-sinais-2026-09.kg.yaml",
   "id": "inbox-sinais-2026-09",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "D_A_KB_PASSA_A_DIZER_O_QUE_O_MOTOR_FAZ": "a219ca8106091124947b336cdadda18d",
@@ -31,6 +34,8 @@
     "form.range.node.label": 23,
     "form.required.node.provenance": 4,
     "integrity.bare-decision": 1,
+    "integrity.inverted-supports": 1,
+    "integrity.trace-not-a-path": 1,
     "integrity.untraced-decision": 9
   }
 }

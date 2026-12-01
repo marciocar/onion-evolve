@@ -10,6 +10,120 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.61.0] - 2026-11-30
+
+Sem mudança de contrato (segue v4.30) e sem mudança de veredito: o candidato 4 da decisão da v5, o último do lote
+final («rótulo factual curto, separado da narrativa»), aprovado só como aviso, com 280 caracteres, sem barrar. O
+aviso já existe, com esse limite exato: `form.range.node.label`, SHOULD do contrato desde o v2 (`maxLength: 280` no
+`label` do nó), contado em code points, fora de todo perfil estrito. Por isso não há código novo, nem v4.31, nem
+dívida nova para ninguém; o `strict-1` não muda, e não há `strict-2`.
+
+- **Conformidade: o tamanho do rótulo não normaliza nem conta grafemas.** Dois casos em `latest/form/narrative/`
+  fixam o que a suíte já dizia em prosa: um rótulo de 140 letras, cada uma seguida de um acento agudo combinante
+  (NFD), tem 280 code points e não alerta (um leitor que conta bytes UTF-8 veria 420), e uma letra a mais dá 281 code
+  points em 141 grafemas, que alerta (um leitor que passa a NFC, ou conta grafemas, veria 141). A suíte vai de 879 a
+  881 casos; o leitor de referência e o leitor JS passam nos dois.
+- **Docs: a direção da escala do `source_tier` fica escrita.** A referência do formato do manual (nas duas línguas) e
+  a referência do contrato da skill passam a dizer que o `source_tier` vai de 1 a 10, que 10 é a fonte mais forte e 3
+  ou menos é fraca, e avisam do erro comum de ler tier 1 como «fonte primária». Só documentação, sem mudança de
+  contrato (segue o v4.30) e sem aviso novo de leitor: o inteiro de 1 a 10 já é fechado pelo MUST, as duas leituras
+  em uso (10 é a mais forte e «tier 1 = primária») usam os mesmos valores e um leitor não as distingue, e nenhum grafo
+  declara escala. As descrições do schema ficam como estão, porque fazem parte dos bytes da identidade do contrato. É a
+  cura de documentação do candidato 11 da decisão da v5 («escala de tier declarada no grafo»), cujo destino segue com o
+  mantenedor, medida antes de construir: cerca de uma leitura invertida em 3.366 nós com tier.
+
+## [4.60.0] - 2026-11-30
+
+Sem mudança de contrato (segue o v4.30) e sem mudança de veredito: o candidato 15 da decisão da v5, o segundo do lote
+final, como mudança de ferramenta do `kg_trace.py projection`, como toda mudança do checador de projeção desde a 4.35.0.
+O contrato do `.kg.yaml` não muda, a suíte de conformidade não muda (879 casos), o `strict-1` não muda, e não há
+`strict-2`.
+
+- **`kg_trace projection`: a página com `kg:` declara a projeção.** A chave `kg:` de uma migalha ou de um resumo, que
+  diz de que grafo ele nasceu, é lida como `projection_of` daquele grafo: a página com `kg:` e sem `projection_of` é
+  conferida, e conta em `kg_pages`. Vale um caminho, uma lista, ou um caminho seguido de comentário (`caminho — por
+  quê`): os pedaços que terminam em `.kg.yaml` ou `.kg.json`, caminho ou URL, são os grafos (aspas, parênteses, link
+  Markdown e pontuação final são cortados), e o resto é comentário, inclusive outra URL. Ali nada reprova, para o que
+  passava seguir passando: o id que não resolve em nenhum grafo vai a `kg_missing`, e o `kg:` que não nomeia um grafo
+  que se lê vai a `kg_unresolved`, os dois avisos. Na varredura, a página que só o `kg:` traz, e que o checador pulava,
+  nunca dá rc 2: o frontmatter que não se lê (um comentário com `: `, por exemplo), o corpo fora de UTF-8, ou o
+  `projection_ignore` ou o `projection_faithful` malformado vão a `kg_broken`, aviso, e a página não é conferida; a
+  revisão separada pegou essa regressão antes do merge. Com as duas chaves, vale o `projection_of`, e o grafo do `kg:`
+  que ele não lista vai a `kg_mismatch` (aviso). O `projection_faithful` só vale com `projection_of`. As cinco chaves são
+  aditivas na `kg-ssot.projection/1`, fora do `required`; o consumidor que valida contra uma cópia velha do schema, com
+  `additionalProperties: false`, tem de atualizá-la, como no `superseded_cited` da 4.46.0.
+- **Medido em 2026-11-30, antes e depois.** No primeiro adotante, no commit atual: 1 página conferida antes (pelo
+  `projection_of`), 174 depois (173 só pelo `kg:`), 132 ids em `kg_missing` em 54 páginas, 8 `kg:` que não resolvem,
+  rc 0 antes e depois. Neste repositório: 48 páginas antes, 73 depois (25 só pelo `kg:`), 5 ids em `kg_missing` e 3 em
+  `kg_unresolved`, rc 0 antes e depois. Nenhuma página dos dois tem um `kg:` fora do seu `projection_of`. As páginas novas também alimentam `elsewhere`,
+  `outside`, `uncited` e `superseded_cited`: neste repositório o `elsewhere` vai de 1 a 63 e o `superseded_cited` de 14
+  a 28, e no primeiro adotante o `superseded_cited` vai de 0 a 36; toda entrada nova vem de página nova, e o rc não
+  muda. É
+  heurística: um nome entre crases que não é nó (uma variável de ambiente) também cai em `kg_missing`; liste-o no
+  `projection_ignore`, ou declare `projection_of` para a página reprovar no id que falta.
+
+## [4.59.0] - 2026-11-30
+
+Contrato v4.30, só SHOULD: nenhum grafo que passava reprova, e nenhum veredito MUST muda. Um aviso do leitor da
+decisão da v5 (o candidato 7, o primeiro do lote final: 7, 15, 11 e 4, uma minor cada), nos dois leitores; o
+`strict-1` não muda, e não há `strict-2`.
+
+- **Contrato v4.30: a seta invertida.** O `integrity.inverted-supports` avisa na aresta `SUPPORTS` da lista `edges`
+  que sai de uma afirmação (`claim`, `decision`, `rule` ou `policy`) e chega a uma `evidence` do mesmo grafo. A
+  direção do contrato é a evidência apoiar a afirmação (`evidence SUPPORTS claim`): troque `from` e `to`, ou, quando a
+  afirmação só levou à medição, diga isso com `TRACES_TO` saindo da evidência. Um aviso por aresta, no lugar da
+  aresta, porque é a aresta que se conserta. O conjunto de tipos de afirmação é o da medição da
+  v5, sem o `hypothesis`, que não está no enum de `node_type`; `question`, `entity`, `artifact`, `invariant`, `state`
+  e `event` não são julgados. Medido em 2026-11-30: 47 arestas no core, no commit fixado (os 46 e
+  47 da medição da v5), e 9 arestas em 4 grafos deste repositório fora das fixtures da suíte de conformidade, todas saindo de uma `claim`. Lidas as 9 à mão: uma é
+  caso sintético, e em 7 a `evidence` é um agregado (o resumo de uma rodada de pesquisa, ou a evidência que uma claim de
+  «superação» reafirma), e em uma é uma objeção que a claim alimenta; ali o conserto pode ser outra aresta, não a troca.
+  É heurística, e por isso fica aviso.
+- **Limite declarado: a aresta entre grafos.** A aresta das `external_edges`, ou a que tem o alvo em outro arquivo, não
+  é julgada: o leitor lê um arquivo só e não conhece o `node_type` do nó em outro grafo. A seta invertida entre grafos
+  segue passando.
+- **O que o seu gate vê.** O contrato SHOULD muda, então o gate imprime uma vez o aviso `· identity`, e o
+  `kg_gate.py --update` grava a identidade nova. O `integrity.inverted-supports` depende do `node_type` das duas pontas
+  da aresta, e o hash do nó vê a aresta, mas não o tipo do nó do outro lado; por isso fica fora da `INHERIT_SINCE`
+  (como o `integrity.answered-question-open` no v4.29; o v4.30 vai na `INHERIT_NONE`): onde ele aparecer, vire a seta
+  ou aceite a dívida com o motivo, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression
+  "contract v4.30: inverted SUPPORTS edges"`. Um grupo novo na suíte, `latest/integrity/inverted/`, e um caso antigo
+  (`latest/integrity/references/valid-chain.kg.yaml`) que passa a levar também o aviso novo: a suíte vai de 866 a 879
+  casos.
+
+## [4.58.0] - 2026-11-29
+
+Contrato v4.29, só SHOULD: nenhum grafo que passava reprova, e nenhum veredito MUST muda. Dois avisos do leitor da
+decisão da v5 (candidatos 8 e 14), nos dois leitores; o `strict-1` não muda.
+
+- **Contrato v4.29: a pergunta respondida que segue aberta.** `integrity.answered-question-open` avisa na `question`
+  ainda pendente (nem `done`, nem `superseded`, nem `refuted`) que um nó do mesmo grafo já respondeu, por uma de duas
+  formas: um nó assentado (nem `open`, nem `refuted`, nem `superseded`) a `SUPERSEDES`, que é a regra do aviso
+  «pergunta RESPONDIDA» do radar, ou uma `decision` `done` a `SUPPORTS` ou `TRACES_TO`. Só a lista `edges` conta: o nó de
+  outro grafo não tem o status lido aqui. Não há tipo de aresta novo (o enum de `edge_type` segue fechado): feche a
+  pergunta (`done`; respondida não é superada) ou, se ela segue aberta de fato, diga por quê na narrative e use a aresta
+  que diz o que ela é (a pergunta `TRACES_TO` a decisão de onde nasceu, ou `CONSTRAINS` quando só refina).
+- **Contrato v4.29: o trace que não é âncora.** `integrity.trace-not-a-path` avisa no `trace` com texto que não é
+  caminho, URL, nó (`kg-node://`) nem lista deles (separada por espaço, `·`, vírgula ou ponto e vírgula): o trace com
+  comando (cano, crase ou `$(` antes do primeiro `#` de um pedaço que não é URL, ou `grep`, `rg`, `bash`, `python`,
+  `curl`, `jq`, `sed`, `awk`, `WebFetch` e `WebSearch` entre espaços) ou com prosa. A parte julgada é a de antes de `#`,
+  `:` ou `?`, como no `kg_trace.py`: `ops/x.sh:257,330` e `docs/a.md:232-233,310-314` são caminhos, e um `|` na query de
+  uma URL não é comando; letra de qualquer escrita é caractere de caminho. O como-foi-medido vai em `provenance.method`,
+  e o lugar dentro da fonte em `provenance.locator`. Nenhum disco é lido: quem confere se o caminho existe segue sendo o
+  `kg_trace.py`. O arquivo da raiz sem ponto (`LICENSE`), o id solto de um nó, a expansão de chaves
+  (`docs/x-{a,b}.md`), o prefixo de repositório (`repo:docs/x.md`), o til da pasta pessoal e o caminho do Windows são lidos como
+  palavra; depois do primeiro `:` de um pedaço nada é julgado (como no `kg_trace.py`), e o acento escrito decomposto (NFD, a letra seguida da marca combinante) é lido como prosa. Só a URL http(s) fica isenta das marcas de comando: `/var/log/x.log|sort` é comando. É muita dívida real: medido em 2026-11-29, pega 913 dos 3324 nós deste repositório (27%, 37% dos traces) e
+  1673 dos 9507 nós do core (18%, 24% dos traces), e uma amostra aleatória de 20 disparos deu 20 traces que não são
+  âncora (comandos e prosa). No gate do adotante é dívida herdada do contrato (abaixo).
+- **O que o seu gate vê.** O contrato SHOULD muda, então o gate imprime uma vez o aviso `· identity`, e o
+  `kg_gate.py --update` grava a identidade nova. O `integrity.trace-not-a-path` lê só o campo do próprio nó e é dívida
+  herdada do contrato (`INHERIT_SINCE`): no nó intacto desde a base, nenhuma piora e nenhum `--accept-regression`. O
+  `integrity.answered-question-open` depende do status de outro nó, que o hash da pergunta não vê, e fica fora dessa
+  tabela: onde ele aparecer, feche a pergunta ou aceite a dívida com o motivo, `python3 -I -B
+  vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "contract v4.29: answered questions still open"`. Dois
+  grupos novos na suíte, `latest/integrity/answered/` e `latest/integrity/anchor/`, e onze casos antigos que passam a
+  levar também o aviso novo: a suíte vai de 831 a 866 casos.
+
 ## [4.57.0] - 2026-11-29
 
 Contratos v4.27 e v4.28, só SHOULD: nenhum grafo que passava reprova, e nenhum veredito MUST muda. O sinônimo condicional do `x_term`, a data do fato declarada como ausente (`x_valid_from_status`), o perfil estrito opcional `strict-1` no `kg_gate.py --touched --profile` e a dívida trazida pelo contrato, para um código SHOULD novo num nó que não mudou não ser piora.

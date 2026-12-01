@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/fios-abertos.kg.yaml",
   "id": "fios-abertos",
+  "inherited": {
+    "integrity.trace-not-a-path": 2
+  },
   "must": [],
   "nodes": {
     "A_ANUNCIO_DERIVA_O_NUMERO_DA_MEDICAO": "a744731e94871b7e6663d6861a1baeb6",
@@ -27,6 +30,7 @@
     "form.range.node.label": 15,
     "form.required.node.provenance": 3,
     "integrity.bare-decision": 3,
+    "integrity.trace-not-a-path": 2,
     "integrity.untraced-decision": 2
   }
 }

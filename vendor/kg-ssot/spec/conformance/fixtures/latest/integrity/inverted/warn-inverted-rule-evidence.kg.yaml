@@ -1,0 +1,32 @@
+meta:
+  schema_version: "1"
+  id: warn-inverted-rule-evidence
+nodes:
+  - id: R_A
+    node_type: rule
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    label: "O nó sintético R_A."
+    narrative: "Por que o nó sintético R_A existe: caso de conformidade."
+    provenance:
+      source: "Fonte R_A"
+      locator: "caso de conformidade"
+      method: "measurement: caso sintético"
+  - id: EV_A
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    label: "O nó sintético EV_A."
+    narrative: "Por que o nó sintético EV_A existe: caso de conformidade."
+    provenance:
+      source: "Fonte EV_A"
+      locator: "caso de conformidade"
+      method: "measurement: caso sintético"
+edges:
+  - from: R_A
+    to: EV_A
+    edge_type: SUPPORTS

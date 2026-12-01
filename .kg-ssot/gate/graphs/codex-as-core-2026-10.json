@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/codex-as-core-2026-10/codex-as-core-2026-10.kg.yaml",
   "id": "codex-as-core-2026-10",
   "inherited": {
+    "integrity.trace-not-a-path": 28,
     "integrity.web-evidence-without-valid-from": 28
   },
   "must": [],
@@ -89,6 +90,7 @@
     "Q_ONION_CODEX_HOOKS_JSON_FIX_IN_PORT_1026": "0d76525bf20669df7beba085b9f117e2"
   },
   "should": {
+    "integrity.trace-not-a-path": 28,
     "integrity.web-evidence-without-valid-from": 28
   }
 }

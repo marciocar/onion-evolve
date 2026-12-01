@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml",
   "id": "merge-process-onion-2026-10",
   "inherited": {
+    "integrity.trace-not-a-path": 11,
     "integrity.web-evidence-without-valid-from": 11
   },
   "must": [],
@@ -86,6 +87,7 @@
     "Q_MERGE_PROCESS_ONION_2026_10": "32850ffcf3af09230bdd31adb95da24a"
   },
   "should": {
+    "integrity.trace-not-a-path": 11,
     "integrity.web-evidence-without-valid-from": 11
   }
 }

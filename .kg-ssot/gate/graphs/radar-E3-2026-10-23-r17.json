@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/radar-E3-2026-10-23-r17/radar-E3-2026-10-23-r17.kg.yaml",
   "id": "radar-E3-2026-10-23-r17",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "C_SUPERACAO_20261023_DENY_MORA_NO_RUNNER_DO_CONVIDADO": "018d53ef3e1a331f49aadd314d0f7071",
@@ -23,5 +26,7 @@
     "Q_PERNA_DE_LEITURA_AVISA_NO_SED_I_EM_ARQUIVO_RASTREADO_1023": "88267fc75060909c949fcd368c84b480",
     "Q_SUBIR_SDK_DO_BRIDGE_E_PIN_DO_REVISOR_PARA_2_1_309_1023": "40b6d6f7b4f1ff9dd0d9e36f497b18cf"
   },
-  "should": {}
+  "should": {
+    "integrity.trace-not-a-path": 1
+  }
 }

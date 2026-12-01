@@ -15,6 +15,7 @@
   },
   "should": {
     "form.range.node.label": 9,
-    "integrity.bare-decision": 1
+    "integrity.bare-decision": 1,
+    "integrity.inverted-supports": 1
   }
 }

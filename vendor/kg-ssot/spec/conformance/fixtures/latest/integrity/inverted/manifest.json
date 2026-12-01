@@ -1,0 +1,103 @@
+{
+  "description": "A seta invertida (v4.30, o candidato 7 da decisão da v5): aviso SHOULD do leitor, integrity.inverted-supports, na aresta SUPPORTS da lista edges que sai de uma afirmação (claim, decision, rule ou policy) e chega a uma evidence do mesmo grafo. A direção do contrato é a evidência apoiar a afirmação (evidence SUPPORTS claim). Um aviso por aresta, no lugar da aresta. A aresta entre grafos não é julgada: o leitor lê um arquivo só e não conhece o node_type do nó em outro grafo.",
+  "layer": "integrity",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "warn-inverted-claim-evidence.kg.yaml",
+      "description": "claim que apoia uma evidence por SUPPORTS: a seta invertida (o caso medido no core)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.inverted-supports"
+      ]
+    },
+    {
+      "file": "warn-inverted-decision-evidence.kg.yaml",
+      "description": "decision done que apoia uma evidence: a decisão não apoia a medida que a sustenta",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.inverted-supports"
+      ]
+    },
+    {
+      "file": "warn-inverted-rule-evidence.kg.yaml",
+      "description": "rule que apoia uma evidence por SUPPORTS",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.inverted-supports"
+      ]
+    },
+    {
+      "file": "warn-inverted-policy-evidence.kg.yaml",
+      "description": "policy que apoia uma evidence por SUPPORTS",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.inverted-supports"
+      ]
+    },
+    {
+      "file": "warn-inverted-both-directions.kg.yaml",
+      "description": "a seta certa e a invertida entre os mesmos dois nós: a invertida avisa",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.inverted-supports"
+      ]
+    },
+    {
+      "file": "warn-inverted-twice.kg.yaml",
+      "description": "duas claims que apoiam a mesma evidence: um aviso por aresta",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.inverted-supports"
+      ]
+    },
+    {
+      "file": "valid-evidence-supports-claim.kg.yaml",
+      "description": "a evidence que apoia a claim: a direção certa, o conserto",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-evidence-traces-to-claim.kg.yaml",
+      "description": "a evidence que nasceu da claim diz isso com TRACES_TO: nada a alertar",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-claim-constrains-evidence.kg.yaml",
+      "description": "claim com CONSTRAINS para uma evidence: só a SUPPORTS é julgada",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-evidence-supports-evidence.kg.yaml",
+      "description": "evidence que apoia evidence: não é afirmação, nada a alertar",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-claim-supports-claim.kg.yaml",
+      "description": "claim que apoia claim: o alvo não é evidence, nada a alertar",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-question-supports-evidence.kg.yaml",
+      "description": "question que apoia evidence: question não afirma, fora do aviso",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-claim-supports-external-evidence.kg.yaml",
+      "description": "claim que apoia, pelas external_edges, um nó de outro grafo: o tipo do alvo não é lido aqui (limite declarado)",
+      "valid": true,
+      "codes": []
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/07-conformance-and-readers.md sha256:58bc55a864807e13 -->
+<!-- translation-of: docs/manual/07-conformance-and-readers.md sha256:d2866f2b24e4d91a -->
 # 7. Conformidade e leitores
 
 [English](../07-conformance-and-readers.md) | **Português (Brasil)**
@@ -70,7 +70,8 @@ cego que o gate tinha antes da 4.56.1. O gate mede os dois, e o `kg_validate.py 
 ### Três armadilhas que a suíte pega
 
 - **Tamanho de texto em code points.** O limite de 280 caracteres do `label` conta code points, como o `maxLength`
-  do JSON Schema. Um emoji vale 1. O `str.length` do JavaScript conta 2.
+  do JSON Schema. Um emoji vale 1. O `str.length` do JavaScript conta 2. Uma letra seguida de acento combinante
+  vale 2: o tamanho não normaliza para NFC nem conta grafemas.
 - **`format: date` como anotação.** Muitos validadores pulam a checagem de formato por padrão. Aqui a data ruim
   reprova.
 - **`$` antes de quebra de linha.** Os `pattern` seguem a semântica do ECMA-262: `$` não casa antes de uma quebra

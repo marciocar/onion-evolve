@@ -14,5 +14,7 @@
     "E_REVERIFY_1027_PROGRESS_HELPER_30_DE_30": "2e3624943be4949bc268e7c5f65024ba",
     "Q_ADAPTER_LER_STORY_POINTS": "7bfda7532156339e3d303caf7601f2cd"
   },
-  "should": {}
+  "should": {
+    "integrity.inverted-supports": 2
+  }
 }

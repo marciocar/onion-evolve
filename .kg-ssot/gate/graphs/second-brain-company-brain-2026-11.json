@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml",
   "id": "second-brain-company-brain-2026-11",
+  "inherited": {
+    "integrity.trace-not-a-path": 49
+  },
   "must": [],
   "nodes": {
     "C_OPCAO_A_RESUME_ADR003_ONDEVICE": "9a8d0c3a909b08d84b3c4c95fea02678",
@@ -76,5 +79,8 @@
     "E_OBJECAO_37_OPTION_A_PREMISE_CONTRADICTS_CODE": "7f478a5440273cef859719c85b4e5c60",
     "Q_SECOND_BRAIN_COMPANY_BRAIN_2026_11": "ce359bd27076ba4a204d73ac772fbb3b"
   },
-  "should": {}
+  "should": {
+    "integrity.answered-question-open": 1,
+    "integrity.trace-not-a-path": 49
+  }
 }

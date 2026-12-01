@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://kg-ssot.dev/spec/projection.schema.json",
   "title": "kg-ssot.projection/1",
-  "description": "Desde a 4.35.0. A saída de kg_trace.py projection --format json: cada página .md com projection_of no frontmatter, e cada id que ela cita entre crases, contra os grafos que ela declara. resolved conta os ids achados num grafo do projection_of; elsewhere lista os achados só em outro grafo do corpus (aviso, não reprova); outside, os não achados quando o projection_of declara uma URL de outro repositório que o --with não carregou (não julgado); missing, os que reprovam (integrity.projection-id-missing). graph_errors lista o grafo do projection_of que não existe ou não se lê. skipped conta o vocabulário do contrato, o projection_ignore da página e, nas páginas dadas pelo nome, a que não tem projection_of. rc: 0 sem missing nem graph_errors; 1 com algum; 2 entrada quebrada.",
+  "description": "Desde a 4.35.0. A saída de kg_trace.py projection --format json: cada página .md com projection_of no frontmatter, e cada id que ela cita entre crases, contra os grafos que ela declara. resolved conta os ids achados num grafo do projection_of; elsewhere lista os achados só em outro grafo do corpus (aviso, não reprova); outside, os não achados quando o projection_of declara uma URL de outro repositório que o --with não carregou (não julgado); missing, os que reprovam (integrity.projection-id-missing). graph_errors lista o grafo do projection_of que não existe ou não se lê. skipped conta o vocabulário do contrato, o projection_ignore da página e, nas páginas dadas pelo nome, a que não tem projection_of nem kg:. Desde o candidato 15 da decisão da v5, o kg: do frontmatter também declara a projeção (kg_pages, kg_missing, kg_unresolved, kg_mismatch e kg_broken, aditivos e fora do required), e ali nada reprova. rc: 0 sem missing nem graph_errors; 1 com algum; 2 entrada quebrada.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -163,7 +163,7 @@
       "items": {
         "type": "string"
       },
-      "description": "As páginas que declaram projection_of e não citam nenhum id entre crases: nada foi conferido nelas (aviso, não reprova). O id em texto corrido, fora de crases, não é lido."
+      "description": "As páginas que declaram projection_of (ou só kg:) e não citam nenhum id entre crases: nada foi conferido nelas (aviso, não reprova). O id em texto corrido, fora de crases, não é lido."
     },
     "superseded_cited": {
       "description": "Desde a 4.46.0, aditivo e fora do required: o id citado que resolve só em nós superseded ou refuted dos grafos do projection_of (se algum o tem vivo, não entra). Aviso: o rc não muda.",
@@ -215,6 +215,101 @@
             "minimum": 1
           },
           "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "kg_pages": {
+      "description": "Desde o candidato 15 da decisão da v5, aditivo e fora do required: as páginas sem projection_of conferidas pelo kg: do frontmatter (o texto, ou cada item, partido em espaço, vírgula, ponto e vírgula e no «](» de um link; o pedaço que termina em .kg.yaml ou .kg.json, caminho ou URL, é grafo, e o resto é comentário). Também entram em pages.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "kg_missing": {
+      "description": "Aditivo: na página que só o kg: declara, o id citado que não resolve em nenhum grafo do kg: nem em outro do corpus. Aviso: o rc não muda (só o projection_of reprova, em missing).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "page",
+          "id"
+        ],
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "kg_unresolved": {
+      "description": "Aditivo: o kg: sem projection_of que não nomeia grafo (kg leva o valor em texto, a lista com os itens separados por «; », cortado em 200 caracteres) ou que nomeia um que não existe ou não se lê (kg leva esse grafo). Aviso: o rc não muda.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "page",
+          "kg"
+        ],
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "kg": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "kg_mismatch": {
+      "description": "Aditivo: a página com projection_of e kg:, em que o kg: nomeia um grafo que o projection_of não lista. Vale o projection_of. Aviso: o rc não muda.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "page",
+          "kg",
+          "projection_of"
+        ],
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "kg": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "projection_of": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "kg_broken": {
+      "description": "Aditivo: na varredura, a página que só o kg: trouxe (sem projection_of) e que não se confere: o frontmatter que não se lê, o corpo fora de UTF-8, ou o projection_ignore que não é lista ou o projection_faithful que não é booleano (estes dois também na página dada pelo nome). Antes do kg: a varredura pulava essa página; por isso é aviso, o rc não muda, e a página não é conferida.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "page",
+          "reason"
+        ],
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "reason": {
             "type": "string"
           }
         },

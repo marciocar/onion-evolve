@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/onion-distribution-packages-2026-11/onion-distribution-packages-2026-11.kg.yaml",
   "id": "onion-distribution-packages-2026-11",
   "inherited": {
+    "integrity.trace-not-a-path": 71,
     "integrity.web-evidence-without-valid-from": 33
   },
   "must": [],
@@ -113,6 +114,7 @@
     "Q_ONION_DISTRIBUTION_PACKAGES_1105": "24d5b051d37551bb6dd03229e09733f1"
   },
   "should": {
+    "integrity.trace-not-a-path": 71,
     "integrity.web-evidence-without-valid-from": 33
   }
 }

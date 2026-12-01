@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/persona-fases-2-3-2026-11.kg.yaml",
   "id": "persona-fases-2-3-2026-11",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "C_PF_BRIDGE_IN_MESSAGING_1108": "23a4ebe039f08afaf86ccf3e985d6a9e",
@@ -14,5 +17,7 @@
     "Q_PF_IDENTITY_ROLE_1123": "b09094edb7c6f27f8c7e6b0fc7cc2391",
     "Q_PF_ORDER_RECHECK_1117": "f3765273f1db576487bbad7bedd0c1cc"
   },
-  "should": {}
+  "should": {
+    "integrity.trace-not-a-path": 1
+  }
 }

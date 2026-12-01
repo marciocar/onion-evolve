@@ -10,6 +10,123 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.61.0] - 2026-11-30
+
+No contract change (it stays v4.30) and no verdict change: candidate 4 of the v5 decision, the last of the final lot
+("a short factual label, kept apart from the narrative"), approved as a warning only, at 280 characters, without
+failing anything. The warning already exists, with that exact limit: `form.range.node.label`, a SHOULD of the contract
+since v2 (`maxLength: 280` on the node's `label`), counted in code points, outside every strict profile. So there is
+no new code, no v4.31, and no new debt for anyone; `strict-1` does not change, and there is no `strict-2`.
+
+- **Conformance: the label length does not normalize and does not count graphemes.** Two cases in
+  `latest/form/narrative/` pin what the suite already said in prose: a label of 140 letters each followed by a
+  combining acute accent (NFD) is 280 code points and does not warn (a reader that counts UTF-8 bytes would see 420),
+  and one more letter makes 281 code points in 141 graphemes, which warns (a reader that converts to NFC, or counts
+  graphemes, would see 141). The suite grows from 879 to 881 cases; the reference reader and the JS reader pass both.
+- **Docs: the direction of the `source_tier` scale is written down.** The manual's format reference (both languages)
+  and the skill's contract reference now say that `source_tier` goes from 1 to 10, that 10 is the strongest source and
+  3 or less is weak, and warn against the common mistake of reading tier 1 as "primary source". Documentation only,
+  with no contract change (it stays v4.30) and no new reader warning: the integer 1 to 10 is already closed by the MUST,
+  the two readings that were in use (10 strongest and "tier 1 = primary") share the same values and cannot be told
+  apart by a reader, and no graph declares a scale. The schema descriptions are left untouched, because they are part
+  of the bytes of the contract identity. This is the documentation fix of candidate 11 of the v5 decision ("tier scale
+  declared in the graph"), whose destination stays with the maintainer, measured before building: about one inverted
+  reading in 3,366 tiered nodes.
+
+## [4.60.0] - 2026-11-30
+
+No contract change (it stays v4.30) and no verdict change: candidate 15 of the v5 decision, the second of the final
+lot, as a tool change of `kg_trace.py projection`, as every change of the projection checker since 4.35.0 has been.
+The `.kg.yaml` contract does not change, the conformance suite does not change (879 cases), `strict-1` does not
+change, and there is no `strict-2`.
+
+- **`kg_trace projection`: a page with `kg:` declares the projection.** The `kg:` key of a note or a summary, which says
+  which graph it came from, is read as `projection_of` for that graph: a page with `kg:` and no `projection_of` is
+  checked, and counted in `kg_pages`. A path, a list, or a path followed by a comment (`path — why`) is accepted: the
+  pieces that end in `.kg.yaml` or `.kg.json`, a path or a URL, are the graphs (quotes, brackets, a Markdown link and
+  trailing punctuation are cut), and the rest is a comment, another URL included. There, nothing fails, so that what
+  passed keeps passing: an id that resolves in no graph goes to `kg_missing`, and a `kg:` that names no graph that reads
+  goes to `kg_unresolved`, both warnings. In the scan, a page that only `kg:` brings in, and that the checker used to
+  skip, never gives rc 2: a front matter that does not read (a comment with `: ` in it, for instance), a body that is
+  not UTF-8, or a malformed `projection_ignore` or `projection_faithful` goes to `kg_broken`, a warning, and the page is
+  not checked; the separate review caught that regression before the merge. With both keys, `projection_of` rules, and
+  a graph of the `kg:` that it does not list goes to `kg_mismatch` (a warning). `projection_faithful` only applies with
+  `projection_of`. The five keys are additive in `kg-ssot.projection/1`, outside `required`; a consumer that validates
+  against an old copy of the schema, with `additionalProperties: false`, has to update it, as with `superseded_cited` in
+  4.46.0.
+- **Measured on 2026-11-30, before and after.** On the first adopter, at its current commit: 1 page checked before
+  (by `projection_of`), 174 after (173 by `kg:` only), 132 ids in `kg_missing` on 54 pages, 8 `kg:` that do not
+  resolve, rc 0 before and after. In this repository: 48 pages before, 73 after (25 by `kg:` only), 5 ids in
+  `kg_missing` and 3 in `kg_unresolved`, rc 0 before and after. No page in either has a `kg:` outside its
+  `projection_of`. The new pages also feed `elsewhere`, `outside`, `uncited` and `superseded_cited`: in this
+  repository `elsewhere` goes from 1 to 63 and `superseded_cited` from 14 to 28, and on the first adopter
+  `superseded_cited` goes from 0 to 36; every new entry comes from a new page, and the rc does not change. It is a heuristic: a name between backticks that is not a node (an environment variable) also lands in
+  `kg_missing`; list it in `projection_ignore`, or declare `projection_of` to make the page fail on a missing id.
+
+## [4.59.0] - 2026-11-30
+
+Contract v4.30, SHOULD only: no graph that passed fails, and no MUST verdict changes. One reader warning from the v5
+decision (candidate 7, the first of the final lot: 7, 15, 11 and 4, one minor each), in both readers; `strict-1` does
+not change, and there is no `strict-2`.
+
+- **Contract v4.30: the inverted arrow.** `integrity.inverted-supports` warns on a `SUPPORTS` edge in the `edges` list
+  that leaves an assertion (`claim`, `decision`, `rule` or `policy`) and reaches an `evidence` of the same graph. The
+  direction of the contract is the evidence supporting the assertion (`evidence SUPPORTS claim`): swap `from` and
+  `to`, or, when the assertion only led to the measurement, say so with `TRACES_TO` from the evidence. One warning per
+  edge, placed on the edge, since the edge is what gets fixed. The set of assertion types is
+  the one the v5 measurement used, without `hypothesis`, which is not in the `node_type` enum; `question`, `entity`,
+  `artifact`, `invariant`, `state` and `event` are not judged. Measured on 2026-11-30: 47 edges in the core at
+  the pinned commit (the 46 and 47 of the v5 measurement) and 9 edges in 4 graphs of this repository outside the fixtures of the conformance suite, all from a
+  `claim`. Reading the 9 by hand: one is a synthetic fixture, and in 7 the `evidence` is an aggregate (the summary
+  of a research round, or the evidence a «superação» claim restates), and in one it is an objection the claim feeds;
+  there the fix may be another edge, not the swap.
+  It is a heuristic, which is why it stays a warning.
+- **Declared limit: edges between graphs.** An edge in `external_edges`, or one whose target lives in another file, is
+  not judged: the reader reads one file and does not know the `node_type` of a node in another graph. The inverted
+  arrow across graphs still passes.
+- **What your gate sees.** The SHOULD contract changes, so the gate prints the `· identity` notice once, and
+  `kg_gate.py --update` records the new identity. `integrity.inverted-supports` depends on the `node_type` of both
+  ends of the edge, and a node's hash sees the edge but not the type of the node on the other side, so it stays out
+  of `INHERIT_SINCE` (as `integrity.answered-question-open` did in v4.29; v4.30 goes in `INHERIT_NONE`): where it
+  appears, turn the arrow around or accept the debt with the reason, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py
+  --update --accept-regression "contract v4.30: inverted SUPPORTS edges"`. A new suite group,
+  `latest/integrity/inverted/`, and one older case (`latest/integrity/references/valid-chain.kg.yaml`) that now also
+  carries the new warning: the suite goes from 866 to 879 cases.
+
+## [4.58.0] - 2026-11-29
+
+Contract v4.29, SHOULD only: no graph that passed fails, and no MUST verdict changes. Two reader warnings from the v5
+decision (candidates 8 and 14), in both readers; `strict-1` does not change.
+
+- **Contract v4.29: the answered question that stays open.** `integrity.answered-question-open` warns on a `question`
+  still pending (not `done`, `superseded` or `refuted`) that a node of the same graph already answers, in one of two
+  forms: a settled node (not `open`, `refuted` or `superseded`) `SUPERSEDES` it, which is the rule of the radar's
+  «answered question» warning, or a `decision` that is `done` `SUPPORTS` it or `TRACES_TO` it. Only the `edges` list
+  counts: a node in another graph has no status read here. There is no new edge type (the `edge_type` enum stays
+  closed): close the question (`done`; answered is not superseded), or, if it really stays open, say why in the
+  narrative and use the edge that says what it is (the question `TRACES_TO` the decision it came from, or `CONSTRAINS`
+  when it only refines).
+- **Contract v4.29: the trace that is not an anchor.** `integrity.trace-not-a-path` warns on a `trace` with text that
+  is not a path, a URL, a node (`kg-node://`) or a list of them (separated by spaces, `·`, commas or semicolons): a
+  trace with a command (a pipe, a backtick or `$(` before the first `#` of a piece that is not a URL, or `grep`, `rg`,
+  `bash`, `python`, `curl`, `jq`, `sed`, `awk`, `WebFetch` or `WebSearch` between spaces) or with prose. The part before
+  `#`, `:` or `?` is what is judged, as in `kg_trace.py`, so `ops/x.sh:257,330` and `docs/a.md:232-233,310-314` are
+  paths, and a `|` in the query of a URL is not a command; a letter of any script is a path character. How it was
+  measured goes in `provenance.method`, and the place inside the source in `provenance.locator`. No disk is read:
+  `kg_trace.py` is still what checks that the path exists. A root file without a dot (`LICENSE`), a bare node id, a
+  brace expansion (`docs/x-{a,b}.md`), a repository prefix (`repo:docs/x.md`), the home-directory tilde and a Windows path read as words; after the first `:` of a piece nothing is judged (as in `kg_trace.py`), and an accent written decomposed (NFD, a letter followed by a combining mark) reads as prose. Only an http(s) URL is exempt from the command marks: `/var/log/x.log|sort` is a command.
+  It is a lot of real debt: measured on 2026-11-29, it hits 913 of the 3324 nodes of this repository (27%, 37% of the
+  traces) and 1673 of the 9507 nodes of the core (18%, 24% of the traces), and a random sample of 20 hits was 20 traces
+  that are not anchors (commands and prose). On an adopter's gate it is contract-carried debt (below).
+- **What your gate sees.** The SHOULD contract changes, so the gate prints the `· identity` notice once, and
+  `kg_gate.py --update` records the new identity. `integrity.trace-not-a-path` reads only the node's own field and is
+  contract-carried debt (`INHERIT_SINCE`): on a node unchanged since the baseline, no worsening and no
+  `--accept-regression`. `integrity.answered-question-open` depends on the status of another node, which the
+  question's hash does not see, so it stays out of that table: where it appears, close the question or accept the debt
+  with the reason, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "contract v4.29:
+  answered questions still open"`. Two new suite groups, `latest/integrity/answered/` and `latest/integrity/anchor/`,
+  and eleven older cases that now also carry the new warning: the suite goes from 831 to 866 cases.
+
 ## [4.57.0] - 2026-11-29
 
 Contracts v4.27 and v4.28, SHOULD only: no graph that passed fails, and no MUST verdict changes. The conditional synonym of `x_term`, the date of the fact declared as absent (`x_valid_from_status`), the opt-in strict profile `strict-1` in `kg_gate.py --touched --profile`, and contract-carried debt, so a new SHOULD code on an unchanged node is not a worsening.

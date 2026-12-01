@@ -33,6 +33,7 @@
   "should": {
     "form.range.node.label": 22,
     "form.required.node.provenance": 1,
+    "integrity.answered-question-open": 1,
     "integrity.bare-decision": 1,
     "integrity.web-evidence-without-valid-from": 7
   }

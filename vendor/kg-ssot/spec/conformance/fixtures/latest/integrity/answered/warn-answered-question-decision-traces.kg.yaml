@@ -1,0 +1,42 @@
+meta:
+  schema_version: "1"
+  id: warn-answered-question-decision-traces
+nodes:
+  - id: Q_A
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "A pergunta sintética Q_A."
+  - id: D_A
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.8
+    label: "O nó sintético D_A."
+    narrative: "Por que o nó sintético D_A existe: caso de conformidade."
+    provenance:
+      source: "Fonte D_A"
+      locator: "caso de conformidade"
+      method: "measurement: caso sintético"
+  - id: D_B
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.8
+    label: "O nó sintético D_B."
+    narrative: "Por que o nó sintético D_B existe: caso de conformidade."
+    provenance:
+      source: "Fonte D_B"
+      locator: "caso de conformidade"
+      method: "measurement: caso sintético"
+edges:
+  - from: D_A
+    to: Q_A
+    edge_type: TRACES_TO
+  - from: D_B
+    to: Q_A
+    edge_type: TRACES_TO

@@ -10,6 +10,7 @@
     "Q_REGISTRO_DO_CONSULTORIA_DIVERGE_DO_CLONE": "1e59d8702d7315026976e5c772db3c50"
   },
   "should": {
-    "form.required.node.provenance": 1
+    "form.required.node.provenance": 1,
+    "integrity.answered-question-open": 1
   }
 }

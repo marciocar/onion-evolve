@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/ocr-local-sei-2026-09/ocr-local-sei-2026-09.kg.yaml",
   "id": "ocr-local-sei-2026-09",
   "inherited": {
+    "integrity.trace-not-a-path": 1,
     "integrity.web-evidence-without-valid-from": 7
   },
   "must": [],
@@ -37,7 +38,9 @@
   "should": {
     "form.range.node.label": 25,
     "form.required.node.provenance": 1,
+    "integrity.answered-question-open": 1,
     "integrity.bare-decision": 1,
+    "integrity.trace-not-a-path": 1,
     "integrity.web-evidence-without-valid-from": 7
   }
 }

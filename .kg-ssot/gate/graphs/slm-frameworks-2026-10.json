@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/slm-frameworks-2026-10/slm-frameworks-2026-10.kg.yaml",
   "id": "slm-frameworks-2026-10",
   "inherited": {
+    "integrity.trace-not-a-path": 2,
     "integrity.web-evidence-without-valid-from": 17
   },
   "must": [],
@@ -68,6 +69,7 @@
   },
   "should": {
     "form.range.node.label": 49,
+    "integrity.trace-not-a-path": 2,
     "integrity.web-evidence-without-valid-from": 17
   }
 }

@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/kg-diagnose-design-2026-07.kg.yaml",
   "id": "kg-diagnose-design-2026-07",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "A_kg_md": "0b8a5a2d77fbfca6429f069543d0e066",
@@ -17,6 +20,7 @@
   },
   "should": {
     "form.range.node.label": 5,
+    "integrity.trace-not-a-path": 1,
     "yaml.unquoted-date": 1
   }
 }

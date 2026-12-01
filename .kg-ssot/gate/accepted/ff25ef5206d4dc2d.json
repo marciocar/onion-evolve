@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-01",
+  "reason": "adoção da kg-ssot 4.61.0 (contratos v4.29 e v4.30, só SHOULD, de 4.57.0): medido em 2026-12-01 no corpus do core, integrity.answered-question-open 46 (contract v4.29: answered questions still open) e integrity.inverted-supports 47 (contract v4.30: inverted SUPPORTS edges, a dívida que a kg-ssot mediu e aceitou no v4.30); os 3 integrity.trace-not-a-path do grafo novo merge-accel-2026-11 foram curados, não aceitos; a dívida só cai",
+  "worse": [
+    "✗ PIOROU  debt.integrity.answered-question-open: 0 → 46",
+    "✗ PIOROU  debt.integrity.inverted-supports: 0 → 47"
+  ]
+}

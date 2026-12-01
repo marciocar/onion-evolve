@@ -41,5 +41,7 @@
     "Q_CONVERSA_CROSS_USER_IGUAL_AO_NATIVO": "f51f2e6970ed0ce2e82d67587ea45d3e",
     "Q_REGUA_ACEITA_BASH_COMPOSTO_DE_LEITURA_1022": "aab3c97fa8a3fec589d76ca083eb948f"
   },
-  "should": {}
+  "should": {
+    "integrity.answered-question-open": 1
+  }
 }

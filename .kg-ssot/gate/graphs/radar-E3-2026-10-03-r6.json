@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/radar-E3-2026-10-03-r6/radar-E3-2026-10-03-r6.kg.yaml",
   "id": "radar-E3-2026-10-03-r6",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "D_SESSION_MODELS_PRECISA_DO_OPUS_5_5": "30550443aaca259a1d017e55ef73b960",
@@ -20,6 +23,7 @@
     "Q_SKILL_VERIFY_E_ABSORCAO_SEM_TROCAR_MECANISMO": "22b3fd9e22dc4769a21a968defec593c"
   },
   "should": {
-    "form.range.node.label": 14
+    "form.range.node.label": 14,
+    "integrity.trace-not-a-path": 1
   }
 }

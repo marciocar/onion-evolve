@@ -1,0 +1,47 @@
+meta:
+  schema_version: "1"
+  id: warn-inverted-twice
+nodes:
+  - id: C_A
+    node_type: claim
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    label: "O nó sintético C_A."
+    narrative: "Por que o nó sintético C_A existe: caso de conformidade."
+    provenance:
+      source: "Fonte C_A"
+      locator: "caso de conformidade"
+      method: "measurement: caso sintético"
+  - id: C_B
+    node_type: claim
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    label: "O nó sintético C_B."
+    narrative: "Por que o nó sintético C_B existe: caso de conformidade."
+    provenance:
+      source: "Fonte C_B"
+      locator: "caso de conformidade"
+      method: "measurement: caso sintético"
+  - id: EV_A
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    label: "O nó sintético EV_A."
+    narrative: "Por que o nó sintético EV_A existe: caso de conformidade."
+    provenance:
+      source: "Fonte EV_A"
+      locator: "caso de conformidade"
+      method: "measurement: caso sintético"
+edges:
+  - from: C_A
+    to: EV_A
+    edge_type: SUPPORTS
+  - from: C_B
+    to: EV_A
+    edge_type: SUPPORTS

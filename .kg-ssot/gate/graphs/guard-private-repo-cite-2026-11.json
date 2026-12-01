@@ -20,6 +20,7 @@
     "Q_CORE_PUBLICO_SEM_CITACAO_NAO_CONFERIVEL_NOVA": "5116f141c0358173191b67e7a993e729"
   },
   "should": {
+    "integrity.answered-question-open": 1,
     "integrity.web-evidence-without-valid-from": 1
   }
 }

@@ -1,4 +1,4 @@
-<!-- translation-of: spec/conformance/README.md sha256:41c8466513f55054 -->
+<!-- translation-of: spec/conformance/README.md sha256:62c5d49fa4caa91b -->
 # Suíte de conformidade do `.kg.yaml` e do `.kg.json`
 
 [English](README.md) | **Português (Brasil)**
@@ -68,7 +68,7 @@ Cada código é um slug estável por camada, e o metaschema confere a forma.
 |---|---|---|
 | parse | `parse.<motivo>` | `parse.yaml-error`, `parse.duplicate-key`, `parse.empty-document`, `parse.not-single-document`, `parse.root-not-mapping` |
 | form | `form.<tipo>.<escopo>.<campo>` | `form.required.node.label`, `form.enum.node.node_type`, `form.range.node.impact`, `form.pattern.edge.to`, `form.type.node.item` |
-| integrity | `integrity.<regra>` | `integrity.duplicate-id`, `integrity.dangling-from`, `integrity.dangling-to`, `integrity.dangling-trigger`, `integrity.orphan-node` (MUST); `integrity.testimony-in-prod`, `integrity.verified-before-fact`, `integrity.untraced-decision`, `integrity.refutes-unreconciled` os cinco códigos `integrity.criterion-*` e `integrity.measured-*` do v4.12 e o `integrity.term-notation-duplicate` do v4.14 (SHOULD), `integrity.term-condition-field-duplicate` do v4.27 (SHOULD), `integrity.web-evidence-without-valid-from`, `integrity.valid-from-status-conflict` e `integrity.valid-from-status-none-on-evidence` do v4.28 (SHOULD) |
+| integrity | `integrity.<regra>` | `integrity.duplicate-id`, `integrity.dangling-from`, `integrity.dangling-to`, `integrity.dangling-trigger`, `integrity.orphan-node` (MUST); `integrity.testimony-in-prod`, `integrity.verified-before-fact`, `integrity.untraced-decision`, `integrity.refutes-unreconciled` os cinco códigos `integrity.criterion-*` e `integrity.measured-*` do v4.12 e o `integrity.term-notation-duplicate` do v4.14 (SHOULD), `integrity.term-condition-field-duplicate` do v4.27 (SHOULD), `integrity.web-evidence-without-valid-from`, `integrity.valid-from-status-conflict` e `integrity.valid-from-status-none-on-evidence` do v4.28 (SHOULD); `integrity.answered-question-open` e `integrity.trace-not-a-path` do v4.29 (SHOULD); `integrity.inverted-supports` do v4.30 (SHOULD) |
 | yaml | `yaml.<regra>` | `yaml.forbidden-key-on` (MUST), `yaml.unquoted-date` (SHOULD) |
 | semantic | `semantic.<regra>` | `semantic.contradiction` (MUST); `semantic.supersedes-unreconciled`, `semantic.answered-question-open`, `semantic.decision-done-dev`, `semantic.stale-missing`, `semantic.stale-old`, `semantic.review-overdue`, `semantic.testimony-unmarked` e os `semantic.domain-*` da camada domain (SHOULD), só em `optional/` |
 
@@ -76,7 +76,8 @@ Cada código é um slug estável por camada, e o metaschema confere a forma.
 Num objeto aninhado, `<campo>` é o caminho com ponto: `form.required.node.provenance.locator`.
 `range` cobre também o tamanho de texto: `label: ""` (MUST) e `label` acima de 280 caracteres (SHOULD, porque a
 narrativa vai para `narrative`). O tamanho conta code points, como o `maxLength` do JSON Schema: um emoji vale 1, não
-2 unidades UTF-16 (o `str.length` do JavaScript erraria), e não há normalização.
+2 unidades UTF-16 (o `str.length` do JavaScript erraria), e não há normalização: uma letra seguida de acento
+combinante (NFD) vale 2, e um leitor que passa a NFC ou conta grafemas erraria.
 Data completa tem de existir no calendário, e o código é `form.pattern`: o `format: date` do schema é
 **asserção**, e todo leitor tem de checá-lo. `.nan` e `.inf` reprovam como `form.type` em qualquer posição, também
 em chave `x_` e dentro de lista, porque o JSON não os representa. Um item de lista que não é mapa usa o campo `item`
@@ -283,6 +284,10 @@ O v4.27 põe no SHOULD o sinônimo condicional do perfil `x_term` (`latest/form/
 
 O v4.28 traz a data do fato declarada como ausente, no SHOULD (`latest/form/profiles/` e `latest/integrity/date/`): no nó, `x_valid_from_status`, com `unknown` (o fato tem data, que ninguém sabe) ou `none` (o fato não tem data: regra, definição, política), julgado só quando presente; outro valor alerta como `form.enum.node.x_valid_from_status`. Vêm com ele três avisos do leitor: `integrity.web-evidence-without-valid-from` (uma `evidence` com `impact` 4 ou mais e `provenance.locality: web`, sem `valid_from` e sem `x_valid_from_status` em `unknown` ou `none`: o aviso que a marca cala no nó), `integrity.valid-from-status-conflict` (o status junto com `valid_from`) e `integrity.valid-from-status-none-on-evidence` (`none` numa `evidence`). Nada que passava reprova.
 
+O v4.29 traz dois avisos do leitor da decisão da v5, no SHOULD (`latest/integrity/answered/` e `latest/integrity/anchor/`): `integrity.answered-question-open`, na `question` pendente que um nó do mesmo grafo já respondeu (um nó assentado a `SUPERSEDES`, a regra do radar, ou uma `decision` `done` a `SUPPORTS` ou `TRACES_TO`, na lista `edges`), e `integrity.trace-not-a-path`, no `trace` que não é caminho, URL, nó nem lista deles. Onze casos antigos com uma `decision` `done` apontando para uma `question` aberta, e o do `trace` feito só de U+FEFF, passam a listar também o aviso novo; o veredito deles não muda.
+
+O v4.30 traz um aviso do leitor da decisão da v5, no SHOULD (`latest/integrity/inverted/`): `integrity.inverted-supports`, na aresta `SUPPORTS` da lista `edges` de uma `claim`, `decision`, `rule` ou `policy` para uma `evidence` do mesmo grafo (a seta invertida), uma vez por aresta. A aresta entre grafos não é julgada. Um caso antigo, `latest/integrity/references/valid-chain.kg.yaml`, passa a listar também o aviso novo; o veredito dele não muda.
+
 O mesmo código pode ser MUST num caso e SHOULD em outro, porque a severidade é do caso, não do código.
 
 ## Pastas
@@ -304,7 +309,7 @@ estiverem seladas, isto é, mergeadas no grafo do produto, **e** o schema de `sp
 (por exemplo, `trigger` em `integrity-trigger`). O PR da promoção esvazia `pending_on` e cita o nó selado. Nada
 antecipa decisão aberta.
 
-**O placar de hoje.** O leitor de referência passa em 100% de `latest/`: 831 casos contra o contrato v4, 32 deles
+**O placar de hoje.** O leitor de referência passa em 100% de `latest/`: 881 casos contra o contrato v4, 32 deles
 `.kg.json`. Os grupos do rascunho do v4 saíram de `proposals/` para `latest/form/` (`provenance-required`,
 `placeholder-source`, `unknown-key`, `method-vocabulary`, `should-remains`), e os casos herdados do v3 cujo veredito o
 v4 muda viraram casos `bad-*`. Todo caso usa `method` válido na classe canônica em inglês (`measurement: caso de conformidade`, desde o v4.21), para que os avisos de

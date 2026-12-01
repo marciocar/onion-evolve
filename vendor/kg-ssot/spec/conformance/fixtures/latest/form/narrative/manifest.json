@@ -1,5 +1,5 @@
 {
-  "description": "Rótulo × narrativa: o nó tem narrative opcional, o label curto alerta acima de 280 caracteres e o meta conhece note e purpose.",
+  "description": "Rótulo × narrativa: o nó tem narrative opcional, o label curto alerta acima de 280 caracteres (code points, sem normalizar) e o meta conhece note e purpose.",
   "layer": "form",
   "pending_on": [],
   "cases": [
@@ -55,6 +55,21 @@
     {
       "file": "warn-label-281-astral.kg.yaml",
       "description": "281 code points fora do plano básico alertam",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.range.node.label"
+      ]
+    },
+    {
+      "file": "valid-label-280-combining.kg.yaml",
+      "description": "280 code points em 140 pares de letra e acento combinante (NFD): não alerta; um leitor que conta bytes UTF-8 (420) erraria",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "warn-label-281-combining.kg.yaml",
+      "description": "281 code points em 141 grafemas (NFD): alerta; o tamanho não normaliza nem conta grafemas, e um leitor que passa a NFC (141) ou conta grafemas erraria",
       "valid": true,
       "codes": [],
       "warnings": [

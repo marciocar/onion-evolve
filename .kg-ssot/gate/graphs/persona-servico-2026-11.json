@@ -10,5 +10,7 @@
     "Q_PS_PILOTO_EM_RASCUNHO_1117": "fb376382ffa15cb18b12cd6739dbba59",
     "Q_PS_RODADA_DECIDE_D_MA_ARCH_1116": "e9ee08e084406a4fa46416808dff2ed3"
   },
-  "should": {}
+  "should": {
+    "integrity.answered-question-open": 1
+  }
 }

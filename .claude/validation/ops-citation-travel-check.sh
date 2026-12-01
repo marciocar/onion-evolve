@@ -260,14 +260,26 @@ collect_violations() { # <repo_dir>
         msg = (code && l ~ /violation[[:space:]]+"/)
         for (i = 1; i <= n; i++) if (!(toks[i] in lg)) { cand[++nc] = toks[i]; if (msg) cmsg[nc] = 1 }
       }
-      END { flush() }' 2>/dev/null | LC_ALL=C sort
+      END { flush() }' 2>/dev/null | _drop_upstream_ops "${repo}" | LC_ALL=C sort
+}
+# O `ops/` DO UPSTREAM VENDORIZADO (2026-11-29, kg-ssot 4.58.0): o CHANGELOG dele cita `ops/x.sh` como EXEMPLO, o
+# vendor não se edita aqui e o baseline só encolhe. Dentro de vendor/kg-ssot/, um `ops/<arquivo>` que não existe no
+# core não é ponteiro para o core: cala. O que existe no core segue acusado, e fora do vendor nada muda.
+# TETO: um script do core já removido, citado pelo vendor, passa; e a citação com curinga (`ops/dir/prefixo-*`) é
+# testada ao pé da letra, então cala mesmo que a família exista.
+_drop_upstream_ops() { # <repo_dir> — stdin/stdout: <rel>|<token>
+  local rel tok
+  while IFS='|' read -r rel tok; do
+    case "${rel}|${tok}" in vendor/kg-ssot/*'|ops/'*) [ -e "$1/${tok}" ] || continue ;; esac
+    printf '%s|%s\n' "${rel}" "${tok}"
+  done
 }
 
 # ---------------------------------------------------------------------------
 # SELFTEST (self-contido, à la kb-vendored-link-check.sh) — as polaridades
 # ---------------------------------------------------------------------------
 run_selftest() {
-  local tmp; tmp="$(mktemp -d)"; local fails=0 out total=25
+  local tmp; tmp="$(mktemp -d)"; local fails=0 out total=26
   mkdir -p "${tmp}/.claude/rules" "${tmp}/.claude/hooks" "${tmp}/.claude/validation/fixtures" \
            "${tmp}/.claude/commands/meta" "${tmp}/docs/sdaal" "${tmp}/ops" "${tmp}/docs/evolution/notas"
   local BL="${tmp}/.claude/validation/ops-citation-travel-baseline.txt"
@@ -449,6 +461,15 @@ run_selftest() {
   _run
   rm -rf "${tmp}/.claude/utils"
   if _has 'kg-migrate-v3.py' ; then echo "  ✗ (xxv) o script cortado e a planta não deveriam acusar"; fails=$((fails+1)); else echo "  ✅ (xxv) o script cortado e a planta citam o nome sem acusar"; fi
+
+  # (xxvi) vendor: o ops/ inexistente no core é do upstream e cala; o que existe no core acusa; fora do vendor acusa
+  _reset; mkdir -p "${tmp}/vendor/kg-ssot" "${tmp}/ops"
+  : > "${tmp}/ops/real.sh"
+  printf 'o `ops/x.sh:1` e o `ops/real.sh`\n' > "${tmp}/vendor/kg-ssot/CHANGELOG.md"
+  printf 'o `ops/x.sh` faz\n' > "${tmp}/.claude/rules/u.md"
+  _run
+  rm -rf "${tmp}/vendor" "${tmp}/ops"
+  if ! _has 'CHANGELOG.md.*ops/x\.sh' && _has $'^HARD\tNEW\tvendor/kg-ssot/CHANGELOG.md\t.*ops/real\.sh' && _has $'^HARD\tNEW\t.claude/rules/u.md\t.*ops/x\.sh'; then echo "  ✅ (xxvi) no vendor, só o ops/ que existe no core acusa; fora dele nada muda"; else echo "  ✗ (xxvi)"; fails=$((fails+1)); fi
 
   rm -rf "${tmp}"; echo "  selftest: $((total-fails))/${total} verdes"
   [ "${fails}" -eq 0 ] && return 0 || return 1

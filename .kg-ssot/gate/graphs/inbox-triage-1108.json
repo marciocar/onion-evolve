@@ -15,5 +15,7 @@
     "Q_IT_SIGNAL_RECORD_COMMAND": "2e26acc90875b935c1a7e2db45664fea",
     "Q_IT_SYNC_MAIN_WRITE_PREFLIGHT": "1211a74b9eb594cde313129dfeacb8c3"
   },
-  "should": {}
+  "should": {
+    "integrity.answered-question-open": 2
+  }
 }

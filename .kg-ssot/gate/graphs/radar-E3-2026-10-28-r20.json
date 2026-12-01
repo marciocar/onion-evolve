@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/radar-E3-2026-10-28-r20/radar-E3-2026-10-28-r20.kg.yaml",
   "id": "radar-E3-2026-10-28-r20",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "C_SUPERACAO_20261028_CLAUDE_MD_DE_SUBDIRETORIO_SAO_AS_WORKTREES": "2b048bebbd58a63b833514c9d55777e0",
@@ -25,5 +28,7 @@
     "Q_O_QUE_O_DELTA_TOCA_NO_ONION": "9370d87ef454451dd2728a3335c166a7",
     "Q_SUBIR_SDK_DO_BRIDGE_PARA_0_3_312_E_PIN_DO_REVISOR_PARA_V1_0_264_1028": "840d9bd4ad66006fd858a4b9ef4f48db"
   },
-  "should": {}
+  "should": {
+    "integrity.trace-not-a-path": 1
+  }
 }

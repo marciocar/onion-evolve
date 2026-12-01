@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/kg-multi-graph-view-2026-09/kg-multi-graph-view-2026-09.kg.yaml",
   "id": "kg-multi-graph-view-2026-09",
   "inherited": {
+    "integrity.trace-not-a-path": 1,
     "integrity.web-evidence-without-valid-from": 5
   },
   "must": [],
@@ -42,7 +43,9 @@
   "should": {
     "form.range.node.label": 32,
     "form.required.node.provenance": 1,
+    "integrity.answered-question-open": 1,
     "integrity.bare-decision": 1,
+    "integrity.trace-not-a-path": 1,
     "integrity.web-evidence-without-valid-from": 5
   }
 }

@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/websearch-cap-2026-09/websearch-cap-2026-09.kg.yaml",
   "id": "websearch-cap-2026-09",
+  "inherited": {
+    "integrity.trace-not-a-path": 2
+  },
   "must": [],
   "nodes": {
     "E_BINARIO_2_1_258_MAX_CONCURRENT_SUBAGENTS_20": "97d635c7a7353b92545538bbf41d9512",
@@ -13,6 +16,7 @@
     "Q_WEBSEARCH_CAP_2_1_258": "1c5b626a60a234d0d124058f90bd7fa7"
   },
   "should": {
-    "form.range.node.label": 6
+    "form.range.node.label": 6,
+    "integrity.trace-not-a-path": 2
   }
 }

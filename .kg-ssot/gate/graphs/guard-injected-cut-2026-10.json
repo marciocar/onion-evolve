@@ -13,6 +13,7 @@
     "Q_SEGUNDA_SUPERFICIE_INJETADA_FORA_DOS_DOIS_CAMINHOS": "32e520cefe34717c33640d469bdcda01"
   },
   "should": {
-    "form.range.node.label": 8
+    "form.range.node.label": 8,
+    "integrity.inverted-supports": 1
   }
 }

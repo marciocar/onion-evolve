@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/interconnect-profile-2026-11/interconnect-profile-2026-11.kg.yaml",
   "id": "interconnect-profile-2026-11",
+  "inherited": {
+    "integrity.trace-not-a-path": 7
+  },
   "must": [],
   "nodes": {
     "C_INTERCONNECT_A1_ENVELOPE_1110": "bac21e7bc7c9912b6262b1059328fedb",
@@ -17,5 +20,7 @@
     "E_INTERCONNECT_PIECES_COLUMN_1110": "6053ffb7ec4fa10b882ccfd3cca804bd",
     "Q_INTERCONNECT_PART_B_STUDY_1110": "7bbe21753cd317bda07a459c2e69a961"
   },
-  "should": {}
+  "should": {
+    "integrity.trace-not-a-path": 7
+  }
 }

@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/whatsapp-api-2026-07/whatsapp-api-2026-07.kg.yaml",
   "id": "whatsapp-api-2026-07",
   "inherited": {
+    "integrity.trace-not-a-path": 4,
     "integrity.web-evidence-without-valid-from": 1
   },
   "must": [],
@@ -70,6 +71,7 @@
   },
   "should": {
     "form.range.node.label": 2,
+    "integrity.trace-not-a-path": 4,
     "integrity.web-evidence-without-valid-from": 1,
     "yaml.unquoted-date": 1
   }

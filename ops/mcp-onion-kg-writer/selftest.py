@@ -85,7 +85,7 @@ def graph(gid, extra_meta='', node_extra='', claim_status='open', refutes=False,
             '  - id: Q_PERGUNTA\n    node_type: question\n    plane: DEV\n    status: open\n    impact: 3\n'
             f'    confidence: 0.5\n    label: "pergunta da fixture"\n{narrative}'
             f'  - id: C_ALVO\n    node_type: claim\n    plane: DEV\n    status: {claim_status}\n    impact: 3\n'
-            f'    confidence: 0.6\n    label: "afirmacao da fixture"\n    trace: "selftest"\n{prov}{node_extra}'
+            f'    confidence: 0.6\n    label: "afirmacao da fixture"\n    trace: "docs/selftest.md"\n{prov}{node_extra}'
             'edges:\n'
             f'  - from: {"Q_PERGUNTA" if refutes else "C_ALVO"}\n    to: {"C_ALVO" if refutes else "Q_PERGUNTA"}\n'
             f'    edge_type: {edge}\n{external}')

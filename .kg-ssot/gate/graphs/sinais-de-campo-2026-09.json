@@ -128,6 +128,7 @@
   "should": {
     "form.range.node.label": 4,
     "form.required.node.provenance": 1,
+    "integrity.answered-question-open": 5,
     "integrity.web-evidence-without-valid-from": 1
   }
 }

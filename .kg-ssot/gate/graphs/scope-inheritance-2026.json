@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/scope-inheritance-2026/scope-inheritance-2026.kg.yaml",
   "id": "scope-inheritance-2026",
+  "inherited": {
+    "integrity.trace-not-a-path": 40
+  },
   "must": [],
   "nodes": {
     "A_RESEARCH_SCOPE": "432a6784076aa06b624a3cd4a86eab36",
@@ -61,6 +64,7 @@
     "E_F8_CORR": "939ac2f2ed42b683c479a057d821ca08"
   },
   "should": {
+    "integrity.trace-not-a-path": 40,
     "yaml.unquoted-date": 1
   }
 }
