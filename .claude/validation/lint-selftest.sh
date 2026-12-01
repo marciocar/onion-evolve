@@ -38189,6 +38189,108 @@ _family run_migrate_seed_graph_selftests
 _family run_assemble_plugin_selftests || true
 _family run_pr_merge_verified_selftests || true
 _family run_merge_serial_selftests || true
+
+# ── pr_queue — a fila de PRs abertos do core vira maquinaria (ops/pr-queue.sh, SAC-626, 2026-11-30) ─────────────────
+# POR QUE EXISTE: em 30/11 a fila do core tinha 10 PRs, 2 esquecidos pela batuta e 1 de autor externo sem triagem; cada
+# merge desatualizava os outros. Decisão do maestro: teto 3, congelar PR novo acima dele (salvo o card isento que
+# ataca a causa), UMA ordem de drenagem, e o pulso lista todos. SANDBOX: `gh` e `tm.sh` de mentira e um repo com
+# origin/main; o SUT é o REAL. MUTANTES no resíduo docs/evolution/review/feat-pr-queue-cap.md.
+run_pr_queue_selftests() {
+  local sut="${REPO_ROOT}/ops/pr-queue.sh" fin="${REPO_ROOT}/ops/pr-finalize.sh"
+  [ -f "${sut}" ] || { record_skip "pr-queue: ops/ ausente (adotante) → pulado"; return; }
+  local d; d="$(mktemp -d)"; trap 'rm -rf "'"${d}"'"' RETURN
+  mkdir -p "${d}/bin"
+  # 7 PRs: #11 P1 CLEAN na ponta; #16 P1 CLEAN mas 3 atrás e 23 h ocioso; #12 P1 DIRTY; #15 P2 (compare lento ⇒ «?»);
+  # #13 sem card, CLEAN na ponta, 25 h; #17 de bot; #14 de autor externo. O compare do #15 demora mais que o prazo da
+  # chamada (1 s na bancada): vira «?»
+  cat > "${d}/bin/gh" <<'GH'
+#!/usr/bin/env bash
+a="$*"
+[ -n "${PQ_GH_FAIL:-}" ] && { echo "gh: HTTP 502" >&2; exit 1; }
+now="$(date -u +%s)"; t() { date -u -d "@$((now - $1 * 3600 - 60))" +%Y-%m-%dT%H:%M:%SZ; }
+r() { printf '{"number":%s,"title":"%s","author":{"login":"%s"},"updatedAt":"%s","headRefName":"%s","mergeStateStatus":"%s","isDraft":false,"headRefOid":"h%s"}' "$1" "$2" "$3" "$(t "$4")" "$5" "$6" "$1"; }
+case "$a" in
+  *"pr list"*)
+    echo "aviso: há versão nova do gh" >&2
+    printf '[%s,%s,%s,%s,%s,%s,%s]\n' "$(r 11 'feat: a (SAC-1)' dono 2 feat/a CLEAN)" "$(r 16 'feat: f (SAC-1)' dono 23 feat/f CLEAN)" \
+      "$(r 12 'feat: b (SAC-1)' dono 5 feat/b DIRTY)" "$(r 15 'feat: e (SAC-2)' dono 3 feat/tem-pr CLEAN)" "$(r 13 'fix: c' dono 25 fix/c CLEAN)" \
+      "$(r 17 'chore: bump' 'app/github-actions' 2 chore/bump DIRTY)" "$(r 14 'feat: d' alguem 1 feat/d BLOCKED)"
+    exit 0 ;;
+  *"repo view"*"nameWithOwner"*) echo dono/core; exit 0 ;;
+  *"compare/main...h16"*) echo 3; exit 0 ;;
+  *"compare/main...h12"*) echo 4; exit 0 ;;
+  *"compare/main...h15"*) sleep 4; echo 9; exit 0 ;;
+  *"compare/"*) echo 0; exit 0 ;;
+  *"pulls/"*"/files"*) echo "docs/evolution/review/feat-a.md"; exit 0 ;;
+esac
+echo "gh-stub: chamada não esperada: $a" >&2; exit 1
+GH
+  chmod +x "${d}/bin/gh"
+  printf '#!/usr/bin/env bash\ncase "$2" in SAC-1) echo "{\\"priority\\":1}" ;; SAC-2) echo "{\\"priority\\":2}" ;; *) exit 1 ;; esac\n' > "${d}/tm.sh"
+  printf '# card\tmotivo\nSAC-625\tataca a causa\n' > "${d}/exempt.tsv"
+  ( mkdir -p "${d}/r" && cd "${d}/r" && git init -q -b main && git config user.email t@t && git config user.name t \
+    && echo a > a && git add a && git commit -qm base && git update-ref refs/remotes/origin/main HEAD \
+    && git checkout -qb feat/nova && echo b > b && git add b && git commit -qm "feat: algo novo" \
+    && git checkout -qb feat/isenta main && echo c > c && git add c && git commit -qm "feat: cura a fila (SAC-625)" \
+    && git checkout -qb feat/prefixo main && echo p > p && git add p && git commit -qm "feat: outra coisa (SAC-6250)" ) >/dev/null 2>&1
+  local _o _rc
+  _pq() { _o="$(PATH="${d}/bin:${PATH}" ONION_PR_QUEUE_TM="${d}/tm.sh" ONION_PR_QUEUE_EXEMPT="${d}/exempt.tsv" ONION_PR_QUEUE_REPO="${d}/r" \
+               ONION_PR_QUEUE_CAP="${PQ_CAP:-3}" ONION_PR_QUEUE_CALL_TIMEOUT=1 LC_ALL=C bash "${sut}" "$@" 2>&1)"; _rc=$?; }
+  local ORD='#11 #16 #12 #15 #13 #17 #14'
+  # (a) 7 abertos, teto 3 ⇒ PR_QUEUE_OVER_CAP; a ordem: prioridade (P1, P2, sem card), depois CLEAN E na ponta
+  #     (#16 é CLEAN mas atrás: vem depois do #11, embora mais ocioso), depois o mais ocioso (#17 antes do #14)
+  _pq --summary
+  if [ "${_rc}" -eq 0 ] && grep -qF 'fila de PRs do core: 7 aberto(s), teto 3 — PR_QUEUE_OVER_CAP' <<< "${_o}" \
+     && grep -qF "ordem de drenagem: ${ORD}" <<< "${_o}"; then
+    record_pass "pr-queue: (a) 7 abertos com teto 3 ⇒ PR_QUEUE_OVER_CAP e a ordem única (prioridade, CLEAN na ponta, ociosidade); o aviso do gh no stderr não quebra a leitura"
+  else record_fail "pr-queue: (a) teto e ordem" "rc=${_rc} out=${_o}"; fi
+  # (b) as bandeiras: 25 h é PR_STALE e 23 h não; autor de fora é PR_EXTERNAL_UNTRIAGED, bot e dono não
+  if grep -qF '#13 PR_STALE (25 h sem movimento' <<< "${_o}" && grep -qF '#14 PR_EXTERNAL_UNTRIAGED' <<< "${_o}" \
+     && ! grep -qE '#(11|16|17) PR_' <<< "${_o}"; then
+    record_pass "pr-queue: (b) PR_STALE acima de 24 h (25 sim, 23 não) e PR_EXTERNAL_UNTRIAGED só para autor de fora (o bot e o dono não)"
+  else record_fail "pr-queue: (b) bandeiras" "out=${_o}"; fi
+  # (c) o relatório: resíduo pelo nome da branch (feat/a ⇒ feat-a.md), behind_by medido, e o compare que falha vira «?»
+  _pq
+  if [ "${_rc}" -eq 0 ] && grep -qE '#11 · dono · 2 h sem movimento · CLEAN · behind_by 0 · resíduo sim' <<< "${_o}" \
+     && grep -qE '#16 · .* · behind_by 3 · resíduo não' <<< "${_o}" && grep -qE '#15 · .* · behind_by \? ·' <<< "${_o}"; then
+    record_pass "pr-queue: (c) relatório com resíduo pelo nome da branch, behind_by medido, e a chamada que estoura o prazo vira «?» sem derrubar a medição"
+  else record_fail "pr-queue: (c) relatório" "rc=${_rc} out=${_o}"; fi
+  # (d) CONGELAMENTO: branch sem PR, fila acima do teto, sem card isento ⇒ rc 1 com a fila e a ordem; SAC-6250 não é
+  #     SAC-625 (a palavra inteira)
+  _pq --check-new feat/nova; local _c1="${_rc}" _o1="${_o}"
+  _pq --check-new feat/prefixo; local _c2="${_rc}"
+  if [ "${_c1}" -eq 1 ] && grep -qF 'CONGELADO — a fila do core tem 7 PR(s) abertos, acima do teto 3' <<< "${_o1}" \
+     && grep -qF "drene nesta ordem: ${ORD}" <<< "${_o1}" && [ "${_c2}" -eq 1 ]; then
+    record_pass "pr-queue: (d) PR novo com a fila acima do teto ⇒ CONGELADO (rc 1) com a fila e a ordem; citar SAC-6250 não isenta pelo SAC-625"
+  else record_fail "pr-queue: (d) congelamento" "nova=${_c1} (${_o1}) prefixo=${_c2}"; fi
+  # (e) passam: a branch que JÁ tem PR; a do card isento por commit; a do card isento pelo assunto ainda por commitar
+  #     (o -m do pr-finalize); e a nova com a fila no teto
+  _pq --check-new feat/tem-pr; local _d1="${_rc}"
+  _pq --check-new feat/isenta; local _d2="${_rc}" _o2="${_o}"
+  _o="$(PATH="${d}/bin:${PATH}" ONION_PR_QUEUE_TM="${d}/tm.sh" ONION_PR_QUEUE_EXEMPT="${d}/exempt.tsv" ONION_PR_QUEUE_REPO="${d}/r" \
+        ONION_PR_QUEUE_SUBJECT="feat: o trem (SAC-625)" LC_ALL=C bash "${sut}" --check-new feat/nova 2>&1)"; local _d3=$?
+  PQ_CAP=7 _pq --check-new feat/nova; local _d4="${_rc}"
+  if [ "${_d1}" -eq 0 ] && [ "${_d2}" -eq 0 ] && grep -qF 'cita SAC-625, isento' <<< "${_o2}" && [ "${_d3}" -eq 0 ] && [ "${_d4}" -eq 0 ]; then
+    record_pass "pr-queue: (e) branch com PR, card isento no commit ou no assunto por commitar, e fila no teto ⇒ rc 0"
+  else record_fail "pr-queue: (e) passagens" "tem-pr=${_d1} isenta=${_d2} (${_o2}) assunto=${_d3} no-teto=${_d4}"; fi
+  # (f) fila ilegível ⇒ rc 2 «NÃO MEDI», nunca «0 abertos»; teto que não é número ⇒ rc 3 (configuração, não rede)
+  PQ_GH_FAIL=1 _pq --check-new feat/nova; local _f1="${_rc}" _o3="${_o}"
+  PQ_CAP=abc _pq --check-new feat/nova; local _f2="${_rc}"
+  if [ "${_f1}" -eq 2 ] && grep -qF 'NÃO MEDI a fila' <<< "${_o3}" && ! grep -qF '0 aberto' <<< "${_o3}" && [ "${_f2}" -eq 3 ]; then
+    record_pass "pr-queue: (f) gh que falha ⇒ rc 2 «NÃO MEDI», nunca fila vazia; teto inválido ⇒ rc 3"
+  else record_fail "pr-queue: (f) fila ilegível e configuração" "gh=${_f1} (${_o3}) cap=${_f2}"; fi
+  # (g) o pr-finalize consulta a fila ANTES do commit do índice e do rebase (a recusa não deixa nada local feito), e o
+  #     rc 1 e o rc 3 morrem
+  if [ -f "${fin}" ] && python3 -I -c 'import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+a = s.find("bash ops/pr-queue.sh --check-new"); b = s.find("_PRECOMMIT=0\nif [ \"${REBASE}\" = 1 ]; then")
+blk = s[a:b] if a >= 0 else ""
+ok = 0 <= a < b and all(k in blk and "die " in blk.split(k, 1)[1].split("\n")[0] + blk.split(k, 1)[1].split("\n")[1] for k in ("    1) ", "    3) "))
+sys.exit(0 if ok else 1)' "${fin}"; then
+    record_pass "pr-queue: (g) o pr-finalize consulta a fila antes do commit e do rebase, e o congelado (rc 1) e a configuração inválida (rc 3) morrem"
+  else record_fail "pr-queue: (g) ligação no pr-finalize" "a consulta à fila não vem antes do commit/rebase, ou o rc 1/3 não morre"; fi
+}
+_family run_pr_queue_selftests || true
 _family run_marketplace_generate_selftests || true
 _family run_bootstrap_vertical_selftests || true
 _family run_scaffold_book_selftests || true
