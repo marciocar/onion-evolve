@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:d3e8f2a2dc711b6c -->
+<!-- translation-of: docs/manual/05-tools.md sha256:64c177b5dfeab846 -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -251,7 +251,7 @@ As últimas linhas:
 
 ```text
 —
-latest: 831/831 (reprova)
+latest: 881/881 (reprova)
 optional: 10/24 (só reporta)
 ```
 
@@ -2116,8 +2116,9 @@ projection_ignore:   # nomes entre crases que não são id de nó
 ---
 ```
 
-- **O que é lido.** Todo `.md` rastreado cujo frontmatter tem `projection_of`, ou as páginas que você nomear. A página
-  nomeada sem `projection_of` conta como `no_projection`; na varredura, o frontmatter sem ele nem é lido.
+- **O que é lido.** Todo `.md` rastreado cujo frontmatter tem `projection_of` ou `kg:`, ou as páginas que você
+  nomear. A página nomeada sem nenhum dos dois conta como `no_projection`; na varredura, o frontmatter sem eles nem é
+  lido.
 - **O que conta como id citado.** Texto entre crases na forma de id (`D_ALGO`, `E_X_1027`), na prosa ou dentro de um
   bloco de código. Um id em texto corrido, fora de crases, não é lido; uma página que declara `projection_of` e não
   cita id entre crases sai em `uncited`, com um aviso, porque nada foi conferido. As palavras do próprio
@@ -2140,6 +2141,24 @@ projection_ignore:   # nomes entre crases que não são id de nó
   git que o tem, como no `kg_query --chain`. Uma URL que o `--with` cobre e que não se lê (ausente no ref, fora de
   UTF-8, que não é grafo) é erro de grafo (rc 1), nunca `outside`. Um grafo lido da árvore de trabalho, porque o ref da
   URL não está naquela pasta, sai em `unpinned`, com um aviso.
+- **A página com `kg:` também declara a projeção (4.60.0, o candidato 15 da decisão da v5).** A chave `kg:` com que uma
+  migalha ou um resumo diz de que grafo nasceu é lida como `projection_of` daquele grafo: a página com `kg:` e sem
+  `projection_of` é conferida, e conta em `kg_pages`. O valor é um caminho, uma lista, ou um caminho seguido de
+  comentário (`kg: docs/graph/x.kg.yaml — de onde isto veio`): o texto é partido em espaço, vírgula e ponto e vírgula,
+  e no `](` de um link Markdown, aspas, parênteses e pontuação final são cortados, e os pedaços que terminam em
+  `.kg.yaml` ou `.kg.json`, caminho ou URL, são os grafos; o resto é comentário, inclusive outra URL. Um comentário com
+  `: ` quebra o YAML: ponha o valor entre aspas. Ali nada reprova, para o que passava seguir passando: o id que não
+  resolve em nenhum grafo do `kg:` vai a `kg_missing`, e o `kg:` que não nomeia grafo, ou nomeia um que não se lê, vai a
+  `kg_unresolved`, os dois avisos. Na varredura, a página que só o `kg:` traz, com frontmatter que não se lê, corpo fora
+  de UTF-8, ou `projection_ignore` que não é lista ou `projection_faithful` que não é booleano, vai a `kg_broken`, aviso,
+  e não é conferida: antes, a varredura a pulava com rc 0. Com as duas chaves,
+  vale o `projection_of`, e o grafo do `kg:` que ele não lista vai a `kg_mismatch` (aviso; o `kg:` contido no
+  `projection_of` não avisa). O `projection_faithful` só vale com `projection_of`. Para a página reprovar no id que
+  falta, declare `projection_of`. Medido em 2026-11-30: no primeiro adotante, 173 páginas com `kg:` e sem
+  `projection_of` (1 página declarava `projection_of`), 132 ids em `kg_missing` em 54 páginas e 8 `kg:` que não
+  resolvem, rc 0 antes e depois; neste repositório, 25 páginas assim, 5 ids em `kg_missing` e 3 em `kg_unresolved`, rc
+  0 antes e depois. É heurística: um nome entre crases que não é nó (uma variável de ambiente, um token) também cai em
+  `kg_missing`; liste-o no `projection_ignore`.
 - **Saída e rc.** `--format json` dá `kg-ssot.projection/1` (`spec/projection.schema.json`). rc 0 sem `missing`, sem `unanchored` e com
   todo grafo do `projection_of` lido; 1 caso contrário; 2 entrada quebrada (frontmatter que não se lê, `--root` que não
   é pasta).

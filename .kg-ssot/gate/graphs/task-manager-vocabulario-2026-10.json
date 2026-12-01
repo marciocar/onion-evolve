@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/task-manager-vocabulario-2026-10/task-manager-vocabulario-2026-10.kg.yaml",
   "id": "task-manager-vocabulario-2026-10",
   "inherited": {
+    "integrity.trace-not-a-path": 8,
     "integrity.web-evidence-without-valid-from": 4
   },
   "must": [],
@@ -65,6 +66,7 @@
     "Q_WAVE2_PRIMARIES_CELLS": "807b8a219a7120c64571cea711dcbadd"
   },
   "should": {
+    "integrity.trace-not-a-path": 8,
     "integrity.web-evidence-without-valid-from": 4
   }
 }

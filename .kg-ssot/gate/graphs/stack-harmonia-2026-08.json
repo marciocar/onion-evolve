@@ -26,6 +26,7 @@
   },
   "should": {
     "form.range.node.label": 17,
+    "integrity.inverted-supports": 1,
     "yaml.unquoted-date": 1
   }
 }

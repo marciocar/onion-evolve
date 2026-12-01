@@ -50853,8 +50853,8 @@ run_ops_citation_travel_selftests() {
   local o rc
   # (a) o --selftest próprio: acusa o defeito verbatim e cala nas três declarações + fora do escopo
   if o="$(LC_ALL=C bash "${chk}" --selftest 2>&1)"; then rc=0; else rc=$?; fi
-  if [ "${rc}" -eq 0 ] && grep -qF 'selftest: 25/25 verdes' <<< "${o}"; then
-    record_pass "ops-citation-travel: (a) --selftest verde (25 casos: o defeito verbatim, as três declarações, fora do escopo, catraca por contagem, os achados da passada adversarial, os 2 da SAC-149, os 3 do 2º vocabulário, o /meta:publish cortado da adoção, sinal de campo 2026-10-19, e os 3 do 3º, o kg-migrate-v3.py cortado da adoção, 2026-10-20)"
+  if [ "${rc}" -eq 0 ] && grep -qF 'selftest: 26/26 verdes' <<< "${o}"; then
+    record_pass "ops-citation-travel: (a) --selftest verde (26 casos, com o do ops/ de exemplo no vendor, 2026-11-29: o defeito verbatim, as três declarações, fora do escopo, catraca por contagem, os achados da passada adversarial, os 2 da SAC-149, os 3 do 2º vocabulário, o /meta:publish cortado da adoção, sinal de campo 2026-10-19, e os 3 do 3º, o kg-migrate-v3.py cortado da adoção, 2026-10-20)"
   else record_fail "ops-citation-travel: (a) --selftest" "rc=${rc}; $(grep '✗' <<< "${o}" | head -3 | tr '\n' '|')"; fi
   # (b) O MODO QUE A PRODUÇÃO CONSOME, no corpus real: --format tsv sai 0, sem HARD, e com o passivo à vista.
   #     CAMINHO LITERAL: a REGRA 59 casa o nome do arquivo para achar o par.
@@ -60388,7 +60388,7 @@ DEC_PY
     fi
     cp "${r}/docs/a/a.kg.yaml" "${_cb}/${_cbv}/s.kg.yaml"
     if bash "${_cb}/${_cbv}/validation/kg-decide-seal.sh" "${_cb}/${_cbv}/s.kg.yaml" D_VELHO --chosen "caminho um" --rejected "caminho dois" --date 2026-11-21 --question "qual?" --decided-by core --destination design > "${_cb}/${_cbv}.out" 2>&1 \
-       && bash "${_cb}/${_cbv}/validation/kg-decide-seal.sh" "${_cb}/${_cbv}/s.kg.yaml" --new D_DO_CORE --label "o core decidiu" --link Q_CITADO --chosen "X" --rejected "Y" --date 2026-11-21 --question "qual?" --destination mechanism --guard SAC-1 --decided-by core >> "${_cb}/${_cbv}.out" 2>&1; then
+       && bash "${_cb}/${_cbv}/validation/kg-decide-seal.sh" "${_cb}/${_cbv}/s.kg.yaml" --new D_DO_CORE --label "o core decidiu" --link Q_CITADO --partial --chosen "X" --rejected "Y" --date 2026-11-21 --question "qual?" --destination mechanism --guard SAC-1 --decided-by core >> "${_cb}/${_cbv}.out" 2>&1; then
       if python3 -I -B - "${_cb}/${_cbv}/s.kg.yaml" <<'DEC_PY'
 import sys, yaml
 ns = {x['id']: x for x in yaml.safe_load(open(sys.argv[1]))['nodes']}
@@ -60442,7 +60442,7 @@ DEC_PY
     record_pass "decide: (s4) radar reprovando o selado → rc 3 e o arquivo volta byte a byte"
   else record_fail "decide: (s4)" "rc=${rc} $(_emit "${out}" | tail -2 | tr '\n' ' ')"; fi
   # (s5) decisão sem nó: --new cria D_ ligado ao nó de origem, com as mesmas marcas, e o radar sai 0
-  if out="$(bash "${seal}" "${g}" --new D_NOVA_DA_SESSAO --label "decidiu-se X" --link Q_CITADO --chosen "X" --rejected "Y|Z" --date 2026-10-12 --question q --other --destination design 2>&1)"; then rc=0; else rc=$?; fi
+  if out="$(bash "${seal}" "${g}" --new D_NOVA_DA_SESSAO --label "decidiu-se X" --link Q_CITADO --partial --chosen "X" --rejected "Y|Z" --date 2026-10-12 --question q --other --destination design 2>&1)"; then rc=0; else rc=$?; fi
   if [ "${rc}" -eq 0 ] && python3 - "${g}" <<'DEC_PY'
 import sys, yaml
 d = yaml.safe_load(open(sys.argv[1]))
@@ -60582,17 +60582,17 @@ DEC_ORF2
     } > "${rt}"
   }
   _dec_teto on "${nn}"; h1="$(sha256sum "${rt}" | cut -d' ' -f1)"
-  if out="$(bash "${seal}" "${rt}" --new D_ESTOURA --label "estoura" --link Q_CITADO --chosen a --rejected b --date 2026-10-12 --question q --destination design 2>&1)"; then rc=0; else rc=$?; fi
+  if out="$(bash "${seal}" "${rt}" --new D_ESTOURA --label "estoura" --link Q_CITADO --partial --chosen a --rejected b --date 2026-10-12 --question q --destination design 2>&1)"; then rc=0; else rc=$?; fi
   { [ "${rc}" -eq 2 ] && [ "$(sha256sum "${rt}" | cut -d' ' -f1)" = "${h1}" ] && grep -q '\[TETO\]' <<< "${out}" \
     && grep -q "teto declarado ${nn}" <<< "${out}" && grep -q 'Nada escrito' <<< "${out}"; } || _kt="${_kt} estoura-rc${rc}"
   _dec_teto on "$((nn + 1))"
-  if out="$(bash "${seal}" "${rt}" --new D_CABE --label "cabe" --link Q_CITADO --chosen a --rejected b --date 2026-10-12 --question q --destination design 2>&1)"; then rc=0; else rc=$?; fi
+  if out="$(bash "${seal}" "${rt}" --new D_CABE --label "cabe" --link Q_CITADO --partial --chosen a --rejected b --date 2026-10-12 --question q --destination design 2>&1)"; then rc=0; else rc=$?; fi
   { [ "${rc}" -eq 0 ] && [ "$(grep -c '^  - id:' "${rt}")" -eq "$((nn + 1))" ]; } || _kt="${_kt} cabe-rc${rc}"
   _dec_teto on ""; h1="$(sha256sum "${rt}" | cut -d' ' -f1)"
-  if out="$(bash "${seal}" "${rt}" --new D_SEM_TETO --label "sem teto" --link Q_CITADO --chosen a --rejected b --date 2026-10-12 --question q --destination design 2>&1)"; then rc=0; else rc=$?; fi
+  if out="$(bash "${seal}" "${rt}" --new D_SEM_TETO --label "sem teto" --link Q_CITADO --partial --chosen a --rejected b --date 2026-10-12 --question q --destination design 2>&1)"; then rc=0; else rc=$?; fi
   { [ "${rc}" -eq 2 ] && [ "$(sha256sum "${rt}" | cut -d' ' -f1)" = "${h1}" ] && grep -q '\[SEM-TETO\]' <<< "${out}"; } || _kt="${_kt} sem-teto-rc${rc}"
   _dec_teto off "${nn}"
-  if out="$(bash "${seal}" "${rt}" --new D_FORA_DO_ESCOPO --label "fora" --link Q_CITADO --chosen a --rejected b --date 2026-10-12 --question q --destination design 2>&1)"; then rc=0; else rc=$?; fi
+  if out="$(bash "${seal}" "${rt}" --new D_FORA_DO_ESCOPO --label "fora" --link Q_CITADO --partial --chosen a --rejected b --date 2026-10-12 --question q --destination design 2>&1)"; then rc=0; else rc=$?; fi
   [ "${rc}" -eq 0 ] || _kt="${_kt} sem-marcador-rc${rc}"
   _dec_teto on "${nn}"
   if out="$(bash "${seal}" "${rt}" D_VELHO --chosen a --rejected b --date 2026-10-12 --question q --destination design 2>&1)"; then rc=0; else rc=$?; fi
@@ -60658,7 +60658,7 @@ DEC_ORF2
     # rastreado: num repo git o corpus do kg_query é o que o git conhece (o grafo não rastreado não existe para ele)
     "${G[@]}" -C "${rq}" add docs/g.kg.yaml
     "${G[@]}" -C "${rq}" commit -q -m c1
-    if out="$(bash "${seal}" "${gq}" --new D_SELO_CADEIA --label "decidiu-se pela cadeia" --link Q_ALVO --chosen a --rejected b --date 2026-10-12 --question q --destination design 2>&1)"; then rc=0; else rc=$?; fi
+    if out="$(bash "${seal}" "${gq}" --new D_SELO_CADEIA --label "decidiu-se pela cadeia" --link Q_ALVO --answers Q_ALVO --chosen a --rejected b --date 2026-10-12 --question q --destination design 2>&1)"; then rc=0; else rc=$?; fi
     [ "${rc}" -eq 0 ] || _kq="${_kq} selo-rc${rc}"
     if out="$(python3 -I "${REPO_ROOT}/vendor/kg-ssot/tools/kg_query.py" --root "${rq}" --chain D_SELO_CADEIA --format json 2>/dev/null)"; then rc=0; else rc=$?; fi
     [ "${rc}" -eq 0 ] || _kq="${_kq} chain-rc${rc}"
@@ -60700,7 +60700,7 @@ sys.exit(0 if ok else 1)' <<< "${out}" 2>/dev/null || _kq="${_kq} cadeia-errada"
   [ "${rc}" -eq 0 ] || _sd="${_sd} mech-Q-rc${rc}"
   if out="$(bash "${seal}" "${gd}" D_DEST_CARD --chosen a --rejected b --date 2026-10-12 --question q --destination mechanism --guard SAC-123 2>&1)"; then rc=0; else rc=$?; fi
   [ "${rc}" -eq 0 ] || _sd="${_sd} mech-card-rc${rc}"
-  if out="$(bash "${seal}" "${gd}" --new D_DEST_DESENHO --label "nome curto" --link Q_GUARDA_A_FAZER --chosen a --rejected b --date 2026-10-12 --question q --destination design 2>&1)"; then rc=0; else rc=$?; fi
+  if out="$(bash "${seal}" "${gd}" --new D_DEST_DESENHO --label "nome curto" --link Q_GUARDA_A_FAZER --partial --chosen a --rejected b --date 2026-10-12 --question q --destination design 2>&1)"; then rc=0; else rc=$?; fi
   [ "${rc}" -eq 0 ] || _sd="${_sd} design-new-rc${rc}"
   python3 -I -B - "${gd}" <<'DEC_DEST' || _sd="${_sd} campos-errados"
 import sys, yaml
@@ -61156,6 +61156,114 @@ console.log(a, b, c);' "${pnd}/open.js"
       record_pass "decide: (pn6) página: enviado com «não confere» ou «aguarda leitura» segue aberto, enviado sem estado e selado fecham, estado de outra rodada não conta; (MUT) envio decidindo antes do estado reprova"
     else record_fail "decide: (pn6)" "${_p6}"; fi
   fi
+  # (s21) A PERGUNTA LIGADA (contrato v4.29, integrity.answered-question-open): com pergunta pendente ligada, o selo
+  #       exige --answers (fecha só essas; as outras viram CONSTRAINS) ou --partial (nenhuma fecha); sem uma das duas,
+  #       rc 2 sem escrever. Num repo git com o vendor (o contrato julga). Cada cenário diz "rc:QA/QB:arestas:isca:plano".
+  #       Cópia LIMPA e um mutante por trava, no mesmo arranjo.
+  local _pq="${sb}/partial" _pqm _pqres="" _pqbad=""
+  _pq_run() {  # $1=cópia $2=new|id $3=variante do grafo (base|guard|prod) $4..=flags do selo
+    local c="$1" how="$2" var="$3"; shift 3
+    local d="${_pq:?}/${c:?}/repo" g h0 r=0; rm -rf "${d:?}"; mkdir -p "${d}/docs" "${d}/vendor"; "${G[@]}" -C "${d}" init -q . 2>/dev/null
+    ln -s "${REPO_ROOT}/vendor/kg-ssot" "${d}/vendor/kg-ssot"; g="${d}/docs/g.kg.yaml"
+    # QA é `confirmed` (pendente para o leitor); C_ISCA cita uma aresta num bloco de narrative
+    _dec_graph parcial "$(_dec_node Q_A question confirmed 'qual caminho segue?')" "$(_dec_node Q_AB question open 'e o segundo caminho?')" \
+      "$(_dec_node D_PESQUISA decision open 'escolher o caminho')" \
+      "$(printf '  - id: C_ISCA\n    node_type: claim\n    layer: audit\n    plane: DEV\n    status: open\n    impact: 2\n    confidence: 0.5\n    label: "isca"\n    narrative: |-\n      exemplo de aresta:\n      - from: D_PESQUISA\n        to: Q_AB\n        edge_type: TRACES_TO')" > "${g}"
+    printf '  - from: D_PESQUISA\n    to: Q_A\n    edge_type: TRACES_TO\n  - from: D_PESQUISA\n    to: Q_AB\n    edge_type: TRACES_TO\n' >> "${g}"
+    python3 -I -B - "${g}" "${var}" <<'PQ_VAR'
+import sys
+p, var = sys.argv[1:3]; s = open(p, encoding='utf-8').read()
+if var == 'guard':
+    old = ('  - id: D_ANTIGA\n    node_type: decision\n    layer: audit\n    plane: DEV\n    status: done\n    impact: 3\n    confidence: 0.9\n'
+           '    verified_at: "2026-10-01"\n    verified_against: "selo antigo"\n    x_destination: mechanism\n    x_guard: Q_A\n    label: "antiga"\n    narrative: "porque sim"\n')
+    s = s.replace('edges:\n', old + 'edges:\n  - from: D_ANTIGA\n    to: E_ANCORA\n    edge_type: DEPENDS_ON\n', 1)
+if var == 'prod':
+    a = '  - id: Q_A\n    node_type: question\n    layer: audit\n    plane: DEV\n'
+    s = s.replace(a, a.replace('DEV', 'PROD') + '    verified_at: "2026-09-01"\n    verified_against: "medida antiga"\n', 1)
+# `confirmed` pede provenance no contrato: sem ela o grafo da fixture já reprovaria antes do selo
+s = s.replace('    label: "qual caminho segue?"', '    label: "qual caminho segue?"\n    provenance:\n      source: "docs/g.kg.yaml"\n      locator: "Q_A"\n      method: "reading: fixture"\n      locality: "repo"', 1)
+open(p, 'w', encoding='utf-8').write(s)
+PQ_VAR
+    "${G[@]}" -C "${d}" add docs/g.kg.yaml; "${G[@]}" -C "${d}" commit -q -m c1
+    h0="$(sha256sum "${g}" | cut -d' ' -f1)"
+    local -a node=()
+    if [ "${how}" = new ]; then node=(--new D_SELO_NOVO --label "decidiu-se o caminho" --link Q_A); else node=(D_PESQUISA); fi
+    bash "${_pq}/${c}/validation/kg-decide-seal.sh" "${g}" "${node[@]}" --chosen Depois --rejected b --date 2026-10-12 --question q "$@" >/dev/null 2>&1 || r=$?
+    python3 -I -B - "${g}" "${r}" "${how}" "${h0}" "$(sha256sum "${g}" | cut -d' ' -f1)" <<'PQ_READ'
+import sys, yaml
+g, r, how, h0, h1 = sys.argv[1:6]
+d = yaml.safe_load(open(g, encoding='utf-8')); n = {x['id']: x for x in d['nodes']}
+src = 'D_SELO_NOVO' if how == 'new' else 'D_PESQUISA'
+et = [e['edge_type'] for q in ('Q_A', 'Q_AB') for e in d['edges'] if e['from'] == src and e['to'] == q]
+bait = 'intacta' if 'edge_type: TRACES_TO' in n['C_ISCA']['narrative'] else 'mexida'
+plane = 'sem-escrita' if h0 == h1 else n['Q_A']['plane']
+sys.stdout.write(':'.join([r, n['Q_A']['status'] + '/' + n['Q_AB']['status'], '+'.join(et) or '-', bait, plane]))
+PQ_READ
+  }
+  _pq_copy() {  # $1=cópia (limpa ou nome do mutante) → monta o arranjo
+    local c="${_pq:?}/${1:?}"; rm -rf "${c:?}"; mkdir -p "${c}/validation" "${c}/utils/kg"
+    cp "${seal}" "${REPO_ROOT}/.claude/validation/kg-contract-check.sh" "${c}/validation/"
+    printf '#!/usr/bin/env bash\nexec bash "%s" "$@"\n' "${REPO_ROOT}/.claude/validation/kg-radar.sh" > "${c}/validation/kg-radar.sh"
+    cp "${REPO_ROOT}/.claude/utils/kg/kgssot-tools.sh" "${REPO_ROOT}/.claude/utils/kg/machine_path.py" "${c}/utils/kg/"
+  }
+  _pq_want() {  # $1=rótulo $2=obtido $3=esperado
+    [ "$2" = "$3" ] || _pqbad="${_pqbad} [$1: veio $2, esperava $3]"
+  }
+  if [ -f "${REPO_ROOT}/vendor/kg-ssot/tools/kg_gate.py" ] && python3 -c 'import yaml, jsonschema' >/dev/null 2>&1; then
+    _pq_copy limpa
+    local D=(--destination design)
+    local _pn="confirmed/open:TRACES_TO+TRACES_TO:intacta:sem-escrita" _pn0="confirmed/open:-:intacta:sem-escrita"
+    _pq_want sem-flag-id    "$(_pq_run limpa id base "${D[@]}")" "2:${_pn}"
+    _pq_want sem-flag-new   "$(_pq_run limpa new base "${D[@]}")" "2:${_pn0}"
+    _pq_want answers-uma    "$(_pq_run limpa id base "${D[@]}" --answers Q_A)" "0:done/open:TRACES_TO+CONSTRAINS:intacta:DEV"
+    _pq_want answers-duas   "$(_pq_run limpa id base "${D[@]}" --answers Q_A,Q_AB)" "0:done/done:TRACES_TO+TRACES_TO:intacta:DEV"
+    _pq_want partial-id     "$(_pq_run limpa id base "${D[@]}" --partial)" "0:confirmed/open:CONSTRAINS+CONSTRAINS:intacta:DEV"
+    _pq_want partial-new    "$(_pq_run limpa new base "${D[@]}" --partial)" "0:confirmed/open:CONSTRAINS:intacta:DEV"
+    _pq_want answers-new    "$(_pq_run limpa new base "${D[@]}" --answers Q_A)" "0:done/open:TRACES_TO:intacta:DEV"
+    _pq_want answers-alheia "$(_pq_run limpa new base "${D[@]}" --answers Q_AB)" "2:${_pn0}"
+    _pq_want as-duas-flags  "$(_pq_run limpa id base "${D[@]}" --answers Q_A --partial)" "2:${_pn}"
+    _pq_want guarda-alheia  "$(_pq_run limpa id guard "${D[@]}" --answers Q_A)" "2:${_pn}"
+    _pq_want guarda-propria "$(_pq_run limpa id base --destination mechanism --guard Q_A --answers Q_A)" "2:${_pn}"
+    _pq_want prod-rebaixa   "$(_pq_run limpa id prod "${D[@]}" --answers Q_A,Q_AB)" "0:done/done:TRACES_TO+TRACES_TO:intacta:DEV"
+    grep -qF 'verified_against anterior: «medida antiga»' "${_pq}/limpa/repo/docs/g.kg.yaml" || _pqbad="${_pqbad} [prod: perdeu o texto anterior]"
+    # um mutante por trava: cada um tem de mudar o veredito do cenário dele
+    local _mn _mhow _mvar
+    local -a _mfl=()
+    for _mn in escolha guarda bloco compara; do
+      _pq_copy "${_mn}"; _pqm="${_pq}/${_mn}/validation/kg-decide-seal.sh"
+      case "${_mn}" in
+        escolha) sed -i "s|^if linked and not wanted and partial != '1':\$|if False:|" "${_pqm}"; _mhow=id; _mvar=base; _mfl=() ;;
+        guarda)  sed -i 's|^    if owners: die(|    if False: die(|' "${_pqm}"; _mhow=id; _mvar=guard; _mfl=(--answers Q_A) ;;
+        bloco)   sed -i 's|^    a = heads\[0\]; b = next(.*$|    a = 0; b = len(olines)|' "${_pqm}"; _mhow=id; _mvar=base; _mfl=(--partial) ;;
+        compara) sed -i -e 's|^    a = heads\[0\]; b = next(.*$|    a = 0; b = len(olines)|' -e 's|^    elif n_ != o_: die(.*$|    elif False: pass|' "${_pqm}"; _mhow=id; _mvar=base; _mfl=(--partial) ;;
+      esac
+      if cmp -s "${seal}" "${_pqm}"; then _pqbad="${_pqbad} [${_mn}: âncora não casou]"; continue; fi
+      _pqres="${_pqres} ${_mn}=$(_pq_run "${_mn}" "${_mhow}" "${_mvar}" "${D[@]}" ${_mfl[@]+"${_mfl[@]}"})"
+    done
+    # sem a escolha: converte tudo e sai 0 (o fail-closed some) · sem a guarda: fecha a guarda alheia · sem o bloco:
+    # a conferência antes×depois recusa (rc 2) · sem o bloco E sem a conferência: a isca é reescrita
+    [[ "${_pqres}" == *" escolha=0:"* ]] || _pqbad="${_pqbad} [mutante escolha não mordeu]"
+    [[ "${_pqres}" == *" guarda=0:done/open:"* ]] || _pqbad="${_pqbad} [mutante guarda não mordeu]"
+    [[ "${_pqres}" == *" bloco=2:${_pn}"* ]] || _pqbad="${_pqbad} [a conferência não pegou a troca fora de edges]"
+    [[ "${_pqres}" == *" compara=0:"*":mexida:"* ]] || _pqbad="${_pqbad} [mutante compara não mordeu]"
+    if [ -z "${_pqbad}" ]; then
+      record_pass "decide: (s21) pergunta ligada exige --answers ou --partial (sem elas rc 2 sem escrever); --answers fecha só as ditas e as outras viram CONSTRAINS; --partial não fecha nenhuma; guarda alheia ou própria → rc 2; PROD rebaixado com o texto anterior; a troca fica em edges: e a narrative alheia não muda; mutantes: sem a escolha, sem a guarda, sem o bloco e sem a conferência"
+    else record_fail "decide: (s21)" "${_pqbad} :: ${_pqres}"; fi
+  else record_skip "decide: (s21) vendor do contrato ou PyYAML/jsonschema ausentes (SUT não exercido)"; fi
+  # (s22) flag sem pergunta pendente ligada → rc 2, nada escrito, com o motivo; sem flag, o mesmo nó sela
+  local gnp="${sb}/sem-pergunta.kg.yaml" _hnp _s22="" _f22
+  local -a _sx22=()
+  _dec_graph semp "$(_dec_node D_SOLTA decision open 'decidir sem pergunta')" > "${gnp}"; _hnp="$(sha256sum "${gnp}" | cut -d' ' -f1)"
+  for _f22 in "--partial" "--answers|Q_X"; do
+    IFS='|' read -r -a _sx22 <<< "${_f22}"
+    if out="$(bash "${seal}" "${gnp}" D_SOLTA --chosen a --rejected b --date 2026-10-12 --question q --destination design "${_sx22[@]}" 2>&1)"; then rc=0; else rc=$?; fi
+    { [ "${rc}" -eq 2 ] && grep -qF 'sem pergunta pendente ligada' <<< "${out}"; } || _s22="${_s22} ${_f22}-rc${rc}"
+  done
+  [ "$(sha256sum "${gnp}" | cut -d' ' -f1)" = "${_hnp}" ] || _s22="${_s22} recusa-escreveu"
+  if out="$(bash "${seal}" "${gnp}" D_SOLTA --chosen a --rejected b --date 2026-10-12 --question q --destination design 2>&1)"; then rc=0; else rc=$?; fi
+  [ "${rc}" -eq 0 ] || _s22="${_s22} controle-rc${rc}"
+  if [ -z "${_s22}" ]; then record_pass "decide: (s22) --partial e --answers sem pergunta ligada → rc 2 com o motivo, nada escrito; sem flag o mesmo nó sela"
+  else record_fail "decide: (s22)" "${_s22}"; fi
   fi
   fi
   # ── MODO TRIAGEM EM LOTE (cláusula 10, D_FORGE_DECIDE_BATCH_TRIAGE_MODE_1111, 2026-11-11) ───────────────

@@ -92,7 +92,7 @@ In the top level, in `meta`, in a node, in an edge, and in an external edge, any
 | `retain_for` | duration | optional, since v4.8: how long the evidence must be kept, in the same duration format |
 | `valid_from` | partial date | `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` |
 | `x_valid_from_status` | string | optional, since v4.28 (SHOULD): the date of the fact declared as absent, `unknown` (the fact has a date nobody knows) or `none` (the fact has no date: a rule, a definition, a policy). Never put the date you read a source in `valid_from`: write `unknown` instead. With `valid_from` as well it warns as `integrity.valid-from-status-conflict`, which `kg_gate.py --touched` fails on a touched node; `none` on an `evidence` warns |
-| `source_tier` | integer | 1 to 10 |
+| `source_tier` | integer | 1 to 10: how strong the source is, and 10 is the strongest; 3 or less is weak. A common mistake is to read tier 1 as "primary source": an official vendor table is a high tier (9 or 10), never 1 |
 | `source_kind` | string | |
 | `owner` | string | the role that answers for the node (`cto`, `engineering`), not a person's name: people change, the role stays |
 | `drive_kind` · `evidence_class` | string | |
@@ -1144,6 +1144,9 @@ The schema cannot express these rules, and every reader must apply them:
 | an `evidence` with `impact` 4 or more and `provenance.locality: web`, without `valid_from` and without `x_valid_from_status` (since v4.28) | SHOULD | `integrity.web-evidence-without-valid-from` |
 | `x_valid_from_status` (`unknown` or `none`) together with `valid_from` (since v4.28) | SHOULD | `integrity.valid-from-status-conflict` |
 | `x_valid_from_status: none` on an `evidence` (since v4.28) | SHOULD | `integrity.valid-from-status-none-on-evidence` |
+| a pending `question` (not `done`, `superseded` or `refuted`) that a settled node `SUPERSEDES`, or that a `done` `decision` `SUPPORTS` or `TRACES_TO`, in the `edges` list (since v4.29) | SHOULD | `integrity.answered-question-open` |
+| a `trace` with text that is not a path (judged before `#`, `:` or `?`, so `x.sh:257,330` is a path), a URL, a node (`kg-node://`) or a list of them: a command (a pipe, a backtick or `$(` before the first `#` of a piece that is not a URL, or `grep`, `rg`, `bash`, `python`, `curl`, `jq`, `sed`, `awk`, `WebFetch`, `WebSearch` between spaces) or prose (since v4.29) | SHOULD | `integrity.trace-not-a-path` |
+| a `SUPPORTS` edge in the `edges` list from an assertion (`claim`, `decision`, `rule` or `policy`) to an `evidence` of the same graph: the inverted arrow, since the evidence supports the assertion (since v4.30) | SHOULD | `integrity.inverted-supports` |
 | a live `decision` with no `trace`, no `provenance`, and no outgoing `TRACES_TO` | SHOULD | `integrity.untraced-decision` |
 | a node that receives `REFUTES` and stays live (neither `superseded` nor `refuted`; a `done` `question` is already answered) | SHOULD (MUST later) | `integrity.refutes-unreconciled` |
 | a cited criterion, or an `amends`, that is not a node of this graph with `x_criterion` | SHOULD | `integrity.criterion-unknown` |

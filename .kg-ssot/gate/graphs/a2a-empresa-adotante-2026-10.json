@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/a2a-empresa-adotante-2026-10/a2a-empresa-adotante-2026-10.kg.yaml",
   "id": "a2a-empresa-adotante-2026-10",
   "inherited": {
+    "integrity.trace-not-a-path": 78,
     "integrity.web-evidence-without-valid-from": 24
   },
   "must": [],
@@ -127,6 +128,8 @@
     "Q_AAIF_G4_SUPERSEDE_PROPOSAL_1027": "b51d49aae5f695282617f851ba5b7414"
   },
   "should": {
+    "integrity.answered-question-open": 1,
+    "integrity.trace-not-a-path": 78,
     "integrity.web-evidence-without-valid-from": 24
   }
 }

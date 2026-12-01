@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/maestro-persona-2026-11/maestro-persona-2026-11.kg.yaml",
   "id": "maestro-persona-2026-11",
   "inherited": {
+    "integrity.trace-not-a-path": 54,
     "integrity.web-evidence-without-valid-from": 23
   },
   "must": [],
@@ -82,6 +83,8 @@
     "Q_MAESTRO_PERSONA_1105": "7df147baafd68762ac08d1478f1995ce"
   },
   "should": {
+    "integrity.answered-question-open": 1,
+    "integrity.trace-not-a-path": 54,
     "integrity.web-evidence-without-valid-from": 23
   }
 }

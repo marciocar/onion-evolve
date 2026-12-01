@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/a2a-backbone-product-2026-11/a2a-backbone-product-2026-11.kg.yaml",
   "id": "a2a-backbone-product-2026-11",
   "inherited": {
+    "integrity.trace-not-a-path": 47,
     "integrity.web-evidence-without-valid-from": 2
   },
   "must": [],
@@ -24,10 +25,13 @@
     "C_SUPERACAO_20261114_SOVEREIGNTY_DEMAND_INDEPENDENT": "5727b542849fe98fd15c363a4d864cdc",
     "D_A2A_BACKBONE_PRODUCT_2026_11": "802158e863c36d1cb23da0329bd62d95",
     "D_DEV_BRAIN_ACCOUNT_THREE_STAGES_1127": "bc67dd33a0a98b7e3f22a335fd5738d4",
-    "D_DEV_BRAIN_CHANNEL_DESIGN_1127": "a800eddaca3526d1e550526b495c7af1",
+    "D_DEV_BRAIN_BRIDGE_INBOX_DROPIN_1130": "42c44a5cc784a0e2e3a52462cb46dd44",
+    "D_DEV_BRAIN_CHANNEL_DESIGN_1127": "7cbfdee18188c4f730166fd5ebf02d25",
     "D_DEV_BRAIN_FIRST_INVITE_1127": "91c99b8840356448bdf943e29cc7cdaf",
     "D_DEV_BRAIN_MVP_SCOPE_1127": "636b22cd5cc53deb327c524bb1292775",
+    "D_DEV_BRAIN_REVOCATION_LIST_FORMAT_1129": "a6134d909cf396500b39767c9962aebe",
     "D_DEV_BRAIN_ROUNDTRIP_BEFORE_WAHA_1127": "5e59e980898ce18d654e4d2c285a4ea1",
+    "E_DEV_BRAIN_TASKS_GET_502_ON_BRAIN_OWNED_BOXES_1130": "8fb1b4c555a416472c6db0053fb71f18",
     "E_LACUNAS_A2A_BACKBONE_2026_11": "f81f1f9ffdd6b28300e0bdacbc30b87d",
     "E_MERCADO_A2A_BACKBONE_2026_11": "51e57c5ac8364754e9f1749ae2614c8f",
     "E_OBJECAO_01_CC_TEAMMATES_NATIVE_COORD": "0e2f793ccdaf6184dad1d5520f34ddb3",
@@ -77,6 +81,8 @@
     "Q_A2A_BACKBONE_PRODUCT_2026_11": "8d360956d0b9b46e00dc68821158697c"
   },
   "should": {
+    "integrity.answered-question-open": 1,
+    "integrity.trace-not-a-path": 47,
     "integrity.web-evidence-without-valid-from": 2
   }
 }

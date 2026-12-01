@@ -2,6 +2,7 @@
   "graph": "docs/evolution/dissect/intelligent-ui-2026-10/intelligent-ui-2026-10.kg.yaml",
   "id": "intelligent-ui-2026-10",
   "inherited": {
+    "integrity.trace-not-a-path": 10,
     "integrity.web-evidence-without-valid-from": 1
   },
   "must": [],
@@ -41,6 +42,7 @@
     "Q_MCP_APPS_PILOT_PROPOSAL_1021": "dd2095a4ec6a4c015736ad450aab61a4"
   },
   "should": {
+    "integrity.trace-not-a-path": 10,
     "integrity.web-evidence-without-valid-from": 1
   }
 }

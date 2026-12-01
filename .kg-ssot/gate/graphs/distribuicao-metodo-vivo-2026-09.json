@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/distribuicao-metodo-vivo-2026-09/distribuicao-metodo-vivo-2026-09.kg.yaml",
   "id": "distribuicao-metodo-vivo-2026-09",
   "inherited": {
+    "integrity.trace-not-a-path": 5,
     "integrity.web-evidence-without-valid-from": 26
   },
   "must": [],
@@ -69,6 +70,7 @@
     "form.range.node.label": 55,
     "form.required.node.provenance": 3,
     "integrity.bare-decision": 2,
+    "integrity.trace-not-a-path": 5,
     "integrity.web-evidence-without-valid-from": 26
   }
 }

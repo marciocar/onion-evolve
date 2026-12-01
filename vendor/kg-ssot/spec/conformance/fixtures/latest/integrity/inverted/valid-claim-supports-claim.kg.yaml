@@ -1,0 +1,32 @@
+meta:
+  schema_version: "1"
+  id: valid-claim-supports-claim
+nodes:
+  - id: C_A
+    node_type: claim
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    label: "O nó sintético C_A."
+    narrative: "Por que o nó sintético C_A existe: caso de conformidade."
+    provenance:
+      source: "Fonte C_A"
+      locator: "caso de conformidade"
+      method: "measurement: caso sintético"
+  - id: C_B
+    node_type: claim
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    label: "O nó sintético C_B."
+    narrative: "Por que o nó sintético C_B existe: caso de conformidade."
+    provenance:
+      source: "Fonte C_B"
+      locator: "caso de conformidade"
+      method: "measurement: caso sintético"
+edges:
+  - from: C_A
+    to: C_B
+    edge_type: SUPPORTS

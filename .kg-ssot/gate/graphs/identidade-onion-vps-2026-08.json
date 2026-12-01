@@ -2,6 +2,7 @@
   "graph": "docs/onion/graph/identidade-onion-vps-2026-08.kg.yaml",
   "id": "identidade-onion-vps-2026-08",
   "inherited": {
+    "integrity.trace-not-a-path": 4,
     "integrity.web-evidence-without-valid-from": 5
   },
   "must": [],
@@ -61,6 +62,7 @@
     "form.range.node.label": 27,
     "form.required.node.provenance": 2,
     "integrity.bare-decision": 2,
+    "integrity.trace-not-a-path": 4,
     "integrity.untraced-decision": 2,
     "integrity.web-evidence-without-valid-from": 5,
     "yaml.unquoted-date": 1

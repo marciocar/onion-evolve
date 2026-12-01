@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/onion-refinaria-2026-08/onion-refinaria-2026-08.kg.yaml",
   "id": "onion-refinaria-2026-08",
+  "inherited": {
+    "integrity.trace-not-a-path": 2
+  },
   "must": [],
   "nodes": {
     "A_RESEARCH_REFINARIA": "29ee51878aa70f75c97c5424b50c2bde",
@@ -25,6 +28,7 @@
   "should": {
     "form.range.node.label": 16,
     "form.required.node.provenance": 1,
+    "integrity.trace-not-a-path": 2,
     "yaml.unquoted-date": 1
   }
 }

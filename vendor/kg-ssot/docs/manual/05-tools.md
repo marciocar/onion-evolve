@@ -249,7 +249,7 @@ The last lines:
 
 ```text
 —
-latest: 831/831 (gates the rc)
+latest: 881/881 (gates the rc)
 optional: 10/24 (report only)
 ```
 
@@ -2153,8 +2153,8 @@ projection_ignore:   # names between backticks that are not node ids
 ---
 ```
 
-- **What is read.** Every tracked `.md` whose front matter has `projection_of`, or the pages you name. A page named
-  without `projection_of` is counted as `no_projection`; in the scan, a front matter without it is not read at all.
+- **What is read.** Every tracked `.md` whose front matter has `projection_of` or `kg:`, or the pages you name. A page
+  named without either is counted as `no_projection`; in the scan, a front matter without them is not read at all.
 - **What counts as a cited id.** Text between backticks shaped like an id (`D_SOMETHING`, `E_X_1027`), in the prose
   or inside a code block alike. An id in running text, outside backticks, is not read; a page that declares
   `projection_of` and cites no id between backticks is listed in `uncited`, with a warning, since nothing was checked. The contract's
@@ -2178,6 +2178,24 @@ projection_ignore:   # names between backticks that are not node ids
   git repository that has it, as in `kg_query --chain`. A URL that `--with` covers and that does not read (absent at
   the ref, not UTF-8, not a graph) is a graph error (rc 1), never `outside`. A graph read from the working tree because
   the ref of the URL is not in that folder is listed in `unpinned`, with a warning.
+- **A page with `kg:` declares the projection too (4.60.0, candidate 15 of the v5 decision).** The `kg:` key that a note or a
+  summary uses to say which graph it came from is read as `projection_of` for that graph: a page with `kg:` and no
+  `projection_of` is checked, and counted in `kg_pages`. The value is a path, a list, or a path followed by a comment
+  (`kg: docs/graph/x.kg.yaml — where this came from`): the text is split on spaces, commas, semicolons and the `](` of a
+  Markdown link, quotes, brackets and trailing punctuation are cut, and the pieces that end in `.kg.yaml` or `.kg.json`,
+  a path or a URL, are the graphs; the rest is a comment, another URL included. A comment with `: ` in it breaks the
+  YAML: quote the value. There, nothing fails, so that what passed keeps passing: an id that resolves in no graph of the
+  `kg:` goes to `kg_missing`, and a `kg:` that names no graph, or names one that does not read, goes to `kg_unresolved`,
+  both warnings. In the scan, a page that only `kg:` brings in, with a front matter that does not read, a body that is
+  not UTF-8, or a `projection_ignore` that is not a list or a `projection_faithful` that is not a boolean, goes to
+  `kg_broken`, a warning, and is not checked: before, the scan skipped it with rc 0. With both keys,
+  `projection_of` rules, and a graph of the `kg:` that it does not list goes to `kg_mismatch` (a warning; a `kg:` that is
+  a subset of `projection_of` does not warn). `projection_faithful` only applies with `projection_of`. To make the page
+  fail on a missing id, declare `projection_of`. Measured on 2026-11-30: in the first adopter, 173 pages with `kg:` and
+  no `projection_of` (1 page declared `projection_of`), 132 ids in `kg_missing` on 54 pages and 8 `kg:` that do not
+  resolve, rc 0 before and after; in this repository, 25 such pages, 5 ids in `kg_missing` and 3 in `kg_unresolved`, rc
+  0 before and after. It is a heuristic: a name between backticks that is not a node (an environment variable, a
+  token) also lands in `kg_missing`; list it in `projection_ignore`.
 - **Output and rc.** `--format json` gives `kg-ssot.projection/1` (`spec/projection.schema.json`). rc 0 with no `missing`,
   no `unanchored` and every graph of `projection_of` read; 1 otherwise; 2 on broken input (a front matter that does not read, a
   `--root` that is not a folder).

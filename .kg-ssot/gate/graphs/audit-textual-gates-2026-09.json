@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/audit-textual-gates-2026-09/audit-textual-gates-2026-09.kg.yaml",
   "id": "audit-textual-gates-2026-09",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "C_ATESTACAO_NAO_TEM_CURA_DETERMINISTICA": "97e8586afc9ea7bfdb2144d983ac8f0d",
@@ -31,6 +34,7 @@
     "Q_REGRA56_VERACIDADE_DOS_ACHADOS": "339ca9060984aae2b9b5932df37a5fc9"
   },
   "should": {
-    "form.range.node.label": 24
+    "form.range.node.label": 24,
+    "integrity.trace-not-a-path": 1
   }
 }

@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/03-format.md sha256:8e51cbe0df3a5a64 -->
+<!-- translation-of: docs/manual/03-format.md sha256:c56155837f3ad373 -->
 # 3. Referência do formato
 
 [English](../03-format.md) | **Português (Brasil)**
@@ -95,7 +95,7 @@ No topo, no `meta`, no nó, na aresta e na aresta externa, qualquer outra chave 
 | `retain_for` | duração | opcional, desde o v4.8: por quanto tempo a evidência tem de ser guardada, no mesmo formato de duração |
 | `valid_from` | data parcial | `AAAA`, `AAAA-MM` ou `AAAA-MM-DD` |
 | `x_valid_from_status` | texto | opcional, desde o v4.28 (SHOULD): a data do fato declarada como ausente, `unknown` (o fato tem data, que ninguém sabe) ou `none` (o fato não tem data: regra, definição, política). Nunca ponha no `valid_from` a data em que você leu a fonte: escreva `unknown`. Junto com `valid_from` alerta como `integrity.valid-from-status-conflict`, que o `kg_gate.py --touched` reprova no nó tocado; `none` numa `evidence` alerta |
-| `source_tier` | inteiro | 1 a 10 |
+| `source_tier` | inteiro | 1 a 10: a força da fonte, e 10 é a mais forte; 3 ou menos é fraca. Um erro comum é ler tier 1 como «fonte primária»: a tabela oficial de um fornecedor tem tier alto (9 ou 10), nunca 1 |
 | `source_kind` | texto | |
 | `owner` | texto | o papel que responde pelo nó (`cto`, `engenharia`), e não o nome de uma pessoa: a pessoa muda, o papel fica |
 | `drive_kind` · `evidence_class` | texto | |
@@ -1142,6 +1142,9 @@ O schema não alcança estas regras, e todo leitor tem de aplicá-las:
 | uma `evidence` com `impact` 4 ou mais e `provenance.locality: web`, sem `valid_from` e sem `x_valid_from_status` (desde o v4.28) | SHOULD | `integrity.web-evidence-without-valid-from` |
 | `x_valid_from_status` (`unknown` ou `none`) junto com `valid_from` (desde o v4.28) | SHOULD | `integrity.valid-from-status-conflict` |
 | `x_valid_from_status: none` numa `evidence` (desde o v4.28) | SHOULD | `integrity.valid-from-status-none-on-evidence` |
+| uma `question` pendente (nem `done`, nem `superseded`, nem `refuted`) que um nó assentado `SUPERSEDES`, ou que uma `decision` `done` `SUPPORTS` ou `TRACES_TO`, na lista `edges` (desde o v4.29) | SHOULD | `integrity.answered-question-open` |
+| um `trace` com texto que não é caminho (julgado antes de `#`, `:` ou `?`, então `x.sh:257,330` é caminho), URL, nó (`kg-node://`) nem lista deles: comando (cano, crase ou `$(` antes do primeiro `#` de um pedaço que não é URL, ou `grep`, `rg`, `bash`, `python`, `curl`, `jq`, `sed`, `awk`, `WebFetch`, `WebSearch` entre espaços) ou prosa (desde o v4.29) | SHOULD | `integrity.trace-not-a-path` |
+| uma aresta `SUPPORTS` da lista `edges` que sai de uma afirmação (`claim`, `decision`, `rule` ou `policy`) e chega a uma `evidence` do mesmo grafo: a seta invertida, porque a evidência apoia a afirmação (desde o v4.30) | SHOULD | `integrity.inverted-supports` |
 | `decision` viva sem `trace`, sem `provenance` e sem `TRACES_TO` saindo dela | SHOULD | `integrity.untraced-decision` |
 | nó que recebe `REFUTES` e segue vivo (nem `superseded` nem `refuted`; a `question` `done` já está respondida) | SHOULD (MUST depois) | `integrity.refutes-unreconciled` |
 | critério citado, ou `amends`, que não é um nó deste grafo com `x_criterion` | SHOULD | `integrity.criterion-unknown` |

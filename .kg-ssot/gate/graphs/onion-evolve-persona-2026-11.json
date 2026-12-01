@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/onion-evolve-persona-2026-11/onion-evolve-persona-2026-11.kg.yaml",
   "id": "onion-evolve-persona-2026-11",
+  "inherited": {
+    "integrity.trace-not-a-path": 70
+  },
   "must": [],
   "nodes": {
     "C_ELENXO_PERSONA_MVP_RECOMMENDATION_1126": "0dee4cc671b661a308cf1f02b91f3f04",
@@ -135,5 +138,8 @@
     "T_PERSONA_PERGUNTA_Q2": "be1ac274689fa2564ac8898be64b2f25",
     "T_PERSONA_VSM_S4": "714a0cd2c5fa2bbc3b899b5601da249c"
   },
-  "should": {}
+  "should": {
+    "integrity.answered-question-open": 1,
+    "integrity.trace-not-a-path": 70
+  }
 }

@@ -147,6 +147,9 @@ PROJECTION_UNANCHORED = "integrity.projection-unanchored"  # desde a 4.47.0: o b
 FAITHFUL_MIN_WORDS = 8  # o bloco mais curto que isso (rótulo, rodapé, frase de transição) não é afirmação a ancorar
 CITED_ID = re.compile(r"`([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)`")
 FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.S)
+KG_KEY = re.compile(r"^kg[ \t]*:", re.M)  # a migalha que diz de que grafo nasceu (o candidato 15 da v5)
+KG_REF_TRIM = "<>\"'`()[]{}"
+KG_REF_TAIL = ".,;:!?"  # a pontuação da frase colada ao fim do caminho: «(g/a.kg.yaml).»
 PATH_CHARS = re.compile(r"[A-Za-z0-9_./-]+")
 CODE = "integrity.trace-target-missing"
 # as pastas de fixture que um adotante usa (Vitest, Go, Jest), além das do kg_query: um grafo inválido de propósito
@@ -853,6 +856,42 @@ def prose_blocks(body, anchored):
     return out
 
 
+def kg_targets(value):
+    """Os grafos de um kg: do frontmatter (desde o candidato 15 da v5): o texto, ou cada item de uma lista, partido em
+    espaço, vírgula, ponto e vírgula e no «](» de um link Markdown; sem aspas, parênteses e colchetes em volta, nem a
+    pontuação final; fica o pedaço que termina em .kg.yaml ou .kg.json, caminho ou URL. O resto é comentário
+    («caminho — por quê», «caminho ← nota», a URL de outra coisa), e não é lido. Nada que pareça grafo dá a lista vazia."""
+    items = value if isinstance(value, list) else [value]
+    out = []
+    for item in items:
+        if not isinstance(item, str):
+            continue
+        for token in re.split(r"[\s;,]+|\]\(", item):
+            token = token.strip(KG_REF_TRIM).rstrip(KG_REF_TAIL).strip(KG_REF_TRIM)
+            if token.startswith(KG_NODE_URL):
+                continue  # o ponteiro a um nó não é grafo a ler
+            if token and token.endswith(kg_query.GRAPH_SUFFIXES) and token not in out:
+                out.append(token)
+    return out
+
+
+def kg_text(value):
+    """O valor do kg: em texto legível, para o aviso: a lista vira itens separados por «; »."""
+    if value is None:
+        return ""
+    if isinstance(value, list):
+        return "; ".join(kg_text(v) for v in value)[:200]
+    if isinstance(value, (dict, bool, int, float)):
+        return json.dumps(value, ensure_ascii=False, default=str)[:200]
+    return str(value)[:200]
+
+
+def _local(ref):
+    while ref.startswith("./"):
+        ref = ref[2:]
+    return ref
+
+
 def projection(root, pages, withs=(), exclude=(), defaults=True):
     """O checador de projeção (4.35.0): cada página .md com projection_of no frontmatter, e cada id que ela cita entre
     crases, contra os grafos que ela declara. Os baldes: resolved (num grafo do projection_of), elsewhere (em outro
@@ -865,7 +904,14 @@ def projection(root, pages, withs=(), exclude=(), defaults=True):
     palavras ou mais, fora de código, título, tabela, citação e HTML) cobrado: ele cita entre crases um id que resolve num
     grafo do projection_of (o ignorado e o de outro grafo não ancoram), ou o título da seção dele cita. O texto vai
     cortado em 120 caracteres. O que falta entra em unanchored (integrity.projection-unanchored) e reprova (rc 1). É presença de
-    citação, não prova de que a frase se apoia no nó: isso é leitura humana. ValueError: frontmatter que não se lê ou --root que não é pasta."""
+    citação, não prova de que a frase se apoia no nó: isso é leitura humana. Desde o candidato 15 da v5 (aditivo na
+    projection/1), o kg: do frontmatter também declara a projeção: a página sem projection_of e com kg: é conferida
+    contra os grafos do kg: (kg_targets), e conta em kg_pages. Ali nada reprova, para o que passava seguir passando: o
+    id que não resolve vai a kg_missing, e o kg: que não dá um grafo que se lê vai a kg_unresolved, os dois avisos; o
+    frontmatter que não se lê, o corpo fora de UTF-8 e a marca malformada (projection_ignore, projection_faithful) da
+    página que só o kg: trouxe vão a kg_broken, também aviso, e a página não é conferida. Com
+    os dois campos, vale o projection_of, e o grafo do kg: que ele não lista vai a kg_mismatch (aviso). O
+    projection_faithful só vale com projection_of. ValueError: frontmatter que não se lê ou --root que não é pasta."""
     root = pathlib.Path(root)
     if not root.is_dir():
         raise ValueError(_("--root {root} is not a directory").format(root=root))
@@ -884,6 +930,7 @@ def projection(root, pages, withs=(), exclude=(), defaults=True):
     words = contract_words()
     res = {"pages": 0, "cited": 0, "resolved": 0, "elsewhere": [], "outside": [], "missing": [], "graph_errors": [],
            "unpinned": [], "uncited": [], "superseded_cited": [], "unanchored": [],
+           "kg_pages": 0, "kg_missing": [], "kg_unresolved": [], "kg_mismatch": [], "kg_broken": [],
            "skipped": {"contract": 0, "ignored": 0, "no_projection": 0}}
     for page in pages:
         try:
@@ -894,15 +941,33 @@ def projection(root, pages, withs=(), exclude=(), defaults=True):
             continue  # rastreada e apagada da árvore: na varredura, não é página
         text = raw.decode("utf-8", "replace").lstrip("\ufeff")
         m = FRONTMATTER.match(text)
-        if not explicit and (not m or "projection_of" not in m.group(1)):
+        if not explicit and (not m or ("projection_of" not in m.group(1) and not KG_KEY.search(m.group(1)))):
             continue  # na varredura, só a página que declara projeção: o frontmatter alheio não é julgado
+        # a página que só o kg: traz à varredura (sem projection_of no frontmatter) era pulada antes do candidato 15:
+        # o defeito dela vira aviso em kg_broken, nunca rc 2 (a regressão que a revisão separada do PR #526 pegou)
+        kg_scan = not explicit and "projection_of" not in m.group(1)
         try:
             meta = yaml.safe_load(m.group(1)) if m else None
         except yaml.YAMLError as exc:
+            if kg_scan:
+                res["kg_broken"].append({"page": page, "reason": _("the front matter does not read ({error})").format(
+                    error=" ".join(str(exc).split())[:200])})
+                continue
             raise ValueError(_("{page}: the front matter does not read ({error})").format(page=page, error=exc))
         if b"\xef\xbf\xbd" not in raw and "\ufffd" in text:
+            if kg_scan:
+                res["kg_broken"].append({"page": page, "reason": _("the page is not UTF-8")})
+                continue
             raise ValueError(_("{page}: the page is not UTF-8").format(page=page))
         decl = meta.get("projection_of") if isinstance(meta, dict) else None
+        has_kg = isinstance(meta, dict) and "kg" in meta
+        via_kg = False  # a página que só o kg: declara: conferida, e nada nela reprova
+        if not decl and has_kg:
+            targets = kg_targets(meta["kg"])
+            if not targets:  # o kg: que não nomeia um grafo: aviso, e a página fica sem conferência
+                res["kg_unresolved"].append({"page": page, "kg": kg_text(meta["kg"])})
+                continue
+            decl, via_kg = targets, True
         if not decl:  # ausente, ou declarado vazio: contado, nunca em silêncio
             if explicit or (isinstance(meta, dict) and "projection_of" in meta):
                 res["skipped"]["no_projection"] += 1
@@ -910,9 +975,20 @@ def projection(root, pages, withs=(), exclude=(), defaults=True):
         if isinstance(decl, str):
             decl = [decl]
         ignore = meta.get("projection_ignore") or []
+        if via_kg and (not isinstance(ignore, list) or meta.get("projection_faithful") not in (None, True, False)):
+            res["kg_broken"].append({"page": page, "reason": _(
+                "projection_ignore is a list of text, and projection_faithful is true or false")})
+            continue  # sem projection_of, a marca malformada não reprova: avisa, e a página fica sem conferência
         if not isinstance(decl, list) or not all(isinstance(d, str) for d in decl) or not isinstance(ignore, list):
             raise ValueError(_("{page}: projection_of and projection_ignore are lists of text").format(page=page))
+        if has_kg and not via_kg:  # os dois campos: vale o projection_of, e o kg: que aponta para fora dele avisa
+            listed = {_local(d.strip()) for d in decl}
+            extra = [t for t in kg_targets(meta["kg"]) if _local(t) not in listed]
+            if extra:
+                res["kg_mismatch"].append({"page": page, "kg": extra, "projection_of": [d.strip() for d in decl]})
         res["pages"] += 1
+        res["kg_pages"] += via_kg
+        graph_errors = res["kg_unresolved"] if via_kg else res["graph_errors"]
         files, unloaded = set(), []
         for d in decl:
             d = d.strip()
@@ -923,25 +999,23 @@ def projection(root, pages, withs=(), exclude=(), defaults=True):
                     if not corpus.external[d]["pinned"] and d not in res["unpinned"]:
                         res["unpinned"].append(d)  # lido da árvore: o ref da URL não está na pasta do --with
                 elif got is False:  # o --with cobre a URL, e o grafo não se lê: é erro, não "outro repositório"
-                    res["graph_errors"].append({"page": page, "graph": d})
+                    graph_errors.append({"page": page, ("kg" if via_kg else "graph"): d})
                     unloaded.append(d)  # o id que ele teria não é julgado: sem leitura, não há veredito sobre o id
                 else:
                     unloaded.append(d)
                 continue
-            rel = d
-            while rel.startswith("./"):
-                rel = rel[2:]
+            rel = _local(d)
             if rel in corpus.files and not any(u["file"] == rel for u in corpus.unreadable):
                 files.add(rel)
             else:
-                res["graph_errors"].append({"page": page, "graph": d})
+                graph_errors.append({"page": page, ("kg" if via_kg else "graph"): d})
                 unloaded.append(d)  # idem: o erro do grafo reprova a página, e o id fica sem veredito
         known = {i for f, i in corpus.order if f in files}
         body = text[m.end():] if m else text
         faithful = meta.get("projection_faithful")
         if faithful not in (None, True, False):
             raise ValueError(_("{page}: projection_faithful is true or false").format(page=page))
-        if faithful:
+        if faithful and not via_kg:
             offset = text[:m.end()].count("\n") if m else 0
             def anchored(text):  # só o id que resolve num grafo declarado ancora: nem o ignorado nem o de outro grafo
                 return any(c in known and c not in ignore and c not in words for c in CITED_ID.findall(text))
@@ -972,6 +1046,8 @@ def projection(root, pages, withs=(), exclude=(), defaults=True):
                 res["elsewhere"].append({**entry, "graphs": sorted(set(every[cited]))[:5]})
             elif unloaded:
                 res["outside"].append({**entry, "declared": unloaded})
+            elif via_kg:
+                res["kg_missing"].append(entry)
             else:
                 res["missing"].append({"code": PROJECTION_MISSING, **entry})
     return res
@@ -1230,8 +1306,19 @@ def main_projection(args):
         for g in res["graph_errors"]:
             print(_("GRAPH NOT READ  {page}  projection_of: {graph}").format(page=g["page"], graph=g["graph"]))
         for page in res["uncited"]:
-            print(_("· {page} declares projection_of but cites no id between backticks: nothing was checked").format(
+            print(_("· {page} declares projection_of or kg: but cites no id between backticks: nothing was checked").format(
                 page=page))
+        for e in res["kg_unresolved"]:
+            print(_("· {page}  kg: {kg} names no graph that reads: the page is not checked against it").format(
+                page=e["page"], kg=e["kg"]))
+        for e in res["kg_broken"]:
+            print(_("· {page}  kg: page not checked: {reason}").format(page=e["page"], reason=e["reason"]))
+        for e in res["kg_missing"]:
+            print(_("· {page}  `{id}` is in no graph of its kg: (a warning: only projection_of fails)").format(
+                page=e["page"], id=e["id"]))
+        for e in res["kg_mismatch"]:
+            print(_("· {page}  kg: names {graphs}, which projection_of does not list: projection_of rules").format(
+                page=e["page"], graphs=", ".join(e["kg"])))
         for u in res["unpinned"]:
             print(_("· {url} read from the working tree: the commit in the URL is not in that folder").format(url=u))
         for e in res["elsewhere"]:
@@ -1250,6 +1337,9 @@ def main_projection(args):
                     pages=res["pages"], cited=res["cited"], resolved=res["resolved"],
                     elsewhere=len(res["elsewhere"]), outside=len(res["outside"]), missing=len(res["missing"]),
                     contract=s["contract"], ignored=s["ignored"]))
+        if res["kg_pages"]:
+            print(_("· {count} of those page(s) declare the projection by kg: only: there, nothing fails").format(
+                count=res["kg_pages"]))
     return 1 if res["missing"] or res["graph_errors"] or res["unanchored"] else 0
 
 

@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:d2b9f2694197e732 -->
+<!-- translation-of: ADOPTING.md sha256:194b1b0f87d81644 -->
 # Adotar o contrato KG-SSOT
 
 [English](ADOPTING.md) | **Português (Brasil)**
@@ -461,6 +461,62 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.60.0` para a `kg-ssot-v4.61.0`, nada é obrigatório: o contrato (v4.30), a sua identidade e os
+vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida a aceitar na catraca. O perfil `gate` não traz
+arquivo novo e segue com os seus 21 arquivos. A release fecha o lote final da decisão da v5 com os candidatos 4 e 11. O
+candidato 4, o rótulo factual curto, já era o aviso `form.range.node.label` (SHOULD do contrato desde o v2, até 280
+caracteres contados em code points do Unicode): o limite não muda, então a contagem de rótulos acima de 280 é a mesma
+antes e depois (2.160 nós no primeiro adotante, no commit de 2026-11-30; 220 nós em 9 dos 51 grafos deste
+repositório). A release completa traz 2 casos de conformidade em `spec/conformance/fixtures/latest/form/narrative/` (a
+suíte vai de 879 a 881): um rótulo de 140 letras, cada uma seguida de um acento combinante na forma decomposta do
+Unicode (NFD), tem 280 code points e não alerta, e uma letra a mais alerta; um leitor seu que conta bytes, passa à
+forma composta (NFC) ou conta o que uma pessoa vê como caractere reprova num deles. O candidato 11 é só documentação
+(manual, capítulo 3): a direção da escala do `source_tier` fica escrita. Se você carimba tier, 10 é a fonte mais forte
+e 3 ou menos é fraca; tier 1 não é «fonte primária». Medido em 2026-11-30, cerca de uma leitura invertida em 3.366 nós
+com tier (2.040 no primeiro adotante, no commit daquele dia, e 1.326 neste repositório); o destino do candidato 11
+segue aberto com o mantenedor.
+
+Da `kg-ssot-v4.59.0` para a `kg-ssot-v4.60.0`, nada é obrigatório: o contrato (v4.30) e os vereditos são os mesmos, o
+vendor não traz arquivo novo, o gate não imprime aviso novo, e não há dívida a aceitar na catraca. É mudança de
+ferramenta, o candidato 15 da decisão da v5 (manual, capítulo 5). O `kg_trace projection` passa a ler a chave `kg:` de
+uma migalha ou de um resumo como a declaração da sua projeção: a página com `kg:` e sem `projection_of`, que a varredura
+pulava, é conferida e conta em `kg_pages`. Nada nela reprova, então o rc não muda: o id que não resolve em nenhum grafo
+do `kg:` vai a `kg_missing`, o `kg:` que não nomeia um grafo que se lê vai a `kg_unresolved`, o grafo do `kg:` que o
+`projection_of` não lista vai a `kg_mismatch`, e a página que só o `kg:` traz e que não se lê (o frontmatter que não se
+lê ou o corpo fora de UTF-8), ou que tem o `projection_ignore` ou o `projection_faithful` malformado, vai a
+`kg_broken`, todos avisos. Medido em 2026-11-30, rc 0 antes e depois: no primeiro adotante, no commit daquele dia, 1 página conferida antes
+e 174 depois; neste repositório, 48 e 73. As páginas novas também alimentam `elsewhere`, `outside`, `uncited` e
+`superseded_cited`. As cinco chaves são aditivas na `kg-ssot.projection/1`; se você valida a saída contra a sua cópia do
+`spec/projection.schema.json`, que tem `additionalProperties: false`, atualize a cópia, como no `superseded_cited` da
+4.46.0. Para a página reprovar no id que falta, declare `projection_of`.
+
+Da `kg-ssot-v4.58.0` para a `kg-ssot-v4.59.0`, entra o contrato v4.30, só SHOULD: nenhum grafo que passava reprova, e
+nenhum veredito MUST muda. É um aviso do leitor da decisão da v5 (manual, capítulo 4). `integrity.inverted-supports`
+avisa na aresta `SUPPORTS` da lista `edges` que sai de uma `claim`, `decision`, `rule` ou `policy` e chega a uma
+`evidence` do mesmo grafo; é raro (9 arestas em 4 grafos deste repositório fora das fixtures da suíte de conformidade, e 47 arestas no core). O conserto é trocar
+`from` e `to`, ou, quando a `evidence` agrega ou reafirma a afirmação, ou a afirmação só levou à medição, usar
+`TRACES_TO` saindo da `evidence` no lugar da troca. A aresta entre grafos não é julgada. O contrato SHOULD muda, então o
+gate imprime uma vez o aviso `· identity`, e o `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update` grava a
+identidade nova. O aviso depende do `node_type` das duas pontas da aresta, que o hash do nó não vê, por isso não é
+dívida herdada: onde aparecer, vire a seta, ou grave a dívida uma vez, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py
+--update --accept-regression "contrato v4.30: arestas SUPPORTS invertidas"`. O `strict-1` não muda.
+
+Da `kg-ssot-v4.57.0` para a `kg-ssot-v4.58.0`, entra o contrato v4.29, só SHOULD: nenhum grafo que passava reprova, e
+nenhum veredito MUST muda. São dois avisos do leitor da decisão da v5 (manual, capítulo 4). `integrity.trace-not-a-path`
+avisa no `trace` com comando ou prosa no lugar de caminho, URL ou nó; é frequente (913 dos 3324 nós deste repositório e
+1673 dos 9507 nós do core, de 18% a 27%), e o conserto é deixar no `trace` só a âncora e levar o
+como foi medido para `provenance.method` e o lugar dentro da fonte para `provenance.locator`. É dívida trazida pelo
+contrato: com a pasta `.kg-ssot/gate/` e o histórico do git (`fetch-depth: 0` no CI), o nó intacto desde o commit que
+gravou a linha de base não piora e não pede `--accept-regression`; rode `python3 -I -B vendor/kg-ssot/tools/kg_gate.py
+--update` para gravar a identidade nova. `integrity.answered-question-open` avisa na `question` pendente que um nó
+assentado `SUPERSEDES`, ou que uma `decision` `done` `SUPPORTS` ou `TRACES_TO`; depende do status de outro nó, por isso
+não é dívida herdada. Onde aparecer, feche a pergunta (`done`), ou, se ela de fato segue aberta, vire a aresta (a pergunta
+`TRACES_TO` a decisão de onde nasceu), ou grave a dívida uma vez, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update
+--accept-regression "contrato v4.29: perguntas respondidas que seguem abertas"`. O mesmo comando cobre o
+`integrity.trace-not-a-path` nos quatro casos em que a dívida herdada não vale (o arquivo único `--baseline X.json`, o
+clone raso, a linha de base mudada depois do commit ou fora de commit, e a identidade fora da tabela). O `strict-1` não
+muda.
 
 Da `kg-ssot-v4.56.1` para a `kg-ssot-v4.57.0`, entram os contratos v4.27 e v4.28, só SHOULD: nenhum grafo que passava
 reprova, e nenhum veredito MUST muda (uma exceção no gate: um nó tocado que já usava uma chave `x_valid_from_status`

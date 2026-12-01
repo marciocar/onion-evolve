@@ -1,0 +1,187 @@
+{
+  "description": "O trace que não é âncora (v4.29, o candidato 14 da decisão da v5): aviso SHOULD do leitor, integrity.trace-not-a-path, no trace com texto que não é caminho, URL, nó (kg-node://) ou lista deles (separada por espaço, ·, vírgula ou ponto e vírgula): o trace com comando (cano, crase ou $( antes do primeiro #, ou grep, rg, bash, python, curl, jq, sed, awk, WebFetch e WebSearch entre espaços) ou com prosa. O como-foi-medido vai em provenance.method e provenance.locator. A parte antes de #, : ou ? é a julgada, inteira (caminho:257,330 é caminho), e a marca de comando não é procurada dentro de uma URL. Sem disco: se o caminho existe é o kg_trace.py que confere.",
+  "layer": "integrity",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "warn-trace-command.kg.yaml",
+      "description": "trace com um comando: bash e o script",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.trace-not-a-path"
+      ]
+    },
+    {
+      "file": "warn-trace-pipe.kg.yaml",
+      "description": "trace com cano antes do #: a busca, não a âncora",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.trace-not-a-path"
+      ]
+    },
+    {
+      "file": "warn-trace-substitution.kg.yaml",
+      "description": "trace com $( ): substituição de comando",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.trace-not-a-path"
+      ]
+    },
+    {
+      "file": "warn-trace-prose.kg.yaml",
+      "description": "trace em prosa: o como-foi-medido no lugar da âncora",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.trace-not-a-path"
+      ]
+    },
+    {
+      "file": "warn-trace-bare-word.kg.yaml",
+      "description": "uma palavra solta, sem barra nem ponto: não nomeia arquivo",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.trace-not-a-path"
+      ]
+    },
+    {
+      "file": "warn-trace-path-then-prose.kg.yaml",
+      "description": "o caminho seguido de prosa",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.trace-not-a-path"
+      ]
+    },
+    {
+      "file": "warn-trace-feff.kg.yaml",
+      "description": "só U+FEFF, que o strip() do Python não tira: texto, mas não âncora",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.trace-not-a-path"
+      ]
+    },
+    {
+      "file": "valid-trace-path.kg.yaml",
+      "description": "um caminho relativo",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-trace-path-line.kg.yaml",
+      "description": "caminho com linha e âncora",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-trace-root-file.kg.yaml",
+      "description": "o arquivo da raiz com ponto",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-trace-list.kg.yaml",
+      "description": "lista de caminhos com ·, vírgula e ponto e vírgula",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-trace-url.kg.yaml",
+      "description": "uma URL, que o kg_trace conta à parte",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-trace-kg-node.kg.yaml",
+      "description": "o nó de um grafo pelo esquema do contrato",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-trace-pinned.kg.yaml",
+      "description": "caminho fixado num commit",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-trace-private-cite.kg.yaml",
+      "description": "a citação privada declarada",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-trace-quoted.kg.yaml",
+      "description": "caminho entre aspas e <>, que o clean_ref tira",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-trace-shell-word-in-path.kg.yaml",
+      "description": "a palavra de comando dentro de um caminho, sem espaço: é caminho",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-trace-path-line-list.kg.yaml",
+      "description": "caminho com lista de linhas depois do :, que o cut_ref do kg_trace.py lê como o caminho (cura B1)",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-trace-path-line-ranges.kg.yaml",
+      "description": "caminho com faixas de linhas separadas por vírgula (cura B1)",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-trace-url-pipe-in-query.kg.yaml",
+      "description": "URL com | na query: é URL, não comando (cura B2)",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "valid-trace-accented-path.kg.yaml",
+      "description": "caminho com letra fora do ASCII: a letra de qualquer escrita é caractere de caminho",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "warn-trace-curl-pipe.kg.yaml",
+      "description": "curl seguido de cano: a palavra curl pega, mesmo com a URL sem marca",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.trace-not-a-path"
+      ]
+    },
+    {
+      "file": "warn-trace-brace-expansion.kg.yaml",
+      "description": "a expansão de chaves do shell não é um caminho: limite declarado",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.trace-not-a-path"
+      ]
+    },
+    {
+      "file": "valid-trace-list-spaced-separator.kg.yaml",
+      "description": "lista com vírgula e ponto e vírgula soltos entre espaços: separador, não prosa (cura B3)",
+      "valid": true,
+      "codes": []
+    },
+    {
+      "file": "warn-trace-absolute-path-pipe.kg.yaml",
+      "description": "caminho absoluto seguido de cano: só a URL http(s) fica isenta da marca (cura L8)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.trace-not-a-path"
+      ]
+    }
+  ]
+}

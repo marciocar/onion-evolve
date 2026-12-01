@@ -22,6 +22,7 @@
     "Q_VETOS_VALEM_NO_ADOTANTE": "a4911c3a07618c58f26d57ad5e02d622"
   },
   "should": {
-    "form.required.node.provenance": 2
+    "form.required.node.provenance": 2,
+    "integrity.answered-question-open": 1
   }
 }

@@ -44,6 +44,7 @@
     "Q_PECA_VERTICAL_COMPANY_BRAIN_CONTEXT_1111": "87564914230ae9cb1af7924888fb9a95"
   },
   "should": {
+    "integrity.answered-question-open": 6,
     "integrity.web-evidence-without-valid-from": 2
   }
 }

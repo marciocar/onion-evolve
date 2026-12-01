@@ -35,6 +35,7 @@
     "Q_VETO_PRETOOLUSE_NO_PR_CREATE": "2701acd7c973080ae0a787a7047dad81"
   },
   "should": {
-    "form.range.node.label": 1
+    "form.range.node.label": 1,
+    "integrity.answered-question-open": 1
   }
 }

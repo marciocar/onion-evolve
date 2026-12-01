@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/granaai-doctrine-absorption-2026-07.kg.yaml",
   "id": "granaai-doctrine-absorption-2026-07",
+  "inherited": {
+    "integrity.trace-not-a-path": 4
+  },
   "must": [],
   "nodes": {
     "C_OLD_FAILOPEN": "2e4b60d109ebea185a0c213464285a97",
@@ -19,6 +22,7 @@
   },
   "should": {
     "form.required.node.verified_against": 3,
+    "integrity.trace-not-a-path": 4,
     "yaml.unquoted-date": 1
   }
 }

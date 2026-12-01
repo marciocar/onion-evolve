@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/outside-in-primaries-2026-11/outside-in-primaries-2026-11.kg.yaml",
   "id": "outside-in-primaries-2026-11",
   "inherited": {
+    "integrity.trace-not-a-path": 61,
     "integrity.web-evidence-without-valid-from": 12
   },
   "must": [],
@@ -116,6 +117,7 @@
     "Q_SANDBOX_DENY_LAYER_DECISION_1108": "19fb971edd71bb80fe970273e7db3631"
   },
   "should": {
+    "integrity.trace-not-a-path": 61,
     "integrity.web-evidence-without-valid-from": 12
   }
 }

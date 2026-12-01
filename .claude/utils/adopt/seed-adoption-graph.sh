@@ -213,7 +213,7 @@ nodes:
     confidence: 1.0
     verified_at: "${TODAY}"
     verified_against: superficie-do-framework-presente-e-stamp-carimbado
-    trace: "adoção executada por /meta:adopt a partir do core onion-evolve, pin ${PIN}, em ${TODAY}"
+    trace: ".claude/.onion-version"
     label: "DECISÃO: adotar o Onion neste repo (modo \`${MODE}\`), pelo gate que reprova e pelo KG como fonte de estado"
     narrative: "O que se ganha não é o inventário de scripts. As duas metades se sustentam: gate sem grafo protege sintaxe sem memória; grafo sem gate é acervo que ninguém é obrigado a manter honesto."
     provenance:

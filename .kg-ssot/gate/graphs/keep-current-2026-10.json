@@ -15,5 +15,7 @@
     "E_PREAMBULO_SO_NO_SCRATCHPAD": "15a015c9cf799f013d5ebc41996ccbda",
     "E_REVERIFY_1027_FECHAMENTO_SO_REBASEIA_COM_FLAG": "a19d4a8eb7a995fc520558738e1a4d12"
   },
-  "should": {}
+  "should": {
+    "integrity.inverted-supports": 1
+  }
 }

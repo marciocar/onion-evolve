@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/exit2-coupling-against-2026-11/exit2-coupling-against-2026-11.kg.yaml",
   "id": "exit2-coupling-against-2026-11",
   "inherited": {
+    "integrity.trace-not-a-path": 89,
     "integrity.web-evidence-without-valid-from": 16
   },
   "must": [],
@@ -116,6 +117,8 @@
     "Q_EXIT2_COUPLING_AGAINST_2026_11": "d166d907d1cf96e07a5198a739cb9fc3"
   },
   "should": {
+    "integrity.answered-question-open": 1,
+    "integrity.trace-not-a-path": 89,
     "integrity.web-evidence-without-valid-from": 16
   }
 }

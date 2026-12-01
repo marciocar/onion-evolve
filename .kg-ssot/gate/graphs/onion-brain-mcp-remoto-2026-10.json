@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/onion-brain-mcp-remoto-2026-10/onion-brain-mcp-remoto-2026-10.kg.yaml",
   "id": "onion-brain-mcp-remoto-2026-10",
   "inherited": {
+    "integrity.trace-not-a-path": 2,
     "integrity.web-evidence-without-valid-from": 1
   },
   "must": [],
@@ -61,6 +62,7 @@
     "Q_ONION_BRAIN_MCP_REMOTO_2026_10": "6b5675d15420a9635168ebfc85596782"
   },
   "should": {
+    "integrity.trace-not-a-path": 2,
     "integrity.web-evidence-without-valid-from": 1
   }
 }

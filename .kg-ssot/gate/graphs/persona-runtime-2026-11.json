@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/persona-runtime-2026-11/persona-runtime-2026-11.kg.yaml",
   "id": "persona-runtime-2026-11",
   "inherited": {
+    "integrity.trace-not-a-path": 38,
     "integrity.web-evidence-without-valid-from": 36
   },
   "must": [],
@@ -98,6 +99,7 @@
     "Q_PERSONA_RUNTIME_2026_11": "5ebdffd5fa704e38d7463ef112afeff3"
   },
   "should": {
+    "integrity.trace-not-a-path": 38,
     "integrity.web-evidence-without-valid-from": 36
   }
 }

@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/messaging-standards-2026-11/messaging-standards-2026-11.kg.yaml",
   "id": "messaging-standards-2026-11",
   "inherited": {
+    "integrity.trace-not-a-path": 80,
     "integrity.web-evidence-without-valid-from": 24
   },
   "must": [],
@@ -130,6 +131,8 @@
     "Q_MESSAGING_STANDARDS_1106": "0096bee5d5f6ef73307262f0dfc6f43d"
   },
   "should": {
+    "integrity.answered-question-open": 1,
+    "integrity.trace-not-a-path": 80,
     "integrity.web-evidence-without-valid-from": 24
   }
 }

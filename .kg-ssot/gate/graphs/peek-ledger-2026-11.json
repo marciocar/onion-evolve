@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/peek-ledger-2026-11.kg.yaml",
   "id": "peek-ledger-2026-11",
+  "inherited": {
+    "integrity.trace-not-a-path": 2
+  },
   "must": [],
   "nodes": {
     "E_PEEK_AGENT_IDENTITY_PER_TOOL_1113": "f07bc2490a23cdeaf491dd5b8b1b682f",
@@ -9,5 +12,7 @@
     "Q_PEEK_LADDER_LEARNS_1113": "533427449ca8c6ec09975b09a9c65162",
     "Q_PEEK_REDDIT_GAP_1113": "71588b866f79a0a482d4062a5f315a37"
   },
-  "should": {}
+  "should": {
+    "integrity.trace-not-a-path": 2
+  }
 }

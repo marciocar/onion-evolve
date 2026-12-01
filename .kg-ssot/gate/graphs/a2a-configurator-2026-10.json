@@ -57,5 +57,8 @@
     "Q_ESTADO_DE_JTI_SO_CRESCE": "78a203357a8b2936f30fcb634a08a3be",
     "Q_MANUAL_DO_A2A": "c63ed75273e979403ede5719c2974cb2"
   },
-  "should": {}
+  "should": {
+    "integrity.answered-question-open": 2,
+    "integrity.inverted-supports": 7
+  }
 }

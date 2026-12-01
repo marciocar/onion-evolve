@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/backbone-piece-shape-2026-11/backbone-piece-shape-2026-11.kg.yaml",
   "id": "backbone-piece-shape-2026-11",
   "inherited": {
+    "integrity.trace-not-a-path": 43,
     "integrity.web-evidence-without-valid-from": 22
   },
   "must": [],
@@ -75,6 +76,7 @@
     "T_BACKBONE_GAP_G4": "cad85ee83aa18611eafba04c0c45907d"
   },
   "should": {
+    "integrity.trace-not-a-path": 43,
     "integrity.web-evidence-without-valid-from": 22
   }
 }

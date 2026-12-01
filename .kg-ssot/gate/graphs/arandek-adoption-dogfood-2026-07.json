@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/arandek-adoption-dogfood-2026-07.kg.yaml",
   "id": "arandek-adoption-dogfood-2026-07",
+  "inherited": {
+    "integrity.trace-not-a-path": 23
+  },
   "must": [],
   "nodes": {
     "C_C1": "d247900a7a1a6bc6fbff306bfca1fb51",
@@ -47,6 +50,7 @@
     "form.required.node.provenance": 11,
     "form.required.node.verified_against": 2,
     "integrity.bare-decision": 10,
+    "integrity.trace-not-a-path": 23,
     "yaml.unquoted-date": 1
   }
 }

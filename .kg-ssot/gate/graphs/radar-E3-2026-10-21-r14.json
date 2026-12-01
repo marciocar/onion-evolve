@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/radar-E3-2026-10-21-r14/radar-E3-2026-10-21-r14.kg.yaml",
   "id": "radar-E3-2026-10-21-r14",
   "inherited": {
+    "integrity.trace-not-a-path": 1,
     "integrity.web-evidence-without-valid-from": 1
   },
   "must": [],
@@ -30,6 +31,7 @@
     "Q_REVISOR_NO_PIN_1_0_256_PROVADO_NUM_PR_COM_A_LABEL": "a2085c160381e94763066d17276c6e2c"
   },
   "should": {
+    "integrity.trace-not-a-path": 1,
     "integrity.web-evidence-without-valid-from": 1
   }
 }

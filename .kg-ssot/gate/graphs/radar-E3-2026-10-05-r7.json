@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/radar-E3-2026-10-05-r7/radar-E3-2026-10-05-r7.kg.yaml",
   "id": "radar-E3-2026-10-05-r7",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "E_BYPASS_DE_DENY_ASK_NAO_TOCA_A_CASA": "4fd39651bed6af7f02df20e5c525d1d3",
@@ -13,6 +16,7 @@
     "Q_CURAR_OS_VETOS_DE_MERGE_E_PUSH": "ee93ec8179a026139e13893253f8a6f6"
   },
   "should": {
-    "form.range.node.label": 5
+    "form.range.node.label": 5,
+    "integrity.trace-not-a-path": 1
   }
 }

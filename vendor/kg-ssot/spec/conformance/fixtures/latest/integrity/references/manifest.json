@@ -37,9 +37,12 @@
     },
     {
       "file": "valid-chain.kg.yaml",
-      "description": "cadeia de três nós, cada um ligado ao seguinte",
+      "description": "cadeia de três nós, cada um ligado ao seguinte (desde o v4.30 também integrity.inverted-supports, a claim C_B que apoia a evidence, que o caso não mede)",
       "valid": true,
-      "codes": []
+      "codes": [],
+      "warnings": [
+        "integrity.inverted-supports"
+      ]
     },
     {
       "file": "valid-node-touched-only-as-target.kg.yaml",

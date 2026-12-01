@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/market-peek-machinery-2026-11/market-peek-machinery-2026-11.kg.yaml",
   "id": "market-peek-machinery-2026-11",
+  "inherited": {
+    "integrity.trace-not-a-path": 31
+  },
   "must": [],
   "nodes": {
     "C_EFFORT_LADDER_BY_REVERSIBILITY_1113": "e45e2603c352c4646f1dfe72d1e83a11",
@@ -60,5 +63,7 @@
     "E_VOI_CLAIRVOYANCE_BOUND": "f6e5ed003ad4a6ae259e862813abcdf1",
     "Q_MARKET_PEEK_MACHINERY_1113": "89d755e02e0e7213c0e7d3cb5265332e"
   },
-  "should": {}
+  "should": {
+    "integrity.trace-not-a-path": 31
+  }
 }

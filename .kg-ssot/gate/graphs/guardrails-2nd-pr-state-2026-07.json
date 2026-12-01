@@ -27,6 +27,7 @@
   "should": {
     "form.range.node.label": 12,
     "form.required.node.verified_against": 3,
+    "integrity.inverted-supports": 1,
     "yaml.unquoted-date": 1
   }
 }

@@ -1,6 +1,9 @@
 {
   "graph": "docs/evolution/research/radar-E3-2026-10-30-r21/radar-E3-2026-10-30-r21.kg.yaml",
   "id": "radar-E3-2026-10-30-r21",
+  "inherited": {
+    "integrity.trace-not-a-path": 1
+  },
   "must": [],
   "nodes": {
     "C_SUPERACAO_20261030_A_DISPUTA_DO_INDEX_LOCK_MORA_NA_BANCADA": "4ed1a8f994be73b01b09bca4efd467bd",
@@ -29,5 +32,7 @@
     "Q_O_QUE_O_DELTA_TOCA_NO_ONION": "4841174c031bac9d31e4f8bd439631e1",
     "Q_SUBIR_SDK_DO_BRIDGE_PARA_0_3_314_1030": "6f83f40da55c661757e2bf51b435370f"
   },
-  "should": {}
+  "should": {
+    "integrity.trace-not-a-path": 1
+  }
 }

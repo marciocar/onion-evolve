@@ -461,6 +461,63 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.60.0` to `kg-ssot-v4.61.0`, nothing is required: the contract (v4.30), its identity and the verdicts
+are the same, the gate prints no new notice, and there is no ratchet debt to accept. The `gate` profile brings no new
+file and keeps its 21 files. It closes the final lot of the v5 decision with candidates 4 and 11. Candidate 4, the short
+factual label, was already the warning `form.range.node.label` (a SHOULD of the contract since v2, up to 280 characters
+counted in Unicode code points): the limit does not change, so the count of labels above 280 is the same before and
+after (2,160 nodes on the first adopter, at its commit of 2026-11-30; 220 nodes in 9 of the 51 graphs of this
+repository). The full release adds 2 conformance cases to `spec/conformance/fixtures/latest/form/narrative/` (the suite
+goes from 879 to 881): a label of 140 letters, each followed by a combining accent in the decomposed Unicode form (NFD),
+has 280 code points and does not warn, and one more letter warns; a reader of your own that counts bytes, converts to
+the composed form (NFC) or counts what a person sees as a character will fail one of them. Candidate 11 is
+documentation only (manual, chapter 3): the direction of the `source_tier` scale is now written down. If you stamp a
+tier, 10 is the strongest source and 3 or less is weak; tier 1 is not "primary source". Measured on 2026-11-30, about
+one inverted reading in 3,366 nodes with a tier (2,040 on the first adopter, at its commit of that day, and 1,326 in
+this repository); the destination of candidate 11 stays open with the maintainer.
+
+From `kg-ssot-v4.59.0` to `kg-ssot-v4.60.0`, nothing is required: the contract (v4.30) and the verdicts are the same,
+the vendor brings no new file, the gate prints no new notice, and there is no ratchet debt to accept. It is a tool
+change, candidate 15 of the v5 decision (manual, chapter 5). `kg_trace projection` now reads the `kg:` key of a note or a
+summary as the declaration of its projection: a page with `kg:` and no `projection_of`, which the scan used to skip, is
+checked and counted in `kg_pages`. Nothing on it fails, so the rc does not change: an id that resolves in no graph of the
+`kg:` goes to `kg_missing`, a `kg:` that names no graph that reads goes to `kg_unresolved`, a graph of the `kg:` that
+`projection_of` does not list goes to `kg_mismatch`, and a page that only `kg:` brings in and that does not read (a front
+matter that does not read or a body that is not UTF-8), or that has a malformed `projection_ignore` or
+`projection_faithful`, goes to `kg_broken`, all warnings. Measured on 2026-11-30, rc 0 before and after: on the first adopter, at its commit of that
+day, 1 page checked before and 174 after; in this repository, 48 and 73. The new pages also feed `elsewhere`, `outside`,
+`uncited` and `superseded_cited`. The five keys are additive in `kg-ssot.projection/1`; if you validate the output
+against your own copy of `spec/projection.schema.json`, which has `additionalProperties: false`, update the copy, as
+with `superseded_cited` in 4.46.0. To make a page fail on a missing id, declare `projection_of`.
+
+From `kg-ssot-v4.58.0` to `kg-ssot-v4.59.0`, contract v4.30 comes in, SHOULD only: no graph that passed fails, and no
+MUST verdict changes. One reader warning from the v5 decision (manual, chapter 4). `integrity.inverted-supports` warns on
+a `SUPPORTS` edge of the `edges` list that leaves a `claim`, `decision`, `rule` or `policy` and reaches an `evidence` of
+the same graph; it is rare (9 edges in 4 graphs of this repository outside the fixtures of the conformance suite, and 47 edges in the core). The fix is to swap `from`
+and `to`, or, when the `evidence` aggregates or restates the assertion, or the assertion only led to the measurement, to
+use `TRACES_TO` from the `evidence` instead of the swap. An edge between graphs is not judged. The SHOULD contract
+changes, so the gate prints the `· identity` notice once, and `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`
+records the new identity. The warning depends on the `node_type` of both ends of the edge, which a node's hash does not
+see, so it is not inherited debt: where it appears, turn the arrow around, or record the debt once, `python3 -I -B
+vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "contract v4.30: inverted SUPPORTS edges"`. `strict-1`
+does not change.
+
+From `kg-ssot-v4.57.0` to `kg-ssot-v4.58.0`, contract v4.29 comes in, SHOULD only: no graph that passed fails, and no
+MUST verdict changes. Two reader warnings from the v5 decision (manual, chapter 4). `integrity.trace-not-a-path` warns on
+a `trace` with a command or prose instead of a path, a URL or a node; it is frequent (913 of the 3324 nodes of this
+repository and 1673 of the 9507 nodes of the core, 18% to 27%), and the fix is to keep only the
+anchor in `trace` and move how it was measured to `provenance.method` and the place inside the source to
+`provenance.locator`. It is contract-carried debt: with the `.kg-ssot/gate/` folder and the git history (`fetch-depth: 0`
+in CI), a node unchanged since the commit that wrote the baseline does not worsen and needs no `--accept-regression`; run
+`python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update` to record the new identity. `integrity.answered-question-open`
+warns on a pending `question` that a settled node `SUPERSEDES`, or that a `decision` `done` `SUPPORTS` or `TRACES_TO`; it
+depends on the status of another node, so it is not inherited debt. Where it appears, close the question (`done`), or,
+if it really stays open, turn the edge around (the question `TRACES_TO` the decision it came from), or record the debt
+once, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "contract v4.29: answered questions
+still open"`. The same command covers `integrity.trace-not-a-path` in the four cases where inherited debt does not apply
+(the single file `--baseline X.json`, a shallow clone, a baseline changed since its commit or in no commit, and an identity
+outside the table). `strict-1` does not change.
+
 From `kg-ssot-v4.56.1` to `kg-ssot-v4.57.0`, contracts v4.27 and v4.28 come in, SHOULD only: no graph that passed
 fails, and no MUST verdict changes (one exception in the gate: a touched node that already used an `x_valid_from_status`
 key of its own next to `valid_from` now fails `--touched`). v4.27 brings the conditional synonym of `x_term` (`scope.level: condition` with

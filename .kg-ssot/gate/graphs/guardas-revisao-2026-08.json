@@ -2,6 +2,7 @@
   "graph": "docs/onion/graph/guardas-revisao-2026-08.kg.yaml",
   "id": "guardas-revisao-2026-08",
   "inherited": {
+    "integrity.trace-not-a-path": 3,
     "integrity.web-evidence-without-valid-from": 2
   },
   "must": [],
@@ -63,6 +64,7 @@
     "form.range.node.label": 16,
     "form.required.node.provenance": 1,
     "integrity.bare-decision": 2,
+    "integrity.trace-not-a-path": 3,
     "integrity.web-evidence-without-valid-from": 2
   }
 }

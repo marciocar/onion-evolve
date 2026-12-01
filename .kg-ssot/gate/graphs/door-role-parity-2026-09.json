@@ -1,6 +1,9 @@
 {
   "graph": "docs/onion/graph/door-role-parity-2026-09.kg.yaml",
   "id": "door-role-parity-2026-09",
+  "inherited": {
+    "integrity.trace-not-a-path": 3
+  },
   "must": [],
   "nodes": {
     "C_CHANGELOG_DIZ_NENHUMA_QUEBRA": "4e92f3dc67977f2735e1d67fb727b28d",
@@ -59,6 +62,7 @@
     "Q_VITRINE_E_GPT_DO_MINI_DEPOIS_DA_PORTA": "db9bc63ae7dfe097dc8af1ffcf639bf9"
   },
   "should": {
+    "integrity.trace-not-a-path": 3,
     "yaml.unquoted-date": 1
   }
 }

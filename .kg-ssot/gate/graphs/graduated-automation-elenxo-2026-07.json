@@ -20,6 +20,7 @@
     "Q_PREDICTIVE_ALERTS": "fadd672d72adb605e7dd0466718c089f"
   },
   "should": {
-    "form.range.node.label": 2
+    "form.range.node.label": 2,
+    "integrity.inverted-supports": 1
   }
 }

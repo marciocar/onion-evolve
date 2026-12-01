@@ -2,6 +2,7 @@
   "graph": "docs/evolution/research/vibe-subagent-2026-11/vibe-subagent-2026-11.kg.yaml",
   "id": "vibe-subagent-2026-11",
   "inherited": {
+    "integrity.trace-not-a-path": 6,
     "integrity.web-evidence-without-valid-from": 8
   },
   "must": [],
@@ -32,6 +33,7 @@
     "Q_VIBE_SUBAGENT_SESSION_HOOKS_1104": "414002a9189cc94204d49f0131612910"
   },
   "should": {
+    "integrity.trace-not-a-path": 6,
     "integrity.web-evidence-without-valid-from": 8
   }
 }
