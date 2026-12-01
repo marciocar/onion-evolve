@@ -1461,9 +1461,22 @@ for r in d.get("rules",[]):
   _gen="$(. "${_lib}" >/dev/null 2>&1; printf '%s %s' "${ONION_GENERATED:-}" "${ONION_GENERATED_DIRS:-}")"
   [ -n "${_gen// /}" ] || { SKIP_DECISION="espera: a lista de projeções geradas saiu vazia — não sei comparar as projeções"; return 1; }
   # shellcheck disable=SC2086  # a lista é de caminhos sem espaço, separados por espaço (a forma da lib)
+  # REGIME POSTMERGE (SAC-626, D_POSTMERGE_WRITER_LIGADO_2026_11): o PR não carrega projeção, então a projeção do
+  # head novo é a da main e PODE diferir da do head anterior sem que o PR tenha escrito nada — quem a julga é o
+  # escritor pós-merge, na main. A pergunta vira outra: o head novo CARREGA projeção (merge-base novo → head novo)?
+  # Carrega ⇒ espera (a REGRA 124 reprova no CI). Não carrega ⇒ a condição vale. No regime inpr, a de sempre.
+  local _projmsg="projeções regeneradas na árvore combinada idênticas às do head anterior" _pmode; _pmode="$(. "${_lib}" >/dev/null 2>&1; onion_projection_mode "${_w}" 2>/dev/null || printf inpr)"
+  if [ "${_pmode}" = postmerge ]; then
+    # shellcheck disable=SC2086
+    _pd="$(git -C "${_w}" -c core.quotepath=off diff --no-ext-diff --no-textconv --name-only "${_nmb}" "${_new}" -- ${_gen} 2>/dev/null)" \
+      || { SKIP_DECISION="espera: não li se o head novo carrega projeção"; return 1; }
+    [ -z "${_pd}" ] || { SKIP_DECISION="espera: regime postmerge e o head novo carrega projeção(ões): $(printf '%s\n' "${_pd}" | head -5 | paste -sd' ' -) — devolva a versão da main (pr-finalize faz)"; return 1; }
+    _projmsg="regime postmerge: o PR não carrega projeção (o escritor pós-merge as escreve na main)"
+  else
   _pd="$(git -C "${_w}" -c core.quotepath=off diff --no-ext-diff --no-textconv --name-only "${_old}" "${_new}" -- ${_gen} 2>/dev/null)" \
     || { SKIP_DECISION="espera: não comparei as projeções do head anterior com as do head novo"; return 1; }
   [ -z "${_pd}" ] || { SKIP_DECISION="espera: a regeneração na árvore combinada mudou projeção(ões) que o head anterior trazia: $(printf '%s\n' "${_pd}" | head -5 | paste -sd' ' -) — o CI nunca viu essa projeção"; return 1; }
+  fi
   # (9) o head novo AINDA na ponta: o main pode ter andado entre o rebase e esta decisão, e aí o forge
   # rebasearia no merge — a combinação que o CI não viu, de novo. (A última leitura antes do merge cobre o
   # resto da janela; esta existe para o rastro no PR não anunciar um merge sem CI que não vai acontecer.)
@@ -1472,7 +1485,7 @@ for r in d.get("rules",[]):
   local _m _k=0; _m="$(pr_mergeable)"
   while [ "${_m}" = UNKNOWN ] && [ "${_k}" -lt 6 ]; do sleep "${_POLL_SECS}"; _m="$(pr_mergeable)"; _k=$((_k+1)); done
   [ "${_m}" = MERGEABLE ] || { SKIP_DECISION="espera: o head novo está '${_m:-ilegível}', não MERGEABLE"; return 1; }
-  SKIP_DECISION="SEM esperar o CI do head novo: rebase limpo, checks exigidos ($(printf '%s\n' "${_req}" | paste -sd, -)) verdes no head anterior ${_old:0:8}, o rebase não tocou arquivo do PR${_extra}, projeções regeneradas na árvore combinada idênticas às do head anterior, sem alarme de main aberto"
+  SKIP_DECISION="SEM esperar o CI do head novo: rebase limpo, checks exigidos ($(printf '%s\n' "${_req}" | paste -sd, -)) verdes no head anterior ${_old:0:8}, o rebase não tocou arquivo do PR${_extra}, ${_projmsg}, sem alarme de main aberto"
   return 0
 }
 _mg="$(pr_mergeable)"

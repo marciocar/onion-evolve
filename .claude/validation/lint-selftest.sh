@@ -1083,6 +1083,13 @@ if po is None or pn is None: all_("estrutura de blocos ilegível em %s (bloco ou
 # FRONTEIRA DO MOTOR (marcadores ONION-BENCH, 2026-10-13): os dois marcadores, uma vez cada e em ordem, e toda
 # família entre eles — senão não sei onde o motor acaba e a recusa é a completa.
 MK_END = "# ═══ ONION-BENCH: FIM DO MOTOR"; MK_SUM = "# ═══ ONION-BENCH: INÍCIO DO SUMÁRIO"
+# _live_projection_owner_is_writer → rc 0 quando ESTE repo está no regime postmerge (SAC-626): a projeção viva
+# não é do PR nem do commit de merge, é do escritor pós-merge, que a cobra pelo lint estrito na main. Os casos de
+# «estado real» (a projeção versionada contra a regeneração) pulam DECLARANDO, em vez de reprovar todo PR e todo
+# merge na janela entre o merge e o escritor (achado da passada isolada de 2026-12-01).
+_live_projection_owner_is_writer() {
+  ( . "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" >/dev/null 2>&1 && [ "$(onion_projection_mode "${REPO_ROOT}")" = postmerge ] )
+}
 def motor_bounds(text, side):
     L = text.split("\n")
     e = [k for k, l in enumerate(L, 1) if l.startswith(MK_END)]; s = [k for k, l in enumerate(L, 1) if l.startswith(MK_SUM)]
@@ -3729,7 +3736,9 @@ run_rules_registry_selftests() {
 
   # (a) PARIDADE — o doc commitado bate com o gerador rodado da fonte real
   bash "${gen}" > "${tmp}/gen.md" 2>/dev/null || true
-  if [ -f "${doc}" ] && diff -q "${doc}" "${tmp}/gen.md" >/dev/null 2>&1; then
+  if _live_projection_owner_is_writer; then
+    record_skip "rules-registry: (a) regime postmerge — a paridade do lint-rules.md vivo é cobrada na main pelo escritor pós-merge"
+  elif [ -f "${doc}" ] && diff -q "${doc}" "${tmp}/gen.md" >/dev/null 2>&1; then
     record_pass "rules-registry: (a) doc commitado em paridade com os docstrings reais"
   else record_fail "rules-registry: (a)" "lint-rules.md diverge do gerador — regenere: bash .claude/validation/rules-registry.sh > .claude/validation/lint-rules.md"; fi
 
@@ -3817,7 +3826,7 @@ run_rules_registry_selftests() {
   # DENTRO da variavel que o caso captura; faltava olhar.
   if ! grep -q '=== Sumário ===' <<< "${f_out}" || grep -q '^MORREU' <<< "${f_out}"; then
     record_skip "rules-registry: (f) o lint nao chegou ao sumario (morreu antes) — NAO PUDE julgar a REGRA 39"
-  elif ! grep -qE 'VIOLATION: .*lint-rules\.md: .*(registro desatualizado|registro ausente|gerador do registro)' <<< "${f_out}"; then
+  elif ! grep -v 'projeção/ESCRITOR-POS-MERGE' <<< "${f_out}" | grep -qE 'VIOLATION: .*lint-rules\.md: .*(registro desatualizado|registro ausente|gerador do registro)'; then
     record_pass "rules-registry: (f) REGRA 39 verde no estado real (--only lint-rules.md)"
   else record_fail "rules-registry: (f)" "REGRA 39 acusou o estado real (deveria estar em paridade): $(grep -m1 'lint-rules.md' <<< "${f_out}")"; fi
 }
@@ -32228,7 +32237,8 @@ run_graph_selftests() {
   case "${SELFTEST_ROLE}" in ""|source) : ;; *) record_pass "graph: papel '${SELFTEST_ROLE}' → pulado (grafo canônico é autoral do core; desde a F4 o predicado é o PAPEL, não a presença de plugins/)"; return ;; esac
 
   local tmp; tmp="$(mktemp)"; bash "${gen}" --markdown > "${tmp}" 2>/dev/null
-  if diff -q "${gfile}" "${tmp}" >/dev/null 2>&1; then record_pass "graph: graph.md em-sync com a spec-as-code"
+  if _live_projection_owner_is_writer; then record_skip "graph: regime postmerge — o graph.md vivo é cobrado na main pelo escritor pós-merge"
+  elif diff -q "${gfile}" "${tmp}" >/dev/null 2>&1; then record_pass "graph: graph.md em-sync com a spec-as-code"
   else record_fail "graph: em-sync" "graph.md diverge da regeneração — regenere"; fi
   rm -f "${tmp}"
 
@@ -36028,6 +36038,286 @@ run_lint_hard_file_selftests() {
   else record_fail "lint-hard-file: (c)" "o motor não usa a lista"; fi
 }
 _family run_lint_hard_file_selftests
+
+# ── O ESCRITOR PÓS-MERGE DAS PROJEÇÕES (SAC-626, D_POSTMERGE_WRITER_LIGADO_2026_11) ─────────────────────────────
+# Prova as cinco peças pelo comportamento: (a) o regime (chave dupla, ambiente só aperta); (b) o juiz da REGRA 124
+# (Projeção gerada não viaja no PR quando o escritor pós-merge está ligado), num repo mínimo; (c) a severidade da
+# defasagem no lint real, no SANDBOX; (d) o motor ops/postmerge-writer.sh contra um remoto BARE com geradores,
+# lint, bancada e `gh` de mentira — em dia, escrito, gerador que escreve fonte, lint que reprova, corrida com teto,
+# push sem --force, sentinela; (e) a cobertura da tabela de regeneração; e os MUTANTES de cada peça, que têm de
+# reprovar os casos que existem para pegá-los.
+_pmw_stub_repo() {  # $1=dir → repo com origin bare, geradores e lint de mentira, base commitada
+  local r="$1" o="$1.origin.git"
+  git init -q --bare "${o}" && git -C "${o}" symbolic-ref HEAD refs/heads/main
+  git init -q -b main "${r}" && git -C "${r}" config user.email t@t && git -C "${r}" config user.name t
+  mkdir -p "${r}/.claude/utils/adopt" "${r}/.claude/validation" "${r}/docs/onion" "${r}/ops/testing"
+  # o «gerador»: a projeção é a fonte em maiúsculas; com PMW_DIRTY=1 ele também escreve FONTE (o defeito)
+  printf '%s\n' '#!/usr/bin/env bash' 'tr a-z A-Z < src.txt > docs/onion/graph.md' \
+    '[ "${PMW_DIRTY:-0}" = 1 ] && echo sujo >> src.txt' 'exit 0' > "${r}/.claude/utils/adopt/regen-ssot-projections.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "${r}/.claude/validation/regen-core-projections.sh"
+  # o «lint»: registra o regime com que foi chamado e sai com PMW_LINT_RC
+  # (a defasagem só reprova no regime estrito, como no lint real: fora dele PMW_LINT_RC não vale)
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "mode=${ONION_PROJECTION_MODE:-}" >> "${PMW_LOG}"' \
+    '[ "${ONION_PROJECTION_MODE:-}" = inpr ] || exit 0' '[ -f lintbad.txt ] && exit 1' 'exit "${PMW_LINT_RC:-0}"' > "${r}/.claude/validation/lint-artifacts.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "bench=${ONION_SELFTEST_FAMILIES:-ALL}" >> "${PMW_LOG}"' 'exit "${PMW_BENCH_RC:-0}"' > "${r}/.claude/validation/lint-selftest.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo nivel=seletivo; echo familias=nucleo; echo motivo=stub' > "${r}/ops/testing/selftest-pr-selection.sh"
+  echo "alfa" > "${r}/src.txt"; echo "ALFA" > "${r}/docs/onion/graph.md"
+  git -C "${r}" add -A && git -C "${r}" commit -qm base && git -C "${r}" remote add origin "${o}" \
+    && git -C "${r}" push -q origin main
+}
+_pmw_gh_stub() {  # $1=dir → `gh` de mentira: registra a chamada; com PMW_INTRUDE>0 a main anda antes do push
+  mkdir -p "$1"
+  cat > "$1/gh" <<'GH'
+#!/usr/bin/env bash
+echo "gh $*" >> "${PMW_LOG}"
+case "$*" in "issue list"*) echo '[]'; exit 0 ;; esac
+if [ -n "${PMW_INTRUDE_FILE:-}" ] && [ -s "${PMW_INTRUDE_FILE}" ] && [ "$(cat "${PMW_INTRUDE_FILE}")" -gt 0 ]; then
+  case "$*" in *check-runs*selftest-gate*)
+    n="$(cat "${PMW_INTRUDE_FILE}")"; echo $((n - 1)) > "${PMW_INTRUDE_FILE}"
+    w="$(mktemp -d)"; git clone -q "${PMW_ORIGIN}" "${w}/c" && cd "${w}/c" && git config user.email i@i && git config user.name intruso \
+      && echo "intruso ${n}" >> intruso.txt && git add -A && git commit -qm "intruso ${n}" && git push -q origin HEAD:main
+    rm -rf "${w}" ;;
+  esac
+fi
+exit 0
+GH
+  chmod +x "$1/gh"
+}
+run_postmerge_writer_selftests() {
+  local lib="${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" sut="${REPO_ROOT}/ops/postmerge-writer.sh"
+  if [ ! -r "${lib}" ] || [ ! -r "${sut}" ]; then record_skip "postmerge-writer: lib ou motor ausente (core-only) → pulado"; return; fi
+  local d; d="$(mktemp -d)"; trap 'rm -rf "'"${d}"'"' RETURN
+
+  # ── (a) o regime: chave dupla, e o ambiente só aperta ─────────────────────────────────────────────────
+  local m="${d}/mode"; mkdir -p "${m}/.claude/validation" "${m}/.github/workflows"
+  _pmw_mode() { ( . "${lib}" >/dev/null 2>&1; onion_projection_mode "${m}" ); }
+  printf 'mode=postmerge\n' > "${m}/.claude/validation/projection-mode.conf"; : > "${m}/.github/workflows/onion-postmerge-writer.yml"
+  local a1 a2 a3 a4 a5
+  a1="$(_pmw_mode)"; a4="$(ONION_PROJECTION_MODE=inpr _pmw_mode)"
+  rm -f "${m}/.github/workflows/onion-postmerge-writer.yml"; a2="$(_pmw_mode)"
+  : > "${m}/.github/workflows/onion-postmerge-writer.yml"; printf 'mode=inpr\n' > "${m}/.claude/validation/projection-mode.conf"
+  a3="$(_pmw_mode)"; a5="$(ONION_PROJECTION_MODE=postmerge _pmw_mode)"
+  if [ "${a1}/${a2}/${a3}/${a4}/${a5}" = "postmerge/inpr/inpr/inpr/inpr" ]; then
+    record_pass "postmerge-writer: (a) regime — conf+workflow ⇒ postmerge; sem workflow, conf inpr, ambiente inpr ⇒ inpr; ambiente postmerge NÃO afrouxa"
+  else record_fail "postmerge-writer: (a) regime" "esperava postmerge/inpr/inpr/inpr/inpr, veio ${a1}/${a2}/${a3}/${a4}/${a5}"; fi
+  # MUTANTE (a): sem a 2ª chave (o workflow), a porta que recebe o conf com postmerge desligaria a catraca
+  local ml="${d}/lib-mut.sh"
+  sed 's/ && \[ -f "${_root}\/${ONION_POSTMERGE_WORKFLOW}" \]//' "${lib}" > "${ml}"
+  rm -f "${m}/.github/workflows/onion-postmerge-writer.yml"; printf 'mode=postmerge\n' > "${m}/.claude/validation/projection-mode.conf"
+  if ! cmp -s "${lib}" "${ml}" && [ "$( . "${ml}" >/dev/null 2>&1; onion_projection_mode "${m}" )" = postmerge ]; then
+    record_pass "postmerge-writer: (a-mut) o mutante sem a chave do workflow devolve postmerge numa árvore sem escritor — o caso (a) o pega"
+  else record_fail "postmerge-writer: (a-mut)" "o mutante não mudou a lib ou não mudou o resultado (âncora do sed morta?)"; fi
+
+  # ── (b) o juiz da REGRA 124, num repo mínimo ────────────────────────────────────────────────────────────
+  local j="${d}/judge"
+  ( set -e; git init -q -b main "${j}"; cd "${j}"; git config user.email t@t; git config user.name t
+    mkdir -p docs/onion docs/g .claude/validation
+    echo v1 > docs/onion/graph.md; echo f > src.txt; echo k > docs/g/x.kg.yaml; echo l1 > docs/g/x-radar.md
+    echo h1 > .claude/validation/house-codes.tsv
+    git add -A; git commit -qm base; git update-ref refs/remotes/origin/main HEAD; git checkout -qb pr ) >/dev/null 2>&1
+  _pmw_carried() { ( cd "${j}" && . "${lib}" >/dev/null 2>&1 && onion_projection_carried "${j}" ) | paste -sd, -; }
+  local b1 b2 b3 b4 b5 b6
+  ( cd "${j}" && echo f2 > src.txt && git commit -qam fonte ); b1="$(_pmw_carried)"
+  ( cd "${j}" && echo v2 > docs/onion/graph.md && echo h2 > .claude/validation/house-codes.tsv && git commit -qam proj ); b2="$(_pmw_carried)"
+  ( cd "${j}" && echo l2 > docs/g/x-radar.md && git add -A ); b3="$(_pmw_carried)"
+  # a branch ATRÁS da main devolve a projeção à versão da main (o que o pr-finalize faz): HEAD = ponta ≠ base
+  ( cd "${j}" && git reset -q --hard HEAD~1 && git checkout -q main && echo v9 > docs/onion/graph.md && git commit -qam main-anda \
+      && git update-ref refs/remotes/origin/main HEAD && git checkout -q pr && echo v2 > docs/onion/graph.md && git commit -qam proj2 \
+      && git checkout -q origin/main -- docs/onion/graph.md && git commit -qam devolve ) >/dev/null 2>&1; b4="$(_pmw_carried)"
+  ( cd "${j}" && git update-ref -d refs/remotes/origin/main ); local b5rc=0; ( cd "${j}" && . "${lib}" >/dev/null 2>&1 && onion_projection_carried "${j}" >/dev/null ) || b5rc=$?
+  local b7; ( cd "${j}" && git update-ref refs/remotes/origin/main main && git checkout -q -b pr-mv main && git mv docs/onion/graph.md docs/old-graph.md \
+      && git commit -qm mv ) >/dev/null 2>&1; b7="$(_pmw_carried)"; ( cd "${j}" && git checkout -q pr && git update-ref -d refs/remotes/origin/main ) >/dev/null 2>&1
+  if [ "${b1}" = "" ] && [ "${b2}" = "docs/onion/graph.md" ] && [ "${b7}" = "docs/onion/graph.md" ] && [ "${b3}" = "docs/g/x-radar.md,docs/onion/graph.md" ] && [ "${b4}" = "" ] && [ "${b5rc}" = 3 ]; then
+    record_pass "postmerge-writer: (b) juiz da REGRA 124 — fonte só: nada; projeção escrita: acusada; lente no índice: acusada; parcial: não; devolvida à versão da main: nada; renomeada para fora: acusada; sem origin/main: rc 3 (não julgou)"
+  else record_fail "postmerge-writer: (b) juiz da REGRA 124" "fonte='${b1}' proj='${b2}' lente='${b3}' devolvida='${b4}' renomeada='${b7}' sem-origin-rc=${b5rc}"; fi
+  # MUTANTE (b): sem a comparação com a ponta da main, o PR que devolveu a projeção à versão da main é acusado
+  ( cd "${j}" && git update-ref refs/remotes/origin/main main ) >/dev/null 2>&1
+  sed 's/\[ "\${_hb}" = "\${_tb}" \] && continue/:/' "${lib}" > "${ml}"
+  b6="$( cd "${j}" && . "${ml}" >/dev/null 2>&1 && onion_projection_carried "${j}" | paste -sd, - )"
+  if ! cmp -s "${lib}" "${ml}" && [ -n "${b6}" ]; then
+    record_pass "postmerge-writer: (b-mut) o mutante sem a comparação com a main acusa o PR que devolveu a projeção (${b6}) — o caso (b) o pega"
+  else record_fail "postmerge-writer: (b-mut)" "o mutante não acusou a projeção devolvida (âncora morta?)"; fi
+  # a REGRA 124 usa o juiz (forma: a guarda chama a função da lib, não uma cópia)
+  if grep -q 'onion_projection_carried "${REPO_ROOT}"' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
+     && grep -q 'onion_projection_carried "${ROOT}"' "${REPO_ROOT}/ops/pr-finalize.sh"; then
+    record_pass "postmerge-writer: (b2) a REGRA 124 e o pr-finalize usam o MESMO juiz da lib"
+  else record_fail "postmerge-writer: (b2)" "a REGRA 124 ou o pr-finalize não chamam onion_projection_carried"; fi
+
+  # ── (c) a severidade da defasagem no lint REAL (SANDBOX) ───────────────────────────────────────────────
+  if [ -n "${SANDBOX:-}" ] && [ -f "${SANDBOX}/docs/onion/graph.md" ] && [ -f "${SANDBOX}/.claude/validation/graph.sh" ]; then
+    local g="${SANDBOX}/docs/onion/graph.md" conf="${SANDBOX}/.claude/validation/projection-mode.conf" wf="${SANDBOX}/.github/workflows/onion-postmerge-writer.yml"
+    local gbak="${d}/graph.bak" cbak="${d}/conf.bak" hf="${d}/hard.txt" o1 o2
+    cp "${g}" "${gbak}"; [ -f "${conf}" ] && cp "${conf}" "${cbak}"
+    mkdir -p "$(dirname "${wf}")"; local wf_had=0 wbak="${d}/wf.bak"; [ -f "${wf}" ] && { wf_had=1; cp "${wf}" "${wbak}"; }; : >> "${wf}"
+    printf 'mode=postmerge\n' > "${conf}"; printf '\n<!-- defasada de propósito (bancada) -->\n' >> "${g}"
+    : > "${hf}"; o1="$(ONION_LINT_HARD_FILE="${hf}" bash "${SANDBOX}/.claude/validation/lint-artifacts.sh" --only="${g}" 2>&1 || true)"
+    local h1; h1="$(grep -c 'graph.md' "${hf}" || true)"
+    : > "${hf}"; o2="$(ONION_PROJECTION_MODE=inpr ONION_LINT_HARD_FILE="${hf}" bash "${SANDBOX}/.claude/validation/lint-artifacts.sh" --only="${g}" 2>&1 || true)"
+    local h2; h2="$(grep -c 'grafo desatualizado' "${hf}" || true)"
+    cp "${gbak}" "${g}"; if [ -f "${cbak}" ]; then cp "${cbak}" "${conf}"; else rm -f "${conf}"; fi
+    if [ "${wf_had}" = 1 ]; then cp "${wbak}" "${wf}"; fi
+    if grep -q 'projeção/ESCRITOR-POS-MERGE.*grafo desatualizado' <<< "${o1}" && [ "${h1}" = 0 ] && [ "${h2}" -ge 1 ]; then
+      record_pass "postmerge-writer: (c) lint real — postmerge: defasagem SOFT com o código; ambiente inpr: HARD (a chave do workflow é o caso (a))"
+    else record_fail "postmerge-writer: (c) severidade da defasagem" "SOFT-com-código=$(grep -c 'ESCRITOR-POS-MERGE' <<< "${o1}") hard-postmerge=${h1} hard-inpr=${h2}"; fi
+  else record_skip "postmerge-writer: (c) SANDBOX sem graph.md/graph.sh → pulado"; fi
+
+  # ── (d) o motor contra um remoto BARE ───────────────────────────────────────────────────────────────────
+  local bin="${d}/bin" log="${d}/pmw.log"; _pmw_gh_stub "${bin}"
+  _pmw_run() {  # $1=repo $2=motor ; resto = args do run → stdout do motor; rc no arquivo ${d}/rc
+    local r="$1" w="$2"; shift 2; local rc=0
+    ( cd "${r}" && PATH="${bin}:${PATH}" PMW_LOG="${log}" PMW_ORIGIN="${r}.origin.git" bash "${w}" run --repo o/r "$@" 2>>"${d}/pmw.err" ) || rc=$?
+    echo "${rc}" > "${d}/rc"
+  }
+  local r1="${d}/r1" out tip0 tip1
+  _pmw_stub_repo "${r1}" >/dev/null 2>&1 || { record_fail "postmerge-writer: (d) montagem" "o repo de mentira não subiu"; return; }
+  # (d1) em dia: nada muda, nada é empurrado
+  : > "${log}"; tip0="$(git -C "${r1}.origin.git" rev-parse main)"; out="$(_pmw_run "${r1}" "${sut}" --publish-checks)"
+  tip1="$(git -C "${r1}.origin.git" rev-parse main)"
+  if grep -qx 'outcome=em-dia' <<< "${out}" && [ "$(cat "${d}/rc")" = 0 ] && [ "${tip0}" = "${tip1}" ] && ! grep -q 'mode=' "${log}"; then
+    record_pass "postmerge-writer: (d1) em dia — outcome=em-dia, rc 0, a main não anda, o lint nem roda"
+  else record_fail "postmerge-writer: (d1) em dia" "out=$(tr '\n' ' ' <<< "${out}") rc=$(cat "${d}/rc") andou=$([ "${tip0}" = "${tip1}" ] && echo não || echo sim)"; fi
+  # (d2) a fonte muda na main sem a projeção ⇒ escrito: um commit só de projeção, do bot, com trailer, lint ESTRITO
+  ( cd "${r1}" && echo beta > src.txt && git commit -qam "fonte sem projeção" && git push -q origin HEAD:main ) >/dev/null 2>&1
+  : > "${log}"; tip0="$(git -C "${r1}.origin.git" rev-parse main)"; out="$(_pmw_run "${r1}" "${sut}" --publish-checks)"
+  tip1="$(git -C "${r1}.origin.git" rev-parse main)"
+  local files par auth tr
+  files="$(git -C "${r1}.origin.git" diff --name-only "${tip0}" "${tip1}" 2>/dev/null | paste -sd, -)"
+  par="$(git -C "${r1}.origin.git" rev-parse "${tip1}^" 2>/dev/null || echo sem-pai)"; auth="$(git -C "${r1}.origin.git" log -1 --format=%an "${tip1}")"
+  tr="$(git -C "${r1}.origin.git" log -1 --format=%B "${tip1}" | grep -c "^Onion-Postmerge-Writer: ${tip0}$" || true)"
+  if grep -qx 'outcome=escrito' <<< "${out}" && [ "${files}" = "docs/onion/graph.md" ] && [ "${par}" = "${tip0}" ] \
+     && [ "${auth}" = 'github-actions[bot]' ] && [ "${tr}" = 1 ] && grep -qx 'mode=inpr' "${log}" \
+     && [ "$(git -C "${r1}.origin.git" show "${tip1}:docs/onion/graph.md")" = BETA ]; then
+    record_pass "postmerge-writer: (d2) escrito — um commit SÓ de projeção sobre a ponta, do bot, com trailer, depois do lint no regime estrito"
+  else record_fail "postmerge-writer: (d2) escrito" "out=$(tr '\n' ' ' <<< "${out}") files=${files} pai-ok=$([ "${par}" = "${tip0}" ] && echo s || echo n) autor=${auth} trailer=${tr} lint=$(grep -c mode=inpr "${log}")"; fi
+  # (d3) a ORDEM dos checks: lint e bancada antes, check-runs depois, e os dois nomes exigidos pelo ruleset
+  local ln_lint ln_bench ln_chk
+  ln_lint="$(grep -n '^mode=' "${log}" | head -1 | cut -d: -f1 || true)"; ln_bench="$(grep -n '^bench=' "${log}" | head -1 | cut -d: -f1 || true)"
+  ln_chk="$(grep -n 'check-runs' "${log}" | head -1 | cut -d: -f1 || true)"
+  if [ -n "${ln_chk}" ] && [ -n "${ln_lint}" ] && [ -n "${ln_bench}" ] && [ "${ln_lint}" -lt "${ln_chk}" ] && [ "${ln_bench}" -lt "${ln_chk}" ] \
+     && grep -q 'name=lint-onion-artifacts' "${log}" && grep -q 'name=selftest-gate' "${log}" && grep -qx 'bench=nucleo' "${log}"; then
+    record_pass "postmerge-writer: (d3) os check-runs exigidos (lint-onion-artifacts, selftest-gate) saem DEPOIS do lint e da bancada, e a bancada recebe as famílias da seleção pela variável que ela lê"
+  else record_fail "postmerge-writer: (d3) ordem dos checks" "lint@${ln_lint:-?} bancada@${ln_bench:-?} check@${ln_chk:-?} famílias=$(grep '^bench=' "${log}" | head -1 || true)"; fi
+  # (d4) o gerador que escreve FONTE: rc 3, nada empurrado
+  ( cd "${r1}" && git fetch -q origin && git checkout -q --detach origin/main && echo gama > src.txt && git commit -qam f3 && git push -q origin HEAD:main ) >/dev/null 2>&1
+  : > "${log}"; tip0="$(git -C "${r1}.origin.git" rev-parse main)"; out="$(PMW_DIRTY=1 _pmw_run "${r1}" "${sut}" --publish-checks)"
+  tip1="$(git -C "${r1}.origin.git" rev-parse main)"
+  if grep -qx 'outcome=gerador' <<< "${out}" && [ "$(cat "${d}/rc")" = 3 ] && [ "${tip0}" = "${tip1}" ] && ! grep -q check-runs "${log}"; then
+    record_pass "postmerge-writer: (d4) gerador que escreve fonte — outcome=gerador, rc 3, nada empurrado, nenhum check publicado"
+  else record_fail "postmerge-writer: (d4) gerador escreveu fonte" "out=$(tr '\n' ' ' <<< "${out}") rc=$(cat "${d}/rc") andou=$([ "${tip0}" = "${tip1}" ] && echo não || echo sim)"; fi
+  ( cd "${r1}" && git checkout -q -- . && git clean -qfd ) >/dev/null 2>&1
+  # (d5) o lint estrito reprova: rc 4, nada empurrado, nenhum check publicado
+  : > "${log}"; out="$(PMW_LINT_RC=1 _pmw_run "${r1}" "${sut}" --publish-checks)"; tip1="$(git -C "${r1}.origin.git" rev-parse main)"
+  if grep -qx 'outcome=lint' <<< "${out}" && [ "$(cat "${d}/rc")" = 4 ] && [ "${tip0}" = "${tip1}" ] && ! grep -q check-runs "${log}"; then
+    record_pass "postmerge-writer: (d5) lint estrito reprovado — outcome=lint, rc 4, nada empurrado, nenhum check publicado"
+  else record_fail "postmerge-writer: (d5) lint reprovado" "out=$(tr '\n' ' ' <<< "${out}") rc=$(cat "${d}/rc") checks=$(grep -c check-runs "${log}")"; fi
+  # (d6) a corrida: 2 intrusos com teto 3 convergem; o intruso SOBREVIVE (prova de que não houve --force)
+  ( cd "${r1}" && git checkout -q --detach origin/main ) >/dev/null 2>&1
+  echo 2 > "${d}/intrude"; : > "${log}"
+  out="$(PMW_INTRUDE_FILE="${d}/intrude" _pmw_run "${r1}" "${sut}" --publish-checks --max-tries 3)"
+  tip1="$(git -C "${r1}.origin.git" rev-parse main)"
+  local intr; intr="$(git -C "${r1}.origin.git" log --format=%s main | grep -c '^intruso ' || true)"
+  if grep -qx 'outcome=escrito' <<< "${out}" && [ "${intr}" = 2 ] && [ "$(git -C "${r1}.origin.git" log -1 --format=%an main)" = 'github-actions[bot]' ]; then
+    record_pass "postmerge-writer: (d6) corrida — 2 intrusos, teto 3: converge, e os 2 commits do intruso seguem na main (sem --force)"
+  else record_fail "postmerge-writer: (d6) corrida converge" "out=$(tr '\n' ' ' <<< "${out}") intrusos-na-main=${intr}"; fi
+  # (d7) a corrida com teto: intruso a cada tentativa, teto 1 ⇒ outcome=corrida, rc 6
+  ( cd "${r1}" && git fetch -q origin && git checkout -q --detach origin/main && echo delta > src.txt && git commit -qam f4 && git push -q origin HEAD:main ) >/dev/null 2>&1
+  echo 5 > "${d}/intrude"; out="$(PMW_INTRUDE_FILE="${d}/intrude" _pmw_run "${r1}" "${sut}" --publish-checks --max-tries 1)"
+  if grep -qx 'outcome=corrida' <<< "${out}" && [ "$(cat "${d}/rc")" = 6 ]; then
+    record_pass "postmerge-writer: (d7) corrida com teto — a main andou na única tentativa: outcome=corrida, rc 6 (o teto para)"
+  else record_fail "postmerge-writer: (d7) teto da corrida" "out=$(tr '\n' ' ' <<< "${out}") rc=$(cat "${d}/rc")"; fi
+  : > "${d}/intrude"
+
+  # (d10) falha de encanamento DIZ o desfecho: remoto inexistente ⇒ outcome=erro, rc 9 (sem ele o alarme não abria)
+  local r10="${d}/r10"; _pmw_stub_repo "${r10}" >/dev/null 2>&1; git -C "${r10}" remote set-url origin "${d}/nao-existe.git"
+  out="$(_pmw_run "${r10}" "${sut}")"
+  if grep -qx 'outcome=erro' <<< "${out}" && [ "$(cat "${d}/rc")" = 9 ]; then
+    record_pass "postmerge-writer: (d10) encanamento quebrado (fetch) — outcome=erro, rc 9: o alarme tem o que ler"
+  else record_fail "postmerge-writer: (d10) erro sem desfecho" "out=$(tr '\n' ' ' <<< "${out}") rc=$(cat "${d}/rc")"; fi
+  # (d11) publicar os checks sem rodar a bancada é recusado na entrada
+  out="$(_pmw_run "${r1}" "${sut}" --publish-checks --no-bench)"
+  if [ "$(cat "${d}/rc")" = 2 ] && ! grep -q '^outcome=' <<< "${out}"; then
+    record_pass "postmerge-writer: (d11) --publish-checks com --no-bench recusado (rc 2): selftest-gate nunca sai sem bancada"
+  else record_fail "postmerge-writer: (d11) checks sem bancada" "rc=$(cat "${d}/rc") out=$(tr '\n' ' ' <<< "${out}")"; fi
+  # (d12) o alarme só prepara revert com o culpado PROVADO: o estado de antes passa e o de agora reprova
+  local r12="${d}/r12" b12 s12 o12
+  _pmw_stub_repo "${r12}" >/dev/null 2>&1
+  b12="$(git -C "${r12}" rev-parse HEAD)"
+  ( cd "${r12}" && echo x > lintbad.txt && git add -A && git commit -qm quebra && git push -q origin HEAD:main ) >/dev/null 2>&1
+  s12="$(git -C "${r12}" rev-parse HEAD)"; : > "${log}"
+  ( cd "${r12}" && PATH="${bin}:${PATH}" PMW_LOG="${log}" bash "${sut}" alarm --class lint --sha "${s12}" --before "${b12}" --repo o/r >/dev/null 2>>"${d}/pmw.err" ) || true
+  o12="$(git -C "${r12}.origin.git" branch --list "revert/${s12:0:12}" | wc -l)"
+  local o12b; : > "${log}"
+  ( cd "${r12}" && git checkout -q --detach "${s12}" && echo y >> lintbad.txt && git commit -qam piora && git push -q origin HEAD:main ) >/dev/null 2>&1
+  local s12b; s12b="$(git -C "${r12}" rev-parse HEAD)"
+  ( cd "${r12}" && PATH="${bin}:${PATH}" PMW_LOG="${log}" bash "${sut}" alarm --class lint --sha "${s12b}" --before "${s12}" --repo o/r >/dev/null 2>>"${d}/pmw.err" ) || true
+  o12b="$(git -C "${r12}.origin.git" branch --list "revert/${s12b:0:12}" | wc -l)"
+  if [ "${o12}" = 1 ] && [ "${o12b}" = 0 ] && grep -q 'issue' "${log}"; then
+    record_pass "postmerge-writer: (d12) alarme — antes limpo e agora quebrado: revert preparado; antes já quebrado: só avisa, sem revert"
+  else record_fail "postmerge-writer: (d12) culpado provado" "revert-quando-provado=${o12} revert-quando-herdado=${o12b}"; fi
+
+  # ── MUTANTES do motor: cada um tem de reprovar o caso que existe para pegá-lo ────────────────────────────
+  local mw="${d}/mut/ops" mr ok_m=0 tot_m=0
+  mkdir -p "${mw}" "${d}/mut/.claude/validation"; cp "${lib}" "${d}/mut/.claude/validation/onion-regen-lib.sh"
+  _pmw_mut() {  # $1=rótulo $2=expressão sed $3=env do caso $4=argumentos $5=desfecho que o ORIGINAL dá (o mutante tem de fugir dele)
+    tot_m=$((tot_m + 1)); sed "$2" "${sut}" > "${mw}/postmerge-writer.sh"
+    if cmp -s "${sut}" "${mw}/postmerge-writer.sh"; then echo "  ✗ mutante ${1}: a âncora do sed não casou (mutante = original)"; return; fi
+    mr="${d}/m${tot_m}"; _pmw_stub_repo "${mr}" >/dev/null 2>&1
+    ( cd "${mr}" && echo zeta > src.txt && git commit -qam f && git push -q origin main ) >/dev/null 2>&1
+    : > "${log}"; local mo; mo="$( export $3; _pmw_run "${mr}" "${mw}/postmerge-writer.sh" $4 )"
+    if grep -qx "outcome=${5}" <<< "${mo}"; then echo "  ✗ mutante ${1} SOBREVIVEU (deu outcome=${5}, como o original)"
+    else ok_m=$((ok_m + 1)); fi
+  }
+  _pmw_mut "sem-fonte-fora"  's/_is_projection "${f}" || printf/true || printf/' 'PMW_DIRTY=1' '--publish-checks' gerador
+  _pmw_mut "sem-lint"        's/out="$(ONION_PROJECTION_MODE=inpr bash .claude\/validation\/lint-artifacts.sh 2>&1)" || lint_rc=$?/out=ok/' 'PMW_LINT_RC=1' '--publish-checks' lint
+  _pmw_mut "lint-frouxo"     's/out="$(ONION_PROJECTION_MODE=inpr bash/out="$(ONION_PROJECTION_MODE=postmerge bash/' 'PMW_LINT_RC=1' '--publish-checks' lint
+  _pmw_mut "sem-bancada"     's/|| { say "a bancada reprovou o candidato:"/|| true || { say "x"/' 'PMW_BENCH_RC=1' '--publish-checks' bancada
+  if [ "${ok_m}" = "${tot_m}" ] && [ "${tot_m}" = 4 ]; then
+    record_pass "postmerge-writer: (mut) ${ok_m}/${tot_m} mutantes do motor reprovam os casos (fonte fora da lista, lint pulado, lint no regime frouxo, bancada ignorada)"
+  else record_fail "postmerge-writer: (mut) mutantes" "${ok_m}/${tot_m} mortos"; fi
+  # MUTANTE do --force: o intruso some da main (é o (d6) que o pega)
+  sed 's/git push "${remote}" "${cand}:refs\/heads\/${branch}"/git push --force "${remote}" "${cand}:refs\/heads\/${branch}"/' "${sut}" > "${mw}/postmerge-writer.sh"
+  mr="${d}/mforce"; _pmw_stub_repo "${mr}" >/dev/null 2>&1
+  ( cd "${mr}" && echo eta > src.txt && git commit -qam f && git push -q origin main ) >/dev/null 2>&1
+  echo 1 > "${d}/intrude"; out="$(PMW_INTRUDE_FILE="${d}/intrude" _pmw_run "${mr}" "${mw}/postmerge-writer.sh" --publish-checks --max-tries 3)"
+  intr="$(git -C "${mr}.origin.git" log --format=%s main | grep -c '^intruso ' || true)"
+  if ! cmp -s "${sut}" "${mw}/postmerge-writer.sh" && [ "${intr}" = 0 ]; then
+    record_pass "postmerge-writer: (mut-force) com --force o commit do intruso some da main — o (d6) pega o mutante pela história"
+  else record_fail "postmerge-writer: (mut-force)" "intrusos na main com --force: ${intr} (o mutante não mudou nada, ou o stub não intrudiu)"; fi
+  : > "${d}/intrude"
+  if ! grep -vE '^[[:space:]]*#' "${sut}" | grep -qE 'git push[^#]*(--force|-f[[:space:]]|\+refs|\+\$)'; then
+    record_pass "postmerge-writer: (d8) o motor não tem push forçado em lugar nenhum"
+  else record_fail "postmerge-writer: (d8) push forçado" "$(grep -nE 'push[^#]*(--force|-f[[:space:]]|\+refs)' "${sut}" | head -2)"; fi
+
+  # ── (d9) a sentinela: em dia, defasada recente, defasada além do prazo ─────────────────────────────────
+  local s="${d}/s"; _pmw_stub_repo "${s}" >/dev/null 2>&1
+  _pmw_sent() { local rc=0; ( cd "${s}" && bash "${sut}" sentinel --max-age-min "$1" >/dev/null 2>>"${d}/pmw.err" ) || rc=$?; echo "${rc}"; }
+  local s1 s2 s3
+  s1="$(_pmw_sent 30)"
+  ( cd "${s}" && echo novo > src.txt && GIT_COMMITTER_DATE="$(date -d '-2 hours' -R)" git commit -qam velho && git push -q origin HEAD:main ) >/dev/null 2>&1
+  s2="$(_pmw_sent 300)"; s3="$(_pmw_sent 30)"
+  if [ "${s1}/${s2}/${s3}" = "0/0/8" ] && git -C "${s}" diff --quiet; then
+    record_pass "postmerge-writer: (d9) sentinela — em dia: 0; defasada dentro do prazo: 0; além do prazo: 8; e a árvore fica limpa"
+  else record_fail "postmerge-writer: (d9) sentinela" "em-dia=${s1} dentro=${s2} além=${s3} limpa=$(git -C "${s}" diff --quiet && echo s || echo n)"; fi
+
+  # ── (e) a cobertura: toda projeção da lista está na tabela do escritor (projeção nova sem linha aqui ficaria
+  #        defasada na main para sempre, calada — o PR não a regenera mais) ──────────────────────────────────
+  local cov miss="" p
+  cov="$(bash "${sut}" --covered 2>/dev/null)"
+  for p in $( . "${lib}" >/dev/null 2>&1; printf '%s %s' "${ONION_GENERATED}" "${ONION_GENERATED_PARTIAL:-}" ); do
+    grep -qxF -- "${p}" <<< "${cov}" || miss="${miss} ${p}"
+  done
+  if [ -z "${miss}" ] && grep -q 'radar.md' <<< "${cov}"; then
+    record_pass "postmerge-writer: (e) cobertura — toda projeção do ONION_GENERATED e do PARCIAL (e as lentes) tem gerador na tabela do escritor"
+  else record_fail "postmerge-writer: (e) cobertura da tabela do escritor" "sem gerador no escritor:${miss:- (lentes)}"; fi
+
+  # ── (f) o encanamento: o workflow chama o motor, sem bypass e sem cancelar o run em curso ────────────────
+  local wfy="${REPO_ROOT}/.github/workflows/onion-postmerge-writer.yml"
+  if [ -f "${wfy}" ] && grep -q 'cancel-in-progress: false' "${wfy}" && grep -q 'ops/postmerge-writer.sh run --publish-checks' "${wfy}" \
+     && grep -q "steps.mode.outputs.mode == 'postmerge'" "${wfy}" && grep -q 'checks: write' "${wfy}" && ! sed -e '/^[[:space:]]*#/d' -e 's/[[:space:]]#.*$//' "${wfy}" | grep -qiE 'bypass|--admin|--force'; then
+    record_pass "postmerge-writer: (f) workflow — escreve só no regime postmerge, sem cancelar o run em curso, sem bypass nem --force"
+  else record_fail "postmerge-writer: (f) workflow" "algum dos contratos do encanamento faltou em ${wfy#"${REPO_ROOT}"/}"; fi
+}
+_family run_postmerge_writer_selftests
 
 # ── REGRA 16 (Contagem de inventário-TOTAL divergente da SSOT), feeder da linha 'Total' de tabela ──
 # Falso-positivo medido em 2026-10-20 na main: `| **Total** | | **8.749.759** | **122** | …` numa

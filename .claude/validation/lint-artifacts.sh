@@ -158,6 +158,24 @@ IS_DERIVED=0; _stamp_has "^([[:space:]]*role:[[:space:]]*(adopted|hub)${_ROLE_TA
 # "na fonte", REGRAS 85/92 sem members.yaml) — a porta seria julgada como o core que ela não é. O que
 # a distingue do core é `kind: door`, escrito só pelo materializador.
 _stamp_has "^[[:space:]]*role:[[:space:]]*source${_ROLE_TAIL}" && _stamp_has '^[[:space:]]*kind:[[:space:]]*door([[:space:]]|$)' && IS_DERIVED=1
+
+# ── O REGIME DAS PROJEÇÕES (SAC-626, 2026-11-30, D_POSTMERGE_WRITER_LIGADO_2026_11) ─────────────────────────
+# `inpr` (default de todo repo): projeção defasada é HARD, como sempre. `postmerge` (só o core, com o
+# escritor pós-merge instalado): a DEFASAGEM vira SOFT com o código `[projeção/ESCRITOR-POS-MERGE]`, porque
+# quem a fecha é o escritor na main; QUEBRA de gerador e projeção AUSENTE seguem HARD em qualquer regime.
+# A chave dupla e o «ambiente só aperta» vivem em onion_projection_mode (onion-regen-lib.sh).
+PROJECTION_MODE=inpr
+if [ -r "${SCRIPT_DIR}/onion-regen-lib.sh" ]; then
+  PROJECTION_MODE="$( . "${SCRIPT_DIR}/onion-regen-lib.sh" >/dev/null 2>&1; onion_projection_mode "${REPO_ROOT}" 2>/dev/null || printf inpr)"
+fi
+case "${PROJECTION_MODE}" in postmerge) : ;; *) PROJECTION_MODE=inpr ;; esac
+# _drift_sev → a severidade da DEFASAGEM de projeção neste regime (use SÓ no ramo «gerou e divergiu»)
+_drift_sev() { if [ "${PROJECTION_MODE}" = postmerge ]; then printf SOFT; else printf HARD; fi; }
+# _drift_tag → o prefixo que diz POR QUE a defasagem não reprova (vazio no regime inpr)
+_drift_tag() {
+  [ "${PROJECTION_MODE}" = postmerge ] || return 0
+  printf '%s' "[projeção/ESCRITOR-POS-MERGE] neste repo a projeção é escrita na main pelo escritor pós-merge e o PR não a regenera; isto é só informação — "
+}
 IS_LEAF=0;    _stamp_has "^[[:space:]]*role:[[:space:]]*adopted${_ROLE_TAIL}" && IS_LEAF=1
 # ── ADOTANTE `standalone` NÃO É PORTA `standalone` (2026-10-13): o MODO PORTA vem de `kind: door` ──
 # O aviso acima continua de pé para a PORTA: `onion-standalone` (carimbo `role: standalone` +
@@ -1517,7 +1535,7 @@ check_inventory_sync() {
   tmp="$(mktemp)"
   if _gen_into "${tmp}" "${inv_file}" "${inv_file}" -- bash "${inv_script}" --markdown &&
      ! diff -q "${inv_file}" "${tmp}" >/dev/null 2>&1; then
-    violation "HARD" "${inv_file}" "inventário desatualizado vs filesystem — regenere com '/meta:inventory' (bash .claude/validation/inventory.sh --markdown > docs/onion/inventory.md)"
+    violation "$(_drift_sev)" "${inv_file}" "$(_drift_tag)inventário desatualizado vs filesystem — regenere com '/meta:inventory' (bash .claude/validation/inventory.sh --markdown > docs/onion/inventory.md)"
   fi
   rm -f "${tmp}"
 }
@@ -1582,7 +1600,7 @@ check_generated_projection_sync() {
     tmp="$(mktemp)"
     if _gen_into "${tmp}" "${tracked}" "${tracked}" -- bash "${gen}" --markdown &&
        ! diff -q "${tracked}" "${tmp}" >/dev/null 2>&1; then
-      violation "HARD" "${tracked}" "projeção desatualizada vs a fonte — regenere com '${fixcmd}'. Projeção que envelhece calada é pior que ausente: o item existe no disco e some da superfície que as sessões leem."
+      violation "$(_drift_sev)" "${tracked}" "$(_drift_tag)projeção desatualizada vs a fonte — regenere com '${fixcmd}'. Projeção que envelhece calada é pior que ausente: o item existe no disco e some da superfície que as sessões leem."
     fi
     rm -f "${tmp}"
   done
@@ -1631,7 +1649,7 @@ check_harness_inventory_drift() {
   local tmp; tmp="$(mktemp)"
   if _gen_into "${tmp}" "${tracked}" "docs/onion/testing-inventory.md" -- bash "${gen}" --markdown &&
      ! diff -q "${tracked}" "${tmp}" >/dev/null 2>&1; then
-    violation "HARD" "${tracked}" "inventário do harness desatualizado vs o harness real — regenere com 'bash .claude/validation/harness-inventory.sh --markdown > docs/onion/testing-inventory.md'. Número do harness escrito à mão foi o que produziu '689 asserções' em três comentários de CI depois de deixar de ser verdade."
+    violation "$(_drift_sev)" "${tracked}" "$(_drift_tag)inventário do harness desatualizado vs o harness real — regenere com 'bash .claude/validation/harness-inventory.sh --markdown > docs/onion/testing-inventory.md'. Número do harness escrito à mão foi o que produziu '689 asserções' em três comentários de CI depois de deixar de ser verdade."
   fi
   rm -f "${tmp}"
 }
@@ -1681,7 +1699,7 @@ check_testing_state_drift() {
     local _why="painel de estado desatualizado vs os produtores"
     # diagnóstico nomeado do erro provável desde o modo --live: o número vivo foi versionado
     grep -q 'SAÍDA AO VIVO' "${tracked}" 2>/dev/null && _why="o painel versionado é a saída de --live (números vivos não moram no git)"
-    violation "HARD" "${tracked}" "${_why} — regenere com 'bash .claude/validation/testing-state.sh --markdown > docs/onion/testing-state.md'. O painel anterior deste repo publicava 'Coverage: 85%' sem produtor nenhum; a catraca existe para que um número digitado à mão não sobreviva a um lint."
+    violation "$(_drift_sev)" "${tracked}" "$(_drift_tag)${_why} — regenere com 'bash .claude/validation/testing-state.sh --markdown > docs/onion/testing-state.md'. O painel anterior deste repo publicava 'Coverage: 85%' sem produtor nenhum; a catraca existe para que um número digitado à mão não sobreviva a um lint."
   fi
   rm -f "${tmp}"
 }
@@ -2103,7 +2121,7 @@ check_graph_sync() {
   local tmp; tmp="$(mktemp)"
   if _gen_into "${tmp}" "${gfile}" "docs/onion/graph.md" -- bash "${gen}" --markdown &&
      ! diff -q "${gfile}" "${tmp}" >/dev/null 2>&1; then
-    violation "HARD" "docs/onion/graph.md" "grafo desatualizado vs spec-as-code — regenere com '/meta:graph' (bash .claude/validation/graph.sh --markdown > docs/onion/graph.md)"
+    violation "$(_drift_sev)" "docs/onion/graph.md" "$(_drift_tag)grafo desatualizado vs spec-as-code — regenere com '/meta:graph' (bash .claude/validation/graph.sh --markdown > docs/onion/graph.md)"
   fi
   rm -f "${tmp}"
 }
@@ -2124,7 +2142,7 @@ check_federation_map_sync() {
   local tmp; tmp="$(mktemp)"
   if _gen_into "${tmp}" "${mfile}" "docs/onion/federation-map.md" -- bash "${gen}" --map &&
      ! diff -q "${mfile}" "${tmp}" >/dev/null 2>&1; then
-    violation "HARD" "docs/onion/federation-map.md" "mapa da federação desatualizado vs members.yaml — regenere: bash .claude/validation/graph.sh --map > docs/onion/federation-map.md"
+    violation "$(_drift_sev)" "docs/onion/federation-map.md" "$(_drift_tag)mapa da federação desatualizado vs members.yaml — regenere: bash .claude/validation/graph.sh --map > docs/onion/federation-map.md"
   fi
   rm -f "${tmp}"
 }
@@ -2145,7 +2163,7 @@ check_federation_console_sync() {
   local tmp; tmp="$(mktemp)"
   if _gen_into "${tmp}" "${cfile}" "docs/onion/federation-console.html" -- bash "${gen}" &&
      ! diff -q "${cfile}" "${tmp}" >/dev/null 2>&1; then
-    violation "HARD" "docs/onion/federation-console.html" "console desatualizado vs SSOT — regenere: bash .claude/validation/federation-console.sh > docs/onion/federation-console.html"
+    violation "$(_drift_sev)" "docs/onion/federation-console.html" "$(_drift_tag)console desatualizado vs SSOT — regenere: bash .claude/validation/federation-console.sh > docs/onion/federation-console.html"
   fi
   rm -f "${tmp}"
 }
@@ -2167,7 +2185,7 @@ check_agent_card_sync() {
   local tmp; tmp="$(mktemp)"
   if _gen_into "${tmp}" "${cfile}" "docs/onion/agent-card.json" -- bash "${gen}" &&
      ! diff -q "${cfile}" "${tmp}" >/dev/null 2>&1; then
-    violation "HARD" "docs/onion/agent-card.json" "agent card desatualizado vs SSOT — regenere: bash .claude/validation/a2a-agent-card.sh > docs/onion/agent-card.json"
+    violation "$(_drift_sev)" "docs/onion/agent-card.json" "$(_drift_tag)agent card desatualizado vs SSOT — regenere: bash .claude/validation/a2a-agent-card.sh > docs/onion/agent-card.json"
   fi
   rm -f "${tmp}"
 }
@@ -2789,7 +2807,7 @@ check_kg_read_index_sync() {
         violation "SOFT" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): [kg-read-index/PATHSPEC-NAO-JULGAVEL] commit com pathspec usa índice TEMPORÁRIO (GIT_INDEX_FILE=${GIT_INDEX_FILE}), e o gerador enumera o corpus por \`git ls-files\` — um \`.kg.yaml\` novo fora do pathspec desaparece e o índice PODE parecer defasado sem estar. ESTA GUARDA NÃO VERIFICOU se há defeito — ela declara que NÃO PODE JULGAR aqui, e isso NÃO é \"sem divergência\". NÃO regenere sob este índice (encurtaria o índice bom): faça um commit ÚNICO, sem pathspec, que é onde o veredito vale."
         return ;;
     esac
-    violation "HARD" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): índice DEFASADO vs os \`trace:\` do corpus — o hook de leitura está cego para os nós que faltam. Regenere: bash .claude/validation/kg-trace.sh . --emit-index --out docs/onion/kg-read-index.tsv (escreve em temporário e só troca o índice com rc 0; redirecionar com > o esvaziaria antes de um erro)"
+    violation "$(_drift_sev)" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): $(_drift_tag)índice DEFASADO vs os \`trace:\` do corpus — o hook de leitura está cego para os nós que faltam. Regenere: bash .claude/validation/kg-trace.sh . --emit-index --out docs/onion/kg-read-index.tsv (escreve em temporário e só troca o índice com rc 0; redirecionar com > o esvaziaria antes de um erro)"
   fi
 }
 
@@ -3665,6 +3683,8 @@ _apply_fix_file() {            # $1=arquivo  $2=programa sed -E
 # behavior-over-declaration invertido dentro da própria ferramenta que a prega.
 run_backlog_projection_fix() {
   [ "${IS_DERIVED}" -eq 0 ] || return 0
+  # regime postmerge (SAC-626): o --fix não regenera a projeção no PR; quem a escreve é o escritor na main
+  [ "${PROJECTION_MODE}" = postmerge ] && return 0
   local gen="${SCRIPT_DIR}/kg-backlog-project.sh" out="${REPO_ROOT}/docs/backlog.md"
   [ -f "${gen}" ] && [ -f "${out}" ] || return 0
   # temporário AO LADO do destino e troca por rename, nunca `cp` por cima (2026-11-13): o cp trunca o
@@ -3696,7 +3716,14 @@ run_inventory_fixes() {
 
   # REGRA 8 — a SSOT é REGENERADA (nunca editada frase-a-frase); materializa a
   # verdade que as frases derivam. inventory.md é isento das reescritas seguintes.
-  bash "${SCRIPT_DIR}/inventory.sh" --markdown > "${REPO_ROOT}/docs/onion/inventory.md" 2>/dev/null || true
+  # regime postmerge (SAC-626): o inventory.md é do escritor pós-merge; as frases abaixo (fonte) seguem reescritas.
+  # Temporário + troca só com rc 0 e saída não vazia: o redirect direto truncava o inventário quando o gerador falhava.
+  if [ "${PROJECTION_MODE}" != postmerge ]; then
+    local _inv_tmp; _inv_tmp="$(mktemp "${REPO_ROOT}/docs/onion/.inventory.md.XXXXXX")" || _inv_tmp=""
+    if [ -n "${_inv_tmp}" ] && bash "${SCRIPT_DIR}/inventory.sh" --markdown > "${_inv_tmp}" 2>/dev/null && [ -s "${_inv_tmp}" ]; then
+      chmod 644 "${_inv_tmp}"; mv -f "${_inv_tmp}" "${REPO_ROOT}/docs/onion/inventory.md"
+    else rm -f "${_inv_tmp}"; fi
+  fi
 
   # Mesmo conjunto de frases canônicas da detecção (REGRA 16). Frases com DUAS
   # contagens reescrevem ambas numa só substituição (o \N preserva o miolo/cauda).
@@ -4236,7 +4263,7 @@ check_kg_view_sync() {
     tmp="$(mktemp)"
     if _gen_into "${tmp}" "${lens}" "${lens}" -- bash "${gen}" "${kg}" --markdown &&
        ! diff -q "${lens}" "${tmp}" >/dev/null 2>&1; then
-      violation "HARD" "${lens}" "[lente/DRIFT] lente desatualizada vs o grafo — regenere: bash .claude/validation/kg-view.sh ${kg#${REPO_ROOT}/} --markdown > ${lens#${REPO_ROOT}/}"
+      violation "$(_drift_sev)" "${lens}" "[lente/DRIFT] $(_drift_tag)lente desatualizada vs o grafo — regenere: bash .claude/validation/kg-view.sh ${kg#${REPO_ROOT}/} --markdown > ${lens#${REPO_ROOT}/}"
     fi
     rm -f "${tmp}"
   done < <(find "${REPO_ROOT}/docs" -name '*.kg.yaml' -type f 2>/dev/null | sort)
@@ -4712,7 +4739,7 @@ check_rules_registry_sync() {
     rm -f "${tmp}"; return
   fi
   if ! diff -q "${doc}" "${tmp}" >/dev/null 2>&1; then
-    violation "HARD" ".claude/validation/lint-rules.md" "registro desatualizado vs docstrings — regenere: bash .claude/validation/rules-registry.sh > .claude/validation/lint-rules.md"
+    violation "$(_drift_sev)" ".claude/validation/lint-rules.md" "$(_drift_tag)registro desatualizado vs docstrings — regenere: bash .claude/validation/rules-registry.sh > .claude/validation/lint-rules.md"
   fi
   rm -f "${tmp}"
 }
@@ -5470,7 +5497,12 @@ check_marketplace_root_sync() {
   [ -n "${out}" ] || return 0
   while IFS=$'\t' read -r sev cls path msg; do
     [ -n "${sev}" ] || continue
-    violation "HARD" "${REPO_ROOT}/${path}" "[marketplace-raiz/${cls}] ${msg}"
+    # só a DEFASAGEM segue o regime das projeções; ausente, gerador quebrado e source-local são HARD sempre
+    if [ "${cls}" = desatualizado ]; then
+      violation "$(_drift_sev)" "${REPO_ROOT}/${path}" "[marketplace-raiz/${cls}] $(_drift_tag)${msg}"
+    else
+      violation "HARD" "${REPO_ROOT}/${path}" "[marketplace-raiz/${cls}] ${msg}"
+    fi
   done <<< "${out}"
 }
 
@@ -6795,6 +6827,46 @@ check_core_principles_projection() {
   return 0
 }
 check_core_principles_projection
+
+# ===========================================================================
+# REGRA 124 — Projeção gerada não viaja no PR quando o escritor pós-merge está ligado [HARD]
+# previne: PR que carrega projeção gerada no regime postmerge, que traz de volta o conflito e a espera de CI que o
+#   escritor existe para tirar (SAC-626, D_POSTMERGE_WRITER_LIGADO_2026_11).
+# aplica-se: source
+#   DANO MEDIDO (2026-11-30, merge-accel-2026-11): dos 60 últimos merges, 6 de 18 esperas de CI depois de rebase
+#   foram por projeção regenerada diferente, e 41% dos commits da main eram «docs: projeções geradas regeneradas».
+#   No regime postmerge a projeção é escrita UMA vez, na main, pelo escritor; o PR que a commita volta a disputar
+#   a mesma linha com todo outro PR. Só morde no regime postmerge (onion_projection_mode): no `inpr`, que é o de
+#   todo adotante e porta, o PR carrega a projeção como sempre. Passivo: zero, nasce HARD.
+#   O JUIZ: o blob da projeção no HEAD difere do blob na base do PR E do blob na ponta da main. Assim o PR que
+#   ficou para trás (HEAD = base) ou que trouxe a main por merge (HEAD = main) não é acusado: só o que o PR ESCREVEU.
+#   Lentes da REGRA 31 (Lente do grafo: DERIVADA e em paridade com o motor) contam (onion_is_lens); a projeção
+#   PARCIAL (ONION_GENERATED_PARTIAL, com linhas à mão) não conta.
+# ===========================================================================
+check_projection_not_in_pr() {
+  [ "${PROJECTION_MODE}" = postmerge ] || return 0
+  [ "${IS_DERIVED}" -eq 1 ] && return 0
+  command -v git >/dev/null 2>&1 || return 0
+  local lib="${SCRIPT_DIR}/onion-regen-lib.sh"
+  if [ -n "${ONLY_PATH}" ]; then
+    case "${ONLY_PATH}" in */lint-artifacts.sh|*/onion-regen-lib.sh) : ;; *) return 0 ;; esac
+  fi
+  local _R="REGRA 124 (Projeção gerada não viaja no PR quando o escritor pós-merge está ligado)"
+  local branch; branch="$(git -C "${REPO_ROOT}" branch --show-current 2>/dev/null || true)"
+  [ "${branch}" = main ] && return 0        # na main quem escreve a projeção é o próprio escritor
+  local carried _crc=0 f
+  carried="$( . "${lib}" >/dev/null 2>&1; onion_projection_carried "${REPO_ROOT}" )" || _crc=$?
+  if [ "${_crc}" -ne 0 ]; then
+    violation "SOFT" "${lib}" "${_R}: [projeção-no-pr/NAO-JULGOU] sem origin/main ou sem merge-base (rc ${_crc}) — esta guarda NÃO verificou se o PR carrega projeção"
+    return 0
+  fi
+  while IFS= read -r f; do
+    [ -n "${f}" ] || continue
+    violation "HARD" "${REPO_ROOT}/${f}" "${_R}: o PR carrega a projeção gerada ${f}; neste repo quem a escreve é o escritor pós-merge, na main. Devolva a versão da main: git checkout origin/main -- ${f} (e commite), ou rode o ops/pr-finalize.sh, que faz isso. A fonte que a gera fica no PR."
+  done <<< "${carried}"
+  return 0
+}
+check_projection_not_in_pr
 
 # ===========================================================================
 # SUMÁRIO FINAL
