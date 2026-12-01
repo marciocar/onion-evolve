@@ -47,6 +47,15 @@ mutantes que morrem pelo motivo errado, REGRA 124 no CI do PR e o workflow no re
 - O `set -uo pipefail` sem aborto silencioso.
 - No inpr, o workflow não escreve.
 
+## Depois da passada (2026-12-01, rebase sobre o #1812)
+
+O #1812 (merge-accel) tirou o `docs/knowledge-base/index.md` da lista exata e criou o `kb-index-check.sh
+--write-counts`, que regrava só as contagens. Aqui ele vira projeção PARCIAL (as entradas são da mão). O
+pr-finalize segue regravando as contagens também no regime postmerge (função `_kb_counts`, a mesma dos dois
+regimes), e o escritor as regrava na main. A bancada também passou a ler o veredito por here-string, uma cura
+apontada pelo pré-voo do pr-finalize (classe EPIPE). O delta é pequeno e posterior ao refutador; quem o cobre é a
+bancada, re-rodada.
+
 ## Veredito
 
 APPROVED depois das curas: a bancada `postmerge_writer` passou com 22 de 22, e `rules_registry` e `graph` também
