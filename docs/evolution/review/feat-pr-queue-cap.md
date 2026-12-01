@@ -2,8 +2,7 @@
 title: 'Resíduo — a fila de PRs do core vira maquinaria: teto 3, congelamento no pr-finalize e ordem de drenagem (SAC-626)'
 date: 2026-12-01
 branch: feat/pr-queue-cap
-reviewed_diff_sha256: 6938c1d0765ffe1a5a11e88090ed02ba6d8f7b30fe4316d15120f00da449a733
-reviewed_code_sha256: 0a4efa58669b3477942c7af5b5eba1987aa74fd13d03bdcbc62a654c98e02330
+reviewed_diff_sha256: pendente
 findings_total: 23
 findings_real: 8
 findings_fixed: 15
@@ -195,7 +194,10 @@ no #1792 e no #1796. O `--check-new feat/pr-queue-cap` sem commit congelou (rc 1
 
 A faixa 3 reprovou no caso (a) do `selector_per_file`. O resíduo seleciona no máximo 40 famílias, e agora
 selecionava 41. Medi: a nova é a `pr_queue`, porque o `pr-queue.sh` diz se o PR tem resíduo. Ela é leitora
-legítima, como a `pr_ready` do #1812. O teto subiu para 42, com a justificativa medida no próprio caso. O que o caso
+legítima, como a `pr_ready` do #1812. O teto subiu para 42, com a justificativa medida no próprio caso. A cura teve um refutador isolado (sonnet, só sobre esse delta), que deu APROVADO:
+a `pr_queue` lê o resíduo (`ops/pr-queue.sh:140`), a folga de 1 sobre o medido (42 contra 41) não enfraquece o que
+o caso protege, e nenhuma outra asserção mudou. A ressalva dele, não bloqueante: o comentário não diz que o 42 é uma
+folga deliberada de 1 sobre os 41 medidos. Fica declarado aqui. O que o caso
 protege (não voltar às ~100 do prefixo de diretório) segue intacto. Família `selector_per_file`: 12/12. Só a bancada
 mudou; o código das peças não.
 
