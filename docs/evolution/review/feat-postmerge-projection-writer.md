@@ -1,20 +1,19 @@
 ---
 branch: feat/postmerge-projection-writer
-pr: pendente
+pr: 1816
 date: 2026-12-01
-reviewed_diff_sha256: 610faa152b91296d41d401c4990262161abb2e4b3407fb3e6943f2f221159a63
-reviewed_code_sha256: 7b3ae0ee82f2df1bd758337ce3d2467c1e0c53707a4eb3dd67324ce831188511
-findings_total: 21
+reviewed_diff_sha256: pendente
+findings_total: 22
 findings_real: 19
 findings_blocking: 2
-tokens: 384022
-duration_min: 21
+tokens: 486692
+duration_min: 25
 findings_fixed: 11
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
 reviewer: "Agente refutador separado (general-purpose), sem o contexto do autor, só leitura e execução em temporário, mandato de refutar: 13 achados. Curados: (1) REGRA 100 nas citações de ops/ (marca core-only); (2) caso rules-registry (f) e os de estado real (rules-registry (a), graph em-sync) que reprovariam todo PR e todo merge no regime postmerge — pulam declarando; (3) o cron substituía o run de push pendente e o escritor não rodava — o escritor roda também no schedule; (4) o green fechava o alarme com a main defasada dentro do prazo — só com stale=0; (5) falha de encanamento saía sem outcome — outcome=erro, rc 9, e o git add tira aspas; (6) revert com range errado sob coalescência — o --before só vai quando a ponta é o próprio push; (7) culpado do lint não provado — o estado de antes é regenerado e julgado igual (_clean_at); (9) rename para fora escapava do juiz — --no-renames; (10) --publish-checks com --no-bench recusado; (11) o --fix regenerava o inventory.md no postmerge (e truncava no erro do gerador) — temporário+troca e pulo no postmerge. Declarados na KB, não curados: (8) a sentinela mora no mesmo workflow (Actions desligado = defasagem SOFT calada); (12) o caso (e) compara a lista com a tabela declarada, não com o regen_all; (13) rebase feito sobre origin/main."
-nota: "duas passadas isoladas: a 1ª (13 achados, 161889 tokens, 11 min) e a 2ª, de 2026-12-01 sobre o diff inteiro depois do rebase (sonnet, 8 achados, 6 reais, 1 bloqueante, 222133 tokens, 10 min). tokens = a soma das duas (medidos pela ferramenta). A virada para o regime postmerge NÃO está neste PR: o conf segue inpr, e o workflow só observa (sentinela)."
+nota: "três passadas isoladas: a 1ª (13 achados, 161889 tokens, 11 min) e a 2ª, de 2026-12-01 sobre o diff inteiro depois do rebase (sonnet, 8 achados, 6 reais, 1 bloqueante, 222133 tokens, 10 min). e a 3ª, do mesmo dia, só sobre o código escrito depois da 2ª (sonnet, 1 achado, 0 reais, APPROVED, 102670 tokens, 4 min). tokens = a soma das três (medidos pela ferramenta). A virada para o regime postmerge NÃO está neste PR: o conf segue inpr, e o workflow só observa (sentinela)."
 ---
 
 # Passada adversarial: `feat/postmerge-projection-writer`
@@ -78,6 +77,32 @@ bancada, re-rodada.
   depende do ruleset restringir quem faz push na main (não é regressão do diff).
 - **Sustentou:** o juiz `onion_projection_carried` (rename, deleção, merge da main, branch atrás da main, staged), a
   REGRA 124 no CI, a chave dupla contra vazamento, a ordem do escritor, alarme e revert, e o regime `inpr` atual.
+
+## 3ª passada isolada (2026-12-01, só o delta escrito depois da 2ª, `5b45d68ce..HEAD`, sonnet sem o contexto do autor)
+
+O selo não pode cobrir código que ninguém revisou (o `pr-finalize` já tinha carimbado por cima da cura `_bot_git`).
+Esta passada cobre tudo o que entrou depois da 2ª:
+- o helper fora do `PYBLOCK` e o caso `(a2)`;
+- o `_bot_git` (o escritor assina como bot pelo ambiente; achado do pre-commit, casos d2 e d6);
+- a entrada da KB reposta à mão no `docs/knowledge-base/index.md` depois do conflito de rebase;
+- a marca `(core-only)` da REGRA 100 (Superfície que viaja não cita ops/ como se o destinatário o tivesse);
+- as projeções regeneradas;
+- a cura do vermelho da faixa 4 do CI no `8aab0766e`: os três harnesses da REGRA 84 (Índice de leitura do KG em
+  sincronia com os traces) extraíam só `check_kg_read_index_sync` por `sed` e davam `_drift_sev: command not
+  found`; agora extraem também `_drift_sev` e `_drift_tag`, com `PROJECTION_MODE=inpr`.
+
+**Veredito: APPROVED, 1 achado, 0 reais, 0 bloqueantes.** O achado foi uma observação de robustez: o
+`_bot_git` não limpa `GIT_INDEX_FILE` ou `GIT_DIR` herdados de um hook. O escritor não roda em hook, e o comentário
+limita a causa à identidade. Se um dia rodar, a cura é `unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE` no topo do `run`.
+
+**Sustentou:**
+- a extração por `sed` (uma definição de cada helper, `}` na coluna 0);
+- o quoting dos `bash -c`;
+- nenhum outro harness extrai uma função que chame `_drift_sev` ou `_drift_tag`;
+- o `(a2)` não passa pelo motivo errado (`declare -F` e `ast.parse` mordem se o helper voltar ao heredoc);
+- um só ponto de commit e um só de revert no escritor;
+- o índice da KB (`kb-index-check` rc 0, entrada única, nenhuma entrada da main apagada);
+- `postmerge_writer` 23/0/0.
 
 ## Veredito
 
