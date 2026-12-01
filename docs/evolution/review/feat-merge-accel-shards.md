@@ -2,7 +2,7 @@
 title: 'Resíduo — a bancada do CI recalibrada: a selftest_lanes partida, a tabela re-medida e 8 faixas (SAC-625, cura B)'
 date: 2026-11-30
 branch: feat/merge-accel-shards
-reviewed_diff_sha256: 4a4de2454146789df3aa2764fc4abb9f8a99c17548a1ebc0002d5f582f0f3ce9
+reviewed_diff_sha256: 7b409a52fc40f71953e2830334ba3cff19a407cf81df68a5e52039be825e2848
 reviewed_code_sha256: 94ca3681de043633046b81d327e8ac246eb069ffbd788843a73e61a6f12bd0f3
 findings_total: 9
 findings_real: 4
