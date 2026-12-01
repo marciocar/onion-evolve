@@ -90,7 +90,9 @@ ONION_GENERATED="${ONION_GENERATED} docs/onion/agent-card.json"
 # bloco; o PR pode tocar o arquivo (as linhas à mão são fonte), então ele NÃO entra na lista exata, que a guarda
 # «projeção gerada não viaja no PR» trata como intocável. As lentes da REGRA 31 ficam em onion_is_lens.
 # shellcheck disable=SC2034
-ONION_GENERATED_PARTIAL=".claude/validation/house-codes.tsv"
+# O índice da KB entrou em 2026-12-01 (SAC-625 + SAC-626): as entradas são da mão e as CONTAGENS saem do disco
+# (kb-index-check.sh --write-counts); o PR regrava as contagens dele e o escritor as do merge combinado.
+ONION_GENERATED_PARTIAL=".claude/validation/house-codes.tsv docs/knowledge-base/index.md"
 
 # onion_is_generated <caminho> → rc 0 = projeção gerada (lista exata ou dentro de um diretório gerado)
 onion_is_generated() {

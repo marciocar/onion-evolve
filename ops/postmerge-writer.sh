@@ -62,7 +62,8 @@ say() { echo "postmerge-writer: $*" >&2; }
 # entra aqui ficaria defasada para sempre na main, calada (o PR não a regenera mais).
 _COVERED="docs/onion/inventory.md docs/onion/graph.md docs/onion/testing-state.md docs/onion/testing-inventory.md
 docs/onion/kg-read-index.tsv docs/onion/federation-console.html docs/backlog.md .claude/validation/lint-rules.md
-docs/onion/federation-map.md .claude-plugin/marketplace.json docs/onion/agent-card.json .claude/validation/house-codes.tsv"
+docs/onion/federation-map.md .claude-plugin/marketplace.json docs/onion/agent-card.json .claude/validation/house-codes.tsv
+docs/knowledge-base/index.md"
 regen_all() {  # na árvore corrente (a raiz do repo); rc≠0 se algum gerador falhou (a projeção boa fica intacta: cada um troca por temp)
   # os geradores DA ÁRVORE que vai ser escrita (caminho relativo), nunca os do checkout que disparou o job: a main
   # que andou pode ter trazido gerador novo, e regenerar com o velho escreveria projeção que o lint dela reprova
@@ -77,6 +78,11 @@ regen_all() {  # na árvore corrente (a raiz do repo); rc≠0 se algum gerador f
   fi
   if [ -f "${v}/marketplace-root-check.sh" ] && [ -f .claude-plugin/marketplace.json ]; then
     bash "${v}/marketplace-root-check.sh" "${PWD}" --write >/dev/null 2>&1 || { say "marketplace-root-check.sh --write falhou"; rc=1; }
+  fi
+  # as CONTAGENS do índice da KB (projeção PARCIAL: as entradas são da mão); dois merges que somam uma KB cada
+  # deixam o mesmo número velho, e quem o fecha na main é o escritor
+  if [ -f "${v}/kb-index-check.sh" ] && [ -f docs/knowledge-base/index.md ]; then
+    bash "${v}/kb-index-check.sh" . --write-counts >/dev/null 2>&1 || { say "kb-index-check.sh --write-counts falhou"; rc=1; }
   fi
   # as lentes da REGRA 31 (Lente do grafo: DERIVADA e em paridade com o motor): uma por grafo que a tem
   local lens kg tmp
