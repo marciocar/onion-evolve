@@ -127,6 +127,27 @@ sobre esse delta. Veredito dele: PRECISA CURAR (itens 1 e 2 bloqueavam). Todos o
 A cura do pipefail (o CI pegou 5 sítios `| grep -q` novos no caso b) trocou o pipe por here-string, com a mesma
 semântica; entrou nesta passada.
 
+## 3ª passada (refutador isolado, sonnet, só sobre o diff da cura)
+
+O core pediu um olho isolado sobre a CURA dos dois bloqueantes, porque a 2ª passada julgou o código anterior a ela.
+A pergunta foi «a cura fecha os 2 defeitos sem abrir outro?». O veredito foi **FECHA**, com estes pontos conferidos:
+
+- **Interface do guard-paths:** o `guard-paths.sh --pr` pagina, emite o `previous_filename` como linha `P` (D1
+  fechado) e sai com rc 0, 1 ou 2.
+- **Falha sem dados:** com rc 2, timeout ou slug vazio, a guarda vira «?», e o PR_GREEN_IDLE exige «não»: falha
+  fechado.
+- **Ordem do cálculo:** o degrau é calculado antes da oferta. DIRTY e rascunho caem no degrau 2, e UNKNOWN é
+  excluído à parte (D2 fechado).
+
+Achados não bloqueantes, declarados:
+
+| # | Achado | Severidade | Destino |
+|---|---|---|---|
+| 1 | `BLOCKED` com CI verde, por exemplo com revisão obrigatória pendente, cai no degrau 1 e recebe PR_GREEN_IDLE | baixa a média | declarado. No core, o BLOCKED vem do ruleset, que o merge verificado contorna com `--admin`; então ele ainda é candidato. A lista de estados aceitos fica para medir no uso |
+| 2 | 5 chamadas ao `gh` por PR, contra 2 antes; perto de 30 PRs o `timeout 120` do pulso estoura | média | declarado. Com o teto de 3 a fila fica pequena; estourar dá «NÃO MEDIDA», que é honesto. Unir a leitura do resíduo com o `--all` do guard é a próxima otimização |
+| 3 | colisão do cksum e caminho com espaço | nenhum risco | — |
+| 4 | o `role:` vazio é tratado como core e trava | baixa | é a postura segura e intencional |
+
 ## Mutantes (`ops/mutate-and-restore.sh`, família `pr_queue`)
 
 | Mutante | Morreu em |
