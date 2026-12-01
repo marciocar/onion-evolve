@@ -2,7 +2,8 @@
 branch: feat/i3-owner-grants
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 7307fb951e9956ebb981b3337fd9e5d4b8a4482ee30ce4eedaed64e33d1b865e
+reviewed_code_sha256: 187f7c5efe1f278c5b58c82a2bc4c0a99eb6e1f06977062eab5f7388dc31dff9
 findings_total: 44
 findings_real: 44
 findings_blocking: 21
