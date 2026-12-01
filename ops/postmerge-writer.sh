@@ -51,6 +51,10 @@ LIB="${HERE}/../.claude/validation/onion-regen-lib.sh"
 TITLE="🧅 escritor pós-merge: a main está com projeção defasada"
 BOT_NAME="github-actions[bot]"
 BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+# A identidade do bot vai pelo AMBIENTE, não por `-c user.*`: GIT_AUTHOR_*/GIT_COMMITTER_* herdados (um hook, um job
+# que os exporta) vencem o `-c`, e o commit sairia com o autor errado. Medido: dentro do pre-commit a bancada viu
+# o commit do escritor assinado pelo humano (casos d2 e d6), 2026-12-01.
+_bot_git() { GIT_AUTHOR_NAME="${BOT_NAME}" GIT_AUTHOR_EMAIL="${BOT_EMAIL}" GIT_COMMITTER_NAME="${BOT_NAME}" GIT_COMMITTER_EMAIL="${BOT_EMAIL}" git "$@"; }
 SUBJ="docs: projeções geradas regeneradas (escritor pós-merge)"
 TRAILER="Onion-Postmerge-Writer"
 
@@ -153,7 +157,7 @@ cmd_run() {
     fi
     # stageia SÓ o que é projeção (a lista acima já provou que é tudo)
     while IFS= read -r l; do f="${l:3}"; f="${f#\"}"; f="${f%\"}"; git add -- "${f}" || _erro "git add ${f} falhou"; done <<< "${ch}"
-    git -c user.name="${BOT_NAME}" -c user.email="${BOT_EMAIL}" commit -q --no-verify \
+    _bot_git commit -q --no-verify \
       -m "${SUBJ}" -m "${TRAILER}: ${tip}" || _erro "commit falhou"
     cand="$(git rev-parse HEAD)"
     say "candidato ${cand:0:12}: $(git diff --name-only "${tip}" "${cand}" | paste -sd' ' -)"
@@ -267,7 +271,7 @@ cmd_alarm() {
   if [ "${proven}" -eq 1 ]; then
     local rb="revert/${sha12}"
     if git checkout -q -B "${rb}" "${sha}" 2>/dev/null \
-       && git -c user.name="${BOT_NAME}" -c user.email="${BOT_EMAIL}" revert --no-edit "${before}..${sha}" >/dev/null 2>&1 \
+       && _bot_git revert --no-edit "${before}..${sha}" >/dev/null 2>&1 \
        && git push -q origin "${rb}" 2>/dev/null; then
       revert="${sha12}"
       gh pr create --repo "${repo}" --head "${rb}" --base main \
