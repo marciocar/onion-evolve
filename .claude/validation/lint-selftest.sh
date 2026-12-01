@@ -3826,7 +3826,7 @@ run_rules_registry_selftests() {
   # DENTRO da variavel que o caso captura; faltava olhar.
   if ! grep -q '=== Sumário ===' <<< "${f_out}" || grep -q '^MORREU' <<< "${f_out}"; then
     record_skip "rules-registry: (f) o lint nao chegou ao sumario (morreu antes) — NAO PUDE julgar a REGRA 39"
-  elif ! grep -v 'projeção/ESCRITOR-POS-MERGE' <<< "${f_out}" | grep -qE 'VIOLATION: .*lint-rules\.md: .*(registro desatualizado|registro ausente|gerador do registro)'; then
+  elif ! grep -qE 'VIOLATION: .*lint-rules\.md: .*(registro desatualizado|registro ausente|gerador do registro)' <<< "$(grep -v 'projeção/ESCRITOR-POS-MERGE' <<< "${f_out}" || true)"; then
     record_pass "rules-registry: (f) REGRA 39 verde no estado real (--only lint-rules.md)"
   else record_fail "rules-registry: (f)" "REGRA 39 acusou o estado real (deveria estar em paridade): $(grep -m1 'lint-rules.md' <<< "${f_out}")"; fi
 }
@@ -36284,7 +36284,8 @@ run_postmerge_writer_selftests() {
     record_pass "postmerge-writer: (mut-force) com --force o commit do intruso some da main — o (d6) pega o mutante pela história"
   else record_fail "postmerge-writer: (mut-force)" "intrusos na main com --force: ${intr} (o mutante não mudou nada, ou o stub não intrudiu)"; fi
   : > "${d}/intrude"
-  if ! grep -vE '^[[:space:]]*#' "${sut}" | grep -qE 'git push[^#]*(--force|-f[[:space:]]|\+refs|\+\$)'; then
+  local _sut_code; _sut_code="$(grep -vE '^[[:space:]]*#' "${sut}" || true)"
+  if ! grep -qE 'git push[^#]*(--force|-f[[:space:]]|\+refs|\+\$)' <<< "${_sut_code}"; then
     record_pass "postmerge-writer: (d8) o motor não tem push forçado em lugar nenhum"
   else record_fail "postmerge-writer: (d8) push forçado" "$(grep -nE 'push[^#]*(--force|-f[[:space:]]|\+refs)' "${sut}" | head -2)"; fi
 
@@ -36313,7 +36314,8 @@ run_postmerge_writer_selftests() {
   # ── (f) o encanamento: o workflow chama o motor, sem bypass e sem cancelar o run em curso ────────────────
   local wfy="${REPO_ROOT}/.github/workflows/onion-postmerge-writer.yml"
   if [ -f "${wfy}" ] && grep -q 'cancel-in-progress: false' "${wfy}" && grep -q 'ops/postmerge-writer.sh run --publish-checks' "${wfy}" \
-     && grep -q "steps.mode.outputs.mode == 'postmerge'" "${wfy}" && grep -q 'checks: write' "${wfy}" && ! sed -e '/^[[:space:]]*#/d' -e 's/[[:space:]]#.*$//' "${wfy}" | grep -qiE 'bypass|--admin|--force'; then
+     && grep -q "steps.mode.outputs.mode == 'postmerge'" "${wfy}" && grep -q 'checks: write' "${wfy}" \
+     && ! grep -qiE 'bypass|--admin|--force' <<< "$(sed -e '/^[[:space:]]*#/d' -e 's/[[:space:]]#.*$//' "${wfy}")"; then
     record_pass "postmerge-writer: (f) workflow — escreve só no regime postmerge, sem cancelar o run em curso, sem bypass nem --force"
   else record_fail "postmerge-writer: (f) workflow" "algum dos contratos do encanamento faltou em ${wfy#"${REPO_ROOT}"/}"; fi
 }
