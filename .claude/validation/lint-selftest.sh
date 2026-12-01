@@ -5397,7 +5397,7 @@ run_kg_trace_resolve_selftests() {
     export ONION_KG_TRACE="'"${mut}"'/k4250.py"
     violation() { echo "V[$1] $3"; }
     : > "'"${d}"'/docs/onion/kg-read-index.tsv"
-    source <(sed -n "/^check_kg_read_index_sync()/,/^}$/p" "'"${SCRIPT_DIR}/lint-artifacts.sh"'")
+    PROJECTION_MODE=inpr; source <(sed -n "/^_drift_sev()/p;/^_drift_tag()/,/^}$/p;/^check_kg_read_index_sync()/,/^}$/p" "'"${SCRIPT_DIR}/lint-artifacts.sh"'")
     check_kg_read_index_sync
   ' 2>&1 || true)"
   if [ "${rc}" -eq 2 ] && [ -z "${so3}" ] && grep -qF 'NAO-GEROU' "${se3}" \
@@ -5427,7 +5427,7 @@ run_kg_trace_resolve_selftests() {
     SCRIPT_DIR="'"${SCRIPT_DIR}"'"; REPO_ROOT="'"${d}"'"
     export ONION_KG_TRACE="'"${mut}"'/k0.py"
     violation() { echo "V[$1] $3"; }
-    source <(sed -n "/^check_kg_read_index_sync()/,/^}$/p" "'"${SCRIPT_DIR}/lint-artifacts.sh"'")
+    PROJECTION_MODE=inpr; source <(sed -n "/^_drift_sev()/p;/^_drift_tag()/,/^}$/p;/^check_kg_read_index_sync()/,/^}$/p" "'"${SCRIPT_DIR}/lint-artifacts.sh"'")
     check_kg_read_index_sync
   ' 2>&1 || true; }
   rm -f "${d}/docs/onion/kg-read-index.tsv"
@@ -59452,7 +59452,7 @@ run_kg_read_index_empty_selftests() {
       set -euo pipefail
       SCRIPT_DIR="'"${d}"'/.claude/validation"; REPO_ROOT="'"${d}"'"; ONLY_PATH=""
       violation() { echo "V[$1] $3"; }
-      source <(sed -n "/^check_kg_read_index_sync()/,/^}$/p" "'"${lint}"'")
+      PROJECTION_MODE=inpr; source <(sed -n "/^_drift_sev()/p;/^_drift_tag()/,/^}$/p;/^check_kg_read_index_sync()/,/^}$/p" "'"${lint}"'")
       check_kg_read_index_sync
     ' 2>&1
   }
