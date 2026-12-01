@@ -383,7 +383,7 @@ _pr_queue_section() {
   _pq="$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)/ops/pr-queue.sh"
   if [ "${FMT}" = "--markdown" ] && [ -f "${_pq}" ] && [ "${NOGH}" != 1 ]; then
     # cache de 10 min no estado da batuta: o /loop bate a cada poucos minutos, e a medição custa 2N chamadas de API
-    _pqc="${_bsd}/pr-queue.summary"; _pqo=""
+    _pqc="${_bsd}/pr-queue.$(printf '%s' "${REPO}" | cksum | cut -d' ' -f1).summary"; _pqo=""   # chave por repo: o cache de um não serve ao outro
     if [ -s "${_pqc}" ] && [ $(( $(date +%s) - $(stat -c %Y "${_pqc}" 2>/dev/null || echo 0) )) -lt "${BATON_PR_QUEUE_TTL:-600}" ]; then
       _pqo="$(cat "${_pqc}")"; _pqrc=0
     else _pqo="$(cd "${REPO}" && timeout 120 bash "${_pq}" --summary 2>&1)"; _pqrc=$?

@@ -59,7 +59,7 @@ GUARD="${ONION_PR_QUEUE_GUARD:-${HERE}/review/guard-paths.sh}"
 _repo="${ONION_PR_QUEUE_REPO:-${ROOT}}"
 _common="$(git -C "${_repo}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || _common=""
 _ver="$([ -n "${_common}" ] && dirname "${_common}")/.claude/.onion-version"
-_role="$([ -r "${_ver}" ] && sed -n 's/^[[:space:]]*role:[[:space:]]*"\{0,1\}\([a-z-]*\).*/\1/p' "${_ver}" | head -1)"
+_role="$([ -r "${_ver}" ] && sed -n "s/^role:[[:space:]]*[\"']\{0,1\}\([A-Za-z0-9_-]*\).*/\1/p" "${_ver}" | head -1 | tr 'A-Z' 'a-z')"
 if [ -n "${_role}" ] && [ "${_role}" != source ]; then
   echo "pr-queue: este repo não é o core (role: ${_role}) — a fila de PRs do core não trava nem mede aqui"; exit 0
 fi
@@ -114,6 +114,7 @@ def ci_of(rollup):
     for c in rollup:
         concl = (c.get("conclusion") or c.get("state") or "").upper()
         done = (c.get("status") or "COMPLETED").upper() == "COMPLETED" and concl not in ("", "PENDING", "EXPECTED")
+        if concl == "STALE": done = False   # check antigo que o GitHub marcou como velho: não vale como verde
         st.append("pendente" if not done else ("vermelho" if concl in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE") else "verde"))
     return "vermelho" if "vermelho" in st else ("pendente" if "pendente" in st else "verde")
 def clean(t): return re.sub(r"[\x00-\x1f\x7f]", " ", t or "")
@@ -137,9 +138,11 @@ for p in prs:
         rc, out = run("gh", "api", "repos/%s/pulls/%d/files?per_page=100" % (slug, n), "--paginate", "--jq", ".[].filename")
         if rc == 0:
             res = "sim" if ("docs/evolution/review/%s.md" % br.replace("/", "-")) in out.split("\n") else "não"
-            if os.path.isfile(guard):
-                grc, _ = run("bash", guard, "--files-from", "-", inp=out + "\n")
-                grd = {0: "sim", 1: "não"}.get(grc, "?")
+    # a guarda pela leitura do PRÓPRIO guard-paths (paginada, com o previous_filename: o rename de guarda para fora dela
+    # segue tocando guarda); erro dele (rc 2) é «?», nunca «não»
+    if slug and os.path.isfile(guard):
+        grc, _ = run("bash", guard, "--pr", str(n), "--repo", slug)
+        grd = {0: "sim", 1: "não"}.get(grc, "?")
     title = clean(p.get("title", ""))
     m = re.search(r"\b(SAC-\d+)\b", title); card = m.group(1) if m else ""
     author = clean((p.get("author") or {}).get("login", ""))
@@ -148,10 +151,11 @@ for p in prs:
     if owner and author and author != owner and author not in BOTS: flags.append("PR_EXTERNAL_UNTRIAGED")
     ci = ci_of(p.get("statusCheckRollup"))
     mss = p.get("mergeStateStatus") or "UNKNOWN"
-    if ci == "verde" and grd == "não" and author == owner and mins > 30 and not p.get("isDraft"): flags.append("PR_GREEN_IDLE")
     if behind.isdigit() and int(behind) > behind_max: flags.append("PR_STALE_BEHIND")
     # degrau de custo: 0 verde na ponta; 1 verde sem conflito (só o rebase automático); 2 o resto
     tier = 2 if (ci != "verde" or mss == "DIRTY" or p.get("isDraft")) else (0 if (mss == "CLEAN" and behind == "0") else 1)
+    # oferta de merge imediato: só o que entra sem conflito (degrau 0 ou 1, mergeabilidade já calculada)
+    if ci == "verde" and grd == "não" and author == owner and mins > 30 and tier <= 1 and mss != "UNKNOWN": flags.append("PR_GREEN_IDLE")
     state = ("DRAFT " if p.get("isDraft") else "") + mss
     print("\t".join([str(n), author, str(hours), state, behind, res, str(prio(card)), ",".join(flags) or "-", card, title[:90], ci, grd, str(tier)]))
 PY

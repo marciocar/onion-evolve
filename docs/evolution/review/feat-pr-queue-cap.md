@@ -3,9 +3,9 @@ title: 'Resíduo — a fila de PRs do core vira maquinaria: teto 3, congelamento
 date: 2026-12-01
 branch: feat/pr-queue-cap
 reviewed_diff_sha256: pendente
-findings_total: 13
-findings_real: 6
-findings_fixed: 9
+findings_total: 23
+findings_real: 8
+findings_fixed: 15
 tokens: 66304
 duration_min: 120
 verdict: FIXED
@@ -106,6 +106,27 @@ chamada naquela mesma linha antes do `exit`.
 | 12 | `--head` por nome casa fork; slug vazio; `grep -F` | nit | a lista vem do JSON por `headRefName` (fork de mesmo nome segue casando: declarado); guarda de slug; `-wF` |
 | 13 | prioridade só no Linear | nit | declarado (sem card ou ilegível = 5) |
 
+## 2ª passada adversarial (refutador isolado, sonnet, só sobre o delta desde a 1ª revisão)
+
+O escopo acrescentado e a cura do pipefail vieram DEPOIS da 1ª revisão; o core pediu um refutador sem o meu contexto
+sobre esse delta. Veredito dele: PRECISA CURAR (itens 1 e 2 bloqueavam). Todos os curáveis foram curados:
+
+| # | Achado | Veredito | Cura |
+|---|---|---|---|
+| 1 | a guarda pela lista de `filename` perdia o `previous_filename`: rename de guarda para fora dela virava «não toca» e ganhava PR_GREEN_IDLE | real | a guarda pelo próprio `guard-paths.sh --pr N --repo slug` (paginado, com o nome antigo); rc 2 é «?» |
+| 2 | PR_GREEN_IDLE disparava em PR verde COM conflito | real | só no degrau 0 ou 1 e fora do UNKNOWN (b: #18 não recebe) |
+| 3 | o cache do pulso não tinha chave por repo | provável | chave pelo `cksum` do caminho do repo |
+| 4 | check STALE contava como verde | provável | STALE é pendente (b: #19) |
+| 5 | lista vazia mandava «não» ao guard | provável | some com a cura 1 (o guard lê o PR sozinho) |
+| 6 | bancada sem rascunho, sem externo verde, sem PR recém-mexido, sem StatusContext | provável | #19 rascunho, #20 externo verde, #21 de 10 min por StatusContext |
+| 7 | regex do role com aspas simples ou maiúscula falhava aberto | nit | aceita `'`/`"`, coluna 0, minúsculas (h usa `'Consumer'`) |
+| 8 | nome com `\n` partia a linha | nit | coberto pela cura 1 no guard; o resíduo segue por nome (declarado) |
+| 9 | orçamento de tempo do pulso | nit | declarado: estourar dá «NÃO MEDIDA», honesto |
+| 10 | o caso (i) é texto, não comportamento | nit | aceito |
+
+A cura do pipefail (o CI pegou 5 sítios `| grep -q` novos no caso b) trocou o pipe por here-string, com a mesma
+semântica; entrou nesta passada.
+
 ## Mutantes (`ops/mutate-and-restore.sh`, família `pr_queue`)
 
 | Mutante | Morreu em |
@@ -133,8 +154,12 @@ chamada naquela mesma linha antes do `exit`.
 | P21 falha de check conta como verde | b |
 | P22 o pulso não chama a seção | i |
 | P23 o resumo sem o behind_by | b |
+| R1 a guarda volta à lista de arquivos | b |
+| R2 PR_GREEN_IDLE sem o degrau | b |
+| R3 STALE vira verde | b |
+| R4 o role sem minúsculas | h |
 
-23 de 23 (os 8 últimos cobrem o escopo acrescentado). Na 1ª rodada, seis mutantes não valiam: cinco quebravam a sintaxe, porque o comentário do marcador
+27 de 27 (P16 a P23 cobrem o escopo acrescentado; R1 a R4, as curas da 2ª passada). Na 1ª rodada, seis mutantes não valiam: cinco quebravam a sintaxe, porque o comentário do marcador
 engolia o resto da linha, e um não tinha o marcador. Foram refeitos com o marcador num lugar inerte, e os seis
 morreram pelo caso certo, sem erro de sintaxe.
 
