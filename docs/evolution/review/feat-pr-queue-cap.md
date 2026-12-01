@@ -191,6 +191,14 @@ Contra a fila real (10 PRs), o `--summary` levou 17 s e apontou PR_EXTERNAL_UNTR
 no #1792 e no #1796. O `--check-new feat/pr-queue-cap` sem commit congelou (rc 1). O
 `--check-new feat/merge-accel-pr-ready` passou, porque a branch já tem PR.
 
+## Achado do CI (depois da 3ª passada)
+
+A faixa 3 reprovou no caso (a) do `selector_per_file`. O resíduo seleciona no máximo 40 famílias, e agora
+selecionava 41. Medi: a nova é a `pr_queue`, porque o `pr-queue.sh` diz se o PR tem resíduo. Ela é leitora
+legítima, como a `pr_ready` do #1812. O teto subiu para 42, com a justificativa medida no próprio caso. O que o caso
+protege (não voltar às ~100 do prefixo de diretório) segue intacto. Família `selector_per_file`: 12/12. Só a bancada
+mudou; o código das peças não.
+
 ## NÃO-VERIFICADO
 
 - O PR_STALE usa o `updatedAt` do forge, então comentário de bot conta como movimento.
