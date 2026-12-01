@@ -2,7 +2,7 @@
 branch: feat/bridge-a2a-inbox
 pr: 1802
 date: 2026-11-30
-reviewed_diff_sha256: dc3c54e06d5b84d356f3869927c854ff77d05467b9a3ba3eb862225f15375e19
+reviewed_diff_sha256: 05ef7687918cf95a70dc782272337bc3c730a0b5cfe10b8b7da61b35b7efa055
 reviewed_code_sha256: b9b368f2b8376559f1e16470632f5aae4afcb488e3519c87681e1579f4fc3e28
 findings_total: 13
 findings_real: 13
