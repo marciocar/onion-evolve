@@ -36114,9 +36114,9 @@ run_postmerge_writer_selftests() {
   local r_pm r_in pyok=0
   : > "${m}/.github/workflows/onion-postmerge-writer.yml"; printf 'mode=postmerge\n' > "${m}/.claude/validation/projection-mode.conf"
   cp "${lib}" "${m}/.claude/validation/onion-regen-lib.sh"
-  ( REPO_ROOT="${m}"; _live_projection_owner_is_writer ); r_pm=$?
+  if ( REPO_ROOT="${m}"; _live_projection_owner_is_writer ); then r_pm=0; else r_pm=1; fi
   printf 'mode=inpr\n' > "${m}/.claude/validation/projection-mode.conf"
-  ( REPO_ROOT="${m}"; _live_projection_owner_is_writer ); r_in=$?
+  if ( REPO_ROOT="${m}"; _live_projection_owner_is_writer ); then r_in=0; else r_in=1; fi
   awk '/<<'"'"'PYBLOCK'"'"'/{f=1;next} f&&/^PYBLOCK$/{exit} f' "${REPO_ROOT}/.claude/validation/lint-selftest.sh" > "${d}/pyblock.py"
   [ -s "${d}/pyblock.py" ] && python3 -I -c 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "${d}/pyblock.py" 2>/dev/null && pyok=1
   if declare -F _live_projection_owner_is_writer >/dev/null && [ "${r_pm}/${r_in}/${pyok}" = "0/1/1" ]; then
