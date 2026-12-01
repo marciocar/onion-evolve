@@ -2,8 +2,7 @@
 branch: feat/bridge-a2a-inbox
 pr: 1802
 date: 2026-11-30
-reviewed_diff_sha256: 1d30f37e4782b9d2f88c41f536d2368d42669d2b182c507963281d0f1c0f4cb5
-reviewed_code_sha256: 9d54e480556e8ba013446c6be03d61048d69bf7f65cb9e567bffd51044d5c7c5
+reviewed_diff_sha256: pendente
 findings_total: 13
 findings_real: 13
 findings_blocking: 9
@@ -14,7 +13,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: refutador isolado (general-purpose, opus), duas passadas sem fork, com mandato de REFUTAR
-nota: "1ª passada REPROVOU (6 achados, todos curados); 2ª passada APROVOU com ressalvas (1 médio e 6 baixos; curados o médio, 3 baixos e a parte rc 2 de outro, o resto declarado). tokens = soma das duas passadas (169074 + 194686); duration_min = 6 + 10 min arredondados. Campo elenxo_isolado acrescentado em 30/11 12:30Z pelo core: as duas passadas já foram de refutador isolado sem fork (campo reviewer); faltava só a declaração que o merge verificado lê."
+nota: "1ª passada REPROVOU (6 achados, todos curados); 2ª passada APROVOU com ressalvas (1 médio e 6 baixos; curados o médio, 3 baixos e a parte rc 2 de outro, o resto declarado). tokens = soma das duas passadas (169074 + 194686); duration_min = 6 + 10 min arredondados. Campo elenxo_isolado acrescentado em 30/11 12:30Z pelo core: as duas passadas já foram de refutador isolado sem fork (campo reviewer); faltava só a declaração que o merge verificado lê. Rebase de 01/12 (~01:35Z) sobre a main: o conflito em lint-selftest.sh (SELFTEST_CORE_ONLY_FAMILIES) foi resolvido pela união das listas; uma passada de refutador isolado (sonnet, só leitura) conferiu que a única mudança de código é essa linha, que o PR acrescenta só bridge_a2a_inbox, sem remover nem duplicar token da main, e que os outros 6 arquivos têm as mesmas linhas +/−: APROVA."
 ---
 
 # Passada adversarial: `feat/bridge-a2a-inbox`
