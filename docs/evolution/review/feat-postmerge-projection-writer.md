@@ -3,17 +3,17 @@ branch: feat/postmerge-projection-writer
 pr: pendente
 date: 2026-12-01
 reviewed_diff_sha256: pendente
-findings_total: 13
-findings_real: 13
-findings_blocking: 1
-tokens: 161889
-duration_min: 11
-findings_fixed: 10
+findings_total: 21
+findings_real: 19
+findings_blocking: 2
+tokens: 384022
+duration_min: 21
+findings_fixed: 11
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
 reviewer: "Agente refutador separado (general-purpose), sem o contexto do autor, só leitura e execução em temporário, mandato de refutar: 13 achados. Curados: (1) REGRA 100 nas citações de ops/ (marca core-only); (2) caso rules-registry (f) e os de estado real (rules-registry (a), graph em-sync) que reprovariam todo PR e todo merge no regime postmerge — pulam declarando; (3) o cron substituía o run de push pendente e o escritor não rodava — o escritor roda também no schedule; (4) o green fechava o alarme com a main defasada dentro do prazo — só com stale=0; (5) falha de encanamento saía sem outcome — outcome=erro, rc 9, e o git add tira aspas; (6) revert com range errado sob coalescência — o --before só vai quando a ponta é o próprio push; (7) culpado do lint não provado — o estado de antes é regenerado e julgado igual (_clean_at); (9) rename para fora escapava do juiz — --no-renames; (10) --publish-checks com --no-bench recusado; (11) o --fix regenerava o inventory.md no postmerge (e truncava no erro do gerador) — temporário+troca e pulo no postmerge. Declarados na KB, não curados: (8) a sentinela mora no mesmo workflow (Actions desligado = defasagem SOFT calada); (12) o caso (e) compara a lista com a tabela declarada, não com o regen_all; (13) rebase feito sobre origin/main."
-nota: "tokens = os do refutador isolado (medidos pela ferramenta). A virada para o regime postmerge NÃO está neste PR: o conf segue inpr, e o workflow só observa (sentinela)."
+nota: "duas passadas isoladas: a 1ª (13 achados, 161889 tokens, 11 min) e a 2ª, de 2026-12-01 sobre o diff inteiro depois do rebase (sonnet, 8 achados, 6 reais, 1 bloqueante, 222133 tokens, 10 min). tokens = a soma das duas (medidos pela ferramenta). A virada para o regime postmerge NÃO está neste PR: o conf segue inpr, e o workflow só observa (sentinela)."
 ---
 
 # Passada adversarial: `feat/postmerge-projection-writer`
@@ -56,7 +56,29 @@ regimes), e o escritor as regrava na main. A bancada também passou a ler o vere
 apontada pelo pré-voo do pr-finalize (classe EPIPE). O delta é pequeno e posterior ao refutador; quem o cobre é a
 bancada, re-rodada.
 
+## 2ª passada isolada (2026-12-01, diff inteiro, subagente sonnet sem o contexto do autor)
+
+8 achados, 6 reais, 1 bloqueante. Verificados por execução antes de curar.
+
+- **(1) BLOQUEANTE, curado.** O helper `_live_projection_owner_is_writer` tinha caído dentro do heredoc `PYBLOCK`
+  (o leitor de blocos em Python). No bash a função não existia (rc 127), então o pulo de `rules-registry (a)` e
+  `graph em-sync` no regime postmerge nunca acontecia; no Python era SyntaxError, e a seleção por blocos virava `ALL`
+  em todo PR que tocasse a bancada. Reproduzido (`ast.parse` falhou; `--blocks-pair` deu `ALL` com o failsafe do
+  python). Cura: o helper foi para a região bash, e o caso `(a2)` cobra que é função bash, rc 0 no postmerge e 1 no
+  inpr, e que o PYBLOCK compila. «rules_registry e graph passaram» antes valia só no inpr, onde o pulo nem era lido.
+- **Não curados aqui, a fechar antes da virada para postmerge (P4), não antes deste PR** (o core segue `inpr`):
+  (2) a REGRA 124 não tem caso comportamental (pulo na main, `IS_DERIVED`, `ONLY_PATH`, SOFT quando não julga,
+  severidade HARD); (3) o mutante conta como morto quando o desfecho só difere, sem exigir o desfecho esperado;
+  (4) o escritor regenera numa passada, o pr-finalize em até três — dogfood do `run` contra o core real antes da
+  virada; (5) a sentinela lê «gerador falhou e nada mudou» como em dia; (6) a bancada do escritor roda com o regime
+  do conf, não forçada a `inpr` como o lint.
+- **Baixo, declarados:** (7) a issue de alarme é achada entre 100 abertas (`--limit 100`), podendo duplicar;
+  (8) o `workflow_dispatch` roda o arquivo da branch despachada com `checks: write` e `contents: write` — a garantia
+  depende do ruleset restringir quem faz push na main (não é regressão do diff).
+- **Sustentou:** o juiz `onion_projection_carried` (rename, deleção, merge da main, branch atrás da main, staged), a
+  REGRA 124 no CI, a chave dupla contra vazamento, a ordem do escritor, alarme e revert, e o regime `inpr` atual.
+
 ## Veredito
 
-APPROVED depois das curas: a bancada `postmerge_writer` passou com 22 de 22, e `rules_registry` e `graph` também
+APPROVED depois das curas: a bancada `postmerge_writer` passou com o caso (a2) novo, e `rules_registry` e `graph` também
 passaram. O merge é do maestro, porque o PR é de guarda: ele toca o lint, o pre-commit e o caminho verificado.
