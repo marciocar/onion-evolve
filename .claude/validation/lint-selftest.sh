@@ -52041,8 +52041,22 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
     's/^              _adv_grant_git_refusal(sub, rest, _ADV_GRANTS\[g\])$/              ""/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false update-ref refs/heads/main HEAD'
   _agm "(gr8-MUT) sem o teste do git-common-dir, o core concederia a worktree de outro repo — o common-dir é a causa" \
     's/wc="\$(_onion_common "\$t")"; \[ -n "\$rc" \] \&\& \[ "\$wc" = "\$rc" \] || continue/:/; s/^      case "\$gd" in "\${rc}\/worktrees\/"?\*) : ;; \*) continue ;; esac$/      :/' "$(printf 'grant\t%s\t%s\tfeat-o\t%s' "${r}" "${sb}/outro-wt" "${_amanha}")" "git -C ${sb}/outro-wt -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x"
+  # o teto de 30 dias é comparação LEXICAL: no dia 1 de um mês de 31 dias (maxd = dia 31 do mesmo mês) nenhuma data
+  # impossível AAAA-MM-DD cabe na janela, e o teto sozinho já veta o dia 32 (medido em 2026-12-01). Para o caso não depender
+  # do calendário, o mutante e o controle alargam o teto para 400 dias: o dia 32 do mês corrente fica sempre dentro da janela.
+  local _hc="${sb}/hooks-ctl" _gc
+  rm -rf "${_hc}"; cp -r "${hd}" "${_hc}"
+  sed -i 's/^ONION_OWNER_GRANT_MAX_DAYS=30 /ONION_OWNER_GRANT_MAX_DAYS=400 /' "${_hc}/lib/adopter-scope.sh"
+  if ! grep -q '^ONION_OWNER_GRANT_MAX_DAYS=400 ' "${_hc}/lib/adopter-scope.sh"; then record_fail "adopter-guard: (gr5b-CTL) teto alargado, calendário mantido → VETO" "a âncora do teto sumiu"
+  else
+    printf 'grant\t%s\t%s\tfeat-wt\t%s\n' "${r}" "${wt}" "${_impossivel}" > "${_gf}"
+    _gc="$(_agx "${_hc}" "${A}" "${r}" Bash 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x')"; rm -f "${_gf}"
+    [ "${_gc}" = 2 ] && record_pass "adopter-guard: (gr5b-CTL) teto alargado, calendário mantido → VETO (rc=2)" \
+      || record_fail "adopter-guard: (gr5b-CTL) teto alargado, calendário mantido → VETO" "esperava rc=2, veio rc=${_gc}"
+  fi
+  rm -rf "${_hc}"
   _agm "(gr5b-MUT) sem conferir a data no calendário, o dia 32 valeria — o date é a causa" \
-    's/ \&\& \[ "\$(date -u -d "\$e" +%F 2>\/dev\/null)" = "\$e" \] || continue/ || continue/' "$(printf 'grant	%s	%s	feat-wt	%s' "${r}" "${wt}" "${_impossivel}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+    's/^ONION_OWNER_GRANT_MAX_DAYS=30 /ONION_OWNER_GRANT_MAX_DAYS=400 /; s/ \&\& \[ "\$(date -u -d "\$e" +%F 2>\/dev\/null)" = "\$e" \] || continue/ || continue/' "$(printf 'grant	%s	%s	feat-wt	%s' "${r}" "${wt}" "${_impossivel}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   _agm "(gr4-MUT) sem casar o escritor, a concessão a outro valeria aqui — o escritor é a causa" \
     's/\[ "\$(realpath -m -- "\$w" 2>\/dev\/null)" = "\$rr" \] || continue/true || continue/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${outro}" "${wt}" "${_amanha}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   # (g9) a 2ª passada do refutador: a lista FECHADA de formas e a concessão amarrada à branch e ao gitdir próprio

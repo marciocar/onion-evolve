@@ -2,8 +2,7 @@
 branch: feat/i3-owner-grants
 pr: pendente
 date: 2026-11-29
-reviewed_diff_sha256: 634ed4bbffd93acc57a9eb6d87eb7c788eeb3112eef87c811a77a4eee4147d0d
-reviewed_code_sha256: dd5b2a977ee1745a3ab8db914ddf57e5e22ba92b2596db4589d4fff50dcf72f1
+reviewed_diff_sha256: pendente
 findings_total: 44
 findings_real: 44
 findings_blocking: 21
@@ -57,3 +56,21 @@ o fsmonitor desligados no próprio comando.
 
 Declarado: as curas do pre-pr não tiveram uma 9ª passada do refutador (ordem do líder); quem as cobre é a bancada,
 com mutante por condição.
+
+## Cura do gr5b-MUT depois da revisão (2026-12-01)
+
+O pré-voo do `ops/pr-finalize.sh` acusou `(gr5b-MUT) … o mutante também vetou (rc=2)`. **Causa medida:** o teto de
+30 dias é comparação lexical; em 2026-12-01 o maxd é 2026-12-31 e "2026-12-32" > maxd, então o teto vetava sozinho
+e o mutante sem calendário não morria. No dia 1º de mês de 31 dias nenhuma data impossível AAAA-MM-DD cabe na
+janela; nos outros dias o caso passava. Defeito do caso (dependente do calendário), não da guarda.
+
+**Cura (só na bancada, `lint-selftest.sh`; a guarda segue com teto 30):** um controle `gr5b-CTL` (cópia do hook com
+teto 400 dias e calendário mantido → VETO rc 2) e o mutante `gr5b-MUT` passa a alargar o teto para 400 também, além
+de tirar o calendário (→ rc 0). O par difere só no calendário, em qualquer dia do ano. Família `adopter_guard`: 0 falhas.
+
+**Refutador isolado (sonnet, sem o contexto do autor), só sobre o delta:** CONFIRMED, sem defeito bloqueante. Mediu
+`date` em dez datas (virada de ano, 1º/02, fim de mês, bissexto): AAAA-MM-32 sempre dentro da janela de 400 dias e
+nunca antes de hoje; produção intacta (`git diff HEAD -- .claude/hooks` vazio); sem vazamento de estado. Resíduos
+menores declarados: (a) se a bancada atravessar a virada de mês, `_impossivel` vira passado e o caso se mascara uma
+vez (janela de segundos); (b) a âncora do teto no mutante não tem grep próprio — o grep do controle cobre a mesma
+linha de texto, e o buraco só abre se as duas cópias divergirem.
