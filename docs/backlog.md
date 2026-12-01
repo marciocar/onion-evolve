@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1329 itens abertos** em 189 grafo(s) com aberto (de 251 no escopo) · 178 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1331 itens abertos** em 189 grafo(s) com aberto (de 251 no escopo) · 178 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -508,7 +508,7 @@
 | 3.0 | `C_SUPERACAO_20261125_RELAY_SHUTDOWN_NOTION_MAIL_AGENTS` | second-brain-company-brain-2026-11 | O Relay.app encerrou (free 15/08/2026, pagas 14/09/2026; equipe foi ao Chrome do Google). O Notion Mail não foi absorção: a Not |
 | 3.0 | `C_SUPERACAO_20261125_STANFORD_HCP_USER_GOVERNED_NOT_EMPLOYER` | second-brain-company-brain-2026-11 | Stanford DEL (03/2026): contexto pessoal é camada governada pelo usuário, compartilhável por papel, consentimento e finalidade; |
 
-## a2a-backbone-product-2026-11 — 45 item(ns)
+## a2a-backbone-product-2026-11 — 47 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -516,6 +516,8 @@
 | 38.4 | `C_OPCAO_BUILD_PRODUCT_SERVICE` | a2a-backbone-product-2026-11 | OPÇÃO A) Construir o backbone A2A agente-neutro como produto+serviço (self-hostable, governado), definitivo, agora. |
 | 16.0 | `C_OPCAO_INTERNAL_ONLY` | a2a-backbone-product-2026-11 | OPÇÃO B) Só uso interno: dogfood da camada de governança-de-grafo sobre A2A adotado, parqueando produto+serviço. |
 | 9.6 | `E_LACUNAS_A2A_BACKBONE_2026_11` | a2a-backbone-product-2026-11 | Contabilidade da rodada: 44 objeções do Elenxo SOBREVIVENTES, TODAS 44 modeladas como E_OBJECAO_ (0 não modeladas). 8 claims re |
+| 6.8 | `D_DEV_BRAIN_BRIDGE_INBOX_DROPIN_1130` | a2a-backbone-product-2026-11 | A caixa por membro do onion-bridge#114 entra na ponte por um wrapper do core (ops/bridge-a2a-inbox.sh), não por bloco colado à m |
+| 5.1 | `E_DEV_BRAIN_TASKS_GET_502_ON_BRAIN_OWNED_BOXES_1130` | a2a-backbone-product-2026-11 | Com o layout de hoje da vps-ops, o tasks/get do onion-bridge#114 dá 502 em toda leitura: a conta onion não atravessa done/ e rej |
 | 4.5 | `E_OBJECAO_22_100_COS_SUPPORT_A2A` | a2a-backbone-product-2026-11 | 100+ empresas apoiam A2A (AWS, Cisco, MS, Salesforce, SAP, ServiceNow na massa crítica do padrão aberto): reforça adotar sobre  |
 | 4.5 | `E_OBJECAO_23_SIGNED_AGENT_CARDS_NATIVE` | a2a-backbone-product-2026-11 | Identidade assinada (Signed Agent Cards) é nativa do A2A, logo não se constrói identidade; mas o texto não traz auditoria/cert |
 | 4.5 | `E_OBJECAO_24_A2A_COMPLEMENTARY_MCP_INTEROP` | a2a-backbone-product-2026-11 | Interop A2A x MCP já demonstrada (ADK/LangGraph/AutoGen/CrewAI): a interoperabilidade é commons resolvido, aparando o que resta  |
