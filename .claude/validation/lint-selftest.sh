@@ -1083,13 +1083,6 @@ if po is None or pn is None: all_("estrutura de blocos ilegível em %s (bloco ou
 # FRONTEIRA DO MOTOR (marcadores ONION-BENCH, 2026-10-13): os dois marcadores, uma vez cada e em ordem, e toda
 # família entre eles — senão não sei onde o motor acaba e a recusa é a completa.
 MK_END = "# ═══ ONION-BENCH: FIM DO MOTOR"; MK_SUM = "# ═══ ONION-BENCH: INÍCIO DO SUMÁRIO"
-# _live_projection_owner_is_writer → rc 0 quando ESTE repo está no regime postmerge (SAC-626): a projeção viva
-# não é do PR nem do commit de merge, é do escritor pós-merge, que a cobra pelo lint estrito na main. Os casos de
-# «estado real» (a projeção versionada contra a regeneração) pulam DECLARANDO, em vez de reprovar todo PR e todo
-# merge na janela entre o merge e o escritor (achado da passada isolada de 2026-12-01).
-_live_projection_owner_is_writer() {
-  ( . "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" >/dev/null 2>&1 && [ "$(onion_projection_mode "${REPO_ROOT}")" = postmerge ] )
-}
 def motor_bounds(text, side):
     L = text.split("\n")
     e = [k for k, l in enumerate(L, 1) if l.startswith(MK_END)]; s = [k for k, l in enumerate(L, 1) if l.startswith(MK_SUM)]
@@ -3718,6 +3711,14 @@ run_harness_inventory_selftests() {
   else record_fail "harness-inventory: (z2) publicaria superfície inexistente" "rc=${_hi_rc} out=${_hi_out:0:220}"; fi
   rm -rf "${_hi_sb}"
 
+}
+
+# _live_projection_owner_is_writer → rc 0 quando ESTE repo está no regime postmerge (SAC-626): a projeção viva
+# não é do PR nem do commit de merge, é do escritor pós-merge, que a cobra pelo lint estrito na main. Os casos de
+# «estado real» (a projeção versionada contra a regeneração) pulam DECLARANDO, em vez de reprovar todo PR e todo
+# merge na janela entre o merge e o escritor (achado da passada isolada de 2026-12-01).
+_live_projection_owner_is_writer() {
+  ( . "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" >/dev/null 2>&1 && [ "$(onion_projection_mode "${REPO_ROOT}")" = postmerge ] )
 }
 
 # Modo rules-registry — REGRA 39. O gerador projeta os docstrings '# REGRA N — …' de
@@ -36107,6 +36108,20 @@ run_postmerge_writer_selftests() {
   if ! cmp -s "${lib}" "${ml}" && [ "$( . "${ml}" >/dev/null 2>&1; onion_projection_mode "${m}" )" = postmerge ]; then
     record_pass "postmerge-writer: (a-mut) o mutante sem a chave do workflow devolve postmerge numa árvore sem escritor — o caso (a) o pega"
   else record_fail "postmerge-writer: (a-mut)" "o mutante não mudou a lib ou não mudou o resultado (âncora do sed morta?)"; fi
+  # (a2) o pulo dos casos de estado real (rules-registry (a), graph em-sync) EXISTE no bash e segue o regime. Paga o
+  # achado da passada isolada de 2026-12-01: o helper tinha caído dentro do heredoc PYBLOCK — no bash era rc 127 (o pulo
+  # nunca acontecia) e no Python um SyntaxError (a seleção por blocos virava ALL em todo PR que tocasse a bancada).
+  local r_pm r_in pyok=0
+  : > "${m}/.github/workflows/onion-postmerge-writer.yml"; printf 'mode=postmerge\n' > "${m}/.claude/validation/projection-mode.conf"
+  cp "${lib}" "${m}/.claude/validation/onion-regen-lib.sh"
+  ( REPO_ROOT="${m}"; _live_projection_owner_is_writer ); r_pm=$?
+  printf 'mode=inpr\n' > "${m}/.claude/validation/projection-mode.conf"
+  ( REPO_ROOT="${m}"; _live_projection_owner_is_writer ); r_in=$?
+  awk '/<<'"'"'PYBLOCK'"'"'/{f=1;next} f&&/^PYBLOCK$/{exit} f' "${REPO_ROOT}/.claude/validation/lint-selftest.sh" > "${d}/pyblock.py"
+  [ -s "${d}/pyblock.py" ] && python3 -I -c 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "${d}/pyblock.py" 2>/dev/null && pyok=1
+  if declare -F _live_projection_owner_is_writer >/dev/null && [ "${r_pm}/${r_in}/${pyok}" = "0/1/1" ]; then
+    record_pass "postmerge-writer: (a2) o pulo de estado real é função bash, rc 0 no postmerge e 1 no inpr, e o leitor de blocos (PYBLOCK) compila"
+  else record_fail "postmerge-writer: (a2) pulo de estado real" "declarada=$(declare -F _live_projection_owner_is_writer >/dev/null && echo s || echo n) postmerge=${r_pm} inpr=${r_in} pyblock-compila=${pyok}"; fi
 
   # ── (b) o juiz da REGRA 124, num repo mínimo ────────────────────────────────────────────────────────────
   local j="${d}/judge"
