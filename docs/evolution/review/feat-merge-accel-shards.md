@@ -2,8 +2,8 @@
 title: 'Resíduo — a bancada do CI recalibrada: a selftest_lanes partida, a tabela re-medida e 8 faixas (SAC-625, cura B)'
 date: 2026-11-30
 branch: feat/merge-accel-shards
-reviewed_diff_sha256: 4de31be4426f09bcfb18b0b9f0b82d590981b44f53b459dc3c8e3b5cc64a2ea4
-reviewed_code_sha256: 2e4323c314e74a623016a81dd71f658743e292c3485d17091339e3b1097cfcf3
+reviewed_diff_sha256: 4a4de2454146789df3aa2764fc4abb9f8a99c17548a1ebc0002d5f582f0f3ce9
+reviewed_code_sha256: 94ca3681de043633046b81d327e8ac246eb069ffbd788843a73e61a6f12bd0f3
 findings_total: 9
 findings_real: 4
 findings_fixed: 4
@@ -74,3 +74,27 @@ em silêncio na próxima recalibração.
 ## NÃO-VERIFICADO
 
 - A queda real no runner: só o CI deste PR e os dos PRs seguintes medem.
+
+## Recarimbo do selo de código (migração da fórmula do #1812, 2026-12-01)
+
+O pr-finalize recusou com «o CÓDIGO mudou depois da revisão» (`2e4323c314e7 → 94ca3681de04`). A causa é a troca
+da fórmula do `onion_codehash` (ab9c8ec3e, depois d5512a978), não código novo. Prova, numa worktree destacada no
+head revisado original (`bcc83c1bd`, base `2a1e1c6c7`), com a lib de cada versão:
+
+```bash
+git show ab9c8ec3e^:.claude/validation/onion-regen-lib.sh > lib-old.sh   # fórmula do selo (patch-id)
+git show d5512a978:.claude/validation/onion-regen-lib.sh  > lib-new.sh   # fórmula da main atual
+git worktree add --detach wt bcc83c1bd
+cd wt && bash -c 'source ../lib-old.sh; onion_codehash docs/evolution/review/feat-merge-accel-shards.md'
+cd wt && bash -c 'source ../lib-new.sh; onion_codehash docs/evolution/review/feat-merge-accel-shards.md'
+```
+
+| Fórmula | Head | Hash |
+|---|---|---|
+| antiga (`ab9c8ec3e^`) | `bcc83c1bd` (revisado) | `2e4323c314e74a623016a81dd71f658743e292c3485d17091339e3b1097cfcf3` = o gravado |
+| nova (`d5512a978`) | `bcc83c1bd` (revisado) | `94ca3681de043633046b81d327e8ac246eb069ffbd788843a73e61a6f12bd0f3` |
+| nova (`d5512a978`) | rebaseado sobre `da68a1591` | `94ca3681de04…` (o que o pr-finalize mediu) |
+
+A antiga bate com o gravado e a nova, no mesmo head, bate com o rebaseado: o código não mudou. O `git range-diff`
+dos 3 commits também mostra o commit de código idêntico (`=`), só a projeção `testing-inventory.md` difere.
+Selo novo gravado com a fórmula nova; sem nova passada adversarial (não houve delta de código).
