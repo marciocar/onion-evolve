@@ -3,7 +3,7 @@ branch: docs/i3-orchestrated-writers
 pr: pendente
 date: 2026-11-29
 reviewed_diff_sha256: 0c1cf2ec6d46ecaacdf624b9740542a90a8194412ae8828bfbd0247e865267fb
-reviewed_code_sha256: 26e436ee3b0181fe49c7ecfb6c1420369a02c504ae944ea7897f9622f21d9165
+reviewed_code_sha256: fe26a133389fb1ff530063dc04d52368bce827f545863ab4799665826b35cd26
 findings_total: 9
 findings_real: 9
 findings_blocking: 2
@@ -56,3 +56,13 @@ O mesmo refutador, sobre as curas: **APPROVED**, 0 bloqueantes; o menor 9 foi cu
 - **code review:** sem bloqueante. Menores curados: o parágrafo do business-logic deixou de ser absoluto, e as mensagens do `aside-router.sh` e do `mcp-onion-exec/server.py` foram atualizadas. O `status: done` com `x_destination: mechanism` é a convenção do selador: a guarda é cobrada pelo `x_guard`.
 - **doc sync:** documentação viva atualizada em evolution/README, co-evolution-reference, outbox/README, kg-inbox/README e adoption-lifecycle. Ficam como estão os comentários de script (session-beacon, dedicated-branch, starter-kg-inbox, materialize-door, update-persona-hub) e os grafos datados.
 - **test plan:** o selftest do house-code-gloss passa. O caso que lê a linha real do `house-codes.tsv` fica opcional (o selftest viaja sem o corpus).
+
+## Recarimbo do selo por migração da fórmula (2026-12-01, core)
+
+O #1812 trocou a fórmula do `onion_codehash` (`.claude/validation/onion-regen-lib.sh`): o hash passou de `patch-id` para as linhas ± sem o contexto. Com isso o selo gravado em 29/11 deixou de bater, sem que o código tivesse mudado. A prova é mecânica:
+
+- **Fórmula antiga** (`git show ab9c8ec3e^:.claude/validation/onion-regen-lib.sh`) sobre o head revisado `b8512c221`: `26e436ee3b0181fe49c7ecfb6c1420369a02c504ae944ea7897f9622f21d9165`. É idêntico ao `reviewed_code_sha256` gravado, então o código é o revisado.
+- **Fórmula nova** sobre o mesmo head `b8512c221`: `fe26a133389fb1ff530063dc04d52368bce827f545863ab4799665826b35cd26`.
+- **Fórmula nova** sobre o head rebaseado na main `da68a1591`: `fe26a133…`, igual. O rebase também não mudou o código.
+
+O selo passa a ser o da fórmula nova. Não houve re-revisão porque não houve código novo.
