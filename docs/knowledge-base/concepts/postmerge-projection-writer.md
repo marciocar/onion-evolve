@@ -50,7 +50,7 @@ mesmo que o arquivo de modo viaje, eles ficam no `inpr`, e projeção defasada n
 O ambiente só aperta: `ONION_PROJECTION_MODE=inpr` força o regime estrito. Um `postmerge` vindo do ambiente é
 ignorado.
 
-**O escritor** (`ops/postmerge-writer.sh run`, core-only), a cada push na main:
+**O escritor** (`ops/postmerge-writer.sh run`) (core-only), a cada push na main:
 
 1. busca a ponta da main e regenera toda projeção com os geradores **daquela árvore**;
 2. se nada mudou, a main está em dia e ele sai sem commit;
