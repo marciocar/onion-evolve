@@ -2,8 +2,7 @@
 branch: chore/vendor-kg-ssot-4.61.0
 pr: pendente
 date: 2026-12-01
-reviewed_diff_sha256: aea6f0b0a587d461a3c05261ac5d449b1ddc2e0810da3b38ae0f4adc1a30e681
-reviewed_code_sha256: 8af93480f15cb4d7c4037cb3f23b73c10b39dfebb4660d3c4e419bd7c5fed10c
+reviewed_diff_sha256: pendente
 findings_total: 2
 findings_real: 0
 findings_blocking: 0
@@ -71,3 +70,9 @@ nota: "atualização de dependência (vendor kg-ssot 4.57.0 → 4.61.0, contrato
 - O vendor em si é conferido pela atestação, não pelo refutador.
 - As curas de grafo do #1797 (11 perguntas fechadas, 9 por aresta) não vieram: o estado dos grafos mudou desde
   29/11, e elas pedem a passada de cada pergunta.
+
+## Passada sobre o delta do rebase pós-#1816 (2026-12-01, core)
+
+O #1816 trouxe para a main um `trace: "SAC-626"` (o card da fila de PRs), que não é caminho de arquivo; a catraca `debt.integrity.trace-not-a-path` subiu de 1664 para 1665, e o contrato do commit reprovou. Cura de 1 linha em `docs/evolution/research/postmerge-projection-writer-2026-10/postmerge-projection-writer-2026-10.kg.yaml`: o `trace` passou a ser a URL do card no Linear, no padrão de `merge-accel-2026-11`.
+
+Refutador isolado (sonnet, sem o contexto do core, só leitura): **APPROVED**. Só essa linha mudou; `ops/kg-gate-ci.sh` deu rc 0 e a catraca voltou a 1664; `kg-radar --integrity --schema` deu rc 0 (105 nós, 166 arestas); a URL aponta para o card real, com o id preservado no fim.

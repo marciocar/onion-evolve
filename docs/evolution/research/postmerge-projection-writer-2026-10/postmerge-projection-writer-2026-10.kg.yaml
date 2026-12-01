@@ -1794,7 +1794,7 @@ nodes:
       locator: "mensagem do core de 2026-11-30: «Libero (Recomendado)», sobre o workflow que grava na main com contents: write e checks: write, sem bypass"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-11-30, repassada pelo core"
       locality: "pessoa"
-    trace: "SAC-626"
+    trace: "https://linear.app/sacola/issue/SAC-626"
 edges:
   - from: D_POSTMERGE_WRITER_LIGADO_2026_11
     to: D_B1_GATED_VARIANTE_CHECKRUN_REGISTRADA
