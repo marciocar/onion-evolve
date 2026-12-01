@@ -2,7 +2,8 @@
 branch: feat/postmerge-projection-writer
 pr: pendente
 date: 2026-12-01
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 610faa152b91296d41d401c4990262161abb2e4b3407fb3e6943f2f221159a63
+reviewed_code_sha256: 7b3ae0ee82f2df1bd758337ce3d2467c1e0c53707a4eb3dd67324ce831188511
 findings_total: 21
 findings_real: 19
 findings_blocking: 2
