@@ -8,7 +8,9 @@ meta:
                                # de primárias de 2026-10-14, wf_6babcd2c-1d8; a pergunta central segue aberta)
                                # e o comportamento de Actions; a metade doutrina (escritor único) é de 12m,
                                # mas a revisita real é o selo do maestro e o dogfood do B1.
-  # ═══ TETO: 104 NÓS ═══
+  # ═══ TETO: 105 NÓS ═══
+  # +1 em 2026-11-30: D_POSTMERGE_WRITER_LIGADO_2026_11, o selo do maestro que destrava o B1 na variante check run
+  # (o gatilho de D_B1_GATED_VARIANTE_CHECKRUN_REGISTRADA bateu: 41% de commits de projeção, medido no merge-accel).
   # +1 em 2026-10-14 (tarde): D_SANDBOX_B1_APAGADO, o selo do maestro sobre o destino do sandbox que os E_DOGFOOD_B1_* mediram.
   # Teto subido de 96 para 103 (+7) em 2026-10-14: o dogfood do B1 rodou no sandbox público (T1–T6), com 6 nós
   # E_DOGFOOD_B1_* medidos, e o selo delegado D_B1_GATED_VARIANTE_CHECKRUN_REGISTRADA (kg-decide-seal.sh --new).
@@ -38,6 +40,9 @@ meta:
   # FASE 0 foi executada no #1101) e Q_B1_GREEN_SHA_FF_NEEDS_DOGFOOD = «Dogfood num repo descartável» (bloqueado na
   # sessão: E_DOGFOOD_B1_BLOQUEADO_PRIVADO_E_GUARDA_DE_MAIN). Projeção humana: SYNTHESIS.md.
 external_edges:
+  - from: D_POSTMERGE_WRITER_LIGADO_2026_11
+    to: "docs/evolution/research/merge-accel-2026-11/merge-accel-2026-11.kg.yaml#E_GATILHO_B1_PROJECOES_41_POR_CENTO_2026_11_30"
+    edge_type: TRACES_TO
   - from: Q_POSTMERGE_PROJECTION_WRITER_2026_10
     to: "docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml#D_MERGE_PROCESS_ONION_2026_10"
     edge_type: TRACES_TO
@@ -1773,7 +1778,33 @@ nodes:
       locator: "pergunta com opções de 2026-10-14: «O que fazer com o sandbox do B1, que já cumpriu o papel?»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-10-14"
       locality: "pessoa"
+  - id: D_POSTMERGE_WRITER_LIGADO_2026_11
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.85
+    verified_at: "2026-11-30"
+    verified_against: "selo do maestro repassado pelo core ao colega postmerge-writer em 2026-11-30, verbatim «Libero (Recomendado)»; gatilho medido em merge-accel-2026-11 (E_GATILHO_B1_PROJECOES_41_POR_CENTO_2026_11_30: 124 de 300 commits da main)"
+    label: "O escritor pós-merge sai do gated na variante check run: um workflow grava as projeções na main com o GITHUB_TOKEN (contents: write + checks: write), sem bypass; o PR deixa de carregá-las. P1-P3 num PR, a virada (P4) noutro."
+    narrative: "O GATILHO de D_B1_GATED_VARIANTE_CHECKRUN_REGISTRADA bateu: 41% dos commits da main eram de projeção (o gatilho era 25%), e 6 de 18 esperas de CI depois de rebase vinham de projeção regenerada diferente (merge-accel-2026-11). O DESENHO: um regime por repo (onion_projection_mode, chave dupla: projection-mode.conf diz postmerge E o workflow do escritor existe — a porta e o adotante caem no inpr sozinhos); no PR a defasagem vira SOFT e a REGRA 124 (Projeção gerada não viaja no PR quando o escritor pós-merge está ligado) barra o PR que a escreve; o escritor (ops/postmerge-writer.sh) regenera, roda o lint estrito e a bancada selecionada no próprio job, publica os check-runs exigidos SÓ depois e faz fast-forward sem --force, com teto 3 na corrida; sentinela de 30 min e alarme de título fixo, com revert só para falha de gerador ou lint, nunca mergeado. O CUSTO DECLARADO no selo: (1) a garantia enfraquece — o check passa a dizer «um job do Actions rodou o lint e a bancada selecionada nesta árvore e publicou sucesso com esse nome»; (2) há uma janela de minutos entre o merge e o escritor em que a main tem projeção defasada (estimada em 3 a 5 min, a MEDIR no 1º dogfood). Selado por pergunta do core ao maestro em 2026-11-30: escolhida «Libero (Recomendado)»; decisões menores aceitas pelo core: teto 3, sentinela 30 min, revert só gerador/lint, o agent card entra na lista exata. Mecanismo: SAC-626; PR das peças P1-P3 abre depois do PR-1 do merge-accel."
+    provenance:
+      source: "maestro, repassado pelo core (team-lead) ao colega postmerge-writer"
+      locator: "mensagem do core de 2026-11-30: «Libero (Recomendado)», sobre o workflow que grava na main com contents: write e checks: write, sem bypass"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-11-30, repassada pelo core"
+      locality: "pessoa"
+    trace: "SAC-626"
 edges:
+  - from: D_POSTMERGE_WRITER_LIGADO_2026_11
+    to: D_B1_GATED_VARIANTE_CHECKRUN_REGISTRADA
+    edge_type: TRACES_TO
+  - from: E_DOGFOOD_B1_WRITER_CHECKRUN_FF_ACCEPTED_NO_BYPASS
+    to: D_POSTMERGE_WRITER_LIGADO_2026_11
+    edge_type: SUPPORTS
+  - from: E_DOGFOOD_B1_NON_FF_RACE_CONVERGES_WITH_CAP
+    to: D_POSTMERGE_WRITER_LIGADO_2026_11
+    edge_type: SUPPORTS
   - from: E_MEDICAO_RULESET_E_PROJECOES_2026_10_14
     to: Q_POSTMERGE_PROJECTION_WRITER_2026_10
     edge_type: SUPPORTS

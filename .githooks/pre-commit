@@ -123,6 +123,14 @@ else
   echo "⚠️  onion-regen-lib.sh AUSENTE — projeções NÃO serão regeneradas; as REGRAS 8/21/24/31/38/39/62/80/81/84 vão acusar."
   onion_regen() { :; }; onion_staged() { :; }
 fi
+# REGIME POSTMERGE (SAC-626, D_POSTMERGE_WRITER_LIGADO_2026_11): o PR não carrega projeção — quem a escreve é o
+# escritor pós-merge, na main. O auto-fix vira no-op DECLARADO (uma linha), e a REGRA 124 (Projeção gerada não viaja
+# no PR quando o escritor pós-merge está ligado) barra o commit que a estagiar à mão. O recarimbo da REGRA 56 abaixo
+# segue igual: ele não depende de projeção.
+if declare -F onion_projection_mode >/dev/null && [ "$(onion_projection_mode "${REPO_ROOT}")" = postmerge ]; then
+  echo "ℹ️  projeções: regime postmerge — o hook não as regenera (o escritor pós-merge as escreve na main)"
+  onion_regen() { :; }
+fi
 
 _V="${REPO_ROOT}/.claude/validation"
 # Desde 2026-10-13 (passo A de D_MERGE_PROCESS_ONION_2026_10) o painel versionado NÃO imprime mais os

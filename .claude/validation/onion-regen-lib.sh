@@ -81,6 +81,16 @@ ONION_GENERATED="docs/onion/inventory.md docs/onion/graph.md docs/onion/testing-
 # fica (vazia) porque o mecanismo é genérico: diretório gerado novo entra aqui. O catálogo da raiz
 # (`.claude-plugin/marketplace.json`, REGRA 76 (marketplace.json da raiz aponta o repo PÚBLICO e é projeção dos manifestos)) virou projeção dos manifestos e entrou na lista exata acima.
 ONION_GENERATED_DIRS=""
+# O agent card (docs/onion/agent-card.json) o regen já fechava e a lista não conhecia (SAC-626, 2026-11-30): sem
+# ele na lista, o escritor pós-merge o deixaria de fora e o PR seguiria carregando-o. Linha PRÓPRIA e LONGE da
+# lista exata de propósito: aquela o merge-accel edita no PR-1 dele, e hunks vizinhos conflitam a cada rebase.
+ONION_GENERATED="${ONION_GENERATED} docs/onion/agent-card.json"
+# PROJEÇÃO PARCIAL: o arquivo tem um bloco gerado (entre marcadores) E linhas escritas à mão. O glossário da glosa
+# é o caso: as linhas `term` saem dos x_term dos grafos, e as outras são da mão. O escritor pós-merge regenera o
+# bloco; o PR pode tocar o arquivo (as linhas à mão são fonte), então ele NÃO entra na lista exata, que a guarda
+# «projeção gerada não viaja no PR» trata como intocável. As lentes da REGRA 31 ficam em onion_is_lens.
+# shellcheck disable=SC2034
+ONION_GENERATED_PARTIAL=".claude/validation/house-codes.tsv"
 
 # onion_is_generated <caminho> → rc 0 = projeção gerada (lista exata ou dentro de um diretório gerado)
 onion_is_generated() {
@@ -182,4 +192,68 @@ onion_r56_restamp() {
   fi
   echo "⚠️  ${rel}: o CÓDIGO mudou depois da revisão (ou o resíduo não tem reviewed_code_sha256) — NÃO recarimbo; re-revise e ponha 'reviewed_diff_sha256: pendente'"
   return 1
+}
+
+# ── O REGIME DAS PROJEÇÕES: no PR ou depois do merge (SAC-626, 2026-11-30) ─────────────────────────
+# Decisão D_POSTMERGE_WRITER_LIGADO_2026_11 (grafo merge-accel-2026-11). No regime `inpr` (o de sempre,
+# e o default de TODO repo) o PR regenera e commita as projeções, e o lint reprova a defasagem. No regime
+# `postmerge` (só o core) o PR NÃO carrega projeção: o escritor pós-merge (ops/postmerge-writer.sh (core-only), pelo
+# workflow onion-postmerge-writer) as regenera na main, publica os checks e faz fast-forward, sem bypass.
+# Medido antes de mudar: 41% dos commits da main eram de projeção, e 6 de 18 esperas de CI depois de
+# rebase vinham de projeção regenerada diferente.
+#
+# ⚠️ DUAS CHAVES, E AS DUAS TÊM DE ESTAR LIGADAS. O arquivo de modo diz `postmerge` E o workflow do
+# escritor existe na árvore. A segunda chave é o que protege quem NÃO tem escritor: as portas não levam
+# `.github/workflows/` e o adotante não recebe o workflow do core, então se o arquivo de modo viajar com
+# `postmerge`, o repo cai no `inpr` sozinho — sem escritor, projeção defasada não pode passar calada.
+# ⚠️ O AMBIENTE SÓ APERTA: `ONION_PROJECTION_MODE=inpr` força o regime estrito (o escritor usa isso para
+# rodar o lint que reprova defasagem na árvore que ele vai empurrar). Ele NÃO afrouxa: `postmerge` pelo
+# ambiente é ignorado, senão uma variável exportada desligaria a catraca de qualquer repo.
+ONION_PROJECTION_MODE_FILE=".claude/validation/projection-mode.conf"
+ONION_POSTMERGE_WORKFLOW=".github/workflows/onion-postmerge-writer.yml"
+
+# onion_projection_mode [<raiz>] → imprime `postmerge` ou `inpr` (rc 0 sempre).
+onion_projection_mode() {
+  local _root="${1:-${REPO_ROOT:-.}}" _v=""
+  if [ "${ONION_PROJECTION_MODE:-}" = inpr ]; then printf 'inpr'; return 0; fi
+  if [ -r "${_root}/${ONION_PROJECTION_MODE_FILE}" ]; then
+    _v="$(sed -n '/^mode=/{s/^mode=//;s/[[:space:]]*$//;p;q;}' "${_root}/${ONION_PROJECTION_MODE_FILE}")"
+  fi
+  if [ "${_v}" = postmerge ] && [ -f "${_root}/${ONION_POSTMERGE_WORKFLOW}" ]; then printf 'postmerge'
+  else printf 'inpr'; fi
+}
+
+# onion_is_lens <caminho relativo> → rc 0 = lente da REGRA 31 (Lente do grafo: DERIVADA e em paridade com
+# o motor): `<x>-radar.md` com o `<x>.kg.yaml` ao lado. Fica FORA da lista exata porque o conjunto nasce
+# do corpus (uma lente por grafo que a tem), e a lista exata envelheceria no primeiro grafo novo.
+onion_is_lens() {
+  case "$1" in *-radar.md) [ -f "${REPO_ROOT:-.}/${1%-radar.md}.kg.yaml" ] && return 0 ;; esac
+  return 1
+}
+
+# onion_projection_carried <raiz> → imprime, uma por linha, as projeções que o PR ESCREVEU (o juiz da REGRA 124,
+# Projeção gerada não viaja no PR quando o escritor pós-merge está ligado). rc 0 = julgou · rc 3 = NÃO julgou (sem
+# origin/main ou sem merge-base). O JUIZ: o blob no índice (o que o commit em curso grava; sem staging é o HEAD)
+# difere do blob na base do PR E do blob na ponta da main. Assim o PR que ficou para trás (= base) ou que trouxe
+# a main por merge (= main) não é acusado. Lentes contam; a projeção PARCIAL (linhas à mão) não.
+onion_projection_carried() {
+  local _r="$1" _tip _base _files _f _hb _bb _tb
+  _tip="$(git -C "${_r}" rev-parse -q --verify origin/main 2>/dev/null)" || return 3
+  _base="$(git -C "${_r}" merge-base "${_tip}" HEAD 2>/dev/null)" || return 3
+  [ -n "${_base}" ] || return 3
+  # --no-renames: a projeção RENOMEADA para fora apareceria só pelo nome novo e passaria (achado da passada isolada)
+  if ! _files="$(git -C "${_r}" -c core.quotepath=off diff --no-renames --name-only "${_base}" HEAD)"; then return 3; fi
+  local _staged; if ! _staged="$(git -C "${_r}" -c core.quotepath=off diff --no-renames --cached --name-only)"; then return 3; fi
+  _files="${_files}"$'\n'"${_staged}"
+  while IFS= read -r _f; do
+    [ -n "${_f}" ] || continue
+    ( REPO_ROOT="${_r}"; onion_is_generated "${_f}" || onion_is_lens "${_f}" ) || continue
+    _hb="$(git -C "${_r}" rev-parse -q --verify ":${_f}" 2>/dev/null || echo ausente)"
+    _bb="$(git -C "${_r}" rev-parse -q --verify "${_base}:${_f}" 2>/dev/null || echo ausente)"
+    _tb="$(git -C "${_r}" rev-parse -q --verify "${_tip}:${_f}" 2>/dev/null || echo ausente)"
+    [ "${_hb}" = "${_bb}" ] && continue
+    [ "${_hb}" = "${_tb}" ] && continue
+    printf '%s\n' "${_f}"
+  done < <(printf '%s\n' "${_files}" | sort -u)
+  return 0
 }

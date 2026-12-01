@@ -1,0 +1,147 @@
+name: Onion Postmerge Writer
+
+# ── O ESCRITOR PÓS-MERGE DAS PROJEÇÕES (SAC-626, D_POSTMERGE_WRITER_LIGADO_2026_11) ─────────────────────
+# Liberado pelo maestro em 2026-11-30 («Libero (Recomendado)»): um workflow que GRAVA na main com o GITHUB_TOKEN
+# (contents: write + checks: write), SEM bypass — o push passa pelo ruleset como qualquer sha que carrega os checks
+# exigidos. A lógica mora em ops/postmerge-writer.sh (com bancada); aqui só o encanamento.
+#
+# DOIS REGIMES, lidos da árvore (onion_projection_mode, em .claude/validation/onion-regen-lib.sh):
+#   • inpr  — o PR ainda carrega as projeções. O job NÃO escreve: roda só a SENTINELA, que mede se a main está em
+#             dia e há quanto tempo não está. É o dogfood de observação antes da virada.
+#   • postmerge — o job regenera, roda lint estrito e bancada selecionada na árvore candidata, publica os checks e
+#             faz fast-forward; a sentinela roda depois e o alarme abre quando a main fica defasada além do prazo.
+#
+# ⚠️ O PUSH DO GITHUB_TOKEN NÃO DISPARA WORKFLOW (docs.github.com, «GITHUB_TOKEN»: só workflow_dispatch e
+# repository_dispatch criam run). É o que impede o escritor de se redisparar — e é também por que os workflows
+# on:push da main ficam mudos no commit do escritor (T4 do dogfood). Ele só muda projeção, e o lint e a bancada
+# dele rodaram aqui, no job, antes do push.
+# ⚠️ CONCORRÊNCIA SEM CANCELAR: o GitHub guarda no máximo UM run pendente por grupo, então uma rajada de merges
+# vira um único commit de regeneração (coalesce), e o run em curso nunca é morto no meio de um push.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # a sentinela de hora em hora: pega o escritor que nunca rodou (falha de runner, workflow quebrado)
+    - cron: '23 * * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: onion-postmerge-writer
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  writer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write        # o fast-forward da main (sem bypass) e a branch revert/<sha12> do alarme
+      checks: write          # os check-runs exigidos pelo ruleset, publicados no sha candidato
+      issues: write          # a issue de alarme de título fixo
+      pull-requests: write   # o PR de revert (nunca mergeado aqui)
+      actions: write         # workflow_dispatch do CI na branch do revert
+    steps:
+      - name: Checkout da main
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Python 3.15 (o interpretador do core)
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+
+      - name: Dependências do lint e da bancada
+        run: |
+          set -euo pipefail
+          python3 -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 15) else 1)'
+          python3 -m pip install --quiet --require-hashes -r vendor/kg-ssot/tools/requirements.txt
+
+      # a mesma fonte privada de termos do onion-validate: sem ela o lint estrito declararia NAO-VERIFICADO
+      - name: Materializar a fonte privada de termos (secret, fora da árvore)
+        env:
+          ONION_CLIENT_TERMS: ${{ secrets.ONION_CLIENT_TERMS }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ONION_CLIENT_TERMS:-}" ]; then
+            f="${RUNNER_TEMP}/onion-client-terms.txt"
+            ( umask 077; printf '%s\n' "${ONION_CLIENT_TERMS}" > "${f}" )
+            echo "ONION_CLIENT_TERMS_FILE=${f}" >> "${GITHUB_ENV}"
+          else
+            echo "ONION_CLIENT_TERMS_FILE=${RUNNER_TEMP}/onion-client-terms.AUSENTE" >> "${GITHUB_ENV}"
+            echo "::warning::secret ONION_CLIENT_TERMS ausente — as guardas de nome privado vão declarar NAO-VERIFICADO"
+          fi
+
+      - name: Regime das projeções
+        id: mode
+        run: |
+          set -euo pipefail
+          m="$(bash -c '. .claude/validation/onion-regen-lib.sh && onion_projection_mode .')"
+          echo "regime: ${m}"
+          echo "mode=${m}" >> "${GITHUB_OUTPUT}"
+
+      - name: Escritor (só no regime postmerge)
+        id: w
+        # roda TAMBÉM no cron: o run de push que estava pendente pode ser substituído pelo do cron (o grupo guarda
+        # um só pendente), e o escritor tem de rodar nesse lugar, senão a projeção daquele merge fica sem escritor
+        if: steps.mode.outputs.mode == 'postmerge'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          rc=0
+          bash ops/postmerge-writer.sh run --publish-checks --max-tries 3 --repo "${GITHUB_REPOSITORY}" > "${RUNNER_TEMP}/w.out" || rc=$?
+          cat "${RUNNER_TEMP}/w.out" >> "${GITHUB_OUTPUT}"; cat "${RUNNER_TEMP}/w.out"
+          echo "rc=${rc}" >> "${GITHUB_OUTPUT}"
+          exit 0
+
+      - name: Sentinela (a main está em dia?)
+        id: s
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          git checkout -q main 2>/dev/null || true
+          rc=0; bash ops/postmerge-writer.sh sentinel --max-age-min 30 > "${RUNNER_TEMP}/s.out" || rc=$?
+          cat "${RUNNER_TEMP}/s.out" >> "${GITHUB_OUTPUT}"; cat "${RUNNER_TEMP}/s.out"
+          echo "rc=${rc}" >> "${GITHUB_OUTPUT}"
+          exit 0
+
+      # ALARME: a main nunca fica defasada calada. No regime inpr a sentinela só INFORMA (o PR ainda carrega a
+      # projeção, e a defasagem da main é de outra causa); no postmerge, falha do escritor ou defasagem além do
+      # prazo abrem a issue de título fixo, e só gerador/lint preparam o revert (nunca mergeado).
+      - name: Alarme ou verde (regime postmerge)
+        if: steps.mode.outputs.mode == 'postmerge'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          W_RC: ${{ steps.w.outputs.rc }}
+          W_OUT: ${{ steps.w.outputs.outcome }}
+          W_SHA: ${{ steps.w.outputs.sha }}
+          S_RC: ${{ steps.s.outputs.rc }}
+          S_STALE: ${{ steps.s.outputs.stale }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -uo pipefail
+          url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          tip="$(git rev-parse origin/main)"
+          # o range do revert só é ISOLADO quando a ponta que o escritor viu é o próprio push deste run (sem
+          # coalescência): aí before..sha é exatamente este push. Senão o alarme avisa sem revert.
+          b=""; if [ "${GITHUB_EVENT_NAME}" = push ] && [ "${W_SHA:-}" = "${GITHUB_SHA}" ]; then b="${BEFORE:-}"; fi
+          case "${W_OUT:-}" in
+            gerador|lint|bancada|corrida|recusa|erro)
+              bash ops/postmerge-writer.sh alarm --class "${W_OUT}" --sha "${W_SHA:-${tip}}" --before "${b}" --run-url "${url}" ;;
+          esac
+          if [ "${S_RC:-0}" = 8 ]; then
+            bash ops/postmerge-writer.sh alarm --class sentinela --sha "${tip}" --run-url "${url}"
+          # verde SÓ com a main medida em dia (stale=0): «defasada dentro do prazo» também sai rc 0 da sentinela
+          elif [ "${S_RC:-0}" = 0 ] && [ "${S_STALE:-1}" = 0 ] && { [ -z "${W_OUT:-}" ] || [ "${W_OUT}" = escrito ] || [ "${W_OUT}" = em-dia ]; }; then
+            bash ops/postmerge-writer.sh green --sha "${tip}" || true
+          fi
+          # o job reprova quando o escritor ou a sentinela reprovou: vermelho visível, nunca calado
+          [ "${W_RC:-0}" = 0 ] && [ "${S_RC:-0}" != 8 ]

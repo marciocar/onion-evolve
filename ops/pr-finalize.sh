@@ -288,6 +288,22 @@ if [ "${REBASE}" = 1 ]; then
 fi
 
 _regen() {  # regenera TODA projeção gerada com catraca no lint e stageia só elas
+  # REGIME POSTMERGE (SAC-626, D_POSTMERGE_WRITER_LIGADO_2026_11): o PR NÃO carrega projeção. Em vez de regenerar,
+  # devolve à versão da main toda projeção que a branch escreveu (a REGRA 124 barraria o commit), e anuncia cada uma.
+  if [ "$(onion_projection_mode "${ROOT}")" = postmerge ]; then
+    echo "PR-FINALIZE: regime postmerge — projeções NÃO regeneradas (o escritor pós-merge as escreve na main)"
+    local _carried _pf
+    _carried="$(onion_projection_carried "${ROOT}")" || { echo "PR-FINALIZE: ⚠️  não julguei se a branch carrega projeção (sem origin/main ou merge-base) — a REGRA 124 decide"; return 0; }
+    while IFS= read -r _pf; do
+      [ -n "${_pf}" ] || continue
+      if git cat-file -e "origin/main:${_pf}" 2>/dev/null; then
+        git checkout origin/main -- "${_pf}" && echo "PR-FINALIZE: ${_pf} devolvida à versão da main (o PR não carrega projeção)"
+      else
+        git rm -q --cached -- "${_pf}" && echo "PR-FINALIZE: ${_pf} não existe na main — tirada do índice (o escritor a cria na main)"
+      fi
+    done <<< "${_carried}"
+    return 0
+  fi
   bash .claude/utils/adopt/regen-ssot-projections.sh "${ROOT}" >/dev/null || die "regen-ssot-projections.sh falhou"
   bash .claude/validation/kg-backlog-project.sh --write >/dev/null || die "kg-backlog-project.sh falhou"
   # --out: temporário ao lado + mv só com rc 0; rc 2 e rc 3 com índice povoado deixam o vivo intacto (no core,
