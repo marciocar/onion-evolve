@@ -4,7 +4,7 @@ date: 2026-12-02
 type: concept
 status: active
 verified_at: 2026-12-02
-source: "onion-vps-ops em 92e9d31 (tools/acts/dev-brain-channel.sh, tools/acts/dev-brain-relay.sh, tools/acts/dev-brain-relay/relay.sh, docs/runbooks/dev-brain-channel.md); onion-bridge em origin/main (src/a2a-member-inbox.ts, src/a2a-routes.ts, src/slack-persona/, deploy/slack-persona/README.md); onion-messaging em origin/main (README.md, watcher/README.md); no core: ops/bridge-a2a-inbox.sh, .claude/utils/federation-transport/, .claude/utils/chat/README.md, docs/evolution/federation/a2a-revocation-list.md e o grafo a2a-backbone-product-2026-11"
+source: "o repo da operação da VPS em 92e9d31 (tools/acts/dev-brain-channel.sh, tools/acts/dev-brain-relay.sh, tools/acts/dev-brain-relay/relay.sh, docs/runbooks/dev-brain-channel.md); onion-bridge em origin/main (src/a2a-member-inbox.ts, src/a2a-routes.ts, src/slack-persona/, deploy/slack-persona/README.md); o repo da mensageria em origin/main (README.md, watcher/README.md); no core: ops/bridge-a2a-inbox.sh, .claude/utils/federation-transport/, .claude/utils/chat/README.md, docs/evolution/federation/a2a-revocation-list.md e o grafo a2a-backbone-product-2026-11"
 related:
   - inter-session-channels-a2a.md
   - federation-usage-modes.md
@@ -35,7 +35,7 @@ related:
 - **A2A** (*Agent-to-Agent*): o protocolo aberto de troca de mensagens entre agentes.
 - **Ponte** (onion-bridge): o serviço HTTP do core que recebe o A2A de fora.
 - **Gate**: o porteiro que confere a assinatura do envelope (`a2a-verify.sh`).
-- **Fila**: o daemon durável de mensagens de cada membro (`onion-queue-<membro>`, do onion-messaging).
+- **Fila**: o daemon durável de mensagens de cada membro (`onion-queue-<membro>`, do repo da mensageria).
 - **Campainha** (servidor MCP `doorbell`): avisa a sessão que chegou sinal novo, sem trazer o corpo como ordem.
 - **Repassador**: o timer que leva o envelope da pasta de troca à fila do brain.
 - **Allowlist**: a lista fechada de quem pode mandar.
@@ -46,9 +46,9 @@ related:
 
 | Canal | Para quê | Onde mora | Quem opera | O que garante |
 |---|---|---|---|---|
-| **A2A com fila assinada** (ponte + gate + fila + campainha) | conversa viva entre sessões de pessoas, contas ou máquinas diferentes | ponte no core (onion-bridge), gate e leitor de revogação no core, fila e campainha no onion-messaging | o core (ponte), a operação da VPS (atos de root), a messaging (fila) | remetente provado por assinatura e chave pinada; corpo íntegro; revogação na hora; nada aplicado sem humano |
+| **A2A com fila assinada** (ponte + gate + fila + campainha) | conversa viva entre sessões de pessoas, contas ou máquinas diferentes | ponte no core (onion-bridge), gate e leitor de revogação no core, fila e campainha no repo da mensageria | o core (ponte), a operação da VPS (atos de root), a mensageria (fila) | remetente provado por assinatura e chave pinada; corpo íntegro; revogação na hora; nada aplicado sem humano |
 | **co-relay e co-deliver** (doc-bridge) | insumo durável: o sinal que vira decisão e fica no histórico | as caixas `docs/evolution/inbox/` e `inbound/` de cada repo | a sessão dona de cada repo | entrega **sem commit** no repo alheio; o commit e a triagem são de quem recebe |
-| **Chat: WhatsApp pelo WAHA** | conversa de pessoas com o agente, por mensagem de celular | contrato `onion.chat/v1` no core; o adapter e a vigia (`watcher`) no onion-messaging | a messaging opera; o maestro liga os segredos | webhook só entra com a assinatura conferida; só os chats da lista fechada |
+| **Chat: WhatsApp pelo WAHA** | conversa de pessoas com o agente, por mensagem de celular | contrato `onion.chat/v1` no core; o adapter e a vigia (`watcher`) no repo da mensageria | a mensageria opera; o maestro liga os segredos | webhook só entra com a assinatura conferida; só os chats da lista fechada |
 | **Slack** (persona de serviço) | conversa de pessoas com o brain, em canal ou DM | a persona do Slack no onion-bridge | o core (código); o maestro (app, token, listas) | só usuário da lista é ouvido; todo post diz quem pediu |
 
 **A divisão entre co-relay e A2A** (decisão do maestro de 2026-11-14): o co-relay leva o **insumo durável**,
@@ -67,7 +67,7 @@ a doutrina é o fragmento `common:prompts:federation-a2a-doctrine`.
 **A campainha** avisa a sessão quando chega sinal na caixa do repo ou na fila A2A. Tudo o que vem de quem
 escreveu o sinal chega dentro de uma moldura de conteúdo não confiável: é **dado**, nunca instrução. Sem
 confirmação de leitura, o sinal da fila volta quando o prazo vence, até um teto, e depois vai para a fila de
-mortos (*dead-letter*). Ligar a campainha num projeto é ato do maestro (README do onion-messaging).
+mortos (*dead-letter*). Ligar a campainha num projeto é ato do maestro (README do repo da mensageria).
 
 ### 1.2 co-relay e co-deliver
 
@@ -88,7 +88,7 @@ conformidade. O adapter roda na peça que opera o canal, e a chave fica só com 
 - a conversa com cliente final vem depois, pela API oficial do WhatsApp Business, com o mesmo contrato e outro
   adapter.
 
-A vigia do onion-messaging recebe o webhook do WAHA, confere o HMAC-SHA512 do corpo no cabeçalho
+A vigia do repo da mensageria recebe o webhook do WAHA, confere o HMAC-SHA512 do corpo no cabeçalho
 `X-Webhook-Hmac` e só aceita os chats da lista fechada. **Limite medido em 2026-11-22:** o adapter WAHA cumpria
 3 das 17 capacidades obrigatórias do contrato (envio, confirmação e teto de mídia).
 
@@ -155,13 +155,13 @@ dev (Claude Code)                 ponte (core)                    pasta de troca
 | Renovação diária da lista | timer de usuário `onion-revocations-refresh.timer` | operação da VPS |
 | Repassador e pasta de troca | `onion-dev-brain-relay.timer`, `/srv/onion-dev-brain` | operação da VPS (`dev-brain-relay.sh`) |
 | Allowlist dos devs | `/etc/onion-dev-brain/members`, um id por linha | operação da VPS |
-| Drop-in da ponte | `50-a2a-member-inbox.conf` | core (`ops/bridge-a2a-inbox.sh`) |
-| Ciclo da ponte | `ops/update-bridge.sh --restart` | core |
-| Fila do brain | o daemon `onion-queue-<brain>` | messaging |
+| Drop-in da ponte | `50-a2a-member-inbox.conf` | core (`ops/bridge-a2a-inbox.sh`) (core-only) |
+| Ciclo da ponte | `ops/update-bridge.sh --restart` (core-only) | core |
+| Fila do brain | o daemon `onion-queue-<brain>` | mensageria |
 
 ### 2.3 A subida, em 6 passos
 
-O ato `tools/acts/dev-brain-channel.sh`, no onion-vps-ops, faz os passos que são da operação da VPS e
+O ato `tools/acts/dev-brain-channel.sh`, no repo da operação da VPS, faz os passos que são da operação da VPS e
 **imprime** os que são do core. Sem `--apply`, tudo é ensaio: só leitura.
 
 1. `core-gate.sh install --apply`: instala a cópia fixa do gate (uma vez, e de novo a cada versão do gate).
@@ -171,7 +171,7 @@ O ato `tools/acts/dev-brain-channel.sh`, no onion-vps-ops, faz os passos que sã
    3. o repassador e a allowlist.
 3. O merge do PR da ponte que traz a caixa por membro (pelo caminho verificado).
 4. `bridge-a2a-inbox.sh install --apply` e `update-bridge.sh --restart`, de um checkout do core limpo em `origin/main`.
-5. A messaging aponta as units da fila para a cópia fixa do gate.
+5. A mensageria aponta as units da fila para a cópia fixa do gate.
 6. `dev-brain-channel.sh check`: **o único que diz «subiu»**.
 
 ### 2.4 O `check`: o único que diz «subiu»
@@ -224,9 +224,9 @@ existe. A cura virou regra: comando para o maestro sai **literal**, sem `<...>` 
 
 | Quem | O que faz |
 |---|---|
-| **Sessão dona da operação da VPS** (onion-vps-ops) | escreve e testa os atos de root (`dev-brain-channel.sh`, `dev-brain-relay.sh`, `core-gate.sh`); confere depois, só lendo; mantém o runbook e o histórico |
+| **Sessão dona da operação da VPS** | escreve e testa os atos de root (`dev-brain-channel.sh`, `dev-brain-relay.sh`, `core-gate.sh`); confere depois, só lendo; mantém o runbook e o histórico |
 | **Sessão do core** | a ponte e o wrapper do drop-in; o gate; o leitor e o escritor da lista de revogação (o programa, que o ato da VPS roda); o contrato de chat; os convites A2A |
-| **Sessão da messaging** | a fila (`relay-submit`, `relay-publish`), a campainha, a vigia e o adapter do WAHA |
+| **Sessão da mensageria** | a fila (`relay-submit`, `relay-publish`), a campainha, a vigia e o adapter do WAHA |
 | **Sessão do brain da empresa** | recebe da fila e responde ao dev. O que ele faz e não faz é testemunho dele e não está no código destes repos |
 | **Maestro** | roda os atos pelo `!`, faz os merges de guarda e aprova as ações pedidas ao brain |
 
@@ -277,7 +277,7 @@ Nenhum agente roda estes. A sessão entrega o comando pronto e literal, e o maes
   não.
 - **O `check` prova o processo principal da ponte.** Um processo filho herda o grupo dele, mas isso não é medido
   à parte.
-- **O passo 5 (a fila na cópia fixa do gate) é relatado pela messaging.** O histórico do runbook não o confere;
+- **O passo 5 (a fila na cópia fixa do gate) é relatado pela mensageria.** O histórico do runbook não o confere;
   o `core-gate.sh status` confere depois.
 - **O brain ainda roda na conta atual.** O isolamento segue as 3 etapas que o maestro decidiu em 2026-11-27: no MVP
   fica como está, depois ganha conta de serviço própria na VPS, depois vai para a AWS.
@@ -289,7 +289,7 @@ Nenhum agente roda estes. A sessão entrega o comando pronto e literal, e o maes
 
 ## 6. Fontes
 
-**No onion-vps-ops** (commit `92e9d31`, o merge do PR #70):
+**No repo da operação da VPS** (commit `92e9d31`, o merge do PR #70):
 
 - `tools/acts/dev-brain-channel.sh`: a subida, o `check`, o `undo` e a soma com a allowlist viva;
 - `tools/acts/dev-brain-relay.sh`: o `install`, o `remove` e o `status` do repassador;
@@ -303,11 +303,11 @@ Nenhum agente roda estes. A sessão entrega o comando pronto e literal, e o maes
 - `src/slack-persona/`: o portão e as leituras do Slack;
 - `deploy/slack-persona/README.md`: a persona.
 
-**No onion-messaging** (`origin/main`): `README.md` (os degraus) e `watcher/README.md` (a vigia e o WAHA).
+**No repo da mensageria** (`origin/main`): `README.md` (os degraus) e `watcher/README.md` (a vigia e o WAHA).
 
 **No core:**
 
-- `ops/bridge-a2a-inbox.sh`: o drop-in da ponte;
+- `ops/bridge-a2a-inbox.sh` (core-only): o drop-in da ponte;
 - `.claude/utils/federation-transport/`: o gate, o envio, o aceite e o leitor de revogação;
 - `docs/evolution/federation/a2a-revocation-list.md`: o contrato da lista;
 - `.claude/utils/chat/README.md`: o contrato de chat;
