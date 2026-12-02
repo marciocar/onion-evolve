@@ -68127,6 +68127,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _eccase "status ilegível não transiciona; ClickUp volta" "        if not prev:" "        if False:" _ec_s
   # (u) sem gate declarado e sem o lint do repo na worktree: «NÃO MEDI», nunca aceita (o caso do plugin num adotante)
   _ec_u() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check; _ec_card "${AC}" '[]' "${T1}"
+    [ ! -e "${sb}/td/.claude/validation/lint-artifacts.sh" ] || { EC_WHY="a fixture td tem o lint: o caso não mede a ausência"; return 1; }
     o="$(ECGATE= _ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 2 ] && grep -q 'CYCLE_PREPR_GATE' <<< "${o}"; }
   _eccase "gate ausente na casa é NÃO MEDI" "            if not os.path.isfile(os.path.join(wt, repo_gate)):" "            if False:" _ec_u
   # (i) --status lista o card e a etapa devida
