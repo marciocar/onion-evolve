@@ -191,6 +191,7 @@ ato	script	ops/slack-persona.sh	--apply,creds,start
 ato	script	ops/update-persona-hub.sh	--apply
 ato	script	ops/publish-door.sh	--push
 ato	script	ops/pr-merge-verified.sh	@foreign,--maestro,--dispensa,--ci-inoperante
+ato	script	ops/merge-serial.sh	--maestro
 ato	script	ops/delegated-ops.sh	install
 # ── DELEGADOS (2026-11-13): o maestro selou três atos como da sessão, cada um numa forma, com as condições no script ──
 #   D_DELEGATE_FOREIGN_MERGE_VERIFIED_1113: merge alheio só com --foreign-repo (registro, CI verde, sem conflito, resíduo).

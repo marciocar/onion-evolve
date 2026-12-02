@@ -120,9 +120,30 @@ onion_codehash_legacy() {
   base="$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null)" || return 1
   _onion_code_diff "${res}" "${base}" 3 | git patch-id --stable | sort | sha256sum | cut -c1-64
 }
-# _onion_code_diff <resíduo> <base> [contexto=0] → o diff stageado contra a base, sem resíduo nem projeções
+# onion_codehash_at <resíduo> <commit> → o hash de código (a forma NOVA) de um COMMIT contra a base DELE (SAC-650,
+# 2026-12-02). É o que o refutador viu no `reviewed_head:` do resíduo: o mesmo +/− estável sob rebase, então o head
+# revisado antes do rebase e o índice depois dele dão o mesmo hash quando o código é o mesmo.
+onion_codehash_at() {
+  local res="$1" c="$2" base
+  git rev-parse -q --verify "${c}^{commit}" >/dev/null 2>&1 \
+    || { echo "onion_codehash_at: o commit '${c}' não existe nesta cópia" >&2; return 1; }
+  base="$(git merge-base origin/main "${c}" 2>/dev/null || git merge-base main "${c}" 2>/dev/null)" \
+    || { echo "onion_codehash_at: sem merge-base de '${c}' com origin/main nem main" >&2; return 1; }
+  _onion_code_diff "${res}" "${base}" 0 "${c}" | _onion_code_lines | sha256sum | cut -c1-64
+}
+# _onion_code_changed <A> <B> (dois arquivos com a saída de _onion_code_lines) → os arquivos cujo bloco +/− difere, um
+# por linha: para NOMEAR o que mudou entre o head revisado e o código de agora, e não só dizer «mudou»
+_onion_code_changed() {
+  local h f
+  { grep -h '^diff --git ' "$1" "$2" || true; } | LC_ALL=C sort -u | while IFS= read -r h; do
+    [ "$(LC_ALL=C awk -v h="${h}" '/^diff --git /{on=($0==h)} on' "$1")" = "$(LC_ALL=C awk -v h="${h}" '/^diff --git /{on=($0==h)} on' "$2")" ] && continue
+    f="${h#diff --git a/}"; printf '%s\n' "${f%% b/*}"
+  done
+}
+# _onion_code_diff <resíduo> <base> [contexto=0] [commit] → o diff contra a base, sem resíduo nem projeções: o do ÍNDICE
+# (stageado), ou o do COMMIT quando ele vem
 _onion_code_diff() {
-  local res="$1" base="$2" u="${3:-0}" ex g
+  local res="$1" base="$2" u="${3:-0}" to="${4:-}" ex g
   ex=(":(exclude)${res}")
   for g in ${ONION_GENERATED}; do ex+=(":(exclude)${g}"); done
   for g in ${ONION_GENERATED_DIRS}; do ex+=(":(exclude)${g%/}"); done
@@ -130,7 +151,8 @@ _onion_code_diff() {
   # rebase, e isso mudaria o «código revisado» sem ninguém ter mudado código — a quebra do #1795 de novo
   [ "${u}" = 0 ] && ex+=(":(exclude)docs/knowledge-base/index.md")
   local bin=(); [ "${u}" = 0 ] && bin=(--binary)
-  git -c core.abbrev=40 -c diff.noprefix=false diff --no-ext-diff --no-color "${bin[@]}" "-U${u}" --cached "${base}" -- . "${ex[@]}"
+  local tgt=(--cached "${base}"); [ -n "${to}" ] && tgt=("${base}" "${to}")
+  git -c core.abbrev=40 -c diff.noprefix=false diff --no-ext-diff --no-color "${bin[@]}" "-U${u}" "${tgt[@]}" -- . "${ex[@]}"
 }
 # _onion_code_lines (stdin = diff -U0) → só o que é código: cabeçalho do arquivo, modo, renomeação, +/− e o index de binário
 # O cabeçalho do arquivo só vale ANTES do 1º `@@` (achado da passada adversarial): depois dele, `--- x` é uma linha
@@ -163,36 +185,110 @@ _onion_code_lines() {
     }'
 }
 
+# _onion_res_field <arquivo> <campo> → o valor do campo, lido como a guarda lê: só o frontmatter, sem aspas nem espaço nas pontas
+_onion_res_field() {
+  awk 'NR==1 && $0!="---"{exit} NR>1 && $0=="---"{exit} NR>1' "$1" 2>/dev/null \
+    | sed -n "s/^$2:[[:space:]]*//p" | head -1 | tr -d '"' | sed 's/[[:space:]]*$//'
+}
+
+# ── O «PENDENTE» TEM DE DIZER O QUE A REVISÃO VIU (SAC-650, 2026-12-02) ─────────────────────────────────────────────
+# `reviewed_diff_sha256: pendente` era a declaração de quem revisou, e o carimbo gravava o código QUE ESTIVESSE no índice
+# na hora. Medido no #1816: a cura do _bot_git e uma edição à mão do índice da KB entraram DEPOIS do refutador e saíram
+# carimbadas como revisadas. Agora o «pendente» vem com `reviewed_head: <commit>`, o head que o refutador leu, e o
+# carimbo só sai se o código de agora for o daquele head: o hash +/− (onion_codehash, estável sob rebase) do índice
+# igual ao do commit. Fica de fora o que o hash já exclui: o próprio resíduo e as projeções geradas.
+# onion_r56_pending_check <arquivo do resíduo> <caminho relativo> → rc 0 = pode carimbar · rc 1 = recusa, com o porquê no stdout
+onion_r56_pending_check() {
+  local f="$1" rel="$2" head seen code base t
+  head="$(_onion_res_field "${f}" reviewed_head)"
+  if [ -z "${head}" ]; then
+    echo "${rel}: 'reviewed_diff_sha256: pendente' sem 'reviewed_head:' — diga no frontmatter o commit que o refutador leu (reviewed_head: <sha>); sem ele o carimbo gravaria código que ninguém revisou"
+    return 1
+  fi
+  if ! printf '%s' "${head}" | LC_ALL=C grep -qE '^[0-9a-f]{7,40}$'; then
+    echo "${rel}: reviewed_head fora da forma ('${head}') — o sha do commit que o refutador leu, de 7 a 40 hex"; return 1
+  fi
+  if ! seen="$(onion_codehash_at "${rel}" "${head}" 2>&1)" || [ -z "${seen}" ]; then
+    echo "${rel}: o reviewed_head ${head} não se mede nesta cópia (${seen##*$'\n'}) — não carimbo o que não comparo"; return 1
+  fi
+  if ! code="$(onion_codehash "${rel}")" || [ -z "${code}" ]; then
+    echo "${rel}: hash de código do índice indisponível — não carimbo"; return 1
+  fi
+  [ "${seen}" = "${code}" ] && return 0
+  # NOMEIA o que mudou: os arquivos cujo bloco +/− difere entre o head revisado e o índice
+  t="$(mktemp -d)"
+  base="$(git merge-base origin/main "${head}" 2>/dev/null || git merge-base main "${head}" 2>/dev/null)"
+  _onion_code_diff "${rel}" "${base}" 0 "${head}" | _onion_code_lines > "${t}/seen"
+  base="$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null)"
+  _onion_code_diff "${rel}" "${base}" | _onion_code_lines > "${t}/now"
+  echo "${rel}: o código de agora não é o que o refutador viu em ${head:0:12} (hash ${seen:0:12} → ${code:0:12}); mudou depois da revisão: $(_onion_code_changed "${t}/seen" "${t}/now" | paste -sd' ' -) — re-revise e ponha o head novo em reviewed_head"
+  rm -rf "${t}"
+  return 1
+}
+
+# ── O RECARIMBO DA FÓRMULA, COM PROVA (SAC-651, 2026-12-02) ─────────────────────────────────────────────────────────
+# O #1812 trocou a fórmula do onion_codehash (patch-id com contexto → só as linhas +/−). O resíduo selado na forma ANTIGA
+# continuava aceito só enquanto a forma antiga do código de agora batesse — e ela muda no rebase seguinte (o contexto
+# muda), então o selo quebrava ali e se curava à mão (#1791, #1802, #1811). Esta função faz o recálculo UMA vez, antes
+# do rebase: se o `reviewed_code_sha256` gravado é a forma ANTIGA do código de agora, grava a forma NOVA do mesmo código
+# e acrescenta a PROVA no corpo do resíduo (o hash antigo, a fórmula que o reproduziu, o novo e a base). Se nem a forma
+# antiga bate, o código mudou depois da revisão, e ela recusa.
+# onion_r56_reseal_legacy <arquivo do resíduo> <caminho relativo> → rc 0 = regravou com prova · rc 1 = recusa (o código
+# mudou, ou não há o que medir) · rc 2 = nada a fazer (já na forma nova). O porquê vai no stdout.
+onion_r56_reseal_legacy() {
+  local f="$1" rel="$2" rcode code leg base
+  rcode="$(_onion_res_field "${f}" reviewed_code_sha256)"
+  if ! printf '%s' "${rcode}" | LC_ALL=C grep -qE '^[0-9a-f]{64}$'; then
+    echo "${rel}: sem reviewed_code_sha256 carimbado — não há selo antigo a converter"; return 1
+  fi
+  if ! code="$(onion_codehash "${rel}")" || [ -z "${code}" ]; then echo "${rel}: hash de código indisponível"; return 1; fi
+  if [ "${rcode}" = "${code}" ]; then echo "${rel}: o selo já está na fórmula nova"; return 2; fi
+  leg="$(onion_codehash_legacy "${rel}" 2>/dev/null)"
+  if [ -z "${leg}" ] || [ "${rcode}" != "${leg}" ]; then
+    echo "${rel}: nem a fórmula nova nem a antiga reproduzem o selo (${rcode:0:12}) — o código mudou depois da revisão (ou o rebase já mudou o contexto); re-revise"
+    return 1
+  fi
+  base="$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null)"
+  LC_ALL=C sed -i "s|^reviewed_code_sha256: .*|reviewed_code_sha256: ${code}|" "${f}"
+  LC_ALL=C grep -q '^## Recarimbo da fórmula do hash de código$' "${f}" \
+    || printf '\n## Recarimbo da fórmula do hash de código\n\n' >> "${f}"
+  printf -- '- %s · selo antigo `%s` = onion_codehash_legacy (patch-id com contexto) do código de agora, sobre a base `%s` · gravado `%s` = onion_codehash (só +/−) do MESMO código · por onion_r56_reseal_legacy (SAC-651)\n' \
+    "$(date -u +%FT%TZ)" "${rcode}" "${base:0:12}" "${code}" >> "${f}"
+  return 0
+}
+
 # onion_r56_restamp <caminho do resíduo> <caminho relativo ao repo> <sha do diff> → rc 0 = recarimbou
 # (o chamador STAGEIA), rc 1 = NÃO recarimbou (avisa por quê no stdout). Só recarimba o que a revisão VIU:
-#   · `pendente`  → a declaração de quem revisou: carimba o diff E o código;
+#   · `pendente` + `reviewed_head` cujo código é o de agora → carimba o diff E o código (SAC-650);
 #   · hash de código IGUAL ao revisado → o caso legítimo (o auto-fix mexeu só em projeções): só o diff;
-#   · qualquer outra coisa (código mudado, ou resíduo sem reviewed_code_sha256) → NÃO toca.
+#   · selo na fórmula ANTIGA que ainda reproduz o código de agora → converte com prova (SAC-651) e carimba o diff;
+#   · qualquer outra coisa (código mudado, pendente sem head, ou resíduo sem reviewed_code_sha256) → NÃO toca.
 onion_r56_restamp() {
   local f="$1" rel="$2" sha="$3" decl rcode code
-  decl="$(sed -n 's/^reviewed_diff_sha256:[[:space:]]*//p' "${f}" | head -1 | tr -d '"')"
-  rcode="$(sed -n 's/^reviewed_code_sha256:[[:space:]]*//p' "${f}" | head -1 | tr -d '"')"
+  decl="$(_onion_res_field "${f}" reviewed_diff_sha256)"
+  rcode="$(_onion_res_field "${f}" reviewed_code_sha256)"
   if ! code="$(onion_codehash "${rel}")" || [ -z "${code}" ]; then
     echo "⚠️  ${rel}: hash de código indisponível — NÃO recarimbo (a REGRA 56 decide)"; return 1
   fi
   if [ "${decl}" = pendente ]; then
+    local why
+    if ! why="$(onion_r56_pending_check "${f}" "${rel}")"; then echo "⚠️  NÃO recarimbo: ${why}"; return 1; fi
     LC_ALL=C sed -i "s|^reviewed_diff_sha256: .*|reviewed_diff_sha256: ${sha}|" "${f}"
     if LC_ALL=C grep -q '^reviewed_code_sha256:' "${f}"; then
       LC_ALL=C sed -i "s|^reviewed_code_sha256: .*|reviewed_code_sha256: ${code}|" "${f}"
     else LC_ALL=C sed -i "/^reviewed_diff_sha256:/a reviewed_code_sha256: ${code}" "${f}"; fi
     return 0
   fi
-  # resíduo selado com a forma ANTIGA do hash (antes de 2026-11-30): vale se a forma antiga do código de agora bate,
-  # e o recarimbo já grava a forma nova — a troca do algoritmo não pode virar «o código mudou» em PR aberto
-  if [ -n "${rcode}" ] && [ "${rcode}" != "${code}" ] && [ "${rcode}" = "$(onion_codehash_legacy "${rel}" 2>/dev/null)" ]; then
-    LC_ALL=C sed -i "s|^reviewed_diff_sha256: .*|reviewed_diff_sha256: ${sha}|; s|^reviewed_code_sha256: .*|reviewed_code_sha256: ${code}|" "${f}"
+  # resíduo selado com a forma ANTIGA do hash (antes de 2026-11-30): converte com prova (a ferramenta do SAC-651)
+  if [ -n "${rcode}" ] && [ "${rcode}" != "${code}" ] && onion_r56_reseal_legacy "${f}" "${rel}" >/dev/null; then
+    LC_ALL=C sed -i "s|^reviewed_diff_sha256: .*|reviewed_diff_sha256: ${sha}|" "${f}"
     return 0
   fi
   if [ -n "${rcode}" ] && [ "${rcode}" = "${code}" ]; then
     LC_ALL=C sed -i "s|^reviewed_diff_sha256: .*|reviewed_diff_sha256: ${sha}|" "${f}"
     return 0
   fi
-  echo "⚠️  ${rel}: o CÓDIGO mudou depois da revisão (ou o resíduo não tem reviewed_code_sha256) — NÃO recarimbo; re-revise e ponha 'reviewed_diff_sha256: pendente'"
+  echo "⚠️  ${rel}: o CÓDIGO mudou depois da revisão (ou o resíduo não tem reviewed_code_sha256) — NÃO recarimbo; re-revise e ponha 'reviewed_diff_sha256: pendente' com o reviewed_head que o refutador leu"
   return 1
 }
 
