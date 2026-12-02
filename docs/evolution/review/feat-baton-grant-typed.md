@@ -2,7 +2,8 @@
 branch: feat/baton-grant-typed
 pr: pendente
 date: 2026-12-02
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 5c57fdc25939f90780bae28d6273f1bde952360b2fb734b2209eb4ef6733cbfd
+reviewed_code_sha256: ae8f40bcd686aca8f8744fc94de0d6e354a791f7dd1bd753920673a0759bb3a3
 reviewed_head: 60dc7ed0f
 findings_total: 22
 findings_real: 20
