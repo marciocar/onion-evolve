@@ -2,8 +2,8 @@
 branch: feat/pr-queue-head
 pr: pendente
 date: 2026-12-02
-reviewed_diff_sha256: bab9476201a78c489b8a3b6989ab658a78003c6bc2665337135d1cdcf8e638e3
-reviewed_code_sha256: 7b207748c1b0099cf0ea850e304f25219a93c2f8c85bf39b45248a759be54556
+reviewed_diff_sha256: c9acd4a8d42dec4f2a6868797c443260c7308b88329acd077c67ffce2f875909
+reviewed_code_sha256: 24a7b0e7ef3450fb81d2ccb4f12fdc19eeb6a89cbc11ef4c0e326752c3354022
 findings_total: 18
 findings_real: 14
 findings_blocking: 0
@@ -99,3 +99,23 @@ verificado, porque o motivo é fixo.
 Na árvore, antes das curas, a passada tinha 2 HARD. O primeiro era a REGRA 100: a KB citava `ops/`, e a linha foi
 marcada `(core-only)`. O segundo era a REGRA 80, a projeção `testing-inventory.md`, que o pr-finalize regenera. O
 gate final é o lint do commit no pr-finalize, que tem de dar 0 HARD.
+
+## Cura do CI vermelho (2026-12-02, passada do refutador sobre o delta)
+
+- **Falha:** `selftest (4)`, caso `selector-per-file: (a) resíduo`, com n=43 e teto 42. O seletor por arquivo, para
+  `docs/evolution/review/<x>.md`, escolhe as 42 famílias que leem o resíduo, mais o núcleo (`gitattributes_eol`).
+  A 43ª é a `pr_queue_head` deste PR.
+- **Causa medida:** a `pr_queue_head` é leitora legítima. Ela roda o `ops/pr-queue.sh`, que vê o resíduo na l.272,
+  e também o `ops/pr-finalize.sh` (`RES=`, l.106) e o `ops/pr-merge-verified.sh`, que lê o resíduo no head. Ela
+  não casa por prefixo: a entrada `docs/evolution/review/` dela é `weak` e vem dos scripts que roda.
+- **Cura:** o teto do caso (a) foi de 42 para 43, com a medição no comentário, como nas subidas 30→40→42. As
+  guardas que importam continuam: sem `vendor_scrub`, `plugin_bundle` nem `durable_commit`, e com
+  `review_artifact`, `review_ledger` e o núcleo.
+- **Refutador isolado (sonnet, sem o contexto do autor) sobre o delta:** APPROVED, 0 bloqueador. Ele mediu por
+  `--dry-run` e `--map` e leu os scripts. Achado baixo, sem cura: o teto vira contador de lista branca; os
+  vetos por nome seguem barrando o desvio de verdade.
+- **Bancada, em primeiro plano:** `selector_per_file` 12/0. O lint e o pré-voo são os do `pr-finalize` (ver o commit).
+- **Commit da cura sem o pre-commit (declarado):** saiu pelo `ops/pr-finalize.sh --push` com
+  `ONION_FINALIZE_CHECKPOINT=1`. O hook rodaria o mesmo lint (14 min 45 s medidos nesta máquina) e passaria do teto
+  do runner. O gate foi o do motor: contrato KG-SSOT, lint do COMMIT com 0 HARD e pré-voo das famílias alteradas,
+  antes do push. O carimbo do `reviewed_diff_sha256` é dele. O gate final é o CI.
