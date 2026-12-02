@@ -50351,7 +50351,7 @@ run_hook_regen_table_selftests() {
   local _rw; _rw="$(mktemp -d)"
   (
     set -uo pipefail
-    cd "${_rw}" && git init -q -b main && git config user.email t@t && git config user.name t
+    cd "${_rw}" || { echo "FALHA sandbox: cd"; exit 0; }; git init -q -b main && git config user.email t@t && git config user.name t
     echo base > a.txt && git add a.txt && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
     # SAC-650: o «pendente» diz o head que a revisão viu — o código vai num commit, e o resíduo o nomeia
     git checkout -qb pr && echo v1 > a.txt && git add a.txt && git commit -qm pr && mkdir -p docs/evolution/review
@@ -50383,7 +50383,8 @@ run_hook_regen_table_selftests() {
     local _lib="$1" _w; _w="$(mktemp -d)"
     (
       set -uo pipefail
-      mkdir -p "${_w}/r" && cd "${_w}/r" && git init -q -b main && git config user.email t@t && git config user.name t
+      mkdir -p "${_w}/r" && cd "${_w}/r" || { echo "FALHA sandbox: cd"; exit 0; }   # cd conferido: nada de git fora do sandbox
+      git init -q -b main && git config user.email t@t && git config user.name t
       seq 1 12 > a.txt && echo b0 > b.txt && git add -A && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
       git checkout -qb pr && sed -i '6s/.*/seis-do-pr/' a.txt && git commit -qam pr && H="$(git rev-parse HEAD)"
       mkdir -p docs/evolution/review; R=docs/evolution/review/pr.md
@@ -50421,12 +50422,17 @@ run_hook_regen_table_selftests() {
       git checkout -q HEAD -- docs/knowledge-base/index.md && sed -i 's/\*\*3\*\*/**4**/' docs/knowledge-base/index.md && git add docs/knowledge-base/index.md
       onion_r56_restamp "$R" "$R" "$(printf '%064d' 6)" > ../out6 || { echo "FALHA ph5 só a contagem foi recusada: $(cat ../out6)"; exit 0; }
       # (ph6) a MESMA linha movida de lugar no arquivo que a main não tocou (o hash +/− não vê) ⇒ recusa, nomeando o arquivo
-      git checkout -q HEAD -- docs/knowledge-base/index.md
-      printf '%s\n' guarda acao fim > g.txt && git add g.txt && git commit -qm g && H6="$(git rev-parse HEAD)"
+      #       Arquivo que JÁ EXISTIA na base (o vetor que o hash +/− não vê: a mesma linha + em outra posição), com nome
+      #       não-ASCII (o cabeçalho do diff o cita entre aspas)
+      git reset -q --hard HEAD   # no sandbox (o cd acima é conferido): limpa o resíduo e o índice da KB do (ph5)
+      git checkout -q main && seq 1 12 > 'ação.txt' && git add 'ação.txt' && git commit -qm g0 && git update-ref refs/remotes/origin/main HEAD \
+        && git checkout -q pr && git rebase -q main >/dev/null 2>&1 || { echo "FALHA ph6 base"; exit 0; }
+      sed -i '3a guarda' 'ação.txt' && git add 'ação.txt' && git commit -qm g && H6="$(git rev-parse HEAD)"
       printf -- '---\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nverdict: APPROVED\n---\n' "$H6" > "$R"; git add "$R"
-      printf '%s\n' acao guarda fim > g.txt && git add g.txt
+      git checkout -q main -- 'ação.txt' && sed -i '9a guarda' 'ação.txt' && git add 'ação.txt'
+      [ "$(onion_codehash "$R")" = "$(onion_codehash_at "$R" "$H6")" ] || { echo "FALHA ph6-controle: o hash +/− VIU a linha movida — o caso não reproduz o vetor"; exit 0; }
       if onion_r56_restamp "$R" "$R" "$(printf '%064d' 8)" > ../out8; then echo "FALHA ph6 a linha movida depois da revisão carimbou"; exit 0; fi
-      grep -q 'mudou depois da revisão: g.txt' ../out8 || { echo "FALHA ph6 $(cat ../out8)"; exit 0; }
+      grep -q 'mudou depois da revisão: ação.txt' ../out8 || { echo "FALHA ph6 $(cat ../out8)"; exit 0; }
       echo OK
     ) > "${_w}/out" 2>&1
     tail -1 "${_w}/out"; rm -rf "${_w}"
@@ -50441,13 +50447,13 @@ run_hook_regen_table_selftests() {
   local _phk="${_phd}/regen-lib-ph-kbi-mut.sh" _phkrc=1
   python3 -I - "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phk}" <<'PYK'
 import sys; s = open(sys.argv[1], encoding="utf-8").read()
-a = '[ "${seen}" = "${code}" ] && [ "${kseen}" = "${know}" ] && return 0'
-open(sys.argv[2], "w", encoding="utf-8").write(s.replace(a, '[ "${seen}" = "${code}" ] && return 0', 1))
+a = '[ "${seen}" = "${code}" ] && [ "${kseen}" = "${know}" ] && [ "${#moved[@]}" = 0 ] && return 0'
+open(sys.argv[2], "w", encoding="utf-8").write(s.replace(a, '[ "${seen}" = "${code}" ] && [ "${#moved[@]}" = 0 ] && return 0', 1))
 PYK
   [ "$(_ph_run "${_phk}")" = OK ] && _phkrc=0
   _prove_mutation "hook-regen: (ph5) MUT: o pendente sem a comparação das entradas do índice da KB" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phk}" "${_phi}" "${_phkrc}"
   local _phv="${_phd}/regen-lib-ph-moved-mut.sh" _phvrc=1
-  sed 's/^    moved="${moved:+${moved} }${f}"$/    :/' "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" > "${_phv}"
+  sed 's/^    moved+=("${mf}")$/    :/' "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" > "${_phv}"
   [ "$(_ph_run "${_phv}")" = OK ] && _phvrc=0
   _prove_mutation "hook-regen: (ph6) MUT: o pendente sem a conferência do arquivo inteiro onde a main não mexeu" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phv}" "${_phi}" "${_phvrc}"
   # (rl) O RECARIMBO DA FÓRMULA COM PROVA (SAC-651): o selo gravado na forma ANTIGA, na base em que foi gravado ⇒
@@ -50458,7 +50464,8 @@ PYK
     local _lib="$1" _w; _w="$(mktemp -d)"
     (
       set -uo pipefail
-      mkdir -p "${_w}/r" && cd "${_w}/r" && git init -q -b main && git config user.email t@t && git config user.name t
+      mkdir -p "${_w}/r" && cd "${_w}/r" || { echo "FALHA sandbox: cd"; exit 0; }   # cd conferido: nada de git fora do sandbox
+      git init -q -b main && git config user.email t@t && git config user.name t
       seq 1 12 > a.txt && git add a.txt && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
       git checkout -qb pr && sed -i '6s/.*/seis-do-pr/' a.txt && git commit -qam pr && mkdir -p docs/evolution/review
       R=docs/evolution/review/pr.md
@@ -50499,7 +50506,7 @@ PYK
     set -uo pipefail
     trap 'echo "MORREU na linha ${LINENO} (rc $?): ${BASH_COMMAND}"' ERR
     # o repo mora num SUBdiretório: o `out` ao lado dele não pode ser rastreado (o `git add -A` o pegava, e o rebase o reescrevia por baixo do fd aberto — a saída sumia)
-    mkdir -p "${_rw}/r" && cd "${_rw}/r" && git init -q -b main && git config user.email t@t && git config user.name t
+    mkdir -p "${_rw}/r" && cd "${_rw}/r" || { echo "FALHA sandbox: cd"; exit 0; }; git init -q -b main && git config user.email t@t && git config user.name t
     seq 1 12 > a.txt && git add a.txt && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
     git checkout -qb pr && sed -i '6s/.*/seis-do-pr/' a.txt && mkdir -p docs/evolution/review
     printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > docs/evolution/review/pr.md

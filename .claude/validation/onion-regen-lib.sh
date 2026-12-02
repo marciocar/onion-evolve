@@ -228,26 +228,37 @@ onion_r56_pending_check() {
   # O ARQUIVO INTEIRO, onde a main não mexeu (achado da 2ª passada isolada): o hash +/− não vê a MESMA linha movida de
   # lugar no mesmo arquivo (o @@ fica fora, para o selo sobreviver ao rebase). Arquivo do PR que a main não tocou desde a
   # base do head tem de ter, no índice, o MESMO blob do head; só o que a main também tocou fica com o hash +/− (teto).
-  local moved="" f hb ib
-  while IFS= read -r f; do
-    [ -n "${f}" ] || continue
-    hb="$(git rev-parse -q --verify "${head}:${f}" 2>/dev/null || echo ausente)"
-    ib="$(git rev-parse -q --verify ":${f}" 2>/dev/null || echo ausente)"
+  # Os nomes vêm de --name-only -z (achado da 3ª passada): o cabeçalho `diff --git` cita caminho não-ASCII entre aspas e,
+  # na renomeação, o regex pegava o nome VELHO — os dois escapavam da conferência.
+  local -a moved=(); local mf hb ib
+  while IFS= read -r -d '' mf; do
+    [ -n "${mf}" ] || continue
+    hb="$(git rev-parse -q --verify "${head}:${mf}" 2>/dev/null || echo ausente)"
+    ib="$(git rev-parse -q --verify ":${mf}" 2>/dev/null || echo ausente)"
     [ "${hb}" = "${ib}" ] && continue
-    git diff --quiet "${bh}" "${bn}" -- "${f}" 2>/dev/null || continue   # a main tocou: decide o hash +/−
-    moved="${moved:+${moved} }${f}"
-  done < <( { _onion_code_diff "${rel}" "${bh}" 0 "${head}"; _onion_code_diff "${rel}" "${bn}"; } 2>/dev/null \
-            | sed -n 's|^diff --git a/\(.*\) b/.*$|\1|p' | LC_ALL=C sort -u )
-  [ "${seen}" = "${code}" ] && [ "${kseen}" = "${know}" ] && [ -z "${moved}" ] && return 0
+    git diff --quiet "${bh}" "${bn}" -- "${mf}" 2>/dev/null || continue   # a main tocou: decide o hash +/−
+    moved+=("${mf}")
+  done < <( { _onion_code_names "${rel}" "${bh}" "${head}"; _onion_code_names "${rel}" "${bn}"; } | LC_ALL=C sort -zu )
+  [ "${seen}" = "${code}" ] && [ "${kseen}" = "${know}" ] && [ "${#moved[@]}" = 0 ] && return 0
   # NOMEIA o que mudou: os arquivos cujo bloco +/− difere entre o head revisado e o índice
   t="$(mktemp -d)"
   _onion_code_diff "${rel}" "${bh}" 0 "${head}" | _onion_code_lines > "${t}/seen"
   _onion_code_diff "${rel}" "${bn}" | _onion_code_lines > "${t}/now"
-  changed="$( { _onion_code_changed "${t}/seen" "${t}/now"; printf '%s\n' ${moved}; } | LC_ALL=C sort -u | paste -sd' ' -)"
+  changed="$( { _onion_code_changed "${t}/seen" "${t}/now"; [ "${#moved[@]}" = 0 ] || printf '%s\n' "${moved[@]}"; } | LC_ALL=C sort -u | paste -sd' ' -)"
   [ "${kseen}" = "${know}" ] || changed="${changed:+${changed} }${ONION_KB_INDEX} (entradas)"
   echo "${rel}: o código de agora não é o que o refutador viu em ${head:0:12} (hash ${seen:0:12} → ${code:0:12}); mudou depois da revisão: ${changed:-o contexto de função de um hunk (o @@ fn), sem arquivo de bloco +/− diferente} — re-revise e ponha o head novo em reviewed_head"
   rm -rf "${t}"
   return 1
+}
+# _onion_code_names <resíduo> <base> [commit] → os caminhos (NUL) do diff de código, com os mesmos excluídos do hash e o
+# nome NOVO na renomeação
+_onion_code_names() {
+  local res="$1" base="$2" to="${3:-}" ex g
+  ex=(":(exclude)${res}" ":(exclude)${ONION_KB_INDEX}")
+  for g in ${ONION_GENERATED}; do ex+=(":(exclude)${g}"); done
+  for g in ${ONION_GENERATED_DIRS}; do ex+=(":(exclude)${g%/}"); done
+  local tgt=(--cached "${base}"); [ -n "${to}" ] && tgt=("${base}" "${to}")
+  git diff --no-ext-diff --name-only -z "${tgt[@]}" -- . "${ex[@]}" 2>/dev/null
 }
 # _onion_kbi_lines <base> [commit] → as linhas +/− que o PR escreveu no índice da KB, com os NÚMEROS normalizados (as
 # contagens o pr-finalize regrava; as entradas são da mão e contam como código revisado). Só as FORMAS que o
