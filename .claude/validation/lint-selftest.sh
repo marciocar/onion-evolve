@@ -16782,6 +16782,7 @@ PYM
       && case "$3" in kg) echo piorou > kgverdict ;; lint) echo 1 > verdict ;; esac && git add -A \
       && mkdir -p ops/testing \
       && printf '#!/bin/bash\n[ "$1" = --families-only ] && { echo fam_x; exit 0; }\necho PREFLIGHT >> "${FF_SEQ}"\n' > ops/testing/preflight-run.sh ) >/dev/null 2>&1
+    _rh "${_s}/w"   # o «pendente» exige o reviewed_head (SAC-650): sem ele o motor para no «1 commit», antes da ordem medida
     : > "${_s}/seq"
     (cd "${_s}/w" && FF_SEQ="${_s}/seq" ONION_FINALIZE_CHECKPOINT=1 bash "$1" -m t1 > "${_s}/out" 2>&1) || _r=$?
     printf '%s\t%s\t%s\n' "${_r}" "$(paste -sd, "${_s}/seq")" "$(grep -o 'parou na etapa «.*»' "${_s}/out" | head -1)"
