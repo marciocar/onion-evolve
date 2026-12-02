@@ -1545,7 +1545,13 @@ if [ "${SELFTEST_JOBS}" -gt 1 ] && [ "${SELFTEST_CHILD}" = "0" ] && [ "${SELFTES
     if [ -n "${SELFTEST_FAMILIES}" ]; then case ",${SELFTEST_FAMILIES}," in *",${f},"*) ;; *) continue ;; esac; fi
     _fams+=("${f}")
   done < <(bash "${BASH_SOURCE[0]}" --list)
-  _n="${#_fams[@]}"; _j="${SELFTEST_JOBS}"; [ "${_j}" -gt "${_n}" ] && _j="${_n}"
+  _n="${#_fams[@]}"; _j="${SELFTEST_JOBS}"
+  # A `fixtures` NÃO é uma família a mais: todo worker roda a SUA fatia dela (ONION_SELFTEST_SHARD i/_j), então
+  # ela sozinha já ocupa os _j workers e o corte em _n não vale quando ela está na lista. MEDIDO em 2026-12-02
+  # (PR #1819, run 46866508543): o plano deu às faixas 7 e 8 SÓ a `fixtures` (0/2 e 1/2), o corte fez _j=_n=1,
+  # e a faixa rodou serial ~70 linhas do manifest a ~29 s cada — estourou o passo de 23 min 4 vezes sem ✗,
+  # enquanto o plano projetava a fatia dividida pelos W workers (fx_w = fx_total/(k·W) no selftest-shard-plan.sh).
+  case ",$(printf '%s,' "${_fams[@]}")" in *",fixtures,"*) ;; *) [ "${_j}" -gt "${_n}" ] && _j="${_n}" ;; esac
   if [ "${_n}" -gt 0 ] && [ "${_j}" -gt 1 ]; then
     _tdir="$(mktemp -d)"; _pids=(); _t0="${SECONDS}"; _startup_shared=0
     mkdir -p "${_tdir}/q/claimed" "${_tdir}/q/done"
@@ -39920,9 +39926,30 @@ PYMUT
   { grep -E '^kind' "${REPO_ROOT}/.claude/validation/fixtures/manifest.tsv"; grep -E '^lint' "${REPO_ROOT}/.claude/validation/fixtures/manifest.tsv" | sed -n '1,4p'; } > "${mf}"   # sed drena: `| head` dava EPIPE ao grep (exit 2) e matou o worker 0 no CI (2 cores)
   out="$(bash "${copy}" --families fixtures --jobs 2 2>&1)" && rc=0 || rc=$?
   n="$(printf '%s\n' "${out}" | grep -c '^  ✓' || true)"
-  if [ "${rc}" -eq 0 ] && [ "${n}" -eq 4 ] && grep -q 'Passaram : 4' <<< "${out}"; then
-    record_pass "selftest-lanes: (m) fixtures fatiada em 2 workers ⇒ 4 casos, cada linha do manifest uma vez"
-  else record_fail "selftest-lanes: (m) shard" "rc=${rc} ✓=${n}; $(printf '%s\n' "${out}" | grep -E 'Passaram|ABORTOU' | tr '\n' '|' | cut -c1-120)"; fi
+  # O cabeçalho da faixa paralela é a prova de que houve 2 workers: sem ele o (m) passava SERIAL (o corte _j≤_n
+  # fazia 1 família = 1 worker) e afirmava uma fatia que não acontecia — a classe do estouro do PR #1819.
+  if [ "${rc}" -eq 0 ] && [ "${n}" -eq 4 ] && grep -q 'Passaram : 4' <<< "${out}" \
+     && grep -q 'faixa paralela: 1 famílias em 2 workers' <<< "${out}"; then
+    record_pass "selftest-lanes: (m) fixtures SOZINHA fatiada em 2 workers de verdade ⇒ 4 casos, cada linha do manifest uma vez"
+  else record_fail "selftest-lanes: (m) shard" "rc=${rc} ✓=${n}; $(printf '%s\n' "${out}" | grep -E 'Passaram|ABORTOU|faixa paralela' | tr '\n' '|' | cut -c1-160)"; fi
+  # (m-MUT) com o corte antigo (_j≤_n sem exceção para a `fixtures`) a mesma chamada roda serial: o cabeçalho some
+  local _mm="${d}/.claude/validation/lint-selftest-mut-jclamp.sh"
+  python3 - "${copy}" "${_mm}" <<'PYMUT'
+import sys
+src = open(sys.argv[1], encoding="utf-8").read()
+anchor = 'case ",$(printf \'%s,\' "${_fams[@]}")" in *",fixtures,"*) ;; *) [ "${_j}" -gt "${_n}" ] && _j="${_n}" ;; esac'
+if src.count(anchor) == 1:
+    open(sys.argv[2], "w", encoding="utf-8").write(src.replace(anchor, '[ "${_j}" -gt "${_n}" ] && _j="${_n}"'))
+PYMUT
+  if [ ! -f "${_mm}" ]; then
+    record_fail "selftest-lanes: (m-MUT) mutante" "a âncora da exceção da fixtures não está UMA vez no SUT — a cura sumiu ou mudou de forma"
+  else
+    out="$(bash "${_mm}" --families fixtures --jobs 2 2>&1)" && rc=0 || rc=$?
+    rm -f "${_mm}"
+    if [ "${rc}" -eq 0 ] && grep -q 'Passaram : 4' <<< "${out}" && ! grep -q 'faixa paralela' <<< "${out}"; then
+      record_pass "selftest-lanes: (m-MUT) com o corte _j≤_n sem exceção a fixtures sozinha roda SERIAL (o cabeçalho de 2 workers some) — (m) é load-bearing"
+    else record_fail "selftest-lanes: (m-MUT)" "o mutante do corte não ficou serial: rc=${rc}; $(printf '%s\n' "${out}" | grep -E 'Passaram|faixa paralela' | tr '\n' '|' | cut -c1-160)"; fi
+  fi
   out="$(ONION_SELFTEST_SHARD=1/2 bash "${copy}" --families fixtures --child 2>&1 || true)"
   if grep -qx '#ONION_SELFTEST_COUNTS 2 0 0' <<< "${out}"; then
     record_pass "selftest-lanes: (n) ONION_SELFTEST_SHARD=1/2 ⇒ metade do manifest (2 de 4)"
