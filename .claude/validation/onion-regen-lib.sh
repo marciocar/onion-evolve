@@ -236,7 +236,8 @@ onion_r56_pending_check() {
     hb="$(git rev-parse -q --verify "${head}:${mf}" 2>/dev/null || echo ausente)"
     ib="$(git rev-parse -q --verify ":${mf}" 2>/dev/null || echo ausente)"
     [ "${hb}" = "${ib}" ] && continue
-    git diff --quiet "${bh}" "${bn}" -- "${mf}" 2>/dev/null || continue   # a main tocou: decide o hash +/−
+    # :(literal): o nome com [ ] * ? não pode casar o irmão que a main tocou (achado da 4ª passada)
+    git diff --quiet "${bh}" "${bn}" -- ":(literal)${mf}" 2>/dev/null || continue   # a main tocou: decide o hash +/−
     moved+=("${mf}")
   done < <( { _onion_code_names "${rel}" "${bh}" "${head}"; _onion_code_names "${rel}" "${bn}"; } | LC_ALL=C sort -zu )
   [ "${seen}" = "${code}" ] && [ "${kseen}" = "${know}" ] && [ "${#moved[@]}" = 0 ] && return 0
