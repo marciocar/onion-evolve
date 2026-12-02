@@ -3,7 +3,7 @@ branch: feat/baton-grant-typed
 pr: pendente
 date: 2026-12-02
 reviewed_diff_sha256: pendente
-reviewed_head: pendente
+reviewed_head: 60dc7ed0f
 findings_total: 22
 findings_real: 20
 findings_blocking: 11
