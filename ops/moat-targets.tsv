@@ -245,6 +245,7 @@ fecho	script	ops/pr-finalize.sh	-
 fecho	script	ops/pr-ready.sh	-
 fecho	script	.claude/validation/kb-index-check.sh	-
 fecho	script	ops/merge-serial.sh	-
+fecho	script	ops/residue-reseal.sh	-
 fecho	script	ops/testing/preflight-families.sh	-
 fecho	script	ops/testing/preflight-run.sh	-
 fecho	script	ops/testing/preflight-shadow.sh	-
