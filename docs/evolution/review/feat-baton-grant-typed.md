@@ -5,16 +5,16 @@ date: 2026-12-02
 reviewed_diff_sha256: e8d455219602f2d31ed2872ff512b9de93dad484cf3081fb33151b1674e160c4
 reviewed_code_sha256: 26bfb57b8b5ca25dc2c20348588bc0477e06ff8f638e908de6669193fadbdb85
 reviewed_head: 60dc7ed0f
-findings_total: 22
-findings_real: 20
+findings_total: 27
+findings_real: 23
 findings_blocking: 11
-findings_fixed: 16
-tokens: 214953
-duration_min: 34
+findings_fixed: 18
+tokens: 310562
+duration_min: 36
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: general-purpose opus (refutador isolado, só leitura e git -C, sem o contexto da conversa), quatro passadas, a última sobre o diff combinado com o SAC-670
+reviewer: general-purpose opus (refutador isolado, só leitura e git -C, sem o contexto da conversa), quatro passadas, a última sobre o diff combinado com o SAC-670, e uma quinta, de outro refutador isolado, sobre o delta do CI
 nota: "PR de GUARDA e de CATRACA (toca o juiz do MOAT, o hook, o moat-targets.tsv, o settings.json e o pr-merge-verified.sh): o merge é do maestro. Limite declarado: mesmo uid, camada de conformidade, não fronteira; a fronteira é a F0 de D_DELEGATION_CHAIN_AUTONOMY_1202."
 ---
 
@@ -66,9 +66,21 @@ neste resíduo e no nó do grafo, em vez da lista de permitidos (que arriscaria 
 com o 670: sem conflito (o Stop lê só o texto do assistente; estados irmãos; settings.json sem colisão; `_mpcase` definida
 duas vezes, cada família a descarta).
 
+Quinta passada (outro refutador isolado, sobre o delta 3de25fd2a que cura o CI do #1822): o CI reprovou em dois casos.
+(1) `veto-onfailure: (c)` contava 11 vetos sem onFailure, e com o guarda da batuta são 12; a cura é só contagem, e o
+guarda entra na lista exigida. (2) `plugin-write-guard: (f) J4e-home VIVO`: a expansão de `$HOME` no `_moat_abspath`,
+herdada pelo plugin-write-judge, tornava enfeite a regra dele; a expansão agora vale só no juiz do MOAT (sem `_PW`).
+Medido rodando os dois hooks: nenhum dos dois vetos afrouxou, e `_PW` só existe no plugin-write-judge. Achado novo,
+anterior ao delta (ALTA, declarado como teto): o MOAT ainda deixa passar `$HOME` que chega por `cd "$HOME/…"`, por
+atribuição na própria string (`Y="$HOME/…"; echo x > "$Y"`) e por `cd` sem argumento. É a mesma classe de teto do MOAT
+para variável e diretório que o tokenizador não segue; curar pede mexer no tokenizador comum a todos os vetos, e fica
+como próximo passo nomeado. Veredito do delta: aprovado nos quatro pontos; o PR segue REJECTED_AND_FIXED.
+
 ## Limites declarados
 - Mesmo uid: camada de CONFORMIDADE, não fronteira de segurança. Um python ou um script em arquivo escreve a concessão e
   forja a entrada do transcript. A fronteira é a F0 de `D_DELEGATION_CHAIN_AUTONOMY_1202` (a sessão na conta onion-agent).
+- `$HOME` que chega ao caminho por `cd "$HOME/…"`, por atribuição na própria string ou por `cd` sem argumento: o
+  veto do MOAT não segue (teto da classe; o caminho literal, o `~` e o `$HOME` no início da palavra fecham).
 - Injeção por OUTRA sessão no painel desta (tmux de par) é teto: o veto vê só o próprio painel.
 - A família TMUX inteira é teto (passada final): new-window/split-window/display-popup com comando, set-hook, set de
   status com #(…), bind-key e o modo de controle -C também digitam no próprio painel. O veto pega as formas óbvias
