@@ -46,6 +46,8 @@ UTILS=(".claude/utils/task-manager" ".claude/utils/scope")   # utils/scope: o re
 VALIDATION=(
   ".claude/validation/kg-radar.sh"
   ".claude/validation/lib/status-factor.awk"
+  ".claude/validation/cycle-classify.sh"
+  ".claude/validation/engineer-cycle.sh"
 )
 TEMPLATES=()
 DOCS=(
