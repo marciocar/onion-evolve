@@ -2,18 +2,19 @@
 branch: docs/radar-e3-r29
 pr: pendente
 date: 2026-12-02
-reviewed_diff_sha256: 24452190f0630fc373c3ea44ad251c70031cecd17271efe7d5d94654a3f32673
+reviewed_diff_sha256: pendente
+reviewed_head: b61e03f2ac881e0ad787ee6b9ea52143b42e180e
 reviewed_code_sha256: 9dc1cfa80654930065f2bbb0362001ea416cbaf93a202b8694676bc9ab1cdb83
-findings_total: 6
+findings_total: 12
 findings_real: 2
 findings_blocking: 0
-tokens: 111426
-duration_min: 2
+tokens: 176710
+duration_min: 3
 findings_fixed: 2
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "subagente general-purpose sonnet isolado (não-fork, sem nome), mandato REFUTAR o diff stageado"
+reviewer: "subagente general-purpose sonnet isolado (não-fork, sem nome), mandato REFUTAR o diff stageado; 2ª passada: Explore sonnet isolado, só leitura e git -C, sobre a cura do corte de workers"
 nota: "tokens e duração são do refutador do resíduo. O juiz da rodada (opus, effort high, 238.226 tokens, 30 min) é outra passada, registrada em data/judge-verdicts.json da rodada (8 SUSTENTA, 2 EXAGERA, 0 REPROVA, 5 omissões aplicadas). O diff é o grafo, os dados e a SYNTHESIS da rodada, o selo do eixo E3 e a correção do .claudeignore no CLAUDE.md, no agente claude-code-specialist e no checklist da KB de janela de contexto. Depois da passada, a única mudança foi mecânica e pedida pela REGRA 121 (Grafo novo ou tocado não cita repositório não conferível por terceiro): os hex do pin da action passaram a anthropics/claude-code-action@<hex> no grafo e no judge-verdicts.json."
 ---
 
@@ -34,9 +35,17 @@ O refutador conferiu as contagens (14 nós, placar 8/2/0, SAC-663, SAC-664 e SAC
 - **Cosmético, não curado.** A linha do CLAUDE.md ficou telegráfica. A forma mais clara passa do teto de bytes da REGRA 109 (Catraca de tamanho do CLAUDE.md), e subir o teto mexe em guarda.
 - **Falso-positivo.** O único casamento do grep de vazamento é a própria expressão de checagem em `judge-verdicts.json`.
 
+## 2ª passada: a faixa da `fixtures` sozinha rodava serial
+
+O CI deste PR estourou o passo de 23 min na `selftest (7, fixtures, 0/2)` quatro vezes (a última no run 46866508543), sem nenhum ✗. Medido no log: a faixa só tinha a família `fixtures`, e o pai paralelo do `lint-selftest.sh` cortava os workers ao número de famílias (`_j ≤ _n`), então `_j = 1` e a fatia de ~70 linhas do manifest (139 no total, metade por faixa) rodou serial, a ~29 s por linha. Na main (run 46906065332) as mesmas faixas 7 e 8 levam a `fixtures` junto de outras famílias, `_n > 1`, os 4 workers dividem a fatia, e a `fixtures` fecha em 577 s. O plano (`selftest-shard-plan.sh`, `fx_w = fx_total/(k·W)`) já projetava a fatia dividida pelos W workers; o runtime é que discordava. O diff da r29 (CLAUDE.md, agente que viaja em plugin, KB) só muda QUAIS famílias o seletor pega, e com 182 famílias o plano deixou as faixas sem pesada só com a `fixtures`.
+
+Cura: o corte não vale quando a `fixtures` está na lista, porque cada worker roda a sua fatia dela. O teto não subiu. O caso (m) da `selftest_lanes_hermetic` afirmava «fatiada em 2 workers» e passava serial; agora exige o cabeçalho «faixa paralela: 1 famílias em 2 workers».
+
+O refutador levantou 6 achados: 0 reais, 0 bloqueantes (2 falsos-positivos, 4 observações). As observações: um worker sem família só roda a sua fatia e soma o trailer normalmente; a âncora do mutante é única; o plano passa a concordar com o runtime; faixas com `fixtures` e poucas famílias abrem mais workers, que é o que o plano modela.
+
 ## Mutantes
 
-Não se aplica: nenhuma guarda nem código de produção mudou.
+- (m-MUT): devolver o corte antigo (`_j ≤ _n` sem exceção) faz a mesma chamada rodar serial, e o cabeçalho de 2 workers some. Medido: a família `selftest_lanes_hermetic` deu 18 ✓, 0 ✗, rc 0, com o mutante acusando.
 
 ## Limites declarados
 
