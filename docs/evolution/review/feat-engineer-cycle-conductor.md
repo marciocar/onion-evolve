@@ -2,7 +2,8 @@
 branch: feat/engineer-cycle-conductor
 pr: 1823
 date: 2026-12-02
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 0ed919d326e8a62378ef7193d5d66ab64d72a67a1767eb98320187fe004b2b76
+reviewed_code_sha256: 77a89c8e7c20087c7027945ee740a624cbd314d3ddd775223be82802bc425a6d
 reviewed_head: 82b95bfba
 findings_total: 36
 findings_real: 33
