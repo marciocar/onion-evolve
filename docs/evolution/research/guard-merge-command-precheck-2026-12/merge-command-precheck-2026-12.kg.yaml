@@ -47,6 +47,11 @@ nodes:
     trace: ".claude/hooks/stop-merge-command-precheck.sh"
     label: "hook de Stop que lê o texto do assistente no turno e o tool_result do pr-ready no mesmo turno; registrado em hooks.Stop do settings.json"
     narrative: "Stop porque a falha é a RESPOSTA ao maestro, não uma ferramenta: PreToolUse não vê texto. O veredito vem do resultado do Bash que rodou o pr-ready (dado de máquina), casado com o N do comando. O head atual se confere pelo gh com teto de 8 s; gh falho é ambiguidade e cala. Uma menção narrativa a PR já mergeado se cura rodando o pr-ready, que diz MERGED."
+    provenance:
+      source: ".claude/hooks/stop-merge-command-precheck.sh e .claude/validation/guard-census.sh"
+      locator: "cabeçalho do hook; censo de guardas de 2026-12-02"
+      method: "measurement: guard-census.sh e a bancada merge_precheck_stop_guard"
+      locality: "repo"
   - id: C_TETO_FORMAS_NAO_VISTAS
     node_type: claim
     layer: audit
