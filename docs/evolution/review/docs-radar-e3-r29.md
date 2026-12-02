@@ -2,9 +2,9 @@
 branch: docs/radar-e3-r29
 pr: pendente
 date: 2026-12-02
-reviewed_diff_sha256: pendente
-reviewed_head: b61e03f2ac881e0ad787ee6b9ea52143b42e180e
-reviewed_code_sha256: 9dc1cfa80654930065f2bbb0362001ea416cbaf93a202b8694676bc9ab1cdb83
+reviewed_diff_sha256: 3740b1c35a266ab1b903c30b656c53012abb99bcf5cd76620da114b8ca127fc4
+reviewed_head: 7f0320dfc5b5757e3c754006a28f128a0cfbf73c
+reviewed_code_sha256: 2b057220fda1567f22fd2580dd52b7f3b4fa00bc15680f501959614a4c74ff6c
 findings_total: 12
 findings_real: 2
 findings_blocking: 0
@@ -42,6 +42,8 @@ O CI deste PR estourou o passo de 23 min na `selftest (7, fixtures, 0/2)` quatro
 Cura: o corte não vale quando a `fixtures` está na lista, porque cada worker roda a sua fatia dela. O teto não subiu. O caso (m) da `selftest_lanes_hermetic` afirmava «fatiada em 2 workers» e passava serial; agora exige o cabeçalho «faixa paralela: 1 famílias em 2 workers».
 
 O refutador levantou 6 achados: 0 reais, 0 bloqueantes (2 falsos-positivos, 4 observações). As observações: um worker sem família só roda a sua fatia e soma o trailer normalmente; a âncora do mutante é única; o plano passa a concordar com o runtime; faixas com `fixtures` e poucas famílias abrem mais workers, que é o que o plano modela.
+
+O refutador leu a cura no working tree sobre b61e03f2a; depois do rebase o mesmo diff do `lint-selftest.sh` (conferido byte a byte) está em 7f0320dfc, o `reviewed_head`.
 
 ## Mutantes
 
