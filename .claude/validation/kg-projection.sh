@@ -101,7 +101,7 @@ else:
         dirs[:] = [x for x in dirs if x not in (".git", "node_modules", "vendor")]
         names += [os.path.relpath(os.path.join(d, f), root) for f in files if f.endswith(".md")]
 fm = re.compile(r"\A(?:﻿)?---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
-key = re.compile(r"^projection_of[ \t]*:", re.M)
+key = re.compile(r"^[\"']?projection_of[\"']?[ \t]*:", re.M)  # a chave entre aspas também declara (YAML); o produto a lê
 n, urls = 0, []
 for name in names:
     if name.startswith("vendor/") or "/vendor/" in name or "fixture" in name:
@@ -210,10 +210,32 @@ case "${_krc}" in
   *) echo "kg-projection: kg_trace.py projection rc=${_krc} (entrada quebrada, ou vendor anterior à 4.35.0, sem o subcomando): $(head -1 "${_ke}" 2>/dev/null) — não pude julgar" >&2; exit 2 ;;
 esac
 
-python3 -I -B - "${_kj}" "${_krc}" "${FORMAT}" "${_npages}" "${STRICT}" "${_kp}" <<'PY'
+python3 -I -B - "${_kj}" "${_krc}" "${FORMAT}" "${_npages}" "${STRICT}" "${_kp}" "${ROOT}" <<'PY'
 import json, sys
 path, krc, fmt, ndisk = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
 strict, pairs_file = sys.argv[5] == "1", sys.argv[6]
+root = sys.argv[7] if len(sys.argv) > 7 else "."
+# A PÁGINA QUE SÓ O kg: DECLARA (kg-ssot 4.61, candidato 15 da v5): o produto a confere, mas o contrato dele diz
+# «ali nada reprova». Os avisos dela (SEM-CITACAO, EM-OUTRO-GRAFO, FORA-DO-REPO) saem como INFO contado, fora do rc; só a página
+# com projection_of segue reprovando. Medido em 2026-12-01: 45 páginas do diário entraram como SEM-CITACAO na 4.61.
+_kg_only_cache = {}
+import re as _re
+# a MESMA leitura do produto (kg_trace.py: FRONTMATTER + YAML), nunca grep de texto: a chave entre aspas, o espaço
+# antes dos dois-pontos e o `---` dentro de um bloco não podem rebaixar uma página com projection_of (refutador 02/12)
+_FM = _re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", _re.S)
+def kg_only(page):
+    if page not in _kg_only_cache:
+        verdict = False
+        try:
+            import yaml
+            m = _FM.match(open(f"{root}/{page}", encoding="utf-8").read())
+            meta = yaml.safe_load(m.group(1)) if m else None
+            verdict = isinstance(meta, dict) and "projection_of" not in meta and "kg" in meta
+        except Exception:
+            verdict = False  # na dúvida a página segue sendo julgada (falha fechada)
+        _kg_only_cache[page] = verdict
+    return _kg_only_cache[page]
+info = []
 kp = [ln.rstrip("\n").split("\t") for ln in open(pairs_file, encoding="utf-8")]
 branch = [r[1:3] for r in kp if r[0] == "B" and len(r) >= 3]
 page_of = {}
@@ -249,12 +271,18 @@ for g in d.get("graph_errors") or []:
     rows.append(("HARD", "GRAFO-NAO-LIDO", g["page"], f"o grafo {g['graph']} do projection_of não foi lido: sem leitura "
                  "não há veredito sobre os ids desta página"))
 for p in d.get("uncited") or []:
+    if kg_only(p):
+        info.append(("SEM-CITACAO", p)); continue
     rows.append(("SOFT", "SEM-CITACAO", p, "declara projection_of e não cita nenhum id entre crases: nada foi conferido "
                  "(o id em texto corrido não é lido)"))
 for e in d.get("elsewhere") or []:
+    if kg_only(e["page"]):
+        info.append(("EM-OUTRO-GRAFO", e["page"])); continue
     rows.append(("SOFT", "EM-OUTRO-GRAFO", e["page"], f"`{e['id']}` está em {', '.join(e.get('graphs') or [])}, que o "
                  "projection_of não lista: liste o grafo ou cite o id do grafo certo"))
 for o in d.get("outside") or []:
+    if kg_only(o["page"]):
+        info.append(("FORA-DO-REPO", o["page"])); continue
     rows.append(("SOFT", "FORA-DO-REPO", o["page"], f"`{o['id']}`: o projection_of nomeia por URL um grafo de outro "
                  f"repositório ({', '.join(o.get('declared') or [])}) que não foi lido (--with): contado, não julgado"))
 # o rc 1 do produto se confere contra os achados DELE, antes do NAO-FIXADO que o --strict eleva aqui
@@ -276,6 +304,8 @@ for sev, code, pg, msg in rows:
         print(f"{sev}\t{code}\t{pg}\t{msg}")
     else:
         print(f"  ✗ {sev} [{code}] {pg}: {msg}")
+if fmt == "human" and info:
+    print(f"kg-projection: INFO {len(info)} aviso(s) em página(s) que só o kg: declara (fora do rc; o contrato da 4.61 não as reprova)")
 if fmt == "human":
     print(f"kg-projection: {d.get('pages', 0)} página(s), {d.get('cited', 0)} id(s) citado(s), "
           f"{d.get('resolved', 0)} resolvem; {len(rows)} achado(s)")
