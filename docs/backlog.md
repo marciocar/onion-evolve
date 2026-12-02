@@ -1880,7 +1880,7 @@
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
-| 6.4 | `C_BATON_GRANT_TYPED_MVP_1202` | coordenacao-selos-arquivo-2026-11 | Batuta digitada (MVP do SAC-630, degrau ANTERIOR à F0 da cadeia de delegação): o maestro digita «batuta dourada até 18h» ou  |
+| 6.4 | `C_BATON_GRANT_TYPED_MVP_1202` | coordenacao-selos-arquivo-2026-11 | Batuta digitada pelo maestro (MVP do SAC-630): no prazo e no escopo, a sessão faz sozinha o merge de guarda do core; camada de co |
 
 ## radar-E3-2026-11-18-r25 — 4 item(ns)
 
