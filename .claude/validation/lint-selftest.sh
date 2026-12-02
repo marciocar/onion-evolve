@@ -57134,7 +57134,11 @@ PYMS
   printf '#!/bin/bash\necho "  Violações HARD : 0"\n' > "${s}/.claude/validation/lint-artifacts.sh"
   printf '#!/bin/bash\nexit 0\n' > "${s}/ops/kg-gate-ci.sh"
   printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > "${s}/docs/evolution/review/feat-x.md"
-  git -C "${s}" init -q -b main && git -C "${s}" add -A && git -C "${s}" -c user.email=t@t -c user.name=t commit -qm base >/dev/null 2>&1 \
+  # IDENTIDADE NO REPO, não por -c: o motor agora COMMITA (etapa 1) antes do pré-voo, e o pré-voo de verdade roda esta
+  # bancada com HOME de `user.useConfigOnly = true` — sem user.email local o commit morria e (g) reprovava só ali
+  # (medido no pr-finalize do #1817; fora dele, com HOME comum, o git adivinhava a identidade e o caso passava).
+  git -C "${s}" init -q -b main && git -C "${s}" config user.email t@t && git -C "${s}" config user.name t \
+    && git -C "${s}" add -A && git -C "${s}" commit -qm base >/dev/null 2>&1 \
     && git -C "${s}" switch -q -c feat/x
   # SEM ONION_FINALIZE_CHECKPOINT: desde 2026-10-15 (SAC-141) o pré-voo roda sempre — a variável era lembrada
   # em 21% dos fechamentos. A 3ª rodada, com a mesma árvore, tem de pular pelo cache e dizer.
@@ -57150,7 +57154,7 @@ PYMS
   a3="$(sed -n 3p "${s}/args.log" 2>/dev/null)" || true
   if [ "${a1}" = "ARGS:--families fam_x" ] && [ "${a2}" = "ARGS:" ] && grep -q 'a completa é do CI' "${s}/o1" && grep -q 'pré-voo COMPLETO pedido' "${s}/o2"; then
     record_pass "machine-slots: (g) pr-finalize SEM checkpoint: pré-voo = famílias alteradas (a completa é do CI); ONION_SELFTEST_FULL=1 ⇒ completa, declarada"
-  else record_fail "machine-slots: (g) pr-finalize" "args1=[${a1}] args2=[${a2}]; $( { grep -h 'pré-voo' "${s}/o1" "${s}/o2" || true; } | tr '\n' '|' | cut -c1-200)"; fi
+  else record_fail "machine-slots: (g) pr-finalize" "args1=[${a1}] args2=[${a2}]; $( { tail -2 "${s}/o1" 2>/dev/null || true; grep -h 'pré-voo' "${s}/o1" "${s}/o2" || true; } | tr '\n' '|' | cut -c1-400)"; fi
   if [ -z "${a3}" ] && grep -q 'PULADO pelo cache' "${s}/o3"; then
     record_pass "machine-slots: (g2) pr-finalize: a re-rodada com a mesma árvore pula o pré-voo pelo cache e diz"
   else record_fail "machine-slots: (g2) cache do pré-voo" "args3=[${a3}]; $( { grep -h 'pré-voo' "${s}/o3" || true; } | tr '\n' '|' | cut -c1-200)"; fi
