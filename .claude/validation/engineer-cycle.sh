@@ -67,7 +67,7 @@ AC_HEAD = re.compile(r'^\s*(?:#{1,6}\s+)?[^\w\s]*\s*(?:\*\*|__)?\s*(?:crit[ée]r
                      r'\s*(?:\([^)]*\))?\s*(?:\*\*|__)?\s*:?\s*(?:\*\*|__)?\s*$', re.I)
 # a seção termina no próximo cabeçalho OU na próxima linha-rótulo (negrito sozinho, ou «Rótulo:»), achado do refutador:
 # «**Critérios de aceite**» sem item e um «**Contexto**» com lista depois passava
-LABEL = re.compile(r'^\s*(?:\*\*|__)[^*_]+(?:\*\*|__)\s*:?\s*$|^\s*[A-ZÀ-Ý][\wÀ-ÿ]*(?:\s+[\wÀ-ÿ]+){0,2}\s*:\s*$')
+LABEL = re.compile(r'^\s*(?:\*\*|__)[^*_]+(?:\*\*|__)\s*:?\s*$|^\s*[^\W\d_][\w-]*(?:\s+[\w-]+){0,2}\s*:\s*$')
 FENCE = re.compile(r'^\s*(```|~~~)')
 LIST_ITEM = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?\S')
 HEADING = re.compile(r'^\s*#{1,6}\s')
@@ -130,8 +130,20 @@ def read_card(card, cwd):
     r = tm(['item.read', card], cwd)
     if r.returncode == 2: raise Unmeasured(f'o tm.sh não leu o card (rc 2, configuração): {r.stderr.strip()[:300]}')
     if r.returncode != 0: raise Refuse(f'o card {card} não se lê no task manager: {r.stderr.strip()[:300]}')
-    try: return json.loads(r.stdout)
+    try: return card_view(json.loads(r.stdout))
     except ValueError: raise Unmeasured('o tm.sh devolveu algo que não é JSON')
+
+def card_view(d):
+    """Uma forma só para os dois executáveis: o Linear dá title/body/createdAt/identifier; o ClickUp (clickup.py,
+    _task_view e _comment_view) dá name/text/date_iso/custom_id. A forma do ClickUp é a do CÓDIGO do adapter: ao vivo,
+    só o Linear foi medido (02/12)."""
+    if not d.get('title') and d.get('name'): d['title'] = d['name']
+    for c in d.get('comments') or []:
+        if 'body' not in c and 'text' in c: c['body'] = c['text']
+        if not c.get('createdAt') and c.get('date_iso'): c['createdAt'] = c['date_iso']
+    for t in ((d.get('hierarchy') or {}).get('subtasks')) or []:
+        if not t.get('identifier'): t['identifier'] = t.get('custom_id') or t.get('id')
+    return d
 
 def gh(args, cwd):
     base = shlex.split(os.environ['CYCLE_GH']) if os.environ.get('CYCLE_GH') else ['gh']
