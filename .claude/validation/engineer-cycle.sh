@@ -33,12 +33,15 @@
 #   engineer-cycle.sh check   <CARD> [<etapa>]       → mede sem gravar (padrão: a etapa devida)
 #   engineer-cycle.sh advance <CARD> <etapa>         → mede, transiciona no TM, comenta e grava; etapa fora de ordem recusa
 #   engineer-cycle.sh rewind  <CARD> <etapa>         → apaga a etapa e as seguintes (refazer o pre-pr depois de um commit)
-#   engineer-cycle.sh --status [--tsv]               → os cards em ciclo e a etapa de cada um
+#   engineer-cycle.sh --status [--tsv]               → os cards em ciclo, a etapa de cada um e «recibo: sim/não» por etapa
 # rc 0 ok · 1 recusado (etapa pulada, artefato ausente ou reprovado, falha do task manager) · 2 uso ou não medi.
 #
 # Estado: um JSON por card em CYCLE_STATE_DIR (padrão: <checkout principal>/.claude/sessions/_cycle/, gitignorado e
 # comum a todas as worktrees do repo). Injeção para a bancada: CYCLE_TM (o tm.sh), CYCLE_GH (o gh), CYCLE_PREPR_GATE
-# (o gate do pre-pr), CYCLE_CLASSIFY (o cycle-classify.sh), CYCLE_NOW (relógio ISO).
+# (o gate do pre-pr), CYCLE_CLASSIFY (o cycle-classify.sh), CYCLE_NOW (relógio ISO), CYCLE_RECEIPT_DIR (os recibos).
+# RECIBOS (SAC-708): o --status lê os recibos que o hook posttooluse-cycle-receipt.sh grava em
+# ${XDG_STATE_HOME:-~/.local/state}/onion/cycle/receipts/ (casa pelo card dos args, ou pela worktree no recibo sem card)
+# e mostra, por etapa, «recibo: sim/não». Só LÊ: exigir o recibo para avançar é a fatia 2 do SAC-707.
 # Conteúdo do card é DADO não confiável (R15.2): só se casa com regex, nunca se executa. Não lê .env.
 # ===========================================================================
 set -uo pipefail
@@ -326,6 +329,40 @@ def lock(card):
     except OSError: raise Refuse(f'outra execução do condutor está com {card} agora; tente quando ela terminar')
     return fh
 
+def receipt_dir():
+    d = os.environ.get('CYCLE_RECEIPT_DIR')
+    if d: return d
+    base = os.environ.get('XDG_STATE_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'state')
+    return os.path.join(base, 'onion', 'cycle', 'receipts')
+
+def receipts(st):
+    """Os recibos do card (SAC-708): o hook posttooluse-cycle-receipt.sh os grava, a sessão não escreve lá. Casa pelo
+    id do card nos args (campo `cards`) e, no recibo sem card (`/engineer:pre-pr` sem args), pela worktree do ciclo.
+    LÊ, não exige: exigir o recibo para avançar é a fatia 2 do SAC-707. Recibo ilegível conta como ausente."""
+    out, d = {}, receipt_dir()
+    if not os.path.isdir(d): return out
+    wt = os.path.realpath(st.get('worktree') or '')
+    for sub in sorted(os.listdir(d)):
+        p = os.path.join(d, sub)
+        if not os.path.isdir(p) or (sub != st['card'] and sub != '_sem-card'): continue
+        for fn in sorted(os.listdir(p)):
+            if not fn.endswith('.json'): continue
+            try:
+                with open(os.path.join(p, fn), encoding='utf-8') as f: r = json.load(f)
+            except (OSError, ValueError): continue
+            if not isinstance(r, dict) or not isinstance(r.get('stage'), str): continue
+            cards = r.get('cards') if isinstance(r.get('cards'), list) else []
+            if st['card'] in cards: pass
+            elif not cards and wt and isinstance(r.get('cwd'), str) and (
+                    os.path.realpath(r['cwd']) == wt or os.path.realpath(r['cwd']).startswith(wt + os.sep)): pass
+            else: continue
+            out.setdefault(r['stage'], []).append(r)
+    return out
+
+def receipt_marks(st):
+    rc = receipts(st)
+    return [(s, 'sim' if rc.get(s) else ('—' if s == 'done' else 'não')) for s in stages(st)]
+
 def card_arg(a):
     if not a or not CARD_RE.match(a): raise Unmeasured(f'card inválido: {a!r} (forma ABC-123)')
     return a
@@ -344,16 +381,18 @@ def main(argv):
             for fn in sorted(os.listdir(d)):
                 if not fn.endswith('.json'): continue
                 try: st = json.load(open(os.path.join(d, fn), encoding='utf-8'))
-                except ValueError: rows.append((fn[:-5], '?', 'ILEGÍVEL', '', '', '')); continue
+                except ValueError: rows.append((fn[:-5], '?', 'ILEGÍVEL', '', '', '', '')); continue
                 seq = stages(st); dn = [s for s in seq if s in st['stages']]; du = due(st)
-                rows.append((st['card'], st['path'], du or 'FECHADO', f'{len(dn)}/{len(seq)}', st.get('updated_at', ''), st.get('worktree', '')))
+                rec = ','.join(f'{s}={m}' for s, m in receipt_marks(st))
+                rows.append((st['card'], st['path'], du or 'FECHADO', f'{len(dn)}/{len(seq)}', st.get('updated_at', ''), st.get('worktree', ''), rec))
         if '--tsv' in argv:
             for r in rows: print('\t'.join(r))
             return 0
-        print(f'## Cards em ciclo ({len(rows)}) · estado em {d}')
+        print(f'## Cards em ciclo ({len(rows)}) · estado em {d} · recibos em {receipt_dir()}')
         if not rows: print('- nenhum card em ciclo')
-        for c, p, du, prog, up, wt in rows:
+        for c, p, du, prog, up, wt, rec in rows:
             print(f'- **{c}** · caminho {p} · {prog} · devida: `{du}`' + (f' → {cmd_of(du, c)}' if du in CMD else '') + f' · {up} · {wt}')
+            if rec: print('  - recibo: ' + ' · '.join(x.replace('=', ': ') for x in rec.split(',')))
         return 0
     if op not in ('begin', 'next', 'check', 'advance', 'rewind'): raise Unmeasured(f'operação desconhecida: {op}')
     card = card_arg(argv[1] if len(argv) > 1 else '')
