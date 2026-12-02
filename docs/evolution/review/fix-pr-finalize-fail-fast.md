@@ -2,7 +2,7 @@
 branch: fix/pr-finalize-fail-fast
 pr: pendente
 date: 2026-12-02
-reviewed_diff_sha256: 481d1b6b10862a0bcf6d2472c61f44d448e21e68abbf5533cfd0c058a64edfc5
+reviewed_diff_sha256: 7689c4c57021a56e9ed345768402881a1cbde6891f91b7bcd5e7b4c07ec1e55b
 reviewed_code_sha256: ac255b0ba79d0446951ad829852749203c47b98040e01f14ebd11e5137b59f64
 findings_total: 5
 findings_real: 4
