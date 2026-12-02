@@ -4,8 +4,9 @@
 # ── POR QUÊ ───────────────────────────────────────────────────────────────────────────────────────────────────
 # O recibo (${XDG_STATE_HOME:-~/.local/state}/onion/cycle/receipts) é a prova de que o comando da casa rodou, e quem o
 # escreve é só o hook posttooluse-cycle-receipt.sh. Escrita da sessão ali é forjar o recibo de um comando que não
-# rodou, ou apagar o de um que rodou. Pelo Bash quem veta é o MOAT (a linha `deploy path` do ops/moat-targets.tsv)
-# (core-only); este hook cobre as ferramentas de arquivo, que não passam pelo Bash. Molde: pretooluse-baton-grant-guard.sh.
+# rodou, ou apagar o de um que rodou. Pelo Bash, no core, quem veta é o MOAT
+# (a linha `deploy path` do ops/moat-targets.tsv) (core-only); este hook cobre as ferramentas de arquivo, que não passam
+# pelo Bash. Molde: pretooluse-baton-grant-guard.sh.
 #
 # ── O QUE VETA ────────────────────────────────────────────────────────────────────────────────────────────────
 # Write/Edit/MultiEdit/NotebookEdit cujo caminho, resolvido (realpath, segue symlink, `..` normalizado), cai dentro do

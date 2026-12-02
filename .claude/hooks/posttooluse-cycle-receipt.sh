@@ -4,8 +4,8 @@
 # ── POR QUÊ ───────────────────────────────────────────────────────────────────────────────────────────────────
 # O /engineer:cycle media o ARTEFATO de cada etapa, não o COMANDO: no SAC-691 três etapas passaram feitas à mão. O
 # recibo é a prova determinística de que o comando da casa RODOU, gravada pelo harness (este hook), num lugar que a
-# sessão não escreve (pretooluse-cycle-receipt-guard.sh para Write/Edit; a linha `deploy path` do ops/moat-targets.tsv
-# para o Bash) (core-only).
+# sessão não escreve (pretooluse-cycle-receipt-guard.sh para Write/Edit; para o Bash, no core, o MOAT pela linha
+# `deploy path` do ops/moat-targets.tsv) (core-only).
 #
 # ── AS DUAS FONTES (medidas ao vivo em 2026-12-02, CC 2.1.334; spike SAC-716) ─────────────────────────────────
 #   modo `tool`   (PostToolUse, matcher Skill): o comando chamado pelo MODELO chega com tool_name Skill e
