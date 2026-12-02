@@ -30,7 +30,9 @@ meta:
   # ═══ TETO anterior: 64 NÓS ═══
   #   1 question + 1 decision(OPEN) + 4 opções + 44 E_OBJECAO (17 confirmadas findings 1-17; 27 open comodismo)
   #   + 1 E_MERCADO + 1 E_LACUNAS + 12 C_SUPERACAO = 64. Nada agregado além do run de 2026-11-14.
-  # ═══ TETO: 72 NÓS (2026-11-30) ═══ +2: o wrapper do drop-in da caixa por membro na ponte (SAC-613, itens 3 e 4
+  # ═══ TETO: 73 NÓS (2026-12-02) ═══ +1: o mapa dos canais do ecossistema e do canal dev↔brain (SAC-689), medido
+  #   no código e no runbook depois do onion-vps-ops#70, ligado às decisões do canal. Projeção: a KB ecosystem-channels.md.
+  # ═══ TETO anterior: 72 NÓS (2026-11-30) ═══ +2: o wrapper do drop-in da caixa por membro na ponte (SAC-613, itens 3 e 4
   #   do MVP) e o achado de que o tasks/get do onion-bridge#114 dá 502 com done/ e rejected/ da conta da brain em 0750.
   # ═══ TETO anterior: 70 NÓS (2026-11-29) ═══ +1: o formato da lista de revogação (item 1 do MVP do canal dev↔brain),
   #   antecipado de 01/12 para 29/11 sob a batuta dourada do maestro.
@@ -1195,6 +1197,23 @@ nodes:
       locator: "onion-bridge src/a2a-member-inbox.ts readTask · onion-vps-ops tools/acts/dev-brain-relay.sh"
       method: "measurement: leitura dos dois códigos e execução do readTask real pelo refutador"
       locality: "repo"
+  - id: E_ECOSYSTEM_CHANNELS_MAP_1202
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-02"
+    verified_against: "leitura de onion-vps-ops em 92e9d31 (tools/acts/dev-brain-channel.sh, tools/acts/dev-brain-relay.sh, tools/acts/dev-brain-relay/relay.sh, docs/runbooks/dev-brain-channel.md), de onion-bridge em origin/main (src/a2a-member-inbox.ts, src/a2a-routes.ts, src/slack-persona/gate.ts, deploy/slack-persona/README.md), de onion-messaging em origin/main (README.md, watcher/README.md) e do core (ops/bridge-a2a-inbox.sh, docs/evolution/federation/a2a-revocation-list.md, .claude/utils/chat/README.md), em 2026-12-02"
+    label: "Mapa dos canais do ecossistema e do canal dev↔brain: quatro famílias (A2A com fila assinada, co-relay, WhatsApp pelo WAHA, Slack); a subida em 6 passos com o check como único juiz de «subiu»; dev novo pelo up sem undo, somando à allowlist viva; quem opera cada peça e os atos que são do maestro."
+    narrative: "Pedido do maestro em 2026-12-02 (card SAC-689): mapear e documentar o canal dev↔brain e os canais do ecossistema. Medido no código, não de memória. A ida: a ponte confere convite, gate e revogação e grava em inbound/<remetente>/; o repassador (a cada 30 s, uid do brain) chama o relay-submit da fila e move a done/ (0, 10) ou rejected/ (20, 21), deixando o 75 para a próxima rodada; a volta: o relay-publish grava outbound/<remetente>/ e o dev lê pelo tasks/get, que só alcança a pasta do convite e responde 404 igual para tarefa alheia e inexistente. Desde o onion-vps-ops#70 (92e9d31) o up aceita dev novo sem undo, somando à allowlist viva, e nunca tira membro; o incidente de 2026-12-01 (um id de exemplo rodou de verdade) virou a regra do comando literal. Limites declarados pelas peças: a volta é dado não confiável; a guarda do core não julga o que roda dentro de tools/acts (SAC-616); a integridade da lista é pela posse do arquivo até a etapa 3; o fio do Logto segue simulado; o passo 5 é relatado pela messaging. O conteúdo do brain da empresa (o que responde e o que não faz) é testemunho dele e fica no manual local do dev, fora deste repo. Projeção: docs/knowledge-base/concepts/ecosystem-channels.md."
+    trace: "https://linear.app/sacola/issue/SAC-689"
+    provenance:
+      source: "core (agente de documentação do SAC-689), leitura dos quatro repos"
+      locator: "docs/knowledge-base/concepts/ecosystem-channels.md · onion-vps-ops 92e9d31 · card SAC-611 (https://linear.app/sacola/issue/SAC-611)"
+      method: "measurement: leitura do código e do runbook pelo git show/grep; um refutador isolado (sonnet) conferiu a KB em 2026-12-02, reprovou 2 afirmações (quem lê e quem escreve a lista de revogação) e 6 imprecisões, curadas antes do commit"
+      locality: "repo"
 edges:
   # SUPPORTS: achados confirmados 1-17 + mercado -> question
   - from: E_OBJECAO_01_CC_TEAMMATES_NATIVE_COORD
@@ -1461,3 +1480,15 @@ edges:
   - from: E_DEV_BRAIN_TASKS_GET_502_ON_BRAIN_OWNED_BOXES_1130
     to: D_DEV_BRAIN_BRIDGE_INBOX_DROPIN_1130
     edge_type: CONSTRAINS
+  - from: E_ECOSYSTEM_CHANNELS_MAP_1202
+    to: D_DEV_BRAIN_CHANNEL_DESIGN_1127
+    edge_type: TRACES_TO
+  - from: E_ECOSYSTEM_CHANNELS_MAP_1202
+    to: D_DEV_BRAIN_MVP_SCOPE_1127
+    edge_type: TRACES_TO
+  - from: E_ECOSYSTEM_CHANNELS_MAP_1202
+    to: D_DEV_BRAIN_BRIDGE_INBOX_DROPIN_1130
+    edge_type: TRACES_TO
+  - from: E_ECOSYSTEM_CHANNELS_MAP_1202
+    to: D_DEV_BRAIN_REVOCATION_LIST_FORMAT_1129
+    edge_type: TRACES_TO

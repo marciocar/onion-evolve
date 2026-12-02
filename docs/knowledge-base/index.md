@@ -54,6 +54,7 @@ docs/knowledge-base/
 - [Interesse da fonte](concepts/evidence-source-interest.md) — verificado ≠ neutro: o 3º eixo da evidência ("quem produziu isto ganha o quê com o que diz?")
 - [Federação × Tipos de Uso](concepts/federation-usage-modes.md) — matriz canônica de reconciliação: 5 eixos A-E (tiers × adoção × topologias de sessão W1-W7), 3 namespaces de papel, gatilhos de graduação
 - [Canais entre sessões e A2A](concepts/inter-session-channels-a2a.md) — manual de qual canal usar: socket local do harness, Remote Control e nuvem, A2A do Onion e doc-bridge, com o que cada um garante e o que não garante (estado de 2026-10-27)
+- [Canais do ecossistema](concepts/ecosystem-channels.md) — o mapa das quatro famílias de canal (A2A com fila assinada, co-relay, WhatsApp pelo WAHA, Slack) e o canal dev↔brain passo a passo: subida, `check`, dev novo sem undo, desfazer, quem opera o quê, atos do maestro, garantias e limites (estado de 2026-12-02)
 - [Automação graduada](concepts/graduated-automation-ladder.md) — **CANDIDATO** — nomeia e unifica a escada de automação que o Onion já sobe, espalhada em ~6 docs
 - [Identificar e Precificar Dor do Cliente](concepts/identificar-precificar-dor-cliente.md) — metodologias de produto
 - [Mitigação de inferência](concepts/inference-mitigation.md) — doutrina (contrato) para defender um KG do motor que o lê; o mecanismo executável é do adotante
