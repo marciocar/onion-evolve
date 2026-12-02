@@ -1,21 +1,20 @@
 ---
 branch: feat/engineer-cycle-conductor
-pr: pendente
+pr: 1823
 date: 2026-12-02
-reviewed_diff_sha256: ffe77103e3d20dc95f3cb17ae9e71da3cdb673099ab4e58fa0ae0bb855591cb5
-reviewed_code_sha256: 72910ca6adca26a31a418b5e144ead4df0fede63422ae565496b1289840d34d1
-reviewed_head: c9a627481
-findings_total: 29
-findings_real: 28
-findings_blocking: 8
-findings_fixed: 21
-tokens: 437369
-duration_min: 7
+reviewed_diff_sha256: pendente
+reviewed_head: 82b95bfba
+findings_total: 36
+findings_real: 33
+findings_blocking: 9
+findings_fixed: 25
+tokens: 618566
+duration_min: 8
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
-reviewer: subagente sonnet isolado (sem o contexto do autor, só leitura e git -C), 4 passadas
-nota: "SAC-672. Quatro passadas do refutador: a 1ª sobre o diff inteiro (REPROVADO, 4 bloqueadores), a 2ª, a 3ª e a 4ª sobre o delta de cada cura (REPROVADO 2, REPROVADO 2, APPROVED 0). Todos os 8 bloqueadores curados com caso e mutante na bancada; os limites restantes estão declarados na §4 da doutrina. A cura final da 4ª passada (2 linhas, commit 24ab18a7e) não teve passada própria: reviewed_head é a cabeça que a 4ª passada leu."
+reviewer: subagente sonnet isolado (sem o contexto do autor, só leitura e git -C), 6 passadas
+nota: "SAC-672. Quatro passadas do refutador: a 1ª sobre o diff inteiro (REPROVADO, 4 bloqueadores), a 2ª, a 3ª e a 4ª sobre o delta de cada cura (REPROVADO 2, REPROVADO 2, APPROVED 0). Todos os 8 bloqueadores curados com caso e mutante na bancada; os limites restantes estão declarados na §4 da doutrina. Depois do CI vermelho do bundle (#1823), a 5ª passada (sobre a cura do gate e da REGRA 74) reprovou com 2 bloqueadores: 1 curado, 1 contestado com medida; a 6ª confirmou e aprovou. reviewed_head é a cabeça que a 6ª leu."
 ---
 
 # Passada adversarial: `feat/engineer-cycle-conductor`
@@ -77,11 +76,38 @@ mutante provado).
 4. `state` da evidência `None` no ClickUp: **curado** (`current_status`).
 5. Rótulo minúsculo encerra a seção: **declarado**.
 
+## CI do bundle de plugin (depois do rebase em be634b5a5)
+
+O CI reprovou `materialize-repo (a)/(c)`, `plugin-bundle: montagem` e `plugin-runtime`. Medido localmente
+com o `materialize-marketplace-repo.sh`: o `assemble-plugin.sh` recusava porque o executor citava o
+`lint-artifacts.sh` como script irmão, que não viaja no plugin. A dependência é de outra natureza: o gate
+do pre-pr é o lint **do repo conduzido**, rodado na worktree dele. Cura: o gate se resolve na worktree;
+sem `CYCLE_PREPR_GATE` e sem o lint lá, a etapa sai «NÃO MEDI» (caso (u), com mutante). A REGRA 74
+pegou depois a doutrina citada por caminho `.claude/` no cabeçalho do executor, que agora a cita pelo nome.
+Famílias `plugin_bundle`, `plugin_runtime`, `materialize_repo` e `engineer_cycle`: 60 passaram, 0
+pulados, 0 falharam.
+
+### 5ª passada (delta be634b5a5..6c6f5cb3a): REPROVADO, 5 achados, 3 reais, 2 bloqueadores
+
+1. `'lint-artifacts' + '.sh'` ofuscava o detector do montador. **Curado**: caminho por extenso com o motivo
+   declarado (relativo à worktree conduzida).
+2. O link para a doutrina morreria no plugin. **Contestado com medida**: o montador reescreve o link morto
+   para o texto `common:prompts:cycle-doctrine` (via `plugin-dead-link-check.sh --rewrite`), como nos
+   irmãos `pre-pr` e `start`; `grep -c common/prompts` no `cycle.md` montado dá 0.
+3–5. Limites: caminhos nus nos comandos são reescritos pelo montador; `tm.sh` e `cycle-classify.sh`
+   viajam; o caso (u) passa a afirmar que a fixture não tem o lint (**curado**).
+
+### 6ª passada (delta 6c6f5cb3a..82b95bfba): APPROVED, 2 achados, 0 bloqueadores
+
+1. Limite: no plugin a doutrina é só nome, como todo `common:prompts:*` (convenção da casa).
+2. Limite: o detector de irmão do montador é lexical e não distingue dependência do repo conduzido de
+   irmão esquecido; aqui o resultado é o correto.
+
 ## O que fica declarado sem prova
 
 - Ao vivo, só o Linear foi medido (no SAC-672: `collect` aceito e comentado, `refine` recusado,
   etapa pulada recusada). O ClickUp é a forma do código do adapter.
 - O pulso da batuta ainda não lê o estado do condutor.
 - A cura final (2 linhas da 4ª passada) foi exercida pela bancada, não por nova passada.
-- `tokens` soma as quatro passadas do refutador (132586 + 107682 + 103784 + 93398); `duration_min` é a
-  soma das quatro (3,2 + 1,6 + 1,6 + 1,0 min), arredondada para 7.
+- `tokens` soma as seis passadas do refutador (132586 + 107682 + 103784 + 93398 + 91299 + 89898);
+  `duration_min` é a soma das seis (3,2 + 1,6 + 1,6 + 1,0 + 0,7 + 0,6 min), arredondada para 8.
