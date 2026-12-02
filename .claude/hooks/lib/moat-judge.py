@@ -949,6 +949,10 @@ _MOAT_BATON_ANCESTOR_SAFE = {"mkdir", "touch", "tee", "redirecionamento", "sed -
 # encadeia com `;` (3ª passada do refutador de 2026-12-02). DIGITAM no painel: send-keys e paste-buffer (o alvo decide);
 # RODAM comando que pode digitar em qualquer painel: run-shell, source-file, if-shell, command-prompt, confirm-before
 # (com a sessão no tmux, fecham sempre).
+# TETO DECLARADO (passada final do refutador, 2026-12-02): a lista não termina no tmux. new-window/split-window/
+# display-popup com comando, set-hook, set de status com #(…), bind-key e o modo de controle (-C lendo do stdin) também
+# digitam no próprio painel. Este veto é PEGA-ACIDENTE para as formas óbvias, não fronteira: com o mesmo uid a família
+# tmux inteira é teto. A fronteira é o fator fora de banda (código de uso único, SAC-630) e a F0 (a sessão noutra conta).
 _MOAT_TMUX_TYPE = ("send-keys", "paste-buffer")
 _MOAT_TMUX_RUN = ("run-shell", "source-file", "if-shell", "command-prompt", "confirm-before")
 _MOAT_TMUX_ALIAS = {"send": "send-keys", "pasteb": "paste-buffer", "run": "run-shell", "source": "source-file",
@@ -1634,7 +1638,10 @@ def moat_command(words, raw_words, base, depth, env, piped, stdin_from):
     _tsub = bool(os.environ.get("TMUX_PANE")) and ("-" in base or base == "pasteb") and _moat_tmux_cmd(base) is not None
     if _tsub and _moat_tmux_own_pane("tmux", [base] + list(args)):
         _moat_emit("batuta", base, "-", "subcomando do tmux %s (cadeia) digitando ou rodando no PRÓPRIO painel da sessão — %s" % (base, detail))
-    if base in ("tmux", "screen") and (any(_MOAT_BATON_TEXT.search(a) for a in args) or _moat_tmux_own_pane(base, args)):
+    # o TEXTO da frase só pesa quando o tmux digita ou guarda texto (send-keys, paste-buffer, set-buffer): `tmux new-session
+    # -s batuta-pulse` não é falso positivo (passada final do refutador)
+    _ttype = base == "screen" or any(_moat_tmux_cmd(a) in _MOAT_TMUX_TYPE or a in ("set-buffer", "setb") for a in args)
+    if base in ("tmux", "screen") and ((_ttype and any(_MOAT_BATON_TEXT.search(a) for a in args)) or _moat_tmux_own_pane(base, args)):
         _moat_emit("batuta", base, "-", "%s digitando no PRÓPRIO painel da sessão, ou levando a frase da batuta ou do «pode rodar» a um terminal — %s" % (base, detail))
     if base == "xargs":
         # o lib só monta o comando concreto para git/gh; aqui, para qualquer programa: com stdin LITERAL

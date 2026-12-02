@@ -26,7 +26,11 @@
 # leem (python, script em arquivo), escrever a concessão E forjar a entrada do transcript. O que a camada impede é a
 # sessão se autoconceder por engano ou por mensagem de outra sessão. A fronteira real é a porta F0 da cadeia de
 # delegação (D_DELEGATION_CHAIN_AUTONOMY_1202): a sessão sai do uid do maestro (conta onion-agent), e o estado da
-# concessão fica numa conta que ela não escreve. Este MVP é o degrau ANTERIOR à F0.
+# concessão fica numa conta que ela não escreve. Também é teto o TMUX: a sessão que DIGITA a frase no próprio painel
+# (send-keys, e dezenas de outras formas: new-window com comando, set-hook, bind-key, -C) produz uma entrada
+# origin.kind=human igual à do maestro; o veto do MOAT pega as formas óbvias, não todas. Antes da F0, o fator fora de
+# banda (código de uso único no celular, SAC-630) é a fronteira para isso.
+# Este MVP é o degrau ANTERIOR à F0.
 #
 # Uso:
 #   baton_grant.py hook                  < payload UserPromptSubmit (stdout: JSON additionalContext; exit 0 sempre)

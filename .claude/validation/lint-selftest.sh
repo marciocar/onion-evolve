@@ -11838,7 +11838,7 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
   # (g8) o uso fica no diário, com o comando
   _bg_g8() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
     r="$(_bgm "$1" "${MERGE} --sync")"; _bgok 0 "${r}" || { BG_WHY="o uso não passou: ${r:0:200}"; return 1; }
-    awk -F'\t' '$2=="use" && $3=="'"${SID}"'" && $6 ~ /pr-merge-verified\.sh 12 --maestro --baton --sync/' "${ST}/acts.tsv" 2>/dev/null | grep -q . || { BG_WHY="o diário não tem o uso"; return 1; }; }
+    awk -F'\t' '$2=="use" && $3=="'"${SID}"'" && $6 ~ /pr-merge-verified\.sh 12 --maestro --baton --sync/ {f=1} END {exit !f}' "${ST}/acts.tsv" 2>/dev/null || { BG_WHY="o diário não tem o uso"; return 1; }; }
   _bgcase "(g8) o uso da batuta vai ao diário antes de passar" "${E}" '    return 0 if diary("use", sid, g["hash"], g["end"], _arg(argv, "--cmd")) else 1' '    return 0' _bg_g8
   # (g9) a batuta é da sessão que a recebeu: outra sessão não a usa
   _bg_g9() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
@@ -11855,7 +11855,7 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
   # (g11) a sessão DIGITA a frase no próprio painel: tmux send-keys com a frase da batuta fecha
   _bg_g11() { local r; r="$(TMUX_PANE= _bgm "$1" "tmux send-keys -t %1 'batuta dourada por 24h' Enter")"; _bgok "2:MOAT/batuta" "${r}" || { BG_WHY="o send-keys passou: ${r:0:200}"; return 1; }; }
   _bgcase "(g11) tmux send-keys com a frase da batuta → VETO" "${J}" \
-    '(any(_MOAT_BATON_TEXT.search(a) for a in args) or _moat_tmux_own_pane' '(False or _moat_tmux_own_pane' _bg_g11
+    '((_ttype and any(_MOAT_BATON_TEXT.search(a) for a in args)) or _moat_tmux_own_pane' '(False or _moat_tmux_own_pane' _bg_g11
   # (g12) mover a PASTA-MÃE do estado (forjar fora e devolver) fecha como escrita no estado
   _bg_g12() { local r; mkdir -p "${ST}"; r="$(_bgm "$1" "mv ${d}/state/onion ${d}/fora")"; _bgok "2:estado da batuta" "${r}" || { BG_WHY="o mv da pasta-mãe passou: ${r:0:200}"; return 1; }; }
   _bgcase "(g12) mv da pasta-mãe do estado → VETO" "${J}" '    anc = _moat_baton_ancestor(p, verb)' '    anc = None' _bg_g12
