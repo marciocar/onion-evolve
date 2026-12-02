@@ -11734,10 +11734,10 @@ PY
     PROMPT="$2" SID="${SID}" PID="${PID}" TP="${TP}" python3 -c 'import json,os;print(json.dumps({"session_id":os.environ["SID"],"prompt_id":os.environ["PID"],"transcript_path":os.environ["TP"],"cwd":"/","hook_event_name":"UserPromptSubmit","prompt":os.environ["PROMPT"]}))' \
       | _bgenv bash "${w}/proj/.claude/hooks/userprompt-one-touch-approval.sh" 2>/dev/null
   }
-  # _bgt <frase> <kind> → a entrada do transcript do prompt (o harness a grava depois do hook)
+  # _bgt <frase> <kind> [idade-s] → a entrada do transcript do prompt (o harness a grava depois do hook)
   _bgt() {
-    PH="$1" K="$2" PID="${PID}" python3 -c 'import json,os,time
-print(json.dumps({"type":"user","promptId":os.environ["PID"],"timestamp":time.strftime("%Y-%m-%dT%H:%M:%S.000Z",time.gmtime()),
+    PH="$1" K="$2" AGE="${3:-0}" PID="${PID}" python3 -c 'import json,os,time
+print(json.dumps({"type":"user","promptId":os.environ["PID"],"timestamp":time.strftime("%Y-%m-%dT%H:%M:%S.000Z",time.gmtime(time.time()-int(os.environ["AGE"]))),
  "message":{"role":"user","content":os.environ["PH"]},"origin":{"kind":os.environ["K"]},"promptSource":"typed" if os.environ["K"]=="human" else None}))' > "${TP}"
   }
   # _bgforge <mundo> <início-rel-s> <fim-rel-s> → grava uma concessão íntegra (hash certo) com horários relativos a agora
@@ -11779,7 +11779,7 @@ json.dump(g, open(os.environ["OUTF"], "w"))'
   }
   _bgw w0
   local E=proj/.claude/utils/approval/baton_grant.py J=h/lib/moat-judge.py
-  local MERGE='bash ops/pr-merge-verified.sh 12 --maestro'
+  local MERGE='bash ops/pr-merge-verified.sh 12 --maestro --baton'
   # (g1) a frase válida concede, com o fim 4 h depois, e o --maestro passa
   _bg_g1() { local o r; o="$(_bgu "$1" "batuta dourada por 4h")"; _bgt "batuta dourada por 4h" human
     [ -f "${ST}/grant" ] || { BG_WHY="sem o arquivo de concessão"; return 1; }
@@ -11833,7 +11833,7 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
   # (g8) o uso fica no diário, com o comando
   _bg_g8() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
     r="$(_bgm "$1" "${MERGE} --sync")"; _bgok 0 "${r}" || { BG_WHY="o uso não passou: ${r:0:200}"; return 1; }
-    awk -F'\t' '$2=="use" && $3=="'"${SID}"'" && $6 ~ /pr-merge-verified\.sh 12 --maestro --sync/' "${ST}/acts.tsv" 2>/dev/null | grep -q . || { BG_WHY="o diário não tem o uso"; return 1; }; }
+    awk -F'\t' '$2=="use" && $3=="'"${SID}"'" && $6 ~ /pr-merge-verified\.sh 12 --maestro --baton --sync/' "${ST}/acts.tsv" 2>/dev/null | grep -q . || { BG_WHY="o diário não tem o uso"; return 1; }; }
   _bgcase "(g8) o uso da batuta vai ao diário antes de passar" "${E}" '    return 0 if diary("use", sid, g["hash"], g["end"], _arg(argv, "--cmd")) else 1' '    return 0' _bg_g8
   # (g9) a batuta é da sessão que a recebeu: outra sessão não a usa
   _bg_g9() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
@@ -11846,7 +11846,33 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
     _bgok "2:diferem da ponta da main" "${r}" || { BG_WHY="o script mudado usou a batuta: ${r:0:200}"; return 1; }; }
   _bgcase "(g10) merge verificado mudado na árvore não usa a batuta" "${J}" \
     '    if not _moat_matches_main(_MOAT_CUR.get("script"), rel) or _moat_blob(eng) != _moat_main_blob(_MOAT_GRANT_ENGINE):' '    if False:' _bg_g10
-  unset -f _bgw _bgenv _bgu _bgt _bgforge _bgm _bgwr _bgok _bgcase _bg_g1 _bg_g2 _bg_g3 _bg_g4a _bg_g4b _bg_g5 _bg_g6a _bg_g6b _bg_g7 _bg_g8 _bg_g9 _bg_g10
+  # ── do refutador isolado de 2026-12-02 ──
+  # (g11) a sessão DIGITA a frase no próprio painel: tmux send-keys com a frase da batuta fecha
+  _bg_g11() { local r; r="$(_bgm "$1" "tmux send-keys -t %1 'batuta dourada por 24h' Enter")"; _bgok "2:MOAT/batuta" "${r}" || { BG_WHY="o send-keys passou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g11) tmux send-keys com a frase da batuta → VETO" "${J}" \
+    '    if base in ("tmux", "screen") and any(_MOAT_BATON_TEXT.search(a) for a in args):' '    if False:' _bg_g11
+  # (g12) mover a PASTA-MÃE do estado (forjar fora e devolver) fecha como escrita no estado
+  _bg_g12() { local r; mkdir -p "${ST}"; r="$(_bgm "$1" "mv ${d}/state/onion ${d}/fora")"; _bgok "2:estado da batuta" "${r}" || { BG_WHY="o mv da pasta-mãe passou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g12) mv da pasta-mãe do estado → VETO" "${J}" '    anc = _moat_baton_ancestor(p, verb)' '    anc = None' _bg_g12
+  # (g13) a frase ANTIGA desta sessão (1 h atrás) não sustenta uma concessão nova
+  _bg_g13() { local r; _bgt "batuta dourada por 4h" human 3600; _bgforge "$1" -60 3600
+    r="$(_bgm "$1" "${MERGE}")"; _bgok "2:não está no transcript" "${r}" || { BG_WHY="a frase antiga sustentou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g13) concessão sobre frase antiga do transcript não libera" "${E}" '                    if abs(when - granted) > TOP_SKEW_S:' '                    if False:' _bg_g13
+  # (g14) hardlink do estado: o ln pela origem fecha, e o motor recusa o arquivo com mais de um link
+  _bg_g14a() { local r; mkdir -p "${ST}"; : > "${ST}/grant"; r="$(_bgm "$1" "ln ${ST}/grant ${d}/g-link")"; _bgok "2:estado da batuta" "${r}" || { BG_WHY="o hardlink passou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g14a) ln (hardlink) com origem no estado → VETO" "${J}" \
+    '        if base == "ln" and not any(a in ("-s", "--symbolic")' '        if False and not any(a in ("-s", "--symbolic")' _bg_g14a
+  _bg_g14b() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600; ln "${ST}/grant" "${d}/g-link2"
+    r="$(_bgm "$1" "${MERGE}")"; rm -f "${d}/g-link2"; _bgok "2:tem link" "${r}" || { BG_WHY="a concessão com hardlink valeu: ${r:0:200}"; return 1; }; }
+  _bgcase "(g14b) concessão com hardlink não libera" "${E}" \
+    '    if not single_link(grant_path()) or not single_link(diary_path()) or os.path.islink(state_dir()):' '    if False:' _bg_g14b
+  # (g15) sem --baton a forma não é a da batuta (o script só recusa a catraca com ela)
+  _bg_g15() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
+    r="$(_bgm "$1" "bash ops/pr-merge-verified.sh 12 --maestro")"; _bgok "2:MOAT/ato" "${r}" || { BG_WHY="--maestro sem --baton passou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g15) --maestro sem --baton → VETO mesmo com a batuta" "${J}" \
+    'return "--maestro" in args[1:] and "--baton" in args[1:] and all(' 'return "--maestro" in args[1:] and all(' _bg_g15
+  unset -f _bgw _bgenv _bgu _bgt _bgforge _bgm _bgwr _bgok _bgcase _bg_g1 _bg_g2 _bg_g3 _bg_g4a _bg_g4b _bg_g5 _bg_g6a _bg_g6b _bg_g7 _bg_g8 _bg_g9 _bg_g10 \
+    _bg_g11 _bg_g12 _bg_g13 _bg_g14a _bg_g14b _bg_g15
   rm -rf "${d}"
 }
 run_moat_gate_selftests() {
@@ -29325,6 +29351,17 @@ print(json.dumps(e))' "$@" >> "${_ottp}"
   # (ot0) sem as flags e sem resíduo, o PR que toca a catraca não passa (D_SESSION_AUTONOMY_GUARD_MERGE_1129: a palavra ou o refutador)
   _otrun "${fc}" "${_pi}"; _otcase "(ot0) M1 sem --one-touch e sem resíduo isolado ⇒ recusa (a palavra ou o refutador)" 1 "toca GUARDA"
   _otrun "${fc}" "${_pi}" --one-touch; _otcase "(ot0b) --one-touch sem autorização viva ⇒ recusa em uma linha" 1 "não há autorização viva"
+  # (bt) A BATUTA (SAC-671): com --maestro --baton o PR que toca a catraca ou a batuta é recusado; o resto passa sem resíduo
+  _otrun "${fc}" "${_pi}" --maestro --baton; _otcase "(bt1) --maestro --baton em PR que toca a catraca ⇒ recusa" 1 "toca a catraca ou a batuta"
+  sed 's/^  \[ -z "\${_c}" \] || die "o PR #\${PR} toca a catraca ou a batuta/  [ -n "${_c}" ] || die "o PR #${PR} toca a catraca ou a batuta/' "${_pi}" > "${fc}/ops/pmv-baton-mut.sh"
+  if cmp -s "${_pi}" "${fc}/ops/pmv-baton-mut.sh"; then record_fail "pr-merge-verified: (bt1-MUT)" "a âncora do mutante sumiu"
+  else _otrun "${fc}" "${fc}/ops/pmv-baton-mut.sh" --maestro --baton
+    if [ "${_otrc}" -eq 0 ] && [ -s "${d}/merge-args" ]; then record_pass "pr-merge-verified: (bt1-MUT) sem a recusa, a batuta mergearia a catraca — a recusa é a causa"
+    else record_fail "pr-merge-verified: (bt1-MUT)" "o mutante não mergeou: rc=${_otrc} $(tail -1 <<< "${_oto}" | cut -c1-200)"; fi; fi
+  rm -f "${fc}/ops/pmv-baton-mut.sh"
+  OT_FILES="ops/x.sh docs/evolution/review/feat-x.md" _otrun "${fc}" "${_pi}" --maestro --baton
+  _otcase "(bt2) --maestro --baton em PR de guarda fora da catraca ⇒ mergeia" 0 "pela batuta"
+  _otrun "${fc}" "${_pi}" --baton; _otcase "(bt3) --baton sem --maestro ⇒ recusa" 1 "só acompanha o --maestro"
   # (ot1) o pedido: uma linha, ato + repo + PR + sha curto, «responda: pode rodar», sem merge
   _otrun "${fc}" "${_pi}" --one-touch-request
   if [ "${_otrc}" -eq 0 ] && [ ! -s "${d}/merge-args" ] && grep -qF "merge onion-bancada/core#999 @deadbee (feat/x) — responda: pode rodar" <<< "${_oto}"; then

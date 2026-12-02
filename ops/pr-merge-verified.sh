@@ -186,6 +186,7 @@ DISPENSA=(); REASON=""; CI_INOPERANTE=0; CI_INOPERANTE_PROVADO=""; NO_CI_PROVADO
 MERGE_COMMIT=0; ASSERT_ANCESTOR=""; NO_WAIT_AFTER_REBASE=0; WAIT_CI_AFTER_REBASE=0; ALLOW_DRAFT=0
 DELEGATED_FOREIGN=0   # --foreign-repo: o merge alheio delegado (D_DELEGATE_FOREIGN_MERGE_VERIFIED_1113)
 MAESTRO=0             # --maestro: o merge alheio do maestro, fora do caminho delegado
+BATON=0               # --baton: o --maestro veio da sessão pela batuta digitada (SAC-671); a catraca segue fora dela
 OT_REQUEST=0; OT_USE=0; OT_LIVE=0   # --one-touch-request / --one-touch: o «pode rodar», nível 1 (2026-11-18)
 OT_WORD_PR=0   # a autorização viva é a PALAVRA COM NÚMERO (verify rc 4, 2026-11-25): não vale para PR que muda a catraca
 while [ $# -gt 0 ]; do
@@ -210,6 +211,10 @@ while [ $# -gt 0 ]; do
     # o escape do MAESTRO para o merge alheio sem o caminho delegado (pelo terminal dele, ou pelo `!` com esta flag); a
     # sessão não o usa: `--maestro` é palavra da assinatura do ato no ops/moat-targets.tsv, e o veto barra
     --maestro) MAESTRO=1; shift ;;
+    # a forma da BATUTA (SAC-671): o veto do MOAT só deixa a sessão passar o --maestro junto desta flag, e ela tira do
+    # alcance o PR que muda a catraca ou a própria batuta (refutador isolado de 2026-12-02: sem isto a janela com prazo
+    # mergeava o afrouxamento do veto e virava escape permanente)
+    --baton) BATON=1; shift ;;
     --one-touch-request) OT_REQUEST=1; shift ;;
     --one-touch) OT_USE=1; shift ;;
     --assert-ancestor) ASSERT_ANCESTOR="${2:?--assert-ancestor exige a ref (ex.: onion/vendor)}"; shift 2 ;;
@@ -840,6 +845,16 @@ _isolated_residue_ok() {
 }
 # os arquivos que SÃO a catraca (M1 e 2ª revisão de 2026-11-18): lista única para o gate de guarda e a palavra com número
 _ratchet_hits() { grep -xE 'docs/evolution/federation/members\.yaml|ops/pr-merge-verified\.sh|ops/moat-targets\.tsv|\.claude/hooks/pretooluse-moat-gate\.sh|\.claude/hooks/lib/moat-judge\.py|\.claude/hooks/lib/invocation-lines\.sh|\.claude/settings(\.local)?\.json'; }
+# A BATUTA NÃO MEXE NA CATRACA (SAC-671): com --baton, o PR que toca a catraca ou a maquinaria da batuta é recusado antes
+# de qualquer efeito; o resto do gate de guarda o --maestro pula, como sempre (o diário da batuta é o registro).
+_baton_paths() { grep -xE '\.claude/utils/approval/baton_grant\.py|\.claude/hooks/pretooluse-baton-grant-guard\.sh|\.claude/hooks/userprompt-one-touch-approval\.sh'; }
+_baton_gate() {
+  [ "${BATON}" -eq 1 ] || return 0
+  [ "${MAESTRO}" -eq 1 ] || die "--baton só acompanha o --maestro (a forma da batuta: <N> --maestro --baton). Nada foi feito."
+  local _c; _c="$({ _ratchet_hits <<< "${_PR_FILES}"; _baton_paths <<< "${_PR_FILES}"; } | head -3 | tr '\n' ' ')"
+  [ -z "${_c}" ] || die "o PR #${PR} toca a catraca ou a batuta (${_c% }): a batuta não alcança o que a sustenta. Esse merge segue do maestro, pelo terminal dele (! bash ops/pr-merge-verified.sh ${PR} --maestro) ou pela palavra («pode rodar»). Nada foi feito."
+  say "✓ pela batuta (SAC-671): --maestro da sessão, fora da catraca"
+}
 _guard_pr_gate() {
   [ "${_CORE_SESSION}" = 1 ] && [ "${MAESTRO}" -eq 0 ] || return 0
   # «pode rodar»: o pedido nasce aqui (o que ele destrava é este gate), e a autorização viva o substitui
@@ -977,6 +992,7 @@ _OT_REPO="${_PMV_TARGET:-${_PMV_CORE_SLUG}}"
 [ "${#REPO_ARG[@]}" -ge 2 ] && _OT_REPO="$(_slug_norm "${REPO_ARG[1]}")"
 [ "${_CORE_SESSION}" = 1 ] && [ "${#REPO_ARG[@]}" -lt 2 ] && _OT_REPO="${_PMV_CORE_SLUG}"
 _one_touch_gate
+_baton_gate
 _guard_pr_gate
 # ══ MERGE ALHEIO DELEGADO (--foreign-repo, D_DELEGATE_FOREIGN_MERGE_VERIFIED_1113, 2026-11-13) ══════════════════
 # O selo delega à sessão o merge de PR num repo da família, só por este caminho, com CI verde, sem conflito e com

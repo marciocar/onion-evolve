@@ -456,6 +456,10 @@ def _moat_write_path(p, detail, verb="escrita", creates=True):
     if hit:
         cls, pat, wrapper = hit
         _moat_emit(cls, p, wrapper, "%s em %s — %s" % (verb, pat, detail))
+        return
+    anc = _moat_baton_ancestor(p, verb)
+    if anc:
+        _moat_emit("deploy", anc, "-", "%s na pasta-mãe %s do estado da batuta — %s" % (verb, p, detail))
 
 
 def _moat_sed_delim_end(s, j, d):
@@ -925,9 +929,30 @@ def _moat_forge_redirect(base, args, detail):
 # motor têm de ser byte a byte os da ponta da main do remoto (a régua das formas delegadas). Cada uso emite a linha
 # __ONION_MOAT_GRANT__, e o hook grava no diário antes de deixar passar. TETO: mesmo uid, camada de CONFORMIDADE; a
 # fronteira é a F0 (a sessão noutra conta). O ops/merge-serial.sh entra quando ganhar o --maestro (#1821, em rascunho).
+# Do refutador isolado de 2026-12-02: (1) a sessão DIGITA a frase no próprio painel (`tmux send-keys … batuta…`): o texto
+# que leva a frase da batuta ou do «pode rodar» a um terminal fecha; (2) mexer na PASTA-MÃE do estado (`mv`, `rm -r`,
+# `ln -s` de ~/.local/state/onion) fecha como escrita no estado; (3) o hardlink do estado (`ln <estado>/grant x`) fecha
+# pela ORIGEM, e o motor recusa arquivo com mais de um link.
+_MOAT_BATON_TEXT = re.compile(r"batuta|pode\s+(rodar|mergear)", re.I)
+_MOAT_BATON_ANCESTOR_SAFE = {"mkdir", "touch", "tee", "redirecionamento", "sed -i", "sed w", "dd"}
+
+
+def _moat_baton_targets():
+    return [pat for cls, pat, _w in MOAT_PATHS if cls == "deploy" and pat.rstrip("/").endswith("/onion/baton")]
+
+
+def _moat_baton_ancestor(p, verb):
+    """-> o alvo da batuta que fica DENTRO de `p` (mover, apagar ou ligar a pasta-mãe é escrever no estado), ou None."""
+    if not p or verb.split()[0] in _MOAT_BATON_ANCESTOR_SAFE or verb in _MOAT_BATON_ANCESTOR_SAFE:
+        return None
+    for q in {os.path.normpath(p), os.path.realpath(p)}:
+        for pat in _moat_baton_targets():
+            if pat.startswith(q.rstrip("/") + "/"):
+                return pat
+    return None
 _MOAT_GRANT_ENGINE = ".claude/utils/approval/baton_grant.py"
-_MOAT_GRANT_FORMS = {"ops/pr-merge-verified.sh": {"--maestro", "--keep-branch", "--sync", "--wait-ci-after-rebase",
-                                                  "--no-wait-after-rebase"}}  # (core-only)
+_MOAT_GRANT_FORMS = {"ops/pr-merge-verified.sh": {"--maestro", "--baton", "--keep-branch", "--sync",
+                                                  "--wait-ci-after-rebase", "--no-wait-after-rebase"}}  # (core-only)
 
 
 def _moat_grant_form(rel, words, args):
@@ -936,7 +961,8 @@ def _moat_grant_form(rel, words, args):
         return False
     if any(DYNAMIC.search(a) for a in args):
         return False
-    return "--maestro" in args[1:] and all(a in allowed for a in args[1:])
+    # --baton junto: com ela o script recusa o PR que muda a catraca ou a batuta (refutador isolado de 2026-12-02, item 5)
+    return "--maestro" in args[1:] and "--baton" in args[1:] and all(a in allowed for a in args[1:])
 
 
 def _moat_grant(rel, words, args):
@@ -1393,6 +1419,11 @@ def moat_command(words, raw_words, base, depth, env, piped, stdin_from):
                 _MOAT_COPIED[dp] = sp
         for p in dests:
             _moat_write_path(_moat_abspath(re.sub(r"^[^/:@]+@[^:]+:", "", p) if base in ("rsync", "scp") and ":" in p else p), detail, base)
+        if base == "ln" and not any(a in ("-s", "--symbolic") or (a.startswith("-") and not a.startswith("--") and "s" in a) for a in args):
+            for p in srcs:                                 # hardlink: o arquivo de origem passa a ter outro nome escrevível
+                ap = _moat_abspath(p)
+                if ap and any(os.path.realpath(ap) == t or os.path.realpath(ap).startswith(t.rstrip("/") + "/") for t in _moat_baton_targets()):
+                    _moat_emit("deploy", ap, "-", "ln (hardlink) da origem %s no estado da batuta — %s" % (ap, detail))
         if base == "ln" and len(pos) >= 2 and any(a in ("-s", "-sf", "-sfn", "-sn", "--symbolic") or
                                                   (a.startswith("-") and not a.startswith("--") and "s" in a) for a in args):
             # o link nasce DEPOIS de conferido o destino dele: `ln -s <servido> /tmp/w` é honesto; o que
@@ -1524,6 +1555,8 @@ def moat_command(words, raw_words, base, depth, env, piped, stdin_from):
                 moat_unanalyzable(words, "código embutido noutra linguagem/executor")
         elif base in ("ssh", "tmux", "screen", "parallel", "trap", "make", "busybox"):
             moat_unanalyzable(words, "código embutido noutra linguagem/executor")
+    if base in ("tmux", "screen") and any(_MOAT_BATON_TEXT.search(a) for a in args):
+        _moat_emit("batuta", base, "-", "%s levando a frase da batuta ou do «pode rodar» a um terminal — %s" % (base, detail))
     if base == "xargs":
         # o lib só monta o comando concreto para git/gh; aqui, para qualquer programa: com stdin LITERAL
         # (`echo onion-vps-x | xargs systemctl restart`) julga-se o comando montado; sem ele, pela forma

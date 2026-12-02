@@ -45,11 +45,13 @@ import unicodedata
 SCHEMA = "onion.baton-grant/1"
 MAX_S = 24 * 3600
 SCOPE = ["merge-guard-core-verified"]
-SCOPE_TEXT = "merge de guarda nos PRs do core pelo caminho verificado (bash ops/pr-merge-verified.sh <N> --maestro)"
+SCOPE_TEXT = ("merge de guarda nos PRs do core pelo caminho verificado (bash ops/pr-merge-verified.sh <N> --maestro --baton), "
+              "fora o PR que muda a catraca ou a própria batuta")
 HUMAN_PROMPT_SOURCES = {"typed", "queued"}
 FOREIGN_MARKERS = ("<cross-session-message", "<system-reminder", "<task-notification", "<teammate-message", "<channel",
                    "<<<untrusted")
 MIDTURN_SKEW_S = 30
+TOP_SKEW_S = 120      # a entrada de topo nasce no envio, segundos antes do hook: uma frase ANTIGA não sustenta concessão nova
 REVOKE = {"solta a batuta"}
 _H = r"([01]?[0-9]|2[0-3])(?:h|:|h(?=[0-5][0-9]))([0-5][0-9])?(?:h|min)?"
 _UNTIL_RE = re.compile(r"batuta( dourada)? at[eé] (?:(hoje|amanh[aã]) )?(?:[aà]s )?%s" % _H)
@@ -256,6 +258,12 @@ def transcript_human(g):
                     continue
                 cur = e.get("promptId")
                 if cur == pid and norm_phrase(_text(c)) == phrase:
+                    try:
+                        when = parse_utc(str(e.get("timestamp", ""))[:19] + "Z")
+                    except ValueError:
+                        continue
+                    if abs(when - granted) > TOP_SKEW_S:
+                        continue                          # a frase de outra hora (batuta antiga, já solta) não vale de novo
                     cands.append({"origin": e.get("origin"), "promptSource": e.get("promptSource"), "isMeta": e.get("isMeta"), "form": "topo"})
                 continue
             if e.get("type") != "attachment" or cur != pid:
@@ -285,8 +293,18 @@ def transcript_human(g):
                       % (o.get("kind") if isinstance(o, dict) else "?", f0.get("promptSource")))
 
 
+def single_link(path):
+    """Hardlink do estado é outro nome escrevível do mesmo arquivo (refutador isolado de 2026-12-02): recusa."""
+    try:
+        return os.lstat(path).st_nlink <= 1 and not os.path.islink(path)
+    except FileNotFoundError:
+        return True
+
+
 def live(sid):
     """-> (concessão, '') se vale para a sessão `sid` agora; (None, porquê) se não."""
+    if not single_link(grant_path()) or not single_link(diary_path()) or os.path.islink(state_dir()):
+        return None, "o estado da batuta tem link (hardlink ou symlink): fechado até o maestro conferir"
     try:
         with open(grant_path(), encoding="utf-8") as f:
             g = json.load(f)
