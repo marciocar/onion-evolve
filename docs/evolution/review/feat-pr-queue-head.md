@@ -2,9 +2,9 @@
 branch: feat/pr-queue-head
 pr: pendente
 date: 2026-12-02
-reviewed_diff_sha256: 46f59e2d5f8a761b5d9bed59eb2ec5c67dc4b1a21e5e327f2628fa22f2b05705
-reviewed_code_sha256: e48c4d1617dd100d69809049dd41f2d39b056591db4dc1800700ddc2b21e55b4
-reviewed_head: 5d91e464545e47854212b6ba0d1c79459cd1f4bf
+reviewed_diff_sha256: 8c2544ca89c22174bba4e0bcc4193db112b5eb5dcdc752a73ccdbd05287da5e8
+reviewed_code_sha256: bf2127fdba9e0e22068468b8dd9b1072eb5a29cdd207618617700763db96867f
+reviewed_head: 4cf6d663ded78dbb85cd656e0086bd47eb4f9e83
 findings_total: 18
 findings_real: 14
 findings_blocking: 0
@@ -140,4 +140,13 @@ gate final é o lint do commit no pr-finalize, que tem de dar 0 HARD.
   Achado N1, cosmético e sem cura: em `ops/merge-serial.sh` as linhas 63-65 e 69 repetem a ideia da dispensa nomeada.
 - **Selo:** `reviewed_diff_sha256: pendente`, sem `reviewed_code_sha256`, e `reviewed_head` igual ao head que o
   refutador leu. O pr-finalize carimba.
+- **Cura do pré-voo do agrupamento (`4cf6d663d`):** o 1º `pr-finalize --push` reprovou no pré-voo, com
+  `pr-finalize: (ff-a/b/c)` vermelhos. Era a costura dos dois PRs: o caso `(ff)` veio da main (SAC-648) e grava um
+  resíduo `pendente` sem `reviewed_head`, e o código do #1821 (SAC-650) passou a exigi-lo. Com isso, o motor parava no
+  «1 commit». Cura: o `_ff_run` chama o `_rh`, como o `_st_run` já fazia. A família `pre_push` ficou verde, com o
+  `(ff-MUT)` incluído.
+- **2ª passada do refutador isolado sobre o delta `5d91e4645..4cf6d663d`:** **APPROVED**, com 1 achado no total, 0 real
+  e 0 bloqueador. O `_rh` roda depois de todo o setup, inclusive os stubs. O `kgverdict` e o `verdict` voltam ao índice
+  pelo `reset --soft`, e o `(ff-MUT)` segue load-bearing. N1 (procedural, curado aqui): o selo de `ef691fd48` é
+  anterior à cura, então o resíduo volta a `pendente` com `reviewed_head` no head que esta passada leu.
 
