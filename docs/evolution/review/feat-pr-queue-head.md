@@ -2,8 +2,9 @@
 branch: feat/pr-queue-head
 pr: pendente
 date: 2026-12-02
-reviewed_diff_sha256: 3de01e8e3c9a8156f9d47e25a093778189f684e1372c0e78feb55e6ead5adef8
-reviewed_code_sha256: 24a7b0e7ef3450fb81d2ccb4f12fdc19eeb6a89cbc11ef4c0e326752c3354022
+reviewed_diff_sha256: 46f59e2d5f8a761b5d9bed59eb2ec5c67dc4b1a21e5e327f2628fa22f2b05705
+reviewed_code_sha256: e48c4d1617dd100d69809049dd41f2d39b056591db4dc1800700ddc2b21e55b4
+reviewed_head: 5d91e464545e47854212b6ba0d1c79459cd1f4bf
 findings_total: 18
 findings_real: 14
 findings_blocking: 0
@@ -119,3 +120,24 @@ gate final é o lint do commit no pr-finalize, que tem de dar 0 HARD.
   `ONION_FINALIZE_CHECKPOINT=1`. O hook rodaria o mesmo lint (14 min 45 s medidos nesta máquina) e passaria do teto
   do runner. O gate foi o do motor: contrato KG-SSOT, lint do COMMIT com 0 HARD e pré-voo das famílias alteradas,
   antes do push. O carimbo do `reviewed_diff_sha256` é dele. O gate final é o CI.
+
+## Agrupamento com o #1821 (2026-12-02)
+
+- **O quê:** o #1821 (`feat/merge-word-batch-and-seal`, SAC-651 e SAC-650) entrou nesta branch por merge
+  (`5d91e4645`), para uma palavra só do maestro e um CI só. O resíduo dele vem junto, no arquivo próprio
+  `docs/evolution/review/feat-merge-word-batch-and-seal.md` (7 passadas isoladas, veredito FIXED).
+- **Conflitos resolvidos no merge:** `ops/merge-serial.sh` e `ops/pr-finalize.sh` tinham um bloco cada, de um lado
+  só (HEAD vazio). Entrou o bloco do #1821 inteiro, com o contexto do HEAD e sem misturar lógica, conferido por
+  `bash -n`. O `docs/onion/testing-inventory.md` foi regenerado pelo `harness-inventory.sh`. O resíduo desta
+  branch ficou com o lado do #1818, porque o outro trazia o hash de diff antigo.
+- **Refutador isolado (sonnet, sem o contexto do autor, só leitura, por `git -C`) sobre `origin/main...5d91e4645`:**
+  **APPROVED**, com 1 achado no total, 0 real e 0 bloqueador. Os dois pontos resolvidos foram conferidos:
+  (a) o comentário «UMA PALAVRA PARA O LOTE» do merge-serial descreve o código. O `--maestro` é repassado a cada PR,
+  o `_guard_pr_gate` o dispensa, o `_fallback_guard_gate` não o dispensa, e a linha do MOAT existe. Ele convive com o
+  aviso de cabeça da fila, que não barra. (b) O bloco da conversão do selo no pr-finalize usa `die`, `_step`, `RES`,
+  `_field` e `onion_r56_reseal_legacy`, todos definidos antes. Ele roda depois da recusa da cabeça (rc 77, sem tocar
+  em nada), e o stage do resíduo entra no commit de índice sujo antes do rebase.
+  Achado N1, cosmético e sem cura: em `ops/merge-serial.sh` as linhas 63-65 e 69 repetem a ideia da dispensa nomeada.
+- **Selo:** `reviewed_diff_sha256: pendente`, sem `reviewed_code_sha256`, e `reviewed_head` igual ao head que o
+  refutador leu. O pr-finalize carimba.
+
