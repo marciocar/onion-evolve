@@ -1625,7 +1625,7 @@ while [ "$_mg" = CONFLICTING ] || [ "${_behind}" -gt 0 ]; do
   _fam="$(LC_ALL=C grep -o 'conflito de famílias acrescentadas lado a lado resolvido em [^ ]*' <<< "$_rb_out" | sed 's/^.* resolvido em //' | sort -u | paste -sd, -)"
   if [ "$_rb_rc" -ne 0 ] && [ -n "${_fam}" ] && ! grep -q 'conflito REAL em ' <<< "$_rb_out"; then
     _rebase_trail "${_old_head}" "—" "famílias da bancada acrescentadas lado a lado: ${_fam} (resolvido pelo driver)" "${_rebases}/${_REBASE_MAX}" "PARADO — rebaseado só na worktree, NÃO enviado; o resíduo pede re-revisão" "parado: rebaseado só na worktree, o resíduo pede re-revisão"
-    die "auto-rebase PARADO no carimbo do resíduo: o driver das famílias resolveu ${_fam}, a branch em ${_wt} está rebaseada e NÃO foi enviada, e o hash de código mudou pelo contexto — re-revise (reviewed_diff_sha256: pendente) e rode bash ops/pr-finalize.sh --push lá. pr-finalize disse: $(printf '%s\n' "$_rb_out" | tail -2 | tr '\n' ' ')"
+    die "auto-rebase PARADO no carimbo do resíduo: o driver das famílias resolveu ${_fam}, a branch em ${_wt} está rebaseada e NÃO foi enviada, e o hash de código mudou pelo contexto — re-revise (reviewed_diff_sha256: pendente, com reviewed_head: <o commit que o refutador leu>) e rode bash ops/pr-finalize.sh --push lá. pr-finalize disse: $(printf '%s\n' "$_rb_out" | tail -2 | tr '\n' ' ')"
   fi
   # SAC-649: rc 77 é a recusa da cabeça da fila (a cabeça mudou entre a leitura daqui e a do pr-finalize), não conflito
   # e a recusa do PRÓPRIO pedido (o motivo não pôde ser registrado: estado da fila sem escrita) também não é conflito

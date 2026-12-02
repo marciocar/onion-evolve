@@ -51,6 +51,11 @@
 #     revisado. Agora o resíduo guarda também `reviewed_code_sha256` (o diff SEM as projeções geradas), e o
 #     recarimbo só acontece se esse hash não mudou. Resíduo novo (`reviewed_diff_sha256: pendente`) é a
 #     declaração de quem revisou: carimba os dois. Código mudado depois da revisão = recusa, "re-revise".
+#   · O «PENDENTE» DIZ O QUE VIU (SAC-650, 2026-12-02): ele vem com `reviewed_head: <commit>`, o head que o refutador
+#     leu, e o carimbo só sai se o código de agora for o daquele head (o hash +/−, fora o resíduo e as projeções).
+#     Antes gravava o que estivesse no índice: no #1816 uma cura e uma edição à mão entraram sob o selo sem refutador.
+#   · O SELO NA FÓRMULA ANTIGA SE CONVERTE COM PROVA (SAC-651): onion_r56_reseal_legacy, antes do rebase (a forma
+#     antiga só se reproduz na base em que foi gravada). A CLI do mesmo recálculo é ops/residue-reseal.sh.
 #   · --push envia a branch atual; nunca a main (o veto de push protege, e este script recusa antes).
 #   · NUNCA RODA A BANCADA COMPLETA (D_BANCADA_SEMAFORO_DA_MAQUINA_SEM_COMPLETA_LOCAL, 2026-10-13): a bancada
 #     só roda em dois pontos, e os dois são estreitos. (1) O hook do commit de conteúdo: o pre-commit roda a
@@ -254,6 +259,21 @@ if [ "${REBASE}" = 1 ] && [ -r ops/pr-queue.sh ]; then
     *) echo "PR-FINALIZE: ⚠️ a cabeça da fila NÃO foi medida (pr-queue rc=${_hd_rc}: ${_hd_out##*$'\n'}) — sigo com o rebase" >&2 ;;
   esac
 fi
+# ── O SELO NA FÓRMULA ANTIGA SE CONVERTE ANTES DO REBASE (SAC-651, 2026-12-02) ────────────────────────────────────
+# A forma antiga do hash de código (patch-id com contexto) só reproduz o código enquanto a base não muda: depois do
+# rebase o contexto é outro e o selo antigo deixa de ser provável (o que se curou à mão no #1791, #1802 e #1811). Então
+# a conversão, com a prova no resíduo, acontece AQUI, antes. rc 2 (já na forma nova) e rc 1 (nem a antiga bate) seguem
+# calados: o _restamp adiante decide, e recusa o código mudado como sempre.
+# Com o diff `pendente` o bloco não roda (achado da passada isolada): o carimbo do pendente regrava o hash de código de
+# qualquer jeito, e a prova ficaria apontando para um selo que não é o final. Convertido, o resíduo entra no commit do
+# índice antes do rebase (o ramo «índice sujo» abaixo) — um commit só de resíduo, declarado.
+if [ "${REBASE}" = 1 ] && [ -f "${RES}" ] && [ -n "$(_field reviewed_code_sha256)" ] && [ "$(_field reviewed_diff_sha256)" != pendente ]; then
+  _step "recarimbo da fórmula (antes do rebase)"
+  if onion_r56_reseal_legacy "${RES}" "${RES}" >/dev/null; then
+    git add -- "${RES}" || die "não stageei o resíduo convertido"
+    echo "PR-FINALIZE: selo convertido da fórmula antiga para a nova antes do rebase, com a prova no resíduo"
+  fi
+fi
 _PRECOMMIT=0
 if [ "${REBASE}" = 1 ]; then
   _step "rebase sobre a origin/main"
@@ -416,14 +436,22 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
   # entre aspas ou com espaço no fim (4 resíduos do acervo usam aspas) caía no ramo de resíduo novo e o
   # motor recarimbava código não revisado. Só o literal `pendente` declara revisão nova.
   decl="$(_field reviewed_diff_sha256)"
+  local why
   if [ "${decl}" = pendente ]; then
-    :   # resíduo NOVO: é a declaração de quem revisou — carimba os dois
+    # resíduo NOVO: a declaração de quem revisou — e ela tem de dizer O QUE viu (SAC-650): o reviewed_head, cujo código
+    # tem de ser o de agora (mais só projeções e o próprio resíduo). Antes o carimbo gravava o que estivesse no índice.
+    why="$(onion_r56_pending_check "${RES}" "${RES}")" || die "o selo não sai: ${why}"
   elif ! grep -qE '^[0-9a-f]{64}$' <<< "${decl}"; then
     die "reviewed_diff_sha256 fora da forma canônica ('${decl}') — escreva 'pendente' (revisão nova) ou o hash de 64 hex"
   elif [ -z "${rcode}" ]; then
     die "resíduo caduco e SEM reviewed_code_sha256 — não dá para provar que só as projeções mudaram; re-revise e ponha 'reviewed_diff_sha256: pendente'"
   elif [ "${rcode}" != "${code}" ]; then
-    die "o CÓDIGO mudou depois da revisão (hash de código ${rcode:0:12} → ${code:0:12}) — re-revise e ponha 'reviewed_diff_sha256: pendente'; o motor não recarimba revisão que não houve"
+    # o selo na fórmula ANTIGA (SAC-651) que ainda reproduz o código de agora: converte com prova, e segue
+    if why="$(onion_r56_reseal_legacy "${RES}" "${RES}")"; then
+      echo "PR-FINALIZE: selo convertido da fórmula antiga para a nova, com a prova no resíduo (${rcode:0:12} → ${code:0:12})"
+    else
+      die "o CÓDIGO mudou depois da revisão (hash de código ${rcode:0:12} → ${code:0:12}) — re-revise e ponha 'reviewed_diff_sha256: pendente' com o reviewed_head que o refutador leu (selo da fórmula antiga: ops/residue-reseal.sh antes do rebase); o motor não recarimba revisão que não houve"
+    fi
   fi
   sed -i "s/^reviewed_diff_sha256: .*/reviewed_diff_sha256: ${sha}/" "${RES}"
   if grep -q '^reviewed_code_sha256:' "${RES}"; then sed -i "s/^reviewed_code_sha256: .*/reviewed_code_sha256: ${code}/" "${RES}"

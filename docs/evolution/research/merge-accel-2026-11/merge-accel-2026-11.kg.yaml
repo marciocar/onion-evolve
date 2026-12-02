@@ -5,7 +5,8 @@ meta:
   baseline: "2026-11-30"
   review_after: "2026-12-30"   # 30d: o que move esta decisão é FERRAMENTA (merge queue e rulesets do GitHub,
                                # o runner hospedado) e a forma da bancada, que muda a cada leva de PRs.
-  # ═══ TETO: 10 NÓS ═══ (8 usados)
+  # ═══ TETO: 14 NÓS ═══ (13 usados; o teto subiu de 10 no realinhamento de 2026-12-02: a suspensão do trem e as
+  # três peças de 02/12 entraram, cada uma com o card do Linear no trace)
   # SAC-625 (Linear), pedido do maestro em 2026-11-30: acelerar o caminho do merge ao CI no core, mantendo a
   # qualidade, a eficiência e a eficácia. Este grafo guarda a MEDIÇÃO de antes, o mapa das causas e a ordem
   # das curas proposta pelo colega merge-accel. A ordem (D_MERGE_ACCEL_ORDEM_2026_11) fica OPEN: o maestro sela.
@@ -111,7 +112,7 @@ nodes:
     verified_against: "bancada merge_skip_ci com os casos w1, bj1, bj2 e bj3 e seis mutantes (resíduo feat-merge-accel-fastpath.md)"
     label: "Cura A: o caminho rápido aceita a bancada mudada dos dois lados em famílias DISJUNTAS (juiz --blocks-pair) e a worktree fora do head julgado quando o conteúdo do PR é o mesmo antes e depois do rebase."
     narrative: "PR feat/merge-accel-fastpath. O conteúdo compara modo e blob de cada arquivo do PR (sem projeção gerada; no resíduo, sem o carimbo do sha), e família da bancada que cita arquivo do outro lado faz esperar. Replay nos casos reais: worktree, 2 de 3 com o conteúdo idêntico (o 3º head nunca foi empurrado e não se mede); bancada, 1 de 9. Rendimento esperado: 3 a 4 das 18 esperas. Na bancada o lado da main soma várias levas, e qualquer ambiguidade de leitura em qualquer uma vira «tudo»: 8 famílias são lidas como ambíguas inteiras por string multilinha na coluna 0, e curar essa leitura (protótipo medido) só troca o motivo nos mesmos 8 casos (aparecem radar_json_format, o acoplamento _fa_doc de federation_a2a e duas mudanças reais de motor). O rendimento sobe com a cura da leitura de string na coluna 0 dentro de família, e a cura de fundo é tirar o monolito do caminho de todo PR (famílias em arquivos próprios). A rede continua a mesma: bancada completa no push ao main, com alarme e PR de revert."
-    trace: "ops/pr-merge-verified.sh"
+    trace: "ops/pr-merge-verified.sh https://linear.app/sacola/issue/SAC-662"
   - id: D_MERGE_ACCEL_ORDEM_2026_11
     node_type: decision
     plane: DEV
@@ -162,6 +163,57 @@ nodes:
       locator: "lanes 1–7 dos runs 46371499044, 46353136220 e 46355844813; runs completos 46205100865..46353136220"
       method: "measurement: rodado pelo merge-accel em 2026-11-30"
       locality: "repo"
+  - id: E_TREM_SUSPENSO_RESIDUO_POR_BRANCH_2026_12_01
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.8
+    verified_at: "2026-12-02"
+    verified_against: "card SAC-661 lido por tm.sh item.read em 2026-12-02; review-artifact-check.sh deriva o resíduo do nome da branch (docs/evolution/review/<branch>.md)"
+    source_tier: 8
+    source_kind: primary
+    label: "O passo 5 do D_MERGE_ACCEL_ORDEM_2026_11 (trem local) está SUSPENSO desde a revisão isolada de 2026-12-01: o resíduo da REGRA 56 é lido pelo nome da branch, e num PR agrupado cada parte perderia a sua revisão."
+    narrative: "A suspensão aconteceu em 01/12 e não entrou no grafo: o nó da ordem seguia dizendo «5 trem local» como próximo passo. O realinhamento de 02/12 (pedido do maestro, medido pelo core) a registra aqui. A cura proposta no SAC-661 é casar o resíduo ao PR, ou ao conjunto de commits revisado, e não ao nome da branch; o trem empilha N PRs verdes, roda a bancada uma vez sobre a ponta e mergeia em ordem. Depende da cabeça da fila (#1818, SAC-649) e da palavra por lote (SAC-651). A fila nativa do GitHub segue fora: repo de usuário, mergeQueue nulo (E_MERGE_QUEUE_SO_EM_ORGANIZACAO)."
+    trace: "https://linear.app/sacola/issue/SAC-661 .claude/validation/review-artifact-check.sh"
+    provenance:
+      source: "card SAC-661 do Linear (realinhamento de 2026-12-02) e a regra do resíduo em .claude/validation/review-artifact-check.sh"
+      locator: "SAC-661, descrição: «suspenso pela revisão isolada de 01/12: num PR agrupado, o resíduo REGRA 56 é lido pelo nome da branch»"
+      method: "testimony: revisão isolada de 2026-12-01 registrada no card pelo core; a leitura pelo nome da branch conferida no código em 2026-12-02"
+      locality: "repo"
+  - id: C_PECA_FAIL_FAST_E_BANCADA_DE_VENDOR_2026_12_02
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.7
+    verified_at: "2026-12-02"
+    verified_against: "cards SAC-648 e SAC-647 lidos por tm.sh em 2026-12-02; PR #1817 aberto"
+    label: "Peça de 02/12, PR #1817: o pr-finalize roda primeiro as cargas rápidas (contrato KG-SSOT e lint) e só depois o pré-voo de bancada, e o PR que sobe vendor/kg-ssot roda a bancada completa no pré-voo local."
+    narrative: "Falha rápida: a recusa que viria do contrato ou do lint aparecia só depois de minutos de bancada. E a subida de vendor mexe em tudo o que a bancada exercita, então o seletor por família subestimava o alcance. PR aberto em 02/12; o grafo registra a peça, e o estado (mergeado ou não) se mede no forge."
+    trace: "https://linear.app/sacola/issue/SAC-648 https://linear.app/sacola/issue/SAC-647"
+  - id: C_PECA_CABECA_DA_FILA_2026_12_02
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.75
+    verified_at: "2026-12-02"
+    verified_against: "card SAC-649 lido por tm.sh em 2026-12-02; PR #1818 aberto, resíduo feat-pr-queue-head.md"
+    label: "Peça de 02/12, PR #1818: a fila de PRs ganha cabeça marcada; o pr-finalize --rebase recusa fora dela (rc 77) e o merge-serial e o verificado avisam e limpam a cabeça mergeada."
+    narrative: "«Três rebases é falta de método» (maestro, 01/12): o #1811 rebaseou três vezes porque vários PRs fechavam juntos. Rebase só na cabeça da fila, logo antes do merge; fora dela, --force-rebase com motivo registrado."
+    trace: "https://linear.app/sacola/issue/SAC-649"
+  - id: C_PECA_PALAVRA_POR_LOTE_E_SELO_HONESTO_2026_12_02
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    verified_at: "2026-12-02"
+    verified_against: "cards SAC-651 e SAC-650 lidos por tm.sh em 2026-12-02; hook do MOAT rodado contra a linha do merge-serial antes e depois da linha ato; bancadas merge_serial (mw), moat_gate (ato-lote), hook_regen_table (ph, rl), residue_schema (rh) e pre_push (ph-pf), cada uma com mutante"
+    label: "Peça de 02/12, PR empilhado no #1818: o --maestro do merge-serial vale para o lote nomeado, com o veto do MOAT na linha da série; o selo na fórmula antiga se converte com prova; e o «pendente» só carimba o código do reviewed_head que o refutador leu."
+    narrative: "Medido antes: sem a linha ato do merge-serial no ops/moat-targets.tsv, a sessão passava o hook com --maestro e o repassava a um filho que o hook não vê. O recarimbo da fórmula (onion_r56_reseal_legacy, ops/residue-reseal.sh e o pr-finalize antes do rebase) troca o curativo à mão do #1791, #1802 e #1811. O selo honesto cura o #1816: a cura e a edição à mão que entraram depois do refutador saíam carimbadas."
+    trace: "https://linear.app/sacola/issue/SAC-651 https://linear.app/sacola/issue/SAC-650"
 edges:
   - from: E_MEDICAO_ESPERAS_POS_REBASE_2026_11_30
     to: Q_MERGE_ACCEL_2026_11
@@ -192,4 +244,16 @@ edges:
     edge_type: SUPPORTS
   - from: E_MEDICAO_TEMPOS_CI_2026_11_30
     to: E_SELFTEST_LANES_PARTIDA_E_TABELA_REMEDIDA_2026_11_30
+    edge_type: SUPPORTS
+  - from: E_TREM_SUSPENSO_RESIDUO_POR_BRANCH_2026_12_01
+    to: D_MERGE_ACCEL_ORDEM_2026_11
+    edge_type: CONSTRAINS
+  - from: C_PECA_FAIL_FAST_E_BANCADA_DE_VENDOR_2026_12_02
+    to: D_MERGE_ACCEL_ORDEM_2026_11
+    edge_type: SUPPORTS
+  - from: C_PECA_CABECA_DA_FILA_2026_12_02
+    to: D_MERGE_ACCEL_ORDEM_2026_11
+    edge_type: SUPPORTS
+  - from: C_PECA_PALAVRA_POR_LOTE_E_SELO_HONESTO_2026_12_02
+    to: D_MERGE_ACCEL_ORDEM_2026_11
     edge_type: SUPPORTS
