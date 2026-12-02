@@ -3,17 +3,17 @@ branch: docs/ecosystem-channels
 pr: pendente
 date: 2026-12-02
 reviewed_diff_sha256: pendente
-reviewed_head: e7d8451cdece2f471fd04bbf9afc1ff5b3987ae2
-findings_total: 8
-findings_real: 8
+reviewed_head: 9dfd81cfbf3a18cfecb7d9cc5dc85c42e259578a
+findings_total: 10
+findings_real: 10
 findings_blocking: 2
-tokens: 118028
-duration_min: 3
-findings_fixed: 8
+tokens: 125167
+duration_min: 4
+findings_fixed: 9
 verdict: REJECTED_AND_FIXED
 elenxo: false
 reviewer: "subagente Explore isolado (sonnet), só leitura e git -C, sem o contexto da conversa, com mandato de refutar"
-nota: "PR só de documentação (KB + 1 nó de grafo). A 1ª passada leu a árvore antes do commit e reprovou; as curas entraram no commit revisado, e a 2ª passada do mesmo refutador conferiu esse commit e aprovou."
+nota: "PR só de documentação (KB + 1 nó de grafo). A 1ª passada leu a árvore antes do commit e reprovou; as curas entraram no commit revisado, e a 2ª passada do mesmo refutador conferiu esse commit e aprovou. O lint acusou depois 8 HARD de viagem (nomes de repo, ops/, contagem do índice); a cura entrou em 6c483eb0c, e a 3ª passada conferiu esse diff e aprovou. O último HARD (o marcador no source:) e os parênteses duplos entraram em 9dfd81cfb, que a 4ª passada aprovou."
 ---
 
 # Passada adversarial: `docs/ecosystem-channels`
@@ -35,7 +35,11 @@ Bloqueavam (2):
 
 Baixos (6), todos curados: SAC-611 é o ato de subida (não «o MVP»); a linha do post pode ser «rotina de»; a rota recusa `change`/`security` em vez de virar rascunho; o audit grava uma linha por tentativa; o papel do brain é testemunho dele; o `method` do nó prometia uma revisão ainda não feita.
 
-A 2ª passada, sobre o commit revisado, deu os 8 como curados e as 4 frases novas como sustentadas. Radar `--integrity --schema` rc 0 com 73 nós.
+A 2ª passada, sobre o commit e7d8451cd, deu os 8 como curados e as 4 frases novas como sustentadas. Radar `--integrity --schema` rc 0 com 73 nós.
+
+A cura do lint (6c483eb0c) trocou os nomes de dois repos por «o repo da operação da VPS» e «o repo da mensageria», pôs o marcador `(core-only)` nas citações de `ops/` e acertou o índice (65 conceitos, 122 documentos). A 3ª passada conferiu o diff: nenhuma frase mudou de sentido, e o disco tem 65 em `concepts/`. Ela deixou 2 achados baixos: os parênteses duplos na linha do drop-in, curados em 9dfd81cfb (4ª passada aprovou), e o nome dos repos neste resíduo, que fica como limite (abaixo).
+
+**Os `confirmed` de maior impacto do grafo editado (REGRA 87)**, conferidos: `E_OBJECAO_16_BAND_CLOSED_SAAS_NO_EVIDENCE`, `E_OBJECAO_15_BAND_AGENT_NEUTRAL_SERVES_CLAUDE_CODEX` e `E_OBJECAO_09_ARCHESTRA_FUNDED_DEPLOYED_CONTRADICTS_MOAT` falam do mercado (BAND e Archestra) e do fosso do backbone. O nó novo mapeia o canal que já existe e não afirma fosso, exclusividade nem produto: nenhum deles o responde nem o refuta.
 
 ## Mutantes
 
@@ -46,3 +50,4 @@ Não se aplica: o PR não muda código nem guarda.
 - O comportamento do brain da empresa (o que responde e o que não faz) não está no código destes repos. Ficou fora da KB pública; vai, marcado como relato dele, no manual local do dev.
 - O passo 5 da subida (a fila na cópia fixa do gate) é relatado pela messaging. A KB o declara assim.
 - O modelo do refutador (sonnet) é metadado da sessão, sem fonte no repo.
+- Achado baixo da 3ª passada, não curado: este resíduo e o nó do grafo citam os repos pelo nome. Os dois ficam em `docs/evolution/`, que não viaja para porta nem adotante.
