@@ -16693,7 +16693,16 @@ run_pre_push_selftests() {
      && [ "$(grep -o 'feat: conteudo' <<< "${_drs}" | wc -l)" = 1 ]; then
     record_pass "pr-finalize: (dr) --rebase com índice sujo → commita o conteúdo antes, rebaseia e passa (assunto do PR uma vez só)"
   else record_fail "pr-finalize: (dr) índice sujo" "rc=${_dr} assuntos=[${_drs}] main=${_drm} disse=${_dri}: $(tail -1 "${d}/dr/out" 2>/dev/null)"; fi
-  local _drmut="${d}/pf-dr-mut.sh"
+  # O MOTOR MUTADO PRECISA DA LIB (2026-12-02, achado no SAC-648): o pr-finalize carrega a lib de
+  # $(dirname BASH_SOURCE)/../.claude/validation/, e o mutante gravado solto em ${d}/ morria em «lib ausente» com rc 1.
+  # Os mutantes (dr), (st) e (sig) passavam no VAZIO (rc≠0 e linha ausente eram o que eles esperavam). Agora cada
+  # mutante mora em <dir>/ops/pr-finalize.sh com a lib ao lado, e o caso recusa a saída de mutante que não rodou.
+  _pf_mut_path() {  # <nome> → caminho do motor mutado, com a lib onde o motor a procura
+    local _md="${d}/mut-$1"
+    mkdir -p "${_md}/ops" "${_md}/.claude/validation" && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_md}/.claude/validation/"
+    printf '%s' "${_md}/ops/pr-finalize.sh"
+  }
+  local _drmut; _drmut="$(_pf_mut_path dr)"
   python3 - "${pf}" "${_drmut}" <<'PYM'
 import sys; s=open(sys.argv[1]).read()
 a='  if ! git diff --cached --quiet; then\n    _step "commit do conteúdo antes do rebase"'
@@ -16703,27 +16712,71 @@ PYM
   if cmp -s "${pf}" "${_drmut}"; then record_fail "pr-finalize: (dr-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
   else
     IFS=$'\t' read -r _dr _drs _drm _dri < <(_dr_run "${_drmut}" dr-mut)
-    if [ "${_dr}" != 0 ]; then record_pass "pr-finalize: (dr-MUT) com a recusa antiga o mesmo caso reprova (rc=${_dr}) — (dr) é load-bearing"
+    if [ "${_dr}" != 0 ] && grep -q 'exige índice limpo' "${d}/dr-mut/out" 2>/dev/null; then record_pass "pr-finalize: (dr-MUT) com a recusa antiga o mesmo caso reprova (rc=${_dr}) — (dr) é load-bearing"
     else record_fail "pr-finalize: (dr-MUT)" "a recusa antiga passou — (dr) não mede o índice sujo"; fi
   fi
   unset -f _dr_run
   # (st) a rodada que PARA nomeia a etapa e o código (2026-10-18): o lint do commit reprova → a última linha
-  #      diz «3 lint do commit» e rc=1. MUTANTE: sem a linha do trap de saída, (st) reprova.
+  #      diz «4 lint do commit» e rc=1. MUTANTE: sem a linha do trap de saída, (st) reprova.
   _st_run() {  # $1=motor $2=nome → saída do motor
     local _s="${d}/$2"
     _sbmk "${_s}" || { echo NOSB; return; }
     ( cd "${_s}/w" && echo v1 > a.txt && printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > "${R}" && echo 1 > verdict && git add -A ) >/dev/null 2>&1
     (cd "${_s}/w" && ONION_FINALIZE_CHECKPOINT=1 bash "$1" -m t1 2>&1) || true
   }
-  if grep -q 'parou na etapa «3 lint do commit» (rc=1)' <<< "$(_st_run "${pf}" st)"; then
-    record_pass "pr-finalize: (st) rodada que para nomeia a etapa e o rc («3 lint do commit», rc=1)"
+  if grep -q 'parou na etapa «4 lint do commit» (rc=1)' <<< "$(_st_run "${pf}" st)"; then
+    record_pass "pr-finalize: (st) rodada que para nomeia a etapa e o rc («4 lint do commit», rc=1)"
   else record_fail "pr-finalize: (st) etapa" "a saída não nomeou a etapa: $(_st_run "${pf}" st2 | tail -2 | tr '\n' ' ')"; fi
-  local _stmut="${d}/pf-st-mut.sh"
-  sed '/PR-FINALIZE: parou na etapa/d' "${pf}" > "${_stmut}"
+  local _stmut _stm; _stmut="$(_pf_mut_path st)"
+  sed '/PR-FINALIZE: parou na etapa/s/.*/    :/' "${pf}" > "${_stmut}"   # ':' e não apagar: o elif sem corpo é erro de sintaxe
   if cmp -s "${pf}" "${_stmut}"; then record_fail "pr-finalize: (st-MUT) setup" "a mutação não foi aplicada"
-  elif grep -q 'parou na etapa' <<< "$(_st_run "${_stmut}" st-mut)"; then record_fail "pr-finalize: (st-MUT)" "sem a linha a saída ainda nomeia — (st) não mede o trap"
+  elif _stm="$(_st_run "${_stmut}" st-mut)"; ! grep -q 'lint do COMMIT' <<< "${_stm}"; then record_fail "pr-finalize: (st-MUT) setup" "o mutante não chegou ao lint: $(tail -1 <<< "${_stm}")"
+  elif grep -q 'parou na etapa' <<< "${_stm}"; then record_fail "pr-finalize: (st-MUT)" "sem a linha a saída ainda nomeia — (st) não mede o trap"
   else record_pass "pr-finalize: (st-MUT) sem a linha do trap a etapa some — (st) é load-bearing"; fi
   unset -f _st_run
+  # (ff) FALHA RÁPIDO (SAC-648, 2026-12-02): o barato antes do caro. O #1815 só viu a catraca do contrato depois de
+  #      ~20 min de pré-voo. A ordem medida por um log de sequência que os stubs gravam: contrato (KG) → lint → pré-voo.
+  #      (ff-a) tudo verde: KG,LINT,PREFLIGHT nessa ordem e rc 0. (ff-b) contrato reprova: rc 1, para em «3 contrato
+  #      KG-SSOT», e o pré-voo NÃO roda. (ff-c) lint reprova: rc 1, KG,LINT, e o pré-voo NÃO roda.
+  #      MUTANTE: o pré-voo de volta ANTES do commit (a ordem antiga) roda a bancada em (ff-b) — o caso morde.
+  _ff_run() {  # $1=motor $2=nome $3=kg|lint|ok → "rc<TAB>sequência<TAB>etapa"
+    local _s="${d}/$2" _r=0
+    _sbmk "${_s}" || { printf 'NOSB\t\t\n'; return; }
+    ( cd "${_s}/w" && echo v1 > a.txt && printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > "${R}" \
+      && sed -i '1a echo KG >> "${FF_SEQ}"' ops/kg-gate-ci.sh && sed -i '1a echo LINT >> "${FF_SEQ}"' .claude/validation/lint-artifacts.sh \
+      && case "$3" in kg) echo piorou > kgverdict ;; lint) echo 1 > verdict ;; esac && git add -A \
+      && mkdir -p ops/testing \
+      && printf '#!/bin/bash\n[ "$1" = --families-only ] && { echo fam_x; exit 0; }\necho PREFLIGHT >> "${FF_SEQ}"\n' > ops/testing/preflight-run.sh ) >/dev/null 2>&1
+    : > "${_s}/seq"
+    (cd "${_s}/w" && FF_SEQ="${_s}/seq" ONION_FINALIZE_CHECKPOINT=1 bash "$1" -m t1 > "${_s}/out" 2>&1) || _r=$?
+    printf '%s\t%s\t%s\n' "${_r}" "$(paste -sd, "${_s}/seq")" "$(grep -o 'parou na etapa «[^»]*»' "${_s}/out" | head -1)"
+  }
+  local _ffr _ffq _ffe
+  IFS=$'\t' read -r _ffr _ffq _ffe < <(_ff_run "${pf}" ff-ok ok)
+  if [ "${_ffr}" = 0 ] && [ "${_ffq}" = KG,LINT,PREFLIGHT ]; then record_pass "pr-finalize: (ff-a) verde → contrato, lint e só então o pré-voo (KG,LINT,PREFLIGHT)"
+  else record_fail "pr-finalize: (ff-a) ordem" "rc=${_ffr} seq=[${_ffq}]: $(tail -1 "${d}/ff-ok/out" 2>/dev/null)"; fi
+  IFS=$'\t' read -r _ffr _ffq _ffe < <(_ff_run "${pf}" ff-kg kg)
+  if [ "${_ffr}" = 1 ] && [ "${_ffq}" = KG ] && [ "${_ffe}" = 'parou na etapa «3 contrato KG-SSOT»' ]; then
+    record_pass "pr-finalize: (ff-b) contrato KG-SSOT reprova → para em «3 contrato KG-SSOT» sem rodar lint nem pré-voo"
+  else record_fail "pr-finalize: (ff-b) contrato antes do pré-voo" "rc=${_ffr} seq=[${_ffq}] etapa=[${_ffe}]"; fi
+  IFS=$'\t' read -r _ffr _ffq _ffe < <(_ff_run "${pf}" ff-lint lint)
+  if [ "${_ffr}" = 1 ] && [ "${_ffq}" = KG,LINT ] && [ "${_ffe}" = 'parou na etapa «4 lint do commit»' ]; then
+    record_pass "pr-finalize: (ff-c) lint reprova → para em «4 lint do commit» sem rodar o pré-voo"
+  else record_fail "pr-finalize: (ff-c) lint antes do pré-voo" "rc=${_ffr} seq=[${_ffq}] etapa=[${_ffe}]"; fi
+  local _ffmut; _ffmut="$(_pf_mut_path ff)"
+  python3 - "${pf}" "${_ffmut}" <<'PYM'
+import sys; s=open(sys.argv[1]).read()
+a='_preflight\n_DONE=1'; b='# 1. conteúdo stageado'
+if a in s and b in s: s=s.replace(a,'_DONE=1',1).replace(b,'_preflight\n'+b,1)
+open(sys.argv[2],'w').write(s)
+PYM
+  if cmp -s "${pf}" "${_ffmut}"; then record_fail "pr-finalize: (ff-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
+  else
+    IFS=$'\t' read -r _ffr _ffq _ffe < <(_ff_run "${_ffmut}" ff-mut kg)
+    if [ "${_ffr}" = 1 ] && [[ "${_ffq}" == PREFLIGHT* ]]; then record_pass "pr-finalize: (ff-MUT) com o pré-voo antes do commit (a ordem antiga) a bancada roda antes do contrato — (ff-b) é load-bearing"
+    else record_fail "pr-finalize: (ff-MUT)" "o mutante não rodou o pré-voo primeiro: rc=${_ffr} seq=[${_ffq}]"; fi
+  fi
+  unset -f _ff_run
   # (sig) MORTA POR SINAL no meio (o caso medido: SIGTERM do runner ao GRUPO de processos): a linha diz
   #       o sinal e a etapa. MUTANTE: sem o trap de TERM o bash morre sem rodar o trap de saída.
   _sig_run() {  # $1=motor $2=nome → saída do motor depois do kill do grupo
@@ -16743,12 +16796,13 @@ PYM
   if grep -q 'MORREU por sinal TERM na etapa «' <<< "${_so}"; then
     record_pass "pr-finalize: (sig) morta por SIGTERM no grupo → nomeia o sinal e a etapa ($(grep -o 'etapa «.*»' <<< "${_so}" | head -1))"
   else record_fail "pr-finalize: (sig) sinal" "a saída não disse que morreu: $(tail -2 <<< "${_so}" | tr '\n' ' ')"; fi
-  local _sgmut="${d}/pf-sig-mut.sh"
+  local _sgmut _sgm; _sgmut="$(_pf_mut_path sig)"
   sed "/^trap '_SIG=TERM; exit 143' TERM$/d" "${pf}" > "${_sgmut}"
   if cmp -s "${pf}" "${_sgmut}"; then record_fail "pr-finalize: (sig-MUT) setup" "a mutação não foi aplicada"
-  elif grep -q 'MORREU por sinal' <<< "$(_sig_run "${_sgmut}" sig-mut)"; then record_fail "pr-finalize: (sig-MUT)" "sem o trap de TERM ainda disse que morreu — (sig) não mede o trap"
+  elif _sgm="$(_sig_run "${_sgmut}" sig-mut)"; grep -q 'lib ausente' <<< "${_sgm}"; then record_fail "pr-finalize: (sig-MUT) setup" "o mutante morreu na lib, antes do sinal: $(tail -1 <<< "${_sgm}")"
+  elif grep -q 'MORREU por sinal' <<< "${_sgm}"; then record_fail "pr-finalize: (sig-MUT)" "sem o trap de TERM ainda disse que morreu — (sig) não mede o trap"
   else record_pass "pr-finalize: (sig-MUT) sem o trap de TERM a rodada morre calada — (sig) é load-bearing"; fi
-  unset -f _sig_run
+  unset -f _sig_run _pf_mut_path
   # ── SAC-67 (2026-10-08) → F4 DAS PORTAS (2026-10-10): até a F4, conflito SÓ em plugins/ era projeção e o
   # --rebase o remontava das fontes. O `plugins/` saiu do core e deixou de ser projeção: um conflito ali é
   # tão REAL quanto qualquer outro, e o motor recusa. Conflito de FONTE continua recusa. Plugin de mentira:
@@ -55285,6 +55339,8 @@ run_preflight_families_selftests() {
     d="$(mktemp -d)"
     (
       cd "${d}" && git init -q -b main && mkdir -p ops/testing .claude/validation && cp "${_run}" ops/testing/
+      # uma base (commit na main): sem ela o desvio da subida de vendor (m) não lê o diff e compra a completa
+      git -c user.email=t@t -c user.name=t commit -q --allow-empty -m base
       printf '#!/bin/bash\necho "${PF_FAMS}"\n' > ops/testing/preflight-families.sh
       printf '#!/bin/bash\necho "$*" >> "%s/args"\necho "Passaram : 1"\n' "${d}" > .claude/validation/lint-selftest.sh
     ) >/dev/null 2>&1
@@ -55297,6 +55353,44 @@ run_preflight_families_selftests() {
     else record_fail "preflight-families: (l)" "com fixtures=[${_l1}] sem=[${_l2}]"; fi
     rm -rf "${d}"
   else record_skip "preflight-families: (l) ops/testing/preflight-run.sh ausente (adotante) → pulado"; fi
+  # (m) SUBIDA DE VENDOR COMPRA A COMPLETA (SAC-647, 2026-12-02): o #1815 subiu a kg-ssot para a 4.61, o pré-voo rodou
+  #     6 de 188 famílias e a quebra só apareceu no CI. Diff que toca vendor/kg-ssot/ ⇒ a bancada sem --families (a
+  #     completa), dizendo o porquê; diff fora dele segue seletivo. O preflight-run.sh é o REAL; seletor e bancada são
+  #     de mentira. MUTANTE: o caminho do vendor trocado no pathspec deixa a subida seletiva — (m) morde.
+  _m_run() {  # $1=preflight-run.sh $2=arquivo stageado → "args<TAB>disse-o-porquê"
+    local _md _a; _md="$(mktemp -d)"
+    (
+      cd "${_md}" && git init -q -b main && mkdir -p ops/testing .claude/validation vendor/kg-ssot/tools && cp "$1" ops/testing/preflight-run.sh
+      printf '#!/bin/bash\necho shell_pipefail_robustness\n' > ops/testing/preflight-families.sh
+      printf '#!/bin/bash\necho "$*" >> "%s/args"\necho "Passaram : 1"\n' "${_md}" > .claude/validation/lint-selftest.sh
+      echo v1 > vendor/kg-ssot/tools/kg_gate.py && echo a > outro.txt
+      git add -A && git -c user.email=t@t -c user.name=t commit -qm base && git update-ref refs/remotes/origin/main HEAD
+      git switch -q -c feat/x && echo v2 > "$2" && git add -- "$2"
+    ) >/dev/null 2>&1
+    local _mo; _mo="$(cd "${_md}" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL bash ops/testing/preflight-run.sh 2>&1)"
+    # separador '|', não tab: a completa não passa argumento, e o campo vazio some no IFS de branco. Bancada que não
+    # rodou não grava args e sai NORAN, nunca a completa por omissão.
+    printf '%s|%s\n' "$( [ -f "${_md}/args" ] && { _a="$(sed -n 1p "${_md}/args")"; printf '%s' "${_a:-FULL}"; } || printf NORAN)" "$(grep -q 'toca vendor/kg-ssot/' <<< "${_mo}" && echo sim || echo nao)"
+    rm -rf "${_md}"
+  }
+  if [ -f "${_run}" ]; then
+    local _ma _mw _mca _mcw
+    IFS='|' read -r _ma _mw < <(_m_run "${_run}" vendor/kg-ssot/tools/kg_gate.py)
+    IFS='|' read -r _mca _mcw < <(_m_run "${_run}" outro.txt)
+    if [ "${_ma}" = FULL ] && [ "${_mw}" = sim ] && [[ "${_mca}" == *"--families shell_pipefail_robustness"* ]] && [ "${_mcw}" = nao ]; then
+      record_pass "preflight-families: (m) diff em vendor/kg-ssot/ ⇒ pré-voo COMPLETO, dizendo o porquê; fora dele segue seletivo"
+    else record_fail "preflight-families: (m) subida de vendor" "vendor=[${_ma}] disse=${_mw} · fora=[${_mca}] disse=${_mcw}"; fi
+    local _mmut; _mmut="$(mktemp)"
+    sed 's#-- vendor/kg-ssot/ 2>#-- vendor/kg-ssot-MUT/ 2>#' "${_run}" > "${_mmut}"
+    if cmp -s "${_run}" "${_mmut}"; then record_fail "preflight-families: (m-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
+    else
+      IFS='|' read -r _ma _mw < <(_m_run "${_mmut}" vendor/kg-ssot/tools/kg_gate.py)
+      if [[ "${_ma}" == *--families* ]]; then record_pass "preflight-families: (m-MUT) sem o desvio do vendor a subida roda seletiva — (m) é load-bearing"
+      else record_fail "preflight-families: (m-MUT)" "o mutante ainda pediu a completa: [${_ma}]"; fi
+    fi
+    rm -f "${_mmut}"
+  else record_skip "preflight-families: (m) ops/testing/preflight-run.sh ausente (adotante) → pulado"; fi
+  unset -f _m_run
 
   # (c..f) A PORTA MINI (2026-11-06, tarefa #31): #1497 e #1501 reprovaram no CI na door_mini (a) por ponteiro
   #   morto num arquivo que viaja ao mini, e o pré-voo não a escolhia. A superfície vem do roles.yaml do
@@ -64714,7 +64808,7 @@ if o in s:
   if [ "${ri}" = 0 ]; then record_pass "load-lease: (i) pre-commit espera a carga ANTES da faixa de bancada"
   else record_fail "load-lease: (i) pre-commit espera a carga ANTES da faixa de bancada" "chamada ao wait ausente ou depois da bancada"; fi
   _prove_mutation "load-lease: (i) pre-commit (MUT: wait→check)" "${d}/h.sh" "${d}/hm.sh" "${ri}" "${rm_}"
-  _c_wired_fin() { awk '/load_lease_(wait|acquire) / && !w { w = NR } /^_step "0 pré-voo"/ { p = NR } END { exit !(w && p && w < p) }' "$1"; }
+  _c_wired_fin() { awk '/load_lease_(wait|acquire) / && !w { w = NR } /^_step "1 commit/ { p = NR } END { exit !(w && p && w < p) }' "$1"; }
   cp "${fin}" "${d}/f.sh"; sed -E 's#load_lease_(wait|acquire) #load_lease_none #g' "${fin}" > "${d}/fm.sh"
   ri=1; rm_=1; _c_wired_fin "${d}/f.sh" && ri=0; _c_wired_fin "${d}/fm.sh" && rm_=0
   if [ "${ri}" = 0 ]; then record_pass "load-lease: (i) pr-finalize espera a carga ANTES do pré-voo"
