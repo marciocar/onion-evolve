@@ -331,7 +331,9 @@ def _moat_abspath(w, base=None):
     """Caminho absoluto de uma palavra, ou None se não se prova (dinâmico, diretório desconhecido)."""
     # $HOME e $XDG_STATE_HOME no INÍCIO da palavra valem o que valem no ambiente do hook, que é o da sessão (refutador
     # isolado de 2026-12-02, 2ª passada: `mv "$HOME/.local/state/onion" /tmp/o` passava por ser palavra dinâmica)
-    m = _MOAT_ENV_HEAD.match(w or "")
+    # só no juiz do MOAT: o plugin-write-judge (que carrega este arquivo e define _PW) expande o $HOME pela própria regra,
+    # e a bancada dele prova essa regra por mutante; expandir aqui também a tornava enfeite (CI do #1822, J4e-home)
+    m = None if "_PW" in globals() else _MOAT_ENV_HEAD.match(w or "")
     if m and os.environ.get(m.group(2) or m.group(3)):
         w = os.environ[m.group(2) or m.group(3)] + w[m.end():]
     if not w or DYNAMIC.search(w) or w == "-":
