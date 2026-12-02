@@ -11884,8 +11884,23 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
   # (g17) a frase PARTIDA digitada no próprio painel (sem -t: o painel corrente) fecha pelo alvo, não pelo texto
   _bg_g17() { local r; r="$(TMUX_PANE=%99 _bgm "$1" "tmux send-keys bat 'uta dourada por 4h' Enter")"; _bgok "2:MOAT/batuta" "${r}" || { BG_WHY="o send-keys partido passou: ${r:0:200}"; return 1; }; }
   _bgcase "(g17) tmux send-keys da frase partida no próprio painel → VETO" "${J}" \
-    $'    if t is None or DYNAMIC.search(t):\n        return True' $'    if t is None or DYNAMIC.search(t):\n        return False' _bg_g17
-  unset -f _bg_g16 _bg_g17
+    $'        if t is None or DYNAMIC.search(t):\n            return True' $'        if t is None or DYNAMIC.search(t):\n            return False' _bg_g17
+  # (g18) da 3ª passada: o prefixo (send-k), a cadeia (set-buffer \; paste-buffer) e o run-shell, com a sessão no tmux
+  _bg_g18() { local r f
+    for f in "tmux send-k bat 'uta dourada por 4h' Enter" "tmux set-buffer bat \\; paste-buffer" "tmux run-shell 'echo oi'"; do
+      r="$(TMUX_PANE=%99 _bgm "$1" "${f}")"; _bgok "2:MOAT/batuta" "${r}" || { BG_WHY="passou: ${f} → ${r:0:160}"; return 1; }
+    done; }
+  _bgcase "(g18) tmux por prefixo, cadeia e run-shell no próprio painel → VETO" "${J}" \
+    '    for seg in segs:' '    for seg in segs[:0]:' _bg_g18
+  # (g19) digitar no painel de OUTRA sessão (orquestração da casa) segue passando: o tmux da bancada resolve o alvo
+  if command -v tmux >/dev/null 2>&1 && TMUX= tmux -L "onion-bg-$$" new-session -d -s bg 2>/dev/null; then
+    local _bgp; _bgp="$(TMUX= tmux -L "onion-bg-$$" display-message -p -t bg '#{pane_id}')"
+    local _r19; _r19="$(TMUX_PANE=%99999 _bgm w0 "tmux -L onion-bg-$$ send-keys -t ${_bgp} 'ls' Enter")"
+    TMUX= tmux -L "onion-bg-$$" kill-server 2>/dev/null || true
+    if [ "${_r19%%|*}" = 0 ]; then record_pass "baton-grant: (g19) send-keys ao painel de outra sessão passa"
+    else record_fail "baton-grant: (g19) send-keys ao painel de outra sessão passa" "${_r19:0:200}"; fi
+  else record_skip "baton-grant: (g19) tmux ausente → pulado"; fi
+  unset -f _bg_g16 _bg_g17 _bg_g18
   unset -f _bgw _bgenv _bgu _bgt _bgforge _bgm _bgwr _bgok _bgcase _bg_g1 _bg_g2 _bg_g3 _bg_g4a _bg_g4b _bg_g5 _bg_g6a _bg_g6b _bg_g7 _bg_g8 _bg_g9 _bg_g10 \
     _bg_g11 _bg_g12 _bg_g13 _bg_g14a _bg_g14b _bg_g15
   rm -rf "${d}"

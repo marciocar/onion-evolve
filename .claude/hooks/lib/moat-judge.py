@@ -945,35 +945,70 @@ _MOAT_BATON_TEXT = re.compile(r"batuta|pode\s+(rodar|mergear)", re.I)
 _MOAT_BATON_ANCESTOR_SAFE = {"mkdir", "touch", "tee", "redirecionamento", "sed -i", "sed w", "dd"}
 
 
-_MOAT_TMUX_TYPE = {"send-keys", "send", "paste-buffer", "pasteb"}
+# o tmux aceita o PREFIXO único do comando (`send-k`), aliases (`send`, `pasteb`, `run`, `source`, `if`, `confirm`) e
+# encadeia com `;` (3ª passada do refutador de 2026-12-02). DIGITAM no painel: send-keys e paste-buffer (o alvo decide);
+# RODAM comando que pode digitar em qualquer painel: run-shell, source-file, if-shell, command-prompt, confirm-before
+# (com a sessão no tmux, fecham sempre).
+_MOAT_TMUX_TYPE = ("send-keys", "paste-buffer")
+_MOAT_TMUX_RUN = ("run-shell", "source-file", "if-shell", "command-prompt", "confirm-before")
+_MOAT_TMUX_ALIAS = {"send": "send-keys", "pasteb": "paste-buffer", "run": "run-shell", "source": "source-file",
+                    "if": "if-shell", "confirm": "confirm-before"}
+
+
+def _moat_tmux_cmd(w):
+    """o nome canônico do subcomando `w` (alias ou prefixo de um dos que digitam ou rodam), ou None."""
+    if w in _MOAT_TMUX_ALIAS:
+        return _MOAT_TMUX_ALIAS[w]
+    for n in _MOAT_TMUX_TYPE + _MOAT_TMUX_RUN:
+        if len(w) >= 3 and n.startswith(w):
+            return n
+    return None
 
 
 def _moat_tmux_own_pane(base, args):
-    """True se o tmux DIGITA (send-keys, paste-buffer) no painel da própria sessão: sem -t (o painel corrente), -t
-    dinâmico, ou -t que o tmux resolve para o $TMUX_PANE do hook (o da sessão). A frase partida em pedaços, em hex
-    (-H) ou por buffer não traz o texto inteiro em nenhum argumento: o que fecha é o ALVO. Digitar no painel de outra
-    sessão (a orquestração da casa) passa; a injeção por par é teto declarado (SAC-671)."""
+    """True se o tmux DIGITA no painel da própria sessão (send-keys/paste-buffer sem -t, com -t dinâmico ou com -t que
+    resolve para o $TMUX_PANE do hook, inclusive resolução vazia ou falha), ou RODA comando de dentro (run-shell e
+    afins), em QUALQUER subcomando da cadeia. A frase partida, em hex ou por buffer não traz o texto inteiro: o que
+    fecha é o ALVO. Digitar no painel de OUTRA sessão (a orquestração da casa) passa; a injeção por par é teto (SAC-671)."""
     if base != "tmux" or not os.environ.get("TMUX_PANE"):
         return False
     k = 0
     while k < len(args) and args[k].startswith("-"):
         k += 2 if args[k] in ("-L", "-S", "-f", "-c", "-T") else 1
-    if k >= len(args) or args[k] not in _MOAT_TMUX_TYPE:
-        return False
-    sub = args[k + 1:]
-    t = None
-    for j, a in enumerate(sub):
-        if a == "-t" and j + 1 < len(sub):
-            t = sub[j + 1]
-        elif a.startswith("-t") and len(a) > 2 and not a.startswith("--"):
-            t = a[2:]
-    if t is None or DYNAMIC.search(t):
-        return True
-    try:
-        r = subprocess.run(["tmux", "display-message", "-p", "-t", t, "#{pane_id}"], capture_output=True, text=True, timeout=3)
-    except Exception:
-        return True
-    return r.returncode != 0 or r.stdout.strip() == os.environ["TMUX_PANE"]
+    segs, cur = [], []
+    for a in args[k:]:
+        if a in (";", "\\;"):
+            segs.append(cur); cur = []
+        elif a.endswith(";") and not a.endswith("\\;") and len(a) > 1:
+            cur.append(a[:-1]); segs.append(cur); cur = []
+        else:
+            cur.append(a)
+    segs.append(cur)
+    for seg in segs:
+        if not seg:
+            continue
+        name = _moat_tmux_cmd(seg[0]) if not DYNAMIC.search(seg[0]) else "send-keys"
+        if name is None:
+            continue
+        if name in _MOAT_TMUX_RUN:
+            return True
+        t = None
+        for j, a in enumerate(seg[1:]):
+            if a == "-t" and j + 2 < len(seg):
+                t = seg[j + 2]
+            elif a.startswith("-t") and len(a) > 2 and not a.startswith("--"):
+                t = a[2:]
+        if t is None or DYNAMIC.search(t):
+            return True
+        try:
+            # o mesmo servidor que o comando mira (-L/-S antes do subcomando)
+            r = subprocess.run(["tmux"] + list(args[:k]) + ["display-message", "-p", "-t", t, "#{pane_id}"], capture_output=True, text=True, timeout=3)
+        except Exception:
+            return True
+        got = r.stdout.strip()
+        if r.returncode != 0 or not got or got == os.environ["TMUX_PANE"]:
+            return True
+    return False
 
 
 def _moat_baton_targets():
@@ -1594,6 +1629,11 @@ def moat_command(words, raw_words, base, depth, env, piped, stdin_from):
                 moat_unanalyzable(words, "código embutido noutra linguagem/executor")
         elif base in ("ssh", "tmux", "screen", "parallel", "trap", "make", "busybox"):
             moat_unanalyzable(words, "código embutido noutra linguagem/executor")
+    # a cadeia do tmux (`tmux set-buffer x \; paste-buffer`) chega partida pelo tokenizador: o subcomando vira a palavra
+    # de comando do pedaço seguinte. Nenhum binário se chama assim, então ele se julga como o tmux (3ª passada)
+    _tsub = bool(os.environ.get("TMUX_PANE")) and ("-" in base or base == "pasteb") and _moat_tmux_cmd(base) is not None
+    if _tsub and _moat_tmux_own_pane("tmux", [base] + list(args)):
+        _moat_emit("batuta", base, "-", "subcomando do tmux %s (cadeia) digitando ou rodando no PRÓPRIO painel da sessão — %s" % (base, detail))
     if base in ("tmux", "screen") and (any(_MOAT_BATON_TEXT.search(a) for a in args) or _moat_tmux_own_pane(base, args)):
         _moat_emit("batuta", base, "-", "%s digitando no PRÓPRIO painel da sessão, ou levando a frase da batuta ou do «pode rodar» a um terminal — %s" % (base, detail))
     if base == "xargs":

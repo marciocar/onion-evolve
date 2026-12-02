@@ -125,7 +125,7 @@ signal=$(
     # e do wrapper da persona do Slack (ops/slack-persona.sh) (core-only)
     printf '%s\n' ONION_SLACK_PERSONA_TEST
     # a frase da batuta ou do «pode rodar» levada a um terminal (tmux send-keys) pela sessão (SAC-671)
-    printf '%s\n' batuta 'pode rodar' 'pode mergear' send-keys paste-buffer pasteb
+    printf '%s\n' batuta 'pode rodar' 'pode mergear' tmux send- paste- pasteb run-shell source-file if-shell command-prompt confirm-before
   } | grep -v '^$' | sed 's/[][\.*^$+?(){}|/]/\\&/g' | sort -u | paste -sd'|' -)
 moat_action='(^|[^[:alnum:]_-])(systemctl|service|docker|rsync|cp|mv|install|tee|ln|rm|mkdir|touch|chmod|chown|dd|tar|unzip|crontab|systemd-run|at|batch|git|eval|xargs|sed|curl|wget)([^[:alnum:]_-]|$)|>'
 # rota dinâmica: SÓ os programas cujo alvo é um NOME (unidade, container, crontab) ou que tornam o texto opaco
