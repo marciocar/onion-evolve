@@ -67675,7 +67675,7 @@ MP_PY
   # _mprun <hook> <transcript> [active] → rc (gh falso: MP_GH aponta o binário; padrão = gh desligado)
   _mprun() { local rc=0; printf '{"session_id":"S1","transcript_path":"%s","stop_hook_active":%s}' "${d}/$2.jsonl" "${3:-false}" \
       | env -u ONION_MERGE_PRECHECK_GUARD ONION_MERGE_PRECHECK_STATE_DIR="${d}/st" ONION_MERGE_PRECHECK_GH="${MP_GHMODE:-off}" \
-        ONION_MERGE_PRECHECK_GH_BIN="${MP_GH:-${d}/gh-fail}" CLAUDE_PROJECT_DIR="${REPO_ROOT}" bash "$1" >"${d}/out" 2>&1 || rc=$?; echo "${rc}"; }
+        ONION_MERGE_PRECHECK_GH_BIN="${MP_GH:-${d}/gh-fail}" CLAUDE_PROJECT_DIR="${MP_ROOT:-${REPO_ROOT}}" bash "$1" >"${d}/out" 2>&1 || rc=$?; echo "${rc}"; }
   printf '#!/bin/sh\nexit 1\n' > "${d}/gh-fail"
   printf '#!/bin/sh\necho bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb OPEN\n' > "${d}/gh-other"
   printf '#!/bin/sh\necho 4b028cf6a1234567890123456789012345678901 OPEN\n' > "${d}/gh-same"
@@ -67723,6 +67723,10 @@ pr-ready: PR #1818 está MERGED, não OPEN'
   _mptx ok_then_missing "${CMD}" "$(python3 -c 'import json,sys; print(json.dumps([["bash ops/pr-ready.sh 1818", sys.argv[1], 0],["bash ops/pr-ready.sh 1818", sys.argv[2], 1]]))' "${R_OK}" "${R_MISSING}")"
   _mptx var_n "${CMD}" "$(python3 -c 'import json,sys; print(json.dumps([["N=1818; bash ops/pr-ready.sh $N", sys.argv[1], 0]]))' "${R_OK}")"
   _mptx backtick 'Pode rodar `ops/pr-merge-verified.sh` 1818 --maestro.' '[["ls","ok",0]]'
+  _mptx grep_cite "${CMD}" "$(python3 -c 'import json,sys; print(json.dumps([["grep -rn \"pr-ready.sh\" docs/", "docs/x.md:3: " + sys.argv[1], 0]]))' "PRONTO — PR #1818 @ 4b028cf6a123")"
+  _mptx other_cmd_repo 'Rode `gh pr view 5 --repo dono/outro; bash ops/pr-merge-verified.sh 1818 --maestro`.' '[["ls","ok",0]]'
+  _mptx var_n_missing "${CMD}" "$(python3 -c 'import json,sys; print(json.dumps([["N=1818; bash ops/pr-ready.sh $N", sys.argv[1], 0],["bash ops/pr-ready.sh $N", sys.argv[2], 1]]))' "${R_OK}" "${R_MISSING}")"
+  _mptx r_in_word 'Rode `bash ops/pr-merge-verified.sh 1818 --maestro` (veja o CI-R 9).' '[["ls","ok",0]]'
 
   # (m1) o defeito VERBATIM de 02/12: o comando no bloco de código, sem pr-ready no turno (o PRONTO do turno ANTIGO não vale)
   _mp1() { local rc; rc="$(_mprun "$1" no_check)"; MP_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'ops/pr-ready.sh 1818' "${d}/out"; }
@@ -67744,7 +67748,7 @@ pr-ready: PR #1818 está MERGED, não OPEN'
   _mpcase "(m4b) mesma chamada com FALTA do N e PRONTO de outro N ⇒ rc 2" _mp4b "r'PRONTO — PR #' + en + r' @" "r'PRONTO — PR #\d+ @"
   # (m5) resposta sem comando de merge do maestro (o verificado citado sem --maestro) ⇒ sai
   _mp5() { local rc; rc="$(_mprun "$1" no_cmd)"; MP_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
-  _mpcase "(m5) texto sem comando --maestro ⇒ rc 0" _mp5 "    if '--maestro' not in NEG.sub('', line) or foreign(line): continue" "    if foreign(line): continue"
+  _mpcase "(m5) texto sem comando --maestro ⇒ rc 0" _mp5 "    if '--maestro' not in NEG.sub('', line): continue" "    pass"
   # (m6) a menção narrativa a um PR já mergeado: o pr-ready do turno disse MERGED ⇒ sai
   _mp6() { local rc; rc="$(_mprun "$1" merged)"; MP_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _mpcase "(m6) pr-ready disse MERGED (narrativa) ⇒ rc 0" _mp6 "    if got == 'closed':" "    if False:"
@@ -67777,7 +67781,7 @@ pr-ready: PR #1818 está MERGED, não OPEN'
   _mpcase "(m14) «sem --maestro» ⇒ rc 0" _mp14 "if '--maestro' not in NEG.sub('', line)" "if '--maestro' not in line"
   # (m15) merge de OUTRO repo com --maestro: o pr-ready não o mede ⇒ sai (achado 2 do refutador)
   _mp15() { local rc; rc="$(_mprun "$1" foreign)"; MP_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
-  _mpcase "(m15) --repo de outro repo ⇒ rc 0" _mp15 " or foreign(line): continue" " or False: continue"
+  _mpcase "(m15) --repo de outro repo ⇒ rc 0" _mp15 "        if not foreign(segment(line, m.start())): wanted.append(m.group(1))" "        wanted.append(m.group(1))"
   # (m15b) --repo apontando o PRÓPRIO core segue exigindo ⇒ barra
   _mp15b() { local rc; rc="$(_mprun "$1" core_repo)"; MP_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
   _mpcase "(m15b) --repo do próprio core ⇒ rc 2" _mp15b "    return not core or slug != core" "    return True"
@@ -67786,10 +67790,25 @@ pr-ready: PR #1818 está MERGED, não OPEN'
   _mpcase "(m16) PRONTO e depois FALTA ⇒ rc 2" _mp16 "+ en + r'(?!\\d)', cmd): got, sha = None, ''" "+ en + r'(?!\\d)', cmd): pass"
   # (m17) N em variável: o N vem da saída do pr-ready ⇒ sai (achado 3)
   _mp17() { local rc; rc="$(_mprun "$1" var_n)"; MP_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
-  _mpcase "(m17) pr-ready.sh com N em variável e PRONTO do N ⇒ rc 0" _mp17 "        if 'pr-ready.sh' not in cmd: continue" "        if not re.search(r'pr-ready\\.sh\\s+\\d', cmd): continue"
+  _mpcase "(m17) pr-ready.sh com N em variável e PRONTO do N ⇒ rc 0" _mp17 "        if not INVOKE.search(cmd): continue" "        if not re.search(r'pr-ready\\.sh\\s+\\d', cmd): continue"
   # (m18) crase entre o script e o número, sem pr-ready ⇒ barra (achado 6)
   _mp18() { local rc; rc="$(_mprun "$1" backtick)"; MP_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
   _mpcase "(m18) crase antes do N ⇒ rc 2" _mp18 "Q = r'[" "Q = r'' and r'["
+  # (m19) um grep que CITA uma linha PRONTO não é a medição ⇒ barra (2ª passada do refutador, 02/12)
+  _mp19() { local rc; rc="$(_mprun "$1" grep_cite)"; MP_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
+  _mpcase "(m19) grep citando PRONTO ⇒ rc 2" _mp19 "        if not INVOKE.search(cmd): continue" "        if 'pr-ready.sh' not in cmd: continue"
+  # (m20) o --repo de OUTRO comando da mesma linha não isenta o merge do core ⇒ barra
+  _mp20() { local rc; rc="$(_mprun "$1" other_cmd_repo)"; MP_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
+  _mpcase "(m20) --repo de outro comando na linha ⇒ rc 2" _mp20 "    return re.split(r'[;|&]', line[i:], maxsplit=1)[0]" "    return line"
+  # (m21) N em variável: a FALTA (que não traz o N) depois do PRONTO derruba o PRONTO ⇒ barra
+  _mp21() { local rc; rc="$(_mprun "$1" var_n_missing)"; MP_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
+  _mpcase "(m21) N em variável, PRONTO e depois FALTA ⇒ rc 2" _mp21 "re.M) and not re.search(" "re.M) and False and not re.search("
+  # (m22) -R dentro de palavra («CI-R 9») não é flag de repo ⇒ barra
+  _mp22() { local rc; rc="$(_mprun "$1" r_in_word)"; MP_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
+  _mpcase "(m22) -R dentro de palavra ⇒ rc 2" _mp22 "re.search(r'(?<![\\w-])(?:--repo|-R)" "re.search(r'(?:--repo|-R)"
+  # (m23) fora do core (porta, adotante: sem o raio-x na oficina) a exigência não teria cura ⇒ o hook não julga
+  _mp23() { local rc; rc="$(MP_ROOT="${d}" _mprun "$1" no_check)"; MP_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _mpcase "(m23) repo sem o raio-x do core ⇒ rc 0" _mp23 '[ -f "${ROOT}/ops/pr-ready.sh" ] || exit 0' '[ -f "${ROOT}/ops/pr-ready.sh" ] || true'
   # (m12) registrado em hooks.Stop do settings.json (guarda exercitada e não registrada nunca dispara)
   local cfg="${REPO_ROOT}/.claude/settings.json" ri=1 rm_=1
   _c_mpreg() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if any("stop-merge-command-precheck.sh" in h.get("command","") for m in d["hooks"]["Stop"] for h in m.get("hooks",[])) else 1)' "$1"; }
@@ -67798,7 +67817,7 @@ pr-ready: PR #1818 está MERGED, não OPEN'
   if [ "${ri}" = 0 ]; then record_pass "merge-precheck-stop-guard: (m12) registrado em hooks.Stop do settings.json"
   else record_fail "merge-precheck-stop-guard: (m12) registrado em hooks.Stop do settings.json" "o hook não está em hooks.Stop"; fi
   _prove_mutation "merge-precheck-stop-guard: (m12) registro (MUT: nome trocado)" "${d}/s.json" "${d}/sm.json" "${ri}" "${rm_}"
-  unset -f _mptx _mprun _mpcase _mp1 _mp2 _mp2b _mp3 _mp4 _mp4b _mp5 _mp6 _mp7 _mp7b _mp8 _mp9 _mp10 _mp11 _mp13 _mp14 _mp15 _mp15b _mp16 _mp17 _mp18 _c_mpreg
+  unset -f _mptx _mprun _mpcase _mp1 _mp2 _mp2b _mp3 _mp4 _mp4b _mp5 _mp6 _mp7 _mp7b _mp8 _mp9 _mp10 _mp11 _mp13 _mp14 _mp15 _mp15b _mp16 _mp17 _mp18 _mp19 _mp20 _mp21 _mp22 _mp23 _c_mpreg
   rm -rf "${d}"
 }
 _family run_merge_precheck_stop_guard_selftests
