@@ -6,7 +6,7 @@
 # obrigue a fazer as tarefas com o ciclo do TM». A trava de 29/11 (SAC-577) tinha o critério (cycle-classify.sh), o
 # aviso (baton-pulse.sh) e a regra do lint, mas nenhum condutor: o core pulou o ciclo de novo no SAC-671. Este script
 # é a peça 3 (medidor) e o executor do /engineer:cycle: guarda o estado POR CARD e só deixa a etapa avançar quando o
-# artefato dela existe e passa na medição. A doutrina vive em .claude/commands/common/prompts/cycle-doctrine.md.
+# artefato dela existe e passa na medição. A doutrina vive em `common:prompts:cycle-doctrine`.
 #
 # ── AS ETAPAS E O QUE SE MEDE EM CADA UMA ──────────────────────────────────────────────────────
 #   collect        o card se lê pelo tm.sh e tem título                                (/product:collect)
