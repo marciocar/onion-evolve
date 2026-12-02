@@ -91,10 +91,19 @@ signal=$(
           # o script de ATO pelo nome (`cd ops && ./x.sh`, o clone servido, a cópia em /tmp): versionado, ele não
           # chegaria ao juiz pelo ramo (3), que só manda o que NÃO é rastreado
           [ "$c" = ato ] && printf '%s\n' "$b"
+          # o estado da BATUTA (SAC-671) também pelas pastas-mãe: `mv ~/.local/state/onion /tmp/o` não traz `baton`
+          case "$p" in */onion/baton)
+            for a in "${p%/baton}" "${p%/onion/baton}" "${p%/state/onion/baton}"; do
+              printf '%s\n' "$a"
+              case "$a" in "$HOME"/*) printf '%s\n' "~/${a#"$HOME"/}" "\$HOME/${a#"$HOME"/}" "\${HOME}/${a#"$HOME"/}" ;; esac
+            done
+            printf '%s\n' '$XDG_STATE_HOME/onion' '${XDG_STATE_HOME}/onion' ;;
+          esac
         done
     # o membro `kind: source` é ESTE projeto: no sinal, ele mandava ao python 15.837 dos 35.092 comandos do corpus
     [ -f "$members" ] && awk '
-        function flush() { if (path != "" && kind != "source") print path; path = ""; kind = "" }
+        # `local_path: n/a` (membro neutro) punha «a» no sinal e mandava quase todo comando ao python (refutador de 2026-12-02)
+        function flush() { if (path != "" && path != "n/a" && kind != "source") print path; path = ""; kind = "" }
         /^[[:space:]]*-[[:space:]]+id:/ { flush() }
         /^[[:space:]]+kind:/ { k = $0; sub(/^[[:space:]]+kind:[[:space:]]*/, "", k); sub(/[[:space:]#].*$/, "", k); kind = k }
         /^[[:space:]]+local_path:/ { v = $0; sub(/^[[:space:]]+local_path:[[:space:]]*"?/, "", v); sub(/["#[:space:]].*$/, "", v); path = v }
@@ -116,7 +125,7 @@ signal=$(
     # e do wrapper da persona do Slack (ops/slack-persona.sh) (core-only)
     printf '%s\n' ONION_SLACK_PERSONA_TEST
     # a frase da batuta ou do «pode rodar» levada a um terminal (tmux send-keys) pela sessão (SAC-671)
-    printf '%s\n' batuta 'pode rodar' 'pode mergear'
+    printf '%s\n' batuta 'pode rodar' 'pode mergear' send-keys paste-buffer pasteb
   } | grep -v '^$' | sed 's/[][\.*^$+?(){}|/]/\\&/g' | sort -u | paste -sd'|' -)
 moat_action='(^|[^[:alnum:]_-])(systemctl|service|docker|rsync|cp|mv|install|tee|ln|rm|mkdir|touch|chmod|chown|dd|tar|unzip|crontab|systemd-run|at|batch|git|eval|xargs|sed|curl|wget)([^[:alnum:]_-]|$)|>'
 # rota dinâmica: SÓ os programas cujo alvo é um NOME (unidade, container, crontab) ou que tornam o texto opaco
