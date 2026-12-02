@@ -2,7 +2,8 @@
 branch: chore/vendor-kg-ssot-4.62.0
 pr: pendente
 date: 2026-12-02
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 0278f3508d856827bedb15f179c37ed288b83950c30824c85df5b4c8f2f2edef
+reviewed_code_sha256: 996aace9a389e87e61a24416608741527a05ed05b3e02cc628bd381fdc5afcde
 findings_total: 4
 findings_real: 3
 findings_blocking: 0
