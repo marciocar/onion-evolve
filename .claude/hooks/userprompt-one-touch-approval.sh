@@ -19,10 +19,22 @@
 # arquivo de aprovação. O hook não vê a entrada do transcript da mensagem atual (o harness a grava depois do hook,
 # medido em 2026-11-18); quem confere origin.kind=human no transcript é o executor, na hora do ato.
 # Motor e esquema: .claude/utils/approval/ (one_touch.py, act-request.schema.json, README.md).
+#
+# A BATUTA (SAC-671, 2026-12-02), o mesmo hook estendido em vez de um segundo: «batuta dourada até 18h», «batuta até
+# amanhã 9h», «batuta dourada por 4h» (teto 24 h, sem prazo não concede) e «solta a batuta», como mensagem inteira,
+# gravam ou apagam a CONCESSÃO fora do repo (motor .claude/utils/approval/baton_grant.py); com ela o veto do MOAT deixa a
+# sessão rodar o merge de guarda do core com --maestro, e cada uso vai ao diário. As frases não se cruzam com as do
+# «pode rodar»; se uma mensagem acender as duas, vale a da batuta (um só JSON no stdout). Mesmo teto: conformidade.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="${HERE}/../utils/approval/one_touch.py"
-[ -f "${ENGINE}" ] || exit 0
+BATON="${HERE}/../utils/approval/baton_grant.py"
 command -v python3 >/dev/null 2>&1 || exit 0
-python3 -I "${ENGINE}" hook 2>/dev/null
+input="$(cat)"
+if [ -f "${BATON}" ]; then
+  out="$(printf '%s' "${input}" | python3 -I "${BATON}" hook 2>/dev/null)"
+  [ -n "${out}" ] && { printf '%s\n' "${out}"; exit 0; }
+fi
+[ -f "${ENGINE}" ] || exit 0
+printf '%s' "${input}" | python3 -I "${ENGINE}" hook 2>/dev/null
 exit 0

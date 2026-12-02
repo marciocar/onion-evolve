@@ -26,6 +26,14 @@
 #            `ops/publish-door.sh --push` passavam com exit 0. A cerca barrava a FORMA, não o ATO. Ensaio e leitura (core-only)
 #            do mesmo script passam. `ops/pr-merge-verified.sh` no repo do core fica fora (é o caminho verificado de merge) (core-only);
 #            com `--repo` de outro repositório (`@foreign`) é merge alheio.
+#  batuta  · (2026-12-02, SAC-671) o maestro DIGITA no prompt «batuta dourada até 18h» / «batuta por 4h» (teto 24 h) e o
+#            hook UserPromptSubmit grava a concessão fora do repo (.claude/utils/approval/baton_grant.py). Enquanto ela
+#            vale para ESTA sessão, o --maestro do ops/pr-merge-verified.sh passa na forma `<N> --maestro` (core, sem
+#            --repo, --dispensa, --ci-inoperante, --allow-draft), com o script, a cerca e o motor byte a byte os da main
+#            do remoto; cada uso vai ao diário da batuta ANTES de passar, e sem gravar fecha. «solta a batuta» revoga.
+#            A sessão não escreve no estado da batuta (linha `deploy path` do tsv; Write/Edit pelo
+#            pretooluse-baton-grant-guard.sh). TETO: mesmo uid = camada de CONFORMIDADE, não fronteira de segurança; a
+#            fronteira é a F0 da cadeia de delegação (D_DELEGATION_CHAIN_AUTONOMY_1202: a sessão noutra conta).
 #  delegado· (2026-11-13, selos D_DELEGATE_*_1113) o ato que o maestro delegou à sessão passa numa FORMA exata (linhas
 #            `delega` do tsv): o merge alheio com --foreign-repo, o deploy do site com --verified-pr, o update do bridge
 #            e a persona do Slack (install, start) pela cópia de root do sudoers. As condições que o hook não mede (CI
@@ -174,8 +182,8 @@ sys.stdout.reconfigure(errors="backslashreplace")
 d=json.load(sys.stdin)
 d=d if isinstance(d,dict) else {}
 ti=d.get("tool_input"); ti=ti if isinstance(ti,dict) else {}
-print(str(d.get("cwd") or "").replace("\n"," ")); print(str(ti.get("command") or ""))' 2>/dev/null) && nopy=0 || nopy=1
-hcwd=${parsed%%$'\n'*}; cmd=${parsed#*$'\n'}; [ "$cmd" = "$parsed" ] && cmd=""
+print(str(d.get("cwd") or "").replace("\n"," ")); print(str(d.get("session_id") or "").replace("\n"," ")); print(str(ti.get("command") or ""))' 2>/dev/null) && nopy=0 || nopy=1
+hcwd=${parsed%%$'\n'*}; rest=${parsed#*$'\n'}; hsid=${rest%%$'\n'*}; cmd=${rest#*$'\n'}; [ "$cmd" = "$rest" ] && cmd=""
 if [ "$nopy" = 1 ]; then
   hcwd=$(printf '%s' "$input" | onion_json_string_field cwd) || hcwd=""
   cmd="$raw_cmd"
@@ -189,7 +197,7 @@ closed() {  # SEM tokenizador (python ausente/morto): fecha SÓ o que cita alvo 
   exit 2
 }
 [ "$nopy" = 1 ] && closed "a análise não rodou (python3 ausente ou quebrado, ou JSON do hook ilegível)"
-out=$(ONION_CWD="$hcwd" ONION_MOAT_JUDGE="${here}/lib/moat-judge.py" ONION_MOAT_TARGETS="$tsv" \
+out=$(ONION_CWD="$hcwd" ONION_SESSION_ID="${hsid:-}" ONION_MOAT_JUDGE="${here}/lib/moat-judge.py" ONION_MOAT_TARGETS="$tsv" \
       ONION_MOAT_MEMBERS="$members" onion_invocation_lines "$cmd")
 grep -qx '__ONION_MOAT_OK__' <<< "$out" || closed "a análise não chegou ao fim"
 if [ "$derived" = 1 ]; then   # no derivado só o relógio, a publicação e o inanalisável (que só o relógio torna relevante)
@@ -197,7 +205,20 @@ if [ "$derived" = 1 ]; then   # no derivado só o relógio, a publicação e o i
 else
   line=$(printf '%s\n' "$out" | grep -m1 '^__ONION_MOAT__' || true)
 fi
-[ -z "$line" ] && exit 0
+if [ -z "$line" ]; then
+  # A BATUTA (SAC-671): a invocação que o juiz liberou pela concessão do maestro só passa com o uso GRAVADO no diário
+  # (o pulso da batuta e o card da manhã o leem); sem gravar, fecha. Só chega aqui o comando sem nenhum veto.
+  [ "$derived" = 1 ] && exit 0
+  grants=$(printf '%s\n' "$out" | grep '^__ONION_MOAT_GRANT__' || true)
+  [ -z "$grants" ] && exit 0
+  if ! python3 -I "${root}/.claude/utils/approval/baton_grant.py" use --session "${hsid:-}" --cmd "$(printf '%s' "$cmd" | tr '\n' ' ' | cut -c1-400)" >/dev/null 2>&1; then
+    echo "GUARDA-PRETOOLUSE (MOAT/batuta): o uso da batuta não foi gravado no diário (ou a concessão caiu entre a conferência e o uso). Fechado: sem registro não há uso. Nada foi feito." >&2
+    exit 2
+  fi
+  M="BATUTA: o --maestro passou pela concessão do maestro (escopo: merge de guarda no core pelo caminho verificado); o uso foi gravado no diário da batuta. O script segue conferindo CI, conflito e a ponta da base." \
+    python3 -I -c 'import json,os; print(json.dumps({"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":os.environ["M"]}}, ensure_ascii=False))'
+  exit 0
+fi
 IFS=$'\t' read -r _ cls target wrapper detail <<< "$line"
 if [ "$cls" = publicacao ] && [ "$derived" = 1 ]; then
   # AVISO, não veto (decisão do maestro de 2026-11-05 pelo kg-ssot): additionalContext e exit 0, o canal do merge-gate
@@ -209,6 +230,10 @@ case "$cls" in
   publicacao)
     echo "GUARDA-PRETOOLUSE (MOAT/publicação): ${detail} — ato voltado ao público (${wrapper}: aprovação de ambiente, push de tag ou o que o público vê do repo) é do maestro. Negado pela sessão; peça ao maestro que rode pelo \`!\` no prompt, que não passa pelos hooks. A release do core sai por /meta:publish, que empurra a tag por dentro." >&2 ;;  # (core-only)
   deploy)
+    case "$target" in */onion/baton|*/onion/baton/*)
+      echo "GUARDA-PRETOOLUSE (MOAT/batuta): ${detail} — ${target} é o estado da batuta (a concessão do maestro e o diário de atos, SAC-671). A sessão não cria, edita nem apaga: a concessão nasce só da frase que o maestro DIGITA («batuta dourada até 18h») e cai com «solta a batuta» ou com o prazo. Negado." >&2
+      exit 2 ;;
+    esac
     if [ "$wrapper" != "-" ]; then
       how="o deploy deste alvo tem wrapper: bash ${wrapper} (core-only) — backup antes, conferência depois, rollback impresso"
     else
@@ -223,7 +248,7 @@ case "$cls" in
     echo "GUARDA-PRETOOLUSE (MOAT/repo alheio): ${detail} — ${target} não é este projeto (I3: a sessão do core não escreve repo alheio). Negado; ${how}." >&2 ;;
   ato)
     case "$wrapper" in
-      --maestro) how="--maestro é o escape do MAESTRO (terminal dele, ou o \`!\`), nunca da sessão" ;;
+      --maestro) how="--maestro é o escape do MAESTRO (terminal dele, ou o \`!\`); pela sessão, só com a batuta que ele DIGITA no prompt («batuta dourada até 18h», «batuta por 4h») e só na forma <N> --maestro do merge verificado no core (SAC-671)" ;;
       @foreign) how="merge em repo da família pela sessão só com --foreign-repo, que confere registro, CI verde, conflito e resíduo" ;;
       @any)  how="este script roda o ato em qualquer invocação" ;;
       @none) how="sem argumento ele roda o modo padrão, que é o ato; o ensaio ou a leitura dele (--help, --check, plan, verify) passa" ;;
