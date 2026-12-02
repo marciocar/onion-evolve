@@ -2,7 +2,8 @@
 branch: feat/merge-word-batch-and-seal
 pr: pendente
 date: 2026-12-02
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 02554963b671cfb63a45e2b43987be867a62253ed7b21c5d9b52fb592acd2d89
+reviewed_code_sha256: 997a839e1933e07d3470a3185a6ae0cc77dda064afb2ed260b09c60a06707c78
 reviewed_head: 969d1dfa0211cf83284b257e0c878519151bff1a
 findings_total: 39
 findings_real: 24
