@@ -2,7 +2,8 @@
 branch: fix/pr-finalize-fail-fast
 pr: pendente
 date: 2026-12-02
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 51cdeaa84ea7e807e60b473d2c032a45c9bbbdc5c3ccc97990ce001d6a2ff5a3
+reviewed_code_sha256: 8615d50f6b5281a7baa3316f88d2a48c3e3e8889a1f390b9ad9ecdfc3cbea92b
 findings_total: 5
 findings_real: 4
 findings_blocking: 0
@@ -68,6 +69,30 @@ nota: "SAC-648 e SAC-647. Duas passadas do refutador: a 1ª sobre o diff inteiro
 - **Commit com `--no-verify` (declarado):** o pre-commit roda o mesmo lint, que mediu 14 min 45 s nesta máquina, e
   mais a faixa local da bancada, e passaria do tempo. O gate do commit foi o lint acima, rodado na mesma árvore.
   O gate final é o `pr-finalize` (que carimba o `reviewed_diff_sha256`) e o CI.
+
+## Cura do CI vermelho (2026-12-02, 3ª passada do refutador)
+
+O 1º CI do PR reprovou em três jobs, por três causas:
+
+- **`lint-onion-artifacts` (1 HARD):** era a REGRA 56, ARTEFATO-CADUCO. O PR subiu com `reviewed_diff_sha256: pendente`,
+  sem passar pelo `pr-finalize`, que é quem carimba. Medido no log do job. Curado pela rodada do motor abaixo.
+- **`selftest (2)` (`shell-locale`):** o caso (ff) deste PR lia a etapa com
+  `grep -o 'parou na etapa «[^»]*»'`. Um conjunto com caractere multibyte casa um BYTE em locale C. Curado para
+  `grep -o 'parou na etapa «.*»'`. A linha do motor tem um só `»`, e (ff-b)/(ff-c) comparam o valor exato.
+- **`selftest (6)`, `machine-slots: (g)` e `(g2)`:** o pré-voo agora vem depois do commit local, do contrato e do
+  lint. O sandbox de (g) não tinha essas peças, a rodada morria na etapa 1 e o pré-voo nunca era chamado
+  (`args1=[] args2=[]`). Curado com stubs verdes das etapas baratas (regen, kg-backlog-project, kg-trace, guarda
+  do resíduo com ✅, lint com 0 HARD, contrato rc 0, resíduo `pendente`). O `preflight-run.sh` segue sendo a cópia real.
+- **Refutador isolado (sonnet, sem o contexto do autor) sobre o delta:** APPROVED, 0 bloqueador. Ele conferiu os
+  mutantes: sem o pré-voo, `a1` vazio reprova (g), e a 3ª rodada não diz `PULADO pelo cache`, o que reprova (g2).
+  Sem a tradução de `ONION_SELFTEST_FULL`, `a2` vira `--families fam_x`, e (g) reprova. A ordem segue provada
+  por (ff-b), (ff-c) e (ff-MUT). Dois menores, sem cura: um `»` futuro no nome da etapa faria o `.*` divergir, e o
+  stub do resíduo depende do slug `feat-x`.
+- **Bancada, em primeiro plano:** `machine_slots` 10/0 e `shell_pipefail_robustness` 3/0 (`shell-locale` verde). O lint da árvore deu 1 HARD, a REGRA 56 do resíduo `pendente`, que o motor carimba.
+- **Commit da cura sem o pre-commit (declarado):** saiu pelo `ops/pr-finalize.sh --push` com
+  `ONION_FINALIZE_CHECKPOINT=1`. O hook rodaria o mesmo lint (14 min 45 s medidos nesta máquina) e passaria do teto
+  do runner. O gate foi o do motor: contrato KG-SSOT, lint do COMMIT com 0 HARD e pré-voo das famílias alteradas,
+  antes do push. O carimbo do `reviewed_diff_sha256` é dele. O gate final é o CI.
 
 ## Limites declarados
 

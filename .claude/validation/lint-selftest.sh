@@ -16749,7 +16749,7 @@ PYM
       && printf '#!/bin/bash\n[ "$1" = --families-only ] && { echo fam_x; exit 0; }\necho PREFLIGHT >> "${FF_SEQ}"\n' > ops/testing/preflight-run.sh ) >/dev/null 2>&1
     : > "${_s}/seq"
     (cd "${_s}/w" && FF_SEQ="${_s}/seq" ONION_FINALIZE_CHECKPOINT=1 bash "$1" -m t1 > "${_s}/out" 2>&1) || _r=$?
-    printf '%s\t%s\t%s\n' "${_r}" "$(paste -sd, "${_s}/seq")" "$(grep -o 'parou na etapa «[^»]*»' "${_s}/out" | head -1)"
+    printf '%s\t%s\t%s\n' "${_r}" "$(paste -sd, "${_s}/seq")" "$(grep -o 'parou na etapa «.*»' "${_s}/out" | head -1)"
   }
   local _ffr _ffq _ffe
   IFS=$'\t' read -r _ffr _ffq _ffe < <(_ff_run "${pf}" ff-ok ok)
@@ -57123,6 +57123,17 @@ PYMS
   printf '#!/bin/bash\necho fam_x\n' > "${s}/ops/testing/preflight-families.sh"
   cp "${REPO_ROOT}/ops/testing/preflight-run.sh" "${s}/ops/testing/preflight-run.sh"
   printf '#!/bin/bash\necho "ARGS:$*" >> "%s/args.log"\necho "  Passaram : 1"\n' "${s}" > "${s}/.claude/validation/lint-selftest.sh"
+  # FALHA RÁPIDO (SAC-648, 2026-12-02): o pré-voo agora roda DEPOIS do commit local, do contrato KG-SSOT e do lint.
+  # O sandbox ganha os stubs verdes dessas etapas (regen, resíduo, contrato, lint) para o motor CHEGAR ao pré-voo;
+  # sem eles a rodada morria na etapa 1 e (g)/(g2) reprovavam sem defeito no SUT (medido no CI do #1817).
+  mkdir -p "${s}/.claude/utils/adopt" "${s}/docs/evolution/review"
+  printf '#!/bin/bash\nexit 0\n' > "${s}/.claude/utils/adopt/regen-ssot-projections.sh"
+  printf '#!/bin/bash\nexit 0\n' > "${s}/.claude/validation/kg-backlog-project.sh"
+  printf '#!/bin/bash\nexit 0\n' > "${s}/.claude/validation/kg-trace.sh"
+  printf '#!/bin/bash\necho "  ✅ casa"\n' > "${s}/.claude/validation/review-artifact-check.sh"
+  printf '#!/bin/bash\necho "  Violações HARD : 0"\n' > "${s}/.claude/validation/lint-artifacts.sh"
+  printf '#!/bin/bash\nexit 0\n' > "${s}/ops/kg-gate-ci.sh"
+  printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > "${s}/docs/evolution/review/feat-x.md"
   git -C "${s}" init -q -b main && git -C "${s}" add -A && git -C "${s}" -c user.email=t@t -c user.name=t commit -qm base >/dev/null 2>&1 \
     && git -C "${s}" switch -q -c feat/x
   # SEM ONION_FINALIZE_CHECKPOINT: desde 2026-10-15 (SAC-141) o pré-voo roda sempre — a variável era lembrada
