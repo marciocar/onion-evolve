@@ -28,7 +28,7 @@
 #            com `--repo` de outro repositório (`@foreign`) é merge alheio.
 #  batuta  · (2026-12-02, SAC-671) o maestro DIGITA no prompt «batuta dourada até 18h» / «batuta por 4h» (teto 24 h) e o
 #            hook UserPromptSubmit grava a concessão fora do repo (.claude/utils/approval/baton_grant.py). Enquanto ela
-#            vale para ESTA sessão, o --maestro do ops/pr-merge-verified.sh passa na forma `<N> --maestro` (core, sem
+#            vale para ESTA sessão, o --maestro do ops/pr-merge-verified.sh passa na forma `<N> --maestro --baton` (core, sem
 #            --repo, --dispensa, --ci-inoperante, --allow-draft), com o script, a cerca e o motor byte a byte os da main
 #            do remoto; cada uso vai ao diário da batuta ANTES de passar, e sem gravar fecha. «solta a batuta» revoga.
 #            A sessão não escreve no estado da batuta (linha `deploy path` do tsv; Write/Edit pelo
@@ -115,6 +115,8 @@ signal=$(
     printf '%s\n' ONION_STT_SERVICE_TEST
     # e do wrapper da persona do Slack (ops/slack-persona.sh) (core-only)
     printf '%s\n' ONION_SLACK_PERSONA_TEST
+    # a frase da batuta ou do «pode rodar» levada a um terminal (tmux send-keys) pela sessão (SAC-671)
+    printf '%s\n' batuta 'pode rodar' 'pode mergear'
   } | grep -v '^$' | sed 's/[][\.*^$+?(){}|/]/\\&/g' | sort -u | paste -sd'|' -)
 moat_action='(^|[^[:alnum:]_-])(systemctl|service|docker|rsync|cp|mv|install|tee|ln|rm|mkdir|touch|chmod|chown|dd|tar|unzip|crontab|systemd-run|at|batch|git|eval|xargs|sed|curl|wget)([^[:alnum:]_-]|$)|>'
 # rota dinâmica: SÓ os programas cujo alvo é um NOME (unidade, container, crontab) ou que tornam o texto opaco
@@ -211,10 +213,14 @@ if [ -z "$line" ]; then
   [ "$derived" = 1 ] && exit 0
   grants=$(printf '%s\n' "$out" | grep '^__ONION_MOAT_GRANT__' || true)
   [ -z "$grants" ] && exit 0
-  if ! python3 -I "${root}/.claude/utils/approval/baton_grant.py" use --session "${hsid:-}" --cmd "$(printf '%s' "$cmd" | tr '\n' ' ' | cut -c1-400)" >/dev/null 2>&1; then
-    echo "GUARDA-PRETOOLUSE (MOAT/batuta): o uso da batuta não foi gravado no diário (ou a concessão caiu entre a conferência e o uso). Fechado: sem registro não há uso. Nada foi feito." >&2
-    exit 2
-  fi
+  # uma linha de diário POR invocação liberada, com o script e os argumentos que o juiz leu (o comando cru cortado deixava
+  # o merge fora do registro atrás de um prefixo longo: refutador isolado de 2026-12-02, item 6)
+  while IFS=$'\t' read -r _ grel gdet; do
+    if ! python3 -I "${root}/.claude/utils/approval/baton_grant.py" use --session "${hsid:-}" --cmd "${gdet}" >/dev/null 2>&1; then
+      echo "GUARDA-PRETOOLUSE (MOAT/batuta): o uso da batuta (${grel}) não foi gravado no diário, ou a concessão caiu entre a conferência e o uso. Fechado: sem registro não há uso. Nada foi feito." >&2
+      exit 2
+    fi
+  done <<< "$grants"
   M="BATUTA: o --maestro passou pela concessão do maestro (escopo: merge de guarda no core pelo caminho verificado); o uso foi gravado no diário da batuta. O script segue conferindo CI, conflito e a ponta da base." \
     python3 -I -c 'import json,os; print(json.dumps({"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":os.environ["M"]}}, ensure_ascii=False))'
   exit 0
@@ -248,7 +254,7 @@ case "$cls" in
     echo "GUARDA-PRETOOLUSE (MOAT/repo alheio): ${detail} — ${target} não é este projeto (I3: a sessão do core não escreve repo alheio). Negado; ${how}." >&2 ;;
   ato)
     case "$wrapper" in
-      --maestro) how="--maestro é o escape do MAESTRO (terminal dele, ou o \`!\`); pela sessão, só com a batuta que ele DIGITA no prompt («batuta dourada até 18h», «batuta por 4h») e só na forma <N> --maestro do merge verificado no core (SAC-671)" ;;
+      --maestro) how="--maestro é o escape do MAESTRO (terminal dele, ou o \`!\`); pela sessão, só com a batuta que ele DIGITA no prompt («batuta dourada até 18h», «batuta por 4h») e só na forma <N> --maestro --baton do merge verificado no core (SAC-671)" ;;
       @foreign) how="merge em repo da família pela sessão só com --foreign-repo, que confere registro, CI verde, conflito e resíduo" ;;
       @any)  how="este script roda o ato em qualquer invocação" ;;
       @none) how="sem argumento ele roda o modo padrão, que é o ato; o ensaio ou a leitura dele (--help, --check, plan, verify) passa" ;;
@@ -257,6 +263,8 @@ case "$cls" in
     echo "GUARDA-PRETOOLUSE (MOAT/ato): ${detail} — deploy, publicação e push de porta são do maestro, salvo os atos delegados na forma exata (linhas delega), e o wrapper versionado não os torna da sessão (REGRA 117; alvos em ops/moat-targets.tsv, core-only). Negado pela sessão; ${how}. Peça ao maestro que rode pelo \`!\` no prompt, que não passa pelos hooks: \`! <o mesmo comando>\` (o deploy do site e o merge alheio, chamados de dentro da sessão, pedem também --maestro). Porta se publica por /meta:publish, que pergunta antes do --push." >&2 ;;  # (core-only)
   forja)
     echo "GUARDA-PRETOOLUSE (MOAT/forja): ${detail} — ${target} redireciona o forge (o gh e o merge verificado passam a mirar outro repositório). Negado pela sessão; o alvo de um merge se diz com --repo, e mudar remotes ou o default do gh é do maestro (\`!\` no prompt)." >&2 ;;
+  batuta)
+    echo "GUARDA-PRETOOLUSE (MOAT/batuta): ${detail} — a concessão de batuta e o «pode rodar» valem só quando o MAESTRO digita a frase no prompt; a sessão levar essa frase a um terminal (tmux send-keys, screen stuff) é se autoconceder (SAC-671). Negado. Se é só texto, escreva sem a frase." >&2 ;;
   relogio)
     echo "GUARDA-PRETOOLUSE (MOAT/relógio): ${detail} — agendar por relógio (${target}) é W7: o Onion é maestro-invocado, nunca cron/timer sobre si. Negado; agendamento é do maestro, fora da sessão (\`!\` no prompt)." >&2 ;;
   *)
