@@ -200,6 +200,7 @@ _onion_res_field() {
 # hash exclui por causa das CONTAGENS regravadas, entra aqui com os números normalizados: as ENTRADAS são da mão.
 # TETO DECLARADO (achado da passada isolada): o reviewed_head é DECLARADO por quem escreve o resíduo. A função prova que
 # nada mudou DEPOIS do head declarado, não que o refutador leu aquele head; por isso o esqueleto não o preenche sozinho
+# (e no arquivo que a main também tocou desde o head, só as linhas +/− contam: a mesma linha movida ali passa)
 # (`reviewed_head: PREENCHA`, que o esquema reprova), e quem o escreve nomeia o commit que entregou ao refutador.
 # onion_r56_pending_check <arquivo do resíduo> <caminho relativo> → rc 0 = pode carimbar · rc 1 = recusa, com o porquê no stdout
 onion_r56_pending_check() {
@@ -224,24 +225,39 @@ onion_r56_pending_check() {
   bh="$(git merge-base origin/main "${head}" 2>/dev/null || git merge-base main "${head}" 2>/dev/null)"
   bn="$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null)"
   kseen="$(_onion_kbi_lines "${bh}" "${head}")"; know="$(_onion_kbi_lines "${bn}")"
-  [ "${seen}" = "${code}" ] && [ "${kseen}" = "${know}" ] && return 0
+  # O ARQUIVO INTEIRO, onde a main não mexeu (achado da 2ª passada isolada): o hash +/− não vê a MESMA linha movida de
+  # lugar no mesmo arquivo (o @@ fica fora, para o selo sobreviver ao rebase). Arquivo do PR que a main não tocou desde a
+  # base do head tem de ter, no índice, o MESMO blob do head; só o que a main também tocou fica com o hash +/− (teto).
+  local moved="" f hb ib
+  while IFS= read -r f; do
+    [ -n "${f}" ] || continue
+    hb="$(git rev-parse -q --verify "${head}:${f}" 2>/dev/null || echo ausente)"
+    ib="$(git rev-parse -q --verify ":${f}" 2>/dev/null || echo ausente)"
+    [ "${hb}" = "${ib}" ] && continue
+    git diff --quiet "${bh}" "${bn}" -- "${f}" 2>/dev/null || continue   # a main tocou: decide o hash +/−
+    moved="${moved:+${moved} }${f}"
+  done < <( { _onion_code_diff "${rel}" "${bh}" 0 "${head}"; _onion_code_diff "${rel}" "${bn}"; } 2>/dev/null \
+            | sed -n 's|^diff --git a/\(.*\) b/.*$|\1|p' | LC_ALL=C sort -u )
+  [ "${seen}" = "${code}" ] && [ "${kseen}" = "${know}" ] && [ -z "${moved}" ] && return 0
   # NOMEIA o que mudou: os arquivos cujo bloco +/− difere entre o head revisado e o índice
   t="$(mktemp -d)"
   _onion_code_diff "${rel}" "${bh}" 0 "${head}" | _onion_code_lines > "${t}/seen"
   _onion_code_diff "${rel}" "${bn}" | _onion_code_lines > "${t}/now"
-  changed="$(_onion_code_changed "${t}/seen" "${t}/now" | paste -sd' ' -)"
+  changed="$( { _onion_code_changed "${t}/seen" "${t}/now"; printf '%s\n' ${moved}; } | LC_ALL=C sort -u | paste -sd' ' -)"
   [ "${kseen}" = "${know}" ] || changed="${changed:+${changed} }${ONION_KB_INDEX} (entradas)"
   echo "${rel}: o código de agora não é o que o refutador viu em ${head:0:12} (hash ${seen:0:12} → ${code:0:12}); mudou depois da revisão: ${changed:-o contexto de função de um hunk (o @@ fn), sem arquivo de bloco +/− diferente} — re-revise e ponha o head novo em reviewed_head"
   rm -rf "${t}"
   return 1
 }
 # _onion_kbi_lines <base> [commit] → as linhas +/− que o PR escreveu no índice da KB, com os NÚMEROS normalizados (as
-# contagens o pr-finalize regrava; as entradas são da mão e contam como código revisado)
+# contagens o pr-finalize regrava; as entradas são da mão e contam como código revisado). Só as FORMAS que o
+# kb-index-check.sh --write-counts regrava: `**N`, `(N)` de seção, `# N` da árvore e `+ N README` — um número de
+# entrada (o id de um ADR) segue contando
 ONION_KB_INDEX="docs/knowledge-base/index.md"
 _onion_kbi_lines() {
   local tgt=(--cached "$1"); [ -n "${2:-}" ] && tgt=("$1" "$2")
   git -c diff.noprefix=false diff --no-ext-diff --no-color -U0 "${tgt[@]}" -- "${ONION_KB_INDEX}" 2>/dev/null \
-    | _onion_code_lines | LC_ALL=C sed 's/[0-9][0-9]*/N/g'
+    | _onion_code_lines | LC_ALL=C sed -E 's/\*\*[0-9]+/**N/g; s/\(([+] )?[0-9]+\)/(N)/g; s/# [0-9]+/# N/g; s/[+] [0-9]+ README/+ N README/g'
 }
 
 # ── O RECARIMBO DA FÓRMULA, COM PROVA (SAC-651, 2026-12-02) ─────────────────────────────────────────────────────────

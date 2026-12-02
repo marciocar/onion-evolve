@@ -450,7 +450,7 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
     if why="$(onion_r56_reseal_legacy "${RES}" "${RES}")"; then
       echo "PR-FINALIZE: selo convertido da fórmula antiga para a nova, com a prova no resíduo (${rcode:0:12} → ${code:0:12})"
     else
-      die "o CÓDIGO mudou depois da revisão (hash de código ${rcode:0:12} → ${code:0:12}) — re-revise e ponha 'reviewed_diff_sha256: pendente' com o reviewed_head que o refutador leu; o motor não recarimba revisão que não houve"
+      die "o CÓDIGO mudou depois da revisão (hash de código ${rcode:0:12} → ${code:0:12}) — re-revise e ponha 'reviewed_diff_sha256: pendente' com o reviewed_head que o refutador leu (selo da fórmula antiga: ops/residue-reseal.sh antes do rebase); o motor não recarimba revisão que não houve"
     fi
   fi
   sed -i "s/^reviewed_diff_sha256: .*/reviewed_diff_sha256: ${sha}/" "${RES}"

@@ -210,7 +210,7 @@ nodes:
     impact: 4
     confidence: 0.7
     verified_at: "2026-12-02"
-    verified_against: "cards SAC-651 e SAC-650 lidos por tm.sh em 2026-12-02; hook do MOAT rodado contra a linha do merge-serial antes e depois da linha ato; bancadas merge_serial (mw), moat_gate (ato16), hook_regen_table (ph, rl), residue_schema (rh) e pre_push (ph-pf), cada uma com mutante"
+    verified_against: "cards SAC-651 e SAC-650 lidos por tm.sh em 2026-12-02; hook do MOAT rodado contra a linha do merge-serial antes e depois da linha ato; bancadas merge_serial (mw), moat_gate (ato-lote), hook_regen_table (ph, rl), residue_schema (rh) e pre_push (ph-pf), cada uma com mutante"
     label: "Peça de 02/12, PR empilhado no #1818: o --maestro do merge-serial vale para o lote nomeado, com o veto do MOAT na linha da série; o selo na fórmula antiga se converte com prova; e o «pendente» só carimba o código do reviewed_head que o refutador leu."
     narrative: "Medido antes: sem a linha ato do merge-serial no ops/moat-targets.tsv, a sessão passava o hook com --maestro e o repassava a um filho que o hook não vê. O recarimbo da fórmula (onion_r56_reseal_legacy, ops/residue-reseal.sh e o pr-finalize antes do rebase) troca o curativo à mão do #1791, #1802 e #1811. O selo honesto cura o #1816: a cura e a edição à mão que entraram depois do refutador saíam carimbadas."
     trace: "https://linear.app/sacola/issue/SAC-651 https://linear.app/sacola/issue/SAC-650"

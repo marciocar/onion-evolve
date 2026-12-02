@@ -60,7 +60,9 @@
 #  · SAÍDA: uma linha por PR com o estado PROVADO (mergedAt lido do forge depois do merge).
 #  · UMA PALAVRA PARA O LOTE (SAC-651, 2026-12-02): `--maestro` é repassado ao verificado de CADA PR da série, em ordem,
 #    e cada um passa pelo gate do verificado com o --maestro (CI, conflito, cabeça e o merge provado; SEM a exigência de
-#    resíduo independente do PR de guarda, que é o que o --maestro dispensa por PR). É a palavra do maestro para o lote nomeado,
+#    resíduo independente do PR de guarda do _guard_pr_gate, que é o que o --maestro dispensa por PR). A dispensa nomeada
+#    do revisor que não revisou passa a ser aceita, mas num PR de guarda o gate da dispensa (_fallback_guard_gate) segue
+#    exigindo o resíduo isolado: aí a série PARA, fechada. É a palavra do maestro para o lote nomeado,
 #    no lugar de um `! … --maestro` por PR de guarda. A palavra é DELE: a linha `ato script ops/merge-serial.sh --maestro`
 #    do ops/moat-targets.tsv faz o hook do MOAT barrar a sessão do mesmo jeito que barra o `--maestro` no verificado
 #    (medido antes: sem a linha, a série com --maestro passava o hook e repassava a flag a um filho que o hook não vê).
@@ -136,7 +138,7 @@ main() {
     PRS+=("${_a}")
   done
   [ "${#PRS[@]}" -gt 0 ] || die "nenhum PR na lista (uso: ops/merge-serial.sh [--wait-ci-after-rebase] [--maestro] <PR> [<PR>...])"
-  [ -n "${_maestro_flag}" ] && say "--maestro vale para o lote nomeado, em ordem: $(printf "#%s " "${PRS[@]}") (cada PR passa pelo verificado com --maestro: sem o gate de PR de guarda, e com a dispensa nomeada quando o revisor não revisou)"
+  [ -n "${_maestro_flag}" ] && say "--maestro vale para o lote nomeado, em ordem: $(printf "#%s " "${PRS[@]}") (cada PR passa pelo verificado com --maestro: sem o gate de resíduo do PR de guarda; a dispensa nomeada de PR de guarda ainda exige o resíduo isolado)"
 
   # ── PRÉ-VOO: estado e worktree de TODOS, antes de qualquer merge (FIFO) ──
   local -A WT=() SKIP=()

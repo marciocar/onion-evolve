@@ -50409,21 +50409,31 @@ run_hook_regen_table_selftests() {
       onion_r56_restamp "$R" "$R" "$(printf '%064d' 4)" > ../out4 || { echo "FALHA ph4 rebase limpo recusado: $(cat ../out4)"; exit 0; }
       # (ph5) o índice da KB fica fora do hash (contagens regravadas), mas a ENTRADA escrita depois do refutador ⇒ recusa;
       #       só a contagem mudada ⇒ carimba
-      mkdir -p docs/knowledge-base && printf '# KB (3 bases)\n- [a](a.md)\n' > docs/knowledge-base/index.md && git add -A docs/knowledge-base \
+      mkdir -p docs/knowledge-base && printf '# KB\n- **3** em `a/`\n- [a](a.md) · adr-0002\n' > docs/knowledge-base/index.md && git add -A docs/knowledge-base \
         && git commit -qm kb && H5="$(git rev-parse HEAD)"
       printf -- '---\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nverdict: APPROVED\n---\n' "$H5" > "$R"; git add "$R"
       printf -- '- [nova](nova.md)\n' >> docs/knowledge-base/index.md && git add docs/knowledge-base/index.md
       if onion_r56_restamp "$R" "$R" "$(printf '%064d' 5)" > ../out5; then echo "FALHA ph5 entrada nova da KB carimbada sem revisão"; exit 0; fi
       grep -q 'index.md (entradas)' ../out5 || { echo "FALHA ph5 $(cat ../out5)"; exit 0; }
-      git checkout -q HEAD -- docs/knowledge-base/index.md && sed -i 's/3 bases/4 bases/' docs/knowledge-base/index.md && git add docs/knowledge-base/index.md
+      # o número de uma ENTRADA (o id do ADR) não é contagem: muda ⇒ recusa
+      git checkout -q HEAD -- docs/knowledge-base/index.md && sed -i 's/adr-0002/adr-0009/' docs/knowledge-base/index.md && git add docs/knowledge-base/index.md
+      if onion_r56_restamp "$R" "$R" "$(printf '%064d' 7)" > ../out7; then echo "FALHA ph5 o id da entrada mudou e carimbou"; exit 0; fi
+      git checkout -q HEAD -- docs/knowledge-base/index.md && sed -i 's/\*\*3\*\*/**4**/' docs/knowledge-base/index.md && git add docs/knowledge-base/index.md
       onion_r56_restamp "$R" "$R" "$(printf '%064d' 6)" > ../out6 || { echo "FALHA ph5 só a contagem foi recusada: $(cat ../out6)"; exit 0; }
+      # (ph6) a MESMA linha movida de lugar no arquivo que a main não tocou (o hash +/− não vê) ⇒ recusa, nomeando o arquivo
+      git checkout -q HEAD -- docs/knowledge-base/index.md
+      printf '%s\n' guarda acao fim > g.txt && git add g.txt && git commit -qm g && H6="$(git rev-parse HEAD)"
+      printf -- '---\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nverdict: APPROVED\n---\n' "$H6" > "$R"; git add "$R"
+      printf '%s\n' acao guarda fim > g.txt && git add g.txt
+      if onion_r56_restamp "$R" "$R" "$(printf '%064d' 8)" > ../out8; then echo "FALHA ph6 a linha movida depois da revisão carimbou"; exit 0; fi
+      grep -q 'mudou depois da revisão: g.txt' ../out8 || { echo "FALHA ph6 $(cat ../out8)"; exit 0; }
       echo OK
     ) > "${_w}/out" 2>&1
     tail -1 "${_w}/out"; rm -rf "${_w}"
   }
   local _ph _phd _phi=1 _phmrc=1; _phd="$(mktemp -d)"; local _phm="${_phd}/regen-lib-ph-mut.sh"
   _ph="$(_ph_run "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh")"
-  if [ "${_ph}" = OK ]; then _phi=0; record_pass "hook-regen: (ph) o pendente diz o head revisado — sem head recusa, código escrito depois recusa nomeando o arquivo, o head de agora carimba, o rebase limpo também, e a entrada nova do índice da KB recusa (só a contagem passa)"
+  if [ "${_ph}" = OK ]; then _phi=0; record_pass "hook-regen: (ph) o pendente diz o head revisado — sem head recusa, código escrito depois recusa nomeando o arquivo, o head de agora carimba, o rebase limpo também, a entrada nova ou o id de entrada do índice da KB recusa (só a contagem passa), e a linha movida onde a main não mexeu recusa"
   else record_fail "hook-regen: (ph) o pendente carimba o que ninguém viu" "${_ph}"; fi
   sed 's/^onion_r56_pending_check() {$/onion_r56_pending_check() { return 0/' "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" > "${_phm}"
   [ "$(_ph_run "${_phm}")" = OK ] && _phmrc=0
@@ -50436,6 +50446,10 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(a, '[ "${seen}" = "${co
 PYK
   [ "$(_ph_run "${_phk}")" = OK ] && _phkrc=0
   _prove_mutation "hook-regen: (ph5) MUT: o pendente sem a comparação das entradas do índice da KB" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phk}" "${_phi}" "${_phkrc}"
+  local _phv="${_phd}/regen-lib-ph-moved-mut.sh" _phvrc=1
+  sed 's/^    moved="${moved:+${moved} }${f}"$/    :/' "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" > "${_phv}"
+  [ "$(_ph_run "${_phv}")" = OK ] && _phvrc=0
+  _prove_mutation "hook-regen: (ph6) MUT: o pendente sem a conferência do arquivo inteiro onde a main não mexeu" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phv}" "${_phi}" "${_phvrc}"
   # (rl) O RECARIMBO DA FÓRMULA COM PROVA (SAC-651): o selo gravado na forma ANTIGA, na base em que foi gravado ⇒
   #      onion_r56_reseal_legacy grava a NOVA e a PROVA no corpo (rc 0); de novo ⇒ nada a fazer (rc 2); o selo antigo de
   #      OUTRO código ⇒ recusa intacto (rc 1). MUTANTE: sem a conferência da forma antiga. (O selo antigo depois de um
