@@ -4,14 +4,14 @@ pr: pendente
 date: 2026-12-02
 reviewed_diff_sha256: pendente
 reviewed_head: pendente
-findings_total: 16
-findings_real: 14
-findings_blocking: 9
-findings_fixed: 12
+findings_total: 22
+findings_real: 20
+findings_blocking: 11
+findings_fixed: 16
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: general-purpose opus (refutador isolado, só leitura e git -C, sem o contexto da conversa), três passadas
+reviewer: general-purpose opus (refutador isolado, só leitura e git -C, sem o contexto da conversa), quatro passadas, a última sobre o diff combinado com o SAC-670
 nota: "PR de GUARDA e de CATRACA (toca o juiz do MOAT, o hook, o moat-targets.tsv, o settings.json e o pr-merge-verified.sh): o merge é do maestro. Limite declarado: mesmo uid, camada de conformidade, não fronteira; a fronteira é a F0 de D_DELEGATION_CHAIN_AUTONOMY_1202."
 ---
 
@@ -55,10 +55,23 @@ ALVO (o próprio painel), o juiz resolve `$HOME` e `$XDG_STATE_HOME` pelo ambien
 prefixo e alias; com a sessão no tmux, `run-shell`, `source-file`, `if-shell`, `command-prompt` e `confirm-before` fecham;
 resolução vazia fecha; `tmux` no sinal (g17, g18); e o envio ao painel de outra sessão segue passando (g19).
 
+Passada final (diff combinado com o SAC-670; REJECTED, vira REJECTED_AND_FIXED com o teto declarado, palavra do
+refutador): as curas da 3ª fecham as quatro formas; outros subcomandos do tmux (new-window/split-window/display-popup com
+comando, set-hook, set com #(…), bind-key, -C) ainda digitam no próprio painel. Decisão: TETO DECLARADO no motor, no juiz,
+neste resíduo e no nó do grafo, em vez da lista de permitidos (que arriscaria a operação tmux da casa). O falso positivo
+`tmux new-session -s batuta-pulse` foi curado: o texto da frase só pesa quando o tmux digita ou guarda texto. Interação
+com o 670: sem conflito (o Stop lê só o texto do assistente; estados irmãos; settings.json sem colisão; `_mpcase` definida
+duas vezes, cada família a descarta).
+
 ## Limites declarados
 - Mesmo uid: camada de CONFORMIDADE, não fronteira de segurança. Um python ou um script em arquivo escreve a concessão e
   forja a entrada do transcript. A fronteira é a F0 de `D_DELEGATION_CHAIN_AUTONOMY_1202` (a sessão na conta onion-agent).
 - Injeção por OUTRA sessão no painel desta (tmux de par) é teto: o veto vê só o próprio painel.
+- A família TMUX inteira é teto (passada final): new-window/split-window/display-popup com comando, set-hook, set de
+  status com #(…), bind-key e o modo de controle -C também digitam no próprio painel. O veto pega as formas óbvias
+  (send-keys, paste-buffer, run-shell e afins, em cadeia e por prefixo) e é PEGA-ACIDENTE; a lista de permitidos foi
+  descartada por arriscar a operação tmux da casa (o ciclo de reinício abre janela com comando). A fronteira é o fator
+  fora de banda do SAC-630 (código de uso único) e a F0.
 - O `ops/merge-serial.sh` não entra (não aceita `--maestro` na main; o #1821 traz a palavra por lote).
 - O celular pelo Controle Remoto: o `promptSource` dessa entrada não foi medido; se não vier `typed` ou `queued`, o uso é
   negado e diz por quê.
