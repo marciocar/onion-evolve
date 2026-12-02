@@ -36,7 +36,7 @@
 #   · os commits que ele cria respeitam os hooks (sem --no-verify), salvo ONION_FINALIZE_CHECKPOINT=1,
 #     que é checkpoint DECLARADO — nesse caso o gate final é o CI. EXCEÇÃO (2026-10-08, SAC-66): o commit
 #     que carrega SÓ projeção gerada e o resíduo deste PR sai sem o hook. O hook rodaria o lint inteiro
-#     sobre a árvore, e o passo 3 abaixo roda o MESMO lint sobre o MESMO commit, no ambiente do CI: eram
+#     sobre a árvore, e o passo 4 abaixo roda o MESMO lint sobre o MESMO commit, no ambiente do CI: eram
 #     duas passadas por rodada (medido na leva de 2026-10-07/08). O commit que traz conteúdo do PR segue
 #     pelo hook. Não é fail-open: nada é enviado sem o lint do commit dar 0 HARD.
 #   · O CARIMBO SÓ FICA EM RODADA QUE TERMINA (2026-10-08, SAC-66): uma rodada que falha devolve o resíduo
@@ -45,7 +45,7 @@
 #   · exit 0 só com: lint em "Violações HARD : 0" literal (rc lido) julgado sobre o COMMIT (worktree destacada
 #     do HEAD, com o env do CI — o mesmo que o pre-push e o runner veem), resíduo ✅, painel estável.
 #     Qualquer outra coisa = exit 1, nada enviado (commits locais já feitos FICAM, e a mensagem diz). Única
-#     exceção: o lease de carga estourou o teto antes do pré-voo = exit 75 (EX_TEMPFAIL, ADIADO, rode de novo).
+#     exceção: o lease de carga estourou o teto antes do commit local (e do pré-voo) = exit 75 (EX_TEMPFAIL, ADIADO, rode de novo).
 #   · NÃO LAVA RESÍDUO (bloqueador B1 do Elenxo, 2026-10-05): a 1ª versão recarimbava o hash de um resíduo
 #     caduco mesmo quando o CÓDIGO tinha mudado depois da revisão — código não revisado saía com carimbo de
 #     revisado. Agora o resíduo guarda também `reviewed_code_sha256` (o diff SEM as projeções geradas), e o
@@ -189,10 +189,10 @@ _only_generated() {  # o índice só traz projeção gerada e o resíduo deste P
 _commit() {  # $1 = assunto; commita SÓ se há algo stageado
   git diff --cached --quiet && return 0
   local v=("${VERIFY[@]}") why=""
-  # SÓ projeção + resíduo: o hook seria a 2ª passada do mesmo lint que o passo 3 faz sobre ESTE commit,
+  # SÓ projeção + resíduo: o hook seria a 2ª passada do mesmo lint que o passo 4 faz sobre ESTE commit,
   # no ambiente do CI, antes de qualquer envio. Conteúdo do PR no índice → o hook roda, como sempre.
   if [ "${#v[@]}" = 0 ] && _only_generated; then
-    v=(--no-verify); why=" — só projeção e resíduo: o lint do commit (passo 3) é o gate, uma passada em vez de duas"
+    v=(--no-verify); why=" — só projeção e resíduo: o lint do commit (passo 4) é o gate, uma passada em vez de duas"
   fi
   local args=(-q "${v[@]}" -m "$1")
   [ -n "${TRAILER}" ] && args+=(-m "${TRAILER}")
@@ -233,7 +233,7 @@ _PRECOMMIT=0
 if [ "${REBASE}" = 1 ]; then
   _step "rebase sobre a origin/main"
   # ÍNDICE SUJO (2026-10-18, decisão do maestro): antes o motor RECUSAVA ("commite antes"), e o commit à mão
-  # rodava o pre-commit inteiro (~20 min nesta VPS) para um commit que a etapa 3 abaixo lint de qualquer
+  # rodava o pre-commit inteiro (~20 min nesta VPS) para um commit que a etapa 4 abaixo lint de qualquer
   # forma, sobre o commit, no ambiente do CI. Agora o conteúdo stageado vira commit AQUI, pelo mesmo
   # _commit (a mesma regra de hook: com o checkpoint, sem o hook; sem ele, o hook roda), e só então o
   # rebase. Nada de stash: o --autostash devolveria o conteúdo FORA do índice, e ele sumiria do commit.
@@ -241,7 +241,7 @@ if [ "${REBASE}" = 1 ]; then
     _step "commit do conteúdo antes do rebase"
     _commit "${SUBJ}"
     _PRECOMMIT=1
-    echo "PR-FINALIZE: índice sujo — o conteúdo virou o commit '${SUBJ}' antes do rebase; a etapa 3 julga esse commit"
+    echo "PR-FINALIZE: índice sujo — o conteúdo virou o commit '${SUBJ}' antes do rebase; as etapas 3 e 4 (contrato e lint) julgam esse commit"
     _step "rebase sobre a origin/main"
   fi
   git fetch -q origin || die "fetch falhou"
@@ -465,8 +465,7 @@ if [ -r ops/load-lease.sh ]; then
   [ "${_ll_rc}" = 0 ] || die "carga: a máquina não liberou a rodada (load-lease rc=${_ll_rc}; 2 = não mediu) — nada rodou; veja bash ops/load-lease.sh status"
   [ -n "${ONION_LOAD_LEASE_HELD:-}" ] || export ONION_LOAD_LEASE_HELD=pr-finalize
 fi
-_step "0 pré-voo"
-# 0. PRÉ-VOO (2026-10-07; SEMPRE desde 2026-10-15, SAC-141, D_PRE_VOO_SEMPRE_E_SOMBRA): roda as famílias que o
+# 5. PRÉ-VOO (2026-10-07; SEMPRE desde 2026-10-15, SAC-141, D_PRE_VOO_SEMPRE_E_SOMBRA): roda as famílias que o
 #    diff ALTEROU por dentro (+ a catraca estática `| grep -q`) num ambiente que IMITA o runner — o corpo vive em
 #    ops/testing/preflight-run.sh, que o pre-push também chama. Até 2026-10-15 ele só rodava sob
 #    ONION_FINALIZE_CHECKPOINT=1, e a sessão passou a variável em 21% dos fechamentos (89 de 431, medido): 9 de 29
@@ -474,20 +473,28 @@ _step "0 pré-voo"
 #    mesmo conteúdo pula e diz. Não substitui o CI: corta as quebras baratas antes de pagar o run.
 #    A SOMBRA (ops/testing/preflight-shadow.sh) roda em paralelo e grava, fora do índice, quantas famílias o CI vai
 #    rodar além das do pré-voo; nunca muda o rc. Escape declarado: ONION_FINALIZE_SKIP_PREFLIGHT=1 (diz que pulou).
-if [ "${ONION_FINALIZE_SKIP_PREFLIGHT:-0}" = 1 ]; then
-  echo "PR-FINALIZE: pré-voo PULADO por ONION_FINALIZE_SKIP_PREFLIGHT=1 (escape declarado; o CI é o único juiz da bancada)"
-elif [ -f ops/testing/preflight-run.sh ]; then
-  _pf_fams="$(bash ops/testing/preflight-run.sh --families-only)" || die "pré-voo: não descobri as famílias alteradas"
-  _pf_shadow=""
-  if [ "${CHECK}" != 1 ] && [ -f ops/testing/preflight-shadow.sh ]; then
-    _pf_shadow="$(mktemp)"; bash ops/testing/preflight-shadow.sh record "${_pf_fams}" > "${_pf_shadow}" 2>&1 & _pf_spid=$!
+#    FALHA RÁPIDO (SAC-648, 2026-12-02): o pré-voo é a etapa CARA (~20 min com fixtures) e rodava ANTES do contrato
+#    KG-SSOT (~5 s) e do lint (segundos). Medido no #1815: a catraca trace-not-a-path do contrato só apareceu depois de
+#    uma rodada inteira de bancada. Agora a ordem é barato → caro: commit local → contrato → lint → pré-voo → push. O
+#    contrato e o lint julgam o COMMIT (por isso o commit local vem antes deles); o pré-voo que reprova deixa os commits
+#    locais, como o lint sempre deixou, e nada é enviado. No --check a ordem é a mesma.
+_preflight() {
+  _step "5 pré-voo"
+  if [ "${ONION_FINALIZE_SKIP_PREFLIGHT:-0}" = 1 ]; then
+    echo "PR-FINALIZE: pré-voo PULADO por ONION_FINALIZE_SKIP_PREFLIGHT=1 (escape declarado; o CI é o único juiz da bancada)"
+  elif [ -f ops/testing/preflight-run.sh ]; then
+    _pf_fams="$(bash ops/testing/preflight-run.sh --families-only)" || die "pré-voo: não descobri as famílias alteradas"
+    _pf_shadow=""
+    if [ "${CHECK}" != 1 ] && [ -f ops/testing/preflight-shadow.sh ]; then
+      _pf_shadow="$(mktemp)"; bash ops/testing/preflight-shadow.sh record "${_pf_fams}" > "${_pf_shadow}" 2>&1 & _pf_spid=$!
+    fi
+    bash ops/testing/preflight-run.sh 2>&1 | sed 's/^/PR-FINALIZE: /'; _pf_rc="${PIPESTATUS[0]}"
+    if [ -n "${_pf_shadow}" ]; then
+      wait "${_pf_spid}" 2>/dev/null; sed 's/^/PR-FINALIZE: /' "${_pf_shadow}"; rm -f "${_pf_shadow}"
+    fi
+    [ "${_pf_rc}" = 0 ] || die "pré-voo reprovou no ambiente do runner (rc=${_pf_rc}) — nada enviado (os commits locais ficam; o resíduo volta como estava); o CI quebraria igual"
   fi
-  bash ops/testing/preflight-run.sh 2>&1 | sed 's/^/PR-FINALIZE: /'; _pf_rc="${PIPESTATUS[0]}"
-  if [ -n "${_pf_shadow}" ]; then
-    wait "${_pf_spid}" 2>/dev/null; sed 's/^/PR-FINALIZE: /' "${_pf_shadow}"; rm -f "${_pf_shadow}"
-  fi
-  [ "${_pf_rc}" = 0 ] || die "pré-voo reprovou no ambiente do runner (rc=${_pf_rc}) — nada commitado; o CI quebraria igual"
-fi
+}
 
 _kg_gate_digest() {  # <saída do ops/kg-gate-ci.sh> → as linhas que dizem POR QUE reprovou. Só EXIBE: quem decide é o rc.
   # A kg-ssot 4.18.0 fala inglês por padrão (a língua vem de KG_SSOT_LANG, LANGUAGE, LC_ALL, LC_MESSAGES e LANG),
@@ -525,17 +532,19 @@ if [ "${CHECK}" = 1 ]; then
   if git -C "${_ck}/wt" diff --cached --quiet -- "${RES}"; then echo "  resíduo: já casa, nada a carimbar"
   else echo "  resíduo: carimbaria —"; git -C "${_ck}/wt" diff --cached -- "${RES}" | grep -E '^\+reviewed_' | sed 's/^+/    /'; fi
   git -C "${_ck}/wt" -c user.name=pr-finalize -c user.email=check@pr-finalize commit -q --no-verify -m "pr-finalize --check" >/dev/null 2>&1 || true
-  if _lint_in "${_ck}/wt" "${_ck}/hard.txt"; then
-    if (cd "${_ck}/wt" && bash ops/kg-gate-ci.sh) > "${_ck}/kggate.txt" 2>&1; then
-      echo "  lint do commit resultante: 0 HARD · contrato KG-SSOT verde — a rodada real passaria"; exit 0
-    fi
-    echo "  lint 0 HARD, mas o contrato KG-SSOT reprovaria o commit (o mesmo passo do CI):"
+  if ! (cd "${_ck}/wt" && bash ops/kg-gate-ci.sh) > "${_ck}/kggate.txt" 2>&1; then
+    echo "  o contrato KG-SSOT reprovaria o commit (o mesmo passo do CI):"
     _kg_gate_digest "${_ck}/kggate.txt" | sed 's/^/    /'
     exit 1
   fi
-  echo "  lint do commit resultante: rc=${_rc}, HARD=${_hard:-?} — a rodada real recusaria:"
-  [ -s "${_ck}/hard.txt" ] && sed 's/^/    /' "${_ck}/hard.txt"
-  exit 1
+  if ! _lint_in "${_ck}/wt" "${_ck}/hard.txt"; then
+    echo "  contrato KG-SSOT verde, mas o lint do commit resultante deu rc=${_rc}, HARD=${_hard:-?} — a rodada real recusaria:"
+    [ -s "${_ck}/hard.txt" ] && sed 's/^/    /' "${_ck}/hard.txt"
+    exit 1
+  fi
+  echo "  contrato KG-SSOT verde · lint do commit resultante: 0 HARD"
+  _preflight
+  echo "  pré-voo verde — a rodada real passaria"; exit 0
 fi
 
 # 1. conteúdo stageado + projeções + resíduo carimbado sobre esse mesmo índice → UM commit
@@ -557,33 +566,35 @@ for _i in 1 2 3; do
   _commit "docs(testing): projeções regeneradas e resíduo recarimbado"
   [ "${_i}" = 3 ] && die "projeções não estabilizaram em 3 voltas — há gerador lendo o próprio resultado"
 done
-# 3. o veredito sobre o COMMIT, não a árvore (bloqueador B2): worktree destacada do HEAD, env do CI
-_step "3 lint do commit"
+# 3/4. o veredito sobre o COMMIT, não a árvore (bloqueador B2): worktree destacada do HEAD, env do CI
+_step "3 contrato KG-SSOT"
 git diff --cached --quiet || die "sobrou conteúdo stageado fora do commit — nada enviado"
 _tmp="$(mktemp -d)"; _DIRS+=("${_tmp}")
 git worktree add -q --detach "${_tmp}/wt" HEAD || die "não montei o HEAD para julgar"
 _WTS+=("${_tmp}/wt")
-if ! _lint_in "${_tmp}/wt" "${_tmp}/hard.txt"; then
-  # as HARD, nomeadas (2026-10-07): antes o motor só dizia "rode o lint", e cada reprovação custava um lint inteiro
-  if [ -s "${_tmp}/hard.txt" ]; then echo "PR-FINALIZE: as violações HARD do commit:" >&2; sed 's/^/  /' "${_tmp}/hard.txt" >&2; fi
-  die "lint do COMMIT rc=${_rc}, HARD=${_hard:-?} — nada enviado (os commits locais ficam; o resíduo volta como estava)."
-fi
-# 4. o contrato KG-SSOT sobre o MESMO commit, pela MESMA invocação do CI (ops/kg-gate-ci.sh): a catraca
+# 3. o contrato KG-SSOT sobre o MESMO commit, pela MESMA invocação do CI (ops/kg-gate-ci.sh): a catraca
 #    da dívida SHOULD por grafo é do kg_gate.py, não do lint, e o #1106 passou aqui e reprovou no CI por
 #    ela (label de 538 caracteres, 2026-10-14). ~5 s. Sem PyYAML/jsonschema o gate sai rc 2 e o envio para.
-_step "4 contrato KG-SSOT"
 if ! (cd "${_tmp}/wt" && bash ops/kg-gate-ci.sh) > "${_tmp}/kggate.txt" 2>&1; then
   echo "PR-FINALIZE: o contrato KG-SSOT reprovou o commit (o mesmo passo do CI):" >&2
   _kg_gate_digest "${_tmp}/kggate.txt" | sed 's/^/  /' >&2
   die "contrato KG-SSOT do COMMIT reprovou — nada enviado (os commits locais ficam; o resíduo volta como estava)."
 fi
-_DONE=1   # daqui em diante o carimbo é legítimo: o commit que o carrega passou no lint e no contrato
+# 4. o lint do commit, depois do contrato (o mais barato primeiro) e antes do pré-voo
+_step "4 lint do commit"
+if ! _lint_in "${_tmp}/wt" "${_tmp}/hard.txt"; then
+  # as HARD, nomeadas (2026-10-07): antes o motor só dizia "rode o lint", e cada reprovação custava um lint inteiro
+  if [ -s "${_tmp}/hard.txt" ]; then echo "PR-FINALIZE: as violações HARD do commit:" >&2; sed 's/^/  /' "${_tmp}/hard.txt" >&2; fi
+  die "lint do COMMIT rc=${_rc}, HARD=${_hard:-?} — nada enviado (os commits locais ficam; o resíduo volta como estava)."
+fi
+_preflight
+_DONE=1   # daqui em diante o carimbo é legítimo: o commit que o carrega passou no contrato, no lint e no pré-voo
 # marcador para o pre-push não relintar o MESMO commit (maior M6: ~11 min por fechamento com lint duplicado)
 printf '%s\n' "$(git rev-parse HEAD)" > "$(git rev-parse --git-common-dir)/onion-prefinalize-ok"
 echo "PR-FINALIZE: ${BR} pronto — 0 HARD, contrato KG-SSOT verde, resíduo casando, projeções estáveis."
-# 5. push só por pedido explícito
+# 6. push só por pedido explícito
 if [ "${PUSH}" = 1 ]; then
-  _step "5 push"
+  _step "6 push"
   # --force-with-lease: depois de --rebase o push é reescrita da PRÓPRIA branch; o lease recusa se o
   # remoto andou por outra mão. Nunca é a main: a branch foi recusada lá em cima.
   # --force-if-includes: depois do `git fetch` do --rebase o lease simples fica vazio e apagava commit de

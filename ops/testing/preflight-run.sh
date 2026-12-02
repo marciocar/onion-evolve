@@ -19,6 +19,7 @@
 #
 # USO  : preflight-run.sh [--families-only]
 #        ONION_SELFTEST_FULL=1 → bancada completa (opt-in; o `env -i` a apagaria, por isso é traduzida aqui)
+#        diff que toca vendor/kg-ssot/ → bancada completa também (SAC-647, subida de vendor)
 # EXIT : 0 verde (ou pulado pelo cache) · 1 reprovou · 2 não descobri as famílias (não chuta)
 # Bancada: run_preflight_families_selftests e run_machine_slots_selftests (g).
 # =============================================================================
@@ -38,6 +39,21 @@ fams="$(bash ops/testing/preflight-families.sh)" || { echo "preflight-run: não 
 [ "${1:-}" = --families-only ] && { printf '%s\n' "${fams}"; exit 0; }
 
 full="${ONION_SELFTEST_FULL:-0}"
+# SUBIDA DE VENDOR COMPRA A COMPLETA (SAC-647, 2026-12-02): o vendor/kg-ssot/ não é linha da bancada nem superfície
+# do lint, então o seletor acima não escolhia família nenhuma por ele, e a kg-ssot é lida por dezenas de famílias.
+# Medido no #1815 (subida para a 4.61): o pré-voo rodou 6 de 188 famílias e a quebra apareceu só no CI, uma rodada
+# perdida. PR que toca vendor/kg-ssot/** roda a bancada COMPLETA aqui, como se ONION_SELFTEST_FULL=1. Não ler o
+# diff não vira "não tocou": a base é a mesma do seletor, e o diff que falha também compra a completa.
+vendor_why=""
+if [ "${full}" != 1 ]; then
+  vbase="$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null || true)"
+  vrc=0; vtouch="$(git -c core.quotePath=false diff --cached --no-renames --name-only "${vbase:-HEAD}" -- vendor/kg-ssot/ 2>/dev/null)" || vrc=$?
+  if [ -z "${vbase}" ] || [ "${vrc}" != 0 ]; then
+    full=1; vendor_why="não li o diff do vendor/kg-ssot/ (base='${vbase}', rc=${vrc}) — na dúvida, a completa"
+  elif [ -n "${vtouch}" ]; then
+    full=1; vendor_why="o diff toca vendor/kg-ssot/ ($(printf '%s\n' "${vtouch}" | grep -c .) arquivo(s)): subida de vendor roda a completa"
+  fi
+fi
 tree="$(git write-tree 2>/dev/null)" || tree=""
 mark="$(git rev-parse --git-common-dir 2>/dev/null)/onion-preflight-ok"
 key="${tree} ${full} ${fams}"
@@ -54,7 +70,9 @@ sel=(--families "${fams}")
 # workers, então a fatia é de 2 a 6 partes (as famílias do pré-voo), não nproc; o ganho é desse tamanho. Sem fixtures
 # segue serial, como sempre foi; ONION_SELFTEST_FULL=1 abaixo também (já era assim).
 case ",${fams}," in *,fixtures,*) sel+=(--jobs auto) ;; esac
-if [ "${full}" = 1 ]; then
+if [ -n "${vendor_why}" ]; then
+  sel=(); echo "pré-voo COMPLETO: ${vendor_why} — todas as famílias"
+elif [ "${full}" = 1 ]; then
   sel=(); echo "pré-voo COMPLETO pedido (ONION_SELFTEST_FULL=1, opt-in) — todas as famílias"
 else
   echo "pré-voo no ambiente do runner — famílias: ${fams} (a completa é do CI; ONION_SELFTEST_FULL=1 a pede aqui)"
