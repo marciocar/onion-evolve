@@ -2,8 +2,8 @@
 branch: fix/pr-finalize-fail-fast
 pr: pendente
 date: 2026-12-02
-reviewed_diff_sha256: 51cdeaa84ea7e807e60b473d2c032a45c9bbbdc5c3ccc97990ce001d6a2ff5a3
-reviewed_code_sha256: 8615d50f6b5281a7baa3316f88d2a48c3e3e8889a1f390b9ad9ecdfc3cbea92b
+reviewed_diff_sha256: 481d1b6b10862a0bcf6d2472c61f44d448e21e68abbf5533cfd0c058a64edfc5
+reviewed_code_sha256: ac255b0ba79d0446951ad829852749203c47b98040e01f14ebd11e5137b59f64
 findings_total: 5
 findings_real: 4
 findings_blocking: 0
@@ -89,6 +89,18 @@ O 1º CI do PR reprovou em três jobs, por três causas:
   por (ff-b), (ff-c) e (ff-MUT). Dois menores, sem cura: um `»` futuro no nome da etapa faria o `.*` divergir, e o
   stub do resíduo depende do slug `feat-x`.
 - **Bancada, em primeiro plano:** `machine_slots` 10/0 e `shell_pipefail_robustness` 3/0 (`shell-locale` verde). O lint da árvore deu 1 HARD, a REGRA 56 do resíduo `pendente`, que o motor carimba.
+- **2ª cura, achada pelo próprio `pr-finalize` (4ª passada do refutador):** a 1ª rodada do motor com a cura acima
+  reprovou no pré-voo, com (g)/(g2) e `args1=[]`. Fora do motor, a família passava 10/0, também sob `env -i` e
+  junto com as outras famílias do pré-voo. A causa medida está no `ops/testing/preflight-run.sh`: o HOME do
+  pré-voo tem `user.useConfigOnly = true`, e o sandbox dava identidade só ao commit base, por `-c`. O motor agora
+  commita na etapa 1 antes do pré-voo, e esse commit morria sem identidade. Prova: no sandbox à mão com esse HOME,
+  o motor para em «1 commit» sem identidade local e chega ao pré-voo com ela. Cura: `git config user.email/name`
+  no repo do sandbox, e a falha de (g) passa a mostrar o `tail -2` de o1, que antes ficava mudo.
+  `machine_slots` 10/0 com o HOME do pré-voo. Refutador isolado (sonnet) sobre esse delta: APPROVED. A identidade
+  fica em `.git/config`, fora da árvore, então o cache de (g2) prova o mesmo. O único achado foi cosmético: o
+  `cut` cortaria o `tail`. Curado, com o `tail` primeiro.
+- **Custo declarado:** uma rodada de pré-voo local (`preflight-run.sh` sem o lease do pai) saiu rc 4. Ela esperou
+  a vaga de passo pesado até o teto e não rodou nada.
 - **Commit da cura sem o pre-commit (declarado):** saiu pelo `ops/pr-finalize.sh --push` com
   `ONION_FINALIZE_CHECKPOINT=1`. O hook rodaria o mesmo lint (14 min 45 s medidos nesta máquina) e passaria do teto
   do runner. O gate foi o do motor: contrato KG-SSOT, lint do COMMIT com 0 HARD e pré-voo das famílias alteradas,
