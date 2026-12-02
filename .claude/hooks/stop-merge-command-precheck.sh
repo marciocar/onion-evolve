@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# =============================================================================
+# stop-merge-command-precheck.sh — hook Stop: o comando de merge ao maestro só sai com o pr-ready PRONTO medido no turno
+#
+# POR QUÊ : 2026-12-02 ~12:40Z (SAC-670). A sessão do core entregou ao maestro «rode `ops/pr-merge-verified.sh 1818
+#           --maestro`» sem medir antes se o PR estava pronto; o gate recusou porque o CI do head novo ainda nascia, e
+#           a recusa gastou uma rodada do maestro. A regra existia só como memória (precheck-merge-gate-before-handing-
+#           command, desde 16/11) e falhou de novo. Palavra do maestro: memória não segura, tem de virar maquinaria.
+#
+# BARRA (exit 2) o fim do turno quando o TEXTO do assistente neste turno traz um comando de merge do maestro —
+#   `pr-merge-verified.sh <N> … --maestro` ou `merge-serial.sh … <N> … --maestro`, na mesma linha — e, para algum
+#   desses N, o turno NÃO tem uma execução Bash de `pr-ready.sh <N>` cuja saída traz «PRONTO — PR #<N> @ <sha>».
+#   Também barra quando o head medido agora (gh) não começa pelo <sha> desse PRONTO: o PR mudou depois da medição.
+#   Passa quando o pr-ready do mesmo turno disse que o PR #<N> não está OPEN (MERGED/CLOSED): aí a menção é narrativa.
+#
+# COMO    : Stop recebe JSON com session_id, transcript_path e stop_hook_active. O turno é tudo depois da ÚLTIMA linha
+#           de usuário que é prompt (nem isMeta, nem tool_result, nem «Stop hook feedback»), lido da cauda por
+#           lib/transcript-tail.py — o mesmo recorte do stop-baton-dispatch-guard.sh. Só o texto do assistente conta
+#           (blocos de código inclusive: é neles que o comando costuma ir); entrada de ferramenta não conta.
+#           O veredito do pr-ready vem do tool_result do próprio Bash que o rodou (dado de máquina, não prosa).
+#           HEAD ATUAL: `gh pr view <N> --json headRefOid` com teto de 8 s. gh ausente ou falho = não barra por head
+#           (o PRONTO do turno basta) — é a ambiguidade, e nela a guarda cala.
+#           ANTI-LAÇO COM TETO: com stop_hook_active segue julgando, mas barra no máximo 3 vezes o MESMO turno
+#           (contador em <estado>/merge-precheck-<sessão>.count); na 4ª deixa sair e DIZ no stderr.
+#           FALHA ABERTA e dita: sem python3, transcript ilegível ou entrada torta, sai 0 com aviso no stderr (um Stop
+#           que falha fechado prende toda resposta). ONION_MERGE_PRECHECK_GUARD=off desliga (escape declarado).
+#
+# TETO    : não vê a forma «pode rodar <N>» nem o `--one-touch-request` (só o comando com --maestro); não vê o comando
+#           quebrado em duas linhas; e não sabe se o PR é do core ou de outro repo (o pr-ready só mede o core).
+#
+# USO     : registrado em .claude/settings.json → hooks.Stop. Bancada: lint-selftest.sh
+#           (run_merge_precheck_stop_guard_selftests), com caso e mutante para cada desfecho.
+# =============================================================================
+set -u
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[ "${ONION_MERGE_PRECHECK_GUARD:-on}" = "off" ] && exit 0
+command -v python3 >/dev/null 2>&1 || { echo "⚠️ stop-merge-command-precheck: python3 ausente; não julguei o turno" >&2; exit 0; }
+input="$(cat)"
+tf="$(mktemp)" || exit 0
+trap 'rm -f "${tf}"' EXIT
+printf '%s' "${input}" > "${tf}"
+ONION_MERGE_PRECHECK_ROOT="${CLAUDE_PROJECT_DIR:-${HERE}/../..}" \
+python3 -I - "${tf}" "${HERE}/lib/transcript-tail.py" <<'PY'
+import json, os, re, subprocess, sys
+inp, lib = sys.argv[1], sys.argv[2]
+
+def warn(msg):
+    print(f'⚠️ stop-merge-command-precheck: {msg}; não julguei o turno', file=sys.stderr)
+    sys.exit(0)
+
+try:
+    d = json.load(open(inp, encoding='utf-8'))
+except Exception:
+    warn('entrada do hook ilegível')
+tp = d.get('transcript_path') or ''
+sid = str(d.get('session_id') or '')
+active = bool(d.get('stop_hook_active'))
+if not tp or not os.path.isfile(tp):
+    warn('transcript ausente')
+
+def text_of(r):
+    c = (r.get('message') or {}).get('content')
+    if isinstance(c, str): return c
+    if isinstance(c, list):
+        return '\n'.join(x.get('text', '') for x in c if isinstance(x, dict) and x.get('type') == 'text')
+    return ''
+
+def is_prompt(r):
+    if r.get('type') != 'user' or r.get('isMeta'): return False
+    c = (r.get('message') or {}).get('content')
+    if isinstance(c, list) and any(isinstance(x, dict) and x.get('type') == 'tool_result' for x in c): return False
+    return not text_of(r).lstrip().startswith('Stop hook feedback')
+
+try:
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('transcript_tail', lib)
+    tt = importlib.util.module_from_spec(spec); spec.loader.exec_module(tt)
+    rows = tt.tail_until(tp, is_prompt)
+except Exception:
+    rows = []
+    try:
+        for line in open(tp, encoding='utf-8', errors='replace'):
+            try: rows.append(json.loads(line))
+            except Exception: continue
+    except OSError:
+        warn('transcript ilegível')
+    idx = max([i for i, r in enumerate(rows) if is_prompt(r)], default=0)
+    rows = rows[idx:]
+if not rows or not is_prompt(rows[0]):
+    sys.exit(0)
+start = rows[0]
+
+# ── o texto do assistente neste turno e os Bash com o seu resultado ──
+said, bash, results = [], {}, {}
+for r in rows[1:]:
+    c = (r.get('message') or {}).get('content')
+    if r.get('type') == 'assistant' and isinstance(c, list):
+        for x in c:
+            if not isinstance(x, dict): continue
+            if x.get('type') == 'text': said.append(x.get('text', ''))
+            elif x.get('type') == 'tool_use' and x.get('name') == 'Bash':
+                i_ = x.get('input') or {}
+                bash[x.get('id')] = str(i_.get('command') or '') if isinstance(i_, dict) else ''
+    elif r.get('type') == 'user' and isinstance(c, list):
+        for x in c:
+            if isinstance(x, dict) and x.get('type') == 'tool_result':
+                rc = x.get('content')
+                if isinstance(rc, list):
+                    rc = '\n'.join(y.get('text', '') for y in rc if isinstance(y, dict) and y.get('type') == 'text')
+                results[x.get('tool_use_id')] = str(rc or '')
+said = '\n'.join(said)
+
+# ── os N pedidos ao maestro: o comando de merge COM --maestro, na mesma linha ──
+wanted = []
+for line in said.splitlines():
+    if '--maestro' not in line: continue
+    for m in re.finditer(r'pr-merge-verified\.sh["\']?\s+#?(\d+)\b', line):
+        wanted.append(m.group(1))
+    for m in re.finditer(r'merge-serial\.sh["\']?((?:\s+(?:--[A-Za-z0-9-]+|#?\d+))+)', line):
+        wanted += re.findall(r'(?<![\w-])#?(\d+)\b', m.group(1))
+wanted = list(dict.fromkeys(wanted))
+if not wanted:
+    sys.exit(0)
+
+def ready_for(n):
+    """→ ('ok'|'closed'|None, sha12): o pr-ready <n> deste turno, pelo seu próprio resultado."""
+    got, sha = None, ''
+    for tid, cmd in bash.items():
+        if not re.search(r'pr-ready\.sh["\']?\s+' + re.escape(n) + r'(?!\d)', cmd): continue
+        out = results.get(tid, '')
+        m = re.search(r'PRONTO — PR #' + re.escape(n) + r' @ ([0-9a-f]{7,40})', out)
+        if m: got, sha = 'ok', m.group(1)
+        elif re.search(r'PR #' + re.escape(n) + r' está (MERGED|CLOSED), não OPEN', out) and got != 'ok':
+            got = 'closed'
+    return got, sha
+
+def live_head(n):
+    if os.environ.get('ONION_MERGE_PRECHECK_GH', 'on') == 'off': return ''
+    gh = os.environ.get('ONION_MERGE_PRECHECK_GH_BIN') or 'gh'
+    try:
+        p = subprocess.run([gh, 'pr', 'view', n, '--json', 'headRefOid', '-q', '.headRefOid'], capture_output=True,
+                           text=True, timeout=8, cwd=os.environ.get('ONION_MERGE_PRECHECK_ROOT') or None)
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    h = p.stdout.strip()
+    return h if p.returncode == 0 and re.fullmatch(r'[0-9a-f]{40}', h) else ''
+
+reasons = []
+for n in wanted:
+    got, sha = ready_for(n)
+    if got == 'closed':
+        continue
+    if got != 'ok':
+        reasons.append(f'o comando de merge do PR #{n} com --maestro saiu sem `ops/pr-ready.sh {n}` PRONTO neste turno '
+                       f'(ausente, ou deu FALTA). Rode `bash ops/pr-ready.sh {n}` e só entregue o comando com PRONTO; '
+                       f'com FALTA, cure ou diga ao maestro o que falta em vez do comando')
+        continue
+    h = live_head(n)
+    if h and not h.startswith(sha):
+        reasons.append(f'o PRONTO do PR #{n} foi medido no head {sha} e o head agora é {h[:12]}: o PR mudou depois da '
+                       f'medição. Rode `bash ops/pr-ready.sh {n}` de novo e só entregue o comando com PRONTO')
+if not reasons:
+    sys.exit(0)
+
+# anti-laço com teto: o mesmo turno barra no máximo 3 vezes
+state = os.environ.get('ONION_MERGE_PRECHECK_STATE_DIR') or os.path.join(
+    os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state'), 'onion/merge-precheck')
+key = f'{start.get("uuid") or start.get("timestamp") or "?"}'
+safe = sid if re.fullmatch(r'[A-Za-z0-9_-]{1,128}', sid) else 'nosid'
+cp = os.path.join(state, f'merge-precheck-{safe}.count')
+try:
+    k0, n0 = open(cp, encoding='utf-8').read().split('\t')[:2]
+    cnt = int(n0) if k0 == key else 0
+except (OSError, ValueError):
+    cnt = 0
+if active and cnt >= 3:
+    print('🔀 stop-merge-command-precheck: o mesmo turno já foi barrado 3 vezes; deixo sair (teto anti-laço). '
+          'A exigência segue aberta: ' + ' | '.join(reasons), file=sys.stderr)
+    sys.exit(0)
+try:
+    os.makedirs(state, exist_ok=True)
+    fd = os.open(cp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as fh: fh.write(f'{key}\t{cnt + 1}\n')
+except OSError as e:
+    print(f'🔀 stop-merge-command-precheck: não gravei o contador anti-laço ({e}); deixo sair. A exigência segue aberta: '
+          + ' | '.join(reasons), file=sys.stderr)
+    sys.exit(0)
+print('🔀 Comando de merge ao maestro sem a medição (SAC-670; rode ops/pr-ready.sh N e só entregue o comando com PRONTO):',
+      file=sys.stderr)
+for r in reasons: print(f'  · {r}', file=sys.stderr)
+sys.exit(2)
+PY
