@@ -30,6 +30,8 @@ trabalho de cada etapa com o comando da casa; o condutor só mede, transiciona e
 Toda etapa aceita deixa **um comentário no card** com a evidência medida e a próxima etapa. Se o
 `tm.sh` falha na transição, a etapa **não é gravada**. Se falha no comentário depois da transição, o
 status é devolvido ao anterior e a etapa não é gravada; se nem a devolução passa, a recusa diz isso.
+O status anterior se lê no formato de cada executável (Linear `state.name`, ClickUp `status.status`);
+card sem status legível não é transicionado («NÃO MEDI»), porque não haveria para onde voltar.
 Duas execuções no mesmo card não correm juntas: há trava por card.
 
 ## 2. O caminho leve é declarado e medido
@@ -43,8 +45,9 @@ O condutor não reescreve o critério; só o chama.
 
 1. **Medir, nunca aceitar declaração.** Nenhuma etapa avança porque a sessão diz que fez. O veredito
    do validate-task e do task-check vem do comentário no card, não do relatório na conversa. A linha de
-   veredito é normalizada (maiúsculas, sem `*`, crase e barra, espaços colapsados) e **qualquer negador**
-   nela recusa: «NÃO FOI IMPLEMENTADA» não é `IMPLEMENTADA`.
+   veredito é normalizada (maiúsculas, sem `*`, crase e barra, espaços colapsados), e o negador «NÃO» ou
+   «NUNCA» na linha de status ou na seguinte recusa: «NÃO FOI IMPLEMENTADA» não é `IMPLEMENTADA`, e
+   «PARCIALMENTE IMPLEMENTADA» também não.
 2. **Ordem é predicado.** `advance` de etapa que não é a devida sai rc 1 com o comando da devida.
 3. **O PR é o que o pre-pr mediu**, do `pr` até o merge. Commit depois do pre-pr deixa a cabeça do PR
    diferente do HEAD gravado, e o `pr` (ou o `done`) recusa; o caminho é `rewind <CARD> pre-pr` e o
@@ -69,6 +72,10 @@ O condutor não reescreve o critério; só o chama.
 - **Não faz merge.** A etapa `done` só mede o merge feito pelo caminho humano da casa.
 - **O forge não tem executável**: a etapa `pr` e a `done` usam o `gh` (transporte `cli` do adapter
   GitHub). Outro forge fica sem medição e sai «NÃO MEDI» (rc 2).
+- **A régua de texto erra para o lado de recusar.** Um «não» de prosa na linha de status
+  («APROVADA, não há bloqueios») recusa; «SEM» não é negador; um sub-rótulo em negrito («**Funcionais**»)
+  ou um rótulo curto («Notas:») dentro da seção de critérios a encerra. Escreva o veredito na forma do
+  molde e os critérios como lista direta sob o rótulo.
 - **Vereditos fora do molde recusam.** `PRONTA_PARA_PRÓXIMA_FASE` e `PARCIAL` do task-check não
   avançam: antes do pre-pr a tarefa tem de estar `IMPLEMENTADA`. O relógio local grava a etapa e o do
   servidor carimba o comentário; com o relógio local adiantado, um veredito recém-escrito pode sair
