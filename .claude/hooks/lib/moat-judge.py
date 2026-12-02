@@ -469,7 +469,7 @@ def _moat_write_path(p, detail, verb="escrita", creates=True):
         return
     anc = _moat_baton_ancestor(p, verb)
     if anc:
-        _moat_emit("deploy", anc, "-", "%s na pasta-mãe %s do estado da batuta — %s" % (verb, p, detail))
+        _moat_emit("deploy", anc, "-", "%s na pasta-mãe %s do estado protegido (batuta ou recibos do ciclo) — %s" % (verb, p, detail))
 
 
 def _moat_sed_delim_end(s, j, d):
@@ -1509,7 +1509,7 @@ def moat_command(words, raw_words, base, depth, env, piped, stdin_from):
             for p in srcs:                                 # hardlink: o arquivo de origem passa a ter outro nome escrevível
                 ap = _moat_abspath(p)
                 if ap and any(os.path.realpath(ap) == t or os.path.realpath(ap).startswith(t.rstrip("/") + "/") for t in _moat_baton_targets()):
-                    _moat_emit("deploy", ap, "-", "ln (hardlink) da origem %s no estado da batuta — %s" % (ap, detail))
+                    _moat_emit("deploy", ap, "-", "ln (hardlink) da origem %s no estado protegido (batuta ou recibos do ciclo) — %s" % (ap, detail))
         if base == "ln" and len(pos) >= 2 and any(a in ("-s", "-sf", "-sfn", "-sn", "--symbolic") or
                                                   (a.startswith("-") and not a.startswith("--") and "s" in a) for a in args):
             # o link nasce DEPOIS de conferido o destino dele: `ln -s <servido> /tmp/w` é honesto; o que
