@@ -5,7 +5,7 @@ meta:
   baseline: "2026-11-30"
   review_after: "2026-12-30"   # 30d: o que move esta decisão é FERRAMENTA (merge queue e rulesets do GitHub,
                                # o runner hospedado) e a forma da bancada, que muda a cada leva de PRs.
-  # ═══ TETO: 14 NÓS ═══ (12 usados; o teto subiu de 10 no realinhamento de 2026-12-02: a suspensão do trem e as
+  # ═══ TETO: 14 NÓS ═══ (13 usados; o teto subiu de 10 no realinhamento de 2026-12-02: a suspensão do trem e as
   # três peças de 02/12 entraram, cada uma com o card do Linear no trace)
   # SAC-625 (Linear), pedido do maestro em 2026-11-30: acelerar o caminho do merge ao CI no core, mantendo a
   # qualidade, a eficiência e a eficácia. Este grafo guarda a MEDIÇÃO de antes, o mapa das causas e a ordem

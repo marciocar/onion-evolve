@@ -264,7 +264,10 @@ fi
 # rebase o contexto é outro e o selo antigo deixa de ser provável (o que se curou à mão no #1791, #1802 e #1811). Então
 # a conversão, com a prova no resíduo, acontece AQUI, antes. rc 2 (já na forma nova) e rc 1 (nem a antiga bate) seguem
 # calados: o _restamp adiante decide, e recusa o código mudado como sempre.
-if [ "${REBASE}" = 1 ] && [ -f "${RES}" ] && [ -n "$(_field reviewed_code_sha256)" ]; then
+# Com o diff `pendente` o bloco não roda (achado da passada isolada): o carimbo do pendente regrava o hash de código de
+# qualquer jeito, e a prova ficaria apontando para um selo que não é o final. Convertido, o resíduo entra no commit do
+# índice antes do rebase (o ramo «índice sujo» abaixo) — um commit só de resíduo, declarado.
+if [ "${REBASE}" = 1 ] && [ -f "${RES}" ] && [ -n "$(_field reviewed_code_sha256)" ] && [ "$(_field reviewed_diff_sha256)" != pendente ]; then
   _step "recarimbo da fórmula (antes do rebase)"
   if onion_r56_reseal_legacy "${RES}" "${RES}" >/dev/null; then
     git add -- "${RES}" || die "não stageei o resíduo convertido"

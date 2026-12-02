@@ -12294,7 +12294,7 @@ EOF" "${L}" \
   _mgok 0 "${_pmm}" && _pmmrc=0
   cp "${P}/ops/moat-targets.tsv" "${d}/tsv-mutante"; cp "${d}/tsv-intacto" "${P}/ops/moat-targets.tsv"
   _prove_mutation "moat-gate: (ato15) pr-merge-verified fora (MUT: a linha ato no tsv)" "${d}/tsv-intacto" "${d}/tsv-mutante" "${_pmi}" "${_pmmrc}"
-  # (ato16) A PALAVRA POR LOTE (SAC-651, 2026-12-02): o ops/merge-serial.sh repassa --maestro ao verificado de cada PR, e
+  # (ato-lote) A PALAVRA POR LOTE (SAC-651, 2026-12-02): o ops/merge-serial.sh repassa --maestro ao verificado de cada PR, e
   #       o verificado roda como FILHO, que o hook não vê. Então o veto tem de pegar o --maestro na linha da SÉRIE: pela
   #       sessão é ato (VETO), e a série sem a flag passa. O "mutante" é o DADO, como no (ato15): o tsv sem a linha `ato`
   #       do merge-serial ⇒ a sessão passaria com --maestro (medido no hook real antes desta linha: rc 0).
@@ -12302,14 +12302,14 @@ EOF" "${L}" \
   _msr="$(_mgr "${d}/h" "${P}" "${P}" 'bash ops/merge-serial.sh --maestro 1818 1820')"
   _msp0="$(_mgr "${d}/h" "${P}" "${P}" 'bash ops/merge-serial.sh 1818 1820')"
   if _mgok "2:ops/merge-serial.sh --maestro é o ato" "${_msr}" && _mgok 0 "${_msp0}"; then
-    record_pass "moat-gate: (ato16) merge-serial.sh --maestro pela sessão → VETO (2); a série sem a flag passa (0)"; _msi=0
-  else record_fail "moat-gate: (ato16) merge-serial --maestro" "esperava 2 e 0, veio ${_msr%%|*} e ${_msp0%%|*} — ${_msr#*|}"; fi
+    record_pass "moat-gate: (ato-lote) merge-serial.sh --maestro pela sessão → VETO (2); a série sem a flag passa (0)"; _msi=0
+  else record_fail "moat-gate: (ato-lote) merge-serial --maestro" "esperava 2 e 0, veio ${_msr%%|*} e ${_msp0%%|*} — ${_msr#*|}"; fi
   cp "${P}/ops/moat-targets.tsv" "${d}/tsv-ms-intacto"
   sed -i '/^ato\tscript\tops\/merge-serial\.sh\t/d' "${P}/ops/moat-targets.tsv"
   _msm="$(_mgr "${d}/h" "${P}" "${P}" 'bash ops/merge-serial.sh --maestro 1818 1820')"
   _mgok "2:ops/merge-serial.sh --maestro é o ato" "${_msm}" && _msmrc=0
   cp "${P}/ops/moat-targets.tsv" "${d}/tsv-ms-mutante"; cp "${d}/tsv-ms-intacto" "${P}/ops/moat-targets.tsv"
-  _prove_mutation "moat-gate: (ato16) merge-serial --maestro vetado (MUT: o tsv sem a linha ato do merge-serial)" "${d}/tsv-ms-intacto" "${d}/tsv-ms-mutante" "${_msi}" "${_msmrc}"
+  _prove_mutation "moat-gate: (ato-lote) merge-serial --maestro vetado (MUT: o tsv sem a linha ato do merge-serial)" "${d}/tsv-ms-intacto" "${d}/tsv-ms-mutante" "${_msi}" "${_msmrc}"
   # ── os ATOS DELEGADOS (2026-11-13, D_DELEGATE_*_1113): cada forma liberada passa, e o resto segue barrado ─────────
   # O selo delegou à sessão o merge alheio pelo caminho verificado (--foreign-repo), o deploy do site com --verified-pr
   # e o update do bridge e a persona do Slack (install, start) pela cópia de root do sudoers. O push de porta, o creds da
@@ -16963,13 +16963,16 @@ PYM
   # (4) --check não escreve NADA: árvore, índice, HEAD, refs e resíduo idênticos antes e depois
   _st() { ( cd "$1/w" && git status --porcelain && git write-tree && git rev-parse HEAD && git for-each-ref && sha256sum "${R}" ) 2>&1; }
   if _new sac-check; then
+    _rh "${sb}/w"   # a revisão declarada ANTES da foto: o --check não pode ver o _rh do _pfn como escrita dele
     local _a _b; _a="$(_st "${sb}")"
     g="$(_pfn "${sb}" --check)"; _pfc "SAC-66 (4): --check com a rodada que passaria" 0 "${g}" "${sb}"
     _b="$(_st "${sb}")"
     if [ "${_a}" = "${_b}" ] && grep -q 'lint-rules.md' "${sb}/out" && grep -q 'carimbaria' "${sb}/out"; then
       record_pass "pr-finalize: SAC-66 (4) --check relata projeção e carimbo e não escreve nada"
     else record_fail "pr-finalize: SAC-66 (4) --check" "estado mudou ou relato incompleto: $(tr '\n' ' ' < "${sb}/out" | cut -c1-200)"; fi
-    ( cd "${sb}/w" && echo 1 > verdict && git add verdict ) >/dev/null 2>&1
+    # o verdict 1 entra re-revisado (SAC-650): sem trocar o reviewed_head, o --check recusaria pelo selo, não pelo HARD
+    ( cd "${sb}/w" && echo 1 > verdict && git add verdict && sed -i '/^reviewed_head:/d' "${R}" && git add "${R}" ) >/dev/null 2>&1
+    _rh "${sb}/w"
     _a="$(_st "${sb}")"
     g="$(_pfn "${sb}" --check)"; _pfc "SAC-66 (4): --check com HARD no commit resultante" 1 "${g}" "${sb}"
     _b="$(_st "${sb}")"
@@ -50404,20 +50407,39 @@ run_hook_regen_table_selftests() {
         && git update-ref refs/remotes/origin/main HEAD && git checkout -q pr && git rebase -q main >/dev/null 2>&1 || { echo "FALHA ph4 rebase"; exit 0; }
       printf -- '---\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nverdict: APPROVED\n---\n' "$H" > "$R"; git add "$R"
       onion_r56_restamp "$R" "$R" "$(printf '%064d' 4)" > ../out4 || { echo "FALHA ph4 rebase limpo recusado: $(cat ../out4)"; exit 0; }
+      # (ph5) o índice da KB fica fora do hash (contagens regravadas), mas a ENTRADA escrita depois do refutador ⇒ recusa;
+      #       só a contagem mudada ⇒ carimba
+      mkdir -p docs/knowledge-base && printf '# KB (3 bases)\n- [a](a.md)\n' > docs/knowledge-base/index.md && git add -A docs/knowledge-base \
+        && git commit -qm kb && H5="$(git rev-parse HEAD)"
+      printf -- '---\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nverdict: APPROVED\n---\n' "$H5" > "$R"; git add "$R"
+      printf -- '- [nova](nova.md)\n' >> docs/knowledge-base/index.md && git add docs/knowledge-base/index.md
+      if onion_r56_restamp "$R" "$R" "$(printf '%064d' 5)" > ../out5; then echo "FALHA ph5 entrada nova da KB carimbada sem revisão"; exit 0; fi
+      grep -q 'index.md (entradas)' ../out5 || { echo "FALHA ph5 $(cat ../out5)"; exit 0; }
+      git checkout -q HEAD -- docs/knowledge-base/index.md && sed -i 's/3 bases/4 bases/' docs/knowledge-base/index.md && git add docs/knowledge-base/index.md
+      onion_r56_restamp "$R" "$R" "$(printf '%064d' 6)" > ../out6 || { echo "FALHA ph5 só a contagem foi recusada: $(cat ../out6)"; exit 0; }
       echo OK
     ) > "${_w}/out" 2>&1
     tail -1 "${_w}/out"; rm -rf "${_w}"
   }
   local _ph _phd _phi=1 _phmrc=1; _phd="$(mktemp -d)"; local _phm="${_phd}/regen-lib-ph-mut.sh"
   _ph="$(_ph_run "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh")"
-  if [ "${_ph}" = OK ]; then _phi=0; record_pass "hook-regen: (ph) o pendente diz o head revisado — sem head recusa, código escrito depois recusa nomeando o arquivo, o head de agora carimba, e o rebase limpo também"
+  if [ "${_ph}" = OK ]; then _phi=0; record_pass "hook-regen: (ph) o pendente diz o head revisado — sem head recusa, código escrito depois recusa nomeando o arquivo, o head de agora carimba, o rebase limpo também, e a entrada nova do índice da KB recusa (só a contagem passa)"
   else record_fail "hook-regen: (ph) o pendente carimba o que ninguém viu" "${_ph}"; fi
   sed 's/^onion_r56_pending_check() {$/onion_r56_pending_check() { return 0/' "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" > "${_phm}"
   [ "$(_ph_run "${_phm}")" = OK ] && _phmrc=0
   _prove_mutation "hook-regen: (ph) MUT: o onion_r56_pending_check sempre verde" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phm}" "${_phi}" "${_phmrc}"
+  local _phk="${_phd}/regen-lib-ph-kbi-mut.sh" _phkrc=1
+  python3 -I - "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phk}" <<'PYK'
+import sys; s = open(sys.argv[1], encoding="utf-8").read()
+a = '[ "${seen}" = "${code}" ] && [ "${kseen}" = "${know}" ] && return 0'
+open(sys.argv[2], "w", encoding="utf-8").write(s.replace(a, '[ "${seen}" = "${code}" ] && return 0', 1))
+PYK
+  [ "$(_ph_run "${_phk}")" = OK ] && _phkrc=0
+  _prove_mutation "hook-regen: (ph5) MUT: o pendente sem a comparação das entradas do índice da KB" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phk}" "${_phi}" "${_phkrc}"
   # (rl) O RECARIMBO DA FÓRMULA COM PROVA (SAC-651): o selo gravado na forma ANTIGA, na base em que foi gravado ⇒
-  #      onion_r56_reseal_legacy grava a NOVA e a PROVA no corpo (rc 0); de novo ⇒ nada a fazer (rc 2); depois de um
-  #      rebase que muda o contexto, um selo antigo ⇒ recusa (rc 1). MUTANTE: sem a conferência da forma antiga.
+  #      onion_r56_reseal_legacy grava a NOVA e a PROVA no corpo (rc 0); de novo ⇒ nada a fazer (rc 2); o selo antigo de
+  #      OUTRO código ⇒ recusa intacto (rc 1). MUTANTE: sem a conferência da forma antiga. (O selo antigo depois de um
+  #      rebase que muda o contexto cai no mesmo rc 1 — a forma antiga muda com o contexto, medido no (hs1) — e não tem caso próprio.)
   _rl_run() {
     local _lib="$1" _w; _w="$(mktemp -d)"
     (
@@ -55666,7 +55688,7 @@ run_residue_schema_selftests() {
     record_pass "residue-schema: (a) o esqueleto cru reprova no esquema, nomeando os campos a preencher"
   else record_fail "residue-schema: (a) esqueleto cru" "rc=${rc} out=[${out}]"; fi
   # (b) preenchido (só os valores, sem mexer no resto), passa — e todo campo do enum vem do validador
-  sed 's/^findings_total: PREENCHA/findings_total: 2/;s/^findings_real: PREENCHA/findings_real: 1/;s/^findings_blocking: PREENCHA/findings_blocking: 1/;s/^findings_fixed: PREENCHA/findings_fixed: 1/;s/^tokens: PREENCHA/tokens: 0/;s/^duration_min: PREENCHA/duration_min: 0/;s/^verdict: PREENCHA/verdict: REJECTED_AND_FIXED/;s/^elenxo: PREENCHA/elenxo: true/;s/^reviewer: PREENCHA/reviewer: x/' "${d}/sk.md" > "${d}/ok.md"
+  sed 's/^findings_total: PREENCHA/findings_total: 2/;s/^findings_real: PREENCHA/findings_real: 1/;s/^findings_blocking: PREENCHA/findings_blocking: 1/;s/^findings_fixed: PREENCHA/findings_fixed: 1/;s/^tokens: PREENCHA/tokens: 0/;s/^duration_min: PREENCHA/duration_min: 0/;s/^verdict: PREENCHA/verdict: REJECTED_AND_FIXED/;s/^elenxo: PREENCHA/elenxo: true/;s/^reviewer: PREENCHA/reviewer: x/;s/^reviewed_head: PREENCHA/reviewed_head: 0123abc/' "${d}/sk.md" > "${d}/ok.md"
   rc=0; out="$(bash "${v}" --schema "${d}/ok.md" 2>&1)" || rc=$?
   if [ "${rc}" -eq 0 ]; then record_pass "residue-schema: (b) o esqueleto preenchido passa no esquema"
   else record_fail "residue-schema: (b) preenchido" "rc=${rc} out=[${out}]"; fi
@@ -55680,18 +55702,19 @@ run_residue_schema_selftests() {
   bash "${v}" --schema "${d}/c3.md" >/dev/null 2>&1 && bad="${bad} code-pendente"
   if [ -z "${bad}" ]; then record_pass "residue-schema: (c) verdict fora do enum, tokens ausente e reviewed_code_sha256 'pendente' reprovam"
   else record_fail "residue-schema: (c) defeitos do histórico" "passaram:${bad}"; fi
-  # (rh) SAC-650: o esqueleto já traz o reviewed_head (o HEAD de agora), e um reviewed_head fora da forma reprova no
-  #      esquema. MUTANTE: o validador sem a conferência da forma ⇒ (rh) reprova.
+  # (rh) SAC-650: o esqueleto traz o campo reviewed_head a PREENCHER (nunca o HEAD da hora: ele pode já ter a cura que
+  #      ninguém revisou), e um reviewed_head fora da forma (o PREENCHA cru inclusive) reprova no esquema. MUTANTE: o
+  #      validador sem a conferência da forma ⇒ (rh) reprova.
   local _rhv="${d}/rac-intacto.sh" _rhm="${d}/rac-mut.sh" _rhi=1 _rhmr=1
   cp "${v}" "${_rhv}"; grep -vF 'echo "reviewed_head é o sha do commit' "${v}" > "${_rhm}"
   sed 's/^reviewed_head: .*/reviewed_head: o-que-li/' "${d}/ok.md" > "${d}/rh.md"
   _rh_case() {  # $1 = validador → 0 se o esqueleto tem reviewed_head em hex, o ok.md passa e o rh.md reprova nomeando o campo
-    grep -qE '^reviewed_head: [0-9a-f]{7,40}$' "${d}/sk.md" || return 1
+    grep -qx 'reviewed_head: PREENCHA' "${d}/sk.md" || return 1
     bash "$1" --schema "${d}/ok.md" >/dev/null 2>&1 || return 1
     local _o; _o="$(bash "$1" --schema "${d}/rh.md" 2>&1)" && return 1   # sob pipefail, `bash … | grep -q` leva o rc 1 do validador
     grep -q 'reviewed_head é o sha' <<< "${_o}"
   }
-  if _rh_case "${_rhv}"; then _rhi=0; record_pass "residue-schema: (rh) o esqueleto traz o reviewed_head em hex, e um reviewed_head fora da forma reprova no esquema"
+  if _rh_case "${_rhv}"; then _rhi=0; record_pass "residue-schema: (rh) o esqueleto traz o reviewed_head a preencher, e um reviewed_head fora da forma reprova no esquema"
   else record_fail "residue-schema: (rh) reviewed_head" "esqueleto=[$(grep '^reviewed_head' "${d}/sk.md")] rh=[$(bash "${v}" --schema "${d}/rh.md" 2>&1 | head -2)]"; fi
   _rh_case "${_rhm}" && _rhmr=0
   _prove_mutation "residue-schema: (rh) MUT: o validador sem a conferência da forma do reviewed_head" "${_rhv}" "${_rhm}" "${_rhi}" "${_rhmr}"

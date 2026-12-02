@@ -196,7 +196,11 @@ _onion_res_field() {
 # na hora. Medido no #1816: a cura do _bot_git e uma edição à mão do índice da KB entraram DEPOIS do refutador e saíram
 # carimbadas como revisadas. Agora o «pendente» vem com `reviewed_head: <commit>`, o head que o refutador leu, e o
 # carimbo só sai se o código de agora for o daquele head: o hash +/− (onion_codehash, estável sob rebase) do índice
-# igual ao do commit. Fica de fora o que o hash já exclui: o próprio resíduo e as projeções geradas.
+# igual ao do commit. Fica de fora o que o hash já exclui: o próprio resíduo e as projeções geradas. O índice da KB, que o
+# hash exclui por causa das CONTAGENS regravadas, entra aqui com os números normalizados: as ENTRADAS são da mão.
+# TETO DECLARADO (achado da passada isolada): o reviewed_head é DECLARADO por quem escreve o resíduo. A função prova que
+# nada mudou DEPOIS do head declarado, não que o refutador leu aquele head; por isso o esqueleto não o preenche sozinho
+# (`reviewed_head: PREENCHA`, que o esquema reprova), e quem o escreve nomeia o commit que entregou ao refutador.
 # onion_r56_pending_check <arquivo do resíduo> <caminho relativo> → rc 0 = pode carimbar · rc 1 = recusa, com o porquê no stdout
 onion_r56_pending_check() {
   local f="$1" rel="$2" head seen code base t
@@ -208,22 +212,36 @@ onion_r56_pending_check() {
   if ! printf '%s' "${head}" | LC_ALL=C grep -qE '^[0-9a-f]{7,40}$'; then
     echo "${rel}: reviewed_head fora da forma ('${head}') — o sha do commit que o refutador leu, de 7 a 40 hex"; return 1
   fi
-  if ! seen="$(onion_codehash_at "${rel}" "${head}" 2>&1)" || [ -z "${seen}" ]; then
-    echo "${rel}: o reviewed_head ${head} não se mede nesta cópia (${seen##*$'\n'}) — não carimbo o que não comparo"; return 1
+  local err
+  if ! seen="$(onion_codehash_at "${rel}" "${head}" 2>/dev/null)" || [ -z "${seen}" ]; then
+    err="$(onion_codehash_at "${rel}" "${head}" 2>&1 >/dev/null)"
+    echo "${rel}: o reviewed_head ${head} não se mede nesta cópia (${err:-sem detalhe}) — não carimbo o que não comparo"; return 1
   fi
-  if ! code="$(onion_codehash "${rel}")" || [ -z "${code}" ]; then
+  if ! code="$(onion_codehash "${rel}" 2>/dev/null)" || [ -z "${code}" ]; then
     echo "${rel}: hash de código do índice indisponível — não carimbo"; return 1
   fi
-  [ "${seen}" = "${code}" ] && return 0
+  local bh bn kseen know changed
+  bh="$(git merge-base origin/main "${head}" 2>/dev/null || git merge-base main "${head}" 2>/dev/null)"
+  bn="$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null)"
+  kseen="$(_onion_kbi_lines "${bh}" "${head}")"; know="$(_onion_kbi_lines "${bn}")"
+  [ "${seen}" = "${code}" ] && [ "${kseen}" = "${know}" ] && return 0
   # NOMEIA o que mudou: os arquivos cujo bloco +/− difere entre o head revisado e o índice
   t="$(mktemp -d)"
-  base="$(git merge-base origin/main "${head}" 2>/dev/null || git merge-base main "${head}" 2>/dev/null)"
-  _onion_code_diff "${rel}" "${base}" 0 "${head}" | _onion_code_lines > "${t}/seen"
-  base="$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null)"
-  _onion_code_diff "${rel}" "${base}" | _onion_code_lines > "${t}/now"
-  echo "${rel}: o código de agora não é o que o refutador viu em ${head:0:12} (hash ${seen:0:12} → ${code:0:12}); mudou depois da revisão: $(_onion_code_changed "${t}/seen" "${t}/now" | paste -sd' ' -) — re-revise e ponha o head novo em reviewed_head"
+  _onion_code_diff "${rel}" "${bh}" 0 "${head}" | _onion_code_lines > "${t}/seen"
+  _onion_code_diff "${rel}" "${bn}" | _onion_code_lines > "${t}/now"
+  changed="$(_onion_code_changed "${t}/seen" "${t}/now" | paste -sd' ' -)"
+  [ "${kseen}" = "${know}" ] || changed="${changed:+${changed} }${ONION_KB_INDEX} (entradas)"
+  echo "${rel}: o código de agora não é o que o refutador viu em ${head:0:12} (hash ${seen:0:12} → ${code:0:12}); mudou depois da revisão: ${changed:-o contexto de função de um hunk (o @@ fn), sem arquivo de bloco +/− diferente} — re-revise e ponha o head novo em reviewed_head"
   rm -rf "${t}"
   return 1
+}
+# _onion_kbi_lines <base> [commit] → as linhas +/− que o PR escreveu no índice da KB, com os NÚMEROS normalizados (as
+# contagens o pr-finalize regrava; as entradas são da mão e contam como código revisado)
+ONION_KB_INDEX="docs/knowledge-base/index.md"
+_onion_kbi_lines() {
+  local tgt=(--cached "$1"); [ -n "${2:-}" ] && tgt=("$1" "$2")
+  git -c diff.noprefix=false diff --no-ext-diff --no-color -U0 "${tgt[@]}" -- "${ONION_KB_INDEX}" 2>/dev/null \
+    | _onion_code_lines | LC_ALL=C sed 's/[0-9][0-9]*/N/g'
 }
 
 # ── O RECARIMBO DA FÓRMULA, COM PROVA (SAC-651, 2026-12-02) ─────────────────────────────────────────────────────────

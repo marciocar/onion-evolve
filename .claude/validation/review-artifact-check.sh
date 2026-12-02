@@ -218,9 +218,9 @@ case "${1:-}" in
   --skeleton)
     _br="${2:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null)}"
     printf -- '---\nbranch: %s\npr: pendente\ndate: %s\nreviewed_diff_sha256: pendente\n' "${_br}" "$(date +%F)"
-    # SAC-650: o head que o refutador leu (o pr-finalize só carimba o pendente se o código de agora for o dele); sai o
-    # HEAD de agora, e quem revisou OUTRO commit o troca
-    _rh="$(git rev-parse HEAD 2>/dev/null)" && printf 'reviewed_head: %s\n' "${_rh}"
+    # SAC-650: o head que o refutador leu (o pr-finalize só carimba o pendente se o código de agora for o dele). NÃO sai
+    # preenchido (achado da passada isolada): o HEAD da hora de gerar o esqueleto pode já ter a cura que ninguém revisou
+    printf 'reviewed_head: PREENCHA\n'
     # findings_blocking logo depois de findings_real: é a partição dele (os reais que BLOQUEIAM)
     for _f in ${NUMERIC_FIELDS} findings_fixed; do printf '%s: PREENCHA\n' "${_f}"
       [ "${_f}" = findings_real ] && printf 'findings_blocking: PREENCHA\n'; done
@@ -229,7 +229,7 @@ case "${1:-}" in
     printf '# Passada adversarial: `%s`\n\n' "${_br}"
     printf '> Preencha o frontmatter: os campos numéricos são números (0 = não medido, dito em `nota:`); `verdict` é um\n'
     printf '> de: %s; `elenxo` é true ou false. `reviewed_diff_sha256: pendente` fica: o pr-finalize carimba.\n' "${VERDICT_ENUM}"
-    printf '> `reviewed_head` é o commit que o refutador LEU: código escrito depois dele faz o carimbo recusar (re-revise e troque o head).\n'
+    printf '> `reviewed_head` é o commit que o refutador LEU: código escrito depois dele faz o carimbo recusar (re-revise e troque o head). Commite o código ANTES de pedir a revisão.\n'
     printf '> `findings_blocking` = quantos dos reais BLOQUEIAM (0 ≤ blocking ≤ real); o resto é LIMITE e vai em\n'
     printf '> `## Limites declarados`. Aqui 0 quer dizer "nenhum bloqueia": se a passada não triou, APAGUE a linha\n'
     printf '> (ausente = não triado). Régua: `.claude/commands/common/prompts/review-triage.md`.\n'
