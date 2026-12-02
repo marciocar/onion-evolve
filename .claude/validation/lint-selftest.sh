@@ -68188,7 +68188,7 @@ run_cycle_receipt_selftests() {
   _crw() {
     local k="$1"; mkdir -p "${k}/h" "${k}/v" "${k}/proj/ops"
     cp -r "${hk}/posttooluse-cycle-receipt.sh" "${hk}/pretooluse-cycle-receipt-guard.sh" "${hk}/pretooluse-moat-gate.sh" "${hk}/lib" "${k}/h/"
-    cp "${eng}" "${k}/v/engineer-cycle.sh"
+    cp "${eng}" "${k}/v/engineer-cycle.sh"; cp "${REPO_ROOT}/.claude/settings.json" "${k}/settings.json"
     sed "s#^deploy\tpath\t[^\t]*/\.local/state/onion/cycle/receipts\t#deploy\tpath\t${k}/state/onion/cycle/receipts\t#" "${tsv_real}" > "${k}/proj/ops/moat-targets.tsv"
   }
   # _crp <k> <modo> <json> → roda o hook do recibo como o runner o chama (XDG da bancada); devolve o rc dele
@@ -68234,7 +68234,7 @@ sys.exit(0 if ok else 1)' "${p}"; }
     CR_WHY="$(cd "${k}/state/onion/cycle/receipts" 2>/dev/null && find . -type f | sort | tr '\n' ' ')"
     [ "$(find "${k}/state/onion/cycle/receipts/SAC-9" -name 'work-*.json' 2>/dev/null | wc -l)" = 1 ] \
       && [ "$(find "${k}/state/onion/cycle/receipts/_sem-card" -name 'pre-pr-*.json' 2>/dev/null | wc -l)" = 1 ] \
-      && python3 -c 'import json,sys,glob; r=json.load(open(glob.glob(sys.argv[1]+"/work-*.json")[0])); sys.exit(0 if r["cards"]==["SAC-9","SAC-10"] else 1)' \
+      && python3 -c 'import json,sys,glob; r=json.load(open(glob.glob(sys.argv[1]+"/work-*.json")[0])); sys.exit(0 if r["cards"]==["SAC-9","SAC-10"] and r["card"]=="SAC-9" else 1)' \
          "${k}/state/onion/cycle/receipts/SAC-9"; }
   _crcase "o card sai dos args" h/posttooluse-cycle-receipt.sh 'cards[0] if cards else "_sem-card"' '"_sem-card"' _cr_c
   # (d) o comando DIGITADO (UserPromptSubmit) grava com fonte typed; a menção no meio do prompt não grava. A menção tem
@@ -68268,10 +68268,11 @@ sys.exit(0 if ok else 1)' "${p}"; }
   # (g) a falha do hook AVISA e nunca veta: diretório impossível → rc 1 com «NÃO gravado», nunca 2
   _cr_g() { local k="$1" rc=0; mkdir -p "${k}/state/onion/cycle"; : > "${k}/state/onion/cycle/receipts"
     _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:pr",args:"SAC-9"}')" || rc=$?
-    CR_WHY="rc=${rc} $(cat "${k}/err")"; [ "${rc}" = 1 ] && grep -q 'NÃO gravado' "${k}/err"; }
-  _crcase "a falha do hook avisa e não veta" h/posttooluse-cycle-receipt.sh $'echo "cycle-receipt: falha do hook do recibo (rc ${rc}); o comando seguiu, sem recibo." >&2\nexit 1' $'exit 2' _cr_g
-  # (h) o --status do condutor lê os recibos: card nos args (também na pasta de OUTRO card, quando é o 2º id) e, sem card,
-  #     a worktree do ciclo (sem casar prefixo de nome)
+    CR_WHY="rc=${rc} $(cat "${k}/err")"; [ "${rc}" = 1 ] && grep -q 'NÃO gravado' "${k}/err" && [ "$(grep -c . "${k}/err")" = 1 ]; }
+  _crcase "a falha do hook avisa uma vez e não veta" h/posttooluse-cycle-receipt.sh \
+    $'o comando seguiu, sem recibo." >&2\nexit 1' $'o comando seguiu, sem recibo." >&2\nexit 2' _cr_g
+  # (h) o --status do condutor lê os recibos: o recibo credita só o card PRINCIPAL (o 1º id dos args), que tem de ser o
+  #     do ciclo; o card citado em 2º não credita (revisor do pré-PR); sem card, a worktree do ciclo (sem casar prefixo)
   _cr_h() { local k="$1" r="$1/state/onion/cycle/receipts" o
     mkdir -p "${k}/st" "${r}/SAC-9" "${r}/_sem-card" "${r}/SAC-8"
     printf '{"card":"SAC-9","path":"full","worktree":"/w/a","stages":{"collect":{}},"updated_at":"x"}' > "${k}/st/SAC-9.json"
@@ -68279,20 +68280,32 @@ sys.exit(0 if ok else 1)' "${p}"; }
     printf '{"stage":"pre-pr","cards":[],"cwd":"/w/a/sub"}' > "${r}/_sem-card/b.json"
     printf '{"stage":"start","cards":[],"cwd":"/w/ab"}' > "${r}/_sem-card/c.json"
     printf '{"stage":"task","cards":["SAC-8"],"cwd":"/w/a"}' > "${r}/SAC-8/d.json"
-    printf '{"stage":"task","cards":["SAC-8","SAC-9"],"cwd":"/outro"}' > "${r}/SAC-8/e.json"
+    printf '{"stage":"task","card":"SAC-8","cards":["SAC-8","SAC-9"],"cwd":"/outro"}' > "${r}/SAC-8/e.json"
+    printf '{"stage":"validate-task","card":"SAC-8","cards":["SAC-8","SAC-9"],"cwd":"/outro"}' > "${r}/SAC-9/f.json"
     chmod 400 "${r}"/*/*.json
     o="$(CYCLE_STATE_DIR="${k}/st" XDG_STATE_HOME="${k}/state" bash "${k}/v/engineer-cycle.sh" --status --tsv 2>&1)"; CR_WHY="${o}"
-    [ "$(cut -f7 <<< "${o}")" = "collect=não,refine=sim,start=não,task=sim,validate-task=não,task-check=não,pre-pr=sim,pr=não,done=—" ]; }
-  _crcase "o --status lê os recibos" v/engineer-cycle.sh "            if st['card'] in cards: pass" "            if False: pass" _cr_h
-  # (i) payload sem o evento do modo, sem session_id ou sem transcript_path não gera recibo (não é o harness)
-  _cr_i() { local k="$1"
-    _crp "${k}" tool "$(_crj '.tool_input={skill:"product:refine",args:"SAC-9"} | del(.session_id)')"
+    [ "$(cut -f7 <<< "${o}")" = "collect=não,refine=sim,start=não,task=não,validate-task=não,task-check=não,pre-pr=sim,pr=não,done=—" ]; }
+  _crcase "o --status credita só o card principal" v/engineer-cycle.sh \
+    "                if rc != st['card']: continue" "                if st['card'] not in (r.get('cards') or []): continue" _cr_h
+  # (i1..i3) payload que não é do harness não gera recibo: um caso e um mutante por condição (revisor do pré-PR)
+  _cr_i1() { local k="$1"
     _crp "${k}" tool "$(_crj '.tool_input={skill:"product:refine",args:"SAC-9"} | .hook_event_name="UserPromptSubmit"')"
     _crp "${k}" prompt '{"session_id":"s","transcript_path":"/t","prompt":"/product:refine SAC-9"}'
+    CR_WHY="recibos: $(_crn "${k}")"; [ "$(_crn "${k}")" = 0 ]; }
+  _crcase "payload sem o evento do modo não grava" h/posttooluse-cycle-receipt.sh \
+    'if d.get("hook_event_name") != ("UserPromptSubmit" if mode == "prompt" else "PostToolUse"):' 'if False:' _cr_i1
+  _cr_i2() { local k="$1"
+    _crp "${k}" tool "$(_crj '.tool_input={skill:"product:refine",args:"SAC-9"} | del(.session_id)')"
+    _crp "${k}" prompt '{"hook_event_name":"UserPromptSubmit","session_id":"","transcript_path":"/t","prompt":"/product:refine SAC-9"}'
+    CR_WHY="recibos: $(_crn "${k}")"; [ "$(_crn "${k}")" = 0 ]; }
+  _crcase "payload sem session_id não grava" h/posttooluse-cycle-receipt.sh \
+    'if not isinstance(d.get("session_id"), str) or not d["session_id"]:' 'if False:' _cr_i2
+  _cr_i3() { local k="$1"
+    _crp "${k}" tool "$(_crj '.tool_input={skill:"product:refine",args:"SAC-9"} | del(.transcript_path)')"
     _crp "${k}" prompt '{"hook_event_name":"UserPromptSubmit","session_id":"s","prompt":"/product:refine SAC-9"}'
     CR_WHY="recibos: $(_crn "${k}")"; [ "$(_crn "${k}")" = 0 ]; }
-  _crcase "payload sem evento, sessão ou transcript não grava" h/posttooluse-cycle-receipt.sh \
-    'if (d.get("hook_event_name") != (' 'if False and (d.get("hook_event_name") != (' _cr_i
+  _crcase "payload sem transcript_path não grava" h/posttooluse-cycle-receipt.sh \
+    'if not isinstance(d.get("transcript_path"), str) or not d["transcript_path"]:' 'if False:' _cr_i3
   # (j) o MOAT veta mover, apagar e trocar por symlink a PASTA-MÃE dos recibos, e o hardlink de um recibo (a defesa da
   #     batuta generalizada; o refutador do SAC-708 mediu os quatro com rc 0 antes da cura)
   _cr_j() { local k="$1" st="$1/state/onion/cycle/receipts" c rc out=""
@@ -68315,6 +68328,68 @@ sys.exit(0 if ok else 1)' "${p}"; }
     [ "$(cut -f7 <<< "${o}")" = "collect=não,refine=não,start=sim,task=não,validate-task=não,task-check=não,pre-pr=não,pr=não,done=—" ]; }
   _crcase "o leitor só conta o recibo 0400 sem link" v/engineer-cycle.sh \
     "            if not stat.S_ISREG(sb.st_mode) or sb.st_nlink != 1 or stat.S_IMODE(sb.st_mode) != 0o400: continue" "            pass" _cr_k
+  # (l) pasta de recibos ilegível não derruba o --status (rc 2 antes): pula a pasta e lê as outras
+  _cr_l() { local k="$1" r="$1/state/onion/cycle/receipts" o rc=0
+    mkdir -p "${k}/st" "${r}/SAC-9" "${r}/_sem-card"
+    printf '{"card":"SAC-9","path":"full","worktree":"/w/a","stages":{},"updated_at":"x"}' > "${k}/st/SAC-9.json"
+    printf '{"stage":"refine","card":"SAC-9","cards":["SAC-9"]}' > "${r}/SAC-9/a.json"
+    printf '{"stage":"pre-pr","card":null,"cards":[],"cwd":"/w/a"}' > "${r}/_sem-card/b.json"; chmod 400 "${r}"/*/*.json
+    chmod 000 "${r}/SAC-9"
+    if [ -r "${r}/SAC-9" ]; then chmod 700 "${r}/SAC-9"; CR_WHY="a pasta 000 segue legível (root?): o caso não mede"; return 1; fi
+    o="$(CYCLE_STATE_DIR="${k}/st" XDG_STATE_HOME="${k}/state" bash "${k}/v/engineer-cycle.sh" --status --tsv 2>&1)" || rc=$?
+    chmod 700 "${r}/SAC-9"; CR_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && [ "$(cut -f7 <<< "${o}")" = "collect=não,refine=não,start=não,task=não,validate-task=não,task-check=não,pre-pr=sim,pr=não,done=—" ]; }
+  _crcase "pasta ilegível não derruba o --status" v/engineer-cycle.sh \
+    $'        try: names = sorted(os.listdir(p))\n        except OSError: continue' $'        names = sorted(os.listdir(p))' _cr_l
+  # (m) recibo com cwd que tem NUL não derruba o --status (ValueError do realpath): pula o recibo e lê os outros
+  _cr_m() { local k="$1" r="$1/state/onion/cycle/receipts" o rc=0
+    mkdir -p "${k}/st" "${r}/_sem-card"
+    printf '{"card":"SAC-9","path":"full","worktree":"/w/a","stages":{},"updated_at":"x"}' > "${k}/st/SAC-9.json"
+    printf '{"stage":"pr","card":null,"cards":[],"cwd":"/w/a\\u0000x"}' > "${r}/_sem-card/a.json"
+    printf '{"stage":"pre-pr","card":null,"cards":[],"cwd":"/w/a"}' > "${r}/_sem-card/b.json"; chmod 400 "${r}"/*/*.json
+    o="$(CYCLE_STATE_DIR="${k}/st" XDG_STATE_HOME="${k}/state" bash "${k}/v/engineer-cycle.sh" --status --tsv 2>&1)" || rc=$?
+    CR_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && [ "$(cut -f7 <<< "${o}")" = "collect=não,refine=não,start=não,task=não,validate-task=não,task-check=não,pre-pr=sim,pr=não,done=—" ]; }
+  _crcase "cwd com NUL não derruba o --status" v/engineer-cycle.sh \
+    "                except (OSError, ValueError): continue   # cwd com NUL" "                except OSError: continue   # cwd com NUL" _cr_m
+  # (n) o MOAT protege o estado também na base que o AMBIENTE resolve (XDG_STATE_HOME), como o hook grava
+  _cr_n() { local k="$1" x="$1/xdg" c rc out=""
+    for c in "echo x > ${x}/onion/cycle/receipts/SAC-9/f.json" "rm -rf ${x}/onion/cycle" "cat ${x}/onion/cycle/receipts/SAC-9/a.json"; do
+      rc=0; jq -n --arg c "${c}" --arg w "${k}/proj" '{tool_name:"Bash",tool_input:{command:$c},cwd:$w}' \
+        | XDG_STATE_HOME="${x}" CLAUDE_PROJECT_DIR="${k}/proj" bash "${k}/h/pretooluse-moat-gate.sh" >/dev/null 2>&1 || rc=$?; out="${out} ${rc}"
+    done
+    CR_WHY="rcs:${out}"; [ "${out}" = " 2 2 0" ]; }
+  _crcase "o MOAT segue o XDG_STATE_HOME" h/lib/moat-judge.py '    paths += _moat_state_twins(paths)' '    pass' _cr_n
+  # (o) o settings.json registra os três: PostToolUse Skill (tool), UserPromptSubmit (prompt) e a guarda com onFailure: block
+  _cr_o() { CR_WHY="registro incompleto no settings.json"; python3 - "$1/settings.json" <<'PY'
+import json, sys
+h = json.load(open(sys.argv[1]))["hooks"]
+def has(ev, pred_entry, pred_hook):
+    return any(pred_entry(e) and any(pred_hook(x) for x in e.get("hooks", [])) for e in h.get(ev, []))
+rec = lambda mode: (lambda x: x.get("command", "").endswith('posttooluse-cycle-receipt.sh" ' + mode))
+ok = (has("PostToolUse", lambda e: e.get("matcher") == "Skill", rec("tool"))
+      and has("UserPromptSubmit", lambda e: True, rec("prompt"))
+      and has("PreToolUse", lambda e: {"Write", "Edit"} <= set(str(e.get("matcher", "")).split("|")),
+              lambda x: x.get("command", "").endswith('pretooluse-cycle-receipt-guard.sh"') and x.get("onFailure") == "block"))
+sys.exit(0 if ok else 1)
+PY
+  }
+  _crcase "o settings.json registra os três hooks" settings.json \
+    '"command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/pretooluse-cycle-receipt-guard.sh\"",' '"command": "true",' _cr_o
+  # (p) toda etapa do condutor (exceto done, que não tem comando) é produzível pela tabela CYCLE do hook
+  _cr_p() { local o; o="$(python3 - "$1/h/posttooluse-cycle-receipt.sh" "$1/v/engineer-cycle.sh" <<'PY'
+import ast, re, sys
+h = open(sys.argv[1], encoding="utf-8").read(); e = open(sys.argv[2], encoding="utf-8").read()
+cyc = ast.literal_eval(re.search(r"^CYCLE = (\{.*?\n\})", h, re.S | re.M).group(1))
+want = set()
+for n in ("FULL", "LIGHT"):
+    want |= set(ast.literal_eval(re.search(r"^%s = (\[[^\]]*\])" % n, e, re.M).group(1)))
+miss = sorted(want - {"done"} - set(cyc.values()))
+print(",".join(miss)); sys.exit(1 if miss else 0)
+PY
+)" || { CR_WHY="etapas sem comando no hook: ${o}"; return 1; }; }
+  _crcase "a tabela CYCLE cobre as etapas do condutor" h/posttooluse-cycle-receipt.sh \
+    '"product:task-check": "task-check", ' '' _cr_p
   rm -rf "${sb}"
 }
 _family run_cycle_receipt_selftests

@@ -40,7 +40,7 @@
 # comum a todas as worktrees do repo). Injeção para a bancada: CYCLE_TM (o tm.sh), CYCLE_GH (o gh), CYCLE_PREPR_GATE
 # (o gate do pre-pr), CYCLE_CLASSIFY (o cycle-classify.sh), CYCLE_NOW (relógio ISO), CYCLE_RECEIPT_DIR (os recibos).
 # RECIBOS (SAC-708): o --status lê os recibos que o hook posttooluse-cycle-receipt.sh grava em
-# ${XDG_STATE_HOME:-~/.local/state}/onion/cycle/receipts/ (casa pelo card dos args, ou pela worktree no recibo sem card)
+# ${XDG_STATE_HOME:-~/.local/state}/onion/cycle/receipts/ (credita só o card PRINCIPAL dos args; sem card, casa pela worktree)
 # e mostra, por etapa, «recibo: sim/não». Só LÊ: exigir o recibo para avançar é a fatia 2 do SAC-707.
 # Conteúdo do card é DADO não confiável (R15.2): só se casa com regex, nunca se executa. Não lê .env.
 # ===========================================================================
@@ -335,18 +335,28 @@ def receipt_dir():
     base = os.environ.get('XDG_STATE_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'state')
     return os.path.join(base, 'onion', 'cycle', 'receipts')
 
+def receipt_card(r):
+    """O card que o recibo CREDITA: o principal (o 1º id dos args, campo `card`). Os outros ids citados (`cards`) não
+    creditam: «SAC-1 ver SAC-2» é recibo do SAC-1 (revisor do pré-PR do SAC-708). Recibo sem `card` cai no 1º de `cards`."""
+    c = r.get('card')
+    if isinstance(c, str) and c: return c
+    cards = r.get('cards') if isinstance(r.get('cards'), list) else []
+    return cards[0] if cards and isinstance(cards[0], str) else None
+
 def receipts(st):
-    """Os recibos do card (SAC-708): o hook posttooluse-cycle-receipt.sh os grava, a sessão não escreve lá. Casa pelo
-    id do card nos args (campo `cards`) e, no recibo sem card (`/engineer:pre-pr` sem args), pela worktree do ciclo.
-    LÊ, não exige: exigir o recibo para avançar é a fatia 2 do SAC-707. Recibo ilegível conta como ausente."""
+    """Os recibos do card (SAC-708): o hook posttooluse-cycle-receipt.sh os grava, a sessão não escreve lá. Lê a pasta
+    do card (o recibo credita só o card PRINCIPAL, que tem de ser o do ciclo) e, no recibo sem card (`/engineer:pre-pr`
+    sem args), a `_sem-card`, casada pela worktree do ciclo. LÊ, não exige: exigir o recibo para avançar é a fatia 2 do
+    SAC-707. Recibo ilegível, ruim ou fora da forma conta como ausente, e nunca derruba o --status."""
     out, d = {}, receipt_dir()
     if os.path.islink(d) or not os.path.isdir(d): return out
     wt = os.path.realpath(st['worktree']) if st.get('worktree') else None   # realpath('') seria o cwd
-    for sub in sorted(os.listdir(d)):
-        # todas as pastas: o hook grava na do 1º card dos args, e o card do ciclo pode ser o 2º (refutador, item 5)
+    for sub in (st['card'], '_sem-card'):
         p = os.path.join(d, sub)
         if os.path.islink(p) or not os.path.isdir(p): continue
-        for fn in sorted(os.listdir(p)):
+        try: names = sorted(os.listdir(p))
+        except OSError: continue
+        for fn in names:
             if not fn.endswith('.json'): continue
             fp = os.path.join(p, fn)
             # só o que o hook grava: arquivo regular, sem link (symlink ou hardlink) e 0400 (refutador, item 2)
@@ -357,11 +367,14 @@ def receipts(st):
                 with open(fp, encoding='utf-8') as f: r = json.load(f)
             except (OSError, ValueError): continue
             if not isinstance(r, dict) or not isinstance(r.get('stage'), str): continue
-            cards = r.get('cards') if isinstance(r.get('cards'), list) else []
-            if st['card'] in cards: pass
-            elif not cards and wt and isinstance(r.get('cwd'), str) and (
-                    os.path.realpath(r['cwd']) == wt or os.path.realpath(r['cwd']).startswith(wt + os.sep)): pass
-            else: continue
+            rc = receipt_card(r)
+            if sub == st['card']:
+                if rc != st['card']: continue
+            else:
+                if rc is not None or not wt or not isinstance(r.get('cwd'), str): continue
+                try: cw = os.path.realpath(r['cwd'])
+                except (OSError, ValueError): continue   # cwd com NUL: recibo ruim, não queda do --status
+                if cw != wt and not cw.startswith(wt + os.sep): continue
             out.setdefault(r['stage'], []).append(r)
     return out
 

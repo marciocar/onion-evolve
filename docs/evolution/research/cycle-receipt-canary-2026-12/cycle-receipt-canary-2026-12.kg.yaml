@@ -1,0 +1,107 @@
+# kg-backlog-guard: on
+# O recibo canário dos comandos da casa (SAC-708, fatia 1 do SAC-707): prova de que o comando do ciclo foi INVOCADO,
+# gravada por hook num estado que a sessão não escreve, e os limites que a fatia 2 (exigir o recibo) tem de fechar.
+meta:
+  id: cycle-receipt-canary-2026-12
+  schema_version: "1"
+  baseline: "2026-12-02"
+  review_after: "2027-01-01"   # 30d: guarda nova, e a fatia 2 reabre os limites
+  # ═══ TETO: 8 NÓS ═══
+nodes:
+  - id: Q_RECIBO_PROVA_O_COMANDO_DO_CICLO
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.8
+    verified_at: "2026-12-02"
+    verified_against: "feat/cycle-receipt-canary: família cycle_receipt com 18 casos e 18 mutantes verdes (ONION_LOAD_PRIORITY=P2); dogfood com os hooks do branch numa sessão claude -p na worktree"
+    trace: "https://linear.app/sacola/issue/SAC-708"
+    label: "o /engineer:cycle passa a ter prova determinística de que o comando da casa de cada etapa foi invocado, e não só de que o artefato existe"
+    narrative: "O condutor (SAC-672) media o artefato; no SAC-691 três etapas passaram feitas à mão. O recibo é a fatia 1 do SAC-707: só lido no --status, ainda não exigido."
+  - id: E_SPIKE_POSTTOOLUSE_SKILL_DISPARA
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-02"
+    verified_against: "CC 2.1.334, claude -p na worktree com --settings extra: PostToolUse matcher Skill recebeu tool_input {skill, args}; o comando digitado chegou só no UserPromptSubmit, como prompt cru"
+    trace: "https://linear.app/sacola/issue/SAC-716"
+    label: "o PostToolUse com matcher Skill dispara e traz skill e args; o comando digitado não passa por ele e chega no UserPromptSubmit"
+    narrative: "O payload real, com ids e caminhos neutralizados, é a fixture .claude/validation/fixtures/cycle-receipt/posttooluse-skill.json. Por isso o hook tem dois modos (tool e prompt)."
+    provenance:
+      source: "sessão claude -p descartável com hook que grava o stdin"
+      locator: "spike SAC-716; fixture posttooluse-skill.json"
+      method: "measurement: payload bruto do hook"
+      locality: "repo"
+  - id: D_RECIBO_POR_HOOK_EM_ESTADO_PROTEGIDO
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.8
+    verified_at: "2026-12-02"
+    verified_against: "dogfood: Write, echo > e rm da sessão nos recibos negados (guarda e MOAT); casos e, f, j e n da família cycle_receipt"
+    trace: "https://linear.app/sacola/issue/SAC-708"
+    label: "o recibo é gravado só pelo hook posttooluse-cycle-receipt.sh, em ${XDG_STATE_HOME:-~/.local/state}/onion/cycle/receipts/<CARD>/, 0400, e credita só o card principal dos args"
+    narrative: "Molde da batuta: a guarda de Write/Edit e, no core, o MOAT, com a pasta-mãe, o hardlink e a base do ambiente cobertos. Alternativa descartada: o próprio comando gravar o recibo (o modelo pularia o comando e escreveria igual)."
+  - id: E_REFUTADOR_PASTA_MAE_E_HARDLINK
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-02"
+    verified_against: "refutador isolado (opus) sobre 36aa3a8a9: rm -rf, mv e ln -s da pasta-mãe e ln de um recibo davam rc 0 no MOAT; reproduzido antes da cura; rc 2 depois"
+    trace: "https://linear.app/sacola/issue/SAC-708"
+    label: "a defesa de pasta-mãe e hardlink existia só para a batuta; generalizada para os recibos (_MOAT_STATE_SUFFIXES) e para a base do ambiente (_moat_state_twins)"
+    provenance:
+      source: "resíduo docs/evolution/review/feat-cycle-receipt-canary.md"
+      locator: "achados 1 e 2 da 1ª passada; item 3 do revisor do pré-PR"
+      method: "measurement: pretooluse-moat-gate.sh julgando payloads"
+      locality: "repo"
+  - id: C_RECIBO_PROVA_INVOCACAO_NAO_EXECUCAO
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.85
+    verified_at: "2026-12-02"
+    verified_against: "dogfood: /product:task-check SAC-708 digitado numa sessão que parou no teto de turnos (error_max_turns) deixou recibo"
+    trace: "https://linear.app/sacola/issue/SAC-708"
+    label: "TETO: o recibo prova que o Skill foi invocado ou o comando digitado, não que a sessão seguiu o que ele mandou"
+    narrative: "Fecha só com o leitor conferindo o trabalho no transcript, que é escopo da fatia 2 ou além."
+  - id: C_LIMITES_PARA_A_FATIA_2
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.8
+    verified_at: "2026-12-02"
+    verified_against: "refutador isolado, passadas 1 a 3, e o cabeçalho do posttooluse-cycle-receipt.sh"
+    trace: "https://linear.app/sacola/issue/SAC-707"
+    label: "antes de o leitor EXIGIR o recibo: base pelo uid e não pelo ambiente de quem chama, sessão e transcript conferidos, corte por tempo (begin, rewind) e por HEAD, e o casamento do recibo sem card pela worktree"
+    narrative: "Hoje um claude -p pelo Bash, ou o hook com payload montado, gera recibo que conta; CYCLE_RECEIPT_DIR e XDG_STATE_HOME desviam o leitor. Herdado do juiz textual do MOAT: glob e chaves."
+edges:
+  - from: E_SPIKE_POSTTOOLUSE_SKILL_DISPARA
+    to: D_RECIBO_POR_HOOK_EM_ESTADO_PROTEGIDO
+    edge_type: SUPPORTS
+  - from: D_RECIBO_POR_HOOK_EM_ESTADO_PROTEGIDO
+    to: Q_RECIBO_PROVA_O_COMANDO_DO_CICLO
+    edge_type: SUPPORTS
+  - from: E_REFUTADOR_PASTA_MAE_E_HARDLINK
+    to: D_RECIBO_POR_HOOK_EM_ESTADO_PROTEGIDO
+    edge_type: CONSTRAINS
+  - from: C_RECIBO_PROVA_INVOCACAO_NAO_EXECUCAO
+    to: Q_RECIBO_PROVA_O_COMANDO_DO_CICLO
+    edge_type: CONSTRAINS
+  - from: C_LIMITES_PARA_A_FATIA_2
+    to: D_RECIBO_POR_HOOK_EM_ESTADO_PROTEGIDO
+    edge_type: CONSTRAINS

@@ -19,7 +19,7 @@ artefato dela existe e passa na medição; quem tenta pular é recusado com o co
 - **Executor e medidor**: `.claude/validation/engineer-cycle.sh` (estado por card, fora do git).
 - **Critério importante × trivial**: `.claude/validation/cycle-classify.sh`, a fonte única (SAC-577).
 - **Task manager**: `.claude/utils/task-manager/tm.sh` (`item.read`, `status.transition`, `comment.add`).
-- **Bancada**: família `run_engineer_cycle_selftests` (a bancada do core; não viaja no plugin).
+- **Bancada**: famílias `run_engineer_cycle_selftests` e `run_cycle_receipt_selftests` (a bancada do core; não viaja no plugin).
 - **Gate do pre-pr**: o lint do repo conduzido, rodado na worktree dele. Onde não houver, declare o da casa
   em `CYCLE_PREPR_GATE`; sem nenhum dos dois o `pre-pr` sai «NÃO MEDI» (rc 2), nunca aceita.
 
@@ -33,6 +33,11 @@ artefato dela existe e passa na medição; quem tenta pular é recusado com o co
 ## Estado medido agora
 
 !`bash .claude/validation/engineer-cycle.sh --status`
+
+**«recibo: sim/não»** no `--status`: por etapa, se existe o recibo de que o comando da casa dela foi
+**invocado**. O recibo nasce do hook `posttooluse-cycle-receipt.sh` (Skill chamado pelo modelo, ou comando
+digitado), em `${XDG_STATE_HOME:-~/.local/state}/onion/cycle/receipts/<CARD>/`, e só para o card principal dos
+args. A sessão não escreve lá. Hoje é só lido, não exigido; os limites estão na §4 da doutrina.
 
 ## Procedimento
 

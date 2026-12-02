@@ -91,3 +91,12 @@ O condutor não reescreve o critério; só o chama.
   servidor carimba o comentário; com o relógio local adiantado, um veredito recém-escrito pode sair
   «anterior» e recusar (falso negativo, nunca falso positivo).
 - **Provider `none`** não tem card remoto: o `tm.sh` sai 2 e o condutor sai «NÃO MEDI».
+- **O recibo prova a INVOCAÇÃO, não a execução (SAC-708).** O hook `posttooluse-cycle-receipt.sh` grava um
+  recibo por comando do ciclo, chamado pela ferramenta Skill ou digitado, e só para o card principal (o 1º id
+  dos args). Um Skill que carregou e não foi seguido deixa recibo igual: no dogfood, um task-check que parou no
+  teto de turnos deixou o dele. Hoje o recibo é só **lido** (o «recibo: sim/não» do `--status`), não exigido.
+  Exigir é a fatia 2 do SAC-707, e ela depende de quatro limites, declarados no cabeçalho do hook: o leitor lê
+  o diretório pelo ambiente de quem o chama; não confere sessão nem transcript, então um `claude -p` pelo Bash,
+  ou o hook com payload montado, gera recibo que conta; não corta por tempo (begin, rewind) nem por HEAD; e o
+  recibo sem card casa pela worktree, que erra no checkout principal. A escrita da sessão nos recibos é vetada
+  (a guarda de Write/Edit e, no core, o MOAT), com o teto da casa: mesmo uid, glob e chaves, python.

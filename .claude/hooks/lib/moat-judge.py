@@ -73,6 +73,29 @@ _MOAT_WRITE_ALL = {"tee", "rm", "rmdir", "mkdir", "touch", "truncate", "shred", 
 _MOAT_WRITE_DEST = {"cp", "install", "rsync", "scp", "ln"}
 
 
+# ESTADO PROTEGIDO de dono-hook (não de wrapper): a batuta (SAC-671) e os recibos do ciclo (SAC-708). Os dois ganham a
+# defesa de pasta-mãe (mover, apagar ou ligar um ancestral) e de hardlink pela origem. O refutador do SAC-708 mediu
+# `rm -rf`, `mv` e `ln -s` em ~/.local/state/onion/cycle e `ln` de um recibo passando com rc 0 quando só a batuta a tinha.
+# E o mesmo sufixo vale no caminho que o AMBIENTE resolve (${XDG_STATE_HOME:-~/.local/state}), que é onde o hook do
+# recibo e o motor da batuta gravam: a linha do tsv tem o caminho fixo desta máquina, e um XDG_STATE_HOME no ambiente
+# do harness deixava o estado real fora do veto (revisor do pré-PR do SAC-708). LIMITE, o mesmo para os dois: o
+# ambiente lido é o do hook (o do harness), não o do comando; `XDG_STATE_HOME=/x cmd` na linha não muda a base.
+_MOAT_STATE_SUFFIXES = ("/onion/baton", "/onion/cycle/receipts")
+
+
+def _moat_state_twins(paths):
+    """-> as linhas de estado protegido repetidas na base que o ambiente resolve, quando ela difere da do tsv."""
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    out = []
+    for cls, pat, wrapper in paths:
+        for suf in _MOAT_STATE_SUFFIXES:
+            if cls == "deploy" and pat.rstrip("/").endswith(suf):
+                twin = os.path.normpath(base.rstrip("/") + suf)
+                if twin != os.path.normpath(pat) and not any(twin == q for _c, q, _w in paths + out):
+                    out.append((cls, twin, wrapper))
+    return out
+
+
 def _moat_load():
     tsv = os.environ.get("ONION_MOAT_TARGETS", "")
     units, paths, acts = [], [], {}
@@ -120,6 +143,7 @@ def _moat_load():
     # assim mesmo. Com o tsv, as linhas `relogio path` dele mandam
     if not any(c == "relogio" for c, _, _ in paths):
         paths += [("relogio", "/etc/cron*", ""), ("relogio", "/var/spool/cron", ""), ("relogio", "/etc/anacrontab", "")]
+    paths += _moat_state_twins(paths)
     return units, paths, members, acts
 
 
@@ -1015,12 +1039,6 @@ def _moat_tmux_own_pane(base, args):
         if r.returncode != 0 or not got or got == os.environ["TMUX_PANE"]:
             return True
     return False
-
-
-# ESTADO PROTEGIDO de dono-hook (não de wrapper): a batuta (SAC-671) e os recibos do ciclo (SAC-708). Os dois ganham a
-# defesa de pasta-mãe (mover, apagar ou ligar um ancestral) e de hardlink pela origem. O refutador do SAC-708 mediu
-# `rm -rf`, `mv` e `ln -s` em ~/.local/state/onion/cycle e `ln` de um recibo passando com rc 0 quando só a batuta a tinha.
-_MOAT_STATE_SUFFIXES = ("/onion/baton", "/onion/cycle/receipts")
 
 
 def _moat_baton_targets():
