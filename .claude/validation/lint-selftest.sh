@@ -57859,8 +57859,10 @@ run_selector_per_file_selftests() {
   #     não voltar às ~100 do prefixo de diretório; isso fica.
   #     TETO 42 (era 40), medido em 2026-12-01: o pr-ready do #1812 (SAC-625) confere o resíduo pela regra do verificado, e
   #     o pr-queue do #1814 (SAC-626) diz se o PR tem resíduo — pr_ready e pr_queue são leitoras legítimas (41 medidas).
+  #     TETO 43 (era 42), medido em 2026-12-02: a família pr_queue_head do #1818 (SAC-649) exercita o mesmo ops/pr-queue.sh
+  #     (a cabeça da fila) e o pr-finalize --rebase, que leem o resíduo — leitora legítima (43 medidas).
   s="$(_spf_sel --affected docs/evolution/review/zz-spf-residuo.md)"; n="$(_spf_n "${s}")"
-  if [ "${s}" != "ALL" ] && [ "${n}" -le 42 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
+  if [ "${s}" != "ALL" ] && [ "${n}" -le 43 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
      && [[ "${s}" == *",gitattributes_eol,"* ]] && [[ "${s}" != *",vendor_scrub,"* ]] && [[ "${s}" != *",plugin_bundle,"* ]] \
      && [[ "${s}" != *",durable_commit,"* ]]; then
     record_pass "selector-per-file: (a) resíduo ⇒ ${n} famílias, com review_artifact/review_ledger/núcleo, sem varredora de *.md nem quem só varre o ancestral docs/evolution/ (durable_commit)"
