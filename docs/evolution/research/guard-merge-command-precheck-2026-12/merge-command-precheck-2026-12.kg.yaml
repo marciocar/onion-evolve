@@ -1,0 +1,86 @@
+# kg-backlog-guard: on
+# A forja da guarda de Stop do SAC-670: o comando de merge ao maestro só sai com o pr-ready PRONTO medido no turno.
+meta:
+  id: merge-command-precheck-2026-12
+  schema_version: "1"
+  baseline: "2026-12-02"
+  review_after: "2027-01-01"   # 30d: guarda nova
+  # ═══ TETO: 10 NÓS ═══
+nodes:
+  - id: Q_COMANDO_DE_MERGE_SAI_MEDIDO
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.8
+    verified_at: "2026-12-02"
+    verified_against: "feat/stop-merge-command-precheck: família merge_precheck_stop_guard com 15 casos verdes em LC_ALL=C, cada um com o mutante mordendo; dogfood do hook sobre a cópia do transcript real (105 MB) com a saída real do ops/pr-ready.sh 1818 e o gh real"
+    label: "o comando de merge com --maestro entregue ao maestro sai só depois de um ops/pr-ready.sh do mesmo PR com PRONTO no mesmo turno"
+    narrative: "A regra existia como memória (precheck-merge-gate-before-handing-command, 16/11) e falhou em 02/12. O maestro decidiu que memória não segura: virou hook de Stop."
+  - id: E_1818_ENTREGUE_COM_CI_NASCENDO
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-02"
+    verified_against: "card SAC-670 (criado 2026-12-02T12:35Z) e a reprodução ao vivo: ops/pr-ready.sh 1818 às ~13h devolveu rc 1 com «FALTA o check exigido selftest-gate não existe no head 02b75190 — cura: espere o CI nascer»"
+    trace: ".claude/hooks/stop-merge-command-precheck.sh"
+    label: "02/12 ~12:40Z: a sessão do core entregou «pode rodar pr-merge-verified.sh 1818 --maestro» sem medir, e o gate recusou porque o CI do head novo ainda nascia"
+    narrative: "A recusa gastou uma rodada do maestro. O raio-x (ops/pr-ready.sh, SAC-625) já existia e teria dito FALTA; o que faltava era obrigar a sessão a rodá-lo antes de entregar o comando."
+    provenance:
+      source: "Linear SAC-670 e a saída de ops/pr-ready.sh 1818 nesta forja"
+      locator: "descrição do card; linha FALTA do selftest-gate no head 02b75190"
+      method: "measurement: tm.sh item.read SAC-670 e bash ops/pr-ready.sh 1818"
+      locality: "repo"
+  - id: D_SUBSTRATO_STOP_PELO_MOLDE_DA_BATUTA
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.8
+    verified_at: "2026-12-02"
+    verified_against: "guard-census.sh de 2026-12-02: nenhuma guarda mencionava merge, pr-ready e maestro (classe nova); molde copiado do stop-baton-dispatch-guard.sh (recorte do turno pela cauda, contador anti-laço com teto 3, falha aberta dita)"
+    trace: ".claude/hooks/stop-merge-command-precheck.sh"
+    label: "hook de Stop que lê o texto do assistente no turno e o tool_result do pr-ready no mesmo turno; registrado em hooks.Stop do settings.json"
+    narrative: "Stop porque a falha é a RESPOSTA ao maestro, não uma ferramenta: PreToolUse não vê texto. O veredito vem do resultado do Bash que rodou o pr-ready (dado de máquina), casado com o N do comando. O head atual se confere pelo gh com teto de 8 s; gh falho é ambiguidade e cala. Uma menção narrativa a PR já mergeado se cura rodando o pr-ready, que diz MERGED."
+  - id: C_TETO_FORMAS_NAO_VISTAS
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.7
+    verified_at: "2026-12-02"
+    verified_against: "leitura do regex do hook: exige --maestro na MESMA linha do pr-merge-verified.sh ou merge-serial.sh"
+    trace: ".claude/hooks/stop-merge-command-precheck.sh"
+    label: "TETO: a guarda não vê «pode rodar N» sem o comando, o --one-touch-request, nem o comando quebrado em duas linhas"
+    narrative: "Gatilho nomeado: se uma recusa do gate vier de um comando entregue numa dessas formas, a guarda ganha a forma, com o caso verbatim na bancada."
+  - id: C_TETO_GH_FALHO_E_REPO_ALHEIO
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.7
+    verified_at: "2026-12-02"
+    verified_against: "casos m8 (gh falho sai 0) da família merge_precheck_stop_guard e o teto declarado do ops/pr-ready.sh (só o repo do core)"
+    trace: ".claude/hooks/stop-merge-command-precheck.sh"
+    label: "TETO: com gh ausente ou falho o head atual não é conferido (o PRONTO do turno basta), e o pr-ready só mede PR do core"
+    narrative: "Escolha da cláusula 4 da doutrina de guarda: na dúvida a guarda cala. Um comando de merge de PR de outro repo com --maestro também exige o pr-ready do core, que não o mede; nenhum caso assim foi visto até 02/12."
+edges:
+  - from: E_1818_ENTREGUE_COM_CI_NASCENDO
+    to: Q_COMANDO_DE_MERGE_SAI_MEDIDO
+    edge_type: SUPPORTS
+  - from: D_SUBSTRATO_STOP_PELO_MOLDE_DA_BATUTA
+    to: Q_COMANDO_DE_MERGE_SAI_MEDIDO
+    edge_type: SUPPORTS
+  - from: C_TETO_FORMAS_NAO_VISTAS
+    to: D_SUBSTRATO_STOP_PELO_MOLDE_DA_BATUTA
+    edge_type: CONSTRAINS
+  - from: C_TETO_GH_FALHO_E_REPO_ALHEIO
+    to: D_SUBSTRATO_STOP_PELO_MOLDE_DA_BATUTA
+    edge_type: CONSTRAINS
