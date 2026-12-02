@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1334 itens abertos** em 191 grafo(s) com aberto (de 252 no escopo) · 180 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1337 itens abertos** em 191 grafo(s) com aberto (de 252 no escopo) · 180 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1353,12 +1353,15 @@
 | 21.2 | `Q_RODAR_O_EVOLVE_E_A_PROXIMA_LEVA` | forge-evolve-2026-10 | O EVOLVE ESTA FORJADO E NAO FOI RODADO, e isso e deliberado: o dogfood desta forja era a CARGA (a superficie executa a injecao), n |
 | 7.2 | `Q_PECA_4_WORKFLOW_INLINE_CONTRA_A_SKILL` | forge-evolve-2026-10 | A PECA QUE FALTA E UMA CONTRADICAO INTERNA, nao so uma lacuna: o evolve manda "Autore o script Workflow" INLINE, e a skill `onion- |
 
-## merge-accel-2026-11 — 2 item(ns)
+## merge-accel-2026-11 — 5 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 21.0 | `Q_MERGE_ACCEL_2026_11` | merge-accel-2026-11 | Como acelerar o caminho do merge ao CI no core (7 PRs em sequência levam ~4 h) sem perder cobertura: a árvore que entra tem de s |
 | 8.4 | `C_CURA_A_CAMINHO_RAPIDO_BANCADA_E_WORKTREE` | merge-accel-2026-11 | Cura A: o caminho rápido aceita a bancada mudada dos dois lados em famílias DISJUNTAS (juiz --blocks-pair) e a worktree fora do  |
+| 6.0 | `C_PECA_CABECA_DA_FILA_2026_12_02` | merge-accel-2026-11 | Peça de 02/12, PR #1818: a fila de PRs ganha cabeça marcada; o pr-finalize --rebase recusa fora dela (rc 77) e o merge-serial e  |
+| 5.6 | `C_PECA_PALAVRA_POR_LOTE_E_SELO_HONESTO_2026_12_02` | merge-accel-2026-11 | Peça de 02/12, PR empilhado no #1818: o --maestro do merge-serial vale para o lote nomeado, com o veto do MOAT na linha da série |
+| 4.2 | `C_PECA_FAIL_FAST_E_BANCADA_DE_VENDOR_2026_12_02` | merge-accel-2026-11 | Peça de 02/12, PR #1817: o pr-finalize roda primeiro as cargas rápidas (contrato KG-SSOT e lint) e só depois o pré-voo de banc |
 
 ## task-manager-capabilities-2026-10 — 6 item(ns)
 
