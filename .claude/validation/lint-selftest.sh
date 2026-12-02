@@ -67917,6 +67917,151 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
 _family run_cycle_classify_selftests
 
 # ---------------------------------------------------------------------------
+# engineer_cycle — o condutor do ciclo do task manager (SAC-672): etapa pulada recusa, artefato ausente recusa,
+# o caminho leve passa pelo cycle-classify, a transição de status e o comentário são chamados, o veredito velho
+# ou ambíguo não vale, a cabeça do PR é a do pre-pr, e o --status lista. Um mutante por caso.
+run_engineer_cycle_selftests() {
+  echo ""
+  echo "▸ engineer_cycle — etapa travada, artefato medido, caminho leve pelo cycle-classify, status e comentário no TM"
+  local sut="${REPO_ROOT}/.claude/validation/engineer-cycle.sh" cls="${REPO_ROOT}/.claude/validation/cycle-classify.sh"
+  [ -f "${sut}" ] && [ -f "${cls}" ] || { record_fail "engineer_cycle: SUT ausente" "${sut} ou ${cls}"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "engineer_cycle: python3 ausente (SUT não exercido)"; return; }
+  local sb G=(git -c user.name=bancada -c user.email=bancada@example.invalid -c commit.gpgsign=false -c init.defaultBranch=main)
+  sb="$(TMPDIR=/tmp mktemp -d)"
+  # stub do tm.sh: item.read devolve o card da fixture; status.transition falha se TMFAIL casar o estado; tudo vai ao log
+  cat > "${sb}/tm.sh" <<'TM'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${TMLOG}"
+case "$1" in
+  item.read) cat "${TMFIX}" ;;
+  status.transition) [ -n "${TMFAIL:-}" ] && [ "$3" = "${TMFAIL}" ] && { echo "estado recusado" >&2; exit 1; }; echo '{}' ;;
+  comment.add) echo '{}' ;;
+  *) exit 2 ;;
+esac
+TM
+  # stub do gh: pr list devolve a fixture GHFIX
+  cat > "${sb}/gh.sh" <<'GH'
+#!/usr/bin/env bash
+case "$1 $2" in "pr list") cat "${GHFIX}" ;; "pr view") echo '{"state":"MERGED","mergedAt":"x"}' ;; *) exit 2 ;; esac
+GH
+  # repo com origin/main: td muda só doc (trivial), ti muda maquinaria (importante)
+  "${G[@]}" init -q "${sb}/o"; mkdir -p "${sb}/o/.claude/validation" "${sb}/o/docs"
+  printf 'a\n' > "${sb}/o/.claude/validation/x.sh"; printf 'd\n' > "${sb}/o/docs/a.md"
+  "${G[@]}" -C "${sb}/o" add -A; "${G[@]}" -C "${sb}/o" commit -q -m base
+  "${G[@]}" clone -q "${sb}/o" "${sb}/r"
+  "${G[@]}" -C "${sb}/r" worktree add -q -b docs/d "${sb}/td" origin/main
+  printf 'e\n' >> "${sb}/td/docs/a.md"; "${G[@]}" -C "${sb}/td" commit -qam "docs: SAC-9"
+  "${G[@]}" -C "${sb}/r" worktree add -q -b feat/i "${sb}/ti" origin/main
+  printf 'b\n' >> "${sb}/ti/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/ti" commit -qam "feat: SAC-9"
+  local tdh; tdh="$("${G[@]}" -C "${sb}/td" rev-parse HEAD)"
+  _ec_env() { env CYCLE_TM="bash ${sb}/tm.sh" CYCLE_GH="bash ${sb}/gh.sh" CYCLE_PREPR_GATE=true CYCLE_STATE_DIR="${sb}/st" \
+      TMLOG="${sb}/log" TMFIX="${sb}/card.json" GHFIX="${sb}/prs.json" CYCLE_NOW="2026-12-02T10:00:00.000Z" "$@"; }
+  _ec() { local k="$1"; shift; _ec_env bash "${k}/engineer-cycle.sh" "$@"; }
+  # estado de fixture: o card com as etapas dadas já aceitas (done_at 09:00)
+  _ec_state() {  # <caminho full|trivial> <worktree> <etapas separadas por vírgula> [<head do pre-pr>]
+    rm -rf "${sb}/st"; mkdir -p "${sb}/st"; : > "${sb}/log"
+    P="$1" WT="$2" DONE="$3" HEAD="${4:-}" python3 -c '
+import json, os, sys
+st = {"card": "SAC-9", "path": os.environ["P"], "trivial_reason": "x" if os.environ["P"] == "trivial" else None,
+      "worktree": os.environ["WT"], "began_at": "2026-12-02T08:00:00.000Z", "stages": {}}
+for s in [x for x in os.environ["DONE"].split(",") if x]:
+    st["stages"][s] = {"done_at": "2026-12-02T09:00:00.000Z", "evidence": {"head": os.environ["HEAD"]} if s == "pre-pr" else {}}
+json.dump(st, open(sys.argv[1], "w"))' "${sb}/st/SAC-9.json"; }
+  _ec_card() {  # <descrição> <json da lista de comentários> <json da lista de subtarefas>
+    D="$1" C="$2" T="$3" python3 -c '
+import json, os, sys
+json.dump({"identifier": "SAC-9", "title": "t", "description": os.environ["D"], "comments": json.loads(os.environ["C"]),
+           "hierarchy": {"subtasks": json.loads(os.environ["T"])}}, open(sys.argv[1], "w"))' "${sb}/card.json"; }
+  _eccase() {  # <nome> <OLD> <NEW> <função>: a função recebe o diretório com o SUT
+    local name="$1" old="$2" new="$3" fn="$4" rc_i=1 rc_m=1 k="${sb}/k$(date +%N)"
+    mkdir -p "${k}"; cp "${sut}" "${k}/engineer-cycle.sh"; cp "${cls}" "${k}/cycle-classify.sh"
+    "${fn}" "${k}" && rc_i=0
+    if [ "${rc_i}" = 0 ]; then record_pass "engineer_cycle: ${name}"; else record_fail "engineer_cycle: ${name}" "${EC_WHY:-caso não satisfeito}"; fi
+    cp "${k}/engineer-cycle.sh" "${k}/engineer-cycle.sh.orig"
+    OLD="${old}" NEW="${new}" python3 -c '
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
+' "${k}/engineer-cycle.sh"
+    "${fn}" "${k}" && rc_m=0
+    _prove_mutation "engineer_cycle: ${name} (MUT)" "${k}/engineer-cycle.sh.orig" "${k}/engineer-cycle.sh" "${rc_i}" "${rc_m}"
+  }
+  local AC=$'## Critérios de aceite\n\n* faz X\n'
+  # (a) etapa pulada recusa com o comando da devida
+  _ec_a() { local o rc; _ec_state full "${sb}/td" collect; _ec_card "${AC}" '[]' '[]'
+    o="$(_ec "$1" advance SAC-9 task 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'etapa pulada' <<< "${o}" && grep -q '/product:refine SAC-9' <<< "${o}" && ! grep -q 'status.transition' "${sb}/log"; }
+  _eccase "etapa pulada recusa com o comando da devida" "    if stage != du:" "    if False:" _ec_a
+  # (b) critérios sem item de lista recusam; com item aceitam
+  _ec_b() { local a b; _ec_state full "${sb}/td" collect; _ec_card $'## Critérios de aceite\n\nainda a definir\n## Notas\n* solto\n' '[]' '[]'
+    a="$(_ec "$1" advance SAC-9 refine 2>&1)"; local ra=$?
+    _ec_card "${AC}" '[]' '[]'; b="$(_ec "$1" advance SAC-9 refine 2>&1)"; local rb=$?; EC_WHY="sem: ${ra} ${a} | com: ${rb} ${b}"
+    [ "${ra}" = 1 ] && [ "${rb}" = 0 ]; }
+  _eccase "critério sem item recusa, com item aceita" "                if n: return {'criteria_items': n}" "                return {'criteria_items': n}" _ec_b
+  # (c) caminho leve: diff de maquinaria recusa e manda subir; diff de doc passa pelo cycle-classify
+  _ec_c() { local a b ra rb; _ec_state trivial "${sb}/ti" collect; _ec_card "${AC}" '[]' '[]'
+    a="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; ra=$?
+    _ec_state trivial "${sb}/td" collect; b="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rb=$?; EC_WHY="maq: ${ra} ${a} | doc: ${rb} ${b}"
+    [ "${ra}" = 1 ] && grep -q -- '--full' <<< "${a}" && [ "${rb}" = 0 ] && grep -q 'status.transition SAC-9 In Progress' "${sb}/log"; }
+  _eccase "caminho leve passa pelo cycle-classify" "            if f[3] != 'trivial':" "            if False:" _ec_c
+  # (d) etapa aceita chama a transição de status E o comentário; TM que recusa não grava a etapa
+  _ec_d() { local o f rc; _ec_state full "${sb}/td" collect; _ec_card "${AC}" '[]' '[]'
+    o="$(_ec "$1" advance SAC-9 refine 2>&1)"; EC_WHY="${o} | $(tr '\n' '|' < "${sb}/log")"
+    grep -q '^status.transition SAC-9 Todo$' "${sb}/log" && grep -q '^comment.add SAC-9 -- .*etapa `refine` aceita' "${sb}/log" || return 1
+    _ec_state full "${sb}/td" collect; f="$(TMFAIL=Todo _ec "$1" advance SAC-9 refine 2>&1)"; rc=$?
+    EC_WHY="falha: ${rc} ${f}"; [ "${rc}" = 1 ] && ! grep -q '"refine"' "${sb}/st/SAC-9.json"; }
+  _eccase "transição e comentário chamados; TM recusando não grava" "    if stage in smap:" "    if False:" _ec_d
+  # (e) validate-task: veredito ambíguo (molde não preenchido) e REQUER_AJUSTES recusam; APROVADA sozinho aceita
+  local T1='[{"identifier":"SAC-10"}]'
+  _ec_e() { local a b c ra rb rc; _ec_state full "${sb}/td" collect,refine,start,task
+    _ec_card "${AC}" '[{"body":"📊 VALIDAÇÃO ESTRATÉGICA\n🚀 STATUS VALIDAÇÃO:\n   ∟ [APROVADA/REQUER_AJUSTES/NÃO_RECOMENDADA]","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
+    a="$(_ec "$1" advance SAC-9 validate-task 2>&1)"; ra=$?
+    _ec_card "${AC}" '[{"body":"📊 VALIDAÇÃO ESTRATÉGICA\n🚀 STATUS VALIDAÇÃO:\n   ∟ REQUER_AJUSTES","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
+    b="$(_ec "$1" advance SAC-9 validate-task 2>&1)"; rb=$?
+    _ec_card "${AC}" '[{"body":"📊 VALIDAÇÃO ESTRATÉGICA\n🚀 STATUS VALIDAÇÃO:\n   ∟ APROVADA","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
+    c="$(_ec "$1" advance SAC-9 validate-task 2>&1)"; rc=$?; EC_WHY="molde: ${ra} ${a} | ajustes: ${rb} ${b} | aprovada: ${rc} ${c}"
+    [ "${ra}" = 1 ] && [ "${rb}" = 1 ] && [ "${rc}" = 0 ]; }
+  _eccase "validate-task só aceita APROVADA sozinha" "        if found != [ok]:" "        if ok not in found:" _ec_e
+  # (f) task-check: NÃO_IMPLEMENTADA não é IMPLEMENTADA
+  _ec_f() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task
+    _ec_card "${AC}" '[{"body":"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\n   ∟ Status: NÃO_IMPLEMENTADA","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
+    o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'NÃO_IMPLEMENTADA' <<< "${o}"; }
+  _eccase "task-check não lê NÃO_IMPLEMENTADA como IMPLEMENTADA" \
+    "TC_TOK = re.compile(r'N[ÃA]O[_ ]IMPLEMENTADA|PRONTA_PARA_PR[ÓO]XIMA_FASE|PARCIAL|IMPLEMENTADA')" \
+    "TC_TOK = re.compile(r'IMPLEMENTADA|PRONTA_PARA_PR[ÓO]XIMA_FASE|PARCIAL')" _ec_f
+  # (g) veredito anterior à etapa anterior (outro ciclo) não vale
+  _ec_g() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task
+    _ec_card "${AC}" '[{"body":"📊 VALIDAÇÃO ESTRATÉGICA\n🚀 STATUS VALIDAÇÃO:\n   ∟ APROVADA","createdAt":"2026-11-01T09:30:00.000Z"}]' "${T1}"
+    o="$(_ec "$1" advance SAC-9 validate-task 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ]; }
+  _eccase "veredito velho não vale" " and (c.get('createdAt') or '') > after]" "]" _ec_g
+  # (h) PR cuja cabeça não é o HEAD do pre-pr recusa; com a cabeça certa aceita e põe In Review
+  _ec_h() { local a b ra rb; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check,pre-pr "${tdh}"; _ec_card "${AC}" '[]' "${T1}"
+    printf '[{"number":7,"headRefOid":"0000000","title":"docs: SAC-9","body":"","url":"u"}]' > "${sb}/prs.json"
+    a="$(_ec "$1" advance SAC-9 pr 2>&1)"; ra=$?
+    printf '[{"number":7,"headRefOid":"%s","title":"docs: SAC-9","body":"","url":"u"}]' "${tdh}" > "${sb}/prs.json"
+    b="$(_ec "$1" advance SAC-9 pr 2>&1)"; rb=$?; EC_WHY="velho: ${ra} ${a} | certo: ${rb} ${b}"
+    [ "${ra}" = 1 ] && grep -q 'rewind' <<< "${a}" && [ "${rb}" = 0 ] && grep -q 'status.transition SAC-9 In Review' "${sb}/log"; }
+  _eccase "cabeça do PR tem de ser a do pre-pr" "        if p.get('headRefOid') != want:" "        if False:" _ec_h
+  # (j) «critérios de aceite» citado no meio de um item não é a seção (o falso positivo do dogfood no SAC-672)
+  _ec_j() { local o rc; _ec_state full "${sb}/td" collect
+    _ec_card $'## Desenho\n\n* /product:refine (critérios de aceite no card)\n* etapa travada\n' '[]' '[]'
+    o="$(_ec "$1" advance SAC-9 refine 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ]; }
+  _eccase "menção no meio do item não é a seção de critérios" '            if AC_HEAD.search(ln):' \
+    '            if re.search(r"crit[ée]rios?\s+de\s+aceit", ln, re.I):' _ec_j
+  # (k) o sublinhado escapado do markdown («NÃO\_IMPLEMENTADA») não vira IMPLEMENTADA
+  _ec_k() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task
+    _ec_card "${AC}" '[{"body":"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\n   ∟ Status: NÃO\\_IMPLEMENTADA","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
+    o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'NÃO_IMPLEMENTADA' <<< "${o}"; }
+  _eccase "sublinhado escapado não engana o task-check" "tok.finditer(l2.upper().replace('\\\\_', '_'))" "tok.finditer(l2.upper())" _ec_k
+  # (i) --status lista o card e a etapa devida
+  _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
+    [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
+  _eccase "--status lista a etapa devida" "rows.append((st['card'], st['path'], du or 'FECHADO'" "rows.append((st['card'], st['path'], 'FECHADO'" _ec_i
+  rm -rf "${sb}"
+}
+_family run_engineer_cycle_selftests
+
+# ---------------------------------------------------------------------------
 # session_open — ops/session-open.sh: o ABRIDOR ÚNICO das sessões (core-only, D_SESSION_CAP_8_AND_TMUX_MIGRATION_1116),
 # e o LEITOR ÚNICO de posse que ele lê (.claude/utils/orchestration/ownership.sh, D_SESSION_ONE_OWNERSHIP_REGISTRY_BY_NAME_1120).
 # tmux new-session -A por repo (nome = o da sessão dona), RETOMADA SÓ POR ID EXATO resolvido pelo nome no harness ou no
