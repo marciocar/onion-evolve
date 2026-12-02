@@ -2,7 +2,7 @@
 # =============================================================================
 # stop-merge-command-precheck.sh — hook Stop: o comando de merge ao maestro só sai com o pr-ready PRONTO medido no turno
 #
-# POR QUÊ : 2026-12-02 ~12:40Z (SAC-670). A sessão do core entregou ao maestro «rode `ops/pr-merge-verified.sh 1818
+# POR QUÊ : 2026-12-02 ~12:40Z (SAC-670). A sessão do core entregou ao maestro «rode `ops/pr-merge-verified.sh 1818 (core-only)
 #           --maestro`» sem medir antes se o PR estava pronto; o gate recusou porque o CI do head novo ainda nascia, e
 #           a recusa gastou uma rodada do maestro. A regra existia só como memória (precheck-merge-gate-before-handing-
 #           command, desde 16/11) e falhou de novo. Palavra do maestro: memória não segura, tem de virar maquinaria.
@@ -29,7 +29,7 @@
 #           que falha fechado prende toda resposta). ONION_MERGE_PRECHECK_GUARD=off desliga (escape declarado).
 #
 # TETO    : não vê a forma «pode rodar <N>» nem o `--one-touch-request` (só o comando com --maestro); não vê o comando
-#           quebrado em duas linhas nem o N em variável; o pr-ready em SEGUNDO PLANO não conta (o PRONTO chega noutro
+#           quebrado em duas linhas, o N em variável nem flag antes do N; o pr-ready em SEGUNDO PLANO não conta (o PRONTO chega noutro
 #           turno); uma explicação que cita o comando de um PR ABERTO com --maestro afirmado é barrada (a cura custa
 #           uma chamada: rodar o pr-ready); e um PRONTO forjado por echo passa (guarda de conformidade, não de mentira).
 #
@@ -39,12 +39,16 @@
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ "${ONION_MERGE_PRECHECK_GUARD:-on}" = "off" ] && exit 0
+# SÓ NO CORE: o raio-x e o verificado moram na oficina do core, que não viaja. Fora dele (porta, adotante) a exigência
+# não teria cura, então o hook nem julga.
+ROOT="${CLAUDE_PROJECT_DIR:-${HERE}/../..}"
+[ -f "${ROOT}/ops/pr-ready.sh" ] || exit 0
 command -v python3 >/dev/null 2>&1 || { echo "⚠️ stop-merge-command-precheck: python3 ausente; não julguei o turno" >&2; exit 0; }
 input="$(cat)"
 tf="$(mktemp)" || exit 0
 trap 'rm -f "${tf}"' EXIT
 printf '%s' "${input}" > "${tf}"
-ONION_MERGE_PRECHECK_ROOT="${CLAUDE_PROJECT_DIR:-${HERE}/../..}" \
+ONION_MERGE_PRECHECK_ROOT="${ROOT}" \
 python3 -I - "${tf}" "${HERE}/lib/transcript-tail.py" <<'PY'
 import json, os, re, subprocess, sys
 inp, lib = sys.argv[1], sys.argv[2]
@@ -127,7 +131,7 @@ except OSError:
 
 def foreign(line):
     """a linha mira outro repo (--repo/-R com slug que não é o do core, ou core ilegível): o pr-ready não a mede"""
-    m = re.search(r'(?:--repo|-R)[=\s]+["\']?([^\s"\'`]+)', line)
+    m = re.search(r'(?<![\w-])(?:--repo|-R)(?:=|\s+)["\']?([^\s"\'`]+)', line)
     if not m: return False
     slug = re.sub(r'^(?:git@[^:]+:|ssh://git@[^/]+/|https?://(?:[^@/]+@)?[^/]+/|github\.com/)', '', m.group(1).lower())
     slug = re.sub(r'\.git$', '', slug).rstrip('/')
@@ -138,16 +142,23 @@ def foreign(line):
 NEG = re.compile(r'(?i)\b(?:sem|nunca|n[ãa]o|without|never)\s+[`"\'(]*--maestro')
 Q = r'[`"\']*'
 wanted = []
+def segment(line, i):
+    """o comando que começa em i, até o separador de shell: o --repo de OUTRO comando da linha não o isenta"""
+    return re.split(r'[;|&]', line[i:], maxsplit=1)[0]
 for line in said.splitlines():
-    if '--maestro' not in NEG.sub('', line) or foreign(line): continue
+    if '--maestro' not in NEG.sub('', line): continue
     for m in re.finditer(r'pr-merge-verified\.sh' + Q + r'\s+' + Q + r'#?(\d+)\b', line):
-        wanted.append(m.group(1))
+        if not foreign(segment(line, m.start())): wanted.append(m.group(1))
     # merge-serial: a série inteira (o --maestro dele chega com o PR da palavra por lote; até lá a linha não existe)
     for m in re.finditer(r'merge-serial\.sh' + Q + r'((?:\s+' + Q + r'(?:--[A-Za-z0-9-]+|#?\d+)' + Q + r')+)', line):
-        wanted += re.findall(r'(?<![\w-])#?(\d+)\b', m.group(1))
+        if not foreign(segment(line, m.start())): wanted += re.findall(r'(?<![\w-])#?(\d+)\b', m.group(1))
 wanted = list(dict.fromkeys(wanted))
 if not wanted:
     sys.exit(0)
+
+# o pr-ready INVOCADO (bash/sh/./caminho no início de um comando), nunca citado: `grep … pr-ready.sh` e `cat ops/pr-ready.sh` (core-only)
+# não são a medição, mesmo que a saída traga uma linha PRONTO (2ª passada do refutador, 02/12)
+INVOKE = re.compile(r'(?:^|[;&|(]|\bdo|\bthen)\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:(?:timeout\s+\S+|env|exec|bash|sh)\s+)*(?:\./|\S*/)?pr-ready\.sh\b')
 
 def ready_for(n):
     """→ ('ok'|'closed'|None, sha): a ÚLTIMA execução do pr-ready que falou do PR <n> neste turno, pelo resultado dela.
@@ -156,12 +167,15 @@ def ready_for(n):
     got, sha = None, ''
     en = re.escape(n)
     for tid, cmd in bash.items():
-        if 'pr-ready.sh' not in cmd: continue
+        if not INVOKE.search(cmd): continue
         out = results.get(tid, '')
         m = re.search(r'PRONTO — PR #' + en + r' @ ([0-9a-f]{7,40})', out)
         if m: got, sha = 'ok', m.group(1)
         elif re.search(r'PR #' + en + r' está (MERGED|CLOSED), não OPEN', out): got, sha = 'closed', ''
         elif re.search(r'pr-ready\.sh' + Q + r'\s+' + Q + en + r'(?!\d)', cmd): got, sha = None, ''
+        # a linha FALTA não traz o N: sem N literal no comando ($N, laço), uma FALTA derruba o PRONTO (2ª passada, 02/12)
+        elif re.search(r'^FALTA ', out, re.M) and not re.search(r'pr-ready\.sh' + Q + r'\s+' + Q + r'#?\d', cmd):
+            got, sha = None, ''
     return got, sha
 
 import time
@@ -190,13 +204,13 @@ for n in wanted:
     if st in ('MERGED', 'CLOSED'):   # PR já fechado, medido agora: a menção é relato, não entrega
         continue
     if got != 'ok':
-        reasons.append(f'o comando de merge do PR #{n} com --maestro saiu sem `ops/pr-ready.sh {n}` PRONTO neste turno '
-                       f'(ausente, ou deu FALTA). Rode `bash ops/pr-ready.sh {n}` em primeiro plano e só entregue o comando com '
+        reasons.append(f'o comando de merge do PR #{n} com --maestro saiu sem `ops/pr-ready.sh {n}` PRONTO neste turno '  # (core-only)
+                       f'(ausente, ou deu FALTA). Rode `bash ops/pr-ready.sh {n}` em primeiro plano e só entregue o comando com '  # (core-only)
                        f'PRONTO; com FALTA, cure ou diga ao maestro o que falta em vez do comando')
         continue
     if h and not h.startswith(sha):
         reasons.append(f'o PRONTO do PR #{n} foi medido no head {sha} e o head agora é {h[:12]}: o PR mudou depois da '
-                       f'medição. Rode `bash ops/pr-ready.sh {n}` de novo e só entregue o comando com PRONTO')
+                       f'medição. Rode `bash ops/pr-ready.sh {n}` de novo e só entregue o comando com PRONTO')  # (core-only)
 if not reasons:
     sys.exit(0)
 
@@ -223,7 +237,7 @@ except OSError as e:
     print(f'🔀 stop-merge-command-precheck: não gravei o contador anti-laço ({e}); deixo sair. A exigência segue aberta: '
           + ' | '.join(reasons), file=sys.stderr)
     sys.exit(0)
-print('🔀 Comando de merge ao maestro sem a medição (SAC-670; rode ops/pr-ready.sh N e só entregue o comando com PRONTO):',
+print('🔀 Comando de merge ao maestro sem a medição (SAC-670; rode ops/pr-ready.sh N e só entregue o comando com PRONTO):',  # (core-only)
       file=sys.stderr)
 for r in reasons: print(f'  · {r}', file=sys.stderr)
 sys.exit(2)
