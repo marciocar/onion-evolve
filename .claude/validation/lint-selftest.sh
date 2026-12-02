@@ -51737,6 +51737,25 @@ run_kg_projection_selftests() {
     record_pass "kg-projection: (e) id de grafo que o projection_of não lista ⇒ SOFT EM-OUTRO-GRAFO"
   else record_fail "kg-projection: (e) em outro grafo" "rc=${rc} ${o:0:200}"; fi
   rm -rf "${c}"
+  # (r) PÁGINA SÓ COM kg: (kg-ssot 4.61, candidato 15): o produto a confere, mas «ali nada reprova». O aviso dela sai
+  #     INFO, fora do rc. A página com projection_of segue reprovando, inclusive com a chave entre aspas ou com
+  #     espaço antes dos dois-pontos (refutador de 02/12: a detecção lê o YAML, como o produto, e não grep de texto).
+  #     O mutante que trata toda página como kg-only tem de deixar a página com aspas passar calada (o caso morde).
+  local rd rg ro rrc rq rqrc rm rmrc; rd="$(mktemp -d)"; git -C "${rd}" init -q 2>/dev/null; mkdir -p "${rd}/docs"
+  rg="docs/g.kg.yaml"; cp "${REPO_ROOT}/docs/design-context/design-context.kg.yaml" "${rd}/${rg}"
+  printf -- '---\nkg: %s\n---\n\nSó cita C_BRIEF em texto corrido.\n' "${rg}" > "${rd}/docs/so-kg.md"
+  ( cd "${rd}" && git add -A && git -c user.name=t -c user.email=t@t commit -qm r ) >/dev/null 2>&1
+  if ro="$(ONION_KG_TRACE="${KT}" bash "${h}" "${rd}" --format tsv 2>&1)"; then rrc=0; else rrc=$?; fi
+  printf -- '---\n"projection_of": %s\n---\n\nSó cita C_BRIEF em texto corrido.\n' "${rg}" > "${rd}/docs/aspas.md"
+  ( cd "${rd}" && git add -A && git -c user.name=t -c user.email=t@t commit -qm r2 ) >/dev/null 2>&1
+  if rq="$(ONION_KG_TRACE="${KT}" bash "${h}" "${rd}" --format tsv 2>&1)"; then rqrc=0; else rqrc=$?; fi
+  rm="$(mktemp)"; sed 's/^def kg_only(page):$/def kg_only(page):\n    return True/' "${h}" > "${rm}"
+  if ONION_KG_TRACE="${KT}" bash "${rm}" "${rd}" --format tsv >/dev/null 2>&1; then rmrc=0; else rmrc=$?; fi
+  rm -rf "${rd}" "${rm}"
+  if [ "${rrc}" = 0 ] && ! grep -q 'so-kg.md' <<< "${ro}" \
+     && [ "${rqrc}" = 1 ] && grep -q "^SOFT	SEM-CITACAO	docs/aspas.md	" <<< "${rq}" && [ "${rmrc}" = 0 ]; then
+    record_pass "kg-projection: (r) página só com kg: ⇒ INFO, rc 0; com \"projection_of\" entre aspas ⇒ SOFT SEM-CITACAO, rc 1; o mutante que rebaixa tudo cala (morde)"
+  else record_fail "kg-projection: (r) kg-only" "so-kg rc=${rrc} (0) ${ro:0:120} | aspas rc=${rqrc} (1) ${rq:0:120} | mutante rc=${rmrc} (0)"; fi
   # (f) NÃO PUDE JULGAR ⇒ rc 2, nunca verde: um produto que sai 2 (o vendor sem o subcomando sai assim pelo
   #     argparse) e um que sai 1 com o JSON sem achado (o rc e o JSON discordam)
   local sb f1 f2; sb="$(mktemp -d)"

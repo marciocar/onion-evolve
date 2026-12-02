@@ -2,8 +2,7 @@
 branch: chore/vendor-kg-ssot-4.61.0
 pr: pendente
 date: 2026-12-01
-reviewed_diff_sha256: 6a3070fe8a8ea4b8555cebebcbf23092745283bea549c7b03e614e2188dd43bd
-reviewed_code_sha256: 49029611d1d1c1a8c2dc3ab47f81cc4361eca7e57818ef4cbae8252bd4b4c5b2
+reviewed_diff_sha256: pendente
 findings_total: 2
 findings_real: 0
 findings_blocking: 0
@@ -77,3 +76,17 @@ nota: "atualização de dependência (vendor kg-ssot 4.57.0 → 4.61.0, contrato
 O #1816 trouxe para a main um `trace: "SAC-626"` (o card da fila de PRs), que não é caminho de arquivo; a catraca `debt.integrity.trace-not-a-path` subiu de 1664 para 1665, e o contrato do commit reprovou. Cura de 1 linha em `docs/evolution/research/postmerge-projection-writer-2026-10/postmerge-projection-writer-2026-10.kg.yaml`: o `trace` passou a ser a URL do card no Linear, no padrão de `merge-accel-2026-11`.
 
 Refutador isolado (sonnet, sem o contexto do core, só leitura): **APPROVED**. Só essa linha mudou; `ops/kg-gate-ci.sh` deu rc 0 e a catraca voltou a 1664; `kg-radar --integrity --schema` deu rc 0 (105 nós, 166 arestas); a URL aponta para o card real, com o id preservado no fim.
+
+## Passadas sobre a adaptação do kg-projection.sh à 4.61 (2026-12-02, core)
+
+O CI do head d5033f3d1 reprovou em «kg-projection: (a) core real». A causa: a 4.61 (candidato 15) passou a conferir as páginas que só têm `kg:` e as põe nos mesmos baldes `uncited`, `elsewhere` e `outside`. Pela docstring do produto, «ali nada reprova», mas o wrapper do core as fazia SOFT com rc 1. Foram 45 SEM-CITACAO, 123 EM-OUTRO-GRAFO e 31 FORA-DO-REPO no diário e no inbox. A kg-ssot aceitou o achado como SAC-632, com baldes kg_* separados; quando sair a tag, o contorno cai (tarefa do core).
+
+Cura no wrapper:
+1. `kg_only()` lê o frontmatter com a regex FRONTMATTER do vendor e `yaml.safe_load`, e falha fechada. Os avisos dessas páginas saem como INFO, fora do rc. ID-AUSENTE, GRAFO-NAO-LIDO e NAO-FIXADO ficam intactos.
+2. A descoberta em disco aceita a chave entre aspas. Antes, uma página com `"projection_of":` nem chegava ao produto. Era um defeito anterior, achado pelo caso novo.
+3. Caso (r) na família `kg_projection`, com mutante.
+
+- **1ª passada isolada (sonnet): REJECTED.** A detecção era por texto: chave entre aspas, espaço antes dos dois-pontos e `---` dentro de bloco rebaixavam páginas com projection_of. Também faltava o caso de bancada.
+- **2ª passada isolada (sonnet): APPROVED.** 15 formas de YAML sem bypass. O `---` em bloco coincide com o produto, que usa a mesma regex. O caso (r) morde nas duas direções (`return True` e `return False`). A família deu 19/0/0.
+
+Teto declarado: a descoberta não casa a forma em fluxo, a chave indentada nem CRLF. Isso só enfraquece a checagem de vacuidade, porque o veredito vem do produto.
