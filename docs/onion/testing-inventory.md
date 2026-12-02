@@ -11,11 +11,11 @@
 
 | Dimensão | Nº | Produtor |
 |----------|---:|----------|
-| Famílias na bancada | **375** | `grep -cE '^_family ' .claude/validation/lint-selftest.sh` |
+| Famílias na bancada | **376** | `grep -cE '^_family ' .claude/validation/lint-selftest.sh` |
 | Sítios de asserção (**não** asserções executadas) | **2962** | `grep -cE '^\s*(record_pass\|record_fail\|record_skip) ' .claude/validation/lint-selftest.sh` |
 | Linhas do manifesto de fixtures | **139** | `awk -F'\t' '!/^#/ && NF && $1!="kind"' .claude/validation/fixtures/manifest.tsv` |
 | Kinds no manifesto | **6** | idem, `length(k)` da coluna 1 |
-| Arquivos de fixture rastreados | **211** | `git ls-files '.claude/validation/fixtures/*'` menos o manifesto |
+| Arquivos de fixture rastreados | **212** | `git ls-files '.claude/validation/fixtures/*'` menos o manifesto |
 | Regras do lint | **116** | `bash .claude/validation/rules-registry.sh --counts` |
 | — das quais HARD | **102** | idem |
 | — das quais SOFT | **56** | idem |
@@ -23,7 +23,7 @@
 | Pares de modo consumido (REGRA 59) | **89** | `bash .claude/validation/consumed-mode-check.sh .` |
 | — sem teste | **0** | idem |
 | Scripts de validação | **140** | `git ls-files '.claude/validation/*.sh'` |
-| Hooks | **33** | `git ls-files '.claude/hooks/*.sh'` |
+| Hooks | **35** | `git ls-files '.claude/hooks/*.sh'` |
 | Workflows de CI | **6** | `git ls-files '.github/workflows/*.yml'` |
 | Baselines de catraca | **15** | `git ls-files '.claude/validation/*-baseline.txt'` |
 
