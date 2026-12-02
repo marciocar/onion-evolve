@@ -3,17 +3,17 @@ branch: feat/merge-word-batch-and-seal
 pr: pendente
 date: 2026-12-02
 reviewed_diff_sha256: pendente
-reviewed_head: 0d948d7222f1d70dab55d95f44e1e4a76f328500
+reviewed_head: 969d1dfa0211cf83284b257e0c878519151bff1a
 findings_total: 39
 findings_real: 24
 findings_blocking: 0
-tokens: 678692
-duration_min: 23
+tokens: 754913
+duration_min: 24
 findings_fixed: 18
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: general-purpose sonnet (refutador isolado, só leitura, sem o contexto da conversa; 5 passadas — o diff inteiro nas 2 primeiras, o diff inteiro com foco no delta das curas na 3ª e na 4ª, e a linha final na 5ª)
+reviewer: general-purpose sonnet (refutador isolado, só leitura, sem o contexto da conversa; 6 passadas — o diff inteiro nas 2 primeiras, o diff inteiro com foco no delta das curas na 3ª e na 4ª, a linha do pathspec na 5ª e o comentário do (rh) na 6ª, sem achado)
 nota: "SAC-651 e SAC-650, empilhado no #1818. Toca ops/moat-targets.tsv (o veto do MOAT) e review-artifact-check.sh: PR de guarda, merge do maestro. A 3ª passada rodou git add -A e reset --hard no repo principal por um cd que falhou (incidente reportado ao core, que conduz a recuperação)."
 ---
 
