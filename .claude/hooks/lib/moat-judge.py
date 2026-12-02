@@ -936,7 +936,7 @@ def _moat_forge_redirect(base, args, detail):
 # --one-touch* e argumento dinâmico ficam fora (a dispensa de CI e o merge alheio seguem dele). O script, a cerca e o
 # motor têm de ser byte a byte os da ponta da main do remoto (a régua das formas delegadas). Cada uso emite a linha
 # __ONION_MOAT_GRANT__, e o hook grava no diário antes de deixar passar. TETO: mesmo uid, camada de CONFORMIDADE; a
-# fronteira é a F0 (a sessão noutra conta). O ops/merge-serial.sh entra quando ganhar o --maestro (#1821, em rascunho).
+# fronteira é a F0 (a sessão noutra conta). O ops/merge-serial.sh entra quando ganhar o --maestro (#1821, em rascunho). (core-only)
 # Do refutador isolado de 2026-12-02: (1) a sessão DIGITA a frase no próprio painel (`tmux send-keys … batuta…`): o texto
 # que leva a frase da batuta ou do «pode rodar» a um terminal fecha; (2) mexer na PASTA-MÃE do estado (`mv`, `rm -r`,
 # `ln -s` de ~/.local/state/onion) fecha como escrita no estado; (3) o hardlink do estado (`ln <estado>/grant x`) fecha
@@ -1029,7 +1029,7 @@ def _moat_baton_ancestor(p, verb):
                 return pat
     return None
 _MOAT_GRANT_ENGINE = ".claude/utils/approval/baton_grant.py"
-_MOAT_GRANT_FORMS = {"ops/pr-merge-verified.sh": {"--maestro", "--baton", "--keep-branch", "--sync",
+_MOAT_GRANT_FORMS = {"ops/pr-merge-verified.sh": {"--maestro", "--baton", "--keep-branch", "--sync",  # (core-only)
                                                   "--wait-ci-after-rebase", "--no-wait-after-rebase"}}  # (core-only)
 
 

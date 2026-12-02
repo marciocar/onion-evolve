@@ -28,7 +28,7 @@
 #            com `--repo` de outro repositório (`@foreign`) é merge alheio.
 #  batuta  · (2026-12-02, SAC-671) o maestro DIGITA no prompt «batuta dourada até 18h» / «batuta por 4h» (teto 24 h) e o
 #            hook UserPromptSubmit grava a concessão fora do repo (.claude/utils/approval/baton_grant.py). Enquanto ela
-#            vale para ESTA sessão, o --maestro do ops/pr-merge-verified.sh passa na forma `<N> --maestro --baton` (core, sem
+#            vale para ESTA sessão, o --maestro do ops/pr-merge-verified.sh passa na forma `<N> --maestro --baton` (core, sem (core-only)
 #            --repo, --dispensa, --ci-inoperante, --allow-draft), com o script, a cerca e o motor byte a byte os da main
 #            do remoto; cada uso vai ao diário da batuta ANTES de passar, e sem gravar fecha. «solta a batuta» revoga.
 #            A sessão não escreve no estado da batuta (linha `deploy path` do tsv; Write/Edit pelo

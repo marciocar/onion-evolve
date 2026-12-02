@@ -4,7 +4,7 @@
 # ── A DOR (2026-12-02) ───────────────────────────────────────────────────────────────────────────────────────────
 # Ordem do maestro, verbatim: «tem que ter alguma confirmação que eu faça (ligue ou informe) e libere para você
 # automaticamente, quando eu quero e eu passo a batuta ou a batuta dourada tudo tem que ser seu, faze e arrumar».
-# Até aqui o merge de guarda que só ele roda (o --maestro do ops/pr-merge-verified.sh, que o veto do MOAT barra na
+# Até aqui o merge de guarda que só ele roda (o --maestro do ops/pr-merge-verified.sh, que o veto do MOAT barra na (core-only)
 # linha da sessão) exigia a mão dele a cada PR, e o «pode rodar» vale para UM ato por 10 min. A batuta é a janela.
 #
 # ── O FLUXO ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -16,7 +16,7 @@
 #      do escopo, enquanto a concessão vale PARA AQUELA SESSÃO e o transcript prova que a frase foi digitada por
 #      humano (origin.kind=human, promptSource typed|queued). Cada uso vai ao diário <estado>/acts.tsv (`use`).
 #   3. REVOGAÇÃO: «solta a batuta» (apaga a concessão) ou o prazo vencido.
-#   4. PROTEÇÃO: a sessão não escreve no <estado>: Bash pelo MOAT (linha `deploy path` do ops/moat-targets.tsv, core-only)
+#   4. PROTEÇÃO: a sessão não escreve no <estado>: Bash pelo MOAT (linha `deploy path` do ops/moat-targets.tsv) (core-only)
 #      e Write/Edit/NotebookEdit pelo pretooluse-baton-grant-guard.sh. Mensagem de par, sinal de campainha e saída de
 #      ferramenta não passam pelo UserPromptSubmit; o que chega com moldura de outra sessão é recusado no texto, e o
 #      transcript é a segunda conferência.
@@ -49,7 +49,7 @@ import unicodedata
 SCHEMA = "onion.baton-grant/1"
 MAX_S = 24 * 3600
 SCOPE = ["merge-guard-core-verified"]
-SCOPE_TEXT = ("merge de guarda nos PRs do core pelo caminho verificado (bash ops/pr-merge-verified.sh <N> --maestro --baton), "
+SCOPE_TEXT = ("merge de guarda nos PRs do core pelo caminho verificado (bash ops/pr-merge-verified.sh <N> --maestro --baton), "  # (core-only)
               "fora o PR que muda a catraca ou a própria batuta")
 HUMAN_PROMPT_SOURCES = {"typed", "queued"}
 FOREIGN_MARKERS = ("<cross-session-message", "<system-reminder", "<task-notification", "<teammate-message", "<channel",
