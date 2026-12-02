@@ -3,17 +3,17 @@ branch: docs/ecosystem-channels
 pr: pendente
 date: 2026-12-02
 reviewed_diff_sha256: pendente
-reviewed_head: 9dfd81cfbf3a18cfecb7d9cc5dc85c42e259578a
+reviewed_head: 679785f0a11e7b5a4868bb6718fd3b017344a434
 findings_total: 10
 findings_real: 10
 findings_blocking: 2
-tokens: 125167
-duration_min: 4
+tokens: 133443
+duration_min: 5
 findings_fixed: 9
 verdict: REJECTED_AND_FIXED
 elenxo: false
 reviewer: "subagente Explore isolado (sonnet), só leitura e git -C, sem o contexto da conversa, com mandato de refutar"
-nota: "PR só de documentação (KB + 1 nó de grafo). A 1ª passada leu a árvore antes do commit e reprovou; as curas entraram no commit revisado, e a 2ª passada do mesmo refutador conferiu esse commit e aprovou. O lint acusou depois 8 HARD de viagem (nomes de repo, ops/, contagem do índice); a cura entrou em 6c483eb0c, e a 3ª passada conferiu esse diff e aprovou. O último HARD (o marcador no source:) e os parênteses duplos entraram em 9dfd81cfb, que a 4ª passada aprovou."
+nota: "PR só de documentação (KB + 1 nó de grafo). A 1ª passada leu a árvore antes do commit e reprovou; as curas entraram no commit revisado, e a 2ª passada do mesmo refutador conferiu esse commit e aprovou. O lint acusou depois 8 HARD de viagem (nomes de repo, ops/, contagem do índice); a cura entrou em 6c483eb0c, e a 3ª passada conferiu esse diff e aprovou. O último HARD (o marcador no source:) e os parênteses duplos entraram em 9dfd81cfb, que a 4ª passada aprovou. Depois da revisão da brain do hub, entraram em 679785f0a dois parágrafos genéricos e conferidos (as duas listas do Slack e o corpo CloudEvent), que a 5ª passada aprovou."
 ---
 
 # Passada adversarial: `docs/ecosystem-channels`
@@ -40,6 +40,8 @@ A 2ª passada, sobre o commit e7d8451cd, deu os 8 como curados e as 4 frases nov
 A cura do lint (6c483eb0c) trocou os nomes de dois repos por «o repo da operação da VPS» e «o repo da mensageria», pôs o marcador `(core-only)` nas citações de `ops/` e acertou o índice (65 conceitos, 122 documentos). A 3ª passada conferiu o diff: nenhuma frase mudou de sentido, e o disco tem 65 em `concepts/`. Ela deixou 2 achados baixos: os parênteses duplos na linha do drop-in, curados em 9dfd81cfb (4ª passada aprovou), e o nome dos repos neste resíduo, que fica como limite (abaixo).
 
 **Os `confirmed` de maior impacto do grafo editado (REGRA 87)**, conferidos: `E_OBJECAO_16_BAND_CLOSED_SAAS_NO_EVIDENCE`, `E_OBJECAO_15_BAND_AGENT_NEUTRAL_SERVES_CLAUDE_CODEX` e `E_OBJECAO_09_ARCHESTRA_FUNDED_DEPLOYED_CONTRADICTS_MOAT` falam do mercado (BAND e Archestra) e do fosso do backbone. O nó novo mapeia o canal que já existe e não afirma fosso, exclusividade nem produto: nenhum deles o responde nem o refuta.
+
+**A 5ª passada (679785f0a)** conferiu os dois parágrafos que vieram da revisão da brain do hub, só no que é genérico e está no código: as listas do portão e de envio são separadas (`gate.ts`, `sendChannels` no README da persona); a `read-dm` só lê a DM que a rota abriu (`read.ts`); e a ponte só aceita corpo CloudEvent 1.0 com id (`a2a-member-inbox.ts`). Os números do adotante ficaram fora da KB.
 
 ## Mutantes
 
