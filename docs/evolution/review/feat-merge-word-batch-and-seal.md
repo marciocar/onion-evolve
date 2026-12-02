@@ -3,7 +3,7 @@ branch: feat/merge-word-batch-and-seal
 pr: pendente
 date: 2026-12-02
 reviewed_diff_sha256: pendente
-reviewed_head: 94e18aeb545abadb262636f40e7b92fb40c08882
+reviewed_head: 0d948d7222f1d70dab55d95f44e1e4a76f328500
 findings_total: 39
 findings_real: 24
 findings_blocking: 0
@@ -61,4 +61,5 @@ Cada mudança tem um caso e um mutante que morde, todos verdes na bancada local 
 - **O `2>/dev/null` do `_onion_code_names` falharia aberto se o pré-requisito do `onion_codehash_at` saísse da ordem.** Hoje ele recusa antes.
 - **Migração:** os PRs abertos com resíduo `pendente` sem `reviewed_head` passam a ser recusados no carimbo. A receita é uma linha, `reviewed_head: <o commit que o refutador leu>`.
 - **O veto do `--maestro` cai pela substituição de comando (`$(echo --maes)tro`),** igual ao do verificado. O mapa do MOAT é camada de conformidade, não fronteira.
+- **O head declarado é o merge da base** (`git merge origin/feat/pr-queue-head`, depois da 5ª passada): o código do refutador é o de 94e18aeb5, e o merge só trouxe a cura de CI do #1818 (c47a0b91d, 4 linhas do seletor da bancada), revisada pelo resíduo daquele PR. Nenhuma linha deste PR mudou no merge.
 - **O `--maestro` da sessão barrado** está provado em sandbox pelo hook real, que é o caso `ato-lote`. O `!` do maestro passar não se prova em sandbox: ele não passa pelos hooks de ferramenta.
