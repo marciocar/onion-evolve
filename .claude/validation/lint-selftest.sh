@@ -51761,6 +51761,37 @@ run_kg_projection_selftests() {
      && [ "${rm2diff}" = 1 ] && grep -q 'página(s)' <<< "${rm2o}" && ! grep -q 'INFO' <<< "${rm2o}"; then
     record_pass "kg-projection: (r) página só com kg: ⇒ INFO 1 pelo balde kg_uncited, fora do rc; a com \"projection_of\" entre aspas ⇒ SOFT SEM-CITACAO, rc 1; os 2 mutantes (kg_uncited como achado; baldes INFO vazios) mordem"
   else record_fail "kg-projection: (r) kg-only" "rc=${rrc} (1) ${ro:0:160} | info: ${rh:0:160} | mutante1 diff=${rmdiff} ${rmo:0:120} | mutante2 diff=${rm2diff} ${rm2o:0:120}"; fi
+  # (s) os 3 achados do refutador de 02/12 (4.62): (s1) a página só com kg: rastreada não mascara a vacuidade (o
+  #     `pages` do produto a conta; o kg_pages sai antes) ⇒ rc 2; (s2) o parágrafo sem id na página com
+  #     projection_faithful: true (unanchored, rc 1 do produto) ⇒ HARD NAO-ANCORADA, rc 1, e não «rc e JSON
+  #     discordam»; (s3) o id morto da página só com kg: (kg_missing) conta no INFO. Um mutante por achado.
+  local sd sg s1 s1rc s1m s1mrc s2 s2rc s2m s2mrc s3 s3m sm1 sm2 sm3
+  sd="$(mktemp -d)"; git -C "${sd}" init -q 2>/dev/null; mkdir -p "${sd}/docs"
+  sg="docs/g.kg.yaml"; cp "${REPO_ROOT}/docs/design-context/design-context.kg.yaml" "${sd}/${sg}"
+  sm1="$(mktemp)"; sed 's/^if not (d.get("pages") or 0) - (d.get("kg_pages") or 0):$/if not d.get("pages"):/' "${h}" > "${sm1}"
+  sm2="$(mktemp)"; sed 's/^judged_hard = bool(d.get("missing") or d.get("graph_errors") or d.get("unanchored"))$/judged_hard = bool(d.get("missing") or d.get("graph_errors"))/' "${h}" > "${sm2}"
+  sm3="$(mktemp)"; sed 's/("kg_missing", "ID-AUSENTE"), //' "${h}" > "${sm3}"
+  printf -- '---\nkg: %s\n---\n\nCita `C_BRIEF`.\n' "${sg}" > "${sd}/docs/so-kg.md"
+  ( cd "${sd}" && git add -A && git -c user.name=t -c user.email=t@t commit -qm s ) >/dev/null 2>&1
+  printf -- '---\nprojection_of: %s\n---\n\nCita `C_BRIEF`.\n' "${sg}" > "${sd}/docs/nao-rastreada.md"
+  if s1="$(ONION_KG_TRACE="${KT}" bash "${h}" "${sd}" --format tsv 2>&1)"; then s1rc=0; else s1rc=$?; fi
+  if s1m="$(ONION_KG_TRACE="${KT}" bash "${sm1}" "${sd}" --format tsv 2>&1)"; then s1mrc=0; else s1mrc=$?; fi
+  rm -f "${sd}/docs/nao-rastreada.md"
+  printf -- '---\nprojection_of: %s\nprojection_faithful: true\n---\n\nO brief cita `C_BRIEF` aqui.\n\nEste parágrafo afirma muita coisa sobre o produto e não cita nó nenhum do grafo.\n' "${sg}" > "${sd}/docs/fiel.md"
+  printf -- '---\nkg: %s\n---\n\nCita `C_BRIEF` e `C_NO_MORTO_S3`.\n' "${sg}" > "${sd}/docs/so-kg.md"
+  ( cd "${sd}" && git add -A && git -c user.name=t -c user.email=t@t commit -qm s2 ) >/dev/null 2>&1
+  if s2="$(ONION_KG_TRACE="${KT}" bash "${h}" "${sd}" --format tsv 2>&1)"; then s2rc=0; else s2rc=$?; fi
+  if s2m="$(ONION_KG_TRACE="${KT}" bash "${sm2}" "${sd}" --format tsv 2>&1)"; then s2mrc=0; else s2mrc=$?; fi
+  s3="$(ONION_KG_TRACE="${KT}" bash "${h}" "${sd}" --format human 2>&1)" || true
+  s3m="$(ONION_KG_TRACE="${KT}" bash "${sm3}" "${sd}" --format human 2>&1)" || true
+  local smd=0; cmp -s "${h}" "${sm1}" || smd=$((smd+1)); cmp -s "${h}" "${sm2}" || smd=$((smd+1)); cmp -s "${h}" "${sm3}" || smd=$((smd+1))
+  rm -rf "${sd}" "${sm1}" "${sm2}" "${sm3}"
+  if [ "${s1rc}" = 2 ] && [ "${s1mrc}" = 0 ] \
+     && [ "${s2rc}" = 1 ] && grep -q "^HARD	NAO-ANCORADA	docs/fiel.md	linha " <<< "${s2}" && [ "${s2mrc}" = 2 ] \
+     && grep -q 'INFO 1 aviso' <<< "${s3}" && grep -q 'página(s)' <<< "${s3m}" && ! grep -q 'INFO' <<< "${s3m}" \
+     && [ "${smd}" = 3 ]; then
+    record_pass "kg-projection: (s) kg: rastreada não mascara a vacuidade (rc 2); unanchored ⇒ HARD NAO-ANCORADA rc 1; kg_missing conta no INFO; os 3 mutantes mordem"
+  else record_fail "kg-projection: (s) achados do refutador" "s1 rc=${s1rc} (2) mut=${s1mrc} (0) | s2 rc=${s2rc} (1) ${s2:0:140} mut=${s2mrc} (2) | s3 ${s3:0:120} | mut3 ${s3m:0:100} | mutantes diferentes=${smd} (3)"; fi
   # (f) NÃO PUDE JULGAR ⇒ rc 2, nunca verde: um produto que sai 2 (o vendor sem o subcomando sai assim pelo
   #     argparse) e um que sai 1 com o JSON sem achado (o rc e o JSON discordam)
   local sb f1 f2; sb="$(mktemp -d)"
@@ -51833,7 +51864,7 @@ run_kg_projection_selftests() {
   local m4rc vd; vd="$(mktemp -d)"; git -C "${vd}" init -q 2>/dev/null; mkdir -p "${vd}/docs"
   printf '# x\n' > "${vd}/docs/a.md"; _dc_commit "${vd}" "base"
   printf -- '---\nprojection_of: docs/g.kg.yaml\n---\n\nVer `C_X`.\n' > "${vd}/docs/p.md"
-  sed 's/^if not d.get("pages"):  # VACUIDADE.*$/if False:/' "${h}" > "${mdir}/m4.sh"
+  sed 's/^if not (d.get("pages") or 0) - (d.get("kg_pages") or 0):$/if False:/' "${h}" > "${mdir}/m4.sh"
   if ONION_KG_TRACE="${KT}" bash "${mdir}/m4.sh" "${vd}" --format tsv >/dev/null 2>&1; then m4rc=0; else m4rc=$?; fi
   if [ "${m4rc}" = 0 ] && ! cmp -s "${h}" "${mdir}/m4.sh"; then
     record_pass "kg-projection: (m) o mutante sem a guarda de vacuidade dá verde na página não rastreada (a cura dá rc 2)"
