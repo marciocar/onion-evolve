@@ -157,6 +157,10 @@ deploy	path	/home/marcio/mcp-kg	-
 #   Dono: o hook UserPromptSubmit (.claude/utils/approval/baton_grant.py). A sessão não cria, edita nem apaga: escrever
 #   aqui é se autoconceder o --maestro. Sem wrapper de propósito. Write/Edit: pretooluse-baton-grant-guard.sh.
 deploy	path	/home/marcio/.local/state/onion/baton	-
+# OS RECIBOS DO CICLO (SAC-708, 2026-12-02): a prova de que o comando da casa rodou, um JSON por comando do ciclo.
+#   Dono: o hook .claude/hooks/posttooluse-cycle-receipt.sh (PostToolUse Skill e UserPromptSubmit). A sessão não cria,
+#   edita nem apaga: escrever aqui é forjar recibo. Sem wrapper de propósito. Write/Edit: pretooluse-cycle-receipt-guard.sh.
+deploy	path	/home/marcio/.local/state/onion/cycle/receipts	-
 deploy	path	/usr/local/sbin/onion-*	-
 deploy	path	/usr/local/lib/onion-ops	ops/delegated-ops.sh
 deploy	path	/etc/sudoers.d	-
