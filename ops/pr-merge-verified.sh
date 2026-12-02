@@ -647,6 +647,13 @@ if [ -z "${ONION_PR_MERGE_VERIFIED_TEST:-}" ] && [ "${#REPO_ARG[@]}" -lt 2 ] && 
   # teto de 120 s — um `gh` pendurado não segura o merge
   env -u ONION_PR_READY_PMV -u ONION_PR_READY_LEASE timeout 120 bash "$(dirname "${_PMV_SELF}")/pr-ready.sh" "${PR}" --quiet 2>&1 | sed 's/^/    /' || true
 fi
+# ── A CABEÇA DA FILA (SAC-649, 2026-12-02; «três rebases é falta de método», o #1811): merge de PR que NÃO é a cabeça
+# marcada, com a cabeça em fechamento, AVISA e segue (a cabeça vai precisar de rebase); o auto-rebase de um PR fora da
+# cabeça leva o motivo ao pr-finalize (que o registra), e o merge provado da cabeça a limpa. A leitura é UMA só, a do
+# ops/pr-queue.sh head. Só no repo do core, fora da bancada (gh de mentira) e fora do merge alheio, como o raio-x.
+_PQ="$(dirname "${_PMV_SELF}")/pr-queue.sh"; _PQ_ON=0
+[ -z "${ONION_PR_MERGE_VERIFIED_TEST:-}" ] && [ "${#REPO_ARG[@]}" -lt 2 ] && [ -f "${_PQ}" ] && _PQ_ON=1
+[ "${_PQ_ON}" = 1 ] && { timeout 120 bash "${_PQ}" head pre-merge "${PR}" 2>&1 | sed 's/^/  /' || true; }
 HEAD_SHA="$(gh pr view "$PR" "${REPO_ARG[@]}" --json headRefOid --jq '.headRefOid' 2>/dev/null)"
 [ -z "$HEAD_SHA" ] && die "não consegui ler o headRefOid do PR #${PR}"
 OWNER_REPO="$(gh pr view "$PR" "${REPO_ARG[@]}" --json headRepository,headRepositoryOwner \
@@ -1585,7 +1592,17 @@ while [ "$_mg" = CONFLICTING ] || [ "${_behind}" -gt 0 ]; do
   # o teto da espera pelo lease fica ABAIXO do timeout de quem chama (o merge-serial dá 1200 s ao verificado, e o
   # lease espera 1800 s por padrão): sem isto o timeout vencia antes e o adiamento virava "não sei" (revisão de 2026-11-22)
   # 1 espera só (SAC-625): a fila da carga, no caminho do merge, é da SÉRIE (ops/merge-serial.sh), fora do lock e do teto dela
-  _rb_out="$(cd "$_wt" && ONION_LOAD_WAIT_MAX="${ONION_MERGE_LEASE_WAIT_MAX:-600}" ONION_LOAD_QUEUE_ROUNDS=1 bash ops/pr-finalize.sh --rebase --push 2>&1)"; _rb_rc=$?
+  # SAC-649: fora da cabeça (rc 1 do head is), o rebase vai com o motivo, pelo ambiente (o pr-finalize DA BRANCH pode não
+  # ter a flag --force-rebase); o pr-finalize que conhece a cabeça o registra, o antigo o ignora
+  _rb_env=()
+  if [ "${_PQ_ON}" = 1 ]; then
+    timeout 120 bash "${_PQ}" head is "${PR}" >/dev/null 2>&1; _pq_is=$?
+    if [ "${_pq_is}" -eq 1 ]; then
+      _rb_env=("ONION_PR_FINALIZE_FORCE_REBASE=pr-merge-verified: auto-rebase de #${PR}, merge pedido fora da cabeça da fila (avisa, não barra)")
+      say "⚠️  #${PR} não é a cabeça da fila — o auto-rebase segue com o motivo registrado (aviso, não trava)"
+    fi
+  fi
+  _rb_out="$(cd "$_wt" && env "${_rb_env[@]}" ONION_LOAD_WAIT_MAX="${ONION_MERGE_LEASE_WAIT_MAX:-600}" ONION_LOAD_QUEUE_ROUNDS=1 bash ops/pr-finalize.sh --rebase --push 2>&1)"; _rb_rc=$?
   fi
   # ══ ADIADO PELA CARGA (defeito medido em 2026-11-21/22) ═══════════════════════════════════════════════════════
   # O pr-finalize pega a vaga do lease de carga depois do rebase LOCAL e antes do pré-voo, do lint e do push; quando o
@@ -1610,6 +1627,11 @@ while [ "$_mg" = CONFLICTING ] || [ "${_behind}" -gt 0 ]; do
     _rebase_trail "${_old_head}" "—" "famílias da bancada acrescentadas lado a lado: ${_fam} (resolvido pelo driver)" "${_rebases}/${_REBASE_MAX}" "PARADO — rebaseado só na worktree, NÃO enviado; o resíduo pede re-revisão" "parado: rebaseado só na worktree, o resíduo pede re-revisão"
     die "auto-rebase PARADO no carimbo do resíduo: o driver das famílias resolveu ${_fam}, a branch em ${_wt} está rebaseada e NÃO foi enviada, e o hash de código mudou pelo contexto — re-revise (reviewed_diff_sha256: pendente) e rode bash ops/pr-finalize.sh --push lá. pr-finalize disse: $(printf '%s\n' "$_rb_out" | tail -2 | tr '\n' ' ')"
   fi
+  # SAC-649: rc 77 é a recusa da cabeça da fila (a cabeça mudou entre a leitura daqui e a do pr-finalize), não conflito
+  # e a recusa do PRÓPRIO pedido (o motivo não pôde ser registrado: estado da fila sem escrita) também não é conflito
+  [ "$_rb_rc" -ne 0 ] && LC_ALL=C grep -q '^PR-FINALIZE: pr-queue recusou o pedido da cabeça' <<< "$_rb_out" \
+    && die "auto-rebase NÃO RODOU: o registro do rebase fora da cabeça falhou (estado da fila sem escrita: bash ops/pr-queue.sh head) — não é conflito de fonte; nada mudou na branch. pr-finalize disse: $(LC_ALL=C grep 'pr-queue recusou' <<< "$_rb_out" | head -1)"
+  [ "$_rb_rc" -eq 77 ] && die "auto-rebase RECUSADO pela cabeça da fila (pr-finalize rc 77) — não é conflito de fonte; nada mudou na branch. Veja bash ops/pr-queue.sh head e rode de novo. pr-finalize disse: $(printf '%s\n' "$_rb_out" | grep 'cabeça' | head -2 | tr '\n' ' ')"
   if [ "$_rb_rc" -ne 0 ]; then
     _real="$(grep -o 'conflito REAL em [^ ]*' <<< "$_rb_out" | head -1)"
     if [ -n "${_real}" ]; then _rb_outcome="recusado: conflito de fonte em ${_real#conflito REAL em }"
@@ -2442,6 +2464,9 @@ case "$state" in
     die "estado diz MERGED mas mergedAt é nulo/vazio — inconsistente, não declaro" ;;
   MERGED\|*)
     printf '✓ PR #%s MERGED — provado pelo ESTADO (mergedAt=%s)\n' "$PR" "${state#*|}"
+    # SAC-649: o merge PROVADO da cabeça a limpa; o de outro PR avisa que a cabeça marcada vai precisar de rebase. Cortesia:
+    # nunca muda o rc do merge
+    [ "${_PQ_ON:-0}" = 1 ] && { timeout 60 bash "${_PQ}" head post-merge "${PR}" 2>&1 | sed 's/^/  /' || true; }
     [ -n "${NO_CI_PROVADO}" ] && printf '  ⚠️  merge SEM CI (o repo não tem workflow): %s\n' "${NO_CI_PROVADO}"
     # ANCESTRALIDADE PEDIDA (--assert-ancestor): o merge está provado; aqui confiro o que o modo de
     # merge prometia. Falha = rc 3 (distinto do 1 de "não mergeou"), nomeando a ref e a base.

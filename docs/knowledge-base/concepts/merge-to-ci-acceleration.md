@@ -116,6 +116,24 @@ decidido pelo maestro em 30/11: **3 PRs abertos no core**.
 - **Escopo:** só o core. Num repo de adotante ou porta, a fila do core não trava nada.
 - **Limite:** quem abre PR por fora do pr-finalize não passa pelo congelamento; o pulso mostra a fila do mesmo jeito.
 
+## 🎯 A cabeça da fila (SAC-649)
+
+Em 01/12 o maestro cobrou: «três rebases é falta de método». O #1811 rebaseou três vezes porque vários PRs
+fechavam juntos e outros mergearam enquanto ele fechava. A regra: **rebase só no PR que é a cabeça da fila, logo
+antes do merge, e nada mais entra na main enquanto a cabeça fecha.** O mecanismo:
+
+- **A cabeça:** (core-only) `bash ops/pr-queue.sh head` mostra a cabeça. `head set <PR>` marca e `head clear` limpa. O estado
+  fica fora do repo, em `~/.local/state/onion/pr-queue/`. Sem marca, vale a cabeça **derivada**: o PR pronto mais
+  antigo, ou seja, aberto, fora de rascunho e com CI que não está vermelho. O PR em conflito e o de CI pendente contam,
+  porque são os que precisam do rebase. A saída diz que ela é derivada.
+- **Rebase fora da cabeça é recusado:** o `pr-finalize --rebase` sai com **rc 77** antes de commitar ou rebasear.
+  A saída nomeada é `--force-rebase "<motivo>"`, que passa e grava o motivo em `force-rebase.tsv`.
+- **Merge fora da cabeça avisa:** o `pr-merge-verified` e o `merge-serial` avisam, sem barrar, quando mergeiam um PR
+  que não é a cabeça marcada enquanto ela fecha. O auto-rebase desse PR leva o motivo ao pr-finalize.
+- **O merge da cabeça a limpa:** o merge provado da cabeça limpa a marca.
+- **Limite:** a cabeça derivada usa a data de criação, não a ordem de drenagem, porque a ordem custaria duas
+  chamadas por PR em cada consulta. Quem quer outra ordem marca a cabeça com `head set`.
+
 ## 🛡️ O que não muda
 
 - A rede continua sendo a **bancada completa no push à main**, com alarme e PR de revert.

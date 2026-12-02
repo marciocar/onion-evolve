@@ -39136,6 +39136,121 @@ sys.exit(0 if ok else 1)' "${bp}"; then
   else record_fail "pr-queue: (i) pulso" "a função _pr_queue_section ou a chamada dela na linha final do baton-pulse sumiu"; fi
 }
 _family run_pr_queue_selftests || true
+
+# ── pr_queue_head — a CABEÇA da fila (ops/pr-queue.sh head, SAC-649, 2026-12-02) ───────────────────────────────────────
+# POR QUE EXISTE: «três rebases é falta de método» (maestro, 01/12) — o #1811 rebaseou 3 vezes porque vários PRs fechavam
+# juntos. Rebase só na cabeça, logo antes do merge; o merge fora dela avisa; o merge da cabeça a limpa. SANDBOX: `gh` de
+# mentira, estado da fila num diretório próprio, um repo com o pr-queue REAL copiado; o pr-finalize é o REAL.
+# MUTANTES no resíduo docs/evolution/review/feat-pr-queue-head.md.
+run_pr_queue_head_selftests() {
+  local sut="${REPO_ROOT}/ops/pr-queue.sh" fin="${REPO_ROOT}/ops/pr-finalize.sh"
+  local pmv="${REPO_ROOT}/ops/pr-merge-verified.sh" ms="${REPO_ROOT}/ops/merge-serial.sh"
+  [ -f "${sut}" ] && [ -f "${fin}" ] || { record_skip "pr-queue-head: ops/ ausente (adotante) → pulado"; return; }
+  local d; d="$(mktemp -d)"; trap 'rm -rf "'"${d}"'"' RETURN
+  mkdir -p "${d}/bin" "${d}/st"
+  # #21 verde, 3 h (a cabeça DERIVADA: o pronto mais antigo); #22 verde, 1 h; #23 rascunho verde, 5 h; #24 vermelho, 6 h;
+# #25 sem CI, 2 h; com QH_PENDING, #26 de CI pendente, 10 h (em conflito ou recém-empurrado também é «pronto»: precisa do rebase)
+  cat > "${d}/bin/gh" <<'GH'
+#!/usr/bin/env bash
+a="$*"
+[ -n "${QH_GH_FAIL:-}" ] && { echo "gh: HTTP 502" >&2; exit 1; }
+case "$a" in
+  *"pr list"*"--head feat/b"*) echo 22; exit 0 ;;
+  *"pr list"*"--head"*) exit 0 ;;
+  *"pr list"*)
+    now="$(date -u +%s)"; t() { date -u -d "@$((now - $1 * 3600))" +%Y-%m-%dT%H:%M:%SZ; }
+    g='[{"status":"COMPLETED","conclusion":"SUCCESS"}]'; r='[{"status":"COMPLETED","conclusion":"FAILURE"}]'
+    p() { printf '{"number":%s,"title":"t","author":{"login":"dono"},"updatedAt":"%s","createdAt":"%s","headRefName":"%s","mergeStateStatus":"CLEAN","isDraft":%s,"headRefOid":"h%s","statusCheckRollup":%s}' "$1" "$(t 0)" "$(t "$2")" "$3" "$4" "$1" "$5"; }
+    x=""; [ -n "${QH_PENDING:-}" ] && x=",$(p 26 10 feat/e false '[{"status":"IN_PROGRESS","conclusion":""}]')"
+    printf '[%s,%s,%s,%s,%s%s]\n' "$(p 22 1 feat/b false "$g")" "$(p 21 3 feat/a false "$g")" "$(p 23 5 feat/c true "$g")" "$(p 24 6 feat/d false "$r")" "$(p 25 2 feat/f false '[]')" "${x}"
+    exit 0 ;;
+esac
+echo "gh-stub: chamada não esperada: $a" >&2; exit 1
+GH
+  chmod +x "${d}/bin/gh"
+  ( mkdir -p "${d}/r/ops" && cp "${sut}" "${d}/r/ops/pr-queue.sh" && cd "${d}/r" && git init -q -b main && git config user.email t@t \
+    && git config user.name t && echo a > a && git add -A && git commit -qm base && git checkout -qb feat/b ) >/dev/null 2>&1
+  local _o _rc _h0
+  _qh() { _o="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" ONION_PR_QUEUE_STATE="${d}/st" LC_ALL=C bash ops/pr-queue.sh head "$@" 2>&1)"; _rc=$?; }
+  _qf() { _o="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" ONION_PR_QUEUE_STATE="${d}/st" ONION_FINALIZE_CHECKPOINT=1 LC_ALL=C bash "${fin}" "$@" 2>&1)"; _rc=$?; }
+  _h0="$(git -C "${d}/r" rev-parse HEAD)"
+  # (a) RECUSA fora da cabeça: sem marca, a derivada é #21 (o rascunho #23 e o vermelho #24 não contam) e o --rebase de
+  #     #22 sai rc 77 sem commitar nem rebasear; marcada #21, o mesmo; marcada #22, passa a etapa da cabeça. A marca
+  #     VENCIDA (#99, fora da lista) é dita e ignorada.
+  local _a1 _a2 _a3 _a4 _oa1 _oa4
+  _qh show; local _as="${_o}"
+  _qf --rebase; _a1="${_rc}"; _oa1="${_o}"
+  _qh set 21 >/dev/null; _qf --rebase; _a2="${_rc}"
+  _qh set 22 >/dev/null; _qf --rebase; _a3="${_rc}"; local _oa3="${_o}"
+  rm -f "${d}/st/head"; local _ap; _ap="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" QH_PENDING=1 ONION_PR_QUEUE_STATE="${d}/st" LC_ALL=C bash ops/pr-queue.sh head 2>&1)"
+  printf '99\th99\t1\tfeat/z\n' > "${d}/st/head"; _qh is 22; _a4="${_rc}"; _oa4="${_o}"
+  rm -f "${d}/st/head"
+  if grep -qF 'cabeça da fila: #21 — DERIVADA' <<< "${_as}" && [ "${_a1}" -eq 77 ] && grep -qF '#22 NÃO é a cabeça da fila: a cabeça é #21' <<< "${_oa1}" \
+     && grep -qF 'RECUSADO fora da cabeça' <<< "${_oa1}" && [ "$(git -C "${d}/r" rev-parse HEAD)" = "${_h0}" ] && [ "${_a2}" -eq 77 ] \
+     && [ "${_a3}" -ne 77 ] && grep -qF '#22 é a cabeça da fila (marcada' <<< "${_oa3}" && [ "${_a4}" -eq 1 ] && grep -qF 'marca #99 está VENCIDA' <<< "${_oa4}" \
+     && grep -qF 'cabeça da fila: #26 — DERIVADA' <<< "${_ap}"; then
+    record_pass "pr-queue-head: (a) --rebase fora da cabeça (derivada ou marcada) ⇒ rc 77 sem commit nem rebase; na cabeça passa; marca vencida é dita e ignorada; CI pendente conta como pronto"
+  else record_fail "pr-queue-head: (a) recusa fora da cabeça" "show=[${_as}] sem-marca=${_a1} marcada21=${_a2} marcada22=${_a3} vencida=${_a4} pendente=[${_ap}] out=${_oa1}"; fi
+  # (b) --force-rebase "<motivo>" passa a etapa da cabeça e REGISTRA (hora⇥PR⇥branch⇥cabeça⇥motivo); o escape pelo
+  #     ambiente (o do pr-merge-verified) registra igual; motivo vazio morre (rc 1) sem registrar
+  local _b1 _b2 _b3 _ob1
+  _qf --rebase --force-rebase "hotfix do CI vermelho na main"; _b1="${_rc}"; _ob1="${_o}"
+  _o="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" ONION_PR_QUEUE_STATE="${d}/st" ONION_FINALIZE_CHECKPOINT=1 ONION_PR_FINALIZE_FORCE_REBASE="pmv: merge pedido" LC_ALL=C bash "${fin}" --rebase 2>&1)"; _b2=$?
+  _qf --rebase --force-rebase ""; _b3="${_rc}"
+  _qf --rebase --force-rebase --push; local _b4="${_rc}"
+  mkdir -p "${d}/ro" && printf 'x' > "${d}/ro/force-rebase.tsv" && chmod 444 "${d}/ro/force-rebase.tsv"
+  _o="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" ONION_PR_QUEUE_STATE="${d}/ro" ONION_FINALIZE_CHECKPOINT=1 LC_ALL=C bash "${fin}" --rebase --force-rebase "sem onde gravar" 2>&1)"; local _b6=$? _ob6="${_o}"
+  chmod 644 "${d}/ro/force-rebase.tsv"
+  local _b7; _b7="$(cd "${d}/r" && env -u HOME -u XDG_STATE_HOME -u ONION_PR_QUEUE_STATE PATH="${d}/bin:${PATH}" bash ops/pr-queue.sh head set 21 2>&1; echo "rc=$?")"
+  _o="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" ONION_PR_QUEUE_STATE="${d}/st" ONION_FINALIZE_CHECKPOINT=1 ONION_PR_FINALIZE_FORCE_REBASE="" LC_ALL=C bash "${fin}" --rebase 2>&1)"; local _b5=$?
+  if [ "${_b1}" -ne 77 ] && grep -qF 'autorizado por --force-rebase: «hotfix do CI vermelho na main»' <<< "${_ob1}" && [ "${_b2}" -ne 77 ] \
+     && [ "$(wc -l < "${d}/st/force-rebase.tsv" 2>/dev/null)" -eq 2 ] \
+     && awk -F'\t' 'NR==1 && $2==22 && $3=="feat/b" && $4==21 && $5=="hotfix do CI vermelho na main"{ok=1} END{exit !ok}' "${d}/st/force-rebase.tsv" \
+     && grep -qF 'pmv: merge pedido' "${d}/st/force-rebase.tsv" && [ "${_b3}" -eq 1 ] && [ "${_b4}" -eq 1 ] && [ "${_b5}" -eq 77 ] \
+     && [ "${_b6}" -eq 1 ] && grep -qF 'sem registro não há rebase forçado' <<< "${_ob6}" && ! grep -qF 'sigo com o rebase' <<< "${_ob6}" && grep -qF 'rc=2' <<< "${_b7}"; then
+    record_pass "pr-queue-head: (b) --force-rebase com motivo passa e registra (PR, branch, cabeça, motivo); o escape por ambiente registra igual; motivo vazio ou com cara de opção morre; força que não grava o registro morre; ambiente exportado vazio não é escape; sem HOME não grava"
+  else record_fail "pr-queue-head: (b) --force-rebase" "flag=${_b1} env=${_b2} vazio=${_b3} opção=${_b4} env-vazio=${_b5} sem-registro=${_b6} sem-home=[${_b7}] log=[$(cat "${d}/st/force-rebase.tsv" 2>/dev/null)] out=${_ob1}"; fi
+  # (c) o merge FORA da cabeça marcada AVISA sem barrar (rc 0); o da cabeça diz que é a vez; e os dois scripts de merge
+  #     chamam o pre-merge, e o verificado leva o motivo ao auto-rebase quando o head is diz rc 1
+  local _c1 _c2 _oc1 _oc2
+  _qh set 21 >/dev/null; _qh pre-merge 22; _c1="${_rc}"; _oc1="${_o}"; _qh pre-merge 21; _c2="${_rc}"; _oc2="${_o}"
+  _qh pre-merge 22 --before " 21"; local _oc3="${_o}"
+  if [ "${_c1}" -eq 0 ] && grep -qF '⚠️ #22 vai entrar na main FORA da cabeça: #21 está em fechamento' <<< "${_oc1}" \
+     && [ "${_c2}" -eq 0 ] && grep -qF '#21 é a cabeça marcada' <<< "${_oc2}" && grep -qF 'mergeia antes nesta série' <<< "${_oc3}" \
+     && python3 -I -c 'import sys
+v = open(sys.argv[1], encoding="utf-8").read(); m = open(sys.argv[2], encoding="utf-8").read()
+pre = v.find("head pre-merge \"${PR}\""); hs = v.find("HEAD_SHA=\"$(gh pr view")
+isr = v.find("head is \"${PR}\""); env = v.find("ONION_PR_FINALIZE_FORCE_REBASE=", isr); call = v.find("env \"${_rb_env[@]}\"", env)
+ok = 0 <= pre < hs and 0 <= isr < env < call and "_pq_is}\" -eq 1" in v[isr:env] and "head pre-merge \"${_p}\" --before" in m
+ok = ok and "&& _PQ_ON=1\n" in v and "[ \"$_rb_rc\" -eq 77 ] && die " in v and "PR-FINALIZE: pr-queue recusou o pedido da cabeça" in v and "&& die \"auto-rebase NÃO RODOU" in v
+sys.exit(0 if ok else 1)' "${pmv}" "${ms}"; then
+    record_pass "pr-queue-head: (c) merge fora da cabeça em fechamento ⇒ aviso, rc 0; o verificado e o merge-serial chamam o pre-merge, e o auto-rebase fora da cabeça leva o motivo"
+  else record_fail "pr-queue-head: (c) aviso no merge" "fora=${_c1} [${_oc1}] cabeça=${_c2} [${_oc2}] (ou a ligação no verificado/merge-serial sumiu)"; fi
+  # (d) o merge provado da cabeça a LIMPA; o de outro PR mantém a marca e avisa; o verificado chama o post-merge dentro
+  #     do ramo MERGED, depois do «✓ PR MERGED»
+  local _d1 _od2
+  _qh post-merge 22; _od2="${_o}"; [ -f "${d}/st/head" ]; _d1=$?
+  _qh post-merge 21
+  if [ "${_d1}" -eq 0 ] && grep -qF '#21 segue marcada' <<< "${_od2}" && [ ! -f "${d}/st/head" ] && grep -qF 'cabeça #21 mergeada — a marca foi limpa' <<< "${_o}" \
+     && python3 -I -c 'import sys
+v = open(sys.argv[1], encoding="utf-8").read()
+ok_ = v.find("printf '"'"'✓ PR #%s MERGED"); post = v.find("head post-merge \"${PR}\"")
+sys.exit(0 if 0 <= ok_ < post < v.find("_kg_guard_post\n", ok_) else 1)' "${pmv}"; then
+    record_pass "pr-queue-head: (d) merge provado da cabeça limpa a marca; merge de outro PR a mantém e avisa; o verificado limpa no ramo MERGED"
+  else record_fail "pr-queue-head: (d) limpeza depois do merge" "outro-mantém=${_d1} [${_od2}] cabeça=[${_o}]"; fi
+  # (e) forge ilegível ⇒ rc 2 «NÃO MEDI» (o pr-finalize avisa e segue); uso inválido ⇒ rc 3
+  local _e1 _e2
+  _o="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" QH_GH_FAIL=1 ONION_PR_QUEUE_STATE="${d}/st" bash ops/pr-queue.sh head is 22 2>&1)"; _e1=$?
+  _qh is abc; _e2="${_rc}"
+  _o="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" QH_GH_FAIL=1 ONION_PR_QUEUE_STATE="${d}/st" ONION_FINALIZE_CHECKPOINT=1 LC_ALL=C bash "${fin}" --rebase 2>&1)"; local _e3=$? _oe3="${_o}"
+  _qh set 21 >/dev/null; _qh is - --branch feat/b; local _e4="${_rc}"; _qh is - --branch feat/zz; local _e5="${_rc}" _oe5="${_o}"; _qh is 021; local _e6="${_rc}"
+  rm -f "${d}/st/head"
+  if [ "${_e1}" -eq 2 ] && [ "${_e2}" -eq 3 ] && [ "${_e3}" -ne 77 ] && grep -qF 'a cabeça da fila NÃO foi medida' <<< "${_oe3}" && ! grep -qF 'fora da fila' <<< "${_oe3}" \
+     && [ "${_e4}" -eq 1 ] && [ "${_e5}" -eq 0 ] && grep -qF 'não tem PR aberto (lido na lista' <<< "${_oe5}" && [ "${_e6}" -eq 0 ]; then
+    record_pass "pr-queue-head: (e) forge ilegível ⇒ rc 2 e o pr-finalize avisa e segue (nunca «fora da fila»); o PR da branch sai da lista; 021 é o #21; PR que não é número ⇒ rc 3"
+  else record_fail "pr-queue-head: (e) rc de falha" "gh=${_e1} uso=${_e2} pf-gh=${_e3} branch-com-pr=${_e4} branch-sem-pr=${_e5} zero=${_e6} out=${_oe3}"; fi
+}
+_family run_pr_queue_head_selftests || true
 _family run_marketplace_generate_selftests || true
 _family run_bootstrap_vertical_selftests || true
 _family run_scaffold_book_selftests || true
