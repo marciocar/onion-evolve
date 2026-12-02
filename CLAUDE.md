@@ -302,7 +302,7 @@ A formatação de descrições e comentários **muda conforme o provider ativo**
 ---
 
 ## ⚡ Performance e Produtividade
-- Minimize arquivos irrelevantes com `.claudeignore`
+- `deny` de `Read(...)`; o `.claudeignore` não é lido
 - Use configurações otimizadas de context window
 - Prefira chunks menores para melhor performance
 - Configure API keys apropriadas para models

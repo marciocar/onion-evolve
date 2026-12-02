@@ -13,14 +13,15 @@ axes:
     last_run: 2026-08-31
     kg: docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml
   - id: E3-claude-code-delta
-    last_run: 2026-11-25
-    cc_version: "2.1.332"   # versão do Claude Code na rodada (processo E disco) — instalada ≠ esta ⇒ SOFT "estratégia pode ter drift"
-    descartes: "juiz independente (opus não-fork, effort high, sem nome: colega de time não lança colega): 9 sustentados e 6 exagerados (deny lento sem o modo medido no label, deny da diretiva medido numa forma só, 4 hooks sem timeout, contagem de diretivas, campo agent_id do colega de time, SAC-432 não comentada), aplicados com 6 superações e 3 omissões medidas (deny que não segura em bypass sob certas formas de comando, em duas omissões, e deriva do cited-directive); Aufhebung: SUPERSEDES de três nós da r27"
-                            # rodada 28 (2.1.330->2.1.332, duas versões, 285 itens). Disco na 2.1.332, processo na 2.1.331;
-                            # medição pelo motor real das duas versões lado a lado. Bridge no SDK 0.3.323 (8 atrás; PR
-                            # onion-bridge #112 mira 0.3.330), revisor na v1.0.286 (CLI 2.1.330). Ações: SAC-551 (deny em
-                            # bypass), SAC-552 (PreSkillShellCommand), SAC-553 (imagem na VPS), SAC-432 comentada.
-    kg: docs/evolution/research/radar-E3-2026-11-25-r28/radar-E3-2026-11-25-r28.kg.yaml
+    last_run: 2026-12-02
+    cc_version: "2.1.334"   # versão do Claude Code na rodada (processo E disco) — instalada ≠ esta ⇒ SOFT "estratégia pode ter drift"
+    descartes: "juiz independente (opus não-fork, effort high): 8 sustentados e 2 exagerados (auto-compact afirmado como certo numa implantação gradual; correio do time dado como só na memória, com dois sintomas já no /meta:baton e no /meta:restart), aplicados com 2 superações e 5 omissões (deriva do cited-directive, .claudeignore não lido pelo harness e curado no PR, Grep com deny de Read, mensagem a agente de Workflow, keep_alive do SDK); Aufhebung: SUPERSEDES de três nós da r28"
+                            # rodada 29 (2.1.332->2.1.334, duas versões, 551 itens). Disco na 2.1.334, processo na 2.1.333
+                            # (sem reiniciar, decisão do maestro): a 2.1.334 foi medida pelo CHANGELOG e pelo binário, não
+                            # em sessão viva. Bridge no SDK 0.3.323 (10 atrás; PR onion-bridge #112 mira 0.3.332), revisor
+                            # na v1.0.290 (CLI 2.1.332). Ações: SAC-663 (janela do auto-compact), SAC-664 (correio do time),
+                            # SAC-432 comentada e retitulada.
+    kg: docs/evolution/research/radar-E3-2026-12-02-r29/radar-E3-2026-12-02-r29.kg.yaml
   - id: E4-capital
     last_run: 2026-08-31
     kg: docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml

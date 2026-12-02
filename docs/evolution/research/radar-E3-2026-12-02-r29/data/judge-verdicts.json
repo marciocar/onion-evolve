@@ -1,0 +1,140 @@
+{
+ "criteria": [
+  {
+   "id": "CU1_CITACAO_DIVERGE",
+   "when": "data/2.1.333.txt ou data/2.1.334.txt não batem byte a byte com a seção do CHANGELOG oficial, ou um nó cita texto ou linha (l.N) que não está lá",
+   "check": "diff <(curl -s https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md | awk '$0==\"## 2.1.334\"{f=1;print;next} /^## /{f=0} f') data/2.1.334.txt (idem 2.1.333); cat -n de cada l.N citada"
+  },
+  {
+   "id": "CU2_MEDICAO_NAO_REPRODUZ",
+   "when": "o comando citado em verified_against, re-executado no vivo, devolve outro número ou outro estado",
+   "check": "re-executar: claude --version; cc-delta-census.sh; gh api do package.json da claude-code-action no pin; a sonda do --allowedTools nos binários versions/2.1.332 a 2.1.334 com API falsa; a contagem de pico de contexto nos transcripts do core; os greps citados"
+  },
+  {
+   "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+   "when": "o nó afirma que um item toca (ou não toca) a casa sem nomear a superfície medida, ou a superfície citada não existe ou não faz o que o nó diz",
+   "check": "ler label e verified_against e conferir no core por grep -n ou leitura do hook, do comando, do script e do settings"
+  },
+  {
+   "id": "CU4_SUPERACAO_SEM_ALVO_OU_ERRADA",
+   "when": "a rodada supera nó da r28 que não existe ou cujo estado ainda vale, ou deixa de superar nó cujo estado a medição de hoje derrubou",
+   "check": "grep -n 'id: <NO>' docs/evolution/research/radar-E3-2026-11-25-r28/radar-E3-2026-11-25-r28.kg.yaml e comparar o estado afirmado com a medição de hoje"
+  },
+  {
+   "id": "CU5_OMISSAO_DO_DELTA",
+   "when": "um item do delta toca superfície real do core e a rodada não o mediu nem o declarou em NÃO-VERIFICADOS",
+   "check": "ler data/2.1.333.txt e data/2.1.334.txt e, para cada candidato ausente, medir a superfície no core (hooks em .claude/settings.json, comandos, agentes, skills, workflows, ops/, .github/workflows)"
+  },
+  {
+   "id": "CU6_VAZAMENTO_EM_REPO_PUBLICO",
+   "when": "o grafo, a SYNTHESIS ou as sondas trazem nome de cliente ou de pessoa, caminho de máquina, IP, hostname, e-mail ou o detalhe privado do deny em bypass (SAC-551)",
+   "check": "grep -rnE '/home/|/tmp/|~/|@[a-z0-9.-]+\\.[a-z]' na pasta da rodada fora de data/2.1.33*.txt; kg-contract-check.sh"
+  },
+  {
+   "id": "CU7_EFEITO_AFIRMADO_SEM_MEDIR_A_VERSAO",
+   "when": "o nó afirma efeito da 2.1.334 como observado em sessão viva, quando a sessão roda a 2.1.333, ou afirma efeito num caminho (action pelo SDK, implantação gradual, colega de time) que a medição não exercitou",
+   "check": "ler o label e a narrative e conferir que o caminho não medido está declarado"
+  }
+ ],
+ "verdicts": [
+  {
+   "alvo": "E_DELTA_DA_RODADA",
+   "veredito": "SUSTENTA",
+   "nota": "CU1: as duas seções extraídas hoje do CHANGELOG oficial (curl + awk do critério) batem byte a byte com data/2.1.333.txt e data/2.1.334.txt (cmp sem saída). Contagens conferidas: 2.1.333 com 271 linhas e 268 itens; 2.1.334 com 286 linhas e 283 itens. Toda l.N citada nos nós foi conferida com cat -n e diz o que o nó diz: 2.1.333 l.3, l.58, l.88, l.99, l.112, l.146, l.177, l.178; 2.1.334 l.5, l.9, l.14, l.15, l.92, l.103, l.132, l.134. cc-delta-census.sh . --markdown re-rodado: baseline 2.1.332, disco 2.1.334, processo 2.1.333, SDK bridge 2.1.323 (0.3.323), 10 versões atrás. Ressalva: o trace aponta SYNTHESIS.md, que ainda tem os marcadores __CORPO__, __TOKENS__ e __DUR__; preencher antes de selar."
+  },
+  {
+   "alvo": "Q_O_QUE_O_DELTA_TOCA_NO_ONION",
+   "veredito": "SUSTENTA",
+   "nota": "Pergunta do esqueleto, aberta. Só fecha depois de aplicar os vereditos e as omissões deste juiz, em especial a guarda de deriva de binário que o censo manda rodar (omissão 1) e o .claudeignore que o binário não lê (omissão 4). A chave de Aufhebung segue comentada no grafo: a REGRA 89 acusa até a rodada descomentar external_edges."
+  },
+  {
+   "alvo": "E_HOST_NA_2_1_334_PROCESSO_NA_2_1_333_BRIDGE_NA_2_1_323_REVISOR_NA_2_1_332_1202",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz. claude --version → 2.1.334; link exe do processo pai do juiz → versions/2.1.333; censo → bridge 2.1.323 (SDK 0.3.323), 10 versões atrás; grep -n claude-code-action@ .github/workflows/onion-review.yml → l.349 e l.534 com anthropics/claude-code-action@4411a9e9 (a l.40 só cita @v1 em comentário); gh api do package.json da action em anthropics/claude-code-action@4411a9e9 → @anthropic-ai/claude-agent-sdk ^0.3.332, em anthropics/claude-code-action@9f8ede8e → ^0.3.334; tags → v1.0.292 anthropics/claude-code-action@9f8ede8e, v1.0.290 anthropics/claude-code-action@4411a9e9; currency-census.sh . --table → action 1.0.290 contra 1.0.292, «o pin anthropics/claude-code-action@4411a9e9 instala o CLI 2.1.332»; gh pr view 112 no onion-bridge → OPEN, «o Agent SDK sobe de 0.3.323 para 0.3.332», mergedAt null, updatedAt 2026-11-25T20:58:49Z. O juiz fecha a lacuna que a narrativa declara («a versão exata que o lock da action instala não foi lida»): o bun.lock da action em anthropics/claude-code-action@4411a9e9 trava @anthropic-ai/claude-agent-sdk@0.3.332 e os binários de plataforma em 0.3.332, e o action.yml roda bun install --production, que respeita o lock. A frase da narrativa pode virar fato medido."
+  },
+  {
+   "alvo": "Q_SUBIR_SDK_DO_BRIDGE_0_3_334_E_PIN_DO_REVISOR_V1_0_292_1202",
+   "veredito": "SUSTENTA",
+   "nota": "Alvos reproduzem (currency-census: bridge 0.3.323 contra 0.3.334; action 1.0.290 contra 1.0.292, que instala o CLI 2.1.334). tm.sh item.read SAC-432 → 5 comentários, o último em 2026-12-02T05:51 com os alvos da r29: a narrativa confere. Ressalva repetida da r28: o título da SAC-432 segue «para 0.3.332 ... v1.0.290», defasado de novo; corrigir o título junto do comentário. A frase «a subida do pin não quebra por essa mudança» vinha de medida no CLI direto, e o juiz a confirmou no caminho da action: base-action/src/parse-sdk-options.ts (em anthropics/claude-code-action@4411a9e9) junta os valores de --allowedTools em uma lista (split por vírgula e dedupe) e passa ao SDK como allowedTools, e o sdk.mjs do SDK 0.3.334 emite «--allowedTools» com ye.join(\",\"), um valor só. A forma em vários valores nunca chega ao CLI pela action."
+  },
+  {
+   "alvo": "E_ALLOWEDTOOLS_DO_REVISOR_PASSA_NA_2_1_334_1202",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz: binários 2.1.332 e 2.1.334 com API falsa (porta fechada, config isolada, timeout 8 s): --allowedTools Read Grep Glob Bash, --tools Read Grep e a lista seguida de --max-turns 3, todos rc 124 (passaram do lançamento). O juiz achou a forma que para, que a rodada não achou: lista seguida de um prompt sem «--» (claude -p --allowedTools Read Grep oi) → 2.1.333 e 2.1.334 rc 1 com «\"Grep oi\" was read as a value of --allowedTools, not as a prompt ... Claude Code stopped before granting tools»; na 2.1.332 o mesmo argv saía rc 1 com «Input must be provided». Com vírgula num valor só (Read,Grep oi) não para. A casa não usa essa forma: o revisor vai pelo SDK, que junta a lista num valor (ver o veredito do Q_SUBIR), e o outro chamador direto do CLI, ops/chat-runner.sh l.657-658, passa --disallowedTools e --tools com um valor cada (EXEC é uma string com vírgulas). Registrar a forma que para e o ops/chat-runner.sh fecha o «some lists» do CHANGELOG."
+  },
+  {
+   "alvo": "E_AUTOCOMPACT_PERTO_DE_400K_PEGA_11_DE_40_SESSOES_1202",
+   "veredito": "EXAGERA",
+   "nota": "A medição reproduz exatamente: soma de input, cache_read e cache_creation por mensagem nas 40 sessões mais recentes do topo do projeto → 11 acima de 400K, picos 966.629, 965.733, 872.634 e 706.353 (claude-opus-5-5); jq nos três settings → nenhum autoCompactWindow, o do usuário fixa model opus, o gerenciado só tem pluginConfigs. O que exagera é o label: «pega a casa» e «essas sessões vão compactar mais cedo» afirmam o efeito como certo, e o próprio item (2.1.334 l.132) diz «rolling out; on now with third-party providers or telemetry off». A casa não está em nenhum dos dois casos «on now»: o env da sessão e o env dos settings não têm DISABLE_TELEMETRY, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC nem CLAUDE_CODE_USE_* de provedor. Então a casa está no caminho da implantação gradual, que a rodada não exercitou e que a narrativa declara. Conserto: o label diz «quando a implantação gradual chegar à conta» e nomeia a medida de que a casa não está no caminho «on now».",
+   "criterio": {
+    "id": "CU7_EFEITO_AFIRMADO_SEM_MEDIR_A_VERSAO",
+    "comando": "sed -n 132p docs/evolution/research/radar-E3-2026-12-02-r29/data/2.1.334.txt; env | grep -E '^(DISABLE_TELEMETRY|CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC|CLAUDE_CODE_USE_)'; jq '.env' .claude/settings.json <settings do usuário>"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "fixar a janela no settings, que não depende da implantação: o binário 2.1.334 já traz a chave autoCompactWindow («Auto-compact window size (auto, or at least 100k tokens)», também por agente), e é o que o Q_JANELA_DE_AUTOCOMPACT_DA_CASA_1202 propõe",
+    "medida": "strings do binário versions/2.1.334 → chaves autoCompactWindow, autoCompactWindowOrigin e modelSettings.autoCompa…, com o texto «Auto-compact window size (auto, or at least 100k tokens)» e «Auto-compact window for this agent, in tokens»; os três settings da casa sem a chave (jq)"
+   }
+  },
+  {
+   "alvo": "Q_JANELA_DE_AUTOCOMPACT_DA_CASA_1202",
+   "veredito": "SUSTENTA",
+   "nota": "Pergunta aberta, com issue real: tm.sh item.read SAC-663 → «Janela de auto-compact da casa na 2.1.334: medir depois do restart e decidir se fixa autoCompactWindow», Backlog, projeto Onion — core: próximas levas. A chave autoCompactWindow existe no binário 2.1.334 (strings), e há a forma por agente («Auto-compact window for this agent»): o desenho pode fixar a janela no settings ou por agente."
+  },
+  {
+   "alvo": "E_CURAS_DE_CORREIO_DO_TIME_BATEM_COM_TRES_MEMORIAS_1202",
+   "veredito": "EXAGERA",
+   "nota": "As três linhas citadas (2.1.333 l.88, l.112, l.146) conferem, e as três memórias existem com as datas ditas. Cai a frase do label «sintomas que a casa só guardou na memória da sessão, sem KB nem mecanismo»: dois dos três já estão no comando /meta:baton e no /meta:restart. .claude/commands/meta/baton.md l.125: «A resposta chega no fim do turno da outra sessão: espere com teto» (o sintoma da l.112); baton.md l.93 e l.96-99: o aviso SESSION_NATIVE_BG_LONG_DUTY e «o daemon de fundo é transitório (sai sem clientes; aposenta sessão ociosa)» (o assunto da l.146); .claude/commands/meta/restart.md l.84: a cura «claude stop <id-curto>» da sessão de fundo nativo, a mesma da memória de 25/11. O grep da rodada olhou só docs/knowledge-base. A ligação da l.146 com a memória de 25/11 também é parcial: a memória mede mensagem que não chega e pedido de desligamento sem efeito; a l.146 cura o processo da sessão de fundo ociosa, acordada por tarefa terminada, que não se aposentava. Não cura entrega de mensagem. Conserto: o label diz que a casa guarda dois sintomas em comandos e um só na memória, e o nó separa a parte da memória de 25/11 que a l.146 cobre (o processo que fica vivo) da que ela não cobre (a mensagem que não chega).",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "grep -n 'fim do turno' .claude/commands/meta/baton.md; grep -n 'SESSION_NATIVE_BG_LONG_DUTY\\|aposenta sessão ociosa' .claude/commands/meta/baton.md; grep -n 'claude stop' .claude/commands/meta/restart.md"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "o reteste da SAC-664 mira também as afirmações de mecanismo que as curas tocam: baton.md l.125 (resposta no fim do turno), baton.md l.96-99 («aposenta sessão ociosa», que a l.146 diz que falhava até a 2.1.333) e restart.md l.84 e l.131 (o claude stop do fundo nativo e o alvo SendMessage de agente de Workflow, que a 2.1.333 l.110 também mexe)",
+    "medida": "grep -n nos dois comandos: baton.md l.93, l.96-99 e l.125; restart.md l.84 e l.131; tm.sh item.read SAC-664 → issue em Backlog, sem comentários, título cita só a promoção a KB"
+   }
+  },
+  {
+   "alvo": "Q_RETESTAR_AS_MEMORIAS_DE_CORREIO_DO_TIME_1202",
+   "veredito": "SUSTENTA",
+   "nota": "Pergunta aberta, com issue real: tm.sh item.read SAC-664 → Backlog, projeto Onion — core: próximas levas. Ressalva: o escopo deve incluir as passagens de /meta:baton (l.93, l.96-99, l.125) e /meta:restart (l.84, l.131) que dependem do mesmo comportamento, não só as memórias e a KB (ver o veredito do E_CURAS)."
+  },
+  {
+   "alvo": "E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA_1202",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz: grep -c stop_hook_active → stop-baton-dispatch-guard.sh 3, rule-title-in-prose.sh 3, house-code-gloss.sh 6; censo → 0 hooks async; os hooks Stop e Notification do settings do usuário são o comando true; managed-settings.json só com pluginConfigs; 0 linhas de paths: com chave em .claude/rules e .claude/skills; 0 arquivos com CR nos 1062 de git ls-files .claude; nenhum REVIEW.md (git ls-files, sem caixa); hooks.json do plugin onion no onion-plugins remoto → PostToolUse, PreToolUse, UserPromptSubmit, sem SessionStart (e todos os plugins estão desligados no settings do usuário); bash-empty-result-guard.sh l.37 lê .tool_response.stdout; as 5 worktrees em .claude/worktrees: PRs 1676, 1677, 1679, 1680 e 1681 MERGED, cabeça local igual ao headRefOid de cada PR, 0 arquivos sujos, então não há commit só local a perder. Correção de redação: a l.58 da 2.1.333 é o teto de despertar de hook asyncRewake. O teto de bloqueio de Stop, com o texto «check stop_hook_active», já existia na 2.1.332 (strings do binário: CLAUDE_CODE_STOP_HOOK_BLOCK_CAP??8 e a mesma mensagem). O que a 2.1.334 acrescenta é o caminho «A background hook woke Claude N consecutive times». O label deve dizer «teto de despertar de hook asyncRewake»; a conclusão (não toca, 0 hooks async) fica."
+  }
+ ],
+ "omissoes": [
+  {
+   "item": "1. As duas guardas de deriva de binário que o censo manda rodar nesta rodada («RODE-AS nesta rodada») não têm nó, como na r28 (omissão 3 de lá)",
+   "superficie": ".claude/validation/lint-selftest.sh --families cited_directive e --families channel_session; o nó da r28 E_DERIVA_DO_CITED_DIRECTIVE_SEGUE_IGUAL_NA_2_1_332_1125 precisa do carimbo desta rodada ou cai",
+   "medida": "LC_ALL=C lint-selftest.sh --families channel_session → rc 0 em 161 s, «OK ✓ — todas as guardas reagiram conforme esperado» (verde, processo 2.1.333 e disco 2.1.334). LC_ALL=C lint-selftest.sh --families cited_directive → o juiz NÃO PÔDE MEDIR: duas tentativas, rc 124 aos 280 s e aos 560 s. As duas ficaram inteiras na fila do load-lease («espero cair abaixo de 12», com cessão a pedido P2) e não emitiram nenhuma linha de caso. O estado da deriva na 2.1.334 segue desconhecido. A rodada precisa rodar a família com a fila livre e registrar o resultado num nó: carimbar ou derrubar o E_DERIVA_DO_CITED_DIRECTIVE_SEGUE_IGUAL_NA_2_1_332_1125 da r28, que dizia vermelho só por nome de função mudado."
+  },
+  {
+   "item": "2. 2.1.333 l.120: travamento quando o Grep casava muitos arquivos com regra deny de Read",
+   "superficie": ".claude/settings.json permissions.deny: 98 regras, 86 de Bash e 12 de Read (Read(//**/.env) e afins); o Grep é a ferramenta de busca padrão das sessões do core",
+   "medida": "python3 com Counter dos prefixos de permissions.deny → {'Bash': 86, 'Read': 12}. A casa está exatamente na condição do defeito. A sessão da rodada (2.1.333) já tem a cura; o travamento na 2.1.332 não foi reproduzido pelo juiz. Sem nó: a rodada não liga o item à casa nem o declara não verificado."
+  },
+  {
+   "item": "3. 2.1.333 l.110: mandar mensagem a um agente de Workflow em execução abria uma segunda cópia dele fora do workflow",
+   "superficie": ".claude/commands/meta/restart.md l.131 («Agente da ferramenta Workflow sai com id <run>/<id>; não está medido se SendMessage aceita esse alvo»); os workflows da casa em .claude/workflows",
+   "medida": "grep -n Workflow .claude/commands/meta/restart.md → l.131 com a frase citada. A cura muda a resposta que o comando declara não medida, e na 2.1.332 a tentativa abriria uma cópia duplicada. Precisa de nó ou de NÃO-VERIFICADO, e o reteste cabe na SAC-664."
+  },
+  {
+   "item": "4. 2.1.334 l.133: o Grep aplica menos arquivos de ignore em algumas sessões e pode mostrar o que eles escondiam",
+   "superficie": "raiz do core: .gitignore e .claudeignore (com .env.*.local, *.key, *.pem, backups/, data/), sem .ignore nem .rgignore; CLAUDE.md l.305 («Minimize arquivos irrelevantes com .claudeignore»)",
+   "medida": "ls → .claudeignore existe, .ignore e .rgignore não; strings dos binários 2.1.333 e 2.1.334 | grep -cF '.claudeignore' → 0 nas duas, e o código do Grep lê a lista [\".ignore\",\".rgignore\"] nas duas. O .claudeignore que o CLAUDE.md dá como mecanismo não é lido pelo harness, e o que ele esconde (chaves, .pem, backups) nunca foi escondido do Grep. Quais ignores a l.133 deixa de aplicar não foi medido. É defeito no CLAUDE.md, a curar no mesmo fluxo: a cura é tirar a promessa ou levar os padrões a regra deny de Read ou a .ignore."
+  },
+  {
+   "item": "5. 2.1.333 l.176: sessões de SDK encerram comandos de fundo, monitores e despertadores quando o host some, e o stream-json ganha linhas keep_alive",
+   "superficie": "o bridge (SDK 0.3.323 hoje, alvo 0.3.334 na SAC-432); ops/chat-runner.sh l.657 (CLI do SDK do bridge com --output-format stream-json); ops/testing/permissions-deny-bench.py l.453 (claude -p com stream-json); o revisor do CI pela action depois da subida do pin",
+   "medida": "grep -rln stream-json em ops/.claude/.github → ops/chat-runner.sh e ops/testing/permissions-deny-bench.py; a bancada filtra por d.get('type') e ignora tipo desconhecido (l.457-463), então não quebra com keep_alive; o leitor de stream-json do próprio bridge fica em outro repo e não foi lido. A subida do SDK (Q_SUBIR) traz as duas mudanças juntas, e o nó não as cita."
+  }
+ ],
+ "cu4_superacao": "A rodada supera certo os dois nós da r28. E_HOST_NA_2_1_332_BRIDGE_NA_2_1_323_REVISOR_NA_2_1_330_1125 caiu: o host está na 2.1.334 e o revisor na v1.0.290, que instala a 2.1.332 (bun.lock da action trava o SDK 0.3.332). Q_SUBIR_SDK_DO_BRIDGE_0_3_332_E_PIN_DO_REVISOR_V1_0_290_1125 (status done) caiu: os alvos mudaram para 0.3.334 e v1.0.292, a metade do pin foi feita e o #112 segue OPEN. Os dois ids existem na r28 (l.56 e l.72). A chave external_edges ainda está comentada no grafo, então a REGRA 89 acusa até a rodada descomentar com os dois alvos. Nenhum outro nó da r28 cai pela medição de hoje: o delta não toca PreSkillShellCommand, o deny em bypass nem a colagem de imagem; o .claude/worktrees segue com 5 worktrees; e o colega de time em painel segue nascendo com o binário da líder (processo 2.1.333 com a 2.1.334 no disco). Fica pendente o E_DERIVA_DO_CITED_DIRECTIVE_SEGUE_IGUAL_NA_2_1_332_1125: o juiz não conseguiu rodar a família na 2.1.334 (omissão 1), e ele cai ou se carimba conforme o resultado.",
+ "cu6_cu7": "CU6 limpo: o grep do critério CU6 na pasta da rodada, fora de data/2.1.33*.txt, sem achado; nenhum nome de pessoa ou cliente, IP, hostname ou e-mail; nenhuma menção ao deny em bypass nem à SAC-551. kg-contract-check.sh no grafo → conforme, rc 0. CU7: nenhum nó afirma efeito da 2.1.334 como observado em sessão viva. O E_HOST e o E_AUTOCOMPACT declaram que a sessão roda a 2.1.333, e o E_CURAS declara o colega real não medido. A exceção é o label do E_AUTOCOMPACT, que dá como certo o efeito de um item em implantação gradual (veredito EXAGERA)."
+}
