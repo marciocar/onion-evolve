@@ -8,6 +8,8 @@ findings_total: 22
 findings_real: 20
 findings_blocking: 11
 findings_fixed: 16
+tokens: 214953
+duration_min: 34
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
