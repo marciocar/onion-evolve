@@ -1,0 +1,22 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000716",
+  "transcript_path": "__TRANSCRIPT__",
+  "cwd": "__CWD__",
+  "prompt_id": "00000000-0000-4000-8000-0000000007a6",
+  "permission_mode": "bypassPermissions",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Skill",
+  "tool_input": {
+    "skill": "common:prompts:output-formats",
+    "args": "SAC-708 spike do recibo"
+  },
+  "tool_response": {
+    "success": true,
+    "commandName": "common:prompts:output-formats"
+  },
+  "tool_use_id": "toolu_spike716",
+  "duration_ms": 33
+}
