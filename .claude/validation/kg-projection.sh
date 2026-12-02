@@ -216,25 +216,12 @@ path, krc, fmt, ndisk = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv
 strict, pairs_file = sys.argv[5] == "1", sys.argv[6]
 root = sys.argv[7] if len(sys.argv) > 7 else "."
 # A PÁGINA QUE SÓ O kg: DECLARA (kg-ssot 4.61, candidato 15 da v5): o produto a confere, mas o contrato dele diz
-# «ali nada reprova». Os avisos dela (SEM-CITACAO, EM-OUTRO-GRAFO, FORA-DO-REPO) saem como INFO contado, fora do rc; só a página
-# com projection_of segue reprovando. Medido em 2026-12-01: 45 páginas do diário entraram como SEM-CITACAO na 4.61.
-_kg_only_cache = {}
-import re as _re
-# a MESMA leitura do produto (kg_trace.py: FRONTMATTER + YAML), nunca grep de texto: a chave entre aspas, o espaço
-# antes dos dois-pontos e o `---` dentro de um bloco não podem rebaixar uma página com projection_of (refutador 02/12)
-_FM = _re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", _re.S)
-def kg_only(page):
-    if page not in _kg_only_cache:
-        verdict = False
-        try:
-            import yaml
-            m = _FM.match(open(f"{root}/{page}", encoding="utf-8").read())
-            meta = yaml.safe_load(m.group(1)) if m else None
-            verdict = isinstance(meta, dict) and "projection_of" not in meta and "kg" in meta
-        except Exception:
-            verdict = False  # na dúvida a página segue sendo julgada (falha fechada)
-        _kg_only_cache[page] = verdict
-    return _kg_only_cache[page]
+# «ali nada reprova». Desde a 4.62 (SAC-632) o próprio produto separa os avisos dela nos baldes kg_* do JSON, e os
+# baldes sem prefixo ficam só com as páginas do projection_of. Os kg_* saem como INFO contado, fora do rc; só a
+# página com projection_of segue reprovando. Medido em 2026-12-01: 45 páginas do diário entraram como SEM-CITACAO na
+# 4.61, que misturava as duas nos mesmos baldes (o contorno kg_only() relia o frontmatter aqui; saiu com a 4.62).
+KG_INFO = (("kg_uncited", "SEM-CITACAO"), ("kg_elsewhere", "EM-OUTRO-GRAFO"), ("kg_outside", "FORA-DO-REPO"),
+           ("kg_superseded_cited", "CITA-SUPERSEDED"))
 info = []
 kp = [ln.rstrip("\n").split("\t") for ln in open(pairs_file, encoding="utf-8")]
 branch = [r[1:3] for r in kp if r[0] == "B" and len(r) >= 3]
@@ -249,6 +236,9 @@ except (OSError, ValueError):
 if not isinstance(d, dict) or d.get("schema_version") != "kg-ssot.projection/1":
     print(f"kg-projection: schema_version inesperado ({d.get('schema_version') if isinstance(d, dict) else type(d).__name__})"
           " — não pude julgar", file=sys.stderr); sys.exit(2)
+if "kg_pages" in d and "kg_uncited" not in d:  # 4.61: a página só com kg: cai nos baldes do projection_of
+    print("kg-projection: o JSON traz kg_pages sem os baldes kg_* (kg-ssot 4.61, anterior à 4.62): a página só com kg: "
+          "se mistura à do projection_of — suba o vendor; não pude julgar", file=sys.stderr); sys.exit(2)
 if not d.get("pages"):  # VACUIDADE: o disco tem página com projection_of e o produto não leu nenhuma
     print(f"kg-projection: o disco tem {ndisk} página(s) com projection_of e o produto julgou 0 (não rastreadas?) "
           "— não pude julgar", file=sys.stderr); sys.exit(2)
@@ -271,20 +261,17 @@ for g in d.get("graph_errors") or []:
     rows.append(("HARD", "GRAFO-NAO-LIDO", g["page"], f"o grafo {g['graph']} do projection_of não foi lido: sem leitura "
                  "não há veredito sobre os ids desta página"))
 for p in d.get("uncited") or []:
-    if kg_only(p):
-        info.append(("SEM-CITACAO", p)); continue
     rows.append(("SOFT", "SEM-CITACAO", p, "declara projection_of e não cita nenhum id entre crases: nada foi conferido "
                  "(o id em texto corrido não é lido)"))
 for e in d.get("elsewhere") or []:
-    if kg_only(e["page"]):
-        info.append(("EM-OUTRO-GRAFO", e["page"])); continue
     rows.append(("SOFT", "EM-OUTRO-GRAFO", e["page"], f"`{e['id']}` está em {', '.join(e.get('graphs') or [])}, que o "
                  "projection_of não lista: liste o grafo ou cite o id do grafo certo"))
 for o in d.get("outside") or []:
-    if kg_only(o["page"]):
-        info.append(("FORA-DO-REPO", o["page"])); continue
     rows.append(("SOFT", "FORA-DO-REPO", o["page"], f"`{o['id']}`: o projection_of nomeia por URL um grafo de outro "
                  f"repositório ({', '.join(o.get('declared') or [])}) que não foi lido (--with): contado, não julgado"))
+for key, code in KG_INFO:  # INFO: a página só com kg: (fora do rc)
+    for e in d.get(key) or []:
+        info.append((code, e if isinstance(e, str) else e.get("page", "-")))
 # o rc 1 do produto se confere contra os achados DELE, antes do NAO-FIXADO que o --strict eleva aqui
 judged_hard = bool(d.get("missing") or d.get("graph_errors"))
 pin_sev = "HARD" if strict else "SOFT"
@@ -305,7 +292,7 @@ for sev, code, pg, msg in rows:
     else:
         print(f"  ✗ {sev} [{code}] {pg}: {msg}")
 if fmt == "human" and info:
-    print(f"kg-projection: INFO {len(info)} aviso(s) em página(s) que só o kg: declara (fora do rc; o contrato da 4.61 não as reprova)")
+    print(f"kg-projection: INFO {len(info)} aviso(s) em página(s) que só o kg: declara (fora do rc; o contrato do produto não as reprova)")
 if fmt == "human":
     print(f"kg-projection: {d.get('pages', 0)} página(s), {d.get('cited', 0)} id(s) citado(s), "
           f"{d.get('resolved', 0)} resolvem; {len(rows)} achado(s)")

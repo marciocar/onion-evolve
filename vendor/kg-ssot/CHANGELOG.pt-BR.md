@@ -10,6 +10,22 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.62.0] - 2026-12-02
+
+Sem mudança de contrato (segue v4.30) e sem mudança de veredito: uma correção na saída do `kg_trace.py projection` da
+4.60.0, relatada pelo primeiro adotante ao subir o seu pin para a 4.61.0. O contrato do `.kg.yaml` não muda, a suíte
+de conformidade não muda (881 casos), e o rc da projeção não muda.
+
+- **`kg_trace projection`: as páginas do `kg:` ganham baldes de aviso próprios.** Desde a 4.60.0, a página que declara
+  a projeção só pelo `kg:` também alimentava `uncited`, `elsewhere`, `outside` e `superseded_cited`, sem nada que a
+  separasse de uma página do `projection_of`. Essas entradas agora vão a `kg_uncited`, `kg_elsewhere`, `kg_outside` e
+  `kg_superseded_cited` (mesma forma, aditivas na `kg-ssot.projection/1`, fora do `required`), e as quatro chaves
+  antigas voltam a ter só páginas do `projection_of`, como antes da 4.60.0. Só avisos: o rc não muda. A saída em texto
+  dá a `kg_uncited`, `kg_elsewhere` e `kg_superseded_cited` uma linha por item, rotulada como aviso do `kg:`, e conta
+  os quatro na linha de resumo do `kg:`; o `kg_outside`, como o `outside`, só aparece nessa contagem. Os itens do
+  `kg:` mudaram de chave desde a 4.60.0: quem os lia nas chaves antigas passa a ler as novas, e quem valida a saída
+  contra a própria cópia do `spec/projection.schema.json`, que tem `additionalProperties: false`, tem de atualizá-la.
+
 ## [4.61.0] - 2026-11-30
 
 Sem mudança de contrato (segue v4.30) e sem mudança de veredito: o candidato 4 da decisão da v5, o último do lote

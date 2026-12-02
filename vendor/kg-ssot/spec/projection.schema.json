@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://kg-ssot.dev/spec/projection.schema.json",
   "title": "kg-ssot.projection/1",
-  "description": "Desde a 4.35.0. A saída de kg_trace.py projection --format json: cada página .md com projection_of no frontmatter, e cada id que ela cita entre crases, contra os grafos que ela declara. resolved conta os ids achados num grafo do projection_of; elsewhere lista os achados só em outro grafo do corpus (aviso, não reprova); outside, os não achados quando o projection_of declara uma URL de outro repositório que o --with não carregou (não julgado); missing, os que reprovam (integrity.projection-id-missing). graph_errors lista o grafo do projection_of que não existe ou não se lê. skipped conta o vocabulário do contrato, o projection_ignore da página e, nas páginas dadas pelo nome, a que não tem projection_of nem kg:. Desde o candidato 15 da decisão da v5, o kg: do frontmatter também declara a projeção (kg_pages, kg_missing, kg_unresolved, kg_mismatch e kg_broken, aditivos e fora do required), e ali nada reprova. rc: 0 sem missing nem graph_errors; 1 com algum; 2 entrada quebrada.",
+  "description": "Desde a 4.35.0. A saída de kg_trace.py projection --format json: cada página .md com projection_of no frontmatter, e cada id que ela cita entre crases, contra os grafos que ela declara. resolved conta os ids achados num grafo do projection_of; elsewhere lista os achados só em outro grafo do corpus (aviso, não reprova); outside, os não achados quando o projection_of declara uma URL de outro repositório que o --with não carregou (não julgado); missing, os que reprovam (integrity.projection-id-missing). graph_errors lista o grafo do projection_of que não existe ou não se lê. skipped conta o vocabulário do contrato, o projection_ignore da página e, nas páginas dadas pelo nome, a que não tem projection_of nem kg:. Desde o candidato 15 da decisão da v5, o kg: do frontmatter também declara a projeção (kg_pages, kg_missing, kg_unresolved, kg_mismatch, kg_broken, kg_uncited, kg_elsewhere, kg_outside e kg_superseded_cited, aditivos e fora do required; os quatro últimos tiram dessas páginas o uncited, o elsewhere, o outside e o superseded_cited), e ali nada reprova. rc: 0 sem missing nem graph_errors; 1 com algum; 2 entrada quebrada.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -58,7 +58,8 @@
           }
         },
         "additionalProperties": false
-      }
+      },
+      "description": "O id achado só em outro grafo do corpus, não declarado no projection_of (aviso, não reprova). Na página que só o kg: declara, vai a kg_elsewhere."
     },
     "outside": {
       "type": "array",
@@ -84,7 +85,8 @@
           }
         },
         "additionalProperties": false
-      }
+      },
+      "description": "O id não achado quando o projection_of declara um grafo que não foi lido (a URL de outro repositório que o --with não carregou): não julgado. Na página que só o kg: declara, vai a kg_outside."
     },
     "missing": {
       "type": "array",
@@ -163,10 +165,10 @@
       "items": {
         "type": "string"
       },
-      "description": "As páginas que declaram projection_of (ou só kg:) e não citam nenhum id entre crases: nada foi conferido nelas (aviso, não reprova). O id em texto corrido, fora de crases, não é lido."
+      "description": "As páginas que declaram projection_of e não citam nenhum id entre crases: nada foi conferido nelas (aviso, não reprova). O id em texto corrido, fora de crases, não é lido. Do candidato 15 da decisão da v5 até a correção dos baldes do kg:, também a página que só o kg: declara; hoje ela vai a kg_uncited."
     },
     "superseded_cited": {
-      "description": "Desde a 4.46.0, aditivo e fora do required: o id citado que resolve só em nós superseded ou refuted dos grafos do projection_of (se algum o tem vivo, não entra). Aviso: o rc não muda.",
+      "description": "Desde a 4.46.0, aditivo e fora do required: o id citado que resolve só em nós superseded ou refuted dos grafos do projection_of (se algum o tem vivo, não entra). Aviso: o rc não muda. Na página que só o kg: declara, vai a kg_superseded_cited.",
       "type": "array",
       "items": {
         "type": "object",
@@ -311,6 +313,94 @@
           },
           "reason": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "kg_uncited": {
+      "description": "Aditivo e fora do required: a página que só o kg: declara e não cita nenhum id entre crases (a forma de uncited). Aviso: o rc não muda.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "kg_elsewhere": {
+      "description": "Aditivo e fora do required: na página que só o kg: declara, o id achado só em outro grafo do corpus, que o kg: não nomeia (a forma de elsewhere). Aviso: o rc não muda.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "page",
+          "id",
+          "graphs"
+        ],
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "graphs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "kg_outside": {
+      "description": "Aditivo e fora do required: na página que só o kg: declara, o id sem veredito porque um grafo do kg: não foi lido (a forma de outside). Aviso: o rc não muda.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "page",
+          "id",
+          "declared"
+        ],
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "declared": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "kg_superseded_cited": {
+      "description": "Aditivo e fora do required: na página que só o kg: declara, o id citado que resolve só em nós superseded ou refuted dos grafos do kg: (a forma de superseded_cited). Aviso: o rc não muda.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "page",
+          "id",
+          "status"
+        ],
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "superseded",
+              "refuted"
+            ]
           }
         },
         "additionalProperties": false

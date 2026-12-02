@@ -907,7 +907,11 @@ def projection(root, pages, withs=(), exclude=(), defaults=True):
     citação, não prova de que a frase se apoia no nó: isso é leitura humana. Desde o candidato 15 da v5 (aditivo na
     projection/1), o kg: do frontmatter também declara a projeção: a página sem projection_of e com kg: é conferida
     contra os grafos do kg: (kg_targets), e conta em kg_pages. Ali nada reprova, para o que passava seguir passando: o
-    id que não resolve vai a kg_missing, e o kg: que não dá um grafo que se lê vai a kg_unresolved, os dois avisos; o
+    id que não resolve vai a kg_missing, e o kg: que não dá um grafo que se lê vai a kg_unresolved, os dois avisos; a
+    página do kg: que não cita id vai a kg_uncited, e o id dela que mora em outro grafo, ou fica sem veredito porque o
+    grafo não foi lido, vai a kg_elsewhere e kg_outside, e o id dela que resolve só em nó superseded ou refuted vai a
+    kg_superseded_cited (avisos, com a forma de uncited, elsewhere, outside e superseded_cited, que ficam só com as
+    páginas do projection_of, como antes do candidato 15); o
     frontmatter que não se lê, o corpo fora de UTF-8 e a marca malformada (projection_ignore, projection_faithful) da
     página que só o kg: trouxe vão a kg_broken, também aviso, e a página não é conferida. Com
     os dois campos, vale o projection_of, e o grafo do kg: que ele não lista vai a kg_mismatch (aviso). O
@@ -931,6 +935,7 @@ def projection(root, pages, withs=(), exclude=(), defaults=True):
     res = {"pages": 0, "cited": 0, "resolved": 0, "elsewhere": [], "outside": [], "missing": [], "graph_errors": [],
            "unpinned": [], "uncited": [], "superseded_cited": [], "unanchored": [],
            "kg_pages": 0, "kg_missing": [], "kg_unresolved": [], "kg_mismatch": [], "kg_broken": [],
+           "kg_uncited": [], "kg_elsewhere": [], "kg_outside": [], "kg_superseded_cited": [],
            "skipped": {"contract": 0, "ignored": 0, "no_projection": 0}}
     for page in pages:
         try:
@@ -1026,7 +1031,7 @@ def projection(root, pages, withs=(), exclude=(), defaults=True):
                                               "text": block[:120]})
         found = list(dict.fromkeys(CITED_ID.findall(body)))
         if not found:  # declara projeção e não cita id entre crases: nada foi conferido, e isso não passa calado
-            res["uncited"].append(page)
+            res["kg_uncited" if via_kg else "uncited"].append(page)
         for cited in found:
             if cited in words:
                 res["skipped"]["contract"] += 1
@@ -1041,11 +1046,12 @@ def projection(root, pages, withs=(), exclude=(), defaults=True):
                 states = [corpus.nodes[(f, i)].get("status") for f, i in corpus.order
                           if i == cited and f in files and isinstance(corpus.nodes.get((f, i)), dict)]
                 if states and all(s in ("superseded", "refuted") for s in states):
-                    res["superseded_cited"].append({**entry, "status": sorted(states)[-1]})
+                    res["kg_superseded_cited" if via_kg else "superseded_cited"].append(
+                        {**entry, "status": sorted(states)[-1]})
             elif cited in every:
-                res["elsewhere"].append({**entry, "graphs": sorted(set(every[cited]))[:5]})
+                res["kg_elsewhere" if via_kg else "elsewhere"].append({**entry, "graphs": sorted(set(every[cited]))[:5]})
             elif unloaded:
-                res["outside"].append({**entry, "declared": unloaded})
+                res["kg_outside" if via_kg else "outside"].append({**entry, "declared": unloaded})
             elif via_kg:
                 res["kg_missing"].append(entry)
             else:
@@ -1306,8 +1312,10 @@ def main_projection(args):
         for g in res["graph_errors"]:
             print(_("GRAPH NOT READ  {page}  projection_of: {graph}").format(page=g["page"], graph=g["graph"]))
         for page in res["uncited"]:
-            print(_("· {page} declares projection_of or kg: but cites no id between backticks: nothing was checked").format(
+            print(_("· {page} declares projection_of but cites no id between backticks: nothing was checked").format(
                 page=page))
+        for page in res["kg_uncited"]:
+            print(_("· {page}  kg: cites no id between backticks: nothing was checked (a warning)").format(page=page))
         for e in res["kg_unresolved"]:
             print(_("· {page}  kg: {kg} names no graph that reads: the page is not checked against it").format(
                 page=e["page"], kg=e["kg"]))
@@ -1324,12 +1332,18 @@ def main_projection(args):
         for e in res["elsewhere"]:
             print(_("· {page}  `{id}` is in a graph that projection_of does not list: {graphs}").format(
                 page=e["page"], id=e["id"], graphs=", ".join(e["graphs"])))
+        for e in res["kg_elsewhere"]:
+            print(_("· {page}  `{id}` is in a graph that its kg: does not list: {graphs} (a warning)").format(
+                page=e["page"], id=e["id"], graphs=", ".join(e["graphs"])))
         for u in res["unanchored"]:
             print(f"{PROJECTION_UNANCHORED}  {u['page']}:{u['line']}  {kg_validate.message_of(PROJECTION_UNANCHORED)}  "
                   f"«{u['text']}»")
         for e in res["superseded_cited"]:
             print(_("· {page}  `{id}` is {status} in the graph: the page rests on what the graph replaced or "
                     "overturned").format(page=e["page"], id=e["id"], status=e["status"]))
+        for e in res["kg_superseded_cited"]:
+            print(_("· {page}  `{id}` is {status} in a graph of its kg: the page rests on what the graph replaced or "
+                    "overturned (a warning)").format(page=e["page"], id=e["id"], status=e["status"]))
         s = res["skipped"]
         print(_("· {pages} page(s), {cited} id(s) cited: {resolved} resolve, {elsewhere} elsewhere, {outside} in "
                 "another repository not read (--with), {missing} missing; not judged (counted): {contract} contract "
@@ -1340,6 +1354,11 @@ def main_projection(args):
         if res["kg_pages"]:
             print(_("· {count} of those page(s) declare the projection by kg: only: there, nothing fails").format(
                 count=res["kg_pages"]))
+            print(_("· on the kg: page(s), warnings only: {uncited} cite no id, {elsewhere} id(s) elsewhere, {outside} in "
+                    "another repository not read (--with), {missing} missing, {superseded} superseded or refuted").format(
+                        uncited=len(res["kg_uncited"]), elsewhere=len(res["kg_elsewhere"]),
+                        outside=len(res["kg_outside"]), missing=len(res["kg_missing"]),
+                        superseded=len(res["kg_superseded_cited"])))
     return 1 if res["missing"] or res["graph_errors"] or res["unanchored"] else 0
 
 

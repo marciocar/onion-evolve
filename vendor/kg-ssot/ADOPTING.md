@@ -461,6 +461,23 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.61.0` to `kg-ssot-v4.62.0`, nothing is required for the gate: the contract (v4.30), its identity and
+the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. It is a fix to the
+`kg_trace projection` output of 4.60.0 (manual, chapter 5), reported by the first adopter when it moved its pin to
+4.61.0. The vendor brings no new file. In the `gate` profile, `tools/kg_trace.py` changes, and so do its Brazilian
+Portuguese messages in `locale/` and the table `spec/kg-contract-identities.json`, which gains the tag 4.61.0 (the
+4.30 identity does not change); the full release also gets the new `spec/projection.schema.json`. Since 4.60.0, a page that declares the projection by `kg:` only also
+fed `uncited`, `elsewhere`, `outside` and `superseded_cited`, mixed with the `projection_of` pages. Those entries now go
+to `kg_uncited`, `kg_elsewhere`, `kg_outside` and `kg_superseded_cited`, with the same shape, and the four old keys hold
+only `projection_of` pages again, as before 4.60.0. They are all warnings, so the rc does not change. If you read
+`uncited`, `elsewhere`, `outside` or `superseded_cited` from the JSON of the projection to see `kg:` pages, read the
+`kg_*` keys now. The four keys are additive in `kg-ssot.projection/1`, outside `required`; if you validate the output
+against your own copy of `spec/projection.schema.json`, which has `additionalProperties: false`, update the copy, as in
+4.60.0. Measured on 2026-12-02, rc 0 before and after, with the same pages: on the first adopter, at its commit of that
+day and without `--with`, every entry of the four old keys came from `kg:` pages and moves (46 pages that cite no id, 123 ids elsewhere, 31
+in another repository not read and 36 superseded or refuted); in this repository, 3, 62, 6 and 14 move, and 1, 8 and
+14 `projection_of` entries stay in `elsewhere`, `outside` and `superseded_cited`.
+
 From `kg-ssot-v4.60.0` to `kg-ssot-v4.61.0`, nothing is required: the contract (v4.30), its identity and the verdicts
 are the same, the gate prints no new notice, and there is no ratchet debt to accept. The `gate` profile brings no new
 file and keeps its 21 files. It closes the final lot of the v5 decision with candidates 4 and 11. Candidate 4, the short

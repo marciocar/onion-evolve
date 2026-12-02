@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:64c177b5dfeab846 -->
+<!-- translation-of: docs/manual/05-tools.md sha256:2168eccfc3a1c629 -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -2149,7 +2149,10 @@ projection_ignore:   # nomes entre crases que não são id de nó
   `.kg.yaml` ou `.kg.json`, caminho ou URL, são os grafos; o resto é comentário, inclusive outra URL. Um comentário com
   `: ` quebra o YAML: ponha o valor entre aspas. Ali nada reprova, para o que passava seguir passando: o id que não
   resolve em nenhum grafo do `kg:` vai a `kg_missing`, e o `kg:` que não nomeia grafo, ou nomeia um que não se lê, vai a
-  `kg_unresolved`, os dois avisos. Na varredura, a página que só o `kg:` traz, com frontmatter que não se lê, corpo fora
+  `kg_unresolved`, os dois avisos. Desde a 4.62.0, a página do `kg:` que não cita id vai a `kg_uncited`, e o id dela que mora em outro
+  grafo, ou fica sem veredito porque um grafo do `kg:` não foi lido, vai a `kg_elsewhere` e `kg_outside`, e o id dela
+  que resolve só em nós `superseded` ou `refuted` vai a `kg_superseded_cited`, também avisos: `uncited`, `elsewhere`,
+  `outside` e `superseded_cited` ficam só com as páginas do `projection_of`. Na varredura, a página que só o `kg:` traz, com frontmatter que não se lê, corpo fora
   de UTF-8, ou `projection_ignore` que não é lista ou `projection_faithful` que não é booleano, vai a `kg_broken`, aviso,
   e não é conferida: antes, a varredura a pulava com rc 0. Com as duas chaves,
   vale o `projection_of`, e o grafo do `kg:` que ele não lista vai a `kg_mismatch` (aviso; o `kg:` contido no

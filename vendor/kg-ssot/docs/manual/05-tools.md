@@ -2186,7 +2186,10 @@ projection_ignore:   # names between backticks that are not node ids
   a path or a URL, are the graphs; the rest is a comment, another URL included. A comment with `: ` in it breaks the
   YAML: quote the value. There, nothing fails, so that what passed keeps passing: an id that resolves in no graph of the
   `kg:` goes to `kg_missing`, and a `kg:` that names no graph, or names one that does not read, goes to `kg_unresolved`,
-  both warnings. In the scan, a page that only `kg:` brings in, with a front matter that does not read, a body that is
+  both warnings. Since 4.62.0, a `kg:` page that cites no id goes to `kg_uncited`, and an id of it that lives in another graph, or
+  gets no verdict because a graph of the `kg:` was not read, goes to `kg_elsewhere` and `kg_outside`, and an id of it
+  that resolves only to `superseded` or `refuted` nodes goes to `kg_superseded_cited`, also warnings: `uncited`,
+  `elsewhere`, `outside` and `superseded_cited` keep only the `projection_of` pages. In the scan, a page that only `kg:` brings in, with a front matter that does not read, a body that is
   not UTF-8, or a `projection_ignore` that is not a list or a `projection_faithful` that is not a boolean, goes to
   `kg_broken`, a warning, and is not checked: before, the scan skipped it with rc 0. With both keys,
   `projection_of` rules, and a graph of the `kg:` that it does not list goes to `kg_mismatch` (a warning; a `kg:` that is

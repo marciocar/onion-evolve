@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/04-contract.md sha256:fd33f5d0945a39de -->
+<!-- translation-of: docs/manual/04-contract.md sha256:b79d469473d646f2 -->
 # 4. O contrato
 
 [English](../04-contract.md) | **Português (Brasil)**
@@ -185,6 +185,7 @@ rótulo de versão próprio (v4.4 na 4.11.0, v4.5 na 4.12.0, v4.6 na 4.13.0, v4.
 | 4.29 | Contrato v4.15, sem mudança. O extra `rdf` lê a exportação PROV, e o `kg_prov_export.py --full` exporta o documento inteiro; na 4.29.1, a ponta de aresta malformada vai como literal |
 | 4.30 | Contrato v4.15, sem mudança. A skill de agente (`skills/kg-ssot/`, formato Agent Skills) e o marketplace de plugin do Claude Code |
 | 4.31 | Contrato v4.15, sem mudança. O site de documentação e a demo, publicados só no repositório público (`mirror_only`); na 4.31.1, o site renderiza os blocos de código |
+| 4.62 | Contrato v4.30, sem mudança. O `kg_trace projection` dá às páginas do `kg:` baldes de aviso próprios: o que a página que declara a projeção só pelo `kg:` mandava a `uncited`, `elsewhere`, `outside` e `superseded_cited` desde a 4.60 passa a ir a `kg_uncited`, `kg_elsewhere`, `kg_outside` e `kg_superseded_cited` (aditivas na `kg-ssot.projection/1`; só avisos, o rc não muda) |
 | 4.61 | Contrato v4.30, sem mudança. Fecha o lote final da decisão da v5: o rótulo factual curto (o candidato 4) é o aviso que já existe, `form.range.node.label`, com 2 casos de suíte de acento combinante na forma decomposta (881 casos), e a direção da escala do `source_tier` fica escrita no capítulo 3 (o candidato 11, só documentação: 10 é a fonte mais forte) |
 | 4.60 | Contrato v4.30, sem mudança. O `kg_trace projection` lê a chave `kg:` de uma migalha ou de um resumo como a declaração da sua projeção, da decisão da v5 (o candidato 15): a página é conferida e conta em `kg_pages`, e nada nela reprova (`kg_missing`, `kg_unresolved`, `kg_mismatch` e `kg_broken` são avisos) |
 | 4.59 | Contrato v4.30, só SHOULD: `integrity.inverted-supports` (uma aresta `SUPPORTS` de uma `claim`, `decision`, `rule` ou `policy` para uma `evidence` do mesmo grafo), da decisão da v5; a aresta entre grafos não é julgada, e não é dívida trazida pelo contrato no gate do adotante |
