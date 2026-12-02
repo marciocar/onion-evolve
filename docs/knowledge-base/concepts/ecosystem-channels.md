@@ -4,7 +4,7 @@ date: 2026-12-02
 type: concept
 status: active
 verified_at: 2026-12-02
-source: "o repo da operação da VPS em 92e9d31 (tools/acts/dev-brain-channel.sh, tools/acts/dev-brain-relay.sh, tools/acts/dev-brain-relay/relay.sh, docs/runbooks/dev-brain-channel.md); onion-bridge em origin/main (src/a2a-member-inbox.ts, src/a2a-routes.ts, src/slack-persona/, deploy/slack-persona/README.md); o repo da mensageria em origin/main (README.md, watcher/README.md); no core: ops/bridge-a2a-inbox.sh, .claude/utils/federation-transport/, .claude/utils/chat/README.md, docs/evolution/federation/a2a-revocation-list.md e o grafo a2a-backbone-product-2026-11"
+source: "o repo da operação da VPS em 92e9d31 (tools/acts/dev-brain-channel.sh, tools/acts/dev-brain-relay.sh, tools/acts/dev-brain-relay/relay.sh, docs/runbooks/dev-brain-channel.md); onion-bridge em origin/main (src/a2a-member-inbox.ts, src/a2a-routes.ts, src/slack-persona/, deploy/slack-persona/README.md); o repo da mensageria em origin/main (README.md, watcher/README.md); no core: ops/bridge-a2a-inbox.sh (core-only), .claude/utils/federation-transport/, .claude/utils/chat/README.md, docs/evolution/federation/a2a-revocation-list.md e o grafo a2a-backbone-product-2026-11"
 related:
   - inter-session-channels-a2a.md
   - federation-usage-modes.md
@@ -155,7 +155,7 @@ dev (Claude Code)                 ponte (core)                    pasta de troca
 | Renovação diária da lista | timer de usuário `onion-revocations-refresh.timer` | operação da VPS |
 | Repassador e pasta de troca | `onion-dev-brain-relay.timer`, `/srv/onion-dev-brain` | operação da VPS (`dev-brain-relay.sh`) |
 | Allowlist dos devs | `/etc/onion-dev-brain/members`, um id por linha | operação da VPS |
-| Drop-in da ponte | `50-a2a-member-inbox.conf` | core (`ops/bridge-a2a-inbox.sh`) (core-only) |
+| Drop-in da ponte | `50-a2a-member-inbox.conf` | core, pelo `ops/bridge-a2a-inbox.sh` (core-only) |
 | Ciclo da ponte | `ops/update-bridge.sh --restart` (core-only) | core |
 | Fila do brain | o daemon `onion-queue-<brain>` | mensageria |
 
