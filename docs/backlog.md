@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1337 itens abertos** em 190 grafo(s) com aberto (de 252 no escopo) · 179 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1340 itens abertos** em 192 grafo(s) com aberto (de 253 no escopo) · 181 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1887,6 +1887,12 @@
 | 6.8 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_330_E_PIN_DO_REVISOR_V1_0_286_1121` | radar-E3-2026-11-21-r27 | o SDK do bridge sobe para 0.3.330 pelo PR onion-bridge #112 (merge e deploy do maestro) e o pin do revisor do CI sobe para a actio |
 | 3.2 | `Q_CENSO_EXCLUI_README_DA_CONTAGEM_DE_AGENTES_1121` | radar-E3-2026-11-21-r27 | a contagem de agentes por model do cc-delta-census.sh exclui os README.md (mesma convenção do inventário: 51 agentes), com um c |
 
+## coordenacao-selos-arquivo-2026-11 — 1 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 6.4 | `C_BATON_GRANT_TYPED_MVP_1202` | coordenacao-selos-arquivo-2026-11 | Batuta digitada pelo maestro (MVP do SAC-630): no prazo e no escopo, a sessão faz sozinha o merge de guarda do core; camada de co |
+
 ## radar-E3-2026-11-18-r25 — 4 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -2072,6 +2078,13 @@
 | 4.2 | `C_TETO_GREP_RECURSIVO_SEM_INCLUDE` | env-falso-positivo-2026-10 | teto: grep -r ou rg sobre uma pasta lê o .env que estiver dentro dela, e o veto julga o argumento (a pasta), não o que a recurs |
 | 2.8 | `C_TETO_DISCO_NO_MOMENTO_DO_VETO` | env-falso-positivo-2026-10 | teto: o glob conferido no disco vê a pasta no momento do veto; um x.env criado na mesma linha por nome montado em runtime, sem ci |
 | 2.8 | `C_TETO_U4_RESIDUAL` | env-falso-positivo-2026-10 | teto do U4: `grep -l` sobre `.env*`, heredoc dentro de `{ … } > arquivo` e `for` sobre glob com pasta desconhecida seguem barrad |
+
+## merge-command-precheck-2026-12 — 2 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 4.2 | `C_TETO_FORMAS_NAO_VISTAS` | merge-command-precheck-2026-12 | TETO: a guarda não vê «pode rodar N» sem o comando, o --one-touch-request, nem o comando quebrado em duas linhas |
+| 2.8 | `C_TETO_GH_FALHO_E_REPO_ALHEIO` | merge-command-precheck-2026-12 | TETO: com gh ausente ou falho o head e o estado atuais não são conferidos (o PRONTO do turno basta, e o relato de PR já mergead |
 
 ## radar-E3-2026-10-05-r7 — 1 item(ns)
 
