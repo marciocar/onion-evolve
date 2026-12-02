@@ -132,7 +132,7 @@ if [ -n "${_wt}" ] && [ -r "${_wt}/.claude/validation/onion-regen-lib.sh" ]; the
   if [ -z "${_rc}" ]; then ok "resíduo sem reviewed_code_sha256 (o pr-finalize carimba na próxima rodada)"
   elif [ -z "${_now}" ]; then ok "hash de código da worktree não medido (a lib não carregou ali)"
   elif [ "${_rc}" = "${_now}" ]; then ok "o código da worktree é o revisado (hash ${_now:0:12})"
-  else missing "o código mudou depois da revisão (${_rc:0:12} → ${_now:0:12})" "re-revise, ponha reviewed_diff_sha256: pendente e rode o pr-finalize"; fi
+  else missing "o código mudou depois da revisão (${_rc:0:12} → ${_now:0:12})" "re-revise, ponha reviewed_diff_sha256: pendente com reviewed_head: <o commit que o refutador leu> e rode o pr-finalize (selo da fórmula antiga: bash ops/residue-reseal.sh antes do rebase)"; fi
   # 8. bancada ou merge vivo na MESMA worktree (uma rodada pisaria na outra)
   _busy=""
   # os ANCESTRAIS deste processo não contam (achado da passada adversarial): o verificado que chama este raio-x de

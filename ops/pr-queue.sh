@@ -33,16 +33,40 @@
 # card ou ilegível = 5) e depois o mais ocioso. mergeStateStatus UNKNOWN (o forge ainda calculando) não é conflito.
 # LIMITE DECLARADO: o congelamento vale para quem abre PR pelo pr-finalize; `gh pr create` direto não passa por aqui
 # (o pulso da batuta mostra a fila acima do teto do mesmo jeito).
+#
+# ── A CABEÇA DA FILA (SAC-649, 2026-12-02) ─────────────────────────────────────────────────────────────────────────────
+# POR QUE: «três rebases é falta de método» (maestro, 01/12). O #1811 pagou 3 rebases porque vários PRs fechavam em
+# paralelo e outros mergearam enquanto ele fechava. A regra (rebase SÓ na cabeça da fila, logo antes do merge, e nada
+# mais entra na main enquanto a cabeça fecha) era disciplina; aqui vira estado medido, que os três scripts leem:
+#   bash ops/pr-queue.sh head                 mostra a cabeça: a MARCADA (PR, head sha, desde quando) ou, sem marca, a
+#                                             DERIVADA — o PR pronto mais antigo (aberto, fora de rascunho, CI não vermelho,
+#                                             pelo createdAt), e isso é DECLARADO na saída
+#   bash ops/pr-queue.sh head set <PR>        marca a cabeça (o PR tem de estar aberto; grava o head sha e a hora)
+#   bash ops/pr-queue.sh head clear           limpa a marca
+#   bash ops/pr-queue.sh head is <PR|-> [--branch B] [--force "<motivo>"]
+#       (o pr-finalize --rebase) rc 0 = é a cabeça, ou não há cabeça, ou a branch não tem PR («-»), ou --force com
+#       motivo (registrado em force-rebase.tsv); rc 1 = NÃO é a cabeça (diz qual é e as duas saídas); rc 2 = não
+#       medi (gh) — quem chama avisa e segue; rc 3 = uso inválido (--force sem motivo, PR que não é número); rc 4 = o
+#       --force não pôde ser REGISTRADO — quem chama morre (sem registro não há rebase forçado)
+#   bash ops/pr-queue.sh head pre-merge <PR> [--before "<PRs>"]  (os scripts de merge) AVISA, sem barrar, o merge fora da
+#                                             cabeça marcada; --before: a série que mergeia antes (a cabeça nela não é aviso)
+#   bash ops/pr-queue.sh head post-merge <PR> (os scripts de merge, depois do merge PROVADO) limpa a cabeça se foi ela
+# Estado FORA do repo: ${ONION_PR_QUEUE_STATE:-${XDG_STATE_HOME:-~/.local/state}/onion/pr-queue}/head (uma linha:
+# PR⇥sha⇥época⇥branch) e force-rebase.tsv (hora⇥PR⇥branch⇥cabeça⇥motivo). A marca de um PR que já não está aberto
+# está VENCIDA: é ignorada (dito na saída) e vale a derivada. A marca de PR aberto NÃO vence por idade (a saída diz há
+# quantos minutos foi posta; a cura de marca esquecida é head clear/set). LIMITE DECLARADO: a derivada não usa a ordem de
+# drenagem (custaria 2N chamadas por consulta), só o createdAt dos prontos; quem quer outra ordem marca com `head set`.
 # =============================================================================
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; ROOT="$(cd "${HERE}/.." && pwd)"
-MODE=report; BRANCH=""
+MODE=report; BRANCH=""; HEAD_ARGS=()
 case "${1:-}" in
   "") ;;
   --summary) MODE=summary ;;
   --tsv) MODE=tsv ;;
   --check-new) MODE=check; BRANCH="${2:-}"; [ -n "${BRANCH}" ] || { echo "uso: pr-queue.sh --check-new <branch>" >&2; exit 3; } ;;
-  -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  head) MODE=head; shift; HEAD_ARGS=("$@") ;;
+  -h|--help) sed -n '2,55p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) echo "pr-queue: opção desconhecida: $1" >&2; exit 3 ;;
 esac
 CAP="${ONION_PR_QUEUE_CAP:-3}"
@@ -64,13 +88,130 @@ if [ -n "${_role}" ] && [ "${_role}" != source ]; then
   echo "pr-queue: este repo não é o core (role: ${_role}) — a fila de PRs do core não trava nem mede aqui"; exit 0
 fi
 
+# ── A CABEÇA (SAC-649): o estado e a leitura, UMA definição só para o pr-finalize, o pr-merge-verified e o merge-serial ──
+# ci_of: verde = todo check concluído sem falha (neutro e pulado contam como ok); sem check nenhum = «sem CI». A ordem de
+# drenagem e a cabeça derivada leem o CI por esta mesma função.
+PRQ_CI_OF='def ci_of(rollup):
+    if not rollup: return "sem CI"
+    st = []
+    for c in rollup:
+        concl = (c.get("conclusion") or c.get("state") or "").upper()
+        done = (c.get("status") or "COMPLETED").upper() == "COMPLETED" and concl not in ("", "PENDING", "EXPECTED")
+        if concl == "STALE": done = False   # check antigo que o GitHub marcou como velho: não vale como verde
+        st.append("pendente" if not done else ("vermelho" if concl in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE") else "verde"))
+    return "vermelho" if "vermelho" in st else ("pendente" if "pendente" in st else "verde")
+'
+export PRQ_CI_OF
+# sem HOME nem XDG_STATE_HOME (cron, hook): estado VAZIO — o head não lê marca e não grava (nunca na raiz /), o resto da
+# fila segue igual
+_st_base="${XDG_STATE_HOME:-${HOME:+${HOME}/.local/state}}"
+HEAD_STATE="${ONION_PR_QUEUE_STATE:-${_st_base:+${_st_base}/onion/pr-queue}}"
+HEAD_FILE="${HEAD_STATE:+${HEAD_STATE}/head}"; FORCE_LOG="${HEAD_STATE:+${HEAD_STATE}/force-rebase.tsv}"
+_hm_pr=""; _hm_sha=""; _hm_at=""; _hm_br=""
+[ -n "${HEAD_FILE}" ] && [ -r "${HEAD_FILE}" ] && IFS=$'\t' read -r _hm_pr _hm_sha _hm_at _hm_br < "${HEAD_FILE}"
+case "${_hm_pr}" in ''|*[!0-9]*) _hm_pr="" ;; esac   # marca ilegível = sem marca (dito por quem mostra)
+_hm_age() { case "${_hm_at}" in ''|*[!0-9]*) printf '?' ;; *) printf '%s' "$(( ($(date +%s) - _hm_at) / 60 ))" ;; esac; }
+_hd_sub=""; _hd_pr=""; _hd_force=""; _hd_forced=0; _hd_branch=""; _hd_before=""
+if [ "${MODE}" = head ]; then
+  set -- "${HEAD_ARGS[@]}"; _hd_sub="${1:-show}"; [ $# -gt 0 ] && shift
+  case "${_hd_sub}" in
+    show) ;;
+    clear) [ -n "${_hm_pr}" ] && echo "pr-queue: cabeça #${_hm_pr} limpa" || echo "pr-queue: não havia cabeça marcada"
+           [ -n "${HEAD_FILE}" ] && rm -f "${HEAD_FILE}"; exit 0 ;;
+    set|is|pre-merge|post-merge)
+      _hd_pr="${1:-}"; [ $# -gt 0 ] && shift
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --branch) _hd_branch="${2:-}"; shift ;;
+          --before) _hd_before=" ${2:-} "; shift ;;   # pre-merge: PRs que mergeiam ANTES na mesma série (merge-serial)
+          --force) _hd_forced=1; _hd_force="$(printf '%s' "${2:-}" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//')"; [ $# -gt 1 ] && shift ;;
+          *) echo "pr-queue: head ${_hd_sub}: argumento desconhecido: $1" >&2; exit 3 ;;
+        esac; shift
+      done
+      [ "${_hd_forced}" = 1 ] && [ -z "${_hd_force}" ] && { echo "pr-queue: --force exige motivo (rebase fora da cabeça é decisão nomeada)" >&2; exit 3; }
+      case "${_hd_force}" in -*) echo "pr-queue: motivo do --force parece opção ('${_hd_force}') — o motivo é texto entre aspas" >&2; exit 3 ;; esac
+      if [ "${_hd_sub}" = is ] && [ "${_hd_pr}" = - ]; then :
+      else case "${_hd_pr}" in ''|*[!0-9]*|??????????*) echo "uso: pr-queue.sh head ${_hd_sub} <PR>   (PR='${_hd_pr}' não é número de até 9 dígitos)" >&2; exit 3 ;; esac
+           _hd_pr="$((10#${_hd_pr}))"; fi ;;   # 030 é o #30 (a comparação adiante é de texto)
+    *) echo "pr-queue: head: subcomando desconhecido: ${_hd_sub} (show|set|clear|is|pre-merge|post-merge)" >&2; exit 3 ;;
+  esac
+  # o pós-merge não precisa do forge: o merge já foi PROVADO por quem chama
+  if [ "${_hd_sub}" = post-merge ]; then
+    if [ -z "${_hm_pr}" ]; then exit 0
+    elif [ "${_hm_pr}" = "${_hd_pr}" ]; then rm -f "${HEAD_FILE}"; echo "pr-queue: cabeça #${_hd_pr} mergeada — a marca foi limpa; a próxima cabeça se marca com head set"
+    else echo "pr-queue: ⚠️ #${_hd_pr} entrou na main FORA da cabeça: #${_hm_pr} segue marcada (há $(_hm_age) min) e agora vai precisar de rebase"; fi
+    exit 0
+  fi
+fi
+
 # a lista: o stderr do gh fica FORA do JSON (aviso de auth/atualização com rc 0 quebrava o parse)
-gh pr list --state open --limit 100 --json number,title,author,updatedAt,headRefName,mergeStateStatus,isDraft,headRefOid,statusCheckRollup \
+gh pr list --state open --limit 100 --json number,title,author,updatedAt,headRefName,mergeStateStatus,isDraft,headRefOid,statusCheckRollup,createdAt \
   > "${_tmp}/list.json" 2> "${_tmp}/list.err" \
   || { echo "pr-queue: NÃO MEDI a fila (gh pr list falhou: $(head -c 160 "${_tmp}/list.err"))" >&2; exit 2; }
 _count="$(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "${_tmp}/list.json" 2>"${_tmp}/parse.err")" \
   || { echo "pr-queue: NÃO MEDI a fila (resposta do gh ilegível: $(head -c 160 "${_tmp}/parse.err"))" >&2; exit 2; }
 _over=0; [ "${_count}" -gt "${CAP}" ] && _over=1
+
+if [ "${MODE}" = head ]; then
+  # uma leitura só da lista: a marca está aberta? (sha e branch dela) · a derivada (o pronto mais antigo) · o sha e a
+  # branch do PR pedido
+  IFS=$'\t' read -r _hm_open _hd_der _hd_sha _hd_br _hd_pr < <(python3 -I - "${_tmp}/list.json" "${_hm_pr:-0}" "${_hd_pr:-0}" "${_hd_branch}" <<'PY'
+import json, os, sys
+exec(os.environ["PRQ_CI_OF"])
+prs = json.load(open(sys.argv[1])); marked, asked = sys.argv[2], sys.argv[3]
+by = {str(p.get("number")): p for p in prs}
+# «pronto» = fora de rascunho e CI que NÃO está vermelho: o PR em conflito (o GitHub não roda CI nele) e o de CI
+# pendente também contam — são justamente os que precisam do rebase (achado 1 do refutador)
+ready = sorted((p for p in prs if not p.get("isDraft") and ci_of(p.get("statusCheckRollup")) != "vermelho"),
+               key=lambda p: (p.get("createdAt") or "9999", p.get("number") or 0))
+branch = sys.argv[4] if len(sys.argv) > 4 else ""
+if asked == "-":   # o pr-finalize sem número: o PR da branch sai da MESMA lista (gh que falhou ≠ branch sem PR)
+    asked = next((str(p.get("number")) for p in prs if branch and p.get("headRefName") == branch), "-")
+a = by.get(asked) or {}
+print("\t".join(["1" if marked in by else "0", str(ready[0]["number"]) if ready else "-", a.get("headRefOid") or "-", a.get("headRefName") or "-", asked]))
+PY
+  ) || { echo "pr-queue: NÃO MEDI a cabeça (leitura da lista falhou)" >&2; exit 2; }
+  _hd_stale=""
+  if [ -n "${_hm_pr}" ] && [ "${_hm_open}" != 1 ]; then
+    _hd_stale="a marca #${_hm_pr} está VENCIDA (o PR não está aberto) e é ignorada"; _hm_pr=""
+  fi
+  if [ -n "${_hm_pr}" ]; then _hd_cur="${_hm_pr}"; _hd_kind="marcada (head ${_hm_sha:0:8}, há $(_hm_age) min)"
+  elif [ "${_hd_der}" != - ]; then _hd_cur="${_hd_der}"; _hd_kind="DERIVADA: nenhuma marcada, é o PR pronto mais antigo (aberto, fora de rascunho, CI não vermelho)"
+  else _hd_cur=""; _hd_kind=""; fi
+  # a branch sem PR aberto (medida na lista, não suposta) não está na fila: a cabeça não se aplica
+  [ "${_hd_sub}" = is ] && [ "${_hd_pr}" = - ] && { echo "pr-queue: ${_hd_branch:-a branch} não tem PR aberto (lido na lista do forge) — fora da fila, a cabeça não se aplica"; exit 0; }
+  _hd_say() { [ -n "${_hd_stale}" ] && echo "pr-queue: ${_hd_stale}"; echo "pr-queue: $*"; }
+  case "${_hd_sub}" in
+    show)
+      if [ -n "${_hd_cur}" ]; then _hd_say "cabeça da fila: #${_hd_cur} — ${_hd_kind}"
+      else _hd_say "cabeça da fila: nenhuma (nada marcado e nenhum PR pronto)"; fi ;;
+    set)
+      [ "${_hd_sha}" != - ] || { echo "pr-queue: #${_hd_pr} não está aberto — não marco como cabeça" >&2; exit 1; }
+      [ -n "${HEAD_STATE}" ] && mkdir -p "${HEAD_STATE}" && printf '%s\t%s\t%s\t%s\n' "${_hd_pr}" "${_hd_sha}" "$(date +%s)" "${_hd_br}" > "${HEAD_FILE}.tmp.$$" \
+        && mv -f "${HEAD_FILE}.tmp.$$" "${HEAD_FILE}" || { echo "pr-queue: não gravei a cabeça em ${HEAD_FILE:-(sem estado: HOME e XDG_STATE_HOME vazios)}" >&2; exit 2; }
+      _was=""; [ -n "${_hm_pr}" ] && [ "${_hm_pr}" != "${_hd_pr}" ] && _was=" (substitui a cabeça #${_hm_pr})"
+      echo "pr-queue: cabeça marcada: #${_hd_pr} (${_hd_br}, head ${_hd_sha:0:8})${_was} — rebase só nela, logo antes do merge" ;;
+    is)
+      if [ -z "${_hd_cur}" ]; then _hd_say "sem cabeça (nada marcado e nenhum PR pronto) — o rebase de #${_hd_pr} segue"; exit 0; fi
+      if [ "${_hd_cur}" = "${_hd_pr}" ]; then _hd_say "#${_hd_pr} é a cabeça da fila (${_hd_kind}) — rebase permitido"; exit 0; fi
+      if [ "${_hd_forced}" = 1 ]; then
+        [ -n "${HEAD_STATE}" ] && mkdir -p "${HEAD_STATE}" && printf '%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${_hd_pr}" "${_hd_branch:-${_hd_br}}" "${_hd_cur}" "${_hd_force}" >> "${FORCE_LOG}" \
+          || { echo "pr-queue: não registrei o --force em ${FORCE_LOG:-(sem estado: HOME e XDG_STATE_HOME vazios)} — sem registro não há rebase forçado" >&2; exit 4; }
+        _hd_say "rebase de #${_hd_pr} FORA da cabeça #${_hd_cur} autorizado por --force-rebase: «${_hd_force}» — registrado em ${FORCE_LOG}"; exit 0
+      fi
+      _hd_say "#${_hd_pr} NÃO é a cabeça da fila: a cabeça é #${_hd_cur} (${_hd_kind}). Rebase só na cabeça, logo antes do merge (01/12, #1811: três rebases é falta de método)."
+      echo "pr-queue: se #${_hd_pr} é o próximo a fechar (ou #${_hd_cur} está parqueado, à espera de alguém): bash ops/pr-queue.sh head set ${_hd_pr} ; senão, decisão nomeada: --force-rebase \"<motivo>\""
+      exit 1 ;;
+    pre-merge)
+      if [ -n "${_hm_pr}" ] && [ "${_hm_pr}" != "${_hd_pr}" ] && [[ "${_hd_before}" == *" ${_hm_pr} "* ]]; then
+        _hd_say "#${_hd_pr} entra depois da cabeça #${_hm_pr}, que mergeia antes nesta série — na vez"
+      elif [ -n "${_hm_pr}" ] && [ "${_hm_pr}" != "${_hd_pr}" ]; then
+        _hd_say "⚠️ #${_hd_pr} vai entrar na main FORA da cabeça: #${_hm_pr} está em fechamento (marcada há $(_hm_age) min) e vai precisar de rebase — aviso, o merge segue"
+      elif [ -n "${_hm_pr}" ]; then _hd_say "#${_hd_pr} é a cabeça marcada — merge na vez"
+      else _hd_say "sem cabeça marcada — merge de #${_hd_pr} sem fechamento concorrente"; fi ;;
+  esac
+  exit 0
+fi
 _cards=""; [ -r "${EXEMPT_FILE}" ] && _cards="$(awk -F'\t' '!/^[[:space:]]*#/ && NF {print $1}' "${EXEMPT_FILE}")"
 
 # o --check-new decide o caso comum (a branch já tem PR, ou a fila no teto, ou o card isento) SEM a medição por PR:
@@ -107,16 +248,7 @@ def run(*a, inp=None):
         return r.returncode, r.stdout.strip()
     except (subprocess.TimeoutExpired, OSError):
         return 124, ""
-def ci_of(rollup):
-    # verde = todo check concluído sem falha (neutro e pulado contam como ok); sem check nenhum = «sem CI»
-    if not rollup: return "sem CI"
-    st = []
-    for c in rollup:
-        concl = (c.get("conclusion") or c.get("state") or "").upper()
-        done = (c.get("status") or "COMPLETED").upper() == "COMPLETED" and concl not in ("", "PENDING", "EXPECTED")
-        if concl == "STALE": done = False   # check antigo que o GitHub marcou como velho: não vale como verde
-        st.append("pendente" if not done else ("vermelho" if concl in ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE") else "verde"))
-    return "vermelho" if "vermelho" in st else ("pendente" if "pendente" in st else "verde")
+exec(os.environ["PRQ_CI_OF"])   # ci_of: a MESMA leitura do CI que a cabeça derivada usa (uma definição só)
 def clean(t): return re.sub(r"[\x00-\x1f\x7f]", " ", t or "")
 def prio(card):
     if card in prio_cache: return prio_cache[card]

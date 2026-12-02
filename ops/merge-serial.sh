@@ -2,7 +2,7 @@
 # =============================================================================
 # merge-serial.sh — merge de uma SÉRIE de PRs do core, em ordem, pelo caminho verificado (core-only).
 #
-# Uso: bash ops/merge-serial.sh [--wait-ci-after-rebase] <PR> [<PR>...]
+# Uso: bash ops/merge-serial.sh [--wait-ci-after-rebase] [--maestro] <PR> [<PR>...]
 #
 # ── POR QUE EXISTE (D_MERGE_PROCESS_ONION_2026_10, passo C; nó C_OPCAO_C_MERGE_SERIAL_IN_OPS) ──────
 # Duas séries de merge em paralelo mergeiam fora de ordem e derrubam os vizinhos em CONFLICTING (as
@@ -58,6 +58,17 @@
 #    Se a anotação diz que ele APONTOU violação, a série PARA: dispensar achado é decisão humana, com
 #    motivo próprio, nunca o motivo padrão desta ferramenta. Anotação ilegível também para.
 #  · SAÍDA: uma linha por PR com o estado PROVADO (mergedAt lido do forge depois do merge).
+#  · UMA PALAVRA PARA O LOTE (SAC-651, 2026-12-02): `--maestro` é repassado ao verificado de CADA PR da série, em ordem,
+#    e cada um passa pelo gate do verificado com o --maestro (CI, conflito, cabeça e o merge provado; SEM a exigência de
+#    resíduo independente do PR de guarda do _guard_pr_gate, que é o que o --maestro dispensa por PR). A dispensa nomeada
+#    do revisor que não revisou passa a ser aceita, mas num PR de guarda o gate da dispensa (_fallback_guard_gate) segue
+#    exigindo o resíduo isolado: aí a série PARA, fechada. É a palavra do maestro para o lote nomeado,
+#    no lugar de um `! … --maestro` por PR de guarda. A palavra é DELE: a linha `ato script ops/merge-serial.sh --maestro`
+#    do ops/moat-targets.tsv faz o hook do MOAT barrar a sessão do mesmo jeito que barra o `--maestro` no verificado
+#    (medido antes: sem a linha, a série com --maestro passava o hook e repassava a flag a um filho que o hook não vê).
+#    Com --maestro, a dispensa NOMEADA abaixo (revisor que não revisou) também passa no verificado, como passaria à mão.
+#  · CABEÇA DA FILA (SAC-649): avisa, no pré-voo, o PR da série que não é a cabeça marcada (ops/pr-queue.sh head); o
+#    verificado repete o aviso no merge, leva o motivo ao auto-rebase fora da cabeça e limpa a cabeça mergeada.
 #  · O CORPO INTEIRO É UMA FUNÇÃO, chamada na ÚLTIMA linha: o bash lê a função toda antes de rodar,
 #    então editar este arquivo no meio de uma série não muda o que a série executa (defeito 2).
 #
@@ -118,14 +129,16 @@ main() {
   _lock="${_gcd}/onion-merge-serial.lock"
 
   # ── argumentos: inteiros, sem repetição, na ordem dada (e o opt-out da decisão de pular o CI) ──
-  local -a PRS=(); local _a _p _wait_flag=""
+  local -a PRS=(); local _a _p _wait_flag="" _maestro_flag=""
   for _a in "$@"; do
     [ "${_a}" = --wait-ci-after-rebase ] && { _wait_flag="${_a}"; continue; }
+    [ "${_a}" = --maestro ] && { _maestro_flag="${_a}"; continue; }
     case "${_a}" in ''|*[!0-9]*) die "argumento '${_a}' não é número de PR (uso: ops/merge-serial.sh <PR> [<PR>...])" ;; esac
     for _p in "${PRS[@]:-}"; do [ "${_p}" = "${_a}" ] && die "PR #${_a} repetido na lista — a ordem ficaria ambígua"; done
     PRS+=("${_a}")
   done
-  [ "${#PRS[@]}" -gt 0 ] || die "nenhum PR na lista (uso: ops/merge-serial.sh [--wait-ci-after-rebase] <PR> [<PR>...])"
+  [ "${#PRS[@]}" -gt 0 ] || die "nenhum PR na lista (uso: ops/merge-serial.sh [--wait-ci-after-rebase] [--maestro] <PR> [<PR>...])"
+  [ -n "${_maestro_flag}" ] && say "--maestro vale para o lote nomeado, em ordem: $(printf "#%s " "${PRS[@]}") (cada PR passa pelo verificado com --maestro: sem o gate de resíduo do PR de guarda; a dispensa nomeada de PR de guarda ainda exige o resíduo isolado)"
 
   # ── PRÉ-VOO: estado e worktree de TODOS, antes de qualquer merge (FIFO) ──
   local -A WT=() SKIP=()
@@ -150,6 +163,19 @@ main() {
   _slug="$(gh pr view "${PRS[0]}" --json headRepositoryOwner,headRepository \
            --jq '.headRepositoryOwner.login + "/" + .headRepository.name' 2>/dev/null)"
   [ -n "${_slug}" ] && [ "${_slug}" != "/" ] || die "não consegui ler owner/repo do PR #${PRS[0]}"
+
+  # ── A CABEÇA DA FILA (SAC-649, 2026-12-02; «três rebases é falta de método», o #1811): cada PR da série que NÃO é a
+  # cabeça marcada, com a cabeça em fechamento, é AVISADO aqui, antes de começar — aviso, nunca trava. A leitura é a do
+  # ops/pr-queue.sh head (uma só); o verificado repete o aviso na hora do merge (a cabeça pode mudar no meio da série)
+  # e é ELE que limpa a cabeça depois do merge provado. Irmão ausente (sandbox, adotante) = sem aviso.
+  if [ -f "${_here}/pr-queue.sh" ]; then
+    local _before=""   # a cabeça marcada que mergeia ANTES nesta série não é aviso para os seguintes
+    for _p in "${PRS[@]}"; do
+      [ -n "${SKIP[${_p}]:-}" ] && continue
+      timeout 120 bash "${_here}/pr-queue.sh" head pre-merge "${_p}" --before "${_before}" 2>&1 | sed 's/^/  /' || true
+      _before="${_before} ${_p}"
+    done
+  fi
 
   # ── espera do CI de UM head, FORA do lock. rc 0 pronto · 2 CONFLICTING (sem CI) · 1 teto vencido ──
   _wait_ci() {
@@ -221,7 +247,7 @@ main() {
       if [ "${_rc}" -eq 1 ]; then
         printf '#%s NÃO mergeou — o CI não terminou em %ss; a série PARA aqui\n' "${_pr}" "${_ci_wait}"; return 1
       fi
-      _ARGS=("${_pr}" --no-wait-after-rebase ${_wait_flag:+"${_wait_flag}"})
+      _ARGS=("${_pr}" --no-wait-after-rebase ${_wait_flag:+"${_wait_flag}"} ${_maestro_flag:+"${_maestro_flag}"})
       if [ "${_rc}" -eq 2 ]; then
         say "#${_pr} está CONFLICTING (sem CI) — vai ao lock para o auto-rebase"
       else

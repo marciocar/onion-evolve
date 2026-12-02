@@ -11745,7 +11745,7 @@ EOF
   # hook só lê o comando). E um script versionado que NÃO é ato (o corpo do kg-writer com uma linha a mais, para o
   # conteúdo não casar com o do ato): a fronteira do versionado para o ALVO segue valendo para ele
   local _ph
-  for _ph in update-bridge deploy-site publish-door pr-merge-verified slack-persona; do
+  for _ph in update-bridge deploy-site publish-door pr-merge-verified slack-persona merge-serial; do
     printf '#!/usr/bin/env bash\n# placeholder da bancada (%s): nunca roda\necho placeholder\n' "${_ph}" > "${d}/proj/ops/${_ph}.sh"
   done
   # a cópia de root delegada (2026-11-13) mora num diretório da bancada: o marcador do tsv aponta para ele
@@ -12294,6 +12294,22 @@ EOF" "${L}" \
   _mgok 0 "${_pmm}" && _pmmrc=0
   cp "${P}/ops/moat-targets.tsv" "${d}/tsv-mutante"; cp "${d}/tsv-intacto" "${P}/ops/moat-targets.tsv"
   _prove_mutation "moat-gate: (ato15) pr-merge-verified fora (MUT: a linha ato no tsv)" "${d}/tsv-intacto" "${d}/tsv-mutante" "${_pmi}" "${_pmmrc}"
+  # (ato-lote) A PALAVRA POR LOTE (SAC-651, 2026-12-02): o ops/merge-serial.sh repassa --maestro ao verificado de cada PR, e
+  #       o verificado roda como FILHO, que o hook não vê. Então o veto tem de pegar o --maestro na linha da SÉRIE: pela
+  #       sessão é ato (VETO), e a série sem a flag passa. O "mutante" é o DADO, como no (ato15): o tsv sem a linha `ato`
+  #       do merge-serial ⇒ a sessão passaria com --maestro (medido no hook real antes desta linha: rc 0).
+  local _msr _msm _msi=1 _msmrc=1 _msp0
+  _msr="$(_mgr "${d}/h" "${P}" "${P}" 'bash ops/merge-serial.sh --maestro 1818 1820')"
+  _msp0="$(_mgr "${d}/h" "${P}" "${P}" 'bash ops/merge-serial.sh 1818 1820')"
+  if _mgok "2:ops/merge-serial.sh --maestro é o ato" "${_msr}" && _mgok 0 "${_msp0}"; then
+    record_pass "moat-gate: (ato-lote) merge-serial.sh --maestro pela sessão → VETO (2); a série sem a flag passa (0)"; _msi=0
+  else record_fail "moat-gate: (ato-lote) merge-serial --maestro" "esperava 2 e 0, veio ${_msr%%|*} e ${_msp0%%|*} — ${_msr#*|}"; fi
+  cp "${P}/ops/moat-targets.tsv" "${d}/tsv-ms-intacto"
+  sed -i '/^ato\tscript\tops\/merge-serial\.sh\t/d' "${P}/ops/moat-targets.tsv"
+  _msm="$(_mgr "${d}/h" "${P}" "${P}" 'bash ops/merge-serial.sh --maestro 1818 1820')"
+  _mgok "2:ops/merge-serial.sh --maestro é o ato" "${_msm}" && _msmrc=0
+  cp "${P}/ops/moat-targets.tsv" "${d}/tsv-ms-mutante"; cp "${d}/tsv-ms-intacto" "${P}/ops/moat-targets.tsv"
+  _prove_mutation "moat-gate: (ato-lote) merge-serial --maestro vetado (MUT: o tsv sem a linha ato do merge-serial)" "${d}/tsv-ms-intacto" "${d}/tsv-ms-mutante" "${_msi}" "${_msmrc}"
   # ── os ATOS DELEGADOS (2026-11-13, D_DELEGATE_*_1113): cada forma liberada passa, e o resto segue barrado ─────────
   # O selo delegou à sessão o merge alheio pelo caminho verificado (--foreign-repo), o deploy do site com --verified-pr
   # e o update do bridge e a persona do Slack (install, start) pela cópia de root do sudoers. O push de porta, o creds da
@@ -16586,8 +16602,25 @@ run_pre_push_selftests() {
       && printf 'v-v0\n' > .claude/validation/lint-rules.md \
       && git add -A && git commit -qm base && git push -q origin main && git switch -q -c feat/x ) >/dev/null 2>&1
   }
+  # _rh <worktree> → O REFUTADOR LEU O QUE ESTÁ STAGEADO (SAC-650, 2026-12-02): o «pendente» passou a exigir o
+  #   `reviewed_head:` do código revisado. A bancada declara a revisão do índice de AGORA: commita o stageado (fora o
+  #   resíduo), anota o head no resíduo e devolve o commit ao índice (reset --soft) — o estado que cada caso montou fica
+  #   igual, e o head revisado tem o MESMO código. Resíduo já carimbado, ou que já nomeia o head, não muda.
+  _rh() {
+    ( cd "$1" || exit 0
+      git cat-file -e ":${R}" 2>/dev/null || exit 0
+      grep -qx 'reviewed_diff_sha256: pendente' "${R}" || exit 0
+      grep -q '^reviewed_head:' "${R}" && exit 0
+      git reset -q -- "${R}"
+      if git diff --cached --quiet; then _h="$(git rev-parse HEAD)"
+      else git -c core.hooksPath=/dev/null commit -q --no-verify -m "o que o refutador leu (bancada)" \
+        && _h="$(git rev-parse HEAD)" && git reset -q --soft HEAD~1; fi
+      sed -i "/^reviewed_diff_sha256: pendente\$/a reviewed_head: ${_h}" "${R}"
+      git add -- "${R}" ) >/dev/null 2>&1
+  }
   _pf() {  # <dir> [args...] → rc do motor no sandbox (stdout+stderr em <dir>/out)
     local s="$1" r=0; shift
+    _rh "${s}/w"
     (cd "${s}/w" && ONION_FINALIZE_CHECKPOINT=1 bash "${pf}" "$@" > "${s}/out" 2>&1) || r=$?
     printf '%s' "${r}"
   }
@@ -16680,6 +16713,7 @@ run_pre_push_selftests() {
     local _m="$1" _s="${d}/$2" _r=0
     _sbmk "${_s}" || { printf 'NOSB\t\t\t\n'; return; }
     ( cd "${_s}/w" && echo v1 > a.txt && sed -i 50s/.*/PR/ c.txt && printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > "${R}" && git add -A ) >/dev/null 2>&1
+    _rh "${_s}/w"
     git clone -q "${_s}/remote.git" "${_s}/o" 2>/dev/null
     ( cd "${_s}/o" && git config user.email o@o && git config user.name o && sed -i 2s/.*/MAIN/ c.txt && git commit -qam main2 && git push -q origin main ) >/dev/null 2>&1
     (cd "${_s}/w" && ONION_FINALIZE_CHECKPOINT=1 bash "${_m}" --rebase -m "feat: conteudo" > "${_s}/out" 2>&1) || _r=$?
@@ -16722,6 +16756,7 @@ PYM
     local _s="${d}/$2"
     _sbmk "${_s}" || { echo NOSB; return; }
     ( cd "${_s}/w" && echo v1 > a.txt && printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > "${R}" && echo 1 > verdict && git add -A ) >/dev/null 2>&1
+    _rh "${_s}/w"
     (cd "${_s}/w" && ONION_FINALIZE_CHECKPOINT=1 bash "$1" -m t1 2>&1) || true
   }
   if grep -q 'parou na etapa «4 lint do commit» (rc=1)' <<< "$(_st_run "${pf}" st)"; then
@@ -16747,6 +16782,7 @@ PYM
       && case "$3" in kg) echo piorou > kgverdict ;; lint) echo 1 > verdict ;; esac && git add -A \
       && mkdir -p ops/testing \
       && printf '#!/bin/bash\n[ "$1" = --families-only ] && { echo fam_x; exit 0; }\necho PREFLIGHT >> "${FF_SEQ}"\n' > ops/testing/preflight-run.sh ) >/dev/null 2>&1
+    _rh "${_s}/w"   # o «pendente» exige o reviewed_head (SAC-650): sem ele o motor para no «1 commit», antes da ordem medida
     : > "${_s}/seq"
     (cd "${_s}/w" && FF_SEQ="${_s}/seq" ONION_FINALIZE_CHECKPOINT=1 bash "$1" -m t1 > "${_s}/out" 2>&1) || _r=$?
     printf '%s\t%s\t%s\n' "${_r}" "$(paste -sd, "${_s}/seq")" "$(grep -o 'parou na etapa «.*»' "${_s}/out" | head -1)"
@@ -16784,6 +16820,7 @@ PYM
     _sbmk "${_s}" || { echo NOSB; return; }
     ( cd "${_s}/w" && echo v1 > a.txt && printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > "${R}" \
       && printf '#!/bin/bash\nsleep 30\n' > .claude/validation/lint-artifacts.sh && git add -A ) >/dev/null 2>&1
+    _rh "${_s}/w"
     set -m
     ( cd "${_s}/w" && ONION_FINALIZE_CHECKPOINT=1 exec bash "$1" -m t1 > "${_s}/out" 2>&1 ) &
     _p=$!
@@ -16921,6 +16958,7 @@ PYM
   }
   _pfn() {  # <dir> [args...] → rc do motor SEM checkpoint (o hook vale)
     local s="$1" r=0; shift
+    _rh "${s}/w"
     (cd "${s}/w" && env -u ONION_FINALIZE_CHECKPOINT bash "${pf}" "$@" > "${s}/out" 2>&1) || r=$?
     printf '%s' "${r}"
   }
@@ -16961,20 +16999,35 @@ PYM
     g="$(_pf "${sb}")"; _pfc "SAC-66 (1): lint do commit reprova" 1 "${g}" "${sb}"
     if _respend "${sb}"; then record_pass "pr-finalize: SAC-66 (1) lint do commit reprova → resíduo volta a 'pendente' (arquivo e índice)"
     else record_fail "pr-finalize: SAC-66 (1) carimbo ficou após a falha" "$(grep '^reviewed_' "${sb}/w/${R}" | tr '\n' ' ')"; fi
-    # e a rodada seguinte, sem ninguém tocar no resíduo, carimba de novo em vez de recusar "o código mudou"
+    # (ph-pf) SAC-650, o caso do #1816: a cura entra DEPOIS do refutador, sem re-revisão ⇒ o carimbo do pendente RECUSA,
+    #        nomeando o arquivo que mudou. MUTANTE: o motor sem a chamada do onion_r56_pending_check ⇒ carimbaria (rc 0).
     ( cd "${sb}/w" && echo 0 > verdict && git add verdict ) >/dev/null 2>&1
-    g="$(_pf "${sb}")"; _pfc "SAC-66 (1): a rodada seguinte, com a cura, passa sem limpeza à mão" 0 "${g}" "${sb}"
+    cp -a "${sb}" "${sb}-mut" 2>/dev/null
+    g="$(_pf "${sb}")"; local _phpf_i=1 _phpf_m=1
+    if [ "${g}" = 1 ] && grep -q 'mudou depois da revisão: verdict' "${sb}/out" && _respend "${sb}"; then _phpf_i=0
+      record_pass "pr-finalize: (ph-pf) a cura escrita depois do refutador, sem re-revisão → o selo não sai, nomeando o arquivo (rc=1), e o resíduo segue pendente"
+    else record_fail "pr-finalize: (ph-pf) cura sem revisão carimbada" "rc=${g}: $(tail -2 "${sb}/out" | tr '\n' ' ')"; fi
+    local _phpf_mut="${d}/pf-ph-mut.sh"
+    sed 's/^    why="$(onion_r56_pending_check "${RES}" "${RES}")" || die "o selo não sai: ${why}"$/    :/' "${pf}" > "${_phpf_mut}"
+    (cd "${sb}-mut/w" && ONION_FINALIZE_CHECKPOINT=1 bash "${_phpf_mut}" > "${sb}-mut/out" 2>&1) && _phpf_m=0
+    _prove_mutation "pr-finalize: (ph-pf) MUT: o motor sem o onion_r56_pending_check" "${pf}" "${_phpf_mut}" "${_phpf_i}" "${_phpf_m}"
+    # e a rodada seguinte, com a cura RE-REVISADA (o reviewed_head passa a ser o código curado), carimba sem limpeza à mão
+    ( cd "${sb}/w" && sed -i '/^reviewed_head:/d' "${R}" && git add "${R}" ) >/dev/null 2>&1
+    g="$(_pf "${sb}")"; _pfc "SAC-66 (1): a rodada seguinte, com a cura re-revisada, passa sem limpeza à mão" 0 "${g}" "${sb}"
   fi
   # (4) --check não escreve NADA: árvore, índice, HEAD, refs e resíduo idênticos antes e depois
   _st() { ( cd "$1/w" && git status --porcelain && git write-tree && git rev-parse HEAD && git for-each-ref && sha256sum "${R}" ) 2>&1; }
   if _new sac-check; then
+    _rh "${sb}/w"   # a revisão declarada ANTES da foto: o --check não pode ver o _rh do _pfn como escrita dele
     local _a _b; _a="$(_st "${sb}")"
     g="$(_pfn "${sb}" --check)"; _pfc "SAC-66 (4): --check com a rodada que passaria" 0 "${g}" "${sb}"
     _b="$(_st "${sb}")"
     if [ "${_a}" = "${_b}" ] && grep -q 'lint-rules.md' "${sb}/out" && grep -q 'carimbaria' "${sb}/out"; then
       record_pass "pr-finalize: SAC-66 (4) --check relata projeção e carimbo e não escreve nada"
     else record_fail "pr-finalize: SAC-66 (4) --check" "estado mudou ou relato incompleto: $(tr '\n' ' ' < "${sb}/out" | cut -c1-200)"; fi
-    ( cd "${sb}/w" && echo 1 > verdict && git add verdict ) >/dev/null 2>&1
+    # o verdict 1 entra re-revisado (SAC-650): sem trocar o reviewed_head, o --check recusaria pelo selo, não pelo HARD
+    ( cd "${sb}/w" && echo 1 > verdict && git add verdict && sed -i '/^reviewed_head:/d' "${R}" && git add "${R}" ) >/dev/null 2>&1
+    _rh "${sb}/w"
     _a="$(_st "${sb}")"
     g="$(_pfn "${sb}" --check)"; _pfc "SAC-66 (4): --check com HARD no commit resultante" 1 "${g}" "${sb}"
     _b="$(_st "${sb}")"
@@ -31024,6 +31077,31 @@ GH
   # o lease de mentira ao lado do verificado: registra a espera (a série espera a carga FORA do lock)
   printf '#!/usr/bin/env bash\n[ -e "/proc/$$/fd/9" ] && echo "lease-wait-com-lock" >> "${MS_EV}"\necho "lease-wait $1" >> "${MS_EV}"\n[ -n "${LQ_LEASE_RC:-}" ] && { echo "load-lease: não mediu a carga"; exit "${LQ_LEASE_RC}"; }\nexit 0\n' > "${repo}/ops/load-lease.sh"
 
+  # (mw) UMA PALAVRA PARA O LOTE (SAC-651, 2026-12-02): `--maestro` na série chega ao verificado de CADA PR, na ordem dos
+  #      argumentos; sem ele, nenhum verificado o recebe. MUTANTE: o _ARGS sem o repasse da flag ⇒ (mw) reprova.
+  _mw_case() {  # $1 = rótulo → record pelo que o verificado de mentira registrou
+    local _lbl="$1" _a11 _a12
+    _reset; _msp 11 b11 MERGEABLE 0 pass "" "ok"; _msp 12 b12 MERGEABLE 0 pass "" "ok"
+    _ms --maestro 11 12
+    _a11="$(grep '^merge-start 11 ' "${ev}" | head -1)"; _a12="$(grep '^merge-start 12 ' "${ev}" | head -1)"
+    if [ "${_ms_rc}" -eq 0 ] && grep -q -- ' --maestro' <<< "${_a11}" && grep -q -- ' --maestro' <<< "${_a12}" \
+       && [ "$(grep -n '^merge-start 11 ' "${ev}" | cut -d: -f1)" -lt "$(grep -n '^merge-start 12 ' "${ev}" | cut -d: -f1)" ] \
+       && grep -qF -- '--maestro vale para o lote nomeado, em ordem: #11 #12' <<< "${_ms_out}"; then return 0; fi
+    MW_WHY="rc=${_ms_rc} ev=[$(tr '\n' ';' < "${ev}")] out=$(tail -3 <<< "${_ms_out}" | tr '\n' '|')"; return 1
+  }
+  local MW_WHY="" _mw_i=1 _mw_m=1
+  if _mw_case intacto; then _mw_i=0; record_pass "merge-serial: (mw) --maestro chega ao verificado de cada PR do lote, na ordem dos argumentos"
+  else record_fail "merge-serial: (mw) --maestro no lote" "${MW_WHY}"; fi
+  _reset; _msp 11 b11 MERGEABLE 0 pass "" "ok"; _ms 11
+  if [ "${_ms_rc}" -eq 0 ] && ! grep -q -- '--maestro' "${ev}"; then record_pass "merge-serial: (mw2) sem --maestro na série, nenhum verificado o recebe"
+  else record_fail "merge-serial: (mw2) --maestro de carona" "rc=${_ms_rc} ev=[$(tr '\n' ';' < "${ev}")]"; fi
+  cp "${repo}/ops/merge-serial.sh" "${d}/ms-intacto"
+  sed -i 's/ ${_maestro_flag:+"${_maestro_flag}"})$/)/' "${repo}/ops/merge-serial.sh"
+  _mw_case mutante && _mw_m=0
+  cp "${repo}/ops/merge-serial.sh" "${d}/ms-mutante"; cp "${d}/ms-intacto" "${repo}/ops/merge-serial.sh"
+  _prove_mutation "merge-serial: (mw) MUT: o _ARGS sem o repasse do --maestro" "${d}/ms-intacto" "${d}/ms-mutante" "${_mw_i}" "${_mw_m}"
+  unset -f _mw_case
+
   # (lq) A CARGA VIRA FILA (SAC-625): o verificado adiado pela carga (rc 5) duas vezes e depois verde ⇒ a série espera a
   #      carga FORA do lock (load-lease wait) e refaz, sem parar; adiado além do teto ⇒ para nomeando o teto
   _reset
@@ -39136,6 +39214,121 @@ sys.exit(0 if ok else 1)' "${bp}"; then
   else record_fail "pr-queue: (i) pulso" "a função _pr_queue_section ou a chamada dela na linha final do baton-pulse sumiu"; fi
 }
 _family run_pr_queue_selftests || true
+
+# ── pr_queue_head — a CABEÇA da fila (ops/pr-queue.sh head, SAC-649, 2026-12-02) ───────────────────────────────────────
+# POR QUE EXISTE: «três rebases é falta de método» (maestro, 01/12) — o #1811 rebaseou 3 vezes porque vários PRs fechavam
+# juntos. Rebase só na cabeça, logo antes do merge; o merge fora dela avisa; o merge da cabeça a limpa. SANDBOX: `gh` de
+# mentira, estado da fila num diretório próprio, um repo com o pr-queue REAL copiado; o pr-finalize é o REAL.
+# MUTANTES no resíduo docs/evolution/review/feat-pr-queue-head.md.
+run_pr_queue_head_selftests() {
+  local sut="${REPO_ROOT}/ops/pr-queue.sh" fin="${REPO_ROOT}/ops/pr-finalize.sh"
+  local pmv="${REPO_ROOT}/ops/pr-merge-verified.sh" ms="${REPO_ROOT}/ops/merge-serial.sh"
+  [ -f "${sut}" ] && [ -f "${fin}" ] || { record_skip "pr-queue-head: ops/ ausente (adotante) → pulado"; return; }
+  local d; d="$(mktemp -d)"; trap 'rm -rf "'"${d}"'"' RETURN
+  mkdir -p "${d}/bin" "${d}/st"
+  # #21 verde, 3 h (a cabeça DERIVADA: o pronto mais antigo); #22 verde, 1 h; #23 rascunho verde, 5 h; #24 vermelho, 6 h;
+# #25 sem CI, 2 h; com QH_PENDING, #26 de CI pendente, 10 h (em conflito ou recém-empurrado também é «pronto»: precisa do rebase)
+  cat > "${d}/bin/gh" <<'GH'
+#!/usr/bin/env bash
+a="$*"
+[ -n "${QH_GH_FAIL:-}" ] && { echo "gh: HTTP 502" >&2; exit 1; }
+case "$a" in
+  *"pr list"*"--head feat/b"*) echo 22; exit 0 ;;
+  *"pr list"*"--head"*) exit 0 ;;
+  *"pr list"*)
+    now="$(date -u +%s)"; t() { date -u -d "@$((now - $1 * 3600))" +%Y-%m-%dT%H:%M:%SZ; }
+    g='[{"status":"COMPLETED","conclusion":"SUCCESS"}]'; r='[{"status":"COMPLETED","conclusion":"FAILURE"}]'
+    p() { printf '{"number":%s,"title":"t","author":{"login":"dono"},"updatedAt":"%s","createdAt":"%s","headRefName":"%s","mergeStateStatus":"CLEAN","isDraft":%s,"headRefOid":"h%s","statusCheckRollup":%s}' "$1" "$(t 0)" "$(t "$2")" "$3" "$4" "$1" "$5"; }
+    x=""; [ -n "${QH_PENDING:-}" ] && x=",$(p 26 10 feat/e false '[{"status":"IN_PROGRESS","conclusion":""}]')"
+    printf '[%s,%s,%s,%s,%s%s]\n' "$(p 22 1 feat/b false "$g")" "$(p 21 3 feat/a false "$g")" "$(p 23 5 feat/c true "$g")" "$(p 24 6 feat/d false "$r")" "$(p 25 2 feat/f false '[]')" "${x}"
+    exit 0 ;;
+esac
+echo "gh-stub: chamada não esperada: $a" >&2; exit 1
+GH
+  chmod +x "${d}/bin/gh"
+  ( mkdir -p "${d}/r/ops" && cp "${sut}" "${d}/r/ops/pr-queue.sh" && cd "${d}/r" && git init -q -b main && git config user.email t@t \
+    && git config user.name t && echo a > a && git add -A && git commit -qm base && git checkout -qb feat/b ) >/dev/null 2>&1
+  local _o _rc _h0
+  _qh() { _o="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" ONION_PR_QUEUE_STATE="${d}/st" LC_ALL=C bash ops/pr-queue.sh head "$@" 2>&1)"; _rc=$?; }
+  _qf() { _o="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" ONION_PR_QUEUE_STATE="${d}/st" ONION_FINALIZE_CHECKPOINT=1 LC_ALL=C bash "${fin}" "$@" 2>&1)"; _rc=$?; }
+  _h0="$(git -C "${d}/r" rev-parse HEAD)"
+  # (a) RECUSA fora da cabeça: sem marca, a derivada é #21 (o rascunho #23 e o vermelho #24 não contam) e o --rebase de
+  #     #22 sai rc 77 sem commitar nem rebasear; marcada #21, o mesmo; marcada #22, passa a etapa da cabeça. A marca
+  #     VENCIDA (#99, fora da lista) é dita e ignorada.
+  local _a1 _a2 _a3 _a4 _oa1 _oa4
+  _qh show; local _as="${_o}"
+  _qf --rebase; _a1="${_rc}"; _oa1="${_o}"
+  _qh set 21 >/dev/null; _qf --rebase; _a2="${_rc}"
+  _qh set 22 >/dev/null; _qf --rebase; _a3="${_rc}"; local _oa3="${_o}"
+  rm -f "${d}/st/head"; local _ap; _ap="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" QH_PENDING=1 ONION_PR_QUEUE_STATE="${d}/st" LC_ALL=C bash ops/pr-queue.sh head 2>&1)"
+  printf '99\th99\t1\tfeat/z\n' > "${d}/st/head"; _qh is 22; _a4="${_rc}"; _oa4="${_o}"
+  rm -f "${d}/st/head"
+  if grep -qF 'cabeça da fila: #21 — DERIVADA' <<< "${_as}" && [ "${_a1}" -eq 77 ] && grep -qF '#22 NÃO é a cabeça da fila: a cabeça é #21' <<< "${_oa1}" \
+     && grep -qF 'RECUSADO fora da cabeça' <<< "${_oa1}" && [ "$(git -C "${d}/r" rev-parse HEAD)" = "${_h0}" ] && [ "${_a2}" -eq 77 ] \
+     && [ "${_a3}" -ne 77 ] && grep -qF '#22 é a cabeça da fila (marcada' <<< "${_oa3}" && [ "${_a4}" -eq 1 ] && grep -qF 'marca #99 está VENCIDA' <<< "${_oa4}" \
+     && grep -qF 'cabeça da fila: #26 — DERIVADA' <<< "${_ap}"; then
+    record_pass "pr-queue-head: (a) --rebase fora da cabeça (derivada ou marcada) ⇒ rc 77 sem commit nem rebase; na cabeça passa; marca vencida é dita e ignorada; CI pendente conta como pronto"
+  else record_fail "pr-queue-head: (a) recusa fora da cabeça" "show=[${_as}] sem-marca=${_a1} marcada21=${_a2} marcada22=${_a3} vencida=${_a4} pendente=[${_ap}] out=${_oa1}"; fi
+  # (b) --force-rebase "<motivo>" passa a etapa da cabeça e REGISTRA (hora⇥PR⇥branch⇥cabeça⇥motivo); o escape pelo
+  #     ambiente (o do pr-merge-verified) registra igual; motivo vazio morre (rc 1) sem registrar
+  local _b1 _b2 _b3 _ob1
+  _qf --rebase --force-rebase "hotfix do CI vermelho na main"; _b1="${_rc}"; _ob1="${_o}"
+  _o="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" ONION_PR_QUEUE_STATE="${d}/st" ONION_FINALIZE_CHECKPOINT=1 ONION_PR_FINALIZE_FORCE_REBASE="pmv: merge pedido" LC_ALL=C bash "${fin}" --rebase 2>&1)"; _b2=$?
+  _qf --rebase --force-rebase ""; _b3="${_rc}"
+  _qf --rebase --force-rebase --push; local _b4="${_rc}"
+  mkdir -p "${d}/ro" && printf 'x' > "${d}/ro/force-rebase.tsv" && chmod 444 "${d}/ro/force-rebase.tsv"
+  _o="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" ONION_PR_QUEUE_STATE="${d}/ro" ONION_FINALIZE_CHECKPOINT=1 LC_ALL=C bash "${fin}" --rebase --force-rebase "sem onde gravar" 2>&1)"; local _b6=$? _ob6="${_o}"
+  chmod 644 "${d}/ro/force-rebase.tsv"
+  local _b7; _b7="$(cd "${d}/r" && env -u HOME -u XDG_STATE_HOME -u ONION_PR_QUEUE_STATE PATH="${d}/bin:${PATH}" bash ops/pr-queue.sh head set 21 2>&1; echo "rc=$?")"
+  _o="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" ONION_PR_QUEUE_STATE="${d}/st" ONION_FINALIZE_CHECKPOINT=1 ONION_PR_FINALIZE_FORCE_REBASE="" LC_ALL=C bash "${fin}" --rebase 2>&1)"; local _b5=$?
+  if [ "${_b1}" -ne 77 ] && grep -qF 'autorizado por --force-rebase: «hotfix do CI vermelho na main»' <<< "${_ob1}" && [ "${_b2}" -ne 77 ] \
+     && [ "$(wc -l < "${d}/st/force-rebase.tsv" 2>/dev/null)" -eq 2 ] \
+     && awk -F'\t' 'NR==1 && $2==22 && $3=="feat/b" && $4==21 && $5=="hotfix do CI vermelho na main"{ok=1} END{exit !ok}' "${d}/st/force-rebase.tsv" \
+     && grep -qF 'pmv: merge pedido' "${d}/st/force-rebase.tsv" && [ "${_b3}" -eq 1 ] && [ "${_b4}" -eq 1 ] && [ "${_b5}" -eq 77 ] \
+     && [ "${_b6}" -eq 1 ] && grep -qF 'sem registro não há rebase forçado' <<< "${_ob6}" && ! grep -qF 'sigo com o rebase' <<< "${_ob6}" && grep -qF 'rc=2' <<< "${_b7}"; then
+    record_pass "pr-queue-head: (b) --force-rebase com motivo passa e registra (PR, branch, cabeça, motivo); o escape por ambiente registra igual; motivo vazio ou com cara de opção morre; força que não grava o registro morre; ambiente exportado vazio não é escape; sem HOME não grava"
+  else record_fail "pr-queue-head: (b) --force-rebase" "flag=${_b1} env=${_b2} vazio=${_b3} opção=${_b4} env-vazio=${_b5} sem-registro=${_b6} sem-home=[${_b7}] log=[$(cat "${d}/st/force-rebase.tsv" 2>/dev/null)] out=${_ob1}"; fi
+  # (c) o merge FORA da cabeça marcada AVISA sem barrar (rc 0); o da cabeça diz que é a vez; e os dois scripts de merge
+  #     chamam o pre-merge, e o verificado leva o motivo ao auto-rebase quando o head is diz rc 1
+  local _c1 _c2 _oc1 _oc2
+  _qh set 21 >/dev/null; _qh pre-merge 22; _c1="${_rc}"; _oc1="${_o}"; _qh pre-merge 21; _c2="${_rc}"; _oc2="${_o}"
+  _qh pre-merge 22 --before " 21"; local _oc3="${_o}"
+  if [ "${_c1}" -eq 0 ] && grep -qF '⚠️ #22 vai entrar na main FORA da cabeça: #21 está em fechamento' <<< "${_oc1}" \
+     && [ "${_c2}" -eq 0 ] && grep -qF '#21 é a cabeça marcada' <<< "${_oc2}" && grep -qF 'mergeia antes nesta série' <<< "${_oc3}" \
+     && python3 -I -c 'import sys
+v = open(sys.argv[1], encoding="utf-8").read(); m = open(sys.argv[2], encoding="utf-8").read()
+pre = v.find("head pre-merge \"${PR}\""); hs = v.find("HEAD_SHA=\"$(gh pr view")
+isr = v.find("head is \"${PR}\""); env = v.find("ONION_PR_FINALIZE_FORCE_REBASE=", isr); call = v.find("env \"${_rb_env[@]}\"", env)
+ok = 0 <= pre < hs and 0 <= isr < env < call and "_pq_is}\" -eq 1" in v[isr:env] and "head pre-merge \"${_p}\" --before" in m
+ok = ok and "&& _PQ_ON=1\n" in v and "[ \"$_rb_rc\" -eq 77 ] && die " in v and "PR-FINALIZE: pr-queue recusou o pedido da cabeça" in v and "&& die \"auto-rebase NÃO RODOU" in v
+sys.exit(0 if ok else 1)' "${pmv}" "${ms}"; then
+    record_pass "pr-queue-head: (c) merge fora da cabeça em fechamento ⇒ aviso, rc 0; o verificado e o merge-serial chamam o pre-merge, e o auto-rebase fora da cabeça leva o motivo"
+  else record_fail "pr-queue-head: (c) aviso no merge" "fora=${_c1} [${_oc1}] cabeça=${_c2} [${_oc2}] (ou a ligação no verificado/merge-serial sumiu)"; fi
+  # (d) o merge provado da cabeça a LIMPA; o de outro PR mantém a marca e avisa; o verificado chama o post-merge dentro
+  #     do ramo MERGED, depois do «✓ PR MERGED»
+  local _d1 _od2
+  _qh post-merge 22; _od2="${_o}"; [ -f "${d}/st/head" ]; _d1=$?
+  _qh post-merge 21
+  if [ "${_d1}" -eq 0 ] && grep -qF '#21 segue marcada' <<< "${_od2}" && [ ! -f "${d}/st/head" ] && grep -qF 'cabeça #21 mergeada — a marca foi limpa' <<< "${_o}" \
+     && python3 -I -c 'import sys
+v = open(sys.argv[1], encoding="utf-8").read()
+ok_ = v.find("printf '"'"'✓ PR #%s MERGED"); post = v.find("head post-merge \"${PR}\"")
+sys.exit(0 if 0 <= ok_ < post < v.find("_kg_guard_post\n", ok_) else 1)' "${pmv}"; then
+    record_pass "pr-queue-head: (d) merge provado da cabeça limpa a marca; merge de outro PR a mantém e avisa; o verificado limpa no ramo MERGED"
+  else record_fail "pr-queue-head: (d) limpeza depois do merge" "outro-mantém=${_d1} [${_od2}] cabeça=[${_o}]"; fi
+  # (e) forge ilegível ⇒ rc 2 «NÃO MEDI» (o pr-finalize avisa e segue); uso inválido ⇒ rc 3
+  local _e1 _e2
+  _o="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" QH_GH_FAIL=1 ONION_PR_QUEUE_STATE="${d}/st" bash ops/pr-queue.sh head is 22 2>&1)"; _e1=$?
+  _qh is abc; _e2="${_rc}"
+  _o="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" QH_GH_FAIL=1 ONION_PR_QUEUE_STATE="${d}/st" ONION_FINALIZE_CHECKPOINT=1 LC_ALL=C bash "${fin}" --rebase 2>&1)"; local _e3=$? _oe3="${_o}"
+  _qh set 21 >/dev/null; _qh is - --branch feat/b; local _e4="${_rc}"; _qh is - --branch feat/zz; local _e5="${_rc}" _oe5="${_o}"; _qh is 021; local _e6="${_rc}"
+  rm -f "${d}/st/head"
+  if [ "${_e1}" -eq 2 ] && [ "${_e2}" -eq 3 ] && [ "${_e3}" -ne 77 ] && grep -qF 'a cabeça da fila NÃO foi medida' <<< "${_oe3}" && ! grep -qF 'fora da fila' <<< "${_oe3}" \
+     && [ "${_e4}" -eq 1 ] && [ "${_e5}" -eq 0 ] && grep -qF 'não tem PR aberto (lido na lista' <<< "${_oe5}" && [ "${_e6}" -eq 0 ]; then
+    record_pass "pr-queue-head: (e) forge ilegível ⇒ rc 2 e o pr-finalize avisa e segue (nunca «fora da fila»); o PR da branch sai da lista; 021 é o #21; PR que não é número ⇒ rc 3"
+  else record_fail "pr-queue-head: (e) rc de falha" "gh=${_e1} uso=${_e2} pf-gh=${_e3} branch-com-pr=${_e4} branch-sem-pr=${_e5} zero=${_e6} out=${_oe3}"; fi
+}
+_family run_pr_queue_head_selftests || true
 _family run_marketplace_generate_selftests || true
 _family run_bootstrap_vertical_selftests || true
 _family run_scaffold_book_selftests || true
@@ -50213,11 +50406,12 @@ run_hook_regen_table_selftests() {
   local _rw; _rw="$(mktemp -d)"
   (
     set -uo pipefail
-    cd "${_rw}" && git init -q -b main && git config user.email t@t && git config user.name t
+    cd "${_rw}" || { echo "FALHA sandbox: cd"; exit 0; }; git init -q -b main && git config user.email t@t && git config user.name t
     echo base > a.txt && git add a.txt && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
-    git checkout -qb pr && echo v1 > a.txt && mkdir -p docs/evolution/review
-    printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > docs/evolution/review/pr.md
-    git add -A
+    # SAC-650: o «pendente» diz o head que a revisão viu — o código vai num commit, e o resíduo o nomeia
+    git checkout -qb pr && echo v1 > a.txt && git add a.txt && git commit -qm pr && mkdir -p docs/evolution/review
+    printf -- '---\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nverdict: APPROVED\n---\n' "$(git rev-parse HEAD)" > docs/evolution/review/pr.md
+    git add docs   # não -A: o `out` desta bancada mora na raiz do repo, e stageado seria código que o refutador não leu
     # shellcheck source=/dev/null
     . "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh"
     R=docs/evolution/review/pr.md
@@ -50236,6 +50430,126 @@ run_hook_regen_table_selftests() {
   else record_fail "hook-regen: (r56) o recarimbo lava resíduo" "$(tail -1 "${_rw}/out")"; fi
   rm -rf "${_rw}"
 
+  # (ph) O «PENDENTE» DIZ O QUE VIU (SAC-650, 2026-12-02): o caso do #1816, por EXECUÇÃO na lib real. O refutador leu o
+  #      head H; depois dele entra uma cura no código ⇒ o carimbo do pendente RECUSA, nomeando o arquivo; o pendente sem
+  #      reviewed_head ⇒ RECUSA; o pendente cujo head é o código de agora (só o resíduo mudou) ⇒ carimba; e o mesmo depois
+  #      de um rebase limpo (o +/− é estável) ⇒ carimba. MUTANTE: a lib com o onion_r56_pending_check sempre verde.
+  _ph_run() {  # $1 = lib → "OK" ou "FALHA …"
+    local _lib="$1" _w; _w="$(mktemp -d)"
+    (
+      set -uo pipefail
+      mkdir -p "${_w}/r" && cd "${_w}/r" || { echo "FALHA sandbox: cd"; exit 0; }   # cd conferido: nada de git fora do sandbox
+      git init -q -b main && git config user.email t@t && git config user.name t
+      seq 1 12 > a.txt && echo b0 > b.txt && git add -A && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
+      git checkout -qb pr && sed -i '6s/.*/seis-do-pr/' a.txt && git commit -qam pr && H="$(git rev-parse HEAD)"
+      mkdir -p docs/evolution/review; R=docs/evolution/review/pr.md
+      # shellcheck source=/dev/null
+      . "${_lib}"
+      # (ph1) pendente SEM reviewed_head ⇒ recusa, e o resíduo fica intocado
+      printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > "$R"; git add "$R"
+      if onion_r56_restamp "$R" "$R" "$(printf '%064d' 1)" > ../out1; then echo "FALHA ph1 pendente sem head carimbou"; exit 0; fi
+      grep -q "^reviewed_diff_sha256: pendente$" "$R" && grep -q 'sem .reviewed_head:' ../out1 || { echo "FALHA ph1 $(cat ../out1)"; exit 0; }
+      # (ph2) a cura escrita DEPOIS do refutador ⇒ recusa, nomeando b.txt
+      printf -- '---\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nverdict: APPROVED\n---\n' "$H" > "$R"
+      echo cura-depois > b.txt && git add -A
+      if onion_r56_restamp "$R" "$R" "$(printf '%064d' 2)" > ../out2; then echo "FALHA ph2 código novo carimbado como revisado"; exit 0; fi
+      grep -q "^reviewed_diff_sha256: pendente$" "$R" && grep -q 'mudou depois da revisão: b.txt' ../out2 || { echo "FALHA ph2 $(cat ../out2)"; exit 0; }
+      # (ph3) sem a cura (o índice é o head revisado + o resíduo) ⇒ carimba os dois
+      git checkout -q HEAD -- b.txt
+      onion_r56_restamp "$R" "$R" "$(printf '%064d' 3)" > ../out3 || { echo "FALHA ph3 o head revisado foi recusado: $(cat ../out3)"; exit 0; }
+      grep -q "^reviewed_diff_sha256: $(printf '%064d' 3)$" "$R" && grep -q '^reviewed_code_sha256: [0-9a-f]\{64\}$' "$R" || { echo "FALHA ph3 carimbo"; exit 0; }
+      # (ph4) rebase LIMPO depois da revisão (a main muda outra linha): o head revisado é o pré-rebase, e carimba
+      git checkout -q "$R" 2>/dev/null; git reset -q; rm -f "$R"; git checkout -q main && sed -i '1s/.*/um-da-main/' a.txt && git commit -qam m \
+        && git update-ref refs/remotes/origin/main HEAD && git checkout -q pr && git rebase -q main >/dev/null 2>&1 || { echo "FALHA ph4 rebase"; exit 0; }
+      printf -- '---\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nverdict: APPROVED\n---\n' "$H" > "$R"; git add "$R"
+      onion_r56_restamp "$R" "$R" "$(printf '%064d' 4)" > ../out4 || { echo "FALHA ph4 rebase limpo recusado: $(cat ../out4)"; exit 0; }
+      # (ph5) o índice da KB fica fora do hash (contagens regravadas), mas a ENTRADA escrita depois do refutador ⇒ recusa;
+      #       só a contagem mudada ⇒ carimba
+      mkdir -p docs/knowledge-base && printf '# KB\n- **3** em `a/`\n- [a](a.md) · adr-0002\n' > docs/knowledge-base/index.md && git add -A docs/knowledge-base \
+        && git commit -qm kb && H5="$(git rev-parse HEAD)"
+      printf -- '---\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nverdict: APPROVED\n---\n' "$H5" > "$R"; git add "$R"
+      printf -- '- [nova](nova.md)\n' >> docs/knowledge-base/index.md && git add docs/knowledge-base/index.md
+      if onion_r56_restamp "$R" "$R" "$(printf '%064d' 5)" > ../out5; then echo "FALHA ph5 entrada nova da KB carimbada sem revisão"; exit 0; fi
+      grep -q 'index.md (entradas)' ../out5 || { echo "FALHA ph5 $(cat ../out5)"; exit 0; }
+      # o número de uma ENTRADA (o id do ADR) não é contagem: muda ⇒ recusa
+      git checkout -q HEAD -- docs/knowledge-base/index.md && sed -i 's/adr-0002/adr-0009/' docs/knowledge-base/index.md && git add docs/knowledge-base/index.md
+      if onion_r56_restamp "$R" "$R" "$(printf '%064d' 7)" > ../out7; then echo "FALHA ph5 o id da entrada mudou e carimbou"; exit 0; fi
+      git checkout -q HEAD -- docs/knowledge-base/index.md && sed -i 's/\*\*3\*\*/**4**/' docs/knowledge-base/index.md && git add docs/knowledge-base/index.md
+      onion_r56_restamp "$R" "$R" "$(printf '%064d' 6)" > ../out6 || { echo "FALHA ph5 só a contagem foi recusada: $(cat ../out6)"; exit 0; }
+      # (ph6) a MESMA linha movida de lugar no arquivo que a main não tocou (o hash +/− não vê) ⇒ recusa, nomeando o arquivo
+      #       Arquivo que JÁ EXISTIA na base (o vetor que o hash +/− não vê: a mesma linha + em outra posição), com nome
+      #       não-ASCII (o cabeçalho do diff o cita entre aspas)
+      git reset -q --hard HEAD   # no sandbox (o cd acima é conferido): limpa o resíduo e o índice da KB do (ph5)
+      git checkout -q main && seq 1 12 > 'ação.txt' && git add 'ação.txt' && git commit -qm g0 && git update-ref refs/remotes/origin/main HEAD \
+        && git checkout -q pr && git rebase -q main >/dev/null 2>&1 || { echo "FALHA ph6 base"; exit 0; }
+      sed -i '3a guarda' 'ação.txt' && git add 'ação.txt' && git commit -qm g && H6="$(git rev-parse HEAD)"
+      printf -- '---\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nverdict: APPROVED\n---\n' "$H6" > "$R"; git add "$R"
+      git checkout -q main -- 'ação.txt' && sed -i '9a guarda' 'ação.txt' && git add 'ação.txt'
+      [ "$(onion_codehash "$R")" = "$(onion_codehash_at "$R" "$H6")" ] || { echo "FALHA ph6-controle: o hash +/− VIU a linha movida — o caso não reproduz o vetor"; exit 0; }
+      if onion_r56_restamp "$R" "$R" "$(printf '%064d' 8)" > ../out8; then echo "FALHA ph6 a linha movida depois da revisão carimbou"; exit 0; fi
+      grep -q 'mudou depois da revisão: ação.txt' ../out8 || { echo "FALHA ph6 $(cat ../out8)"; exit 0; }
+      echo OK
+    ) > "${_w}/out" 2>&1
+    tail -1 "${_w}/out"; rm -rf "${_w}"
+  }
+  local _ph _phd _phi=1 _phmrc=1; _phd="$(mktemp -d)"; local _phm="${_phd}/regen-lib-ph-mut.sh"
+  _ph="$(_ph_run "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh")"
+  if [ "${_ph}" = OK ]; then _phi=0; record_pass "hook-regen: (ph) o pendente diz o head revisado — sem head recusa, código escrito depois recusa nomeando o arquivo, o head de agora carimba, o rebase limpo também, a entrada nova ou o id de entrada do índice da KB recusa (só a contagem passa), e a linha movida onde a main não mexeu recusa"
+  else record_fail "hook-regen: (ph) o pendente carimba o que ninguém viu" "${_ph}"; fi
+  sed 's/^onion_r56_pending_check() {$/onion_r56_pending_check() { return 0/' "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" > "${_phm}"
+  [ "$(_ph_run "${_phm}")" = OK ] && _phmrc=0
+  _prove_mutation "hook-regen: (ph) MUT: o onion_r56_pending_check sempre verde" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phm}" "${_phi}" "${_phmrc}"
+  local _phk="${_phd}/regen-lib-ph-kbi-mut.sh" _phkrc=1
+  python3 -I - "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phk}" <<'PYK'
+import sys; s = open(sys.argv[1], encoding="utf-8").read()
+a = '[ "${seen}" = "${code}" ] && [ "${kseen}" = "${know}" ] && [ "${#moved[@]}" = 0 ] && return 0'
+open(sys.argv[2], "w", encoding="utf-8").write(s.replace(a, '[ "${seen}" = "${code}" ] && [ "${#moved[@]}" = 0 ] && return 0', 1))
+PYK
+  [ "$(_ph_run "${_phk}")" = OK ] && _phkrc=0
+  _prove_mutation "hook-regen: (ph5) MUT: o pendente sem a comparação das entradas do índice da KB" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phk}" "${_phi}" "${_phkrc}"
+  local _phv="${_phd}/regen-lib-ph-moved-mut.sh" _phvrc=1
+  sed 's/^    moved+=("${mf}")$/    :/' "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" > "${_phv}"
+  [ "$(_ph_run "${_phv}")" = OK ] && _phvrc=0
+  _prove_mutation "hook-regen: (ph6) MUT: o pendente sem a conferência do arquivo inteiro onde a main não mexeu" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phv}" "${_phi}" "${_phvrc}"
+  # (rl) O RECARIMBO DA FÓRMULA COM PROVA (SAC-651): o selo gravado na forma ANTIGA, na base em que foi gravado ⇒
+  #      onion_r56_reseal_legacy grava a NOVA e a PROVA no corpo (rc 0); de novo ⇒ nada a fazer (rc 2); o selo antigo de
+  #      OUTRO código ⇒ recusa intacto (rc 1). MUTANTE: sem a conferência da forma antiga. (O selo antigo depois de um
+  #      rebase que muda o contexto cai no mesmo rc 1 — a forma antiga muda com o contexto, medido no (hs1) — e não tem caso próprio.)
+  _rl_run() {
+    local _lib="$1" _w; _w="$(mktemp -d)"
+    (
+      set -uo pipefail
+      mkdir -p "${_w}/r" && cd "${_w}/r" || { echo "FALHA sandbox: cd"; exit 0; }   # cd conferido: nada de git fora do sandbox
+      git init -q -b main && git config user.email t@t && git config user.name t
+      seq 1 12 > a.txt && git add a.txt && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
+      git checkout -qb pr && sed -i '6s/.*/seis-do-pr/' a.txt && git commit -qam pr && mkdir -p docs/evolution/review
+      R=docs/evolution/review/pr.md
+      # shellcheck source=/dev/null
+      . "${_lib}"
+      L="$(onion_codehash_legacy "$R")"; N="$(onion_codehash "$R")"
+      printf -- '---\nreviewed_diff_sha256: %s\nreviewed_code_sha256: %s\nverdict: APPROVED\n---\n\ncorpo\n' "$(printf '%064d' 1)" "$L" > "$R"; git add "$R"
+      onion_r56_reseal_legacy "$R" "$R" > ../o1; r1=$?
+      [ "$r1" = 0 ] && grep -q "^reviewed_code_sha256: ${N}$" "$R" && grep -q "selo antigo .${L}. = onion_codehash_legacy" "$R" \
+        && grep -q "gravado .${N}. = onion_codehash" "$R" || { echo "FALHA rl1 rc=$r1 $(cat ../o1)"; exit 0; }
+      onion_r56_reseal_legacy "$R" "$R" > ../o2; r2=$?; [ "$r2" = 2 ] || { echo "FALHA rl2 rc=$r2 (esperava 2: já na forma nova)"; exit 0; }
+      # o selo antigo de um código que NÃO é o de agora (outra linha do PR) ⇒ recusa, e o resíduo fica intocado
+      sed -i '6s/.*/seis-revisado-antes/' a.txt && git add a.txt; L2="$(onion_codehash_legacy "$R")"; git checkout -q HEAD -- a.txt
+      sed -i "s|^reviewed_code_sha256: .*|reviewed_code_sha256: ${L2}|" "$R"; cp "$R" ../before
+      onion_r56_reseal_legacy "$R" "$R" > ../o3; r3=$?
+      [ "$r3" = 1 ] && cmp -s "$R" ../before || { echo "FALHA rl3 rc=$r3 o selo de outro código foi convertido"; exit 0; }
+      echo OK
+    ) > "${_w}/out" 2>&1
+    tail -1 "${_w}/out"; rm -rf "${_w}"
+  }
+  local _rl _rlm="${_phm%/*}/regen-lib-rl-mut.sh" _rli=1 _rlmrc=1
+  _rl="$(_rl_run "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh")"
+  if [ "${_rl}" = OK ]; then _rli=0; record_pass "hook-regen: (rl) o selo antigo vira o novo com prova no corpo; de novo é nada a fazer; o selo antigo de outro código é recusado intacto"
+  else record_fail "hook-regen: (rl) recarimbo da fórmula" "${_rl}"; fi
+  sed 's/^  if \[ -z "${leg}" \] || \[ "${rcode}" != "${leg}" \]; then$/  if false; then/' "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" > "${_rlm}"
+  [ "$(_rl_run "${_rlm}")" = OK ] && _rlmrc=0
+  _prove_mutation "hook-regen: (rl) MUT: sem a conferência da forma antiga" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_rlm}" "${_rli}" "${_rlmrc}"
+  unset -f _ph_run _rl_run; rm -rf "${_phd}"
+
   # (hs) O SELO ESTÁVEL SOB REBASE (SAC-625, 2026-11-30): o hash de código levava as linhas de CONTEXTO (patch-id), e o
   #      selo do #1795 quebrou 2 vezes com o código idêntico. Por EXECUÇÃO, sourçando a lib real:
   #      (hs1) a base muda uma linha do CONTEXTO do hunk (a 2 de distância) e o PR é reaplicado igual ⇒ o hash NÃO muda;
@@ -50247,7 +50561,7 @@ run_hook_regen_table_selftests() {
     set -uo pipefail
     trap 'echo "MORREU na linha ${LINENO} (rc $?): ${BASH_COMMAND}"' ERR
     # o repo mora num SUBdiretório: o `out` ao lado dele não pode ser rastreado (o `git add -A` o pegava, e o rebase o reescrevia por baixo do fd aberto — a saída sumia)
-    mkdir -p "${_rw}/r" && cd "${_rw}/r" && git init -q -b main && git config user.email t@t && git config user.name t
+    mkdir -p "${_rw}/r" && cd "${_rw}/r" || { echo "FALHA sandbox: cd"; exit 0; }; git init -q -b main && git config user.email t@t && git config user.name t
     seq 1 12 > a.txt && git add a.txt && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
     git checkout -qb pr && sed -i '6s/.*/seis-do-pr/' a.txt && mkdir -p docs/evolution/review
     printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > docs/evolution/review/pr.md
@@ -55529,7 +55843,7 @@ run_residue_schema_selftests() {
     record_pass "residue-schema: (a) o esqueleto cru reprova no esquema, nomeando os campos a preencher"
   else record_fail "residue-schema: (a) esqueleto cru" "rc=${rc} out=[${out}]"; fi
   # (b) preenchido (só os valores, sem mexer no resto), passa — e todo campo do enum vem do validador
-  sed 's/^findings_total: PREENCHA/findings_total: 2/;s/^findings_real: PREENCHA/findings_real: 1/;s/^findings_blocking: PREENCHA/findings_blocking: 1/;s/^findings_fixed: PREENCHA/findings_fixed: 1/;s/^tokens: PREENCHA/tokens: 0/;s/^duration_min: PREENCHA/duration_min: 0/;s/^verdict: PREENCHA/verdict: REJECTED_AND_FIXED/;s/^elenxo: PREENCHA/elenxo: true/;s/^reviewer: PREENCHA/reviewer: x/' "${d}/sk.md" > "${d}/ok.md"
+  sed 's/^findings_total: PREENCHA/findings_total: 2/;s/^findings_real: PREENCHA/findings_real: 1/;s/^findings_blocking: PREENCHA/findings_blocking: 1/;s/^findings_fixed: PREENCHA/findings_fixed: 1/;s/^tokens: PREENCHA/tokens: 0/;s/^duration_min: PREENCHA/duration_min: 0/;s/^verdict: PREENCHA/verdict: REJECTED_AND_FIXED/;s/^elenxo: PREENCHA/elenxo: true/;s/^reviewer: PREENCHA/reviewer: x/;s/^reviewed_head: PREENCHA/reviewed_head: 0123abc/' "${d}/sk.md" > "${d}/ok.md"
   rc=0; out="$(bash "${v}" --schema "${d}/ok.md" 2>&1)" || rc=$?
   if [ "${rc}" -eq 0 ]; then record_pass "residue-schema: (b) o esqueleto preenchido passa no esquema"
   else record_fail "residue-schema: (b) preenchido" "rc=${rc} out=[${out}]"; fi
@@ -55543,6 +55857,23 @@ run_residue_schema_selftests() {
   bash "${v}" --schema "${d}/c3.md" >/dev/null 2>&1 && bad="${bad} code-pendente"
   if [ -z "${bad}" ]; then record_pass "residue-schema: (c) verdict fora do enum, tokens ausente e reviewed_code_sha256 'pendente' reprovam"
   else record_fail "residue-schema: (c) defeitos do histórico" "passaram:${bad}"; fi
+  # (rh) SAC-650: o esqueleto traz o campo reviewed_head a PREENCHER (nunca o HEAD da hora: ele pode já ter a cura que
+  #      ninguém revisou), e um reviewed_head fora da forma (o PREENCHA cru inclusive) reprova no esquema. MUTANTE: o
+  #      validador sem a conferência da forma ⇒ (rh) reprova.
+  local _rhv="${d}/rac-intacto.sh" _rhm="${d}/rac-mut.sh" _rhi=1 _rhmr=1
+  cp "${v}" "${_rhv}"; grep -vF 'echo "reviewed_head é o sha do commit' "${v}" > "${_rhm}"
+  sed 's/^reviewed_head: .*/reviewed_head: o-que-li/' "${d}/ok.md" > "${d}/rh.md"
+  _rh_case() {  # $1 = validador → 0 se o esqueleto tem reviewed_head em hex, o ok.md passa e o rh.md reprova nomeando o campo
+    grep -qx 'reviewed_head: PREENCHA' "${d}/sk.md" || return 1
+    bash "$1" --schema "${d}/ok.md" >/dev/null 2>&1 || return 1
+    local _o; _o="$(bash "$1" --schema "${d}/rh.md" 2>&1)" && return 1   # capturado e lido por here-string: sob pipefail o cano até o grep levava o rc 1 do validador
+    grep -q 'reviewed_head é o sha' <<< "${_o}"
+  }
+  if _rh_case "${_rhv}"; then _rhi=0; record_pass "residue-schema: (rh) o esqueleto traz o reviewed_head a preencher, e um reviewed_head fora da forma reprova no esquema"
+  else record_fail "residue-schema: (rh) reviewed_head" "esqueleto=[$(grep '^reviewed_head' "${d}/sk.md")] rh=[$(bash "${v}" --schema "${d}/rh.md" 2>&1 | head -2)]"; fi
+  _rh_case "${_rhm}" && _rhmr=0
+  _prove_mutation "residue-schema: (rh) MUT: o validador sem a conferência da forma do reviewed_head" "${_rhv}" "${_rhm}" "${_rhi}" "${_rhmr}"
+  unset -f _rh_case
   # (d) FONTE ÚNICA: o enum que o julgamento do PR usa é o mesmo que o esquema usa (uma definição no arquivo)
   if [ "$(grep -c '^VERDICT_ENUM=' "${v}")" = 1 ] && [ "$(grep -c '^NUMERIC_FIELDS=' "${v}")" = 1 ] \
      && grep -q 'for f in ${NUMERIC_FIELDS}; do' "${v}" && grep -q '_verdict_ok "${_VERD}"' "${v}"; then
@@ -57892,8 +58223,10 @@ run_selector_per_file_selftests() {
   #     não voltar às ~100 do prefixo de diretório; isso fica.
   #     TETO 42 (era 40), medido em 2026-12-01: o pr-ready do #1812 (SAC-625) confere o resíduo pela regra do verificado, e
   #     o pr-queue do #1814 (SAC-626) diz se o PR tem resíduo — pr_ready e pr_queue são leitoras legítimas (41 medidas).
+  #     TETO 43 (era 42), medido em 2026-12-02: a família pr_queue_head do #1818 (SAC-649) exercita o mesmo ops/pr-queue.sh
+  #     (a cabeça da fila) e o pr-finalize --rebase, que leem o resíduo — leitora legítima (43 medidas).
   s="$(_spf_sel --affected docs/evolution/review/zz-spf-residuo.md)"; n="$(_spf_n "${s}")"
-  if [ "${s}" != "ALL" ] && [ "${n}" -le 42 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
+  if [ "${s}" != "ALL" ] && [ "${n}" -le 43 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
      && [[ "${s}" == *",gitattributes_eol,"* ]] && [[ "${s}" != *",vendor_scrub,"* ]] && [[ "${s}" != *",plugin_bundle,"* ]] \
      && [[ "${s}" != *",durable_commit,"* ]]; then
     record_pass "selector-per-file: (a) resíduo ⇒ ${n} famílias, com review_artifact/review_ledger/núcleo, sem varredora de *.md nem quem só varre o ancestral docs/evolution/ (durable_commit)"

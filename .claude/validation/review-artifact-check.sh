@@ -200,6 +200,9 @@ _schema_problems() {  # $1=arquivo → uma linha por problema; vazio = o frontma
   case "${v}" in pendente) ;; *) grep -qE '^[0-9a-f]{64}$' <<< "${v}" || echo "reviewed_diff_sha256 tem de ser 'pendente' (revisão nova) ou o hash de 64 hex, não '${v}'" ;; esac
   v="$(_field_of "${f}" reviewed_code_sha256)"
   [ -z "${v}" ] || grep -qE '^[0-9a-f]{64}$' <<< "${v}" || echo "reviewed_code_sha256 só existe carimbado (64 hex) — apague a linha, o pr-finalize a escreve ('${v}')"
+  # SAC-650 (2026-12-02): o «pendente» diz o head que o refutador leu; presente, é um sha de commit (7 a 40 hex)
+  v="$(_field_of "${f}" reviewed_head)"
+  [ -z "${v}" ] || grep -qE '^[0-9a-f]{7,40}$' <<< "${v}" || echo "reviewed_head é o sha do commit que o refutador leu (7 a 40 hex), não '${v}'"
   for v in ${NUMERIC_FIELDS}; do
     case "$(_field_of "${f}" "${v}")" in ''|*[!0-9]*) echo "${v} tem de ser número (0 = não medido, e diga isso em 'nota:')" ;; esac
   done
@@ -215,6 +218,9 @@ case "${1:-}" in
   --skeleton)
     _br="${2:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null)}"
     printf -- '---\nbranch: %s\npr: pendente\ndate: %s\nreviewed_diff_sha256: pendente\n' "${_br}" "$(date +%F)"
+    # SAC-650: o head que o refutador leu (o pr-finalize só carimba o pendente se o código de agora for o dele). NÃO sai
+    # preenchido (achado da passada isolada): o HEAD da hora de gerar o esqueleto pode já ter a cura que ninguém revisou
+    printf 'reviewed_head: PREENCHA\n'
     # findings_blocking logo depois de findings_real: é a partição dele (os reais que BLOQUEIAM)
     for _f in ${NUMERIC_FIELDS} findings_fixed; do printf '%s: PREENCHA\n' "${_f}"
       [ "${_f}" = findings_real ] && printf 'findings_blocking: PREENCHA\n'; done
@@ -223,6 +229,7 @@ case "${1:-}" in
     printf '# Passada adversarial: `%s`\n\n' "${_br}"
     printf '> Preencha o frontmatter: os campos numéricos são números (0 = não medido, dito em `nota:`); `verdict` é um\n'
     printf '> de: %s; `elenxo` é true ou false. `reviewed_diff_sha256: pendente` fica: o pr-finalize carimba.\n' "${VERDICT_ENUM}"
+    printf '> `reviewed_head` é o commit que o refutador LEU: código escrito depois dele faz o carimbo recusar (re-revise e troque o head). Commite o código ANTES de pedir a revisão.\n'
     printf '> `findings_blocking` = quantos dos reais BLOQUEIAM (0 ≤ blocking ≤ real); o resto é LIMITE e vai em\n'
     printf '> `## Limites declarados`. Aqui 0 quer dizer "nenhum bloqueia": se a passada não triou, APAGUE a linha\n'
     printf '> (ausente = não triado). Régua: `.claude/commands/common/prompts/review-triage.md`.\n'
