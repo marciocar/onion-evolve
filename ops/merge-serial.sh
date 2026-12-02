@@ -58,6 +58,8 @@
 #    Se a anotação diz que ele APONTOU violação, a série PARA: dispensar achado é decisão humana, com
 #    motivo próprio, nunca o motivo padrão desta ferramenta. Anotação ilegível também para.
 #  · SAÍDA: uma linha por PR com o estado PROVADO (mergedAt lido do forge depois do merge).
+#  · CABEÇA DA FILA (SAC-649): avisa, no pré-voo, o PR da série que não é a cabeça marcada (ops/pr-queue.sh head); o
+#    verificado repete o aviso no merge, leva o motivo ao auto-rebase fora da cabeça e limpa a cabeça mergeada.
 #  · O CORPO INTEIRO É UMA FUNÇÃO, chamada na ÚLTIMA linha: o bash lê a função toda antes de rodar,
 #    então editar este arquivo no meio de uma série não muda o que a série executa (defeito 2).
 #
@@ -150,6 +152,19 @@ main() {
   _slug="$(gh pr view "${PRS[0]}" --json headRepositoryOwner,headRepository \
            --jq '.headRepositoryOwner.login + "/" + .headRepository.name' 2>/dev/null)"
   [ -n "${_slug}" ] && [ "${_slug}" != "/" ] || die "não consegui ler owner/repo do PR #${PRS[0]}"
+
+  # ── A CABEÇA DA FILA (SAC-649, 2026-12-02; «três rebases é falta de método», o #1811): cada PR da série que NÃO é a
+  # cabeça marcada, com a cabeça em fechamento, é AVISADO aqui, antes de começar — aviso, nunca trava. A leitura é a do
+  # ops/pr-queue.sh head (uma só); o verificado repete o aviso na hora do merge (a cabeça pode mudar no meio da série)
+  # e é ELE que limpa a cabeça depois do merge provado. Irmão ausente (sandbox, adotante) = sem aviso.
+  if [ -f "${_here}/pr-queue.sh" ]; then
+    local _before=""   # a cabeça marcada que mergeia ANTES nesta série não é aviso para os seguintes
+    for _p in "${PRS[@]}"; do
+      [ -n "${SKIP[${_p}]:-}" ] && continue
+      timeout 120 bash "${_here}/pr-queue.sh" head pre-merge "${_p}" --before "${_before}" 2>&1 | sed 's/^/  /' || true
+      _before="${_before} ${_p}"
+    done
+  fi
 
   # ── espera do CI de UM head, FORA do lock. rc 0 pronto · 2 CONFLICTING (sem CI) · 1 teto vencido ──
   _wait_ci() {

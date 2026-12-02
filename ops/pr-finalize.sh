@@ -71,6 +71,7 @@ while [ $# -gt 0 ]; do
     --push) PUSH=1 ;;
     --check) CHECK=1 ;;
     --rebase) REBASE=1 ;;
+    --force-rebase) shift; FORCE_REBASE="${1-}" ;;   # SAC-649: rebase fora da cabeça da fila, com motivo (ver «A CABEÇA DA FILA»)
     -m) shift; SUBJ="${1:?-m exige assunto}" ;;
     *) die "argumento desconhecido: $1" ;;
   esac
@@ -227,6 +228,30 @@ if [ "${PUSH}" = 1 ] && [ "${ONION_PR_QUEUE:-on}" != off ] && [ -r ops/pr-queue.
        die "a fila de PRs do core está acima do teto: nada foi commitado, rebaseado nem enviado (drene antes; ONION_PR_QUEUE=off só por decisão nomeada)" ;;
     3) die "pr-queue recusou a configuração: ${_pq_out##*$'\n'}" ;;
     *) echo "PR-FINALIZE: ⚠️ a fila de PRs NÃO foi medida (pr-queue rc=${_pq_rc}: ${_pq_out##*$'\n'}) — sigo, e o pulso da batuta mede de novo" >&2 ;;
+  esac
+fi
+# ── A CABEÇA DA FILA (SAC-649, 2026-12-02) ────────────────────────────────────────────────────────────────────────
+# «três rebases é falta de método» (maestro, 01/12): o #1811 rebaseou 3 vezes porque vários PRs fechavam juntos. Rebase
+# só na CABEÇA da fila (ops/pr-queue.sh head: a marcada, ou a derivada, o PR pronto mais antigo), logo antes do merge.
+# Fora dela o --rebase é RECUSADO com rc 77 (EX_NOPERM: não é a vez deste PR), antes de commitar o índice ou rebasear:
+# a recusa não deixa nada feito. --force-rebase "<motivo>" passa e REGISTRA o motivo (force-rebase.tsv, no estado da
+# fila). ONION_PR_FINALIZE_FORCE_REBASE é o MESMO escape por ambiente, para o ops/pr-merge-verified.sh: ele roda o
+# pr-finalize DA BRANCH, que pode ser anterior a esta flag, e uma flag desconhecida morreria lá. Fila ilegível (rc 2)
+# avisa e segue, como o teto; uso inválido (rc 3: --force-rebase sem motivo) e força sem registro (rc 4) morrem.
+if [ -n "${FORCE_REBASE+x}" ] && [ "${REBASE}" != 1 ]; then die "--force-rebase só vale com --rebase"; fi
+if [ "${REBASE}" = 1 ] && [ -r ops/pr-queue.sh ]; then
+  _step "cabeça da fila"
+  # a flag vale mesmo vazia (e morre: motivo é obrigatório); o ambiente só vale preenchido (exportado vazio = ausente)
+  _fr_args=()
+  if [ -n "${FORCE_REBASE+x}" ]; then _fr_args=(--force "${FORCE_REBASE}")
+  elif [ -n "${ONION_PR_FINALIZE_FORCE_REBASE:-}" ]; then _fr_args=(--force "${ONION_PR_FINALIZE_FORCE_REBASE}"); fi
+  _hd_out="$(timeout 180 bash ops/pr-queue.sh head is "${PRNUM:--}" --branch "${BR}" "${_fr_args[@]}" 2>&1)"; _hd_rc=$?
+  case "${_hd_rc}" in
+    0) printf '%s\n' "${_hd_out}" | sed 's/^/PR-FINALIZE: /' ;;
+    1) printf '%s\n' "${_hd_out}" | sed 's/^/PR-FINALIZE: /' >&2
+       echo "PR-FINALIZE: --rebase RECUSADO fora da cabeça da fila: nada foi commitado, rebaseado nem enviado" >&2; exit 77 ;;
+    3|4) die "pr-queue recusou o pedido da cabeça: ${_hd_out##*$'\n'}" ;;   # 4 = o --force-rebase não foi registrado
+    *) echo "PR-FINALIZE: ⚠️ a cabeça da fila NÃO foi medida (pr-queue rc=${_hd_rc}: ${_hd_out##*$'\n'}) — sigo com o rebase" >&2 ;;
   esac
 fi
 _PRECOMMIT=0
