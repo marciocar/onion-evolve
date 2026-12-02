@@ -55732,7 +55732,7 @@ run_residue_schema_selftests() {
   _rh_case() {  # $1 = validador → 0 se o esqueleto tem reviewed_head em hex, o ok.md passa e o rh.md reprova nomeando o campo
     grep -qx 'reviewed_head: PREENCHA' "${d}/sk.md" || return 1
     bash "$1" --schema "${d}/ok.md" >/dev/null 2>&1 || return 1
-    local _o; _o="$(bash "$1" --schema "${d}/rh.md" 2>&1)" && return 1   # sob pipefail, `bash … | grep -q` leva o rc 1 do validador
+    local _o; _o="$(bash "$1" --schema "${d}/rh.md" 2>&1)" && return 1   # capturado e lido por here-string: sob pipefail o cano até o grep levava o rc 1 do validador
     grep -q 'reviewed_head é o sha' <<< "${_o}"
   }
   if _rh_case "${_rhv}"; then _rhi=0; record_pass "residue-schema: (rh) o esqueleto traz o reviewed_head a preencher, e um reviewed_head fora da forma reprova no esquema"
