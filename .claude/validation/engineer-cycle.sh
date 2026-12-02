@@ -50,7 +50,7 @@ command -v python3 >/dev/null 2>&1 || { echo "engineer-cycle: python3 ausente" >
 export CYCLE_HERE="${HERE}"
 
 PYSRC="$(cat <<'PY'
-import datetime, json, os, re, shlex, subprocess, sys
+import datetime, json, os, re, shlex, stat, subprocess, sys
 
 HERE = os.environ['CYCLE_HERE']
 CARD_RE = re.compile(r'^[A-Z]{2,6}-[0-9]+$')
@@ -340,15 +340,21 @@ def receipts(st):
     id do card nos args (campo `cards`) e, no recibo sem card (`/engineer:pre-pr` sem args), pela worktree do ciclo.
     LÊ, não exige: exigir o recibo para avançar é a fatia 2 do SAC-707. Recibo ilegível conta como ausente."""
     out, d = {}, receipt_dir()
-    if not os.path.isdir(d): return out
-    wt = os.path.realpath(st.get('worktree') or '')
+    if os.path.islink(d) or not os.path.isdir(d): return out
+    wt = os.path.realpath(st['worktree']) if st.get('worktree') else None   # realpath('') seria o cwd
     for sub in sorted(os.listdir(d)):
+        # todas as pastas: o hook grava na do 1º card dos args, e o card do ciclo pode ser o 2º (refutador, item 5)
         p = os.path.join(d, sub)
-        if not os.path.isdir(p) or (sub != st['card'] and sub != '_sem-card'): continue
+        if os.path.islink(p) or not os.path.isdir(p): continue
         for fn in sorted(os.listdir(p)):
             if not fn.endswith('.json'): continue
+            fp = os.path.join(p, fn)
+            # só o que o hook grava: arquivo regular, sem link (symlink ou hardlink) e 0400 (refutador, item 2)
+            try: sb = os.lstat(fp)
+            except OSError: continue
+            if not stat.S_ISREG(sb.st_mode) or sb.st_nlink != 1 or stat.S_IMODE(sb.st_mode) != 0o400: continue
             try:
-                with open(os.path.join(p, fn), encoding='utf-8') as f: r = json.load(f)
+                with open(fp, encoding='utf-8') as f: r = json.load(f)
             except (OSError, ValueError): continue
             if not isinstance(r, dict) or not isinstance(r.get('stage'), str): continue
             cards = r.get('cards') if isinstance(r.get('cards'), list) else []

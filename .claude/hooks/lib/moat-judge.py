@@ -1017,8 +1017,14 @@ def _moat_tmux_own_pane(base, args):
     return False
 
 
+# ESTADO PROTEGIDO de dono-hook (não de wrapper): a batuta (SAC-671) e os recibos do ciclo (SAC-708). Os dois ganham a
+# defesa de pasta-mãe (mover, apagar ou ligar um ancestral) e de hardlink pela origem. O refutador do SAC-708 mediu
+# `rm -rf`, `mv` e `ln -s` em ~/.local/state/onion/cycle e `ln` de um recibo passando com rc 0 quando só a batuta a tinha.
+_MOAT_STATE_SUFFIXES = ("/onion/baton", "/onion/cycle/receipts")
+
+
 def _moat_baton_targets():
-    return [pat for cls, pat, _w in MOAT_PATHS if cls == "deploy" and pat.rstrip("/").endswith("/onion/baton")]
+    return [pat for cls, pat, _w in MOAT_PATHS if cls == "deploy" and pat.rstrip("/").endswith(_MOAT_STATE_SUFFIXES)]
 
 
 def _moat_baton_ancestor(p, verb):

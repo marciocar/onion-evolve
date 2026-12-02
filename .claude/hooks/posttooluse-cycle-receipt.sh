@@ -11,7 +11,8 @@
 #   modo `tool`   (PostToolUse, matcher Skill): o comando chamado pelo MODELO chega com tool_name Skill e
 #                 tool_input {skill, args}. Fixture: .claude/validation/fixtures/cycle-receipt/posttooluse-skill.json.
 #   modo `prompt` (UserPromptSubmit): o comando DIGITADO não passa pelo PostToolUse; chega como prompt cru
-#                 «/<comando> <args>».
+#                 «/<comando> <args>». No 1º prompt de uma sessão nova o transcript ainda não existe: sem hash.
+#   Payload sem o evento do modo, sem session_id ou sem transcript_path não gera recibo.
 #
 # ── O RECIBO ──────────────────────────────────────────────────────────────────────────────────────────────────
 #   ${XDG_STATE_HOME:-~/.local/state}/onion/cycle/receipts/<CARD>/<etapa>-<UTC>-<nonce>.json, modo 0400, criado
@@ -23,7 +24,10 @@
 # ── TETO (honestidade) ────────────────────────────────────────────────────────────────────────────────────────
 # Canário de CONFORMIDADE, não fronteira: no mesmo usuário Unix um python escreve no diretório; o $HOME indireto do
 # SAC-690 também fura o MOAT aqui. O recibo prova que o Skill foi INVOCADO, não que a sessão seguiu o que ele mandou.
-# Uma sessão que roda `claude -p "/product:refine X"` pelo Bash gera recibo de OUTRA sessão (o session_id difere).
+# Uma sessão que roda `claude -p "/product:refine X"` pelo Bash, ou este hook com um payload montado, gera recibo que o
+# leitor de hoje conta (ele não confere sessão nem transcript); o leitor lê o diretório pelo ambiente de quem o chama
+# (XDG_STATE_HOME, CYCLE_RECEIPT_DIR); e o recibo não tem corte por tempo (begin, rewind) nem por HEAD. Os três são
+# pré-requisito da fatia 2 do SAC-707 (exigir o recibo), não desta.
 # Este hook nunca veta: falhou, avisa (exit 1, não bloqueante) e a ferramenta segue.
 mode="${1:-tool}"
 input=$(cat)
@@ -50,9 +54,14 @@ except ValueError:
 if not isinstance(d, dict):
     sys.exit(0)
 mode = os.environ["MODE"]
+# o payload do harness traz o evento, a sessão e o transcript; sem eles não é o harness (refutador do SAC-708, item 4).
+# Só levanta a barra: quem roda este hook pelo Bash monta os três campos. A cura é o leitor conferir o recibo contra o
+# transcript da sessão dona do ciclo (fatia 2 do SAC-707).
+if (d.get("hook_event_name") != ("UserPromptSubmit" if mode == "prompt" else "PostToolUse")
+        or not isinstance(d.get("session_id"), str) or not d["session_id"]
+        or not isinstance(d.get("transcript_path"), str) or not d["transcript_path"]):
+    sys.exit(0)
 if mode == "prompt":
-    if d.get("hook_event_name") not in (None, "UserPromptSubmit"):
-        sys.exit(0)
     m = re.match(r"\s*/([A-Za-z0-9][A-Za-z0-9:_-]*)(?:\s+(.*))?\Z", str(d.get("prompt") or ""), re.S)
     if not m:
         sys.exit(0)

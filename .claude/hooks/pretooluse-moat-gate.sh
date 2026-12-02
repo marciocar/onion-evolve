@@ -91,9 +91,12 @@ signal=$(
           # o script de ATO pelo nome (`cd ops && ./x.sh`, o clone servido, a cópia em /tmp): versionado, ele não
           # chegaria ao juiz pelo ramo (3), que só manda o que NÃO é rastreado
           [ "$c" = ato ] && printf '%s\n' "$b"
-          # o estado da BATUTA (SAC-671) também pelas pastas-mãe: `mv ~/.local/state/onion /tmp/o` não traz `baton`
-          case "$p" in */onion/baton)
-            for a in "${p%/baton}" "${p%/onion/baton}" "${p%/state/onion/baton}"; do
+          # o estado da BATUTA (SAC-671) e os RECIBOS do ciclo (SAC-708) também pelas pastas-mãe: `mv ~/.local/state/onion
+          # /tmp/o` não traz `baton`, e `rm -rf ~/.local/state/onion/cycle` não traz `receipts`
+          case "$p" in */onion/baton|*/onion/cycle/receipts)
+            case "$p" in */onion/baton) set -- "${p%/baton}" "${p%/onion/baton}" "${p%/state/onion/baton}" ;;
+              *) set -- "${p%/receipts}" "${p%/cycle/receipts}" "${p%/onion/cycle/receipts}" "${p%/state/onion/cycle/receipts}" ;; esac
+            for a in "$@"; do
               printf '%s\n' "$a"
               case "$a" in "$HOME"/*) printf '%s\n' "~/${a#"$HOME"/}" "\$HOME/${a#"$HOME"/}" "\${HOME}/${a#"$HOME"/}" ;; esac
             done
