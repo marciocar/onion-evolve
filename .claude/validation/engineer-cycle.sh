@@ -252,7 +252,10 @@ def measure(st, stage):
         if os.environ.get('CYCLE_PREPR_GATE'):
             gate = shlex.split(os.environ['CYCLE_PREPR_GATE'])
         else:
-            repo_gate = os.path.join('.claude', 'validation', 'lint-artifacts' + '.sh')
+            # caminho RELATIVO à worktree conduzida (cwd=wt abaixo), nunca ao HERE deste script: por isso o montador do
+            # plugin não o conta como irmão a embarcar, e no adotante sem esse lint a etapa sai «NÃO MEDI», declarado
+            # no cycle.md e na doutrina
+            repo_gate = os.path.join('.claude', 'validation', 'lint-artifacts.sh')
             if not os.path.isfile(os.path.join(wt, repo_gate)):
                 raise Unmeasured(f'a worktree não tem {repo_gate}: declare o gate de pre-pr desta casa em CYCLE_PREPR_GATE')
             gate = ['bash', repo_gate]
