@@ -94,8 +94,13 @@ signal=$(
           # o estado da BATUTA (SAC-671) e os RECIBOS do ciclo (SAC-708) também pelas pastas-mãe: `mv ~/.local/state/onion
           # /tmp/o` não traz `baton`, e `rm -rf ~/.local/state/onion/cycle` não traz `receipts`
           case "$p" in */onion/baton|*/onion/cycle/receipts)
-            case "$p" in */onion/baton) set -- "${p%/baton}" "${p%/onion/baton}" "${p%/state/onion/baton}" ;;
-              *) set -- "${p%/receipts}" "${p%/cycle/receipts}" "${p%/onion/cycle/receipts}" "${p%/state/onion/cycle/receipts}" ;; esac
+            # e o mesmo estado na base que o AMBIENTE resolve (o hook do recibo e o motor da batuta gravam lá), com as
+            # pastas-mãe dela: o juiz acrescenta a mesma linha (_moat_state_twins)
+            x="${XDG_STATE_HOME:-$HOME/.local/state}"; x="${x%/}"
+            case "$p" in */onion/baton) set -- "${p%/baton}" "${p%/onion/baton}" "${p%/state/onion/baton}" \
+                "$x/onion/baton" "$x/onion" "$x" ;;
+              *) set -- "${p%/receipts}" "${p%/cycle/receipts}" "${p%/onion/cycle/receipts}" "${p%/state/onion/cycle/receipts}" \
+                "$x/onion/cycle/receipts" "$x/onion/cycle" "$x/onion" "$x" ;; esac
             for a in "$@"; do
               printf '%s\n' "$a"
               case "$a" in "$HOME"/*) printf '%s\n' "~/${a#"$HOME"/}" "\$HOME/${a#"$HOME"/}" "\${HOME}/${a#"$HOME"/}" ;; esac

@@ -16,8 +16,9 @@
 #
 # ── O RECIBO ──────────────────────────────────────────────────────────────────────────────────────────────────
 #   ${XDG_STATE_HOME:-~/.local/state}/onion/cycle/receipts/<CARD>/<etapa>-<UTC>-<nonce>.json, modo 0400, criado
-#   com O_EXCL. CARD = o 1º id ABC-123 dos args (todos vão em `cards`); sem id, `_sem-card` (o leitor casa também
-#   pela worktree e pela branch). Campos: comando, etapa, fonte, cards, args (até 500 caracteres), sessão, hora UTC,
+#   com O_EXCL. CARD = o 1º id ABC-123 dos args, o card PRINCIPAL, e o recibo credita SÓ ele (campo `card`; os outros
+#   ids citados vão em `cards`, como contexto, e não creditam: «SAC-1 ver SAC-2» não é recibo do SAC-2); sem id,
+#   `_sem-card` (o leitor casa pela worktree). Campos: comando, etapa, fonte, card, cards, args (até 500), sessão, hora UTC,
 #   nonce, cwd, branch, HEAD, tool_use_id e o sha256 + tamanho do transcript naquele ponto.
 #   Só os comandos do ciclo e de apoio (lista CYCLE abaixo) geram recibo; o resto passa calado.
 #
@@ -60,9 +61,11 @@ mode = os.environ["MODE"]
 # o payload do harness traz o evento, a sessão e o transcript; sem eles não é o harness (refutador do SAC-708, item 4).
 # Só levanta a barra: quem roda este hook pelo Bash monta os três campos. A cura é o leitor conferir o recibo contra o
 # transcript da sessão dona do ciclo (fatia 2 do SAC-707).
-if (d.get("hook_event_name") != ("UserPromptSubmit" if mode == "prompt" else "PostToolUse")
-        or not isinstance(d.get("session_id"), str) or not d["session_id"]
-        or not isinstance(d.get("transcript_path"), str) or not d["transcript_path"]):
+if d.get("hook_event_name") != ("UserPromptSubmit" if mode == "prompt" else "PostToolUse"):
+    sys.exit(0)
+if not isinstance(d.get("session_id"), str) or not d["session_id"]:
+    sys.exit(0)
+if not isinstance(d.get("transcript_path"), str) or not d["transcript_path"]:
     sys.exit(0)
 if mode == "prompt":
     m = re.match(r"\s*/([A-Za-z0-9][A-Za-z0-9:_-]*)(?:\s+(.*))?\Z", str(d.get("prompt") or ""), re.S)
@@ -110,7 +113,7 @@ now = datetime.datetime.now(datetime.timezone.utc)
 nonce = os.urandom(8).hex()
 rec = {
     "schema": "onion.cycle-receipt/v1", "command": name, "stage": stage, "source": source,
-    "cards": cards, "args": args[:500], "session_id": d.get("session_id"), "agent_id": d.get("agent_id"),
+    "card": cards[0] if cards else None, "cards": cards, "args": args[:500], "session_id": d.get("session_id"), "agent_id": d.get("agent_id"),
     "at": now.strftime("%Y-%m-%dT%H:%M:%S.%fZ"), "nonce": nonce, "cwd": cwd,
     "branch": git("rev-parse", "--abbrev-ref", "HEAD"), "head": git("rev-parse", "HEAD"),
     "tool_use_id": d.get("tool_use_id"), "transcript_path": tp if isinstance(tp, str) else None,
@@ -130,5 +133,6 @@ except OSError as e:
 ' <<< "$input"
 rc=$?
 [ "$rc" = 0 ] && exit 0
-echo "cycle-receipt: falha do hook do recibo (rc ${rc}); o comando seguiu, sem recibo." >&2
+# rc 1 = o python já disse por que o recibo não foi gravado; só o resto (python que caiu) ganha a frase genérica
+[ "$rc" = 1 ] || echo "cycle-receipt: falha do hook do recibo (rc ${rc}); o comando seguiu, sem recibo." >&2
 exit 1
