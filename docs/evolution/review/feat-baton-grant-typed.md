@@ -66,3 +66,12 @@ resolução vazia fecha; `tmux` no sinal (g17, g18); e o envio ao painel de outr
 ## Bancada
 Família `baton_grant` (g1 a g19, cada caso com mutante que morde, salvo g5a, coberto por g5b, e g19, controle) e os casos
 bt1 a bt3 na `pr_merge_verified`. O mutante cuja âncora some reprova (o mundo mutante difere do intacto pelas costuras).
+
+## Seção do SAC-670 (agrupado neste PR)
+A branch `feat/stop-merge-command-precheck` entra por merge, a pedido do core: um PR só para os dois cards. O hook de Stop
+`.claude/hooks/stop-merge-command-precheck.sh` faz o comando de merge que a sessão entrega ao maestro
+(`pr-merge-verified.sh N --maestro`) só fechar o turno com o `ops/pr-ready.sh N` PRONTO medido no mesmo turno. A passada
+adversarial dele, com refutador isolado próprio em duas passadas, está em
+`docs/evolution/review/feat-stop-merge-command-precheck.md` (REPROVADO_E_CURADO, 13 achados, 11 curados). A passada final
+deste PR julgou o diff COMBINADO (ver abaixo). Encaixe entre os dois: com a batuta, a sessão roda ela mesma o
+`--maestro --baton`; sem ela, o comando vai ao maestro e a guarda do 670 exige o pr-ready antes.
