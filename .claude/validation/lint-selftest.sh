@@ -68027,15 +68027,15 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     _ec_card "${AC}" '[{"body":"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\n   ∟ Status: NÃO_IMPLEMENTADA","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
     o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'NÃO_IMPLEMENTADA' <<< "${o}"; }
   _eccase "task-check não lê NÃO_IMPLEMENTADA como IMPLEMENTADA" \
-    "(?:NÃO_IMPLEMENTADA|PRONTA_PARA_PRÓXIMA_FASE|PARCIAL|IMPLEMENTADA)" \
-    "(?:IMPLEMENTADA|PRONTA_PARA_PRÓXIMA_FASE|PARCIAL)" _ec_f
+    "(?:NÃO_IMPLEMENTADA|PRONTA_PARA" \
+    "(?:PRONTA_PARA" _ec_f
   # (f2) negador fora da forma canônica: «NÃO FOI IMPLEMENTADA», «NÃO **IMPLEMENTADA**», dois espaços
-  _ec_f2() { local v o rc all=""; for v in 'NÃO FOI IMPLEMENTADA' 'NÃO **IMPLEMENTADA**' 'NÃO  IMPLEMENTADA' 'não foi aprovada, IMPLEMENTADA'; do
+  _ec_f2() { local v o rc all=""; for v in 'NÃO FOI IMPLEMENTADA' 'NÃO **IMPLEMENTADA**' 'NÃO  IMPLEMENTADA' 'não foi aprovada, IMPLEMENTADA' 'NUNCA IMPLEMENTADA'; do
       _ec_state full "${sb}/td" collect,refine,start,task,validate-task
       _ec_card "${AC}" "[{\"body\":\"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\\n   ∟ Status: ${v}\",\"createdAt\":\"2026-12-02T09:30:00.000Z\"}]" "${T1}"
       o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; all="${all} [${v}] rc=${rc} ${o}"; [ "${rc}" = 1 ] || { EC_WHY="${all}"; return 1; }
     done; EC_WHY="${all}"; return 0; }
-  _eccase "negador em qualquer forma recusa o task-check" "                if hits and NEG.search(t)" "                if False and NEG.search(t)" _ec_f2
+  _eccase "negador em qualquer forma recusa o task-check" "                if hits and NEG.search(pair)" "                if False and NEG.search(pair)" _ec_f2
   # (g) veredito anterior à etapa anterior (outro ciclo) não vale
   _ec_g() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task
     _ec_card "${AC}" '[{"body":"📊 VALIDAÇÃO ESTRATÉGICA\n🚀 STATUS VALIDAÇÃO:\n   ∟ APROVADA","createdAt":"2026-11-01T09:30:00.000Z"}]' "${T1}"
@@ -68072,7 +68072,11 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # (m) rótulo em negrito encerra a seção de critérios: a lista de outra seção não conta
   _ec_m() { local o rc; _ec_state full "${sb}/td" collect
     _ec_card $'**Critérios de aceite**\n(a definir)\n\n**Contexto**\n- foo\n' '[]' '[]'
-    o="$(_ec "$1" advance SAC-9 refine 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ]; }
+    o="$(_ec "$1" advance SAC-9 refine 2>&1)"; rc=$?; EC_WHY="negrito: rc=${rc} ${o}"; [ "${rc}" = 1 ] || return 1
+    _ec_card $'## Critérios de aceite\n(a definir)\nFora de escopo:\n- foo\n' '[]' '[]'
+    o="$(_ec "$1" advance SAC-9 refine 2>&1)"; rc=$?; EC_WHY="simples: rc=${rc} ${o}"; [ "${rc}" = 1 ] || return 1
+    _ec_card $'## Critérios de aceite\nO PR deve cumprir:\n- faz X\n' '[]' '[]'
+    o="$(_ec "$1" advance SAC-9 refine 2>&1)"; rc=$?; EC_WHY="frase: rc=${rc} ${o}"; [ "${rc}" = 0 ]; }
   _eccase "rótulo em negrito encerra a seção" "                    if HEADING.match(l2) or LABEL.match(l2): break" "                    if HEADING.match(l2): break" _ec_m
   # (n) o comentário falhou depois da transição: o status volta e a etapa não é gravada
   _ec_n() { local o rc; _ec_state full "${sb}/td" collect; _ec_card "${AC}" '[]' '[]'
@@ -68096,6 +68100,21 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     rm -rf "${sb}/td/.claude/sessions"; EC_WHY="90: ${ra} ${a} | 9: ${rb} ${b}"
     [ "${ra}" = 1 ] && [ "${rb}" = 0 ] && grep -q 'status.transition SAC-9 In Progress' "${sb}/log"; }
   _eccase "sessão cita o card com fronteira" "re.escape(card) + r'(?![0-9])')" "re.escape(card))" _ec_q
+  # (r) «PARCIALMENTE IMPLEMENTADA» não é IMPLEMENTADA (regressão que a 2ª passada achou na fronteira de letra)
+  _ec_r() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task
+    _ec_card "${AC}" '[{"body":"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\n   ∟ Status: PARCIALMENTE IMPLEMENTADA","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
+    o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ]; }
+  _eccase "PARCIALMENTE IMPLEMENTADA recusa" "|PARCIAL(?:MENTE)?|" "|PARCIAL|" _ec_r
+  # (s) sem status legível no card não se transiciona (não haveria para onde voltar); o formato do ClickUp vale
+  _ec_s() { local o rc; _ec_state full "${sb}/td" collect
+    printf '{"identifier":"SAC-9","title":"t","description":"## Critérios de aceite\\n* faz X\\n","comments":[],"hierarchy":{"subtasks":[]}}' > "${sb}/card.json"
+    o="$(_ec "$1" advance SAC-9 refine 2>&1)"; rc=$?; EC_WHY="sem status: rc=${rc} ${o}"
+    [ "${rc}" = 2 ] && ! grep -q 'status.transition' "${sb}/log" || return 1
+    _ec_state full "${sb}/td" collect
+    printf '{"identifier":"SAC-9","title":"t","status":{"status":"to do"},"description":"## Critérios de aceite\\n* faz X\\n","comments":[],"hierarchy":{"subtasks":[]}}' > "${sb}/card.json"
+    o="$(TMFAILC=1 _ec "$1" advance SAC-9 refine 2>&1)"; rc=$?; EC_WHY="clickup: rc=${rc} ${o} | $(tr '\n' '|' < "${sb}/log")"
+    [ "${rc}" = 1 ] && grep -q '^status.transition SAC-9 to do$' "${sb}/log"; }
+  _eccase "status ilegível não transiciona; ClickUp volta" "        if not prev:" "        if False:" _ec_s
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }

@@ -67,16 +67,16 @@ AC_HEAD = re.compile(r'^\s*(?:#{1,6}\s+)?[^\w\s]*\s*(?:\*\*|__)?\s*(?:crit[ée]r
                      r'\s*(?:\([^)]*\))?\s*(?:\*\*|__)?\s*:?\s*(?:\*\*|__)?\s*$', re.I)
 # a seção termina no próximo cabeçalho OU na próxima linha-rótulo (negrito sozinho, ou «Rótulo:»), achado do refutador:
 # «**Critérios de aceite**» sem item e um «**Contexto**» com lista depois passava
-LABEL = re.compile(r'^\s*(?:\*\*|__)[^*_]+(?:\*\*|__)\s*:?\s*$|^\s*[^\s:*+#\d-][^:]{0,60}:\s*$')
+LABEL = re.compile(r'^\s*(?:\*\*|__)[^*_]+(?:\*\*|__)\s*:?\s*$|^\s*[A-ZÀ-Ý][\wÀ-ÿ]*(?:\s+[\wÀ-ÿ]+){0,2}\s*:\s*$')
 FENCE = re.compile(r'^\s*(```|~~~)')
 LIST_ITEM = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?\S')
 HEADING = re.compile(r'^\s*#{1,6}\s')
 # tokens sobre a linha NORMALIZADA (maiúscula, sem * ` \, espaço e sublinhado colapsados em «_»), com fronteira de letra
 _L = 'A-ZÀ-Ý'
 VT_TOK = re.compile(rf'(?<![{_L}])(?:NÃO_RECOMENDADA|REQUER_AJUSTES|APROVADA)(?![{_L}])')
-TC_TOK = re.compile(rf'(?<![{_L}])(?:NÃO_IMPLEMENTADA|PRONTA_PARA_PRÓXIMA_FASE|PARCIAL|IMPLEMENTADA)(?![{_L}])')
+TC_TOK = re.compile(rf'(?<![{_L}])(?:NÃO_IMPLEMENTADA|PRONTA_PARA_PRÓXIMA_FASE|PARCIAL(?:MENTE)?|INCOMPLET[AO]|IMPLEMENTADA)(?![{_L}])')
 # negador em qualquer ponto da linha de veredito: «NÃO FOI IMPLEMENTADA», «NÃO **APROVADA**» (achado do refutador)
-NEG = re.compile(rf'(?<![{_L}])N[ÃA]O(?![{_L}])')
+NEG = re.compile(rf'(?<![{_L}])(?:N[ÃA]O|NUNCA)(?![{_L}])')
 
 def norm(ln):
     t = ln.upper().replace('\\', '').replace('*', '').replace('`', '')
@@ -138,16 +138,25 @@ def gh(args, cwd):
     try: return subprocess.run(base + args, capture_output=True, text=True, cwd=cwd)
     except FileNotFoundError: raise Unmeasured('gh ausente: não meço o PR')
 
+def current_status(d):
+    """O nome do status atual no formato de cada executável: Linear `state.name`, ClickUp `status.status`."""
+    for k, f in (('state', 'name'), ('status', 'status')):
+        v = d.get(k)
+        if isinstance(v, dict) and isinstance(v.get(f), str) and v[f].strip(): return v[f]
+    return None
+
 def tokens_of(body, tok):
     """Os tokens das linhas de status (e da seguinte), com a linha normalizada. `\\_` (sublinhado escapado do markdown,
     edição pela UI) cai na normalização; pela API os comentários medidos em 02/12 vinham crus. Negador na linha = NEGADO."""
     lines = (body or '').splitlines(); found = []
     for i, ln in enumerate(lines):
         if STATUS_LINE.search(ln):
+            pair = norm(ln) + '_' + norm(lines[i + 1] if i + 1 < len(lines) else '')
             for l2 in (ln, lines[i + 1] if i + 1 < len(lines) else ''):
                 t = norm(l2); hits = [m.group(0) for m in tok.finditer(t)]
-                found += hits
-                if hits and NEG.search(t) and not all(h.startswith('NÃO_') for h in hits): found.append('NEGADO')
+                found += [h.replace('PARCIALMENTE', 'PARCIAL') for h in hits]
+                # o negador conta no PAR («Status: NÃO» numa linha e «IMPLEMENTADA» na seguinte)
+                if hits and NEG.search(pair) and not all(h.startswith('NÃO_') for h in hits): found.append('NEGADO')
     return sorted(set(found))
 
 def verdict(comments, after, header, tok):
@@ -263,7 +272,10 @@ def transition(st, stage, ev):
     prev = None
     if stage in smap:
         k = smap[stage]; name = os.environ.get('CYCLE_STATUS_' + k) or STATUS_DEFAULT[k]
-        prev = (read_card(card, wt).get('state') or {}).get('name')
+        prev = current_status(read_card(card, wt))
+        if not prev:
+            raise Unmeasured('não li o status atual do card (nem state.name, nem status.status): não transiciono sem saber '
+                             'para onde voltar se o comentário falhar')
         r = tm(['status.transition', card, name], wt)
         if r.returncode != 0: raise Refuse(f'o task manager recusou o status «{name}»: {r.stderr.strip()[:200]} (etapa NÃO gravada)')
         ev = dict(ev, status=name)
