@@ -15,7 +15,7 @@ nodes:
     impact: 4
     confidence: 0.8
     verified_at: "2026-12-02"
-    verified_against: "feat/stop-merge-command-precheck: família merge_precheck_stop_guard com 15 casos verdes em LC_ALL=C, cada um com o mutante mordendo; dogfood do hook sobre a cópia do transcript real (105 MB) com a saída real do ops/pr-ready.sh 1818 e o gh real"
+    verified_against: "feat/stop-merge-command-precheck: família merge_precheck_stop_guard com 22 casos verdes em LC_ALL=C (44 asserções), cada um com o mutante mordendo; dogfood do hook sobre a cópia do transcript real (105 MB) com a saída real do ops/pr-ready.sh 1818 e o gh real"
     label: "o comando de merge com --maestro entregue ao maestro sai só depois de um ops/pr-ready.sh do mesmo PR com PRONTO no mesmo turno"
     narrative: "A regra existia como memória (precheck-merge-gate-before-handing-command, 16/11) e falhou em 02/12. O maestro decidiu que memória não segura: virou hook de Stop."
   - id: E_1818_ENTREGUE_COM_CI_NASCENDO
@@ -69,9 +69,29 @@ nodes:
     verified_at: "2026-12-02"
     verified_against: "casos m8 (gh falho sai 0) da família merge_precheck_stop_guard e o teto declarado do ops/pr-ready.sh (só o repo do core)"
     trace: ".claude/hooks/stop-merge-command-precheck.sh"
-    label: "TETO: com gh ausente ou falho o head atual não é conferido (o PRONTO do turno basta), e o pr-ready só mede PR do core"
-    narrative: "Escolha da cláusula 4 da doutrina de guarda: na dúvida a guarda cala. Um comando de merge de PR de outro repo com --maestro também exige o pr-ready do core, que não o mede; nenhum caso assim foi visto até 02/12."
+    label: "TETO: com gh ausente ou falho o head e o estado atuais não são conferidos (o PRONTO do turno basta, e o relato de PR já mergeado é barrado até o pr-ready dizer MERGED)"
+    narrative: "Escolha da cláusula 4 da doutrina de guarda: na dúvida a guarda cala. A linha com --repo de outro repo fica fora (o pr-ready só mede o core, slug lido de _PMV_CORE_CONST); explicação que cita o comando de PR ABERTO com --maestro afirmado é barrada, e a cura custa uma chamada do pr-ready."
+  - id: E_REFUTADOR_REPROVOU_DOIS_FALSOS_POSITIVOS
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.85
+    verified_at: "2026-12-02"
+    verified_against: "refutador isolado (sonnet) com 23 transcripts sintéticos contra o head b845ec934: «sem --maestro» e a linha com --repo de outro repo davam rc 2; curados e cobertos pelos casos m13 a m18 com mutante, família merge_precheck_stop_guard 44/44 verde em LC_ALL=C"
+    trace: ".claude/hooks/stop-merge-command-precheck.sh"
+    label: "a 1ª redação vetava a negação do --maestro, o relato de PR já mergeado e o merge de outro repo; a cura isenta os três e passou a ler o N da saída do pr-ready, com a última execução vencendo"
+    narrative: "Achados LIMITE curados junto: pr-ready com N em variável ou laço, FALTA depois de PRONTO (o PRONTO antigo vencia), crase entre o script e o número, e o orçamento total do gh (10 s). Ficaram como teto: pr-ready em segundo plano, explicação de PR aberto, comando em duas linhas."
+    provenance:
+      source: "resíduo docs/evolution/review/feat-stop-merge-command-precheck.md"
+      locator: "achados 1 a 9 do refutador"
+      method: "measurement: hook exercitado com stdin JSON e transcripts sintéticos, gh desligado"
+      locality: "repo"
 edges:
+  - from: E_REFUTADOR_REPROVOU_DOIS_FALSOS_POSITIVOS
+    to: D_SUBSTRATO_STOP_PELO_MOLDE_DA_BATUTA
+    edge_type: CONSTRAINS
   - from: E_1818_ENTREGUE_COM_CI_NASCENDO
     to: Q_COMANDO_DE_MERGE_SAI_MEDIDO
     edge_type: SUPPORTS

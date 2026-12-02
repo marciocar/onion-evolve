@@ -11,22 +11,27 @@
 #   `pr-merge-verified.sh <N> … --maestro` ou `merge-serial.sh … <N> … --maestro`, na mesma linha — e, para algum
 #   desses N, o turno NÃO tem uma execução Bash de `pr-ready.sh <N>` cuja saída traz «PRONTO — PR #<N> @ <sha>».
 #   Também barra quando o head medido agora (gh) não começa pelo <sha> desse PRONTO: o PR mudou depois da medição.
-#   Passa quando o pr-ready do mesmo turno disse que o PR #<N> não está OPEN (MERGED/CLOSED): aí a menção é narrativa.
+#   NÃO exige (é relato, não entrega): PR MERGED/CLOSED, dito pelo pr-ready do turno ou medido agora pelo gh;
+#   «sem/nunca/não --maestro»; e a linha com --repo/-R de OUTRO repo (o pr-ready só mede o core, cujo slug vem da
+#   constante _PMV_CORE_CONST do próprio verificado). As três isenções nasceram da passada adversarial de 02/12.
 #
 # COMO    : Stop recebe JSON com session_id, transcript_path e stop_hook_active. O turno é tudo depois da ÚLTIMA linha
 #           de usuário que é prompt (nem isMeta, nem tool_result, nem «Stop hook feedback»), lido da cauda por
 #           lib/transcript-tail.py — o mesmo recorte do stop-baton-dispatch-guard.sh. Só o texto do assistente conta
 #           (blocos de código inclusive: é neles que o comando costuma ir); entrada de ferramenta não conta.
-#           O veredito do pr-ready vem do tool_result do próprio Bash que o rodou (dado de máquina, não prosa).
-#           HEAD ATUAL: `gh pr view <N> --json headRefOid` com teto de 8 s. gh ausente ou falho = não barra por head
-#           (o PRONTO do turno basta) — é a ambiguidade, e nela a guarda cala.
+#           O veredito do pr-ready vem do tool_result do próprio Bash que o rodou (dado de máquina, não prosa), com o N
+#           lido da SAÍDA (vale `pr-ready.sh $N` e o laço) e a ÚLTIMA execução vencendo (FALTA depois de PRONTO derruba).
+#           HEAD ATUAL: `gh pr view <N> --json headRefOid,state`, orçamento TOTAL de 10 s. gh ausente ou falho = não barra
+#           por head (o PRONTO do turno basta) — é a ambiguidade, e nela a guarda cala.
 #           ANTI-LAÇO COM TETO: com stop_hook_active segue julgando, mas barra no máximo 3 vezes o MESMO turno
 #           (contador em <estado>/merge-precheck-<sessão>.count); na 4ª deixa sair e DIZ no stderr.
 #           FALHA ABERTA e dita: sem python3, transcript ilegível ou entrada torta, sai 0 com aviso no stderr (um Stop
 #           que falha fechado prende toda resposta). ONION_MERGE_PRECHECK_GUARD=off desliga (escape declarado).
 #
 # TETO    : não vê a forma «pode rodar <N>» nem o `--one-touch-request` (só o comando com --maestro); não vê o comando
-#           quebrado em duas linhas; e não sabe se o PR é do core ou de outro repo (o pr-ready só mede o core).
+#           quebrado em duas linhas nem o N em variável; o pr-ready em SEGUNDO PLANO não conta (o PRONTO chega noutro
+#           turno); uma explicação que cita o comando de um PR ABERTO com --maestro afirmado é barrada (a cura custa
+#           uma chamada: rodar o pr-ready); e um PRONTO forjado por echo passa (guarda de conformidade, não de mentira).
 #
 # USO     : registrado em .claude/settings.json → hooks.Stop. Bancada: lint-selftest.sh
 #           (run_merge_precheck_stop_guard_selftests), com caso e mutante para cada desfecho.
@@ -110,52 +115,85 @@ for r in rows[1:]:
                 results[x.get('tool_use_id')] = str(rc or '')
 said = '\n'.join(said)
 
-# ── os N pedidos ao maestro: o comando de merge COM --maestro, na mesma linha ──
+# ── o slug do core: a constante do próprio verificado (o pr-ready só mede o core) ──
+root = os.environ.get('ONION_MERGE_PRECHECK_ROOT') or ''
+core = ''
+try:
+    for l in open(os.path.join(root, 'ops', 'pr-merge-verified.sh'), encoding='utf-8', errors='replace'):
+        if l.startswith('_PMV_CORE_CONST='):
+            core = l.split('=', 1)[1].strip().strip('"\'').lower(); break
+except OSError:
+    pass
+
+def foreign(line):
+    """a linha mira outro repo (--repo/-R com slug que não é o do core, ou core ilegível): o pr-ready não a mede"""
+    m = re.search(r'(?:--repo|-R)[=\s]+["\']?([^\s"\'`]+)', line)
+    if not m: return False
+    slug = re.sub(r'^(?:git@[^:]+:|ssh://git@[^/]+/|https?://(?:[^@/]+@)?[^/]+/|github\.com/)', '', m.group(1).lower())
+    slug = re.sub(r'\.git$', '', slug).rstrip('/')
+    return not core or slug != core
+
+# ── os N pedidos ao maestro: o comando de merge COM --maestro afirmado, na mesma linha ──
+# «sem --maestro», «nunca --maestro», «não --maestro» é o contrário de entregar o comando (refutador isolado, 02/12)
+NEG = re.compile(r'(?i)\b(?:sem|nunca|n[ãa]o|without|never)\s+[`"\'(]*--maestro')
+Q = r'[`"\']*'
 wanted = []
 for line in said.splitlines():
-    if '--maestro' not in line: continue
-    for m in re.finditer(r'pr-merge-verified\.sh["\']?\s+#?(\d+)\b', line):
+    if '--maestro' not in NEG.sub('', line) or foreign(line): continue
+    for m in re.finditer(r'pr-merge-verified\.sh' + Q + r'\s+' + Q + r'#?(\d+)\b', line):
         wanted.append(m.group(1))
-    for m in re.finditer(r'merge-serial\.sh["\']?((?:\s+(?:--[A-Za-z0-9-]+|#?\d+))+)', line):
+    # merge-serial: a série inteira (o --maestro dele chega com o PR da palavra por lote; até lá a linha não existe)
+    for m in re.finditer(r'merge-serial\.sh' + Q + r'((?:\s+' + Q + r'(?:--[A-Za-z0-9-]+|#?\d+)' + Q + r')+)', line):
         wanted += re.findall(r'(?<![\w-])#?(\d+)\b', m.group(1))
 wanted = list(dict.fromkeys(wanted))
 if not wanted:
     sys.exit(0)
 
 def ready_for(n):
-    """→ ('ok'|'closed'|None, sha12): o pr-ready <n> deste turno, pelo seu próprio resultado."""
+    """→ ('ok'|'closed'|None, sha): a ÚLTIMA execução do pr-ready que falou do PR <n> neste turno, pelo resultado dela.
+    O N vem da SAÍDA (o pr-ready a imprime com o próprio N), então `pr-ready.sh $N` e o laço valem; a ordem é a do
+    transcript, e uma FALTA depois de um PRONTO derruba o PRONTO (refutador isolado, 02/12)."""
     got, sha = None, ''
+    en = re.escape(n)
     for tid, cmd in bash.items():
-        if not re.search(r'pr-ready\.sh["\']?\s+' + re.escape(n) + r'(?!\d)', cmd): continue
+        if 'pr-ready.sh' not in cmd: continue
         out = results.get(tid, '')
-        m = re.search(r'PRONTO — PR #' + re.escape(n) + r' @ ([0-9a-f]{7,40})', out)
+        m = re.search(r'PRONTO — PR #' + en + r' @ ([0-9a-f]{7,40})', out)
         if m: got, sha = 'ok', m.group(1)
-        elif re.search(r'PR #' + re.escape(n) + r' está (MERGED|CLOSED), não OPEN', out) and got != 'ok':
-            got = 'closed'
+        elif re.search(r'PR #' + en + r' está (MERGED|CLOSED), não OPEN', out): got, sha = 'closed', ''
+        elif re.search(r'pr-ready\.sh' + Q + r'\s+' + Q + en + r'(?!\d)', cmd): got, sha = None, ''
     return got, sha
 
-def live_head(n):
-    if os.environ.get('ONION_MERGE_PRECHECK_GH', 'on') == 'off': return ''
+import time
+GH_DEADLINE = time.monotonic() + 10   # orçamento TOTAL do gh no hook (o teto do registro é 20 s)
+def live(n):
+    """→ (head, estado) medidos agora pelo gh; ('', '') quando não deu para medir (a guarda cala sobre o head)."""
+    if os.environ.get('ONION_MERGE_PRECHECK_GH', 'on') == 'off': return '', ''
+    left = GH_DEADLINE - time.monotonic()
+    if left < 1: return '', ''
     gh = os.environ.get('ONION_MERGE_PRECHECK_GH_BIN') or 'gh'
     try:
-        p = subprocess.run([gh, 'pr', 'view', n, '--json', 'headRefOid', '-q', '.headRefOid'], capture_output=True,
-                           text=True, timeout=8, cwd=os.environ.get('ONION_MERGE_PRECHECK_ROOT') or None)
+        p = subprocess.run([gh, 'pr', 'view', n, '--json', 'headRefOid,state', '-q', '.headRefOid + " " + .state'],
+                           capture_output=True, text=True, timeout=min(8, left), cwd=root or None)
     except (OSError, subprocess.SubprocessError):
-        return ''
-    h = p.stdout.strip()
-    return h if p.returncode == 0 and re.fullmatch(r'[0-9a-f]{40}', h) else ''
+        return '', ''
+    f = p.stdout.split()
+    if p.returncode != 0 or len(f) != 2 or not re.fullmatch(r'[0-9a-f]{40}', f[0]): return '', ''
+    return f[0], f[1]
 
 reasons = []
 for n in wanted:
     got, sha = ready_for(n)
     if got == 'closed':
         continue
+    h, st = live(n)
+    if st in ('MERGED', 'CLOSED'):   # PR já fechado, medido agora: a menção é relato, não entrega
+        continue
     if got != 'ok':
         reasons.append(f'o comando de merge do PR #{n} com --maestro saiu sem `ops/pr-ready.sh {n}` PRONTO neste turno '
-                       f'(ausente, ou deu FALTA). Rode `bash ops/pr-ready.sh {n}` e só entregue o comando com PRONTO; '
-                       f'com FALTA, cure ou diga ao maestro o que falta em vez do comando')
+                       f'(ausente, ou deu FALTA). Rode `bash ops/pr-ready.sh {n}` em primeiro plano e só entregue o comando com '
+                       f'PRONTO; com FALTA, cure ou diga ao maestro o que falta em vez do comando')
         continue
-    h = live_head(n)
     if h and not h.startswith(sha):
         reasons.append(f'o PRONTO do PR #{n} foi medido no head {sha} e o head agora é {h[:12]}: o PR mudou depois da '
                        f'medição. Rode `bash ops/pr-ready.sh {n}` de novo e só entregue o comando com PRONTO')
