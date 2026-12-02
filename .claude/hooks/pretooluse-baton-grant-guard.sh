@@ -5,7 +5,7 @@
 # A concessão de batuta (${XDG_STATE_HOME:-~/.local/state}/onion/baton/grant) libera o --maestro do merge verificado
 # pela sessão, no prazo e no escopo que o maestro DIGITOU. Quem a escreve é só o hook UserPromptSubmit
 # (.claude/utils/approval/baton_grant.py). Escrita da sessão nesse diretório é se autoconceder, ou apagar o diário de
-# atos que o maestro lê. Pelo Bash quem veta é o MOAT (a linha `deploy path` do ops/moat-targets.tsv, core-only); este
+# atos que o maestro lê. Pelo Bash quem veta é o MOAT (a linha `deploy path` do ops/moat-targets.tsv) (core-only); este
 # hook cobre as ferramentas de arquivo, que não passam pelo Bash.
 #
 # ── O QUE VETA ────────────────────────────────────────────────────────────────────────────────────────────────
