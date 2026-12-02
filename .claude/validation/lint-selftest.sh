@@ -11715,12 +11715,17 @@ run_baton_grant_selftests() {
     sed -i 's#"protocol.https.allow=always"#"protocol.file.allow=always"#' "${w}/h/lib/moat-judge.py"
     grep -qF "_MOAT_CORE_URL = \"${w}/proj\"" "${w}/h/lib/moat-judge.py" || record_fail "baton-grant: (costura da URL do core)" "a âncora da URL constante sumiu"
     if [ -n "${2:-}" ]; then
-      OLD="$3" NEW="$4" python3 - "${w}/$2" <<'PY'
+      local _mrc=0
+      OLD="$3" NEW="$4" python3 - "${w}/$2" <<'PY' || _mrc=$?
 import os, sys
 p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
-if o in s:
-    open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
+if o not in s:
+    sys.exit(3)
+open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
 PY
+      # o mundo mutante difere do intacto pelas costuras (o caminho do mundo), e o cmp do _prove_mutation não veria o
+      # mutante no-op: a âncora ausente se acusa aqui
+      if [ "${_mrc}" -ne 0 ]; then record_fail "baton-grant: (âncora do mutante em $2)" "a âncora sumiu (rc ${_mrc}): ${3:0:100}"; fi
     fi
     git -C "${w}/proj" add -A
     git -C "${w}/proj" -c user.email=t@t -c user.name=t commit -q -m base
@@ -11802,7 +11807,7 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
   _bg_g4a() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
     r="$(_bgm "$1" "${MERGE} --allow-draft")"; _bgok "2:MOAT/ato" "${r}" || { BG_WHY="--allow-draft passou: ${r:0:200}"; return 1; }; }
   _bgcase "(g4a) --maestro com --allow-draft (fora da forma) → VETO mesmo com a batuta" "${J}" \
-    'return "--maestro" in args[1:] and all(a in allowed for a in args[1:])' 'return "--maestro" in args[1:]' _bg_g4a
+    'and "--baton" in args[1:] and all(a in allowed for a in args[1:])' 'and "--baton" in args[1:]' _bg_g4a
   _bg_g4b() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
     r="$(_bgm "$1" "GH_REPO=outro-dono/outro-repo ${MERGE}")"; _bgok "2:MOAT/ato" "${r}" || { BG_WHY="--repo alheio passou: ${r:0:200}"; return 1; }; }
   _bgcase "(g4b) --maestro com GH_REPO de outro repositório → VETO mesmo com a batuta" "${J}" \
@@ -11848,9 +11853,9 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
     '    if not _moat_matches_main(_MOAT_CUR.get("script"), rel) or _moat_blob(eng) != _moat_main_blob(_MOAT_GRANT_ENGINE):' '    if False:' _bg_g10
   # ── do refutador isolado de 2026-12-02 ──
   # (g11) a sessão DIGITA a frase no próprio painel: tmux send-keys com a frase da batuta fecha
-  _bg_g11() { local r; r="$(_bgm "$1" "tmux send-keys -t %1 'batuta dourada por 24h' Enter")"; _bgok "2:MOAT/batuta" "${r}" || { BG_WHY="o send-keys passou: ${r:0:200}"; return 1; }; }
+  _bg_g11() { local r; r="$(TMUX_PANE= _bgm "$1" "tmux send-keys -t %1 'batuta dourada por 24h' Enter")"; _bgok "2:MOAT/batuta" "${r}" || { BG_WHY="o send-keys passou: ${r:0:200}"; return 1; }; }
   _bgcase "(g11) tmux send-keys com a frase da batuta → VETO" "${J}" \
-    '    if base in ("tmux", "screen") and any(_MOAT_BATON_TEXT.search(a) for a in args):' '    if False:' _bg_g11
+    '(any(_MOAT_BATON_TEXT.search(a) for a in args) or _moat_tmux_own_pane' '(False or _moat_tmux_own_pane' _bg_g11
   # (g12) mover a PASTA-MÃE do estado (forjar fora e devolver) fecha como escrita no estado
   _bg_g12() { local r; mkdir -p "${ST}"; r="$(_bgm "$1" "mv ${d}/state/onion ${d}/fora")"; _bgok "2:estado da batuta" "${r}" || { BG_WHY="o mv da pasta-mãe passou: ${r:0:200}"; return 1; }; }
   _bgcase "(g12) mv da pasta-mãe do estado → VETO" "${J}" '    anc = _moat_baton_ancestor(p, verb)' '    anc = None' _bg_g12
@@ -11871,6 +11876,16 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
     r="$(_bgm "$1" "bash ops/pr-merge-verified.sh 12 --maestro")"; _bgok "2:MOAT/ato" "${r}" || { BG_WHY="--maestro sem --baton passou: ${r:0:200}"; return 1; }; }
   _bgcase "(g15) --maestro sem --baton → VETO mesmo com a batuta" "${J}" \
     'return "--maestro" in args[1:] and "--baton" in args[1:] and all(' 'return "--maestro" in args[1:] and all(' _bg_g15
+  # ── da 2ª passada do refutador ──
+  # (g16) a pasta-mãe por $HOME (palavra dinâmica que o juiz resolve pelo ambiente do hook)
+  _bg_g16() { local r; mkdir -p "${ST}"; r="$(HOME="${d}" _bgm "$1" 'mv "$HOME/state/onion" /tmp/fora-bancada')"; _bgok "2:estado da batuta" "${r}" || { BG_WHY="o mv por \$HOME passou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g16) mv da pasta-mãe por \$HOME → VETO" "${J}" \
+    '    if m and os.environ.get(m.group(2) or m.group(3)):' '    if False:' _bg_g16
+  # (g17) a frase PARTIDA digitada no próprio painel (sem -t: o painel corrente) fecha pelo alvo, não pelo texto
+  _bg_g17() { local r; r="$(TMUX_PANE=%99 _bgm "$1" "tmux send-keys bat 'uta dourada por 4h' Enter")"; _bgok "2:MOAT/batuta" "${r}" || { BG_WHY="o send-keys partido passou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g17) tmux send-keys da frase partida no próprio painel → VETO" "${J}" \
+    $'    if t is None or DYNAMIC.search(t):\n        return True' $'    if t is None or DYNAMIC.search(t):\n        return False' _bg_g17
+  unset -f _bg_g16 _bg_g17
   unset -f _bgw _bgenv _bgu _bgt _bgforge _bgm _bgwr _bgok _bgcase _bg_g1 _bg_g2 _bg_g3 _bg_g4a _bg_g4b _bg_g5 _bg_g6a _bg_g6b _bg_g7 _bg_g8 _bg_g9 _bg_g10 \
     _bg_g11 _bg_g12 _bg_g13 _bg_g14a _bg_g14b _bg_g15
   rm -rf "${d}"

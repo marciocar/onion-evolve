@@ -324,8 +324,16 @@ def _moat_dir():
     return CWD[-1] or JCWD
 
 
+_MOAT_ENV_HEAD = re.compile(r"^\$(\{(HOME|XDG_STATE_HOME)\}|(HOME|XDG_STATE_HOME)(?![A-Za-z0-9_]))(?=/|$)")
+
+
 def _moat_abspath(w, base=None):
     """Caminho absoluto de uma palavra, ou None se não se prova (dinâmico, diretório desconhecido)."""
+    # $HOME e $XDG_STATE_HOME no INÍCIO da palavra valem o que valem no ambiente do hook, que é o da sessão (refutador
+    # isolado de 2026-12-02, 2ª passada: `mv "$HOME/.local/state/onion" /tmp/o` passava por ser palavra dinâmica)
+    m = _MOAT_ENV_HEAD.match(w or "")
+    if m and os.environ.get(m.group(2) or m.group(3)):
+        w = os.environ[m.group(2) or m.group(3)] + w[m.end():]
     if not w or DYNAMIC.search(w) or w == "-":
         return None
     w = os.path.expanduser(w)
@@ -935,6 +943,37 @@ def _moat_forge_redirect(base, args, detail):
 # pela ORIGEM, e o motor recusa arquivo com mais de um link.
 _MOAT_BATON_TEXT = re.compile(r"batuta|pode\s+(rodar|mergear)", re.I)
 _MOAT_BATON_ANCESTOR_SAFE = {"mkdir", "touch", "tee", "redirecionamento", "sed -i", "sed w", "dd"}
+
+
+_MOAT_TMUX_TYPE = {"send-keys", "send", "paste-buffer", "pasteb"}
+
+
+def _moat_tmux_own_pane(base, args):
+    """True se o tmux DIGITA (send-keys, paste-buffer) no painel da própria sessão: sem -t (o painel corrente), -t
+    dinâmico, ou -t que o tmux resolve para o $TMUX_PANE do hook (o da sessão). A frase partida em pedaços, em hex
+    (-H) ou por buffer não traz o texto inteiro em nenhum argumento: o que fecha é o ALVO. Digitar no painel de outra
+    sessão (a orquestração da casa) passa; a injeção por par é teto declarado (SAC-671)."""
+    if base != "tmux" or not os.environ.get("TMUX_PANE"):
+        return False
+    k = 0
+    while k < len(args) and args[k].startswith("-"):
+        k += 2 if args[k] in ("-L", "-S", "-f", "-c", "-T") else 1
+    if k >= len(args) or args[k] not in _MOAT_TMUX_TYPE:
+        return False
+    sub = args[k + 1:]
+    t = None
+    for j, a in enumerate(sub):
+        if a == "-t" and j + 1 < len(sub):
+            t = sub[j + 1]
+        elif a.startswith("-t") and len(a) > 2 and not a.startswith("--"):
+            t = a[2:]
+    if t is None or DYNAMIC.search(t):
+        return True
+    try:
+        r = subprocess.run(["tmux", "display-message", "-p", "-t", t, "#{pane_id}"], capture_output=True, text=True, timeout=3)
+    except Exception:
+        return True
+    return r.returncode != 0 or r.stdout.strip() == os.environ["TMUX_PANE"]
 
 
 def _moat_baton_targets():
@@ -1555,8 +1594,8 @@ def moat_command(words, raw_words, base, depth, env, piped, stdin_from):
                 moat_unanalyzable(words, "código embutido noutra linguagem/executor")
         elif base in ("ssh", "tmux", "screen", "parallel", "trap", "make", "busybox"):
             moat_unanalyzable(words, "código embutido noutra linguagem/executor")
-    if base in ("tmux", "screen") and any(_MOAT_BATON_TEXT.search(a) for a in args):
-        _moat_emit("batuta", base, "-", "%s levando a frase da batuta ou do «pode rodar» a um terminal — %s" % (base, detail))
+    if base in ("tmux", "screen") and (any(_MOAT_BATON_TEXT.search(a) for a in args) or _moat_tmux_own_pane(base, args)):
+        _moat_emit("batuta", base, "-", "%s digitando no PRÓPRIO painel da sessão, ou levando a frase da batuta ou do «pode rodar» a um terminal — %s" % (base, detail))
     if base == "xargs":
         # o lib só monta o comando concreto para git/gh; aqui, para qualquer programa: com stdin LITERAL
         # (`echo onion-vps-x | xargs systemctl restart`) julga-se o comando montado; sem ele, pela forma
