@@ -303,7 +303,7 @@ for sev, code, pg, msg in rows:
     else:
         print(f"  ✗ {sev} [{code}] {pg}: {msg}")
 if fmt == "human" and info:
-    print(f"kg-projection: INFO {len(info)} aviso(s) em página(s) que só o kg: declara (fora do rc; o contrato do produto não as reprova)")
+    print(f"kg-projection: INFO {len(info)} aviso(s) de kg: (a página que só o kg: declara, e o kg: fora do projection_of; fora do rc, o contrato do produto não os reprova)")
 if fmt == "human":
     print(f"kg-projection: {d.get('pages', 0)} página(s), {d.get('cited', 0)} id(s) citado(s), "
           f"{d.get('resolved', 0)} resolvem; {len(rows)} achado(s)")
