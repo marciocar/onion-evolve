@@ -35,7 +35,8 @@ card sem status legível não é transicionado («NÃO MEDI»), porque não have
 
 **Provider medido:** ao vivo, só o **Linear** (02/12, no próprio SAC-672). O **ClickUp** é lido pela
 forma do código do `clickup.py` (`name`, `status.status`, comentários `text`/`date_iso`, subtarefa
-`custom_id`/`id`), provada só na bancada; a primeira condução real num ClickUp é a medição que falta.
+`custom_id`/`id`); a bancada prova os comentários e o status, não o título nem a subtarefa. A primeira
+condução real num ClickUp é a medição que falta.
 Duas execuções no mesmo card não correm juntas: há trava por card.
 
 ## 2. O caminho leve é declarado e medido
@@ -78,7 +79,8 @@ O condutor não reescreve o critério; só o chama.
   GitHub). Outro forge fica sem medição e sai «NÃO MEDI» (rc 2).
 - **A régua de texto erra para o lado de recusar.** Um «não» de prosa na linha de status
   («APROVADA, não há bloqueios») recusa; «SEM» não é negador; um sub-rótulo em negrito («**Funcionais**»)
-  ou um rótulo curto («Notas:») dentro da seção de critérios a encerra. Escreva o veredito na forma do
+  ou um rótulo curto de até três palavras, maiúsculo ou não («Notas:», «dados do usuário:»), dentro da
+  seção de critérios a encerra. Escreva o veredito na forma do
   molde e os critérios como lista direta sob o rótulo.
 - **E erra para o lado de passar em dois trechos, declarados.** Um rótulo de quatro palavras ou mais
   («Fora do escopo desta fase:») não encerra a seção, e a lista dele contaria como critério; e um

@@ -140,7 +140,9 @@ def card_view(d):
     if not d.get('title') and d.get('name'): d['title'] = d['name']
     for c in d.get('comments') or []:
         if 'body' not in c and 'text' in c: c['body'] = c['text']
-        if not c.get('createdAt') and c.get('date_iso'): c['createdAt'] = c['date_iso']
+        # o ClickUp carimba «…:SSZ», sem milissegundos; sem normalizar, no mesmo segundo «Z» > «.» e o comentário anterior
+        # ao carimbo do condutor contaria como posterior (achado da 4ª passada)
+        if not c.get('createdAt') and c.get('date_iso'): c['createdAt'] = re.sub(r'(:\d\d)Z$', r'\1.000Z', c['date_iso'])
     for t in ((d.get('hierarchy') or {}).get('subtasks')) or []:
         if not t.get('identifier'): t['identifier'] = t.get('custom_id') or t.get('id')
     return d
@@ -190,7 +192,7 @@ def measure(st, stage):
     if stage == 'collect':
         d = read_card(card, wt)
         if not (d.get('title') or '').strip(): raise Refuse('o card não tem título')
-        return {'title': d['title'][:120], 'state': (d.get('state') or {}).get('name')}
+        return {'title': d['title'][:120], 'state': current_status(d)}
     if stage == 'refine':
         desc = (read_card(card, wt).get('description') or '').splitlines()
         for i, ln in enumerate(desc):
