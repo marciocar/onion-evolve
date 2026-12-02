@@ -67954,7 +67954,7 @@ GH
   "${G[@]}" -C "${sb}/r" worktree add -q -b feat/i "${sb}/ti" origin/main
   printf 'b\n' >> "${sb}/ti/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/ti" commit -qam "feat: SAC-9"
   local tdh; tdh="$("${G[@]}" -C "${sb}/td" rev-parse HEAD)"
-  _ec_env() { env CYCLE_TM="bash ${sb}/tm.sh" CYCLE_GH="bash ${sb}/gh.sh" CYCLE_PREPR_GATE="${ECGATE:-true}" CYCLE_STATE_DIR="${sb}/st" \
+  _ec_env() { env CYCLE_TM="bash ${sb}/tm.sh" CYCLE_GH="bash ${sb}/gh.sh" CYCLE_PREPR_GATE="${ECGATE-true}" CYCLE_STATE_DIR="${sb}/st" \
       TMLOG="${sb}/log" TMFIX="${sb}/card.json" GHFIX="${sb}/prs.json" GHVIEW="${sb}/view.json" CYCLE_NOW="2026-12-02T10:00:00.000Z" "$@"; }
   _ec() { local k="$1"; shift; _ec_env bash "${k}/engineer-cycle.sh" "$@"; }
   # estado de fixture: o card com as etapas dadas já aceitas (done_at 09:00)
@@ -68125,6 +68125,10 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     o="$(TMFAILC=1 _ec "$1" advance SAC-9 refine 2>&1)"; rc=$?; EC_WHY="clickup: rc=${rc} ${o} | $(tr '\n' '|' < "${sb}/log")"
     [ "${rc}" = 1 ] && grep -q '^status.transition SAC-9 to do$' "${sb}/log"; }
   _eccase "status ilegível não transiciona; ClickUp volta" "        if not prev:" "        if False:" _ec_s
+  # (u) sem gate declarado e sem o lint do repo na worktree: «NÃO MEDI», nunca aceita (o caso do plugin num adotante)
+  _ec_u() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check; _ec_card "${AC}" '[]' "${T1}"
+    o="$(ECGATE= _ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 2 ] && grep -q 'CYCLE_PREPR_GATE' <<< "${o}"; }
+  _eccase "gate ausente na casa é NÃO MEDI" "            if not os.path.isfile(os.path.join(wt, repo_gate)):" "            if False:" _ec_u
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }

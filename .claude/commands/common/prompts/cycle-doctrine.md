@@ -23,7 +23,7 @@ trabalho de cada etapa com o comando da casa; o condutor só mede, transiciona e
 | `task` | `/product:task` | ≥1 subtarefa no card (`hierarchy.subtasks`) | — |
 | `validate-task` | `/product:validate-task` | o comentário de validação mais novo, posterior à etapa anterior, com o veredito `APROVADA` e só ele | — |
 | `task-check` | `/product:task-check` | o comentário de verificação mais novo, posterior à etapa anterior, com o status `IMPLEMENTADA` e só ele | — |
-| `pre-pr` | `/engineer:pre-pr` | worktree limpa, ≥1 commit além da base, `lint-artifacts.sh` sai 0; grava o HEAD | — |
+| `pre-pr` | `/engineer:pre-pr` | worktree limpa, ≥1 commit além da base, o gate da casa sai 0 (`CYCLE_PREPR_GATE`, ou o `lint-artifacts.sh` do repo conduzido; sem nenhum, «NÃO MEDI»); grava o HEAD | — |
 | `pr` | `/engineer:pr` | PR aberto (ou já mergeado) da branch que cita o card e cuja cabeça é o HEAD gravado no `pre-pr` | In Review |
 | `done` | merge humano | o PR gravado está `MERGED` **com a cabeça do `pre-pr`** | Done |
 
