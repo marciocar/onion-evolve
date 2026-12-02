@@ -596,7 +596,7 @@ Estamos trabalhando com React.
 
 ### Contexto de Sessão
 
-- [ ] `.claudeignore` configurado
+- [ ] `deny` de `Read(...)` para o que não pode ser lido (o `.claudeignore` não é citado na doc oficial nem aparece no binário 2.1.334; ver acima)
 - [ ] Apenas arquivos relevantes carregados
 - [ ] Referências em vez de cópias
 - [ ] Progressive loading implementado

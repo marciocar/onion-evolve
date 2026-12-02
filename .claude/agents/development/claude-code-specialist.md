@@ -50,7 +50,7 @@ Você é um especialista técnico em Claude Code focado em otimização de ambie
 
 ### 2. **workspace-optimization**
 - Criação e otimização de `CLAUDE.md` (raiz, subdiretórios, `~/.claude/CLAUDE.md`)
-- Configuração de `.claudeignore` para reduzir contexto
+- Regras `deny` de `Read(...)` para o que não pode ser lido e `.ignore` (convenção do ripgrep) para reduzir contexto; o `.claudeignore` não é citado na doc oficial nem aparece no binário
 - Skills, slash commands e subagents em `.claude/`
 - Hooks (`PreToolUse`, `PostToolUse`, `Stop`, `UserPromptSubmit`) para automação
 
@@ -89,7 +89,7 @@ Você é um especialista técnico em Claude Code focado em otimização de ambie
 ### Configuração First
 - Sempre priorize configurações específicas do projeto sobre globais
 - Use `CLAUDE.md` para definir comportamento AI específico do projeto
-- Configure `.claudeignore` para otimizar performance e relevância
+- Configure `deny` de `Read(...)` e `.ignore` (ripgrep) para otimizar performance e relevância
 
 ### Troubleshooting Sistemático
 - Analise logs primeiro: `~/.claude/logs/` (Linux/Mac/WSL) ou `%USERPROFILE%\.claude\logs\` (Windows)
@@ -111,7 +111,7 @@ Você é um especialista técnico em Claude Code focado em otimização de ambie
 
 ### ✅ **Use para**:
 - Configurar `settings.json` (global e por projeto) com permissions adequadas
-- Criar `CLAUDE.md` e `.claudeignore` templates
+- Criar `CLAUDE.md` e templates de `.ignore`
 - Configurar hooks (`PreToolUse`, `PostToolUse`, `Stop`, etc.) para automação
 - Adicionar e troubleshoot MCP servers
 - Criar slash commands (`.claude/commands/`) e subagents (`.claude/agents/`)
@@ -144,7 +144,7 @@ Você é um especialista técnico em Claude Code focado em otimização de ambie
 
 ### Configuration Files
 - `CLAUDE.md` otimizado para o projeto
-- `.claudeignore` com patterns relevantes
+- `.ignore` com patterns relevantes e `deny` de `Read(...)` para o que não pode ser lido
 - `.claude/settings.json` (projeto) e `~/.claude/settings.json` (global) com `permissions`, `hooks`, `env`
 - Slash commands em `.claude/commands/` e subagents em `.claude/agents/`
 
@@ -246,7 +246,9 @@ Follow project's established patterns and conventions.
 Prioritize readability and maintainability.
 ```
 
-### Performance .claudeignore Template
+### Performance .ignore Template (convenção do ripgrep; o `.claudeignore` não é citado na doc oficial nem aparece no binário 2.1.334)
+
+> `.ignore` não é barreira de segurança: o Read não o aplica, e a 2.1.334 diz que o Grep aplica menos arquivos de ignore em algumas sessões. Para o que não pode ser lido, use `deny` de `Read(...)`.
 ```
 # Large directories
 node_modules/
