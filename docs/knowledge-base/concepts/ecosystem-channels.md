@@ -105,6 +105,12 @@ não chama o modelo e não responde. Todo post diz quem está por trás dele, nu
 pediu, ou «rotina de» o dono registrado da rotina. A rota de envio direto recusa post do tipo mudança (`change`)
 ou segurança (`security`): esses seguem pelo aprovador, que clica para aprovar.
 
+**Há duas listas, e elas são separadas.** A lista do portão (usuários e canais que o bot **ouve**) é uma
+configuração; a lista de destinos do envio (`sendChannels`, onde o brain **posta**) é outra. O brain pode postar
+em mais canais do que os que ele ouve. Além do portão, a sessão do hub lê DM pela rota `read-dm`, que só lê a
+DM que a própria rota abriu (o livro do envio), conferida ao vivo; DM entre pessoas é recusada
+(`dm_not_opened_by_bot`). Um dev novo precisa estar na lista certa de cada mecanismo.
+
 ## 2. O canal dev↔brain
 
 É um canal A2A com um receptor só: **o brain da empresa**, que mora em outra conta da VPS. Ele nasceu do
@@ -128,6 +134,8 @@ dev (Claude Code)                 ponte (core)                    pasta de troca
 1. **A entrega.** A ponte confere o convite (o *bearer*), o gate e a lista de revogação. Passou, ela grava o
    envelope em `/srv/onion-dev-brain/inbound/<dev>/<task_id>.json`. A pasta é a do **remetente**, que a ponte
    tira do convite, nunca do pedido.
+   O corpo do sinal tem de ser um **CloudEvent 1.0** (JSON com `specversion: "1.0"` e um `id`). O `id` do evento
+   é o `task_id`, e a resposta 200 o devolve. Corpo que não é evento recebe 400 `corpo-nao-e-cloudevent`.
 2. **O repasse.** A cada 30 segundos o repassador (com o usuário do brain) entrega cada envelope à fila do brain
    (`queue relay-submit`) e move o arquivo pelo código que volta:
 
