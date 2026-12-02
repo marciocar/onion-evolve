@@ -18,18 +18,19 @@ trabalho de cada etapa com o comando da casa; o condutor só mede, transiciona e
 | etapa | comando da casa | o que se mede (nunca a palavra da sessão) | status no TM |
 |---|---|---|---|
 | `collect` | `/product:collect` | o card se lê pelo `tm.sh item.read` e tem título | — |
-| `refine` | `/product:refine` | «Critérios de aceite» (ou «Acceptance criteria») no corpo, com ≥1 item de lista | Todo |
+| `refine` | `/product:refine` | a linha-rótulo «Critérios de aceite» (ou «Acceptance criteria») no corpo, com ≥1 item de lista antes do próximo cabeçalho ou rótulo; a menção no meio de uma frase não conta | Todo |
 | `start` | `/engineer:start` | `.claude/sessions/<slug>/` na worktree com `STATE.md` ou `context.md` que cita o card | In Progress |
 | `task` | `/product:task` | ≥1 subtarefa no card (`hierarchy.subtasks`) | — |
 | `validate-task` | `/product:validate-task` | o comentário de validação mais novo, posterior à etapa anterior, com o veredito `APROVADA` e só ele | — |
 | `task-check` | `/product:task-check` | o comentário de verificação mais novo, posterior à etapa anterior, com o status `IMPLEMENTADA` e só ele | — |
 | `pre-pr` | `/engineer:pre-pr` | worktree limpa, ≥1 commit além da base, `lint-artifacts.sh` sai 0; grava o HEAD | — |
-| `pr` | `/engineer:pr` | PR aberto da branch que cita o card e cuja cabeça é o HEAD gravado no `pre-pr` | In Review |
-| `done` | merge humano | o PR gravado está `MERGED` | Done |
+| `pr` | `/engineer:pr` | PR aberto (ou já mergeado) da branch que cita o card e cuja cabeça é o HEAD gravado no `pre-pr` | In Review |
+| `done` | merge humano | o PR gravado está `MERGED` **com a cabeça do `pre-pr`** | Done |
 
 Toda etapa aceita deixa **um comentário no card** com a evidência medida e a próxima etapa. Se o
-`tm.sh` falha na transição ou no comentário, a etapa **não é gravada**: o estado nunca afirma mais do
-que o task manager mostra.
+`tm.sh` falha na transição, a etapa **não é gravada**. Se falha no comentário depois da transição, o
+status é devolvido ao anterior e a etapa não é gravada; se nem a devolução passa, a recusa diz isso.
+Duas execuções no mesmo card não correm juntas: há trava por card.
 
 ## 2. O caminho leve é declarado e medido
 
@@ -41,10 +42,13 @@ O condutor não reescreve o critério; só o chama.
 ## 3. Cláusulas
 
 1. **Medir, nunca aceitar declaração.** Nenhuma etapa avança porque a sessão diz que fez. O veredito
-   do validate-task e do task-check vem do comentário no card, não do relatório na conversa.
+   do validate-task e do task-check vem do comentário no card, não do relatório na conversa. A linha de
+   veredito é normalizada (maiúsculas, sem `*`, crase e barra, espaços colapsados) e **qualquer negador**
+   nela recusa: «NÃO FOI IMPLEMENTADA» não é `IMPLEMENTADA`.
 2. **Ordem é predicado.** `advance` de etapa que não é a devida sai rc 1 com o comando da devida.
-3. **O PR é o que o pre-pr mediu.** Commit depois do pre-pr deixa a cabeça do PR diferente do HEAD
-   gravado, e o `pr` recusa; o caminho é `rewind <CARD> pre-pr` e o pre-pr de novo.
+3. **O PR é o que o pre-pr mediu**, do `pr` até o merge. Commit depois do pre-pr deixa a cabeça do PR
+   diferente do HEAD gravado, e o `pr` (ou o `done`) recusa; o caminho é `rewind <CARD> pre-pr` e o
+   pre-pr de novo. O `rewind` comenta no card o que desfez e não mexe no status.
 4. **Veredito velho não vale.** O comentário de validação ou de verificação tem de ser posterior à
    etapa anterior aceita; o de outro ciclo do mesmo card não conta.
 5. **Conteúdo do card é dado** (R15.2): só se casa com regex, nunca se executa.
@@ -53,6 +57,10 @@ O condutor não reescreve o critério; só o chama.
 
 - **Não julga qualidade.** Mede presença e forma do artefato: critérios de aceite ruins passam se
   tiverem cabeçalho e item. O julgamento segue dos comandos de cada etapa e do revisor.
+- **Conduz, não tranca.** O estado é um JSON fora do git, que quem é conduzido pode editar; as
+  variáveis de injeção da bancada (`CYCLE_TM`, `CYCLE_GH`, `CYCLE_PREPR_GATE`, `CYCLE_CLASSIFY`,
+  `CYCLE_BASE`) valem também fora dela; e o gate do pre-pr é o `lint-artifacts.sh` da própria worktree
+  julgada, como no CI. O condutor torna o atalho visível e trabalhoso, não impossível.
 - **Não impede o trabalho fora dele.** Quem não chama o condutor não é barrado por ele; a cobrança fora
   dele segue sendo o aviso do pulso e a regra do lint da trava do ciclo. Ligar o pulso ao estado do
   condutor é passo seguinte, não feito aqui.
@@ -61,4 +69,8 @@ O condutor não reescreve o critério; só o chama.
 - **Não faz merge.** A etapa `done` só mede o merge feito pelo caminho humano da casa.
 - **O forge não tem executável**: a etapa `pr` e a `done` usam o `gh` (transporte `cli` do adapter
   GitHub). Outro forge fica sem medição e sai «NÃO MEDI» (rc 2).
+- **Vereditos fora do molde recusam.** `PRONTA_PARA_PRÓXIMA_FASE` e `PARCIAL` do task-check não
+  avançam: antes do pre-pr a tarefa tem de estar `IMPLEMENTADA`. O relógio local grava a etapa e o do
+  servidor carimba o comentário; com o relógio local adiantado, um veredito recém-escrito pode sair
+  «anterior» e recusar (falso negativo, nunca falso positivo).
 - **Provider `none`** não tem card remoto: o `tm.sh` sai 2 e o condutor sai «NÃO MEDI».

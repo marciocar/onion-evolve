@@ -67935,14 +67935,14 @@ printf '%s\n' "$*" >> "${TMLOG}"
 case "$1" in
   item.read) cat "${TMFIX}" ;;
   status.transition) [ -n "${TMFAIL:-}" ] && [ "$3" = "${TMFAIL}" ] && { echo "estado recusado" >&2; exit 1; }; echo '{}' ;;
-  comment.add) echo '{}' ;;
+  comment.add) [ -n "${TMFAILC:-}" ] && { echo "comentário recusado" >&2; exit 1; }; echo '{}' ;;
   *) exit 2 ;;
 esac
 TM
   # stub do gh: pr list devolve a fixture GHFIX
   cat > "${sb}/gh.sh" <<'GH'
 #!/usr/bin/env bash
-case "$1 $2" in "pr list") cat "${GHFIX}" ;; "pr view") echo '{"state":"MERGED","mergedAt":"x"}' ;; *) exit 2 ;; esac
+case "$1 $2" in "pr list") cat "${GHFIX}" ;; "pr view") cat "${GHVIEW}" ;; *) exit 2 ;; esac
 GH
   # repo com origin/main: td muda só doc (trivial), ti muda maquinaria (importante)
   "${G[@]}" init -q "${sb}/o"; mkdir -p "${sb}/o/.claude/validation" "${sb}/o/docs"
@@ -67954,8 +67954,8 @@ GH
   "${G[@]}" -C "${sb}/r" worktree add -q -b feat/i "${sb}/ti" origin/main
   printf 'b\n' >> "${sb}/ti/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/ti" commit -qam "feat: SAC-9"
   local tdh; tdh="$("${G[@]}" -C "${sb}/td" rev-parse HEAD)"
-  _ec_env() { env CYCLE_TM="bash ${sb}/tm.sh" CYCLE_GH="bash ${sb}/gh.sh" CYCLE_PREPR_GATE=true CYCLE_STATE_DIR="${sb}/st" \
-      TMLOG="${sb}/log" TMFIX="${sb}/card.json" GHFIX="${sb}/prs.json" CYCLE_NOW="2026-12-02T10:00:00.000Z" "$@"; }
+  _ec_env() { env CYCLE_TM="bash ${sb}/tm.sh" CYCLE_GH="bash ${sb}/gh.sh" CYCLE_PREPR_GATE="${ECGATE:-true}" CYCLE_STATE_DIR="${sb}/st" \
+      TMLOG="${sb}/log" TMFIX="${sb}/card.json" GHFIX="${sb}/prs.json" GHVIEW="${sb}/view.json" CYCLE_NOW="2026-12-02T10:00:00.000Z" "$@"; }
   _ec() { local k="$1"; shift; _ec_env bash "${k}/engineer-cycle.sh" "$@"; }
   # estado de fixture: o card com as etapas dadas já aceitas (done_at 09:00)
   _ec_state() {  # <caminho full|trivial> <worktree> <etapas separadas por vírgula> [<head do pre-pr>]
@@ -67970,7 +67970,7 @@ json.dump(st, open(sys.argv[1], "w"))' "${sb}/st/SAC-9.json"; }
   _ec_card() {  # <descrição> <json da lista de comentários> <json da lista de subtarefas>
     D="$1" C="$2" T="$3" python3 -c '
 import json, os, sys
-json.dump({"identifier": "SAC-9", "title": "t", "description": os.environ["D"], "comments": json.loads(os.environ["C"]),
+json.dump({"identifier": "SAC-9", "title": "t", "state": {"name": "Backlog"}, "description": os.environ["D"], "comments": json.loads(os.environ["C"]),
            "hierarchy": {"subtasks": json.loads(os.environ["T"])}}, open(sys.argv[1], "w"))' "${sb}/card.json"; }
   _eccase() {  # <nome> <OLD> <NEW> <função>: a função recebe o diretório com o SUT
     local name="$1" old="$2" new="$3" fn="$4" rc_i=1 rc_m=1 k="${sb}/k$(date +%N)"
@@ -68027,8 +68027,15 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     _ec_card "${AC}" '[{"body":"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\n   ∟ Status: NÃO_IMPLEMENTADA","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
     o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'NÃO_IMPLEMENTADA' <<< "${o}"; }
   _eccase "task-check não lê NÃO_IMPLEMENTADA como IMPLEMENTADA" \
-    "TC_TOK = re.compile(r'N[ÃA]O[_ ]IMPLEMENTADA|PRONTA_PARA_PR[ÓO]XIMA_FASE|PARCIAL|IMPLEMENTADA')" \
-    "TC_TOK = re.compile(r'IMPLEMENTADA|PRONTA_PARA_PR[ÓO]XIMA_FASE|PARCIAL')" _ec_f
+    "(?:NÃO_IMPLEMENTADA|PRONTA_PARA_PRÓXIMA_FASE|PARCIAL|IMPLEMENTADA)" \
+    "(?:IMPLEMENTADA|PRONTA_PARA_PRÓXIMA_FASE|PARCIAL)" _ec_f
+  # (f2) negador fora da forma canônica: «NÃO FOI IMPLEMENTADA», «NÃO **IMPLEMENTADA**», dois espaços
+  _ec_f2() { local v o rc all=""; for v in 'NÃO FOI IMPLEMENTADA' 'NÃO **IMPLEMENTADA**' 'NÃO  IMPLEMENTADA' 'não foi aprovada, IMPLEMENTADA'; do
+      _ec_state full "${sb}/td" collect,refine,start,task,validate-task
+      _ec_card "${AC}" "[{\"body\":\"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\\n   ∟ Status: ${v}\",\"createdAt\":\"2026-12-02T09:30:00.000Z\"}]" "${T1}"
+      o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; all="${all} [${v}] rc=${rc} ${o}"; [ "${rc}" = 1 ] || { EC_WHY="${all}"; return 1; }
+    done; EC_WHY="${all}"; return 0; }
+  _eccase "negador em qualquer forma recusa o task-check" "                if hits and NEG.search(t)" "                if False and NEG.search(t)" _ec_f2
   # (g) veredito anterior à etapa anterior (outro ciclo) não vale
   _ec_g() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task
     _ec_card "${AC}" '[{"body":"📊 VALIDAÇÃO ESTRATÉGICA\n🚀 STATUS VALIDAÇÃO:\n   ∟ APROVADA","createdAt":"2026-11-01T09:30:00.000Z"}]' "${T1}"
@@ -68052,7 +68059,43 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _ec_k() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task
     _ec_card "${AC}" '[{"body":"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\n   ∟ Status: NÃO\\_IMPLEMENTADA","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
     o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'NÃO_IMPLEMENTADA' <<< "${o}"; }
-  _eccase "sublinhado escapado não engana o task-check" "tok.finditer(l2.upper().replace('\\\\_', '_'))" "tok.finditer(l2.upper())" _ec_k
+  _eccase "sublinhado escapado não engana o task-check" "t = ln.upper().replace('\\\\', '')" "t = ln.upper()" _ec_k
+  # (l) o done recusa o PR mergeado com cabeça diferente da do pre-pr; com a cabeça certa fecha em Done
+  _ec_l() { local a b ra rb; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check,pre-pr "${tdh}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    _ec_card "${AC}" '[]' "${T1}"; printf '{"state":"MERGED","mergedAt":"x","headRefOid":"0000000"}' > "${sb}/view.json"
+    a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?
+    printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s"}' "${tdh}" > "${sb}/view.json"
+    b="$(_ec "$1" advance SAC-9 done 2>&1)"; rb=$?; EC_WHY="outra: ${ra} ${a} | certa: ${rb} ${b}"
+    [ "${ra}" = 1 ] && [ "${rb}" = 0 ] && grep -q 'status.transition SAC-9 Done' "${sb}/log"; }
+  _eccase "done confere a cabeça mergeada" "        if v.get('headRefOid') != want:" "        if False:" _ec_l
+  # (m) rótulo em negrito encerra a seção de critérios: a lista de outra seção não conta
+  _ec_m() { local o rc; _ec_state full "${sb}/td" collect
+    _ec_card $'**Critérios de aceite**\n(a definir)\n\n**Contexto**\n- foo\n' '[]' '[]'
+    o="$(_ec "$1" advance SAC-9 refine 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ]; }
+  _eccase "rótulo em negrito encerra a seção" "                    if HEADING.match(l2) or LABEL.match(l2): break" "                    if HEADING.match(l2): break" _ec_m
+  # (n) o comentário falhou depois da transição: o status volta e a etapa não é gravada
+  _ec_n() { local o rc; _ec_state full "${sb}/td" collect; _ec_card "${AC}" '[]' '[]'
+    o="$(TMFAILC=1 _ec "$1" advance SAC-9 refine 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o} | $(tr '\n' '|' < "${sb}/log")"
+    [ "${rc}" = 1 ] && grep -q '^status.transition SAC-9 Todo$' "${sb}/log" && grep -q '^status.transition SAC-9 Backlog$' "${sb}/log" \
+      && ! grep -q '"refine"' "${sb}/st/SAC-9.json"; }
+  _eccase "comentário falho devolve o status" "        if prev and 'status' in ev and prev != ev['status']:" "        if False:" _ec_n
+  # (o) o gate do pre-pr vermelho recusa
+  _ec_o() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check; _ec_card "${AC}" '[]' "${T1}"
+    o="$(ECGATE=false _ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'gate do pre-pr' <<< "${o}"; }
+  _eccase "gate do pre-pr vermelho recusa" "        if g.returncode != 0:" "        if False:" _ec_o
+  # (p) task sem subtarefa recusa, com subtarefa aceita
+  _ec_p() { local a b ra rb; _ec_state full "${sb}/td" collect,refine,start; _ec_card "${AC}" '[]' '[]'
+    a="$(_ec "$1" advance SAC-9 task 2>&1)"; ra=$?; _ec_card "${AC}" '[]' "${T1}"; b="$(_ec "$1" advance SAC-9 task 2>&1)"; rb=$?
+    EC_WHY="sem: ${ra} ${a} | com: ${rb} ${b}"; [ "${ra}" = 1 ] && [ "${rb}" = 0 ]; }
+  _eccase "task exige subtarefa" "        if not subs:" "        if False:" _ec_p
+  # (q) a sessão cita o card com fronteira: SAC-90 não é SAC-9
+  _ec_q() { local a b ra rb; _ec_state full "${sb}/td" collect,refine; _ec_card "${AC}" '[]' '[]'; mkdir -p "${sb}/td/.claude/sessions/f"
+    printf 'card: SAC-90\n' > "${sb}/td/.claude/sessions/f/STATE.md"; a="$(_ec "$1" advance SAC-9 start 2>&1)"; ra=$?
+    printf 'card: SAC-9\n' > "${sb}/td/.claude/sessions/f/STATE.md"; b="$(_ec "$1" advance SAC-9 start 2>&1)"; rb=$?
+    rm -rf "${sb}/td/.claude/sessions"; EC_WHY="90: ${ra} ${a} | 9: ${rb} ${b}"
+    [ "${ra}" = 1 ] && [ "${rb}" = 0 ] && grep -q 'status.transition SAC-9 In Progress' "${sb}/log"; }
+  _eccase "sessão cita o card com fronteira" "re.escape(card) + r'(?![0-9])')" "re.escape(card))" _ec_q
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
