@@ -64,11 +64,24 @@ STATUS_DEFAULT = {'TODO': 'Todo', 'PROGRESS': 'In Progress', 'REVIEW': 'In Revie
 # o rótulo é a LINHA inteira (cabeçalho, negrito ou «Rótulo:»): a menção no meio de um item não é a seção (achado do
 # dogfood no SAC-672: «* /product:refine (critérios de aceite no card)» passava como critério)
 AC_HEAD = re.compile(r'^\s*(?:#{1,6}\s+)?[^\w\s]*\s*(?:\*\*|__)?\s*(?:crit[ée]rios?\s+de\s+aceit\w*|acceptance\s+criteria)'
-                     r'\s*(?:\*\*|__)?\s*:?\s*(?:\*\*|__)?\s*$', re.I)
+                     r'\s*(?:\([^)]*\))?\s*(?:\*\*|__)?\s*:?\s*(?:\*\*|__)?\s*$', re.I)
+# a seção termina no próximo cabeçalho OU na próxima linha-rótulo (negrito sozinho, ou «Rótulo:»), achado do refutador:
+# «**Critérios de aceite**» sem item e um «**Contexto**» com lista depois passava
+LABEL = re.compile(r'^\s*(?:\*\*|__)[^*_]+(?:\*\*|__)\s*:?\s*$|^\s*[^\s:*+#\d-][^:]{0,60}:\s*$')
+FENCE = re.compile(r'^\s*(```|~~~)')
 LIST_ITEM = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?\S')
 HEADING = re.compile(r'^\s*#{1,6}\s')
-VT_TOK = re.compile(r'N[ÃA]O[_ ]RECOMENDADA|REQUER[_ ]AJUSTES|APROVADA')
-TC_TOK = re.compile(r'N[ÃA]O[_ ]IMPLEMENTADA|PRONTA_PARA_PR[ÓO]XIMA_FASE|PARCIAL|IMPLEMENTADA')
+# tokens sobre a linha NORMALIZADA (maiúscula, sem * ` \, espaço e sublinhado colapsados em «_»), com fronteira de letra
+_L = 'A-ZÀ-Ý'
+VT_TOK = re.compile(rf'(?<![{_L}])(?:NÃO_RECOMENDADA|REQUER_AJUSTES|APROVADA)(?![{_L}])')
+TC_TOK = re.compile(rf'(?<![{_L}])(?:NÃO_IMPLEMENTADA|PRONTA_PARA_PRÓXIMA_FASE|PARCIAL|IMPLEMENTADA)(?![{_L}])')
+# negador em qualquer ponto da linha de veredito: «NÃO FOI IMPLEMENTADA», «NÃO **APROVADA**» (achado do refutador)
+NEG = re.compile(rf'(?<![{_L}])N[ÃA]O(?![{_L}])')
+
+def norm(ln):
+    t = ln.upper().replace('\\', '').replace('*', '').replace('`', '')
+    t = re.sub(r'[\s_\u00a0]+', '_', t)
+    return t.replace('NAO_', 'NÃO_').replace('PROXIMA', 'PRÓXIMA')
 STATUS_LINE = re.compile(r'status', re.I)
 
 class Refuse(Exception): pass
@@ -96,7 +109,7 @@ def load(card):
 
 def save(st):
     p = spath(st['card']); os.makedirs(os.path.dirname(p), exist_ok=True)
-    st['updated_at'] = now(); tmp = p + '.tmp'
+    st['updated_at'] = now(); tmp = f'{p}.{os.getpid()}.tmp'
     with open(tmp, 'w', encoding='utf-8') as f: json.dump(st, f, ensure_ascii=False, indent=2)
     os.replace(tmp, p)
 
@@ -125,19 +138,26 @@ def gh(args, cwd):
     try: return subprocess.run(base + args, capture_output=True, text=True, cwd=cwd)
     except FileNotFoundError: raise Unmeasured('gh ausente: não meço o PR')
 
-def verdict(comments, after, header, tok):
-    """O último comentário com o cabeçalho, depois de `after`; os tokens só das linhas de status (e da seguinte)."""
-    cand = [c for c in comments if header.search(c.get('body') or '') and (c.get('createdAt') or '') > after]
-    if not cand: return None, None
-    c = max(cand, key=lambda x: x.get('createdAt') or '')
-    lines = (c.get('body') or '').splitlines(); found = []
+def tokens_of(body, tok):
+    """Os tokens das linhas de status (e da seguinte), com a linha normalizada. `\\_` (sublinhado escapado do markdown,
+    edição pela UI) cai na normalização; pela API os comentários medidos em 02/12 vinham crus. Negador na linha = NEGADO."""
+    lines = (body or '').splitlines(); found = []
     for i, ln in enumerate(lines):
         if STATUS_LINE.search(ln):
             for l2 in (ln, lines[i + 1] if i + 1 < len(lines) else ''):
-                # `\_` é o sublinhado escapado do markdown (edição pela UI): sem tirar o escape, «NÃO\_IMPLEMENTADA»
-                # casaria só «IMPLEMENTADA». Defesa: pela API os comentários medidos em 02/12 vinham crus.
-                found += [m.group(0).replace(' ', '_').replace('NAO', 'NÃO') for m in tok.finditer(l2.upper().replace('\\_', '_'))]
-    return sorted(set(found)), c.get('createdAt')
+                t = norm(l2); hits = [m.group(0) for m in tok.finditer(t)]
+                found += hits
+                if hits and NEG.search(t) and not all(h.startswith('NÃO_') for h in hits): found.append('NEGADO')
+    return sorted(set(found))
+
+def verdict(comments, after, header, tok):
+    """O comentário mais novo, depois de `after`, que tem o cabeçalho E algum token (citar «validação» não mascara)."""
+    cand = [(c, tokens_of(c.get('body'), tok)) for c in comments
+            if header.search(c.get('body') or '') and (c.get('createdAt') or '') > after]
+    cand = [x for x in cand if x[1]]
+    if not cand: return None, None
+    c, found = max(cand, key=lambda x: x[0].get('createdAt') or '')
+    return found, c.get('createdAt')
 
 def prev_done_at(st, stage):
     seq = stages(st); i = seq.index(stage)
@@ -154,9 +174,11 @@ def measure(st, stage):
         desc = (read_card(card, wt).get('description') or '').splitlines()
         for i, ln in enumerate(desc):
             if AC_HEAD.search(ln):
-                n = 0
+                n, fence = 0, False
                 for l2 in desc[i + 1:]:
-                    if HEADING.match(l2): break
+                    if FENCE.match(l2): fence = not fence; continue
+                    if fence: continue
+                    if HEADING.match(l2) or LABEL.match(l2): break
                     if LIST_ITEM.match(l2): n += 1
                 if n: return {'criteria_items': n}
         raise Refuse('o corpo do card não tem «Critérios de aceite» seguidos de ao menos um item de lista')
@@ -185,7 +207,7 @@ def measure(st, stage):
     if stage == 'pre-pr':
         if git(['rev-parse', '--git-dir'], wt).returncode != 0: raise Unmeasured(f'{wt} não é worktree git')
         dirty = [l for l in git(['status', '--porcelain'], wt).stdout.splitlines()
-                 if not re.match(r'^.. \.claude/(sessions/|[^/]+\.jsonl$)', l)]
+                 if not re.match(r'^.. (\.claude/(sessions/|[^/]+\.jsonl$)|docs/onion/metrics/[^/]+\.jsonl$)', l)]
         if dirty: raise Refuse(f'a worktree tem {len(dirty)} mudança(s) fora de commit: o pre-pr mede o que vai no PR')
         head = git(['rev-parse', 'HEAD'], wt).stdout.strip()
         base = os.environ.get('CYCLE_BASE', 'origin/main')
@@ -210,10 +232,10 @@ def measure(st, stage):
         return ev
     if stage == 'pr':
         br = git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
-        r = gh(['pr', 'list', '--head', br, '--state', 'open', '--json', 'number,headRefOid,title,body,url'], wt)
+        r = gh(['pr', 'list', '--head', br, '--state', 'all', '--json', 'number,state,headRefOid,title,body,url'], wt)
         if r.returncode != 0: raise Unmeasured(f'o gh não listou os PRs: {r.stderr.strip()[:200]}')
-        prs = json.loads(r.stdout or '[]')
-        if not prs: raise Refuse(f'nenhum PR aberto da branch {br}')
+        prs = [p for p in json.loads(r.stdout or '[]') if p.get('state', 'OPEN') in ('OPEN', 'MERGED')]
+        if not prs: raise Refuse(f'nenhum PR aberto (ou mergeado) da branch {br}')
         pat = re.compile(r'(?<![A-Z0-9-])' + re.escape(card) + r'(?![0-9])')
         prs = [p for p in prs if pat.search((p.get('title') or '') + '\n' + (p.get('body') or ''))]
         if not prs: raise Refuse(f'o PR aberto da branch {br} não cita {card} no título nem no corpo')
@@ -224,18 +246,24 @@ def measure(st, stage):
         return {'pr': p['number'], 'url': p.get('url'), 'head': want}
     if stage == 'done':
         n = st['stages']['pr']['evidence']['pr']
-        r = gh(['pr', 'view', str(n), '--json', 'state,mergedAt'], wt)
+        r = gh(['pr', 'view', str(n), '--json', 'state,mergedAt,headRefOid'], wt)
         if r.returncode != 0: raise Unmeasured(f'o gh não leu o PR #{n}: {r.stderr.strip()[:200]}')
         v = json.loads(r.stdout or '{}')
         if v.get('state') != 'MERGED': raise Refuse(f'o PR #{n} está {v.get("state")}, não MERGED')
+        want = st['stages']['pre-pr']['evidence']['head']
+        if v.get('headRefOid') != want:
+            raise Refuse(f'o PR #{n} foi mergeado com a cabeça {(v.get("headRefOid") or "")[:12]}, não com o HEAD medido no '
+                         f'pre-pr ({want[:12]}): o que entrou não passou pelo pre-pr (nem, no caminho leve, pelo cycle-classify)')
         return {'pr': n, 'merged_at': v.get('mergedAt')}
     raise Unmeasured(f'etapa desconhecida: {stage}')
 
 def transition(st, stage, ev):
     smap = STATUS_LIGHT if st['path'] == 'trivial' else STATUS_FULL
     card, wt = st['card'], st['worktree']
+    prev = None
     if stage in smap:
         k = smap[stage]; name = os.environ.get('CYCLE_STATUS_' + k) or STATUS_DEFAULT[k]
+        prev = (read_card(card, wt).get('state') or {}).get('name')
         r = tm(['status.transition', card, name], wt)
         if r.returncode != 0: raise Refuse(f'o task manager recusou o status «{name}»: {r.stderr.strip()[:200]} (etapa NÃO gravada)')
         ev = dict(ev, status=name)
@@ -244,8 +272,22 @@ def transition(st, stage, ev):
             f'- medido: `{json.dumps(ev, ensure_ascii=False)[:400]}`\n'
             f'- próxima: {"`" + nxt + "` → " + cmd_of(nxt, card) if nxt else "ciclo fechado"}\n- quando: {now()}')
     r = tm(['comment.add', card, '--', body], wt)
-    if r.returncode != 0: raise Refuse(f'o comentário no card falhou: {r.stderr.strip()[:200]} (etapa NÃO gravada)')
+    if r.returncode != 0:
+        undo = ''
+        if prev and 'status' in ev and prev != ev['status']:
+            u = tm(['status.transition', card, prev], wt)
+            undo = f'; status devolvido a «{prev}»' if u.returncode == 0 else f'; ATENÇÃO: o status ficou «{ev["status"]}» e não voltou a «{prev}»'
+        raise Refuse(f'o comentário no card falhou: {r.stderr.strip()[:200]} (etapa NÃO gravada{undo})')
     return ev
+
+def lock(card):
+    """Trava exclusiva por card: dois advance no mesmo card não transicionam nem comentam em dobro."""
+    import fcntl
+    os.makedirs(state_dir(), exist_ok=True)
+    fh = open(os.path.join(state_dir(), card + '.lock'), 'w')
+    try: fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: raise Refuse(f'outra execução do condutor está com {card} agora; tente quando ela terminar')
+    return fh
 
 def card_arg(a):
     if not a or not CARD_RE.match(a): raise Unmeasured(f'card inválido: {a!r} (forma ABC-123)')
@@ -279,6 +321,7 @@ def main(argv):
     if op not in ('begin', 'next', 'check', 'advance', 'rewind'): raise Unmeasured(f'operação desconhecida: {op}')
     card = card_arg(argv[1] if len(argv) > 1 else '')
     rest = argv[2:]
+    _lk = lock(card) if op in ('begin', 'advance', 'rewind') else None
     if op == 'begin':
         opts, i = {}, 0
         while i < len(rest):
@@ -307,7 +350,11 @@ def main(argv):
         stage = rest[0] if rest else ''
         if stage not in stages(st): raise Unmeasured(f'etapa fora do caminho {st["path"]}: {stage!r}')
         seq = stages(st)
-        for s in seq[seq.index(stage):]: st['stages'].pop(s, None)
+        gone = [s for s in seq[seq.index(stage):] if s in st['stages']]
+        r = tm(['comment.add', card, '--', f'↩️ **Ciclo /engineer:cycle — rewind para `{stage}`**: etapas desfeitas: '
+                f'{", ".join(gone) or "nenhuma"}. O status no task manager não muda. ({now()})'], st['worktree'])
+        if r.returncode != 0: raise Refuse(f'o comentário do rewind falhou: {r.stderr.strip()[:200]} (nada desfeito)')
+        for s in gone: st['stages'].pop(s, None)
         save(st); print(f'{card}: voltou para {stage} → {cmd_of(stage, card)}'); return 0
     du = due(st); stage = rest[0] if rest else du
     if stage not in stages(st): raise Unmeasured(f'etapa fora do caminho {st["path"]}: {stage!r} (etapas: {", ".join(stages(st))})')
@@ -327,6 +374,8 @@ except Refuse as e:
     print(f'RECUSADO: {e}', file=sys.stderr); sys.exit(1)
 except Unmeasured as e:
     print(f'NÃO MEDI: {e}', file=sys.stderr); sys.exit(2)
+except Exception as e:  # JSON ruim do gh, estado corrompido, worktree que sumiu: a casa falhou, o card não
+    print(f'NÃO MEDI: {type(e).__name__}: {e}', file=sys.stderr); sys.exit(2)
 PY
 )"
 exec python3 -c "${PYSRC}" "$@"
