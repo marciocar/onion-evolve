@@ -2,7 +2,8 @@
 branch: feat/pr-queue-head
 pr: pendente
 date: 2026-12-02
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: bab9476201a78c489b8a3b6989ab658a78003c6bc2665337135d1cdcf8e638e3
+reviewed_code_sha256: 7b207748c1b0099cf0ea850e304f25219a93c2f8c85bf39b45248a759be54556
 findings_total: 18
 findings_real: 14
 findings_blocking: 0
