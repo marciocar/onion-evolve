@@ -51737,25 +51737,30 @@ run_kg_projection_selftests() {
     record_pass "kg-projection: (e) id de grafo que o projection_of não lista ⇒ SOFT EM-OUTRO-GRAFO"
   else record_fail "kg-projection: (e) em outro grafo" "rc=${rc} ${o:0:200}"; fi
   rm -rf "${c}"
-  # (r) PÁGINA SÓ COM kg: (kg-ssot 4.61, candidato 15): o produto a confere, mas «ali nada reprova». O aviso dela sai
-  #     INFO, fora do rc. A página com projection_of segue reprovando, inclusive com a chave entre aspas ou com
-  #     espaço antes dos dois-pontos (refutador de 02/12: a detecção lê o YAML, como o produto, e não grep de texto).
-  #     O mutante que trata toda página como kg-only tem de deixar a página com aspas passar calada (o caso morde).
-  local rd rg ro rrc rq rqrc rm rmrc; rd="$(mktemp -d)"; git -C "${rd}" init -q 2>/dev/null; mkdir -p "${rd}/docs"
+  # (r) PÁGINA SÓ COM kg: (kg-ssot 4.61, candidato 15; baldes kg_* desde a 4.62, SAC-632): o produto a confere, mas
+  #     «ali nada reprova», e o aviso dela vem no balde kg_uncited, que a guarda lê como INFO contado, fora do rc. A
+  #     página com projection_of ao lado segue reprovando, inclusive com a chave entre aspas (o produto lê o YAML), e
+  #     é ela que faz a descoberta própria chamar o produto. Dois mutantes têm de morder: o que volta a ler o
+  #     kg_uncited como achado (a página só com kg: reprova) e o que esvazia os baldes INFO (o aviso some sem contar).
+  local rd rg ro rrc rh rm rmo rm2 rm2o; rd="$(mktemp -d)"; git -C "${rd}" init -q 2>/dev/null; mkdir -p "${rd}/docs"
   rg="docs/g.kg.yaml"; cp "${REPO_ROOT}/docs/design-context/design-context.kg.yaml" "${rd}/${rg}"
   printf -- '---\nkg: %s\n---\n\nSó cita C_BRIEF em texto corrido.\n' "${rg}" > "${rd}/docs/so-kg.md"
+  printf -- '---\n"projection_of": %s\n---\n\nSó cita C_BRIEF em texto corrido.\n' "${rg}" > "${rd}/docs/aspas.md"
   ( cd "${rd}" && git add -A && git -c user.name=t -c user.email=t@t commit -qm r ) >/dev/null 2>&1
   if ro="$(ONION_KG_TRACE="${KT}" bash "${h}" "${rd}" --format tsv 2>&1)"; then rrc=0; else rrc=$?; fi
-  printf -- '---\n"projection_of": %s\n---\n\nSó cita C_BRIEF em texto corrido.\n' "${rg}" > "${rd}/docs/aspas.md"
-  ( cd "${rd}" && git add -A && git -c user.name=t -c user.email=t@t commit -qm r2 ) >/dev/null 2>&1
-  if rq="$(ONION_KG_TRACE="${KT}" bash "${h}" "${rd}" --format tsv 2>&1)"; then rqrc=0; else rqrc=$?; fi
-  rm="$(mktemp)"; sed 's/^def kg_only(page):$/def kg_only(page):\n    return True/' "${h}" > "${rm}"
-  if ONION_KG_TRACE="${KT}" bash "${rm}" "${rd}" --format tsv >/dev/null 2>&1; then rmrc=0; else rmrc=$?; fi
-  rm -rf "${rd}" "${rm}"
-  if [ "${rrc}" = 0 ] && ! grep -q 'so-kg.md' <<< "${ro}" \
-     && [ "${rqrc}" = 1 ] && grep -q "^SOFT	SEM-CITACAO	docs/aspas.md	" <<< "${rq}" && [ "${rmrc}" = 0 ]; then
-    record_pass "kg-projection: (r) página só com kg: ⇒ INFO, rc 0; com \"projection_of\" entre aspas ⇒ SOFT SEM-CITACAO, rc 1; o mutante que rebaixa tudo cala (morde)"
-  else record_fail "kg-projection: (r) kg-only" "so-kg rc=${rrc} (0) ${ro:0:120} | aspas rc=${rqrc} (1) ${rq:0:120} | mutante rc=${rmrc} (0)"; fi
+  rh="$(ONION_KG_TRACE="${KT}" bash "${h}" "${rd}" --format human 2>&1)" || true
+  rm="$(mktemp)"; sed 's/^for p in d.get("uncited") or \[\]:$/for p in (d.get("uncited") or []) + (d.get("kg_uncited") or []):/' "${h}" > "${rm}"
+  rmo="$(ONION_KG_TRACE="${KT}" bash "${rm}" "${rd}" --format tsv 2>&1)" || true
+  rm2="$(mktemp)"; sed 's/^for key, code in KG_INFO:/for key, code in ():/' "${h}" > "${rm2}"
+  rm2o="$(ONION_KG_TRACE="${KT}" bash "${rm2}" "${rd}" --format human 2>&1)" || true
+  local rmdiff=0 rm2diff=0; cmp -s "${h}" "${rm}" || rmdiff=1; cmp -s "${h}" "${rm2}" || rm2diff=1
+  rm -rf "${rd}" "${rm}" "${rm2}"
+  if [ "${rrc}" = 1 ] && grep -q "^SOFT	SEM-CITACAO	docs/aspas.md	" <<< "${ro}" && ! grep -q 'so-kg.md' <<< "${ro}" \
+     && grep -q 'INFO 1 aviso' <<< "${rh}" \
+     && [ "${rmdiff}" = 1 ] && grep -q "^SOFT	SEM-CITACAO	docs/so-kg.md	" <<< "${rmo}" \
+     && [ "${rm2diff}" = 1 ] && grep -q 'página(s)' <<< "${rm2o}" && ! grep -q 'INFO' <<< "${rm2o}"; then
+    record_pass "kg-projection: (r) página só com kg: ⇒ INFO 1 pelo balde kg_uncited, fora do rc; a com \"projection_of\" entre aspas ⇒ SOFT SEM-CITACAO, rc 1; os 2 mutantes (kg_uncited como achado; baldes INFO vazios) mordem"
+  else record_fail "kg-projection: (r) kg-only" "rc=${rrc} (1) ${ro:0:160} | info: ${rh:0:160} | mutante1 diff=${rmdiff} ${rmo:0:120} | mutante2 diff=${rm2diff} ${rm2o:0:120}"; fi
   # (f) NÃO PUDE JULGAR ⇒ rc 2, nunca verde: um produto que sai 2 (o vendor sem o subcomando sai assim pelo
   #     argparse) e um que sai 1 com o JSON sem achado (o rc e o JSON discordam)
   local sb f1 f2; sb="$(mktemp -d)"
@@ -51764,8 +51769,11 @@ run_kg_projection_selftests() {
   printf 'import json, sys\nprint(json.dumps({"schema_version": "kg-ssot.projection/1", "pages": 1, "cited": 1, "resolved": 1}))\nsys.exit(1)\n' > "${sb}/r1/kg_trace.py"
   if ONION_KG_TRACE="${sb}/kg_trace.py" bash "${h}" "${d}" --format tsv >/dev/null 2>&1; then f1=0; else f1=$?; fi
   if ONION_KG_TRACE="${sb}/r1/kg_trace.py" bash "${h}" "${d}" --format tsv >/dev/null 2>&1; then f2=0; else f2=$?; fi
-  if [ "${f1}" = 2 ] && [ "${f2}" = 2 ]; then record_pass "kg-projection: (f) produto que sai 2, e rc 1 sem achado no JSON ⇒ rc 2 (não pude julgar), nunca verde"
-  else record_fail "kg-projection: (f) rc 2" "produto-rc2=${f1} rc1-sem-achado=${f2} (esperado 2 e 2)"; fi
+  local f3; mkdir -p "${sb}/v461"
+  printf 'import json, sys\nprint(json.dumps({"schema_version": "kg-ssot.projection/1", "pages": 1, "cited": 0, "resolved": 0, "kg_pages": 1, "uncited": ["docs/so-kg.md"]}))\nsys.exit(0)\n' > "${sb}/v461/kg_trace.py"
+  if ONION_KG_TRACE="${sb}/v461/kg_trace.py" bash "${h}" "${d}" --format tsv >/dev/null 2>&1; then f3=0; else f3=$?; fi
+  if [ "${f1}" = 2 ] && [ "${f2}" = 2 ] && [ "${f3}" = 2 ]; then record_pass "kg-projection: (f) produto que sai 2, rc 1 sem achado no JSON, e o JSON da 4.61 (kg_pages sem os baldes kg_*) ⇒ rc 2 (não pude julgar), nunca verde"
+  else record_fail "kg-projection: (f) rc 2" "produto-rc2=${f1} rc1-sem-achado=${f2} json-4.61=${f3} (esperado 2, 2 e 2)"; fi
   # (g) o DISPATCHER de produção emite a REGRA 112 (HARD) sobre o id ausente, com --only na página; e diz que não
   #     julgou (SOFT) quando o produto sai 2
   #     PAPEL FIXADO NA CAIXA (cura de portabilidade, 2026-10-27): a caixa herda o .claude do SANDBOX, e no adotante

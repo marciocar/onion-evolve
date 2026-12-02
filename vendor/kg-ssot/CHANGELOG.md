@@ -10,6 +10,23 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.62.0] - 2026-12-02
+
+No contract change (it stays v4.30) and no verdict change: a fix to the `kg_trace.py projection` output from 4.60.0,
+reported by the first adopter when it moved its pin to 4.61.0. The `.kg.yaml` contract does not change, the
+conformance suite does not change (881 cases), and the rc of the projection does not change.
+
+- **`kg_trace projection`: the `kg:` pages get their own warning buckets.** Since 4.60.0, a page that declares the
+  projection by `kg:` only also fed `uncited`, `elsewhere`, `outside` and `superseded_cited`, with nothing to tell it
+  from a `projection_of` page. Those entries now go to `kg_uncited`, `kg_elsewhere`, `kg_outside` and
+  `kg_superseded_cited` (same shape, additive in `kg-ssot.projection/1`, outside `required`), and the four old keys
+  hold only `projection_of` pages again, as before 4.60.0. Warnings only: the rc does not change. The text output
+  gives `kg_uncited`, `kg_elsewhere` and `kg_superseded_cited` one line per item, labelled as `kg:` warnings, and
+  counts all four in the `kg:` summary line; `kg_outside`, like `outside`, appears only in that count. The `kg:` items
+  changed key since 4.60.0: a consumer that reads them from the old keys has to read the new ones, and if you validate
+  the output against your own copy of `spec/projection.schema.json`, which has `additionalProperties: false`, update
+  the copy.
+
 ## [4.61.0] - 2026-11-30
 
 No contract change (it stays v4.30) and no verdict change: candidate 4 of the v5 decision, the last of the final lot

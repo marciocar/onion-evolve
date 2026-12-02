@@ -3902,8 +3902,24 @@ msgid "· {url} read from the working tree: the commit in the URL is not in that
 msgstr "· {url} lido da árvore de trabalho: o commit da URL não está naquela pasta"
 
 #: tools/kg_trace.py
-msgid "· {page} declares projection_of or kg: but cites no id between backticks: nothing was checked"
-msgstr "· {page} declara projection_of ou kg: mas não cita id entre crases: nada foi conferido"
+msgid "· {page} declares projection_of but cites no id between backticks: nothing was checked"
+msgstr "· {page} declara projection_of mas não cita id entre crases: nada foi conferido"
+
+#: tools/kg_trace.py
+msgid "· {page}  kg: cites no id between backticks: nothing was checked (a warning)"
+msgstr "· {page}  kg: não cita id entre crases: nada foi conferido (aviso)"
+
+#: tools/kg_trace.py
+msgid "· {page}  `{id}` is in a graph that its kg: does not list: {graphs} (a warning)"
+msgstr "· {page}  `{id}` está num grafo que o kg: dela não lista: {graphs} (aviso)"
+
+#: tools/kg_trace.py
+msgid "· on the kg: page(s), warnings only: {uncited} cite no id, {elsewhere} id(s) elsewhere, {outside} in another repository not read (--with), {missing} missing, {superseded} superseded or refuted"
+msgstr "· nas página(s) do kg:, só avisos: {uncited} sem id citado, {elsewhere} id(s) em outro grafo, {outside} em outro repositório não lido (--with), {missing} faltando, {superseded} superado(s) ou refutado(s)"
+
+#: tools/kg_trace.py
+msgid "· {page}  `{id}` is {status} in a graph of its kg: the page rests on what the graph replaced or overturned (a warning)"
+msgstr "· {page}  `{id}` está {status} num grafo do kg: dela: a página se apoia no que o grafo trocou ou derrubou (aviso)"
 
 #: tools/kg_trace.py
 msgid "· {page}  kg: {kg} names no graph that reads: the page is not checked against it"

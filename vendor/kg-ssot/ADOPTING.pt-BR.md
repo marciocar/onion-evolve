@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:194b1b0f87d81644 -->
+<!-- translation-of: ADOPTING.md sha256:6867b8a2d10c5a86 -->
 # Adotar o contrato KG-SSOT
 
 [English](ADOPTING.md) | **Português (Brasil)**
@@ -461,6 +461,24 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.61.0` para a `kg-ssot-v4.62.0`, nada é obrigatório para o gate: o contrato (v4.30), a sua identidade e
+os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida a aceitar na catraca. É uma correção na
+saída do `kg_trace projection` da 4.60.0 (manual, capítulo 5), relatada pelo primeiro adotante ao subir o seu pin para
+a 4.61.0. O vendor não traz arquivo novo. No perfil `gate`, muda o `tools/kg_trace.py`, e mudam também as mensagens
+pt-BR dele em `locale/` e a tabela `spec/kg-contract-identities.json`, que ganha a tag 4.61.0 (a identidade 4.30 não
+muda); a release completa ganha também o `spec/projection.schema.json` novo. Desde a 4.60.0, a página que declara a projeção só pelo `kg:`
+também alimentava `uncited`, `elsewhere`, `outside` e `superseded_cited`, misturada às páginas do `projection_of`.
+Essas entradas agora vão a `kg_uncited`, `kg_elsewhere`, `kg_outside` e `kg_superseded_cited`, com a mesma forma, e as
+quatro chaves antigas voltam a ter só páginas do `projection_of`, como antes da 4.60.0. Todas são avisos, então o rc
+não muda. Se você lia `uncited`, `elsewhere`, `outside` ou `superseded_cited` do JSON da projeção para ver as páginas
+do `kg:`, leia agora as chaves `kg_*`. As quatro chaves são aditivas na `kg-ssot.projection/1`, fora do `required`; se
+você valida a saída contra a sua cópia do `spec/projection.schema.json`, que tem `additionalProperties: false`,
+atualize a cópia, como na 4.60.0. Medido em 2026-12-02, rc 0 antes e depois, com as mesmas páginas: no primeiro
+adotante, no commit daquele dia e sem `--with`, toda entrada das quatro chaves antigas vinha de páginas do `kg:` e muda de chave (46
+páginas que não citam id, 123 ids em outro grafo, 31 em outro repositório não lido e 36 superseded ou refuted); neste
+repositório, mudam 3, 62, 6 e 14, e ficam 1, 8 e 14 entradas do `projection_of` em `elsewhere`, `outside` e
+`superseded_cited`.
 
 Da `kg-ssot-v4.60.0` para a `kg-ssot-v4.61.0`, nada é obrigatório: o contrato (v4.30), a sua identidade e os
 vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida a aceitar na catraca. O perfil `gate` não traz
