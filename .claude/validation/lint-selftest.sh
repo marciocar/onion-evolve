@@ -67065,6 +67065,138 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
 _family run_baton_stop_guard_selftests
 
 # ---------------------------------------------------------------------------
+# merge_precheck_stop_guard — o comando de merge ao maestro (pr-merge-verified.sh N --maestro) só fecha o turno com o
+# ops/pr-ready.sh N PRONTO medido NO MESMO turno (SAC-670, defeito medido em 2026-12-02: o #1818 entregue com o CI do
+# head novo ainda nascendo). O hook roda como o harness o invoca (stdin JSON + transcript com tool_result em string,
+# a forma medida no transcript real). Cada caso reprova contra o mutante dele.
+run_merge_precheck_stop_guard_selftests() {
+  echo ""
+  echo "▸ merge-precheck-stop-guard — comando de merge ao maestro só com pr-ready PRONTO no turno"
+  local sut="${REPO_ROOT}/.claude/hooks/stop-merge-command-precheck.sh" lib="${REPO_ROOT}/.claude/hooks/lib/transcript-tail.py"
+  [ -f "${sut}" ] && [ -f "${lib}" ] || { record_fail "merge-precheck-stop-guard: SUT ausente" "${sut} ou ${lib}"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "merge-precheck-stop-guard: python3 ausente (SUT não exercido)"; return; }
+  local d; d="$(TMPDIR=/tmp mktemp -d)"; mkdir -p "${d}/h/lib" "${d}/st"; cp "${lib}" "${d}/h/lib/"
+  # _mptx <nome> <texto final> <ferramentas JSON [[comando, resultado, is_error]|["FEEDBACK"]]> → turno antigo + turno de agora
+  _mptx() { python3 - "${d}/$1.jsonl" "$2" "$3" <<'MP_PY'
+import json, sys
+p, final, tools = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
+with open(p, 'w', encoding='utf-8') as f:
+    w = lambda r: f.write(json.dumps(r, ensure_ascii=False) + '\n')
+    # o turno ANTIGO tem um PRONTO do 1818: não vale para o turno de agora
+    w({'type': 'user', 'uuid': 'old', 'message': {'role': 'user', 'content': 'turno antigo'}})
+    w({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 'o', 'name': 'Bash', 'input': {'command': 'bash ops/pr-ready.sh 1818'}}]}})
+    w({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 'o', 'content': 'PRONTO — PR #1818 @ aaaaaaaaaaaa', 'is_error': False}]}})
+    w({'type': 'user', 'uuid': 'now', 'message': {'role': 'user', 'content': 'o 1818 pode entrar?'}})
+    for i, t in enumerate(tools):
+        if t[0] == 'FEEDBACK':   # sem isMeta (a forma mais dura): só o prefixo o impede de abrir turno
+            w({'type': 'user', 'message': {'role': 'user', 'content': 'Stop hook feedback:\n[hook]: barrado'}}); continue
+        w({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': f't{i}', 'name': 'Bash', 'input': {'command': t[0]}}]}})
+        w({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': f't{i}', 'content': t[1], 'is_error': bool(t[2])}]}})
+    w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': final}]}})
+MP_PY
+  }
+  # _mprun <hook> <transcript> [active] → rc (gh falso: MP_GH aponta o binário; padrão = gh desligado)
+  _mprun() { local rc=0; printf '{"session_id":"S1","transcript_path":"%s","stop_hook_active":%s}' "${d}/$2.jsonl" "${3:-false}" \
+      | env -u ONION_MERGE_PRECHECK_GUARD ONION_MERGE_PRECHECK_STATE_DIR="${d}/st" ONION_MERGE_PRECHECK_GH="${MP_GHMODE:-off}" \
+        ONION_MERGE_PRECHECK_GH_BIN="${MP_GH:-${d}/gh-fail}" bash "$1" >"${d}/out" 2>&1 || rc=$?; echo "${rc}"; }
+  printf '#!/bin/sh\nexit 1\n' > "${d}/gh-fail"
+  printf '#!/bin/sh\necho bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n' > "${d}/gh-other"
+  printf '#!/bin/sh\necho 4b028cf6a1234567890123456789012345678901\n' > "${d}/gh-same"
+  chmod +x "${d}/gh-fail" "${d}/gh-other" "${d}/gh-same"
+  # _mpcase <nome> <função> <OLD> <NEW> [<OLD2> <NEW2>] — o mutante aplica cada troca uma vez (e exige que ela exista)
+  _mpcase() {
+    local name="$1" fn="$2" rc_i=1 rc_m=1; shift 2
+    cp "${sut}" "${d}/h/c.sh"; rm -f "${d}/st/"merge-precheck-*; "${fn}" "${d}/h/c.sh" && rc_i=0
+    if [ "${rc_i}" = 0 ]; then record_pass "merge-precheck-stop-guard: ${name}"; else record_fail "merge-precheck-stop-guard: ${name}" "${MP_WHY:-caso não satisfeito} · $(head -c 300 "${d}/out" 2>/dev/null)"; fi
+    cp "${d}/h/c.sh" "${d}/h/m.sh"
+    python3 -c '
+import sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); a = sys.argv[2:]
+for o, n in zip(a[0::2], a[1::2]):
+    if o in s: s = s.replace(o, n, 1)
+open(p, "w", encoding="utf-8").write(s)
+' "${d}/h/m.sh" "$@"
+    rm -f "${d}/st/"merge-precheck-*; "${fn}" "${d}/h/m.sh" && rc_m=0
+    _prove_mutation "merge-precheck-stop-guard: ${name} (MUT)" "${d}/h/c.sh" "${d}/h/m.sh" "${rc_i}" "${rc_m}"
+  }
+  local CMD R_OK R_OTHER R_FALTA R_MERGED
+  CMD="$(printf 'Pode rodar:\n```\nbash ops/pr-merge-verified.sh 1818 --maestro\n```')"
+  R_OK='  ✓ não é rascunho
+PRONTO — PR #1818 @ 4b028cf6a123'
+  R_OTHER='PRONTO — PR #1819 @ 4b028cf6a123'
+  R_FALTA='Exit code 1
+FALTA o check exigido Onion Validate ainda roda no head 4b028cf6 — cura: gh pr checks 1818 --watch'
+  R_MERGED='Exit code 2
+pr-ready: PR #1818 está MERGED, não OPEN'
+  _mptx no_check "${CMD}" '[["gh pr checks 1818","ok",0]]'
+  _mptx ok "${CMD}" "$(python3 -c 'import json,sys; print(json.dumps([["bash ops/pr-ready.sh 1818", sys.argv[1], 0]]))' "${R_OK}")"
+  _mptx ok_after_fb "${CMD}" "$(python3 -c 'import json,sys; print(json.dumps([["bash ops/pr-ready.sh 1818 --quiet", sys.argv[1], 0],["FEEDBACK"]]))' "${R_OK}")"
+  _mptx falta "${CMD}" "$(python3 -c 'import json,sys; print(json.dumps([["bash ops/pr-ready.sh 1818", sys.argv[1], 1]]))' "${R_FALTA}")"
+  _mptx other_n "${CMD}" "$(python3 -c 'import json,sys; print(json.dumps([["bash ops/pr-ready.sh 1819", sys.argv[1], 0]]))' "${R_OTHER}")"
+  _mptx other_n_chain "${CMD}" "$(python3 -c 'import json,sys; print(json.dumps([["bash ops/pr-ready.sh 1818; bash ops/pr-ready.sh 1819", sys.argv[1] + "\n" + sys.argv[2], 1]]))' "${R_FALTA}" "${R_OTHER}")"
+  _mptx no_cmd 'O verificado `ops/pr-merge-verified.sh 1818` cobra o resíduo isolado; o PR #1818 segue na fila.' '[["ls","ok",0]]'
+  _mptx merged 'O maestro já rodou `ops/pr-merge-verified.sh 1818 --maestro` e entrou.' "$(python3 -c 'import json,sys; print(json.dumps([["bash ops/pr-ready.sh 1818", sys.argv[1], 1]]))' "${R_MERGED}")"
+  _mptx serial "$(printf 'Rode `bash ops/merge-serial.sh 1818 1820 --maestro`.')" "$(python3 -c 'import json,sys; print(json.dumps([["bash ops/pr-ready.sh 1818", sys.argv[1], 0]]))' "${R_OK}")"
+  printf 'isto não é json\n' > "${d}/torto.jsonl"
+  # (m1) o defeito VERBATIM de 02/12: o comando no bloco de código, sem pr-ready no turno (o PRONTO do turno ANTIGO não vale)
+  _mp1() { local rc; rc="$(_mprun "$1" no_check)"; MP_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'ops/pr-ready.sh 1818' "${d}/out"; }
+  _mpcase "(m1) comando --maestro sem pr-ready no turno ⇒ rc 2" _mp1 "    if got != 'ok':" "    if False:"
+  # (m2) o caso honesto: pr-ready 1818 PRONTO no turno ⇒ sai
+  _mp2() { local rc; rc="$(_mprun "$1" ok)"; MP_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _mpcase "(m2) pr-ready PRONTO do mesmo N no turno ⇒ rc 0" _mp2 "m = re.search(r'PRONTO — PR #'" "m = None and re.search(r'PRONTO — PR #'"
+  # (m2b) o feedback de um hook não abre turno novo: o PRONTO medido antes dele vale para o comando dito depois
+  _mp2b() { local rc; rc="$(_mprun "$1" ok_after_fb true)"; MP_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _mpcase "(m2b) PRONTO antes de um feedback de hook, comando depois ⇒ rc 0" _mp2b "return not text_of(r).lstrip().startswith('Stop hook feedback')" "return True"
+  # (m3) pr-ready rodou e deu FALTA ⇒ barra
+  _mp3() { local rc; rc="$(_mprun "$1" falta)"; MP_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
+  _mpcase "(m3) pr-ready com FALTA ⇒ rc 2" _mp3 "if m: got, sha = 'ok', m.group(1)" "if True: got, sha = 'ok', ''"
+  # (m4) pr-ready PRONTO de OUTRO N ⇒ barra (o comando e o PRONTO têm de casar o N)
+  _mp4() { local rc; rc="$(_mprun "$1" other_n)"; MP_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
+  _mpcase "(m4) pr-ready PRONTO de outro N ⇒ rc 2" _mp4 "r'pr-ready\.sh[\"\\']?\s+' + re.escape(n) + r'(?!\d)'" "r'pr-ready\.sh[\"\\']?\s+\d+'" "r'PRONTO — PR #' + re.escape(n) + r' @" "r'PRONTO — PR #\d+ @"
+  # (m4b) a cadeia 1818 (FALTA) ; 1819 (PRONTO) no mesmo Bash: o PRONTO do outro N não cobre o 1818
+  _mp4b() { local rc; rc="$(_mprun "$1" other_n_chain)"; MP_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
+  _mpcase "(m4b) mesma chamada com FALTA do N e PRONTO de outro N ⇒ rc 2" _mp4b "r'PRONTO — PR #' + re.escape(n) + r' @" "r'PRONTO — PR #\d+ @"
+  # (m5) resposta sem comando de merge do maestro (o verificado citado sem --maestro) ⇒ sai
+  _mp5() { local rc; rc="$(_mprun "$1" no_cmd)"; MP_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _mpcase "(m5) texto sem comando --maestro ⇒ rc 0" _mp5 "    if '--maestro' not in line: continue" "    pass"
+  # (m6) a menção narrativa a um PR já mergeado: o pr-ready do turno disse MERGED ⇒ sai
+  _mp6() { local rc; rc="$(_mprun "$1" merged)"; MP_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _mpcase "(m6) pr-ready disse MERGED (narrativa) ⇒ rc 0" _mp6 "    if got == 'closed':" "    if False:"
+  # (m7) o head mudou depois do PRONTO (gh mede outro sha) ⇒ barra
+  _mp7() { local rc; rc="$(MP_GHMODE=on MP_GH="${d}/gh-other" _mprun "$1" ok)"; MP_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'o PR mudou depois' "${d}/out"; }
+  _mpcase "(m7) head atual ≠ head do PRONTO ⇒ rc 2" _mp7 "    if h and not h.startswith(sha):" "    if False:"
+  # (m7b) head atual = head do PRONTO ⇒ sai
+  _mp7b() { local rc; rc="$(MP_GHMODE=on MP_GH="${d}/gh-same" _mprun "$1" ok)"; MP_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _mpcase "(m7b) head atual = head do PRONTO ⇒ rc 0" _mp7b "    if h and not h.startswith(sha):" "    if h and h.startswith(sha):"
+  # (m8) gh falha: ambiguidade, a guarda cala (o PRONTO do turno basta)
+  _mp8() { local rc; rc="$(MP_GHMODE=on MP_GH="${d}/gh-fail" _mprun "$1" ok)"; MP_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _mpcase "(m8) gh falho ⇒ rc 0 (não barra por head)" _mp8 "    if h and not h.startswith(sha):" "    if not h.startswith(sha):"
+  # (m9) merge-serial com --maestro: TODO N da série precisa do PRONTO (o 1820 ficou sem)
+  _mp9() { local rc; rc="$(_mprun "$1" serial)"; MP_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'PR #1820' "${d}/out" && ! grep -q 'PR #1818 com' "${d}/out"; }
+  _mpcase "(m9) merge-serial --maestro com N sem PRONTO ⇒ rc 2 nomeando o N" _mp9 "r'merge-serial\.sh[\"\\']?((?:" "r'merge-serialX\.sh[\"\\']?((?:"
+  # (m10) transcript ilegível: aviso, nunca veto (um Stop que falha fechado prende toda resposta)
+  _mp10() { local rc; rc="$(_mprun "$1" torto)"; MP_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _mpcase "(m10) transcript ilegível ⇒ rc 0" _mp10 "if not rows or not is_prompt(rows[0]):
+    sys.exit(0)" "if not rows or not is_prompt(rows[0]):
+    sys.exit(2)"
+  # (m11) anti-laço: o mesmo turno barra no máximo 3 vezes; a 4ª, com stop_hook_active, sai
+  _mp11() { local rc a b c; a="$(_mprun "$1" no_check true)"; b="$(_mprun "$1" no_check true)"; c="$(_mprun "$1" no_check true)"
+    rc="$(_mprun "$1" no_check true)"; MP_WHY="rcs=${a}${b}${c}${rc}"; [ "${a}${b}${c}" = 222 ] && [ "${rc}" = 0 ] && grep -q 'teto anti-laço' "${d}/out"; }
+  _mpcase "(m11) teto anti-laço: 3 vetos e a 4ª sai ⇒ 2220" _mp11 "if active and cnt >= 3:" "if False:"
+  # (m12) registrado em hooks.Stop do settings.json (guarda exercitada e não registrada nunca dispara)
+  local cfg="${REPO_ROOT}/.claude/settings.json" ri=1 rm_=1
+  _c_mpreg() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if any("stop-merge-command-precheck.sh" in h.get("command","") for m in d["hooks"]["Stop"] for h in m.get("hooks",[])) else 1)' "$1"; }
+  cp "${cfg}" "${d}/s.json"; sed 's#stop-merge-command-precheck\.sh#stop-merge-desligado.sh#' "${cfg}" > "${d}/sm.json"
+  _c_mpreg "${d}/s.json" && ri=0; _c_mpreg "${d}/sm.json" && rm_=0
+  if [ "${ri}" = 0 ]; then record_pass "merge-precheck-stop-guard: (m12) registrado em hooks.Stop do settings.json"
+  else record_fail "merge-precheck-stop-guard: (m12) registrado em hooks.Stop do settings.json" "o hook não está em hooks.Stop"; fi
+  _prove_mutation "merge-precheck-stop-guard: (m12) registro (MUT: nome trocado)" "${d}/s.json" "${d}/sm.json" "${ri}" "${rm_}"
+  unset -f _mptx _mprun _mpcase _mp1 _mp2 _mp2b _mp3 _mp4 _mp4b _mp5 _mp6 _mp7 _mp7b _mp8 _mp9 _mp10 _mp11 _c_mpreg
+  rm -rf "${d}"
+}
+_family run_merge_precheck_stop_guard_selftests
+
+# ---------------------------------------------------------------------------
 # cycle_classify — o critério ÚNICO da trava do ciclo (SAC-577, peça A = SAC-589, 2026-11-29;
 # .claude/validation/cycle-classify.sh) e o aviso dele no pulso da batuta. Cada caso reprova contra o mutante dele.
 run_cycle_classify_selftests() {
