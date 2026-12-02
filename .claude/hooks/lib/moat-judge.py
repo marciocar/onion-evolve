@@ -916,6 +916,47 @@ def _moat_forge_redirect(base, args, detail):
             _moat_emit("forja", "git config remote.*/url.*/include*", "-", "escrever remote.*, url.* ou include* muda o alvo do gh e do merge — %s" % detail)
 
 
+# ── A BATUTA DIGITADA (SAC-671, 2026-12-02; MVP do SAC-630, degrau ANTERIOR à F0 de D_DELEGATION_CHAIN_AUTONOMY_1202) ──
+# O maestro digita «batuta dourada até 18h» no prompt e a sessão passa a rodar SOZINHA o merge de guarda pelo caminho
+# verificado com --maestro, no ESCOPO e no PRAZO da concessão. O hook UserPromptSubmit grava a concessão (motor:
+# .claude/utils/approval/baton_grant.py); aqui o juiz a consulta. Passa SÓ a forma do escopo: `<N>` primeiro, o
+# --maestro, e as flags de condução abaixo; --repo, --dispensa, --ci-inoperante, --allow-draft, --motivo, --foreign-repo,
+# --one-touch* e argumento dinâmico ficam fora (a dispensa de CI e o merge alheio seguem dele). O script, a cerca e o
+# motor têm de ser byte a byte os da ponta da main do remoto (a régua das formas delegadas). Cada uso emite a linha
+# __ONION_MOAT_GRANT__, e o hook grava no diário antes de deixar passar. TETO: mesmo uid, camada de CONFORMIDADE; a
+# fronteira é a F0 (a sessão noutra conta). O ops/merge-serial.sh entra quando ganhar o --maestro (#1821, em rascunho).
+_MOAT_GRANT_ENGINE = ".claude/utils/approval/baton_grant.py"
+_MOAT_GRANT_FORMS = {"ops/pr-merge-verified.sh": {"--maestro", "--keep-branch", "--sync", "--wait-ci-after-rebase",
+                                                  "--no-wait-after-rebase"}}  # (core-only)
+
+
+def _moat_grant_form(rel, words, args):
+    allowed = _MOAT_GRANT_FORMS.get(rel)
+    if not allowed or words != {"--maestro"} or not args or not args[0].isdigit():
+        return False
+    if any(DYNAMIC.search(a) for a in args):
+        return False
+    return "--maestro" in args[1:] and all(a in allowed for a in args[1:])
+
+
+def _moat_grant(rel, words, args):
+    """-> (True, resumo) se a batuta cobre esta invocação; (False, porquê) se a forma é a do escopo e não vale;
+    (False, '') se a forma nem é a do escopo."""
+    if not _moat_grant_form(rel, words, args):
+        return False, ""
+    eng = os.path.join(ROOT, _MOAT_GRANT_ENGINE) if ROOT else ""
+    if not eng or not os.path.isfile(eng):
+        return False, "o motor da batuta (%s) não está neste checkout" % _MOAT_GRANT_ENGINE
+    if not _moat_matches_main(_MOAT_CUR.get("script"), rel) or _moat_blob(eng) != _moat_main_blob(_MOAT_GRANT_ENGINE):
+        return False, "o merge verificado, a cerca ou o motor da batuta diferem da ponta da main do remoto (rode do checkout do core na main atual)"
+    sid = os.environ.get("ONION_SESSION_ID", "")
+    try:
+        r = subprocess.run(["python3", "-I", eng, "check", "--session", sid], capture_output=True, text=True, timeout=8)
+    except Exception as e:
+        return False, "a conferência da batuta não rodou (%s)" % type(e).__name__
+    return r.returncode == 0, " ".join((r.stdout or "").split())[:200]
+
+
 def _moat_act_judge(rel, args, detail, rootcopy=None):
     sig = MOAT_ACTS[rel]
     # as palavras da assinatura que ESTA invocação traz (todas, não só a 1ª: a forma delegada tem de cobrir cada uma)
@@ -939,7 +980,11 @@ def _moat_act_judge(rel, args, detail, rootcopy=None):
         return
     if _moat_delegated(rel, words, args, rootcopy):
         return                                          # a forma delegada: o script confere as condições do selo
-    hint = _moat_delegated_hint(rel)
+    ok, why = _moat_grant(rel, words, args)
+    if ok:
+        OUT.append("__ONION_MOAT_GRANT__" + _MOAT_SEP + rel + _MOAT_SEP + " ".join(detail.split())[:300])
+        return                                          # a batuta: o hook grava o uso no diário antes de deixar passar
+    hint = (("; batuta: " + why) if why else "") + _moat_delegated_hint(rel)   # o porquê da batuta antes: o detalhe se corta em 300
     if rootcopy == "stale":
         hint = "; a cópia de root delegada está AUSENTE ou DIFERE de %s deste checkout (o maestro a reinstala: ops/delegated-ops.sh install)%s" % (rel, hint)  # (core-only)
     if "@any" in words:

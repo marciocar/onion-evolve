@@ -1,0 +1,359 @@
+#!/usr/bin/env -S python3 -I
+# baton_grant.py — a CONCESSÃO DE BATUTA digitada pelo maestro (SAC-671, MVP do SAC-630).
+#
+# ── A DOR (2026-12-02) ───────────────────────────────────────────────────────────────────────────────────────────
+# Ordem do maestro, verbatim: «tem que ter alguma confirmação que eu faça (ligue ou informe) e libere para você
+# automaticamente, quando eu quero e eu passo a batuta ou a batuta dourada tudo tem que ser seu, faze e arrumar».
+# Até aqui o merge de guarda que só ele roda (o --maestro do ops/pr-merge-verified.sh, que o veto do MOAT barra na
+# linha da sessão) exigia a mão dele a cada PR, e o «pode rodar» vale para UM ato por 10 min. A batuta é a janela.
+#
+# ── O FLUXO ──────────────────────────────────────────────────────────────────────────────────────────────────────
+#   1. CONCESSÃO: o maestro digita no prompt DAQUELA sessão, como mensagem inteira, «batuta dourada até 18h»,
+#      «batuta até amanhã 9h», «batuta dourada por 4h» (hora de Brasília; ONION_MAESTRO_TZ troca). O hook
+#      UserPromptSubmit (subcomando `hook`) grava <estado>/grant com início, fim, escopo, a sessão, o prompt_id e o
+#      transcript. Teto de 24 h; sem prazo não concede. Uma batuta por vez: a concessão nova substitui a anterior.
+#   2. USO: o veto do MOAT (lib/moat-judge.py) chama `check` e deixa passar o --maestro do merge verificado, na forma
+#      do escopo, enquanto a concessão vale PARA AQUELA SESSÃO e o transcript prova que a frase foi digitada por
+#      humano (origin.kind=human, promptSource typed|queued). Cada uso vai ao diário <estado>/acts.tsv (`use`).
+#   3. REVOGAÇÃO: «solta a batuta» (apaga a concessão) ou o prazo vencido.
+#   4. PROTEÇÃO: a sessão não escreve no <estado>: Bash pelo MOAT (linha `deploy path` do ops/moat-targets.tsv, core-only)
+#      e Write/Edit/NotebookEdit pelo pretooluse-baton-grant-guard.sh. Mensagem de par, sinal de campainha e saída de
+#      ferramenta não passam pelo UserPromptSubmit; o que chega com moldura de outra sessão é recusado no texto, e o
+#      transcript é a segunda conferência.
+#
+# ── HONESTIDADE (o teto, no topo de propósito) ───────────────────────────────────────────────────────────────────
+# Camada de CONFORMIDADE, NÃO fronteira de segurança: no mesmo usuário Unix o agente pode, por caminho que os vetos não
+# leem (python, script em arquivo), escrever a concessão E forjar a entrada do transcript. O que a camada impede é a
+# sessão se autoconceder por engano ou por mensagem de outra sessão. A fronteira real é a porta F0 da cadeia de
+# delegação (D_DELEGATION_CHAIN_AUTONOMY_1202): a sessão sai do uid do maestro (conta onion-agent), e o estado da
+# concessão fica numa conta que ela não escreve. Este MVP é o degrau ANTERIOR à F0.
+#
+# Uso:
+#   baton_grant.py hook                  < payload UserPromptSubmit (stdout: JSON additionalContext; exit 0 sempre)
+#   baton_grant.py check --session SID   exit 0 viva (imprime o resumo) · 1 não há ou não vale (imprime o porquê)
+#   baton_grant.py use --session SID --cmd TEXTO   grava o uso no diário; exit 1 se não gravou (o veto fecha)
+#   baton_grant.py parse "frase" [--now EPOCH]     a leitura da frase, para a bancada
+# Estado: ${XDG_STATE_HOME:-~/.local/state}/onion/baton (modo 700): grant (0600) e acts.tsv (o diário).
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+import unicodedata
+
+SCHEMA = "onion.baton-grant/1"
+MAX_S = 24 * 3600
+SCOPE = ["merge-guard-core-verified"]
+SCOPE_TEXT = "merge de guarda nos PRs do core pelo caminho verificado (bash ops/pr-merge-verified.sh <N> --maestro)"
+HUMAN_PROMPT_SOURCES = {"typed", "queued"}
+FOREIGN_MARKERS = ("<cross-session-message", "<system-reminder", "<task-notification", "<teammate-message", "<channel",
+                   "<<<untrusted")
+MIDTURN_SKEW_S = 30
+REVOKE = {"solta a batuta"}
+_H = r"([01]?[0-9]|2[0-3])(?:h|:|h(?=[0-5][0-9]))([0-5][0-9])?(?:h|min)?"
+_UNTIL_RE = re.compile(r"batuta( dourada)? at[eé] (?:(hoje|amanh[aã]) )?(?:[aà]s )?%s" % _H)
+_FOR_RE = re.compile(r"batuta( dourada)? por ([1-9][0-9]?) ?(h|hora|horas|min|minutos)")
+
+
+def state_dir():
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.path.join(base, "onion", "baton")
+
+
+def grant_path():
+    return os.path.join(state_dir(), "grant")
+
+
+def diary_path():
+    return os.path.join(state_dir(), "acts.tsv")
+
+
+def projects_root():
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    return os.path.realpath(os.path.join(base, "projects"))
+
+
+def utc(ts):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts))
+
+
+def parse_utc(s):
+    import calendar
+    return calendar.timegm(time.strptime(s, "%Y-%m-%dT%H:%M:%SZ"))
+
+
+def norm_phrase(s):
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", s or "")).strip().casefold().rstrip(".!").strip()
+
+
+def digest(obj):
+    body = {k: v for k, v in obj.items() if k != "hash"}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+
+
+def _tz():
+    from zoneinfo import ZoneInfo
+    return ZoneInfo(os.environ.get("ONION_MAESTRO_TZ") or "America/Sao_Paulo")
+
+
+def parse(text, now):
+    """-> ("grant", kind, end_epoch) · ("revoke",) · ("refuse", porquê) · None (a frase não é de batuta: silêncio)."""
+    if any(m in (text or "").casefold() for m in FOREIGN_MARKERS):
+        return ("refuse", "mensagem com moldura de outra sessão, de sinal ou do sistema nunca concede batuta") \
+            if "batuta" in (text or "").casefold() else None
+    t = norm_phrase(text)
+    if t in REVOKE:
+        return ("revoke",)
+    if not (t.startswith("batuta") and len(t) <= 60):
+        return None                                   # «a batuta está com quem?» no meio da conversa: silêncio
+    m = _FOR_RE.fullmatch(t)
+    if m:
+        n = int(m.group(2))
+        secs = n * 3600 if m.group(3).startswith("h") else n * 60
+        if secs > MAX_S:
+            return ("refuse", "prazo acima do teto de 24 h")
+        return ("grant", "batuta dourada" if m.group(1) else "batuta", now + secs)
+    m = _UNTIL_RE.fullmatch(t)
+    if m:
+        import datetime
+        try:
+            tz = _tz()
+        except Exception:
+            return ("refuse", "não li o fuso do maestro (%s): use a forma «por Nh»" % (os.environ.get("ONION_MAESTRO_TZ") or "America/Sao_Paulo"))
+        loc = datetime.datetime.fromtimestamp(now, tz)
+        day, hh, mm = m.group(2), int(m.group(3)), int(m.group(4) or 0)
+        end = loc.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        if day and day.startswith("amanh"):
+            end = end + datetime.timedelta(days=1)
+        elif not day and end.timestamp() <= now:
+            end = end + datetime.timedelta(days=1)    # «até 9h» dito às 22h é amanhã às 9h
+        e = int(end.timestamp())
+        if e <= now:
+            return ("refuse", "o prazo (%s) já passou" % end.strftime("%d/%m %H:%M"))
+        if e - now > MAX_S:
+            return ("refuse", "prazo acima do teto de 24 h (%s)" % end.strftime("%d/%m %H:%M"))
+        return ("grant", "batuta dourada" if m.group(1) else "batuta", e)
+    return ("refuse", "sem prazo reconhecido, a batuta não se concede. Formas: «batuta dourada até 18h», "
+                      "«batuta até amanhã 9h», «batuta dourada por 4h» (teto de 24 h), como mensagem inteira")
+
+
+def local_hm(ts):
+    try:
+        import datetime
+        return datetime.datetime.fromtimestamp(ts, _tz()).strftime("%d/%m %H:%M")
+    except Exception:
+        return utc(ts)
+
+
+def diary(event, sid, ghash, until, detail):
+    """Uma linha por evento: utc · evento · sessão · concessão · até · detalhe. Devolve False se não gravou."""
+    try:
+        os.makedirs(state_dir(), mode=0o700, exist_ok=True)
+        os.chmod(state_dir(), 0o700)
+        clean = lambda s: " ".join(str(s).split())[:400]
+        fd = os.open(diary_path(), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
+            f.write("\t".join(clean(x) for x in (utc(time.time()), event, sid or "-", (ghash or "-")[:12], until or "-", detail)) + "\n")
+        return True
+    except OSError:
+        return False
+
+
+def say(msg):
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": msg}}, ensure_ascii=True))
+
+
+def cmd_hook(_argv):
+    try:
+        payload = json.loads(sys.stdin.read() or "{}")
+    except (ValueError, OSError):
+        return 0
+    prompt = payload.get("prompt") if isinstance(payload, dict) else None
+    if not isinstance(prompt, str):
+        return 0
+    now = int(time.time())
+    p = parse(prompt, now)
+    if p is None:
+        return 0
+    sid = str(payload.get("session_id") or "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", sid):
+        say("✗ batuta não concedida: o payload do hook não trouxe a sessão.")
+        return 0
+    if p[0] == "revoke":
+        g = None
+        try:
+            with open(grant_path(), encoding="utf-8") as f:
+                g = json.load(f)
+        except (OSError, ValueError):
+            pass
+        try:
+            os.unlink(grant_path())
+        except FileNotFoundError:
+            pass
+        diary("revoke", sid, (g or {}).get("hash"), (g or {}).get("end"), "solta a batuta")
+        say("✓ batuta solta: o --maestro volta a ser só do maestro." if g else "batuta solta (não havia concessão viva).")
+        return 0
+    if p[0] == "refuse":
+        diary("refused", sid, None, None, p[1])
+        say("✗ batuta não concedida: %s." % p[1])
+        return 0
+    _, kind, end = p
+    g = {"schema": SCHEMA, "kind": kind, "scope": SCOPE, "session_id": sid, "start": utc(now), "end": utc(end),
+         "prompt_id": str(payload.get("prompt_id") or ""), "transcript_path": str(payload.get("transcript_path") or ""),
+         "phrase": norm_phrase(prompt)}
+    if not g["prompt_id"] or not g["transcript_path"]:
+        say("✗ batuta não concedida (falha fechada): o payload não trouxe prompt_id e transcript_path.")
+        return 0
+    g["hash"] = digest(g)
+    try:
+        os.makedirs(state_dir(), mode=0o700, exist_ok=True)
+        os.chmod(state_dir(), 0o700)
+        tmp = "%s.%d.tmp" % (grant_path(), os.getpid())
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(g, f, ensure_ascii=False, sort_keys=True, indent=1)
+        os.replace(tmp, grant_path())
+    except OSError as e:
+        say("✗ batuta não concedida (falha fechada): %s." % e)
+        return 0
+    diary("grant", sid, g["hash"], g["end"], "%s · %s" % (kind, g["phrase"]))
+    say("✓ %s concedida a ESTA sessão até %s (hora do maestro; %s UTC). Escopo: %s. Cada uso vai ao diário %s. "
+        "Revoga: «solta a batuta», ou o prazo. Vale se o maestro DIGITOU a frase: o veto confere no transcript a cada uso."
+        % (kind, local_hm(end), g["end"][11:16], SCOPE_TEXT, diary_path()))
+    return 0
+
+
+def _text(c):
+    if isinstance(c, str):
+        return c
+    return "".join(x.get("text", "") for x in (c or []) if isinstance(x, dict) and x.get("type") == "text")
+
+
+def transcript_human(g):
+    """Acha a frase da concessão no transcript (topo ou meio do turno, como o one_touch.py) e julga a origem."""
+    tp = os.path.realpath(g.get("transcript_path", ""))
+    root = projects_root()
+    if not tp.startswith(root + os.sep) or os.path.basename(tp) != g["session_id"] + ".jsonl":
+        raise LookupError("o transcript da concessão não é o desta sessão em %s" % root)
+    pid, phrase = g.get("prompt_id", ""), g.get("phrase", "")
+    granted = parse_utc(g["start"])
+    cands, cur = [], None
+    with open(tp, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if pid not in line and '"queued_command"' not in line and '"promptId"' not in line:
+                continue
+            try:
+                e = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            if not isinstance(e, dict) or e.get("isSidechain"):
+                continue
+            if e.get("type") == "user" and e.get("promptId"):
+                m = e.get("message")
+                c = m.get("content") if isinstance(m, dict) else None
+                if isinstance(c, list) and c and all(isinstance(x, dict) and x.get("type") == "tool_result" for x in c):
+                    continue
+                cur = e.get("promptId")
+                if cur == pid and norm_phrase(_text(c)) == phrase:
+                    cands.append({"origin": e.get("origin"), "promptSource": e.get("promptSource"), "isMeta": e.get("isMeta"), "form": "topo"})
+                continue
+            if e.get("type") != "attachment" or cur != pid:
+                continue
+            a = e.get("attachment")
+            if not isinstance(a, dict) or a.get("type") != "queued_command" or norm_phrase(a.get("prompt") if isinstance(a.get("prompt"), str) else "") != phrase:
+                continue
+            try:
+                when = parse_utc(str(e.get("timestamp", ""))[:19] + "Z")
+            except ValueError:
+                continue
+            if abs(when - granted) > MIDTURN_SKEW_S:
+                continue
+            ps = a.get("promptSource", e.get("promptSource"))
+            human_turn = a.get("humanTurn") is True and a.get("commandMode") == "prompt"
+            cands.append({"origin": a.get("origin"), "promptSource": (("queued" if ps is None else ps) if human_turn else None),
+                          "isMeta": e.get("isMeta") or a.get("isMeta"), "form": "meio do turno"})
+    if not cands:
+        raise LookupError("a frase da concessão (prompt_id %s) não está no transcript" % pid[:8])
+    for found in cands:
+        o = found.get("origin") or {}
+        if isinstance(o, dict) and o.get("kind") == "human" and found.get("promptSource") in HUMAN_PROMPT_SOURCES and not found.get("isMeta"):
+            return found["form"]
+    f0 = cands[0]
+    o = f0.get("origin") or {}
+    raise LookupError("a frase da concessão não é humano digitado (origin.kind=%s, promptSource=%s): mensagem de par ou sugestão aceita nunca concede"
+                      % (o.get("kind") if isinstance(o, dict) else "?", f0.get("promptSource")))
+
+
+def live(sid):
+    """-> (concessão, '') se vale para a sessão `sid` agora; (None, porquê) se não."""
+    try:
+        with open(grant_path(), encoding="utf-8") as f:
+            g = json.load(f)
+    except FileNotFoundError:
+        return None, "não há batuta concedida (o maestro digita, por exemplo, «batuta dourada por 4h»)"
+    except (OSError, ValueError) as e:
+        return None, "concessão ilegível (%s)" % type(e).__name__
+    try:
+        if not isinstance(g, dict) or g.get("schema") != SCHEMA or g.get("hash") != digest(g):
+            return None, "a concessão não confere (esquema ou hash)"
+        if g.get("scope") != SCOPE:
+            return None, "a concessão traz escopo que este veto não conhece"
+        if g.get("session_id") != sid:
+            return None, "a batuta está com outra sessão"
+        now = time.time()
+        start, end = parse_utc(g["start"]), parse_utc(g["end"])
+        if end - start > MAX_S or start > now + 60:
+            return None, "a concessão passa do teto de 24 h ou começa no futuro"
+        if now >= end:
+            return None, "a batuta venceu em %s UTC" % g["end"][11:16]
+        transcript_human(g)
+    except (LookupError, KeyError, TypeError, ValueError, OSError) as e:
+        return None, str(e)
+    return g, ""
+
+
+def _arg(argv, name):
+    return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else ""
+
+
+def cmd_check(argv):
+    g, why = live(_arg(argv, "--session"))
+    if not g:
+        print(why)
+        return 1
+    print("%s até %s UTC (%s)" % (g["kind"], g["end"], g["hash"][:12]))
+    return 0
+
+
+def cmd_use(argv):
+    sid = _arg(argv, "--session")
+    g, why = live(sid)
+    if not g:
+        print(why)
+        return 1
+    return 0 if diary("use", sid, g["hash"], g["end"], _arg(argv, "--cmd")) else 1
+
+
+def cmd_parse(argv):
+    now = int(_arg(argv, "--now") or time.time())
+    print(json.dumps(parse(argv[0] if argv else "", now), ensure_ascii=False))
+    return 0
+
+
+def main(argv):
+    cmds = {"hook": cmd_hook, "check": cmd_check, "use": cmd_use, "parse": cmd_parse}
+    if len(argv) < 2 or argv[1] not in cmds:
+        print("uso: baton_grant.py {hook|check|use|parse} …", file=sys.stderr)
+        return 2
+    if argv[1] == "hook":
+        try:
+            return cmd_hook(argv[2:]) or 0
+        except Exception as e:  # o hook nunca derruba o turno; falha fechada = não concede
+            say("✗ batuta não concedida (falha fechada do hook): %s" % type(e).__name__)
+            return 0
+    return cmds[argv[1]](argv[2:])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

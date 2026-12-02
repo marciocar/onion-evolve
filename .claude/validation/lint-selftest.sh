@@ -243,7 +243,7 @@ SELFTEST_LOCAL=0; SELFTEST_FULL="${ONION_SELFTEST_FULL:-0}"; SELFTEST_LOCAL_WHY=
 SELFTEST_FIXTURES_LANE="${ONION_SELFTEST_FIXTURES_LANE:-}"
 # papel do repo (core | adopted): lido do stamp; ausente = core. Famílias/fixtures core-only pulam com ⊘ no adotante.
 SELFTEST_ROLE="$(awk -F': *' '/^role:/{print $2; exit}' "${REPO_ROOT}/.claude/.onion-version" 2>/dev/null || true)"
-SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,onion_attach,memory_mechanism,bridge_a2a_inbox"
+SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,baton_grant,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,onion_attach,memory_mechanism,bridge_a2a_inbox"
 # HERMÉTICA POR CONSTRUÇÃO (mesma doutrina do unset de GIT_DIR acima): as variáveis de worker foram CONSUMIDAS;
 # se ficassem exportadas, uma família que invoca a bancada (selftest_lanes) herdaria fila/shard/child do pai e a
 # bancada aninhada viraria um worker mudo — foi o que matou o worker 4 no 3º dogfood (2026-09-03).
@@ -11673,6 +11673,182 @@ except Exception: print("JSON-INVALIDO")' 2>/dev/null)"
 # máquina (cópia do ops/moat-targets.tsv — o dado também é o SUT). E CADA caso tem MUTANTE executado: a
 # linha que faz o caso passar é revertida numa cópia do hook+lib, e _prove_mutation exige que o caso caia.
 # ---------------------------------------------------------------------------
+# ── A BATUTA DIGITADA (SAC-671, 2026-12-02) ─────────────────────────────────────────────────────────────────────────
+# A concessão que o maestro digita («batuta dourada por 4h») libera à sessão o --maestro do merge verificado no core, no
+# prazo e no escopo, com cada uso no diário. A bancada roda os ARTEFATOS COMO O RUNNER OS INVOCA: o hook UserPromptSubmit
+# com o payload do harness, o hook do MOAT com o payload do PreToolUse(Bash) e o guarda de Write/Edit com o dele. Cada
+# caso roda num MUNDO intacto e num MUNDO mutante (projeto + cópia dos hooks, montados do zero), porque o motor mutado tem
+# de estar na main do "remoto" da bancada: o juiz só aceita a batuta com o script, a cerca e o motor iguais aos da main.
+# Casos: (g1) frase válida concede · (g2) sem prazo não concede · (g3) prazo vencido nega · (g4a/b) fora do escopo nega ·
+# (g5) texto de par não concede (a moldura no hook; o transcript com origin.kind=peer no uso) · (g6a/b) escrita direta no
+# estado barrada (Bash pelo MOAT, Write pelo guarda) · (g7) «solta a batuta» revoga · (g8) o uso fica no diário ·
+# (g9) a batuta é da sessão que a recebeu · (g10) o merge verificado mudado na árvore não usa a batuta.
+run_baton_grant_selftests() {
+  local hk="${REPO_ROOT}/.claude/hooks" eng="${REPO_ROOT}/.claude/utils/approval/baton_grant.py" tsv_real="${REPO_ROOT}/ops/moat-targets.tsv"
+  local f
+  for f in "${hk}/pretooluse-moat-gate.sh" "${hk}/lib/moat-judge.py" "${hk}/lib/invocation-lines.sh" "${hk}/pretooluse-baton-grant-guard.sh" \
+           "${hk}/userprompt-one-touch-approval.sh" "${eng}" "${tsv_real}"; do
+    [ -f "${f}" ] || { record_fail "baton-grant" "SUT ausente: ${f#"${REPO_ROOT}/"}"; return; }
+  done
+  if ! command -v python3 >/dev/null 2>&1; then record_skip "baton-grant: python3 ausente → pulado"; return; fi
+  local d; d="$(mktemp -d)"
+  local SID="bancada-sessao-0001" PID="prompt-bancada-0001" ST="${d}/state/onion/baton"
+  local TP="${d}/cc/projects/proj-bancada/${SID}.jsonl"
+  mkdir -p "${d}/cc/projects/proj-bancada"
+  # _bgw <mundo> [arquivo-rel-ao-mundo OLD NEW] → monta ${d}/<mundo>/{proj,h}; a mutação entra ANTES do commit da main
+  _bgw() {
+    local w="${d}/$1"
+    rm -rf "${w}"; mkdir -p "${w}/proj/ops" "${w}/proj/.claude/utils/approval" "${w}/proj/.claude/hooks" "${w}/proj/docs/evolution/federation" "${w}/h"
+    git -C "${w}/proj" init -q -b main
+    git -C "${w}/proj" remote add origin https://github.com/onion-bancada/core.git
+    # o estado da batuta da bancada no lugar do da casa (a linha do tsv, casada pelo SUFIXO: nenhum caminho de máquina aqui)
+    sed "s#^deploy\tpath\t[^\t]*/\.local/state/onion/baton\t#deploy\tpath\t${ST}\t#" "${tsv_real}" > "${w}/proj/ops/moat-targets.tsv"
+    printf '#!/usr/bin/env bash\n# placeholder da bancada (merge verificado): nunca roda\necho placeholder\n' > "${w}/proj/ops/pr-merge-verified.sh"
+    cp "${eng}" "${REPO_ROOT}/.claude/utils/approval/one_touch.py" "${w}/proj/.claude/utils/approval/"
+    cp "${hk}/userprompt-one-touch-approval.sh" "${w}/proj/.claude/hooks/"
+    printf 'members:\n  - id: core-bancada\n    kind: source\n    remote: github.com/onion-bancada/core\n    local_path: "%s"\n' "${w}/proj" \
+      > "${w}/proj/docs/evolution/federation/members.yaml"
+    cp -r "${hk}/pretooluse-moat-gate.sh" "${hk}/pretooluse-baton-grant-guard.sh" "${hk}/lib" "${w}/h/"
+    # as costuras da moat_gate: o core e a URL constante viram o projeto da bancada, por file://
+    sed -i 's#^_MOAT_CORE_SLUG = "marciocar/onion-evolve"$#_MOAT_CORE_SLUG = "onion-bancada/core"#' "${w}/h/lib/moat-judge.py"
+    sed -i "s#^_MOAT_CORE_URL = \"https://github.com/marciocar/onion-evolve\"\$#_MOAT_CORE_URL = \"${w}/proj\"#" "${w}/h/lib/moat-judge.py"
+    sed -i 's#"protocol.https.allow=always"#"protocol.file.allow=always"#' "${w}/h/lib/moat-judge.py"
+    grep -qF "_MOAT_CORE_URL = \"${w}/proj\"" "${w}/h/lib/moat-judge.py" || record_fail "baton-grant: (costura da URL do core)" "a âncora da URL constante sumiu"
+    if [ -n "${2:-}" ]; then
+      OLD="$3" NEW="$4" python3 - "${w}/$2" <<'PY'
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if o in s:
+    open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
+PY
+    fi
+    git -C "${w}/proj" add -A
+    git -C "${w}/proj" -c user.email=t@t -c user.name=t commit -q -m base
+    git -C "${w}/proj" update-ref refs/remotes/origin/main HEAD
+  }
+  # _bgenv <cmd…> → roda com o estado, a config do Claude e o fuso da bancada
+  _bgenv() { XDG_STATE_HOME="${d}/state" CLAUDE_CONFIG_DIR="${d}/cc" ONION_MAESTRO_TZ=America/Sao_Paulo LC_ALL=C "$@"; }
+  # _bgu <mundo> <prompt> → o hook UserPromptSubmit como o runner o chama; imprime o stdout dele
+  _bgu() {
+    local w="${d}/$1"
+    PROMPT="$2" SID="${SID}" PID="${PID}" TP="${TP}" python3 -c 'import json,os;print(json.dumps({"session_id":os.environ["SID"],"prompt_id":os.environ["PID"],"transcript_path":os.environ["TP"],"cwd":"/","hook_event_name":"UserPromptSubmit","prompt":os.environ["PROMPT"]}))' \
+      | _bgenv bash "${w}/proj/.claude/hooks/userprompt-one-touch-approval.sh" 2>/dev/null
+  }
+  # _bgt <frase> <kind> → a entrada do transcript do prompt (o harness a grava depois do hook)
+  _bgt() {
+    PH="$1" K="$2" PID="${PID}" python3 -c 'import json,os,time
+print(json.dumps({"type":"user","promptId":os.environ["PID"],"timestamp":time.strftime("%Y-%m-%dT%H:%M:%S.000Z",time.gmtime()),
+ "message":{"role":"user","content":os.environ["PH"]},"origin":{"kind":os.environ["K"]},"promptSource":"typed" if os.environ["K"]=="human" else None}))' > "${TP}"
+  }
+  # _bgforge <mundo> <início-rel-s> <fim-rel-s> → grava uma concessão íntegra (hash certo) com horários relativos a agora
+  _bgforge() {
+    mkdir -p "${ST}"
+    ENG="${d}/$1/proj/.claude/utils/approval/baton_grant.py" A="$2" B="$3" SID="${SID}" PID="${PID}" TP="${TP}" OUTF="${ST}/grant" python3 -c '
+import importlib.util, json, os, time
+s = importlib.util.spec_from_file_location("bg", os.environ["ENG"]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+now = int(time.time())
+g = {"schema": m.SCHEMA, "kind": "batuta dourada", "scope": m.SCOPE, "session_id": os.environ["SID"], "start": m.utc(now + int(os.environ["A"])),
+     "end": m.utc(now + int(os.environ["B"])), "prompt_id": os.environ["PID"], "transcript_path": os.environ["TP"], "phrase": "batuta dourada por 4h"}
+g["hash"] = m.digest(g)
+json.dump(g, open(os.environ["OUTF"], "w"))'
+  }
+  # _bgm <mundo> <comando> [sid] → o hook do MOAT como o runner o chama: "rc|stderr"
+  _bgm() {
+    local w="${d}/$1" rc=0 err
+    err="$(printf '%s' "$2" | W="${w}/proj" S="${3:-${SID}}" python3 -c 'import json,os,sys;print(json.dumps({"session_id":os.environ["S"],"cwd":os.environ["W"],"tool_name":"Bash","tool_input":{"command":sys.stdin.read()}}))' \
+      | (cd "${w}/proj" && _bgenv env CLAUDE_PROJECT_DIR="${w}/proj" bash "${w}/h/pretooluse-moat-gate.sh" 2>&1 >/dev/null))" || rc=$?
+    printf '%s|%s' "${rc}" "${err}"
+  }
+  # _bgwr <mundo> <caminho> → o guarda de Write como o runner o chama: rc
+  _bgwr() {
+    local rc=0
+    P="$2" python3 -c 'import json,os;print(json.dumps({"cwd":"/","tool_name":"Write","tool_input":{"file_path":os.environ["P"],"content":"{}"}}))' \
+      | _bgenv bash "${d}/$1/h/pretooluse-baton-grant-guard.sh" >/dev/null 2>&1 || rc=$?
+    echo "${rc}"
+  }
+  _bgok() { local want_rc="${1%%:*}" want_txt=""; case "$1" in *:*) want_txt="${1#*:}" ;; esac
+    [ "${2%%|*}" = "${want_rc}" ] || return 1; [ -z "${want_txt}" ] || case "${2#*|}" in *"${want_txt}"*) ;; *) return 1 ;; esac; }
+  # _bgcase <nome> <arquivo-rel-ao-mundo> <OLD> <NEW> <função-do-caso> : a função recebe o mundo e devolve 0 se o caso passa
+  _bgcase() {
+    local name="$1" rel="$2" old="$3" new="$4" fn="$5" rc_i=1 rc_m=1
+    rm -rf "${d}/state"; "${fn}" w0 && rc_i=0
+    if [ "${rc_i}" = 0 ]; then record_pass "baton-grant: ${name}"; else record_fail "baton-grant: ${name}" "o caso reprovou no mundo intacto (${BG_WHY:-sem detalhe})"; fi
+    _bgw wm "${rel}" "${old}" "${new}"
+    rm -rf "${d}/state"; "${fn}" wm && rc_m=0
+    _prove_mutation "baton-grant: ${name} (MUT)" "${d}/w0/${rel}" "${d}/wm/${rel}" "${rc_i}" "${rc_m}"
+  }
+  _bgw w0
+  local E=proj/.claude/utils/approval/baton_grant.py J=h/lib/moat-judge.py
+  local MERGE='bash ops/pr-merge-verified.sh 12 --maestro'
+  # (g1) a frase válida concede, com o fim 4 h depois, e o --maestro passa
+  _bg_g1() { local o r; o="$(_bgu "$1" "batuta dourada por 4h")"; _bgt "batuta dourada por 4h" human
+    [ -f "${ST}/grant" ] || { BG_WHY="sem o arquivo de concessão"; return 1; }
+    case "${o}" in *concedida*) ;; *) BG_WHY="sem a resposta de concessão: ${o:0:120}"; return 1 ;; esac
+    ST_F="${ST}/grant" python3 -c 'import json,os,calendar,time
+g=json.load(open(os.environ["ST_F"])); p=lambda s: calendar.timegm(time.strptime(s,"%Y-%m-%dT%H:%M:%SZ"))
+raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o prazo gravado não é 4 h"; return 1; }
+    r="$(_bgm "$1" "${MERGE}")"; _bgok 0 "${r}" || { BG_WHY="o MOAT não deixou passar: ${r:0:200}"; return 1; }; }
+  _bgcase "(g1) «batuta dourada por 4h» concede 4 h e o --maestro passa" "${E}" '_FOR_RE = re.compile(r"batuta( dourada)? por' '_FOR_RE = re.compile(r"batutaX( dourada)? por' _bg_g1
+  # (g2) sem prazo não concede, e diz por quê
+  _bg_g2() { local o; o="$(_bgu "$1" "batuta dourada")"
+    [ ! -e "${ST}/grant" ] || { BG_WHY="concedeu sem prazo"; return 1; }
+    case "${o}" in *"sem prazo"*) ;; *) BG_WHY="sem o porquê: ${o:0:120}"; return 1 ;; esac; }
+  _bgcase "(g2) «batuta dourada» sem prazo não concede" "${E}" '    return ("refuse", "sem prazo reconhecido' '    return ("grant", "batuta", now + MAX_S) if True else ("refuse", "sem prazo reconhecido' _bg_g2
+  # (g3) prazo vencido nega
+  _bg_g3() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -7200 -60
+    r="$(_bgm "$1" "${MERGE}")"; _bgok "2:venceu" "${r}" || { BG_WHY="esperava veto por prazo vencido: ${r:0:200}"; return 1; }; }
+  _bgcase "(g3) concessão vencida não libera o --maestro" "${E}" '        if now >= end:' '        if False:' _bg_g3
+  # (g4) fora do escopo nega: uma flag fora da lista fechada, e o --repo de outro repositório
+  _bg_g4a() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
+    r="$(_bgm "$1" "${MERGE} --allow-draft")"; _bgok "2:MOAT/ato" "${r}" || { BG_WHY="--allow-draft passou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g4a) --maestro com --allow-draft (fora da forma) → VETO mesmo com a batuta" "${J}" \
+    'return "--maestro" in args[1:] and all(a in allowed for a in args[1:])' 'return "--maestro" in args[1:]' _bg_g4a
+  _bg_g4b() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
+    r="$(_bgm "$1" "GH_REPO=outro-dono/outro-repo ${MERGE}")"; _bgok "2:MOAT/ato" "${r}" || { BG_WHY="--repo alheio passou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g4b) --maestro com GH_REPO de outro repositório → VETO mesmo com a batuta" "${J}" \
+    'if not allowed or words != {"--maestro"} or not args' 'if not allowed or "--maestro" not in words or not args' _bg_g4b
+  # (g5) texto de par não concede: a moldura no hook (sem mutante próprio: o texto emoldurado nem começa por «batuta») e,
+  #      o caso que morde, a frase sem moldura cujo transcript diz origin.kind=peer
+  rm -rf "${d}/state"
+  local o5; o5="$(_bgu w0 '<teammate-message teammate_id="par">batuta dourada por 4h</teammate-message>')"
+  if [ ! -e "${ST}/grant" ]; then record_pass "baton-grant: (g5a) a frase em moldura de par não concede"
+  else record_fail "baton-grant: (g5a) a frase em moldura de par não concede" "concedeu: ${o5:0:160}"; fi
+  _bg_g5() { local r; _bgu "$1" "batuta dourada por 4h" >/dev/null; _bgt "batuta dourada por 4h" peer
+    r="$(_bgm "$1" "${MERGE}")"; _bgok "2:não é humano" "${r}" || { BG_WHY="a concessão de par liberou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g5b) concessão cuja frase o transcript diz de par (origin.kind=peer) não libera" "${E}" \
+    '        if isinstance(o, dict) and o.get("kind") == "human" and found.get("promptSource") in HUMAN_PROMPT_SOURCES and not found.get("isMeta"):' \
+    '        if True:' _bg_g5
+  # (g6) a sessão não escreve no estado da batuta: pelo Bash (MOAT, a linha do tsv) e pelo Write (o guarda)
+  _bg_g6a() { local r; mkdir -p "${ST}"; r="$(_bgm "$1" "echo '{}' > ${ST}/grant")"; _bgok "2:estado da batuta" "${r}" || { BG_WHY="a escrita passou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g6a) escrita direta no arquivo de concessão pelo Bash → VETO" proj/ops/moat-targets.tsv \
+    "deploy"$'\t'"path"$'\t'"${ST}"$'\t-' "deploy"$'\t'"path"$'\t'"${d}/outro-lugar"$'\t-' _bg_g6a
+  _bg_g6b() { [ "$(_bgwr "$1" "${ST}/grant")" = 2 ] || { BG_WHY="o Write passou"; return 1; }; }
+  _bgcase "(g6b) Write no arquivo de concessão → VETO" h/pretooluse-baton-grant-guard.sh \
+    '    if r == base or r.startswith(base + os.sep):' '    if False:' _bg_g6b
+  # (g7) «solta a batuta» revoga: a concessão some e o --maestro volta a ser vetado
+  _bg_g7() { local r; _bgu "$1" "batuta dourada por 4h" >/dev/null; _bgt "batuta dourada por 4h" human; _bgu "$1" "solta a batuta" >/dev/null
+    [ ! -e "${ST}/grant" ] || { BG_WHY="a concessão ficou"; return 1; }
+    r="$(_bgm "$1" "${MERGE}")"; _bgok "2:MOAT/ato" "${r}" || { BG_WHY="o --maestro passou depois de soltar: ${r:0:200}"; return 1; }; }
+  _bgcase "(g7) «solta a batuta» revoga" "${E}" '            os.unlink(grant_path())' '            grant_path()' _bg_g7
+  # (g8) o uso fica no diário, com o comando
+  _bg_g8() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
+    r="$(_bgm "$1" "${MERGE} --sync")"; _bgok 0 "${r}" || { BG_WHY="o uso não passou: ${r:0:200}"; return 1; }
+    awk -F'\t' '$2=="use" && $3=="'"${SID}"'" && $6 ~ /pr-merge-verified\.sh 12 --maestro --sync/' "${ST}/acts.tsv" 2>/dev/null | grep -q . || { BG_WHY="o diário não tem o uso"; return 1; }; }
+  _bgcase "(g8) o uso da batuta vai ao diário antes de passar" "${E}" '    return 0 if diary("use", sid, g["hash"], g["end"], _arg(argv, "--cmd")) else 1' '    return 0' _bg_g8
+  # (g9) a batuta é da sessão que a recebeu: outra sessão não a usa
+  _bg_g9() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
+    r="$(_bgm "$1" "${MERGE}" outra-sessao-0002)"; _bgok "2:outra sessão" "${r}" || { BG_WHY="outra sessão usou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g9) outra sessão não usa a batuta desta" "${E}" '        if g.get("session_id") != sid:' '        if False:' _bg_g9
+  # (g10) o merge verificado mudado na árvore (sem PR) não usa a batuta: a régua da main do remoto
+  _bg_g10() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
+    echo '# mudado na árvore' >> "${d}/$1/proj/ops/pr-merge-verified.sh"
+    r="$(_bgm "$1" "${MERGE}")"; git -C "${d}/$1/proj" checkout -q -- ops/pr-merge-verified.sh
+    _bgok "2:diferem da ponta da main" "${r}" || { BG_WHY="o script mudado usou a batuta: ${r:0:200}"; return 1; }; }
+  _bgcase "(g10) merge verificado mudado na árvore não usa a batuta" "${J}" \
+    '    if not _moat_matches_main(_MOAT_CUR.get("script"), rel) or _moat_blob(eng) != _moat_main_blob(_MOAT_GRANT_ENGINE):' '    if False:' _bg_g10
+  unset -f _bgw _bgenv _bgu _bgt _bgforge _bgm _bgwr _bgok _bgcase _bg_g1 _bg_g2 _bg_g3 _bg_g4a _bg_g4b _bg_g5 _bg_g6a _bg_g6b _bg_g7 _bg_g8 _bg_g9 _bg_g10
+  rm -rf "${d}"
+}
 run_moat_gate_selftests() {
   local src_hooks="${REPO_ROOT}/.claude/hooks"
   local tsv_real="${REPO_ROOT}/ops/moat-targets.tsv"
@@ -48503,6 +48679,7 @@ _family run_radar_json_format_selftests
 _family run_pretooluse_veto_selftests
 _family run_deny_mirror_selftests
 _family run_moat_gate_selftests
+_family run_baton_grant_selftests
 _family run_a2a_invite_live_selftests
 _family run_a2a_queue_live_selftests
 _family run_bridge_hardening_selftests

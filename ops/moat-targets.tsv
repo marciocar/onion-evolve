@@ -153,6 +153,10 @@ deploy	path	/home/onion/.claude/settings.local.json	ops/bridge-hardening.sh
 deploy	path	/home/marcio/mcp-kg/core-writer	ops/update-kg-writer.sh
 deploy	path	/var/lib/onion-chat-kg	-
 deploy	path	/home/marcio/mcp-kg	-
+# A BATUTA (SAC-671, 2026-12-02): o estado da concessão digitada pelo maestro (grant) e o diário de atos (acts.tsv).
+#   Dono: o hook UserPromptSubmit (.claude/utils/approval/baton_grant.py). A sessão não cria, edita nem apaga: escrever
+#   aqui é se autoconceder o --maestro. Sem wrapper de propósito. Write/Edit: pretooluse-baton-grant-guard.sh.
+deploy	path	/home/marcio/.local/state/onion/baton	-
 deploy	path	/usr/local/sbin/onion-*	-
 deploy	path	/usr/local/lib/onion-ops	ops/delegated-ops.sh
 deploy	path	/etc/sudoers.d	-
@@ -212,6 +216,7 @@ delega	script	ops/slack-persona.sh	@rootcopy=/usr/local/lib/onion-ops	--apply,st
 #   executores do gate (lint-artifacts, lint-selftest) são FRONTEIRA: entram, mas o que eles rodam não se desce.
 fecho	script	.claude/hooks/co-evolution-inbox-check.sh	-
 fecho	script	.claude/utils/approval/one_touch.py	-
+fecho	script	.claude/utils/approval/baton_grant.py	-
 fecho	script	.claude/utils/adopt/emit-eol-gitattributes.sh	-
 fecho	script	.claude/utils/adopt/regen-ssot-projections.sh	-
 fecho	script	.claude/utils/adopt/vendor-manifest.sh	-
