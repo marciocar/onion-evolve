@@ -247,7 +247,15 @@ def measure(st, stage):
                 raise Refuse(f'o caminho leve foi declarado, mas o cycle-classify mede o diff como {f[3]} ({f[-1][:160]}): '
                              f'suba para o caminho completo com «engineer-cycle.sh begin {card} --full»')
             ev['classify'] = f[3]
-        gate = shlex.split(os.environ['CYCLE_PREPR_GATE']) if os.environ.get('CYCLE_PREPR_GATE') else ['bash', '.claude/validation/lint-artifacts.sh']
+        # O gate é o lint DO REPO CONDUZIDO, rodado na worktree dele, nunca um script irmão deste: no plugin instalado
+        # num adotante ele pode não existir, e aí a casa declara o seu (CYCLE_PREPR_GATE) em vez de o condutor passar.
+        if os.environ.get('CYCLE_PREPR_GATE'):
+            gate = shlex.split(os.environ['CYCLE_PREPR_GATE'])
+        else:
+            repo_gate = os.path.join('.claude', 'validation', 'lint-artifacts' + '.sh')
+            if not os.path.isfile(os.path.join(wt, repo_gate)):
+                raise Unmeasured(f'a worktree não tem {repo_gate}: declare o gate de pre-pr desta casa em CYCLE_PREPR_GATE')
+            gate = ['bash', repo_gate]
         g = subprocess.run(gate, capture_output=True, text=True, cwd=wt)
         if g.returncode != 0:
             tail = ' | '.join(g.stdout.strip().splitlines()[-3:])
