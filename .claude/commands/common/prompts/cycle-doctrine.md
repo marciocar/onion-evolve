@@ -32,6 +32,10 @@ Toda etapa aceita deixa **um comentário no card** com a evidência medida e a p
 status é devolvido ao anterior e a etapa não é gravada; se nem a devolução passa, a recusa diz isso.
 O status anterior se lê no formato de cada executável (Linear `state.name`, ClickUp `status.status`);
 card sem status legível não é transicionado («NÃO MEDI»), porque não haveria para onde voltar.
+
+**Provider medido:** ao vivo, só o **Linear** (02/12, no próprio SAC-672). O **ClickUp** é lido pela
+forma do código do `clickup.py` (`name`, `status.status`, comentários `text`/`date_iso`, subtarefa
+`custom_id`/`id`), provada só na bancada; a primeira condução real num ClickUp é a medição que falta.
 Duas execuções no mesmo card não correm juntas: há trava por card.
 
 ## 2. O caminho leve é declarado e medido
@@ -76,6 +80,10 @@ O condutor não reescreve o critério; só o chama.
   («APROVADA, não há bloqueios») recusa; «SEM» não é negador; um sub-rótulo em negrito («**Funcionais**»)
   ou um rótulo curto («Notas:») dentro da seção de critérios a encerra. Escreva o veredito na forma do
   molde e os critérios como lista direta sob o rótulo.
+- **E erra para o lado de passar em dois trechos, declarados.** Um rótulo de quatro palavras ou mais
+  («Fora do escopo desta fase:») não encerra a seção, e a lista dele contaria como critério; e um
+  veredito fora da lista de tokens («COM RESSALVAS», «EM PARTE») ao lado de `IMPLEMENTADA` não recusa.
+  A régua mede forma, não intenção (cláusula 1 desta seção).
 - **Vereditos fora do molde recusam.** `PRONTA_PARA_PRÓXIMA_FASE` e `PARCIAL` do task-check não
   avançam: antes do pre-pr a tarefa tem de estar `IMPLEMENTADA`. O relógio local grava a etapa e o do
   servidor carimba o comentário; com o relógio local adiantado, um veredito recém-escrito pode sair

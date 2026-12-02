@@ -68100,6 +68100,16 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     rm -rf "${sb}/td/.claude/sessions"; EC_WHY="90: ${ra} ${a} | 9: ${rb} ${b}"
     [ "${ra}" = 1 ] && [ "${rb}" = 0 ] && grep -q 'status.transition SAC-9 In Progress' "${sb}/log"; }
   _eccase "sessão cita o card com fronteira" "re.escape(card) + r'(?![0-9])')" "re.escape(card))" _ec_q
+  # (f3) o negador numa linha e o token na seguinte: o par conta
+  _ec_f3() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task
+    _ec_card "${AC}" '[{"body":"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\n   ∟ Status: NÃO\n   IMPLEMENTADA","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
+    o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ]; }
+  _eccase "negador na linha de status vale para a seguinte" "if hits and NEG.search(pair)" "if hits and NEG.search(t)" _ec_f3
+  # (t) a forma do executável do ClickUp (comentário text/date_iso, título em name) se lê como a do Linear
+  _ec_t() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task
+    printf '{"id":"86x","name":"t","status":{"status":"to do"},"description":"","comments":[{"text":"📊 VALIDAÇÃO ESTRATÉGICA\\n🚀 STATUS VALIDAÇÃO:\\n   ∟ APROVADA","date_iso":"2026-12-02T09:30:00Z"}],"hierarchy":{"subtasks":[{"id":"86y"}]}}' > "${sb}/card.json"
+    o="$(_ec "$1" advance SAC-9 validate-task 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 0 ]; }
+  _eccase "forma do ClickUp se lê" "        if 'body' not in c and 'text' in c: c['body'] = c['text']" "        pass" _ec_t
   # (r) «PARCIALMENTE IMPLEMENTADA» não é IMPLEMENTADA (regressão que a 2ª passada achou na fronteira de letra)
   _ec_r() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task
     _ec_card "${AC}" '[{"body":"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\n   ∟ Status: PARCIALMENTE IMPLEMENTADA","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
