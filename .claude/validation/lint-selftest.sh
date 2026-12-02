@@ -68241,8 +68241,8 @@ sys.exit(0 if ok else 1)' "${p}"; }
   #     DUAS camadas (o pré-filtro do bash e a âncora do re.match), e mutante de uma só não morde: o mutante prova o
   #     caminho do digitado, e a asserção da menção fica como regressão das duas juntas
   _cr_d() { local k="$1"
-    _crp "${k}" prompt '{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"/","prompt":"/product:task SAC-9"}'
-    _crp "${k}" prompt '{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"/","prompt":"rode o /product:task SAC-9 depois"}'
+    _crp "${k}" prompt '{"hook_event_name":"UserPromptSubmit","session_id":"s","transcript_path":"/nao/existe.jsonl","cwd":"/","prompt":"/product:task SAC-9"}'
+    _crp "${k}" prompt '{"hook_event_name":"UserPromptSubmit","session_id":"s","transcript_path":"/nao/existe.jsonl","cwd":"/","prompt":"rode o /product:task SAC-9 depois"}'
     CR_WHY="recibos: $(_crn "${k}")"; [ "$(_crn "${k}")" = 1 ] \
       && grep -q '"source": "typed"' "$(find "${k}/state/onion/cycle/receipts/SAC-9" -name 'task-*.json' 2>/dev/null | head -1)" 2>/dev/null; }
   _crcase "o digitado grava; a menção no meio não" h/posttooluse-cycle-receipt.sh 'if mode == "prompt":' 'if False:' _cr_d
@@ -68270,7 +68270,8 @@ sys.exit(0 if ok else 1)' "${p}"; }
     _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:pr",args:"SAC-9"}')" || rc=$?
     CR_WHY="rc=${rc} $(cat "${k}/err")"; [ "${rc}" = 1 ] && grep -q 'NÃO gravado' "${k}/err"; }
   _crcase "a falha do hook avisa e não veta" h/posttooluse-cycle-receipt.sh $'echo "cycle-receipt: falha do hook do recibo (rc ${rc}); o comando seguiu, sem recibo." >&2\nexit 1' $'exit 2' _cr_g
-  # (h) o --status do condutor lê os recibos: card nos args e, sem card, a worktree do ciclo (sem casar prefixo de nome)
+  # (h) o --status do condutor lê os recibos: card nos args (também na pasta de OUTRO card, quando é o 2º id) e, sem card,
+  #     a worktree do ciclo (sem casar prefixo de nome)
   _cr_h() { local k="$1" r="$1/state/onion/cycle/receipts" o
     mkdir -p "${k}/st" "${r}/SAC-9" "${r}/_sem-card" "${r}/SAC-8"
     printf '{"card":"SAC-9","path":"full","worktree":"/w/a","stages":{"collect":{}},"updated_at":"x"}' > "${k}/st/SAC-9.json"
@@ -68278,9 +68279,42 @@ sys.exit(0 if ok else 1)' "${p}"; }
     printf '{"stage":"pre-pr","cards":[],"cwd":"/w/a/sub"}' > "${r}/_sem-card/b.json"
     printf '{"stage":"start","cards":[],"cwd":"/w/ab"}' > "${r}/_sem-card/c.json"
     printf '{"stage":"task","cards":["SAC-8"],"cwd":"/w/a"}' > "${r}/SAC-8/d.json"
+    printf '{"stage":"task","cards":["SAC-8","SAC-9"],"cwd":"/outro"}' > "${r}/SAC-8/e.json"
+    chmod 400 "${r}"/*/*.json
     o="$(CYCLE_STATE_DIR="${k}/st" XDG_STATE_HOME="${k}/state" bash "${k}/v/engineer-cycle.sh" --status --tsv 2>&1)"; CR_WHY="${o}"
-    [ "$(cut -f7 <<< "${o}")" = "collect=não,refine=sim,start=não,task=não,validate-task=não,task-check=não,pre-pr=sim,pr=não,done=—" ]; }
+    [ "$(cut -f7 <<< "${o}")" = "collect=não,refine=sim,start=não,task=sim,validate-task=não,task-check=não,pre-pr=sim,pr=não,done=—" ]; }
   _crcase "o --status lê os recibos" v/engineer-cycle.sh "            if st['card'] in cards: pass" "            if False: pass" _cr_h
+  # (i) payload sem o evento do modo, sem session_id ou sem transcript_path não gera recibo (não é o harness)
+  _cr_i() { local k="$1"
+    _crp "${k}" tool "$(_crj '.tool_input={skill:"product:refine",args:"SAC-9"} | del(.session_id)')"
+    _crp "${k}" tool "$(_crj '.tool_input={skill:"product:refine",args:"SAC-9"} | .hook_event_name="UserPromptSubmit"')"
+    _crp "${k}" prompt '{"session_id":"s","transcript_path":"/t","prompt":"/product:refine SAC-9"}'
+    _crp "${k}" prompt '{"hook_event_name":"UserPromptSubmit","session_id":"s","prompt":"/product:refine SAC-9"}'
+    CR_WHY="recibos: $(_crn "${k}")"; [ "$(_crn "${k}")" = 0 ]; }
+  _crcase "payload sem evento, sessão ou transcript não grava" h/posttooluse-cycle-receipt.sh \
+    'if (d.get("hook_event_name") != (' 'if False and (d.get("hook_event_name") != (' _cr_i
+  # (j) o MOAT veta mover, apagar e trocar por symlink a PASTA-MÃE dos recibos, e o hardlink de um recibo (a defesa da
+  #     batuta generalizada; o refutador do SAC-708 mediu os quatro com rc 0 antes da cura)
+  _cr_j() { local k="$1" st="$1/state/onion/cycle/receipts" c rc out=""
+    for c in "rm -rf $1/state/onion/cycle" "mv $1/state/onion/cycle $1/x" "ln -s $1/evil $1/state/onion/cycle" "ln ${st}/SAC-9/a.json $1/h"; do
+      rc=0; jq -n --arg c "${c}" --arg w "${k}/proj" '{tool_name:"Bash",tool_input:{command:$c},cwd:$w}' \
+        | CLAUDE_PROJECT_DIR="${k}/proj" bash "${k}/h/pretooluse-moat-gate.sh" >/dev/null 2>&1 || rc=$?; out="${out} ${rc}"
+    done
+    CR_WHY="rcs:${out}"; [ "${out}" = " 2 2 2 2" ]; }
+  _crcase "o MOAT veta a pasta-mãe e o hardlink" h/lib/moat-judge.py \
+    '_MOAT_STATE_SUFFIXES = ("/onion/baton", "/onion/cycle/receipts")' '_MOAT_STATE_SUFFIXES = ("/onion/baton",)' _cr_j
+  # (k) o leitor só conta o que o hook grava: arquivo regular 0400 sem link; 0644, symlink e hardlink não contam
+  _cr_k() { local k="$1" r="$1/state/onion/cycle/receipts" o
+    mkdir -p "${k}/st" "${r}/SAC-9" "${k}/fora"
+    printf '{"card":"SAC-9","path":"full","worktree":"/w/a","stages":{},"updated_at":"x"}' > "${k}/st/SAC-9.json"
+    printf '{"stage":"refine","cards":["SAC-9"]}' > "${r}/SAC-9/a.json"
+    printf '{"stage":"task","cards":["SAC-9"]}' > "${k}/fora/b.json"; chmod 400 "${k}/fora/b.json"; ln -s "${k}/fora/b.json" "${r}/SAC-9/b.json"
+    printf '{"stage":"pr","cards":["SAC-9"]}' > "${r}/SAC-9/c.json"; chmod 400 "${r}/SAC-9/c.json"; ln "${r}/SAC-9/c.json" "${k}/fora/c.json"
+    printf '{"stage":"start","cards":["SAC-9"]}' > "${r}/SAC-9/d.json"; chmod 400 "${r}/SAC-9/d.json"
+    o="$(CYCLE_STATE_DIR="${k}/st" XDG_STATE_HOME="${k}/state" bash "${k}/v/engineer-cycle.sh" --status --tsv 2>&1)"; CR_WHY="${o}"
+    [ "$(cut -f7 <<< "${o}")" = "collect=não,refine=não,start=sim,task=não,validate-task=não,task-check=não,pre-pr=não,pr=não,done=—" ]; }
+  _crcase "o leitor só conta o recibo 0400 sem link" v/engineer-cycle.sh \
+    "            if not stat.S_ISREG(sb.st_mode) or sb.st_nlink != 1 or stat.S_IMODE(sb.st_mode) != 0o400: continue" "            pass" _cr_k
   rm -rf "${sb}"
 }
 _family run_cycle_receipt_selftests
