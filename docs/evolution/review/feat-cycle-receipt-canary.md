@@ -3,7 +3,7 @@ branch: feat/cycle-receipt-canary
 pr: pendente
 date: 2026-12-02
 reviewed_diff_sha256: pendente
-reviewed_head: a9c87879ffcf4bb03b17d787e2d1adc4b328a3cc
+reviewed_head: 2d155427e
 findings_total: 17
 findings_real: 17
 findings_blocking: 1
@@ -119,3 +119,7 @@ São pré-requisito da fatia 2 (o leitor passar a EXIGIR o recibo) e estão no c
   ainda não existe.
 - **Da cura do pré-PR:** o card principal é o 1º id dos args, e a regex casa sigla técnica (escreva o card
   primeiro). Um `XDG_STATE_HOME` relativo não ganha twin útil no MOAT.
+
+## Passadas sobre o grafo (03/12, sessão do core)
+
+O pr-finalize reprovou na catraca do contrato KG-SSOT (form.required.node.provenance 157→158). A 1ª cura (b7cd54c53) inventou a proveniência para passar: o refutador isolado (sonnet) REPROVOU (classe derived inventada, locality errada, número velho). A 2ª (c71b1aff7) REPROVOU de novo: leitura e execução afirmadas sem comando registrado. A 3ª (2d155427e) rodou os comandos e os citou (item.read do card; lint-selftest --families cycle_receipt → 38/0): APROVADO, com a ressalva de que o refutador não reexecutou a bancada (só leitura). Declarados, não curados: a circularidade entre o resíduo e o nó do refutador, e a proveniência em nós done (que o contrato só exige em confirmed).
