@@ -2,9 +2,9 @@
 branch: docs/linear-active-window
 pr: pendente
 date: 2026-12-03
-reviewed_diff_sha256: 8a74d7697b73a6534b0e9d6c55c3350c41989c53795e9ed85058766b05893d58
+reviewed_diff_sha256: pendente
 reviewed_code_sha256: b04af42c99a92a7d3acfb65a01d709d3ba2149c02cba0d098b3d185f01e07db7
-reviewed_head: d029d5a67
+reviewed_head: b76db758d
 findings_total: 7
 findings_real: 7
 findings_blocking: 4
@@ -44,3 +44,4 @@ Não se aplica: só dado de grafo, nenhuma guarda nova.
 - Os 72 cards da janela ativa ainda não têm, todos, um nó próprio: cobertura completa card↔nó é trabalho seguinte.
 
 7. (blocking, catraca de nomes da kg-ssot no pr-finalize) sete códigos ambíguos ou sem termo nos títulos (I3, r1, D0, E3, r9) viraram glosa nos labels.
+- Superação A aplicada (enriquecimento determinístico); a narrativa a partir da descrição fica para a B (passe de valor com glosa), porque a descrição crua traz códigos que a catraca de nomes reprova.
