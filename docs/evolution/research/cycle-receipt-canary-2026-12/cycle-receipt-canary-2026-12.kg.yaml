@@ -15,13 +15,13 @@ nodes:
     status: done
     provenance:
       source: "https://linear.app/sacola/issue/SAC-708"
-      locator: "SAC-708 (critérios de aceite) e .claude/hooks/posttooluse-cycle-receipt.sh"
-      method: "derived: decisão do core sob a batuta dourada, conduzida pelo /engineer:cycle e conferida pelo refutador isolado"
-      locality: "repo"
+      locator: "seção «Critérios de aceite» do card"
+      method: "reading: critérios lidos do card pelo tm.sh item.read na etapa refine do /engineer:cycle"
+      locality: "web"
     impact: 4
     confidence: 0.8
     verified_at: "2026-12-02"
-    verified_against: "feat/cycle-receipt-canary: família cycle_receipt com 18 casos e 18 mutantes verdes (ONION_LOAD_PRIORITY=P2); dogfood com os hooks do branch numa sessão claude -p na worktree"
+    verified_against: "feat/cycle-receipt-canary: família cycle_receipt com 19 casos e 38/38 verdes (caso e mutante) (ONION_LOAD_PRIORITY=P2); dogfood com os hooks do branch numa sessão claude -p na worktree"
     trace: "https://linear.app/sacola/issue/SAC-708"
     label: "o /engineer:cycle passa a ter prova determinística de que o comando da casa de cada etapa foi invocado, e não só de que o artefato existe"
     narrative: "O condutor (SAC-672) media o artefato; no SAC-691 três etapas passaram feitas à mão. O recibo é a fatia 1 do SAC-707: só lido no --status, ainda não exigido."
@@ -48,9 +48,9 @@ nodes:
     plane: DEV
     status: done
     provenance:
-      source: "https://linear.app/sacola/issue/SAC-708"
-      locator: "SAC-708 (critérios de aceite) e .claude/hooks/posttooluse-cycle-receipt.sh"
-      method: "derived: decisão do core sob a batuta dourada, conduzida pelo /engineer:cycle e conferida pelo refutador isolado"
+      source: ".claude/hooks/posttooluse-cycle-receipt.sh"
+      locator: "cabeçalho do hook e a família run_cycle_receipt_selftests (19 casos, 38/38 com mutantes)"
+      method: "reading: o hook e a bancada lidos no head do PR; os casos rodados pelo agente do /engineer:work"
       locality: "repo"
     impact: 4
     confidence: 0.8
@@ -73,7 +73,7 @@ nodes:
     provenance:
       source: "resíduo docs/evolution/review/feat-cycle-receipt-canary.md"
       locator: "achados 1 e 2 da 1ª passada; item 3 do revisor do pré-PR"
-      method: "measurement: pretooluse-moat-gate.sh julgando payloads"
+      method: "judges: refutador isolado (opus) mediu pretooluse-moat-gate.sh julgando payloads"
       locality: "repo"
   - id: C_RECIBO_PROVA_INVOCACAO_NAO_EXECUCAO
     node_type: claim
