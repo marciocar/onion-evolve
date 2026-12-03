@@ -16,7 +16,7 @@
 #
 # ── O RECIBO ──────────────────────────────────────────────────────────────────────────────────────────────────
 #   ${XDG_STATE_HOME:-~/.local/state}/onion/cycle/receipts/<CARD>/<etapa>-<UTC>-<nonce>.json, modo 0400, criado
-#   com O_EXCL. CARD = o 1º id ABC-123 dos args, o card PRINCIPAL, e o recibo credita SÓ ele (campo `card`; os outros
+#   com O_EXCL. CARD = o 1º id dos args (ABC-123, ou o id nativo do ClickUp como 1º token), o card PRINCIPAL, e o recibo credita SÓ ele (campo `card`; os outros
 #   ids citados vão em `cards`, como contexto, e não creditam: «SAC-1 ver SAC-2» não é recibo do SAC-2); sem id,
 #   `_sem-card` (o leitor casa pela worktree). Campos: comando, etapa, fonte, card, cards, args (até 500), sessão, hora UTC,
 #   nonce, cwd, branch, HEAD, tool_use_id e o sha256 + tamanho do transcript naquele ponto.
@@ -52,6 +52,8 @@ CYCLE = {
     "meta:peek": "peek", "meta:realign": "realign", "meta:decide": "decide", "onion-research": "research",
 }
 CARD = re.compile(r"(?<![A-Za-z0-9])([A-Z]{2,6}-[0-9]+)(?![0-9])")
+# id nativo do ClickUp: só como 1º token dos args (#opcional), para palavra comum nunca virar card
+CLICKUP = re.compile(r"^#?((?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{7,12})$")
 
 try:
     d = json.loads(sys.stdin.read() or "{}")
@@ -86,6 +88,10 @@ if stage is None:
     sys.exit(0)
 
 cards = []
+_tok = args.split()[0] if args.split() else ""
+_m = CLICKUP.match(_tok)
+if _m:
+    cards.append(_m.group(1))
 for c in CARD.findall(args):
     if c not in cards:
         cards.append(c)
