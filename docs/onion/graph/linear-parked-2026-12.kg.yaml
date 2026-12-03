@@ -2203,7 +2203,7 @@ nodes:
     confidence: 0.3
     x_card_body: {description_chars: 311, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
     x_theme: kg-ssot-product
-    x_pain: "nenhuma nova: a vitrine está pronta e publicada · paga: ninguém"
+    x_pain: "site, demo e medida de origem prontos; falta publicar os textos, que é outro card · paga: alcance do produto de grafo"
     x_close_candidate: "comentário do card: site, demo e medida de origem prontos e publicados; falta só publicar os textos, que é o SAC-428; fechar este e deixar o lançamento lá"
     trace: "https://linear.app/sacola/issue/SAC-258"
     label: "[kg-ssot] Vitrine do KG-SSOT: site de docs, demo de 2 minutos, medida de origem e lançamento"

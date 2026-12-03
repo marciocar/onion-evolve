@@ -62,6 +62,9 @@ resíduo de revisão nasce sem os campos do merge de guarda). O resto entra como
   SAC-114) ficam fora do topo, e o card estima 13 pontos ou mais, porque a soma das filhas passa de 20.
 - **SAC-562** é a mãe do Second Brain e volta como pai do mínimo viável 0 (SAC-563), que não foi estacionado.
   Ao reabrir, confira se o SAC-563 está ativo: se não estiver, a mãe pode ficar estacionada.
+- **SAC-419** (batuta fase 2: oferecer à sessão ociosa o trabalho pronto) é pai do SAC-509, que segue ativo, e
+  volta pela mesma regra, **além** dos 15 do topo: atenção 4,5, sem onda nem prazo próprio. Ficou de fora do
+  ranking porque perdeu a aresta inferida 528→419, curada na revisão.
 
 ### Ondas
 
