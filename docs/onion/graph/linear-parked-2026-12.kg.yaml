@@ -19,7 +19,7 @@ nodes:
       locality: "repo"
     impact: 4
     confidence: 0.9
-    x_value_pass: "cinco passadas de leitura sobre os 193 backups (03/12): 17 temas em x_theme, 6 duplicados como SUPERSEDES, 17 dependências DEPENDS_ON novas (25 no total), x_pain em 193 nós, 5 candidatos a fechar em x_close_candidate e 15 nós com x_reopen_proposal (proposta, nada reaberto no Linear); revisado por refutador isolado"
+    x_value_pass: "cinco passadas de leitura sobre os 193 backups (03/12): 17 temas em x_theme, 6 duplicados como SUPERSEDES, 17 dependências DEPENDS_ON novas (25 no total), x_pain em 193 nós, 5 candidatos a fechar em x_close_candidate e 16 nós com x_reopen_proposal, 15 do topo mais 1 pai (SAC-419) (proposta, nada reaberto no Linear); revisado por refutador isolado"
     trace: "https://linear.app/sacola/issue/SAC-707; docs/analysis/linear-parked-reopen-proposal-2026-12.md"
     label: "o Linear guarda só a janela ativa; o resto estaciona aqui, um nó por card, e volta desarquivando no Linear"
     narrative: "Decisão do maestro em 03/12 (opção janela ativa) depois de o Linear recusar criar item no teto de 250. A triagem verificada dos 59 cards citados por PR achou só 5 entregues; o inchaço é de backlog vivo, não de lixo."
