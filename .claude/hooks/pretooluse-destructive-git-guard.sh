@@ -168,7 +168,7 @@ def split(words):
     i, cfg, wt = 1, [], []
     while i < len(words):
         w = words[i]
-        if w in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env") and i + 1 < len(words):
+        if w in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env", "--attr-source", "--super-prefix") and i + 1 < len(words):
             (cfg if w == "-c" else wt if w == "--work-tree" else []).append(words[i + 1])
             i += 2; continue
         if w.startswith("--work-tree="):
@@ -237,8 +237,13 @@ def whole(x, base):
     `/caminho/do/repo`, `..` de uma subpasta: refutador isolado, F4)"""
     if x in WHOLE or re.match(r"^:\([^)]*\)(\*\*|\.|/?)$", x):
         return True
-    if DYN.search(x) or not base:
-        return bool(DYN.search(x))         # pathspec dinâmico não se prova nomeado
+    if base:
+        x = re.sub(r"\$\{?PWD\}?|\$\(\s*pwd\s*\)|`\s*pwd\s*`", lambda _: base, x)   # o lugar do próprio git
+    if DYN.search(x):
+        vals = expand(x)                   # só o valor que o próprio comando dá (`for f in a b`); o de fora é nomeado
+        return bool(vals) and any(whole(v, base) for v in vals if not DYN.search(v))
+    if not base:
+        return False
     top = toplevel(base)
     if not top:
         return False
@@ -248,8 +253,18 @@ def whole(x, base):
 def classify(verb, args, cfg=(), base=""):
     """read | mutate (escrita recuperável) | bulkadd (`add -A`/`.`: põe TUDO no índice, o 1º passo do incidente) |
     discard (descarte de caminho nomeado) | wipe (descarte da árvore inteira)"""
-    if any(re.match(r"^alias\.", c, re.I) for c in cfg):
-        return "wipe"                          # `-c alias.x="reset --hard" x`: o verbo real não se lê (F3)
+    for c in cfg:
+        # `-c alias.x="reset --hard" x`: o alias se expande e se julga o verbo real (F3); alias de shell não se lê
+        am = re.match(r"^alias\.([^=]+)=(.*)$", c, re.S | re.I)
+        if am and am.group(1).lower() == verb.lower():
+            v = am.group(2).strip()
+            try:
+                w2 = shlex.split(v)
+            except ValueError:
+                return "wipe"
+            if v.startswith("!") or not w2:
+                return "wipe" if v.startswith("!") else "mutate"
+            return classify(w2[0], w2[1:] + list(args), [x for x in cfg if x is not c], base)
     if DYN.search(verb) or not verb:
         return "bulkadd"                       # verbo que não se lê: para o subagente, conta como o pior que não é wipe
     longs = longs_of(verb, args)
@@ -265,6 +280,14 @@ def classify(verb, args, cfg=(), base=""):
             return "wipe"
         if not dashed and any(x in WHOLE for x in p):
             return "wipe"
+        # sem `--`: `checkout <árvore> <caminho>` ou `checkout <caminho>` que existe e não é ref descartam o caminho
+        # (2ª passada); com -b/-B/--orphan/-t o posicional é ponto de partida
+        if not dashed and not (sf & set("bBt") or longs & {"--orphan", "--track", "--detach"}):
+            if len(p) >= 2:
+                return "wipe" if W(p[1:]) else "discard"
+            if len(p) == 1 and base and os.path.exists(os.path.join(base, p[0])) and \
+                    not git(base, "rev-parse", "--verify", "-q", p[0] + "^{commit}"):
+                return "discard"
         return "discard" if dashed and args[args.index("--") + 1:] else "mutate"
     if verb == "restore":
         if (longs & {"--staged"} or "S" in sf) and not (longs & {"--worktree"} or "W" in sf):
@@ -371,13 +394,37 @@ def absp(x):
 
 # `cd`, `pushd` e `popd` (refutador isolado, F1). Guardado = seguido de `&&` (nada fora da cadeia) ou de `|| exit`,
 # ou o comando liga `set -e` antes: se o `cd` falhar, nada roda no lugar herdado (F7).
-CD = re.compile(r"(?:^|[;&|(\s{])(cd|pushd|popd)\b[ \t]*(\"[^\"]*\"|\x27[^\x27]*\x27|[^\s;&|()]*)[ \t]*(&&|\|\|[ \t]*(?:exit|return)\b)?")
-cds = list(CD.finditer(rawtxt))
+# `cd`, `pushd`, `popd` (F1), também com opção (`cd -P`, `cd --`). O `cd` depois do último git não pesa (`pushd X; git …;
+# popd`: 2ª passada). Guardado = se ele falhar, nada roda no lugar herdado: `&&` com o resto na cadeia, `|| exit`, ou o
+# `set -e` ligado antes e o `cd` simples (não sob if/while/until/!, nem seguido de `||`/`&&`, que desligam o errexit).
+CD = re.compile(r"(?:^|[;&|(\s{])(cd|pushd|popd)\b[ \t]*(?:(?:-[LPe@]+|--)[ \t]+)*(\"[^\"]*\"|\x27[^\x27]*\x27|[^\s;&|()]*)")
+_unq = re.sub(r"\"[^\"]*\"|\x27[^\x27]*\x27", lambda q: "\"" + "x" * (len(q.group()) - 2) + "\"", rawtxt)
+cds = [m for m in CD.finditer(rawtxt) if re.search(r"\bgit\b", rawtxt[m.end():])]
 _first = cds[0].start() if cds else len(rawtxt)
-set_e = bool(re.search(r"(?:^|[;\n&])\s*set\s+(?:-[a-zA-Z]*e[a-zA-Z]*|-o\s+errexit)\b", rawtxt[:_first]))
-_tail = re.sub(r";\s*(done|fi|esac)\b|\|\|[ \t]*(exit|return)\b", " ", rawtxt[_first:])
+set_e = bool(re.search(r"(?:^|[;\n&])\s*set\s+(?:-[a-zA-Z]*e[a-zA-Z]*|-o\s+errexit)\b", _unq[:_first]))
+_tail = re.sub(r";\s*(done|fi|esac)\b|\|\|[ \t]*exit\b", " ", _unq[_first:])
 _and_ok = not re.search(r";|\|\||\n", _tail)
-chained = bool(cds) and (set_e or all(m.group(3) and (m.group(3).startswith("||") or _and_ok) for m in cds))
+cd_bg = False   # `cd X &` ou `cd X | …`: o cd roda num subshell e o git, no lugar herdado (a lib o segue: 2ª passada)
+
+def guarded(m):
+    global cd_bg
+    rest = _unq[m.end():]
+    op = re.match(r"[ \t]*(&&|\|\||\||&|)", rest).group(1)
+    seg = rest
+    for _ in range(6):                  # o `&` dentro de `( … )`/`$( … )` vive num subshell e não leva o cd junto
+        seg = re.sub(r"\([^()]*\)", "", seg)
+    seg = re.split(r";|\n", seg, maxsplit=1)[0]
+    if op in ("|", "&") or re.search(r"(?<![&>|])&(?![&>])", seg):
+        cd_bg = True
+        return False
+    if op == "&&":
+        return _and_ok
+    if op == "||":
+        return bool(re.match(r"[ \t]*\|\|[ \t]*exit\b", rest))
+    return set_e and not re.search(r"(?:\bif|\bwhile|\buntil|\belif|!)\s*$", _unq[:m.start() + 1].rstrip())
+
+_guards = [guarded(m) for m in cds]
+chained = bool(cds) and all(_guards)
 # pasta criada pelo próprio comando ANTES do `cd` (worktree add, mkdir, git init/clone): ainda não existe na hora do
 # hook e existirá na hora do `cd`. Criada DEPOIS não conta (`cd /x; mkdir /x; …`: F6)
 _made = []   # (posição, absoluto, relativos)
@@ -453,8 +500,8 @@ for l in lines:
         op = opaque_c(words)
         base = d if (d != UNKNOWN and not DYN.search(d)) else hcwd
         cl = classify(verb, args, cfg, base if os.path.isabs(base) else os.path.join(hcwd, base))
-        # `--work-tree <dir>`: é a árvore DELA que o descarte apaga (F6)
-        for wv in wts:
+        # `--work-tree <dir>` e `GIT_WORK_TREE=<dir>`: é a árvore DELA que o descarte apaga (F6, 2ª passada)
+        for wv in wts + sorted(VARS.get("GIT_WORK_TREE", ())):
             vals = expand(wv) if DYN.search(wv) else [wv]
             judged.extend((absp(x), cl, False) for x in vals) if vals else judged.append((UNKNOWN, cl, True))
         if isinstance(op, list):
@@ -489,6 +536,8 @@ def hit(c, where, why):
 for d, c, opaque in judged:
     if c == "read" or (sub and c not in SUB_BAR) or (not sub and c != "wipe"):
         continue
+    if cd_bg:
+        hit(c, hcwd, "UNK")
     if d != UNKNOWN:
         hit(c, d if os.path.isabs(d) else os.path.join(hcwd, d), "SUB")
         continue

@@ -814,6 +814,11 @@ def git_target(words, env):
             i += 1; continue
         if w == "--work-tree" and i + 1 < len(words):
             i += 2; continue
+        # as outras opções globais (`--no-pager`, `--attr-source <árvore>` …) não mudam o lugar e não param a leitura
+        if w in ("--namespace", "--exec-path", "--config-env", "--attr-source", "--super-prefix") and i + 1 < len(words):
+            i += 2; continue
+        if w.startswith("-"):
+            i += 1; continue
         break
     v = env.get("GIT_DIR", ASSIGN.get("GIT_DIR"))
     if v and gitdir is None:
@@ -926,7 +931,12 @@ def canonical_git(words, where, env=None):
             i += 2; continue
         if w == "-C" and i + 1 < len(words):
             i += 2; continue
-        if re.match(r"^--(git-dir|work-tree|namespace|exec-path|config-env)=", w) or \
+        # a forma com espaço das globais com valor (`--git-dir .git push -f`): sem isto o valor vira o verbo
+        if w in ("--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source", "--super-prefix") and i + 1 < len(words):
+            if w == "--config-env":
+                dyn_cfg = True
+            i += 2; continue
+        if re.match(r"^--(git-dir|work-tree|namespace|exec-path|config-env|attr-source)=", w) or \
            w in ("--no-pager", "--bare", "-P", "-p", "--paginate", "--no-replace-objects", "--literal-pathspecs"):
             if w.startswith("--config-env="):
                 dyn_cfg = True
