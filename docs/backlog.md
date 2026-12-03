@@ -2257,13 +2257,13 @@
 | 2.0 | `Q_LINEAR_SAC_114` | linear-parked-2026-12 | [core] Auto-drive 4/4: paradas duras em código + bancada com mutantes |
 | 2.0 | `Q_LINEAR_SAC_115` | linear-parked-2026-12 | [core] Bridge: lentes que viajam chegam ao workspace do convidado |
 | 2.0 | `Q_LINEAR_SAC_118` | linear-parked-2026-12 | [core] Sondar o plugin onion publicado sob 2.1.299 (hook de plugin agora fecha no handoff) |
-| 2.0 | `Q_LINEAR_SAC_119` | linear-parked-2026-12 | [core] Selar a deriva da r9 do radar E3 pelo /meta:kg-freshness e medir a latência dos 2 vetos novos |
+| 2.0 | `Q_LINEAR_SAC_119` | linear-parked-2026-12 | [core] Selar a deriva da rodada 9 do radar do Claude Code pelo /meta:kg-freshness e medir a latência dos 2 vetos novos |
 | 2.0 | `Q_LINEAR_SAC_134` | linear-parked-2026-12 | [core] Aulas 1–4 e 6 da série de adoção (gerar SÓ quando o maestro pedir) |
 | 2.0 | `Q_LINEAR_SAC_153` | linear-parked-2026-12 | [core] Isolar o agente do /chat do bridge: degrau 0 + 3 provas |
 | 2.0 | `Q_LINEAR_SAC_166` | linear-parked-2026-12 | [core] Lançador do runner: cabeçalho lido byte a byte faz o s5b da bancada flutuar (17,9 s de 20 s) |
 | 2.0 | `Q_LINEAR_SAC_170` | linear-parked-2026-12 | [core] STT em lote do core na VPS (Parakeet v3 int8): serviço, wrapper e bancada |
-| 2.0 | `Q_LINEAR_SAC_181` | linear-parked-2026-12 | [core] Radar E3 r14: provar o revisor de IA do CI no pin v1.0.256 (CLI 2.1.306) |
-| 2.0 | `Q_LINEAR_SAC_182` | linear-parked-2026-12 | [core] Radar E3 r14: re-medir o idioma depois da compactação na 2.1.304+ |
+| 2.0 | `Q_LINEAR_SAC_181` | linear-parked-2026-12 | [core] Radar do Claude Code, rodada 14: provar o revisor de IA do CI no pin v1.0.256 (CLI 2.1.306) |
+| 2.0 | `Q_LINEAR_SAC_182` | linear-parked-2026-12 | [core] Radar do Claude Code, rodada 14: re-medir o idioma depois da compactação na 2.1.304+ |
 | 2.0 | `Q_LINEAR_SAC_184` | linear-parked-2026-12 | [core] /chat: tirar access e refresh token do localStorage (exposto a XSS) |
 | 2.0 | `Q_LINEAR_SAC_193` | linear-parked-2026-12 | [kg-ssot] Integração: diretórios de servidores MCP além do registro oficial |
 | 2.0 | `Q_LINEAR_SAC_194` | linear-parked-2026-12 | [kg-ssot] Integração: pacote langchain-kgssot no PyPI e listagem externa da LangChain |
@@ -2310,7 +2310,7 @@
 | 2.0 | `Q_LINEAR_SAC_422` | linear-parked-2026-12 | [core] Preâmbulo do agente: o esquema atual do resíduo de revisão |
 | 2.0 | `Q_LINEAR_SAC_424` | linear-parked-2026-12 | [core] Brain no Slack, fase 1: rota POST /send no serviço da persona para o hub postar como bot |
 | 2.0 | `Q_LINEAR_SAC_425` | linear-parked-2026-12 | [core] Auditoria: caminho para SOC 2 do backbone (o comparável tem Type 1; nós temos a profundidade, falta o sinal) |
-| 2.0 | `Q_LINEAR_SAC_428` | linear-parked-2026-12 | [maestro · sem prazo] Publicar o lançamento da vitrine (D0) |
+| 2.0 | `Q_LINEAR_SAC_428` | linear-parked-2026-12 | [maestro · sem prazo] Publicar o lançamento da vitrine (dia zero) |
 | 2.0 | `Q_LINEAR_SAC_430` | linear-parked-2026-12 | [kg-ssot · 15/02/2027] Revisão medida do prazo de expurgo |
 | 2.0 | `Q_LINEAR_SAC_433` | linear-parked-2026-12 | [core] cited_directive: curinga também para as locais r e s no molde do caso (f) |
 | 2.0 | `Q_LINEAR_SAC_434` | linear-parked-2026-12 | [core] Preâmbulo de agente isolado: git em forma simples, rc lido à parte |
@@ -2330,7 +2330,7 @@
 | 2.0 | `Q_LINEAR_SAC_463` | linear-parked-2026-12 | [vps-ops · espera o core] Backup em claro do bridge e do writer |
 | 2.0 | `Q_LINEAR_SAC_464` | linear-parked-2026-12 | [vps-ops · maestro] Rodada 3 do decide dos riscos |
 | 2.0 | `Q_LINEAR_SAC_467` | linear-parked-2026-12 | [slm · maestro] Votar a rodada 1 do radar no formulário |
-| 2.0 | `Q_LINEAR_SAC_468` | linear-parked-2026-12 | [slm · após o voto da r1] Formulário das rodadas 2 e 3 |
+| 2.0 | `Q_LINEAR_SAC_468` | linear-parked-2026-12 | [slm · após o voto da rodada 1] Formulário das rodadas 2 e 3 |
 | 2.0 | `Q_LINEAR_SAC_469` | linear-parked-2026-12 | [slm · após 3 rodadas] Limiar fixo da fila pela precisão por faixa |
 | 2.0 | `Q_LINEAR_SAC_470` | linear-parked-2026-12 | [slm · após o radar] Fechar a saída do spike |
 | 2.0 | `Q_LINEAR_SAC_471` | linear-parked-2026-12 | [slm · após o radar] Piloto de bilhetagem |
@@ -2394,7 +2394,7 @@
 | 2.0 | `Q_LINEAR_SAC_568` | linear-parked-2026-12 | [vps-ops] Backup puxado por host externo: a VPS fica sem credencial de backup (superação do offsite) |
 | 2.0 | `Q_LINEAR_SAC_571` | linear-parked-2026-12 | [core · 2026-11-28] Sessão bloqueada em escolha humana segue respondendo mensagens e tocando trabalho de fundo |
 | 2.0 | `Q_LINEAR_SAC_572` | linear-parked-2026-12 | [vps-ops] Plano: tirar o privilégio da conta das sessões (8 etapas, conta admin separada, serviços com usuário próprio) |
-| 2.0 | `Q_LINEAR_SAC_576` | linear-parked-2026-12 | [core/kg-ssot] Colaboração entre pessoas diferentes no mesmo repo e no mesmo grafo (nível 2 da superação do I3) |
+| 2.0 | `Q_LINEAR_SAC_576` | linear-parked-2026-12 | [core/kg-ssot] Colaboração entre pessoas diferentes no mesmo repo e no mesmo grafo (nível 2 da superação do um-escritor-por-r |
 | 2.0 | `Q_LINEAR_SAC_580` | linear-parked-2026-12 | [core] Guarda: vetar sempre a escrita na config global do git, ⟨home⟩/.ssh/ e nos diretórios do PATH do usuário (não só co |
 | 2.0 | `Q_LINEAR_SAC_581` | linear-parked-2026-12 | [core] Prosa → maquinaria: as regras da noite de 29/11 viram guarda determinística |
 | 2.0 | `Q_LINEAR_SAC_582` | linear-parked-2026-12 | [core · 2026-11-29] Painel ao vivo das sessões: transmitir e gravar as telas para acompanhar num monitor, com interação premiu |

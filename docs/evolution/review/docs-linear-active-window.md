@@ -2,7 +2,8 @@
 branch: docs/linear-active-window
 pr: pendente
 date: 2026-12-03
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 8a74d7697b73a6534b0e9d6c55c3350c41989c53795e9ed85058766b05893d58
+reviewed_code_sha256: b04af42c99a92a7d3acfb65a01d709d3ba2149c02cba0d098b3d185f01e07db7
 reviewed_head: d029d5a67
 findings_total: 7
 findings_real: 7
