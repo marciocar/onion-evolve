@@ -160,20 +160,23 @@ READ = {"status", "log", "diff", "show", "rev-parse", "ls-files", "ls-tree", "ls
         "check-attr", "var", "version", "help", "count-objects", "fsck", "verify-commit", "verify-tag", "diff-tree",
         "diff-index", "diff-files", "range-diff", "cherry", "whatchanged", "annotate", "fetch", "worktree",
         "--version", "--help", "-h", "show-branch", "check-ref-format", "column", "get-tar-commit-id"}
-WHOLE = {".", ":/", ":/.", "*", ":(top)", ":(top).", "./", "./*"}
+WHOLE = {".", ":/", ":/.", "*", "**", ":(top)", ":(top).", ":(glob)**", ":(top,glob)**", "./", "./*", ":/*"}
 DYN = re.compile(r"[$`]|__ONION_SUBST__|__ONION_PSUBST__")
 
 def split(words):
-    """palavras depois de `git` e das opções globais -> (verbo, args)"""
-    i = 1
+    """palavras depois de `git` e das opções globais -> (verbo, args, valores de -c, valores de --work-tree)"""
+    i, cfg, wt = 1, [], []
     while i < len(words):
         w = words[i]
-        if w in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path") and i + 1 < len(words):
+        if w in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env") and i + 1 < len(words):
+            (cfg if w == "-c" else wt if w == "--work-tree" else []).append(words[i + 1])
             i += 2; continue
+        if w.startswith("--work-tree="):
+            wt.append(w.split("=", 1)[1])
         if w.startswith("-") and w not in ("-h", "--help", "--version"):
             i += 1; continue
         break
-    return (words[i] if i < len(words) else ""), words[i + 1:]
+    return (words[i] if i < len(words) else ""), words[i + 1:], cfg, wt
 
 def paths(args, value_opts=()):
     out, skip, after = [], False, False
@@ -200,20 +203,67 @@ def shortflags(args):
             s.update(a[1:])
     return s
 
-def classify(verb, args):
+# o git aceita a opção longa ABREVIADA quando o prefixo é único (`reset --har`, `switch --discard`, `clean --forc`):
+# cada longa se normaliza pelo nome cheio das opções que pesam aqui (refutador isolado, F2)
+LONG = {"reset": ("--hard", "--merge", "--keep", "--soft", "--mixed", "--quiet", "--no-quiet", "--recurse-submodules", "--no-recurse-submodules", "--intent-to-add", "--pathspec-from-file", "--pathspec-file-nul", "--no-refresh", "--refresh"),
+        "checkout": ("--force", "--quiet", "--progress", "--no-progress", "--ours", "--theirs", "--track", "--no-track", "--guess", "--no-guess", "--detach", "--orphan", "--ignore-skip-worktree-bits", "--merge", "--conflict", "--patch", "--ignore-other-worktrees", "--overwrite-ignore", "--no-overwrite-ignore", "--recurse-submodules", "--no-recurse-submodules", "--overlay", "--no-overlay", "--pathspec-from-file", "--pathspec-file-nul"),
+        "switch": ("--force", "--discard-changes", "--create", "--force-create", "--detach", "--guess", "--no-guess", "--quiet", "--progress", "--no-progress", "--merge", "--conflict", "--track", "--no-track", "--orphan", "--ignore-other-worktrees", "--recurse-submodules", "--no-recurse-submodules"),
+        "clean": ("--force", "--dry-run", "--quiet", "--exclude", "--interactive"),
+        "restore": ("--source", "--patch", "--worktree", "--staged", "--quiet", "--progress", "--no-progress", "--ours", "--theirs", "--merge", "--conflict", "--ignore-unmerged", "--ignore-skip-worktree-bits", "--recurse-submodules", "--no-recurse-submodules", "--overlay", "--no-overlay", "--pathspec-from-file", "--pathspec-file-nul"),
+        "read-tree": ("--reset", "--prefix", "--index-output", "--trivial", "--aggressive", "--no-sparse-checkout", "--empty", "--quiet", "--dry-run", "--exclude-per-directory"),
+        "checkout-index": ("--all", "--force", "--quiet", "--no-create", "--index", "--stdin", "--temp", "--stage", "--prefix", "--ignore-skip-worktree-bits"),
+        "rm": ("--force", "--cached", "--quiet", "--ignore-unmatch", "--sparse", "--dry-run", "--pathspec-from-file", "--pathspec-file-nul"),
+        "add": ("--all", "--no-all", "--update", "--dry-run", "--verbose", "--force", "--interactive", "--patch", "--edit", "--intent-to-add", "--refresh", "--ignore-errors", "--ignore-missing", "--sparse", "--chmod", "--pathspec-from-file", "--pathspec-file-nul", "--renormalize", "--no-ignore-removal", "--ignore-removal", "--no-warn-embedded-repo")}
+
+def longs_of(verb, args):
+    out = set()
+    for a in args:
+        if a == "--":
+            break
+        if a.startswith("--"):
+            n = a.split("=")[0]
+            full = [k for k in LONG.get(verb, ()) if k.startswith(n)]
+            out.add(full[0] if len(full) == 1 else (n if n in full else n))
+    return out
+
+_tops = {}
+def toplevel(base):
+    if base not in _tops:
+        _tops[base] = os.path.realpath(git(base, "rev-parse", "--show-toplevel") or base) if base and os.path.isdir(base) else ""
+    return _tops[base]
+
+def whole(x, base):
+    """o pathspec cobre a árvore inteira? `.`/`:/`/glob, e também o caminho que resolve no topo ou acima (`$PWD`,
+    `/caminho/do/repo`, `..` de uma subpasta: refutador isolado, F4)"""
+    if x in WHOLE or re.match(r"^:\([^)]*\)(\*\*|\.|/?)$", x):
+        return True
+    if DYN.search(x) or not base:
+        return bool(DYN.search(x))         # pathspec dinâmico não se prova nomeado
+    top = toplevel(base)
+    if not top:
+        return False
+    q = os.path.realpath(os.path.expanduser(x) if os.path.isabs(os.path.expanduser(x)) else os.path.join(base, x))
+    return q == top or top.startswith(q.rstrip("/") + "/")
+
+def classify(verb, args, cfg=(), base=""):
     """read | mutate (escrita recuperável) | bulkadd (`add -A`/`.`: põe TUDO no índice, o 1º passo do incidente) |
     discard (descarte de caminho nomeado) | wipe (descarte da árvore inteira)"""
+    if any(re.match(r"^alias\.", c, re.I) for c in cfg):
+        return "wipe"                          # `-c alias.x="reset --hard" x`: o verbo real não se lê (F3)
     if DYN.search(verb) or not verb:
         return "bulkadd"                       # verbo que não se lê: para o subagente, conta como o pior que não é wipe
-    longs = {a.split("=")[0] for a in args if a.startswith("--")}
+    longs = longs_of(verb, args)
     sf = shortflags(args)
+    W = lambda xs: any(whole(x, base) for x in xs)
     if verb == "reset":
         return "wipe" if longs & {"--hard", "--merge"} else "mutate"
     if verb == "checkout":
         if "f" in sf or "--force" in longs:
             return "wipe"
         p, dashed = paths(args, ("-b", "-B", "--orphan", "--conflict"))
-        if any(x in WHOLE for x in p):
+        if dashed and W(args[args.index("--") + 1:]):
+            return "wipe"
+        if not dashed and any(x in WHOLE for x in p):
             return "wipe"
         return "discard" if dashed and args[args.index("--") + 1:] else "mutate"
     if verb == "restore":
@@ -221,26 +271,40 @@ def classify(verb, args):
             return "mutate"
         p, _ = paths(args, ("-s", "--source"))
         # sem caminho o git recusa o restore; o caminho que vem do stdin (`xargs git restore --`) é nomeado
-        return "wipe" if any(x in WHOLE for x in p) else "discard"
+        return "wipe" if W(p) else "discard"
     if verb == "switch":
         return "wipe" if ("f" in sf or longs & {"--force", "--discard-changes"}) else "mutate"
     if verb == "clean":
-        if "n" in sf or "--dry-run" in longs or "--dry" in longs:
+        if "n" in sf or "--dry-run" in longs:
             return "read"
-        if not ("f" in sf or "--force" in longs):
+        noforce = any(re.match(r"^clean\.requireforce=(false|no|off|0)$", c, re.I) for c in cfg)
+        if not ("f" in sf or "--force" in longs or noforce):
             return "read"                      # sem -f o git recusa (clean.requireForce)
         p, _ = paths(args, ("-e", "--exclude"))
-        return "wipe" if (not p or any(x in WHOLE for x in p)) else "discard"
+        return "wipe" if (not p or W(p)) else "discard"
     if verb == "stash":
         sv = args[0] if args else ""
         if sv in ("drop", "clear"):
             return "wipe"
         return "read" if sv in ("list", "show") else "mutate"
+    if verb == "read-tree":
+        return "wipe" if ("u" in sf and ("--reset" in longs or "m" in sf)) else "mutate"
+    if verb == "checkout-index":
+        if "f" in sf or "--force" in longs:
+            return "wipe" if ("a" in sf or "--all" in longs) else "discard"
+        return "mutate"
+    if verb == "rm":
+        p, _ = paths(args, ("--pathspec-from-file",))
+        if "--cached" in longs:
+            return "mutate"
+        if W(p):
+            return "wipe"
+        return "discard" if ("f" in sf or "--force" in longs) else "mutate"
     if verb in READ:
         return "read"
     if verb == "add":
         p, _ = paths(args, ("--chmod", "--pathspec-from-file"))
-        return "bulkadd" if (any(x in WHOLE for x in p) or (("A" in sf or longs & {"--all"}) and not p)) else "mutate"
+        return "bulkadd" if (W(p) or (("A" in sf or longs & {"--all"}) and not p)) else "mutate"
     if verb == "branch":
         return "mutate" if (sf & set("dDmMcCf") or longs & {"--delete", "--move", "--copy", "--force",
                             "--set-upstream-to", "--unset-upstream", "--edit-description"}) or [a for a in args if not a.startswith("-")] and not (longs & {"--list", "--contains", "--merged", "--no-merged", "--points-at"} or "l" in sf) else "read"
@@ -258,7 +322,7 @@ def classify(verb, args):
         return "read" if len([a for a in args if not a.startswith("-")]) <= 1 and "-d" not in args and "--delete" not in args else "mutate"
     return "mutate"
 
-RAW_WIPE = re.compile(r"\bgit\b[^;&|\n]*\b(reset\s[^;&|\n]*--(hard|merge)|checkout\s[^;&|\n]*(\s-f\b|--force|\s(--\s+)?\.(\s|$))|clean\s[^;&|\n]*\s-[A-Za-z]*f|stash\s+(drop|clear)|restore\s[^;&|\n]*\s\.(\s|$)|switch\s[^;&|\n]*(\s-f\b|--force|--discard-changes))")
+RAW_WIPE = re.compile(r"\bgit\b[^;&|\n]*(\balias\.|\b(reset\s[^;&|\n]*--(h[a-z]*|m[e][a-z]*)\b|checkout\s[^;&|\n]*(\s-[a-zA-Z]*f\b|--fo[a-z]*|\s(--\s+)?\.(\s|$))|clean\s[^;&|\n]*\s-[A-Za-z]*f|clean\.requireforce|stash\s+(drop|clear)|restore\s[^;&|\n]*\s\.(\s|$)|switch\s[^;&|\n]*(\s-f\b|--fo[a-z]*|--d[a-z]*)|read-tree\s[^;&|\n]*-u|checkout-index\s[^;&|\n]*-[a-z]*f|rm\s[^;&|\n]*-[a-z]*r[a-z]*\s+[^;&|\n]*\.(\s|$)))", re.I)
 RAW_WRITE = re.compile(r"\bgit\b[^;&|\n]*\b(add\s[^;&|\n]*(-A|--all|\s\.(\s|$))|checkout\s[^;&|\n]*\s--\s|restore\s|clean\s[^;&|\n]*\s-[A-Za-z]*f)")
 
 # DIRETÓRIO DESCONHECIDO: de onde veio? A lib marca desconhecido o `cd` que não segue (pasta inexistente, `cd $X`
@@ -305,40 +369,62 @@ def absp(x):
     x = os.path.expanduser(x)
     return os.path.normpath(x if os.path.isabs(x) else os.path.join(hcwd, x))
 
-CD = re.compile(r"(?:^|[;&|(\s])cd\s+(\"[^\"]*\"|\x27[^\x27]*\x27|[^\s;&|()]+)[ \t]*(&&)?")
+# `cd`, `pushd` e `popd` (refutador isolado, F1). Guardado = seguido de `&&` (nada fora da cadeia) ou de `|| exit`,
+# ou o comando liga `set -e` antes: se o `cd` falhar, nada roda no lugar herdado (F7).
+CD = re.compile(r"(?:^|[;&|(\s{])(cd|pushd|popd)\b[ \t]*(\"[^\"]*\"|\x27[^\x27]*\x27|[^\s;&|()]*)[ \t]*(&&|\|\|[ \t]*(?:exit|return)\b)?")
 cds = list(CD.finditer(rawtxt))
-_tail = re.sub(r";\s*(done|fi|esac)\b", " ", rawtxt[cds[0].start():]) if cds else ""
-chained = bool(cds) and all(m.group(2) for m in cds) and not re.search(r";|\|\||\n", _tail)
-_made, _made_rel = set(), set()
+_first = cds[0].start() if cds else len(rawtxt)
+set_e = bool(re.search(r"(?:^|[;\n&])\s*set\s+(?:-[a-zA-Z]*e[a-zA-Z]*|-o\s+errexit)\b", rawtxt[:_first]))
+_tail = re.sub(r";\s*(done|fi|esac)\b|\|\|[ \t]*(exit|return)\b", " ", rawtxt[_first:])
+_and_ok = not re.search(r";|\|\||\n", _tail)
+chained = bool(cds) and (set_e or all(m.group(3) and (m.group(3).startswith("||") or _and_ok) for m in cds))
+# pasta criada pelo próprio comando ANTES do `cd` (worktree add, mkdir, git init/clone): ainda não existe na hora do
+# hook e existirá na hora do `cd`. Criada DEPOIS não conta (`cd /x; mkdir /x; …`: F6)
+_made = []   # (posição, absoluto, relativos)
 for m in re.finditer(r"\b(?:worktree\s+add|mkdir|init|clone)\b((?:[ \t]+[^\s;&|()]+)+)", rawtxt):
     for w in m.group(1).split():
         if not w.startswith("-"):
             for v in expand(w.strip("\"\x27")) or []:
-                _made.add(absp(v))
-                # o relativo vale de onde o comando estiver; `mkdir -p a/b` cria também `a`
                 parts = os.path.normpath(os.path.expanduser(v)).strip("/").split("/")
+                rel = set()
                 for k in range(1, len(parts) + 1):
-                    _made_rel.update(("/".join(parts[:k]), "/".join(parts[-k:])))
-cd_missing = cd_dynamic = cd_primary = False
+                    rel.update(("/".join(parts[:k]), "/".join(parts[-k:])))
+                _made.append((m.start(), absp(v), rel))
+
+def made_before(pos, pth, v):
+    key = os.path.normpath(v).strip("/")
+    return any(mp < pos and (pth == ab or key in rel) for mp, ab, rel in _made)
+
+cd_missing = cd_dynamic = cd_primary = cd_made = cd_ok = False
 _base = hcwd
 for m in cds:
-    t = m.group(1).strip("\"\x27")
-    if t == "-":
-        cd_dynamic = True; continue
+    verb_cd, t = m.group(1), m.group(2).strip("\"\x27")
+    if verb_cd == "popd" or t == "-" or (verb_cd in ("cd", "pushd") and m.group(2) in ("\"\"", "\x27\x27")):
+        cd_missing = True                   # volta ao anterior, ou `cd ""` que não sai do lugar: o cwd herdado
+        continue
+    if t == "":
+        t = "~"                             # `cd` sozinho vai para a home
     vals = expand(t)
     if vals is None:
         cd_dynamic = True; continue
     for v in vals:
         v = os.path.expanduser(v)
         pth = os.path.normpath(v if os.path.isabs(v) else os.path.join(_base, v))
-        if os.path.isdir(pth) or pth in _made or os.path.normpath(v).strip("/") in _made_rel:
-            _base = pth                     # o relativo seguinte parte daqui (aproximação: ignora o escopo de `( )`)
         if os.path.isdir(pth):
-            # só o `cd` que a LIB não segue (com variável) conta aqui: o literal que existe ela já resolveu
-            cd_primary = cd_primary or (bool(DYN.search(t)) and primary(os.path.realpath(pth)))
-        elif pth not in _made and not os.path.normpath(v).strip("/") in _made_rel:
+            _base = pth                     # o relativo seguinte parte daqui (aproximação: ignora o escopo de `( )`)
+            # o lugar onde a sequência de `cd` TERMINA decide (o último manda): primário da casa, ou outro lugar
+            cd_primary = cd_made = cd_ok = False
+            if primary(os.path.realpath(pth)):
+                cd_primary = True
+            else:
+                # pasta que existe e não é da casa. A lib marca desconhecido o `cd` literal depois de `&&` (condicional);
+                # se o que vem antes falhar, o que está fora da cadeia roda no lugar herdado: teto declarado
+                cd_ok = True
+        elif made_before(m.start(), pth, v):
+            _base = pth; cd_primary = cd_ok = False; cd_made = True
+        else:
             cd_missing = True
-mk = "mktemp" in rawtxt
+mk = bool(re.search(r"\$\(\s*mktemp\b", rawtxt))   # só a pasta que vem de `$(mktemp …)`, não a palavra solta (F5)
 _empty_c = re.search(r"-C\s*(\"\"|\x27\x27)(\s|$)", rawtxt)
 
 def opaque_c(words):
@@ -363,9 +449,14 @@ for l in lines:
             d = shlex.split(m.group(1))[0]; words = shlex.split(m.group(2))
         except ValueError:
             d, words = UNKNOWN, m.group(2).split()
-        verb, args = split(words)
+        verb, args, cfg, wts = split(words)
         op = opaque_c(words)
-        cl = classify(verb, args)
+        base = d if (d != UNKNOWN and not DYN.search(d)) else hcwd
+        cl = classify(verb, args, cfg, base if os.path.isabs(base) else os.path.join(hcwd, base))
+        # `--work-tree <dir>`: é a árvore DELA que o descarte apaga (F6)
+        for wv in wts:
+            vals = expand(wv) if DYN.search(wv) else [wv]
+            judged.extend((absp(x), cl, False) for x in vals) if vals else judged.append((UNKNOWN, cl, True))
         if isinstance(op, list):
             judged.extend((x, cl, False) for x in op)
             continue
@@ -390,27 +481,37 @@ def verdict(why):
 
 SUB_BAR = {"wipe", "discard", "bulkadd"}
 
+def hit(c, where, why):
+    """o lugar é checkout principal da casa? então veta com a força de quem roda"""
+    if primary(os.path.realpath(where)):
+        verdict(why) if sub else (c == "wipe" and verdict("MAIN"))
+
 for d, c, opaque in judged:
     if c == "read" or (sub and c not in SUB_BAR) or (not sub and c != "wipe"):
         continue
     if d != UNKNOWN:
-        if primary(os.path.realpath(d if os.path.isabs(d) else os.path.join(hcwd, d))):
-            verdict("SUB") if sub else (c == "wipe" and verdict("MAIN"))
+        hit(c, d if os.path.isabs(d) else os.path.join(hcwd, d), "SUB")
         continue
     if opaque:
-        if c == "wipe" and not mk and primary(os.path.realpath(hcwd)):
-            verdict("UNK" if sub else "MAIN")
+        if c == "wipe" and not mk:
+            hit(c, hcwd, "UNK")
         continue
     if chained:
-        if cd_primary:      # a cadeia entra num checkout principal da casa: julga-se como lugar conhecido
+        if cd_primary:      # a cadeia entra num checkout principal da casa por variável
             verdict("SUB") if sub else (c == "wipe" and verdict("MAIN"))
         continue
-    if cd_missing and primary(os.path.realpath(hcwd)):
-        verdict("UNK") if sub else (c == "wipe" and verdict("MAIN"))
+    if cd_missing:
+        hit(c, hcwd, "UNK")
     elif cd_primary:
         verdict("SUB") if sub else (c == "wipe" and verdict("MAIN"))
-    elif cd_dynamic and sub and c != "bulkadd" and not mk and primary(os.path.realpath(hcwd)):
-        verdict("UNK")
+    elif cd_dynamic:
+        if sub and c != "bulkadd" and not mk:
+            hit(c, hcwd, "UNK")
+    elif cd_made or cd_ok:
+        continue
+    else:
+        # diretório desconhecido que nenhum `cd`/`pushd`/`popd` do texto explica: fecha-se no cwd herdado
+        hit(c, hcwd, "UNK")  # F1: desconhecido que nenhum cd explica
 ' <<< "$inv" 2>/dev/null) || verdict="ERR"
 case "$verdict" in
   MAIN) echo "$MSG_MAIN" >&2; exit 2 ;;
