@@ -194,6 +194,11 @@ MOAT = False                     # juiz do MOAT por alvo (moat-judge.py), ligado
 # ESPELHO DO DENY (SAC-551, 2026-11-25): o pretooluse-deny-mirror.sh liga ONION_DENY_MIRROR=1 e a lib passa a emitir também
 # as linhas `rm` (as outras guardas não as pedem, e a saída delas segue idêntica sem a variável)
 MIRROR = os.environ.get("ONION_DENY_MIRROR") == "1"
+# DIRETÓRIO DE CADA GIT (SAC-666, 2026-12-03): o pretooluse-destructive-git-guard.sh liga ONION_GIT_DIRS=1 e a lib emite, para
+# TODA invocação de git, `__ONION_GITDIR__ <dir> :: <palavras>` com o repositório que ela opera (`-C`, `cd` seguido,
+# `--git-dir`/`GIT_DIR`); `cd` não seguido (falhou, dinâmico, condicional) dá `__ONION_UNKNOWN_DIR__`. No fim da análise
+# completa sai `__ONION_GITDIR_OK__`: sem ele o hook julga o texto cru. Sem a variável as outras guardas veem o mesmo de sempre.
+GITDIRS = os.environ.get("ONION_GIT_DIRS") == "1"
 # FUNÇÃO DEFINIDA NA PRÓPRIA STRING (SAC-148, 2026-10-15): `run(){ bash -c "$1"; }; run "<comando>"` passava os
 # vetos com rc 0 — o corpo era julgado na DEFINIÇÃO, com `$1` dinâmico, e a CHAMADA era um comando desconhecido
 # com texto inerte como argumento. Agora o corpo é guardado e, a cada chamada, re-julgado com os parâmetros
@@ -1625,6 +1630,8 @@ def command(seg, depth, cond=False, piped=False, stdin_from=None):
         return
     if base == "git":
         where = git_target(words, env)
+        if GITDIRS:
+            OUT.append("__ONION_GITDIR__ %s :: %s" % (shlex.quote(where or UNKNOWN), shlex.join(words)))
         line, remote, is_push = canonical_git(words, where, env)
         if is_push:
             # isenção pelo DESTINO do push, nunca pelo `origin` do diretório (Elenxo, 2ª passada, B1)
@@ -1675,6 +1682,9 @@ except Exception as e:
         emit_unanalyzable(raw)
     if MOAT:
         moat_unanalyzable(raw, "comando que o analisador não conseguiu ler")
+else:
+    if GITDIRS:
+        OUT.append("__ONION_GITDIR_OK__")       # só a análise que chegou ao fim (o except acima não o emite)
 if MOAT:
     OUT.append("__ONION_MOAT_OK__")                 # o hook só confia na análise que chegou ao fim
 print("\n".join(OUT))

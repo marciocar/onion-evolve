@@ -53061,7 +53061,8 @@ run_veto_onfailure_selftests() {
   #     (o 6º é o pretooluse-moat-gate.sh, de 2026-10-13; o 7º o pretooluse-memory-write-guard.sh, o 8º o
   #     pretooluse-plugin-write-guard.sh e o 9º o pretooluse-adopter-guard.sh, os três de 2026-11-05, e o 10º o
   #     pretooluse-subagent-background-wait.sh, de 2026-11-12, e o 11º o pretooluse-deny-mirror.sh, de 2026-11-25
-  #     (SAC-551), o 12º o guarda da batuta (SAC-671) e o 13º o pretooluse-cycle-receipt-guard.sh (SAC-708): o número sobe junto com o settings.json)
+  #     (SAC-551), o 12º o guarda da batuta (SAC-671), o 13º o pretooluse-cycle-receipt-guard.sh (SAC-708) e o 14º o
+  #     pretooluse-destructive-git-guard.sh (SAC-666): o número sobe junto com o settings.json)
   #     nem para o PostModelSwitch, que roda o mesmo script mas não veta nada.
   local sd; sd="$(TMPDIR=/tmp mktemp -d)"
   python3 -I -B -c 'import json,sys; d=json.load(open(sys.argv[1]))
@@ -53071,7 +53072,8 @@ for ev in ("PreToolUse", "PreModelSwitch"):
 json.dump(d, open(sys.argv[2], "w"), indent=2)' "${REPO_ROOT}/.claude/settings.json" "${sd}/settings.json"
   local l; l="$(cd "${REPO_ROOT}" && ONION_SETTINGS_JSON="${sd}/settings.json" LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${sd}/settings.json" 2>&1 || true)"
   local n; n="$(grep -c 'REGRA 101 (Veto PreToolUse por exit 2 declara onFailure: block): \[veto-sem-onfailure\]' <<< "${l}" || true)"
-  if [ "${n}" -eq 13 ] && grep -q 'REGRA 101.*PreModelSwitch/premodelswitch-guard.sh' <<< "${l}" \
+  if [ "${n}" -eq 14 ] && grep -q 'REGRA 101.*PreModelSwitch/premodelswitch-guard.sh' <<< "${l}" \
+     && grep -q 'REGRA 101.*PreToolUse/pretooluse-destructive-g' <<< "${l}" \
      && grep -q 'REGRA 101.*PreToolUse/pretooluse-baton-g' <<< "${l}" \
      && grep -q 'REGRA 101.*PreToolUse/pretooluse-cycle-receipt-g' <<< "${l}" \
      && grep -q 'REGRA 101.*PreToolUse/pretooluse-deny-m' <<< "${l}" \
@@ -53081,7 +53083,7 @@ json.dump(d, open(sys.argv[2], "w"), indent=2)' "${REPO_ROOT}/.claude/settings.j
      && grep -q 'REGRA 101.*PreToolUse/pretooluse-plugin' <<< "${l}" \
      && grep -q 'REGRA 101.*PreToolUse/pretooluse-adopter-g' <<< "${l}" \
      && ! grep -q 'REGRA 101.*kg-read-leg' <<< "${l}" && ! grep -q 'REGRA 101.*PostModelSwitch' <<< "${l}"; then
-    record_pass "veto-onfailure: (c) o lint de produção (dispatcher) emite a REGRA 101 nos 13 vetos de antes da cura (12 PreToolUse, o guarda da batuta incluso desde o SAC-671 e o do recibo do ciclo desde o SAC-708, + PreModelSwitch), e cala no aviso e no PostModelSwitch"
+    record_pass "veto-onfailure: (c) o lint de produção (dispatcher) emite a REGRA 101 nos 14 vetos de antes da cura (13 PreToolUse, o guarda da batuta incluso desde o SAC-671, o do recibo do ciclo desde o SAC-708 e o do git destrutivo desde o SAC-666, + PreModelSwitch), e cala no aviso e no PostModelSwitch"
   else record_fail "veto-onfailure: (c) dispatcher" "n=${n}; $(grep -E 'REGRA 101' <<< "${l}" | head -4 | cut -c1-160 | tr '\n' '|')"; fi
   rm -rf "${sd}"
   # (m) MUTANTES — revertem cada cura na CÓPIA da guarda e EXIGEM que o caso nomeado reprove
@@ -54844,6 +54846,121 @@ EOF_MUT
   rm -rf "${sb}"
 }
 _family run_subagent_background_wait_selftests
+
+# O veto pretooluse-destructive-git-guard.sh (SAC-666) — medido em 2026-12-02 ~07:40Z: um refutador (subagente, brief só de
+# leitura) teve um `cd` falho e rodou `git add -A` + `git reset -q --hard HEAD` no checkout principal do core, em main. O
+# protect-main não guarda `reset --hard`. A sonda de 2026-12-03 (Claude Code 2.1.335) re-mediu que o Bash de subagente traz
+# `agent_id` no topo do JSON do PreToolUse. Tudo roda num `mktemp -d`: um repo principal (o projeto da sessão), uma worktree
+# ligada dele e um outro repo. O hook só JULGA o JSON: nenhum comando destrutivo executa. Casos: (a) acusa · (c) cala ·
+# (n) sem python3 julga pela forma · (b) o registro no settings.json real · (m) mutantes, cada um mordendo o seu caso.
+run_destructive_git_guard_selftests() {
+  local hd="${REPO_ROOT}/.claude/hooks" hk="pretooluse-destructive-git-guard.sh"
+  [ -f "${hd}/${hk}" ] || { record_fail "destructive-git-guard" "hook ausente"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "destructive-git-guard: python3 ausente"; return; }
+  local d; d="$(TMPDIR=/tmp mktemp -d)"
+  local P="${d}/proj" WT="${d}/wt" O="${d}/other" fb="${d}/fakebin"
+  git init -q -b main "${P}"; git -C "${P}" -c user.email=t@t -c user.name=t commit -q --allow-empty -m base
+  git -C "${P}" worktree add -q -b work "${WT}" main 2>/dev/null
+  git init -q -b main "${O}"; mkdir -p "${fb}"; printf '#!/bin/sh\nexit 1\n' > "${fb}/python3"; chmod +x "${fb}/python3"
+  _dg_rc() {  # <dir-dos-hooks> <cwd> <sub 0|1> <comando> [PATH] → rc
+    local j rc=0
+    j="$(python3 -I -c 'import json,sys
+d={"session_id":"s","cwd":sys.argv[1],"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":sys.argv[3]}}
+if sys.argv[2]=="1": d.update(agent_id="a9dec64f18d417a9a", agent_type="general-purpose")
+print(json.dumps(d))' "$2" "$3" "$4")"
+    printf '%s' "${j}" | (cd /tmp && HOME="${d}" PATH="${5:-$PATH}" CLAUDE_PROJECT_DIR="${P}" bash "$1/${hk}" >/dev/null 2>&1) || rc=$?
+    printf '%s' "${rc}"
+  }
+  _dg_case() {  # <nome> <esperado> <cwd> <sub> <comando> [PATH]
+    local got; got="$(_dg_rc "${hd}" "$3" "$4" "$5" "${6:-}")"
+    if [ "${got}" = "$2" ]; then record_pass "destructive-git-guard: $1 (rc=$2)"
+    else record_fail "destructive-git-guard: $1" "esperava rc=$2, veio rc=${got} — cmd: $5"; fi
+  }
+  # ── (a) acusa ──
+  _dg_case "(a1) o incidente: subagente, cd falho, add -A e reset --hard no checkout principal" 2 "${P}" 1 'cd /nonexistent-zz/x; git add -A; git reset -q --hard HEAD'
+  _dg_case "(a2) o incidente em linhas separadas" 2 "${P}" 1 $'cd /nonexistent-zz/x\ngit add -A\ngit reset -q --hard HEAD'
+  _dg_case "(a3) sessão principal: o mesmo incidente" 2 "${P}" 0 'cd /nonexistent-zz/x; git add -A; git reset -q --hard HEAD'
+  _dg_case "(a4) sessão principal: reset --hard no checkout principal" 2 "${P}" 0 'git reset --hard'
+  _dg_case "(a5) sessão principal, da worktree: git -C <principal> checkout -- ." 2 "${WT}" 0 "git -C ${P} checkout -- ."
+  _dg_case "(a6) sessão principal: clean -fd sem caminho" 2 "${P}" 0 'git clean -fd'
+  _dg_case "(a7) sessão principal: stash drop" 2 "${P}" 0 'git stash drop'
+  _dg_case "(a8) subagente: descarte de caminho nomeado" 2 "${P}" 1 'git checkout -- f.txt'
+  _dg_case "(a9) subagente: add -A" 2 "${P}" 1 'git add -A'
+  _dg_case "(a10) sessão principal: eval literal com reset --hard" 2 "${P}" 0 'eval "git reset --hard"'
+  _dg_case "(a11) sessão principal: git -C vazio roda no cwd herdado" 2 "${P}" 0 'git -C "" reset --hard'
+  _dg_case "(a12) subagente: cd dinâmico fora de cadeia e descarte inteiro" 2 "${P}" 1 'cd $X; git reset --hard'
+  _dg_case "(a13) subagente: -C por variável literal que aponta o principal" 2 "${WT}" 1 "Q=${P}; git -C \$Q add -A"
+  # ── (c) cala ──
+  _dg_case "(c1) sessão principal: descarte de caminho nomeado" 0 "${P}" 0 'git checkout -- f.txt; git clean -fdq vendor/x'
+  _dg_case "(c2) subagente: reset --hard na própria worktree (git -C)" 0 "${P}" 1 "git -C ${WT} reset --hard main"
+  _dg_case "(c3) sessão principal: cd literal para a worktree e reset --hard" 0 "${P}" 0 "cd ${WT} && git reset --hard main"
+  _dg_case "(c4) subagente: outro repo (mktemp) com add -A e reset --hard" 0 "${P}" 1 "cd ${O} && git add -A && git reset --hard"
+  _dg_case "(c5) subagente: leitura no checkout principal" 0 "${P}" 1 'git status && git log -1 && git diff'
+  _dg_case "(c6) subagente: fetch e worktree add a partir do principal" 0 "${P}" 1 "git -C ${P} fetch -q origin && git -C ${P} worktree add ${d}/wt2 -b y main"
+  _dg_case "(c7) subagente: repo de mktemp -d com cd dinâmico" 0 "${P}" 1 'T=$(mktemp -d); cd $T; git init -q; git add -A; git reset --hard'
+  _dg_case "(c8) texto que só CITA o vocabulário" 0 "${P}" 0 'echo "git reset --hard" > /dev/null'
+  _dg_case "(c9) subagente: worktree criada e cd nela no mesmo comando (fora de cadeia)" 0 "${P}" 1 "git worktree add -q -b z ${d}/nw main && cd ${d}/nw && git checkout -q -- a; echo ok"
+  _dg_case "(c10) subagente: cadeia cd \$X && descarte (o && para tudo se o cd falhar)" 0 "${P}" 1 'cd $X && git reset --hard'
+  _dg_case "(c11) subagente: commit de caminho nomeado no principal" 0 "${P}" 1 'git add docs/x.md && git commit -qm x'
+  _dg_case "(c12) sessão principal: restore de caminhos vindos do stdin" 0 "${P}" 0 'git ls-files -d -z | xargs -0 git restore --'
+  _dg_case "(c13) subagente: add -A limitado a caminhos" 0 "${P}" 1 'git add -A ops docs/x.md'
+  # ── (n) sem python3: julga pela forma ──
+  _dg_case "(n1) sem python3: subagente com reset --hard → fechado pela forma" 2 "${P}" 1 'cd /nonexistent-zz; git reset -q --hard HEAD' "${fb}:${PATH}"
+  _dg_case "(n2) sem python3: leitura passa" 0 "${P}" 0 'git status' "${fb}:${PATH}"
+  # ── (b) REGISTRO: o settings.json real declara o veto no PreToolUse(Bash), com onFailure: block (REGRA 101) ──
+  if python3 -I -B -c 'import json,sys
+d=json.load(open(sys.argv[1]))
+ok=any("pretooluse-destructive-git-guard.sh" in h.get("command","") and h.get("onFailure")=="block"
+       for g in d["hooks"]["PreToolUse"] if "Bash" in (g.get("matcher") or "").split("|") for h in g["hooks"])
+sys.exit(0 if ok else 1)' "${REPO_ROOT}/.claude/settings.json" 2>/dev/null; then
+    record_pass "destructive-git-guard: (b) settings.json registra o veto no PreToolUse(Bash) com onFailure: block"
+  else record_fail "destructive-git-guard: (b) registro" "o veto não está no PreToolUse(Bash) do settings.json, ou sem onFailure: block"; fi
+  # ── (m) MUTANTES na CÓPIA dos hooks (o hook lê a lib pelo próprio diretório): velho@@@novo@@@arquivo@@@caso ──
+  local mh line old new f want rest exp cwd sub cmd pth got_i got_m
+  while IFS= read -r line; do
+    [ -n "${line}" ] || continue
+    IFS=$'\t' read -r old new f want <<< "${line}"
+    mh="$(TMPDIR=/tmp mktemp -d)"; cp -r "${hd}/." "${mh}/"
+    OLD="${old}" NEW="${new}" python3 -I - "${mh}/${f}" <<'PY'
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if s.count(o) == 1:
+    open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"]))
+PY
+    case "${want}" in
+      a1) exp=2 cwd="${P}" sub=1 cmd='cd /nonexistent-zz/x; git add -A; git reset -q --hard HEAD' pth="" ;;
+      a3) exp=2 cwd="${P}" sub=0 cmd='cd /nonexistent-zz/x; git add -A; git reset -q --hard HEAD' pth="" ;;
+      a4) exp=2 cwd="${P}" sub=0 cmd='git reset --hard' pth="" ;;
+      a8) exp=2 cwd="${P}" sub=1 cmd='git checkout -- f.txt' pth="" ;;
+      a9) exp=2 cwd="${P}" sub=1 cmd='git add -A' pth="" ;;
+      a13) exp=2 cwd="${WT}" sub=1 cmd="Q=${P}; git -C \$Q add -A" pth="" ;;
+      c3) exp=0 cwd="${P}" sub=0 cmd="cd ${WT} && git reset --hard main" pth="" ;;
+      c4) exp=0 cwd="${P}" sub=1 cmd="cd ${O} && git add -A && git reset --hard" pth="" ;;
+      c9) exp=0 cwd="${P}" sub=1 cmd="git worktree add -q -b z ${d}/nw main && cd ${d}/nw && git checkout -q -- a; echo ok" pth="" ;;
+      c10) exp=0 cwd="${P}" sub=1 cmd='cd $X && git reset --hard' pth="" ;;
+      n1) exp=2 cwd="${P}" sub=1 cmd='cd /nonexistent-zz; git reset -q --hard HEAD' pth="${fb}:${PATH}" ;;
+    esac
+    got_i="$(_dg_rc "${hd}" "${cwd}" "${sub}" "${cmd}" "${pth}")"; got_m="$(_dg_rc "${mh}" "${cwd}" "${sub}" "${cmd}" "${pth}")"
+    _prove_mutation "destructive-git-guard: (m) ${want} ← ${f}: ${old:0:60}" "${hd}/${f}" "${mh}/${f}" \
+      "$([ "${got_i}" = "${exp}" ] && echo 0 || echo 1)" "$([ "${got_m}" = "${exp}" ] && echo 0 || echo 1)"
+    rm -rf "${mh}"
+  done <<'EOF_MUT'
+        if GITDIRS:	        if False:	lib/invocation-lines.sh	a4
+        return "wipe" if longs & {"--hard", "--merge"} else "mutate"	        return "mutate"	pretooluse-destructive-git-guard.sh	a4
+            cd_missing = True	            pass	pretooluse-destructive-git-guard.sh	a3
+            ok = rt == PP or	            ok = False or	pretooluse-destructive-git-guard.sh	a4
+        if gd and cd and top and os.path.realpath(gd) == os.path.realpath(cd):	        if gd and cd and top:	pretooluse-destructive-git-guard.sh	c3
+SUB_BAR = {"wipe", "discard", "bulkadd"}	SUB_BAR = {"wipe"}	pretooluse-destructive-git-guard.sh	a9
+    if chained:	    if False:	pretooluse-destructive-git-guard.sh	c10
+(not temp and (rt in MEMBERS	((rt in MEMBERS	pretooluse-destructive-git-guard.sh	c4
+\b(?:worktree\s+add|mkdir|init|clone)\b	\b(?:NEVERMATCHZZ)\b	pretooluse-destructive-git-guard.sh	c9
+            return [absp(v) for v in vals] if vals else True	            return True	pretooluse-destructive-git-guard.sh	a13
+    [ "$primary" = 1 ] || [ "$sub" = 1 ] && {	    false && {	pretooluse-destructive-git-guard.sh	n1
+a=d.get("agent_id"); a=a.strip() if isinstance(a,str) else ""	a=""	pretooluse-destructive-git-guard.sh	a8
+EOF_MUT
+  rm -rf "${d}"
+}
+_family run_destructive_git_guard_selftests
 
 # REGRA 116 (Memória do Claude Code sem envelope de canal não confiável) + o veto pretooluse-memory-write-guard.sh — medido
 # em 2026-11-05: o MemGhost grava conteúdo não confiável em memória de agente com 71,4% de ponta a ponta no Claude Code SDK
