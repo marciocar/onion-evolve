@@ -39640,6 +39640,7 @@ case "$1" in
              case "${LA_LIST_MODE:-}" in
                trunc) sed 's/"truncated": false/"truncated": true/' "${LA_FX}/list.json" ;;
                nokey) sed 's/"truncated": false, //' "${LA_FX}/list.json" ;;
+               noarchkey) sed 's/"include_archived": false, //' "${LA_FX}/list.json" ;;
                arch) sed 's/"include_archived": false/"include_archived": true/' "${LA_FX}/list.json" ;;
                garbage) echo "<html>502</html>" ;;
                noissues) echo '{"count": 0, "truncated": false, "include_archived": false}' ;;
@@ -39647,23 +39648,28 @@ case "$1" in
              esac ;;
   item.read) [ "${LA_READ_FAIL:-}" = "$2" ] && { echo "tm (linear): HTTP 500 lendo $2" >&2; exit 1; }
              if [ "${3:-}" = --lean ]; then
+               [ "${LA_LEAN_FAIL:-}" = "$2" ] && { echo "tm (linear): HTTP 503 na leitura curta de $2" >&2; exit 1; }
+               [ "${LA_LEAN_NOKIDS:-}" = "$2" ] && { printf '{"identifier":"%s","state":{"type":"completed"}}\n' "$2"; exit 0; }
                st=completed; kid='[]'; [ "${LA_REOPEN:-}" = "$2" ] && st=started
                [ "${LA_KIDOPEN:-}" = "$2" ] && kid='[{"identifier":"SAC-1z","state":{"type":"started"}}]'
                printf '{"identifier":"%s","state":{"type":"%s"},"children":{"nodes":%s}}\n' "$2" "${st}" "${kid}"
              elif [ "${LA_LEAN_BACKUP:-}" = "$2" ]; then sed 's/"read_mode": "full"/"read_mode": "lean"/' "${LA_FX}/read/$2.json"
              elif [ "${LA_TRUNC_READ:-}" = "$2" ]; then sed 's/"comments": false/"comments": true/' "${LA_FX}/read/$2.json"
+             elif [ "${LA_TRUNC_NOKEY:-}" = "$2" ]; then sed '/"attachments": false/d' "${LA_FX}/read/$2.json"
              else cat "${LA_FX}/read/$2.json"; fi ;;
   item.archive) a=true; [ "${LA_ARCH_FAIL:-}" = "$2" ] && a=false
                 printf '{"identifier":"%s","archived":%s,"verified":true}\n' "$2" "${a}" ;;
   *) echo "tm-stub: verbo não esperado: $*" >&2; exit 2 ;;
 esac
 TM
-  # o mundo: 13 ativos; NOW = 2026-12-03T12:00Z; «velho» = fechado há 3 dias, «novo» = há 2 h.
+  # o mundo: 16 ativos; NOW = 2026-12-03T12:00Z; «velho» = fechado há 3 dias, «novo» = há 2 h.
   #   SAC-1 concluído velho e SAC-2 cancelado velho: arquivam.       SAC-3 aberto (started): nunca.
   #   SAC-4 concluído novo (2 h < 24 h): espera a idade.             SAC-5 épico concluído com a fatia SAC-6 aberta: fica (lista).
   #   SAC-7 concluído, fatia de SAC-6 (aberto): fica (lista).        SAC-9 concluído; na lista sem fatia aberta, a releitura
   #   integral mostra a neta SAC-99 aberta: fica (releitura).        SAC-14 concluído, fatia de SAC-50 (fora da lista: já
   #   arquivado), que a releitura mostra aberto: fica (releitura).   SAC-10..13 em backlog (enchem a conta).
+  #   SAC-20 épico concluído, SAC-21 filha concluída, SAC-22 NETA aberta: os dois ancestrais ficam já na lista (nunca
+  #   ocupam vaga do --max nem custam releitura).
   python3 -I - "${d}/fx" <<'PY'
 import json, sys, os
 fx = sys.argv[1]
@@ -39675,6 +39681,7 @@ def iss(i, t, closed=None, parent=None):
 L = [iss("SAC-1", "completed", OLD), iss("SAC-2", "canceled", OLD), iss("SAC-3", "started"), iss("SAC-4", "completed", NEW),
      iss("SAC-5", "completed", OLD), iss("SAC-6", "started", parent="SAC-5"), iss("SAC-7", "completed", OLD, parent="SAC-6"),
      iss("SAC-9", "completed", OLD), iss("SAC-14", "completed", OLD, parent="SAC-50"),
+     iss("SAC-20", "completed", OLD), iss("SAC-21", "completed", OLD, parent="SAC-20"), iss("SAC-22", "started", parent="SAC-21"),
      iss("SAC-10", "backlog"), iss("SAC-11", "backlog"), iss("SAC-12", "backlog"), iss("SAC-13", "backlog")]
 json.dump({"count": len(L), "truncated": False, "include_archived": False, "issues": L}, open(os.path.join(fx, "list.json"), "w"))
 def full(i, t, subtasks=(), parent=None):
@@ -39692,17 +39699,17 @@ PY
             ONION_LINEAR_ARCHIVE_NOW=1796299200 LC_ALL=C bash "${sut}" "$@" 2>&1)"; _rc=$?; }
   _arch() { grep -c '^item.archive' "${d}/fx/calls.log" || true; }
   _calls() { tr '\n' ';' < "${d}/fx/calls.log"; }
-  # (a) ABAIXO DO LIMIAR: 13 ativos, limiar 13 ⇒ «nada a fazer», rc 0, só a leitura da lista (nem backup, nem arquivo)
-  _la --apply --threshold 13
-  if [ "${_rc}" -eq 0 ] && grep -qF '13 ativo(s), limiar 13: nada a fazer' <<< "${_o}" && [ "$(grep -vc '^item.list' "${d}/fx/calls.log")" -eq 0 ] \
+  # (a) ABAIXO DO LIMIAR: 16 ativos, limiar 16 ⇒ «nada a fazer», rc 0, só a leitura da lista (nem backup, nem arquivo)
+  _la --apply --threshold 16
+  if [ "${_rc}" -eq 0 ] && grep -qF '16 ativo(s), limiar 16: nada a fazer' <<< "${_o}" && [ "$(grep -vc '^item.list' "${d}/fx/calls.log")" -eq 0 ] \
      && [ ! -d "${bk}" ]; then
     record_pass "linear-archive: (a) ativos no limiar ⇒ nada a fazer, sem releitura, sem backup e sem arquivamento"
   else record_fail "linear-archive: (a) abaixo do limiar" "rc=${_rc} out=${_o} calls=$(_calls)"; fi
   # (b) ACIMA DO LIMIAR com --apply: releitura de TODOS os candidatos (SAC-1, SAC-2, SAC-9, SAC-14) ANTES do 1º arquivamento,
   #     backup integral (0600) dos que passam, a leitura curta logo antes de cada arquivamento, e só SAC-1 e SAC-2
   #     arquivados; o aberto (SAC-3) e o recente (SAC-4) nunca; o dry-run (sem --apply) não grava nem arquiva
-  _la --threshold 12; local _dry="${_o}" _drc="${_rc}" _darch _dbk=0; _darch="$(_arch)"; [ -d "${bk}" ] && _dbk=1
-  _la --apply --threshold 12
+  _la --threshold 15; local _dry="${_o}" _drc="${_rc}" _darch _dbk=0; _darch="$(_arch)"; [ -d "${bk}" ] && _dbk=1
+  _la --apply --threshold 15
   local _seq _bo="${_o}"; _seq="$(grep -E '^item\.(read|archive)' "${d}/fx/calls.log" | tr '\n' ';')"
   if [ "${_drc}" -eq 0 ] && grep -qF 'dry-run: arquivaria 4: SAC-1 SAC-2 SAC-9 SAC-14' <<< "${_dry}" && [ "${_darch}" -eq 0 ] && [ "${_dbk}" -eq 0 ] \
      && [ "${_rc}" -eq 0 ] && grep -qF 'arquivados 2' <<< "${_o}" \
@@ -39717,16 +39724,17 @@ PY
   if grep -qF 'SAC-5 (épico com fatia aberta)' <<< "${_bo}" && grep -qF 'SAC-7 (subtarefa de SAC-6, que segue aberto)' <<< "${_bo}" \
      && grep -qF 'SAC-9 (releitura: SAC-9 é épico com fatia aberta na releitura: SAC-99)' <<< "${_bo}" \
      && grep -qF 'SAC-14 (releitura: SAC-14 é subtarefa de SAC-50, que segue aberto na releitura)' <<< "${_bo}" \
-     && ! grep -qE '^item\.archive SAC-(5|6|7|9|14)$' "${d}/fx/calls.log" && [ ! -e "${bk}/SAC-9.json" ] && [ ! -e "${bk}/SAC-9.json.part" ]; then
-    record_pass "linear-archive: (c) épico com fatia aberta e fatia de card aberto ficam, pela lista e pela releitura integral (neta e mãe), com o motivo dito"
+     && grep -qF 'SAC-20 (épico com fatia aberta)' <<< "${_bo}" && grep -qF 'SAC-21 (épico com fatia aberta)' <<< "${_bo}" \
+     && ! grep -qE '^item\.(read|archive) SAC-(5|6|7|20|21|22)( |$)' "${d}/fx/calls.log" && ! grep -qE '^item\.archive SAC-(9|14)$' "${d}/fx/calls.log" && [ ! -e "${bk}/SAC-9.json" ] && [ ! -e "${bk}/SAC-9.json.part" ]; then
+    record_pass "linear-archive: (c) épico com fatia aberta (também o avô de neta aberta, já na lista, sem releitura) e fatia de card aberto ficam, pela lista e pela releitura integral, com o motivo dito"
   else record_fail "linear-archive: (c) épico com fatia aberta" "out=${_bo} calls=$(_calls)"; fi
   # (d) BACKUP QUE FALHA BLOQUEIA: a releitura de SAC-2 cai, vem não integral ou vem truncada ⇒ rc 1 e NENHUM arquivamento
-  #     (nem o SAC-1, cujo backup deu certo)
+  #     (nem o SAC-1, cujo backup deu certo); o carimbo de truncagem sem uma das quatro chaves também é falha
   local _dk="" _v
-  for _v in LA_READ_FAIL LA_LEAN_BACKUP LA_TRUNC_READ; do
+  for _v in LA_READ_FAIL LA_LEAN_BACKUP LA_TRUNC_READ LA_TRUNC_NOKEY; do
     rm -rf "${d}/bk"
     _o="$(: > "${d}/fx/calls.log"; env "${_v}=SAC-2" LA_FX="${d}/fx" ONION_LINEAR_ARCHIVE_TM="${d}/tm.sh" ONION_LINEAR_BACKUP_ROOT="${d}/bk" \
-          ONION_LINEAR_ARCHIVE_NOW=1796299200 LC_ALL=C bash "${sut}" --apply --threshold 12 2>&1)"; _rc=$?
+          ONION_LINEAR_ARCHIVE_NOW=1796299200 LC_ALL=C bash "${sut}" --apply --threshold 15 2>&1)"; _rc=$?
     if [ "${_rc}" -eq 1 ] && grep -qF 'BACKUP FALHOU em 1 card(s) — NADA arquivado' <<< "${_o}" && [ "$(_arch)" -eq 0 ] \
        && [ -f "${bk}/SAC-1.json" ] && [ ! -e "${bk}/SAC-2.json" ]; then :; else _dk="${_dk} ${_v}: rc=${_rc} out=${_o} calls=$(_calls);"; fi
   done
@@ -39737,7 +39745,7 @@ PY
   #     «NÃO MEDI», nunca «nada a fazer»; opção torta ⇒ rc 3
   local _ek="" _m
   LA_LIST_FAIL=1 _la --apply; { [ "${_rc}" -eq 2 ] && grep -qF 'NÃO MEDI' <<< "${_o}" && ! grep -qF 'nada a fazer' <<< "${_o}"; } || _ek="${_ek} fail=${_rc};"
-  for _m in trunc nokey arch garbage noissues; do
+  for _m in trunc nokey noarchkey arch garbage noissues; do
     LA_LIST_MODE="${_m}" _la --apply --threshold 999; { [ "${_rc}" -eq 2 ] && grep -qF 'NÃO MEDI' <<< "${_o}" && ! grep -qF 'nada a fazer' <<< "${_o}"; } || _ek="${_ek} ${_m}=${_rc} (${_o});"
   done
   _la --threshold abc; [ "${_rc}" -eq 3 ] || _ek="${_ek} opt=${_rc};"
@@ -39747,17 +39755,42 @@ PY
   # (g) ÚLTIMA MILHA E FALHA DE ARQUIVAMENTO: SAC-2 reaberto (ou SAC-1 com fatia reaberta) depois da releitura fica, e o outro
   #     segue; item.archive que devolve archived:false ⇒ rc 1, o outro arquivado e a linha FAILED no log
   local _gk=""
-  rm -rf "${d}/bk"; LA_REOPEN=SAC-2 _la --apply --threshold 12
+  rm -rf "${d}/bk"; LA_REOPEN=SAC-2 _la --apply --threshold 15
   { [ "${_rc}" -eq 0 ] && grep -qF 'SAC-2 (última milha: reaberto depois da releitura)' <<< "${_o}" && grep -qE '^item\.archive SAC-1$' "${d}/fx/calls.log" \
     && ! grep -qE '^item\.archive SAC-2$' "${d}/fx/calls.log"; } || _gk="${_gk} reopen: rc=${_rc} out=${_o};"
-  rm -rf "${d}/bk"; LA_KIDOPEN=SAC-1 _la --apply --threshold 12
+  rm -rf "${d}/bk"; LA_KIDOPEN=SAC-1 _la --apply --threshold 15
   { [ "${_rc}" -eq 0 ] && grep -qF 'SAC-1 (última milha: fatia reaberta depois da releitura: SAC-1z)' <<< "${_o}" && ! grep -qE '^item\.archive SAC-1$' "${d}/fx/calls.log"; } || _gk="${_gk} kid: rc=${_rc} out=${_o};"
-  rm -rf "${d}/bk"; LA_ARCH_FAIL=SAC-2 _la --apply --threshold 12
+  rm -rf "${d}/bk"; LA_LEAN_FAIL=SAC-2 _la --apply --threshold 15
+  { [ "${_rc}" -eq 1 ] && grep -qF 'FALHARAM 1: SAC-2' <<< "${_o}" && ! grep -qE '^item\.archive SAC-2$' "${d}/fx/calls.log" && grep -qE '^item\.archive SAC-1$' "${d}/fx/calls.log" \
+    && grep -qP '^\S+\tSAC-2\tFAILED\túltima milha ilegível' "${bk}/archive-log.tsv"; } || _gk="${_gk} leanfail: rc=${_rc} out=${_o};"
+  rm -rf "${d}/bk"; LA_LEAN_NOKIDS=SAC-2 _la --apply --threshold 15
+  { [ "${_rc}" -eq 0 ] && grep -qF 'SAC-2 (última milha: leitura curta sem as fatias' <<< "${_o}" && ! grep -qE '^item\.archive SAC-2$' "${d}/fx/calls.log"; } || _gk="${_gk} nokids: rc=${_rc} out=${_o};"
+  rm -rf "${d}/bk"; LA_ARCH_FAIL=SAC-2 _la --apply --threshold 15
   { [ "${_rc}" -eq 1 ] && grep -qF 'arquivados 1' <<< "${_o}" && grep -qF 'FALHARAM 1: SAC-2' <<< "${_o}" && grep -qP '^\S+\tSAC-2\tFAILED\t' "${bk}/archive-log.tsv"; } \
     || _gk="${_gk} archfail: rc=${_rc} out=${_o};"
   if [ -z "${_gk}" ]; then
-    record_pass "linear-archive: (g) card ou fatia reaberta entre a releitura e o arquivamento fica (última milha); archived:false ⇒ rc 1 com FAILED no log, sem parar os outros"
+    record_pass "linear-archive: (g) card ou fatia reaberta entre a releitura e o arquivamento fica (última milha); leitura curta ilegível ⇒ FAILED e não arquiva; sem as fatias ⇒ fica; archived:false ⇒ rc 1 com FAILED no log, sem parar os outros"
   else record_fail "linear-archive: (g) última milha e falha" "${_gk}"; fi
+  # (h) TETO POR RODADA E LOCK: --max 1 ⇒ 1 candidato e os outros declarados acima do teto, e um só arquivamento; o padrão
+  #     é 15 (medido: ~55 s de rodada); outra rodada segurando o lock ⇒ «outra rodada em curso», rc 0, sem releitura;
+  #     máquina sem flock ⇒ segue e DIZ «SEM LOCK»
+  local _hk=""
+  rm -rf "${d}/bk"; _la --threshold 15 --max 1
+  { [ "${_rc}" -eq 0 ] && grep -qF 'dry-run: arquivaria 1 (mais 3 acima do --max 1): SAC-1' <<< "${_o}"; } || _hk="${_hk} dry: ${_o};"
+  _la --apply --threshold 15 --max 1
+  { [ "${_rc}" -eq 0 ] && [ "$(_arch)" -eq 1 ] && grep -qE '^item\.archive SAC-1$' "${d}/fx/calls.log"; } || _hk="${_hk} apply: rc=${_rc} ${_o};"
+  grep -qE '^APPLY=0; THRESHOLD=230; MIN_AGE_H=24; MAX=15; ' "${sut}" || _hk="${_hk} padrão-max;"
+  if command -v flock >/dev/null 2>&1; then
+    mkdir -p "${d}/bk"
+    ( flock -n 9 && _la --apply --threshold 15 && printf '%s\n%s\n' "${_rc}" "${_o}" > "${d}/lock.out" ) 9> "${d}/bk/.linear-archive.lock"
+    { [ "$(head -1 "${d}/lock.out" 2>/dev/null)" = 0 ] && grep -qF 'outra rodada em curso (lock); nada feito' "${d}/lock.out" \
+      && ! grep -qE '^item\.(read|archive)' "${d}/fx/calls.log"; } || _hk="${_hk} lock: $(tr '\n' ' ' < "${d}/lock.out" 2>/dev/null);"
+  else _hk="${_hk} flock-ausente-na-bancada;"; fi
+  rm -rf "${d}/bk"; ONION_LINEAR_ARCHIVE_FLOCK=nao-existe-flock-zz _la --apply --threshold 15
+  { [ "${_rc}" -eq 0 ] && grep -qF 'SEM LOCK (flock ausente)' <<< "${_o}" && [ "$(_arch)" -eq 2 ]; } || _hk="${_hk} semlock: rc=${_rc} ${_o};"
+  if [ -z "${_hk}" ]; then
+    record_pass "linear-archive: (h) --max limita a rodada e declara o resto (padrão 15); lock ocupado ⇒ nada feito, sem releitura; sem flock segue e diz SEM LOCK"
+  else record_fail "linear-archive: (h) teto por rodada e lock" "${_hk}"; fi
   # (f) O PULSO: a função REAL _linear_archive_section extraída do baton-pulse.sh, com um arquivador de mentira. Dry-run sem a
   #     flag, --apply só com ela; rc 1 ⇒ LINEAR_ARCHIVE_FAILED, rc 2 ⇒ NÃO MEDIDO, rc 124 ⇒ INTERRUPTED; no --quiet «nada a
   #     fazer» cala e «ACIMA» fala; --no-backlog não chama; o cache não chama de novo e diz que é cache; e a linha final chama
@@ -39765,7 +39798,7 @@ PY
   printf '#!/usr/bin/env bash\necho "args=$*" >> "%s/la.log"\nprintf "%%s\\n" "${LA_FAKE_OUT:-linear-archive: 240 ativo(s) ACIMA do limiar 230}"\nexit "${LA_FAKE_RC:-0}"\n' "${d}" > "${d}/la.sh"
   _sec() { : > "${d}/la.log"; ( FMT=--markdown BACKLOG="${S_BL:-1}" REPO="${d}" _bsd="${d}/bsd" QUIET="${S_Q:-0}" LARCH_APPLY="${S_A:-0}" \
              BATON_LINEAR_ARCHIVE="${d}/la.sh" BATON_LINEAR_ARCHIVE_TTL_S="${S_TTL:-0}"; eval "${fn}"; _linear_archive_section ) 2>&1; }
-  local _fk="" f1 f2 f3 f4 f5 f6 f7 f8 f9
+  local _fk="" f1 f2 f3 f4 f5 f6 f7 f8 f9 f10
   f1="$(_sec)"; { grep -qF '(ops/linear-archive.sh, dry-run)' <<< "${f1}" && grep -qx 'args=' "${d}/la.log"; } || _fk="${_fk} dry=${f1};"
   f2="$(S_A=1 _sec)"; { grep -qF -- '--linear-archive-apply)' <<< "${f2}" && grep -qx 'args=--apply' "${d}/la.log"; } || _fk="${_fk} apply=${f2};"
   f3="$(LA_FAKE_RC=1 _sec)"; grep -qF 'LINEAR_ARCHIVE_FAILED (rc 1)' <<< "${f3}" || _fk="${_fk} rc1=${f3};"
@@ -39775,6 +39808,8 @@ PY
   f7="$(S_Q=1 _sec)"; grep -qF 'ACIMA do limiar' <<< "${f7}" || _fk="${_fk} quietacima=${f7};"
   f8="$(S_BL=0 _sec)"; { [ -z "${f8}" ] && [ ! -s "${d}/la.log" ]; } || _fk="${_fk} nobacklog=${f8};"
   rm -rf "${d}/bsd"; S_TTL=600 _sec >/dev/null; f9="$(S_TTL=600 _sec)"; { [ ! -s "${d}/la.log" ] && grep -qF 'cache de 0 min' <<< "${f9}"; } || _fk="${_fk} cache=${f9};"
+  rm -rf "${d}/bsd"; LA_FAKE_RC=124 S_TTL=600 _sec >/dev/null; f10="$(LA_FAKE_RC=124 S_TTL=600 _sec)"
+  { [ ! -s "${d}/la.log" ] && grep -qF 'LINEAR_ARCHIVE_INTERRUPTED' <<< "${f10}" && grep -qF 'cache de 0 min' <<< "${f10}"; } || _fk="${_fk} cache124=${f10};"
   grep -qE '^_rc=\$\?; .*; _linear_archive_section; exit "\$\{_rc\}"' "${bp}" || _fk="${_fk} linha-final;"
   grep -qF -- '--linear-archive-apply) LARCH_APPLY="1"' "${bp}" || _fk="${_fk} flag;"
   if [ -n "${fn}" ] && [ -z "${_fk}" ]; then

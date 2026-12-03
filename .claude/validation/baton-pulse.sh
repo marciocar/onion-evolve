@@ -390,11 +390,11 @@ OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|C
 _linear_archive_section() {
   _la="${BATON_LINEAR_ARCHIVE:-$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)/ops/linear-archive.sh}"
   { [ "${FMT}" = "--markdown" ] && [ -f "${_la}" ] && [ "${BACKLOG}" != 0 ]; } || return 0
-  _lac="${_bsd}/linear-archive.$(printf '%s' "${REPO}" | cksum | cut -d' ' -f1).${LARCH_APPLY}"; _lao=""; _larc=""
+  _lac="${_bsd}/linear-archive.$(printf '%s' "${REPO}" | cksum | cut -d' ' -f1).${LARCH_APPLY}"; _lao=""; _larc=""; _lanote=""
   _lattl="${BATON_LINEAR_ARCHIVE_TTL_S:-600}"; case "${_lattl}" in ''|*[!0-9]*) _lattl=600 ;; esac
   if [ -s "${_lac}.rc" ] && [ $(( $(date +%s) - $(stat -c %Y "${_lac}.rc" 2>/dev/null || echo 0) )) -lt "${_lattl}" ]; then
     _lao="$(cat "${_lac}.out" 2>/dev/null)"; _larc="$(cat "${_lac}.rc")"
-    _lao="${_lao} [cache de $(( ($(date +%s) - $(stat -c %Y "${_lac}.rc" 2>/dev/null || echo 0)) / 60 )) min: não é rodada nova]"
+    _lanote=" [cache de $(( ($(date +%s) - $(stat -c %Y "${_lac}.rc" 2>/dev/null || echo 0)) / 60 )) min: não é rodada nova]"; _lao="${_lao}${_lanote}"
   else
     _laa=(); [ "${LARCH_APPLY}" = 1 ] && _laa=(--apply)
     _lao="$(cd "${REPO}" && timeout 900 bash "${_la}" ${_laa[@]+"${_laa[@]}"} 2>&1)"; _larc=$?
@@ -407,7 +407,7 @@ _linear_archive_section() {
   case "${_larc}" in
     0) sed 's/^\([^-]\)/- \1/' <<< "${_lao}" ;;
     1) printf -- '- LINEAR_ARCHIVE_FAILED (rc 1): %s\n' "$(tr '\n' ' ' <<< "${_lao}" | head -c 600)" ;;
-    124) printf -- '- LINEAR_ARCHIVE_INTERRUPTED (rc 124, teto de 900 s): pode ter arquivado parte; confira o archive-log.tsv do backup do dia\n' ;;
+    124) printf -- '- LINEAR_ARCHIVE_INTERRUPTED (rc 124, teto de 900 s): pode ter arquivado parte; confira o archive-log.tsv do backup do dia%s\n' "${_lanote}" ;;
     *) printf -- '- NÃO MEDIDO (rc %s): %s\n' "${_larc}" "$(tail -1 <<< "${_lao}")" ;;
   esac
 }
