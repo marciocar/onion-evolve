@@ -8,13 +8,13 @@ findings_total: 26
 findings_real: 24
 findings_blocking: 0
 tokens: 172878
-duration_min: 11.6
+duration_min: 12
 findings_fixed: 24
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "subagente code-reviewer isolado, só leitura, cinco passadas no mesmo contexto"
-nota: "tokens = contexto acumulado do refutador na última passada (o harness informa o total, não a soma por passada); duração = soma das cinco passadas (476,6 + 88,1 + 15,0 + 47,4 + 71,3 s)"
+nota: "tokens = contexto acumulado do refutador na última passada (o harness informa o total, não a soma por passada); duração = soma das cinco passadas, 11,6 min arredondado para 12 (476,6 + 88,1 + 15,0 + 47,4 + 71,3 s)"
 ---
 
 # Passada adversarial: `docs/linear-parked-value`
