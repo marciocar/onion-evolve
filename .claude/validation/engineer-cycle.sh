@@ -53,7 +53,8 @@ PYSRC="$(cat <<'PY'
 import datetime, json, os, re, shlex, stat, subprocess, sys
 
 HERE = os.environ['CYCLE_HERE']
-CARD_RE = re.compile(r'^[A-Z]{2,6}-[0-9]+$')
+# ABC-123 (Linear, Jira, id customizado do ClickUp) ou o id nativo do ClickUp (7 a 12 de [a-z0-9], com letra e dígito)
+CARD_RE = re.compile(r'^(?:[A-Z]{2,6}-[0-9]+|(?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{7,12})$')
 FULL = ['collect', 'refine', 'start', 'task', 'validate-task', 'task-check', 'pre-pr', 'pr', 'done']
 LIGHT = ['collect', 'pre-pr', 'pr', 'done']
 CMD = {
@@ -384,7 +385,7 @@ def receipt_marks(st):
     return [(s, 'sim' if rc.get(s) else ('—' if s == 'done' else 'não')) for s in stages(st)]
 
 def card_arg(a):
-    if not a or not CARD_RE.match(a): raise Unmeasured(f'card inválido: {a!r} (forma ABC-123)')
+    if not a or not CARD_RE.match(a): raise Unmeasured(f'card inválido: {a!r} (forma ABC-123 ou id nativo do ClickUp, ex.: 86adfe9eb)')
     return a
 
 def need_state(card):

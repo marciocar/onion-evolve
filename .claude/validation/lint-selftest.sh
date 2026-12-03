@@ -68020,6 +68020,10 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     o="$(_ec "$1" advance SAC-9 task 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'etapa pulada' <<< "${o}" && grep -q '/product:refine SAC-9' <<< "${o}" && ! grep -q 'status.transition' "${sb}/log"; }
   _eccase "etapa pulada recusa com o comando da devida" "    if stage != du:" "    if False:" _ec_a
+  # (a2) o id nativo do ClickUp é card válido (o hub chama /engineer:cycle <id-do-ClickUp>); palavra não é
+  _ec_a2() { local o1 o2; o1="$(_ec "$1" next 86adfe9eb 2>&1)"; o2="$(_ec "$1" next feature 2>&1)"; EC_WHY="clickup: ${o1} | palavra: ${o2}"
+    ! grep -q 'card inválido' <<< "${o1}" && grep -q 'card inválido' <<< "${o2}"; }
+  _eccase "id nativo do ClickUp é card válido; palavra não" "|(?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{7,12})\$')" ")\$')" _ec_a2
   # (b) critérios sem item de lista recusam; com item aceitam
   _ec_b() { local a b; _ec_state full "${sb}/td" collect; _ec_card $'## Critérios de aceite\n\nainda a definir\n## Notas\n* solto\n' '[]' '[]'
     a="$(_ec "$1" advance SAC-9 refine 2>&1)"; local ra=$?
@@ -68238,6 +68242,14 @@ sys.exit(0 if ok else 1)' "${p}"; }
       && python3 -c 'import json,sys,glob; r=json.load(open(glob.glob(sys.argv[1]+"/work-*.json")[0])); sys.exit(0 if r["cards"]==["SAC-9","SAC-10"] and r["card"]=="SAC-9" else 1)' \
          "${k}/state/onion/cycle/receipts/SAC-9"; }
   _crcase "o card sai dos args" h/posttooluse-cycle-receipt.sh 'cards[0] if cards else "_sem-card"' '"_sem-card"' _cr_c
+  # (c2) id nativo do ClickUp como 1º token dos args vira o card principal; no meio do texto, não
+  _cr_c2() { local k="$1"
+    _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:work",args:"86adfe9eb fase 1"}')"
+    _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:pre-pr",args:"rodar 86adfe9ec depois"}')"
+    CR_WHY="$(cd "${k}/state/onion/cycle/receipts" 2>/dev/null && find . -type f | sort | tr '\n' ' ')"
+    [ "$(find "${k}/state/onion/cycle/receipts/86adfe9eb" -name 'work-*.json' 2>/dev/null | wc -l)" = 1 ] \
+      && [ ! -e "${k}/state/onion/cycle/receipts/86adfe9ec" ]; }
+  _crcase "id nativo do ClickUp no 1º token é o card" h/posttooluse-cycle-receipt.sh 'if _m:' 'if False:' _cr_c2
   # (d) o comando DIGITADO (UserPromptSubmit) grava com fonte typed; a menção no meio do prompt não grava. A menção tem
   #     DUAS camadas (o pré-filtro do bash e a âncora do re.match), e mutante de uma só não morde: o mutante prova o
   #     caminho do digitado, e a asserção da menção fica como regressão das duas juntas
