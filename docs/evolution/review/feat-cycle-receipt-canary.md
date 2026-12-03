@@ -2,9 +2,8 @@
 branch: feat/cycle-receipt-canary
 pr: pendente
 date: 2026-12-02
-reviewed_diff_sha256: 70691a9329642a4e250a74dee1c5bf4195bb81464475112e53aa56d73b5c24a9
-reviewed_code_sha256: 971ad49b5e5ece877b54c9145cac7ecf402e72641f5615ca79c426dc46816bbf
-reviewed_head: 2d155427e
+reviewed_diff_sha256: pendente
+reviewed_head: ce2c18d89
 findings_total: 17
 findings_real: 17
 findings_blocking: 1
@@ -124,3 +123,7 @@ São pré-requisito da fatia 2 (o leitor passar a EXIGIR o recibo) e estão no c
 ## Passadas sobre o grafo (03/12, sessão do core)
 
 O pr-finalize reprovou na catraca do contrato KG-SSOT (form.required.node.provenance 157→158). A 1ª cura (b7cd54c53) inventou a proveniência para passar: o refutador isolado (sonnet) REPROVOU (classe derived inventada, locality errada, número velho). A 2ª (c71b1aff7) REPROVOU de novo: leitura e execução afirmadas sem comando registrado. A 3ª (2d155427e) rodou os comandos e os citou (item.read do card; lint-selftest --families cycle_receipt → 38/0): APROVADO, com a ressalva de que o refutador não reexecutou a bancada (só leitura). Declarados, não curados: a circularidade entre o resíduo e o nó do refutador, e a proveniência em nós done (que o contrato só exige em confirmed).
+
+## Cura do CI (03/12)
+
+O CI do #1824 reprovou no caso (c) do veto-onfailure: a contagem fixa (12) não incluía o guarda novo do recibo. Cura em ce2c18d89 (13 vetos e o guarda exigido na lista); família veto_onfailure 14/0 rodada na worktree; refutador isolado (sonnet) APROVADO: nenhuma checagem afrouxada, 12 PreToolUse com block + 1 PreModelSwitch = 13 medidos no settings.json da HEAD.
