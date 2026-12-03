@@ -420,7 +420,7 @@ nodes:
     impact: 2
     confidence: 0.5
     trace: "https://linear.app/sacola/issue/SAC-576"
-    label: "[core/kg-ssot] Colaboração entre pessoas diferentes no mesmo repo e no mesmo grafo (nível 2 da superação do I3)"
+    label: "[core/kg-ssot] Colaboração entre pessoas diferentes no mesmo repo e no mesmo grafo (nível 2 da superação do um-escritor-por-repo)"
     narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
   - id: Q_LINEAR_SAC_572
     node_type: question
@@ -1060,7 +1060,7 @@ nodes:
     impact: 2
     confidence: 0.5
     trace: "https://linear.app/sacola/issue/SAC-468"
-    label: "[slm · após o voto da r1] Formulário das rodadas 2 e 3"
+    label: "[slm · após o voto da rodada 1] Formulário das rodadas 2 e 3"
     narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
   - id: Q_LINEAR_SAC_467
     node_type: question
@@ -1260,7 +1260,7 @@ nodes:
     impact: 2
     confidence: 0.5
     trace: "https://linear.app/sacola/issue/SAC-428"
-    label: "[maestro · sem prazo] Publicar o lançamento da vitrine (D0)"
+    label: "[maestro · sem prazo] Publicar o lançamento da vitrine (dia zero)"
     narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
   - id: Q_LINEAR_SAC_425
     node_type: question
@@ -1820,7 +1820,7 @@ nodes:
     impact: 2
     confidence: 0.5
     trace: "https://linear.app/sacola/issue/SAC-182"
-    label: "[core] Radar E3 r14: re-medir o idioma depois da compactação na 2.1.304+"
+    label: "[core] Radar do Claude Code, rodada 14: re-medir o idioma depois da compactação na 2.1.304+"
     narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
   - id: Q_LINEAR_SAC_181
     node_type: question
@@ -1830,7 +1830,7 @@ nodes:
     impact: 2
     confidence: 0.5
     trace: "https://linear.app/sacola/issue/SAC-181"
-    label: "[core] Radar E3 r14: provar o revisor de IA do CI no pin v1.0.256 (CLI 2.1.306)"
+    label: "[core] Radar do Claude Code, rodada 14: provar o revisor de IA do CI no pin v1.0.256 (CLI 2.1.306)"
     narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
   - id: Q_LINEAR_SAC_170
     node_type: question
@@ -1880,7 +1880,7 @@ nodes:
     impact: 2
     confidence: 0.5
     trace: "https://linear.app/sacola/issue/SAC-119"
-    label: "[core] Selar a deriva da r9 do radar E3 pelo /meta:kg-freshness e medir a latência dos 2 vetos novos"
+    label: "[core] Selar a deriva da rodada 9 do radar do Claude Code pelo /meta:kg-freshness e medir a latência dos 2 vetos novos"
     narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
   - id: Q_LINEAR_SAC_118
     node_type: question
