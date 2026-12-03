@@ -3,13 +3,13 @@ branch: docs/linear-active-window
 pr: pendente
 date: 2026-12-03
 reviewed_diff_sha256: pendente
-reviewed_head: 2b16d4db7
-findings_total: 6
-findings_real: 6
-findings_blocking: 3
+reviewed_head: d029d5a67
+findings_total: 7
+findings_real: 7
+findings_blocking: 4
 tokens: 48602
 duration_min: 2
-findings_fixed: 5
+findings_fixed: 6
 verdict: REJECTED_AND_FIXED
 elenxo: true
 reviewer: "refutador isolado (sonnet, só leitura) + projection-safety.sh + private-name-check.sh"
@@ -41,3 +41,5 @@ Não se aplica: só dado de grafo, nenhuma guarda nova.
 
 - O nó tem só o título do card: o valor (agrupamento, duplicados, dependências, dor) é passe posterior.
 - Os 72 cards da janela ativa ainda não têm, todos, um nó próprio: cobertura completa card↔nó é trabalho seguinte.
+
+7. (blocking, catraca de nomes da kg-ssot no pr-finalize) sete códigos ambíguos ou sem termo nos títulos (I3, r1, D0, E3, r9) viraram glosa nos labels.
