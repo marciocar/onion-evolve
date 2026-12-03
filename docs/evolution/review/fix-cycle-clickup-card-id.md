@@ -2,8 +2,8 @@
 branch: fix/cycle-clickup-card-id
 pr: pendente
 date: 2026-12-03
-reviewed_diff_sha256: pendente
-reviewed_code_sha256: 091b72b29de8f991cb4dbda62b2193aa1352f188391c58ff07e22487a0ec56cb
+reviewed_diff_sha256: 499690366a51b307426bd660cc3f51154f90b7cc9ba1f8158246df03fe84ea0c
+reviewed_code_sha256: 03791a52cd41d6f1d7cfe2841bc99741aba3102af1dbf8e9df4ed2842f7e4414
 reviewed_head: 429c1540b
 findings_total: 9
 findings_real: 9
