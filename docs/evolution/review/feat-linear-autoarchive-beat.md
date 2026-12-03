@@ -2,9 +2,8 @@
 branch: feat/linear-autoarchive-beat
 pr: pendente
 date: 2026-12-03
-reviewed_diff_sha256: c3a8aa275eddd989db999e2ab51e06c87845129f20fc969e4174d79f1888ef45
-reviewed_code_sha256: f117422213f766739df726329d48a1d6da789f505d78bd5caa425b13ff4ba55a
-reviewed_head: 6226da640
+reviewed_diff_sha256: pendente
+reviewed_head: 0483a2d55
 findings_total: 23
 findings_real: 16
 findings_blocking: 0
@@ -165,3 +164,5 @@ deu 8/0. Os mutantes M12 e M15 tinham âncora em linhas que as curas reescrevera
   - O caso (h) reprova numa bancada sem `flock`, em vez de sair NÃO VERIFICADO.
 - **O arquivamento real NÃO foi rodado** nesta entrega (ordem do core). O primeiro `--apply` acontece quando a batida
   do core armar a flag.
+
+- Rebase sobre a main de 03/12 23h (conflito no grafo com o #1829): refutador isolado APROVADO no HEAD 0483a2d55; os patches de .claude/ e ops/ são idênticos ao revisado (sha256 das linhas +/- por arquivo); o hash de código mudou só pela linha `-` da narrativa do SAC-605 no grafo.
