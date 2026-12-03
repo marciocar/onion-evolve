@@ -2,7 +2,8 @@
 branch: docs/linear-parked-value
 pr: pendente
 date: 2026-12-03
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 175865b7bbce8cdc2d4a2c68ec7bd54f076949b310443b9e8f46ebe40f75eda5
+reviewed_code_sha256: 16076788bc6d3e6a6ee0bff32b99b945b6a99fb42d1c30fcf0f83db2de15a964
 reviewed_head: 57a0b24fb
 findings_total: 26
 findings_real: 24
