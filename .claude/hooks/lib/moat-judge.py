@@ -79,7 +79,8 @@ _MOAT_WRITE_DEST = {"cp", "install", "rsync", "scp", "ln"}
 # E o mesmo sufixo vale no caminho que o AMBIENTE resolve (${XDG_STATE_HOME:-~/.local/state}), que é onde o hook do
 # recibo e o motor da batuta gravam: a linha do tsv tem o caminho fixo desta máquina, e um XDG_STATE_HOME no ambiente
 # do harness deixava o estado real fora do veto (revisor do pré-PR do SAC-708). LIMITE, o mesmo para os dois: o
-# ambiente lido é o do hook (o do harness), não o do comando; `XDG_STATE_HOME=/x cmd` na linha não muda a base.
+# ambiente lido é o do hook (o do harness), não o do comando; `XDG_STATE_HOME=/x cmd` na linha não muda a base. E um
+# XDG_STATE_HOME RELATIVO dá um twin relativo, que não protege nada (o refutador mediu): fica declarado, não curado.
 _MOAT_STATE_SUFFIXES = ("/onion/baton", "/onion/cycle/receipts")
 
 

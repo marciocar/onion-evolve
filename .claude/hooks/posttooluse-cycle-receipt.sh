@@ -28,7 +28,9 @@
 # Uma sessão que roda `claude -p "/product:refine X"` pelo Bash, ou este hook com um payload montado, gera recibo que o
 # leitor de hoje conta (ele não confere sessão nem transcript); o leitor lê o diretório pelo ambiente de quem o chama
 # (XDG_STATE_HOME, CYCLE_RECEIPT_DIR); e o recibo não tem corte por tempo (begin, rewind) nem por HEAD. Os três são
-# pré-requisito da fatia 2 do SAC-707 (exigir o recibo), não desta. Também da fatia 2: o casamento do recibo sem card
+# pré-requisito da fatia 2 do SAC-707 (exigir o recibo), não desta. O card PRINCIPAL é o 1º id ABC-123 dos args, e a
+# regex casa sigla técnica (SHA-256, UTF-8, ISO-8601): «corrigir o SHA-256 do SAC-9» vira recibo do «SHA-256» e não conta
+# para o SAC-9. Escreva o card primeiro nos args. Também da fatia 2: o casamento do recibo sem card
 # pela worktree erra para os dois lados (a sessão no checkout principal grava esse cwd, e um ciclo aberto sem --worktree
 # no checkout principal casa todo `_sem-card` dali). Herdado do juiz textual do MOAT, como na batuta: glob e chaves
 # (`rm -rf …/onion/cyc*`, `mv …/cycle{,.bak}`) passam pelo pré-filtro.
@@ -106,8 +108,8 @@ if isinstance(tp, str) and tp:
                 h.update(chunk)
                 tbytes = (tbytes or 0) + len(chunk)
         tsha = h.hexdigest()
-    except OSError:
-        pass
+    except (OSError, ValueError):   # caminho com NUL levanta ValueError: sem hash, não queda
+        tsha, tbytes = None, None
 
 now = datetime.datetime.now(datetime.timezone.utc)
 nonce = os.urandom(8).hex()
@@ -133,6 +135,7 @@ except OSError as e:
 ' <<< "$input"
 rc=$?
 [ "$rc" = 0 ] && exit 0
-# rc 1 = o python já disse por que o recibo não foi gravado; só o resto (python que caiu) ganha a frase genérica
+# rc 1 = o python disse por que o recibo não foi gravado, com a frase dele ou com o traceback de uma queda (os dois vão ao
+# stderr); só o rc fora de 0 e 1 (python morto por sinal, ausente no meio) ganha a frase genérica
 [ "$rc" = 1 ] || echo "cycle-receipt: falha do hook do recibo (rc ${rc}); o comando seguiu, sem recibo." >&2
 exit 1

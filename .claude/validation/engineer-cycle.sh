@@ -350,7 +350,8 @@ def receipts(st):
     SAC-707. Recibo ilegível, ruim ou fora da forma conta como ausente, e nunca derruba o --status."""
     out, d = {}, receipt_dir()
     if os.path.islink(d) or not os.path.isdir(d): return out
-    wt = os.path.realpath(st['worktree']) if st.get('worktree') else None   # realpath('') seria o cwd
+    try: wt = os.path.realpath(st['worktree']) if st.get('worktree') else None   # realpath('') seria o cwd
+    except (OSError, ValueError, TypeError): wt = None
     for sub in (st['card'], '_sem-card'):
         p = os.path.join(d, sub)
         if os.path.islink(p) or not os.path.isdir(p): continue
@@ -365,7 +366,7 @@ def receipts(st):
             if not stat.S_ISREG(sb.st_mode) or sb.st_nlink != 1 or stat.S_IMODE(sb.st_mode) != 0o400: continue
             try:
                 with open(fp, encoding='utf-8') as f: r = json.load(f)
-            except (OSError, ValueError): continue
+            except (OSError, ValueError, RecursionError): continue   # JSON aninhado demais também é recibo ruim
             if not isinstance(r, dict) or not isinstance(r.get('stage'), str): continue
             rc = receipt_card(r)
             if sub == st['card']:

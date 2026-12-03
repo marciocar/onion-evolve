@@ -88,7 +88,7 @@ nodes:
     verified_against: "refutador isolado, passadas 1 a 3, e o cabeçalho do posttooluse-cycle-receipt.sh"
     trace: "https://linear.app/sacola/issue/SAC-707"
     label: "antes de o leitor EXIGIR o recibo: base pelo uid e não pelo ambiente de quem chama, sessão e transcript conferidos, corte por tempo (begin, rewind) e por HEAD, e o casamento do recibo sem card pela worktree"
-    narrative: "Hoje um claude -p pelo Bash, ou o hook com payload montado, gera recibo que conta; CYCLE_RECEIPT_DIR e XDG_STATE_HOME desviam o leitor. Herdado do juiz textual do MOAT: glob e chaves."
+    narrative: "Hoje um claude -p pelo Bash, ou o hook com payload montado, gera recibo que conta; CYCLE_RECEIPT_DIR e XDG_STATE_HOME desviam o leitor. O card principal é o 1º id dos args e a regex casa sigla técnica (SHA-256, UTF-8): o recibo credita a sigla e não o card. Um XDG_STATE_HOME relativo deixa o twin do MOAT sem proteger nada. Herdado do juiz textual do MOAT: glob e chaves."
 edges:
   - from: E_SPIKE_POSTTOOLUSE_SKILL_DISPARA
     to: D_RECIBO_POR_HOOK_EM_ESTADO_PROTEGIDO

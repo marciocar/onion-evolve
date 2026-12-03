@@ -68339,8 +68339,10 @@ sys.exit(0 if ok else 1)' "${p}"; }
     o="$(CYCLE_STATE_DIR="${k}/st" XDG_STATE_HOME="${k}/state" bash "${k}/v/engineer-cycle.sh" --status --tsv 2>&1)" || rc=$?
     chmod 700 "${r}/SAC-9"; CR_WHY="rc=${rc} ${o}"
     [ "${rc}" = 0 ] && [ "$(cut -f7 <<< "${o}")" = "collect=não,refine=não,start=não,task=não,validate-task=não,task-check=não,pre-pr=sim,pr=não,done=—" ]; }
-  _crcase "pasta ilegível não derruba o --status" v/engineer-cycle.sh \
+  if [ "$(id -u)" = 0 ]; then record_skip "cycle_receipt: pasta ilegível não derruba o --status (root lê a pasta 000: não mede)"
+  else _crcase "pasta ilegível não derruba o --status" v/engineer-cycle.sh \
     $'        try: names = sorted(os.listdir(p))\n        except OSError: continue' $'        names = sorted(os.listdir(p))' _cr_l
+  fi
   # (m) recibo com cwd que tem NUL não derruba o --status (ValueError do realpath): pula o recibo e lê os outros
   _cr_m() { local k="$1" r="$1/state/onion/cycle/receipts" o rc=0
     mkdir -p "${k}/st" "${r}/_sem-card"
@@ -68352,14 +68354,18 @@ sys.exit(0 if ok else 1)' "${p}"; }
     [ "${rc}" = 0 ] && [ "$(cut -f7 <<< "${o}")" = "collect=não,refine=não,start=não,task=não,validate-task=não,task-check=não,pre-pr=sim,pr=não,done=—" ]; }
   _crcase "cwd com NUL não derruba o --status" v/engineer-cycle.sh \
     "                except (OSError, ValueError): continue   # cwd com NUL" "                except OSError: continue   # cwd com NUL" _cr_m
-  # (n) o MOAT protege o estado também na base que o AMBIENTE resolve (XDG_STATE_HOME), como o hook grava
-  _cr_n() { local k="$1" x="$1/xdg" c rc out=""
+  # (n) o MOAT protege o estado também na base que o AMBIENTE resolve (XDG_STATE_HOME), como o hook grava. O XDG mora
+  #     FORA do mundo: dentro dele, o pré-filtro já levava o comando ao juiz pela pasta-mãe do tsv, e o mutante do
+  #     pré-filtro não mordia (refutador do delta da cura). Um mutante no juiz e outro no pré-filtro do gate
+  _cr_n() { local k="$1" x="${sb}/xdg-${1##*/}" c rc out=""
     for c in "echo x > ${x}/onion/cycle/receipts/SAC-9/f.json" "rm -rf ${x}/onion/cycle" "cat ${x}/onion/cycle/receipts/SAC-9/a.json"; do
       rc=0; jq -n --arg c "${c}" --arg w "${k}/proj" '{tool_name:"Bash",tool_input:{command:$c},cwd:$w}' \
         | XDG_STATE_HOME="${x}" CLAUDE_PROJECT_DIR="${k}/proj" bash "${k}/h/pretooluse-moat-gate.sh" >/dev/null 2>&1 || rc=$?; out="${out} ${rc}"
     done
     CR_WHY="rcs:${out}"; [ "${out}" = " 2 2 0" ]; }
-  _crcase "o MOAT segue o XDG_STATE_HOME" h/lib/moat-judge.py '    paths += _moat_state_twins(paths)' '    pass' _cr_n
+  _crcase "o MOAT segue o XDG_STATE_HOME (juiz)" h/lib/moat-judge.py '    paths += _moat_state_twins(paths)' '    pass' _cr_n
+  _crcase "o MOAT segue o XDG_STATE_HOME (pré-filtro)" h/pretooluse-moat-gate.sh \
+    'x="${XDG_STATE_HOME:-$HOME/.local/state}"; x="${x%/}"' 'x=/nonexistent-onion-bench' _cr_n
   # (o) o settings.json registra os três: PostToolUse Skill (tool), UserPromptSubmit (prompt) e a guarda com onFailure: block
   _cr_o() { CR_WHY="registro incompleto no settings.json"; python3 - "$1/settings.json" <<'PY'
 import json, sys
