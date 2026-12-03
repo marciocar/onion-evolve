@@ -1731,6 +1731,7 @@ nodes:
     x_card_body: {description_chars: 429, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_theme: sessions-baton
     x_pain: "sessão ociosa espera com trabalho pronto na fila · paga: maestro (vazão)"
+    x_reopen_proposal: {rank: null, linear_priority: 2, story_points: null, points_source: "pai sem pontos próprios no topo", wave: null, start_forecast: "junto com o SAC-509", due_forecast: "não se aplica: volta como pai do SAC-509, ativo, além dos 15 do topo", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-419"
     label: "[core] Baton fase 2: casar sessão ociosa com fila pronta e medir o ganho"
     narrative: "Batuta (o pulso que mede sessões e fila) fase 2: oferecer à sessão ociosa o próximo trabalho pronto da própria fila, puxar e não empurrar, e medir as horas ganhas. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
