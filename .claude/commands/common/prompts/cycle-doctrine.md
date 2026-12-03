@@ -93,7 +93,8 @@ O condutor não reescreve o critério; só o chama.
 - **Provider `none`** não tem card remoto: o `tm.sh` sai 2 e o condutor sai «NÃO MEDI».
 - **O recibo prova a INVOCAÇÃO, não a execução (SAC-708).** O hook `posttooluse-cycle-receipt.sh` grava um
   recibo por comando do ciclo, chamado pela ferramenta Skill ou digitado, e só para o card principal (o 1º id
-  dos args). Um Skill que carregou e não foi seguido deixa recibo igual: no dogfood, um task-check que parou no
+  dos args; sem id, vai para `_sem-card`). A regex do id casa sigla técnica (`SHA-256`, `UTF-8`): escreva o
+  card primeiro nos args, senão o recibo credita a sigla. Um Skill que carregou e não foi seguido deixa recibo igual: no dogfood, um task-check que parou no
   teto de turnos deixou o dele. Hoje o recibo é só **lido** (o «recibo: sim/não» do `--status`), não exigido.
   Exigir é a fatia 2 do SAC-707, e ela depende de quatro limites, declarados no cabeçalho do hook: o leitor lê
   o diretório pelo ambiente de quem o chama; não confere sessão nem transcript, então um `claude -p` pelo Bash,
