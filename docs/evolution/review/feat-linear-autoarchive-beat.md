@@ -2,7 +2,8 @@
 branch: feat/linear-autoarchive-beat
 pr: pendente
 date: 2026-12-03
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: b35c2c268322b32e6b7cfd6e248caabc580f11cd7c0eaf3aa2d56c4194d132aa
+reviewed_code_sha256: dd379fade311005db8913d5bb7d1c5860912fd91b17782342d233c1e9329b02b
 reviewed_head: 0483a2d55
 findings_total: 23
 findings_real: 16
