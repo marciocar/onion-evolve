@@ -429,7 +429,7 @@ nodes:
     x_reopen_proposal: {rank: 14, linear_priority: 2, story_points: 5, points_source: "estimado nesta proposta", wave: 3, start_forecast: "2026-12-12", due_forecast: "2026-12-15", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-605"
     label: "[core] Batida da batuta: limpeza do Linear e estado das sessões viram mecanismo"
-    narrative: "A batida da batuta (o pulso que mede sessões e fila) faz a limpeza do Linear e atualiza o estado das sessões, com bancada e mutante. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
+    narrative: "A batida da batuta (o pulso que mede sessões e fila) faz a limpeza do Linear e atualiza o estado das sessões, com bancada e mutante. Origem: estacionado do Linear em 03/12 (prioridade 0). A peça (1), o arquivamento na batida, foi construída pelo SAC-727 (ops/linear-archive.sh, ligado no baton-pulse.sh por --linear-archive-apply, bancada linear_archive); a peça (2), o estado das sessões por puxada, segue aberta."
   - id: Q_LINEAR_SAC_604
     node_type: question
     layer: audit
