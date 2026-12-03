@@ -68023,7 +68023,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # (a2) o id nativo do ClickUp é card válido (o hub chama /engineer:cycle <id-do-ClickUp>); palavra não é
   _ec_a2() { local o1 o2; o1="$(_ec "$1" next 86adfe9eb 2>&1)"; o2="$(_ec "$1" next feature 2>&1)"; EC_WHY="clickup: ${o1} | palavra: ${o2}"
     ! grep -q 'card inválido' <<< "${o1}" && grep -q 'card inválido' <<< "${o2}"; }
-  _eccase "id nativo do ClickUp é card válido; palavra não" "|(?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{7,12})\$')" ")\$')" _ec_a2
+  _eccase "id nativo do ClickUp é card válido; palavra não" "|(?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{5,15})\$')" ")\$')" _ec_a2
   # (b) critérios sem item de lista recusam; com item aceitam
   _ec_b() { local a b; _ec_state full "${sb}/td" collect; _ec_card $'## Critérios de aceite\n\nainda a definir\n## Notas\n* solto\n' '[]' '[]'
     a="$(_ec "$1" advance SAC-9 refine 2>&1)"; local ra=$?
@@ -68243,13 +68243,22 @@ sys.exit(0 if ok else 1)' "${p}"; }
          "${k}/state/onion/cycle/receipts/SAC-9"; }
   _crcase "o card sai dos args" h/posttooluse-cycle-receipt.sh 'cards[0] if cards else "_sem-card"' '"_sem-card"' _cr_c
   # (c2) id nativo do ClickUp como 1º token dos args vira o card principal; no meio do texto, não
-  _cr_c2() { local k="$1"
-    _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:work",args:"86adfe9eb fase 1"}')"
-    _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:pre-pr",args:"rodar 86adfe9ec depois"}')"
+  # e só com o CONTEXTO: provider clickup, etapa do ciclo de task e token que não é commit do repo (sha curto casa a forma)
+  _cr_c2() { local k="$1" g="${1}/g" sha
+    git init -q "${g}" && git -C "${g}" -c user.email=t@t -c user.name=t commit -q --allow-empty -m x && sha="$(git -C "${g}" rev-parse --short=9 HEAD)"
+    TASK_MANAGER_PROVIDER=clickup _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:work",args:"wdqp10u2t9 fase 1"}')"
+    TASK_MANAGER_PROVIDER=clickup _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:pre-pr",args:"rodar 86adfe9ec depois"}')"
+    TASK_MANAGER_PROVIDER=linear _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:work",args:"86adfe9ed fase 1"}')"
+    TASK_MANAGER_PROVIDER=clickup _crp "${k}" tool "$(_crj '.tool_input={skill:"meta:peek",args:"utf8mb4 vale?"}')"
+    TASK_MANAGER_PROVIDER=clickup _crp "${k}" tool "$(jq -c --arg c "${g}" --arg s "${sha}" '.cwd=$c | .tool_input={skill:"engineer:pr",args:$s}' <<< "$(_crj '.')")"
     CR_WHY="$(cd "${k}/state/onion/cycle/receipts" 2>/dev/null && find . -type f | sort | tr '\n' ' ')"
-    [ "$(find "${k}/state/onion/cycle/receipts/86adfe9eb" -name 'work-*.json' 2>/dev/null | wc -l)" = 1 ] \
-      && [ ! -e "${k}/state/onion/cycle/receipts/86adfe9ec" ]; }
-  _crcase "id nativo do ClickUp no 1º token é o card" h/posttooluse-cycle-receipt.sh 'if _m:' 'if False:' _cr_c2
+    [ "$(find "${k}/state/onion/cycle/receipts/wdqp10u2t9" -name 'work-*.json' 2>/dev/null | wc -l)" = 1 ] \
+      && [ ! -e "${k}/state/onion/cycle/receipts/86adfe9ec" ] && [ ! -e "${k}/state/onion/cycle/receipts/86adfe9ed" ] \
+      && [ ! -e "${k}/state/onion/cycle/receipts/utf8mb4" ] && [ ! -e "${k}/state/onion/cycle/receipts/${sha}" ]; }
+  _crcase "id nativo do ClickUp no 1º token é o card" h/posttooluse-cycle-receipt.sh 'if _m and stage in TASK_STAGES' 'if False and stage in TASK_STAGES' _cr_c2
+  _crcase "sha de commit do repo não vira card do ClickUp" h/posttooluse-cycle-receipt.sh ' and git("rev-parse", "--verify", "-q", _m.group(1) + "^{commit}") is None:' ':' _cr_c2
+  _crcase "provider não-clickup não credita id nativo" h/posttooluse-cycle-receipt.sh ' and provider() == "clickup"' '' _cr_c2
+  _crcase "comando fora do ciclo de task não credita id nativo" h/posttooluse-cycle-receipt.sh ' and stage in TASK_STAGES' '' _cr_c2
   # (d) o comando DIGITADO (UserPromptSubmit) grava com fonte typed; a menção no meio do prompt não grava. A menção tem
   #     DUAS camadas (o pré-filtro do bash e a âncora do re.match), e mutante de uma só não morde: o mutante prova o
   #     caminho do digitado, e a asserção da menção fica como regressão das duas juntas
