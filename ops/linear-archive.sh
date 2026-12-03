@@ -15,8 +15,9 @@
 #     A saída é UMA linha de resultado (o que o pulso imprime) + as linhas do que ficou pela regra.
 #     --threshold N        limiar de ativos (padrão 230; o teto do plano é 250). Ativos ≤ N: nada a fazer.
 #     --min-age-hours H    só arquiva o que fechou há pelo menos H horas (padrão 24; completedAt/canceledAt).
-#     --max N              no máximo N arquivamentos por rodada (padrão 30): limita as chamadas de API e o tempo da batida
-#                          (a releitura integral custa várias consultas por card); o resto fica para a batida seguinte.
+#     --max N              no máximo N arquivamentos por rodada (padrão 15): limita as chamadas de API e o tempo da batida.
+#                          Medido em 2026-12-03 no Linear real: releitura integral 1,6–2,8 s por card, leitura curta 0,36 s;
+#                          15 cards ≈ 55 s de rodada (30 passariam de 100 s). O resto fica para a batida seguinte.
 #     --list-limit N       teto da leitura de ativos (padrão 2000). Leitura truncada = NÃO MEDI (nunca conta parcial).
 #
 # A REGRA (o que NUNCA se arquiva):
@@ -37,7 +38,8 @@
 # Exit: 0 = medido (nada a fazer, dry-run, ou tudo arquivado) · 1 = backup falho (nada arquivado) ou arquivamento que
 #       falhou · 2 = NÃO MEDI (leitura do task manager) · 3 = uso inválido.
 # Env (bancada): ONION_LINEAR_ARCHIVE_TM=<tm.sh> (um task manager falso) · ONION_LINEAR_BACKUP_ROOT=<dir> ·
-#       ONION_LINEAR_ARCHIVE_NOW=<epoch> (o «agora» da idade e da data do diretório).
+#       ONION_LINEAR_ARCHIVE_NOW=<epoch> (o «agora» da idade e da data do diretório) ·
+#       ONION_LINEAR_ARCHIVE_FLOCK=<binário> (o flock; um nome inexistente simula a máquina sem ele).
 # ÚLTIMA MILHA: logo antes de cada item.archive, uma leitura curta (item.read --lean: estado e fatias de 1 nível); card ou
 #       fatia direta reaberta depois da releitura fica. Resta a janela de UMA chamada, e a neta reaberta nesse meio
 #       só a releitura integral via (minutos antes).
@@ -49,7 +51,7 @@
 # Determinístico, sem LLM. Exercitado por lint-selftest.sh (run_linear_archive_selftests).
 # =============================================================================
 set -uo pipefail
-APPLY=0; THRESHOLD=230; MIN_AGE_H=24; MAX=30; LIST_LIMIT=2000
+APPLY=0; THRESHOLD=230; MIN_AGE_H=24; MAX=15; LIST_LIMIT=2000
 _num() { case "$2" in ''|*[!0-9]*) echo "linear-archive: $1 exige inteiro não negativo: '$2'" >&2; exit 3 ;; esac; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -99,7 +101,15 @@ issues = d["issues"]
 def stype(i): return ((i.get("state") or {}).get("type") or "")
 def pid(i): return ((i.get("parent") or {}).get("identifier") or "")
 state_of = {i.get("identifier"): stype(i) for i in issues}
-open_parents = {pid(i) for i in issues if stype(i) not in CLOSED and pid(i)}
+parent_of = {i.get("identifier"): pid(i) for i in issues}
+# TODO ancestral de card aberto fica (não só a mãe direta): épico fechado com filha fechada e neta aberta seria
+# relido a cada batida, ocupando vaga do --max sem nunca arquivar (achado da 2ª passada isolada).
+open_parents = set()
+for i in issues:
+    if stype(i) in CLOSED: continue
+    p, seen = pid(i), set()
+    while p and p not in seen:
+        open_parents.add(p); seen.add(p); p = parent_of.get(p, "")
 def ts(s):
     try: return int(datetime.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp())
     except Exception: return None
@@ -152,8 +162,9 @@ mkdir -p "${BDIR}" || { echo "linear-archive: BACKUP FALHOU — não criei ${BDI
 chmod 700 "${BDIR}" 2>/dev/null
 exec 9> "${BROOT}/.linear-archive.lock" || { echo "linear-archive: BACKUP FALHOU — lock em ${BROOT} inacessível; nada arquivado" >&2; exit 1; }
 LOCKNOTE=""
-if ! command -v flock >/dev/null 2>&1; then LOCKNOTE=" · SEM LOCK (flock ausente)"
-elif ! flock -n 9; then echo "linear-archive: outra rodada em curso (lock); nada feito"; exit 0; fi
+FLOCK="${ONION_LINEAR_ARCHIVE_FLOCK:-flock}"   # bancada: um nome inexistente simula a máquina sem flock
+if ! command -v "${FLOCK}" >/dev/null 2>&1; then LOCKNOTE=" · SEM LOCK (flock ausente)"
+elif ! "${FLOCK}" -n 9; then echo "linear-archive: outra rodada em curso (lock); nada feito"; exit 0; fi
 BFAIL=(); BOK=()
 for id in "${CANDS[@]}"; do
   out="${BDIR}/${id}.json"
@@ -167,7 +178,7 @@ if not isinstance(d, dict) or d.get("identifier") != ident:
 if d.get("read_mode") != "full":
     print(f"backup de {ident} não é a leitura integral (read_mode={d.get('read_mode')})", file=sys.stderr); sys.exit(1)
 tr = d.get("truncated")
-if not isinstance(tr, dict) or any(v is not False for v in tr.values()) or "hierarchy" not in tr:
+if not isinstance(tr, dict) or any(tr.get(k) is not False for k in ("comments", "activity", "attachments", "hierarchy")):
     print(f"backup de {ident} veio truncado ou sem o carimbo de truncagem: {tr}", file=sys.stderr); sys.exit(1)
 CLOSED = ("completed", "canceled")
 if ((d.get("state") or {}).get("type")) not in CLOSED:
@@ -214,8 +225,10 @@ for id in ${BOK[@]+"${BOK[@]}"}; do
 d = json.load(open(sys.argv[1])); C = ("completed", "canceled")
 if d.get("identifier") != sys.argv[2]: print("leitura curta de outro card"); sys.exit(1)
 if ((d.get("state") or {}).get("type")) not in C: print("reaberto depois da releitura"); sys.exit(1)
-k = [c.get("identifier") or "?" for c in ((d.get("children") or {}).get("nodes") or []) if ((c.get("state") or {}).get("type")) not in C]
-if k: print("fatia reaberta depois da releitura: " + ", ".join(k)); sys.exit(1)' "${TMPD}/lean.json" "${id}" 2>&1)"; then
+ch = d.get("children")
+if not isinstance(ch, dict) or not isinstance(ch.get("nodes"), list): print("leitura curta sem as fatias: não prova que seguem fechadas"); sys.exit(1)
+k = [c.get("identifier") or "?" for c in ch["nodes"] if ((c.get("state") or {}).get("type")) not in C]
+if k: print("fatia reaberta depois da releitura: " + ", ".join(k)); sys.exit(1)' "${TMPD}/lean.json" "${id}" 2>&1 | tr -d '\n\t' | head -c 300)"; then
     KEEPS+=("${id} (última milha: ${_lm})"); printf '%s\t%s\tkept\t%s\n' "$(date -u +%FT%TZ)" "${id}" "${_lm}" >> "${LOG}"; continue
   fi
   if timeout 60 bash "${TM}" item.archive "${id}" > "${TMPD}/arch.json" 2> "${TMPD}/arch.err" \
