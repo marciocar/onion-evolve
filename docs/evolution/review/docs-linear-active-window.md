@@ -2,9 +2,9 @@
 branch: docs/linear-active-window
 pr: pendente
 date: 2026-12-03
-reviewed_diff_sha256: edf1b3dd25ef67e679efdf29406bb92e72554afd61e8c002e64429172533bfe3
+reviewed_diff_sha256: pendente
 reviewed_code_sha256: 49840dd078fd5bc7c547e12d096f303358623faf277b2f3490250f1c0bcc1f61
-reviewed_head: b76db758d
+reviewed_head: 7bb35249c
 findings_total: 7
 findings_real: 7
 findings_blocking: 4
@@ -13,6 +13,7 @@ duration_min: 2
 findings_fixed: 6
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: "refutador isolado (sonnet, só leitura) + projection-safety.sh + private-name-check.sh"
 nota: "a 2ª verificação foi mecânica (as duas guardas de vazamento verdes em 2b16d4db7), não um 2º refutador"
 ---
@@ -45,3 +46,4 @@ Não se aplica: só dado de grafo, nenhuma guarda nova.
 
 7. (blocking, catraca de nomes da kg-ssot no pr-finalize) sete códigos ambíguos ou sem termo nos títulos (I3, r1, D0, E3, r9) viraram glosa nos labels.
 - Superação A aplicada (enriquecimento determinístico); a narrativa a partir da descrição fica para a B (passe de valor com glosa), porque a descrição crua traz códigos que a catraca de nomes reprova.
+- 2ª passada do refutador isolado sobre 7bb35249c: APROVADO (vazamento nenhum; x_cited_by 61/61 conferidos em origin/main; DEPENDS_ON 8 + x_parent_card 5 = 13 pais do backup; 193/193).
