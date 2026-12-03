@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1340 itens abertos** em 192 grafo(s) com aberto (de 253 no escopo) · 181 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1342 itens abertos** em 193 grafo(s) com aberto (de 254 no escopo) · 182 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1892,6 +1892,13 @@
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 6.4 | `C_BATON_GRANT_TYPED_MVP_1202` | coordenacao-selos-arquivo-2026-11 | Batuta digitada pelo maestro (MVP do SAC-630): no prazo e no escopo, a sessão faz sozinha o merge de guarda do core; camada de co |
+
+## cycle-receipt-canary-2026-12 — 2 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 6.4 | `C_LIMITES_PARA_A_FATIA_2` | cycle-receipt-canary-2026-12 | antes de o leitor EXIGIR o recibo: base pelo uid e não pelo ambiente de quem chama, sessão e transcript conferidos, corte por te |
+| 5.1 | `C_RECIBO_PROVA_INVOCACAO_NAO_EXECUCAO` | cycle-receipt-canary-2026-12 | TETO: o recibo prova que o Skill foi invocado ou o comando digitado, não que a sessão seguiu o que ele mandou |
 
 ## radar-E3-2026-11-18-r25 — 4 item(ns)
 

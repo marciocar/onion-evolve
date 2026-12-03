@@ -3,17 +3,17 @@ branch: feat/cycle-receipt-canary
 pr: pendente
 date: 2026-12-02
 reviewed_diff_sha256: pendente
-reviewed_head: 5e3da6be1f79f68a7e360ce92213af931ea761ef
-findings_total: 11
-findings_real: 11
+reviewed_head: a9c87879ffcf4bb03b17d787e2d1adc4b328a3cc
+findings_total: 17
+findings_real: 17
 findings_blocking: 1
-tokens: 337065
-duration_min: 7
-findings_fixed: 4
+tokens: 577399
+duration_min: 13
+findings_fixed: 8
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "refutador isolado (subagente code-reviewer opus, só leitura e git -C na worktree, sem o raciocínio do autor), mandato: como a sessão forja ou pula o recibo; três passadas (36aa3a8a9 REPROVADO, 8aa76e1ec APROVADO-COM-RESSALVAS, 5e3da6be1 APROVADO)"
+reviewer: "refutador isolado (subagente code-reviewer opus, só leitura e git -C na worktree, sem o raciocínio do autor), mandato: como a sessão forja ou pula o recibo; três passadas na fatia (36aa3a8a9 REPROVADO, 8aa76e1ec APROVADO-COM-RESSALVAS, 5e3da6be1 APROVADO) e duas na cura do pré-PR (556c19970 APROVADO-COM-RESSALVAS, a9c87879f APROVADO)"
 nota: "SAC-708, fatia 1 do SAC-707: o recibo canário dos comandos da casa. A fatia só LÊ o recibo; exigir é a fatia 2, e os limites abaixo são pré-requisito dela."
 ---
 
@@ -63,6 +63,44 @@ cada âncora contra o caso. No (d), a menção no meio do prompt tem duas camada
 regex), e o mutante de uma camada só não morde. Por isso o mutante do (d) prova o caminho do digitado, e a menção
 fica como regressão das duas camadas juntas.
 
+## Cura do pré-PR (2026-12-02/03)
+
+Os quatro revisores do `/engineer:pre-pr` acharam 9 itens, nenhum bloqueante, e todos foram curados no delta
+6e3249736..556c19970. Do que mudou código:
+- **O recibo credita só o card PRINCIPAL** (o 1º id dos args, campo `card`), e o leitor lê só a pasta do card do
+  ciclo. Antes, «SAC-1 ver SAC-2» virava recibo dos dois.
+- **O `--status` não cai** por pasta ilegível nem por cwd com NUL.
+- **O MOAT segue o `XDG_STATE_HOME`**: o juiz usa `_moat_state_twins`, e o gate leva a base do ambiente ao
+  juiz. Isso vale também para a batuta, com o mesmo limite.
+- **A mensagem de falha** do hook não sai mais em dobro.
+
+Na bancada entraram casos para o card principal, a pasta ilegível, o NUL, o XDG no MOAT, os três registros do
+`settings.json`, a tabela `CYCLE` contra as etapas do condutor, e um caso por condição do payload. Também entraram
+a doutrina (§4 e `cycle.md`) e o grafo `cycle-receipt-canary-2026-12`. Três itens viraram card: SAC-729, SAC-730
+e SAC-731.
+
+**Refutador sobre o delta 556c19970: APROVADO-COM-RESSALVAS**, com 6 achados e nenhum bloqueante. Do que exigiu
+mudança:
+- o caso (n) não media o pré-filtro (o XDG estava dentro do mundo);
+- o leitor caía por `RecursionError`;
+- o hook caía por `ValueError` (transcript com NUL), e o comentário do rc 1 era falso;
+- o caso (l) falhava como root.
+
+Ficaram declarados, não curados: a regex do card casa sigla técnica (`SHA-256`, `UTF-8`), então o recibo pode
+creditar a sigla; e um `XDG_STATE_HOME` relativo deixa o twin do MOAT sem efeito.
+
+**Refutador sobre o delta a9c87879f: APROVADO.** Ele reproduziu o (n) com os dois mutantes mordendo: `2 0 0`
+para o mutante do pré-filtro e `0 0 0` para o do juiz. Opcionais não feitos: um caso para o `RecursionError` e os
+dois limites novos no `label` do nó do grafo.
+
+Família `cycle_receipt`: 19 casos, cada um com mutante, 38/38.
+
+**O grafo que o PR cria** (`docs/evolution/research/cycle-receipt-canary-2026-12/cycle-receipt-canary-2026-12.kg.yaml`):
+os `confirmed` de maior impacto (4) são `E_SPIKE_POSTTOOLUSE_SKILL_DISPARA`, o payload real do spike, e
+`E_REFUTADOR_PASTA_MAE_E_HARDLINK`, o achado bloqueante desta passada e a sua cura. Os dois foram lidos contra o que
+este resíduo registra e batem. Os abertos (`C_RECIBO_PROVA_INVOCACAO_NAO_EXECUCAO`, `C_LIMITES_PARA_A_FATIA_2`) são os
+limites declarados abaixo.
+
 ## Limites declarados
 
 São pré-requisito da fatia 2 (o leitor passar a EXIGIR o recibo) e estão no cabeçalho do hook:
@@ -79,3 +117,5 @@ São pré-requisito da fatia 2 (o leitor passar a EXIGIR o recibo) e estão no c
 - **Medido no dogfood:** o recibo prova a INVOCAÇÃO do Skill, não que o comando foi seguido. Um task-check que parou
   no teto de turnos deixou recibo. O recibo digitado do 1º prompt de uma sessão nova sai sem hash, porque o transcript
   ainda não existe.
+- **Da cura do pré-PR:** o card principal é o 1º id dos args, e a regex casa sigla técnica (escreva o card
+  primeiro). Um `XDG_STATE_HOME` relativo não ganha twin útil no MOAT.
