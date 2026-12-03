@@ -1,0 +1,43 @@
+---
+branch: docs/linear-active-window
+pr: pendente
+date: 2026-12-03
+reviewed_diff_sha256: pendente
+reviewed_head: 2b16d4db7
+findings_total: 6
+findings_real: 6
+findings_blocking: 3
+tokens: 48602
+duration_min: 2
+findings_fixed: 5
+verdict: REJECTED_AND_FIXED
+elenxo: true
+reviewer: "refutador isolado (sonnet, só leitura) + projection-safety.sh + private-name-check.sh"
+nota: "a 2ª verificação foi mecânica (as duas guardas de vazamento verdes em 2b16d4db7), não um 2º refutador"
+---
+
+# Passada adversarial: `docs/linear-active-window`
+
+## O que muda
+
+Um grafo novo, `docs/onion/graph/linear-parked-2026-12.kg.yaml`: um nó por card do Linear fora da janela ativa (193), mais a decisão D_LINEAR_JANELA_ATIVA_1203. O Linear recusou criar item no teto de 250 (265 abertos em 03/12); o maestro escolheu a janela ativa e exigiu que todos estivessem mapeados antes de arquivar.
+
+## Achados
+
+1. (blocking) Q_LINEAR_SAC_558: label com o slug do repo privado de um adotante e o nome comercial — label neutro.
+2. (blocking) Q_LINEAR_SAC_561: nome comercial de cliente — label neutro.
+3. (blocking, achado pelo projection-safety, não pelo refutador) Q_LINEAR_SAC_487: termo sensível da fonte privada — label neutro.
+4. (non-blocking) Q_LINEAR_SAC_702 e Q_LINEAR_SAC_687: ids de membro que a REGRA 36 trata como termo de cliente — label neutro.
+5. (non-blocking) Q_LINEAR_SAC_580: label difere do título (`~/` trocado) — mantido: o kg-contract-check reprova `~/` como caminho de máquina (REGRA 99).
+6. (non-blocking) números «59 citados, 5 entregues» e «já citado em outro grafo» sem reverificação pelo refutador — medidos pela sessão (workflow de triagem e git grep), declarados.
+
+Completude conferida pelo refutador: 193 ids da lista = 193 nós, trace certo em todos.
+
+## Mutantes
+
+Não se aplica: só dado de grafo, nenhuma guarda nova.
+
+## Limites declarados
+
+- O nó tem só o título do card: o valor (agrupamento, duplicados, dependências, dor) é passe posterior.
+- Os 72 cards da janela ativa ainda não têm, todos, um nó próprio: cobertura completa card↔nó é trabalho seguinte.
