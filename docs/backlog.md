@@ -2008,6 +2008,204 @@
 | 5.1 | `C_TETO_PERFIL_YAML_E_DO_CONTRATO` | kg-id-valid-from-2026-10 | TETO: politica de extensoes e MUST x SHOULD de verified_at em PROD ficaram FORA de proposito — decisao do contrato formal do .kg |
 | 3.2 | `C_TETO_DATAS_ISO_SEM_ASPAS` | kg-id-valid-from-2026-10 | TETO: valid_from: 2026-10-01 sem aspas e lido como DATA (timestamp YAML 1.1) por um leitor tipado, nao como string — 88 ocorrenc |
 
+## linear-parked-2026-12 — 193 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 5.0 | `Q_LINEAR_SAC_562` | linear-parked-2026-12 | [core · 2026-11-25] Second Brain: vertical do Onion para pessoas (Onion Pessoal), interconectável com o Company Brain, e o merca |
+| 5.0 | `Q_LINEAR_SAC_74` | linear-parked-2026-12 | [core] Auto-drive: o degrau AUTOMATE do /meta:drive conduz 1..n itens e a cadeia até o merge |
+| 4.0 | `Q_LINEAR_SAC_210` | linear-parked-2026-12 | [kg-ssot] Padrão de publicação: aplicar e combinar com o core |
+| 3.0 | `Q_LINEAR_SAC_112` | linear-parked-2026-12 | [core] Auto-drive 2/4: expansão da cadeia (raiz → épico/task/subtask + DEPENDS_ON) em ordem topológica |
+| 3.0 | `Q_LINEAR_SAC_113` | linear-parked-2026-12 | [core] Auto-drive 3/4: laço por item até o merge, com status/comentário no task manager e evidência no grafo |
+| 3.0 | `Q_LINEAR_SAC_114` | linear-parked-2026-12 | [core] Auto-drive 4/4: paradas duras em código + bancada com mutantes |
+| 3.0 | `Q_LINEAR_SAC_211` | linear-parked-2026-12 | [kg-ssot] Combinar o padrão com o core (aguarda a decisão do maestro no /meta:decide do core) |
+| 3.0 | `Q_LINEAR_SAC_564` | linear-parked-2026-12 | [core] Second Brain · MVP 1: fila única N=1 por 5 dias |
+| 3.0 | `Q_LINEAR_SAC_565` | linear-parked-2026-12 | [core] Second Brain · Incremento 1: selo «a pedido de», link que expira, 2ª pessoa |
+| 3.0 | `Q_LINEAR_SAC_566` | linear-parked-2026-12 | [core] Second Brain · Incremento 2: de-id automática no celular, publicação autoral, pull minha fila |
+| 2.0 | `Q_LINEAR_SAC_104` | linear-parked-2026-12 | [core] Bridge: hardening systemd medido antes de aplicar (ProtectSystem/ReadWritePaths) |
+| 2.0 | `Q_LINEAR_SAC_115` | linear-parked-2026-12 | [core] Bridge: lentes que viajam chegam ao workspace do convidado |
+| 2.0 | `Q_LINEAR_SAC_118` | linear-parked-2026-12 | [core] Sondar o plugin onion publicado sob 2.1.299 (hook de plugin agora fecha no handoff) |
+| 2.0 | `Q_LINEAR_SAC_119` | linear-parked-2026-12 | [core] Selar a deriva da rodada 9 do radar do Claude Code pelo /meta:kg-freshness e medir a latência dos 2 vetos novos |
+| 2.0 | `Q_LINEAR_SAC_134` | linear-parked-2026-12 | [core] Aulas 1–4 e 6 da série de adoção (gerar SÓ quando o maestro pedir) |
+| 2.0 | `Q_LINEAR_SAC_153` | linear-parked-2026-12 | [core] Isolar o agente do /chat do bridge: degrau 0 + 3 provas |
+| 2.0 | `Q_LINEAR_SAC_166` | linear-parked-2026-12 | [core] Lançador do runner: cabeçalho lido byte a byte faz o s5b da bancada flutuar (17,9 s de 20 s) |
+| 2.0 | `Q_LINEAR_SAC_170` | linear-parked-2026-12 | [core] STT em lote do core na VPS (Parakeet v3 int8): serviço, wrapper e bancada |
+| 2.0 | `Q_LINEAR_SAC_181` | linear-parked-2026-12 | [core] Radar do Claude Code, rodada 14: provar o revisor de IA do CI no pin v1.0.256 (CLI 2.1.306) |
+| 2.0 | `Q_LINEAR_SAC_182` | linear-parked-2026-12 | [core] Radar do Claude Code, rodada 14: re-medir o idioma depois da compactação na 2.1.304+ |
+| 2.0 | `Q_LINEAR_SAC_184` | linear-parked-2026-12 | [core] /chat: tirar access e refresh token do localStorage (exposto a XSS) |
+| 2.0 | `Q_LINEAR_SAC_193` | linear-parked-2026-12 | [kg-ssot] Integração: diretórios de servidores MCP além do registro oficial |
+| 2.0 | `Q_LINEAR_SAC_194` | linear-parked-2026-12 | [kg-ssot] Integração: pacote langchain-kgssot no PyPI e listagem externa da LangChain |
+| 2.0 | `Q_LINEAR_SAC_223` | linear-parked-2026-12 | [kg-ssot] x_term: sinônimo condicional, termo fora do vocabulário e escopo de órgão |
+| 2.0 | `Q_LINEAR_SAC_237` | linear-parked-2026-12 | [core] Medir agente novo com brief contra fork (3 pares) antes de virar regra |
+| 2.0 | `Q_LINEAR_SAC_241` | linear-parked-2026-12 | [core] Medir se a guarda de isolamento de worktree da 2.1.309 recusa o padrão LC_ALL=C bash .claude/validation/... num agente iso |
+| 2.0 | `Q_LINEAR_SAC_258` | linear-parked-2026-12 | [kg-ssot] Vitrine do KG-SSOT: site de docs, demo de 2 minutos, medida de origem e lançamento |
+| 2.0 | `Q_LINEAR_SAC_260` | linear-parked-2026-12 | [core] Extensão do VS Code do host no Claude Code 2.1.306: entrar no censo de versões ou subir quando usada |
+| 2.0 | `Q_LINEAR_SAC_263` | linear-parked-2026-12 | [core] Os vetos do Bash alcançam o Monitor na 2.1.314: virar caso da guarda de deriva de binário? |
+| 2.0 | `Q_LINEAR_SAC_264` | linear-parked-2026-12 | [core] Avaliar permissions.blockWritesOutsideWorkingDirectories (2.1.314) no core e em adotante regulado |
+| 2.0 | `Q_LINEAR_SAC_266` | linear-parked-2026-12 | [core] Agentes de modelo diferente da sessão declaram o esforço |
+| 2.0 | `Q_LINEAR_SAC_267` | linear-parked-2026-12 | [core] O card do teste A2A proíbe retomar a sessão de teste pela dica de saída |
+| 2.0 | `Q_LINEAR_SAC_276` | linear-parked-2026-12 | [core] Mecanismos do /meta:dissect: critério, sensibilidade, uso real e checador |
+| 2.0 | `Q_LINEAR_SAC_279` | linear-parked-2026-12 | [core] Guardas: matar processo por padrão e falso positivo do veto de segredos |
+| 2.0 | `Q_LINEAR_SAC_280` | linear-parked-2026-12 | [core] Proposta: a fonte de cada compromisso entre backlog, Linear, plan.md e KG-SSOT |
+| 2.0 | `Q_LINEAR_SAC_391` | linear-parked-2026-12 | [core] Teste de modelos com o Onion em ação (dogfood) |
+| 2.0 | `Q_LINEAR_SAC_392` | linear-parked-2026-12 | [core] Forjar a bancada de modelo e revisor |
+| 2.0 | `Q_LINEAR_SAC_393` | linear-parked-2026-12 | [core] Bancada do veto por versão do Claude Code |
+| 2.0 | `Q_LINEAR_SAC_394` | linear-parked-2026-12 | [core] Enxugar o CLAUDE.md |
+| 2.0 | `Q_LINEAR_SAC_395` | linear-parked-2026-12 | [core] Revisor de outro fornecedor |
+| 2.0 | `Q_LINEAR_SAC_396` | linear-parked-2026-12 | [core] Datasets de teste e busca no Hugging Face |
+| 2.0 | `Q_LINEAR_SAC_397` | linear-parked-2026-12 | [core] Curar a sonda do lineup: mede só o primeiro modelo |
+| 2.0 | `Q_LINEAR_SAC_398` | linear-parked-2026-12 | [core] Forjar o comando de passagem entre sessões |
+| 2.0 | `Q_LINEAR_SAC_399` | linear-parked-2026-12 | [core] O farol chama de morta sessão de fundo viva |
+| 2.0 | `Q_LINEAR_SAC_400` | linear-parked-2026-12 | [core] Medir as 8 vulnerabilidades do npm audit no bridge |
+| 2.0 | `Q_LINEAR_SAC_401` | linear-parked-2026-12 | [core] Vetos: formas residuais achadas pelo refutador do #1589 |
+| 2.0 | `Q_LINEAR_SAC_402` | linear-parked-2026-12 | [core] Migrar os fluxos que carregam o .env por source |
+| 2.0 | `Q_LINEAR_SAC_403` | linear-parked-2026-12 | [core] Campainha: leitura por cursor retomável, além do ack |
+| 2.0 | `Q_LINEAR_SAC_404` | linear-parked-2026-12 | [core] Fila A2A: chave Ed25519 pinada por par |
+| 2.0 | `Q_LINEAR_SAC_405` | linear-parked-2026-12 | [core] Federação: alinhar ao A2A 1.0 com mTLS |
+| 2.0 | `Q_LINEAR_SAC_406` | linear-parked-2026-12 | [core] Fila A2A: reconexão sem herdar o escopo anterior |
+| 2.0 | `Q_LINEAR_SAC_407` | linear-parked-2026-12 | [core] Bancada: campo declarado nunca sobrepõe a identidade verificada |
+| 2.0 | `Q_LINEAR_SAC_408` | linear-parked-2026-12 | [core] Spike: Lynis na VPS em modo só auditoria |
+| 2.0 | `Q_LINEAR_SAC_410` | linear-parked-2026-12 | [core] Teste A2A: notebook como nó de GPU e celular como borda |
+| 2.0 | `Q_LINEAR_SAC_413` | linear-parked-2026-12 | [core] Company Brain: MCP remoto com login por pessoa |
+| 2.0 | `Q_LINEAR_SAC_414` | linear-parked-2026-12 | [core] Company Brain: papel por identidade com a matriz do piloto |
+| 2.0 | `Q_LINEAR_SAC_415` | linear-parked-2026-12 | [core] Company Brain: escrita com aprovação por PR |
+| 2.0 | `Q_LINEAR_SAC_416` | linear-parked-2026-12 | [core] Company Brain: contas pessoais pela A2A |
+| 2.0 | `Q_LINEAR_SAC_417` | linear-parked-2026-12 | [core] Company Brain: abrir a vertical company-brain-context com a persona |
+| 2.0 | `Q_LINEAR_SAC_419` | linear-parked-2026-12 | [core] Baton fase 2: casar sessão ociosa com fila pronta e medir o ganho |
+| 2.0 | `Q_LINEAR_SAC_420` | linear-parked-2026-12 | [core] Baton fase 3: decidir se o /meta:baton viaja às portas |
+| 2.0 | `Q_LINEAR_SAC_422` | linear-parked-2026-12 | [core] Preâmbulo do agente: o esquema atual do resíduo de revisão |
+| 2.0 | `Q_LINEAR_SAC_424` | linear-parked-2026-12 | [core] Brain no Slack, fase 1: rota POST /send no serviço da persona para o hub postar como bot |
+| 2.0 | `Q_LINEAR_SAC_425` | linear-parked-2026-12 | [core] Auditoria: caminho para SOC 2 do backbone (o comparável tem Type 1; nós temos a profundidade, falta o sinal) |
+| 2.0 | `Q_LINEAR_SAC_428` | linear-parked-2026-12 | [maestro · sem prazo] Publicar o lançamento da vitrine (dia zero) |
+| 2.0 | `Q_LINEAR_SAC_430` | linear-parked-2026-12 | [kg-ssot · 15/02/2027] Revisão medida do prazo de expurgo |
+| 2.0 | `Q_LINEAR_SAC_433` | linear-parked-2026-12 | [core] cited_directive: curinga também para as locais r e s no molde do caso (f) |
+| 2.0 | `Q_LINEAR_SAC_434` | linear-parked-2026-12 | [core] Preâmbulo de agente isolado: git em forma simples, rc lido à parte |
+| 2.0 | `Q_LINEAR_SAC_435` | linear-parked-2026-12 | [core] /loop da 2.1.325+ pergunta antes do /meta:baton (allowed-tools)? |
+| 2.0 | `Q_LINEAR_SAC_438` | linear-parked-2026-12 | [core · maestro] Fechar as sessões duplicadas e migrar para tmux |
+| 2.0 | `Q_LINEAR_SAC_439` | linear-parked-2026-12 | [core] Backup em claro: snapshots do writer de grafos do chat e restos da ponte |
+| 2.0 | `Q_LINEAR_SAC_441` | linear-parked-2026-12 | [core] pr-merge-verified: repo pela pasta do script, corrida após o push e rc 1 pós-merge |
+| 2.0 | `Q_LINEAR_SAC_442` | linear-parked-2026-12 | [core] pr-merge-verified: recusar quando o repo alvo tem sessão dona viva |
+| 2.0 | `Q_LINEAR_SAC_443` | linear-parked-2026-12 | [core] adopt --update: o adotante puxa; o core só anuncia; re-carimbo pelo pin |
+| 2.0 | `Q_LINEAR_SAC_444` | linear-parked-2026-12 | [core] Adoção greenfield: githook e prova do gate se atropelam; __pycache__ no .gitignore; caminho efêmero do adopter-guard |
+| 2.0 | `Q_LINEAR_SAC_445` | linear-parked-2026-12 | [core] REGRA 119 por substring e o id do membro como termo de varredura |
+| 2.0 | `Q_LINEAR_SAC_450` | linear-parked-2026-12 | [kg-ssot · bloqueado no maestro] Spike refeito da mistura de níveis de classificação |
+| 2.0 | `Q_LINEAR_SAC_451` | linear-parked-2026-12 | [kg-ssot · bloqueado no maestro] Áreas e promoção no kg-mcp para o brain multiaudiência |
+| 2.0 | `Q_LINEAR_SAC_452` | linear-parked-2026-12 | [messaging · aguarda o core] Construir o nível 2 do «pode rodar» |
+| 2.0 | `Q_LINEAR_SAC_455` | linear-parked-2026-12 | [messaging · sem prazo] Ida e volta do notebook para a VPS |
+| 2.0 | `Q_LINEAR_SAC_456` | linear-parked-2026-12 | [messaging · sem prazo] Campainha sem a flag de dev |
+| 2.0 | `Q_LINEAR_SAC_463` | linear-parked-2026-12 | [vps-ops · espera o core] Backup em claro do bridge e do writer |
+| 2.0 | `Q_LINEAR_SAC_464` | linear-parked-2026-12 | [vps-ops · maestro] Rodada 3 do decide dos riscos |
+| 2.0 | `Q_LINEAR_SAC_467` | linear-parked-2026-12 | [slm · maestro] Votar a rodada 1 do radar no formulário |
+| 2.0 | `Q_LINEAR_SAC_468` | linear-parked-2026-12 | [slm · após o voto da rodada 1] Formulário das rodadas 2 e 3 |
+| 2.0 | `Q_LINEAR_SAC_469` | linear-parked-2026-12 | [slm · após 3 rodadas] Limiar fixo da fila pela precisão por faixa |
+| 2.0 | `Q_LINEAR_SAC_470` | linear-parked-2026-12 | [slm · após o radar] Fechar a saída do spike |
+| 2.0 | `Q_LINEAR_SAC_471` | linear-parked-2026-12 | [slm · após o radar] Piloto de bilhetagem |
+| 2.0 | `Q_LINEAR_SAC_472` | linear-parked-2026-12 | [slm · após o radar] Eval maior com repos próprios |
+| 2.0 | `Q_LINEAR_SAC_481` | linear-parked-2026-12 | [core] Gate declarado sai do head do PR: um PR que altera o próprio gate aprova a si mesmo |
+| 2.0 | `Q_LINEAR_SAC_482` | linear-parked-2026-12 | [core] Método de sessões: abridor único, retomada por id, registro de posse, doutrina e runbook |
+| 2.0 | `Q_LINEAR_SAC_486` | linear-parked-2026-12 | [core] Rebasear o #1680 (backup diário cifrado do writer de grafos) que está em conflito |
+| 2.0 | `Q_LINEAR_SAC_487` | linear-parked-2026-12 | card de adotante (título só no Linear, nome de cliente fora do repo público) |
+| 2.0 | `Q_LINEAR_SAC_488` | linear-parked-2026-12 | [core] /product:extract-meeting: reconciliar grafo e resumo, aviso por campo estruturado, acusar entrada truncada |
+| 2.0 | `Q_LINEAR_SAC_492` | linear-parked-2026-12 | [core] Code Mode: os vetos PreToolUse da casa barram as chamadas feitas de dentro de um script? |
+| 2.0 | `Q_LINEAR_SAC_493` | linear-parked-2026-12 | [core] Catraca de decisões automáticas: fase 1 curar o pode rodar, fase 2 régua em modo observar 30 dias, fase 3 ligar o autom |
+| 2.0 | `Q_LINEAR_SAC_495` | linear-parked-2026-12 | [core · maestro] Executor separado: usuário ou contêiner só de execução, sem sudo, com token próprio limitado; encolher o s |
+| 2.0 | `Q_LINEAR_SAC_496` | linear-parked-2026-12 | [core · maestro] Aplicar a proteção completa de mods (hook gerenciado + bloqueio de flags de sideload) na configuração gerenc |
+| 2.0 | `Q_LINEAR_SAC_498` | linear-parked-2026-12 | [core] Migração do hub para a AWS própria do adotante: pré-condições, máquina, segredos, dados, sombra 5 dias úteis, corte |
+| 2.0 | `Q_LINEAR_SAC_499` | linear-parked-2026-12 | [core · maestro] Spike do Slack com o token da própria pessoa (só leitura) e conexão super fácil |
+| 2.0 | `Q_LINEAR_SAC_501` | linear-parked-2026-12 | [core] Linguagem Simples (ABNT) no ecossistema: a curadoria monta a peça, o core orquestra a adoção |
+| 2.0 | `Q_LINEAR_SAC_503` | linear-parked-2026-12 | [core] Regra nft por cgroup (gh-runner.slice) para o executor do Actions: bloquear o IP próprio da VPS e conexões a sockets loca |
+| 2.0 | `Q_LINEAR_SAC_504` | linear-parked-2026-12 | [core] Plano da ausência do maestro (20/11): 4 atos, fila de PRs, sessões, catraca, migração, relatório |
+| 2.0 | `Q_LINEAR_SAC_506` | linear-parked-2026-12 | [core] Merge de guarda entra em corrida com a main: o pedido do pode rodar exige a base na ponta, a main anda durante o CI (~20 mi |
+| 2.0 | `Q_LINEAR_SAC_517` | linear-parked-2026-12 | [vps-ops · gatilho] Armazenamento de objetos próprio (compatível com S3) quando o uso medido pedir |
+| 2.0 | `Q_LINEAR_SAC_518` | linear-parked-2026-12 | [core] Resíduo da REGRA 56 nasce sem elenxo_isolado; o pr-finalize não confere as exigências do merge de guarda |
+| 2.0 | `Q_LINEAR_SAC_519` | linear-parked-2026-12 | [core] Dois nós novos do grafo do core sem provenance (SHOULD 157→159 desde 8fb21e2) |
+| 2.0 | `Q_LINEAR_SAC_520` | linear-parked-2026-12 | [core] pr-merge-verified num adotante de pin velho: o auto-rebase exige kg-trace.sh; o update deve conferir se a onion/vendor est |
+| 2.0 | `Q_LINEAR_SAC_521` | linear-parked-2026-12 | [core] Script de arquivar cards fechados do Linear acima de 230 ativos, chamado pela batida da batuta |
+| 2.0 | `Q_LINEAR_SAC_522` | linear-parked-2026-12 | [core] Ponte do Slack: leitura não é ato perigoso (git fetch, $(…) só leitura, scripts de checagem) |
+| 2.0 | `Q_LINEAR_SAC_523` | linear-parked-2026-12 | [core] Selador: recusar ou avisar --guard que aponta pergunta já fechada; selar a pergunta de guarda de outra decisão não dá a |
+| 2.0 | `Q_LINEAR_SAC_524` | linear-parked-2026-12 | [core] kg-decide-seal grava sempre «decidido pelo maestro»: falta o modo de autoria do core |
+| 2.0 | `Q_LINEAR_SAC_525` | linear-parked-2026-12 | [core] logto-mapi.sh: esperar o console subir (certificado ~20 s depois do console.sh on) antes de desistir |
+| 2.0 | `Q_LINEAR_SAC_526` | linear-parked-2026-12 | [core] Vigia da messaging como membro da federação e o vhost hooks na lista de repos de serviço |
+| 2.0 | `Q_LINEAR_SAC_527` | linear-parked-2026-12 | [core] Batida da batuta confere as issues mutants-full-red abertas nos repos da família |
+| 2.0 | `Q_LINEAR_SAC_528` | linear-parked-2026-12 | [core] Card da fase 2d da batuta: os três números na batida |
+| 2.0 | `Q_LINEAR_SAC_529` | linear-parked-2026-12 | [core] Próximo PR de selos: emenda da Fase 2 e fechos pendentes |
+| 2.0 | `Q_LINEAR_SAC_531` | linear-parked-2026-12 | [core] Identidade própria do agente, junto com o privilégio de quem pede |
+| 2.0 | `Q_LINEAR_SAC_532` | linear-parked-2026-12 | [curadoria] Retro da semana 14–21/11 e o documento dos três mecanismos escolhidos em 21/11 |
+| 2.0 | `Q_LINEAR_SAC_533` | linear-parked-2026-12 | [vps-ops] Segurança da VPS: a conta comum alcança direto o IP dos containers |
+| 2.0 | `Q_LINEAR_SAC_534` | linear-parked-2026-12 | [hub] Lembrete no WhatsApp aos sócios do hub |
+| 2.0 | `Q_LINEAR_SAC_535` | linear-parked-2026-12 | [core] Merge de guarda em lote: «pode rodar lote» só para PR verde com revisão isolada, com registro por merge (ADR-001 da ret |
+| 2.0 | `Q_LINEAR_SAC_536` | linear-parked-2026-12 | [vps-ops] Fila única de passo pesado na VPS, teto de 2 simultâneos (ADR-002 da retro) |
+| 2.0 | `Q_LINEAR_SAC_537` | linear-parked-2026-12 | [core] Destino declarado em cada decisão: mecanismo com card ou desenho só texto, exigido no selador (ADR-003 da retro) |
+| 2.0 | `Q_LINEAR_SAC_538` | linear-parked-2026-12 | [core] Guarda anti-fail-open do shell (bash-empty-result-guard.sh): afinar dois alarmes falsos |
+| 2.0 | `Q_LINEAR_SAC_541` | linear-parked-2026-12 | [core] Bancada do CI ficou mais lenta: re-medição estoura o orçamento de 7 faixas |
+| 2.0 | `Q_LINEAR_SAC_542` | linear-parked-2026-12 | [core] Ponte da persona: ler DM aberta pela pessoa e avisar a sessão por evento |
+| 2.0 | `Q_LINEAR_SAC_544` | linear-parked-2026-12 | [company-brain · 2026-11-24] Sala de controle do Company Brain |
+| 2.0 | `Q_LINEAR_SAC_546` | linear-parked-2026-12 | [core · 2026-11-24] Levar /meta:restart e o abridor de sessões (tmux + campainha) a todos os adotantes, depois do PR 1761 |
+| 2.0 | `Q_LINEAR_SAC_548` | linear-parked-2026-12 | [core · 2026-11-25] Doutrina e maquinaria: toda ferramenta de operação adotada vem com guia, grafo e configuração versionada |
+| 2.0 | `Q_LINEAR_SAC_549` | linear-parked-2026-12 | [core · 2026-11-25] Reinício completo de sessão como maquinaria: time, drain, /exit pelo tmux, reabrir e retomar, sem mão de o |
+| 2.0 | `Q_LINEAR_SAC_550` | linear-parked-2026-12 | [core · 2026-11-25] Diretrizes do maestro de 24-25/11 viram doutrina, KB e grafo no repo, não só memória da sessão |
+| 2.0 | `Q_LINEAR_SAC_551` | linear-parked-2026-12 | [core] O deny da casa se perde em bypass com comando longo e com crase em heredoc |
+| 2.0 | `Q_LINEAR_SAC_552` | linear-parked-2026-12 | [core] Ligar os guardas de Bash ao PreSkillShellCommand (diretiva de comando e skill) |
+| 2.0 | `Q_LINEAR_SAC_553` | linear-parked-2026-12 | [core] Declarar o caminho de imagem do maestro para as sessões da VPS headless |
+| 2.0 | `Q_LINEAR_SAC_554` | linear-parked-2026-12 | [core · 2026-11-25] Central de notificação e decisão do Brain no celular e notebook (tap, voz), casada com a sala de controle  |
+| 2.0 | `Q_LINEAR_SAC_556` | linear-parked-2026-12 | [core · 2026-11-25] Coletor de lixo do ecossistema com classes de frescor e catraca (pesquisa antes de construir) |
+| 2.0 | `Q_LINEAR_SAC_558` | linear-parked-2026-12 | card de adotante (título só no Linear, nome de cliente fora do repo público) |
+| 2.0 | `Q_LINEAR_SAC_559` | linear-parked-2026-12 | [core · 2026-11-25] Persona do Brain no Slack: canais pelo convite, app_mention em tempo real e leitura de canal com checagem de  |
+| 2.0 | `Q_LINEAR_SAC_560` | linear-parked-2026-12 | [core · 2026-11-25] Guarda: apagar a branch protegida no remoto (git push origin --delete main, :main, -d) passa no deny e no hoo |
+| 2.0 | `Q_LINEAR_SAC_561` | linear-parked-2026-12 | card de adotante (título só no Linear, nome de cliente fora do repo público) |
+| 2.0 | `Q_LINEAR_SAC_568` | linear-parked-2026-12 | [vps-ops] Backup puxado por host externo: a VPS fica sem credencial de backup (superação do offsite) |
+| 2.0 | `Q_LINEAR_SAC_571` | linear-parked-2026-12 | [core · 2026-11-28] Sessão bloqueada em escolha humana segue respondendo mensagens e tocando trabalho de fundo |
+| 2.0 | `Q_LINEAR_SAC_572` | linear-parked-2026-12 | [vps-ops] Plano: tirar o privilégio da conta das sessões (8 etapas, conta admin separada, serviços com usuário próprio) |
+| 2.0 | `Q_LINEAR_SAC_576` | linear-parked-2026-12 | [core/kg-ssot] Colaboração entre pessoas diferentes no mesmo repo e no mesmo grafo (nível 2 da superação do um-escritor-por-r |
+| 2.0 | `Q_LINEAR_SAC_580` | linear-parked-2026-12 | [core] Guarda: vetar sempre a escrita na config global do git, ⟨home⟩/.ssh/ e nos diretórios do PATH do usuário (não só co |
+| 2.0 | `Q_LINEAR_SAC_581` | linear-parked-2026-12 | [core] Prosa → maquinaria: as regras da noite de 29/11 viram guarda determinística |
+| 2.0 | `Q_LINEAR_SAC_582` | linear-parked-2026-12 | [core · 2026-11-29] Painel ao vivo das sessões: transmitir e gravar as telas para acompanhar num monitor, com interação premiu |
+| 2.0 | `Q_LINEAR_SAC_585` | linear-parked-2026-12 | [core] Gramática do corpus: reconciliar as arestas REFUTES de B6_3 para CONSTRAINS, e uma regra contra o tipo repetido no rótulo |
+| 2.0 | `Q_LINEAR_SAC_586` | linear-parked-2026-12 | [core] pr-merge-verified: o merge sai por rebase quando falta o --merge-commit, sem conferir a política do repo |
+| 2.0 | `Q_LINEAR_SAC_588` | linear-parked-2026-12 | [core] Seguimento do kg-ssot 4.57.0 no core: comentários falsos com o PyYAML 6.0.4, cobertura da libyaml e dívida de data do fat |
+| 2.0 | `Q_LINEAR_SAC_601` | linear-parked-2026-12 | [core] diary instance: worktree sem .onion-version usa o nome da pasta, e instance: malformado passa |
+| 2.0 | `Q_LINEAR_SAC_604` | linear-parked-2026-12 | [core] Colega de vida curta: entrega o passo pesado à fila e sai |
+| 2.0 | `Q_LINEAR_SAC_605` | linear-parked-2026-12 | [core] Batida da batuta: limpeza do Linear e estado das sessões viram mecanismo |
+| 2.0 | `Q_LINEAR_SAC_606` | linear-parked-2026-12 | [core] Reserva de fundo órfã do Claude Code (bg-spare de 21/11) gastando 22% de CPU e 2,3 GB |
+| 2.0 | `Q_LINEAR_SAC_607` | linear-parked-2026-12 | [core] adopt --update recarimba com o HEAD do momento, e não com o pin resolvido ($NOW) |
+| 2.0 | `Q_LINEAR_SAC_610` | linear-parked-2026-12 | Painel do /meta:decide leva --answers/--partial por opção e mostra os ids fechados |
+| 2.0 | `Q_LINEAR_SAC_617` | linear-parked-2026-12 | [core/messaging] Ligar a lista de revogação (A2A_REVOCATIONS_FILE) nas units da fila do core e da curadoria |
+| 2.0 | `Q_LINEAR_SAC_620` | linear-parked-2026-12 | [core] Membro sonda (canary) revogado para sempre na lista de produção, para provar o 20 do gate A2A a qualquer hora |
+| 2.0 | `Q_LINEAR_SAC_621` | linear-parked-2026-12 | Conferir se o PR #1794 (kg-ssot 4.57.0) tocou a lista de guarda do merge |
+| 2.0 | `Q_LINEAR_SAC_623` | linear-parked-2026-12 | [core] Subir o vendor da kg-ssot para a 4.59.0 (contrato v4.30) e virar as 49 arestas SUPPORTS invertidas |
+| 2.0 | `Q_LINEAR_SAC_628` | linear-parked-2026-12 | [core] Subir o @anthropic-ai/claude-agent-sdk da ponte de 0.3.323 para 0.3.333 |
+| 2.0 | `Q_LINEAR_SAC_629` | linear-parked-2026-12 | [core] Subir o pin da claude-code-action de v1.0.290 para v1.0.291 no onion-review.yml |
+| 2.0 | `Q_LINEAR_SAC_659` | linear-parked-2026-12 | [core] waha.capabilities.tsv: rule.channel_loss_keeps_queue unverified → implemented (bancada da messaging #104) |
+| 2.0 | `Q_LINEAR_SAC_660` | linear-parked-2026-12 | [core] Sonda de fundo: tarefa sem registro no harness (só o .output antigo) conta como tarefa em voo — bg6466o21 fantasma |
+| 2.0 | `Q_LINEAR_SAC_662` | linear-parked-2026-12 | [core] Cura A do merge-accel: o caminho rápido aceita bancada mudada dos dois lados em famílias disjuntas e worktree fora do hea |
+| 2.0 | `Q_LINEAR_SAC_663` | linear-parked-2026-12 | [core] Janela de auto-compact da casa na 2.1.334: medir depois do restart e decidir se fixa autoCompactWindow |
+| 2.0 | `Q_LINEAR_SAC_664` | linear-parked-2026-12 | [core] Re-testar as memórias de correio do time contra as curas da 2.1.333 e promover a KB o que sobreviver |
+| 2.0 | `Q_LINEAR_SAC_675` | linear-parked-2026-12 | [core] session-open: servidor tmux único por padrão (decisão 25/11) |
+| 2.0 | `Q_LINEAR_SAC_677` | linear-parked-2026-12 | [core] Batuta: avisar sessão viva sem server:doorbell |
+| 2.0 | `Q_LINEAR_SAC_678` | linear-parked-2026-12 | [core] Pulso: SESSION_NATIVE_BG_LONG_DUTY dá falso positivo em colega de time no fundo nativo |
+| 2.0 | `Q_LINEAR_SAC_679` | linear-parked-2026-12 | [core] Relatório de update do adopt: «sem perda de cobertura» no permissions.deny quando regras migram para o hook |
+| 2.0 | `Q_LINEAR_SAC_680` | linear-parked-2026-12 | [core] Batuta: medidor de cota e regra de dosagem no pulso |
+| 2.0 | `Q_LINEAR_SAC_682` | linear-parked-2026-12 | [core] Guarda: link markdown relativo e âncora nos arquivos que viajam aos adotantes |
+| 2.0 | `Q_LINEAR_SAC_683` | linear-parked-2026-12 | [core] Molde ci-workflow-onion.tpl: actions por SHA, AGENTS.md e push, concurrency, paths sem quebrar check obrigatório |
+| 2.0 | `Q_LINEAR_SAC_684` | linear-parked-2026-12 | [core] gokapi-upload.sh: arquivo sem MIME (.sql) é recusado com «empty content-type provided» |
+| 2.0 | `Q_LINEAR_SAC_685` | linear-parked-2026-12 | [core] Bancada aside_router_routes: caso b:sem-data falha na virada da meia-noite UTC |
+| 2.0 | `Q_LINEAR_SAC_686` | linear-parked-2026-12 | [core] Card ao maestro (SAC-547): install --apply do messaging-nightly no onion-vps-ops |
+| 2.0 | `Q_LINEAR_SAC_687` | linear-parked-2026-12 | card de adotante (título só no Linear, nome de cliente fora do repo público) |
+| 2.0 | `Q_LINEAR_SAC_688` | linear-parked-2026-12 | [core] MVP da Persona do Onion Evolve |
+| 2.0 | `Q_LINEAR_SAC_702` | linear-parked-2026-12 | card de adotante (título só no Linear, nome de cliente fora do repo público) |
+| 2.0 | `Q_LINEAR_SAC_704` | linear-parked-2026-12 | [core] Relatório inbound do /meta:adopt --update escreve o caminho do checkout do core (REGRA 106); usar ${CORE_ROOT} |
+| 2.0 | `Q_LINEAR_SAC_706` | linear-parked-2026-12 | [core] Hooks sem bit de execução (100644): pretooluse-deny-mirror.sh e pretooluse-baton-grant-guard.sh; padronizar e catraca de  |
+| 2.0 | `Q_LINEAR_SAC_728` | linear-parked-2026-12 | [core] REGRA 119 acusa como nome privado a worktree irmã que o /meta:adopt --update --worktree cria |
+| 1.5 | `Q_LINEAR_SAC_212` | linear-parked-2026-12 | [kg-ssot] Imagem de prévia social do repositório espelho |
+| 1.0 | `Q_LINEAR_SAC_195` | linear-parked-2026-12 | [kg-ssot] Integração: fonte de ingestão DataHub pela CLI (datahub-source-kgssot) |
+| 1.0 | `Q_LINEAR_SAC_197` | linear-parked-2026-12 | [kg-ssot] Governança aberta: Discussions, roadmap público e selo de conformidade pela suíte |
+| 1.0 | `Q_LINEAR_SAC_198` | linear-parked-2026-12 | [kg-ssot] Regulatório (só com comprador de fora): trilha para os registros do Anexo III e a ISO 42001 |
+| 1.0 | `Q_LINEAR_SAC_214` | linear-parked-2026-12 | [kg-ssot] Exemplo real: questionário de auditoria como fixture do contrato |
+| 1.0 | `Q_LINEAR_SAC_215` | linear-parked-2026-12 | [kg-ssot] Avisar o dono do port JS do app pessoal dos 2 casos da v4.10 em que ele diverge |
+| 1.0 | `Q_LINEAR_SAC_271` | linear-parked-2026-12 | [core] Censo de sessões do Claude Code em binário apagado (pelo executável) |
+| 1.0 | `Q_LINEAR_SAC_272` | linear-parked-2026-12 | [core] Censo de frescor avisa o fim do login do Claude Code (loginExpiresAt) |
+| 1.0 | `Q_LINEAR_SAC_273` | linear-parked-2026-12 | [core] Preâmbulo do agente de execução nomeia o corte de 3 min do comando em fundo |
+
 ## audit-textual-gates-2026-09 — 3 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -2246,204 +2444,6 @@
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 2.0 | `Q_live_narration` | kg-console-rich-design-2026-07 | Narração LIVE opcional (POST a um LLM 'explique esta seleção') como enhancement que degrada gracioso offline — gated; a pré |
-
-## linear-parked-2026-12 — 193 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 2.0 | `Q_LINEAR_SAC_104` | linear-parked-2026-12 | [core] Bridge: hardening systemd medido antes de aplicar (ProtectSystem/ReadWritePaths) |
-| 2.0 | `Q_LINEAR_SAC_112` | linear-parked-2026-12 | [core] Auto-drive 2/4: expansão da cadeia (raiz → épico/task/subtask + DEPENDS_ON) em ordem topológica |
-| 2.0 | `Q_LINEAR_SAC_113` | linear-parked-2026-12 | [core] Auto-drive 3/4: laço por item até o merge, com status/comentário no task manager e evidência no grafo |
-| 2.0 | `Q_LINEAR_SAC_114` | linear-parked-2026-12 | [core] Auto-drive 4/4: paradas duras em código + bancada com mutantes |
-| 2.0 | `Q_LINEAR_SAC_115` | linear-parked-2026-12 | [core] Bridge: lentes que viajam chegam ao workspace do convidado |
-| 2.0 | `Q_LINEAR_SAC_118` | linear-parked-2026-12 | [core] Sondar o plugin onion publicado sob 2.1.299 (hook de plugin agora fecha no handoff) |
-| 2.0 | `Q_LINEAR_SAC_119` | linear-parked-2026-12 | [core] Selar a deriva da rodada 9 do radar do Claude Code pelo /meta:kg-freshness e medir a latência dos 2 vetos novos |
-| 2.0 | `Q_LINEAR_SAC_134` | linear-parked-2026-12 | [core] Aulas 1–4 e 6 da série de adoção (gerar SÓ quando o maestro pedir) |
-| 2.0 | `Q_LINEAR_SAC_153` | linear-parked-2026-12 | [core] Isolar o agente do /chat do bridge: degrau 0 + 3 provas |
-| 2.0 | `Q_LINEAR_SAC_166` | linear-parked-2026-12 | [core] Lançador do runner: cabeçalho lido byte a byte faz o s5b da bancada flutuar (17,9 s de 20 s) |
-| 2.0 | `Q_LINEAR_SAC_170` | linear-parked-2026-12 | [core] STT em lote do core na VPS (Parakeet v3 int8): serviço, wrapper e bancada |
-| 2.0 | `Q_LINEAR_SAC_181` | linear-parked-2026-12 | [core] Radar do Claude Code, rodada 14: provar o revisor de IA do CI no pin v1.0.256 (CLI 2.1.306) |
-| 2.0 | `Q_LINEAR_SAC_182` | linear-parked-2026-12 | [core] Radar do Claude Code, rodada 14: re-medir o idioma depois da compactação na 2.1.304+ |
-| 2.0 | `Q_LINEAR_SAC_184` | linear-parked-2026-12 | [core] /chat: tirar access e refresh token do localStorage (exposto a XSS) |
-| 2.0 | `Q_LINEAR_SAC_193` | linear-parked-2026-12 | [kg-ssot] Integração: diretórios de servidores MCP além do registro oficial |
-| 2.0 | `Q_LINEAR_SAC_194` | linear-parked-2026-12 | [kg-ssot] Integração: pacote langchain-kgssot no PyPI e listagem externa da LangChain |
-| 2.0 | `Q_LINEAR_SAC_210` | linear-parked-2026-12 | [kg-ssot] Padrão de publicação: aplicar e combinar com o core |
-| 2.0 | `Q_LINEAR_SAC_211` | linear-parked-2026-12 | [kg-ssot] Combinar o padrão com o core (aguarda a decisão do maestro no /meta:decide do core) |
-| 2.0 | `Q_LINEAR_SAC_223` | linear-parked-2026-12 | [kg-ssot] x_term: sinônimo condicional, termo fora do vocabulário e escopo de órgão |
-| 2.0 | `Q_LINEAR_SAC_237` | linear-parked-2026-12 | [core] Medir agente novo com brief contra fork (3 pares) antes de virar regra |
-| 2.0 | `Q_LINEAR_SAC_241` | linear-parked-2026-12 | [core] Medir se a guarda de isolamento de worktree da 2.1.309 recusa o padrão LC_ALL=C bash .claude/validation/... num agente iso |
-| 2.0 | `Q_LINEAR_SAC_258` | linear-parked-2026-12 | [kg-ssot] Vitrine do KG-SSOT: site de docs, demo de 2 minutos, medida de origem e lançamento |
-| 2.0 | `Q_LINEAR_SAC_260` | linear-parked-2026-12 | [core] Extensão do VS Code do host no Claude Code 2.1.306: entrar no censo de versões ou subir quando usada |
-| 2.0 | `Q_LINEAR_SAC_263` | linear-parked-2026-12 | [core] Os vetos do Bash alcançam o Monitor na 2.1.314: virar caso da guarda de deriva de binário? |
-| 2.0 | `Q_LINEAR_SAC_264` | linear-parked-2026-12 | [core] Avaliar permissions.blockWritesOutsideWorkingDirectories (2.1.314) no core e em adotante regulado |
-| 2.0 | `Q_LINEAR_SAC_266` | linear-parked-2026-12 | [core] Agentes de modelo diferente da sessão declaram o esforço |
-| 2.0 | `Q_LINEAR_SAC_267` | linear-parked-2026-12 | [core] O card do teste A2A proíbe retomar a sessão de teste pela dica de saída |
-| 2.0 | `Q_LINEAR_SAC_276` | linear-parked-2026-12 | [core] Mecanismos do /meta:dissect: critério, sensibilidade, uso real e checador |
-| 2.0 | `Q_LINEAR_SAC_279` | linear-parked-2026-12 | [core] Guardas: matar processo por padrão e falso positivo do veto de segredos |
-| 2.0 | `Q_LINEAR_SAC_280` | linear-parked-2026-12 | [core] Proposta: a fonte de cada compromisso entre backlog, Linear, plan.md e KG-SSOT |
-| 2.0 | `Q_LINEAR_SAC_391` | linear-parked-2026-12 | [core] Teste de modelos com o Onion em ação (dogfood) |
-| 2.0 | `Q_LINEAR_SAC_392` | linear-parked-2026-12 | [core] Forjar a bancada de modelo e revisor |
-| 2.0 | `Q_LINEAR_SAC_393` | linear-parked-2026-12 | [core] Bancada do veto por versão do Claude Code |
-| 2.0 | `Q_LINEAR_SAC_394` | linear-parked-2026-12 | [core] Enxugar o CLAUDE.md |
-| 2.0 | `Q_LINEAR_SAC_395` | linear-parked-2026-12 | [core] Revisor de outro fornecedor |
-| 2.0 | `Q_LINEAR_SAC_396` | linear-parked-2026-12 | [core] Datasets de teste e busca no Hugging Face |
-| 2.0 | `Q_LINEAR_SAC_397` | linear-parked-2026-12 | [core] Curar a sonda do lineup: mede só o primeiro modelo |
-| 2.0 | `Q_LINEAR_SAC_398` | linear-parked-2026-12 | [core] Forjar o comando de passagem entre sessões |
-| 2.0 | `Q_LINEAR_SAC_399` | linear-parked-2026-12 | [core] O farol chama de morta sessão de fundo viva |
-| 2.0 | `Q_LINEAR_SAC_400` | linear-parked-2026-12 | [core] Medir as 8 vulnerabilidades do npm audit no bridge |
-| 2.0 | `Q_LINEAR_SAC_401` | linear-parked-2026-12 | [core] Vetos: formas residuais achadas pelo refutador do #1589 |
-| 2.0 | `Q_LINEAR_SAC_402` | linear-parked-2026-12 | [core] Migrar os fluxos que carregam o .env por source |
-| 2.0 | `Q_LINEAR_SAC_403` | linear-parked-2026-12 | [core] Campainha: leitura por cursor retomável, além do ack |
-| 2.0 | `Q_LINEAR_SAC_404` | linear-parked-2026-12 | [core] Fila A2A: chave Ed25519 pinada por par |
-| 2.0 | `Q_LINEAR_SAC_405` | linear-parked-2026-12 | [core] Federação: alinhar ao A2A 1.0 com mTLS |
-| 2.0 | `Q_LINEAR_SAC_406` | linear-parked-2026-12 | [core] Fila A2A: reconexão sem herdar o escopo anterior |
-| 2.0 | `Q_LINEAR_SAC_407` | linear-parked-2026-12 | [core] Bancada: campo declarado nunca sobrepõe a identidade verificada |
-| 2.0 | `Q_LINEAR_SAC_408` | linear-parked-2026-12 | [core] Spike: Lynis na VPS em modo só auditoria |
-| 2.0 | `Q_LINEAR_SAC_410` | linear-parked-2026-12 | [core] Teste A2A: notebook como nó de GPU e celular como borda |
-| 2.0 | `Q_LINEAR_SAC_413` | linear-parked-2026-12 | [core] Company Brain: MCP remoto com login por pessoa |
-| 2.0 | `Q_LINEAR_SAC_414` | linear-parked-2026-12 | [core] Company Brain: papel por identidade com a matriz do piloto |
-| 2.0 | `Q_LINEAR_SAC_415` | linear-parked-2026-12 | [core] Company Brain: escrita com aprovação por PR |
-| 2.0 | `Q_LINEAR_SAC_416` | linear-parked-2026-12 | [core] Company Brain: contas pessoais pela A2A |
-| 2.0 | `Q_LINEAR_SAC_417` | linear-parked-2026-12 | [core] Company Brain: abrir a vertical company-brain-context com a persona |
-| 2.0 | `Q_LINEAR_SAC_419` | linear-parked-2026-12 | [core] Baton fase 2: casar sessão ociosa com fila pronta e medir o ganho |
-| 2.0 | `Q_LINEAR_SAC_420` | linear-parked-2026-12 | [core] Baton fase 3: decidir se o /meta:baton viaja às portas |
-| 2.0 | `Q_LINEAR_SAC_422` | linear-parked-2026-12 | [core] Preâmbulo do agente: o esquema atual do resíduo de revisão |
-| 2.0 | `Q_LINEAR_SAC_424` | linear-parked-2026-12 | [core] Brain no Slack, fase 1: rota POST /send no serviço da persona para o hub postar como bot |
-| 2.0 | `Q_LINEAR_SAC_425` | linear-parked-2026-12 | [core] Auditoria: caminho para SOC 2 do backbone (o comparável tem Type 1; nós temos a profundidade, falta o sinal) |
-| 2.0 | `Q_LINEAR_SAC_428` | linear-parked-2026-12 | [maestro · sem prazo] Publicar o lançamento da vitrine (dia zero) |
-| 2.0 | `Q_LINEAR_SAC_430` | linear-parked-2026-12 | [kg-ssot · 15/02/2027] Revisão medida do prazo de expurgo |
-| 2.0 | `Q_LINEAR_SAC_433` | linear-parked-2026-12 | [core] cited_directive: curinga também para as locais r e s no molde do caso (f) |
-| 2.0 | `Q_LINEAR_SAC_434` | linear-parked-2026-12 | [core] Preâmbulo de agente isolado: git em forma simples, rc lido à parte |
-| 2.0 | `Q_LINEAR_SAC_435` | linear-parked-2026-12 | [core] /loop da 2.1.325+ pergunta antes do /meta:baton (allowed-tools)? |
-| 2.0 | `Q_LINEAR_SAC_438` | linear-parked-2026-12 | [core · maestro] Fechar as sessões duplicadas e migrar para tmux |
-| 2.0 | `Q_LINEAR_SAC_439` | linear-parked-2026-12 | [core] Backup em claro: snapshots do writer de grafos do chat e restos da ponte |
-| 2.0 | `Q_LINEAR_SAC_441` | linear-parked-2026-12 | [core] pr-merge-verified: repo pela pasta do script, corrida após o push e rc 1 pós-merge |
-| 2.0 | `Q_LINEAR_SAC_442` | linear-parked-2026-12 | [core] pr-merge-verified: recusar quando o repo alvo tem sessão dona viva |
-| 2.0 | `Q_LINEAR_SAC_443` | linear-parked-2026-12 | [core] adopt --update: o adotante puxa; o core só anuncia; re-carimbo pelo pin |
-| 2.0 | `Q_LINEAR_SAC_444` | linear-parked-2026-12 | [core] Adoção greenfield: githook e prova do gate se atropelam; __pycache__ no .gitignore; caminho efêmero do adopter-guard |
-| 2.0 | `Q_LINEAR_SAC_445` | linear-parked-2026-12 | [core] REGRA 119 por substring e o id do membro como termo de varredura |
-| 2.0 | `Q_LINEAR_SAC_450` | linear-parked-2026-12 | [kg-ssot · bloqueado no maestro] Spike refeito da mistura de níveis de classificação |
-| 2.0 | `Q_LINEAR_SAC_451` | linear-parked-2026-12 | [kg-ssot · bloqueado no maestro] Áreas e promoção no kg-mcp para o brain multiaudiência |
-| 2.0 | `Q_LINEAR_SAC_452` | linear-parked-2026-12 | [messaging · aguarda o core] Construir o nível 2 do «pode rodar» |
-| 2.0 | `Q_LINEAR_SAC_455` | linear-parked-2026-12 | [messaging · sem prazo] Ida e volta do notebook para a VPS |
-| 2.0 | `Q_LINEAR_SAC_456` | linear-parked-2026-12 | [messaging · sem prazo] Campainha sem a flag de dev |
-| 2.0 | `Q_LINEAR_SAC_463` | linear-parked-2026-12 | [vps-ops · espera o core] Backup em claro do bridge e do writer |
-| 2.0 | `Q_LINEAR_SAC_464` | linear-parked-2026-12 | [vps-ops · maestro] Rodada 3 do decide dos riscos |
-| 2.0 | `Q_LINEAR_SAC_467` | linear-parked-2026-12 | [slm · maestro] Votar a rodada 1 do radar no formulário |
-| 2.0 | `Q_LINEAR_SAC_468` | linear-parked-2026-12 | [slm · após o voto da rodada 1] Formulário das rodadas 2 e 3 |
-| 2.0 | `Q_LINEAR_SAC_469` | linear-parked-2026-12 | [slm · após 3 rodadas] Limiar fixo da fila pela precisão por faixa |
-| 2.0 | `Q_LINEAR_SAC_470` | linear-parked-2026-12 | [slm · após o radar] Fechar a saída do spike |
-| 2.0 | `Q_LINEAR_SAC_471` | linear-parked-2026-12 | [slm · após o radar] Piloto de bilhetagem |
-| 2.0 | `Q_LINEAR_SAC_472` | linear-parked-2026-12 | [slm · após o radar] Eval maior com repos próprios |
-| 2.0 | `Q_LINEAR_SAC_481` | linear-parked-2026-12 | [core] Gate declarado sai do head do PR: um PR que altera o próprio gate aprova a si mesmo |
-| 2.0 | `Q_LINEAR_SAC_482` | linear-parked-2026-12 | [core] Método de sessões: abridor único, retomada por id, registro de posse, doutrina e runbook |
-| 2.0 | `Q_LINEAR_SAC_486` | linear-parked-2026-12 | [core] Rebasear o #1680 (backup diário cifrado do writer de grafos) que está em conflito |
-| 2.0 | `Q_LINEAR_SAC_487` | linear-parked-2026-12 | card de adotante (título só no Linear, nome de cliente fora do repo público) |
-| 2.0 | `Q_LINEAR_SAC_488` | linear-parked-2026-12 | [core] /product:extract-meeting: reconciliar grafo e resumo, aviso por campo estruturado, acusar entrada truncada |
-| 2.0 | `Q_LINEAR_SAC_492` | linear-parked-2026-12 | [core] Code Mode: os vetos PreToolUse da casa barram as chamadas feitas de dentro de um script? |
-| 2.0 | `Q_LINEAR_SAC_493` | linear-parked-2026-12 | [core] Catraca de decisões automáticas: fase 1 curar o pode rodar, fase 2 régua em modo observar 30 dias, fase 3 ligar o autom |
-| 2.0 | `Q_LINEAR_SAC_495` | linear-parked-2026-12 | [core · maestro] Executor separado: usuário ou contêiner só de execução, sem sudo, com token próprio limitado; encolher o s |
-| 2.0 | `Q_LINEAR_SAC_496` | linear-parked-2026-12 | [core · maestro] Aplicar a proteção completa de mods (hook gerenciado + bloqueio de flags de sideload) na configuração gerenc |
-| 2.0 | `Q_LINEAR_SAC_498` | linear-parked-2026-12 | [core] Migração do hub para a AWS própria do adotante: pré-condições, máquina, segredos, dados, sombra 5 dias úteis, corte |
-| 2.0 | `Q_LINEAR_SAC_499` | linear-parked-2026-12 | [core · maestro] Spike do Slack com o token da própria pessoa (só leitura) e conexão super fácil |
-| 2.0 | `Q_LINEAR_SAC_501` | linear-parked-2026-12 | [core] Linguagem Simples (ABNT) no ecossistema: a curadoria monta a peça, o core orquestra a adoção |
-| 2.0 | `Q_LINEAR_SAC_503` | linear-parked-2026-12 | [core] Regra nft por cgroup (gh-runner.slice) para o executor do Actions: bloquear o IP próprio da VPS e conexões a sockets loca |
-| 2.0 | `Q_LINEAR_SAC_504` | linear-parked-2026-12 | [core] Plano da ausência do maestro (20/11): 4 atos, fila de PRs, sessões, catraca, migração, relatório |
-| 2.0 | `Q_LINEAR_SAC_506` | linear-parked-2026-12 | [core] Merge de guarda entra em corrida com a main: o pedido do pode rodar exige a base na ponta, a main anda durante o CI (~20 mi |
-| 2.0 | `Q_LINEAR_SAC_517` | linear-parked-2026-12 | [vps-ops · gatilho] Armazenamento de objetos próprio (compatível com S3) quando o uso medido pedir |
-| 2.0 | `Q_LINEAR_SAC_518` | linear-parked-2026-12 | [core] Resíduo da REGRA 56 nasce sem elenxo_isolado; o pr-finalize não confere as exigências do merge de guarda |
-| 2.0 | `Q_LINEAR_SAC_519` | linear-parked-2026-12 | [core] Dois nós novos do grafo do core sem provenance (SHOULD 157→159 desde 8fb21e2) |
-| 2.0 | `Q_LINEAR_SAC_520` | linear-parked-2026-12 | [core] pr-merge-verified num adotante de pin velho: o auto-rebase exige kg-trace.sh; o update deve conferir se a onion/vendor est |
-| 2.0 | `Q_LINEAR_SAC_521` | linear-parked-2026-12 | [core] Script de arquivar cards fechados do Linear acima de 230 ativos, chamado pela batida da batuta |
-| 2.0 | `Q_LINEAR_SAC_522` | linear-parked-2026-12 | [core] Ponte do Slack: leitura não é ato perigoso (git fetch, $(…) só leitura, scripts de checagem) |
-| 2.0 | `Q_LINEAR_SAC_523` | linear-parked-2026-12 | [core] Selador: recusar ou avisar --guard que aponta pergunta já fechada; selar a pergunta de guarda de outra decisão não dá a |
-| 2.0 | `Q_LINEAR_SAC_524` | linear-parked-2026-12 | [core] kg-decide-seal grava sempre «decidido pelo maestro»: falta o modo de autoria do core |
-| 2.0 | `Q_LINEAR_SAC_525` | linear-parked-2026-12 | [core] logto-mapi.sh: esperar o console subir (certificado ~20 s depois do console.sh on) antes de desistir |
-| 2.0 | `Q_LINEAR_SAC_526` | linear-parked-2026-12 | [core] Vigia da messaging como membro da federação e o vhost hooks na lista de repos de serviço |
-| 2.0 | `Q_LINEAR_SAC_527` | linear-parked-2026-12 | [core] Batida da batuta confere as issues mutants-full-red abertas nos repos da família |
-| 2.0 | `Q_LINEAR_SAC_528` | linear-parked-2026-12 | [core] Card da fase 2d da batuta: os três números na batida |
-| 2.0 | `Q_LINEAR_SAC_529` | linear-parked-2026-12 | [core] Próximo PR de selos: emenda da Fase 2 e fechos pendentes |
-| 2.0 | `Q_LINEAR_SAC_531` | linear-parked-2026-12 | [core] Identidade própria do agente, junto com o privilégio de quem pede |
-| 2.0 | `Q_LINEAR_SAC_532` | linear-parked-2026-12 | [curadoria] Retro da semana 14–21/11 e o documento dos três mecanismos escolhidos em 21/11 |
-| 2.0 | `Q_LINEAR_SAC_533` | linear-parked-2026-12 | [vps-ops] Segurança da VPS: a conta comum alcança direto o IP dos containers |
-| 2.0 | `Q_LINEAR_SAC_534` | linear-parked-2026-12 | [hub] Lembrete no WhatsApp aos sócios do hub |
-| 2.0 | `Q_LINEAR_SAC_535` | linear-parked-2026-12 | [core] Merge de guarda em lote: «pode rodar lote» só para PR verde com revisão isolada, com registro por merge (ADR-001 da ret |
-| 2.0 | `Q_LINEAR_SAC_536` | linear-parked-2026-12 | [vps-ops] Fila única de passo pesado na VPS, teto de 2 simultâneos (ADR-002 da retro) |
-| 2.0 | `Q_LINEAR_SAC_537` | linear-parked-2026-12 | [core] Destino declarado em cada decisão: mecanismo com card ou desenho só texto, exigido no selador (ADR-003 da retro) |
-| 2.0 | `Q_LINEAR_SAC_538` | linear-parked-2026-12 | [core] Guarda anti-fail-open do shell (bash-empty-result-guard.sh): afinar dois alarmes falsos |
-| 2.0 | `Q_LINEAR_SAC_541` | linear-parked-2026-12 | [core] Bancada do CI ficou mais lenta: re-medição estoura o orçamento de 7 faixas |
-| 2.0 | `Q_LINEAR_SAC_542` | linear-parked-2026-12 | [core] Ponte da persona: ler DM aberta pela pessoa e avisar a sessão por evento |
-| 2.0 | `Q_LINEAR_SAC_544` | linear-parked-2026-12 | [company-brain · 2026-11-24] Sala de controle do Company Brain |
-| 2.0 | `Q_LINEAR_SAC_546` | linear-parked-2026-12 | [core · 2026-11-24] Levar /meta:restart e o abridor de sessões (tmux + campainha) a todos os adotantes, depois do PR 1761 |
-| 2.0 | `Q_LINEAR_SAC_548` | linear-parked-2026-12 | [core · 2026-11-25] Doutrina e maquinaria: toda ferramenta de operação adotada vem com guia, grafo e configuração versionada |
-| 2.0 | `Q_LINEAR_SAC_549` | linear-parked-2026-12 | [core · 2026-11-25] Reinício completo de sessão como maquinaria: time, drain, /exit pelo tmux, reabrir e retomar, sem mão de o |
-| 2.0 | `Q_LINEAR_SAC_550` | linear-parked-2026-12 | [core · 2026-11-25] Diretrizes do maestro de 24-25/11 viram doutrina, KB e grafo no repo, não só memória da sessão |
-| 2.0 | `Q_LINEAR_SAC_551` | linear-parked-2026-12 | [core] O deny da casa se perde em bypass com comando longo e com crase em heredoc |
-| 2.0 | `Q_LINEAR_SAC_552` | linear-parked-2026-12 | [core] Ligar os guardas de Bash ao PreSkillShellCommand (diretiva de comando e skill) |
-| 2.0 | `Q_LINEAR_SAC_553` | linear-parked-2026-12 | [core] Declarar o caminho de imagem do maestro para as sessões da VPS headless |
-| 2.0 | `Q_LINEAR_SAC_554` | linear-parked-2026-12 | [core · 2026-11-25] Central de notificação e decisão do Brain no celular e notebook (tap, voz), casada com a sala de controle  |
-| 2.0 | `Q_LINEAR_SAC_556` | linear-parked-2026-12 | [core · 2026-11-25] Coletor de lixo do ecossistema com classes de frescor e catraca (pesquisa antes de construir) |
-| 2.0 | `Q_LINEAR_SAC_558` | linear-parked-2026-12 | card de adotante (título só no Linear, nome de cliente fora do repo público) |
-| 2.0 | `Q_LINEAR_SAC_559` | linear-parked-2026-12 | [core · 2026-11-25] Persona do Brain no Slack: canais pelo convite, app_mention em tempo real e leitura de canal com checagem de  |
-| 2.0 | `Q_LINEAR_SAC_560` | linear-parked-2026-12 | [core · 2026-11-25] Guarda: apagar a branch protegida no remoto (git push origin --delete main, :main, -d) passa no deny e no hoo |
-| 2.0 | `Q_LINEAR_SAC_561` | linear-parked-2026-12 | card de adotante (título só no Linear, nome de cliente fora do repo público) |
-| 2.0 | `Q_LINEAR_SAC_562` | linear-parked-2026-12 | [core · 2026-11-25] Second Brain: vertical do Onion para pessoas (Onion Pessoal), interconectável com o Company Brain, e o merca |
-| 2.0 | `Q_LINEAR_SAC_564` | linear-parked-2026-12 | [core] Second Brain · MVP 1: fila única N=1 por 5 dias |
-| 2.0 | `Q_LINEAR_SAC_565` | linear-parked-2026-12 | [core] Second Brain · Incremento 1: selo «a pedido de», link que expira, 2ª pessoa |
-| 2.0 | `Q_LINEAR_SAC_566` | linear-parked-2026-12 | [core] Second Brain · Incremento 2: de-id automática no celular, publicação autoral, pull minha fila |
-| 2.0 | `Q_LINEAR_SAC_568` | linear-parked-2026-12 | [vps-ops] Backup puxado por host externo: a VPS fica sem credencial de backup (superação do offsite) |
-| 2.0 | `Q_LINEAR_SAC_571` | linear-parked-2026-12 | [core · 2026-11-28] Sessão bloqueada em escolha humana segue respondendo mensagens e tocando trabalho de fundo |
-| 2.0 | `Q_LINEAR_SAC_572` | linear-parked-2026-12 | [vps-ops] Plano: tirar o privilégio da conta das sessões (8 etapas, conta admin separada, serviços com usuário próprio) |
-| 2.0 | `Q_LINEAR_SAC_576` | linear-parked-2026-12 | [core/kg-ssot] Colaboração entre pessoas diferentes no mesmo repo e no mesmo grafo (nível 2 da superação do um-escritor-por-r |
-| 2.0 | `Q_LINEAR_SAC_580` | linear-parked-2026-12 | [core] Guarda: vetar sempre a escrita na config global do git, ⟨home⟩/.ssh/ e nos diretórios do PATH do usuário (não só co |
-| 2.0 | `Q_LINEAR_SAC_581` | linear-parked-2026-12 | [core] Prosa → maquinaria: as regras da noite de 29/11 viram guarda determinística |
-| 2.0 | `Q_LINEAR_SAC_582` | linear-parked-2026-12 | [core · 2026-11-29] Painel ao vivo das sessões: transmitir e gravar as telas para acompanhar num monitor, com interação premiu |
-| 2.0 | `Q_LINEAR_SAC_585` | linear-parked-2026-12 | [core] Gramática do corpus: reconciliar as arestas REFUTES de B6_3 para CONSTRAINS, e uma regra contra o tipo repetido no rótulo |
-| 2.0 | `Q_LINEAR_SAC_586` | linear-parked-2026-12 | [core] pr-merge-verified: o merge sai por rebase quando falta o --merge-commit, sem conferir a política do repo |
-| 2.0 | `Q_LINEAR_SAC_588` | linear-parked-2026-12 | [core] Seguimento do kg-ssot 4.57.0 no core: comentários falsos com o PyYAML 6.0.4, cobertura da libyaml e dívida de data do fat |
-| 2.0 | `Q_LINEAR_SAC_601` | linear-parked-2026-12 | [core] diary instance: worktree sem .onion-version usa o nome da pasta, e instance: malformado passa |
-| 2.0 | `Q_LINEAR_SAC_604` | linear-parked-2026-12 | [core] Colega de vida curta: entrega o passo pesado à fila e sai |
-| 2.0 | `Q_LINEAR_SAC_605` | linear-parked-2026-12 | [core] Batida da batuta: limpeza do Linear e estado das sessões viram mecanismo |
-| 2.0 | `Q_LINEAR_SAC_606` | linear-parked-2026-12 | [core] Reserva de fundo órfã do Claude Code (bg-spare de 21/11) gastando 22% de CPU e 2,3 GB |
-| 2.0 | `Q_LINEAR_SAC_607` | linear-parked-2026-12 | [core] adopt --update recarimba com o HEAD do momento, e não com o pin resolvido ($NOW) |
-| 2.0 | `Q_LINEAR_SAC_610` | linear-parked-2026-12 | Painel do /meta:decide leva --answers/--partial por opção e mostra os ids fechados |
-| 2.0 | `Q_LINEAR_SAC_617` | linear-parked-2026-12 | [core/messaging] Ligar a lista de revogação (A2A_REVOCATIONS_FILE) nas units da fila do core e da curadoria |
-| 2.0 | `Q_LINEAR_SAC_620` | linear-parked-2026-12 | [core] Membro sonda (canary) revogado para sempre na lista de produção, para provar o 20 do gate A2A a qualquer hora |
-| 2.0 | `Q_LINEAR_SAC_621` | linear-parked-2026-12 | Conferir se o PR #1794 (kg-ssot 4.57.0) tocou a lista de guarda do merge |
-| 2.0 | `Q_LINEAR_SAC_623` | linear-parked-2026-12 | [core] Subir o vendor da kg-ssot para a 4.59.0 (contrato v4.30) e virar as 49 arestas SUPPORTS invertidas |
-| 2.0 | `Q_LINEAR_SAC_628` | linear-parked-2026-12 | [core] Subir o @anthropic-ai/claude-agent-sdk da ponte de 0.3.323 para 0.3.333 |
-| 2.0 | `Q_LINEAR_SAC_629` | linear-parked-2026-12 | [core] Subir o pin da claude-code-action de v1.0.290 para v1.0.291 no onion-review.yml |
-| 2.0 | `Q_LINEAR_SAC_659` | linear-parked-2026-12 | [core] waha.capabilities.tsv: rule.channel_loss_keeps_queue unverified → implemented (bancada da messaging #104) |
-| 2.0 | `Q_LINEAR_SAC_660` | linear-parked-2026-12 | [core] Sonda de fundo: tarefa sem registro no harness (só o .output antigo) conta como tarefa em voo — bg6466o21 fantasma |
-| 2.0 | `Q_LINEAR_SAC_662` | linear-parked-2026-12 | [core] Cura A do merge-accel: o caminho rápido aceita bancada mudada dos dois lados em famílias disjuntas e worktree fora do hea |
-| 2.0 | `Q_LINEAR_SAC_663` | linear-parked-2026-12 | [core] Janela de auto-compact da casa na 2.1.334: medir depois do restart e decidir se fixa autoCompactWindow |
-| 2.0 | `Q_LINEAR_SAC_664` | linear-parked-2026-12 | [core] Re-testar as memórias de correio do time contra as curas da 2.1.333 e promover a KB o que sobreviver |
-| 2.0 | `Q_LINEAR_SAC_675` | linear-parked-2026-12 | [core] session-open: servidor tmux único por padrão (decisão 25/11) |
-| 2.0 | `Q_LINEAR_SAC_677` | linear-parked-2026-12 | [core] Batuta: avisar sessão viva sem server:doorbell |
-| 2.0 | `Q_LINEAR_SAC_678` | linear-parked-2026-12 | [core] Pulso: SESSION_NATIVE_BG_LONG_DUTY dá falso positivo em colega de time no fundo nativo |
-| 2.0 | `Q_LINEAR_SAC_679` | linear-parked-2026-12 | [core] Relatório de update do adopt: «sem perda de cobertura» no permissions.deny quando regras migram para o hook |
-| 2.0 | `Q_LINEAR_SAC_680` | linear-parked-2026-12 | [core] Batuta: medidor de cota e regra de dosagem no pulso |
-| 2.0 | `Q_LINEAR_SAC_682` | linear-parked-2026-12 | [core] Guarda: link markdown relativo e âncora nos arquivos que viajam aos adotantes |
-| 2.0 | `Q_LINEAR_SAC_683` | linear-parked-2026-12 | [core] Molde ci-workflow-onion.tpl: actions por SHA, AGENTS.md e push, concurrency, paths sem quebrar check obrigatório |
-| 2.0 | `Q_LINEAR_SAC_684` | linear-parked-2026-12 | [core] gokapi-upload.sh: arquivo sem MIME (.sql) é recusado com «empty content-type provided» |
-| 2.0 | `Q_LINEAR_SAC_685` | linear-parked-2026-12 | [core] Bancada aside_router_routes: caso b:sem-data falha na virada da meia-noite UTC |
-| 2.0 | `Q_LINEAR_SAC_686` | linear-parked-2026-12 | [core] Card ao maestro (SAC-547): install --apply do messaging-nightly no onion-vps-ops |
-| 2.0 | `Q_LINEAR_SAC_687` | linear-parked-2026-12 | card de adotante (título só no Linear, nome de cliente fora do repo público) |
-| 2.0 | `Q_LINEAR_SAC_688` | linear-parked-2026-12 | [core] MVP da Persona do Onion Evolve |
-| 2.0 | `Q_LINEAR_SAC_702` | linear-parked-2026-12 | card de adotante (título só no Linear, nome de cliente fora do repo público) |
-| 2.0 | `Q_LINEAR_SAC_704` | linear-parked-2026-12 | [core] Relatório inbound do /meta:adopt --update escreve o caminho do checkout do core (REGRA 106); usar ${CORE_ROOT} |
-| 2.0 | `Q_LINEAR_SAC_706` | linear-parked-2026-12 | [core] Hooks sem bit de execução (100644): pretooluse-deny-mirror.sh e pretooluse-baton-grant-guard.sh; padronizar e catraca de  |
-| 2.0 | `Q_LINEAR_SAC_728` | linear-parked-2026-12 | [core] REGRA 119 acusa como nome privado a worktree irmã que o /meta:adopt --update --worktree cria |
-| 2.0 | `Q_LINEAR_SAC_74` | linear-parked-2026-12 | [core] Auto-drive: o degrau AUTOMATE do /meta:drive conduz 1..n itens e a cadeia até o merge |
-| 1.0 | `Q_LINEAR_SAC_195` | linear-parked-2026-12 | [kg-ssot] Integração: fonte de ingestão DataHub pela CLI (datahub-source-kgssot) |
-| 1.0 | `Q_LINEAR_SAC_197` | linear-parked-2026-12 | [kg-ssot] Governança aberta: Discussions, roadmap público e selo de conformidade pela suíte |
-| 1.0 | `Q_LINEAR_SAC_198` | linear-parked-2026-12 | [kg-ssot] Regulatório (só com comprador de fora): trilha para os registros do Anexo III e a ISO 42001 |
-| 1.0 | `Q_LINEAR_SAC_212` | linear-parked-2026-12 | [kg-ssot] Imagem de prévia social do repositório espelho |
-| 1.0 | `Q_LINEAR_SAC_214` | linear-parked-2026-12 | [kg-ssot] Exemplo real: questionário de auditoria como fixture do contrato |
-| 1.0 | `Q_LINEAR_SAC_215` | linear-parked-2026-12 | [kg-ssot] Avisar o dono do port JS do app pessoal dos 2 casos da v4.10 em que ele diverge |
-| 1.0 | `Q_LINEAR_SAC_271` | linear-parked-2026-12 | [core] Censo de sessões do Claude Code em binário apagado (pelo executável) |
-| 1.0 | `Q_LINEAR_SAC_272` | linear-parked-2026-12 | [core] Censo de frescor avisa o fim do login do Claude Code (loginExpiresAt) |
-| 1.0 | `Q_LINEAR_SAC_273` | linear-parked-2026-12 | [core] Preâmbulo do agente de execução nomeia o corte de 3 min do comando em fundo |
 
 ## radar-E3-2026-10-17-r13 — 1 item(ns)
 
