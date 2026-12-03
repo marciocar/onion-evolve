@@ -2,7 +2,8 @@
 branch: feat/cycle-receipt-canary
 pr: pendente
 date: 2026-12-02
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: cd7b2e4bbe5b44805d6fcbbc8fca894a0d1c4549dce04518ac2af0f72e25a2fa
+reviewed_code_sha256: 76a5a77db03bd4b3037c8c8b1f6bbdd24dea5859d6460f8547ae1f40a483225a
 reviewed_head: a9c87879ffcf4bb03b17d787e2d1adc4b328a3cc
 findings_total: 17
 findings_real: 17
