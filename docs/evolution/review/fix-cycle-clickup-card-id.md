@@ -4,7 +4,7 @@ pr: pendente
 date: 2026-12-03
 reviewed_diff_sha256: 66f8f32ee27b76c3ad658234a4999f5927b90158f92a4326bbe5b845ed4829df
 reviewed_code_sha256: 091b72b29de8f991cb4dbda62b2193aa1352f188391c58ff07e22487a0ec56cb
-reviewed_head: 64aad8eaf
+reviewed_head: ec63c4ba8
 findings_total: 9
 findings_real: 9
 findings_blocking: 4
@@ -42,3 +42,4 @@ Cada guarda com caso que a isola e mutante que morde: forma estreita, etapa fora
 - O classificador não confere se o segmento é commit; branch sem / é lida inteira; o provider do classificador é medido no cwd do processo.
 - O # é aceito no hook e recusado no condutor (falha alta, não silenciosa).
 - Cura do CI (lane 2, zoho_adapter): o comentário do CARD_RE enumerava providers sem o zoho; reescrito sem enumerar (só comentário, nenhuma lógica mudou).
+- Cura do CI (cycle_receipt): o caso do sha de commit era vácuo quando o sha aleatório caía fora da forma; agora commita até cair nela (só bancada).
