@@ -19,7 +19,8 @@ nodes:
       locality: "repo"
     impact: 4
     confidence: 0.9
-    trace: "https://linear.app/sacola/issue/SAC-707"
+    x_value_pass: "cinco passadas de leitura sobre os 193 backups (03/12): 17 temas em x_theme, 7 duplicados como SUPERSEDES, 22 dependências DEPENDS_ON novas (30 no total), x_pain em 193 nós, 8 candidatos a fechar em x_close_candidate e 15 nós com x_reopen_proposal (proposta, nada reaberto no Linear)"
+    trace: "https://linear.app/sacola/issue/SAC-707; docs/analysis/linear-parked-reopen-proposal-2026-12.md"
     label: "o Linear guarda só a janela ativa; o resto estaciona aqui, um nó por card, e volta por item.unarchive"
     narrative: "Decisão do maestro em 03/12 (opção janela ativa) depois de o Linear recusar criar item no teto de 250. A triagem verificada dos 59 cards citados por PR achou só 5 entregues; o inchaço é de backlog vivo, não de lixo."
   - id: Q_LINEAR_SAC_728
@@ -28,33 +29,39 @@ nodes:
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.6
     x_card_body: {description_chars: 916, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: guards
+    x_pain: "o pre-commit barra o aviso de update · paga: sessões do core"
     trace: "https://linear.app/sacola/issue/SAC-728"
     label: "[core] REGRA 119 acusa como nome privado a worktree irmã que o /meta:adopt --update --worktree cria"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "A REGRA 119 (o diff não acrescenta nome de repo de adotante não federado) acusa a worktree irmã que o próprio update cria. Reconhecer o padrão da worktree de update. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_706
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.7
     x_card_body: {description_chars: 376, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: guards
+    x_pain: "dois hooks sem bit de execução · paga: quem os chamar direto"
     trace: "https://linear.app/sacola/issue/SAC-706"
     label: "[core] Hooks sem bit de execução (100644): pretooluse-deny-mirror.sh e pretooluse-baton-grant-guard.sh; padronizar e catraca de modo"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Dois hooks estão sem bit de execução no git. Corrigir o modo e criar uma catraca no lint, com caso e mutante. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_704
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.6
     x_card_body: {description_chars: 298, comments: 2, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adoption
+    x_pain: "caminho de máquina viaja nos relatórios e avisos · paga: adotantes (vazamento de caminho)"
     trace: "https://linear.app/sacola/issue/SAC-704"
     label: "[core] Relatório inbound do /meta:adopt --update escreve o caminho do checkout do core (REGRA 106); usar ${CORE_ROOT}"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "O relatório e o aviso do update da adoção escrevem caminhos absolutos da máquina. Escrever a raiz do core por variável. É a REGRA 106 (Caminho de máquina em superfície que viaja). Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_702
     node_type: question
     layer: audit
@@ -63,20 +70,24 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 1110, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adoption
+    x_pain: "registro e carimbo discordam, e a entrega do aviso de update falha · paga: adotante"
     trace: "https://linear.app/sacola/issue/SAC-702"
     label: "card de adotante (título só no Linear, nome de cliente fora do repo público)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Um adotante tem o registro dizendo que recebe pelo hub e o carimbo dizendo que adotou do core; a entrega do aviso de update recusa. Reconciliar registro e carimbo. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_688
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 281, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: company-brain
+    x_pain: "o Onion sem persona própria · paga: marca do Onion"
     trace: "https://linear.app/sacola/issue/SAC-688"
     label: "[core] MVP da Persona do Onion Evolve"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Mínimo viável da persona do Onion Evolve: repo próprio, registro, catraca de autodescoberta e carta em rascunho. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_687
     node_type: question
     layer: audit
@@ -85,42 +96,50 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 289, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "sessão de outra pasta de configuração fica invisível · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-687"
     label: "card de adotante (título só no Linear, nome de cliente fora do repo público)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "O abridor e o anexador de sessão não enxergam sessão de outra pasta de configuração; ler a tabela de pastas e anexar com a pasta certa. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_686
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 341, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "rotina noturna da mensageria sem instalação · paga: mensageria"
     trace: "https://linear.app/sacola/issue/SAC-686"
     label: "[core] Card ao maestro (SAC-547): install --apply do messaging-nightly no onion-vps-ops"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Card ao maestro: instalar a rotina noturna da mensageria na VPS quando o workflow dela estiver mergeado. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_685
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.6
     x_card_body: {description_chars: 319, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: merge-pipeline
+    x_pain: "a bancada falha na virada da meia-noite UTC · paga: CI instável"
     trace: "https://linear.app/sacola/issue/SAC-685"
     label: "[core] Bancada aside_router_routes: caso b:sem-data falha na virada da meia-noite UTC"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Um caso da bancada de rotas falha quando a meia-noite UTC cai no meio do teste; fixar a data por variável. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_684
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.6
     x_card_body: {description_chars: 332, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "o envio recusa arquivo sem tipo MIME · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-684"
     label: "[core] gokapi-upload.sh: arquivo sem MIME (.sql) é recusado com «empty content-type provided»"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "O script de envio de arquivos recusa arquivo sem tipo MIME; passar o tipo, com reserva. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_683
     node_type: question
     layer: audit
@@ -129,9 +148,11 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 345, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adoption
+    x_pain: "molde de CI com actions sem SHA e check obrigatório quebrável · paga: adotantes"
     trace: "https://linear.app/sacola/issue/SAC-683"
     label: "[core] Molde ci-workflow-onion.tpl: actions por SHA, AGENTS.md e push, concurrency, paths sem quebrar check obrigatório"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Molde de CI dos adotantes: actions por SHA, rodar também em push, concorrência e filtro de caminhos que não quebra check obrigatório. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_682
     node_type: question
     layer: audit
@@ -140,42 +161,50 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 292, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: guards
+    x_pain: "link quebrado nos arquivos que viajam · paga: adotantes"
     trace: "https://linear.app/sacola/issue/SAC-682"
     label: "[core] Guarda: link markdown relativo e âncora nos arquivos que viajam aos adotantes"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Guarda de link relativo e âncora nos arquivos que viajam aos adotantes, com catraca e mutante. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_680
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.6
     x_card_body: {description_chars: 262, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "cota consumida sem medida por sessão · paga: maestro (cota)"
     trace: "https://linear.app/sacola/issue/SAC-680"
     label: "[core] Batuta: medidor de cota e regra de dosagem no pulso"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Batuta (o pulso que mede sessões e fila): medidor de cota por sessão em 5 e 24 horas, a partir dos transcritos, e regra de dosagem no pulso. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_679
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 1
     confidence: 0.5
     x_card_body: {description_chars: 299, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adoption
+    x_pain: "o relatório de update assusta com perda falsa · paga: adotantes"
     trace: "https://linear.app/sacola/issue/SAC-679"
     label: "[core] Relatório de update do adopt: «sem perda de cobertura» no permissions.deny quando regras migram para o hook"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "O relatório de update da adoção diz «sem perda de cobertura» quando regras migram da lista de negação para um hook. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_678
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 1
     confidence: 0.5
     x_card_body: {description_chars: 302, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "falso positivo de sessão no fundo · paga: maestro (ruído)"
     trace: "https://linear.app/sacola/issue/SAC-678"
     label: "[core] Pulso: SESSION_NATIVE_BG_LONG_DUTY dá falso positivo em colega de time no fundo nativo"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Pulso da batuta: falso positivo de tarefa longa no fundo para colega de time. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_677
     node_type: question
     layer: audit
@@ -184,78 +213,92 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 243, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "sessão de fundo perde a campainha sem aviso · paga: sessões"
     trace: "https://linear.app/sacola/issue/SAC-677"
     label: "[core] Batuta: avisar sessão viva sem server:doorbell"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "A batuta (o pulso que mede sessões e fila) avisa quando uma sessão viva está sem a campainha. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_675
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 1
     confidence: 0.5
     x_card_body: {description_chars: 248, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "vários servidores tmux · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-675"
     label: "[core] session-open: servidor tmux único por padrão (decisão 25/11)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Abridor de sessão: servidor tmux único por padrão, migrando cada sessão no próximo reinício. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_664
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.6
     x_card_body: {description_chars: 1221, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-12-02-r29#C_SUPERACAO_20261202_RETESTE_INCLUI_BATON_E_RESTART", "radar-E3-2026-12-02-r29#Q_RETESTAR_AS_MEMORIAS_DE_CORREIO_DO_TIME_1202"]
+    x_theme: cc-radar
+    x_pain: "memórias de correio do time sem reteste · paga: sessões"
     trace: "https://linear.app/sacola/issue/SAC-664"
     label: "[core] Re-testar as memórias de correio do time contra as curas da 2.1.333 e promover a KB o que sobreviver"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Re-testar as memórias de correio do time contra as curas da versão 2.1.333 e promover à base de conhecimento o que sobreviver. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_663
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.6
     x_card_body: {description_chars: 1224, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-12-02-r29#Q_JANELA_DE_AUTOCOMPACT_DA_CASA_1202"]
+    x_theme: cc-radar
+    x_pain: "compactação perto de 400 mil tokens muda o custo das sessões longas · paga: cota"
     trace: "https://linear.app/sacola/issue/SAC-663"
     label: "[core] Janela de auto-compact da casa na 2.1.334: medir depois do restart e decidir se fixa autoCompactWindow"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Medir a janela de compactação automática depois do reinício e decidir se a casa fixa o valor; 11 de 40 sessões passaram de 400 mil tokens. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_662
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.6
     x_card_body: {description_chars: 365, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["merge-accel-2026-11#C_CURA_A_CAMINHO_RAPIDO_BANCADA_E_WORKTREE"]
+    x_theme: merge-pipeline
+    x_pain: "PR auto-rebaseado espera o CI à toa · paga: maestro (tempo)"
     trace: "https://linear.app/sacola/issue/SAC-662"
     label: "[core] Cura A do merge-accel: o caminho rápido aceita bancada mudada dos dois lados em famílias disjuntas e worktree fora do head julgado com o mesmo conteúdo"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); já citado em outro grafo do repo"
+    narrative: "Caminho rápido do merge: aceitar bancada mudada dos dois lados em famílias disjuntas e worktree fora do head julgado com o mesmo conteúdo. Toca guarda. Origem: estacionado do Linear em 03/12 (prioridade 3); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_660
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.6
     x_card_body: {description_chars: 675, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "a sonda acusa uma tarefa fantasma a cada prompt · paga: sessões (ruído)"
     trace: "https://linear.app/sacola/issue/SAC-660"
     label: "[core] Sonda de fundo: tarefa sem registro no harness (só o .output antigo) conta como tarefa em voo — bg6466o21 fantasma"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "A sonda de fundo acusa como em voo uma tarefa que não existe mais no harness. Cruzar com o registro de tarefas. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_659
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.6
     x_card_body: {description_chars: 762, comments: 2, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: federation
+    x_pain: "capacidade declarada como não verificada já tem bancada · paga: precisão do adapter"
     trace: "https://linear.app/sacola/issue/SAC-659"
     label: "[core] waha.capabilities.tsv: rule.channel_loss_keeps_queue unverified → implemented (bancada da messaging #104)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Marcar como implementada a regra de perda do canal no adapter de WhatsApp, com a bancada da mensageria como fonte. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_629
     node_type: question
     layer: audit
@@ -264,9 +307,11 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 317, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: merge-pipeline
+    x_pain: "o revisor de IA do CI num pin atrás · paga: revisão dos PRs"
     trace: "https://linear.app/sacola/issue/SAC-629"
     label: "[core] Subir o pin da claude-code-action de v1.0.290 para v1.0.291 no onion-review.yml"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Subir o pin da ação do revisor de IA do CI e provar no PR seguinte. É PR de guarda. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_628
     node_type: question
     layer: audit
@@ -275,9 +320,11 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 269, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: bridge-chat
+    x_pain: "o SDK da ponte está 10 versões atrás · paga: ponte web"
     trace: "https://linear.app/sacola/issue/SAC-628"
     label: "[core] Subir o @anthropic-ai/claude-agent-sdk da ponte de 0.3.323 para 0.3.333"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Subir o SDK de agente da ponte web pelo caminho de deploy declarado. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_623
     node_type: question
     layer: audit
@@ -286,9 +333,11 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 662, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: core-graph
+    x_pain: "49 arestas de apoio invertidas · paga: integridade do grafo"
     trace: "https://linear.app/sacola/issue/SAC-623"
     label: "[core] Subir o vendor da kg-ssot para a 4.59.0 (contrato v4.30) e virar as 49 arestas SUPPORTS invertidas"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Subir o vendor do produto de grafo para a 4.59.0 e virar as 49 arestas de apoio invertidas. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_621
     node_type: question
     layer: audit
@@ -297,31 +346,37 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 836, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: merge-pipeline
+    x_pain: "um resíduo afirmou que o PR não tocava guarda, e tocava · paga: integridade do merge"
     trace: "https://linear.app/sacola/issue/SAC-621"
     label: "Conferir se o PR #1794 (kg-ssot 4.57.0) tocou a lista de guarda do merge"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Conferir se um PR de novembro tocou a lista de guarda do merge: a medida achou um arquivo que casa, contra o que o resíduo afirmava. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_620
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 733, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: federation
+    x_pain: "sem prova a qualquer hora de que o gate recusa chave revogada · paga: segurança da federação"
     trace: "https://linear.app/sacola/issue/SAC-620"
     label: "[core] Membro sonda (canary) revogado para sempre na lista de produção, para provar o 20 do gate A2A a qualquer hora"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Membro sonda, revogado para sempre, para provar a recusa do gate da troca entre agentes a qualquer hora. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_617
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 454, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: federation
+    x_pain: "filas do core e da curadoria sem lista de revogação · paga: segurança da federação"
     trace: "https://linear.app/sacola/issue/SAC-617"
     label: "[core/messaging] Ligar a lista de revogação (A2A_REVOCATIONS_FILE) nas units da fila do core e da curadoria"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Ligar a lista de revogação nas filas A2A (troca assinada entre agentes) do core e da curadoria, depois do canal provado. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_610
     node_type: question
     layer: audit
@@ -330,64 +385,78 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 1139, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: decision-machinery
+    x_pain: "selo pelo painel volta recusado · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-610"
     label: "Painel do /meta:decide leva --answers/--partial por opção e mostra os ids fechados"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "O painel de decisão passa a levar a resposta por opção e a mostrar os ids fechados. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_607
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.6
     x_card_body: {description_chars: 1063, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adoption
+    x_pain: "o carimbo da adoção diz um commit e o conteúdo é de outro · paga: adotantes"
     trace: "https://linear.app/sacola/issue/SAC-607"
     label: "[core] adopt --update recarimba com o HEAD do momento, e não com o pin resolvido ($NOW)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "O update da adoção recarimba com o head do momento, não com o pin resolvido: a main andou durante o update, e o carimbo mentiu. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_606
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.2
     x_card_body: {description_chars: 1408, comments: 2, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "nenhuma nova: resolvido em 29/11 · paga: ninguém"
+    x_close_candidate: "comentário de 29/11: resolvido com a ordem do maestro; fechar"
     trace: "https://linear.app/sacola/issue/SAC-606"
     label: "[core] Reserva de fundo órfã do Claude Code (bg-spare de 21/11) gastando 22% de CPU e 2,3 GB"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "A reserva de fundo que parecia órfã era uma sessão viva de outra conta; o caso foi resolvido em 29/11, pelo comentário. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_605
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.6
     x_card_body: {description_chars: 839, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "o Linear trava no teto, e o card não reflete o trabalho · paga: maestro"
+    x_reopen_proposal: {rank: 15, linear_priority: 2, story_points: 5, points_source: "estimado nesta proposta", wave: 3, start_forecast: "2026-12-11", due_forecast: "2026-12-14", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-605"
     label: "[core] Batida da batuta: limpeza do Linear e estado das sessões viram mecanismo"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "A batida da batuta (o pulso que mede sessões e fila) faz a limpeza do Linear e atualiza o estado das sessões, com bancada e mutante. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_604
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 435, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "colegas parados esperando vaga de carga · paga: memória da VPS e cota"
     trace: "https://linear.app/sacola/issue/SAC-604"
     label: "[core] Colega de vida curta: entrega o passo pesado à fila e sai"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Colega de vida curta: pensa, commita, entrega o passo pesado à fila e sai; o resultado acorda a batuta (o pulso que mede sessões e fila). Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_601
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 1
     confidence: 0.5
     x_card_body: {description_chars: 457, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adoption
+    x_pain: "o índice do diário sai errado numa worktree · paga: o diário"
     trace: "https://linear.app/sacola/issue/SAC-601"
     label: "[core] diary instance: worktree sem .onion-version usa o nome da pasta, e instance: malformado passa"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Diário: worktree sem marca de versão usa o nome da pasta, e valor malformado passa. Ler da worktree principal e normalizar. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_588
     node_type: question
     layer: audit
@@ -396,202 +465,241 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 650, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: core-graph
+    x_pain: "comentários falsos em arquivos de guarda · paga: quem lê as guardas"
     trace: "https://linear.app/sacola/issue/SAC-588"
     label: "[core] Seguimento do kg-ssot 4.57.0 no core: comentários falsos com o PyYAML 6.0.4, cobertura da libyaml e dívida de data do fato"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Seguimento da versão 4.57.0 do produto de grafo: dois comentários falsos em arquivos de guarda, cobertura da libyaml e dívida de data. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_586
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.6
     x_card_body: {description_chars: 565, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: merge-pipeline
+    x_pain: "o merge sai por rebase num repo que pede merge commit · paga: adotantes com GitFlow"
     trace: "https://linear.app/sacola/issue/SAC-586"
     label: "[core] pr-merge-verified: o merge sai por rebase quando falta o --merge-commit, sem conferir a política do repo"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "O merge verificado sai por rebase quando falta a flag, sem ler a política do repo. Derivar o modo do registro ou recusar. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_585
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 1
     confidence: 0.5
     x_card_body: {description_chars: 832, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: core-graph
+    x_pain: "duas arestas com tipo errado · paga: integridade do grafo"
     trace: "https://linear.app/sacola/issue/SAC-585"
     label: "[core] Gramática do corpus: reconciliar as arestas REFUTES de B6_3 para CONSTRAINS, e uma regra contra o tipo repetido no rótulo"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Gramática do corpus: duas arestas de refutação que são, na verdade, limites. Trocar o tipo e rodar o radar. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_582
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 941, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "o maestro acompanha uma sessão por vez · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-582"
     label: "[core · 2026-11-29] Painel ao vivo das sessões: transmitir e gravar as telas para acompanhar num monitor, com interação premium"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Painel ao vivo das sessões: transmitir e gravar as telas para acompanhar num monitor. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_581
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.6
     x_card_body: {description_chars: 1140, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: guards
+    x_pain: "regra em prosa não se cumpre sozinha · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-581"
     label: "[core] Prosa → maquinaria: as regras da noite de 29/11 viram guarda determinística"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "As regras da noite de 29/11 viram guarda determinística: teto de 5 agentes, teto de passadas do refutador e ciclo do gerenciador de tarefas. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_580
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 4
+    confidence: 0.7
     x_card_body: {description_chars: 398, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: guards
+    x_pain: "escrita na pasta .ssh e na configuração global do git envenena toda sessão · paga: segurança da máquina"
+    x_reopen_proposal: {rank: 10, linear_priority: 2, story_points: 3, points_source: "estimado nesta proposta", wave: 2, start_forecast: "2026-12-08", due_forecast: "2026-12-11", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-580"
     label: "[core] Guarda: vetar sempre a escrita na config global do git, ⟨home⟩/.ssh/ e nos diretórios do PATH do usuário (não só com concessão viva)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Vetar sempre a escrita na configuração global do git, na pasta .ssh e nos diretórios do PATH do usuário, não só quando há concessão viva. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_576
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 1030, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["colaboracao-onion-2026-07#D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129"]
+    x_theme: sessions-baton
+    x_pain: "pessoas diferentes no mesmo repo sem regra · paga: times de adotantes"
     trace: "https://linear.app/sacola/issue/SAC-576"
     label: "[core/kg-ssot] Colaboração entre pessoas diferentes no mesmo repo e no mesmo grafo (nível 2 da superação do um-escritor-por-repo)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Colaboração entre pessoas diferentes no mesmo repo e no mesmo grafo: identidade, confiança e autoria. É o nível 2 de superar a regra de um escritor por repo. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_572
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 4
+    confidence: 0.6
     x_card_body: {description_chars: 1096, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["chat-agent-isolation-2026-10#D_SUDO_PLAN_EIGHT_STAGES_1128"]
+    x_theme: vps-security
+    x_pain: "sessões com sudo sem senha · paga: maestro (risco)"
+    x_reopen_proposal: {rank: 1, linear_priority: 2, story_points: 13, points_source: "estimado nesta proposta", wave: 4, start_forecast: "2026-12-15", due_forecast: "2026-12-19", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-572"
     label: "[vps-ops] Plano: tirar o privilégio da conta das sessões (8 etapas, conta admin separada, serviços com usuário próprio)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Plano em 8 etapas para tirar o privilégio da conta das sessões: conta admin separada, serviços com usuário próprio e segredos por credencial. Selado pelo maestro em 28/11. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_571
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 1060, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "sessão travada em escolha humana fica surda · paga: sessões e maestro"
     trace: "https://linear.app/sacola/issue/SAC-571"
     label: "[core · 2026-11-28] Sessão bloqueada em escolha humana segue respondendo mensagens e tocando trabalho de fundo"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Sessão bloqueada numa pergunta ao maestro segue respondendo mensagens e tocando trabalho de fundo. Investigar. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_568
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 321, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "a VPS guarda credencial de backup · paga: segurança do backup"
     trace: "https://linear.app/sacola/issue/SAC-568"
     label: "[vps-ops] Backup puxado por host externo: a VPS fica sem credencial de backup (superação do offsite)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Backup puxado por host externo, para a VPS não guardar credencial de backup. Depende de o maestro contratar o host. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_566
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 287, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["second-brain-company-brain-2026-11#E_MVP0_MEDIDA_1125"]
+    x_theme: second-brain
+    x_pain: "sem desidentificação automática · paga: projeto Second Brain"
     trace: "https://linear.app/sacola/issue/SAC-566"
     label: "[core] Second Brain · Incremento 2: de-id automática no celular, publicação autoral, pull minha fila"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Second Brain, incremento 2: desidentificação automática no celular, publicação autoral e fila puxada. Gatilho: o incremento 1 sem retrabalho. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_565
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 274, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["second-brain-company-brain-2026-11#E_MVP0_MEDIDA_1125"]
+    x_theme: second-brain
+    x_pain: "sem selo de autoria nem segunda pessoa · paga: projeto Second Brain"
     trace: "https://linear.app/sacola/issue/SAC-565"
     label: "[core] Second Brain · Incremento 1: selo «a pedido de», link que expira, 2ª pessoa"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Second Brain, incremento 1: selo «a pedido de», link que expira e segunda pessoa. Gatilho: o mínimo viável 1 bateu as metas. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_564
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 457, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["second-brain-company-brain-2026-11#E_MVP0_MEDIDA_1125"]
+    x_theme: second-brain
+    x_pain: "sem medida de uso pessoal · paga: projeto Second Brain"
     trace: "https://linear.app/sacola/issue/SAC-564"
     label: "[core] Second Brain · MVP 1: fila única N=1 por 5 dias"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Second Brain, mínimo viável 1: fila única para uma pessoa por 5 dias, com metas de uso. Começa depois do mínimo viável 0 medido. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_562
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 1486, comments: 3, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["second-brain-company-brain-2026-11#E_MVP0_MEDIDA_1125"]
+    x_theme: second-brain
+    x_pain: "pessoa sem um segundo cérebro ligado ao da empresa · paga: mercado novo"
     trace: "https://linear.app/sacola/issue/SAC-562"
     label: "[core · 2026-11-25] Second Brain: vertical do Onion para pessoas (Onion Pessoal), interconectável com o Company Brain, e o mercado que isso abre"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Second Brain: vertical do Onion para pessoas, interconectável com o Company Brain (o cérebro de conhecimento da empresa). Mãe das fases do mínimo viável e dos incrementos 1 e 2. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_561
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 1416, comments: 4, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adopter-hub
+    x_pain: "sistema de chamados de um adotante fora do ecossistema · paga: adotante"
     trace: "https://linear.app/sacola/issue/SAC-561"
     label: "card de adotante (título só no Linear, nome de cliente fora do repo público)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Adotar o Onion no sistema de chamados de um adotante, hospedar na VPS e depois na nuvem dele. Há decisões e PRs nos comentários; conferir o estado. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_560
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 4
+    confidence: 0.7
     x_card_body: {description_chars: 911, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: guards
+    x_pain: "apagar a main no remoto passa na guarda dos adotantes · paga: adotantes"
+    x_reopen_proposal: {rank: 11, linear_priority: 1, story_points: 3, points_source: "estimado nesta proposta", wave: 1, start_forecast: "2026-12-04", due_forecast: "2026-12-07", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-560"
     label: "[core · 2026-11-25] Guarda: apagar a branch protegida no remoto (git push origin --delete main, :main, -d) passa no deny e no hook"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Apagar a branch protegida no remoto passa no hook e na lista de negação. No core o servidor recusa; nos adotantes não está medido. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_559
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 958, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: bridge-chat
+    x_pain: "a persona não vê canais nem menções · paga: colaboradores do hub"
     trace: "https://linear.app/sacola/issue/SAC-559"
     label: "[core · 2026-11-25] Persona do Brain no Slack: canais pelo convite, app_mention em tempo real e leitura de canal com checagem de membro"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Persona no Slack: canais efetivos pelo convite, menção em tempo real e leitura de canal com checagem de membro. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_558
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 885, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adopter-hub
+    x_pain: "decisões pedidas por um hub sem resposta · paga: hub de adotante"
     trace: "https://linear.app/sacola/issue/SAC-558"
     label: "card de adotante (título só no Linear, nome de cliente fora do repo público)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Duas decisões pedidas por um hub de adotante: o merge do repo dele pelo merge verificado e uma guarda contra pular o pre-commit em worktree de agente. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_556
     node_type: question
     layer: audit
@@ -600,57 +708,69 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 1782, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "o lixo do ecossistema se acumula · paga: a VPS e o maestro"
     trace: "https://linear.app/sacola/issue/SAC-556"
     label: "[core · 2026-11-25] Coletor de lixo do ecossistema com classes de frescor e catraca (pesquisa antes de construir)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Coletor de lixo do ecossistema com classes de frescor e catraca; pesquisa antes de construir. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_554
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 897, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["second-brain-company-brain-2026-11#C_OPCAO_C_DECISION_CENTER_FIRST", "second-brain-company-brain-2026-11#D_SECOND_BRAIN_VERTICAL_2026_11"]
+    x_theme: company-brain
+    x_pain: "decisão do Brain só pelo terminal · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-554"
     label: "[core · 2026-11-25] Central de notificação e decisão do Brain no celular e notebook (tap, voz), casada com a sala de controle SAC-543"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Central de notificação e decisão do Brain no celular e no notebook, por toque e voz. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_553
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 1
     confidence: 0.5
     x_card_body: {description_chars: 1241, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-11-25-r28#Q_CAMINHO_DE_IMAGEM_PARA_AS_SESSOES_DA_VPS_1125"]
+    x_theme: sessions-baton
+    x_pain: "o maestro não cola imagem na VPS · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-553"
     label: "[core] Declarar o caminho de imagem do maestro para as sessões da VPS headless"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Declarar o caminho de imagem do maestro para as sessões na VPS sem tela. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_552
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 4
+    confidence: 0.7
     x_card_body: {description_chars: 1563, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-11-25-r28#Q_GUARDA_DE_DIRETIVA_POR_PRESKILLSHELLCOMMAND_1125"]
+    x_theme: guards
+    x_pain: "diretiva de comando de fora roda sem passar pelas guardas · paga: segurança das sessões"
+    x_reopen_proposal: {rank: 12, linear_priority: 2, story_points: 5, points_source: "estimado nesta proposta", wave: 2, start_forecast: "2026-12-08", due_forecast: "2026-12-11", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-552"
     label: "[core] Ligar os guardas de Bash ao PreSkillShellCommand (diretiva de comando e skill)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Ligar as guardas de Bash ao evento que antecede o comando de shell de skill, para a diretiva de um comando de fora passar pelo mesmo juiz. Hoje só a lista de negação a vê. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_551
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 5
+    confidence: 0.8
     x_card_body: {description_chars: 1780, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["deny-mirror-2026-11", "radar-E3-2026-11-25-r28#E_DENY_NAO_SEGURA_EM_BYPASS_1125", "radar-E3-2026-11-25-r28#E_PRETOOLUSE_NAO_VE_A_DIRETIVA_E_O_DENY_VE_1125", "radar-E3-2026-11-25-r28#Q_DENY_SEGURA_EM_BYPASS_1125"]
+    x_theme: guards
+    x_pain: "comando negado roda em bypass se vier depois de um enchimento longo · paga: segurança de toda sessão"
+    x_reopen_proposal: {rank: 3, linear_priority: 1, story_points: 5, points_source: "estimado nesta proposta", wave: 1, start_forecast: "2026-12-04", due_forecast: "2026-12-07", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-551"
     label: "[core] O deny da casa se perde em bypass com comando longo e com crase em heredoc"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Dois furos da lista de negação da casa no modo bypass (sem pedir permissão): um push forçado negado roda quando vem depois de uns 10 mil caracteres, e a crase em heredoc também escapa. Medido em três versões. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_550
     node_type: question
     layer: audit
@@ -659,20 +779,24 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 802, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: decision-machinery
+    x_pain: "diretrizes só na memória da sessão se perdem · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-550"
     label: "[core · 2026-11-25] Diretrizes do maestro de 24-25/11 viram doutrina, KB e grafo no repo, não só memória da sessão"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Diretrizes do maestro de 24 e 25/11 viram doutrina, base de conhecimento e grafo no repo, não só memória. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_549
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.6
     x_card_body: {description_chars: 916, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "reiniciar sessão é mão de obra do maestro · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-549"
     label: "[core · 2026-11-25] Reinício completo de sessão como maquinaria: time, drain, /exit pelo tmux, reabrir e retomar, sem mão de obra do maestro"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Reinício completo de sessão como maquinaria: encerrar colegas, drenar, sair pelo tmux, reabrir e retomar, sem o maestro. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_548
     node_type: question
     layer: audit
@@ -681,32 +805,38 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 1063, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: decision-machinery
+    x_pain: "ferramenta adotada sem guia nem configuração versionada · paga: adotantes"
     trace: "https://linear.app/sacola/issue/SAC-548"
     label: "[core · 2026-11-25] Doutrina e maquinaria: toda ferramenta de operação adotada vem com guia, grafo e configuração versionada"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Doutrina: toda ferramenta de operação adotada vem com guia, nó no grafo e configuração versionada. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_546
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 793, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["onion-attach-2026-11#E_OAT_TMUX_CONF_VERSIONED_1125"]
+    x_theme: adoption
+    x_pain: "adotantes sem o reinício e o abridor de sessão · paga: adotantes"
     trace: "https://linear.app/sacola/issue/SAC-546"
     label: "[core · 2026-11-24] Levar /meta:restart e o abridor de sessões (tmux + campainha) a todos os adotantes, depois do PR 1761"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Levar o reinício gracioso e o abridor de sessões a todos os adotantes. Regra do maestro: manter os adotantes com a maquinaria própria. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_544
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 393, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: company-brain
+    x_pain: "Company Brain sem painel · paga: clientes do Company Brain"
     trace: "https://linear.app/sacola/issue/SAC-544"
     label: "[company-brain · 2026-11-24] Sala de controle do Company Brain"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Sala de controle do Company Brain (o cérebro de conhecimento da empresa): o que ele sabe, de onde veio, frescor e quem consultou. Dona: a sessão do Company Brain. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_542
     node_type: question
     layer: audit
@@ -715,163 +845,195 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 694, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: bridge-chat
+    x_pain: "mensagem direta aberta pela pessoa fica 33 minutos sem resposta · paga: colaboradores do hub"
     trace: "https://linear.app/sacola/issue/SAC-542"
     label: "[core] Ponte da persona: ler DM aberta pela pessoa e avisar a sessão por evento"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Ponte da persona: ler a mensagem direta aberta pela pessoa e avisar a sessão por evento, com a vigia de 5 minutos como rede. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_541
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 496, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: merge-pipeline
+    x_pain: "a bancada do CI estoura o orçamento de tempo · paga: todo PR"
     trace: "https://linear.app/sacola/issue/SAC-541"
     label: "[core] Bancada do CI ficou mais lenta: re-medição estoura o orçamento de 7 faixas"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "A bancada do CI ficou mais lenta, e a re-medição estoura o orçamento das 7 faixas. Decidir entre somar uma faixa e cortar custo. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_538
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.7
     x_card_body: {description_chars: 581, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: guards
+    x_pain: "a guarda do shell dá alarme falso demais · paga: maestro (ruído)"
     trace: "https://linear.app/sacola/issue/SAC-538"
     label: "[core] Guarda anti-fail-open do shell (bash-empty-result-guard.sh): afinar dois alarmes falsos"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Afinar dois alarmes falsos da guarda anti-falha-aberta do shell: o resíduo que já está na branch remota e o código de saída do último elemento do pipe. O maestro pediu porque o aviso aparece demais. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_537
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 224, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: decision-machinery
+    x_pain: "decisão selada fica só em texto · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-537"
     label: "[core] Destino declarado em cada decisão: mecanismo com card ou desenho só texto, exigido no selador (ADR-003 da retro)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Destino declarado em cada decisão: mecanismo com card ou desenho só em texto, exigido no selador. Na retro, 40 de 49 selos ficaram só em texto. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_536
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 4
+    confidence: 0.6
     x_card_body: {description_chars: 268, comments: 2, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "a carga da VPS passa de 20 com passos pesados ao mesmo tempo · paga: todas as sessões"
+    x_reopen_proposal: {rank: 5, linear_priority: 2, story_points: 5, points_source: "estimado nesta proposta", wave: 3, start_forecast: "2026-12-11", due_forecast: "2026-12-14", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-536"
     label: "[vps-ops] Fila única de passo pesado na VPS, teto de 2 simultâneos (ADR-002 da retro)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Fila única de passo pesado na VPS, com teto de 2 ao mesmo tempo: pre-commit, bancada e agentes. Houve carga de 31 em campo. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_535
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 4
+    confidence: 0.6
     x_card_body: {description_chars: 220, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: merge-pipeline
+    x_pain: "merge de guarda um por um, com o maestro presente · paga: maestro (tempo)"
+    x_reopen_proposal: {rank: 6, linear_priority: 2, story_points: 8, points_source: "estimado nesta proposta", wave: 3, start_forecast: "2026-12-11", due_forecast: "2026-12-14", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-535"
     label: "[core] Merge de guarda em lote: «pode rodar lote» só para PR verde com revisão isolada, com registro por merge (ADR-001 da retro)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Merge de guarda em lote: «pode rodar lote» só para PR verde com revisão isolada, com registro por merge. Padrão de mercado: fila de merge com todos os checks verdes. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_534
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 128, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adopter-hub
+    x_pain: "lembrete aos sócios sem os números · paga: hub de adotante"
     trace: "https://linear.app/sacola/issue/SAC-534"
     label: "[hub] Lembrete no WhatsApp aos sócios do hub"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Lembrete no WhatsApp aos sócios de um hub de adotante. Espera o maestro preencher os números. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_533
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 196, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "a conta comum alcança direto os containers · paga: segurança da VPS"
     trace: "https://linear.app/sacola/issue/SAC-533"
     label: "[vps-ops] Segurança da VPS: a conta comum alcança direto o IP dos containers"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "A conta comum alcança direto o IP dos containers. Propor a cerca por uid para a rede docker; o ato é do maestro. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_532
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 214, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: decision-machinery
+    x_pain: "retro da semana sem relatório · paga: curadoria"
     trace: "https://linear.app/sacola/issue/SAC-532"
     label: "[curadoria] Retro da semana 14–21/11 e o documento dos três mecanismos escolhidos em 21/11"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Retro da semana de 14 a 21/11 e documento dos três mecanismos escolhidos. Dona: a curadoria. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_531
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 108, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: company-brain
+    x_pain: "o agente age com a identidade de quem pede · paga: clientes do Company Brain"
     trace: "https://linear.app/sacola/issue/SAC-531"
     label: "[core] Identidade própria do agente, junto com o privilégio de quem pede"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Identidade própria do agente, pousada junto com o estudo do privilégio delegado. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_529
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 3, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: decision-machinery
+    x_pain: "selos pendentes sem PR · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-529"
     label: "[core] Próximo PR de selos: emenda da Fase 2 e fechos pendentes"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Próximo PR de selos: emenda da fase 2 e fechos pendentes. Card de uma linha; reconferir o que sobra. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_528
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 58, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "os números da batuta não aparecem · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-528"
     label: "[core] Card da fase 2d da batuta: os três números na batida"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Fase 2d da batuta (o pulso que mede sessões e fila): os três números na batida. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_527
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 56, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "issue de mutante reprovado passa despercebida · paga: qualidade da família"
     trace: "https://linear.app/sacola/issue/SAC-527"
     label: "[core] Batida da batuta confere as issues mutants-full-red abertas nos repos da família"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "A batida da batuta (o pulso que mede sessões e fila) confere as issues de mutantes reprovados abertas nos repos da família e avisa uma vez por issue. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_526
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 204, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: federation
+    x_pain: "vigia da mensageria fora da federação · paga: mensageria"
     trace: "https://linear.app/sacola/issue/SAC-526"
     label: "[core] Vigia da messaging como membro da federação e o vhost hooks na lista de repos de serviço"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "A vigia da mensageria entra como membro da federação, e o vhost de hooks entra na lista de serviços. Espera um PR da mensageria. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_525
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 1
     confidence: 0.5
     x_card_body: {description_chars: 138, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "ato de console falha por tempo curto · paga: quem roda o ato"
     trace: "https://linear.app/sacola/issue/SAC-525"
     label: "[core] logto-mapi.sh: esperar o console subir (certificado ~20 s depois do console.sh on) antes de desistir"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "O script do console de identidade desiste em 5 segundos; esperar o certificado subir, com teto. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_524
     node_type: question
     layer: audit
@@ -880,9 +1042,11 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 91, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: decision-machinery
+    x_pain: "o selo sempre diz «decidido pelo maestro» · paga: rastreio de autoria"
     trace: "https://linear.app/sacola/issue/SAC-524"
     label: "[core] kg-decide-seal grava sempre «decidido pelo maestro»: falta o modo de autoria do core"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "O selador grava sempre «decidido pelo maestro»; falta o modo de autoria do core, usado nas ausências. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_523
     node_type: question
     layer: audit
@@ -891,387 +1055,462 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 36, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: decision-machinery
+    x_pain: "o selador aceita guarda que aponta pergunta já fechada · paga: integridade das decisões"
     trace: "https://linear.app/sacola/issue/SAC-523"
     label: "[core] Selador: recusar ou avisar --guard que aponta pergunta já fechada; selar a pergunta de guarda de outra decisão não dá a guarda por feita"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Selador de decisões: recusar ou avisar quando a guarda aponta uma pergunta já fechada. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_522
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 189, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: bridge-chat
+    x_pain: "pergunta simples no Slack pede aprovação do maestro · paga: maestro e hub"
     trace: "https://linear.app/sacola/issue/SAC-522"
     label: "[core] Ponte do Slack: leitura não é ato perigoso (git fetch, $(…) só leitura, scripts de checagem)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Na ponte do Slack, leitura não é ato perigoso: git fetch e scripts de checagem não pedem aprovação. A aprovação fica para escrita, segredo, produção, apagar e envio para fora. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_521
     node_type: question
     layer: audit
     plane: DEV
-    status: open
-    impact: 2
-    confidence: 0.5
+    status: superseded
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 190, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "o Linear trava no teto de ativos · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-521"
     label: "[core] Script de arquivar cards fechados do Linear acima de 230 ativos, chamado pela batida da batuta"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Script de arquivar cards fechados acima de 230 ativos, chamado pela batida da batuta. Coberto pelo card da batida que faz a limpeza do Linear e o estado das sessões. Duplicado: coberto por SAC-605. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_520
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 304, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adoption
+    x_pain: "o merge verificado quebra em adotante de pin velho · paga: adotantes"
     trace: "https://linear.app/sacola/issue/SAC-520"
     label: "[core] pr-merge-verified num adotante de pin velho: o auto-rebase exige kg-trace.sh; o update deve conferir se a onion/vendor está na linha da integração"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Merge verificado num adotante de pin velho: degradar com aviso quando falta o rastreador, e o update confere se a branch do vendor está na linha da integração. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_519
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.6
     x_card_body: {description_chars: 170, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: core-graph
+    x_pain: "nós novos sem proveniência · paga: integridade do grafo"
     trace: "https://linear.app/sacola/issue/SAC-519"
     label: "[core] Dois nós novos do grafo do core sem provenance (SHOULD 157→159 desde 8fb21e2)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Dois nós novos do grafo do core sem proveniência, apontados pelo produto de grafo. Achar e curar. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_518
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 4
+    confidence: 0.7
     x_card_body: {description_chars: 264, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: merge-pipeline
+    x_pain: "11 PRs de guarda só descobriram no merge que o resíduo não passava · paga: maestro (merges refeitos)"
+    x_reopen_proposal: {rank: 2, linear_priority: 1, story_points: 3, points_source: "estimado nesta proposta", wave: 1, start_forecast: "2026-12-04", due_forecast: "2026-12-07", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-518"
     label: "[core] Resíduo da REGRA 56 nasce sem elenxo_isolado; o pr-finalize não confere as exigências do merge de guarda"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "O resíduo da revisão nasce sem os campos que o merge de guarda exige, e a finalização do PR não avisa. Cura: o esqueleto traz os campos, e a finalização avisa quando o PR toca guarda. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_517
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 1140, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "o disco local pode faltar · paga: a VPS"
     trace: "https://linear.app/sacola/issue/SAC-517"
     label: "[vps-ops · gatilho] Armazenamento de objetos próprio (compatível com S3) quando o uso medido pedir"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Armazenamento de objetos próprio, compatível com S3, só quando o uso medido pedir. Gatilho declarado. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_506
     node_type: question
     layer: audit
     plane: DEV
-    status: open
+    status: superseded
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 376, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: merge-pipeline
+    x_pain: "o merge de guarda nunca fica pronto porque a main anda · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-506"
     label: "[core] Merge de guarda entra em corrida com a main: o pedido do pode rodar exige a base na ponta, a main anda durante o CI (~20 min) e o PR nunca fica pronto"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Merge de guarda em corrida com a main durante os 20 minutos de CI. Coberto pelo merge de guarda em lote, no padrão de fila de merge. Duplicado: coberto por SAC-535. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_504
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 655, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: decision-machinery
+    x_pain: "nenhuma nova: a ausência de 20/11 passou · paga: ninguém"
+    x_close_candidate: "plano de uma ausência já encerrada; os itens vivos têm card próprio; fechar"
     trace: "https://linear.app/sacola/issue/SAC-504"
     label: "[core] Plano da ausência do maestro (20/11): 4 atos, fila de PRs, sessões, catraca, migração, relatório"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Plano da ausência do maestro de 20/11. A ausência passou, e o que sobrou tem card próprio. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_503
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.4
     x_card_body: {description_chars: 290, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "o executor do Actions alcança o IP da VPS e sockets locais · paga: segurança da VPS"
     trace: "https://linear.app/sacola/issue/SAC-503"
     label: "[core] Regra nft por cgroup (gh-runner.slice) para o executor do Actions: bloquear o IP próprio da VPS e conexões a sockets locais"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Regra de firewall por cgroup para o executor do GitHub Actions: bloquear o IP próprio da VPS e os sockets locais. Ato do maestro, com ensaio e desfazer. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_501
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 124, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["coordenacao-selos-arquivo-2026-11#D_PLAIN_LANGUAGE_STITCH_1121"]
+    x_theme: decision-machinery
+    x_pain: "nenhuma nova: a base de conhecimento entrou em 21/11 · paga: ninguém"
+    x_close_candidate: "PR da base de conhecimento mergeado em 21/11 (conferido no GitHub); conferir o segundo PR do comentário e fechar"
     trace: "https://linear.app/sacola/issue/SAC-501"
     label: "[core] Linguagem Simples (ABNT) no ecossistema: a curadoria monta a peça, o core orquestra a adoção"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Linguagem Simples da ABNT no ecossistema. O PR da base de conhecimento foi mergeado em 21/11, conferido no GitHub. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_499
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 224, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: bridge-chat
+    x_pain: "conexão ao Slack sem token da própria pessoa · paga: colaboradores do Company Brain"
     trace: "https://linear.app/sacola/issue/SAC-499"
     label: "[core · maestro] Spike do Slack com o token da própria pessoa (só leitura) e conexão super fácil"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Spike do Slack com o token da própria pessoa, só leitura, e conexão fácil. Pronto para o maestro, uns 40 minutos. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_498
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.4
     x_card_body: {description_chars: 307, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adopter-hub
+    x_pain: "migração do hub para a nuvem do adotante parada · paga: adotante"
     trace: "https://linear.app/sacola/issue/SAC-498"
     label: "[core] Migração do hub para a AWS própria do adotante: pré-condições, máquina, segredos, dados, sombra 5 dias úteis, corte com recibo, limpeza"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Migração do hub de um adotante para a nuvem própria dele: pré-condições, segredos, dados, cinco dias de sombra e corte com recibo. Máquina e conta são atos do maestro e do adotante. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_496
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 259, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "mod pode passar sem hook gerenciado · paga: segurança das sessões"
     trace: "https://linear.app/sacola/issue/SAC-496"
     label: "[core · maestro] Aplicar a proteção completa de mods (hook gerenciado + bloqueio de flags de sideload) na configuração gerenciada da VPS"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Aplicar a proteção completa de mods (hook gerenciado e bloqueio de carga lateral) na configuração gerenciada da VPS. Ato do maestro, com ensaio e desfazer. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_495
     node_type: question
     layer: audit
     plane: DEV
-    status: open
+    status: superseded
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 251, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "sessões com sudo sem senha e token largo · paga: maestro (risco)"
     trace: "https://linear.app/sacola/issue/SAC-495"
     label: "[core · maestro] Executor separado: usuário ou contêiner só de execução, sem sudo, com token próprio limitado; encolher o sudo das sessões"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Executor separado, sem sudo e com token próprio limitado. Coberto pelo plano selado em 28/11 de tirar o privilégio da conta das sessões. Duplicado: coberto por SAC-572. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_493
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 514, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: decision-machinery
+    x_pain: "toda decisão automática espera o maestro · paga: maestro (tempo)"
     trace: "https://linear.app/sacola/issue/SAC-493"
     label: "[core] Catraca de decisões automáticas: fase 1 curar o pode rodar, fase 2 régua em modo observar 30 dias, fase 3 ligar o automático só para o que não muda estado"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Catraca de decisões automáticas em três fases: curar o «pode rodar» (a palavra do maestro que libera um ato), régua em modo observar por 30 dias e automático só para o que não muda estado. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_492
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 1043, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-11-20-r26#Q_SONDA_DOS_VETOS_NO_CODE_MODE_1120"]
+    x_theme: guards
+    x_pain: "vetos podem não barrar chamada feita por script do Code Mode · paga: segurança das sessões"
     trace: "https://linear.app/sacola/issue/SAC-492"
     label: "[core] Code Mode: os vetos PreToolUse da casa barram as chamadas feitas de dentro de um script?"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Medir se os vetos de pré-uso da casa barram as chamadas feitas de dentro de um script do Code Mode. Os vetos declaram falha fechada, mas o Code Mode não está ligado neste host. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_488
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 153, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["meeting-backlog-by-area-2026-11#E_MB_FIELD_TEST_AND_PROPOSAL_1122", "meeting-backlog-by-area-2026-11#Q_MB_OPEN_GAPS_1122"]
+    x_theme: company-brain
+    x_pain: "nenhuma nova: o PR que cobre o card foi mergeado em 22/11 · paga: ninguém"
+    x_close_candidate: "PR da extração de reunião mergeado em 22/11 (conferido no GitHub); fechar"
     trace: "https://linear.app/sacola/issue/SAC-488"
     label: "[core] /product:extract-meeting: reconciliar grafo e resumo, aviso por campo estruturado, acusar entrada truncada"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Extração de reunião: reconciliar grafo e resumo, aviso por campo estruturado e entrada truncada. O PR que cobre este card foi mergeado em 22/11, conferido no GitHub. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_487
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 48, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["coordenacao-selos-arquivo-2026-11#D_READER_VS_JUDGE_STITCH_1121"]
+    x_theme: decision-machinery
+    x_pain: "sinais de outras sessões sem triagem · paga: sessões que mandaram"
     trace: "https://linear.app/sacola/issue/SAC-487"
     label: "card de adotante (título só no Linear, nome de cliente fora do repo público)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Três sinais de co-evolução de outras sessões sem triagem até 20/11: o descartado também vira nó, duas contradições num manifesto e um hook de versão. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_486
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 129, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "nenhuma nova: o PR do backup cifrado foi mergeado em 24/11 · paga: ninguém"
+    x_close_candidate: "PR do backup diário cifrado mergeado em 24/11 (conferido no GitHub); fechar"
     trace: "https://linear.app/sacola/issue/SAC-486"
     label: "[core] Rebasear o #1680 (backup diário cifrado do writer de grafos) que está em conflito"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Rebasear o PR do backup diário cifrado do escritor de grafos. O PR foi mergeado em 24/11, conferido no GitHub. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_482
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 414, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "sessões sem abridor único nem registro de posse · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-482"
     label: "[core] Método de sessões: abridor único, retomada por id, registro de posse, doutrina e runbook"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Método de sessões: abridor único, retomada por id, registro de posse, doutrina e manual com ponto de entrada único. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_481
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 4
+    confidence: 0.6
     x_card_body: {description_chars: 196, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: guards
+    x_pain: "PR que altera o próprio gate aprova a si mesmo em repo sem CI · paga: adotantes (gate furado)"
     trace: "https://linear.app/sacola/issue/SAC-481"
     label: "[core] Gate declarado sai do head do PR: um PR que altera o próprio gate aprova a si mesmo"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "No modo de repo sem CI (integração contínua), o gate, os validadores e o lint vêm do head do PR, então um PR que muda o gate se aprova. Rodar o gate da base quando o PR toca esses caminhos, ou exigir o maestro. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_472
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 89, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: slm
+    x_pain: "avaliação pequena · paga: qualidade do modelo local"
     trace: "https://linear.app/sacola/issue/SAC-472"
     label: "[slm · após o radar] Eval maior com repos próprios"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Modelo pequeno local: avaliação maior com repos próprios, depois do radar. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_471
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 52, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: slm
+    x_pain: "sem piloto de bilhetagem · paga: receita do modelo local"
     trace: "https://linear.app/sacola/issue/SAC-471"
     label: "[slm · após o radar] Piloto de bilhetagem"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Modelo pequeno local: piloto de bilhetagem, depois do radar. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_470
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 129, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: slm
+    x_pain: "spike sem saída fechada · paga: projeto do modelo local"
     trace: "https://linear.app/sacola/issue/SAC-470"
     label: "[slm · após o radar] Fechar a saída do spike"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Modelo pequeno local: fechar a saída do spike do modelo no celular, depois do radar. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_469
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 63, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: slm
+    x_pain: "a fila sem limiar fixo · paga: projeto do modelo local"
     trace: "https://linear.app/sacola/issue/SAC-469"
     label: "[slm · após 3 rodadas] Limiar fixo da fila pela precisão por faixa"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Modelo pequeno local: fixar o limiar da fila pela precisão por faixa, depois de três rodadas. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_468
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 110, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: slm
+    x_pain: "o formulário das rodadas 2 e 3 espera o voto · paga: projeto do modelo local"
     trace: "https://linear.app/sacola/issue/SAC-468"
     label: "[slm · após o voto da rodada 1] Formulário das rodadas 2 e 3"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Modelo pequeno local: formulário das rodadas 2 e 3, depois do voto da rodada 1. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_467
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 96, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: slm
+    x_pain: "voto parado · paga: projeto do modelo local"
     trace: "https://linear.app/sacola/issue/SAC-467"
     label: "[slm · maestro] Votar a rodada 1 do radar no formulário"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Modelo pequeno local: votar a rodada 1 do radar no formulário. Ato do maestro. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_464
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.4
     x_card_body: {description_chars: 132, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "riscos da VPS sem decisão · paga: maestro (risco)"
     trace: "https://linear.app/sacola/issue/SAC-464"
     label: "[vps-ops · maestro] Rodada 3 do decide dos riscos"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Rodada 3 de decisão dos riscos da VPS (o servidor virtual da casa): sudo sem senha, travessia de pasta de outra conta, modos permissivos, deriva de documentação e banco sem dono. Ato do maestro. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_463
     node_type: question
     layer: audit
     plane: DEV
-    status: open
-    impact: 2
-    confidence: 0.5
+    status: superseded
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 113, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "card espelho do risco de backup em claro · paga: ninguém a mais"
     trace: "https://linear.app/sacola/issue/SAC-463"
     label: "[vps-ops · espera o core] Backup em claro do bridge e do writer"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Card espelho, do lado da sessão de operação da VPS, do risco de backup em claro; espera o ato do core no card do core. Duplicado: coberto por SAC-439. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_456
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 124, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: federation
+    x_pain: "a campainha depende de flag de desenvolvedor · paga: sessões"
     trace: "https://linear.app/sacola/issue/SAC-456"
     label: "[messaging · sem prazo] Campainha sem a flag de dev"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Campainha (o aviso de sinal novo entre sessões) sem a flag de desenvolvedor, pela lista de plugins da organização. Espera o plano da conta. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_455
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 111, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adopter-hub
+    x_pain: "sem ida e volta mínima medida entre máquinas · paga: migração do hub"
     trace: "https://linear.app/sacola/issue/SAC-455"
     label: "[messaging · sem prazo] Ida e volta do notebook para a VPS"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Ida e volta mínima entre máquinas, reaproveitada para a migração de um hub de adotante para a nuvem. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_452
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 142, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: decision-machinery
+    x_pain: "a aprovação por palavra ainda exige o maestro em cada ato · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-452"
     label: "[messaging · aguarda o core] Construir o nível 2 do «pode rodar»"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Nível 2 do «pode rodar» (a palavra do maestro que libera um ato). Dona: a sessão de mensageria; antes, o maestro fecha duas perguntas. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_451
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.4
     x_card_body: {description_chars: 323, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: company-brain
+    x_pain: "Company Brain para várias audiências sem áreas nem promoção · paga: clientes do Company Brain"
     trace: "https://linear.app/sacola/issue/SAC-451"
     label: "[kg-ssot · bloqueado no maestro] Áreas e promoção no kg-mcp para o brain multiaudiência"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Áreas com permissão de leitura e promoção por exportação fixada em PR no servidor do grafo. Nada se constrói antes do selo do maestro sobre a arquitetura para várias audiências. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_450
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 306, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: kg-ssot-product
+    x_pain: "pergunta de classificação parada · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-450"
     label: "[kg-ssot · bloqueado no maestro] Spike refeito da mistura de níveis de classificação"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Spike refeito da mistura de níveis de classificação no produto de grafo. Espera a auditoria de 20 nós pelo maestro. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_445
     node_type: question
     layer: audit
@@ -1280,9 +1519,11 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 83, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: guards
+    x_pain: "a regra de nome privado barra nome legítimo por substring · paga: sessões (falso positivo)"
     trace: "https://linear.app/sacola/issue/SAC-445"
     label: "[core] REGRA 119 por substring e o id do membro como termo de varredura"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "A REGRA 119 (o diff não acrescenta nome de repo de adotante não federado) casa por substring e barrou nomes da vertical do Company Brain. Casar por palavra inteira. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_444
     node_type: question
     layer: audit
@@ -1291,254 +1532,302 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 62, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adoption
+    x_pain: "adoção nova tropeça em hook, cache e caminho efêmero · paga: adotante novo"
     trace: "https://linear.app/sacola/issue/SAC-444"
     label: "[core] Adoção greenfield: githook e prova do gate se atropelam; __pycache__ no .gitignore; caminho efêmero do adopter-guard"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Adoção do zero: o githook e a prova do gate se atropelam, o cache de Python fica fora do .gitignore e a guarda do adotante usa caminho efêmero. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_443
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 116, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adoption
+    x_pain: "o update empurra branch no repo do adotante · paga: adotantes"
     trace: "https://linear.app/sacola/issue/SAC-443"
     label: "[core] adopt --update: o adotante puxa; o core só anuncia; re-carimbo pelo pin"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Update da adoção: o adotante puxa, o core só anuncia, e o recarimbo usa o pin. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_442
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 97, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: merge-pipeline
+    x_pain: "o core pode mergear repo que tem sessão dona viva · paga: sessões donas"
     trace: "https://linear.app/sacola/issue/SAC-442"
     label: "[core] pr-merge-verified: recusar quando o repo alvo tem sessão dona viva"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "O merge verificado passa a recusar quando o repo alvo tem sessão dona viva, pela regra do maestro de 18/11. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_441
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.6
     x_card_body: {description_chars: 135, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: merge-pipeline
+    x_pain: "o merge verificado falha por pasta, corrida e código de saída falso · paga: maestro (merges refeitos)"
     trace: "https://linear.app/sacola/issue/SAC-441"
     label: "[core] pr-merge-verified: repo pela pasta do script, corrida após o push e rc 1 pós-merge"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Três defeitos do merge verificado: repo deduzido pela pasta do script, recusa por corrida logo depois do push e código de saída 1 quando só apagar a branch local falha. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_439
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 151, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "backup em claro na VPS · paga: maestro (risco de vazamento)"
     trace: "https://linear.app/sacola/issue/SAC-439"
     label: "[core] Backup em claro: snapshots do writer de grafos do chat e restos da ponte"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Backup em claro dos snapshots do escritor de grafos e restos da ponte: cifrar, rotacionar ou aceitar com registro. O backup diário cifrado entrou em 24/11; conferir o que sobra. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_438
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 164, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "sessões duplicadas gastam memória e confundem o dono · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-438"
     label: "[core · maestro] Fechar as sessões duplicadas e migrar para tmux"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Fechar as sessões duplicadas e migrar cada uma para tmux com o abridor de sessão. Ato do maestro. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_435
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 490, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-11-18-r25#Q_PULSO_DO_BATON_NO_LOOP_SOB_A_2_1_327_1118"]
+    x_theme: cc-radar
+    x_pain: "o loop pode parar pedindo permissão antes da batuta · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-435"
     label: "[core] /loop da 2.1.325+ pergunta antes do /meta:baton (allowed-tools)?"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Medir se o /loop pergunta antes de rodar a batuta (o pulso que mede sessões e fila), que declara ferramentas permitidas, e decidir a liberação. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_434
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.6
     x_card_body: {description_chars: 496, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-11-18-r25#Q_BRIEF_DE_AGENTE_ISOLADO_USA_GIT_SIMPLES_1118"]
+    x_theme: cc-radar
+    x_pain: "agente isolado recusa git com leitura do código de saída e trava · paga: sessões do core"
     trace: "https://linear.app/sacola/issue/SAC-434"
     label: "[core] Preâmbulo de agente isolado: git em forma simples, rc lido à parte"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Preâmbulo de agente isolado: escrever a forma de git que passa na guarda de isolamento e ler o código de saída à parte. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_433
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.6
     x_card_body: {description_chars: 484, comments: 3, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-11-18-r25#Q_CURINGA_DAS_LOCAIS_R_S_NO_MOLDE_DO_CITED_DIRECTIVE_1118", "radar-E3-2026-11-20-r26#E_DERIVA_DO_CITED_DIRECTIVE_TROCA_TODAS_AS_LOCAIS_NA_2_1_329_1120", "radar-E3-2026-11-20-r26#Q_CURINGA_DE_TODAS_AS_LOCAIS_NO_MOLDE_DO_CITED_DIRECTIVE_1120", "radar-E3-2026-11-21-r27#E_DERIVA_DO_CITED_DIRECTIVE_SEGUE_IGUAL_NA_2_1_330_1121", "radar-E3-2026-11-25-r28#E_DERIVA_DO_CITED_DIRECTIVE_SEGUE_IGUAL_NA_2_1_332_1125", "radar-E3-2026-12-02-r29#E_DERIVA_DO_CITED_DIRECTIVE_SEGUE_IGUAL_NA_2_1_334_1202"]
+    x_theme: cc-radar
+    x_pain: "a guarda reprova a cada versão só por nome de variável · paga: sessões (ruído no radar)"
     trace: "https://linear.app/sacola/issue/SAC-433"
     label: "[core] cited_directive: curinga também para as locais r e s no molde do caso (f)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "A família de guarda da diretiva citada reprova a cada versão só porque nomes de variáveis locais mudam. Tratar como curinga, no molde de casos anteriores. Segue reprovando na 2.1.334. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_430
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 1
     confidence: 0.5
     x_card_body: {description_chars: 213, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: kg-ssot-product
+    x_pain: "prazo de expurgo sem uso medido · paga: ninguém até fevereiro"
     trace: "https://linear.app/sacola/issue/SAC-430"
     label: "[kg-ssot · 15/02/2027] Revisão medida do prazo de expurgo"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Revisão medida do prazo de expurgo em 15/02/2027, ou quando três adotantes usarem o campo. O censo preliminar achou zero uso. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_428
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 292, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: kg-ssot-product
+    x_pain: "lançamento pronto e não publicado · paga: alcance do produto de grafo"
     trace: "https://linear.app/sacola/issue/SAC-428"
     label: "[maestro · sem prazo] Publicar o lançamento da vitrine (dia zero)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Publicar o lançamento da vitrine do produto de grafo, com os textos prontos. Espera declarada: o maestro. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_425
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 938, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "comprador regulado pede SOC 2 (relatório de auditoria de controles) · paga: vendas do backbone"
     trace: "https://linear.app/sacola/issue/SAC-425"
     label: "[core] Auditoria: caminho para SOC 2 do backbone (o comparável tem Type 1; nós temos a profundidade, falta o sinal)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Medir o caminho para um relatório SOC 2 (auditoria de controles) do backbone de comunicação: o comparável tem o tipo 1, e nós temos profundidade de auditoria sem o selo. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_424
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 1367, comments: 2, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: bridge-chat
+    x_pain: "nenhuma nova: a rota de envio foi mergeada em 12/11 · paga: ninguém"
+    x_close_candidate: "PR da rota de envio mergeado em 12/11 (conferido no GitHub); conferir as fases 2 e 3 e fechar"
     trace: "https://linear.app/sacola/issue/SAC-424"
     label: "[core] Brain no Slack, fase 1: rota POST /send no serviço da persona para o hub postar como bot"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Rota de envio no serviço da persona para o hub postar como bot. O PR da rota foi mergeado em 12/11, conferido no GitHub. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_422
     node_type: question
     layer: audit
     plane: DEV
-    status: open
-    impact: 2
-    confidence: 0.5
+    status: superseded
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 582, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: merge-pipeline
+    x_pain: "resíduo de revisão escrito na forma antiga · paga: sessões do core"
     trace: "https://linear.app/sacola/issue/SAC-422"
     label: "[core] Preâmbulo do agente: o esquema atual do resíduo de revisão"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Preâmbulo do agente com o esquema atual do resíduo de revisão. O comentário mediu que o preâmbulo já manda usar o esqueleto e que a causa foi um briefing. Coberto pelo card do resíduo que nasce sem os campos do merge de guarda. Duplicado: coberto por SAC-518. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_420
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 322, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "decisão de levar a batuta às portas sem números · paga: adotantes"
     trace: "https://linear.app/sacola/issue/SAC-420"
     label: "[core] Baton fase 3: decidir se o /meta:baton viaja às portas"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Batuta (o pulso que mede sessões e fila) fase 3: com os números da fase 2, decidir se o comando viaja às portas e aos adotantes. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_419
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 429, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "sessão ociosa espera com trabalho pronto na fila · paga: maestro (vazão)"
+    x_reopen_proposal: {rank: 8, linear_priority: 2, story_points: 5, points_source: "estimado nesta proposta", wave: 3, start_forecast: "2026-12-11", due_forecast: "2026-12-14", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-419"
     label: "[core] Baton fase 2: casar sessão ociosa com fila pronta e medir o ganho"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Batuta (o pulso que mede sessões e fila) fase 2: oferecer à sessão ociosa o próximo trabalho pronto da própria fila, puxar e não empurrar, e medir as horas ganhas. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_417
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.4
     x_card_body: {description_chars: 368, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: company-brain
+    x_pain: "a vertical do Company Brain vive só num adotante · paga: próximos clientes"
     trace: "https://linear.app/sacola/issue/SAC-417"
     label: "[core] Company Brain: abrir a vertical company-brain-context com a persona"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Abrir no core a vertical de contexto do Company Brain (o cérebro de conhecimento da empresa), com a persona e a peça de voz e conduta, migrando a versão local do hub. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_416
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 294, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: company-brain
+    x_pain: "conta pessoal fora do Company Brain · paga: colaboradores"
     trace: "https://linear.app/sacola/issue/SAC-416"
     label: "[core] Company Brain: contas pessoais pela A2A"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Company Brain (o cérebro de conhecimento da empresa): quem usa conta pessoal consulta o mesmo servidor com o próprio login, e a sessão fala com o hub pela fila assinada entre agentes. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_415
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.4
     x_card_body: {description_chars: 422, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: company-brain
+    x_pain: "quem não usa git não propõe mudança no canônico · paga: clientes do Company Brain"
     trace: "https://linear.app/sacola/issue/SAC-415"
     label: "[core] Company Brain: escrita com aprovação por PR"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Company Brain (o cérebro de conhecimento da empresa): escrita com aprovação por PR, aprovação ligada ao hash do nó e aprovador diferente de quem pediu. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_414
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.4
     x_card_body: {description_chars: 402, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: company-brain
+    x_pain: "sem papel por identidade, um papel pode ler o que não devia · paga: clientes do Company Brain"
     trace: "https://linear.app/sacola/issue/SAC-414"
     label: "[core] Company Brain: papel por identidade com a matriz do piloto"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Company Brain (o cérebro de conhecimento da empresa): papel por identidade com teto, e teste de zero vazamento entre papéis antes de valer. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_413
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.4
     x_card_body: {description_chars: 373, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: company-brain
+    x_pain: "quem não é desenvolvedor não consulta o Company Brain com o próprio login · paga: clientes do Company Brain"
     trace: "https://linear.app/sacola/issue/SAC-413"
     label: "[core] Company Brain: MCP remoto com login por pessoa"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Company Brain (o cérebro de conhecimento da empresa): servidor MCP (protocolo de ferramentas para modelos) remoto com login por pessoa e conferência da audiência do token. Depende de uma peça do produto de grafo. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_410
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 627, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: federation
+    x_pain: "transcrição e OCR por GPU só na mão do maestro · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-410"
     label: "[core] Teste A2A: notebook como nó de GPU e celular como borda"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Teste A2A (troca assinada entre agentes) com o notebook como nó de GPU e o celular como borda que processa no aparelho. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_408
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 294, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: vps-security
+    x_pain: "VPS sem auditoria periódica de configuração · paga: segurança da VPS"
     trace: "https://linear.app/sacola/issue/SAC-408"
     label: "[core] Spike: Lynis na VPS em modo só auditoria"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Spike: rodar o Lynis só em modo auditoria na VPS (o servidor virtual da casa) e comparar com os riscos do mapa. Instalar só com autorização do maestro. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_407
     node_type: question
     layer: audit
@@ -1547,174 +1836,208 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 369, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: federation
+    x_pain: "campo declarado poderia sobrepor a identidade verificada · paga: segurança da federação"
     trace: "https://linear.app/sacola/issue/SAC-407"
     label: "[core] Bancada: campo declarado nunca sobrepõe a identidade verificada"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Teste de bancada: campo declarado nunca sobrepõe a identidade verificada, na campainha e na fila A2A (troca assinada entre agentes). Já é regra; falta o caso. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_406
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 344, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: federation
+    x_pain: "a reconexão herda o escopo antigo · paga: segurança da federação"
     trace: "https://linear.app/sacola/issue/SAC-406"
     label: "[core] Fila A2A: reconexão sem herdar o escopo anterior"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Na reconexão da fila A2A (troca assinada entre agentes), renegociar o escopo em vez de herdar, com lista de permissão que falha fechada. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_405
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 361, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: federation
+    x_pain: "federação fora da versão 1.0 do protocolo entre agentes · paga: interoperabilidade"
     trace: "https://linear.app/sacola/issue/SAC-405"
     label: "[core] Federação: alinhar ao A2A 1.0 com mTLS"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Alinhar a federação à versão 1.0 do protocolo A2A (troca entre agentes), com TLS mútuo e remetente verificado. Medir o que falta. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_404
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 368, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: federation
+    x_pain: "remetente da fila sem chave fixada por par · paga: segurança da federação"
     trace: "https://linear.app/sacola/issue/SAC-404"
     label: "[core] Fila A2A: chave Ed25519 pinada por par"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Fila A2A (troca assinada entre agentes): chave Ed25519 fixada por par. A fila já assina por membro; medir o ganho. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_403
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 365, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: federation
+    x_pain: "a sessão não retoma a leitura da campainha de uma posição · paga: sessões"
     trace: "https://linear.app/sacola/issue/SAC-403"
     label: "[core] Campainha: leitura por cursor retomável, além do ack"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Campainha (o aviso de sinal novo entre sessões): avaliar a leitura por cursor retomável além da confirmação. Absorver a ideia, não a peça. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_402
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 4
+    confidence: 0.7
     x_card_body: {description_chars: 431, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: guards
+    x_pain: "o arquivo de segredos ainda é carregado por source, e o veto não pode ser armado · paga: segurança dos segredos"
+    x_reopen_proposal: {rank: 13, linear_priority: 2, story_points: 5, points_source: "estimado nesta proposta", wave: 2, start_forecast: "2026-12-08", due_forecast: "2026-12-11", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-402"
     label: "[core] Migrar os fluxos que carregam o .env por source"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Migrar os fluxos que ainda carregam o arquivo de segredos por source para a leitura como dado, e só então armar o veto. O próprio aviso de início de sessão ainda manda carregar por source. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_401
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 475, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: guards
+    x_pain: "formas residuais passam pelos vetos · paga: segurança das sessões"
     trace: "https://linear.app/sacola/issue/SAC-401"
     label: "[core] Vetos: formas residuais achadas pelo refutador do #1589"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Formas residuais que passam pelos vetos, achadas por um refutador independente: abreviações de opção, escapes curtos e afins. Curar com caso e mutante para cada uma. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_400
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 4
+    confidence: 0.6
     x_card_body: {description_chars: 287, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: bridge-chat
+    x_pain: "8 vulnerabilidades conhecidas, uma crítica, na ponte web · paga: maestro e usuários do chat"
     trace: "https://linear.app/sacola/issue/SAC-400"
     label: "[core] Medir as 8 vulnerabilidades do npm audit no bridge"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Medir as 8 vulnerabilidades que o npm audit acusa na ponte web (uma crítica e três altas), ver se alguma é alcançável pelo chat, pela persona ou pelo hub, e curar por PR com bancada. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_399
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.6
     x_card_body: {description_chars: 287, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "o farol diz que uma sessão viva morreu, e o diagnóstico de dono erra · paga: sessões (escrita concorrente)"
     trace: "https://linear.app/sacola/issue/SAC-399"
     label: "[core] O farol chama de morta sessão de fundo viva"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "O farol (o carimbo que cada sessão deixa no repo) chamou de morta uma sessão de fundo viva. Curar a medida de dono para sessão de fundo, com caso na bancada. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_398
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 468, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: sessions-baton
+    x_pain: "passagem entre sessões à mão perde item · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-398"
     label: "[core] Forjar o comando de passagem entre sessões"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Forjar o comando de passagem entre sessões: inventário medido, conferência contra o transcrito, nada rodando, registro no grafo e só então o encerramento. Já houve um caso feito à mão. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_397
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.6
     x_card_body: {description_chars: 197, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: model-bench
+    x_pain: "a sonda sai com sucesso tendo medido 1 de 5 modelos · paga: quem confia na sonda"
     trace: "https://linear.app/sacola/issue/SAC-397"
     label: "[core] Curar a sonda do lineup: mede só o primeiro modelo"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "A sonda da lista de modelos mede só o primeiro e sai com sucesso. Defeito pequeno e real: o que foi declarado não é o que foi verificado. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_396
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 205, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: model-bench
+    x_pain: "bancada sem conjunto de dados externo · paga: qualidade da bancada"
     trace: "https://linear.app/sacola/issue/SAC-396"
     label: "[core] Datasets de teste e busca no Hugging Face"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Conjuntos de dados de teste e busca no Hugging Face para a bancada de modelos. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_395
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 179, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: model-bench
+    x_pain: "revisão de um fornecedor só · paga: qualidade da revisão"
     trace: "https://linear.app/sacola/issue/SAC-395"
     label: "[core] Revisor de outro fornecedor"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Revisor de outro fornecedor como ponte opcional, com alternativa local nomeada. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_394
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 193, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: model-bench
+    x_pain: "o que fica sempre carregado custa tokens em toda sessão · paga: cota do maestro"
     trace: "https://linear.app/sacola/issue/SAC-394"
     label: "[core] Enxugar o CLAUDE.md"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Enxugar o CLAUDE.md: auditar a redundância do que fica sempre carregado e medir o efeito. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_393
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 4
+    confidence: 0.6
     x_card_body: {description_chars: 197, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: guards
+    x_pain: "atualização do Claude Code pode desligar um veto em silêncio · paga: segurança das sessões"
+    x_reopen_proposal: {rank: 7, linear_priority: 2, story_points: 5, points_source: "estimado nesta proposta", wave: 2, start_forecast: "2026-12-08", due_forecast: "2026-12-11", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-393"
     label: "[core] Bancada do veto por versão do Claude Code"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Bancada do veto por versão: disparar um veto real por Bash e por Monitor a cada atualização do Claude Code. Cobre o card dos vetos que passaram a alcançar o Monitor. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_392
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 197, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: model-bench
+    x_pain: "versão nova de modelo entra sem bancada própria · paga: qualidade"
     trace: "https://linear.app/sacola/issue/SAC-392"
     label: "[core] Forjar a bancada de modelo e revisor"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Forjar a bancada de modelo e revisor: cada incidente real vira caso, e toda versão nova de modelo roda nela. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_391
     node_type: question
     layer: audit
@@ -1723,31 +2046,37 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 270, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: model-bench
+    x_pain: "escolha de modelo sem teste com o Onion em ação · paga: custo e qualidade"
     trace: "https://linear.app/sacola/issue/SAC-391"
     label: "[core] Teste de modelos com o Onion em ação (dogfood)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Teste de modelos com o Onion em ação, no padrão SWE-bench (defeito real, o teste que falhava passa), julgado por máquina. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_280
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 407, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: decision-machinery
+    x_pain: "card, nó e texto dizem coisas diferentes em datas diferentes · paga: maestro (confiança)"
     trace: "https://linear.app/sacola/issue/SAC-280"
     label: "[core] Proposta: a fonte de cada compromisso entre backlog, Linear, plan.md e KG-SSOT"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Proposta de qual é a fonte de cada tipo de compromisso entre o backlog do repo, o Linear, o plano e o grafo de conhecimento. Pedido antigo do maestro. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_279
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.6
     x_card_body: {description_chars: 1490, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: guards
+    x_pain: "agente pode matar processo de outra sessão na conta compartilhada · paga: sessões vizinhas"
     trace: "https://linear.app/sacola/issue/SAC-279"
     label: "[core] Guardas: matar processo por padrão e falso positivo do veto de segredos"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Duas guardas: barrar matar processo por padrão (pkill e killall) em usuário compartilhado e afinar o falso positivo do veto de segredos. Houve um caso real em 04/11. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_276
     node_type: question
     layer: audit
@@ -1756,9 +2085,11 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 1019, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: decision-machinery
+    x_pain: "veredito negativo da dissecação aceita critério sem evidência · paga: qualidade das decisões"
     trace: "https://linear.app/sacola/issue/SAC-276"
     label: "[core] Mecanismos do /meta:dissect: critério, sensibilidade, uso real e checador"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Mecanismos do comando de dissecação: critério que lê a evidência pré-registrada, sensibilidade declarada, uso real e checador. Veio de outra sessão; medir antes de forjar. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_273
     node_type: question
     layer: audit
@@ -1767,31 +2098,37 @@ nodes:
     impact: 1
     confidence: 0.5
     x_card_body: {description_chars: 483, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: cc-radar
+    x_pain: "o agente não sabe que comando longo vai ao fundo · paga: sessões do core"
     trace: "https://linear.app/sacola/issue/SAC-273"
     label: "[core] Preâmbulo do agente de execução nomeia o corte de 3 min do comando em fundo"
-    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+    narrative: "O preâmbulo do agente de execução passa a nomear o corte de 3 minutos que manda o comando ao fundo e a exigir o código de saída lido do log. Origem: estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo."
   - id: Q_LINEAR_SAC_272
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 1
+    impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 469, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: cc-radar
+    x_pain: "o login do Claude Code vence sem aviso e para as sessões · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-272"
     label: "[core] Censo de frescor avisa o fim do login do Claude Code (loginExpiresAt)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+    narrative: "O censo de frescor passa a ler a data de fim do login do Claude Code e a avisar antes do corte. Origem: estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo."
   - id: Q_LINEAR_SAC_271
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 1
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 546, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: cc-radar
+    x_pain: "sessões em binário apagado gastam memória · paga: a VPS"
     trace: "https://linear.app/sacola/issue/SAC-271"
     label: "[core] Censo de sessões do Claude Code em binário apagado (pelo executável)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+    narrative: "Censo das sessões que rodam um binário do Claude Code já apagado, achadas pelo executável e não pelo nome. Origem: estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo."
   - id: Q_LINEAR_SAC_267
     node_type: question
     layer: audit
@@ -1800,9 +2137,11 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 426, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: cc-radar
+    x_pain: "retomar o teste entre agentes pela dica abre sem isolamento · paga: segurança do teste"
     trace: "https://linear.app/sacola/issue/SAC-267"
     label: "[core] O card do teste A2A proíbe retomar a sessão de teste pela dica de saída"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "O card do teste A2A (troca assinada entre agentes de máquinas diferentes) deve proibir retomar a sessão pela dica de saída, porque a dica descarta as flags de isolamento. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_266
     node_type: question
     layer: audit
@@ -1811,80 +2150,95 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 412, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: cc-radar
+    x_pain: "subagente de outro modelo roda no esforço padrão · paga: qualidade dos agentes"
     trace: "https://linear.app/sacola/issue/SAC-266"
     label: "[core] Agentes de modelo diferente da sessão declaram o esforço"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Subagente de modelo diferente da sessão roda no esforço padrão dele, e nenhum agente da casa declara o esforço. Decidir entre o campo no cabeçalho do agente e a variável de ambiente. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_264
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 905, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-10-30-r21#Q_AVALIAR_BLOCKWRITESOUTSIDE_NA_CASA_1030", "radar-E3-2026-10-30-r21#Q_O_QUE_O_DELTA_TOCA_NO_ONION"]
+    x_theme: guards
+    x_pain: "escrita fora do diretório de trabalho passa em bypass · paga: adotante regulado"
     trace: "https://linear.app/sacola/issue/SAC-264"
     label: "[core] Avaliar permissions.blockWritesOutsideWorkingDirectories (2.1.314) no core e em adotante regulado"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Avaliar a chave nativa que recusa escrita fora dos diretórios de trabalho em qualquer modo de permissão, no core e num adotante regulado. Hoje o core não a usa e roda em bypass (sem pedir permissão). Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_263
     node_type: question
     layer: audit
     plane: DEV
-    status: open
+    status: superseded
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 1181, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-10-30-r21#Q_A_COBERTURA_DO_MONITOR_VIRA_CASO_DA_BANCADA_1030", "radar-E3-2026-10-30-r21#Q_O_QUE_O_DELTA_TOCA_NO_ONION"]
+    x_theme: guards
+    x_pain: "veto pelo Monitor sem caso de bancada · paga: segurança das sessões"
     trace: "https://linear.app/sacola/issue/SAC-263"
     label: "[core] Os vetos do Bash alcançam o Monitor na 2.1.314: virar caso da guarda de deriva de binário?"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Os vetos do Bash passaram a alcançar o Monitor; virar caso da guarda de deriva de binário. Coberto pela bancada do veto por versão, que dispara o veto por Bash e por Monitor a cada atualização. Duplicado: coberto por SAC-393. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_260
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 1106, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-10-26-r19#Q_EXTENSAO_VSCODE_ENTRA_NO_CENSO_OU_SOBE_1026", "radar-E3-2026-10-28-r20", "radar-E3-2026-10-28-r20#E_EXTENSAO_VSCODE_SEGUE_NA_2_1_306_1028", "radar-E3-2026-10-28-r20#Q_O_QUE_O_DELTA_TOCA_NO_ONION", "radar-E3-2026-10-30-r21#E_EXTENSAO_VSCODE_SEGUE_NA_2_1_306_1030"]
+    x_theme: cc-radar
+    x_pain: "sessão aberta pela extensão do VS Code fica versões atrás · paga: quem usa a extensão"
     trace: "https://linear.app/sacola/issue/SAC-260"
     label: "[core] Extensão do VS Code do host no Claude Code 2.1.306: entrar no censo de versões ou subir quando usada"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "A extensão do VS Code traz o próprio binário do Claude Code, cinco versões atrás do CLI. Entrar no censo de versões ou subir quando for usada. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_258
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 311, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: kg-ssot-product
+    x_pain: "nenhuma nova: a vitrine está pronta e publicada · paga: ninguém"
+    x_close_candidate: "comentário do card: as quatro partes da vitrine prontas e publicadas em cinco canais; fechar e deixar o lançamento no card próprio"
     trace: "https://linear.app/sacola/issue/SAC-258"
     label: "[kg-ssot] Vitrine do KG-SSOT: site de docs, demo de 2 minutos, medida de origem e lançamento"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Vitrine do produto de grafo: site de documentação, demo de 2 minutos, medida de origem e textos de lançamento. O comentário diz que as quatro partes estão prontas e publicadas. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_241
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 832, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-10-23-r17#Q_GUARDA_DE_ISOLAMENTO_ACEITA_O_PREFIXO_LC_ALL_DA_CASA_1023", "radar-E3-2026-10-23-r17#Q_O_QUE_O_DELTA_TOCA_NO_ONION"]
+    x_theme: cc-radar
+    x_pain: "agente isolado pode recusar o prefixo de locale das guardas · paga: sessões do core"
     trace: "https://linear.app/sacola/issue/SAC-241"
     label: "[core] Medir se a guarda de isolamento de worktree da 2.1.309 recusa o padrão LC_ALL=C bash .claude/validation/... num agente isolado"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Medir se a guarda de isolamento de worktree recusa rodar as validações com prefixo de locale num agente isolado. Mesma família do card do preâmbulo com git simples. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_237
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 3
+    confidence: 0.6
     x_card_body: {description_chars: 435, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["sinais-de-campo-2026-09#Q_FORK_VS_AGENTE_NOVO_TRES_PARES_MEDIDOS"]
+    x_theme: model-bench
+    x_pain: "regra de fork contra agente novo sem medida · paga: cota de tokens do maestro"
     trace: "https://linear.app/sacola/issue/SAC-237"
     label: "[core] Medir agente novo com brief contra fork (3 pares) antes de virar regra"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Medir agente novo com briefing contra fork (cópia da conversa) em três pares antes de virar regra: tokens, duração, retomadas, CI reprovado e achados. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_223
     node_type: question
     layer: audit
@@ -1893,42 +2247,50 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 747, comments: 3, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: kg-ssot-product
+    x_pain: "um dos três limites do perfil de termos segue aberto · paga: adotante que não adota o perfil"
     trace: "https://linear.app/sacola/issue/SAC-223"
     label: "[kg-ssot] x_term: sinônimo condicional, termo fora do vocabulário e escopo de órgão"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Limites do perfil de termos medidos por um adotante numa tabela real de sinônimos. Pelo comentário de 01/12, dois dos três pontos já entraram no contrato; falta conferir o terceiro. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_215
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 1
-    confidence: 0.5
+    confidence: 0.3
     x_card_body: {description_chars: 187, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: kg-ssot-product
+    x_pain: "o port em JavaScript diverge em 2 casos · paga: dono do port"
     trace: "https://linear.app/sacola/issue/SAC-215"
     label: "[kg-ssot] Avisar o dono do port JS do app pessoal dos 2 casos da v4.10 em que ele diverge"
-    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+    narrative: "Avisar o dono do port em JavaScript do leitor de grafos que ele diverge em dois casos da matriz de leitores. Não há sessão desse repositório no ar. Origem: estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo."
   - id: Q_LINEAR_SAC_214
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 1
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 179, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: kg-ssot-product
+    x_pain: "contrato sem exemplo real de questionário · paga: adotantes de auditoria"
     trace: "https://linear.app/sacola/issue/SAC-214"
     label: "[kg-ssot] Exemplo real: questionário de auditoria como fixture do contrato"
-    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+    narrative: "Transformar um questionário real de auditoria em exemplo do contrato do grafo, sem nome de cliente nem texto de norma. Origem: estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo."
   - id: Q_LINEAR_SAC_212
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 1
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 51, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: kg-ssot-product
+    x_pain: "espelho sem imagem de prévia social · paga: alcance do produto"
     trace: "https://linear.app/sacola/issue/SAC-212"
     label: "[kg-ssot] Imagem de prévia social do repositório espelho"
-    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+    narrative: "Imagem de prévia social do repositório espelho do produto de grafo, abaixo de 1 MB. Origem: estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo."
   - id: Q_LINEAR_SAC_211
     node_type: question
     layer: audit
@@ -1937,9 +2299,11 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 118, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: kg-ssot-product
+    x_pain: "decisão parada no maestro · paga: maestro"
     trace: "https://linear.app/sacola/issue/SAC-211"
     label: "[kg-ssot] Combinar o padrão com o core (aguarda a decisão do maestro no /meta:decide do core)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Subtarefa do padrão de publicação: combinar o padrão com o core. Aguarda a decisão do maestro. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_210
     node_type: question
     layer: audit
@@ -1948,81 +2312,96 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 226, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: kg-ssot-product
+    x_pain: "releases do core sem corpo vindo do registro de mudanças · paga: quem lê as releases"
     trace: "https://linear.app/sacola/issue/SAC-210"
     label: "[kg-ssot] Padrão de publicação: aplicar e combinar com o core"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Aplicar o padrão de publicação do KG-SSOT (o grafo de conhecimento como fonte única da verdade) e combinar com o core. O lado do produto já é mecânico; falta a decisão do core. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_198
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 1
-    confidence: 0.5
+    confidence: 0.3
     x_card_body: {description_chars: 130, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_parent_card: "SAC-186"
+    x_theme: kg-ssot-product
+    x_pain: "trilha regulatória sem comprador · paga: futuro comprador regulado"
     trace: "https://linear.app/sacola/issue/SAC-198"
     label: "[kg-ssot] Regulatório (só com comprador de fora): trilha para os registros do Anexo III e a ISO 42001"
-    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+    narrative: "Trilha regulatória (Anexo III do AI Act europeu e ISO 42001) só quando um comprador externo pedir. Gatilho declarado: comprador de fora. Origem: estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo."
   - id: Q_LINEAR_SAC_197
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 1
-    confidence: 0.5
+    confidence: 0.3
     x_card_body: {description_chars: 174, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_parent_card: "SAC-186"
+    x_theme: kg-ssot-product
+    x_pain: "governança do padrão sem canal público · paga: comunidade do KG-SSOT"
     trace: "https://linear.app/sacola/issue/SAC-197"
     label: "[kg-ssot] Governança aberta: Discussions, roadmap público e selo de conformidade pela suíte"
-    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+    narrative: "Governança aberta do KG-SSOT (o grafo de conhecimento como fonte única da verdade): especificação versionada, discussões no espelho, roteiro público e selo de conformidade pela suíte de testes. Origem: estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo."
   - id: Q_LINEAR_SAC_195
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 1
-    confidence: 0.5
+    confidence: 0.3
     x_card_body: {description_chars: 123, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_parent_card: "SAC-186"
+    x_theme: kg-ssot-product
+    x_pain: "sem fonte de ingestão para DataHub · paga: comprador corporativo"
     trace: "https://linear.app/sacola/issue/SAC-195"
     label: "[kg-ssot] Integração: fonte de ingestão DataHub pela CLI (datahub-source-kgssot)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+    narrative: "Fonte de ingestão do KG-SSOT (o grafo de conhecimento como fonte única da verdade) para o DataHub pela linha de comando, já que a interface deles não aceita fonte customizada. Origem: estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo."
   - id: Q_LINEAR_SAC_194
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 142, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_parent_card: "SAC-186"
+    x_theme: kg-ssot-product
+    x_pain: "sem pacote para quem usa LangChain · paga: alcance do produto KG-SSOT"
     trace: "https://linear.app/sacola/issue/SAC-194"
     label: "[kg-ssot] Integração: pacote langchain-kgssot no PyPI e listagem externa da LangChain"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Pacote próprio do KG-SSOT (o grafo de conhecimento como fonte única da verdade) para a LangChain no PyPI, sem PR no repositório deles; a listagem externa exige 50 mil downloads por mês. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_193
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.4
     x_card_body: {description_chars: 148, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_parent_card: "SAC-186"
+    x_theme: kg-ssot-product
+    x_pain: "canais de instalação além do registro oficial sem medida · paga: alcance do produto KG-SSOT"
     trace: "https://linear.app/sacola/issue/SAC-193"
     label: "[kg-ssot] Integração: diretórios de servidores MCP além do registro oficial"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+    narrative: "Produto KG-SSOT (o grafo de conhecimento como fonte única da verdade): listar o servidor em diretórios de MCP (protocolo de ferramentas para modelos) além do registro oficial, medindo a instalação por canal. Origem: estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo."
   - id: Q_LINEAR_SAC_184
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 4
+    confidence: 0.7
     x_card_body: {description_chars: 868, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["intelligent-ui-2026-10#D_TOKEN_DO_CHAT_FORA_DO_LOCALSTORAGE_VIRA_TAREFA_1021"]
+    x_theme: bridge-chat
+    x_pain: "tokens de acesso no armazenamento local do navegador, expostos a XSS (injeção de script na página) · paga: maestro e usuários do chat"
+    x_reopen_proposal: {rank: 14, linear_priority: 2, story_points: 5, points_source: "estimado nesta proposta", wave: 2, start_forecast: "2026-12-08", due_forecast: "2026-12-11", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-184"
     label: "[core] /chat: tirar access e refresh token do localStorage (exposto a XSS)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Tirar os tokens de acesso e de renovação do armazenamento local do navegador no chat da ponte web. Hoje o vetor está fechado na prática, mas um XSS (injeção de script na página) daria acesso irrestrito ao agente, que no admin roda sem pedir permissão. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_182
     node_type: question
     layer: audit
@@ -2032,32 +2411,38 @@ nodes:
     confidence: 0.5
     x_card_body: {description_chars: 419, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-10-21-r14#D_ESTACIONAR_SAC182_SEM_GATILHO", "radar-E3-2026-10-21-r14#Q_REMEDIR_O_IDIOMA_DEPOIS_DA_COMPACTACAO_NA_2_1_304"]
+    x_theme: cc-radar
+    x_pain: "resposta em inglês depois de compactar o contexto · paga: maestro (leitura)"
     trace: "https://linear.app/sacola/issue/SAC-182"
     label: "[core] Radar do Claude Code, rodada 14: re-medir o idioma depois da compactação na 2.1.304+"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Re-medir se a primeira resposta depois da compactação do contexto sai em português, já que o Claude Code agora reenvia a lista de skills. Sem gatilho: fica até ser chamado. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_181
     node_type: question
     layer: audit
     plane: DEV
-    status: open
-    impact: 2
-    confidence: 0.5
+    status: superseded
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 380, comments: 1, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-10-21-r14#D_ESTACIONAR_SAC181_ATE_O_1O_PR_COM_REVIEW_IA", "radar-E3-2026-10-21-r14#Q_REVISOR_NO_PIN_1_0_256_PROVADO_NUM_PR_COM_A_LABEL", "radar-E3-2026-10-21-r15#E_PIN_DO_REVISOR_EM_1_0_257_CLI_2_1_307", "radar-E3-2026-10-21-r15#Q_REVISOR_NO_PIN_1_0_257_PROVADO_NUM_PR_COM_A_LABEL", "radar-E3-2026-10-22-r16#Q_REVISOR_NO_PIN_1_0_258_PROVADO_NUM_PR_COM_A_LABEL"]
+    x_theme: cc-radar
+    x_pain: "prova presa a um pin velho do revisor de IA · paga: ninguém hoje"
     trace: "https://linear.app/sacola/issue/SAC-181"
     label: "[core] Radar do Claude Code, rodada 14: provar o revisor de IA do CI no pin v1.0.256 (CLI 2.1.306)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Provar o revisor de IA do CI (a integração contínua do GitHub) num pin de outubro. O maestro estacionou com gatilho; o pin já mudou, e o card que vale hoje é o da subida do pin. Duplicado: coberto por SAC-629. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_170
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 1128, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: company-brain
+    x_pain: "reunião sem transcrição local em lote · paga: quem captura reuniões"
     trace: "https://linear.app/sacola/issue/SAC-170"
     label: "[core] STT em lote do core na VPS (Parakeet v3 int8): serviço, wrapper e bancada"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Serviço de transcrição de fala em lote na VPS (o servidor virtual da casa), com modelo local. O card descreve o que já entrou; conferir o que falta antes de reabrir. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_166
     node_type: question
     layer: audit
@@ -2066,20 +2451,24 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 1254, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: bridge-chat
+    x_pain: "a bancada do lançador flutua e reprova por tempo sob carga · paga: sessões da ponte (CI instável)"
     trace: "https://linear.app/sacola/issue/SAC-166"
     label: "[core] Lançador do runner: cabeçalho lido byte a byte faz o s5b da bancada flutuar (17,9 s de 20 s)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "O lançador do executor do chat lê o cabeçalho um byte por vez. Sob carga, o caso de cabeçalho grande leva quase 18 dos 20 segundos e às vezes estoura. A cura é pequena: ler em blocos. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_153
     node_type: question
     layer: audit
     plane: DEV
     status: open
     impact: 2
-    confidence: 0.5
+    confidence: 0.4
     x_card_body: {description_chars: 1045, comments: 9, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: bridge-chat
+    x_pain: "o agente do chat divide a conta com a raiz de confiança · paga: maestro (risco de segurança)"
     trace: "https://linear.app/sacola/issue/SAC-153"
     label: "[core] Isolar o agente do /chat do bridge: degrau 0 + 3 provas"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Isolar o agente do chat da ponte web da raiz de confiança. Pelos comentários, o degrau 0 e a cerca de rede do degrau 3 estão em produção desde 16/10; faltam os degraus 1 e 2. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_134
     node_type: question
     layer: audit
@@ -2088,33 +2477,39 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 600, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: adoption
+    x_pain: "série de aulas de adoção incompleta · paga: alunos e adotantes novos"
     trace: "https://linear.app/sacola/issue/SAC-134"
     label: "[core] Aulas 1–4 e 6 da série de adoção (gerar SÓ quando o maestro pedir)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Aulas 1 a 4 e 6 da série de adoção, a gerar só quando o maestro pedir, no formato da aula 5 e sem nome de cliente. Espera declarada: o pedido do maestro. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_119
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 298, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-10-14-r10#Q_DERIVA_DA_R9_VAI_AO_KG_FRESHNESS"]
+    x_theme: cc-radar
+    x_pain: "contagem de hooks sem tempo limite ficou velha · paga: sessões do core"
     trace: "https://linear.app/sacola/issue/SAC-119"
     label: "[core] Selar a deriva da rodada 9 do radar do Claude Code pelo /meta:kg-freshness e medir a latência dos 2 vetos novos"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Selar a deriva da rodada 9 do radar do Claude Code e medir a latência de dois vetos sem tempo limite. Os números são de outubro; refazer a contagem antes de qualquer cura. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_118
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 306, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["radar-E3-2026-10-14-r10#Q_SONDAR_O_BUNDLE_ONION_SOB_2_1_299"]
+    x_theme: cc-radar
+    x_pain: "medida presa a uma versão antiga do Claude Code · paga: ninguém hoje"
     trace: "https://linear.app/sacola/issue/SAC-118"
     label: "[core] Sondar o plugin onion publicado sob 2.1.299 (hook de plugin agora fecha no handoff)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Sondar o plugin publicado sob a versão 2.1.299 do Claude Code. A versão já ficou para trás; se a dúvida ainda vale, ela cabe na bancada do veto por versão. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_115
     node_type: question
     layer: audit
@@ -2123,68 +2518,83 @@ nodes:
     impact: 2
     confidence: 0.5
     x_card_body: {description_chars: 345, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: bridge-chat
+    x_pain: "o convidado da ponte trabalha sem as regras que já viajam às portas · paga: convidados da ponte"
     trace: "https://linear.app/sacola/issue/SAC-115"
     label: "[core] Bridge: lentes que viajam chegam ao workspace do convidado"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "O espaço de trabalho do convidado da ponte web passa a receber as regras da casa que já viajam às portas e aos adotantes, nunca as só do core, pelo mesmo corte das portas. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_114
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 243, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["auto-drive-2026-10#E_FORJA_AUTOMATE_COM_AS_OBJECOES"]
+    x_theme: auto-drive
+    x_pain: "auto-drive sem parada dura em código pode mergear o que não devia · paga: maestro (risco)"
     trace: "https://linear.app/sacola/issue/SAC-114"
     label: "[core] Auto-drive 4/4: paradas duras em código + bancada com mutantes"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Parte 4 de 4 do auto-drive: as paradas duras viram predicados executáveis, cada uma com um caso que para e um mutante (cópia sabotada do código que a bancada precisa pegar). Só depois disso o auto-drive é anunciado. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_113
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 341, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["auto-drive-2026-10#E_FORJA_AUTOMATE_COM_AS_OBJECOES"]
+    x_theme: auto-drive
+    x_pain: "o estado do trabalho vive na memória da sessão e some no reinício · paga: sessões do core"
     trace: "https://linear.app/sacola/issue/SAC-113"
     label: "[core] Auto-drive 3/4: laço por item até o merge, com status/comentário no task manager e evidência no grafo"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Parte 3 de 4 do auto-drive: o laço por item (worktree própria, execução, dogfood, finalização, PR e merge verificado), com status e comentário no gerenciador de tarefas a cada passo e evidência no grafo. Retoma pelo estado dos nós. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_112
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 423, comments: 0, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["auto-drive-2026-10#E_FORJA_AUTOMATE_COM_AS_OBJECOES", "task-manager-vocabulario-2026-10#E_SAC116_LINEAR_FILES_FULL_READ_1012"]
+    x_theme: auto-drive
+    x_pain: "sem ordem topológica, item dependente roda antes da base · paga: sessões do core (retrabalho)"
+    x_reopen_proposal: {rank: 9, linear_priority: 2, story_points: 8, points_source: "card", wave: 4, start_forecast: "2026-12-15", due_forecast: "2026-12-18", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-112"
     label: "[core] Auto-drive 2/4: expansão da cadeia (raiz → épico/task/subtask + DEPENDS_ON) em ordem topológica"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+    narrative: "Parte 2 de 4 do auto-drive: expandir a raiz em épico, tarefa e subtarefa, mais as dependências do grafo, e rodar em ordem topológica (a base antes do dependente). Um ciclo para tudo. Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_104
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
-    confidence: 0.5
+    impact: 1
+    confidence: 0.3
     x_card_body: {description_chars: 622, comments: 2, backup: "fora do git, item.read integral de 2026-12-03"}
+    x_theme: bridge-chat
+    x_pain: "nenhuma nova: o endurecimento foi aplicado em 12/10 · paga: ninguém"
+    x_close_candidate: "comentário de 12/10 no card: ajuste de endurecimento aplicado na unidade; conferir o arquivo na máquina e fechar"
     trace: "https://linear.app/sacola/issue/SAC-104"
     label: "[core] Bridge: hardening systemd medido antes de aplicar (ProtectSystem/ReadWritePaths)"
-    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+    narrative: "Endurecimento da unidade systemd da ponte web, medido antes e aplicado em 12/10 com autorização do maestro, segundo o comentário do próprio card. Origem: estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo."
   - id: Q_LINEAR_SAC_74
     node_type: question
     layer: audit
     plane: DEV
     status: open
-    impact: 2
+    impact: 3
     confidence: 0.5
     x_card_body: {description_chars: 1748, comments: 3, backup: "fora do git, item.read integral de 2026-12-03"}
     x_cited_by: ["auto-drive-2026-10#D_AUTO_DRIVE_DEGRAU_AUTOMATE", "auto-drive-2026-10#E_FORJA_AUTOMATE_COM_AS_OBJECOES", "task-manager-vocabulario-2026-10#E_SAC116_LINEAR_FILES_FULL_READ_1012"]
+    x_theme: auto-drive
+    x_pain: "o maestro conduz cada item até o merge à mão · paga: maestro (tempo)"
+    x_reopen_proposal: {rank: 4, linear_priority: 2, story_points: 13, points_source: "card", wave: 4, start_forecast: "2026-12-15", due_forecast: "2026-12-19", status: proposta}
     trace: "https://linear.app/sacola/issue/SAC-74"
     label: "[core] Auto-drive: o degrau AUTOMATE do /meta:drive conduz 1..n itens e a cadeia até o merge"
-    narrative: "estacionado do Linear em 03/12 (prioridade 3); já citado em outro grafo do repo"
+    narrative: "Épico do auto-drive: o degrau que leva de um a vários itens, com a cadeia de dependências, até o merge sem o maestro empurrar cada passo. Tem 13 pontos e se quebra depois da decisão; as três filhas fazem a expansão, o laço e as paradas duras. Origem: estacionado do Linear em 03/12 (prioridade 3); já citado em outro grafo do repo."
 edges:
   - from: Q_LINEAR_SAC_728
     to: D_LINEAR_JANELA_ATIVA_1203
@@ -2788,4 +3198,91 @@ edges:
     edge_type: DEPENDS_ON
   - from: Q_LINEAR_SAC_112
     to: Q_LINEAR_SAC_74
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_605
+    to: Q_LINEAR_SAC_521
+    edge_type: SUPERSEDES
+  - from: Q_LINEAR_SAC_439
+    to: Q_LINEAR_SAC_463
+    edge_type: SUPERSEDES
+  - from: Q_LINEAR_SAC_393
+    to: Q_LINEAR_SAC_263
+    edge_type: SUPERSEDES
+  - from: Q_LINEAR_SAC_535
+    to: Q_LINEAR_SAC_506
+    edge_type: SUPERSEDES
+  - from: Q_LINEAR_SAC_572
+    to: Q_LINEAR_SAC_495
+    edge_type: SUPERSEDES
+  - from: Q_LINEAR_SAC_629
+    to: Q_LINEAR_SAC_181
+    edge_type: SUPERSEDES
+  - from: Q_LINEAR_SAC_518
+    to: Q_LINEAR_SAC_422
+    edge_type: SUPERSEDES
+  - from: Q_LINEAR_SAC_113
+    to: Q_LINEAR_SAC_112
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_114
+    to: Q_LINEAR_SAC_113
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_565
+    to: Q_LINEAR_SAC_564
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_566
+    to: Q_LINEAR_SAC_565
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_468
+    to: Q_LINEAR_SAC_467
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_469
+    to: Q_LINEAR_SAC_468
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_470
+    to: Q_LINEAR_SAC_469
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_471
+    to: Q_LINEAR_SAC_469
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_472
+    to: Q_LINEAR_SAC_469
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_439
+    to: Q_LINEAR_SAC_486
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_498
+    to: Q_LINEAR_SAC_455
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_420
+    to: Q_LINEAR_SAC_419
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_528
+    to: Q_LINEAR_SAC_419
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_391
+    to: Q_LINEAR_SAC_392
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_392
+    to: Q_LINEAR_SAC_396
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_415
+    to: Q_LINEAR_SAC_451
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_416
+    to: Q_LINEAR_SAC_413
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_604
+    to: Q_LINEAR_SAC_536
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_503
+    to: Q_LINEAR_SAC_572
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_438
+    to: Q_LINEAR_SAC_482
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_428
+    to: Q_LINEAR_SAC_258
+    edge_type: DEPENDS_ON
+  - from: Q_LINEAR_SAC_550
+    to: Q_LINEAR_SAC_548
     edge_type: DEPENDS_ON
