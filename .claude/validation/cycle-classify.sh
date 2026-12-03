@@ -54,7 +54,7 @@ CARD = re.compile(r'\b[A-Z]{2,6}-[0-9]+\b')
 # siglas de padrão que têm a forma de id de card e não são card (medido no 1º pulso: «UTF-8» saía como card)
 # id nativo do ClickUp na branch (ex.: feature/wdqp10u2t9-login): só onde o provider é clickup, porque a forma sozinha
 # casa sha curto e palavra com dígito (SAC-765)
-CLICKUP_TOK = re.compile(r'^(?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{5,15}$')
+CLICKUP_TOK = re.compile(r'^(?=(?:[a-z]*[0-9]){2})(?=[a-z0-9]*[a-z])[a-z0-9]{9,10}$')
 def _provider():
     v = os.environ.get('TASK_MANAGER_PROVIDER', '').strip().lower()
     if v: return v
@@ -99,7 +99,10 @@ def classify(paths, subject='', body='', branch=''):
     # a branch vai em maiúsculas: «feat/sac-589-x» carrega o card SAC-589
     cards = {c for c in CARD.findall(' '.join((subject or '', body or '', (branch or '').upper()))) if c.split('-')[0] not in NOT_CARD}
     if branch and _provider() == 'clickup':
-        cards |= {t for t in re.split(r'[/_.-]', branch) if CLICKUP_TOK.match(t)}
+        # só o 1º segmento depois do tipo (feature/<id>-...), na forma estreita: oauth2, utf8mb4 e base64 não
+        _seg = branch.split('/', 1)[1] if '/' in branch else branch
+        _t = re.split(r'[_.-]', _seg)[0]
+        if CLICKUP_TOK.match(_t): cards.add(_t)
     card = '|'.join(sorted(cards)) or '-'
     session = 'yes' if SESS_REF.search(body or '') else 'no'
     light = m.group(1).strip()[:120] if m else '-'

@@ -68193,7 +68193,7 @@ run_cycle_receipt_selftests() {
   _crw() {
     local k="$1"; mkdir -p "${k}/h" "${k}/v" "${k}/proj/ops"
     cp -r "${hk}/posttooluse-cycle-receipt.sh" "${hk}/pretooluse-cycle-receipt-guard.sh" "${hk}/pretooluse-moat-gate.sh" "${hk}/lib" "${k}/h/"
-    cp "${eng}" "${k}/v/engineer-cycle.sh"; cp "${REPO_ROOT}/.claude/settings.json" "${k}/settings.json"
+    cp "${eng}" "${k}/v/engineer-cycle.sh"; cp "${REPO_ROOT}/.claude/validation/cycle-classify.sh" "${k}/v/cycle-classify.sh"; cp "${REPO_ROOT}/.claude/settings.json" "${k}/settings.json"
     sed "s#^deploy\tpath\t[^\t]*/\.local/state/onion/cycle/receipts\t#deploy\tpath\t${k}/state/onion/cycle/receipts\t#" "${tsv_real}" > "${k}/proj/ops/moat-targets.tsv"
   }
   # _crp <k> <modo> <json> → roda o hook do recibo como o runner o chama (XDG da bancada); devolve o rc dele
@@ -68249,12 +68249,25 @@ sys.exit(0 if ok else 1)' "${p}"; }
     TASK_MANAGER_PROVIDER=clickup _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:work",args:"wdqp10u2t9 fase 1"}')"
     TASK_MANAGER_PROVIDER=clickup _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:pre-pr",args:"rodar 86adfe9ec depois"}')"
     TASK_MANAGER_PROVIDER=linear _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:work",args:"86adfe9ed fase 1"}')"
-    TASK_MANAGER_PROVIDER=clickup _crp "${k}" tool "$(_crj '.tool_input={skill:"meta:peek",args:"utf8mb4 vale?"}')"
+    TASK_MANAGER_PROVIDER=clickup _crp "${k}" tool "$(_crj '.tool_input={skill:"meta:peek",args:"ab12cd34ef vale?"}')"
+    TASK_MANAGER_PROVIDER=clickup _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:work",args:"sprint12 do card"}')"
+    TASK_MANAGER_PROVIDER=clickup _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:work",args:"oauth2flow pronto"}')"
     TASK_MANAGER_PROVIDER=clickup _crp "${k}" tool "$(jq -c --arg c "${g}" --arg s "${sha}" '.cwd=$c | .tool_input={skill:"engineer:pr",args:$s}' <<< "$(_crj '.')")"
     CR_WHY="$(cd "${k}/state/onion/cycle/receipts" 2>/dev/null && find . -type f | sort | tr '\n' ' ')"
     [ "$(find "${k}/state/onion/cycle/receipts/wdqp10u2t9" -name 'work-*.json' 2>/dev/null | wc -l)" = 1 ] \
       && [ ! -e "${k}/state/onion/cycle/receipts/86adfe9ec" ] && [ ! -e "${k}/state/onion/cycle/receipts/86adfe9ed" ] \
-      && [ ! -e "${k}/state/onion/cycle/receipts/utf8mb4" ] && [ ! -e "${k}/state/onion/cycle/receipts/${sha}" ]; }
+      && [ ! -e "${k}/state/onion/cycle/receipts/ab12cd34ef" ] && [ ! -e "${k}/state/onion/cycle/receipts/${sha}" ] \
+      && [ ! -e "${k}/state/onion/cycle/receipts/sprint12" ] && [ ! -e "${k}/state/onion/cycle/receipts/oauth2flow" ]; }
+  _crcase "forma estreita: sprint12 e oauth2flow não são id do ClickUp" h/posttooluse-cycle-receipt.sh '[a-z0-9]{9,10})$")' '[a-z0-9]{5,15})$")' _cr_c2
+  # (c3) o classificador lê o id nativo só no 1º segmento da branch, na forma estreita, e só com provider clickup
+  _cr_c3() { local k="$1" o1 o2 o3 o4
+    o1="$(echo .claude/x.sh | TASK_MANAGER_PROVIDER=clickup bash "${k}/v/cycle-classify.sh" classify --branch feature/wdqp10u2t9-login | cut -f3)"
+    o2="$(echo .claude/x.sh | TASK_MANAGER_PROVIDER=clickup bash "${k}/v/cycle-classify.sh" classify --branch feat/oauth2-login | cut -f3)"
+    o3="$(echo .claude/x.sh | TASK_MANAGER_PROVIDER=clickup bash "${k}/v/cycle-classify.sh" classify --branch fix/login-wdqp10u2t9 | cut -f3)"
+    o4="$(echo .claude/x.sh | TASK_MANAGER_PROVIDER=linear bash "${k}/v/cycle-classify.sh" classify --branch feature/wdqp10u2t9-login | cut -f3)"
+    CR_WHY="${o1}|${o2}|${o3}|${o4}"; [ "${o1}" = wdqp10u2t9 ] && [ "${o2}" = - ] && [ "${o3}" = - ] && [ "${o4}" = - ]; }
+  _crcase "classificador: id nativo só no 1º segmento e com provider clickup" v/cycle-classify.sh "    if branch and _provider() == 'clickup':" "    if branch:" _cr_c3
+  _crcase "classificador: o 1º segmento, não qualquer token" v/cycle-classify.sh "        _t = re.split(r'[_.-]', _seg)[0]" "        _t = re.split(r'[_.-]', _seg)[-1]" _cr_c3
   _crcase "id nativo do ClickUp no 1º token é o card" h/posttooluse-cycle-receipt.sh 'if _m and stage in TASK_STAGES' 'if False and stage in TASK_STAGES' _cr_c2
   _crcase "sha de commit do repo não vira card do ClickUp" h/posttooluse-cycle-receipt.sh ' and git("rev-parse", "--verify", "-q", _m.group(1) + "^{commit}") is None:' ':' _cr_c2
   _crcase "provider não-clickup não credita id nativo" h/posttooluse-cycle-receipt.sh ' and provider() == "clickup"' '' _cr_c2
