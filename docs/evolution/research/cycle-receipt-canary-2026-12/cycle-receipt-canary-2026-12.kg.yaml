@@ -16,7 +16,7 @@ nodes:
     provenance:
       source: "https://linear.app/sacola/issue/SAC-708"
       locator: "seção «Critérios de aceite» do card"
-      method: "reading: critérios lidos do card pelo tm.sh item.read na etapa refine do /engineer:cycle"
+      method: "reading: bash .claude/utils/task-manager/tm.sh item.read SAC-708 --lean em 2026-12-03T01:07:44Z, seção Critérios de aceite presente (1 ocorrência)"
       locality: "web"
     impact: 4
     confidence: 0.8
@@ -48,9 +48,9 @@ nodes:
     plane: DEV
     status: done
     provenance:
-      source: ".claude/hooks/posttooluse-cycle-receipt.sh"
-      locator: "cabeçalho do hook e a família run_cycle_receipt_selftests (19 casos, 38/38 com mutantes)"
-      method: "reading: o hook e a bancada lidos no head do PR; os casos rodados pelo agente do /engineer:work"
+      source: ".claude/validation/lint-selftest.sh"
+      locator: "família run_cycle_receipt_selftests (19 casos com mutante)"
+      method: "measurement: ONION_LOAD_PRIORITY=P2 bash .claude/validation/lint-selftest.sh --families cycle_receipt em 2026-12-03T01:07:44Z → Passaram 38, Falharam 0"
       locality: "repo"
     impact: 4
     confidence: 0.8
@@ -73,7 +73,7 @@ nodes:
     provenance:
       source: "resíduo docs/evolution/review/feat-cycle-receipt-canary.md"
       locator: "achados 1 e 2 da 1ª passada; item 3 do revisor do pré-PR"
-      method: "judges: refutador isolado (opus) mediu pretooluse-moat-gate.sh julgando payloads"
+      method: "judges: o refutador isolado (opus) julgou o pretooluse-moat-gate.sh com payloads de forja, relatado no resíduo"
       locality: "repo"
   - id: C_RECIBO_PROVA_INVOCACAO_NAO_EXECUCAO
     node_type: claim
