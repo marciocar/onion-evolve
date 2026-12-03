@@ -68245,7 +68245,11 @@ sys.exit(0 if ok else 1)' "${p}"; }
   # (c2) id nativo do ClickUp como 1º token dos args vira o card principal; no meio do texto, não
   # e só com o CONTEXTO: provider clickup, etapa do ciclo de task e token que não é commit do repo (sha curto casa a forma)
   _cr_c2() { local k="$1" g="${1}/g" sha
-    git init -q "${g}" && git -C "${g}" -c user.email=t@t -c user.name=t commit -q --allow-empty -m x && sha="$(git -C "${g}" rev-parse --short=9 HEAD)"
+    git init -q "${g}" || return 1
+    # o sha é aleatório: commita até o curto cair na forma do id (9 hex com letra e 2+ dígitos), senão o caso fica vácuo por sorte
+    local i=0; while :; do git -C "${g}" -c user.email=t@t -c user.name=t commit -q --allow-empty -m "x${i}" || return 1
+      sha="$(git -C "${g}" rev-parse --short=9 HEAD)"; printf '%s' "${sha}" | grep -Eq '^[0-9]*[a-f][0-9a-f]*$' && [ "$(printf '%s' "${sha}" | tr -cd 0-9 | wc -c)" -ge 2 ] && break
+      i=$((i+1)); [ "${i}" -lt 40 ] || return 1; done
     TASK_MANAGER_PROVIDER=clickup _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:work",args:"wdqp10u2t9 fase 1"}')"
     TASK_MANAGER_PROVIDER=clickup _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:pre-pr",args:"rodar 86adfe9ec depois"}')"
     TASK_MANAGER_PROVIDER=linear _crp "${k}" tool "$(_crj '.tool_input={skill:"engineer:work",args:"86adfe9ed fase 1"}')"
