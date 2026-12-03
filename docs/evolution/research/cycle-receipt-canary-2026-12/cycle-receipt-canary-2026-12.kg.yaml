@@ -13,6 +13,11 @@ nodes:
     layer: audit
     plane: DEV
     status: done
+    provenance:
+      source: "https://linear.app/sacola/issue/SAC-708"
+      locator: "SAC-708 (critérios de aceite) e .claude/hooks/posttooluse-cycle-receipt.sh"
+      method: "derived: decisão do core sob a batuta dourada, conduzida pelo /engineer:cycle e conferida pelo refutador isolado"
+      locality: "repo"
     impact: 4
     confidence: 0.8
     verified_at: "2026-12-02"
@@ -42,6 +47,11 @@ nodes:
     layer: audit
     plane: DEV
     status: done
+    provenance:
+      source: "https://linear.app/sacola/issue/SAC-708"
+      locator: "SAC-708 (critérios de aceite) e .claude/hooks/posttooluse-cycle-receipt.sh"
+      method: "derived: decisão do core sob a batuta dourada, conduzida pelo /engineer:cycle e conferida pelo refutador isolado"
+      locality: "repo"
     impact: 4
     confidence: 0.8
     verified_at: "2026-12-02"
