@@ -55,7 +55,8 @@ CARD = re.compile(r"(?<![A-Za-z0-9])([A-Z]{2,6}-[0-9]+)(?![0-9])")
 # id nativo do ClickUp (o hub usa ids de 9 a 10 como wdqp10u2t9; o adapter aceita 5 a 15): a FORMA não basta, porque
 # 98% dos sha curtos de git e palavras como utf8mb4 casam. Vale só com o CONTEXTO: 1º token dos args, etapa do ciclo de
 # task, provider clickup na casa, e o token não é um commit que existe no repo (refutador de 03/12, SAC-765).
-CLICKUP = re.compile(r"^#?((?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{5,15})$")
+# forma: 9 a 10 de [a-z0-9] com letra e PELO MENOS 2 dígitos (86adfe9eb, wdqp10u2t9); fase1, phase2, utf8mb4, oauth2flow não
+CLICKUP = re.compile(r"^#?((?=(?:[a-z]*[0-9]){2})(?=[a-z0-9]*[a-z])[a-z0-9]{9,10})$")
 TASK_STAGES = {"collect", "refine", "task", "validate-task", "task-check", "start", "work", "pre-pr", "pr"}
 
 try:
