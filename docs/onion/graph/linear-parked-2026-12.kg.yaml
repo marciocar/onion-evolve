@@ -60,7 +60,7 @@ nodes:
     impact: 2
     confidence: 0.5
     trace: "https://linear.app/sacola/issue/SAC-702"
-    label: "[core] ticket-ai: o registro diz T2 sob o brain-granaai e o carimbo diz adotado do core; o co-deliver recusa o aviso de update"
+    label: "card de adotante (título só no Linear, nome de cliente fora do repo público)"
     narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
   - id: Q_LINEAR_SAC_688
     node_type: question
@@ -80,7 +80,7 @@ nodes:
     impact: 2
     confidence: 0.5
     trace: "https://linear.app/sacola/issue/SAC-687"
-    label: "[core] onion-attach e session-open não enxergam sessão de outra pasta de config (brain-granaai)"
+    label: "card de adotante (título só no Linear, nome de cliente fora do repo público)"
     narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
   - id: Q_LINEAR_SAC_686
     node_type: question
@@ -500,7 +500,7 @@ nodes:
     impact: 2
     confidence: 0.5
     trace: "https://linear.app/sacola/issue/SAC-561"
-    label: "[core + hub · 2026-11-25] TicketAi: adotar o Onion e hospedar na VPS, depois na AWS da Grana.Ai (com a sessão brain-granaai)"
+    label: "card de adotante (título só no Linear, nome de cliente fora do repo público)"
     narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
   - id: Q_LINEAR_SAC_560
     node_type: question
@@ -530,7 +530,7 @@ nodes:
     impact: 2
     confidence: 0.5
     trace: "https://linear.app/sacola/issue/SAC-558"
-    label: "[core · 2026-11-25] Decisões do maestro pedidas pelo hub GranaAI: merge no GranaAi/granaai e guarda contra --no-verify em worktree de agente"
+    label: "card de adotante (título só no Linear, nome de cliente fora do repo público)"
     narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
   - id: Q_LINEAR_SAC_556
     node_type: question
@@ -980,7 +980,7 @@ nodes:
     impact: 2
     confidence: 0.5
     trace: "https://linear.app/sacola/issue/SAC-487"
-    label: "[core] Triar sinais pendentes: «o descartado também é nó» (curadoria), 2 contradições do manifesto da slm, hook de versão manda subir kg-ssot por fora (brain-dufrio, 14/11)"
+    label: "card de adotante (título só no Linear, nome de cliente fora do repo público)"
     narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
   - id: Q_LINEAR_SAC_486
     node_type: question
