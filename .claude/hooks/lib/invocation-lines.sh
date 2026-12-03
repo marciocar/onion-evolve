@@ -808,8 +808,12 @@ def git_target(words, env):
         m = re.match(r"^--git-dir=(.+)$", w)
         if m:
             gitdir = m.group(1); i += 1; continue
+        if w == "--git-dir" and i + 1 < len(words):        # a forma com espaço (refutador isolado do SAC-666, F6)
+            gitdir = words[i + 1]; i += 2; continue
         if re.match(r"^--work-tree=", w):
             i += 1; continue
+        if w == "--work-tree" and i + 1 < len(words):
+            i += 2; continue
         break
     v = env.get("GIT_DIR", ASSIGN.get("GIT_DIR"))
     if v and gitdir is None:

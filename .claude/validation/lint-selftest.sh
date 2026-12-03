@@ -54889,7 +54889,21 @@ print(json.dumps(d))' "$2" "$3" "$4")"
   _dg_case "(a10) sessão principal: eval literal com reset --hard" 2 "${P}" 0 'eval "git reset --hard"'
   _dg_case "(a11) sessão principal: git -C vazio roda no cwd herdado" 2 "${P}" 0 'git -C "" reset --hard'
   _dg_case "(a12) subagente: cd dinâmico fora de cadeia e descarte inteiro" 2 "${P}" 1 'cd $X; git reset --hard'
-  _dg_case "(a13) subagente: -C por variável literal que aponta o principal" 2 "${WT}" 1 "Q=${P}; git -C \$Q add -A"
+  _dg_case "(a13) subagente: -C por variável que só o comando resolve (Q=\$R/proj) e aponta o principal" 2 "${WT}" 1 "R=${d}; Q=\$R/proj; git -C \$Q add -A"
+  # ── (r) achados do refutador isolado (1ª passada), cada um medido rc 0 antes da cura ──
+  _dg_case "(r1) subagente: pushd para pasta inexistente e reset --hard" 2 "${P}" 1 'pushd /nonexistent-zz; git reset --hard'
+  _dg_case "(r2) sessão principal: cd vazio não sai do lugar" 2 "${P}" 0 'cd ""; git reset --hard'
+  _dg_case "(r3) sessão principal: opção longa abreviada (reset --har)" 2 "${P}" 0 'git reset --har'
+  _dg_case "(r4) sessão principal: switch --discard abreviado" 2 "${P}" 0 'git switch --discard main'
+  _dg_case "(r5) sessão principal: alias por -c esconde o verbo" 2 "${P}" 0 'git -c alias.x="reset --hard" x'
+  _dg_case "(r6) sessão principal: read-tree -u --reset" 2 "${P}" 0 'git read-tree -u --reset HEAD'
+  _dg_case "(r7) sessão principal: clean sem -f com clean.requireForce=false" 2 "${P}" 0 'git -c clean.requireForce=false clean -d'
+  _dg_case "(r8) sessão principal: pathspec absoluto que é o topo do repo" 2 "${P}" 0 "git checkout -- ${P}"
+  _dg_case "(r9) subagente: a palavra mktemp num comentário não isenta" 2 "${P}" 1 'cd $V; git add -A; git reset --hard # mktemp'
+  _dg_case "(r10) sessão principal: --work-tree aponta o principal" 2 "${P}" 0 "git -C ${WT} --work-tree=${P} checkout -f"
+  _dg_case "(r11) a pasta criada DEPOIS do cd não salva o cd falho" 2 "${P}" 0 "cd ${d}/later; mkdir -p ${d}/later; git reset --hard"
+  _dg_case "(r12) subagente: cd || exit guarda o cd falho" 0 "${P}" 1 "cd ${d}/nonexistent-zz || exit 1; git reset --hard main"
+  _dg_case "(r14) sessão principal: cd falho antes de um cd por variável de fora" 2 "${P}" 0 'cd /nonexistent-zz; cd "$UNSET_ZZ"; git reset --hard'
   # ── (c) cala ──
   _dg_case "(c1) sessão principal: descarte de caminho nomeado" 0 "${P}" 0 'git checkout -- f.txt; git clean -fdq vendor/x'
   _dg_case "(c2) subagente: reset --hard na própria worktree (git -C)" 0 "${P}" 1 "git -C ${WT} reset --hard main"
@@ -54915,7 +54929,10 @@ ok=any("pretooluse-destructive-git-guard.sh" in h.get("command","") and h.get("o
 sys.exit(0 if ok else 1)' "${REPO_ROOT}/.claude/settings.json" 2>/dev/null; then
     record_pass "destructive-git-guard: (b) settings.json registra o veto no PreToolUse(Bash) com onFailure: block"
   else record_fail "destructive-git-guard: (b) registro" "o veto não está no PreToolUse(Bash) do settings.json, ou sem onFailure: block"; fi
-  # ── (m) MUTANTES na CÓPIA dos hooks (o hook lê a lib pelo próprio diretório): velho@@@novo@@@arquivo@@@caso ──
+  # ── (m) MUTANTES na CÓPIA dos hooks (o hook lê a lib pelo próprio diretório): velho<TAB>novo<TAB>arquivo<TAB>caso ──
+  # Sem mutante (limite declarado): a checagem worktree ligada × checkout principal (`gd == cd`) e a regra `~/<nome>`
+  # só pesam FORA de /tmp; aqui tudo mora em mktemp, e a worktree já fica livre por não ser o projeto. O (c3) cobre a
+  # polaridade; um mutante dela não morderia nesta bancada (medido: sobreviveu).
   local mh line old new f want rest exp cwd sub cmd pth got_i got_m
   while IFS= read -r line; do
     [ -n "${line}" ] || continue
@@ -54933,11 +54950,21 @@ PY
       a4) exp=2 cwd="${P}" sub=0 cmd='git reset --hard' pth="" ;;
       a8) exp=2 cwd="${P}" sub=1 cmd='git checkout -- f.txt' pth="" ;;
       a9) exp=2 cwd="${P}" sub=1 cmd='git add -A' pth="" ;;
-      a13) exp=2 cwd="${WT}" sub=1 cmd="Q=${P}; git -C \$Q add -A" pth="" ;;
+      a13) exp=2 cwd="${WT}" sub=1 cmd="R=${d}; Q=\$R/proj; git -C \$Q add -A" pth="" ;;
       c3) exp=0 cwd="${P}" sub=0 cmd="cd ${WT} && git reset --hard main" pth="" ;;
       c4) exp=0 cwd="${P}" sub=1 cmd="cd ${O} && git add -A && git reset --hard" pth="" ;;
       c9) exp=0 cwd="${P}" sub=1 cmd="git worktree add -q -b z ${d}/nw main && cd ${d}/nw && git checkout -q -- a; echo ok" pth="" ;;
       c10) exp=0 cwd="${P}" sub=1 cmd='cd $X && git reset --hard' pth="" ;;
+      r1) exp=2 cwd="${P}" sub=1 cmd='pushd /nonexistent-zz; git reset --hard' pth="" ;;
+      r2) exp=2 cwd="${P}" sub=0 cmd='cd ""; git reset --hard' pth="" ;;
+      r3) exp=2 cwd="${P}" sub=0 cmd='git reset --har' pth="" ;;
+      r5) exp=2 cwd="${P}" sub=0 cmd='git -c alias.x="reset --hard" x' pth="" ;;
+      r8) exp=2 cwd="${P}" sub=0 cmd="git checkout -- ${P}" pth="" ;;
+      r9) exp=2 cwd="${P}" sub=1 cmd='cd $V; git add -A; git reset --hard # mktemp' pth="" ;;
+      r10) exp=2 cwd="${P}" sub=0 cmd="git -C ${WT} --work-tree=${P} checkout -f" pth="" ;;
+      r11) exp=2 cwd="${P}" sub=0 cmd="cd ${d}/later; mkdir -p ${d}/later; git reset --hard" pth="" ;;
+      r12) exp=0 cwd="${P}" sub=1 cmd="cd ${d}/nonexistent-zz || exit 1; git reset --hard main" pth="" ;;
+      r14) exp=2 cwd="${P}" sub=0 cmd='cd /nonexistent-zz; cd "$UNSET_ZZ"; git reset --hard' pth="" ;;
       n1) exp=2 cwd="${P}" sub=1 cmd='cd /nonexistent-zz; git reset -q --hard HEAD' pth="${fb}:${PATH}" ;;
     esac
     got_i="$(_dg_rc "${hd}" "${cwd}" "${sub}" "${cmd}" "${pth}")"; got_m="$(_dg_rc "${mh}" "${cwd}" "${sub}" "${cmd}" "${pth}")"
@@ -54947,9 +54974,8 @@ PY
   done <<'EOF_MUT'
         if GITDIRS:	        if False:	lib/invocation-lines.sh	a4
         return "wipe" if longs & {"--hard", "--merge"} else "mutate"	        return "mutate"	pretooluse-destructive-git-guard.sh	a4
-            cd_missing = True	            pass	pretooluse-destructive-git-guard.sh	a3
+            cd_missing = True	            pass	pretooluse-destructive-git-guard.sh	r14
             ok = rt == PP or	            ok = False or	pretooluse-destructive-git-guard.sh	a4
-        if gd and cd and top and os.path.realpath(gd) == os.path.realpath(cd):	        if gd and cd and top:	pretooluse-destructive-git-guard.sh	c3
 SUB_BAR = {"wipe", "discard", "bulkadd"}	SUB_BAR = {"wipe"}	pretooluse-destructive-git-guard.sh	a9
     if chained:	    if False:	pretooluse-destructive-git-guard.sh	c10
 (not temp and (rt in MEMBERS	((rt in MEMBERS	pretooluse-destructive-git-guard.sh	c4
@@ -54957,6 +54983,14 @@ SUB_BAR = {"wipe", "discard", "bulkadd"}	SUB_BAR = {"wipe"}	pretooluse-destructi
             return [absp(v) for v in vals] if vals else True	            return True	pretooluse-destructive-git-guard.sh	a13
     [ "$primary" = 1 ] || [ "$sub" = 1 ] && {	    false && {	pretooluse-destructive-git-guard.sh	n1
 a=d.get("agent_id"); a=a.strip() if isinstance(a,str) else ""	a=""	pretooluse-destructive-git-guard.sh	a8
+    if verb_cd == "popd" or t == "-" or (verb_cd in ("cd", "pushd") and m.group(2) in ("\"\"", "\x27\x27")):	    if verb_cd == "popd" or t == "-":	pretooluse-destructive-git-guard.sh	r2
+            out.add(full[0] if len(full) == 1 else (n if n in full else n))	            out.add(n)	pretooluse-destructive-git-guard.sh	r3
+    if any(re.match(r"^alias\.", c, re.I) for c in cfg):	    if False:	pretooluse-destructive-git-guard.sh	r5
+    return q == top or top.startswith(q.rstrip("/") + "/")	    return False	pretooluse-destructive-git-guard.sh	r8
+mk = bool(re.search(r"\$\(\s*mktemp\b", rawtxt))	mk = "mktemp" in rawtxt	pretooluse-destructive-git-guard.sh	r9
+            judged.extend((absp(x), cl, False) for x in vals) if vals else judged.append((UNKNOWN, cl, True))	            pass	pretooluse-destructive-git-guard.sh	r10
+    return any(mp < pos and (pth == ab or key in rel) for mp, ab, rel in _made)	    return any((pth == ab or key in rel) for mp, ab, rel in _made)	pretooluse-destructive-git-guard.sh	r11
+chained = bool(cds) and (set_e or all(m.group(3) and (m.group(3).startswith("||") or _and_ok) for m in cds))	chained = bool(cds) and (set_e or all(m.group(3) and _and_ok for m in cds))	pretooluse-destructive-git-guard.sh	r12
 EOF_MUT
   rm -rf "${d}"
 }
