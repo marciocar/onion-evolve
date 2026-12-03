@@ -1,0 +1,2534 @@
+# Cards do Linear estacionados fora da janela ativa (03/12): um nó por card, para nada se perder ao arquivar.
+# Volta ao Linear: bash .claude/utils/task-manager/tm.sh item.unarchive <card>. Backup integral fora do git (ver D_LINEAR_JANELA_ATIVA_1203).
+meta:
+  id: linear-parked-2026-12
+  schema_version: "1"
+  baseline: "2026-12-03"
+  review_after: "2027-01-03"
+  # ═══ TETO: 194 NÓS ═══
+nodes:
+  - id: D_LINEAR_JANELA_ATIVA_1203
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    provenance:
+      source: ".claude/utils/task-manager/tm.sh"
+      locator: "item.list --state-type unstarted,backlog,started,triage --limit 300"
+      method: "measurement: 265 abertos em 2026-12-03; 72 na janela ativa (started, prioridade 1-2, filhas e pais de ativo, SAC-707); 193 fora, backup integral item.read 193/193"
+      locality: "repo"
+    impact: 4
+    confidence: 0.9
+    trace: "https://linear.app/sacola/issue/SAC-707"
+    label: "o Linear guarda só a janela ativa; o resto estaciona aqui, um nó por card, e volta por item.unarchive"
+    narrative: "Decisão do maestro em 03/12 (opção janela ativa) depois de o Linear recusar criar item no teto de 250. A triagem verificada dos 59 cards citados por PR achou só 5 entregues; o inchaço é de backlog vivo, não de lixo."
+  - id: Q_LINEAR_SAC_728
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-728"
+    label: "[core] REGRA 119 acusa como nome privado a worktree irmã que o /meta:adopt --update --worktree cria"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_706
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-706"
+    label: "[core] Hooks sem bit de execução (100644): pretooluse-deny-mirror.sh e pretooluse-baton-grant-guard.sh; padronizar e catraca de modo"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_704
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-704"
+    label: "[core] Relatório inbound do /meta:adopt --update escreve o caminho do checkout do core (REGRA 106); usar ${CORE_ROOT}"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_702
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-702"
+    label: "[core] ticket-ai: o registro diz T2 sob o brain-granaai e o carimbo diz adotado do core; o co-deliver recusa o aviso de update"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_688
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-688"
+    label: "[core] MVP da Persona do Onion Evolve"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_687
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-687"
+    label: "[core] onion-attach e session-open não enxergam sessão de outra pasta de config (brain-granaai)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_686
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-686"
+    label: "[core] Card ao maestro (SAC-547): install --apply do messaging-nightly no onion-vps-ops"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_685
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-685"
+    label: "[core] Bancada aside_router_routes: caso b:sem-data falha na virada da meia-noite UTC"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_684
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-684"
+    label: "[core] gokapi-upload.sh: arquivo sem MIME (.sql) é recusado com «empty content-type provided»"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_683
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-683"
+    label: "[core] Molde ci-workflow-onion.tpl: actions por SHA, AGENTS.md e push, concurrency, paths sem quebrar check obrigatório"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_682
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-682"
+    label: "[core] Guarda: link markdown relativo e âncora nos arquivos que viajam aos adotantes"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_680
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-680"
+    label: "[core] Batuta: medidor de cota e regra de dosagem no pulso"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_679
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-679"
+    label: "[core] Relatório de update do adopt: «sem perda de cobertura» no permissions.deny quando regras migram para o hook"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_678
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-678"
+    label: "[core] Pulso: SESSION_NATIVE_BG_LONG_DUTY dá falso positivo em colega de time no fundo nativo"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_677
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-677"
+    label: "[core] Batuta: avisar sessão viva sem server:doorbell"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_675
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-675"
+    label: "[core] session-open: servidor tmux único por padrão (decisão 25/11)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_664
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-664"
+    label: "[core] Re-testar as memórias de correio do time contra as curas da 2.1.333 e promover a KB o que sobreviver"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_663
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-663"
+    label: "[core] Janela de auto-compact da casa na 2.1.334: medir depois do restart e decidir se fixa autoCompactWindow"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_662
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-662"
+    label: "[core] Cura A do merge-accel: o caminho rápido aceita bancada mudada dos dois lados em famílias disjuntas e worktree fora do head julgado com o mesmo conteúdo"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_660
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-660"
+    label: "[core] Sonda de fundo: tarefa sem registro no harness (só o .output antigo) conta como tarefa em voo — bg6466o21 fantasma"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_659
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-659"
+    label: "[core] waha.capabilities.tsv: rule.channel_loss_keeps_queue unverified → implemented (bancada da messaging #104)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_629
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-629"
+    label: "[core] Subir o pin da claude-code-action de v1.0.290 para v1.0.291 no onion-review.yml"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_628
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-628"
+    label: "[core] Subir o @anthropic-ai/claude-agent-sdk da ponte de 0.3.323 para 0.3.333"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_623
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-623"
+    label: "[core] Subir o vendor da kg-ssot para a 4.59.0 (contrato v4.30) e virar as 49 arestas SUPPORTS invertidas"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_621
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-621"
+    label: "Conferir se o PR #1794 (kg-ssot 4.57.0) tocou a lista de guarda do merge"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_620
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-620"
+    label: "[core] Membro sonda (canary) revogado para sempre na lista de produção, para provar o 20 do gate A2A a qualquer hora"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_617
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-617"
+    label: "[core/messaging] Ligar a lista de revogação (A2A_REVOCATIONS_FILE) nas units da fila do core e da curadoria"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_610
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-610"
+    label: "Painel do /meta:decide leva --answers/--partial por opção e mostra os ids fechados"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_607
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-607"
+    label: "[core] adopt --update recarimba com o HEAD do momento, e não com o pin resolvido ($NOW)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_606
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-606"
+    label: "[core] Reserva de fundo órfã do Claude Code (bg-spare de 21/11) gastando 22% de CPU e 2,3 GB"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_605
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-605"
+    label: "[core] Batida da batuta: limpeza do Linear e estado das sessões viram mecanismo"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_604
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-604"
+    label: "[core] Colega de vida curta: entrega o passo pesado à fila e sai"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_601
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-601"
+    label: "[core] diary instance: worktree sem .onion-version usa o nome da pasta, e instance: malformado passa"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_588
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-588"
+    label: "[core] Seguimento do kg-ssot 4.57.0 no core: comentários falsos com o PyYAML 6.0.4, cobertura da libyaml e dívida de data do fato"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_586
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-586"
+    label: "[core] pr-merge-verified: o merge sai por rebase quando falta o --merge-commit, sem conferir a política do repo"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_585
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-585"
+    label: "[core] Gramática do corpus: reconciliar as arestas REFUTES de B6_3 para CONSTRAINS, e uma regra contra o tipo repetido no rótulo"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_582
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-582"
+    label: "[core · 2026-11-29] Painel ao vivo das sessões: transmitir e gravar as telas para acompanhar num monitor, com interação premium"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_581
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-581"
+    label: "[core] Prosa → maquinaria: as regras da noite de 29/11 viram guarda determinística"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_580
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-580"
+    label: "[core] Guarda: vetar sempre a escrita na config global do git, ⟨home⟩/.ssh/ e nos diretórios do PATH do usuário (não só com concessão viva)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_576
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-576"
+    label: "[core/kg-ssot] Colaboração entre pessoas diferentes no mesmo repo e no mesmo grafo (nível 2 da superação do I3)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_572
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-572"
+    label: "[vps-ops] Plano: tirar o privilégio da conta das sessões (8 etapas, conta admin separada, serviços com usuário próprio)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_571
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-571"
+    label: "[core · 2026-11-28] Sessão bloqueada em escolha humana segue respondendo mensagens e tocando trabalho de fundo"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_568
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-568"
+    label: "[vps-ops] Backup puxado por host externo: a VPS fica sem credencial de backup (superação do offsite)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_566
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-566"
+    label: "[core] Second Brain · Incremento 2: de-id automática no celular, publicação autoral, pull minha fila"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_565
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-565"
+    label: "[core] Second Brain · Incremento 1: selo «a pedido de», link que expira, 2ª pessoa"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_564
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-564"
+    label: "[core] Second Brain · MVP 1: fila única N=1 por 5 dias"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_562
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-562"
+    label: "[core · 2026-11-25] Second Brain: vertical do Onion para pessoas (Onion Pessoal), interconectável com o Company Brain, e o mercado que isso abre"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_561
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-561"
+    label: "[core + hub · 2026-11-25] TicketAi: adotar o Onion e hospedar na VPS, depois na AWS da Grana.Ai (com a sessão brain-granaai)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_560
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-560"
+    label: "[core · 2026-11-25] Guarda: apagar a branch protegida no remoto (git push origin --delete main, :main, -d) passa no deny e no hook"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_559
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-559"
+    label: "[core · 2026-11-25] Persona do Brain no Slack: canais pelo convite, app_mention em tempo real e leitura de canal com checagem de membro"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_558
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-558"
+    label: "[core · 2026-11-25] Decisões do maestro pedidas pelo hub GranaAI: merge no GranaAi/granaai e guarda contra --no-verify em worktree de agente"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_556
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-556"
+    label: "[core · 2026-11-25] Coletor de lixo do ecossistema com classes de frescor e catraca (pesquisa antes de construir)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_554
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-554"
+    label: "[core · 2026-11-25] Central de notificação e decisão do Brain no celular e notebook (tap, voz), casada com a sala de controle SAC-543"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_553
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-553"
+    label: "[core] Declarar o caminho de imagem do maestro para as sessões da VPS headless"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_552
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-552"
+    label: "[core] Ligar os guardas de Bash ao PreSkillShellCommand (diretiva de comando e skill)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_551
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-551"
+    label: "[core] O deny da casa se perde em bypass com comando longo e com crase em heredoc"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_550
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-550"
+    label: "[core · 2026-11-25] Diretrizes do maestro de 24-25/11 viram doutrina, KB e grafo no repo, não só memória da sessão"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_549
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-549"
+    label: "[core · 2026-11-25] Reinício completo de sessão como maquinaria: time, drain, /exit pelo tmux, reabrir e retomar, sem mão de obra do maestro"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_548
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-548"
+    label: "[core · 2026-11-25] Doutrina e maquinaria: toda ferramenta de operação adotada vem com guia, grafo e configuração versionada"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_546
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-546"
+    label: "[core · 2026-11-24] Levar /meta:restart e o abridor de sessões (tmux + campainha) a todos os adotantes, depois do PR 1761"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_544
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-544"
+    label: "[company-brain · 2026-11-24] Sala de controle do Company Brain"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_542
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-542"
+    label: "[core] Ponte da persona: ler DM aberta pela pessoa e avisar a sessão por evento"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_541
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-541"
+    label: "[core] Bancada do CI ficou mais lenta: re-medição estoura o orçamento de 7 faixas"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_538
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-538"
+    label: "[core] Guarda anti-fail-open do shell (bash-empty-result-guard.sh): afinar dois alarmes falsos"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_537
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-537"
+    label: "[core] Destino declarado em cada decisão: mecanismo com card ou desenho só texto, exigido no selador (ADR-003 da retro)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_536
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-536"
+    label: "[vps-ops] Fila única de passo pesado na VPS, teto de 2 simultâneos (ADR-002 da retro)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_535
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-535"
+    label: "[core] Merge de guarda em lote: «pode rodar lote» só para PR verde com revisão isolada, com registro por merge (ADR-001 da retro)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_534
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-534"
+    label: "[hub] Lembrete no WhatsApp aos sócios do hub"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_533
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-533"
+    label: "[vps-ops] Segurança da VPS: a conta comum alcança direto o IP dos containers"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_532
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-532"
+    label: "[curadoria] Retro da semana 14–21/11 e o documento dos três mecanismos escolhidos em 21/11"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_531
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-531"
+    label: "[core] Identidade própria do agente, junto com o privilégio de quem pede"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_529
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-529"
+    label: "[core] Próximo PR de selos: emenda da Fase 2 e fechos pendentes"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_528
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-528"
+    label: "[core] Card da fase 2d da batuta: os três números na batida"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_527
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-527"
+    label: "[core] Batida da batuta confere as issues mutants-full-red abertas nos repos da família"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_526
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-526"
+    label: "[core] Vigia da messaging como membro da federação e o vhost hooks na lista de repos de serviço"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_525
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-525"
+    label: "[core] logto-mapi.sh: esperar o console subir (certificado ~20 s depois do console.sh on) antes de desistir"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_524
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-524"
+    label: "[core] kg-decide-seal grava sempre «decidido pelo maestro»: falta o modo de autoria do core"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_523
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-523"
+    label: "[core] Selador: recusar ou avisar --guard que aponta pergunta já fechada; selar a pergunta de guarda de outra decisão não dá a guarda por feita"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_522
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-522"
+    label: "[core] Ponte do Slack: leitura não é ato perigoso (git fetch, $(…) só leitura, scripts de checagem)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_521
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-521"
+    label: "[core] Script de arquivar cards fechados do Linear acima de 230 ativos, chamado pela batida da batuta"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_520
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-520"
+    label: "[core] pr-merge-verified num adotante de pin velho: o auto-rebase exige kg-trace.sh; o update deve conferir se a onion/vendor está na linha da integração"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_519
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-519"
+    label: "[core] Dois nós novos do grafo do core sem provenance (SHOULD 157→159 desde 8fb21e2)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_518
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-518"
+    label: "[core] Resíduo da REGRA 56 nasce sem elenxo_isolado; o pr-finalize não confere as exigências do merge de guarda"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_517
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-517"
+    label: "[vps-ops · gatilho] Armazenamento de objetos próprio (compatível com S3) quando o uso medido pedir"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_506
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-506"
+    label: "[core] Merge de guarda entra em corrida com a main: o pedido do pode rodar exige a base na ponta, a main anda durante o CI (~20 min) e o PR nunca fica pronto"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_504
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-504"
+    label: "[core] Plano da ausência do maestro (20/11): 4 atos, fila de PRs, sessões, catraca, migração, relatório"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_503
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-503"
+    label: "[core] Regra nft por cgroup (gh-runner.slice) para o executor do Actions: bloquear o IP próprio da VPS e conexões a sockets locais"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_501
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-501"
+    label: "[core] Linguagem Simples (ABNT) no ecossistema: a curadoria monta a peça, o core orquestra a adoção"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_499
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-499"
+    label: "[core · maestro] Spike do Slack com o token da própria pessoa (só leitura) e conexão super fácil"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_498
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-498"
+    label: "[core] Migração do hub para a AWS própria do adotante: pré-condições, máquina, segredos, dados, sombra 5 dias úteis, corte com recibo, limpeza"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_496
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-496"
+    label: "[core · maestro] Aplicar a proteção completa de mods (hook gerenciado + bloqueio de flags de sideload) na configuração gerenciada da VPS"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_495
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-495"
+    label: "[core · maestro] Executor separado: usuário ou contêiner só de execução, sem sudo, com token próprio limitado; encolher o sudo das sessões"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_493
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-493"
+    label: "[core] Catraca de decisões automáticas: fase 1 curar o pode rodar, fase 2 régua em modo observar 30 dias, fase 3 ligar o automático só para o que não muda estado"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_492
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-492"
+    label: "[core] Code Mode: os vetos PreToolUse da casa barram as chamadas feitas de dentro de um script?"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_488
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-488"
+    label: "[core] /product:extract-meeting: reconciliar grafo e resumo, aviso por campo estruturado, acusar entrada truncada"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_487
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-487"
+    label: "[core] Triar sinais pendentes: «o descartado também é nó» (curadoria), 2 contradições do manifesto da slm, hook de versão manda subir kg-ssot por fora (brain-dufrio, 14/11)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_486
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-486"
+    label: "[core] Rebasear o #1680 (backup diário cifrado do writer de grafos) que está em conflito"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_482
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-482"
+    label: "[core] Método de sessões: abridor único, retomada por id, registro de posse, doutrina e runbook"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_481
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-481"
+    label: "[core] Gate declarado sai do head do PR: um PR que altera o próprio gate aprova a si mesmo"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_472
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-472"
+    label: "[slm · após o radar] Eval maior com repos próprios"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_471
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-471"
+    label: "[slm · após o radar] Piloto de bilhetagem"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_470
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-470"
+    label: "[slm · após o radar] Fechar a saída do spike"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_469
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-469"
+    label: "[slm · após 3 rodadas] Limiar fixo da fila pela precisão por faixa"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_468
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-468"
+    label: "[slm · após o voto da r1] Formulário das rodadas 2 e 3"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_467
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-467"
+    label: "[slm · maestro] Votar a rodada 1 do radar no formulário"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_464
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-464"
+    label: "[vps-ops · maestro] Rodada 3 do decide dos riscos"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_463
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-463"
+    label: "[vps-ops · espera o core] Backup em claro do bridge e do writer"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_456
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-456"
+    label: "[messaging · sem prazo] Campainha sem a flag de dev"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_455
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-455"
+    label: "[messaging · sem prazo] Ida e volta do notebook para a VPS"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_452
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-452"
+    label: "[messaging · aguarda o core] Construir o nível 2 do «pode rodar»"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_451
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-451"
+    label: "[kg-ssot · bloqueado no maestro] Áreas e promoção no kg-mcp para o brain multiaudiência"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_450
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-450"
+    label: "[kg-ssot · bloqueado no maestro] Spike refeito da mistura de níveis de classificação"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_445
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-445"
+    label: "[core] REGRA 119 por substring e o id do membro como termo de varredura"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_444
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-444"
+    label: "[core] Adoção greenfield: githook e prova do gate se atropelam; __pycache__ no .gitignore; caminho efêmero do adopter-guard"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_443
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-443"
+    label: "[core] adopt --update: o adotante puxa; o core só anuncia; re-carimbo pelo pin"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_442
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-442"
+    label: "[core] pr-merge-verified: recusar quando o repo alvo tem sessão dona viva"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_441
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-441"
+    label: "[core] pr-merge-verified: repo pela pasta do script, corrida após o push e rc 1 pós-merge"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_439
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-439"
+    label: "[core] Backup em claro: snapshots do writer de grafos do chat e restos da ponte"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_438
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-438"
+    label: "[core · maestro] Fechar as sessões duplicadas e migrar para tmux"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_435
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-435"
+    label: "[core] /loop da 2.1.325+ pergunta antes do /meta:baton (allowed-tools)?"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_434
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-434"
+    label: "[core] Preâmbulo de agente isolado: git em forma simples, rc lido à parte"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_433
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-433"
+    label: "[core] cited_directive: curinga também para as locais r e s no molde do caso (f)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_430
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-430"
+    label: "[kg-ssot · 15/02/2027] Revisão medida do prazo de expurgo"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_428
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-428"
+    label: "[maestro · sem prazo] Publicar o lançamento da vitrine (D0)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_425
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-425"
+    label: "[core] Auditoria: caminho para SOC 2 do backbone (o comparável tem Type 1; nós temos a profundidade, falta o sinal)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_424
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-424"
+    label: "[core] Brain no Slack, fase 1: rota POST /send no serviço da persona para o hub postar como bot"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_422
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-422"
+    label: "[core] Preâmbulo do agente: o esquema atual do resíduo de revisão"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_420
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-420"
+    label: "[core] Baton fase 3: decidir se o /meta:baton viaja às portas"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_419
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-419"
+    label: "[core] Baton fase 2: casar sessão ociosa com fila pronta e medir o ganho"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_417
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-417"
+    label: "[core] Company Brain: abrir a vertical company-brain-context com a persona"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_416
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-416"
+    label: "[core] Company Brain: contas pessoais pela A2A"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_415
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-415"
+    label: "[core] Company Brain: escrita com aprovação por PR"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_414
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-414"
+    label: "[core] Company Brain: papel por identidade com a matriz do piloto"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_413
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-413"
+    label: "[core] Company Brain: MCP remoto com login por pessoa"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_410
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-410"
+    label: "[core] Teste A2A: notebook como nó de GPU e celular como borda"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_408
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-408"
+    label: "[core] Spike: Lynis na VPS em modo só auditoria"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_407
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-407"
+    label: "[core] Bancada: campo declarado nunca sobrepõe a identidade verificada"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_406
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-406"
+    label: "[core] Fila A2A: reconexão sem herdar o escopo anterior"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_405
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-405"
+    label: "[core] Federação: alinhar ao A2A 1.0 com mTLS"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_404
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-404"
+    label: "[core] Fila A2A: chave Ed25519 pinada por par"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_403
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-403"
+    label: "[core] Campainha: leitura por cursor retomável, além do ack"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_402
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-402"
+    label: "[core] Migrar os fluxos que carregam o .env por source"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_401
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-401"
+    label: "[core] Vetos: formas residuais achadas pelo refutador do #1589"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_400
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-400"
+    label: "[core] Medir as 8 vulnerabilidades do npm audit no bridge"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_399
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-399"
+    label: "[core] O farol chama de morta sessão de fundo viva"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_398
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-398"
+    label: "[core] Forjar o comando de passagem entre sessões"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_397
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-397"
+    label: "[core] Curar a sonda do lineup: mede só o primeiro modelo"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_396
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-396"
+    label: "[core] Datasets de teste e busca no Hugging Face"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_395
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-395"
+    label: "[core] Revisor de outro fornecedor"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_394
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-394"
+    label: "[core] Enxugar o CLAUDE.md"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_393
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-393"
+    label: "[core] Bancada do veto por versão do Claude Code"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_392
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-392"
+    label: "[core] Forjar a bancada de modelo e revisor"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_391
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-391"
+    label: "[core] Teste de modelos com o Onion em ação (dogfood)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_280
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-280"
+    label: "[core] Proposta: a fonte de cada compromisso entre backlog, Linear, plan.md e KG-SSOT"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_279
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-279"
+    label: "[core] Guardas: matar processo por padrão e falso positivo do veto de segredos"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_276
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-276"
+    label: "[core] Mecanismos do /meta:dissect: critério, sensibilidade, uso real e checador"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_273
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-273"
+    label: "[core] Preâmbulo do agente de execução nomeia o corte de 3 min do comando em fundo"
+    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_272
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-272"
+    label: "[core] Censo de frescor avisa o fim do login do Claude Code (loginExpiresAt)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_271
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-271"
+    label: "[core] Censo de sessões do Claude Code em binário apagado (pelo executável)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_267
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-267"
+    label: "[core] O card do teste A2A proíbe retomar a sessão de teste pela dica de saída"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_266
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-266"
+    label: "[core] Agentes de modelo diferente da sessão declaram o esforço"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_264
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-264"
+    label: "[core] Avaliar permissions.blockWritesOutsideWorkingDirectories (2.1.314) no core e em adotante regulado"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_263
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-263"
+    label: "[core] Os vetos do Bash alcançam o Monitor na 2.1.314: virar caso da guarda de deriva de binário?"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_260
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-260"
+    label: "[core] Extensão do VS Code do host no Claude Code 2.1.306: entrar no censo de versões ou subir quando usada"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_258
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-258"
+    label: "[kg-ssot] Vitrine do KG-SSOT: site de docs, demo de 2 minutos, medida de origem e lançamento"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_241
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-241"
+    label: "[core] Medir se a guarda de isolamento de worktree da 2.1.309 recusa o padrão LC_ALL=C bash .claude/validation/... num agente isolado"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_237
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-237"
+    label: "[core] Medir agente novo com brief contra fork (3 pares) antes de virar regra"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_223
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-223"
+    label: "[kg-ssot] x_term: sinônimo condicional, termo fora do vocabulário e escopo de órgão"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_215
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-215"
+    label: "[kg-ssot] Avisar o dono do port JS do app pessoal dos 2 casos da v4.10 em que ele diverge"
+    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_214
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-214"
+    label: "[kg-ssot] Exemplo real: questionário de auditoria como fixture do contrato"
+    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_212
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-212"
+    label: "[kg-ssot] Imagem de prévia social do repositório espelho"
+    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_211
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-211"
+    label: "[kg-ssot] Combinar o padrão com o core (aguarda a decisão do maestro no /meta:decide do core)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_210
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-210"
+    label: "[kg-ssot] Padrão de publicação: aplicar e combinar com o core"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_198
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-198"
+    label: "[kg-ssot] Regulatório (só com comprador de fora): trilha para os registros do Anexo III e a ISO 42001"
+    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_197
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-197"
+    label: "[kg-ssot] Governança aberta: Discussions, roadmap público e selo de conformidade pela suíte"
+    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_195
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-195"
+    label: "[kg-ssot] Integração: fonte de ingestão DataHub pela CLI (datahub-source-kgssot)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 4); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_194
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-194"
+    label: "[kg-ssot] Integração: pacote langchain-kgssot no PyPI e listagem externa da LangChain"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_193
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-193"
+    label: "[kg-ssot] Integração: diretórios de servidores MCP além do registro oficial"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_184
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-184"
+    label: "[core] /chat: tirar access e refresh token do localStorage (exposto a XSS)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_182
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-182"
+    label: "[core] Radar E3 r14: re-medir o idioma depois da compactação na 2.1.304+"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_181
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-181"
+    label: "[core] Radar E3 r14: provar o revisor de IA do CI no pin v1.0.256 (CLI 2.1.306)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_170
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-170"
+    label: "[core] STT em lote do core na VPS (Parakeet v3 int8): serviço, wrapper e bancada"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_166
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-166"
+    label: "[core] Lançador do runner: cabeçalho lido byte a byte faz o s5b da bancada flutuar (17,9 s de 20 s)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_153
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-153"
+    label: "[core] Isolar o agente do /chat do bridge: degrau 0 + 3 provas"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_134
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-134"
+    label: "[core] Aulas 1–4 e 6 da série de adoção (gerar SÓ quando o maestro pedir)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_119
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-119"
+    label: "[core] Selar a deriva da r9 do radar E3 pelo /meta:kg-freshness e medir a latência dos 2 vetos novos"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_118
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-118"
+    label: "[core] Sondar o plugin onion publicado sob 2.1.299 (hook de plugin agora fecha no handoff)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_115
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-115"
+    label: "[core] Bridge: lentes que viajam chegam ao workspace do convidado"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_114
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-114"
+    label: "[core] Auto-drive 4/4: paradas duras em código + bancada com mutantes"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_113
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-113"
+    label: "[core] Auto-drive 3/4: laço por item até o merge, com status/comentário no task manager e evidência no grafo"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_112
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-112"
+    label: "[core] Auto-drive 2/4: expansão da cadeia (raiz → épico/task/subtask + DEPENDS_ON) em ordem topológica"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo"
+  - id: Q_LINEAR_SAC_104
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-104"
+    label: "[core] Bridge: hardening systemd medido antes de aplicar (ProtectSystem/ReadWritePaths)"
+    narrative: "estacionado do Linear em 03/12 (prioridade 0); sem outro nó no repo"
+  - id: Q_LINEAR_SAC_74
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    trace: "https://linear.app/sacola/issue/SAC-74"
+    label: "[core] Auto-drive: o degrau AUTOMATE do /meta:drive conduz 1..n itens e a cadeia até o merge"
+    narrative: "estacionado do Linear em 03/12 (prioridade 3); já citado em outro grafo do repo"
+edges:
+  - from: Q_LINEAR_SAC_728
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_706
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_704
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_702
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_688
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_687
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_686
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_685
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_684
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_683
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_682
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_680
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_679
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_678
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_677
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_675
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_664
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_663
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_662
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_660
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_659
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_629
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_628
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_623
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_621
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_620
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_617
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_610
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_607
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_606
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_605
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_604
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_601
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_588
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_586
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_585
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_582
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_581
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_580
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_576
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_572
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_571
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_568
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_566
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_565
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_564
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_562
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_561
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_560
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_559
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_558
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_556
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_554
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_553
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_552
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_551
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_550
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_549
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_548
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_546
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_544
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_542
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_541
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_538
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_537
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_536
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_535
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_534
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_533
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_532
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_531
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_529
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_528
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_527
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_526
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_525
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_524
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_523
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_522
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_521
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_520
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_519
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_518
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_517
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_506
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_504
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_503
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_501
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_499
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_498
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_496
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_495
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_493
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_492
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_488
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_487
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_486
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_482
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_481
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_472
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_471
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_470
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_469
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_468
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_467
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_464
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_463
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_456
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_455
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_452
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_451
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_450
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_445
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_444
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_443
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_442
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_441
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_439
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_438
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_435
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_434
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_433
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_430
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_428
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_425
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_424
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_422
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_420
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_419
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_417
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_416
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_415
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_414
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_413
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_410
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_408
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_407
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_406
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_405
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_404
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_403
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_402
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_401
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_400
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_399
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_398
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_397
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_396
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_395
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_394
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_393
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_392
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_391
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_280
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_279
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_276
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_273
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_272
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_271
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_267
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_266
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_264
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_263
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_260
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_258
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_241
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_237
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_223
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_215
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_214
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_212
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_211
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_210
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_198
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_197
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_195
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_194
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_193
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_184
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_182
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_181
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_170
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_166
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_153
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_134
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_119
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_118
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_115
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_114
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_113
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_112
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_104
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
+  - from: Q_LINEAR_SAC_74
+    to: D_LINEAR_JANELA_ATIVA_1203
+    edge_type: TRACES_TO
