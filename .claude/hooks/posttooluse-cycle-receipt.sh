@@ -52,8 +52,11 @@ CYCLE = {
     "meta:peek": "peek", "meta:realign": "realign", "meta:decide": "decide", "onion-research": "research",
 }
 CARD = re.compile(r"(?<![A-Za-z0-9])([A-Z]{2,6}-[0-9]+)(?![0-9])")
-# id nativo do ClickUp: só como 1º token dos args (#opcional), para palavra comum nunca virar card
-CLICKUP = re.compile(r"^#?((?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{7,12})$")
+# id nativo do ClickUp (o hub usa ids de 9 a 10 como wdqp10u2t9; o adapter aceita 5 a 15): a FORMA não basta, porque
+# 98% dos sha curtos de git e palavras como utf8mb4 casam. Vale só com o CONTEXTO: 1º token dos args, etapa do ciclo de
+# task, provider clickup na casa, e o token não é um commit que existe no repo (refutador de 03/12, SAC-765).
+CLICKUP = re.compile(r"^#?((?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{5,15})$")
+TASK_STAGES = {"collect", "refine", "task", "validate-task", "task-check", "start", "work", "pre-pr", "pr"}
 
 try:
     d = json.loads(sys.stdin.read() or "{}")
@@ -88,10 +91,6 @@ if stage is None:
     sys.exit(0)
 
 cards = []
-_tok = args.split()[0] if args.split() else ""
-_m = CLICKUP.match(_tok)
-if _m:
-    cards.append(_m.group(1))
 for c in CARD.findall(args):
     if c not in cards:
         cards.append(c)
@@ -104,6 +103,26 @@ def git(*a):
         return r.stdout.strip() if r.returncode == 0 else None
     except Exception:
         return None
+
+def provider():
+    v = os.environ.get("TASK_MANAGER_PROVIDER", "").strip().lower()
+    if v:
+        return v
+    top = git("rev-parse", "--show-toplevel")
+    ec = os.path.join(top or "", ".claude/utils/task-manager/env-check.sh")
+    if not top or not os.path.isfile(ec):
+        return ""
+    try:
+        r = subprocess.run(["bash", ec, "--provider"], cwd=top, capture_output=True, text=True, timeout=3)
+        return r.stdout.strip().lower() if r.returncode == 0 else ""
+    except Exception:
+        return ""
+
+_tok = args.split()[0] if args.split() else ""
+_m = CLICKUP.match(_tok)
+if _m and stage in TASK_STAGES and provider() == "clickup" and git("rev-parse", "--verify", "-q", _m.group(1) + "^{commit}") is None:
+    cards = [_m.group(1)] + [c for c in cards if c != _m.group(1)]
+    cards = cards[:5]
 
 tsha, tbytes, tp = None, None, d.get("transcript_path")
 if isinstance(tp, str) and tp:

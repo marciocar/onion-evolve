@@ -53,8 +53,9 @@ PYSRC="$(cat <<'PY'
 import datetime, json, os, re, shlex, stat, subprocess, sys
 
 HERE = os.environ['CYCLE_HERE']
-# ABC-123 (Linear, Jira, id customizado do ClickUp) ou o id nativo do ClickUp (7 a 12 de [a-z0-9], com letra e dígito)
-CARD_RE = re.compile(r'^(?:[A-Z]{2,6}-[0-9]+|(?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{7,12})$')
+# ABC-123 (Linear, Jira, id customizado do ClickUp) ou o id nativo do ClickUp (5 a 15 de [a-z0-9] com letra e dígito, a
+# janela do adapter clickup.py); a invocação é explícita e o tm.sh do provider confere o card de verdade
+CARD_RE = re.compile(r'^(?:[A-Z]{2,6}-[0-9]+|(?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{5,15})$')
 FULL = ['collect', 'refine', 'start', 'task', 'validate-task', 'task-check', 'pre-pr', 'pr', 'done']
 LIGHT = ['collect', 'pre-pr', 'pr', 'done']
 CMD = {

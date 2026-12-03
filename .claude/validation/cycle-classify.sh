@@ -22,7 +22,7 @@
 #   empty       nenhum caminho: não há trabalho a classificar.
 #
 # ── A EVIDÊNCIA DO CICLO ────────────────────────────────────────────────────────────────────────
-#   card        id de card (`[A-Z]{2,6}-N`) no assunto, no corpo ou na branch.
+#   card        id de card (`[A-Z]{2,6}-N`) no assunto, no corpo ou na branch; com provider clickup, também o id nativo na branch.
 #   session     no `classify`: o corpo cita `.claude/sessions/<slug>`. No `worktree`: há pasta .claude/sessions/<slug>/
 #               com STATE.md ou context.md na worktree, ou no checkout principal citando a branch.
 #
@@ -52,6 +52,20 @@ import os, re, subprocess, sys
 
 CARD = re.compile(r'\b[A-Z]{2,6}-[0-9]+\b')
 # siglas de padrão que têm a forma de id de card e não são card (medido no 1º pulso: «UTF-8» saía como card)
+# id nativo do ClickUp na branch (ex.: feature/wdqp10u2t9-login): só onde o provider é clickup, porque a forma sozinha
+# casa sha curto e palavra com dígito (SAC-765)
+CLICKUP_TOK = re.compile(r'^(?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{5,15}$')
+def _provider():
+    v = os.environ.get('TASK_MANAGER_PROVIDER', '').strip().lower()
+    if v: return v
+    try:
+        top = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True, timeout=3).stdout.strip()
+        ec = os.path.join(top, '.claude/utils/task-manager/env-check.sh')
+        if not top or not os.path.isfile(ec): return ''
+        r = subprocess.run(['bash', ec, '--provider'], cwd=top, capture_output=True, text=True, timeout=3)
+        return r.stdout.strip().lower() if r.returncode == 0 else ''
+    except Exception:
+        return ''
 NOT_CARD = {'UTF', 'ISO', 'SHA', 'RFC', 'CVE', 'SOC', 'TLS', 'AES', 'RSA', 'MD', 'ADR', 'HTTP', 'IEC', 'NBR', 'ABNT', 'WCAG', 'GPT',
             'CHANGE', 'HMAC', 'PR'}
 LIGHT = re.compile(r'^\s*Trivial:\s*(\S.*)$', re.M)
@@ -83,7 +97,10 @@ def classify(paths, subject='', body='', branch=''):
     paths = [p.strip() for p in paths if p.strip()]
     m = LIGHT.search(body or '')
     # a branch vai em maiúsculas: «feat/sac-589-x» carrega o card SAC-589
-    card = '|'.join(sorted({c for c in CARD.findall(' '.join((subject or '', body or '', (branch or '').upper()))) if c.split('-')[0] not in NOT_CARD})) or '-'
+    cards = {c for c in CARD.findall(' '.join((subject or '', body or '', (branch or '').upper()))) if c.split('-')[0] not in NOT_CARD}
+    if branch and _provider() == 'clickup':
+        cards |= {t for t in re.split(r'[/_.-]', branch) if CLICKUP_TOK.match(t)}
+    card = '|'.join(sorted(cards)) or '-'
     session = 'yes' if SESS_REF.search(body or '') else 'no'
     light = m.group(1).strip()[:120] if m else '-'
     if not paths: return ('empty', 'nenhum caminho tocado', card, session, light)
