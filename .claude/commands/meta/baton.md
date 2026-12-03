@@ -164,6 +164,18 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
    teto de sessões ou card abaixo de P2 → `ESCALATE_WAIT`, com a causa. As duas do meio saem no topo da batida como
    linha de ação exigida, e o hook de fim de turno cobra: a mensagem à par (SendMessage) ou o abridor da sessão, ou o
    registro no card de por que não. Abrir agente não cumpre a escada, porque as vagas estavam cheias.
+5. **Teto de ativos do Linear (SAC-727, 2026-12-03).** O plano grátis do Linear para em 250 ativos, e em 02/12 o teto
+   barrou criação de card duas vezes. No core, a batida do `/loop` acrescenta `--linear-archive-apply` ao comando do
+   item 1. Com a flag, o pulso chama o `ops/linear-archive.sh --apply` (core-only), que age só acima de 230 ativos:
+   - faz o backup integral (`tm.sh item.read`) de todos os candidatos em
+     `~/.local/share/onion/linear-backup-<data>/`, ANTES do primeiro arquivamento;
+   - arquiva só os concluídos e cancelados fechados há pelo menos 24 h;
+   - nunca arquiva card aberto, épico com fatia aberta (conferido na lista e de novo na releitura integral) nem fatia
+     de card ainda aberto;
+   - se um backup falha, nada é arquivado na rodada.
+
+   Sem a flag, a seção «Teto de ativos do Linear» é dry-run: diz quantos ativos há e o que arquivaria. No `--quiet`,
+   «nada a fazer» cala. Cache de 10 min; `--no-backlog` desliga a seção.
 
 - **Gatilho principal é evento:** fim de tarefa de um agente, a campainha (sinal novo), PR mergeado ou com CI vermelho,
   resposta de sessão. Chegou evento, rode o pulso.

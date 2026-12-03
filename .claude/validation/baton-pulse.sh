@@ -156,6 +156,7 @@
 # Uso:  bash .claude/validation/baton-pulse.sh [<repo>] [--markdown|--tsv] [--quiet] [--since <iso|epoch>]
 #                [--last-sha <sha>] [--idle-min N] [--stall-min N] [--peers <arquivo.json|->] [--no-peers] [--no-family]
 #                [--skip-repo <caminho>]... [--no-gh] [--self <sessionId>] [--max-interactive N] [--no-backlog] [--record]
+#                [--linear-archive-apply]
 #       bash .claude/validation/baton-pulse.sh [<repo>] --check-cap   (o teto: decisão vigente × medidor × docs; rc 0|1)
 # Env (bancada; todo override ativo é DECLARADO na saída):
 #   BATON_NOW=<epoch>  BATON_STATE_DIR=<dir> (padrão ~/.local/state/onion/baton)  BATON_PROJECTS_DIR=<dir>
@@ -164,6 +165,12 @@
 #   BATON_TM=<tm.sh> (bancada: um task manager falso)  BATON_BACKLOG_TTL_S=<seg> (cache do backlog, padrão 300)
 #   BATON_CYCLE=<cycle-classify.sh> (bancada: o critério mutado)  BATON_CYCLE_AGE_DAYS=<dias> (janela do aviso do ciclo, padrão 7)
 #   BATON_CONFIG_DIRS=<dir[:dir]> (pastas de config extras; fonte de produção, não override: sai na linha «pastas de config»)
+#   BATON_LINEAR_ARCHIVE=<linear-archive.sh> (bancada: o arquivador falso)  BATON_LINEAR_ARCHIVE_TTL_S=<seg> (cache, padrão 600)
+# TETO DO LINEAR (SAC-727, 2026-12-03): no --markdown, a seção «Teto de ativos do Linear» chama o ops/linear-archive.sh (core-only;
+#   fora do core a seção não aparece). Sem --linear-archive-apply é DRY-RUN (diz quantos ativos e o que arquivaria); com
+#   ele, acima do limiar (230) faz backup integral e arquiva os concluídos e cancelados, nunca card aberto nem épico com fatia
+#   aberta. --no-backlog desliga (não lê o task manager). Cache de 10 min no estado da batuta; no --quiet só fala quando o
+#   resultado não é «nada a fazer». A regra e o fail-closed do backup estão no cabeçalho do próprio ops/linear-archive.sh.
 # Exit: 0 = medido (inclusive com lacunas DECLARADAS) · 2 = entrada quebrada (opção, data, python3/PyYAML ausente, ou a
 #       regra de «viva» ilegível com a lista de peers lida: não se classifica sessão às cegas).
 #       --check-cap: 0 = decisão, medidor e docs dizem o mesmo teto · 1 = desencontro (cada um nomeado) · 2 = entrada quebrada.
@@ -177,7 +184,7 @@ SESSION_CAP_DEFAULT="10"
 SESSION_CAP_DECISION="D_SESSION_CAP_10_PLUS_5_AGENTS_1119"
 # As vagas de agente de execução vêm da MESMA decisão («10 sessões + 5 agentes»); o --check-cap confere as duas.
 AGENT_CAP_DEFAULT="5"
-BACKLOG="1"; RECORD="0"
+BACKLOG="1"; RECORD="0"; LARCH_APPLY="0"
 CHECKCAP="0"
 REPO=""; MAXI="${SESSION_CAP_DEFAULT}"; FMT="--markdown"; QUIET="0"; SINCE=""; LAST=""; IDLE="20"; STALL="15"; PEERS=""; NOPEERS="0"; FAMILY="1"; SKIP=""; NOGH="0"; SELF=""
 _need() { [ $# -ge 2 ] && [ -n "$2" ] || { echo "baton-pulse: $1 exige um valor" >&2; exit 2; }; }
@@ -200,6 +207,7 @@ while [ $# -gt 0 ]; do
     --check-cap) CHECKCAP="1" ;;
     --no-backlog) BACKLOG="0" ;;
     --record) RECORD="1" ;;
+    --linear-archive-apply) LARCH_APPLY="1" ;;
     --*) echo "baton-pulse: opção desconhecida: $1" >&2; exit 2 ;;
     *) REPO="$1" ;;
   esac
@@ -374,7 +382,35 @@ else
   fi
 fi
 
-OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+
+# O TETO DE ATIVOS DO LINEAR (SAC-727): o ops/linear-archive.sh (core-only) mede e, só com --linear-archive-apply, faz
+# backup integral e arquiva os concluídos e cancelados acima do limiar. Dry-run por padrão. Leitura falha = NÃO MEDIDO,
+# nunca «nada a fazer»; backup falho = nada arquivado (o rc 1 do arquivador sai aqui). Cache de 10 min por repo e modo.
+_linear_archive_section() {
+  _la="${BATON_LINEAR_ARCHIVE:-$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)/ops/linear-archive.sh}"
+  { [ "${FMT}" = "--markdown" ] && [ -f "${_la}" ] && [ "${BACKLOG}" != 0 ]; } || return 0
+  _lac="${_bsd}/linear-archive.$(printf '%s' "${REPO}" | cksum | cut -d' ' -f1).${LARCH_APPLY}"; _lao=""; _larc=""
+  _lattl="${BATON_LINEAR_ARCHIVE_TTL_S:-600}"; case "${_lattl}" in ''|*[!0-9]*) _lattl=600 ;; esac
+  if [ -s "${_lac}.rc" ] && [ $(( $(date +%s) - $(stat -c %Y "${_lac}.rc" 2>/dev/null || echo 0) )) -lt "${_lattl}" ]; then
+    _lao="$(cat "${_lac}.out" 2>/dev/null)"; _larc="$(cat "${_lac}.rc")"
+    _lao="${_lao} [cache de $(( ($(date +%s) - $(stat -c %Y "${_lac}.rc" 2>/dev/null || echo 0)) / 60 )) min: não é rodada nova]"
+  else
+    _laa=(); [ "${LARCH_APPLY}" = 1 ] && _laa=(--apply)
+    _lao="$(cd "${REPO}" && timeout 900 bash "${_la}" ${_laa[@]+"${_laa[@]}"} 2>&1)"; _larc=$?
+    mkdir -p "${_bsd}" 2>/dev/null && printf '%s\n' "${_lao}" > "${_lac}.out" 2>/dev/null && printf '%s\n' "${_larc}" > "${_lac}.rc" 2>/dev/null
+  fi
+  # no --quiet do /loop, «nada a fazer» cala; acima do limiar, erro ou arquivamento falam
+  if [ "${QUIET}" = 1 ] && [ "${_larc}" = 0 ] && grep -q 'nada a fazer' <<< "${_lao}"; then return 0; fi
+  _lam="dry-run"; [ "${LARCH_APPLY}" = 1 ] && _lam="--linear-archive-apply"
+  printf '\n## Teto de ativos do Linear (ops/linear-archive.sh, %s)\n' "${_lam}"
+  case "${_larc}" in
+    0) sed 's/^\([^-]\)/- \1/' <<< "${_lao}" ;;
+    1) printf -- '- LINEAR_ARCHIVE_FAILED (rc 1): %s\n' "$(tr '\n' ' ' <<< "${_lao}" | head -c 600)" ;;
+    124) printf -- '- LINEAR_ARCHIVE_INTERRUPTED (rc 124, teto de 900 s): pode ter arquivado parte; confira o archive-log.tsv do backup do dia\n' ;;
+    *) printf -- '- NÃO MEDIDO (rc %s): %s\n' "${_larc}" "$(tail -1 <<< "${_lao}")" ;;
+  esac
+}
 
 # A FILA DE PRs (SAC-626): o pulso lista TODOS os PRs abertos do core pelo ops/pr-queue.sh (core-only) — teto,
 # PR_QUEUE_OVER_CAP, PR_STALE, PR_EXTERNAL_UNTRIAGED e a ordem de drenagem. Antes, a lista vinha só do decide-census, e
@@ -1606,4 +1642,4 @@ if since_ts is not None:
     if not events: print('- nenhum evento datado')
 print(f'\nsha do estado: `{sha}` (passe --last-sha {sha} na próxima batida)')
 PY
-_rc=$?; if [ "${FMT}" = "--markdown" ] && [ -f "${HERE}/memory-mechanism-check.sh" ]; then _mma=(--summary); [ "${QUIET}" = "1" ] && _mma+=(--if-changed "${_bsd}/memory-check.last"); _mm="$(bash "${HERE}/memory-mechanism-check.sh" "${_mma[@]}" 2>&1 | head -1)"; [ -n "${_mm}" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "${_mm}"; fi; _pr_queue_section; exit "${_rc}"  # SAC-597: a batida testa o grafo dos princípios; no --quiet do /loop, só quando o resumo muda
+_rc=$?; if [ "${FMT}" = "--markdown" ] && [ -f "${HERE}/memory-mechanism-check.sh" ]; then _mma=(--summary); [ "${QUIET}" = "1" ] && _mma+=(--if-changed "${_bsd}/memory-check.last"); _mm="$(bash "${HERE}/memory-mechanism-check.sh" "${_mma[@]}" 2>&1 | head -1)"; [ -n "${_mm}" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "${_mm}"; fi; _pr_queue_section; _linear_archive_section; exit "${_rc}"  # SAC-597: a batida testa o grafo dos princípios; no --quiet do /loop, só quando o resumo muda
