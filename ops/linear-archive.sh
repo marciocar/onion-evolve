@@ -102,8 +102,8 @@ def stype(i): return ((i.get("state") or {}).get("type") or "")
 def pid(i): return ((i.get("parent") or {}).get("identifier") or "")
 state_of = {i.get("identifier"): stype(i) for i in issues}
 parent_of = {i.get("identifier"): pid(i) for i in issues}
-# TODO ancestral de card aberto fica (não só a mãe direta): épico fechado com filha fechada e neta aberta seria
-# relido a cada batida, ocupando vaga do --max sem nunca arquivar (achado da 2ª passada isolada).
+# A regra: TODO ancestral de card aberto fica, não só a mãe direta. Sem isso, o épico fechado com filha fechada e neta
+# aberta seria relido a cada batida, ocupando vaga do --max sem nunca arquivar (achado da 2ª passada isolada).
 open_parents = set()
 for i in issues:
     if stype(i) in CLOSED: continue
