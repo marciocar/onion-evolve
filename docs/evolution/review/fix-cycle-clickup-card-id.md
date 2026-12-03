@@ -2,9 +2,9 @@
 branch: fix/cycle-clickup-card-id
 pr: pendente
 date: 2026-12-03
-reviewed_diff_sha256: 70153e5f1f334d5986c85ebc5a33a248d9a701156d41e5d4a2c76d1be3052a71
+reviewed_diff_sha256: pendente
 reviewed_code_sha256: 7807a37468c39ef926a57d0dce5286eeef4459da52c78913552f018aebe127c9
-reviewed_head: f75412b53
+reviewed_head: 64aad8eaf
 findings_total: 9
 findings_real: 9
 findings_blocking: 4
@@ -41,3 +41,4 @@ Cada guarda com caso que a isola e mutante que morde: forma estreita, etapa fora
 - Tokens de 9-10 com 2+ dígitos (base64enc, 20241203a) ainda casam no 1º token de etapa do ciclo num repo ClickUp, e no 1º segmento de branch: o custo é recibo ou evidência espúria. Conferir no task manager exigiria rede no hook.
 - O classificador não confere se o segmento é commit; branch sem / é lida inteira; o provider do classificador é medido no cwd do processo.
 - O # é aceito no hook e recusado no condutor (falha alta, não silenciosa).
+- Cura do CI (lane 2, zoho_adapter): o comentário do CARD_RE enumerava providers sem o zoho; reescrito sem enumerar (só comentário, nenhuma lógica mudou).
