@@ -69409,6 +69409,43 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
      && grep -q 'bash "${judge}" lint-pr --repo "${REPO_ROOT}"' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh"; then
     record_pass "engineer_cycle: a REGRA 125 chama o juiz lint-pr só no contexto de PR"
   else record_fail "engineer_cycle: a REGRA 125 chama o juiz lint-pr só no contexto de PR" "fiação ausente no lint-artifacts.sh"; fi
+  # ── SAC-774: entrega por push direto e base derivada da branch de destino ──
+  # repo GitFlow SEM origin/main (develop é o HEAD do remoto, staging é branch de ambiente): a base fixa saía «NÃO MEDI»
+  "${G[@]}" init -q -b develop "${sb}/og"; mkdir -p "${sb}/og/.claude/validation"
+  cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${sb}/og/.claude/validation/"
+  printf 'a\n' > "${sb}/og/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/og" add -A; "${G[@]}" -C "${sb}/og" commit -q -m base
+  "${G[@]}" -C "${sb}/og" branch staging
+  "${G[@]}" clone -q "${sb}/og" "${sb}/rg"
+  "${G[@]}" -C "${sb}/rg" worktree add -q -b feat/g "${sb}/tg" origin/develop
+  printf 'b\n' >> "${sb}/tg/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tg" commit -qam "feat: SAC-9"
+  _ec_dlv() {  # <delivery> <target|vazio>: grava a entrega no estado de fixture
+    D="$1" T="$2" python3 -c 'import json,os,sys; p=sys.argv[1]; st=json.load(open(p)); st["delivery"]=os.environ["D"]; st["target"]=os.environ["T"] or None; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"; }
+  # (p1) o begin: --delivery push sem --target e --target sem push são uso errado (rc 2); com os dois, o estado grava a entrega
+  _ec_p1() { local a b c ra rb rc; rm -rf "${sb}/st"; : > "${sb}/log"; _ec_card "${AC}" '[]' '[]'
+    a="$(_ec "$1" begin SAC-9 --delivery push --worktree "${sb}/tg" 2>&1)"; ra=$?
+    b="$(_ec "$1" begin SAC-9 --target staging --worktree "${sb}/tg" 2>&1)"; rb=$?
+    c="$(_ec "$1" begin SAC-9 --delivery push --target staging --worktree "${sb}/tg" 2>&1)"; rc=$?
+    EC_WHY="sem target: ${ra} ${a} | sem push: ${rb} ${b} | completo: ${rc} ${c}"
+    [ "${ra}" = 2 ] && [ "${rb}" = 2 ] && [ "${rc}" = 0 ] && grep -q 'push em staging' <<< "${c}" \
+      && python3 -c 'import json,sys; st=json.load(open(sys.argv[1])); sys.exit(0 if (st.get("delivery"),st.get("target"))==("push","staging") else 1)' "${sb}/st/SAC-9.json"; }
+  _eccase "begin exige --delivery push e --target juntos e grava a entrega" "        if (dlv == 'push') != ('--target' in opts):" "        if False:" _ec_p1
+  # (p1b) o --status mostra a entrega do card (push em <target>); o TSV segue com 8 colunas
+  _ec_p1b() { local o t; _ec_state full "${sb}/tg" collect,refine; _ec_dlv push staging
+    o="$(_ec "$1" --status 2>&1)"; t="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o} | tsv: ${t}"
+    grep -q 'entrega push em staging' <<< "${o}" && [ "$(awk -F'\t' '{print NF}' <<< "${t}")" = 8 ]; }
+  _eccase "o --status mostra a entrega por push e o TSV mantém 8 colunas" "f'push:{st.get(\"target\")}' if push(st) else 'pr'" "'pr'" _ec_p1b
+  # (p2) sem CYCLE_BASE e sem target, a base do pre-pr sai do resolve-integration-branch (origin/develop), não de origin/main
+  _ec_p2() { local o rc; cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"
+    _ec_state full "${sb}/tg" collect,refine,start,task,validate-task,task-check; _ec_card "${AC}" '[]' "${T1}"
+    o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o} | $(grep -o '"base": "[^"]*"' "${sb}/st/SAC-9.json")"
+    [ "${rc}" = 0 ] && grep -q '"base": "origin/develop"' "${sb}/st/SAC-9.json"; }
+  _eccase "base do pre-pr sai da branch de integração (GitFlow sem origin/main)" "        if r.returncode == 0 and re.fullmatch(" "        if False and re.fullmatch(" _ec_p2
+  # (p3) na entrega por push a base é a branch de destino (origin/staging), acima da de integração
+  _ec_p3() { local o rc; cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"
+    _ec_state full "${sb}/tg" collect,refine,start,task,validate-task,task-check; _ec_dlv push staging; _ec_card "${AC}" '[]' "${T1}"
+    o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o} | $(grep -o '"base": "[^"]*"' "${sb}/st/SAC-9.json")"
+    [ "${rc}" = 0 ] && grep -q '"base": "origin/staging"' "${sb}/st/SAC-9.json"; }
+  _eccase "na entrega por push a base do pre-pr é a branch de destino" "    if st and st.get('target'): return 'origin/' + st['target']" "    pass" _ec_p3
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
