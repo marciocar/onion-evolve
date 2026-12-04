@@ -3,7 +3,7 @@ branch: feat/stop-guard-superacao
 pr: pendente
 date: 2026-12-04
 reviewed_diff_sha256: pendente
-reviewed_head: 8b27f54b9
+reviewed_head: d110c8c08
 findings_total: 17
 findings_real: 17
 findings_blocking: 0
@@ -14,7 +14,7 @@ elenxo_isolado: true
 tokens: 435000
 duration_min: 34
 reviewer: "refutador isolado em quatro passadas (subagente general-purpose opus, cópia clonada em mktemp -d, só leitura fora da pasta própria, sem o raciocínio do autor, mandato de achar falso positivo), hook exercitado pelo --judge sobre o corpus real de 1348 turnos e por stdin JSON com transcripts sintéticos"
-nota: "Guarda de Stop do SAC-760 (defeito nomeado na prosa sem proposta de superação). As três passadas aprovaram com limites, sem bloqueante. A 1ª achou cura dita com verbo fora da lista e o cabeçalho «Proposta:» que só contava como marca local; a 2ª achou que as marcas novas, largas demais, deixavam passar defeito aberto; a 3ª achou que três marcas estreitadas não tinham catraca. A 4ª passada (sonnet) leu só o b117cffd4, que acrescenta os casos (s19) a (s21) pedidos pela 3ª, e aprovou com uma nota de rigor. Uma 5ª passada mínima conferiu o 8b27f54b9, que só tira do grafo uma barra invertida que quebrava o YAML, e aprovou."
+nota: "Guarda de Stop do SAC-760 (defeito nomeado na prosa sem proposta de superação). As três passadas aprovaram com limites, sem bloqueante. A 1ª achou cura dita com verbo fora da lista e o cabeçalho «Proposta:» que só contava como marca local; a 2ª achou que as marcas novas, largas demais, deixavam passar defeito aberto; a 3ª achou que três marcas estreitadas não tinham catraca. A 4ª passada (sonnet) leu só o b117cffd4, que acrescenta os casos (s19) a (s21) pedidos pela 3ª, e aprovou com uma nota de rigor. Uma 5ª passada mínima conferiu o 8b27f54b9, que só tira do grafo uma barra invertida que quebrava o YAML, e aprovou. Uma 6ª passada mínima conferiu o d110c8c08 (o grafo cumpre o contrato KG-SSOT: trace e provenance na decision, label abaixo de 280 caracteres) e aprovou."
 ---
 
 # Passada adversarial: `feat/stop-guard-superacao`
