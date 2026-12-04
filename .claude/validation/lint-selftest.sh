@@ -68998,6 +68998,27 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"
     [ "${rc}" = 0 ] && grep -q '"1:SAC-10"' "${sb}/st/SAC-9.json"; }
   _eccase "a subtarefa da fase é o 1º id da linha" "            if ids: out.append((int(m.group(1)), ids[0]))" "            if ids: out.append((int(m.group(1)), ids[-1]))" _ec_w6
+  # (w7) o done_at com milissegundos REAIS (achado 4 da 2ª passada): com «.000Z» o done_at ficava até 999 ms antes do
+  # instante, e o recibo gravado nesse intervalo, ANTES da etapa ser aceita, contava como posterior. O caso espera o
+  # começo de um segundo (T0 = X.0xx), aceita o refine com o relógio real e grava o recibo do start em T0: antes do
+  # done_at real, depois do «X.000» arredondado. Repete se o advance cruzar o segundo (aí o caso não distingue).
+  _ec_w7() { local try o rc T0 dn=""
+    for try in 1 2 3 4 5; do
+      EC_POL=required _ec_state full "${sb}/td" collect; _ec_card "${AC}" '[]' '[]'; _ec_rcpt refine 2026-12-02T09:30:00.000000Z
+      T0="$(python3 -c '
+import datetime, time
+while datetime.datetime.now(datetime.timezone.utc).microsecond >= 100000: time.sleep(0.005)
+print(datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"))')"
+      o="$(_ec_env env CYCLE_NOW= bash "$1/engineer-cycle.sh" advance SAC-9 refine 2>&1)" || { EC_WHY="refine: ${o}"; return 1; }
+      dn="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["stages"]["refine"]["done_at"])' "${sb}/st/SAC-9.json")"
+      [ "${dn:0:19}" = "${T0:0:19}" ] && break
+    done
+    [ "${dn:0:19}" = "${T0:0:19}" ] || { EC_WHY="o advance cruzou o segundo em 5 tentativas (T0 ${T0}, done_at ${dn}): o caso não mede"; return 1; }
+    _ec_rcpt start "${T0}"; mkdir -p "${sb}/td/.claude/sessions/m"; printf 'card: SAC-9\n' > "${sb}/td/.claude/sessions/m/STATE.md"
+    o="$(_ec "$1" advance SAC-9 start 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"
+    EC_WHY="T0 ${T0} · done_at do refine ${dn} · start: rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'sem recibo' <<< "${o}"; }
+  _eccase "recibo gravado antes do done_at, no mesmo segundo, não vale" "strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'" "strftime('%Y-%m-%dT%H:%M:%S.000Z')" _ec_w7
   # ── carimbo depois do pre-pr e legado (SAC-709, fase 3) ──
   # worktree tp: H1 = HEAD do pre-pr (com a lib das projeções); H2 = carimbo (projeção + resíduo da branch); H3 = código
   "${G[@]}" -C "${sb}/r" worktree add -q -b docs/p "${sb}/tp" "${tdh}"; mkdir -p "${sb}/tp/.claude/validation" "${sb}/tp/docs/evolution/review"
@@ -69167,6 +69188,24 @@ p = sys.argv[1]; d = json.load(open(p)); exec(os.environ["PYX"]); json.dump(d, o
     a="$(_ec_lint "$1" "${ECW}" 2>&1)"; ra=$?; EC_WHY="rc=${ra} ${a}"
     [ "${ra}" = 0 ] && grep -qF '(código medido por code_id: o HEAD do pre-pr não está neste clone)' <<< "${a}"; }
   _eccase "HEAD do pre-pr fora do clone cai no code_id, declarado" "    how = 'code_id: ' + ('cabeça rebaseada' if have else" "    how = 'code_id: ' + ('cabeça rebaseada' if True else" _ec_y1s
+  # (z1-z5) os ramos de recusa do juiz, cada um com o carimbo REAL do pre-pr reescrito à mão e commitado
+  _ec_zcase() {  # <python sobre d> <motivo esperado> [rebase]
+    local o rc; _ec_stamped "${ECK}" || return 1
+    if [ "$1" = ILEGIVEL ]; then printf 'x{' > "${ECW}/docs/evolution/cycle/SAC-9.json"; "${G[@]}" -C "${ECW}" commit -qam "docs: carimbo SAC-9"
+    else _ec_restamp "$1"; fi
+    [ -n "${3:-}" ] && _ec_rebase
+    o="$(_ec_lint "${ECK}" "${ECW}" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q '^HARD' <<< "${o}" && grep -qF -- "$2" <<< "${o}"; }
+  _ec_z1() { ECK="$1" _ec_zcase ILEGIVEL 'SAC-9.json ilegível'; }
+  _eccase "carimbo ilegível reprova" "    except (OSError, ValueError) as e: return [f'{rel} ilegível: {e}'], None" "    except (OSError, ValueError) as e: d = {}" _ec_z1
+  _ec_z2() { ECK="$1" _ec_zcase 'd["card"] = "SAC-8"' 'o card do carimbo não é o do nome do arquivo'; }
+  _eccase "card do carimbo diferente do nome do arquivo reprova" "    if not isinstance(d, dict) or d.get('card') != card:" "    if not isinstance(d, dict):" _ec_z2
+  _ec_z3() { ECK="$1" _ec_zcase 'd["path"] = "trivial"' "caminho 'trivial'"; }
+  _eccase "carimbo do caminho leve reprova no PR de maquinaria" "    if d.get('path') != 'full':" "    if False:" _ec_z3
+  _ec_z4() { ECK="$1" _ec_zcase 'd["receipt_policy"] = "legacy"' 'ciclo legado começado em 2026-12-06'; }
+  _eccase "ciclo legado começado depois do corte reprova" "    if pol == 'legacy' and not (" "    if False and not (" _ec_z4
+  _ec_z5() { ECK="$1" _ec_zcase 'd["code_id"] = ""' 'não medi a identidade do código' rebase; }
+  _eccase "sem identidade do código na cabeça rebaseada reprova" "    if not d.get('code_id') or now_id is None:" "    if False:" _ec_z5
   # (y2) PR de maquinaria sem carimbo é HARD
   _ec_y2() { local o rc w; w="${sb}/lw$(date +%N)"; _ec_wt "${w}" "feat/w${w##*lw}" 2026-12-06T10:00:00Z .claude/validation/x.sh
     o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
@@ -69230,6 +69269,15 @@ p = sys.argv[1]; d = json.load(open(p)); exec(os.environ["PYX"]); json.dump(d, o
     EC_WHY="rebaseada: ${ra} ${a} | com código: ${rb} ${b}"
     [ "${ra}" = 0 ] && [ "${rb}" = 1 ] && grep -q 'o código mudou' <<< "${b}"; }
   _eccase "pr aceita a cabeça rebaseada com o mesmo código do pre-pr" "        if a != b: return None," "        if True: return None," _ec_x5
+  # (x6) o done com a cabeça rebaseada: mesmo código e delta só carimbo aceita (Q2); código a mais recusa (Q3)
+  _ec_x6() { local a b ra rb
+    _ec_x6s() { _ec_state full "${sb}/tq" collect,refine,start,task,validate-task,task-check,pre-pr "${Q1}"; _ec_card "${AC}" '[]' "${T1}"
+      python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/q"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+      printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s"}' "$1" > "${sb}/view.json"; }
+    _ec_x6s "${Q2}"; a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?
+    _ec_x6s "${Q3}"; b="$(_ec "$1" advance SAC-9 done 2>&1)"; rb=$?; EC_WHY="rebaseada: ${ra} ${a} | com código: ${rb} ${b}"
+    [ "${ra}" = 0 ] && [ "${rb}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${b}"; }
+  _eccase "done aceita a cabeça rebaseada só com carimbo, recusa com código" "        if a != b: return None," "        if False: return None," _ec_x6
   # (y6) a REGRA 125 chama o juiz só no contexto de PR e repassa a severidade (forma)
   if grep -q '^check_cycle_stamp_in_pr$' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
      && grep -q '\[ "${GITHUB_EVENT_NAME:-}" = pull_request \] || return 0' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \

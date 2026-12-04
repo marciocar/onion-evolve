@@ -6885,8 +6885,9 @@ check_projection_not_in_pr
 #   aceitas, recibo em cada etapa com comando (ciclo novo) e o código do HEAD igual ao do pre-pr (pre_pr_head ancestral:
 #   o delta desde ele só toca carimbo; rebaseada ou fora do clone: a identidade do código). A etapa pr é o próprio
 #   PR em que o CI roda. TRANSIÇÃO COM PRAZO: o PR cujo 1º commit tem DATA DE COMMIT anterior a 2026-12-05 sai SOFT até
-#   2026-12-19 (LEGACY_SOFT_UNTIL); dali em diante tudo é HARD. A data de autor não decide (GIT_AUTHOR_DATE a forja); o
-#   rebase reescreve a de commit, e o PR legado rebaseado depois do corte vira HARD (aceito: o caminho é o ciclo). O ciclo
+#   2026-12-19 (LEGACY_SOFT_UNTIL); dali em diante tudo é HARD. As duas datas se forjam (GIT_AUTHOR_DATE,
+#   GIT_COMMITTER_DATE, rebase --committer-date-is-author-date): a de commit forjada compra o SOFT até 19/12, o teto é o
+#   prazo. O rebase reescreve a de commit, e o PR legado rebaseado depois do corte vira HARD (aceito: o caminho é o ciclo). O ciclo
 #   legado só vale para card começado antes do corte. Juiz que não leu (HEAD destacado sem GITHUB_HEAD_REF, git falhando)
 #   sai rc 3 e vira SOFT [ciclo/NAO-JULGOU], nunca «fora de escopo».
 #   TETO: o carimbo é arquivo do PR, escrito pelo condutor e editável por quem o commita; a regra torna o atalho visível

@@ -110,7 +110,10 @@ class Refuse(Exception): pass
 class Unmeasured(Exception): pass
 
 def now():
-    return os.environ.get('CYCLE_NOW') or datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+    # milissegundos REAIS: com «.000Z» o done_at ficava até 999 ms antes do instante, e o recibo gravado nesse intervalo
+    # (antes da etapa ser aceita) contava como posterior a ela (achado 4 da 2ª passada). O recibo tem microssegundos; o
+    # ts() leva os dois a 6 dígitos antes de comparar
+    return os.environ.get('CYCLE_NOW') or datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
 
 def git(args, cwd):
     return subprocess.run(['git', '-C', cwd] + args, capture_output=True, text=True)
@@ -504,9 +507,10 @@ def lint_pr(argv):
         probs = [f'o PR toca maquinaria e não traz carimbo do ciclo ({STAMP_DIR}/<CARD>.json): conduza o card pelo '
                  f'/engineer:cycle (engineer-cycle.sh begin <CARD>) até o pre-pr e commite o carimbo que ele escreve']
     # transição declarada, com prazo: o PR cujo 1º commit tem data de COMMIT anterior ao corte é legado e avisa (SOFT)
-    # até LEGACY_SOFT_UNTIL; depois dela, HARD. A data de AUTOR não decide: o autor a forja (GIT_AUTHOR_DATE). A data de
-    # commit o rebase reescreve, então o PR legado rebaseado depois do corte vira HARD: o prazo é curto e o caminho é
-    # conduzir o card pelo ciclo (refutador, achado 2)
+    # até LEGACY_SOFT_UNTIL; depois dela, HARD. As DUAS datas se forjam: a de autor (GIT_AUTHOR_DATE) e a de commit
+    # (GIT_COMMITTER_DATE, «rebase --committer-date-is-author-date»); a de commit é a escolhida porque o rebase de rotina a
+    # reescreve, não porque ela não se forja. Forjá-la para antes do corte compra o SOFT até LEGACY_SOFT_UNTIL: o teto é
+    # o prazo (2ª passada, achado 2). O PR legado rebaseado depois do corte vira HARD: o caminho é conduzir o card
     first = git(['log', '--reverse', '--format=%ct', f'{base}..HEAD'], repo).stdout.split()
     legacy = bool(first) and first[0].isdigit() and int(first[0]) < epoch(LEGACY_CUTOFF)
     sev = 'SOFT' if legacy and epoch(now()) < epoch(LEGACY_SOFT_UNTIL) else 'HARD'

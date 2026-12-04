@@ -106,7 +106,8 @@ O condutor não reescreve o critério; só o chama.
   digitado (SAC-729) segue a medir. A escrita da sessão nos recibos é vetada (a guarda de Write/Edit e, no
   core, o MOAT), com o teto da casa: mesmo uid, glob e chaves, python.
 - **O carimbo versionado tem atalhos nomeados** (§5, Teto): rebaixamento à mão para `legacy`, carimbo de
-  outro card, projeção tolerada como carimbo e linha movida dentro do hunk na cabeça rebaseada. A janela SOFT da REGRA 125 fecha em 2026-12-19.
+  outro card, projeção tolerada como carimbo e linha movida dentro do hunk na cabeça rebaseada. A data de commit
+  forjada compra o SOFT até o fim da janela. A janela SOFT da REGRA 125 fecha em 2026-12-19.
 
 ## 5. O recibo exigido, a etapa work e o carimbo versionado (SAC-709, fatia 2 do SAC-707)
 
@@ -140,9 +141,10 @@ O condutor não reescreve o critério; só o chama.
   `pre_pr_head` não está no clone (clone raso), e o OK declara qual medida valeu. A
   etapa `pr` é o próprio PR em que o CI roda. Transição, com prazo final: PR cujo 1º commit tem **data de
   commit** anterior a 2026-12-05 sai SOFT **até 2026-12-19** (`LEGACY_SOFT_UNTIL`); dali em diante tudo é HARD.
-  A data de autor não decide (o autor a forja com `GIT_AUTHOR_DATE`); a data de commit o rebase reescreve, então
-  o PR legado rebaseado depois de 05/12 vira HARD: aceito, porque o prazo é curto e o caminho é conduzir o card
-  pelo ciclo. Ciclo legado só vale para card começado antes desse corte.
+  As duas datas se forjam: a de autor (`GIT_AUTHOR_DATE`) e a de commit (`GIT_COMMITTER_DATE`,
+  `rebase --committer-date-is-author-date`). A de commit decide porque o rebase de rotina a reescreve, não porque
+  seja confiável: forjá-la para antes de 05/12 compra o SOFT até 19/12, e **o teto é o prazo**. O PR legado
+  rebaseado depois de 05/12 vira HARD: aceito, porque o prazo é curto e o caminho é conduzir o card pelo ciclo. Ciclo legado só vale para card começado antes desse corte.
 - **Teto.** O carimbo é arquivo do PR, editável por quem o commita: a regra torna o atalho visível no
   histórico, não impossível. Três atalhos nomeados, todos visíveis no diff do carimbo: (1) **rebaixar à mão**
   o carimbo para `receipt_policy: legacy` com `began_at` anterior a 2026-12-05 tira a exigência de recibo, e
