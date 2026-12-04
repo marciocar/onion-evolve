@@ -68381,7 +68381,7 @@ SS_T
     'O modelo de delegação usa tokens de capacidade.' 'A revogação vai em cascata.' 'O prazo encolhe a cada elo.' \
     '**Proposta:** 1. medir o caso no Remote Control; 2. abrir o relato upstream.' > "${d}/t/s12.txt"; _sstx s12
   _ss12() { local rc; rc="$(_ssrun "$1" s12)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
-  _sscase "(s12) cabeçalho «**Proposta:**» longe do defeito ⇒ rc 0" '(?:op[çc][õo]es|propostas?)\b)' '(?:op[çc][õo]es)\b)' _ss12
+  _sscase "(s12) cabeçalho «**Proposta:**» longe do defeito ⇒ rc 0" '|propostas?)\b)' ')\b)' _ss12
   # (s13) cura contada com verbo de fechamento: «já fechei», «reenviei»
   printf '%s\n' 'Era um furo de segurança no upload, e já fechei.' > "${d}/t/s13.txt"; _sstx s13
   _ss13() { local rc; rc="$(_ssrun "$1" s13)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
