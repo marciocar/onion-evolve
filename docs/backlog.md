@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1554 itens abertos** em 197 grafo(s) com aberto (de 258 no escopo) · 186 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1562 itens abertos** em 197 grafo(s) com aberto (de 258 no escopo) · 186 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -88,18 +88,26 @@
 | 2.4 | `E_R3_TST_EMAIL_PESSOAL_VS_CORPORATIVO` | compartilhamento-individuo-organizacao-2026-09 | ANCORADA COM RESSALVA DURA DE LOCATOR (tier 5, nao 9): o TST distingue e-mail PESSOAL (provedor proprio, protegido pela inviolabil |
 | 2.4 | `E_R3_TST_PROPORCIONALIDADE_PARCIMONIA_NA_ILICITUDE` | compartilhamento-individuo-organizacao-2026-09 | ANCORADA COM RESSALVA DE LOCATOR (tier 5): o acordao invoca o principio da PROPORCIONALIDADE para exigir PARCIMONIA na qualificaca |
 
-## orchestration-interface-2026-12 — 10 item(ns)
+## orchestration-interface-2026-12 — 18 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
-| 117.0 | `Q_ORCHESTRATION_INTERFACE_1204` | orchestration-interface-2026-12 | Qual a melhor interface de orquestração e visualização do Onion e do ecossistema (core e irmãs em tmux na VPS, grafo SSOT, Li |
-| 110.0 | `C_OPCAO_4_HIBRIDO_FILA_DO_MAESTRO` | orchestration-interface-2026-12 | OPÇÃO (4) — híbrido: tmux segue como execução; estado empurrado por hooks + pulso; fila de decisões do maestro como vista  |
-| 49.5 | `D_ORCHESTRATION_INTERFACE_1204` | orchestration-interface-2026-12 | DECISÃO ABERTA: interface de orquestração do ecossistema — (1) terminal+tmux+baton, (2) painel próprio, (3) produto de merca |
-| 17.0 | `E_LACUNAS_ORCHESTRATION_INTERFACE_1204` | orchestration-interface-2026-12 | LACUNAS: 23 claims confirmadas, 2 refutadas por fonte, 0 não verificadas; 44 fontes e 36 claims cortadas por orçamento. Elenxo:  |
-| 10.8 | `C_OPCAO_2_PAINEL_WEB_PROPRIO` | orchestration-interface-2026-12 | OPÇÃO (2) — painel web próprio de orquestração (sessões, cards, PRs, decisões, carga) sobre o grafo, como interface princ |
-| 9.8 | `C_OPCAO_1_TERMINAL_TMUX_BATON` | orchestration-interface-2026-12 | OPÇÃO (1) — terminal + tmux + /meta:baton como interface principal (status quo). |
-| 9.0 | `C_OPCAO_4B_HIBRIDO_NATIVO_PRIMEIRO` | orchestration-interface-2026-12 | OPÇÃO (4b) — híbrido nativo-primeiro: migrar as irmãs para sessões fixadas do agent view e usar o painel só para a fila do |
-| 3.3 | `C_SUPERACAO_20261204_AGENT_VIEW_PEEK_ANSWERS_QUESTIONS` | orchestration-interface-2026-12 | O agent view (research preview) marca Needs input quando a sessão espera pergunta, permissão ou diálogo; o peek responde a PERG |
+| 126.5 | `C_OPCAO_4_HIBRIDO_FILA_DO_MAESTRO` | orchestration-interface-2026-12 | OPÇÃO (4) — híbrido: tmux segue como execução; estado empurrado por hooks + pulso; fila de decisões do maestro como vista  |
+| 126.0 | `Q_ORCHESTRATION_INTERFACE_1204` | orchestration-interface-2026-12 | Qual a melhor interface de orquestração e visualização do Onion e do ecossistema (core e irmãs em tmux na VPS, grafo SSOT, Li |
+| 60.5 | `D_ORCHESTRATION_INTERFACE_1204` | orchestration-interface-2026-12 | DECISÃO ABERTA: interface de orquestração do ecossistema — (1) terminal+tmux+baton, (2) painel próprio, (3) produto de merca |
+| 30.6 | `E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204` | orchestration-interface-2026-12 | LACUNAS (rodada 2): 6 documentos lidos, 0 inalcançáveis; 28 claims, 20 ancoradas e 8 rejeitadas (7 EXAGERADA, 1 NAO-ENCONTRADA). |
+| 27.5 | `C_ORCHESTRATION_R2_SEAMS_FOR_CONTROL_PLANE_1204` | orchestration-interface-2026-12 | SUPERAÇÃO A COSTURAR (rodada 2, não medida): escritor de estado do Onion por hooks com perguntas via AskUserQuestion; aprovaç |
+| 20.4 | `E_LACUNAS_ORCHESTRATION_INTERFACE_1204` | orchestration-interface-2026-12 | LACUNAS: 23 claims confirmadas, 2 refutadas por fonte, 0 não verificadas; 44 fontes e 36 claims cortadas por orçamento. Elenxo:  |
+| 12.6 | `C_OPCAO_1_TERMINAL_TMUX_BATON` | orchestration-interface-2026-12 | OPÇÃO (1) — terminal + tmux + /meta:baton como interface principal (status quo). |
+| 12.6 | `C_OPCAO_4B_HIBRIDO_NATIVO_PRIMEIRO` | orchestration-interface-2026-12 | OPÇÃO (4b) — híbrido nativo-primeiro: migrar as irmãs para sessões fixadas do agent view e usar o painel só para a fila do |
+| 11.7 | `C_OPCAO_2_PAINEL_WEB_PROPRIO` | orchestration-interface-2026-12 | OPÇÃO (2) — painel web próprio de orquestração (sessões, cards, PRs, decisões, carga) sobre o grafo, como interface princ |
+| 6.0 | `C_SUPERACAO_20261204_AGENT_VIEW_QUOTA_PER_SESSION` | orchestration-interface-2026-12 | Cada sessão da agent view consome a cota de assinatura de forma independente (N agentes gastam a cota cerca de N vezes mais rápi |
+| 6.0 | `C_SUPERACAO_20261204_BLOCKED_ON_USER_DECISION_SOURCE_SPLIT` | orchestration-interface-2026-12 | Usar decision e source do span blocked_on_user para separar a espera humana (source user_*) da espera de classificador ou automát |
+| 6.0 | `C_SUPERACAO_20261204_GIST_NOTIFICATION_HOOK_TMUX_PANE_FOCUS` | orchestration-interface-2026-12 | Relato de praticante (gist WezTerm + tmux): o hook Notification do Claude Code chama um script de aviso, e o clique em Show foca o |
+| 6.0 | `C_SUPERACAO_20261204_OTEL_SEGMENT_BY_PERMISSION_MODE_AND_SOURCE` | orchestration-interface-2026-12 | Segmentar a telemetria por permission_mode (tool_decision) e por source (user_* versus config/hook) para separar 'sem humano por p |
+| 4.9 | `C_SUPERACAO_20261204_AGENT_VIEW_PEEK_ANSWERS_QUESTIONS` | orchestration-interface-2026-12 | O agent view (research preview) marca Needs input quando a sessão espera pergunta, permissão ou diálogo; o peek responde a PERG |
+| 4.5 | `C_SUPERACAO_20261204_REMOTE_PERMISSION_PROMPT_NO_EXPIRY` | orchestration-interface-2026-12 | No Remote Control, prompts de permissão e perguntas encaminhados ao celular não expiram por padrão; só ALGUNS outros diálogos |
+| 4.5 | `C_SUPERACAO_20261204_TRUSTED_DEVICES_OPTIONAL_IDENTITY_LAYER` | orchestration-interface-2026-12 | Trusted Devices (desligado por padrão; planos Pro, Max, Ultra, Team e Enterprise) amarra o acesso ao Remote Control a dispositivo |
 | 3.3 | `C_SUPERACAO_20261204_AOE_PWA_WEB_PUSH_APPROVAL` | orchestration-interface-2026-12 | O aoe serve é um PWA instalável no celular, com visões Agent, Terminal, Diff e Files e notificações Web Push (VAPID) com deep |
 | 3.0 | `C_OPCAO_3_PRODUTO_DE_MERCADO` | orchestration-interface-2026-12 | OPÇÃO (3) — produto de mercado (agent view/remote-control nativos, agent-of-empires, Langfuse etc.) como console principal. |
 
