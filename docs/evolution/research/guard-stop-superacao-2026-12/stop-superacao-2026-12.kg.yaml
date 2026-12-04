@@ -40,7 +40,7 @@ nodes:
       source: ".claude/hooks/stop-superacao-guard.sh"
       locator: "modo --judge sobre o último texto de cada turno; cabeçalho VOCABULÁRIO MEDIDO"
       method: "measurement: varredura só leitura dos transcripts locais da semana"
-      locality: "machine"
+      locality: "host"
 
   - id: E_CENSO_CLASSE_NOVA_1203
     node_type: evidence
@@ -65,8 +65,14 @@ nodes:
     confidence: 0.75
     verified_at: "2026-12-03"
     verified_against: "família run_stop_superacao_guard_selftests: 21 casos contra a cópia limpa e 21 mutantes que mordem (42/0, também com LC_ALL=C na 1ª leva)"
-    label: "Substrato: hook Stop no molde do rule-title-in-prose.sh (última resposta com texto, pela cauda do transcript; barra uma vez por turno com stop_hook_active) e o anti-laço do stop-baton-dispatch-guard.sh na falha aberta. Regra léxica com janela de proximidade: defeito aberto exige saída no parágrafo e nos dois seguintes, ou bloco de superação na mensagem."
-    narrative: "Sem onFailure block, de propósito: a REGRA 101 (Veto PreToolUse por exit 2 declara onFailure block) mede só PreToolUse e PreModelSwitch, e num Stop o block prenderia a sessão no hook quebrado. A contagem de vetos da REGRA 101 não muda. Escape declarado: ONION_SUPERACAO_GUARD=off."
+    label: "Substrato: hook Stop no molde do rule-title-in-prose.sh, com regra léxica e janela de proximidade: o defeito aberto exige saída no parágrafo dele e nos dois seguintes, ou um bloco de superação na mensagem."
+    trace: ".claude/hooks/stop-superacao-guard.sh"
+    provenance:
+      source: ".claude/hooks/stop-superacao-guard.sh"
+      locator: "cabeçalho COMO e TETO; censo E_CENSO_CLASSE_NOVA_1203"
+      method: "reading: o hook forjado e os moldes rule-title-in-prose.sh e stop-baton-dispatch-guard.sh"
+      locality: "repo"
+    narrative: "Lê a última resposta com texto pela cauda do transcript e barra uma vez por turno com stop_hook_active, como o rule-title-in-prose.sh; falha aberta e dita, como o stop-baton-dispatch-guard.sh. Sem onFailure block, de propósito: a REGRA 101 (Veto PreToolUse por exit 2 declara onFailure block) mede só PreToolUse e PreModelSwitch, e num Stop o block prenderia a sessão no hook quebrado. A contagem de vetos da REGRA 101 não muda. Escape declarado: ONION_SUPERACAO_GUARD=off."
 
   - id: C_TETO_LEXICO_SINONIMOS
     node_type: claim
