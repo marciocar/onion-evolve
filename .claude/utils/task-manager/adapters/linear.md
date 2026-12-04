@@ -820,6 +820,14 @@ Chama `issueArchive(id:) { success }` e relê `archivedAt`.
   não achar, a 2ª chamada sai rc 1 por issue não encontrada, sem escrever nada. Promover a `implemented` no primeiro
   arquivamento real relido.
 
+### `unarchiveTask(taskId, opts)` — `tm.sh item.unarchive <ID> [--dry-run]`
+
+Desfaz o `archiveTask`: chama `issueUnarchive(id:) { success }` e relê `archivedAt`, que tem de voltar vazio.
+
+- **Idempotente:** issue fora do arquivo volta rc 0 sem chamar a mutação.
+- `--dry-run` lê a issue e não escreve.
+- **Medição:** medido ao vivo em 2026-12-03 (linha «MEDIDO AO VIVO 2026-12-03 item.unarchive» abaixo).
+
 ### `listTasks(filter)` — `tm.sh item.list [filtros]`
 
 Filtros: `--state <nome>`, `--state-type <tipo,...>` (`triage`, `backlog`, `unstarted`, `started`, `completed`,

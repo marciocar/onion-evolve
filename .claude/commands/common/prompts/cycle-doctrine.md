@@ -129,7 +129,7 @@ O condutor não reescreve o critério; só o chama.
 - **Carimbo versionado e a REGRA 125.** O estado do ciclo mora fora do git e o CI não o lê. Ao aceitar o
   `pre-pr`, o condutor escreve `docs/evolution/cycle/<CARD>.json`: as etapas aceitas, o recibo de cada uma e a
   identidade do código (o +/− do diff contra a base pelo `_onion_code_lines` da casa, sem resíduo, projeções e
-  carimbos, estável sob rebase); sem caminho de máquina. A sessão o commita antes do `ops/pr-finalize.sh`. A
+  carimbos, estável sob rebase); sem caminho de máquina. A sessão o commita antes do fechamento do PR. A
   REGRA 125 (`engineer-cycle.sh lint-pr`) julga **só no contexto de PR** (`GITHUB_EVENT_NAME=pull_request`: o
   CI e o pr-finalize): diff trivial pelo `cycle-classify` passa; importante exige um carimbo com caminho full,
   todas as etapas até o `pre-pr`, recibo em cada uma (ciclo novo) e o código do HEAD igual ao do pre-pr. A

@@ -60,7 +60,7 @@ o `advance` recusa «sem recibo» quando o comando da etapa não deixou recibo d
       comenta no card e grava. **rc 1 é RECUSADO**: leia o motivo, faça o que falta e tente de novo.
       Nunca edite o estado à mão para passar (ele mora fora do git, em `.claude/sessions/_cycle/`).
 4. **Carimbo do ciclo**: ao aceitar o `pre-pr`, o condutor escreve `docs/evolution/cycle/<CARD>.json`.
-   Commite-o antes do `ops/pr-finalize.sh`: a REGRA 125 o cobra no PR de maquinaria.
+   Commite-o antes de fechar o PR: a REGRA 125 o cobra no PR de maquinaria.
 5. **Commit depois do pre-pr**: o de carimbo (o resíduo da branch, as projeções do `ONION_GENERATED` e o
    carimbo do ciclo) o `pr` tolera; o de código muda o que o pre-pr mediu e o `pr` recusa:
    `engineer-cycle.sh rewind <CARD> pre-pr` e o pre-pr de novo.

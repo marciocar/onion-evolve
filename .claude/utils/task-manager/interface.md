@@ -117,6 +117,9 @@ interface ITaskManager {
   /** item.archive — arquiva sem apagar. Idempotente: item já arquivado não repete a escrita. */
   archiveTask?(taskId: string, opts?: { dryRun?: boolean }): Promise<boolean>;
 
+  /** item.unarchive — desfaz o item.archive. Idempotente: item fora do arquivo não repete a escrita. */
+  unarchiveTask?(taskId: string, opts?: { dryRun?: boolean }): Promise<boolean>;
+
   /** item.list — lista por filtro de estado e idade, para medir antes de operar em massa. Truncamento declarado no retorno. */
   listTasks?(filter: { state?: string; stateTypes?: string[]; olderThanDays?: number; team?: string; includeArchived?: boolean; limit?: number }): Promise<TaskOutput[]>;
 
@@ -242,6 +245,7 @@ item.read	required	remote	getTask(
 item.update	required	remote	updateTask(
 item.delete	optional	remote	deleteTask(
 item.archive	optional	remote	archiveTask(
+item.unarchive	optional	remote	unarchiveTask(
 item.list	optional	remote	listTasks(
 hierarchy.subtask_create	required	remote	createSubtask(
 hierarchy.subtask_list	required	remote	getSubtasks(
@@ -393,7 +397,7 @@ filha entra com os próprios pontos e o próprio status, não com o % dela.
 | Categoria | Métodos | Capacidades |
 |-----------|---------|-------------|
 | **Identificação** | `provider`, `isConfigured` | — |
-| **Item** | `createTask`, `getTask`, `updateTask`, `deleteTask?`, `archiveTask?`, `listTasks?` | `item.*` |
+| **Item** | `createTask`, `getTask`, `updateTask`, `deleteTask?`, `archiveTask?`, `unarchiveTask?`, `listTasks?` | `item.*` |
 | **Hierarquia** | `createSubtask`, `getSubtasks`, `createEpic?` | `hierarchy.*` |
 | **Status** | `updateStatus` | `status.transition` |
 | **Campos** | `priority`, `storyPoints`, `timeEstimate`, `dueDate`, `tags` em Create/UpdateTaskInput | `priority.set`, `estimate.*`, `due_date.set`, `label.set` |
