@@ -3,18 +3,18 @@ branch: feat/stop-guard-superacao
 pr: pendente
 date: 2026-12-04
 reviewed_diff_sha256: pendente
-reviewed_head: ecf9ffa7e
-findings_total: 16
-findings_real: 16
+reviewed_head: fa7e92189
+findings_total: 17
+findings_real: 17
 findings_blocking: 0
 findings_fixed: 10
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-tokens: 335000
-duration_min: 17
-reviewer: "refutador isolado em três passadas (subagente general-purpose opus, cópia clonada em mktemp -d, só leitura fora da pasta própria, sem o raciocínio do autor, mandato de achar falso positivo), hook exercitado pelo --judge sobre o corpus real de 1348 turnos e por stdin JSON com transcripts sintéticos"
-nota: "Guarda de Stop do SAC-760 (defeito nomeado na prosa sem proposta de superação). As três passadas aprovaram com limites, sem bloqueante. A 1ª achou cura dita com verbo fora da lista e o cabeçalho «Proposta:» que só contava como marca local; a 2ª achou que as marcas novas, largas demais, deixavam passar defeito aberto; a 3ª achou que três marcas estreitadas não tinham catraca. O commit b117cffd4, posterior ao head revisado, só acrescenta os casos (s19) a (s21) que a 3ª passada pediu, sem tocar o hook."
+tokens: 435000
+duration_min: 34
+reviewer: "refutador isolado em quatro passadas (subagente general-purpose opus, cópia clonada em mktemp -d, só leitura fora da pasta própria, sem o raciocínio do autor, mandato de achar falso positivo), hook exercitado pelo --judge sobre o corpus real de 1348 turnos e por stdin JSON com transcripts sintéticos"
+nota: "Guarda de Stop do SAC-760 (defeito nomeado na prosa sem proposta de superação). As três passadas aprovaram com limites, sem bloqueante. A 1ª achou cura dita com verbo fora da lista e o cabeçalho «Proposta:» que só contava como marca local; a 2ª achou que as marcas novas, largas demais, deixavam passar defeito aberto; a 3ª achou que três marcas estreitadas não tinham catraca. A 4ª passada (sonnet) leu só o b117cffd4, que acrescenta os casos (s19) a (s21) pedidos pela 3ª, e aprovou com uma nota de rigor."
 ---
 
 # Passada adversarial: `feat/stop-guard-superacao`
@@ -53,11 +53,12 @@ e parou no diagnóstico (card SAC-760). A regra de trazer a superação vivia em
 | 2ª | falso positivo de entrega a sessão nomeada e de relato upstream | limite | «entreguei» curado; upstream declarado |
 | 3ª | três marcas estreitadas sem catraca | baixa a média | curado: (s19) a (s21) |
 | 3ª | cura na voz passiva («foi fechado no merge») volta a barrar | baixa | declarado: é o custo de fechar o falso negativo |
+| 4ª | cada caso novo cobre uma forma («removido», «pegou»), não a família («removeram», «pegaram») | baixa | declarado |
 
 ## Mutantes
 
 Cada caso da família roda contra a cópia limpa e contra um mutante que reverte a cláusula. `_prove_mutation` exige
-que o mutante tenha sido aplicado e que o caso reprove nele. As três passadas reproduziram 20/0, 34/0 e 36/0 nas
+que o mutante tenha sido aplicado e que o caso reprove nele. As quatro passadas reproduziram 20/0, 34/0, 36/0 e 42/0 nas
 versões que leram; a versão final dá 42/0.
 
 ## Limites declarados
