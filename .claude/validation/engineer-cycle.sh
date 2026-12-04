@@ -36,7 +36,9 @@
 #   NÃO é gravada: o estado nunca diz mais do que o task manager.
 #
 # Uso:
-#   engineer-cycle.sh begin   <CARD> [--trivial "<motivo>" | --full] [--worktree DIR]
+#   engineer-cycle.sh begin   <CARD> [--trivial "<motivo>" | --full] [--worktree DIR] [--delivery pr|push --target <branch>]
+#                    --delivery push (SAC-774): entrega por push direto em fast-forward na branch de destino, sem PR; o
+#                    begin num ciclo que ainda não passou do pre-pr troca a entrega dele
 #   engineer-cycle.sh next    <CARD>                 → a etapa devida e o comando dela
 #   engineer-cycle.sh check   <CARD> [<etapa>]       → mede sem gravar (padrão: a etapa devida)
 #   engineer-cycle.sh advance <CARD> <etapa>         → mede, transiciona no TM, comenta e grava; etapa fora de ordem recusa
@@ -221,6 +223,26 @@ def ts(s):
 
 def required(st): return st.get('receipt_policy') == 'required'
 
+def push(st): return (st or {}).get('delivery') == 'push'
+
+def base_ref(st=None):
+    """A base do pre-pr (SAC-774), nesta ordem: CYCLE_BASE (override explícito) → origin/<target> da entrega por push →
+    origin/<branch de integração> do resolve-integration-branch.sh, se a ref existe → origin/main. Antes era origin/main
+    fixo, e num repo GitFlow (develop/staging/master) o pre-pr saía «NÃO MEDI» (sinal do hub de 04/12)."""
+    b = os.environ.get('CYCLE_BASE')
+    if b: return b
+    if st and st.get('target'): return 'origin/' + st['target']
+    wt = (st or {}).get('worktree') or os.getcwd()
+    for sc in (os.path.join(wt, '.claude', 'validation', 'resolve-integration-branch.sh'), os.path.join(HERE, 'resolve-integration-branch.sh')):
+        if not os.path.isfile(sc): continue
+        r = subprocess.run(['bash', sc, wt], capture_output=True, text=True)
+        ib = r.stdout.strip()
+        if r.returncode == 0 and re.fullmatch(r'[\w./-]+', ib) and \
+                git(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/' + ib], wt).returncode == 0:
+            return 'origin/' + ib
+        break
+    return 'origin/main'
+
 def receipt_after(st, stage, after):
     """O recibo mais novo do comando da etapa, posterior a `after`, e quantos recibos dela são anteriores."""
     t0 = ts(after); new, old = [], 0
@@ -369,12 +391,12 @@ def stamp_delta(st, want, got, wt, br):
         # o rebase de rotina do pr-finalize reescreve a cabeça, que deixa de descender do HEAD do pre-pr (achado 8 do
         # refutador). Vale quando a identidade do código (estável sob rebase) é a MESMA do pre-pr e o que a branch
         # toca além do que tocava no pre-pr é só carimbo
-        base_ref = os.environ.get('CYCLE_BASE', 'origin/main')
-        a, b = code_id(wt, want, br, base_ref), code_id(wt, got, br, base_ref)
+        base_ref_ = base_ref(st)
+        a, b = code_id(wt, want, br, base_ref_), code_id(wt, got, br, base_ref_)
         if not a or not b: return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr e não medi a identidade do código'
         if a != b: return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr e o código mudou ({a[:12]} → {b[:12]})'
-        mw, mg = git(['merge-base', base_ref, want], wt), git(['merge-base', base_ref, got], wt)
-        if mw.returncode != 0 or mg.returncode != 0: return None, f'não medi a base de {base_ref}'
+        mw, mg = git(['merge-base', base_ref_, want], wt), git(['merge-base', base_ref_, got], wt)
+        if mw.returncode != 0 or mg.returncode != 0: return None, f'não medi a base de {base_ref_}'
         dw = git(['diff', '--name-only', '--no-renames', mw.stdout.strip(), want], wt)
         dg = git(['diff', '--name-only', '--no-renames', mg.stdout.strip(), got], wt)
         if dw.returncode != 0 or dg.returncode != 0: return None, 'não medi o delta'
@@ -417,7 +439,7 @@ def code_id(repo, commit, br, base_ref):
 def stamp_code_id(st, head):
     """O code_id do HEAD do pre-pr, ou Unmeasured com o motivo: o carimbo com code_id null calado reprovava no PR sem
     dizer por quê (pre-pr do SAC-709, C2)."""
-    wt = st['worktree']; base = os.environ.get('CYCLE_BASE', 'origin/main')
+    wt = st['worktree']; base = ((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('base') or base_ref(st)
     br = git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
     v = code_id(wt, head, br, base)
     if v is None:
@@ -605,11 +627,13 @@ def measure(st, stage):
                  and l[3:] != f'{STAMP_DIR}/{card}.json']   # o carimbo deste card, que o pre-pr anterior escreveu
         if dirty: raise Refuse(f'a worktree tem {len(dirty)} mudança(s) fora de commit: o pre-pr mede o que vai no PR')
         head = git(['rev-parse', 'HEAD'], wt).stdout.strip()
-        base = os.environ.get('CYCLE_BASE', 'origin/main')
+        base = base_ref(st)
         ahead = git(['rev-list', '--count', f'{base}..HEAD'], wt)
-        if ahead.returncode != 0: raise Unmeasured(f'não medi a distância até {base}')
+        if ahead.returncode != 0:
+            raise Unmeasured(f'não medi a distância até {base}' + (f' (busque a branch de destino: git fetch origin {st["target"]})' if st.get('target') else
+                             ' (declare a base em CYCLE_BASE ou integration_branch no .onion-version)'))
         if int(ahead.stdout.strip() or 0) == 0: raise Refuse(f'nenhum commit além de {base}: não há o que levar ao PR')
-        ev = {'head': head}
+        ev = {'head': head, 'base': base}
         if st['path'] == 'trivial':
             cls = os.environ.get('CYCLE_CLASSIFY') or os.path.join(HERE, 'cycle-classify.sh')
             r = subprocess.run(['bash', cls, 'worktree', wt, '--base', base], capture_output=True, text=True)
@@ -776,18 +800,18 @@ def main(argv):
             for fn in sorted(os.listdir(d)):
                 if not fn.endswith('.json'): continue
                 try: st = json.load(open(os.path.join(d, fn), encoding='utf-8'))
-                except ValueError: rows.append((fn[:-5], '?', 'ILEGÍVEL', '', '', '', '', '')); continue
+                except ValueError: rows.append((fn[:-5], '?', 'ILEGÍVEL', '', '', '', '', '', '')); continue
                 seq = stages(st); dn = [s for s in seq if s in st['stages']]; du = due(st)
                 rec = ','.join(f'{s}={m}' for s, m in receipt_marks(st))
                 rows.append((st['card'], st['path'], du or 'FECHADO', f'{len(dn)}/{len(seq)}', st.get('updated_at', ''), st.get('worktree', ''), rec,
-                             'required' if required(st) else 'legacy'))
+                             'required' if required(st) else 'legacy', f'push:{st.get("target")}' if push(st) else 'pr'))
         if '--tsv' in argv:
-            for r in rows: print('\t'.join(r))
+            for r in rows: print('\t'.join(r[:8]))   # a forma TSV de 8 colunas não muda (consumidores leem por posição)
             return 0
         print(f'## Cards em ciclo ({len(rows)}) · estado em {d} · recibos em {receipt_dir()}')
         if not rows: print('- nenhum card em ciclo')
-        for c, p, du, prog, up, wt, rec, pol in rows:
-            print(f'- **{c}** · caminho {p} · {prog} · devida: `{du}`' + (f' → {cmd_of(du, c)}' if du in CMD else '') + f' · {up} · {wt}'
+        for c, p, du, prog, up, wt, rec, pol, dlv in rows:
+            print(f'- **{c}** · caminho {p} · entrega {dlv.replace("push:", "push em ")} · {prog} · devida: `{du}`' + (f' → {cmd_of(du, c)}' if du in CMD else '') + f' · {up} · {wt}'
                   + (' · sem exigência de recibo (legado)' if pol == 'legacy' else ''))
             if rec: print('  - recibo: ' + ' · '.join(x.replace('=', ': ') for x in rec.split(',')))
         return 0
@@ -799,11 +823,25 @@ def main(argv):
     if op == 'begin':
         opts, i = {}, 0
         while i < len(rest):
-            if rest[i] in ('--trivial', '--worktree') and i + 1 < len(rest): opts[rest[i]] = rest[i + 1]; i += 2
+            if rest[i] in ('--trivial', '--worktree', '--delivery', '--target') and i + 1 < len(rest): opts[rest[i]] = rest[i + 1]; i += 2
             elif rest[i] == '--full': opts['--full'] = True; i += 1
             else: raise Unmeasured(f'opção desconhecida: {rest[i]}')
         if '--trivial' in opts and not opts['--trivial'].strip(): raise Unmeasured('--trivial exige o motivo')
+        # a entrega (SAC-774): pr (padrão) ou push direto na branch de destino, que então é obrigatória
+        dlv = opts.get('--delivery')
+        if dlv not in (None, 'pr', 'push'): raise Unmeasured(f'--delivery {dlv!r}: use pr ou push')
+        if (dlv == 'push') != ('--target' in opts):
+            raise Unmeasured('--delivery push exige --target <branch>, e --target só vale com --delivery push')
+        tgt = opts.get('--target')
+        if tgt is not None and (not re.fullmatch(r'[\w][\w./-]*', tgt) or '..' in tgt or tgt.endswith(('/', '.lock'))):
+            raise Unmeasured(f'--target {tgt!r} não é nome de branch')
         st = load(card)
+        if st and dlv and (st.get('delivery') or 'pr', st.get('target')) != (dlv, tgt):
+            if 'pre-pr' in st['stages']:
+                raise Unmeasured(f'{card} já passou do pre-pr com entrega {st.get("delivery") or "pr"}: a entrega não muda depois dele '
+                                 f'(«engineer-cycle.sh rewind {card} pre-pr» antes)')
+            st.update(delivery=dlv, target=tgt); save(st)
+            print(f'{card}: entrega agora {dlv}' + (f' em {tgt}' if tgt else '')); return 0
         if st:
             if opts.get('--full') and st['path'] == 'trivial':
                 keep = {k: v for k, v in st['stages'].items() if k == 'collect'}
@@ -812,10 +850,11 @@ def main(argv):
             du = due(st); print(f'{card}: retomado ({st["path"]}); devida: {du or "FECHADO"}' + (f' → {cmd_of(du, card)}' if du else '')); return 0
         wt = os.path.abspath(opts.get('--worktree') or (git(['rev-parse', '--show-toplevel'], os.getcwd()).stdout.strip() or os.getcwd()))
         st = {'card': card, 'path': 'trivial' if '--trivial' in opts else 'full', 'trivial_reason': opts.get('--trivial'),
-              'worktree': wt, 'began_at': now(), 'receipt_policy': 'required', 'stages': {}}
+              'worktree': wt, 'began_at': now(), 'receipt_policy': 'required', 'delivery': dlv or 'pr', 'target': tgt, 'stages': {}}
         ev = measure(st, 'collect'); ev = transition(st, 'collect', ev)
         st['stages']['collect'] = {'done_at': now(), 'evidence': ev}; save(st)
         print(f'{card}: ciclo aberto ({st["path"]}' + (f': {st["trivial_reason"]}' if st['trivial_reason'] else '') +
+              (f'; entrega por push em {tgt}' if dlv == 'push' else '') +
               f'); collect aceita; devida: {due(st)} → {cmd_of(due(st), card)}'); return 0
     st = need_state(card)
     if op == 'next':
