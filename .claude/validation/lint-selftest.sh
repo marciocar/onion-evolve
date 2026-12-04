@@ -68385,7 +68385,11 @@ SS_T
   # (s13) cura contada com verbo de fechamento: «já fechei», «reenviei»
   printf '%s\n' 'Era um furo de segurança no upload, e já fechei.' > "${d}/t/s13.txt"; _sstx s13
   _ss13() { local rc; rc="$(_ssrun "$1" s13)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
-  _sscase "(s13) «furo … já fechei» ⇒ rc 0" '| \bfech(?:ei|ad[oa]s?)\b |' '|' _ss13
+  _sscase "(s13) «furo … já fechei» ⇒ rc 0" '| \bfechei\b |' '|' _ss13
+  # (s18) 2ª passada do refutador: «fixo/fixture» e «segue fechado» não são cura (a marca larga deixava passar defeito aberto)
+  printf '%s\n' 'A fixture da bancada está quebrada e o card segue fechado; o teto é fixo em 30 s.' > "${d}/t/s18.txt"; _sstx s18
+  _ss18() { local rc; rc="$(_ssrun "$1" s18)"; SS_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
+  _sscase "(s18) «fixture … está quebrada», «segue fechado», «fixo» ⇒ rc 2" '\bfix(?:ed|es|ei)?\b' '\bfix\w*' _ss18
   # (s14) «Houve defeito» afirma o defeito; só «não houve» nega
   printf '%s\n' 'Houve defeito no deploy e ninguém olhou.' > "${d}/t/s14.txt"; _sstx s14
   _ss14() { local rc; rc="$(_ssrun "$1" s14)"; SS_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }

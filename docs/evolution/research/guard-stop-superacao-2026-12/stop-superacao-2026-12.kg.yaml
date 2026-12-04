@@ -34,8 +34,8 @@ nodes:
     valid_from: "2026-12-03"
     verified_at: "2026-12-03"
     verified_against: "1348 turnos finais (último texto do assistente antes do prompt seguinte) de 34 transcripts locais do core da semana até 2026-12-03, cada um passado por stop-superacao-guard.sh --judge; só leitura"
-    label: "Falso positivo medido: a 1ª regra (qualquer «falha», qualquer marca de superação na mensagem) barrava 9,6% dos turnos. Depois da cura do refutador isolado, a final barra 5 de 1348 (0,37%): 3 acertos, entre eles o caso do SAC-760, e 2 falsos positivos (0,15% dos turnos)."
-    narrative: "Vocabulário, o defeito dominante em guarda de lista: «falha» e «falhou» eram estado de CI e de teste em quase todos os 129 bloqueios iniciais e saíram; «bug» só aparecia como o canal «#bugs» e saiu. Marca de superação na mensagem inteira deixou passar o próprio caso do SAC-760, que citava cards e o SAC-709 noutro assunto; a marca local passou a valer só no parágrafo do defeito e nos dois seguintes. Negações e artefato de teste («sem defeito», «não achou defeito», «plantei de propósito», «não funciona mais») não contam. A 1ª versão barrava 7 (0,52%), com 3 falsos positivos pelas contas do autor e 4 pelas do refutador, que reclassificou o turno 1150 (defeito de terceiro com bloco «**Proposta:**» quatro parágrafos depois). A 2ª leva pôs na lista os verbos de fechamento («fechei», «removi», «reenviei», «fix», «Por isso:»), as negações «zero», «não existe» e «nada está quebrado», o cabeçalho «**Proposta:**» como bloco global e a exclusão de nome de arquivo, e tirou o «houve» solto, que negava um defeito afirmado. Os 2 falsos positivos que restam são uma classe de defeito anotada no relatório e um furo já tirado do repo público, citado em tabela de estado."
+    label: "Falso positivo medido: a 1ª regra (qualquer «falha», qualquer marca de superação na mensagem) barrava 9,6% dos turnos. Depois das duas passadas do refutador isolado, a final barra 6 de 1348 (0,45%): 3 acertos, entre eles o caso do SAC-760, e 3 falsos positivos (0,22% dos turnos)."
+    narrative: "Vocabulário, o defeito dominante em guarda de lista: «falha» e «falhou» eram estado de CI e de teste em quase todos os 129 bloqueios iniciais e saíram; «bug» só aparecia como o canal «#bugs» e saiu. Marca de superação na mensagem inteira deixou passar o próprio caso do SAC-760, que citava cards e o SAC-709 noutro assunto; a marca local passou a valer só no parágrafo do defeito e nos dois seguintes. Negações e artefato de teste («sem defeito», «não achou defeito», «plantei de propósito», «não funciona mais») não contam. A 1ª versão barrava 7 (0,52%), com 3 falsos positivos pelas contas do autor e 4 pelas do refutador, que reclassificou o turno 1150 (defeito de terceiro com bloco «**Proposta:**» quatro parágrafos depois). A 2ª leva pôs na lista os verbos de fechamento («fechei», «removi», «reenviei», «fix», «Por isso:»), as negações «zero», «não existe» e «nada está quebrado», o cabeçalho «**Proposta:**» como bloco global e a exclusão de nome de arquivo, e tirou o «houve» solto, que negava um defeito afirmado. A 2ª passada mostrou que «fix\w*», «fechado», «removido» e «por isso:» deixavam passar defeito aberto («fixture está quebrada», «o card segue fechado»); ficaram só «fechei», «removi», «reenviei», «fix» em inglês e «entreguei», o que devolveu um falso positivo (o 1152, cura descrita como «Por isso:»). Escolha declarada: menos falso negativo ao custo de 1 falso positivo. Os 3 que restam: uma classe de defeito anotada no relatório, um furo já tirado do repo público citado em tabela de estado, e a trava desenhada depois de «Por isso:»."
     provenance:
       source: ".claude/hooks/stop-superacao-guard.sh"
       locator: "modo --judge sobre o último texto de cada turno; cabeçalho VOCABULÁRIO MEDIDO"
@@ -64,7 +64,7 @@ nodes:
     impact: 4
     confidence: 0.75
     verified_at: "2026-12-03"
-    verified_against: "família run_stop_superacao_guard_selftests: 17 casos contra a cópia limpa e 17 mutantes que mordem (34/0, também com LC_ALL=C na 1ª leva)"
+    verified_against: "família run_stop_superacao_guard_selftests: 18 casos contra a cópia limpa e 18 mutantes que mordem (36/0, também com LC_ALL=C na 1ª leva)"
     label: "Substrato: hook Stop no molde do rule-title-in-prose.sh (última resposta com texto, pela cauda do transcript; barra uma vez por turno com stop_hook_active) e o anti-laço do stop-baton-dispatch-guard.sh na falha aberta. Regra léxica com janela de proximidade: defeito aberto exige saída no parágrafo e nos dois seguintes, ou bloco de superação na mensagem."
     narrative: "Sem onFailure block, de propósito: a REGRA 101 (Veto PreToolUse por exit 2 declara onFailure block) mede só PreToolUse e PreModelSwitch, e num Stop o block prenderia a sessão no hook quebrado. A contagem de vetos da REGRA 101 não muda. Escape declarado: ONION_SUPERACAO_GUARD=off."
 
@@ -91,7 +91,7 @@ nodes:
     status: open
     impact: 2
     confidence: 0.7
-    label: "Falso positivo residual de 0,15% dos turnos, numa única semana do core: o custo é um re-turno em que a sessão diz a cura com uma das palavras-marca. Re-medir no 1º mês de uso com o --judge."
+    label: "Falso positivo residual de 0,22% dos turnos, numa única semana do core: o custo é um re-turno em que a sessão diz a cura com uma das palavras-marca. Re-medir no 1º mês de uso com o --judge."
 edges:
   - from: E_DEFEITO_DIAGNOSTICO_SEM_SUPERACAO_1203
     to: D_STOP_HOOK_LEXICO_COM_JANELA
