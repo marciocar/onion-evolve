@@ -420,7 +420,9 @@ set_e = bool(_sets) and _sets[-1] == "-"          # o último manda (`set -e; se
 _tail = re.sub(r";\s*(done|fi|esac)\b|\|\|[ \t]*exit\b", " ", _unq[_first:])
 # a cadeia `cd X && …` guarda o que está NELA; depois da 1ª quebra (`;`, `||`, linha) o git roda mesmo com o cd falho:
 # guardada se ali não há git destrutivo (`worktree add …; cd wt && git reset --hard; ls`)
-_brk = re.search(r";|\|\||\n", _tail)
+# a quebra se acha no texto com aspas mascaradas (mesmo comprimento do cru); o trecho se lê no CRU, com as aspas
+# originais (`"git" reset --hard` escapava do texto mascarado: 5ª passada)
+_brk = re.search(r"(?:;|\n)(?!\s*(?:done|fi|esac)\b)|\|\|(?![ \t]*exit\b)", _unq[_first:])
 def _tail_destructive(txt):
     """há git que não é leitura no trecho? Lido pelo split/classify de verdade, não por regex (4ª passada: `checkout -f`,
     `clean -fd`, `add .` escapavam). Na dúvida (não se parte, verbo dinâmico), sim."""
@@ -430,6 +432,10 @@ def _tail_destructive(txt):
         except ValueError:
             return True
         for i, w in enumerate(ws):
+            if re.search(r"(^|/)(ba|z|da)?sh$", w) and i + 2 < len(ws) and ws[i + 1] == "-c":
+                if _tail_destructive(ws[i + 2]):     # `sh -c "git reset --hard"`
+                    return True
+                break
             if re.search(r"(^|/|\\)git$", w):
                 verb, args, cfg, _ = split(ws[i:])
                 if classify(verb, args, cfg, "") != "read":
@@ -437,7 +443,7 @@ def _tail_destructive(txt):
                 break
     return False
 
-_and_ok = not _brk or not _tail_destructive(_tail[_brk.end():])
+_and_ok = not _brk or not _tail_destructive(rawtxt[_first + _brk.end():])
 cd_bg = False   # `cd X &` ou `cd X | …`: o cd roda num subshell e o git, no lugar herdado (a lib o segue: 2ª passada)
 
 def guarded(m):
@@ -497,6 +503,26 @@ def made_before(pos, pth, v):
 cd_missing = cd_dynamic = cd_primary = cd_made = cd_ok = False
 _base = hcwd
 _moved = False   # um cd anterior já tirou o shell do cwd herdado: o cd que falha depois deixa o shell LÁ, não no herdado
+
+def _top_level(m):
+    """o cd roda de certo no shell do comando: abre uma instrução (nada antes dele desde `;`/linha), fora de `( )`,
+    `$( )`, `{ }` e de if/while/until/for/case, e não vai para fundo nem pipe. Só esse move o shell (5ª passada:
+    `(cd /tmp); cd /nope; git reset --hard` e `if false; then cd /tmp; fi; …` passavam)"""
+    pre = _unq[:m.start(1)]
+    if not re.search(r"(?:^|[;\n])\s*$", pre):
+        # `x && cd /p`: se o x falhar o cd não roda; move só se depois da quebra da instrução nada destrutivo roda
+        if not re.search(r"&&\s*$", pre):
+            return False
+        brk = re.search(r";|\n|\|\|", _unq[m.end():])
+        if brk and _tail_destructive(rawtxt[m.end() + brk.end():]):
+            return False
+    if pre.count("(") != pre.count(")") or pre.count("{") != pre.count("}"):
+        return False
+    opened = len(re.findall(r"\b(?:if|while|until|for|case)\b", pre))
+    closed = len(re.findall(r"\b(?:fi|done|esac)\b", pre))
+    if opened != closed:
+        return False
+    return re.match(r"[ \t]*(\||&(?!&))", _unq[m.end():]) is None
 for m in cds:
     verb_cd, t = m.group(1), m.group(2).strip("\"\x27")
     if verb_cd == "popd" or t == "-" or (verb_cd in ("cd", "pushd") and m.group(2) in ("\"\"", "\x27\x27")):
@@ -506,13 +532,13 @@ for m in cds:
         t = "~"                             # `cd` sozinho vai para a home
     vals = expand(t)
     if vals is None:
-        cd_dynamic = _moved = True; continue
+        cd_dynamic = True; continue        # o dinâmico não move: `cd "$NADA"` não sai do lugar
     for v in vals:
         v = os.path.expanduser(v)
         pth = os.path.normpath(v if os.path.isabs(v) else os.path.join(_base, v))
         if os.path.isdir(pth):
             _base = pth                     # o relativo seguinte parte daqui (aproximação: ignora o escopo de `( )`)
-            _moved = True
+            _moved = _moved or _top_level(m)
             # o lugar onde a sequência de `cd` TERMINA decide (o último manda): primário da casa, ou outro lugar
             cd_primary = cd_made = cd_ok = False
             if primary(os.path.realpath(pth)):
@@ -524,7 +550,8 @@ for m in cds:
         elif made_before(m.start(), pth, v) and _guards[cds.index(m)]:
             # a pasta nasce no comando E o próprio cd é guardado: se a criação falhar, o cd não roda e nada roda no
             # lugar herdado (sem a guarda do cd, o git depois do `;` cairia no principal: 4ª passada)
-            _base = pth; cd_primary = cd_ok = False; cd_made = _moved = True
+            _base = pth; cd_primary = cd_ok = False; cd_made = True
+            _moved = _moved or _top_level(m)
         elif not _moved:
             cd_missing = True
 mk = bool(re.search(r"\$\(\s*mktemp\b", rawtxt))   # só a pasta que vem de `$(mktemp …)`, não a palavra solta (F5)

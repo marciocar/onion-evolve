@@ -54922,6 +54922,14 @@ print(json.dumps(d))' "$2" "$3" "$4")"
   _dg_case "(r30) -C relativo não diz o lugar do cd de fundo" 2 "${P}" 0 "cd ${WT} & git -C . reset --hard"
   _dg_case "(r31) pasta criada com && e cd sem guarda" 2 "${P}" 0 "mkdir ${d}/n2 && cd ${d}/n2; git reset --hard"
   _dg_case "(r32) cd falho depois de um cd que saiu do herdado fica onde estava" 0 "${P}" 1 "cd ${O} && git init -q r2 && cd r2 && git add -A; git checkout -q a.txt"
+  _dg_case "(r33) cd em subshell não move o shell" 2 "${P}" 0 '(cd /tmp); cd /nonexistent-zz; git reset --hard'
+  _dg_case "(r34) cd sob if não move o shell" 2 "${P}" 0 'if false; then cd /tmp; fi; cd /nonexistent-zz; git reset --hard'
+  _dg_case "(r33b) cd no meio de subshell não move o shell" 2 "${P}" 0 '(ls; cd /tmp); cd /nonexistent-zz; git reset --hard'
+  _dg_case "(r34b) cd no meio de bloco if não move o shell" 2 "${P}" 0 'if false; then ls; cd /tmp; fi; cd /nonexistent-zz; git reset --hard'
+  _dg_case "(r38) cd condicional com destrutivo depois da quebra não move" 2 "${P}" 0 'false && cd /tmp; cd /nonexistent-zz; git reset --hard'
+  _dg_case "(r35) cd dinâmico não move o shell" 2 "${P}" 0 'cd "$NADA_ZZ"; cd /nonexistent-zz; git reset --hard'
+  _dg_case "(r36) git entre aspas depois da quebra da cadeia" 2 "${P}" 0 'cd /nonexistent-zz && true; "git" reset --hard'
+  _dg_case "(r37) sh -c com git destrutivo depois da quebra" 2 "${P}" 0 'cd /nonexistent-zz && true; sh -c "git reset --hard"'
   _dg_case "(r14) sessão principal: cd falho antes de um cd por variável de fora" 2 "${P}" 0 'cd /nonexistent-zz; cd "$UNSET_ZZ"; git reset --hard'
   # ── (c) cala ──
   _dg_case "(c1) sessão principal: descarte de caminho nomeado" 0 "${P}" 0 'git checkout -- f.txt; git clean -fdq vendor/x'
@@ -55001,6 +55009,12 @@ PY
       r30) exp=2 cwd="${P}" sub=0 cmd="cd ${WT} & git -C . reset --hard" pth="" ;;
       r31) exp=2 cwd="${P}" sub=0 cmd="mkdir ${d}/n2 && cd ${d}/n2; git reset --hard" pth="" ;;
       r32) exp=0 cwd="${P}" sub=1 cmd="cd ${O} && git init -q r2 && cd r2 && git add -A; git checkout -q a.txt" pth="" ;;
+      r33) exp=2 cwd="${P}" sub=0 cmd='(ls; cd /tmp); cd /nonexistent-zz; git reset --hard' pth="" ;;
+      r34) exp=2 cwd="${P}" sub=0 cmd='if false; then ls; cd /tmp; fi; cd /nonexistent-zz; git reset --hard' pth="" ;;
+      r38) exp=2 cwd="${P}" sub=0 cmd='false && cd /tmp; cd /nonexistent-zz; git reset --hard' pth="" ;;
+      r35) exp=2 cwd="${P}" sub=0 cmd='cd "$NADA_ZZ"; cd /nonexistent-zz; git reset --hard' pth="" ;;
+      r36) exp=2 cwd="${P}" sub=0 cmd='cd /nonexistent-zz && true; "git" reset --hard' pth="" ;;
+      r37) exp=2 cwd="${P}" sub=0 cmd='cd /nonexistent-zz && true; sh -c "git reset --hard"' pth="" ;;
       r14) exp=2 cwd="${P}" sub=0 cmd='cd /nonexistent-zz; cd "$UNSET_ZZ"; git reset --hard' pth="" ;;
       n1) exp=2 cwd="${P}" sub=1 cmd='cd /nonexistent-zz; git reset -q --hard HEAD' pth="${fb}:${PATH}" ;;
     esac
@@ -55027,11 +55041,17 @@ a=d.get("agent_id"); a=a.strip() if isinstance(a,str) else ""	a=""	pretooluse-de
 mk = bool(re.search(r"\$\(\s*mktemp\b", rawtxt))	mk = "mktemp" in rawtxt	pretooluse-destructive-git-guard.sh	r9
             judged.extend((absp(x), cl, False) for x in vals) if vals else judged.append((UNKNOWN, cl, True))	            pass	pretooluse-destructive-git-guard.sh	r10
         return bool(re.match(r"[ \t]*\|\|[ \t]*exit\b", rest))	        return False	pretooluse-destructive-git-guard.sh	r12
-_and_ok = not _brk or not _tail_destructive(_tail[_brk.end():])	_and_ok = not _brk	pretooluse-destructive-git-guard.sh	r26
-_and_ok = not _brk or not _tail_destructive(_tail[_brk.end():])	_and_ok = True	pretooluse-destructive-git-guard.sh	r27
+_and_ok = not _brk or not _tail_destructive(rawtxt[_first + _brk.end():])	_and_ok = not _brk	pretooluse-destructive-git-guard.sh	r26
+_and_ok = not _brk or not _tail_destructive(rawtxt[_first + _brk.end():])	_and_ok = True	pretooluse-destructive-git-guard.sh	r27
                 if classify(verb, args, cfg, "") != "read":	                if classify(verb, args, cfg, "") in ("wipe", "bulkadd"):	pretooluse-destructive-git-guard.sh	r29
         if re.search(r"\bgit\b(?![^;&|\n]*\s(?:-C\s+|--git-dir[=\s]|--work-tree[=\s])[\"\x27]?[/~])", after):	        if re.search(r"\bgit\b(?![^;&|\n]*\s(?:-C\s+|--git-dir[=\s]|--work-tree[=\s]))", after):	pretooluse-destructive-git-guard.sh	r30
         elif made_before(m.start(), pth, v) and _guards[cds.index(m)]:	        elif made_before(m.start(), pth, v):	pretooluse-destructive-git-guard.sh	r31
+    if pre.count("(") != pre.count(")") or pre.count("{") != pre.count("}"):	    if False:	pretooluse-destructive-git-guard.sh	r33
+    if opened != closed:	    if False:	pretooluse-destructive-git-guard.sh	r34
+        if brk and _tail_destructive(rawtxt[m.end() + brk.end():]):	        if False:	pretooluse-destructive-git-guard.sh	r38
+        cd_dynamic = True; continue        # o dinâmico não move: `cd "$NADA"` não sai do lugar	        cd_dynamic = _moved = True; continue	pretooluse-destructive-git-guard.sh	r35
+_and_ok = not _brk or not _tail_destructive(rawtxt[_first + _brk.end():])	_and_ok = not _brk or not _tail_destructive(_unq[_first + _brk.end():])	pretooluse-destructive-git-guard.sh	r36
+                if _tail_destructive(ws[i + 2]):     # `sh -c "git reset --hard"`	                if False:	pretooluse-destructive-git-guard.sh	r37
         elif not _moved:	        else:	pretooluse-destructive-git-guard.sh	r32
     return set_e and not re.search(r"(?:\bif|\bwhile|\buntil|\belif|!)\s*$", _unq[:m.start() + 1].rstrip())	    return set_e	pretooluse-destructive-git-guard.sh	r15
         cd_bg = True	        pass	pretooluse-destructive-git-guard.sh	r16
