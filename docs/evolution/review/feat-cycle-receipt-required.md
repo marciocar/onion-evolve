@@ -4,18 +4,18 @@ pr: pendente
 date: 2026-12-04
 reviewed_diff_sha256: 11e328391870e5c54a1fec9ca9b5d720cfd591c0b66f6f0d06d8f4d4f4ac5f10
 reviewed_code_sha256: d5136689dc87973d20443fe6cb023af13542ae722bbdc96fe77002942451d916
-reviewed_head: 3d8c66a3b9aea373d97a6e7dea02c4239a90f70e
-findings_total: 22
-findings_real: 21
+reviewed_head: 83971e18ebfcf4e1f9e4a38afedf7e6c2042a138
+findings_total: 27
+findings_real: 25
 findings_blocking: 3
-tokens: 430000
-duration_min: 100
+tokens: 490000
+duration_min: 112
 findings_fixed: 12
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: subagentes refutadores isolados (só leitura, mktemp -d), 4 passadas
-nota: "Quatro passadas de refutadores isolados, cada um sem a conclusão do condutor: a 1ª (10 achados, 2 bloqueantes) e a 2ª (5, 1 bloqueante) REPROVARAM; a 3ª (4, nenhum bloqueante) APROVOU; a 4ª, curta, leu só o commit da cura do achado 1 da 3ª (3d8c66a3b) e APROVOU (3 achados, 2 reais, nenhum bloqueante). tokens e duration_min somam os relatórios, aproximados."
+reviewer: subagentes refutadores isolados (só leitura, mktemp -d), 5 passadas
+nota: "Quatro passadas de refutadores isolados, cada um sem a conclusão do condutor: a 1ª (10 achados, 2 bloqueantes) e a 2ª (5, 1 bloqueante) REPROVARAM; a 3ª (4, nenhum bloqueante) APROVOU; a 4ª, curta, leu só o commit da cura do achado 1 da 3ª (3d8c66a3b) e APROVOU (3 achados, 2 reais, nenhum bloqueante); a 5ª leu as curas do /engineer:pre-pr (cc333845b, 83971e18e) e APROVOU (5 achados, 4 reais, nenhum bloqueante). As curas do pre-pr vieram dos 4 revisores da casa em paralelo (meta-specs, código, documentação, testes): 2 bloqueios do revisor de testes curados (y10, x7). tokens e duration_min somam os relatórios, aproximados."
 ---
 
 # Passada adversarial: `feat/cycle-receipt-required`
@@ -76,9 +76,15 @@ SAC-709, fatia 2 do SAC-707: o `/engineer:cycle` deixa de ser contornável por p
 22. (não medido, raro) o pre-pr calcula o code_id com o `origin/main` local; se ele estiver atrás do ponto de
     fork, o carimbo legítimo diverge do que o CI calcula.
 
+5ª passada (APROVOU, sobre cc333845b e 83971e18e):
+23. (limite) se gravar a etapa pre-pr falha depois do carimbo, o card já recebeu o comentário de aceite; o advance seguinte comenta de novo (comentário duplicado).
+24. (limite) o pre-pr do caminho trivial recusa sem code_id, embora o juiz nunca o leia em carimbo trivial; a lib viaja com o condutor (vendor-manifest leva .claude/validation), então não quebra caminho que viaja hoje. Fica para o SAC-782.
+25. (non-blocking) o y11 não mede que a função da REGRA 125 é chamada, e só o ramo SOFT tem mutante: SAC-782.
+26. (nit) o caminho leve recusa o pr sem recibo do /engineer:pr; só o pre-pr tem caso (x7): SAC-782.
+
 ## Mutantes
 
-Bancada `engineer_cycle` + `cycle_receipt`: 177 passaram, 0 falharam. Cada exigência tem caso e mutante
+Bancada `engineer_cycle` + `cycle_receipt`: 199 passaram, 0 falharam. Cada exigência tem caso e mutante
 provado load-bearing pelos refutadores: v1–v4, w0–w7, x1–x6, y0, y1, y1r, y1s, y1t, y4b, y5a, y5b, y7–y9, z1–z5.
 
 ## Limites declarados
