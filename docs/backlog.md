@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1545 itens abertos** em 196 grafo(s) com aberto (de 257 no escopo) · 185 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1544 itens abertos** em 196 grafo(s) com aberto (de 257 no escopo) · 185 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -116,12 +116,11 @@
 | 3.0 | `C_SUPERACAO_20261126_VEND2_HELPFULNESS_SUSPECTED` | onion-evolve-persona-2026-11 | A formulação hedgeada do Project Vend 2: 'We suspect...' seguida da comparação com 'a friend who just wants to be nice'; liga  |
 | 3.0 | `C_SUPERACAO_20261126_VEND2_PROCEDURES_AMONG_MOST_IMPACTFUL` | onion-evolve-persona-2026-11 | A frase do Project Vend 2 ('Among the most impactful changes...') e a passagem 'bureaucracy matters': procedimentos e checklists c |
 
-## context-management-2026-12 — 12 item(ns)
+## context-management-2026-12 — 11 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 96.0 | `Q_CONTEXT_MANAGEMENT_CC_SESSIONS_1204` | context-management-2026-12 | O Onion pode assumir o gerenciamento de contexto das sessões do Claude Code em dez/2026, e como: quando compactar ou abrir sessã |
-| 75.0 | `D_CONTEXT_MANAGEMENT_CC_SESSIONS_1204` | context-management-2026-12 | DECISÃO ABERTA: como o Onion gere o contexto das sessões do CC — A contexto-medido, B bilhete-antes-do-auto, C compactação-g |
 | 24.0 | `C_OPCAO_A_CONTEXTO_MEDIDO` | context-management-2026-12 | OPÇÃO A — CONTEXTO-MEDIDO: instrumentar primeiro (limiar efetivo de auto-compact, PreCompact com marcador e tamanho em qualque |
 | 23.4 | `C_OPCAO_B_BILHETE_ANTES_DO_AUTO` | context-management-2026-12 | OPÇÃO B — BILHETE-ANTES-DO-AUTO: hook mede o contexto após o turno; no limiar derivado da medida da casa, PreToolUse nega fer |
 | 20.4 | `E_LACUNAS_CONTEXT_MANAGEMENT_1204` | context-management-2026-12 | LACUNAS: 21 claims confirmadas, 4 refutadas, 0 não verificadas; 41 fontes e 45 claims cortadas por orçamento. Elenxo: 54 objeç |
