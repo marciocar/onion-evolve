@@ -13,7 +13,7 @@
 #           fraco», «está errado», «está quebrado», «defeito», «quebrou», «casca», «não funciona», «furo»,
 #           «buraco») e nem a resposta traz um bloco de superação («superação», «proponho», «recomendo»,
 #           cabeçalho «Opções» ou «Proposta»), nem o parágrafo do defeito e os dois seguintes trazem a saída:
-#           opção, proposta, cura, correção, conserto, solução, fechei/removi/reenviei/fix, card SAC-N, PR/#N,
+#           opção, proposta, cura, correção, conserto, solução, fechei/removi/reenviei/fix/entreguei, card SAC-N, PR/#N,
 #           um «rode …» ao maestro, ou o colega a quem foi entregue.
 #
 # VOCABULÁRIO MEDIDO (o defeito dominante em guarda de lista), sobre 1348 turnos finais de 34
@@ -27,9 +27,11 @@
 #             «nada está quebrado», «defeito plantado de propósito», «não funciona mais», «versão com defeito»;
 #             «houve defeito» AFIRMA (só «não houve» nega); nome de arquivo («defeito-classes.md») não conta;
 #           · o refutador isolado (2026-12-04) achou cura contada com verbo fora da lista («já fechei»,
-#             «reenviei», «removido», «fix») e o cabeçalho «**Proposta:**» valendo só como marca local: entraram.
-#           Final: barra 5 de 1348 (0,37%); 3 acertos (o caso do SAC-760 entre eles) e 2 falsos positivos
-#           (0,15% dos turnos, cura descrita sem nenhuma das palavras-marca).
+#             «reenviei», «fix») e o cabeçalho «**Proposta:**» valendo só como marca local: entraram.
+#           · a 2ª passada achou que «fix\w*», «fechado», «removido» e «por isso:» abriam falso negativo
+#             («fixture está quebrada», «o card segue fechado»): ficou só a 1ª pessoa e o inglês.
+#           Final: barra 6 de 1348 (0,45%); 3 acertos (o caso do SAC-760 entre eles) e 3 falsos positivos
+#           (0,22% dos turnos, cura descrita sem nenhuma das palavras-marca).
 #
 # COMO    : Stop recebe JSON com transcript_path e stop_hook_active. Com stop_hook_active=true sai 0: barra
 #           UMA vez por turno, como o rule-title-in-prose.sh. Isenção: blocos de código, crases, citação
@@ -66,13 +68,13 @@ DEFECT = re.compile(r"""(?ix)
 NEG = re.compile(r"""(?ix)
    \b(?:sem|nenhum|nenhuma|zero|não\s+(?:tinha|tem|há|houve|existe|é|era|havia|achou|acharam|encontrou|encontraram|achei)(?:\s+\w+)?)\s+(?:defeitos?|furos?|buracos?)\b
  | \bnada\s+est[áa]\s+(?:errad|quebrad)\w* | \bfuros?\s+de\s+cart\w+ | \bcasca\s+de\s+(?:cebola|ovo|banana|laranja|árvore)\b
- | \b(?:defeitos?|furos?)\s+(?:(?:que\s+)?plant\w+|de\s+prop[óo]sito|semead[oa]s?)\b | \bpeg\w*\s+(?:os?\s+|um\s+)?defeitos?\b
+ | \b(?:defeitos?|furos?)\s+(?:(?:que\s+)?plant\w+|de\s+prop[óo]sito|semead[oa]s?)\b | \bpeg(?:a|am)\s+(?:os?\s+)?defeitos?\b
  | \bvers[ãa]o\s+com\s+defeito\b | \bquebr\w*\s+de\s+prop[óo]sito\b | \bn[ãa]o\s+funciona\s+mais\b | \bn[ãa]o\s+(?:é\s+)?defeito\b
 """)
 GLOBAL = re.compile(r"(?ix) \bsupera[çc][ãa]o\b | \bproponho\b | \brecomend(?:o|a[çc][ãa]o)\b | (?m:^\s*(?:\#{1,4}\s*|\*\*)(?:op[çc][õo]es|propostas?)\b)")
 LOCAL = re.compile(r"""(?ix)
    \bop[çc](?:ão|ao|ões|oes)\b | \bpropost[ao]s?\b | \bcorri[gj]\w* | \bresolv(?:i|id[oa]s?)\b | \bajustei\b | \batualizei\b
- | \btroquei\b | \bfech(?:ei|ad[oa]s?)\b | \bremov(?:i|id[oa]s?)\b | \breenviei\b | \bfix\w* | \bpor\s+isso\s*: | \brode\b | \bcolega\b | \bcorre[çc][ãa]o\b | \bconsert\w* | \bsolu[çc][ãa]o\b
+ | \btroquei\b | \bfechei\b | \bremovi\b | \breenviei\b | \bfix(?:ed|es|ei)?\b | \bentreguei\b | \brode\b | \bcolega\b | \bcorre[çc][ãa]o\b | \bconsert\w* | \bsolu[çc][ãa]o\b
  | \bcur(?:ei|ad[oa]s?|ando|ar|a)\b | \bSAC-\d+\b | \bPR\s*\#?\d+\b | \#\d{2,}\b
  | (?m:^\s*(?:[-*]\s*)?\|?\s*\(?\*{0,2}[A-C]\*{0,2}[)\.:|]\s)
 """)
