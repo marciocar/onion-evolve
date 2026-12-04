@@ -138,7 +138,7 @@ O condutor não reescreve o critério; só o chama.
   todas as etapas até o `pre-pr`, recibo em cada uma (ciclo novo) e o código do HEAD igual ao do pre-pr: com o
   `pre_pr_head` do carimbo no repo e ancestral do HEAD, decide o **delta** `pre_pr_head..HEAD`, que só pode tocar
   carimbo (a mesma regra do `pr` do condutor); a identidade do código só decide na cabeça rebaseada ou quando o
-  `pre_pr_head` não está no clone (clone raso), e o OK declara qual medida valeu. A
+  `pre_pr_head` não está no clone (o force-push depois do rebase o deixa inalcançável; o CI usa `fetch-depth: 0`), e o OK declara qual medida valeu. No modo delta o juiz também confere que a identidade do código do carimbo é a do `pre_pr_head`. A
   etapa `pr` é o próprio PR em que o CI roda. Transição, com prazo final: PR cujo 1º commit tem **data de
   commit** anterior a 2026-12-05 sai SOFT **até 2026-12-19** (`LEGACY_SOFT_UNTIL`); dali em diante tudo é HARD.
   As duas datas se forjam: a de autor (`GIT_AUTHOR_DATE`) e a de commit (`GIT_COMMITTER_DATE`,
@@ -146,7 +146,7 @@ O condutor não reescreve o critério; só o chama.
   seja confiável: forjá-la para antes de 05/12 compra o SOFT até 19/12, e **o teto é o prazo**. O PR legado
   rebaseado depois de 05/12 vira HARD: aceito, porque o prazo é curto e o caminho é conduzir o card pelo ciclo. Ciclo legado só vale para card começado antes desse corte.
 - **Teto.** O carimbo é arquivo do PR, editável por quem o commita: a regra torna o atalho visível no
-  histórico, não impossível. Três atalhos nomeados, todos visíveis no diff do carimbo: (1) **rebaixar à mão**
+  histórico, não impossível. Quatro atalhos nomeados: (1) **rebaixar à mão**
   o carimbo para `receipt_policy: legacy` com `began_at` anterior a 2026-12-05 tira a exigência de recibo, e
   esse carimbo passa mesmo depois do fim da janela SOFT, porque o corte julga o `began_at` que o próprio
   carimbo declara; (2) **o carimbo de qualquer card aprova**: o juiz aceita o primeiro carimbo válido do
@@ -154,9 +154,9 @@ O condutor não reescreve o critério; só o chama.
   carimbo**: o commit depois do pre-pr pode tocar as projeções do `ONION_GENERATED` sem `rewind`, e a lista
   inclui arquivos que o PR também pode mudar de propósito (`.claude-plugin/marketplace.json`,
   `.claude/validation/lint-rules.md`); a identidade do código também os exclui; (4) **linha movida na cabeça
-  rebaseada**: a identidade do código é o +/− com `-U0`, e mover uma linha dentro do mesmo hunk não a muda
+  rebaseada**: a identidade do código é o +/− com `-U0`, e mover uma linha dentro da mesma função, ou em qualquer ponto de arquivo sem contexto de função (JSON, YAML, `settings.json` inteiro), não a muda
   (mover `"Bash(rm:*)"` de `deny` para `allow`, ou o `check_auth` para depois do `rm -rf`). Sem rebase o delta
-  pega o movimento (achado 1 da 2ª passada); o atalho fica restrito a quem rebaseia depois do pre-pr. A janela SOFT da transição
+  pega o movimento (achado 1 da 2ª passada); com rebase, que é o caminho NORMAL do fechamento do PR, o atalho vale: a garantia contra linha movida é só do PR não rebaseado depois do pre-pr (gatilho para fechar: SAC-780, identidade do código com contexto). A janela SOFT da transição
   fecha em 2026-12-19 (`LEGACY_SOFT_UNTIL`); dali em diante a falta de carimbo é HARD. A REGRA 125 não confere que o PR cite o card (o `pr` do condutor confere). O
   pre-commit e o gate do próprio pre-pr não julgam o carimbo: antes do pre-pr seria circular, e no
   pre-commit travaria a correção que o `rewind` pede.

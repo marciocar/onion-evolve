@@ -452,12 +452,16 @@ def judge_stamp(repo, rel, br, base_ref):
     # DELTA pre_pr_head..HEAD: só carimbo (a mesma regra tolerated() do condutor). O code_id (o +/- com -U0) não vê
     # linha MOVIDA (mover «Bash(rm:*)» de deny para allow, ou o check_auth para depois do rm -rf, mantém o hash): achado
     # 1 da 2ª passada. O code_id só decide quando o pre_pr_head NÃO é ancestral (cabeça rebaseada pelo pr-finalize) ou
-    # não está no repo (clone raso no CI), e o OK declara qual medida valeu.
+    # não está no repo (o force-push depois do rebase o deixa inalcançável; o CI usa fetch-depth 0), e o OK declara qual medida valeu.
     pre = d.get('pre_pr_head') if isinstance(d.get('pre_pr_head'), str) else ''
     have = bool(re.fullmatch(r'[0-9a-f]{40}', pre)) and git(['cat-file', '-e', pre + '^{commit}'], repo).returncode == 0
     if have and git(['merge-base', '--is-ancestor', pre, 'HEAD'], repo).returncode == 0:
         dd = git(['diff', '--name-only', '--no-renames', pre, 'HEAD'], repo)
         if dd.returncode != 0: out.append(f'{rel}: não medi o delta desde o pre-pr ({pre[:12]})'); return out, 'delta'
+        # o code_id também vale no modo delta (3ª passada, achado 1): sem isto, trocar só o pre_pr_head do carimbo pelo
+        # sha de um commit com código posterior ao pre-pr passava, e o code_id era campo morto
+        if code_id(repo, pre, br, base_ref) != d.get('code_id'):
+            out.append(f'{rel}: o code_id do carimbo não é o do HEAD do pre-pr ({pre[:12]}): carimbo editado à mão ou de outro código')
         gen, dirs = generated(repo); residue = 'docs/evolution/review/' + br.replace('/', '-') + '.md'
         bad = [x for x in dd.stdout.splitlines() if x and not tolerated(x, gen, dirs, residue, card)]
         if bad:

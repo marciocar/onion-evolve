@@ -69188,6 +69188,11 @@ p = sys.argv[1]; d = json.load(open(p)); exec(os.environ["PYX"]); json.dump(d, o
     a="$(_ec_lint "$1" "${ECW}" 2>&1)"; ra=$?; EC_WHY="rc=${ra} ${a}"
     [ "${ra}" = 0 ] && grep -qF '(código medido por code_id: o HEAD do pre-pr não está neste clone)' <<< "${a}"; }
   _eccase "HEAD do pre-pr fora do clone cai no code_id, declarado" "    how = 'code_id: ' + ('cabeça rebaseada' if have else" "    how = 'code_id: ' + ('cabeça rebaseada' if True else" _ec_y1s
+  # (y1t) modo delta: o code_id do carimbo tem de ser o do HEAD do pre-pr (trocar o pre_pr_head por um commit posterior não passa)
+  _ec_y1t() { local a ra; _ec_stamped "$1" || return 1; _ec_restamp 'd["code_id"] = "f" * 64'
+    a="$(_ec_lint "$1" "${ECW}" 2>&1)"; ra=$?; EC_WHY="rc=${ra} ${a}"
+    [ "${ra}" = 1 ] && grep -qF 'o code_id do carimbo não é o do HEAD do pre-pr' <<< "${a}"; }
+  _eccase "modo delta confere o code_id do carimbo" "        if code_id(repo, pre, br, base_ref) != d.get('code_id'):" "        if False:" _ec_y1t
   # (z1-z5) os ramos de recusa do juiz, cada um com o carimbo REAL do pre-pr reescrito à mão e commitado
   _ec_zcase() {  # <python sobre d> <motivo esperado> [rebase]
     local o rc; _ec_stamped "${ECK}" || return 1
