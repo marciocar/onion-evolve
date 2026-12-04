@@ -315,6 +315,37 @@ def work_missing(st, after, phases):
         if not ok: miss.append(f'fase {n} ({sub})')
     return miss
 
+def generated(wt):
+    """As projeções geradas da casa (ONION_GENERATED e ONION_GENERATED_DIRS do onion-regen-lib.sh da worktree
+    conduzida, a mesma lista que o pr-finalize usa; sem ela, a irmã deste script). Sem lib: nada tolerado."""
+    for lib in (os.path.join(wt, '.claude', 'validation', 'onion-regen-lib.sh'), os.path.join(HERE, 'onion-regen-lib.sh')):
+        if os.path.isfile(lib):
+            r = subprocess.run(['bash', '-c', '. "$1" >/dev/null 2>&1; printf "%s\\n%s\\n" "${ONION_GENERATED:-}" "${ONION_GENERATED_DIRS:-}"',
+                                '_', lib], capture_output=True, text=True)
+            parts = (r.stdout.split('\n') + ['', ''])[:2]
+            return set(parts[0].split()), [d for d in parts[1].split() if d]
+    return set(), []
+
+def tolerated(path, gen, dirs, residue, card):
+    return (path in gen or any(path.startswith(d) for d in dirs) or path == residue
+            or path == f'docs/evolution/cycle/{card}.json')
+
+def stamp_delta(st, want, got, wt, br):
+    """O commit de CARIMBO depois do pre-pr (SAC-732): a cabeça `got` descende do HEAD medido `want` e o delta toca só
+    o resíduo desta branch, as projeções geradas da casa e o carimbo versionado do ciclo deste card. Devolve (lista de
+    caminhos, None) quando o delta é só carimbo, ou (None, motivo) quando não é."""
+    if not got: return None, 'sem cabeça'
+    if git(['cat-file', '-e', got + '^{commit}'], wt).returncode != 0: return None, f'a cabeça {got[:12]} não está na worktree'
+    if git(['merge-base', '--is-ancestor', want, got], wt).returncode != 0:
+        return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr'
+    d = git(['diff', '--name-only', '--no-renames', want, got], wt)
+    if d.returncode != 0: return None, 'não medi o delta'
+    files = [x for x in d.stdout.splitlines() if x]
+    gen, dirs = generated(wt); residue = 'docs/evolution/review/' + br.replace('/', '-') + '.md'
+    bad = [x for x in files if not tolerated(x, gen, dirs, residue, st['card'])]
+    if bad: return None, 'o delta toca o que não é carimbo: ' + ', '.join(bad[:5]) + (' …' if len(bad) > 5 else '')
+    return files, None
+
 def measure(st, stage):
     """Devolve a evidência (dict) ou levanta Refuse com o motivo. Nunca escreve."""
     card, wt = st['card'], st['worktree']
@@ -417,11 +448,14 @@ def measure(st, stage):
         pat = card_pat(card)
         prs = [p for p in prs if pat.search((p.get('title') or '') + '\n' + (p.get('body') or ''))]
         if not prs: raise Refuse(f'o PR aberto da branch {br} não cita {card} no título nem no corpo')
-        p = prs[0]; want = st['stages']['pre-pr']['evidence']['head']
+        p = prs[0]; want = st['stages']['pre-pr']['evidence']['head']; ev = {'pr': p['number'], 'url': p.get('url'), 'head': want}
         if p.get('headRefOid') != want:
-            raise Refuse(f'a cabeça do PR #{p["number"]} ({(p.get("headRefOid") or "")[:12]}) não é o HEAD medido no pre-pr '
-                         f'({want[:12]}): rode «engineer-cycle.sh rewind {card} pre-pr» e o pre-pr de novo')
-        return {'pr': p['number'], 'url': p.get('url'), 'head': want}
+            delta, why = stamp_delta(st, want, p.get('headRefOid'), wt, br)
+            if delta is None:
+                raise Refuse(f'a cabeça do PR #{p["number"]} ({(p.get("headRefOid") or "")[:12]}) não é o HEAD medido no pre-pr '
+                             f'({want[:12]}) e não é só carimbo ({why}): rode «engineer-cycle.sh rewind {card} pre-pr» e o pre-pr de novo')
+            ev.update(pr_head=p.get('headRefOid'), stamp_delta=delta, branch=br)
+        return ev
     if stage == 'done':
         n = st['stages']['pr']['evidence']['pr']
         r = gh(['pr', 'view', str(n), '--json', 'state,mergedAt,headRefOid'], wt)
@@ -429,9 +463,10 @@ def measure(st, stage):
         v = json.loads(r.stdout or '{}')
         if v.get('state') != 'MERGED': raise Refuse(f'o PR #{n} está {v.get("state")}, não MERGED')
         want = st['stages']['pre-pr']['evidence']['head']
-        if v.get('headRefOid') != want:
+        br = st['stages']['pr']['evidence'].get('branch') or git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
+        if v.get('headRefOid') != want and stamp_delta(st, want, v.get('headRefOid'), wt, br)[0] is None:
             raise Refuse(f'o PR #{n} foi mergeado com a cabeça {(v.get("headRefOid") or "")[:12]}, não com o HEAD medido no '
-                         f'pre-pr ({want[:12]}): o que entrou não passou pelo pre-pr (nem, no caminho leve, pelo cycle-classify)')
+                         f'pre-pr ({want[:12]}): o que entrou não passou pelo pre-pr (nem, no caminho leve, pelo cycle-classify), e o delta não é só carimbo')
         return {'pr': n, 'merged_at': v.get('mergedAt')}
     raise Unmeasured(f'etapa desconhecida: {stage}')
 
@@ -544,17 +579,19 @@ def main(argv):
             for fn in sorted(os.listdir(d)):
                 if not fn.endswith('.json'): continue
                 try: st = json.load(open(os.path.join(d, fn), encoding='utf-8'))
-                except ValueError: rows.append((fn[:-5], '?', 'ILEGÍVEL', '', '', '', '')); continue
+                except ValueError: rows.append((fn[:-5], '?', 'ILEGÍVEL', '', '', '', '', '')); continue
                 seq = stages(st); dn = [s for s in seq if s in st['stages']]; du = due(st)
                 rec = ','.join(f'{s}={m}' for s, m in receipt_marks(st))
-                rows.append((st['card'], st['path'], du or 'FECHADO', f'{len(dn)}/{len(seq)}', st.get('updated_at', ''), st.get('worktree', ''), rec))
+                rows.append((st['card'], st['path'], du or 'FECHADO', f'{len(dn)}/{len(seq)}', st.get('updated_at', ''), st.get('worktree', ''), rec,
+                             'required' if required(st) else 'legacy'))
         if '--tsv' in argv:
             for r in rows: print('\t'.join(r))
             return 0
         print(f'## Cards em ciclo ({len(rows)}) · estado em {d} · recibos em {receipt_dir()}')
         if not rows: print('- nenhum card em ciclo')
-        for c, p, du, prog, up, wt, rec in rows:
-            print(f'- **{c}** · caminho {p} · {prog} · devida: `{du}`' + (f' → {cmd_of(du, c)}' if du in CMD else '') + f' · {up} · {wt}')
+        for c, p, du, prog, up, wt, rec, pol in rows:
+            print(f'- **{c}** · caminho {p} · {prog} · devida: `{du}`' + (f' → {cmd_of(du, c)}' if du in CMD else '') + f' · {up} · {wt}'
+                  + (' · sem exigência de recibo (legado)' if pol == 'legacy' else ''))
             if rec: print('  - recibo: ' + ' · '.join(x.replace('=', ': ') for x in rec.split(',')))
         return 0
     if op not in ('begin', 'next', 'check', 'advance', 'rewind'): raise Unmeasured(f'operação desconhecida: {op}')

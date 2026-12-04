@@ -68859,7 +68859,7 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s"}' "${tdh}" > "${sb}/view.json"
     b="$(_ec "$1" advance SAC-9 done 2>&1)"; rb=$?; EC_WHY="outra: ${ra} ${a} | certa: ${rb} ${b}"
     [ "${ra}" = 1 ] && [ "${rb}" = 0 ] && grep -q 'status.transition SAC-9 Done' "${sb}/log"; }
-  _eccase "done confere a cabeça mergeada" "        if v.get('headRefOid') != want:" "        if False:" _ec_l
+  _eccase "done confere a cabeça mergeada" "        if v.get('headRefOid') != want and" "        if False and" _ec_l
   # (m) rótulo em negrito encerra a seção de critérios: a lista de outra seção não conta
   _ec_m() { local o rc; _ec_state full "${sb}/td" collect
     _ec_card $'**Critérios de aceite**\n(a definir)\n\n**Contexto**\n- foo\n' '[]' '[]'
@@ -68990,6 +68990,40 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     _ec_rcpt task-check 2026-12-02T09:30:00.000000Z; o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?
     rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'task-check só abre' <<< "${o}"; }
   _eccase "task-check só abre com toda fase Done" "    if required(st) and stage == 'task-check' and 'work' in st['stages'] and not art:" "    if False:" _ec_w5
+  # ── carimbo depois do pre-pr e legado (SAC-709, fase 3) ──
+  # worktree tp: H1 = HEAD do pre-pr (com a lib das projeções); H2 = carimbo (projeção + resíduo da branch); H3 = código
+  "${G[@]}" -C "${sb}/r" worktree add -q -b docs/p "${sb}/tp" "${tdh}"; mkdir -p "${sb}/tp/.claude/validation" "${sb}/tp/docs/evolution/review"
+  printf 'ONION_GENERATED="docs/backlog.md"\nONION_GENERATED_DIRS=""\n' > "${sb}/tp/.claude/validation/onion-regen-lib.sh"
+  "${G[@]}" -C "${sb}/tp" add -A; "${G[@]}" -C "${sb}/tp" commit -qm "chore: lib SAC-9"; local H1 H2 H3; H1="$("${G[@]}" -C "${sb}/tp" rev-parse HEAD)"
+  printf 'b\n' > "${sb}/tp/docs/backlog.md"; printf 'r\n' > "${sb}/tp/docs/evolution/review/docs-p.md"
+  "${G[@]}" -C "${sb}/tp" add -A; "${G[@]}" -C "${sb}/tp" commit -qm "docs: carimbo SAC-9"; H2="$("${G[@]}" -C "${sb}/tp" rev-parse HEAD)"
+  printf 'z\n' >> "${sb}/tp/docs/a.md"; "${G[@]}" -C "${sb}/tp" commit -qam "docs: mais SAC-9"; H3="$("${G[@]}" -C "${sb}/tp" rev-parse HEAD)"
+  # (x1) o pr aceita a cabeça que é o HEAD do pre-pr + carimbo; recusa a que traz código depois do pre-pr
+  _ec_x1() { local a b ra rb; _ec_state full "${sb}/tp" collect,refine,start,task,validate-task,task-check,pre-pr "${H1}"; _ec_card "${AC}" '[]' "${T1}"
+    printf '[{"number":7,"headRefOid":"%s","title":"docs: SAC-9","body":"","url":"u"}]' "${H2}" > "${sb}/prs.json"; a="$(_ec "$1" advance SAC-9 pr 2>&1)"; ra=$?
+    _ec_state full "${sb}/tp" collect,refine,start,task,validate-task,task-check,pre-pr "${H1}"
+    printf '[{"number":7,"headRefOid":"%s","title":"docs: SAC-9","body":"","url":"u"}]' "${H3}" > "${sb}/prs.json"; b="$(_ec "$1" advance SAC-9 pr 2>&1)"; rb=$?
+    EC_WHY="carimbo: ${ra} ${a} | código: ${rb} ${b}"
+    [ "${ra}" = 0 ] && [ "${rb}" = 1 ] && grep -q 'docs/a.md' <<< "${b}" && grep -q 'rewind' <<< "${b}"; }
+  _eccase "pr tolera o commit de carimbo, não o de código" "    if bad: return None," "    if False: return None," _ec_x1
+  # (x2) o done aceita o merge com a cabeça do carimbo
+  _ec_x2() { local o rc; _ec_state full "${sb}/tp" collect,refine,start,task,validate-task,task-check,pre-pr "${H1}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"docs/p"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    _ec_card "${AC}" '[]' "${T1}"; printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s"}' "${H2}" > "${sb}/view.json"
+    o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 0 ]; }
+  _eccase "done tolera o merge com o carimbo" "        if v.get('headRefOid') != want and stamp_delta(st, want, v.get('headRefOid'), wt, br)[0] is None:" "        if v.get('headRefOid') != want:" _ec_x2
+  # (x3) a lista tolerada vem do ONION_GENERATED da casa: a projeção fora dela não é carimbo
+  _ec_x3() { local o rc; _ec_state full "${sb}/tp" collect,refine,start,task,validate-task,task-check,pre-pr "${H1}"; _ec_card "${AC}" '[]' "${T1}"
+    printf 'ONION_GENERATED=""\nONION_GENERATED_DIRS=""\n' > "${sb}/tp/.claude/validation/onion-regen-lib.sh"
+    printf '[{"number":7,"headRefOid":"%s","title":"docs: SAC-9","body":"","url":"u"}]' "${H2}" > "${sb}/prs.json"; o="$(_ec "$1" advance SAC-9 pr 2>&1)"; rc=$?
+    "${G[@]}" -C "${sb}/tp" checkout -q -- .claude/validation/onion-regen-lib.sh; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'docs/backlog.md' <<< "${o}"; }
+  _eccase "o tolerado é o ONION_GENERATED da casa" "    return (path in gen or" "    return (True or" _ec_x3
+  # (x4) o --status marca o ciclo legado «sem exigência de recibo (legado)»; o novo não
+  _ec_x4() { local a b; _ec_state full "${sb}/td" collect; a="$(_ec "$1" --status 2>&1)"
+    EC_POL=required _ec_state full "${sb}/td" collect; b="$(_ec "$1" --status 2>&1)"; EC_WHY="legado: ${a} | novo: ${b}"
+    grep -q 'sem exigência de recibo (legado)' <<< "${a}" && ! grep -q 'legado' <<< "${b}"; }
+  _eccase "--status marca o ciclo legado" "                  + (' · sem exigência de recibo (legado)' if pol == 'legacy' else ''))" "                  )" _ec_x4
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
