@@ -27,6 +27,12 @@
 # LEGADO: o <estado>/grant antigo segue LIDO como a concessão da sessão que ele mesmo nomeia (session_id dentro dele),
 # sem cópia: adotante com o motor antigo ainda revoga apagando esse arquivo, e uma cópia sobreviveria à revogação dele.
 # Ele se dissolve quando a sessão dona concede de novo ou solta a batuta, ou quando vence (o hook poda os vencidos).
+# CONVIVÊNCIA COM O MOTOR ANTIGO (até o adotante atualizar; refutador isolado de 2026-12-04, item 3): (a) o motor
+# antigo de OUTRA sessão ainda grava e apaga o grant legado, então ele pode tirar a concessão LEGADA de uma sessão
+# (falha fechada: perde quem não reconcedeu no motor novo; a concessão em grants/ ele não enxerga); (b) «solta a batuta»
+# digitada numa sessão que roda o motor ANTIGO não apaga o grants/<sid>.json que o motor novo gravou para ela. O veto do
+# MOAT só consulta o motor que é byte a byte o da main, e o hook novo apaga o grants/<sid>.json quando acha um legado da
+# MESMA sessão mais novo que ele (sinal de que ela voltou ao motor antigo).
 #   4. PROTEÇÃO: a sessão não escreve no <estado>: Bash pelo MOAT (linha `deploy path` do ops/moat-targets.tsv) (core-only)
 #      e Write/Edit/NotebookEdit pelo pretooluse-baton-grant-guard.sh. Mensagem de par, sinal de campainha e saída de
 #      ferramenta não passam pelo UserPromptSubmit; o que chega com moldura de outra sessão é recusado no texto, e o
@@ -122,10 +128,15 @@ def prune_expired(now):
     except OSError:
         pass
     for p in paths:
-        g = _read_json(p)
+        # o arquivo lido tem de ser o MESMO na hora de apagar (inode e mtime): a outra sessão que reconcede no meio
+        # troca o arquivo por os.replace, e a poda não leva a concessão nova (refutador isolado de 2026-12-04, item 1)
         try:
+            st = os.lstat(p)
+            g = _read_json(p)
             if isinstance(g, dict) and parse_utc(g["end"]) <= now:
-                _unlink(p)
+                st2 = os.lstat(p)
+                if (st2.st_ino, st2.st_mtime_ns) == (st.st_ino, st.st_mtime_ns):
+                    _unlink(p)
         except (KeyError, TypeError, ValueError, OSError):
             continue
 
@@ -245,6 +256,13 @@ def cmd_hook(_argv):
     if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", sid):
         say("✗ batuta não concedida: o payload do hook não trouxe a sessão.")
         return 0
+    lg = legacy_of(sid)
+    if lg is not None:
+        try:
+            if os.lstat(legacy_path()).st_mtime_ns > os.lstat(grant_file(sid)).st_mtime_ns:
+                _unlink(grant_file(sid))                 # a sessão voltou ao motor antigo depois: a concessão nova é velha
+        except OSError:
+            pass
     if p[0] == "revoke":
         # SÓ a desta sessão (SAC-721): a concessão nova e, se o legado for dela, o legado; a de outra sessão fica
         g = _read_json(grant_file(sid))
@@ -276,7 +294,8 @@ def cmd_hook(_argv):
         os.makedirs(grants_dir(), mode=0o700, exist_ok=True)
         os.chmod(grants_dir(), 0o700)
         tmp = "%s.%d.tmp" % (grant_file(sid), os.getpid())
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        _unlink(tmp)                                     # sobra de um hook morto com o mesmo pid
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(g, f, ensure_ascii=False, sort_keys=True, indent=1)
         os.replace(tmp, grant_file(sid))

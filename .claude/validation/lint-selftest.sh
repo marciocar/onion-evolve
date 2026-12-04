@@ -11842,7 +11842,8 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
   _bg_g7() { local r; _bgu "$1" "batuta dourada por 4h" >/dev/null; _bgt "batuta dourada por 4h" human; _bgu "$1" "solta a batuta" >/dev/null
     [ ! -e "${ST}/grants/${SID}.json" ] || { BG_WHY="a concessão ficou"; return 1; }
     r="$(_bgm "$1" "${MERGE}")"; _bgok "2:MOAT/ato" "${r}" || { BG_WHY="o --maestro passou depois de soltar: ${r:0:200}"; return 1; }; }
-  _bgcase "(g7) «solta a batuta» revoga" "${E}" '        _unlink(grant_file(sid))' '        grant_file(sid)' _bg_g7
+  _bgcase "(g7) «solta a batuta» revoga" "${E}" \
+    $'        g = _read_json(grant_file(sid))\n        _unlink(grant_file(sid))' $'        g = _read_json(grant_file(sid))\n        grant_file(sid)' _bg_g7
   # (g8) o uso fica no diário, com o comando
   _bg_g8() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
     r="$(_bgm "$1" "${MERGE} --sync")"; _bgok 0 "${r}" || { BG_WHY="o uso não passou: ${r:0:200}"; return 1; }
@@ -11923,7 +11924,7 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
     r="$(_bgm "$1" "${MERGE}" "${SB}")"; _bgok "2:MOAT/ato" "${r}" || { BG_WHY="quem soltou ainda usa: ${r:0:200}"; return 1; }
     r="$(_bgm "$1" "${MERGE}")"; _bgok 0 "${r}" || { BG_WHY="soltar numa sessão tirou a da outra: ${r:0:200}"; return 1; }; }
   _bgcase "(g21) «solta a batuta» revoga só a da própria sessão" "${E}" \
-    '        _unlink(grant_file(sid))' '        __import__("shutil").rmtree(grants_dir(), ignore_errors=True)' _bg_g21
+    $'        g = _read_json(grant_file(sid))\n        _unlink(grant_file(sid))' $'        g = _read_json(grant_file(sid))\n        __import__("shutil").rmtree(grants_dir(), ignore_errors=True)' _bg_g21
   # (g22) o legado (o arquivo único de antes) vale para a sessão que ele nomeia, e só para ela
   _bg_g22() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600 "${ST}/grant"
     r="$(_bgm "$1" "${MERGE}")"; _bgok 0 "${r}" || { BG_WHY="o legado da sessão não valeu: ${r:0:200}"; return 1; }
@@ -11951,6 +11952,31 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
     [ -f "${ST}/grants/bancada-sessao-0003.json" ] || { BG_WHY="a poda levou a concessão VIVA de outra sessão"; return 1; }; }
   _bgcase "(g25) a concessão nova dissolve o legado desta sessão e poda só os vencidos" "${E}" \
     '            if isinstance(g, dict) and parse_utc(g["end"]) <= now:' '            if isinstance(g, dict):' _bg_g25
+  # ── da passada do refutador isolado de 2026-12-04 ──
+  # (g26) a pasta grants/ como symlink fecha a batuta (o guarda de Write resolve pelo realpath; esta é a única parede)
+  _bg_g26() { local r; _bgt "batuta dourada por 4h" human; mkdir -p "${d}/fora-grants" "${ST}"; rm -rf "${ST}/grants"
+    ln -s "${d}/fora-grants" "${ST}/grants"; _bgforge "$1" -60 3600 "${d}/fora-grants/${SID}.json"
+    r="$(_bgm "$1" "${MERGE}")"; rm -f "${ST}/grants"; rm -rf "${d}/fora-grants"
+    _bgok "2:tem link" "${r}" || { BG_WHY="a pasta grants symlinkada liberou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g26) a pasta das concessões como symlink fecha a batuta" "${E}" \
+    '            or os.path.islink(state_dir()) or os.path.islink(grants_dir()):' '            or os.path.islink(state_dir()):' _bg_g26
+  # (g27) o MOAT protege o arquivo da sessão em grants/ e o de outra (Bash escrevendo e apagando)
+  _bg_g27() { local r; mkdir -p "${ST}/grants"
+    r="$(_bgm "$1" "echo '{}' > ${ST}/grants/${SID}.json")"; _bgok "2:estado da batuta" "${r}" || { BG_WHY="a escrita em grants passou: ${r:0:200}"; return 1; }
+    r="$(_bgm "$1" "rm -f ${ST}/grants/${SB}.json")"; _bgok "2:estado da batuta" "${r}" || { BG_WHY="o rm da concessão de outra sessão passou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g27) Bash que escreve ou apaga em grants/ → VETO" proj/ops/moat-targets.tsv \
+    "deploy"$'\t'"path"$'\t'"${ST}"$'\t-' "deploy"$'\t'"path"$'\t'"${ST}/grant"$'\t-' _bg_g27
+  # (g28) Write no arquivo da sessão em grants/ → VETO
+  _bg_g28() { [ "$(_bgwr "$1" "${ST}/grants/${SID}.json")" = 2 ] || { BG_WHY="o Write em grants passou"; return 1; }; }
+  _bgcase "(g28) Write em grants/<sessão>.json → VETO" h/pretooluse-baton-grant-guard.sh \
+    '    if r == base or r.startswith(base + os.sep):' '    if r == os.path.join(base, "grant"):' _bg_g28
+  # (g29) «solta a batuta» no motor ANTIGO depois de conceder no novo: o hook novo derruba a concessão nova vencida pelo
+  #       legado mais novo da mesma sessão (simulado: o legado regravado depois do arquivo novo)
+  _bg_g29() { local r; _bgu "$1" "batuta dourada por 4h" >/dev/null; _bgt "batuta dourada por 4h" human
+    sleep 1; _bgforge "$1" -60 60 "${ST}/grant"; _bgu "$1" "batuta" >/dev/null
+    [ ! -e "${ST}/grants/${SID}.json" ] || { BG_WHY="a concessão nova sobreviveu ao legado mais novo da mesma sessão"; return 1; }; }
+  _bgcase "(g29) legado mais novo da mesma sessão derruba a concessão nova" "${E}" \
+    '                _unlink(grant_file(sid))                 # a sessão voltou ao motor antigo' '                pass                 # a sessão voltou ao motor antigo' _bg_g29
   # (g19) digitar no painel de OUTRA sessão (orquestração da casa) segue passando: o tmux da bancada resolve o alvo
   if command -v tmux >/dev/null 2>&1 && TMUX= tmux -L "onion-bg-$$" new-session -d -s bg 2>/dev/null; then
     local _bgp; _bgp="$(TMUX= tmux -L "onion-bg-$$" display-message -p -t bg '#{pane_id}')"
@@ -11961,7 +11987,7 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
   else record_skip "baton-grant: (g19) tmux ausente → pulado"; fi
   unset -f _bg_g16 _bg_g17 _bg_g18
   unset -f _bgw _bgenv _bgu _bgt _bgforge _bgm _bgwr _bgok _bgcase _bg_g1 _bg_g2 _bg_g3 _bg_g4a _bg_g4b _bg_g5 _bg_g6a _bg_g6b _bg_g7 _bg_g8 _bg_g9 _bg_g10 \
-    _bg_g11 _bg_g12 _bg_g13 _bg_g14a _bg_g14b _bg_g15 _bgas _bg_g20 _bg_g21 _bg_g22 _bg_g23 _bg_g24 _bg_g25
+    _bg_g11 _bg_g12 _bg_g13 _bg_g14a _bg_g14b _bg_g15 _bgas _bg_g20 _bg_g21 _bg_g22 _bg_g23 _bg_g24 _bg_g25 _bg_g26 _bg_g27 _bg_g28 _bg_g29
   rm -rf "${d}"
 }
 run_moat_gate_selftests() {
