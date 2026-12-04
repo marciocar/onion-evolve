@@ -3,7 +3,7 @@ branch: fix/guard-destructive-git-main
 pr: pendente
 date: 2026-12-04
 reviewed_diff_sha256: pendente
-reviewed_head: d058113fd84bff6a0653191d22818339ecd06f08
+reviewed_head: 073f3e9b78b231a853231a96ad8a2069be40c0cc
 findings_total: 37
 findings_real: 37
 findings_blocking: 0
@@ -48,7 +48,7 @@ com caso e mutante na família. A 6ª APROVOU (nenhum bloqueante pelo critério 
   relativo; pasta criada com cd sem guarda. Curados (leitura por split/classify).
 - 5ª (b0e68bc4e): `_moved` ignorava escopo e condição (`(cd /tmp); cd /nope; git reset --hard`); cd dinâmico movia;
   `"git"` entre aspas e `sh -c` depois da quebra. Curados.
-- 6ª (d058113fd): APROVADO. Limite `bash -lc`/`sh -ec` depois da quebra; FPs conservadores `{ cd /tmp; }`, `case … in
+- 6ª (d058113fd; o delta para 073f3e9b7, uma linha de comentário pedida pela REGRA 106, foi relido pelo mesmo refutador): APROVADO. Limite `bash -lc`/`sh -ec` depois da quebra; FPs conservadores `{ cd /tmp; }`, `case … in
   a) cd …;;`, comentário com `(`.
 
 Corpus: 4.739 comandos Bash dos transcripts do core re-jogados no hook final: 0 veto real na sessão principal e nos
@@ -68,8 +68,8 @@ premodelswitch_guard, pre_push, merge_precheck_stop_guard, merge_dispensa, pr_me
   variável montada de fora do comando não se fecham por análise estática.
 - `cd` condicional para pasta que existe (`git fetch && cd wt; git reset --hard`): se o que vem antes falhar, o reset
   roda no herdado. `cd X || return` fora de função. `ln -s` criado no comando. `submodule foreach`.
-- Falsos positivos aceitos (barram o seguro): `popd` antes de git; `{ cd /tmp; }`, `case … ;;` e comentário com `(`
-  antes de um cd falho; magia de pathspec fora da lista.
+- Falsos positivos aceitos (barram o seguro): `popd` antes de git; `{ cd /tmp; }`, `case … ;;`, comentário com `(` e
+  `if true; then cd /tmp; fi` antes de um cd falho; magia de pathspec fora da lista.
 - A regra `~/<nome>` e o members.yaml não se testam na bancada (ela mora em /tmp).
 - Curas 1 (só preâmbulo, sem mecanismo) e 3 do card (refutador com ferramentas só de leitura) não foram feitas aqui.
 - Fora do objeto, achado pelo refutador: o `_moat_git` do `moat-judge.py` lê `git --git-dir .git push` com `.git` como verbo.
