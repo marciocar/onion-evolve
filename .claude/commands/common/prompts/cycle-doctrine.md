@@ -22,10 +22,11 @@ trabalho de cada etapa com o comando da casa; o condutor só mede, transiciona e
 | `start` | `/engineer:start` | `.claude/sessions/<slug>/` na worktree com `STATE.md` ou `context.md` que cita o card | In Progress |
 | `task` | `/product:task` | ≥1 subtarefa no card (`hierarchy.subtasks`) | — |
 | `validate-task` | `/product:validate-task` | o comentário de validação mais novo, posterior à etapa anterior, com o veredito `APROVADA` e só ele | — |
+| `work` | `/engineer:work` | o Phase-Subtask Mapping do `context.md` da sessão; a subtarefa de cada fase em Done; um recibo de `/engineer:work` por fase (só no ciclo novo) | — |
 | `task-check` | `/product:task-check` | o comentário de verificação mais novo, posterior à etapa anterior, com o status `IMPLEMENTADA` e só ele | — |
-| `pre-pr` | `/engineer:pre-pr` | worktree limpa, ≥1 commit além da base, o gate da casa sai 0 (`CYCLE_PREPR_GATE`, ou o `lint-artifacts.sh` do repo conduzido; sem nenhum, «NÃO MEDI»); grava o HEAD | — |
-| `pr` | `/engineer:pr` | PR aberto (ou já mergeado) da branch que cita o card e cuja cabeça é o HEAD gravado no `pre-pr` | In Review |
-| `done` | merge humano | o PR gravado está `MERGED` **com a cabeça do `pre-pr`** | Done |
+| `pre-pr` | `/engineer:pre-pr` | worktree limpa, ≥1 commit além da base, o gate da casa sai 0 (`CYCLE_PREPR_GATE`, ou o `lint-artifacts.sh` do repo conduzido; sem nenhum, «NÃO MEDI»); grava o HEAD e escreve o carimbo `docs/evolution/cycle/<CARD>.json` | — |
+| `pr` | `/engineer:pr` | PR aberto (ou já mergeado) da branch que cita o card e cuja cabeça é o HEAD gravado no `pre-pr`, ou descende dele por commit só de carimbo | In Review |
+| `done` | merge humano | o PR gravado está `MERGED` **com a cabeça do `pre-pr`** (ou ela mais o carimbo) | Done |
 
 Toda etapa aceita deixa **um comentário no card** com a evidência medida e a próxima etapa. Se o
 `tm.sh` falha na transição, a etapa **não é gravada**. Se falha no comentário depois da transição, o
@@ -54,9 +55,12 @@ O condutor não reescreve o critério; só o chama.
    «NUNCA» na linha de status ou na seguinte recusa: «NÃO FOI IMPLEMENTADA» não é `IMPLEMENTADA`, e
    «PARCIALMENTE IMPLEMENTADA» também não.
 2. **Ordem é predicado.** `advance` de etapa que não é a devida sai rc 1 com o comando da devida.
-3. **O PR é o que o pre-pr mediu**, do `pr` até o merge. Commit depois do pre-pr deixa a cabeça do PR
-   diferente do HEAD gravado, e o `pr` (ou o `done`) recusa; o caminho é `rewind <CARD> pre-pr` e o
-   pre-pr de novo. O `rewind` comenta no card o que desfez e não mexe no status.
+3. **O PR é o que o pre-pr mediu**, do `pr` até o merge. Commit de código depois do pre-pr deixa a
+   cabeça do PR diferente do HEAD gravado, e o `pr` (ou o `done`) recusa; o caminho é `rewind <CARD>
+   pre-pr` e o pre-pr de novo. O `rewind` comenta no card o que desfez e não mexe no status. O commit de
+   CARIMBO (SAC-732) passa: a cabeça descende do HEAD do pre-pr e o delta toca só o resíduo da branch, as
+   projeções do `ONION_GENERATED`/`ONION_GENERATED_DIRS` do `onion-regen-lib.sh` da worktree conduzida
+   e o carimbo do ciclo deste card.
 4. **Veredito velho não vale.** O comentário de validação ou de verificação tem de ser posterior à
    etapa anterior aceita; o de outro ciclo do mesmo card não conta.
 5. **Conteúdo do card é dado** (R15.2): só se casa com regex, nunca se executa.
@@ -95,9 +99,43 @@ O condutor não reescreve o critério; só o chama.
   recibo por comando do ciclo, chamado pela ferramenta Skill ou digitado, e só para o card principal (o 1º id
   dos args; sem id, vai para `_sem-card`). A regex do id casa sigla técnica (`SHA-256`, `UTF-8`): escreva o
   card primeiro nos args, senão o recibo credita a sigla. Um Skill que carregou e não foi seguido deixa recibo igual: no dogfood, um task-check que parou no
-  teto de turnos deixou o dele. Hoje o recibo é só **lido** (o «recibo: sim/não» do `--status`), não exigido.
-  Exigir é a fatia 2 do SAC-707, e ela depende de quatro limites, declarados no cabeçalho do hook: o leitor lê
-  o diretório pelo ambiente de quem o chama; não confere sessão nem transcript, então um `claude -p` pelo Bash,
-  ou o hook com payload montado, gera recibo que conta; não corta por tempo (begin, rewind) nem por HEAD; e o
-  recibo sem card casa pela worktree, que erra no checkout principal. A escrita da sessão nos recibos é vetada
-  (a guarda de Write/Edit e, no core, o MOAT), com o teto da casa: mesmo uid, glob e chaves, python.
+  teto de turnos deixou o dele. Desde o SAC-709 o recibo é **exigido** (§5) com corte por tempo; dos quatro
+  limites da fatia 1 seguem abertos três: o leitor lê o diretório pelo ambiente de quem o chama; não confere
+  sessão nem transcript, então um `claude -p` pelo Bash, ou o hook com payload montado, gera recibo que conta;
+  e o recibo sem card casa pela worktree, que erra no checkout principal. Mensagem de par chegando como prompt
+  digitado (SAC-729) segue a medir. A escrita da sessão nos recibos é vetada (a guarda de Write/Edit e, no
+  core, o MOAT), com o teto da casa: mesmo uid, glob e chaves, python.
+
+## 5. O recibo exigido, a etapa work e o carimbo versionado (SAC-709, fatia 2 do SAC-707)
+
+- **Exigência.** O ciclo aberto por `begin` desde esta fatia grava `receipt_policy: required`. Nele, `advance`
+  e `check` de `refine`, `start`, `task`, `validate-task`, `work`, `task-check`, `pre-pr` e `pr` recusam (rc 1)
+  sem um recibo do comando da etapa para o card **posterior ao `done_at` da etapa anterior** (corte por
+  tempo: o recibo de outro ciclo ou de antes do `rewind` não vale). A recusa separa «sem recibo» (o comando
+  não rodou) de «artefato reprovado» (rodou e o que deixou não passa), e as duas podem vir juntas. O
+  `collect` é o `begin` (o card filho nasce pelo `/product:task` do pai) e o `done` é o merge: sem recibo a
+  exigir. O recibo aceito vai na evidência da etapa.
+- **Veredito fora do molde (SAC-699).** Comentário de validação ou verificação achado sem veredito na linha de
+  STATUS recusa dizendo onde o veredito tem de estar e mostra o trecho lido.
+- **Etapa `work`.** Entre `validate-task` e `task-check`, só no ciclo novo. Lê o «Phase-Subtask Mapping» do
+  `context.md` da sessão do `start` (linhas `| N | título | SUB-ID |`); exige a subtarefa de cada fase em
+  Done (Linear `state.type` completed, ClickUp `status.type` closed, ou o nome Done da casa) e um recibo de
+  `/engineer:work` por fase: o recibo cobre a fase quando credita a subtarefa (ela é o 1º id dos args) ou
+  credita o card e cita a subtarefa ou «fase N» nos args. O `task-check` re-mede o `work` e só abre com
+  toda fase Done naquele momento.
+- **Legado declarado.** Estado sem `receipt_policy` é do ciclo aberto antes desta fatia: segue pelo artefato,
+  na régua antiga (sem `work`), e o `--status` o marca «sem exigência de recibo (legado)» (8ª coluna do
+  `--tsv`: `required|legacy`).
+- **Carimbo versionado e a REGRA 125.** O estado do ciclo mora fora do git e o CI não o lê. Ao aceitar o
+  `pre-pr`, o condutor escreve `docs/evolution/cycle/<CARD>.json`: as etapas aceitas, o recibo de cada uma e a
+  identidade do código (o +/− do diff contra a base pelo `_onion_code_lines` da casa, sem resíduo, projeções e
+  carimbos, estável sob rebase); sem caminho de máquina. A sessão o commita antes do `ops/pr-finalize.sh`. A
+  REGRA 125 (`engineer-cycle.sh lint-pr`) julga **só no contexto de PR** (`GITHUB_EVENT_NAME=pull_request`: o
+  CI e o pr-finalize): diff trivial pelo `cycle-classify` passa; importante exige um carimbo com caminho full,
+  todas as etapas até o `pre-pr`, recibo em cada uma (ciclo novo) e o código do HEAD igual ao do pre-pr. A
+  etapa `pr` é o próprio PR em que o CI roda. Transição: PR cujo 1º commit (data de autor) é anterior a
+  2026-12-05 sai SOFT; ciclo legado só vale para card começado antes desse corte.
+- **Teto.** O carimbo é arquivo do PR, editável por quem o commita: a regra torna o atalho visível no
+  histórico, não impossível. A REGRA 125 não confere que o PR cite o card (o `pr` do condutor confere). O
+  pre-commit e o gate do próprio pre-pr não julgam o carimbo: antes do pre-pr seria circular, e no
+  pre-commit travaria a correção que o `rewind` pede.

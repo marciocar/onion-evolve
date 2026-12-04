@@ -14,10 +14,14 @@
 #   start          há .claude/sessions/<slug>/ na worktree com STATE.md ou context.md que cita o card (/engineer:start)
 #   task           o card tem ao menos uma subtarefa (hierarchy.subtasks)              (/product:task)
 #   validate-task  comentário do card, depois da etapa anterior, com o veredito APROVADA e só ele
+#   work           (ciclo novo) a subtarefa de cada fase do Phase-Subtask Mapping em Done e um recibo de /engineer:work
+#                  por fase                                                             (/engineer:work, SAC-709)
 #   task-check     comentário do card, depois da etapa anterior, com o status IMPLEMENTADA e só ele
 #   pre-pr         a worktree está limpa, tem commit além da base e o gate (lint-artifacts.sh) sai 0; grava o HEAD
 #                  no caminho leve: o cycle-classify.sh mede o diff e ele tem de sair trivial
-#   pr             PR aberto da branch que cita o card e cuja cabeça é o HEAD gravado no pre-pr
+#                  e, aceito, escreve o carimbo versionado docs/evolution/cycle/<CARD>.json (a REGRA 125 o julga no PR)
+#   pr             PR aberto da branch que cita o card e cuja cabeça é o HEAD gravado no pre-pr, ou ele mais commit só
+#                  de carimbo (resíduo da branch, ONION_GENERATED, o carimbo do ciclo) (SAC-732)
 #   done           o PR gravado está MERGED (o merge é humano; esta etapa só o mede e fecha o card)
 #   O caminho LEVE (declarado por --trivial "<motivo>") é collect → pre-pr → pr → done, e o cycle-classify.sh decide
 #   no pre-pr se ele vale: diff que toca maquinaria recusa e manda subir para o caminho completo (begin --full).

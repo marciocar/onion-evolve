@@ -1,18 +1,19 @@
 ---
 name: cycle
-description: Conduz um card pelo ciclo do task manager (collect, refine, start, task, validate-task, task-check, pre-pr, pr) com cada etapa travada pela medição do artefato, status e comentário no card a cada transição, e caminho leve declarado para trivial.
+description: Conduz um card pelo ciclo do task manager (collect, refine, start, task, validate-task, work, task-check, pre-pr, pr) com cada etapa travada pela medição do artefato e pelo recibo do comando dela, status e comentário no card a cada transição, e caminho leve declarado para trivial.
 allowed-tools: Read Bash(bash .claude/validation/engineer-cycle.sh *) Bash(bash .claude/validation/cycle-classify.sh *) Bash(bash .claude/utils/task-manager/tm.sh *) Bash(git *)
 category: engineer
 tags: [cycle, task-manager, gate, workflow]
-version: "1.0.0"
-updated: "2026-12-02"
+version: "1.1.0"
+updated: "2026-12-04"
 ---
 
 # 🔁 /engineer:cycle — o ciclo do task manager, etapa por etapa
 
 Obriga a tarefa a passar pelo ciclo da casa: **collect → refine → start → task → validate-task →
-task-check → pre-pr → pr** (e o `done`, que só mede o merge humano). Cada etapa só é aceita quando o
-artefato dela existe e passa na medição; quem tenta pular é recusado com o comando da etapa devida.
+work → task-check → pre-pr → pr** (e o `done`, que só mede o merge humano). Cada etapa só é aceita quando o
+artefato dela existe e passa na medição **e** há o recibo do comando dela depois da etapa anterior (SAC-709);
+quem tenta pular é recusado com o comando da etapa devida.
 
 - **Doutrina** (o que cada etapa mede, as cláusulas e o que o condutor NÃO promete):
   [`common:prompts:cycle-doctrine`](../common/prompts/cycle-doctrine.md). Leia antes de conduzir.
@@ -37,7 +38,10 @@ artefato dela existe e passa na medição; quem tenta pular é recusado com o co
 **«recibo: sim/não»** no `--status`: por etapa, se existe o recibo de que o comando da casa dela foi
 **invocado**. O recibo nasce do hook `posttooluse-cycle-receipt.sh` (Skill chamado pelo modelo, ou comando
 digitado), em `${XDG_STATE_HOME:-~/.local/state}/onion/cycle/receipts/<CARD>/`, e só para o card principal dos
-args. A sessão não escreve lá. Hoje é só lido, não exigido; os limites estão na §4 da doutrina.
+args (escreva o card primeiro). A sessão não escreve lá. **No ciclo aberto desde o SAC-709 o recibo é EXIGIDO**:
+o `advance` recusa «sem recibo» quando o comando da etapa não deixou recibo depois da etapa anterior, e
+«artefato reprovado» quando deixou e o artefato não passa. O ciclo aberto antes sai no `--status` como
+«sem exigência de recibo (legado)» e segue a régua antiga (sem `work`). A §5 da doutrina tem o desenho.
 
 ## Procedimento
 
@@ -49,14 +53,18 @@ args. A sessão não escreve lá. Hoje é só lido, não exigido; os limites est
 3. **Laço, até `FECHADO`:**
    1. `bash .claude/validation/engineer-cycle.sh next <CARD>` diz a etapa devida e o comando dela;
    2. rode **o comando da casa** dessa etapa (`/product:refine <CARD>`, `/engineer:start`, `/product:task
-      <CARD>`, `/product:validate-task <CARD>`, `/product:task-check <CARD>`, `/engineer:pre-pr`,
-      `/engineer:pr`) — nunca o substitua por trabalho à mão;
+      <CARD>`, `/product:validate-task <CARD>`, `/engineer:work <CARD> fase N` uma vez por fase do
+      Phase-Subtask Mapping, `/product:task-check <CARD>`, `/engineer:pre-pr`, `/engineer:pr`) — nunca o
+      substitua por trabalho à mão: sem o comando não há recibo, e sem recibo a etapa não avança;
    3. `bash .claude/validation/engineer-cycle.sh advance <CARD> <etapa>` mede, transiciona o status,
       comenta no card e grava. **rc 1 é RECUSADO**: leia o motivo, faça o que falta e tente de novo.
       Nunca edite o estado à mão para passar (ele mora fora do git, em `.claude/sessions/_cycle/`).
-4. **Commit depois do pre-pr** muda o HEAD e o `pr` recusa: `engineer-cycle.sh rewind <CARD> pre-pr` e
-   o pre-pr de novo.
-5. **`done`** só depois do merge feito pelo caminho humano da casa; o condutor mede e fecha o card.
+4. **Carimbo do ciclo**: ao aceitar o `pre-pr`, o condutor escreve `docs/evolution/cycle/<CARD>.json`.
+   Commite-o antes do `ops/pr-finalize.sh`: a REGRA 125 o cobra no PR de maquinaria.
+5. **Commit depois do pre-pr**: o de carimbo (o resíduo da branch, as projeções do `ONION_GENERATED` e o
+   carimbo do ciclo) o `pr` tolera; o de código muda o que o pre-pr mediu e o `pr` recusa:
+   `engineer-cycle.sh rewind <CARD> pre-pr` e o pre-pr de novo.
+6. **`done`** só depois do merge feito pelo caminho humano da casa; o condutor mede e fecha o card.
 
 | rc | significado | o que fazer |
 |---|---|---|
