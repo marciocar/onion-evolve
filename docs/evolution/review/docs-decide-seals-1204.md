@@ -2,7 +2,8 @@
 branch: docs/decide-seals-1204
 pr: pendente
 date: 2026-12-04
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 55d62d1293f8c7a8ca6c74001b21e00c101fa6c6ae49ec4c31377406e03d2725
+reviewed_code_sha256: 649f532d733ab56d56fca2cd670dbb52cbcd6b4d827136ac798613d3554b9f8e
 reviewed_head: 7ee37cb410addc8f0ebb5b8279f3eece8c98d542
 findings_total: 0
 findings_real: 0
