@@ -373,6 +373,16 @@ nodes:
     x_pending_trace: ".claude/hooks/stop-baton-dispatch-guard.sh"
     x_pending_pr: "SAC-584"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+  - id: "A_STOP_SUPERACAO_GUARD"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.6
+    label: "O hook stop-superacao-guard.sh (SAC-760) barra uma vez o fim do turno cuja última resposta nomeia defeito aberto sem proposta de superação; ainda em PR, não mergeado. Léxico: não vê o defeito dito com outras palavras."
+    x_pending_trace: ".claude/hooks/stop-superacao-guard.sh"
+    x_pending_pr: "SAC-760"
+    provenance: {method: "reading: o hook e a família run_stop_superacao_guard_selftests na branch feat/stop-guard-superacao", source: "docs/evolution/research/guard-stop-superacao-2026-12/stop-superacao-2026-12.kg.yaml", locator: "D_STOP_HOOK_LEXICO_COM_JANELA"}
   - id: "A_CORE_PRINCIPLES_PROJECTION"
     node_type: "artifact"
     plane: "DEV"
@@ -1430,6 +1440,9 @@ edges:
     edge_type: CONSTRAINS
   - from: A_STOP_BATON_DISPATCH_GUARD
     to: P_FULL_PIPELINE_WITH_CONTROL
+    edge_type: CONSTRAINS
+  - from: A_STOP_SUPERACAO_GUARD
+    to: P_OWN_EVERY_DEFECT
     edge_type: CONSTRAINS
   - from: A_INVENTORY_SSOT
     to: P_OWN_EVERY_DEFECT

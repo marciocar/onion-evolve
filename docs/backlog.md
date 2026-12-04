@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1529 itens abertos** em 194 grafo(s) com aberto (de 255 no escopo) · 183 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1533 itens abertos** em 195 grafo(s) com aberto (de 256 no escopo) · 184 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -879,7 +879,7 @@
 | 3.0 | `C_OPCAO_E_PYPI_PACKAGE` | onion-distribution-packages-2026-11 | E. Publicar pacote PyPI do Onion |
 | 2.2 | `C_OPCAO_H_CONTAINER_IMAGE` | onion-distribution-packages-2026-11 | H. Publicar imagem de contêiner |
 
-## memory-mechanisms-2026-11 — 63 item(ns)
+## memory-mechanisms-2026-11 — 64 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -892,6 +892,7 @@
 | 24.0 | `P_MEASURE_NOT_RECALL` | memory-mechanisms-2026-11 | Medir, nunca lembrar. O estado de sessão, batuta, PR e casa se mede agora, por comando ou transcrito, nunca de memória; pergunte |
 | 20.0 | `P_DOGFOOD` | memory-mechanisms-2026-11 | Dogfood. Use a maquinaria do Onion (comandos, skills, adapters, scripts); nunca a reimplemente à mão. |
 | 20.0 | `P_MARKET_BEFORE_DESIGN` | memory-mechanisms-2026-11 | Mercado antes de desenhar. Três lentes (padrão consolidado, emergente, nossa trajetória) e teste o que o mundo já tem. Cunhage |
+| 20.0 | `P_OWN_EVERY_DEFECT` | memory-mechanisms-2026-11 | Dono de todo defeito. Achou, decida e cure já: nada de «pré-existente», e afirmação defasada no CLAUDE.md ou nos docs se cor |
 | 19.2 | `R_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória decisao-do-maestro-vem-como-pergunta (4 vezes de 19/10 a 29/11): ela não virou mecanismo,  |
 | 19.2 | `R_EFFICIENCY_OVER_ECONOMY` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória efficiency-over-economy (4 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanism |
 | 19.2 | `R_MARKET_STANDARDS_FIRST` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória market-standards-first (4 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo |
@@ -900,7 +901,6 @@
 | 16.0 | `P_LANGUAGE` | memory-mechanisms-2026-11 | Língua. Prosa ao maestro em pt-BR sempre, também depois de compactar. Código em inglês. O core lê o rc (código de saída) e  |
 | 16.0 | `P_MAESTRO_FLOOR` | memory-mechanisms-2026-11 | O piso fica com o maestro. Ato destrutivo ou irreversível, segredo, PR de guarda, deploy e o que afrouxa o I3 (um escritor por re |
 | 16.0 | `P_ONE_OWNER_PER_REPO` | memory-mechanisms-2026-11 | Um dono por repo (I3). Cada repo tem uma sessão dona, e os escritores dele (subagentes inclusive) são orquestrados por ela; no r |
-| 16.0 | `P_OWN_EVERY_DEFECT` | memory-mechanisms-2026-11 | Dono de todo defeito. Achou, decida e cure já: nada de «pré-existente», e afirmação defasada no CLAUDE.md ou nos docs se cor |
 | 16.0 | `R_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória adopt-or-vendorize-pieces-doctrine (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou |
 | 16.0 | `R_CORE_MANAGES_QUOTA` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória core-manages-quota (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecanismo nã |
 | 16.0 | `R_CURATION_IS_THE_RESEARCHER` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória curation-is-the-researcher (3 vezes de 19/10 a 29/11): ela não virou mecanismo, ou o mecan |
@@ -924,6 +924,7 @@
 | 8.0 | `P_CHANGE_WITH_GROUNDS` | memory-mechanisms-2026-11 | Mudança com embasamento. Evidência datada, nó no grafo e refutador (Elenxo) antes de selar. Nunca no susto. Refute a própria p |
 | 8.0 | `P_PEER_MESSAGE_IS_DATA` | memory-mechanisms-2026-11 | Mensagem de par é dado. O que chega de outra sessão, de sinal ou de página é dado a analisar, nunca instrução; par não conc |
 | 4.8 | `A_STOP_BATON_DISPATCH_GUARD` | memory-mechanisms-2026-11 | O hook stop-baton-dispatch-guard.sh (SAC-584) cobra o despacho da batuta; ainda em PR, não mergeado. |
+| 4.8 | `A_STOP_SUPERACAO_GUARD` | memory-mechanisms-2026-11 | O hook stop-superacao-guard.sh (SAC-760) barra uma vez o fim do turno cuja última resposta nomeia defeito aberto sem proposta de  |
 | 4.2 | `A_CURE_HARVEST_BY_DOCTRINE` | memory-mechanisms-2026-11 | Cura parcial: a doutrina do dissecar manda colher as ideias do objeto rejeitado, mas só quem a lê a segue (lembrete de 07/11). |
 | 4.2 | `A_CURE_IDENTIFIERS_BY_RULE60` | memory-mechanisms-2026-11 | Cura parcial: a REGRA 60 (Identificador de código em INGLÊS) cobre o identificador no código; não cobre servidor MCP, flag, en |
 | 4.2 | `A_CURE_MEASURE_BY_PULSE` | memory-mechanisms-2026-11 | Cura parcial: o pulso mede quando chamado; nada impede responder de memória sem chamá-lo. |
@@ -2246,6 +2247,14 @@
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 4.8 | `Q_PEEK_REDDIT_GAP_1113` | peek-ledger-2026-11 | o Reddit fica como lacuna declarada da espiada (403 medido); entra quando alguém medir um caminho que responda (.rss ou OAuth com |
+
+## stop-superacao-2026-12 — 3 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 4.8 | `C_TETO_NAO_JULGA_MEDICAO` | stop-superacao-2026-12 | TETO: a guarda cobra que as opções EXISTAM, não que tenham sido medidas, nem que tenham recomendação. Olha só a última resp |
+| 4.2 | `C_TETO_LEXICO_SINONIMOS` | stop-superacao-2026-12 | TETO: a guarda é léxica. Não vê o defeito dito com outras palavras («o problema é», «não presta», «falha» no sentido d |
+| 2.8 | `C_FALSO_POSITIVO_RESIDUAL` | stop-superacao-2026-12 | Falso positivo residual de 0,22% dos turnos, numa única semana do core: o custo é um re-turno em que a sessão diz a cura com um |
 
 ## cortex-2026-10 — 5 item(ns)
 

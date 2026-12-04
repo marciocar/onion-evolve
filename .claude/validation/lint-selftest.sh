@@ -68251,6 +68251,162 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
 }
 _family run_baton_stop_guard_selftests
 
+# ── HOOK DE FIM DE TURNO DA SUPERAÇÃO (.claude/hooks/stop-superacao-guard.sh, SAC-760, 2026-12-03) ─────────────────
+# POR QUE EXISTE: em 03/12 a sessão do core disse ao maestro «O ponto fraco é o que acabei de gerar: cada nó tem só o
+# título, uma casca» e parou no diagnóstico. «se você viu algo errado tem que conferir e trazer opções para superação,
+# isso não pode ficar só na memória». Os textos dos casos (s1), (s2) e (s5) são turnos REAIS do corpus medido (1348
+# turnos finais da semana); os demais reproduzem as classes de falso positivo que a medição achou. Cada caso roda o
+# hook como o harness o invoca (stdin JSON + transcript) contra a cópia limpa e contra um mutante que tem de reprovar.
+run_stop_superacao_guard_selftests() {
+  echo ""
+  echo "▸ stop-superacao-guard — defeito nomeado na prosa não encerra o turno sem proposta de superação"
+  local sut="${REPO_ROOT}/.claude/hooks/stop-superacao-guard.sh" lib="${REPO_ROOT}/.claude/hooks/lib/transcript-tail.py"
+  [ -f "${sut}" ] && [ -f "${lib}" ] || { record_fail "stop-superacao-guard: SUT ausente" "${sut} ou ${lib}"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "stop-superacao-guard: python3 ausente (SUT não exercido)"; return; }
+  local d; d="$(TMPDIR=/tmp mktemp -d)"; mkdir -p "${d}/h/lib" "${d}/t"; cp "${lib}" "${d}/h/lib/"
+  # _sstx <nome> → transcript cujo turno termina com o texto de ${d}/t/<nome>.txt (antes, um turno antigo com defeito)
+  _sstx() { python3 - "${d}/t/$1.jsonl" "${d}/t/$1.txt" <<'SS_PY'
+import json, sys
+p, tf = sys.argv[1], sys.argv[2]
+txt = open(tf, encoding='utf-8').read()
+with open(p, 'w', encoding='utf-8') as f:
+    w = lambda r: f.write(json.dumps(r, ensure_ascii=False) + '\n')
+    w({'type': 'user', 'message': {'role': 'user', 'content': 'turno antigo'}})
+    w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'O ponto fraco antigo ficou sem cura.'}]}})
+    w({'type': 'user', 'message': {'role': 'user', 'content': 'e agora?'}})
+    w({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 't1', 'name': 'Bash', 'input': {'command': 'ls'}}]}})
+    w({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't1', 'content': 'ok'}]}})
+    w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': txt}]}})
+SS_PY
+  }
+  # _ssrun <hook> <nome> [active] [tp-override] → rc
+  _ssrun() { local rc=0 tp="${4:-${d}/t/$2.jsonl}"; printf '{"session_id":"S1","transcript_path":"%s","stop_hook_active":%s}' "${tp}" "${3:-false}" \
+      | env -u ONION_SUPERACAO_GUARD ${SS_ENV:-} bash "$1" >"${d}/out" 2>&1 || rc=$?; echo "${rc}"; }
+  _sscase() {  # <nome> <OLD> <NEW> <função>
+    local name="$1" old="$2" new="$3" fn="$4" rc_i=1 rc_m=1
+    cp "${sut}" "${d}/h/c.sh"; "${fn}" "${d}/h/c.sh" && rc_i=0
+    if [ "${rc_i}" = 0 ]; then record_pass "stop-superacao-guard: ${name}"; else record_fail "stop-superacao-guard: ${name}" "${SS_WHY:-caso não satisfeito} · $(head -c 300 "${d}/out" 2>/dev/null)"; fi
+    cp "${d}/h/c.sh" "${d}/h/m.sh"
+    OLD="${old}" NEW="${new}" python3 -c '
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
+' "${d}/h/m.sh"
+    "${fn}" "${d}/h/m.sh" && rc_m=0
+    _prove_mutation "stop-superacao-guard: ${name} (MUT)" "${d}/h/c.sh" "${d}/h/m.sh" "${rc_i}" "${rc_m}"
+  }
+  # (s1) o turno REAL do SAC-760: «ponto fraco … casca», sem cura perto; cita cards e o SAC-709 noutro assunto
+  cat > "${d}/t/s1.txt" <<'SS_T'
+Concordo: **um nó para cada card é o desenho certo para o Onion e para o kg-ssot, o grafo como fonte única de verdade.** O grafo guarda o estado, e o Linear é a janela de trabalho humana, uma projeção como o `docs/backlog.md`. Com um nó por card:
+- nada se perde quando o card sai da janela;
+- o ciclo liga card, nó, PR e sessão;
+- o radar do grafo ordena o backlog pela atenção, que combina impacto, confiança e ligações.
+
+O ponto fraco é o que acabei de gerar: **cada nó tem só o título**, uma casca. O valor vem das arestas e da dor que cada um resolve.
+
+**O estado agora:** 193 de 193 cards fora da janela têm backup íntegro e um nó no grafo. O contrato e o radar passaram, e o lint do arquivo está rodando.
+
+**Reorganizar com valor agregado:**
+
+| O quê | Vale? | O que precisa |
+|---|---|---|
+| Agrupar por tema e achar duplicados (vira SUPERSEDES ou é fundido) | **Sim**, é o maior ganho | 5 leitores sobre os 193 backups locais, cerca de 15 min |
+| Especificar card a card | **Não**: é o refine, na hora de puxar | — |
+
+**O que falta para fechar o «cada card tem nó» de verdade:**
+1. **Os 72 cards da janela ativa** também precisam de nó. Hoje só uma parte deles é citada por algum grafo.
+2. **Mecanismo:** o `tm.sh item.create` passa a exigir o nó, ou a criá-lo, e o merge fecha o card e o nó juntos. Isso entra na fatia 2 do ciclo com recibo exigido (SAC-709).
+SS_T
+  _sstx s1
+  _ss1() { local rc; rc="$(_ssrun "$1" s1)"; SS_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'ponto fraco' "${d}/out" && grep -q 'superação' "${d}/out"; }
+  _sscase "(s1) o turno real do SAC-760 («ponto fraco … casca») ⇒ rc 2 (marca de superação só vale PERTO do defeito)" \
+    '"\n".join(paras[k:k + 3])' 'c' _ss1
+  # (s2) defeito aberto em lista, turno encerrado com «Parei aqui.» (turno real)
+  printf '%s\n' '**O que sobrou:**' '- Para os cards cancelados levarem o estado Duplicate, o adapter precisa ganhar o `link.create`.' \
+    '- Segue de pé o defeito da 1ª leva: a batida da batuta lê só 100 cards (`--limit 100`), e hoje há 200 abertos.' '' 'Parei aqui.' > "${d}/t/s2.txt"; _sstx s2
+  _ss2() { local rc; rc="$(_ssrun "$1" s2)"; SS_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q '«defeito»' "${d}/out"; }
+  _sscase "(s2) «segue de pé o defeito …» sem saída ⇒ rc 2" \
+    'return [h for k, h in hits if not LOCAL.search(' 'return [h for k, h in hits if LOCAL.search(' _ss2
+  # (s3) «falha»/«falhou» como estado de teste não é defeito nomeado (9,6% de bloqueio na 1ª regra)
+  printf '%s\n' 'Os testes do chat passaram: 179 casos, nenhuma falha. Um teste falhou na primeira rodada e passou na segunda.' > "${d}/t/s3.txt"; _sstx s3
+  _ss3() { local rc; rc="$(_ssrun "$1" s3)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s3) «nenhuma falha» / «um teste falhou» ⇒ rc 0 (estado de CI não é defeito nomeado)" \
+    '| \bquebr(?:ou|aram)\b |' '| \bfalh\w* | \bquebr(?:ou|aram)\b |' _ss3
+  # (s4) defeito plantado de propósito pelo mutante é artefato de teste, não defeito aberto
+  printf '%s\n' 'A bancada roda contra o defeito que plantei de propósito e reprova. Um revisor independente está conferindo o commit agora.' > "${d}/t/s4.txt"; _sstx s4
+  _ss4() { local rc; rc="$(_ssrun "$1" s4)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s4) «o defeito que plantei de propósito» ⇒ rc 0" '(?:(?:que\s+)?plant\w+|' '(?:SEM_MUTANTE_PLANTADO|' _ss4
+  # (s5) a cura vem dois parágrafos depois do defeito (turno real): a janela é o parágrafo e os dois seguintes
+  cat > "${d}/t/s5.txt" <<'SS_T'
+O revisor reprovou o `gokapi-upload.sh` com 2 defeitos que barravam o merge:
+
+- **Arquivo trocado:** um nome com `;filename=` fazia subir outro arquivo, e o script ainda devolvia sucesso.
+- **Chave ausente sem aviso:** o código de saída 3 («chave ausente») nunca saía; sem chave, o script mandava o upload assim mesmo.
+
+Curei esses 2 e os outros 6 achados menores. O mesmo revisor está testando de novo a versão curada. O PR só abre quando ele terminar e passar.
+SS_T
+  _sstx s5
+  _ss5() { local rc; rc="$(_ssrun "$1" s5)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s5) «Curei esses 2» dois parágrafos depois ⇒ rc 0" '"\n".join(paras[k:k + 3])' '"\n".join(paras[k:k + 1])' _ss5
+  # (s6) o bloco de superação longe do defeito ainda vale para a mensagem inteira
+  printf '%s\n\n%s\n\n%s\n\n%s\n\n%s\n' 'O ponto fraco do desenho é a leitura de 100 cards.' 'O pulso mede as sessões.' 'A fila tem 5 PRs.' \
+    'A carga está em 8.' 'Recomendo paginar a leitura até 500, com teste que reprova a versão de 100.' > "${d}/t/s6.txt"; _sstx s6
+  _ss6() { local rc; rc="$(_ssrun "$1" s6)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s6) «Recomendo …» longe do defeito ⇒ rc 0 (bloco de superação vale para a mensagem)" \
+    'if not hits or GLOBAL.search(c):' 'if not hits:' _ss6
+  # (s7) fala de outro entre «aspas angulares» não é defeito nomeado pelo assistente
+  printf '%s\n' 'O maestro perguntou se «está errado» o nome da pasta, e eu conferi: o nome bate com o registro.' > "${d}/t/s7.txt"; _sstx s7
+  _ss7() { local rc; rc="$(_ssrun "$1" s7)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s7) «está errado» entre aspas angulares ⇒ rc 0" 't = re.sub(r"«[^»\n]*»", " ", t)' 't = t' _ss7
+  # (s8) anti-laço: com stop_hook_active o hook já barrou este turno uma vez e deixa sair
+  _ss8() { local rc; rc="$(_ssrun "$1" s1 true)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s8) stop_hook_active=true ⇒ rc 0 (barra uma vez por turno)" "if d.get('stop_hook_active'):" 'if False:' _ss8
+  # (s9) falha aberta: transcript ausente não prende a sessão
+  _ss9() { local rc; rc="$(_ssrun "$1" s1 false "${d}/nao-existe.jsonl")"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s9) transcript ausente ⇒ rc 0 (falha aberta)" \
+    "if not tp or not os.path.isfile(tp):
+    sys.exit(0)" "if not tp or not os.path.isfile(tp):
+    sys.exit(2)" _ss9
+  # (s10) escape declarado: ONION_SUPERACAO_GUARD=off desliga
+  _ss10() { local rc; rc="$(SS_ENV=ONION_SUPERACAO_GUARD=off _ssrun "$1" s1)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s10) ONION_SUPERACAO_GUARD=off ⇒ rc 0" '"${ONION_SUPERACAO_GUARD:-on}" = "off"' '"x" = "off"' _ss10
+  # ── 2ª leva, das passadas do refutador isolado (APROVA COM LIMITES, 2026-12-04): cada cura com caso e mutante ──
+  # (s11) negação de status: «zero defeitos», «não existe defeito», «nada está quebrado»
+  printf '%s\n' 'Zero defeitos na bancada. Não existe defeito aqui, e nada está quebrado.' > "${d}/t/s11.txt"; _sstx s11
+  _ss11() { local rc; rc="$(_ssrun "$1" s11)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s11) «zero defeitos» / «não existe defeito» / «nada está quebrado» ⇒ rc 0" \
+    '|zero|não\s+(?:tinha|tem|há|houve|existe|' '|não\s+(?:tinha|tem|há|houve|' _ss11
+  # (s12) o cabeçalho «**Proposta:**» é bloco de superação para a mensagem inteira (era o turno 1150 do corpus)
+  printf '%s\n\n%s\n\n%s\n\n%s\n\n%s\n' 'Há um defeito aberto em que, pelo Remote Control, a caixa aparece mesmo quando o gancho já aprovou.' \
+    'O modelo de delegação usa tokens de capacidade.' 'A revogação vai em cascata.' 'O prazo encolhe a cada elo.' \
+    '**Proposta:** 1. medir o caso no Remote Control; 2. abrir o relato upstream.' > "${d}/t/s12.txt"; _sstx s12
+  _ss12() { local rc; rc="$(_ssrun "$1" s12)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s12) cabeçalho «**Proposta:**» longe do defeito ⇒ rc 0" '(?:op[çc][õo]es|propostas?)\b)' '(?:op[çc][õo]es)\b)' _ss12
+  # (s13) cura contada com verbo de fechamento: «já fechei», «reenviei»
+  printf '%s\n' 'Era um furo de segurança no upload, e já fechei.' > "${d}/t/s13.txt"; _sstx s13
+  _ss13() { local rc; rc="$(_ssrun "$1" s13)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s13) «furo … já fechei» ⇒ rc 0" '| \bfech(?:ei|ad[oa]s?)\b |' '|' _ss13
+  # (s14) «Houve defeito» afirma o defeito; só «não houve» nega
+  printf '%s\n' 'Houve defeito no deploy e ninguém olhou.' > "${d}/t/s14.txt"; _sstx s14
+  _ss14() { local rc; rc="$(_ssrun "$1" s14)"; SS_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
+  _sscase "(s14) «Houve defeito …» sem saída ⇒ rc 2 (o «houve» solto não nega)" '(?:sem|nenhum|nenhuma|zero|' '(?:sem|nenhum|nenhuma|zero|houve|' _ss14
+  # (s15) nome de arquivo fora de crase não é defeito nomeado
+  printf '%s\n' 'O arquivo defeito-classes.md foi atualizado com a nova seção.' > "${d}/t/s15.txt"; _sstx s15
+  _ss15() { local rc; rc="$(_ssrun "$1" s15)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s15) «defeito-classes.md» ⇒ rc 0" '\bdefeitos?\b(?![-./]\w)' '\bdefeitos?\b' _ss15
+  # (s16) bloco de código não é prosa
+  printf '%s\n' 'O log do teste:' '```' 'ERRO: o ponto fraco é a casca, defeito aberto' '```' 'Tudo verde depois.' > "${d}/t/s16.txt"; _sstx s16
+  _ss16() { local rc; rc="$(_ssrun "$1" s16)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s16) defeito só dentro de bloco de código ⇒ rc 0" 't = re.sub(r"```.*?```", " ", t, flags=re.S)' 't = t' _ss16
+  # (s17) entrada que é JSON mas não objeto: falha aberta dita (rc 0), não traceback com rc 1
+  _ss17() { local rc=0; printf '[1,2]' | env -u ONION_SUPERACAO_GUARD bash "$1" >"${d}/out" 2>&1 || rc=$?; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s17) stdin JSON lista ⇒ rc 0 (falha aberta)" 'if not isinstance(d, dict):
+    sys.exit(0)' 'if not isinstance(d, dict):
+    pass' _ss17
+  rm -rf "${d}"
+}
+_family run_stop_superacao_guard_selftests
+
 # ---------------------------------------------------------------------------
 # merge_precheck_stop_guard — o comando de merge ao maestro (pr-merge-verified.sh N --maestro) só fecha o turno com o
 # ops/pr-ready.sh N PRONTO medido NO MESMO turno (SAC-670, defeito medido em 2026-12-02: o #1818 entregue com o CI do
