@@ -39493,7 +39493,7 @@ sys.exit(0 if ok else 1)' "${fin}"; then
   if [ -f "${bp}" ] && python3 -I -c 'import re,sys
 s = open(sys.argv[1], encoding="utf-8").read()
 f = re.search(r"\n_pr_queue_section\(\) \{\n(.*?)\n\}\n", s, re.S)
-ok = bool(f) and "--summary" in f.group(1) and "\"${NOGH}\" != 1" in f.group(1) and re.search(r"^_rc=\$\?; .*; _pr_queue_section; exit \"\$\{_rc\}\"", s, re.M)
+ok = bool(f) and "--summary" in f.group(1) and "\"${NOGH}\" != 1" in f.group(1) and re.search(r"^_rc=\$\?; .*; _pr_queue_section;(?: _[a-z_]+_section;)* exit \"\$\{_rc\}\"", s, re.M)
 sys.exit(0 if ok else 1)' "${bp}"; then
     record_pass "pr-queue: (i) o pulso da batuta chama a seção da fila (--summary, fora do --no-gh) antes de sair com o rc do pulso"
   else record_fail "pr-queue: (i) pulso" "a função _pr_queue_section ou a chamada dela na linha final do baton-pulse sumiu"; fi
