@@ -69153,6 +69153,29 @@ d["tool_input"] = {"skill": os.environ["SK"], "args": os.environ["AR"]}; print(j
     o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="lint-pr: rc=${rc} ${o} | carimbo: $(tr -d '\n' < "${w}/docs/evolution/cycle/SAC-9.json" | head -c 600)"
     [ "${rc}" = 0 ] && grep -q '^OK: docs/evolution/cycle/SAC-9.json' <<< "${o}"; }
   _eccase "ponta a ponta: begin, recibos do hook, advance até o pre-pr, carimbo e lint-pr rc 0" "            rec = max((r for _, _, r in cover), key=lambda r: ts(r.get('at')))" "            rec = None" _ec_y0
+  # ── SAC-774 fase 3: o carimbo registra delivery/target/base e o juiz mede com a base do carimbo ──
+  # origin/develop está um commit de MAQUINARIA à frente de origin/main; a branch do card sai de develop
+  "${G[@]}" -C "${sb}/lr" worktree add -q -b dev/base "${sb}/ldv" origin/main
+  printf 'dev\n' >> "${sb}/ldv/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/ldv" commit -qam "feat: develop à frente"
+  "${G[@]}" -C "${sb}/ldv" push -q origin HEAD:refs/heads/develop 2>/dev/null; "${G[@]}" -C "${sb}/lr" fetch -q origin
+  # (z1) ciclo real até o pre-pr com CYCLE_BASE=origin/develop: o carimbo grava base/delivery e o lint-pr (base
+  # origin/main, a do contexto) julga o code_id com a base DO CARIMBO e dá rc 0. Mutante: o juiz ignora a base do carimbo
+  _ec_z1() { local w o rc n; n="$(date +%N)"; w="${sb}/lz${n}"
+    "${G[@]}" -C "${sb}/lr" worktree add -q -b "feat/z${n}" "${w}" origin/develop; printf 'z\n' >> "${w}/.claude/validation/x.sh"
+    GIT_AUTHOR_DATE=2026-12-06T10:00:00Z GIT_COMMITTER_DATE=2026-12-06T10:00:00Z "${G[@]}" -C "${w}" commit -qam "feat: SAC-9"
+    CYCLE_BASE=origin/develop _ec_cycle "$1" "${w}" || return 1
+    o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="lint-pr: rc=${rc} ${o} | carimbo: $(tr -d '\n' < "${w}/docs/evolution/cycle/SAC-9.json" | head -c 400)"
+    [ "${rc}" = 0 ] && grep -q '"base": "origin/develop"' "${w}/docs/evolution/cycle/SAC-9.json" \
+      && grep -q '"delivery": "pr"' "${w}/docs/evolution/cycle/SAC-9.json"; }
+  _eccase "o carimbo grava a base e o juiz mede o code_id com ela" "        base_ref = sb" "        pass" _ec_z1
+  # (z2) no CI, sem CYCLE_BASE, a base do lint-pr é origin/<GITHUB_BASE_REF>: a branch só de doc sobre develop é
+  # trivial contra develop (rc 0, «caminho leve») e importante contra main (o commit de develop toca maquinaria)
+  "${G[@]}" -C "${sb}/lr" worktree add -q -b docs/z2 "${sb}/lz2" origin/develop
+  printf 'z2\n' >> "${sb}/lz2/docs/a.md"; "${G[@]}" -C "${sb}/lz2" commit -qam "docs: SAC-9"
+  _ec_z2() { local o rc; o="$(env -u CYCLE_BASE GITHUB_BASE_REF=develop GITHUB_HEAD_REF=docs/z2 CYCLE_NOW=2026-12-04T12:00:00.000Z \
+      bash "$1/engineer-cycle.sh" lint-pr --repo "${sb}/lz2" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && grep -q 'caminho leve' <<< "${o}"; }
+  _eccase "no CI a base do lint-pr é origin/<GITHUB_BASE_REF>" "    gbr = os.environ.get('GITHUB_BASE_REF', '')" "    gbr = ''" _ec_z2
   # (y9) LINHA MOVIDA depois do pre-pr (achado 1 da 2ª passada): no ciclo real, um commit depois do carimbo move
   # «Bash(rm:*)» de deny para allow e o check_auth para depois do rm -rf. O code_id (+/- com -U0) não muda; o juiz mede
   # o delta pre_pr_head..HEAD (ancestral) e reprova HARD. Mutante: o juiz volta a decidir só pelo code_id.
@@ -69446,6 +69469,13 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
     o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o} | $(grep -o '"base": "[^"]*"' "${sb}/st/SAC-9.json")"
     [ "${rc}" = 0 ] && grep -q '"base": "origin/staging"' "${sb}/st/SAC-9.json"; }
   _eccase "na entrega por push a base do pre-pr é a branch de destino" "    if st and st.get('target'): return 'origin/' + st['target']" "    pass" _ec_p3
+  # (p3b) o carimbo do pre-pr do push registra delivery, target e base
+  _ec_p3b() { local o rc s; cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"; rm -f "${sb}/tg/docs/evolution/cycle/SAC-9.json"
+    _ec_state full "${sb}/tg" collect,refine,start,task,validate-task,task-check; _ec_dlv push staging; _ec_card "${AC}" '[]' "${T1}"
+    o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; s="$(tr -d '\n ' < "${sb}/tg/docs/evolution/cycle/SAC-9.json" 2>/dev/null)"
+    rm -f "${sb}/tg/docs/evolution/cycle/SAC-9.json"; EC_WHY="rc=${rc} ${o} | carimbo: ${s:0:300}"
+    [ "${rc}" = 0 ] && grep -q '"delivery":"push"' <<< "${s}" && grep -q '"target":"staging"' <<< "${s}" && grep -q '"base":"origin/staging"' <<< "${s}"; }
+  _eccase "o carimbo do push registra delivery, target e base" "             'delivery': st.get('delivery') or 'pr', 'target': st.get('target')," "" _ec_p3b
   # ── as etapas pr e done na entrega por push (fase 2): tp tem c1 (código) e c2 (mais código); ts tem c1 e um commit só
   # de carimbo. O pr mede a cabeça de origin/staging por ls-remote; o gh não entra (o stub sem fixture recusaria)
   local ogb pc1 pc2 psh

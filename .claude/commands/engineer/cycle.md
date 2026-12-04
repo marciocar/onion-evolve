@@ -4,7 +4,7 @@ description: Conduz um card pelo ciclo do task manager (collect, refine, start, 
 allowed-tools: Read Bash(bash .claude/validation/engineer-cycle.sh *) Bash(bash .claude/validation/cycle-classify.sh *) Bash(bash .claude/utils/task-manager/tm.sh *) Bash(git *)
 category: engineer
 tags: [cycle, task-manager, gate, workflow]
-version: "1.2.0"
+version: "1.3.0"
 updated: "2026-12-04"
 ---
 
@@ -27,7 +27,7 @@ quem tenta pular é recusado com o comando da etapa devida.
 ## Uso
 
 ```
-/engineer:cycle <CARD> [--trivial "<motivo>"]     abre ou retoma o ciclo do card
+/engineer:cycle <CARD> [--trivial "<motivo>"] [--delivery push --target <branch>]   abre ou retoma o ciclo do card
 /engineer:cycle --status                           os cards em ciclo e a etapa de cada um
 ```
 
@@ -67,6 +67,10 @@ o `advance` recusa «sem recibo» quando o comando da etapa não deixou recibo d
    pr-finalize) vale no `pr` e no `done` quando a identidade do código é a do pre-pr e o resto é carimbo; sem
    rebase decide só o delta desde o pre-pr, que pega até linha movida (a identidade do código não a vê).
 6. **`done`** só depois do merge feito pelo caminho humano da casa; o condutor mede e fecha o card.
+7. **Entrega por push direto, sem PR** (SAC-774): `begin <CARD> --delivery push --target <branch>`. O `pr`
+   mede o push em fast-forward em `origin/<branch>` (sem recibo: push é git direto) e o `done` mede o comentário
+   «ACEITE DA ENTREGA» com `ACEITA` no card. A base do pre-pr sai da branch de destino (ou da de integração),
+   não de `origin/main` fixo. Pipeline não medido e REGRA 125 só em PR: §6 da doutrina.
 
 | rc | significado | o que fazer |
 |---|---|---|
