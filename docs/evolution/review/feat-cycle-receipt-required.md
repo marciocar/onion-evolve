@@ -2,7 +2,8 @@
 branch: feat/cycle-receipt-required
 pr: pendente
 date: 2026-12-04
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 929a788222f42ced4081d9a08ce94b7d6cfc7b872c995789a9a9c733362662d1
+reviewed_code_sha256: b1537d6892122d307b63c40efeb724dc68da5678e1f070c6f3ae5150ec0dd1a1
 reviewed_head: 2922d8c6111184a0cf1ee394c2e01246b355e354
 findings_total: 29
 findings_real: 27
