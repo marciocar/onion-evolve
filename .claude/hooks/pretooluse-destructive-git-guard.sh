@@ -237,6 +237,13 @@ def whole(x, base):
     `/caminho/do/repo`, `..` de uma subpasta: refutador isolado, F4)"""
     if x in WHOLE or re.match(r"^:\([^)]*\)(\*\*|\.|/?)$", x):
         return True
+    # magia de pathspec que cobre (quase) tudo: exclusão (`:!f`, `:^f`, `:(exclude)f`) e glob só de curinga
+    # (`?*`, `:/**`, `:(top)*`, `:(icase)*`): 3ª passada
+    if re.match(r"^:(!|\^|\([^)]*\bexclude\b)", x):
+        return True
+    rest = re.sub(r"^:(\([^)]*\)|/)?", "", x) if x.startswith(":") else x
+    if re.match(r"^[*?./]*$", rest) and ("*" in rest or rest in ("", ".", "/", "./")):
+        return True
     if base:
         x = re.sub(r"\$\{?PWD\}?|\$\(\s*pwd\s*\)|`\s*pwd\s*`", lambda _: base, x)   # o lugar do próprio git
     if DYN.search(x):
@@ -378,7 +385,7 @@ def expand(t):
             m = re.search(r"\$\{?([A-Za-z_]\w*)\}?", x)
             if not m:
                 nxt.append(x); continue
-            vs = VARS.get(m.group(1))
+            vs = VARS.get(m.group(1)) or ({os.environ[m.group(1)]} if m.group(1) in ("HOME", "USER") and os.environ.get(m.group(1)) else None)
             if not vs:
                 return None
             changed = True
@@ -398,24 +405,45 @@ def absp(x):
 # popd`: 2ª passada). Guardado = se ele falhar, nada roda no lugar herdado: `&&` com o resto na cadeia, `|| exit`, ou o
 # `set -e` ligado antes e o `cd` simples (não sob if/while/until/!, nem seguido de `||`/`&&`, que desligam o errexit).
 CD = re.compile(r"(?:^|[;&|(\s{])(cd|pushd|popd)\b[ \t]*(?:(?:-[LPe@]+|--)[ \t]+)*(\"[^\"]*\"|\x27[^\x27]*\x27|[^\s;&|()]*)")
-_unq = re.sub(r"\"[^\"]*\"|\x27[^\x27]*\x27", lambda q: "\"" + "x" * (len(q.group()) - 2) + "\"", rawtxt)
+_unq = re.sub(r"(<<-?\s*[\x27\"]?(\w+)[\x27\"]?[^\n]*\n)(.*?\n)(\s*\2\s*(?:\n|$))",
+              lambda q: q.group(1) + re.sub(r"[^\n]", "x", q.group(3)) + q.group(4), rawtxt, flags=re.S)   # corpo de heredoc é dado
+_unq = re.sub(r"\"[^\"]*\"|\x27[^\x27]*\x27", lambda q: "\"" + "x" * (len(q.group()) - 2) + "\"", _unq)
 cds = [m for m in CD.finditer(rawtxt) if re.search(r"\bgit\b", rawtxt[m.end():])]
 _first = cds[0].start() if cds else len(rawtxt)
-set_e = bool(re.search(r"(?:^|[;\n&])\s*set\s+(?:-[a-zA-Z]*e[a-zA-Z]*|-o\s+errexit)\b", _unq[:_first]))
+_sets = re.findall(r"(?:^|[;\n&])\s*set\s+([-+])(?:[a-zA-Z]*e[a-zA-Z]*|o\s+errexit)\b", _unq[:_first])
+set_e = bool(_sets) and _sets[-1] == "-"          # o último manda (`set -e; set +e` desliga)
 _tail = re.sub(r";\s*(done|fi|esac)\b|\|\|[ \t]*exit\b", " ", _unq[_first:])
-_and_ok = not re.search(r";|\|\||\n", _tail)
+# a cadeia `cd X && …` guarda o que está NELA; depois da 1ª quebra (`;`, `||`, linha) o git roda mesmo com o cd falho:
+# guardada se ali não há git destrutivo (`worktree add …; cd wt && git reset --hard; ls`)
+_brk = re.search(r";|\|\||\n", _tail)
+_and_ok = not _brk or not (RAW_WIPE.search(_tail[_brk.end():]) or RAW_WRITE.search(_tail[_brk.end():]))
 cd_bg = False   # `cd X &` ou `cd X | …`: o cd roda num subshell e o git, no lugar herdado (a lib o segue: 2ª passada)
 
 def guarded(m):
     global cd_bg
     rest = _unq[m.end():]
     op = re.match(r"[ \t]*(&&|\|\||\||&|)", rest).group(1)
-    seg = rest
-    for _ in range(6):                  # o `&` dentro de `( … )`/`$( … )` vive num subshell e não leva o cd junto
-        seg = re.sub(r"\([^()]*\)", "", seg)
-    seg = re.split(r";|\n", seg, maxsplit=1)[0]
-    if op in ("|", "&") or re.search(r"(?<![&>|])&(?![&>])", seg):
-        cd_bg = True
+    # o job do `cd` termina no `;`/quebra/`&` de fora de parênteses, ou no `)` que fecha o grupo onde ele está
+    depth, end, bg = 0, len(rest), None
+    for i, ch in enumerate(rest):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                end = i; break
+        elif depth == 0 and ch in ";\n":
+            end = i; break
+        elif depth == 0 and ch == "&" and rest[i - 1:i] not in ("&", ">") and rest[i + 1:i + 2] not in ("&", ">"):
+            bg = i; break
+        elif depth == 0 and ch == "|" and op == "|":
+            bg = i; break
+    if bg is not None:
+        # o cd foi para um subshell (`cd X &`, `cd X | …`): o git que vem DEPOIS dele roda no lugar herdado, salvo o
+        # que diz o lugar por extenso (`-C`, `--git-dir`, `--work-tree`)
+        after = _unq[m.end() + bg + 1:]
+        if re.search(r"\bgit\b(?![^;&|\n]*\s(?:-C|--git-dir|--work-tree)\b)", after):
+            cd_bg = True
         return False
     if op == "&&":
         return _and_ok
@@ -439,8 +467,11 @@ for m in re.finditer(r"\b(?:worktree\s+add|mkdir|init|clone)\b((?:[ \t]+[^\s;&|(
                 _made.append((m.start(), absp(v), rel))
 
 def made_before(pos, pth, v):
+    """a criação vem antes do cd E está ligada a ele por `&&` (ou `set -e`): criação que falha não leva o cd a uma pasta
+    que não nasceu (`worktree add` de branch em uso; 3ª passada)"""
     key = os.path.normpath(v).strip("/")
-    return any(mp < pos and (pth == ab or key in rel) for mp, ab, rel in _made)
+    return any(mp < pos and (pth == ab or key in rel) and (set_e or not re.search(r";|\n|\|\||(?<![&>])&(?![&>])", _unq[mp:pos]))
+               for mp, ab, rel in _made)
 
 cd_missing = cd_dynamic = cd_primary = cd_made = cd_ok = False
 _base = hcwd
