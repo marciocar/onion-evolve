@@ -3,7 +3,7 @@ branch: feat/cycle-receipt-required
 pr: pendente
 date: 2026-12-04
 reviewed_diff_sha256: pendente
-reviewed_head: 83971e18ebfcf4e1f9e4a38afedf7e6c2042a138
+reviewed_head: 56add2aea76b20aa7eef21b366b8192187ad3774
 findings_total: 27
 findings_real: 25
 findings_blocking: 3
@@ -13,8 +13,8 @@ findings_fixed: 12
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: subagentes refutadores isolados (só leitura, mktemp -d), 5 passadas
-nota: "Quatro passadas de refutadores isolados, cada um sem a conclusão do condutor: a 1ª (10 achados, 2 bloqueantes) e a 2ª (5, 1 bloqueante) REPROVARAM; a 3ª (4, nenhum bloqueante) APROVOU; a 4ª, curta, leu só o commit da cura do achado 1 da 3ª (3d8c66a3b) e APROVOU (3 achados, 2 reais, nenhum bloqueante); a 5ª leu as curas do /engineer:pre-pr (cc333845b, 83971e18e) e APROVOU (5 achados, 4 reais, nenhum bloqueante). As curas do pre-pr vieram dos 4 revisores da casa em paralelo (meta-specs, código, documentação, testes): 2 bloqueios do revisor de testes curados (y10, x7). tokens e duration_min somam os relatórios, aproximados."
+reviewer: subagentes refutadores isolados (só leitura, mktemp -d), 6 passadas
+nota: "Quatro passadas de refutadores isolados, cada um sem a conclusão do condutor: a 1ª (10 achados, 2 bloqueantes) e a 2ª (5, 1 bloqueante) REPROVARAM; a 3ª (4, nenhum bloqueante) APROVOU; a 4ª, curta, leu só o commit da cura do achado 1 da 3ª (3d8c66a3b) e APROVOU (3 achados, 2 reais, nenhum bloqueante); a 5ª leu as curas do /engineer:pre-pr (cc333845b, 83971e18e) e APROVOU (5 achados, 4 reais, nenhum bloqueante); a 6ª leu só o carimbo do ciclo e o resíduo (56add2aea), sem código, e APROVOU: o juiz da REGRA 125 dá OK neste PR, medido por delta. As curas do pre-pr vieram dos 4 revisores da casa em paralelo (meta-specs, código, documentação, testes): 2 bloqueios do revisor de testes curados (y10, x7). tokens e duration_min somam os relatórios, aproximados."
 ---
 
 # Passada adversarial: `feat/cycle-receipt-required`
