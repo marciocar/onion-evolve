@@ -800,7 +800,7 @@ Nada foi deletado nem arquivado.
 
 ---
 
-## 🗄️ Arquivar e listar: `item.archive` e `item.list` (2026-11-08)
+## 🗄️ Arquivar, desarquivar e listar: `item.archive`, `item.unarchive` e `item.list` (2026-11-08)
 
 Nasceram do sinal da curadoria de 2026-11-07: o `issueCreate` recusou por "usage limit exceeded" com 275 issues não
 arquivadas, e o arquivamento correu por script avulso, porque o `tm.sh` não tinha o verbo.

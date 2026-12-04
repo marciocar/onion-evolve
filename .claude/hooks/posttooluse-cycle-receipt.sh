@@ -27,12 +27,13 @@
 # SAC-690 também fura o MOAT aqui. O recibo prova que o Skill foi INVOCADO, não que a sessão seguiu o que ele mandou.
 # Uma sessão que roda `claude -p "/product:refine X"` pelo Bash, ou este hook com um payload montado, gera recibo que o
 # leitor de hoje conta (ele não confere sessão nem transcript); o leitor lê o diretório pelo ambiente de quem o chama
-# (XDG_STATE_HOME, CYCLE_RECEIPT_DIR); e o recibo não tem corte por tempo (begin, rewind) nem por HEAD. Os três são
-# pré-requisito da fatia 2 do SAC-707 (exigir o recibo), não desta. O card PRINCIPAL é o 1º id ABC-123 dos args, e a
-# regex casa sigla técnica (SHA-256, UTF-8, ISO-8601): «corrigir o SHA-256 do SAC-9» vira recibo do «SHA-256» e não conta
-# para o SAC-9. Escreva o card primeiro nos args. Também da fatia 2: o casamento do recibo sem card
-# pela worktree erra para os dois lados (a sessão no checkout principal grava esse cwd, e um ciclo aberto sem --worktree
-# no checkout principal casa todo `_sem-card` dali). Herdado do juiz textual do MOAT, como na batuta: glob e chaves
+# (XDG_STATE_HOME, CYCLE_RECEIPT_DIR). A exigência do recibo e o corte por TEMPO (o recibo só vale depois do done_at
+# da etapa anterior, então o de antes do begin ou do rewind não conta) entraram no SAC-709 (fatia 2 do SAC-707), no
+# condutor (engineer-cycle.sh). Seguem ABERTOS: o corte por HEAD (o recibo não se liga ao commit medido) e o casamento
+# do recibo sem card pela worktree, que erra para os dois lados (a sessão no checkout principal grava esse cwd, e um
+# ciclo aberto sem --worktree no checkout principal casa todo `_sem-card` dali). O card PRINCIPAL é o 1º id ABC-123 dos
+# args, e a regex casa sigla técnica (SHA-256, UTF-8, ISO-8601): «corrigir o SHA-256 do SAC-9» vira recibo do «SHA-256»
+# e não conta para o SAC-9. Escreva o card primeiro nos args. Herdado do juiz textual do MOAT, como na batuta: glob e chaves
 # (`rm -rf …/onion/cyc*`, `mv …/cycle{,.bak}`) passam pelo pré-filtro.
 # Este hook nunca veta: falhou, avisa (exit 1, não bloqueante) e a ferramenta segue.
 mode="${1:-tool}"
