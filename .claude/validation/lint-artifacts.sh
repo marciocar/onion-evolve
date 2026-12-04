@@ -6869,6 +6869,47 @@ check_projection_not_in_pr() {
 check_projection_not_in_pr
 
 # ===========================================================================
+# REGRA 125 — PR de maquinaria traz o carimbo do ciclo com recibos [HARD]
+# previne: frente importante do core que chega ao PR sem ter passado pelo /engineer:cycle — o ciclo contornável
+#   por prosa que a fatia 1 do SAC-707 só mostrava (SAC-709, fase 4; decisão do maestro de 02/12: depois das fatias 1 e
+#   2, o ciclo com recibo é obrigatório para card importante do core).
+# aplica-se: source
+#   ONDE MEDE: o estado do ciclo mora fora do git (.claude/sessions/_cycle/) e o CI não o lê. Por isso o condutor, ao
+#   aceitar o pre-pr, escreve o CARIMBO VERSIONADO docs/evolution/cycle/<CARD>.json (etapas, recibos e a identidade do
+#   código pela normalização da casa, estável sob rebase); a sessão o commita antes do pr-finalize, e esta regra o julga.
+#   SÓ NO CONTEXTO DE PR (GITHUB_EVENT_NAME=pull_request): o CI e o pr-finalize, que roda o lint com esse ambiente.
+#   O pre-commit e o gate do próprio pre-pr não julgam: exigir antes do pre-pr seria circular (o carimbo nasce nele), e
+#   no pre-commit travaria o commit da correção que o rewind pede.
+#   O QUE MEDE (engineer-cycle.sh lint-pr): o diff contra a base classificado pelo cycle-classify.sh (a fonte única);
+#   trivial passa pelo caminho leve; importante exige um carimbo do PR com caminho full, todas as etapas até o pre-pr
+#   aceitas, recibo em cada etapa com comando (ciclo novo) e o código do HEAD igual ao do pre-pr. A etapa pr é o próprio
+#   PR em que o CI roda. TRANSIÇÃO: o PR cujo 1º commit (data de autor) é anterior a 2026-12-05 sai SOFT; o ciclo legado
+#   só vale para card começado antes desse corte.
+#   TETO: o carimbo é arquivo do PR, escrito pelo condutor e editável por quem o commita; a regra torna o atalho visível
+#   no histórico, não impossível. Não confere que o PR cite o card (o pr do condutor confere).
+# ===========================================================================
+check_cycle_stamp_in_pr() {
+  [ "${GITHUB_EVENT_NAME:-}" = pull_request ] || return 0
+  [ "${IS_DERIVED}" -eq 1 ] && return 0
+  [ -n "${ONLY_PATH}" ] && return 0        # é regra de PR, não de arquivo
+  local judge="${SCRIPT_DIR}/engineer-cycle.sh"
+  [ -f "${judge}" ] || return 0
+  local _R="REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos)"
+  local out rc=0 sev path msg
+  out="$(bash "${judge}" lint-pr --repo "${REPO_ROOT}" 2>&1)" || rc=$?
+  [ "${rc}" = 0 ] && return 0
+  if [ "${rc}" != 1 ]; then
+    violation "SOFT" "${judge}" "${_R}: [ciclo/NAO-JULGOU] rc ${rc} — esta guarda NÃO verificou o carimbo: $(printf '%s' "${out}" | head -c 300 | tr '\n' ' ')"
+    return 0
+  fi
+  while IFS=$'\t' read -r sev path msg; do
+    case "${sev}" in HARD|SOFT) violation "${sev}" "${REPO_ROOT}/${path}" "${_R}: ${msg}" ;; esac
+  done <<< "${out}"
+  return 0
+}
+check_cycle_stamp_in_pr
+
+# ===========================================================================
 # SUMÁRIO FINAL
 # ===========================================================================
 _LINT_SUMMARY_REACHED=1   # daqui para baixo, a saida E veredito (ver o trap no topo)

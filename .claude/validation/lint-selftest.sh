@@ -69024,6 +69024,66 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     EC_POL=required _ec_state full "${sb}/td" collect; b="$(_ec "$1" --status 2>&1)"; EC_WHY="legado: ${a} | novo: ${b}"
     grep -q 'sem exigência de recibo (legado)' <<< "${a}" && ! grep -q 'legado' <<< "${b}"; }
   _eccase "--status marca o ciclo legado" "                  + (' · sem exigência de recibo (legado)' if pol == 'legacy' else ''))" "                  )" _ec_x4
+  # ── carimbo versionado e o juiz da REGRA 125 (SAC-709, fase 4) ──
+  # repo lo/lr com a lib REAL das projeções (a identidade do código usa o _onion_code_lines dela); lw = PR de maquinaria
+  # (1º commit em 06/12, depois do corte), lt = PR só de doc, lv = PR de maquinaria começado antes do corte (01/12)
+  local LIB="${REPO_ROOT}/.claude/validation/onion-regen-lib.sh"
+  "${G[@]}" init -q "${sb}/lo"; mkdir -p "${sb}/lo/.claude/validation" "${sb}/lo/docs"; cp "${LIB}" "${sb}/lo/.claude/validation/"
+  printf 'a\n' > "${sb}/lo/.claude/validation/x.sh"; printf 'd\n' > "${sb}/lo/docs/a.md"
+  "${G[@]}" -C "${sb}/lo" add -A; "${G[@]}" -C "${sb}/lo" commit -q -m base; "${G[@]}" clone -q "${sb}/lo" "${sb}/lr"
+  _ec_wt() {  # <dir> <branch> <data de autor> <arquivo a mudar>
+    "${G[@]}" -C "${sb}/lr" worktree add -q -b "$2" "$1" origin/main; printf 'm\n' >> "$1/$4"
+    GIT_AUTHOR_DATE="$3" "${G[@]}" -C "$1" commit -qam "feat: SAC-9"; }
+  _ec_wt "${sb}/lt" docs/t 2026-12-06T10:00:00Z docs/a.md
+  _ec_wt "${sb}/lv" feat/v 2026-12-01T10:00:00Z .claude/validation/x.sh
+  # _ec_full_state <worktree>: ciclo novo com as etapas até o task-check aceitas, cada uma com o recibo na evidência
+  _ec_full_state() { rm -rf "${sb}/st" "${sb}/rc"; mkdir -p "${sb}/st"; : > "${sb}/log"; WT="$1" python3 -c '
+import json, os, sys
+seq = ["collect", "refine", "start", "task", "validate-task", "work", "task-check"]
+st = {"card": "SAC-9", "path": "full", "trivial_reason": None, "worktree": os.environ["WT"], "receipt_policy": "required",
+      "began_at": "2026-12-06T08:00:00.000Z", "stages": {s: {"done_at": "2026-12-02T09:00:00.000Z",
+      "evidence": {} if s == "collect" else {"receipt": {"at": "2026-12-02T08:30:00.000000Z", "source": "skill", "command": "x"}}} for s in seq}}
+json.dump(st, open(sys.argv[1], "w"))' "${sb}/st/SAC-9.json"; }
+  # _ec_lint <k> <worktree> [GITHUB_HEAD_REF]: o juiz como a REGRA 125 o chama
+  _ec_lint() { env -u GITHUB_HEAD_REF CYCLE_BASE=origin/main bash "$1/engineer-cycle.sh" lint-pr --repo "$2"; }
+  # (y1) o pre-pr escreve o carimbo; commitado, o juiz o aceita; código novo depois do pre-pr o invalida
+  _ec_y1() { local o rc a ra b rb
+    local w; w="${sb}/lw$(date +%N)"; _ec_wt "${w}" "feat/w${w##*lw}" 2026-12-06T10:00:00Z .claude/validation/x.sh
+    _ec_full_state "${w}"; _ec_card "${AC}" '[]' "${T1}"; _ec_rcpt pre-pr 2026-12-02T09:30:00.000000Z
+    o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?
+    [ "${rc}" = 0 ] && [ -f "${w}/docs/evolution/cycle/SAC-9.json" ] || { EC_WHY="pre-pr: rc=${rc} ${o}"; return 1; }
+    "${G[@]}" -C "${w}" add -A; "${G[@]}" -C "${w}" commit -qm "docs: carimbo do ciclo SAC-9"
+    a="$(_ec_lint "$1" "${w}" 2>&1)"; ra=$?
+    printf 'n\n' >> "${w}/.claude/validation/x.sh"; "${G[@]}" -C "${w}" commit -qam "feat: mais SAC-9"
+    b="$(_ec_lint "$1" "${w}" 2>&1)"; rb=$?; EC_WHY="carimbo: ${ra} ${a} | código novo: ${rb} ${b}"
+    [ "${ra}" = 0 ] && [ "${rb}" = 1 ] && grep -q '^HARD' <<< "${b}" && grep -q 'o código mudou depois do pre-pr' <<< "${b}"; }
+  _eccase "o carimbo do pre-pr vale; código novo o invalida" "    elif d['code_id'] != now_id:" "    elif False:" _ec_y1
+  # (y2) PR de maquinaria sem carimbo é HARD
+  _ec_y2() { local o rc w; w="${sb}/lw$(date +%N)"; _ec_wt "${w}" "feat/w${w##*lw}" 2026-12-06T10:00:00Z .claude/validation/x.sh
+    o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q '^HARD' <<< "${o}" && grep -q 'não traz carimbo' <<< "${o}"; }
+  _eccase "PR de maquinaria sem carimbo é HARD" "    if klass != 'important': print(" "    if True: print(" _ec_y2
+  # (y3) PR só de doc passa pelo caminho leve, sem carimbo
+  _ec_y3() { local o rc; o="$(_ec_lint "$1" "${sb}/lt" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 0 ]; }
+  _eccase "PR trivial não exige carimbo" "    if klass != 'important': print(" "    if False: print(" _ec_y3
+  # (y4) carimbo do ciclo novo com etapa sem recibo não vale
+  _ec_y4() { local o rc w; w="${sb}/lw$(date +%N)"; _ec_wt "${w}" "feat/w${w##*lw}" 2026-12-06T10:00:00Z .claude/validation/x.sh
+    _ec_full_state "${w}"; _ec_card "${AC}" '[]' "${T1}"; _ec_rcpt pre-pr 2026-12-02T09:30:00.000000Z
+    _ec "$1" advance SAC-9 pre-pr >/dev/null 2>&1
+    python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["stages"]["work"]["receipt"]=None; json.dump(d,open(p,"w"))' "${w}/docs/evolution/cycle/SAC-9.json"
+    "${G[@]}" -C "${w}" add -A; "${G[@]}" -C "${w}" commit -qm "docs: carimbo do ciclo SAC-9"
+    o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'etapa work sem recibo' <<< "${o}"; }
+  _eccase "carimbo com etapa sem recibo não vale" "        out += [f'{rel}: etapa {s} sem recibo do comando'" "        out += [] and [f'{rel}: etapa {s} sem recibo do comando'" _ec_y4
+  # (y5) transição: o PR começado antes do corte sai SOFT
+  _ec_y5() { local o rc; o="$(_ec_lint "$1" "${sb}/lv" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q '^SOFT' <<< "${o}" && ! grep -q '^HARD' <<< "${o}"; }
+  _eccase "PR anterior ao corte sai SOFT" "    sev = 'SOFT' if first and first[0] < LEGACY_CUTOFF[:10] else 'HARD'" "    sev = 'HARD'" _ec_y5
+  # (y6) a REGRA 125 chama o juiz só no contexto de PR e repassa a severidade (forma)
+  if grep -q '^check_cycle_stamp_in_pr$' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
+     && grep -q '\[ "${GITHUB_EVENT_NAME:-}" = pull_request \] || return 0' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
+     && grep -q 'bash "${judge}" lint-pr --repo "${REPO_ROOT}"' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh"; then
+    record_pass "engineer_cycle: a REGRA 125 chama o juiz lint-pr só no contexto de PR"
+  else record_fail "engineer_cycle: a REGRA 125 chama o juiz lint-pr só no contexto de PR" "fiação ausente no lint-artifacts.sh"; fi
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }

@@ -268,7 +268,7 @@ CATEGORIES = [
     ("Processo com resíduo",
      "O trabalho PROPOSTO carrega rastro material de ter sido revisado — o gate cria a cadência, "
      "o worker testa a verdade.",
-     [56]),
+     [56, 125]),
     ("Integridade do próprio gate",
      "As demais categorias perguntam 'achei violação?'. Esta pergunta 'eu cheguei a "
      "olhar?' — porque varredura cega devolve zero violações, que é indistinguível de "

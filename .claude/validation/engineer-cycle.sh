@@ -34,6 +34,8 @@
 #   engineer-cycle.sh advance <CARD> <etapa>         → mede, transiciona no TM, comenta e grava; etapa fora de ordem recusa
 #   engineer-cycle.sh rewind  <CARD> <etapa>         → apaga a etapa e as seguintes (refazer o pre-pr depois de um commit)
 #   engineer-cycle.sh --status [--tsv]               → os cards em ciclo, a etapa de cada um e «recibo: sim/não» por etapa
+#   engineer-cycle.sh lint-pr [--repo DIR]           → o juiz da REGRA 125: PR de maquinaria traz carimbo do ciclo válido
+#                                                      (rc 0 vale · 1 viola, linhas SEV\tcaminho\tmotivo · 3 não julgou)
 # rc 0 ok · 1 recusado (etapa pulada, artefato ausente ou reprovado, falha do task manager) · 2 uso ou não medi.
 #
 # Estado: um JSON por card em CYCLE_STATE_DIR (padrão: <checkout principal>/.claude/sessions/_cycle/, gitignorado e
@@ -346,6 +348,99 @@ def stamp_delta(st, want, got, wt, br):
     if bad: return None, 'o delta toca o que não é carimbo: ' + ', '.join(bad[:5]) + (' …' if len(bad) > 5 else '')
     return files, None
 
+# ── O CARIMBO VERSIONADO DO CICLO (SAC-709, fase 4) ───────────────────────────────────────────────
+# O estado do ciclo mora fora do git e o CI não o lê. Ao aceitar o pre-pr, o condutor escreve na worktree
+# docs/evolution/cycle/<CARD>.json: as etapas aceitas até o pre-pr, o recibo de cada uma e a IDENTIDADE DO CÓDIGO (o
+# +/− do diff contra a base, sem resíduo, projeções e carimbos, pela normalização da casa: _onion_code_lines do
+# onion-regen-lib.sh, estável sob rebase). A sessão o commita antes do pr-finalize (o pr o tolera como carimbo) e a
+# REGRA 125 do lint o julga no contexto de PR, no CI e no pr-finalize. Sem caminho de máquina no carimbo.
+STAMP_DIR = 'docs/evolution/cycle'
+LEGACY_CUTOFF = '2026-12-05T00:00:00.000Z'   # ciclo legado só vale para o card que começou antes da fatia 2
+
+def code_id(repo, commit, br, base_ref):
+    lib = os.path.join(repo, '.claude', 'validation', 'onion-regen-lib.sh')
+    if not os.path.isfile(lib): return None
+    sh = ('set -o pipefail; . "$1" >/dev/null 2>&1 || exit 3; c="$2"; res="$3"; b="$4"; '
+          'base="$(git merge-base "$b" "$c" 2>/dev/null || git merge-base main "$c" 2>/dev/null)" || exit 3; '
+          'ex=(":(exclude)${res}" ":(exclude)%s" ":(exclude)docs/knowledge-base/index.md"); '
+          'for g in ${ONION_GENERATED}; do ex+=(":(exclude)${g}"); done; '
+          'for g in ${ONION_GENERATED_DIRS}; do ex+=(":(exclude)${g%%/}"); done; '
+          'git -c core.abbrev=40 -c diff.noprefix=false diff --no-ext-diff --no-color --binary -U0 "${base}" "${c}" -- . "${ex[@]}" '
+          '| _onion_code_lines | sha256sum | cut -c1-64') % STAMP_DIR
+    r = subprocess.run(['bash', '-c', sh, '_', lib, commit, 'docs/evolution/review/' + br.replace('/', '-') + '.md', base_ref],
+                       capture_output=True, text=True, cwd=repo)
+    v = r.stdout.strip()
+    return v if r.returncode == 0 and re.fullmatch(r'[0-9a-f]{64}', v) else None
+
+def write_stamp(st):
+    wt, card = st['worktree'], st['card']
+    br = git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
+    head = st['stages']['pre-pr']['evidence']['head']
+    stamp = {'schema': 'onion.cycle-stamp/v1', 'card': card, 'path': st['path'],
+             'receipt_policy': 'required' if required(st) else 'legacy', 'began_at': st.get('began_at'),
+             'pre_pr_head': head, 'code_id': code_id(wt, head, br, os.environ.get('CYCLE_BASE', 'origin/main')),
+             'stages': {s: {'done_at': v.get('done_at'), 'receipt': (v.get('evidence') or {}).get('receipt')}
+                        for s, v in st['stages'].items()}}
+    p = os.path.join(wt, STAMP_DIR, card + '.json'); os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, 'w', encoding='utf-8') as f: json.dump(stamp, f, ensure_ascii=False, indent=1, sort_keys=True); f.write('\n')
+    return os.path.join(STAMP_DIR, card + '.json')
+
+def judge_stamp(repo, rel, br, base_ref):
+    """Os problemas de um carimbo (lista vazia = vale). Mede o que o CI tem: o arquivo no HEAD e o código do HEAD."""
+    card = os.path.basename(rel)[:-5]
+    try: d = json.load(open(os.path.join(repo, rel), encoding='utf-8'))
+    except (OSError, ValueError) as e: return [f'{rel} ilegível: {e}']
+    if not isinstance(d, dict) or d.get('card') != card: return [f'{rel}: o card do carimbo não é o do nome do arquivo']
+    if d.get('path') != 'full':
+        return [f'{rel}: caminho {d.get("path")!r}, e o diff toca maquinaria: o caminho leve não vale (begin {card} --full)']
+    pol = d.get('receipt_policy'); sts = d.get('stages') if isinstance(d.get('stages'), dict) else {}
+    if pol == 'legacy' and not (ts(d.get('began_at')) and ts(d.get('began_at')) < ts(LEGACY_CUTOFF)):
+        return [f'{rel}: ciclo legado começado em {d.get("began_at")}, depois do corte {LEGACY_CUTOFF}: o card novo exige recibo']
+    seq = (FULL if pol == 'required' else FULL_LEGACY); seq = seq[:seq.index('pre-pr') + 1]
+    out = [f'{rel}: etapa {s} não aceita' for s in seq if not isinstance(sts.get(s), dict) or not sts[s].get('done_at')]
+    if pol == 'required':
+        out += [f'{rel}: etapa {s} sem recibo do comando' for s in seq if s in RECEIPT_STAGES and isinstance(sts.get(s), dict)
+                and not (isinstance(sts[s].get('receipt'), dict) and sts[s]['receipt'].get('at'))]
+    elif pol != 'legacy': out.append(f'{rel}: receipt_policy {pol!r} desconhecida')
+    now_id = code_id(repo, 'HEAD', br, base_ref)
+    if not d.get('code_id') or now_id is None: out.append(f'{rel}: não medi a identidade do código (sem onion-regen-lib.sh ou sem base)')
+    elif d['code_id'] != now_id:
+        out.append(f'{rel}: o código mudou depois do pre-pr (carimbo {d["code_id"][:12]}, HEAD {now_id[:12]}): '
+                   f'«engineer-cycle.sh rewind {card} pre-pr», o pre-pr de novo e commite o carimbo novo')
+    return out
+
+def lint_pr(argv):
+    """O juiz da REGRA 125. rc 0 vale (ou não se aplica), rc 1 viola (linhas «HARD|SOFT\\t<caminho>\\t<motivo>»), rc 3 não julgou."""
+    repo = argv[argv.index('--repo') + 1] if '--repo' in argv else git(['rev-parse', '--show-toplevel'], os.getcwd()).stdout.strip()
+    base_ref = os.environ.get('CYCLE_BASE', 'origin/main')
+    br = os.environ.get('GITHUB_HEAD_REF') or git(['rev-parse', '--abbrev-ref', 'HEAD'], repo).stdout.strip()
+    if br in ('main', 'master', 'HEAD', ''): print(f'fora de escopo: branch {br or "?"}'); return 0
+    mb = git(['merge-base', base_ref, 'HEAD'], repo)
+    if mb.returncode != 0: mb = git(['merge-base', 'main', 'HEAD'], repo)
+    if mb.returncode != 0: print(f'sem merge-base com {base_ref} nem main', file=sys.stderr); return 3
+    base = mb.stdout.strip()
+    files = [x for x in git(['diff', '--name-only', '--no-renames', base, 'HEAD'], repo).stdout.splitlines() if x]
+    if not files: print('sem diff'); return 0
+    cls = os.environ.get('CYCLE_CLASSIFY') or os.path.join(HERE, 'cycle-classify.sh')
+    r = subprocess.run(['bash', cls, 'classify', '--branch', br], input='\n'.join(files) + '\n', capture_output=True, text=True, cwd=repo)
+    klass = r.stdout.split('\t')[0].strip()
+    if r.returncode != 0 or not klass: print(f'o cycle-classify não mediu: {r.stderr.strip()[:200]}', file=sys.stderr); return 3
+    if klass != 'important': print(f'{klass}: o caminho leve não exige carimbo'); return 0
+    stamps = [x for x in files if re.fullmatch(re.escape(STAMP_DIR) + r'/[A-Z]{2,6}-[0-9]+\.json', x) and os.path.isfile(os.path.join(repo, x))]
+    probs = []
+    for rel in stamps:
+        pr = judge_stamp(repo, rel, br, base_ref)
+        if not pr: print(f'OK: {rel}'); return 0
+        probs += pr
+    if not stamps:
+        probs = [f'o PR toca maquinaria e não traz carimbo do ciclo ({STAMP_DIR}/<CARD>.json): conduza o card pelo '
+                 f'/engineer:cycle (engineer-cycle.sh begin <CARD>) até o pre-pr e commite o carimbo que ele escreve']
+    # transição declarada: o PR cujo 1º commit (data de AUTOR, que o rebase preserva) é anterior ao corte é legado: avisa
+    first = git(['log', '--reverse', '--format=%aI', f'{base}..HEAD'], repo).stdout.split()
+    sev = 'SOFT' if first and first[0] < LEGACY_CUTOFF[:10] else 'HARD'
+    for p_ in probs: print(f'{sev}\t{STAMP_DIR}\t{p_}' + ('  [legado: PR começado antes do corte da fatia 2]' if sev == 'SOFT' else ''))
+    return 1
+
 def measure(st, stage):
     """Devolve a evidência (dict) ou levanta Refuse com o motivo. Nunca escreve."""
     card, wt = st['card'], st['worktree']
@@ -404,8 +499,9 @@ def measure(st, stage):
         return {'verdict': ok, 'comment_at': at}
     if stage == 'pre-pr':
         if git(['rev-parse', '--git-dir'], wt).returncode != 0: raise Unmeasured(f'{wt} não é worktree git')
-        dirty = [l for l in git(['status', '--porcelain'], wt).stdout.splitlines()
-                 if not re.match(r'^.. (\.claude/(sessions/|[^/]+\.jsonl$)|docs/onion/metrics/[^/]+\.jsonl$)', l)]
+        dirty = [l for l in git(['status', '--porcelain', '--untracked-files=all'], wt).stdout.splitlines()
+                 if not re.match(r'^.. (\.claude/(sessions/|[^/]+\.jsonl$)|docs/onion/metrics/[^/]+\.jsonl$)', l)
+                 and l[3:] != f'{STAMP_DIR}/{card}.json']   # o carimbo deste card, que o pre-pr anterior escreveu
         if dirty: raise Refuse(f'a worktree tem {len(dirty)} mudança(s) fora de commit: o pre-pr mede o que vai no PR')
         head = git(['rev-parse', 'HEAD'], wt).stdout.strip()
         base = os.environ.get('CYCLE_BASE', 'origin/main')
@@ -594,6 +690,7 @@ def main(argv):
                   + (' · sem exigência de recibo (legado)' if pol == 'legacy' else ''))
             if rec: print('  - recibo: ' + ' · '.join(x.replace('=', ': ') for x in rec.split(',')))
         return 0
+    if op == 'lint-pr': return lint_pr(argv[1:])
     if op not in ('begin', 'next', 'check', 'advance', 'rewind'): raise Unmeasured(f'operação desconhecida: {op}')
     card = card_arg(argv[1] if len(argv) > 1 else '')
     rest = argv[2:]
@@ -642,7 +739,12 @@ def main(argv):
                      f'e depois «engineer-cycle.sh advance {card} {du}»')
     ev = gate(st, stage); ev = transition(st, stage, ev)
     st['stages'][stage] = {'done_at': now(), 'evidence': ev}; save(st)
-    nx = due(st); print(f'{card} {stage}: ACEITA; devida: {nx or "FECHADO"}' + (f' → {cmd_of(nx, card)}' if nx else '')); return 0
+    nx = due(st); print(f'{card} {stage}: ACEITA; devida: {nx or "FECHADO"}' + (f' → {cmd_of(nx, card)}' if nx else ''))
+    if stage == 'pre-pr':
+        rel = write_stamp(st)
+        print(f'{card}: carimbo do ciclo escrito em {rel}; commite-o antes do pr-finalize (o pr o tolera como carimbo; a '
+              f'REGRA 125 o cobra no PR de maquinaria)')
+    return 0
 
 try:
     sys.exit(main(sys.argv[1:]))
