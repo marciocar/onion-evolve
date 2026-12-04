@@ -11977,6 +11977,46 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
     [ ! -e "${ST}/grants/${SID}.json" ] || { BG_WHY="a concessão nova sobreviveu ao legado mais novo da mesma sessão"; return 1; }; }
   _bgcase "(g29) legado mais novo da mesma sessão derruba a concessão nova" "${E}" \
     '                _unlink(grant_file(sid))                 # a sessão voltou ao motor antigo' '                pass                 # a sessão voltou ao motor antigo' _bg_g29
+  # ── da 2ª passada do refutador (2026-12-04): as curas da poda e do temporário travadas por caso ──
+  # _bgpy <mundo> <cenário> → roda o motor DO MUNDO em processo, com a corrida ou o link plantado; exit 0 = a cura segurou
+  _bgpy() {
+    _bgenv env ENG="${d}/$1/proj/.claude/utils/approval/baton_grant.py" SCN="$2" SID="${SID}" SB="${SB}" PID="${PID}" TP="${TP}" python3 - <<'BGPY'
+import importlib.util, io, json, os, sys, time
+s = importlib.util.spec_from_file_location("bg", os.environ["ENG"]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+sid, sb, now = os.environ["SID"], os.environ["SB"], int(time.time())
+def write(path, who, a, b):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    g = {"schema": m.SCHEMA, "kind": "batuta", "scope": m.SCOPE, "session_id": who, "start": m.utc(now + a), "end": m.utc(now + b),
+         "prompt_id": "p", "transcript_path": "t", "phrase": "batuta por 1h"}
+    g["hash"] = m.digest(g); tmp = path + ".w"; json.dump(g, open(tmp, "w")); os.replace(tmp, path)
+if os.environ["SCN"] == "prune-race":
+    # B venceu; no MEIO da poda (depois da leitura), B reconcede: a poda não pode levar a concessão nova
+    fb = m.grant_file(sb); write(fb, sb, -7200, -60)
+    orig = m._read_json
+    def racing(p):
+        g = orig(p)
+        if p == fb:
+            time.sleep(0.01); write(fb, sb, -10, 3600)
+        return g
+    m._read_json = racing; m.prune_expired(now)
+    sys.exit(0 if os.path.exists(fb) else 1)
+if os.environ["SCN"] == "tmp-link":
+    # o temporário previsível desta sessão plantado como symlink para a concessão de B: B não pode ser sobrescrita
+    fb = m.grant_file(sb); write(fb, sb, -10, 3600)
+    os.symlink(fb, "%s.%d.tmp" % (m.grant_file(sid), os.getpid()))
+    sys.stdin = io.StringIO(json.dumps({"session_id": sid, "prompt_id": os.environ["PID"], "transcript_path": os.environ["TP"], "prompt": "batuta dourada por 4h"}))
+    sys.stdout = io.StringIO(); m.cmd_hook([]); sys.stdout = sys.__stdout__
+    sys.exit(0 if (m._read_json(fb) or {}).get("session_id") == sb else 1)
+sys.exit(2)
+BGPY
+  }
+  _bg_g30() { _bgpy "$1" prune-race || { BG_WHY="a poda levou a concessão que outra sessão regravou no meio"; return 1; }; }
+  _bgcase "(g30) a poda não leva a concessão que outra sessão regravou durante a leitura" "${E}" \
+    '                if (st2.st_ino, st2.st_mtime_ns) == (st.st_ino, st.st_mtime_ns):' '                if True:' _bg_g30
+  _bg_g31() { _bgpy "$1" tmp-link || { BG_WHY="o temporário symlinkado sobrescreveu a concessão de outra sessão"; return 1; }; }
+  _bgcase "(g31) o temporário plantado como symlink não sobrescreve a concessão de outra sessão" "${E}" \
+    $'        _unlink(tmp)                                     # sobra de um hook morto com o mesmo pid\n        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)' \
+    $'        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)' _bg_g31
   # (g19) digitar no painel de OUTRA sessão (orquestração da casa) segue passando: o tmux da bancada resolve o alvo
   if command -v tmux >/dev/null 2>&1 && TMUX= tmux -L "onion-bg-$$" new-session -d -s bg 2>/dev/null; then
     local _bgp; _bgp="$(TMUX= tmux -L "onion-bg-$$" display-message -p -t bg '#{pane_id}')"
@@ -11987,7 +12027,7 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
   else record_skip "baton-grant: (g19) tmux ausente → pulado"; fi
   unset -f _bg_g16 _bg_g17 _bg_g18
   unset -f _bgw _bgenv _bgu _bgt _bgforge _bgm _bgwr _bgok _bgcase _bg_g1 _bg_g2 _bg_g3 _bg_g4a _bg_g4b _bg_g5 _bg_g6a _bg_g6b _bg_g7 _bg_g8 _bg_g9 _bg_g10 \
-    _bg_g11 _bg_g12 _bg_g13 _bg_g14a _bg_g14b _bg_g15 _bgas _bg_g20 _bg_g21 _bg_g22 _bg_g23 _bg_g24 _bg_g25 _bg_g26 _bg_g27 _bg_g28 _bg_g29
+    _bg_g11 _bg_g12 _bg_g13 _bg_g14a _bg_g14b _bg_g15 _bgas _bg_g20 _bg_g21 _bg_g22 _bg_g23 _bg_g24 _bg_g25 _bg_g26 _bg_g27 _bg_g28 _bg_g29 _bgpy _bg_g30 _bg_g31
   rm -rf "${d}"
 }
 run_moat_gate_selftests() {
