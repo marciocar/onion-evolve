@@ -69036,20 +69036,63 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     GIT_AUTHOR_DATE="$3" "${G[@]}" -C "$1" commit -qam "feat: SAC-9"; }
   _ec_wt "${sb}/lt" docs/t 2026-12-06T10:00:00Z docs/a.md
   _ec_wt "${sb}/lv" feat/v 2026-12-01T10:00:00Z .claude/validation/x.sh
-  # _ec_full_state <worktree>: ciclo novo com as etapas até o task-check aceitas, cada uma com o recibo na evidência
+  # _ec_full_state <worktree>: UNITÁRIO — o estado do ciclo novo com as etapas até o task-check aceitas, escrito à mão
+  # na forma que o condutor grava (cada etapa com o recibo; a work com o mais novo das fases E o phase_receipts). A prova
+  # de que o condutor REAL produz esta forma é o (y0), ponta a ponta, sem estado fabricado.
   _ec_full_state() { rm -rf "${sb}/st" "${sb}/rc"; mkdir -p "${sb}/st"; : > "${sb}/log"; WT="$1" python3 -c '
 import json, os, sys
 seq = ["collect", "refine", "start", "task", "validate-task", "work", "task-check"]
+rc = {"at": "2026-12-06T08:30:00.000000Z", "source": "skill", "command": "x"}
+def ev(s):
+    if s == "collect": return {}
+    if s == "work": return {"receipt": rc, "phase_receipts": [dict(rc, phase=1, subtask="SAC-10")]}
+    return {"receipt": rc}
 st = {"card": "SAC-9", "path": "full", "trivial_reason": None, "worktree": os.environ["WT"], "receipt_policy": "required",
-      "began_at": "2026-12-06T08:00:00.000Z", "stages": {s: {"done_at": "2026-12-02T09:00:00.000Z",
-      "evidence": {} if s == "collect" else {"receipt": {"at": "2026-12-02T08:30:00.000000Z", "source": "skill", "command": "x"}}} for s in seq}}
+      "began_at": "2026-12-06T08:00:00.000Z", "stages": {s: {"done_at": "2026-12-06T09:00:00.000Z", "evidence": ev(s)} for s in seq}}
 json.dump(st, open(sys.argv[1], "w"))' "${sb}/st/SAC-9.json"; }
   # _ec_lint <k> <worktree> [GITHUB_HEAD_REF]: o juiz como a REGRA 125 o chama
   _ec_lint() { env -u GITHUB_HEAD_REF CYCLE_BASE=origin/main bash "$1/engineer-cycle.sh" lint-pr --repo "$2"; }
+  # (y0) PONTA A PONTA, sem estado fabricado: begin de ciclo novo pelo condutor, cada recibo gravado pelo HOOK REAL
+  # (posttooluse-cycle-receipt.sh, payload do spike), advance de cada etapa até o pre-pr com o relógio real, o carimbo
+  # que o pre-pr escreve, commitado, e o juiz lint-pr dando rc 0. Mutante: a etapa work sem o recibo na evidência.
+  local HOOK="${REPO_ROOT}/.claude/hooks/posttooluse-cycle-receipt.sh" HFX="${REPO_ROOT}/.claude/validation/fixtures/cycle-receipt/posttooluse-skill.json"
+  _ec_hook() {  # <worktree> <skill> <args>: o recibo pelo hook real, no XDG da bancada (o leitor lê ${sb}/xdg/onion/cycle/receipts)
+    printf '{"type":"user"}\n' > "${sb}/tr.jsonl"
+    SK="$2" AR="$3" CW="$1" TP="${sb}/tr.jsonl" python3 -c '
+import json, os, sys
+d = json.load(open(sys.argv[1])); d.update(transcript_path=os.environ["TP"], cwd=os.environ["CW"])
+d["tool_input"] = {"skill": os.environ["SK"], "args": os.environ["AR"]}; print(json.dumps(d))' "${HFX}" \
+      | XDG_STATE_HOME="${sb}/xdg" bash "${HOOK}" tool; }
+  _ec_now() { python3 -c 'import datetime; print(datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z")'; }
+  _ec_y0() { local w o rc step; w="${sb}/le$(date +%N)"; _ec_wt "${w}" "feat/e${w##*le}" 2026-12-06T10:00:00Z .claude/validation/x.sh
+    rm -rf "${sb}/st" "${sb}/xdg"; mkdir -p "${sb}/st"; : > "${sb}/log"
+    _ec_card "${AC}" '[]' '[{"identifier":"SAC-10","state":{"name":"Done","type":"completed"}}]'
+    _ecr() { _ec_env env CYCLE_NOW= CYCLE_RECEIPT_DIR="${sb}/xdg/onion/cycle/receipts" bash "$1/engineer-cycle.sh" "${@:2}"; }
+    o="$(_ecr "$1" begin SAC-9 --full --worktree "${w}" 2>&1)" || { EC_WHY="begin: ${o}"; return 1; }
+    for step in refine:product:refine start:engineer:start task:product:task validate-task:product:validate-task \
+                work:engineer:work task-check:product:task-check pre-pr:engineer:pre-pr; do
+      local stg="${step%%:*}" sk="${step#*:}" args="SAC-9"
+      case "${stg}" in
+        start) mkdir -p "${w}/.claude/sessions/e"; printf 'card: SAC-9\n' > "${w}/.claude/sessions/e/STATE.md"
+               printf '# ctx SAC-9\n\n## Phase-Subtask Mapping\n| Fase | Título | Subtarefa |\n|---|---|---|\n| 1 | a | SAC-10 |\n' > "${w}/.claude/sessions/e/context.md"; args="SAC-9 e" ;;
+        work) args="SAC-10" ;;
+      esac
+      _ec_hook "${w}" "${sk}" "${args}" || { EC_WHY="o hook não gravou o recibo de ${sk}"; return 1; }
+      case "${stg}" in
+        validate-task) _ec_card "${AC}" "[{\"body\":\"📊 VALIDAÇÃO\\n🚀 STATUS VALIDAÇÃO:\\n   ∟ APROVADA\",\"createdAt\":\"$(_ec_now)\"}]" '[{"identifier":"SAC-10","state":{"name":"Done","type":"completed"}}]' ;;
+        task-check) _ec_card "${AC}" "[{\"body\":\"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\\n   ∟ Status: IMPLEMENTADA\",\"createdAt\":\"$(_ec_now)\"}]" '[{"identifier":"SAC-10","state":{"name":"Done","type":"completed"}}]' ;;
+      esac
+      o="$(_ecr "$1" advance SAC-9 "${stg}" 2>&1)" || { EC_WHY="advance ${stg}: ${o}"; return 1; }
+    done
+    [ -f "${w}/docs/evolution/cycle/SAC-9.json" ] || { EC_WHY="o pre-pr não escreveu o carimbo: ${o}"; return 1; }
+    "${G[@]}" -C "${w}" add docs/evolution/cycle/SAC-9.json; "${G[@]}" -C "${w}" commit -qm "docs: carimbo do ciclo SAC-9"
+    o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="lint-pr: rc=${rc} ${o} | carimbo: $(tr -d '\n' < "${w}/docs/evolution/cycle/SAC-9.json" | head -c 600)"
+    [ "${rc}" = 0 ] && grep -q '^OK: docs/evolution/cycle/SAC-9.json' <<< "${o}"; }
+  _eccase "ponta a ponta: begin, recibos do hook, advance até o pre-pr, carimbo e lint-pr rc 0" "            rec = max((r for _, _, r in cover), key=lambda r: ts(r.get('at')))" "            rec = None" _ec_y0
   # (y1) o pre-pr escreve o carimbo; commitado, o juiz o aceita; código novo depois do pre-pr o invalida
   _ec_y1() { local o rc a ra b rb
     local w; w="${sb}/lw$(date +%N)"; _ec_wt "${w}" "feat/w${w##*lw}" 2026-12-06T10:00:00Z .claude/validation/x.sh
-    _ec_full_state "${w}"; _ec_card "${AC}" '[]' "${T1}"; _ec_rcpt pre-pr 2026-12-02T09:30:00.000000Z
+    _ec_full_state "${w}"; _ec_card "${AC}" '[]' "${T1}"; _ec_rcpt pre-pr 2026-12-06T09:30:00.000000Z
     o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?
     [ "${rc}" = 0 ] && [ -f "${w}/docs/evolution/cycle/SAC-9.json" ] || { EC_WHY="pre-pr: rc=${rc} ${o}"; return 1; }
     "${G[@]}" -C "${w}" add -A; "${G[@]}" -C "${w}" commit -qm "docs: carimbo do ciclo SAC-9"
@@ -69068,12 +69111,20 @@ json.dump(st, open(sys.argv[1], "w"))' "${sb}/st/SAC-9.json"; }
   _eccase "PR trivial não exige carimbo" "    if klass != 'important': print(" "    if False: print(" _ec_y3
   # (y4) carimbo do ciclo novo com etapa sem recibo não vale
   _ec_y4() { local o rc w; w="${sb}/lw$(date +%N)"; _ec_wt "${w}" "feat/w${w##*lw}" 2026-12-06T10:00:00Z .claude/validation/x.sh
-    _ec_full_state "${w}"; _ec_card "${AC}" '[]' "${T1}"; _ec_rcpt pre-pr 2026-12-02T09:30:00.000000Z
+    _ec_full_state "${w}"; _ec_card "${AC}" '[]' "${T1}"; _ec_rcpt pre-pr 2026-12-06T09:30:00.000000Z
     _ec "$1" advance SAC-9 pre-pr >/dev/null 2>&1
     python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["stages"]["work"]["receipt"]=None; json.dump(d,open(p,"w"))' "${w}/docs/evolution/cycle/SAC-9.json"
     "${G[@]}" -C "${w}" add -A; "${G[@]}" -C "${w}" commit -qm "docs: carimbo do ciclo SAC-9"
     o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'etapa work sem recibo' <<< "${o}"; }
   _eccase "carimbo com etapa sem recibo não vale" "        out += [f'{rel}: etapa {s} sem recibo do comando'" "        out += [] and [f'{rel}: etapa {s} sem recibo do comando'" _ec_y4
+  # (y4b) a etapa work sem o recibo de cada fase (phase_receipts) não vale
+  _ec_y4b() { local o rc w; w="${sb}/lw$(date +%N)"; _ec_wt "${w}" "feat/w${w##*lw}" 2026-12-06T10:00:00Z .claude/validation/x.sh
+    _ec_full_state "${w}"; _ec_card "${AC}" '[]' "${T1}"; _ec_rcpt pre-pr 2026-12-06T09:30:00.000000Z
+    _ec "$1" advance SAC-9 pre-pr >/dev/null 2>&1
+    python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["stages"]["work"].pop("phase_receipts",None); json.dump(d,open(p,"w"))' "${w}/docs/evolution/cycle/SAC-9.json"
+    "${G[@]}" -C "${w}" add -A; "${G[@]}" -C "${w}" commit -qm "docs: carimbo do ciclo SAC-9"
+    o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'phase_receipts' <<< "${o}"; }
+  _eccase "carimbo com work sem recibo por fase não vale" "            out.append(f'{rel}: etapa work sem o recibo de cada fase (phase_receipts)')" "            pass" _ec_y4b
   # (y5) transição: o PR começado antes do corte sai SOFT
   _ec_y5() { local o rc; o="$(_ec_lint "$1" "${sb}/lv" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q '^SOFT' <<< "${o}" && ! grep -q '^HARD' <<< "${o}"; }
