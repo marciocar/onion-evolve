@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1544 itens abertos** em 196 grafo(s) com aberto (de 257 no escopo) · 185 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1554 itens abertos** em 197 grafo(s) com aberto (de 258 no escopo) · 186 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -87,6 +87,21 @@
 | 3.2 | `E_R3_TST_CIENCIA_PREVIA_AFASTA_EXPECTATIVA` | compartilhamento-individuo-organizacao-2026-09 | ANCORADA COM RESSALVA DE LOCATOR (tier 5): a licitude do monitoramento e condicionada a CIENCIA PREVIA do empregado de que a caixa |
 | 2.4 | `E_R3_TST_EMAIL_PESSOAL_VS_CORPORATIVO` | compartilhamento-individuo-organizacao-2026-09 | ANCORADA COM RESSALVA DURA DE LOCATOR (tier 5, nao 9): o TST distingue e-mail PESSOAL (provedor proprio, protegido pela inviolabil |
 | 2.4 | `E_R3_TST_PROPORCIONALIDADE_PARCIMONIA_NA_ILICITUDE` | compartilhamento-individuo-organizacao-2026-09 | ANCORADA COM RESSALVA DE LOCATOR (tier 5): o acordao invoca o principio da PROPORCIONALIDADE para exigir PARCIMONIA na qualificaca |
+
+## orchestration-interface-2026-12 — 10 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 117.0 | `Q_ORCHESTRATION_INTERFACE_1204` | orchestration-interface-2026-12 | Qual a melhor interface de orquestração e visualização do Onion e do ecossistema (core e irmãs em tmux na VPS, grafo SSOT, Li |
+| 110.0 | `C_OPCAO_4_HIBRIDO_FILA_DO_MAESTRO` | orchestration-interface-2026-12 | OPÇÃO (4) — híbrido: tmux segue como execução; estado empurrado por hooks + pulso; fila de decisões do maestro como vista  |
+| 49.5 | `D_ORCHESTRATION_INTERFACE_1204` | orchestration-interface-2026-12 | DECISÃO ABERTA: interface de orquestração do ecossistema — (1) terminal+tmux+baton, (2) painel próprio, (3) produto de merca |
+| 17.0 | `E_LACUNAS_ORCHESTRATION_INTERFACE_1204` | orchestration-interface-2026-12 | LACUNAS: 23 claims confirmadas, 2 refutadas por fonte, 0 não verificadas; 44 fontes e 36 claims cortadas por orçamento. Elenxo:  |
+| 10.8 | `C_OPCAO_2_PAINEL_WEB_PROPRIO` | orchestration-interface-2026-12 | OPÇÃO (2) — painel web próprio de orquestração (sessões, cards, PRs, decisões, carga) sobre o grafo, como interface princ |
+| 9.8 | `C_OPCAO_1_TERMINAL_TMUX_BATON` | orchestration-interface-2026-12 | OPÇÃO (1) — terminal + tmux + /meta:baton como interface principal (status quo). |
+| 9.0 | `C_OPCAO_4B_HIBRIDO_NATIVO_PRIMEIRO` | orchestration-interface-2026-12 | OPÇÃO (4b) — híbrido nativo-primeiro: migrar as irmãs para sessões fixadas do agent view e usar o painel só para a fila do |
+| 3.3 | `C_SUPERACAO_20261204_AGENT_VIEW_PEEK_ANSWERS_QUESTIONS` | orchestration-interface-2026-12 | O agent view (research preview) marca Needs input quando a sessão espera pergunta, permissão ou diálogo; o peek responde a PERG |
+| 3.3 | `C_SUPERACAO_20261204_AOE_PWA_WEB_PUSH_APPROVAL` | orchestration-interface-2026-12 | O aoe serve é um PWA instalável no celular, com visões Agent, Terminal, Diff e Files e notificações Web Push (VAPID) com deep |
+| 3.0 | `C_OPCAO_3_PRODUTO_DE_MERCADO` | orchestration-interface-2026-12 | OPÇÃO (3) — produto de mercado (agent view/remote-control nativos, agent-of-empires, Langfuse etc.) como console principal. |
 
 ## onion-evolve-persona-2026-11 — 23 item(ns)
 
