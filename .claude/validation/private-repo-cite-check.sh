@@ -492,18 +492,21 @@ MK_AT = re.compile(r"private-cite:[A-Za-z0-9_-]{22,43}@[0-9A-Fa-f]{6,40}(?![0-9A
 # Na mesma linha do marcador, o hex SOLTO (6+, com dígito e letra, qualquer caixa: `(<hex>)`, `/blob/<hex>/`, argumento
 # de flag) também é commit do repo privado, a menos que seja commit DESTE repo: o core é público, e o pin do core
 # (onion_version) mora ao lado do marcador nos registros de adotante. A isenção vale só para o commit ALCANÇÁVEL de um ref
-# remoto ou de uma tag, que é o que o clone do CI tem (fetch-depth: 0): o objeto que só existe no git local (branch
-# apagada, commit de PR squash) passaria aqui e reprovaria no CI — o caso medido no 1º CI do #1648. O commit público que
-# só o GitHub alcança vai qualificado: dono/repo@<hex> da lista pública. Re-refutação do #1648.
+# remoto, de uma tag ou do HEAD, que é o que o clone do CI tem (fetch-depth: 0, checkout do head.sha do PR): o objeto que
+# só existe no git local FORA do HEAD (branch apagada, commit de PR squash, commit solto) passaria aqui e reprovaria no
+# CI — o caso medido no 1º CI do #1648. O HEAD entra porque o commit do próprio PR é do core (o carimbo do ciclo grava o
+# pre_pr_head da branch, ainda não empurrado, e o lint do commit roda antes do push); commit de repo privado nunca está
+# no histórico do HEAD do core, então a proteção não afrouxa. O commit público que só o GitHub alcança vai qualificado:
+# dono/repo@<hex> da lista pública. Re-refutação do #1648.
 MK = re.compile(r"private-cite:[A-Za-z0-9_-]{22,43}")
 HEX_LOOSE = re.compile(r"(?<![0-9A-Za-z_-])[0-9A-Fa-f]{6,40}(?![0-9A-Za-z_-])")
 import bisect
 _reach = None
 def own_commit(h):
-    """Commit deste repo ALCANÇÁVEL de um ref remoto ou tag (o que o clone do CI tem), por prefixo, sem rede."""
+    """Commit deste repo ALCANÇÁVEL de um ref remoto, tag ou do HEAD (o que o clone do CI tem), por prefixo, sem rede."""
     global _reach
     if _reach is None:
-        _reach = sorted(subprocess.run(["git", "-C", root, "rev-list", "--remotes", "--tags"], capture_output=True, text=True).stdout.split())
+        _reach = sorted(subprocess.run(["git", "-C", root, "rev-list", "--remotes", "--tags", "HEAD"], capture_output=True, text=True).stdout.split())
     h = h.lower(); k = bisect.bisect_left(_reach, h)
     return k < len(_reach) and _reach[k].startswith(h)
 def _loose_on_marker_line(line):

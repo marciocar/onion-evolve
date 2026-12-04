@@ -66387,8 +66387,8 @@ run_private_repo_cite_selftests() {
   printf 'meta:\n  id: mk4\nnodes:\n  - id: E_MK4\n    narrative: "o merge --no-ff (DEF5678) de private-cite:DDDDDDDDDDDDDDDDDDDDDD"\n' > "${sb}/g/mk4.kg.yaml"
   printf 'meta:\n  id: mk5\nnodes:\n  - id: E_MK5\n    narrative: "private-cite:EEEEEEEEEEEEEEEEEEEEEE/blob/0a1b2c3d4e/x.md"\n' > "${sb}/g/mk5.kg.yaml"
   printf 'meta:\n  id: mk6\nnodes:\n  - id: E_MK6\n    narrative: "private-cite:FFFFFFFFFFFFFFFFFFFFFF, pin do core %s e donoteste/repo-publico@abc1234"\n' "${own}" > "${sb}/g/mk6.kg.yaml"
-  # (r3) o commit que só existe no git LOCAL (nenhum ref remoto nem tag o alcança) não é isento: o clone do CI não o tem
-  #      (o 1º CI do #1648 reprovou exatamente nisso). Commit vazio fora da main, sem ref remoto.
+  # (r3) o commit que só existe no git LOCAL (nenhum ref remoto, tag nem o HEAD o alcança) não é isento: o clone do CI
+  #      não o tem (o 1º CI do #1648 reprovou exatamente nisso). Commit solto (commit-tree), fora do HEAD, sem ref remoto.
   local loc; loc="$(_prc_mixed_commit_tree "${sb}")"  # commit solto misto: determinístico (sem o flake do hex só-dígitos)
   printf 'meta:\n  id: mk7\nnodes:\n  - id: E_MK7\n    narrative: "private-cite:GGGGGGGGGGGGGGGGGGGGGG, pin local %s"\n' "${loc}" > "${sb}/g/mk7.kg.yaml"
   if o="$(LC_ALL=C bash "${s}" "${sb}" --tsv 2>&1)"; then rc=0; else rc=$?; fi
@@ -66529,6 +66529,32 @@ run_private_repo_cite_selftests() {
     else record_skip "private-repo-cite: (s4) não saiu hash curto só-dígitos no teto (p≈0,9%/tentativa) — cenário não montado"; fi
   else record_fail "private-repo-cite: (s4) clones derivados (só-dígitos)" "sandbox falhou"; fi
   rm -rf "${par4}"
+  # (s5) o COMMIT DO PRÓPRIO PR (alcançável do HEAD, ainda não empurrado) em dado cala: o carimbo do ciclo grava o
+  #      pre_pr_head da branch e o lint do commit roda antes do push (o caso medido no SAC-709). Um hex misto que não é
+  #      commit nenhum, na mesma leva, segue HEX-NAO-CONFERIDO-EM-DADO. Mutante: tirar o HEAD do rev-list → o commit
+  #      local volta a acusar (prova que a isenção é load-bearing).
+  local sb5 hc5 zr5 z5 zm5 mt5
+  if sb5="$(_prc_box "${chk}")"; then
+    hc5="$(_prc_mixed_commit "${sb5}")"  # commit vazio no HEAD, SEM atualizar o origin/main: só o HEAD o alcança
+    mt5="${sb5}/.claude/validation/mut-s5.sh"
+    mkdir -p "${sb5}/r/data"
+    printf '{"pre_pr_head": "%s"}\no hex 9e8d7c6b5a4f que nao e commit\n' "${hc5}" > "${sb5}/r/data/cycle.txt"
+    if z5="$(env -u ONION_PRIVATE_CLONES LC_ALL=C bash "${sb5}/.claude/validation/private-repo-cite-check.sh" "${sb5}" --tsv 2>&1)"; then zr5=0; else zr5=$?; fi
+    if [ -n "${hc5}" ] && ! git -C "${sb5}" merge-base --is-ancestor "${hc5}" refs/remotes/origin/main 2>/dev/null \
+       && [ "${zr5}" -eq 1 ] && grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\tr/data/cycle.txt\tlinha 2:' <<< "${z5}" \
+       && [ "$(grep -c 'HEX-NAO-CONFERIDO-EM-DADO' <<< "${z5}")" -eq 1 ] && ! grep -q "${hc5}" <<< "${z5}"; then
+      record_pass "private-repo-cite: (s5) commit do próprio PR (alcançável do HEAD, não empurrado) em dado cala; hex misto que não é commit segue HEX-NAO-CONFERIDO-EM-DADO"
+    else record_fail "private-repo-cite: (s5) commit do HEAD em dado" "rc=${zr5} hc=${hc5}; [$(tr '\n' '|' <<< "${z5}" | head -c 300)]"; fi
+    # (s5-mut) tira o HEAD do rev-list: a isenção volta a ser só ref remoto/tag e o commit local acusa
+    if python3 -I -B -c 'import sys; s=open(sys.argv[1]).read(); a="\"--remotes\", \"--tags\", \"HEAD\"]"; assert s.count(a)==1; open(sys.argv[2],"w").write(s.replace(a,"\"--remotes\", \"--tags\"]"))' \
+         "${sb5}/.claude/validation/private-repo-cite-check.sh" "${mt5}" 2>/dev/null; then
+      zm5="$(env -u ONION_PRIVATE_CLONES LC_ALL=C bash "${mt5}" "${sb5}" --tsv 2>&1 || true)"
+      if grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\tr/data/cycle.txt\tlinha 1:' <<< "${zm5}"; then
+        record_pass "private-repo-cite: (s5-mut) sem o HEAD no rev-list → o commit do próprio PR volta a acusar HEX-NAO-CONFERIDO-EM-DADO (mutante morde)"
+      else record_fail "private-repo-cite: (s5-mut) mutante NÃO morde" "[$(tr '\n' '|' <<< "${zm5}" | head -c 300)]"; fi
+    else record_fail "private-repo-cite: (s5-mut) mutante não aplicou" "âncora ausente/não-única no guard"; fi
+    rm -rf "${sb5}"
+  else record_fail "private-repo-cite: (s5) commit do HEAD em dado" "sandbox falhou"; fi
   # (d) SÓ O TOCADO É JULGADO (o histórico fica)
   if _prc_case_scope "${chk}"; then record_pass "private-repo-cite: (d) grafo que o diff não toca não é julgado (o histórico fica)"
   else record_fail "private-repo-cite: (d) escopo" "o grafo fora do diff foi julgado, ou o novo não"; fi
