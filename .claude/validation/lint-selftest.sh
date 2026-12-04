@@ -68390,6 +68390,16 @@ SS_T
   printf '%s\n' 'A fixture da bancada está quebrada e o card segue fechado; o teto é fixo em 30 s.' > "${d}/t/s18.txt"; _sstx s18
   _ss18() { local rc; rc="$(_ssrun "$1" s18)"; SS_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
   _sscase "(s18) «fixture … está quebrada», «segue fechado», «fixo» ⇒ rc 2" '\bfix(?:ed|es|ei)?\b' '\bfix\w*' _ss18
+  # (s19-s21) 3ª passada: as outras três marcas estreitadas também ganham catraca
+  printf '%s\n' 'O defeito do upload segue aberto; o teste que o pegava foi removido do CI.' > "${d}/t/s19.txt"; _sstx s19
+  _ss19() { local rc; rc="$(_ssrun "$1" s19)"; SS_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
+  _sscase "(s19) «foi removido» sem sujeito não é cura ⇒ rc 2" '\bremovi\b' '\bremov\w*' _ss19
+  printf '%s\n' 'Há um defeito no adapter. Por isso: o deploy fica parado.' > "${d}/t/s20.txt"; _sstx s20
+  _ss20() { local rc; rc="$(_ssrun "$1" s20)"; SS_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
+  _sscase "(s20) «Por isso:» causal não é cura ⇒ rc 2" '| \bentreguei\b |' '| \bentreguei\b | \bpor\s+isso\s*: |' _ss20
+  printf '%s\n' 'A revisão isolada pegou um defeito real, e ele segue aberto.' > "${d}/t/s21.txt"; _sstx s21
+  _ss21() { local rc; rc="$(_ssrun "$1" s21)"; SS_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
+  _sscase "(s21) «pegou um defeito» afirma ⇒ rc 2 (só «pega/pegam defeitos» nega)" '\bpeg(?:a|am)\s+(?:os?\s+)?defeitos?\b' '\bpeg\w*\s+(?:um\s+)?(?:os?\s+)?defeitos?\b' _ss21
   # (s14) «Houve defeito» afirma o defeito; só «não houve» nega
   printf '%s\n' 'Houve defeito no deploy e ninguém olhou.' > "${d}/t/s14.txt"; _sstx s14
   _ss14() { local rc; rc="$(_ssrun "$1" s14)"; SS_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }

@@ -64,7 +64,7 @@ nodes:
     impact: 4
     confidence: 0.75
     verified_at: "2026-12-03"
-    verified_against: "família run_stop_superacao_guard_selftests: 18 casos contra a cópia limpa e 18 mutantes que mordem (36/0, também com LC_ALL=C na 1ª leva)"
+    verified_against: "família run_stop_superacao_guard_selftests: 21 casos contra a cópia limpa e 21 mutantes que mordem (42/0, também com LC_ALL=C na 1ª leva)"
     label: "Substrato: hook Stop no molde do rule-title-in-prose.sh (última resposta com texto, pela cauda do transcript; barra uma vez por turno com stop_hook_active) e o anti-laço do stop-baton-dispatch-guard.sh na falha aberta. Regra léxica com janela de proximidade: defeito aberto exige saída no parágrafo e nos dois seguintes, ou bloco de superação na mensagem."
     narrative: "Sem onFailure block, de propósito: a REGRA 101 (Veto PreToolUse por exit 2 declara onFailure block) mede só PreToolUse e PreModelSwitch, e num Stop o block prenderia a sessão no hook quebrado. A contagem de vetos da REGRA 101 não muda. Escape declarado: ONION_SUPERACAO_GUARD=off."
 
