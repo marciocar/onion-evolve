@@ -68990,6 +68990,14 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     _ec_rcpt task-check 2026-12-02T09:30:00.000000Z; o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?
     rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'task-check só abre' <<< "${o}"; }
   _eccase "task-check só abre com toda fase Done" "    if required(st) and stage == 'task-check' and 'work' in st['stages'] and not art:" "    if False:" _ec_w5
+  # (w6) linha do mapeamento com dois ids: a subtarefa da fase é o 1º (a coluna), o resto é citação (achado 5)
+  _ec_w6() { local o rc; EC_POL=required _ec_state full "${sb}/td" "${VT}"; mkdir -p "${sb}/td/.claude/sessions/f"
+    printf 'card: SAC-9\n' > "${sb}/td/.claude/sessions/f/STATE.md"
+    printf '# ctx SAC-9\n\n## Phase-Subtask Mapping\n| Fase | Título | Subtarefa |\n|---|---|---|\n| 1 | a | SAC-10 (ver SAC-13) |\n' > "${sb}/td/.claude/sessions/f/context.md"
+    _ec_card "${AC}" '[]' "${TD2}"; _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-10
+    o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && grep -q '"1:SAC-10"' "${sb}/st/SAC-9.json"; }
+  _eccase "a subtarefa da fase é o 1º id da linha" "            if ids: out.append((int(m.group(1)), ids[0]))" "            if ids: out.append((int(m.group(1)), ids[-1]))" _ec_w6
   # ── carimbo depois do pre-pr e legado (SAC-709, fase 3) ──
   # worktree tp: H1 = HEAD do pre-pr (com a lib das projeções); H2 = carimbo (projeção + resíduo da branch); H3 = código
   "${G[@]}" -C "${sb}/r" worktree add -q -b docs/p "${sb}/tp" "${tdh}"; mkdir -p "${sb}/tp/.claude/validation" "${sb}/tp/docs/evolution/review"
@@ -69138,6 +69146,14 @@ d["tool_input"] = {"skill": os.environ["SK"], "args": os.environ["AR"]}; print(j
   _ec_y5b() { local o rc; o="$(_ec_lint "$1" "${sb}/lf" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q '^HARD' <<< "${o}" && ! grep -q '^SOFT' <<< "${o}"; }
   _eccase "a data de autor forjada não compra o SOFT" "'--format=%ct', f'{base}..HEAD'" "'--format=%at', f'{base}..HEAD'" _ec_y5b
+  # (y7) fail-closed: HEAD destacado sem GITHUB_HEAD_REF não é «fora de escopo» (rc 0), é NÃO MEDI (rc 3) (achado 6)
+  "${G[@]}" -C "${sb}/lr" worktree add -q --detach "${sb}/ld" origin/main; printf 'm\n' >> "${sb}/ld/.claude/validation/x.sh"
+  "${G[@]}" -C "${sb}/ld" commit -qam "feat: SAC-9"
+  _ec_y7() { local o rc; o="$(_ec_lint "$1" "${sb}/ld" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 3 ] && grep -q 'não li a branch' <<< "${o}"; }
+  _eccase "HEAD destacado sai rc 3, não fora de escopo" "(HEAD destacado sem GITHUB_HEAD_REF, ou o git falhou)', file=sys.stderr); return 3" "(HEAD destacado sem GITHUB_HEAD_REF, ou o git falhou)', file=sys.stderr); return 0" _ec_y7
+  # (y8) repositório que não se lê também é rc 3
+  _ec_y8() { local o rc; mkdir -p "${sb}/nogit"; o="$(_ec_lint "$1" "${sb}/nogit" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 3 ]; }
+  _eccase "repositório ilegível sai rc 3" "        print(f'não é repositório git: {repo or \"?\"}', file=sys.stderr); return 3" "        return 0" _ec_y8
   # (y6) a REGRA 125 chama o juiz só no contexto de PR e repassa a severidade (forma)
   if grep -q '^check_cycle_stamp_in_pr$' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
      && grep -q '\[ "${GITHUB_EVENT_NAME:-}" = pull_request \] || return 0' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \

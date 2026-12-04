@@ -105,6 +105,8 @@ O condutor não reescreve o critério; só o chama.
   e o recibo sem card casa pela worktree, que erra no checkout principal. Mensagem de par chegando como prompt
   digitado (SAC-729) segue a medir. A escrita da sessão nos recibos é vetada (a guarda de Write/Edit e, no
   core, o MOAT), com o teto da casa: mesmo uid, glob e chaves, python.
+- **O carimbo versionado tem atalhos nomeados** (§5, Teto): rebaixamento à mão para `legacy`, carimbo de
+  outro card e projeção tolerada como carimbo. A janela SOFT da REGRA 125 fecha em 2026-12-19.
 
 ## 5. O recibo exigido, a etapa work e o carimbo versionado (SAC-709, fatia 2 do SAC-707)
 
@@ -139,6 +141,14 @@ O condutor não reescreve o critério; só o chama.
   o PR legado rebaseado depois de 05/12 vira HARD: aceito, porque o prazo é curto e o caminho é conduzir o card
   pelo ciclo. Ciclo legado só vale para card começado antes desse corte.
 - **Teto.** O carimbo é arquivo do PR, editável por quem o commita: a regra torna o atalho visível no
-  histórico, não impossível. A REGRA 125 não confere que o PR cite o card (o `pr` do condutor confere). O
+  histórico, não impossível. Três atalhos nomeados, todos visíveis no diff do carimbo: (1) **rebaixar à mão**
+  o carimbo para `receipt_policy: legacy` com `began_at` anterior a 2026-12-05 tira a exigência de recibo, e
+  esse carimbo passa mesmo depois do fim da janela SOFT, porque o corte julga o `began_at` que o próprio
+  carimbo declara; (2) **o carimbo de qualquer card aprova**: o juiz aceita o primeiro carimbo válido do
+  diff cuja identidade de código bate, sem conferir que o card é o deste PR; (3) **projeção tolerada como
+  carimbo**: o commit depois do pre-pr pode tocar as projeções do `ONION_GENERATED` sem `rewind`, e a lista
+  inclui arquivos que o PR também pode mudar de propósito (`.claude-plugin/marketplace.json`,
+  `.claude/validation/lint-rules.md`); a identidade do código também os exclui. A janela SOFT da transição
+  fecha em 2026-12-19 (`LEGACY_SOFT_UNTIL`); dali em diante a falta de carimbo é HARD. A REGRA 125 não confere que o PR cite o card (o `pr` do condutor confere). O
   pre-commit e o gate do próprio pre-pr não julgam o carimbo: antes do pre-pr seria circular, e no
   pre-commit travaria a correção que o `rewind` pede.

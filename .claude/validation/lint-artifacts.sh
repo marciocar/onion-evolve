@@ -6883,10 +6883,16 @@ check_projection_not_in_pr
 #   O QUE MEDE (engineer-cycle.sh lint-pr): o diff contra a base classificado pelo cycle-classify.sh (a fonte única);
 #   trivial passa pelo caminho leve; importante exige um carimbo do PR com caminho full, todas as etapas até o pre-pr
 #   aceitas, recibo em cada etapa com comando (ciclo novo) e o código do HEAD igual ao do pre-pr. A etapa pr é o próprio
-#   PR em que o CI roda. TRANSIÇÃO: o PR cujo 1º commit (data de autor) é anterior a 2026-12-05 sai SOFT; o ciclo legado
-#   só vale para card começado antes desse corte.
+#   PR em que o CI roda. TRANSIÇÃO COM PRAZO: o PR cujo 1º commit tem DATA DE COMMIT anterior a 2026-12-05 sai SOFT até
+#   2026-12-19 (LEGACY_SOFT_UNTIL); dali em diante tudo é HARD. A data de autor não decide (GIT_AUTHOR_DATE a forja); o
+#   rebase reescreve a de commit, e o PR legado rebaseado depois do corte vira HARD (aceito: o caminho é o ciclo). O ciclo
+#   legado só vale para card começado antes do corte. Juiz que não leu (HEAD destacado sem GITHUB_HEAD_REF, git falhando)
+#   sai rc 3 e vira SOFT [ciclo/NAO-JULGOU], nunca «fora de escopo».
 #   TETO: o carimbo é arquivo do PR, escrito pelo condutor e editável por quem o commita; a regra torna o atalho visível
-#   no histórico, não impossível. Não confere que o PR cite o card (o pr do condutor confere).
+#   no histórico, não impossível. Atalhos nomeados: rebaixar o carimbo à mão para receipt_policy legacy com began_at
+#   antigo tira a exigência de recibo (e passa mesmo depois de 19/12); o carimbo válido de QUALQUER card aprova (não
+#   confere que o card é o do PR; o pr do condutor confere que o PR cita o card); e as projeções do ONION_GENERATED, que
+#   incluem .claude-plugin/marketplace.json e .claude/validation/lint-rules.md, passam como carimbo depois do pre-pr.
 # ===========================================================================
 check_cycle_stamp_in_pr() {
   [ "${GITHUB_EVENT_NAME:-}" = pull_request ] || return 0
