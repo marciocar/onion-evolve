@@ -3,7 +3,7 @@ branch: docs/research-orchestration-interface-2026-12
 pr: pendente
 date: 2026-12-04
 reviewed_diff_sha256: pendente
-reviewed_head: f4bc5dc1ec308bc4518da3cbbdf44496ff59fb81
+reviewed_head: 26bc55fed88ba98c938b80e39be29eb2ee1582ee
 findings_total: 52
 findings_real: 47
 findings_blocking: 9
@@ -55,3 +55,7 @@ Não se aplica: o diff não toca código nem guarda, só grafo, prosa e projeç�
 - Conferido por execução, rodando da worktree: `kg-radar.sh` rc 0 (também com `--integrity --schema`) e
   `kg-contract-check.sh` rc 0 (79 nós).
 - O commit do grafo saiu com `--no-verify` como checkpoint. O `ops/pr-finalize.sh` roda o lint inteiro.
+- Depois da passada (head f4bc5dc1e), o grafo mudou só pelo commit `fix(kg)`: quatro códigos soltos nas
+  narrativas (E1, E4, E3, N05) viraram o nome pré-registrado completo ou descrição, porque o contrato
+  KG-SSOT os recusou como termo sem vocabulário. Nenhuma afirmação, opção ou aresta mudou; por isso o
+  `reviewed_head` aponta o commit da correção.
