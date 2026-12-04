@@ -4,7 +4,8 @@
 #
 # Por que existe: a autonomia das sessões e a superação do I3 nasceram fora do ciclo, indo do selo direto para a
 # construção, sem sessão de feature nem card. O maestro decidiu que frente IMPORTANTE não pula
-# collect → refine → start → task → validate-task → task-check → pre-pr → pr, e que o trivial tem caminho leve.
+# collect → refine → start → task → validate-task → work → task-check → pre-pr → pr (a etapa work desde o SAC-709),
+# e que o trivial tem caminho leve.
 # Este script é a ÚNICA fonte de «importante × trivial». O aviso do pulso (baton-pulse.sh), a regra do lint (peça C)
 # e a viagem aos adotantes (peça D) o chamam; nenhum deles reescreve o critério.
 #

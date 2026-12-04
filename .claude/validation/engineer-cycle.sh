@@ -26,6 +26,9 @@
 #   done           o PR gravado está MERGED (o merge é humano; esta etapa só o mede e fecha o card)
 #   O caminho LEVE (declarado por --trivial "<motivo>") é collect → pre-pr → pr → done, e o cycle-classify.sh decide
 #   no pre-pr se ele vale: diff que toca maquinaria recusa e manda subir para o caminho completo (begin --full).
+#   O LEGADO (estado sem receipt_policy, aberto antes da fatia 2 do SAC-707) segue a régua FULL_LEGACY, sem work e sem
+#   recibo exigido; no PR, o carimbo legacy só vale para card começado antes do corte (LEGACY_CUTOFF, 2026-12-05), e o
+#   PR começado antes dele sai SOFT na REGRA 125 até 2026-12-19 (LEGACY_SOFT_UNTIL), HARD dali em diante.
 #
 # ── O TASK MANAGER A CADA TRANSIÇÃO ─────────────────────────────────────────────────────────────
 #   Toda etapa aceita deixa um comentário no card. Status: refine→Todo · start→In Progress · pr→In Review · done→Done

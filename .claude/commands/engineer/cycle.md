@@ -4,7 +4,7 @@ description: Conduz um card pelo ciclo do task manager (collect, refine, start, 
 allowed-tools: Read Bash(bash .claude/validation/engineer-cycle.sh *) Bash(bash .claude/validation/cycle-classify.sh *) Bash(bash .claude/utils/task-manager/tm.sh *) Bash(git *)
 category: engineer
 tags: [cycle, task-manager, gate, workflow]
-version: "1.1.0"
+version: "1.2.0"
 updated: "2026-12-04"
 ---
 
