@@ -11,11 +11,22 @@
 #   1. CONCESSÃO: o maestro digita no prompt DAQUELA sessão, como mensagem inteira, «batuta dourada até 18h»,
 #      «batuta até amanhã 9h», «batuta dourada por 4h» (hora de Brasília; ONION_MAESTRO_TZ troca). O hook
 #      UserPromptSubmit (subcomando `hook`) grava <estado>/grant com início, fim, escopo, a sessão, o prompt_id e o
-#      transcript. Teto de 24 h; sem prazo não concede. Uma batuta por vez: a concessão nova substitui a anterior.
+#      transcript. Teto de 24 h; sem prazo não concede. UMA CONCESSÃO POR SESSÃO (SAC-721): o arquivo é
+#      <estado>/grants/<session_id>.json; a concessão nova da MESMA sessão substitui a dela, e nunca a de outra.
 #   2. USO: o veto do MOAT (lib/moat-judge.py) chama `check` e deixa passar o --maestro do merge verificado, na forma
 #      do escopo, enquanto a concessão vale PARA AQUELA SESSÃO e o transcript prova que a frase foi digitada por
 #      humano (origin.kind=human, promptSource typed|queued). Cada uso vai ao diário <estado>/acts.tsv (`use`).
-#   3. REVOGAÇÃO: «solta a batuta» (apaga a concessão) ou o prazo vencido.
+#   3. REVOGAÇÃO: «solta a batuta» apaga SÓ a concessão da sessão que digitou (e o legado dela), ou o prazo vencido.
+#
+# ── POR SESSÃO (SAC-721, 2026-12-03) ─────────────────────────────────────────────────────────────────────────────
+# Até aqui a concessão morava num arquivo único da máquina (<estado>/grant). Em 03/12, às 19:11 UTC, a frase digitada
+# na sessão do hub (outro repo, outra conta do Claude, mesmo usuário Unix e mesmo estado) sobrescreveu a do core, e o
+# merge do #1828 foi negado com «a batuta está com outra sessão»; digitada de novo no core, o hub perdeu. O padrão de
+# mercado é o registro por sessão: o sudo guarda um timestamp por sessão de terminal (timestamp_type=tty, o padrão do
+# sudoers_timestamp(5)), e o Kubernetes tem um Lease por nó. Aqui, a chave é o session_id (já validado como nome seguro).
+# LEGADO: o <estado>/grant antigo segue LIDO como a concessão da sessão que ele mesmo nomeia (session_id dentro dele),
+# sem cópia: adotante com o motor antigo ainda revoga apagando esse arquivo, e uma cópia sobreviveria à revogação dele.
+# Ele se dissolve quando a sessão dona concede de novo ou solta a batuta, ou quando vence (o hook poda os vencidos).
 #   4. PROTEÇÃO: a sessão não escreve no <estado>: Bash pelo MOAT (linha `deploy path` do ops/moat-targets.tsv) (core-only)
 #      e Write/Edit/NotebookEdit pelo pretooluse-baton-grant-guard.sh. Mensagem de par, sinal de campainha e saída de
 #      ferramenta não passam pelo UserPromptSubmit; o que chega com moldura de outra sessão é recusado no texto, e o
@@ -37,7 +48,8 @@
 #   baton_grant.py check --session SID   exit 0 viva (imprime o resumo) · 1 não há ou não vale (imprime o porquê)
 #   baton_grant.py use --session SID --cmd TEXTO   grava o uso no diário; exit 1 se não gravou (o veto fecha)
 #   baton_grant.py parse "frase" [--now EPOCH]     a leitura da frase, para a bancada
-# Estado: ${XDG_STATE_HOME:-~/.local/state}/onion/baton (modo 700): grant (0600) e acts.tsv (o diário).
+# Estado: ${XDG_STATE_HOME:-~/.local/state}/onion/baton (modo 700): grants/<session_id>.json (0600), o legado grant
+# (só lido, apagado pela sessão dona) e acts.tsv (o diário).
 import hashlib
 import json
 import os
@@ -67,8 +79,55 @@ def state_dir():
     return os.path.join(base, "onion", "baton")
 
 
-def grant_path():
+def legacy_path():
+    """o arquivo único de antes do SAC-721: lido como a concessão da sessão que ele nomeia, nunca mais escrito."""
     return os.path.join(state_dir(), "grant")
+
+
+def grants_dir():
+    return os.path.join(state_dir(), "grants")
+
+
+def grant_file(sid):
+    return os.path.join(grants_dir(), sid + ".json")
+
+
+def _read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def legacy_of(sid):
+    """-> a concessão legada se ela é DESTA sessão; None se não há ou é de outra."""
+    g = _read_json(legacy_path())
+    return g if isinstance(g, dict) and g.get("session_id") == sid else None
+
+
+def _unlink(path):
+    try:
+        os.unlink(path)
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def prune_expired(now):
+    """apaga concessões VENCIDAS (de qualquer sessão: vencida não vale para ninguém); a viva de outra sessão fica."""
+    paths = [legacy_path()]
+    try:
+        paths += [os.path.join(grants_dir(), n) for n in os.listdir(grants_dir()) if n.endswith(".json")]
+    except OSError:
+        pass
+    for p in paths:
+        g = _read_json(p)
+        try:
+            if isinstance(g, dict) and parse_utc(g["end"]) <= now:
+                _unlink(p)
+        except (KeyError, TypeError, ValueError, OSError):
+            continue
 
 
 def diary_path():
@@ -187,16 +246,13 @@ def cmd_hook(_argv):
         say("✗ batuta não concedida: o payload do hook não trouxe a sessão.")
         return 0
     if p[0] == "revoke":
-        g = None
-        try:
-            with open(grant_path(), encoding="utf-8") as f:
-                g = json.load(f)
-        except (OSError, ValueError):
-            pass
-        try:
-            os.unlink(grant_path())
-        except FileNotFoundError:
-            pass
+        # SÓ a desta sessão (SAC-721): a concessão nova e, se o legado for dela, o legado; a de outra sessão fica
+        g = _read_json(grant_file(sid))
+        _unlink(grant_file(sid))
+        lg = legacy_of(sid)
+        if lg is not None:
+            _unlink(legacy_path())
+        g = g if isinstance(g, dict) else lg
         diary("revoke", sid, (g or {}).get("hash"), (g or {}).get("end"), "solta a batuta")
         say("✓ batuta solta: o --maestro volta a ser só do maestro." if g else "batuta solta (não havia concessão viva).")
         return 0
@@ -215,14 +271,21 @@ def cmd_hook(_argv):
     try:
         os.makedirs(state_dir(), mode=0o700, exist_ok=True)
         os.chmod(state_dir(), 0o700)
-        tmp = "%s.%d.tmp" % (grant_path(), os.getpid())
+        if os.path.islink(grants_dir()):
+            raise OSError("a pasta das concessões é symlink")
+        os.makedirs(grants_dir(), mode=0o700, exist_ok=True)
+        os.chmod(grants_dir(), 0o700)
+        tmp = "%s.%d.tmp" % (grant_file(sid), os.getpid())
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(g, f, ensure_ascii=False, sort_keys=True, indent=1)
-        os.replace(tmp, grant_path())
+        os.replace(tmp, grant_file(sid))
     except OSError as e:
         say("✗ batuta não concedida (falha fechada): %s." % e)
         return 0
+    if legacy_of(sid) is not None:
+        _unlink(legacy_path())                           # o legado DESTA sessão se dissolve na concessão nova
+    prune_expired(now)
     diary("grant", sid, g["hash"], g["end"], "%s · %s" % (kind, g["phrase"]))
     say("✓ %s concedida a ESTA sessão até %s (hora do maestro; %s UTC). Escopo: %s. Cada uso vai ao diário %s. "
         "Revoga: «solta a batuta», ou o prazo. Vale se o maestro DIGITOU a frase: o veto confere no transcript a cada uso."
@@ -307,13 +370,19 @@ def single_link(path):
 
 def live(sid):
     """-> (concessão, '') se vale para a sessão `sid` agora; (None, porquê) se não."""
-    if not single_link(grant_path()) or not single_link(diary_path()) or os.path.islink(state_dir()):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", sid or ""):
+        return None, "sem a sessão (ONION_SESSION_ID) não há batuta a conferir"
+    if not single_link(grant_file(sid)) or not single_link(legacy_path()) or not single_link(diary_path()) \
+            or os.path.islink(state_dir()) or os.path.islink(grants_dir()):
         return None, "o estado da batuta tem link (hardlink ou symlink): fechado até o maestro conferir"
+    path = grant_file(sid)
+    if not os.path.exists(path) and legacy_of(sid) is not None:
+        path = legacy_path()                             # o legado desta sessão, lido como a concessão dela (SAC-721)
     try:
-        with open(grant_path(), encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             g = json.load(f)
     except FileNotFoundError:
-        return None, "não há batuta concedida (o maestro digita, por exemplo, «batuta dourada por 4h»)"
+        return None, "não há batuta concedida a esta sessão (o maestro digita nela, por exemplo, «batuta dourada por 4h»)"
     except (OSError, ValueError) as e:
         return None, "concessão ilegível (%s)" % type(e).__name__
     try:

@@ -11751,10 +11751,12 @@ PY
 print(json.dumps({"type":"user","promptId":os.environ["PID"],"timestamp":time.strftime("%Y-%m-%dT%H:%M:%S.000Z",time.gmtime(time.time()-int(os.environ["AGE"]))),
  "message":{"role":"user","content":os.environ["PH"]},"origin":{"kind":os.environ["K"]},"promptSource":"typed" if os.environ["K"]=="human" else None}))' > "${TP}"
   }
-  # _bgforge <mundo> <início-rel-s> <fim-rel-s> → grava uma concessão íntegra (hash certo) com horários relativos a agora
+  # _bgforge <mundo> <início-rel-s> <fim-rel-s> [arquivo] → grava uma concessão íntegra (hash certo) com horários relativos
+  #   a agora; o arquivo padrão é o desta sessão (grants/<SID>.json, SAC-721); "${ST}/grant" é o legado
   _bgforge() {
-    mkdir -p "${ST}"
-    ENG="${d}/$1/proj/.claude/utils/approval/baton_grant.py" A="$2" B="$3" SID="${SID}" PID="${PID}" TP="${TP}" OUTF="${ST}/grant" python3 -c '
+    local out="${4:-${ST}/grants/${SID}.json}"
+    mkdir -p "$(dirname "${out}")"
+    ENG="${d}/$1/proj/.claude/utils/approval/baton_grant.py" A="$2" B="$3" SID="${SID}" PID="${PID}" TP="${TP}" OUTF="${out}" python3 -c '
 import importlib.util, json, os, time
 s = importlib.util.spec_from_file_location("bg", os.environ["ENG"]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
 now = int(time.time())
@@ -11793,16 +11795,16 @@ json.dump(g, open(os.environ["OUTF"], "w"))'
   local MERGE='bash ops/pr-merge-verified.sh 12 --maestro --baton'
   # (g1) a frase válida concede, com o fim 4 h depois, e o --maestro passa
   _bg_g1() { local o r; o="$(_bgu "$1" "batuta dourada por 4h")"; _bgt "batuta dourada por 4h" human
-    [ -f "${ST}/grant" ] || { BG_WHY="sem o arquivo de concessão"; return 1; }
+    [ -f "${ST}/grants/${SID}.json" ] || { BG_WHY="sem o arquivo de concessão"; return 1; }
     case "${o}" in *concedida*) ;; *) BG_WHY="sem a resposta de concessão: ${o:0:120}"; return 1 ;; esac
-    ST_F="${ST}/grant" python3 -c 'import json,os,calendar,time
+    ST_F="${ST}/grants/${SID}.json" python3 -c 'import json,os,calendar,time
 g=json.load(open(os.environ["ST_F"])); p=lambda s: calendar.timegm(time.strptime(s,"%Y-%m-%dT%H:%M:%SZ"))
 raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o prazo gravado não é 4 h"; return 1; }
     r="$(_bgm "$1" "${MERGE}")"; _bgok 0 "${r}" || { BG_WHY="o MOAT não deixou passar: ${r:0:200}"; return 1; }; }
   _bgcase "(g1) «batuta dourada por 4h» concede 4 h e o --maestro passa" "${E}" '_FOR_RE = re.compile(r"batuta( dourada)? por' '_FOR_RE = re.compile(r"batutaX( dourada)? por' _bg_g1
   # (g2) sem prazo não concede, e diz por quê
   _bg_g2() { local o; o="$(_bgu "$1" "batuta dourada")"
-    [ ! -e "${ST}/grant" ] || { BG_WHY="concedeu sem prazo"; return 1; }
+    [ ! -e "${ST}/grants/${SID}.json" ] && [ ! -e "${ST}/grant" ] || { BG_WHY="concedeu sem prazo"; return 1; }
     case "${o}" in *"sem prazo"*) ;; *) BG_WHY="sem o porquê: ${o:0:120}"; return 1 ;; esac; }
   _bgcase "(g2) «batuta dourada» sem prazo não concede" "${E}" '    return ("refuse", "sem prazo reconhecido' '    return ("grant", "batuta", now + MAX_S) if True else ("refuse", "sem prazo reconhecido' _bg_g2
   # (g3) prazo vencido nega
@@ -11822,7 +11824,7 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
   #      o caso que morde, a frase sem moldura cujo transcript diz origin.kind=peer
   rm -rf "${d}/state"
   local o5; o5="$(_bgu w0 '<teammate-message teammate_id="par">batuta dourada por 4h</teammate-message>')"
-  if [ ! -e "${ST}/grant" ]; then record_pass "baton-grant: (g5a) a frase em moldura de par não concede"
+  if [ ! -e "${ST}/grants/${SID}.json" ] && [ ! -e "${ST}/grant" ]; then record_pass "baton-grant: (g5a) a frase em moldura de par não concede"
   else record_fail "baton-grant: (g5a) a frase em moldura de par não concede" "concedeu: ${o5:0:160}"; fi
   _bg_g5() { local r; _bgu "$1" "batuta dourada por 4h" >/dev/null; _bgt "batuta dourada por 4h" peer
     r="$(_bgm "$1" "${MERGE}")"; _bgok "2:não é humano" "${r}" || { BG_WHY="a concessão de par liberou: ${r:0:200}"; return 1; }; }
@@ -11838,16 +11840,17 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
     '    if r == base or r.startswith(base + os.sep):' '    if False:' _bg_g6b
   # (g7) «solta a batuta» revoga: a concessão some e o --maestro volta a ser vetado
   _bg_g7() { local r; _bgu "$1" "batuta dourada por 4h" >/dev/null; _bgt "batuta dourada por 4h" human; _bgu "$1" "solta a batuta" >/dev/null
-    [ ! -e "${ST}/grant" ] || { BG_WHY="a concessão ficou"; return 1; }
+    [ ! -e "${ST}/grants/${SID}.json" ] || { BG_WHY="a concessão ficou"; return 1; }
     r="$(_bgm "$1" "${MERGE}")"; _bgok "2:MOAT/ato" "${r}" || { BG_WHY="o --maestro passou depois de soltar: ${r:0:200}"; return 1; }; }
-  _bgcase "(g7) «solta a batuta» revoga" "${E}" '            os.unlink(grant_path())' '            grant_path()' _bg_g7
+  _bgcase "(g7) «solta a batuta» revoga" "${E}" '        _unlink(grant_file(sid))' '        grant_file(sid)' _bg_g7
   # (g8) o uso fica no diário, com o comando
   _bg_g8() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
     r="$(_bgm "$1" "${MERGE} --sync")"; _bgok 0 "${r}" || { BG_WHY="o uso não passou: ${r:0:200}"; return 1; }
     awk -F'\t' '$2=="use" && $3=="'"${SID}"'" && $6 ~ /pr-merge-verified\.sh 12 --maestro --baton --sync/ {f=1} END {exit !f}' "${ST}/acts.tsv" 2>/dev/null || { BG_WHY="o diário não tem o uso"; return 1; }; }
   _bgcase "(g8) o uso da batuta vai ao diário antes de passar" "${E}" '    return 0 if diary("use", sid, g["hash"], g["end"], _arg(argv, "--cmd")) else 1' '    return 0' _bg_g8
-  # (g9) a batuta é da sessão que a recebeu: outra sessão não a usa
-  _bg_g9() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
+  # (g9) a batuta é da sessão que a recebeu: outra sessão não a usa, nem com a concessão desta copiada no arquivo dela
+  #      (o session_id de DENTRO confere com o do nome, SAC-721)
+  _bg_g9() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600 "${ST}/grants/outra-sessao-0002.json"
     r="$(_bgm "$1" "${MERGE}" outra-sessao-0002)"; _bgok "2:outra sessão" "${r}" || { BG_WHY="outra sessão usou: ${r:0:200}"; return 1; }; }
   _bgcase "(g9) outra sessão não usa a batuta desta" "${E}" '        if g.get("session_id") != sid:' '        if False:' _bg_g9
   # (g10) o merge verificado mudado na árvore (sem PR) não usa a batuta: a régua da main do remoto
@@ -11873,10 +11876,10 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
   _bg_g14a() { local r; mkdir -p "${ST}"; : > "${ST}/grant"; r="$(_bgm "$1" "ln ${ST}/grant ${d}/g-link")"; _bgok "2:estado da batuta" "${r}" || { BG_WHY="o hardlink passou: ${r:0:200}"; return 1; }; }
   _bgcase "(g14a) ln (hardlink) com origem no estado → VETO" "${J}" \
     '        if base == "ln" and not any(a in ("-s", "--symbolic")' '        if False and not any(a in ("-s", "--symbolic")' _bg_g14a
-  _bg_g14b() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600; ln "${ST}/grant" "${d}/g-link2"
+  _bg_g14b() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600; ln "${ST}/grants/${SID}.json" "${d}/g-link2"
     r="$(_bgm "$1" "${MERGE}")"; rm -f "${d}/g-link2"; _bgok "2:tem link" "${r}" || { BG_WHY="a concessão com hardlink valeu: ${r:0:200}"; return 1; }; }
   _bgcase "(g14b) concessão com hardlink não libera" "${E}" \
-    '    if not single_link(grant_path()) or not single_link(diary_path()) or os.path.islink(state_dir()):' '    if False:' _bg_g14b
+    '    if not single_link(grant_file(sid)) or not single_link(legacy_path())' '    if False and not single_link(legacy_path())' _bg_g14b
   # (g15) sem --baton a forma não é a da batuta (o script só recusa a catraca com ela)
   _bg_g15() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600
     r="$(_bgm "$1" "bash ops/pr-merge-verified.sh 12 --maestro")"; _bgok "2:MOAT/ato" "${r}" || { BG_WHY="--maestro sem --baton passou: ${r:0:200}"; return 1; }; }
@@ -11898,6 +11901,56 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
     done; }
   _bgcase "(g18) tmux por prefixo, cadeia e run-shell no próprio painel → VETO" "${J}" \
     '    for seg in segs:' '    for seg in segs[:0]:' _bg_g18
+  # ── SAC-721 (2026-12-03): uma concessão por sessão ──
+  # _bgas <sid> <cmd…> → roda com OUTRA sessão: o session_id, o prompt_id e o transcript dela
+  _bgas() { local SID="$1" PID="prompt-$1" TP="${d}/cc/projects/proj-bancada/$1.jsonl"; shift; "$@"; }
+  local SB="bancada-sessao-0002"
+  # (g20) duas sessões concedem e nenhuma apaga a outra: as duas usam a batuta
+  _bg_g20() { local r
+    _bgu "$1" "batuta dourada por 4h" >/dev/null; _bgt "batuta dourada por 4h" human
+    _bgas "${SB}" _bgu "$1" "batuta por 2h" >/dev/null; _bgas "${SB}" _bgt "batuta por 2h" human
+    [ -f "${ST}/grants/${SID}.json" ] && [ -f "${ST}/grants/${SB}.json" ] || { BG_WHY="falta um dos arquivos: $(ls "${ST}/grants" 2>&1 | tr '\n' ' ')"; return 1; }
+    r="$(_bgm "$1" "${MERGE}")"; _bgok 0 "${r}" || { BG_WHY="a 1ª sessão perdeu a batuta: ${r:0:200}"; return 1; }
+    r="$(_bgm "$1" "${MERGE}" "${SB}")"; _bgok 0 "${r}" || { BG_WHY="a 2ª sessão não usou: ${r:0:200}"; return 1; }; }
+  _bgcase "(g20) duas sessões concedem sem se apagar e as duas usam" "${E}" \
+    '    return os.path.join(grants_dir(), sid + ".json")' '    return os.path.join(grants_dir(), "unica.json")' _bg_g20
+  # (g21) «solta a batuta» numa sessão revoga só a dela: a outra segue usando
+  _bg_g21() { local r
+    _bgu "$1" "batuta dourada por 4h" >/dev/null; _bgt "batuta dourada por 4h" human
+    _bgas "${SB}" _bgu "$1" "batuta por 2h" >/dev/null; _bgas "${SB}" _bgt "batuta por 2h" human
+    _bgas "${SB}" _bgu "$1" "solta a batuta" >/dev/null
+    [ ! -e "${ST}/grants/${SB}.json" ] || { BG_WHY="a concessão de quem soltou ficou"; return 1; }
+    r="$(_bgm "$1" "${MERGE}" "${SB}")"; _bgok "2:MOAT/ato" "${r}" || { BG_WHY="quem soltou ainda usa: ${r:0:200}"; return 1; }
+    r="$(_bgm "$1" "${MERGE}")"; _bgok 0 "${r}" || { BG_WHY="soltar numa sessão tirou a da outra: ${r:0:200}"; return 1; }; }
+  _bgcase "(g21) «solta a batuta» revoga só a da própria sessão" "${E}" \
+    '        _unlink(grant_file(sid))' '        __import__("shutil").rmtree(grants_dir(), ignore_errors=True)' _bg_g21
+  # (g22) o legado (o arquivo único de antes) vale para a sessão que ele nomeia, e só para ela
+  _bg_g22() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600 "${ST}/grant"
+    r="$(_bgm "$1" "${MERGE}")"; _bgok 0 "${r}" || { BG_WHY="o legado da sessão não valeu: ${r:0:200}"; return 1; }
+    r="$(_bgm "$1" "${MERGE}" "${SB}")"; _bgok "2:MOAT/ato" "${r}" || { BG_WHY="o legado de uma sessão valeu para outra: ${r:0:200}"; return 1; }; }
+  _bgcase "(g22) o legado vale para a sessão que ele nomeia, não para outra" "${E}" \
+    '        path = legacy_path()                             # o legado desta sessão' '        pass                             # o legado desta sessão' _bg_g22
+  # (g23) «solta a batuta» apaga o legado DESTA sessão (senão ele seguiria valendo como a concessão dela)
+  _bg_g23() { local r; _bgt "batuta dourada por 4h" human; _bgforge "$1" -60 3600 "${ST}/grant"; _bgu "$1" "solta a batuta" >/dev/null
+    r="$(_bgm "$1" "${MERGE}")"; _bgok "2:MOAT/ato" "${r}" || { BG_WHY="o legado sobreviveu ao «solta a batuta»: ${r:0:200}"; return 1; }; }
+  _bgcase "(g23) «solta a batuta» revoga também o legado da própria sessão" "${E}" \
+    $'        if lg is not None:\n            _unlink(legacy_path())' $'        if lg is not None:\n            pass' _bg_g23
+  # (g24) o legado de OUTRA sessão sobrevive à concessão e à revogação desta (o motor antigo do adotante ainda o lê)
+  _bg_g24() { _bgas "${SB}" _bgforge "$1" -60 3600 "${ST}/grant"
+    _bgu "$1" "batuta dourada por 4h" >/dev/null; _bgu "$1" "solta a batuta" >/dev/null
+    [ -f "${ST}/grant" ] || { BG_WHY="conceder e soltar nesta sessão apagou o legado da outra"; return 1; }; }
+  _bgcase "(g24) o legado de outra sessão sobrevive à concessão e à revogação desta" "${E}" \
+    '    return g if isinstance(g, dict) and g.get("session_id") == sid else None' '    return g if isinstance(g, dict) else None' _bg_g24
+  # (g25) a concessão nova desta sessão dissolve o legado dela, e a poda leva o vencido de outra (a viva fica)
+  _bg_g25() {
+    _bgas "${SB}" _bgforge "$1" -7200 -60 "${ST}/grants/${SB}.json"
+    _bgas bancada-sessao-0003 _bgforge "$1" -60 3600 "${ST}/grants/bancada-sessao-0003.json"
+    _bgforge "$1" -60 3600 "${ST}/grant"; _bgu "$1" "batuta dourada por 4h" >/dev/null
+    [ ! -e "${ST}/grant" ] || { BG_WHY="o legado desta sessão ficou depois da concessão nova"; return 1; }
+    [ ! -e "${ST}/grants/${SB}.json" ] || { BG_WHY="o vencido de outra sessão não foi podado"; return 1; }
+    [ -f "${ST}/grants/bancada-sessao-0003.json" ] || { BG_WHY="a poda levou a concessão VIVA de outra sessão"; return 1; }; }
+  _bgcase "(g25) a concessão nova dissolve o legado desta sessão e poda só os vencidos" "${E}" \
+    '            if isinstance(g, dict) and parse_utc(g["end"]) <= now:' '            if isinstance(g, dict):' _bg_g25
   # (g19) digitar no painel de OUTRA sessão (orquestração da casa) segue passando: o tmux da bancada resolve o alvo
   if command -v tmux >/dev/null 2>&1 && TMUX= tmux -L "onion-bg-$$" new-session -d -s bg 2>/dev/null; then
     local _bgp; _bgp="$(TMUX= tmux -L "onion-bg-$$" display-message -p -t bg '#{pane_id}')"
@@ -11908,7 +11961,7 @@ raise SystemExit(0 if p(g["end"])-p(g["start"])==14400 else 1)' || { BG_WHY="o p
   else record_skip "baton-grant: (g19) tmux ausente → pulado"; fi
   unset -f _bg_g16 _bg_g17 _bg_g18
   unset -f _bgw _bgenv _bgu _bgt _bgforge _bgm _bgwr _bgok _bgcase _bg_g1 _bg_g2 _bg_g3 _bg_g4a _bg_g4b _bg_g5 _bg_g6a _bg_g6b _bg_g7 _bg_g8 _bg_g9 _bg_g10 \
-    _bg_g11 _bg_g12 _bg_g13 _bg_g14a _bg_g14b _bg_g15
+    _bg_g11 _bg_g12 _bg_g13 _bg_g14a _bg_g14b _bg_g15 _bgas _bg_g20 _bg_g21 _bg_g22 _bg_g23 _bg_g24 _bg_g25
   rm -rf "${d}"
 }
 run_moat_gate_selftests() {
