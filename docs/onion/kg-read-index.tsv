@@ -304,6 +304,7 @@
 .claude/hooks/stop-merge-command-precheck.sh	E_REFUTADOR_REPROVOU_DOIS_FALSOS_POSITIVOS	docs/evolution/research/guard-merge-command-precheck-2026-12/merge-command-precheck-2026-12.kg.yaml
 .claude/hooks/stop-superacao-guard.sh	D_STOP_HOOK_LEXICO_COM_JANELA	docs/evolution/research/guard-stop-superacao-2026-12/stop-superacao-2026-12.kg.yaml
 .claude/hooks/task-manager-provider-hook.sh	D_FIX_D2	docs/onion/graph/arandek-adoption-dogfood-2026-07.kg.yaml
+.claude/hooks/worklog-precompact-breadcrumb.sh	E_OBJECAO_BREADCRUMB_NO_OP_NA_MAIN	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
 .claude/rules/dissect-lens.md	C_LENTES_CASAM_O_ARTEFATO_NAO_A_INVOCACAO	docs/evolution/research/evolve-round-2026-10/evolve-round-2026-10.kg.yaml
 .claude/rules/kg-grammar.md	C_CLASSE_NAO_CONFERIVEL_E_O_MARCADOR_PRIVATE_CITE	docs/evolution/research/guard-private-repo-cite-2026-11/private-repo-cite-2026-11.kg.yaml
 .claude/rules/kg-grammar.md	C_CLASSE_NAO_CONFERIVEL_SEM_LEITOR	docs/evolution/research/guard-private-repo-cite-2026-11/private-repo-cite-2026-11.kg.yaml
@@ -606,6 +607,7 @@
 .claude/validation/kg-contract-check.sh	E_GERADORES_ESCREVEM_O_CONTRATO_V3	docs/evolution/research/contrato-kg-absorcao-2026-10/contrato-kg-absorcao-2026-10.kg.yaml
 .claude/validation/kg-corpus-grep.sh	E_AS_DUAS_CURAS_COM_CONTRAPROVA	docs/evolution/research/medidores-silenciosos-2026-10/medidores-silenciosos-2026-10.kg.yaml
 .claude/validation/kg-corpus-grep.sh	E_CORPUS_VIROU_INSTRUMENTO_DE_ISENCAO	docs/evolution/research/radar-E3-2026-10-03-r6/radar-E3-2026-10-03-r6.kg.yaml
+.claude/validation/kg-corpus-grep.sh	E_OBJECAO_ORCAMENTO_POR_ETAPA_SEM_CLAIM	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
 .claude/validation/kg-corpus-grep.sh	Q_LEITORES_DO_CORPUS_SO_ENUMERAM_KG_YAML_1122	docs/onion/graph/sinais-de-campo-2026-09.kg.yaml
 .claude/validation/kg-coverage-baseline.txt	C_OPCAO_C_ADOTAR_SARIF_E_INTERCAMBIO	docs/evolution/research/engenharia-de-corpus-de-regras-2026-10/engenharia-de-corpus-de-regras-2026-10.kg.yaml
 .claude/validation/kg-coverage-baseline.txt	E_OBJECAO_6_CATRACA_JA_E_MENOS_PERMISSIVO	docs/evolution/research/engenharia-de-corpus-de-regras-2026-10/engenharia-de-corpus-de-regras-2026-10.kg.yaml
@@ -1934,6 +1936,19 @@ docs/evolution/research/compartilhamento-individuo-organizacao-2026-09/compartil
 docs/evolution/research/compartilhamento-individuo-organizacao-2026-09/compartilhamento-individuo-organizacao-2026-09.kg.yaml	Q_INDIVIDUAL_ORGANIZATION_SHARING_VS_SURVEILLANCE	docs/evolution/research/compartilhamento-individuo-organizacao-2026-09/compartilhamento-individuo-organizacao-2026-09.kg.yaml
 docs/evolution/research/compartilhamento-individuo-organizacao-2026-09/compartilhamento-individuo-organizacao-2026-09.kg.yaml	Q_R2_REVISAO_DO_SELO_C	docs/evolution/research/compartilhamento-individuo-organizacao-2026-09/compartilhamento-individuo-organizacao-2026-09.kg.yaml
 docs/evolution/research/compartilhamento-individuo-organizacao-2026-09/compartilhamento-individuo-organizacao-2026-09.kg.yaml	Q_R3_EMENDAS_DE_MECANISMO_AO_DESENHO_DE_C	docs/evolution/research/compartilhamento-individuo-organizacao-2026-09/compartilhamento-individuo-organizacao-2026-09.kg.yaml
+docs/evolution/research/context-management-2026-12/SYNTHESIS.md	Q_CONTEXT_MANAGEMENT_CC_SESSIONS_1204	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
+docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml	C_OPCAO_A_CONTEXTO_MEDIDO	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
+docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml	D_CONTEXT_MANAGEMENT_CC_SESSIONS_1204	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
+docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml	E_LACUNAS_CONTEXT_MANAGEMENT_1204	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
+docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml	E_OBJECAO_CORTE_ARTIFACT_TRACKING_MAIS_FRACO	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
+docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml	E_OBJECAO_CORTE_EFEMERO_VS_DURAVEL	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
+docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml	E_OBJECAO_CORTE_FACTORY_AUTOAVALIACAO	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
+docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml	E_OBJECAO_CORTE_MENOS_84_SEM_RAZAO	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
+docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml	E_OBJECAO_CORTE_RESUMO_ANCORADO_INCREMENTAL	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
+docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml	E_OBJECAO_EMERGENTE_OUTROS_HARNESSES_SEM_CLAIM	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
+docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml	E_OBJECAO_NAO_LIDA_COOKBOOK_CONTEXT_ENGINEERING	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
+docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml	E_OBJECAO_NAO_LIDA_TIANPAN	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
+docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml	E_OBJECAO_PROBES_FACTORY_CORTADOS	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
 docs/evolution/research/contrato-kg-absorcao-2026-10/data/provenance-triage/REPORT.md	E_TRIAGEM_DA_PROVENANCE_DO_CORPUS	docs/evolution/research/contrato-kg-absorcao-2026-10/contrato-kg-absorcao-2026-10.kg.yaml
 docs/evolution/research/contrato-kg-absorcao-2026-10/data/provenance-triage/o3-universe.tsv	E_ONDA_O2_APLICADA	docs/evolution/research/contrato-kg-absorcao-2026-10/contrato-kg-absorcao-2026-10.kg.yaml
 docs/evolution/research/contrato-kg-absorcao-2026-10/data/provenance-triage/o7-juiz-resumo.md	E_ID_E_CAMINHO_FORA_DO_ALCANCE_DA_REGRA_30	docs/evolution/research/guard-projection-ids-2026-10/projection-ids-2026-10.kg.yaml
@@ -2402,6 +2417,7 @@ docs/evolution/research/poda-instruction-bloat-2026-09/poda-instruction-bloat-20
 docs/evolution/research/poda-instruction-bloat-2026-09/poda-instruction-bloat-2026-09.kg.yaml	C_OPCAO_D_NAO_PODAR	docs/evolution/research/poda-instruction-bloat-2026-09/poda-instruction-bloat-2026-09.kg.yaml
 docs/evolution/research/poda-instruction-bloat-2026-09/poda-instruction-bloat-2026-09.kg.yaml	D_PODA_INSTRUCTION_BLOAT_CLAUDE_MD_E_SKILLS	docs/evolution/research/poda-instruction-bloat-2026-09/poda-instruction-bloat-2026-09.kg.yaml
 docs/evolution/research/poda-instruction-bloat-2026-09/poda-instruction-bloat-2026-09.kg.yaml	E_LACUNAS_DECLARADAS_PODA_0903	docs/evolution/research/poda-instruction-bloat-2026-09/poda-instruction-bloat-2026-09.kg.yaml
+docs/evolution/research/poda-instruction-bloat-2026-09/poda-instruction-bloat-2026-09.kg.yaml	E_OBJECAO_EIXO_MERCADO_CAPITAL_VAZIO	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
 docs/evolution/research/port-spikes-qwen-vibe-2026-11/PRE-REGISTRO-R2.md	Q_PORT_SPIKES_RODADA_2_LACUNAS_1104	docs/evolution/research/port-spikes-qwen-vibe-2026-11/port-spikes-qwen-vibe-2026-11.kg.yaml
 docs/evolution/research/port-spikes-qwen-vibe-2026-11/PRE-REGISTRO.md	C_PORT_SPIKE_CRITERIO_DA_PORTA_1103	docs/evolution/research/port-spikes-qwen-vibe-2026-11/port-spikes-qwen-vibe-2026-11.kg.yaml
 docs/evolution/research/port-spikes-qwen-vibe-2026-11/SYNTHESIS.md	Q_PORT_SPIKES_VETO_QWEN_VIBE_1103	docs/evolution/research/port-spikes-qwen-vibe-2026-11/port-spikes-qwen-vibe-2026-11.kg.yaml
@@ -2733,6 +2749,7 @@ docs/onion/graph/federation-research-2026-06-reconciled.kg.yaml	E_ORIGEM_DOS_IDS
 docs/onion/graph/fios-abertos.kg.yaml	PO_ferramenta_da_vps_nao_se_encerra	docs/evolution/research/stack-harmonia-2026-08/stack-harmonia-2026-08.kg.yaml
 docs/onion/graph/identidade-onion-vps-2026-08.kg.yaml	E_REFUTA_Q_LACUNA_DECISAO_MAIS_CODIGO	docs/onion/graph/identidade-onion-vps-2026-08.kg.yaml
 docs/onion/graph/kg-diagnose-design-2026-07.kg.yaml	D_p6_diagnose_delivered	docs/onion/graph/relay-gustavo-pulga-triage-2026-07.kg.yaml
+docs/onion/graph/linear-parked-2026-12.kg.yaml	E_OBJECAO_LIMIAR_EFETIVO_NAO_MEDIDO	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
 docs/onion/graph/m2-bridge-logto-2026-07.kg.yaml	C_dissent_auth_transversal	docs/onion/graph/vps-shared-tools-2026-07.kg.yaml
 docs/onion/graph/m2-bridge-logto-2026-07.kg.yaml	C_premise_partially_false	docs/evolution/research/email-logto-2026-08/email-logto-2026-08.kg.yaml
 docs/onion/graph/m2-bridge-logto-2026-07.kg.yaml	D_email_plus_logto_connector	docs/onion/graph/vps-shared-tools-2026-07.kg.yaml

@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1533 itens abertos** em 195 grafo(s) com aberto (de 256 no escopo) · 184 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1545 itens abertos** em 196 grafo(s) com aberto (de 257 no escopo) · 185 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -115,6 +115,23 @@
 | 3.0 | `C_SUPERACAO_20261126_TAC_WEB_NAVIGATION_OFTEN_OBSTACLE` | onion-evolve-persona-2026-11 | O trecho da seção 7.3 do TheAgentCompany com o achado hedgeado: navegação web é 'frequentemente' obstáculo (no ownCloud o po |
 | 3.0 | `C_SUPERACAO_20261126_VEND2_HELPFULNESS_SUSPECTED` | onion-evolve-persona-2026-11 | A formulação hedgeada do Project Vend 2: 'We suspect...' seguida da comparação com 'a friend who just wants to be nice'; liga  |
 | 3.0 | `C_SUPERACAO_20261126_VEND2_PROCEDURES_AMONG_MOST_IMPACTFUL` | onion-evolve-persona-2026-11 | A frase do Project Vend 2 ('Among the most impactful changes...') e a passagem 'bureaucracy matters': procedimentos e checklists c |
+
+## context-management-2026-12 — 12 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 96.0 | `Q_CONTEXT_MANAGEMENT_CC_SESSIONS_1204` | context-management-2026-12 | O Onion pode assumir o gerenciamento de contexto das sessões do Claude Code em dez/2026, e como: quando compactar ou abrir sessã |
+| 75.0 | `D_CONTEXT_MANAGEMENT_CC_SESSIONS_1204` | context-management-2026-12 | DECISÃO ABERTA: como o Onion gere o contexto das sessões do CC — A contexto-medido, B bilhete-antes-do-auto, C compactação-g |
+| 24.0 | `C_OPCAO_A_CONTEXTO_MEDIDO` | context-management-2026-12 | OPÇÃO A — CONTEXTO-MEDIDO: instrumentar primeiro (limiar efetivo de auto-compact, PreCompact com marcador e tamanho em qualque |
+| 23.4 | `C_OPCAO_B_BILHETE_ANTES_DO_AUTO` | context-management-2026-12 | OPÇÃO B — BILHETE-ANTES-DO-AUTO: hook mede o contexto após o turno; no limiar derivado da medida da casa, PreToolUse nega fer |
+| 20.4 | `E_LACUNAS_CONTEXT_MANAGEMENT_1204` | context-management-2026-12 | LACUNAS: 21 claims confirmadas, 4 refutadas, 0 não verificadas; 41 fontes e 45 claims cortadas por orçamento. Elenxo: 54 objeç |
+| 14.4 | `C_OPCAO_C_COMPACTACAO_GUIADA` | context-management-2026-12 | OPÇÃO C — COMPACTAÇÃO-GUIADA: manter o auto-compact nativo, com /compact <dica> no fechamento de etapa e o STATE.md como res |
+| 3.6 | `C_OPCAO_E_TRANSCRITO_COMO_MEMORIA` | context-management-2026-12 | OPÇÃO E — TRANSCRITO COMO CAMADA DE MEMÓRIA: histórico pesquisável (grep no JSONL) como fonte de recall da sessão nova. |
+| 3.3 | `C_SUPERACAO_20261204_ANCHOR_EXTRACTION_LITERAL_ONLY` | context-management-2026-12 | Em retenção LITERAL de valores recorrentes (paths, SHAs, PRs, erros, URLs), um extrator determinístico retém 79,1% contra no m |
+| 3.3 | `C_SUPERACAO_20261204_COMPACT_BENCH_CC_PROMPT_NOT_PRODUCT` | context-management-2026-12 | No Compact-Bench, a retenção em produção foi 15,7% (1ª fronteira, n=106) e 19,9% (2ª, n=27); o 15,0% é do PROMPT do Claude  |
+| 3.3 | `C_SUPERACAO_20261204_FROZEN_OBLIGATIONS_LIST_AT_STOP` | context-management-2026-12 | Reapresentar no ponto de parada a lista congelada e explícita das obrigações pendentes passou 10/10 runs (240/240) contra 5/10  |
+| 3.3 | `C_SUPERACAO_20261204_SERVER_COMPACT_TRIGGER_150K` | context-management-2026-12 | A compactação server-side compact_20260112 tem trigger padrão de 150.000 input_tokens (mínimo 50.000) e `instructions` substit |
+| 1.5 | `C_OPCAO_D_STATUS_QUO_400K` | context-management-2026-12 | OPÇÃO D — STATUS QUO + PADRÃO 400K: aceitar o padrão da 2.1.334 sem instrumentar. |
 
 ## postmerge-projection-writer-2026-10 — 7 item(ns)
 
