@@ -24,6 +24,15 @@
 #                  de carimbo (resíduo da branch, ONION_GENERATED, o carimbo do ciclo) (SAC-732); ou a cabeça rebaseada com a
 #                  mesma identidade de código do pre-pr (o rebase de rotina do pr-finalize) e só carimbo a mais
 #   done           o PR gravado está MERGED (o merge é humano; esta etapa só o mede e fecha o card)
+#   ENTREGA POR PUSH (SAC-774, begin --delivery push --target <branch>): sem PR. A base do pre-pr é origin/<target>
+#   (sem push: CYCLE_BASE → origin/<target> → branch de integração do resolve-integration-branch.sh → origin/main).
+#   pr             a cabeça de origin/<target> (ls-remote) contém o HEAD local, que é o do pre-pr ou ele mais só carimbo.
+#                  Push é git direto, sem comando da casa: esta etapa NÃO exige recibo (as anteriores seguem exigindo)
+#   done           comentário «ACEITE DA ENTREGA» com ACEITA na linha de STATUS depois da etapa pr, e o HEAD entregue
+#                  ainda contido em origin/<target>
+#   LIMITES DECLARADOS do push: o pipeline (CI/deploy da branch de ambiente) NÃO é medido (não há forge de pipeline;
+#   o aceite humano no card é a prova); a REGRA 125 só roda em contexto de PR, então no push o carimbo é REGISTRO
+#   (delivery, target, base), não juiz; e o fast-forward é medido por ancestralidade, não se o push foi forçado.
 #   O caminho LEVE (declarado por --trivial "<motivo>") é collect → pre-pr → pr → done, e o cycle-classify.sh decide
 #   no pre-pr se ele vale: diff que toca maquinaria recusa e manda subir para o caminho completo (begin --full).
 #   O LEGADO (estado sem receipt_policy, aberto antes da fatia 2 do SAC-707) segue a régua FULL_LEGACY, sem work e sem
@@ -480,6 +489,9 @@ def write_stamp(st, cid=None):
     stamp = {'schema': 'onion.cycle-stamp/v1', 'card': card, 'path': st['path'],
              'receipt_policy': 'required' if required(st) else 'legacy', 'began_at': st.get('began_at'),
              'pre_pr_head': head, 'code_id': cid,
+             # SAC-774: a entrega e a base com que o code_id foi medido (a REGRA 125 mede com a mesma base)
+             'delivery': st.get('delivery') or 'pr', 'target': st.get('target'),
+             'base': ((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('base') or base_ref(st),
              'stages': {s: dict({'done_at': v.get('done_at'), 'receipt': (v.get('evidence') or {}).get('receipt')},
                                 **({'phase_receipts': (v.get('evidence') or {})['phase_receipts']}
                                    if 'phase_receipts' in (v.get('evidence') or {}) else {}))
@@ -495,6 +507,11 @@ def judge_stamp(repo, rel, br, base_ref):
     try: d = json.load(open(os.path.join(repo, rel), encoding='utf-8'))
     except (OSError, ValueError) as e: return [f'{rel} ilegível: {e}'], None
     if not isinstance(d, dict) or d.get('card') != card: return [f'{rel}: o card do carimbo não é o do nome do arquivo'], None
+    # a base gravada no carimbo (SAC-774) mede o code_id quando a ref existe neste clone; senão, a do contexto de PR
+    sb = d.get('base')
+    if isinstance(sb, str) and re.fullmatch(r'[\w./-]+', sb) and '..' not in sb \
+            and git(['rev-parse', '--verify', '--quiet', sb + '^{commit}'], repo).returncode == 0:
+        base_ref = sb
     if d.get('path') != 'full':
         return [f'{rel}: caminho {d.get("path")!r}, e o diff toca maquinaria: o caminho leve não vale (begin {card} --full)'], None
     pol = d.get('receipt_policy'); sts = d.get('stages') if isinstance(d.get('stages'), dict) else {}
@@ -550,7 +567,9 @@ def lint_pr(argv):
     repo = argv[argv.index('--repo') + 1] if '--repo' in argv else git(['rev-parse', '--show-toplevel'], os.getcwd()).stdout.strip()
     if not repo or git(['rev-parse', '--git-dir'], repo).returncode != 0:
         print(f'não é repositório git: {repo or "?"}', file=sys.stderr); return 3
-    base_ref = os.environ.get('CYCLE_BASE', 'origin/main')
+    # a base do PR: CYCLE_BASE (override) → origin/<GITHUB_BASE_REF> (o destino do PR no CI, SAC-774) → origin/main
+    gbr = os.environ.get('GITHUB_BASE_REF', '')
+    base_ref = os.environ.get('CYCLE_BASE') or ('origin/' + gbr if re.fullmatch(r'[\w./-]+', gbr) and '..' not in gbr else 'origin/main')
     br = os.environ.get('GITHUB_HEAD_REF') or git(['rev-parse', '--abbrev-ref', 'HEAD'], repo).stdout.strip()
     if br in ('main', 'master'): print(f'fora de escopo: branch {br}'); return 0
     if br in ('HEAD', ''): print('não li a branch (HEAD destacado sem GITHUB_HEAD_REF, ou o git falhou)', file=sys.stderr); return 3

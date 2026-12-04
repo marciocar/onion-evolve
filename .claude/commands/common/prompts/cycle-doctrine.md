@@ -171,8 +171,33 @@ O condutor não reescreve o critério; só o chama.
   (mover `"Bash(rm:*)"` de `deny` para `allow`, ou o `check_auth` para depois do `rm -rf`). Sem rebase o delta
   pega o movimento (achado 1 da 2ª passada); com rebase, que é o caminho NORMAL do fechamento do PR, o atalho vale: a garantia contra linha movida é só do PR não rebaseado depois do pre-pr (gatilho para fechar: SAC-780, identidade do código com contexto); (5) **reescrever juntos `pre_pr_head` e `code_id`**: o
   juiz confere um contra o outro, não contra o que o condutor mediu, então o carimbo à mão com o sha de um commit
-  posterior e o `code_id` dele passa. Limite de medida: o pre-pr mede o `code_id` contra o `origin/main` LOCAL;
-  com a worktree atrás do fork, a base dele diverge da do CI e o `code_id` também. A janela SOFT da transição
+  posterior e o `code_id` dele passa. Limite de medida: o pre-pr mede o `code_id` contra a base LOCAL (a da §6, gravada no
+  carimbo); com a worktree atrás do fork, a base dele diverge da do CI e o `code_id` também. A janela SOFT da transição
   fecha em 2026-12-19 (`LEGACY_SOFT_UNTIL`); dali em diante a falta de carimbo é HARD. A REGRA 125 não confere que o PR cite o card (o `pr` do condutor confere). O
   pre-commit e o gate do próprio pre-pr não julgam o carimbo: antes do pre-pr seria circular, e no
   pre-commit travaria a correção que o `rewind` pede.
+
+## 6. A entrega por push direto e a base derivada (SAC-774)
+
+**De onde vem.** Sinal do hub de 04/12: a homologação de um adotante publica por push em fast-forward na
+branch de ambiente, sem PR, e o ciclo travava no `pr`; e a base fixa `origin/main` dava «NÃO MEDI» no
+pre-pr de repo GitFlow (`develop`/`staging`/`master`).
+
+- **Abrir com a entrega:** `engineer-cycle.sh begin <CARD> --delivery push --target <branch>`. Um sem o
+  outro é uso errado (rc 2). Num ciclo que ainda não passou do pre-pr, o mesmo begin troca a entrega; depois
+  dele, só com `rewind <CARD> pre-pr`. O `--status` mostra `entrega push em <branch>` (o TSV segue com 8 colunas).
+- **A base do pre-pr**, nesta ordem: `CYCLE_BASE` (override) → `origin/<target>` do push → `origin/<branch de
+  integração>` do `resolve-integration-branch.sh`, se a ref existe → `origin/main`. A usada vai na evidência
+  do pre-pr e no carimbo (`base`).
+- **`pr` no push:** a cabeça de `origin/<target>` lida por `git ls-remote` (o objeto é buscado se faltar) tem
+  de conter o HEAD local, e o HEAD é o do pre-pr ou ele mais só carimbo (a mesma tolerância do PR). Push é git
+  direto (fronteira do forge), sem comando da casa: **esta etapa não exige recibo**; as anteriores seguem exigindo.
+- **`done` no push:** comentário no card com «ACEITE DA ENTREGA» e `ACEITA` na linha de STATUS, depois da
+  etapa `pr` (`RECUSADA` ou «NÃO ACEITA» recusam), e o HEAD entregue ainda contido em `origin/<target>`.
+- **Carimbo:** ganha `delivery`, `target` e `base`. O juiz da REGRA 125 mede o `code_id` com a `base` do
+  carimbo quando a ref existe no clone; no CI, sem `CYCLE_BASE`, usa `origin/<GITHUB_BASE_REF>`.
+
+**Limites declarados.** (1) O **pipeline** da branch de ambiente (CI, deploy) **não é medido**: não há
+abstração de pipeline no forge, e o aceite humano no card é a prova. (2) A **REGRA 125 só roda em contexto de
+PR**: na entrega por push o carimbo é **registro**, não juiz. (3) O fast-forward se mede por
+**ancestralidade**: um push forçado que mantém o HEAD na história passa; o que o tira da história recusa no `done`.
