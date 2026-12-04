@@ -6895,7 +6895,7 @@ check_projection_not_in_pr
 #   antigo tira a exigência de recibo (e passa mesmo depois de 19/12); o carimbo válido de QUALQUER card aprova (não
 #   confere que o card é o do PR; o pr do condutor confere que o PR cita o card); e as projeções do ONION_GENERATED, que
 #   incluem .claude-plugin/marketplace.json e .claude/validation/lint-rules.md, passam como carimbo depois do pre-pr; e,
-#   na cabeça rebaseada, linha movida dentro do mesmo hunk não muda a identidade do código (-U0).
+#   na cabeça rebaseada (o rebase do fechamento é o caminho normal), linha movida na mesma função ou em arquivo sem contexto de função (JSON, YAML) não muda a identidade do código (-U0); SAC-780.
 # ===========================================================================
 check_cycle_stamp_in_pr() {
   [ "${GITHUB_EVENT_NAME:-}" = pull_request ] || return 0
