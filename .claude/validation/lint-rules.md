@@ -31,7 +31,7 @@ São as regras que o gate mecânico do Onion aplica a **todo repo da rede**: o m
 lint roda no core e em cada adotante. **HARD** bloqueia o merge; **SOFT** avisa, mas não
 bloqueia o CI.
 
-**116 regras** no total — **102 HARD**, **56 SOFT**.
+**117 regras** no total — **103 HARD**, **57 SOFT**.
 
 ## Frontmatter & conformidade de artefato
 
@@ -211,6 +211,7 @@ O trabalho PROPOSTO carrega rastro material de ter sido revisado — o gate cria
 | Nº | Regra | Severidade | O que previne |
 |---:|-------|:----------:|---------------|
 | 56 | PR aberto carrega RESÍDUO da passada adversarial | HARD | trabalho proposto sem revisão semântica — e sem forma de saber que não houve |
+| 125 | PR de maquinaria traz o carimbo do ciclo com recibos | HARD + SOFT | frente importante do core que chega ao PR sem ter passado pelo /engineer:cycle — o ciclo contornável |
 
 ## Integridade do próprio gate
 
@@ -242,3 +243,4 @@ legítima de objeto não é aviso. Toda lista contém `source`, então no core t
 | 119 | O diff não acrescenta nome de repo ou de clone de adotante não federado | source |
 | 121 | Grafo novo ou tocado não cita repositório não conferível por terceiro | source |
 | 124 | Projeção gerada não viaja no PR quando o escritor pós-merge está ligado | source |
+| 125 | PR de maquinaria traz o carimbo do ciclo com recibos | source |
