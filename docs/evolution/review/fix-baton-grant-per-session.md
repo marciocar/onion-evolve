@@ -2,7 +2,8 @@
 branch: fix/baton-grant-per-session
 pr: pendente
 date: 2026-12-04
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 410aded35aed7fb1c4fed0682341b287c99053c02b3fe04ea62ca22385535527
+reviewed_code_sha256: 3c5ce44339c817c04daf3cde8eba729abb7446296ab6b2edf252693d3c4e64b6
 reviewed_head: 018252bc7758291c437d45e4b9c3757b7dde3ced
 findings_total: 9
 findings_real: 9
