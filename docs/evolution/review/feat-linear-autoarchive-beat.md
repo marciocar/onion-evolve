@@ -2,9 +2,8 @@
 branch: feat/linear-autoarchive-beat
 pr: pendente
 date: 2026-12-03
-reviewed_diff_sha256: b35c2c268322b32e6b7cfd6e248caabc580f11cd7c0eaf3aa2d56c4194d132aa
-reviewed_code_sha256: dd379fade311005db8913d5bb7d1c5860912fd91b17782342d233c1e9329b02b
-reviewed_head: 0483a2d55
+reviewed_diff_sha256: pendente
+reviewed_head: 2baa450c6
 findings_total: 23
 findings_real: 16
 findings_blocking: 0
@@ -167,3 +166,4 @@ deu 8/0. Os mutantes M12 e M15 tinham âncora em linhas que as curas reescrevera
   do core armar a flag.
 
 - Rebase sobre a main de 03/12 23h (conflito no grafo com o #1829): refutador isolado APROVADO no HEAD 0483a2d55; os patches de .claude/ e ops/ são idênticos ao revisado (sha256 das linhas +/- por arquivo); o hash de código mudou só pela linha `-` da narrativa do SAC-605 no grafo.
+- Cura do CI (pr_queue, caso i): a regex do pulso aceita seções _*_section entre a fila e o exit; refutador isolado APROVADO no HEAD 2baa450c6 (falha sem a fila e com a fila depois do exit; sem buraco nos casos testados).
