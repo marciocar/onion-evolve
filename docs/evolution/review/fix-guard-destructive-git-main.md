@@ -2,7 +2,7 @@
 branch: fix/guard-destructive-git-main
 pr: pendente
 date: 2026-12-04
-reviewed_diff_sha256: 4b8936872e3f1c65d240956b7cee369ca3858095e04ba749866bb39e8b875a63
+reviewed_diff_sha256: 377a0e3bc2741326cac3eb89db4c3775ebe161e94f826dd4b716aba31c356010
 reviewed_code_sha256: 8bcc5726732688ebaf0e3e268ee5c82654a89c1afcd47ce9975030fc5b67199c
 reviewed_head: 073f3e9b78b231a853231a96ad8a2069be40c0cc
 findings_total: 37
