@@ -54916,6 +54916,12 @@ print(json.dumps(d))' "$2" "$3" "$4")"
   _dg_case "(r25) set +e depois de set -e desliga" 2 "${P}" 0 'set -e; set +e; cd /nonexistent-zz; git reset --hard'
   _dg_case "(r26) cd && reset guardado mesmo com ; depois sem git destrutivo" 0 "${P}" 0 "git worktree add ${d}/wty main 2>/dev/null; cd ${d}/wty && git reset -q --hard main; ls"
   _dg_case "(r27) reset depois da quebra da cadeia do cd falho" 2 "${P}" 0 "cd /nonexistent-zz && ls; git reset --hard"
+  _dg_case "(r28) checkout -f depois da quebra da cadeia" 2 "${P}" 0 "cd /nonexistent-zz && ls; git checkout -f"
+  _dg_case "(r29) subagente: add . depois da quebra da cadeia" 2 "${P}" 1 "cd /nonexistent-zz && ls; git add ."
+  _dg_case "(r29b) subagente: rm -f de caminho depois da quebra da cadeia" 2 "${P}" 1 "cd /nonexistent-zz && ls; git rm -f README.md"
+  _dg_case "(r30) -C relativo não diz o lugar do cd de fundo" 2 "${P}" 0 "cd ${WT} & git -C . reset --hard"
+  _dg_case "(r31) pasta criada com && e cd sem guarda" 2 "${P}" 0 "mkdir ${d}/n2 && cd ${d}/n2; git reset --hard"
+  _dg_case "(r32) cd falho depois de um cd que saiu do herdado fica onde estava" 0 "${P}" 1 "cd ${O} && git init -q r2 && cd r2 && git add -A; git checkout -q a.txt"
   _dg_case "(r14) sessão principal: cd falho antes de um cd por variável de fora" 2 "${P}" 0 'cd /nonexistent-zz; cd "$UNSET_ZZ"; git reset --hard'
   # ── (c) cala ──
   _dg_case "(c1) sessão principal: descarte de caminho nomeado" 0 "${P}" 0 'git checkout -- f.txt; git clean -fdq vendor/x'
@@ -54926,7 +54932,7 @@ print(json.dumps(d))' "$2" "$3" "$4")"
   _dg_case "(c6) subagente: fetch e worktree add a partir do principal" 0 "${P}" 1 "git -C ${P} fetch -q origin && git -C ${P} worktree add ${d}/wt2 -b y main"
   _dg_case "(c7) subagente: repo de mktemp -d com cd dinâmico" 0 "${P}" 1 'T=$(mktemp -d); cd $T; git init -q; git add -A; git reset --hard'
   _dg_case "(c8) texto que só CITA o vocabulário" 0 "${P}" 0 'echo "git reset --hard" > /dev/null'
-  _dg_case "(c9) subagente: worktree criada e cd nela no mesmo comando (fora de cadeia)" 0 "${P}" 1 "git worktree add -q -b z ${d}/nw main && cd ${d}/nw && git checkout -q -- a; echo ok"
+  _dg_case "(c9) subagente: worktree criada e cd nela no mesmo comando (fora de cadeia)" 0 "${P}" 1 "git worktree add -q -b z ${d}/nw main && cd ${d}/nw && git checkout -q -- a; cd nosub-zz; git status"
   _dg_case "(c10) subagente: cadeia cd \$X && descarte (o && para tudo se o cd falhar)" 0 "${P}" 1 'cd $X && git reset --hard'
   _dg_case "(c11) subagente: commit de caminho nomeado no principal" 0 "${P}" 1 'git add docs/x.md && git commit -qm x'
   _dg_case "(c12) sessão principal: restore de caminhos vindos do stdin" 0 "${P}" 0 'git ls-files -d -z | xargs -0 git restore --'
@@ -54966,7 +54972,7 @@ PY
       a13) exp=2 cwd="${WT}" sub=1 cmd="R=${d}; Q=\$R/proj; git -C \$Q add -A" pth="" ;;
       c3) exp=0 cwd="${P}" sub=0 cmd="cd ${WT} && git reset --hard main" pth="" ;;
       c4) exp=0 cwd="${P}" sub=1 cmd="cd ${O} && git add -A && git reset --hard" pth="" ;;
-      c9) exp=0 cwd="${P}" sub=1 cmd="git worktree add -q -b z ${d}/nw main && cd ${d}/nw && git checkout -q -- a; echo ok" pth="" ;;
+      c9) exp=0 cwd="${P}" sub=1 cmd="git worktree add -q -b z ${d}/nw main && cd ${d}/nw && git checkout -q -- a; cd nosub-zz; git status" pth="" ;;
       c10) exp=0 cwd="${P}" sub=1 cmd='cd $X && git reset --hard' pth="" ;;
       r1) exp=2 cwd="${P}" sub=1 cmd='pushd /nonexistent-zz; git reset --hard' pth="" ;;
       r2) exp=2 cwd="${P}" sub=0 cmd='cd ""; git reset --hard' pth="" ;;
@@ -54990,6 +54996,11 @@ PY
       r25) exp=2 cwd="${P}" sub=0 cmd='set -e; set +e; cd /nonexistent-zz; git reset --hard' pth="" ;;
       r26) exp=0 cwd="${P}" sub=0 cmd="git worktree add ${d}/wty main 2>/dev/null; cd ${d}/wty && git reset -q --hard main; ls" pth="" ;;
       r27) exp=2 cwd="${P}" sub=0 cmd="cd /nonexistent-zz && ls; git reset --hard" pth="" ;;
+      r28) exp=2 cwd="${P}" sub=0 cmd="cd /nonexistent-zz && ls; git checkout -f" pth="" ;;
+      r29) exp=2 cwd="${P}" sub=1 cmd="cd /nonexistent-zz && ls; git rm -f README.md" pth="" ;;
+      r30) exp=2 cwd="${P}" sub=0 cmd="cd ${WT} & git -C . reset --hard" pth="" ;;
+      r31) exp=2 cwd="${P}" sub=0 cmd="mkdir ${d}/n2 && cd ${d}/n2; git reset --hard" pth="" ;;
+      r32) exp=0 cwd="${P}" sub=1 cmd="cd ${O} && git init -q r2 && cd r2 && git add -A; git checkout -q a.txt" pth="" ;;
       r14) exp=2 cwd="${P}" sub=0 cmd='cd /nonexistent-zz; cd "$UNSET_ZZ"; git reset --hard' pth="" ;;
       n1) exp=2 cwd="${P}" sub=1 cmd='cd /nonexistent-zz; git reset -q --hard HEAD' pth="${fb}:${PATH}" ;;
     esac
@@ -55015,15 +55026,17 @@ a=d.get("agent_id"); a=a.strip() if isinstance(a,str) else ""	a=""	pretooluse-de
     return q == top or top.startswith(q.rstrip("/") + "/")	    return False	pretooluse-destructive-git-guard.sh	r8
 mk = bool(re.search(r"\$\(\s*mktemp\b", rawtxt))	mk = "mktemp" in rawtxt	pretooluse-destructive-git-guard.sh	r9
             judged.extend((absp(x), cl, False) for x in vals) if vals else judged.append((UNKNOWN, cl, True))	            pass	pretooluse-destructive-git-guard.sh	r10
-    return any(mp < pos and (pth == ab or key in rel) and (set_e or	    return any((pth == ab or key in rel) and (set_e or	pretooluse-destructive-git-guard.sh	r11
         return bool(re.match(r"[ \t]*\|\|[ \t]*exit\b", rest))	        return False	pretooluse-destructive-git-guard.sh	r12
-_and_ok = not _brk or not (RAW_WIPE.search(_tail[_brk.end():]) or RAW_WRITE.search(_tail[_brk.end():]))	_and_ok = not _brk	pretooluse-destructive-git-guard.sh	r26
-_and_ok = not _brk or not (RAW_WIPE.search(_tail[_brk.end():]) or RAW_WRITE.search(_tail[_brk.end():]))	_and_ok = True	pretooluse-destructive-git-guard.sh	r27
+_and_ok = not _brk or not _tail_destructive(_tail[_brk.end():])	_and_ok = not _brk	pretooluse-destructive-git-guard.sh	r26
+_and_ok = not _brk or not _tail_destructive(_tail[_brk.end():])	_and_ok = True	pretooluse-destructive-git-guard.sh	r27
+                if classify(verb, args, cfg, "") != "read":	                if classify(verb, args, cfg, "") in ("wipe", "bulkadd"):	pretooluse-destructive-git-guard.sh	r29
+        if re.search(r"\bgit\b(?![^;&|\n]*\s(?:-C\s+|--git-dir[=\s]|--work-tree[=\s])[\"\x27]?[/~])", after):	        if re.search(r"\bgit\b(?![^;&|\n]*\s(?:-C\s+|--git-dir[=\s]|--work-tree[=\s]))", after):	pretooluse-destructive-git-guard.sh	r30
+        elif made_before(m.start(), pth, v) and _guards[cds.index(m)]:	        elif made_before(m.start(), pth, v):	pretooluse-destructive-git-guard.sh	r31
+        elif not _moved:	        else:	pretooluse-destructive-git-guard.sh	r32
     return set_e and not re.search(r"(?:\bif|\bwhile|\buntil|\belif|!)\s*$", _unq[:m.start() + 1].rstrip())	    return set_e	pretooluse-destructive-git-guard.sh	r15
         cd_bg = True	        pass	pretooluse-destructive-git-guard.sh	r16
         for wv in wts + sorted(VARS.get("GIT_WORK_TREE", ())):	        for wv in wts:	pretooluse-destructive-git-guard.sh	r17
-               for mp, ab, rel in _made)	               for mp, ab, rel in _made) or any(mp < pos and pth == ab for mp, ab, rel in _made)	pretooluse-destructive-git-guard.sh	r22
-        if re.search(r"\bgit\b(?![^;&|\n]*\s(?:-C|--git-dir|--work-tree)\b)", after):	        if True:	pretooluse-destructive-git-guard.sh	r23
+        if re.search(r"\bgit\b(?![^;&|\n]*\s(?:-C\s+|--git-dir[=\s]|--work-tree[=\s])[\"\x27]?[/~])", after):	        if True:	pretooluse-destructive-git-guard.sh	r23
     if re.match(r"^:(!|\^|\([^)]*\bexclude\b)", x):	    if False:	pretooluse-destructive-git-guard.sh	r24
 set_e = bool(_sets) and _sets[-1] == "-"          # o último manda (`set -e; set +e` desliga)	set_e = bool(_sets)	pretooluse-destructive-git-guard.sh	r25
             if len(p) >= 2:	            if False:	pretooluse-destructive-git-guard.sh	r18

@@ -50,6 +50,11 @@
 #  · `git -C <dir inexistente>` passa: o git falha antes de tocar em nada;
 #  · `cd $X` dinâmico de fora do comando com escrita que não é descarte; a cadeia com `;` fechando bloco é aproximada;
 #  · a regra `~/<nome>` não se testa na bancada (ela mora em /tmp); o members.yaml também não (só caminho real).
+#  · `cd` condicional para pasta que existe (`git fetch && cd wt; git reset --hard`): se o que vem antes falhar, o reset
+#    roda no lugar herdado; `cd X || return` fora de função; `ln -s` criado no próprio comando; `submodule foreach`;
+#  · falso positivo aceito: `popd` antes de um git que julga o comando todo no cwd herdado (`pushd wt && git add -A &&
+#    popd && git status`), e magia de pathspec fora da lista (exclusão, glob só de curinga, `:/`, `:(top)`).
+# Refutador isolado: quatro passadas (achados curados um a um, com caso e mutante na família destructive_git_guard).
 # ENTRADA MALFORMADA / python3 ausente: julga pela forma do texto cru (fecha o descarte inteiro no checkout principal ou
 # vindo de subagente, e o descarte/add em massa de subagente no principal). Escape: não há variável; o maestro roda
 # fora da sessão.
@@ -416,7 +421,23 @@ _tail = re.sub(r";\s*(done|fi|esac)\b|\|\|[ \t]*exit\b", " ", _unq[_first:])
 # a cadeia `cd X && …` guarda o que está NELA; depois da 1ª quebra (`;`, `||`, linha) o git roda mesmo com o cd falho:
 # guardada se ali não há git destrutivo (`worktree add …; cd wt && git reset --hard; ls`)
 _brk = re.search(r";|\|\||\n", _tail)
-_and_ok = not _brk or not (RAW_WIPE.search(_tail[_brk.end():]) or RAW_WRITE.search(_tail[_brk.end():]))
+def _tail_destructive(txt):
+    """há git que não é leitura no trecho? Lido pelo split/classify de verdade, não por regex (4ª passada: `checkout -f`,
+    `clean -fd`, `add .` escapavam). Na dúvida (não se parte, verbo dinâmico), sim."""
+    for seg in re.split(r";|\n|&&|\|\||\||&|\(|\)|\bdo\b|\bthen\b|\belse\b", txt):
+        try:
+            ws = shlex.split(seg)
+        except ValueError:
+            return True
+        for i, w in enumerate(ws):
+            if re.search(r"(^|/|\\)git$", w):
+                verb, args, cfg, _ = split(ws[i:])
+                if classify(verb, args, cfg, "") != "read":
+                    return True
+                break
+    return False
+
+_and_ok = not _brk or not _tail_destructive(_tail[_brk.end():])
 cd_bg = False   # `cd X &` ou `cd X | …`: o cd roda num subshell e o git, no lugar herdado (a lib o segue: 2ª passada)
 
 def guarded(m):
@@ -441,8 +462,9 @@ def guarded(m):
     if bg is not None:
         # o cd foi para um subshell (`cd X &`, `cd X | …`): o git que vem DEPOIS dele roda no lugar herdado, salvo o
         # que diz o lugar por extenso (`-C`, `--git-dir`, `--work-tree`)
-        after = _unq[m.end() + bg + 1:]
-        if re.search(r"\bgit\b(?![^;&|\n]*\s(?:-C|--git-dir|--work-tree)\b)", after):
+        after = rawtxt[m.end() + bg + 1:]
+        # só o lugar ABSOLUTO conta como dito por extenso (`-C .` é o lugar herdado: 4ª passada)
+        if re.search(r"\bgit\b(?![^;&|\n]*\s(?:-C\s+|--git-dir[=\s]|--work-tree[=\s])[\"\x27]?[/~])", after):
             cd_bg = True
         return False
     if op == "&&":
@@ -467,14 +489,14 @@ for m in re.finditer(r"\b(?:worktree\s+add|mkdir|init|clone)\b((?:[ \t]+[^\s;&|(
                 _made.append((m.start(), absp(v), rel))
 
 def made_before(pos, pth, v):
-    """a criação vem antes do cd E está ligada a ele por `&&` (ou `set -e`): criação que falha não leva o cd a uma pasta
-    que não nasceu (`worktree add` de branch em uso; 3ª passada)"""
+    """a pasta é criada pelo comando. Basta o nome: quem decide é a guarda do próprio cd (exigida no uso), e com ela a
+    ordem e o elo entre criação e cd não mudam nada (se o cd falhar, nada destrutivo roda depois dele)"""
     key = os.path.normpath(v).strip("/")
-    return any(mp < pos and (pth == ab or key in rel) and (set_e or not re.search(r";|\n|\|\||(?<![&>])&(?![&>])", _unq[mp:pos]))
-               for mp, ab, rel in _made)
+    return any(pth == ab or key in rel for mp, ab, rel in _made)
 
 cd_missing = cd_dynamic = cd_primary = cd_made = cd_ok = False
 _base = hcwd
+_moved = False   # um cd anterior já tirou o shell do cwd herdado: o cd que falha depois deixa o shell LÁ, não no herdado
 for m in cds:
     verb_cd, t = m.group(1), m.group(2).strip("\"\x27")
     if verb_cd == "popd" or t == "-" or (verb_cd in ("cd", "pushd") and m.group(2) in ("\"\"", "\x27\x27")):
@@ -484,12 +506,13 @@ for m in cds:
         t = "~"                             # `cd` sozinho vai para a home
     vals = expand(t)
     if vals is None:
-        cd_dynamic = True; continue
+        cd_dynamic = _moved = True; continue
     for v in vals:
         v = os.path.expanduser(v)
         pth = os.path.normpath(v if os.path.isabs(v) else os.path.join(_base, v))
         if os.path.isdir(pth):
             _base = pth                     # o relativo seguinte parte daqui (aproximação: ignora o escopo de `( )`)
+            _moved = True
             # o lugar onde a sequência de `cd` TERMINA decide (o último manda): primário da casa, ou outro lugar
             cd_primary = cd_made = cd_ok = False
             if primary(os.path.realpath(pth)):
@@ -498,9 +521,11 @@ for m in cds:
                 # pasta que existe e não é da casa. A lib marca desconhecido o `cd` literal depois de `&&` (condicional);
                 # se o que vem antes falhar, o que está fora da cadeia roda no lugar herdado: teto declarado
                 cd_ok = True
-        elif made_before(m.start(), pth, v):
-            _base = pth; cd_primary = cd_ok = False; cd_made = True
-        else:
+        elif made_before(m.start(), pth, v) and _guards[cds.index(m)]:
+            # a pasta nasce no comando E o próprio cd é guardado: se a criação falhar, o cd não roda e nada roda no
+            # lugar herdado (sem a guarda do cd, o git depois do `;` cairia no principal: 4ª passada)
+            _base = pth; cd_primary = cd_ok = False; cd_made = _moved = True
+        elif not _moved:
             cd_missing = True
 mk = bool(re.search(r"\$\(\s*mktemp\b", rawtxt))   # só a pasta que vem de `$(mktemp …)`, não a palavra solta (F5)
 _empty_c = re.search(r"-C\s*(\"\"|\x27\x27)(\s|$)", rawtxt)
