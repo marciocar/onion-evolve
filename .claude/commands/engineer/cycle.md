@@ -70,7 +70,7 @@ o `advance` recusa «sem recibo» quando o comando da etapa não deixou recibo d
 7. **Entrega por push direto, sem PR** (SAC-774): `begin <CARD> --delivery push --target <branch>`. O `pr`
    mede o push em fast-forward em `origin/<branch>` (sem recibo: push é git direto) e o `done` mede o comentário
    «ACEITE DA ENTREGA» com `ACEITA` no card. A base do pre-pr sai da branch de destino (ou da de integração),
-   não de `origin/main` fixo. Pipeline não medido e REGRA 125 só em PR: §6 da doutrina.
+   não de `origin/main` fixo. Pipeline não medido e REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos) só em PR: §6 da doutrina.
 
 | rc | significado | o que fazer |
 |---|---|---|

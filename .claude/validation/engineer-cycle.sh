@@ -30,9 +30,12 @@
 #                  Push é git direto, sem comando da casa: esta etapa NÃO exige recibo (as anteriores seguem exigindo)
 #   done           comentário «ACEITE DA ENTREGA» com ACEITA na linha de STATUS depois da etapa pr, e o HEAD entregue
 #                  ainda contido em origin/<target>
+#   A base do push é o ponto de fork com origin/<target>, congelado no pre-pr aceito (base_sha): o push anda a ref.
 #   LIMITES DECLARADOS do push: o pipeline (CI/deploy da branch de ambiente) NÃO é medido (não há forge de pipeline;
 #   o aceite humano no card é a prova); a REGRA 125 só roda em contexto de PR, então no push o carimbo é REGISTRO
-#   (delivery, target, base), não juiz; e o fast-forward é medido por ancestralidade, não se o push foi forçado.
+#   (delivery, target, base), não juiz; o fast-forward é medido por ancestralidade, não se o push foi forçado; o pr
+#   mede que o destino CONTÉM o HEAD, não que é só ele (os commits acima vão em remote_above_head); a autoria do
+#   comentário de aceite não é verificada (é dado lido do card).
 #   O caminho LEVE (declarado por --trivial "<motivo>") é collect → pre-pr → pr → done, e o cycle-classify.sh decide
 #   no pre-pr se ele vale: diff que toca maquinaria recusa e manda subir para o caminho completo (begin --full).
 #   O LEGADO (estado sem receipt_policy, aberto antes da fatia 2 do SAC-707) segue a régua FULL_LEGACY, sem work e sem
@@ -93,7 +96,8 @@ CMD = {
 # (fronteira do forge), então a etapa pr do push não tem comando da casa e não exige recibo (declarado)
 CMD_PUSH = {
     'pr': 'git push origin HEAD:{t} (fast-forward na branch de destino; git direto, sem comando da casa e sem recibo)',
-    'done': 'comentário «ACEITE DA ENTREGA» no card com ACEITA na linha de STATUS (ato humano depois do push)',
+    # sem o cabeçalho nem o token do veredito: este texto vai no comentário do próprio condutor (achado 2 do revisor)
+    'done': 'comentário humano de aceite da entrega no card (o molde está na §6 da doutrina do ciclo)',
 }
 STATUS_FULL = {'refine': 'TODO', 'start': 'PROGRESS', 'pr': 'REVIEW', 'done': 'DONE'}
 STATUS_LIGHT = {'pre-pr': 'PROGRESS', 'pr': 'REVIEW', 'done': 'DONE'}
@@ -114,6 +118,7 @@ VT_TOK = re.compile(rf'(?<![{_L}])(?:NÃO_RECOMENDADA|REQUER_AJUSTES|APROVADA)(?
 TC_TOK = re.compile(rf'(?<![{_L}])(?:NÃO_IMPLEMENTADA|PRONTA_PARA_PRÓXIMA_FASE|PARCIAL(?:MENTE)?|INCOMPLET[AO]|IMPLEMENTADA)(?![{_L}])')
 # negador em qualquer ponto da linha de veredito: «NÃO FOI IMPLEMENTADA», «NÃO **APROVADA**» (achado do refutador)
 DLV_TOK = re.compile(rf'(?<![{_L}])(?:RECUSADA|ACEITA)(?![{_L}])')
+OWN = re.compile(r'^\s*(?:🔁|↩️)\s*\*\*Ciclo /engineer:cycle')
 DLV_HEAD = re.compile(r'ACEITE\s+DA\s+ENTREGA', re.I)
 NEG = re.compile(rf'(?<![{_L}])(?:N[ÃA]O|NUNCA)(?![{_L}])')
 
@@ -226,8 +231,9 @@ def verdict(comments, after, header, tok):
     """O comentário mais novo, depois de `after`, que tem o cabeçalho E algum token (citar «validação» não mascara).
     Sem nenhum, devolve o mais novo que tem só o cabeçalho (o terceiro valor), para a recusa dizer que ACHOU o comentário
     e por que ele não valeu (SAC-699)."""
+    # o comentário do PRÓPRIO condutor (transição, rewind) nunca é veredito, cite o que citar (achado 2 do revisor)
     allc = [(c, tokens_of(c.get('body'), tok)) for c in comments
-            if header.search(c.get('body') or '') and (c.get('createdAt') or '') > after]
+            if header.search(c.get('body') or '') and not OWN.match(c.get('body') or '') and (c.get('createdAt') or '') > after]
     cand = [x for x in allc if x[1]]
     if not cand:
         return None, None, (max(allc, key=lambda x: x[0].get('createdAt') or '')[0] if allc else None)
@@ -250,8 +256,15 @@ def base_ref(st=None):
     fixo, e num repo GitFlow (develop/staging/master) o pre-pr saía «NÃO MEDI» (sinal do hub de 04/12)."""
     b = os.environ.get('CYCLE_BASE')
     if b: return b
-    if st and st.get('target'): return 'origin/' + st['target']
     wt = (st or {}).get('worktree') or os.getcwd()
+    if st and st.get('target'):
+        # o ponto de fork com origin/<target>, não a ref: o push a ANDA até o HEAD, e o pre-pr depois de um rewind saía
+        # «nenhum commit além» para sempre (achado 1 do revisor do pre-pr do SAC-774). Já empurrado, vale a base
+        # CONGELADA no pre-pr aceito (base_sha); antes do push, o merge-base de agora (acompanha o rebase)
+        tref = 'origin/' + st['target']
+        if st.get('base_sha') and git(['merge-base', '--is-ancestor', 'HEAD', tref], wt).returncode == 0: return st['base_sha']
+        mb = git(['merge-base', tref, 'HEAD'], wt)
+        return mb.stdout.strip() if mb.returncode == 0 and re.fullmatch(r'[0-9a-f]{40}', mb.stdout.strip()) else tref
     for sc in (os.path.join(wt, '.claude', 'validation', 'resolve-integration-branch.sh'), os.path.join(HERE, 'resolve-integration-branch.sh')):
         if not os.path.isfile(sc): continue
         r = subprocess.run(['bash', sc, wt], capture_output=True, text=True)
@@ -473,7 +486,8 @@ def remote_head(wt, tgt):
     """A cabeça de refs/heads/<tgt> no origin, medida por ls-remote (SAC-774); objeto ausente → fetch da branch."""
     r = git(['ls-remote', 'origin', 'refs/heads/' + tgt], wt)
     if r.returncode != 0: raise Unmeasured(f'o git ls-remote não leu origin/{tgt}: {r.stderr.strip()[:200]}')
-    parts = r.stdout.split()
+    # o padrão do ls-remote casa pelo FIM do nome (refs/heads/x/refs/heads/<tgt> também): só a linha exata vale
+    parts = next((l.split() for l in r.stdout.splitlines() if l.split()[1:2] == ['refs/heads/' + tgt]), [])
     if not parts: raise Refuse(f'a branch {tgt} não existe no origin: empurre (git push origin HEAD:{tgt}) e avance de novo')
     rsha = parts[0]
     if git(['cat-file', '-e', rsha + '^{commit}'], wt).returncode != 0:
@@ -508,9 +522,10 @@ def judge_stamp(repo, rel, br, base_ref):
     except (OSError, ValueError) as e: return [f'{rel} ilegível: {e}'], None
     if not isinstance(d, dict) or d.get('card') != card: return [f'{rel}: o card do carimbo não é o do nome do arquivo'], None
     # a base gravada no carimbo (SAC-774) mede o code_id quando a ref existe neste clone; senão, a do contexto de PR
+    # só ref de rastreio do origin: «HEAD» ou um sha cru fariam o carimbo universal (achado 4 do revisor)
     sb = d.get('base')
-    if isinstance(sb, str) and re.fullmatch(r'[\w./-]+', sb) and '..' not in sb \
-            and git(['rev-parse', '--verify', '--quiet', sb + '^{commit}'], repo).returncode == 0:
+    if isinstance(sb, str) and re.fullmatch(r'origin/\w[\w./-]*', sb) and '..' not in sb \
+            and git(['rev-parse', '--verify', '--quiet', 'refs/remotes/' + sb + '^{commit}'], repo).returncode == 0:
         base_ref = sb
     if d.get('path') != 'full':
         return [f'{rel}: caminho {d.get("path")!r}, e o diff toca maquinaria: o caminho leve não vale (begin {card} --full)'], None
@@ -569,7 +584,7 @@ def lint_pr(argv):
         print(f'não é repositório git: {repo or "?"}', file=sys.stderr); return 3
     # a base do PR: CYCLE_BASE (override) → origin/<GITHUB_BASE_REF> (o destino do PR no CI, SAC-774) → origin/main
     gbr = os.environ.get('GITHUB_BASE_REF', '')
-    base_ref = os.environ.get('CYCLE_BASE') or ('origin/' + gbr if re.fullmatch(r'[\w./-]+', gbr) and '..' not in gbr else 'origin/main')
+    base_ref = os.environ.get('CYCLE_BASE') or ('origin/' + gbr if re.fullmatch(r'\w[\w./-]*', gbr) and '..' not in gbr else 'origin/main')
     br = os.environ.get('GITHUB_HEAD_REF') or git(['rev-parse', '--abbrev-ref', 'HEAD'], repo).stdout.strip()
     if br in ('main', 'master'): print(f'fora de escopo: branch {br}'); return 0
     if br in ('HEAD', ''): print('não li a branch (HEAD destacado sem GITHUB_HEAD_REF, ou o git falhou)', file=sys.stderr); return 3
@@ -674,8 +689,12 @@ def measure(st, stage):
         if ahead.returncode != 0:
             raise Unmeasured(f'não medi a distância até {base}' + (f' (busque a branch de destino: git fetch origin {st["target"]})' if st.get('target') else
                              ' (declare a base em CYCLE_BASE ou integration_branch no .onion-version)'))
-        if int(ahead.stdout.strip() or 0) == 0: raise Refuse(f'nenhum commit além de {base}: não há o que levar ao PR')
+        if int(ahead.stdout.strip() or 0) == 0:
+            raise Refuse(f'nenhum commit além de {base}: não há o que levar ao PR' + (
+                f' (o HEAD já está em origin/{st["target"]} e o ciclo não tem a base congelada de um pre-pr aceito: '
+                f'declare o ponto de fork em CYCLE_BASE)' if push(st) and not st.get('base_sha') else ''))
         ev = {'head': head, 'base': base}
+        if push(st) and re.fullmatch(r'[0-9a-f]{40}', base): st['base_sha'] = base   # congelada: grava com a etapa aceita
         if st['path'] == 'trivial':
             cls = os.environ.get('CYCLE_CLASSIFY') or os.path.join(HERE, 'cycle-classify.sh')
             r = subprocess.run(['bash', cls, 'worktree', wt, '--base', base], capture_output=True, text=True)
@@ -710,7 +729,9 @@ def measure(st, stage):
         if git(['merge-base', '--is-ancestor', head, rsha], wt).returncode != 0:
             raise Refuse(f'o HEAD {head[:12]} não está em origin/{tgt} ({rsha[:12]}): empurre em fast-forward '
                          f'(git push origin HEAD:{tgt}) e avance de novo')
-        ev = {'delivery': 'push', 'target': tgt, 'head': want, 'remote_head': rsha}
+        # o push mede «contém», não «é exatamente»: os commits de origin/<target> acima do HEAD ficam registrados (limite)
+        above = git(['rev-list', '--count', f'{head}..{rsha}'], wt).stdout.strip()
+        ev = {'delivery': 'push', 'target': tgt, 'head': want, 'remote_head': rsha, 'remote_above_head': int(above or 0)}
         if head != want:
             delta, why = stamp_delta(st, want, head, wt, br)
             if delta is None:
@@ -904,7 +925,8 @@ def main(argv):
         if (dlv == 'push') != ('--target' in opts):
             raise Unmeasured('--delivery push exige --target <branch>, e --target só vale com --delivery push')
         tgt = opts.get('--target')
-        if tgt is not None and (not re.fullmatch(r'[\w][\w./-]*', tgt) or '..' in tgt or tgt.endswith(('/', '.lock'))):
+        if tgt is not None and (not re.fullmatch(r'[\w][\w./-]*', tgt) or '..' in tgt or tgt.endswith(('/', '.lock'))
+                                or git(['check-ref-format', '--branch', tgt], os.getcwd()).returncode != 0):
             raise Unmeasured(f'--target {tgt!r} não é nome de branch')
         st = load(card)
         if st and dlv and (st.get('delivery') or 'pr', st.get('target')) != (dlv, tgt):

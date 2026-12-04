@@ -69463,18 +69463,20 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
     o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o} | $(grep -o '"base": "[^"]*"' "${sb}/st/SAC-9.json")"
     [ "${rc}" = 0 ] && grep -q '"base": "origin/develop"' "${sb}/st/SAC-9.json"; }
   _eccase "base do pre-pr sai da branch de integração (GitFlow sem origin/main)" "        if r.returncode == 0 and re.fullmatch(" "        if False and re.fullmatch(" _ec_p2
-  # (p3) na entrega por push a base é a branch de destino (origin/staging), acima da de integração
+  # (p3) na entrega por push a base é o ponto de fork com a branch de destino (merge-base com origin/staging, um sha),
+  # acima da de integração (achado 1 do revisor do pre-pr: a ref anda com o push)
+  _ec_fork() { "${G[@]}" -C "${sb}/tg" merge-base origin/staging HEAD; }
   _ec_p3() { local o rc; cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"
     _ec_state full "${sb}/tg" collect,refine,start,task,validate-task,task-check; _ec_dlv push staging; _ec_card "${AC}" '[]' "${T1}"
     o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o} | $(grep -o '"base": "[^"]*"' "${sb}/st/SAC-9.json")"
-    [ "${rc}" = 0 ] && grep -q '"base": "origin/staging"' "${sb}/st/SAC-9.json"; }
-  _eccase "na entrega por push a base do pre-pr é a branch de destino" "    if st and st.get('target'): return 'origin/' + st['target']" "    pass" _ec_p3
+    [ "${rc}" = 0 ] && grep -q "\"base\": \"$(_ec_fork)\"" "${sb}/st/SAC-9.json" && grep -q "\"base_sha\": \"$(_ec_fork)\"" "${sb}/st/SAC-9.json"; }
+  _eccase "na entrega por push a base do pre-pr é o fork com a branch de destino" "    if st and st.get('target'):" "    if False:" _ec_p3
   # (p3b) o carimbo do pre-pr do push registra delivery, target e base
   _ec_p3b() { local o rc s; cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"; rm -f "${sb}/tg/docs/evolution/cycle/SAC-9.json"
     _ec_state full "${sb}/tg" collect,refine,start,task,validate-task,task-check; _ec_dlv push staging; _ec_card "${AC}" '[]' "${T1}"
     o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; s="$(tr -d '\n ' < "${sb}/tg/docs/evolution/cycle/SAC-9.json" 2>/dev/null)"
     rm -f "${sb}/tg/docs/evolution/cycle/SAC-9.json"; EC_WHY="rc=${rc} ${o} | carimbo: ${s:0:300}"
-    [ "${rc}" = 0 ] && grep -q '"delivery":"push"' <<< "${s}" && grep -q '"target":"staging"' <<< "${s}" && grep -q '"base":"origin/staging"' <<< "${s}"; }
+    [ "${rc}" = 0 ] && grep -q '"delivery":"push"' <<< "${s}" && grep -q '"target":"staging"' <<< "${s}" && grep -q "\"base\":\"$(_ec_fork)\"" <<< "${s}"; }
   _eccase "o carimbo do push registra delivery, target e base" "             'delivery': st.get('delivery') or 'pr', 'target': st.get('target')," "" _ec_p3b
   # ── as etapas pr e done na entrega por push (fase 2): tp tem c1 (código) e c2 (mais código); ts tem c1 e um commit só
   # de carimbo. O pr mede a cabeça de origin/staging por ls-remote; o gh não entra (o stub sem fixture recusaria)
@@ -69533,6 +69535,48 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
   _ec_p9() { local o rc; _ec_dnpush "${DOK}" "${ogb}"; o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'não está mais em origin/staging' <<< "${o}"; }
   _eccase "o done do push recusa a branch de destino reescrita" "        if git(['merge-base', '--is-ancestor', got, rsha], wt).returncode != 0:" "        if False:" _ec_p9
+  # (p10) o recibo segue EXIGIDO no pre-pr da entrega por push (só o pr do push o dispensa)
+  _ec_p10() { local o rc; EC_POL=required _ec_state full "${sb}/tpush" collect,refine,start,task,validate-task,work,task-check
+    _ec_dlv push staging; _ec_card "${AC}" '[]' '[]'; _ec_stg "${ogb}"
+    o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; rm -f "${sb}/tpush/docs/evolution/cycle/SAC-9.json"
+    [ "${rc}" = 1 ] && grep -q 'sem recibo' <<< "${o}"; }
+  _eccase "o pre-pr do push segue exigindo o recibo" "and stage in RECEIPT_STAGES and not (push(st) and stage == 'pr'):" "and stage in RECEIPT_STAGES and not push(st):" _ec_p10
+  # (p11) o impasse do rewind: pre-pr aceito, HEAD empurrado (origin/staging = HEAD), rewind e pre-pr de novo. A base
+  # congelada (base_sha) mantém os commits do card à frente; sem ela, «nenhum commit além» para sempre
+  _ec_p11() { local o rc; _ec_state full "${sb}/tpush" collect,refine,start,task,validate-task,task-check; _ec_dlv push staging
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["base_sha"]=sys.argv[2]; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json" "${ogb}"
+    _ec_card "${AC}" '[]' "${T1}"; _ec_stg "${pc2}"
+    o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; rm -f "${sb}/tpush/docs/evolution/cycle/SAC-9.json"
+    [ "${rc}" = 0 ] && grep -q "\"base\": \"${ogb}\"" "${sb}/st/SAC-9.json"; }
+  _eccase "o pre-pr depois do push mede contra a base congelada" "        if st.get('base_sha') and git(['merge-base', '--is-ancestor', 'HEAD', tref], wt).returncode == 0: return st['base_sha']" "        pass" _ec_p11
+  # (p12) o comentário do PRÓPRIO condutor que cita o aceite não fecha o done; nem o card sem comentário; nem o aceite
+  # sem linha de STATUS (a recusa diz que achou o comentário sem veredito)
+  local DOWN='[{"createdAt":"2026-12-02T09:30:00.000Z","body":"🔁 **Ciclo /engineer:cycle — etapa `pr` aceita**\n- próxima: ACEITE DA ENTREGA, STATUS ACEITA"}]'
+  local DNOST='[{"createdAt":"2026-12-02T09:30:00.000Z","body":"ACEITE DA ENTREGA\nentregue e conferido: ACEITA"}]'
+  _ec_p12() { local a b c ra rb rc
+    _ec_dnpush "${DOWN}" "${pc2}"; a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?
+    _ec_dnpush '[]' "${pc2}"; b="$(_ec "$1" advance SAC-9 done 2>&1)"; rb=$?
+    _ec_dnpush "${DNOST}" "${pc2}"; c="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?
+    EC_WHY="próprio: ${ra} ${a} | vazio: ${rb} ${b} | sem STATUS: ${rc} ${c}"
+    [ "${ra}" = 1 ] && [ "${rb}" = 1 ] && grep -q 'nenhum comentário' <<< "${b}" && [ "${rc}" = 1 ] && grep -q 'sem veredito' <<< "${c}"; }
+  _eccase "o done do push não aceita o comentário do condutor nem o aceite sem STATUS" "and not OWN.match(c.get('body') or '') and" "and" _ec_p12
+  _eccase "o done do push diz que achou o aceite sem veredito" "        if found is None and seen is not None:
+            raise Refuse(f'achei o comentário «ACEITE DA ENTREGA»" "        if False:
+            raise Refuse(f'achei o comentário «ACEITE DA ENTREGA»" _ec_p12
+  # (p13) begin num ciclo existente troca a entrega antes do pre-pr e recusa (rc 2) depois dele
+  _ec_p13() { local a b ra rb; _ec_state full "${sb}/tpush" collect,refine
+    a="$(_ec "$1" begin SAC-9 --delivery push --target staging 2>&1)"; ra=$?
+    _ec_state full "${sb}/tpush" collect,refine,start,task,validate-task,task-check,pre-pr "${pc2}"
+    b="$(_ec "$1" begin SAC-9 --delivery push --target staging 2>&1)"; rb=$?; EC_WHY="antes: ${ra} ${a} | depois: ${rb} ${b}"
+    [ "${ra}" = 0 ] && grep -q 'entrega agora push em staging' <<< "${a}" && [ "${rb}" = 2 ] && grep -q 'já passou do pre-pr' <<< "${b}"; }
+  _eccase "begin troca a entrega só antes do pre-pr" "            if 'pre-pr' in st['stages']:" "            if False:" _ec_p13
+  # (p14) o ls-remote casa pelo fim do nome: refs/heads/a/refs/heads/staging (na base) vem antes de staging e não vale
+  _ec_p14() { local o rc; _ec_prpush "${sb}/tpush" "${pc2}"; _ec_stg "${pc2}"
+    "${G[@]}" -C "${sb}/rg" push -q -f origin "${ogb}:refs/heads/a/refs/heads/staging" 2>/dev/null
+    o="$(_ec "$1" advance SAC-9 pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    "${G[@]}" -C "${sb}/rg" push -q origin ":refs/heads/a/refs/heads/staging" 2>/dev/null
+    [ "${rc}" = 0 ] && grep -q '"remote_head": "'"${pc2}"'"' "${sb}/st/SAC-9.json"; }
+  _eccase "o pr do push lê só a ref exata de origin/<target>" "    parts = next((l.split() for l in r.stdout.splitlines() if l.split()[1:2] == ['refs/heads/' + tgt]), [])" "    parts = r.stdout.split()" _ec_p14
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }

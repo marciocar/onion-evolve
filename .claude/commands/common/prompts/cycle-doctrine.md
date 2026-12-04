@@ -25,8 +25,8 @@ trabalho de cada etapa com o comando da casa; o condutor só mede, transiciona e
 | `work` | `/engineer:work` | o Phase-Subtask Mapping do `context.md` da sessão; a subtarefa de cada fase em Done; um recibo de `/engineer:work` por fase (só no ciclo novo) | — |
 | `task-check` | `/product:task-check` | o comentário de verificação mais novo, posterior à etapa anterior, com o status `IMPLEMENTADA` e só ele | — |
 | `pre-pr` | `/engineer:pre-pr` | worktree limpa, ≥1 commit além da base, o gate da casa sai 0 (`CYCLE_PREPR_GATE`, ou o `lint-artifacts.sh` do repo conduzido; sem nenhum, «NÃO MEDI»); grava o HEAD e escreve o carimbo `docs/evolution/cycle/<CARD>.json` | — |
-| `pr` | `/engineer:pr` | PR aberto (ou já mergeado) da branch que cita o card e cuja cabeça é o HEAD gravado no `pre-pr`, ou descende dele por commit só de carimbo | In Review |
-| `done` | merge humano | o PR gravado está `MERGED` **com a cabeça do `pre-pr`** (ou ela mais o carimbo) | Done |
+| `pr` | `/engineer:pr` | PR aberto (ou já mergeado) da branch que cita o card e cuja cabeça é o HEAD gravado no `pre-pr`, ou descende dele por commit só de carimbo; no `--delivery push`, `origin/<target>` contém esse HEAD (§6) | In Review |
+| `done` | merge humano | o PR gravado está `MERGED` **com a cabeça do `pre-pr`** (ou ela mais o carimbo); no `--delivery push`, o comentário «ACEITE DA ENTREGA» com `ACEITA` (§6) | Done |
 
 Toda etapa aceita deixa **um comentário no card** com a evidência medida e a próxima etapa. Se o
 `tm.sh` falha na transição, a etapa **não é gravada**. Se falha no comentário depois da transição, o
@@ -78,9 +78,10 @@ O condutor não reescreve o critério; só o chama.
   condutor é passo seguinte, não feito aqui.
 - **O veredito no comentário é texto do card.** Um humano pode escrever «APROVADA» à mão; o condutor
   mede o que está no card, não quem o escreveu.
-- **Não faz merge.** A etapa `done` só mede o merge feito pelo caminho humano da casa.
+- **Não faz merge.** A etapa `done` só mede o merge feito pelo caminho humano da casa (no `--delivery push`, o aceite no card: §6).
 - **O forge não tem executável**: a etapa `pr` e a `done` usam o `gh` (transporte `cli` do adapter
-  GitHub). Outro forge fica sem medição e sai «NÃO MEDI» (rc 2).
+  GitHub). Outro forge fica sem medição e sai «NÃO MEDI» (rc 2). No `--delivery push` o `pr` usa `git ls-remote`
+  e o `done` lê o card, sem `gh` (§6).
 - **A régua de texto erra para o lado de recusar.** Um «não» de prosa na linha de status
   («APROVADA, não há bloqueios») recusa; «SEM» não é negador; um sub-rótulo em negrito («**Funcionais**»)
   ou um rótulo curto de até três palavras, maiúsculo ou não («Notas:», «dados do usuário:»), dentro da
@@ -188,16 +189,24 @@ pre-pr de repo GitFlow (`develop`/`staging`/`master`).
   dele, só com `rewind <CARD> pre-pr`. O `--status` mostra `entrega push em <branch>` (o TSV segue com 8 colunas).
 - **A base do pre-pr**, nesta ordem: `CYCLE_BASE` (override) → `origin/<target>` do push → `origin/<branch de
   integração>` do `resolve-integration-branch.sh`, se a ref existe → `origin/main`. A usada vai na evidência
-  do pre-pr e no carimbo (`base`).
+  do pre-pr e no carimbo (`base`). No push a base é o **ponto de fork** com `origin/<target>` (um sha), não a ref:
+  o próprio push anda a ref até o HEAD. Ela se **congela** no pre-pr aceito (`base_sha` no estado), e o pre-pr
+  depois de um `rewind` com o HEAD já empurrado mede contra ela; antes do push, vale o merge-base de agora.
 - **`pr` no push:** a cabeça de `origin/<target>` lida por `git ls-remote` (o objeto é buscado se faltar) tem
   de conter o HEAD local, e o HEAD é o do pre-pr ou ele mais só carimbo (a mesma tolerância do PR). Push é git
   direto (fronteira do forge), sem comando da casa: **esta etapa não exige recibo**; as anteriores seguem exigindo.
 - **`done` no push:** comentário no card com «ACEITE DA ENTREGA» e `ACEITA` na linha de STATUS, depois da
   etapa `pr` (`RECUSADA` ou «NÃO ACEITA» recusam), e o HEAD entregue ainda contido em `origin/<target>`.
-- **Carimbo:** ganha `delivery`, `target` e `base`. O juiz da REGRA 125 mede o `code_id` com a `base` do
+- **Carimbo:** ganha `delivery`, `target` e `base`. O juiz da REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos) mede o `code_id` com a `base` do
   carimbo quando a ref existe no clone; no CI, sem `CYCLE_BASE`, usa `origin/<GITHUB_BASE_REF>`.
 
 **Limites declarados.** (1) O **pipeline** da branch de ambiente (CI, deploy) **não é medido**: não há
-abstração de pipeline no forge, e o aceite humano no card é a prova. (2) A **REGRA 125 só roda em contexto de
+abstração de pipeline no forge, e o aceite humano no card é a prova. (2) A **REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos) só roda em contexto de
 PR**: na entrega por push o carimbo é **registro**, não juiz. (3) O fast-forward se mede por
 **ancestralidade**: um push forçado que mantém o HEAD na história passa; o que o tira da história recusa no `done`.
+(4) O `pr` mede que `origin/<target>` **contém** o HEAD, não que é só ele: commits de outro lugar acima dele
+passam, e a quantidade fica na evidência (`remote_above_head`). (5) A **autoria** do comentário de aceite não é
+verificada: é dado lido do card (o comentário do próprio condutor nunca conta como veredito). (6) Rebase sobre
+o push de um colega depois do pre-pr com o HEAD já empurrado: a base congelada inclui os commits dele no
+`code_id`, e o `pr` recusa «o código mudou» até o `rewind` e um pre-pr novo. (7) No CI, `GITHUB_BASE_REF` de um
+PR **empilhado** é a branch-mãe: o filho é julgado só pelo próprio diff.
