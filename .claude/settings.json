@@ -501,6 +501,15 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-superacao-guard.sh\"",
+            "timeout": 10
+          }
+        ]
       }
     ]
   },
