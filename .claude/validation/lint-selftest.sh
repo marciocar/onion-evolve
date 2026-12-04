@@ -18136,7 +18136,43 @@ open(p + ".t", "w").write(json.dumps(d)); os.chmod(p + ".t", 0o644); os.rename(p
       record_pass "a2a-revocation: (RV.MUT3) a exigência no registro liga a lista sem env (o mutante que a ignora verifica)"
     else record_fail "a2a-revocation: (RV.MUT3)" "mut rc=${m3rc} '${m3}' · real rc=${rc} '${out}'"; fi
   fi
-  rm -rf "${sb}" "${sync}" "${nr}"
+  # VERSÃO FIXA AO COMEÇAR (SAC-614): o gate chamado pelo link «current» lê HERE por `pwd -P`, então os
+  # ajudantes abertos depois (leitor da lista, ssrf, topologia pelo REAL_ROOT) vêm da versão em que ele começou,
+  # mesmo que o link troque no meio. A troca é determinística: um `git` à frente do PATH vira o link na 1ª
+  # chamada (a do REAL_ROOT, logo depois do HERE) e sai 128, como fora de repo, para o REAL_ROOT cair no fallback.
+  # A v2 não tem o leitor: o gate que seguir o link para ela fecha com no-verdict.
+  local pv; pv="$(mktemp -d)"
+  local v
+  for v in v1 v2; do
+    mkdir -p "${pv}/${v}/.claude/utils/federation-transport" "${pv}/${v}/.claude/validation"
+    cp "${helper}" "${ft}/a2a-ssrf-check.sh" "${pv}/${v}/.claude/utils/federation-transport/"
+    cp "${REPO_ROOT}/.claude/validation/trust-topology-check.sh" "${pv}/${v}/.claude/validation/"
+  done
+  cp "${ft}/a2a-revocation.py" "${pv}/v1/.claude/utils/federation-transport/"
+  LC_ALL=C sed -e 's/^HERE="\$(cd "\$(dirname "\${BASH_SOURCE\[0\]}")" \&\& pwd -P)"$/HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" \&\& pwd)"  # MUTANTE/' \
+    "${helper}" > "${pv}/v1/.claude/utils/federation-transport/a2a-verify-m4.sh"
+  mkdir -p "${pv}/bin"
+  printf '#!/bin/sh\nif [ ! -e "%s/swapped" ]; then : > "%s/swapped"; ln -sfn v2 "%s/current"; exit 128; fi\nexec %s "$@"\n' \
+    "${pv}" "${pv}" "${pv}" "$(command -v git)" > "${pv}/bin/git"; chmod +x "${pv}/bin/git"
+  _pv_run() {  # $1 = script no link «current» · $2 = jti
+    ln -sfn v1 "${pv}/current"; rm -f "${pv}/swapped"
+    PATH="${pv}/bin:${PATH}" RVF="${rl}" _rv_verify rv "$2" k1 "${pv}/current/.claude/utils/federation-transport/$1"
+  }
+  _rv_list '[]' '[]'
+  _pv_run a2a-verify.sh jti-rv-10
+  if [ -e "${pv}/swapped" ] && [ "$(readlink "${pv}/current")" = v2 ]; then
+    _rv_case "(RV.10) link «current» trocado no meio da verificação → o gate segue na versão em que começou" 0 '"verified":true'
+  else record_fail "a2a-revocation: (RV.10) a troca do link não aconteceu" "rc=${rc} out='${out}'"; fi
+  # MUTANTE 4: HERE pelo pwd lógico (o de antes do SAC-614) segue o link e abre o leitor da outra versão
+  if [ "$(grep -c '# MUTANTE' "${pv}/v1/.claude/utils/federation-transport/a2a-verify-m4.sh")" != "1" ]; then
+    record_fail "a2a-revocation: (RV.MUT4) âncora" "o sed não trocou exatamente uma linha"
+  else
+    _pv_run a2a-verify-m4.sh jti-rv-m4
+    if [ -e "${pv}/swapped" ] && [ "${rc}" -eq 1 ] && grep -q '"reason":"revocation-list-unavailable:no-verdict"' <<< "${out}"; then
+      record_pass "a2a-revocation: (RV.MUT4) com o pwd lógico o gate abre o leitor da versão nova (o RV.10 vigia a fixação)"
+    else record_fail "a2a-revocation: (RV.MUT4) mutante não exercido" "rc=${rc} out='${out}'"; fi
+  fi
+  rm -rf "${sb}" "${sync}" "${nr}" "${pv}"
 }
 
 run_a2a_verify_selftests() {

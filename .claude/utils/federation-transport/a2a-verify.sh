@@ -112,8 +112,10 @@ while [ "$#" -gt 0 ]; do case "$1" in
 esac; done
 [ -n "${RECEIVER}" ] || { echo "uso: a2a-verify.sh --receiver <id> [--envelope <file>|-]" >&2; exit 2; }
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REAL_ROOT="$(git -C "${HERE}" rev-parse --show-toplevel 2>/dev/null || (cd "${HERE}/../../.." && pwd))"
+# pwd -P (SAC-614): fixa a versão ao começar; chamado pelo link «current», o HERE lógico seguiria uma troca do link no
+# meio da verificação e abriria ajudantes de outra versão. Teto: não cobre a janela entre o bash abrir este arquivo e esta linha.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+REAL_ROOT="$(git -C "${HERE}" rev-parse --show-toplevel 2>/dev/null || (cd "${HERE}/../../.." && pwd -P))"
 # REPO = repo ALVO (members.yaml/trust-log a checar); default = a própria instalação. Sandbox-ável p/ teste.
 [ -n "${REPO}" ] || REPO="${REAL_ROOT}"
 MEMBERS="${REPO}/docs/evolution/federation/members.yaml"
