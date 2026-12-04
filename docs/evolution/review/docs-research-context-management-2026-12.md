@@ -13,6 +13,7 @@ duration_min: 22
 findings_fixed: 46
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: "Elenxo do workflow /onion-research (opus/high, isolado) + verificação 3/2 por claim"
 nota: "A passada adversarial desta entrega é a do próprio workflow wf_5f586beb-fcd: verificação 3/2 por claim (25 verificadas, 4 refutadas) e o Elenxo isolado em opus/high (54 objeções, 42 sobreviventes, 7 bloqueiam). O revisor foi o Elenxo do workflow, não uma sessão à parte. Total = 4 refutadas + 54 objeções; reais = 4 refutadas + 42 objeções sobreviventes; blocking = as 7 que o nó D marca como «bloqueia». Curado = modelado no grafo: cada refutada virou nó C_SUPERACAO_20261204_* e cada objeção sobrevivente virou E_OBJECAO_* com CONSTRAINS. As 7 que bloqueiam travam opções da decisão aberta (B, C, D, E), não a entrega, que é o registro da decisão. Tokens, agentes e duração vêm do retorno do run."
 ---
