@@ -1,0 +1,90 @@
+---
+branch: feat/cycle-receipt-required
+pr: pendente
+date: 2026-12-04
+reviewed_diff_sha256: pendente
+reviewed_head: 3d8c66a3b9aea373d97a6e7dea02c4239a90f70e
+findings_total: 22
+findings_real: 21
+findings_blocking: 3
+tokens: 430000
+duration_min: 100
+findings_fixed: 12
+verdict: FIXED
+elenxo: true
+elenxo_isolado: true
+reviewer: subagentes refutadores isolados (só leitura, mktemp -d), 4 passadas
+nota: "Quatro passadas de refutadores isolados, cada um sem a conclusão do condutor: a 1ª (10 achados, 2 bloqueantes) e a 2ª (5, 1 bloqueante) REPROVARAM; a 3ª (4, nenhum bloqueante) APROVOU; a 4ª, curta, leu só o commit da cura do achado 1 da 3ª (3d8c66a3b) e APROVOU (3 achados, 2 reais, nenhum bloqueante). tokens e duration_min somam os relatórios, aproximados."
+---
+
+# Passada adversarial: `feat/cycle-receipt-required`
+
+## O que muda
+
+SAC-709, fatia 2 do SAC-707: o `/engineer:cycle` deixa de ser contornável por prosa.
+
+- `engineer-cycle.sh advance|check` exige, no ciclo aberto daqui em diante (`receipt_policy: required`), o recibo
+  do comando da etapa posterior ao `done_at` da etapa anterior; a recusa distingue «sem recibo» de «artefato
+  reprovado» e diz onde o veredito tem de estar (SAC-699).
+- Etapa `work` entre validate-task e task-check: subtarefa de cada fase do Phase-Subtask Mapping em Done e um
+  recibo de `/engineer:work` por fase; o task-check mede de novo.
+- O commit de carimbo depois do pre-pr não força rewind (SAC-732); a cabeça rebaseada com o mesmo código também
+  vale; ciclo antigo segue «sem exigência de recibo (legado)».
+- REGRA 125: o lint cobra, no PR de maquinaria, o carimbo versionado `docs/evolution/cycle/<CARD>.json` escrito
+  pelo pre-pr, com o código do HEAD igual ao do pre-pr (delta só de carimbo quando o pre-pr é ancestral; a
+  identidade do código na cabeça rebaseada). Janela SOFT para PR começado antes de 05/12, até 19/12.
+- `item.unarchive` do Linear entra no vocabulário da interface e nos cinco adapters (SAC-778).
+
+## Achados
+
+1ª passada (REPROVOU):
+1. (blocking, curado 9b66b1688) a etapa work não gravava recibo, e todo carimbo de ciclo novo real reprovava na
+   REGRA 125; a bancada fabricava o estado. Agora grava `receipt` e `phase_receipts`; caso (y0) ponta a ponta.
+2. (blocking, curado b06069f8d) a janela SOFT se comprava pela data de autor e não expirava. Agora data de commit
+   e prazo `LEGACY_SOFT_UNTIL`.
+3. (limite) rebaixar o carimbo à mão para `legacy` tira a exigência de recibo: nomeado no Teto.
+4. (limite) carimbo de qualquer card aprova: nomeado no Teto.
+5. (curado d43dcfcc5) `lint-pr` em HEAD destacado ou git falhando saía rc 0; agora rc 3.
+6. (por desenho) rc ≠ 0,1 do juiz vira SOFT «não julgou»: declarado.
+7. (limite) `marketplace.json` e `lint-rules.md` toleram como carimbo: nomeado no Teto.
+8. (curado bd7e5465c) pr/done recusavam a cabeça rebaseada pelo fechamento.
+9. (curado d43dcfcc5) `phase_map` pegava o último id da linha.
+10. (limite) repo derivado: a REGRA 125 sai cedo com IS_DERIVED=1.
+
+2ª passada (REPROVOU):
+11. (blocking, curado 05cf440dd) linha movida depois do pre-pr não mudava a identidade do código e passava;
+    agora, com o pre-pr ancestral, decide o delta; caso (y9).
+12. (curado c851a964b, texto) a data de commit também se forja: declarado, o teto é o prazo.
+13. (limite) PR legado rebaseado depois de 05/12 vira HARD.
+14. (curado c851a964b) ramos de recusa do juiz sem caso: (z1)–(z5) e (x6).
+15. (curado c851a964b) corte por tempo de 1 s: `now()` em milissegundos; caso (w7).
+
+3ª passada (APROVOU):
+16. (curado 3d8c66a3b) no modo delta o code_id do carimbo era campo morto: trocar só o `pre_pr_head` passava.
+    Agora o juiz confere o code_id do `pre_pr_head`; caso (y1t).
+17. (limite, SAC-780) com o rebase de rotina, linha movida na mesma função ou em arquivo sem contexto de função
+    (JSON, YAML) não muda a identidade do código.
+18. (curado 3d8c66a3b, texto) «mesmo hunk» e «três atalhos» não batiam com o código.
+19. (curado 3d8c66a3b, texto) a causa do «fora do clone» era o force-push, não clone raso (o CI usa fetch-depth 0).
+
+4ª passada (APROVOU, sobre 3d8c66a3b):
+20. (limite) reescrever juntos o `pre_pr_head` e o code_id para um commit posterior passa: é o quinto atalho do
+    carimbo editável; este commit não o piora (antes passava sem recalcular nada).
+21. (nit) a doutrina diz que o code_id «só decide» fora do modo delta, e a frase seguinte diz que ele também
+    confere no delta: redação a acertar junto com o SAC-780.
+22. (não medido, raro) o pre-pr calcula o code_id com o `origin/main` local; se ele estiver atrás do ponto de
+    fork, o carimbo legítimo diverge do que o CI calcula.
+
+## Mutantes
+
+Bancada `engineer_cycle` + `cycle_receipt`: 177 passaram, 0 falharam. Cada exigência tem caso e mutante
+provado load-bearing pelos refutadores: v1–v4, w0–w7, x1–x6, y0, y1, y1r, y1s, y1t, y4b, y5a, y5b, y7–y9, z1–z5.
+
+## Limites declarados
+
+- O carimbo é arquivo do PR: editável por quem o commita; quatro atalhos nomeados no Teto da doutrina (3, 4, 7, 17) e o quinto aqui (20).
+- Com o rebase de rotina, a garantia contra linha movida é só da identidade do código: SAC-780.
+- Recibo prova invocação, não execução; o leitor de recibos não confere sessão nem transcript; mensagem de par
+  como prompt digitado segue a medir (SAC-729).
+- Este próprio PR é legado (1º commit de 04/12): se for rebaseado depois de 05/12, a REGRA 125 o reprova HARD.
+- SAC-779: o card nascer com o nó no grafo e o merge fechar card e nó ficou para outra fatia.
