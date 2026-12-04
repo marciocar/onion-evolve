@@ -230,17 +230,23 @@ def gate(st, stage):
     card = st['card']; ev, art = None, None
     try: ev = measure(st, stage)
     except Refuse as e: art = str(e)
-    rec, why = None, None
+    rec, why, per_phase = None, None, None
     if required(st) and stage == 'task-check' and 'work' in st['stages'] and not art:
         # o task-check só abre com as fases fechadas AGORA: a subtarefa reaberta depois do work trava de novo
         try: measure(st, 'work')
         except Refuse as e: art = f'o task-check só abre com toda fase Done: {e}'
     if required(st) and stage == 'work':
         phases, _ = phase_map(st)
-        miss = work_missing(st, prev_done_at(st, stage), phases) if phases else []
+        miss, cover = work_cover(st, prev_done_at(st, stage), phases) if phases else ([], [])
         if miss:
             why = (f'sem recibo: nenhum recibo de /engineer:work depois de {prev_done_at(st, stage)} para {", ".join(miss)}. '
                    f'Rode {cmd_of(stage, st["card"])} e avance de novo')
+        elif cover:
+            # o recibo da etapa work é o MAIS NOVO dos que cobriram as fases, e cada fase leva o seu em phase_receipts: sem
+            # isto o carimbo gravava work.receipt = null e a REGRA 125 reprovava todo ciclo novo real (refutador, achado 1)
+            rec = max((r for _, _, r in cover), key=lambda r: ts(r.get('at')))
+            per_phase = [{'phase': n, 'subtask': sub, 'at': r.get('at'), 'source': r.get('source'), 'command': r.get('command')}
+                         for n, sub, r in cover]
     elif required(st) and stage in RECEIPT_STAGES:
         after = prev_done_at(st, stage)
         rec, old = receipt_after(st, stage, after)
@@ -251,6 +257,7 @@ def gate(st, stage):
     if why or art:
         raise Refuse(' · '.join(x for x in (why, f'artefato reprovado: {art}' if art else None) if x))
     if rec is not None: ev = dict(ev, receipt={'at': rec.get('at'), 'source': rec.get('source'), 'command': rec.get('command')})
+    if per_phase is not None: ev = dict(ev, phase_receipts=per_phase)
     return ev
 
 def prev_done_at(st, stage):
@@ -308,18 +315,21 @@ def is_done(t):
             if str(v.get(f) or '').strip().lower() == want: return True
     return False
 
-def work_missing(st, after, phases):
-    """As fases sem recibo de /engineer:work depois de `after`. Um recibo cobre a fase N quando credita a subtarefa dela
-    (o 1º id dos args é a subtarefa) ou credita o card do ciclo e cita a subtarefa ou «fase N»/«phase N» nos args."""
+def work_cover(st, after, phases):
+    """As fases sem recibo de /engineer:work depois de `after` e, das cobertas, o recibo mais novo de cada uma:
+    (faltantes, [(fase, subtarefa, recibo)]). Um recibo cobre a fase N quando credita a subtarefa dela (o 1º id dos
+    args é a subtarefa) ou credita o card do ciclo e cita a subtarefa ou «fase N»/«phase N» nos args."""
     t0 = ts(after); recs = receipts(st, extra=[s for _, s in phases]).get('work', [])
     recs = [r for r in recs if ts(r.get('at')) is not None and t0 is not None and ts(r.get('at')) > t0]
-    miss = []
+    miss, cover = [], []
     for n, sub in phases:
         ph = re.compile(rf'(?<![\w])(?:fase|phase)\s*{n}(?!\d)', re.I)
-        ok = any(receipt_card(r) == sub or (receipt_card(r) == st['card'] and
-                 (sub in (r.get('cards') or []) or ph.search(str(r.get('args') or '')))) for r in recs)
+        hits = [r for r in recs if receipt_card(r) == sub or (receipt_card(r) == st['card'] and
+                (sub in (r.get('cards') or []) or ph.search(str(r.get('args') or ''))))]
+        ok = bool(hits)
         if not ok: miss.append(f'fase {n} ({sub})')
-    return miss
+        if hits: cover.append((n, sub, max(hits, key=lambda r: ts(r.get('at')))))
+    return miss, cover
 
 def generated(wt):
     """As projeções geradas da casa (ONION_GENERATED e ONION_GENERATED_DIRS do onion-regen-lib.sh da worktree
@@ -383,7 +393,9 @@ def write_stamp(st):
     stamp = {'schema': 'onion.cycle-stamp/v1', 'card': card, 'path': st['path'],
              'receipt_policy': 'required' if required(st) else 'legacy', 'began_at': st.get('began_at'),
              'pre_pr_head': head, 'code_id': code_id(wt, head, br, os.environ.get('CYCLE_BASE', 'origin/main')),
-             'stages': {s: {'done_at': v.get('done_at'), 'receipt': (v.get('evidence') or {}).get('receipt')}
+             'stages': {s: dict({'done_at': v.get('done_at'), 'receipt': (v.get('evidence') or {}).get('receipt')},
+                                **({'phase_receipts': (v.get('evidence') or {})['phase_receipts']}
+                                   if 'phase_receipts' in (v.get('evidence') or {}) else {}))
                         for s, v in st['stages'].items()}}
     p = os.path.join(wt, STAMP_DIR, card + '.json'); os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, 'w', encoding='utf-8') as f: json.dump(stamp, f, ensure_ascii=False, indent=1, sort_keys=True); f.write('\n')
@@ -405,6 +417,10 @@ def judge_stamp(repo, rel, br, base_ref):
     if pol == 'required':
         out += [f'{rel}: etapa {s} sem recibo do comando' for s in seq if s in RECEIPT_STAGES and isinstance(sts.get(s), dict)
                 and not (isinstance(sts[s].get('receipt'), dict) and sts[s]['receipt'].get('at'))]
+        w = sts.get('work') if isinstance(sts.get('work'), dict) else {}
+        if w.get('done_at') and not (isinstance(w.get('phase_receipts'), list) and w['phase_receipts']
+                                     and all(isinstance(x, dict) and x.get('at') for x in w['phase_receipts'])):
+            out.append(f'{rel}: etapa work sem o recibo de cada fase (phase_receipts)')
     elif pol != 'legacy': out.append(f'{rel}: receipt_policy {pol!r} desconhecida')
     now_id = code_id(repo, 'HEAD', br, base_ref)
     if not d.get('code_id') or now_id is None: out.append(f'{rel}: não medi a identidade do código (sem onion-regen-lib.sh ou sem base)')
