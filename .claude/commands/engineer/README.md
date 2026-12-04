@@ -8,7 +8,7 @@ O fluxo principal é uma cadeia retomável com sessões persistentes em `.claude
 
 | Comando | Finalidade |
 |---------|-----------|
-| [`/engineer:cycle`](cycle.md) | Condutor do ciclo do task manager por card (collect → refine → start → task → validate-task → work → task-check → pre-pr → pr): cada etapa só avança com o artefato medido, com status e comentário no card; caminho leve declarado para trivial. |
+| [`/engineer:cycle`](cycle.md) | Condutor do ciclo do task manager por card (collect → refine → start → task → validate-task → work → task-check → pre-pr → pr; com `--delivery push --target <branch>`, o `pr` mede o push em fast-forward e o `done` o aceite da entrega no card, sem PR): cada etapa só avança com o artefato medido, com status e comentário no card; caminho leve declarado para trivial. |
 | [`/engineer:spike`](spike.md) | Spike ou PoC antes de construir: pergunta fechada, critério de morte antes da amostra, tempo-caixa; o resultado vai ao grafo (`Q_` → evidence → decision). |
 | [`/engineer:plan`](plan.md) | Planejamento de feature: analisa e cria plano estruturado (`plan.md` da sessão). |
 | [`/engineer:start`](start.md) | Inicia o desenvolvimento: cria a sessão e analisa as tasks do provider ativo (via `TASK_MANAGER_PROVIDER`). |
