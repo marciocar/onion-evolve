@@ -106,7 +106,7 @@ O condutor não reescreve o critério; só o chama.
   digitado (SAC-729) segue a medir. A escrita da sessão nos recibos é vetada (a guarda de Write/Edit e, no
   core, o MOAT), com o teto da casa: mesmo uid, glob e chaves, python.
 - **O carimbo versionado tem atalhos nomeados** (§5, Teto): rebaixamento à mão para `legacy`, carimbo de
-  outro card e projeção tolerada como carimbo. A janela SOFT da REGRA 125 fecha em 2026-12-19.
+  outro card, projeção tolerada como carimbo e linha movida dentro do hunk na cabeça rebaseada. A janela SOFT da REGRA 125 fecha em 2026-12-19.
 
 ## 5. O recibo exigido, a etapa work e o carimbo versionado (SAC-709, fatia 2 do SAC-707)
 
@@ -134,7 +134,10 @@ O condutor não reescreve o critério; só o chama.
   carimbos, estável sob rebase); sem caminho de máquina. A sessão o commita antes do fechamento do PR. A
   REGRA 125 (`engineer-cycle.sh lint-pr`) julga **só no contexto de PR** (`GITHUB_EVENT_NAME=pull_request`: o
   CI e o pr-finalize): diff trivial pelo `cycle-classify` passa; importante exige um carimbo com caminho full,
-  todas as etapas até o `pre-pr`, recibo em cada uma (ciclo novo) e o código do HEAD igual ao do pre-pr. A
+  todas as etapas até o `pre-pr`, recibo em cada uma (ciclo novo) e o código do HEAD igual ao do pre-pr: com o
+  `pre_pr_head` do carimbo no repo e ancestral do HEAD, decide o **delta** `pre_pr_head..HEAD`, que só pode tocar
+  carimbo (a mesma regra do `pr` do condutor); a identidade do código só decide na cabeça rebaseada ou quando o
+  `pre_pr_head` não está no clone (clone raso), e o OK declara qual medida valeu. A
   etapa `pr` é o próprio PR em que o CI roda. Transição, com prazo final: PR cujo 1º commit tem **data de
   commit** anterior a 2026-12-05 sai SOFT **até 2026-12-19** (`LEGACY_SOFT_UNTIL`); dali em diante tudo é HARD.
   A data de autor não decide (o autor a forja com `GIT_AUTHOR_DATE`); a data de commit o rebase reescreve, então
@@ -148,7 +151,10 @@ O condutor não reescreve o critério; só o chama.
   diff cuja identidade de código bate, sem conferir que o card é o deste PR; (3) **projeção tolerada como
   carimbo**: o commit depois do pre-pr pode tocar as projeções do `ONION_GENERATED` sem `rewind`, e a lista
   inclui arquivos que o PR também pode mudar de propósito (`.claude-plugin/marketplace.json`,
-  `.claude/validation/lint-rules.md`); a identidade do código também os exclui. A janela SOFT da transição
+  `.claude/validation/lint-rules.md`); a identidade do código também os exclui; (4) **linha movida na cabeça
+  rebaseada**: a identidade do código é o +/− com `-U0`, e mover uma linha dentro do mesmo hunk não a muda
+  (mover `"Bash(rm:*)"` de `deny` para `allow`, ou o `check_auth` para depois do `rm -rf`). Sem rebase o delta
+  pega o movimento (achado 1 da 2ª passada); o atalho fica restrito a quem rebaseia depois do pre-pr. A janela SOFT da transição
   fecha em 2026-12-19 (`LEGACY_SOFT_UNTIL`); dali em diante a falta de carimbo é HARD. A REGRA 125 não confere que o PR cite o card (o `pr` do condutor confere). O
   pre-commit e o gate do próprio pre-pr não julgam o carimbo: antes do pre-pr seria circular, e no
   pre-commit travaria a correção que o `rewind` pede.

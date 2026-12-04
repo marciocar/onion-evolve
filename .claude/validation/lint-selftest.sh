@@ -69072,7 +69072,8 @@ d = json.load(open(sys.argv[1])); d.update(transcript_path=os.environ["TP"], cwd
 d["tool_input"] = {"skill": os.environ["SK"], "args": os.environ["AR"]}; print(json.dumps(d))' "${HFX}" \
       | XDG_STATE_HOME="${sb}/xdg" bash "${HOOK}" tool; }
   _ec_now() { python3 -c 'import datetime; print(datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z")'; }
-  _ec_y0() { local w o rc step; w="${sb}/le$(date +%N)"; _ec_wt "${w}" "feat/e${w##*le}" 2026-12-06T10:00:00Z .claude/validation/x.sh
+  # _ec_cycle <k> <worktree>: o ciclo REAL de begin até o pre-pr (recibos pelo hook real, relógio real) e o carimbo commitado
+  _ec_cycle() { local w="$2" o step
     rm -rf "${sb}/st" "${sb}/xdg"; mkdir -p "${sb}/st"; : > "${sb}/log"
     _ec_card "${AC}" '[]' '[{"identifier":"SAC-10","state":{"name":"Done","type":"completed"}}]'
     _ecr() { _ec_env env CYCLE_NOW= CYCLE_RECEIPT_DIR="${sb}/xdg/onion/cycle/receipts" bash "$1/engineer-cycle.sh" "${@:2}"; }
@@ -69093,10 +69094,38 @@ d["tool_input"] = {"skill": os.environ["SK"], "args": os.environ["AR"]}; print(j
       o="$(_ecr "$1" advance SAC-9 "${stg}" 2>&1)" || { EC_WHY="advance ${stg}: ${o}"; return 1; }
     done
     [ -f "${w}/docs/evolution/cycle/SAC-9.json" ] || { EC_WHY="o pre-pr não escreveu o carimbo: ${o}"; return 1; }
-    "${G[@]}" -C "${w}" add docs/evolution/cycle/SAC-9.json; "${G[@]}" -C "${w}" commit -qm "docs: carimbo do ciclo SAC-9"
+    "${G[@]}" -C "${w}" add docs/evolution/cycle/SAC-9.json; "${G[@]}" -C "${w}" commit -qm "docs: carimbo do ciclo SAC-9"; }
+  _ec_y0() { local w o rc; w="${sb}/le$(date +%N)"; _ec_wt "${w}" "feat/e${w##*le}" 2026-12-06T10:00:00Z .claude/validation/x.sh
+    _ec_cycle "$1" "${w}" || return 1
     o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="lint-pr: rc=${rc} ${o} | carimbo: $(tr -d '\n' < "${w}/docs/evolution/cycle/SAC-9.json" | head -c 600)"
     [ "${rc}" = 0 ] && grep -q '^OK: docs/evolution/cycle/SAC-9.json' <<< "${o}"; }
   _eccase "ponta a ponta: begin, recibos do hook, advance até o pre-pr, carimbo e lint-pr rc 0" "            rec = max((r for _, _, r in cover), key=lambda r: ts(r.get('at')))" "            rec = None" _ec_y0
+  # (y9) LINHA MOVIDA depois do pre-pr (achado 1 da 2ª passada): no ciclo real, um commit depois do carimbo move
+  # «Bash(rm:*)» de deny para allow e o check_auth para depois do rm -rf. O code_id (+/- com -U0) não muda; o juiz mede
+  # o delta pre_pr_head..HEAD (ancestral) e reprova HARD. Mutante: o juiz volta a decidir só pelo code_id.
+  "${G[@]}" init -q "${sb}/mo"; mkdir -p "${sb}/mo/.claude/validation"; cp "${LIB}" "${sb}/mo/.claude/validation/"
+  printf '{\n  "permissions": {\n    "allow": [\n      "Read"\n    ],\n    "deny": [\n      "Write"\n    ]\n  }\n}\n' > "${sb}/mo/.claude/settings.json"
+  printf 'guard() {\n  echo start\n  rm -rf "$1"\n  echo end\n}\n' > "${sb}/mo/.claude/validation/x.sh"
+  "${G[@]}" -C "${sb}/mo" add -A; "${G[@]}" -C "${sb}/mo" commit -q -m base; "${G[@]}" clone -q "${sb}/mo" "${sb}/mr"
+  _ec_y9() { local w o rc a ra; w="${sb}/mv$(date +%N)"
+    "${G[@]}" -C "${sb}/mr" worktree add -q -b "feat/m${w##*mv}" "${w}" origin/main
+    sed -i 's/^    "deny": \[$/    "deny": [\n      "Bash(rm:*)",/' "${w}/.claude/settings.json"
+    sed -i 's/^  echo start$/  echo start\n  check_auth || return 1/' "${w}/.claude/validation/x.sh"
+    GIT_AUTHOR_DATE=2026-12-06T10:00:00Z GIT_COMMITTER_DATE=2026-12-06T10:00:00Z "${G[@]}" -C "${w}" commit -qam "feat: SAC-9"
+    _ec_cycle "$1" "${w}" || return 1
+    a="$(_ec_lint "$1" "${w}" 2>&1)"; ra=$?
+    python3 - "${w}" <<'MV'
+import sys; w = sys.argv[1]
+p = w + '/.claude/settings.json'; s = open(p).read()
+open(p, 'w').write(s.replace('      "Bash(rm:*)",\n', '', 1).replace('    "allow": [\n', '    "allow": [\n      "Bash(rm:*)",\n'))
+p = w + '/.claude/validation/x.sh'; s = open(p).read()
+open(p, 'w').write(s.replace('  check_auth || return 1\n', '').replace('  echo end\n', '  echo end\n  check_auth || return 1\n'))
+MV
+    "${G[@]}" -C "${w}" commit -qam "fix: depois do pre-pr"
+    o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="antes do movimento: ${ra} ${a} | depois: rc=${rc} ${o}"
+    [ "${ra}" = 0 ] && grep -q '(código medido por delta)' <<< "${a}" && [ "${rc}" = 1 ] && grep -q '^HARD' <<< "${o}" \
+      && grep -qF 'mudou o que não é carimbo: .claude/settings.json, .claude/validation/x.sh' <<< "${o}"; }
+  _eccase "linha movida depois do pre-pr reprova (o delta decide, não o code_id)" "    if have and git(['merge-base', '--is-ancestor', pre, 'HEAD'], repo).returncode == 0:" "    if False:" _ec_y9
   # (y1) o pre-pr escreve o carimbo; commitado, o juiz o aceita; código novo depois do pre-pr o invalida
   _ec_y1() { local o rc a ra b rb
     local w; w="${sb}/lw$(date +%N)"; _ec_wt "${w}" "feat/w${w##*lw}" 2026-12-06T10:00:00Z .claude/validation/x.sh
@@ -69107,8 +69136,37 @@ d["tool_input"] = {"skill": os.environ["SK"], "args": os.environ["AR"]}; print(j
     a="$(_ec_lint "$1" "${w}" 2>&1)"; ra=$?
     printf 'n\n' >> "${w}/.claude/validation/x.sh"; "${G[@]}" -C "${w}" commit -qam "feat: mais SAC-9"
     b="$(_ec_lint "$1" "${w}" 2>&1)"; rb=$?; EC_WHY="carimbo: ${ra} ${a} | código novo: ${rb} ${b}"
-    [ "${ra}" = 0 ] && [ "${rb}" = 1 ] && grep -q '^HARD' <<< "${b}" && grep -q 'o código mudou depois do pre-pr' <<< "${b}"; }
-  _eccase "o carimbo do pre-pr vale; código novo o invalida" "    elif d['code_id'] != now_id:" "    elif False:" _ec_y1
+    [ "${ra}" = 0 ] && [ "${rb}" = 1 ] && grep -q '^HARD' <<< "${b}" && grep -qF 'o PR mudou o que não é carimbo: .claude/validation/x.sh' <<< "${b}"; }
+  _eccase "o carimbo do pre-pr vale; código novo o invalida" "        if bad:
+            out.append(f'{rel}: depois do pre-pr" "        if False:
+            out.append(f'{rel}: depois do pre-pr" _ec_y1
+  # _ec_stamped <k>: worktree de maquinaria com o carimbo REAL do pre-pr commitado (estado até o task-check à mão, como
+  # no y1); a worktree fica em ECW. _ec_restamp <python sobre d>: reescreve o carimbo e o commita (delta só carimbo).
+  # _ec_rebase: reescreve a cabeça (rebase --force-rebase sobre a mesma base): o pre_pr_head deixa de ser ancestral.
+  _ec_stamped() { local o; ECW="${sb}/lz$(date +%N)"; _ec_wt "${ECW}" "feat/z${ECW##*lz}" 2026-12-06T10:00:00Z .claude/validation/x.sh
+    _ec_full_state "${ECW}"; _ec_card "${AC}" '[]' "${T1}"; _ec_rcpt pre-pr 2026-12-06T09:30:00.000000Z
+    o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)" || { EC_WHY="pre-pr: ${o}"; return 1; }
+    "${G[@]}" -C "${ECW}" add -A; "${G[@]}" -C "${ECW}" commit -qm "docs: carimbo do ciclo SAC-9"; }
+  _ec_restamp() { PYX="$1" python3 -c '
+import json, os, sys
+p = sys.argv[1]; d = json.load(open(p)); exec(os.environ["PYX"]); json.dump(d, open(p, "w"))' "${ECW}/docs/evolution/cycle/SAC-9.json"
+    "${G[@]}" -C "${ECW}" commit -qam "docs: carimbo à mão SAC-9"; }
+  _ec_rebase() { GIT_COMMITTER_DATE=2026-12-06T13:00:00Z "${G[@]}" -C "${ECW}" rebase -q --force-rebase origin/main; }
+  # (y1r) cabeça rebaseada: o pre_pr_head não é ancestral, decide o code_id (declarado no OK); código novo o invalida
+  _ec_y1r() { local a ra b rb; _ec_stamped "$1" || return 1; _ec_rebase
+    "${G[@]}" -C "${ECW}" merge-base --is-ancestor "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["pre_pr_head"])' "${ECW}/docs/evolution/cycle/SAC-9.json")" HEAD \
+      && { EC_WHY="fixture: o rebase não reescreveu a cabeça"; return 1; }
+    a="$(_ec_lint "$1" "${ECW}" 2>&1)"; ra=$?
+    printf 'n\n' >> "${ECW}/.claude/validation/x.sh"; "${G[@]}" -C "${ECW}" commit -qam "feat: mais SAC-9"
+    b="$(_ec_lint "$1" "${ECW}" 2>&1)"; rb=$?; EC_WHY="rebaseada: ${ra} ${a} | com código: ${rb} ${b}"
+    [ "${ra}" = 0 ] && grep -qF '(código medido por code_id: cabeça rebaseada)' <<< "${a}" && [ "${rb}" = 1 ] && grep -q '^HARD' <<< "${b}" \
+      && grep -q 'o código mudou depois do pre-pr' <<< "${b}"; }
+  _eccase "cabeça rebaseada: o code_id decide e código novo o invalida" "    elif d['code_id'] != now_id:" "    elif False:" _ec_y1r
+  # (y1s) o HEAD do pre-pr fora do clone (clone raso no CI): cai no code_id e o OK declara
+  _ec_y1s() { local a ra; _ec_stamped "$1" || return 1; _ec_restamp 'd["pre_pr_head"] = "0" * 40'
+    a="$(_ec_lint "$1" "${ECW}" 2>&1)"; ra=$?; EC_WHY="rc=${ra} ${a}"
+    [ "${ra}" = 0 ] && grep -qF '(código medido por code_id: o HEAD do pre-pr não está neste clone)' <<< "${a}"; }
+  _eccase "HEAD do pre-pr fora do clone cai no code_id, declarado" "    how = 'code_id: ' + ('cabeça rebaseada' if have else" "    how = 'code_id: ' + ('cabeça rebaseada' if True else" _ec_y1s
   # (y2) PR de maquinaria sem carimbo é HARD
   _ec_y2() { local o rc w; w="${sb}/lw$(date +%N)"; _ec_wt "${w}" "feat/w${w##*lw}" 2026-12-06T10:00:00Z .claude/validation/x.sh
     o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
