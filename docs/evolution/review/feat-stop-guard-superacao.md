@@ -2,7 +2,7 @@
 branch: feat/stop-guard-superacao
 pr: pendente
 date: 2026-12-04
-reviewed_diff_sha256: ad167c795f631cdab1bbab471691f97deff1919ad07c85ff2edb1aa4f657d0b8
+reviewed_diff_sha256: 1d91f8830ee0931c8dc8cadf5e9fffdcead7d0d8f077b6b8a398c600df20e36c
 reviewed_code_sha256: 61c02531891beb73494556882534b93399632c682099bd4eb5a444901158417c
 reviewed_head: e00a574e9
 findings_total: 17
