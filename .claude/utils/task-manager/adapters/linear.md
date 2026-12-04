@@ -836,6 +836,7 @@ Medir antes de arquivar: `tm.sh item.list --state-type completed,canceled --olde
 - MEDIDO AO VIVO 2026-11-09 releitura: depois de `estimate.points` e `due_date.set` o executável faz leitura separada da issue (antes confiava no retorno da mutação); exercitado na SAC-368, arquivada.
 - MEDIDO AO VIVO 2026-11-08 due_date.set: SAC-368: `2026-11-30` gravou e voltou igual; `2026-02-30` e `30/11` recusados rc 2 sem rede; `--clear` zerou.
 - MEDIDO AO VIVO 2026-11-08 item.archive: SAC-368 arquivada, `verified: true`, `archivedAt` relido; a 2ª chamada devolveu `already_archived` sem repetir a mutação.
+- MEDIDO AO VIVO 2026-12-03 item.unarchive: SAC-707 (épico arquivado por engano num lote de limpeza) desarquivado, `verified: true`, `archivedAt` relido vazio.
 
 ---
 

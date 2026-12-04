@@ -53,6 +53,7 @@ CAPABILITIES = [
     "item.read",
     "item.update",
     "item.archive",
+    "item.unarchive",
     "item.list",
     "hierarchy.subtask_create",
     "hierarchy.subtask_list",
@@ -789,6 +790,29 @@ def v_item_archive(args):
     return {**base, "archived": True, "already_archived": False, "archivedAt": after["archivedAt"], "verified": True}
 
 
+def v_item_unarchive(args):
+    # Desfaz o item.archive (SAC-736): arquivar o card errado num lote se cura pela maquinaria, nunca por API avulsa.
+    usage = "item.unarchive <ID> [--dry-run]"
+    dry_run = "--dry-run" in args
+    pos = [a for a in args if a != "--dry-run"]
+    if any(a.startswith("--") for a in pos) or len(pos) != 1:
+        raise TmError(f"uso: tm.sh {usage}", 2)
+    if not (ID_RE.match(pos[0]) or UUID_RE.match(pos[0])):
+        raise TmError(f"id de issue inválido: '{pos[0]}' (forma ABC-123 ou UUID)", 2)
+    iss = _archive_view(pos[0])
+    base = {"id": iss["id"], "identifier": iss["identifier"], "title": iss["title"], "state": iss.get("state")}
+    if not iss.get("archivedAt"):
+        return {**base, "archived": False, "already_unarchived": True}
+    if dry_run:
+        return {**base, "archived": True, "already_unarchived": False, "would_unarchive": True}
+    data = gql("mutation IssueUnarchive($id:String!){ issueUnarchive(id:$id){ success } }", {"id": iss["id"]})
+    if not (data.get("issueUnarchive") or {}).get("success"):
+        raise TmError(f"issueUnarchive não confirmou {iss['identifier']} (success=false)")
+    after = _archive_view(iss["id"])
+    if after.get("archivedAt"):
+        raise TmError(f"issueUnarchive disse success=true e {iss['identifier']} segue com archivedAt")
+    return {**base, "archived": False, "already_unarchived": False, "verified": True}
+
 def _state_types(value):
     types = [t.strip() for t in value.split(",") if t.strip()]
     bad = [t for t in types if t not in STATE_TYPES]
@@ -1106,6 +1130,7 @@ VERBS = {
     "item.read": v_item_read,
     "item.update": v_item_update,
     "item.archive": v_item_archive,
+    "item.unarchive": v_item_unarchive,
     "item.list": v_item_list,
     "hierarchy.subtask_create": v_subtask_create,
     "hierarchy.subtask_list": v_subtask_list,

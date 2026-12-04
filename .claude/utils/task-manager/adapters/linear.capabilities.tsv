@@ -9,6 +9,7 @@ item.read	required	implemented	graphql (schema não pinado)	adapter:linear.md§M
 item.update	required	implemented	graphql (schema não pinado)	adapter:linear.md§MEDIDO AO VIVO 2026-10-11 item.update:	medido 2026-10-11 por tm.sh: issueUpdate.description relida; só title/description no executável
 item.delete	optional	unverified	graphql (schema não pinado)	-	prosa: deleteTask chama issueArchive; o executável NÃO lista item.delete, e arquivar é o item.archive
 item.archive	optional	implemented	graphql (schema não pinado)	adapter:linear.md§MEDIDO AO VIVO 2026-11-08 item.archive:	issueArchive com releitura do archivedAt; idempotente
+item.unarchive	optional	implemented	graphql (schema não pinado)	adapter:linear.md§MEDIDO AO VIVO 2026-12-03 item.unarchive:	issueUnarchive com releitura do archivedAt; idempotente
 item.list	optional	implemented	graphql (schema não pinado)	adapter:linear.md§MEDIDO AO VIVO 2026-11-08 item.list:	issues(filter, includeArchived) paginado; o corte de idade usa updatedAt; truncamento declarado no retorno
 hierarchy.subtask_create	required	implemented	graphql (schema não pinado)	kg:task-manager-vocabulario-2026-10#E_LINEAR_STATE_WORKFLOWSTATE_PARENT;adapter:linear.md§MEDIDO AO VIVO 2026-10-11 hierarchy.subtask_create:	medido 2026-10-11 por tm.sh: IssueCreateInput.parentId criou SAC-110, parent relido
 hierarchy.subtask_list	required	implemented	graphql (schema não pinado)	adapter:linear.md§MEDIDO AO VIVO 2026-10-11 hierarchy.subtask_list:	medido 2026-10-11 por tm.sh: issue.children devolveu exatamente a subtask criada
