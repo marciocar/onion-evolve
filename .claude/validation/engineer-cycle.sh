@@ -424,16 +424,17 @@ def write_stamp(st):
     return os.path.join(STAMP_DIR, card + '.json')
 
 def judge_stamp(repo, rel, br, base_ref):
-    """Os problemas de um carimbo (lista vazia = vale). Mede o que o CI tem: o arquivo no HEAD e o código do HEAD."""
+    """Os problemas de um carimbo e COMO o código foi medido: (lista vazia = vale, «delta»|«code_id …»). Mede o que o CI
+    tem: o arquivo no HEAD e o código do HEAD."""
     card = os.path.basename(rel)[:-5]
     try: d = json.load(open(os.path.join(repo, rel), encoding='utf-8'))
-    except (OSError, ValueError) as e: return [f'{rel} ilegível: {e}']
-    if not isinstance(d, dict) or d.get('card') != card: return [f'{rel}: o card do carimbo não é o do nome do arquivo']
+    except (OSError, ValueError) as e: return [f'{rel} ilegível: {e}'], None
+    if not isinstance(d, dict) or d.get('card') != card: return [f'{rel}: o card do carimbo não é o do nome do arquivo'], None
     if d.get('path') != 'full':
-        return [f'{rel}: caminho {d.get("path")!r}, e o diff toca maquinaria: o caminho leve não vale (begin {card} --full)']
+        return [f'{rel}: caminho {d.get("path")!r}, e o diff toca maquinaria: o caminho leve não vale (begin {card} --full)'], None
     pol = d.get('receipt_policy'); sts = d.get('stages') if isinstance(d.get('stages'), dict) else {}
     if pol == 'legacy' and not (ts(d.get('began_at')) and ts(d.get('began_at')) < ts(LEGACY_CUTOFF)):
-        return [f'{rel}: ciclo legado começado em {d.get("began_at")}, depois do corte {LEGACY_CUTOFF}: o card novo exige recibo']
+        return [f'{rel}: ciclo legado começado em {d.get("began_at")}, depois do corte {LEGACY_CUTOFF}: o card novo exige recibo'], None
     seq = (FULL if pol == 'required' else FULL_LEGACY); seq = seq[:seq.index('pre-pr') + 1]
     out = [f'{rel}: etapa {s} não aceita' for s in seq if not isinstance(sts.get(s), dict) or not sts[s].get('done_at')]
     if pol == 'required':
@@ -444,12 +445,30 @@ def judge_stamp(repo, rel, br, base_ref):
                                      and all(isinstance(x, dict) and x.get('at') for x in w['phase_receipts'])):
             out.append(f'{rel}: etapa work sem o recibo de cada fase (phase_receipts)')
     elif pol != 'legacy': out.append(f'{rel}: receipt_policy {pol!r} desconhecida')
+    # O CÓDIGO DEPOIS DO PRE-PR. Com o HEAD do pre-pr no repo e ancestral do HEAD (o PR só ganhou commits), decide o
+    # DELTA pre_pr_head..HEAD: só carimbo (a mesma regra tolerated() do condutor). O code_id (o +/- com -U0) não vê
+    # linha MOVIDA (mover «Bash(rm:*)» de deny para allow, ou o check_auth para depois do rm -rf, mantém o hash): achado
+    # 1 da 2ª passada. O code_id só decide quando o pre_pr_head NÃO é ancestral (cabeça rebaseada pelo pr-finalize) ou
+    # não está no repo (clone raso no CI), e o OK declara qual medida valeu.
+    pre = d.get('pre_pr_head') if isinstance(d.get('pre_pr_head'), str) else ''
+    have = bool(re.fullmatch(r'[0-9a-f]{40}', pre)) and git(['cat-file', '-e', pre + '^{commit}'], repo).returncode == 0
+    if have and git(['merge-base', '--is-ancestor', pre, 'HEAD'], repo).returncode == 0:
+        dd = git(['diff', '--name-only', '--no-renames', pre, 'HEAD'], repo)
+        if dd.returncode != 0: out.append(f'{rel}: não medi o delta desde o pre-pr ({pre[:12]})'); return out, 'delta'
+        gen, dirs = generated(repo); residue = 'docs/evolution/review/' + br.replace('/', '-') + '.md'
+        bad = [x for x in dd.stdout.splitlines() if x and not tolerated(x, gen, dirs, residue, card)]
+        if bad:
+            out.append(f'{rel}: depois do pre-pr ({pre[:12]}) o PR mudou o que não é carimbo: ' + ', '.join(bad[:5])
+                       + (' …' if len(bad) > 5 else '') + f': «engineer-cycle.sh rewind {card} pre-pr», o pre-pr de novo e '
+                       'commite o carimbo novo')
+        return out, 'delta'
+    how = 'code_id: ' + ('cabeça rebaseada' if have else 'o HEAD do pre-pr não está neste clone')
     now_id = code_id(repo, 'HEAD', br, base_ref)
     if not d.get('code_id') or now_id is None: out.append(f'{rel}: não medi a identidade do código (sem onion-regen-lib.sh ou sem base)')
     elif d['code_id'] != now_id:
         out.append(f'{rel}: o código mudou depois do pre-pr (carimbo {d["code_id"][:12]}, HEAD {now_id[:12]}): '
                    f'«engineer-cycle.sh rewind {card} pre-pr», o pre-pr de novo e commite o carimbo novo')
-    return out
+    return out, how
 
 def lint_pr(argv):
     """O juiz da REGRA 125. rc 0 vale (ou não se aplica), rc 1 viola (linhas «HARD|SOFT\\t<caminho>\\t<motivo>»), rc 3 não julgou.
@@ -478,8 +497,8 @@ def lint_pr(argv):
     stamps = [x for x in files if re.fullmatch(re.escape(STAMP_DIR) + r'/[A-Z]{2,6}-[0-9]+\.json', x) and os.path.isfile(os.path.join(repo, x))]
     probs = []
     for rel in stamps:
-        pr = judge_stamp(repo, rel, br, base_ref)
-        if not pr: print(f'OK: {rel}'); return 0
+        pr, how = judge_stamp(repo, rel, br, base_ref)
+        if not pr: print(f'OK: {rel} (código medido por {how})'); return 0
         probs += pr
     if not stamps:
         probs = [f'o PR toca maquinaria e não traz carimbo do ciclo ({STAMP_DIR}/<CARD>.json): conduza o card pelo '

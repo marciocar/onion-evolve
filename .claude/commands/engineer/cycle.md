@@ -64,7 +64,8 @@ o `advance` recusa «sem recibo» quando o comando da etapa não deixou recibo d
 5. **Commit depois do pre-pr**: o de carimbo (o resíduo da branch, as projeções do `ONION_GENERATED` e o
    carimbo do ciclo) o `pr` tolera; o de código muda o que o pre-pr mediu e o `pr` recusa:
    `engineer-cycle.sh rewind <CARD> pre-pr` e o pre-pr de novo. A cabeça rebaseada (o rebase de rotina do
-   pr-finalize) vale no `pr` e no `done` quando a identidade do código é a do pre-pr e o resto é carimbo.
+   pr-finalize) vale no `pr` e no `done` quando a identidade do código é a do pre-pr e o resto é carimbo; sem
+   rebase decide só o delta desde o pre-pr, que pega até linha movida (a identidade do código não a vê).
 6. **`done`** só depois do merge feito pelo caminho humano da casa; o condutor mede e fecha o card.
 
 | rc | significado | o que fazer |

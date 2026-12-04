@@ -6882,7 +6882,8 @@ check_projection_not_in_pr
 #   no pre-commit travaria o commit da correção que o rewind pede.
 #   O QUE MEDE (engineer-cycle.sh lint-pr): o diff contra a base classificado pelo cycle-classify.sh (a fonte única);
 #   trivial passa pelo caminho leve; importante exige um carimbo do PR com caminho full, todas as etapas até o pre-pr
-#   aceitas, recibo em cada etapa com comando (ciclo novo) e o código do HEAD igual ao do pre-pr. A etapa pr é o próprio
+#   aceitas, recibo em cada etapa com comando (ciclo novo) e o código do HEAD igual ao do pre-pr (pre_pr_head ancestral:
+#   o delta desde ele só toca carimbo; rebaseada ou fora do clone: a identidade do código). A etapa pr é o próprio
 #   PR em que o CI roda. TRANSIÇÃO COM PRAZO: o PR cujo 1º commit tem DATA DE COMMIT anterior a 2026-12-05 sai SOFT até
 #   2026-12-19 (LEGACY_SOFT_UNTIL); dali em diante tudo é HARD. A data de autor não decide (GIT_AUTHOR_DATE a forja); o
 #   rebase reescreve a de commit, e o PR legado rebaseado depois do corte vira HARD (aceito: o caminho é o ciclo). O ciclo
@@ -6892,7 +6893,8 @@ check_projection_not_in_pr
 #   no histórico, não impossível. Atalhos nomeados: rebaixar o carimbo à mão para receipt_policy legacy com began_at
 #   antigo tira a exigência de recibo (e passa mesmo depois de 19/12); o carimbo válido de QUALQUER card aprova (não
 #   confere que o card é o do PR; o pr do condutor confere que o PR cita o card); e as projeções do ONION_GENERATED, que
-#   incluem .claude-plugin/marketplace.json e .claude/validation/lint-rules.md, passam como carimbo depois do pre-pr.
+#   incluem .claude-plugin/marketplace.json e .claude/validation/lint-rules.md, passam como carimbo depois do pre-pr; e,
+#   na cabeça rebaseada, linha movida dentro do mesmo hunk não muda a identidade do código (-U0).
 # ===========================================================================
 check_cycle_stamp_in_pr() {
   [ "${GITHUB_EVENT_NAME:-}" = pull_request ] || return 0
