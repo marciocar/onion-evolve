@@ -2,11 +2,10 @@
 branch: feat/cycle-receipt-required
 pr: pendente
 date: 2026-12-04
-reviewed_diff_sha256: ee833957ec5c8854681b415cef7d92a5981ee37207cb040c69d97593a6cd55d9
-reviewed_code_sha256: afa27442abd869f5165dfed9c238906ab92415e5547051b348616118164fd251
-reviewed_head: 56add2aea76b20aa7eef21b366b8192187ad3774
-findings_total: 27
-findings_real: 25
+reviewed_diff_sha256: pendente
+reviewed_head: 9c4f3ed1dcc2eb7a6036bc58af44c1a85b105661
+findings_total: 29
+findings_real: 27
 findings_blocking: 3
 tokens: 490000
 duration_min: 112
@@ -14,8 +13,8 @@ findings_fixed: 12
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: subagentes refutadores isolados (só leitura, mktemp -d), 6 passadas
-nota: "Quatro passadas de refutadores isolados, cada um sem a conclusão do condutor: a 1ª (10 achados, 2 bloqueantes) e a 2ª (5, 1 bloqueante) REPROVARAM; a 3ª (4, nenhum bloqueante) APROVOU; a 4ª, curta, leu só o commit da cura do achado 1 da 3ª (3d8c66a3b) e APROVOU (3 achados, 2 reais, nenhum bloqueante); a 5ª leu as curas do /engineer:pre-pr (cc333845b, 83971e18e) e APROVOU (5 achados, 4 reais, nenhum bloqueante); a 6ª leu só o carimbo do ciclo e o resíduo (56add2aea), sem código, e APROVOU: o juiz da REGRA 125 dá OK neste PR, medido por delta. As curas do pre-pr vieram dos 4 revisores da casa em paralelo (meta-specs, código, documentação, testes): 2 bloqueios do revisor de testes curados (y10, x7). tokens e duration_min somam os relatórios, aproximados."
+reviewer: subagentes refutadores isolados (só leitura, mktemp -d), 7 passadas
+nota: "Quatro passadas de refutadores isolados, cada um sem a conclusão do condutor: a 1ª (10 achados, 2 bloqueantes) e a 2ª (5, 1 bloqueante) REPROVARAM; a 3ª (4, nenhum bloqueante) APROVOU; a 4ª, curta, leu só o commit da cura do achado 1 da 3ª (3d8c66a3b) e APROVOU (3 achados, 2 reais, nenhum bloqueante); a 5ª leu as curas do /engineer:pre-pr (cc333845b, 83971e18e) e APROVOU (5 achados, 4 reais, nenhum bloqueante); a 6ª leu só o carimbo do ciclo e o resíduo (56add2aea), sem código, e APROVOU: o juiz da REGRA 125 dá OK neste PR, medido por delta; a 7ª leu a cura do conflito com a REGRA 121 (9c4f3ed1d: own_commit aceita o commit alcançável de HEAD) e APROVOU (0 bloqueantes). As curas do pre-pr vieram dos 4 revisores da casa em paralelo (meta-specs, código, documentação, testes): 2 bloqueios do revisor de testes curados (y10, x7). tokens e duration_min somam os relatórios, aproximados."
 ---
 
 # Passada adversarial: `feat/cycle-receipt-required`
@@ -81,6 +80,10 @@ SAC-709, fatia 2 do SAC-707: o `/engineer:cycle` deixa de ser contornável por p
 24. (limite) o pre-pr do caminho trivial recusa sem code_id, embora o juiz nunca o leia em carimbo trivial; a lib viaja com o condutor (vendor-manifest leva .claude/validation), então não quebra caminho que viaja hoje. Fica para o SAC-782.
 25. (non-blocking) o y11 não mede que a função da REGRA 125 é chamada, e só o ramo SOFT tem mutante: SAC-782.
 26. (nit) o caminho leve recusa o pr sem recibo do /engineer:pr; só o pre-pr tem caso (x7): SAC-782.
+
+7ª passada (APROVOU, sobre 9c4f3ed1d):
+28. (limite) PR que importa histórico de outro repo (merge, subtree) deixa os commits dele no HEAD, e citar um deles passa; já valia no CI (fetch-depth 0 traz as branches em refs/remotes). Hoje o HEAD tem 1 raiz e 0 subtree. Superação barata: acusar quando o HEAD tiver mais de uma raiz. SAC-782.
+29. (limite) carimbo seguido de rebase ou amend: o pre_pr_head sai do HEAD e a REGRA 121 reprova, local e no CI; o erro aparece, não passa calado.
 
 ## Mutantes
 
