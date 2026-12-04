@@ -2,7 +2,8 @@
 branch: docs/research-context-management-2026-12
 pr: pendente
 date: 2026-12-04
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: dc178c22c39b70cc5b195964b5ccde65b142684db9fe9f5d6caf65c656341a98
+reviewed_code_sha256: 305815dff685ed4aafc66cb4956551e4293c0a847b7d932524035d0d1b94a92a
 reviewed_head: 8d636a1d726e965d1a5e5f5f7010cd3a6cd9a200
 findings_total: 58
 findings_real: 46
