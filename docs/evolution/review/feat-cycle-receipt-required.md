@@ -2,9 +2,8 @@
 branch: feat/cycle-receipt-required
 pr: pendente
 date: 2026-12-04
-reviewed_diff_sha256: f5a0fe1a14e57f1f99a5d6ee616abbdbf9a0c50bf756a99142a6b47711a91863
-reviewed_code_sha256: 6a2cfa538ab91b4fff2cf488acf2ee8bf7ae876d8e4b59a02fefcff1f70922af
-reviewed_head: e1f471601311020871262eb81e39338519d48b8b
+reviewed_diff_sha256: pendente
+reviewed_head: a4d267eabf49da9c571627c2a1169e4d371a173c
 findings_total: 29
 findings_real: 27
 findings_blocking: 3
@@ -14,8 +13,8 @@ findings_fixed: 12
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: subagentes refutadores isolados (só leitura, mktemp -d), 9 passadas
-nota: "Nove passadas de refutadores isolados, cada um sem a conclusão do condutor: a 1ª (10 achados, 2 bloqueantes) e a 2ª (5, 1 bloqueante) REPROVARAM; a 3ª (4, nenhum bloqueante) APROVOU; a 4ª, curta, leu só o commit da cura do achado 1 da 3ª (3d8c66a3b) e APROVOU (3 achados, 2 reais, nenhum bloqueante); a 5ª leu as curas do /engineer:pre-pr (cc333845b, 83971e18e) e APROVOU (5 achados, 4 reais, nenhum bloqueante); a 6ª leu só o carimbo do ciclo e o resíduo (56add2aea), sem código, e APROVOU: o juiz da REGRA 125 dá OK neste PR, medido por delta; a 7ª leu a cura do conflito com a REGRA 121 (9c4f3ed1d: own_commit aceita o commit alcançável de HEAD) e APROVOU (0 bloqueantes); a 8ª leu o carimbo do pre-pr refeito (2922d8c61), sem código, e APROVOU: o juiz da REGRA 125 dá OK e a REGRA 121 não acusa o carimbo; a 9ª leu a cura de duas âncoras de bancada que o CI do #1837 reprovou (e1f471601) e APROVOU. As curas do pre-pr vieram dos 4 revisores da casa em paralelo (meta-specs, código, documentação, testes): 2 bloqueios do revisor de testes curados (y10, x7). tokens e duration_min somam os relatórios, aproximados."
+reviewer: subagentes refutadores isolados (só leitura, mktemp -d), 10 passadas
+nota: "Dez passadas de refutadores isolados, cada um sem a conclusão do condutor: a 1ª (10 achados, 2 bloqueantes) e a 2ª (5, 1 bloqueante) REPROVARAM; a 3ª (4, nenhum bloqueante) APROVOU; a 4ª, curta, leu só o commit da cura do achado 1 da 3ª (3d8c66a3b) e APROVOU (3 achados, 2 reais, nenhum bloqueante); a 5ª leu as curas do /engineer:pre-pr (cc333845b, 83971e18e) e APROVOU (5 achados, 4 reais, nenhum bloqueante); a 6ª leu só o carimbo do ciclo e o resíduo (56add2aea), sem código, e APROVOU: o juiz da REGRA 125 dá OK neste PR, medido por delta; a 7ª leu a cura do conflito com a REGRA 121 (9c4f3ed1d: own_commit aceita o commit alcançável de HEAD) e APROVOU (0 bloqueantes); a 8ª leu o carimbo do pre-pr refeito (2922d8c61), sem código, e APROVOU: o juiz da REGRA 125 dá OK e a REGRA 121 não acusa o carimbo; a 9ª leu a cura de duas âncoras de bancada que o CI do #1837 reprovou (e1f471601) e APROVOU; a 10ª conferiu o rebase sobre origin/main (os 30 commits iguais pelo range-diff) e leu o carimbo novo (a4d267eab), sem código. As curas do pre-pr vieram dos 4 revisores da casa em paralelo (meta-specs, código, documentação, testes): 2 bloqueios do revisor de testes curados (y10, x7). tokens e duration_min somam os relatórios, aproximados."
 ---
 
 # Passada adversarial: `feat/cycle-receipt-required`
