@@ -69031,9 +69031,9 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
   "${G[@]}" init -q "${sb}/lo"; mkdir -p "${sb}/lo/.claude/validation" "${sb}/lo/docs"; cp "${LIB}" "${sb}/lo/.claude/validation/"
   printf 'a\n' > "${sb}/lo/.claude/validation/x.sh"; printf 'd\n' > "${sb}/lo/docs/a.md"
   "${G[@]}" -C "${sb}/lo" add -A; "${G[@]}" -C "${sb}/lo" commit -q -m base; "${G[@]}" clone -q "${sb}/lo" "${sb}/lr"
-  _ec_wt() {  # <dir> <branch> <data de autor> <arquivo a mudar>
+  _ec_wt() {  # <dir> <branch> <data de autor e de commit> <arquivo a mudar> [<data de commit, se diferente>]
     "${G[@]}" -C "${sb}/lr" worktree add -q -b "$2" "$1" origin/main; printf 'm\n' >> "$1/$4"
-    GIT_AUTHOR_DATE="$3" "${G[@]}" -C "$1" commit -qam "feat: SAC-9"; }
+    GIT_AUTHOR_DATE="$3" GIT_COMMITTER_DATE="${5:-$3}" "${G[@]}" -C "$1" commit -qam "feat: SAC-9"; }
   _ec_wt "${sb}/lt" docs/t 2026-12-06T10:00:00Z docs/a.md
   _ec_wt "${sb}/lv" feat/v 2026-12-01T10:00:00Z .claude/validation/x.sh
   # _ec_full_state <worktree>: UNITÁRIO — o estado do ciclo novo com as etapas até o task-check aceitas, escrito à mão
@@ -69051,7 +69051,7 @@ st = {"card": "SAC-9", "path": "full", "trivial_reason": None, "worktree": os.en
       "began_at": "2026-12-06T08:00:00.000Z", "stages": {s: {"done_at": "2026-12-06T09:00:00.000Z", "evidence": ev(s)} for s in seq}}
 json.dump(st, open(sys.argv[1], "w"))' "${sb}/st/SAC-9.json"; }
   # _ec_lint <k> <worktree> [GITHUB_HEAD_REF]: o juiz como a REGRA 125 o chama
-  _ec_lint() { env -u GITHUB_HEAD_REF CYCLE_BASE=origin/main bash "$1/engineer-cycle.sh" lint-pr --repo "$2"; }
+  _ec_lint() { env -u GITHUB_HEAD_REF CYCLE_NOW="${ECNOW:-2026-12-04T12:00:00.000Z}" CYCLE_BASE=origin/main bash "$1/engineer-cycle.sh" lint-pr --repo "$2"; }
   # (y0) PONTA A PONTA, sem estado fabricado: begin de ciclo novo pelo condutor, cada recibo gravado pelo HOOK REAL
   # (posttooluse-cycle-receipt.sh, payload do spike), advance de cada etapa até o pre-pr com o relógio real, o carimbo
   # que o pre-pr escreve, commitado, e o juiz lint-pr dando rc 0. Mutante: a etapa work sem o recibo na evidência.
@@ -69128,7 +69128,16 @@ d["tool_input"] = {"skill": os.environ["SK"], "args": os.environ["AR"]}; print(j
   # (y5) transição: o PR começado antes do corte sai SOFT
   _ec_y5() { local o rc; o="$(_ec_lint "$1" "${sb}/lv" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q '^SOFT' <<< "${o}" && ! grep -q '^HARD' <<< "${o}"; }
-  _eccase "PR anterior ao corte sai SOFT" "    sev = 'SOFT' if first and first[0] < LEGACY_CUTOFF[:10] else 'HARD'" "    sev = 'HARD'" _ec_y5
+  _eccase "PR anterior ao corte sai SOFT" "    sev = 'SOFT' if legacy and epoch(now()) < epoch(LEGACY_SOFT_UNTIL) else 'HARD'" "    sev = 'HARD'" _ec_y5
+  # (y5a) a janela SOFT tem fim: o mesmo PR legado, julgado em LEGACY_SOFT_UNTIL, é HARD
+  _ec_y5a() { local o rc; o="$(ECNOW=2026-12-19T00:00:00.000Z _ec_lint "$1" "${sb}/lv" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q '^HARD' <<< "${o}" && ! grep -q '^SOFT' <<< "${o}"; }
+  _eccase "a janela SOFT expira em LEGACY_SOFT_UNTIL" "    sev = 'SOFT' if legacy and epoch(now()) < epoch(LEGACY_SOFT_UNTIL) else 'HARD'" "    sev = 'SOFT' if legacy else 'HARD'" _ec_y5a
+  # (y5b) a data de AUTOR forjada não compra o SOFT: autor em 01/12, commit em 06/12 → HARD
+  _ec_wt "${sb}/lf" feat/f 2026-12-01T10:00:00Z .claude/validation/x.sh 2026-12-06T10:00:00Z
+  _ec_y5b() { local o rc; o="$(_ec_lint "$1" "${sb}/lf" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q '^HARD' <<< "${o}" && ! grep -q '^SOFT' <<< "${o}"; }
+  _eccase "a data de autor forjada não compra o SOFT" "'--format=%ct', f'{base}..HEAD'" "'--format=%at', f'{base}..HEAD'" _ec_y5b
   # (y6) a REGRA 125 chama o juiz só no contexto de PR e repassa a severidade (forma)
   if grep -q '^check_cycle_stamp_in_pr$' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
      && grep -q '\[ "${GITHUB_EVENT_NAME:-}" = pull_request \] || return 0' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
