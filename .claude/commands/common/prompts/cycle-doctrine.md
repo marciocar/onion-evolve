@@ -133,8 +133,11 @@ O condutor não reescreve o critério; só o chama.
   REGRA 125 (`engineer-cycle.sh lint-pr`) julga **só no contexto de PR** (`GITHUB_EVENT_NAME=pull_request`: o
   CI e o pr-finalize): diff trivial pelo `cycle-classify` passa; importante exige um carimbo com caminho full,
   todas as etapas até o `pre-pr`, recibo em cada uma (ciclo novo) e o código do HEAD igual ao do pre-pr. A
-  etapa `pr` é o próprio PR em que o CI roda. Transição: PR cujo 1º commit (data de autor) é anterior a
-  2026-12-05 sai SOFT; ciclo legado só vale para card começado antes desse corte.
+  etapa `pr` é o próprio PR em que o CI roda. Transição, com prazo final: PR cujo 1º commit tem **data de
+  commit** anterior a 2026-12-05 sai SOFT **até 2026-12-19** (`LEGACY_SOFT_UNTIL`); dali em diante tudo é HARD.
+  A data de autor não decide (o autor a forja com `GIT_AUTHOR_DATE`); a data de commit o rebase reescreve, então
+  o PR legado rebaseado depois de 05/12 vira HARD: aceito, porque o prazo é curto e o caminho é conduzir o card
+  pelo ciclo. Ciclo legado só vale para card começado antes desse corte.
 - **Teto.** O carimbo é arquivo do PR, editável por quem o commita: a regra torna o atalho visível no
   histórico, não impossível. A REGRA 125 não confere que o PR cite o card (o `pr` do condutor confere). O
   pre-commit e o gate do próprio pre-pr não julgam o carimbo: antes do pre-pr seria circular, e no

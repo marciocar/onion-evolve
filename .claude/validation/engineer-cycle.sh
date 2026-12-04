@@ -370,6 +370,11 @@ def stamp_delta(st, want, got, wt, br):
 # REGRA 125 do lint o julga no contexto de PR, no CI e no pr-finalize. Sem caminho de máquina no carimbo.
 STAMP_DIR = 'docs/evolution/cycle'
 LEGACY_CUTOFF = '2026-12-05T00:00:00.000Z'   # ciclo legado só vale para o card que começou antes da fatia 2
+# a janela SOFT da transição TEM FIM: a partir daqui todo PR de maquinaria sem carimbo válido é HARD, legado ou não
+LEGACY_SOFT_UNTIL = '2026-12-19T00:00:00.000Z'
+
+def epoch(iso):
+    return datetime.datetime.strptime(iso[:19], '%Y-%m-%dT%H:%M:%S').replace(tzinfo=datetime.timezone.utc).timestamp()
 
 def code_id(repo, commit, br, base_ref):
     lib = os.path.join(repo, '.claude', 'validation', 'onion-regen-lib.sh')
@@ -455,9 +460,13 @@ def lint_pr(argv):
     if not stamps:
         probs = [f'o PR toca maquinaria e não traz carimbo do ciclo ({STAMP_DIR}/<CARD>.json): conduza o card pelo '
                  f'/engineer:cycle (engineer-cycle.sh begin <CARD>) até o pre-pr e commite o carimbo que ele escreve']
-    # transição declarada: o PR cujo 1º commit (data de AUTOR, que o rebase preserva) é anterior ao corte é legado: avisa
-    first = git(['log', '--reverse', '--format=%aI', f'{base}..HEAD'], repo).stdout.split()
-    sev = 'SOFT' if first and first[0] < LEGACY_CUTOFF[:10] else 'HARD'
+    # transição declarada, com prazo: o PR cujo 1º commit tem data de COMMIT anterior ao corte é legado e avisa (SOFT)
+    # até LEGACY_SOFT_UNTIL; depois dela, HARD. A data de AUTOR não decide: o autor a forja (GIT_AUTHOR_DATE). A data de
+    # commit o rebase reescreve, então o PR legado rebaseado depois do corte vira HARD: o prazo é curto e o caminho é
+    # conduzir o card pelo ciclo (refutador, achado 2)
+    first = git(['log', '--reverse', '--format=%ct', f'{base}..HEAD'], repo).stdout.split()
+    legacy = bool(first) and first[0].isdigit() and int(first[0]) < epoch(LEGACY_CUTOFF)
+    sev = 'SOFT' if legacy and epoch(now()) < epoch(LEGACY_SOFT_UNTIL) else 'HARD'
     for p_ in probs: print(f'{sev}\t{STAMP_DIR}\t{p_}' + ('  [legado: PR começado antes do corte da fatia 2]' if sev == 'SOFT' else ''))
     return 1
 
