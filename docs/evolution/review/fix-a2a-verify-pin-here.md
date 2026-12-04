@@ -2,7 +2,8 @@
 branch: fix/a2a-verify-pin-here
 pr: pendente
 date: 2026-12-04
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 6f9dddd89368c88bda4da306c1a814041107de754144359d80381faf6975d7a3
+reviewed_code_sha256: f596a41f70ec28cd1010911f080abf485de5f6936504fec17c09d43f7adf9135
 reviewed_head: a2f8aa84b
 findings_total: 2
 findings_real: 2
