@@ -290,7 +290,8 @@ def session_file(st, fn):
 
 def phase_map(st):
     """O «Phase-Subtask Mapping» do context.md da sessão: [(fase, subtarefa)], na ordem da tabela. Linha sem id de
-    card (cabeçalho, separador, fase sem subtarefa) não entra; o id do próprio card do ciclo não é subtarefa."""
+    card (cabeçalho, separador, fase sem subtarefa) não entra; o id do próprio card do ciclo não é subtarefa. Com mais de um id na linha, a subtarefa da fase é o 1º (a coluna da
+    subtarefa; o resto é citação): achado 5 do refutador."""
     p = session_file(st, 'context.md')
     if not p: return None, None
     lines = open(p, encoding='utf-8', errors='replace').read().splitlines(); out = []
@@ -301,7 +302,7 @@ def phase_map(st):
             m = MAP_ROW.match(l2)
             if not m: continue
             ids = [x for x in ID_RE.findall(m.group(2)) if x != st['card']]
-            if ids: out.append((int(m.group(1)), ids[-1]))
+            if ids: out.append((int(m.group(1)), ids[0]))
         break
     return out, os.path.relpath(p, st['worktree'])
 
@@ -435,16 +436,23 @@ def judge_stamp(repo, rel, br, base_ref):
     return out
 
 def lint_pr(argv):
-    """O juiz da REGRA 125. rc 0 vale (ou não se aplica), rc 1 viola (linhas «HARD|SOFT\\t<caminho>\\t<motivo>»), rc 3 não julgou."""
+    """O juiz da REGRA 125. rc 0 vale (ou não se aplica), rc 1 viola (linhas «HARD|SOFT\\t<caminho>\\t<motivo>»), rc 3 não julgou.
+    Fail-closed: branch que não se lê (HEAD destacado sem GITHUB_HEAD_REF, git falhando) é rc 3, que a REGRA 125 mostra
+    como SOFT [ciclo/NAO-JULGOU], nunca rc 0 «fora de escopo» (achado 6 do refutador). Só main/master ficam fora."""
     repo = argv[argv.index('--repo') + 1] if '--repo' in argv else git(['rev-parse', '--show-toplevel'], os.getcwd()).stdout.strip()
+    if not repo or git(['rev-parse', '--git-dir'], repo).returncode != 0:
+        print(f'não é repositório git: {repo or "?"}', file=sys.stderr); return 3
     base_ref = os.environ.get('CYCLE_BASE', 'origin/main')
     br = os.environ.get('GITHUB_HEAD_REF') or git(['rev-parse', '--abbrev-ref', 'HEAD'], repo).stdout.strip()
-    if br in ('main', 'master', 'HEAD', ''): print(f'fora de escopo: branch {br or "?"}'); return 0
+    if br in ('main', 'master'): print(f'fora de escopo: branch {br}'); return 0
+    if br in ('HEAD', ''): print('não li a branch (HEAD destacado sem GITHUB_HEAD_REF, ou o git falhou)', file=sys.stderr); return 3
     mb = git(['merge-base', base_ref, 'HEAD'], repo)
     if mb.returncode != 0: mb = git(['merge-base', 'main', 'HEAD'], repo)
     if mb.returncode != 0: print(f'sem merge-base com {base_ref} nem main', file=sys.stderr); return 3
     base = mb.stdout.strip()
-    files = [x for x in git(['diff', '--name-only', '--no-renames', base, 'HEAD'], repo).stdout.splitlines() if x]
+    dr = git(['diff', '--name-only', '--no-renames', base, 'HEAD'], repo)
+    if dr.returncode != 0: print(f'não medi o diff contra {base[:12]}: {dr.stderr.strip()[:200]}', file=sys.stderr); return 3
+    files = [x for x in dr.stdout.splitlines() if x]
     if not files: print('sem diff'); return 0
     cls = os.environ.get('CYCLE_CLASSIFY') or os.path.join(HERE, 'cycle-classify.sh')
     r = subprocess.run(['bash', cls, 'classify', '--branch', br], input='\n'.join(files) + '\n', capture_output=True, text=True, cwd=repo)
