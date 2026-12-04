@@ -35,7 +35,7 @@
 #  · SUBAGENTE, com mais força: também o descarte de caminho nomeado (`checkout -- <p>`, `restore <p>`, `clean -f <p>`)
 #    e o `add` EM MASSA (`-A`/`--all` sem caminho, `add .`), o 1º passo do incidente; verbo dinâmico conta como `add`
 #    em massa. Commit e `add` de caminho nomeado seguem livres: o corpus mostrou subagentes do core commitando de
-#    propósito no checkout principal de repos sem sessão viva (onion-messaging, onion-vps-vaultwarden).
+#    propósito no checkout principal de repos de adotante sem sessão viva.
 #  · CWD HERDADO: a lib não segue o `cd` para pasta que não existe, nem o dinâmico. O juiz re-resolve cada `cd` com as
 #    variáveis literais do próprio comando (`T=/x`, `for w in a b`) e a pasta que o comando cria (worktree add, mkdir,
 #    git init/clone): `cd` literal para pasta inexistente FALHA com certeza, e o comando é julgado no cwd do JSON;
