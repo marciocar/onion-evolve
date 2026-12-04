@@ -68890,7 +68890,7 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     printf 'card: SAC-9\n' > "${sb}/td/.claude/sessions/f/STATE.md"; b="$(_ec "$1" advance SAC-9 start 2>&1)"; rb=$?
     rm -rf "${sb}/td/.claude/sessions"; EC_WHY="90: ${ra} ${a} | 9: ${rb} ${b}"
     [ "${ra}" = 1 ] && [ "${rb}" = 0 ] && grep -q 'status.transition SAC-9 In Progress' "${sb}/log"; }
-  _eccase "sessão cita o card com fronteira" "re.escape(card) + r'(?![0-9])')" "re.escape(card))" _ec_q
+  _eccase "sessão cita o card com fronteira" "re.escape(c) + r'(?![0-9])')" "re.escape(c))" _ec_q
   # (f3) o negador numa linha e o token na seguinte: o par conta
   _ec_f3() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task
     _ec_card "${AC}" '[{"body":"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\n   ∟ Status: NÃO\n   IMPLEMENTADA","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
@@ -68929,7 +68929,7 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     EC_WHY="sem: ${ra} ${a} | com: ${rb} ${b}"
     [ "${ra}" = 1 ] && grep -q 'sem recibo' <<< "${a}" && grep -q '/product:refine SAC-9' <<< "${a}" && [ "${tr1}" = 0 ] \
       && [ "${rb}" = 0 ] && grep -q '"receipt"' "${sb}/st/SAC-9.json"; }
-  _eccase "recibo exigido no ciclo novo" "    if required(st) and stage in RECEIPT_STAGES:" "    if False:" _ec_v1
+  _eccase "recibo exigido no ciclo novo" "    elif required(st) and stage in RECEIPT_STAGES:" "    elif False:" _ec_v1
   # (v2) corte por tempo: o recibo anterior ao done_at da etapa anterior (outro ciclo) não vale
   _ec_v2() { local o rc; EC_POL=required _ec_state full "${sb}/td" collect; _ec_card "${AC}" '[]' '[]'
     _ec_rcpt refine 2026-12-02T08:59:59.999999Z; o="$(_ec "$1" advance SAC-9 refine 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
@@ -68948,6 +68948,48 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     o="$(_ec "$1" advance SAC-9 validate-task 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'linha de STATUS' <<< "${o}" && grep -q 'Resultado' <<< "${o}"; }
   _eccase "SAC-699: recusa diz onde o veredito tem de estar" "        if found is None and seen is not None:" "        if False:" _ec_v4
+  # ── etapa work (SAC-709, fase 2) ──
+  # _ec_map: a sessão f na worktree td com o Phase-Subtask Mapping de duas fases (SAC-10 e SAC-11)
+  _ec_map() { mkdir -p "${sb}/td/.claude/sessions/f"; printf 'card: SAC-9\n' > "${sb}/td/.claude/sessions/f/STATE.md"
+    printf '# ctx SAC-9\n\n## 📋 Phase-Subtask Mapping\n| Fase | Título | Subtarefa |\n|---|---|---|\n| 1 | a | SAC-10 |\n| 2 | b | SAC-11 |\n\n## Outro\n| 3 | c | SAC-12 |\n' > "${sb}/td/.claude/sessions/f/context.md"; }
+  local TD2='[{"identifier":"SAC-10","state":{"name":"Done","type":"completed"}},{"identifier":"SAC-11","state":{"name":"Done","type":"completed"}}]'
+  local TO2='[{"identifier":"SAC-10","state":{"name":"Done","type":"completed"}},{"identifier":"SAC-11","state":{"name":"In Progress","type":"started"}}]'
+  local VT='collect,refine,start,task,validate-task'
+  # (w0) o ciclo novo tem a etapa work depois do validate-task; o legado segue a régua antiga (task-check)
+  _ec_w0() { local a b; EC_POL=required _ec_state full "${sb}/td" "${VT}"; a="$(_ec "$1" next SAC-9 2>&1)"
+    _ec_state full "${sb}/td" "${VT}"; b="$(_ec "$1" next SAC-9 2>&1)"; EC_WHY="novo: ${a} | legado: ${b}"
+    [ "${a%%$'\t'*}" = work ] && [ "${b%%$'\t'*}" = task-check ]; }
+  _eccase "work no ciclo novo, régua antiga no legado" "else (FULL if required(st) else FULL_LEGACY)" "else FULL" _ec_w0
+  # (w1) um recibo de /engineer:work por fase: o da fase 2 faltando recusa nomeando a fase; o da subtarefa cobre
+  _ec_w1() { local a b ra rb; EC_POL=required _ec_state full "${sb}/td" "${VT}"; _ec_map; _ec_card "${AC}" '[]' "${TD2}"
+    _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-9 'SAC-9 fase 1'; a="$(_ec "$1" advance SAC-9 work 2>&1)"; ra=$?
+    _ec_rcpt work 2026-12-02T09:40:00.000000Z SAC-11; b="$(_ec "$1" advance SAC-9 work 2>&1)"; rb=$?
+    rm -rf "${sb}/td/.claude/sessions"; EC_WHY="fase 2 sem: ${ra} ${a} | com: ${rb} ${b}"
+    [ "${ra}" = 1 ] && grep -q 'sem recibo' <<< "${a}" && grep -q 'fase 2 (SAC-11)' <<< "${a}" && ! grep -q 'fase 1 (SAC-10)' <<< "${a}" && [ "${rb}" = 0 ]; }
+  _eccase "work exige recibo por fase" "        if not ok: miss.append(f'fase {n} ({sub})')" "        pass" _ec_w1
+  # (w2) o recibo do card do ciclo cobre a fase pelo «fase N» dos args
+  _ec_w2() { local o rc; EC_POL=required _ec_state full "${sb}/td" "${VT}"; _ec_map; _ec_card "${AC}" '[]' "${TD2}"
+    _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-9 'SAC-9 fase 1'; _ec_rcpt work 2026-12-02T09:31:00.000000Z SAC-9 'SAC-9 phase 2'
+    o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 0 ]; }
+  _eccase "fase N nos args do card do ciclo cobre a fase" "(sub in (r.get('cards') or []) or ph.search(str(r.get('args') or '')))" "(sub in (r.get('cards') or []))" _ec_w2
+  # (w3) a subtarefa da fase fora de Done recusa como artefato, nomeando a fase
+  _ec_w3() { local o rc; EC_POL=required _ec_state full "${sb}/td" "${VT}"; _ec_map; _ec_card "${AC}" '[]' "${TO2}"
+    _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-10; _ec_rcpt work 2026-12-02T09:31:00.000000Z SAC-11
+    o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'artefato reprovado' <<< "${o}" && grep -q 'fase 2 (SAC-11: status In Progress)' <<< "${o}"; }
+  _eccase "work exige a subtarefa da fase em Done" "            if str(v.get('type') or '').lower() in ('completed', 'closed', 'done'): return True" "            return True" _ec_w3
+  # (w4) sem o Phase-Subtask Mapping a etapa work recusa
+  _ec_w4() { local o rc; EC_POL=required _ec_state full "${sb}/td" "${VT}"; mkdir -p "${sb}/td/.claude/sessions/f"
+    printf 'card: SAC-9\n' > "${sb}/td/.claude/sessions/f/STATE.md"; _ec_card "${AC}" '[]' "${TD2}"; _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-10
+    o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'Phase-Subtask Mapping' <<< "${o}"; }
+  _eccase "work sem mapeamento recusa" "        if not phases:" "        if False:" _ec_w4
+  # (w5) o task-check só abre com toda fase Done AGORA: a subtarefa reaberta depois do work trava
+  _ec_w5() { local o rc; EC_POL=required _ec_state full "${sb}/td" "${VT},work"; _ec_map
+    _ec_card "${AC}" '[{"body":"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\n   ∟ Status: IMPLEMENTADA","createdAt":"2026-12-02T09:30:00.000Z"}]' "${TO2}"
+    _ec_rcpt task-check 2026-12-02T09:30:00.000000Z; o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?
+    rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'task-check só abre' <<< "${o}"; }
+  _eccase "task-check só abre com toda fase Done" "    if required(st) and stage == 'task-check' and 'work' in st['stages'] and not art:" "    if False:" _ec_w5
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
@@ -69111,7 +69153,7 @@ sys.exit(0 if ok else 1)' "${p}"; }
     o="$(CYCLE_STATE_DIR="${k}/st" XDG_STATE_HOME="${k}/state" bash "${k}/v/engineer-cycle.sh" --status --tsv 2>&1)"; CR_WHY="${o}"
     [ "$(cut -f7 <<< "${o}")" = "collect=não,refine=sim,start=não,task=não,validate-task=não,task-check=não,pre-pr=sim,pr=não,done=—" ]; }
   _crcase "o --status credita só o card principal" v/engineer-cycle.sh \
-    "                if rc != st['card']: continue" "                if st['card'] not in (r.get('cards') or []): continue" _cr_h
+    "                if rc != sub: continue" "                if sub not in (r.get('cards') or []): continue" _cr_h
   # (i1..i3) payload que não é do harness não gera recibo: um caso e um mutante por condição (revisor do pré-PR)
   _cr_i1() { local k="$1"
     _crp "${k}" tool "$(_crj '.tool_input={skill:"product:refine",args:"SAC-9"} | .hook_event_name="UserPromptSubmit"')"

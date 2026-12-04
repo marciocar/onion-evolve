@@ -58,11 +58,14 @@ HERE = os.environ['CYCLE_HERE']
 # a chave ABC-123 (a forma de chave legível, em qualquer provider que a use) ou o id nativo do ClickUp (5 a 15 de [a-z0-9] com letra e dígito, a
 # janela do adapter clickup.py); a invocação é explícita e o tm.sh do provider confere o card de verdade
 CARD_RE = re.compile(r'^(?:[A-Z]{2,6}-[0-9]+|(?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{5,15})$')
-FULL = ['collect', 'refine', 'start', 'task', 'validate-task', 'task-check', 'pre-pr', 'pr', 'done']
+FULL = ['collect', 'refine', 'start', 'task', 'validate-task', 'work', 'task-check', 'pre-pr', 'pr', 'done']
+# a régua do ciclo LEGADO (aberto antes da fatia 2 do SAC-707, sem receipt_policy): sem a etapa work e sem recibo exigido
+FULL_LEGACY = ['collect', 'refine', 'start', 'task', 'validate-task', 'task-check', 'pre-pr', 'pr', 'done']
 LIGHT = ['collect', 'pre-pr', 'pr', 'done']
 CMD = {
     'collect': '/product:collect', 'refine': '/product:refine {c}', 'start': '/engineer:start <slug> (a sessão cita {c})',
     'task': '/product:task {c}', 'validate-task': '/product:validate-task {c}', 'task-check': '/product:task-check {c}',
+    'work': '/engineer:work {c} (uma vez por fase do Phase-Subtask Mapping, com o número da fase ou o id da subtarefa nos args)',
     'pre-pr': '/engineer:pre-pr', 'pr': '/engineer:pr', 'done': 'merge pelo caminho da casa (ato humano)',
 }
 STATUS_FULL = {'refine': 'TODO', 'start': 'PROGRESS', 'pr': 'REVIEW', 'done': 'DONE'}
@@ -125,7 +128,7 @@ def save(st):
     with open(tmp, 'w', encoding='utf-8') as f: json.dump(st, f, ensure_ascii=False, indent=2)
     os.replace(tmp, p)
 
-def stages(st): return LIGHT if st['path'] == 'trivial' else FULL
+def stages(st): return LIGHT if st['path'] == 'trivial' else (FULL if required(st) else FULL_LEGACY)
 
 def due(st):
     for s in stages(st):
@@ -222,7 +225,17 @@ def gate(st, stage):
     try: ev = measure(st, stage)
     except Refuse as e: art = str(e)
     rec, why = None, None
-    if required(st) and stage in RECEIPT_STAGES:
+    if required(st) and stage == 'task-check' and 'work' in st['stages'] and not art:
+        # o task-check só abre com as fases fechadas AGORA: a subtarefa reaberta depois do work trava de novo
+        try: measure(st, 'work')
+        except Refuse as e: art = f'o task-check só abre com toda fase Done: {e}'
+    if required(st) and stage == 'work':
+        phases, _ = phase_map(st)
+        miss = work_missing(st, prev_done_at(st, stage), phases) if phases else []
+        if miss:
+            why = (f'sem recibo: nenhum recibo de /engineer:work depois de {prev_done_at(st, stage)} para {", ".join(miss)}. '
+                   f'Rode {cmd_of(stage, st["card"])} e avance de novo')
+    elif required(st) and stage in RECEIPT_STAGES:
         after = prev_done_at(st, stage)
         rec, old = receipt_after(st, stage, after)
         if rec is None:
@@ -237,6 +250,70 @@ def gate(st, stage):
 def prev_done_at(st, stage):
     seq = stages(st); i = seq.index(stage)
     return st['stages'][seq[i - 1]]['done_at'] if i > 0 and seq[i - 1] in st['stages'] else st['began_at']
+
+def card_pat(c): return re.compile(r'(?<![A-Z0-9-])' + re.escape(c) + r'(?![0-9])')
+
+MAP_HEAD = re.compile(r'phase[\s-]*subtask\s+mapping', re.I)
+MAP_ROW = re.compile(r'^\s*\|\s*(\d+)\s*\|(.*)\|\s*$')
+ID_RE = re.compile(r'(?<![A-Za-z0-9-])([A-Z]{2,6}-[0-9]+)(?![0-9])')
+
+def session_file(st, fn):
+    """O arquivo `fn` da sessão que o start aceitou (a evidência dele), ou da 1ª sessão da worktree que cita o card."""
+    wt, card = st['worktree'], st['card']
+    s = ((st['stages'].get('start') or {}).get('evidence') or {}).get('session')
+    dirs = [os.path.join(wt, os.path.dirname(s))] if s else []
+    root = os.path.join(wt, '.claude', 'sessions'); pat = card_pat(card)
+    if os.path.isdir(root):
+        for slug in sorted(os.listdir(root)):
+            if slug.startswith('_'): continue
+            for f in ('STATE.md', 'context.md'):
+                p = os.path.join(root, slug, f)
+                if os.path.isfile(p) and pat.search(open(p, encoding='utf-8', errors='replace').read()):
+                    dirs.append(os.path.join(root, slug)); break
+    for d in dirs:
+        p = os.path.join(d, fn)
+        if os.path.isfile(p): return p
+    return None
+
+def phase_map(st):
+    """O «Phase-Subtask Mapping» do context.md da sessão: [(fase, subtarefa)], na ordem da tabela. Linha sem id de
+    card (cabeçalho, separador, fase sem subtarefa) não entra; o id do próprio card do ciclo não é subtarefa."""
+    p = session_file(st, 'context.md')
+    if not p: return None, None
+    lines = open(p, encoding='utf-8', errors='replace').read().splitlines(); out = []
+    for i, ln in enumerate(lines):
+        if not MAP_HEAD.search(ln): continue
+        for l2 in lines[i + 1:]:
+            if HEADING.match(l2): break
+            m = MAP_ROW.match(l2)
+            if not m: continue
+            ids = [x for x in ID_RE.findall(m.group(2)) if x != st['card']]
+            if ids: out.append((int(m.group(1)), ids[-1]))
+        break
+    return out, os.path.relpath(p, st['worktree'])
+
+def is_done(t):
+    """Subtarefa fechada: Linear `state.type` completed (ou o nome do status Done da casa), ClickUp `status.type` closed."""
+    want = (os.environ.get('CYCLE_STATUS_DONE') or STATUS_DEFAULT['DONE']).strip().lower()
+    for k, f in (('state', 'name'), ('status', 'status')):
+        v = t.get(k)
+        if isinstance(v, dict):
+            if str(v.get('type') or '').lower() in ('completed', 'closed', 'done'): return True
+            if str(v.get(f) or '').strip().lower() == want: return True
+    return False
+
+def work_missing(st, after, phases):
+    """As fases sem recibo de /engineer:work depois de `after`. Um recibo cobre a fase N quando credita a subtarefa dela
+    (o 1º id dos args é a subtarefa) ou credita o card do ciclo e cita a subtarefa ou «fase N»/«phase N» nos args."""
+    t0 = ts(after); recs = receipts(st, extra=[s for _, s in phases]).get('work', [])
+    recs = [r for r in recs if ts(r.get('at')) is not None and t0 is not None and ts(r.get('at')) > t0]
+    miss = []
+    for n, sub in phases:
+        ph = re.compile(rf'(?<![\w])(?:fase|phase)\s*{n}(?!\d)', re.I)
+        ok = any(receipt_card(r) == sub or (receipt_card(r) == st['card'] and
+                 (sub in (r.get('cards') or []) or ph.search(str(r.get('args') or '')))) for r in recs)
+        if not ok: miss.append(f'fase {n} ({sub})')
+    return miss
 
 def measure(st, stage):
     """Devolve a evidência (dict) ou levanta Refuse com o motivo. Nunca escreve."""
@@ -258,7 +335,7 @@ def measure(st, stage):
                 if n: return {'criteria_items': n}
         raise Refuse('o corpo do card não tem «Critérios de aceite» seguidos de ao menos um item de lista')
     if stage == 'start':
-        root = os.path.join(wt, '.claude', 'sessions'); pat = re.compile(r'(?<![A-Z0-9-])' + re.escape(card) + r'(?![0-9])')
+        root = os.path.join(wt, '.claude', 'sessions'); pat = card_pat(card)
         if os.path.isdir(root):
             for slug in sorted(os.listdir(root)):
                 if slug.startswith('_'): continue
@@ -271,6 +348,16 @@ def measure(st, stage):
         subs = ((read_card(card, wt).get('hierarchy') or {}).get('subtasks')) or []
         if not subs: raise Refuse('o card não tem subtarefas')
         return {'subtasks': [s.get('identifier') for s in subs]}
+    if stage == 'work':
+        phases, src = phase_map(st)
+        if not phases:
+            raise Refuse('a sessão do card não tem o «Phase-Subtask Mapping» (tabela «| fase | título | subtarefa |» no '
+                         'context.md, que o /engineer:start e o /product:task montam): sem ele não sei quais fases medir')
+        subs = {t.get('identifier'): t for t in ((read_card(card, wt).get('hierarchy') or {}).get('subtasks')) or []}
+        open_ = [f'fase {n} ({s}: {"não é subtarefa do card" if s not in subs else "status " + str(current_status(subs[s]))})'
+                 for n, s in phases if s not in subs or not is_done(subs[s])]
+        if open_: raise Refuse('a subtarefa de cada fase tem de estar Done antes do task-check: ' + '; '.join(open_))
+        return {'phases': [f'{n}:{s}' for n, s in phases], 'mapping': src}
     if stage in ('validate-task', 'task-check'):
         hdr, tok, ok = ((re.compile(r'VALIDA[ÇC][ÃA]O', re.I), VT_TOK, 'APROVADA') if stage == 'validate-task'
                         else (re.compile(r'VERIFICA[ÇC][ÃA]O DE IMPLEMENTA', re.I), TC_TOK, 'IMPLEMENTADA'))
@@ -327,7 +414,7 @@ def measure(st, stage):
         if r.returncode != 0: raise Unmeasured(f'o gh não listou os PRs: {r.stderr.strip()[:200]}')
         prs = [p for p in json.loads(r.stdout or '[]') if p.get('state', 'OPEN') in ('OPEN', 'MERGED')]
         if not prs: raise Refuse(f'nenhum PR aberto (ou mergeado) da branch {br}')
-        pat = re.compile(r'(?<![A-Z0-9-])' + re.escape(card) + r'(?![0-9])')
+        pat = card_pat(card)
         prs = [p for p in prs if pat.search((p.get('title') or '') + '\n' + (p.get('body') or ''))]
         if not prs: raise Refuse(f'o PR aberto da branch {br} não cita {card} no título nem no corpo')
         p = prs[0]; want = st['stages']['pre-pr']['evidence']['head']
@@ -397,7 +484,7 @@ def receipt_card(r):
     cards = r.get('cards') if isinstance(r.get('cards'), list) else []
     return cards[0] if cards and isinstance(cards[0], str) else None
 
-def receipts(st):
+def receipts(st, extra=()):
     """Os recibos do card (SAC-708): o hook posttooluse-cycle-receipt.sh os grava, a sessão não escreve lá. Lê a pasta
     do card (o recibo credita só o card PRINCIPAL, que tem de ser o do ciclo) e, no recibo sem card (`/engineer:pre-pr`
     sem args), a `_sem-card`, casada pela worktree do ciclo. LÊ, não exige: exigir o recibo para avançar é a fatia 2 do
@@ -406,7 +493,7 @@ def receipts(st):
     if os.path.islink(d) or not os.path.isdir(d): return out
     try: wt = os.path.realpath(st['worktree']) if st.get('worktree') else None   # realpath('') seria o cwd
     except (OSError, ValueError, TypeError): wt = None
-    for sub in (st['card'], '_sem-card'):
+    for sub in [st['card'], '_sem-card'] + [x for x in extra if isinstance(x, str) and CARD_RE.match(x) and x != st['card']]:
         p = os.path.join(d, sub)
         if os.path.islink(p) or not os.path.isdir(p): continue
         try: names = sorted(os.listdir(p))
@@ -423,8 +510,8 @@ def receipts(st):
             except (OSError, ValueError, RecursionError): continue   # JSON aninhado demais também é recibo ruim
             if not isinstance(r, dict) or not isinstance(r.get('stage'), str): continue
             rc = receipt_card(r)
-            if sub == st['card']:
-                if rc != st['card']: continue
+            if sub != '_sem-card':
+                if rc != sub: continue
             else:
                 if rc is not None or not wt or not isinstance(r.get('cwd'), str): continue
                 try: cw = os.path.realpath(r['cwd'])
@@ -434,7 +521,9 @@ def receipts(st):
     return out
 
 def receipt_marks(st):
-    rc = receipts(st)
+    try: extra = [x for _, x in (phase_map(st)[0] or [])] if required(st) and st['path'] != 'trivial' else []
+    except (OSError, ValueError, KeyError, TypeError): extra = []
+    rc = receipts(st, extra=extra)
     return [(s, 'sim' if rc.get(s) else ('—' if s == 'done' else 'não')) for s in stages(st)]
 
 def card_arg(a):
