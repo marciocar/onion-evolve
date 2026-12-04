@@ -13,7 +13,8 @@ mode: decision
 
 # Interface de orquestração e visualização do Onion (dez/2026)
 
-> **SSOT:** [`orchestration-interface-2026-12.kg.yaml`](./orchestration-interface-2026-12.kg.yaml), com 79 nós
+> **SSOT:** [`orchestration-interface-2026-12.kg.yaml`](./orchestration-interface-2026-12.kg.yaml), com 119 nós (79 da rodada 1 e 40 da
+> rodada 2, de primárias)
 > (radar `--integrity --schema` rc 0 e contrato rc 0). Esta página é **projeção**: se ela divergir do
 > nó, vale o nó. A decisão está **ABERTA** em `D_ORCHESTRATION_INTERFACE_1204`, e quem sela é o maestro.
 
@@ -160,3 +161,104 @@ contraponto, e a varredura achou o que move a decisão: `blocked_on_user` zerado
 e o OTel do repo ignorado. A próxima rodada **já tem nome**: as 10 fontes não lidas, o `/remote-control`, o
 contraponto em fóruns e o capital. Ela deve rodar em `mode: 'primaries'`, com custo esperado perto de 40k/nó.
 O que não se paga com pesquisa é o dogfood que o Elenxo pede antes do selo.
+
+## Rodada 2 (primárias, 04/12)
+
+Rodada complementar pedida pelo maestro antes de selar `D_ORCHESTRATION_INTERFACE_1204`, em `mode: 'primaries'`
+(run `wf_9329bd69-323`). Leu as 6 fontes primárias das 5 lacunas nomeadas pelo Elenxo da rodada 1, sem
+nenhuma inalcançável: a referência de hooks, monitoring, remote-control e agent view do Claude Code, o README
+do workmux e um gist de praticante (WezTerm + tmux). Os 40 nós entraram **apensos**, sem reescrever nada e
+sem supersessão: as evidências novas só sustentam (`SUPPORTS`) ou limitam (`CONSTRAINS`) nós que já existiam.
+Contabilidade em `E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204`: 28 claims, 20 ancoradas e 8 rejeitadas; 20
+objeções do Elenxo, 12 sobreviventes e 0 recusadas.
+
+### O que sustentou
+
+- **Estado de sessão sem painel, por hook, com buracos nomeados.** O `Notification` traz `notification_type`
+  (`permission_prompt`, `idle_prompt`, `agent_needs_input`, `agent_completed`) e roda mesmo com a notificação
+  de desktop desligada. O `permission_prompt` só dispara depois de cerca de 6 s sem digitar, e o caminho
+  imediato é o `PermissionRequest`. O `idle_prompt` vem cerca de 60 s depois da resposta e some com agente de
+  fundo rodando. Os `agent_*` só disparam com a agent view aberta. O `Stop` traz `last_assistant_message` e
+  `background_tasks`, não dispara em interrupção do usuário, e o erro de API vai para o `StopFailure`.
+  Conclusão: por hook saem com confiança «trabalhando», «falhou» e «terminou o turno». Isso reforça a
+  hipótese «tmux como substrato, estado como interface» e enfraquece a opção 2 como fonte de estado.
+- **Agent view não é control plane.** É local, depende de supervisor, para a sessão ociosa depois de cerca
+  de 1h e no reboot, não vê outras máquinas e é preview com contrato instável. Serve de visor local opcional.
+- **USD não é cota.** O `cost_usd` e o `claude_code.cost.usage` são USD estimado, que a própria página
+  declara aproximação, e a página não fala de cota Pro/Max. O `core-manages-quota` não deve se alimentar dele.
+- **O `tool_decision` traz `permission_mode`** (v2.1.301 ou mais nova; a da casa é a 2.1.337), o que permite
+  segmentar a telemetria por modo.
+- **O Remote Control** é um canal móvel de saída, com um processo por sessão, que sai depois de cerca de
+  10 min sem rede.
+
+### O que não sustentou (2 objeções que bloqueiam)
+
+- **«Esperando o humano» em bypass só aparece como prosa** (`E_OBJECAO_R2_ESPERANDO_HUMANO_EM_BYPASS_E_PROSA`).
+  Com `defaultMode=bypassPermissions`, o modo padrão do maestro, uma sessão que termina o turno perguntando
+  «posso mergear o PR?» só deixa prosa no `last_assistant_message`. Nada estruturado separa «esperando o
+  humano» de «pronta», e o core não lê prosa (princípio 15).
+- **O push móvel fica vazio em bypass** (`E_OBJECAO_R2_PUSH_MOVEL_VAZIO_EM_BYPASS`). Em bypass não há prompt de
+  permissão, então o «Push when actions required» não carrega aprovação de ferramenta: o canal móvel só leva
+  perguntas. Contar com o Remote Control para aprovar os atos do piso entrega zero aprovações.
+
+As outras 10 sobreviventes são limites (`E_OBJECAO_R2_*`): nenhum evento marca «interrompida»; o
+`blocked_on_user` zerado em bypass não foi medido; a fonte da cota não foi ancorada; a aprovação no celular não
+amarra a ação exata; o Remote Control não diz quantas sessões carrega e pede supervisor que religue; a agent
+view herda contrato instável; o README do workmux é do autor, não de praticante, e tem 3 estados contra os 4
+da lacuna; e a filosofia do autor não prova que o terminal basta.
+
+### Superações
+
+A recomendação inteira está em **`C_ORCHESTRATION_R2_SEAMS_FOR_CONTROL_PLANE_1204`** (costuras **não
+medidas**, insumo para `D_ONION_CONTROL_PLANE_BUILD_1204` da curadoria, que não está em grafo rastreado deste
+repo e por isso não ganhou aresta externa):
+
+1. **Escritor de estado do Onion por hooks.** Toda pergunta ao maestro sai por `AskUserQuestion`, e um hook
+   nesse matcher grava «esperando o humano» num registro JSON. O `Stop` sem pergunta pendente grava «pronta»,
+   e o `UserPromptSubmit` e o `StopFailure` fecham «interrompida» e «falhou». Quem lê é a batuta, a barra do
+   tmux (padrão workmux) e o celular.
+2. **Aprovação do piso amarrada ao hash do `tool_input`**, por um hook `PreToolUse` com token TOTP ou assinado
+   (estende a batuta TOTP do SAC-630), independente do bypass e do Remote Control. O Remote Control fica como
+   transporte de aviso, não como prova de aprovação.
+3. **Supervisor do Onion** (systemd ou tmux) que relança o remote-control e as sessões.
+4. **Bancadas antes de selar:** OTel console em bypass (`blocked_on_user` e `permission_mode`), workmux em
+   bypass (o 💬 acende?) e o push «actions required» com `AskUserQuestion` em bypass.
+
+As 6 claims rejeitadas que trouxeram formulação sustentada viraram nós `C_SUPERACAO_20261204_*`, com
+`TRACES_TO` para `E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204`:
+
+- `C_SUPERACAO_20261204_OTEL_SEGMENT_BY_PERMISSION_MODE_AND_SOURCE`: segmentar por `permission_mode` e por
+  `source` (`user_*` contra `config`/`hook`) para separar «sem humano por política» de «esperando humano».
+- `C_SUPERACAO_20261204_BLOCKED_ON_USER_DECISION_SOURCE_SPLIT`: usar `decision` e `source` do span para
+  separar a espera humana da espera automática ou do classificador do modo auto.
+- `C_SUPERACAO_20261204_REMOTE_PERMISSION_PROMPT_NO_EXPIRY`: no Remote Control, prompt de permissão e
+  pergunta não expiram por padrão; só alguns outros diálogos fecham em 5 min (`dialogExpiry`, v2.1.224+).
+- `C_SUPERACAO_20261204_TRUSTED_DEVICES_OPTIONAL_IDENTITY_LAYER`: Trusted Devices (desligado por padrão) amarra
+  o acesso a dispositivo conhecido. É camada de identidade no aprovador, não na ação.
+- `C_SUPERACAO_20261204_AGENT_VIEW_QUOTA_PER_SESSION`: cada sessão da agent view gasta a cota de forma
+  independente (N agentes, cerca de N vezes mais rápido).
+- `C_SUPERACAO_20261204_GIST_NOTIFICATION_HOOK_TMUX_PANE_FOCUS`: relato de praticante em que o hook
+  `Notification` chama o aviso e o clique leva o tmux ao painel exato.
+
+### Lacunas
+
+`E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204` (status `unverifiable`). **Fechadas:** hooks («sim, com buracos
+nomeados») e agent view. **Abertas:**
+
+- **monitoring, pela metade:** o `blocked_on_user` zerado em bypass não foi ancorado (as 2 claims foram
+  rejeitadas como EXAGERADAS), e a fonte real da cota (`/usage`, rate limits) também não. A bancada é possível
+  na 2.1.337.
+- **remote-control:** nada ancorado diz se a aprovação no celular amarra a ação exata, e em bypass o push não
+  recebe prompt de permissão.
+- **terminal-basta:** só há o README do autor do workmux, sem escala nem modo de falha. O gist de praticante
+  foi rejeitado na ancoragem por citação não verbatim, embora o conteúdo exista, e precisa ser reaberto com
+  citação literal.
+
+Rejeitadas na ancoragem: 8 (7 EXAGERADA, 1 NAO-ENCONTRADA). Nenhum descarte foi por orçamento.
+
+### Custo
+
+**1.294.955 tokens ÷ 40 nós novos ≈ 32k por nó** (14 agentes, cerca de 11 min). Ficou abaixo dos ~40k/nó
+previstos na leitura da rodada 1 para o modo `primaries`, e cerca de 3,4x mais barato por nó que a rodada 1
+(110k/nó). Valeu: fechou duas lacunas e trocou duas suposições por objeções bloqueantes com nome, que dizem o
+que construir antes do selo. `D_ORCHESTRATION_INTERFACE_1204` segue **open**, e quem sela é o maestro.
