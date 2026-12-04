@@ -30,9 +30,12 @@
 # CONVIVÊNCIA COM O MOTOR ANTIGO (até o adotante atualizar; refutador isolado de 2026-12-04, item 3): (a) o motor
 # antigo de OUTRA sessão ainda grava e apaga o grant legado, então ele pode tirar a concessão LEGADA de uma sessão
 # (falha fechada: perde quem não reconcedeu no motor novo; a concessão em grants/ ele não enxerga); (b) «solta a batuta»
-# digitada numa sessão que roda o motor ANTIGO não apaga o grants/<sid>.json que o motor novo gravou para ela. O veto do
-# MOAT só consulta o motor que é byte a byte o da main, e o hook novo apaga o grants/<sid>.json quando acha um legado da
-# MESMA sessão mais novo que ele (sinal de que ela voltou ao motor antigo).
+# digitada numa sessão que roda o motor ANTIGO não apaga o grants/<sid>.json que o motor novo gravou para ela, e isso
+# NÃO tem cura em código sem um marcador que o motor antigo respeite: é RESÍDUO CONHECIDO até não haver motor antigo no
+# checkout do core (2ª passada do refutador, 2026-12-04). Enquanto o checkout roda o motor antigo, o veto do MOAT fecha
+# (ele só consulta o motor byte a byte igual ao da main); o risco é o checkout voltar ao motor novo dentro do prazo, e
+# a concessão «solta» voltar a valer. O hook novo cobre só o caso VIZINHO: a sessão RECONCEDEU no motor antigo (legado
+# da mesma sessão mais novo que o grants/<sid>.json), e então o arquivo novo cai e vale o legado.
 #   4. PROTEÇÃO: a sessão não escreve no <estado>: Bash pelo MOAT (linha `deploy path` do ops/moat-targets.tsv) (core-only)
 #      e Write/Edit/NotebookEdit pelo pretooluse-baton-grant-guard.sh. Mensagem de par, sinal de campainha e saída de
 #      ferramenta não passam pelo UserPromptSubmit; o que chega com moldura de outra sessão é recusado no texto, e o
