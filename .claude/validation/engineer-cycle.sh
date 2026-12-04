@@ -80,6 +80,12 @@ CMD = {
     'work': '/engineer:work {c} (uma vez por fase do Phase-Subtask Mapping, com o número da fase ou o id da subtarefa nos args)',
     'pre-pr': '/engineer:pre-pr', 'pr': '/engineer:pr', 'done': 'merge pelo caminho da casa (ato humano)',
 }
+# a entrega por push (SAC-774): pr e done medem o push em fast-forward e o aceite no card, não PR. Push é git direto
+# (fronteira do forge), então a etapa pr do push não tem comando da casa e não exige recibo (declarado)
+CMD_PUSH = {
+    'pr': 'git push origin HEAD:{t} (fast-forward na branch de destino; git direto, sem comando da casa e sem recibo)',
+    'done': 'comentário «ACEITE DA ENTREGA» no card com ACEITA na linha de STATUS (ato humano depois do push)',
+}
 STATUS_FULL = {'refine': 'TODO', 'start': 'PROGRESS', 'pr': 'REVIEW', 'done': 'DONE'}
 STATUS_LIGHT = {'pre-pr': 'PROGRESS', 'pr': 'REVIEW', 'done': 'DONE'}
 STATUS_DEFAULT = {'TODO': 'Todo', 'PROGRESS': 'In Progress', 'REVIEW': 'In Review', 'DONE': 'Done'}
@@ -98,6 +104,8 @@ _L = 'A-ZÀ-Ý'
 VT_TOK = re.compile(rf'(?<![{_L}])(?:NÃO_RECOMENDADA|REQUER_AJUSTES|APROVADA)(?![{_L}])')
 TC_TOK = re.compile(rf'(?<![{_L}])(?:NÃO_IMPLEMENTADA|PRONTA_PARA_PRÓXIMA_FASE|PARCIAL(?:MENTE)?|INCOMPLET[AO]|IMPLEMENTADA)(?![{_L}])')
 # negador em qualquer ponto da linha de veredito: «NÃO FOI IMPLEMENTADA», «NÃO **APROVADA**» (achado do refutador)
+DLV_TOK = re.compile(rf'(?<![{_L}])(?:RECUSADA|ACEITA)(?![{_L}])')
+DLV_HEAD = re.compile(r'ACEITE\s+DA\s+ENTREGA', re.I)
 NEG = re.compile(rf'(?<![{_L}])(?:N[ÃA]O|NUNCA)(?![{_L}])')
 
 def norm(ln):
@@ -150,7 +158,9 @@ def due(st):
         if s not in st['stages']: return s
     return None
 
-def cmd_of(stage, card): return CMD[stage].format(c=card)
+def cmd_of(stage, card, st=None):
+    if (st or {}).get('delivery') == 'push' and stage in CMD_PUSH: return CMD_PUSH[stage].format(c=card, t=st.get('target'))
+    return CMD[stage].format(c=card)
 
 def tm(args, cwd):
     base = shlex.split(os.environ['CYCLE_TM']) if os.environ.get('CYCLE_TM') else ['bash', os.path.join(HERE, '..', 'utils', 'task-manager', 'tm.sh')]
@@ -269,18 +279,18 @@ def gate(st, stage):
         miss, cover = work_cover(st, prev_done_at(st, stage), phases) if phases else ([], [])
         if miss:
             why = (f'sem recibo: nenhum recibo de /engineer:work depois de {prev_done_at(st, stage)} para {", ".join(miss)}. '
-                   f'Rode {cmd_of(stage, st["card"])} e avance de novo')
+                   f'Rode {cmd_of(stage, st["card"], st)} e avance de novo')
         elif cover:
             # o recibo da etapa work é o MAIS NOVO dos que cobriram as fases, e cada fase leva o seu em phase_receipts: sem
             # isto o carimbo gravava work.receipt = null e a REGRA 125 reprovava todo ciclo novo real (refutador, achado 1)
             rec = max((r for _, _, r in cover), key=lambda r: ts(r.get('at')))
             per_phase = [{'phase': n, 'subtask': sub, 'at': r.get('at'), 'source': r.get('source'), 'command': r.get('command')}
                          for n, sub, r in cover]
-    elif required(st) and stage in RECEIPT_STAGES:
+    elif required(st) and stage in RECEIPT_STAGES and not (push(st) and stage == 'pr'):
         after = prev_done_at(st, stage)
         rec, old = receipt_after(st, stage, after)
         if rec is None:
-            why = (f'sem recibo: nenhum recibo do comando {cmd_of(stage, card)} para {card} depois de {after}'
+            why = (f'sem recibo: nenhum recibo do comando {cmd_of(stage, card, st)} para {card} depois de {after}'
                    + (f' ({old} recibo(s) anterior(es) a esse corte, de antes da etapa anterior ou de outro ciclo, não valem)' if old else '')
                    + f'. Rode o comando (o hook grava o recibo quando ele é chamado; o card vai primeiro nos args) e avance de novo')
     if why or art:
@@ -449,6 +459,19 @@ def stamp_code_id(st, head):
                             else f'sem merge-base com {base} nem main, ou a normalização falhou')
                          + '; o carimbo não se escreve sem ele e a etapa não foi gravada')
     return v
+
+def remote_head(wt, tgt):
+    """A cabeça de refs/heads/<tgt> no origin, medida por ls-remote (SAC-774); objeto ausente → fetch da branch."""
+    r = git(['ls-remote', 'origin', 'refs/heads/' + tgt], wt)
+    if r.returncode != 0: raise Unmeasured(f'o git ls-remote não leu origin/{tgt}: {r.stderr.strip()[:200]}')
+    parts = r.stdout.split()
+    if not parts: raise Refuse(f'a branch {tgt} não existe no origin: empurre (git push origin HEAD:{tgt}) e avance de novo')
+    rsha = parts[0]
+    if git(['cat-file', '-e', rsha + '^{commit}'], wt).returncode != 0:
+        git(['fetch', '-q', 'origin', tgt], wt)
+        if git(['cat-file', '-e', rsha + '^{commit}'], wt).returncode != 0:
+            raise Unmeasured(f'a cabeça {rsha[:12]} de origin/{tgt} não chegou à worktree (git fetch origin {tgt})')
+    return rsha
 
 def write_stamp(st, cid=None):
     wt, card = st['worktree'], st['card']
@@ -660,6 +683,35 @@ def measure(st, stage):
             tail = ' | '.join(g.stdout.strip().splitlines()[-3:])
             raise Refuse(f'o gate do pre-pr saiu {g.returncode}: {tail[:300]}')
         return ev
+    if stage == 'pr' and push(st):
+        want = st['stages']['pre-pr']['evidence']['head']; tgt = st['target']
+        br = git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
+        head = git(['rev-parse', 'HEAD'], wt).stdout.strip()
+        rsha = remote_head(wt, tgt)
+        if git(['merge-base', '--is-ancestor', head, rsha], wt).returncode != 0:
+            raise Refuse(f'o HEAD {head[:12]} não está em origin/{tgt} ({rsha[:12]}): empurre em fast-forward '
+                         f'(git push origin HEAD:{tgt}) e avance de novo')
+        ev = {'delivery': 'push', 'target': tgt, 'head': want, 'remote_head': rsha}
+        if head != want:
+            delta, why = stamp_delta(st, want, head, wt, br)
+            if delta is None:
+                raise Refuse(f'o HEAD entregue {head[:12]} não é o HEAD medido no pre-pr ({want[:12]}) e não é só carimbo ({why}): '
+                             f'rode «engineer-cycle.sh rewind {card} pre-pr» e o pre-pr de novo')
+            ev.update(pushed_head=head, stamp_delta=delta, branch=br)
+        return ev
+    if stage == 'done' and push(st):
+        pe = st['stages']['pr']['evidence']; tgt = st['target']; got = pe.get('pushed_head') or pe['head']
+        rsha = remote_head(wt, tgt)
+        if git(['merge-base', '--is-ancestor', got, rsha], wt).returncode != 0:
+            raise Refuse(f'o HEAD entregue {got[:12]} não está mais em origin/{tgt} ({rsha[:12]}): a branch de destino foi reescrita')
+        after = st['stages']['pr']['done_at']
+        found, at, seen = verdict(read_card(card, wt).get('comments') or [], after, DLV_HEAD, DLV_TOK)
+        if found is None and seen is not None:
+            raise Refuse(f'achei o comentário «ACEITE DA ENTREGA» de {seen.get("createdAt")}, mas sem veredito na linha de STATUS '
+                         '(«STATUS: ACEITA» ou «RECUSADA»)')
+        if found is None: raise Refuse(f'nenhum comentário «ACEITE DA ENTREGA» no card depois da etapa pr ({after})')
+        if found != ['ACEITA']: raise Refuse(f'o veredito do aceite da entrega é {found}; só ACEITA, e sozinho, fecha o ciclo')
+        return {'delivery': 'push', 'target': tgt, 'head': got, 'remote_head': rsha, 'verdict': 'ACEITA', 'comment_at': at}
     if stage == 'pr':
         br = git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
         r = gh(['pr', 'list', '--head', br, '--state', 'all', '--json', 'number,state,headRefOid,title,body,url'], wt)
@@ -707,7 +759,7 @@ def transition(st, stage, ev):
     seq = stages(st); i = seq.index(stage); nxt = seq[i + 1] if i + 1 < len(seq) else None
     body = (f'🔁 **Ciclo /engineer:cycle — etapa `{stage}` aceita** ({i + 1}/{len(seq)}, caminho {st["path"]})\n\n'
             f'- medido: `{json.dumps(ev, ensure_ascii=False)[:400]}`\n'
-            f'- próxima: {"`" + nxt + "` → " + cmd_of(nxt, card) if nxt else "ciclo fechado"}\n- quando: {now()}')
+            f'- próxima: {"`" + nxt + "` → " + cmd_of(nxt, card, st) if nxt else "ciclo fechado"}\n- quando: {now()}')
     r = tm(['comment.add', card, '--', body], wt)
     if r.returncode != 0:
         undo = ''
@@ -811,7 +863,7 @@ def main(argv):
         print(f'## Cards em ciclo ({len(rows)}) · estado em {d} · recibos em {receipt_dir()}')
         if not rows: print('- nenhum card em ciclo')
         for c, p, du, prog, up, wt, rec, pol, dlv in rows:
-            print(f'- **{c}** · caminho {p} · entrega {dlv.replace("push:", "push em ")} · {prog} · devida: `{du}`' + (f' → {cmd_of(du, c)}' if du in CMD else '') + f' · {up} · {wt}'
+            print(f'- **{c}** · caminho {p} · entrega {dlv.replace("push:", "push em ")} · {prog} · devida: `{du}`' + (' → ' + cmd_of(du, c, {'delivery': 'push', 'target': dlv[5:]} if dlv.startswith('push:') else None) if du in CMD else '') + f' · {up} · {wt}'
                   + (' · sem exigência de recibo (legado)' if pol == 'legacy' else ''))
             if rec: print('  - recibo: ' + ' · '.join(x.replace('=', ': ') for x in rec.split(',')))
         return 0
@@ -846,8 +898,8 @@ def main(argv):
             if opts.get('--full') and st['path'] == 'trivial':
                 keep = {k: v for k, v in st['stages'].items() if k == 'collect'}
                 st.update(path='full', trivial_reason=None, stages=keep); save(st)
-                print(f'{card}: subiu para o caminho completo; devida: {due(st)} → {cmd_of(due(st), card)}'); return 0
-            du = due(st); print(f'{card}: retomado ({st["path"]}); devida: {du or "FECHADO"}' + (f' → {cmd_of(du, card)}' if du else '')); return 0
+                print(f'{card}: subiu para o caminho completo; devida: {due(st)} → {cmd_of(due(st), card, st)}'); return 0
+            du = due(st); print(f'{card}: retomado ({st["path"]}); devida: {du or "FECHADO"}' + (f' → {cmd_of(du, card, st)}' if du else '')); return 0
         wt = os.path.abspath(opts.get('--worktree') or (git(['rev-parse', '--show-toplevel'], os.getcwd()).stdout.strip() or os.getcwd()))
         st = {'card': card, 'path': 'trivial' if '--trivial' in opts else 'full', 'trivial_reason': opts.get('--trivial'),
               'worktree': wt, 'began_at': now(), 'receipt_policy': 'required', 'delivery': dlv or 'pr', 'target': tgt, 'stages': {}}
@@ -855,10 +907,10 @@ def main(argv):
         st['stages']['collect'] = {'done_at': now(), 'evidence': ev}; save(st)
         print(f'{card}: ciclo aberto ({st["path"]}' + (f': {st["trivial_reason"]}' if st['trivial_reason'] else '') +
               (f'; entrega por push em {tgt}' if dlv == 'push' else '') +
-              f'); collect aceita; devida: {due(st)} → {cmd_of(due(st), card)}'); return 0
+              f'); collect aceita; devida: {due(st)} → {cmd_of(due(st), card, st)}'); return 0
     st = need_state(card)
     if op == 'next':
-        du = due(st); print(f'{du or "FECHADO"}\t{cmd_of(du, card) if du else ""}'); return 0
+        du = due(st); print(f'{du or "FECHADO"}\t{cmd_of(du, card, st) if du else ""}'); return 0
     if op == 'rewind':
         stage = rest[0] if rest else ''
         if stage not in stages(st): raise Unmeasured(f'etapa fora do caminho {st["path"]}: {stage!r}')
@@ -868,7 +920,7 @@ def main(argv):
                 f'{", ".join(gone) or "nenhuma"}. O status no task manager não muda. ({now()})'], st['worktree'])
         if r.returncode != 0: raise Refuse(f'o comentário do rewind falhou: {r.stderr.strip()[:200]} (nada desfeito)')
         for s in gone: st['stages'].pop(s, None)
-        save(st); print(f'{card}: voltou para {stage} → {cmd_of(stage, card)}'); return 0
+        save(st); print(f'{card}: voltou para {stage} → {cmd_of(stage, card, st)}'); return 0
     du = due(st); stage = rest[0] if rest else du
     if stage not in stages(st): raise Unmeasured(f'etapa fora do caminho {st["path"]}: {stage!r} (etapas: {", ".join(stages(st))})')
     if op == 'check':
@@ -881,7 +933,7 @@ def main(argv):
             print(f'{card}: carimbo do ciclo ausente, reescrito em {write_stamp(st)}')
         return 0
     if stage != du:
-        raise Refuse(f'etapa pulada: {card} está em `{du}`, não em `{stage}`. Rode primeiro {cmd_of(du, card)} '
+        raise Refuse(f'etapa pulada: {card} está em `{du}`, não em `{stage}`. Rode primeiro {cmd_of(du, card, st)} '
                      f'e depois «engineer-cycle.sh advance {card} {du}»')
     ev = gate(st, stage)
     # o code_id se mede ANTES da transição: sem ele o pre-pr recusa (NÃO MEDI) sem comentar no card (C2)
@@ -891,7 +943,7 @@ def main(argv):
     # o carimbo ANTES do save: se a escrita falha, a etapa não fica gravada e o advance seguinte a refaz (C1)
     rel = write_stamp(st, cid) if stage == 'pre-pr' else None
     save(st)
-    nx = due(st); print(f'{card} {stage}: ACEITA; devida: {nx or "FECHADO"}' + (f' → {cmd_of(nx, card)}' if nx else ''))
+    nx = due(st); print(f'{card} {stage}: ACEITA; devida: {nx or "FECHADO"}' + (f' → {cmd_of(nx, card, st)}' if nx else ''))
     if rel:
         print(f'{card}: carimbo do ciclo escrito em {rel}; commite-o antes do pr-finalize (o pr o tolera como carimbo; a '
               f'REGRA 125 o cobra no PR de maquinaria)')

@@ -68960,7 +68960,7 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     EC_WHY="sem: ${ra} ${a} | com: ${rb} ${b}"
     [ "${ra}" = 1 ] && grep -q 'sem recibo' <<< "${a}" && grep -q '/product:refine SAC-9' <<< "${a}" && [ "${tr1}" = 0 ] \
       && [ "${rb}" = 0 ] && grep -q '"receipt"' "${sb}/st/SAC-9.json"; }
-  _eccase "recibo exigido no ciclo novo" "    elif required(st) and stage in RECEIPT_STAGES:" "    elif False:" _ec_v1
+  _eccase "recibo exigido no ciclo novo" "    elif required(st) and stage in RECEIPT_STAGES and not (push(st) and stage == 'pr'):" "    elif False:" _ec_v1
   # (v2) corte por tempo: o recibo anterior ao done_at da etapa anterior (outro ciclo) não vale
   _ec_v2() { local o rc; EC_POL=required _ec_state full "${sb}/td" collect; _ec_card "${AC}" '[]' '[]'
     _ec_rcpt refine 2026-12-02T08:59:59.999999Z; o="$(_ec "$1" advance SAC-9 refine 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
@@ -69235,7 +69235,7 @@ p = sys.argv[1]; d = json.load(open(p)); exec(os.environ["PYX"]); json.dump(d, o
     c="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["path"])' "${sb}/td/docs/evolution/cycle/SAC-9.json" 2>&1)"
     rm -rf "${sb}/td/docs/evolution/cycle"; EC_WHY="sem recibo: ${ra} ${a} | com: ${rb} ${b} | path: ${c}"
     [ "${ra}" = 1 ] && grep -q 'sem recibo' <<< "${a}" && [ "${rb}" = 0 ] && [ "${c}" = trivial ]; }
-  _eccase "caminho leve do ciclo novo exige o recibo do pre-pr" "    elif required(st) and stage in RECEIPT_STAGES:" "    elif required(st) and stage in RECEIPT_STAGES and st['path'] != 'trivial':" _ec_x7
+  _eccase "caminho leve do ciclo novo exige o recibo do pre-pr" "    elif required(st) and stage in RECEIPT_STAGES and not (push(st) and stage == 'pr'):" "    elif required(st) and stage in RECEIPT_STAGES and st['path'] != 'trivial':" _ec_x7
   # (x8) C1: o carimbo se escreve ANTES do save. Pasta do carimbo sem escrita: o advance falha e a etapa NÃO fica
   # gravada; com a escrita de volta, o advance seguinte aceita e escreve o carimbo
   _ec_x8() { local w a ra b rb; w="${sb}/lp$(date +%N)"; _ec_wt "${w}" "feat/p${w##*lp}" 2026-12-06T10:00:00Z .claude/validation/x.sh
@@ -69446,6 +69446,63 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
     o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o} | $(grep -o '"base": "[^"]*"' "${sb}/st/SAC-9.json")"
     [ "${rc}" = 0 ] && grep -q '"base": "origin/staging"' "${sb}/st/SAC-9.json"; }
   _eccase "na entrega por push a base do pre-pr é a branch de destino" "    if st and st.get('target'): return 'origin/' + st['target']" "    pass" _ec_p3
+  # ── as etapas pr e done na entrega por push (fase 2): tp tem c1 (código) e c2 (mais código); ts tem c1 e um commit só
+  # de carimbo. O pr mede a cabeça de origin/staging por ls-remote; o gh não entra (o stub sem fixture recusaria)
+  local ogb pc1 pc2 psh
+  ogb="$("${G[@]}" -C "${sb}/og" rev-parse develop)"
+  "${G[@]}" -C "${sb}/rg" worktree add -q -b feat/p "${sb}/tpush" origin/develop
+  printf 'p1\n' >> "${sb}/tpush/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tpush" commit -qam "feat: SAC-9 c1"; pc1="$("${G[@]}" -C "${sb}/tpush" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/rg" worktree add -q -b feat/s "${sb}/tstamp" "${pc1}"
+  printf 'p2\n' >> "${sb}/tpush/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tpush" commit -qam "feat: SAC-9 c2"; pc2="$("${G[@]}" -C "${sb}/tpush" rev-parse HEAD)"
+  mkdir -p "${sb}/tstamp/docs/evolution/cycle"; printf '{}\n' > "${sb}/tstamp/docs/evolution/cycle/SAC-9.json"
+  "${G[@]}" -C "${sb}/tstamp" add -A; "${G[@]}" -C "${sb}/tstamp" commit -qm "docs(cycle): carimbo SAC-9"; psh="$("${G[@]}" -C "${sb}/tstamp" rev-parse HEAD)"
+  _ec_stg() { "${G[@]}" -C "${sb}/rg" push -q -f origin "$1:refs/heads/staging" 2>/dev/null; }   # a cabeça de staging no remoto (push real do clone)
+  _ec_prpush() {  # <worktree> <head do pre-pr>: ciclo novo (recibo exigido) até o pre-pr, entrega por push em staging
+    EC_POL=required _ec_state full "$1" collect,refine,start,task,validate-task,work,task-check,pre-pr "$2"; _ec_dlv push staging
+    _ec_card "${AC}" '[]' '[]'; rm -f "${sb}/prs.json"; }
+  # (p4) o pr do push aceita o HEAD do pre-pr empurrado, SEM recibo (push é git direto) e sem gh
+  _ec_p4() { local o rc; _ec_prpush "${sb}/tpush" "${pc2}"; _ec_stg "${pc2}"
+    o="$(_ec "$1" advance SAC-9 pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && grep -q '"remote_head": "'"${pc2}"'"' "${sb}/st/SAC-9.json"; }
+  _eccase "o pr do push aceita o HEAD empurrado em fast-forward sem recibo" "and stage in RECEIPT_STAGES and not (push(st) and stage == 'pr'):" "and stage in RECEIPT_STAGES:" _ec_p4
+  # (p5) o pr do push aceita o pre-pr + só carimbo empurrado
+  _ec_p5() { local o rc; _ec_prpush "${sb}/tstamp" "${pc1}"; _ec_stg "${psh}"
+    o="$(_ec "$1" advance SAC-9 pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && grep -q '"pushed_head": "'"${psh}"'"' "${sb}/st/SAC-9.json"; }
+  _eccase "o pr do push aceita o pre-pr mais commit só de carimbo" "            ev.update(pushed_head=head, stamp_delta=delta, branch=br)" "            raise Refuse('x')" _ec_p5
+  # (p6) o pr do push recusa o HEAD que não foi empurrado (staging ainda na base)
+  _ec_p6() { local o rc; _ec_prpush "${sb}/tpush" "${pc2}"; _ec_stg "${ogb}"
+    o="$(_ec "$1" advance SAC-9 pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'empurre em fast-forward' <<< "${o}" && ! grep -q '"pr":' "${sb}/st/SAC-9.json"; }
+  _eccase "o pr do push recusa o HEAD que não está na branch de destino" "        if git(['merge-base', '--is-ancestor', head, rsha], wt).returncode != 0:" "        if False:" _ec_p6
+  # (p7) o pr do push recusa quando o delta depois do pre-pr não é só carimbo (c2 muda código)
+  _ec_p7() { local o rc; _ec_prpush "${sb}/tpush" "${pc1}"; _ec_stg "${pc2}"
+    o="$(_ec "$1" advance SAC-9 pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'não é só carimbo' <<< "${o}"; }
+  _eccase "o pr do push recusa o delta que não é só carimbo" "                raise Refuse(f'o HEAD entregue {head[:12]}" "                print(f'o HEAD entregue {head[:12]}" _ec_p7
+  # done do push: o aceite «ACEITE DA ENTREGA» com ACEITA na linha de STATUS, depois da etapa pr (09:00)
+  _ec_dnpush() {  # <comentários json> <cabeça de staging>
+    _ec_prpush "${sb}/tpush" "${pc2}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"delivery":"push","target":"staging","head":sys.argv[2]}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json" "${pc2}"
+    _ec_card "${AC}" "$1" '[]'; _ec_stg "$2"; }
+  local DOK='[{"createdAt":"2026-12-02T09:30:00.000Z","body":"✅ ACEITE DA ENTREGA\nSTATUS: ACEITA"}]'
+  local DNO='[{"createdAt":"2026-12-02T09:30:00.000Z","body":"ACEITE DA ENTREGA\nSTATUS: RECUSADA"}]'
+  local DNG='[{"createdAt":"2026-12-02T09:30:00.000Z","body":"ACEITE DA ENTREGA\nSTATUS: NÃO ACEITA"}]'
+  local DOLD='[{"createdAt":"2026-12-02T08:30:00.000Z","body":"ACEITE DA ENTREGA\nSTATUS: ACEITA"}]'
+  # (p8) aceita com ACEITA; recusa com RECUSADA, com «NÃO ACEITA» e com o aceite anterior à etapa pr
+  _ec_p8() { local a b c d ra rb rc rd
+    _ec_dnpush "${DNO}" "${pc2}"; b="$(_ec "$1" advance SAC-9 done 2>&1)"; rb=$?
+    _ec_dnpush "${DNG}" "${pc2}"; c="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?
+    _ec_dnpush "${DOLD}" "${pc2}"; d="$(_ec "$1" advance SAC-9 done 2>&1)"; rd=$?
+    _ec_dnpush "${DOK}" "${pc2}"; a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?
+    EC_WHY="ok: ${ra} ${a} | recusada: ${rb} ${b} | negada: ${rc} ${c} | antiga: ${rd} ${d}"
+    [ "${ra}" = 0 ] && [ "${rb}" = 1 ] && [ "${rc}" = 1 ] && [ "${rd}" = 1 ] && grep -q 'nenhum comentário «ACEITE DA ENTREGA»' <<< "${d}" \
+      && grep -q '"verdict": "ACEITA"' "${sb}/st/SAC-9.json"; }
+  _eccase "o done do push exige o aceite ACEITA depois da etapa pr" "        if found != ['ACEITA']: raise Refuse(f'o veredito do aceite" "        if False: raise Refuse(f'o veredito do aceite" _ec_p8
+  # (p9) o done do push recusa quando a branch de destino foi reescrita e não contém mais o HEAD entregue
+  _ec_p9() { local o rc; _ec_dnpush "${DOK}" "${ogb}"; o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'não está mais em origin/staging' <<< "${o}"; }
+  _eccase "o done do push recusa a branch de destino reescrita" "        if git(['merge-base', '--is-ancestor', got, rsha], wt).returncode != 0:" "        if False:" _ec_p9
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
