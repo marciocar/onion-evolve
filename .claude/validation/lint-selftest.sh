@@ -68734,15 +68734,16 @@ GH
   printf 'b\n' >> "${sb}/ti/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/ti" commit -qam "feat: SAC-9"
   local tdh; tdh="$("${G[@]}" -C "${sb}/td" rev-parse HEAD)"
   _ec_env() { env CYCLE_TM="bash ${sb}/tm.sh" CYCLE_GH="bash ${sb}/gh.sh" CYCLE_PREPR_GATE="${ECGATE-true}" CYCLE_STATE_DIR="${sb}/st" \
-      TMLOG="${sb}/log" TMFIX="${sb}/card.json" GHFIX="${sb}/prs.json" GHVIEW="${sb}/view.json" CYCLE_NOW="2026-12-02T10:00:00.000Z" "$@"; }
+      CYCLE_RECEIPT_DIR="${sb}/rc" TMLOG="${sb}/log" TMFIX="${sb}/card.json" GHFIX="${sb}/prs.json" GHVIEW="${sb}/view.json" CYCLE_NOW="2026-12-02T10:00:00.000Z" "$@"; }
   _ec() { local k="$1"; shift; _ec_env bash "${k}/engineer-cycle.sh" "$@"; }
   # estado de fixture: o card com as etapas dadas já aceitas (done_at 09:00)
   _ec_state() {  # <caminho full|trivial> <worktree> <etapas separadas por vírgula> [<head do pre-pr>]
-    rm -rf "${sb}/st"; mkdir -p "${sb}/st"; : > "${sb}/log"
+    rm -rf "${sb}/st" "${sb}/rc"; mkdir -p "${sb}/st"; : > "${sb}/log"
     P="$1" WT="$2" DONE="$3" HEAD="${4:-}" python3 -c '
 import json, os, sys
 st = {"card": "SAC-9", "path": os.environ["P"], "trivial_reason": "x" if os.environ["P"] == "trivial" else None,
       "worktree": os.environ["WT"], "began_at": "2026-12-02T08:00:00.000Z", "stages": {}}
+if os.environ.get("EC_POL"): st["receipt_policy"] = os.environ["EC_POL"]   # sem a chave: ciclo legado (antes da fatia 2)
 for s in [x for x in os.environ["DONE"].split(",") if x]:
     st["stages"][s] = {"done_at": "2026-12-02T09:00:00.000Z", "evidence": {"head": os.environ["HEAD"]} if s == "pre-pr" else {}}
 json.dump(st, open(sys.argv[1], "w"))' "${sb}/st/SAC-9.json"; }
@@ -68766,6 +68767,13 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     _prove_mutation "engineer_cycle: ${name} (MUT)" "${k}/engineer-cycle.sh.orig" "${k}/engineer-cycle.sh" "${rc_i}" "${rc_m}"
   }
   local AC=$'## Critérios de aceite\n\n* faz X\n'
+  # _ec_rcpt <etapa> <at> [card] [args]: um recibo como o hook grava (0400, arquivo regular), na pasta do card
+  _ec_rcpt() { local c="${3:-SAC-9}" d; d="${sb}/rc/${3:-SAC-9}"; mkdir -p "${d}"
+    S="$1" A="$2" C="${c}" G="${4:-}" python3 -c '
+import json, os, sys
+c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.environ["S"], "command": "x", "source": "skill",
+    "card": c, "cards": [c], "args": os.environ["G"] or c, "at": os.environ["A"]}, open(sys.argv[1], "w"))' "${d}/$1-$(date +%N).json"
+    chmod 400 "${d}"/*.json; }
   # (a) etapa pulada recusa com o comando da devida
   _ec_a() { local o rc; _ec_state full "${sb}/td" collect; _ec_card "${AC}" '[]' '[]'
     o="$(_ec "$1" advance SAC-9 task 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
@@ -68913,6 +68921,33 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     [ ! -e "${sb}/td/.claude/validation/lint-artifacts.sh" ] || { EC_WHY="a fixture td tem o lint: o caso não mede a ausência"; return 1; }
     o="$(ECGATE= _ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 2 ] && grep -q 'CYCLE_PREPR_GATE' <<< "${o}"; }
   _eccase "gate ausente na casa é NÃO MEDI" "            if not os.path.isfile(os.path.join(wt, repo_gate)):" "            if False:" _ec_u
+  # ── recibo exigido (SAC-709, fase 1) ──
+  # (v1) ciclo novo (receipt_policy required): artefato bom sem recibo recusa com o comando; com recibo posterior aceita
+  _ec_v1() { local a b ra rb; EC_POL=required _ec_state full "${sb}/td" collect; _ec_card "${AC}" '[]' '[]'
+    a="$(_ec "$1" advance SAC-9 refine 2>&1)"; ra=$?; local tr1; tr1="$(grep -c status.transition "${sb}/log")"
+    _ec_rcpt refine 2026-12-02T09:30:00.123456Z; b="$(_ec "$1" advance SAC-9 refine 2>&1)"; rb=$?
+    EC_WHY="sem: ${ra} ${a} | com: ${rb} ${b}"
+    [ "${ra}" = 1 ] && grep -q 'sem recibo' <<< "${a}" && grep -q '/product:refine SAC-9' <<< "${a}" && [ "${tr1}" = 0 ] \
+      && [ "${rb}" = 0 ] && grep -q '"receipt"' "${sb}/st/SAC-9.json"; }
+  _eccase "recibo exigido no ciclo novo" "    if required(st) and stage in RECEIPT_STAGES:" "    if False:" _ec_v1
+  # (v2) corte por tempo: o recibo anterior ao done_at da etapa anterior (outro ciclo) não vale
+  _ec_v2() { local o rc; EC_POL=required _ec_state full "${sb}/td" collect; _ec_card "${AC}" '[]' '[]'
+    _ec_rcpt refine 2026-12-02T08:59:59.999999Z; o="$(_ec "$1" advance SAC-9 refine 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'anterior' <<< "${o}"; }
+  _eccase "recibo anterior à etapa anterior não vale" "        if t0 is not None and t > t0: new.append((t, r))" "        if True: new.append((t, r))" _ec_v2
+  # (v3) a recusa separa «sem recibo» de «artefato reprovado»
+  _ec_v3() { local a b; EC_POL=required _ec_state full "${sb}/td" collect; _ec_card $'## Notas\n\nnada\n' '[]' '[]'
+    _ec_rcpt refine 2026-12-02T09:30:00.000000Z; a="$(_ec "$1" advance SAC-9 refine 2>&1)"
+    EC_POL=required _ec_state full "${sb}/td" collect; _ec_card "${AC}" '[]' '[]'; b="$(_ec "$1" advance SAC-9 refine 2>&1)"
+    EC_WHY="artefato: ${a} | recibo: ${b}"
+    grep -q 'artefato reprovado' <<< "${a}" && ! grep -q 'sem recibo' <<< "${a}" && grep -q 'sem recibo' <<< "${b}" && ! grep -q 'artefato reprovado' <<< "${b}"; }
+  _eccase "recusa separa sem recibo de artefato reprovado" "f'artefato reprovado: {art}' if art else None" "art" _ec_v3
+  # (v4) SAC-699: o comentário de validação achado com APROVADA fora da linha de STATUS: a recusa diz onde o veredito vai
+  _ec_v4() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task
+    _ec_card "${AC}" '[{"body":"📊 VALIDAÇÃO ESTRATÉGICA\n\nResultado:\nAPROVADA","createdAt":"2026-12-02T09:30:00.000Z"}]' '[{"identifier":"SAC-10"}]'
+    o="$(_ec "$1" advance SAC-9 validate-task 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'linha de STATUS' <<< "${o}" && grep -q 'Resultado' <<< "${o}"; }
+  _eccase "SAC-699: recusa diz onde o veredito tem de estar" "        if found is None and seen is not None:" "        if False:" _ec_v4
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
