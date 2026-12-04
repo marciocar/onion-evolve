@@ -41,7 +41,9 @@
 # (o gate do pre-pr), CYCLE_CLASSIFY (o cycle-classify.sh), CYCLE_NOW (relógio ISO), CYCLE_RECEIPT_DIR (os recibos).
 # RECIBOS (SAC-708): o --status lê os recibos que o hook posttooluse-cycle-receipt.sh grava em
 # ${XDG_STATE_HOME:-~/.local/state}/onion/cycle/receipts/ (credita só o card PRINCIPAL dos args; sem card, casa pela worktree)
-# e mostra, por etapa, «recibo: sim/não». Só LÊ: exigir o recibo para avançar é a fatia 2 do SAC-707.
+# e mostra, por etapa, «recibo: sim/não». EXIGE (SAC-709, fatia 2 do SAC-707): no ciclo aberto por esta versão
+# (receipt_policy «required»), o advance e o check de cada etapa com comando da casa (refine … pr) recusam sem um recibo
+# do comando para o card POSTERIOR ao done_at da etapa anterior, e a recusa separa «sem recibo» de «artefato reprovado».
 # Conteúdo do card é DADO não confiável (R15.2): só se casa com regex, nunca se executa. Não lê .env.
 # ===========================================================================
 set -uo pipefail
@@ -88,6 +90,11 @@ def norm(ln):
     t = re.sub(r'[\s_\u00a0]+', '_', t)
     return t.replace('NAO_', 'NÃO_').replace('PROXIMA', 'PRÓXIMA')
 STATUS_LINE = re.compile(r'status', re.I)
+# RECIBO EXIGIDO (SAC-709, fase 1): no ciclo aberto por esta versão (receipt_policy «required»), cada etapa que tem
+# comando da casa só avança com um recibo daquele comando para o card, POSTERIOR ao done_at da etapa anterior. O collect
+# é o begin (o card filho nasce pelo /product:task do pai, não pelo /product:collect: medido no 1º uso do SAC-709) e o
+# done é o merge humano: nenhum dos dois tem recibo a exigir.
+RECEIPT_STAGES = ('refine', 'start', 'task', 'validate-task', 'work', 'task-check', 'pre-pr', 'pr')
 
 class Refuse(Exception): pass
 class Unmeasured(Exception): pass
@@ -179,13 +186,53 @@ def tokens_of(body, tok):
     return sorted(set(found))
 
 def verdict(comments, after, header, tok):
-    """O comentário mais novo, depois de `after`, que tem o cabeçalho E algum token (citar «validação» não mascara)."""
-    cand = [(c, tokens_of(c.get('body'), tok)) for c in comments
+    """O comentário mais novo, depois de `after`, que tem o cabeçalho E algum token (citar «validação» não mascara).
+    Sem nenhum, devolve o mais novo que tem só o cabeçalho (o terceiro valor), para a recusa dizer que ACHOU o comentário
+    e por que ele não valeu (SAC-699)."""
+    allc = [(c, tokens_of(c.get('body'), tok)) for c in comments
             if header.search(c.get('body') or '') and (c.get('createdAt') or '') > after]
-    cand = [x for x in cand if x[1]]
-    if not cand: return None, None
+    cand = [x for x in allc if x[1]]
+    if not cand:
+        return None, None, (max(allc, key=lambda x: x[0].get('createdAt') or '')[0] if allc else None)
     c, found = max(cand, key=lambda x: x[0].get('createdAt') or '')
-    return found, c.get('createdAt')
+    return found, c.get('createdAt'), None
+
+def ts(s):
+    """Carimbo ISO UTC comparável: o condutor grava milissegundos, o hook do recibo microssegundos; a fração vai a 6
+    dígitos antes de comparar. Carimbo fora da forma devolve None (não compara, não conta)."""
+    m = re.match(r'^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?Z$', s or '') if isinstance(s, str) else None
+    return m.group(1) + '.' + (m.group(2) or '').ljust(6, '0')[:6] if m else None
+
+def required(st): return st.get('receipt_policy') == 'required'
+
+def receipt_after(st, stage, after):
+    """O recibo mais novo do comando da etapa, posterior a `after`, e quantos recibos dela são anteriores."""
+    t0 = ts(after); new, old = [], 0
+    for r in receipts(st).get(stage, []):
+        t = ts(r.get('at'))
+        if t is None: continue
+        if t0 is not None and t > t0: new.append((t, r))
+        else: old += 1
+    return (max(new, key=lambda x: x[0])[1] if new else None), old
+
+def gate(st, stage):
+    """Mede o artefato E o recibo; a recusa diz qual dos dois faltou (SAC-709 fase 1): «sem recibo» é o comando da casa
+    que não rodou, «artefato reprovado» é o que ele deixou que não passou na medição."""
+    card = st['card']; ev, art = None, None
+    try: ev = measure(st, stage)
+    except Refuse as e: art = str(e)
+    rec, why = None, None
+    if required(st) and stage in RECEIPT_STAGES:
+        after = prev_done_at(st, stage)
+        rec, old = receipt_after(st, stage, after)
+        if rec is None:
+            why = (f'sem recibo: nenhum recibo do comando {cmd_of(stage, card)} para {card} depois de {after}'
+                   + (f' ({old} recibo(s) anterior(es) a esse corte, de antes da etapa anterior ou de outro ciclo, não valem)' if old else '')
+                   + f'. Rode o comando (o hook grava o recibo quando ele é chamado; o card vai primeiro nos args) e avance de novo')
+    if why or art:
+        raise Refuse(' · '.join(x for x in (why, f'artefato reprovado: {art}' if art else None) if x))
+    if rec is not None: ev = dict(ev, receipt={'at': rec.get('at'), 'source': rec.get('source'), 'command': rec.get('command')})
+    return ev
 
 def prev_done_at(st, stage):
     seq = stages(st); i = seq.index(stage)
@@ -228,7 +275,12 @@ def measure(st, stage):
         hdr, tok, ok = ((re.compile(r'VALIDA[ÇC][ÃA]O', re.I), VT_TOK, 'APROVADA') if stage == 'validate-task'
                         else (re.compile(r'VERIFICA[ÇC][ÃA]O DE IMPLEMENTA', re.I), TC_TOK, 'IMPLEMENTADA'))
         after = prev_done_at(st, stage)
-        found, at = verdict(read_card(card, wt).get('comments') or [], after, hdr, tok)
+        found, at, seen = verdict(read_card(card, wt).get('comments') or [], after, hdr, tok)
+        if found is None and seen is not None:
+            excerpt = re.sub(r'\s*\n\s*', ' ⏎ ', (seen.get('body') or '').strip())[:200]
+            raise Refuse(f'achei o comentário de {stage} de {seen.get("createdAt")}, mas sem veredito na linha de STATUS: o '
+                         f'{ok} tem de estar na linha que contém «STATUS» (ou na seguinte), como no molde do comando '
+                         f'(«STATUS …:» e, abaixo, «∟ {ok}»). Lido: «{excerpt}»')
         if found is None: raise Refuse(f'nenhum comentário de {stage} no card depois de {after}')
         if found != [ok]: raise Refuse(f'o veredito do {stage} é {found or "nenhum"}; só {ok}, e sozinho, deixa avançar')
         return {'verdict': ok, 'comment_at': at}
@@ -436,7 +488,7 @@ def main(argv):
             du = due(st); print(f'{card}: retomado ({st["path"]}); devida: {du or "FECHADO"}' + (f' → {cmd_of(du, card)}' if du else '')); return 0
         wt = os.path.abspath(opts.get('--worktree') or (git(['rev-parse', '--show-toplevel'], os.getcwd()).stdout.strip() or os.getcwd()))
         st = {'card': card, 'path': 'trivial' if '--trivial' in opts else 'full', 'trivial_reason': opts.get('--trivial'),
-              'worktree': wt, 'began_at': now(), 'stages': {}}
+              'worktree': wt, 'began_at': now(), 'receipt_policy': 'required', 'stages': {}}
         ev = measure(st, 'collect'); ev = transition(st, 'collect', ev)
         st['stages']['collect'] = {'done_at': now(), 'evidence': ev}; save(st)
         print(f'{card}: ciclo aberto ({st["path"]}' + (f': {st["trivial_reason"]}' if st['trivial_reason'] else '') +
@@ -457,12 +509,12 @@ def main(argv):
     du = due(st); stage = rest[0] if rest else du
     if stage not in stages(st): raise Unmeasured(f'etapa fora do caminho {st["path"]}: {stage!r} (etapas: {", ".join(stages(st))})')
     if op == 'check':
-        ev = measure(st, stage); print(f'{card} {stage}: OK {json.dumps(ev, ensure_ascii=False)}'); return 0
+        ev = gate(st, stage); print(f'{card} {stage}: OK {json.dumps(ev, ensure_ascii=False)}'); return 0
     if stage in st['stages']: print(f'{card} {stage}: já aceita em {st["stages"][stage]["done_at"]}'); return 0
     if stage != du:
         raise Refuse(f'etapa pulada: {card} está em `{du}`, não em `{stage}`. Rode primeiro {cmd_of(du, card)} '
                      f'e depois «engineer-cycle.sh advance {card} {du}»')
-    ev = measure(st, stage); ev = transition(st, stage, ev)
+    ev = gate(st, stage); ev = transition(st, stage, ev)
     st['stages'][stage] = {'done_at': now(), 'evidence': ev}; save(st)
     nx = due(st); print(f'{card} {stage}: ACEITA; devida: {nx or "FECHADO"}' + (f' → {cmd_of(nx, card)}' if nx else '')); return 0
 
