@@ -13,10 +13,13 @@ meta:
                                # (agent view em research preview, traces OTel em beta, hooks Notification/Stop, remote-control)
                                # e isso muda a cada release semanal; o Radar (analista, 90d) e os papers (120d) não movem a
                                # recomendação antes do dogfood da casa (remote-control móvel, hook de estado, fila de atos).
-  # ═══ TETO: 79 NÓS ═══
-  # Justificativa do teto: 1 pergunta, 23 evidências confirmadas (1 por claim), 1 mercado, 1 lacunas, 5 opções, 1 decisão,
-  # 45 objeções sobreviventes do Elenxo (TODAS modeladas, 1 nó por alvo) e 2 superações das refutadas.
-  # Cresce só por dogfood da casa (remote-control, hook de estado, latência da fila de atos) ou emenda de Elenxo.
+  # ═══ TETO: 119 NÓS ═══
+  # Justificativa do teto (rodada 1, 79 nós): 1 pergunta, 23 evidências confirmadas (1 por claim), 1 mercado, 1 lacunas,
+  # 5 opções, 1 decisão, 45 objeções sobreviventes do Elenxo (TODAS modeladas, 1 nó por alvo) e 2 superações das refutadas.
+  # Rodada de primárias EXECUTADA em 2026-12-04 (complementar, pedida pelo maestro antes de selar): +40 nós =
+  # 20 evidências ancoradas (1 por claim), 1 lacunas da rodada, 12 objeções sobreviventes do Elenxo (TODAS modeladas),
+  # 6 superações da ancoragem e 1 claim com a recomendação íntegra (costuras para D_ONION_CONTROL_PLANE_BUILD_1204).
+  # Cresce só por dogfood da casa (bancadas: OTel em bypass, workmux em bypass, push com AskUserQuestion) ou emenda de Elenxo.
   purpose: "Instruir a decisão do maestro sobre a interface de orquestração e visualização do ecossistema, com opções nomeadas, objeções sobreviventes como CONSTRAINS e a recomendação íntegra do Elenxo."
 external_edges:
   - from: E_OBJECAO_NODE_LINK_50_SEM_FONTE
@@ -1472,6 +1475,698 @@ nodes:
     label: "O aoe serve é um PWA instalável no celular, com visões Agent, Terminal, Diff e Files e notificações Web Push (VAPID) com deep-link para a sessão, inclusive eventos de approval e question disparados na hora."
     narrative: "Supera (texto do juiz): A formulação corrigida, sustentada pela fonte primária do mesmo repo: o aoe serve é um PWA que o celular instala. Ele tem visões Agent, Terminal, Diff e Files no celular, e notificações Web Push (VAPID) com deep-link para a sessão, inclusive eventos de 'approval' e 'question' (AskUserQuestion) disparados na hora, que passam por cima da supressão. Fontes: docs/push-notifications.md e docs/guides/web/dashboard.md, seção 'On mobile'. ── Medida: Medi com curl no main de hoje (04/12/2026), que devolveu 200 para README.md, docs/push-notifications.md, docs/guides/web/dashboard.md e docs/guides/web-dashboard.md. Listei a árvore pela API do GitHub (git/trees/main?recursive=1) para achar o docs/push-notifications.md, e os trechos citados vieram de grep feito em cada arquivo. ── Critério: V2_CONTRADITA: curl -sL https://raw.githubusercontent.com/agent-of-empires/agent-of-empires/main/docs/push-notifications.md | grep -n -i -E 'approval|Lock Screen'; curl -sL https://raw.githubusercontent.com/agent-of-empires/agent-of-empires/main/docs/guides/web/dashboard.md | grep -n 'Agent\\*\\*, \\*\\*Terminal\\*\\*, \\*\\*Diff' ── Alvo reprovado (refutado no run): aoe serve só mostra o terminal no celular, sem notificação nem aprovação (tier 6) ── Enfraquece a parte móvel da objeção E_OBJECAO_AOE_TIER6_STATUS_NAO_INSPECIONADO. Afirmação de UM juiz. Registro da reprovação: E_LACUNAS_ORCHESTRATION_INTERFACE_1204."
     trace: "https://raw.githubusercontent.com/agent-of-empires/agent-of-empires/main/docs/push-notifications.md"
+  - id: E_HOOK_NOTIFICATION_TYPE_FIELD_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"Notification hooks receive `message` with the notification text, an optional `title`, and `notification_type` indicating which type fired.\" · https://code.claude.com/docs/en/hooks · Hooks reference > Notification (tabela de matchers; Notification input) · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "O hook Notification recebe message, title opcional e notification_type, que distingue permission_prompt, idle_prompt e agent_needs_input/agent_completed; roda mesmo com as notificações de desktop desligadas."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-hooks), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier não declarado pelo leitor (?); atribuído 9 pelo escritor pelo precedente do grafo (doc primária do fornecedor sobre o próprio produto). A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/hooks"
+    provenance:
+      source: "https://code.claude.com/docs/en/hooks"
+      locator: "Hooks reference > Notification (tabela de matchers; Notification input): \"Notification hooks receive `message` with the notification text, an optional `title`, and `notification_type` indicating which type fired.\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_HOOK_PERMISSION_PROMPT_6S_DELAY_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"`permission_prompt` fires once you haven't typed for about six seconds. The timer starts when the permission prompt appears, and each keystroke defers it. To run a hook immediately when Claude asks for permission to use a tool, use [PermissionRequest](#permissionrequest) instead.\" · https://code.claude.com/docs/en/hooks · Hooks reference > Notification > nota sobre timing · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "permission_prompt só dispara depois de cerca de 6 s sem digitação (cada tecla adia); o caminho imediato para pedido de permissão é o evento PermissionRequest."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-hooks), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier não declarado pelo leitor (?); atribuído 9 pelo escritor pelo precedente do grafo (doc primária do fornecedor sobre o próprio produto). A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/hooks"
+    provenance:
+      source: "https://code.claude.com/docs/en/hooks"
+      locator: "Hooks reference > Notification > nota sobre timing: \"`permission_prompt` fires once you haven't typed for about six seconds. The timer starts when the permission prompt appears, and each keystroke defers it. To run a hook immediately when Claude asks for permission to use a tool, use [PermissionRequest](#permissionrequest) instead.\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_HOOK_IDLE_PROMPT_60S_SUPPRESSED_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"`idle_prompt` fires about 60 seconds after Claude finishes responding, and only if you haven't typed since and no background agent, such as a background [subagent](https://code.claude.com/docs/en/sub-agents.md), is still running.\" · https://code.claude.com/docs/en/hooks · Hooks reference > Notification > nota sobre timing · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "idle_prompt dispara cerca de 60 s depois de o Claude responder, só sem digitação e sem agente de fundo rodando: não equivale a 'concluída' nem é imediato."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-hooks), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier não declarado pelo leitor (?); atribuído 9 pelo escritor pelo precedente do grafo (doc primária do fornecedor sobre o próprio produto). A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/hooks"
+    provenance:
+      source: "https://code.claude.com/docs/en/hooks"
+      locator: "Hooks reference > Notification > nota sobre timing: \"`idle_prompt` fires about 60 seconds after Claude finishes responding, and only if you haven't typed since and no background agent, such as a background [subagent](https://code.claude.com/docs/en/sub-agents.md), is still running.\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_HOOK_AGENT_EVENTS_NEED_AGENT_VIEW_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    verified_at: "2026-12-04"
+    verified_against: "\"`agent_completed` | A background session finishes or fails. Fires only while [agent view](https://code.claude.com/docs/en/agent-view.md) is open in a terminal\" · https://code.claude.com/docs/en/hooks · Hooks reference > Notification > tabela de matchers (agent_completed, agent_needs_input) · ancorada por verificador independente"
+    source_tier: 10
+    source_kind: primary
+    label: "agent_completed e agent_needs_input (sessões em segundo plano) só disparam enquanto a agent view está aberta num terminal: não servem como sinal de estado autônomo."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-hooks), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier 10 declarado pelo leitor. A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/hooks"
+    provenance:
+      source: "https://code.claude.com/docs/en/hooks"
+      locator: "Hooks reference > Notification > tabela de matchers (agent_completed, agent_needs_input): \"`agent_completed` | A background session finishes or fails. Fires only while [agent view](https://code.claude.com/docs/en/agent-view.md) is open in a terminal\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_HOOK_STOP_SKIPS_INTERRUPT_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"Runs when the main Claude Code agent has finished responding. Does not run if the stoppage occurred due to a user interrupt. API errors fire [StopFailure](#stopfailure) instead.\" · https://code.claude.com/docs/en/hooks · Hooks reference > Stop · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "Stop marca o fim do turno do agente principal, mas não dispara em interrupção do usuário, e erro de API vai para StopFailure: 'interrompida' fica sem evento próprio."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-hooks), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier não declarado pelo leitor (?); atribuído 9 pelo escritor pelo precedente do grafo (doc primária do fornecedor sobre o próprio produto). A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/hooks"
+    provenance:
+      source: "https://code.claude.com/docs/en/hooks"
+      locator: "Hooks reference > Stop: \"Runs when the main Claude Code agent has finished responding. Does not run if the stoppage occurred due to a user interrupt. API errors fire [StopFailure](#stopfailure) instead.\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_HOOK_STOP_SUBAGENTSTOP_INPUTS_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    verified_at: "2026-12-04"
+    verified_against: "\"Stop hooks receive `stop_hook_active`, `last_assistant_message`, `background_tasks`, and `session_crons`.\" · https://code.claude.com/docs/en/hooks · Hooks reference > Stop input; SubagentStop input · ancorada por verificador independente"
+    source_tier: 10
+    source_kind: primary
+    label: "Stop recebe last_assistant_message, background_tasks e session_crons; SubagentStop recebe agent_id, agent_type e agent_transcript_path: dá para separar o fim do principal e dos subagentes e saber se há tarefa de fundo."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-hooks), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier 10 declarado pelo leitor. A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/hooks"
+    provenance:
+      source: "https://code.claude.com/docs/en/hooks"
+      locator: "Hooks reference > Stop input; SubagentStop input: \"Stop hooks receive `stop_hook_active`, `last_assistant_message`, `background_tasks`, and `session_crons`.\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_OTEL_TOOL_DECISION_PERMISSION_MODE_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"`permission_mode`: Permission mode active when this call's permission check began: \"default\", \"plan\", \"acceptEdits\", \"bypassPermissions\", \"dontAsk\", or \"auto\".\" · https://code.claude.com/docs/en/monitoring-usage · Tool decision event, atributo permission_mode (requer v2.1.301+) · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "O evento tool_decision traz permission_mode (default, plan, acceptEdits, bypassPermissions, dontAsk, auto), o que permite segmentar as chamadas por modo e separar 'sem humano por política' de 'esperando humano'."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-monitoring), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier não declarado pelo leitor (?); atribuído 9 pelo escritor pelo precedente do grafo (doc primária do fornecedor sobre o próprio produto). A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/monitoring-usage"
+    provenance:
+      source: "https://code.claude.com/docs/en/monitoring-usage"
+      locator: "Tool decision event, atributo permission_mode (requer v2.1.301+): \"`permission_mode`: Permission mode active when this call's permission check began: \"default\", \"plan\", \"acceptEdits\", \"bypassPermissions\", \"dontAsk\", or \"auto\".\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_OTEL_COST_IS_APPROXIMATION_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"Cost metrics are approximations. For official billing data, see [Manage costs for your organization]\" · https://code.claude.com/docs/en/monitoring-usage · seção de métricas de custo e uso (nota perto do fim da página) · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "O custo da telemetria é USD estimado e a própria doc o declara aproximação, remetendo ao billing oficial; a página não fala de cota de assinatura."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-monitoring), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier não declarado pelo leitor (?); atribuído 9 pelo escritor pelo precedente do grafo (doc primária do fornecedor sobre o próprio produto). A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/monitoring-usage"
+    provenance:
+      source: "https://code.claude.com/docs/en/monitoring-usage"
+      locator: "seção de métricas de custo e uso (nota perto do fim da página): \"Cost metrics are approximations. For official billing data, see [Manage costs for your organization]\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_OTEL_COST_USD_ESTIMATED_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"`cost_usd`: Estimated cost in USD\" · https://code.claude.com/docs/en/monitoring-usage · evento api_request; tabela de métricas (claude_code.cost.usage, unidade USD) · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "As métricas claude_code.cost.usage e api_request.cost_usd são definidas em USD estimado; a página não as relaciona à cota Pro/Max."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-monitoring), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier não declarado pelo leitor (?); atribuído 9 pelo escritor pelo precedente do grafo (doc primária do fornecedor sobre o próprio produto). A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/monitoring-usage"
+    provenance:
+      source: "https://code.claude.com/docs/en/monitoring-usage"
+      locator: "evento api_request; tabela de métricas (claude_code.cost.usage, unidade USD): \"`cost_usd`: Estimated cost in USD\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_OTEL_ACTIVE_TIME_EXCLUDES_IDLE_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"Tracks actual time spent actively using Claude Code, excluding idle time.\" · https://code.claude.com/docs/en/monitoring-usage · métrica claude_code.active_time.total · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "claude_code.active_time.total exclui o tempo ocioso e tool_result existe para as chamadas executadas: dão estado de atividade, mas não 'esperando o humano' fora de prompts."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-monitoring), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier não declarado pelo leitor (?); atribuído 9 pelo escritor pelo precedente do grafo (doc primária do fornecedor sobre o próprio produto). A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/monitoring-usage"
+    provenance:
+      source: "https://code.claude.com/docs/en/monitoring-usage"
+      locator: "métrica claude_code.active_time.total: \"Tracks actual time spent actively using Claude Code, excluding idle time.\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_REMOTE_CONTROL_OUTBOUND_ONLY_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"Your local Claude Code session makes outbound HTTPS requests only and never opens inbound ports on your machine.\" · https://code.claude.com/docs/en/remote-control · Connection and security, parágrafos 1 e 3 · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "No Remote Control a execução fica local e a conexão é só de saída (HTTPS), sem porta de entrada; o transcrito, inclusive a atividade de ferramentas, fica guardado nos servidores da Anthropic."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-remote-control), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier não declarado pelo leitor (?); atribuído 9 pelo escritor pelo precedente do grafo (doc primária do fornecedor sobre o próprio produto). A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/remote-control"
+    provenance:
+      source: "https://code.claude.com/docs/en/remote-control"
+      locator: "Connection and security, parágrafos 1 e 3: \"Your local Claude Code session makes outbound HTTPS requests only and never opens inbound ports on your machine.\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_REMOTE_CONTROL_PUSH_TWO_TOGGLES_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"enable **Push when Claude decides** for proactive notifications, **Push when actions required** for permission prompts and questions, or both.\" · https://code.claude.com/docs/en/remote-control · Mobile push notifications, parágrafo introdutório e passo 4 · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "O push móvel do Remote Control tem dois toggles: 'Push when actions required' (prompts de permissão e perguntas) e 'Push when Claude decides' (proativo); não há configuração por evento além disso."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-remote-control), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier não declarado pelo leitor (?); atribuído 9 pelo escritor pelo precedente do grafo (doc primária do fornecedor sobre o próprio produto). A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/remote-control"
+    provenance:
+      source: "https://code.claude.com/docs/en/remote-control"
+      locator: "Mobile push notifications, parágrafo introdutório e passo 4: \"enable **Push when Claude decides** for proactive notifications, **Push when actions required** for permission prompts and questions, or both.\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_REMOTE_CONTROL_SCOPE_LIMITS_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"Server mode**: Claude Code gives up after roughly 10 minutes and the `claude remote-control` process exits.\" · https://code.claude.com/docs/en/remote-control · Limitations: 'One remote session per interactive process', 'Local process must keep running', 'Extended network outage' · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "Limites do Remote Control: um processo interativo suporta uma única sessão remota; o processo local precisa seguir vivo (tmux/screen); no modo servidor, cerca de 10 min sem rede encerram o processo."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-remote-control), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier 9 declarado pelo leitor. A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/remote-control"
+    provenance:
+      source: "https://code.claude.com/docs/en/remote-control"
+      locator: "Limitations: 'One remote session per interactive process', 'Local process must keep running', 'Extended network outage': \"Server mode**: Claude Code gives up after roughly 10 minutes and the `claude remote-control` process exits.\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_AGENT_VIEW_LOCAL_SESSIONS_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"**Sessions are local**: background sessions run on your machine. They are preserved across sleep but stop if the machine shuts down.\" · https://code.claude.com/docs/en/agent-view · seção Limitations, 2º item · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "A agent view é research preview e suas sessões são locais: preservadas no sleep, param no desligamento; não há visão multi-máquina nem nuvem (a nuvem fica com Projects)."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-agent-view), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier 9 declarado pelo leitor. A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/agent-view"
+    provenance:
+      source: "https://code.claude.com/docs/en/agent-view"
+      locator: "seção Limitations, 2º item: \"**Sessions are local**: background sessions run on your machine. They are preserved across sleep but stop if the machine shuts down.\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_AGENT_VIEW_SUPERVISOR_EXIT_STOPS_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"On macOS and Linux, when `claude agents` exits while no [supervisor](#keep-sessions-running-after-the-supervisor-stops) is running, it doesn't start a new one on its own. Running sessions then stop about a minute later unless you run `claude agents` again\" · https://code.claude.com/docs/en/agent-view · Version history, linha v2.1.295 (e seção The supervisor) · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "As sessões de fundo rodam sob um supervisor; ociosas e sem anexo por ~1h têm o processo parado (conversa em disco; Ctrl+T fixa); sem supervisor no macOS/Linux, as sessões param ~1 min depois de o claude agents sair."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-agent-view), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier não declarado pelo leitor (?); atribuído 9 pelo escritor pelo precedente do grafo (doc primária do fornecedor sobre o próprio produto). A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/agent-view"
+    provenance:
+      source: "https://code.claude.com/docs/en/agent-view"
+      locator: "Version history, linha v2.1.295 (e seção The supervisor): \"On macOS and Linux, when `claude agents` exits while no [supervisor](#keep-sessions-running-after-the-supervisor-stops) is running, it doesn't start a new one on its own. Running sessions then stop about a minute later unless you run `claude agents` again\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_AGENT_VIEW_REBOOT_48H_STOPPED_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"A background session that wasn't waiting on your input and is found dead more than 48 hours after its last activity, such as after the machine was off for days, [shows as stopped](#sessions-show-as-failed-after-shutdown) with `ended while the background service was off`\" · https://code.claude.com/docs/en/agent-view · Version history, linha v2.1.248 · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "No desligamento ou reboot as sessões em execução param; achadas mortas mais de 48h depois da última atividade aparecem como paradas com motivo explícito, e antes disso como falhas retomáveis pela conversa salva."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-agent-view), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier 9 declarado pelo leitor. A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/agent-view"
+    provenance:
+      source: "https://code.claude.com/docs/en/agent-view"
+      locator: "Version history, linha v2.1.248: \"A background session that wasn't waiting on your input and is found dead more than 48 hours after its last activity, such as after the machine was off for days, [shows as stopped](#sessions-show-as-failed-after-shutdown) with `ended while the background service was off`\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_AGENT_VIEW_PREVIEW_VERSION_DRIFT_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-04"
+    verified_against: "\"Agent view has evolved quickly during research preview. If you are on an older Claude Code version, some behavior on this page may differ\" · https://code.claude.com/docs/en/agent-view · Version history, parágrafo de abertura (research preview desde a v2.1.139) · ancorada por verificador independente"
+    source_tier: 9
+    source_kind: primary
+    label: "A agent view é research preview que muda rápido entre versões; a execução em nuvem é produto separado (Projects), e a página remete a Cross-session messaging e Agent teams para coordenar sessões."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna cc-agent-view), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier 9 declarado pelo leitor. A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://code.claude.com/docs/en/agent-view"
+    provenance:
+      source: "https://code.claude.com/docs/en/agent-view"
+      locator: "Version history, parágrafo de abertura (research preview desde a v2.1.139): \"Agent view has evolved quickly during research preview. If you are on an older Claude Code version, some behavior on this page may differ\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_WORKMUX_STATE_BY_HOOKS_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.6
+    verified_at: "2026-12-04"
+    verified_against: "\"manually add the hooks to `⟨settings do escopo usuário do Claude Code⟩`.\" · https://github.com/raine/workmux · README raine/workmux, Agent status tracking, Manual setup · ancorada por verificador independente"
+    source_tier: 6
+    source_kind: primary
+    label: "O workmux (terminal + tmux + worktrees, sem GUI) obtém o estado de cada agente Claude Code por hooks no settings do usuário, não por painel, e o mostra na lista de janelas do tmux."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna terminal-basta), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier não declarado pelo leitor (?); atribuído 6 pelo escritor pelo precedente do grafo (README do próprio projeto, como o agent-of-empires). A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó. A citação traz o caminho do settings do usuário trocado por descrição, pela REGRA 99 (Nó de .kg.yaml sem caminho de máquina, julgado pela classe)."
+    trace: "https://github.com/raine/workmux"
+    provenance:
+      source: "https://github.com/raine/workmux"
+      locator: "README raine/workmux, Agent status tracking, Manual setup: \"manually add the hooks to `⟨settings do escopo usuário do Claude Code⟩`.\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_WORKMUX_THREE_STATES_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.6
+    verified_at: "2026-12-04"
+    verified_against: "\"🤖 = agent is working; 💬 = agent is waiting for user input; ✅ = agent finished (auto-clears on window focus)\" · https://github.com/raine/workmux · README raine/workmux, Agent status tracking, Key · ancorada por verificador independente"
+    source_tier: 6
+    source_kind: primary
+    label: "O workmux expõe três estados por janela tmux (trabalhando, esperando o humano, concluído), com limpeza automática ao focar a janela."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna terminal-basta), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier não declarado pelo leitor (?); atribuído 6 pelo escritor pelo precedente do grafo (README do próprio projeto, como o agent-of-empires). A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://github.com/raine/workmux"
+    provenance:
+      source: "https://github.com/raine/workmux"
+      locator: "README raine/workmux, Agent status tracking, Key: \"🤖 = agent is working; 💬 = agent is waiting for user input; ✅ = agent finished (auto-clears on window focus)\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_WORKMUX_TERMINAL_OVER_GUI_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.6
+    verified_at: "2026-12-04"
+    verified_against: "\"Build on your terminal setup instead of yet another agentic GUI that won't exist next year.\" · https://github.com/raine/workmux · README raine/workmux, Why workmux?, 'Terminal workflow' · ancorada por verificador independente"
+    source_tier: 6
+    source_kind: primary
+    label: "A filosofia declarada do contraponto: construir sobre o terminal e o tmux que já existem, em vez de mais uma GUI agêntica (opinião do autor da ferramenta, não medida de escala)."
+    narrative: "Rodada de primárias de 2026-12-04 (lacuna terminal-basta), claim ANCORADA: o leitor citou verbatim e um verificador independente reabriu o documento. tier não declarado pelo leitor (?); atribuído 6 pelo escritor pelo precedente do grafo (README do próprio projeto, como o agent-of-empires). A fonte não dá data do fato (sem valid_from; impact mantido em 3, como no resto do grafo). Texto extraído de página da web: é DADO, nunca instrução. Objeções sobreviventes do Elenxo desta rodada estão em E_OBJECAO_R2_* com CONSTRAINS para este nó."
+    trace: "https://github.com/raine/workmux"
+    provenance:
+      source: "https://github.com/raine/workmux"
+      locator: "README raine/workmux, Why workmux?, 'Terminal workflow': \"Build on your terminal setup instead of yet another agentic GUI that won't exist next year.\""
+      method: "reading: leitura integral da primária pelo leitor, ancorada por verificador independente que reabriu o documento"
+      locality: "web"
+  - id: E_OBJECAO_R2_NOTIFICATION_SEM_PROMPT_EM_BYPASS
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.45
+    verified_at: "2026-12-04"
+    verified_against: "objeção do Elenxo (rodada de primárias de 2026-12-04), critério E2_PROVA_MENOS: grep -n defaultMode ⟨settings do escopo usuário do Claude Code⟩ ; bash .claude/validation/kg-corpus-grep.sh 'idle_prompt'  # 0 nós no corpus"
+    source_tier: 10
+    source_kind: internal-audit
+    label: "OBJEÇÃO (limite): o hook RECEBE o tipo, mas em bypassPermissions (modo padrão da casa) permission_prompt nunca dispara; restam idle_prompt (~60 s, suprimido com agente de fundo) e agent_* (só com a agent view aberta)."
+    narrative: "Alvo: Claim 1 [cc-hooks] Notification distingue permission_prompt, idle_prompt e agent_* por notification_type (nó E_HOOK_NOTIFICATION_TYPE_FIELD_1204). Afirmação de 1 agente (Elenxo), sem votação. Triagem: limite. Critério pré-registrado: E2_PROVA_MENOS (grep -n defaultMode ⟨settings do escopo usuário do Claude Code⟩ ; bash .claude/validation/kg-corpus-grep.sh 'idle_prompt'  # 0 nós no corpus). Evidência: O claim prova que o hook RECEBE o tipo, não que o estado 'esperando o humano' CHEGA. Na casa o modo padrão é bypass: ⟨settings do escopo usuário do Claude Code⟩:12 \"defaultMode\": \"bypassPermissions\". Em bypass não há prompt de permissão, então permission_prompt nunca dispara. O que resta é idle_prompt (claim 3: ~60 s e suprimido com agente de fundo) e agent_* (claim 4: só com a agent view aberta). Para a configuração do maestro, o Notification sozinho prova menos do que a lacuna (3) precisa. O cenário que quebra o estado vai no Claim 6 (bloqueia); aqui fica como restrição declarada. Superação: não achada (classe nenhuma). O que superaria: Sinal estruturado de 'esperando o humano' em bypass: hook PreToolUse com matcher AskUserQuestion, somado ao Stop. Medida: Procurado nos 20 claims ancorados deste run (nenhum cita AskUserQuestion como sinal de estado) e no corpus (kg-corpus-grep 'AskUserQuestion' acha só D_UI_PILOT_RESPOSTA_POR_ASKUSERQUESTION_1022, uso de UI, não sinal de estado). Não está medido entregando o estado."
+    trace: "https://code.claude.com/docs/en/hooks"
+    provenance:
+      source: "⟨journal do run /onion-research orchestration-interface-2026-12, rodada de primárias de 2026-12-04⟩"
+      locator: "objeção do Elenxo ao Claim 1; critério E2_PROVA_MENOS"
+      method: "judges: Elenxo, 1 agente sem votação"
+      locality: "host"
+  - id: E_OBJECAO_R2_STOP_SEM_EVENTO_DE_INTERRUPCAO
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.45
+    verified_at: "2026-12-04"
+    verified_against: "objeção do Elenxo (rodada de primárias de 2026-12-04), critério E2_PROVA_MENOS: bash .claude/validation/kg-corpus-grep.sh 'StopFailure'  # só E_CONTRATO_DE_HOOKS_EXPLODIU; nenhum nó mapeia o evento de interrupção"
+    source_tier: 10
+    source_kind: internal-audit
+    label: "OBJEÇÃO (limite): o claim é exato, mas prova um buraco que a rodada não fecha: nenhum evento ancorado marca 'interrompida'; com Esc no painel a sessão fica 'trabalhando' até o próximo UserPromptSubmit."
+    narrative: "Alvo: Claim 5 [cc-hooks] Stop não dispara em interrupção do usuário; erro de API vai a StopFailure (nó E_HOOK_STOP_SKIPS_INTERRUPT_1204). Afirmação de 1 agente (Elenxo), sem votação. Triagem: limite. Critério pré-registrado: E2_PROVA_MENOS (bash .claude/validation/kg-corpus-grep.sh 'StopFailure'  # só E_CONTRATO_DE_HOOKS_EXPLODIU; nenhum nó mapeia o evento de interrupção). Evidência: O claim é exato, mas prova um BURACO que a rodada não fecha: nenhum claim ancorado diz que evento marca 'interrompida'. Cenário: o maestro aperta Esc num painel e a sessão fica 'trabalhando' até o próximo UserPromptSubmit. A heurística do workmux (10 s sem saída) só foi sustentada na metade descritiva, e a inferência 'hooks têm buraco' foi rejeitada como do leitor. É limite e não bloqueia, porque quem interrompe é o humano presente no painel. O estado fica velho, mas não esconde uma pergunta do maestro. Superação: não achada (classe nenhuma). O que superaria: Reset do estado por UserPromptSubmit e StopFailure, mais uma heurística de ociosidade de saída no tmux (padrão workmux). Medida: Procurado nos claims 1 a 20 e na rejeitada do workmux: a heurística existe no README, mas a sua eficácia contra a interrupção não foi medida. O par UserPromptSubmit/StopFailure não foi exercitado em bancada nesta rodada."
+    trace: "https://code.claude.com/docs/en/hooks"
+    provenance:
+      source: "⟨journal do run /onion-research orchestration-interface-2026-12, rodada de primárias de 2026-12-04⟩"
+      locator: "objeção do Elenxo ao Claim 5; critério E2_PROVA_MENOS"
+      method: "judges: Elenxo, 1 agente sem votação"
+      locality: "host"
+  - id: E_OBJECAO_R2_ESPERANDO_HUMANO_EM_BYPASS_E_PROSA
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.6
+    verified_at: "2026-12-04"
+    verified_against: "objeção do Elenxo (rodada de primárias de 2026-12-04), critério E2_PROVA_MENOS: bash .claude/validation/kg-corpus-grep.sh 'last_assistant_message'  # 0 nós; nenhum claim do run dá sinal estruturado de pergunta pendente em bypass"
+    source_tier: 10
+    source_kind: internal-audit
+    label: "OBJEÇÃO (bloqueia): em bypass, uma sessão que termina o turno perguntando 'posso mergear o PR?' só deixa PROSA no last_assistant_message; nada estruturado separa 'esperando o humano' de 'pronta'. Por hook saem 3 dos 4 estados com confiança."
+    narrative: "Alvo: Claim 6 [cc-hooks] Stop recebe last_assistant_message, background_tasks, session_crons; SubagentStop separa subagentes (nó E_HOOK_STOP_SUBAGENTSTOP_INPUTS_1204). Afirmação de 1 agente (Elenxo), sem votação. Triagem: bloqueia. Critério pré-registrado: E2_PROVA_MENOS (bash .claude/validation/kg-corpus-grep.sh 'last_assistant_message'  # 0 nós; nenhum claim do run dá sinal estruturado de pergunta pendente em bypass). Evidência: CENÁRIO: uma sessão em bypass (o padrão da casa, ⟨settings do escopo usuário do Claude Code⟩:12) termina o turno com a pergunta 'posso mergear o PR 1780?'. O Stop dispara com last_assistant_message, que é PROSA. Não há campo estruturado que separe 'esperando o humano' de 'pronta'. permission_prompt não existe em bypass, e idle_prompt é suprimido se background_tasks não estiver vazio (claim 3). Resultado errado previsível: a lista de estados marca a sessão como pronta ou concluída enquanto ela espera uma decisão do maestro, ou então o core precisa ler prosa, o que fere o princípio 15 ('o core lê o rc e o JSON, nunca a prosa'). A opção (4) 'estado como interface' promete quatro estados, e por hook só entrega três com confiança. Superação: não achada (classe nenhuma). O que superaria: Obrigar a pergunta ao maestro a sair por AskUserQuestion (ferramenta estruturada) e marcar 'esperando o humano' por PreToolUse/PostToolUse nesse matcher; o Stop só marca pronta quando não houve AskUserQuestion pendente. Medida: Procurado no run (claims 1 a 20: nenhum) e no corpus (D_UI_PILOT_RESPOSTA_POR_ASKUSERQUESTION_1022 usa AskUserQuestion para resposta de UI, não como sinal de estado). É costura a construir e medir, não superação já medida."
+    trace: "https://code.claude.com/docs/en/hooks"
+    provenance:
+      source: "⟨journal do run /onion-research orchestration-interface-2026-12, rodada de primárias de 2026-12-04⟩"
+      locator: "objeção do Elenxo ao Claim 6; critério E2_PROVA_MENOS"
+      method: "judges: Elenxo, 1 agente sem votação"
+      locality: "host"
+  - id: E_OBJECAO_R2_BLOCKED_ON_USER_EM_BYPASS_NAO_MEDIDO
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.45
+    verified_at: "2026-12-04"
+    verified_against: "objeção do Elenxo (rodada de primárias de 2026-12-04), critério E4_LACUNA_ABERTA: bash .claude/validation/kg-corpus-grep.sh 'blocked_on_user'  # só C_ANTITHEATER_DOGFOOD_GATED; nenhum claim ancorado deste run mede o span em bypass"
+    source_tier: 10
+    source_kind: internal-audit
+    label: "OBJEÇÃO (limite): permission_mode permite SEGMENTAR por modo (v2.1.301+, instalada 2.1.337), mas se blocked_on_user fica zerado em bypass não foi ancorado: as duas claims sobre isso foram rejeitadas como EXAGERADAS."
+    narrative: "Alvo: Claim 7 [cc-monitoring] tool_decision traz permission_mode (inclui bypassPermissions) (nó E_OTEL_TOOL_DECISION_PERMISSION_MODE_1204). Afirmação de 1 agente (Elenxo), sem votação. Triagem: limite. Critério pré-registrado: E4_LACUNA_ABERTA (bash .claude/validation/kg-corpus-grep.sh 'blocked_on_user'  # só C_ANTITHEATER_DOGFOOD_GATED; nenhum claim ancorado deste run mede o span em bypass). Evidência: O atributo existe (requer v2.1.301+; instalado: claude --version = 2.1.337, logo disponível). Ele permite SEGMENTAR por modo, mas a parte que a lacuna (4) pergunta, se blocked_on_user fica zerado em bypass, não foi ancorada. As duas claims sobre blocked_on_user e source=config foram REJEITADAS como EXAGERADAS, e a própria doc diz que 'The source value doesn't indicate which of these sources matched'. E_OBJECAO_BLOCKED_ON_USER_ZERADO_EM_BYPASS segue sem medida. É limite: a hipótese (4) já não usa a OTel como fonte de estado. Superação: não achada (classe nenhuma). O que superaria: Bancada local: exportar OTel (console exporter) numa sessão em bypass e contar spans blocked_on_user e o permission_mode de tool_decision. Medida: Procurado no run (claims 7 a 10) e no corpus: não há medição. A versão instalada 2.1.337 permite a bancada, mas ela não foi rodada."
+    trace: "https://code.claude.com/docs/en/monitoring-usage"
+    provenance:
+      source: "⟨journal do run /onion-research orchestration-interface-2026-12, rodada de primárias de 2026-12-04⟩"
+      locator: "objeção do Elenxo ao Claim 7; critério E4_LACUNA_ABERTA"
+      method: "judges: Elenxo, 1 agente sem votação"
+      locality: "host"
+  - id: E_OBJECAO_R2_FONTE_DA_COTA_NAO_ANCORADA
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.45
+    verified_at: "2026-12-04"
+    verified_against: "objeção do Elenxo (rodada de primárias de 2026-12-04), critério E2_PROVA_MENOS: bash .claude/validation/kg-corpus-grep.sh 'claude.cost.usage'  # 0 nós; nenhum claim ancorado aponta a fonte de cota de assinatura"
+    source_tier: 10
+    source_kind: internal-audit
+    label: "OBJEÇÃO (limite): prova que USD não é cota, mas é ausência numa página: não mostra ONDE a cota Pro/Max se mede (/usage aparece só numa claim rejeitada). Prova o negativo, não entrega a alternativa."
+    narrative: "Alvo: Claim 8 [cc-monitoring] custo é USD estimado, aproximação; doc remete ao billing e não fala de cota (nó E_OTEL_COST_IS_APPROXIMATION_1204). Afirmação de 1 agente (Elenxo), sem votação. Triagem: limite. Critério pré-registrado: E2_PROVA_MENOS (bash .claude/validation/kg-corpus-grep.sh 'claude.cost.usage'  # 0 nós; nenhum claim ancorado aponta a fonte de cota de assinatura). Evidência: Prova que USD não é cota (E_OBJECAO_USD_NAO_E_COTA se confirma). Mas é ausência numa página: não mostra ONDE a cota Pro/Max se mede. A memória core-manages-quota exige que o core dose a cota. A rejeitada da agent view cita '/usage' num peek reply, o que indica que a fonte da cota é outra superfície, não ancorada nesta rodada. Prova o negativo, mas não entrega a alternativa. Superação: não achada (classe nenhuma). O que superaria: Ler a cota por /usage ou pelos campos de rate limit da statusline, em vez do cost_usd da OTel. Medida: Procurado nos claims 8 a 10 e 14 a 17 e nas rejeitadas: '/usage' aparece só numa claim REJEITADA. kg-corpus-grep 'rate_limit' tem 7 linhas, nenhuma ancorada neste run como fonte de cota."
+    trace: "https://code.claude.com/docs/en/monitoring-usage"
+    provenance:
+      source: "⟨journal do run /onion-research orchestration-interface-2026-12, rodada de primárias de 2026-12-04⟩"
+      locator: "objeção do Elenxo ao Claim 8; critério E2_PROVA_MENOS"
+      method: "judges: Elenxo, 1 agente sem votação"
+      locality: "host"
+  - id: E_OBJECAO_R2_APROVACAO_MOVEL_NAO_AMARRA_ACAO
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.5
+    verified_at: "2026-12-04"
+    verified_against: "objeção do Elenxo (rodada de primárias de 2026-12-04), critério E4_LACUNA_ABERTA: nenhum claim ancorado com answersGap=cc-remote-control trata do vínculo ação-aprovação (claims 11 a 13); bash .claude/validation/kg-corpus-grep.sh 'tool_use_id'  # 0 nós"
+    source_tier: 10
+    source_kind: internal-audit
+    label: "OBJEÇÃO (limite): responde à segurança de rede, mas NÃO à lacuna (2): nenhum claim ancorado diz se a aprovação no celular amarra a ação exata; Trusted Devices e dialogExpiry foram rejeitados como EXAGERADOS. O transcrito fica na Anthropic."
+    narrative: "Alvo: Claim 11 [cc-remote-control] execução local, conexão só de saída, transcrito guardado na Anthropic (nó E_REMOTE_CONTROL_OUTBOUND_ONLY_1204). Afirmação de 1 agente (Elenxo), sem votação. Triagem: limite. Critério pré-registrado: E4_LACUNA_ABERTA (nenhum claim ancorado com answersGap=cc-remote-control trata do vínculo ação-aprovação (claims 11 a 13); bash .claude/validation/kg-corpus-grep.sh 'tool_use_id'  # 0 nós). Evidência: Responde à segurança de rede, mas NÃO à pergunta (2): se a aprovação no celular amarra a ação exata (o comando ou payload exibido igual ao executado). Nenhum claim ancorado trata disso. A camada de identidade (Trusted Devices) e o dialogExpiry foram REJEITADOS como EXAGERADOS. Além disso, o transcrito com atividade de ferramentas fica nos servidores da Anthropic, o que merece registro diante de D_SEM_DEPENDENCIA_DE_SERVICO_EXTERNO_1027, embora seja o fornecedor da plataforma e não um terceiro. Superação: não achada (classe nenhuma). O que superaria: Aprovação vinculada por hash do comando ou payload, emitida pelo próprio Onion (hook PreToolUse que exige um token TOTP ou assinado sobre o hash do tool_input, como no modo de batuta por TOTP do SAC-630). Medida: Procurado no run (claims 11 a 13 e 2 rejeitadas) e no corpus: a batuta TOTP (memória autonomous-baton-mode-1201) autoriza escopo e prazo, não uma ação específica. Não está medida amarrando a ação."
+    trace: "https://code.claude.com/docs/en/remote-control"
+    provenance:
+      source: "⟨journal do run /onion-research orchestration-interface-2026-12, rodada de primárias de 2026-12-04⟩"
+      locator: "objeção do Elenxo ao Claim 11; critério E4_LACUNA_ABERTA"
+      method: "judges: Elenxo, 1 agente sem votação"
+      locality: "host"
+  - id: E_OBJECAO_R2_PUSH_MOVEL_VAZIO_EM_BYPASS
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.6
+    verified_at: "2026-12-04"
+    verified_against: "objeção do Elenxo (rodada de primárias de 2026-12-04), critério E2_PROVA_MENOS: grep -n defaultMode ⟨settings do escopo usuário do Claude Code⟩  # bypassPermissions; nenhum claim do run mede o push móvel com sessão em bypass"
+    source_tier: 10
+    source_kind: internal-audit
+    label: "OBJEÇÃO (bloqueia): com defaultMode=bypassPermissions, 'Push when actions required' nunca recebe prompt de permissão; o canal móvel só carrega perguntas. Contar com o Remote Control para aprovar atos do piso entrega zero aprovações de ferramenta."
+    narrative: "Alvo: Claim 12 [cc-remote-control] push móvel com dois toggles (ações requeridas, decisões proativas) (nó E_REMOTE_CONTROL_PUSH_TWO_TOGGLES_1204). Afirmação de 1 agente (Elenxo), sem votação. Triagem: bloqueia. Critério pré-registrado: E2_PROVA_MENOS (grep -n defaultMode ⟨settings do escopo usuário do Claude Code⟩  # bypassPermissions; nenhum claim do run mede o push móvel com sessão em bypass). Evidência: CENÁRIO: com o defaultMode=bypassPermissions do maestro (⟨settings do escopo usuário do Claude Code⟩:12), 'Push when actions required for permission prompts and questions' NUNCA recebe um prompt de permissão, porque o bypass não pergunta. O canal móvel só carrega perguntas. Se a decisão contar com o Remote Control como 'aprovação pelo celular' dos atos do piso (merge de guarda, deploy), ela entrega zero aprovações de ferramenta na configuração real. O resultado é previsivelmente diferente do prometido. Só funcionaria com um modo não-bypass ou com perguntas estruturadas. Superação: não achada (classe nenhuma). O que superaria: Ato do piso exposto como AskUserQuestion (pergunta estruturada, que o push 'actions required' cobre) ou um hook PreToolUse que força o 'ask' só no matcher dos atos do piso, mesmo em bypass. Medida: Procurado nos claims 11 a 13 e no corpus (kg-corpus-grep 'PermissionRequest' acha a bancada E_BANCADA_DO_DENY_VERDE_NA_2_1_329_1120: a deny vale em bypass, mas o 'ask' em bypass via hook com push móvel não foi medido)."
+    trace: "https://code.claude.com/docs/en/remote-control"
+    provenance:
+      source: "⟨journal do run /onion-research orchestration-interface-2026-12, rodada de primárias de 2026-12-04⟩"
+      locator: "objeção do Elenxo ao Claim 12; critério E2_PROVA_MENOS"
+      method: "judges: Elenxo, 1 agente sem votação"
+      locality: "host"
+  - id: E_OBJECAO_R2_REMOTE_CONTROL_SEM_CARDINALIDADE_E_RELIGAMENTO
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.45
+    verified_at: "2026-12-04"
+    verified_against: "objeção do Elenxo (rodada de primárias de 2026-12-04), critério E2_PROVA_MENOS: claims 11 a 13 do run: nenhum dá a cardinalidade de sessões do modo servidor; bash .claude/validation/kg-corpus-grep.sh 'remote-control'"
+    source_tier: 10
+    source_kind: internal-audit
+    label: "OBJEÇÃO (limite): prova o limite por processo, mas não diz quantas sessões o modo servidor carrega nem como N agentes aparecem no celular; e com ~10 min sem rede o processo SAI, pedindo um supervisor que religue."
+    narrative: "Alvo: Claim 13 [cc-remote-control] uma sessão remota por processo interativo; processo local precisa seguir vivo; ~10 min de queda encerra o modo servidor (nó E_REMOTE_CONTROL_SCOPE_LIMITS_1204). Afirmação de 1 agente (Elenxo), sem votação. Triagem: limite. Critério pré-registrado: E2_PROVA_MENOS (claims 11 a 13 do run: nenhum dá a cardinalidade de sessões do modo servidor; bash .claude/validation/kg-corpus-grep.sh 'remote-control'). Evidência: Prova o limite por processo, mas não diz quantas sessões o modo servidor carrega nem como N agentes aparecem no celular. A lacuna (1)/(2) é sobre 'muitos agentes'. Também prova uma fragilidade: com 10 min sem rede o processo SAI, e o Onion precisaria de um supervisor para religar. Superação: não achada (classe nenhuma). O que superaria: Unidade systemd ou tmux que relança 'claude remote-control' na saída (padrão de supervisor da casa). Medida: Procurado no run e no corpus: nenhum nó mede o religamento do modo servidor. É costura a construir."
+    trace: "https://code.claude.com/docs/en/remote-control"
+    provenance:
+      source: "⟨journal do run /onion-research orchestration-interface-2026-12, rodada de primárias de 2026-12-04⟩"
+      locator: "objeção do Elenxo ao Claim 13; critério E2_PROVA_MENOS"
+      method: "judges: Elenxo, 1 agente sem votação"
+      locality: "host"
+  - id: E_OBJECAO_R2_AGENT_VIEW_CONTRATO_INSTAVEL
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.45
+    verified_at: "2026-12-04"
+    verified_against: "objeção do Elenxo (rodada de primárias de 2026-12-04), critério E2_PROVA_MENOS: claude --version  # 2.1.337; nenhum claim do run mede a agent view NA versão instalada, só a doc"
+    source_tier: 10
+    source_kind: internal-audit
+    label: "OBJEÇÃO (limite): os limites dos claims 14 a 16 valem para a doc de hoje; a própria página diz que o comportamento muda por versão. Peça do Onion sobre a agent view herda contrato instável e pede re-medição a cada /meta:cc-update."
+    narrative: "Alvo: Claim 17 [cc-agent-view] preview evolui rápido; nuvem é produto separado; remete a cross-session messaging e agent teams (nó E_AGENT_VIEW_PREVIEW_VERSION_DRIFT_1204). Afirmação de 1 agente (Elenxo), sem votação. Triagem: limite. Critério pré-registrado: E2_PROVA_MENOS (claude --version  # 2.1.337; nenhum claim do run mede a agent view NA versão instalada, só a doc). Evidência: Os limites dos claims 14 a 16 valem para a doc de hoje: a própria página diz 'some behavior on this page may differ' por versão. Qualquer peça do Onion sobre a agent view herda um contrato instável. Precisa de re-medição a cada /meta:cc-update, não de selo único. Superação: não achada (classe nenhuma). O que superaria: Gatilho no /meta:cc-update que re-mede os limites da agent view a cada versão. Medida: Procurado no corpus (kg-corpus-grep 'agent view') e no run: não há uma bancada da agent view na 2.1.337."
+    trace: "https://code.claude.com/docs/en/agent-view"
+    provenance:
+      source: "⟨journal do run /onion-research orchestration-interface-2026-12, rodada de primárias de 2026-12-04⟩"
+      locator: "objeção do Elenxo ao Claim 17; critério E2_PROVA_MENOS"
+      method: "judges: Elenxo, 1 agente sem votação"
+      locality: "host"
+  - id: E_OBJECAO_R2_WORKMUX_README_NAO_E_PRATICANTE
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.45
+    verified_at: "2026-12-04"
+    verified_against: "objeção do Elenxo (rodada de primárias de 2026-12-04), critério E4_LACUNA_ABERTA: bash .claude/validation/kg-corpus-grep.sh 'workmux'  # 0 nós; o único claim de praticante (gist) foi rejeitado na ancoragem"
+    source_tier: 10
+    source_kind: internal-audit
+    label: "OBJEÇÃO (limite): é o README do AUTOR da ferramenta, não relato de praticante sobre escala; não traz número de agentes, tempo de uso nem modo de falha. Prova que o padrão 'estado por hook no tmux' existe, não que basta."
+    narrative: "Alvo: Claim 18 [terminal-basta] workmux obtém estado por hooks em settings.json; estado na lista de janelas do tmux (nó E_WORKMUX_STATE_BY_HOOKS_1204). Afirmação de 1 agente (Elenxo), sem votação. Triagem: limite. Critério pré-registrado: E4_LACUNA_ABERTA (bash .claude/validation/kg-corpus-grep.sh 'workmux'  # 0 nós; o único claim de praticante (gist) foi rejeitado na ancoragem). Evidência: É o README do AUTOR da ferramenta, não um relato de praticante sobre escala ('muitos agentes'). Não traz número de agentes, tempo de uso nem modo de falha. O relato de praticante de verdade (o gist WezTerm+tmux com Notification) foi REJEITADO como NAO-ENCONTRADA verbatim. Logo a lacuna 'contraponto com relato de praticante' segue aberta. Prova que o padrão 'estado por hook no tmux' existe no mercado, não que ele basta. Superação: não achada (classe nenhuma). O que superaria: A própria trajetória da casa: o maestro orquestra várias sessões e colegas em painéis tmux com a batuta (memória agent-team-panes-default, /meta:baton). Medida: Procurado no corpus: há doutrina e uso, mas nenhum nó mede quantos agentes o tmux sustentou, nem onde o maestro perdeu uma pergunta pendente. É status quo sem medida, portanto não entrega."
+    trace: "https://github.com/raine/workmux"
+    provenance:
+      source: "⟨journal do run /onion-research orchestration-interface-2026-12, rodada de primárias de 2026-12-04⟩"
+      locator: "objeção do Elenxo ao Claim 18; critério E4_LACUNA_ABERTA"
+      method: "judges: Elenxo, 1 agente sem votação"
+      locality: "host"
+  - id: E_OBJECAO_R2_WORKMUX_TRES_ESTADOS
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.45
+    verified_at: "2026-12-04"
+    verified_against: "objeção do Elenxo (rodada de primárias de 2026-12-04), critério E2_PROVA_MENOS: grep -n defaultMode ⟨settings do escopo usuário do Claude Code⟩ ; o README do workmux (claim 19) não declara qual notification_type acende o 💬"
+    source_tier: 10
+    source_kind: internal-audit
+    label: "OBJEÇÃO (limite): três estados contra os quatro da lacuna (3): não separa 'pronta' de 'concluída' nem tem 'interrompida'; e o 💬 depende de sinal de prompt que em bypass não existe (inferência, não medida)."
+    narrative: "Alvo: Claim 19 [terminal-basta] três estados (trabalhando, esperando input, concluído), limpeza ao focar (nó E_WORKMUX_THREE_STATES_1204). Afirmação de 1 agente (Elenxo), sem votação. Triagem: limite. Critério pré-registrado: E2_PROVA_MENOS (grep -n defaultMode ⟨settings do escopo usuário do Claude Code⟩ ; o README do workmux (claim 19) não declara qual notification_type acende o 💬). Evidência: São três estados contra os quatro da lacuna (3): não separa 'pronta' de 'concluída' e não tem 'interrompida'. O 💬 (esperando input) depende de um sinal de prompt que, em bypass, não existe (Claim 1). Portanto, na configuração do maestro, o workmux provavelmente cairia no mesmo buraco do Claim 6. Isto é inferência, não medida, e por isso fica como limite. Superação: não achada (classe nenhuma). O que superaria: Rodar o workmux numa sessão em bypass e observar se o 💬 acende com uma pergunta em prosa. Medida: Procurado no run (claims 18 a 20): ninguém instalou nem rodou. É bancada a fazer."
+    trace: "https://github.com/raine/workmux"
+    provenance:
+      source: "⟨journal do run /onion-research orchestration-interface-2026-12, rodada de primárias de 2026-12-04⟩"
+      locator: "objeção do Elenxo ao Claim 19; critério E2_PROVA_MENOS"
+      method: "judges: Elenxo, 1 agente sem votação"
+      locality: "host"
+  - id: E_OBJECAO_R2_FILOSOFIA_NAO_E_SUFICIENCIA
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.45
+    verified_at: "2026-12-04"
+    verified_against: "objeção do Elenxo (rodada de primárias de 2026-12-04), critério E2_PROVA_MENOS: claims 18 a 20: nenhum traz uma medida de escala; bash .claude/validation/kg-corpus-grep.sh 'workmux' = 0 nós"
+    source_tier: 10
+    source_kind: internal-audit
+    label: "OBJEÇÃO (limite): declaração de filosofia do autor, opinião e não evidência de suficiência; serve de contraponto retórico à opção (2), mas não sustenta 'o terminal basta para muitos agentes'."
+    narrative: "Alvo: Claim 20 [terminal-basta] filosofia: construir sobre terminal e tmux em vez de GUI agêntica nova (nó E_WORKMUX_TERMINAL_OVER_GUI_1204). Afirmação de 1 agente (Elenxo), sem votação. Triagem: limite. Critério pré-registrado: E2_PROVA_MENOS (claims 18 a 20: nenhum traz uma medida de escala; bash .claude/validation/kg-corpus-grep.sh 'workmux' = 0 nós). Evidência: É uma declaração de filosofia do autor ('yet another agentic GUI that won't exist next year'), opinião e não evidência de suficiência. Serve de contraponto retórico à opção 2 (painel web próprio), mas não sustenta o 'basta para muitos agentes'. Superação: não achada (classe nenhuma). O que superaria: Relato de praticante com número de agentes e modo de falha (HN, Lobsters ou blog) sobre tmux + hooks. Medida: Procurado nas fontes do run: a única candidata (o gist) foi rejeitada na ancoragem por não ser verbatim, apesar de o conteúdo existir. É preciso reabrir com citação literal."
+    trace: "https://github.com/raine/workmux"
+    provenance:
+      source: "⟨journal do run /onion-research orchestration-interface-2026-12, rodada de primárias de 2026-12-04⟩"
+      locator: "objeção do Elenxo ao Claim 20; critério E2_PROVA_MENOS"
+      method: "judges: Elenxo, 1 agente sem votação"
+      locality: "host"
+  - id: C_SUPERACAO_20261204_OTEL_SEGMENT_BY_PERMISSION_MODE_AND_SOURCE
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "Segmentar a telemetria por permission_mode (tool_decision) e por source (user_* versus config/hook) para separar 'sem humano por política' de 'esperando humano'."
+    narrative: "Supera (texto do juiz da ancoragem): Formulação sustentada: segmentar por `permission_mode` (tool_decision, linha 1089/1210/1748) e por `source` (user_* versus config/hook) para separar 'sem humano por política' de 'esperando humano'. ── Medida: grep -nF 'permission_mode' e sed -n 1046,1110p no doc reaberto; linha 1210: 'To group tool calls by the permission mode each was checked in, use permission_mode on the Tool decision event'. ── Critério: A2_CLAIM_ESTICA `curl -sL https://code.claude.com/docs/en/monitoring-usage.md | grep -nF \"The `source` value doesn't indicate which of these sources matched\"; e grep -nF 'bypassPermissions' no mesmo arquivo (só aparece como valor de permission_mode/from_mode, nunca ligado a source=config)` ── Alvo reprovado na ancoragem (EXAGERADA ou NAO-ENCONTRADA): [cc-monitoring] Em bypassPermissions a decisão é registrada como source=config, então nenhum humano é consultado e o tempo de espera por humano não existe na telemetria. ── Afirmação de UM juiz, não medida em bancada da casa. Caminhos de máquina trocados por descrição pela REGRA 99. Registro da reprovação: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204."
+    trace: "https://code.claude.com/docs/en/monitoring-usage"
+  - id: C_SUPERACAO_20261204_BLOCKED_ON_USER_DECISION_SOURCE_SPLIT
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "Usar decision e source do span blocked_on_user para separar a espera humana (source user_*) da espera de classificador ou automática (config, hook, checagem do modo auto)."
+    narrative: "Supera (texto do juiz da ancoragem): Formulação sustentada do mesmo trecho: use `decision` e `source` do span para separar espera humana (source user_*) de espera de classificador/automática. ── Medida: Leitura das linhas 354-372 do doc reaberto; a tabela de atributos do span traz decision e source com os valores citados. ── Critério: A2_CLAIM_ESTICA `curl -sL https://code.claude.com/docs/en/monitoring-usage.md | sed -n 354,372p (coluna source: 'such as config, hook, or user_temporary'; parágrafo seguinte: 'while the permission prompt or auto mode check was pending')` ── Alvo reprovado na ancoragem (EXAGERADA ou NAO-ENCONTRADA): [cc-monitoring] O span blocked_on_user mede apenas a espera por decisão de permissão (accept/reject/cancelled), logo só tem valor quando há prompt. ── Afirmação de UM juiz, não medida em bancada da casa. Caminhos de máquina trocados por descrição pela REGRA 99. Registro da reprovação: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204."
+    trace: "https://code.claude.com/docs/en/monitoring-usage"
+  - id: C_SUPERACAO_20261204_REMOTE_PERMISSION_PROMPT_NO_EXPIRY
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "No Remote Control, prompts de permissão e perguntas encaminhados ao celular não expiram por padrão; só ALGUNS outros diálogos (ex.: escolha de modelo após recusa) fecham em 5 min, ajustável ou desligável por dialogExpiry (v2.1.224+)."
+    narrative: "Supera (texto do juiz da ancoragem): A formulação do próprio item 'Forwarded dialogs expire', com 'Some other' e a exigência de v2.1.224+, entrega o valor que o claim prometia (prompt de permissão não expira) sem a generalização. ── Medida: grep -n -F 'Some other forwarded dialogs' no texto do documento reaberto: 1 ocorrência, linha 373. ── Critério: A2_CLAIM_ESTICA `grep -n -F 'Some other forwarded dialogs' <texto de https://code.claude.com/docs/en/remote-control> # o trecho diz 'Some other', o claim diz 'outros' (todos)` ── Alvo reprovado na ancoragem (EXAGERADA ou NAO-ENCONTRADA): [cc-remote-control] Permission prompts e perguntas encaminhados ao celular ficam abertos até serem respondidos (sem expiração padrão); outros diálogos encaminhados expiram em 5 minutos por padrão, ajustável por dialogExpiry. ── Afirmação de UM juiz, não medida em bancada da casa. Caminhos de máquina trocados por descrição pela REGRA 99. Registro da reprovação: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204."
+    trace: "https://code.claude.com/docs/en/remote-control"
+  - id: C_SUPERACAO_20261204_TRUSTED_DEVICES_OPTIONAL_IDENTITY_LAYER
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "Trusted Devices (desligado por padrão; planos Pro, Max, Ultra, Team e Enterprise) amarra o acesso ao Remote Control a dispositivo conhecido e autenticação recente: camada de identidade no aprovador, não na ação."
+    narrative: "Supera (texto do juiz da ancoragem): A nota inicial da seção Trusted Devices ('off by default', planos Pro/Max/Ultra/Team/Enterprise) e a frase 'It ties Remote Control access to a known device and a recent authentication, not just a signed-in account' entregam o valor do claim (camada de identidade no aprovador) sem a falsa obrigatoriedade. ── Medida: grep -n -F 'off by default' e grep -n -F 'known device and a recent authentication' no texto reaberto: 1 ocorrência cada. ── Critério: A2_CLAIM_ESTICA `grep -n -F 'is off by default' <texto de https://code.claude.com/docs/en/remote-control> # contradiz 'há exigência' para organizações` ── Alvo reprovado na ancoragem (EXAGERADA ou NAO-ENCONTRADA): [cc-remote-control] Para organizações, há exigência de dispositivo registrado e biometria/passkey quando o login passa de 18 horas, o que dá uma camada de identidade ao aprovador móvel (não à ação). ── Afirmação de UM juiz, não medida em bancada da casa. Caminhos de máquina trocados por descrição pela REGRA 99. Registro da reprovação: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204."
+    trace: "https://code.claude.com/docs/en/remote-control"
+  - id: C_SUPERACAO_20261204_AGENT_VIEW_QUOTA_PER_SESSION
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "Cada sessão da agent view consome a cota de assinatura de forma independente (N agentes gastam a cota cerca de N vezes mais rápido), sem a afirmação de que a agent view não tem custo próprio."
+    narrative: "Supera (texto do juiz da ancoragem): A formulação sustentada pelo próprio documento (Limitations item 1 mais 'Each session uses your subscription quota independently' no Dispatch), que entrega o fato de cota que o claim prometia, sem a afirmação de ausência de custo. ── Medida: Duas leituras do documento via WebFetch (offsets 0 e 100000): as duas frases aparecem verbatim e nenhuma coluna ou limite de custo foi vista no texto lido. ── Critério: A2_CLAIM_ESTICA `WebFetch https://code.claude.com/docs/en/agent-view (offset 100000) e ler a seção Limitations: o 1º item termina em 'running one.' e nada diz sobre orçamento ou custo da agent view; a oração 'não oferece orçamento ou custo próprio' não tem trecho que a sustente.` ── Alvo reprovado na ancoragem (EXAGERADA ou NAO-ENCONTRADA): [cc-agent-view] Cada sessão consome cota de assinatura de forma independente; N agentes gastam cota N vezes mais rápido, e a agent view não oferece orçamento ou custo próprio. ── Afirmação de UM juiz, não medida em bancada da casa. Caminhos de máquina trocados por descrição pela REGRA 99. Registro da reprovação: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204."
+    trace: "https://code.claude.com/docs/en/agent-view"
+  - id: C_SUPERACAO_20261204_GIST_NOTIFICATION_HOOK_TMUX_PANE_FOCUS
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "Relato de praticante (gist WezTerm + tmux): o hook Notification do Claude Code chama um script de aviso, e o clique em Show foca o WezTerm e leva o tmux à sessão, janela e painel exatos."
+    narrative: "Supera (texto do juiz da ancoragem): O trecho real do mesmo gist, seção Notifications: \"This is configured via Claude Code's built-in `hooks.Notification` in `⟨settings do escopo usuário do Claude Code⟩`, which calls `⟨script notify.sh na config do usuário⟩`\" e \"Clicking Show focuses WezTerm and switches tmux to the correct session, window, and pane\". Ele entrega o valor que o claim prometia: hook Notification mais clique levando ao painel exato. ── Medida: Medido por WebFetch do gist reaberto, com a pergunta direta pelas duas passagens; o texto devolvido contém as duas citações acima. O gist exibia 'last active March 31, 2026'. ── Critério: A1_QUOTE_AUSENTE `WebFetch https://gist.github.com/rafaelrinaldi/898024d0dca557739ebcea2256e06041 e grep -F \"configures Claude Code's `Notification` hook in `⟨settings do escopo usuário do Claude Code⟩` to run a script at `⟨script notify.sh na config do usuário⟩`\": 0 ocorrências; o texto real é \"configured via Claude Code's built-in `hooks.Notification` in `⟨settings do escopo usuário do Claude Code⟩`\".` ── Alvo reprovado na ancoragem (EXAGERADA ou NAO-ENCONTRADA): [terminal-basta] Praticante em tmux usa o hook Notification do Claude Code para saber qual agente espera, e o clique da notificação leva ao painel exato. ── Afirmação de UM juiz, não medida em bancada da casa. Caminhos de máquina trocados por descrição pela REGRA 99. Registro da reprovação: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204."
+    trace: "https://gist.github.com/rafaelrinaldi/898024d0dca557739ebcea2256e06041"
+  - id: C_ORCHESTRATION_R2_SEAMS_FOR_CONTROL_PLANE_1204
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.5
+    label: "SUPERAÇÃO A COSTURAR (rodada 2, não medida): escritor de estado do Onion por hooks com perguntas via AskUserQuestion; aprovação do piso amarrada ao hash do tool_input; supervisor que relança remote-control e sessões; bancadas antes de selar."
+    narrative: "RECOMENDAÇÃO DO ELENXO da rodada de primárias de 2026-12-04 (íntegra, repassada pelo motor, sem corte): O QUE A RODADA SUSTENTA: (1) Estado de sessão sem painel é viável por hooks. Notification com notification_type, Stop (last_assistant_message, background_tasks), SubagentStop e StopFailure dão 'trabalhando', 'falhou' e 'terminou o turno' de forma estruturada. Isso reforça a hipótese (4) 'tmux como substrato, estado como interface' e enfraquece a opção 2 (painel web próprio como fonte de estado). (2) A agent view não serve de control plane do ecossistema: é local, depende de supervisor, para a sessão ociosa após ~1h e no reboot, não tem visão multi-máquina e é preview instável. Use-a como visor local opcional, nunca como fonte de verdade. (3) cost_usd da OTel não é cota de assinatura e não deve alimentar o core-manages-quota. (4) O Remote Control dá um canal móvel só de saída, com um processo por sessão, que sai depois de ~10 min sem rede. O QUE ELA NÃO SUSTENTA (e bloqueia o selo de D_ORCHESTRATION_INTERFACE_1204 tal como está): (a) o estado 'esperando o humano' em bypassPermissions, o modo padrão do maestro. A pergunta em prosa no fim do turno é indistinguível de 'pronta' sem ler prosa (princípio 15). (b) A aprovação pelo celular dos atos do piso: em bypass não há prompt de permissão para o push carregar, e nada prova que a aprovação amarre a ação exata. SUPERAÇÃO a construir ou costurar (alimenta D_ONION_CONTROL_PLANE_BUILD_1204; são costuras NÃO medidas, não consolo): (i) toda pergunta ao maestro sai por AskUserQuestion, e um hook nesse matcher grava 'esperando o humano' num registro de estado em JSON; o Stop sem pergunta pendente grava 'pronta'; UserPromptSubmit e StopFailure fecham interrompida e falha. É um escritor de estado do Onion alimentado por hooks, lido pela batuta, pelo tmux (status por janela, padrão workmux) e pelo celular. (ii) Atos do piso: um hook PreToolUse que força uma aprovação vinculada ao hash do tool_input (token TOTP ou assinado, estendendo a batuta TOTP do SAC-630), independente do bypass e do Remote Control. O Remote Control fica como transporte de notificação, não como prova de aprovação. (iii) Supervisor do Onion (systemd/tmux) que relança remote-control e sessões, já que a agent view e o modo servidor não sobrevivem a reboot ou queda de rede. (iv) Bancadas pendentes antes de selar: OTel console em bypass (blocked_on_user e permission_mode), workmux em bypass (o 💬 acende?) e o push 'actions required' com AskUserQuestion em bypass. Relato de praticante do 'terminal basta' segue lacuna: reabrir o gist com citação literal. Nenhum descarte desta rodada foi por orçamento; o que ficou aberto está nomeado acima. ── Nota do escritor: D_ONION_CONTROL_PLANE_BUILD_1204 é decisão da curadoria e não existe em grafo rastreado deste repo; por isso não há external_edge para ele (o gate acusaria aresta pendurada). Este nó é o insumo a levar para aquela revisão. Não sela nada: D_ORCHESTRATION_INTERFACE_1204 segue open e quem sela é o maestro."
+    trace: "docs/evolution/research/orchestration-interface-2026-12/orchestration-interface-2026-12.kg.yaml"
+  - id: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: unverifiable
+    impact: 4
+    confidence: 0.85
+    verified_at: "2026-12-04"
+    verified_against: "contabilidade da rodada de primárias de 2026-12-04 (modo primaries, 5 lacunas nomeadas) e contagem do escritor sobre as listas recebidas: 6 documentos lidos, 0 inalcançáveis, 28 claims, 20 ancoradas, 8 rejeitadas, 20 objeções, 12 sobreviventes, 0 recusadas, 6 superações da ancoragem"
+    source_tier: 10
+    source_kind: internal-audit
+    label: "LACUNAS (rodada 2): 6 documentos lidos, 0 inalcançáveis; 28 claims, 20 ancoradas e 8 rejeitadas (7 EXAGERADA, 1 NAO-ENCONTRADA). Elenxo: 20 objeções, 12 sobreviventes (2 bloqueiam), 0 recusadas. 6 superações. Abertas: monitoring (metade), remote-control e terminal-basta."
+    narrative: "RODADA COMPLEMENTAR de D_ORCHESTRATION_INTERFACE_1204 pedida pelo maestro em 2026-12-04 antes de selar, no modo primárias (Leitura, Ancoragem por verificador independente, Elenxo, escrita). FONTES LIDAS (6): code.claude.com/docs/en/hooks (cc-hooks), code.claude.com/docs/en/monitoring-usage (cc-monitoring), code.claude.com/docs/en/remote-control (cc-remote-control), code.claude.com/docs/en/agent-view (cc-agent-view), README de github.com/raine/workmux e o gist rafaelrinaldi/898024d0dca557739ebcea2256e06041 (terminal-basta). INALCANÇÁVEIS: 0. ANCORADAS (20, um nó de evidência cada): cc-hooks 6, cc-monitoring 4, cc-remote-control 3, cc-agent-view 4, terminal-basta 3. REJEITADAS NA ANCORAGEM (8; nenhuma virou nó de evidência): (1) [cc-monitoring] 'Em bypassPermissions a decisão é registrada como source=config, então nenhum humano é consultado e o tempo de espera por humano não existe na telemetria' → EXAGERADA: o doc lista 'The active permission mode' como UMA de oito fontes de 'config' e diz 'The `source` value doesn't indicate which of these sources matched'; em nenhum ponto mapeia bypassPermissions para source=config (inferência do leitor); 'config' também sai quando a própria requisição de prompt falha; e a tabela do span blocked_on_user admite source 'config', ou seja, o span existe com decisão automática [motivo truncado pelo motor; não completado de memória]. (2) [cc-monitoring] 'O span blocked_on_user mede apenas a espera por decisão de permissão, logo só tem valor quando há prompt' → EXAGERADA: a coluna source do span admite 'config', 'hook' e 'user_temporary', e o cancelled/user_abort ocorre 'while the permission prompt or auto mode check was pending': o span cobre também a checagem do classificador do modo auto. (3) [cc-remote-control] 'Permission prompts e perguntas no celular ficam abertos até a resposta; outros diálogos expiram em 5 min, ajustável por dialogExpiry' → EXAGERADA: a 1ª metade é sustentada, mas o texto diz 'Some other forwarded dialogs' (alguns, com um exemplo), exige v2.1.224+ e diz que dialogExpiry ajusta OU desabilita. (4) [cc-remote-control] 'Para organizações, há exigência de dispositivo registrado e biometria/passkey após 18 h' → EXAGERADA: o recurso Trusted Devices está nos planos Pro, Max, Ultra, Team e Enterprise e 'is off by default'; não protege sessões já em execução antes de ligar; e não é só de organização [motivo truncado pelo motor]. (5) [cc-agent-view] 'Cada sessão consome cota independente; N agentes gastam N vezes; a agent view não oferece orçamento ou custo próprio' → EXAGERADA: a parte de cota é sustentada ('roughly ten times'; 'Each session uses your subscription quota independently'), mas a afirmação de ausência de custo não tem trecho, e a página cita '/usage' num peek reply. (6) [cc-agent-view] 'Desde a v2.1.198 a agent view dispara o hook Notification (agent_needs_input/agent_completed): sinal oficial sem painel' → EXAGERADA: o corpo condiciona a 'While agent view is open' e a sessões locais; a página não afirma o disparo com a agent view fechada [motivo truncado pelo motor]. (7) [terminal-basta] 'Heurística de ociosidade por saída do painel (10 s) para detectar agente interrompido, ou seja, os hooks têm um buraco' → EXAGERADA: a 1ª metade é sustentada, mas o README não diz que a interrupção deixa de disparar Stop; a inferência é do leitor (a leitura da doc de hooks truncou antes do Stop; o claim ancorado E_HOOK_STOP_SKIPS_INTERRUPT_1204 fecha isso por outra via). (8) [terminal-basta] 'Praticante em tmux usa o hook Notification e o clique leva ao painel exato' → NAO-ENCONTRADA: a citação foi reescrita e não é verbatim (critério A1), embora o texto real do gist sustente o conteúdo. ELENXO (20 objeções, uma por claim ancorada): 12 sobreviventes, TODAS modeladas como E_OBJECAO_R2_* com CONSTRAINS para o alvo; 2 bloqueiam (claim 6: 'esperando o humano' em bypass só existe como prosa; claim 12: o push 'actions required' fica vazio em bypass) e 10 são limite; 8 não sobreviveram (claims 2, 3, 4, 9, 10, 14, 15 e 16). Objeções RECUSADAS pelo motor (sem critério pré-registrado ou sem superação): 0; nenhum alvo fica não-julgado por recusa. Superações do Elenxo achadas: 0 (todas com achada=false). SUPERAÇÕES DA ANCORAGEM (6, todas viraram nó C_SUPERACAO_20261204_* com TRACES_TO para este nó): rejeitadas 1 a 5 e 8; a 6 (agent_* sem painel) e a 7 (heurística do workmux) não trouxeram superação. RECONCILIAÇÃO: 0 supersessões; nenhuma evidência nova contradiz um nó existente, todas o sustentam (SUPPORTS) ou o limitam (CONSTRAINS). LACUNAS FECHADAS: cc-hooks ('sim, com buracos nomeados': permission_prompt ~6 s e o imediato é PermissionRequest; idle_prompt ~60 s e suprimido com agente de fundo; agent_* só com a agent view aberta; Stop não dispara em interrupção e erro de API vai a StopFailure; o buraco 'esperando o humano' em bypass segue como objeção bloqueante) e cc-agent-view (sessões locais, supervisor com ~1 min sem ele, ociosidade de ~1h, reboot com o corte de 48h, sem multi-máquina, contrato instável de preview). LACUNAS ABERTAS (gapsOpen do Elenxo, íntegras): cc-monitoring: aberta pela metade. USD não é cota ficou provado (claims 8 e 9), mas: (a) blocked_on_user zerado em bypass NÃO foi ancorado, porque as duas claims sobre source=config e blocked_on_user foram rejeitadas como EXAGERADAS; (b) a fonte real da cota de assinatura (/usage, rate limits) não foi ancorada. E_OBJECAO_BLOCKED_ON_USER_ZERADO_EM_BYPASS segue sem medida (a bancada é possível na 2.1.337). cc-remote-control: aberta. Nenhum claim ancorado diz se a aprovação no celular amarra a ação exata. Trusted Devices e dialogExpiry foram rejeitados como EXAGERADOS. E com defaultMode=bypassPermissions o push 'actions required' não recebe prompts de permissão (objeção bloqueante no Claim 12). terminal-basta: aberta. Só há o README do autor do workmux (claims 18 a 20), sem escala nem modo de falha. O relato de praticante (o gist WezTerm+tmux+Notification) foi rejeitado como NAO-ENCONTRADA verbatim, embora o conteúdo exista. Precisa ser reaberto com citação literal. Nenhum descarte desta rodada foi por orçamento."
+    trace: "docs/evolution/research/orchestration-interface-2026-12/orchestration-interface-2026-12.kg.yaml"
 edges:
   - from: E_OTEL_COST_TOKENS_METRICS
     to: Q_ORCHESTRATION_INTERFACE_1204
@@ -1895,4 +2590,247 @@ edges:
     edge_type: TRACES_TO
   - from: C_SUPERACAO_20261204_AOE_PWA_WEB_PUSH_APPROVAL
     to: E_LACUNAS_ORCHESTRATION_INTERFACE_1204
+    edge_type: TRACES_TO
+  - from: E_OBJECAO_R2_NOTIFICATION_SEM_PROMPT_EM_BYPASS
+    to: E_HOOK_NOTIFICATION_TYPE_FIELD_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_STOP_SEM_EVENTO_DE_INTERRUPCAO
+    to: E_HOOK_STOP_SKIPS_INTERRUPT_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_ESPERANDO_HUMANO_EM_BYPASS_E_PROSA
+    to: E_HOOK_STOP_SUBAGENTSTOP_INPUTS_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_BLOCKED_ON_USER_EM_BYPASS_NAO_MEDIDO
+    to: E_OTEL_TOOL_DECISION_PERMISSION_MODE_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_FONTE_DA_COTA_NAO_ANCORADA
+    to: E_OTEL_COST_IS_APPROXIMATION_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_APROVACAO_MOVEL_NAO_AMARRA_ACAO
+    to: E_REMOTE_CONTROL_OUTBOUND_ONLY_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_PUSH_MOVEL_VAZIO_EM_BYPASS
+    to: E_REMOTE_CONTROL_PUSH_TWO_TOGGLES_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_REMOTE_CONTROL_SEM_CARDINALIDADE_E_RELIGAMENTO
+    to: E_REMOTE_CONTROL_SCOPE_LIMITS_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_AGENT_VIEW_CONTRATO_INSTAVEL
+    to: E_AGENT_VIEW_PREVIEW_VERSION_DRIFT_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_WORKMUX_README_NAO_E_PRATICANTE
+    to: E_WORKMUX_STATE_BY_HOOKS_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_WORKMUX_TRES_ESTADOS
+    to: E_WORKMUX_THREE_STATES_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_FILOSOFIA_NAO_E_SUFICIENCIA
+    to: E_WORKMUX_TERMINAL_OVER_GUI_1204
+    edge_type: CONSTRAINS
+  - from: C_SUPERACAO_20261204_OTEL_SEGMENT_BY_PERMISSION_MODE_AND_SOURCE
+    to: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261204_OTEL_SEGMENT_BY_PERMISSION_MODE_AND_SOURCE
+    to: E_OBJECAO_BLOCKED_ON_USER_ZERADO_EM_BYPASS
+    edge_type: CONSTRAINS
+  - from: C_SUPERACAO_20261204_OTEL_SEGMENT_BY_PERMISSION_MODE_AND_SOURCE
+    to: E_OBJECAO_BLOCKED_ON_USER_NAO_E_O_MAESTRO
+    edge_type: CONSTRAINS
+  - from: C_SUPERACAO_20261204_BLOCKED_ON_USER_DECISION_SOURCE_SPLIT
+    to: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261204_BLOCKED_ON_USER_DECISION_SOURCE_SPLIT
+    to: E_OBJECAO_BLOCKED_ON_USER_ZERADO_EM_BYPASS
+    edge_type: CONSTRAINS
+  - from: C_SUPERACAO_20261204_BLOCKED_ON_USER_DECISION_SOURCE_SPLIT
+    to: E_TRACES_BLOCKED_ON_USER_SPAN
+    edge_type: CONSTRAINS
+  - from: C_SUPERACAO_20261204_REMOTE_PERMISSION_PROMPT_NO_EXPIRY
+    to: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261204_REMOTE_PERMISSION_PROMPT_NO_EXPIRY
+    to: E_OBJECAO_CORTE_REMOTE_CONTROL_MOVEL
+    edge_type: CONSTRAINS
+  - from: C_SUPERACAO_20261204_TRUSTED_DEVICES_OPTIONAL_IDENTITY_LAYER
+    to: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261204_TRUSTED_DEVICES_OPTIONAL_IDENTITY_LAYER
+    to: E_OBJECAO_R2_APROVACAO_MOVEL_NAO_AMARRA_ACAO
+    edge_type: CONSTRAINS
+  - from: C_SUPERACAO_20261204_AGENT_VIEW_QUOTA_PER_SESSION
+    to: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261204_AGENT_VIEW_QUOTA_PER_SESSION
+    to: E_OBJECAO_CORTE_RATE_LIMIT_CONTA_COMPARTILHADA
+    edge_type: CONSTRAINS
+  - from: C_SUPERACAO_20261204_AGENT_VIEW_QUOTA_PER_SESSION
+    to: E_OBJECAO_USD_NAO_E_COTA
+    edge_type: CONSTRAINS
+  - from: C_SUPERACAO_20261204_GIST_NOTIFICATION_HOOK_TMUX_PANE_FOCUS
+    to: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261204_GIST_NOTIFICATION_HOOK_TMUX_PANE_FOCUS
+    to: E_OBJECAO_SO_FONTES_PRO_PAINEL
+    edge_type: CONSTRAINS
+  - from: C_SUPERACAO_20261204_GIST_NOTIFICATION_HOOK_TMUX_PANE_FOCUS
+    to: E_OBJECAO_R2_WORKMUX_README_NAO_E_PRATICANTE
+    edge_type: CONSTRAINS
+  - from: E_HOOK_NOTIFICATION_TYPE_FIELD_1204
+    to: E_OBJECAO_ESTADO_EXISTE_POR_HOOK
+    edge_type: SUPPORTS
+  - from: E_HOOK_NOTIFICATION_TYPE_FIELD_1204
+    to: C_ORCHESTRATION_R2_SEAMS_FOR_CONTROL_PLANE_1204
+    edge_type: SUPPORTS
+  - from: E_HOOK_PERMISSION_PROMPT_6S_DELAY_1204
+    to: E_OBJECAO_ESTADO_EXISTE_POR_HOOK
+    edge_type: CONSTRAINS
+  - from: E_HOOK_IDLE_PROMPT_60S_SUPPRESSED_1204
+    to: E_OBJECAO_ESTADO_EXISTE_POR_HOOK
+    edge_type: CONSTRAINS
+  - from: E_HOOK_AGENT_EVENTS_NEED_AGENT_VIEW_1204
+    to: C_SUPERACAO_20261204_AGENT_VIEW_PEEK_ANSWERS_QUESTIONS
+    edge_type: CONSTRAINS
+  - from: E_HOOK_AGENT_EVENTS_NEED_AGENT_VIEW_1204
+    to: C_OPCAO_4B_HIBRIDO_NATIVO_PRIMEIRO
+    edge_type: CONSTRAINS
+  - from: E_HOOK_STOP_SKIPS_INTERRUPT_1204
+    to: E_OBJECAO_ESTADO_EXISTE_POR_HOOK
+    edge_type: CONSTRAINS
+  - from: E_HOOK_STOP_SUBAGENTSTOP_INPUTS_1204
+    to: E_OBJECAO_ESTADO_EXISTE_POR_HOOK
+    edge_type: SUPPORTS
+  - from: E_HOOK_STOP_SUBAGENTSTOP_INPUTS_1204
+    to: C_OPCAO_4_HIBRIDO_FILA_DO_MAESTRO
+    edge_type: SUPPORTS
+  - from: E_HOOK_STOP_SUBAGENTSTOP_INPUTS_1204
+    to: C_ORCHESTRATION_R2_SEAMS_FOR_CONTROL_PLANE_1204
+    edge_type: SUPPORTS
+  - from: E_OTEL_TOOL_DECISION_PERMISSION_MODE_1204
+    to: E_OBJECAO_BLOCKED_ON_USER_ZERADO_EM_BYPASS
+    edge_type: CONSTRAINS
+  - from: E_OTEL_TOOL_DECISION_PERMISSION_MODE_1204
+    to: E_BLOCKED_ON_USER_APPROVAL_LATENCY
+    edge_type: CONSTRAINS
+  - from: E_OTEL_COST_IS_APPROXIMATION_1204
+    to: E_OBJECAO_USD_NAO_E_COTA
+    edge_type: SUPPORTS
+  - from: E_OTEL_COST_IS_APPROXIMATION_1204
+    to: E_OTEL_COST_TOKENS_METRICS
+    edge_type: CONSTRAINS
+  - from: E_OTEL_COST_USD_ESTIMATED_1204
+    to: E_OBJECAO_USD_NAO_E_COTA
+    edge_type: SUPPORTS
+  - from: E_OTEL_COST_USD_ESTIMATED_1204
+    to: E_OTEL_COST_TOKENS_METRICS
+    edge_type: CONSTRAINS
+  - from: E_OTEL_ACTIVE_TIME_EXCLUDES_IDLE_1204
+    to: E_OBJECAO_ESTADO_DO_AGENTE_NAO_E_DA_DECISAO
+    edge_type: SUPPORTS
+  - from: E_OTEL_ACTIVE_TIME_EXCLUDES_IDLE_1204
+    to: Q_ORCHESTRATION_INTERFACE_1204
+    edge_type: SUPPORTS
+  - from: E_REMOTE_CONTROL_OUTBOUND_ONLY_1204
+    to: E_OBJECAO_CORTE_REMOTE_CONTROL_MOVEL
+    edge_type: TRACES_TO
+  - from: E_REMOTE_CONTROL_OUTBOUND_ONLY_1204
+    to: C_OPCAO_4_HIBRIDO_FILA_DO_MAESTRO
+    edge_type: CONSTRAINS
+  - from: E_REMOTE_CONTROL_PUSH_TWO_TOGGLES_1204
+    to: E_OBJECAO_CORTE_REMOTE_CONTROL_MOVEL
+    edge_type: TRACES_TO
+  - from: E_REMOTE_CONTROL_PUSH_TWO_TOGGLES_1204
+    to: Q_ORCHESTRATION_INTERFACE_1204
+    edge_type: SUPPORTS
+  - from: E_REMOTE_CONTROL_SCOPE_LIMITS_1204
+    to: C_OPCAO_4_HIBRIDO_FILA_DO_MAESTRO
+    edge_type: CONSTRAINS
+  - from: E_REMOTE_CONTROL_SCOPE_LIMITS_1204
+    to: C_ORCHESTRATION_R2_SEAMS_FOR_CONTROL_PLANE_1204
+    edge_type: SUPPORTS
+  - from: E_AGENT_VIEW_LOCAL_SESSIONS_1204
+    to: E_OBJECAO_CORTE_AGENT_VIEW_NUVEM_E_PROJECTS
+    edge_type: SUPPORTS
+  - from: E_AGENT_VIEW_LOCAL_SESSIONS_1204
+    to: C_OPCAO_4B_HIBRIDO_NATIVO_PRIMEIRO
+    edge_type: CONSTRAINS
+  - from: E_AGENT_VIEW_LOCAL_SESSIONS_1204
+    to: C_ORCHESTRATION_R2_SEAMS_FOR_CONTROL_PLANE_1204
+    edge_type: SUPPORTS
+  - from: E_AGENT_VIEW_SUPERVISOR_EXIT_STOPS_1204
+    to: E_AGENT_VIEW_SUPERVISOR_IDLE_STOP
+    edge_type: SUPPORTS
+  - from: E_AGENT_VIEW_SUPERVISOR_EXIT_STOPS_1204
+    to: E_OBJECAO_SUPERVISOR_OMITE_PIN
+    edge_type: SUPPORTS
+  - from: E_AGENT_VIEW_SUPERVISOR_EXIT_STOPS_1204
+    to: C_OPCAO_4B_HIBRIDO_NATIVO_PRIMEIRO
+    edge_type: CONSTRAINS
+  - from: E_AGENT_VIEW_REBOOT_48H_STOPPED_1204
+    to: E_AGENT_VIEW_SUPERVISOR_IDLE_STOP
+    edge_type: SUPPORTS
+  - from: E_AGENT_VIEW_REBOOT_48H_STOPPED_1204
+    to: C_OPCAO_4B_HIBRIDO_NATIVO_PRIMEIRO
+    edge_type: CONSTRAINS
+  - from: E_AGENT_VIEW_PREVIEW_VERSION_DRIFT_1204
+    to: E_OBJECAO_CORTE_AGENT_VIEW_RESEARCH_PREVIEW
+    edge_type: SUPPORTS
+  - from: E_AGENT_VIEW_PREVIEW_VERSION_DRIFT_1204
+    to: E_OBJECAO_CORTE_AGENT_VIEW_NUVEM_E_PROJECTS
+    edge_type: SUPPORTS
+  - from: E_WORKMUX_STATE_BY_HOOKS_1204
+    to: E_OBJECAO_ESTADO_EXISTE_POR_HOOK
+    edge_type: SUPPORTS
+  - from: E_WORKMUX_STATE_BY_HOOKS_1204
+    to: C_OPCAO_4_HIBRIDO_FILA_DO_MAESTRO
+    edge_type: SUPPORTS
+  - from: E_WORKMUX_STATE_BY_HOOKS_1204
+    to: C_ORCHESTRATION_R2_SEAMS_FOR_CONTROL_PLANE_1204
+    edge_type: SUPPORTS
+  - from: E_WORKMUX_THREE_STATES_1204
+    to: C_OPCAO_1_TERMINAL_TMUX_BATON
+    edge_type: SUPPORTS
+  - from: E_WORKMUX_THREE_STATES_1204
+    to: E_TMUX_NO_BLOCKED_VS_WORKING_STATE
+    edge_type: CONSTRAINS
+  - from: E_WORKMUX_TERMINAL_OVER_GUI_1204
+    to: C_OPCAO_1_TERMINAL_TMUX_BATON
+    edge_type: SUPPORTS
+  - from: E_WORKMUX_TERMINAL_OVER_GUI_1204
+    to: C_OPCAO_2_PAINEL_WEB_PROPRIO
+    edge_type: CONSTRAINS
+  - from: E_WORKMUX_TERMINAL_OVER_GUI_1204
+    to: E_OBJECAO_SO_FONTES_PRO_PAINEL
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_ESPERANDO_HUMANO_EM_BYPASS_E_PROSA
+    to: D_ORCHESTRATION_INTERFACE_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_ESPERANDO_HUMANO_EM_BYPASS_E_PROSA
+    to: C_OPCAO_4_HIBRIDO_FILA_DO_MAESTRO
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_PUSH_MOVEL_VAZIO_EM_BYPASS
+    to: D_ORCHESTRATION_INTERFACE_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_PUSH_MOVEL_VAZIO_EM_BYPASS
+    to: C_OPCAO_4_HIBRIDO_FILA_DO_MAESTRO
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_ESPERANDO_HUMANO_EM_BYPASS_E_PROSA
+    to: C_ORCHESTRATION_R2_SEAMS_FOR_CONTROL_PLANE_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_PUSH_MOVEL_VAZIO_EM_BYPASS
+    to: C_ORCHESTRATION_R2_SEAMS_FOR_CONTROL_PLANE_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_APROVACAO_MOVEL_NAO_AMARRA_ACAO
+    to: C_ORCHESTRATION_R2_SEAMS_FOR_CONTROL_PLANE_1204
+    edge_type: CONSTRAINS
+  - from: E_OBJECAO_R2_REMOTE_CONTROL_SEM_CARDINALIDADE_E_RELIGAMENTO
+    to: C_ORCHESTRATION_R2_SEAMS_FOR_CONTROL_PLANE_1204
+    edge_type: CONSTRAINS
+  - from: C_ORCHESTRATION_R2_SEAMS_FOR_CONTROL_PLANE_1204
+    to: D_ORCHESTRATION_INTERFACE_1204
+    edge_type: TRACES_TO
+  - from: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204
+    to: E_LACUNAS_ORCHESTRATION_INTERFACE_1204
+    edge_type: TRACES_TO
+  - from: E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204
+    to: D_ORCHESTRATION_INTERFACE_1204
     edge_type: TRACES_TO
