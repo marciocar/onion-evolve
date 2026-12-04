@@ -59079,8 +59079,11 @@ run_selector_per_file_selftests() {
   #     o pr-queue do #1814 (SAC-626) diz se o PR tem resíduo — pr_ready e pr_queue são leitoras legítimas (41 medidas).
   #     TETO 43 (era 42), medido em 2026-12-02: a família pr_queue_head do #1818 (SAC-649) exercita o mesmo ops/pr-queue.sh
   #     (a cabeça da fila) e o pr-finalize --rebase, que leem o resíduo — leitora legítima (43 medidas).
+  #     TETO 45 (era 43), medido em 2026-12-04: o #1837 (SAC-709) fez o engineer-cycle.sh montar
+  #     docs/evolution/review/<branch>.md (a etapa pre-pr mede o resíduo); engineer_cycle e cycle_receipt exercitam
+  #     esse condutor — leitoras legítimas (45 medidas).
   s="$(_spf_sel --affected docs/evolution/review/zz-spf-residuo.md)"; n="$(_spf_n "${s}")"
-  if [ "${s}" != "ALL" ] && [ "${n}" -le 43 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
+  if [ "${s}" != "ALL" ] && [ "${n}" -le 45 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
      && [[ "${s}" == *",gitattributes_eol,"* ]] && [[ "${s}" != *",vendor_scrub,"* ]] && [[ "${s}" != *",plugin_bundle,"* ]] \
      && [[ "${s}" != *",durable_commit,"* ]]; then
     record_pass "selector-per-file: (a) resíduo ⇒ ${n} famílias, com review_artifact/review_ledger/núcleo, sem varredora de *.md nem quem só varre o ancestral docs/evolution/ (durable_commit)"
