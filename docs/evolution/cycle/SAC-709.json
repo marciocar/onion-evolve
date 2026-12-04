@@ -1,9 +1,9 @@
 {
  "began_at": "2026-12-03T15:31:23.000Z",
  "card": "SAC-709",
- "code_id": "0f002513754da16567f87fda7869005207e6214d37c54007bea8dbeb8f818569",
+ "code_id": "b03f3130074bd65dc9179c422d6ad5b5dc927a939fd10f4ea27f091b01db26ec",
  "path": "full",
- "pre_pr_head": "efb4d6d9316305ea51d36612b62a0f18cf64c191",
+ "pre_pr_head": "eef3e58d721b530e94fe2a6ae2fe5854a39c77ed",
  "receipt_policy": "legacy",
  "schema": "onion.cycle-stamp/v1",
  "stages": {
@@ -12,7 +12,7 @@
    "receipt": null
   },
   "pre-pr": {
-   "done_at": "2026-12-04T17:50:14.134Z",
+   "done_at": "2026-12-04T20:31:58.465Z",
    "receipt": null
   },
   "refine": {
