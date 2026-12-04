@@ -69154,6 +69154,24 @@ d["tool_input"] = {"skill": os.environ["SK"], "args": os.environ["AR"]}; print(j
   # (y8) repositório que não se lê também é rc 3
   _ec_y8() { local o rc; mkdir -p "${sb}/nogit"; o="$(_ec_lint "$1" "${sb}/nogit" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 3 ]; }
   _eccase "repositório ilegível sai rc 3" "        print(f'não é repositório git: {repo or \"?\"}', file=sys.stderr); return 3" "        return 0" _ec_y8
+  # (x5) o rebase de rotina (pr-finalize) reescreve a cabeça: Q2 = Q1 reaplicado sobre a main que avançou + o carimbo
+  # não descende do HEAD do pre-pr (Q1), mas tem a mesma identidade de código: o pr aceita; Q3 (Q2 + código) recusa
+  "${G[@]}" clone -q "${sb}/lo" "${sb}/lq"; "${G[@]}" -C "${sb}/lq" worktree add -q -b feat/q "${sb}/tq" origin/main
+  printf 'q\n' >> "${sb}/tq/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tq" commit -qam "feat: SAC-9"
+  local Q1 Q2 Q3; Q1="$("${G[@]}" -C "${sb}/tq" rev-parse HEAD)"
+  printf 'm2\n' > "${sb}/lo/docs/b.md"; "${G[@]}" -C "${sb}/lo" add -A; "${G[@]}" -C "${sb}/lo" commit -qm "docs: a main avança"
+  "${G[@]}" -C "${sb}/lq" fetch -q origin; "${G[@]}" -C "${sb}/lq" worktree add -q -b feat/q2 "${sb}/tq2" origin/main
+  "${G[@]}" -C "${sb}/tq2" cherry-pick "${Q1}" >/dev/null; mkdir -p "${sb}/tq2/docs/evolution/cycle"; printf '{}\n' > "${sb}/tq2/docs/evolution/cycle/SAC-9.json"
+  "${G[@]}" -C "${sb}/tq2" add -A; "${G[@]}" -C "${sb}/tq2" commit -qm "docs: carimbo SAC-9"; Q2="$("${G[@]}" -C "${sb}/tq2" rev-parse HEAD)"
+  printf 'n\n' >> "${sb}/tq2/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tq2" commit -qam "feat: mais SAC-9"; Q3="$("${G[@]}" -C "${sb}/tq2" rev-parse HEAD)"
+  _ec_x5() { local a b ra rb; _ec_state full "${sb}/tq" collect,refine,start,task,validate-task,task-check,pre-pr "${Q1}"; _ec_card "${AC}" '[]' "${T1}"
+    "${G[@]}" -C "${sb}/tq" merge-base --is-ancestor "${Q1}" "${Q2}" && { EC_WHY="fixture: Q2 descende de Q1, o caso não mede o rebase"; return 1; }
+    printf '[{"number":7,"headRefOid":"%s","title":"feat: SAC-9","body":"","url":"u"}]' "${Q2}" > "${sb}/prs.json"; a="$(_ec "$1" advance SAC-9 pr 2>&1)"; ra=$?
+    _ec_state full "${sb}/tq" collect,refine,start,task,validate-task,task-check,pre-pr "${Q1}"
+    printf '[{"number":7,"headRefOid":"%s","title":"feat: SAC-9","body":"","url":"u"}]' "${Q3}" > "${sb}/prs.json"; b="$(_ec "$1" advance SAC-9 pr 2>&1)"; rb=$?
+    EC_WHY="rebaseada: ${ra} ${a} | com código: ${rb} ${b}"
+    [ "${ra}" = 0 ] && [ "${rb}" = 1 ] && grep -q 'o código mudou' <<< "${b}"; }
+  _eccase "pr aceita a cabeça rebaseada com o mesmo código do pre-pr" "        if a != b: return None," "        if True: return None," _ec_x5
   # (y6) a REGRA 125 chama o juiz só no contexto de PR e repassa a severidade (forma)
   if grep -q '^check_cycle_stamp_in_pr$' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
      && grep -q '\[ "${GITHUB_EVENT_NAME:-}" = pull_request \] || return 0' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \

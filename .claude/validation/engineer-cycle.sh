@@ -21,7 +21,8 @@
 #                  no caminho leve: o cycle-classify.sh mede o diff e ele tem de sair trivial
 #                  e, aceito, escreve o carimbo versionado docs/evolution/cycle/<CARD>.json (a REGRA 125 o julga no PR)
 #   pr             PR aberto da branch que cita o card e cuja cabeça é o HEAD gravado no pre-pr, ou ele mais commit só
-#                  de carimbo (resíduo da branch, ONION_GENERATED, o carimbo do ciclo) (SAC-732)
+#                  de carimbo (resíduo da branch, ONION_GENERATED, o carimbo do ciclo) (SAC-732); ou a cabeça rebaseada com a
+#                  mesma identidade de código do pre-pr (o rebase de rotina do pr-finalize) e só carimbo a mais
 #   done           o PR gravado está MERGED (o merge é humano; esta etapa só o mede e fecha o card)
 #   O caminho LEVE (declarado por --trivial "<motivo>") é collect → pre-pr → pr → done, e o cycle-classify.sh decide
 #   no pre-pr se ele vale: diff que toca maquinaria recusa e manda subir para o caminho completo (begin --full).
@@ -349,15 +350,30 @@ def tolerated(path, gen, dirs, residue, card):
 
 def stamp_delta(st, want, got, wt, br):
     """O commit de CARIMBO depois do pre-pr (SAC-732): a cabeça `got` descende do HEAD medido `want` e o delta toca só
-    o resíduo desta branch, as projeções geradas da casa e o carimbo versionado do ciclo deste card. Devolve (lista de
+    o resíduo desta branch, as projeções geradas da casa e o carimbo versionado do ciclo deste card. Cabeça REBASEADA
+    (não descende) vale com a mesma identidade de código do pre-pr e só carimbo além do que a branch já tocava. Devolve (lista de
     caminhos, None) quando o delta é só carimbo, ou (None, motivo) quando não é."""
     if not got: return None, 'sem cabeça'
     if git(['cat-file', '-e', got + '^{commit}'], wt).returncode != 0: return None, f'a cabeça {got[:12]} não está na worktree'
-    if git(['merge-base', '--is-ancestor', want, got], wt).returncode != 0:
-        return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr'
-    d = git(['diff', '--name-only', '--no-renames', want, got], wt)
-    if d.returncode != 0: return None, 'não medi o delta'
-    files = [x for x in d.stdout.splitlines() if x]
+    if git(['merge-base', '--is-ancestor', want, got], wt).returncode == 0:
+        d = git(['diff', '--name-only', '--no-renames', want, got], wt)
+        if d.returncode != 0: return None, 'não medi o delta'
+        files = [x for x in d.stdout.splitlines() if x]
+    else:
+        # o rebase de rotina do pr-finalize reescreve a cabeça, que deixa de descender do HEAD do pre-pr (achado 8 do
+        # refutador). Vale quando a identidade do código (estável sob rebase) é a MESMA do pre-pr e o que a branch
+        # toca além do que tocava no pre-pr é só carimbo
+        base_ref = os.environ.get('CYCLE_BASE', 'origin/main')
+        a, b = code_id(wt, want, br, base_ref), code_id(wt, got, br, base_ref)
+        if not a or not b: return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr e não medi a identidade do código'
+        if a != b: return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr e o código mudou ({a[:12]} → {b[:12]})'
+        mw, mg = git(['merge-base', base_ref, want], wt), git(['merge-base', base_ref, got], wt)
+        if mw.returncode != 0 or mg.returncode != 0: return None, f'não medi a base de {base_ref}'
+        dw = git(['diff', '--name-only', '--no-renames', mw.stdout.strip(), want], wt)
+        dg = git(['diff', '--name-only', '--no-renames', mg.stdout.strip(), got], wt)
+        if dw.returncode != 0 or dg.returncode != 0: return None, 'não medi o delta'
+        before = set(x for x in dw.stdout.splitlines() if x)
+        files = [x for x in dg.stdout.splitlines() if x and x not in before]
     gen, dirs = generated(wt); residue = 'docs/evolution/review/' + br.replace('/', '-') + '.md'
     bad = [x for x in files if not tolerated(x, gen, dirs, residue, st['card'])]
     if bad: return None, 'o delta toca o que não é carimbo: ' + ', '.join(bad[:5]) + (' …' if len(bad) > 5 else '')
