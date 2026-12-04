@@ -40,7 +40,7 @@
 #   engineer-cycle.sh rewind  <CARD> <etapa>         → apaga a etapa e as seguintes (refazer o pre-pr depois de um commit)
 #   engineer-cycle.sh --status [--tsv]               → os cards em ciclo, a etapa de cada um e «recibo: sim/não» por etapa
 #   engineer-cycle.sh lint-pr [--repo DIR]           → o juiz da REGRA 125: PR de maquinaria traz carimbo do ciclo válido
-#                                                      (rc 0 vale · 1 viola, linhas SEV\tcaminho\tmotivo · 3 não julgou)
+#                                                      (rc 0 vale · 1 viola, linhas SEV\tcaminho\tmotivo · 2|3 não julgou)
 # rc 0 ok · 1 recusado (etapa pulada, artefato ausente ou reprovado, falha do task manager) · 2 uso ou não medi.
 #
 # Estado: um JSON por card em CYCLE_STATE_DIR (padrão: <checkout principal>/.claude/sessions/_cycle/, gitignorado e
@@ -411,13 +411,27 @@ def code_id(repo, commit, br, base_ref):
     v = r.stdout.strip()
     return v if r.returncode == 0 and re.fullmatch(r'[0-9a-f]{64}', v) else None
 
-def write_stamp(st):
-    wt, card = st['worktree'], st['card']
+def stamp_code_id(st, head):
+    """O code_id do HEAD do pre-pr, ou Unmeasured com o motivo: o carimbo com code_id null calado reprovava no PR sem
+    dizer por quê (pre-pr do SAC-709, C2)."""
+    wt = st['worktree']; base = os.environ.get('CYCLE_BASE', 'origin/main')
     br = git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
+    v = code_id(wt, head, br, base)
+    if v is None:
+        lib = os.path.join('.claude', 'validation', 'onion-regen-lib.sh')
+        raise Unmeasured(f'não medi o code_id do HEAD do pre-pr ({head[:12]}): '
+                         + (f'a worktree não tem {lib}' if not os.path.isfile(os.path.join(wt, lib))
+                            else f'sem merge-base com {base} nem main, ou a normalização falhou')
+                         + '; o carimbo não se escreve sem ele e a etapa não foi gravada')
+    return v
+
+def write_stamp(st, cid=None):
+    wt, card = st['worktree'], st['card']
     head = st['stages']['pre-pr']['evidence']['head']
+    if cid is None: cid = stamp_code_id(st, head)
     stamp = {'schema': 'onion.cycle-stamp/v1', 'card': card, 'path': st['path'],
              'receipt_policy': 'required' if required(st) else 'legacy', 'began_at': st.get('began_at'),
-             'pre_pr_head': head, 'code_id': code_id(wt, head, br, os.environ.get('CYCLE_BASE', 'origin/main')),
+             'pre_pr_head': head, 'code_id': cid,
              'stages': {s: dict({'done_at': v.get('done_at'), 'receipt': (v.get('evidence') or {}).get('receipt')},
                                 **({'phase_receipts': (v.get('evidence') or {})['phase_receipts']}
                                    if 'phase_receipts' in (v.get('evidence') or {}) else {}))
@@ -478,9 +492,13 @@ def judge_stamp(repo, rel, br, base_ref):
     return out, how
 
 def lint_pr(argv):
-    """O juiz da REGRA 125. rc 0 vale (ou não se aplica), rc 1 viola (linhas «HARD|SOFT\\t<caminho>\\t<motivo>»), rc 3 não julgou.
+    """O juiz da REGRA 125. rc 0 vale (ou não se aplica), rc 1 viola (linhas «HARD|SOFT\\t<caminho>\\t<motivo>»), rc 2|3 não
+    julgou (2: uso errado ou exceção da casa, 3: não leu o repo ou a branch).
     Fail-closed: branch que não se lê (HEAD destacado sem GITHUB_HEAD_REF, git falhando) é rc 3, que a REGRA 125 mostra
     como SOFT [ciclo/NAO-JULGOU], nunca rc 0 «fora de escopo» (achado 6 do refutador). Só main/master ficam fora."""
+    if '--repo' in argv and (argv.index('--repo') + 1 >= len(argv) or not argv[argv.index('--repo') + 1]
+                             or argv[argv.index('--repo') + 1].startswith('-')):
+        raise Unmeasured('lint-pr --repo exige o diretório do repositório')
     repo = argv[argv.index('--repo') + 1] if '--repo' in argv else git(['rev-parse', '--show-toplevel'], os.getcwd()).stdout.strip()
     if not repo or git(['rev-parse', '--git-dir'], repo).returncode != 0:
         print(f'não é repositório git: {repo or "?"}', file=sys.stderr); return 3
@@ -813,15 +831,26 @@ def main(argv):
     if stage not in stages(st): raise Unmeasured(f'etapa fora do caminho {st["path"]}: {stage!r} (etapas: {", ".join(stages(st))})')
     if op == 'check':
         ev = gate(st, stage); print(f'{card} {stage}: OK {json.dumps(ev, ensure_ascii=False)}'); return 0
-    if stage in st['stages']: print(f'{card} {stage}: já aceita em {st["stages"][stage]["done_at"]}'); return 0
+    if stage in st['stages']:
+        print(f'{card} {stage}: já aceita em {st["stages"][stage]["done_at"]}')
+        # o pre-pr aceito sem o carimbo (escrita que falhou, arquivo apagado) o reescreve: sem isto o «já aceita» deixava
+        # a etapa gravada e o PR sem carimbo, e só o rewind saía (pre-pr do SAC-709, C1)
+        if stage == 'pre-pr' and not os.path.isfile(os.path.join(st['worktree'], STAMP_DIR, card + '.json')):
+            print(f'{card}: carimbo do ciclo ausente, reescrito em {write_stamp(st)}')
+        return 0
     if stage != du:
         raise Refuse(f'etapa pulada: {card} está em `{du}`, não em `{stage}`. Rode primeiro {cmd_of(du, card)} '
                      f'e depois «engineer-cycle.sh advance {card} {du}»')
-    ev = gate(st, stage); ev = transition(st, stage, ev)
-    st['stages'][stage] = {'done_at': now(), 'evidence': ev}; save(st)
+    ev = gate(st, stage)
+    # o code_id se mede ANTES da transição: sem ele o pre-pr recusa (NÃO MEDI) sem comentar no card (C2)
+    cid = stamp_code_id(st, ev['head']) if stage == 'pre-pr' else None
+    ev = transition(st, stage, ev)
+    st['stages'][stage] = {'done_at': now(), 'evidence': ev}
+    # o carimbo ANTES do save: se a escrita falha, a etapa não fica gravada e o advance seguinte a refaz (C1)
+    rel = write_stamp(st, cid) if stage == 'pre-pr' else None
+    save(st)
     nx = due(st); print(f'{card} {stage}: ACEITA; devida: {nx or "FECHADO"}' + (f' → {cmd_of(nx, card)}' if nx else ''))
-    if stage == 'pre-pr':
-        rel = write_stamp(st)
+    if rel:
         print(f'{card}: carimbo do ciclo escrito em {rel}; commite-o antes do pr-finalize (o pr o tolera como carimbo; a '
               f'REGRA 125 o cobra no PR de maquinaria)')
     return 0

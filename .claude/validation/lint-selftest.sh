@@ -68723,8 +68723,10 @@ TM
 #!/usr/bin/env bash
 case "$1 $2" in "pr list") cat "${GHFIX}" ;; "pr view") cat "${GHVIEW}" ;; *) exit 2 ;; esac
 GH
-  # repo com origin/main: td muda só doc (trivial), ti muda maquinaria (importante)
+  # repo com origin/main: td muda só doc (trivial), ti muda maquinaria (importante). A lib REAL das projeções vai na base:
+  # o pre-pr mede o code_id com ela e recusa sem ele (C2 do pre-pr do SAC-709)
   "${G[@]}" init -q "${sb}/o"; mkdir -p "${sb}/o/.claude/validation" "${sb}/o/docs"
+  cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${sb}/o/.claude/validation/"
   printf 'a\n' > "${sb}/o/.claude/validation/x.sh"; printf 'd\n' > "${sb}/o/docs/a.md"
   "${G[@]}" -C "${sb}/o" add -A; "${G[@]}" -C "${sb}/o" commit -q -m base
   "${G[@]}" clone -q "${sb}/o" "${sb}/r"
@@ -69080,7 +69082,8 @@ st = {"card": "SAC-9", "path": "full", "trivial_reason": None, "worktree": os.en
       "began_at": "2026-12-06T08:00:00.000Z", "stages": {s: {"done_at": "2026-12-06T09:00:00.000Z", "evidence": ev(s)} for s in seq}}
 json.dump(st, open(sys.argv[1], "w"))' "${sb}/st/SAC-9.json"; }
   # _ec_lint <k> <worktree> [GITHUB_HEAD_REF]: o juiz como a REGRA 125 o chama
-  _ec_lint() { env -u GITHUB_HEAD_REF CYCLE_NOW="${ECNOW:-2026-12-04T12:00:00.000Z}" CYCLE_BASE=origin/main bash "$1/engineer-cycle.sh" lint-pr --repo "$2"; }
+  _ec_lint() { if [ -n "${3:-}" ]; then set -- "$1" "$2" env GITHUB_HEAD_REF="$3"; else set -- "$1" "$2" env -u GITHUB_HEAD_REF; fi
+    "${@:3}" CYCLE_NOW="${ECNOW:-2026-12-04T12:00:00.000Z}" CYCLE_BASE=origin/main bash "$1/engineer-cycle.sh" lint-pr --repo "$2"; }
   # (y0) PONTA A PONTA, sem estado fabricado: begin de ciclo novo pelo condutor, cada recibo gravado pelo HOOK REAL
   # (posttooluse-cycle-receipt.sh, payload do spike), advance de cada etapa até o pre-pr com o relógio real, o carimbo
   # que o pre-pr escreve, commitado, e o juiz lint-pr dando rc 0. Mutante: a etapa work sem o recibo na evidência.
@@ -69193,6 +69196,43 @@ p = sys.argv[1]; d = json.load(open(p)); exec(os.environ["PYX"]); json.dump(d, o
     a="$(_ec_lint "$1" "${ECW}" 2>&1)"; ra=$?; EC_WHY="rc=${ra} ${a}"
     [ "${ra}" = 1 ] && grep -qF 'o code_id do carimbo não é o do HEAD do pre-pr' <<< "${a}"; }
   _eccase "modo delta confere o code_id do carimbo" "        if code_id(repo, pre, br, base_ref) != d.get('code_id'):" "        if False:" _ec_y1t
+  # (x7) B2: o caminho LEVE do ciclo novo também exige o recibo do /engineer:pre-pr (decisão: o comando da casa vale no
+  # leve). Sem recibo o advance recusa «sem recibo»; com o recibo do HOOK REAL, aceita e escreve o carimbo path trivial
+  _ec_x7() { local a ra b rb c; EC_POL=required _ec_state trivial "${sb}/td" collect; _ec_card "${AC}" '[]' '[]'; rm -rf "${sb}/xdg"
+    _ecx() { _ec_env env CYCLE_RECEIPT_DIR="${sb}/xdg/onion/cycle/receipts" bash "$1/engineer-cycle.sh" "${@:2}"; }
+    a="$(_ecx "$1" advance SAC-9 pre-pr 2>&1)"; ra=$?
+    _ec_hook "${sb}/td" engineer:pre-pr SAC-9 || { EC_WHY="o hook não gravou o recibo"; return 1; }
+    b="$(_ecx "$1" advance SAC-9 pre-pr 2>&1)"; rb=$?
+    c="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["path"])' "${sb}/td/docs/evolution/cycle/SAC-9.json" 2>&1)"
+    rm -rf "${sb}/td/docs/evolution/cycle"; EC_WHY="sem recibo: ${ra} ${a} | com: ${rb} ${b} | path: ${c}"
+    [ "${ra}" = 1 ] && grep -q 'sem recibo' <<< "${a}" && [ "${rb}" = 0 ] && [ "${c}" = trivial ]; }
+  _eccase "caminho leve do ciclo novo exige o recibo do pre-pr" "    elif required(st) and stage in RECEIPT_STAGES:" "    elif required(st) and stage in RECEIPT_STAGES and st['path'] != 'trivial':" _ec_x7
+  # (x8) C1: o carimbo se escreve ANTES do save. Pasta do carimbo sem escrita: o advance falha e a etapa NÃO fica
+  # gravada; com a escrita de volta, o advance seguinte aceita e escreve o carimbo
+  _ec_x8() { local w a ra b rb; w="${sb}/lp$(date +%N)"; _ec_wt "${w}" "feat/p${w##*lp}" 2026-12-06T10:00:00Z .claude/validation/x.sh
+    _ec_full_state "${w}"; _ec_card "${AC}" '[]' "${T1}"; _ec_rcpt pre-pr 2026-12-06T09:30:00.000000Z
+    mkdir -p "${w}/docs/evolution/cycle"; chmod 555 "${w}/docs/evolution/cycle"
+    a="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; ra=$?; chmod 755 "${w}/docs/evolution/cycle"
+    grep -q '"pre-pr"' "${sb}/st/SAC-9.json" && { EC_WHY="a escrita falhou e a etapa ficou gravada: ${ra} ${a}"; return 1; }
+    b="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rb=$?; EC_WHY="sem escrita: ${ra} ${a} | de volta: ${rb} ${b}"
+    [ "${ra}" != 0 ] && [ "${rb}" = 0 ] && grep -q 'carimbo do ciclo escrito' <<< "${b}" && [ -f "${w}/docs/evolution/cycle/SAC-9.json" ]; }
+  _eccase "o carimbo se escreve antes do save" "    rel = write_stamp(st, cid) if stage == 'pre-pr' else None
+    save(st)" "    save(st)
+    rel = write_stamp(st, cid) if stage == 'pre-pr' else None" _ec_x8
+  # (x8b) C1: o pre-pr já aceito sem o carimbo no disco o reescreve (antes: «já aceita» e nada)
+  _ec_x8b() { local o rc; _ec_stamped "$1" || return 1; rm -f "${ECW}/docs/evolution/cycle/SAC-9.json"
+    o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && grep -q 'reescrito' <<< "${o}" && [ -f "${ECW}/docs/evolution/cycle/SAC-9.json" ]; }
+  _eccase "pre-pr já aceito reescreve o carimbo ausente" "        if stage == 'pre-pr' and not os.path.isfile(" "        if False and not os.path.isfile(" _ec_x8b
+  # (x9) C2: sem code_id (a worktree perdeu a lib das projeções) o pre-pr recusa NÃO MEDI (rc 2) com o motivo, sem
+  # comentar no card, sem gravar a etapa e sem carimbo de code_id null
+  _ec_x9() { local w o rc; w="${sb}/ln$(date +%N)"; _ec_wt "${w}" "feat/n${w##*ln}" 2026-12-06T10:00:00Z .claude/validation/x.sh
+    "${G[@]}" -C "${w}" rm -q .claude/validation/onion-regen-lib.sh; "${G[@]}" -C "${w}" commit -qm "chore: sem lib SAC-9"
+    _ec_full_state "${w}"; _ec_card "${AC}" '[]' "${T1}"; _ec_rcpt pre-pr 2026-12-06T09:30:00.000000Z
+    o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o} | log: $(tr '\n' '|' < "${sb}/log")"
+    [ "${rc}" = 2 ] && grep -q 'não medi o code_id' <<< "${o}" && grep -q 'onion-regen-lib.sh' <<< "${o}" \
+      && ! grep -q '^comment.add' "${sb}/log" && ! grep -q '"pre-pr"' "${sb}/st/SAC-9.json" && [ ! -f "${w}/docs/evolution/cycle/SAC-9.json" ]; }
+  _eccase "sem code_id o pre-pr recusa NÃO MEDI" "    if v is None:" "    if False:" _ec_x9
   # (z1-z5) os ramos de recusa do juiz, cada um com o carimbo REAL do pre-pr reescrito à mão e commitado
   _ec_zcase() {  # <python sobre d> <motivo esperado> [rebase]
     local o rc; _ec_stamped "${ECK}" || return 1
@@ -69211,6 +69251,23 @@ p = sys.argv[1]; d = json.load(open(p)); exec(os.environ["PYX"]); json.dump(d, o
   _eccase "ciclo legado começado depois do corte reprova" "    if pol == 'legacy' and not (" "    if False and not (" _ec_z4
   _ec_z5() { ECK="$1" _ec_zcase 'd["code_id"] = ""' 'não medi a identidade do código' rebase; }
   _eccase "sem identidade do código na cabeça rebaseada reprova" "    if not d.get('code_id') or now_id is None:" "    if False:" _ec_z5
+  # (n1) etapa obrigatória ausente do carimbo reprova «não aceita»
+  _ec_n1() { ECK="$1" _ec_zcase 'del d["stages"]["validate-task"]' 'etapa validate-task não aceita'; }
+  _eccase "etapa ausente do carimbo reprova" "    out = [f'{rel}: etapa {s} não aceita' for s in seq" "    out = [] and [f'{rel}: etapa {s} não aceita' for s in seq" _ec_n1
+  # (n2) receipt_policy desconhecida reprova
+  _ec_n2() { ECK="$1" _ec_zcase 'd["receipt_policy"] = "x"' "receipt_policy 'x' desconhecida"; }
+  _eccase "receipt_policy desconhecida reprova" "    elif pol != 'legacy': out.append(" "    elif False: out.append(" _ec_n2
+  # _ec_zok <python sobre d> <trecho do OK>: o carimbo real reescrito à mão que o juiz ACEITA (rc 0)
+  _ec_zok() { local o rc; _ec_stamped "${ECK}" || return 1; _ec_restamp "$1"
+    o="$(_ec_lint "${ECK}" "${ECW}" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 0 ] && grep -qF -- "$2" <<< "${o}"; }
+  # (n3) ciclo legado começado antes do corte, sem a etapa work, vale (rc 0)
+  _ec_n3() { ECK="$1" _ec_zok 'd["receipt_policy"] = "legacy"; d["began_at"] = "2026-12-01T08:00:00.000Z"; d["stages"].pop("work")' 'OK: docs/evolution/cycle/SAC-9.json'; }
+  _eccase "ciclo legado anterior ao corte, sem work, vale" "ts(d.get('began_at')) < ts(LEGACY_CUTOFF)" "ts(d.get('began_at')) > ts(LEGACY_CUTOFF)" _ec_n3
+  # (n7) pre_pr_head que não é sha de 40 hex («zz», «HEAD») cai no code_id, declarado; sem o regex, «HEAD» viraria delta
+  _ec_n7() { local a ra b rb; ECK="$1" _ec_zok 'd["pre_pr_head"] = "zz"' '(código medido por code_id: o HEAD do pre-pr não está neste clone)' || return 1
+    a="${EC_WHY}"; _ec_restamp 'd["pre_pr_head"] = "HEAD"'; b="$(_ec_lint "$1" "${ECW}" 2>&1)"; rb=$?; EC_WHY="zz: ${a} | HEAD: rc=${rb} ${b}"
+    [ "${rb}" = 0 ] && grep -qF '(código medido por code_id: o HEAD do pre-pr não está neste clone)' <<< "${b}"; }
+  _eccase "pre_pr_head que não é sha cai no code_id declarado" "    have = bool(re.fullmatch(r'[0-9a-f]{40}', pre)) and" "    have = bool(pre) and" _ec_n7
   # (y2) PR de maquinaria sem carimbo é HARD
   _ec_y2() { local o rc w; w="${sb}/lw$(date +%N)"; _ec_wt "${w}" "feat/w${w##*lw}" 2026-12-06T10:00:00Z .claude/validation/x.sh
     o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
@@ -69256,6 +69313,40 @@ p = sys.argv[1]; d = json.load(open(p)); exec(os.environ["PYX"]); json.dump(d, o
   # (y8) repositório que não se lê também é rc 3
   _ec_y8() { local o rc; mkdir -p "${sb}/nogit"; o="$(_ec_lint "$1" "${sb}/nogit" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 3 ]; }
   _eccase "repositório ilegível sai rc 3" "        print(f'não é repositório git: {repo or \"?\"}', file=sys.stderr); return 3" "        return 0" _ec_y8
+  # (y10) B1: o CI faz checkout DESTACADO do head.sha e passa GITHUB_HEAD_REF; o juiz lê a branch dele (e o resíduo
+  # docs/evolution/review/<branch>.md commitado depois do pre-pr é tolerado pelo nome que ela dá)
+  _ec_y10() { local o rc br; _ec_stamped "$1" || return 1; br="$("${G[@]}" -C "${ECW}" rev-parse --abbrev-ref HEAD)"
+    mkdir -p "${ECW}/docs/evolution/review"; printf 'r\n' > "${ECW}/docs/evolution/review/${br//\//-}.md"
+    "${G[@]}" -C "${ECW}" add -A; "${G[@]}" -C "${ECW}" commit -qm "docs(review): resíduo SAC-9"; "${G[@]}" -C "${ECW}" checkout -q --detach
+    o="$(_ec_lint "$1" "${ECW}" "${br}" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && grep -qF 'OK: docs/evolution/cycle/SAC-9.json (código medido por delta)' <<< "${o}"; }
+  _eccase "HEAD destacado com GITHUB_HEAD_REF julga a branch do PR" "    br = os.environ.get('GITHUB_HEAD_REF') or git(" "    br = git(" _ec_y10
+  # (y12) C3: «lint-pr --repo» sem valor sai NÃO MEDI com o motivo (antes: IndexError)
+  _ec_y12() { local o rc; o="$(bash "$1/engineer-cycle.sh" lint-pr --repo 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 2 ] && grep -q 'exige o diretório' <<< "${o}"; }
+  _eccase "lint-pr --repo sem valor sai NÃO MEDI" "        raise Unmeasured('lint-pr --repo exige o diretório do repositório')" "        pass" _ec_y12
+  # (y11) W: a fiação da REGRA 125 por COMPORTAMENTO. A função check_cycle_stamp_in_pr extraída do lint-artifacts.sh roda
+  # com um juiz stub: rc 0 → nada; rc 3 → SOFT [ciclo/NAO-JULGOU]; rc 1 com linha HARD → HARD no caminho; fora de PR → nada
+  local LA="${REPO_ROOT}/.claude/validation/lint-artifacts.sh" k11="${sb}/r125"; mkdir -p "${k11}/sd"
+  awk '/^check_cycle_stamp_in_pr\(\) \{/,/^}/' "${LA}" > "${k11}/fn.sh"
+  printf '#!/usr/bin/env bash\nprintf "%%b" "${JOUT}"; exit "${JRC}"\n' > "${k11}/sd/engineer-cycle.sh"
+  _ec_r125() {  # <fn.sh> <evento> <rc do juiz> <saída do juiz>
+    GITHUB_EVENT_NAME="$2" JRC="$3" JOUT="$4" FN="$1" SD="${k11}/sd" bash -c '
+violation() { printf "V\t%s\t%s\t%s\n" "$1" "$2" "$3"; }
+IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; check_cycle_stamp_in_pr'; }
+  _ec_y11() { local f="$1" a b c e
+    a="$(_ec_r125 "${f}" pull_request 0 'OK')"; b="$(_ec_r125 "${f}" pull_request 3 'boom')"
+    c="$(_ec_r125 "${f}" pull_request 1 'HARD\tdocs/evolution/cycle\tsem carimbo')"; e="$(_ec_r125 "${f}" '' 1 'HARD\tdocs/evolution/cycle\tsem carimbo')"
+    EC_WHY="rc0: [${a}] | rc3: [${b}] | rc1: [${c}] | fora de PR: [${e}]"
+    [ -z "${a}" ] && [ -z "${e}" ] && [ "$(grep -c '^V' <<< "${b}")" = 1 ] && grep -q $'^V\tSOFT\t.*\[ciclo/NAO-JULGOU\] rc 3' <<< "${b}" \
+      && [ "$(grep -c '^V' <<< "${c}")" = 1 ] && grep -q $'^V\tHARD\t/bancada/docs/evolution/cycle\tREGRA 125 .*sem carimbo' <<< "${c}"; }
+  if [ -s "${k11}/fn.sh" ] && grep -q 'if \[ "${rc}" != 1 \]; then' "${k11}/fn.sh"; then
+    local r11=1 m11=1; _ec_y11 "${k11}/fn.sh" && r11=0
+    if [ "${r11}" = 0 ]; then record_pass "engineer_cycle: a REGRA 125 repassa rc 0, rc 3 (SOFT) e rc 1 (HARD) do juiz"
+    else record_fail "engineer_cycle: a REGRA 125 repassa rc 0, rc 3 (SOFT) e rc 1 (HARD) do juiz" "${EC_WHY}"; fi
+    sed 's/if \[ "${rc}" != 1 \]; then/if false; then/' "${k11}/fn.sh" > "${k11}/fn-mut.sh"; _ec_y11 "${k11}/fn-mut.sh" && m11=0
+    _prove_mutation "engineer_cycle: a REGRA 125 repassa rc 0, rc 3 (SOFT) e rc 1 (HARD) do juiz (MUT)" "${k11}/fn.sh" "${k11}/fn-mut.sh" "${r11}" "${m11}"
+  else record_fail "engineer_cycle: a REGRA 125 repassa rc 0, rc 3 (SOFT) e rc 1 (HARD) do juiz" "check_cycle_stamp_in_pr não extraída de ${LA}"; fi
   # (x5) o rebase de rotina (pr-finalize) reescreve a cabeça: Q2 = Q1 reaplicado sobre a main que avançou + o carimbo
   # não descende do HEAD do pre-pr (Q1), mas tem a mesma identidade de código: o pr aceita; Q3 (Q2 + código) recusa
   "${G[@]}" clone -q "${sb}/lo" "${sb}/lq"; "${G[@]}" -C "${sb}/lq" worktree add -q -b feat/q "${sb}/tq" origin/main
