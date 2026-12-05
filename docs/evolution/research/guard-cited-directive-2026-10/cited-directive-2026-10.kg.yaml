@@ -84,7 +84,8 @@ nodes:
     status: confirmed
     trace: '.claude/validation/cited-directive-check.sh'
     verified_against: 'cabecalho do script, secao TETO'
-    label: 'TETO 1: as funcoes sao COPIADAS do binario 2.1.337 (copias anteriores 2.1.295, 2.1.290 e 2.1.289). A bancada (f) confere a ESTRUTURA no binario instalado, com todo identificador como curinga; no CI, sem binario, a deriva do Claude Code nao e medida, so a copia. Quem acusa a versao nova e a REGRA 65 (Radar de mundo com baseline DATADA por eixo); re-medir e parte da rodada do E3.'
+    label: 'TETO 1: as funcoes sao COPIADAS do binario 2.1.337; a bancada (f) confere a ESTRUTURA no binario instalado, com todo identificador como curinga; no CI, sem binario, so a copia e medida.'
+    narrative: 'Copias anteriores 2.1.295, 2.1.290 e 2.1.289. Quem acusa a versao nova e a REGRA 65 (Radar de mundo com baseline DATADA por eixo); re-medir e parte da rodada do radar do Claude Code.'
     provenance:
       source: ".claude/validation/cited-directive-check.sh"
       locator: "cabecalho, secao TETO DECLARADO (1o item)"
@@ -141,10 +142,10 @@ nodes:
     valid_from: "2026-12-05"
     verified_against: "binarios do Claude Code 2.1.330 a 2.1.337 lidos por bytes: regex identicas e mesma estrutura, so as locais mudam (n,r,s / o,s,g / n,o,g); molde novo da bancada (f) sem achado nos 8 binarios e na copia; LC_ALL=C lint-selftest.sh --families cited_directive verde com (g1) e (g2) de 10 mutantes"
     trace: ".claude/validation/lint-selftest.sh"
-    label: "Na 2.1.337 a copia foi re-extraida (umt, jFr, WFr, v_a, yDe). De 2.1.329 a 2.1.337 so mudaram as locais; o molde do (f) poe curinga em todo identificador, parametro inclusive, exige nomes distintos no trecho e amarra F, B e I entre os trechos; (g1) prova que renomear passa e (g2) que 10 mutantes de comportamento reprovam."
+    label: "Na 2.1.337 a copia foi re-extraida e so as locais tinham mudado; o molde do (f) poe curinga em todo identificador, exige nomes distintos e amarra os trechos; (g1) prova que renomear passa e (g2) que 10 mutantes reprovam."
     narrative: >
-      SAC-801 (2026-12-05), rodada r30 do radar E3. O SAC-84 tinha parado o curinga em g/h; o (f) pintou
-      DERIVA em todo pre-voo local de 2.1.329 a 2.1.337. O juiz da r30 achou que curinga livre aceitava
+      SAC-801 (2026-12-05), rodada 30 do radar do Claude Code. Copia nova: umt, jFr, WFr, v_a, yDe. O SAC-84 tinha parado o curinga em g/h; o (f) pintou
+      DERIVA em todo pre-voo local de 2.1.329 a 2.1.337. O juiz da rodada achou que curinga livre aceitava
       colisao de nomes; a bancada do pre-pr achou que cada trecho casava sozinho (trocar as regex do laco
       ou chamar outra funcao no lugar da mascara passava) e que o parametro e seguia literal. Os tres
       foram curados no mesmo PR, cada um com mutante que morde. Teto que segue: o trecho da mascara para
