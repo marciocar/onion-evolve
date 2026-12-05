@@ -99,10 +99,10 @@ curta (até 280 bytes) e injeta «invoque o Skill meta:baton antes de responder;
 maestro em 05/12: «quando eu pergunto como esta a batuta a chamada da batuta deve auto chamar». Linha de base medida
 no transcrito de 04 e 05/12: **11 perguntas, 8 seguidas do Skill** (das 3 restantes, 2 respondidas de cabeça e 1
 perdida no limite de uso). Fica **muda** em menção: depois de marcador de efeito (`reforço:`, `nota:`, `tarefa:`…), em
-«quando eu pergunto como está a batuta…», em «batuta dourada», «solta a batuta», «passe a batuta» e em mensagem
+«quando eu pergunto como está a batuta…» (condicional com verbo de dizer), na frase entre aspas, em «batuta dourada», «solta a batuta», «passe a batuta» e em mensagem
 longa. Depois de `dúvida:` ou `paralelo:` soma-se às outras rotas. Sem o `/meta:baton` na instalação, muda. Um filtro
 sem fork (`batuta`/`tempos`) deixa o custo zero nas outras mensagens. Bancada: família `aside_router_baton`
-(fixtures `pos-baton*`, `neg-baton*` e `mix-baton*`, hook ponta a ponta, derivação, nove mutantes).
+(fixtures `pos-baton*`, `neg-baton*` e `mix-baton*`, hook ponta a ponta, derivação, dez mutantes).
 
 ### Revisão por medição (2026-11-20)
 

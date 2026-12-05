@@ -173,7 +173,11 @@ is_baton_question() {  # $1 = mensagem inteira → 0 se é a pergunta de estado 
   # menção, não pergunta: «quando eu pergunto como está a batuta…» descreve a pergunta (o reforço de 05/12). Só a
   # frase da batuta conta: «como está a batuta? e te pergunto como está o CI» segue sendo a pergunta.
   # «próximos passos e tempos» só vale no FIM da mensagem: «próximos passos e tempos de CI ficaram ruins» é outro assunto.
-  grep -qiE 'pergunt[[:alpha:]]*[[:space:]]+(se[[:space:]]+)?como[[:space:]]+[^[:space:]]+[[:space:]]+a[[:space:]]+batuta' <<< "$msg" && return 1
+  # Menção é «quando/se/sempre que … pergunto/falo/digito … como está a batuta» (condicional + verbo de dizer) ou a frase
+  # entre aspas («…», "…", “…”): falar SOBRE a rota não é fazer a pergunta. Sem o condicional, «te pergunto como está a
+  # batuta» é a pergunta (refutador isolado, 2026-12-05).
+  grep -qiE '(^|[^[:alnum:]])(quando|se|sempre que|toda vez que)[[:space:]][^.?!]{0,40}(pergunt|fal|dig|escrev|mand)[[:alpha:]]*[[:space:]][^.?!]{0,15}como[[:space:]]+[^[:space:]]+[[:space:]]+a[[:space:]]+batuta' <<< "$msg" && return 1
+  grep -qiE '(«|"|“|'"'"')[[:space:]]*como[[:space:]]+[^[:space:]]+[[:space:]]+a[[:space:]]+batuta' <<< "$msg" && return 1
   return 0
 }
 
