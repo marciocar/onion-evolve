@@ -2,7 +2,8 @@
 branch: feat/cycle-tm-living-map-821
 pr: 1847
 date: 2026-12-05
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 4f2b3147199ec39e1718dbed7b7b57d5cf57f4258a422c06602943341e79ec3b
+reviewed_code_sha256: 016091430b25da3085aa7f1f0b4b17a616414556363001ed2bb18680af7ce174
 reviewed_head: aa189305aefd8b7881398a0362c6190b54623d72
 findings_total: 16
 findings_real: 15
