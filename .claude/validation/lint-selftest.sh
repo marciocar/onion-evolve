@@ -23705,6 +23705,12 @@ run_review_artifact_selftests() {
       { [ "$rc" = 1 ] && grep -q $'^HARD\tARTEFATO-CADUCO\t' <<< "$o"; } || { echo "FALHA pp3 sem a marca rc=$rc: $o"; exit 0; }
       rc=0; o="$(ONION_CYCLE_PREPR_GATE=1 GITHUB_EVENT_NAME=pull_request GITHUB_HEAD_REF=feat/x GITHUB_REF_NAME=7/merge bash "${_g}/review-artifact-check.sh" . --format=tsv 2>&1)" || rc=$?
       { [ "$rc" = 1 ] && grep -q $'^HARD\tARTEFATO-CADUCO\t' <<< "$o"; } || { echo "FALHA pp4 contexto de PR rc=$rc: $o"; exit 0; }
+      # (pp6) com a marca, um hash CADUCO (não «pendente») segue HARD, mesmo com o reviewed_head que reproduz o código:
+      #       só o literal pendente entra na prova (revisão pedida no pre-pr do SAC-782)
+      sed -i "s/^reviewed_diff_sha256: pendente$/reviewed_diff_sha256: $(printf '%064d' 1)/" "$R" && git commit -qam caduco
+      rc=0; o="$(ONION_CYCLE_PREPR_GATE=1 bash "${_g}/review-artifact-check.sh" . --format=tsv 2>&1)" || rc=$?
+      { [ "$rc" = 1 ] && grep -q $'^HARD\tARTEFATO-CADUCO\t' <<< "$o"; } || { echo "FALHA pp6 hash caduco com a marca rc=$rc: $o"; exit 0; }
+      sed -i "s/^reviewed_diff_sha256: .*/reviewed_diff_sha256: pendente/" "$R" && git commit -qam volta-pendente
       echo cura-depois > b.txt && git commit -qam cura
       rc=0; o="$(ONION_CYCLE_PREPR_GATE=1 bash "${_g}/review-artifact-check.sh" . --format=tsv 2>&1)" || rc=$?
       { [ "$rc" = 1 ] && grep -q $'^HARD\tARTEFATO-CADUCO\t' <<< "$o" && grep -q 'mudou depois da revisão: b.txt' <<< "$o"; } \
@@ -23723,6 +23729,18 @@ run_review_artifact_selftests() {
   [ "$(_pp_run "${_ppd}")" = OK ] && _ppmrc=0
   _prove_mutation "review-artifact: (pp) MUT: a guarda sem a chamada do onion_r56_pending_check" \
     "${REPO_ROOT}/.claude/validation/review-artifact-check.sh" "${_ppd}/review-artifact-check.sh" "${_ppi}" "${_ppmrc}"
+  local _ppm2=1
+  sed 's/^if \[ "${DECL}" = pendente \] && \[ "${ONION_CYCLE_PREPR_GATE:-}" = 1 \]/if [ "${ONION_CYCLE_PREPR_GATE:-}" = 1 ]/' \
+    "${REPO_ROOT}/.claude/validation/review-artifact-check.sh" > "${_ppd}/review-artifact-check.sh"
+  [ "$(_pp_run "${_ppd}")" = OK ] && _ppm2=0
+  _prove_mutation "review-artifact: (pp6) MUT: a guarda sem exigir o literal pendente" \
+    "${REPO_ROOT}/.claude/validation/review-artifact-check.sh" "${_ppd}/review-artifact-check.sh" "${_ppi}" "${_ppm2}"
+  # (pp5) sem a lib irmã, a prova não se mede: rc 2 nomeando a lib (o lint o lê como NAO-EXECUTOU), nunca HARD calado
+  local _pp5d; _pp5d="$(mktemp -d)"; cp "${REPO_ROOT}/.claude/validation/review-artifact-check.sh" "${_pp5d}/"
+  _pp="$(_pp_run "${_pp5d}")"
+  if grep -q '^FALHA pp1 rc=2: .*onion-regen-lib.sh ausente' <<< "${_pp}"; then record_pass "review-artifact: (pp5) sem a onion-regen-lib.sh irmã a guarda sai rc 2 nomeando a lib"
+  else record_fail "review-artifact: (pp5) lib ausente" "${_pp}"; fi
+  rm -rf "${_pp5d}"
   rm -rf "${_ppd}"
 
   # (ovo) o PAR guarda × motor: o rótulo da isenção que a guarda EMITE tem de ser o mesmo que o pr-finalize
@@ -69072,7 +69090,7 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
   _ec_sl() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task
     _ec_card "${AC}" '[{"body":"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\n   ∟ Status: IMPLEMENTADA\n\n- o --status do condutor lista o card: PARCIAL nada","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
     o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 0 ]; }
-  _eccase "a flag --status num item não vira veredito do task-check" "STATUS_LINE = re.compile(r'^[\\W_]*(?<!-)status\\b[^:\\n]{0,40}:', re.I)" "STATUS_LINE = re.compile(r'status', re.I)" _ec_sl
+  _eccase "a flag --status num item não vira veredito do task-check" "STATUS_LINE = re.compile(r'^[\\W_]*(?<!-)status(?![^\\W_])', re.I)" "STATUS_LINE = re.compile(r'status', re.I)" _ec_sl
   # (l) o done recusa o PR mergeado com cabeça diferente da do pre-pr; com a cabeça certa fecha em Done
   _ec_l() { local a b ra rb; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check,pre-pr "${tdh}"
     python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
@@ -69101,6 +69119,17 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
   _ec_o() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check; _ec_card "${AC}" '[]' "${T1}"
     o="$(ECGATE=false _ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'gate do pre-pr' <<< "${o}"; }
   _eccase "gate do pre-pr vermelho recusa" "        if g.returncode != 0:" "        if False:" _ec_o
+  # (o2) SAC-782: o condutor passa a marca ONION_CYCLE_PREPR_GATE=1 ao gate do pre-pr, e ela vem DELE (o pai sem a marca):
+  #      sem ela a REGRA 56 volta a reprovar o resíduo pendente com o PR aberto e o impasse com o pr-finalize retorna
+  _ec_o2() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check; _ec_card "${AC}" '[]' "${T1}"; rm -f "${sb}/gatemark"
+    o="$(unset ONION_CYCLE_PREPR_GATE; ECGATE="bash -c '[ \"\${ONION_CYCLE_PREPR_GATE:-}\" = 1 ] && touch ${sb}/gatemark'" _ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?
+    EC_WHY="rc=${rc} ${o}"; [ -f "${sb}/gatemark" ] && ! grep -q 'o gate do pre-pr saiu' <<< "${o}"; }
+  _eccase "o gate do pre-pr recebe a marca do condutor" "cwd=wt, env={**os.environ, 'ONION_CYCLE_PREPR_GATE': '1'})" "cwd=wt)" _ec_o2
+  # (o3) a casa do carimbo é uma só: o STAMP_DIR do condutor é o ONION_CYCLE_STAMP_DIR que a lib tira do hash de código
+  local _sd_py _sd_sh; _sd_py="$(sed -n "s/^STAMP_DIR = '\(.*\)'$/\1/p" "${sut}")"
+  _sd_sh="$(bash -c '. "$1" >/dev/null 2>&1; printf %s "${ONION_CYCLE_STAMP_DIR:-}"' _ "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh")"
+  if [ -n "${_sd_py}" ] && [ "${_sd_py}" = "${_sd_sh}" ]; then record_pass "engineer_cycle: o STAMP_DIR do condutor é o ONION_CYCLE_STAMP_DIR da lib (${_sd_py})"
+  else record_fail "engineer_cycle: STAMP_DIR × ONION_CYCLE_STAMP_DIR divergem" "condutor='${_sd_py}' lib='${_sd_sh}'"; fi
   # (p) task sem subtarefa recusa, com subtarefa aceita
   _ec_p() { local a b ra rb; _ec_state full "${sb}/td" collect,refine,start; _ec_card "${AC}" '[]' '[]'
     a="$(_ec "$1" advance SAC-9 task 2>&1)"; ra=$?; _ec_card "${AC}" '[]' "${T1}"; b="$(_ec "$1" advance SAC-9 task 2>&1)"; rb=$?

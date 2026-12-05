@@ -58,6 +58,9 @@ BOOL_FIELDS="elenxo elenxo_isolado"
 # A LISTA MORA EM docs/evolution/, FORA de .claude/: os nomes dos resíduos carregam nomes de adotante, e .claude/
 # viaja para todo adotante (REGRA 36 (Superfície VENDORIZADA sem nome comercial de cliente) a barrou ali).
 LEGACY_LIST_REL="docs/evolution/review-residue-legacy.txt"
+# a lib da prova do pendente (SAC-782), IRMÃ deste script: calculada antes do `cd "${REPO_ROOT}"` abaixo, senão um
+# BASH_SOURCE relativo resolveria contra o repo julgado (achado do revisor de código do pre-pr)
+_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
 LEGACY_LIST="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/${LEGACY_LIST_REL}"
 NUMERIC_FIELDS="findings_total findings_real tokens duration_min"
 # `findings_blocking` (2026-11-06): quantos dos achados REAIS BLOQUEIAM — o veredito pode sair diferente numa
@@ -434,7 +437,7 @@ fi
 # código, e o CI e o pr-finalize não leem a marca.
 _PEND_OK=0
 if [ "${DECL}" = pendente ] && [ "${ONION_CYCLE_PREPR_GATE:-}" = 1 ] && [ "${GITHUB_EVENT_NAME:-}" != pull_request ]; then
-  _LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/onion-regen-lib.sh"
+  _LIB="${_SELF_DIR}/onion-regen-lib.sh"
   [ -r "${_LIB}" ] || { printf 'review-artifact-check: %s ausente — a prova do pendente não se mede\n' "${_LIB}" >&2; exit 2; }
   # shellcheck source=/dev/null
   . "${_LIB}"
