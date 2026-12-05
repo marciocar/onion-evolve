@@ -1,0 +1,320 @@
+{
+  "description": "O nó de medição (v4.31, pedido do primeiro adotante para a aderência medida da esteira dele), só SHOULD: o perfil x_measurement no nó, com metric ({name, unit}, name obrigatório), window ({from, to}, datas ou data-horas RFC 3339 na forma do x_criterion.registered_at, as duas obrigatórias), source (o comando ou o arquivo que o refutador roda de novo), fp_sample opcional ({n, false_positives, method}, as três obrigatórias quando presente; n inteiro de 1 em diante, false_positives de 0 em diante) e contestable_by (um papel, nunca uma pessoa). Julgado só quando presente, nunca reprova: valor fora da forma alerta como form.<tipo>.node.x_measurement.<campo>. No meta, x_measurement não é julgado, como os outros perfis do nó. A coerência (a régua citada, a janela invertida, a amostra) está em latest/integrity/measurement/.",
+  "layer": "form",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "valid-measurement-full.kg.yaml",
+      "description": "o nó de medição completo: metric com unidade, janela em datas, source, amostra de falsos positivos e o papel que contesta, com a régua citada no x_measured_under (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-measurement-minimal.kg.yaml",
+      "description": "só as quatro chaves obrigatórias: metric com name, window, source e contestable_by (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-measurement-datetimes.kg.yaml",
+      "description": "a janela em data-hora RFC 3339 com fuso (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-measurement-extension-keys.kg.yaml",
+      "description": "chaves com x_ dentro do perfil, da métrica e da janela são extensão e não alertam (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-measurement-fp-zero.kg.yaml",
+      "description": "a amostra sem falso positivo: false_positives 0 é valor da forma (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-measurement-in-meta-not-judged.kg.yaml",
+      "description": "x_measurement no meta não é julgado, como x_criterion e x_measured_under: a política dos perfis do nó não tem form.misplaced no meta (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-measurement-missing-metric.kg.yaml",
+      "description": "sem metric, uma das quatro chaves obrigatórias (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_measurement.metric"
+      ]
+    },
+    {
+      "file": "warn-measurement-missing-window.kg.yaml",
+      "description": "sem window, uma das quatro chaves obrigatórias (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_measurement.window"
+      ]
+    },
+    {
+      "file": "warn-measurement-missing-source.kg.yaml",
+      "description": "sem source, uma das quatro chaves obrigatórias (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_measurement.source"
+      ]
+    },
+    {
+      "file": "warn-measurement-missing-contestable-by.kg.yaml",
+      "description": "sem contestable_by, uma das quatro chaves obrigatórias (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_measurement.contestable_by"
+      ]
+    },
+    {
+      "file": "warn-measurement-missing-two.kg.yaml",
+      "description": "sem source e sem contestable_by: um aviso por chave obrigatória que falta (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_measurement.contestable_by",
+        "form.required.node.x_measurement.source"
+      ]
+    },
+    {
+      "file": "warn-measurement-metric-missing-name.kg.yaml",
+      "description": "metric sem name, o nome da métrica (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_measurement.metric.name"
+      ]
+    },
+    {
+      "file": "warn-measurement-window-missing-from.kg.yaml",
+      "description": "window sem from (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_measurement.window.from"
+      ]
+    },
+    {
+      "file": "warn-measurement-window-missing-to.kg.yaml",
+      "description": "window sem to (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_measurement.window.to"
+      ]
+    },
+    {
+      "file": "warn-measurement-fp-missing-method.kg.yaml",
+      "description": "fp_sample sem method: a amostra presente leva n, false_positives e method (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_measurement.fp_sample.method"
+      ]
+    },
+    {
+      "file": "warn-measurement-fp-missing-n.kg.yaml",
+      "description": "fp_sample sem n (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_measurement.fp_sample.n"
+      ]
+    },
+    {
+      "file": "warn-measurement-not-object.kg.yaml",
+      "description": "x_measurement em texto, não em mapa: alerta pela forma, e o leitor não julga a coerência (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_measurement"
+      ]
+    },
+    {
+      "file": "warn-measurement-metric-not-object.kg.yaml",
+      "description": "metric em texto, não em mapa (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_measurement.metric"
+      ]
+    },
+    {
+      "file": "warn-measurement-window-not-object.kg.yaml",
+      "description": "window em lista, não em mapa (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_measurement.window"
+      ]
+    },
+    {
+      "file": "warn-measurement-fp-not-object.kg.yaml",
+      "description": "fp_sample em número, não em mapa (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_measurement.fp_sample"
+      ]
+    },
+    {
+      "file": "warn-measurement-metric-name-empty.kg.yaml",
+      "description": "metric.name vazio (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.range.node.x_measurement.metric.name"
+      ]
+    },
+    {
+      "file": "warn-measurement-metric-unit-number.kg.yaml",
+      "description": "metric.unit em número, não em texto (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_measurement.metric.unit"
+      ]
+    },
+    {
+      "file": "warn-measurement-window-bad-date.kg.yaml",
+      "description": "window.from fora da forma de data (dia/mês/ano) (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_measurement.window.from"
+      ]
+    },
+    {
+      "file": "warn-measurement-window-time-without-zone.kg.yaml",
+      "description": "window.to em data-hora sem fuso, que a forma RFC 3339 pede (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_measurement.window.to"
+      ]
+    },
+    {
+      "file": "warn-measurement-source-empty.kg.yaml",
+      "description": "source vazio (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.range.node.x_measurement.source"
+      ]
+    },
+    {
+      "file": "warn-measurement-source-number.kg.yaml",
+      "description": "source em número, não em texto (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_measurement.source"
+      ]
+    },
+    {
+      "file": "warn-measurement-contestable-by-list.kg.yaml",
+      "description": "contestable_by em lista, não em texto: um papel só (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_measurement.contestable_by"
+      ]
+    },
+    {
+      "file": "warn-measurement-fp-n-zero.kg.yaml",
+      "description": "fp_sample.n 0: a amostra tem ao menos um item (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.range.node.x_measurement.fp_sample.n"
+      ]
+    },
+    {
+      "file": "warn-measurement-fp-negative.kg.yaml",
+      "description": "fp_sample.false_positives negativo (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.range.node.x_measurement.fp_sample.false_positives"
+      ]
+    },
+    {
+      "file": "warn-measurement-fp-n-text.kg.yaml",
+      "description": "fp_sample.n em texto, não em inteiro (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_measurement.fp_sample.n"
+      ]
+    },
+    {
+      "file": "warn-measurement-fp-n-fraction.kg.yaml",
+      "description": "fp_sample.n fracionário (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_measurement.fp_sample.n"
+      ]
+    },
+    {
+      "file": "warn-measurement-fp-boolean.kg.yaml",
+      "description": "fp_sample.false_positives booleano, que não é inteiro (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_measurement.fp_sample.false_positives"
+      ]
+    },
+    {
+      "file": "warn-measurement-fp-method-empty.kg.yaml",
+      "description": "fp_sample.method vazio (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.range.node.x_measurement.fp_sample.method"
+      ]
+    },
+    {
+      "file": "warn-measurement-unknown-key.kg.yaml",
+      "description": "chave sem x_ fora da gramática do perfil (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.unknown-key.node.x_measurement.owner"
+      ]
+    },
+    {
+      "file": "warn-measurement-metric-unknown-key.kg.yaml",
+      "description": "chave sem x_ fora da gramática da métrica (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.unknown-key.node.x_measurement.metric.scale"
+      ]
+    },
+    {
+      "file": "warn-measurement-window-unknown-key.kg.yaml",
+      "description": "chave sem x_ fora da gramática da janela (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.unknown-key.node.x_measurement.window.tz"
+      ]
+    }
+  ]
+}

@@ -33,6 +33,9 @@ Each line is the code `kg-validate` prints and the fix. The text comes from the 
 | `integrity.answered-question-open` | Close the question (status: done; answered is not superseded). If it really stays open, say why in the narrative and use the edge that says what it is: the question TRACES_TO the decision it came from, or CONSTRAINS when it only refines. |
 | `integrity.trace-not-a-path` | Leave in trace: only where to go back to (a path, a URL, a node), and move how it was measured to provenance.method and the place inside the source to provenance.locator. |
 | `integrity.inverted-supports` | Swap from and to, so the evidence SUPPORTS the assertion. When the evidence aggregates or restates the assertion (a round summary, a restated finding), do not swap: the edge that fits is the evidence TRACES_TO the assertion. If the assertion only led to the measurement, say so with the same edge (the evidence TRACES_TO the assertion). |
+| `integrity.measurement-without-rule` | Add x_measured_under with measured_at and criteria, citing the node of the criterion version (x_criterion) and its sha256: a measurement that a refuter can redo needs the rule it was measured under. |
+| `integrity.measurement-window-inverted` | Swap window.from and window.to, or fix the date that is wrong; give both a time with a time zone when the window is shorter than a day. |
+| `integrity.measurement-fp-exceeds-sample` | Fix n (the number of items checked) or false_positives (how many of them were false positives), which cannot exceed n. |
 | `yaml.depth-over-128` | Flatten the structure: a real graph stays within 3 or 4 levels. |
 | `yaml.forbidden-key-on` | Replace on: with trigger:. |
 | `yaml.lone-surrogate` | Replace the lone escape with the whole character (the high and low pair) or remove it. |

@@ -60,7 +60,7 @@ kg-conformance | tail -2
 ```
 
 ```text
-latest: 881/881 (gates the rc)
+latest: 946/946 (gates the rc)
 optional: 10/24 (report only)
 ```
 

@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:6867b8a2d10c5a86 -->
+<!-- translation-of: ADOPTING.md sha256:00ff8661c6146748 -->
 # Adotar o contrato KG-SSOT
 
 [English](ADOPTING.md) | **Português (Brasil)**
@@ -461,6 +461,24 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.62.0` para a `kg-ssot-v4.63.0`, entra o contrato v4.31, só SHOULD: nenhum grafo que passava reprova, e
+nenhum veredito MUST muda. É o nó de medição, pedido pelo primeiro adotante para a aderência medida da esteira dele
+(manual, capítulos 3 e 4): o perfil de nó `x_measurement` (`metric`, `window`, `source`, um `fp_sample` opcional e
+`contestable_by`), três avisos do leitor, `integrity.measurement-without-rule`, `integrity.measurement-window-inverted`
+e `integrity.measurement-fp-exceeds-sample`, e o `provenance.scheme: receipt`, julgado só pela forma. A regra versionada
+(`x_criterion` e `x_measured_under`, v4.12) não muda. O vendor não traz arquivo novo. No perfil `gate`, mudam o schema
+SHOULD, o `tools/kg_validate.py`, o `tools/kg_gate.py`, o `tools/kg_trace.py`, as mensagens em português do Brasil em
+`locale/` e a tabela `spec/kg-contract-identities.json` (que ganha a tag 4.62.0 na identidade 4.30); a release completa
+ganha também 65 casos de conformidade novos (a suíte vai de 881 a 946). O contrato SHOULD muda, então o gate imprime uma
+vez o aviso `· identity`, e o `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update` grava a identidade nova. Os três
+avisos e os códigos de forma do `x_measurement` olham só o próprio nó, e por isso são dívida herdada num nó intacto, não
+piora. Dois casos comparam como antes e pediriam `--accept-regression`: a chave desconhecida dentro do perfil
+(`form.unknown-key.node.x_measurement.<nome>`) e o locator `receipt` fora da forma
+(`form.pattern.node.provenance.locator`). Medido em 2026-12-04, nenhum grafo rastreado deste repositório fora da suíte
+nem do primeiro adotante, no commit daquele dia, usa `x_measurement` ou `scheme: receipt`, então ninguém ganha dívida
+nova hoje. Traga a release com `python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.63.0 --source
+https://github.com/marciocar/kg-ssot`. O `strict-1` não muda.
 
 Da `kg-ssot-v4.61.0` para a `kg-ssot-v4.62.0`, nada é obrigatório para o gate: o contrato (v4.30), a sua identidade e
 os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida a aceitar na catraca. É uma correção na

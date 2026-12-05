@@ -287,6 +287,8 @@ v4.29 adds two reader warnings from the v5 decision, in the SHOULD (`latest/inte
 
 v4.30 adds one reader warning from the v5 decision, in the SHOULD (`latest/integrity/inverted/`): `integrity.inverted-supports`, on a `SUPPORTS` edge in the `edges` list from a `claim`, `decision`, `rule` or `policy` to an `evidence` of the same graph (the inverted arrow), once per edge. An edge between graphs is not judged. One older case, `latest/integrity/references/valid-chain.kg.yaml`, now also lists the new warning; its verdict does not change.
 
+v4.31 adds the measurement node, in the SHOULD (`latest/form/measurement/`, `latest/integrity/measurement/` and `latest/form/provenance-scheme/`): the node profile `x_measurement` (`metric` with `name`, `window` with `from` and `to`, `source` and `contestable_by` required; `fp_sample` optional, with `n`, `false_positives` and `method`), out of form as `form.<type>.node.x_measurement.<field>`; three reader warnings, `integrity.measurement-without-rule`, `integrity.measurement-window-inverted` (only when the order is certain) and `integrity.measurement-fp-exceeds-sample`; and the `receipt` value of `provenance.scheme`, with the locator `receipt:<repo>/<session>/<file>`. Control cases without `x_measurement` keep the verdict they had. Nothing that passed fails.
+
 The same code can be MUST in one case and SHOULD in another, because severity belongs to the case, not to the code.
 
 ## Folders
@@ -308,7 +310,7 @@ sealed, that is, merged into the product graph, **and** the schema in `spec/` al
 (for example, `trigger` in `integrity-trigger`). The promotion PR empties `pending_on` and cites the sealed node.
 Nothing gets ahead of an open decision.
 
-**Today's score.** The reference reader passes 100% of `latest/`: 881 cases against contract v4, 32 of them
+**Today's score.** The reference reader passes 100% of `latest/`: 946 cases against contract v4, 32 of them
 `.kg.json`. The groups from the v4 draft moved from `proposals/` to `latest/form/` (`provenance-required`,
 `placeholder-source`, `unknown-key`, `method-vocabulary`, `should-remains`), and the cases inherited from v3 whose
 verdict v4 changes became `bad-*` cases. Every case uses a valid `method` in the canonical English class (`measurement: caso de conformidade`, since v4.21), so

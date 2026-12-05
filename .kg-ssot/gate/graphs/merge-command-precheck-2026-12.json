@@ -1,0 +1,14 @@
+{
+  "graph": "docs/evolution/research/guard-merge-command-precheck-2026-12/merge-command-precheck-2026-12.kg.yaml",
+  "id": "merge-command-precheck-2026-12",
+  "must": [],
+  "nodes": {
+    "C_TETO_FORMAS_NAO_VISTAS": "e291a71b259ae807f4c563a3051dc9aa",
+    "C_TETO_GH_FALHO_E_REPO_ALHEIO": "61b34f126a1ebb72c08b0bb216291e03",
+    "D_SUBSTRATO_STOP_PELO_MOLDE_DA_BATUTA": "34cd9c27527a48951fa9f74f81d8125e",
+    "E_1818_ENTREGUE_COM_CI_NASCENDO": "da89342bcfa35cacdd2f5daa26c8f102",
+    "E_REFUTADOR_REPROVOU_DOIS_FALSOS_POSITIVOS": "0a45ceb7bed4c698406eb65fe2cffae6",
+    "Q_COMANDO_DE_MERGE_SAI_MEDIDO": "68a77d4289abacc185b40f2a9d5599d6"
+  },
+  "should": {}
+}

@@ -1,7 +1,7 @@
 {
   "contract": "kg-contract-v4.schema.json",
-  "contract_sha256": "cf861f01a52cab5aeead401c43f7b024b9c5feecc870042f2a42a11e68dd4dfe",
-  "contract_version": "4.30",
+  "contract_sha256": "598bd74aa1d887c1bd976ef1323ee4e8e54845a008a97fb95d433b825f4389eb",
+  "contract_version": "4.31",
   "granularity": "node",
-  "kit": "4.61.0"
+  "kit": "4.63.0"
 }

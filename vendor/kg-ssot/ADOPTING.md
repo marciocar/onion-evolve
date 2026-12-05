@@ -461,6 +461,25 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.62.0` to `kg-ssot-v4.63.0`, contract v4.31 comes in, SHOULD only: no graph that passed fails, and no
+MUST verdict changes. It is the measurement node, asked for by the first adopter for the measured adherence of its
+pipeline (manual, chapters 3 and 4): the node profile `x_measurement` (`metric`, `window`, `source`, an optional
+`fp_sample` and `contestable_by`), three reader warnings, `integrity.measurement-without-rule`,
+`integrity.measurement-window-inverted` and `integrity.measurement-fp-exceeds-sample`, and `provenance.scheme: receipt`,
+judged by form only. The versioned rule (`x_criterion` and `x_measured_under`, v4.12) does not change. The vendor brings
+no new file. In the `gate` profile, the SHOULD schema, `tools/kg_validate.py`, `tools/kg_gate.py`, `tools/kg_trace.py`,
+the Brazilian Portuguese messages in `locale/` and the table `spec/kg-contract-identities.json` (which gains the tag
+4.62.0 on the 4.30 identity) change; the full release also gets 65 new conformance cases (the suite goes from 881 to
+946). The SHOULD contract changes, so the gate prints the `· identity` notice once, and `python3 -I -B
+vendor/kg-ssot/tools/kg_gate.py --update` records the new identity. The three warnings and the form codes of
+`x_measurement` look only at the node itself, so they are inherited debt on an intact node, not a regression. Two cases
+compare as before and would ask for `--accept-regression`: an unknown key inside the profile
+(`form.unknown-key.node.x_measurement.<name>`) and a `receipt` locator out of form
+(`form.pattern.node.provenance.locator`). Measured on 2026-12-04, no tracked graph of this repository outside the suite
+nor of the first adopter, at its commit of that day, uses `x_measurement` or `scheme: receipt`, so nobody gets new debt
+today. Bring the release with `python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.63.0 --source
+https://github.com/marciocar/kg-ssot`. `strict-1` does not change.
+
 From `kg-ssot-v4.61.0` to `kg-ssot-v4.62.0`, nothing is required for the gate: the contract (v4.30), its identity and
 the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. It is a fix to the
 `kg_trace projection` output of 4.60.0 (manual, chapter 5), reported by the first adopter when it moved its pin to

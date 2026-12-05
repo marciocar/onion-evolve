@@ -90,7 +90,7 @@ SCHEME_ALIASES = {
     "http://tools.ietf.org/rfc/rfc3236": "html",
 }
 READ_SCHEMES = {"json-pointer", "text", "csv", "quote", "kg-node"}  # os que abrem a fonte
-FORM_SCHEMES = {"pdf", "media", "html"}  # julgados só pela forma, no schema
+FORM_SCHEMES = {"pdf", "media", "html", "receipt"}  # julgados só pela forma, no schema (receipt desde o v4.31)
 TEXT_LOCATOR = re.compile(r"(line|char)=(?:([0-9]+)(?:,([0-9]*))?|,([0-9]+))"
                           r"(?:;length=[0-9]+(?:,[A-Za-z0-9!#$%&'+^_`{}~-]+)?)*")
 _POS = r"(?:[1-9][0-9]*|\*)"
@@ -686,7 +686,7 @@ def check_schemes(corpus, root, withs=()):
     fonte é o arquivo do repo que o source nomeia ou, pelo --with, o arquivo da URL no commit fixado. O sha256 confere
     os bytes da fonte. O locator é lido pelos esquemas que abrem a fonte: text, csv, quote, kg-node e json-pointer (este
     numa fonte .json, no repo ou pelo --with, nas duas formas da RFC 6901). O que se declara e não se julga é contado em
-    skipped, nunca como ok: form_only (pdf, media e html, julgados só pela forma no schema), absolute, missing_source,
+    skipped, nunca como ok: form_only (pdf, media, html e, desde o v4.31, receipt, julgados só pela forma no schema), absolute, missing_source,
     not_path, outside_root, unpinned (o ref da URL não é um commit), malformed (o locator fora da gramática do esquema,
     o scheme fora da tabela ou o sha256 fora da forma, que o schema SHOULD já alerta), not_json e not_text. Devolve
     também, fora da saída, o conjunto dos nós cujo locator foi julgado aqui (o check_locators não os julga de novo)."""

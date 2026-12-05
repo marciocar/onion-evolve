@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/03-format.md sha256:c56155837f3ad373 -->
+<!-- translation-of: docs/manual/03-format.md sha256:58ce9023ccf4ba96 -->
 # 3. Referência do formato
 
 [English](../03-format.md) | **Português (Brasil)**
@@ -181,6 +181,7 @@ livre, e qualquer outra chave alerta. Os valores de enum são códigos, em ingl�
 | `x_severity` | nó | `critical` · `high` · `medium` · `low` · `info` |
 | `x_criterion` | nó | uma versão de um critério pré-registrado (v4.12) |
 | `x_measured_under` | nó | as versões de critério sob as quais um resultado foi medido (v4.12) |
+| `x_measurement` | nó | uma medida como fato datado que um refutador refaz: métrica, janela, fonte, amostra de falsos positivos e quem pode contestá-la (v4.31) |
 | `x_confidence` | aresta | a certeza da ligação, de 0 a 1 |
 | `x_provisional` | aresta | `true` quando a ligação ainda espera conferência |
 | `x_classification` | meta | o nível de sensibilidade do grafo inteiro, um nível do esquema próprio da organização (v4.20) |
@@ -386,6 +387,57 @@ comparam o dia escrito, o que supõe as duas escritas no mesmo fuso, e o mesmo d
 dia em UTC, e a distância de até um dia também não diz a ordem. Só o mesmo `round` decide (a rodada que motivou a
 emenda): rodadas são rótulos, não uma ordem. A data num dia que não existe (30 de fevereiro) não é comparada. O `sha256` contra o texto ou o arquivo, e a citação de outro
 grafo, são conferidos pelo `kg_criterion.py` (capítulo 5).
+
+### `x_measurement` (v4.31)
+
+A medida que só um agente relata é uma afirmação sobre uma rodada que ninguém mais vê. O `x_measurement` a torna um
+fato datado que um refutador refaz: o que foi medido, em que janela, rodando o quê, quantos falsos positivos uma
+amostra achou e que papel pode contestá-la. A regra sob a qual se mediu não muda: é o `x_measured_under` do mesmo nó,
+que cita a versão do `x_criterion` (v4.12).
+
+| Chave | Regra |
+|---|---|
+| `metric` | obr. Um mapa: `name` (obr., texto não vazio), `unit` (texto não vazio) |
+| `window` | obr. Um mapa: `from` e `to` (os dois obr.), cada um uma data ou uma data-hora RFC 3339 com fuso, a forma do `x_criterion.registered_at` |
+| `source` | obr. Texto não vazio: o comando ou o arquivo que o refutador roda de novo |
+| `fp_sample` | Um mapa: `n` (inteiro de 1 em diante), `false_positives` (inteiro de 0 em diante) e `method` (texto não vazio), os três obrigatórios quando a amostra está lá |
+| `contestable_by` | obr. Texto não vazio: o papel que pode contestar a medida, nunca uma pessoa |
+
+```yaml
+  - id: E_GATE_ADHERENCE_1130
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    label: "92% das PRs de novembro rodaram o gate antes do merge."
+    provenance:
+      source: "ops/measure-adherence.sh"
+      locator: "receipt:core/session-1204/adherence.json"
+      method: "measurement: o script de aderência sobre as PRs de novembro"
+      scheme: receipt
+    x_measured_under:
+      measured_at: "2026-12-01"
+      criteria:
+        - criterion: C_ADHERENCE_V1
+          sha256: "7fb806ea1c06b6816ad43681d179143472b3c2a48b69f422c05b08339b48305a"
+    x_measurement:
+      metric: {name: "PRs que rodaram o gate antes do merge", unit: "fração das PRs"}
+      window: {from: "2026-11-01", to: "2026-11-30"}
+      source: "bash ops/measure-adherence.sh --from 2026-11-01 --to 2026-11-30"
+      fp_sample: {n: 20, false_positives: 1, method: "leitura cega de 20 PRs sorteadas"}
+      contestable_by: "refutador da esteira"
+```
+
+Fora da forma, uma chave alerta como `form.<tipo>.node.x_measurement.<campo>`, como nos outros perfis do nó; no
+`meta`, o `x_measurement` não é julgado, como o `x_criterion` e o `x_measured_under`. O leitor traz três avisos:
+`integrity.measurement-without-rule` (sem `x_measured_under` com ao menos um critério: a medida sem regra citada),
+`integrity.measurement-window-inverted` (`window.from` depois de `window.to`) e
+`integrity.measurement-fp-exceeds-sample` (mais falsos positivos que itens na amostra). A janela se compara como as
+datas do critério acima: duas data-horas como instantes em UTC, duas datas pelo dia escrito (o mesmo dia é uma janela
+de um dia, não uma invertida), e com uma só data, de fuso desconhecido, a distância de até um dia é dúvida, e a dúvida
+não é acusada. O dia que não existe não é comparado. A regra para a qual a citação aponta é conferida pelos avisos do
+critério; este só pede que a citação exista.
 
 ### `x_classification` (v4.20)
 
@@ -1152,5 +1204,8 @@ O schema não alcança estas regras, e todo leitor tem de aplicá-las:
 | `sha256` citado que não é o da versão citada | SHOULD | `integrity.criterion-sha-mismatch` |
 | medido no mesmo `round` da versão citada, ou antes do registro dela (veja abaixo) | SHOULD | `integrity.measured-post-hoc` |
 | as datas não dizem se o resultado veio antes ou depois da versão citada | SHOULD | `integrity.measured-order-unknown` |
+| um nó com `x_measurement` e sem `x_measured_under` com ao menos um critério (desde o v4.31) | SHOULD | `integrity.measurement-without-rule` |
+| `x_measurement.window.from` depois de `window.to`, quando a ordem é certa (desde o v4.31) | SHOULD | `integrity.measurement-window-inverted` |
+| `x_measurement.fp_sample.false_positives` maior que `fp_sample.n` (desde o v4.31) | SHOULD | `integrity.measurement-fp-exceeds-sample` |
 
 Uma aresta externa conta como ligação: o nó ligado só por ela não é órfão.

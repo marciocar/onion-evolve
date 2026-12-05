@@ -1,5 +1,5 @@
 {
-  "description": "O esquema do locator e o hash da fonte (v4.17), só SHOULD. provenance.scheme diz como ler o locator, por um código: json-pointer (RFC 6901; em fragmento, com #, sem espaço cru), text (RFC 5147, posições a partir de 0 como fronteiras; o ;length= da norma vale, e o ;md5= não), csv (RFC 7111 §3: só row=, só col= ou só cell= numa seleção, a partir de 1, com * para a última), pdf (RFC 8118, a página física a partir de 1, entre outros parâmetros), media (Media Fragments, npt com minutos de dois dígitos no relógio, intervalo semiaberto), quote (o texto exato), html (#id) e kg-node (o id de um nó do grafo citado). As URIs do conformsTo do Web Annotation valem como alias, inclusive a da RFC 3778. Com o scheme, o locator fora da forma alerta como form.pattern.node.provenance.locator; o código fora da tabela, como form.enum.node.provenance.scheme. O provenance.sha256 é o hash SHA-256 do conteúdo lido, em 64 hex minúsculos, fora do locator (o md5= da RFC 5147 não é usado), e fora da forma alerta como form.pattern.node.provenance.sha256. Sem scheme, o locator segue texto livre, e nada muda no veredito. Desde o v4.18, provenance.node_sha256, o hash canônico do nó citado pela RFC 8785, em 64 hex minúsculos e só com scheme kg-node.",
+  "description": "O esquema do locator e o hash da fonte (v4.17), só SHOULD. provenance.scheme diz como ler o locator, por um código: json-pointer (RFC 6901; em fragmento, com #, sem espaço cru), text (RFC 5147, posições a partir de 0 como fronteiras; o ;length= da norma vale, e o ;md5= não), csv (RFC 7111 §3: só row=, só col= ou só cell= numa seleção, a partir de 1, com * para a última), pdf (RFC 8118, a página física a partir de 1, entre outros parâmetros), media (Media Fragments, npt com minutos de dois dígitos no relógio, intervalo semiaberto), quote (o texto exato), html (#id) e kg-node (o id de um nó do grafo citado). As URIs do conformsTo do Web Annotation valem como alias, inclusive a da RFC 3778. Com o scheme, o locator fora da forma alerta como form.pattern.node.provenance.locator; o código fora da tabela, como form.enum.node.provenance.scheme. O provenance.sha256 é o hash SHA-256 do conteúdo lido, em 64 hex minúsculos, fora do locator (o md5= da RFC 5147 não é usado), e fora da forma alerta como form.pattern.node.provenance.sha256. Sem scheme, o locator segue texto livre, e nada muda no veredito. Desde o v4.18, provenance.node_sha256, o hash canônico do nó citado pela RFC 8785, em 64 hex minúsculos e só com scheme kg-node. Desde o v4.31, o scheme receipt, o recibo de uma sessão: o locator na forma receipt:<repo>/<sessão>/<arquivo>, três segmentos não vazios, sem barra nem espaço dentro e sem .. em lugar nenhum; fora dela, form.pattern.node.provenance.locator.",
   "layer": "form",
   "pending_on": [],
   "cases": [
@@ -390,6 +390,92 @@
       "codes": [],
       "warnings": [
         "form.pattern.node.provenance.node_sha256"
+      ]
+    },
+    {
+      "file": "valid-scheme-receipt.kg.yaml",
+      "description": "o recibo de uma sessão (v4.31): receipt:<repo>/<sessão>/<arquivo>",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-scheme-receipt-dots.kg.yaml",
+      "description": "o ponto solto dentro do segmento vale (v4.31): o nome do repo e o do arquivo com ponto",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-receipt-two-segments.kg.yaml",
+      "description": "receipt com dois segmentos, sem a sessão (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.provenance.locator"
+      ]
+    },
+    {
+      "file": "warn-receipt-four-segments.kg.yaml",
+      "description": "receipt com quatro segmentos: o arquivo é um segmento, sem barra (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.provenance.locator"
+      ]
+    },
+    {
+      "file": "warn-receipt-empty-segment.kg.yaml",
+      "description": "receipt com o segmento da sessão vazio (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.provenance.locator"
+      ]
+    },
+    {
+      "file": "warn-receipt-dotdot-segment.kg.yaml",
+      "description": "receipt com .. no lugar da sessão (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.provenance.locator"
+      ]
+    },
+    {
+      "file": "warn-receipt-dotdot-inside.kg.yaml",
+      "description": "receipt com .. dentro do nome do arquivo: o .. não vale em lugar nenhum (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.provenance.locator"
+      ]
+    },
+    {
+      "file": "warn-receipt-no-prefix.kg.yaml",
+      "description": "scheme receipt com o locator sem o prefixo receipt: (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.provenance.locator"
+      ]
+    },
+    {
+      "file": "warn-receipt-space.kg.yaml",
+      "description": "receipt com espaço dentro de um segmento (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.provenance.locator"
+      ]
+    },
+    {
+      "file": "warn-receipt-trailing-newline.kg.yaml",
+      "description": "receipt com quebra de linha no fim: o $ do ECMA-262 não casa antes dela (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.provenance.locator"
       ]
     }
   ]
