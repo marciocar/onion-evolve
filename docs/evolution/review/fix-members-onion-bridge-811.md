@@ -2,8 +2,9 @@
 branch: fix/members-onion-bridge-811
 pr: pendente
 date: 2026-12-05
-reviewed_diff_sha256: pendente
-reviewed_head: 84a9179c9
+reviewed_diff_sha256: 0b139b83d538ae40a474918f9fb81cecc5a7883077815c26d4c495fd0b88898c
+reviewed_code_sha256: 4375d28fab139e1dafda8cb4ab7ab69dcfe8f844fbee3a51f82da7722db669d3
+reviewed_head: 701e048cf
 findings_total: 14
 findings_real: 9
 findings_blocking: 0
@@ -14,7 +15,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "4 refutadores isolados só leitura (subagentes general-purpose, mktemp -d), mais 4 revisores do pre-pr"
-nota: "tokens e duration_min não medidos por rodada (0). A 1ª e a 2ª passada refutaram, e as curas entraram no mesmo PR; a passada final sobre 84a9179c9 deu NÃO REFUTADA."
+nota: "tokens e duration_min não medidos por rodada (0). A 1ª e a 2ª passada refutaram, e as curas entraram no mesmo PR; a passada final sobre 84a9179c9 deu NÃO REFUTADA; o head 701e048cf só soma o carimbo do ciclo e este resíduo (delta sem código)."
 ---
 
 # Passada adversarial: `fix/members-onion-bridge-811`
