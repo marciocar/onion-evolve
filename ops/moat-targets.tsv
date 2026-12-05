@@ -231,6 +231,10 @@ fecho	script	.claude/validation/act-signature-check.sh	-
 fecho	script	.claude/validation/door-mini-check.sh	-
 fecho	script	.claude/validation/door-staleness-check.sh	-
 fecho	script	.claude/validation/federation-console.sh	-
+# o mapa vivo do ciclo (SAC-821): o pr-finalize regenera a página, e o gerador roda o describe-json do motor do ciclo
+fecho	script	.claude/validation/cycle-map.sh	-
+fecho	script	.claude/validation/engineer-cycle.sh	-
+fecho	script	.claude/validation/cycle-classify.sh	-
 fecho	script	.claude/validation/graph.sh	-
 fecho	script	.claude/validation/kg-backlog-project.sh	-
 fecho	script	.claude/validation/kg-decide-seal.sh	-

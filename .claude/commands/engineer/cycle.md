@@ -21,6 +21,9 @@ quem tenta pular é recusado com o comando da etapa devida.
 - **Critério importante × trivial**: `.claude/validation/cycle-classify.sh`, a fonte única (SAC-577).
 - **Task manager**: `.claude/utils/task-manager/tm.sh` (`item.read`, `status.transition`, `comment.add`).
 - **Bancada**: famílias `run_engineer_cycle_selftests` e `run_cycle_receipt_selftests` (a bancada do core; não viaja no plugin).
+- **Mapa vivo** (SAC-821): `docs/onion/cycle-map.html`, a página que mostra cada etapa, o reflexo no card e o verbo por
+  provedor, projetada das fontes por `.claude/validation/cycle-map.sh` (o motor expõe `engineer-cycle.sh describe-json`).
+  A REGRA 126 (Mapa vivo do ciclo em sincronia com as fontes da máquina) reprova a página defasada.
 - **Gate do pre-pr**: o lint do repo conduzido, rodado na worktree dele. Onde não houver, declare o da casa
   em `CYCLE_PREPR_GATE`; sem nenhum dos dois o `pre-pr` sai «NÃO MEDI» (rc 2), nunca aceita.
 
