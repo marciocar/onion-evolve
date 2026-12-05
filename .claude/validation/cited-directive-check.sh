@@ -5,7 +5,7 @@
 # 2026-10-04, rodada do /meta:evolve (nó C_CREATE_SKILL_EXECUTA_GIT_DIFF_A_CADA_INVOCACAO): o
 # `/meta:create-skill` EXECUTAVA `git diff` e `git diff HEAD` a CADA invocação, porque dois exemplos
 # de documentação — um em crase dupla dentro de uma pergunta, outro dentro de um bloco cercado — casam
-# as regex do harness do Claude Code 2.1.289 (re-extraídas da 2.1.290 e da 2.1.295). O autor escreveu CITAÇÃO; o harness leu INVOCAÇÃO. Mais
+# as regex do harness do Claude Code 2.1.289 (re-extraídas da 2.1.290, da 2.1.295 e da 2.1.337). O autor escreveu CITAÇÃO; o harness leu INVOCAÇÃO. Mais
 # quatro sítios no `agent-skills-specialist`. Foi a 2ª instância no mesmo dia: o `/meta:forge-guard`
 # tinha nascido MORTO NA CARGA (`cmd: command not found`) pelo mesmo mecanismo. Curados por instância
 # na leva 1; esta guarda cobra a CLASSE.
@@ -19,14 +19,14 @@
 # citação": onde as duas discordam, a diretiva é viva por acidente.
 #
 # ── O MOTOR (cláusula 3: o motor do padrão decide a sintaxe) ────────────────────────────────────
-# As funções que ACHAM as diretivas são copiadas LITERALMENTE do binário 2.1.295 (cópias anteriores: 2.1.290 e 2.1.289) e rodam em node —
+# As funções que ACHAM as diretivas são copiadas LITERALMENTE do binário 2.1.337 (cópias anteriores: 2.1.295, 2.1.290 e 2.1.289) e rodam em node —
 # o mesmo motor de regex do harness. A 1ª versão as TRANSCREVIA para Python, e o Elenxo provou por
 # fuzz diferencial (20 mil textos) 184 divergências: o lookbehind do Python reinicia a varredura uma
 # posição depois e a máscara apagava as crases que o harness preserva. Transcrição é tradução, e
 # tradução erra; cópia literal no motor original não tem o que errar. O que é NOSSO é só o contexto.
-#   máscara (UPe) : code-span sem `!` nem crase antes perde o MIOLO, as crases ficam
-#   bloco   (Dqn) : sobre o texto CRU — cerca de três crases seguida de `!`
-#   inline  (Lqn) : sobre o texto MASCARADO — `!` + crase após início-de-linha ou espaço
+#   máscara (umt) : code-span sem `!` nem crase antes perde o MIOLO, as crases ficam
+#   bloco   (jFr) : sobre o texto CRU — cerca de três crases seguida de `!`
+#   inline  (WFr) : sobre o texto MASCARADO — `!` + crase após início-de-linha ou espaço
 #
 # ── O CONTEXTO DE CITAÇÃO (o que é nosso) ───────────────────────────────────────────────────────
 # Uma diretiva que o harness executa é ACUSADA se estiver em:
@@ -38,9 +38,10 @@
 #   · span de crase dupla que CONTÉM a diretiva (não basta haver crase dupla na linha — F5);
 #   · linha de citação (`>`) ou comentário HTML.
 # ── TETO DECLARADO (cláusula 7) ─────────────────────────────────────────────────────────────────
-#  · As funções são COPIADAS do binário 2.1.295 (re-extração de 2026-10-09; cópias anteriores 2.1.290 e 2.1.289). Versão nova do Claude Code pode mudar o parser: a
-#    bancada confere se o binário INSTALADO ainda contém o texto das regex (deriva vira reprovação), e
-#    a REGRA 65 (Radar de mundo com baseline DATADA por eixo) acusa a versão nova.
+#  · As funções são COPIADAS do binário 2.1.337 (re-extração de 2026-12-05, SAC-801; cópias anteriores 2.1.295, 2.1.290 e 2.1.289). Versão nova do Claude Code pode mudar o parser: a
+#    bancada confere se o binário INSTALADO ainda contém a ESTRUTURA dos 3 trechos, com todo identificador
+#    como curinga (renomear não é deriva; mudar o comportamento é), e a REGRA 65 (Radar de mundo com baseline DATADA por eixo) acusa a versão nova.
+#    Onde o binário não está (o CI), a deriva do Claude Code NÃO é medida: só a cópia.
 #  · Diretiva viva numa linha de prosa comum é tratada como INTENCIONAL — é a forma das diretivas de
 #    verdade, e intenção não se mede. Exemplo escrito em prosa nua, em tabela ou em lista passa.
 #  · NÃO vê bloco de código por RECUO de 4 espaços (fn12 do Elenxo): distinguir dele a continuação de
@@ -71,15 +72,15 @@ SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 # _engine <arquivo>... — imprime path<TAB>linha<TAB>contexto<TAB>comando; `#ILEGIVEL<TAB>path` se não lê
 _engine() {
   node - "$@" <<'JS'
-// ── verbatim de Claude Code 2.1.295 (UPe, Dqn, Lqn, o5r, Ltr); `wi(" ",k)` do binário = " ".repeat(k).
-//    Re-extraído em 2026-10-09 (deriva medida pela bancada (f), SAC-84): idêntico à 2.1.290 salvo os
-//    NOMES minificados — inclusive as variáveis do laço (`g`/`h` viraram `h`/`y`). Conferido também
-//    contra 2.1.293 e 2.1.294 (mesma forma da 2.1.290): o CONJUNTO de diretivas achadas é o mesmo.
-//    Cópia anterior (2.1.290, 2026-10-05): PCe/lUn/dUn/aFr/D3n; a 2.1.289 usava `g[1]?.trim()`.
-function UPe(e){return e.replace(/`[^`\n]+`/g,(n,r)=>{let s=e[r-1];return s==="!"||s==="`"?n:"`"+" ".repeat(n.length-2)+"`"})}
-var Dqn=/```!\s*\n?([\s\S]*?)\n?```/g,Lqn=/(?<=^|\s)!`([^`]+)`/gm;
-function o5r(e){return e.trim().replaceAll(`\r\n`,`\n`)}
-function Ltr(e){let n=e.matchAll(Dqn),r=e.includes("!`")?UPe(e).matchAll(Lqn):[],s=[];for(let h of[...n,...r]){let y=o5r(h[1]??"");if(y)s.push({raw:h[0],command:y,at:h.index})}return s}
+// ── verbatim de Claude Code 2.1.337 (umt, jFr, WFr, v_a, yDe); `cu(" ",k)` do binário = " ".repeat(k).
+//    Re-extraído em 2026-12-05 (SAC-801): idêntico à 2.1.295 salvo os NOMES minificados, inclusive as
+//    locais (`n,r,s` viraram `o,s,g`). Conferido de 2.1.330 a 2.1.337: mesma estrutura, mesmas regex.
+//    Cópia anterior (2.1.295, 2026-10-09): UPe/Dqn/Lqn/o5r/Ltr; a 2.1.290 usava PCe/lUn/dUn/aFr/D3n;
+//    a 2.1.289 usava `g[1]?.trim()`.
+function umt(e){return e.replace(/`[^`\n]+`/g,(o,s)=>{let g=e[s-1];return g==="!"||g==="`"?o:"`"+" ".repeat(o.length-2)+"`"})}
+var jFr=/```!\s*\n?([\s\S]*?)\n?```/g,WFr=/(?<=^|\s)!`([^`]+)`/gm;
+function v_a(e){return e.trim().replaceAll(`\r\n`,`\n`)}
+function yDe(e){let o=e.matchAll(jFr),s=e.includes("!`")?umt(e).matchAll(WFr):[],g=[];for(let h of[...o,...s]){let y=v_a(h[1]??"");if(y)g.push({raw:h[0],command:y,at:h.index})}return g}
 // ── fim do verbatim ──
 const fs = require('fs')
 function fences(t) {   // [ini, fim) de cada bloco cercado, por offset
@@ -119,7 +120,7 @@ for (const p of process.argv.slice(2)) {
   let t
   try { t = fs.readFileSync(p, 'utf8') } catch (e) { console.log('#ILEGIVEL\t' + p); continue }
   const F = fences(t)
-  for (const d of Ltr(t)) {
+  for (const d of yDe(t)) {
     const c = context(t, F, d)
     if (c) console.log([p, t.slice(0, d.at).split('\n').length, c, d.command.replace(/\s+/g, ' ').slice(0, 80)].join('\t'))
   }

@@ -25405,14 +25405,19 @@ run_cited_directive_selftests() {
   #     AS LOCAIS DO LAÇO TAMBÉM (2026-10-09, SAC-84): a 2.1.295 trocou `for(let g…let h=` por
   #     `for(let h…let y=` sem mudar uma vírgula do comportamento, e o (f) reprovou DERIVA porque o
   #     molde fixava `g`/`h` — o curinga tinha parado nos nomes de função. `⟨G⟩`/`⟨H⟩` fecham isso.
+  #     E AS DEMAIS LOCAIS (2026-12-05, SAC-801, antes SAC-433): o SAC-84 parou em `g`/`h` e deixou `n`,`r`,`s`
+  #     literais; de 2.1.329 a 2.1.337 o minificador alternou `n,r,s`/`o,s,g`/`n,o,g` a cada build, e o (f)
+  #     pintou DERIVA em todo pre-voo local (o SAC-797 precisou do escape). Medido nos 8 binarios 2.1.330-337:
+  #     o comportamento e o mesmo. `⟨N⟩`/`⟨R⟩`/`⟨S⟩` fecham a classe: TODO identificador e curinga, e o que
+  #     sobra literal (regex, condicoes, ordem, operadores) e o comportamento. Os casos (g) provam as duas metades.
   local _bin _miss; _bin="$(readlink -f "$(command -v claude 2>/dev/null)" 2>/dev/null || true)"
   _cd_struct() {  # <arquivo> → imprime os trechos AUSENTES (vazio = os 3 presentes)
     python3 - "$1" <<'CDPY'
 import re, sys
 data = open(sys.argv[1], 'rb').read().decode('latin-1')
-T = [r'function ⟨F⟩(e){return e.replace(/`[^`\n]+`/g,(n,r)=>{let s=e[r-1];return s==="!"||s==="`"?n:"`"+',
+T = [r'function ⟨F⟩(e){return e.replace(/`[^`\n]+`/g,(⟨N⟩,⟨R⟩)=>{let ⟨S⟩=e[⟨R⟩-1];return ⟨S⟩==="!"||⟨S⟩==="`"?⟨N⟩:"`"+',
      r'⟨B⟩=/```!\s*\n?([\s\S]*?)\n?```/g,⟨I⟩=/(?<=^|\s)!`([^`]+)`/gm',
-     r'let n=e.matchAll(⟨B⟩),r=e.includes("!`")?⟨F⟩(e).matchAll(⟨I⟩):[],s=[];for(let ⟨G⟩ of[...n,...r]){let ⟨H⟩=⟨T⟩(⟨G⟩[1]??"");if(⟨H⟩)s.push({raw:⟨G⟩[0],command:⟨H⟩,at:⟨G⟩.index})}return s']
+     r'let ⟨N⟩=e.matchAll(⟨B⟩),⟨R⟩=e.includes("!`")?⟨F⟩(e).matchAll(⟨I⟩):[],⟨S⟩=[];for(let ⟨G⟩ of[...⟨N⟩,...⟨R⟩]){let ⟨H⟩=⟨T⟩(⟨G⟩[1]??"");if(⟨H⟩)⟨S⟩.push({raw:⟨G⟩[0],command:⟨H⟩,at:⟨G⟩.index})}return ⟨S⟩']
 for t in T:
     rx, seen = '', set()
     for part in re.split(r'(⟨[A-Z]⟩)', t):
@@ -25423,7 +25428,9 @@ for t in T:
             seen.add(k)
         else:
             rx += re.escape(part)
-    if not re.search(rx, data):
+    # NOMES DISTINTOS (juiz da r30, CU8): curinga livre aceitava colisao (`(o,s)=>{let s=e[s-1]`, `let g=…;if(g)g.push`,
+    # `for(let o of[...o,…])`), que no node e SyntaxError/TypeError/ReferenceError: outro comportamento.
+    if not any(len(set(m.groupdict().values())) == len(m.groupdict()) for m in re.finditer(rx, data)):
         print(t[:28])
 CDPY
   }
@@ -25439,6 +25446,28 @@ CDPY
     if [ -z "${_miss}" ]; then record_pass "cited-directive: (f) a estrutura dos 3 trechos esta no binario instalado E na guarda (renomear nao e deriva)"
     else record_fail "cited-directive: (f) DERIVA" "ausente em:${_miss} — o COMPORTAMENTO do motor mudou no binario ${_bin##*/}: re-extraia (TETO do cited-directive-check.sh)"; fi
   fi
+  # (g) O MOLDE NAS DUAS METADES, sem depender do binario do host (o CI nao tem): (g1) a forma do 2.1.337,
+  #     verbatim e com TODAS as locais renomeadas (`n,r,s`->`o,s,g`), tem de PASSAR — renomear nao e deriva;
+  #     (g2) a mesma forma com o comportamento mudado tem de REPROVAR — tirar o lookbehind, tirar o `!` da
+  #     mascara, devolver a variavel errada (curinga inconsistente aceitaria isso) ou COLIDIR dois nomes
+  #     (curinga sem a condicao de nomes distintos aceitaria). Mutante que morde: voltar `n`/`r`/`s` literais
+  #     derruba o (g1); curinga na regex ou tirar a condicao de nomes distintos derruba o (g2).
+  local _gd; _gd="$(mktemp -d)"
+  local _g337='function umt(e){return e.replace(/`[^`\n]+`/g,(o,s)=>{let g=e[s-1];return g==="!"||g==="`"?o:"`"+cu(" ",o.length-2)+"`"})}var jFr=/```!\s*\n?([\s\S]*?)\n?```/g,WFr=/(?<=^|\s)!`([^`]+)`/gm;function v_a(e){return e}function yDe(e){let o=e.matchAll(jFr),s=e.includes("!`")?umt(e).matchAll(WFr):[],g=[];for(let h of[...o,...s]){let y=v_a(h[1]??"");if(y)g.push({raw:h[0],command:y,at:h.index})}return g}'
+  printf '%s' "${_g337}" > "${_gd}/ok"
+  if [ -z "$(_cd_struct "${_gd}/ok")" ]; then record_pass "cited-directive: (g1) a forma do 2.1.337 com as locais renomeadas passa no molde (renomear nao e deriva)"
+  else record_fail "cited-directive: (g1) renomear virou deriva" "$(_cd_struct "${_gd}/ok" | tr '\n' ' ')"; fi
+  local _gm _gbad=""
+  for _gm in 's/(?<=^|\\s)!/(?<=^)!/' 's/return g==="!"||g==="`"/return g==="`"/' 's/return g}$/return o}/' \
+             's/(o,s)=>{let g=e\[s-1\];return g==="!"||g==="`"?o:/(o,s)=>{let s=e[s-1];return s==="!"||s==="`"?o:/' \
+             's/let y=v_a(h\[1\]??"");if(y)g.push({raw:h\[0\],command:y,/let g=v_a(h[1]??"");if(g)g.push({raw:h[0],command:g,/'; do
+    LC_ALL=C sed "${_gm}" "${_gd}/ok" > "${_gd}/mut"
+    if cmp -s "${_gd}/ok" "${_gd}/mut"; then _gbad="${_gbad} [mutante nao aplicou: ${_gm}]"
+    elif [ -z "$(_cd_struct "${_gd}/mut")" ]; then _gbad="${_gbad} [mutante passou: ${_gm}]"; fi
+  done
+  rm -rf "${_gd}"
+  if [ -z "${_gbad}" ]; then record_pass "cited-directive: (g2) 5 mutantes de comportamento (lookbehind, mascara, retorno e 2 colisoes de nome) reprovam no molde"
+  else record_fail "cited-directive: (g2) mutante de comportamento" "${_gbad}"; fi
 }
 
 run_injected_cut_selftests() {

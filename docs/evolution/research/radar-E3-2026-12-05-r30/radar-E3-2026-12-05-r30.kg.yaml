@@ -1,0 +1,237 @@
+# kg-backlog-guard: on
+# Radar E3 (ecossistema Claude Code): o delta de 2.1.335 a 2.1.337 contra a baseline 2.1.334.
+# ESQUELETO gerado por .claude/validation/cc-delta-census.sh — a rodada liga item a superfície (com medição
+# no vivo), o juiz refuta, e a rodada decide a Aufhebung: external_edges SUPERSEDES ou x_supersedes_none.
+meta:
+  id: radar-E3-2026-12-05-r30
+  schema_version: "1"
+  baseline: "2026-12-05"
+  review_after: "2027-01-04"   # 30d: cadência de ferramenta
+  # ═══ TETO: 25 NÓS ═══
+  #   2 no esqueleto (2026-12-05); rodada sem reiniciar: a 2.1.337 foi medida pelo CHANGELOG e pelo binário
+  #   em disco, nunca pela sessão viva, que roda a 2.1.334. Conduzida pelo SAC-801.
+# ═══ AUFHEBUNG: a rodada decide UMA forma antes de selar (a REGRA 89 acusa até lá) ═══
+#   DECIDIDO (2026-12-05): (a). Caem três nós da r29 pela medição de hoje: as versões de quem serve (host na
+#   2.1.337, action nova v1.0.295), a pergunta da subida (alvos 0.3.337 e v1.0.295) e o estado da deriva do
+#   cited-directive (era renomeação de locais, curada no mesmo PR, SAC-801).
+external_edges:
+  - from: E_HOST_NA_2_1_337_PROCESSO_NA_2_1_334_BRIDGE_NA_2_1_323_REVISOR_NA_2_1_332_1205
+    to: "docs/evolution/research/radar-E3-2026-12-02-r29/radar-E3-2026-12-02-r29.kg.yaml#E_HOST_NA_2_1_334_PROCESSO_NA_2_1_333_BRIDGE_NA_2_1_323_REVISOR_NA_2_1_332_1202"
+    edge_type: SUPERSEDES
+  - from: Q_SUBIR_SDK_DO_BRIDGE_0_3_337_E_PIN_DO_REVISOR_V1_0_295_1205
+    to: "docs/evolution/research/radar-E3-2026-12-02-r29/radar-E3-2026-12-02-r29.kg.yaml#Q_SUBIR_SDK_DO_BRIDGE_0_3_334_E_PIN_DO_REVISOR_V1_0_292_1202"
+    edge_type: SUPERSEDES
+  - from: E_DERIVA_DO_CITED_DIRECTIVE_ERA_RENOMEACAO_E_FOI_CURADA_1205
+    to: "docs/evolution/research/radar-E3-2026-12-02-r29/radar-E3-2026-12-02-r29.kg.yaml#E_DERIVA_DO_CITED_DIRECTIVE_SEGUE_IGUAL_NA_2_1_334_1202"
+    edge_type: SUPERSEDES
+nodes:
+  - id: E_DELTA_DA_RODADA
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-05"
+    verified_against: "CHANGELOG oficial: seções 2.1.335 (128 linhas, 125 itens), 2.1.336 (185 linhas, 182 itens), 2.1.337 (123 linhas, 120 itens); baseline 2.1.334, disco 2.1.337, processo 2.1.334, SDK bridge 2.1.323"
+    label: "o delta desde a baseline 2.1.334 são 3 versão(ões), de 2.1.335 a 2.1.337, extraídas do CHANGELOG oficial"
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "seções ## 2.1.335 a ## 2.1.337 (cópias em docs/evolution/research/radar-E3-2026-12-05-r30/data/)"
+      method: "measurement: extração determinística pelo cc-delta-census.sh"
+      locality: "web"
+  - id: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.5
+    verified_at: "2026-12-05"
+    verified_against: "fechada em 2026-12-05 pela rodada 30 do radar do Claude Code: 427 itens; os candidatos foram medidos no vivo (versões, binários 2.1.330 a 2.1.337, hooks, settings, workflows), o juiz refutou em data/judge-verdicts.json (4 SUSTENTA, 4 EXAGERA, 0 REPROVA, 3 superações), as 4 omissões dele viraram nó ou ressalva (claude agents e --allowedTools em E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA_1205; SAC-768 em E_MONITOR_QUE_ACORDA_SUBAGENTE_E_VIZINHO_DA_GUARDA_DE_FUNDO_1205; worktree e branch com barra em NÃO-VERIFICADOS na SYNTHESIS), e o resto está em NÃO-VERIFICADOS na SYNTHESIS"
+    trace: "docs/evolution/research/radar-E3-2026-12-05-r30/SYNTHESIS.md"
+    label: "quais itens de 2.1.335 a 2.1.337 tocam o Onion de verdade, medidos no vivo e julgados pelo juiz"
+  - id: E_HOST_NA_2_1_337_PROCESSO_NA_2_1_334_BRIDGE_NA_2_1_323_REVISOR_NA_2_1_332_1205
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    verified_at: "2026-12-05"
+    verified_against: "claude --version → 2.1.337; cc-delta-census.sh --write → processo 2.1.334, SDK bridge binário 2.1.323 (SDK 0.3.323), 13 versões publicadas atrás do host; currency-census.sh . --table → agent-sdk:bridge 0.3.323 contra 0.3.337 (defasada), action 1.0.290 contra 1.0.295 (defasada): o pin 4411a9e9 instala o CLI 2.1.332 e a v1.0.295 instala o CLI 2.1.337"
+    label: "quem serve o Onion em 2026-12-05: o host na 2.1.337 em disco, a sessão da rodada na 2.1.334 (sem reiniciar), o bridge na 2.1.323 (SDK 0.3.323) e o revisor do CI na action v1.0.290 (CLI 2.1.332)"
+    narrative: "A rodada mede a 2.1.337 pelo CHANGELOG e pelo binário em disco (versions/2.1.337), nunca pela sessão viva. O que só a 2.1.335 a 2.1.337 têm não foi observado em sessão."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "cc-delta-census.sh; currency-census.sh; .github/workflows/onion-review.yml"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: Q_SUBIR_SDK_DO_BRIDGE_0_3_337_E_PIN_DO_REVISOR_V1_0_295_1205
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.75
+    verified_at: "2026-12-05"
+    verified_against: "aberta em 2026-12-05 a partir de E_HOST_NA_2_1_337_PROCESSO_NA_2_1_334_BRIDGE_NA_2_1_323_REVISOR_NA_2_1_332_1205; tm.sh item.read SAC-432 → In Progress; comentário na SAC-432 pelo tm.sh comment.add"
+    label: "o SDK do bridge sobe para 0.3.337 e o pin do revisor do CI para a action v1.0.295; a SAC-432 (alvos 0.3.334 e v1.0.292) segue In Progress"
+    narrative: "Issue no Linear: SAC-432, comentada nesta rodada com os alvos novos. O merge e o deploy do bridge são do maestro. A mudança da 2.1.337 que faz claude -p sair 1 quando o auto mode não confere uma ação não pega o revisor (E_CLAUDE_P_SAI_1_SEM_AUTO_MODE_NAO_PEGA_A_CASA_1205)."
+  - id: E_DERIVA_DO_CITED_DIRECTIVE_ERA_RENOMEACAO_E_FOI_CURADA_1205
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.85
+    verified_at: "2026-12-05"
+    verified_against: "strings dos binários versions/2.1.330 a 2.1.337 → as duas regex da diretiva idênticas e o laço com a mesma forma; só as locais mudam (2.1.330 o,r,g; 2.1.331 e 2.1.332 n,o,g; 2.1.333 a 2.1.335 n,r,g; 2.1.336 e 2.1.337 o,s,g; a máscara da 2.1.337 usa (o,s)=>{let g=e[s-1]…}); LC_ALL=C lint-selftest.sh --families cited_directive com o claude do PATH apontado para cada binário → (f) verde de 2.1.330 a 2.1.337 com o molde novo; (g1) e (g2) verdes; antes da cura (f) DERIVA na 2.1.337"
+    label: "a deriva do cited-directive que pintava todo pré-voo local de vermelho desde a 2.1.329 era renomeação de variáveis locais, não mudança de comportamento; o molde do caso (f) passou a pôr curinga em todo identificador e foi curada no SAC-801 (a SAC-433 era a mesma cura)"
+    narrative: "Curado no mesmo PR: o molde do (f) põe curinga em ⟨N⟩, ⟨R⟩ e ⟨S⟩ e exige nomes DISTINTOS entre os curingas (superação do juiz: sem isso o molde aceitava colisões como (o,s)=>{let s=e[s-1]…, que no node é outro comportamento); os casos (g1) e (g2) provam as duas metades sem depender do binário (renomear passa; tirar o lookbehind, tirar o ! da máscara, devolver a variável errada ou colidir dois nomes reprova); voltar as locais literais derruba (f) e (g1), e tirar a condição de nomes distintos derruba (g2), medido. A cópia verbatim do cited-directive-check.sh foi re-extraída do 2.1.337. A função que junta texto montado por partes (cRn na 2.1.337) já existia na 2.1.334: não é nova. Teto que segue: ⟨F⟩, ⟨B⟩ e ⟨I⟩ não se amarram entre os trechos (já era assim no molde antigo). A channel_session não foi re-rodada nesta rodada (NÃO-VERIFICADOS)."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: ".claude/validation/lint-selftest.sh (família cited_directive); .claude/validation/cited-directive-check.sh; binários versions/2.1.330 a 2.1.337"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: E_MONITOR_QUE_ACORDA_SUBAGENTE_E_VIZINHO_DA_GUARDA_DE_FUNDO_1205
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.7
+    verified_at: "2026-12-05"
+    verified_against: "data/2.1.337.txt l.31; .claude/hooks/pretooluse-subagent-background-wait.sh l.6-11 (os subagentes pararam «aguardando o monitor»); medido pelo juiz nos transcritos dos 4 subagentes de 2026-11-05: guard-plugin-fix-4 (Monitor 4, run_in_background 3), persona-postrun (5 e 1), route-paper-conductor (5 e 1), guard-plugin-finish-2 (0 e 3); tm.sh item.read SAC-768 → Backlog desde 2026-12-03 (a guarda não segurou e 2 colegas de time ficaram ociosos esperando fundo)"
+    label: "a 2.1.337 cura o subagente de fundo que não acordava ao fim de um Monitor, que é a forma de 3 dos 4 incidentes de 2026-11-05 que motivaram a guarda de fundo em subagente; o 4º esperou Bash de fundo sem Monitor, caso que a nota não cobre, e por ele a guarda fica"
+    narrative: "Não medido com subagente real na 2.1.337 (a sessão roda a 2.1.334). A guarda fica pelo caso sem Monitor. A SAC-768 (guarda que não segurou em colegas de time) entra no reteste SAC-810: a forma da espera daqueles colegas não foi medida."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.337.txt l.31; .claude/hooks/pretooluse-subagent-background-wait.sh"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.6
+    verified_at: "2026-12-05"
+    verified_against: "aberta em 2026-12-05 a partir de E_MONITOR_QUE_ACORDA_SUBAGENTE_E_VIZINHO_DA_GUARDA_DE_FUNDO_1205"
+    label: "depois do restart na 2.1.337, medir com subagente real se o fim de um Bash de fundo e o de um Monitor acordam o subagente, e decidir se a guarda pretooluse-subagent-background-wait.sh afrouxa para o Monitor"
+    narrative: "Issue no Linear: SAC-810 (projeto Onion — core: próximas levas). Afrouxar guarda é PR de guarda: palavra do maestro."
+  - id: E_CLAUDE_P_SAI_1_SEM_AUTO_MODE_NAO_PEGA_A_CASA_1205
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.8
+    verified_at: "2026-12-05"
+    verified_against: "data/2.1.337.txt l.91; grep -n -- '--permission-mode' .github/workflows/onion-review.yml → l.421 e l.606 com default; ops/chat-runner.sh l.658 com default; ops/testing/permissions-deny-bench.py l.453 roda claude -p com o modo das chamadas l.526 a l.646 (default e bypassPermissions); medido pelo juiz no repo do bridge: PERMISSION_MODE em src/config.ts l.59 (padrão default) e o guia de deploy manda bypassPermissions"
+    label: "a 2.1.337 faz claude -p e o SDK saírem 1 quando o auto mode não confere uma ação; nenhum caminho headless da casa usa auto mode (revisor do CI, chat-runner, bancada de deny e bridge)"
+    narrative: "O bridge recebe a mudança quando o SDK subir para 0.3.337 (Q_SUBIR_SDK_DO_BRIDGE_0_3_337_E_PIN_DO_REVISOR_V1_0_295_1205). O valor vivo do modo em produção não foi lido: está no arquivo de ambiente."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.337.txt l.91; .github/workflows/onion-review.yml l.421 e l.606; ops/chat-runner.sh l.658"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA_1205
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.8
+    verified_at: "2026-12-05"
+    verified_against: "grep -c Interrupt .claude/settings.json → 0 (evento novo, data/2.1.335.txt l.13); grep -rl '^background:' .claude/skills .claude/commands → 0 (data/2.1.337.txt l.7); git ls-files com plugins/*/bin/ → 0 e o bundle nasce na publicação (data/2.1.336.txt l.11); data/2.1.337.txt l.86 (avisos com ∷) contra a regra 15 do núcleo: o core lê rc e JSON, nunca a prosa de ferramenta; data/2.1.336.txt l.82 e data/2.1.337.txt l.80 (recarga de plugin) → o core não instala plugin por hook; medido pelo juiz: data/2.1.337.txt l.36 → claude agents --json nos binários 2.1.334 e 2.1.337 devolve as mesmas 9 sessões interativas neste host, sem auxiliar de IDE (5 consumidores no core: baton-pulse, session-open, onion-attach, restart-drain, session-liveness); data/2.1.337.txt l.23 → as listas de --allowedTools e --tools da casa só têm nomes atuais, sem *, e a subida do pin pula a janela 2.1.333 a 2.1.336"
+    label: "parte do delta não toca a casa ou só de leve: hook Interrupt e background: false (sem uso), plugin com bin/ (sem arquivo), marca ∷ (o core não lê prosa), recarga de plugin, auxiliares de IDE no claude agents (nenhum aqui) e nome antigo no --allowedTools (sem uso)"
+    narrative: "O evento Interrupt pode servir ao farol da sessão (hoje SessionEnd); fica como observação. Um adotante com VS Code ou o app de desktop na mesma conta via sessões-fantasma no claude agents antes da 2.1.337: o /meta:baton contava a mais."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.335.txt l.13; data/2.1.336.txt l.11 e l.82; data/2.1.337.txt l.7, l.80 e l.86"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: C_SUPERACAO_20261205_MOLDE_EXIGE_NOMES_DISTINTOS
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.8
+    verified_at: "2026-12-05"
+    verified_against: "judge-verdict-check.sh rc 0 imprimiu SUPERACAO para o alvo; aplicado no mesmo PR: _cd_struct exige nomes distintos e o (g2) ganhou 2 mutantes de colisão; família cited_directive verde, e sem a condição o (g2) reprova"
+    label: "superação do juiz: o molde com curinga em todo identificador só fecha a classe se exigir nomes distintos entre os curingas; sem isso aceitava colisões que mudam o comportamento"
+    provenance:
+      source: "docs/evolution/research/radar-E3-2026-12-05-r30/data/judge-verdicts.json"
+      locator: "data/judge-verdicts.json (verdicts, alvo E_DERIVA_DO_CITED_DIRECTIVE_ERA_RENOMEACAO_E_FOI_CURADA_1205)"
+      method: "judges: juiz subagente opus da rodada, critério pré-registrado"
+      locality: "repo"
+  - id: C_SUPERACAO_20261205_RETESTE_SEPARA_MONITOR_DE_BASH
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.8
+    verified_at: "2026-12-05"
+    verified_against: "judge-verdict-check.sh rc 0 imprimiu SUPERACAO para o alvo; medida do juiz nos 4 transcritos (Monitor em 3 de 4); SAC-810 comentada com a classificação e a SAC-768"
+    label: "superação do juiz: a classificação dos 4 incidentes pela forma da espera dá ao reteste o alvo exato: o caso Monitor se retesta para afrouxar, o caso Bash de fundo sem Monitor mantém a guarda"
+    provenance:
+      source: "docs/evolution/research/radar-E3-2026-12-05-r30/data/judge-verdicts.json"
+      locator: "data/judge-verdicts.json (verdicts, alvo E_MONITOR_QUE_ACORDA_SUBAGENTE_E_VIZINHO_DA_GUARDA_DE_FUNDO_1205)"
+      method: "judges: juiz subagente opus da rodada, critério pré-registrado"
+      locality: "repo"
+  - id: C_SUPERACAO_20261205_CENSO_DOS_CAMINHOS_HEADLESS
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.8
+    verified_at: "2026-12-05"
+    verified_against: "judge-verdict-check.sh rc 0 imprimiu SUPERACAO para o alvo; grep nos quatro sítios pelo juiz"
+    label: "superação do juiz: o censo completo dos caminhos headless com o modo de cada um (revisor, chat-runner, bancada de deny e bridge) sustenta que nenhum usa auto mode"
+    provenance:
+      source: "docs/evolution/research/radar-E3-2026-12-05-r30/data/judge-verdicts.json"
+      locator: "data/judge-verdicts.json (verdicts, alvo E_CLAUDE_P_SAI_1_SEM_AUTO_MODE_NAO_PEGA_A_CASA_1205)"
+      method: "judges: juiz subagente opus da rodada, critério pré-registrado"
+      locality: "repo"
+edges:
+  - from: E_DELTA_DA_RODADA
+    to: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_HOST_NA_2_1_337_PROCESSO_NA_2_1_334_BRIDGE_NA_2_1_323_REVISOR_NA_2_1_332_1205
+    edge_type: SUPPORTS
+  - from: E_HOST_NA_2_1_337_PROCESSO_NA_2_1_334_BRIDGE_NA_2_1_323_REVISOR_NA_2_1_332_1205
+    to: Q_SUBIR_SDK_DO_BRIDGE_0_3_337_E_PIN_DO_REVISOR_V1_0_295_1205
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_DERIVA_DO_CITED_DIRECTIVE_ERA_RENOMEACAO_E_FOI_CURADA_1205
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_MONITOR_QUE_ACORDA_SUBAGENTE_E_VIZINHO_DA_GUARDA_DE_FUNDO_1205
+    edge_type: SUPPORTS
+  - from: E_MONITOR_QUE_ACORDA_SUBAGENTE_E_VIZINHO_DA_GUARDA_DE_FUNDO_1205
+    to: Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_CLAUDE_P_SAI_1_SEM_AUTO_MODE_NAO_PEGA_A_CASA_1205
+    edge_type: SUPPORTS
+  - from: E_CLAUDE_P_SAI_1_SEM_AUTO_MODE_NAO_PEGA_A_CASA_1205
+    to: Q_SUBIR_SDK_DO_BRIDGE_0_3_337_E_PIN_DO_REVISOR_V1_0_295_1205
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA_1205
+    edge_type: SUPPORTS
+  - from: C_SUPERACAO_20261205_MOLDE_EXIGE_NOMES_DISTINTOS
+    to: E_DERIVA_DO_CITED_DIRECTIVE_ERA_RENOMEACAO_E_FOI_CURADA_1205
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261205_RETESTE_SEPARA_MONITOR_DE_BASH
+    to: E_MONITOR_QUE_ACORDA_SUBAGENTE_E_VIZINHO_DA_GUARDA_DE_FUNDO_1205
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261205_CENSO_DOS_CAMINHOS_HEADLESS
+    to: E_CLAUDE_P_SAI_1_SEM_AUTO_MODE_NAO_PEGA_A_CASA_1205
+    edge_type: TRACES_TO
