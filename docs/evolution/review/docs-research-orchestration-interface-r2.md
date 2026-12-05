@@ -3,7 +3,7 @@ branch: docs/research-orchestration-interface-r2
 pr: pendente
 date: 2026-12-04
 reviewed_diff_sha256: pendente
-reviewed_head: b5d4e2ea11e0f4f06d1ea4b74b57a5ac9f289cbb
+reviewed_head: 52315b616abf03bd818059005ee9ff18f8ad81b0
 findings_total: 28
 findings_real: 20
 findings_blocking: 2
@@ -14,7 +14,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "Elenxo do workflow /onion-research (isolado) + ancoragem por verificador independente por fonte"
-nota: "A passada adversarial desta entrega é a do próprio workflow wf_9329bd69-323 (mode primaries, 14 agentes): ancoragem de cada claim na fonte primária por verificador independente (28 claims, 20 ancoradas, 8 rejeitadas) e o Elenxo isolado (20 objeções, 12 sobreviventes, 2 bloqueiam, 0 recusadas). Total = 8 rejeitadas + 20 objeções; reais = 8 rejeitadas + 12 objeções sobreviventes; blocking = as 2 objeções triadas «bloqueia». Curado = modelado no grafo: as 8 rejeitadas estão contabilizadas em E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204 (6 com superação viraram nó C_SUPERACAO_20261204_*) e cada objeção sobrevivente virou E_OBJECAO_R2_* com CONSTRAINS. As 2 que bloqueiam travam o selo da decisão aberta, não a entrega, que é o registro da rodada. Tokens, agentes e duração vêm do retorno do run."
+nota: "A passada adversarial desta entrega é a do próprio workflow wf_9329bd69-323 (mode primaries, 14 agentes): ancoragem de cada claim na fonte primária por verificador independente (28 claims, 20 ancoradas, 8 rejeitadas) e o Elenxo isolado (20 objeções, 12 sobreviventes, 2 bloqueiam, 0 recusadas). Total = 8 rejeitadas + 20 objeções; reais = 8 rejeitadas + 12 objeções sobreviventes; blocking = as 2 objeções triadas «bloqueia». Curado = modelado no grafo: as 8 rejeitadas estão contabilizadas em E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204 (6 com superação viraram nó C_SUPERACAO_20261204_*) e cada objeção sobrevivente virou E_OBJECAO_R2_* com CONSTRAINS. As 2 que bloqueiam travam o selo da decisão aberta, não a entrega, que é o registro da rodada. Tokens, agentes e duração vêm do retorno do run. Depois, o selo do maestro (05/12, opção 4 com as costuras) foi conferido por refutador isolado sobre 52315b616: APROVADO, 4 achados, 2 reais, 0 bloqueantes (o label segue DECISÃO ABERTA, dívida do selador; x_destination design foi escolha da sessão)."
 ---
 
 # Passada adversarial: `docs/research-orchestration-interface-r2`
