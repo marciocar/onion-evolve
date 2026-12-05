@@ -2,7 +2,8 @@
 branch: main
 pr: pendente
 date: 2026-12-05
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 3891081496ddc0bfc21f27b77015c372c5b67c53eb268023a5563b136cc528c8
+reviewed_code_sha256: e2307c1a86c27380fcbcd5a412a10275b52e51ac31ea109c3dd5a32329dd8934
 reviewed_head: 46c08e1607bb4da495d21e277da1a542bddd295c
 findings_total: 27
 findings_real: 21
