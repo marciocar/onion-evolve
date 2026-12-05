@@ -58,6 +58,9 @@ BOOL_FIELDS="elenxo elenxo_isolado"
 # A LISTA MORA EM docs/evolution/, FORA de .claude/: os nomes dos resíduos carregam nomes de adotante, e .claude/
 # viaja para todo adotante (REGRA 36 (Superfície VENDORIZADA sem nome comercial de cliente) a barrou ali).
 LEGACY_LIST_REL="docs/evolution/review-residue-legacy.txt"
+# a lib da prova do pendente (SAC-782), IRMÃ deste script: calculada antes do `cd "${REPO_ROOT}"` abaixo, senão um
+# BASH_SOURCE relativo resolveria contra o repo julgado (achado do revisor de código do pre-pr)
+_SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
 LEGACY_LIST="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/${LEGACY_LIST_REL}"
 NUMERIC_FIELDS="findings_total findings_real tokens duration_min"
 # `findings_blocking` (2026-11-06): quantos dos achados REAIS BLOQUEIAM — o veredito pode sair diferente numa
@@ -423,7 +426,30 @@ if [ -z "${DECL}" ]; then
   _out HARD CAMPO-AUSENTE "${ART}" "artefato existe mas não declara reviewed_diff_sha256 — sem ele não há como saber SE a revisão cobriu ESTE código. Esperado: ${DIFF_SHA}"
   exit 1
 fi
-if [ "${DECL}" != "${DIFF_SHA}" ]; then
+# ── O PENDENTE PROVADO NO GATE DO PRE-PR (SAC-782, 2026-12-05) ──────────────────────────────────────────────────────
+# Medido no SAC-792: com o PR já aberto, o gate do pre-pr do /engineer:cycle (este lint) reprovava o resíduo `pendente`
+# como CADUCO, e só o pr-finalize o carimba; o pr-finalize, por sua vez, reprovava pela REGRA 125 o carimbo do ciclo
+# anterior à cura. Cada gate pedia o que o outro produz. Agora, SÓ na chamada do gate do pre-pr (o engineer-cycle.sh
+# exporta ONION_CYCLE_PREPR_GATE=1 para ela) e NUNCA no contexto de PR (o CI e o pr-finalize, que roda a guarda com
+# GITHUB_EVENT_NAME=pull_request), o pendente vale quando a MESMA prova do carimbo passa: onion_r56_pending_check, o
+# reviewed_head reproduz o código de agora. Não carimba nada: o pr-finalize carimba, e o CI segue exigindo o hash.
+# TETO DECLARADO: a marca é env, exportável à mão num lint avulso; a prova ainda exige o reviewed_head que reproduz o
+# código, e o CI e o pr-finalize não leem a marca.
+_PEND_OK=0
+if [ "${DECL}" = pendente ] && [ "${ONION_CYCLE_PREPR_GATE:-}" = 1 ] && [ "${GITHUB_EVENT_NAME:-}" != pull_request ]; then
+  _LIB="${_SELF_DIR}/onion-regen-lib.sh"
+  [ -r "${_LIB}" ] || { printf 'review-artifact-check: %s ausente — a prova do pendente não se mede\n' "${_LIB}" >&2; exit 2; }
+  # shellcheck source=/dev/null
+  . "${_LIB}"
+  if _WHY="$(onion_r56_pending_check "${ART}" "${ART}")"; then
+    _PEND_OK=1
+    _out SOFT PENDENTE-PROVADO "${ART}" "PR #${PR_NUM}: resíduo 'pendente' aceito no gate do pre-pr: o reviewed_head reproduz o código de agora (onion_r56_pending_check). O pr-finalize carimba; o CI exige o hash."
+  else
+    _out HARD ARTEFATO-CADUCO "${ART}" "resíduo 'pendente' no gate do pre-pr, e a prova do carimbo reprovou: ${_WHY}"
+    exit 1
+  fi
+fi
+if [ "${_PEND_OK}" = 0 ] && [ "${DECL}" != "${DIFF_SHA}" ]; then
   _out HARD ARTEFATO-CADUCO "${ART}" "a revisão registrada cobre outro diff (declarado ${DECL}, atual ${DIFF_SHA}) — o código mudou DEPOIS de revisado. Re-revise e re-carimbe."
   exit 1
 fi
@@ -499,5 +525,10 @@ if [ -n "${_BOOLP}" ]; then
   exit 1
 fi
 
+if [ "${_PEND_OK}" = 1 ]; then
+  # sem ✅ de propósito: o _restamp do pr-finalize lê o ✅ como «casando» (lá a marca não vale, mas o rótulo fica único)
+  [ "${FORMAT}" = tsv ] || printf '  ⧗ PR #%s: revisão pendente provada em %s (gate do pre-pr); o pr-finalize carimba\n' "${PR_NUM}" "${ART}"
+  exit 0
+fi
 [ "${FORMAT}" = tsv ] || printf '  ✅ PR #%s: revisão registrada em %s, casando com o diff atual\n' "${PR_NUM}" "${ART}"
 exit 0

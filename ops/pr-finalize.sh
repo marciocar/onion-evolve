@@ -130,12 +130,13 @@ _field() {  # lê o campo como a guarda lê (só o frontmatter, sem aspas), e se
 
 # ── LIMPEZA ÚNICA E O CARIMBO TRANSACIONAL (SAC-66, 2026-10-08) ─────────────────────────────
 # Um trap só: antes havia um `trap … EXIT` no passo 3, e qualquer outro trap o sobrescreveria em silêncio.
-_WTS=(); _DIRS=(); _DONE=0; _RES_SNAP=""; _RES_IDX=""; _RES_HAD_IDX=0; _OWN_REBASE=0
+_WTS=(); _DIRS=(); _DONE=0; _RES_SNAP=""; _RES_IDX=""; _RES_HAD_IDX=0; _OWN_REBASE=0; _RES_HEAD=""
 _snap_res() {  # o estado do resíduo ANTES de a rodada mexer nele: arquivo e entrada do índice
   [ -f "${ROOT}/${RES}" ] || return 0
   _RES_SNAP="$(mktemp)"; _DIRS+=("${_RES_SNAP}")
   cp "${ROOT}/${RES}" "${_RES_SNAP}"
   if _RES_IDX="$(git -C "${ROOT}" rev-parse -q --verify ":${RES}" 2>/dev/null)"; then _RES_HAD_IDX=1; else _RES_IDX=""; fi
+  _RES_HEAD="$(git -C "${ROOT}" rev-parse -q --verify "HEAD:${RES}" 2>/dev/null || echo ausente)"
 }
 _restore_res() {  # rodada que NÃO terminou não deixa carimbo: devolve arquivo e índice como estavam
   [ "${_DONE}" = 1 ] && return 0
@@ -145,7 +146,16 @@ _restore_res() {  # rodada que NÃO terminou não deixa carimbo: devolve arquivo
   cp "${_RES_SNAP}" "${ROOT}/${RES}"
   if [ "${_RES_HAD_IDX}" = 1 ]; then git -C "${ROOT}" update-index --cacheinfo "100644,${_RES_IDX},${RES}"
   else git -C "${ROOT}" reset -q -- "${RES}" >/dev/null 2>&1 || true; fi
-  echo "PR-FINALIZE: a rodada não terminou — o resíduo voltou ao estado em que foi encontrado (o carimbo só fica em rodada que termina)" >&2
+  # O CARIMBO JÁ COMMITADO NESTA RODADA (SAC-782, medido no SAC-792): o passo 1 commita o resíduo carimbado, e o passo
+  # 3/4 que reprova depois disso não o tira do commit. Arquivo e índice voltam ao «pendente» (a rodada seguinte recarimba
+  # pela prova), mas a frase de antes («voltou ao estado em que foi encontrado») descrevia só o índice e escondia que o
+  # COMMIT ficou com o carimbo. Agora ela diz qual dos dois aconteceu.
+  local hb; hb="$(git -C "${ROOT}" rev-parse -q --verify "HEAD:${RES}" 2>/dev/null || echo ausente)"
+  if [ "${hb}" != "${_RES_HEAD}" ] && [ "${hb}" != ausente ]; then
+    echo "PR-FINALIZE: a rodada não terminou — o arquivo e o índice do resíduo voltaram ao estado em que foram encontrados, mas o carimbo FICOU no commit $(git -C "${ROOT}" rev-parse --short HEAD) desta rodada (o índice agora o desfaz; a rodada seguinte recarimba pela prova do reviewed_head)" >&2
+  else
+    echo "PR-FINALIZE: a rodada não terminou — o resíduo voltou ao estado em que foi encontrado (o carimbo só fica em rodada que termina)" >&2
+  fi
 }
 _abort_own_rebase() {  # SAC-136: morto no MEIO do rebase que ELE começou, o motor desfaz o rebase
   # A 2.1.300 do Claude Code mata o comando de fundo 1,5 s depois da saída da sessão (medido pelo juiz do
@@ -545,7 +555,7 @@ _preflight() {
     if [ -n "${_pf_shadow}" ]; then
       wait "${_pf_spid}" 2>/dev/null; sed 's/^/PR-FINALIZE: /' "${_pf_shadow}"; rm -f "${_pf_shadow}"
     fi
-    [ "${_pf_rc}" = 0 ] || die "pré-voo reprovou no ambiente do runner (rc=${_pf_rc}) — nada enviado (os commits locais ficam; o resíduo volta como estava); o CI quebraria igual"
+    [ "${_pf_rc}" = 0 ] || die "pré-voo reprovou no ambiente do runner (rc=${_pf_rc}) — nada enviado (os commits locais ficam; o arquivo e o índice do resíduo voltam a pendente, e o trap diz o commit que ficou com o carimbo); o CI quebraria igual"
   fi
 }
 
@@ -631,14 +641,14 @@ _WTS+=("${_tmp}/wt")
 if ! (cd "${_tmp}/wt" && bash ops/kg-gate-ci.sh) > "${_tmp}/kggate.txt" 2>&1; then
   echo "PR-FINALIZE: o contrato KG-SSOT reprovou o commit (o mesmo passo do CI):" >&2
   _kg_gate_digest "${_tmp}/kggate.txt" | sed 's/^/  /' >&2
-  die "contrato KG-SSOT do COMMIT reprovou — nada enviado (os commits locais ficam; o resíduo volta como estava)."
+  die "contrato KG-SSOT do COMMIT reprovou — nada enviado (os commits locais ficam; o arquivo e o índice do resíduo voltam a pendente, e o trap diz o commit que ficou com o carimbo)."
 fi
 # 4. o lint do commit, depois do contrato (o mais barato primeiro) e antes do pré-voo
 _step "4 lint do commit"
 if ! _lint_in "${_tmp}/wt" "${_tmp}/hard.txt"; then
   # as HARD, nomeadas (2026-10-07): antes o motor só dizia "rode o lint", e cada reprovação custava um lint inteiro
   if [ -s "${_tmp}/hard.txt" ]; then echo "PR-FINALIZE: as violações HARD do commit:" >&2; sed 's/^/  /' "${_tmp}/hard.txt" >&2; fi
-  die "lint do COMMIT rc=${_rc}, HARD=${_hard:-?} — nada enviado (os commits locais ficam; o resíduo volta como estava)."
+  die "lint do COMMIT rc=${_rc}, HARD=${_hard:-?} — nada enviado (os commits locais ficam; o arquivo e o índice do resíduo voltam a pendente, e o trap diz o commit que ficou com o carimbo)."
 fi
 _preflight
 _DONE=1   # daqui em diante o carimbo é legítimo: o commit que o carrega passou no contrato, no lint e no pré-voo

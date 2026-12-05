@@ -17369,6 +17369,28 @@ PYM
     g="$(_pf "${sb}")"; _pfc "SAC-66 (1): lint do commit reprova" 1 "${g}" "${sb}"
     if _respend "${sb}"; then record_pass "pr-finalize: SAC-66 (1) lint do commit reprova → resíduo volta a 'pendente' (arquivo e índice)"
     else record_fail "pr-finalize: SAC-66 (1) carimbo ficou após a falha" "$(grep '^reviewed_' "${sb}/w/${R}" | tr '\n' ' ')"; fi
+    # (rr) SAC-782, medido no SAC-792: o carimbo ENTROU no commit do passo 1 e o lint reprovou depois; arquivo e índice
+    #      voltam a pendente, mas a frase tem de dizer que o COMMIT ficou com o carimbo (a de antes, «voltou ao estado em
+    #      que foi encontrado», descrevia só o índice). MUTANTE: o trap sem o ramo do carimbo commitado.
+    # o mutante do MOTOR mora numa árvore com ops/ e .claude/ (o pr-finalize carrega a lib de ops/../.claude/validation):
+    # solto em ${d} ele morria por «lib ausente» antes do trap, e qualquer sed «provava» (achado do refutador do SAC-782)
+    local _pfh="${d}/pfmut"; mkdir -p "${_pfh}/ops"; [ -e "${_pfh}/.claude" ] || ln -s "${REPO_ROOT}/.claude" "${_pfh}/.claude"
+    local _rr_i=1 _rr_m=1 _rr_mut="${_pfh}/ops/pr-finalize-rr-mut.sh"
+    if [ "$(git -C "${sb}/w" show "HEAD:${R}" 2>/dev/null | grep -c '^reviewed_diff_sha256: [0-9a-f]\{64\}$')" = 1 ] \
+       && grep -q 'o carimbo FICOU no commit' "${sb}/out" && ! grep -q 'o resíduo voltou ao estado em que foi encontrado' "${sb}/out"; then _rr_i=0
+      record_pass "pr-finalize: (rr) o carimbo que entrou no commit antes da reprovação é DITO (o commit nomeado), não «o resíduo voltou ao estado»"
+    else record_fail "pr-finalize: (rr) a mensagem esconde o carimbo commitado" "$(grep 'a rodada não terminou' "${sb}/out" | tail -1)"; fi
+    sed 's/^  if \[ "${hb}" != "${_RES_HEAD}" \] && \[ "${hb}" != ausente \]; then$/  if false; then/' "${pf}" > "${_rr_mut}"
+    if _new sac-lint-rr; then
+      ( cd "${sb}/w" && echo 1 > verdict && git add verdict ) >/dev/null 2>&1; _rh "${sb}/w"
+      (cd "${sb}/w" && ONION_FINALIZE_CHECKPOINT=1 bash "${_rr_mut}" > "${sb}/out" 2>&1) || true
+      grep -q 'o carimbo FICOU no commit' "${sb}/out" && _rr_m=0
+      # o mutante RODOU até o trap: a frase antiga tem de sair (sem ela, o mutante morreu antes e não prova nada)
+      grep -q 'o resíduo voltou ao estado em que foi encontrado' "${sb}/out" \
+        || record_fail "pr-finalize: (rr) MUT não rodou até o trap" "$(tail -2 "${sb}/out" | tr '\n' ' ')"
+      _prove_mutation "pr-finalize: (rr) MUT: o trap sem o ramo do carimbo commitado" "${pf}" "${_rr_mut}" "${_rr_i}" "${_rr_m}"
+      sb="${d}/sac-lint"
+    fi
     # (ph-pf) SAC-650, o caso do #1816: a cura entra DEPOIS do refutador, sem re-revisão ⇒ o carimbo do pendente RECUSA,
     #        nomeando o arquivo que mudou. MUTANTE: o motor sem a chamada do onion_r56_pending_check ⇒ carimbaria (rc 0).
     ( cd "${sb}/w" && echo 0 > verdict && git add verdict ) >/dev/null 2>&1
@@ -17377,9 +17399,14 @@ PYM
     if [ "${g}" = 1 ] && grep -q 'mudou depois da revisão: verdict' "${sb}/out" && _respend "${sb}"; then _phpf_i=0
       record_pass "pr-finalize: (ph-pf) a cura escrita depois do refutador, sem re-revisão → o selo não sai, nomeando o arquivo (rc=1), e o resíduo segue pendente"
     else record_fail "pr-finalize: (ph-pf) cura sem revisão carimbada" "rc=${g}: $(tail -2 "${sb}/out" | tr '\n' ' ')"; fi
-    local _phpf_mut="${d}/pf-ph-mut.sh"
+    # SAC-782: o mutante mora na árvore com a lib (antes, solto em ${d}, morria por «lib ausente» e o rc≠0 passava por
+    # mordida), e o caso no mutante é o MESMO do intacto: recusa nomeando o arquivo. O mutante que carimba não o satisfaz.
+    local _pfh="${d}/pfmut"; mkdir -p "${_pfh}/ops"; [ -e "${_pfh}/.claude" ] || ln -s "${REPO_ROOT}/.claude" "${_pfh}/.claude"
+    local _phpf_mut="${_pfh}/ops/pr-finalize-ph-mut.sh" _phpf_rc=0
     sed 's/^    why="$(onion_r56_pending_check "${RES}" "${RES}")" || die "o selo não sai: ${why}"$/    :/' "${pf}" > "${_phpf_mut}"
-    (cd "${sb}-mut/w" && ONION_FINALIZE_CHECKPOINT=1 bash "${_phpf_mut}" > "${sb}-mut/out" 2>&1) && _phpf_m=0
+    (cd "${sb}-mut/w" && ONION_FINALIZE_CHECKPOINT=1 bash "${_phpf_mut}" > "${sb}-mut/out" 2>&1) || _phpf_rc=$?
+    { [ "${_phpf_rc}" = 1 ] && grep -q 'mudou depois da revisão: verdict' "${sb}-mut/out"; } && _phpf_m=0
+    grep -q 'lib ausente' "${sb}-mut/out" && record_fail "pr-finalize: (ph-pf) MUT não rodou" "o mutante morreu por lib ausente"
     _prove_mutation "pr-finalize: (ph-pf) MUT: o motor sem o onion_r56_pending_check" "${pf}" "${_phpf_mut}" "${_phpf_i}" "${_phpf_m}"
     # e a rodada seguinte, com a cura RE-REVISADA (o reviewed_head passa a ser o código curado), carimba sem limpeza à mão
     ( cd "${sb}/w" && sed -i '/^reviewed_head:/d' "${R}" && git add "${R}" ) >/dev/null 2>&1
@@ -23418,8 +23445,9 @@ run_review_artifact_selftests() {
   # (g) (MUT) sem a comparação de hash, o CADUCO passa — prova que o amarre é load-bearing e não
   #     decoração. Sem esta mutação, (d) poderia estar passando por outro motivo.
   local mut; mut="$(mktemp -d)"; cp "${helper}" "${mut}/m.sh"
-  sed -i 's/if \[ "${DECL}" != "${DIFF_SHA}" \]; then/if false; then/' "${mut}/m.sh"
-  if grep -q 'if false; then' "${mut}/m.sh"; then
+  # SAC-782: a linha ganhou o ramo do pendente provado à esquerda (`[ "${_PEND_OK}" = 0 ] && …`); o mutante tira só a comparação
+  sed -i 's/\[ "${DECL}" != "${DIFF_SHA}" \]; then/false; then/' "${mut}/m.sh"
+  if grep -q '&& false; then' "${mut}/m.sh"; then
     _mk_pr_repo
     _art "${d}" "$(_sha_of "${d}")" 1
     ( cd "${d}" && printf 'v3\n' > .claude/validation/alvo.sh && git add -A \
@@ -23656,6 +23684,75 @@ run_review_artifact_selftests() {
     record_fail "review-artifact: (t) (MUT)" "a mutação NÃO foi aplicada — o teste não prova nada"
   fi
   rm -rf "${mutb}"
+
+  # (pp) O PENDENTE PROVADO NO GATE DO PRE-PR (SAC-782, 2026-12-05): o deadlock medido no SAC-792. Com o PR aberto
+  #      (o gh do sandbox responde o número, fora do contexto de PR do CI), o resíduo `pendente` cujo reviewed_head
+  #      reproduz o código de agora PASSA só com a marca do gate do pre-pr (ONION_CYCLE_PREPR_GATE=1), pela MESMA prova do
+  #      pr-finalize (onion_r56_pending_check, sourçada da lib irmã). (pp1) marca + head que reproduz ⇒ rc 0 e SOFT
+  #      PENDENTE-PROVADO, sem ✅ (o _restamp do pr-finalize lê o ✅ como «casando»); (pp2) marca + código escrito depois do
+  #      head ⇒ HARD CADUCO nomeando o arquivo; (pp3) sem a marca ⇒ HARD CADUCO como sempre; (pp4) marca no contexto de PR
+  #      (o CI e o pr-finalize) ⇒ HARD CADUCO. MUTANTE: a guarda sem a chamada da prova (o pp1 reprova).
+  _pp_run() {  # $1 = dir da guarda (com a lib irmã) → "OK" ou "FALHA …"
+    local _g="$1" _w; _w="$(mktemp -d)"
+    (
+      set -uo pipefail
+      mkdir -p "${_w}/bin" "${_w}/r" && cd "${_w}/r" || { echo "FALHA sandbox: cd"; exit 0; }
+      printf '#!/usr/bin/env bash\n[ "$1 $2" = "pr view" ] && { echo 7; exit 0; }\nexit 1\n' > "${_w}/bin/gh" && chmod +x "${_w}/bin/gh"
+      export PATH="${_w}/bin:${PATH}"
+      git init -q -b main && git config user.email t@t && git config user.name t
+      mkdir -p .claude/validation docs/evolution/review && printf 'v1\n' > .claude/validation/alvo.sh && echo b0 > b.txt
+      git add -A && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
+      git checkout -qb feat/x && printf 'v2 mudou\n' > .claude/validation/alvo.sh && git commit -qam trabalho
+      H="$(git rev-parse HEAD)"; R=docs/evolution/review/feat-x.md
+      _res() { printf -- '---\nbranch: feat/x\npr: 7\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nfindings_total: 1\nfindings_real: 1\ntokens: 1000\nduration_min: 1\nverdict: FIXED\nelenxo: true\n---\n\n# revisao\n' "$1" > "$R"
+               git add "$R" && git commit -qm review; }
+      _res "$H"
+      local o rc
+      rc=0; o="$(ONION_CYCLE_PREPR_GATE=1 bash "${_g}/review-artifact-check.sh" . --format=tsv 2>&1)" || rc=$?
+      { [ "$rc" = 0 ] && grep -q $'^SOFT\tPENDENTE-PROVADO\t' <<< "$o"; } || { echo "FALHA pp1 rc=$rc: $o"; exit 0; }
+      o="$(ONION_CYCLE_PREPR_GATE=1 bash "${_g}/review-artifact-check.sh" . 2>&1)"
+      ! grep -q '✅' <<< "$o" || { echo "FALHA pp1 o modo humano diz ✅ (o pr-finalize leria «casando»): $o"; exit 0; }
+      rc=0; o="$(bash "${_g}/review-artifact-check.sh" . --format=tsv 2>&1)" || rc=$?
+      { [ "$rc" = 1 ] && grep -q $'^HARD\tARTEFATO-CADUCO\t' <<< "$o"; } || { echo "FALHA pp3 sem a marca rc=$rc: $o"; exit 0; }
+      rc=0; o="$(ONION_CYCLE_PREPR_GATE=1 GITHUB_EVENT_NAME=pull_request GITHUB_HEAD_REF=feat/x GITHUB_REF_NAME=7/merge bash "${_g}/review-artifact-check.sh" . --format=tsv 2>&1)" || rc=$?
+      { [ "$rc" = 1 ] && grep -q $'^HARD\tARTEFATO-CADUCO\t' <<< "$o"; } || { echo "FALHA pp4 contexto de PR rc=$rc: $o"; exit 0; }
+      # (pp6) com a marca, um hash CADUCO (não «pendente») segue HARD, mesmo com o reviewed_head que reproduz o código:
+      #       só o literal pendente entra na prova (revisão pedida no pre-pr do SAC-782)
+      sed -i "s/^reviewed_diff_sha256: pendente$/reviewed_diff_sha256: $(printf '%064d' 1)/" "$R" && git commit -qam caduco
+      rc=0; o="$(ONION_CYCLE_PREPR_GATE=1 bash "${_g}/review-artifact-check.sh" . --format=tsv 2>&1)" || rc=$?
+      { [ "$rc" = 1 ] && grep -q $'^HARD\tARTEFATO-CADUCO\t' <<< "$o"; } || { echo "FALHA pp6 hash caduco com a marca rc=$rc: $o"; exit 0; }
+      sed -i "s/^reviewed_diff_sha256: .*/reviewed_diff_sha256: pendente/" "$R" && git commit -qam volta-pendente
+      echo cura-depois > b.txt && git commit -qam cura
+      rc=0; o="$(ONION_CYCLE_PREPR_GATE=1 bash "${_g}/review-artifact-check.sh" . --format=tsv 2>&1)" || rc=$?
+      { [ "$rc" = 1 ] && grep -q $'^HARD\tARTEFATO-CADUCO\t' <<< "$o" && grep -q 'mudou depois da revisão: b.txt' <<< "$o"; } \
+        || { echo "FALHA pp2 código depois do head rc=$rc: $o"; exit 0; }
+      echo OK
+    ) > "${_w}/out" 2>&1
+    tail -1 "${_w}/out"; rm -rf "${_w}"
+  }
+  local _pp _ppd _ppi=1 _ppmrc=1; _ppd="$(mktemp -d)"
+  _pp="$(_pp_run "${REPO_ROOT}/.claude/validation")"
+  if [ "${_pp}" = OK ]; then _ppi=0; record_pass "review-artifact: (pp) o pendente provado passa só no gate do pre-pr (marca, fora do contexto de PR) e sem ✅; código depois do head, sem a marca ou no contexto de PR segue CADUCO"
+  else record_fail "review-artifact: (pp) o pendente no gate do pre-pr" "${_pp}"; fi
+  cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_ppd}/"
+  sed 's/^  if _WHY="$(onion_r56_pending_check "${ART}" "${ART}")"; then$/  if false; then/' \
+    "${REPO_ROOT}/.claude/validation/review-artifact-check.sh" > "${_ppd}/review-artifact-check.sh"
+  [ "$(_pp_run "${_ppd}")" = OK ] && _ppmrc=0
+  _prove_mutation "review-artifact: (pp) MUT: a guarda sem a chamada do onion_r56_pending_check" \
+    "${REPO_ROOT}/.claude/validation/review-artifact-check.sh" "${_ppd}/review-artifact-check.sh" "${_ppi}" "${_ppmrc}"
+  local _ppm2=1
+  sed 's/^if \[ "${DECL}" = pendente \] && \[ "${ONION_CYCLE_PREPR_GATE:-}" = 1 \]/if [ "${ONION_CYCLE_PREPR_GATE:-}" = 1 ]/' \
+    "${REPO_ROOT}/.claude/validation/review-artifact-check.sh" > "${_ppd}/review-artifact-check.sh"
+  [ "$(_pp_run "${_ppd}")" = OK ] && _ppm2=0
+  _prove_mutation "review-artifact: (pp6) MUT: a guarda sem exigir o literal pendente" \
+    "${REPO_ROOT}/.claude/validation/review-artifact-check.sh" "${_ppd}/review-artifact-check.sh" "${_ppi}" "${_ppm2}"
+  # (pp5) sem a lib irmã, a prova não se mede: rc 2 nomeando a lib (o lint o lê como NAO-EXECUTOU), nunca HARD calado
+  local _pp5d; _pp5d="$(mktemp -d)"; cp "${REPO_ROOT}/.claude/validation/review-artifact-check.sh" "${_pp5d}/"
+  _pp="$(_pp_run "${_pp5d}")"
+  if grep -q '^FALHA pp1 rc=2: .*onion-regen-lib.sh ausente' <<< "${_pp}"; then record_pass "review-artifact: (pp5) sem a onion-regen-lib.sh irmã a guarda sai rc 2 nomeando a lib"
+  else record_fail "review-artifact: (pp5) lib ausente" "${_pp}"; fi
+  rm -rf "${_pp5d}"
+  rm -rf "${_ppd}"
 
   # (ovo) o PAR guarda × motor: o rótulo da isenção que a guarda EMITE tem de ser o mesmo que o pr-finalize
   # ACEITA. Se um lado mudar o vocabulário, a isenção quebra calada e o motor volta a morrer pedindo hash
@@ -51209,6 +51306,39 @@ run_hook_regen_table_selftests() {
   sed 's/^onion_r56_pending_check() {$/onion_r56_pending_check() { return 0/' "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" > "${_phm}"
   [ "$(_ph_run "${_phm}")" = OK ] && _phmrc=0
   _prove_mutation "hook-regen: (ph) MUT: o onion_r56_pending_check sempre verde" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phm}" "${_phi}" "${_phmrc}"
+  # (cy) O CARIMBO DO CICLO FICA FORA DO HASH DE CÓDIGO (SAC-782, medido no fechamento do SAC-709): commitar
+  #      docs/evolution/cycle/<CARD>.json depois da revisão não muda o onion_codehash, e o pendente cujo head é o de
+  #      antes do carimbo passa na prova. Um mutante por ponto de exclusão: o do hash (_onion_code_diff) e o da
+  #      conferência do arquivo inteiro (_onion_code_names).
+  _cy_run() {  # $1 = lib → "OK" ou "FALHA …"
+    local _lib="$1" _w; _w="$(mktemp -d)"
+    (
+      set -uo pipefail
+      mkdir -p "${_w}/r" && cd "${_w}/r" || { echo "FALHA sandbox: cd"; exit 0; }
+      git init -q -b main && git config user.email t@t && git config user.name t
+      seq 1 5 > a.txt && git add -A && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
+      git checkout -qb pr && sed -i '2s/.*/dois-do-pr/' a.txt && git commit -qam pr && H="$(git rev-parse HEAD)"
+      # shellcheck source=/dev/null
+      . "${_lib}"
+      R=docs/evolution/review/pr.md; mkdir -p docs/evolution/review docs/evolution/cycle
+      c0="$(onion_codehash "$R")"
+      printf '{"card":"SAC-9"}\n' > docs/evolution/cycle/SAC-9.json && git add docs/evolution/cycle && git commit -qm carimbo
+      [ "$(onion_codehash "$R")" = "${c0}" ] || { echo "FALHA cy o carimbo do ciclo mudou o hash de código"; exit 0; }
+      printf -- '---\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nverdict: APPROVED\n---\n' "$H" > "$R"; git add "$R"
+      onion_r56_pending_check "$R" "$R" > ../o || { echo "FALHA cy a prova recusou o carimbo do ciclo: $(cat ../o)"; exit 0; }
+      echo OK
+    ) > "${_w}/out" 2>&1
+    tail -1 "${_w}/out"; rm -rf "${_w}"
+  }
+  local _cyi=1 _cym1=1 _cym2=1 _cyl="${REPO_ROOT}/.claude/validation/onion-regen-lib.sh"
+  if [ "$(_cy_run "${_cyl}")" = OK ]; then _cyi=0; record_pass "hook-regen: (cy) o carimbo do ciclo commitado depois da revisão não muda o hash de código e a prova do pendente passa"
+  else record_fail "hook-regen: (cy) o carimbo do ciclo conta como código" "$(_cy_run "${_cyl}")"; fi
+  grep -v '^  \[ "${u}" = 0 \] && ex+=(":(exclude)${ONION_CYCLE_STAMP_DIR}")$' "${_cyl}" > "${_phd}/regen-lib-cy1.sh"
+  [ "$(_cy_run "${_phd}/regen-lib-cy1.sh")" = OK ] && _cym1=0
+  _prove_mutation "hook-regen: (cy) MUT: o _onion_code_diff sem excluir o carimbo do ciclo" "${_cyl}" "${_phd}/regen-lib-cy1.sh" "${_cyi}" "${_cym1}"
+  sed 's/ ":(exclude)${ONION_CYCLE_STAMP_DIR}")$/)/' "${_cyl}" > "${_phd}/regen-lib-cy2.sh"
+  [ "$(_cy_run "${_phd}/regen-lib-cy2.sh")" = OK ] && _cym2=0
+  _prove_mutation "hook-regen: (cy) MUT: o _onion_code_names sem excluir o carimbo do ciclo" "${_cyl}" "${_phd}/regen-lib-cy2.sh" "${_cyi}" "${_cym2}"
   local _phk="${_phd}/regen-lib-ph-kbi-mut.sh" _phkrc=1
   python3 -I - "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phk}" <<'PYK'
 import sys; s = open(sys.argv[1], encoding="utf-8").read()
@@ -68967,6 +69097,19 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     _ec_card "${AC}" '[{"body":"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\n   ∟ Status: NÃO\\_IMPLEMENTADA","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
     o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'NÃO_IMPLEMENTADA' <<< "${o}"; }
   _eccase "sublinhado escapado não engana o task-check" "t = ln.upper().replace('\\\\', '')" "t = ln.upper()" _ec_k
+  # (sl) SAC-782, medido no SAC-774: a flag --status citada num item não é linha de veredito; o rótulo STATUS abre a linha
+  _ec_sl() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task
+    _ec_card "${AC}" '[{"body":"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\n   ∟ Status: IMPLEMENTADA\n\n- o --status do condutor lista o card: PARCIAL nada","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
+    o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 0 ]; }
+  _eccase "a flag --status num item não vira veredito do task-check" "STATUS_LINE = re.compile(r'(?<![-\\w])status(?![^\\W_])', re.I)" "STATUS_LINE = re.compile(r'status', re.I)" _ec_sl
+  # (sl2) o veredito mais novo em lista numerada ou no meio da linha vale (o refutador do pre-pr do SAC-782: a âncora no
+  #       começo da linha o ignorava e o IMPLEMENTADA mais velho passava, falhando aberto). MUTANTE: a âncora de volta.
+  _ec_sl2() { local v o rc all=""; for v in '1. Status: NÃO_IMPLEMENTADA' 'Novo status: PARCIAL' '📅 05/12 | Status: NÃO_IMPLEMENTADA'; do
+      _ec_state full "${sb}/td" collect,refine,start,task,validate-task
+      _ec_card "${AC}" "[{\"body\":\"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\\n   ∟ Status: IMPLEMENTADA\",\"createdAt\":\"2026-12-02T09:30:00.000Z\"},{\"body\":\"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO (refeita)\\n${v}\",\"createdAt\":\"2026-12-02T10:30:00.000Z\"}]" "${T1}"
+      o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; all="${all} [${v}] rc=${rc} ${o}"; [ "${rc}" = 1 ] || { EC_WHY="${all}"; return 1; }
+    done; EC_WHY="${all}"; return 0; }
+  _eccase "o veredito mais novo em lista ou no meio da linha vale" "STATUS_LINE = re.compile(r'(?<![-\\w])status(?![^\\W_])', re.I)" "STATUS_LINE = re.compile(r'^[\\W_]*(?<!-)status(?![^\\W_])', re.I)" _ec_sl2
   # (l) o done recusa o PR mergeado com cabeça diferente da do pre-pr; com a cabeça certa fecha em Done
   _ec_l() { local a b ra rb; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check,pre-pr "${tdh}"
     python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
@@ -68995,6 +69138,17 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
   _ec_o() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check; _ec_card "${AC}" '[]' "${T1}"
     o="$(ECGATE=false _ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'gate do pre-pr' <<< "${o}"; }
   _eccase "gate do pre-pr vermelho recusa" "        if g.returncode != 0:" "        if False:" _ec_o
+  # (o2) SAC-782: o condutor passa a marca ONION_CYCLE_PREPR_GATE=1 ao gate do pre-pr, e ela vem DELE (o pai sem a marca):
+  #      sem ela a REGRA 56 volta a reprovar o resíduo pendente com o PR aberto e o impasse com o pr-finalize retorna
+  _ec_o2() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check; _ec_card "${AC}" '[]' "${T1}"; rm -f "${sb}/gatemark"
+    o="$(unset ONION_CYCLE_PREPR_GATE; ECGATE="bash -c '[ \"\${ONION_CYCLE_PREPR_GATE:-}\" = 1 ] && touch ${sb}/gatemark'" _ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?
+    EC_WHY="rc=${rc} ${o}"; [ -f "${sb}/gatemark" ] && ! grep -q 'o gate do pre-pr saiu' <<< "${o}"; }
+  _eccase "o gate do pre-pr recebe a marca do condutor" "cwd=wt, env={**os.environ, 'ONION_CYCLE_PREPR_GATE': '1'})" "cwd=wt)" _ec_o2
+  # (o3) a casa do carimbo é uma só: o STAMP_DIR do condutor é o ONION_CYCLE_STAMP_DIR que a lib tira do hash de código
+  local _sd_py _sd_sh; _sd_py="$(sed -n "s/^STAMP_DIR = '\(.*\)'$/\1/p" "${sut}")"
+  _sd_sh="$(bash -c '. "$1" >/dev/null 2>&1; printf %s "${ONION_CYCLE_STAMP_DIR:-}"' _ "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh")"
+  if [ -n "${_sd_py}" ] && [ "${_sd_py}" = "${_sd_sh}" ]; then record_pass "engineer_cycle: o STAMP_DIR do condutor é o ONION_CYCLE_STAMP_DIR da lib (${_sd_py})"
+  else record_fail "engineer_cycle: STAMP_DIR × ONION_CYCLE_STAMP_DIR divergem" "condutor='${_sd_py}' lib='${_sd_sh}'"; fi
   # (p) task sem subtarefa recusa, com subtarefa aceita
   _ec_p() { local a b ra rb; _ec_state full "${sb}/td" collect,refine,start; _ec_card "${AC}" '[]' '[]'
     a="$(_ec "$1" advance SAC-9 task 2>&1)"; ra=$?; _ec_card "${AC}" '[]' "${T1}"; b="$(_ec "$1" advance SAC-9 task 2>&1)"; rb=$?
@@ -69678,8 +69832,9 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
     [ "${rc}" = 0 ] && grep -q "\"base\": \"${ogb}\"" "${sb}/st/SAC-9.json"; }
   _eccase "o pre-pr depois do push mede contra a base congelada" "            fb = frozen_base(st, wt, git(['rev-parse', 'HEAD'], wt).stdout.strip())" "            fb = None" _ec_p11
   # (p12) o comentário do PRÓPRIO condutor que cita o aceite não fecha o done; nem o card sem comentário; nem o aceite
-  # sem linha de STATUS (a recusa diz que achou o comentário sem veredito)
-  local DOWN='[{"createdAt":"2026-12-02T09:30:00.000Z","body":"🔁 **Ciclo /engineer:cycle — etapa `pr` aceita**\n- próxima: ACEITE DA ENTREGA, STATUS ACEITA"}]'
+  # sem linha de STATUS (a recusa diz que achou o comentário sem veredito). Desde o SAC-782 o rótulo STATUS abre a linha:
+  # o comentário do condutor o traz no começo da linha, senão a exclusão OWN deixaria de ser load-bearing no caso
+  local DOWN='[{"createdAt":"2026-12-02T09:30:00.000Z","body":"🔁 **Ciclo /engineer:cycle — etapa `pr` aceita**\n- próxima: ACEITE DA ENTREGA\nSTATUS: ACEITA"}]'
   local DNOST='[{"createdAt":"2026-12-02T09:30:00.000Z","body":"ACEITE DA ENTREGA\nentregue e conferido: ACEITA"}]'
   _ec_p12() { local a b c ra rb rc
     _ec_dnpush "${DOWN}" "${pc2}"; a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?
