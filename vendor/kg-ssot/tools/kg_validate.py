@@ -99,7 +99,7 @@ CONTRACT_SHOULD = _ROOT / "spec" / "kg-contract-v4.should.schema.json"
 # A versão do contrato que este leitor julga. Uma regra que só o leitor vê (o perfil YAML, a quebra de linha) não muda
 # os bytes dos schemas sozinha: a higiene cobra que a descrição de um deles declare "No v<versão>", e é isso que
 # move o sha256 que o gate guarda como identidade.
-CONTRACT_VERSION = "4.32"
+CONTRACT_VERSION = "4.33"
 
 
 class Yaml12BoolLoader(yaml.SafeLoader):
@@ -1325,6 +1325,7 @@ def coherence_located(doc, corpus=None):
       conhece o node_type do nó em outro grafo.
     - desde o v4.31, os avisos do nó de medição (measurement_located).
     - desde o v4.32, integrity.decision-theme-without-supersedes (decision_theme_located).
+    - desde o v4.33, os avisos do perfil de verificação (verification_located).
     Um campo de tipo errado (from ou id em lista ou mapa) já reprova no MUST: aqui ele é ignorado, nunca quebra.
     """
     out = []
@@ -1405,7 +1406,7 @@ def coherence_located(doc, corpus=None):
                 and a.get("node_type") in INVERTED_SUPPORTS_FROM and b.get("node_type") == "evidence"):
             out.append(("integrity.inverted-supports", place))
     return (out + criterion_located(doc) + term_located(doc) + term_condition_located(doc) + valid_from_located(doc)
-            + measurement_located(doc) + decision_theme_located(doc))
+            + measurement_located(doc) + decision_theme_located(doc) + verification_located(doc))
 
 
 # v4.29, o candidato 14 da decisão da v5: o trace é âncora, e o como-foi-medido vai em provenance (method e locator)
@@ -1597,6 +1598,47 @@ def decision_theme_located(doc):
             # b foi declarado depois; a é o mais novo só quando o verified_at de b é certamente anterior ao de a
             newer = pa if measured_order(nb.get("verified_at"), na.get("verified_at")) == "post-hoc" else pb
             out.append(("integrity.decision-theme-without-supersedes", newer))
+    return out
+
+
+# v4.33: o perfil de verificação. A aresta da verificação para a entrega, pelo verdict: SUPPORTS com confirmed, REFUTES
+# com diverged e TRACES_TO com unverifiable (tipos que o contrato já tem)
+VERIFICATION_DELIVERY = ("SUPPORTS", "REFUTES", "TRACES_TO")
+
+
+def verification_located(doc):
+    """O perfil de verificação (v4.33, a pedido de um adotante que confere por um caminho independente toda inferência
+    sobre um conjunto de dados): dois avisos, num nó evidence vivo (nem superseded nem refuted) com x_verification em
+    mapa e id em texto, pelas arestas que saem dele (from = o id) na lista edges e nas external_edges:
+    - integrity.verification-without-delivery: nenhuma SUPPORTS, REFUTES ou TRACES_TO sai dele; a conferência que não
+      diz o que conferiu. O alvo não é procurado: a aresta para outro grafo ou para um nó que falta conta, e a ponta
+      solta já é dos avisos de integridade;
+    - integrity.verification-verdict-edge-mismatch: com alguma dessas arestas, a seta contradiz o verdict: confirmed
+      com REFUTES saindo, diverged sem REFUTES ou com SUPPORTS saindo, unverifiable com SUPPORTS ou REFUTES saindo. O
+      verdict fora do enum já alerta no perfil e não é comparado.
+    Um aviso por nó, no nó. O nó que não é evidence já alerta como form.misplaced e fica fora. A entrega errada que a
+    REFUTES deixa viva já é do integrity.refutes-unreconciled, até a correção que a SUPERSEDES."""
+    nodes = [(n, place) for n, place in _located(doc, "nodes")
+             if n.get("node_type") == "evidence" and isinstance(n.get("x_verification"), dict)
+             and n.get("status") not in ("superseded", "refuted") and isinstance(n.get("id"), str) and n["id"]]
+    if not nodes:
+        return []
+    leaving = {}
+    for key in ("edges", "external_edges"):
+        for e, _ in _located(doc, key):
+            a, kind = e.get("from"), e.get("edge_type")
+            if isinstance(a, str) and kind in VERIFICATION_DELIVERY:
+                leaving.setdefault(a, set()).add(kind)
+    out = []
+    for n, place in nodes:
+        kinds = leaving.get(n["id"], set())
+        verdict = n["x_verification"].get("verdict")
+        if not kinds:
+            out.append(("integrity.verification-without-delivery", place))
+        elif ((verdict == "confirmed" and "REFUTES" in kinds)
+              or (verdict == "diverged" and ("REFUTES" not in kinds or "SUPPORTS" in kinds))
+              or (verdict == "unverifiable" and kinds & {"SUPPORTS", "REFUTES"})):
+            out.append(("integrity.verification-verdict-edge-mismatch", place))
     return out
 
 
@@ -2036,6 +2078,9 @@ MESSAGES = {
                                                "fp_sample.n.",
     "integrity.decision-theme-without-supersedes": "Two closed decisions of this graph share the same "
                                                    "x_decision.theme, and no SUPERSEDES edge links one to the other.",
+    "integrity.verification-without-delivery": "The verification does not say what it checked: no SUPPORTS, REFUTES "
+                                               "or TRACES_TO edge leaves it.",
+    "integrity.verification-verdict-edge-mismatch": "The edge that leaves the verification contradicts its verdict.",
     "integrity.criterion-unknown": "The cited criterion is not a node with x_criterion in the graph it names.",
     "integrity.criterion-amends-mismatch": "The amendment points to a version of another criterion (a different "
                                            "x_criterion.id), or its chain of amends comes back to itself.",
@@ -2141,6 +2186,12 @@ HINTS = {
                                                    "newer SUPERSEDES older and set the older one to superseded. If both "
                                                    "stand, give them different themes: the theme names one rule that "
                                                    "changes over time.",
+    "integrity.verification-without-delivery": "Add the edge from the verification to the delivery it checked: "
+                                               "SUPPORTS when the verdict is confirmed, REFUTES when it is diverged, "
+                                               "TRACES_TO when it is unverifiable.",
+    "integrity.verification-verdict-edge-mismatch": "Make the edge match the verdict: SUPPORTS for confirmed, REFUTES "
+                                                    "for diverged, TRACES_TO for unverifiable. When the delivery was "
+                                                    "wrong, the correction is a new delivery that SUPERSEDES it.",
     "integrity.criterion-unknown": "Cite the id of the node that holds the criterion version (x_criterion); a "
                                    "criterion in another graph is <path>#<id>, which kg_criterion.py check verifies.",
     "integrity.criterion-amends-mismatch": "Point amends to the previous version of the same criterion (never to itself "
@@ -2207,6 +2258,13 @@ HINTS = {
     # v4.32: o ledger de decisões; a substituição é a aresta SUPERSEDES, não um campo
     "form.misplaced.node.x_decision": "x_decision goes on a decision node (v4.32): it records who decided, where it "
                                       "came from, what was rejected and the theme of a decision.",
+    # v4.33: o perfil de verificação; a verificação é uma evidence, e a entrega é o nó para o qual a aresta dela vai
+    "form.misplaced.node.x_verification": "x_verification goes on an evidence node (v4.33): the verification is a "
+                                          "fact observed by an independent path. The delivery it checks is another "
+                                          "node, linked by an edge from the verification.",
+    "form.exclusive.node.x_verification": "Drop external_truth or change the verdict (v4.33): with an external truth "
+                                          "at hand the check is confirmed or diverged; say in narrative what kept "
+                                          "the comparison from being made.",
     "form.required.node.owner": "Add owner: the role that answers for the node, never a person's name.",
     "form.required.node.x_ritual.cadence": "Give the ritual a cadence the contract judges (v4.25): reverify_every (the "
                                            "longest gap between two runs, such as P1D, which kg_validate.py --due "
@@ -2302,6 +2360,12 @@ PROFILE_HINTS = {
                             "rejected (a list of the options left out, one text per item, which can be empty), and "
                             "theme (a slug, such as auth-token-ttl, the stable name of the rule) are all required. "
                             "There is no field for what it replaces: that is the edge newer SUPERSEDES older.",
+    # v4.33: o perfil de verificação, julgado só pela forma e só no nó evidence
+    ("node", "x_verification"): "x_verification records a check of a delivery by an independent path, on an evidence "
+                                "node (v4.33): method (how it was checked), independent_path (the other query, source "
+                                "or clean-context verifier) and verdict (confirmed, diverged or unverifiable) are "
+                                "required; external_truth (what it was reconciled against) is optional, and divergence "
+                                "(the gap found) is required when the verdict is diverged. All are non-empty text.",
     ("edge", "x_confidence"): "x_confidence on an edge is a number from 0 to 1 (v4.11).",
     ("edge", "x_provisional"): "x_provisional on an edge is true or false (v4.11).",
     ("meta", "slug"): "slug is lowercase words joined by hyphens, like my-graph (v4.11).",

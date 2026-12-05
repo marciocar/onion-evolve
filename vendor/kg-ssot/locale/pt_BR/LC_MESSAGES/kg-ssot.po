@@ -5867,6 +5867,34 @@ msgstr "x_decision vai num nó decision (v4.32): registra quem decidiu, de onde 
 msgid "x_decision records a decision of the ledger, on a decision node (v4.32): decided_by (the role or person with the authority to decide), source_url (the thread it came from), rejected (a list of the options left out, one text per item, which can be empty), and theme (a slug, such as auth-token-ttl, the stable name of the rule) are all required. There is no field for what it replaces: that is the edge newer SUPERSEDES older."
 msgstr "x_decision registra uma decisão do ledger, num nó decision (v4.32): decided_by (o papel ou a pessoa com autoridade para decidir), source_url (o fio de onde veio), rejected (a lista das opções descartadas, um texto por item, que pode ser vazia) e theme (um slug, como auth-token-ttl, o nome estável da regra) são todas obrigatórias. Não há campo para o que ela substitui: isso é a aresta nova SUPERSEDES antiga."
 
+#: tools/kg_validate.py
+msgid "The verification does not say what it checked: no SUPPORTS, REFUTES or TRACES_TO edge leaves it."
+msgstr "A verificação não diz o que conferiu: nenhuma aresta SUPPORTS, REFUTES ou TRACES_TO sai dela."
+
+#: tools/kg_validate.py
+msgid "The edge that leaves the verification contradicts its verdict."
+msgstr "A aresta que sai da verificação contradiz o verdict dela."
+
+#: tools/kg_validate.py
+msgid "Add the edge from the verification to the delivery it checked: SUPPORTS when the verdict is confirmed, REFUTES when it is diverged, TRACES_TO when it is unverifiable."
+msgstr "Acrescente a aresta da verificação para a entrega que ela conferiu: SUPPORTS quando o verdict é confirmed, REFUTES quando é diverged, TRACES_TO quando é unverifiable."
+
+#: tools/kg_validate.py
+msgid "Make the edge match the verdict: SUPPORTS for confirmed, REFUTES for diverged, TRACES_TO for unverifiable. When the delivery was wrong, the correction is a new delivery that SUPERSEDES it."
+msgstr "Faça a aresta casar com o verdict: SUPPORTS para confirmed, REFUTES para diverged, TRACES_TO para unverifiable. Quando a entrega estava errada, a correção é uma entrega nova que a SUPERSEDES."
+
+#: tools/kg_validate.py
+msgid "x_verification goes on an evidence node (v4.33): the verification is a fact observed by an independent path. The delivery it checks is another node, linked by an edge from the verification."
+msgstr "x_verification vai num nó evidence (v4.33): a verificação é um fato observado por um caminho independente. A entrega que ela confere é outro nó, ligado por uma aresta que sai da verificação."
+
+#: tools/kg_validate.py
+msgid "Drop external_truth or change the verdict (v4.33): with an external truth at hand the check is confirmed or diverged; say in narrative what kept the comparison from being made."
+msgstr "Tire o external_truth ou mude o verdict (v4.33): com uma verdade externa à mão, a conferência dá confirmed ou diverged; diga na narrative o que impediu a comparação."
+
+#: tools/kg_validate.py
+msgid "x_verification records a check of a delivery by an independent path, on an evidence node (v4.33): method (how it was checked), independent_path (the other query, source or clean-context verifier) and verdict (confirmed, diverged or unverifiable) are required; external_truth (what it was reconciled against) is optional, and divergence (the gap found) is required when the verdict is diverged. All are non-empty text."
+msgstr "x_verification registra a conferência de uma entrega por um caminho independente, num nó evidence (v4.33): method (como foi conferida), independent_path (a outra consulta, a outra fonte ou o verificador de contexto limpo) e verdict (confirmed, diverged ou unverifiable) são obrigatórias; external_truth (contra o que se reconciliou) é opcional, e divergence (a diferença achada) é obrigatória quando o verdict é diverged. Todas são texto não vazio."
+
 #: tools/kg_vocab.py
 msgid "when {conditions}"
 msgstr "quando {conditions}"

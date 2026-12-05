@@ -1,0 +1,30 @@
+meta:
+  schema_version: "1"
+  id: "warn-unverifiable-supports"
+nodes:
+  - id: "C_COST_1204"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 3
+    confidence: 0.8
+    label: "O custo mensal do serviço de mensageria da acme-pipeline em novembro é 4.200 unidades."
+  - id: "E_CHECK_1204"
+    node_type: "evidence"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "A conferência do custo mensal de novembro por um caminho independente."
+    provenance:
+      source: "relatorios/custo-2026-11.csv"
+      locator: "a linha do total"
+      method: "measurement: a consulta do verificador de contexto limpo"
+    x_verification:
+      method: "outra consulta ao mesmo banco, escrita a partir só da pergunta"
+      independent_path: "verificador de contexto limpo, que recebeu só a pergunta e o acesso de leitura"
+      verdict: "unverifiable"
+edges:
+  - from: "E_CHECK_1204"
+    to: "C_COST_1204"
+    edge_type: "SUPPORTS"

@@ -180,6 +180,7 @@ is free, and any other key warns. Enum values are codes, in English, whatever th
 | `x_measured_under` | node | the criterion versions a result was measured under (v4.12) |
 | `x_measurement` | node | a measurement as a dated fact that a refuter can redo: metric, window, source, false-positive sample, and who can contest it (v4.31) |
 | `x_decision` | node | a decision of the ledger, on a `decision` node: who decided, the thread it came from, the options left out, and its theme (v4.32) |
+| `x_verification` | node | the check of a delivery by an independent path, on an `evidence` node: method, the other path, the external truth, the gap found and the verdict (v4.33) |
 | `x_confidence` | edge | how sure the link is, from 0 to 1 |
 | `x_provisional` | edge | `true` when the link still waits for a check |
 | `x_classification` | meta | the sensitivity level of the whole graph, one level of the organization's own scheme (v4.20) |
@@ -495,6 +496,91 @@ later `verified_at` when the order is certain (the time-zone rule of the criteri
 declared later in `nodes`. Three closed decisions of the same theme with no edge give three pairs and three warnings.
 Declared limits: an edge in `external_edges` does not count, and the reader reads one file, so the same theme in the
 graphs of two months is not compared.
+
+### `x_verification` (v4.33)
+
+A number derived from a query over a data set can be wrong in a way that only another path shows: an item left out, a
+duplicate across tenants, the wrong period. `x_verification` records the check of a delivery by an independent path,
+as a node, so the graph shows which check ran, what it was reconciled against and what it found. It goes on an
+`evidence` node: the check is a fact observed by another path. The delivery it checks is another node (usually a
+`claim`), linked by an edge that leaves the verification.
+
+| Key | Rule |
+|---|---|
+| `method` | req. Text that is not empty: how the check was made |
+| `independent_path` | req. Text that is not empty: the other path, such as another query, another source, or a clean-context verifier that gets only the question and the access, never the answer it checks |
+| `verdict` | req. `confirmed`, `diverged` or `unverifiable` |
+| `external_truth` | Text that is not empty: what the delivery was reconciled against, such as an invoice, the report of the source system, a known total or a sample checked by hand. Absent when there is none |
+| `divergence` | Text that is not empty: the gap found between the delivery and the independent path, with the number and the unit inside the text. Required when the verdict is `diverged` |
+
+In text that must not be empty, whitespace alone, Unicode included, counts as empty, as in v4.23. `external_truth`
+with the verdict `unverifiable` warns as `form.exclusive.node.x_verification`: with an external truth at hand the
+check is `confirmed` or `diverged`, and what kept the comparison from being made goes in `narrative`.
+
+The edge goes from the verification to the delivery, with the types the contract already has: `SUPPORTS` when the
+verdict is `confirmed`, `REFUTES` when it is `diverged`, and `TRACES_TO` when it is `unverifiable`. There is no field
+for the delivery. The later correction is a new delivery with `SUPERSEDES` to the wrong one, which goes to
+`superseded`; until then, when the delivery is in the same graph, the `REFUTES` keeps `integrity.refutes-unreconciled`
+on it. With the delivery in another graph (the `REFUTES` in `external_edges`), nothing asks for the correction: the
+graph of the verification cannot see a `SUPERSEDES` in the other graph, as with any external `REFUTES`. The example
+shows the whole chain, in one graph:
+
+```yaml
+  - id: C_MESSAGING_COST_1204
+    node_type: claim
+    plane: DEV
+    status: superseded
+    impact: 3
+    confidence: 0.8
+    label: "The monthly messaging cost of acme-pipeline in November is 4,200 units."
+  - id: C_MESSAGING_COST_1205
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.8
+    label: "The monthly messaging cost of acme-pipeline in November is 7,100 units, with the missing item."
+  - id: E_COST_CHECK_1204
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    label: "An independent check of the November messaging cost."
+    provenance:
+      source: "reports/cost-2026-11.csv"
+      locator: "the total row"
+      method: "measurement: the query of the clean-context verifier"
+    x_verification:
+      method: "another query on the same database, written from the question alone"
+      independent_path: "a clean-context verifier that got only the question and read access"
+      external_truth: "the supplier's November invoice"
+      divergence: "the total differs by 2,900 units: the largest cost item was left out"
+      verdict: diverged
+edges:
+  - from: E_COST_CHECK_1204
+    to: C_MESSAGING_COST_1204
+    edge_type: REFUTES
+  - from: C_MESSAGING_COST_1205
+    to: C_MESSAGING_COST_1204
+    edge_type: SUPERSEDES
+```
+
+Out of form, a key warns as `form.<type>.node.x_verification.<field>`, and another key without `x_` inside the profile
+as `form.unknown-key`. On a node that is not an `evidence`, `x_verification` warns as
+`form.misplaced.node.x_verification`, like `x_decision` (v4.32); in `meta` it is not judged.
+
+The reader adds two warnings, on a live `evidence` (neither `superseded` nor `refuted`) with `x_verification`,
+counting the edges that leave it in `edges` and in `external_edges` (the target is not looked up: a delivery in
+another graph counts): `integrity.verification-without-delivery`, when no `SUPPORTS`, `REFUTES` or `TRACES_TO` leaves
+it, and `integrity.verification-verdict-edge-mismatch`, when the edge contradicts the verdict (`confirmed` with a
+`REFUTES`, `diverged` without a `REFUTES` or with a `SUPPORTS`, `unverifiable` with a `SUPPORTS` or a `REFUTES`). An
+extra `TRACES_TO`, to the rule or to a measurement, does not contradict. One warning per node.
+
+The verification of a measurement (`x_measurement`, v4.31) is the same node, with the edge to the measurement node:
+the refuter named in `contestable_by` runs the `source` again and records the result as an `evidence` with
+`x_verification` that `SUPPORTS` or `REFUTES` the measurement. The rule the measurement was taken under stays in its
+`x_measured_under`.
 
 ### `x_classification` (v4.20)
 
@@ -1267,5 +1353,7 @@ The schema cannot express these rules, and every reader must apply them:
 | `x_measurement.window.from` after `window.to`, when the order is certain (since v4.31) | SHOULD | `integrity.measurement-window-inverted` |
 | `x_measurement.fp_sample.false_positives` greater than `fp_sample.n` (since v4.31) | SHOULD | `integrity.measurement-fp-exceeds-sample` |
 | two `decision` nodes `done` with the same `x_decision.theme` and no path of `SUPERSEDES` between them (since v4.32) | SHOULD | `integrity.decision-theme-without-supersedes` |
+| a live `evidence` with `x_verification` from which no `SUPPORTS`, `REFUTES` or `TRACES_TO` leaves (since v4.33) | SHOULD | `integrity.verification-without-delivery` |
+| a live `evidence` with `x_verification` whose edge contradicts the verdict (since v4.33) | SHOULD | `integrity.verification-verdict-edge-mismatch` |
 
 An external edge counts as a link: a node linked only by one is not an orphan.

@@ -461,6 +461,28 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.64.0` to `kg-ssot-v4.65.0`, contract v4.33 comes in, SHOULD only: no graph that passed fails, and no
+MUST verdict changes. It is the verification profile, asked for by an adopter that checks every inference over a data
+set by an independent path before delivering it (manual, chapters 3 and 4): the node profile `x_verification`
+(`method`, `independent_path` and `verdict` required, an optional `external_truth`, and `divergence`, required when the
+verdict is `diverged`) on an `evidence` node, `form.exclusive.node.x_verification` for `external_truth` with the verdict
+`unverifiable`, `form.misplaced.node.x_verification` on another node type, and two reader warnings,
+`integrity.verification-without-delivery` and `integrity.verification-verdict-edge-mismatch`. The delivery is the edge
+that leaves the verification (`SUPPORTS`, `REFUTES` or `TRACES_TO`), not a field. The vendor brings no new file. In the
+`gate` profile, the SHOULD schema, `tools/kg_validate.py`, `tools/kg_gate.py`, the Brazilian Portuguese messages in
+`locale/` and the table `spec/kg-contract-identities.json` (which gains the 4.32 identity with the tag 4.64.0) change;
+the full release also gets 46 new conformance cases (the suite goes from 995 to 1041). The SHOULD contract changes, so
+the gate prints the `· identity` notice once, and `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update` records the
+new identity. The form codes of `x_verification` and both warnings look only at the node itself and the edges that
+leave it, which the node hash covers, so they are inherited debt on an intact node (`INHERIT_SINCE` 4.33), not a
+regression, except an unknown key inside the profile (`form.unknown-key.node.x_verification.<name>`), which compares as
+before. If a baseline per node still reports it as worse, fix the profile or record it with the reason, `python3 -I -B
+vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "contract v4.33: the verification profile, debt that
+already existed"`. Measured on 2026-12-05, no tracked graph of this repository outside the suite nor of the first
+adopter, at its pinned commit and at its head of that day, uses `x_verification`, so nobody gets new debt today. Bring
+the release with `python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.65.0 --source
+https://github.com/marciocar/kg-ssot`. `strict-1` does not change.
+
 From `kg-ssot-v4.63.0` to `kg-ssot-v4.64.0`, contract v4.32 comes in, SHOULD only: no graph that passed fails, and no
 MUST verdict changes. It is the decision ledger, asked for by the first adopter, which records each decision of the day
 as a dated node, in one graph per month per repository (manual, chapters 3 and 4): the node profile `x_decision`

@@ -750,7 +750,8 @@ function containsValue(value, hit) {
  * decision done, só na lista edges) e integrity.trace-not-a-path (traceIsAnchor); desde o v4.30,
  * integrity.inverted-supports (SUPPORTS da lista edges de uma afirmação, INVERTED_SUPPORTS_FROM, para uma evidence deste
  * grafo, uma vez por aresta; a aresta entre grafos não é julgada); desde o v4.31, os do nó de medição
- * (measurementCodes); desde o v4.32, o tema do ledger de decisões sem SUPERSEDES (decisionThemeCodes). */
+ * (measurementCodes); desde o v4.32, o tema do ledger de decisões sem SUPERSEDES (decisionThemeCodes); desde o
+ * v4.33, os do perfil de verificação (verificationCodes). */
 // v4.30, o candidato 7 da decisão da v5: os tipos de afirmação que não apoiam uma evidence (o INVERTED_SUPPORTS_FROM)
 const INVERTED_SUPPORTS_FROM = ['claim', 'decision', 'rule', 'policy'];
 export function coherenceCodes(doc, corpus = null) {
@@ -833,7 +834,7 @@ export function coherenceCodes(doc, corpus = null) {
         && get(b, 'node_type') === 'evidence') out.push('integrity.inverted-supports');
   }
   return out.concat(criterionCodes(doc), termCodes(doc), termConditionCodes(doc), validFromCodes(doc),
-    measurementCodes(doc), decisionThemeCodes(doc));
+    measurementCodes(doc), decisionThemeCodes(doc), verificationCodes(doc));
 }
 
 /** A data do fato (v4.28), a valid_from_located da referência: integrity.web-evidence-without-valid-from (evidence com
@@ -1154,6 +1155,43 @@ export function decisionThemeCodes(doc) {
       const [idb, tb] = cands[j];
       if (ta !== tb || ida === idb || reaches(ida, idb) || reaches(idb, ida)) continue;
       out.push('integrity.decision-theme-without-supersedes');
+    }
+  }
+  return out;
+}
+
+// v4.33: a aresta da verificação para a entrega (o VERIFICATION_DELIVERY da referência)
+const VERIFICATION_DELIVERY = ['SUPPORTS', 'REFUTES', 'TRACES_TO'];
+
+/** O perfil de verificação (v4.33), a verification_located da referência, num nó evidence vivo (nem superseded nem
+ * refuted) com x_verification em mapa e id em texto, pelas arestas que saem dele na lista edges e nas external_edges:
+ * integrity.verification-without-delivery (nenhuma SUPPORTS, REFUTES ou TRACES_TO sai dele) ou, com alguma,
+ * integrity.verification-verdict-edge-mismatch (confirmed com REFUTES; diverged sem REFUTES ou com SUPPORTS;
+ * unverifiable com SUPPORTS ou REFUTES). Um por nó; o verdict fora do enum não é comparado. */
+export function verificationCodes(doc) {
+  const nodes = located(doc, 'nodes').filter((n) => get(n, 'node_type') === 'evidence' && isObj(get(n, 'x_verification'))
+    && !['superseded', 'refuted'].includes(get(n, 'status')) && typeof get(n, 'id') === 'string' && get(n, 'id'));
+  if (!nodes.length) return [];
+  const leaving = new Map();
+  for (const key of ['edges', 'external_edges']) {
+    for (const e of located(doc, key)) {
+      const a = get(e, 'from');
+      const kind = get(e, 'edge_type');
+      if (typeof a === 'string' && VERIFICATION_DELIVERY.includes(kind)) {
+        if (!leaving.has(a)) leaving.set(a, new Set());
+        leaving.get(a).add(kind);
+      }
+    }
+  }
+  const out = [];
+  for (const n of nodes) {
+    const kinds = leaving.get(n.id) || new Set();
+    const verdict = get(n.x_verification, 'verdict');
+    if (!kinds.size) out.push('integrity.verification-without-delivery');
+    else if ((verdict === 'confirmed' && kinds.has('REFUTES'))
+             || (verdict === 'diverged' && (!kinds.has('REFUTES') || kinds.has('SUPPORTS')))
+             || (verdict === 'unverifiable' && (kinds.has('SUPPORTS') || kinds.has('REFUTES')))) {
+      out.push('integrity.verification-verdict-edge-mismatch');
     }
   }
   return out;

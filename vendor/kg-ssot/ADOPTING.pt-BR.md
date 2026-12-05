@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:33193f10c351c246 -->
+<!-- translation-of: ADOPTING.md sha256:9a156d3079260ac5 -->
 # Adotar o contrato KG-SSOT
 
 [English](ADOPTING.md) | **Português (Brasil)**
@@ -461,6 +461,28 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.64.0` para a `kg-ssot-v4.65.0`, entra o contrato v4.33, só SHOULD: nenhum grafo que passava reprova, e
+nenhum veredito MUST muda. É o perfil de verificação, a pedido de um adotante que confere por um caminho independente
+toda inferência sobre um conjunto de dados antes de entregá-la (manual, capítulos 3 e 4): o perfil de nó
+`x_verification` (`method`, `independent_path` e `verdict` obrigatórias, um `external_truth` opcional e o `divergence`,
+obrigatório quando o verdict é `diverged`) no nó `evidence`, o `form.exclusive.node.x_verification` para o
+`external_truth` com o verdict `unverifiable`, o `form.misplaced.node.x_verification` em outro tipo de nó, e dois avisos
+do leitor, `integrity.verification-without-delivery` e `integrity.verification-verdict-edge-mismatch`. A entrega é a
+aresta que sai da verificação (`SUPPORTS`, `REFUTES` ou `TRACES_TO`), não um campo. O vendor não traz arquivo novo. No
+perfil `gate`, mudam o schema SHOULD, o `tools/kg_validate.py`, o `tools/kg_gate.py`, as mensagens em português do
+Brasil em `locale/` e a tabela `spec/kg-contract-identities.json` (que ganha a identidade 4.32 com a tag 4.64.0); a
+release completa ganha também 46 casos de conformidade novos (a suíte vai de 995 a 1041). O contrato SHOULD muda, então
+o gate imprime uma vez o aviso `· identity`, e o `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update` grava a
+identidade nova. Os códigos de forma do `x_verification` e os dois avisos olham só o próprio nó e as arestas que saem
+dele, que o hash do nó cobre, e por isso são dívida herdada num nó intacto (`INHERIT_SINCE` 4.33), não piora, menos a
+chave desconhecida dentro do perfil (`form.unknown-key.node.x_verification.<nome>`), que compara como antes. Se a linha
+de base por nó ainda acusar piora, conserte o perfil ou registre com o motivo, `python3 -I -B
+vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "contrato v4.33: o perfil de verificação, dívida que já
+existia"`. Medido em 2026-12-05, nenhum grafo rastreado deste repositório fora da suíte nem do primeiro adotante, no
+commit fixado e no head daquele dia, usa `x_verification`, então ninguém ganha dívida nova hoje. Traga a release com
+`python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.65.0 --source
+https://github.com/marciocar/kg-ssot`. O `strict-1` não muda.
 
 Da `kg-ssot-v4.63.0` para a `kg-ssot-v4.64.0`, entra o contrato v4.32, só SHOULD: nenhum grafo que passava reprova, e
 nenhum veredito MUST muda. É o ledger de decisões, pedido pelo primeiro adotante, que registra cada decisão do dia como

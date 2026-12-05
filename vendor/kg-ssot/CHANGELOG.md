@@ -10,6 +10,41 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.65.0] - 2026-12-05
+
+Contract v4.33, SHOULD only: no graph that passed fails, and no MUST verdict changes. The verification profile, asked
+for by an adopter that checks every inference over a data set by an independent path before delivering it, so that a
+number derived from a query does not reach a person unchecked, and the graph shows which check ran. `strict-1` does not
+change.
+
+- **Contract v4.33: the `x_verification` profile.** On an `evidence` node, the verification of a delivery: `method`
+  (how it was checked), `independent_path` (the other query, the other source, or a clean-context verifier that gets
+  only the question and the access, never the answer) and `verdict` (`confirmed`, `diverged` or `unverifiable`),
+  required; `external_truth` (what it was reconciled against, such as the invoice or a known total), optional and
+  absent when there is none; and `divergence` (the gap found, with the number and the unit inside the text), optional,
+  and required when the verdict is `diverged`. All are text that is not empty, as in v4.23. `external_truth` with the
+  verdict `unverifiable` warns as `form.exclusive.node.x_verification`. Out of form it warns as
+  `form.<type>.node.x_verification.<field>`; on another node type as `form.misplaced.node.x_verification`, like
+  `x_decision`; in `meta` it is not judged. There is no field for the delivery: it is the edge that leaves the
+  verification, with the types the contract already has, `SUPPORTS` for `confirmed`, `REFUTES` for `diverged` and
+  `TRACES_TO` for `unverifiable`. The later correction is a new delivery that `SUPERSEDES` the wrong one; until then,
+  the `REFUTES` keeps `integrity.refutes-unreconciled` on it when the delivery is in the same graph. With the delivery
+  in another graph (the `REFUTES` in `external_edges`), nothing asks for the correction, as with any external
+  `REFUTES`. The verification of a measurement (`x_measurement`,
+  v4.31) is the same node, with the edge to the measurement node.
+- **Two reader warnings, in both readers**, on a live `evidence` (neither `superseded` nor `refuted`) with
+  `x_verification`, counting the edges that leave it in `edges` and in `external_edges`:
+  `integrity.verification-without-delivery` (no `SUPPORTS`, `REFUTES` or `TRACES_TO` leaves it) and
+  `integrity.verification-verdict-edge-mismatch` (`confirmed` with a `REFUTES`, `diverged` without a `REFUTES` or
+  with a `SUPPORTS`, `unverifiable` with a `SUPPORTS` or a `REFUTES`). One warning per node.
+- **What your gate sees.** The SHOULD contract changes, so the gate prints the `· identity` notice once, and
+  `kg_gate.py --update` records the new identity. The form codes of `x_verification` and both warnings look only at
+  the node itself and the edges that leave it, which the node hash covers, so they go in `INHERIT_SINCE` (v4.33),
+  except an unknown key inside the profile, which has no fixed name. Measured on 2026-12-05: no graph of this
+  repository nor of the first adopter, at its pinned commit and at its current head, uses `x_verification`, so nobody
+  gets new debt today. Two new suite groups (`latest/form/verification/` and `latest/integrity/verification/`): the
+  suite goes from 995 to 1041 cases.
+
 ## [4.64.0] - 2026-12-05
 
 Contract v4.32, SHOULD only: no graph that passed fails, and no MUST verdict changes. The decision ledger, asked for by

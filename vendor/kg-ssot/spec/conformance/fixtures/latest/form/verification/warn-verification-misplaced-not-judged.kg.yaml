@@ -1,0 +1,23 @@
+meta:
+  schema_version: "1"
+  id: "warn-verification-misplaced-not-judged"
+nodes:
+  - id: "C_COST_1204"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 3
+    confidence: 0.8
+    label: "O custo mensal do serviço de mensageria da acme-pipeline em novembro é 4.200 unidades."
+  - id: "R_COST_RULE"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 3
+    confidence: 0.8
+    label: "Todo número entregue sobre custo passa por uma conferência."
+    x_verification: {}
+edges:
+  - from: "R_COST_RULE"
+    to: "C_COST_1204"
+    edge_type: "CONSTRAINS"

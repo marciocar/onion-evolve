@@ -1,0 +1,247 @@
+{
+  "description": "O perfil de verificação (v4.33, a pedido de um adotante que confere por um caminho independente toda inferência sobre um conjunto de dados antes de entregá-la), só SHOULD: o perfil x_verification no nó evidence, com method, independent_path e verdict (confirmed, diverged ou unverifiable) obrigatórias, external_truth opcional e divergence opcional e obrigatória com verdict diverged, todas em texto não vazio (só espaço, inclusive o Unicode, conta como vazio). external_truth com verdict unverifiable alerta como form.exclusive.node.x_verification. Não há campo para a entrega: ela é a aresta que sai da verificação (SUPPORTS, REFUTES ou TRACES_TO, pelo verdict). Julgado só quando presente, nunca reprova: fora da forma alerta como form.<tipo>.node.x_verification.<campo>, e em nó que não é evidence como form.misplaced.node.x_verification. No meta, não é julgado. A coerência entre o verdict e as arestas está em latest/integrity/verification/.",
+  "layer": "form",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "valid-verification-full.kg.yaml",
+      "description": "a conferência completa: o método, o caminho independente, a verdade externa reconciliada, a divergência achada (nenhuma) e o verdict confirmed, com SUPPORTS para a entrega (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-verification-minimal.kg.yaml",
+      "description": "só as três obrigatórias: method, independent_path e verdict; sem verdade externa, external_truth fica ausente (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-verification-diverged-corrected.kg.yaml",
+      "description": "verdict diverged com divergence, REFUTES para a entrega errada, e a correção posterior: a entrega nova SUPERSEDES a antiga, que vai a superseded (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-verification-unverifiable.kg.yaml",
+      "description": "verdict unverifiable, sem external_truth, com TRACES_TO para a entrega (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-verification-confirmed-with-divergence.kg.yaml",
+      "description": "divergence é opcional fora do diverged: a diferença dentro da tolerância, com confirmed (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-verification-extension-keys.kg.yaml",
+      "description": "chave com x_ dentro do perfil é extensão e não alerta (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-verification-in-meta-not-judged.kg.yaml",
+      "description": "no meta, x_verification não é julgado, como os outros perfis do nó (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-verification-missing-method.kg.yaml",
+      "description": "sem method: como a conferência foi feita (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_verification.method"
+      ]
+    },
+    {
+      "file": "warn-verification-missing-independent-path.kg.yaml",
+      "description": "sem independent_path: o outro caminho que conferiu (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_verification.independent_path"
+      ]
+    },
+    {
+      "file": "warn-verification-missing-verdict.kg.yaml",
+      "description": "sem verdict (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_verification.verdict"
+      ]
+    },
+    {
+      "file": "warn-verification-missing-all.kg.yaml",
+      "description": "x_verification vazio: as três obrigatórias faltam, um aviso por chave (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_verification.independent_path",
+        "form.required.node.x_verification.method",
+        "form.required.node.x_verification.verdict"
+      ]
+    },
+    {
+      "file": "warn-verification-not-object.kg.yaml",
+      "description": "x_verification em texto, e não em mapa (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_verification"
+      ]
+    },
+    {
+      "file": "warn-verification-method-empty.kg.yaml",
+      "description": "method vazio (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_verification.method"
+      ]
+    },
+    {
+      "file": "warn-verification-method-unicode-blank.kg.yaml",
+      "description": "method só com espaço Unicode (NBSP e o espaço ideográfico) conta como vazio, como no v4.23 (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_verification.method"
+      ]
+    },
+    {
+      "file": "warn-verification-method-number.kg.yaml",
+      "description": "method em número (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_verification.method"
+      ]
+    },
+    {
+      "file": "warn-verification-independent-path-blank.kg.yaml",
+      "description": "independent_path só com espaço (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_verification.independent_path"
+      ]
+    },
+    {
+      "file": "warn-verification-independent-path-list.kg.yaml",
+      "description": "independent_path em lista (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_verification.independent_path"
+      ]
+    },
+    {
+      "file": "warn-verification-external-truth-empty.kg.yaml",
+      "description": "external_truth vazio: sem verdade externa, a chave fica ausente (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_verification.external_truth"
+      ]
+    },
+    {
+      "file": "warn-verification-external-truth-number.kg.yaml",
+      "description": "external_truth em número: é o nome da verdade externa, não o valor dela (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_verification.external_truth"
+      ]
+    },
+    {
+      "file": "warn-verification-divergence-number.kg.yaml",
+      "description": "divergence em número: é texto, com o número e a unidade dentro (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_verification.divergence"
+      ]
+    },
+    {
+      "file": "warn-verification-divergence-blank.kg.yaml",
+      "description": "divergence só com espaço (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_verification.divergence"
+      ]
+    },
+    {
+      "file": "warn-verification-verdict-unknown.kg.yaml",
+      "description": "verdict fora do enum (confirmed, diverged, unverifiable) (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.enum.node.x_verification.verdict"
+      ]
+    },
+    {
+      "file": "warn-verification-verdict-uppercase.kg.yaml",
+      "description": "verdict com maiúscula: os valores de enum são códigos, em minúsculas (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.enum.node.x_verification.verdict"
+      ]
+    },
+    {
+      "file": "warn-verification-diverged-without-divergence.kg.yaml",
+      "description": "verdict diverged sem divergence: a diferença achada é obrigatória quando a conferência diverge (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_verification.divergence"
+      ]
+    },
+    {
+      "file": "warn-verification-unverifiable-with-external-truth.kg.yaml",
+      "description": "external_truth com verdict unverifiable: com a verdade externa à mão, a conferência dá confirmed ou diverged (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.exclusive.node.x_verification"
+      ]
+    },
+    {
+      "file": "warn-verification-unknown-key-delivery.kg.yaml",
+      "description": "não há campo para a entrega: delivery dentro do perfil é chave desconhecida, e a entrega é a aresta que sai da verificação (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.unknown-key.node.x_verification.delivery"
+      ]
+    },
+    {
+      "file": "warn-verification-misplaced-claim.kg.yaml",
+      "description": "x_verification numa claim: o perfil mora no nó evidence, e fora dele alerta como form.misplaced, no molde do x_decision (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.misplaced.node.x_verification"
+      ]
+    },
+    {
+      "file": "warn-verification-misplaced-not-judged.kg.yaml",
+      "description": "fora do nó evidence, só o form.misplaced: o perfil vazio numa rule não ganha os avisos das chaves que faltam (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.misplaced.node.x_verification"
+      ]
+    }
+  ]
+}

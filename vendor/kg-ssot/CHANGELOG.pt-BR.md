@@ -10,6 +10,40 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.65.0] - 2026-12-05
+
+Contrato v4.33, só SHOULD: nenhum grafo que passava reprova, e nenhum veredito MUST muda. O perfil de verificação, a
+pedido de um adotante que confere por um caminho independente toda inferência sobre um conjunto de dados antes de
+entregá-la, para que um número derivado de consulta não chegue a uma pessoa sem conferência e o grafo mostre qual
+conferência rodou. O `strict-1` não muda.
+
+- **Contrato v4.33: o perfil `x_verification`.** Num nó `evidence`, a conferência de uma entrega: `method` (como foi
+  conferida), `independent_path` (a outra consulta, a outra fonte ou um verificador de contexto limpo, que recebe só a
+  pergunta e o acesso, nunca a resposta) e `verdict` (`confirmed`, `diverged` ou `unverifiable`), obrigatórias;
+  `external_truth` (contra o que se reconciliou, como a fatura ou um total conhecido), opcional e ausente quando não
+  há; e `divergence` (a diferença achada, com o número e a unidade dentro do texto), opcional e obrigatória quando o
+  verdict é `diverged`. Todas são texto não vazio, como no v4.23. `external_truth` com o verdict `unverifiable` alerta
+  como `form.exclusive.node.x_verification`. Fora da forma alerta como `form.<tipo>.node.x_verification.<campo>`; em
+  outro tipo de nó, como `form.misplaced.node.x_verification`, como o `x_decision`; no `meta`, não é julgado. Não há
+  campo para a entrega: ela é a aresta que sai da verificação, com os tipos que o contrato já tem, `SUPPORTS` para
+  `confirmed`, `REFUTES` para `diverged` e `TRACES_TO` para `unverifiable`. A correção posterior é a entrega nova que
+  `SUPERSEDES` a errada; até lá, a `REFUTES` mantém o `integrity.refutes-unreconciled` nela quando a entrega está no
+  mesmo grafo. Com a entrega em outro grafo (a `REFUTES` nas `external_edges`), nada cobra a correção, como acontece
+  com qualquer `REFUTES` externa. A verificação de uma
+  medida (`x_measurement`, v4.31) é o mesmo nó, com a aresta para o nó da medida.
+- **Dois avisos do leitor, nos dois leitores**, numa `evidence` viva (nem `superseded` nem `refuted`) com
+  `x_verification`, contando as arestas que saem dela em `edges` e nas `external_edges`:
+  `integrity.verification-without-delivery` (nenhuma `SUPPORTS`, `REFUTES` ou `TRACES_TO` sai dela) e
+  `integrity.verification-verdict-edge-mismatch` (`confirmed` com uma `REFUTES`, `diverged` sem `REFUTES` ou com uma
+  `SUPPORTS`, `unverifiable` com uma `SUPPORTS` ou uma `REFUTES`). Um aviso por nó.
+- **O que o seu gate vê.** O contrato SHOULD muda, então o gate imprime uma vez o aviso `· identity`, e o
+  `kg_gate.py --update` grava a identidade nova. Os códigos de forma do `x_verification` e os dois avisos olham só o
+  próprio nó e as arestas que saem dele, que o hash do nó cobre, então entram na `INHERIT_SINCE` (v4.33), menos a
+  chave desconhecida dentro do perfil, que não tem nome fixo. Medido em 2026-12-05: nenhum grafo deste repositório
+  nem do primeiro adotante, no commit fixado e no head atual, usa `x_verification`, então ninguém ganha dívida nova
+  hoje. Dois grupos novos na suíte (`latest/form/verification/` e `latest/integrity/verification/`): a suíte vai de
+  995 a 1041 casos.
+
 ## [4.64.0] - 2026-12-05
 
 Contrato v4.32, só SHOULD: nenhum grafo que passava reprova, e nenhum veredito MUST muda. O ledger de decisões, pedido
