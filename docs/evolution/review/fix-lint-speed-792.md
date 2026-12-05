@@ -2,20 +2,19 @@
 branch: main
 pr: pendente
 date: 2026-12-05
-reviewed_diff_sha256: 9ba82864fc4cdabed93e0f04f80273d9521c521e2aa709581d4f2ff24a382aeb
-reviewed_code_sha256: 2f2a47ac5478722c8d28466278b4c7f3df15c77bb9561890619da90525f0e623
-reviewed_head: e9cdf13f30643985af5d2aca1a6eb4e76fe91c9f
-findings_total: 9
+reviewed_diff_sha256: pendente
+reviewed_head: d7590a6e04f924dafacf2eefa1775f9494b353d2
+findings_total: 12
 findings_real: 7
 findings_blocking: 1
 tokens: 490000
 duration_min: 45
-findings_fixed: 1
+findings_fixed: 2
 verdict: REJECTED_AND_FIXED
 elenxo: true
 reviewer: subagentes refutadores isolados (só leitura, mktemp -d): maquinaria, e o artefato mente mais o lado do adotante, em paralelo; e uma leitura mínima do rebase e da cura
 elenxo_isolado: true
-nota: "Duas frentes em paralelo sobre 18c04e373: a maquinaria APROVOU (3 achados, 0 bloqueantes; radar igual byte a byte em 120 + 516 execuções, 412 ms para 93 ms por chamada); o texto e o adotante REPROVARAM por 1 linha da doc (parse x expansão), curada em 543517830; adotante materializado: 1.312 comparações do radar sem diferença. Rebase sobre origin/main e carimbo novo conferidos por leitura mínima: APROVADO. tokens e duration_min aproximados."
+nota: "Duas frentes em paralelo sobre 18c04e373: a maquinaria APROVOU (3 achados, 0 bloqueantes; radar igual byte a byte em 120 + 516 execuções, 412 ms para 93 ms por chamada); o texto e o adotante REPROVARAM por 1 linha da doc (parse x expansão), curada em 543517830; adotante materializado: 1.312 comparações do radar sem diferença. Rebase sobre origin/main e carimbo novo conferidos por leitura mínima: APROVADO. tokens e duration_min aproximados. O CI do #1842 reprovou em 3 casos de bancada (teto do seletor, caso da porta com --only, prova por tempo); curados e lidos por refutador isolado: APROVADO."
 ---
 
 # Passada adversarial: `main`
@@ -31,9 +30,14 @@ SAC-792: o lint ficou ~27x mais lento porque, em UTF-8, o bash gastava ~320 ms p
 2. (limite) a causa «o programa cresceu» não está demonstrada: o gatilho é um conteúdo específico, não o tamanho; a cura vale igual.
 3. (limite, SAC-800) a lista do --only da REGRA 62 deixa de fora o kg-fixture-paths.sh e o resto do vendor kg-ssot.
 4. (non-blocking, SAC-800) o ramo *.kg.yaml do case novo não tem caso que o prenda.
-5. (non-blocking, SAC-800) o caso (c2) da família lint_timing depende de tempo.
+5. (non-blocking, curado 27242a724) o caso (c2) da família lint_timing dependia de tempo e reprovou no CI do #1842; virou prova estrutural (PS4 sob bash -x mostra o locale no momento da expansão).
 6. (limite) o pt_BR.UTF-8 não está instalado na VPS; a vírgula decimal do EPOCHREALTIME foi tratada no código e não medida.
 7. (observação) as mensagens dos commits 33623a120 e 076e516f8 ainda dizem «parse»; mensagem de commit não se reescreve.
+
+Curas do CI do #1842 (5ce78a964, 55974f57f, 27242a724), lidas por refutador isolado: APROVADO.
+8. (observação) o teto do caso (a) de selector_per_file anda sem folga (43, 45, 46): toda família nova que cubra lint-artifacts.sh o sobe.
+9. (baixo, SAC-800) rodado como root, o bash não herda PS4 do ambiente e o (c2) reprova com «awk não rastreado» (falso vermelho, nunca falso verde).
+10. (observação) o (f-o) novo de house_codes_gen é o único que pega a REGRA 62 ignorando o --only (mutante medido).
 
 ## Mutantes
 
