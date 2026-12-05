@@ -1080,7 +1080,11 @@ def main(argv):
     rel = write_stamp(st, cid) if stage == 'pre-pr' else None
     save(st)
     nx = due(st); print(f'{card} {stage}: ACEITA; devida: {nx or "FECHADO"}' + (f' → {cmd_of(nx, card, st)}' if nx else ''))
-    if rel:
+    if rel and push(st):
+        # no push não há PR: nem pr-finalize nem a REGRA 125 (que no adotante nem existe) entram (A3 do refutador)
+        print(f'{card}: carimbo do ciclo escrito em {rel}; commite-o antes do push em {st["target"]} (a etapa pr o tolera '
+              f'como só carimbo; na entrega por push ele é registro, nenhum juiz o lê)')
+    elif rel:
         print(f'{card}: carimbo do ciclo escrito em {rel}; commite-o antes do pr-finalize (o pr o tolera como carimbo; a '
               f'REGRA 125 o cobra no PR de maquinaria)')
     return 0

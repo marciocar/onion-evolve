@@ -69714,6 +69714,12 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
     o="$(_ec "$1" begin SAC-9 --delivery push --target envnew 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o} | $(cat "${sb}/st/SAC-9.json")"
     [ "${rc}" = 0 ] && ! grep -q 'base_sha\|base_head' "${sb}/st/SAC-9.json" && grep -q '"target": "envnew"' "${sb}/st/SAC-9.json"; }
   _eccase "trocar o destino limpa a base congelada (A5)" "st.pop('base_sha', None); st.pop('base_head', None); save(st)" "save(st)" _ec_a5
+  # ── A3: no push a mensagem do carimbo fala do push, não do pr-finalize nem da REGRA 125 ──
+  _ec_a3() { local o rc; cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"
+    _ec_state full "${sb}/tg" collect,refine,start,task,validate-task,task-check; _ec_dlv push staging; _ec_card "${AC}" '[]' "${T1}"
+    o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; rm -f "${sb}/tg/docs/evolution/cycle/SAC-9.json"
+    [ "${rc}" = 0 ] && grep -q 'antes do push em staging' <<< "${o}" && ! grep -q 'pr-finalize\|REGRA 125' <<< "${o}"; }
+  _eccase "a mensagem do carimbo no push não fala de pr-finalize nem da REGRA 125 (A3)" "    if rel and push(st):" "    if False:" _ec_a3
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
