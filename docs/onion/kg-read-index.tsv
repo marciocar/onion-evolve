@@ -757,6 +757,7 @@
 .claude/validation/lint-selftest.sh	E_P9_CASOS_MUTANTES_E_DOGFOOD	docs/evolution/research/guard-projection-ids-2026-10/projection-ids-2026-10.kg.yaml
 .claude/validation/lint-selftest.sh	E_PORTE_EMPATA_COM_A_REFERENCIA	docs/evolution/research/guard-private-repo-cite-2026-11/private-repo-cite-2026-11.kg.yaml
 .claude/validation/lint-selftest.sh	E_PRECOMMIT_SELECAO_GROSSA	docs/evolution/research/fila-2026-10-06/fila-2026-10-06.kg.yaml
+.claude/validation/lint-selftest.sh	E_REEXTRACAO_2_1_337_TODAS_AS_LOCAIS_E_NOMES_DISTINTOS	docs/evolution/research/guard-cited-directive-2026-10/cited-directive-2026-10.kg.yaml
 .claude/validation/lint-selftest.sh	E_REPLACE_PRIMEIRO_ACERTOU_O_COMENTARIO	docs/evolution/research/medidores-silenciosos-2026-10/medidores-silenciosos-2026-10.kg.yaml
 .claude/validation/lint-selftest.sh	E_SEIS_CASOS_SEIS_MUTANTES_MORDEM	docs/evolution/research/guard-projection-ids-2026-10/projection-ids-2026-10.kg.yaml
 .claude/validation/lint-selftest.sh	E_SELFTEST	docs/onion/graph/arandek-adoption-dogfood-2026-07.kg.yaml
@@ -2480,6 +2481,7 @@ docs/evolution/research/radar-E3-2026-11-20-r26/SYNTHESIS.md	E_DELTA_DA_RODADA	d
 docs/evolution/research/radar-E3-2026-11-21-r27/SYNTHESIS.md	E_DELTA_DA_RODADA	docs/evolution/research/radar-E3-2026-11-21-r27/radar-E3-2026-11-21-r27.kg.yaml
 docs/evolution/research/radar-E3-2026-11-25-r28/SYNTHESIS.md	E_DELTA_DA_RODADA	docs/evolution/research/radar-E3-2026-11-25-r28/radar-E3-2026-11-25-r28.kg.yaml
 docs/evolution/research/radar-E3-2026-12-02-r29/SYNTHESIS.md	E_DELTA_DA_RODADA	docs/evolution/research/radar-E3-2026-12-02-r29/radar-E3-2026-12-02-r29.kg.yaml
+docs/evolution/research/radar-E3-2026-12-05-r30/SYNTHESIS.md	Q_O_QUE_O_DELTA_TOCA_NO_ONION	docs/evolution/research/radar-E3-2026-12-05-r30/radar-E3-2026-12-05-r30.kg.yaml
 docs/evolution/research/radar-E7-2026-10-27/SYNTHESIS.md	E_E7_BASELINE_SEALED_1027	docs/evolution/research/radar-E7-2026-10-27/radar-E7-2026-10-27.kg.yaml
 docs/evolution/research/scope-inheritance-2026/H1-config-cascade-override.md	B4_1_artifact_tabela_regulated_member	docs/onion/graph/federation-research-2026-06-reconciled.kg.yaml
 docs/evolution/research/scope-inheritance-2026/H1-config-cascade-override.md	B4_1_claim_branches_antipadrao	docs/onion/graph/federation-research-2026-06-reconciled.kg.yaml

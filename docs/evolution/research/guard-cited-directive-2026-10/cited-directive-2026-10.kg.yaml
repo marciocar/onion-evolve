@@ -84,7 +84,7 @@ nodes:
     status: confirmed
     trace: '.claude/validation/cited-directive-check.sh'
     verified_against: 'cabecalho do script, secao TETO'
-    label: 'TETO 1: as regex sao TRANSCRITAS do binario 2.1.289. Um Claude Code novo pode mudar o parser e a guarda nao percebe — ela simularia uma leitura que o harness ja nao faz. Quem acusa a versao nova e a REGRA 65 (radar E3); re-medir estas regex e parte da rodada do E3.'
+    label: 'TETO 1: as funcoes sao COPIADAS do binario 2.1.337 (copias anteriores 2.1.295, 2.1.290 e 2.1.289). A bancada (f) confere a ESTRUTURA no binario instalado, com todo identificador como curinga; no CI, sem binario, a deriva do Claude Code nao e medida, so a copia. Quem acusa a versao nova e a REGRA 65 (Radar de mundo com baseline DATADA por eixo); re-medir e parte da rodada do E3.'
     provenance:
       source: ".claude/validation/cited-directive-check.sh"
       locator: "cabecalho, secao TETO DECLARADO (1o item)"
@@ -131,7 +131,34 @@ nodes:
       method: "measurement: extracao por python lendo bytes, comparacao normalizada por renomeacao, bancada --families cited_directive e tres mutantes"
       locality: "web"
 
+  - id: E_REEXTRACAO_2_1_337_TODAS_AS_LOCAIS_E_NOMES_DISTINTOS
+    node_type: evidence
+    plane: DEV
+    impact: 3
+    confidence: 0.9
+    status: confirmed
+    verified_at: "2026-12-05"
+    valid_from: "2026-12-05"
+    verified_against: "binarios do Claude Code 2.1.330 a 2.1.337 lidos por bytes: regex identicas e mesma estrutura, so as locais mudam (n,r,s / o,s,g / n,o,g); molde novo da bancada (f) sem achado nos 8 binarios e na copia; LC_ALL=C lint-selftest.sh --families cited_directive verde com (g1) e (g2) de 11 mutantes"
+    trace: ".claude/validation/lint-selftest.sh"
+    label: "Na 2.1.337 a copia foi re-extraida (umt, jFr, WFr, v_a, yDe). De 2.1.329 a 2.1.337 so mudaram as locais; o molde do (f) poe curinga em todo identificador, parametro inclusive, exige nomes distintos no trecho e amarra F, B e I entre os trechos; (g1) prova que renomear passa e (g2) que 11 mutantes de comportamento reprovam."
+    narrative: >
+      SAC-801 (2026-12-05), rodada r30 do radar E3. O SAC-84 tinha parado o curinga em g/h; o (f) pintou
+      DERIVA em todo pre-voo local de 2.1.329 a 2.1.337. O juiz da r30 achou que curinga livre aceitava
+      colisao de nomes; a bancada do pre-pr achou que cada trecho casava sozinho (trocar as regex do laco
+      ou chamar outra funcao no lugar da mascara passava) e que o parametro e seguia literal. Os tres
+      foram curados no mesmo PR, cada um com mutante que morde. Teto que segue: o trecho da mascara para
+      em "`"+ (a copia usa " ".repeat e o binario cu(" ",k)).
+    provenance:
+      source: "binarios do Claude Code 2.1.330 a 2.1.337"
+      locator: "funcoes da mascara, das duas regex e do laco (yDe na 2.1.337); bloco verbatim do _engine da guarda"
+      method: "measurement: extracao por python lendo bytes, bancada --families cited_directive e mutantes"
+      locality: "web"
+
 edges:
+  - from: E_REEXTRACAO_2_1_337_TODAS_AS_LOCAIS_E_NOMES_DISTINTOS
+    to: E_REEXTRACAO_2_1_295_SO_NOMES
+    edge_type: SUPERSEDES
   - from: E_REEXTRACAO_2_1_295_SO_NOMES
     to: D_MOTOR_E_COPIA_LITERAL_DO_BINARIO
     edge_type: SUPPORTS
