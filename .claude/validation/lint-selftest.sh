@@ -69175,11 +69175,51 @@ d["tool_input"] = {"skill": os.environ["SK"], "args": os.environ["AR"]}; print(j
   _ec_z1() { local w o rc n; n="$(date +%N)"; w="${sb}/lz${n}"
     "${G[@]}" -C "${sb}/lr" worktree add -q -b "feat/z${n}" "${w}" origin/develop; printf 'z\n' >> "${w}/.claude/validation/x.sh"
     GIT_AUTHOR_DATE=2026-12-06T10:00:00Z GIT_COMMITTER_DATE=2026-12-06T10:00:00Z "${G[@]}" -C "${w}" commit -qam "feat: SAC-9"
+    cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"   # develop é a integração (só no origin: A6)
     CYCLE_BASE=origin/develop _ec_cycle "$1" "${w}" || return 1
     o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="lint-pr: rc=${rc} ${o} | carimbo: $(tr -d '\n' < "${w}/docs/evolution/cycle/SAC-9.json" | head -c 400)"
     [ "${rc}" = 0 ] && grep -q '"base": "origin/develop"' "${w}/docs/evolution/cycle/SAC-9.json" \
       && grep -q '"delivery": "pr"' "${w}/docs/evolution/cycle/SAC-9.json"; }
-  _eccase "o carimbo grava a base e o juiz mede o code_id com ela" "        base_ref = sb" "        pass" _ec_z1
+  _eccase "o carimbo grava a base e o juiz mede o code_id com ela" "        else: base_ref = sb" "        else: pass" _ec_z1
+  # ── B2 do refutador do SAC-774: a base do carimbo só vale se for a do PR ou a de integração e não contiver o código ──
+  # (z3) o carimbo produzido pelo condutor com CYCLE_BASE=origin/<branch que já tem o 1º commit do card> mede só o 2º
+  # commit; o juiz não aceita essa base, mede com a do PR e reprova. Mutante: qualquer origin/<x> vale (o código de antes)
+  _ec_z3() { local w o rc n; n="$(date +%N)"; w="${sb}/lz3${n}"
+    "${G[@]}" -C "${sb}/lr" worktree add -q -b "feat/z3${n}" "${w}" origin/main; printf 'c1\n' >> "${w}/.claude/validation/x.sh"
+    GIT_AUTHOR_DATE=2026-12-06T10:00:00Z GIT_COMMITTER_DATE=2026-12-06T10:00:00Z "${G[@]}" -C "${w}" commit -qam "feat: SAC-9 c1"
+    "${G[@]}" -C "${w}" push -q origin "HEAD:refs/heads/fix/z3${n}" 2>/dev/null; "${G[@]}" -C "${sb}/lr" fetch -q origin
+    printf 'c2\n' >> "${w}/.claude/validation/x.sh"; "${G[@]}" -C "${w}" commit -qam "feat: SAC-9 c2"
+    cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"
+    CYCLE_BASE="origin/fix/z3${n}" _ec_cycle "$1" "${w}" || return 1
+    o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="lint-pr: rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'não é a do PR' <<< "${o}"; }
+  _eccase "o juiz recusa a base do carimbo que não é a do PR nem a de integração (B2)" "        if sb not in (base_ref, 'origin/' + ib if ib else None):" "        if False:" _ec_z3
+  # (z4) a reprodução do refutador: carimbo com base origin/<a branch do próprio PR> (que contém o pre_pr_head) e code_id
+  # = sha256 do vazio. O juiz reprova pelo hash do vazio. Mutante: sem essa recusa (a base já é descartada; a mensagem some)
+  _ec_z4() { local w o rc n; n="$(date +%N)"; w="${sb}/lz4${n}"
+    "${G[@]}" -C "${sb}/lr" worktree add -q -b "fix/evil${n}" "${w}" origin/main; printf 'ev\n' >> "${w}/.claude/validation/x.sh"
+    GIT_AUTHOR_DATE=2026-12-06T10:00:00Z GIT_COMMITTER_DATE=2026-12-06T10:00:00Z "${G[@]}" -C "${w}" commit -qam "feat: SAC-9"
+    cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"
+    _ec_cycle "$1" "${w}" || return 1
+    "${G[@]}" -C "${w}" push -q origin "HEAD~1:refs/heads/fix/evil${n}" 2>/dev/null; "${G[@]}" -C "${sb}/lr" fetch -q origin
+    B="origin/fix/evil${n}" python3 -c 'import json,os,sys; p=sys.argv[1]; d=json.load(open(p)); d["base"]=os.environ["B"]
+d["code_id"]="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"; json.dump(d,open(p,"w"),indent=2)' "${w}/docs/evolution/cycle/SAC-9.json"
+    "${G[@]}" -C "${w}" commit -qam "docs: carimbo forjado"
+    o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="lint-pr: rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'hash do diff vazio' <<< "${o}"; }
+  _eccase "o juiz recusa o code_id do diff vazio (B2)" "    if d.get('code_id') == EMPTY_CODE_ID:" "    if False:" _ec_z4
+  # (z5) a base de integração que JÁ contém o pre_pr_head (develop andou até ele) não vale: o juiz diz por quê. develop
+  # volta à ponta de antes no fim (outros casos do lr a usam)
+  _ec_z5() { local w o rc n dv; n="$(date +%N)"; w="${sb}/lz5${n}"; dv="$("${G[@]}" -C "${sb}/lr" rev-parse origin/develop)"
+    "${G[@]}" -C "${sb}/lr" worktree add -q -b "feat/z5${n}" "${w}" origin/develop; printf 'z5\n' >> "${w}/.claude/validation/x.sh"
+    GIT_AUTHOR_DATE=2026-12-06T10:00:00Z GIT_COMMITTER_DATE=2026-12-06T10:00:00Z "${G[@]}" -C "${w}" commit -qam "feat: SAC-9"
+    cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"
+    CYCLE_BASE=origin/develop _ec_cycle "$1" "${w}" || return 1
+    "${G[@]}" -C "${w}" push -q -f origin "HEAD~1:refs/heads/develop" 2>/dev/null; "${G[@]}" -C "${sb}/lr" fetch -q origin
+    o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="lint-pr: rc=${rc} ${o}"
+    "${G[@]}" -C "${w}" push -q -f origin "${dv}:refs/heads/develop" 2>/dev/null; "${G[@]}" -C "${sb}/lr" fetch -q -f origin
+    [ "${rc}" = 1 ] && grep -q 'já contém o código do PR' <<< "${o}"; }
+  _eccase "o juiz recusa a base de integração que já contém o código (B2)" "        elif any(git(['merge-base', '--is-ancestor', c," "        elif False and any(git(['merge-base', '--is-ancestor', c," _ec_z5
   # (z2) no CI, sem CYCLE_BASE, a base do lint-pr é origin/<GITHUB_BASE_REF>: a branch só de doc sobre develop é
   # trivial contra develop (rc 0, «caminho leve») e importante contra main (o commit de develop toca maquinaria)
   "${G[@]}" -C "${sb}/lr" worktree add -q -b docs/z2 "${sb}/lz2" origin/develop
