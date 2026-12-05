@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1563 itens abertos** em 198 grafo(s) com aberto (de 259 no escopo) · 187 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1562 itens abertos** em 197 grafo(s) com aberto (de 258 no escopo) · 186 grupo(s), agrupados por `owner:` (82 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1288,15 +1288,15 @@
 |--:|---|---|---|
 | 24.0 | `Q_E3_DELTA_2_1_261` | radar-E3-2026-09-04-r4 | O que mudou no Claude Code entre 2.1.260 e 2.1.261 que altera a ADEQUACAO da estrategia do Onion, eixo a eixo contra a baseline: ( |
 
-## core — 50 item(ns)
+## core — 51 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 22.4 | `Q_BATON_IDLE_SESSIONS_1112` | forge-baton-2026-11 | sessões ficam ociosas esperando algo enquanto há trabalho pronto em outra fila: como medir quem está parado com trabalho pronto |
 | 17.5 | `Q_MA_AUDIENCES` | company-brain-multiaudiencia-2026-10 | Quais são as audiências e papéis do Company Brain (direção, operações, marketing, atendimento, comercial, desenvolvimento)  |
+| 16.0 | `Q_PEEK_LADDER_LEARNS_1113` | peek-ledger-2026-11 | a escada da espiada (nível por reversibilidade x severidade x incerteza) escolhe o esforço certo? O histórico de espiadas regis |
 | 15.0 | `C_MA_MCP_READ_LIVE` | company-brain-multiaudiencia-2026-10 | O passo 1 de D_ONION_BRAIN_MCP_REMOTO (MCP só leitura do hub pelo chat da casa, atrás do SSO) está no ar; o que falta é abrir  |
 | 14.4 | `Q_PF_ORDER_RECHECK_1117` | persona-fases-2-3-2026-11 | A ordem das peças: selo e áreas, filtro por área, identidade e papel, ponte, modelos de mensagem. Reconferida contra o D_MA_ARC |
-| 14.0 | `Q_PEEK_LADDER_LEARNS_1113` | peek-ledger-2026-11 | a escada da espiada (nível por reversibilidade x severidade x incerteza) escolhe o esforço certo? O histórico de espiadas regis |
 | 13.6 | `D_SESSION_HYGIENE_TMUX_WORKTREE_1114` | forge-baton-2026-11 | Higiene das sessões na VPS: toda sessão claude longa roda em tmux nomeado; a 2ª sessão interativa no mesmo checkout abre com c |
 | 13.6 | `Q_CORE_AGENT_CARD_A2A_1_0_1118` | outside-in-primaries-2026-11 | O Agent Card do core declara o protocolo A2A atual e só os esquemas que respondem? |
 | 12.5 | `Q_PF_IDENTITY_ROLE_1123` | persona-fases-2-3-2026-11 | A resolução de identidade e papel: o usuário do chat vira pessoa pelo provedor de identidade da família, e a pessoa vira papel |
@@ -1312,6 +1312,7 @@
 | 6.0 | `A_PLUGINS_A_SUPERFICIE_PUBLICA_SEM_DETECTOR` | passada-adversarial-2026-09 | ABERTO: o detector por forma varre as 11 raizes do bundle de ADOCAO (que vai para repos privados) e NAO varre `plugins/` — que e |
 | 6.0 | `Q_PF_CHANNEL_TEMPLATES_1127` | persona-fases-2-3-2026-11 | Os modelos de mensagem por canal (chat, WhatsApp, e-mail, task manager), únicos para a persona e para o task manager, na mensager |
 | 6.0 | `Q_SO_GATILHO_DE_CONSTRUCAO` | session-orchestration-2026-11 | Gatilho do degrau 2: três janelas registradas pelo mesmo diário, ao menos uma com outro tipo de trabalho, cada uma com os três  |
+| 4.8 | `D_BENCH_JOBSERVER_FIFO_1205` | peek-ledger-2026-11 | Fila de bancada na máquina (SAC-812): as bancadas pesadas pegam fichas de um jobserver fifo único (N = nproc) antes de abrir fil |
 | 4.8 | `Q_ADOPTER_VETOES_RESIDUE_1108` | adopter-vetoes-2026-11 | Depois da REGRA 118, sobra um resíduo de classes de ato que ainda passa pelos hooks no adotante; ele vira pergunta própria, aber |
 | 4.8 | `Q_COORD_CORE_PIN_NO_SELADOR_1102` | coordenacao-sessoes-2026-10 | Construir o --pin no kg-decide-seal.sh: ao selar a aprovação, gravar o E_ irmão com provenance.source = o documento, node_sha25 |
 | 4.8 | `Q_PEEK_DECIDE_PORTAL_1113` | peek-ledger-2026-11 | 2º PR: o /meta:decide passa a exigir, por opção, a citação de mercado ou o registro 'espiei e não há' (um nó com x_peek_le |
@@ -1982,13 +1983,6 @@
 | 9.0 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_334_E_PIN_DO_REVISOR_V1_0_292_1202` | radar-E3-2026-12-02-r29 | o SDK do bridge sobe para 0.3.334 (o PR onion-bridge #112 mira 0.3.332 e segue aberto) e o pin do revisor do CI sobe para a action |
 | 4.2 | `Q_JANELA_DE_AUTOCOMPACT_DA_CASA_1202` | radar-E3-2026-12-02-r29 | depois do restart na 2.1.334, medir em quantos tokens a sessão do core compacta e decidir entre fixar autoCompactWindow no settin |
 | 2.8 | `Q_RETESTAR_AS_MEMORIAS_DE_CORREIO_DO_TIME_1202` | radar-E3-2026-12-02-r29 | re-testar na 2.1.334 os sintomas de correio do time com um colega real, incluindo o que /meta:baton e /meta:restart afirmam, apaga |
-
-## radar-E3-2026-12-05-r30 — 2 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 9.0 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_337_E_PIN_DO_REVISOR_V1_0_295_1205` | radar-E3-2026-12-05-r30 | o SDK do bridge sobe para 0.3.337 e o pin do revisor do CI para a action v1.0.295; a SAC-432 (alvos 0.3.334 e v1.0.292) segue In P |
-| 2.4 | `Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205` | radar-E3-2026-12-05-r30 | depois do restart na 2.1.337, medir com subagente real se o fim de um Bash de fundo e o de um Monitor acordam o subagente, e decid |
 
 ## session-2026-07-18-evolve-review-triage — 1 item(ns)
 
