@@ -88,6 +88,9 @@ _lint_on_exit() {
   local rc="$1"
   trap - EXIT                                     # sem recursao
   if [ "${_LINT_SUMMARY_REACHED}" -eq 1 ]; then exit "${rc}"; fi
+  if [ "${_LT_ON:-0}" -eq 1 ] && [ -n "${_LT_CUR:-}" ]; then
+    echo "ONION_LINT_TIMING: regra em curso ao morrer: ${_LT_CUR} ($(( (${EPOCHREALTIME/[.,]/} - _LT_T0) / 1000000 ))s)" >&2
+  fi
   echo ""
   echo "MORREU  O lint terminou ANTES do sumario (rc=${rc}) — NAO PUDE JULGAR (nao e 'zero HARD',"
   echo "        nem veredito). As violacoes acima sao PARCIAIS: a varredura nao completou."
@@ -97,6 +100,57 @@ _lint_on_exit() {
   exit 2
 }
 trap '_lint_on_exit "$?"' EXIT
+
+# ---------------------------------------------------------------------------
+# TEMPO POR REGRA (opt-in, SAC-792, 2026-12-05)
+# ---------------------------------------------------------------------------
+# O lint foi de ~16 s a 440 s sem ninguém ver qual regra cresceu: só havia o tempo total, de fora. Com
+# ONION_LINT_TIMING=1, um trap DEBUG cronometra cada chamada `check_*` do nível do script e o sumário imprime
+# no STDERR as mais lentas (ONION_LINT_TIMING_TOP, padrão 10), o total e o tempo fora das regras. O STDOUT
+# (violações e sumário) não muda: quem lê o veredito não vê diferença.
+#   POR QUE TRAP DEBUG: sem `functrace` ele não é herdado por funções nem por subshells, então dispara só nos
+#   comandos de TOPO (as ~120 chamadas `check_x` e poucas atribuições): custo desprezível, e as chamadas ficam
+#   como estão (o lint-selftest.sh e o rules-registry.sh leem `^check_x$`). A regra fecha no próximo comando de topo.
+#   TETO: ONION_LINT_RULE_SOFT_S (padrão 15 s) imprime «AVISO SOFT» por regra acima dele, só no stderr: tempo
+#   depende da carga da máquina, e virar violação no stdout tornaria o veredito não determinístico.
+#   REGISTRO: ONION_LINT_TIMING_FILE=<caminho> grava o TSV «microssegundos<TAB>regra» de todas as regras.
+_LT_ON=0
+if [ "${ONION_LINT_TIMING:-0}" = 1 ]; then
+  _LT_ON=1
+  _LT_CUR=""; _LT_T0=0; _LT_ROWS=()
+  _LT_START="${EPOCHREALTIME/[.,]/}"
+  [ -n "${ONION_LINT_TIMING_FILE:-}" ] && : > "${ONION_LINT_TIMING_FILE}"
+  _lint_timing_tick() {
+    local now="${EPOCHREALTIME/[.,]/}"
+    if [ -n "${_LT_CUR}" ]; then
+      _LT_ROWS+=("$(( now - _LT_T0 ))"$'\t'"${_LT_CUR}")
+      # grava ao fechar cada regra: a medida parcial sobrevive a timeout ou morte do lint
+      [ -n "${ONION_LINT_TIMING_FILE:-}" ] && printf '%s\n' "${_LT_ROWS[-1]}" >> "${ONION_LINT_TIMING_FILE}"
+      _LT_CUR=""
+    fi
+    case "${BASH_COMMAND}" in
+      check_*) _LT_CUR="${BASH_COMMAND%% *}"; _LT_T0="${now}" ;;
+    esac
+    return 0
+  }
+  _lint_timing_report() {
+    _lint_timing_tick                      # fecha a regra em curso (BASH_COMMAND aqui não é check_)
+    local end="${EPOCHREALTIME/[.,]/}" top="${ONION_LINT_TIMING_TOP:-10}" soft="${ONION_LINT_RULE_SOFT_S:-15}"
+    printf '%s\n' "${_LT_ROWS[@]}" | sort -t$'\t' -k1,1nr | awk -F'\t' -v top="${top}" -v soft="${soft}" \
+      -v total="$(( end - _LT_START ))" '
+      { n++; sum += $1; if (n <= top) rows[n] = sprintf("  %8.2fs  %s", $1/1e6, $2)
+        if ($1/1e6 > soft) warn[++w] = sprintf("AVISO SOFT (teto de %ss, ONION_LINT_RULE_SOFT_S): %s levou %.2fs", soft, $2, $1/1e6) }
+      END {
+        print "" > "/dev/stderr"
+        print "=== Tempo por regra (ONION_LINT_TIMING) — as " (n < top ? n : top) " mais lentas ===" > "/dev/stderr"
+        for (i = 1; i <= n && i <= top; i++) print rows[i] > "/dev/stderr"
+        printf "  total %.2fs · em regras %.2fs · fora das regras %.2fs · %d regras medidas\n", total/1e6, sum/1e6, (total-sum)/1e6, n > "/dev/stderr"
+        for (i = 1; i <= w; i++) print warn[i] > "/dev/stderr"
+      }'
+    return 0
+  }
+  trap '_lint_timing_tick' DEBUG
+fi
 
 # ---------------------------------------------------------------------------
 # Resolução de caminhos: suporte a execução de qualquer diretório
@@ -6928,6 +6982,7 @@ check_cycle_stamp_in_pr
 # SUMÁRIO FINAL
 # ===========================================================================
 _LINT_SUMMARY_REACHED=1   # daqui para baixo, a saida E veredito (ver o trap no topo)
+if [ "${_LT_ON}" -eq 1 ]; then trap - DEBUG; _lint_timing_report; fi
 echo ""
 echo "=== Sumário ==="
 echo "  Violações HARD : ${HARD_COUNT}"
