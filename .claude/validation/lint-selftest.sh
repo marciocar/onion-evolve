@@ -70496,6 +70496,7 @@ for s in full:
 assert any(r["text"].startswith("sem recibo") for r in d["gate_refusals"])
 assert any(r["text"].startswith("etapa pulada") for r in d["gate_refusals"])
 assert d["transition"]["comment_template"].startswith("🔁")
+assert d["stages"]["pr"]["push"]["refusals"] and d["stages"]["done"]["push"]["refusals"]
 ' <<< "${dj}" 2>/dev/null; then
     record_pass "cycle_map: describe-json tem as réguas, uma entrada por etapa com recusa e as recusas do gate"
   else record_fail "cycle_map: describe-json" "forma inesperada (rc ${rc}): $(head -c 200 <<< "${dj}")"; fi
@@ -70515,7 +70516,7 @@ assert d["transition"]["comment_template"].startswith("🔁")
   if [ -f "${page}" ] && [ "${h1}" = "$(cat "${page}")" ]; then record_pass "cycle_map: docs/onion/cycle-map.html é a saída do gerador"
   else record_fail "cycle_map: página defasada" "regenere: bash .claude/validation/cycle-map.sh > docs/onion/cycle-map.html"; fi
   # (c) a REGRA 126 numa cópia: em dia passa; o mutante no motor sem regenerar reprova; sem página reprova
-  local sb; sb="$(TMPDIR=/tmp mktemp -d)"; sb="$(cd "${sb}" && pwd -P)"
+  local sb; sb="$(TMPDIR=/tmp mktemp -d)"; sb="$(cd "${sb}" && pwd -P)"; trap 'rm -rf "'"${sb}"'"' RETURN
   mkdir -p "${sb}/.claude/validation" "${sb}/.claude/utils" "${sb}/docs/onion" "${sb}/docs/evolution" "${sb}/docs/knowledge-base/concepts"
   local f; for f in lint-artifacts.sh projection-safety.sh cycle-map.sh engineer-cycle.sh cycle-classify.sh lint-rules.md; do
     cp "${REPO_ROOT}/.claude/validation/${f}" "${sb}/.claude/validation/"; done
@@ -70540,11 +70541,26 @@ assert d["transition"]["comment_template"].startswith("🔁")
       record_pass "cycle_map: mutante morde (etapa mudada no motor sem regenerar a página → REGRA 126 HARD)"
     else record_fail "cycle_map: mutante" "a REGRA 126 não mordeu: $(grep -m3 'REGRA 12' <<< "${out}")"; fi
   fi
+  # o MUTANTE de fora do motor: um carimbo novo chega sem regenerar a página (o caso de todo PR de maquinaria)
+  sed -i "s|'refine': '/product:refine-mutante {c}'|'refine': '/product:refine {c}'|" "${sb}/.claude/validation/engineer-cycle.sh"
+  bash "${sb}/.claude/validation/cycle-map.sh" "${sb}" > "${sb}/docs/onion/cycle-map.html" 2>/dev/null
+  local -a _sts=("${sb}"/docs/evolution/cycle/*.json); local st0="${_sts[0]}"
+  if [ ! -f "${st0}" ]; then record_fail "cycle_map: mutante de carimbo" "a cópia não tem carimbo para clonar"
+  else
+    sed 's/"card": "[A-Z]*-[0-9]*"/"card": "ZZ-999"/' "${st0}" > "${sb}/docs/evolution/cycle/ZZ-999.json"
+    out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/docs/evolution/cycle/ZZ-999.json" 2>&1 || true)"
+    if grep -q 'REGRA 126.*diverge' <<< "${out}"; then record_pass "cycle_map: carimbo novo sem regenerar → REGRA 126 HARD"
+    else record_fail "cycle_map: mutante de carimbo" "a REGRA 126 não mordeu: $(grep -m2 'REGRA 12' <<< "${out}")"; fi
+  fi
+  # o GERADOR QUEBRADO: o motor da cópia não descreve; a regra acusa o gerador, nunca cala
+  printf 'exit 9\n' > "${sb}/.claude/validation/engineer-cycle.sh"
+  out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/.claude/validation/engineer-cycle.sh" 2>&1 || true)"
+  if grep -q 'cycle-map.html.*o GERADOR falhou' <<< "${out}"; then record_pass "cycle_map: gerador quebrado → HARD «o GERADOR falhou» (não cala)"
+  else record_fail "cycle_map: gerador quebrado" "a regra não acusou o gerador: $(grep -m2 'GERADOR\|REGRA 126' <<< "${out}")"; fi
   rm -f "${sb}/docs/onion/cycle-map.html"
   out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/.claude/validation/cycle-map.sh" 2>&1 || true)"
   if grep -q 'REGRA 126.*a página não existe' <<< "${out}"; then record_pass "cycle_map: sem a página → REGRA 126 HARD"
   else record_fail "cycle_map: sem página" "a REGRA 126 não acusou a ausência: $(grep -m2 'REGRA 12' <<< "${out}")"; fi
-  rm -rf "${sb}"
 }
 _family run_cycle_map_selftests
 

@@ -1035,7 +1035,8 @@ def describe():
         t = node.test; variant = 'pr'
         if isinstance(t, ast.BoolOp):
             variant = 'push' if any(isinstance(v, ast.Call) and getattr(v.func, 'id', '') == 'push' for v in t.values) else 'pr'
-            t = t.values[0]
+            # a comparação com `stage` em QUALQUER posição: «push(st) and stage == 'pr'» também vale (revisor do pre-pr)
+            t = next((v for v in t.values if isinstance(v, ast.Compare) and isinstance(v.left, ast.Name) and v.left.id == 'stage'), t)
         names = []
         if isinstance(t, ast.Compare) and isinstance(t.left, ast.Name) and t.left.id == 'stage':
             c = t.comparators[0]

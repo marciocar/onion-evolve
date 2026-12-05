@@ -7017,7 +7017,7 @@ check_cycle_map_sync() {
   [ -f "${gen}" ] || return 0
   if [ -n "${ONLY_PATH}" ]; then
     case "${ONLY_PATH}" in
-      */cycle-map.html|*/cycle-map.sh|*/engineer-cycle.sh|*/cycle-classify.sh|*/cycle-doctrine.md|*/engineer/cycle.md|*.capabilities.tsv|*/task-manager/tm.sh|*/evolution/cycle/*.json|*/lint-rules.md|*/onion-guardrails.md|*/lint-artifacts.sh) : ;;
+      */cycle-map.html|*/cycle-map.sh|*/engineer-cycle.sh|*/cycle-classify.sh|*/cycle-doctrine.md|*/engineer/cycle.md|*.capabilities.tsv|*/task-manager/adapters/*.py|*/task-manager/adapters/*.sh|*/task-manager/tm.sh|*/evolution/cycle/*.json|*/lint-rules.md|*/onion-guardrails.md|*/lint-artifacts.sh) : ;;
       */.claude/commands/*.md) : ;;
       *) return 0 ;;
     esac
