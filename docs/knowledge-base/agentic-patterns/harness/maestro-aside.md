@@ -91,6 +91,19 @@ instalada em vez de afirmar que falta (resolver pelo `plugin-namespace-check.sh 
 maiúscula, `LC_ALL=C` e UTF-8, no meio da frase mudo), mapa, rota citada, derivação e hook, com um mutante por
 contrato.
 
+### A pergunta da batuta, sem marcador (SAC-827, 2026-12-05)
+
+Exceção única à regra do marcador no início: a **pergunta de estado da batuta** («como está a batuta», «como esta a
+batuta», «próximos passos e tempos», com ou sem acento, maiúscula, `?`) roteia em qualquer lugar de uma mensagem
+curta (até 280 bytes) e injeta «invoque o Skill meta:baton antes de responder; relatório no formato fixo». Pedido do
+maestro em 05/12: «quando eu pergunto como esta a batuta a chamada da batuta deve auto chamar». Linha de base medida
+no transcrito de 04 e 05/12: **11 perguntas, 8 seguidas do Skill** (as 3 restantes respondidas de cabeça ou perdidas
+no limite de uso). Fica **muda** em menção: depois de marcador de efeito (`reforço:`, `nota:`, `tarefa:`…), em
+«quando eu pergunto como está a batuta…», em «batuta dourada», «solta a batuta», «passe a batuta» e em mensagem
+longa. Depois de `dúvida:` ou `paralelo:` soma-se às outras rotas. Sem o `/meta:baton` na instalação, muda. Um filtro
+sem fork (`batuta`/`tempos`) deixa o custo zero nas outras mensagens. Bancada: família `aside_router_baton`
+(fixtures `pos-baton*`, `neg-baton*` e `mix-baton*`, hook ponta a ponta, derivação, cinco mutantes).
+
 ### Revisão por medição (2026-11-20)
 
 Transcripts do core de 19/10 a 20/11, decisão do maestro no mesmo dia:
@@ -139,7 +152,7 @@ O hook **nunca** bloqueia (sem `exit 2`) e **nunca** falha a sessão (`exit 0` s
 ## Testabilidade
 
 Motor testável com fixtures em `.claude/validation/fixtures/aside/` (`pos-*` devem rotear; `neg-*` — prosa
-casual, marcador sem `:`, palavra no meio — devem ficar mudas), registradas em `lint-selftest.sh`
+casual, marcador sem `:`, palavra no meio — devem ficar mudas; `mix-baton*` roteiam outra rota e não a batuta), registradas em `lint-selftest.sh`
 (`run_aside_router_selftests`). Rodar à mão:
 
 ```bash

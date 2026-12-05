@@ -2765,6 +2765,91 @@ run_aside_router_task_selftests() {
   rm -rf "$d"
 }
 
+# ---------------------------------------------------------------------------
+# Rota `batuta` do Aparte do Maestro (SAC-827, 2026-12-05): a pergunta de estado da batuta, SEM marcador e em qualquer
+# lugar da mensagem curta, roteia ao Skill meta:baton. Linha de base: 11 perguntas em 04 e 05/12, 8 seguidas do Skill.
+# Contratos, cada um com o mutante que o mata (provado numa cópia limpa que passa antes):
+#   (a) reconhecimento: pos-baton* → APARTE batuta com a diretiva do Skill; neg-baton* mudas; mix-baton* roteiam a
+#       outra rota e NÃO a batuta (menção dentro de reforço:/nota:); em C e em C.UTF-8;
+#   (b) o hook entrega a rota batuta no JSON do UserPromptSubmit e fica mudo na prosa comum;
+#   (c) a rota deriva do inventário: sem commands/meta/baton.md na cópia, a pergunta fica muda.
+_arb_recognition() {  # $1=motor $2=dir de fixtures → imprime os casos que falharam ("" = ok)
+  local eng="$1" fx="$2" f out miss="" loc locs="C" avail
+  avail="$(locale -a 2>/dev/null)" || avail=""
+  grep -qiE '^c\.utf-?8$' <<< "$avail" && locs="C C.UTF-8"
+  for loc in $locs; do
+    for f in "$fx"/pos-baton*.txt; do
+      [ -f "$f" ] || { miss="${miss} fixture-ausente:pos-baton"; continue; }
+      out="$(LC_ALL="$loc" bash "$eng" detect < "$f" 2>/dev/null)"
+      grep -qF 'APARTE batuta' <<< "$out" && grep -qF 'Invoque o Skill meta:baton antes de responder' <<< "$out" \
+        || miss="${miss} ${loc}:$(basename "$f")(sem-rota)"
+    done
+    for f in "$fx"/neg-baton*.txt; do
+      [ -f "$f" ] || { miss="${miss} fixture-ausente:neg-baton"; continue; }
+      out="$(LC_ALL="$loc" bash "$eng" detect < "$f" 2>/dev/null)"
+      [ -z "$out" ] || miss="${miss} ${loc}:$(basename "$f")(falso-positivo)"
+    done
+    for f in "$fx"/mix-baton*.txt; do
+      [ -f "$f" ] || { miss="${miss} fixture-ausente:mix-baton"; continue; }
+      out="$(LC_ALL="$loc" bash "$eng" detect < "$f" 2>/dev/null)"
+      { [ -n "$out" ] && ! grep -qF 'APARTE batuta' <<< "$out"; } || miss="${miss} ${loc}:$(basename "$f")(batuta-na-menção)"
+    done
+  done
+  printf '%s' "$miss"
+}
+run_aside_router_baton_selftests() {
+  local src_eng="${REPO_ROOT}/.claude/validation/aside-router.sh" src_hk="${REPO_ROOT}/.claude/hooks/aside-router-hook.sh"
+  local fx="${REPO_ROOT}/.claude/validation/fixtures/aside" d eng hk out miss rc orig pat
+  [ -f "$src_eng" ] && [ -f "$src_hk" ] || { record_fail "aside-router-baton" "motor ou hook ausente"; return; }
+  # cópia mínima: motor + hook + o comando que a rota cita (stub se esta instalação não o leva)
+  d="$(mktemp -d)"; mkdir -p "${d}/.claude/validation" "${d}/.claude/hooks" "${d}/.claude/commands/meta"
+  cp "$src_eng" "${d}/.claude/validation/"; cp "$src_hk" "${d}/.claude/hooks/"
+  : > "${d}/.claude/commands/meta/baton.md"
+  eng="${d}/.claude/validation/aside-router.sh"; hk="${d}/.claude/hooks/aside-router-hook.sh"
+
+  # --- (a) no repo real (sem baton.md no repo, a rota fica muda por desenho: só a cópia mede) ---
+  if [ -f "${REPO_ROOT}/.claude/commands/meta/baton.md" ]; then
+    miss="$(_arb_recognition "$src_eng" "$fx")"
+    if [ -z "$miss" ]; then record_pass "aside-router-baton: (a) «como está a batuta»/«próximos passos e tempos» roteiam ao Skill meta:baton (com e sem acento, maiúscula, em qualquer lugar, depois de dúvida:); dourada/solta/passe, menção e mensagem longa ficam mudas"
+    else record_fail "aside-router-baton: (a) reconhecimento" "casos:${miss}"; fi
+  else record_skip "aside-router-baton: (a) esta instalação não leva o /meta:baton (a rota fica muda por desenho)"; fi
+
+  # --- cópia limpa passa antes de qualquer mutante (senão o mutante não prova nada) ---
+  if [ -n "$(_arb_recognition "$eng" "$fx")" ]; then
+    record_fail "aside-router-baton: guarda-da-guarda" "a cópia limpa já reprova: $(_arb_recognition "$eng" "$fx")"; rm -rf "$d"; return
+  fi
+
+  # (b) hook ponta a ponta, payload no formato real do UserPromptSubmit
+  local payload='{"session_id":"s1","transcript_path":"/tmp/t","cwd":"/x","hook_event_name":"UserPromptSubmit","prompt":"como está a batuta? proximos passos e tempos"}'
+  rc=0; out="$(CLAUDE_PROJECT_DIR="$d" bash "$hk" <<< "$payload")" || rc=$?
+  local quiet; quiet="$(CLAUDE_PROJECT_DIR="$d" bash "$hk" <<< '{"prompt":"bom dia, segue o plano"}')" || true
+  if [ "$rc" -eq 0 ] && grep -qF 'APARTE batuta' <<< "$out" && grep -qF '"hookEventName":"UserPromptSubmit"' <<< "$out" && [ -z "$quiet" ]; then
+    record_pass "aside-router-baton: (b) o hook entrega a rota batuta no additionalContext e fica mudo na prosa comum"
+  else record_fail "aside-router-baton: (b) hook" "out='${out:0:200}' rc=${rc} quiet='${quiet:0:80}'"; fi
+
+  # (c) derivação: sem o arquivo do /meta:baton, a pergunta fica muda
+  mv "${d}/.claude/commands/meta/baton.md" "${d}/.claude/baton.md.off"
+  out="$(bash "$eng" detect 'como está a batuta?')"
+  mv "${d}/.claude/baton.md.off" "${d}/.claude/commands/meta/baton.md"
+  if [ -z "$out" ]; then record_pass "aside-router-baton: (c) sem o /meta:baton na instalação a rota não o cita"
+  else record_fail "aside-router-baton: (c) derivação" "rota citou peça ausente: ${out:0:200}"; fi
+
+  # --- mutantes: cada um tem de MORRER pelo contrato (a) ---
+  orig="${d}/aside-router.sh.orig"; cp "$eng" "$orig"
+  _arb_mutant() {  # $1=nome $2=rótulo $3=sed → aplica no motor da cópia e confere que (a) acusa
+    cp "$orig" "$eng"; sed -i "$3" "$eng"
+    if cmp -s "$orig" "$eng"; then record_fail "aside-router-baton: ($1) guarda-da-guarda" "mutação não aplicou"; return; fi
+    [ -n "$(_arb_recognition "$eng" "$fx")" ] && record_pass "aside-router-baton: ($1) $2 → (a) acusa" \
+      || record_fail "aside-router-baton: ($1)" "mutante sobreviveu: $2"
+  }
+  _arb_mutant M1 'rota batuta desligada (o detect não chama a pergunta)' 's/if is_baton_question "\$input"; then/if false; then/'
+  _arb_mutant M2 'filtro de menção removido («quando eu pergunto como está…» dispara)' '/pergunt\[\[:alpha:\]\]\*/d'
+  _arb_mutant M3 'teto da mensagem curta removido (a longa dispara)' '/-le "\$BATON_MAX_BYTES"/d'
+  _arb_mutant M4 'exclusão depois de marcador de efeito removida (nota:/reforço: disparam a batuta)' 's/\*" CORRECTION "\*|\*" DIRECTIVE "\*|\*" NOTE "\*|/*" CORRECTION_X "*|/'
+  _arb_mutant M5 'Á maiúsculo removido (COMO ESTÁ some em LC_ALL=C)' 's/est(á|Á|a)/est(á|a)/'
+  cp "$orig" "$eng"; rm -rf "$d"
+}
+
 # Rotas do Aparte revistas por medição e seladas pelo maestro (2026-11-20): `reforço:` é REFORÇO DE ORDEM/DIRETRIZ
 # (memória de feedback, não diário de elogio); `nota:` vira CARD pelo tm.sh do task manager (notes.md só sem ele);
 # `fyi:`/`avisa:` seguem aviso de sessão; prefixo composto emite até 3 rotas, sem encadear efeito depois de dúvida;
@@ -42863,6 +42948,7 @@ _family run_shell_pipefail_robustness_selftests
 _family run_aside_router_selftests
 _family run_aside_router_task_selftests
 _family run_aside_router_routes_selftests
+_family run_aside_router_baton_selftests
 
 # Modo kg-view — REGRA 31: lente derivada, determinística e em paridade com o motor.
 _family run_vendor_scrub_selftests
