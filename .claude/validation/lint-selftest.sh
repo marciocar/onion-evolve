@@ -72246,6 +72246,85 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
 }
 _family run_member_class_selftests
 
+# lint-timing — o tempo por regra do lint e o parse em C do radar (SAC-792, 2026-12-05): o lint foi de ~16 s a mais de
+# 590 s sem que ninguém visse qual regra cresceu. (a) ONION_LINT_TIMING=1 mede cada check_* no stderr e o stdout não
+# muda; (b) o teto ONION_LINT_RULE_SOFT_S avisa; (c) o awk do kg-radar.sh recebe o LC_ALL de quem chamou, enquanto o
+# bash faz o parse do programa em C (a cura da regressão). Mutantes: o trap que não reconhece check_* (zero regras
+# medidas), o prefixo do LC_ALL apagado (o awk passaria a rodar em C) e a troca para C apagada (a regressão volta).
+run_lint_timing_selftests() {
+  echo ""
+  echo "▸ lint-timing — tempo por regra no stderr com stdout intacto, teto SOFT, e o awk do radar no locale de quem chamou"
+  # selftest-covers: .claude/validation/lint-artifacts.sh .claude/validation/kg-radar.sh
+  local sb lsb o0 o1 e1 n rows mo rawk kg log
+  sb="$(TMPDIR=/tmp mktemp -d)"; lsb="${sb}/lint"
+  _archive_staged "${lsb}" .claude/validation .claude/utils .claude/commands
+  mkdir -p "${lsb}/.claude/commands"
+  printf '# Demo\n\nUm arquivo qualquer para o lint julgar.\n' > "${lsb}/.claude/commands/demo-timing.md"
+  _lt_run() {  # $1 = lint · resto = ambiente extra; stdout em ${sb}/o, stderr em ${sb}/e
+    local lint="$1"; shift
+    (cd "${lsb}" && env "$@" bash "${lint}" --only="${lsb}/.claude/commands/demo-timing.md" >"${sb}/o" 2>"${sb}/e" || true)
+  }
+  _lt_mut() { python3 -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read(); a,n=sys.argv[3],sys.argv[4]
+if s.count(a)!=1: sys.exit(3)
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4"; }
+  # (a) a medição: stdout igual ao da rodada sem medição, uma linha no TSV por regra e o resumo bate com ela
+  _lt_run .claude/validation/lint-artifacts.sh LC_ALL=C; o0="$(cat "${sb}/o")"
+  _lt_run .claude/validation/lint-artifacts.sh LC_ALL=C ONION_LINT_TIMING=1 ONION_LINT_RULE_SOFT_S=9999 ONION_LINT_TIMING_FILE="${sb}/t.tsv"
+  o1="$(cat "${sb}/o")"; e1="$(cat "${sb}/e")"
+  rows="$(awk 'END{print NR}' "${sb}/t.tsv" 2>/dev/null)"; rows="${rows:-0}"
+  n="$(grep -oE '[0-9]+ regras medidas' <<< "${e1}" | grep -oE '^[0-9]+' || echo 0)"
+  if ! grep -q 'Sumário' <<< "${o1}"; then record_fail "lint-timing: (a) o lint do sandbox não completou" "${o1: -200}"
+  elif [ "${o0}" = "${o1}" ] && grep -q '=== Tempo por regra' <<< "${e1}" && [ "${rows}" -ge 100 ] && [ "${n}" = "${rows}" ] \
+       && ! grep -q 'AVISO SOFT' <<< "${e1}"; then
+    record_pass "lint-timing: (a) ONION_LINT_TIMING mede ${rows} regras no stderr, o TSV bate com o resumo e o stdout fica igual"
+  else record_fail "lint-timing: (a) medição" "stdout_igual=$([ "${o0}" = "${o1}" ] && echo sim || echo nao) rows=${rows} n=${n} stderr=${e1: -200}"; fi
+  # (b) o teto: com 0 s toda regra passa dele e o aviso sai no stderr, nunca no stdout
+  _lt_run .claude/validation/lint-artifacts.sh LC_ALL=C ONION_LINT_TIMING=1 ONION_LINT_RULE_SOFT_S=0
+  if grep -q 'AVISO SOFT (teto de 0s' "${sb}/e" && ! grep -q 'AVISO SOFT' "${sb}/o" && [ "$(cat "${sb}/o")" = "${o0}" ]; then
+    record_pass "lint-timing: (b) regra acima do teto ONION_LINT_RULE_SOFT_S vira AVISO SOFT no stderr, e o veredito não muda"
+  else record_fail "lint-timing: (b) teto" "stderr=$(tail -c 200 "${sb}/e")"; fi
+  # (a-MUT) o trap que não reconhece check_* mede zero regras: o caso pega
+  mo="${lsb}/.claude/validation/lint-timing-mut.sh"
+  if _lt_mut "${lsb}/.claude/validation/lint-artifacts.sh" "${mo}" '      check_*) _LT_CUR=' '      nocheck_*) _LT_CUR='; then
+    _lt_run .claude/validation/lint-timing-mut.sh LC_ALL=C ONION_LINT_TIMING=1 ONION_LINT_TIMING_FILE="${sb}/m.tsv"
+    n="$(awk 'END{print NR}' "${sb}/m.tsv" 2>/dev/null)"
+    if [ "${n:-0}" -lt 100 ]; then record_pass "lint-timing: (a-MUT) MUTANTE cujo trap não reconhece check_* mede menos de 100 regras, e o caso o pega"
+    else record_fail "lint-timing: (a-MUT)" "o mutante ainda mediu as regras"; fi
+  else record_fail "lint-timing: (a-MUT) mutante não aplicou" "âncora do trap ausente ou repetida"; fi
+  # (c) o radar: o awk recebe o LC_ALL de quem chamou (vazio ou C.UTF-8), e o parse é em C
+  rawk="$(command -v awk)"; kg="${FIX_DIR}/kg-schema/single-quotes.kg.yaml"; log="${sb}/awk.log"
+  mkdir -p "${sb}/shim"
+  printf '#!/usr/bin/env bash\nprintf "[%%s]\\n" "${LC_ALL-}" >> "%s"\nexec "%s" "$@"\n' "${log}" "${rawk}" > "${sb}/shim/awk"; chmod +x "${sb}/shim/awk"
+  _lt_awk_lc() {  # $1 = radar · $2 = LC_ALL de quem chama (vazio = sem LC_ALL) → o LC_ALL que o ÚLTIMO awk viu
+    : > "${log}"
+    if [ -n "$2" ]; then env PATH="${sb}/shim:${PATH}" LC_ALL="$2" bash "$1" "${kg}" --integrity >/dev/null 2>&1 || true
+    else env -u LC_ALL PATH="${sb}/shim:${PATH}" bash "$1" "${kg}" --integrity >/dev/null 2>&1 || true; fi
+    tail -n 1 "${log}"
+  }
+  local radar="${lsb}/.claude/validation/kg-radar.sh" a b
+  a="$(_lt_awk_lc "${radar}" "")"; b="$(_lt_awk_lc "${radar}" C.UTF-8)"
+  if [ "${a}" = "[]" ] && [ "${b}" = "[C.UTF-8]" ] && grep -B1 -E '^LC_ALL="\$\{_RADAR_CALLER_LC_ALL\}" awk ' "${radar}" | head -1 | grep -qx 'LC_ALL=C'; then
+    record_pass "lint-timing: (c) o awk do radar vê o LC_ALL de quem chamou (vazio e C.UTF-8) e o bash troca para C logo antes"
+  else record_fail "lint-timing: (c) locale do radar" "sem LC_ALL=${a} · C.UTF-8=${b}"; fi
+  # (c-MUT1) sem o prefixo, quem chama com LC_ALL EXPORTADO (C.UTF-8) teria o awk herdando o C do parse: o caso pega.
+  # (Sem LC_ALL no ambiente o `LC_ALL=C` fica variável não exportada e nem chega ao awk; o prefixo pesa no caso exportado.)
+  if _lt_mut "${radar}" "${sb}/radar-mut1.sh" 'LC_ALL="${_RADAR_CALLER_LC_ALL}" awk ' 'awk '; then
+    cp "${sb}/radar-mut1.sh" "${lsb}/.claude/validation/kg-radar-mut1.sh"
+    a="$(_lt_awk_lc "${lsb}/.claude/validation/kg-radar-mut1.sh" C.UTF-8)"
+    if [ "${a}" = "[C]" ]; then record_pass "lint-timing: (c-MUT1) MUTANTE sem o prefixo roda o awk em C, e o caso o pega"
+    else record_fail "lint-timing: (c-MUT1)" "o awk do mutante viu ${a}"; fi
+  else record_fail "lint-timing: (c-MUT1) mutante não aplicou" "âncora do prefixo ausente ou repetida"; fi
+  # (c-MUT2) sem a troca para C (a regressão de volta): a checagem estrutural pega
+  if _lt_mut "${radar}" "${sb}/radar-mut2.sh" $'\nLC_ALL=C\nLC_ALL="${_RADAR_CALLER_LC_ALL}" awk ' $'\nLC_ALL="${_RADAR_CALLER_LC_ALL}" awk '; then
+    if grep -B1 -E '^LC_ALL="\$\{_RADAR_CALLER_LC_ALL\}" awk ' "${sb}/radar-mut2.sh" | head -1 | grep -qx 'LC_ALL=C'; then
+      record_fail "lint-timing: (c-MUT2)" "a checagem estrutural não viu a troca para C sumir"
+    else record_pass "lint-timing: (c-MUT2) MUTANTE sem a troca para C (o parse volta ao UTF-8) é pego pela checagem estrutural"; fi
+  else record_fail "lint-timing: (c-MUT2) mutante não aplicou" "âncora da troca ausente ou repetida"; fi
+  rm -rf "${sb}"
+}
+_family run_lint_timing_selftests
+
 # ═══ ONION-BENCH: INÍCIO DO SUMÁRIO — daqui ao fim é MOTOR outra vez (agregação e veredito) ═══
 
 # ---------------------------------------------------------------------------
