@@ -267,8 +267,16 @@ def base_ref(st=None):
             # ganha o novo ponto de fork, ou nenhum: o merge-base abaixo é o HEAD e o pre-pr recusa citando a saída (A1)
             fb = frozen_base(st, wt, git(['rev-parse', 'HEAD'], wt).stdout.strip())
             if fb: return fb
+        if git(['rev-parse', '--verify', '--quiet', 'refs/remotes/' + tref + '^{commit}'], wt).returncode != 0:
+            # a branch de ambiente nova no origin ainda não está neste clone: busca com refspec explícito (vale também no
+            # clone --single-branch, em que «git fetch origin <t>» não cria a ref de rastreio) (A2 do refutador do SAC-774)
+            git(['fetch', '-q', 'origin', f'+refs/heads/{st["target"]}:refs/remotes/{tref}'], wt)
         mb = git(['merge-base', tref, 'HEAD'], wt)
-        return mb.stdout.strip() if mb.returncode == 0 and re.fullmatch(r'[0-9a-f]{40}', mb.stdout.strip()) else tref
+        if mb.returncode == 0 and re.fullmatch(r'[0-9a-f]{40}', mb.stdout.strip()): return mb.stdout.strip()
+        ib = integration(wt)
+        raise Unmeasured(f'{tref} não tem ponto de fork com o HEAD neste clone (branch de ambiente nova, de história '
+                         'própria, ou fora do origin): declare a base do pre-pr em CYCLE_BASE'
+                         + (f' (a base de integração é origin/{ib}: CYCLE_BASE=origin/{ib})' if ib else ''))
     ib = integration(wt)
     return 'origin/' + ib if ib else 'origin/main'
 
@@ -759,8 +767,7 @@ def measure(st, stage):
         base = base_ref(st)
         ahead = git(['rev-list', '--count', f'{base}..HEAD'], wt)
         if ahead.returncode != 0:
-            raise Unmeasured(f'não medi a distância até {base}' + (f' (busque a branch de destino: git fetch origin {st["target"]})' if st.get('target') else
-                             ' (declare a base em CYCLE_BASE ou integration_branch no .onion-version)'))
+            raise Unmeasured(f'não medi a distância até {base} (declare a base em CYCLE_BASE ou integration_branch no .onion-version)')
         if int(ahead.stdout.strip() or 0) == 0:
             raise Refuse(f'nenhum commit além de {base}: não há o que levar ao PR' + (
                 f' (o HEAD já está em origin/{st["target"]} e o ciclo não tem a base congelada de um pre-pr aceito: '

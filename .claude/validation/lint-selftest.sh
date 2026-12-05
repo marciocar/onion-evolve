@@ -69686,6 +69686,21 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
     o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; rm -f "${sb}/tr3/docs/evolution/cycle/SAC-9.json"
     [ "${rc}" = 1 ] && grep -q 'não vale para ele' <<< "${o}" && grep -q 'CYCLE_BASE' <<< "${o}"; }
   _eccase "o fork novo só vale com a mesma identidade de código (A1)" "    return cand if a and a == b else None" "    return cand" _ec_a1c
+  # ── A2: a branch de ambiente nova no origin (criada depois do clone) é buscada pelo pre-pr; a de história própria
+  # (sem fork com o HEAD) recusa citando CYCLE_BASE e a base de integração, não «git fetch» ──
+  "${G[@]}" -C "${sb}/og" branch envnew "${ogb}"
+  "${G[@]}" -C "${sb}/og" branch envorph "$("${G[@]}" -C "${sb}/og" commit-tree "${ogb}^{tree}" -m orfa)"
+  _ec_a2a() { local o rc; cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"
+    "${G[@]}" -C "${sb}/rg" update-ref -d refs/remotes/origin/envnew 2>/dev/null || true
+    _ec_state full "${sb}/tg" collect,refine,start,task,validate-task,task-check; _ec_dlv push envnew; _ec_card "${AC}" '[]' "${T1}"
+    o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; rm -f "${sb}/tg/docs/evolution/cycle/SAC-9.json"
+    [ "${rc}" = 0 ] && grep -q "\"base\": \"${ogb}\"" "${sb}/st/SAC-9.json"; }
+  _eccase "o pre-pr do push busca a branch de ambiente nova no origin (A2)" "            git(['fetch', '-q', 'origin', f'+refs/heads/{st[\"target\"]}:refs/remotes/{tref}'], wt)" "            pass" _ec_a2a
+  _ec_a2b() { local o rc; cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"
+    _ec_state full "${sb}/tg" collect,refine,start,task,validate-task,task-check; _ec_dlv push envorph; _ec_card "${AC}" '[]' "${T1}"
+    o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; rm -f "${sb}/tg/docs/evolution/cycle/SAC-9.json"
+    [ "${rc}" = 2 ] && grep -q 'CYCLE_BASE=origin/develop' <<< "${o}" && ! grep -q 'git fetch' <<< "${o}"; }
+  _eccase "o destino sem fork com o HEAD recusa citando CYCLE_BASE e a integração (A2)" "        raise Unmeasured(f'{tref} não tem ponto de fork" "        return tref; raise Unmeasured(f'{tref} não tem ponto de fork" _ec_a2b
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
