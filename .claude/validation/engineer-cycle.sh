@@ -64,6 +64,9 @@
 #   engineer-cycle.sh --status [--tsv]               → os cards em ciclo, a etapa de cada um e «recibo: sim/não» por etapa
 #   engineer-cycle.sh lint-pr [--repo DIR]           → o juiz da REGRA 125: PR de maquinaria traz carimbo do ciclo válido
 #                                                      (rc 0 vale · 1 viola, linhas SEV\tcaminho\tmotivo · 2|3 não julgou)
+#   engineer-cycle.sh describe-json                  → o condutor como dado (réguas, comandos, status, recibo, recusas
+#                                                      extraídas da AST de measure/gate/transition), para o mapa vivo
+#                                                      docs/onion/cycle-map.html (SAC-821); não lê estado nem card
 # rc 0 ok · 1 recusado (etapa pulada, artefato ausente ou reprovado, falha do task manager) · 2 uso ou não medi.
 #
 # Estado: um JSON por card em CYCLE_STATE_DIR (padrão: <checkout principal>/.claude/sessions/_cycle/, gitignorado e
@@ -990,9 +993,90 @@ def need_state(card):
     if st is None: raise Refuse(f'{card} não está em ciclo: comece com «engineer-cycle.sh begin {card}»')
     return st
 
+def _render(node):
+    """O texto de uma mensagem do código: a parte literal fica, e cada expressão vira «…» (o valor só existe na hora)."""
+    import ast
+    if isinstance(node, ast.Constant) and isinstance(node.value, str): return node.value
+    if isinstance(node, ast.JoinedStr):
+        return ''.join(v.value if isinstance(v, ast.Constant) else '…' for v in node.values)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add): return _render(node.left) + _render(node.right)
+    if isinstance(node, ast.IfExp): return _render(node.body)
+    return '…'
+
+def _raises(nodes):
+    """As recusas (Refuse) e os «NÃO MEDI» (Unmeasured) levantados em `nodes`, na ordem do código, sem repetição."""
+    import ast
+    out = []
+    for n in nodes:
+        for r in ast.walk(n):
+            if isinstance(r, ast.Raise) and isinstance(r.exc, ast.Call) and isinstance(r.exc.func, ast.Name) \
+                    and r.exc.func.id in ('Refuse', 'Unmeasured') and r.exc.args:
+                item = {'kind': 'recusa' if r.exc.func.id == 'Refuse' else 'nao-medi', 'text': _render(r.exc.args[0])}
+                if item not in out: out.append(item)
+    return out
+
+def _calls(nodes):
+    import ast
+    return sorted({c.func.id for n in nodes for c in ast.walk(n) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)})
+
+def describe():
+    """describe-json (SAC-821): o que o condutor É, como dado, para a projeção docs/onion/cycle-map.html. As réguas, os
+    comandos e os status saem das constantes; as recusas e os verbos do task manager saem da AST do próprio código
+    (measure, gate, transition), nunca de prosa copiada. Determinístico: não lê estado, card, rede nem relógio."""
+    import ast
+    me = os.path.join(HERE, 'engineer-cycle.sh')
+    src = open(me, encoding='utf-8').read()
+    m = re.search(r"<<'PY'\n(.*?)\nPY\n\)", src, re.S)
+    if not m: raise Unmeasured('não achei o bloco python do próprio motor para descrever')
+    tree = ast.parse(m.group(1)); fn = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    stages_ev = {}
+    for node in fn['measure'].body:
+        if not isinstance(node, ast.If): continue
+        t = node.test; variant = 'pr'
+        if isinstance(t, ast.BoolOp):
+            variant = 'push' if any(isinstance(v, ast.Call) and getattr(v.func, 'id', '') == 'push' for v in t.values) else 'pr'
+            t = t.values[0]
+        names = []
+        if isinstance(t, ast.Compare) and isinstance(t.left, ast.Name) and t.left.id == 'stage':
+            c = t.comparators[0]
+            if isinstance(c, ast.Constant): names = [c.value]
+            elif isinstance(c, (ast.Tuple, ast.List)): names = [e.value for e in c.elts if isinstance(e, ast.Constant)]
+        calls = _calls(node.body)
+        for s in names:
+            slot = stages_ev.setdefault(s, {})
+            slot[variant] = {'refusals': _raises(node.body),
+                             'reads_card': 'read_card' in calls, 'uses_gh': 'gh' in calls,
+                             'uses_git': bool({'git', 'remote_head'} & set(calls))}
+    body = next((n.value for n in ast.walk(fn['transition']) if isinstance(n, ast.Assign)
+                 and any(isinstance(x, ast.Name) and x.id == 'body' for x in n.targets)), None)
+    skip = [r for r in _raises(fn['main'].body) if r['text'].startswith('etapa pulada')]
+    # o gate junta os motivos em variáveis (why = sem recibo, art = artefato) antes do raise: lê-se a atribuição
+    gate_msgs = []
+    for n in ast.walk(fn['gate']):
+        if isinstance(n, ast.Assign) and any(isinstance(x, ast.Name) and x.id in ('why', 'art') for x in n.targets):
+            txt = _render(n.value)
+            if txt.strip('… ') and {'kind': 'recusa', 'text': txt} not in gate_msgs: gate_msgs.append({'kind': 'recusa', 'text': txt})
+    return {
+        'schema': 'onion.cycle-describe/v1',
+        'paths': {'full': FULL, 'legacy': FULL_LEGACY, 'light': LIGHT},
+        'commands': CMD, 'commands_push': CMD_PUSH,
+        'status': {'full': STATUS_FULL, 'light': STATUS_LIGHT, 'names': STATUS_DEFAULT, 'env_prefix': 'CYCLE_STATUS_'},
+        'receipt_stages': list(RECEIPT_STAGES), 'receipt_exempt_push': ['pr'],
+        'stages': stages_ev,
+        'gate_refusals': gate_msgs + skip,
+        'transition': {'comment_template': _render(body) if body is not None else None,
+                       'refusals': _raises([fn['transition']]),
+                       'tm_verbs': {'status': ['item.read', 'status.transition'], 'always': ['comment.add'],
+                                    'read': ['item.read']}},
+        'stamp': {'dir': STAMP_DIR, 'written_at': 'pre-pr', 'legacy_cutoff': LEGACY_CUTOFF,
+                  'legacy_soft_until': LEGACY_SOFT_UNTIL},
+    }
+
 def main(argv):
-    if not argv: raise Unmeasured('uso: engineer-cycle.sh begin|next|check|advance|rewind <CARD> … | --status [--tsv]')
+    if not argv: raise Unmeasured('uso: engineer-cycle.sh begin|next|check|advance|rewind <CARD> … | --status [--tsv] | describe-json')
     op = argv[0]
+    if op == 'describe-json':
+        print(json.dumps(describe(), ensure_ascii=False, indent=1, sort_keys=True)); return 0
     if op == '--status':
         d = state_dir(); rows = []
         if os.path.isdir(d):

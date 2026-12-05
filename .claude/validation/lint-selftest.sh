@@ -43482,7 +43482,10 @@ run_radar_staleness_selftests() {
   local rc out fresh_date; fresh_date="$(date +%F)"
 
   printf 'axes:\n  - id: EA\n    last_run: %s\n' "${fresh_date}" > "$d/fresco.yaml"
-  rc=0; out="$(ONION_RADAR_BASELINES="$d/fresco.yaml" bash "${lint}" --only=docs/onion/radar-baselines.yaml 2>&1)" || rc=$?
+  # ONION_CC_EXECPATH DEFINIDO-vazio (2026-12-05, SAC-821): sem ele a sessão que roda um Claude Code mais velho que o do
+  # disco vazava o aviso «esta sessão roda o Claude Code X mas o disco já tem Y» da REGRA 65, e o eixo fresco reprovava
+  # por causa do ambiente de quem roda a bancada, não da guarda
+  rc=0; out="$(ONION_CC_EXECPATH= ONION_RADAR_BASELINES="$d/fresco.yaml" bash "${lint}" --only=docs/onion/radar-baselines.yaml 2>&1)" || rc=$?
   # rc 0 e sem MORREU (2026-10-26): o caso só olhava a saída, e o lint MORRIA calado em toda baseline sem
   # `cc_version:` (o grep do gatilho de versão sob pipefail+set -e) — o "silêncio" passava com o gate morto.
   if grep -q 'REGRA 65' <<< "${out}" || [ "${rc}" -ne 0 ] || grep -q 'MORREU' <<< "${out}"; then
@@ -49045,6 +49048,7 @@ run_regen_completude_selftests() {
     # achou o QUINTO gerador na estreia — que é exatamente a diferença entre conferir por máquina e
     # conferir por quem lembrou.
     "a2a-agent-card.sh"         # deriva de docs/evolution/federation/members.yaml — CORE-ONLY: sem o registro, não há card a emitir no alvo
+    "cycle-map.sh"              # a REGRA 126 é `aplica-se: source` (SAC-821): o mapa vivo do ciclo é projeção do core, e no alvo a regra não se aplica
   )
   local _missing="" _g _x _ok
   while IFS= read -r _g; do
@@ -59297,8 +59301,11 @@ run_selector_per_file_selftests() {
   #     lint-artifacts.sh, cuja REGRA 56 lê docs/evolution/review/<branch>.md; entra pelo mesmo fecho que já liga a
   #     lint_hard_file (a única família nova contra a origin/main d1dca418c). O fecho é por script e só acrescenta,
   #     de propósito; leitora legítima (46 medidas).
+  #     TETO 47 (era 46), medido em 2026-12-05: a família cycle_map do SAC-821 exercita o engineer-cycle.sh (o
+  #     describe-json e a REGRA 126 numa cópia), que monta docs/evolution/review/<branch>.md; entra pelo mesmo fecho por
+  #     script que liga engineer_cycle e cycle_receipt; leitora legítima (47 medidas).
   s="$(_spf_sel --affected docs/evolution/review/zz-spf-residuo.md)"; n="$(_spf_n "${s}")"
-  if [ "${s}" != "ALL" ] && [ "${n}" -le 46 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
+  if [ "${s}" != "ALL" ] && [ "${n}" -le 47 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
      && [[ "${s}" == *",gitattributes_eol,"* ]] && [[ "${s}" != *",vendor_scrub,"* ]] && [[ "${s}" != *",plugin_bundle,"* ]] \
      && [[ "${s}" != *",durable_commit,"* ]]; then
     record_pass "selector-per-file: (a) resíduo ⇒ ${n} famílias, com review_artifact/review_ledger/núcleo, sem varredora de *.md nem quem só varre o ancestral docs/evolution/ (durable_commit)"
@@ -70262,6 +70269,89 @@ PY
   rm -rf "${sb}"
 }
 _family run_cycle_receipt_selftests
+
+# ---------------------------------------------------------------------------
+# cycle_map — o mapa vivo do ciclo e do task manager (SAC-821, REGRA 126 (Mapa vivo do ciclo em sincronia com as
+# fontes da máquina)). O describe-json do motor tem a forma que o gerador lê; o gerador é determinístico, autocontido e
+# a página versionada é a saída dele; e a REGRA 126 MORDE: o mutante muda o comando de uma etapa no motor de uma cópia
+# sem regenerar a página, e a regra reprova. A cópia prova que o mutante aplicou antes de julgar o veredito.
+# ---------------------------------------------------------------------------
+run_cycle_map_selftests() {
+  echo ""
+  echo "▸ cycle_map — describe-json do motor, gerador determinístico e a REGRA 126 com mutante"
+  local gen="${REPO_ROOT}/.claude/validation/cycle-map.sh" eng="${REPO_ROOT}/.claude/validation/engineer-cycle.sh"
+  local page="${REPO_ROOT}/docs/onion/cycle-map.html"
+  [ -f "${gen}" ] && [ -f "${eng}" ] || { record_fail "cycle_map: SUT ausente" "${gen} ou ${eng}"; return; }
+  if ! (command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' >/dev/null 2>&1); then
+    local rc=0; bash "${gen}" >/dev/null 2>&1 || rc=$?
+    if [ "${rc}" -eq 3 ]; then record_pass "cycle_map: sem python+yaml → exit 3 (gracioso)"
+    else record_fail "cycle_map: sem python+yaml" "esperava rc 3, veio ${rc}"; fi
+    return; fi
+  # (a) a forma do describe-json: as réguas do motor, uma entrada por etapa medida e recusa extraída da AST
+  local dj rc=0; dj="$(bash "${eng}" describe-json 2>&1)" || rc=$?
+  if [ "${rc}" -eq 0 ] && python3 -c '
+import json, sys
+d = json.loads(sys.stdin.read())
+assert d["schema"] == "onion.cycle-describe/v1"
+full = d["paths"]["full"]
+assert full[0] == "collect" and full[-1] == "done" and "work" in full and "work" not in d["paths"]["legacy"]
+assert set(d["stages"]) == set(full), sorted(set(d["stages"]) ^ set(full))
+for s in full:
+    assert d["stages"][s]["pr"]["refusals"], s
+assert any(r["text"].startswith("sem recibo") for r in d["gate_refusals"])
+assert any(r["text"].startswith("etapa pulada") for r in d["gate_refusals"])
+assert d["transition"]["comment_template"].startswith("🔁")
+' <<< "${dj}" 2>/dev/null; then
+    record_pass "cycle_map: describe-json tem as réguas, uma entrada por etapa com recusa e as recusas do gate"
+  else record_fail "cycle_map: describe-json" "forma inesperada (rc ${rc}): $(head -c 200 <<< "${dj}")"; fi
+  local d2; d2="$(bash "${eng}" describe-json 2>&1)"
+  if [ "${dj}" = "${d2}" ]; then record_pass "cycle_map: describe-json determinístico"
+  else record_fail "cycle_map: describe-json" "varia entre execuções"; fi
+  # (b) o gerador: autocontido, determinístico, e a página versionada é a saída dele
+  local h1 h2; h1="$(bash "${gen}" "${REPO_ROOT}" 2>&1)"; h2="$(bash "${gen}" "${REPO_ROOT}" 2>&1)"
+  if grep -q '^<!doctype html>' <<< "${h1}" && grep -q '</html>' <<< "${h1}" && grep -q 'id="data"' <<< "${h1}"; then
+    record_pass "cycle_map: HTML com os dados embutidos"
+  else record_fail "cycle_map: html" "saída inesperada: $(head -c 200 <<< "${h1}")"; fi
+  if grep -qiE 'src=.?https?://|<script src|<link [^>]*href=.?https?://|fetch\(|@import' <<< "${h1}"; then
+    record_fail "cycle_map: autocontido" "tem dependência de rede (script, folha, fetch ou import)"
+  else record_pass "cycle_map: autocontido (sem script, folha, fetch nem import de rede)"; fi
+  if [ "${h1}" = "${h2}" ]; then record_pass "cycle_map: gerador determinístico (duas rodadas, mesmo arquivo)"
+  else record_fail "cycle_map: determinismo" "o HTML varia entre execuções"; fi
+  if [ -f "${page}" ] && [ "${h1}" = "$(cat "${page}")" ]; then record_pass "cycle_map: docs/onion/cycle-map.html é a saída do gerador"
+  else record_fail "cycle_map: página defasada" "regenere: bash .claude/validation/cycle-map.sh > docs/onion/cycle-map.html"; fi
+  # (c) a REGRA 126 numa cópia: em dia passa; o mutante no motor sem regenerar reprova; sem página reprova
+  local sb; sb="$(TMPDIR=/tmp mktemp -d)"; sb="$(cd "${sb}" && pwd -P)"
+  mkdir -p "${sb}/.claude/validation" "${sb}/.claude/utils" "${sb}/docs/onion" "${sb}/docs/evolution" "${sb}/docs/knowledge-base/concepts"
+  local f; for f in lint-artifacts.sh projection-safety.sh cycle-map.sh engineer-cycle.sh cycle-classify.sh lint-rules.md; do
+    cp "${REPO_ROOT}/.claude/validation/${f}" "${sb}/.claude/validation/"; done
+  cp -a "${REPO_ROOT}/.claude/commands" "${sb}/.claude/commands"
+  mkdir -p "${sb}/.claude/utils/task-manager/adapters"
+  cp "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${sb}/.claude/utils/task-manager/"
+  cp "${REPO_ROOT}"/.claude/utils/task-manager/adapters/*.capabilities.tsv "${REPO_ROOT}"/.claude/utils/task-manager/adapters/*.py "${sb}/.claude/utils/task-manager/adapters/"
+  cp -a "${REPO_ROOT}/docs/evolution/cycle" "${sb}/docs/evolution/cycle"
+  cp "${REPO_ROOT}/docs/knowledge-base/concepts/onion-guardrails.md" "${sb}/docs/knowledge-base/concepts/"
+  bash "${sb}/.claude/validation/cycle-map.sh" "${sb}" > "${sb}/docs/onion/cycle-map.html" 2>/dev/null
+  local out; out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/.claude/validation/engineer-cycle.sh" 2>&1 || true)"
+  if ! grep -q 'REGRA 126' <<< "${out}" && grep -q 'Sumário' <<< "${out}"; then
+    record_pass "cycle_map: REGRA 126 cala com a página em dia"
+  else record_fail "cycle_map: REGRA 126 em dia" "acusou ou não rodou: $(grep -m2 'REGRA 126\|Sumário' <<< "${out}")"; fi
+  # o MUTANTE: o comando da etapa refine muda no motor da cópia, e a página não é regenerada
+  sed -i "s|'refine': '/product:refine {c}'|'refine': '/product:refine-mutante {c}'|" "${sb}/.claude/validation/engineer-cycle.sh"
+  if ! grep -q "/product:refine-mutante" "${sb}/.claude/validation/engineer-cycle.sh"; then
+    record_fail "cycle_map: mutante" "o sed não aplicou: a âncora do CMD da etapa refine mudou no motor"
+  else
+    out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/.claude/validation/engineer-cycle.sh" 2>&1 || true)"
+    if grep -q 'HARD.*REGRA 126\|REGRA 126.*diverge' <<< "${out}"; then
+      record_pass "cycle_map: mutante morde (etapa mudada no motor sem regenerar a página → REGRA 126 HARD)"
+    else record_fail "cycle_map: mutante" "a REGRA 126 não mordeu: $(grep -m3 'REGRA 12' <<< "${out}")"; fi
+  fi
+  rm -f "${sb}/docs/onion/cycle-map.html"
+  out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/.claude/validation/cycle-map.sh" 2>&1 || true)"
+  if grep -q 'REGRA 126.*a página não existe' <<< "${out}"; then record_pass "cycle_map: sem a página → REGRA 126 HARD"
+  else record_fail "cycle_map: sem página" "a REGRA 126 não acusou a ausência: $(grep -m2 'REGRA 12' <<< "${out}")"; fi
+  rm -rf "${sb}"
+}
+_family run_cycle_map_selftests
 
 # ---------------------------------------------------------------------------
 # session_open — ops/session-open.sh: o ABRIDOR ÚNICO das sessões (core-only, D_SESSION_CAP_8_AND_TMUX_MIGRATION_1116),

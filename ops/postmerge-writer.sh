@@ -67,7 +67,7 @@ say() { echo "postmerge-writer: $*" >&2; }
 _COVERED="docs/onion/inventory.md docs/onion/graph.md docs/onion/testing-state.md docs/onion/testing-inventory.md
 docs/onion/kg-read-index.tsv docs/onion/federation-console.html docs/backlog.md .claude/validation/lint-rules.md
 docs/onion/federation-map.md .claude-plugin/marketplace.json docs/onion/agent-card.json .claude/validation/house-codes.tsv
-docs/knowledge-base/index.md"
+docs/knowledge-base/index.md docs/onion/cycle-map.html"
 regen_all() {  # na árvore corrente (a raiz do repo); rc≠0 se algum gerador falhou (a projeção boa fica intacta: cada um troca por temp)
   # os geradores DA ÁRVORE que vai ser escrita (caminho relativo), nunca os do checkout que disparou o job: a main
   # que andou pode ter trazido gerador novo, e regenerar com o velho escreveria projeção que o lint dela reprova

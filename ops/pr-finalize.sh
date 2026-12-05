@@ -387,6 +387,12 @@ _regen() {  # regenera TODA projeção gerada com catraca no lint e stageia só 
     bash .claude/validation/federation-console.sh > "${con}" || { rm -f "${con}"; die "federation-console.sh falhou"; }
     [ -s "${con}" ] && mv "${con}" docs/onion/federation-console.html || rm -f "${con}"
   fi
+  # o mapa vivo do ciclo (SAC-821, REGRA 126): projeção dos carimbos do ciclo, que o rebase traz de outros PRs
+  if [ -f .claude/validation/cycle-map.sh ]; then
+    local cmap; cmap="$(mktemp)"
+    bash .claude/validation/cycle-map.sh > "${cmap}" || { rm -f "${cmap}"; die "cycle-map.sh falhou"; }
+    [ -s "${cmap}" ] && mv "${cmap}" docs/onion/cycle-map.html || rm -f "${cmap}"
+  fi
   # catálogo da raiz (REGRA 76 (marketplace.json da raiz aponta o repo PÚBLICO e é projeção dos manifestos)): projeção dos manifestos desde a F4 das portas (2026-10-10). O --write já
   # escreve por temp+mv (o gerador lê o topo do próprio arquivo).
   if [ -f .claude/validation/marketplace-root-check.sh ] && [ -f .claude-plugin/marketplace.json ]; then
