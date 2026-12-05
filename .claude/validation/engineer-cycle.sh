@@ -1027,7 +1027,8 @@ def main(argv):
             if 'pre-pr' in st['stages']:
                 raise Unmeasured(f'{card} já passou do pre-pr com entrega {st.get("delivery") or "pr"}: a entrega não muda depois dele '
                                  f'(«engineer-cycle.sh rewind {card} pre-pr» antes)')
-            st.update(delivery=dlv, target=tgt); save(st)
+            # a base congelada é do destino antigo: trocar o destino depois de um rewind a deixava defasada (A5 do refutador)
+            st.update(delivery=dlv, target=tgt); st.pop('base_sha', None); st.pop('base_head', None); save(st)
             print(f'{card}: entrega agora {dlv}' + (f' em {tgt}' if tgt else '')); return 0
         if st:
             if opts.get('--full') and st['path'] == 'trivial':

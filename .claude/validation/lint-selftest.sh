@@ -69708,6 +69708,12 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
     EC_WHY="origin/: ${ra} ${a} | refs/heads/: ${rb} ${b}"
     [ "${ra}" = 2 ] && [ "${rb}" = 2 ] && grep -q 'sem prefixo' <<< "${a}" && grep -q 'sem prefixo' <<< "${b}"; }
   _eccase "begin recusa o --target com prefixo origin/ ou refs/ (A4)" "        if tgt is not None and tgt.startswith(('origin/', 'refs/', 'remotes/')):" "        if False:" _ec_a4
+  # ── A5: trocar o destino depois de um rewind limpa a base congelada do destino antigo ──
+  _ec_a5() { local o rc; cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"
+    _ec_state full "${sb}/tg" collect,refine; _ec_dlv push staging; _ec_frz "${ogb}" "${ogb}"
+    o="$(_ec "$1" begin SAC-9 --delivery push --target envnew 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o} | $(cat "${sb}/st/SAC-9.json")"
+    [ "${rc}" = 0 ] && ! grep -q 'base_sha\|base_head' "${sb}/st/SAC-9.json" && grep -q '"target": "envnew"' "${sb}/st/SAC-9.json"; }
+  _eccase "trocar o destino limpa a base congelada (A5)" "st.pop('base_sha', None); st.pop('base_head', None); save(st)" "save(st)" _ec_a5
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
