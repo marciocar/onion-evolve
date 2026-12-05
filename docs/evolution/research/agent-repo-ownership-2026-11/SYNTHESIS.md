@@ -57,7 +57,8 @@ a natureza do membro, um enum fechado no `members-validate.sh`, e a paridade de 
 
 **As peças declaradas:** `onion-kg-ssot`, `onion-curation` e `onion-messaging`. As worktrees `onion-kg-ssot-*` não são
 peças. O `onion-bridge` não virou membro: ele é a infra que hospeda o endpoint A2A do core (`a2a.host`), e os
-conectores dele ficam sob a peça `onion-messaging`, como diz o selo.
+conectores dele ficam sob a peça `onion-messaging`, como diz o selo. (Atualização de 2026-12-05, SAC-811: ele
+virou membro, `kind: method` e `class: internal`, com `owner_session: onion-messaging`; nó D_ONION_BRIDGE_MEMBER_1205.)
 
 **Onde mora:** `.claude/validation/baton-pulse.sh` (classes `PIECE_*`), cláusula 8 de
 `.claude/commands/common/prompts/baton-doctrine.md`, e os casos (ag) a (am) de `run_baton_pulse_selftests`.

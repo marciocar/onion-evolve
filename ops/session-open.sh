@@ -40,6 +40,8 @@
 #     (`tmux -L <nome>`): a queda de um servidor leva só aquela sessão (2026-11-22: o servidor único levou cinco).
 #     O core (kind: source, sem owner_session) fica FORA do --all por desenho deste passo: ele é quem roda o abridor;
 #     abre-se à mão (`session-open.sh core`). Entrar no --all é decisão do maestro (2º passo da migração).
+#     A sessão dona de VÁRIOS repos (a casa e os repos de serviço com a mesma owner_session) abre uma vez, na casa (o
+#     membro cujo id é o nome); sem casa com pasta git, segue abrindo em cada pasta (SAC-811).
 #   · A lista de peers do harness é obrigatória para CRIAR: a sessão de fundo não aparece no /proc como `claude`, e só a
 #     lista diz que ela está viva neste checkout ou que o id já roda noutro lugar. Sem a lista, recusa (rc 3).
 #   · «VIVA» TEM UMA REGRA SÓ (2026-11-24): .claude/utils/orchestration/session-liveness.sh, a mesma do baton-pulse.sh.

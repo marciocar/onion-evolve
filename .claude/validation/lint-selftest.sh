@@ -70861,15 +70861,20 @@ print(s[a:b].replace("'"'"'\"'"'"'\"'"'"'", "'"'"'"))' "${pmv}")" || { SO_WHY="n
   _so_dn3() { local r rc; if r="$(env -u CI -u GITHUB_ACTIONS ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista.tsv" ONION_OWNERSHIP_CORE=onion-bancada/core bash "${SO_OWN:-${own}}" who alpha --members "${SO_AMB:-${sb}/members-amb.yaml}" 2>&1)"; then rc=0; else rc=$?; fi
     SO_WHY="rc=${rc} $(tr '\n' ' ' <<< "${r}")"; [ "${rc}" = 2 ] && grep -qF 'ambíguo' <<< "${r}"; }
   _so_case_own "(dn3) desempate: acerto de outra sessão (a pasta com o mesmo nome) segue ambíguo (rc 2)" _so_dn3 \
-    'awk -F'\''\t'\'' -v q="${q}" '\''$4 != q { bad = 1 } END { exit bad }'\'' <<< "${hits}"; then' 'true; then'
+    'awk -F'\''\t'\'' -v q="${q}" '\''$3 != q { bad = 1 } END { exit bad }'\'' <<< "${hits}"; then' 'true; then'
   _so_dn4() { SO_AMB="${sb}/members-amb2.yaml" _so_dn3 "$1"; }
-  _so_case_own "(dn4) desempate: a casa que não declara a sessão segue ambígua (rc 2)" _so_dn4 \
-    "'\$1 == q && \$3 == q'" "'\$1 == q'"
+  _so_case_own "(dn4) desempate: a casa que não declara a sessão (nome só da pasta) segue ambígua (rc 2)" _so_dn4 \
+    "'\$3 != q { bad = 1 }" "'\$4 != q { bad = 1 }"
   _so_tr "${HM}/casa" 55555555-casa casa "$((NOW - 60))"   # a conversa da casa: o --all retoma por id, sem --new
   _so_dn2() { local r; r="$(SO_TSESS="" SO_MEMBERS="${sb}/members-dona.yaml" _so_run "$1" --all --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "$(grep -o 'new-session -d -s casa -c [^ ]*' <<< "${r}" | sort -u)" = "new-session -d -s casa -c ${HM}/casa" ] && ! grep -qF "${HM}/svcX" <<< "${r}"; }
   _so_case "(dn2) --all: a sessão dona de vários repos abre uma vez, na casa, nunca no repo de serviço" _so_dn2 \
     'if (!(f[1] in home) || f[3] == f[1]) print' 'print'
+  # (dn5) sessão de vários repos SEM casa (nenhum id igual ao nome): o --all segue abrindo em cada pasta, como antes
+  _so_dn5() { local r; r="$(SO_TSESS="" SO_MEMBERS="${sb}/members-multi.yaml" _so_run "$1" --all --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    grep -qF "${HM}/multiA" <<< "${r}" && grep -qF "${HM}/multiB" <<< "${r}"; }
+  _so_case "(dn5) --all: sessão de vários repos sem casa segue em cada pasta" _so_dn5 \
+    'if (!(f[1] in home) || f[3] == f[1]) print' 'if (f[3] == f[1]) print'
   # (t) as superfícies que ensinam a reiniciar a sessão (o aviso do hook de versão, o censo de atualidade e a REGRA 65)
   #     ensinam a retomada pelo id exato, nunca `/exit → claude --continue` (D_SESSION_ACCESS_TMUX_MOSH_RESUME_BY_ID_1120).
   #     Mutante: devolver a forma antiga a cada uma e exigir que o caso reprove.
