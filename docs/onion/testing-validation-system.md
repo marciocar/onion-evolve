@@ -402,8 +402,8 @@ As 4 camadas acima validam o **projeto-alvo**. A 5ª camada é **meta**: valida 
 tempo fora das regras; o stdout e o código de saída não mudam (a família `lint_timing` da bancada prova). Variáveis:
 `ONION_LINT_TIMING_TOP` (padrão 10), `ONION_LINT_TIMING_FILE=<caminho>` (TSV `microssegundos<TAB>regra`, gravado regra a
 regra, sobrevive a timeout) e `ONION_LINT_RULE_SOFT_S` (padrão 15 s: «AVISO SOFT» só no stderr, porque tempo depende da
-carga). Se o lint morrer, ele nomeia a regra em curso. A medição achou a regressão de 12/2026: o parse em UTF-8 do programa
-awk do `kg-radar.sh` (~7x por chamada), curado com o parse em `LC_ALL=C` e o awk no locale de quem chamou. O `--only`
+carga). Se o lint morrer, ele nomeia a regra em curso. A medição achou a regressão de 12/2026: em UTF-8, o bash gasta ~7x por chamada
+na expansão da palavra que guarda o programa awk do `kg-radar.sh` (não no parse), curada com a expansão em `LC_ALL=C` e o awk no locale de quem chamou. O `--only`
 também escopa a REGRA 62 (Projeção GERADA em sincronia com a fonte (docs/backlog.md)): ela só roda quando o alvo é um
 grafo, a projeção, o gerador ou um dos motores.
 
