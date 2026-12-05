@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1562 itens abertos** em 197 grafo(s) com aberto (de 258 no escopo) · 186 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1561 itens abertos** em 197 grafo(s) com aberto (de 258 no escopo) · 186 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -88,13 +88,12 @@
 | 2.4 | `E_R3_TST_EMAIL_PESSOAL_VS_CORPORATIVO` | compartilhamento-individuo-organizacao-2026-09 | ANCORADA COM RESSALVA DURA DE LOCATOR (tier 5, nao 9): o TST distingue e-mail PESSOAL (provedor proprio, protegido pela inviolabil |
 | 2.4 | `E_R3_TST_PROPORCIONALIDADE_PARCIMONIA_NA_ILICITUDE` | compartilhamento-individuo-organizacao-2026-09 | ANCORADA COM RESSALVA DE LOCATOR (tier 5): o acordao invoca o principio da PROPORCIONALIDADE para exigir PARCIMONIA na qualificaca |
 
-## orchestration-interface-2026-12 — 18 item(ns)
+## orchestration-interface-2026-12 — 17 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 126.5 | `C_OPCAO_4_HIBRIDO_FILA_DO_MAESTRO` | orchestration-interface-2026-12 | OPÇÃO (4) — híbrido: tmux segue como execução; estado empurrado por hooks + pulso; fila de decisões do maestro como vista  |
 | 126.0 | `Q_ORCHESTRATION_INTERFACE_1204` | orchestration-interface-2026-12 | Qual a melhor interface de orquestração e visualização do Onion e do ecossistema (core e irmãs em tmux na VPS, grafo SSOT, Li |
-| 60.5 | `D_ORCHESTRATION_INTERFACE_1204` | orchestration-interface-2026-12 | DECISÃO ABERTA: interface de orquestração do ecossistema — (1) terminal+tmux+baton, (2) painel próprio, (3) produto de merca |
 | 30.6 | `E_LACUNAS_ORCHESTRATION_INTERFACE_R2_1204` | orchestration-interface-2026-12 | LACUNAS (rodada 2): 6 documentos lidos, 0 inalcançáveis; 28 claims, 20 ancoradas e 8 rejeitadas (7 EXAGERADA, 1 NAO-ENCONTRADA). |
 | 27.5 | `C_ORCHESTRATION_R2_SEAMS_FOR_CONTROL_PLANE_1204` | orchestration-interface-2026-12 | SUPERAÇÃO A COSTURAR (rodada 2, não medida): escritor de estado do Onion por hooks com perguntas via AskUserQuestion; aprovaç |
 | 20.4 | `E_LACUNAS_ORCHESTRATION_INTERFACE_1204` | orchestration-interface-2026-12 | LACUNAS: 23 claims confirmadas, 2 refutadas por fonte, 0 não verificadas; 44 fontes e 36 claims cortadas por orçamento. Elenxo:  |
