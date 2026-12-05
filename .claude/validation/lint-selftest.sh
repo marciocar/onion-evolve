@@ -69600,7 +69600,7 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
     _ec_card "${AC}" '[]' "${T1}"; _ec_stg "${pc2}"
     o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; rm -f "${sb}/tpush/docs/evolution/cycle/SAC-9.json"
     [ "${rc}" = 0 ] && grep -q "\"base\": \"${ogb}\"" "${sb}/st/SAC-9.json"; }
-  _eccase "o pre-pr depois do push mede contra a base congelada" "        if st.get('base_sha') and git(['merge-base', '--is-ancestor', 'HEAD', tref], wt).returncode == 0: return st['base_sha']" "        pass" _ec_p11
+  _eccase "o pre-pr depois do push mede contra a base congelada" "            fb = frozen_base(st, wt, git(['rev-parse', 'HEAD'], wt).stdout.strip())" "            fb = None" _ec_p11
   # (p12) o comentário do PRÓPRIO condutor que cita o aceite não fecha o done; nem o card sem comentário; nem o aceite
   # sem linha de STATUS (a recusa diz que achou o comentário sem veredito)
   local DOWN='[{"createdAt":"2026-12-02T09:30:00.000Z","body":"🔁 **Ciclo /engineer:cycle — etapa `pr` aceita**\n- próxima: ACEITE DA ENTREGA, STATUS ACEITA"}]'
@@ -69656,6 +69656,36 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
     o="$(_ec "$1" advance SAC-9 pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'é a do próprio card' <<< "${o}" && ! grep -q '"pr":' "${sb}/st/SAC-9.json"; }
   _eccase "o pr do push recusa o destino igual à branch do card (B1)" "        if br == tgt: raise Refuse(" "        if False: raise Refuse(" _ec_b1d
+  # ── A1 do refutador do SAC-774: o push recusado em non-ff (o colega empurrou), o card rebaseado sobre origin/staging e
+  # empurrado. r1 = o card sobre ogb; col = o colega (código em y.sh); r1p = r1 rebaseado sobre col; r3 = r1p + mais código ──
+  local col r1 r1p r3
+  "${G[@]}" -C "${sb}/rg" worktree add -q -b feat/col "${sb}/tcol" "${ogb}"
+  printf 'colega\n' > "${sb}/tcol/.claude/validation/y.sh"; "${G[@]}" -C "${sb}/tcol" add -A; "${G[@]}" -C "${sb}/tcol" commit -qm "feat: colega"
+  col="$("${G[@]}" -C "${sb}/tcol" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/rg" worktree add -q -b feat/r1 "${sb}/tr1" "${ogb}"
+  printf 'r1\n' >> "${sb}/tr1/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tr1" commit -qam "feat: SAC-9 r1"; r1="$("${G[@]}" -C "${sb}/tr1" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/rg" worktree add -q -b feat/r2 "${sb}/tr2" "${col}"; "${G[@]}" -C "${sb}/tr2" cherry-pick "${r1}" >/dev/null
+  r1p="$("${G[@]}" -C "${sb}/tr2" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/rg" worktree add -q -b feat/r3 "${sb}/tr3" "${r1p}"
+  printf 'r3\n' >> "${sb}/tr3/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tr3" commit -qam "feat: SAC-9 r3"; r3="$("${G[@]}" -C "${sb}/tr3" rev-parse HEAD)"
+  _ec_frz() { BS="$1" BH="$2" python3 -c 'import json,os,sys; p=sys.argv[1]; st=json.load(open(p)); st["base_sha"]=os.environ["BS"]; st["base_head"]=os.environ["BH"]; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"; }
+  # (a1a) a etapa pr aceita a cabeça rebaseada com a mesma identidade de código e recongela a base no fork novo (col)
+  _ec_a1a() { local o rc; _ec_prpush "${sb}/tr2" "${r1}"; _ec_frz "${ogb}" "${r1}"; _ec_stg "${r1p}"
+    o="$(_ec "$1" advance SAC-9 pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && grep -q "\"rebased_base\": \"${col}\"" "${sb}/st/SAC-9.json" && grep -q "\"base_sha\": \"${col}\"" "${sb}/st/SAC-9.json"; }
+  _eccase "o pr do push aceita o card rebaseado sobre o colega e recongela a base (A1)" "    if not bh or git(['merge-base', '--is-ancestor', bh, commit], wt).returncode == 0: return bs" "    return bs" _ec_a1a
+  # (a1b) rewind e pre-pr de novo depois do rebase e do push: a base é o fork novo, não a congelada (o código do colega fora)
+  _ec_a1b() { local o rc; _ec_state full "${sb}/tr2" collect,refine,start,task,validate-task,task-check; _ec_dlv push staging
+    _ec_frz "${ogb}" "${r1}"; _ec_card "${AC}" '[]' "${T1}"; _ec_stg "${r1p}"
+    o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; rm -f "${sb}/tr2/docs/evolution/cycle/SAC-9.json"
+    [ "${rc}" = 0 ] && grep -q "\"base\": \"${col}\"" "${sb}/st/SAC-9.json"; }
+  _eccase "o pre-pr depois do rebase mede contra o fork novo, sem o código do colega (A1)" "    if not bh or git(['merge-base', '--is-ancestor', bh, commit], wt).returncode == 0: return bs" "    return bs" _ec_a1b
+  # (a1c) o card que mudou de código depois do rebase não ganha fork por chute: o pre-pr recusa e cita CYCLE_BASE
+  _ec_a1c() { local o rc; _ec_state full "${sb}/tr3" collect,refine,start,task,validate-task,task-check; _ec_dlv push staging
+    _ec_frz "${ogb}" "${r1}"; _ec_card "${AC}" '[]' "${T1}"; _ec_stg "${r3}"
+    o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; rm -f "${sb}/tr3/docs/evolution/cycle/SAC-9.json"
+    [ "${rc}" = 1 ] && grep -q 'não vale para ele' <<< "${o}" && grep -q 'CYCLE_BASE' <<< "${o}"; }
+  _eccase "o fork novo só vale com a mesma identidade de código (A1)" "    return cand if a and a == b else None" "    return cand" _ec_a1c
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
