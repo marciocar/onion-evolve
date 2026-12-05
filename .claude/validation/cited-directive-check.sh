@@ -42,6 +42,8 @@
 #    bancada confere se o binário INSTALADO ainda contém a ESTRUTURA dos 3 trechos, com todo identificador
 #    como curinga (renomear não é deriva; mudar o comportamento é), e a REGRA 65 (Radar de mundo com baseline DATADA por eixo) acusa a versão nova.
 #    Onde o binário não está (o CI), a deriva do Claude Code NÃO é medida: só a cópia.
+#    O molde confere as regex, a condição da máscara e o laço; o comprimento do preenchimento da máscara e o
+#    corpo da normalização (v_a) NÃO são conferidos.
 #  · Diretiva viva numa linha de prosa comum é tratada como INTENCIONAL — é a forma das diretivas de
 #    verdade, e intenção não se mede. Exemplo escrito em prosa nua, em tabela ou em lista passa.
 #  · NÃO vê bloco de código por RECUO de 4 espaços (fn12 do Elenxo): distinguir dele a continuação de
