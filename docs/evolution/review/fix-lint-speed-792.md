@@ -1,10 +1,9 @@
 ---
-branch: main
-pr: pendente
+branch: fix/lint-speed-792
+pr: 1842
 date: 2026-12-05
-reviewed_diff_sha256: 10a1ea975ad0b1f875825727569ce6625e5294e4804bcc60c380cf4fbfc80763
-reviewed_code_sha256: 0537fda38844a8bdee4c868526d2717e246059405c1e80b3da7e9bfc091acbd5
-reviewed_head: d7590a6e04f924dafacf2eefa1775f9494b353d2
+reviewed_diff_sha256: pendente
+reviewed_head: ec48226b505c86870725fa4565e02fe8d544d65a
 findings_total: 12
 findings_real: 7
 findings_blocking: 1
@@ -39,6 +38,8 @@ Curas do CI do #1842 (5ce78a964, 55974f57f, 27242a724), lidas por refutador isol
 8. (observação) o teto do caso (a) de selector_per_file anda sem folga (43, 45, 46): toda família nova que cubra lint-artifacts.sh o sobe.
 9. (baixo, SAC-800) rodado como root, o bash não herda PS4 do ambiente e o (c2) reprova com «awk não rastreado» (falso vermelho, nunca falso verde).
 10. (observação) o (f-o) novo de house_codes_gen é o único que pega a REGRA 62 ignorando o --only (mutante medido).
+
+11. Carimbo do ciclo regravado sobre as curas (ec48226b5): leitura curta de refutador isolado, APROVADO (só o carimbo, pre_pr_head = 417f4ab7c, juiz da REGRA 125 OK).
 
 ## Mutantes
 
