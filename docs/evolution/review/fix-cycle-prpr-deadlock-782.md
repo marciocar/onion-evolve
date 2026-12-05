@@ -2,7 +2,8 @@
 branch: fix/cycle-prpr-deadlock-782
 pr: pendente
 date: 2026-12-05
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 3507269e8fb9b6159e73feb17406c8f865dc1ba4cf99a75e2cd8523e889423f5
+reviewed_code_sha256: 7756e67cf50c0111082078e98707233815bdddd1aa73279aa8c6b2e804089b75
 reviewed_head: 3cd70cc6b
 findings_total: 12
 findings_real: 12
