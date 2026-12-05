@@ -1650,6 +1650,15 @@ check_generated_projection_sync() {
     # a R58 escapa de julgar repo que não tem o artefato. Silêncio aqui é correto.
     [ -f "${gen}" ] || continue
     [ -f "${tracked}" ] || continue
+    # Honra --only (SAC-792): as duas projeções nascem dos grafos, então só o grafo, a projeção, o gerador ou um
+    # dos motores (radar, este lint) a afetam. Sem isto, todo `--only` do selftest pagava ~42 s regenerando o
+    # backlog dos grafos para julgar um README (medido em 2026-12-05). A passada cheia segue julgando sempre.
+    if [ -n "${ONLY_PATH}" ]; then
+      case "${ONLY_PATH}" in
+        *.kg.yaml|*.kg.json|"${tracked}"|"${gen}"|*/kg-radar.sh|*/lint-artifacts.sh) : ;;
+        *) continue ;;
+      esac
+    fi
 
     tmp="$(mktemp)"
     if _gen_into "${tmp}" "${tracked}" "${tracked}" -- bash "${gen}" --markdown &&
