@@ -174,7 +174,7 @@ nodes:
     confidence: 0.6
     verified_at: "2026-12-05"
     verified_against: "ps e uptime em 2026-12-05 ~14:56Z: load 17,47 em 8 núcleos, 11 processos lint-selftest.sh na worktree cycle-deadlock-782 e 9 na cc-update-801; card SAC-812 criado 15:01Z"
-    label: "Fila de bancada na máquina (SAC-812): as bancadas pesadas pegam fichas de um jobserver fifo único que o core cria e serve (N = nproc, no protocolo do make 4.4) antes de abrir filhos, respeitando o jobserver de MAKEFLAGS se já houver um, com fail-open declarado."
+    label: "Fila de bancada (SAC-812): as bancadas pesadas pegam fichas de um jobserver fifo que o core cria e serve (N = nproc, protocolo do make 4.4) antes de abrir filhos, com fail-open declarado."
     narrative: "Proposta da sessão do core, a selar no merge do card. Menor fatia: lint-selftest.sh --child e o pré-voo do pr-finalize pegam e devolvem a ficha (trap). Critérios no card: duas bancadas nunca somam mais que nproc filhos ativos, mutante que morde, parede sozinha até 5% pior, ficha perdida não trava. Fatias seguintes: seleção por impacto e cache por conteúdo (SAC-800); o pré-voo com --jobs auto (SAC-802) passa a usar as fichas."
     provenance:
       source: "medição da sessão do core e a espiada E_PEEK_BENCH_JOBSERVER_1205"
