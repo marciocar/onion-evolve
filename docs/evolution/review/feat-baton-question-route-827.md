@@ -2,7 +2,8 @@
 branch: feat/baton-question-route-827
 pr: 1849
 date: 2026-12-05
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 0892e97fa609a811b323281eed056b14cc031571a4fc64e782423f4033581ecc
+reviewed_code_sha256: 13c33199d07f11b5e5ab52abec3182f38ca0a52a3f2452df4d533bb731377cc7
 reviewed_head: 5d9b28b0e
 findings_total: 17
 findings_real: 15
