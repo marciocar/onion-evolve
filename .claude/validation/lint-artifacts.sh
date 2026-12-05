@@ -6880,6 +6880,11 @@ check_projection_not_in_pr
 #   SÓ NO CONTEXTO DE PR (GITHUB_EVENT_NAME=pull_request): o CI e o pr-finalize, que roda o lint com esse ambiente.
 #   O pre-commit e o gate do próprio pre-pr não julgam: exigir antes do pre-pr seria circular (o carimbo nasce nele), e
 #   no pre-commit travaria o commit da correção que o rewind pede.
+#   A BASE (SAC-774): CYCLE_BASE (override) → origin/<GITHUB_BASE_REF> (o destino do PR no CI) → origin/main. A base
+#   gravada no carimbo (o pre-pr mediu o code_id com ela) só substitui essa se for origin/<GITHUB_BASE_REF> ou
+#   origin/<branch de integração>, existir no clone e NÃO contiver o pre_pr_head nem o HEAD; e o code_id igual ao
+#   sha256 do vazio reprova. Antes valia qualquer origin/<x>, e origin/<a branch do próprio PR> fazia o carimbo
+#   universal (B2 do refutador do SAC-774).
 #   O QUE MEDE (engineer-cycle.sh lint-pr): o diff contra a base classificado pelo cycle-classify.sh (a fonte única);
 #   trivial passa pelo caminho leve; importante exige um carimbo do PR com caminho full, todas as etapas até o pre-pr
 #   aceitas, recibo em cada etapa com comando (ciclo novo) e o código do HEAD igual ao do pre-pr (pre_pr_head ancestral:

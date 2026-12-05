@@ -67,7 +67,8 @@ o `advance` recusa «sem recibo» quando o comando da etapa não deixou recibo d
    pr-finalize) vale no `pr` e no `done` quando a identidade do código é a do pre-pr e o resto é carimbo; sem
    rebase decide só o delta desde o pre-pr, que pega até linha movida (a identidade do código não a vê).
 6. **`done`** só depois do merge feito pelo caminho humano da casa; o condutor mede e fecha o card.
-7. **Entrega por push direto, sem PR** (SAC-774): `begin <CARD> --delivery push --target <branch>`. O `pr`
+7. **Entrega por push direto, sem PR** (SAC-774): `begin <CARD> --delivery push --target <branch>`, com o
+   destino sem prefixo, já no origin e nunca a branch do próprio card. O `pr`
    mede o push em fast-forward em `origin/<branch>` (sem recibo: push é git direto) e o `done` mede o comentário
    «ACEITE DA ENTREGA» com `ACEITA` no card. A base do pre-pr sai da branch de destino (ou da de integração),
    não de `origin/main` fixo. Pipeline não medido e REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos) só em PR: §6 da doutrina.

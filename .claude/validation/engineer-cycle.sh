@@ -24,13 +24,17 @@
 #                  de carimbo (resíduo da branch, ONION_GENERATED, o carimbo do ciclo) (SAC-732); ou a cabeça rebaseada com a
 #                  mesma identidade de código do pre-pr (o rebase de rotina do pr-finalize) e só carimbo a mais
 #   done           o PR gravado está MERGED (o merge é humano; esta etapa só o mede e fecha o card)
-#   ENTREGA POR PUSH (SAC-774, begin --delivery push --target <branch>): sem PR. A base do pre-pr é origin/<target>
-#   (sem push: CYCLE_BASE → origin/<target> → branch de integração do resolve-integration-branch.sh → origin/main).
+#   ENTREGA POR PUSH (SAC-774, begin --delivery push --target <branch>): sem PR. O destino existe no origin, não é a
+#   branch do card nem já contém o código dele fora da integração, e vai sem prefixo (staging, não origin/staging).
+#   A BASE DO PRE-PR, nesta ordem: CYCLE_BASE (override) → na entrega por push, o ponto de fork com origin/<target> →
+#   na entrega por PR, origin/<branch de integração> do resolve-integration-branch.sh, se a ref existe → origin/main.
 #   pr             a cabeça de origin/<target> (ls-remote) contém o HEAD local, que é o do pre-pr ou ele mais só carimbo.
 #                  Push é git direto, sem comando da casa: esta etapa NÃO exige recibo (as anteriores seguem exigindo)
 #   done           comentário «ACEITE DA ENTREGA» com ACEITA na linha de STATUS depois da etapa pr, e o HEAD entregue
 #                  ainda contido em origin/<target>
-#   A base do push é o ponto de fork com origin/<target>, congelado no pre-pr aceito (base_sha): o push anda a ref.
+#   A base do push é o ponto de fork com origin/<target>, congelado no pre-pr aceito (base_sha, com o HEAD que a mediu
+#   em base_head): o push anda a ref. O HEAD rebaseado sobre o colega (push recusado em non-ff) ganha o fork novo se a
+#   identidade do código é a mesma, e a etapa pr o recongela; senão o pre-pr recusa citando CYCLE_BASE.
 #   LIMITES DECLARADOS do push: o pipeline (CI/deploy da branch de ambiente) NÃO é medido (não há forge de pipeline;
 #   o aceite humano no card é a prova); a REGRA 125 só roda em contexto de PR, então no push o carimbo é REGISTRO
 #   (delivery, target, base), não juiz; o fast-forward é medido por ancestralidade, não se o push foi forçado; o pr
@@ -568,7 +572,8 @@ def write_stamp(st, cid=None):
     stamp = {'schema': 'onion.cycle-stamp/v1', 'card': card, 'path': st['path'],
              'receipt_policy': 'required' if required(st) else 'legacy', 'began_at': st.get('began_at'),
              'pre_pr_head': head, 'code_id': cid,
-             # SAC-774: a entrega e a base com que o code_id foi medido (a REGRA 125 mede com a mesma base)
+             # SAC-774: a entrega e a base com que o code_id foi medido. A REGRA 125 só usa essa base se ela for a do PR
+             # ou a de integração e não contiver o código (B2 do refutador); senão mede com a do contexto do PR
              'delivery': st.get('delivery') or 'pr', 'target': st.get('target'),
              'base': ((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('base') or base_ref(st),
              'stages': {s: dict({'done_at': v.get('done_at'), 'receipt': (v.get('evidence') or {}).get('receipt')},

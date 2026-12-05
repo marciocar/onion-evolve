@@ -185,20 +185,33 @@ branch de ambiente, sem PR, e o ciclo travava no `pr`; e a base fixa `origin/mai
 pre-pr de repo GitFlow (`develop`/`staging`/`master`).
 
 - **Abrir com a entrega:** `engineer-cycle.sh begin <CARD> --delivery push --target <branch>`. Um sem o
-  outro é uso errado (rc 2). Num ciclo que ainda não passou do pre-pr, o mesmo begin troca a entrega; depois
+  outro é uso errado (rc 2). O destino é o **nome da branch no origin, sem prefixo** (`staging`, não
+  `origin/staging` nem `refs/heads/staging`), **existe no origin**, **não é a branch do card** e, fora da
+  integração, **não contém já o código do card** (a branch de outro trabalho): `--target feat/x` na worktree de
+  `feat/x` fechava o ciclo em DONE sem integrar nada (B1 do refutador). A etapa `pr` recusa de novo o destino
+  igual à branch do card. Num ciclo que ainda não passou do pre-pr, o mesmo begin troca a entrega; depois
   dele, só com `rewind <CARD> pre-pr`. O `--status` mostra `entrega push em <branch>` (o TSV segue com 8 colunas).
-- **A base do pre-pr**, nesta ordem: `CYCLE_BASE` (override) → `origin/<target>` do push → `origin/<branch de
-  integração>` do `resolve-integration-branch.sh`, se a ref existe → `origin/main`. A usada vai na evidência
+- **A base do pre-pr**, nesta ordem: `CYCLE_BASE` (override) → na entrega por push, o fork com `origin/<target>`
+  → na entrega por PR, `origin/<branch de integração>` do `resolve-integration-branch.sh`, se a ref existe (vale
+  `develop` só no origin, o clone fresco de GitFlow) → `origin/main`. A branch de ambiente nova no origin é buscada
+  pelo pre-pr; sem ponto de fork com o HEAD, ele recusa citando `CYCLE_BASE` e a base de integração. A usada vai na evidência
   do pre-pr e no carimbo (`base`). No push a base é o **ponto de fork** com `origin/<target>` (um sha), não a ref:
-  o próprio push anda a ref até o HEAD. Ela se **congela** no pre-pr aceito (`base_sha` no estado), e o pre-pr
-  depois de um `rewind` com o HEAD já empurrado mede contra ela; antes do push, vale o merge-base de agora.
+  o próprio push anda a ref até o HEAD. Ela se **congela** no pre-pr aceito (`base_sha` no estado, com o HEAD que
+  a mediu em `base_head`), e o pre-pr depois de um `rewind` com o HEAD já empurrado mede contra ela; antes do push,
+  vale o merge-base de agora. Trocar o destino limpa a base congelada. **Rebase antes do push** (o colega empurrou,
+  o push saiu non-ff): a base congelada incluiria o código do colega; o HEAD rebaseado ganha o **fork novo** (ele
+  menos os N commits do card) se a identidade do código é a mesma, e a etapa `pr` o recongela.
 - **`pr` no push:** a cabeça de `origin/<target>` lida por `git ls-remote` (o objeto é buscado se faltar) tem
   de conter o HEAD local, e o HEAD é o do pre-pr ou ele mais só carimbo (a mesma tolerância do PR). Push é git
   direto (fronteira do forge), sem comando da casa: **esta etapa não exige recibo**; as anteriores seguem exigindo.
 - **`done` no push:** comentário no card com «ACEITE DA ENTREGA» e `ACEITA` na linha de STATUS, depois da
   etapa `pr` (`RECUSADA` ou «NÃO ACEITA» recusam), e o HEAD entregue ainda contido em `origin/<target>`.
-- **Carimbo:** ganha `delivery`, `target` e `base`. O juiz da REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos) mede o `code_id` com a `base` do
-  carimbo quando a ref existe no clone; no CI, sem `CYCLE_BASE`, usa `origin/<GITHUB_BASE_REF>`.
+- **Carimbo:** ganha `delivery`, `target` e `base`. O juiz da REGRA 125 (PR de maquinaria traz o carimbo do ciclo
+  com recibos) parte de `CYCLE_BASE` → `origin/<GITHUB_BASE_REF>` (no CI) → `origin/main`, e só troca pela `base`
+  do carimbo se ela for `origin/<GITHUB_BASE_REF>` ou a de integração, existir no clone e **não contiver** o
+  `pre_pr_head` nem o HEAD; o `code_id` igual ao sha256 do vazio reprova (B2 do refutador: `origin/<branch do
+  próprio PR>` com o hash do vazio passava). No push, a mensagem do carimbo manda commitá-lo antes do push, sem
+  pr-finalize nem REGRA 125.
 
 **Limites declarados.** (1) O **pipeline** da branch de ambiente (CI, deploy) **não é medido**: não há
 abstração de pipeline no forge, e o aceite humano no card é a prova. (2) A **REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos) só roda em contexto de
@@ -207,6 +220,10 @@ PR**: na entrega por push o carimbo é **registro**, não juiz. (3) O fast-forwa
 (4) O `pr` mede que `origin/<target>` **contém** o HEAD, não que é só ele: commits de outro lugar acima dele
 passam, e a quantidade fica na evidência (`remote_above_head`). (5) A **autoria** do comentário de aceite não é
 verificada: é dado lido do card (o comentário do próprio condutor nunca conta como veredito). (6) Rebase sobre
-o push de um colega depois do pre-pr com o HEAD já empurrado: a base congelada inclui os commits dele no
-`code_id`, e o `pr` recusa «o código mudou» até o `rewind` e um pre-pr novo. (7) No CI, `GITHUB_BASE_REF` de um
-PR **empilhado** é a branch-mãe: o filho é julgado só pelo próprio diff.
+o push de um colega: o fork novo só se acha quando o rebase **preserva o código** e o card não ganhou commit
+(a contagem é pela 1ª parente); o rebase com resolução de conflito que muda código, ou commit novo depois dele,
+recusa citando `CYCLE_BASE=<o commit logo abaixo do 1º do card>`, que o operador declara. (7) No CI, `GITHUB_BASE_REF` de um
+PR **empilhado** é a branch-mãe: o filho é julgado só pelo próprio diff. (8) O destino criado a partir de
+si mesmo vale enquanto o HEAD for a ponta dele (sem commit do card), e a checagem «já contém o código» só se faz
+no `begin`. (9) O estado do ciclo vive em `.claude/sessions/_cycle/`; no adotante cujo `.gitignore` não cobre
+`.claude/sessions`, ele cai no versionamento (fora desta cura: vira card).
