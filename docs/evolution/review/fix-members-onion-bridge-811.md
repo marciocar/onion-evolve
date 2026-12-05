@@ -2,7 +2,7 @@
 branch: fix/members-onion-bridge-811
 pr: pendente
 date: 2026-12-05
-reviewed_diff_sha256: 0b139b83d538ae40a474918f9fb81cecc5a7883077815c26d4c495fd0b88898c
+reviewed_diff_sha256: 26a6f359a8d9550cf02292d12ba937f09809a8379c22130c3ca6a55ff9880c0e
 reviewed_code_sha256: 4375d28fab139e1dafda8cb4ab7ab69dcfe8f844fbee3a51f82da7722db669d3
 reviewed_head: 701e048cf
 findings_total: 14
