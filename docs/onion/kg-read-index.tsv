@@ -1684,6 +1684,7 @@ docs/evolution/federation/members.yaml	C_role_field_is_overloaded	docs/onion/gra
 docs/evolution/federation/members.yaml	C_trust_matrix_stays_onion	docs/onion/graph/m3-federation-admin-2026-07.kg.yaml
 docs/evolution/federation/members.yaml	D_ICP_EMPRESA_MAIS_N1	docs/onion/graph/onion-identity-2026-07.kg.yaml
 docs/evolution/federation/members.yaml	D_LOCAL_PATH_STAYS_1109	docs/evolution/research/guard-public-machine-data-2026-11/public-machine-data-2026-11.kg.yaml
+docs/evolution/federation/members.yaml	D_ONION_BRIDGE_MEMBER_1205	docs/evolution/research/agent-repo-ownership-2026-11/agent-repo-ownership-2026-11.kg.yaml
 docs/evolution/federation/members.yaml	EN_CORE	docs/onion/graph/federation-health-2026-07.kg.yaml
 docs/evolution/federation/members.yaml	E_ELENXO_MEMBERS_YAML_HAS_NO_PLATFORM_IDENTITY	docs/evolution/research/canal-vivo-sessoes-2026-10/canal-vivo-sessoes-2026-10.kg.yaml
 docs/evolution/federation/members.yaml	E_ESPELHO_CADUCO_DO_SSOT_DA_FEDERACAO	docs/evolution/research/kg-freshness-dogfood-2026-08/kg-freshness-dogfood-2026-08.kg.yaml

@@ -18,7 +18,7 @@ Registrou um membro novo? Acrescente a linha dele aqui no mesmo PR.
 
 **Classe** (decisão do maestro de 2026-11-28, SAC-569): `client` é protegido pela varredura de nome de cliente
 (REGRA 36 e REGRA 106); `internal` é peça ou serviço do próprio Onion, com nome público. Sem `class:` no registro, o
-membro é `client`. Hoje só os serviços da VPS e o vigia são `internal`; marcar outra peça é decisão por membro.
+membro é `client`. Hoje são `internal` os serviços da VPS, o vigia e o onion-bridge (SAC-811); marcar outra peça é decisão por membro.
 
 | id atual | tipo | conforme | alias | gatilho de rename | classe |
 |---|---|---|---|---|---|
@@ -65,6 +65,6 @@ membro é `client`. Hoje só os serviços da VPS e o vigia são `internal`; marc
 | `onion-svc-vaultwarden` | serviço da VPS | não | `onion-vps-vaultwarden` | renomear junto com a renomeação do repo do serviço pela sessão onion-vps-ops | internal |
 | `onion-vps-supabase` | serviço da VPS | sim | — | — | internal |
 | `onion-messaging` | peça do Onion | sim | — | — | client |
-| `onion-bridge` | serviço do core (ponte: a2a, /chat, persona) | sim | — | — | internal |
+| `onion-bridge` | serviço do core na VPS (ponte: a2a, /chat, persona) | sim | — | — | internal |
 | `consultoria-analise-de-caso` | projeto adotante | n/a | — | — | client |
 | `brain-onion-evolve` | Persona do Onion Evolve (categoria à parte) | sim | — | — | client |
