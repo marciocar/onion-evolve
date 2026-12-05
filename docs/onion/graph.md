@@ -638,6 +638,14 @@ onion-arthur	specialization	greenfield-adoption
 onion-arthur	specialization	storytelling	
 onion-arthur	tier	standalone	
 onion-arthur	trust-advises	onion-evolve	
+onion-bridge	adopts	onion-evolve	
+onion-bridge	mode	greenfield	
+onion-bridge	pin	n/a	
+onion-bridge	specialization	a2a	
+onion-bridge	specialization	ponte	
+onion-bridge	specialization	servico-vps	
+onion-bridge	tier	standalone	
+onion-bridge	trust-advises	onion-evolve	
 onion-codex	adopts	onion-evolve	
 onion-codex	mode	distilled	
 onion-codex	pin	n/a	
