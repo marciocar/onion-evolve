@@ -60,7 +60,7 @@
   {
    "alvo": "E_HOST_NA_2_1_337_PROCESSO_NA_2_1_334_BRIDGE_NA_2_1_323_REVISOR_NA_2_1_332_1205",
    "veredito": "SUSTENTA",
-   "nota": "Reproduz. claude --version → 2.1.337 (Claude Code); cc-delta-census.sh . --markdown → baseline 2.1.334, disco 2.1.337, processo 2.1.334, SDK bridge 2.1.323 (SDK 0.3.323), «13 versão(ões) publicada(s) atrás do host»; currency-census.sh . --table → agent-sdk:bridge 0.3.323 contra 0.3.337 (defasada), action 1.0.290 contra 1.0.295 (defasada), «o pin 4411a9e9 (v1.0.290) instala o CLI 2.1.332; a v1.0.295 instala o CLI 2.1.337»; grep -n 'claude-code-action@' .github/workflows/onion-review.yml → l.349 e l.534 com o mesmo pin. A narrativa declara que a 2.1.337 não foi observada em sessão (CU7 limpo)."
+   "nota": "Reproduz. claude --version → 2.1.337 (Claude Code); cc-delta-census.sh . --markdown → baseline 2.1.334, disco 2.1.337, processo 2.1.334, SDK bridge 2.1.323 (SDK 0.3.323), «13 versão(ões) publicada(s) atrás do host»; currency-census.sh . --table → agent-sdk:bridge 0.3.323 contra 0.3.337 (defasada), action 1.0.290 contra 1.0.295 (defasada), «o pin anthropics/claude-code-action@4411a9e9 (v1.0.290) instala o CLI 2.1.332; a v1.0.295 instala o CLI 2.1.337»; grep -n 'claude-code-action@' .github/workflows/onion-review.yml → l.349 e l.534 com o mesmo pin. A narrativa declara que a 2.1.337 não foi observada em sessão (CU7 limpo)."
   },
   {
    "alvo": "Q_SUBIR_SDK_DO_BRIDGE_0_3_337_E_PIN_DO_REVISOR_V1_0_295_1205",

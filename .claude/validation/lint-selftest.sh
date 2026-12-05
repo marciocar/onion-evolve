@@ -25413,25 +25413,37 @@ run_cited_directive_selftests() {
   local _bin _miss; _bin="$(readlink -f "$(command -v claude 2>/dev/null)" 2>/dev/null || true)"
   _cd_struct() {  # <arquivo> → imprime os trechos AUSENTES (vazio = os 3 presentes)
     python3 - "$1" <<'CDPY'
-import re, sys
+import itertools, re, sys
 data = open(sys.argv[1], 'rb').read().decode('latin-1')
-T = [r'function ⟨F⟩(e){return e.replace(/`[^`\n]+`/g,(⟨N⟩,⟨R⟩)=>{let ⟨S⟩=e[⟨R⟩-1];return ⟨S⟩==="!"||⟨S⟩==="`"?⟨N⟩:"`"+',
+# ⟨F⟩ ⟨B⟩ ⟨I⟩ sao GLOBAIS (o mesmo nome nos 3 trechos: o laco chama a mascara e as duas regex do trecho 2);
+# o resto e LOCAL de cada trecho (o parametro ⟨E⟩ inclusive). Todo identificador e curinga com fronteira
+# dos dois lados; dentro de um trecho os nomes sao DISTINTOS. Sobra literal o comportamento.
+T = [r'function ⟨F⟩(⟨E⟩){return ⟨E⟩.replace(/`[^`\n]+`/g,(⟨N⟩,⟨R⟩)=>{let ⟨S⟩=⟨E⟩[⟨R⟩-1];return ⟨S⟩==="!"||⟨S⟩==="`"?⟨N⟩:"`"+',
      r'⟨B⟩=/```!\s*\n?([\s\S]*?)\n?```/g,⟨I⟩=/(?<=^|\s)!`([^`]+)`/gm',
-     r'let ⟨N⟩=e.matchAll(⟨B⟩),⟨R⟩=e.includes("!`")?⟨F⟩(e).matchAll(⟨I⟩):[],⟨S⟩=[];for(let ⟨G⟩ of[...⟨N⟩,...⟨R⟩]){let ⟨H⟩=⟨T⟩(⟨G⟩[1]??"");if(⟨H⟩)⟨S⟩.push({raw:⟨G⟩[0],command:⟨H⟩,at:⟨G⟩.index})}return ⟨S⟩']
+     r'(⟨E⟩){let ⟨N⟩=⟨E⟩.matchAll(⟨B⟩),⟨R⟩=⟨E⟩.includes("!`")?⟨F⟩(⟨E⟩).matchAll(⟨I⟩):[],⟨S⟩=[];for(let ⟨G⟩ of[...⟨N⟩,...⟨R⟩]){let ⟨H⟩=⟨T⟩(⟨G⟩[1]??"");if(⟨H⟩)⟨S⟩.push({raw:⟨G⟩[0],command:⟨H⟩,at:⟨G⟩.index})}return ⟨S⟩}']
+GLOBAL = {'F', 'B', 'I'}
+ID = '[A-Za-z0-9_$]'
+cands = []
 for t in T:
     rx, seen = '', set()
     for part in re.split(r'(⟨[A-Z]⟩)', t):
         m = re.fullmatch(r'⟨([A-Z])⟩', part)
         if m:
             k = m.group(1)
-            rx += ('(?P=%s)' % k) if k in seen else ('(?P<%s>[A-Za-z0-9_$]{1,6})' % k)
+            rx += ('(?P=%s)' % k) if k in seen else ('(?<!%s)(?P<%s>%s{1,6})(?!%s)' % (ID, k, ID, ID))
             seen.add(k)
         else:
             rx += re.escape(part)
-    # NOMES DISTINTOS (juiz da r30, CU8): curinga livre aceitava colisao (`(o,s)=>{let s=e[s-1]`, `let g=…;if(g)g.push`,
-    # `for(let o of[...o,…])`), que no node e SyntaxError/TypeError/ReferenceError: outro comportamento.
-    if not any(len(set(m.groupdict().values())) == len(m.groupdict()) for m in re.finditer(rx, data)):
-        print(t[:28])
+    # NOMES DISTINTOS dentro do trecho (juiz da r30, CU8): colisao como `(o,s)=>{let s=e[s-1]` ou `for(let o of[...o,…])`
+    # e SyntaxError/ReferenceError no node: outro comportamento.
+    c = [m.groupdict() for m in re.finditer(rx, data) if len(set(m.groupdict().values())) == len(m.groupdict())]
+    if not c: print(t[:28])
+    cands.append(c)
+# AMARRA ENTRE TRECHOS (bancada do pre-pr do SAC-801): sem ela o laco podia chamar outra funcao no lugar da mascara
+# ou trocar as duas regex de lugar, e cada trecho casava sozinho.
+if all(cands) and not any(all(a[k] == b[k] for a in combo for b in combo for k in GLOBAL if k in a and k in b)
+                          for combo in itertools.product(*cands)):
+    print('amarra ⟨F⟩⟨B⟩⟨I⟩ entre trechos')
 CDPY
   }
   _miss="$(_cd_struct "${chk}" | sed 's/^/ guarda:/' | tr '\n' ' ')"
@@ -25455,18 +25467,26 @@ CDPY
   local _gd; _gd="$(mktemp -d)"
   local _g337='function umt(e){return e.replace(/`[^`\n]+`/g,(o,s)=>{let g=e[s-1];return g==="!"||g==="`"?o:"`"+cu(" ",o.length-2)+"`"})}var jFr=/```!\s*\n?([\s\S]*?)\n?```/g,WFr=/(?<=^|\s)!`([^`]+)`/gm;function v_a(e){return e}function yDe(e){let o=e.matchAll(jFr),s=e.includes("!`")?umt(e).matchAll(WFr):[],g=[];for(let h of[...o,...s]){let y=v_a(h[1]??"");if(y)g.push({raw:h[0],command:y,at:h.index})}return g}'
   printf '%s' "${_g337}" > "${_gd}/ok"
-  if [ -z "$(_cd_struct "${_gd}/ok")" ]; then record_pass "cited-directive: (g1) a forma do 2.1.337 com as locais renomeadas passa no molde (renomear nao e deriva)"
-  else record_fail "cited-directive: (g1) renomear virou deriva" "$(_cd_struct "${_gd}/ok" | tr '\n' ' ')"; fi
+  LC_ALL=C sed 's/umt(e){return e\.replace/umt(t){return t.replace/; s/let g=e\[s-1\]/let g=t[s-1]/; s/yDe(e){let o=e\.matchAll(jFr),s=e\.includes("!`")?umt(e)/yDe(t){let o=t.matchAll(jFr),s=t.includes("!`")?umt(t)/' "${_gd}/ok" > "${_gd}/ren"
+  local _g1o _g1r; _g1o="$(_cd_struct "${_gd}/ok")"; _g1r="$(_cd_struct "${_gd}/ren")"
+  if cmp -s "${_gd}/ok" "${_gd}/ren"; then record_fail "cited-directive: (g1) renomear o parametro" "o sed nao aplicou"
+  elif [ -z "${_g1o}" ] && [ -z "${_g1r}" ]; then record_pass "cited-directive: (g1) a forma do 2.1.337 passa no molde, tambem com o parametro renomeado (renomear nao e deriva)"
+  else record_fail "cited-directive: (g1) renomear virou deriva" "locais:[${_g1o}] parametro:[${_g1r}]"; fi
   local _gm _gbad=""
   for _gm in 's/(?<=^|\\s)!/(?<=^)!/' 's/return g==="!"||g==="`"/return g==="`"/' 's/return g}$/return o}/' \
              's/(o,s)=>{let g=e\[s-1\];return g==="!"||g==="`"?o:/(o,s)=>{let s=e[s-1];return s==="!"||s==="`"?o:/' \
-             's/let y=v_a(h\[1\]??"");if(y)g.push({raw:h\[0\],command:y,/let g=v_a(h[1]??"");if(g)g.push({raw:h[0],command:g,/'; do
+             's/let y=v_a(h\[1\]??"");if(y)g.push({raw:h\[0\],command:y,/let g=v_a(h[1]??"");if(g)g.push({raw:h[0],command:g,/' \
+             's/for(let h of\[\.\.\.o,\.\.\.s\]){let y=v_a(h\[1\]??"");if(y)g\.push({raw:h\[0\],command:y,at:h\.index})/for(let o of[...o,...s]){let y=v_a(o[1]??"");if(y)g.push({raw:o[0],command:y,at:o.index})/' \
+             's/(o,s)=>{let g=e\[s-1\];return g==="!"||g==="`"?o:/(e,s)=>{let g=e[s-1];return g==="!"||g==="`"?e:/' \
+             's/let o=e\.matchAll(jFr),s=e\.includes("!`")?umt(e)\.matchAll(WFr)/let o=e.matchAll(WFr),s=e.includes("!`")?umt(e).matchAll(jFr)/' \
+             's/?umt(e)\.matchAll(WFr)/?Object(e).matchAll(WFr)/' \
+             's/return g}$/return g.slice(1)}/'; do
     LC_ALL=C sed "${_gm}" "${_gd}/ok" > "${_gd}/mut"
     if cmp -s "${_gd}/ok" "${_gd}/mut"; then _gbad="${_gbad} [mutante nao aplicou: ${_gm}]"
     elif [ -z "$(_cd_struct "${_gd}/mut")" ]; then _gbad="${_gbad} [mutante passou: ${_gm}]"; fi
   done
   rm -rf "${_gd}"
-  if [ -z "${_gbad}" ]; then record_pass "cited-directive: (g2) 5 mutantes de comportamento (lookbehind, mascara, retorno e 2 colisoes de nome) reprovam no molde"
+  if [ -z "${_gbad}" ]; then record_pass "cited-directive: (g2) 11 mutantes de comportamento (regex, mascara, retorno, colisoes de nome, amarra entre trechos) reprovam no molde"
   else record_fail "cited-directive: (g2) mutante de comportamento" "${_gbad}"; fi
 }
 

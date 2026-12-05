@@ -175,7 +175,7 @@ fi
 # ⚠️ "VIGIADO" EXIGE ELO ESTRUTURAL, nunca citação (MAQ-0, blocker, sinal adotante KG-SSOT 2026-10-12).
 #    A 1ª versão casava `/meta:<cmd>` em QUALQUER linha de `*-check.sh` e dava create-skill e
 #    create-vertical como vigiados por causa de um COMENTÁRIO (cited-directive-check.sh:6,
-#    marketplace-root-check.sh:45) e de uma STRING DE MENSAGEM (cited-directive-check.sh:204) —
+#    marketplace-root-check.sh:45) e de uma STRING DE MENSAGEM (a linha `_msg=` do laço final do cited-directive-check.sh) —
 #    e não via os três co-* que o command-role-parity-check lista pelo CAMINHO em código. É a classe
 #    "texto citado lido como invocação viva". Elo estrutural = o CAMINHO do arquivo da superfície
 #    numa linha de CÓDIGO: comentário (linha ou cauda ` # …`) sai, e linha de mensagem

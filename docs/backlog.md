@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1561 itens abertos** em 197 grafo(s) com aberto (de 258 no escopo) · 186 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1562 itens abertos** em 198 grafo(s) com aberto (de 259 no escopo) · 187 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1766,7 +1766,7 @@
 | 6.0 | `C_GRANAAI_LINEAGES_UNKNOWN` | federation-health-2026-07 | granaai linhagens dev-1 (pin nao-verificavel-deste-host) e instancia-offline (pin desconhecido) — estado de verificacao INDETERM |
 | 3.6 | `C_ADOPTER_PERSONALITY_SEEDS_PENDING` | federation-health-2026-07 | 6 dos 7 adotantes seguem personality_summary SEED MANUAL datado (o 7o, marcio-pessoal, e gated/n-a soberano) — o sync e por-inst |
 
-## linear-parked-2026-12 — 187 item(ns)
+## linear-parked-2026-12 — 186 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -1841,7 +1841,6 @@
 | 2.4 | `Q_LINEAR_SAC_417` | linear-parked-2026-12 | [core] Company Brain: abrir a vertical company-brain-context com a persona |
 | 2.4 | `Q_LINEAR_SAC_420` | linear-parked-2026-12 | [core] Baton fase 3: decidir se o /meta:baton viaja às portas |
 | 2.4 | `Q_LINEAR_SAC_428` | linear-parked-2026-12 | [maestro · sem prazo] Publicar o lançamento da vitrine (dia zero) |
-| 2.4 | `Q_LINEAR_SAC_433` | linear-parked-2026-12 | [core] cited_directive: curinga também para as locais r e s no molde do caso (f) |
 | 2.4 | `Q_LINEAR_SAC_438` | linear-parked-2026-12 | [core · maestro] Fechar as sessões duplicadas e migrar para tmux |
 | 2.4 | `Q_LINEAR_SAC_455` | linear-parked-2026-12 | [messaging · sem prazo] Ida e volta do notebook para a VPS |
 | 2.4 | `Q_LINEAR_SAC_464` | linear-parked-2026-12 | [vps-ops · maestro] Rodada 3 do decide dos riscos |
@@ -1982,6 +1981,13 @@
 | 9.0 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_334_E_PIN_DO_REVISOR_V1_0_292_1202` | radar-E3-2026-12-02-r29 | o SDK do bridge sobe para 0.3.334 (o PR onion-bridge #112 mira 0.3.332 e segue aberto) e o pin do revisor do CI sobe para a action |
 | 4.2 | `Q_JANELA_DE_AUTOCOMPACT_DA_CASA_1202` | radar-E3-2026-12-02-r29 | depois do restart na 2.1.334, medir em quantos tokens a sessão do core compacta e decidir entre fixar autoCompactWindow no settin |
 | 2.8 | `Q_RETESTAR_AS_MEMORIAS_DE_CORREIO_DO_TIME_1202` | radar-E3-2026-12-02-r29 | re-testar na 2.1.334 os sintomas de correio do time com um colega real, incluindo o que /meta:baton e /meta:restart afirmam, apaga |
+
+## radar-E3-2026-12-05-r30 — 2 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 9.0 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_337_E_PIN_DO_REVISOR_V1_0_295_1205` | radar-E3-2026-12-05-r30 | o SDK do bridge sobe para 0.3.337 e o pin do revisor do CI para a action v1.0.295; a SAC-432 (alvos 0.3.334 e v1.0.292) segue In P |
+| 2.4 | `Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205` | radar-E3-2026-12-05-r30 | depois do restart na 2.1.337, medir com subagente real se o fim de um Bash de fundo e o de um Monitor acordam o subagente, e decid |
 
 ## session-2026-07-18-evolve-review-triage — 1 item(ns)
 
