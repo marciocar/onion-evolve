@@ -2586,6 +2586,9 @@ run_aside_router_selftests() {
   [ -f "$eng" ] || { record_pass "aside-router: motor ausente — pulado"; return; }
   for f in "$fxdir"/pos-*.txt; do
     [ -f "$f" ] || continue
+    # a rota da batuta só existe onde o /meta:baton existe (porta/plugin sem ele: a pergunta fica muda por desenho; a
+    # família aside_router_baton cobre os dois casos)
+    case "$f" in *-baton*) [ -f "${REPO_ROOT}/.claude/commands/meta/baton.md" ] || continue ;; esac
     out="$(bash "$eng" detect < "$f" 2>/dev/null)"
     [ -n "$out" ] || miss="${miss} $(basename "$f")(sem-rota)"
   done
@@ -2843,9 +2846,10 @@ run_aside_router_baton_selftests() {
       || record_fail "aside-router-baton: ($1)" "mutante sobreviveu: $2"
   }
   _arb_mutant M1 'rota batuta desligada (o detect não chama a pergunta)' 's/if is_baton_question "\$input"; then/if false; then/'
-  _arb_mutant M2 'filtro de menção removido («quando eu pergunto como está…» dispara)' '/pergunt\[\[:alpha:\]\]\*/d'
+  _arb_mutant M2 'filtro de menção removido («quando eu pergunto como está…» dispara)' '/(quando|se|sempre que|toda vez que)/d'
+  _arb_mutant M10 'filtro da frase entre aspas removido («testa a frase «como está a batuta»» dispara)' '/(«|"|“|/d'
   _arb_mutant M3 'teto da mensagem curta removido (a longa dispara)' '/-le "\$BATON_MAX_BYTES"/d'
-  _arb_mutant M4 'exclusão depois de marcador de efeito removida (nota:/reforço: disparam a batuta)' 's/\*" CORRECTION "\*|\*" DIRECTIVE "\*|\*" NOTE "\*|/*" CORRECTION_X "*|/'
+  _arb_mutant M4 'exclusão depois de marcador de efeito removida (nota:/reforço:/tarefa: disparam a batuta)' 's/\*" CORRECTION "\*|\*" DIRECTIVE "\*|\*" NOTE "\*|/*" CORRECTION_X "*|/'
   _arb_mutant M5 'Á maiúsculo removido (COMO ESTÁ some em LC_ALL=C)' 's/est(á|Á|a)/est(á|a)/'
   _arb_mutant M6 'saída antecipada na 1ª linha vazia (a pergunta na 2ª linha some)' '/# 1ª linha vazia não tem marcador/a\  [ -n "$line" ] || return 0'
   _arb_mutant M7 'Ó maiúsculo removido (PRÓXIMOS some em LC_ALL=C)' 's/pr(ó|Ó|o)ximos/pr(ó|o)ximos/'
