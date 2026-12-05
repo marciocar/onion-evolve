@@ -3,13 +3,13 @@ branch: docs/peek-bench-jobserver-1205
 pr: 1846
 date: 2026-12-05
 reviewed_diff_sha256: pendente
-reviewed_head: a2f3d85cb83126297f79d472ea02b4adc1d54e75
-findings_total: 2
-findings_real: 2
+reviewed_head: 3f9d0462a271c7ff28f2374963e77b366e2d1dda
+findings_total: 3
+findings_real: 3
 findings_blocking: 0
 tokens: 0
 duration_min: 5
-findings_fixed: 2
+findings_fixed: 3
 verdict: FIXED
 elenxo: false
 reviewer: sessão do core, conferência própria das contagens contra a saída do community-peek.sh (sem refutador isolado)
@@ -28,6 +28,8 @@ GNU make e a adoção do modo fifo do make 4.4 fora do make, em dezembro de 2026
 
 1. Menor: o Lobsters estava contado como 1 achado; foram 2 (o mesmo item nas duas primeiras consultas). **Curado.**
 2. Menor: o nó dizia «rocm-libraries#6», e o PR é de um fork (haampie-llms/rocm-libraries). **Curado**, o fork é nomeado.
+
+3. Menor: o nó trazia `trace:` com comandos, e o contrato KG-SSOT do pr-finalize mediu a dívida `trace-not-a-path` subindo de 1664 para 1665. **Curado**: o `trace` sai; os comandos já estão no `verified_against`.
 
 ## Mutantes
 
