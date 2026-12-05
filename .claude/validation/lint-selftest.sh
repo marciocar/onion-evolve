@@ -72336,29 +72336,30 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
     if [ "${a}" = "[C]" ]; then record_pass "lint-timing: (c-MUT1) MUTANTE sem o prefixo roda o awk em C, e o caso o pega"
     else record_fail "lint-timing: (c-MUT1)" "o awk do mutante viu ${a}"; fi
   else record_fail "lint-timing: (c-MUT1) mutante não aplicou" "âncora do prefixo ausente ou repetida"; fi
-  # (c2) PROVA DE COMPORTAMENTO, não só de texto (achado do revisor do pre-pr): o radar em UTF-8 não pode custar mais que
-  # 2,5x o radar em C (regredido eram ~7x; curado, ~1x). Melhor de 3 de cada lado, o que absorve a carga da máquina.
-  # (O revisor supôs que embrulhar o bloco num `{ }` traria a regressão de volta; medido, não traz: o custo é da EXPANSÃO
-  # da palavra, que roda depois do LC_ALL=C. A checagem estrutural de (c) segue como sinal rápido, a razão é o juiz.)
-  _lt_best_ms() {  # $1 = radar · $2 = utf8|c → o menor tempo de 3 rodadas, em ms
-    local best=999999 i t0 e
-    for i in 1 2 3; do
-      t0="${EPOCHREALTIME/[.,]/}"
-      if [ "$2" = c ]; then env LC_ALL=C bash "$1" "${kg}" --integrity >/dev/null 2>&1 || true
-      else env -u LC_ALL LANG=C.UTF-8 bash "$1" "${kg}" --integrity >/dev/null 2>&1 || true; fi
-      e=$(( (${EPOCHREALTIME/[.,]/} - t0) / 1000 )); [ "${e}" -lt "${best}" ] && best="${e}"
-    done
-    printf '%s' "${best}"
+  # (c2) PROVA DE COMPORTAMENTO, não só de texto (achado do revisor do pre-pr), e DETERMINÍSTICA: o radar roda sob
+  # `bash -x` com um PS4 que expande o LC_ALL do shell. O PS4 é expandido no próprio shell, na hora de rastrear o
+  # comando do awk, logo depois da expansão das palavras dele (o prefixo `LC_ALL=…` do comando vai só para o
+  # ambiente do awk e não aparece ali): o valor impresso é o locale em que o bash expandiu o programa de ~100 KiB.
+  # Curado, é C para quem chama sem LC_ALL e para quem chama com C.UTF-8. (Até 2026-12-05 este caso comparava o
+  # TEMPO do radar em UTF-8 e em C; no runner do CI do #1842 o mutante deu utf8=81ms C=32ms, dentro da razão, e o
+  # caso não provou nada. Tempo depende da máquina; o locale da expansão, não.)
+  _lt_expand_lc() {  # $1 = radar · $2 = LC_ALL de quem chama (vazio = sem LC_ALL) → o LC_ALL do shell ao expandir o awk
+    local o
+    if [ -n "$2" ]; then o="$(env LC_ALL="$2" PS4='+RADARLC[${LC_ALL-unset}] ' bash -x "$1" "${kg}" --integrity 2>&1 >/dev/null || true)"
+    else o="$(env -u LC_ALL LANG=C.UTF-8 PS4='+RADARLC[${LC_ALL-unset}] ' bash -x "$1" "${kg}" --integrity 2>&1 >/dev/null || true)"; fi
+    grep -aoE '^\++RADARLC\[[^]]*\] awk -v mode=' <<< "${o}" | grep -oE '\[[^]]*\]' | sort -u | tr -d '\n'
   }
-  _lt_ratio_ok() { local u c; u="$(_lt_best_ms "$1" utf8)"; c="$(_lt_best_ms "$1" c)"; echo "utf8=${u}ms C=${c}ms"; [ $(( u * 10 )) -le $(( c * 25 + 100 )) ]; }
-  local rr
-  if rr="$(_lt_ratio_ok "${radar}")"; then record_pass "lint-timing: (c2) o radar em UTF-8 custa no máximo 2,5x o radar em C (${rr})"
-  else record_fail "lint-timing: (c2) custo da expansão em UTF-8 voltou" "${rr}"; fi
-  # (c-MUT2) sem a troca para C (a regressão de volta): a razão de custo pega
+  a="$(_lt_expand_lc "${radar}" "")"; b="$(_lt_expand_lc "${radar}" C.UTF-8)"
+  if [ "${a}" = "[C]" ] && [ "${b}" = "[C]" ]; then
+    record_pass "lint-timing: (c2) sob bash -x, o shell expande o programa do awk em LC_ALL=C (sem LC_ALL e com C.UTF-8)"
+  else record_fail "lint-timing: (c2) locale da expansão" "sem LC_ALL=${a:-<awk não rastreado>} · C.UTF-8=${b:-<awk não rastreado>}"; fi
+  # (c-MUT2) sem a troca para C (a regressão de volta): a expansão volta ao locale de quem chamou, e o caso pega
   if _lt_mut "${radar}" "${sb}/radar-mut2.sh" $'\nLC_ALL=C\nLC_ALL="${_RADAR_CALLER_LC_ALL}" awk ' $'\nLC_ALL="${_RADAR_CALLER_LC_ALL}" awk '; then
     cp "${sb}/radar-mut2.sh" "${lsb}/.claude/validation/kg-radar-mut2.sh"
-    if rr="$(_lt_ratio_ok "${lsb}/.claude/validation/kg-radar-mut2.sh")"; then record_fail "lint-timing: (c-MUT2)" "sem a troca para C a razão seguiu baixa (${rr}) — o caso não prova a cura"
-    else record_pass "lint-timing: (c-MUT2) MUTANTE sem a troca para C volta a pagar a expansão em UTF-8, e a razão o pega (${rr})"; fi
+    a="$(_lt_expand_lc "${lsb}/.claude/validation/kg-radar-mut2.sh" "")"; b="$(_lt_expand_lc "${lsb}/.claude/validation/kg-radar-mut2.sh" C.UTF-8)"
+    if [ "${a}" = "[unset]" ] && [ "${b}" = "[C.UTF-8]" ]; then
+      record_pass "lint-timing: (c-MUT2) MUTANTE sem a troca para C expande o programa no locale de quem chamou (${a} e ${b}), e o caso o pega"
+    else record_fail "lint-timing: (c-MUT2)" "o mutante expandiu em sem LC_ALL=${a:-?} · C.UTF-8=${b:-?} — o caso não prova a cura"; fi
   else record_fail "lint-timing: (c-MUT2) mutante não aplicou" "âncora da troca ausente ou repetida"; fi
   # (d) o lint que MORRE nomeia a regra em curso e o TSV guarda as que já fecharam (a medida parcial sobrevive)
   local ml="${lsb}/.claude/validation/lint-die-mut.sh"
