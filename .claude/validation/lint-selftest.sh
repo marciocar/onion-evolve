@@ -69701,6 +69701,13 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
     o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; rm -f "${sb}/tg/docs/evolution/cycle/SAC-9.json"
     [ "${rc}" = 2 ] && grep -q 'CYCLE_BASE=origin/develop' <<< "${o}" && ! grep -q 'git fetch' <<< "${o}"; }
   _eccase "o destino sem fork com o HEAD recusa citando CYCLE_BASE e a integração (A2)" "        raise Unmeasured(f'{tref} não tem ponto de fork" "        return tref; raise Unmeasured(f'{tref} não tem ponto de fork" _ec_a2b
+  # ── A4: --target com prefixo origin/ ou refs/heads/ recusa com a dica do nome sem prefixo ──
+  _ec_a4() { local a b ra rb; _ec_bgn "$1"
+    a="$(_ec "$1" begin SAC-9 --delivery push --target origin/staging --worktree "${sb}/tg" 2>&1)"; ra=$?
+    b="$(_ec "$1" begin SAC-9 --delivery push --target refs/heads/staging --worktree "${sb}/tg" 2>&1)"; rb=$?
+    EC_WHY="origin/: ${ra} ${a} | refs/heads/: ${rb} ${b}"
+    [ "${ra}" = 2 ] && [ "${rb}" = 2 ] && grep -q 'sem prefixo' <<< "${a}" && grep -q 'sem prefixo' <<< "${b}"; }
+  _eccase "begin recusa o --target com prefixo origin/ ou refs/ (A4)" "        if tgt is not None and tgt.startswith(('origin/', 'refs/', 'remotes/')):" "        if False:" _ec_a4
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
