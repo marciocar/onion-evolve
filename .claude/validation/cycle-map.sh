@@ -195,7 +195,8 @@ DATA = {
                 CLASSIFY, '.claude/utils/task-manager/adapters/*.capabilities.tsv', TM, D['stamp']['dir'] + '/*.json',
                 '.claude/validation/lint-rules.md', 'docs/knowledge-base/concepts/onion-guardrails.md'],
 }
-blob = json.dumps(DATA, ensure_ascii=False, sort_keys=True, separators=(',', ':')).replace('</', '<\\/')
+# todo «<» vira \u003c (JSON válido): nenhum «</script» nem «<!--» de uma fonte quebra o bloco de dados (revisor do pre-pr)
+blob = json.dumps(DATA, ensure_ascii=False, sort_keys=True, separators=(',', ':')).replace('<', '\\u003c')
 
 sys.stdout.write(r'''<!doctype html>
 <html lang="pt-BR">
