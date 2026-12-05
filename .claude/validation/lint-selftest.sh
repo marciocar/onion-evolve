@@ -59112,8 +59112,12 @@ run_selector_per_file_selftests() {
   #     TETO 45 (era 43), medido em 2026-12-04: o #1837 (SAC-709) fez o engineer-cycle.sh montar
   #     docs/evolution/review/<branch>.md (a etapa pre-pr mede o resíduo); engineer_cycle e cycle_receipt exercitam
   #     esse condutor — leitoras legítimas (45 medidas).
+  #     TETO 46 (era 45), medido em 2026-12-05: a família lint_timing do #1842 (SAC-792) declara cobrir o
+  #     lint-artifacts.sh, cuja REGRA 56 lê docs/evolution/review/<branch>.md; entra pelo mesmo fecho que já liga a
+  #     lint_hard_file (a única família nova contra a origin/main d1dca418c). O fecho é por script e só acrescenta,
+  #     de propósito; leitora legítima (46 medidas).
   s="$(_spf_sel --affected docs/evolution/review/zz-spf-residuo.md)"; n="$(_spf_n "${s}")"
-  if [ "${s}" != "ALL" ] && [ "${n}" -le 45 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
+  if [ "${s}" != "ALL" ] && [ "${n}" -le 46 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
      && [[ "${s}" == *",gitattributes_eol,"* ]] && [[ "${s}" != *",vendor_scrub,"* ]] && [[ "${s}" != *",plugin_bundle,"* ]] \
      && [[ "${s}" != *",durable_commit,"* ]]; then
     record_pass "selector-per-file: (a) resíduo ⇒ ${n} famílias, com review_artifact/review_ledger/núcleo, sem varredora de *.md nem quem só varre o ancestral docs/evolution/ (durable_commit)"
