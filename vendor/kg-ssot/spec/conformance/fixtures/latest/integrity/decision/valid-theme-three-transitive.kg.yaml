@@ -1,0 +1,84 @@
+meta:
+  schema_version: "1"
+  id: "valid-theme-three-transitive"
+nodes:
+  - id: "R_AUTH_POLICY"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 3
+    confidence: 0.8
+    label: "Todo token de acesso da acme-pipeline tem prazo de expiração."
+  - id: "D_TTL_1201"
+    node_type: "decision"
+    plane: "DEV"
+    status: "done"
+    impact: 3
+    confidence: 0.8
+    label: "O token de acesso da acme-pipeline expira em 1 hora."
+    narrative: "Decidida na conversa do dia, com as opções descartadas registradas no ledger."
+    provenance:
+      source: "https://chat.example.com/acme-pipeline/threads/1201"
+      locator: "a mensagem que fechou a decisão"
+      method: "testimony: o tech lead decidiu na conversa"
+    x_decision:
+      decided_by: "tech lead da acme-pipeline"
+      source_url: "https://chat.example.com/acme-pipeline/threads/1201"
+      rejected:
+        - "manter o token de 24 horas"
+        - "token sem expiração"
+      theme: "auth-token-ttl"
+  - id: "D_TTL_1202"
+    node_type: "decision"
+    plane: "DEV"
+    status: "done"
+    impact: 3
+    confidence: 0.8
+    label: "O token de acesso da acme-pipeline expira em 15 minutos."
+    narrative: "Decidida na conversa do dia, com as opções descartadas registradas no ledger."
+    provenance:
+      source: "https://chat.example.com/acme-pipeline/threads/1202"
+      locator: "a mensagem que fechou a decisão"
+      method: "testimony: o tech lead decidiu na conversa"
+    x_decision:
+      decided_by: "tech lead da acme-pipeline"
+      source_url: "https://chat.example.com/acme-pipeline/threads/1202"
+      rejected:
+        - "manter o token de 24 horas"
+        - "token sem expiração"
+      theme: "auth-token-ttl"
+  - id: "D_TTL_1203"
+    node_type: "decision"
+    plane: "DEV"
+    status: "done"
+    impact: 3
+    confidence: 0.8
+    label: "O token de acesso da acme-pipeline expira em 30 minutos."
+    narrative: "Decidida na conversa do dia, com as opções descartadas registradas no ledger."
+    provenance:
+      source: "https://chat.example.com/acme-pipeline/threads/1203"
+      locator: "a mensagem que fechou a decisão"
+      method: "testimony: o tech lead decidiu na conversa"
+    x_decision:
+      decided_by: "tech lead da acme-pipeline"
+      source_url: "https://chat.example.com/acme-pipeline/threads/1203"
+      rejected:
+        - "manter o token de 24 horas"
+        - "token sem expiração"
+      theme: "auth-token-ttl"
+edges:
+  - from: "D_TTL_1203"
+    to: "D_TTL_1202"
+    edge_type: "SUPERSEDES"
+  - from: "D_TTL_1202"
+    to: "D_TTL_1201"
+    edge_type: "SUPERSEDES"
+  - from: "D_TTL_1201"
+    to: "R_AUTH_POLICY"
+    edge_type: "TRACES_TO"
+  - from: "D_TTL_1202"
+    to: "R_AUTH_POLICY"
+    edge_type: "TRACES_TO"
+  - from: "D_TTL_1203"
+    to: "R_AUTH_POLICY"
+    edge_type: "TRACES_TO"

@@ -281,6 +281,14 @@
         "kg-ssot-v4.61.0",
         "kg-ssot-v4.62.0"
       ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "598bd74aa1d887c1bd976ef1323ee4e8e54845a008a97fb95d433b825f4389eb",
+      "contract_version": "4.31",
+      "tags": [
+        "kg-ssot-v4.63.0"
+      ]
     }
   ]
 }

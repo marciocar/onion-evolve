@@ -36,6 +36,7 @@ Each line is the code `kg-validate` prints and the fix. The text comes from the 
 | `integrity.measurement-without-rule` | Add x_measured_under with measured_at and criteria, citing the node of the criterion version (x_criterion) and its sha256: a measurement that a refuter can redo needs the rule it was measured under. |
 | `integrity.measurement-window-inverted` | Swap window.from and window.to, or fix the date that is wrong; give both a time with a time zone when the window is shorter than a day. |
 | `integrity.measurement-fp-exceeds-sample` | Fix n (the number of items checked) or false_positives (how many of them were false positives), which cannot exceed n. |
+| `integrity.decision-theme-without-supersedes` | If the newer decision replaces the older one, add the edge newer SUPERSEDES older and set the older one to superseded. If both stand, give them different themes: the theme names one rule that changes over time. |
 | `yaml.depth-over-128` | Flatten the structure: a real graph stays within 3 or 4 levels. |
 | `yaml.forbidden-key-on` | Replace on: with trigger:. |
 | `yaml.lone-surrogate` | Replace the lone escape with the whole character (the high and low pair) or remove it. |

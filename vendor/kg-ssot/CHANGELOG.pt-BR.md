@@ -10,6 +10,34 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.64.0] - 2026-12-05
+
+Contrato v4.32, só SHOULD: nenhum grafo que passava reprova, e nenhum veredito MUST muda. O ledger de decisões, pedido
+pelo primeiro adotante, que registra cada decisão do dia como nó datado, num grafo por mês por repositório: ele trocou
+uma regra técnica três vezes em três dias, e nada no grafo dizia que decisão substituiu qual. O `strict-1` não muda.
+
+- **Contrato v4.32: o perfil `x_decision`.** Num nó `decision`: `decided_by` (o papel ou a pessoa com autoridade para
+  decidir), `source_url` (o fio de onde veio; a forma de URL não é julgada), `rejected` (a lista das opções
+  descartadas, um texto por item, que pode ser vazia) e `theme` (um slug, a forma do `meta.slug`), todas obrigatórias.
+  Só espaço, inclusive o Unicode, conta como vazio, como no v4.23. Fora da forma, alerta como
+  `form.<tipo>.node.x_decision.<campo>`; em outro tipo de nó, como `form.misplaced.node.x_decision`, como o
+  `x_ritual`; no `meta`, não é julgado. Não há campo para o que a decisão substitui: isso é a aresta `SUPERSEDES`, da
+  decisão nova para a antiga.
+- **Um aviso do leitor, nos dois leitores.** `integrity.decision-theme-without-supersedes`: dois nós `decision` `done`
+  no mesmo grafo com o mesmo `theme` e sem caminho de arestas `SUPERSEDES` entre eles, num sentido ou no outro. O
+  caminho conta só a lista `edges` e é transitivo (`A SUPERSEDES B SUPERSEDES C` cobre A e C; duas arestas que chegam
+  ao mesmo nó, não). Um aviso por par, no nó mais novo: o de `verified_at` posterior quando a ordem é certa, e, sem
+  isso, o declarado depois. A decisão `superseded` ou `refuted`, e a que não está `done`, fica de fora.
+- **O que o seu gate vê.** O contrato SHOULD muda, então o gate imprime uma vez o aviso `· identity`, e o
+  `kg_gate.py --update` grava a identidade nova. Os códigos de forma do `x_decision` olham só o próprio nó, e por isso
+  entram na `INHERIT_SINCE` (v4.32), menos a chave desconhecida dentro do perfil, que não tem nome fixo. O aviso novo
+  depende do tema, do status e das arestas de outra decisão, e fica de fora, como o
+  `integrity.answered-question-open`: a decisão intacta que passa a avisar porque outra do mesmo tema fechou compara
+  como antes e pede `--accept-regression`. Medido em 2026-12-05: nenhum grafo deste repositório nem do primeiro
+  adotante, no commit fixado e no head atual dele, usa `x_decision` ou uma chave `theme`, então ninguém ganha dívida
+  nova hoje. Dois grupos novos na suíte (`latest/form/decision/` e `latest/integrity/decision/`): a suíte vai de 946 a
+  995 casos.
+
 ## [4.63.0] - 2026-12-04
 
 Contrato v4.31, só SHOULD: nenhum grafo que passava reprova, e nenhum veredito MUST muda. O nó de medição, pedido pelo

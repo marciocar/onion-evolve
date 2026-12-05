@@ -289,6 +289,8 @@ v4.30 adds one reader warning from the v5 decision, in the SHOULD (`latest/integ
 
 v4.31 adds the measurement node, in the SHOULD (`latest/form/measurement/`, `latest/integrity/measurement/` and `latest/form/provenance-scheme/`): the node profile `x_measurement` (`metric` with `name`, `window` with `from` and `to`, `source` and `contestable_by` required; `fp_sample` optional, with `n`, `false_positives` and `method`), out of form as `form.<type>.node.x_measurement.<field>`; three reader warnings, `integrity.measurement-without-rule`, `integrity.measurement-window-inverted` (only when the order is certain) and `integrity.measurement-fp-exceeds-sample`; and the `receipt` value of `provenance.scheme`, with the locator `receipt:<repo>/<session>/<file>`. Control cases without `x_measurement` keep the verdict they had. Nothing that passed fails.
 
+v4.32 adds the decision ledger, in the SHOULD (`latest/form/decision/` and `latest/integrity/decision/`): the node profile `x_decision` on a `decision` node (`decided_by`, `source_url`, `rejected` and `theme`, all required), out of form as `form.<type>.node.x_decision.<field>` and on another node type as `form.misplaced.node.x_decision`; and one reader warning, `integrity.decision-theme-without-supersedes`, on two closed decisions with the same `theme` and no path of `SUPERSEDES` edges between them (transitive, in either direction, only in `edges`). The suite compares the set of codes, so the three warnings of three decisions of the same theme show as one code there; the count and the place are checked by the reader tests. Control cases without `x_decision` keep the verdict they had. Nothing that passed fails.
+
 The same code can be MUST in one case and SHOULD in another, because severity belongs to the case, not to the code.
 
 ## Folders
@@ -310,7 +312,7 @@ sealed, that is, merged into the product graph, **and** the schema in `spec/` al
 (for example, `trigger` in `integrity-trigger`). The promotion PR empties `pending_on` and cites the sealed node.
 Nothing gets ahead of an open decision.
 
-**Today's score.** The reference reader passes 100% of `latest/`: 946 cases against contract v4, 32 of them
+**Today's score.** The reference reader passes 100% of `latest/`: 995 cases against contract v4, 32 of them
 `.kg.json`. The groups from the v4 draft moved from `proposals/` to `latest/form/` (`provenance-required`,
 `placeholder-source`, `unknown-key`, `method-vocabulary`, `should-remains`), and the cases inherited from v3 whose
 verdict v4 changes became `bad-*` cases. Every case uses a valid `method` in the canonical English class (`measurement: caso de conformidade`, since v4.21), so

@@ -1,0 +1,142 @@
+{
+  "description": "A coerência do ledger de decisões (v4.32), aviso SHOULD do leitor: integrity.decision-theme-without-supersedes, duas decisions done do mesmo grafo com o mesmo x_decision.theme (na forma de slug, comparado exato) e sem caminho de SUPERSEDES entre elas em nenhum sentido, contado só na lista edges e transitivo (A SUPERSEDES B e B SUPERSEDES C cobrem A e C; duas setas que chegam ao mesmo nó não cobrem). Um aviso por par, no nó mais novo (o de verified_at posterior quando a ordem é certa, ou o declarado depois); a suíte compara o conjunto dos códigos, e a contagem e o lugar são dos testes do leitor. A decisão superseded, refuted ou que não está done fica fora. Os controles sem x_decision têm o veredito de antes.",
+  "layer": "integrity",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "warn-theme-pair-without-supersedes.kg.yaml",
+      "description": "duas decisions done com o mesmo theme e nenhuma aresta: a regra trocada sem SUPERSEDES (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.decision-theme-without-supersedes"
+      ]
+    },
+    {
+      "file": "valid-theme-pair-newer-supersedes-older.kg.yaml",
+      "description": "a decisão nova SUPERSEDES a antiga: o par está ligado e não avisa, mesmo com as duas done (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-theme-pair-older-supersedes-newer.kg.yaml",
+      "description": "a aresta no outro sentido também liga o par: o aviso não julga a direção (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-theme-pair-one-superseded.kg.yaml",
+      "description": "a antiga superseded fica fora do aviso do tema, mesmo sem a aresta; sem a aresta, segue o aviso do v4.19 (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.superseded-without-successor"
+      ]
+    },
+    {
+      "file": "valid-theme-pair-superseded-with-edge.kg.yaml",
+      "description": "o caso de referência: a nova done, a antiga superseded e a aresta SUPERSEDES da nova para a antiga, sem aviso nenhum (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-theme-pair-one-refuted.kg.yaml",
+      "description": "a decisão refuted fica fora do aviso do tema (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-theme-pair-one-open.kg.yaml",
+      "description": "uma open e uma done com o mesmo theme: a open ainda não decidiu, e não avisa (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-theme-three-same.kg.yaml",
+      "description": "três decisions done do mesmo theme sem aresta: três pares, o aviso no nó mais novo de cada um (a suíte compara o conjunto dos códigos) (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.decision-theme-without-supersedes"
+      ]
+    },
+    {
+      "file": "warn-theme-three-one-unlinked.kg.yaml",
+      "description": "três do mesmo theme, só a segunda SUPERSEDES a primeira: a terceira segue sem ligação com as duas (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.decision-theme-without-supersedes"
+      ]
+    },
+    {
+      "file": "valid-theme-three-transitive.kg.yaml",
+      "description": "a cadeia C SUPERSEDES B e B SUPERSEDES A cobre o par A e C: a SUPERSEDES é transitiva no mesmo sentido (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-theme-siblings-not-covered.kg.yaml",
+      "description": "B e C SUPERSEDES A, e B e C done: duas setas que chegam ao mesmo nó não ligam B e C, que trocaram a mesma decisão e não uma a outra (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.decision-theme-without-supersedes"
+      ]
+    },
+    {
+      "file": "warn-theme-supports-not-enough.kg.yaml",
+      "description": "outra aresta entre as duas (SUPPORTS) não é substituição: segue o aviso (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.decision-theme-without-supersedes"
+      ]
+    },
+    {
+      "file": "valid-theme-different.kg.yaml",
+      "description": "temas diferentes não se comparam (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-theme-out-of-form-not-compared.kg.yaml",
+      "description": "o theme fora da forma alerta no perfil e não é comparado: duas decisões com o mesmo theme fora da forma não ganham o aviso do tema (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_decision.theme"
+      ]
+    },
+    {
+      "file": "warn-theme-pair-verified-at.kg.yaml",
+      "description": "com verified_at, o aviso vai ao nó de verified_at posterior; o código é o mesmo, e o lugar é conferido pelos testes do leitor (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.decision-theme-without-supersedes"
+      ]
+    },
+    {
+      "file": "valid-no-x-decision-control.kg.yaml",
+      "description": "controle: as mesmas duas decisions done sem x_decision têm o veredito de antes do v4.32 (nenhum aviso)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-one-x-decision-control.kg.yaml",
+      "description": "controle: só uma das duas tem x_decision, e não há par a comparar (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    }
+  ]
+}

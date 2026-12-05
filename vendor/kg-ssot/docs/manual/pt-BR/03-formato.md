@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/03-format.md sha256:58ce9023ccf4ba96 -->
+<!-- translation-of: docs/manual/03-format.md sha256:0d37a1e2003fcf1f -->
 # 3. Referência do formato
 
 [English](../03-format.md) | **Português (Brasil)**
@@ -182,6 +182,7 @@ livre, e qualquer outra chave alerta. Os valores de enum são códigos, em ingl�
 | `x_criterion` | nó | uma versão de um critério pré-registrado (v4.12) |
 | `x_measured_under` | nó | as versões de critério sob as quais um resultado foi medido (v4.12) |
 | `x_measurement` | nó | uma medida como fato datado que um refutador refaz: métrica, janela, fonte, amostra de falsos positivos e quem pode contestá-la (v4.31) |
+| `x_decision` | nó | uma decisão do ledger, num nó `decision`: quem decidiu, o fio de onde veio, as opções descartadas e o tema (v4.32) |
 | `x_confidence` | aresta | a certeza da ligação, de 0 a 1 |
 | `x_provisional` | aresta | `true` quando a ligação ainda espera conferência |
 | `x_classification` | meta | o nível de sensibilidade do grafo inteiro, um nível do esquema próprio da organização (v4.20) |
@@ -438,6 +439,61 @@ datas do critério acima: duas data-horas como instantes em UTC, duas datas pelo
 de um dia, não uma invertida), e com uma só data, de fuso desconhecido, a distância de até um dia é dúvida, e a dúvida
 não é acusada. O dia que não existe não é comparado. A regra para a qual a citação aponta é conferida pelos avisos do
 critério; este só pede que a citação exista.
+
+### `x_decision` (v4.32)
+
+Um ledger de decisões registra cada decisão do dia como nó datado, num grafo por mês por repositório. O que quebra um
+ledger é a regra que muda três vezes em três dias sem nada no grafo dizer que decisão substituiu qual. O `x_decision`
+dá a cada decisão um `theme` estável, para o leitor ver duas decisões fechadas sobre a mesma regra, e diz quem decidiu,
+de onde veio e o que ficou de fora. Mora num nó `decision`.
+
+| Chave | Regra |
+|---|---|
+| `decided_by` | obr. Texto não vazio: o papel ou a pessoa com autoridade para decidir |
+| `source_url` | obr. Texto não vazio: o fio de onde a decisão veio (o link da conversa, o PR, a ata). A forma de URL não é julgada |
+| `rejected` | obr. Lista de textos não vazios, uma opção descartada por item. Pode ser vazia |
+| `theme` | obr. Um slug (letras minúsculas, dígitos e hífen, como o `meta.slug`): o nome estável da regra que as decisões do ledger mudam com o tempo |
+
+No texto que não pode ser vazio, só espaço, inclusive o Unicode, conta como vazio, como no v4.23.
+
+```yaml
+  - id: D_AUTH_TOKEN_TTL_1202
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-02"
+    label: "O token de acesso da acme-pipeline expira em 15 minutos."
+    narrative: "Decidida na conversa do dia, depois da revisão do vazamento de token."
+    provenance:
+      source: "https://chat.example.com/acme-pipeline/threads/1202"
+      locator: "a mensagem que fechou a decisão"
+      method: "testimony: o tech lead decidiu na conversa"
+    x_decision:
+      decided_by: "tech lead da acme-pipeline"
+      source_url: "https://chat.example.com/acme-pipeline/threads/1202"
+      rejected:
+        - "manter o token de 1 hora"
+        - "token sem expiração"
+      theme: auth-token-ttl
+```
+
+Não há campo para o que a decisão substitui: a substituição é a aresta `nova SUPERSEDES antiga`, e a decisão antiga
+vai a `superseded`. Fora da forma, uma chave alerta como `form.<tipo>.node.x_decision.<campo>` (o item da lista como
+`form.<tipo>.node.x_decision.rejected.item`), e outra chave sem `x_` dentro do perfil como `form.unknown-key`. Num nó
+que não é `decision`, o `x_decision` alerta como `form.misplaced.node.x_decision`, como o `x_ritual` (v4.25); no
+`meta`, não é julgado, como os outros perfis do nó.
+
+O leitor traz um aviso, `integrity.decision-theme-without-supersedes`: dois nós `decision` com status `done` no mesmo
+grafo têm o mesmo `theme` (comparado exato, e só o theme na forma de slug) e nenhum caminho de arestas `SUPERSEDES`
+liga um ao outro, num sentido ou no outro. O caminho conta só a lista `edges` e é transitivo: `A SUPERSEDES B` e `B
+SUPERSEDES C` cobrem o par A e C. Duas arestas que chegam ao mesmo nó (`B SUPERSEDES A` e `C SUPERSEDES A`) não cobrem
+B e C: as duas trocaram A, e nenhuma trocou a outra. A decisão `superseded` ou `refuted`, e a que não está `done`, fica
+de fora. Um aviso por par, no nó mais novo: o de `verified_at` posterior quando a ordem é certa (a regra de fuso das
+datas do critério, acima), e, sem isso, o declarado depois em `nodes`. Três decisões fechadas do mesmo tema sem aresta
+dão três pares e três avisos. Limites declarados: a aresta das `external_edges` não conta, e o leitor lê um arquivo só,
+então o mesmo tema nos grafos de dois meses não é comparado.
 
 ### `x_classification` (v4.20)
 
@@ -1207,5 +1263,6 @@ O schema não alcança estas regras, e todo leitor tem de aplicá-las:
 | um nó com `x_measurement` e sem `x_measured_under` com ao menos um critério (desde o v4.31) | SHOULD | `integrity.measurement-without-rule` |
 | `x_measurement.window.from` depois de `window.to`, quando a ordem é certa (desde o v4.31) | SHOULD | `integrity.measurement-window-inverted` |
 | `x_measurement.fp_sample.false_positives` maior que `fp_sample.n` (desde o v4.31) | SHOULD | `integrity.measurement-fp-exceeds-sample` |
+| dois nós `decision` `done` com o mesmo `x_decision.theme` e sem caminho de `SUPERSEDES` entre eles (desde o v4.32) | SHOULD | `integrity.decision-theme-without-supersedes` |
 
 Uma aresta externa conta como ligação: o nó ligado só por ela não é órfão.

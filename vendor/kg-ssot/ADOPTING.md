@@ -461,6 +461,25 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.63.0` to `kg-ssot-v4.64.0`, contract v4.32 comes in, SHOULD only: no graph that passed fails, and no
+MUST verdict changes. It is the decision ledger, asked for by the first adopter, which records each decision of the day
+as a dated node, in one graph per month per repository (manual, chapters 3 and 4): the node profile `x_decision`
+(`decided_by`, `source_url`, `rejected` and `theme`, all required) on a `decision` node, `form.misplaced.node.x_decision`
+on another node type, and one reader warning, `integrity.decision-theme-without-supersedes`. What a decision replaces is
+the `SUPERSEDES` edge, not a field. The vendor brings no new file. In the `gate` profile, the SHOULD schema,
+`tools/kg_validate.py`, `tools/kg_gate.py`, the Brazilian Portuguese messages in `locale/` and the table
+`spec/kg-contract-identities.json` (which gains the 4.31 identity with the tag 4.63.0) change; the full release also
+gets 49 new conformance cases (the suite goes from 946 to 995). The SHOULD contract changes, so the gate prints the
+`· identity` notice once, and `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update` records the new identity. The
+form codes of `x_decision` look only at the node itself, so they are inherited debt on an intact node (`INHERIT_SINCE`
+4.32), not a regression, except an unknown key inside the profile (`form.unknown-key.node.x_decision.<name>`), which
+compares as before. The new warning is not inherited: it depends on the theme, the status and the edges of another
+decision, so an intact decision that starts to warn because another decision of the same theme closed compares as before
+and asks for `--accept-regression`, or for the missing `SUPERSEDES` edge. Measured on 2026-12-05, no tracked graph of
+this repository outside the suite nor of the first adopter, at its commit of that day, uses `x_decision` or a `theme`
+key, so nobody gets new debt today. Bring the release with `python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag
+kg-ssot-v4.64.0 --source https://github.com/marciocar/kg-ssot`. `strict-1` does not change.
+
 From `kg-ssot-v4.62.0` to `kg-ssot-v4.63.0`, contract v4.31 comes in, SHOULD only: no graph that passed fails, and no
 MUST verdict changes. It is the measurement node, asked for by the first adopter for the measured adherence of its
 pipeline (manual, chapters 3 and 4): the node profile `x_measurement` (`metric`, `window`, `source`, an optional

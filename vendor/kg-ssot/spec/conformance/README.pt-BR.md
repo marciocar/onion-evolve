@@ -1,4 +1,4 @@
-<!-- translation-of: spec/conformance/README.md sha256:0517aa21901a8b55 -->
+<!-- translation-of: spec/conformance/README.md sha256:04777eff069b4e12 -->
 # Suíte de conformidade do `.kg.yaml` e do `.kg.json`
 
 [English](README.md) | **Português (Brasil)**
@@ -290,6 +290,8 @@ O v4.30 traz um aviso do leitor da decisão da v5, no SHOULD (`latest/integrity/
 
 O v4.31 traz o nó de medição, no SHOULD (`latest/form/measurement/`, `latest/integrity/measurement/` e `latest/form/provenance-scheme/`): o perfil de nó `x_measurement` (`metric` com `name`, `window` com `from` e `to`, `source` e `contestable_by` obrigatórios; `fp_sample` opcional, com `n`, `false_positives` e `method`), fora da forma como `form.<tipo>.node.x_measurement.<campo>`; três avisos do leitor, `integrity.measurement-without-rule`, `integrity.measurement-window-inverted` (só quando a ordem é certa) e `integrity.measurement-fp-exceeds-sample`; e o valor `receipt` do `provenance.scheme`, com o locator `receipt:<repo>/<sessão>/<arquivo>`. Os casos de controle sem `x_measurement` mantêm o veredito que tinham. Nada que passava reprova.
 
+O v4.32 traz o ledger de decisões, no SHOULD (`latest/form/decision/` e `latest/integrity/decision/`): o perfil de nó `x_decision` num nó `decision` (`decided_by`, `source_url`, `rejected` e `theme`, todas obrigatórias), fora da forma como `form.<tipo>.node.x_decision.<campo>` e em outro tipo de nó como `form.misplaced.node.x_decision`; e um aviso do leitor, `integrity.decision-theme-without-supersedes`, em duas decisões fechadas com o mesmo `theme` e sem caminho de arestas `SUPERSEDES` entre elas (transitivo, num sentido ou no outro, só em `edges`). A suíte compara o conjunto dos códigos, então os três avisos de três decisões do mesmo tema aparecem ali como um código; a contagem e o lugar são conferidos pelos testes do leitor. Os casos de controle sem `x_decision` mantêm o veredito que tinham. Nada que passava reprova.
+
 O mesmo código pode ser MUST num caso e SHOULD em outro, porque a severidade é do caso, não do código.
 
 ## Pastas
@@ -311,7 +313,7 @@ estiverem seladas, isto é, mergeadas no grafo do produto, **e** o schema de `sp
 (por exemplo, `trigger` em `integrity-trigger`). O PR da promoção esvazia `pending_on` e cita o nó selado. Nada
 antecipa decisão aberta.
 
-**O placar de hoje.** O leitor de referência passa em 100% de `latest/`: 946 casos contra o contrato v4, 32 deles
+**O placar de hoje.** O leitor de referência passa em 100% de `latest/`: 995 casos contra o contrato v4, 32 deles
 `.kg.json`. Os grupos do rascunho do v4 saíram de `proposals/` para `latest/form/` (`provenance-required`,
 `placeholder-source`, `unknown-key`, `method-vocabulary`, `should-remains`), e os casos herdados do v3 cujo veredito o
 v4 muda viraram casos `bad-*`. Todo caso usa `method` válido na classe canônica em inglês (`measurement: caso de conformidade`, desde o v4.21), para que os avisos de

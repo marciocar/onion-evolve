@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:00ff8661c6146748 -->
+<!-- translation-of: ADOPTING.md sha256:33193f10c351c246 -->
 # Adotar o contrato KG-SSOT
 
 [English](ADOPTING.md) | **Português (Brasil)**
@@ -461,6 +461,25 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.63.0` para a `kg-ssot-v4.64.0`, entra o contrato v4.32, só SHOULD: nenhum grafo que passava reprova, e
+nenhum veredito MUST muda. É o ledger de decisões, pedido pelo primeiro adotante, que registra cada decisão do dia como
+nó datado, num grafo por mês por repositório (manual, capítulos 3 e 4): o perfil de nó `x_decision` (`decided_by`,
+`source_url`, `rejected` e `theme`, todas obrigatórias) no nó `decision`, o `form.misplaced.node.x_decision` em outro
+tipo de nó, e um aviso do leitor, `integrity.decision-theme-without-supersedes`. O que a decisão substitui é a aresta
+`SUPERSEDES`, não um campo. O vendor não traz arquivo novo. No perfil `gate`, mudam o schema SHOULD, o
+`tools/kg_validate.py`, o `tools/kg_gate.py`, as mensagens em português do Brasil em `locale/` e a tabela
+`spec/kg-contract-identities.json` (que ganha a identidade 4.31 com a tag 4.63.0); a release completa ganha também 49
+casos de conformidade novos (a suíte vai de 946 a 995). O contrato SHOULD muda, então o gate imprime uma vez o aviso
+`· identity`, e o `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update` grava a identidade nova. Os códigos de forma
+do `x_decision` olham só o próprio nó, e por isso são dívida herdada num nó intacto (`INHERIT_SINCE` 4.32), não piora,
+menos a chave desconhecida dentro do perfil (`form.unknown-key.node.x_decision.<nome>`), que compara como antes. O aviso
+novo não é herdado: depende do tema, do status e das arestas de outra decisão, então a decisão intacta que passa a avisar
+porque outra decisão do mesmo tema fechou compara como antes e pede `--accept-regression`, ou a aresta `SUPERSEDES` que
+falta. Medido em 2026-12-05, nenhum grafo rastreado deste repositório fora da suíte nem do primeiro adotante, no commit
+daquele dia, usa `x_decision` ou a chave `theme`, então ninguém ganha dívida nova hoje. Traga a release com `python3 -I
+-B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.64.0 --source https://github.com/marciocar/kg-ssot`. O
+`strict-1` não muda.
 
 Da `kg-ssot-v4.62.0` para a `kg-ssot-v4.63.0`, entra o contrato v4.31, só SHOULD: nenhum grafo que passava reprova, e
 nenhum veredito MUST muda. É o nó de medição, pedido pelo primeiro adotante para a aderência medida da esteira dele

@@ -5851,6 +5851,22 @@ msgstr "Corrija n (o número de itens conferidos) ou false_positives (quantos de
 msgid "x_measurement records a measurement as a dated fact that a refuter can redo (v4.31): metric ({name, unit}, name required), window ({from, to}, dates or RFC 3339 date-times, both required), source (the command or file the refuter runs again), and contestable_by (the role that can contest it, never a person) are required; fp_sample ({n, false_positives, method}, n an integer from 1 and false_positives from 0) is optional. The rule it was measured under goes in x_measured_under."
 msgstr "x_measurement registra uma medida como fato datado que um refutador refaz (v4.31): metric ({name, unit}, name obrigatório), window ({from, to}, datas ou data-horas RFC 3339, as duas obrigatórias), source (o comando ou o arquivo que o refutador roda de novo) e contestable_by (o papel que pode contestá-la, nunca uma pessoa) são obrigatórios; fp_sample ({n, false_positives, method}, n inteiro de 1 em diante e false_positives de 0 em diante) é opcional. A regra sob a qual se mediu vai no x_measured_under."
 
+#: tools/kg_validate.py
+msgid "Two closed decisions of this graph share the same x_decision.theme, and no SUPERSEDES edge links one to the other."
+msgstr "Duas decisões fechadas deste grafo têm o mesmo x_decision.theme, e nenhuma aresta SUPERSEDES liga uma à outra."
+
+#: tools/kg_validate.py
+msgid "If the newer decision replaces the older one, add the edge newer SUPERSEDES older and set the older one to superseded. If both stand, give them different themes: the theme names one rule that changes over time."
+msgstr "Se a decisão nova substitui a antiga, acrescente a aresta nova SUPERSEDES antiga e passe a antiga a superseded. Se as duas valem, dê a elas temas diferentes: o tema nomeia uma regra que muda com o tempo."
+
+#: tools/kg_validate.py
+msgid "x_decision goes on a decision node (v4.32): it records who decided, where it came from, what was rejected and the theme of a decision."
+msgstr "x_decision vai num nó decision (v4.32): registra quem decidiu, de onde veio, o que foi descartado e o tema de uma decisão."
+
+#: tools/kg_validate.py
+msgid "x_decision records a decision of the ledger, on a decision node (v4.32): decided_by (the role or person with the authority to decide), source_url (the thread it came from), rejected (a list of the options left out, one text per item, which can be empty), and theme (a slug, such as auth-token-ttl, the stable name of the rule) are all required. There is no field for what it replaces: that is the edge newer SUPERSEDES older."
+msgstr "x_decision registra uma decisão do ledger, num nó decision (v4.32): decided_by (o papel ou a pessoa com autoridade para decidir), source_url (o fio de onde veio), rejected (a lista das opções descartadas, um texto por item, que pode ser vazia) e theme (um slug, como auth-token-ttl, o nome estável da regra) são todas obrigatórias. Não há campo para o que ela substitui: isso é a aresta nova SUPERSEDES antiga."
+
 #: tools/kg_vocab.py
 msgid "when {conditions}"
 msgstr "quando {conditions}"
