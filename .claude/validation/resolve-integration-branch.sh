@@ -14,7 +14,8 @@
 # Cadeia de resolução (primeiro que casar vence):
 #   (1) campo `integration_branch:` em <REPO_DIR>/.claude/.onion-version  (SSOT versionado)
 #   (2) git config --get gitflow.branch.develop                          (conveniência local)
-#   (3) default detectado: `develop` se a branch existir; senão a branch
+#   (3) default detectado: `develop` se a branch existir (local ou só em
+#       refs/remotes/origin/develop); senão a branch
 #       principal (gitflow.branch.master → origin/HEAD → `main`)
 #
 # Aviso anti-silêncio (STDERR): quando NÃO há sinal algum e cai no literal "main"
@@ -45,8 +46,11 @@ fi
 ib="$(git -C "${REPO_DIR}" config --get gitflow.branch.develop 2>/dev/null || true)"
 if [ -n "${ib:-}" ]; then printf '%s\n' "${ib}"; exit 0; fi
 
-# (3) Default detectado: develop se existir; senão a branch principal.
-if git -C "${REPO_DIR}" show-ref --verify --quiet refs/heads/develop; then
+# (3) Default detectado: develop se existir; senão a branch principal. Vale também develop SÓ no origin
+#     (refs/remotes/origin/develop): o clone fresco de um repo GitFlow não tem develop local, e a cadeia caía
+#     na branch principal (achado A6 do refutador do SAC-774, 2026-12-05).
+if git -C "${REPO_DIR}" show-ref --verify --quiet refs/heads/develop \
+   || git -C "${REPO_DIR}" show-ref --verify --quiet refs/remotes/origin/develop; then
   printf 'develop\n'; exit 0
 fi
 master="$(git -C "${REPO_DIR}" config --get gitflow.branch.master 2>/dev/null || true)"
