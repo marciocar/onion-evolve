@@ -185,7 +185,9 @@ O condutor não reescreve o critério; só o chama.
   guarda aceita o `pendente` cuja prova do carimbo passa: `onion_r56_pending_check`, o `reviewed_head` reproduz o código
   de agora (SOFT `PENDENTE-PROVADO`). O pendente cujo head não reproduz segue HARD, nomeando o que mudou. Teto: a marca é
   env, exportável à mão num lint avulso; o CI e o pr-finalize não a leem. O carimbo do ciclo
-  (`docs/evolution/cycle/`) também saiu do hash de código do resíduo: commitá-lo depois da revisão não pede re-revisão.
+  (`docs/evolution/cycle/`) também saiu do hash de código do resíduo: commitá-lo depois da revisão não pede re-revisão. Transição: um resíduo selado ANTES desta troca com o carimbo do ciclo no diff tem o `reviewed_code_sha256` na fórmula
+  que o incluía, e o pr-finalize o recusaria como «código mudado»; medido em 05/12, nenhum PR aberto tocava
+  `docs/evolution/cycle/`, então nenhum selo vivo caiu (o caminho, se surgir: `pendente` com o `reviewed_head`).
 
 ## 6. A entrega por push direto e a base derivada (SAC-774)
 
