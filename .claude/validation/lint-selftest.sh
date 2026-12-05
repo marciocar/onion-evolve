@@ -42499,7 +42499,9 @@ run_house_codes_gen_selftests() {
   else record_fail "house-codes-gen: (e) catraca" "house-codes.tsv defasado (rode house-codes-gen.sh --write) ou ausente da lista da REGRA 62"; fi
   # (f) A PORTA standalone: leva o TSV e o gerador, não os grafos. O esquema fica sem termo e o gerador sai rc 1. A
   #     MESMA árvore na fonte acusa (é o controle), com o carimbo da porta a regra sai 'NÃO SE APLICA'. (f-m) sem a
-  #     declaração `# aplica-se:` a acusação volta.
+  #     declaração `# aplica-se:` a acusação volta. O `--only` aponta a PROJEÇÃO: desde o SAC-792 (2026-12-05) a REGRA 62
+  #     honra o --only e só julga quando ele é o grafo, a projeção, o gerador ou um motor; com o --only no CLAUDE.md
+  #     o controle da fonte calava e o caso não provava nada (medido no CI do #1842).
   local sd _ctl _door _mut
   sd="$(TMPDIR=/tmp mktemp -d)"
   cp -a "${SANDBOX}/.claude" "${sd}/" 2>/dev/null
@@ -42507,16 +42509,23 @@ run_house_codes_gen_selftests() {
   printf 'scheme\tesquema-do-core\talta\tx\tx\tx\n%s\n%s\n' "${B}" "${E}" > "${sd}/.claude/validation/house-codes.tsv"
   printf 'porta\n' > "${sd}/CLAUDE.md"
   ( cd "${sd}" && git init -q . && git add .claude/validation/house-codes.tsv ) >/dev/null 2>&1
-  _ctl="$(cd "${sd}" && LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${sd}/CLAUDE.md" 2>&1 || true)"
+  _ctl="$(cd "${sd}" && LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${sd}/.claude/validation/house-codes.tsv" 2>&1 || true)"
+  # (f-o) a REGRA 62 honra o --only (SAC-792): a MESMA fonte, com o --only num arquivo que não é grafo, projeção, gerador
+  #       nem motor, não regenera nem acusa. Sem isto o selftest pagava ~42 s por --only regenerando o backlog.
+  local _oth; _oth="$(cd "${sd}" && LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${sd}/CLAUDE.md" 2>&1 || true)"
+  if grep -q 'linha scheme sem nenhum termo' <<< "${_ctl}" && ! grep -q 'linha scheme sem nenhum termo' <<< "${_oth}" \
+     && grep -q 'Sumário' <<< "${_oth}"; then
+    record_pass "house-codes-gen: (f-o) com o --only fora da projeção a REGRA 62 não julga; no --only da projeção ela acusa"
+  else record_fail "house-codes-gen: (f-o) --only" "projeção: $(grep -c 'linha scheme sem nenhum termo' <<< "${_ctl}") · CLAUDE.md: $(grep -c 'linha scheme sem nenhum termo' <<< "${_oth}")"; fi
   printf 'framework: onion-standalone\nsource_commit: abc\nrole: standalone\nkind: door\n' > "${sd}/.claude/.onion-version"
-  _door="$(cd "${sd}" && LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${sd}/CLAUDE.md" 2>&1 || true)"
+  _door="$(cd "${sd}" && LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${sd}/.claude/validation/house-codes.tsv" 2>&1 || true)"
   if grep -q 'linha scheme sem nenhum termo' <<< "${_ctl}" && grep -q '^NÃO SE APLICA: REGRA 62 ' <<< "${_door}" \
      && ! grep -q 'linha scheme sem nenhum termo' <<< "${_door}"; then
     record_pass "house-codes-gen: (f) o esquema sem termo acusa na fonte e a REGRA 62 sai 'NÃO SE APLICA' na porta standalone"
   else record_fail "house-codes-gen: (f) porta" "fonte: $(grep -c 'linha scheme sem nenhum termo' <<< "${_ctl}") · porta: $(grep -E 'REGRA 62|scheme sem' <<< "${_door}" | head -2 | cut -c1-160 | tr '\n' '|')"; fi
   # o mutante apaga a declaração só desta regra: a linha logo abaixo do `# previne:` dela
   sed -i '/^# previne: projeção gerada que envelhece calada/{n;/^# aplica-se: source$/d}' "${sd}/.claude/validation/lint-artifacts.sh"
-  _mut="$(cd "${sd}" && LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${sd}/CLAUDE.md" 2>&1 || true)"
+  _mut="$(cd "${sd}" && LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${sd}/.claude/validation/house-codes.tsv" 2>&1 || true)"
   if grep -q 'linha scheme sem nenhum termo' <<< "${_mut}"; then
     record_pass "house-codes-gen: (f-m) mutante sem o '# aplica-se:' da REGRA 62 reprova a porta de novo"
   else record_fail "house-codes-gen: (f-m) mutante" "a porta seguiu calada sem a declaração: $(grep -E 'REGRA 62' <<< "${_mut}" | head -1 | cut -c1-160)"; fi
