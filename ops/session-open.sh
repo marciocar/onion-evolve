@@ -433,8 +433,10 @@ roster() {
     valid_name "${sn}" || { printf 'session-open: pulo %s: nome de sessão inválido («%s»)\n' "${id}" "${sn}" >&2; continue; }
     if [ "${lp}" = "-" ]; then printf 'session-open: pulo «%s» (%s): pasta desconhecida no registro\n' "${sn}" "${via}" >&2; continue; fi
     [ -d "${lp}/.git" ] || [ -f "${lp}/.git" ] || { printf 'session-open: pulo «%s»: %s não é repo git nesta máquina\n' "${sn}" "${lp}" >&2; continue; }
-    printf '%s\t%s\n' "${sn}" "${lp}"
-  done <<< "${rows}" | sort -u
+    printf '%s\t%s\t%s\n' "${sn}" "${lp}" "${id}"
+  done <<< "${rows}" | awk -F'\t' 'BEGIN{OFS="\t"} { r[NR] = $0; sn[NR] = $1; if ($3 == $1) home[$1] = 1 }
+    # a sessão dona de vários repos abre na CASA dela (o membro cujo id é o nome), nunca no repo de serviço (SAC-811)
+    END { for (i = 1; i <= NR; i++) { split(r[i], f, "\t"); if (!(f[1] in home) || f[3] == f[1]) print f[1], f[2] } }' | sort -u
 }
 
 command -v "${TMUX_BIN}" >/dev/null 2>&1 || die "tmux ausente (${TMUX_BIN})" 4

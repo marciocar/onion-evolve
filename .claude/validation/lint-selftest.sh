@@ -70843,6 +70843,20 @@ print(s[a:b].replace("'"'"'\"'"'"'\"'"'"'", "'"'"'"))' "${pmv}")" || { SO_WHY="n
   _so_case "(rd5) sem --resume, o título em pastas diferentes: não escolhe a pasta" _so_rd5 \
     'if [ "$(awk -F'\''\t'\'' '\''$3 != "-" { print $3 }'\'' <<< "${rows}" | sort -u | wc -l)" -gt 1 ]; then' 'if false; then'
   rm -f "${PJ}/${encA2}/88888888-mta.jsonl"
+  # (dn) a sessão dona de VÁRIOS repos (a casa dela e os repos de serviço com a mesma owner_session, SAC-811):
+  #      o nome casa a CASA da dona, o membro cujo id É o nome; o repo de serviço com a mesma owner_session não o torna
+  #      ambíguo, e o --all abre a sessão uma vez só, na casa
+  _so_repo casa; _so_repo svcX
+  printf 'members:\n  - id: core\n    kind: source\n    remote: github.com/onion-bancada/core\n  - id: casa\n    kind: adopter\n    owner_session: casa\n    remote: github.com/onion-bancada/casa\n    local_path: %s/casa\n  - id: svc-x\n    kind: method\n    owner_session: casa\n    remote: github.com/onion-bancada/svcX\n    local_path: %s/svcX\n    onion_version: n/a\n' "${HM}" "${HM}" > "${sb}/members-dona.yaml"
+  _so_dn1() { local r; r="$(SO_TSESS="" SO_MEMBERS="${sb}/members-dona.yaml" _so_run "$1" casa --dry-run --new)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -qF "new-session -d -s casa -c ${HM}/casa " <<< "${r}" && ! grep -qF "${HM}/svcX" <<< "${r}"; }
+  _so_case_own "(dn1) sessão dona de vários repos: o nome casa a casa (id igual ao nome), sem ambiguidade" _so_dn1 \
+    '[ -n "${home}" ] && [ "$(wc -l <<< "${home}")" -eq 1 ] && hits="${home}"' 'true'
+  _so_tr "${HM}/casa" 55555555-casa casa "$((NOW - 60))"   # a conversa da casa: o --all retoma por id, sem --new
+  _so_dn2() { local r; r="$(SO_TSESS="" SO_MEMBERS="${sb}/members-dona.yaml" _so_run "$1" --all --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "$(grep -o 'new-session -d -s casa -c [^ ]*' <<< "${r}" | sort -u)" = "new-session -d -s casa -c ${HM}/casa" ] && ! grep -qF "${HM}/svcX" <<< "${r}"; }
+  _so_case "(dn2) --all: a sessão dona de vários repos abre uma vez, na casa, nunca no repo de serviço" _so_dn2 \
+    'if (!(f[1] in home) || f[3] == f[1]) print' 'print'
   # (t) as superfícies que ensinam a reiniciar a sessão (o aviso do hook de versão, o censo de atualidade e a REGRA 65)
   #     ensinam a retomada pelo id exato, nunca `/exit → claude --continue` (D_SESSION_ACCESS_TMUX_MOSH_RESUME_BY_ID_1120).
   #     Mutante: devolver a forma antiga a cada uma e exigir que o caso reprove.
