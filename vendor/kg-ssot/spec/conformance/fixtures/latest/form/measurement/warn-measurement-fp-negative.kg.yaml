@@ -1,0 +1,50 @@
+meta:
+  schema_version: "1"
+  id: "warn-measurement-fp-negative"
+nodes:
+  - id: "C_RULE"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 3
+    confidence: 0.8
+    label: "A régua sintética da aderência, versão 1."
+    x_criterion:
+      id: "ADERENCIA"
+      version: 1
+      registered_at: "2026-10-30"
+      sha256: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      text: "A PR adere quando o gate roda antes do merge."
+  - id: "E_M"
+    node_type: "evidence"
+    plane: "DEV"
+    status: "open"
+    impact: 3
+    confidence: 0.8
+    label: "A aderência medida da esteira em novembro."
+    provenance:
+      source: "dados/medida.tsv"
+      locator: "linha 1"
+      method: "measurement: caso sintético"
+    x_measured_under:
+      measured_at: "2026-12-01"
+      criteria:
+        - criterion: "C_RULE"
+          sha256: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    x_measurement:
+      metric:
+        name: "aderência das PRs ao gate da esteira"
+        unit: "fração das PRs"
+      window:
+        from: "2026-11-01"
+        to: "2026-11-30"
+      source: "python3 -I tools/medir.py --janela 2026-11"
+      fp_sample:
+        n: 20
+        false_positives: -1
+        method: "leitura cega de 20 PRs sorteadas"
+      contestable_by: "refutador da esteira"
+edges:
+  - from: E_M
+    to: C_RULE
+    edge_type: TRACES_TO

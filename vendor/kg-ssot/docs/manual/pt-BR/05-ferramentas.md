@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:2168eccfc3a1c629 -->
+<!-- translation-of: docs/manual/05-tools.md sha256:6fc90c14cb7624de -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -251,7 +251,7 @@ As últimas linhas:
 
 ```text
 —
-latest: 881/881 (reprova)
+latest: 946/946 (reprova)
 optional: 10/24 (só reporta)
 ```
 
@@ -2058,7 +2058,7 @@ confere.
   contra a linha dela), `quote` (o texto exato aparece, com os espaços em sequência contados como um), `kg-node` (o nó
   existe no grafo) e `json-pointer` (ele resolve numa fonte `.json`, nas duas formas da RFC 6901). Fora do alcance é
   `integrity.trace-locator-out-of-range`; a citação que não está lá, `integrity.trace-quote-missing`. Não julgado, e
-  contado, nunca como ok: `pdf`, `media` e `html` (`form_only`, julgados pela forma no schema), o locator fora da
+  contado, nunca como ok: `pdf`, `media`, `html` e, desde o v4.31, `receipt` (`form_only`, julgados pela forma no schema), o locator fora da
   gramática do esquema, o scheme fora da tabela ou o `sha256` fora da forma (`malformed`, que o schema já alerta), o
   JSON Pointer numa fonte que não é JSON (`not_json`) e a fonte que não é UTF-8 (`not_text`). O ponteiro julgado aqui
   não é julgado de novo em `locators`; o que não pôde ser julgado aqui (a fonte que sumiu, a âncora no `trace:`)

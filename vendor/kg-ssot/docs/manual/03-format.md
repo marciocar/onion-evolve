@@ -178,6 +178,7 @@ is free, and any other key warns. Enum values are codes, in English, whatever th
 | `x_severity` | node | `critical` · `high` · `medium` · `low` · `info` |
 | `x_criterion` | node | one version of a pre-registered criterion (v4.12) |
 | `x_measured_under` | node | the criterion versions a result was measured under (v4.12) |
+| `x_measurement` | node | a measurement as a dated fact that a refuter can redo: metric, window, source, false-positive sample, and who can contest it (v4.31) |
 | `x_confidence` | edge | how sure the link is, from 0 to 1 |
 | `x_provisional` | edge | `true` when the link still waits for a check |
 | `x_classification` | meta | the sensitivity level of the whole graph, one level of the organization's own scheme (v4.20) |
@@ -386,6 +387,57 @@ unknown, the other counts by its day in UTC, and a gap of up to one day cannot t
 `round` decides (the round that motivated the amendment): rounds are labels, not an order. A date on a day that does
 not exist (February 30) is not compared. The `sha256` against the text or the file, and a
 citation of another graph, are checked by `kg_criterion.py` (chapter 5).
+
+### `x_measurement` (v4.31)
+
+A measurement that only an agent reports is a claim about a run nobody else can see. `x_measurement` turns it into a
+dated fact that a refuter can redo: what was measured, over which window, by running what, how many false positives a
+sample found, and which role can contest it. The rule it was measured under does not move: it is the
+`x_measured_under` of the same node, which cites the `x_criterion` version (v4.12).
+
+| Key | Rule |
+|---|---|
+| `metric` | req. A map: `name` (req., text that is not empty), `unit` (text that is not empty) |
+| `window` | req. A map: `from` and `to` (both req.), each a date or an RFC 3339 date-time with a time zone, the form of `x_criterion.registered_at` |
+| `source` | req. Text that is not empty: the command or the file the refuter runs again |
+| `fp_sample` | A map: `n` (an integer from 1), `false_positives` (an integer from 0), and `method` (text that is not empty), all three required when the sample is there |
+| `contestable_by` | req. Text that is not empty: the role that can contest the measurement, never a person |
+
+```yaml
+  - id: E_GATE_ADHERENCE_1130
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    label: "92% of the November PRs ran the gate before the merge."
+    provenance:
+      source: "ops/measure-adherence.sh"
+      locator: "receipt:core/session-1204/adherence.json"
+      method: "measurement: the adherence script over the November PRs"
+      scheme: receipt
+    x_measured_under:
+      measured_at: "2026-12-01"
+      criteria:
+        - criterion: C_ADHERENCE_V1
+          sha256: "7fb806ea1c06b6816ad43681d179143472b3c2a48b69f422c05b08339b48305a"
+    x_measurement:
+      metric: {name: "PRs that ran the gate before the merge", unit: "fraction of PRs"}
+      window: {from: "2026-11-01", to: "2026-11-30"}
+      source: "bash ops/measure-adherence.sh --from 2026-11-01 --to 2026-11-30"
+      fp_sample: {n: 20, false_positives: 1, method: "blind reading of 20 PRs drawn at random"}
+      contestable_by: "pipeline refuter"
+```
+
+Out of form, a key warns as `form.<type>.node.x_measurement.<field>`, like the other node profiles; in `meta`,
+`x_measurement` is not judged, as with `x_criterion` and `x_measured_under`. The reader adds three warnings:
+`integrity.measurement-without-rule` (no `x_measured_under` with at least one criterion: a measurement with no rule
+cited), `integrity.measurement-window-inverted` (`window.from` after `window.to`) and
+`integrity.measurement-fp-exceeds-sample` (more false positives than items in the sample). The window compares like
+the criterion dates above: two date-times as instants in UTC, two dates by the written day (the same day is a
+one-day window, not an inverted one), and with only one date, whose time zone is unknown, a gap of up to one day is
+doubt, and doubt is not reported. A day that does not exist is not compared. The rule a citation points to is checked
+by the criterion warnings; this one only asks that a citation exists.
 
 ### `x_classification` (v4.20)
 
@@ -1154,5 +1206,8 @@ The schema cannot express these rules, and every reader must apply them:
 | a cited `sha256` that is not the one of the cited version | SHOULD | `integrity.criterion-sha-mismatch` |
 | measured in the same `round` as the cited version, or before it was registered (see below) | SHOULD | `integrity.measured-post-hoc` |
 | the dates cannot tell whether the result came before or after the cited version | SHOULD | `integrity.measured-order-unknown` |
+| a node with `x_measurement` and no `x_measured_under` with at least one criterion (since v4.31) | SHOULD | `integrity.measurement-without-rule` |
+| `x_measurement.window.from` after `window.to`, when the order is certain (since v4.31) | SHOULD | `integrity.measurement-window-inverted` |
+| `x_measurement.fp_sample.false_positives` greater than `fp_sample.n` (since v4.31) | SHOULD | `integrity.measurement-fp-exceeds-sample` |
 
 An external edge counts as a link: a node linked only by one is not an orphan.

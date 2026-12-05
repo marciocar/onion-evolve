@@ -10,6 +10,37 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.63.0] - 2026-12-04
+
+Contrato v4.31, só SHOULD: nenhum grafo que passava reprova, e nenhum veredito MUST muda. O nó de medição, pedido pelo
+primeiro adotante para a aderência medida da esteira dele: a medida como fato datado que um refutador refaz, e não
+relatório de agente. O `strict-1` não muda.
+
+- **Contrato v4.31: o perfil `x_measurement`.** No nó: `metric` (`name`, e um `unit` opcional), `window` (`from` e
+  `to`, datas ou data-horas RFC 3339, a forma do `x_criterion.registered_at`), `source` (o comando ou o arquivo que o
+  refutador roda de novo), um `fp_sample` opcional (`n` de 1 em diante, `false_positives` de 0 em diante, e `method`)
+  e `contestable_by` (um papel, nunca uma pessoa); `metric`, `window`, `source` e `contestable_by` são obrigatórias.
+  Fora da forma, alerta como `form.<tipo>.node.x_measurement.<campo>`; no `meta`, não é julgado, como os outros perfis
+  do nó. A regra versionada não muda: o `x_criterion` e o `x_measured_under` (v4.12) ficam como estavam.
+- **Três avisos do leitor, nos dois leitores.** `integrity.measurement-without-rule` (nó com `x_measurement` e sem
+  `x_measured_under` com ao menos um critério), `integrity.measurement-window-inverted` (`window.from` depois de
+  `window.to`, só quando a ordem é certa: com uma só data, o fuso desconhecido dá um dia de folga, como no critério) e
+  `integrity.measurement-fp-exceeds-sample` (`fp_sample.false_positives` maior que `fp_sample.n`).
+- **`provenance.scheme: receipt`.** O recibo de uma sessão, com o locator `receipt:<repo>/<sessão>/<arquivo>`: três
+  segmentos não vazios, sem barra nem espaço dentro e sem `..` em lugar nenhum. Fora da forma, alerta como
+  `form.pattern.node.provenance.locator`. O `kg_trace check` o conta como `form_only`, como o `pdf`, o `media` e o
+  `html`.
+- **O que o seu gate vê.** O contrato SHOULD muda, então o gate imprime uma vez o aviso `· identity`, e o
+  `kg_gate.py --update` grava a identidade nova. Os três avisos e os códigos de forma do `x_measurement` olham só o
+  próprio nó, e por isso entram na `INHERIT_SINCE` (v4.31): num nó intacto, a dívida que eles trazem é herdada, não
+  piora. Dois casos ficam de fora e comparam como antes: a chave desconhecida dentro do perfil
+  (`form.unknown-key.node.x_measurement.<nome>`, que não tem nome fixo) e o `form.pattern.node.provenance.locator` num
+  locator `receipt`, código que já existia para os outros schemes. Medido em 2026-12-04: nenhum grafo deste
+  repositório nem do primeiro adotante, no commit fixado e no head atual dele, usa `x_measurement` ou
+  `scheme: receipt`, então ninguém ganha dívida nova hoje. Grupos e casos novos na suíte (`latest/form/measurement/`,
+  `latest/integrity/measurement/` e os casos `receipt` em `latest/form/provenance-scheme/`): a suíte vai de 881 a 946
+  casos.
+
 ## [4.62.0] - 2026-12-02
 
 Sem mudança de contrato (segue v4.30) e sem mudança de veredito: uma correção na saída do `kg_trace.py projection` da

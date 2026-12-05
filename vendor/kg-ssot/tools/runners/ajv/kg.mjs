@@ -749,7 +749,8 @@ function containsValue(value, hit) {
  * um nó deste grafo já respondeu: SUPERSEDES de um nó assentado, a forma do radar, ou SUPPORTS ou TRACES_TO de uma
  * decision done, só na lista edges) e integrity.trace-not-a-path (traceIsAnchor); desde o v4.30,
  * integrity.inverted-supports (SUPPORTS da lista edges de uma afirmação, INVERTED_SUPPORTS_FROM, para uma evidence deste
- * grafo, uma vez por aresta; a aresta entre grafos não é julgada). */
+ * grafo, uma vez por aresta; a aresta entre grafos não é julgada); desde o v4.31, os do nó de medição
+ * (measurementCodes). */
 // v4.30, o candidato 7 da decisão da v5: os tipos de afirmação que não apoiam uma evidence (o INVERTED_SUPPORTS_FROM)
 const INVERTED_SUPPORTS_FROM = ['claim', 'decision', 'rule', 'policy'];
 export function coherenceCodes(doc, corpus = null) {
@@ -831,7 +832,8 @@ export function coherenceCodes(doc, corpus = null) {
     if (a !== undefined && b !== undefined && INVERTED_SUPPORTS_FROM.includes(get(a, 'node_type'))
         && get(b, 'node_type') === 'evidence') out.push('integrity.inverted-supports');
   }
-  return out.concat(criterionCodes(doc), termCodes(doc), termConditionCodes(doc), validFromCodes(doc));
+  return out.concat(criterionCodes(doc), termCodes(doc), termConditionCodes(doc), validFromCodes(doc),
+    measurementCodes(doc));
 }
 
 /** A data do fato (v4.28), a valid_from_located da referência: integrity.web-evidence-without-valid-from (evidence com
@@ -1075,6 +1077,33 @@ export function criterionCodes(doc) {
       const order = measuredOrder(get(under, 'measured_at'), get(target, 'registered_at'));
       if (sameRound || order === 'post-hoc') out.push('integrity.measured-post-hoc');
       else if (order === 'unknown') out.push('integrity.measured-order-unknown');
+    }
+  }
+  return out;
+}
+
+/** O nó de medição (v4.31), a measurement_located da referência, em qualquer nó com x_measurement em mapa:
+ * integrity.measurement-without-rule (sem x_measured_under com ao menos um critério),
+ * integrity.measurement-window-inverted (window.from depois de window.to, só quando a ordem é certa, pela regra do
+ * measuredOrder: o to no lugar do measured_at e o from no do registered_at) e integrity.measurement-fp-exceeds-sample
+ * (fp_sample.false_positives maior que fp_sample.n, os dois inteiros). Valor de tipo errado já alerta no perfil. */
+export function measurementCodes(doc) {
+  const out = [];
+  for (const n of located(doc, 'nodes')) {
+    const meas = get(n, 'x_measurement');
+    if (!isObj(meas)) continue;
+    const under = get(n, 'x_measured_under');
+    const crit = isObj(under) ? get(under, 'criteria') : undefined;
+    if (!(Array.isArray(crit) && crit.length)) out.push('integrity.measurement-without-rule');
+    const win = get(meas, 'window');
+    if (isObj(win) && measuredOrder(get(win, 'to'), get(win, 'from')) === 'post-hoc') {
+      out.push('integrity.measurement-window-inverted');
+    }
+    const sample = get(meas, 'fp_sample');
+    if (isObj(sample)) {
+      const size = get(sample, 'n');
+      const fps = get(sample, 'false_positives');
+      if (Number.isInteger(size) && Number.isInteger(fps) && fps > size) out.push('integrity.measurement-fp-exceeds-sample');
     }
   }
   return out;

@@ -99,7 +99,7 @@ CONTRACT_SHOULD = _ROOT / "spec" / "kg-contract-v4.should.schema.json"
 # A versão do contrato que este leitor julga. Uma regra que só o leitor vê (o perfil YAML, a quebra de linha) não muda
 # os bytes dos schemas sozinha: a higiene cobra que a descrição de um deles declare "No v<versão>", e é isso que
 # move o sha256 que o gate guarda como identidade.
-CONTRACT_VERSION = "4.30"
+CONTRACT_VERSION = "4.31"
 
 
 class Yaml12BoolLoader(yaml.SafeLoader):
@@ -1323,6 +1323,7 @@ def coherence_located(doc, corpus=None):
       aresta, no lugar da aresta, porque é ela que se conserta (trocar from e to). Limite declarado: a aresta entre
       grafos (external_edges, ou o alvo em outro arquivo) não é julgada, porque o validador lê um arquivo só e não
       conhece o node_type do nó em outro grafo.
+    - desde o v4.31, os avisos do nó de medição (measurement_located).
     Um campo de tipo errado (from ou id em lista ou mapa) já reprova no MUST: aqui ele é ignorado, nunca quebra.
     """
     out = []
@@ -1402,7 +1403,8 @@ def coherence_located(doc, corpus=None):
         if (e.get("edge_type") == "SUPPORTS" and a is not None and b is not None
                 and a.get("node_type") in INVERTED_SUPPORTS_FROM and b.get("node_type") == "evidence"):
             out.append(("integrity.inverted-supports", place))
-    return out + criterion_located(doc) + term_located(doc) + term_condition_located(doc) + valid_from_located(doc)
+    return (out + criterion_located(doc) + term_located(doc) + term_condition_located(doc) + valid_from_located(doc)
+            + measurement_located(doc))
 
 
 # v4.29, o candidato 14 da decisão da v5: o trace é âncora, e o como-foi-medido vai em provenance (method e locator)
@@ -1504,6 +1506,44 @@ def valid_from_located(doc):
         if status == "none" and n.get("node_type") == "evidence":
             out.append(("integrity.valid-from-status-none-on-evidence", place))
     return out
+
+
+def measurement_located(doc):
+    """O nó de medição (v4.31, pedido do primeiro adotante para a aderência medida da esteira dele): o perfil x_measurement torna a
+    medida um fato datado e refazível por um refutador. Três avisos, em qualquer nó com x_measurement em mapa:
+    - integrity.measurement-without-rule: sem x_measured_under com ao menos um critério (a lista criteria com um item
+      ou mais): a medida sem a régua versionada sob a qual foi feita. A régua e a citação seguem as do v4.12; a
+      citação quebrada já alerta pelos avisos do critério, e aqui só conta que ela existe;
+    - integrity.measurement-window-inverted: window.from depois de window.to, só quando a ordem é certa, pela regra do
+      measured_order (o to medido como o measured_at e o from como o registered_at): as duas com hora, o instante; as
+      duas só data, o dia escrito; uma só data, o fuso desconhecido dá um dia de folga e nada é acusado. O mesmo dia
+      não é janela invertida. Fora da forma, ou num dia que não existe, nada é comparado (o schema já alerta);
+    - integrity.measurement-fp-exceeds-sample: fp_sample.false_positives maior que fp_sample.n, os dois inteiros (o
+      booleano não é número aqui, como no schema); a amostra não tem mais falsos positivos que itens.
+    Valor de tipo errado já alerta no perfil e aqui é ignorado."""
+    out = []
+    for n, place in _located(doc, "nodes"):
+        meas = n.get("x_measurement")
+        if not isinstance(meas, dict):
+            continue
+        under = n.get("x_measured_under")
+        crit = under.get("criteria") if isinstance(under, dict) else None
+        if not (isinstance(crit, list) and crit):
+            out.append(("integrity.measurement-without-rule", place))
+        window = meas.get("window")
+        if isinstance(window, dict) and measured_order(window.get("to"), window.get("from")) == "post-hoc":
+            out.append(("integrity.measurement-window-inverted", place))
+        sample = meas.get("fp_sample")
+        if isinstance(sample, dict):
+            size, fps = sample.get("n"), sample.get("false_positives")
+            if _whole(size) and _whole(fps) and fps > size:
+                out.append(("integrity.measurement-fp-exceeds-sample", place))
+    return out
+
+
+def _whole(x):
+    """Inteiro do JSON Schema (o 3.0 também é), sem o booleano: o integer do perfil, no Python e no ajv."""
+    return (isinstance(x, int) and not isinstance(x, bool)) or (isinstance(x, float) and x.is_integer())
 
 
 def term_condition_located(doc):
@@ -1927,6 +1967,14 @@ MESSAGES = {
                                    "assertion.",
     "integrity.trace-not-a-path": "The node's trace: is not an anchor: it holds a command or prose instead of a path, "
                                   "a URL or a node.",
+    "integrity.measurement-without-rule": "The node records a measurement (x_measurement) but cites no criterion it "
+                                          "was measured under: it has no x_measured_under with at least one "
+                                          "criterion.",
+    "integrity.measurement-window-inverted": "The window of the measurement ends before it starts: window.from is "
+                                             "after window.to.",
+    "integrity.measurement-fp-exceeds-sample": "The false-positive sample of the measurement has more false "
+                                               "positives than items: fp_sample.false_positives is greater than "
+                                               "fp_sample.n.",
     "integrity.criterion-unknown": "The cited criterion is not a node with x_criterion in the graph it names.",
     "integrity.criterion-amends-mismatch": "The amendment points to a version of another criterion (a different "
                                            "x_criterion.id), or its chain of amends comes back to itself.",
@@ -2021,6 +2069,13 @@ HINTS = {
     "integrity.trace-not-a-path": "Leave in trace: only where to go back to (a path, a URL, a node), and move how it "
                                   "was measured to provenance.method and the place inside the source to "
                                   "provenance.locator.",
+    "integrity.measurement-without-rule": "Add x_measured_under with measured_at and criteria, citing the node of "
+                                          "the criterion version (x_criterion) and its sha256: a measurement that a "
+                                          "refuter can redo needs the rule it was measured under.",
+    "integrity.measurement-window-inverted": "Swap window.from and window.to, or fix the date that is wrong; give "
+                                             "both a time with a time zone when the window is shorter than a day.",
+    "integrity.measurement-fp-exceeds-sample": "Fix n (the number of items checked) or false_positives (how many of "
+                                               "them were false positives), which cannot exceed n.",
     "integrity.criterion-unknown": "Cite the id of the node that holds the criterion version (x_criterion); a "
                                    "criterion in another graph is <path>#<id>, which kg_criterion.py check verifies.",
     "integrity.criterion-amends-mismatch": "Point amends to the previous version of the same criterion (never to itself "
@@ -2166,6 +2221,13 @@ PROFILE_HINTS = {
     ("node", "x_measured_under"): "x_measured_under ties a result to the criteria it was measured under (v4.12): "
                                   "measured_at and criteria (a list of {criterion, sha256} that is not empty) are "
                                   "required; subject, verdict, and round are optional.",
+    # v4.31: o nó de medição, julgado só pela forma; a regra sob a qual se mediu segue no x_measured_under
+    ("node", "x_measurement"): "x_measurement records a measurement as a dated fact that a refuter can redo (v4.31): "
+                               "metric ({name, unit}, name required), window ({from, to}, dates or RFC 3339 date-times, "
+                               "both required), source (the command or file the refuter runs again), and "
+                               "contestable_by (the role that can contest it, never a person) are required; fp_sample "
+                               "({n, false_positives, method}, n an integer from 1 and false_positives from 0) is "
+                               "optional. The rule it was measured under goes in x_measured_under.",
     ("edge", "x_confidence"): "x_confidence on an edge is a number from 0 to 1 (v4.11).",
     ("edge", "x_provisional"): "x_provisional on an edge is true or false (v4.11).",
     ("meta", "slug"): "slug is lowercase words joined by hyphens, like my-graph (v4.11).",

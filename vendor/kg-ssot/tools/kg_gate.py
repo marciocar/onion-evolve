@@ -1298,7 +1298,28 @@ INHERIT_SINCE = {
     # pelo critério: depende do status de OUTRA decisão, que o hash da pergunta não vê. A pergunta intacta que passa a
     # avisar porque a decisão fechou compara como antes (PIOROU com aceite).
     "integrity.trace-not-a-path": "4.29",
+    # v4.31: o nó de medição. Os três avisos de coerência olham só o x_measurement e o x_measured_under do próprio nó, e
+    # entram; os da forma do perfil também (a tabela _MEASUREMENT_FORM, abaixo). Fica de fora, por não ter nome fixo, a
+    # chave desconhecida dentro do perfil (form.unknown-key.node.x_measurement.<nome>), que compara como antes (PIOROU
+    # com aceite), e o form.pattern.node.provenance.locator do scheme receipt, código que já existia para os outros
+    # schemes e que esta tabela não pode passar a herdar.
+    "integrity.measurement-without-rule": "4.31",
+    "integrity.measurement-window-inverted": "4.31",
+    "integrity.measurement-fp-exceeds-sample": "4.31",
 }
+# v4.31: os códigos da forma do x_measurement, por tipo de regra e campo (o form.<tipo>.node.x_measurement.<campo> que o
+# schema SHOULD emite); "" é o próprio perfil, e key é o nome de chave que não é slug.
+_MEASUREMENT_FORM = {
+    "required": ("metric", "window", "source", "contestable_by", "metric.name", "window.from", "window.to",
+                 "fp_sample.n", "fp_sample.false_positives", "fp_sample.method"),
+    "type": ("", "metric", "window", "source", "contestable_by", "fp_sample", "metric.name", "metric.unit",
+             "window.from", "window.to", "fp_sample.n", "fp_sample.false_positives", "fp_sample.method"),
+    "range": ("metric.name", "metric.unit", "source", "contestable_by", "fp_sample.n", "fp_sample.false_positives",
+              "fp_sample.method"),
+    "pattern": ("window.from", "window.to", "key", "metric.key", "window.key", "fp_sample.key"),
+}
+INHERIT_SINCE.update({f"form.{kind}.node.x_measurement{'.' + field if field else ''}": "4.31"
+                      for kind, fields in _MEASUREMENT_FORM.items() for field in fields})
 
 
 def _canon_edge(edge):

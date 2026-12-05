@@ -1,0 +1,14 @@
+{
+  "graph": "docs/evolution/research/cycle-receipt-canary-2026-12/cycle-receipt-canary-2026-12.kg.yaml",
+  "id": "cycle-receipt-canary-2026-12",
+  "must": [],
+  "nodes": {
+    "C_LIMITES_PARA_A_FATIA_2": "f6f7fb42664a4a254825ce6be39d4946",
+    "C_RECIBO_PROVA_INVOCACAO_NAO_EXECUCAO": "a9f8af0a977c3b611d93be8b8ab15820",
+    "D_RECIBO_POR_HOOK_EM_ESTADO_PROTEGIDO": "72d9cc70b3214cac40eec270d67337a3",
+    "E_REFUTADOR_PASTA_MAE_E_HARDLINK": "6fd1ebc6d8839d71db50e0f8dbad9155",
+    "E_SPIKE_POSTTOOLUSE_SKILL_DISPARA": "3f1da13f9680d6facd6f4d654cc1df1a",
+    "Q_RECIBO_PROVA_O_COMANDO_DO_CICLO": "629acfcdaa15b368610f803792a07982"
+  },
+  "should": {}
+}

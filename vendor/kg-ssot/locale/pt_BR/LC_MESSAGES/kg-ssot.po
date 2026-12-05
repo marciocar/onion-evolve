@@ -5823,6 +5823,34 @@ msgstr "A aresta SUPPORTS sai de uma afirmação (claim, decision, rule ou polic
 msgid "Swap from and to, so the evidence SUPPORTS the assertion. When the evidence aggregates or restates the assertion (a round summary, a restated finding), do not swap: the edge that fits is the evidence TRACES_TO the assertion. If the assertion only led to the measurement, say so with the same edge (the evidence TRACES_TO the assertion)."
 msgstr "Troque from e to, para que a evidência apoie a afirmação (SUPPORTS). Quando a evidência agrega ou reafirma a afirmação (o resumo de uma rodada, um achado reafirmado), não troque: a aresta que cabe é a evidência TRACES_TO a afirmação. Se a afirmação só levou à medição, diga isso com a mesma aresta (a evidência TRACES_TO a afirmação)."
 
+#: tools/kg_validate.py
+msgid "The node records a measurement (x_measurement) but cites no criterion it was measured under: it has no x_measured_under with at least one criterion."
+msgstr "O nó registra uma medida (x_measurement), mas não cita o critério sob o qual ela foi medida: não tem x_measured_under com ao menos um critério."
+
+#: tools/kg_validate.py
+msgid "The window of the measurement ends before it starts: window.from is after window.to."
+msgstr "A janela da medida termina antes de começar: window.from é depois de window.to."
+
+#: tools/kg_validate.py
+msgid "The false-positive sample of the measurement has more false positives than items: fp_sample.false_positives is greater than fp_sample.n."
+msgstr "A amostra de falsos positivos da medida tem mais falsos positivos que itens: fp_sample.false_positives é maior que fp_sample.n."
+
+#: tools/kg_validate.py
+msgid "Add x_measured_under with measured_at and criteria, citing the node of the criterion version (x_criterion) and its sha256: a measurement that a refuter can redo needs the rule it was measured under."
+msgstr "Acrescente x_measured_under com measured_at e criteria, citando o nó da versão do critério (x_criterion) e o sha256 dela: a medida que um refutador refaz precisa da regra sob a qual foi medida."
+
+#: tools/kg_validate.py
+msgid "Swap window.from and window.to, or fix the date that is wrong; give both a time with a time zone when the window is shorter than a day."
+msgstr "Troque window.from e window.to, ou corrija a data errada; dê às duas uma hora com fuso quando a janela for menor que um dia."
+
+#: tools/kg_validate.py
+msgid "Fix n (the number of items checked) or false_positives (how many of them were false positives), which cannot exceed n."
+msgstr "Corrija n (o número de itens conferidos) ou false_positives (quantos deles foram falsos positivos), que não pode passar de n."
+
+#: tools/kg_validate.py
+msgid "x_measurement records a measurement as a dated fact that a refuter can redo (v4.31): metric ({name, unit}, name required), window ({from, to}, dates or RFC 3339 date-times, both required), source (the command or file the refuter runs again), and contestable_by (the role that can contest it, never a person) are required; fp_sample ({n, false_positives, method}, n an integer from 1 and false_positives from 0) is optional. The rule it was measured under goes in x_measured_under."
+msgstr "x_measurement registra uma medida como fato datado que um refutador refaz (v4.31): metric ({name, unit}, name obrigatório), window ({from, to}, datas ou data-horas RFC 3339, as duas obrigatórias), source (o comando ou o arquivo que o refutador roda de novo) e contestable_by (o papel que pode contestá-la, nunca uma pessoa) são obrigatórios; fp_sample ({n, false_positives, method}, n inteiro de 1 em diante e false_positives de 0 em diante) é opcional. A regra sob a qual se mediu vai no x_measured_under."
+
 #: tools/kg_vocab.py
 msgid "when {conditions}"
 msgstr "quando {conditions}"

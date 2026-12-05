@@ -1,0 +1,15 @@
+{
+  "graph": "docs/evolution/research/guard-stop-superacao-2026-12/stop-superacao-2026-12.kg.yaml",
+  "id": "stop-superacao-2026-12",
+  "must": [],
+  "nodes": {
+    "C_FALSO_POSITIVO_RESIDUAL": "bdf7a6c78c3759eccac7f4a63d6d1b22",
+    "C_TETO_LEXICO_SINONIMOS": "e8b6f61a58aeb571274e7a0ad8366e82",
+    "C_TETO_NAO_JULGA_MEDICAO": "b335922466d9498e82acc7ba8bc76970",
+    "D_STOP_HOOK_LEXICO_COM_JANELA": "a51091e1db05d87fde7d21cc588c7bdf",
+    "E_CENSO_CLASSE_NOVA_1203": "2a14dbe2cbe4c41892ff51d617c041ed",
+    "E_CORPUS_FALSO_POSITIVO_MEDIDO_1203": "fa74402dc9dd7b53e641140b68561466",
+    "E_DEFEITO_DIAGNOSTICO_SEM_SUPERACAO_1203": "3e7ad7f9d0468e64f1eeb86ced8d7abf"
+  },
+  "should": {}
+}

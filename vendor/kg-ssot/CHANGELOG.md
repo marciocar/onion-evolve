@@ -10,6 +10,37 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.63.0] - 2026-12-04
+
+Contract v4.31, SHOULD only: no graph that passed fails, and no MUST verdict changes. The measurement node, asked for
+by the first adopter for the measured adherence of its pipeline: a measurement as a dated fact that a refuter can redo,
+not an agent's report. `strict-1` does not change.
+
+- **Contract v4.31: the `x_measurement` profile.** On a node: `metric` (`name`, and an optional `unit`), `window`
+  (`from` and `to`, dates or RFC 3339 date-times, the form of `x_criterion.registered_at`), `source` (the command or
+  the file the refuter runs again), an optional `fp_sample` (`n` from 1, `false_positives` from 0, and `method`) and
+  `contestable_by` (a role, never a person); `metric`, `window`, `source` and `contestable_by` are required. Out of
+  form it warns as `form.<type>.node.x_measurement.<field>`; in `meta` it is not judged, like the other node profiles.
+  The versioned rule does not change: `x_criterion` and `x_measured_under` (v4.12) stay as they were.
+- **Three reader warnings, in both readers.** `integrity.measurement-without-rule` (a node with `x_measurement` and no
+  `x_measured_under` with at least one criterion), `integrity.measurement-window-inverted` (`window.from` after
+  `window.to`, only when the order is certain: with only one date, the unknown time zone gives a day of slack, as in
+  the criterion) and `integrity.measurement-fp-exceeds-sample` (`fp_sample.false_positives` greater than
+  `fp_sample.n`).
+- **`provenance.scheme: receipt`.** The receipt of a session, with the locator `receipt:<repo>/<session>/<file>`:
+  three segments that are not empty, with no slash or space inside and no `..` anywhere. Out of form it warns as
+  `form.pattern.node.provenance.locator`. `kg_trace check` counts it as `form_only`, like `pdf`, `media` and `html`.
+- **What your gate sees.** The SHOULD contract changes, so the gate prints the `· identity` notice once, and
+  `kg_gate.py --update` records the new identity. The three warnings and the form codes of `x_measurement` look only
+  at the node itself, so they go in `INHERIT_SINCE` (v4.31): on an intact node, debt they bring is inherited, not a
+  regression. Two cases stay out and compare as before: an unknown key inside the profile
+  (`form.unknown-key.node.x_measurement.<name>`, which has no fixed name) and `form.pattern.node.provenance.locator`
+  on a `receipt` locator, a code that already existed for the other schemes. Measured on 2026-12-04: no graph of this
+  repository nor of the first adopter, at its pinned commit and at its current head, uses `x_measurement` or
+  `scheme: receipt`, so nobody gets new debt today. Three new suite groups or cases
+  (`latest/form/measurement/`, `latest/integrity/measurement/`, and the `receipt` cases in
+  `latest/form/provenance-scheme/`): the suite goes from 881 to 946 cases.
+
 ## [4.62.0] - 2026-12-02
 
 No contract change (it stays v4.30) and no verdict change: a fix to the `kg_trace.py projection` output from 4.60.0,

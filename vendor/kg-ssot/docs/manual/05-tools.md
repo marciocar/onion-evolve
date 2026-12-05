@@ -249,7 +249,7 @@ The last lines:
 
 ```text
 —
-latest: 881/881 (gates the rc)
+latest: 946/946 (gates the rc)
 optional: 10/24 (report only)
 ```
 
@@ -2094,7 +2094,7 @@ checks them.
   `quote` (the exact text appears, with runs of spaces counted as one), `kg-node` (the node exists in the graph) and
   `json-pointer` (it resolves in a `.json` source, in both forms of RFC 6901). Out of range is
   `integrity.trace-locator-out-of-range`; a quote that is not there, `integrity.trace-quote-missing`. Not judged, and
-  counted, never as ok: `pdf`, `media` and `html` (`form_only`, judged by form in the schema), a locator outside the
+  counted, never as ok: `pdf`, `media`, `html` and, since v4.31, `receipt` (`form_only`, judged by form in the schema), a locator outside the
   grammar of its scheme, a scheme outside the table or a `sha256` out of form (`malformed`, which the schema already
   warns about), a JSON Pointer on a source that is not JSON (`not_json`) and a source that is not UTF-8
   (`not_text`). A pointer judged here is not judged again in `locators`; one that could not be judged here (a source

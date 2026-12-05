@@ -1,0 +1,166 @@
+{
+  "description": "A coerência do nó de medição (v4.31), avisos SHOULD do leitor em todo nó com x_measurement em mapa: integrity.measurement-without-rule (sem x_measured_under com ao menos um critério: a medida sem a régua versionada sob a qual foi feita; a citação quebrada alerta pelos avisos do critério do v4.12), integrity.measurement-window-inverted (window.from depois de window.to, só quando a ordem é certa: com uma só data, o fuso desconhecido dá um dia de folga e nada é acusado; o dia que não existe e a data fora da forma não são comparados) e integrity.measurement-fp-exceeds-sample (fp_sample.false_positives maior que fp_sample.n, os dois inteiros). Os controles sem x_measurement têm o veredito de antes.",
+  "layer": "integrity",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "valid-measurement-rule-cited.kg.yaml",
+      "description": "a medida com a régua citada no x_measured_under, a janela em ordem e a amostra dentro do tamanho: nenhum aviso (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-no-measurement-control.kg.yaml",
+      "description": "controle: o mesmo grafo sem x_measurement, com o x_measured_under, tem o veredito de antes do v4.31 (nenhum aviso)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-no-measurement-no-rule-control.kg.yaml",
+      "description": "controle: resultado sem x_measurement e sem x_measured_under não ganha o aviso da régua, que só vale para o nó de medição (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-measurement-without-rule.kg.yaml",
+      "description": "x_measurement sem x_measured_under: a medida sem a régua sob a qual foi feita (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.measurement-without-rule"
+      ]
+    },
+    {
+      "file": "warn-measurement-without-rule-empty-criteria.kg.yaml",
+      "description": "x_measured_under com a lista criteria vazia não cita régua: o aviso da régua e o da forma da lista (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.range.node.x_measured_under.criteria",
+        "integrity.measurement-without-rule"
+      ]
+    },
+    {
+      "file": "warn-measurement-without-rule-under-text.kg.yaml",
+      "description": "x_measured_under em texto não cita régua: o aviso da régua e o da forma (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_measured_under",
+        "integrity.measurement-without-rule"
+      ]
+    },
+    {
+      "file": "warn-measurement-rule-cited-unknown.kg.yaml",
+      "description": "a régua citada não existe no grafo: a medida cita uma régua (sem o aviso da régua ausente), e a citação quebrada alerta pelo aviso do critério (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.criterion-unknown"
+      ]
+    },
+    {
+      "file": "warn-measurement-window-inverted-dates.kg.yaml",
+      "description": "window.from depois de window.to, as duas datas (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.measurement-window-inverted"
+      ]
+    },
+    {
+      "file": "warn-measurement-window-inverted-datetimes.kg.yaml",
+      "description": "window.from depois de window.to, as duas data-horas com fuso, no mesmo dia (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.measurement-window-inverted"
+      ]
+    },
+    {
+      "file": "warn-measurement-window-inverted-mixed-far.kg.yaml",
+      "description": "uma data e uma data-hora a dois dias ou mais: a ordem é certa mesmo com o fuso desconhecido (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.measurement-window-inverted"
+      ]
+    },
+    {
+      "file": "valid-measurement-window-same-day.kg.yaml",
+      "description": "a janela de um dia só, as duas datas iguais, não é invertida (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-measurement-window-mixed-doubt.kg.yaml",
+      "description": "uma data e uma data-hora a um dia: o fuso desconhecido da data deixa a ordem em dúvida, e com dúvida o leitor não acusa (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-measurement-window-offset-in-order.kg.yaml",
+      "description": "o fuso decide: 10:00+05:00 é 05:00Z, antes de 06:00Z; a comparação do texto acusaria por engano (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-measurement-window-bad-date-not-compared.kg.yaml",
+      "description": "a data fora da forma alerta pelo perfil e não é comparada (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_measurement.window.to"
+      ]
+    },
+    {
+      "file": "valid-measurement-window-nonexistent-day.kg.yaml",
+      "description": "o dia que não existe (30 de fevereiro) passa na forma e não é comparado, como no x_criterion (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-measurement-fp-exceeds-sample.kg.yaml",
+      "description": "fp_sample com mais falsos positivos que itens (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.measurement-fp-exceeds-sample"
+      ]
+    },
+    {
+      "file": "valid-measurement-fp-equal-sample.kg.yaml",
+      "description": "fp_sample com tantos falsos positivos quanto itens: no limite, sem aviso (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-measurement-fp-text-not-compared.kg.yaml",
+      "description": "fp_sample.n em texto alerta pela forma e não é comparado (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_measurement.fp_sample.n"
+      ]
+    },
+    {
+      "file": "warn-measurement-three-at-once.kg.yaml",
+      "description": "um nó sem régua, com a janela invertida e a amostra estourada: os três avisos (v4.31)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.measurement-fp-exceeds-sample",
+        "integrity.measurement-window-inverted",
+        "integrity.measurement-without-rule"
+      ]
+    }
+  ]
+}
