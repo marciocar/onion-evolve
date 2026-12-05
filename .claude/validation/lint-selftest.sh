@@ -7060,6 +7060,19 @@ run_resolve_selftests() {
   out="$(bash "${helper}" "${d}" 2>/dev/null || true)"; rm -rf "${d}"
   if [ "${out}" = "trunk" ]; then record_pass "resolve: gitflow.branch.master custom"
   else record_fail "resolve: gitflow.branch.master custom" "esperava 'trunk', veio '${out}'"; fi
+
+  # (i) develop-FANTASMA: develop SÓ em refs/remotes/origin/develop e origin/HEAD=main → main. A existência do ref
+  #     remoto não é autoridade (sinal de campo 2026-07-25, KB behavior-over-declaration, caso 2); o A6 do refutador
+  #     do SAC-774 propôs aceitá-lo e foi revertido por reabrir este caso
+  d="$(mktemp -d)"; git -C "${d}" init -q
+  GIT_AUTHOR_NAME=onion-selftest GIT_AUTHOR_EMAIL=ci@onion.test \
+  GIT_COMMITTER_NAME=onion-selftest GIT_COMMITTER_EMAIL=ci@onion.test \
+    git -C "${d}" commit -q --allow-empty -m x
+  git -C "${d}" update-ref refs/remotes/origin/develop HEAD; git -C "${d}" update-ref refs/remotes/origin/main HEAD
+  git -C "${d}" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+  out="$(bash "${helper}" "${d}" 2>/dev/null || true)"; rm -rf "${d}"
+  if [ "${out}" = "main" ]; then record_pass "resolve: develop só no origin não vira integração (develop-fantasma)"
+  else record_fail "resolve: develop só no origin não vira integração (develop-fantasma)" "esperava 'main', veio '${out}'"; fi
 }
 
 # ---------------------------------------------------------------------------
@@ -69158,12 +69171,14 @@ d["tool_input"] = {"skill": os.environ["SK"], "args": os.environ["AR"]}; print(j
   "${G[@]}" -C "${sb}/lr" worktree add -q -b dev/base "${sb}/ldv" origin/main
   printf 'dev\n' >> "${sb}/ldv/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/ldv" commit -qam "feat: develop à frente"
   "${G[@]}" -C "${sb}/ldv" push -q origin HEAD:refs/heads/develop 2>/dev/null; "${G[@]}" -C "${sb}/lr" fetch -q origin
+  # develop é a integração DECLARADA (gitflow.branch.develop): a existência de origin/develop não basta (develop-fantasma)
+  "${G[@]}" -C "${sb}/lr" config gitflow.branch.develop develop
   # (z1) ciclo real até o pre-pr com CYCLE_BASE=origin/develop: o carimbo grava base/delivery e o lint-pr (base
   # origin/main, a do contexto) julga o code_id com a base DO CARIMBO e dá rc 0. Mutante: o juiz ignora a base do carimbo
   _ec_z1() { local w o rc n; n="$(date +%N)"; w="${sb}/lz${n}"
     "${G[@]}" -C "${sb}/lr" worktree add -q -b "feat/z${n}" "${w}" origin/develop; printf 'z\n' >> "${w}/.claude/validation/x.sh"
     GIT_AUTHOR_DATE=2026-12-06T10:00:00Z GIT_COMMITTER_DATE=2026-12-06T10:00:00Z "${G[@]}" -C "${w}" commit -qam "feat: SAC-9"
-    cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"   # develop é a integração (só no origin: A6)
+    cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"   # develop é a integração (gitflow.branch.develop)
     CYCLE_BASE=origin/develop _ec_cycle "$1" "${w}" || return 1
     o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="lint-pr: rc=${rc} ${o} | carimbo: $(tr -d '\n' < "${w}/docs/evolution/cycle/SAC-9.json" | head -c 400)"
     [ "${rc}" = 0 ] && grep -q '"base": "origin/develop"' "${w}/docs/evolution/cycle/SAC-9.json" \
@@ -69183,7 +69198,8 @@ d["tool_input"] = {"skill": os.environ["SK"], "args": os.environ["AR"]}; print(j
     [ "${rc}" = 1 ] && grep -q 'não é a do PR' <<< "${o}"; }
   _eccase "o juiz recusa a base do carimbo que não é a do PR nem a de integração (B2)" "        if sb not in (base_ref, 'origin/' + ib if ib else None):" "        if False:" _ec_z3
   # (z4) a reprodução do refutador: carimbo com base origin/<a branch do próprio PR> (que contém o pre_pr_head) e code_id
-  # = sha256 do vazio. O juiz reprova pelo hash do vazio. Mutante: sem essa recusa (a base já é descartada; a mensagem some)
+  # = sha256 do vazio. A base cai já na 1ª guarda (não é a do PR nem a de integração; a de «contém o código» é o z5) e o
+  # juiz reprova pelo hash do vazio. Mutante: sem essa recusa a mensagem some (o rc 1 segue pelo code_id divergente)
   _ec_z4() { local w o rc n; n="$(date +%N)"; w="${sb}/lz4${n}"
     "${G[@]}" -C "${sb}/lr" worktree add -q -b "fix/evil${n}" "${w}" origin/main; printf 'ev\n' >> "${w}/.claude/validation/x.sh"
     GIT_AUTHOR_DATE=2026-12-06T10:00:00Z GIT_COMMITTER_DATE=2026-12-06T10:00:00Z "${G[@]}" -C "${w}" commit -qam "feat: SAC-9"
@@ -69644,6 +69660,20 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
     o="$(_ec "$1" advance SAC-9 pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'é a do próprio card' <<< "${o}" && ! grep -q '"pr":' "${sb}/st/SAC-9.json"; }
   _eccase "o pr do push recusa o destino igual à branch do card (B1)" "        if br == tgt: raise Refuse(" "        if False: raise Refuse(" _ec_b1d
+  # (b1e) retomar o begin com a mesma entrega depois do push (o destino já contém o HEAD, com commits fora da integração)
+  # não re-julga o destino (revisor do pre-pr, achado 3): rc 0, «retomado»
+  _ec_b1e() { local o rc; cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"
+    _ec_state full "${sb}/tc1" collect,refine; _ec_dlv push staging; _ec_stg "${pc2}"
+    o="$(_ec "$1" begin SAC-9 --delivery push --target staging 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && grep -q 'retomado' <<< "${o}"; }
+  _eccase "retomar o begin com o mesmo destino não o re-julga" "        if tgt is not None and not (st and (st.get('delivery'), st.get('target')) == (dlv, tgt)):" "        if tgt is not None:" _ec_b1e
+  # (b1f) o positivo: a branch nova da integração (HEAD = ogb, em origin/develop) com destino staging que já contém o HEAD
+  # é o fluxo comum e vale (a isenção da integração)
+  "${G[@]}" -C "${sb}/rg" worktree add -q -b feat/fresh "${sb}/tfr" "${ogb}"
+  _ec_b1f() { local o rc; _ec_bgn "$1"; _ec_stg "${pc2}"
+    o="$(_ec "$1" begin SAC-9 --delivery push --target staging --worktree "${sb}/tfr" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && grep -q 'push em staging' <<< "${o}"; }
+  _eccase "begin aceita o destino que contém o HEAD vindo da integração" "            and not (ib and git(['merge-base', '--is-ancestor', head, 'refs/remotes/origin/' + ib], wt).returncode == 0):" "            and True:" _ec_b1f
   # ── A1 do refutador do SAC-774: o push recusado em non-ff (o colega empurrou), o card rebaseado sobre origin/staging e
   # empurrado. r1 = o card sobre ogb; col = o colega (código em y.sh); r1p = r1 rebaseado sobre col; r3 = r1p + mais código ──
   local col r1 r1p r3
@@ -69673,17 +69703,38 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
     _ec_frz "${ogb}" "${r1}"; _ec_card "${AC}" '[]' "${T1}"; _ec_stg "${r3}"
     o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; rm -f "${sb}/tr3/docs/evolution/cycle/SAC-9.json"
     [ "${rc}" = 1 ] && grep -q 'não vale para ele' <<< "${o}" && grep -q 'CYCLE_BASE' <<< "${o}"; }
-  _eccase "o fork novo só vale com a mesma identidade de código (A1)" "    return cand if a and a == b else None" "    return cand" _ec_a1c
+  _eccase "o fork novo só vale com a mesma identidade de código (A1)" "        if code_id(wt, commit, br, cand) == a: return cand" "        return cand" _ec_a1c
+  # (a1d) na etapa pr, a cabeça rebaseada que mudou de código (r3 sobre o pre-pr r1) recusa dizendo que não achou o fork
+  _ec_a1d() { local o rc; _ec_prpush "${sb}/tr3" "${r1}"; _ec_frz "${ogb}" "${r1}"; _ec_stg "${r3}"
+    o="$(_ec "$1" advance SAC-9 pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'não achei o novo ponto de fork' <<< "${o}" && ! grep -q '"pr":' "${sb}/st/SAC-9.json"; }
+  _eccase "o pr do push recusa a cabeça rebaseada que mudou de código (A1)" "            if not bw or not bg:" "            if False:" _ec_a1d
+  # (a1e) o fluxo que o condutor manda: o carimbo commitado DEPOIS do pre-pr e ANTES do push, o push non-ff e o rebase.
+  # O fork novo desconta o commit de carimbo (achado 1 do revisor do pre-pr: contava só os do card e errava o fork)
+  local rs rsp
+  "${G[@]}" -C "${sb}/rg" worktree add -q -b feat/rs "${sb}/trs" "${r1}"
+  mkdir -p "${sb}/trs/docs/evolution/cycle"; printf '{}\n' > "${sb}/trs/docs/evolution/cycle/SAC-9.json"
+  "${G[@]}" -C "${sb}/trs" add -A; "${G[@]}" -C "${sb}/trs" commit -qm "docs(cycle): carimbo SAC-9"; rs="$("${G[@]}" -C "${sb}/trs" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/rg" worktree add -q -b feat/rs2 "${sb}/trs2" "${col}"; "${G[@]}" -C "${sb}/trs2" cherry-pick "${r1}" "${rs}" >/dev/null
+  rsp="$("${G[@]}" -C "${sb}/trs2" rev-parse HEAD)"
+  _ec_a1e() { local o rc; _ec_prpush "${sb}/trs2" "${r1}"; _ec_frz "${ogb}" "${r1}"; _ec_stg "${rsp}"
+    o="$(_ec "$1" advance SAC-9 pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && grep -q "\"rebased_base\": \"${col}\"" "${sb}/st/SAC-9.json"; }
+  _eccase "o fork novo desconta o commit de carimbo feito antes do push (A1)" "    for i in range(int(n), int(n) + 4):" "    for i in range(int(n), int(n) + 1):" _ec_a1e
   # ── A2: a branch de ambiente nova no origin (criada depois do clone) é buscada pelo pre-pr; a de história própria
   # (sem fork com o HEAD) recusa citando CYCLE_BASE e a base de integração, não «git fetch» ──
   "${G[@]}" -C "${sb}/og" branch envnew "${ogb}"
   "${G[@]}" -C "${sb}/og" branch envorph "$("${G[@]}" -C "${sb}/og" commit-tree "${ogb}^{tree}" -m orfa)"
   _ec_a2a() { local o rc; cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"
     "${G[@]}" -C "${sb}/rg" update-ref -d refs/remotes/origin/envnew 2>/dev/null || true
+    # refspec estreito, como o clone --single-branch: «git fetch origin envnew» não criaria a ref de rastreio
+    "${G[@]}" -C "${sb}/rg" config remote.origin.fetch '+refs/heads/develop:refs/remotes/origin/develop'
     _ec_state full "${sb}/tg" collect,refine,start,task,validate-task,task-check; _ec_dlv push envnew; _ec_card "${AC}" '[]' "${T1}"
     o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; rm -f "${sb}/tg/docs/evolution/cycle/SAC-9.json"
+    "${G[@]}" -C "${sb}/rg" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
     [ "${rc}" = 0 ] && grep -q "\"base\": \"${ogb}\"" "${sb}/st/SAC-9.json"; }
   _eccase "o pre-pr do push busca a branch de ambiente nova no origin (A2)" "            git(['fetch', '-q', 'origin', f'+refs/heads/{st[\"target\"]}:refs/remotes/{tref}'], wt)" "            pass" _ec_a2a
+  _eccase "o fetch da branch nova usa refspec explícito (clone de refspec estreito) (A2)" "f'+refs/heads/{st[\"target\"]}:refs/remotes/{tref}'" "st[\"target\"]" _ec_a2a
   _ec_a2b() { local o rc; cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"
     _ec_state full "${sb}/tg" collect,refine,start,task,validate-task,task-check; _ec_dlv push envorph; _ec_card "${AC}" '[]' "${T1}"
     o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; rm -f "${sb}/tg/docs/evolution/cycle/SAC-9.json"
