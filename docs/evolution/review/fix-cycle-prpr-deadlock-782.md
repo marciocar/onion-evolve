@@ -13,6 +13,7 @@ duration_min: 45
 findings_fixed: 3
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: "3 refutadores do /engineer:pr (maquinaria, o artefato mente?, adotante) + re-revisão adversarial das curas"
 nota: "tokens e minutos estimados pelos refutadores; a 1ª passada leu 58968269d, a re-revisão leu as curas em 3cd70cc6b"
 ---
