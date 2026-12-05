@@ -139,9 +139,9 @@ nodes:
     status: confirmed
     verified_at: "2026-12-05"
     valid_from: "2026-12-05"
-    verified_against: "binarios do Claude Code 2.1.330 a 2.1.337 lidos por bytes: regex identicas e mesma estrutura, so as locais mudam (n,r,s / o,s,g / n,o,g); molde novo da bancada (f) sem achado nos 8 binarios e na copia; LC_ALL=C lint-selftest.sh --families cited_directive verde com (g1) e (g2) de 11 mutantes"
+    verified_against: "binarios do Claude Code 2.1.330 a 2.1.337 lidos por bytes: regex identicas e mesma estrutura, so as locais mudam (n,r,s / o,s,g / n,o,g); molde novo da bancada (f) sem achado nos 8 binarios e na copia; LC_ALL=C lint-selftest.sh --families cited_directive verde com (g1) e (g2) de 10 mutantes"
     trace: ".claude/validation/lint-selftest.sh"
-    label: "Na 2.1.337 a copia foi re-extraida (umt, jFr, WFr, v_a, yDe). De 2.1.329 a 2.1.337 so mudaram as locais; o molde do (f) poe curinga em todo identificador, parametro inclusive, exige nomes distintos no trecho e amarra F, B e I entre os trechos; (g1) prova que renomear passa e (g2) que 11 mutantes de comportamento reprovam."
+    label: "Na 2.1.337 a copia foi re-extraida (umt, jFr, WFr, v_a, yDe). De 2.1.329 a 2.1.337 so mudaram as locais; o molde do (f) poe curinga em todo identificador, parametro inclusive, exige nomes distintos no trecho e amarra F, B e I entre os trechos; (g1) prova que renomear passa e (g2) que 10 mutantes de comportamento reprovam."
     narrative: >
       SAC-801 (2026-12-05), rodada r30 do radar E3. O SAC-84 tinha parado o curinga em g/h; o (f) pintou
       DERIVA em todo pre-voo local de 2.1.329 a 2.1.337. O juiz da r30 achou que curinga livre aceitava

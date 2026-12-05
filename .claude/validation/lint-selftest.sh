@@ -25406,10 +25406,12 @@ run_cited_directive_selftests() {
   #     `for(let h…let y=` sem mudar uma vírgula do comportamento, e o (f) reprovou DERIVA porque o
   #     molde fixava `g`/`h` — o curinga tinha parado nos nomes de função. `⟨G⟩`/`⟨H⟩` fecham isso.
   #     E AS DEMAIS LOCAIS (2026-12-05, SAC-801, antes SAC-433): o SAC-84 parou em `g`/`h` e deixou `n`,`r`,`s`
-  #     literais; de 2.1.329 a 2.1.337 o minificador alternou `n,r,s`/`o,s,g`/`n,o,g` a cada build, e o (f)
+  #     literais; o minificador alterna as locais a cada build (medido 2.1.330-337: `o,r,g`, `n,o,g`, `n,r,g`, `o,s,g`), e o (f)
   #     pintou DERIVA em todo pre-voo local (o SAC-797 precisou do escape). Medido nos 8 binarios 2.1.330-337:
   #     o comportamento e o mesmo. `⟨N⟩`/`⟨R⟩`/`⟨S⟩` fecham a classe: TODO identificador e curinga, e o que
   #     sobra literal (regex, condicoes, ordem, operadores) e o comportamento. Os casos (g) provam as duas metades.
+  # python3 e o motor do molde: sem ele o `_cd_struct` imprimiria vazio e o (f)/(g1) passariam por vacuidade.
+  if ! command -v python3 >/dev/null 2>&1; then record_fail "cited-directive: (f/g) python3 ausente" "o molde estrutural roda em python3: sem ele (f) e (g1) seriam verdes por vacuidade"; return; fi
   local _bin _miss; _bin="$(readlink -f "$(command -v claude 2>/dev/null)" 2>/dev/null || true)"
   _cd_struct() {  # <arquivo> → imprime os trechos AUSENTES (vazio = os 3 presentes)
     python3 - "$1" <<'CDPY'
@@ -25486,7 +25488,7 @@ CDPY
     elif [ -z "$(_cd_struct "${_gd}/mut")" ]; then _gbad="${_gbad} [mutante passou: ${_gm}]"; fi
   done
   rm -rf "${_gd}"
-  if [ -z "${_gbad}" ]; then record_pass "cited-directive: (g2) 11 mutantes de comportamento (regex, mascara, retorno, colisoes de nome, amarra entre trechos) reprovam no molde"
+  if [ -z "${_gbad}" ]; then record_pass "cited-directive: (g2) 10 mutantes de comportamento (regex, mascara, retorno, colisoes de nome, amarra entre trechos) reprovam no molde"
   else record_fail "cited-directive: (g2) mutante de comportamento" "${_gbad}"; fi
 }
 

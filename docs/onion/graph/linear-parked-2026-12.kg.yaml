@@ -1633,7 +1633,7 @@ nodes:
     node_type: question
     layer: audit
     plane: DEV
-    status: done
+    status: open
     impact: 2
     confidence: 0.6
     x_card_body: {description_chars: 484, comments: 3, backup: "fora do git, item.read integral de 2026-12-03"}
@@ -1642,7 +1642,7 @@ nodes:
     x_pain: "a guarda reprova a cada versão só por nome de variável · paga: sessões (ruído no radar)"
     trace: "https://linear.app/sacola/issue/SAC-433"
     label: "[core] cited_directive: curinga também para as locais r e s no molde do caso (f)"
-    narrative: "A família de guarda da diretiva citada reprova a cada versão só porque nomes de variáveis locais mudam. Tratar como curinga, no molde de casos anteriores. Curado em 2026-12-05 pelo SAC-801 (r30): o molde do (f) põe curinga em todo identificador, exige nomes distintos e amarra os trechos; casos (g1) e (g2) na bancada (radar-E3-2026-12-05-r30#E_DERIVA_DO_CITED_DIRECTIVE_ERA_RENOMEACAO_E_FOI_CURADA_1205). Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
+    narrative: "A família de guarda da diretiva citada reprova a cada versão só porque nomes de variáveis locais mudam. Tratar como curinga, no molde de casos anteriores. Curado no PR do SAC-801 (r30, 2026-12-05); o card fecha no merge: o molde do (f) põe curinga em todo identificador, exige nomes distintos e amarra os trechos; casos (g1) e (g2) na bancada (radar-E3-2026-12-05-r30#E_DERIVA_DO_CITED_DIRECTIVE_ERA_RENOMEACAO_E_FOI_CURADA_1205). Origem: estacionado do Linear em 03/12 (prioridade 0); já citado em outro grafo do repo."
   - id: Q_LINEAR_SAC_430
     node_type: question
     layer: audit

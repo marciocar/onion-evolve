@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1562 itens abertos** em 198 grafo(s) com aberto (de 259 no escopo) · 187 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1563 itens abertos** em 198 grafo(s) com aberto (de 259 no escopo) · 187 grupo(s), agrupados por `owner:` (81 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1766,7 +1766,7 @@
 | 6.0 | `C_GRANAAI_LINEAGES_UNKNOWN` | federation-health-2026-07 | granaai linhagens dev-1 (pin nao-verificavel-deste-host) e instancia-offline (pin desconhecido) — estado de verificacao INDETERM |
 | 3.6 | `C_ADOPTER_PERSONALITY_SEEDS_PENDING` | federation-health-2026-07 | 6 dos 7 adotantes seguem personality_summary SEED MANUAL datado (o 7o, marcio-pessoal, e gated/n-a soberano) — o sync e por-inst |
 
-## linear-parked-2026-12 — 186 item(ns)
+## linear-parked-2026-12 — 187 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -1841,6 +1841,7 @@
 | 2.4 | `Q_LINEAR_SAC_417` | linear-parked-2026-12 | [core] Company Brain: abrir a vertical company-brain-context com a persona |
 | 2.4 | `Q_LINEAR_SAC_420` | linear-parked-2026-12 | [core] Baton fase 3: decidir se o /meta:baton viaja às portas |
 | 2.4 | `Q_LINEAR_SAC_428` | linear-parked-2026-12 | [maestro · sem prazo] Publicar o lançamento da vitrine (dia zero) |
+| 2.4 | `Q_LINEAR_SAC_433` | linear-parked-2026-12 | [core] cited_directive: curinga também para as locais r e s no molde do caso (f) |
 | 2.4 | `Q_LINEAR_SAC_438` | linear-parked-2026-12 | [core · maestro] Fechar as sessões duplicadas e migrar para tmux |
 | 2.4 | `Q_LINEAR_SAC_455` | linear-parked-2026-12 | [messaging · sem prazo] Ida e volta do notebook para a VPS |
 | 2.4 | `Q_LINEAR_SAC_464` | linear-parked-2026-12 | [vps-ops · maestro] Rodada 3 do decide dos riscos |
