@@ -6884,7 +6884,8 @@ check_projection_not_in_pr
 #   gravada no carimbo (o pre-pr mediu o code_id com ela) só substitui essa se for origin/<GITHUB_BASE_REF> ou
 #   origin/<branch de integração>, existir no clone e NÃO contiver o pre_pr_head nem o HEAD; e o code_id igual ao
 #   sha256 do vazio reprova. Antes valia qualquer origin/<x>, e origin/<a branch do próprio PR> fazia o carimbo
-#   universal (B2 do refutador do SAC-774).
+#   universal (B2 do refutador do SAC-774). Sem merge-base com a base, tenta a main local; sem nenhuma, rc 3.
+#   É camada de conformidade, não fronteira de segurança: carimbo e .onion-version vêm no próprio PR (§6, limite 12).
 #   O QUE MEDE (engineer-cycle.sh lint-pr): o diff contra a base classificado pelo cycle-classify.sh (a fonte única);
 #   trivial passa pelo caminho leve; importante exige um carimbo do PR com caminho full, todas as etapas até o pre-pr
 #   aceitas, recibo em cada etapa com comando (ciclo novo) e o código do HEAD igual ao do pre-pr (pre_pr_head ancestral:
