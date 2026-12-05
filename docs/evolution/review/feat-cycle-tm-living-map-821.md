@@ -3,7 +3,7 @@ branch: feat/cycle-tm-living-map-821
 pr: 1847
 date: 2026-12-05
 reviewed_diff_sha256: pendente
-reviewed_head: 00c200d6f5cb13a86786be0e6e64eab423fc3605
+reviewed_head: aa189305aefd8b7881398a0362c6190b54623d72
 findings_total: 16
 findings_real: 15
 findings_blocking: 3
@@ -14,7 +14,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "3 refutadores isolados, um por lente (maquinaria, o artefato mente?, pelo lado do adotante); os 2 que deram bloqueio re-revisaram a cabeça 00c200d6f"
-nota: "1ª passada em 52f2eaf90: 2 lentes reprovaram (2 bloqueios cada, 1 em comum), a do adotante aprovou. As curas entraram neste PR, e a re-revisão das duas lentes deu blocking=0. Sobrou 1 limite novo, a aridade das linhas da tabela §1. São 16 achados, 15 reais: o bloqueio do recibo foi achado por duas lentes. Tokens somados das 5 rodadas de refutador; a duração é a parede da 1ª passada (a lente mais lenta, ~8,4 min) mais a re-revisão."
+nota: "1ª passada em 52f2eaf90: 2 lentes reprovaram (2 bloqueios cada, 1 em comum), a do adotante aprovou. As curas entraram neste PR, e a re-revisão das duas lentes deu blocking=0. Depois, a lente maquinaria conferiu a cabeça aa189305a: o delta desde 00c200d6f é só carimbo do ciclo, página gerada e resíduo. Sobrou 1 limite novo, a aridade das linhas da tabela §1. São 16 achados, 15 reais: o bloqueio do recibo foi achado por duas lentes. Tokens somados das 5 rodadas de refutador; a duração é a parede da 1ª passada (a lente mais lenta, ~8,4 min) mais a re-revisão."
 ---
 
 # Passada adversarial: `feat/cycle-tm-living-map-821`
