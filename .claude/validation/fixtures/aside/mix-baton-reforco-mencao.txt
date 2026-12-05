@@ -1,0 +1,1 @@
+reforço: quand eu pergunto como esta a batuta a chamada da batuta deve auto chamar o atributo

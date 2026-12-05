@@ -20,6 +20,8 @@
 #   aside-router.sh detect "prompt..."   # ou como argumento
 #   aside-router.sh task-map [--check]   # lista o mapa da rota `tarefa:` (intenção → comando) com o caminho
 #                                        # resolvido e se existe; --check sai 1 se algum comando do mapa sumiu
+# Exceção sem marcador (SAC-827): a pergunta de estado da batuta («como está a batuta», «próximos passos e tempos») em
+# mensagem curta roteia ao Skill meta:baton, em qualquer lugar da mensagem.
 # Sem marcador → NADA no stdout, exit 0 (falso-negativo é inócuo; nunca descarrilha).
 # Testável: fixtures em .claude/validation/fixtures/aside/ (registradas no lint-selftest.sh).
 set -euo pipefail
@@ -117,6 +119,10 @@ route() {  # $1 = key
       local choices; choices="$(task_choices)"
       [ -n "$choices" ] || choices="nenhuma peça do mapa achada pelo caminho do core (num plugin os comandos vivem como /<plugin>:<cmd>: confira a lista de comandos instalados antes de dizer que falta peça)"
       printf 'APARTE tarefa — execute PELA maquinaria do Onion, não à mão. (1) Escolha a peça do inventário: %s. Sem encaixe, diga qual peça faltou em vez de improvisar. (2) Antes de rodar, declare o custo estimado (tempo e tokens); Workflow ou fan-out só com opt-in do maestro. (3) Dogfood: rode o artefato de verdade, não pare no plano; o que for irreversível (merge, push na main, apagar): %s (4) Feche com evidência: o comando rodado e a saída observada. %s' "$choices" "$GATE" "$SUFFIX" ;;
+    # batuta = PERGUNTA DE ESTADO DA BATUTA, sem marcador (SAC-827, reforço do maestro de 2026-12-05: «quando eu pergunto
+    # como esta a batuta a chamada da batuta deve auto chamar»). Medido no transcrito de 04 e 05/12: 11 perguntas, 8
+    # seguidas do Skill meta:baton; as 3 respostas de cabeça são o defeito que a rota cura.
+    BATON)      printf 'APARTE batuta — pergunta de estado da batuta. Invoque o Skill meta:baton antes de responder; relatório no formato fixo do comando, nunca de memória. Se o pulso passar de 120 s, diga que foi para o fundo e responda com o que já mediu, rotulando a fonte. %s' "$SUFFIX" ;;
     GUARDRAIL)  printf 'APARTE guarda-regra — instalar guardrail durável de comportamento. %s Prefira forcing-function (hook / .claude/rules path-scoped), não prosa "never do X"; registre a decisão no /meta:diary. %s' "$GATE" "$SUFFIX" ;;
     *) return 0 ;;
   esac
@@ -146,8 +152,31 @@ detect() {
     line="$(printf '%s' "$line" | sed -E 's/^[^:,]*[:,][[:space:]]*//')"
     n=$((n + 1))
   done
+  # PERGUNTA DA BATUTA (SAC-827): sem marcador e em qualquer lugar da mensagem curta. Só sem marcador ou depois de
+  # dúvida/paralelo: depois de marcador de efeito (reforço:, nota:, tarefa:…) a frase é assunto da ordem, não a pergunta.
+  case "$seen" in *" CORRECTION "*|*" DIRECTIVE "*|*" NOTE "*|*" FYI "*|*" REMEMBER "*|*" ADD_STEP "*|*" DROP_STEP "*|*" TASK "*|*" GUARDRAIL "*) ;;
+    *) if is_baton_question "$input"; then out="${out:+${out} ‖ }$(route BATON)"; fi ;;
+  esac
   [ -n "$out" ] || return 0
   printf '%s\n' "$out"
+}
+
+# Teto da «mensagem curta» da pergunta da batuta, em bytes: a pergunta medida (04 e 05/12) tem até 75; mensagem longa
+# que só cita a frase é outro assunto e fica muda.
+BATON_MAX_BYTES=280
+
+is_baton_question() {  # $1 = mensagem inteira → 0 se é a pergunta de estado da batuta
+  local msg="$1"
+  # filtro sem fork: mensagem sem «batuta» nem «tempos» sai já (custo zero nas outras mensagens)
+  case "${msg,,}" in *batuta*|*tempos*) ;; *) return 1 ;; esac
+  [ -f "${MACHINERY_ROOT}/commands/meta/baton.md" ] || return 1   # a rota só cita peça que existe nesta instalação
+  [ "$(printf '%s' "$msg" | LC_ALL=C wc -c)" -le "$BATON_MAX_BYTES" ] || return 1
+  msg="$(printf '%s' "$msg" | tr '\n' ' ')"
+  # Ú, Á, Ó explícitos nas duas caixas: `grep -i` em LC_ALL=C não dobra multibyte (mesma razão do match_key).
+  grep -qiE '(^|[^[:alnum:]])como[[:space:]]+(est(á|Á|a)|t(á|Á|a))[[:space:]]+a[[:space:]]+batuta([^[:alnum:]]|$)|(^|[^[:alnum:]])pr(ó|Ó|o)ximos[[:space:]]+passos[[:space:]]+e[[:space:]]+tempos' <<< "$msg" || return 1
+  # menção, não pergunta: «quando eu pergunto como está a batuta…» descreve a pergunta (o reforço de 05/12)
+  grep -qiE 'pergunt[[:alpha:]]*[[:space:]]+(se[[:space:]]+)?como[[:space:]]+(est|t)' <<< "$msg" && return 1
+  return 0
 }
 
 match_key() {  # $1 = linha → imprime a chave do marcador no INÍCIO (ou nada)

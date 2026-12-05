@@ -1,0 +1,1 @@
+Revisei o desenho do pulso e escrevo o contexto inteiro para a sessão: o pulso mede sessões vivas, PRs com CI, worktrees, carga e o que espera o maestro, e a fila pronta de cada dona; isso leva tempo com carga alta e muitas worktrees. Nada disso pede relatório agora. Quando terminar, eu volto e vemos como está a batuta e o que ficou.
