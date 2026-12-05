@@ -313,8 +313,8 @@ nodes:
     confidence: 0.85
     verified_at: "2026-12-05"
     verified_against: "ops/pr-merge-verified.sh (_pmv_member_row contra o members.yaml de origin/main: vazio, recusa; contra o da branch: method e onion-messaging) e ownership.sh who onion-messaging (rc 0 com o desempate pelo id)"
-    label: "o onion-bridge vira membro (kind method, class internal, owner_session onion-messaging): supera a frase do D_PIECE_FIELD_NOT_KIND_1112 de que ele não virou membro"
-    narrative: "Em 05/12 o merge delegado do core recusou o PR 116 do bridge por ele estar fora da lista fechada. O registro segue o molde dos repos de serviço da VPS e põe a dona onde o selo D_BACKBONE_OWNER_1112 (grafo company-brain-non-devs-2026-11) pôs os conectores do bridge, que descartou a sessão própria dele. A passada adversarial achou que a sessão dona de vários repos deixava o nome ambíguo no leitor de posse; a cura no mesmo PR desempata pelo membro cujo id é o nome e faz o --all do session-open abrir só a casa da dona. Card: SAC-811."
+    label: "o onion-bridge vira membro (kind method, class internal, owner_session onion-messaging): refina o D_PIECE_FIELD_NOT_KIND_1112, cuja frase de que ele não virou membro deixa de valer"
+    narrative: "Em 05/12 o merge delegado do core recusou o PR 116 do bridge por ele estar fora da lista fechada. O registro segue o molde dos repos de serviço da VPS e põe a dona onde o selo D_BACKBONE_OWNER_1112 (grafo company-brain-non-devs-2026-11) pôs os conectores do bridge, que descartou a sessão própria dele. A passada adversarial achou que a sessão dona de vários repos deixava o nome ambíguo no leitor de posse; a cura no mesmo PR desempata pelo membro cujo id é o nome e que declara a sessão, quando todos os acertos são dela, e faz o --all do session-open abrir só a casa da dona. Card: SAC-811."
     trace: "docs/evolution/federation/members.yaml"
     provenance:
       source: "docs/evolution/federation/members.yaml"
@@ -370,4 +370,4 @@ edges:
     edge_type: TRACES_TO
   - from: D_ONION_BRIDGE_MEMBER_1205
     to: D_PIECE_FIELD_NOT_KIND_1112
-    edge_type: SUPERSEDES
+    edge_type: CONSTRAINS

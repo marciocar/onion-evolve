@@ -157,10 +157,12 @@ _own_find() {  # $1 = nome|caminho ; $2 = tabela
   fi
   hits="$(awk 'NF && !seen[$0]++' <<< "${hits}")"
   [ -n "${hits}" ] || return 1
-  # a sessão dona de vários repos (a casa dela e os repos de serviço com a mesma owner_session): o nome casa o membro
-  # cujo id É o nome, a casa da dona; só sem essa casa única o nome segue ambíguo (SAC-811)
-  if [ "$(wc -l <<< "${hits}")" -gt 1 ] && [ "${q#/}" = "${q}" ] && [ "${q}" != core ]; then
-    local home; home="$(awk -F'\t' -v q="${q}" '$1 == q' <<< "${hits}")"
+  # a sessão dona de vários repos (a casa dela e os repos de serviço com a mesma owner_session): quando TODOS os acertos
+  # são da sessão com esse nome, o nome casa a casa, o membro cujo id É o nome e que a declara; acerto de outra sessão,
+  # ou casa que não declara a sessão, segue ambíguo (SAC-811)
+  if [ "$(wc -l <<< "${hits}")" -gt 1 ] && [ "${q#/}" = "${q}" ] && [ "${q}" != core ] \
+     && awk -F'\t' -v q="${q}" '$4 != q { bad = 1 } END { exit bad }' <<< "${hits}"; then
+    local home; home="$(awk -F'\t' -v q="${q}" '$1 == q && $3 == q' <<< "${hits}")"
     [ -n "${home}" ] && [ "$(wc -l <<< "${home}")" -eq 1 ] && hits="${home}"
   fi
   [ "$(wc -l <<< "${hits}")" -eq 1 ] || { printf 'ownership: «%s» casa %s membros do registro: ambíguo, não escolho\n' "$1" "$(wc -l <<< "${hits}")" >&2; return 2; }

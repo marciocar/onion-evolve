@@ -70852,6 +70852,19 @@ print(s[a:b].replace("'"'"'\"'"'"'\"'"'"'", "'"'"'"))' "${pmv}")" || { SO_WHY="n
     [ "${r%%$'\t'*}" = 0 ] && grep -qF "new-session -d -s casa -c ${HM}/casa " <<< "${r}" && ! grep -qF "${HM}/svcX" <<< "${r}"; }
   _so_case_own "(dn1) sessão dona de vários repos: o nome casa a casa (id igual ao nome), sem ambiguidade" _so_dn1 \
     '[ -n "${home}" ] && [ "$(wc -l <<< "${home}")" -eq 1 ] && hits="${home}"' 'true'
+  # (dn3) o desempate NÃO esconde ambiguidade verdadeira: acerto de OUTRA sessão → segue ambíguo (rc 2), nunca responde
+  #       pela sessão errada (achado da passada adversarial)
+  #       (a casa alpha declara a sessão alpha, mas a pasta de delta, de OUTRA sessão, também se chama alpha)
+  printf 'members:\n  - id: core\n    kind: source\n    remote: github.com/onion-bancada/core\n  - id: alpha\n    kind: adopter\n    owner_session: alpha\n    remote: github.com/onion-bancada/alpha\n    local_path: %s/casa\n  - id: delta\n    kind: adopter\n    owner_session: zeta\n    remote: github.com/onion-bancada/delta\n    local_path: /outra/alpha\n' "${HM}" > "${sb}/members-amb.yaml"
+  # (dn4) a casa que NÃO declara a sessão (id alpha sem owner_session, pasta alpha, e gamma declara alpha) segue ambígua
+  printf 'members:\n  - id: core\n    kind: source\n    remote: github.com/onion-bancada/core\n  - id: alpha\n    kind: adopter\n    remote: github.com/onion-bancada/alpha\n    local_path: /outra/alpha\n  - id: gamma\n    kind: adopter\n    owner_session: alpha\n    remote: github.com/onion-bancada/gamma\n    local_path: %s/svcX\n' "${HM}" > "${sb}/members-amb2.yaml"
+  _so_dn3() { local r rc; if r="$(env -u CI -u GITHUB_ACTIONS ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista.tsv" ONION_OWNERSHIP_CORE=onion-bancada/core bash "${SO_OWN:-${own}}" who alpha --members "${SO_AMB:-${sb}/members-amb.yaml}" 2>&1)"; then rc=0; else rc=$?; fi
+    SO_WHY="rc=${rc} $(tr '\n' ' ' <<< "${r}")"; [ "${rc}" = 2 ] && grep -qF 'ambíguo' <<< "${r}"; }
+  _so_case_own "(dn3) desempate: acerto de outra sessão (a pasta com o mesmo nome) segue ambíguo (rc 2)" _so_dn3 \
+    'awk -F'\''\t'\'' -v q="${q}" '\''$4 != q { bad = 1 } END { exit bad }'\'' <<< "${hits}"; then' 'true; then'
+  _so_dn4() { SO_AMB="${sb}/members-amb2.yaml" _so_dn3 "$1"; }
+  _so_case_own "(dn4) desempate: a casa que não declara a sessão segue ambígua (rc 2)" _so_dn4 \
+    "'\$1 == q && \$3 == q'" "'\$1 == q'"
   _so_tr "${HM}/casa" 55555555-casa casa "$((NOW - 60))"   # a conversa da casa: o --all retoma por id, sem --new
   _so_dn2() { local r; r="$(SO_TSESS="" SO_MEMBERS="${sb}/members-dona.yaml" _so_run "$1" --all --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "$(grep -o 'new-session -d -s casa -c [^ ]*' <<< "${r}" | sort -u)" = "new-session -d -s casa -c ${HM}/casa" ] && ! grep -qF "${HM}/svcX" <<< "${r}"; }
