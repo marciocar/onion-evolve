@@ -132,12 +132,12 @@ def norm(ln):
     t = ln.upper().replace('\\', '').replace('*', '').replace('`', '')
     t = re.sub(r'[\s_\u00a0]+', '_', t)
     return t.replace('NAO_', 'NÃO_').replace('PROXIMA', 'PRÓXIMA')
-# o RÓTULO do veredito abre a linha (SAC-782): a palavra STATUS depois só de marcação (emoji, ∟, -, *, #, |, espaço). A
-# forma anterior, re.compile('status'), fazia de qualquer linha com a palavra (até a flag --status citada num item) uma
-# linha de veredito, e deu «INCOMPLETA» falso no SAC-774. O hífen colado (--status) não abre rótulo. Sem exigir «:» (o
-# revisor do pre-pr: «## Status» com o valor na linha seguinte, «| Status | X |» e «Status — X» seguem valendo), e
-# STATUS_FINAL conta (o _ é separador), STATUSLINE não.
-STATUS_LINE = re.compile(r'^[\W_]*(?<!-)status(?![^\W_])', re.I)
+# a PALAVRA status, inteira e sem hífen colado antes (SAC-782). A forma anterior, re.compile('status'), fazia da flag
+# --status citada num item uma linha de veredito, e deu «INCOMPLETA» falso no SAC-774. A 1ª cura ancorava o rótulo no
+# começo da linha, e o refutador do pre-pr mediu que isso falha ABERTO: «1. Status: NÃO_IMPLEMENTADA», «Novo status: X»
+# e o rodapé «📅 … | Status: X» do ClickUp deixavam de ser lidos, e um IMPLEMENTADA mais velho passava. Aqui só sai
+# o que vem colado a hífen (--status, -status) ou dentro de outra palavra (statusline, substatus); STATUS_FINAL conta.
+STATUS_LINE = re.compile(r'(?<![-\w])status(?![^\W_])', re.I)
 # RECIBO EXIGIDO (SAC-709, fase 1): no ciclo aberto por esta versão (receipt_policy «required»), cada etapa que tem
 # comando da casa só avança com um recibo daquele comando para o card, POSTERIOR ao done_at da etapa anterior. O collect
 # é o begin (o card filho nasce pelo /product:task do pai, não pelo /product:collect: medido no 1º uso do SAC-709) e o
