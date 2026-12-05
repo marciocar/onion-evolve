@@ -58,6 +58,12 @@ doc = rd(DOCTRINE) or die(f'{DOCTRINE} ausente')
 # ── a tabela §1 da doutrina: etapa | comando | o que se mede | status ──────────────────────────────
 measured = {}
 sec1 = re.search(r'^## 1\..*?(?=^## 2\.)', doc, re.S | re.M)
+# a FORMA da tabela é conferida: coluna nova ou título mudado sairia plausível e errado (refutador do PR #1847), então
+# o gerador sai 2 e a REGRA 126 acusa «o GERADOR falhou», em vez de projetar «não declarado» ou a coluna errada
+_hdr = next((ln for ln in (sec1.group(0) if sec1 else '').splitlines() if re.match(r'^\|\s*etapa\s*\|', ln)), None)
+_cols = [c.strip() for c in _hdr.strip().strip('|').split('|')] if _hdr else []
+if len(_cols) != 4 or _cols[1] != 'comando da casa' or not _cols[2].startswith('o que se mede') or _cols[3] != 'status no TM':
+    die(f'a tabela §1 de {DOCTRINE} mudou de forma (cabeçalho lido: {_cols}); ajuste o cycle-map.sh ao formato novo')
 for ln in (sec1.group(0) if sec1 else '').splitlines():
     m = re.match(r'^\|\s*`([a-z-]+)`\s*\|(.*)\|\s*$', ln)
     if m:
@@ -134,7 +140,7 @@ rules = rd('.claude/validation/lint-rules.md') or ''
 guard = rd('docs/knowledge-base/concepts/onion-guardrails.md') or ''
 gl = []
 def term(t, src, val): gl.append({'term': t, 'source': src, 'text': val or NA})
-term('Etapa devida', CYCLE_MD, clean(para(cyc, r'engineer-cycle\.sh next <CARD>` diz a etapa devida'), 1))
+term('Etapa devida', CYCLE_MD, (clean(para(cyc, r'engineer-cycle\.sh next <CARD>` diz a etapa devida'), 1) or '').rstrip(';') or None)
 term('Recibo', DOCTRINE, clean(para(doc, r'\*\*O recibo prova a INVOCAÇÃO'), 2))
 term('Caminho leve', DOCTRINE, clean(para(doc, r'^O trivial entra por'), 2))
 term('Carimbo do ciclo', DOCTRINE, clean(para(doc, r'\*\*Carimbo versionado e a REGRA 125\.\*\*'), 3))
@@ -166,11 +172,19 @@ for s in allst:
         'measures': ((measured.get(s) or {}).get('measures') or '').replace('**', '') or None, 'doctrine_status': (measured.get(s) or {}).get('status'),
         'receipt': s in D['receipt_stages'],
         'refusals': (ev.get('pr') or {}).get('refusals', []), 'refusals_push': (ev.get('push') or {}).get('refusals', []),
-        'reads_card': bool((ev.get('pr') or {}).get('reads_card')), 'uses_gh': bool((ev.get('pr') or {}).get('uses_gh')),
-        'push_uses_git': bool((ev.get('push') or {}).get('uses_git')), 'push_reads_card': bool((ev.get('push') or {}).get('reads_card')),
+        'tm_verbs': (ev.get('pr') or {}).get('tm_verbs', []), 'tm_verbs_push': (ev.get('push') or {}).get('tm_verbs', []),
+        'uses_gh': bool((ev.get('pr') or {}).get('uses_gh')), 'push_uses_git': bool((ev.get('push') or {}).get('uses_git')),
         'has_measure': s in D['stages'],
     }
 
+_miss = [s for s in D['paths']['full'] + D['paths']['light'] if not stages[s]['measures']]
+if _miss: die(f'a tabela §1 de {DOCTRINE} não tem a linha das etapas {sorted(set(_miss))}')
+if not (crit.get('important') and crit.get('trivial')): die(f'o bloco «── O CRITÉRIO ──» de {CLASSIFY} mudou de forma (chaves lidas: {sorted(crit)})')
+_gmiss = [g['term'] for g in gl if g['text'] == NA] + [k for k, a in (('light_para', r'^O trivial entra por'), ('receipt_para', r'\*\*Exigência\.\*\*')) if not para(doc, a)]
+if _gmiss: die(f'a âncora destas entradas do glossário sumiu da fonte: {_gmiss}')
+for _k in ('receipt_policy_required', 'receipt_exempt_push'):
+    if D.get(_k) in (None, []): die(f'o describe-json do motor não trouxe {_k}')
+if not D['stamp'].get('written_at'): die('o describe-json do motor não trouxe a etapa que escreve o carimbo')
 stamps = []
 for p in sorted(glob.glob(os.path.join(ROOT, D['stamp']['dir'], '*.json'))):
     try: d = json.load(open(p, encoding='utf-8'))
@@ -187,7 +201,9 @@ for p in sorted(glob.glob(os.path.join(ROOT, D['stamp']['dir'], '*.json'))):
 DATA = {
     'na': NA,
     'paths': D['paths'], 'status': D['status'], 'receipt_stages': D['receipt_stages'],
-    'receipt_exempt_push': D['receipt_exempt_push'],
+    'receipt_exempt_push': D['receipt_exempt_push'], 'receipt_policy_required': D['receipt_policy_required'],
+    'light_para': clean(para(doc, r'^O trivial entra por'), 3),
+    'receipt_para': clean(para(doc, r'\*\*Exigência\.\*\*'), 1),
     'gate_refusals': D['gate_refusals'], 'transition': D['transition'], 'stamp': D['stamp'],
     'stages': stages, 'criterion': crit, 'providers': providers, 'no_executable': no_exe,
     'stamps': stamps, 'glossary': gl,
@@ -312,10 +328,23 @@ var dlvSel=document.getElementById("dlv");dlvSel.addEventListener("change",funct
 function stamp(){for(var i=0;i<D.stamps.length;i++)if(D.stamps[i].card===st.card)return D.stamps[i];return null;}
 function seq(){var c=stamp();if(st.sub==="ideia")return[];if(st.sub==="documento")return D.paths.light;return c&&c.policy==="legacy"?D.paths.legacy:D.paths.full;}
 function smap(){return st.sub==="documento"?D.status.light:D.status.full;}
-function tmVerbs(s){var S=D.stages[s],v=[];var push=st.dlv==="push"&&S.command_push;var rd=push?S.push_reads_card:S.reads_card;
-if(rd||smap()[s])v.push(["item.read",[rd?"lê o card para medir":null,smap()[s]?"lê o status atual, para voltar a ele se o comentário falhar":null].filter(Boolean).join("; ")]);
-if(smap()[s])v.push(["status.transition","muda o status para «"+D.status.names[smap()[s]]+"»"]);
-v.push(["comment.add","comenta no card a etapa aceita"]);return v;}
+// os verbos vêm da AST do motor: os da medida da etapa, os do bloco de status da transição e os do comentário
+function tmVerbs(s){var S=D.stages[s],v=[];var push=st.dlv==="push"&&S.command_push;
+(push?S.tm_verbs_push:S.tm_verbs).forEach(function(x){v.push([x,"na medida da etapa"]);});
+if(smap()[s])D.transition.status_verbs.forEach(function(x){v.push([x,"na transição de status para «"+D.status.names[smap()[s]]+"»"]);});
+D.transition.comment_verbs.forEach(function(x){v.push([x,"no comentário da etapa aceita"]);});return v;}
+// a exigência de recibo vale no ciclo cuja política é a do motor (required); sem card, a página diz a condição
+function receiptOn(){var c=stamp();return !c||c.policy===D.receipt_policy_required;}
+function receiptHere(s){return D.receipt_stages.indexOf(s)>=0&&!(st.dlv==="push"&&D.receipt_exempt_push.indexOf(s)>=0);}
+// a recusa vale nesta etapa e neste caminho? lê as condições do código (when) que a envolvem
+function applies(r,s){var w=(r.when||[]).filter(function(c){return c.indexOf("not (")!==0;}).join(" && ").replace(/not \((?:[^()]|\([^()]*\))*\)/g,"");
+if(/'trivial'/.test(w)&&st.sub!=="documento")return false;
+if(/required\(st\)/.test(w)&&!receiptOn())return false;
+var m=w.match(/stage == '([a-z-]+)'/);if(m&&m[1]!==s)return false;
+if(/stage in RECEIPT_STAGES/.test(w)&&!receiptHere(s))return false;
+if(/stage in RECEIPT_STAGES/.test(w)&&s==="work")return false;
+if(/'work' in st\['stages'\]/.test(w)&&seq().indexOf("work")<0)return false;
+return true;}
 function chips(verb){var w=el("div",{class:"chips"});Object.keys(D.providers).forEach(function(p){var P=D.providers[p],c=P.caps[verb];
 var stt=c?c.status:"absent";var sym={implemented:"✓",unverified:"?",not_implemented:"✗",absent:"✗"}[stt]||"?";
 w.appendChild(el("span",{class:"chip "+stt+(P.executable?"":" noexe"),title:p+": "+(c?c.status+(c.note?" · "+c.note:""):"ausente no "+P.source)+(P.executable?"":" · sem executável"),text:p+" "+sym}));});return w;}
@@ -323,15 +352,17 @@ function fmt(t){var c=stamp();return t==null?t:String(t).split("{c}").join(st.ca
 
 function render(){
 var sn=document.getElementById("subnote");sn.textContent="";
-if(st.sub==="codigo"){sn.appendChild(el("strong",{text:"Código (importante): "}));sn.appendChild(rich(D.criterion.important));sn.appendChild(el("p",{class:"small",text:"Caminho completo."}));}
-else if(st.sub==="documento"){sn.appendChild(el("strong",{text:"Documento (trivial): "}));sn.appendChild(rich(D.criterion.trivial));sn.appendChild(el("p",{class:"small",text:"Caminho leve (begin --trivial)."}));}
-else{sn.appendChild(el("strong",{text:"Ideia: "}));sn.appendChild(el("span",{text:NA+". O critério do cycle-classify.sh conhece só documento (trivial) e código (importante); o substrato «ideia» não tem caminho no motor hoje."}));}
+if(st.sub==="codigo"){sn.appendChild(el("strong",{text:"Código → importante: "}));sn.appendChild(rich(D.criterion.important));}
+else if(st.sub==="documento"){sn.appendChild(el("strong",{text:"Documento → trivial: "}));sn.appendChild(rich(D.criterion.trivial));}
+else{sn.appendChild(el("strong",{text:"Ideia: "}));sn.appendChild(el("span",{text:NA+". As chaves do critério são: "+Object.keys(D.criterion).sort().join(", ")+"."}));}
 sn.appendChild(src(".claude/validation/cycle-classify.sh (── O CRITÉRIO ──)"));
+if(st.sub!=="ideia"){sn.appendChild(el("p",{class:"small"},[rich(D.light_para)]));sn.appendChild(src(".claude/commands/common/prompts/cycle-doctrine.md §2"));}
 var cn=document.getElementById("cardnote");cn.textContent="";var c=stamp(),S=seq(),due=null;
 if(c){var got=S.filter(function(s){return c.stages[s];});due=S.filter(function(s){return !c.stages[s];})[0]||null;
 var n=el("div",{class:"note"});n.appendChild(el("strong",{text:c.card+": "}));
 n.appendChild(document.createTextNode(got.length+" de "+S.length+" etapas registradas no carimbo; a próxima etapa sem registro é «"+(due||"nenhuma")+"». "));
 n.appendChild(document.createTextNode("O carimbo é escrito quando o "+D.stamp.written_at+" é aceito, então as etapas depois dele não ficam registradas nele: a página não sabe se o card já passou delas."));
+if((c.delivery==="push"?"push":"pr")!==st.dlv)n.appendChild(el("p",{class:"small",text:"Atenção: o carimbo registra a entrega «"+c.delivery+"»; a página mostra agora a outra."}));
 n.appendChild(src(c.file));cn.appendChild(n);}
 var lg=document.getElementById("legend");lg.textContent="";
 [["implemented","✓ implementado"],["unverified","? não verificado"],["not_implemented","✗ não implementado ou ausente no TSV"]].forEach(function(x){lg.appendChild(el("span",{class:"chip "+x[0],text:x[1]}));});
@@ -341,9 +372,9 @@ var T=document.getElementById("tracks");T.textContent="";T.appendChild(el("div",
 if(!S.length){T.appendChild(el("div",{class:"cell",text:NA}));T.appendChild(el("div",{class:"cell tm",text:NA}));}
 if(st.sel&&S.indexOf(st.sel)<0)st.sel=null;if(c&&due)st.sel=st.sel||due;
 S.forEach(function(s,i){var D2=D.stages[s];var cls="stage";var ex=[];
-if(c&&c.stages[s]){cls+=" done";ex.push(el("span",{class:"tag ok",text:"aceita"}));if(D.receipt_stages.indexOf(s)>=0)ex.push(el("span",{class:"tag "+(c.stages[s].receipt?"ok":"warn"),text:c.stages[s].receipt?"recibo: sim":"recibo: não"}));}
+if(c&&c.stages[s]){cls+=" done";ex.push(el("span",{class:"tag ok",text:"aceita"}));if(receiptHere(s)&&receiptOn())ex.push(el("span",{class:"tag "+(c.stages[s].receipt?"ok":"warn"),text:c.stages[s].receipt?"recibo: sim":"recibo: não"}));}
 else if(c&&s===due){cls+=" due";ex.push(el("span",{class:"tag warn",text:"próxima sem registro"}));}
-if(D.receipt_stages.indexOf(s)>=0&&!(st.dlv==="push"&&D.receipt_exempt_push.indexOf(s)>=0))ex.push(el("span",{class:"tag",text:"exige recibo"}));
+if(receiptHere(s)&&receiptOn())ex.push(el("span",{class:"tag",text:stamp()?"exige recibo":"exige recibo (ciclo "+D.receipt_policy_required+")"}));
 var cmd=fmt(st.dlv==="push"&&D2.command_push?D2.command_push:D2.command);
 var b=el("button",{type:"button",class:cls,"aria-pressed":String(st.sel===s)},[el("span",{class:"num",text:String(i+1)}),
 el("span",{},[el("div",{class:"nm",text:s}),el("div",{class:"cm",text:cmd||NA}),el("div",{},ex)])]);
@@ -366,19 +397,19 @@ var b=el("section");b.appendChild(el("h3",{text:"O comando"}));b.appendChild(el(
 b.appendChild(src(".claude/validation/engineer-cycle.sh (CMD"+(push?"_PUSH":"")+")"));d.appendChild(b);
 var c=el("section");c.appendChild(el("h3",{text:"O que precisa existir para avançar"}));c.appendChild(el("p",{},[rich(X.measures)]));
 c.appendChild(src(".claude/commands/common/prompts/cycle-doctrine.md §1"));
-var rq=D.receipt_stages.indexOf(s)>=0&&!(push&&D.receipt_exempt_push.indexOf(s)>=0);
-c.appendChild(el("p",{text:rq?"E, no ciclo aberto com recibo exigido, um recibo do comando da casa para o card, posterior à etapa anterior.":"Esta etapa não exige recibo"+(push?" na entrega por push.":".")}));
-c.appendChild(src(".claude/validation/engineer-cycle.sh (RECEIPT_STAGES)"));d.appendChild(c);
+var rq=receiptHere(s)&&receiptOn();
+c.appendChild(el("p",{},[rq?rich(D.receipt_para):el("span",{text:receiptHere(s)?"O ciclo deste card não tem a política «"+D.receipt_policy_required+"»: o recibo não é exigido.":"Esta etapa não está em RECEIPT_STAGES"+(push?" (ou a entrega por push a dispensa)":"")+": não exige recibo."})]));
+c.appendChild(src(rq?".claude/commands/common/prompts/cycle-doctrine.md §5":".claude/validation/engineer-cycle.sh (RECEIPT_STAGES, required, gate)"));d.appendChild(c);
 var e=el("section");e.appendChild(el("h3",{text:"O reflexo no card"}));var sm=smap()[s];
 e.appendChild(el("p",{text:sm?"O status vai para «"+D.status.names[sm]+"» (o nome muda com "+D.status.env_prefix+sm+").":"O status não muda nesta etapa."}));
 e.appendChild(el("p",{text:"E fica um comentário com este molde:"}));e.appendChild(el("pre",{style:"white-space:pre-wrap;margin:4px 0"},[el("code",{text:D.transition.comment_template||NA})]));
 e.appendChild(src(".claude/validation/engineer-cycle.sh (STATUS_"+(st.sub==="documento"?"LIGHT":"FULL")+", transition)"));d.appendChild(e);
 var f=el("section");f.appendChild(el("h3",{text:"O que barra"}));var R=(push?X.refusals_push:X.refusals)||[];
 var ul=el("ul",{class:"ref"});
+R=R.filter(function(r){return applies(r,s);});
 R.forEach(function(r){ul.appendChild(el("li",{},[el("span",{class:"tag "+(r.kind==="recusa"?"bad":"warn"),text:r.kind==="recusa"?"RECUSADO":"NÃO MEDI"}),rich(r.text)]));});
-D.gate_refusals.forEach(function(r){var t=r.text;if(/^etapa pulada/.test(t)||(rq&&/^sem recibo/.test(t)&&((s==="work")===/engineer:work/.test(t)))||(s==="task-check"&&/^o task-check/.test(t)))
-ul.appendChild(el("li",{},[el("span",{class:"tag bad",text:"RECUSADO"}),rich(t)]));});
-D.transition.refusals.forEach(function(r){ul.appendChild(el("li",{},[el("span",{class:"tag "+(r.kind==="recusa"?"bad":"warn"),text:r.kind==="recusa"?"RECUSADO":"NÃO MEDI"}),rich(r.text)]));});
+D.gate_refusals.filter(function(r){return applies(r,s);}).forEach(function(r){ul.appendChild(el("li",{},[el("span",{class:"tag bad",text:"RECUSADO"}),rich(r.text)]));});
+(sm?D.transition.status_refusals:[]).concat(D.transition.refusals).forEach(function(r){ul.appendChild(el("li",{},[el("span",{class:"tag "+(r.kind==="recusa"?"bad":"warn"),text:r.kind==="recusa"?"RECUSADO":"NÃO MEDI"}),rich(r.text)]));});
 if(!ul.childNodes.length)ul.appendChild(el("li",{class:"muted",text:NA}));f.appendChild(ul);
 f.appendChild(el("p",{class:"small muted",text:"«…» marca um valor que só existe na hora (o card, o commit, a data)."}));
 f.appendChild(src(".claude/validation/engineer-cycle.sh (measure, gate, transition, main), extraído da AST"));d.appendChild(f);

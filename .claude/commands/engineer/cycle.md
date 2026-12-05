@@ -23,7 +23,8 @@ quem tenta pular é recusado com o comando da etapa devida.
 - **Bancada**: famílias `run_engineer_cycle_selftests` e `run_cycle_receipt_selftests` (a bancada do core; não viaja no plugin).
 - **Mapa vivo** (SAC-821): `docs/onion/cycle-map.html`, a página que mostra cada etapa, o reflexo no card e o verbo por
   provedor, projetada das fontes por `.claude/validation/cycle-map.sh` (o motor expõe `engineer-cycle.sh describe-json`).
-  A REGRA 126 (Mapa vivo do ciclo em sincronia com as fontes da máquina) reprova a página defasada.
+  A REGRA 126 (Mapa vivo do ciclo em sincronia com as fontes da máquina) reprova a página defasada. O mapa e o gerador
+  são do core e não viajam no plugin: no consumidor do plugin a página e a REGRA 126 não existem.
 - **Gate do pre-pr**: o lint do repo conduzido, rodado na worktree dele. Onde não houver, declare o da casa
   em `CYCLE_PREPR_GATE`; sem nenhum dos dois o `pre-pr` sai «NÃO MEDI» (rc 2), nunca aceita.
 
