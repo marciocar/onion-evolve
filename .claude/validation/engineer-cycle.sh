@@ -1013,6 +1013,9 @@ def main(argv):
         if (dlv == 'push') != ('--target' in opts):
             raise Unmeasured('--delivery push exige --target <branch>, e --target só vale com --delivery push')
         tgt = opts.get('--target')
+        # o nome da branch no origin, sem prefixo: «origin/staging» virava refs/heads/origin/staging (A4 do refutador)
+        if tgt is not None and tgt.startswith(('origin/', 'refs/', 'remotes/')):
+            raise Unmeasured(f'--target {tgt!r}: dê o nome da branch no origin, sem prefixo (staging, não origin/staging)')
         if tgt is not None and (not re.fullmatch(r'[\w][\w./-]*', tgt) or '..' in tgt or tgt.endswith(('/', '.lock'))
                                 or git(['check-ref-format', '--branch', tgt], os.getcwd()).returncode != 0):
             raise Unmeasured(f'--target {tgt!r} não é nome de branch')
