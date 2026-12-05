@@ -474,6 +474,8 @@ def stamp_delta(st, want, got, wt, br):
 # onion-regen-lib.sh, estável sob rebase). A sessão o commita antes do pr-finalize (o pr o tolera como carimbo) e a
 # REGRA 125 do lint o julga no contexto de PR, no CI e no pr-finalize. Sem caminho de máquina no carimbo.
 STAMP_DIR = 'docs/evolution/cycle'
+# o sha256 da entrada vazia: o code_id de um diff sem código (B2 do refutador do SAC-774)
+EMPTY_CODE_ID = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
 LEGACY_CUTOFF = '2026-12-05T00:00:00.000Z'   # ciclo legado só vale para o card que começou antes da fatia 2
 # a janela SOFT da transição TEM FIM: a partir daqui todo PR de maquinaria sem carimbo válido é HARD, legado ou não
 LEGACY_SOFT_UNTIL = '2026-12-19T00:00:00.000Z'
@@ -549,12 +551,25 @@ def judge_stamp(repo, rel, br, base_ref):
     try: d = json.load(open(os.path.join(repo, rel), encoding='utf-8'))
     except (OSError, ValueError) as e: return [f'{rel} ilegível: {e}'], None
     if not isinstance(d, dict) or d.get('card') != card: return [f'{rel}: o card do carimbo não é o do nome do arquivo'], None
-    # a base gravada no carimbo (SAC-774) mede o code_id quando a ref existe neste clone; senão, a do contexto de PR
-    # só ref de rastreio do origin: «HEAD» ou um sha cru fariam o carimbo universal (achado 4 do revisor)
-    sb = d.get('base')
-    if isinstance(sb, str) and re.fullmatch(r'origin/\w[\w./-]*', sb) and '..' not in sb \
-            and git(['rev-parse', '--verify', '--quiet', 'refs/remotes/' + sb + '^{commit}'], repo).returncode == 0:
-        base_ref = sb
+    # a base gravada no carimbo (SAC-774) mede o code_id só se for a do contexto do PR (origin/<GITHUB_BASE_REF>, que
+    # chega em base_ref) ou origin/<branch de integração>, se a ref existe neste clone e se NÃO contém o pre_pr_head nem o
+    # HEAD. Antes valia qualquer origin/<x>: origin/<a branch do próprio PR> dava a base que já contém o código, o diff
+    # vazio, e o carimbo forjado com o code_id do vazio passava (B2 do refutador do SAC-774). «HEAD» ou sha cru também
+    # nunca valem (achado 4 do revisor)
+    sb, note = d.get('base'), None
+    pre0 = d.get('pre_pr_head') if isinstance(d.get('pre_pr_head'), str) and re.fullmatch(r'[0-9a-f]{40}', d.get('pre_pr_head') or '') else None
+    if isinstance(sb, str) and sb != base_ref:
+        ib = integration(repo)
+        if sb not in (base_ref, 'origin/' + ib if ib else None):
+            note = f'{rel}: a base do carimbo {sb} não é a do PR ({base_ref}) nem a de integração: não vale, medi com {base_ref}'
+        elif git(['rev-parse', '--verify', '--quiet', 'refs/remotes/' + sb + '^{commit}'], repo).returncode != 0:
+            note = f'{rel}: a base do carimbo {sb} não está neste clone: medi com {base_ref}'
+        elif any(git(['merge-base', '--is-ancestor', c, 'refs/remotes/' + sb], repo).returncode == 0 for c in (pre0, 'HEAD') if c):
+            note = f'{rel}: a base do carimbo {sb} já contém o código do PR (o pre_pr_head ou o HEAD): não vale, medi com {base_ref}'
+        else: base_ref = sb
+    # o code_id do diff VAZIO não mede código nenhum: o PR de maquinaria nunca o tem (B2 do refutador do SAC-774)
+    if d.get('code_id') == EMPTY_CODE_ID:
+        return [f'{rel}: o code_id do carimbo é o hash do diff vazio: o carimbo não mede código nenhum'] + ([note] if note else []), None
     if d.get('path') != 'full':
         return [f'{rel}: caminho {d.get("path")!r}, e o diff toca maquinaria: o caminho leve não vale (begin {card} --full)'], None
     pol = d.get('receipt_policy'); sts = d.get('stages') if isinstance(d.get('stages'), dict) else {}
@@ -590,6 +605,7 @@ def judge_stamp(repo, rel, br, base_ref):
             out.append(f'{rel}: depois do pre-pr ({pre[:12]}) o PR mudou o que não é carimbo: ' + ', '.join(bad[:5])
                        + (' …' if len(bad) > 5 else '') + f': «engineer-cycle.sh rewind {card} pre-pr», o pre-pr de novo e '
                        'commite o carimbo novo')
+        if out and note: out.append(note)
         return out, 'delta'
     how = 'code_id: ' + ('cabeça rebaseada' if have else 'o HEAD do pre-pr não está neste clone')
     now_id = code_id(repo, 'HEAD', br, base_ref)
@@ -597,6 +613,7 @@ def judge_stamp(repo, rel, br, base_ref):
     elif d['code_id'] != now_id:
         out.append(f'{rel}: o código mudou depois do pre-pr (carimbo {d["code_id"][:12]}, HEAD {now_id[:12]}): '
                    f'«engineer-cycle.sh rewind {card} pre-pr», o pre-pr de novo e commite o carimbo novo')
+    if out and note: out.append(note)
     return out, how
 
 def lint_pr(argv):
