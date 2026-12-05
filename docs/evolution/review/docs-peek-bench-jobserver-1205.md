@@ -3,7 +3,7 @@ branch: docs/peek-bench-jobserver-1205
 pr: 1846
 date: 2026-12-05
 reviewed_diff_sha256: pendente
-reviewed_head: 6ba0390c49f3bb03e6dd10eb48534d68fdb61eec
+reviewed_head: d30ce1846820b50defe569c99190973d6391f284
 findings_total: 10
 findings_real: 10
 findings_blocking: 3
