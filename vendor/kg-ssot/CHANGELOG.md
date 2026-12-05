@@ -10,6 +10,35 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.64.0] - 2026-12-05
+
+Contract v4.32, SHOULD only: no graph that passed fails, and no MUST verdict changes. The decision ledger, asked for by
+the first adopter, which records each decision of the day as a dated node, in one graph per month per repository: it
+changed a technical rule three times in three days, and nothing in the graph said which decision replaced which.
+`strict-1` does not change.
+
+- **Contract v4.32: the `x_decision` profile.** On a `decision` node: `decided_by` (the role or the person with the
+  authority to decide), `source_url` (the thread it came from; the URL form is not judged), `rejected` (a list of the
+  options left out, one text per item, which can be empty) and `theme` (a slug, the form of `meta.slug`), all required.
+  Whitespace alone, Unicode included, counts as empty, as in v4.23. Out of form it warns as
+  `form.<type>.node.x_decision.<field>`; on another node type as `form.misplaced.node.x_decision`, like `x_ritual`; in
+  `meta` it is not judged. There is no field for what a decision replaces: that is the `SUPERSEDES` edge, from the new
+  decision to the old one.
+- **One reader warning, in both readers.** `integrity.decision-theme-without-supersedes`: two `decision` nodes `done`
+  in the same graph with the same `theme` and no path of `SUPERSEDES` edges between them, in either direction. The
+  path counts only the `edges` list and is transitive (`A SUPERSEDES B SUPERSEDES C` covers A and C; two edges into the
+  same node do not). One warning per pair, on the newer node: the later `verified_at` when the order is certain,
+  otherwise the one declared later. A `superseded` or `refuted` decision, or one that is not `done`, is left out.
+- **What your gate sees.** The SHOULD contract changes, so the gate prints the `· identity` notice once, and
+  `kg_gate.py --update` records the new identity. The form codes of `x_decision` look only at the node itself, so they
+  go in `INHERIT_SINCE` (v4.32), except an unknown key inside the profile, which has no fixed name. The new warning
+  depends on the theme, the status and the edges of another decision, so it stays out, like
+  `integrity.answered-question-open`: an intact decision that starts to warn because another decision of the same theme
+  closed compares as before and asks for `--accept-regression`. Measured on 2026-12-05: no graph of this repository nor
+  of the first adopter, at its pinned commit and at its current head, uses `x_decision` or a `theme` key, so nobody
+  gets new debt today. Two new suite groups (`latest/form/decision/` and `latest/integrity/decision/`): the suite goes
+  from 946 to 995 cases.
+
 ## [4.63.0] - 2026-12-04
 
 Contract v4.31, SHOULD only: no graph that passed fails, and no MUST verdict changes. The measurement node, asked for

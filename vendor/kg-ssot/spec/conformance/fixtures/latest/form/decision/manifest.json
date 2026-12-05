@@ -1,0 +1,284 @@
+{
+  "description": "O ledger de decisões (v4.32, pedido do primeiro adotante, que registra cada decisão do dia como nó datado, um grafo por mês por repositório), só SHOULD: o perfil x_decision no nó decision, com decided_by (texto não vazio: o papel ou a pessoa com autoridade), source_url (texto não vazio: o fio de onde veio; a forma de URL não é julgada), rejected (lista de textos não vazios, que pode ser vazia) e theme (slug, na forma do meta.slug), as quatro obrigatórias. Só espaço, inclusive o Unicode, conta como vazio. Não há campo de substituição: a troca é a aresta SUPERSEDES. Julgado só quando presente, nunca reprova: fora da forma alerta como form.<tipo>.node.x_decision.<campo>, e em nó que não é decision como form.misplaced.node.x_decision. No meta, não é julgado. A coerência entre as decisões do mesmo tema está em latest/integrity/decision/.",
+  "layer": "form",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "valid-decision-full.kg.yaml",
+      "description": "a decisão do ledger completa: quem decidiu, o fio de onde veio, duas opções descartadas e o tema (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-decision-rejected-empty.kg.yaml",
+      "description": "rejected pode ser lista vazia: a decisão sem opção descartada (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-decision-theme-digits.kg.yaml",
+      "description": "theme com dígitos e hífen, na forma de slug do meta.slug (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-decision-extension-keys.kg.yaml",
+      "description": "chave com x_ dentro do perfil é extensão e não alerta (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-decision-open-status.kg.yaml",
+      "description": "o perfil é julgado em qualquer status da decision: a decisão open com x_decision completo não alerta (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-decision-in-meta-not-judged.kg.yaml",
+      "description": "no meta, x_decision não é julgado, como os outros perfis do nó (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-decision-missing-decided-by.kg.yaml",
+      "description": "sem decided_by: quem tinha autoridade para decidir (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_decision.decided_by"
+      ]
+    },
+    {
+      "file": "warn-decision-missing-source-url.kg.yaml",
+      "description": "sem source_url: o fio de onde a decisão veio (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_decision.source_url"
+      ]
+    },
+    {
+      "file": "warn-decision-missing-rejected.kg.yaml",
+      "description": "sem rejected: a lista das opções descartadas é obrigatória, mesmo vazia (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_decision.rejected"
+      ]
+    },
+    {
+      "file": "warn-decision-missing-theme.kg.yaml",
+      "description": "sem theme: o tema que liga as decisões da mesma regra (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_decision.theme"
+      ]
+    },
+    {
+      "file": "warn-decision-missing-all.kg.yaml",
+      "description": "x_decision vazio: as quatro chaves obrigatórias faltam, um aviso por chave (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_decision.decided_by",
+        "form.required.node.x_decision.rejected",
+        "form.required.node.x_decision.source_url",
+        "form.required.node.x_decision.theme"
+      ]
+    },
+    {
+      "file": "warn-decision-not-object.kg.yaml",
+      "description": "x_decision em texto, e não em mapa (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_decision"
+      ]
+    },
+    {
+      "file": "warn-decision-decided-by-empty.kg.yaml",
+      "description": "decided_by vazio (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_decision.decided_by"
+      ]
+    },
+    {
+      "file": "warn-decision-decided-by-unicode-blank.kg.yaml",
+      "description": "decided_by só com espaço Unicode (NBSP e o espaço ideográfico) conta como vazio, como no v4.23 (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_decision.decided_by"
+      ]
+    },
+    {
+      "file": "warn-decision-decided-by-number.kg.yaml",
+      "description": "decided_by em número (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_decision.decided_by"
+      ]
+    },
+    {
+      "file": "warn-decision-source-url-blank.kg.yaml",
+      "description": "source_url só com espaço (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_decision.source_url"
+      ]
+    },
+    {
+      "file": "warn-decision-source-url-list.kg.yaml",
+      "description": "source_url em lista (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_decision.source_url"
+      ]
+    },
+    {
+      "file": "valid-decision-source-url-not-url.kg.yaml",
+      "description": "source_url é texto, e o contrato não julga a forma de URL: o caminho de uma ata no repositório vale (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-decision-rejected-text.kg.yaml",
+      "description": "rejected em texto, e não em lista (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_decision.rejected"
+      ]
+    },
+    {
+      "file": "warn-decision-rejected-item-empty.kg.yaml",
+      "description": "um item de rejected vazio (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_decision.rejected.item"
+      ]
+    },
+    {
+      "file": "warn-decision-rejected-item-map.kg.yaml",
+      "description": "um item de rejected em mapa, e não em texto (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_decision.rejected.item"
+      ]
+    },
+    {
+      "file": "warn-decision-theme-uppercase.kg.yaml",
+      "description": "theme com maiúscula, fora da forma de slug (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_decision.theme"
+      ]
+    },
+    {
+      "file": "warn-decision-theme-space.kg.yaml",
+      "description": "theme com espaço (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_decision.theme"
+      ]
+    },
+    {
+      "file": "warn-decision-theme-underscore.kg.yaml",
+      "description": "theme com sublinhado (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_decision.theme"
+      ]
+    },
+    {
+      "file": "warn-decision-theme-trailing-hyphen.kg.yaml",
+      "description": "theme terminado em hífen (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_decision.theme"
+      ]
+    },
+    {
+      "file": "warn-decision-theme-double-hyphen.kg.yaml",
+      "description": "theme com dois hífens seguidos (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_decision.theme"
+      ]
+    },
+    {
+      "file": "warn-decision-theme-trailing-newline.kg.yaml",
+      "description": "theme com quebra de linha no fim: o $ da regex não a aceita (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_decision.theme"
+      ]
+    },
+    {
+      "file": "warn-decision-theme-empty.kg.yaml",
+      "description": "theme vazio (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_decision.theme"
+      ]
+    },
+    {
+      "file": "warn-decision-theme-number.kg.yaml",
+      "description": "theme em número (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_decision.theme"
+      ]
+    },
+    {
+      "file": "warn-decision-unknown-key-supersedes.kg.yaml",
+      "description": "não há campo de substituição: supersedes dentro do perfil é chave desconhecida, e a troca é a aresta SUPERSEDES (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.unknown-key.node.x_decision.supersedes"
+      ]
+    },
+    {
+      "file": "warn-decision-misplaced-claim.kg.yaml",
+      "description": "x_decision numa claim: o perfil mora no nó decision, e fora dele alerta como form.misplaced, no molde do x_ritual (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.misplaced.node.x_decision"
+      ]
+    },
+    {
+      "file": "warn-decision-misplaced-not-judged.kg.yaml",
+      "description": "fora do nó decision, só o form.misplaced: o perfil vazio numa rule não ganha os avisos das chaves que faltam (v4.32)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.misplaced.node.x_decision"
+      ]
+    }
+  ]
+}

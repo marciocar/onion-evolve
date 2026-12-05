@@ -179,6 +179,7 @@ is free, and any other key warns. Enum values are codes, in English, whatever th
 | `x_criterion` | node | one version of a pre-registered criterion (v4.12) |
 | `x_measured_under` | node | the criterion versions a result was measured under (v4.12) |
 | `x_measurement` | node | a measurement as a dated fact that a refuter can redo: metric, window, source, false-positive sample, and who can contest it (v4.31) |
+| `x_decision` | node | a decision of the ledger, on a `decision` node: who decided, the thread it came from, the options left out, and its theme (v4.32) |
 | `x_confidence` | edge | how sure the link is, from 0 to 1 |
 | `x_provisional` | edge | `true` when the link still waits for a check |
 | `x_classification` | meta | the sensitivity level of the whole graph, one level of the organization's own scheme (v4.20) |
@@ -438,6 +439,62 @@ the criterion dates above: two date-times as instants in UTC, two dates by the w
 one-day window, not an inverted one), and with only one date, whose time zone is unknown, a gap of up to one day is
 doubt, and doubt is not reported. A day that does not exist is not compared. The rule a citation points to is checked
 by the criterion warnings; this one only asks that a citation exists.
+
+### `x_decision` (v4.32)
+
+A decision ledger records each decision of the day as a dated node, in one graph per month per repository. What breaks
+a ledger is a rule that changes three times in three days with nothing in the graph saying which decision replaced
+which. `x_decision` gives each decision a stable `theme`, so the reader can see two closed decisions about the same
+rule, plus who decided, where it came from and what was left out. It goes on a `decision` node.
+
+| Key | Rule |
+|---|---|
+| `decided_by` | req. Text that is not empty: the role or the person with the authority to decide |
+| `source_url` | req. Text that is not empty: the thread the decision came from (a chat link, a PR, the minutes). The URL form is not judged |
+| `rejected` | req. A list of texts that are not empty, one option left out per item. It can be empty |
+| `theme` | req. A slug (lowercase letters, digits and hyphens, like `meta.slug`): the stable name of the rule that the decisions of the ledger change over time |
+
+In text that must not be empty, whitespace alone, Unicode included, counts as empty, as in v4.23.
+
+```yaml
+  - id: D_AUTH_TOKEN_TTL_1202
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-02"
+    label: "The access token of acme-pipeline expires in 15 minutes."
+    narrative: "Decided in the thread of the day, after the token leak review."
+    provenance:
+      source: "https://chat.example.com/acme-pipeline/threads/1202"
+      locator: "the message that closed the decision"
+      method: "testimony: the tech lead decided in the thread"
+    x_decision:
+      decided_by: "tech lead of acme-pipeline"
+      source_url: "https://chat.example.com/acme-pipeline/threads/1202"
+      rejected:
+        - "keep the 1-hour token"
+        - "a token with no expiry"
+      theme: auth-token-ttl
+```
+
+There is no field for what a decision replaces: the replacement is the edge `newer SUPERSEDES older`, and the older
+decision goes to `superseded`. Out of form, a key warns as `form.<type>.node.x_decision.<field>` (an item of the list
+as `form.<type>.node.x_decision.rejected.item`), and another key without `x_` inside the profile as
+`form.unknown-key`. On a node that is not a `decision`, `x_decision` warns as `form.misplaced.node.x_decision`, like
+`x_ritual` (v4.25); in `meta` it is not judged, like the other node profiles.
+
+The reader adds one warning, `integrity.decision-theme-without-supersedes`: two `decision` nodes with status `done` in
+the same graph share the same `theme` (compared exactly, and only a theme in slug form) and no path of `SUPERSEDES`
+edges links one to the other, in either direction. The path counts only the `edges` list and is transitive: `A
+SUPERSEDES B` and `B SUPERSEDES C` cover the pair A and C. Two edges into the same node (`B SUPERSEDES A` and `C
+SUPERSEDES A`) do not cover B and C: both replaced A, and neither replaced the other. A `superseded` or `refuted`
+decision, or one that is not `done`, is left out. One warning per pair, placed on the newer node: the one with the
+later `verified_at` when the order is certain (the time-zone rule of the criterion dates above), and otherwise the one
+declared later in `nodes`. Three closed decisions of the same theme with no edge give three pairs and three warnings.
+Declared limits: an edge in `external_edges` does not count, and the reader reads one file, so the same theme in the
+graphs of two months is not compared.
 
 ### `x_classification` (v4.20)
 
@@ -1209,5 +1266,6 @@ The schema cannot express these rules, and every reader must apply them:
 | a node with `x_measurement` and no `x_measured_under` with at least one criterion (since v4.31) | SHOULD | `integrity.measurement-without-rule` |
 | `x_measurement.window.from` after `window.to`, when the order is certain (since v4.31) | SHOULD | `integrity.measurement-window-inverted` |
 | `x_measurement.fp_sample.false_positives` greater than `fp_sample.n` (since v4.31) | SHOULD | `integrity.measurement-fp-exceeds-sample` |
+| two `decision` nodes `done` with the same `x_decision.theme` and no path of `SUPERSEDES` between them (since v4.32) | SHOULD | `integrity.decision-theme-without-supersedes` |
 
 An external edge counts as a link: a node linked only by one is not an orphan.

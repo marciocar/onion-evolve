@@ -99,7 +99,7 @@ CONTRACT_SHOULD = _ROOT / "spec" / "kg-contract-v4.should.schema.json"
 # A versão do contrato que este leitor julga. Uma regra que só o leitor vê (o perfil YAML, a quebra de linha) não muda
 # os bytes dos schemas sozinha: a higiene cobra que a descrição de um deles declare "No v<versão>", e é isso que
 # move o sha256 que o gate guarda como identidade.
-CONTRACT_VERSION = "4.31"
+CONTRACT_VERSION = "4.32"
 
 
 class Yaml12BoolLoader(yaml.SafeLoader):
@@ -1324,6 +1324,7 @@ def coherence_located(doc, corpus=None):
       grafos (external_edges, ou o alvo em outro arquivo) não é julgada, porque o validador lê um arquivo só e não
       conhece o node_type do nó em outro grafo.
     - desde o v4.31, os avisos do nó de medição (measurement_located).
+    - desde o v4.32, integrity.decision-theme-without-supersedes (decision_theme_located).
     Um campo de tipo errado (from ou id em lista ou mapa) já reprova no MUST: aqui ele é ignorado, nunca quebra.
     """
     out = []
@@ -1404,7 +1405,7 @@ def coherence_located(doc, corpus=None):
                 and a.get("node_type") in INVERTED_SUPPORTS_FROM and b.get("node_type") == "evidence"):
             out.append(("integrity.inverted-supports", place))
     return (out + criterion_located(doc) + term_located(doc) + term_condition_located(doc) + valid_from_located(doc)
-            + measurement_located(doc))
+            + measurement_located(doc) + decision_theme_located(doc))
 
 
 # v4.29, o candidato 14 da decisão da v5: o trace é âncora, e o como-foi-medido vai em provenance (method e locator)
@@ -1538,6 +1539,64 @@ def measurement_located(doc):
             size, fps = sample.get("n"), sample.get("false_positives")
             if _whole(size) and _whole(fps) and fps > size:
                 out.append(("integrity.measurement-fp-exceeds-sample", place))
+    return out
+
+
+# v4.32: o tema do x_decision, na forma de slug do meta.slug e do x_classification (fullmatch: o $ do re aceitaria a
+# quebra de linha no fim)
+DECISION_THEME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def decision_theme_located(doc):
+    """integrity.decision-theme-without-supersedes (v4.32, o ledger de decisões, pedido do primeiro adotante): duas
+    decisions done do mesmo grafo com o mesmo x_decision.theme e sem caminho de SUPERSEDES entre elas, num sentido ou no
+    outro. A troca de uma regra que não deixa a aresta no grafo é a decisão nova que não diz qual substituiu.
+    - Entram só a decision com status done, x_decision em mapa, theme na forma de slug (comparado exato) e id em
+      texto. A superseded ou refuted já saiu de cena, e a open ainda não decidiu; o theme fora da forma já alerta no
+      perfil e não é comparado.
+    - O caminho é contado só na lista edges, como o v4.29 e o v4.30, e é transitivo: A SUPERSEDES B e B SUPERSEDES C
+      cobrem o par A e C, por qualquer nó do grafo no meio. Duas setas que chegam ao mesmo nó (A -> B <- C) não cobrem:
+      são duas decisões que trocaram a mesma, e não uma a outra.
+    - Um aviso por par, no nó mais novo: o de verified_at posterior quando a ordem é certa, pela regra do
+      measured_order (as duas com hora, o instante; as duas só data, o dia escrito; uma só data, um dia de folga); sem
+      ordem certa (sem verified_at, fora da forma, o mesmo dia, a dúvida do fuso), o declarado depois na lista nodes.
+      Três decisões do mesmo tema sem aresta dão três pares e três avisos.
+    Limite declarado: a aresta das external_edges não conta, e o leitor lê um arquivo só (o mesmo tema em dois grafos
+    do mesmo mês não é comparado)."""
+    cands = []
+    for n, place in _located(doc, "nodes"):
+        dec, nid = n.get("x_decision"), n.get("id")
+        theme = dec.get("theme") if isinstance(dec, dict) else None
+        if (n.get("node_type") == "decision" and n.get("status") == "done" and isinstance(nid, str) and nid
+                and isinstance(theme, str) and DECISION_THEME.fullmatch(theme)):
+            cands.append((n, place, nid, theme))
+    if len(cands) < 2:
+        return []
+    succ = {}
+    for e, _ in _located(doc, "edges"):
+        a, b = e.get("from"), e.get("to")
+        if e.get("edge_type") == "SUPERSEDES" and isinstance(a, str) and isinstance(b, str):
+            succ.setdefault(a, set()).add(b)
+
+    def reaches(src, dst):
+        seen, stack = {src}, [src]
+        while stack:
+            for nxt in succ.get(stack.pop(), ()):
+                if nxt == dst:
+                    return True
+                if nxt not in seen:
+                    seen.add(nxt)
+                    stack.append(nxt)
+        return False
+
+    out = []
+    for i, (na, pa, ida, ta) in enumerate(cands):
+        for nb, pb, idb, tb in cands[i + 1:]:
+            if ta != tb or ida == idb or reaches(ida, idb) or reaches(idb, ida):
+                continue
+            # b foi declarado depois; a é o mais novo só quando o verified_at de b é certamente anterior ao de a
+            newer = pa if measured_order(nb.get("verified_at"), na.get("verified_at")) == "post-hoc" else pb
+            out.append(("integrity.decision-theme-without-supersedes", newer))
     return out
 
 
@@ -1975,6 +2034,8 @@ MESSAGES = {
     "integrity.measurement-fp-exceeds-sample": "The false-positive sample of the measurement has more false "
                                                "positives than items: fp_sample.false_positives is greater than "
                                                "fp_sample.n.",
+    "integrity.decision-theme-without-supersedes": "Two closed decisions of this graph share the same "
+                                                   "x_decision.theme, and no SUPERSEDES edge links one to the other.",
     "integrity.criterion-unknown": "The cited criterion is not a node with x_criterion in the graph it names.",
     "integrity.criterion-amends-mismatch": "The amendment points to a version of another criterion (a different "
                                            "x_criterion.id), or its chain of amends comes back to itself.",
@@ -2076,6 +2137,10 @@ HINTS = {
                                              "both a time with a time zone when the window is shorter than a day.",
     "integrity.measurement-fp-exceeds-sample": "Fix n (the number of items checked) or false_positives (how many of "
                                                "them were false positives), which cannot exceed n.",
+    "integrity.decision-theme-without-supersedes": "If the newer decision replaces the older one, add the edge "
+                                                   "newer SUPERSEDES older and set the older one to superseded. If both "
+                                                   "stand, give them different themes: the theme names one rule that "
+                                                   "changes over time.",
     "integrity.criterion-unknown": "Cite the id of the node that holds the criterion version (x_criterion); a "
                                    "criterion in another graph is <path>#<id>, which kg_criterion.py check verifies.",
     "integrity.criterion-amends-mismatch": "Point amends to the previous version of the same criterion (never to itself "
@@ -2139,6 +2204,9 @@ HINTS = {
     "form.misplaced.node.x_ritual": "x_ritual goes on a rule or policy node (v4.25): the ritual is a recurring "
                                     "obligation. A run is an evidence node with a TRACES_TO edge to the ritual, and "
                                     "the script or agent that runs it is an artifact the ritual traces to.",
+    # v4.32: o ledger de decisões; a substituição é a aresta SUPERSEDES, não um campo
+    "form.misplaced.node.x_decision": "x_decision goes on a decision node (v4.32): it records who decided, where it "
+                                      "came from, what was rejected and the theme of a decision.",
     "form.required.node.owner": "Add owner: the role that answers for the node, never a person's name.",
     "form.required.node.x_ritual.cadence": "Give the ritual a cadence the contract judges (v4.25): reverify_every (the "
                                            "longest gap between two runs, such as P1D, which kg_validate.py --due "
@@ -2228,6 +2296,12 @@ PROFILE_HINTS = {
                                "contestable_by (the role that can contest it, never a person) are required; fp_sample "
                                "({n, false_positives, method}, n an integer from 1 and false_positives from 0) is "
                                "optional. The rule it was measured under goes in x_measured_under.",
+    # v4.32: o ledger de decisões, julgado só pela forma e só no nó decision
+    ("node", "x_decision"): "x_decision records a decision of the ledger, on a decision node (v4.32): decided_by (the "
+                            "role or person with the authority to decide), source_url (the thread it came from), "
+                            "rejected (a list of the options left out, one text per item, which can be empty), and "
+                            "theme (a slug, such as auth-token-ttl, the stable name of the rule) are all required. "
+                            "There is no field for what it replaces: that is the edge newer SUPERSEDES older.",
     ("edge", "x_confidence"): "x_confidence on an edge is a number from 0 to 1 (v4.11).",
     ("edge", "x_provisional"): "x_provisional on an edge is true or false (v4.11).",
     ("meta", "slug"): "slug is lowercase words joined by hyphens, like my-graph (v4.11).",

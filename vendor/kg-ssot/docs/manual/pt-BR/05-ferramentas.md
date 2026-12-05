@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:6fc90c14cb7624de -->
+<!-- translation-of: docs/manual/05-tools.md sha256:4e836a8805e80bf4 -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -251,7 +251,7 @@ As últimas linhas:
 
 ```text
 —
-latest: 946/946 (reprova)
+latest: 995/995 (reprova)
 optional: 10/24 (só reporta)
 ```
 

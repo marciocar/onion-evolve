@@ -750,7 +750,7 @@ function containsValue(value, hit) {
  * decision done, só na lista edges) e integrity.trace-not-a-path (traceIsAnchor); desde o v4.30,
  * integrity.inverted-supports (SUPPORTS da lista edges de uma afirmação, INVERTED_SUPPORTS_FROM, para uma evidence deste
  * grafo, uma vez por aresta; a aresta entre grafos não é julgada); desde o v4.31, os do nó de medição
- * (measurementCodes). */
+ * (measurementCodes); desde o v4.32, o tema do ledger de decisões sem SUPERSEDES (decisionThemeCodes). */
 // v4.30, o candidato 7 da decisão da v5: os tipos de afirmação que não apoiam uma evidence (o INVERTED_SUPPORTS_FROM)
 const INVERTED_SUPPORTS_FROM = ['claim', 'decision', 'rule', 'policy'];
 export function coherenceCodes(doc, corpus = null) {
@@ -833,7 +833,7 @@ export function coherenceCodes(doc, corpus = null) {
         && get(b, 'node_type') === 'evidence') out.push('integrity.inverted-supports');
   }
   return out.concat(criterionCodes(doc), termCodes(doc), termConditionCodes(doc), validFromCodes(doc),
-    measurementCodes(doc));
+    measurementCodes(doc), decisionThemeCodes(doc));
 }
 
 /** A data do fato (v4.28), a valid_from_located da referência: integrity.web-evidence-without-valid-from (evidence com
@@ -1104,6 +1104,56 @@ export function measurementCodes(doc) {
       const size = get(sample, 'n');
       const fps = get(sample, 'false_positives');
       if (Number.isInteger(size) && Number.isInteger(fps) && fps > size) out.push('integrity.measurement-fp-exceeds-sample');
+    }
+  }
+  return out;
+}
+
+// v4.32: o tema do x_decision, na forma de slug do meta.slug (sem a flag m, o $ não aceita a quebra de linha no fim)
+const DECISION_THEME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** O ledger de decisões (v4.32), a decision_theme_located da referência: integrity.decision-theme-without-supersedes,
+ * um por par de decisions done com o mesmo x_decision.theme (na forma de slug, comparado exato) e id em texto, sem
+ * caminho de SUPERSEDES entre elas em nenhum sentido, contado só na lista edges e transitivo (A -> B -> C cobre A e C;
+ * A -> B <- C não cobre). O aviso vai ao nó mais novo (o de verified_at certamente posterior pelo measuredOrder, ou o
+ * declarado depois); aqui só o código conta. */
+export function decisionThemeCodes(doc) {
+  const cands = [];
+  for (const n of located(doc, 'nodes')) {
+    const dec = get(n, 'x_decision');
+    const nid = get(n, 'id');
+    const theme = isObj(dec) ? get(dec, 'theme') : null;
+    if (get(n, 'node_type') === 'decision' && get(n, 'status') === 'done' && typeof nid === 'string' && nid
+        && typeof theme === 'string' && DECISION_THEME.test(theme)) cands.push([nid, theme]);
+  }
+  if (cands.length < 2) return [];
+  const succ = new Map();
+  for (const e of located(doc, 'edges')) {
+    const a = get(e, 'from');
+    const b = get(e, 'to');
+    if (get(e, 'edge_type') === 'SUPERSEDES' && typeof a === 'string' && typeof b === 'string') {
+      if (!succ.has(a)) succ.set(a, new Set());
+      succ.get(a).add(b);
+    }
+  }
+  const reaches = (src, dst) => {
+    const seen = new Set([src]);
+    const stack = [src];
+    while (stack.length) {
+      for (const nxt of succ.get(stack.pop()) || []) {
+        if (nxt === dst) return true;
+        if (!seen.has(nxt)) { seen.add(nxt); stack.push(nxt); }
+      }
+    }
+    return false;
+  };
+  const out = [];
+  for (let i = 0; i < cands.length; i++) {
+    for (let j = i + 1; j < cands.length; j++) {
+      const [ida, ta] = cands[i];
+      const [idb, tb] = cands[j];
+      if (ta !== tb || ida === idb || reaches(ida, idb) || reaches(idb, ida)) continue;
+      out.push('integrity.decision-theme-without-supersedes');
     }
   }
   return out;

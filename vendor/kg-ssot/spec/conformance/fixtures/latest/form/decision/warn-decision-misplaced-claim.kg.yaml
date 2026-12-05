@@ -1,0 +1,29 @@
+meta:
+  schema_version: "1"
+  id: "warn-decision-misplaced-claim"
+nodes:
+  - id: "R_AUTH_POLICY"
+    node_type: "rule"
+    plane: "DEV"
+    status: "open"
+    impact: 3
+    confidence: 0.8
+    label: "Todo token de acesso da acme-pipeline tem prazo de expiração."
+  - id: "C_TTL"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 3
+    confidence: 0.8
+    label: "O token de 15 minutos reduz o risco de sessão roubada."
+    x_decision:
+      decided_by: "tech lead da acme-pipeline"
+      source_url: "https://chat.example.com/acme-pipeline/threads/1201"
+      rejected:
+        - "manter o token de 24 horas"
+        - "token sem expiração"
+      theme: "auth-token-ttl"
+edges:
+  - from: "C_TTL"
+    to: "R_AUTH_POLICY"
+    edge_type: "TRACES_TO"

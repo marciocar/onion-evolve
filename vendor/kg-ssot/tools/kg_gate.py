@@ -1320,6 +1320,19 @@ _MEASUREMENT_FORM = {
 }
 INHERIT_SINCE.update({f"form.{kind}.node.x_measurement{'.' + field if field else ''}": "4.31"
                       for kind, fields in _MEASUREMENT_FORM.items() for field in fields})
+# v4.32: o ledger de decisões. Os códigos da forma do x_decision olham só o próprio nó (o perfil e o node_type, no caso
+# do form.misplaced.node.x_decision), e entram, menos a chave desconhecida dentro do perfil, que não tem nome fixo. O
+# integrity.decision-theme-without-supersedes fica de fora pelo critério, como o answered-question-open do v4.29:
+# depende do theme, do status e das arestas SUPERSEDES de OUTRA decisão, que o hash do nó não vê. A decisão intacta
+# que passa a avisar porque outra do mesmo tema fechou compara como antes (PIOROU com aceite).
+_DECISION_FORM = {
+    "required": ("decided_by", "source_url", "rejected", "theme"),
+    "type": ("", "decided_by", "source_url", "rejected", "theme", "rejected.item"),
+    "pattern": ("decided_by", "source_url", "theme", "rejected.item", "key"),
+    "misplaced": ("",),
+}
+INHERIT_SINCE.update({f"form.{kind}.node.x_decision{'.' + field if field else ''}": "4.32"
+                      for kind, fields in _DECISION_FORM.items() for field in fields})
 
 
 def _canon_edge(edge):
