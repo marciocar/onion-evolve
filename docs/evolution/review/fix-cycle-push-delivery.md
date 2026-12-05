@@ -2,9 +2,8 @@
 branch: main
 pr: pendente
 date: 2026-12-05
-reviewed_diff_sha256: 3891081496ddc0bfc21f27b77015c372c5b67c53eb268023a5563b136cc528c8
-reviewed_code_sha256: e2307c1a86c27380fcbcd5a412a10275b52e51ac31ea109c3dd5a32329dd8934
-reviewed_head: 46c08e1607bb4da495d21e277da1a542bddd295c
+reviewed_diff_sha256: pendente
+reviewed_head: 86e29f03393b4a28194f6eee44edea59357e8537
 findings_total: 27
 findings_real: 21
 findings_blocking: 2
@@ -15,7 +14,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 reviewer: subagentes refutadores isolados (só leitura, mktemp -d): três lentes em paralelo (maquinaria, o artefato mente, lado do adotante) e uma passada sobre as curas
 elenxo_isolado: true
-nota: "Passo 6 do /engineer:pr: três refutadores por lente em paralelo sobre 6cfce1bc1; a maquinaria REPROVOU (2 bloqueantes), o texto e o adotante aprovaram com ressalvas. Curas em 34d3c5f04..cbd16216f, carimbo em 46c08e160; a passada sobre as curas APROVOU (3 achados reais, 0 bloqueantes). tokens e duration_min aproximados."
+nota: "Passo 6 do /engineer:pr: três refutadores por lente em paralelo sobre 6cfce1bc1; a maquinaria REPROVOU (2 bloqueantes), o texto e o adotante aprovaram com ressalvas. Curas em 34d3c5f04..cbd16216f, carimbo em 46c08e160; a passada sobre as curas APROVOU (3 achados reais, 0 bloqueantes). tokens e duration_min aproximados. Depois do rebase sobre origin/main, uma leitura mínima conferiu os 18 commits iguais pelo range-diff, o code_id igual e o carimbo novo (só pre_pr_head e done_at mudaram): APROVADO."
 ---
 
 # Passada adversarial: `main`
