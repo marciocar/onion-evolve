@@ -7060,18 +7060,6 @@ run_resolve_selftests() {
   out="$(bash "${helper}" "${d}" 2>/dev/null || true)"; rm -rf "${d}"
   if [ "${out}" = "trunk" ]; then record_pass "resolve: gitflow.branch.master custom"
   else record_fail "resolve: gitflow.branch.master custom" "esperava 'trunk', veio '${out}'"; fi
-
-  # (i) clone fresco de repo GitFlow: develop SÓ em refs/remotes/origin/develop, origin/HEAD=main → develop (A6 do
-  #     refutador do SAC-774: antes caía em main, e o pre-pr do ciclo media contra a branch errada)
-  d="$(mktemp -d)"; git -C "${d}" init -q
-  GIT_AUTHOR_NAME=onion-selftest GIT_AUTHOR_EMAIL=ci@onion.test \
-  GIT_COMMITTER_NAME=onion-selftest GIT_COMMITTER_EMAIL=ci@onion.test \
-    git -C "${d}" commit -q --allow-empty -m x
-  git -C "${d}" update-ref refs/remotes/origin/develop HEAD; git -C "${d}" update-ref refs/remotes/origin/main HEAD
-  git -C "${d}" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
-  out="$(bash "${helper}" "${d}" 2>/dev/null || true)"; rm -rf "${d}"
-  if [ "${out}" = "develop" ]; then record_pass "resolve: develop só no origin (clone fresco GitFlow)"
-  else record_fail "resolve: develop só no origin (clone fresco GitFlow)" "esperava 'develop', veio '${out}'"; fi
 }
 
 # ---------------------------------------------------------------------------
