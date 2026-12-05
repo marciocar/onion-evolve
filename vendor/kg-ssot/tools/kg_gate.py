@@ -1333,6 +1333,23 @@ _DECISION_FORM = {
 }
 INHERIT_SINCE.update({f"form.{kind}.node.x_decision{'.' + field if field else ''}": "4.32"
                       for kind, fields in _DECISION_FORM.items() for field in fields})
+# v4.33: o perfil de verificação. Os códigos da forma do x_verification olham só o próprio nó (o perfil e o node_type,
+# no caso do form.misplaced.node.x_verification), e entram, menos a chave desconhecida dentro do perfil, que não tem nome
+# fixo. Os dois avisos de coerência também entram: olham o verdict do próprio nó e o edge_type das arestas que SAEM
+# dele (edges e external_edges com from = o id), que o hash do nó vê (node_hashes), e não procuram o nó do outro lado.
+# A verificação intacta, com as mesmas arestas, é dívida herdada.
+_VERIFICATION_FORM = {
+    "required": ("method", "independent_path", "verdict", "divergence"),
+    "type": ("", "method", "independent_path", "external_truth", "divergence"),
+    "pattern": ("method", "independent_path", "external_truth", "divergence", "key"),
+    "enum": ("verdict",),
+    "misplaced": ("",),
+    "exclusive": ("",),
+}
+INHERIT_SINCE.update({f"form.{kind}.node.x_verification{'.' + field if field else ''}": "4.33"
+                      for kind, fields in _VERIFICATION_FORM.items() for field in fields})
+INHERIT_SINCE.update({"integrity.verification-without-delivery": "4.33",
+                      "integrity.verification-verdict-edge-mismatch": "4.33"})
 
 
 def _canon_edge(edge):

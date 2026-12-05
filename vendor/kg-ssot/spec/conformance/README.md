@@ -291,6 +291,8 @@ v4.31 adds the measurement node, in the SHOULD (`latest/form/measurement/`, `lat
 
 v4.32 adds the decision ledger, in the SHOULD (`latest/form/decision/` and `latest/integrity/decision/`): the node profile `x_decision` on a `decision` node (`decided_by`, `source_url`, `rejected` and `theme`, all required), out of form as `form.<type>.node.x_decision.<field>` and on another node type as `form.misplaced.node.x_decision`; and one reader warning, `integrity.decision-theme-without-supersedes`, on two closed decisions with the same `theme` and no path of `SUPERSEDES` edges between them (transitive, in either direction, only in `edges`). The suite compares the set of codes, so the three warnings of three decisions of the same theme show as one code there; the count and the place are checked by the reader tests. Control cases without `x_decision` keep the verdict they had. Nothing that passed fails.
 
+v4.33 adds the verification profile, in the SHOULD (`latest/form/verification/` and `latest/integrity/verification/`): the node profile `x_verification` on an `evidence` node (`method`, `independent_path` and `verdict`, one of `confirmed`, `diverged` or `unverifiable`, required; `external_truth` optional; `divergence` optional, and required when the verdict is `diverged`), out of form as `form.<type>.node.x_verification.<field>`, with `external_truth` and the verdict `unverifiable` together as `form.exclusive.node.x_verification`, and on another node type as `form.misplaced.node.x_verification`; and two reader warnings on the edges that leave a live verification, in `edges` and `external_edges`: `integrity.verification-without-delivery` (no `SUPPORTS`, `REFUTES` or `TRACES_TO` leaves it) and `integrity.verification-verdict-edge-mismatch` (the edge contradicts the verdict). A wrong delivery that the `REFUTES` leaves alive warns `integrity.refutes-unreconciled` until the correction `SUPERSEDES` it. Control cases without `x_verification` keep the verdict they had. Nothing that passed fails.
+
 The same code can be MUST in one case and SHOULD in another, because severity belongs to the case, not to the code.
 
 ## Folders
@@ -312,7 +314,7 @@ sealed, that is, merged into the product graph, **and** the schema in `spec/` al
 (for example, `trigger` in `integrity-trigger`). The promotion PR empties `pending_on` and cites the sealed node.
 Nothing gets ahead of an open decision.
 
-**Today's score.** The reference reader passes 100% of `latest/`: 995 cases against contract v4, 32 of them
+**Today's score.** The reference reader passes 100% of `latest/`: 1041 cases against contract v4, 32 of them
 `.kg.json`. The groups from the v4 draft moved from `proposals/` to `latest/form/` (`provenance-required`,
 `placeholder-source`, `unknown-key`, `method-vocabulary`, `should-remains`), and the cases inherited from v3 whose
 verdict v4 changes became `bad-*` cases. Every case uses a valid `method` in the canonical English class (`measurement: caso de conformidade`, since v4.21), so

@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/03-format.md sha256:0d37a1e2003fcf1f -->
+<!-- translation-of: docs/manual/03-format.md sha256:a7512f233efc057e -->
 # 3. Referência do formato
 
 [English](../03-format.md) | **Português (Brasil)**
@@ -183,6 +183,7 @@ livre, e qualquer outra chave alerta. Os valores de enum são códigos, em ingl�
 | `x_measured_under` | nó | as versões de critério sob as quais um resultado foi medido (v4.12) |
 | `x_measurement` | nó | uma medida como fato datado que um refutador refaz: métrica, janela, fonte, amostra de falsos positivos e quem pode contestá-la (v4.31) |
 | `x_decision` | nó | uma decisão do ledger, num nó `decision`: quem decidiu, o fio de onde veio, as opções descartadas e o tema (v4.32) |
+| `x_verification` | nó | a conferência de uma entrega por um caminho independente, num nó `evidence`: o método, o outro caminho, a verdade externa, a diferença achada e o verdict (v4.33) |
 | `x_confidence` | aresta | a certeza da ligação, de 0 a 1 |
 | `x_provisional` | aresta | `true` quando a ligação ainda espera conferência |
 | `x_classification` | meta | o nível de sensibilidade do grafo inteiro, um nível do esquema próprio da organização (v4.20) |
@@ -494,6 +495,89 @@ de fora. Um aviso por par, no nó mais novo: o de `verified_at` posterior quando
 datas do critério, acima), e, sem isso, o declarado depois em `nodes`. Três decisões fechadas do mesmo tema sem aresta
 dão três pares e três avisos. Limites declarados: a aresta das `external_edges` não conta, e o leitor lê um arquivo só,
 então o mesmo tema nos grafos de dois meses não é comparado.
+
+### `x_verification` (v4.33)
+
+Um número derivado de uma consulta sobre um conjunto de dados pode estar errado de um jeito que só outro caminho
+mostra: um item que ficou de fora, uma duplicata entre tenants, o período errado. O `x_verification` registra a
+conferência de uma entrega por um caminho independente, como nó, para o grafo mostrar qual conferência rodou, contra o
+que se reconciliou e o que ela achou. Vai num nó `evidence`: a conferência é um fato observado por outro caminho. A
+entrega que ela confere é outro nó (em geral uma `claim`), ligado por uma aresta que sai da verificação.
+
+| Chave | Regra |
+|---|---|
+| `method` | obr. Texto não vazio: como a conferência foi feita |
+| `independent_path` | obr. Texto não vazio: o outro caminho, como outra consulta, outra fonte ou um verificador de contexto limpo, que recebe só a pergunta e o acesso, nunca a resposta que confere |
+| `verdict` | obr. `confirmed`, `diverged` ou `unverifiable` |
+| `external_truth` | Texto não vazio: contra o que a entrega foi reconciliada, como a fatura, o relatório do sistema de origem, um total conhecido ou uma amostra conferida à mão. Ausente quando não há |
+| `divergence` | Texto não vazio: a diferença achada entre a entrega e o caminho independente, com o número e a unidade dentro do texto. Obrigatória quando o verdict é `diverged` |
+
+Em texto que não pode ser vazio, só espaço, inclusive o Unicode, conta como vazio, como no v4.23. `external_truth` com
+o verdict `unverifiable` alerta como `form.exclusive.node.x_verification`: com a verdade externa à mão, a conferência
+dá `confirmed` ou `diverged`, e o que impediu a comparação vai na `narrative`.
+
+A aresta vai da verificação para a entrega, com os tipos que o contrato já tem: `SUPPORTS` quando o verdict é
+`confirmed`, `REFUTES` quando é `diverged` e `TRACES_TO` quando é `unverifiable`. Não há campo para a entrega. A
+correção posterior é a entrega nova com `SUPERSEDES` para a errada, que vai a `superseded`; até lá, quando a entrega
+está no mesmo grafo, a `REFUTES` mantém o `integrity.refutes-unreconciled` nela. Com a entrega em outro grafo (a
+`REFUTES` nas `external_edges`), nada cobra a correção: o grafo da verificação não vê uma `SUPERSEDES` no outro grafo,
+como acontece com qualquer `REFUTES` externa. O exemplo mostra a cadeia inteira, num grafo só:
+
+```yaml
+  - id: C_MESSAGING_COST_1204
+    node_type: claim
+    plane: DEV
+    status: superseded
+    impact: 3
+    confidence: 0.8
+    label: "O custo mensal de mensageria da acme-pipeline em novembro é 4.200 unidades."
+  - id: C_MESSAGING_COST_1205
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.8
+    label: "O custo mensal de mensageria da acme-pipeline em novembro é 7.100 unidades, com o item que faltava."
+  - id: E_COST_CHECK_1204
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    label: "A conferência independente do custo de mensageria de novembro."
+    provenance:
+      source: "relatorios/custo-2026-11.csv"
+      locator: "a linha do total"
+      method: "measurement: a consulta do verificador de contexto limpo"
+    x_verification:
+      method: "outra consulta ao mesmo banco, escrita só a partir da pergunta"
+      independent_path: "um verificador de contexto limpo, que recebeu só a pergunta e o acesso de leitura"
+      external_truth: "a fatura de novembro do fornecedor"
+      divergence: "o total diverge em 2.900 unidades: o maior item de custo ficou de fora"
+      verdict: diverged
+edges:
+  - from: E_COST_CHECK_1204
+    to: C_MESSAGING_COST_1204
+    edge_type: REFUTES
+  - from: C_MESSAGING_COST_1205
+    to: C_MESSAGING_COST_1204
+    edge_type: SUPERSEDES
+```
+
+Fora da forma, uma chave alerta como `form.<tipo>.node.x_verification.<campo>`, e outra chave sem `x_` dentro do perfil
+como `form.unknown-key`. Num nó que não é `evidence`, o `x_verification` alerta como
+`form.misplaced.node.x_verification`, como o `x_decision` (v4.32); no `meta`, não é julgado.
+
+O leitor traz dois avisos, numa `evidence` viva (nem `superseded` nem `refuted`) com `x_verification`, contando as
+arestas que saem dela em `edges` e nas `external_edges` (o alvo não é procurado: a entrega em outro grafo conta):
+`integrity.verification-without-delivery`, quando nenhuma `SUPPORTS`, `REFUTES` ou `TRACES_TO` sai dela, e
+`integrity.verification-verdict-edge-mismatch`, quando a aresta contradiz o verdict (`confirmed` com uma `REFUTES`,
+`diverged` sem `REFUTES` ou com uma `SUPPORTS`, `unverifiable` com uma `SUPPORTS` ou uma `REFUTES`). Uma `TRACES_TO` a
+mais, para a regra ou para uma medida, não contradiz. Um aviso por nó.
+
+A verificação de uma medida (`x_measurement`, v4.31) é o mesmo nó, com a aresta para o nó da medida: o refutador nomeado
+no `contestable_by` roda o `source` de novo e registra o resultado como uma `evidence` com `x_verification` que
+`SUPPORTS` ou `REFUTES` a medida. A regra sob a qual a medida foi feita segue no `x_measured_under` dela.
 
 ### `x_classification` (v4.20)
 
@@ -1264,5 +1348,7 @@ O schema não alcança estas regras, e todo leitor tem de aplicá-las:
 | `x_measurement.window.from` depois de `window.to`, quando a ordem é certa (desde o v4.31) | SHOULD | `integrity.measurement-window-inverted` |
 | `x_measurement.fp_sample.false_positives` maior que `fp_sample.n` (desde o v4.31) | SHOULD | `integrity.measurement-fp-exceeds-sample` |
 | dois nós `decision` `done` com o mesmo `x_decision.theme` e sem caminho de `SUPERSEDES` entre eles (desde o v4.32) | SHOULD | `integrity.decision-theme-without-supersedes` |
+| uma `evidence` viva com `x_verification` da qual não sai nenhuma `SUPPORTS`, `REFUTES` ou `TRACES_TO` (desde o v4.33) | SHOULD | `integrity.verification-without-delivery` |
+| uma `evidence` viva com `x_verification` cuja aresta contradiz o verdict (desde o v4.33) | SHOULD | `integrity.verification-verdict-edge-mismatch` |
 
 Uma aresta externa conta como ligação: o nó ligado só por ela não é órfão.

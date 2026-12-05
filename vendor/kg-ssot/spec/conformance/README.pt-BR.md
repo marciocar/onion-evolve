@@ -1,4 +1,4 @@
-<!-- translation-of: spec/conformance/README.md sha256:04777eff069b4e12 -->
+<!-- translation-of: spec/conformance/README.md sha256:19fb07b60afb4ac8 -->
 # Suíte de conformidade do `.kg.yaml` e do `.kg.json`
 
 [English](README.md) | **Português (Brasil)**
@@ -292,6 +292,8 @@ O v4.31 traz o nó de medição, no SHOULD (`latest/form/measurement/`, `latest/
 
 O v4.32 traz o ledger de decisões, no SHOULD (`latest/form/decision/` e `latest/integrity/decision/`): o perfil de nó `x_decision` num nó `decision` (`decided_by`, `source_url`, `rejected` e `theme`, todas obrigatórias), fora da forma como `form.<tipo>.node.x_decision.<campo>` e em outro tipo de nó como `form.misplaced.node.x_decision`; e um aviso do leitor, `integrity.decision-theme-without-supersedes`, em duas decisões fechadas com o mesmo `theme` e sem caminho de arestas `SUPERSEDES` entre elas (transitivo, num sentido ou no outro, só em `edges`). A suíte compara o conjunto dos códigos, então os três avisos de três decisões do mesmo tema aparecem ali como um código; a contagem e o lugar são conferidos pelos testes do leitor. Os casos de controle sem `x_decision` mantêm o veredito que tinham. Nada que passava reprova.
 
+O v4.33 traz o perfil de verificação, no SHOULD (`latest/form/verification/` e `latest/integrity/verification/`): o perfil de nó `x_verification` num nó `evidence` (`method`, `independent_path` e `verdict`, um de `confirmed`, `diverged` ou `unverifiable`, obrigatórias; `external_truth` opcional; `divergence` opcional e obrigatória quando o verdict é `diverged`), fora da forma como `form.<tipo>.node.x_verification.<campo>`, com `external_truth` e o verdict `unverifiable` juntos como `form.exclusive.node.x_verification`, e em outro tipo de nó como `form.misplaced.node.x_verification`; e dois avisos do leitor nas arestas que saem de uma verificação viva, em `edges` e `external_edges`: `integrity.verification-without-delivery` (nenhuma `SUPPORTS`, `REFUTES` ou `TRACES_TO` sai dela) e `integrity.verification-verdict-edge-mismatch` (a aresta contradiz o verdict). A entrega errada que a `REFUTES` deixa viva avisa `integrity.refutes-unreconciled` até a correção que a `SUPERSEDES`. Os casos de controle sem `x_verification` mantêm o veredito que tinham. Nada que passava reprova.
+
 O mesmo código pode ser MUST num caso e SHOULD em outro, porque a severidade é do caso, não do código.
 
 ## Pastas
@@ -313,7 +315,7 @@ estiverem seladas, isto é, mergeadas no grafo do produto, **e** o schema de `sp
 (por exemplo, `trigger` em `integrity-trigger`). O PR da promoção esvazia `pending_on` e cita o nó selado. Nada
 antecipa decisão aberta.
 
-**O placar de hoje.** O leitor de referência passa em 100% de `latest/`: 995 casos contra o contrato v4, 32 deles
+**O placar de hoje.** O leitor de referência passa em 100% de `latest/`: 1041 casos contra o contrato v4, 32 deles
 `.kg.json`. Os grupos do rascunho do v4 saíram de `proposals/` para `latest/form/` (`provenance-required`,
 `placeholder-source`, `unknown-key`, `method-vocabulary`, `should-remains`), e os casos herdados do v3 cujo veredito o
 v4 muda viraram casos `bad-*`. Todo caso usa `method` válido na classe canônica em inglês (`measurement: caso de conformidade`, desde o v4.21), para que os avisos de

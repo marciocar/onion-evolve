@@ -1,0 +1,154 @@
+{
+  "description": "A coerência do perfil de verificação (v4.33), avisos SHOULD do leitor, num nó evidence vivo (nem superseded nem refuted) com x_verification em mapa, pelas arestas que saem dele na lista edges e nas external_edges: integrity.verification-without-delivery (nenhuma SUPPORTS, REFUTES ou TRACES_TO sai dele) e integrity.verification-verdict-edge-mismatch (confirmed com REFUTES; diverged sem REFUTES ou com SUPPORTS; unverifiable com SUPPORTS ou REFUTES). Um aviso por nó. A entrega errada que a REFUTES deixa viva avisa integrity.refutes-unreconciled até a correção, a entrega nova que a SUPERSEDES. Os controles sem x_verification têm o veredito de antes.",
+  "layer": "integrity",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "valid-no-verification-control.kg.yaml",
+      "description": "controle: a evidence sem x_verification, com SUPPORTS para a claim, tem o veredito de antes (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-confirmed-supports.kg.yaml",
+      "description": "confirmed com SUPPORTS para a entrega: a seta certa (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-diverged-refutes-corrected.kg.yaml",
+      "description": "diverged com REFUTES e a correção posterior por SUPERSEDES: nenhum aviso (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-unverifiable-traces-to.kg.yaml",
+      "description": "unverifiable com TRACES_TO para a entrega (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-external-edge-delivery.kg.yaml",
+      "description": "a entrega em outro grafo, pela external_edges que sai da verificação: conta, e o alvo não é procurado pelo aviso (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-diverged-refutes-external-only.kg.yaml",
+      "description": "limite declarado: diverged com a REFUTES só nas external_edges, para a entrega em outro grafo, não dá aviso nenhum; a seta bate com o verdict, e o integrity.refutes-unreconciled só conta a REFUTES que chega pelo próprio grafo, então a correção por SUPERSEDES não é cobrada, como acontece com qualquer REFUTES externa (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-confirmed-plus-traces-to.kg.yaml",
+      "description": "confirmed com SUPPORTS para a entrega e TRACES_TO para a régua: o TRACES_TO a mais não contradiz (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-superseded-verification-not-judged.kg.yaml",
+      "description": "a verificação superseded sai de cena: sem aresta para a entrega, não avisa; a nova a SUPERSEDES e SUPPORTS a entrega (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-verification-of-measurement.kg.yaml",
+      "description": "a verificação de uma medida: a evidence com x_verification SUPPORTS o nó com x_measurement (v4.31), que segue citando a régua no x_measured_under (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-verification-without-delivery.kg.yaml",
+      "description": "nenhuma aresta sai da verificação: a conferência não diz o que conferiu (a TRACES_TO que chega a ela não conta) (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.verification-without-delivery"
+      ]
+    },
+    {
+      "file": "warn-verification-depends-on-only.kg.yaml",
+      "description": "só DEPENDS_ON sai da verificação: a entrega é SUPPORTS, REFUTES ou TRACES_TO (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.verification-without-delivery"
+      ]
+    },
+    {
+      "file": "warn-confirmed-refutes.kg.yaml",
+      "description": "confirmed com REFUTES: a seta contradiz o verdict, e a entrega viva que recebe REFUTES também avisa (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.refutes-unreconciled",
+        "integrity.verification-verdict-edge-mismatch"
+      ]
+    },
+    {
+      "file": "warn-diverged-supports.kg.yaml",
+      "description": "diverged com SUPPORTS: a conferência que divergiu não apoia a entrega (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.verification-verdict-edge-mismatch"
+      ]
+    },
+    {
+      "file": "warn-diverged-traces-to.kg.yaml",
+      "description": "diverged só com TRACES_TO: a divergência tem de contestar a entrega por REFUTES, para não ficar em silêncio (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.verification-verdict-edge-mismatch"
+      ]
+    },
+    {
+      "file": "warn-diverged-refutes-uncorrected.kg.yaml",
+      "description": "diverged com REFUTES e sem correção: a entrega errada segue viva e avisa integrity.refutes-unreconciled até a entrega nova que a SUPERSEDES (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.refutes-unreconciled"
+      ]
+    },
+    {
+      "file": "warn-unverifiable-supports.kg.yaml",
+      "description": "unverifiable com SUPPORTS: o que não se pôde conferir não apoia a entrega (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.verification-verdict-edge-mismatch"
+      ]
+    },
+    {
+      "file": "warn-unverifiable-refutes.kg.yaml",
+      "description": "unverifiable com REFUTES: nem contesta a entrega (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.refutes-unreconciled",
+        "integrity.verification-verdict-edge-mismatch"
+      ]
+    },
+    {
+      "file": "warn-two-verifications.kg.yaml",
+      "description": "duas verificações, uma sem entrega e outra com a seta contra o verdict: um aviso por nó (v4.33)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.verification-verdict-edge-mismatch",
+        "integrity.verification-without-delivery"
+      ]
+    }
+  ]
+}
