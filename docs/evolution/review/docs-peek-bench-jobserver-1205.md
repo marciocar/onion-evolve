@@ -2,41 +2,54 @@
 branch: docs/peek-bench-jobserver-1205
 pr: 1846
 date: 2026-12-05
-reviewed_diff_sha256: 73475fced92889d2d4dc66c5fc08223d8c0799df546bd0a0b67fb601d0abe914
-reviewed_code_sha256: 7eab868034654519875c21313acec70a60e02a9395e61f501cd3a8d2c396f229
-reviewed_head: 3f9d0462a271c7ff28f2374963e77b366e2d1dda
-findings_total: 3
-findings_real: 3
-findings_blocking: 0
-tokens: 0
-duration_min: 5
-findings_fixed: 3
+reviewed_diff_sha256: pendente
+reviewed_head: 6ba0390c49f3bb03e6dd10eb48534d68fdb61eec
+findings_total: 10
+findings_real: 10
+findings_blocking: 3
+tokens: 208000
+duration_min: 15
+findings_fixed: 9
 verdict: FIXED
-elenxo: false
-reviewer: sessão do core, conferência própria das contagens contra a saída do community-peek.sh (sem refutador isolado)
-nota: "PR só de grafo e projeção, pequeno: a passada foi a conferência de cada número do nó contra a saída medida; tokens 0 = não medido."
+elenxo: true
+elenxo_isolado: true
+reviewer: subagente refutador isolado (só leitura, sem o contexto da conversa), 2 passadas; antes, a conferência própria da sessão
+nota: "Três rodadas: a conferência própria da sessão (3 achados de contagem e de trace, curados), a 1ª passada do refutador isolado sobre 3f9d0462 (REPROVA: 3 bloqueantes e 4 limites) e a 2ª sobre f9b8e5af4 (APROVA: 3 limites, curados em 6ba0390c4: backlog e procedência). tokens soma os relatórios do subagente (99,9k e 108k); duration_min é a soma aproximada."
 ---
 
 # Passada adversarial: `docs/peek-bench-jobserver-1205`
 
 ## O que muda
 
-Dois nós no `docs/onion/graph/peek-ledger-2026-11.kg.yaml`: a espiada de nível 1 `E_PEEK_BENCH_JOBSERVER_1205` (jobserver do
-GNU make e a adoção do modo fifo do make 4.4 fora do make, em dezembro de 2026) e a decisão aberta
-`D_BENCH_JOBSERVER_FIFO_1205` do card SAC-812. `docs/backlog.md` regenerado.
+Dois nós entram no `docs/onion/graph/peek-ledger-2026-11.kg.yaml`:
+- a espiada de nível 1 `E_PEEK_BENCH_JOBSERVER_1205`, sobre o jobserver do GNU make e os PRs de dezembro de 2026 em torno do modo fifo do make 4.4;
+- a decisão aberta `D_BENCH_JOBSERVER_FIFO_1205` do card SAC-812.
+
+O `docs/backlog.md` foi regenerado.
 
 ## Achados
 
-1. Menor: o Lobsters estava contado como 1 achado; foram 2 (o mesmo item nas duas primeiras consultas). **Curado.**
-2. Menor: o nó dizia «rocm-libraries#6», e o PR é de um fork (haampie-llms/rocm-libraries). **Curado**, o fork é nomeado.
+Conferência própria:
+1. Menor: o Lobsters estava contado como 1 achado; foram 2. **Curado.**
+2. Menor: o PR do rocm é de um fork. **Curado.**
+3. Menor: um `trace:` com comandos subia a dívida `trace-not-a-path` de 1664 para 1665. **Curado.**
 
-3. Menor: o nó trazia `trace:` com comandos, e o contrato KG-SSOT do pr-finalize mediu a dívida `trace-not-a-path` subindo de 1664 para 1665. **Curado**: o `trace` sai; os comandos já estão no `verified_against`.
+1ª passada isolada (3f9d0462, REPROVA):
+4. **Bloqueante:** «16 PRs, todos pegam fichas». São 13 PRs e 3 issues, e há PRs no sentido oposto. **Curado.**
+5. **Bloqueante:** «adotado fora do make». Só o spack foi mergeado; os outros estão abertos, fechados sem merge ou são de bot num fork. **Curado**: o texto diz «proposto» e dá o estado de cada PR.
+6. **Bloqueante:** «dispensa um semáforo nosso». Sem make na cadeia, o core cria e serve o fifo. **Curado.**
+7. Menor: faltava a contra-evidência do deadlock (ROCm/TheRock#9750). **Curado.**
+8. Menor: os achados do hn-comments e do Lobsters são ruído. **Curado**, agora declarado.
+9. Menor: a classificação two-way/3/low criava um override falso. **Curado**: two-way/4/med, nível 1 pela tabela.
+
+2ª passada isolada (f9b8e5af4, APROVA):
+10. Menor: o backlog estava defasado e o `verified_against` não dizia de onde vinham os estados dos PRs. **Curado** em 6ba0390c4.
 
 ## Mutantes
 
-Não se aplica: sem maquinaria no diff. O radar (`--integrity --schema`) sai 0 e o `peek-census.sh` lista a espiada sem `invalid`.
+Não se aplica: o diff não traz maquinaria. O radar (`--integrity --schema`) sai 0, e o `peek-census.sh` lista a espiada sem `invalid`, só com o aviso de que passou do teto de chamadas (13 de 10).
 
 ## Limites declarados
 
-- Sem refutador isolado: o diff é só grafo e projeção.
-- A espiada não leu a documentação do make 4.4 nem a dos recursos locais do Bazel e do Buck2 (declarado no nó).
+- A conferência própria (achados 1 a 3) só checou contagens, não o sentido: foi a passada isolada que pegou os bloqueantes.
+- A espiada não leu a documentação do make 4.4 nem a dos recursos locais do Bazel e do Buck2.
