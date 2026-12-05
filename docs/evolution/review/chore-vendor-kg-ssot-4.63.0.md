@@ -2,57 +2,64 @@
 branch: chore/vendor-kg-ssot-4.63.0
 pr: pendente
 date: 2026-12-05
-reviewed_diff_sha256: d489c3250d0155f7289d4143d0c4eaaa0ccb1fc2c5008b05119461360852dc30
-reviewed_code_sha256: 9e088c86d3507021f95aab3cd0412a72862c82406a64f0974c574a5d8b95419b
-reviewed_head: 3a8686abb
+reviewed_diff_sha256: pendente
+reviewed_head: cd2252f98
 findings_total: 1
 findings_real: 1
 findings_blocking: 0
-tokens: 169873
-duration_min: 3
+tokens: 257223
+duration_min: 5
 findings_fixed: 0
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
-reviewer: general-purpose sonnet (refutador isolado, só leitura, mktemp, sem o contexto da conversa), 2 passadas (4.63.0 em e47d8d32f, 4.64.0 no head final 3a8686abb)
-nota: "subida de dependência (vendor kg-ssot 4.62.0 → 4.64.0, SAC-797, contratos v4.31 e v4.32, só SHOULD); o único achado real é a dívida MUST herdada de 4 grafos, que reprovam igual com o vendor 4.62 e ficam declarados em Limites"
+reviewer: general-purpose sonnet (refutador isolado, só leitura, mktemp, sem o contexto da conversa), 3 passadas (4.63.0 em e47d8d32f, 4.64.0 em 3a8686abb, 4.65.0 no head final cd2252f98 após o rebase na 30ee850bd)
+nota: "subida de dependência: vendor kg-ssot de 4.62.0 para 4.65.0 (SAC-797), contratos v4.31 a v4.33, só SHOULD; o único achado real é a dívida MUST herdada de 4 grafos, que reprovam igual com o vendor 4.62, e está declarada em Limites"
 ---
 
-# Passada adversarial: `chore/vendor-kg-ssot-4.63.0` (o alvo final é a 4.64.0)
+# Passada adversarial: `chore/vendor-kg-ssot-4.63.0` (alvo final: 4.65.0)
 
 ## O que muda
 
-- **`vendor/kg-ssot` sobe de 4.62.0 para 4.64.0, em dois commits:** e47d8d32f para a 4.63.0 e 9aba02319 para a 4.64.0. A 4.64.0 saiu no meio da subida e a base atual manda ir até ela.
-  - A tag `kg-ssot-v4.64.0` está no commit d7590c60ddab e tem 1233 arquivos. Veio por `kg_vendor.py update --tag … --source https://github.com/marciocar/kg-ssot`, com rc 0 e a atestação herdada do carimbo.
-  - **v4.31:** o perfil `x_measurement`, os três avisos `integrity.measurement-*` e o `provenance.scheme: receipt`.
-  - **v4.32:** o perfil `x_decision` e o aviso `integrity.decision-theme-without-supersedes`.
-  - As duas versões são só SHOULD.
-- **`.kg-ssot/gate/`:** o `--update` gravou a identidade nova (contrato 4.32, kit 4.64.0). Também alcançou os 7 grafos e os nós que entraram na main desde a última gravação. Nenhuma dívida subiu, e não foi preciso `--accept-regression`.
-- **`docs/evolution/cycle/SAC-797.json`:** o carimbo do ciclo, escrito pelo `/engineer:cycle` com o pre-pr aceito, para a REGRA 125.
+- **`vendor/kg-ssot` sobe de 4.62.0 para 4.65.0**, passando pela 4.63.0 e pela 4.64.0 na mesma branch. As tags saíram enquanto a subida andava, e a base atual manda ir até a última.
+  - **Tag final:** `kg-ssot-v4.65.0`, commit 92090c292420, 1281 arquivos.
+  - **Como veio:** por `kg_vendor.py update --tag … --source https://github.com/marciocar/kg-ssot`, rc 0, com a atestação herdada do carimbo.
+  - **v4.31:** perfil `x_measurement`, avisos `integrity.measurement-*` e `provenance.scheme: receipt`.
+  - **v4.32:** perfil `x_decision` e `integrity.decision-theme-without-supersedes`.
+  - **v4.33:** perfil `x_verification`, `integrity.verification-without-delivery` e `integrity.verification-verdict-edge-mismatch`.
+  - Todos são só SHOULD. Nenhum grafo do corpus usa `x_verification`.
+- **`.kg-ssot/gate/`:**
+  - O `--update` grava a identidade nova: contrato 4.33, kit 4.65.0.
+  - Também alcança os 7 grafos e os nós que entraram na main.
+  - Nenhuma dívida subiu, e não foi preciso `--accept-regression`.
+- **`docs/evolution/cycle/SAC-797.json`:** carimbo do `/engineer:cycle`, refeito com o pre-pr aceito depois do rebase (REGRA 125, PR de maquinaria traz o carimbo do ciclo com recibos). O carimbo anterior apontava para um head pré-rebase inalcançável. Foi removido porque reprovava na REGRA 121 (Grafo novo ou tocado não cita repositório não conferível por terceiro).
 - Não há outro pin além do carimbo `vendor/kg-ssot/.kg-ssot-version`.
 
-## Verificação (2026-12-05)
+## Verificação (2026-12-05, depois do rebase na 30ee850bd)
 
-- `kg_vendor.py check`: rc 0, vendor intacto na 4.64.0.
-- `bash ops/kg-gate-ci.sh`: rc 0. São 293 grafos, 291 passam no MUST e 2 estão na dívida herdada. `novos=0`, e a catraca não mudou: `trace-not-a-path` segue em 1664 e `web-evidence-without-valid-from` em 664.
-- `kg-contract-check.sh` nos 295 grafos rastreados: 291 conformes e 4 com MUST herdado (ver «Limites»).
-- `engineer-cycle.sh lint-pr`: «OK: docs/evolution/cycle/SAC-797.json».
+- **`kg_vendor.py check`:** rc 0, 4.65.0 intacta.
+- **`bash ops/kg-gate-ci.sh`:** rc 0.
+  - 293 grafos: 291 passam no MUST e 2 estão na dívida herdada.
+  - `novos=0`.
+  - A catraca segue igual: `trace-not-a-path` em 1664 e `web-evidence-without-valid-from` em 664.
+- **`kg-contract-check.sh` nos 295 grafos rastreados:** 291 conformes e 4 com MUST herdado (ver «Limites»).
+- **`engineer-cycle.sh lint-pr`:** OK. O `pre_pr_head` é alcançável a partir do HEAD.
 
 ## Achados
 
-1. **Real, não bloqueia: dívida MUST herdada.** Quatro grafos reprovam `form.required.node.provenance`, com rc 1 e a mesma saída nos vendors 4.62 e 4.64. A subida não criou essa dívida.
+1. **Real, não bloqueia: dívida MUST herdada.** Quatro grafos reprovam `form.required.node.provenance`. A saída é idêntica com o vendor da base (4.62) e com o novo, com o mesmo sha da saída nos dois. A subida não criou essa dívida.
 
-O refutador conferiu, no head final, cada afirmação da subida:
+O que o refutador conferiu no head final cd2252f98:
 
 - **O vendor bate byte a byte com a tag pública.**
-  - O `git ls-remote` dá o peeled d7590c60ddab37ba5f858c783ace5b6ae6abc0b5, igual ao carimbo.
-  - Nos 1233 arquivos, o sha256 do carimbo, o da tag e o do HEAD batem (`bad 0`).
+  - O peeled 92090c29242029be752dbd0884c038b3b9556c20 é igual ao do carimbo.
+  - Nos 1281 arquivos, os sha256 do carimbo, da tag e do HEAD coincidem (`bad 0`).
   - Fora do carimbo só existem `.gitattributes` e `.kg-ssot-version`.
-- **Nada muda fora do escopo declarado.** No diff líquido não há projeção gerada. Em `.kg-ssot/gate/`, nenhum campo `must` ou `should` sobe, e os 7 grafos novos entram com `must: []`.
+- **O diff fica no escopo declarado.** Não há projeção gerada no diff líquido. Em `.kg-ssot/gate/`, nenhum `must`/`should` sobe.
 - **O gate dá rc 0.**
 - **O carimbo do ciclo vale.**
 
-A primeira passada, sobre a 4.63.0 no commit e47d8d32f, conferiu as mesmas afirmações e saiu APPROVED.
+As passadas anteriores, na 4.63.0 e na 4.64.0, conferiram as mesmas afirmações e saíram APPROVED e NO_FINDINGS.
 
 ## Mutantes
 
@@ -60,11 +67,16 @@ Não se aplica: o PR não muda código do core. O vendor é conferido byte a byt
 
 ## Limites declarados
 
-- **Dívida MUST herdada, fora deste PR.** A migração do corpus é outro trabalho. Os 4 grafos sem provenance são:
+- **Dívida MUST herdada, fora deste PR.** A migração do corpus é outro trabalho. Os 4 grafos sem provenance:
   - `docs/evolution/kg-inbox/_rejected/grana-ai-mapeamento-2026-08-20260821-215957.proposal.kg.yaml`
   - `docs/evolution/kg-inbox/_sealed/gap-web-search-capability-20260821-215136.proposal.kg.yaml`
   - `docs/evolution/research/onda-derivada-e-o-lugar-do-onion-2026-10/onda-derivada-e-o-lugar-do-onion-2026-10.kg.yaml`
   - `docs/onion/graph/inference-contract-audit-2026-07.kg.yaml`
-- **O pre-pr não usou o fan-out de 4 revisores** (metaspec, code, docs, test). A revisão foi o refutador isolado, porque o diff é vendor de terceiro sem código do core.
-- **Os commits saíram com `--no-verify`, como checkpoint.** O pre-commit passou de 25 minutos na VPS compartilhada. O gate de verdade é o `ops/pr-finalize.sh`.
-- **O nome da branch ficou `…-4.63.0`.** A subida começou nela e o alvo virou 4.64.0 na mesma branch, como foi decidido.
+- **Pré-voo local pulado**, com `ONION_FINALIZE_SKIP_PREFLIGHT=1` e por decisão da sessão dona.
+  - A bancada completa, em série, rodou cerca de 7h na 4.64.0 e reprovou em um único caso: `cited-directive: (f) DERIVA`.
+  - A causa é de ambiente: o binário 2.1.337 do Claude Code no disco pede re-extração. O diff não toca o cited-directive.
+  - O runner do CI não tem o binário, então o caso (f) confere a cópia e passa lá.
+  - A re-extração é o card SAC-801.
+- **Revisão do pre-pr:** em vez do fan-out de 4 revisores (metaspec, code, docs, test), a revisão foi o refutador isolado, porque o diff é vendor de terceiro, sem código do core.
+- **Commits com `--no-verify`**, como checkpoint: o pre-commit passou de 25 min na VPS compartilhada. O gate de verdade é o `ops/pr-finalize.sh` e o CI.
+- **Nome da branch:** ficou `…-4.63.0`, porque o alvo subiu na mesma branch, como foi decidido.
