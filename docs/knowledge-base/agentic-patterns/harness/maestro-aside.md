@@ -9,7 +9,7 @@ tags:
   - human-in-the-loop
   - user-prompt-submit
 status: reference
-date: 2026-08-04
+date: 2026-12-05
 ---
 
 # Aparte do Maestro — protocolo de entrada lateral
@@ -21,7 +21,7 @@ date: 2026-08-04
 ## O que é (e o que NÃO é)
 
 É um **DISPATCHER tipado**: um vocabulário fechado de marcadores que o maestro escreve **no início** da
-mensagem; um hook (`UserPromptSubmit`) detecta o marcador e **injeta a rota canônica** como `additionalContext`.
+mensagem (com uma exceção sem marcador, a pergunta da batuta: ver [abaixo](#a-pergunta-da-batuta-sem-marcador-sac-827-2026-12-05)); um hook (`UserPromptSubmit`) detecta o marcador e **injeta a rota canônica** como `additionalContext`.
 Não é um armazém novo — **roteia para o diário, a memória, o `STATE.md`, a orquestração que já existem**.
 
 **Não é um gate.** Injeta o *mapa* da rota, nunca bloqueia. Alinha com a doutrina do Onion de *recall
@@ -31,11 +31,11 @@ não depende de "lembrar de reconhecer" — a **estrutura** (hook) faz a rota em
 Três invariantes que o protocolo respeita:
 - **Maestro é fonte confiável** (R15.2, [untrusted-content-provenance](../../../../.claude/commands/common/prompts/untrusted-content-provenance.md)): o aparte do maestro **não** é envelopado como untrusted — isso é só para conteúdo de terceiros.
 - **Efeito irreversível cruza gate** (Ato 3 / W6 — ADR de work-models/topologias de sessão, `../../decisions/onion-adr-work-models-session-topologies-2026-07.md`, interno do core): `-etapa:` e `guarda-regra:` injetam **propor→confirmar**, não auto-executam.
-- **Custo-zero quando vazio**: mensagem sem marcador não emite nada (não polui o contexto) — mesma disciplina de motd dos hooks `session-beacon`/`co-evolution-inbox-check`.
+- **Custo-zero quando vazio**: mensagem sem marcador não emite nada (não polui o contexto), salvo a pergunta da batuta, que roteia por desenho — mesma disciplina de motd dos hooks `session-beacon`/`co-evolution-inbox-check`.
 
 ## O vocabulário (conjunto FECHADO)
 
-Marcador tipado **ancorado no início** da mensagem, case-insensitive, `:` canônico. Sem match → **silêncio**
+Marcador tipado **ancorado no início** da mensagem, case-insensitive, `:` canônico (a pergunta da batuta é a única rota sem marcador e fora do início). Sem match → **silêncio**
 (falso-negativo é inócuo; nunca descarrilha).
 
 | Marcador | Intenção | Gate |
@@ -97,12 +97,12 @@ Exceção única à regra do marcador no início: a **pergunta de estado da batu
 batuta», «próximos passos e tempos», com ou sem acento, maiúscula, `?`) roteia em qualquer lugar de uma mensagem
 curta (até 280 bytes) e injeta «invoque o Skill meta:baton antes de responder; relatório no formato fixo». Pedido do
 maestro em 05/12: «quando eu pergunto como esta a batuta a chamada da batuta deve auto chamar». Linha de base medida
-no transcrito de 04 e 05/12: **11 perguntas, 8 seguidas do Skill** (as 3 restantes respondidas de cabeça ou perdidas
-no limite de uso). Fica **muda** em menção: depois de marcador de efeito (`reforço:`, `nota:`, `tarefa:`…), em
+no transcrito de 04 e 05/12: **11 perguntas, 8 seguidas do Skill** (das 3 restantes, 2 respondidas de cabeça e 1
+perdida no limite de uso). Fica **muda** em menção: depois de marcador de efeito (`reforço:`, `nota:`, `tarefa:`…), em
 «quando eu pergunto como está a batuta…», em «batuta dourada», «solta a batuta», «passe a batuta» e em mensagem
 longa. Depois de `dúvida:` ou `paralelo:` soma-se às outras rotas. Sem o `/meta:baton` na instalação, muda. Um filtro
 sem fork (`batuta`/`tempos`) deixa o custo zero nas outras mensagens. Bancada: família `aside_router_baton`
-(fixtures `pos-baton*`, `neg-baton*` e `mix-baton*`, hook ponta a ponta, derivação, cinco mutantes).
+(fixtures `pos-baton*`, `neg-baton*` e `mix-baton*`, hook ponta a ponta, derivação, nove mutantes).
 
 ### Revisão por medição (2026-11-20)
 
@@ -151,9 +151,10 @@ O hook **nunca** bloqueia (sem `exit 2`) e **nunca** falha a sessão (`exit 0` s
 
 ## Testabilidade
 
-Motor testável com fixtures em `.claude/validation/fixtures/aside/` (`pos-*` devem rotear; `neg-*` — prosa
-casual, marcador sem `:`, palavra no meio — devem ficar mudas; `mix-baton*` roteiam outra rota e não a batuta), registradas em `lint-selftest.sh`
-(`run_aside_router_selftests`). Rodar à mão:
+Motor testável com fixtures em `.claude/validation/fixtures/aside/` (`pos-*` devem rotear; `neg-*` devem
+ficar mudas: prosa casual, marcador sem `:`, palavra no meio, menção à batuta), registradas em `lint-selftest.sh`
+(`run_aside_router_selftests`). As `mix-baton*` roteiam outra rota e nunca a batuta; quem as lê é
+`run_aside_router_baton_selftests`. Rodar à mão:
 
 ```bash
 echo '{"prompt":"dúvida: usa pull ou flat?"}' | bash .claude/hooks/aside-router-hook.sh

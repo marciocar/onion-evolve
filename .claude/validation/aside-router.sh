@@ -3,8 +3,8 @@
 #
 # O maestro injeta, no meio da sessão, um marcador tipado no INÍCIO da mensagem para rotear a
 # intenção ao mecanismo certo SEM descarrilhar a tarefa. Este motor é DETERMINÍSTICO (sem LLM):
-# detecta o marcador e imprime a DIRETIVA DE ROTA canônica (o wrapper aside-router-hook.sh a
-# injeta como additionalContext no UserPromptSubmit).
+# detecta o marcador (ou a pergunta da batuta, a única rota sem marcador) e imprime a DIRETIVA DE ROTA canônica
+# (o wrapper aside-router-hook.sh a injeta como additionalContext no UserPromptSubmit).
 #
 # NOTA DE IDIOMA: "aside" = o aparte teatral (código = inglês). O nome-produto pt-BR é "Aparte do
 # Maestro" e os MARCADORES são pt-BR (dúvida:/corrige:/…) — vocabulário de interação do maestro.
@@ -38,10 +38,6 @@ ENVCHECK="${MACHINERY_ROOT}/utils/task-manager/env-check.sh"
 # na rota, os caminhos vão citados para o shell (%q): HOME com espaço quebraria o comando que a sessão copia
 TM_Q="$(printf '%q' "$TM")"; ENVCHECK_Q="$(printf '%q' "$ENVCHECK")"
 
-# Raiz da maquinaria a partir do PRÓPRIO motor: no core, .claude/validation → .claude; no plugin, validation/ → raiz
-# do plugin. Mesma resolução do hook (2026-09-04: caminho montado a partir do repo morria em silêncio no plugin).
-# CDPATH= : com CDPATH no ambiente o `cd` relativo imprime o destino e a variável ganharia duas linhas (revisão 2026-11-20).
-MACHINERY_ROOT="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." >/dev/null && pwd)"
 
 # Mapa da rota `tarefa:` — intenção → peça do inventário. É DADO, não prosa: a rota só cita a peça cujo arquivo
 # EXISTE nesta instalação (o plugin e as portas não levam tudo), e a bancada `aside_router_task` reprova no core
@@ -121,7 +117,7 @@ route() {  # $1 = key
       printf 'APARTE tarefa — execute PELA maquinaria do Onion, não à mão. (1) Escolha a peça do inventário: %s. Sem encaixe, diga qual peça faltou em vez de improvisar. (2) Antes de rodar, declare o custo estimado (tempo e tokens); Workflow ou fan-out só com opt-in do maestro. (3) Dogfood: rode o artefato de verdade, não pare no plano; o que for irreversível (merge, push na main, apagar): %s (4) Feche com evidência: o comando rodado e a saída observada. %s' "$choices" "$GATE" "$SUFFIX" ;;
     # batuta = PERGUNTA DE ESTADO DA BATUTA, sem marcador (SAC-827, reforço do maestro de 2026-12-05: «quando eu pergunto
     # como esta a batuta a chamada da batuta deve auto chamar»). Medido no transcrito de 04 e 05/12: 11 perguntas, 8
-    # seguidas do Skill meta:baton; as 3 respostas de cabeça são o defeito que a rota cura.
+    # seguidas do Skill meta:baton; das 3 restantes, 2 de cabeça e 1 perdida no limite de uso.
     BATON)      printf 'APARTE batuta — pergunta de estado da batuta. Invoque o Skill meta:baton antes de responder; relatório no formato fixo do comando, nunca de memória. Se o pulso passar de 120 s, diga que foi para o fundo e responda com o que já mediu, rotulando a fonte. %s' "$SUFFIX" ;;
     GUARDRAIL)  printf 'APARTE guarda-regra — instalar guardrail durável de comportamento. %s Prefira forcing-function (hook / .claude/rules path-scoped), não prosa "never do X"; registre a decisão no /meta:diary. %s' "$GATE" "$SUFFIX" ;;
     *) return 0 ;;
@@ -135,7 +131,7 @@ detect() {
   # 1ª linha, sem espaços à esquerda
   line="$(printf '%s\n' "$input" | sed -n '1p')"
   line="${line#"${line%%[![:space:]]*}"}"
-  [ -n "$line" ] || return 0
+  # 1ª linha vazia não tem marcador, mas a pergunta da batuta ainda pode estar no resto (o laço abaixo não roda)
 
   # PREFIXO COMPOSTO (2026-11-20): "paralelo: dúvida: …" emite as DUAS rotas, na ordem escrita (medido: 2 usos,
   # "paralelo: dúvida:" e "dúvida: reforço:"; a forma antiga só via o primeiro). Até 3 marcadores, sem repetir rota.
@@ -173,9 +169,11 @@ is_baton_question() {  # $1 = mensagem inteira → 0 se é a pergunta de estado 
   [ "$(printf '%s' "$msg" | LC_ALL=C wc -c)" -le "$BATON_MAX_BYTES" ] || return 1
   msg="$(printf '%s' "$msg" | tr '\n' ' ')"
   # Ú, Á, Ó explícitos nas duas caixas: `grep -i` em LC_ALL=C não dobra multibyte (mesma razão do match_key).
-  grep -qiE '(^|[^[:alnum:]])como[[:space:]]+(est(á|Á|a)|t(á|Á|a))[[:space:]]+a[[:space:]]+batuta([^[:alnum:]]|$)|(^|[^[:alnum:]])pr(ó|Ó|o)ximos[[:space:]]+passos[[:space:]]+e[[:space:]]+tempos' <<< "$msg" || return 1
-  # menção, não pergunta: «quando eu pergunto como está a batuta…» descreve a pergunta (o reforço de 05/12)
-  grep -qiE 'pergunt[[:alpha:]]*[[:space:]]+(se[[:space:]]+)?como[[:space:]]+(est|t)' <<< "$msg" && return 1
+  grep -qiE '(^|[^[:alnum:]])como[[:space:]]+(est(á|Á|a)|t(á|Á|a))[[:space:]]+a[[:space:]]+batuta([^[:alnum:]]|$)|(^|[^[:alnum:]])pr(ó|Ó|o)ximos[[:space:]]+passos[[:space:]]+e[[:space:]]+tempos[[:space:]?.!]*$' <<< "$msg" || return 1
+  # menção, não pergunta: «quando eu pergunto como está a batuta…» descreve a pergunta (o reforço de 05/12). Só a
+  # frase da batuta conta: «como está a batuta? e te pergunto como está o CI» segue sendo a pergunta.
+  # «próximos passos e tempos» só vale no FIM da mensagem: «próximos passos e tempos de CI ficaram ruins» é outro assunto.
+  grep -qiE 'pergunt[[:alpha:]]*[[:space:]]+(se[[:space:]]+)?como[[:space:]]+[^[:space:]]+[[:space:]]+a[[:space:]]+batuta' <<< "$msg" && return 1
   return 0
 }
 
