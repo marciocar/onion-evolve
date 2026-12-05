@@ -17372,7 +17372,10 @@ PYM
     # (rr) SAC-782, medido no SAC-792: o carimbo ENTROU no commit do passo 1 e o lint reprovou depois; arquivo e índice
     #      voltam a pendente, mas a frase tem de dizer que o COMMIT ficou com o carimbo (a de antes, «voltou ao estado em
     #      que foi encontrado», descrevia só o índice). MUTANTE: o trap sem o ramo do carimbo commitado.
-    local _rr_i=1 _rr_m=1 _rr_mut="${d}/pf-rr-mut.sh"
+    # o mutante do MOTOR mora numa árvore com ops/ e .claude/ (o pr-finalize carrega a lib de ops/../.claude/validation):
+    # solto em ${d} ele morria por «lib ausente» antes do trap, e qualquer sed «provava» (achado do refutador do SAC-782)
+    local _pfh="${d}/pfmut"; mkdir -p "${_pfh}/ops"; [ -e "${_pfh}/.claude" ] || ln -s "${REPO_ROOT}/.claude" "${_pfh}/.claude"
+    local _rr_i=1 _rr_m=1 _rr_mut="${_pfh}/ops/pr-finalize-rr-mut.sh"
     if [ "$(git -C "${sb}/w" show "HEAD:${R}" 2>/dev/null | grep -c '^reviewed_diff_sha256: [0-9a-f]\{64\}$')" = 1 ] \
        && grep -q 'o carimbo FICOU no commit' "${sb}/out" && ! grep -q 'o resíduo voltou ao estado em que foi encontrado' "${sb}/out"; then _rr_i=0
       record_pass "pr-finalize: (rr) o carimbo que entrou no commit antes da reprovação é DITO (o commit nomeado), não «o resíduo voltou ao estado»"
@@ -17382,6 +17385,9 @@ PYM
       ( cd "${sb}/w" && echo 1 > verdict && git add verdict ) >/dev/null 2>&1; _rh "${sb}/w"
       (cd "${sb}/w" && ONION_FINALIZE_CHECKPOINT=1 bash "${_rr_mut}" > "${sb}/out" 2>&1) || true
       grep -q 'o carimbo FICOU no commit' "${sb}/out" && _rr_m=0
+      # o mutante RODOU até o trap: a frase antiga tem de sair (sem ela, o mutante morreu antes e não prova nada)
+      grep -q 'o resíduo voltou ao estado em que foi encontrado' "${sb}/out" \
+        || record_fail "pr-finalize: (rr) MUT não rodou até o trap" "$(tail -2 "${sb}/out" | tr '\n' ' ')"
       _prove_mutation "pr-finalize: (rr) MUT: o trap sem o ramo do carimbo commitado" "${pf}" "${_rr_mut}" "${_rr_i}" "${_rr_m}"
       sb="${d}/sac-lint"
     fi
@@ -17393,9 +17399,14 @@ PYM
     if [ "${g}" = 1 ] && grep -q 'mudou depois da revisão: verdict' "${sb}/out" && _respend "${sb}"; then _phpf_i=0
       record_pass "pr-finalize: (ph-pf) a cura escrita depois do refutador, sem re-revisão → o selo não sai, nomeando o arquivo (rc=1), e o resíduo segue pendente"
     else record_fail "pr-finalize: (ph-pf) cura sem revisão carimbada" "rc=${g}: $(tail -2 "${sb}/out" | tr '\n' ' ')"; fi
-    local _phpf_mut="${d}/pf-ph-mut.sh"
+    # SAC-782: o mutante mora na árvore com a lib (antes, solto em ${d}, morria por «lib ausente» e o rc≠0 passava por
+    # mordida), e o caso no mutante é o MESMO do intacto: recusa nomeando o arquivo. O mutante que carimba não o satisfaz.
+    local _pfh="${d}/pfmut"; mkdir -p "${_pfh}/ops"; [ -e "${_pfh}/.claude" ] || ln -s "${REPO_ROOT}/.claude" "${_pfh}/.claude"
+    local _phpf_mut="${_pfh}/ops/pr-finalize-ph-mut.sh" _phpf_rc=0
     sed 's/^    why="$(onion_r56_pending_check "${RES}" "${RES}")" || die "o selo não sai: ${why}"$/    :/' "${pf}" > "${_phpf_mut}"
-    (cd "${sb}-mut/w" && ONION_FINALIZE_CHECKPOINT=1 bash "${_phpf_mut}" > "${sb}-mut/out" 2>&1) && _phpf_m=0
+    (cd "${sb}-mut/w" && ONION_FINALIZE_CHECKPOINT=1 bash "${_phpf_mut}" > "${sb}-mut/out" 2>&1) || _phpf_rc=$?
+    { [ "${_phpf_rc}" = 1 ] && grep -q 'mudou depois da revisão: verdict' "${sb}-mut/out"; } && _phpf_m=0
+    grep -q 'lib ausente' "${sb}-mut/out" && record_fail "pr-finalize: (ph-pf) MUT não rodou" "o mutante morreu por lib ausente"
     _prove_mutation "pr-finalize: (ph-pf) MUT: o motor sem o onion_r56_pending_check" "${pf}" "${_phpf_mut}" "${_phpf_i}" "${_phpf_m}"
     # e a rodada seguinte, com a cura RE-REVISADA (o reviewed_head passa a ser o código curado), carimba sem limpeza à mão
     ( cd "${sb}/w" && sed -i '/^reviewed_head:/d' "${R}" && git add "${R}" ) >/dev/null 2>&1
@@ -69090,7 +69101,15 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
   _ec_sl() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task
     _ec_card "${AC}" '[{"body":"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\n   ∟ Status: IMPLEMENTADA\n\n- o --status do condutor lista o card: PARCIAL nada","createdAt":"2026-12-02T09:30:00.000Z"}]' "${T1}"
     o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 0 ]; }
-  _eccase "a flag --status num item não vira veredito do task-check" "STATUS_LINE = re.compile(r'^[\\W_]*(?<!-)status(?![^\\W_])', re.I)" "STATUS_LINE = re.compile(r'status', re.I)" _ec_sl
+  _eccase "a flag --status num item não vira veredito do task-check" "STATUS_LINE = re.compile(r'(?<![-\\w])status(?![^\\W_])', re.I)" "STATUS_LINE = re.compile(r'status', re.I)" _ec_sl
+  # (sl2) o veredito mais novo em lista numerada ou no meio da linha vale (o refutador do pre-pr do SAC-782: a âncora no
+  #       começo da linha o ignorava e o IMPLEMENTADA mais velho passava, falhando aberto). MUTANTE: a âncora de volta.
+  _ec_sl2() { local v o rc all=""; for v in '1. Status: NÃO_IMPLEMENTADA' 'Novo status: PARCIAL' '📅 05/12 | Status: NÃO_IMPLEMENTADA'; do
+      _ec_state full "${sb}/td" collect,refine,start,task,validate-task
+      _ec_card "${AC}" "[{\"body\":\"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO\\n   ∟ Status: IMPLEMENTADA\",\"createdAt\":\"2026-12-02T09:30:00.000Z\"},{\"body\":\"🔍 VERIFICAÇÃO DE IMPLEMENTAÇÃO (refeita)\\n${v}\",\"createdAt\":\"2026-12-02T10:30:00.000Z\"}]" "${T1}"
+      o="$(_ec "$1" advance SAC-9 task-check 2>&1)"; rc=$?; all="${all} [${v}] rc=${rc} ${o}"; [ "${rc}" = 1 ] || { EC_WHY="${all}"; return 1; }
+    done; EC_WHY="${all}"; return 0; }
+  _eccase "o veredito mais novo em lista ou no meio da linha vale" "STATUS_LINE = re.compile(r'(?<![-\\w])status(?![^\\W_])', re.I)" "STATUS_LINE = re.compile(r'^[\\W_]*(?<!-)status(?![^\\W_])', re.I)" _ec_sl2
   # (l) o done recusa o PR mergeado com cabeça diferente da do pre-pr; com a cabeça certa fecha em Done
   _ec_l() { local a b ra rb; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check,pre-pr "${tdh}"
     python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"

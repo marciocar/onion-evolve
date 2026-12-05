@@ -555,7 +555,7 @@ _preflight() {
     if [ -n "${_pf_shadow}" ]; then
       wait "${_pf_spid}" 2>/dev/null; sed 's/^/PR-FINALIZE: /' "${_pf_shadow}"; rm -f "${_pf_shadow}"
     fi
-    [ "${_pf_rc}" = 0 ] || die "pré-voo reprovou no ambiente do runner (rc=${_pf_rc}) — nada enviado (os commits locais ficam; o resíduo volta como estava); o CI quebraria igual"
+    [ "${_pf_rc}" = 0 ] || die "pré-voo reprovou no ambiente do runner (rc=${_pf_rc}) — nada enviado (os commits locais ficam; o arquivo e o índice do resíduo voltam a pendente, e o trap diz o commit que ficou com o carimbo); o CI quebraria igual"
   fi
 }
 
