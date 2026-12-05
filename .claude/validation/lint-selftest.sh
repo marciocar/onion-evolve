@@ -43450,14 +43450,16 @@ run_backlog_projection_selftests() {
 
   # (a) EM DIA → a regra cala. Roda ANTES do drift: se já viesse sujo, o caso (b) passaria
   #     por motivo errado e nunca saberíamos.
-  out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/CLAUDE.md" 2>&1 || true)"
+  # --only NA PROJEÇÃO (SAC-792): a REGRA 62 honra o --only, então o alvo é a própria projeção (ela nasce dos grafos);
+  # o --only=CLAUDE.md de antes só funcionava porque a regra ignorava o escopo e regenerava o backlog a cada --only.
+  out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/docs/backlog.md" 2>&1 || true)"
   if grep -q 'projeção desatualizada' <<< "${out}"; then
     record_fail "backlog-projection: em-dia" "acusou drift num sandbox pristino (falso-positivo): ${out}"
   else record_pass "backlog-projection: projeção em dia → regra cala"; fi
 
   # (b) DRIFT → HARD. O modo de falha que a guarda existe para pegar.
   printf '\nLINHA-INTRUSA-DO-SELFTEST\n' >> "${sb}/docs/backlog.md"
-  out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/CLAUDE.md" 2>&1 || true)"
+  out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/docs/backlog.md" 2>&1 || true)"
   if grep -q 'projeção desatualizada vs a fonte' <<< "${out}"; then
     record_pass "backlog-projection: drift → HARD (projeção que envelhece calada)"
   else record_fail "backlog-projection: drift" "a guarda NÃO pegou o drift: ${out}"; fi
