@@ -2,7 +2,8 @@
 branch: docs/peek-bench-jobserver-1205
 pr: 1846
 date: 2026-12-05
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 478e1c07760b8b2bac811b327be25772033e87623f2d1b7e7712e510f08a45be
+reviewed_code_sha256: a1308a4d7023382f0550fea37f050856d8fd66fa3ab95bde2f867923a8536a7b
 reviewed_head: 6ba0390c49f3bb03e6dd10eb48534d68fdb61eec
 findings_total: 10
 findings_real: 10
