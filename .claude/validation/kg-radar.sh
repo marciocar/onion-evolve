@@ -438,12 +438,14 @@ esac
 # é uma linha curta e segue por -v.
 DUE_REPORT="$(printf '%s' "${DUE_REPORT}" | tr '\\' '/' | head -c 400)"
 
-# ══ O BASH FAZ O PARSE DO PROGRAMA EM C; O AWK RODA NO LOCALE DE QUEM CHAMOU (SAC-792, 2026-12-05) ══
-# O comando abaixo é UMA palavra de ~100 KiB (o programa awk entre aspas). Em locale UTF-8 o parser do bash
-# gasta ~320 ms nela, a cada chamada, antes de o awk nascer (medido por strace: ~416 ms de CPU entre ler o
-# script e o clone; 372 ms a chamada inteira contra 53 ms com LC_ALL=C). O lint chama o radar centenas de
+# ══ O BASH EXPANDE O PROGRAMA EM C; O AWK RODA NO LOCALE DE QUEM CHAMOU (SAC-792, 2026-12-05) ══
+# O comando abaixo é UMA palavra de ~100 KiB (o programa awk entre aspas). Em locale UTF-8 o bash gasta ~320 ms
+# nela, a cada chamada, antes de o awk nascer (medido por strace: ~416 ms de CPU entre ler o script e o clone;
+# 372 ms a chamada inteira contra 53 ms com LC_ALL=C). O custo é da EXPANSÃO da palavra, que roda no locale da
+# hora de executar, e não do parse: embrulhar estas linhas num `{ }` (parse do bloco inteiro antes do LC_ALL=C)
+# não muda o tempo (medido na bancada, 2026-12-05). Por isso a troca vale enquanto vier antes do comando. O lint chama o radar centenas de
 # vezes (paridade, integridade, marcador de nascimento, em 296 grafos), e foi isso que levou o lint de ~16 s
-# para mais de 590 s. Parsear em C é seguro: aspas simples copiam os bytes como estão, e nenhum byte de uma
+# para mais de 590 s. Expandir em C é seguro: aspas simples copiam os bytes como estão, e nenhum byte de uma
 # sequência UTF-8 multibyte vale 0x27 (a aspa). O awk recebe o LC_ALL ORIGINAL pelo prefixo; vazio equivale a
 # não definido (glibc ignora LC_ALL vazio), então o awk vê o mesmo locale de antes e a saída fica igual byte a
 # byte. Esta é a ÚLTIMA instrução do script: o locale C não alcança mais nada do bash.

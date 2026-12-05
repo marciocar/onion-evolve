@@ -396,6 +396,17 @@ As 4 camadas acima validam o **projeto-alvo**. A 5ª camada é **meta**: valida 
 - **modo `lint`**: monta um sandbox (cópia de `.claude/` + `docs/` + `CLAUDE.md`, para `inventory.sh` ver os números reais), injeta a fixture com nome único, roda `lint-artifacts.sh` como **caixa-preta** e assere por path: `bad` → deve haver violação citando a fixture (com o keyword da regra certa); `good`/`exempt` → não pode haver.
 - **modo `contract`**: roda `federation-contract-validate.sh <fixture>` e assere o exit code (`pass`=0 / `fail`≠0).
 
+### Tempo por regra do lint (SAC-792, 2026-12-05)
+
+`ONION_LINT_TIMING=1 bash .claude/validation/lint-artifacts.sh` imprime no **stderr** as regras mais lentas, o total e o
+tempo fora das regras; o stdout e o código de saída não mudam (a família `lint_timing` da bancada prova). Variáveis:
+`ONION_LINT_TIMING_TOP` (padrão 10), `ONION_LINT_TIMING_FILE=<caminho>` (TSV `microssegundos<TAB>regra`, gravado regra a
+regra, sobrevive a timeout) e `ONION_LINT_RULE_SOFT_S` (padrão 15 s: «AVISO SOFT» só no stderr, porque tempo depende da
+carga). Se o lint morrer, ele nomeia a regra em curso. A medição achou a regressão de 12/2026: o parse em UTF-8 do programa
+awk do `kg-radar.sh` (~7x por chamada), curado com o parse em `LC_ALL=C` e o awk no locale de quem chamou. O `--only`
+também escopa a REGRA 62 (Projeção GERADA em sincronia com a fonte (docs/backlog.md)): ela só roda quando o alvo é um
+grafo, a projeção, o gerador ou um dos motores.
+
 ### Disciplina codificada
 
 Toda guarda determinística nova nasce com (a) fixture de failure-mode no manifest e (b) revisão independente de prompt neutro antes do PR. Normativo em [meta-specs/commands.md §11](../meta-specs/commands.md) e [meta-specs/agents.md §9](../meta-specs/agents.md). Roda no CI logo após o linter — ver [ci.md](./ci.md).

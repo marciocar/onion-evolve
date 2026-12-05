@@ -43463,6 +43463,12 @@ run_backlog_projection_selftests() {
   if grep -q 'projeção desatualizada vs a fonte' <<< "${out}"; then
     record_pass "backlog-projection: drift → HARD (projeção que envelhece calada)"
   else record_fail "backlog-projection: drift" "a guarda NÃO pegou o drift: ${out}"; fi
+  # o outro lado do --only (SAC-792, achado do planejador de testes do pre-pr): com o backlog SUJO, um alvo que não toca a
+  # projeção nem as fontes dela PULA a regra (o escopo é respeitado); a passada cheia segue acusando, no caso de cima.
+  out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/CLAUDE.md" 2>&1 || true)"
+  if grep -q 'Sumário' <<< "${out}" && ! grep -q 'projeção desatualizada' <<< "${out}"; then
+    record_pass "backlog-projection: --only fora da projeção e das fontes pula a REGRA 62 (o escopo é respeitado)"
+  else record_fail "backlog-projection: --only fora do escopo" "acusou (ou o lint não completou) com --only=CLAUDE.md: ${out: -300}"; fi
 
   # (c) ARG DESCONHECIDO: a asserção que importa é a NÃO-MUTAÇÃO, não o exit code — o modo
   #     de falha era `MODE="${1:---write}"` mandando um typo para o ramo de ESCRITA.
@@ -72248,10 +72254,10 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
 }
 _family run_member_class_selftests
 
-# lint-timing — o tempo por regra do lint e o parse em C do radar (SAC-792, 2026-12-05): o lint foi de ~16 s a mais de
+# lint-timing — o tempo por regra do lint e a expansão em C do radar (SAC-792, 2026-12-05): o lint foi de ~16 s a mais de
 # 590 s sem que ninguém visse qual regra cresceu. (a) ONION_LINT_TIMING=1 mede cada check_* no stderr e o stdout não
 # muda; (b) o teto ONION_LINT_RULE_SOFT_S avisa; (c) o awk do kg-radar.sh recebe o LC_ALL de quem chamou, enquanto o
-# bash faz o parse do programa em C (a cura da regressão). Mutantes: o trap que não reconhece check_* (zero regras
+# bash expande o programa em C (a cura da regressão). Mutantes: o trap que não reconhece check_* (zero regras
 # medidas), o prefixo do LC_ALL apagado (o awk passaria a rodar em C) e a troca para C apagada (a regressão volta).
 run_lint_timing_selftests() {
   echo ""
@@ -72294,7 +72300,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
     if [ "${n:-0}" -lt 100 ]; then record_pass "lint-timing: (a-MUT) MUTANTE cujo trap não reconhece check_* mede menos de 100 regras, e o caso o pega"
     else record_fail "lint-timing: (a-MUT)" "o mutante ainda mediu as regras"; fi
   else record_fail "lint-timing: (a-MUT) mutante não aplicou" "âncora do trap ausente ou repetida"; fi
-  # (c) o radar: o awk recebe o LC_ALL de quem chamou (vazio ou C.UTF-8), e o parse é em C
+  # (c) o radar: o awk recebe o LC_ALL de quem chamou (vazio ou C.UTF-8), e a expansão é em C
   rawk="$(command -v awk)"; kg="${FIX_DIR}/kg-schema/single-quotes.kg.yaml"; log="${sb}/awk.log"
   mkdir -p "${sb}/shim"
   printf '#!/usr/bin/env bash\nprintf "[%%s]\\n" "${LC_ALL-}" >> "%s"\nexec "%s" "$@"\n' "${log}" "${rawk}" > "${sb}/shim/awk"; chmod +x "${sb}/shim/awk"
@@ -72309,7 +72315,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
   if [ "${a}" = "[]" ] && [ "${b}" = "[C.UTF-8]" ] && grep -B1 -E '^LC_ALL="\$\{_RADAR_CALLER_LC_ALL\}" awk ' "${radar}" | head -1 | grep -qx 'LC_ALL=C'; then
     record_pass "lint-timing: (c) o awk do radar vê o LC_ALL de quem chamou (vazio e C.UTF-8) e o bash troca para C logo antes"
   else record_fail "lint-timing: (c) locale do radar" "sem LC_ALL=${a} · C.UTF-8=${b}"; fi
-  # (c-MUT1) sem o prefixo, quem chama com LC_ALL EXPORTADO (C.UTF-8) teria o awk herdando o C do parse: o caso pega.
+  # (c-MUT1) sem o prefixo, quem chama com LC_ALL EXPORTADO (C.UTF-8) teria o awk herdando o C da troca: o caso pega.
   # (Sem LC_ALL no ambiente o `LC_ALL=C` fica variável não exportada e nem chega ao awk; o prefixo pesa no caso exportado.)
   if _lt_mut "${radar}" "${sb}/radar-mut1.sh" 'LC_ALL="${_RADAR_CALLER_LC_ALL}" awk ' 'awk '; then
     cp "${sb}/radar-mut1.sh" "${lsb}/.claude/validation/kg-radar-mut1.sh"
@@ -72317,12 +72323,40 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
     if [ "${a}" = "[C]" ]; then record_pass "lint-timing: (c-MUT1) MUTANTE sem o prefixo roda o awk em C, e o caso o pega"
     else record_fail "lint-timing: (c-MUT1)" "o awk do mutante viu ${a}"; fi
   else record_fail "lint-timing: (c-MUT1) mutante não aplicou" "âncora do prefixo ausente ou repetida"; fi
-  # (c-MUT2) sem a troca para C (a regressão de volta): a checagem estrutural pega
+  # (c2) PROVA DE COMPORTAMENTO, não só de texto (achado do revisor do pre-pr): o radar em UTF-8 não pode custar mais que
+  # 2,5x o radar em C (regredido eram ~7x; curado, ~1x). Melhor de 3 de cada lado, o que absorve a carga da máquina.
+  # (O revisor supôs que embrulhar o bloco num `{ }` traria a regressão de volta; medido, não traz: o custo é da EXPANSÃO
+  # da palavra, que roda depois do LC_ALL=C. A checagem estrutural de (c) segue como sinal rápido, a razão é o juiz.)
+  _lt_best_ms() {  # $1 = radar · $2 = utf8|c → o menor tempo de 3 rodadas, em ms
+    local best=999999 i t0 e
+    for i in 1 2 3; do
+      t0="${EPOCHREALTIME/[.,]/}"
+      if [ "$2" = c ]; then env LC_ALL=C bash "$1" "${kg}" --integrity >/dev/null 2>&1 || true
+      else env -u LC_ALL LANG=C.UTF-8 bash "$1" "${kg}" --integrity >/dev/null 2>&1 || true; fi
+      e=$(( (${EPOCHREALTIME/[.,]/} - t0) / 1000 )); [ "${e}" -lt "${best}" ] && best="${e}"
+    done
+    printf '%s' "${best}"
+  }
+  _lt_ratio_ok() { local u c; u="$(_lt_best_ms "$1" utf8)"; c="$(_lt_best_ms "$1" c)"; echo "utf8=${u}ms C=${c}ms"; [ $(( u * 10 )) -le $(( c * 25 + 100 )) ]; }
+  local rr
+  if rr="$(_lt_ratio_ok "${radar}")"; then record_pass "lint-timing: (c2) o radar em UTF-8 custa no máximo 2,5x o radar em C (${rr})"
+  else record_fail "lint-timing: (c2) custo da expansão em UTF-8 voltou" "${rr}"; fi
+  # (c-MUT2) sem a troca para C (a regressão de volta): a razão de custo pega
   if _lt_mut "${radar}" "${sb}/radar-mut2.sh" $'\nLC_ALL=C\nLC_ALL="${_RADAR_CALLER_LC_ALL}" awk ' $'\nLC_ALL="${_RADAR_CALLER_LC_ALL}" awk '; then
-    if grep -B1 -E '^LC_ALL="\$\{_RADAR_CALLER_LC_ALL\}" awk ' "${sb}/radar-mut2.sh" | head -1 | grep -qx 'LC_ALL=C'; then
-      record_fail "lint-timing: (c-MUT2)" "a checagem estrutural não viu a troca para C sumir"
-    else record_pass "lint-timing: (c-MUT2) MUTANTE sem a troca para C (o parse volta ao UTF-8) é pego pela checagem estrutural"; fi
+    cp "${sb}/radar-mut2.sh" "${lsb}/.claude/validation/kg-radar-mut2.sh"
+    if rr="$(_lt_ratio_ok "${lsb}/.claude/validation/kg-radar-mut2.sh")"; then record_fail "lint-timing: (c-MUT2)" "sem a troca para C a razão seguiu baixa (${rr}) — o caso não prova a cura"
+    else record_pass "lint-timing: (c-MUT2) MUTANTE sem a troca para C volta a pagar a expansão em UTF-8, e a razão o pega (${rr})"; fi
   else record_fail "lint-timing: (c-MUT2) mutante não aplicou" "âncora da troca ausente ou repetida"; fi
+  # (d) o lint que MORRE nomeia a regra em curso e o TSV guarda as que já fecharam (a medida parcial sobrevive)
+  local ml="${lsb}/.claude/validation/lint-die-mut.sh"
+  if _lt_mut "${lsb}/.claude/validation/lint-artifacts.sh" "${ml}" $'\n_LINT_SUMMARY_REACHED=1   # daqui' $'\ncheck_zz_dies() { exit 3; }\ncheck_zz_dies\n_LINT_SUMMARY_REACHED=1   # daqui'; then
+    _lt_run .claude/validation/lint-die-mut.sh LC_ALL=C ONION_LINT_TIMING=1 ONION_LINT_TIMING_FILE="${sb}/d.tsv"
+    n="$(awk 'END{print NR}' "${sb}/d.tsv" 2>/dev/null)"
+    if grep -q 'MORREU' "${sb}/o" && grep -q 'regra em curso ao morrer: check_zz_dies' "${sb}/e" && [ "${n:-0}" -ge 100 ] \
+       && ! grep -q 'check_zz_dies' "${sb}/d.tsv"; then
+      record_pass "lint-timing: (d) o lint que morre nomeia a regra em curso no stderr e o TSV guarda as ${n} que já fecharam"
+    else record_fail "lint-timing: (d) morte" "tsv=${n:-0} stderr=$(tail -c 200 "${sb}/e")"; fi
+  else record_fail "lint-timing: (d) mutante não aplicou" "âncora do sumário ausente ou repetida"; fi
   rm -rf "${sb}"
 }
 _family run_lint_timing_selftests

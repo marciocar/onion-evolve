@@ -115,17 +115,23 @@ trap '_lint_on_exit "$?"' EXIT
 #   depende da carga da máquina, e virar violação no stdout tornaria o veredito não determinístico.
 #   REGISTRO: ONION_LINT_TIMING_FILE=<caminho> grava o TSV «microssegundos<TAB>regra» de todas as regras.
 _LT_ON=0
-if [ "${ONION_LINT_TIMING:-0}" = 1 ]; then
+if [ "${ONION_LINT_TIMING:-0}" = 1 ] && [ -z "${EPOCHREALTIME:-}" ]; then
+  echo "ONION_LINT_TIMING: este bash não tem EPOCHREALTIME (exige bash 5) — tempo por regra DESLIGADO, não medido" >&2
+elif [ "${ONION_LINT_TIMING:-0}" = 1 ]; then
   _LT_ON=1
   _LT_CUR=""; _LT_T0=0; _LT_ROWS=()
   _LT_START="${EPOCHREALTIME/[.,]/}"
-  [ -n "${ONION_LINT_TIMING_FILE:-}" ] && : > "${ONION_LINT_TIMING_FILE}"
+  # TSV que não se grava AVISA e segue sem ele: sob `set -e` a escrita falha mataria o lint (a medição nunca derruba o veredito)
+  if [ -n "${ONION_LINT_TIMING_FILE:-}" ] && ! { : > "${ONION_LINT_TIMING_FILE}"; } 2>/dev/null; then
+    echo "ONION_LINT_TIMING: não consigo gravar em ${ONION_LINT_TIMING_FILE}; sigo sem o TSV" >&2
+    ONION_LINT_TIMING_FILE=""
+  fi
   _lint_timing_tick() {
     local now="${EPOCHREALTIME/[.,]/}"
     if [ -n "${_LT_CUR}" ]; then
       _LT_ROWS+=("$(( now - _LT_T0 ))"$'\t'"${_LT_CUR}")
       # grava ao fechar cada regra: a medida parcial sobrevive a timeout ou morte do lint
-      [ -n "${ONION_LINT_TIMING_FILE:-}" ] && printf '%s\n' "${_LT_ROWS[-1]}" >> "${ONION_LINT_TIMING_FILE}"
+      if [ -n "${ONION_LINT_TIMING_FILE:-}" ]; then { printf '%s\n' "${_LT_ROWS[-1]}" >> "${ONION_LINT_TIMING_FILE}"; } 2>/dev/null || true; fi
       _LT_CUR=""
     fi
     case "${BASH_COMMAND}" in
@@ -136,6 +142,9 @@ if [ "${ONION_LINT_TIMING:-0}" = 1 ]; then
   _lint_timing_report() {
     _lint_timing_tick                      # fecha a regra em curso (BASH_COMMAND aqui não é check_)
     local end="${EPOCHREALTIME/[.,]/}" top="${ONION_LINT_TIMING_TOP:-10}" soft="${ONION_LINT_RULE_SOFT_S:-15}"
+    [[ "${top}" =~ ^[0-9]+$ ]] || top=10
+    [[ "${soft}" =~ ^[0-9]+([.][0-9]+)?$ ]] || soft=15
+    [ "${#_LT_ROWS[@]}" -gt 0 ] || { echo "ONION_LINT_TIMING: nenhuma regra medida" >&2; return 0; }
     printf '%s\n' "${_LT_ROWS[@]}" | sort -t$'\t' -k1,1nr | awk -F'\t' -v top="${top}" -v soft="${soft}" \
       -v total="$(( end - _LT_START ))" '
       { n++; sum += $1; if (n <= top) rows[n] = sprintf("  %8.2fs  %s", $1/1e6, $2)
@@ -1650,12 +1659,12 @@ check_generated_projection_sync() {
     # a R58 escapa de julgar repo que não tem o artefato. Silêncio aqui é correto.
     [ -f "${gen}" ] || continue
     [ -f "${tracked}" ] || continue
-    # Honra --only (SAC-792): as duas projeções nascem dos grafos, então só o grafo, a projeção, o gerador ou um
+    # Honra --only (SAC-792): as projeções desta lista nascem dos grafos, então só o grafo, a projeção, o gerador ou um
     # dos motores (radar, este lint) a afetam. Sem isto, todo `--only` do selftest pagava ~42 s regenerando o
     # backlog dos grafos para julgar um README (medido em 2026-12-05). A passada cheia segue julgando sempre.
     if [ -n "${ONLY_PATH}" ]; then
       case "${ONLY_PATH}" in
-        *.kg.yaml|*.kg.json|"${tracked}"|"${gen}"|*/kg-radar.sh|*/lint-artifacts.sh) : ;;
+        *.kg.yaml|*.kg.json|"${tracked}"|"${gen}"|*/kg-radar.sh|*/lint-artifacts.sh|*/kgssot-tools.sh|*/kg_vocab.py|*/status-factor.awk) : ;;
         *) continue ;;
       esac
     fi
@@ -6991,7 +7000,7 @@ check_cycle_stamp_in_pr
 # SUMÁRIO FINAL
 # ===========================================================================
 _LINT_SUMMARY_REACHED=1   # daqui para baixo, a saida E veredito (ver o trap no topo)
-if [ "${_LT_ON}" -eq 1 ]; then trap - DEBUG; _lint_timing_report; fi
+if [ "${_LT_ON}" -eq 1 ]; then trap - DEBUG; _lint_timing_report || true; fi   # relatório que falha (stderr cheio) nunca come o sumário
 echo ""
 echo "=== Sumário ==="
 echo "  Violações HARD : ${HARD_COUNT}"
