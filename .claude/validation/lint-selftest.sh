@@ -70302,6 +70302,10 @@ assert any(r["text"].startswith("sem recibo") for r in d["gate_refusals"])
 assert any(r["text"].startswith("etapa pulada") for r in d["gate_refusals"])
 assert d["transition"]["comment_template"].startswith("🔁")
 assert d["stages"]["pr"]["push"]["refusals"] and d["stages"]["done"]["push"]["refusals"]
+assert d["receipt_policy_required"] == "required" and d["receipt_exempt_push"] == ["pr"] and d["stamp"]["written_at"] == "pre-pr"
+assert "status.transition" in d["transition"]["status_verbs"] and d["transition"]["comment_verbs"] == ["comment.add"]
+assert "item.read" in d["stages"]["refine"]["pr"]["tm_verbs"] and d["stages"]["start"]["pr"]["tm_verbs"] == []
+assert any("'trivial'" in c for r in d["stages"]["pre-pr"]["pr"]["refusals"] for c in r["when"])
 ' <<< "${dj}" 2>/dev/null; then
     record_pass "cycle_map: describe-json tem as réguas, uma entrada por etapa com recusa e as recusas do gate"
   else record_fail "cycle_map: describe-json" "forma inesperada (rc ${rc}): $(head -c 200 <<< "${dj}")"; fi
@@ -70356,6 +70360,20 @@ assert d["stages"]["pr"]["push"]["refusals"] and d["stages"]["done"]["push"]["re
     out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/docs/evolution/cycle/ZZ-999.json" 2>&1 || true)"
     if grep -q 'REGRA 126.*diverge' <<< "${out}"; then record_pass "cycle_map: carimbo novo sem regenerar → REGRA 126 HARD"
     else record_fail "cycle_map: mutante de carimbo" "a REGRA 126 não mordeu: $(grep -m2 'REGRA 12' <<< "${out}")"; fi
+  fi
+  # a FORMA da fonte mudou: uma coluna nova na tabela §1 da doutrina. O gerador sai 2 (não projeta a coluna errada) e a
+  # regra acusa o gerador, em vez de passar com a página regenerada e errada (refutador do PR #1847)
+  rm -f "${sb}/docs/evolution/cycle/ZZ-999.json"
+  local dct="${sb}/.claude/commands/common/prompts/cycle-doctrine.md"
+  sed -i 's/^| etapa | comando da casa |/| etapa | dono | comando da casa |/' "${dct}"
+  if ! grep -q '^| etapa | dono | comando da casa |' "${dct}"; then
+    record_fail "cycle_map: mutante na doutrina" "o sed não aplicou: o cabeçalho da tabela §1 mudou"
+  else
+    out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${dct}" 2>&1 || true)"
+    if grep -q 'cycle-map.html.*o GERADOR falhou.*tabela' <<< "${out}"; then
+      record_pass "cycle_map: coluna nova na tabela da doutrina → o gerador recusa e a regra acusa (não projeta errado)"
+    else record_fail "cycle_map: mutante na doutrina" "não acusou: $(grep -m2 'GERADOR\|REGRA 126' <<< "${out}")"; fi
+    sed -i 's/^| etapa | dono | comando da casa |/| etapa | comando da casa |/' "${dct}"
   fi
   # o GERADOR QUEBRADO: o motor da cópia não descreve; a regra acusa o gerador, nunca cala
   printf 'exit 9\n' > "${sb}/.claude/validation/engineer-cycle.sh"

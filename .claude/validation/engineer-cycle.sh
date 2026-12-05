@@ -1003,73 +1003,127 @@ def _render(node):
     if isinstance(node, ast.IfExp): return _render(node.body)
     return '…'
 
-def _raises(nodes):
-    """As recusas (Refuse) e os «NÃO MEDI» (Unmeasured) levantados em `nodes`, na ordem do código, sem repetição."""
+def _raises(nodes, ctx=()):
+    """As recusas (Refuse) e os «NÃO MEDI» (Unmeasured) levantados em `nodes`, na ordem do código, sem repetição. Cada uma
+    leva em `when` as condições dos `if` que a envolvem dentro de `nodes` (ex.: «st['path'] == 'trivial'»), para a página
+    não mostrar no caminho completo a recusa que só existe no leve (refutador do PR #1847)."""
     import ast
     out = []
-    for n in nodes:
-        for r in ast.walk(n):
-            if isinstance(r, ast.Raise) and isinstance(r.exc, ast.Call) and isinstance(r.exc.func, ast.Name) \
-                    and r.exc.func.id in ('Refuse', 'Unmeasured') and r.exc.args:
-                item = {'kind': 'recusa' if r.exc.func.id == 'Refuse' else 'nao-medi', 'text': _render(r.exc.args[0])}
-                if item not in out: out.append(item)
+    def walk(n, conds):
+        if isinstance(n, ast.If):
+            c = ast.unparse(n.test)
+            for b in n.body: walk(b, conds + (c,))
+            for b in n.orelse: walk(b, conds + ('not (' + c + ')',))
+            return
+        if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call) and isinstance(n.exc.func, ast.Name) \
+                and n.exc.func.id in ('Refuse', 'Unmeasured') and n.exc.args:
+            item = {'kind': 'recusa' if n.exc.func.id == 'Refuse' else 'nao-medi', 'text': _render(n.exc.args[0]), 'when': list(conds)}
+            if item not in out: out.append(item)
+            return
+        for ch in ast.iter_child_nodes(n): walk(ch, conds)
+    for n in nodes: walk(n, tuple(ctx))
     return out
 
 def _calls(nodes):
     import ast
     return sorted({c.func.id for n in nodes for c in ast.walk(n) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)})
 
+def _tm_verbs(nodes, helpers):
+    """Os verbos do task manager chamados em `nodes`: o 1º elemento constante de cada tm([...]) e os verbos das funções
+    auxiliares chamadas (read_card → item.read), na ordem do código, sem repetição."""
+    import ast
+    out = []
+    for n in nodes:
+        for c in ast.walk(n):
+            if not (isinstance(c, ast.Call) and isinstance(c.func, ast.Name)): continue
+            vs = []
+            if c.func.id == 'tm' and c.args and isinstance(c.args[0], ast.List) and c.args[0].elts \
+                    and isinstance(c.args[0].elts[0], ast.Constant):
+                vs = [c.args[0].elts[0].value]
+            elif c.func.id in helpers: vs = helpers[c.func.id]
+            for v in vs:
+                if v not in out: out.append(v)
+    return out
+
 def describe():
     """describe-json (SAC-821): o que o condutor É, como dado, para a projeção docs/onion/cycle-map.html. As réguas, os
-    comandos e os status saem das constantes; as recusas e os verbos do task manager saem da AST do próprio código
-    (measure, gate, transition), nunca de prosa copiada. Determinístico: não lê estado, card, rede nem relógio."""
+    comandos e os status saem das constantes; as recusas (com as condições que as envolvem), os verbos do task manager, a
+    isenção de recibo do push, a etapa que escreve o carimbo e o valor da política de recibo saem da AST do próprio código
+    (measure, gate, transition, main, required), nunca de prosa copiada. Determinístico: não lê estado, card, rede nem
+    relógio. Peça que não se acha na AST sai null, e a página diz «não declarado na fonte»."""
     import ast
     me = os.path.join(HERE, 'engineer-cycle.sh')
     src = open(me, encoding='utf-8').read()
     m = re.search(r"<<'PY'\n(.*?)\nPY\n\)", src, re.S)
     if not m: raise Unmeasured('não achei o bloco python do próprio motor para descrever')
     tree = ast.parse(m.group(1)); fn = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    # funções auxiliares que chamam o tm diretamente (read_card → item.read): o verbo delas conta onde são chamadas
+    helpers = {}
+    for name, f in fn.items():
+        if name in ('tm', 'describe', 'measure', 'transition', 'main', 'gate'): continue
+        v = _tm_verbs([f], {})
+        if v: helpers[name] = v
+    def stage_cmp(t):
+        if isinstance(t, ast.BoolOp):
+            t = next((v for v in t.values if isinstance(v, ast.Compare) and isinstance(v.left, ast.Name) and v.left.id == 'stage'), t)
+        if isinstance(t, ast.Compare) and isinstance(t.left, ast.Name) and t.left.id == 'stage':
+            c = t.comparators[0]
+            if isinstance(c, ast.Constant): return [c.value]
+            if isinstance(c, (ast.Tuple, ast.List)): return [e.value for e in c.elts if isinstance(e, ast.Constant)]
+        return []
+    def has_push(t):
+        return isinstance(t, ast.BoolOp) and any(isinstance(v, ast.Call) and getattr(v.func, 'id', '') == 'push' for v in t.values)
     stages_ev = {}
     for node in fn['measure'].body:
         if not isinstance(node, ast.If): continue
-        t = node.test; variant = 'pr'
-        if isinstance(t, ast.BoolOp):
-            variant = 'push' if any(isinstance(v, ast.Call) and getattr(v.func, 'id', '') == 'push' for v in t.values) else 'pr'
-            # a comparação com `stage` em QUALQUER posição: «push(st) and stage == 'pr'» também vale (revisor do pre-pr)
-            t = next((v for v in t.values if isinstance(v, ast.Compare) and isinstance(v.left, ast.Name) and v.left.id == 'stage'), t)
-        names = []
-        if isinstance(t, ast.Compare) and isinstance(t.left, ast.Name) and t.left.id == 'stage':
-            c = t.comparators[0]
-            if isinstance(c, ast.Constant): names = [c.value]
-            elif isinstance(c, (ast.Tuple, ast.List)): names = [e.value for e in c.elts if isinstance(e, ast.Constant)]
+        variant = 'push' if has_push(node.test) else 'pr'
         calls = _calls(node.body)
-        for s in names:
-            slot = stages_ev.setdefault(s, {})
-            slot[variant] = {'refusals': _raises(node.body),
-                             'reads_card': 'read_card' in calls, 'uses_gh': 'gh' in calls,
-                             'uses_git': bool({'git', 'remote_head'} & set(calls))}
-    body = next((n.value for n in ast.walk(fn['transition']) if isinstance(n, ast.Assign)
+        for s in stage_cmp(node.test):
+            stages_ev.setdefault(s, {})[variant] = {
+                'refusals': _raises(node.body), 'tm_verbs': _tm_verbs(node.body, helpers),
+                'uses_gh': 'gh' in calls, 'uses_git': bool({'git', 'remote_head'} & set(calls))}
+    # a transição: o bloco «if stage in smap» (status) e o resto (o comentário); o desfazer do status fica no bloco do comentário
+    tr = fn['transition']; st_blk = [n for n in tr.body if isinstance(n, ast.If) and 'smap' in ast.unparse(n.test)]
+    rest = [n for n in tr.body if n not in st_blk]
+    top_calls = [n for n in rest if not isinstance(n, ast.If)]
+    body = next((n.value for n in ast.walk(tr) if isinstance(n, ast.Assign)
                  and any(isinstance(x, ast.Name) and x.id == 'body' for x in n.targets)), None)
     skip = [r for r in _raises(fn['main'].body) if r['text'].startswith('etapa pulada')]
-    # o gate junta os motivos em variáveis (why = sem recibo, art = artefato) antes do raise: lê-se a atribuição
+    # o gate junta os motivos em variáveis (why = sem recibo, art = artefato) antes do raise: lê-se a atribuição, com as
+    # condições dos `if` que a envolvem (ex.: «required(st) and stage == 'work'»)
     gate_msgs = []
-    for n in ast.walk(fn['gate']):
+    def gwalk(n, conds):
+        if isinstance(n, ast.If):
+            c = ast.unparse(n.test)
+            for b in n.body: gwalk(b, conds + (c,))
+            for b in n.orelse: gwalk(b, conds + ('not (' + c + ')',))
+            return
         if isinstance(n, ast.Assign) and any(isinstance(x, ast.Name) and x.id in ('why', 'art') for x in n.targets):
-            txt = _render(n.value)
-            if txt.strip('… ') and {'kind': 'recusa', 'text': txt} not in gate_msgs: gate_msgs.append({'kind': 'recusa', 'text': txt})
+            txt = _render(n.value); item = {'kind': 'recusa', 'text': txt, 'when': list(conds)}
+            if txt.strip('… ') and item not in gate_msgs: gate_msgs.append(item)
+            return
+        for ch in ast.iter_child_nodes(n): gwalk(ch, conds)
+    for n in fn['gate'].body: gwalk(n, ())
+    # a etapa que o push dispensa de recibo: «not (push(st) and stage == 'X')» no gate
+    exempt = sorted({x for n in ast.walk(fn['gate']) if isinstance(n, ast.BoolOp) and has_push(n) for x in stage_cmp(n)})
+    # a etapa que escreve o carimbo: «write_stamp(...) if stage == 'X' else None» no main
+    written = next((stage_cmp(n.test)[0] for n in ast.walk(fn['main']) if isinstance(n, ast.IfExp) and isinstance(n.body, ast.Call)
+                    and getattr(n.body.func, 'id', '') == 'write_stamp' and stage_cmp(n.test)), None)
+    # o valor da política que exige recibo: «st.get('receipt_policy') == 'X'» em required()
+    pol = next((n.comparators[0].value for n in ast.walk(fn['required']) if isinstance(n, ast.Compare)
+                and isinstance(n.comparators[0], ast.Constant) and 'receipt_policy' in ast.unparse(n.left)), None)
     return {
         'schema': 'onion.cycle-describe/v1',
         'paths': {'full': FULL, 'legacy': FULL_LEGACY, 'light': LIGHT},
         'commands': CMD, 'commands_push': CMD_PUSH,
         'status': {'full': STATUS_FULL, 'light': STATUS_LIGHT, 'names': STATUS_DEFAULT, 'env_prefix': 'CYCLE_STATUS_'},
-        'receipt_stages': list(RECEIPT_STAGES), 'receipt_exempt_push': ['pr'],
+        'receipt_stages': list(RECEIPT_STAGES), 'receipt_exempt_push': exempt, 'receipt_policy_required': pol,
         'stages': stages_ev,
         'gate_refusals': gate_msgs + skip,
         'transition': {'comment_template': _render(body) if body is not None else None,
-                       'refusals': _raises([fn['transition']]),
-                       'tm_verbs': {'status': ['item.read', 'status.transition'], 'always': ['comment.add'],
-                                    'read': ['item.read']}},
-        'stamp': {'dir': STAMP_DIR, 'written_at': 'pre-pr', 'legacy_cutoff': LEGACY_CUTOFF,
+                       'status_refusals': _raises(st_blk), 'refusals': _raises(rest),
+                       'status_verbs': _tm_verbs(st_blk, helpers), 'comment_verbs': _tm_verbs(top_calls, helpers)},
+        'stamp': {'dir': STAMP_DIR, 'written_at': written, 'legacy_cutoff': LEGACY_CUTOFF,
                   'legacy_soft_until': LEGACY_SOFT_UNTIL},
     }
 
