@@ -134,7 +134,61 @@ nodes:
       locator: "E_LACUNAS_MARKET_PEEK_MACHINERY_1113, fontes inalcançáveis"
       method: "measurement: curl com http_code, 2026-11-13"
       locality: "host"
+  - id: E_PEEK_BENCH_JOBSERVER_1205
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.7
+    verified_at: "2026-12-05"
+    verified_against: "community-peek.sh com «jobserver parallel tests», «test concurrency shared machine» e «make jobserver», --since-days 30, em 2026-12-05: hn 200, hn-comments 200, github 200, lobsters 200 nas três; 1 leitura de PR do GitHub (NixOS/nixpkgs#594615, 200)"
+    x_peek_level: 1
+    x_peek_reversibility: two-way
+    x_peek_severity: 3
+    x_peek_uncertainty: low
+    x_peek_calls: 13
+    x_peek_override: "a tabela dá nível 0 para esta célula; subi ao nível 1 porque o maestro pediu, por escrito, uma espiada de mercado de nível 1 sobre o estado da arte de dezembro de 2026, e passei do teto de 10 chamadas do nível (13) por rodar três consultas e ler um PR"
+    x_peek_sources:
+      - "hn:200:0"
+      - "hn-comments:200:16"
+      - "github:200:16(titulo,incomplete=false)"
+      - "lobsters:200:1"
+      - "github-pr:200:1"
+    x_peek_changed_decision: pending
+    x_peek_decision: "card SAC-812 e nó D_BENCH_JOBSERVER_FIFO_1205: fila de bancada na máquina por jobserver fifo"
+    label: "Espiada (nível 1) sobre como coordenar bancadas pesadas concorrentes numa máquina: o padrão é o jobserver do GNU make, e a onda de dezembro de 2026 é o jobserver em fifo do make 4.4 adotado fora do make (nixpkgs, openwrt, spack, rocm)."
+    narrative: "Dúvida: como o mercado evita que duas suítes pesadas na mesma máquina abram filhos sem se enxergar (medido no core em 05/12: carga 17 a 21 em 8 núcleos com dois lint-selftest.sh simultâneos)? Achado (dado não confiável, orienta e não prova): os termos genéricos de teste concorrente não trouxeram nada na janela; o termo «make jobserver» trouxe 16 PRs no GitHub em 30 dias, todos sobre ferramentas que passam a pegar fichas do jobserver em vez de fixar o número de jobs: NixOS/nixpkgs#594615 (stdenv para cargo, ninja, cmake e make; aberto, parte de #314888), openwrt#27043 (--parallel=1 sem jobserver), spack-packages#7973 (não passar contagem sob jobserver), rocm-libraries#6 e prjxray#122 (aceitar o jobserver fifo do make 4.4). O que muda na dúvida: confirma o jobserver como padrão consolidado e o modo fifo (MAKEFLAGS --jobserver-auth=fifo:PATH) como a forma corrente de compartilhar fichas entre ferramentas diferentes, o que dispensa um semáforo nosso. Lacunas: Reddit e fóruns de fornecedor não cobertos; não li a documentação do make 4.4 nem a dos recursos locais do Bazel e do Buck2 nesta espiada; seleção por impacto e cache por conteúdo não apareceram na janela."
+    trace: "bash .claude/utils/peek/community-peek.sh \"make jobserver\" --since-days 30 --markdown ; gh pr view 594615 --repo NixOS/nixpkgs"
+    provenance:
+      source: "HN Algolia search_by_date, GitHub REST search/issues, Lobsters, e o PR do nixpkgs"
+      locator: "github.com/NixOS/nixpkgs/pull/594615 · github.com/openwrt/openwrt/pull/27043 · github.com/spack/spack-packages/pull/7973"
+      method: "measurement: community-peek.sh, http_code conferido por fonte"
+      locality: "host"
+  - id: D_BENCH_JOBSERVER_FIFO_1205
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: open
+    owner: core
+    impact: 4
+    confidence: 0.6
+    verified_at: "2026-12-05"
+    verified_against: "ps e uptime em 2026-12-05 ~14:56Z: load 17,47 em 8 núcleos, 11 processos lint-selftest.sh na worktree cycle-deadlock-782 e 9 na cc-update-801; card SAC-812 criado 15:01Z"
+    label: "Fila de bancada na máquina (SAC-812): as bancadas pesadas pegam fichas de um jobserver fifo único (N = nproc) antes de abrir filhos, respeitando o jobserver de MAKEFLAGS se já houver um, com fail-open declarado."
+    narrative: "Proposta da sessão do core, a selar no merge do card. Menor fatia: lint-selftest.sh --child e o pré-voo do pr-finalize pegam e devolvem a ficha (trap). Critérios no card: duas bancadas nunca somam mais que nproc filhos ativos, mutante que morde, parede sozinha até 5% pior, ficha perdida não trava. Fatias seguintes: seleção por impacto e cache por conteúdo (SAC-800); o pré-voo com --jobs auto (SAC-802) passa a usar as fichas."
+    provenance:
+      source: "medição da sessão do core e a espiada E_PEEK_BENCH_JOBSERVER_1205"
+      locator: "linear.app/sacola/issue/SAC-812"
+      method: "measurement: ps, uptime; decisão proposta pela sessão"
+      locality: "host"
 edges:
+  - from: E_PEEK_BENCH_JOBSERVER_1205
+    to: D_BENCH_JOBSERVER_FIFO_1205
+    edge_type: SUPPORTS
+  - from: E_PEEK_BENCH_JOBSERVER_1205
+    to: Q_PEEK_LADDER_LEARNS_1113
+    edge_type: SUPPORTS
   - from: E_PEEK_SESSION_OPENER_TMUX_1116
     to: Q_PEEK_LADDER_LEARNS_1113
     edge_type: SUPPORTS
