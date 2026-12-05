@@ -265,15 +265,43 @@ def base_ref(st=None):
         if st.get('base_sha') and git(['merge-base', '--is-ancestor', 'HEAD', tref], wt).returncode == 0: return st['base_sha']
         mb = git(['merge-base', tref, 'HEAD'], wt)
         return mb.stdout.strip() if mb.returncode == 0 and re.fullmatch(r'[0-9a-f]{40}', mb.stdout.strip()) else tref
+    ib = integration(wt)
+    return 'origin/' + ib if ib else 'origin/main'
+
+def integration(wt):
+    """A branch de integração do resolve-integration-branch.sh (o da worktree, senão o irmão deste script), só se
+    refs/remotes/origin/<ela> existe neste clone; senão None."""
     for sc in (os.path.join(wt, '.claude', 'validation', 'resolve-integration-branch.sh'), os.path.join(HERE, 'resolve-integration-branch.sh')):
         if not os.path.isfile(sc): continue
         r = subprocess.run(['bash', sc, wt], capture_output=True, text=True)
         ib = r.stdout.strip()
         if r.returncode == 0 and re.fullmatch(r'[\w./-]+', ib) and \
                 git(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/' + ib], wt).returncode == 0:
-            return 'origin/' + ib
+            return ib
         break
-    return 'origin/main'
+    return None
+
+def check_target(wt, tgt):
+    """O destino da entrega por push (B1 do refutador do SAC-774): `begin --target feat/x` na worktree de feat/x
+    fechava o ciclo em DONE sem integrar nada (o push na própria branch «contém o HEAD»). O destino tem de existir no
+    origin, não pode ser a branch do card e, se não é a de integração, não pode já conter o código do card (o HEAD com
+    commits fora da integração): isso é a branch de outro trabalho, não um destino de entrega. LIMITE: a branch criada
+    a partir do próprio destino vale enquanto o HEAD for a ponta dele (sem commit do card ainda)."""
+    br = git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
+    if tgt == br:
+        raise Unmeasured(f'--target {tgt} é a branch do próprio card (o HEAD da worktree): o push nela não integra nada; '
+                         'o destino é a branch de integração ou uma branch de ambiente')
+    try: rsha = remote_head(wt, tgt)
+    except Refuse:
+        raise Unmeasured(f'--target {tgt} não existe no origin: o destino da entrega é uma branch que já existe lá '
+                         '(a de integração ou uma de ambiente), não uma que o push cria')
+    ib = integration(wt)
+    if tgt == ib: return
+    head = git(['rev-parse', 'HEAD'], wt).stdout.strip()
+    if head and head != rsha and git(['merge-base', '--is-ancestor', head, rsha], wt).returncode == 0 \
+            and not (ib and git(['merge-base', '--is-ancestor', head, 'refs/remotes/origin/' + ib], wt).returncode == 0):
+        raise Unmeasured(f'origin/{tgt} já contém o HEAD {head[:12]}, que tem commits fora da integração'
+                         + (f' (origin/{ib})' if ib else '') + ': é a branch de outro trabalho, não um destino de entrega')
 
 def receipt_after(st, stage, after):
     """O recibo mais novo do comando da etapa, posterior a `after`, e quantos recibos dela são anteriores."""
@@ -724,6 +752,8 @@ def measure(st, stage):
     if stage == 'pr' and push(st):
         want = st['stages']['pre-pr']['evidence']['head']; tgt = st['target']
         br = git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
+        # o begin recusa o destino igual à branch do card (B1); o estado editado à mão ou a branch renomeada depois não passa aqui
+        if br == tgt: raise Refuse(f'a branch de destino {tgt} é a do próprio card: o push nela não integra nada')
         head = git(['rev-parse', 'HEAD'], wt).stdout.strip()
         rsha = remote_head(wt, tgt)
         if git(['merge-base', '--is-ancestor', head, rsha], wt).returncode != 0:
@@ -929,6 +959,9 @@ def main(argv):
                                 or git(['check-ref-format', '--branch', tgt], os.getcwd()).returncode != 0):
             raise Unmeasured(f'--target {tgt!r} não é nome de branch')
         st = load(card)
+        if tgt is not None:
+            check_target((st or {}).get('worktree') or os.path.abspath(opts.get('--worktree') or (
+                git(['rev-parse', '--show-toplevel'], os.getcwd()).stdout.strip() or os.getcwd())), tgt)
         if st and dlv and (st.get('delivery') or 'pr', st.get('target')) != (dlv, tgt):
             if 'pre-pr' in st['stages']:
                 raise Unmeasured(f'{card} já passou do pre-pr com entrega {st.get("delivery") or "pr"}: a entrega não muda depois dele '

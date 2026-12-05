@@ -69589,6 +69589,33 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
     "${G[@]}" -C "${sb}/rg" push -q origin ":refs/heads/a/refs/heads/staging" 2>/dev/null
     [ "${rc}" = 0 ] && grep -q '"remote_head": "'"${pc2}"'"' "${sb}/st/SAC-9.json"; }
   _eccase "o pr do push lê só a ref exata de origin/<target>" "    parts = next((l.split() for l in r.stdout.splitlines() if l.split()[1:2] == ['refs/heads/' + tgt]), [])" "    parts = r.stdout.split()" _ec_p14
+  # ── B1 do refutador do SAC-774: o destino do push não pode ser a branch do próprio card (o ciclo fechava em DONE sem
+  # integrar nada), tem de existir no origin e não pode já conter o código do card (branch de outro trabalho) ──
+  "${G[@]}" -C "${sb}/rg" push -q origin feat/g:refs/heads/feat/g 2>/dev/null
+  "${G[@]}" -C "${sb}/rg" worktree add -q -b feat/c1 "${sb}/tc1" "${pc1}"
+  _ec_bgn() { rm -rf "${sb}/st"; : > "${sb}/log"; _ec_card "${AC}" '[]' '[]'; cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "$1/"; }
+  # (b1a) begin --target feat/g na worktree de feat/g (empurrada: origin/feat/g contém o HEAD) recusa, rc 2
+  _ec_b1a() { local o rc; _ec_bgn "$1"; o="$(_ec "$1" begin SAC-9 --delivery push --target feat/g --worktree "${sb}/tg" 2>&1)"; rc=$?
+    EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 2 ] && grep -q 'branch do próprio card' <<< "${o}" && [ ! -f "${sb}/st/SAC-9.json" ]; }
+  _eccase "begin recusa o destino igual à branch do card (B1)" "    if tgt == br:" "    if False:" _ec_b1a
+  # (b1b) o destino que não existe no origin recusa com a dica certa (não «empurre», que criaria o destino)
+  _ec_b1b() { local o rc; _ec_bgn "$1"; o="$(_ec "$1" begin SAC-9 --delivery push --target nope/x --worktree "${sb}/tg" 2>&1)"; rc=$?
+    EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 2 ] && grep -q 'não existe no origin' <<< "${o}" && ! grep -q 'empurre' <<< "${o}"; }
+  _eccase "begin recusa o destino que não existe no origin" "    except Refuse:
+        raise Unmeasured(f'--target {tgt} não existe no origin" "    except ZeroDivisionError:
+        raise Unmeasured(f'--target {tgt} não existe no origin" _ec_b1b
+  # (b1c) o destino que já contém o HEAD com commits fora da integração (envx = pc2, o HEAD de feat/c1 = pc1) recusa
+  _ec_b1c() { local o rc; _ec_bgn "$1"; "${G[@]}" -C "${sb}/rg" push -q -f origin "${pc2}:refs/heads/envx" 2>/dev/null
+    o="$(_ec "$1" begin SAC-9 --delivery push --target envx --worktree "${sb}/tc1" 2>&1)"; rc=$?
+    EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 2 ] && grep -q 'branch de outro trabalho' <<< "${o}"; }
+  _eccase "begin recusa o destino que já contém o código do card" "    if head and head != rsha and" "    if False and head != rsha and" _ec_b1c
+  # (b1d) o estado com destino = a branch do card (editado à mão) recusa na etapa pr, mesmo empurrado
+  _ec_b1d() { local o rc; _ec_prpush "${sb}/tpush" "${pc2}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["target"]="feat/p"; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    "${G[@]}" -C "${sb}/rg" push -q -f origin "${pc2}:refs/heads/feat/p" 2>/dev/null
+    o="$(_ec "$1" advance SAC-9 pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'é a do próprio card' <<< "${o}" && ! grep -q '"pr":' "${sb}/st/SAC-9.json"; }
+  _eccase "o pr do push recusa o destino igual à branch do card (B1)" "        if br == tgt: raise Refuse(" "        if False: raise Refuse(" _ec_b1d
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
