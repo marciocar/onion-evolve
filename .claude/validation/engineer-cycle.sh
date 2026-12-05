@@ -35,6 +35,8 @@
 #   A base do push é o ponto de fork com origin/<target>, congelado no pre-pr aceito (base_sha, com o HEAD que a mediu
 #   em base_head): o push anda a ref. O HEAD rebaseado sobre o colega (push recusado em non-ff) ganha o fork novo se a
 #   identidade do código é a mesma, e a etapa pr o recongela; senão o pre-pr recusa citando CYCLE_BASE.
+#   Os limites (6) a (12) (rebase que muda código, PR empilhado, destino criado do próprio HEAD, outra branch de trabalho
+#   atrás do HEAD como destino, estado fora do .gitignore do adotante, develop só no origin, conformidade ≠ segurança): §6 da doutrina do ciclo.
 #   LIMITES DECLARADOS do push: o pipeline (CI/deploy da branch de ambiente) NÃO é medido (não há forge de pipeline;
 #   o aceite humano no card é a prova); a REGRA 125 só roda em contexto de PR, então no push o carimbo é REGISTRO
 #   (delivery, target, base), não juiz; o fast-forward é medido por ancestralidade, não se o push foi forçado; o pr
@@ -288,17 +290,22 @@ def frozen_base(st, wt, commit):
     """A base do push que vale para `commit` (A1 do refutador do SAC-774). Sem rebase (o HEAD do pre-pr que congelou a
     base, base_head, é ancestral de `commit`), a congelada (base_sha). Rebaseado (o push foi recusado em non-ff e o card
     foi rebaseado sobre origin/<target>), a base congelada já não é o fork: ela incluiria o código do colega. Então o novo
-    fork é `commit` menos os N commits do card (os de base_sha..base_head, pela 1ª parente), e só vale se a identidade
-    do código medida com ele é a MESMA do pre-pr; senão None (o rebase mudou o código ou o card ganhou commit)."""
+    fork é `commit` menos os N commits do card (os de base_sha..base_head, pela 1ª parente) e mais os de carimbo que vieram
+    depois do pre-pr (até 3: o pre-pr manda commitar o carimbo antes do push, achado 1 do revisor do pre-pr), o 1º com a
+    identidade do código igual à do pre-pr; senão None (o rebase mudou o código ou o card ganhou commit)."""
     bs = st.get('base_sha'); bh = st.get('base_head') or ((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('head')
     if not bs or not commit or git(['merge-base', '--is-ancestor', bs, commit], wt).returncode != 0: return None
     if not bh or git(['merge-base', '--is-ancestor', bh, commit], wt).returncode == 0: return bs
     n = git(['rev-list', '--count', '--first-parent', f'{bs}..{bh}'], wt).stdout.strip()
-    cand = git(['rev-parse', '--verify', '--quiet', f'{commit}~{n}^{{commit}}'], wt).stdout.strip() if n.isdigit() and int(n) > 0 else ''
-    if not cand: return None
+    if not n.isdigit() or int(n) == 0: return None
     br = git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
-    a, b = code_id(wt, bh, br, bs), code_id(wt, commit, br, cand)
-    return cand if a and a == b else None
+    a = code_id(wt, bh, br, bs)
+    if not a: return None
+    for i in range(int(n), int(n) + 4):
+        cand = git(['rev-parse', '--verify', '--quiet', f'{commit}~{i}^{{commit}}'], wt).stdout.strip()
+        if not cand: return None
+        if code_id(wt, commit, br, cand) == a: return cand
+    return None
 
 def integration(wt):
     """A branch de integração do resolve-integration-branch.sh (o da worktree, senão o irmão deste script), só se
@@ -483,14 +490,15 @@ def stamp_delta(st, want, got, wt, br):
         # o rebase de rotina do pr-finalize reescreve a cabeça, que deixa de descender do HEAD do pre-pr (achado 8 do
         # refutador). Vale quando a identidade do código (estável sob rebase) é a MESMA do pre-pr e o que a branch
         # toca além do que tocava no pre-pr é só carimbo
-        if push(st):
-            # no push a base é um sha congelado no pre-pr; a cabeça rebaseada sobre o colega tem OUTRO fork (A1)
+        if push(st) and st.get('base_sha'):
+            # no push a base é um sha congelado no pre-pr; a cabeça rebaseada sobre o colega tem OUTRO fork (A1). Sem
+            # base_sha (o pre-pr rodou com CYCLE_BASE numa ref nomeada), vale a ref da evidência, como antes (revisor, 4)
             bw = ((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('base') or st.get('base_sha')
             bg = frozen_base(st, wt, got)
             if not bw or not bg:
                 return None, (f'a cabeça {got[:12]} foi rebaseada depois do pre-pr e não achei o novo ponto de fork com a mesma '
                               'identidade de código (o rebase mudou o código, ou o card ganhou commit)')
-        else: bw = bg = base_ref(st)
+        else: bw = bg = (((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('base') if push(st) else None) or base_ref(st)
         a, b = code_id(wt, want, br, bw), code_id(wt, got, br, bg)
         if not a or not b: return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr e não medi a identidade do código'
         if a != b: return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr e o código mudou ({a[:12]} → {b[:12]})'
@@ -573,7 +581,8 @@ def write_stamp(st, cid=None):
              'receipt_policy': 'required' if required(st) else 'legacy', 'began_at': st.get('began_at'),
              'pre_pr_head': head, 'code_id': cid,
              # SAC-774: a entrega e a base com que o code_id foi medido. A REGRA 125 só usa essa base se ela for a do PR
-             # ou a de integração e não contiver o código (B2 do refutador); senão mede com a do contexto do PR
+             # ou a de integração e não contiver o código (B2 do refutador); senão mede com a do contexto do PR. REGRA 125 =
+             # PR de maquinaria traz o carimbo do ciclo com recibos
              'delivery': st.get('delivery') or 'pr', 'target': st.get('target'),
              'base': ((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('base') or base_ref(st),
              'stages': {s: dict({'done_at': v.get('done_at'), 'receipt': (v.get('evidence') or {}).get('receipt')},
@@ -602,8 +611,6 @@ def judge_stamp(repo, rel, br, base_ref):
         ib = integration(repo)
         if sb not in (base_ref, 'origin/' + ib if ib else None):
             note = f'{rel}: a base do carimbo {sb} não é a do PR ({base_ref}) nem a de integração: não vale, medi com {base_ref}'
-        elif git(['rev-parse', '--verify', '--quiet', 'refs/remotes/' + sb + '^{commit}'], repo).returncode != 0:
-            note = f'{rel}: a base do carimbo {sb} não está neste clone: medi com {base_ref}'
         elif any(git(['merge-base', '--is-ancestor', c, 'refs/remotes/' + sb], repo).returncode == 0 for c in (pre0, 'HEAD') if c):
             note = f'{rel}: a base do carimbo {sb} já contém o código do PR (o pre_pr_head ou o HEAD): não vale, medi com {base_ref}'
         else: base_ref = sb
@@ -1025,7 +1032,8 @@ def main(argv):
                                 or git(['check-ref-format', '--branch', tgt], os.getcwd()).returncode != 0):
             raise Unmeasured(f'--target {tgt!r} não é nome de branch')
         st = load(card)
-        if tgt is not None:
+        # a retomada com a mesma entrega não re-julga o destino: depois do push ele já contém o HEAD (revisor do pre-pr, 3)
+        if tgt is not None and not (st and (st.get('delivery'), st.get('target')) == (dlv, tgt)):
             check_target((st or {}).get('worktree') or os.path.abspath(opts.get('--worktree') or (
                 git(['rev-parse', '--show-toplevel'], os.getcwd()).stdout.strip() or os.getcwd())), tgt)
         if st and dlv and (st.get('delivery') or 'pr', st.get('target')) != (dlv, tgt):
