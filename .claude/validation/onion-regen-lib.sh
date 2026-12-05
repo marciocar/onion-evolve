@@ -81,6 +81,8 @@ ONION_GENERATED="docs/onion/inventory.md docs/onion/graph.md docs/onion/testing-
 # fica (vazia) porque o mecanismo é genérico: diretório gerado novo entra aqui. O catálogo da raiz
 # (`.claude-plugin/marketplace.json`, REGRA 76 (marketplace.json da raiz aponta o repo PÚBLICO e é projeção dos manifestos)) virou projeção dos manifestos e entrou na lista exata acima.
 ONION_GENERATED_DIRS=""
+# o diretório do carimbo do ciclo (engineer-cycle.sh, STAMP_DIR): fora do hash de código (SAC-782)
+ONION_CYCLE_STAMP_DIR="docs/evolution/cycle"
 # O agent card (docs/onion/agent-card.json) o regen já fechava e a lista não conhecia (SAC-626, 2026-11-30): sem
 # ele na lista, o escritor pós-merge o deixaria de fora e o PR seguiria carregando-o. Linha PRÓPRIA e LONGE da
 # lista exata de propósito: aquela o merge-accel edita no PR-1 dele, e hunks vizinhos conflitam a cada rebase.
@@ -150,6 +152,10 @@ _onion_code_diff() {
   # o índice da KB fica fora do hash da forma NOVA (SAC-625): o pr-finalize regrava as CONTAGENS dele depois do
   # rebase, e isso mudaria o «código revisado» sem ninguém ter mudado código — a quebra do #1795 de novo
   [ "${u}" = 0 ] && ex+=(":(exclude)docs/knowledge-base/index.md")
+  # o carimbo do ciclo (docs/evolution/cycle/<CARD>.json) também (SAC-782, medido no fechamento do SAC-709): commitá-lo
+  # depois da revisão mudava o «código revisado» e o pr-finalize pedia re-revisão de um JSON. O code_id do condutor já o
+  # exclui (engineer-cycle.sh, STAMP_DIR). Só na forma NOVA, como o índice da KB: a antiga fica como selou
+  [ "${u}" = 0 ] && ex+=(":(exclude)${ONION_CYCLE_STAMP_DIR}")
   local bin=(); [ "${u}" = 0 ] && bin=(--binary)
   local tgt=(--cached "${base}"); [ -n "${to}" ] && tgt=("${base}" "${to}")
   git -c core.abbrev=40 -c diff.noprefix=false diff --no-ext-diff --no-color "${bin[@]}" "-U${u}" "${tgt[@]}" -- . "${ex[@]}"
@@ -255,7 +261,7 @@ onion_r56_pending_check() {
 # nome NOVO na renomeação
 _onion_code_names() {
   local res="$1" base="$2" to="${3:-}" ex g
-  ex=(":(exclude)${res}" ":(exclude)${ONION_KB_INDEX}")
+  ex=(":(exclude)${res}" ":(exclude)${ONION_KB_INDEX}" ":(exclude)${ONION_CYCLE_STAMP_DIR}")
   for g in ${ONION_GENERATED}; do ex+=(":(exclude)${g}"); done
   for g in ${ONION_GENERATED_DIRS}; do ex+=(":(exclude)${g%/}"); done
   local tgt=(--cached "${base}"); [ -n "${to}" ] && tgt=("${base}" "${to}")

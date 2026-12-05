@@ -178,6 +178,15 @@ O condutor não reescreve o critério; só o chama.
   pre-commit e o gate do próprio pre-pr não julgam o carimbo: antes do pre-pr seria circular, e no
   pre-commit travaria a correção que o `rewind` pede.
 
+- **O gate do pre-pr com o PR já aberto (SAC-782).** Com o PR aberto, a REGRA 56 cobra o resíduo, e o resíduo novo
+  diz `reviewed_diff_sha256: pendente` até o pr-finalize carimbá-lo; o pr-finalize, por sua vez, só fecha com o carimbo
+  do ciclo do pre-pr (REGRA 125). Medido no SAC-792: cada gate pedia o que o outro produz. Por isso o condutor roda o
+  gate do pre-pr com `ONION_CYCLE_PREPR_GATE=1`, e nessa chamada (nunca no contexto de PR do CI nem do pr-finalize) a
+  guarda aceita o `pendente` cuja prova do carimbo passa: `onion_r56_pending_check`, o `reviewed_head` reproduz o código
+  de agora (SOFT `PENDENTE-PROVADO`). O pendente cujo head não reproduz segue HARD, nomeando o que mudou. Teto: a marca é
+  env, exportável à mão num lint avulso; o CI e o pr-finalize não a leem. O carimbo do ciclo
+  (`docs/evolution/cycle/`) também saiu do hash de código do resíduo: commitá-lo depois da revisão não pede re-revisão.
+
 ## 6. A entrega por push direto e a base derivada (SAC-774)
 
 **De onde vem.** Sinal do hub de 04/12: a homologação de um adotante publica por push em fast-forward na

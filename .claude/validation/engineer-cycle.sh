@@ -132,7 +132,10 @@ def norm(ln):
     t = ln.upper().replace('\\', '').replace('*', '').replace('`', '')
     t = re.sub(r'[\s_\u00a0]+', '_', t)
     return t.replace('NAO_', 'NÃO_').replace('PROXIMA', 'PRÓXIMA')
-STATUS_LINE = re.compile(r'status', re.I)
+# o RÓTULO do veredito abre a linha (SAC-782): «STATUS…:» depois só de marcação (emoji, ∟, -, *, #, espaço). A forma
+# anterior, re.compile('status'), fazia de qualquer linha com a palavra (até a flag --status citada num item) uma linha
+# de veredito, e deu «INCOMPLETA» falso no SAC-774. O hífen colado (--status) não abre rótulo.
+STATUS_LINE = re.compile(r'^[\W_]*(?<!-)status\b[^:\n]{0,40}:', re.I)
 # RECIBO EXIGIDO (SAC-709, fase 1): no ciclo aberto por esta versão (receipt_policy «required»), cada etapa que tem
 # comando da casa só avança com um recibo daquele comando para o card, POSTERIOR ao done_at da etapa anterior. O collect
 # é o begin (o card filho nasce pelo /product:task do pai, não pelo /product:collect: medido no 1º uso do SAC-709) e o
@@ -810,7 +813,9 @@ def measure(st, stage):
             if not os.path.isfile(os.path.join(wt, repo_gate)):
                 raise Unmeasured(f'a worktree não tem {repo_gate}: declare o gate de pre-pr desta casa em CYCLE_PREPR_GATE')
             gate = ['bash', repo_gate]
-        g = subprocess.run(gate, capture_output=True, text=True, cwd=wt)
+        # SAC-782: a marca do gate do pre-pr. Com o PR já aberto, a REGRA 56 aceita o resíduo `pendente` cujo reviewed_head
+        # reproduz o código de agora (a prova do pr-finalize); sem ela o pre-pr e o pr-finalize se travavam um ao outro
+        g = subprocess.run(gate, capture_output=True, text=True, cwd=wt, env={**os.environ, 'ONION_CYCLE_PREPR_GATE': '1'})
         if g.returncode != 0:
             tail = ' | '.join(g.stdout.strip().splitlines()[-3:])
             raise Refuse(f'o gate do pre-pr saiu {g.returncode}: {tail[:300]}')
