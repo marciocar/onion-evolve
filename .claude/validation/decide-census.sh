@@ -188,7 +188,9 @@ for g in graphs:
         avisos.append(f'grafo rastreado AUSENTE do disco (não medido): {g}'); continue
     try:
         txt = open(p, encoding='utf-8').read()
-        d = yaml.safe_load(txt)
+        # CSafeLoader (libyaml) quando existe: mesmo construtor seguro, parser em C. Medido em 2026-12-05 (SAC-827):
+        # o parser puro levava ~40 s dos 57 s do census com carga ~9; com o C, o census inteiro caiu de 19 s para 7,6 s.
+        d = yaml.load(txt, Loader=getattr(yaml, 'CSafeLoader', yaml.SafeLoader))
     except Exception as e:
         print(f'decide-census: grafo rastreado que NÃO PARSEIA (YAML ou UTF-8): {g}: {one(e)[:200]} — recuso medir o resto como se ele não existisse', file=sys.stderr)
         sys.exit(2)

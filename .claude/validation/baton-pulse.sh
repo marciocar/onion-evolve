@@ -717,7 +717,8 @@ for g in ls.splitlines():
     try: txt = open(p, encoding='utf-8').read()
     except OSError: continue
     if 'owner:' not in txt: continue
-    try: d = yaml.safe_load(txt) or {}
+    # CSafeLoader (libyaml) quando existe: mesmo construtor seguro, parser em C (SAC-827, a mesma troca do decide-census)
+    try: d = yaml.load(txt, Loader=getattr(yaml, 'CSafeLoader', yaml.SafeLoader)) or {}
     except Exception: warns.append(f'grafo que não parseia (fila dele não lida): {g}'); continue
     for n in (d.get('nodes') or []):
         if isinstance(n, dict) and n.get('status') == 'open' and n.get('owner'):
