@@ -2,8 +2,7 @@
 branch: chore/cc-update-2-1-337
 pr: pendente
 date: 2026-12-05
-reviewed_diff_sha256: 2759cabfe2cd04e2d566010de82f94e5f2c8b432ead0ab0a0f45e398bbd0a7e2
-reviewed_code_sha256: 205a77e74d19284ef7a85b3d3b2dfdf5672998b812e97c93786de35844419159
+reviewed_diff_sha256: pendente
 reviewed_head: 37c5b5656
 findings_total: 12
 findings_real: 12
