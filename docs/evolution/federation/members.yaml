@@ -1200,9 +1200,8 @@ members:
     piece: true                 # PEÇA estratégica com sessão dona (D_BACKBONE_OWNER_1112); `kind:` segue a natureza
     owner_session: onion-messaging # o NOME da sessão que a defende; o baton-pulse casa por nome, nunca pelo ref
     sponsor: maestro            # patrocinador humano ao lado do dono (forma do Entra Agent ID)
-    # o onion-bridge NÃO é membro: é a infra que hospeda o endpoint a2a do core (a2a.host do onion-evolve), em produção
-    # sem sessão dona. O selo D_BACKBONE_OWNER_1112 põe os conectores dele sob esta peça; a peça bridge não se registra
-    # à parte até o maestro decidir se ela vira repo próprio.
+    # o onion-bridge é membro próprio desde 2026-12-05 (SAC-811), com esta sessão como dona: o selo
+    # D_BACKBONE_OWNER_1112 pôs os conectores dele sob esta peça e descartou a sessão própria do bridge.
     parent: onion-evolve
     remote: https://github.com/marciocar/onion-messaging (privado)
     local_path: /home/marcio/onion-messaging
@@ -1218,6 +1217,33 @@ members:
       can_advise_to: [onion-evolve]
       can_correct_to: []
       diary_readable_by: [onion-evolve]
+      diary_classifications_shared: []
+      exposes_downstream: []
+
+  - id: onion-bridge
+    # Registro de 2026-12-05 (SAC-811): o merge delegado do core recusou o PR 116 do bridge porque o repo estava fora da
+    # lista fechada; fora do registro ele também ficava fora das guardas que derivam termos daqui [[vendor-scrub-blind-spot]].
+    name: onion-bridge (ponte de serviço do core — endpoint a2a, /chat, persona do Slack)
+    role: standalone
+    kind: method                # provisório: não há kind para repo de serviço sem vendor (lacuna L7), como os da VPS
+    class: internal             # peça do próprio Onion: nome público, fora da varredura de nome de cliente (SAC-569)
+    owner_session: onion-messaging # o selo D_BACKBONE_OWNER_1112 pôs os conectores do bridge sob a peça de mensageria
+    sponsor: maestro
+    parent: onion-evolve
+    remote: https://github.com/marciocar/onion-bridge (privado)
+    local_path: /home/marcio/onion-bridge-dev   # clone de desenvolvimento; o deploy roda em /home/onion/onion-bridge (systemd)
+    onion_version: n/a          # não vendoriza o framework (sem .claude/)
+    integration_branch: main
+    adopted_at: 2026-12-05      # data do registro; não houve adoção
+    mode: greenfield
+    personality_summary: "Ponte de serviço do core em produção (Hono e Agent SDK, systemd): hospeda o endpoint a2a do core, o /chat e a persona do Slack. Dono: a sessão onion-messaging, pelo selo D_BACKBONE_OWNER_1112."
+    specializations: [servico-vps, a2a, ponte]
+    personality_last_sync: 2026-12-05
+    trust:
+      can_receive_from: [onion-evolve]
+      can_advise_to: [onion-evolve]
+      can_correct_to: []
+      diary_readable_by: []
       diary_classifications_shared: []
       exposes_downstream: []
 
