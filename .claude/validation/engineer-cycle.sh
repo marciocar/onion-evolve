@@ -262,11 +262,31 @@ def base_ref(st=None):
         # «nenhum commit além» para sempre (achado 1 do revisor do pre-pr do SAC-774). Já empurrado, vale a base
         # CONGELADA no pre-pr aceito (base_sha); antes do push, o merge-base de agora (acompanha o rebase)
         tref = 'origin/' + st['target']
-        if st.get('base_sha') and git(['merge-base', '--is-ancestor', 'HEAD', tref], wt).returncode == 0: return st['base_sha']
+        if st.get('base_sha') and git(['merge-base', '--is-ancestor', 'HEAD', tref], wt).returncode == 0:
+            # a base congelada só vale para o HEAD que descende do pre-pr dela; o HEAD rebaseado (o colega empurrou antes)
+            # ganha o novo ponto de fork, ou nenhum: o merge-base abaixo é o HEAD e o pre-pr recusa citando a saída (A1)
+            fb = frozen_base(st, wt, git(['rev-parse', 'HEAD'], wt).stdout.strip())
+            if fb: return fb
         mb = git(['merge-base', tref, 'HEAD'], wt)
         return mb.stdout.strip() if mb.returncode == 0 and re.fullmatch(r'[0-9a-f]{40}', mb.stdout.strip()) else tref
     ib = integration(wt)
     return 'origin/' + ib if ib else 'origin/main'
+
+def frozen_base(st, wt, commit):
+    """A base do push que vale para `commit` (A1 do refutador do SAC-774). Sem rebase (o HEAD do pre-pr que congelou a
+    base, base_head, é ancestral de `commit`), a congelada (base_sha). Rebaseado (o push foi recusado em non-ff e o card
+    foi rebaseado sobre origin/<target>), a base congelada já não é o fork: ela incluiria o código do colega. Então o novo
+    fork é `commit` menos os N commits do card (os de base_sha..base_head, pela 1ª parente), e só vale se a identidade
+    do código medida com ele é a MESMA do pre-pr; senão None (o rebase mudou o código ou o card ganhou commit)."""
+    bs = st.get('base_sha'); bh = st.get('base_head') or ((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('head')
+    if not bs or not commit or git(['merge-base', '--is-ancestor', bs, commit], wt).returncode != 0: return None
+    if not bh or git(['merge-base', '--is-ancestor', bh, commit], wt).returncode == 0: return bs
+    n = git(['rev-list', '--count', '--first-parent', f'{bs}..{bh}'], wt).stdout.strip()
+    cand = git(['rev-parse', '--verify', '--quiet', f'{commit}~{n}^{{commit}}'], wt).stdout.strip() if n.isdigit() and int(n) > 0 else ''
+    if not cand: return None
+    br = git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
+    a, b = code_id(wt, bh, br, bs), code_id(wt, commit, br, cand)
+    return cand if a and a == b else None
 
 def integration(wt):
     """A branch de integração do resolve-integration-branch.sh (o da worktree, senão o irmão deste script), só se
@@ -451,12 +471,19 @@ def stamp_delta(st, want, got, wt, br):
         # o rebase de rotina do pr-finalize reescreve a cabeça, que deixa de descender do HEAD do pre-pr (achado 8 do
         # refutador). Vale quando a identidade do código (estável sob rebase) é a MESMA do pre-pr e o que a branch
         # toca além do que tocava no pre-pr é só carimbo
-        base_ref_ = base_ref(st)
-        a, b = code_id(wt, want, br, base_ref_), code_id(wt, got, br, base_ref_)
+        if push(st):
+            # no push a base é um sha congelado no pre-pr; a cabeça rebaseada sobre o colega tem OUTRO fork (A1)
+            bw = ((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('base') or st.get('base_sha')
+            bg = frozen_base(st, wt, got)
+            if not bw or not bg:
+                return None, (f'a cabeça {got[:12]} foi rebaseada depois do pre-pr e não achei o novo ponto de fork com a mesma '
+                              'identidade de código (o rebase mudou o código, ou o card ganhou commit)')
+        else: bw = bg = base_ref(st)
+        a, b = code_id(wt, want, br, bw), code_id(wt, got, br, bg)
         if not a or not b: return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr e não medi a identidade do código'
         if a != b: return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr e o código mudou ({a[:12]} → {b[:12]})'
-        mw, mg = git(['merge-base', base_ref_, want], wt), git(['merge-base', base_ref_, got], wt)
-        if mw.returncode != 0 or mg.returncode != 0: return None, f'não medi a base de {base_ref_}'
+        mw, mg = git(['merge-base', bw, want], wt), git(['merge-base', bg, got], wt)
+        if mw.returncode != 0 or mg.returncode != 0: return None, f'não medi a base de {bw}'
         dw = git(['diff', '--name-only', '--no-renames', mw.stdout.strip(), want], wt)
         dg = git(['diff', '--name-only', '--no-renames', mg.stdout.strip(), got], wt)
         if dw.returncode != 0 or dg.returncode != 0: return None, 'não medi o delta'
@@ -737,9 +764,12 @@ def measure(st, stage):
         if int(ahead.stdout.strip() or 0) == 0:
             raise Refuse(f'nenhum commit além de {base}: não há o que levar ao PR' + (
                 f' (o HEAD já está em origin/{st["target"]} e o ciclo não tem a base congelada de um pre-pr aceito: '
-                f'declare o ponto de fork em CYCLE_BASE)' if push(st) and not st.get('base_sha') else ''))
+                f'declare o ponto de fork em CYCLE_BASE)' if push(st) and not st.get('base_sha') else
+                f' (o HEAD já está em origin/{st["target"]} e a base congelada {st["base_sha"][:12]} não vale para ele: o card '
+                f'foi rebaseado e mudou de código ou ganhou commit desde o pre-pr; declare o ponto de fork em CYCLE_BASE=<o commit '
+                f'logo abaixo do 1º do card>)' if push(st) else ''))
         ev = {'head': head, 'base': base}
-        if push(st) and re.fullmatch(r'[0-9a-f]{40}', base): st['base_sha'] = base   # congelada: grava com a etapa aceita
+        if push(st) and re.fullmatch(r'[0-9a-f]{40}', base): st['base_sha'], st['base_head'] = base, head   # congelada com o HEAD que a mediu
         if st['path'] == 'trivial':
             cls = os.environ.get('CYCLE_CLASSIFY') or os.path.join(HERE, 'cycle-classify.sh')
             r = subprocess.run(['bash', cls, 'worktree', wt, '--base', base], capture_output=True, text=True)
@@ -785,6 +815,10 @@ def measure(st, stage):
                 raise Refuse(f'o HEAD entregue {head[:12]} não é o HEAD medido no pre-pr ({want[:12]}) e não é só carimbo ({why}): '
                              f'rode «engineer-cycle.sh rewind {card} pre-pr» e o pre-pr de novo')
             ev.update(pushed_head=head, stamp_delta=delta, branch=br)
+            if git(['merge-base', '--is-ancestor', want, head], wt).returncode != 0:
+                # rebaseado: a base recongela no novo fork, e o rewind seguinte mede o código do card, não o do colega (A1)
+                nb = frozen_base(st, wt, head)
+                st['base_sha'], st['base_head'] = nb, head; ev['rebased_base'] = nb
         return ev
     if stage == 'done' and push(st):
         pe = st['stages']['pr']['evidence']; tgt = st['target']; got = pe.get('pushed_head') or pe['head']
