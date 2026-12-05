@@ -2,7 +2,8 @@
 branch: docs/research-orchestration-interface-r2
 pr: pendente
 date: 2026-12-04
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: be7766780e07010bd1f25e7e268fdb2d22bcd764d316919b7bf347d029508ce1
+reviewed_code_sha256: ec6604a67a4ba38e58f3c0d6fb04ca0f865977e9fb44f1e0fca7a4753b02d0c2
 reviewed_head: 52315b616abf03bd818059005ee9ff18f8ad81b0
 findings_total: 28
 findings_real: 20
