@@ -114,6 +114,9 @@ members:
     parent: onion-evolve
     remote: github.com/marciocar/metagamify
     local_path: "/home/marcio/rhilo-metagamify"   # dir físico legado no disco (privado, não-exposto); doc-bridge depende dele — não renomear sem migrar o clone
+    # 2026-12-05, decisão do maestro: os containers locais metagamify-redis, rhilo-redis e metagamify-test-pg e os 3
+    # volumes deles (rhilo-metagamify_redis_data e 2 anônimos) saíram da VPS, sem cópia (medido pela vps-ops com
+    # `docker ps -a` e `docker volume ls`). O docker-compose.yml do clone ainda declara o metagamify-redis e o redis_data.
     onion_version: 21213cc6c3d6   # conferido no remoto (develop) por ops/registry-pins.sh em 2026-10-09
                                   # ⚠️ passivo do lado dele: 1 pin inválido no onion/vendor ('2026-07-12'); a cura é da sessão dele
     integration_branch: develop   # do carimbo versionado na develop do remoto
@@ -1227,7 +1230,9 @@ members:
     role: standalone
     kind: method                # provisório: não há kind para repo de serviço sem vendor (lacuna L7), como os da VPS
     class: internal             # peça do próprio Onion: nome público, fora da varredura de nome de cliente (SAC-569)
-    owner_session: onion-messaging # o selo D_BACKBONE_OWNER_1112 pôs os conectores do bridge sob a peça de mensageria
+    aliases: [onion-vps-bridge] # padrão de nomes (D_ECOSYSTEM_NAMING_PATTERN_1127): serviço na VPS; a unit systemd já se chama assim
+    rename_trigger: "renomear junto com a renomeação do repo do bridge pela sessão dona"
+    owner_session: onion-messaging # PROPOSTA a confirmar pelo maestro no merge: o selo D_BACKBONE_OWNER_1112 pôs os CONECTORES do bridge sob a peça de mensageria; a posse do repo inteiro estende o selo
     sponsor: maestro
     parent: onion-evolve
     remote: https://github.com/marciocar/onion-bridge (privado)

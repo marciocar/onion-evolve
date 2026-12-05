@@ -145,7 +145,8 @@ _own_load() {
 }
 
 # nome ou caminho → a linha da tabela. Nome: «core» é o checkout da fonte; casa owner_session, a pasta do local_path ou
-# o id. Caminho absoluto: casa o local_path. Mais de uma linha distinta = ambíguo (rc 2).
+# o id. Caminho absoluto: casa o local_path. Mais de uma linha distinta = ambíguo (rc 2), salvo o desempate pela casa
+# da sessão dona de vários repos, logo abaixo.
 _own_find() {  # $1 = nome|caminho ; $2 = tabela
   local q="$1" hits
   if [ "${q}" = core ]; then hits="$(awk -F'\t' '$2 == "source"' <<< "$2")"
@@ -158,11 +159,11 @@ _own_find() {  # $1 = nome|caminho ; $2 = tabela
   hits="$(awk 'NF && !seen[$0]++' <<< "${hits}")"
   [ -n "${hits}" ] || return 1
   # a sessão dona de vários repos (a casa dela e os repos de serviço com a mesma owner_session): quando TODOS os acertos
-  # são da sessão com esse nome, o nome casa a casa, o membro cujo id É o nome e que a declara; acerto de outra sessão,
-  # ou casa que não declara a sessão, segue ambíguo (SAC-811)
-  if [ "$(wc -l <<< "${hits}")" -gt 1 ] && [ "${q#/}" = "${q}" ] && [ "${q}" != core ] \
-     && awk -F'\t' -v q="${q}" '$4 != q { bad = 1 } END { exit bad }' <<< "${hits}"; then
-    local home; home="$(awk -F'\t' -v q="${q}" '$1 == q && $3 == q' <<< "${hits}")"
+  # DECLARAM owner_session igual ao nome, o nome casa a casa, o membro cujo id É o nome; acerto que não a declara (outra
+  # sessão, ou nome que só vem da pasta) deixa ambíguo (SAC-811)
+  if [ "$(wc -l <<< "${hits}")" -gt 1 ] \
+     && awk -F'\t' -v q="${q}" '$3 != q { bad = 1 } END { exit bad }' <<< "${hits}"; then
+    local home; home="$(awk -F'\t' -v q="${q}" '$1 == q' <<< "${hits}")"
     [ -n "${home}" ] && [ "$(wc -l <<< "${home}")" -eq 1 ] && hits="${home}"
   fi
   [ "$(wc -l <<< "${hits}")" -eq 1 ] || { printf 'ownership: «%s» casa %s membros do registro: ambíguo, não escolho\n' "$1" "$(wc -l <<< "${hits}")" >&2; return 2; }
