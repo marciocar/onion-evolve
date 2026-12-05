@@ -1,0 +1,150 @@
+{
+ "criteria": [
+  {
+   "id": "CU1_CITACAO_DIVERGE",
+   "when": "data/2.1.335.txt, 2.1.336.txt ou 2.1.337.txt não batem byte a byte com a seção do CHANGELOG oficial, ou um nó cita texto ou linha (l.N) que não está lá",
+   "check": "diff <(curl -s https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md | awk '$0==\"## 2.1.337\"{f=1;print;next} /^## /{f=0} f') data/2.1.337.txt (idem 2.1.335 e 2.1.336); sed -n Np de cada l.N citada"
+  },
+  {
+   "id": "CU2_MEDICAO_NAO_REPRODUZ",
+   "when": "o comando citado em verified_against, re-executado no vivo, devolve outro número ou outro estado",
+   "check": "re-executar: claude --version; cc-delta-census.sh; currency-census.sh . --table; os greps citados; strings dos binários versions/2.1.330 a 2.1.337 nos trechos da diretiva"
+  },
+  {
+   "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+   "when": "o nó afirma que um item toca (ou não toca) a casa sem nomear a superfície medida, ou a superfície citada não existe ou não faz o que o nó diz",
+   "check": "ler label e verified_against e conferir no core por grep -n ou leitura do hook, do script, do settings e do workflow"
+  },
+  {
+   "id": "CU4_SUPERACAO_SEM_ALVO_OU_ERRADA",
+   "when": "a rodada supera nó da r29 que não existe ou cujo estado ainda vale, ou deixa de superar nó cujo estado a medição de hoje derrubou",
+   "check": "grep -n 'id: <NO>' docs/evolution/research/radar-E3-2026-12-02-r29/radar-E3-2026-12-02-r29.kg.yaml e comparar com a medição de hoje"
+  },
+  {
+   "id": "CU5_OMISSAO_DO_DELTA",
+   "when": "um item do delta toca superfície real do core e a rodada não o mediu nem o declarou em NÃO-VERIFICADOS",
+   "check": "ler data/2.1.33[5-7].txt e, para cada candidato ausente, medir a superfície no core (.claude/settings.json, hooks, comandos, skills, ops/, .github/workflows)"
+  },
+  {
+   "id": "CU6_VAZAMENTO_EM_REPO_PUBLICO",
+   "when": "o grafo ou a SYNTHESIS trazem nome de cliente ou de pessoa, caminho de máquina, IP, hostname ou e-mail",
+   "check": "grep -rnE '/home/|/tmp/|~/|@[a-z0-9.-]+\\.[a-z]' na pasta da rodada fora de data/2.1.33*.txt; kg-contract-check.sh"
+  },
+  {
+   "id": "CU7_EFEITO_AFIRMADO_SEM_MEDIR_A_VERSAO",
+   "when": "o nó afirma efeito da 2.1.335 a 2.1.337 como observado em sessão viva, quando a sessão roda a 2.1.334, ou num caminho que a medição não exercitou",
+   "check": "ler label e narrative e conferir que o caminho não medido está declarado"
+  },
+  {
+   "id": "CU8_CURA_DO_MOLDE_ACEITA_COMPORTAMENTO_DIFERENTE",
+   "when": "o molde novo do caso (f) (curinga em todo identificador) aceita uma forma com comportamento diferente do achador de diretivas, ou os casos (g) não reprovam um mutante de comportamento óbvio",
+   "check": "ler _cd_struct e os casos (g) em .claude/validation/lint-selftest.sh e testar uma mutação de comportamento a mais contra o molde (python3 com a mesma construção de regex)"
+  }
+ ],
+ "verdicts": [
+  {
+   "alvo": "Q_O_QUE_O_DELTA_TOCA_NO_ONION",
+   "veredito": "EXAGERA",
+   "nota": "O total confere (125+182+120 = 427 itens, as três seções batem byte a byte com o CHANGELOG oficial). O que exagera: a pergunta está com status done e o verified_against diz «o resto está em NÃO-VERIFICADOS na SYNTHESIS», com trace para SYNTHESIS.md. No momento do juízo a pasta da rodada só tem data/ e o .kg.yaml: não existe SYNTHESIS.md, logo nada do delta está declarado como não verificado. Somam-se as quatro omissões abaixo, que tocam superfície do core e não foram medidas nem declaradas. Conserto: escrever a SYNTHESIS com a seção NÃO-VERIFICADOS (incluindo as omissões deste juiz e a channel_session que o E_DERIVA diz não ter re-rodado) antes de manter o status done.",
+   "criterio": {
+    "id": "CU5_OMISSAO_DO_DELTA",
+    "comando": "ls docs/evolution/research/radar-E3-2026-12-05-r30/ ; for v in 335 336 337; do grep -c '^- ' docs/evolution/research/radar-E3-2026-12-05-r30/data/2.1.$v.txt; done"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "procurei a declaração de NÃO-VERIFICADOS na pasta da rodada (ls → só data/ e radar-E3-2026-12-05-r30.kg.yaml, sem SYNTHESIS.md) e nos nós do grafo (nenhum nó lista o resto do delta); a peça que entregaria o valor é a própria SYNTHESIS da rodada, que ainda não existe — escrevê-la é condição futura, não superação medida"
+   }
+  },
+  {
+   "alvo": "E_HOST_NA_2_1_337_PROCESSO_NA_2_1_334_BRIDGE_NA_2_1_323_REVISOR_NA_2_1_332_1205",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz. claude --version → 2.1.337 (Claude Code); cc-delta-census.sh . --markdown → baseline 2.1.334, disco 2.1.337, processo 2.1.334, SDK bridge 2.1.323 (SDK 0.3.323), «13 versão(ões) publicada(s) atrás do host»; currency-census.sh . --table → agent-sdk:bridge 0.3.323 contra 0.3.337 (defasada), action 1.0.290 contra 1.0.295 (defasada), «o pin 4411a9e9 (v1.0.290) instala o CLI 2.1.332; a v1.0.295 instala o CLI 2.1.337»; grep -n 'claude-code-action@' .github/workflows/onion-review.yml → l.349 e l.534 com o mesmo pin. A narrativa declara que a 2.1.337 não foi observada em sessão (CU7 limpo)."
+  },
+  {
+   "alvo": "Q_SUBIR_SDK_DO_BRIDGE_0_3_337_E_PIN_DO_REVISOR_V1_0_295_1205",
+   "veredito": "SUSTENTA",
+   "nota": "tm.sh item.read SAC-432 --lean → state In Progress; tm.sh item.read SAC-432 → há comentário com «0.3.337 (13 versões atrás do host 2.1.337); pin do revisor do CI v1.0.290 (CLI 2.1.332)». Ressalva sem reprovação: o título da SAC-432 ainda diz 0.3.334 e v1.0.292, e o nó não diz que o PR onion-bridge #112 (SDK 0.3.323 para 0.3.332) segue OPEN, mergedAt null (gh pr view 112), o que a r29 registrava. Ao subir o SDK para 0.3.337 o bridge passa a receber a mudança da 2.1.337 l.91 (SDK sai 1 quando o auto mode não confere): ver o veredito do E_CLAUDE_P."
+  },
+  {
+   "alvo": "E_DERIVA_DO_CITED_DIRECTIVE_ERA_RENOMEACAO_E_FOI_CURADA_1205",
+   "veredito": "EXAGERA",
+   "nota": "A medição reproduz: as locais dos 8 binários são exatamente as que o nó lista (máscara 2.1.330 o,r,g; 2.1.331-332 n,o,g; 2.1.333-335 n,r,g; 2.1.336-337 o,s,g); o molde novo acha os 3 trechos nos 8 binários e na cópia; o molde ANTIGO (git show HEAD) reprova a 2.1.330, a 2.1.334 e a 2.1.337 nos trechos 1 e 3; LC_ALL=C lint-selftest.sh --families cited_directive → rc 0 em 18 s, (f), (g1) e (g2) verdes; a cópia umt/jFr/WFr/yDe do cited-directive-check.sh está literal no binário 2.1.337 (v_a difere só na representação do \\n no template, mesmo sentido). O que exagera é CU8: o comentário da cura diz «TODO identificador é curinga, e o que sobra literal é o comportamento», e o molde não exige nomes DISTINTOS entre curingas. Ele aceita formas com outro comportamento: (1) `(o,s)=>{let s=e[s-1];…` — ⟨S⟩=⟨R⟩; o molde antigo REPROVAVA (s era literal), o novo aceita, e em node é SyntaxError «Identifier 's' has already been declared»: aceitação NOVA trazida pela cura; (2) `let g=v_a(h[1]??\"\");if(g)g.push(…` — ⟨H⟩=⟨S⟩, em node TypeError «g.push is not a function»; (3) `for(let o of[...o,...s])` — ⟨G⟩=⟨N⟩, ReferenceError (TDZ). Os 3 mutantes do (g2) não testam colisão de nome. Teto antigo que segue, sem reprovação desta cura: ⟨F⟩, ⟨B⟩ e ⟨I⟩ não se amarram entre os trechos, então trocar jFr por WFr no laço ou chamar outra função no lugar da máscara também passa (passava no molde antigo). Conserto: exigir nomes distintos por trecho e pôr um mutante de colisão no (g2).",
+   "criterio": {
+    "id": "CU8_CURA_DO_MOLDE_ACEITA_COMPORTAMENTO_DIFERENTE",
+    "comando": "extrair o bloco CDPY de _cd_struct para <mktemp -d>/molde.py; gravar a forma do (g1) e o mutante sed 's/let g=e\\[s-1\\];return g===\"!\"||g===\"`\"?o/let s=e[s-1];return s===\"!\"||s===\"`\"?o/'; python3 -I molde.py <mutante> → saída vazia (aceito); o mesmo com o molde de git show HEAD:.claude/validation/lint-selftest.sh → reprova o trecho 1; node com a forma mutada → SyntaxError"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "o molde com a condição de nomes distintos: trocar `if not re.search(rx, data)` por `ok = any(len(set(m.groupdict().values())) == len(m.groupdict()) for m in re.finditer(rx, data))` e reprovar se não ok; e um 4º mutante no (g2) com colisão de nome",
+    "medida": "medido num mktemp -d: a variante distinta aceita a forma do (g1), os 8 binários versions/2.1.330 a 2.1.337 e a cópia do cited-directive-check.sh (saída vazia nos 10), e reprova os 3 mutantes de colisão (⟨S⟩=⟨R⟩ no trecho 1; ⟨H⟩=⟨S⟩ e ⟨G⟩=⟨N⟩ no trecho 3) que o molde da cura aceita"
+   }
+  },
+  {
+   "alvo": "E_MONITOR_QUE_ACORDA_SUBAGENTE_E_VIZINHO_DA_GUARDA_DE_FUNDO_1205",
+   "veredito": "EXAGERA",
+   "nota": "A l.31 da 2.1.337 confere byte a byte, e a guarda l.6-11 diz o que o nó diz. O que exagera é a separação «defeito vizinho, que a nota não diz curar»: o próprio cabeçalho da guarda (l.7-8) diz que os subagentes pararam «aguardando o monitor», e os transcritos dos 4 incidentes de 2026-11-05 mostram que 3 deles usaram a ferramenta Monitor: guard-plugin-fix-4 (Monitor 4 vezes, run_in_background 3), persona-postrun (Monitor 5, run_in_background 1), route-paper-conductor (Monitor 5, run_in_background 1); só o guard-plugin-finish-2 esperou sem Monitor (Monitor 0, run_in_background 3). Então a cura da 2.1.337 descreve a forma de 3 dos 4 incidentes que motivaram a guarda, e não um defeito vizinho. A conclusão «a guarda fica» segue de pé (o caso do finish-2 e o Bash de fundo sem Monitor não estão na nota, e nada foi medido na 2.1.337), mas o motivo está errado. O nó também não liga a SAC-768 (Backlog desde 03/12: a guarda não segurou e 2 colegas de time ficaram ociosos esperando fundo).",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "sed -n 6,11p .claude/hooks/pretooluse-subagent-background-wait.sh; para cada agent-a{guard-plugin-fix-4,persona-postrun,route-paper-conductor,guard-plugin-finish-2}-*.jsonl em projects/-home-…-onion-evolve/1c3b4688-…/subagents: grep -c '\"name\":\"Monitor\"' e grep -c '\"run_in_background\":true'"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "a classificação dos 4 incidentes pela forma da espera, já medida nos transcritos, dá ao reteste (SAC-810) o alvo exato: o caso Monitor (3 de 4) é o que a 2.1.337 diz curar e é o que se retesta para afrouxar; o caso Bash de fundo sem Monitor (finish-2) não está na nota e mantém a guarda",
+    "medida": "grep nos 4 transcritos de subagente do dia 2026-11-05: Monitor 4/5/5/0 e run_in_background 3/1/1/3; tm.sh search.query 'Retestar' → SAC-810 «Retestar na 2.1.337 se o fim de Bash de fundo e de Monitor acorda subagente»"
+   }
+  },
+  {
+   "alvo": "Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205",
+   "veredito": "SUSTENTA",
+   "nota": "A pergunta é a certa e o card existe: tm.sh search.query '2.1.337' → SAC-810 «[core] Retestar na 2.1.337 se o fim de Bash de fundo e de Monitor acorda subagente (guarda de fundo)». Ressalvas: a narrativa diz «Issue no Linear: ver SYNTHESIS», e a SYNTHESIS não existe; nomear SAC-810 no nó. O reteste deve usar a classificação medida pelo juiz (3 de 4 incidentes com Monitor) e incluir a SAC-768 (colegas de time ociosos em 03/12, guarda que não segurou)."
+  },
+  {
+   "alvo": "E_CLAUDE_P_SAI_1_SEM_AUTO_MODE_NAO_PEGA_A_CASA_1205",
+   "veredito": "EXAGERA",
+   "nota": "A l.91 da 2.1.337 confere, e as três linhas citadas também: onion-review.yml l.421 e l.606 «--permission-mode default», ops/chat-runner.sh l.658 «--permission-mode\", \"default\"». A conclusão (nada da casa roda em auto mode) se sustenta, mas o label diz «os dois caminhos headless da casa», e há mais: ops/testing/permissions-deny-bench.py l.453 roda `claude -p` com --permission-mode vindo das chamadas l.526-646 (default e bypassPermissions); e o bridge é run de SDK (o item fala de «claude -p and SDK runs»), com o modo do admin por env PERMISSION_MODE (onion-bridge src/config.ts l.59, default \"default\"; deploy/DEPLOY.md l.79 manda bypassPermissions). O bridge recebe a mudança quando o SDK subir para 0.3.337, que é o que o Q_SUBIR propõe, e o nó não o enumera. O valor vivo do PERMISSION_MODE em produção não foi lido (está no arquivo de ambiente, fora do alcance do juiz).",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "grep -n -- '--permission-mode' .github/workflows/onion-review.yml ops/chat-runner.sh; grep -n 'run_session(' ops/testing/permissions-deny-bench.py; no onion-bridge: grep -n 'PERMISSION_MODE' src/config.ts deploy/DEPLOY.md"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "o censo completo dos caminhos headless com o modo de cada um: revisor do CI (default, 2 jobs), chat-runner (default), permissions-deny-bench (default e bypassPermissions) e bridge SDK (PERMISSION_MODE, documentado bypassPermissions); nenhum usa auto, então a conclusão fica de pé com a enumeração certa",
+    "medida": "grep nos quatro sítios: onion-review.yml l.421 e l.606; chat-runner.sh l.658; permissions-deny-bench.py l.526, l.532, l.535, l.551, l.575, l.598, l.624, l.646 (modos default e bypassPermissions); onion-bridge src/config.ts l.59 e deploy/DEPLOY.md l.79"
+   }
+  },
+  {
+   "alvo": "E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA_1205",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz. grep -c Interrupt .claude/settings.json → 0 (eventos hoje: InstructionsLoaded, PostModelSwitch, PostToolUse, PreCompact, PreModelSwitch, PreToolUse, SessionEnd, SessionStart, Stop, UserPromptSubmit); grep -rl '^background:' .claude/skills .claude/commands → 0; git ls-files | grep -E '^plugins/[^/]+/bin/' → 0 (e git ls-files plugins/ → 0); grep 'plugin install' nos hooks → nada. Todas as l.N citadas conferem. Ressalva sem reprovação: a superfície real do aviso de bin/ é ops/publish-door.sh l.885, que roda `claude plugin validate --strict` em cada plugin montado (a 2.1.336 l.11 faz o --strict reprovar plugin com bin/); .claude/utils/marketplace/assemble-plugin.sh não monta bin/ (grep sem achado), então a conclusão fica."
+  }
+ ],
+ "omissoes": [
+  {
+   "item": "1. 2.1.337 l.36: processos auxiliares só-leitura das extensões de IDE e do app de desktop apareciam como sessões em /list-agents e no `claude agents`, aceitando mensagens que ninguém lia",
+   "superficie": "cinco consumidores do `claude agents --json` no core: .claude/validation/baton-pulse.sh l.299, ops/session-open.sh l.168, ops/onion-attach.sh l.159, .claude/utils/orchestration/restart-drain.sh l.396 e session-liveness.sh (classify); a contagem de sessões vivas do /meta:baton e a resolução do id no session-open passam por ela",
+   "medida": "versions/2.1.334 agents --json e versions/2.1.337 agents --json, rc 0 nos dois → 9 entradas nos dois, todas kind interactive (5 idle, 4 busy): neste host não há auxiliar de IDE, então nada mudou aqui. Adotante com VS Code ou desktop na mesma conta veria sessões-fantasma antes da 2.1.337. Sem nó e sem declaração na rodada."
+  },
+  {
+   "item": "2. SAC-768 (Backlog desde 2026-12-03): a guarda de fundo em subagente não segurou e 2 colegas de time ficaram ociosos esperando processo em fundo",
+   "superficie": ".claude/hooks/pretooluse-subagent-background-wait.sh (o mesmo hook que o E_MONITOR julga) e a 2.1.337 l.31",
+   "medida": "tm.sh item.read SAC-768 --lean → Backlog, criado em 2026-12-03, hipóteses (colega sem agent_id, fundo por & ou nohup, guarda fora do settings). A rodada liga a 2.1.337 à guarda e abre o reteste SAC-810 sem citar a SAC-768. O juiz não localizou os transcritos dos dois colegas (find por superacao-b-764 achou só o transcrito da sessão principal), então a forma da espera deles (Monitor ou Bash) segue NÃO MEDIDA: o reteste deve medir."
+  },
+  {
+   "item": "3. 2.1.335 l.22 (vários agentes com isolamento por worktree ao mesmo tempo falhavam com «failed to read commondir») e 2.1.337 l.14 (sessões em worktree e subagentes recusavam comandos que nomeiam caminho ou branch como `tests/eval` ou `x/source`)",
+   "superficie": "o core trabalha em worktree e com branch de barra: a skill onion-orchestration (SKILL.md l.79 e l.281-292) e o /meta:orchestrate mandam `isolation: 'worktree'` por worker; esta rodada roda na worktree chore/cc-update-2-1-337",
+   "medida": "git worktree list → 75 worktrees; git branch → 402 de 604 branches locais com barra (convenção <tipo>/<nome>). A recusa da l.14 cai exatamente nessa forma, e a rodada não mediu nem declarou se alguma sessão ou subagente do core foi recusado entre 2.1.334 e 2.1.336. Sem nó."
+  },
+  {
+   "item": "4. 2.1.337 l.23: lançamentos paravam quando `--allowedTools` ou `--tools` traziam nome antigo de ferramenta ou `*` puro (regressão da 2.1.333)",
+   "superficie": ".github/workflows/onion-review.yml l.420 e l.605 (`--allowedTools Read Grep Glob Bash`) e ops/chat-runner.sh l.658 (`--tools Read`); a r29 tinha o nó E_ALLOWEDTOOLS_DO_REVISOR_PASSA_NA_2_1_334_1202 sobre o mesmo flag",
+   "medida": "grep -n -- '--allowedTools\\|--tools' nos dois arquivos → só nomes atuais, sem `*`: a casa não cai na regressão. O pin atual instala a 2.1.332 (antes da regressão) e a v1.0.295 instala a 2.1.337 (com a cura), então a subida pula a janela 2.1.333-2.1.336. Medido sem efeito, mas não declarado na rodada, que deixou de carimbar o nó da r29."
+  }
+ ],
+ "cu4_superacao": "As três superações têm alvo e o estado caiu. Os três ids existem na r29 (grep -n: E_HOST… l.55, Q_SUBIR… l.71, E_DERIVA… l.168). E_HOST da r29 (host 2.1.334, processo 2.1.333) caiu: hoje claude --version → 2.1.337 e o censo dá processo 2.1.334. Q_SUBIR da r29 (alvos 0.3.334 e v1.0.292) caiu: currency-census.sh dá alvos 0.3.337 e v1.0.295; a SAC-432 segue In Progress e o #112 do onion-bridge segue OPEN. E_DERIVA da r29 («segue vermelha») caiu: lint-selftest.sh --families cited_directive → rc 0, (f) verde, e o molde antigo reprova a 2.1.330, a 2.1.334 e a 2.1.337 (renomeação). Nenhum outro nó da r29 cai pela medição de hoje: as duas perguntas abertas (janela de autocompact e reteste do correio do time) não são derrubadas por nenhum item do delta (2.1.336 l.54 muda só o used_percentage da status line, e o core não tem statusLine em .claude/settings.json nem leitor de used_percentage).",
+ "cu6_cu7": "CU6 limpo: grep -rnE '/home/|/tmp/|~/|@[a-z0-9.-]+\\.[a-z]' na pasta da rodada fora de data/2.1.33*.txt → só a linha do próprio critério no judge-verdicts.json; kg-contract-check.sh no grafo → «conforme ao contrato». CU7: nenhum nó afirma efeito da 2.1.335-2.1.337 como observado em sessão viva; E_HOST, E_MONITOR e E_DERIVA declaram que a sessão roda a 2.1.334 e que a medição foi por CHANGELOG e binário em disco."
+}
