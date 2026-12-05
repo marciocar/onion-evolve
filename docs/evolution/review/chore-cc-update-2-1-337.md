@@ -13,6 +13,7 @@ duration_min: 6
 findings_fixed: 4
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: "Três refutadores separados em paralelo (general-purpose, lentes maquinaria, o artefato mente? e pelo lado do adotante), só leitura, mktemp -d, sem o contexto da conversa, com mandato de REFUTAR; não escreveram a mudança. Re-revisão do bloqueio curado por um quarto refutador sobre 0238dfb97..555a978b3."
 nota: "tokens = soma dos três refutadores pelo relógio do harness (100907 + 108863 + 107182); duração = a parede do mais lento (360 s, arredondada); a re-revisão não está somada; o reviewed_head foi movido de 555a978b3 (o head lido na re-revisão) para 392efce61 porque o delta entre os dois é só o resíduo, o carimbo do ciclo (docs/evolution/cycle/SAC-801.json) e o encurtamento de dois rótulos de nó pedido pelo contrato KG-SSOT, sem código."
 ---
