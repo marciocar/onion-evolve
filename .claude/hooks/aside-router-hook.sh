@@ -3,7 +3,8 @@
 #
 # Registrado em .claude/settings.json no array UserPromptSubmit (ao lado do farol de sessão).
 # Fluxo: lê o prompt → o motor .claude/validation/aside-router.sh detecta o marcador tipado no
-# INÍCIO da mensagem → injeta a DIRETIVA DE ROTA como additionalContext (recall, não gate).
+# INÍCIO da mensagem (ou a pergunta da batuta, sem marcador, SAC-827) → injeta a DIRETIVA DE ROTA como
+# additionalContext (recall, não gate).
 #
 # Disciplina de motd: SILENCIOSO quando não há marcador (custo-zero). NUNCA bloqueia (sem exit 2 —
 # o maestro é fonte confiável, R15.2). NUNCA falha a sessão (exit 0 sempre).

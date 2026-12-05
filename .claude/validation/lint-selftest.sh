@@ -2847,6 +2847,10 @@ run_aside_router_baton_selftests() {
   _arb_mutant M3 'teto da mensagem curta removido (a longa dispara)' '/-le "\$BATON_MAX_BYTES"/d'
   _arb_mutant M4 'exclusão depois de marcador de efeito removida (nota:/reforço: disparam a batuta)' 's/\*" CORRECTION "\*|\*" DIRECTIVE "\*|\*" NOTE "\*|/*" CORRECTION_X "*|/'
   _arb_mutant M5 'Á maiúsculo removido (COMO ESTÁ some em LC_ALL=C)' 's/est(á|Á|a)/est(á|a)/'
+  _arb_mutant M6 'saída antecipada na 1ª linha vazia (a pergunta na 2ª linha some)' '/# 1ª linha vazia não tem marcador/a\  [ -n "$line" ] || return 0'
+  _arb_mutant M7 'Ó maiúsculo removido (PRÓXIMOS some em LC_ALL=C)' 's/pr(ó|Ó|o)ximos/pr(ó|o)ximos/'
+  _arb_mutant M8 'junção das linhas removida (a pergunta quebrada em duas linhas some)' "s/| tr '.n' ' ')\"\$/| cat)\"/"
+  _arb_mutant M9 'fim da mensagem removido em «próximos passos e tempos» (outro assunto dispara)' 's/tempos\[\[:space:\]?.!\]\*\$/tempos/'
   cp "$orig" "$eng"; rm -rf "$d"
 }
 
