@@ -2,7 +2,8 @@
 branch: fix/lint-speed-792
 pr: 1842
 date: 2026-12-05
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 85758c846ae6f8fc23d82ba4be824adac7fdc32fbedf5a5b49598ec08c529d35
+reviewed_code_sha256: d2c12a96cad445a458f08541b17cb2abf8b039cd98813798a62cbe866663026d
 reviewed_head: ec48226b505c86870725fa4565e02fe8d544d65a
 findings_total: 12
 findings_real: 7
