@@ -142,7 +142,7 @@ nodes:
     impact: 3
     confidence: 0.7
     verified_at: "2026-12-05"
-    verified_against: "community-peek.sh com «jobserver parallel tests», «test concurrency shared machine» e «make jobserver», --since-days 30, em 2026-12-05: hn 200, hn-comments 200, github 200, lobsters 200 nas três; 1 leitura de PR do GitHub (NixOS/nixpkgs#594615, 200)"
+    verified_against: "community-peek.sh com «jobserver parallel tests», «test concurrency shared machine» e «make jobserver», --since-days 30, em 2026-12-05: hn 200, hn-comments 200, github 200, lobsters 200 nas três; 1 leitura de PR do GitHub (NixOS/nixpkgs#594615, 200); os estados dos demais PRs (MERGED, OPEN, CLOSED) e a divisão 13 PRs e 3 issues foram conferidos pelo refutador isolado em 2026-12-05 (5 gh pr view e 1 busca search/issues), fora da conta das 13 chamadas da espiada"
     x_peek_level: 1
     x_peek_reversibility: two-way
     x_peek_severity: 4
