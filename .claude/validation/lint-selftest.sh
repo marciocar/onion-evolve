@@ -66870,45 +66870,71 @@ run_private_repo_cite_selftests() {
   # (s6) O CARIMBO DO CICLO DEPOIS DO REBASE (SAC-826): o pr-finalize --rebase reescreve a cabeça e o force-push deixa o
   #      pre_pr_head do carimbo docs/evolution/cycle/<CARD>.json inalcançável — a REGRA 125 (PR de maquinaria traz o
   #      carimbo do ciclo com recibos) o tolera de propósito e decide pelo code_id, e esta camada o reprovava como HARD
-  #      (3 ocorrências em 05/12: SAC-797, SAC-782, SAC-811). Monta o rebase DE VERDADE (commit na branch, main anda,
-  #      rebase), grava o carimbo com o head velho e confere: o pre_pr_head do carimbo na forma do gravador cala; as
-  #      vizinhas acusam — outro hex inalcançável no MESMO carimbo (a chave base), o mesmo JSON fora de
-  #      docs/evolution/cycle/ e o carimbo com chave que o gravador não escreve. Mutante: tirar a isenção → o
-  #      pre_pr_head volta a acusar (prova que ela é load-bearing e que o cenário reproduz o defeito).
-  local sb6 h6 o6 r6 om6 mt6 st6
+  #      (3 ocorrências em 05/12: SAC-797, SAC-782, SAC-811). Monta o rebase DE VERDADE (2 commits na branch, main anda,
+  #      rebase) e grava os carimbos por json.dump na forma do write_stamp (indent 1, chaves ordenadas, as 11 chaves).
+  #      O legítimo cala; cada condição da isenção tem a sua vizinha que acusa (passada adversarial do SAC-826, um
+  #      mutante por condição): o MESMO hex em outra chave (base), o pre_pr_head e outro hex na MESMA linha (chave
+  #      duplicada, o JSON segue válido), dois pre_pr_head com o 1º de outro commit (o json.loads fica com o último),
+  #      o caminho com prefixo, chave a mais, chave a menos, card ≠ nome do arquivo, schema v2 e code_id de 63.
+  local sb6 h6 x6 o6 r6 om6 mt6 oc6 f6 n6 bad6=""
   if sb6="$(_prc_box "${chk}")" \
      && ( cd "${sb6}" && git checkout -q -b feat && mkdir -p src && echo 'x' > src/a.sh && git add -A \
-          && _prc_git "${sb6}" commit -qm code && git rev-parse HEAD > .git/h6 && git checkout -q main \
+          && _prc_git "${sb6}" commit -qm code1 && git rev-parse HEAD > .git/x6 && echo 'y' > src/b.sh && git add -A \
+          && _prc_git "${sb6}" commit -qm code2 && git rev-parse HEAD > .git/h6 && git checkout -q main \
           && echo 'm' > m.sh && git add -A && _prc_git "${sb6}" commit -qm main-anda \
           && git update-ref refs/remotes/origin/main HEAD && git checkout -q feat \
           && _prc_git "${sb6}" rebase -q main ) >/dev/null 2>&1; then
-    h6="$(cat "${sb6}/.git/h6")"
+    h6="$(cat "${sb6}/.git/h6")"; x6="$(cat "${sb6}/.git/x6")"
     mt6="${sb6}/.claude/validation/mut-s6.sh"
-    st6='{\n "base": "%s",\n "card": "%s",\n "code_id": "%s",\n "pre_pr_head": "%s",\n "schema": "onion.cycle-stamp/v1",\n "stages": {}%s\n}\n'
-    mkdir -p "${sb6}/docs/evolution/cycle" "${sb6}/r/data"
-    # shellcheck disable=SC2059
-    printf "${st6}" origin/main SAC-1 "$(printf '%064d' 0 | tr 0 a)" "${h6}" '' > "${sb6}/docs/evolution/cycle/SAC-1.json"
-    # shellcheck disable=SC2059
-    printf "${st6}" "${h6}" SAC-2 "$(printf '%064d' 0 | tr 0 b)" "${h6}" '' > "${sb6}/docs/evolution/cycle/SAC-2.json"
-    # shellcheck disable=SC2059
-    printf "${st6}" origin/main SAC-3 "$(printf '%064d' 0 | tr 0 c)" "${h6}" '' > "${sb6}/r/data/SAC-3.json"
-    # shellcheck disable=SC2059
-    printf "${st6}" origin/main SAC-4 "$(printf '%064d' 0 | tr 0 d)" "${h6}" ',\n "extra": 1' > "${sb6}/docs/evolution/cycle/SAC-4.json"
+    python3 -I -B - "${sb6}" "${h6}" "${x6}" <<'PY6'
+import json, os, sys
+sb, h, x = sys.argv[1:4]
+DEL = object()
+def stamp(card, **over):
+    d = {"schema": "onion.cycle-stamp/v1", "card": card, "path": "full", "receipt_policy": "required",
+         "began_at": "2026-12-05T00:00:00.000Z", "pre_pr_head": h, "code_id": "a" * 64, "delivery": "pr",
+         "target": None, "base": "origin/main", "stages": {}}
+    for k, v in over.items():
+        if v is DEL: d.pop(k)
+        else: d[k] = v
+    return json.dumps(d, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+def w(rel, text):
+    p = os.path.join(sb, rel); os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, "w", encoding="utf-8").write(text)
+C = "docs/evolution/cycle/"
+w(C + "SAC-1.json", stamp("SAC-1"))
+w(C + "SAC-2.json", stamp("SAC-2", base=h))
+w(C + "SAC-6.json", stamp("SAC-6").replace(f'"pre_pr_head": "{h}",', f'"pre_pr_head": "{h}", "base": "{h}",'))
+w(C + "SAC-7.json", stamp("SAC-7").replace(f' "pre_pr_head": "{h}",', f' "pre_pr_head": "{x}",\n "pre_pr_head": "{h}",'))
+w("x/" + C + "SAC-3.json", stamp("SAC-3"))
+w(C + "SAC-4.json", stamp("SAC-4", extra=1))
+w(C + "SAC-10.json", stamp("SAC-10", target=DEL))
+w(C + "SAC-5.json", stamp("SAC-9"))
+w(C + "SAC-8.json", stamp("SAC-8", schema="onion.cycle-stamp/v2"))
+w(C + "SAC-9.json", stamp("SAC-9", code_id="a" * 63))
+PY6
     if o6="$(env -u ONION_PRIVATE_CLONES LC_ALL=C bash "${sb6}/.claude/validation/private-repo-cite-check.sh" "${sb6}" --tsv 2>&1)"; then r6=0; else r6=$?; fi
-    if [[ "${h6}" == *[0-9]* && "${h6}" == *[a-f]* ]] && ! git -C "${sb6}" merge-base --is-ancestor "${h6}" HEAD \
-       && [ "${r6}" -eq 1 ] && ! grep -q $'\tdocs/evolution/cycle/SAC-1.json\t' <<< "${o6}" \
-       && grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\tdocs/evolution/cycle/SAC-2.json\tlinha 2:' <<< "${o6}" \
-       && ! grep -q $'\tdocs/evolution/cycle/SAC-2.json\tlinha 5:' <<< "${o6}" \
-       && grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\tr/data/SAC-3.json\tlinha 5:' <<< "${o6}" \
-       && grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\tdocs/evolution/cycle/SAC-4.json\tlinha 5:' <<< "${o6}" \
-       && [ "$(grep -c 'HEX-NAO-CONFERIDO-EM-DADO' <<< "${o6}")" -eq 3 ] && ! grep -q "${h6}" <<< "${o6}"; then
-      record_pass "private-repo-cite: (s6) pre_pr_head inalcançável depois de um rebase no carimbo do ciclo cala; o hex em outra chave do carimbo, o mesmo JSON fora de docs/evolution/cycle/ e o carimbo com chave estranha seguem HEX-NAO-CONFERIDO-EM-DADO"
-    else record_fail "private-repo-cite: (s6) carimbo do ciclo depois do rebase" "rc=${r6} h=${h6:0:12}; [$(tr '\n' '|' <<< "${o6}" | head -c 400)]"; fi
+    # a linha esperada de cada vizinha, medida no arquivo (nunca contada à mão)
+    for f6 in "docs/evolution/cycle/SAC-2.json:\"base\"" "docs/evolution/cycle/SAC-6.json:\"pre_pr_head\"" \
+              "docs/evolution/cycle/SAC-7.json:${x6}" "x/docs/evolution/cycle/SAC-3.json:\"pre_pr_head\"" \
+              "docs/evolution/cycle/SAC-4.json:\"pre_pr_head\"" "docs/evolution/cycle/SAC-10.json:\"pre_pr_head\"" \
+              "docs/evolution/cycle/SAC-5.json:\"pre_pr_head\"" "docs/evolution/cycle/SAC-8.json:\"pre_pr_head\"" \
+              "docs/evolution/cycle/SAC-9.json:\"pre_pr_head\""; do
+      n6="$(grep -n -m1 -F "${f6#*:}" "${sb6}/${f6%%:*}" | cut -d: -f1)"
+      grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\t'"${f6%%:*}"$'\tlinha '"${n6}"':' <<< "${o6}" || bad6="${bad6} ${f6%%:*}"
+    done
+    if [[ "${h6}" == *[0-9]* && "${h6}" == *[a-f]* && "${x6}" == *[0-9]* && "${x6}" == *[a-f]* ]] \
+       && ! git -C "${sb6}" merge-base --is-ancestor "${h6}" HEAD && ! git -C "${sb6}" merge-base --is-ancestor "${x6}" HEAD \
+       && [ "${r6}" -eq 1 ] && [ -z "${bad6}" ] && ! grep -q $'\tdocs/evolution/cycle/SAC-1.json\t' <<< "${o6}" \
+       && [ "$(grep -c $'\tdocs/evolution/cycle/SAC-2.json\t' <<< "${o6}")" -eq 1 ] \
+       && ! grep -q -e "${h6}" -e "${x6}" <<< "${o6}"; then
+      record_pass "private-repo-cite: (s6) pre_pr_head inalcançável depois de um rebase no carimbo do ciclo cala; as 9 vizinhas (mesmo hex noutra chave, outro hex na mesma linha, pre_pr_head duplicado, caminho, chave a mais e a menos, card, schema, code_id) seguem HEX-NAO-CONFERIDO-EM-DADO"
+    else record_fail "private-repo-cite: (s6) carimbo do ciclo depois do rebase" "rc=${r6} faltou:[${bad6}]; [$(tr '\n' '|' <<< "${o6}" | head -c 400)]"; fi
     # (s6-clone) a isenção é só da camada HEX: com ONION_PRIVATE_CLONES apontando um clone onde o pre_pr_head é commit
     #      (o próprio sandbox, que guarda o objeto do head velho), a COMMIT-PRIVADO-EM-DADO segue acusando a linha
-    local oc6
+    n6="$(grep -n -m1 -F '"pre_pr_head"' "${sb6}/docs/evolution/cycle/SAC-1.json" | cut -d: -f1)"
     oc6="$(ONION_PRIVATE_CLONES="${sb6}" LC_ALL=C bash "${sb6}/.claude/validation/private-repo-cite-check.sh" "${sb6}" --tsv 2>&1 || true)"
-    if grep -q $'^HARD\tCOMMIT-PRIVADO-EM-DADO\tdocs/evolution/cycle/SAC-1.json\tlinha 5:' <<< "${oc6}" \
+    if grep -q $'^HARD\tCOMMIT-PRIVADO-EM-DADO\tdocs/evolution/cycle/SAC-1.json\tlinha '"${n6}"':' <<< "${oc6}" \
        && ! grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\tdocs/evolution/cycle/SAC-1.json\t' <<< "${oc6}"; then
       record_pass "private-repo-cite: (s6-clone) a isenção é só da camada HEX: o pre_pr_head que é commit de clone privado segue COMMIT-PRIVADO-EM-DADO"
     else record_fail "private-repo-cite: (s6-clone) camada de clones" "[$(tr '\n' '|' <<< "${oc6}" | head -c 300)]"; fi
@@ -66916,12 +66942,28 @@ run_private_repo_cite_selftests() {
     if python3 -I -B -c 'import sys; s=open(sys.argv[1]).read(); a="if sh and m.group(0).lower() == sh and STAMP_HEAD_LINE.fullmatch(line):"; assert s.count(a)==1; open(sys.argv[2],"w").write(s.replace(a,"if False:"))' \
          "${sb6}/.claude/validation/private-repo-cite-check.sh" "${mt6}" 2>/dev/null; then
       om6="$(env -u ONION_PRIVATE_CLONES LC_ALL=C bash "${mt6}" "${sb6}" --tsv 2>&1 || true)"
-      if grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\tdocs/evolution/cycle/SAC-1.json\tlinha 5:' <<< "${om6}"; then
+      if grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\tdocs/evolution/cycle/SAC-1.json\tlinha '"${n6}"':' <<< "${om6}"; then
         record_pass "private-repo-cite: (s6-mut) sem a isenção do carimbo → o pre_pr_head do rebase volta a acusar HEX-NAO-CONFERIDO-EM-DADO (mutante morde)"
       else record_fail "private-repo-cite: (s6-mut) mutante NÃO morde" "[$(tr '\n' '|' <<< "${om6}" | head -c 300)]"; fi
     else record_fail "private-repo-cite: (s6-mut) mutante não aplicou" "âncora ausente/não-única no guard"; fi
     rm -rf "${sb6}"
   else record_fail "private-repo-cite: (s6) carimbo do ciclo depois do rebase" "sandbox ou rebase falhou"; rm -rf "${sb6:-/nonexistent}"; fi
+  # (s6-keys) a lista STAMP_KEYS da guarda é IGUAL às chaves que o write_stamp grava: chave nova no gravador sem eco na
+  #      guarda devolveria o defeito do SAC-826 em silêncio (refutador de correção, achado 2). Lê as duas fontes.
+  local ck6
+  if ck6="$(python3 -I -B - "${REPO_ROOT}/.claude/validation/engineer-cycle.sh" "${chk}" <<'PYK'
+import re, sys
+w = open(sys.argv[1], encoding="utf-8").read(); g = open(sys.argv[2], encoding="utf-8").read()
+blk = w[w.index("stamp = {'schema'"):]; blk = blk[:blk.index("'stages':") + len("'stages':")]
+wk = set(re.findall(r"'([a-z_]+)':", "\n".join(l for l in blk.splitlines() if not l.lstrip().startswith("#"))))
+gm = re.search(r"STAMP_KEYS = \{([^}]*)\}", g)
+gk = set(re.findall(r'"([a-z_]+)"', gm.group(1))) if gm else set()
+print(" ".join(sorted(wk ^ gk)) if wk and gk else "NAO-LI")
+sys.exit(0 if wk and wk == gk else 1)
+PYK
+)"; then
+    record_pass "private-repo-cite: (s6-keys) STAMP_KEYS da guarda = as chaves do write_stamp (engineer-cycle.sh)"
+  else record_fail "private-repo-cite: (s6-keys) STAMP_KEYS diverge do write_stamp" "diferença: ${ck6}"; fi
   # (d) SÓ O TOCADO É JULGADO (o histórico fica)
   if _prc_case_scope "${chk}"; then record_pass "private-repo-cite: (d) grafo que o diff não toca não é julgado (o histórico fica)"
   else record_fail "private-repo-cite: (d) escopo" "o grafo fora do diff foi julgado, ou o novo não"; fi
