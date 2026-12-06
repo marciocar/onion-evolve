@@ -2,8 +2,7 @@
 branch: chore/vendor-kg-ssot-4.66.0
 pr: pendente
 date: 2026-12-06
-reviewed_diff_sha256: 797833fbf25f93a0e293f999fa15f22831c62d642a6dcf015e20fce98052eba5
-reviewed_code_sha256: 2e086c29bbbb686318018b2b69fbab2f4b7a3e021bcdbe5da6a673441d8760a2
+reviewed_diff_sha256: pendente
 reviewed_head: bf45d8da5
 findings_total: 5
 findings_real: 1
@@ -55,3 +54,4 @@ Nenhum: o diff é vendor gerado pela ferramenta da fonte e base regravada pelo g
 - O `_ensure_repo` do writer segue fora da trava do armazém: duas criações concorrentes da MESMA área nova pelo servidor ainda disputariam aquele `git init`. Hoje o servidor serializa as gravações no processo, então não há corrida medida; a mudança, se vier, é do writer, não desta subida.
 - O pre-commit do commit bf45d8da5 rodou o lint (0 HARD), mas a bancada foi barrada pelo load-lease (teto de 1800 s estourado); o commit saiu com `--no-verify` como checkpoint, e a bancada roda no `pr-finalize`.
 - A fan-out de quatro agentes do `/engineer:pre-pr` se reduziu a este refutador: o diff é de terceiro, gerado pela ferramenta, sem código nem doc do core.
+- Pré-voo pulado por escape declarado (`ONION_FINALIZE_SKIP_PREFLIGHT=1`, decisão do core em 2026-12-06): o vendor seleciona todas as famílias, então o pré-voo local é a bancada inteira na VPS (a 1ª rodada passou de 8 h disputando carga e foi parada pelo core); o CI hospedado é o juiz da bancada.
