@@ -461,6 +461,19 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.65.0` to `kg-ssot-v4.66.0`, nothing is required for the gate: the contract (v4.33), its identity and
+the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. It is a fix to
+`tools/kg_store.py` (manual, chapter 5), asked for by an adopter: several processes that open
+`kg_store.open_store(..., init=True)` on the same new, nested root at the same time no longer fail. The root is created
+with `exist_ok` (ancestors too), and the directory-and-not-a-symlink check still runs after it; in the git store,
+`git init` runs under the store lock (`.kg-store.lock`), and whoever arrives after it finds the `.git` ready. The vendor
+brings no new file. In the `gate` profile, only the table `spec/kg-contract-identities.json` changes, which gains the
+4.33 identity with the tag 4.65.0 (the identity itself does not change); `tools/kg_store.py` is in the full release,
+not in the `gate` profile. Measured on 2026-12-06 with 4 processes opening the same new root, 30 rounds per backend:
+before, 30, 29 and 28 rounds failed on `disk`, `versioned` and `git`; after, 0 of 30 on each. Bring the release with
+`python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.66.0 --source
+https://github.com/marciocar/kg-ssot`.
+
 From `kg-ssot-v4.64.0` to `kg-ssot-v4.65.0`, contract v4.33 comes in, SHOULD only: no graph that passed fails, and no
 MUST verdict changes. It is the verification profile, asked for by an adopter that checks every inference over a data
 set by an independent path before delivering it (manual, chapters 3 and 4): the node profile `x_verification`

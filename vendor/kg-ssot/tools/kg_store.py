@@ -429,7 +429,9 @@ class DiskStore:
                 ancestor = ancestor.parent
             self._check_root(ancestor)  # recusa antes de criar a pasta, não depois
             try:
-                self.root.mkdir(parents=True)
+                # exist_ok (nos ancestrais também): outro processo pode criar a raiz no intervalo desde o lexists. Um
+                # arquivo no lugar ainda falha aqui, e o symlink que alguém puser cai na conferência do lstat abaixo
+                self.root.mkdir(parents=True, exist_ok=True)
             except OSError as exc:
                 raise StoreError(_("could not create the root {root}: {error}").format(root=self.root, error=exc)) from exc
         try:
@@ -1480,7 +1482,7 @@ class GitStore(DiskStore):
         if not os.path.lexists(git):
             if not init or serve is not None:
                 raise StoreError(_("{root} has no .git (use init=True to create it)").format(root=self.root))
-            self._git("init", "-q", setup=True)
+            self._init_repo(git)
         st = os.lstat(git)
         if _is_link(st) or not stat.S_ISDIR(st.st_mode):
             raise StoreError(_("{path} must be a directory, not a symlink or a gitfile").format(path=git))
@@ -1501,11 +1503,38 @@ class GitStore(DiskStore):
                     raise StoreError(_("{path} is a symlink").format(path=p))
             current = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
             if LOCK not in current.split("\n"):
-                exclude.parent.mkdir(exist_ok=True)
-                exclude.write_text(current + ("" if current.endswith("\n") or not current else "\n") + LOCK + "\n",
-                                   encoding="utf-8")
+                lock = self._lock()  # outro processo abrindo a mesma raiz não lê o exclude no meio da escrita deste
+                try:
+                    current = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
+                    if LOCK not in current.split("\n"):
+                        exclude.parent.mkdir(exist_ok=True)
+                        exclude.write_text(current + ("" if current.endswith("\n") or not current else "\n") + LOCK
+                                           + "\n", encoding="utf-8")
+                finally:
+                    self._unlock(lock)
         except OSError as exc:
             raise StoreError(_("could not write to {path}: {error}").format(path=exclude, error=exc)) from exc
+
+    def _init_repo(self, git):
+        """O git init sob a trava do armazém: dois processos que criam a mesma raiz ao mesmo tempo não disputam o
+        .git (o git init concorrente falha no config e na cópia do modelo). Quem chega depois da trava acha o .git
+        pronto e segue. Sem trava de verdade (o caminho do Windows fora do Windows, sem msvcrt), quem perde o git init
+        tenta de novo: o git init num repo que já existe só o reinicializa."""
+        lock = self._lock()
+        try:
+            locked = lock is not None and lock[0] in ("flock", "msvcrt")
+            if locked and os.path.lexists(git):
+                return  # quem ganhou a trava fez o init inteiro antes de soltá-la
+            for attempt in range(1 if locked else 6):
+                try:
+                    self._git("init", "-q", setup=True)
+                    break
+                except StoreError:
+                    if locked or attempt == 5:
+                        raise
+                    time.sleep(0.05 * (attempt + 1))
+        finally:
+            self._unlock(lock)
 
     def _check_root(self, path):
         """O GitStore é o armazém que mora num repo: o próprio, na raiz (o __init__ confere o .git)."""

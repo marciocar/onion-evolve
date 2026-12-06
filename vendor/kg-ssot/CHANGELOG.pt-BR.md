@@ -10,6 +10,17 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.66.0] - 2026-12-06
+
+Sem mudança de contrato (segue v4.33) e sem mudança de veredito: uma correção no `kg_store.py`, a pedido de um
+adotante. O contrato do `.kg.yaml` não muda, a suíte de conformidade não muda (1041 casos), e o gate vendorizado não
+muda: o `kg_store.py` não está no perfil `gate`.
+
+- **Correção: criação concorrente de um armazém novo.** Vários processos que abrem `kg_store.open_store(..., init=True)`
+  na mesma raiz nova e aninhada ao mesmo tempo não falham mais: a raiz é criada com `exist_ok` (os ancestrais também),
+  e a conferência de diretório e não symlink continua depois dela; no armazém git, o `git init` roda sob a trava do
+  armazém (`.kg-store.lock`), e quem chega depois dela acha o `.git` pronto. A pedido de um adotante.
+
 ## [4.65.0] - 2026-12-05
 
 Contrato v4.33, só SHOULD: nenhum grafo que passava reprova, e nenhum veredito MUST muda. O perfil de verificação, a
