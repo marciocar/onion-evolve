@@ -657,8 +657,13 @@ if data_files:
     # 05/12 (SAC-797, SAC-782, SAC-811). A isenção é ESTREITA: só a camada HEX-NAO-CONFERIDO-EM-DADO, só o VALOR da chave
     # pre_pr_head, só na linha que é exatamente essa chave, e só no carimbo com a forma do gravador
     # (engineer-cycle.sh write_stamp): caminho docs/evolution/cycle/<CARD>.json, schema onion.cycle-stamp/v1, card = o
-    # nome do arquivo, chaves dentro das do gravador e code_id de 64 hex. Outro hex no carimbo, o mesmo campo fora dessa
-    # forma e a camada COMMIT-PRIVADO-EM-DADO (clones privados) seguem julgando.
+    # nome do arquivo, EXATAMENTE as chaves do gravador e code_id de 64 hex. Outro hex no carimbo e o mesmo campo fora
+    # dessa forma seguem julgados; a camada COMMIT-PRIVADO-EM-DADO (clones privados) também, mas SÓ onde há clones (o lint
+    # local, pelos irmãos do checkout): no CI ela fica vazia. RESÍDUO DECLARADO: no CI, um carimbo FORJADO à mão na forma
+    # do gravador com um commit privado no pre_pr_head passa — um sha solto, sem nome de repo, que o gravador nunca produz
+    # (ele grava o HEAD da própria worktree) e que a REGRA 125 já aceitava inalcançável. A lista STAMP_KEYS espelha o
+    # write_stamp: a bancada (s6) cobra que sejam iguais, e chave nova no gravador sem eco aqui volta ao HARD (falha fechada).
+    # O card nativo do ClickUp (hex misto) fica fora: isentá-lo abriria o prefixo curto de commit (SAC-839).
     STAMP_PATH = re.compile(r"docs/evolution/cycle/([A-Z][A-Z0-9]*-[0-9]+)\.json")
     STAMP_KEYS = {"schema", "card", "path", "receipt_policy", "began_at", "pre_pr_head", "code_id", "delivery", "target", "base", "stages"}
     STAMP_HEAD_LINE = re.compile(r'\s*"pre_pr_head":\s*"[0-9a-f]{40}",?\s*')
@@ -671,7 +676,7 @@ if data_files:
             d = json.loads(rd(os.path.join(root, f)))
         except Exception:
             return None
-        if not (isinstance(d, dict) and set(d) <= STAMP_KEYS and d.get("schema") == "onion.cycle-stamp/v1"
+        if not (isinstance(d, dict) and set(d) == STAMP_KEYS and d.get("schema") == "onion.cycle-stamp/v1"
                 and d.get("card") == m.group(1) and isinstance(d.get("code_id"), str) and re.fullmatch(r"[0-9a-f]{64}", d["code_id"])
                 and isinstance(d.get("pre_pr_head"), str) and re.fullmatch(r"[0-9a-f]{40}", d["pre_pr_head"])):
             return None
