@@ -2,20 +2,19 @@
 branch: feat/cycle-tm-living-map-821
 pr: 1847
 date: 2026-12-05
-reviewed_diff_sha256: ab1b6e026767b513ce95d616976c69cc35b489caf5c5a1478b61b88de3e54064
-reviewed_code_sha256: f35b1ea337bf3bcc8c4c2263541e1f8ff2c0beb42888c7b2001089a046ef0045
-reviewed_head: 517dc5d766e07fb05a45e0073901cdf39905eb48
-findings_total: 16
-findings_real: 15
+reviewed_diff_sha256: pendente
+reviewed_head: e9664a22f89eb26407e390902161e621f3953416
+findings_total: 21
+findings_real: 16
 findings_blocking: 3
-tokens: 694264
+tokens: 794133
 duration_min: 10
 findings_fixed: 9
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "3 refutadores isolados, um por lente (maquinaria, o artefato mente?, pelo lado do adotante); os 2 que deram bloqueio re-revisaram a cabeça 00c200d6f"
-nota: "1ª passada em 52f2eaf90: 2 lentes reprovaram (2 bloqueios cada, 1 em comum), a do adotante aprovou. As curas entraram neste PR, e a re-revisão das duas lentes deu blocking=0. Depois, a lente maquinaria conferiu a cabeça aa189305a: o delta desde 00c200d6f é só carimbo do ciclo, página gerada e resíduo. Depois do rebase de rotina, o carimbo foi re-medido (o pre_pr_head velho ficou inalcançável: SAC-832), e a mesma lente conferiu a cabeça 517dc5d76: o code_id não mudou e o delta é só carimbo. Sobrou 1 limite novo, a aridade das linhas da tabela §1. São 16 achados, 15 reais: o bloqueio do recibo foi achado por duas lentes. Tokens somados das 5 rodadas de refutador; a duração é a parede da 1ª passada (a lente mais lenta, ~8,4 min) mais a re-revisão."
+nota: "1ª passada em 52f2eaf90: 2 lentes reprovaram (2 bloqueios cada, 1 em comum), a do adotante aprovou. As curas entraram neste PR, e a re-revisão das duas lentes deu blocking=0. Depois, a lente maquinaria conferiu a cabeça aa189305a: o delta desde 00c200d6f é só carimbo do ciclo, página gerada e resíduo. Depois do rebase de rotina, o carimbo foi re-medido (o pre_pr_head velho ficou inalcançável: SAC-832), e a mesma lente conferiu a cabeça 517dc5d76: o code_id não mudou e o delta é só carimbo. Sobrou 1 limite novo, a aridade das linhas da tabela §1. São 16 achados, 15 reais: o bloqueio do recibo foi achado por duas lentes. Tokens somados das 5 rodadas de refutador; a duração é a parede da 1ª passada (a lente mais lenta, ~8,4 min) mais a re-revisão. Rebase de 2026-12-06 sobre 2476f069e: conflito real no teto do caso (a) do selector-per-file (a main subiu a 47 pela private_repo_cite, a branch pela cycle_map; somado: 48). Um refutador isolado conferiu a cabeça e9664a22f: o range-diff só muda o teto, o comentário e as projeções; o seletor mede 48; as projeções batem com os geradores; achou 5, 1 real (o carimbo do ciclo velho, curado pelo rewind e o pre-pr de novo)."
 ---
 
 # Passada adversarial: `feat/cycle-tm-living-map-821`
