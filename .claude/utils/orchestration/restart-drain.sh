@@ -51,6 +51,9 @@
 #   sufixo « (N)» que o harness põe no nome repetido sai antes de montar o comando do abridor.
 #   A tecla ← manda a sessão ao fundo como CÓPIA de id novo (fork_inherit). O --resume-check chamado da cópia, sem
 #   bilhete do próprio id, segue o bilhete do ANCESTRAL: o pendente cujo transcript é a origem dela (fork-of).
+#   O /exit com agente de fundo vivo também vira cópia (SAC-831, medido 2x em 2026-12-05) e o harness para os agentes:
+#   com agente em voo, a saída (antes do ▶) e o bilhete («Antes do /exit») listam o TaskStop de cada um, para a SESSÃO
+#   rodar antes do /exit (este script não tem TaskStop), e a cura se a cópia já nasceu (claude stop/rm da cópia).
 # Ambiente (bancada): ONION_RESTART_DIR · RESTART_PROJECTS_DIR (padrão ~/.claude/projects) · RESTART_PULSE ·
 #   RESTART_PROBE · RESTART_SESSION_OPEN (padrão <repo>/ops/session-open.sh, core-only) · CLAUDE_CODE_SESSION_ID (o --session padrão) ·
 #   RESTART_CLAUDE (o binário do `agents --json`) · RESTART_LIVENESS (a regra de «viva») · RESTART_PROC (um /proc falso).
@@ -430,6 +433,20 @@ elif MODE == 'loose':
     resume_note += ' (⚠️ a sessão roda num terminal SOLTO, fora do tmux: dê /exit nela antes; o comando a reabre no tmux)'
 elif MODE == 'unknown':
     resume_note += f' (⚠️ {MODE_NOTE}: confira se a sessão está no tmux, no fundo nativo ou num terminal solto)'
+# ── antes do /exit (SAC-831, medido 2x em 2026-12-05): o /exit com agente de fundo vivo NÃO fecha a sessão. O harness a
+#    manda ao fundo nativo como CÓPIA de id novo (fork_inherit, nome «<nome> (N)»), para os agentes mesmo assim («background
+#    agents couldn't be moved and were stopped») e o abridor recusa a retomada enquanto a cópia vive. Este script não tem
+#    TaskStop: ele lista quem parar, e o /meta:restart manda a SESSÃO parar cada um depois do bilhete gravado.
+EXIT_WHY = ('o /exit com agente de fundo vivo NÃO fecha a sessão: o harness a manda ao fundo nativo como CÓPIA de id novo '
+            '(fork_inherit, nome «<nome> (N)»), para os agentes mesmo assim e o abridor recusa a retomada enquanto a cópia vive')
+EXIT_CURE = f'se a cópia já nasceu: claude stop <cópia> && claude rm <cópia>, depois {resume_cmd}'
+EXIT_BLOCK = []
+if agents_measured and live:
+    EXIT_BLOCK = [f'⏹ antes do /exit, a sessão para cada agente em voo com TaskStop ({EXIT_WHY}); este bilhete cobre a retomada:'] + \
+                 [f'   TaskStop {g["aid"]}' for g in live] + [f'   {EXIT_CURE}']
+elif not agents_measured:
+    EXIT_BLOCK = [f'⚠️ agentes NÃO MEDIDOS: confira se há agente de fundo vivo antes do /exit e pare-o com TaskStop ({EXIT_WHY})',
+                  f'   {EXIT_CURE}']
 def tsvc(x): return str(x if x is not None else '').replace('\t', ' ').replace('\n', ' ')
 with open(os.path.join(RDIR, f'{SID}.tsv.tmp'), 'w', encoding='utf-8') as f:
     f.write('\t'.join(tsvc(x) for x in ('session', SID, NAME or '?', iso(time.time()), outcome, resume_cmd, MODE)) + '\n')
@@ -443,6 +460,8 @@ L = [f'# Bilhete de retomada · {NAME or "?"} ({SID})', '',
      f'- modo da sessão: {MODE}' + (f' ({MODE_NOTE})' if MODE_NOTE else ''),
      f'- retomar a sessão: `{resume_cmd}`{resume_note}',
      f'- na volta: `bash .claude/utils/orchestration/restart-drain.sh --resume-check --session {SID}` (lista, apaga o marcador, arquiva este bilhete)', '',
+     *((['## Antes do /exit', ''] + [('- `' + l.strip() + '`') if l.startswith('   TaskStop ') else ('- ' + l.strip()) if l.startswith('   ') else l
+                                       for l in EXIT_BLOCK] + ['']) if EXIT_BLOCK else []),
      f'## Agentes em voo ({len(live) if agents_measured else "NÃO MEDIDOS"})', '']
 if live:
     L += ['| id | descrição | classe | worktree | branch | último passo |', '|---|---|---|---|---|---|']
@@ -461,6 +480,7 @@ with open(os.path.join(RDIR, f'{SID}.md'), 'w', encoding='utf-8') as f: f.write(
 print(f'📝 bilhete gravado: {RDIR}/{SID}.md ({len(live) if agents_measured else "NÃO MEDIDOS:"} agente(s) em voo, {len(tasks)} tarefa(s) de fundo) · {outcome}')
 for g in live: print(f'   · {g["aid"]} [{g["cls"]}] {g["desc"]} · {g["wt"] or "—"} · {g["br"] or "—"} · {g["step"]}')
 for g in gaps: print(f'   ⚠️ NÃO MEDIDO: {g}')
+for l in EXIT_BLOCK: print(l)
 print(f'▶ retomar: {resume_cmd}{resume_note}')
 sys.exit(5 if (gaps or mid_fail) else (3 if outcome.startswith('teto') else 0))
 PY

@@ -70863,9 +70863,26 @@ print(s[a:b].replace("'"'"'\"'"'"'\"'"'"'", "'"'"'"))' "${pmv}")" || { SO_WHY="n
   printf '[{"kind":"background","id":"other000","sessionId":"other000-3333","name":"outra","state":"working","pid":%s,"cwd":"/x/outra-pasta"}]' "$$" > "${sb}/agents-other.json"
   _so_w() { local r; r="$(SO_TSESS="" SO_AGENTS="${sb}/agents-copy.json" _so_run "$1" myrepo --resume orig0000-1111 --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 3 ] && grep -qF 'a conversa orig0000-1111 já vive como copy0000-2222' <<< "${r}" \
-      && grep -qF 'claude stop copy0000 && bash ops/session-open.sh myrepo --resume copy0000-2222' <<< "${r}" && ! grep -q 'ensaio:' <<< "${r}"; }
+      && grep -qF 'claude stop copy0000 && claude rm copy0000 && bash ops/session-open.sh myrepo --resume orig0000-1111' <<< "${r}" && ! grep -q 'ensaio:' <<< "${r}"; }
   _so_case "(w) a cópia viva do id pedido (fork_inherit): recusa, a conversa já vive como <id>" _so_w \
     '      [ "${frc}" -eq 0 ] || continue' '      continue'
+  # (w12) SAC-831 (medido 2x em 2026-12-05): o /exit com agente de fundo vivo manda a sessão ao fundo como CÓPIA de id
+  #       novo NO MESMO CHECKOUT. O laço «nunca duas no checkout» recusava antes do teste da cópia e mandava retomar o id
+  #       da cópia. Agora a cópia do MESMO id pedido no --resume dá o caminho exato: stop && rm da cópia e reabrir o id pedido
+  printf '[{"kind":"background","id":"copy0000","sessionId":"copy0000-2222","name":"orig (2)","state":"idle","pid":%s,"cwd":"%s/myrepo"}]' "$$" "${HM}" > "${sb}/agents-copy-here.json"
+  _so_w12() { local r; r="$(SO_TSESS="" SO_AGENTS="${sb}/agents-copy-here.json" _so_run "$1" myrepo --resume orig0000-1111 --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 3 ] && grep -qF "neste checkout (${HM}/myrepo) é CÓPIA de fundo da conversa orig0000-1111" <<< "${r}" \
+      && grep -qF 'claude stop copy0000 && claude rm copy0000 && bash ops/session-open.sh myrepo --resume orig0000-1111' <<< "${r}" \
+      && ! grep -q 'ensaio:' <<< "${r}" && ! grep -qE '(^|[|])(claude|tmux).* (stop|rm) ' "${sb}/tlog"; }
+  _so_case "(w12) a cópia de fundo do id pedido NO MESMO checkout: recusa com stop && rm da cópia e reabrir o id pedido" _so_w12 \
+    '      copy_of_resume "${s}"; frc=$?' '      frc=1'
+  # (w13) a sessão de fundo viva no checkout que é cópia de OUTRA origem não ganha a receita da cópia: segue a recusa
+  #       genérica do checkout (a receita do fundo nativo, pelo id dela)
+  printf '[{"kind":"background","id":"other000","sessionId":"other000-3333","name":"outra","state":"idle","pid":%s,"cwd":"%s/myrepo"}]' "$$" "${HM}" > "${sb}/agents-other-here.json"
+  _so_w13() { local r; r="$(SO_TSESS="" SO_AGENTS="${sb}/agents-other-here.json" _so_run "$1" myrepo --resume orig0000-1111 --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 3 ] && grep -qF 'já está viva neste checkout' <<< "${r}" && ! grep -qF 'claude rm' <<< "${r}" && ! grep -q 'CÓPIA de fundo' <<< "${r}"; }
+  _so_case "(w13) cópia de OUTRA origem no checkout: recusa genérica, sem a receita da cópia" _so_w13 \
+    '  bash "${LIVENESS}" fork-of "${ct}" "${rt}" 2>/dev/null   # o rc do fork-of é o rc daqui' '  true'
   _so_case_liv "(w2) a cópia se reconhece pela 1ª linha fork_inherit" _so_w \
     'if o.get("type") == "history-suppression" and o.get("cause") == "fork_inherit":' 'if o.get("type") == "history-suppression" and o.get("cause") != "fork_inherit":'
   # (w3) sessão viva com fork_inherit mas de OUTRA origem (o 1º uuid não está no transcript pedido): não é cópia, abre
@@ -71613,6 +71630,20 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     [ "${rc}" = 2 ] && grep -q 'agentes NÃO MEDIDOS' <<< "${o}" && [ ! -e "${RS_DIR}/${SID}.tsv" ]; }
   _rscase "(g) medição impossível recusa a drenagem, sem bilhete vazio" \
     "    if not opt['now']: die('medição impossível" "    if False: die('medição impossível" _rs_g
+  # (g2) SAC-831 (medido 2x em 2026-12-05): o /exit com agente de fundo vivo vira CÓPIA de fundo e o harness para os
+  #      agentes. Com agente em voo, a saída e o bilhete dizem isso ANTES do ▶ e listam o TaskStop de cada um (a sessão
+  #      para; o script não); sem agente em voo, nada. A linha ▶ retomar fica intacta
+  _rs_g2() { local o p rc=0; o="$(_rsr "$1" --session "${SID}" --now)" || rc=$?; local m="${RS_DIR}/${SID}.md"
+    p="$(_rsr "$1" --session "${SID2}" --now)" || true
+    RS_WHY="rc=${rc} · $(grep -E '⏹|TaskStop|▶' <<< "${o}" | tr '\n' '|' | head -c 400) · sid2: $(grep -c 'antes do /exit' <<< "${p}")"
+    [ "${rc}" = 0 ] && grep -q '^⏹ antes do /exit, a sessão para cada agente em voo com TaskStop' <<< "${o}" \
+      && grep -q '^   TaskStop arun$' <<< "${o}" && ! grep -q 'TaskStop adone' <<< "${o}" \
+      && grep -qF 'claude stop <cópia> && claude rm <cópia>' <<< "${o}" \
+      && [ "$(grep -n 'TaskStop arun' <<< "${o}" | cut -d: -f1)" -lt "$(grep -n '^▶ retomar' <<< "${o}" | cut -d: -f1)" ] \
+      && grep -q '^## Antes do /exit$' "${m}" && grep -qF -- '- `TaskStop arun`' "${m}" \
+      && ! grep -q 'antes do /exit' <<< "${p}" && ! grep -q 'Antes do /exit' "${RS_DIR}/${SID2}.md"; }
+  _rscase "(g2) agente em voo: antes do ▶, o aviso do /exit que vira cópia e o TaskStop de cada um; sem agente, nada" \
+    "if agents_measured and live:" "if False:" _rs_g2
   # (h) na volta: --resume-check manda SendMessage ao id, apaga o marcador e arquiva; a 2ª vez sai rc 4
   _rs_h() { _rsr "$1" --session "${SID}" --now >/dev/null || true; local o rc2=0 mk1=sim
     o="$(_rsr "$1" --resume-check --session "${SID}")"; [ -e "${RS_DIR}/${SID}.draining" ] || mk1=nao

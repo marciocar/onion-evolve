@@ -9,12 +9,12 @@ tags:
   - orchestration
   - sessions
   - restart
-version: "1.1.0"
-updated: "2026-11-24"
+version: "1.2.0"
+updated: "2026-12-05"
 related_commands:
   - /meta:baton
   - /meta:cc-update
-allowed-tools: Read, Bash, SendMessage, TodoWrite
+allowed-tools: Read, Bash, SendMessage, TaskStop, TodoWrite
 ---
 
 # 🔁 /meta:restart — reiniciar sem perder agentes e tarefas de fundo
@@ -39,7 +39,7 @@ batuta) e as tarefas de fundo da sonda `.claude/hooks/background-task-probe.sh`.
 
 > A linha acima é uma diretiva de injeção (bang seguido de crase) e o harness executa toda diretiva do arquivo; por
 > isso a forma literal não aparece em mais nenhum lugar daqui. Ela só lê: marcadores (`draining`) e bilhetes
-> pendentes (`ticket`). Bilhete pendente da sessão atual quer dizer **você acabou de voltar**: vá direto ao passo 6.
+> pendentes (`ticket`). Bilhete pendente da sessão atual quer dizer **você acabou de voltar**: vá direto ao passo 7.
 
 ## Uso
 
@@ -98,9 +98,21 @@ agente não terminado sem escrita há mais que isso é resto de vida anterior e 
    «nenhum». `rc 2`: não conseguiu medir; ele **não drena às cegas**. Corrija a causa dita ou use `--now`, que grava só
    o que se sabe. Se o `rc 2` veio depois do marcador (o medidor falhou no meio), o marcador fica: o
    `--resume-check` o apaga (sai `rc 4`, sem bilhete).
-5. **Reinicie.** Entregue ao maestro o comando do passo 2(e) e o caminho do bilhete. Quem reinicia é ele (ou o
+5. **Pare os agentes antes do `/exit` (SAC-831).** O `/exit` com agente de fundo vivo **não fecha** a sessão: o
+   harness a manda ao fundo nativo como **cópia de id novo** (`fork_inherit` na 1ª linha do transcript, nome
+   «<nome> (N)»), para os agentes mesmo assim («background agents couldn't be moved and were stopped») e o
+   `ops/session-open.sh --resume <id>` (core-only) recusa enquanto a cópia vive. Medido duas vezes em 2026-12-05. Com agente em
+   voo, a saída do script traz, antes da linha `▶ retomar`, o bloco `⏹ antes do /exit` com um `TaskStop <id>` por
+   agente (no bilhete, a seção «Antes do /exit»). **A sessão roda o `TaskStop` de cada um**, depois do bilhete
+   gravado: o script não para nada, e o harness os pararia de todo jeito no `/exit`; o bilhete guarda worktree,
+   branch e passo de cada um para a retomada. Com agentes «NÃO MEDIDOS», o bloco manda conferir antes do `/exit`.
+   Se a cópia já nasceu, a cura é `claude stop <cópia> && claude rm <cópia>` e a receita de retomada; o abridor a
+   imprime pronta ao reconhecer a cópia do id pedido (ele nunca roda `stop` nem `rm`).
+   **Não medido:** `claude rm` numa cópia sem worktree própria (a ajuda diz «se for seguro» e que a conversa fica),
+   e se o `SendMessage` retoma um agente parado por `TaskStop` como retoma o que o reinício parou.
+6. **Reinicie.** Entregue ao maestro o comando do passo 2(e) e o caminho do bilhete. Quem reinicia é ele (ou o
    update); este comando não mata nem reinicia nada.
-6. **Na volta, retome:**
+7. **Na volta, retome:**
    `bash .claude/utils/orchestration/restart-drain.sh --resume-check`
    Ele lista cada agente do bilhete com a mensagem pronta e, depois de listar, apaga o marcador e arquiva o bilhete
    como `<sessão>.<epoch>.resumed.md`. **O bilhete segue a cópia:** mandar a sessão ao fundo nativo (a tecla `←`) cria
