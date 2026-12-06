@@ -20,28 +20,17 @@ do código em 2026-11-22 (a `origin/main` do repo da peça, conferida por `git l
 
 ## O que falta para ficar conforme (lado da peça)
 
-Medido com `conformance.py capabilities adapters/waha.capabilities.tsv --strict`: 3 de 17 capacidades
-obrigatórias implementadas. A ordem abaixo segue o 1º entregável que o Delphi pediu (os 5 campos, o mapa de
-identidade e a recepção durável):
+Medido com `conformance.py capabilities adapters/waha.capabilities.tsv --strict` em 2026-12-06: 16 de 17
+capacidades obrigatórias implementadas (eram 3 de 17 na 1ª medida, de 2026-11-22). As quatro últimas a fechar
+foram a perda do número sem perder a fila (#104 da peça), a guarda de audiência no envio (#105), o ritmo por
+conversa (#106) e o segredo fora da saída (#110), conferidas como MERGED no repo da peça.
 
-0. **A chave do WAHA sai do arquivo privado para o credstore da unidade** (`LoadCredential`), acréscimo que o
-   Delphi pôs no 1º entregável.
-1. **Normalizar a recepção**: do CloudEvent com o corpo bruto do WAHA para o `message.received` com os 5 campos, e
-   rodar `conformance.py check` sobre essa saída na bancada da peça, com o WAHA simulado e mutantes.
-2. **Mapa de identidade e pseudônimos** (`identity.resolve`): id do WhatsApp para pessoa e papel (`internal`,
-   `partner` ou `external`; `customer` nunca aqui); sem pessoa, `external` com `person: null`. **Nada sai cru:** o
-   remetente, os participantes, o chat e os ids de mensagem viram `waha:[a-p]{16}`: os 64 primeiros bits do
-   HMAC-SHA256 do id cru com a chave privada da instância, um nibble por letra de `a` a `p` (hex não serve: ~20% sai
-   com 8 dígitos seguidos e o juiz recusa), ou o apelido da lista fechada, e o caminho de volta (responder no fio) resolve o pseudônimo
-   dentro da peça. A chave do HMAC é segredo da unidade, como a do WAHA.
-3. **Dedupe pelo id da mensagem do WhatsApp**, não só pelo sha256 do corpo assinado (`rule.dedupe_provider_id`).
-4. **Audiência por conversa antes de responder** (`audience.list`), com a lista de participantes do grupo.
-5. **Responder no fio** (`message.reply_thread`), o **passo «serviu?»** (`served.ask`) e a **latência** (hora do pedido
-   e hora em que o agente viu).
-6. **Retenção** dos corpos e mídias como dado de terceiros (prazo, fora do backup externo ou cifrados), **auditoria
-   da recepção** com quem pediu, **marca de quem leu**, e a **perda do número** medida sem perder a fila.
-7. **Fechar as parciais**: a guarda de vazamento reconhecer dado de quem não está na audiência, o ritmo por conversa,
-   e medir se o log do vigia (texto da exceção) pode levar número ou dado.
+Falta só a **retenção** (`rule.retention`). O prazo foi selado pelo maestro em 2026-12-05: **30 dias**, único,
+para vínculos, quarentena, mapa reverso e backups da fila (`D_WAHA_THIRD_PARTY_RETENTION_30D_1205`). O backup
+externo do `sessions/` do WAHA **segue cifrado e se mede**: a vps-ops lê só o esquema do SQLite do NOWEB, sem ler
+conteúdo, e se ele guardar corpos os 30 dias valem também para o backup
+(`D_WAHA_SESSIONS_BACKUP_ENCRYPTED_MEASURE_1205`). Os dois selos moram no grafo do contrato
+(`docs/onion/graph/chat-channel-contract-2026-11.kg.yaml`).
 
 ## Mapeamento WAHA → contrato (o que a peça precisa ler)
 
