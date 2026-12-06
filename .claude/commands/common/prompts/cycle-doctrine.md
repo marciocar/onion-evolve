@@ -150,8 +150,10 @@ O condutor não reescreve o critério; só o chama.
     `pre_pr_head` não está no repo: o force-push depois do rebase o deixa inalcançável; o CI usa
     `fetch-depth: 0`); o `code_id` do carimbo tem de ser o do HEAD;
     o mesmo `pre_pr_head` inalcançável a REGRA 121 (Grafo novo ou tocado não cita repositório não conferível por
-    terceiro) aceita no carimbo com a forma exata do `write_stamp`, só na camada HEX-NAO-CONFERIDO-EM-DADO (SAC-826:
-    antes as duas guardas se contradiziam e cada rebase de fechamento custava a cura à mão);
+    terceiro) aceita no carimbo com a forma exata do `write_stamp` e card na forma ABC-123, só no valor da linha
+    `"pre_pr_head"` e só na camada HEX-NAO-CONFERIDO-EM-DADO; outro hex no carimbo segue julgado, e o card nativo do
+    ClickUp fica fora (a tarefa de isentar o card ClickUp, SAC-839). Antes as duas guardas se contradiziam e cada
+    rebase de fechamento custava a cura à mão (SAC-826);
   - **no modo delta o delta decide**, e o juiz ainda confere que o `code_id` do carimbo é o do `pre_pr_head`
     (sem isso, trocar só o `pre_pr_head` por um commit posterior passava);
   - o OK declara qual medida valeu; o CI faz checkout destacado do head e o juiz lê a branch pelo
