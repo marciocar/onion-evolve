@@ -6,10 +6,12 @@ meta:
   baseline: "2026-11-12"
   review_after: "2026-12-12"   # 30d: cadência de ferramenta; a fase 2 (um dia medido) é o teste de verdade
   x_supersedes_none: "Forja de superfície nova: nenhum grafo anterior é superado. O /meta:decide e o seu medidor são MOLDES e fonte, não o superado."
-  # ═══ TETO: 16 NÓS (era 14) ═══
+  # ═══ TETO: 17 NÓS (era 16; antes 14) ═══
+  # +1 em 2026-12-05: o selo do maestro D_BATON_PULSE_NUDGES_OWN_AGENTS_1205 (SAC-816) é a subida de nível do próprio
+  # pulso e mora com a fase 2 que ele estende; abrir grafo novo para um nó só espalharia a forja da batuta.
   # Levantado em 2026-11-16: duas colheitas nasceram em paralelo sobre o teto de 14, os 3 nós da higiene das sessões
   # (D_SESSION_HYGIENE_TMUX_WORKTREE_1114, de 2026-11-14) e os 2 da batuta-em-camadas (2026-11-16); as duas ficam aqui e o
-  # grafo fecha em 16. O próximo nó abre grafo novo.
+  # grafo fecha em 16. O próximo nó abre grafo novo (exceção declarada acima, 2026-12-05).
   # 9 nós nascem aqui; a folga é para os dois selos do maestro («forjar com o /loop», «nomes em inglês, baton»), que o
   # selador grava depois do commit da forja, e para a colheita da fase 2. Da colheita da fase 2 nasceram 2026-11-16 a
   # decisão D_LAYERED_BATON_GRANT_1116 (o maestro manda construir a batuta-em-camadas) e o claim do build com bancada
@@ -263,6 +265,24 @@ nodes:
       locator: "brief da batuta de 2026-11-14 (espiada de mercado nível 1 já feita)"
       method: "measurement: bancada baton_pulse (8 casos SESSION_*, mutante por caso, 94/94); decisão da sessão do core por delegação do maestro"
       locality: "repo"
+  - id: D_BATON_PULSE_NUDGES_OWN_AGENTS_1205
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-05"
+    verified_against: "decisão do maestro em 2026-12-05, por pergunta com opções (/meta:decide): escolhida «Selar, só colegas da própria sessão»"
+    label: "O pulso da batuta sobe ao nível 1 restrito: avisa sozinho só os subagentes da própria sessão parados esperando em segundo plano, com teto por hora e registro no card (SAC-816)."
+    narrative: "Selado por /meta:decide em 2026-12-05: escolhida «Selar, só colegas da própria sessão»; descartadas: «Selar, também outras sessões» · «Não, segue nível 0». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    x_destination: mechanism
+    x_guard: "SAC-816"
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-05: «Selar a subida do pulso para mandar a mensagem ao colega parado?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-05"
+      locality: "pessoa"
 edges:
   - from: E_PEDIDO_DO_MAESTRO_BATON_LOOP_1112
     to: Q_BATON_IDLE_SESSIONS_1112
@@ -312,6 +332,9 @@ edges:
   - from: D_SESSION_HYGIENE_TMUX_WORKTREE_1114
     to: C_BATON_PHASE1_PULSE_BUILT_1112
     edge_type: TRACES_TO
+  - from: D_BATON_PULSE_NUDGES_OWN_AGENTS_1205
+    to: Q_BATON_IDLE_SESSIONS_1112
+    edge_type: CONSTRAINS
 external_edges:
   - from: C_BATON_PHASE1_PULSE_BUILT_1112
     to: "docs/evolution/research/automation-levels-2026-11/automation-levels-2026-11.kg.yaml#D_AUTOMATION_LEVELS_0_TO_2_SCHEDULED_1111"

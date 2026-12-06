@@ -1553,6 +1553,24 @@ nodes:
       locator: "pergunta com opções de 2026-11-27: «Proposta de padrão de nomes do ecossistema (prefixo por tipo, alias em vez de rename, second-brain-marcio por alias, Persona brain-onion-evolve). Selo assim?»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-11-27"
       locality: "pessoa"
+  - id: D_FROZEN_REPOS_ZED_DEVIN_LEGACY_1205
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-05"
+    verified_against: "decisão do maestro em 2026-12-05, por pergunta com opções (/meta:decide): escolhida «Registrar como congelados»"
+    label: "onion-zed, onion-devin-windsurf e onion-first-legacy entram no regime CONGELADO: registro no members.yaml e na lista do CLAUDE.md (SAC-838)."
+    narrative: "Selado por /meta:decide em 2026-12-05: escolhida «Registrar como congelados»; descartadas: «Arquivar no GitHub» · «Avaliar um por um». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    x_destination: mechanism
+    x_guard: "SAC-838"
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-05: «O que fazer com os três repos da família fora dos três regimes?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-05"
+      locality: "pessoa"
 
 edges:
   - from: D_FAMILIA_TEM_DOIS_REGIMES_2026_09
@@ -1951,4 +1969,7 @@ edges:
     edge_type: SUPERSEDES
   - from: D_ECOSYSTEM_NAMING_PATTERN_1127
     to: D_METHOD_KG
+    edge_type: TRACES_TO
+  - from: D_FROZEN_REPOS_ZED_DEVIN_LEGACY_1205
+    to: C_CORE_NAO_E_FAMILIA
     edge_type: TRACES_TO
