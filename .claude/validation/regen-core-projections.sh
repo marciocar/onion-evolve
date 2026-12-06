@@ -72,6 +72,9 @@ _PROJ=(
   # (Projeção GERADA em sincronia com a fonte (docs/backlog.md)) as cobra. Entra aqui pela MESMA lição da leva
   # anterior: fechar a projeção não pode depender de alguém lembrar de rodar o gerador.
   "house-codes-gen.sh --markdown|.claude/validation/house-codes.tsv|20|linhas"
+  # O mapa vivo do ciclo (SAC-821, REGRA 126 (Mapa vivo do ciclo em sincronia com as fontes da máquina)): projeção
+  # do motor do ciclo e dos carimbos; o piso é a ordem de grandeza da página viva (~68 KB).
+  "cycle-map.sh|docs/onion/cycle-map.html|20000|bytes"
 )
 
 _fail=0 _n=0

@@ -6997,6 +6997,51 @@ check_cycle_stamp_in_pr() {
 check_cycle_stamp_in_pr
 
 # ===========================================================================
+# REGRA 126 — Mapa vivo do ciclo em sincronia com as fontes da máquina [HARD]
+# previne: a página que explica o ciclo e o task manager (docs/onion/cycle-map.html) afirmando etapa, comando, recusa,
+#   status ou verbo que o motor já não tem: a explicação que envelhece calada ensina o ciclo errado.
+# aplica-se: source
+#   DANO MEDIDO (SAC-821, 05/12): antes da página, responder «o que a etapa X exige e o que vira no card» pedia 4
+#   arquivos para um provedor e 8 para os cinco. A página resolve em um clique, e só vale enquanto for projeção.
+#   O JUIZ: o cycle-map.sh regenerado num temporário e comparado byte a byte com a página (o molde da REGRA 24). As
+#   fontes: o describe-json do engineer-cycle.sh (recusas extraídas da AST), a doutrina do ciclo, o cycle.md, a
+#   description: dos comandos da casa, o cycle-classify.sh, os capabilities.tsv, o tm.sh, os carimbos do ciclo, o
+#   lint-rules.md e a KB onion-guardrails.md. A página está no ONION_GENERATED: o pre-commit, o pr-finalize e o
+#   escritor pós-merge a regeneram; no regime postmerge a defasagem no PR é SOFT (_drift_sev), como as outras
+#   projeções. Passivo: zero, nasce HARD. Sem python3+yaml o gerador sai 3 e a regra não julga (SOFT, declarado).
+# ===========================================================================
+check_cycle_map_sync() {
+  _na_for_role && return 0
+  [ "${IS_DERIVED}" -eq 1 ] && return 0
+  local gen="${SCRIPT_DIR}/cycle-map.sh" page="${REPO_ROOT}/docs/onion/cycle-map.html"
+  [ -f "${gen}" ] || return 0
+  if [ -n "${ONLY_PATH}" ]; then
+    case "${ONLY_PATH}" in
+      */cycle-map.html|*/cycle-map.sh|*/engineer-cycle.sh|*/cycle-classify.sh|*/cycle-doctrine.md|*/engineer/cycle.md|*.capabilities.tsv|*/task-manager/adapters/*.py|*/task-manager/adapters/*.sh|*/task-manager/tm.sh|*/evolution/cycle/*.json|*/lint-rules.md|*/onion-guardrails.md|*/lint-artifacts.sh) : ;;
+      */.claude/commands/*.md) : ;;
+      *) return 0 ;;
+    esac
+  fi
+  local _R="REGRA 126 (Mapa vivo do ciclo em sincronia com as fontes da máquina)"
+  if [ ! -f "${page}" ]; then
+    violation "HARD" "${page}" "${_R}: a página não existe — rode 'bash .claude/validation/cycle-map.sh > docs/onion/cycle-map.html'"
+    return 0
+  fi
+  if ! have_py_yaml; then
+    violation "SOFT" "${gen}" "${_R}: [mapa-do-ciclo/NAO-JULGOU] python3+yaml ausente — a página NÃO foi comparada com as fontes"
+    return 0
+  fi
+  local tmp; tmp="$(mktemp)"
+  if _gen_into "${tmp}" "${page}" "docs/onion/cycle-map.html" -- bash "${gen}" "${REPO_ROOT}" &&
+     ! diff -q "${page}" "${tmp}" >/dev/null 2>&1; then
+    violation "$(_drift_sev)" "${page}" "$(_drift_tag)${_R}: a página diverge das fontes da máquina (etapa, comando, recusa, status, verbo ou carimbo mudou) — regenere: bash .claude/validation/cycle-map.sh > docs/onion/cycle-map.html"
+  fi
+  rm -f "${tmp}"
+  return 0
+}
+check_cycle_map_sync
+
+# ===========================================================================
 # SUMÁRIO FINAL
 # ===========================================================================
 _LINT_SUMMARY_REACHED=1   # daqui para baixo, a saida E veredito (ver o trap no topo)

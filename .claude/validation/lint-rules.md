@@ -31,7 +31,7 @@ São as regras que o gate mecânico do Onion aplica a **todo repo da rede**: o m
 lint roda no core e em cada adotante. **HARD** bloqueia o merge; **SOFT** avisa, mas não
 bloqueia o CI.
 
-**117 regras** no total — **103 HARD**, **57 SOFT**.
+**118 regras** no total — **104 HARD**, **58 SOFT**.
 
 ## Frontmatter & conformidade de artefato
 
@@ -127,6 +127,7 @@ Toda superfície DERIVADA fica em sincronia com a fonte única — contagens, ma
 | 110 | Índice da KB conta o que o disco tem | HARD + SOFT | o índice de docs/knowledge-base declarar uma contagem e listar outra, com arquivos fora dele |
 | 123 | Núcleo de princípios é projeção do grafo, teto 15 | HARD | o núcleo sempre carregado (.claude/rules/core-principles.md, sem paths:) editado à mão, divergente do grafo |
 | 124 | Projeção gerada não viaja no PR quando o escritor pós-merge está ligado | HARD + SOFT | PR que carrega projeção gerada no regime postmerge, que traz de volta o conflito e a espera de CI que o |
+| 126 | Mapa vivo do ciclo em sincronia com as fontes da máquina | HARD + SOFT | a página que explica o ciclo e o task manager (docs/onion/cycle-map.html) afirmando etapa, comando, recusa, |
 
 ## KG & proveniência
 
@@ -244,3 +245,4 @@ legítima de objeto não é aviso. Toda lista contém `source`, então no core t
 | 121 | Grafo novo ou tocado não cita repositório não conferível por terceiro | source |
 | 124 | Projeção gerada não viaja no PR quando o escritor pós-merge está ligado | source |
 | 125 | PR de maquinaria traz o carimbo do ciclo com recibos | source |
+| 126 | Mapa vivo do ciclo em sincronia com as fontes da máquina | source |

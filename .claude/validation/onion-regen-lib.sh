@@ -87,6 +87,9 @@ ONION_CYCLE_STAMP_DIR="docs/evolution/cycle"
 # ele na lista, o escritor pós-merge o deixaria de fora e o PR seguiria carregando-o. Linha PRÓPRIA e LONGE da
 # lista exata de propósito: aquela o merge-accel edita no PR-1 dele, e hunks vizinhos conflitam a cada rebase.
 ONION_GENERATED="${ONION_GENERATED} docs/onion/agent-card.json"
+# O mapa vivo do ciclo (SAC-821, REGRA 126): projeção dos carimbos do ciclo, que quase todo PR de maquinaria toca.
+# Linha PRÓPRIA pelo mesmo motivo da de cima: a lista exata conflita entre PRs.
+ONION_GENERATED="${ONION_GENERATED} docs/onion/cycle-map.html"
 # PROJEÇÃO PARCIAL: o arquivo tem um bloco gerado (entre marcadores) E linhas escritas à mão. O glossário da glosa
 # é o caso: as linhas `term` saem dos x_term dos grafos, e as outras são da mão. O escritor pós-merge regenera o
 # bloco; o PR pode tocar o arquivo (as linhas à mão são fonte), então ele NÃO entra na lista exata, que a guarda
