@@ -2,7 +2,8 @@
 branch: fix/cycle-stamp-rebase-826
 pr: 1851
 date: 2026-12-06
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: fde1b238a8ef0f7e78c0eb40b081abed29aceb71d73b357b3e4637ba5805b1fb
+reviewed_code_sha256: 1cd95afa97d316d685e1525adbebad159b5872a7ed2abe591df336e7f60436cc
 reviewed_head: 81fb7eca8
 findings_total: 16
 findings_real: 16
