@@ -70863,18 +70863,20 @@ print(s[a:b].replace("'"'"'\"'"'"'\"'"'"'", "'"'"'"))' "${pmv}")" || { SO_WHY="n
   printf '[{"kind":"background","id":"other000","sessionId":"other000-3333","name":"outra","state":"working","pid":%s,"cwd":"/x/outra-pasta"}]' "$$" > "${sb}/agents-other.json"
   _so_w() { local r; r="$(SO_TSESS="" SO_AGENTS="${sb}/agents-copy.json" _so_run "$1" myrepo --resume orig0000-1111 --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 3 ] && grep -qF 'a conversa orig0000-1111 já vive como copy0000-2222' <<< "${r}" \
-      && grep -qF 'claude stop copy0000 && claude rm copy0000 && bash ops/session-open.sh myrepo --resume orig0000-1111' <<< "${r}" && ! grep -q 'ensaio:' <<< "${r}"; }
+      && grep -qF 'claude stop copy0000 && bash ops/session-open.sh myrepo --resume orig0000-1111' <<< "${r}" && ! grep -q 'ensaio:' <<< "${r}"; }
   _so_case "(w) a cópia viva do id pedido (fork_inherit): recusa, a conversa já vive como <id>" _so_w \
     '      [ "${frc}" -eq 0 ] || continue' '      continue'
   # (w12) SAC-831 (medido 2x em 2026-12-05): o /exit com agente de fundo vivo manda a sessão ao fundo como CÓPIA de id
   #       novo NO MESMO CHECKOUT. O laço «nunca duas no checkout» recusava antes do teste da cópia e mandava retomar o id
-  #       da cópia. Agora a cópia do MESMO id pedido no --resume dá o caminho exato: stop && rm da cópia e reabrir o id pedido
+  #       da cópia. Agora a cópia do MESMO id pedido no --resume dá o caminho exato: stop da cópia e reabrir o id pedido; o
+  #       rm fica fora da cadeia (ele apaga a worktree da sessão, pela ajuda do claude: revisão isolada de 2026-12-06)
   printf '[{"kind":"background","id":"copy0000","sessionId":"copy0000-2222","name":"orig (2)","state":"idle","pid":%s,"cwd":"%s/myrepo"}]' "$$" "${HM}" > "${sb}/agents-copy-here.json"
   _so_w12() { local r; r="$(SO_TSESS="" SO_AGENTS="${sb}/agents-copy-here.json" _so_run "$1" myrepo --resume orig0000-1111 --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 3 ] && grep -qF "neste checkout (${HM}/myrepo) é CÓPIA de fundo da conversa orig0000-1111" <<< "${r}" \
-      && grep -qF 'claude stop copy0000 && claude rm copy0000 && bash ops/session-open.sh myrepo --resume orig0000-1111' <<< "${r}" \
+      && grep -qF 'claude stop copy0000 && bash ops/session-open.sh myrepo --resume orig0000-1111' <<< "${r}" \
+      && ! grep -qF 'claude rm copy0000 &&' <<< "${r}" \
       && ! grep -q 'ensaio:' <<< "${r}" && ! grep -qE '(^|[|])(claude|tmux).* (stop|rm) ' "${sb}/tlog"; }
-  _so_case "(w12) a cópia de fundo do id pedido NO MESMO checkout: recusa com stop && rm da cópia e reabrir o id pedido" _so_w12 \
+  _so_case "(w12) a cópia de fundo do id pedido NO MESMO checkout: recusa com stop da cópia e reabrir o id pedido, rm fora da cadeia" _so_w12 \
     '      copy_of_resume "${s}"; frc=$?' '      frc=1'
   # (w13) a sessão de fundo viva no checkout que é cópia de OUTRA origem não ganha a receita da cópia: segue a recusa
   #       genérica do checkout (a receita do fundo nativo, pelo id dela)
@@ -71638,7 +71640,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     RS_WHY="rc=${rc} · $(grep -E '⏹|TaskStop|▶' <<< "${o}" | tr '\n' '|' | head -c 400) · sid2: $(grep -c 'antes do /exit' <<< "${p}")"
     [ "${rc}" = 0 ] && grep -q '^⏹ antes do /exit, a sessão principal para cada agente em voo com TaskStop' <<< "${o}" \
       && grep -q '^   TaskStop arun$' <<< "${o}" && ! grep -q 'TaskStop adone' <<< "${o}" \
-      && grep -qF 'claude stop <cópia> && claude rm <cópia>' <<< "${o}" \
+      && grep -qF 'se a cópia já nasceu: `claude stop <cópia> && bash ops/session-open.sh sessao-x --resume' <<< "${o}" \
       && [ "$(grep -n 'TaskStop arun' <<< "${o}" | cut -d: -f1)" -lt "$(grep -n '^▶ retomar' <<< "${o}" | cut -d: -f1)" ] \
       && grep -q '^## Antes do /exit$' "${m}" && grep -qF -- '- `TaskStop arun`' "${m}" \
       && ! grep -q 'antes do /exit' <<< "${p}" && ! grep -q 'Antes do /exit' "${RS_DIR}/${SID2}.md"; }

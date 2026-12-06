@@ -56,7 +56,8 @@
 #   · A CÓPIA DO /exit (SAC-831, medido 2x em 2026-12-05, Claude Code 2.1.337): o /exit com agente de fundo vivo também
 #     manda a sessão ao fundo como cópia de id novo, e ela fica NO MESMO CHECKOUT. Com --resume <id>, a sessão de fundo
 #     viva no checkout que é cópia (fork-of) do id pedido não cai mais na recusa genérica: a recusa dá o caminho exato,
-#     `claude stop <cópia> && claude rm <cópia> && bash ops/session-open.sh <nome> --resume <id>`, que reabre o id PEDIDO
+#     `claude stop <cópia> && bash ops/session-open.sh <nome> --resume <id>`, que reabre o id PEDIDO, e o `claude rm` da
+#     cópia só como passo opcional à parte (ele apaga a worktree da sessão, pela ajuda do claude)
 #     (a mesma receita vale para a cópia de fundo do id que vive noutra pasta). O /meta:restart evita a cópia: lista o
 #     TaskStop de cada agente em voo para a sessão rodar antes do /exit. Sem --resume (id pelo nome), a cópia no checkout
 #     ainda cai na recusa genérica (o id não está resolvido naquele laço): passe o id com --resume.
@@ -190,14 +191,16 @@ bg_recipe() {
 }
 
 # a receita da CÓPIA DE FUNDO do id pedido (SAC-831): o `/exit` com agente de fundo vivo (ou a tecla ←) manda a sessão
-# ao fundo nativo como cópia de id novo, e a conversa original fica parada no id antigo. O caminho é parar e tirar a
-# cópia da lista e reabrir o id PEDIDO no tmux. A ajuda do `claude` (2.1.337) diz que stop e rm guardam a conversa;
-# `rm` numa cópia sem worktree própria não está medido. O que a cópia escreveu depois do fork fica só nela: a receita
-# diz isso e dá o `attach` para quem quer continuar a cópia. $1 id curto da cópia, $2 sessionId dela, $3 nome, $4 id pedido.
-# O id curto vem da lista do harness: fora da forma de id, vale o sessionId (que a lista também dá).
+# ao fundo nativo como cópia de id novo, e a conversa original fica parada no id antigo. O caminho é parar a cópia e
+# reabrir o id PEDIDO no tmux: depois do `claude stop`, a cópia não tem pid e a regra única de «viva» já não a conta, então
+# o `claude rm` NÃO entra na cadeia. Ele só tira a cópia da lista, e a ajuda do `claude` (2.1.337) diz que ele também apaga
+# a worktree da sessão: encadeado antes da reabertura, poderia apagar o checkout que se vai abrir (revisão isolada de
+# 2026-12-06). Fica como passo opcional, à parte, com o risco dito. O que a cópia escreveu depois do fork fica só nela: a
+# receita diz isso e dá o `attach` para quem quer continuar a cópia. $1 id curto da cópia, $2 sessionId dela, $3 nome,
+# $4 id pedido. O id curto vem da lista do harness: fora da forma de id, vale o sessionId (que a lista também dá).
 copy_recipe() {
   local c="$1"; [[ "${c}" =~ ^[A-Za-z0-9][A-Za-z0-9-]{3,63}$ ]] || c="$2"
-  printf 'Para voltar ao tmux pelo id pedido: claude stop %s && claude rm %s && bash ops/session-open.sh %s --resume %s (ato seu: este abridor não roda stop nem rm; pela ajuda do claude, os dois guardam a conversa da cópia). O que a cópia escreveu depois do fork fica só nela: para continuar a cópia em vez da original, claude attach %s.' "${c}" "${c}" "$3" "$4" "${c}"
+  printf 'Para voltar ao tmux pelo id pedido: claude stop %s && bash ops/session-open.sh %s --resume %s (ato seu: este abridor não roda stop; pela ajuda do claude, o stop guarda a conversa da cópia). Para tirar a cópia da lista depois, à parte: claude rm %s (a ajuda diz que ele apaga a worktree da sessão: confira antes que a cópia não divide a worktree que você vai usar). O que a cópia escreveu depois do fork fica só nela: para continuar a cópia em vez da original, claude attach %s.' "${c}" "$3" "$4" "${c}" "${c}"
 }
 # o peer $1 é cópia (fork_inherit) do id do --resume? rc 0 é · 1 não é (ou sem --resume, ou transcript ausente) · 2 não medido
 copy_of_resume() {

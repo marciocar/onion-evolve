@@ -53,7 +53,7 @@
 #   bilhete do próprio id, segue o bilhete do ANCESTRAL: o pendente cujo transcript é a origem dela (fork-of).
 #   O /exit com agente de fundo vivo também vira cópia (SAC-831, medido 2x em 2026-12-05) e o harness para os agentes:
 #   com agente em voo, a saída (antes do ▶) e o bilhete («Antes do /exit») listam o TaskStop de cada um, para a SESSÃO
-#   rodar antes do /exit (este script não tem TaskStop), e a cura se a cópia já nasceu (claude stop/rm da cópia).
+#   rodar antes do /exit (este script não tem TaskStop), e a cura se a cópia já nasceu (claude stop da cópia e reabrir).
 # Ambiente (bancada): ONION_RESTART_DIR · RESTART_PROJECTS_DIR (padrão ~/.claude/projects) · RESTART_PULSE ·
 #   RESTART_PROBE · RESTART_SESSION_OPEN (padrão <repo>/ops/session-open.sh, core-only) · CLAUDE_CODE_SESSION_ID (o --session padrão) ·
 #   RESTART_CLAUDE (o binário do `agents --json`) · RESTART_LIVENESS (a regra de «viva») · RESTART_PROC (um /proc falso).
@@ -440,9 +440,10 @@ elif MODE == 'unknown':
 #    TaskStop: ele lista quem parar, e o /meta:restart manda a SESSÃO parar cada um depois do bilhete gravado.
 EXIT_WHY = ('o /exit com agente de fundo vivo NÃO fecha a sessão: o harness a manda ao fundo nativo como CÓPIA de id novo '
             '(fork_inherit, nome «<nome> (N)»), para os agentes mesmo assim e o abridor recusa a retomada enquanto a cópia vive')
-EXIT_CURE = f'se a cópia já nasceu: `claude stop <cópia> && claude rm <cópia>`, depois `{BASE_RESUME}`'
+EXIT_CURE = f'se a cópia já nasceu: `claude stop <cópia> && {BASE_RESUME}` (o abridor reconhece a cópia e imprime a receita pronta)'
 EXIT_BLOCK = []
-# no fundo nativo não há /exit (a receita já é o claude stop da sessão, que leva os agentes junto): sem bloco
+# no fundo nativo não há /exit (a receita já é o claude stop da sessão; que ele leve os agentes junto é inferência, não
+# medida: eles vivem no processo): sem bloco
 if MODE != 'bg' and agents_measured and live:
     # o TaskStop reconhece o id do agent-<id>.jsonl, e só a sessão principal (ou o usuário, ou o próprio agente) o para:
     # medido em 2026-12-06 (um subagente recebeu «The main session, the user or the agent itself can stop task <id>").
