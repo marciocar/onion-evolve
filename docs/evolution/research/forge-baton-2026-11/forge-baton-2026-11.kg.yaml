@@ -15,7 +15,7 @@ meta:
   # 9 nós nascem aqui; a folga é para os dois selos do maestro («forjar com o /loop», «nomes em inglês, baton»), que o
   # selador grava depois do commit da forja, e para a colheita da fase 2. Da colheita da fase 2 nasceram 2026-11-16 a
   # decisão D_LAYERED_BATON_GRANT_1116 (o maestro manda construir a batuta-em-camadas) e o claim do build com bancada
-  # C_LAYERED_BATON_GRANT_BUILT_1116. Com os 3 da higiene: 16 de 16.
+  # C_LAYERED_BATON_GRANT_BUILT_1116. Com os 3 da higiene: 16 de 16 (em 2026-12-05 o teto foi a 17 com o selo do pulso; ver acima).
 nodes:
   - id: Q_BATON_IDLE_SESSIONS_1112
     node_type: question
