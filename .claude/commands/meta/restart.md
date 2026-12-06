@@ -107,9 +107,16 @@ agente não terminado sem escrita há mais que isso é resto de vida anterior e 
    gravado: o script não para nada, e o harness os pararia de todo jeito no `/exit`; o bilhete guarda worktree,
    branch e passo de cada um para a retomada. Com agentes «NÃO MEDIDOS», o bloco manda conferir antes do `/exit`.
    Se a cópia já nasceu, a cura é `claude stop <cópia> && claude rm <cópia>` e a receita de retomada; o abridor a
-   imprime pronta ao reconhecer a cópia do id pedido (ele nunca roda `stop` nem `rm`).
-   **Não medido:** `claude rm` numa cópia sem worktree própria (a ajuda diz «se for seguro» e que a conversa fica),
-   e se o `SendMessage` retoma um agente parado por `TaskStop` como retoma o que o reinício parou.
+   imprime pronta ao reconhecer a cópia do id pedido (ele nunca roda `stop` nem `rm`), e avisa que o que a cópia
+   escreveu depois do fork fica só nela (`claude attach <cópia>` para continuá-la). No fundo nativo não há bloco: lá
+   não existe `/exit`, e o `claude stop` da receita leva os agentes junto. Agente de Workflow (id `<run>/<id>`) sai
+   com o aviso de parar o run, porque o `TaskStop` pelo id dele não está medido.
+   **Medido em 2026-12-06:** o `TaskStop` reconhece o id do `agent-<id>.jsonl` (o mesmo do bilhete), e só a sessão
+   principal, o usuário ou o próprio agente podem pará-lo: um subagente que tentou recebeu «The main session, the
+   user or the agent itself can stop task <id>». Por isso o passo é da sessão principal (passo 1).
+   **Não medido:** o `TaskStop` da sessão principal de fato parar o agente e o `/exit` seguinte fechar sem cópia;
+   `claude rm` numa cópia sem worktree própria (a ajuda diz «se for seguro» e que a conversa fica); e se o
+   `SendMessage` retoma um agente parado por `TaskStop` como retoma o que o reinício parou.
 6. **Reinicie.** Entregue ao maestro o comando do passo 2(e) e o caminho do bilhete. Quem reinicia é ele (ou o
    update); este comando não mata nem reinicia nada.
 7. **Na volta, retome:**
