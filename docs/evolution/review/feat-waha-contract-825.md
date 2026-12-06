@@ -2,7 +2,8 @@
 branch: feat/waha-contract-825
 pr: pendente
 date: 2026-12-06
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: bdb16e16ac4e4bd08b13f476f15f684adbd5a552de59727b6eb17504387f8ca5
+reviewed_code_sha256: 0adce493c061b970a167e9beb6bdfaff951e2bf9ea2b59b5977f18e1b52b9cbc
 reviewed_head: dd90e1281
 findings_total: 6
 findings_real: 6
