@@ -3,17 +3,17 @@ branch: fix/cycle-stamp-rebase-826
 pr: pendente
 date: 2026-12-06
 reviewed_diff_sha256: pendente
-reviewed_head: 0bd0e4145
-findings_total: 14
-findings_real: 14
+reviewed_head: 81fb7eca8
+findings_total: 16
+findings_real: 16
 findings_blocking: 0
-tokens: 324608
-duration_min: 58
-findings_fixed: 11
+tokens: 327300
+duration_min: 59
+findings_fixed: 13
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "Três refutadores isolados (general-purpose), um por lente, só leitura, com mandato de refutar e o diff na mão, sem a conclusão do autor. Segurança: APPROVED_WITH_NITS (3 achados). Correção no fluxo real: REJECTED (3 achados; o maior, card nativo do ClickUp), e depois APPROVED_WITH_NITS na re-revisão do delta 61fbc6cd9..0bd0e4145. Bancada: APPROVED_WITH_NITS (8 achados, 7 mutantes, 2 executados antes da ordem de carga e os 7 executados depois pelo autor). As lentes de segurança e de bancada leram 61fbc6cd9; a de correção releu a cura em 0bd0e4145."
+reviewer: "Três refutadores isolados (general-purpose), um por lente, só leitura, com mandato de refutar e o diff na mão, sem a conclusão do autor. Segurança: APPROVED_WITH_NITS (3 achados). Correção no fluxo real: REJECTED (3 achados; o maior, card nativo do ClickUp), e depois APPROVED_WITH_NITS na re-revisão do delta 61fbc6cd9..0bd0e4145. Bancada: APPROVED_WITH_NITS (8 achados, 7 mutantes, 2 executados antes da ordem de carga e os 7 executados depois pelo autor). As lentes de segurança e de bancada leram 61fbc6cd9; a de correção releu a cura em 0bd0e4145, a linha da doutrina em 9c7b95ad8 (2 nits de redação, curados) e deu APPROVED em 81fb7eca8."
 nota: "tokens = a soma dos três refutadores, com a re-revisão incluída; duration_min = a soma das passadas declaradas pelas ferramentas (o tempo de parede foi cerca de 35 min, em paralelo). A bancada do 3º refutador foi parada pela ordem de carga do core (VPS em 41)."
 ---
 
@@ -45,6 +45,10 @@ Bancada:
    o fullmatch do caminho sobreviviam. Cada um tem agora a sua vizinha.
 7. Nit, LIMITE pré-existente da família: o `_prc_box` que falha por dentro deixa o mktemp sem apagar.
 8. Nit, curado: a redação do comentário do s6, que falava em «outro hex» e na verdade era o mesmo hex.
+
+Doutrina do ciclo (re-revisão de 9c7b95ad8):
+1. Menor, curado: a frase não dizia que o card nativo do ClickUp fica fora.
+2. Menor, curado: a frase não dizia que só o valor da linha `"pre_pr_head"` fica isento.
 
 ## Mutantes
 
