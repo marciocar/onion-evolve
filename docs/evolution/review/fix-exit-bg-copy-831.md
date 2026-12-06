@@ -2,7 +2,8 @@
 branch: fix/exit-bg-copy-831
 pr: 1852
 date: 2026-12-06
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 0b8f8d1535c5d9b5f46f58062ba89d3d7f91b2ecdd4c56ca171b67b3c455b78f
+reviewed_code_sha256: 8e4e2e2b64eed3cf905396a3c3261f744c1b7964462b63236c14a8350f8ae094
 reviewed_head: d16042d87
 findings_total: 17
 findings_real: 15
