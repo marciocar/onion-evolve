@@ -59391,8 +59391,12 @@ run_selector_per_file_selftests() {
   #     lint-artifacts.sh, cuja REGRA 56 lê docs/evolution/review/<branch>.md; entra pelo mesmo fecho que já liga a
   #     lint_hard_file (a única família nova contra a origin/main d1dca418c). O fecho é por script e só acrescenta,
   #     de propósito; leitora legítima (46 medidas).
+  #     TETO 47 (era 46), medido em 2026-12-06: o caso (s6-keys) do #1851 (SAC-826) faz a private_repo_cite ler o
+  #     engineer-cycle.sh, para conferir que as STAMP_KEYS da REGRA 121 espelham o write_stamp. Mudar o
+  #     engineer-cycle.sh tem de rodar essa família; pelo mesmo fecho por script ela entra no resíduo. Leitora
+  #     legítima (47 medidas; a única família nova contra a origin/main 78244a44e).
   s="$(_spf_sel --affected docs/evolution/review/zz-spf-residuo.md)"; n="$(_spf_n "${s}")"
-  if [ "${s}" != "ALL" ] && [ "${n}" -le 46 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
+  if [ "${s}" != "ALL" ] && [ "${n}" -le 47 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
      && [[ "${s}" == *",gitattributes_eol,"* ]] && [[ "${s}" != *",vendor_scrub,"* ]] && [[ "${s}" != *",plugin_bundle,"* ]] \
      && [[ "${s}" != *",durable_commit,"* ]]; then
     record_pass "selector-per-file: (a) resíduo ⇒ ${n} famílias, com review_artifact/review_ledger/núcleo, sem varredora de *.md nem quem só varre o ancestral docs/evolution/ (durable_commit)"
