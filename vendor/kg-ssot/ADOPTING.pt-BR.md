@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:9a156d3079260ac5 -->
+<!-- translation-of: ADOPTING.md sha256:5be422c78ae66caa -->
 # Adotar o contrato KG-SSOT
 
 [English](ADOPTING.md) | **Português (Brasil)**
@@ -461,6 +461,18 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.65.0` para a `kg-ssot-v4.66.0`, nada é obrigatório para o gate: o contrato (v4.33), a sua identidade e
+os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida a aceitar na catraca. É uma correção no
+`tools/kg_store.py` (manual, capítulo 5), a pedido de um adotante: vários processos que abrem
+`kg_store.open_store(..., init=True)` na mesma raiz nova e aninhada ao mesmo tempo não falham mais. A raiz é criada com
+`exist_ok` (os ancestrais também), e a conferência de diretório e não symlink continua depois dela; no armazém git, o
+`git init` roda sob a trava do armazém (`.kg-store.lock`), e quem chega depois dela acha o `.git` pronto. O vendor não
+traz arquivo novo. No perfil `gate`, muda só a tabela `spec/kg-contract-identities.json`, que ganha a identidade 4.33
+com a tag 4.65.0 (a identidade em si não muda); o `tools/kg_store.py` está na release completa, não no perfil `gate`.
+Medido em 2026-12-06 com 4 processos abrindo a mesma raiz nova, 30 rodadas por backend: antes, 30, 29 e 28 rodadas
+falharam no `disk`, no `versioned` e no `git`; depois, 0 de 30 em cada um. Traga a release com `python3 -I -B
+vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.66.0 --source https://github.com/marciocar/kg-ssot`.
 
 Da `kg-ssot-v4.64.0` para a `kg-ssot-v4.65.0`, entra o contrato v4.33, só SHOULD: nenhum grafo que passava reprova, e
 nenhum veredito MUST muda. É o perfil de verificação, a pedido de um adotante que confere por um caminho independente

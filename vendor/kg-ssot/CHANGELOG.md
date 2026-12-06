@@ -10,6 +10,17 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.66.0] - 2026-12-06
+
+No contract change (it stays v4.33) and no verdict change: a fix to `kg_store.py`, asked for by an adopter. The
+`.kg.yaml` contract does not change, the conformance suite does not change (1041 cases), and the vendored gate does
+not change: `kg_store.py` is not in the `gate` profile.
+
+- **Fix: concurrent creation of a new store.** Several processes opening `kg_store.open_store(..., init=True)` on
+  the same new, nested root at the same time no longer fail: the root is created with `exist_ok` (ancestors too), and
+  the directory-and-not-a-symlink check still runs after it; in the git store, `git init` runs under the store lock
+  (`.kg-store.lock`), and whoever arrives after it finds the `.git` ready. Asked for by an adopter.
+
 ## [4.65.0] - 2026-12-05
 
 Contract v4.33, SHOULD only: no graph that passed fails, and no MUST verdict changes. The verification profile, asked
