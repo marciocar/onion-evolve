@@ -2,19 +2,19 @@
 branch: fix/cycle-stamp-rebase-826
 pr: 1851
 date: 2026-12-06
-reviewed_diff_sha256: b740db51ec8a0aca8a5b36179504a20a2eba6a130c3bcfe54143f7067660da68
+reviewed_diff_sha256: pendente
 reviewed_code_sha256: 1cd95afa97d316d685e1525adbebad159b5872a7ed2abe591df336e7f60436cc
-reviewed_head: 81fb7eca8
-findings_total: 16
-findings_real: 16
+reviewed_head: 33b25f401
+findings_total: 18
+findings_real: 18
 findings_blocking: 0
-tokens: 327300
-duration_min: 59
+tokens: 423800
+duration_min: 62
 findings_fixed: 13
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "Três refutadores isolados (general-purpose), um por lente, só leitura, com mandato de refutar e o diff na mão, sem a conclusão do autor. Segurança: APPROVED_WITH_NITS (3 achados). Correção no fluxo real: REJECTED (3 achados; o maior, card nativo do ClickUp), e depois APPROVED_WITH_NITS na re-revisão do delta 61fbc6cd9..0bd0e4145. Bancada: APPROVED_WITH_NITS (8 achados, 7 mutantes, 2 executados antes da ordem de carga e os 7 executados depois pelo autor). As lentes de segurança e de bancada leram 61fbc6cd9; a de correção releu a cura em 0bd0e4145, a linha da doutrina em 9c7b95ad8 (2 nits de redação, curados) e deu APPROVED em 81fb7eca8."
+reviewer: "Três refutadores isolados (general-purpose), um por lente, só leitura, com mandato de refutar e o diff na mão, sem a conclusão do autor. Segurança: APPROVED_WITH_NITS (3 achados). Correção no fluxo real: REJECTED (3 achados; o maior, card nativo do ClickUp), e depois APPROVED_WITH_NITS na re-revisão do delta 61fbc6cd9..0bd0e4145. Bancada: APPROVED_WITH_NITS (8 achados, 7 mutantes, 2 executados antes da ordem de carga e os 7 executados depois pelo autor). As lentes de segurança e de bancada leram 61fbc6cd9; a de correção releu a cura em 0bd0e4145, a linha da doutrina em 9c7b95ad8 (2 nits de redação, curados) e deu APPROVED em 81fb7eca8. Depois do rebase, o CI mediu 47 famílias contra o teto 46 do selector-per-file; a cura (33b25f401, o teto vai a 47) passou por um 4º refutador isolado da lente de bancada: APPROVED_WITH_NITS, com 2 achados não bloqueantes."
 nota: "tokens = a soma dos três refutadores, com a re-revisão incluída; duration_min = a soma das passadas declaradas pelas ferramentas (o tempo de parede foi cerca de 35 min, em paralelo). A bancada do 3º refutador foi parada pela ordem de carga do core (VPS em 41)."
 ---
 
@@ -59,6 +59,10 @@ Sem a cura (guarda da origin/main), o mesmo s6 dá HARD na linha do `pre_pr_head
 
 ## Limites declarados
 
+- Sobre-seleção do resíduo (33b25f401, nit 1 do 4º refutador): o (s6-keys) cita o engineer-cycle.sh, que nomeia
+  docs/evolution/review/, e por isso o PR com resíduo passa a rodar a private_repo_cite sem causa real. O fecho por
+  script só acrescenta família, de propósito, e a citação é necessária para mudar o engineer-cycle.sh rodar o (s6-keys).
+- Folga zero no teto do selector-per-file (47 contra 47, nit 2): o próximo leitor do diretório pede outro aumento medido.
 - SAC-839: card nativo do ClickUp num repo de papel source. Inclui o fork de consultoria do onion-core, que roda a
   REGRA 121 (re-revisão, nit 2).
 - SAC-840: escape `\u` em JSON de dado.
