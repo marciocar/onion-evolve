@@ -1,9 +1,9 @@
 ---
 branch: fix/exit-bg-copy-831
-pr: pendente
+pr: 1852
 date: 2026-12-06
 reviewed_diff_sha256: pendente
-reviewed_head: 6b58ff329
+reviewed_head: d16042d87
 findings_total: 17
 findings_real: 15
 findings_blocking: 1
@@ -18,7 +18,8 @@ nota: >-
   Três refutadores isolados, só leitura: um no abridor (B), um no drain (A) e um na cabeça com as curas,
   que depois conferiu a cura dele em 6b58ff329 e aprovou. O achado que bloqueava foi do terceiro: o
   claude rm encadeado na receita da cópia pode apagar a worktree da sessão antes da reabertura. Ele saiu
-  da cadeia. Tokens e duração somam os três, com o retorno do terceiro.
+  da cadeia. O terceiro conferiu ainda a marca core-only da REGRA 100 em d16042d87 (aprovou). Tokens e duração
+  somam os três, com os retornos do terceiro.
 ---
 
 # Passada adversarial: `fix/exit-bg-copy-831`
