@@ -106,7 +106,7 @@ agente não terminado sem escrita há mais que isso é resto de vida anterior e 
    agente (no bilhete, a seção «Antes do /exit»). **A sessão roda o `TaskStop` de cada um**, depois do bilhete
    gravado: o script não para nada, e o harness os pararia de todo jeito no `/exit`; o bilhete guarda worktree,
    branch e passo de cada um para a retomada. Com agentes «NÃO MEDIDOS», o bloco manda conferir antes do `/exit`.
-   Se a cópia já nasceu, a cura é `claude stop <cópia> && bash ops/session-open.sh <nome> --resume <id>`: depois do
+   Se a cópia já nasceu, a cura é `claude stop <cópia> && bash ops/session-open.sh <nome> --resume <id>` (core-only): depois do
    stop a cópia não tem pid e a regra única de «viva» já não a conta. O abridor imprime a receita pronta ao reconhecer
    a cópia do id pedido (ele nunca roda `stop` nem `rm`) e avisa que o que a cópia escreveu depois do fork fica só nela
    (`claude attach <cópia>` para continuá-la). O `claude rm <cópia>` só tira a cópia da lista e fica fora da cadeia: a
