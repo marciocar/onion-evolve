@@ -71636,14 +71636,27 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _rs_g2() { local o p rc=0; o="$(_rsr "$1" --session "${SID}" --now)" || rc=$?; local m="${RS_DIR}/${SID}.md"
     p="$(_rsr "$1" --session "${SID2}" --now)" || true
     RS_WHY="rc=${rc} · $(grep -E '⏹|TaskStop|▶' <<< "${o}" | tr '\n' '|' | head -c 400) · sid2: $(grep -c 'antes do /exit' <<< "${p}")"
-    [ "${rc}" = 0 ] && grep -q '^⏹ antes do /exit, a sessão para cada agente em voo com TaskStop' <<< "${o}" \
+    [ "${rc}" = 0 ] && grep -q '^⏹ antes do /exit, a sessão principal para cada agente em voo com TaskStop' <<< "${o}" \
       && grep -q '^   TaskStop arun$' <<< "${o}" && ! grep -q 'TaskStop adone' <<< "${o}" \
       && grep -qF 'claude stop <cópia> && claude rm <cópia>' <<< "${o}" \
       && [ "$(grep -n 'TaskStop arun' <<< "${o}" | cut -d: -f1)" -lt "$(grep -n '^▶ retomar' <<< "${o}" | cut -d: -f1)" ] \
       && grep -q '^## Antes do /exit$' "${m}" && grep -qF -- '- `TaskStop arun`' "${m}" \
       && ! grep -q 'antes do /exit' <<< "${p}" && ! grep -q 'Antes do /exit' "${RS_DIR}/${SID2}.md"; }
   _rscase "(g2) agente em voo: antes do ▶, o aviso do /exit que vira cópia e o TaskStop de cada um; sem agente, nada" \
-    "if agents_measured and live:" "if False:" _rs_g2
+    "if MODE != 'bg' and agents_measured and live:" "if False:" _rs_g2
+  # (g3) no FUNDO NATIVO não há /exit (a receita já é o claude stop da sessão, que leva os agentes): sem o bloco, e a
+  #      receita segue com um claude stop só
+  _rs_g3() { local o; o="$(RS_AGENTS="${sb}/agents-bg.json" _rsr "$1" --session "${SID}" --now)" || true
+    RS_WHY="$(grep -E '⏹|TaskStop|▶' <<< "${o}" | tr '\n' '|' | head -c 400)"
+    grep -q '^▶ retomar: claude stop rsidbg01 && ' <<< "${o}" && ! grep -q 'antes do /exit' <<< "${o}" && ! grep -q 'Antes do /exit' "${RS_DIR}/${SID}.md"; }
+  _rscase "(g3) fundo nativo: sem o bloco do /exit (o claude stop da sessão leva os agentes)" \
+    "if MODE != 'bg' and agents_measured and live:" "if agents_measured and live:" _rs_g3
+  # (g4) agentes NÃO MEDIDOS no --now: o bloco manda conferir antes do /exit, nunca cala
+  _rs_g4() { local o; o="$(RS_PULSE="${sb}/pulse-broken.sh" _rsr "$1" --session "${SID}" --now)" || true
+    RS_WHY="$(grep -E '⚠️|▶' <<< "${o}" | tr '\n' '|' | head -c 400)"
+    grep -q '^⚠️ agentes NÃO MEDIDOS: confira se há agente de fundo vivo antes do /exit' <<< "${o}" && grep -q '^## Antes do /exit$' "${RS_DIR}/${SID}.md"; }
+  _rscase "(g4) agentes não medidos: o bloco manda conferir antes do /exit" \
+    "elif MODE != 'bg' and not agents_measured:" "elif False:" _rs_g4
   # (h) na volta: --resume-check manda SendMessage ao id, apaga o marcador e arquiva; a 2ª vez sai rc 4
   _rs_h() { _rsr "$1" --session "${SID}" --now >/dev/null || true; local o rc2=0 mk1=sim
     o="$(_rsr "$1" --resume-check --session "${SID}")"; [ -e "${RS_DIR}/${SID}.draining" ] || mk1=nao

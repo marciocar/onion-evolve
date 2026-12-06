@@ -425,6 +425,7 @@ else:
     resume_cmd = f'claude --resume {shlex.quote(SID)}'
     resume_note = (' (ops/session-open.sh ausente neste repo: retomada direta, sem tmux)' if not os.path.isfile(SO) else  # (core-only)
                    f' (título «{NAME or "?"}» fora do padrão de nome do ops/session-open.sh: retomada direta, sem tmux)')  # (core-only)
+BASE_RESUME = resume_cmd   # sem o prefixo do fundo nativo: é o que a cura da cópia manda rodar
 if MODE == 'bg':
     resume_cmd = f'claude stop {shlex.quote(SHORT)} && {resume_cmd}'
     resume_note += (' (a sessão roda no FUNDO NATIVO: o stop a para sem perder a conversa, e o abridor a reabre no tmux com o canal da '
@@ -439,12 +440,18 @@ elif MODE == 'unknown':
 #    TaskStop: ele lista quem parar, e o /meta:restart manda a SESSÃO parar cada um depois do bilhete gravado.
 EXIT_WHY = ('o /exit com agente de fundo vivo NÃO fecha a sessão: o harness a manda ao fundo nativo como CÓPIA de id novo '
             '(fork_inherit, nome «<nome> (N)»), para os agentes mesmo assim e o abridor recusa a retomada enquanto a cópia vive')
-EXIT_CURE = f'se a cópia já nasceu: claude stop <cópia> && claude rm <cópia>, depois {resume_cmd}'
+EXIT_CURE = f'se a cópia já nasceu: `claude stop <cópia> && claude rm <cópia>`, depois `{BASE_RESUME}`'
 EXIT_BLOCK = []
-if agents_measured and live:
-    EXIT_BLOCK = [f'⏹ antes do /exit, a sessão para cada agente em voo com TaskStop ({EXIT_WHY}); este bilhete cobre a retomada:'] + \
-                 [f'   TaskStop {g["aid"]}' for g in live] + [f'   {EXIT_CURE}']
-elif not agents_measured:
+# no fundo nativo não há /exit (a receita já é o claude stop da sessão, que leva os agentes junto): sem bloco
+if MODE != 'bg' and agents_measured and live:
+    # o TaskStop reconhece o id do agent-<id>.jsonl, e só a sessão principal (ou o usuário, ou o próprio agente) o para:
+    # medido em 2026-12-06 (um subagente recebeu «The main session, the user or the agent itself can stop task <id>").
+    # O agente de Workflow sai como <run>/<id> no baton-pulse: o TaskStop dele não está medido, então é dito à parte
+    EXIT_BLOCK = [f'⏹ antes do /exit, a sessão principal para cada agente em voo com TaskStop ({EXIT_WHY}); este bilhete cobre a retomada:'] + \
+                 [f'   TaskStop {g["aid"]}' if '/' not in g['aid'] else
+                  f'   ⚠️ {g["aid"]} é agente de Workflow: o TaskStop pelo id dele não está medido; pare o run do Workflow' for g in live] + \
+                 [f'   {EXIT_CURE}']
+elif MODE != 'bg' and not agents_measured:
     EXIT_BLOCK = [f'⚠️ agentes NÃO MEDIDOS: confira se há agente de fundo vivo antes do /exit e pare-o com TaskStop ({EXIT_WHY})',
                   f'   {EXIT_CURE}']
 def tsvc(x): return str(x if x is not None else '').replace('\t', ' ').replace('\n', ' ')
