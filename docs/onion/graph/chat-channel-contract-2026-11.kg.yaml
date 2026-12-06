@@ -92,6 +92,41 @@ nodes:
     confidence: 0.5
     label: "O adapter WAHA da onion-messaging entrega o evento com os 5 campos e passa no conformance.py --strict?"
     narrative: "Pronto quando: a bancada da peça roda conformance.py check sobre a saída do adapter com o WAHA simulado e mutantes, com rc 0, e a declaração waha.capabilities.tsv é atualizada no core com a fonte de cada capacidade nova. O 1º entregável que o Delphi pediu (os 5 campos, o mapa de identidade e a recepção durável) é o primeiro passo. Prazo a calibrar com a peça dona: sai de pontos e histórico."
+  - id: D_WAHA_THIRD_PARTY_RETENTION_30D_1205
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-05"
+    verified_against: "decisão do maestro em 2026-12-05, por pergunta com opções (/meta:decide): escolhida «30 dias (Recomendado)»"
+    label: "Retenção única de dado de terceiros no WhatsApp (vínculos, quarentena, mapa reverso e backups da fila) é de 30 dias; a peça de mensageria aplica o prazo para fechar rule.retention"
+    narrative: "Selado por /meta:decide em 2026-12-05: escolhida «30 dias (Recomendado)»; descartadas: «90 dias» · «7 dias». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    x_destination: mechanism
+    x_guard: "Q_CHAT_WAHA_ADAPTER_CONFORMANT_1122"
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-05: «Retenção dos dados de terceiros no WhatsApp (vínculos, quarentena, mapa reverso, backups da fila): qual prazo único? Hoje não há política selada; o contrato do chat pede prazo sem dizer o número.»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-05"
+      locality: "pessoa"
+  - id: D_WAHA_SESSIONS_BACKUP_ENCRYPTED_MEASURE_1205
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-05"
+    verified_against: "decisão do maestro em 2026-12-05, por pergunta com opções (/meta:decide): escolhida «Manter cifrado e medir (Recomendado)»"
+    label: "O sessions/ do WAHA segue no backup externo, cifrado com gpg e restic; a vps-ops mede só o esquema do SQLite do NOWEB, sem ler conteúdo, e se ele guardar corpos o prazo de 30 dias vale também para o backup"
+    narrative: "Selado por /meta:decide em 2026-12-05: escolhida «Manter cifrado e medir (Recomendado)»; descartadas: «Excluir do backup». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-05: «O backup externo do WAHA copia o sessions/ (pareamento e o SQLite do NOWEB, que pode guardar mensagens), cifrado com gpg e restic. O estado da mensageria não entra. O que fazer com ele?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-05"
+      locality: "pessoa"
 edges:
   - from: D_CHAT_PSEUDONYM_IDS_AND_ROLE_VOCAB_1122
     to: E_CHAT_CONTRACT_BUILT_1122
@@ -105,3 +140,9 @@ edges:
   - from: E_CHAT_WAHA_CAPABILITIES_MEASURED_1122
     to: E_CHAT_CONTRACT_BUILT_1122
     edge_type: DEPENDS_ON
+  - from: D_WAHA_THIRD_PARTY_RETENTION_30D_1205
+    to: E_CHAT_WAHA_CAPABILITIES_MEASURED_1122
+    edge_type: TRACES_TO
+  - from: D_WAHA_SESSIONS_BACKUP_ENCRYPTED_MEASURE_1205
+    to: D_WAHA_THIRD_PARTY_RETENTION_30D_1205
+    edge_type: TRACES_TO
