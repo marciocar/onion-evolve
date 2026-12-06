@@ -1,6 +1,6 @@
 ---
 branch: fix/cycle-stamp-rebase-826
-pr: pendente
+pr: 1851
 date: 2026-12-06
 reviewed_diff_sha256: pendente
 reviewed_head: 81fb7eca8
