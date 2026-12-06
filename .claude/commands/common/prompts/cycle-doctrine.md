@@ -149,6 +149,9 @@ O condutor não reescreve o critério; só o chama.
   - **o `code_id` é a medida única** na cabeça rebaseada (o `pre_pr_head` não é ancestral) ou fora do clone (o
     `pre_pr_head` não está no repo: o force-push depois do rebase o deixa inalcançável; o CI usa
     `fetch-depth: 0`); o `code_id` do carimbo tem de ser o do HEAD;
+    o mesmo `pre_pr_head` inalcançável a REGRA 121 (Grafo novo ou tocado não cita repositório não conferível por
+    terceiro) aceita no carimbo com a forma exata do `write_stamp`, só na camada HEX-NAO-CONFERIDO-EM-DADO (SAC-826:
+    antes as duas guardas se contradiziam e cada rebase de fechamento custava a cura à mão);
   - **no modo delta o delta decide**, e o juiz ainda confere que o `code_id` do carimbo é o do `pre_pr_head`
     (sem isso, trocar só o `pre_pr_head` por um commit posterior passava);
   - o OK declara qual medida valeu; o CI faz checkout destacado do head e o juiz lê a branch pelo
