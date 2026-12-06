@@ -650,6 +650,32 @@ if data_files:
             if l.startswith("+") and not l.startswith("+++"):
                 out_.add(ln); ln += 1
         return out_, base_txt
+    # O CARIMBO DO CICLO (SAC-826): o pre_pr_head de docs/evolution/cycle/<CARD>.json é o HEAD da branch no pre-pr, um commit
+    # DESTE repo. O pr-finalize --rebase o reescreve e o force-push o deixa inalcançável (o squash também: medido em
+    # 05/12, 5 dos 7 carimbos da main), e a REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos) o tolera de
+    # propósito, decidindo pelo code_id. Esta camada o reprovava como HARD: duas guardas se contradiziam, 3 vezes em
+    # 05/12 (SAC-797, SAC-782, SAC-811). A isenção é ESTREITA: só a camada HEX-NAO-CONFERIDO-EM-DADO, só o VALOR da chave
+    # pre_pr_head, só na linha que é exatamente essa chave, e só no carimbo com a forma do gravador
+    # (engineer-cycle.sh write_stamp): caminho docs/evolution/cycle/<CARD>.json, schema onion.cycle-stamp/v1, card = o
+    # nome do arquivo, chaves dentro das do gravador e code_id de 64 hex. Outro hex no carimbo, o mesmo campo fora dessa
+    # forma e a camada COMMIT-PRIVADO-EM-DADO (clones privados) seguem julgando.
+    STAMP_PATH = re.compile(r"docs/evolution/cycle/([A-Z][A-Z0-9]*-[0-9]+)\.json")
+    STAMP_KEYS = {"schema", "card", "path", "receipt_policy", "began_at", "pre_pr_head", "code_id", "delivery", "target", "base", "stages"}
+    STAMP_HEAD_LINE = re.compile(r'\s*"pre_pr_head":\s*"[0-9a-f]{40}",?\s*')
+    def _stamp_head(f):
+        """O pre_pr_head de um carimbo do ciclo na forma do gravador, ou None."""
+        m = STAMP_PATH.fullmatch(f)
+        if not m:
+            return None
+        try:
+            d = json.loads(rd(os.path.join(root, f)))
+        except Exception:
+            return None
+        if not (isinstance(d, dict) and set(d) <= STAMP_KEYS and d.get("schema") == "onion.cycle-stamp/v1"
+                and d.get("card") == m.group(1) and isinstance(d.get("code_id"), str) and re.fullmatch(r"[0-9a-f]{64}", d["code_id"])
+                and isinstance(d.get("pre_pr_head"), str) and re.fullmatch(r"[0-9a-f]{40}", d["pre_pr_head"])):
+            return None
+        return d["pre_pr_head"]
     for f in data_files:
         lines = rd(os.path.join(root, f)).splitlines()
         # dois acervos de hex (fora o commit do core alcançável), por camada:
@@ -683,6 +709,7 @@ if data_files:
                 rc = 1
                 out("HARD", "COMMIT-PRIVADO-EM-DADO", f, f"linha {i}: commit de repositório privado num arquivo de dado público — troque por ⟨commit⟩ e registre na tabela privada")
         added, base_txt = _added(f)
+        sh = _stamp_head(f)
         for i, m in occ:
             if added is not None and i not in added:
                 continue
@@ -695,6 +722,8 @@ if data_files:
             if q and (f"{q.group(1)}/{q.group(2)}".lower() in public or q.group(1).lower() not in owners):
                 continue
             if NONCOMMIT_LABEL.search(pre[-40:]):
+                continue
+            if sh and m.group(0).lower() == sh and STAMP_HEAD_LINE.fullmatch(line):
                 continue
             rc = 1
             out("HARD", "HEX-NAO-CONFERIDO-EM-DADO", f, f"linha {i}: hex que não é commit do core alcançável nem dono/repo@<hex> público entrou num arquivo de dado — troque por ⟨commit⟩ (se for de repo privado), qualifique como dono/repo@<hex> (se público) ou rotule (md5, sessão…)")
