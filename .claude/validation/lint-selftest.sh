@@ -66904,6 +66904,14 @@ run_private_repo_cite_selftests() {
        && [ "$(grep -c 'HEX-NAO-CONFERIDO-EM-DADO' <<< "${o6}")" -eq 3 ] && ! grep -q "${h6}" <<< "${o6}"; then
       record_pass "private-repo-cite: (s6) pre_pr_head inalcançável depois de um rebase no carimbo do ciclo cala; o hex em outra chave do carimbo, o mesmo JSON fora de docs/evolution/cycle/ e o carimbo com chave estranha seguem HEX-NAO-CONFERIDO-EM-DADO"
     else record_fail "private-repo-cite: (s6) carimbo do ciclo depois do rebase" "rc=${r6} h=${h6:0:12}; [$(tr '\n' '|' <<< "${o6}" | head -c 400)]"; fi
+    # (s6-clone) a isenção é só da camada HEX: com ONION_PRIVATE_CLONES apontando um clone onde o pre_pr_head é commit
+    #      (o próprio sandbox, que guarda o objeto do head velho), a COMMIT-PRIVADO-EM-DADO segue acusando a linha
+    local oc6
+    oc6="$(ONION_PRIVATE_CLONES="${sb6}" LC_ALL=C bash "${sb6}/.claude/validation/private-repo-cite-check.sh" "${sb6}" --tsv 2>&1 || true)"
+    if grep -q $'^HARD\tCOMMIT-PRIVADO-EM-DADO\tdocs/evolution/cycle/SAC-1.json\tlinha 5:' <<< "${oc6}" \
+       && ! grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\tdocs/evolution/cycle/SAC-1.json\t' <<< "${oc6}"; then
+      record_pass "private-repo-cite: (s6-clone) a isenção é só da camada HEX: o pre_pr_head que é commit de clone privado segue COMMIT-PRIVADO-EM-DADO"
+    else record_fail "private-repo-cite: (s6-clone) camada de clones" "[$(tr '\n' '|' <<< "${oc6}" | head -c 300)]"; fi
     # (s6-mut) sem a isenção do carimbo, o pre_pr_head do rebase volta a acusar: o defeito do SAC-826, reproduzido
     if python3 -I -B -c 'import sys; s=open(sys.argv[1]).read(); a="if sh and m.group(0).lower() == sh and STAMP_HEAD_LINE.fullmatch(line):"; assert s.count(a)==1; open(sys.argv[2],"w").write(s.replace(a,"if False:"))' \
          "${sb6}/.claude/validation/private-repo-cite-check.sh" "${mt6}" 2>/dev/null; then
