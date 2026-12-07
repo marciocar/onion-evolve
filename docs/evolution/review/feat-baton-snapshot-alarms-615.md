@@ -13,6 +13,7 @@ duration_min: 6
 findings_fixed: 6
 verdict: FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: refutador isolado (agente general-purpose, contexto novo, só leitura) em três passadas; e os quatro revisores do /engineer:pre-pr
 nota: "tokens e duração somam as três passadas do refutador (122162+140808+160637 tokens; 221+64+61 s). Commit 7ffe83279 com --no-verify como checkpoint declarado: a REGRA 5 da base antiga, curada na origin/main antes do rebase."
 ---
