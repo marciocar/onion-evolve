@@ -10,6 +10,28 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.66.1] - 2026-12-06
+
+Sem mudança na versão do contrato (segue v4.33) e sem mudança de veredito: a superfície da release deixa de prometer
+uma v5 ou um MUST futuro. Não há v5 prevista (decisão de 2026-11-28): o contrato segue v4, com o perfil opcional
+`strict-1`. A suíte de conformidade não muda (1041 casos), e o `strict-1` não muda.
+
+- **Documentação: sem promessa de v5.** O README, o ADOPTING, o manual e o README da suíte de conformidade não dizem
+  mais que um aviso vai reprovar no v5 ou numa versão futura. O estado no README diz isso: não há v5 prevista, o
+  contrato segue v4, com o perfil opcional `strict-1`. O apelido em português da classe do `provenance.method`
+  (`form.deprecated.node.provenance.method`) segue aviso no v4, e o `strict-1` o reprova no nó tocado; um `method` fora
+  da forma `<classe>: <detalhe>` (`form.pattern.node.provenance.method`) segue aviso, e o `strict-1` não o cobra; o
+  `integrity.refutes-unreconciled` segue SHOULD, sem versão maior prevista que o torne MUST.
+- **Só texto em `spec/` e em `tools/`.** Mudam as descrições do esquema SHOULD, do
+  `spec/kg-migrate-profile.schema.json` e de dois manifestos de fixture, e a dica do
+  `form.deprecated.node.provenance.method` no `kg_validate.py` (o apelido «ainda passa; o perfil strict-1 o reprova no
+  nó tocado», no lugar de «sai no v5»), com a sua tradução em português do Brasil; a tradução da dica do `form.pattern.node.provenance.method` também perde o «até o v5». Nenhum código de aviso, nenhuma
+  severidade e nenhum caso da suíte mudam.
+- **O que o seu gate vê.** A identidade do contrato é o sha256 dos bytes dos esquemas MUST e SHOULD, e a descrição do
+  esquema SHOULD mudou, então a identidade muda enquanto a versão do contrato segue v4.33. No update, o gate imprime o
+  aviso `· identity` uma vez e passa; com `--strict-identity`, ele reprova até o `kg_gate.py --update` gravar a
+  identidade nova. Nenhum veredito muda, então não há dívida a aceitar na catraca.
+
 ## [4.66.0] - 2026-12-06
 
 Sem mudança de contrato (segue v4.33) e sem mudança de veredito: uma correção no `kg_store.py`, a pedido de um

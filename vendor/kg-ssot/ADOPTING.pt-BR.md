@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:5be422c78ae66caa -->
+<!-- translation-of: ADOPTING.md sha256:fddd0da3c9fb3693 -->
 # Adotar o contrato KG-SSOT
 
 [English](ADOPTING.md) | **Português (Brasil)**
@@ -462,6 +462,20 @@ conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
 
+Da `kg-ssot-v4.66.0` para a `kg-ssot-v4.66.1`, nada é obrigatório para o gate, a não ser que você o rode com
+`--strict-identity`, e nenhum veredito muda: o contrato segue v4.33, e a superfície da release deixa de prometer uma v5
+ou um MUST futuro. Não há v5 prevista (decisão de 2026-11-28): o contrato segue v4, com o perfil opcional `strict-1`,
+que não muda. Só muda texto: as descrições do esquema SHOULD, do `spec/kg-migrate-profile.schema.json` e de dois
+manifestos de fixture, a dica do `form.deprecated.node.provenance.method` no `tools/kg_validate.py` e a sua tradução em
+português do Brasil (com a tradução da dica do `form.pattern`), este guia, o manual e o README da suíte de conformidade. A identidade do contrato é o sha256 dos
+bytes dos dois esquemas, então ela muda enquanto a versão do contrato segue v4.33: o gate imprime o aviso `· identity`
+na primeira rodada e passa (a não ser com `--strict-identity`), e o `python3 -I -B vendor/kg-ssot/tools/kg_gate.py
+--update` grava a identidade nova. Não há dívida a aceitar na catraca. No perfil `gate`, mudam o esquema SHOULD, o
+`tools/kg_validate.py`, o `locale/`, o `ADOPTING.md`, o `spec/release.json` e a tabela
+`spec/kg-contract-identities.json` (que ganha a tag 4.66.0 na identidade 4.33); o vendor não traz arquivo novo. Traga a
+release com `python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.66.1 --source
+https://github.com/marciocar/kg-ssot`.
+
 Da `kg-ssot-v4.65.0` para a `kg-ssot-v4.66.0`, nada é obrigatório para o gate: o contrato (v4.33), a sua identidade e
 os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida a aceitar na catraca. É uma correção no
 `tools/kg_store.py` (manual, capítulo 5), a pedido de um adotante: vários processos que abrem
@@ -703,7 +717,8 @@ antiga dos nós que ele só retipou. Opcional: `roles` e `members` na política 
 Da `kg-ssot-v4.48.0` para a `kg-ssot-v4.49.0`, entram os contratos v4.20 e v4.21, só SHOULD: nenhum grafo que
 passava reprova, e nenhum veredito MUST muda. O v4.20 traz o perfil `x_classification` no `meta`. O v4.21 traz dois
 avisos: `form.deprecated.node.provenance.method`, a classe de `provenance.method` em português (`medição`, `leitura`,
-`juízes`, `derivado`, `testemunho`), que segue passando e sai no v5, nunca antes de 2027-03-31 (escreva `measurement`,
+`juízes`, `derivado`, `testemunho`), que segue passando e segue aviso no v4 (não há v5 prevista desde a decisão de 2026-11-28; o perfil opcional
+`strict-1` o reprova no nó tocado) (escreva `measurement`,
 `reading`, `judges`, `derived` ou `testimony`); e `form.required.node.provenance` no nível SHOULD, o nó `evidence` que
 não é `unverifiable` ou a `decision` `done` sem `provenance`. Quando os seus grafos os têm, os dois são códigos novos de
 dívida SHOULD, e o `kg_gate.py` reprova depois da atualização, com linha de base por grafo ou por nó
@@ -1146,7 +1161,7 @@ Da `kg-ssot-v4.10.0` para a `kg-ssot-v4.11.0`, entra o contrato v4.4: um aviso S
 YAML.
 - **`integrity.refutes-unreconciled`:** nó que recebe `REFUTES` e segue vivo (nem `superseded` nem `refuted`; só a
   `question` `done` não alerta). O grafo afirma e refuta a mesma coisa. O radar de um adotante já reprova o caso como
-  contradição; aqui ele alerta agora e vira MUST numa versão futura.
+  contradição; aqui ele alerta, e não há versão maior prevista que o torne MUST.
 - **O perfil YAML estrito:** a tag `!` sem nome (também `!<!>`), o `!!timestamp` cujo texto não é data e o tab fora
   de aspas, de bloco e de comentário reprovam como `parse.yaml-error`, na referência e no leitor JS. O tab já
   reprovava na referência; mudam a tag `!` e o `!!timestamp`. Medido em 2026-10-20, nenhum dos 1.391 `.kg.yaml` de
@@ -1237,7 +1252,7 @@ O que muda no v4:
 - **Chave desconhecida sem o prefixo `x_` reprova** no topo, no `meta`, no nó e na aresta
   (`form.unknown-key.<escopo>.<chave>`), e o nome sem `x_` que nem é slug reprova como
   `form.pattern.<escopo>.key`. Dentro de `provenance`, a chave desconhecida segue só alertando.
-- **`provenance.method` tem vocabulário** (SHOULD no v4, MUST no v5): `'<classe>: <detalhe>'`. A classe diz **de que
+- **`provenance.method` tem vocabulário** (SHOULD no v4; não há v5 prevista): `'<classe>: <detalhe>'`. A classe diz **de que
   tipo é a evidência que sustenta a afirmação**: `medição` (quem estabeleceu a afirmação executou e registrou o
   comando), `leitura` (documento primário), `juízes` (painel de agentes ou juízes), `testemunho` (uma pessoa ou sessão
   afirmou; inclui a medição de terceiro lida aqui) ou `derivado` (a afirmação é concluída de outras afirmações ou
@@ -1249,8 +1264,8 @@ O que muda no v4:
   de quem a escreveu, e assim o radar mostra quais `confirmed` só têm prosa por trás.
   Desde o contrato v4.16 os nomes canônicos das classes são em inglês (`measurement`, `reading`, `judges`, `derived`,
   `testimony`); as cinco palavras em português acima seguem aceitas como alias, sem aviso.
-  **Atenção:** se o seu CI cobra que grafo novo saia limpo também no SHOULD, este alerta já reprova lá no v4, e não só
-  no v5. Ajuste antes os geradores que escrevem `provenance`.
+  **Atenção:** se o seu CI cobra que grafo novo saia limpo também no SHOULD, este alerta já reprova lá no v4.
+  Ajuste antes os geradores que escrevem `provenance`.
 
 O caminho, num PR só:
 1. `python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.19.1 --source https://github.com/marciocar/kg-ssot`

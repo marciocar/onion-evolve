@@ -104,7 +104,7 @@ What v4 changed in severity, and what it added:
 | `form.enum`, `form.required`, `form.type`, `form.range`, `form.pattern`, or `form.unknown-key` on `node.x_term.labels.scope.level` or `node.x_term.labels.scope.when` and its keys (the conditional scope of a synonym out of form, v4.27) | — | SHOULD |
 | `form.misplaced.node.x_term.labels.scope.when` (a `when` with a `level` that is not `condition`, v4.27) | — | SHOULD |
 | `form.enum.node.x_valid_from_status` (a value other than `unknown` or `none`, v4.28) | — | SHOULD |
-| `form.pattern.node.provenance.method` (not in the form `'<class>: <detail>'`, with the class one of `measurement`, `reading`, `judges`, `derived`, or `testimony`, or, since v4.16, their Portuguese aliases `medição`, `leitura`, `juízes`, `derivado`, `testemunho`, which warn as `form.deprecated.node.provenance.method` since v4.21) | — | SHOULD (MUST in v5) |
+| `form.pattern.node.provenance.method` (not in the form `'<class>: <detail>'`, with the class one of `measurement`, `reading`, `judges`, `derived`, or `testimony`, or, since v4.16, their Portuguese aliases `medição`, `leitura`, `juízes`, `derivado`, `testemunho`, which warn as `form.deprecated.node.provenance.method` since v4.21) | — | SHOULD |
 | `form.unknown-key.node.provenance.<key>` (an unknown key inside `provenance`) | SHOULD | SHOULD |
 
 v4.1 adds four SHOULD warnings (no verdict changes; `latest/form/unanchored/` and `latest/integrity/coherence/`).
@@ -162,8 +162,8 @@ warns as `form.enum.node.provenance.locality` (`latest/form/provenance-locality/
 v4.4 adds `integrity.refutes-unreconciled` (`latest/integrity/coherence/`): a node that receives `REFUTES` and stays
 alive, that is, neither `superseded` nor `refuted`. A `question` that is `done` does not warn, because it is already
 answered. The graph asserts and refutes the same thing. In `optional/semantic/`, the same graph fails as
-`semantic.contradiction`, which is what the radar does; in the contract the case is SHOULD for now, and it becomes
-MUST in a future version, after adopters measure their own debt.
+`semantic.contradiction`, which is what the radar does; in the contract the case is SHOULD; no major version that would
+make it MUST is planned (decided on 2026-11-28), and a future optional strict profile may enforce it on touched nodes.
 
 v4.4 also closes three rare YAML constructs where readers disagreed (`latest/yaml/strict-profile/`), taking the
 strictest verdict in all three, by a contract decision of 2026-10-19. All of them fail as `parse.yaml-error`:
@@ -265,7 +265,7 @@ their order belong to the organization, in the policy of whoever serves the grap
 `x_classification` is not a profile and warns as `form.misplaced.node.x_classification`, whatever the value: the unit
 is the graph. On an edge it stays a free `x_` key. Nothing that passed fails.
 
-v4.21 adds two SHOULD warnings. In `latest/form/method-vocabulary/`, the Portuguese class of `provenance.method` (`medição`, `leitura`, `juízes`, `derivado`, `testemunho`) still passes and warns as `form.deprecated.node.provenance.method` (a `not` with the `deprecated` keyword, which only annotates); a value that already fails the form keeps only `form.pattern.node.provenance.method`, and the alias leaves in v5, not before 2027-03-31. In `latest/form/provenance-always/`, an `evidence` node without `provenance` in any status except `unverifiable`, and a `decision` `done` without it, warn as `form.required.node.provenance`, the code of the MUST rule; on a node where the MUST already flags it, the reader does not repeat it as a warning, and on another node of the same document it still warns (the deduplication is per occurrence). Nothing that passed fails.
+v4.21 adds two SHOULD warnings. In `latest/form/method-vocabulary/`, the Portuguese class of `provenance.method` (`medição`, `leitura`, `juízes`, `derivado`, `testemunho`) still passes and warns as `form.deprecated.node.provenance.method` (a `not` with the `deprecated` keyword, which only annotates); a value that already fails the form keeps only `form.pattern.node.provenance.method`, and the alias stays a warning in v4 (no v5 is planned since the decision of 2026-11-28; the optional `strict-1` profile fails it on a touched node). In `latest/form/provenance-always/`, an `evidence` node without `provenance` in any status except `unverifiable`, and a `decision` `done` without it, warn as `form.required.node.provenance`, the code of the MUST rule; on a node where the MUST already flags it, the reader does not repeat it as a warning, and on another node of the same document it still warns (the deduplication is per occurrence). Nothing that passed fails.
 
 v4.22 adds one SHOULD rule. In `latest/form/private-cite/`, a `provenance.source` that starts with `private-cite:` (case-sensitive, with no leading space) and is not `private-cite:` followed by 22 to 43 base64url characters (`A-Z`, `a-z`, `0-9`, `-`, `_`) warns as `form.pattern.node.provenance.source`, the code of the placeholder rule at the SHOULD level (an `if` on the prefix with a `then` on the form). The marker cites a node in a private repository; it is also valid in `locator`, `trace`, `verified_against`, and the detail of `method`, where its form is not judged. A text that does not start with the prefix is not judged. One case keeps the MUST code on a placeholder in one node and the SHOULD warning on a malformed marker in another: the deduplication is per occurrence.
 

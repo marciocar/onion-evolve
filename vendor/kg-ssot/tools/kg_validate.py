@@ -2247,7 +2247,8 @@ HINTS = {
     "form.pattern.node.provenance.method": "Use the form '<class>: <detail>', with class measurement, reading, judges, "
                                            "derived, or testimony.",
     "form.deprecated.node.provenance.method": "Write the class in English: measurement, reading, judges, derived, or "
-                                              "testimony (v4.21). The Portuguese alias still passes and leaves in v5.",
+                                              "testimony (v4.21). The Portuguese alias still passes; the strict-1 profile fails "
+                                              "it on a touched node.",
     "form.pattern.node.provenance.source": "Write the source of truth (URL, path, command); with no recoverable source, "
                                            "remove provenance and change the status to unverifiable.",
     # v4.25: o ritual do agente; as dicas do calendário e da cadência dizem a regra exata, e a do perfil (PROFILE_HINTS)

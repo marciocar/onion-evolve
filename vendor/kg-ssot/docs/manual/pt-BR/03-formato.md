@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/03-format.md sha256:a7512f233efc057e -->
+<!-- translation-of: docs/manual/03-format.md sha256:04c1dba392131136 -->
 # 3. Referência do formato
 
 [English](../03-format.md) | **Português (Brasil)**
@@ -110,7 +110,7 @@ No topo, no `meta`, no nó, na aresta e na aresta externa, qualquer outra chave 
 |---|---|---|
 | `source` | texto | obr. Não vazio e não marcador (`unknown`, `n/a`, `tbd`, `?`...) |
 | `locator` | texto | obr. Não vazio |
-| `method` | texto | obr. Não vazio. SHOULD: `<classe>: <detalhe>`, com a classe entre `measurement`, `reading`, `judges`, `derived` e `testimony` (desde o v4.21, os apelidos em português, `medição`, `leitura`, `juízes`, `derivado`, `testemunho`, seguem passando e alertam como `form.deprecated.node.provenance.method`; saem no v5, nunca antes de 2027-03-31, e só quando a medida no primeiro adotante e no repositório de curadoria dele der zero. O valor que já falha a forma alerta só como `form.pattern.node.provenance.method`). Desde o v4.23, a regra do subagente: o que um subagente da sessão que escreve o grafo fez é do autor, com a classe do ato (`measurement` se mediu, `reading` se leu, `judges` se julgou com juízes, `derived` se derivou), e `testimony` fica para o relato de parte externa (uma pessoa, outra sessão, um adotante); veja *Quem fez: a regra do subagente* abaixo |
+| `method` | texto | obr. Não vazio. SHOULD: `<classe>: <detalhe>`, com a classe entre `measurement`, `reading`, `judges`, `derived` e `testimony` (desde o v4.21, os apelidos em português, `medição`, `leitura`, `juízes`, `derivado`, `testemunho`, seguem passando e alertam como `form.deprecated.node.provenance.method`; seguem aviso no v4, porque não há v5 prevista (decisão de 2026-11-28), e o perfil opcional `strict-1` os reprova no nó tocado. O valor que já falha a forma alerta só como `form.pattern.node.provenance.method`). Desde o v4.23, a regra do subagente: o que um subagente da sessão que escreve o grafo fez é do autor, com a classe do ato (`measurement` se mediu, `reading` se leu, `judges` se julgou com juízes, `derived` se derivou), e `testimony` fica para o relato de parte externa (uma pessoa, outra sessão, um adotante); veja *Quem fez: a regra do subagente* abaixo |
 | `locality` | enum | opcional. `repo` `web` `host` `pessoa` `privado`; fora do enum alerta. Descreve onde está a cópia que você leu, não a classificação do documento |
 | `x_*` | qualquer | outra chave alerta, não reprova |
 
@@ -1338,7 +1338,7 @@ O schema não alcança estas regras, e todo leitor tem de aplicá-las:
 | um `trace` com texto que não é caminho (julgado antes de `#`, `:` ou `?`, então `x.sh:257,330` é caminho), URL, nó (`kg-node://`) nem lista deles: comando (cano, crase ou `$(` antes do primeiro `#` de um pedaço que não é URL, ou `grep`, `rg`, `bash`, `python`, `curl`, `jq`, `sed`, `awk`, `WebFetch`, `WebSearch` entre espaços) ou prosa (desde o v4.29) | SHOULD | `integrity.trace-not-a-path` |
 | uma aresta `SUPPORTS` da lista `edges` que sai de uma afirmação (`claim`, `decision`, `rule` ou `policy`) e chega a uma `evidence` do mesmo grafo: a seta invertida, porque a evidência apoia a afirmação (desde o v4.30) | SHOULD | `integrity.inverted-supports` |
 | `decision` viva sem `trace`, sem `provenance` e sem `TRACES_TO` saindo dela | SHOULD | `integrity.untraced-decision` |
-| nó que recebe `REFUTES` e segue vivo (nem `superseded` nem `refuted`; a `question` `done` já está respondida) | SHOULD (MUST depois) | `integrity.refutes-unreconciled` |
+| nó que recebe `REFUTES` e segue vivo (nem `superseded` nem `refuted`; a `question` `done` já está respondida) | SHOULD | `integrity.refutes-unreconciled` |
 | critério citado, ou `amends`, que não é um nó deste grafo com `x_criterion` | SHOULD | `integrity.criterion-unknown` |
 | emenda que aponta a versão de outro critério (outro `x_criterion.id`), ou cuja cadeia de `amends` volta a ela mesma | SHOULD | `integrity.criterion-amends-mismatch` |
 | `sha256` citado que não é o da versão citada | SHOULD | `integrity.criterion-sha-mismatch` |

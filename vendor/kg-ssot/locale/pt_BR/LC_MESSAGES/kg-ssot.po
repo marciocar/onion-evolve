@@ -2542,7 +2542,7 @@ msgstr "SEM CARIMBO"
 
 #: tools/kg_validate.py
 msgid "Use the form '<class>: <detail>', with class measurement, reading, judges, derived, or testimony."
-msgstr "Use a forma '<classe>: <detalhe>', com classe measurement, reading, judges, derived ou testimony (o apelido em português, medição, leitura, juízes, derivado ou testemunho, ainda passa, com aviso, até o v5)."
+msgstr "Use a forma '<classe>: <detalhe>', com classe measurement, reading, judges, derived ou testimony (o apelido em português, medição, leitura, juízes, derivado ou testemunho, ainda passa, com aviso)."
 
 #: tools/kg_validate.py
 msgid "Value differs from the required one in \"{field}\" {scope}."
@@ -2755,10 +2755,10 @@ msgstr "Forma aceita e em retirada em «{field}» {scope}."
 #: tools/kg_validate.py
 msgid ""
 "Write the class in English: measurement, reading, judges, derived, or testimony (v4.21). The Portuguese alias still "
-"passes and leaves in v5."
+"passes; the strict-1 profile fails it on a touched node."
 msgstr ""
 "Escreva a classe em inglês: measurement, reading, judges, derived ou testimony (v4.21). O apelido em português ainda "
-"passa e sai no v5."
+"passa; o perfil strict-1 o reprova no nó tocado."
 
 #: tools/kg_validate.py
 msgid "If the criterion changed, register an amendment (a new node with amends and reason) instead of editing it in place; if not, write the sha256 that kg_criterion.py digest prints."

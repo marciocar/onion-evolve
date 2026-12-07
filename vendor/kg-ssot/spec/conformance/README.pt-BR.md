@@ -1,4 +1,4 @@
-<!-- translation-of: spec/conformance/README.md sha256:19fb07b60afb4ac8 -->
+<!-- translation-of: spec/conformance/README.md sha256:ec9536092c5ed234 -->
 # Suíte de conformidade do `.kg.yaml` e do `.kg.json`
 
 [English](README.md) | **Português (Brasil)**
@@ -107,7 +107,7 @@ O que o v4 mudou de severidade, e o que entrou:
 | `form.enum`, `form.required`, `form.type`, `form.range`, `form.pattern` ou `form.unknown-key` em `node.x_term.labels.scope.level` ou `node.x_term.labels.scope.when` e nas chaves dele (o escopo condicional de um sinônimo fora da forma, v4.27) | — | SHOULD |
 | `form.misplaced.node.x_term.labels.scope.when` (um `when` com `level` que não é `condition`, v4.27) | — | SHOULD |
 | `form.enum.node.x_valid_from_status` (um valor que não é `unknown` nem `none`, v4.28) | — | SHOULD |
-| `form.pattern.node.provenance.method` (fora da forma `'<classe>: <detalhe>'`, com a classe em `measurement`, `reading`, `judges`, `derived` ou `testimony` ou, desde o v4.16, nos alias em português `medição`, `leitura`, `juízes`, `derivado`, `testemunho`, que alertam como `form.deprecated.node.provenance.method` desde o v4.21) | — | SHOULD (MUST no v5) |
+| `form.pattern.node.provenance.method` (fora da forma `'<classe>: <detalhe>'`, com a classe em `measurement`, `reading`, `judges`, `derived` ou `testimony` ou, desde o v4.16, nos alias em português `medição`, `leitura`, `juízes`, `derivado`, `testemunho`, que alertam como `form.deprecated.node.provenance.method` desde o v4.21) | — | SHOULD |
 | `form.unknown-key.node.provenance.<chave>` (chave desconhecida dentro de `provenance`) | SHOULD | SHOULD |
 
 O v4.1 acrescenta quatro avisos SHOULD (nenhum veredito muda; `latest/form/unanchored/` e
@@ -166,8 +166,8 @@ alerta como `form.enum.node.provenance.locality` (`latest/form/provenance-locali
 O v4.4 acrescenta `integrity.refutes-unreconciled` (`latest/integrity/coherence/`): nó que recebe `REFUTES` e segue
 vivo, isto é, nem `superseded` nem `refuted`. A `question` `done` não alerta, porque já está respondida. O grafo afirma
 e refuta a mesma coisa. Em `optional/semantic/`, o mesmo grafo reprova como `semantic.contradiction`, que é o que o
-radar faz; no contrato o caso é SHOULD por enquanto e vira MUST numa versão futura, depois que os adotantes medirem a
-própria dívida.
+radar faz; no contrato o caso é SHOULD; não há versão maior prevista que o torne
+MUST (decisão de 2026-11-28), e um perfil estrito opcional futuro pode cobrá-lo no nó tocado.
 
 O v4.4 também fecha três construções raras do YAML em que os leitores discordavam (`latest/yaml/strict-profile/`),
 com o veredito mais estrito nas três, por decisão de contrato de 2026-10-19. Todas reprovam como `parse.yaml-error`:
@@ -266,7 +266,7 @@ ordem deles são da organização, na política de quem entrega o grafo, não no
 perfil e alerta como `form.misplaced.node.x_classification`, com qualquer valor: a unidade é o grafo. Na aresta, segue
 chave `x_` livre. Nada que passava reprova.
 
-O v4.21 põe dois avisos no SHOULD. Em `latest/form/method-vocabulary/`, a classe de `provenance.method` em português (`medição`, `leitura`, `juízes`, `derivado`, `testemunho`) segue passando e alerta como `form.deprecated.node.provenance.method` (um `not` com a palavra `deprecated`, que só anota); o valor que já falha a forma fica só com `form.pattern.node.provenance.method`, e o apelido sai no v5, nunca antes de 2027-03-31. Em `latest/form/provenance-always/`, o nó `evidence` sem `provenance` em qualquer status exceto `unverifiable`, e a `decision` `done` sem ela, alertam como `form.required.node.provenance`, o código da regra MUST; no nó em que o MUST já o acusa, o leitor não o repete como aviso, e em outro nó do mesmo documento o aviso segue valendo (a deduplicação é por ocorrência). Nada que passava reprova.
+O v4.21 põe dois avisos no SHOULD. Em `latest/form/method-vocabulary/`, a classe de `provenance.method` em português (`medição`, `leitura`, `juízes`, `derivado`, `testemunho`) segue passando e alerta como `form.deprecated.node.provenance.method` (um `not` com a palavra `deprecated`, que só anota); o valor que já falha a forma fica só com `form.pattern.node.provenance.method`, e o apelido segue aviso no v4 (não há v5 prevista desde a decisão de 2026-11-28; o perfil opcional `strict-1` o reprova no nó tocado). Em `latest/form/provenance-always/`, o nó `evidence` sem `provenance` em qualquer status exceto `unverifiable`, e a `decision` `done` sem ela, alertam como `form.required.node.provenance`, o código da regra MUST; no nó em que o MUST já o acusa, o leitor não o repete como aviso, e em outro nó do mesmo documento o aviso segue valendo (a deduplicação é por ocorrência). Nada que passava reprova.
 
 O v4.22 põe uma regra no SHOULD. Em `latest/form/private-cite/`, o `provenance.source` que começa com `private-cite:` (sensível à caixa, sem espaço antes) e não é `private-cite:` seguido de 22 a 43 caracteres base64url (`A-Z`, `a-z`, `0-9`, `-`, `_`) alerta como `form.pattern.node.provenance.source`, o código da regra do placeholder no nível SHOULD (um `if` com o prefixo e um `then` com a forma). O marcador cita um nó de repositório privado; ele vale também em `locator`, `trace`, `verified_against` e no detalhe do `method`, onde a forma não é julgada. O texto que não começa pelo prefixo não é julgado. Um caso mantém o código MUST no placeholder de um nó e o aviso SHOULD no marcador fora da forma de outro: a deduplicação é por ocorrência.
 

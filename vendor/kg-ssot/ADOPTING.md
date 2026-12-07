@@ -461,6 +461,20 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.66.0` to `kg-ssot-v4.66.1`, nothing is required for the gate unless you run it with
+`--strict-identity`, and no verdict changes: the contract stays v4.33, and the release surface no longer promises a v5
+or a future MUST. There is no v5 planned (decided on 2026-11-28): the contract stays v4, with the optional `strict-1`
+profile, which does not change. Only text changes: the descriptions of the SHOULD schema, of
+`spec/kg-migrate-profile.schema.json` and of two fixture manifests, the hint of
+`form.deprecated.node.provenance.method` in `tools/kg_validate.py` and its Brazilian Portuguese translation (with the translation of the `form.pattern` hint), this
+guide, the manual and the conformance suite README. The contract identity is the sha256 of the bytes of both schemas,
+so it changes while the contract version stays v4.33: the gate prints the `· identity` notice on the first run and
+passes (unless `--strict-identity`), and `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update` records the new
+identity. There is no ratchet debt to accept. In the `gate` profile, the SHOULD schema, `tools/kg_validate.py`,
+`locale/`, `ADOPTING.md`, `spec/release.json` and the table `spec/kg-contract-identities.json` (which gains the tag
+4.66.0 on the 4.33 identity) change; the vendor brings no new file. Bring the release with `python3 -I -B
+vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.66.1 --source https://github.com/marciocar/kg-ssot`.
+
 From `kg-ssot-v4.65.0` to `kg-ssot-v4.66.0`, nothing is required for the gate: the contract (v4.33), its identity and
 the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. It is a fix to
 `tools/kg_store.py` (manual, chapter 5), asked for by an adopter: several processes that open
@@ -702,7 +716,8 @@ only retyped. Opt-in: `roles` and `members` in the area policy, and `kg_migrate.
 From `kg-ssot-v4.48.0` to `kg-ssot-v4.49.0`, contracts v4.20 and v4.21 come in, SHOULD only: no graph that passed
 fails, and no MUST verdict changes. v4.20 adds the `x_classification` profile in `meta`. v4.21 adds two warnings:
 `form.deprecated.node.provenance.method`, the Portuguese class of `provenance.method` (`medição`, `leitura`, `juízes`,
-`derivado`, `testemunho`), which still passes and leaves in v5, not before 2027-03-31 (write `measurement`, `reading`,
+`derivado`, `testemunho`), which still passes and stays a warning in v4 (no v5 is planned since the decision of 2026-11-28; the optional
+`strict-1` profile fails it on a touched node) (write `measurement`, `reading`,
 `judges`, `derived`, or `testimony`); and `form.required.node.provenance` at the SHOULD level, an `evidence` node that is
 not `unverifiable` or a `decision` `done` without `provenance`. When your graphs carry them, both are new SHOULD debt
 codes, and `kg_gate.py` fails after the update, with a baseline per graph or per node (`--granularity node`). Measured on the first adopter, at the
@@ -1151,7 +1166,7 @@ From `kg-ssot-v4.10.0` to `kg-ssot-v4.11.0`, contract v4.4 comes in: one SHOULD 
 verdicts.
 - **`integrity.refutes-unreconciled`:** a node that receives `REFUTES` and stays live (neither `superseded` nor
   `refuted`; only a `question` that is `done` does not warn). The graph asserts and refutes the same thing. One
-  adopter's radar already fails this case as a contradiction; here it warns now and becomes MUST in a future version.
+  adopter's radar already fails this case as a contradiction; here it warns, and no major version that would make it MUST is planned.
 - **The strict YAML profile:** the unnamed `!` tag (also `!<!>`), a `!!timestamp` whose text is not a date, and a tab
   outside quotes, blocks, and comments fail as `parse.yaml-error`, in the reference and in the JS reader. The tab
   already failed in the reference; the `!` tag and `!!timestamp` change. Measured on 2026-10-20, none of the 1,391
@@ -1245,7 +1260,7 @@ What changes in v4:
 - **An unknown key without the `x_` prefix fails** at the top level, in `meta`, in a node, and in an edge
   (`form.unknown-key.<scope>.<key>`), and a name without `x_` that is not even a slug fails as
   `form.pattern.<scope>.key`. Inside `provenance`, an unknown key still only warns.
-- **`provenance.method` has a vocabulary** (SHOULD in v4, MUST in v5): `'<class>: <detail>'`. The class says **what
+- **`provenance.method` has a vocabulary** (SHOULD in v4; no v5 is planned): `'<class>: <detail>'`. The class says **what
   kind of evidence supports the claim**: `medição` (measurement: whoever established the claim ran and recorded the
   command), `leitura` (reading: a primary document), `juízes` (judges: a panel of agents or judges), `testemunho`
   (testimony: a person or session stated it; this includes a third party's measurement read here), or `derivado`
@@ -1259,7 +1274,7 @@ What changes in v4:
   Since contract v4.16 the canonical class names are in English (`measurement`, `reading`, `judges`, `derived`,
   `testimony`); the five Portuguese words above are still accepted as aliases, with no warning.
   **Watch out:** if your CI requires new graphs to come out clean at the SHOULD level too, this warning already fails
-  there in v4, not only in v5. Adjust the generators that write `provenance` first.
+  there in v4. Adjust the generators that write `provenance` first.
 
 The path, in a single PR:
 1. `python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.19.1 --source https://github.com/marciocar/kg-ssot`
