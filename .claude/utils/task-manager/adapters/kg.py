@@ -54,6 +54,8 @@ CAPABILITIES = ["item.create", "item.read", "item.update", "item.list", "hierarc
 # estado → (type do vocabulário do Linear, que o pulso e o /engineer:cycle leem; status do contrato)
 STATES = {"Backlog": ("backlog", "open"), "Todo": ("unstarted", "open"), "In Progress": ("started", "open"),
           "In Review": ("started", "open"), "Done": ("completed", "done"), "Canceled": ("canceled", "superseded")}
+SHA_RE = re.compile(r"[0-9a-f]{64}")
+NUM_RE = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 KEY_RE = re.compile(r"^KG-([1-9][0-9]{0,8})$")
 NAME_RE = re.compile(r"^cards/kg-([1-9][0-9]{0,8})\.kg\.yaml$")
 LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
@@ -78,6 +80,8 @@ def root_path():
                       "tarefas, fora de worktree git — rode /meta:setup-integration", 2)
     if not os.path.isabs(root):
         raise TmError(f"KG_TASKS_ROOT precisa ser caminho absoluto (recebi '{root}')", 2)
+    if ".git" in pathlib.PurePath(root).parts:
+        raise TmError(f"KG_TASKS_ROOT não pode ficar dentro de uma pasta .git (recebi '{root}')", 2)
     return root
 
 
@@ -123,7 +127,10 @@ def load(st, key):
         text = st.read(name_of(key))
     except kg_store.NotFound:
         raise TmError(f"card não encontrado: {key}")
-    return yaml.load(text, Loader=LOADER), kg_store.sha256(text)
+    try:
+        return yaml.load(text, Loader=LOADER), kg_store.sha256(text)
+    except yaml.YAMLError as exc:
+        raise TmError(f"o grafo de {key} está ilegível no armazém: {str(exc).splitlines()[0]}")
 
 
 def card_node(doc, key):
@@ -191,6 +198,11 @@ def view(key, node, full=False, with_description=True):
 
 # ── argumentos (molde do linear.py: --opção valor e posicionais) ──────────────────────────────────────
 def opts(args, names, flags=()):
+    for a in args:  # argv não UTF-8 chega com surrogate (surrogateescape) e gravaria um card que ninguém relê
+        try:
+            a.encode("utf-8")
+        except UnicodeEncodeError:
+            raise TmError("argumento não é texto UTF-8: nada gravado", 2)
     o, pos, i = {}, [], 0
     while i < len(args):
         a = args[i]
@@ -316,6 +328,8 @@ def v_item_read(args):
 def mutate(key, change, message, expected=None, retry=False):
     """Lê, aplica change(node, ts) e grava. retry: relê e reaplica no conflito (só quem não depende do lido)."""
     check_key(key)
+    if expected is not None and not SHA_RE.fullmatch(expected):
+        raise TmError("--expected-sha256 precisa ser sha256 em hexa (64 caracteres)", 2)
     st = store()
     for _ in range(retries() if retry else 1):
         doc, sha = load(st, key)
@@ -419,6 +433,8 @@ def v_item_list(args):
                       "[--with-description] [--limit N]", 2)
     try:
         limit = int(o.get("limit", "250"))
+        if "older_than_days" in o and not NUM_RE.fullmatch(o["older_than_days"]):
+            raise ValueError(o["older_than_days"])
         days = float(o["older_than_days"]) if "older_than_days" in o else None
     except ValueError:
         raise TmError("--limit e --older-than-days precisam ser números", 2)

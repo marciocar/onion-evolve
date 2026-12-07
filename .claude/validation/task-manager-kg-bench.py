@@ -45,7 +45,7 @@ def new_root():
 def spawn(tm_dir, root, *args, hold=None):
     """O mesmo que run(), em segundo plano: devolve o Popen (a concorrência de verdade, processos separados)."""
     return subprocess.Popen(["bash", os.path.join(tm_dir, "tm.sh"), *args], stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True, env=_env(root, hold), cwd=SCRATCH)
+                            stderr=subprocess.PIPE, text=True, errors="replace", env=_env(root, hold), cwd=SCRATCH)
 
 
 def reap(p):
@@ -76,7 +76,7 @@ def run(tm_dir, root, *args):
     if root is not None:
         env["KG_TASKS_ROOT"] = root
     try:
-        p = subprocess.run(["bash", os.path.join(tm_dir, "tm.sh"), *args], capture_output=True, text=True, env=env,
+        p = subprocess.run(["bash", os.path.join(tm_dir, "tm.sh"), *args], capture_output=True, text=True, errors="replace", env=env,
                            timeout=60, cwd=SCRATCH)
     except subprocess.TimeoutExpired:
         return 124, None, "timeout: o verbo não terminou em 60 s"
@@ -241,10 +241,11 @@ def c_root(tm):
     rc, _, err = run(tm, None, "item.list")
     if rc != 2 or "KG_TASKS_ROOT" not in err:
         return f"sem KG_TASKS_ROOT saiu rc {rc} ({err[:80]}), esperado 2"
-    rc, _, _ = run(tm, "relativo/store", "item.list")
+    rel = f"relativo-{os.urandom(4).hex()}"
+    rc, _, _ = run(tm, f"{rel}/store", "item.list")
     if rc != 2:
         return f"KG_TASKS_ROOT relativo saiu rc {rc}, esperado 2"
-    if os.path.exists(os.path.join(SCRATCH, "relativo")):
+    if os.path.exists(os.path.join(SCRATCH, rel)):
         return "KG_TASKS_ROOT relativo criou pasta antes de recusar"
     root = new_root()
     for args, why in ((["item.create", "--title", "x", "--priority", "9"], "prioridade 9"),
@@ -280,11 +281,31 @@ def c_strict(tm):
     for args, why in ((["item.read", "KG-1\n"], "item.read com quebra de linha"),
                       (["item.list", "--older-than-days", "inf"], "--older-than-days inf"),
                       (["item.list", "--older-than-days", "1e9"], "--older-than-days 1e9"),
+                      (["item.list", "--older-than-days", "9999999999"], "--older-than-days 9999999999 (estoura o timedelta)"),
                       (["item.create", "--title", "x", "--parent", ""], "--parent vazio"),
                       (["search.query", "A", "--limit", "0"], "search --limit 0")):
         rc, _, err = run(tm, root, *args)
         if rc != 2 or "Traceback" in err:
             return f"{why} saiu rc {rc} ({err[:80]}), esperado 2 sem traceback"
+    for args, why in ((["item.create", "--title", "bad\udcff"], "título não UTF-8 (surrogate)"),
+                      (["comment.add", "KG-1", "c\udcff"], "comentário não UTF-8 (surrogate)"),
+                      (["item.update", "KG-1", "--title", "x", "--expected-sha256", ""], "--expected-sha256 vazio"),
+                      (["item.list", "--older-than-days", "1_0"], "--older-than-days 1_0")):
+        rc, _, err = run(tm, root, *args)
+        if rc != 2 or "Traceback" in err:
+            return f"{why} saiu rc {rc} ({err[:80]}), esperado 2 sem traceback"
+    rc, out, _ = run(tm, root, "item.read", "KG-1")
+    if rc != 0 or (out or {}).get("title") != "A" or (out or {}).get("comments"):
+        return f"a entrada recusada tocou o KG-1: rc {rc} {str(out)[:80]}"
+    rc, _, _ = run(tm, os.path.join(tempfile.mkdtemp(dir=SCRATCH), ".git", "kg"), "item.list")
+    if rc != 2:
+        return f"KG_TASKS_ROOT dentro de .git saiu rc {rc}, esperado 2"
+    open(os.path.join(root, "cards", "kg-1.kg.yaml"), "a", encoding="utf-8").write("\n  : : [\n")
+    rc, _, err = run(tm, root, "item.read", "KG-1")
+    if rc != 1 or "Traceback" in err:
+        return f"card corrompido no disco saiu rc {rc} ({err[:80]}), esperado 1 sem traceback"
+    root = new_root()
+    run(tm, root, "item.create", "--title", "A")
     rc, out, _ = run(tm, root, "status.transition", "KG-1", "Backlog", "--expected-sha256", "0" * 64)
     if rc != 1 or (out or {}).get("reason") != "conflict":
         return f"transição sem mudança com sha velho saiu rc {rc} {str(out)[:80]} (esperado conflito)"
@@ -378,6 +399,11 @@ CASES = [
 
 # (âncora no kg.py, substituição, caso que TEM de reprovar)
 MUTANTS = [
+    ('            a.encode("utf-8")\n', '            pass\n', "strict"),
+    ('    if expected is not None and not SHA_RE.fullmatch(expected):\n', '    if False:\n', "strict"),
+    ('        if "older_than_days" in o and not NUM_RE.fullmatch(o["older_than_days"]):\n', '        if False:\n', "strict"),
+    ('    if ".git" in pathlib.PurePath(root).parts:\n', '    if False:\n', "strict"),
+    ('    except yaml.YAMLError as exc:\n', '    except KeyError as exc:\n', "strict"),
     ('    if not isinstance(key, str) or not KEY_RE.fullmatch(key):\n',
      '    if not isinstance(key, str) or not KEY_RE.match(key):\n', "strict"),
     ('    if days is not None and not 0 <= days <= 36500:\n', '    if False:\n', "strict"),
