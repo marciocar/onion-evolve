@@ -461,6 +461,15 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.66.1` to `kg-ssot-v4.66.2`, nothing is required for the gate: the contract (v4.33), its identity and
+the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. It is a fix to
+`tools/kg_store.py` (manual, chapter 5) and to the run log of `tools/kg_rituals.py`: both now split JSON Lines records
+only at `\n`, so a U+2028, U+2029 or U+0085 inside a message no longer corrupts the store or hides a run, and the
+store writes those three escaped. In the `gate` profile, `tools/kg_rituals.py`, `ADOPTING.md`, `spec/release.json` and
+the table `spec/kg-contract-identities.json` (which gains the 4.33 identity of 4.66.1, with the tags 4.66.1 and 4.66.2)
+change; the vendor brings no new file. Bring the release with `python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update
+--tag kg-ssot-v4.66.2 --source https://github.com/marciocar/kg-ssot`.
+
 From `kg-ssot-v4.66.0` to `kg-ssot-v4.66.1`, nothing is required for the gate unless you run it with
 `--strict-identity`, and no verdict changes: the contract stays v4.33, and the release surface no longer promises a v5
 or a future MUST. There is no v5 planned (decided on 2026-11-28): the contract stays v4, with the optional `strict-1`

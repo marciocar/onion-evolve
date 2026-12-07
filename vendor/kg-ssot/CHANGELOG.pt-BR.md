@@ -10,6 +10,27 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.66.2] - 2026-12-07
+
+Sem mudança de contrato (segue v4.33) e sem mudança de veredito: uma correção no armazém versionado (`kg_store.py`) e no
+registro de execuções do `kg_rituals.py`, que agora separam os registros do JSON Lines só por `\n`. O contrato do
+`.kg.yaml`, a sua identidade e a suíte de conformidade (1041 casos) não mudam, e o gate não imprime aviso novo: não há
+dívida a aceitar na catraca.
+
+- **Correção: separador de linha dentro da mensagem não corrompe mais o armazém versionado.** O `kg_store.py` lia o
+  `.kg-store/events.jsonl` com `str.splitlines()`, que também quebra a linha em U+2028, U+2029, U+0085, `\x1c`-`\x1e`,
+  `\x0b`, `\x0c` e `\r`. O `json.dumps(ensure_ascii=False)` deixa os três primeiros crus dentro da string, então um
+  `write` com um deles na mensagem ou no autor deixava um armazém que depois falhava toda leitura com "corrompido:
+  Unterminated string". O armazém agora separa os registros só por `\n`, e grava U+2028, U+2029 e U+0085 escapados
+  (`\u2028`, `\u2029`, `\u0085`), para que um leitor de fora que use `splitlines()` também o leia. Um armazém gravado
+  por uma versão anterior, com esses caracteres crus, volta a ser lido sem migração. O `history` do armazém git tinha a
+  mesma quebra na saída do `git log` (um autor com um desses caracteres dava `ValueError`, e um com `\x1f` deslocava
+  os campos): agora separa só por `\n` e os campos por NUL, que a mensagem e o autor nunca contêm.
+- **Correção: o registro de execuções do `kg_rituals.py` separa o JSON Lines só por `\n`.** Um evento com U+2028,
+  U+2029 ou U+0085 cru dentro de uma string (como um produtor em JavaScript o grava) era contado como `not-json` e
+  ignorado. O `kg_rituals.py` está no perfil `gate`; o contrato do `.kg.yaml`, a suíte de conformidade e os vereditos
+  não mudam.
+
 ## [4.66.1] - 2026-12-06
 
 Sem mudança na versão do contrato (segue v4.33) e sem mudança de veredito: a superfície da release deixa de prometer

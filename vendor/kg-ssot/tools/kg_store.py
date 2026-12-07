@@ -199,6 +199,24 @@ def check_author(author):
     return author
 
 
+def _lines(text):
+    """As linhas não vazias de um registro em que entra valor de usuário (mensagem, autor). Só o \\n separa: o
+    str.splitlines() também quebra em U+2028, U+2029, U+0085, \\x1c-\\x1e, \\x0b, \\x0c e \\r, e partiria uma mensagem
+    no meio da string JSON."""
+    return [line for line in text.split("\n") if line.strip()]
+
+
+# os três terminadores de linha que o json.dumps(ensure_ascii=False) deixa crus (os de controle C0 ele já escapa)
+_RAW_BREAKS = str.maketrans({"\u2028": "\\u2028", "\u2029": "\\u2029", "\u0085": "\\u0085"})
+
+
+def _jsonl(obj):
+    """Uma linha do events.jsonl. Escapa U+2028, U+2029 e U+0085, que só aparecem dentro de string JSON (fora delas o
+    json.dumps só emite ASCII): assim um leitor de fora que separe por splitlines() também lê o registro. O armazém
+    antigo, com esses caracteres crus, segue legível porque a leitura (_lines) só separa por \\n."""
+    return json.dumps(obj, ensure_ascii=False).translate(_RAW_BREAKS) + "\n"
+
+
 def check_message(message, default):
     """A mensagem do commit ou do evento: None vira o default; vazia ou com NUL é recusada antes de tocar o disco."""
     if message is None:
@@ -1976,14 +1994,16 @@ class GitStore(DiskStore):
             if snap is None:
                 return []
             tip = ["--no-ext-diff", "--no-textconv", "--no-show-signature", snap[0]]
-        out = self._git("log", "--format=%H%x1f%an <%ae>%x1f%aI%x1f%s", "--name-status", *tip, "--", name,
+        # o autor e o assunto são valor de usuário: os campos se separam por NUL, que check_author e check_message
+        # recusam (o \x1f de antes passava no autor), e as linhas só por \n (_lines), nunca pelo splitlines()
+        out = self._git("log", "--format=%H%x00%an <%ae>%x00%aI%x00%s", "--name-status", *tip, "--", name,
                         check=False)
         if out.returncode != 0:  # repo sem commit ainda
             return []
         events, cur = [], None
-        for line in out.stdout.decode("utf-8").splitlines():
-            if "\x1f" in line:
-                ref, author, ts, subject = line.split("\x1f", 3)
+        for line in _lines(out.stdout.decode("utf-8")):
+            if "\0" in line:
+                ref, author, ts, subject = line.split("\0", 3)
                 cur = {"ref": ref, "op": "write", "author": author, "ts": ts, "message": subject}
                 events.append(cur)
             elif line.startswith("D\t") and cur is not None:
@@ -1999,7 +2019,7 @@ class VersionedStore(DiskStore):
     def _events(self):
         text = self._meta_read("events.jsonl")
         try:
-            return [json.loads(line) for line in text.splitlines() if line.strip()] if text else []
+            return [json.loads(line) for line in _lines(text)] if text else []
         except ValueError as exc:  # registro corrompido: falha alto, nunca grava por cima
             raise StoreError(_("{path} is corrupted: {error}").format(path=f"{META}/events.jsonl", error=exc)) from exc
 
@@ -2029,7 +2049,7 @@ class VersionedStore(DiskStore):
         event = {"seq": seq, "op": op, "name": name, "sha256": sha, "author": author, "message": message,
                  "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
         try:
-            self._append([META, "events.jsonl"], (json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
+            self._append([META, "events.jsonl"], _jsonl(event).encode("utf-8"))
         except OSError as exc:
             raise StoreError(_("could not record the event: {error}").format(error=exc)) from exc
         return seq
@@ -2049,8 +2069,8 @@ class VersionedStore(DiskStore):
         lines = []
         for n, t, new in todo:
             seq += 1
-            lines.append(json.dumps({"seq": seq, "op": "write" if t is not None else "delete", "name": n, "sha256": new,
-                                     "author": author, "message": message, "ts": ts}, ensure_ascii=False) + "\n")
+            lines.append(_jsonl({"seq": seq, "op": "write" if t is not None else "delete", "name": n, "sha256": new,
+                                 "author": author, "message": message, "ts": ts}))
         try:
             self._append([META, "events.jsonl"], "".join(lines).encode("utf-8"))
         except OSError as exc:
