@@ -184,7 +184,8 @@
 #       regra de «viva» ilegível com a lista de peers lida: não se classifica sessão às cegas).
 #       --check-cap: 0 = decisão, medidor e docs dizem o mesmo teto · 1 = desencontro (cada um nomeado) · 2 = entrada quebrada.
 #       --snapshot: 0 = retrato gravado (no meta, rc=0 medido ou rc=3 degradado) · 1 = falha ao gravar ou saída parcial (o
-#       anterior fica) · 2 = uso errado ou conflito de opção · outro = o rc do --tsv que falhou (o anterior fica).
+#       anterior fica) · 2 = uso errado ou conflito de opção · 4 = checkout fora da branch exigida ou com mudança
+#       (BATON_SNAPSHOT_REQUIRE_BRANCH) · 75 = trava ocupada (outra rodada) · outro = o rc do --tsv que falhou (o anterior fica).
 # Determinístico, sem LLM, 0 tokens. Exercitado por lint-selftest.sh (run_baton_pulse_selftests).
 # ===========================================================================
 set -uo pipefail
@@ -249,15 +250,35 @@ REPO="${REPO:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 #    Atômico: temporário com ponto na MESMA pasta e rename; modo 0600 (umask 077). Rodada que falha (rc ≠ 0), sai
 #    parcial (sem a linha final `sha`) ou com cabeçalho diferente NÃO substitui o retrato anterior: grava só
 #    pulse-last-fail.meta (at, rc, reason, duration_s) e sai com o rc da falha (1 se o --tsv saiu 0 e veio incompleto).
-#    Duas rodadas ao mesmo tempo: a 2ª sai 0 sem gravar (flock). Quem agenda é o ato ops/baton-pulse-timer.sh (core-only, do maestro).
+#    Duas rodadas ao mesmo tempo: a 2ª sai 75 (trava ocupada) com reason=lock no pulse-last-fail.meta, nunca 0 calado.
+#    BATON_SNAPSHOT_REQUIRE_BRANCH=<b>: o medidor só roda do checkout na branch <b>, sem mudança em .claude/validation e
+#    .claude/utils (rc 4). tsv e meta trocam em dois rename, não num só: o painel confere o state_sha do meta contra a
+#    última linha do tsv. Quem agenda é o ato ops/baton-pulse-timer.sh (core-only, do maestro).
 if [ "${SNAPSHOT}" = 1 ]; then
   [ -z "${SNAP_CONFLICT}" ] || { echo "baton-pulse: --snapshot não combina com${SNAP_CONFLICT} (o retrato é sempre o --tsv completo)" >&2; exit 2; }
   umask 077
   _sd="${BATON_STATE_DIR:-${XDG_STATE_HOME:-${HOME}/.local/state}/onion/baton}"
   mkdir -p "${_sd}" || { echo "baton-pulse --snapshot: não criei ${_sd}" >&2; exit 2; }
+  _snap_fail() {  # $1=rc $2=motivo: grava pulse-last-fail.meta (atômico, 0600) e sai com o rc; o retrato anterior fica
+    local _f; _f="$(mktemp "${_sd}/.pulse-last-fail.meta.XXXXXX")" || exit "$1"
+    printf 'at=%s\nrc=%s\nreason=%s\nduration_s=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "${3:-0}" > "${_f}" \
+      && mv -f "${_f}" "${_sd}/pulse-last-fail.meta" || rm -f "${_f}"
+    echo "baton-pulse --snapshot: retrato NÃO substituído ($2); o anterior fica" >&2; exit "$1"; }
+  # CÓDIGO REVISADO (refutador externo do #1860): a unit roda o medidor do checkout principal, que pode estar numa
+  # feature branch. Com BATON_SNAPSHOT_REQUIRE_BRANCH=<b> (a unit passa main), o medidor só roda se o checkout DELE
+  # está na branch <b> sem mudança rastreada em .claude/validation e .claude/utils; senão rc 4, sem medir.
+  if [ -n "${BATON_SNAPSHOT_REQUIRE_BRANCH:-}" ]; then
+    _here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    _br="$(git -C "${_here}" symbolic-ref -q --short HEAD 2>/dev/null)" || _br="(HEAD destacado)"
+    [ "${_br}" = "${BATON_SNAPSHOT_REQUIRE_BRANCH}" ] \
+      || _snap_fail 4 "o checkout do medidor está em ${_br}, não em ${BATON_SNAPSHOT_REQUIRE_BRANCH}: código não revisado não roda pelo relógio"
+    _top="$(git -C "${_here}" rev-parse --show-toplevel 2>/dev/null)"
+    git -C "${_top:-${_here}}" diff --quiet HEAD -- .claude/validation .claude/utils 2>/dev/null \
+      || _snap_fail 4 "o checkout do medidor tem mudança não commitada em .claude/validation ou .claude/utils"
+  fi
   exec 9>>"${_sd}/.pulse-snapshot.lock"
   if ! command -v flock >/dev/null 2>&1; then echo "baton-pulse --snapshot: flock ausente: rodadas simultâneas NÃO são barradas (lacuna declarada)" >&2
-  elif ! flock -n 9; then echo "baton-pulse --snapshot: outra rodada em curso; nada gravado" >&2; exit 0; fi
+  elif ! flock -n 9; then _snap_fail 75 "lock: outra rodada em curso segura a trava"; fi
   _t0="$(date +%s)"
   _st=""; _sm=""; _se=""; trap 'rm -f ${_st:+"${_st}"} ${_sm:+"${_sm}"} ${_se:+"${_se}"}' EXIT   # antes do mktemp: o 2º que falha não deixa o 1º
   _st="$(mktemp "${_sd}/.pulse-latest.tsv.XXXXXX")" && _sm="$(mktemp "${_sd}/.pulse-latest.meta.XXXXXX")" && _se="$(mktemp "${_sd}/.pulse-snapshot.err.XXXXXX")" \

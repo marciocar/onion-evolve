@@ -13,13 +13,16 @@
 #
 # Desenho:
 #   · o CHECKOUT é o principal deste repo (o pai do git-common-dir: vale rodar de uma worktree); a unit roda o
-#     baton-pulse.sh DELE, que anda com a main (o pulso é leitura; não há cópia para conferir);
+#     baton-pulse.sh DELE, na branch em que ele estiver. Por isso a unit passa BATON_SNAPSHOT_REQUIRE_BRANCH=main: com
+#     o checkout fora da main (ou com mudança não commitada no medidor) a rodada sai rc 4 sem medir e grava o motivo
+#     no pulse-last-fail.meta; código não revisado nunca roda pelo relógio (refutador externo do #1860);
+#   · o python3 da unit é o do PATH dela (/usr/bin/python3 nesta máquina); o install recusa se ele não importa yaml;
 #   · units em ${XDG_CONFIG_HOME:-~/.config}/systemd/user: onion-baton-pulse.service (oneshot, Nice=10, CPUWeight=20,
 #     MemoryMax=512M, TimeoutStartSec=300) e onion-baton-pulse.timer (3 min depois do boot e a cada 10 min).
 #     Medido em 2026-12-07: uma rodada do --snapshot leva de 40 a 81 s, e a vps-ops mediu 139 MB no --tsv;
 #   · o install termina com uma 1ª rodada na hora e confere que o pulse-latest.meta foi regravado agora.
-# BPT_* existem só para a bancada (run_baton_pulse_selftests, caso tm1): BPT_REPO (o checkout), BPT_STATE (a pasta de
-# estado) e o systemctl falso no PATH. Limite: uma rodada manual em curso durante o install --apply segura a trava, o
+# BPT_* existem só para a bancada (run_baton_pulse_selftests, casos tm1/tm2): BPT_REPO (o checkout), BPT_STATE (a pasta
+# de estado), BPT_UNIT_PATH (o PATH em que se confere o python3 da unit) e o systemctl falso no PATH. Limite: uma rodada manual em curso durante o install --apply segura a trava, o
 # start sai sem regravar e o ato acusa «não regravou»; rode o status de novo depois dela.
 set -uo pipefail
 CMD="${1:-}"; shift || true
@@ -56,6 +59,7 @@ WorkingDirectory=$REPO
 # o PATH do systemd --user não tem ~/.local/bin, onde mora o `claude`: sem ele o pulso não lê a lista de peers
 # (achado do refutador do SAC-615, medido: o retrato saía com «lista de peers NÃO MEDIDA» e rc=0)
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=BATON_SNAPSHOT_REQUIRE_BRANCH=main
 ExecStart=/usr/bin/bash $SUT $REPO --snapshot
 EOF
 }
@@ -99,6 +103,10 @@ status)
 install)
   echo "· vai gravar: $UNITDIR/$SVC e $UNITDIR/$TMR (0644)"
   echo "· vai rodar: systemctl --user daemon-reload; enable --now $TMR; start $SVC (a 1ª rodada, na hora, até 300 s)"
+  if PATH="${BPT_UNIT_PATH:-$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin}" python3 -c 'import yaml' 2>/dev/null; then echo "· python3 da unit importa yaml"
+  else echo "✗ RESULTADO: o python3 do PATH da unit não importa yaml (o pulso sairia rc 2); nada mudou"; exit 2; fi
+  br="$(git -C "$REPO" symbolic-ref -q --short HEAD 2>/dev/null || echo '(HEAD destacado)')"
+  [ "$br" = main ] || echo "   ⚠️ o checkout está em $br: até voltar à main, cada rodada sai rc 4 sem medir"
   if [ "$APPLY" != 1 ]; then echo "--- $SVC"; cat "$W/$SVC"; echo "--- $TMR"; cat "$W/$TMR"; show_state
     echo "✓ RESULTADO: dry-run; para valer: install --apply"; exit 0; fi
   mkdir -p "$UNITDIR" || { echo "✗ RESULTADO: não criei $UNITDIR"; exit 1; }
