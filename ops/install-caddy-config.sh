@@ -237,6 +237,10 @@ adapt_guard() {  # adapt_guard <nome> <arquivo-fonte>
   # `{$VAR}` é expandido no PARSE do Caddyfile, com o ambiente de quem lê: o juiz julgaria o valor do instalador e o Caddy
   # carregaria o do serviço (refutador isolado, 07/12). Nenhuma fonte de serviço o usa (medido nas 8, 07/12): recusa.
   grep -qF '{$' "$src" && die "fonte de $name usa {\$VAR} (expandido com o ambiente de quem lê o Caddyfile): recuso"
+  # `import` inclui no PARSE o que o juiz não vê: glob que não casa nada aqui só avisa no adapt, e no vivo carrega o que
+  # houver (caminho relativo resolve contra outro diretório). Nenhuma fonte de serviço o usa (8 medidas, 07/12; 2ª passada
+  # do refutador isolado): recusa a palavra solta, inclusive no meio de um bloco de uma linha só.
+  grep -qE '(^|[[:space:]{;])import([[:space:]]|$)' "$src" && die "fonte de $name usa import (o juiz não vê o que ele inclui): recuso"
   sed -E 's/@@[A-Z0-9_]+@@/onion-placeholder/g' "$src" > "$tmp"
   json="$("$CADDY_BIN" adapt --config "$tmp" --adapter caddyfile 2>/dev/null)" || die "caddy adapt recusou a fonte de $name ($(source_label "$name"))"
   HOSTS="$(service_field "$name" 5)" UPS="$(service_field "$name" 6)" python3 -I -c '
@@ -262,6 +266,16 @@ file_root = os.environ["UPS"][len("file:"):] if os.environ["UPS"].startswith("fi
 if file_root is not None:
     ups = set()
     OK_HANDLERS = {"subroute", "vars", "headers", "authentication", "static_response", "file_server"}
+# Matchers medidos nas 8 fontes de serviço (07/12): host, path, path_regexp, method e not; mais os inertes header, query,
+# protocol, remote_ip e client_ip. `expression` (CEL) fica de fora: ph(req, "fi" + "le.X") lê disco e ambiente sem a
+# string que o walk procura (2ª passada do refutador isolado, oráculo medido em execução); `file` e `vars` também.
+OK_MATCHERS = {"host", "path", "path_regexp", "method", "not", "header", "query", "protocol", "remote_ip", "client_ip"}
+def matchers(ms):
+    for m in ms if isinstance(ms, list) else []:
+        if not isinstance(m, dict): no("matcher fora da forma: %r" % (m,))
+        bad = sorted(set(m) - OK_MATCHERS)
+        if bad: no("matcher fora da allowlist: %s" % bad)
+        matchers(m.get("not"))
 FS_KEYS = {"handler", "root", "hide", "index_names", "canonical_uris", "pass_thru", "precompressed", "precompressed_order"}
 BASIC_KEYS = {"accounts", "hash", "hash_cache", "realm"}
 servers = apps.get("http", {}).get("servers", {})
@@ -277,6 +291,7 @@ for srv in servers.values():
             if out: no("host fora da lista %s: %s" % (sorted(hosts), out))
 def walk(x):
     if isinstance(x, dict):
+        matchers(x.get("match"))
         h = x.get("handler")
         if h is not None and h not in OK_HANDLERS: no("handler fora da allowlist: %s" % h)
         if h == "reverse_proxy":
@@ -387,6 +402,13 @@ def sub(m):
         sys.exit(f"valor de @@{k}@@ vazio ou com caractere proibido")
     return v
 out = re.sub(r"@@([A-Z0-9_]+)@@", sub, text)
+if hosts:
+    # o juiz leu o texto com os marcadores trocados por um valor neutro; o segredo (o hash bcrypt começa com $) pode
+    # MONTAR um placeholder com o texto vizinho: `{@@X@@:{fi}le.a}` vira `{$2a…:{fi}le.a}`, que o parse do Caddy faz
+    # `{file.a}` (2ª passada do refutador isolado, medido em execução). Confere o texto que o Caddy vai parsear.
+    for frag in ("{$", "{file.", "{env."):
+        if frag in out and frag not in text:
+            sys.exit(f"o render monta {frag} com o valor de um segredo: recuso")
 sys.stdout.write(mark + "\n" + out)
 PY
 }
@@ -792,8 +814,9 @@ STUB
   git -C "$svc" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qam hijack
   t "serviço: site fora dos hosts declarados → apply RECUSA" 2 apply_config
   ok "serviço: vivo intocado após o host recusado" 'cmp -s "$SB/waha.keep" "$CONF_DEST_DIR/waha.caddy"'
-  # 18. conteúdo de nível superior que não é site (import/global) → recusa
-  printf 'import /etc/caddy/secrets/*\nwaha.example {\n}\n' > "$svc/caddy/waha.caddy"
+  # 18. conteúdo de nível superior que não é site → recusa. O fixture era `import …`, que desde o SAC-909 cai antes, no
+  #     adapt_guard (recusa de import); a diretiva solta aqui é outra, para o caso seguir exercitando a forma do render
+  printf 'respond "solto"\nwaha.example {\n}\n' > "$svc/caddy/waha.caddy"
   git -C "$svc" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qam import
   t "serviço: diretiva solta no nível superior → apply RECUSA" 2 apply_config
   ok "serviço: a recusa da diretiva solta é pela forma do nível superior (não só pelo host)" 'set +e; _o="$( set -e; apply_config 2>&1 )"; set -e; [[ "$_o" == *"no nível superior só cabe bloco de site"* ]]'
@@ -919,6 +942,20 @@ STUB
   fi
   pset 'panel.example {\n\troot * {$PANEL_ROOT:/srv/onion-panel}\n\tfile_server\n}\n' envsubst
   tr2 "estático: {\$VAR} no texto da fonte → RECUSA" "usa {\$VAR}" apply_config
+  # com o caddy real o {$VAR} é expandido (para o padrão) e o adapt passaria: aqui o caso morde pelo motivo de fundo
+  if [[ -n "$real" ]]; then REAL_CADDY="$real" tr2 "estático (caddy real): {\$VAR} no texto da fonte → RECUSA" "usa {\$VAR}" apply_config; fi
+  # 2ª passada do refutador isolado: o render monta o placeholder com o segredo; import; expression (CEL)
+  pset 'panel.example {\n\tbasic_auth {\n\t\tmaestro @@PANEL_BASIC_HASH@@\n\t}\n\trespond /leak "{@@PANEL_BASIC_HASH@@:{fi}le./etc/hostname}"\n\troot * /srv/onion-panel\n\tfile_server\n}\n' rendered
+  tr2 "estático: o render monta {\$ com o hash (vira {file.}) → RECUSA" "o render monta {\$ com o valor de um segredo" apply_config
+  if [[ -n "$real" ]]; then REAL_CADDY="$real" tr2 "estático (caddy real): o render monta {\$ com o hash → RECUSA" "o render monta {\$" apply_config; fi
+  pset 'panel.example {\n\timport /nao-existe-x/*.caddy\n\troot * /srv/onion-panel\n\tfile_server\n}\n' import
+  tr2 "estático: import (glob vazio no juiz) → RECUSA" "usa import" apply_config
+  pset 'panel.example { import ../x/*.caddy }\n' import1l
+  tr2 "estático: import num bloco de uma linha → RECUSA" "usa import" apply_config
+  if [[ -n "$real" ]]; then
+    pset 'panel.example {\n\t@hit expression ph(req, "fi" + "le./etc/hostname").startsWith("x")\n\trespond @hit "yes" 200\n\troot * /srv/onion-panel\n\tfile_server\n}\n' cel
+    REAL_CADDY="$real" tr2 "estático (caddy real): matcher expression (CEL lê disco) → RECUSA" "matcher fora da allowlist: ['expression']" apply_config
+  fi
   # P6. basic_auth numa linha de upstream: a permissão não vaza para fora do file:
   pset 'panel.example {\n\tbasic_auth {\n\t\tu @@PANEL_BASIC_HASH@@\n\t}\n\treverse_proxy 127.0.0.1:1\n}\n' authup
   sed -i "s#file:/srv/onion-panel\$#127.0.0.1:1#" "$SERVICE_TSV"
@@ -950,6 +987,10 @@ JSON
   STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): raiz só numa rota condicional → RECUSA" "sem raiz declarada antes dele" apply_config
   jmut 'sub.insert(0, {"group": "g1", "match": [{"path": ["/x/*"]}], "handle": [{"handler": "headers"}]}); sub[1]["group"] = "g1"'
   STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): raiz numa rota de group → RECUSA" "sem raiz declarada antes dele" apply_config
+  jmut 'sub[1]["match"] = [{"expression": "ph(req, \"fi\" + \"le.x\") == \"y\""}]'
+  STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): matcher expression → RECUSA" "matcher fora da allowlist: ['expression']" apply_config
+  jmut 'sub[1]["match"] = [{"not": [{"file": {"try_files": ["/x"]}}]}]'
+  STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): matcher file dentro de not → RECUSA" "matcher fora da allowlist: ['file']" apply_config
   jmut 'sub[0]["handle"][1]["response"]["set"] = {"{file./etc/hostname}": ["1"]}'
   STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): {file.*} numa CHAVE → RECUSA" "placeholder que lê disco ou ambiente" apply_config
   jmut 'c["apps"]["http"]["servers"]["srv0"]["errors"] = {"routes": [{"handle": [{"handler": "file_server", "root": "/srv/onion-panel"}]}]}'
