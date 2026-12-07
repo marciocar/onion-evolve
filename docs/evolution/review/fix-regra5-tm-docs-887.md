@@ -2,8 +2,7 @@
 branch: fix/regra5-tm-docs-887
 pr: pendente
 date: 2026-12-07
-reviewed_diff_sha256: 3d2ab5f67cd872caa6f19f5cebd66a96f9b05996ef97f26221b9b03cc2d8f9cd
-reviewed_code_sha256: 6e1a7ba1c86c0447bb27dbaf3d5c9d259d0994a4d51ee757d07acafb0db52155
+reviewed_diff_sha256: pendente
 reviewed_head: e7c1a61ba
 findings_total: 6
 findings_real: 5
