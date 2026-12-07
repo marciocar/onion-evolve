@@ -3,18 +3,18 @@ branch: feat/caddy-static-panel-909
 pr: pendente
 date: 2026-12-07
 reviewed_diff_sha256: pendente
-reviewed_head: 28f4edb98
-findings_total: 10
-findings_real: 10
+reviewed_head: 53273adef
+findings_total: 12
+findings_real: 12
 findings_blocking: 6
-tokens: 649000
-duration_min: 60
-findings_fixed: 9
+tokens: 864000
+duration_min: 40
+findings_fixed: 11
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "refutador isolado (subagente general-purpose opus, sem o contexto nem o raciocínio do autor, mandato de refutar; só leitura, rm só no próprio mktemp), em quatro passadas: e0b52cf2c, aff2a1dbd, 98140dd0c e 28f4edb98"
-nota: "SAC-909. O vhost estático com senha do painel (linha file:<raiz>) entra no limite do repo do install-caddy-config. Quatro passadas do mesmo refutador isolado, com caddy adapt real e o Caddy servindo em loopback dentro do mktemp dele, sem /etc e sem o Caddy servido: REJECTED (3 achados), REJECTED (3 + 1 da bancada), REJECTED (1 + 1 teórico) e APPROVED (2 teóricos, declarados como teto). Tokens e minutos são os relatos do próprio refutador por passada (~119k+159k+178k+193k; ~5+11+5+12 min), mais os da sessão do autor entre elas."
+reviewer: "refutador isolado (subagente general-purpose opus, sem o contexto nem o raciocínio do autor, mandato de refutar; só leitura, rm só no próprio mktemp), em cinco passadas: e0b52cf2c, aff2a1dbd, 98140dd0c, 28f4edb98 e 53273adef"
+nota: "SAC-909. O vhost estático com senha do painel (linha file:<raiz>) entra no limite do repo do install-caddy-config. Cinco passadas do mesmo refutador isolado, com caddy adapt real e o Caddy servindo em loopback dentro do mktemp dele, sem /etc e sem o Caddy servido: REJECTED (3), REJECTED (3 + 1 da bancada), REJECTED (1 bloqueante + 1 não bloqueante), APPROVED (2 tetos, curados depois) e APPROVED (2 não bloqueantes: um caso de bancada curado e a senha literal, que vai para o SAC-923). Depois do APPROVED final mudou só a bancada (o tr2 recusa saída com Traceback; o mutante dele passou a morder). Tokens e minutos são os relatos do refutador por passada (~119k+159k+178k+193k+215k; ~5+11+5+12+7 min), sem contar a sessão do autor."
 ---
 
 # Passada adversarial: `feat/caddy-static-panel-909`
@@ -86,12 +86,29 @@ Medição de partida, 07/12, caddy v2.11.4, sobre `caddy/panel.caddy` no `origin
 
 ### 4ª passada (28f4edb98): APPROVED
 
-10. **Dois resíduos teóricos, não bloqueantes e não curados**, declarados como teto. Os dois dependem de um VALOR de
-    segredo que o `caddy-site-secrets.sh` não gera hoje (ele só gera bcrypt e hex).
-    - Segredo que começa com `/` ou `-`: no vivo, o token mudaria de papel (matcher de caminho, remoção de cabeçalho).
-    - Segredo de valor literal `import`: a recusa olha a fonte, não o texto renderizado.
+10. **Dois tetos, não bloqueantes, curados no lote do pré-PR.** Os dois dependiam de um VALOR de segredo que o
+    `caddy-site-secrets.sh` não gera hoje.
+    - Segredo começando com `/` ou `-` mudaria o papel do token. Cura: o 1º caractere fica em `[A-Za-z0-9$]`.
+    - Segredo de valor literal `import`. Cura: o render conta `import`, `{$`, `{file.` e `{env.` contra o texto
+      neutralizado, e assim um fragmento num comentário também não esconde o montado.
 
-    Os dois estão no nó `Q_CADDY_SECRET_ALPHABET_TETO_1207`, com o gatilho: o gerador passar a emitir outro formato.
+### Lote do pré-PR (53273adef), revisores de branch
+
+Os quatro revisores (código, testes, metaspec e docs) não acharam bloqueante. O que mudou:
+- a linha `file:` passa a EXIGIR `authentication` incondicional antes de todo file_server. Esta é uma decisão de
+  desenho além do brief, coerente com «vhost estático com senha»;
+- handler que não é string é recusado sem traceback;
+- casos honestos e lacunas de bancada;
+- comentários do script e do tsv.
+
+### 5ª passada (53273adef): APPROVED
+
+11. **Real e não bloqueante, NÃO curado: vai para o SAC-923.** A senha pode ser uma que o próprio repo conhece: um hash
+    literal em `basic_auth` passa, porque o juiz exige a autenticação, mas não que a senha venha de um `@@MARCADOR@@`.
+    Não atravessa o limite do repo, porque a raiz é escrita pelo próprio serviço.
+12. **Real e não bloqueante, curado (bancada).** O caso do handler que não é string não mordia: o traceback do Python
+    3.15 imprime a própria linha do `no()`. Cura: o `tr2` exige também a ausência de `Traceback`. O mutante M27 agora
+    reprova o caso.
 
 Conferido sem achado nas passadas:
 - `terminal`, `respond`, `abort` e `redir` encerram a cadeia;
@@ -103,17 +120,26 @@ Conferido sem achado nas passadas:
 - o lexer: `imp\ort`, `"imp"ort` e continuação de linha não incluem nada;
 - snippet, rota nomeada, `{args}` e `invoke`;
 - matcher com placeholder no valor: o replacer não reexpande;
+- `basic_auth` só num caminho, num `handle` ou num `not path`: recusado;
+- `basic_auth {}` sem contas: 401 em tudo (falha fechada);
+- a contagem do render não tem como esconder um fragmento;
 - sem regressão nas 7 fontes reais de upstream;
 - o trecho real do painel passa, sem falso positivo.
 
+## Limites (o que a guarda NÃO vê)
+
+- symlink DENTRO da raiz apontando para fora: o Caddy o segue, e o juiz não lê o disco;
+- a origem da senha (achado 11, SAC-923);
+- o adapt roda sobre o arquivo isolado: por isso o `import` é recusado, e não julgado.
+
 ## Bancada e mutantes
 
-- Bancada (`--selftest`, pelo `apply_config`, como o runner invoca): **115/115 com o caddy real** e **98/98 sem caddy**
-  (o caminho do CI).
-- Mutantes, um por peça da cura revertida, 22 ao todo. Cada um reprova o caso que nomeia, com rc 2 e a mensagem da regra.
-  - **M01 a M03 e M20 a M22:** rodados no código final (28f4edb98).
-  - **M04 a M19:** rodados no 98140dd0c. O diff até o head final só soma casos e as curas de M21 e M22, sem tocar os
-    anchors nem os casos antigos. Rodar de novo foi adiado pela carga da VPS (15 a 24), dentro da regra de carga.
+- Bancada (`--selftest`, pelo `apply_config`, como o runner invoca): **138/138 com o caddy real** e **120/120 sem caddy**
+  (o caminho do CI), no código final.
+- Mutantes: 27, um por peça da cura revertida. Cada um reprova o caso que nomeia, com rc 2 e a mensagem da regra.
+  - **M01 a M10 e M23 a M27:** rodados no código final.
+  - **M11 a M19:** rodados no 98140dd0c; **M20 a M22:** rodados no 28f4edb98. Os anchors deles não mudaram, e o `tr2`
+    só ficou mais estrito. A nova rodada foi parada pela carga da VPS (15 a 24) e pela ordem de fechar o PR.
   - O refutador rodou de novo, por conta própria, os mutantes das curas de cada passada.
 
 ## Ato do maestro, depois do merge
