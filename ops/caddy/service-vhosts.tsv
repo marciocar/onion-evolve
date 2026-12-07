@@ -2,15 +2,20 @@
 # SAC-465): o core segue dono do Caddy e instala estes arquivos por ops/install-caddy-config.sh; o conteúdo é do repo.
 #
 # Colunas (TAB): nome no /etc/caddy/conf.d · clone local (~/ = HOME de quem invoca) · ref lida · caminho no repo · hosts permitidos (vírgula) ·
-#   upstreams permitidos (vírgula, host:porta como o reverse_proxy os escreve)
+#   upstreams permitidos (vírgula, host:porta como o reverse_proxy os escreve), ou `file:<raiz absoluta>` (vhost estático)
 #   · a ref é a do ramo padrão do repo, medida em 2026-11-22 (os repos de serviço da VPS em `master`; o onion-messaging em `main`, medido em 2026-11-23). O script lê o blob COMMITADO na ref
 #     do clone local e não faz fetch: rode `git -C <clone> fetch` antes do ensaio para ler o que está no GitHub;
 #   · hosts e upstreams são o limite do repo, julgado no JSON do `caddy adapt`: site fora da coluna, reverse_proxy para
-#     upstream fora da coluna (a API admin :2019, o loopback de outro serviço), file_server ou app fora de http recusam;
-#   · `file:<raiz absoluta>` na coluna de upstreams (SAC-909) = vhost ESTÁTICO: o juiz aceita só file_server com
-#     aquela raiz e sem browse, basic_auth (provider http_basic), respond e os inócuos; reverse_proxy segue recusado;
+#     upstream fora da coluna (a API admin :2019, o loopback de outro serviço), e, na linha de upstreams, file_server,
+#     authentication ou app fora de http recusam;
+#   · `file:<raiz absoluta>` na coluna 6 (SAC-909) = vhost ESTÁTICO COM SENHA: o juiz aceita só subroute, vars (só root,
+#     igual à raiz), headers, static_response (respond), authentication (só http_basic) e file_server (a raiz, sem
+#     browse); a raiz e o basic_auth têm de vir antes do file_server, sem condição; reverse_proxy segue recusado;
+#   · em TODA linha: matcher só da allowlist do script (sem expression), nenhum {file./{env. (nem em chave), nenhum
+#     {$VAR} nem a substring import no texto, e o segredo do marcador @@X@@ no alfabeto que o caddy-site-secrets.sh gera;
 #   · fonte ausente na ref (PR do repo ainda aberto) = pendente: o vivo fica como está.
-# Os nomes saem do que roda hoje em /etc/caddy/conf.d (librechat, vault, waha) e do repo do gokapi (caddy/gokapi.caddy).
+# Os nomes saem do que rodava em /etc/caddy/conf.d (librechat, vault, waha), do repo do gokapi, e dos vhosts que nasceram
+# nos repos depois (hooks, ticketai, supabase-ticket e panel).
 librechat.caddy	~/onion-vps-librechat	origin/master	caddy/librechat.caddy	chat.onionevolve.com	127.0.0.1:3025,127.0.0.1:8912
 vault.caddy	~/onion-vps-vaultwarden	origin/master	caddy/vault.caddy	vault.onionevolve.com	127.0.0.1:3020
 waha.caddy	~/onion-vps-waha	origin/master	caddy/waha.caddy	waha.onionevolve.com	127.0.0.1:3999

@@ -870,23 +870,6 @@ nodes:
       locator: "adapt_guard (modo file:) e a bancada --selftest"
       method: "measurement: bancada em sandbox com mutantes, sem tocar o Caddy servido"
       locality: "host"
-  - id: Q_CADDY_SECRET_ALPHABET_TETO_1207
-    node_type: question
-    layer: audit
-    plane: PROD
-    status: open
-    owner: core
-    impact: 2
-    confidence: 0.8
-    verified_at: "2026-12-07"
-    verified_against: "4ª passada do refutador isolado sobre 28f4edb98 (APPROVED) e leitura do código do ops/caddy-site-secrets.sh, que só gera bcrypt e hex"
-    label: "Teto do juiz de vhost de serviço: segredo que comece com / ou -, ou de valor literal import, mudaria o texto parseado; o gerador de hoje não produz"
-    narrative: "Gatilho: o caddy-site-secrets.sh passar a gerar outro formato de valor. Aí, exigir o 1º caractere em [A-Za-z0-9$] e conferir import também no texto renderizado (as duas curas apontadas pelo refutador)."
-    provenance:
-      source: "docs/evolution/review/feat-caddy-static-panel-909.md"
-      locator: "achado 10"
-      method: "measurement: passada adversarial isolada, leitura de código"
-      locality: "host"
 edges:
   - from: E_DOCKER_VPS_MIGRADO_29_9_2_1022
     to: D_DOCKER_VPS_MIGRA_PARA_DOCKER_CE_29_9_2_1022
@@ -1068,9 +1051,6 @@ edges:
   - from: E_CADDY_PANEL_ADAPT_FORM_1207
     to: C_CADDY_STATIC_FILE_VHOST_1207
     edge_type: SUPPORTS
-  - from: Q_CADDY_SECRET_ALPHABET_TETO_1207
-    to: C_CADDY_STATIC_FILE_VHOST_1207
-    edge_type: DEPENDS_ON
 external_edges:
   - from: C_UI_SANDBOX_ORIGIN_VERSIONED_NOT_LIVE_1022
     to: "docs/evolution/dissect/intelligent-ui-2026-10/intelligent-ui-2026-10.kg.yaml#D_UI_PILOTO_RENDER_ONLY_NO_CHAT_1021"
