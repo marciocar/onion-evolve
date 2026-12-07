@@ -225,7 +225,7 @@ adoptable() {
 #     declarada; authentication só com o provider http_basic. O adapt põe a raiz no vars, não no file_server, e o
 #     file_server sem raiz serve o diretório de trabalho do Caddy: o juiz simula a ordem e exige o vars.root antes do
 #     file_server, numa rota sem match. Teto: symlink DENTRO da raiz apontando para fora não é visto (o Caddy o segue);
-#   · nenhuma string com `{file.` ou `{env.`: esses placeholders leem disco e ambiente do processo do Caddy EM TEMPO DE
+#   · nenhuma string (valor OU chave) com `{file.` ou `{env.`, e nenhum `{$VAR}` no texto: esses placeholders leem disco e ambiente do processo do Caddy EM TEMPO DE
 #     EXECUÇÃO, e a conta do Caddy lê os vhosts geridos que carregam segredo (2ª passada do refutador, 2026-11-22);
 #   · na app tls, só `automation.policies` com `subjects` dentro dos hosts e sem on_demand: `tls <cert> <key>` carregaria
 #     arquivos arbitrários no cache de certificados, que é global ao Caddy.
@@ -234,6 +234,9 @@ adoptable() {
 adapt_guard() {  # adapt_guard <nome> <arquivo-fonte>
   local name="$1" src="$2" tmp json
   tmp="$(mktemp "$SRC_CACHE/adapt.XXXXXX")"
+  # `{$VAR}` é expandido no PARSE do Caddyfile, com o ambiente de quem lê: o juiz julgaria o valor do instalador e o Caddy
+  # carregaria o do serviço (refutador isolado, 07/12). Nenhuma fonte de serviço o usa (medido nas 8, 07/12): recusa.
+  grep -qF '{$' "$src" && die "fonte de $name usa {\$VAR} (expandido com o ambiente de quem lê o Caddyfile): recuso"
   sed -E 's/@@[A-Z0-9_]+@@/onion-placeholder/g' "$src" > "$tmp"
   json="$("$CADDY_BIN" adapt --config "$tmp" --adapter caddyfile 2>/dev/null)" || die "caddy adapt recusou a fonte de $name ($(source_label "$name"))"
   HOSTS="$(service_field "$name" 5)" UPS="$(service_field "$name" 6)" python3 -I -c '
@@ -294,6 +297,8 @@ def walk(x):
                 prov = x.get("providers")
                 if not isinstance(prov, dict) or set(prov) != {"http_basic"}: no("authentication com provider fora de http_basic: %s" % (sorted(prov) if isinstance(prov, dict) else prov))
                 if not isinstance(prov["http_basic"], dict) or set(prov["http_basic"]) - BASIC_KEYS: no("http_basic com chave fora da lista")
+        for k in x:   # a CHAVE também: `header {env.X} 1` põe o placeholder no nome do campo (refutador isolado, 07/12)
+            if isinstance(k, str) and ("{file." in k or "{env." in k): no("placeholder que lê disco ou ambiente: %s" % k[:80])
         for v in x.values(): walk(v)
     elif isinstance(x, list):
         for v in x: walk(v)
@@ -303,7 +308,8 @@ file_servers = []
 walk(cfg)
 # A ORDEM (medido: o file_server do adapt sai SEM root, e a raiz vem do handler vars do `root *`). file_server sem root
 # próprio lê {http.vars.root}; vazia, ele serve o diretório de trabalho do Caddy. Simula a execução: o vars.root só vale
-# para o file_server que vem DEPOIS dele, e só sai de uma rota sem match (rota condicional pode não ter rodado). Todo
+# para o file_server que vem DEPOIS dele, e só sai de uma rota sem match e sem group (a rota do `handle` é de um group, e
+# outra do mesmo group que case a pula: refutador isolado, 07/12, servindo o diretório de trabalho do Caddy). Todo
 # file_server tem de ser alcançado por esta simulação (o de handle_errors, por exemplo, não é: recusa).
 if file_root is not None:
     seen = set()
@@ -320,7 +326,7 @@ if file_root is not None:
     def seq_routes(routes, root_ok):
         for r in routes or []:
             got = seq_handlers(r.get("handle"), root_ok)
-            if not r.get("match"): root_ok = got
+            if not r.get("match") and not r.get("group"): root_ok = got   # group: só a 1ª rota que casa roda (handle)
         return root_ok
     for srv in servers.values():
         for r in srv.get("routes", []): seq_handlers(r.get("handle"), False)
@@ -900,7 +906,19 @@ STUB
   tr2 "estático: file_server sem raiz declarada → RECUSA" "sem raiz declarada antes dele" apply_config
   if [[ -n "$real" ]]; then REAL_CADDY="$real" tr2 "estático (caddy real): file_server sem root → RECUSA" "sem raiz declarada antes dele" apply_config; fi
   pset 'panel.example {\n\tfile_server\n\troot * /srv/onion-panel\n}\n' rootafter
-  tr2 "estático: raiz DEPOIS do file_server (ordem literal do dublê) → RECUSA" "sem raiz declarada antes dele" apply_config
+  tr2 "estático (dublê, ordem literal): raiz DEPOIS do file_server → RECUSA" "sem raiz declarada antes dele" apply_config
+  if [[ -n "$real" ]]; then
+    # o Caddy reordena as diretivas soltas; dentro de `route { }` a ordem é a do arquivo
+    pset 'panel.example {\n\troute {\n\t\tfile_server\n\t\troot * /srv/onion-panel\n\t}\n}\n' routeafter
+    REAL_CADDY="$real" tr2 "estático (caddy real): raiz DEPOIS do file_server num route → RECUSA" "sem raiz declarada antes dele" apply_config
+    # achado do refutador isolado: o `handle` gera rotas de um group, e a do root é pulada quando outra do group casa
+    pset 'panel.example {\n\thandle /x/* {\n\t\theader X-A 1\n\t}\n\thandle {\n\t\troot * /srv/onion-panel\n\t}\n\tfile_server\n}\n' group
+    REAL_CADDY="$real" tr2 "estático (caddy real): raiz só num handle (group) → RECUSA" "sem raiz declarada antes dele" apply_config
+    pset 'panel.example {\n\theader {env.HOME} 1\n\troot * /srv/onion-panel\n\tfile_server\n}\n' keyenv
+    REAL_CADDY="$real" tr2 "estático (caddy real): {env.*} no NOME do cabeçalho → RECUSA" "placeholder que lê disco ou ambiente" apply_config
+  fi
+  pset 'panel.example {\n\troot * {$PANEL_ROOT:/srv/onion-panel}\n\tfile_server\n}\n' envsubst
+  tr2 "estático: {\$VAR} no texto da fonte → RECUSA" "usa {\$VAR}" apply_config
   # P6. basic_auth numa linha de upstream: a permissão não vaza para fora do file:
   pset 'panel.example {\n\tbasic_auth {\n\t\tu @@PANEL_BASIC_HASH@@\n\t}\n\treverse_proxy 127.0.0.1:1\n}\n' authup
   sed -i "s#file:/srv/onion-panel\$#127.0.0.1:1#" "$SERVICE_TSV"
@@ -930,6 +948,10 @@ JSON
   STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): file_server com fs → RECUSA" "file_server com chave fora da lista" apply_config
   jmut 'sub[0]["match"] = [{"path": ["/a/*"]}]'
   STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): raiz só numa rota condicional → RECUSA" "sem raiz declarada antes dele" apply_config
+  jmut 'sub.insert(0, {"group": "g1", "match": [{"path": ["/x/*"]}], "handle": [{"handler": "headers"}]}); sub[1]["group"] = "g1"'
+  STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): raiz numa rota de group → RECUSA" "sem raiz declarada antes dele" apply_config
+  jmut 'sub[0]["handle"][1]["response"]["set"] = {"{file./etc/hostname}": ["1"]}'
+  STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): {file.*} numa CHAVE → RECUSA" "placeholder que lê disco ou ambiente" apply_config
   jmut 'c["apps"]["http"]["servers"]["srv0"]["errors"] = {"routes": [{"handle": [{"handler": "file_server", "root": "/srv/onion-panel"}]}]}'
   STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): file_server em handle_errors → RECUSA" "file_server fora das rotas do site" apply_config
   # P9. a coluna 6: vazia segue die; file: fora da forma canônica é die
