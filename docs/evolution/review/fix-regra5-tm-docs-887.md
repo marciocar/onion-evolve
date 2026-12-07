@@ -1,0 +1,61 @@
+---
+branch: fix/regra5-tm-docs-887
+pr: pendente
+date: 2026-12-07
+reviewed_diff_sha256: 3d2ab5f67cd872caa6f19f5cebd66a96f9b05996ef97f26221b9b03cc2d8f9cd
+reviewed_code_sha256: 6e1a7ba1c86c0447bb27dbaf3d5c9d259d0994a4d51ee757d07acafb0db52155
+reviewed_head: e72b5e648
+findings_total: 6
+findings_real: 5
+findings_blocking: 0
+tokens: 324687
+duration_min: 7
+findings_fixed: 5
+verdict: FIXED
+elenxo: true
+elenxo_isolado: true
+reviewer: code-reviewer (agente novo, só o diff, sem a conclusão do autor; só leitura, rm só no próprio mktemp)
+nota: "três passadas do mesmo refutador isolado: 6ec3f8bb0 (3 limites e 1 observação), 644e9ac93 (2 limites), e72b5e648 (nenhum achado; achados reais: 5, a observação não conta). tokens e minutos somam as três passadas; os 3 revisores do pré-PR (metaspec, código, docs+testes) rodaram antes, na sessão do autor, sem achado bloqueante, e não estão contados"
+---
+
+# Passada adversarial: `fix/regra5-tm-docs-887`
+
+## O que muda
+
+A origin/main acusava a REGRA 5 (Limites de linhas, por TIPO de artefato) em dois docs do task manager:
+`interface.md` com 513 linhas (núcleo SDAAL, alvo 500) e `adapters/linear.md` com 911 (adapter SDAAL, alvo 900).
+Cada um cede uma seção coesa a um irmão citado por ponteiro (sdaal.md §14.5):
+- a «Derivação `progress`» vai para `progress-derivation.md` (âncora mantida; links e o comentário de `progress.sh` reapontados);
+- a seção «Executável» vai para `adapters/linear-executavel.md`, no molde de `clickup-executavel.md`; 12 fontes da
+  declaração `linear.capabilities.tsv` reapontadas (REGRA 103).
+Resultado: 469 e 888 linhas. Diff de conteúdo: nenhuma linha perdida, três reescritas de propósito.
+
+## Achados
+
+1. **A bancada não via a regra no irmão.** O caso (c) da família `task_progress` conferia só a interface, que
+   virou ponteiro: a tabela de bordas podia sumir do `progress-derivation.md` calada. **Curado** em 644e9ac93.
+2. **Grafo apontando o lugar antigo.** O nó `D_PROGRESS_E_DERIVACAO_COM_HELPER` dizia que a regra mora na interface.
+   **Curado** em 644e9ac93 (label, provenance.source/locator, verified_at).
+3. **Ponteiro infiel.** O ponteiro do `linear.md` resumia «rc 2 uso»; o texto movido diz uso/configuração e stderr.
+   **Curado** em 644e9ac93.
+4. **Observação de pouco peso, não curada:** o título que ficou no `linear.md` ainda diz «(medição ao vivo de
+   2026-10-11)», e a medição agora mora no irmão; o ponteiro logo abaixo diz onde. Não conta como achado real.
+5. **Âncora única.** O caso (c) novo ancorava uma linha da tabela; apagar a linha do `count` passava. **Curado** em
+   e72b5e648: as cinco linhas e o arredondamento.
+6. **Nó contraditório.** O `provenance.method` do mesmo nó ainda dizia «na interface». **Curado** em e72b5e648.
+
+## Mutantes
+
+- Numa cópia em mktemp da worktree (cópia limpa: 23/23 na família `task_progress`): seis mutantes, um por âncora do
+  caso (c) (as cinco linhas da tabela e o negrito do arredondamento), cada um reprova o (c) com `regra-sem-tabela`.
+- O refutador, à parte, fez 11 mutantes da lógica do laço (cada âncora, troca dos valores de método, arquivo
+  inexistente) e todos foram acusados.
+
+## Limites declarados
+
+- A REGRA 5c/5d é SOFT e não barra CI nem pre-commit: a main ficou 29 dias acima do alvo. Este PR não muda a guarda;
+  a medida está no card SAC-890 (o buraco de severidade sem catraca).
+- O nome `linear-executavel.md` está em português, seguindo o molde existente `clickup-executavel.md`; renomear os dois
+  juntos é trabalho à parte.
+- Um review histórico (`docs/evolution/review/feat-task-manager-executable-adapter.md:26`) diz «registrado na medição
+  do linear.md» sobre uma medição que agora mora no irmão: histórico não se reescreve.
