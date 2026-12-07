@@ -47,7 +47,7 @@ nodes:
     provenance:
       source: ".claude/utils/task-manager/progress-derivation.md"
       locator: "a regra inteira (tabela de bordas), movida da seção Derivação progress de interface.md em 2026-12-07 (SAC-887), e o cabeçalho de progress.sh"
-      method: "reading: a regra na interface e o helper que a executa, conferidos pela família run_task_progress_selftests"
+      method: "reading: a regra em progress-derivation.md (irmão da interface) e o helper que a executa, conferidos pela família run_task_progress_selftests"
       locality: "repo"
 
   - id: D_LEITURA_DE_PONTOS_E_CAPACIDADE_PROPRIA
