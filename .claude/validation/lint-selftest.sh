@@ -67870,7 +67870,18 @@ BP_WF
     BP_WHY="sem chaves: $(grep "^agent${T}acorr${T}" <<< "${a}" | cut -f3)$(grep -m1 'Error' <<< "${a}") · truncado: $(grep "^agent${T}acorr${T}" <<< "${b}" | cut -f3)$(grep -m1 'Error' <<< "${b}")"
     grep -q "^agent${T}acorr${T}AGENT_DONE${T}" <<< "${a}" && grep -q "^agent${T}acorr${T}AGENT_DONE${T}" <<< "${b}" && ! grep -q Traceback <<< "${a}${b}"; }
   _bpcase "(af3) cache sem chaves ou truncado relê o transcript, sem derrubar o pulso" \
-    "def agent_p_ok(p): return isinstance(p, dict) and (isinstance(p.get('err'), str) or all(k in p for k in AGENT_P_KEYS))" "def agent_p_ok(p): return isinstance(p, dict)" _bp_af3
+    "def agent_p_ok(p): return isinstance(p, dict) and (isinstance(p.get('err'), str) or all(k in p and isinstance(p[k], t) for k, t in AGENT_P_TYPES.items()))" "def agent_p_ok(p): return isinstance(p, dict)" _bp_af3
+  # (af3b) a chave presente com o TIPO errado também relê (refutador isolado), e o arquivo truncado tem o seu mutante: sem
+  #     o ValueError no except da leitura, o JSON cortado derruba o pulso.
+  _bp_af3b() { local a b f="${ag}/agent-atype.jsonl" st="${sb}/state-type" v; rm -rf "${st}"; mkdir -p "${st}"; _bp_acfix "${f}"
+    v="$(sha256sum "$1" | cut -c1-16)"
+    _bp_acwrite "${st}/agent-parse-cache.json" "${f}" "${v}" '{"pend": true, "cmd": 5, "handback": "", "last_ts": null, "mtime": "x", "last_type": "assistant", "txt_final": false, "interrupted": false, "k137": false}'
+    a="$(BP_CACHE=1 BP_STATE="${st}" _bpr "$1" --markdown)"
+    printf '{"v": "%s", "e": {"%s": {"key": [1' "${v}" "${f}" > "${st}/agent-parse-cache.json"; b="$(BP_CACHE=1 BP_STATE="${st}" _bpr "$1" --tsv)"; rm -f "${f}"
+    BP_WHY="tipo errado: $(grep -m1 -E 'Error|cache do parse' <<< "${a}") · truncado: $(grep "^agent${T}atype${T}" <<< "${b}" | cut -f3)$(grep -m1 'Error' <<< "${b}")"
+    grep -q '^- cache do parse: 0/' <<< "${a}" && ! grep -q Traceback <<< "${a}${b}" && grep -q "^agent${T}atype${T}AGENT_DONE${T}" <<< "${b}"; }
+  _bpcase "(af3b) tipo errado e cache truncado releem, sem derrubar o pulso" \
+    "    except (OSError, ValueError): AGENT_CACHE = {}" "    except OSError: AGENT_CACHE = {}" _bp_af3b
   # (af4) cache de OUTRA versão do medidor relê: a entrada velha diz RUNNING, o transcript diz DONE. O mutante que
   #     ignora a versão devolve o parse velho.
   _bp_af4() { local a f="${ag}/agent-aver.jsonl" st="${sb}/state-ver"; rm -rf "${st}"; mkdir -p "${st}"; _bp_acfix "${f}"
@@ -69212,7 +69223,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   #     mais lento na PRIMEIRA, o aviso sai na ordem do `git worktree list`, não na de quem terminou antes. O mutante
   #     que lê por as_completed inverte a ordem.
   _cc_n() { local o want got
-    printf '#!/usr/bin/env bash\ncase "$2" in\n  %s) sleep 3 ;;\n  %s) sleep 1.5 ;;\nesac\nexec bash "%s/cycle-classify.sh" "$@"\n' "${sb}/wt" "${sb}/mv" "$1" > "$1/slow-cycle.sh"
+    printf '#!/usr/bin/env bash\ncase "$2" in\n  %s) sleep 3 ;;\n  %s) sleep 1.5 ;;\nesac\nexec bash "%s/cycle-classify.sh" "$@"\n' "$(cd "${sb}/wt" && pwd -P)" "$(cd "${sb}/mv" && pwd -P)" "$1" > "$1/slow-cycle.sh"
     : > "${sb}/dc.tsv"
     o="$(env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS LC_ALL=C BATON_STATE_DIR="${sb}/st" BATON_PROJECTS_DIR="${sb}/proj" BATON_PROC="${sb}/proc" \
       BATON_TM="${sb}/sem-tm.sh" BATON_DECIDE_TSV="${sb}/dc.tsv" ONION_ASK_DIR="${sb}/asks" ONION_PRIVATE_OWNERS_FILE="${sb}/sem.tsv" \
