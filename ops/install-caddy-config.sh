@@ -920,7 +920,7 @@ STUB
   # rc 2 E o motivo: o caso só morde se a recusa vier da regra que ele nomeia (rc 2 sozinho passaria por outra regra)
   tr2() { local name="$1" msg="$2"; shift 2; local rc out
     set +e; out="$( set -e; "$@" 2>&1 )"; rc=$?; set -e
-    if [[ "$rc" -eq 2 && "$out" == *"$msg"* ]]; then pass=$((pass+1)); echo "  ✓ $name"
+    if [[ "$rc" -eq 2 && "$out" == *"$msg"* && "$out" != *Traceback* ]]; then pass=$((pass+1)); echo "  ✓ $name"
     else fail=$((fail+1)); echo "  ✗ $name (rc=$rc, esperado=2 com «$msg»)"; printf '%s\n' "$out" | sed 's/^/      | /'; fi
   }
   local svp="$SB/svc-panel"; mkdir -p "$svp/caddy"; git -C "$svp" init -q -b master
