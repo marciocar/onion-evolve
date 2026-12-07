@@ -81,10 +81,35 @@ nodes:
       locator: "este grafo, nós E_TM_KG_BASELINE_FROTA_20261207 e E_TM_KG_TOPOLOGIA_MEDIDA_20261207"
       method: "decisão por medição contra a régua do selo (recusa por sha < ~5%, item.list no orçamento do pulso)"
       locality: "repo"
+  - id: E_TM_KG_CATRACA_DUPLA_20261207
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.85
+    source_kind: repo
+    source_tier: 2
+    verified_at: "2026-12-07"
+    verified_against: "python3 .claude/validation/task-manager-kg-bench.py (8/8 casos, 10/10 mutantes, cópia limpa verde) e lint-selftest.sh --families=task_manager_kg (rc 0), na worktree kgprov-853"
+    label: "CATRACA DUPLA de pé: a bancada comportamental do provider kg (card do tm.sh lido por fora do adapter, contrato e gate rc 0, ida e volta sem perda) reprova os 10 mutantes, inclusive o que diz ok sem gravar com a REGRA 104 verde; a REGRA 104 reprova o mutante de paridade."
+    narrative: |-
+      Cumpre a condição (d) do selo de D_ONION_TRACKER_SOURCE_WINDOW_SPLIT_1205: teste de comportamento somado à REGRA 104 (Executável do adapter e declaração de capacidades listam os mesmos verbos).
+      CASOS (pelo tm.sh, armazém em diretório temporário): create (grafo existe, lido pelo kg_store; kg_validate rc 0; kg_gate com 0 de dívida herdada), roundtrip (título, descrição, projeto, prioridade, estado e comentário voltam iguais no item.read, no item.list e no grafo), transition (estado, status do contrato e histórico), conflict (sha velho dá rc 1 e nada grava), list (filtro por state.type, ordem, truncated), parent, root (sem KG_TASKS_ROOT ou relativo dá rc 2) e parity (REGRA 104 verde).
+      MUTANTES que mordem (10/10): gravar nada e dizer ok (a REGRA 104 segue verde nele, medido de novo), perder a descrição, perder o comentário, não derivar o status, ignorar o sha, não filtrar o item.list, aceitar mãe inexistente, aceitar raiz relativa, listar verbo a mais (REGRA 104 vermelha) e gravar o card sem aresta (o contrato recusa).
+      Ligada ao lint pela família task_manager_kg do lint-selftest.sh (piso: 8 casos, 10 mutantes).
+    provenance:
+      source: "sessão do colega do SAC-853, worktree /home/marcio/worktrees/onion-evolve/kgprov-853"
+      locator: ".claude/validation/task-manager-kg-bench.py · lint-selftest.sh run_task_manager_kg_selftests"
+      method: "bancada com mutantes, rodada por comando"
+      locality: "repo"
 edges:
   - from: E_TM_KG_BASELINE_FROTA_20261207
     to: E_TM_KG_TOPOLOGIA_MEDIDA_20261207
     edge_type: SUPPORTS
   - from: E_TM_KG_TOPOLOGIA_MEDIDA_20261207
+    to: D_TM_KG_TOPOLOGIA_CARD_PARTITION_20261207
+    edge_type: SUPPORTS
+  - from: E_TM_KG_CATRACA_DUPLA_20261207
     to: D_TM_KG_TOPOLOGIA_CARD_PARTITION_20261207
     edge_type: SUPPORTS

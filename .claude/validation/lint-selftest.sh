@@ -54969,6 +54969,25 @@ run_task_manager_linear_archive_selftests() {
 }
 _family run_task_manager_linear_archive_selftests
 
+# tm.sh + adapters/kg.py (2026-12-07, SAC-853) — LOCAL, sem rede: o provider kg grava a tarefa no grafo. A bancada é
+# .claude/validation/task-manager-kg-bench.py, a catraca COMPORTAMENTAL par da REGRA 104: o card criado pelo tm.sh é lido
+# POR FORA do adapter (kg_store), passa no kg_validate e no kg_gate, a ida e volta não perde campo; cópia limpa verde no
+# arranjo dos mutantes, e um mutante por cura (o que diz ok sem gravar morde aqui com a REGRA 104 verde).
+run_task_manager_kg_selftests() {
+  local bench="${REPO_ROOT}/.claude/validation/task-manager-kg-bench.py"
+  [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/adapters/kg.py" ] || { record_fail "task-manager-kg" "bancada ou adapters/kg.py ausente"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-kg: python3 ausente"; return; }
+  local out rc n_ok n_cases n_kill n_mut
+  if out="$(cd "${REPO_ROOT}" && env -u KG_TASKS_ROOT -u TASK_MANAGER_PROVIDER timeout 600 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
+  read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-kg-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "${out}")"
+  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 8 ] && [ "${n_mut}" -ge 10 ]; then
+    record_pass "task-manager-kg: ${n_ok}/${n_cases} casos verdes pelo tm.sh, cópia limpa verde, ${n_kill}/${n_mut} mutantes mordem"
+  else
+    record_fail "task-manager-kg: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"
+  fi
+}
+_family run_task_manager_kg_selftests
+
 # tm.sh + adapters/linear.py (estimate.points, estimate.points_read, due_date.set) e velocity-meter.py (2026-11-08) — OFFLINE:
 # GraphQL FALSO em loopback, medidor pelo tm.sh de verdade. A bancada é .claude/validation/task-manager-velocity-bench.py: casos,
 # CÓPIA LIMPA verde no arranjo dos mutantes, e um mutante por cura. Nenhuma chave real, nenhum .env, nenhuma rede.
