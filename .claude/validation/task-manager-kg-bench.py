@@ -256,6 +256,41 @@ def c_root(tm):
     return None
 
 
+def c_inrepo(tm):
+    """O armazém nunca entra na varredura do repo: KG_TASKS_ROOT dentro de um repo git sai rc 2 e não cria a pasta."""
+    repo = tempfile.mkdtemp(dir=SCRATCH)
+    subprocess.run(["git", "init", "-q", repo], check=True, capture_output=True)
+    root = os.path.join(repo, "docs", "kg-tasks")
+    rc, _, err = run(tm, root, "item.list")
+    if rc != 2 or "git" not in err:
+        return f"KG_TASKS_ROOT dentro de repo git saiu rc {rc} ({err[:80]}), esperado 2"
+    if os.path.exists(os.path.join(repo, "docs")):
+        return "KG_TASKS_ROOT dentro de repo git criou pasta antes de recusar: o armazém entraria na varredura do repo"
+    return None
+
+
+def c_strict(tm):
+    """Entrada fora da forma sai rc 2 (achados do refutador isolado): id com quebra de linha, dias infinitos, mãe vazia,
+    limite da busca < 1; e a transição sem mudança com sha velho dá conflito."""
+    root = new_root()
+    run(tm, root, "item.create", "--title", "A")
+    rc, out, _ = run(tm, root, "id.validate", "KG-1\n")
+    if rc != 0 or (out or {}).get("valid") is not False:
+        return f"id.validate aceitou 'KG-1\\n': {out}"
+    for args, why in ((["item.read", "KG-1\n"], "item.read com quebra de linha"),
+                      (["item.list", "--older-than-days", "inf"], "--older-than-days inf"),
+                      (["item.list", "--older-than-days", "1e9"], "--older-than-days 1e9"),
+                      (["item.create", "--title", "x", "--parent", ""], "--parent vazio"),
+                      (["search.query", "A", "--limit", "0"], "search --limit 0")):
+        rc, _, err = run(tm, root, *args)
+        if rc != 2 or "Traceback" in err:
+            return f"{why} saiu rc {rc} ({err[:80]}), esperado 2 sem traceback"
+    rc, out, _ = run(tm, root, "status.transition", "KG-1", "Backlog", "--expected-sha256", "0" * 64)
+    if rc != 1 or (out or {}).get("reason") != "conflict":
+        return f"transição sem mudança com sha velho saiu rc {rc} {str(out)[:80]} (esperado conflito)"
+    return None
+
+
 def c_concurrency(tm):
     """Processos reais sobrepostos pela costura KG_TASKS_HOLD_S (pausa entre ler e gravar)."""
     root = new_root()
@@ -333,6 +368,8 @@ CASES = [
     ("list", "item.list filtra por state.type, ordena do mais novo e marca truncated no --limit", c_list_filter),
     ("parent", "subtarefa exige mãe existente e aparece no subtask_list", c_parent),
     ("root", "sem KG_TASKS_ROOT, ou com caminho relativo, sai rc 2 sem tocar disco", c_root),
+    ("inrepo", "KG_TASKS_ROOT dentro de repo git sai rc 2 sem criar pasta: o armazém nunca entra na varredura do repo", c_inrepo),
+    ("strict", "id com quebra de linha, dias fora da escala, mãe vazia e busca com limite < 1 saem rc 2; sem mudança com sha velho é conflito", c_strict),
     ("concurrency", "processos sobrepostos: 2 creates e 2 comments entram (retry); a transition sobreposta dá conflito sem retry", c_concurrency),
     ("filters", "item.list filtra por --state, --project e --older-than-days", c_filters),
     ("body", "comment.add por --body-file e depois de --; arquivo não UTF-8 sai rc 2 sem traceback", c_body),
@@ -341,6 +378,13 @@ CASES = [
 
 # (âncora no kg.py, substituição, caso que TEM de reprovar)
 MUTANTS = [
+    ('    if not isinstance(key, str) or not KEY_RE.fullmatch(key):\n',
+     '    if not isinstance(key, str) or not KEY_RE.match(key):\n', "strict"),
+    ('    if days is not None and not 0 <= days <= 36500:\n', '    if False:\n', "strict"),
+    ('            if expected and expected != sha:\n', '            if False:\n', "strict"),
+    ('    if parent is not None:\n', '    if parent:\n', "strict"),
+    ('        return kg_store.VersionedStore(root, init=True)\n',
+     '        os.makedirs(root, exist_ok=True)\n        return kg_store.VersionedStore(root, init=True)\n', "inrepo"),
     ('        res = st.write(name_of(key), dump(doc), message=f"tm item.create {key}", expected_sha256=kg_store.NEW)\n',
      '        res = {"written": True, "sha256": "0" * 64, "ref": 0, "reason": None}\n', "create"),
     ('            node["narrative"] = o["description"]\n        xt = {', '            pass\n        xt = {', "roundtrip"),
