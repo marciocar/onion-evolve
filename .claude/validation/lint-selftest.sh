@@ -67882,6 +67882,15 @@ BP_WF
     grep -q '^- cache do parse: 0/' <<< "${a}" && ! grep -q Traceback <<< "${a}${b}" && grep -q "^agent${T}atype${T}AGENT_DONE${T}" <<< "${b}"; }
   _bpcase "(af3b) tipo errado e cache truncado releem, sem derrubar o pulso" \
     "    except (OSError, ValueError): AGENT_CACHE = {}" "    except OSError: AGENT_CACHE = {}" _bp_af3b
+  # (af3c) a conferência do TIPO tem o seu mutante: voltar à de presença das chaves deixa o «"mtime": "x"» passar e derruba
+  #     o pulso (refutador isolado). Mesma fixture do af3b, sem a metade do arquivo truncado.
+  _bp_af3c() { local a f="${ag}/agent-atyp2.jsonl" st="${sb}/state-typ2" v; rm -rf "${st}"; mkdir -p "${st}"; _bp_acfix "${f}"
+    v="$(sha256sum "$1" | cut -c1-16)"
+    _bp_acwrite "${st}/agent-parse-cache.json" "${f}" "${v}" '{"pend": true, "cmd": 5, "handback": "", "last_ts": null, "mtime": "x", "last_type": "assistant", "txt_final": false, "interrupted": false, "k137": false}'
+    a="$(BP_CACHE=1 BP_STATE="${st}" _bpr "$1" --markdown)"; rm -f "${f}"
+    BP_WHY="$(grep -m1 -E 'Error|cache do parse' <<< "${a}")"; grep -q '^- cache do parse: 0/' <<< "${a}" && ! grep -q Traceback <<< "${a}"; }
+  _bpcase "(af3c) a chave com tipo errado relê o transcript" \
+    "all(k in p and isinstance(p[k], t) for k, t in AGENT_P_TYPES.items())" "all(k in p for k in AGENT_P_TYPES)" _bp_af3c
   # (af4) cache de OUTRA versão do medidor relê: a entrada velha diz RUNNING, o transcript diz DONE. O mutante que
   #     ignora a versão devolve o parse velho.
   _bp_af4() { local a f="${ag}/agent-aver.jsonl" st="${sb}/state-ver"; rm -rf "${st}"; mkdir -p "${st}"; _bp_acfix "${f}"

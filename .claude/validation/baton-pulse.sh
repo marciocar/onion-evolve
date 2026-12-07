@@ -282,7 +282,7 @@ TMPD="$(mktemp -d)"; DC_PID=""
 # o censo roda em segundo plano (SAC-855): interrompido o pulso, ele não fica órfão escrevendo num TMPD apagado
 # o kill vai aos FILHOS primeiro: o bash do censo roda o Python em primeiro plano, e matar só o bash deixava o Python
 # órfão (apontado pelo refutador isolado, medido pelo autor: VIVO depois do kill)
-# INT/TERM saem pelo exit, que dispara o EXIT: Ctrl-C também colhe o censo (revisor do pré-PR), sem limpar duas vezes
+# INT/TERM limpam, desarmam o EXIT e re-levantam o sinal: Ctrl-C também colhe o censo (revisor do pré-PR), uma vez só
 _bp_cleanup() { [ -n "${DC_PID:-}" ] && { pkill -TERM -P "${DC_PID}" 2>/dev/null; kill "${DC_PID}" 2>/dev/null; }; rm -rf "${TMPD}"; }
 # o sinal limpa e se re-levanta (idioma padrão): quem chamou o pulso num laço vê a morte por SIGINT/SIGTERM, não um exit 130
 trap _bp_cleanup EXIT; trap '_bp_cleanup; trap - EXIT INT; kill -INT $$' INT; trap '_bp_cleanup; trap - EXIT TERM; kill -TERM $$' TERM
