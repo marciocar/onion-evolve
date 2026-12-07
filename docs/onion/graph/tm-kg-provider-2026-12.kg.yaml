@@ -1,0 +1,90 @@
+# KG SDAAL — o provider `kg` do task manager (SAC-853): a FONTE das tarefas no grafo.
+#
+# Executa a decisão selada D_ONION_TRACKER_SOURCE_WINDOW_SPLIT_1205 (opção A, grafo da curadoria,
+# onion-curation PR #411): separar a FONTE (provider kg mínimo) da JANELA (Linear como projeção de mão única).
+# O selo deixou um DISSENSO a medir antes de fixar a topologia: kg-writer único com armazém particionado por
+# card (proposta do core) × um grafo por repo com flock e sha otimista (proposta da kg-ssot). Este grafo guarda a
+# linha de base, a medição com a frota real e a escolha, gravadas ANTES do código do adapter.
+#
+# Camada audit (epistêmico).
+meta:
+  id: tm-kg-provider-2026-12
+  schema_version: "1"
+  date: 2026-12-07
+  baseline: "2026-12-07"
+  review_after: "2027-03-07"
+nodes:
+  - id: E_TM_KG_BASELINE_FROTA_20261207
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.85
+    source_kind: repo
+    source_tier: 2
+    verified_at: "2026-12-07"
+    verified_against: "medido pelo colega do SAC-853 na worktree kgprov-853 (origin/main caf39ac17), 2026-12-07 ~05h-06h UTC, carga entre 3 e 12,6: tm.sh item.list e item.read contra o Linear vivo, e docs/evolution/research/tm-kg-provider-2026-12/topo-bench.py sobre o kg_store vendorizado (kg-ssot 4.66.1, VersionedStore)"
+    label: "LINHA DE BASE (frota real, 07/12): 192 cards não arquivados (123 abertos), 775 com os arquivados; item.list do Linear leva 1,5-2,0 s; o traço de 7 dias tem 1010 escritas em 249 cards, com pico de 47 escritas em 5 min."
+    narrative: |-
+      Linha de base medida antes de codar, para a régua única do dissenso (o tempo do item.list dentro do orçamento do pulso, de ~40 s no total hoje, e a taxa de recusa por sha abaixo de ~5%).
+      FROTA (Linear vivo, pelo tm.sh): `tm.sh item.list --limit 500` devolve 192 cards não arquivados (104 backlog, 18 started, 1 unstarted, 68 completed, 1 canceled; 123 abertos); com `--include-archived --limit 1000`, 775. Pelo prefixo do título, 180 dos 192 são do core: na prática, um grafo por repo é quase um grafo só.
+      item.list DE HOJE: `tm.sh item.list --state-type backlog,unstarted,triage --with-description --limit 500` (a chamada do pulso, baton-pulse.sh) levou 1,48 s, 2,00 s e 1,81 s (105 cards, 177 KB de JSON).
+      TRAÇO DE ESCRITA: os 249 cards atualizados nos últimos 7 dias, lidos por inteiro (`tm.sh item.read`, 4 em paralelo, 2 min), dão 1227 eventos (228 criações, 612 comentários, 387 atividades) desde 2026-11-30 05:00Z; colapsando eventos do mesmo card a menos de 3 s (o Linear registra criação e atividade da mesma chamada em separado), 1010 escritas. Janela mais densa: 47 escritas em 5 min (2026-12-03 15:30Z, 18 cards); 36 em 1 min.
+      LIMITE: o traço não distingue sessões (a chave do Linear é uma só); a bancada trata cada card como um escritor (um card, uma sessão dona — I3). O texto dos cards fica só no scratchpad da sessão e nunca é versionado.
+    provenance:
+      source: "sessão do colega do SAC-853, worktree /home/marcio/worktrees/onion-evolve/kgprov-853"
+      locator: "docs/evolution/research/tm-kg-provider-2026-12/topo-bench.py (modos trace e analyze) e as chamadas tm.sh citadas na narrativa"
+      method: "medição por comando contra o Linear vivo e o kg_store vendorizado"
+      locality: "repo"
+  - id: E_TM_KG_TOPOLOGIA_MEDIDA_20261207
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.8
+    source_kind: repo
+    source_tier: 2
+    verified_at: "2026-12-07"
+    verified_against: "docs/evolution/research/tm-kg-provider-2026-12/topo-bench.py (modos list, touch1, list1, replay, analyze) sobre o kg_store da kg-ssot 4.66.1, com os 192 cards reais (descrição e comentários dos 249 lidos) e o traço real de 7 dias; carga entre 3 e 8,4 durante as rodadas"
+    label: "MEDIDO: um grafo por repo recusa por sha 19-23% das escritas no traço de 7 dias e 66% (31/47) na janela mais densa reproduzida com processos reais; o armazém particionado por card recusa 0% (0/47; analítico 0 a 3,6%). O item.list cabe no pulso nas duas (~1 s por processo contra 1,5-2,0 s do Linear de hoje)."
+    narrative: |-
+      Régua única do dissenso (precisão da kg-ssot no Delphi), medida com a frota real. T1 = um grafo de tarefas por repo (o do core com 180 cards, 553 KB), flock do armazém e sha otimista. T2 = armazém único particionado por card (cards/<key>.kg.yaml, um grafo por card), mesmo flock e mesmo sha. As duas sobre o VersionedStore do kg_store 4.66.1, com os cards reais (título, estado, descrição e comentários).
+      (1) item.list (ler todos os grafos e projetar os abertos), por processo novo, como o tm.sh chama: T1 1,19-1,21 s; T2 0,70-0,99 s com 192 cards, 2,42 s com 775 (arquivados no mesmo armazém). O Linear de hoje leva 1,5-2,0 s. As duas cabem no orçamento do pulso (~40 s no total) com folga.
+      (2) Latência de UMA escrita (ler, mudar um card, gravar com o sha lido), por processo: T1 4,7-5,8 s (cada gravação rejulga o grafo de 553 KB inteiro); T2 2,4-2,9 s com 192 grafos e 2,0-2,7 s com 775 (o julgamento lê o corpus do armazém para conferir a ponta externa; o custo cresce devagar com o número de grafos, não com o tamanho do card).
+      (3) Recusa por sha SEM retry. Reprodução 1:1 com processos reais da janela mais densa (47 escritas, 5 min, 18 cards; `topo-bench.py replay 300 repo|card`): T1 31 conflitos em 47 (66%), latência mediana 5,4 s, máx 8,8 s; T2 0 em 47 (0%), mediana 0,96 s. Analítico sobre o traço inteiro (1010 escritas; `topo-bench.py analyze 2 5`): T1 18,9% com L=2 s e 22,9% com L=5 s; T2 0% com L=2 s e 3,6% com L=5 s (limite superior: conta como conflito duas escritas no mesmo card, que na prática são a mesma sessão em cadeia).
+      LEITURA: o custo da partição por card está na leitura (ler N grafos), como o Delphi previu, e a medição mostra que ele é pequeno (menos de 1 s a 192 cards); o custo do grafo por repo está na escrita, e passa do limiar de ~5% por 4 a 13 vezes. A recusa do T1 se cura com retry nos verbos que não dependem do estado lido (create e comment), mas o status.transition não pode tentar de novo às cegas, e a fila no flock de um grafo de 5 s por escrita somaria minutos no pico.
+    provenance:
+      source: "sessão do colega do SAC-853, worktree /home/marcio/worktrees/onion-evolve/kgprov-853"
+      locator: "docs/evolution/research/tm-kg-provider-2026-12/topo-bench.py"
+      method: "bancada com processos reais sobre o kg_store vendorizado, mais análise do traço real"
+      locality: "repo"
+  - id: D_TM_KG_TOPOLOGIA_CARD_PARTITION_20261207
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    owner: core
+    impact: 4
+    confidence: 0.8
+    verified_at: "2026-12-07"
+    verified_against: "E_TM_KG_TOPOLOGIA_MEDIDA_20261207 e E_TM_KG_BASELINE_FROTA_20261207, medidos antes do código do adapter"
+    label: "ESCOLHA (pela medição): armazém de tarefas ÚNICO, particionado por card (um grafo por card), com o flock do kg_store como o escritor único serializado e o sha otimista por card. Fecha o dissenso do selo a favor da partição; o servidor kg-writer fica FORA da fatia."
+    narrative: |-
+      A medição decide o dissenso que o selo deixou aberto (D_ONION_TRACKER_SOURCE_WINDOW_SPLIT_1205, grafo da curadoria): o grafo por repo recusa 19-66% das escritas por sha, e a partição por card fica em 0-3,6%, abaixo do limiar de ~5%; o item.list cabe no pulso nas duas.
+      O QUE FICA: (a) um armazém VersionedStore do kg_store por instalação, fora de qualquer worktree git (o kg_store recusa disco e versionado dentro de worktree), apontado por KG_TASKS_ROOT; (b) um grafo por card (cards/<id>.kg.yaml), com a âncora do quadro DENTRO do próprio grafo, para o card não depender de outro grafo e o contrato não reprovar o nó solto (integrity.orphan-node); (c) a serialização é o flock do armazém, que já é UM escritor por vez para todas as sessões, e o sha otimista é por grafo, logo por card; (d) a mãe de uma subtarefa é citada pelo campo x_task.parent, não por aresta entre grafos.
+      O QUE NÃO ENTRA NA FATIA: o servidor kg-writer (ops/mcp-onion-kg-writer) não escreve no armazém de tarefas: os escritores são as sessões, pelo tm.sh, e o kg_store as serializa. Medido: o writer roda num processo só (um pid desde 22 dias) e o git init dele (server.py:189-197, _ensure_repo) roda sob o _WRITE_LOCK do processo; sem segundo escritor nas áreas dele, não há corrida a curar. Fica como risco nomeado se o writer ganhar um segundo processo.
+      RISCO NOMEADO: a latência de escrita cresce devagar com o número de grafos no armazém (2,0-2,9 s de 192 a 775), porque o julgamento lê o corpus inteiro; arquivo morto num armazém separado é a cura quando passar do orçamento, fora desta fatia.
+    provenance:
+      source: "sessão do colega do SAC-853, por delegação do core (brief do team-lead: medir e gravar a escolha antes de codar)"
+      locator: "este grafo, nós E_TM_KG_BASELINE_FROTA_20261207 e E_TM_KG_TOPOLOGIA_MEDIDA_20261207"
+      method: "decisão por medição contra a régua do selo (recusa por sha < ~5%, item.list no orçamento do pulso)"
+      locality: "repo"
+edges:
+  - from: E_TM_KG_BASELINE_FROTA_20261207
+    to: E_TM_KG_TOPOLOGIA_MEDIDA_20261207
+    edge_type: SUPPORTS
+  - from: E_TM_KG_TOPOLOGIA_MEDIDA_20261207
+    to: D_TM_KG_TOPOLOGIA_CARD_PARTITION_20261207
+    edge_type: SUPPORTS
