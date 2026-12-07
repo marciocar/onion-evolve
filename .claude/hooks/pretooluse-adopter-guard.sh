@@ -61,6 +61,16 @@
 #    diff, merge) com caminho relativo rodaria da raiz da worktree; a config global e o ~/.ssh escritos ANTES da concessão
 #    (card SAC-580); e o comando que mexe no ambiente em outra parte da linha recusa a escrita concedida (falso positivo
 #    declarado: separe o comando).
+#  · A POSSE REGISTRADA (2026-12-07, card SAC-892): a owner_session do members.yaml (de ORIGIN/MAIN do core, a catraca)
+#    também concede. A sessão cuja raiz é o local_path de um membro vendorizado com owner_session S escreve nas WORKTREES
+#    dos repos de mesma S (os repos de serviço da sessão de operação da VPS), sem prazo, nas mesmas condições e no mesmo juiz da
+#    concessão por linha: gitdir próprio, branch nomeada (nem main, master nem a integration_branch do alvo), push
+#    amarrado a ela e a forma estrita (git -C <wt> -c core.hooksPath=/dev/null -c core.fsmonitor=false <sub>; cd e
+#    variável barrados). O checkout principal do alvo segue vetado, inclusive o `merge --ff-only`: os serviços rodam
+#    dele (medido em 07/12), e avançá-lo é ato perto de deploy, do maestro. O nome da sessão NÃO chega ao hook (medido no
+#    2.1.337): a dona é a raiz do projeto, declarada pelo harness. Conformidade, não fronteira (lib/adopter-scope.sh,
+#    onion_adopter_owner_grants). TETO: o adotante fora do registro que aponta o próprio .git para a worktree da dona e
+#    roda `git worktree repair` na raiz herda a posse, até o SAC-915 (o git da raiz é julgado pelo cwd).
 #  · Escape = o maestro roda fora da sessão (`!` no prompt). Não há variável de bypass por desenho.
 input=$(cat)
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"
@@ -68,6 +78,7 @@ here="$(dirname "${BASH_SOURCE[0]}")"
 # shellcheck source=lib/adopter-scope.sh
 . "${here}/lib/adopter-scope.sh"
 onion_adopter_role "$root" >/dev/null || exit 0
+onion_adopter_core_memo "$root"   # o core se resolve uma vez por chamada (SAC-892)
 repos="$(onion_adopter_repos "$root")"
 selftsv="${root%/}/${ONION_ADOPTER_TSV_REL}"
 stamp="${root%/}/.claude/.onion-version"   # o carimbo arma as duas guardas: uma edição no `role:` desarmava tudo
@@ -99,7 +110,7 @@ fi
 [ -d "$hcwd" ] || hcwd=$PWD
 
 deny() {
-  echo "GUARDA-PRETOOLUSE (adotante/repo alheio): $2 — ${1} é um repo registrado e não é este projeto (I3: um dono por repo; a sessão do adotante escreve fora do próprio repo só numa worktree que o dono concedeu, pelo .claude/owner-grants.tsv dele, com prazo; o host não protege a main). Negado. O que deve mudar no core vai como sinal pelo /meta:co-relay (entrega no inbox dele, sem commit); o resto é da sessão daquele repo, ou do maestro, fora da sessão (\`!\` no prompt)." >&2
+  echo "GUARDA-PRETOOLUSE (adotante/repo alheio): $2 — ${1} é um repo registrado e não é este projeto (I3: um dono por repo; a sessão do adotante escreve fora do próprio repo só numa worktree que o dono concedeu, pelo .claude/owner-grants.tsv dele, com prazo, ou numa worktree de repo cuja owner_session no members.yaml é a da casa dela; o host não protege a main). Negado. O que deve mudar no core vai como sinal pelo /meta:co-relay (entrega no inbox dele, sem commit); o resto é da sessão daquele repo, ou do maestro, fora da sessão (\`!\` no prompt)." >&2
   exit 2
 }
 deny_list() {

@@ -57,8 +57,19 @@ _onion_adopter_tsv() {
 }
 
 # onion_adopter_core <raiz> — o checkout local do core (diretório existente); sai 1 quando não se resolve
+# a memória do core no processo do hook (SAC-892): resolver o core custa ~57 ms com a máquina carregada (medido em 07/12),
+# e o hook o resolvia em cada função. O hook chama onion_adopter_core_memo uma vez; as subshells herdam a variável (não
+# exportada). Zerada aqui, ao carregar a lib, para que nenhum valor do ambiente valha.
+_ONION_CORE_MEMO_ROOT=""; _ONION_CORE_MEMO=""
+onion_adopter_core_memo() {  # <raiz> — resolve uma vez e guarda (vazio quando não se resolve)
+  _ONION_CORE_MEMO="$(_ONION_CORE_MEMO_ROOT="" onion_adopter_core "${1:-.}")" || _ONION_CORE_MEMO=""
+  _ONION_CORE_MEMO_ROOT="${1:-.}"
+}
 onion_adopter_core() {
   local root="${1:-.}" c
+  if [ -n "$_ONION_CORE_MEMO_ROOT" ] && [ "$_ONION_CORE_MEMO_ROOT" = "$root" ]; then
+    [ -n "$_ONION_CORE_MEMO" ] || return 1; printf '%s\n' "$_ONION_CORE_MEMO"; return 0
+  fi
   c="$(_onion_adopter_tsv "$root" core | head -n 1)"
   if [ -z "$c" ]; then
     c="$(sed -nE 's/^adopted_from:[[:space:]]*"?([^"[:space:]]+)"?.*$/\1/p' "${root}/.claude/.onion-version" 2>/dev/null | head -n 1)"
@@ -101,9 +112,102 @@ onion_adopter_repos() {
 ONION_OWNER_GRANTS_REL=".claude/owner-grants.tsv"
 ONION_OWNER_GRANT_MAX_DAYS=30   # prazo máximo de uma concessão, contado de hoje (2ª passada do refutador: sem teto, 9999-12-31 era allow eterno)
 _onion_common() { git -c core.fsmonitor=false -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | xargs -r realpath -m -- 2>/dev/null; }
-# onion_adopter_grants <raiz> [repos] — as worktrees concedidas a esta raiz e ainda no prazo, uma por linha. O caminho
-# quente (nenhum arquivo de concessão) não abre processo: o teste do arquivo vem antes de qualquer realpath ou git.
+# onion_adopter_grants <raiz> [repos] — as worktrees concedidas a esta raiz, uma por linha («<worktree><TAB><branch>»):
+# as da linha do owner-grants.tsv (no prazo) e as da POSSE REGISTRADA (onion_adopter_owner_grants, abaixo). A mesma
+# worktree nas duas fica uma vez só, a da linha (que vem antes).
 onion_adopter_grants() {
+  local fg og
+  fg="$(_onion_adopter_file_grants "$@")"; og="$(onion_adopter_owner_grants "${1:-.}")"
+  if [ -z "$og" ]; then [ -z "$fg" ] || printf '%s\n' "$fg"; return 0; fi
+  printf '%s\n%s\n' "$fg" "$og" | awk -F'\t' 'NF && !seen[$1]++'
+}
+
+# ── A POSSE REGISTRADA (SAC-892, 2026-12-07) ───────────────────────────────────────────────────────────────────────────
+# Defeito medido: em 07/12 a sessão que opera os serviços da VPS ficou parada na worktree de um deles (SAC-879) até o maestro rodar o grant
+# pelo `!`, embora o members.yaml já a registrasse como owner_session dos repos de serviço (D_SERVICE_REPOS_OWNER_VPS_OPS_1120).
+# A concessão por linha tem teto de 30 dias e é ato do maestro; a posse registrada é permanente e passou por PR.
+# Aqui a concessão se DERIVA do registro, na mesma forma da linha, e cai no MESMO juiz (lista fechada de git, push amarrado
+# à branch, forma estrita `git -C <wt> -c core.hooksPath=/dev/null -c core.fsmonitor=false <sub>`). Vale quando TODAS valem:
+#   · o registro é o members.yaml de ORIGIN/MAIN do core local (a catraca: só conta depois de PR e merge; a cópia de
+#     trabalho do core não conta, e este código nunca o escreve);
+#   · a CASA do escritor: o checkout principal do repo da raiz (o git-common-dir dela, então a worktree da casa também é a
+#     casa) é o local_path de exatamente um membro, que declara owner_session S e vendoriza o Onion (não é kind method,
+#     door nem source, nem onion_version n/a: a sessão aberta num clone de serviço não ganha os irmãos, como na catraca
+#     do merge verificado);
+#   · o ALVO é outro membro com a MESMA owner_session S, que não é source nem door;
+#   · a worktree é do repo alvo, NÃO é o checkout principal dele (a 1ª do `worktree list`), tem o gitdir próprio
+#     (<common>/worktrees/<nome>) e está numa branch nomeada que não é main, master nem a integration_branch do alvo.
+# O NOME DA SESSÃO: o harness não o entrega ao hook (medido no 2.1.337: no ambiente do hook há CLAUDE_PROJECT_DIR,
+# CLAUDE_CODE_SESSION_ID e TMUX, que é o socket, não o nome). A sessão é a RAIZ do projeto casada com o local_path, a mesma
+# regra da catraca do merge verificado («o repo da sessão → a owner_session dele»). CONFORMIDADE, não fronteira: qualquer
+# processo aberto naquela pasta é «a dona».
+# FORA DE PROPÓSITO: o fast-forward do checkout principal do alvo. Medido em 07/12: os containers dos 6 serviços rodam com
+# o working_dir do compose no checkout principal, então avançá-lo muda a config do serviço vivo; é ato perto de deploy e
+# segue do maestro (princípio 6). TETO: lê o origin/main do core desta máquina como o último fetch o deixou; membro com
+# local_path ausente ou sem worktree não concede nada; o caminho quente de todo adotante paga um `git show` e um awk.
+ONION_MEMBERS_REL="docs/evolution/federation/members.yaml"
+onion_adopter_owner_grants() {
+  local root="${1:-.}" core rr out home hrow s lp ib main p gd rc cur
+  core="$(onion_adopter_core "$root")" || return 0
+  rr="$(cd -P -- "$root" 2>/dev/null && pwd)" || return 0
+  # um awk só: com a casa (o membro cujo local_path é <q>) dona de S e vendorizada, imprime «HOME<TAB>lp» e os alvos
+  # «lp<TAB>integration_branch» de mesma owner_session S que não são source nem door; senão nada
+  _onion_owner_targets() {
+    git -c core.fsmonitor=false -C "$core" show "origin/main:${ONION_MEMBERS_REL}" 2>/dev/null | awk -v q="$1" '
+      function val(l) { sub(/^[[:space:]]+[a-z_]+:[[:space:]]*/, "", l); sub(/[[:space:]]+#.*$/, "", l); sub(/[[:space:]]*\(.*$/, "", l); gsub(/["'"'"']/, "", l); sub(/[[:space:]]+$/, "", l); return l == "" ? "-" : l }
+      function flush() { if (id != "") { n++; K[n] = k; O[n] = o; P[n] = lp; V[n] = v; B[n] = ib }; id = ""; k = o = lp = v = ib = "-" }
+      BEGIN { k = o = lp = v = ib = "-" }
+      /^  -[[:space:]]+id:/ { flush(); id = "x"; next }
+      id != "" && /^    kind:/ && k == "-" { k = val($0) }
+      id != "" && /^    owner_session:/ && o == "-" { o = val($0) }
+      id != "" && /^    local_path:/ && lp == "-" { lp = val($0); sub(/\/+$/, "", lp) }
+      id != "" && /^    onion_version:/ && v == "-" { v = val($0) }
+      id != "" && /^    integration_branch:/ && ib == "-" { ib = val($0) }
+      END { flush(); h = 0
+            for (i = 1; i <= n; i++) if (P[i] == q) { if (h) exit; h = i }
+            if (!h) exit
+            if (O[h] == "-" || V[h] == "n/a" || K[h] == "method" || K[h] == "door" || K[h] == "source") { print "SELF"; exit }
+            for (i = 1; i <= n; i++) if (i != h && O[i] == O[h] && K[i] != "source" && K[i] != "door" && P[i] != P[h]) t = t P[i] "\t" B[i] "\n"
+            if (t != "") printf "HOME\t%s\n%s", P[h], t; else print "SELF" }'
+  }
+  # «SELF» = a raiz é o local_path de um membro sem alvos: ela é a casa de OUTRA sessão, e o fallback não se aplica (2ª
+  # passada do refutador: um membro que aponta o .git para a dona e roda `git worktree repair` entraria na lista dela)
+  out="$(_onion_owner_targets "$rr")"
+  [ "$out" != SELF ] || return 0
+  if [ -z "$out" ]; then
+    # a raiz não é um local_path: a worktree da casa (o checkout principal pelo git-common-dir)
+    home="$(git -c core.fsmonitor=false -C "$rr" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+    case "$home" in */.git) home="${home%/.git}" ;; *) return 0 ;; esac
+    [ "$home" != "$rr" ] || return 0
+    # a raiz tem de estar REGISTRADA como worktree da casa: o .git da raiz é escrito pela própria sessão, e apontá-lo
+    # para a casa da dona herdaria as concessões dela (refutador isolado, achado 1)
+    git -c core.fsmonitor=false -C "$home" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' \
+      | awk -v q="$rr" '$0 == q { f = 1 } END { exit !f }' || return 0
+    out="$(_onion_owner_targets "$home")"
+  fi
+  [ -n "$out" ] && [ "$out" != SELF ] || return 0
+  home="${out%%$'\n'*}"; home="${home#HOME$'\t'}"
+  while IFS=$'\t' read -r lp ib; do
+    [ "$lp" != HOME ] && [ "$lp" != "$home" ] && [ -d "$lp" ] || continue
+    main=""
+    # um processo por repo (a lista) e um por worktree (gitdir, common-dir e branch numa chamada só): o caminho quente
+    while IFS= read -r p; do
+      [ -n "$main" ] || { main="$p"; [ "$main" = "$lp" ] || break; continue; }   # a 1ª é o checkout principal, e é o registrado
+      [ "$p" != "$main" ] && [ -d "$p" ] || continue
+      { IFS= read -r gd; IFS= read -r rc; IFS= read -r cur; } < <(git -c core.fsmonitor=false -C "$p" rev-parse \
+          --path-format=absolute --git-dir --git-common-dir --symbolic-full-name HEAD 2>/dev/null)
+      [ "$rc" = "${main}/.git" ] || continue
+      case "$gd" in "${rc}/worktrees/"?*) : ;; *) continue ;; esac
+      case "$cur" in refs/heads/?*) cur="${cur#refs/heads/}" ;; *) continue ;; esac
+      [[ "$cur" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] && [ "$cur" != main ] && [ "$cur" != master ] && [ "$cur" != "$ib" ] || continue
+      printf '%s\t%s\n' "$p" "$cur"
+    done < <(git -c core.fsmonitor=false -C "$lp" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+  done <<< "$out"
+}
+
+# _onion_adopter_file_grants <raiz> [repos] — as concessões por LINHA (owner-grants.tsv), ainda no prazo. O caminho
+# quente (nenhum arquivo de concessão) não abre processo: o teste do arquivo vem antes de qualquer realpath ou git.
+_onion_adopter_file_grants() {
   local root rr r g today maxd k w t b e _rest rc wc wt main gd cur hp
   root="${1:-.}"
   local repos="${2-__ONION_UNSET__}"
