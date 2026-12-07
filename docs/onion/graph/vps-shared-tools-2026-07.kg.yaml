@@ -862,7 +862,7 @@ nodes:
     impact: 4
     confidence: 0.85
     verified_at: "2026-12-07"
-    verified_against: "bash ops/install-caddy-config.sh --selftest na branch feat/caddy-static-panel-909 (111/111 com caddy real, 95/95 sem caddy) e 20 mutantes, cada um reprovando o caso que nomeia; refutador isolado em passadas (group do handle, placeholder em chave, {$VAR}, render que monta placeholder, matcher expression e import curados)"
+    verified_against: "bash ops/install-caddy-config.sh --selftest na branch feat/caddy-static-panel-909 (115/115 com caddy real, 98/98 sem caddy) e 22 mutantes, cada um reprovando o caso que nomeia; refutador isolado em passadas (group do handle, placeholder em chave, {$VAR}, render que monta placeholder, matcher expression, import com e sem aspas e alfabeto do segredo curados)"
     label: "SAC-909: o install-caddy-config aceita a linha file:<raiz> do vhost estático com senha (painel); falta o install, do maestro"
     narrative: "Fecha quando: depois do merge, o maestro faz o ff do clone, o DNS, o caddy-site-secrets.sh panel e o install (--plan antes), e o curl dá 401 sem senha, 200 com senha e 405 no POST."
     provenance:
