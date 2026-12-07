@@ -238,9 +238,10 @@ adapt_guard() {  # adapt_guard <nome> <arquivo-fonte>
   # carregaria o do serviço (refutador isolado, 07/12). Nenhuma fonte de serviço o usa (medido nas 8, 07/12): recusa.
   grep -qF '{$' "$src" && die "fonte de $name usa {\$VAR} (expandido com o ambiente de quem lê o Caddyfile): recuso"
   # `import` inclui no PARSE o que o juiz não vê: glob que não casa nada aqui só avisa no adapt, e no vivo carrega o que
-  # houver (caminho relativo resolve contra outro diretório). Nenhuma fonte de serviço o usa (8 medidas, 07/12; 2ª passada
-  # do refutador isolado): recusa a palavra solta, inclusive no meio de um bloco de uma linha só.
-  grep -qE '(^|[[:space:]{;])import([[:space:]]|$)' "$src" && die "fonte de $name usa import (o juiz não vê o que ele inclui): recuso"
+  # houver (caminho relativo resolve contra outro diretório). O lexer aceita o token entre aspas ou crases (`"import"`),
+  # então a palavra solta não basta (3ª passada do refutador isolado): recusa a SUBSTRING, em qualquer caixa e até em
+  # comentário. Nenhuma das 8 fontes de serviço a contém (medido, 07/12).
+  grep -qiF 'import' "$src" && die "fonte de $name usa import (o juiz não vê o que ele inclui): recuso"
   sed -E 's/@@[A-Z0-9_]+@@/onion-placeholder/g' "$src" > "$tmp"
   json="$("$CADDY_BIN" adapt --config "$tmp" --adapter caddyfile 2>/dev/null)" || die "caddy adapt recusou a fonte de $name ($(source_label "$name"))"
   HOSTS="$(service_field "$name" 5)" UPS="$(service_field "$name" 6)" python3 -I -c '
@@ -400,6 +401,10 @@ def sub(m):
         sys.exit(f"marcador @@{k}@@ sem valor")
     if not v or re.search(r'[\s"\'`{}]', v):
         sys.exit(f"valor de @@{k}@@ vazio ou com caractere proibido")
+    if hosts and not re.fullmatch(r"[A-Za-z0-9./$_+=-]+", v):
+        # fonte de serviço: o juiz parseou o marcador como valor neutro; `#` comentaria o resto da linha e `<<` abriria um
+        # heredoc no vivo. O alfabeto é o do que o caddy-site-secrets.sh gera (bcrypt, hex, base64): o julgado é o parseado
+        sys.exit(f"valor de @@{k}@@ fora do alfabeto [A-Za-z0-9./$_+=-] (vhost de serviço)")
     return v
 out = re.sub(r"@@([A-Z0-9_]+)@@", sub, text)
 if hosts:
@@ -952,6 +957,16 @@ STUB
   tr2 "estático: import (glob vazio no juiz) → RECUSA" "usa import" apply_config
   pset 'panel.example { import ../x/*.caddy }\n' import1l
   tr2 "estático: import num bloco de uma linha → RECUSA" "usa import" apply_config
+  pset 'panel.example {\n\t"import" ../x/*.caddy\n\troot * /srv/onion-panel\n\tfile_server\n}\n' importq
+  tr2 "estático: import entre aspas (o lexer o aceita) → RECUSA" "usa import" apply_config
+  pset 'panel.example {\n\t`import` ../x/*.caddy\n\troot * /srv/onion-panel\n\tfile_server\n}\n' importb
+  tr2 "estático: import entre crases → RECUSA" "usa import" apply_config
+  if [[ -n "$real" ]]; then REAL_CADDY="$real" tr2 "estático (caddy real): import entre aspas → RECUSA" "usa import" apply_config; fi
+  # o segredo fora do alfabeto mudaria a estrutura do texto parseado no vivo (`#` comenta o resto da linha)
+  pset "$panel_ok" alpha
+  printf 'PANEL_BASIC_HASH=#2a14abc\n' > "$SECRETS_DIR/panel.env"
+  tr2 "estático: segredo com # (fora do alfabeto) → RECUSA" "fora do alfabeto" apply_config
+  printf 'PANEL_BASIC_HASH=$2a$14$abc\n' > "$SECRETS_DIR/panel.env"
   if [[ -n "$real" ]]; then
     pset 'panel.example {\n\t@hit expression ph(req, "fi" + "le./etc/hostname").startsWith("x")\n\trespond @hit "yes" 200\n\troot * /srv/onion-panel\n\tfile_server\n}\n' cel
     REAL_CADDY="$real" tr2 "estático (caddy real): matcher expression (CEL lê disco) → RECUSA" "matcher fora da allowlist: ['expression']" apply_config
