@@ -4,16 +4,16 @@ pr: pendente
 date: 2026-12-07
 reviewed_diff_sha256: 028eff0879e351e0715071a7f13da6bb73c0a9da36bbec2a4be758f0801e2f47
 reviewed_code_sha256: 40ba9702762455a65a12667b7567ec6f61faf6183f8d61f17a56da2b00ced557
-reviewed_head: fc4826ca3
+reviewed_head: 17ada44a3
 findings_total: 8
 findings_real: 6
 findings_blocking: 2
-tokens: 65000
-duration_min: 8
+tokens: 68000
+duration_min: 9
 findings_fixed: 4
 verdict: FIXED
 elenxo: true
-reviewer: "refutador isolado (subagente code-reviewer, só leitura), 2 passadas"
+reviewer: "refutador isolado (subagente code-reviewer, só leitura), 3 passadas"
 nota: "PR só de grafo: 3 selos de decisão do maestro (kg-decide-seal.sh) e 1 nó de espiada; commits de checkpoint com --no-verify, declarados"
 ---
 
