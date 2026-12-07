@@ -280,7 +280,9 @@ command -v python3 >/dev/null 2>&1 || { echo "baton-pulse: python3 ausente — n
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TMPD="$(mktemp -d)"; DC_PID=""
 # o censo roda em segundo plano (SAC-855): interrompido o pulso, ele não fica órfão escrevendo num TMPD apagado
-trap '[ -n "${DC_PID:-}" ] && kill "${DC_PID}" 2>/dev/null; rm -rf "${TMPD}"' EXIT
+# o kill vai aos FILHOS primeiro: o bash do censo roda o Python em primeiro plano, e matar só o bash deixava o Python
+# órfão (medido pelo refutador e confirmado: VIVO depois do kill)
+trap '[ -n "${DC_PID:-}" ] && { pkill -TERM -P "${DC_PID}" 2>/dev/null; kill "${DC_PID}" 2>/dev/null; }; rm -rf "${TMPD}"' EXIT
 if [ "${PEERS}" = "-" ]; then cat > "${TMPD}/peers.json"; PEERS="${TMPD}/peers.json"; fi
 [ -z "${PEERS}" ] || [ -r "${PEERS}" ] || { echo "baton-pulse: --peers ilegível: ${PEERS}" >&2; exit 2; }
 
