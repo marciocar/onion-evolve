@@ -125,6 +125,7 @@ ele pode desfazer a config da casa.
 | Ver todas as sessões e o comando de cada uma | `onion-attach` |
 | Entrar numa sessão pelo nome | `onion-attach <nome>` |
 | Ver o que ele faria, sem fazer | `onion-attach <nome> --dry-run` |
+| Reabrir com outro modo de permissão (o padrão é `bypassPermissions`) | `onion-attach <nome> --mode default` |
 | Instalar o atalho (uma vez) | `onion-attach --install` (cria o link em `~/.local/bin` e avisa se essa pasta não está no `PATH`) |
 | Abrir uma sessão nova com nome | o abridor de sessões do core, com `--new` |
 | Reiniciar uma sessão sem perder trabalho | `/meta:restart` dentro dela: espera os agentes, grava onde parou e mostra o comando de reabrir pelo id |
@@ -139,7 +140,13 @@ O `onion-attach <nome>` acha a sessão onde ela estiver:
 - **No fundo nativo do Claude Code**: entra com `claude attach <id>`. De dentro do tmux, isso roda no próprio
   painel: você não sai do tmux.
 - **Fechada**: acha a conversa mais recente com aquele nome e a reabre pelo abridor de sessões, com o id e a
-  pasta certos.
+  pasta certos. **A reabertura sobe em `bypassPermissions` por padrão** (ordem do maestro em 2026-12-07,
+  `D_ONION_ATTACH_DEFAULT_BYPASS_1207`): sem os diálogos de permissão. O veto de hook (`exit 2`) do Onion segue
+  valendo nesse modo, mas é **camada de conformidade, não fronteira de segurança**: em bypass o `deny` não segura
+  toda forma de comando, e script chamado pela linha não é visto (`guard-doctrine.md`). Para outro modo, use
+  `onion-attach <nome> --mode default` (ou `acceptEdits`, `plan`, `auto`, `dontAsk`); para trocar o padrão da
+  máquina, `ONION_ATTACH_MODE=<modo>` (valor fora da lista só recusa na reabertura, nunca no `--install`). Sessão
+  **viva** não muda de modo ao entrar, porque o processo é o mesmo: o `--mode` digitado é avisado.
 
 ## 6. Quando algo some
 

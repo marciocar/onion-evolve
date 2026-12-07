@@ -7,8 +7,8 @@ meta:
   baseline: "2026-11-25"
   review_after: "2026-12-25"
   purpose: "Mapa do pedido do maestro de 25/11 (um atalho que acha o servidor tmux, o fundo nativo ou a conversa fechada pelo nome), do defeito medido no abridor para a sessão dona de várias peças e do que o atalho não cobre."
-  note: "TETO, declarado: 9 nós (subiu de 5 em 25/11: o copiar e colar e a config versionada do tmux, e as três decisões do maestro da madrugada de 25/11, todos pedidos por ele). Nasceu à parte para não disputar o grafo de coordenação; a decisão de origem é a D_SESSION_ACCESS_TMUX_MOSH_RESUME_BY_ID_1120, citada por aresta externa."
-  # ═══ TETO: 9 NÓS ═══
+  note: "TETO, declarado: 10 nós (subiu de 9 para 10 em 07/12: o modo padrão da reabertura, pedido do maestro; e de 5 para 9 em 25/11: o copiar e colar e a config versionada do tmux, e as três decisões do maestro da madrugada de 25/11, todos pedidos por ele). Nasceu à parte para não disputar o grafo de coordenação; a decisão de origem é a D_SESSION_ACCESS_TMUX_MOSH_RESUME_BY_ID_1120, citada por aresta externa."
+  # ═══ TETO: 10 NÓS ═══
 nodes:
   - id: E_OAT_TWO_TMUX_KINDS_AND_NATIVE_BG_1125
     node_type: evidence
@@ -160,6 +160,25 @@ nodes:
       locator: "mensagem da sessão do core ao agente de execução, 25/11 ~02:05 UTC"
       method: "testimony: decisão do maestro, 25/11"
       locality: "pessoa"
+  - id: D_ONION_ATTACH_DEFAULT_BYPASS_1207
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-07"
+    verified_against: "ops/onion-attach.sh na branch feat/onion-attach-default-bypass; bancada run_onion_attach_selftests, casos (d), (d2), (e3) e (m1) a (m7), rc 0 também com ONION_ATTACH_MODE=default no ambiente"
+    label: "A reabertura pelo onion-attach sobe em bypassPermissions por padrão; --mode <modo> ou ONION_ATTACH_MODE trocam; sessão viva não muda de modo."
+    narrative: "Ordem do maestro em 07/12, digitada na sessão do notebook: «o bypassPermissions deve ser o padrão do onion-attach e o core tem que manter a documentação e grafo atualizado». Antes, o onion-attach não repassava modo ao abridor e a sessão reaberta voltava no modo padrão, com diálogos, enquanto o abridor já aceitava --mode. Confirmada pelo maestro na sessão do core (card SAC-927). Limite, dito: o veto de hook (exit 2) segue valendo em bypass, mas é camada de conformidade, não fronteira de segurança (guard-doctrine.md: o deny não segura toda forma de comando em bypass). A lista de modos é a mesma do session-open.sh; o --mode digitado se confere já, o ONION_ATTACH_MODE só na reabertura, e a sessão viva avisa que o modo não se aplica. Refutador isolado em 07/12: REJECTED com 1 blocking (a bancada dependia do ONION_ATTACH_MODE de quem roda), curado. Doc: docs/knowledge-base/concepts/tmux-operation-guide.md, seção 5."
+    trace:
+      - "ops/onion-attach.sh"
+      - "docs/knowledge-base/concepts/tmux-operation-guide.md"
+    provenance:
+      source: "maestro, digitado na sessão do notebook (onion-evolve notebook)"
+      locator: "prompt do maestro, 2026-12-07"
+      method: "testimony: decisão do maestro, 07/12"
+      locality: "pessoa"
 edges:
   - from: D_ONION_ATTACH_ONE_ENTRY_1125
     to: E_OAT_TWO_TMUX_KINDS_AND_NATIVE_BG_1125
@@ -190,6 +209,9 @@ edges:
     edge_type: TRACES_TO
   - from: D_NATIVE_BG_SHORT_TASKS_ONLY_1125
     to: E_OAT_TWO_TMUX_KINDS_AND_NATIVE_BG_1125
+    edge_type: TRACES_TO
+  - from: D_ONION_ATTACH_DEFAULT_BYPASS_1207
+    to: D_ONION_ATTACH_ONE_ENTRY_1125
     edge_type: TRACES_TO
 external_edges:
   - from: D_ONION_ATTACH_ONE_ENTRY_1125
