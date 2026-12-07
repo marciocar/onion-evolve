@@ -103,7 +103,7 @@ status)
 install)
   echo "· vai gravar: $UNITDIR/$SVC e $UNITDIR/$TMR (0644)"
   echo "· vai rodar: systemctl --user daemon-reload; enable --now $TMR; start $SVC (a 1ª rodada, na hora, até 300 s)"
-  if PATH="${BPT_UNIT_PATH:-$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin}" python3 -c 'import yaml' 2>/dev/null; then echo "· python3 da unit importa yaml"
+  if PATH="${BPT_UNIT_PATH:-$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin}" python3 -I -c 'import yaml' 2>/dev/null; then echo "· python3 -I da unit importa yaml"
   else echo "✗ RESULTADO: o python3 do PATH da unit não importa yaml (o pulso sairia rc 2); nada mudou"; exit 2; fi
   br="$(git -C "$REPO" symbolic-ref -q --short HEAD 2>/dev/null || echo '(HEAD destacado)')"
   [ "$br" = main ] || echo "   ⚠️ o checkout está em $br: até voltar à main, cada rodada sai rc 4 sem medir"

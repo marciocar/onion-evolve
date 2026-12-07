@@ -251,8 +251,8 @@ REPO="${REPO:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 #    parcial (sem a linha final `sha`) ou com cabeçalho diferente NÃO substitui o retrato anterior: grava só
 #    pulse-last-fail.meta (at, rc, reason, duration_s) e sai com o rc da falha (1 se o --tsv saiu 0 e veio incompleto).
 #    Duas rodadas ao mesmo tempo: a 2ª sai 75 (trava ocupada) com reason=lock no pulse-last-fail.meta, nunca 0 calado.
-#    BATON_SNAPSHOT_REQUIRE_BRANCH=<b>: o medidor só roda do checkout na branch <b>, sem mudança em .claude/validation e
-#    .claude/utils (rc 4). tsv e meta trocam em dois rename, não num só: o painel confere o state_sha do meta contra a
+#    BATON_SNAPSHOT_REQUIRE_BRANCH=<b>: o medidor só roda do checkout na branch <b>, sem mudança em .claude/validation,
+#    .claude/utils e ops/load-lease.sh, que a rodada executa (rc 4). tsv e meta trocam em dois rename, não num só: o painel confere o state_sha do meta contra a
 #    última linha do tsv. Quem agenda é o ato ops/baton-pulse-timer.sh (core-only, do maestro).
 if [ "${SNAPSHOT}" = 1 ]; then
   [ -z "${SNAP_CONFLICT}" ] || { echo "baton-pulse: --snapshot não combina com${SNAP_CONFLICT} (o retrato é sempre o --tsv completo)" >&2; exit 2; }
@@ -273,8 +273,8 @@ if [ "${SNAPSHOT}" = 1 ]; then
     [ "${_br}" = "${BATON_SNAPSHOT_REQUIRE_BRANCH}" ] \
       || _snap_fail 4 "o checkout do medidor está em ${_br}, não em ${BATON_SNAPSHOT_REQUIRE_BRANCH}: código não revisado não roda pelo relógio"
     _top="$(git -C "${_here}" rev-parse --show-toplevel 2>/dev/null)"
-    git -C "${_top:-${_here}}" diff --quiet HEAD -- .claude/validation .claude/utils 2>/dev/null \
-      || _snap_fail 4 "o checkout do medidor tem mudança não commitada em .claude/validation ou .claude/utils"
+    git -C "${_top:-${_here}}" diff --quiet HEAD -- .claude/validation .claude/utils ops/load-lease.sh 2>/dev/null \
+      || _snap_fail 4 "o checkout do medidor tem mudança não commitada em .claude/validation, .claude/utils ou ops/load-lease.sh"
   fi
   exec 9>>"${_sd}/.pulse-snapshot.lock"
   if ! command -v flock >/dev/null 2>&1; then echo "baton-pulse --snapshot: flock ausente: rodadas simultâneas NÃO são barradas (lacuna declarada)" >&2

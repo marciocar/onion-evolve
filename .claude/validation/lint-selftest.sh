@@ -68778,6 +68778,25 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     [ "${rc}" = 4 ] && [ "$(cat "${d}/pulse-latest.tsv")" = VELHO ] && grep -q '^reason=o checkout do medidor está em .*não em main' "${d}/pulse-last-fail.meta"; }
   _bpcase "(sn7) medidor fora da branch exigida não roda pelo relógio (rc 4)" \
     'if [ -n "${BATON_SNAPSHOT_REQUIRE_BRANCH:-}" ]; then' 'if false; then' _bp_sn7
+  # (sn7b) o outro lado (refutador isolado das curas): num checkout git, a main limpa PASSA da trava de branch (para
+  # na trava ocupada, rc 75), a feature é barrada (rc 4) e o ops/load-lease.sh sujo na main também (rc 4)
+  _bp_gitsut() {  # $1 = medidor sob teste, $2 = pasta: repo git na main com o medidor commitado
+    rm -rf "$2"; mkdir -p "$2/.claude/validation" "$2/ops"; cp "$1" "$2/.claude/validation/baton-pulse.sh"; : > "$2/ops/load-lease.sh"
+    git -C "$2" init -q -b main && git -C "$2" add -A && git -C "$2" -c user.name=t -c user.email=t@t commit -qm x --no-verify; }
+  _bp_snrun() {  # $1 = repo, $2 = estado: rodada com a main exigida e a trava segura; ecoa o rc
+    local rc=0; { flock -n 8 || exit 9; BATON_SNAPSHOT_REQUIRE_BRANCH=main BATON_STATE_DIR="$2" bash "$1/.claude/validation/baton-pulse.sh" "$1" --snapshot >/dev/null 2>&1; } 8>>"$2/.pulse-snapshot.lock" || rc=$?; echo "${rc}"; }
+  _bp_sn7b() { local g="${sb}/snap7b-repo" d="${sb}/snap7b" a b; _bp_seed "${d}"; _bp_gitsut "$1" "${g}"
+    a="$(_bp_snrun "${g}" "${d}")"; git -C "${g}" checkout -q -b feat; b="$(_bp_snrun "${g}" "${d}")"
+    BP_WHY="main rc=${a} (quer 75) · feat rc=${b} (quer 4)"; [ "${a}" = 75 ] && [ "${b}" = 4 ]; }
+  _bp_sn7c() { local g="${sb}/snap7c-repo" d="${sb}/snap7c" a; _bp_seed "${d}"; _bp_gitsut "$1" "${g}"
+    echo '# sujo' >> "${g}/ops/load-lease.sh"; a="$(_bp_snrun "${g}" "${d}")"
+    BP_WHY="ops/load-lease.sh sujo na main: rc=${a} (quer 4) · $(tr '\n' ' ' < "${d}/pulse-last-fail.meta" 2>/dev/null)"; [ "${a}" = 4 ]; }
+  if command -v flock >/dev/null 2>&1; then
+    _bpcase "(sn7b) num checkout git, a main limpa passa da trava de branch e a feature não" \
+      '[ "${_br}" = "${BATON_SNAPSHOT_REQUIRE_BRANCH}" ] \' 'false \' _bp_sn7b
+    _bpcase "(sn7c) o ops/load-lease.sh sujo na main barra a rodada (rc 4)" \
+      '.claude/utils ops/load-lease.sh 2>/dev/null' '.claude/utils 2>/dev/null' _bp_sn7c
+  else record_skip "baton-pulse: (sn7b/sn7c) flock ausente nesta máquina"; fi
   # (sn3) a saída PARCIAL (o --tsv sai 0 sem a linha final sha: o produtor truncado) também não substitui
   _bp_sn3() { local d="${sb}/snap3" o rc=0 p="$(dirname "$1")/p.sh"; _bp_seed "${d}"
     OLD="    print(f'sha\\t{sha}\\t-\\t-" python3 -c '
@@ -68883,7 +68902,8 @@ esac
 exit 0
 BP_SC
       chmod +x "${h}/bin/systemctl"; u="${h}/cfg/systemd/user"
-      mkdir -p "${h}/py"; printf '#!/bin/sh\nexit %s\n' "${BP_PYRC:-0}" > "${h}/py/python3"; chmod +x "${h}/py/python3"
+      # o python3 falso só falha com -I (o modo em que o pulso roda): sem -I ele «importa», e o tm2 pega o install que esquece o -I
+      mkdir -p "${h}/py"; printf '#!/bin/sh\n[ "$1" = -I ] && exit %s\nexit 0\n' "${BP_PYRC:-0}" > "${h}/py/python3"; chmod +x "${h}/py/python3"
       PATH="${h}/bin:${PATH}" XDG_CONFIG_HOME="${h}/cfg" BPT_REPO="${h}/repo" BPT_STATE="${h}/state" BPT_LOG="${h}/log" BPT_UNIT_PATH="${h}/py" bash "$1" install > "${h}/o1" 2>&1 || rc=$?
       PATH="${h}/bin:${PATH}" XDG_CONFIG_HOME="${h}/cfg" BPT_REPO="${h}/repo" BPT_STATE="${h}/state" BPT_LOG="${h}/log2" BPT_UNIT_PATH="${h}/py" bash "$1" install --apply > "${h}/o2" 2>&1 || rc2=$?
       if [ -n "${BP_PYRC:-}" ]; then BP_WHY="sem yaml: apply rc=${rc2} · $(tail -n1 "${h}/o2")"
@@ -68910,6 +68930,9 @@ BP_SC
     else record_fail "baton-pulse: (tm2) python3 sem yaml" "${BP_WHY}"; fi
     if BP_PYRC=1 _bp_tm "${kt}/m3.sh"; then rtm=0; fi
     _prove_mutation "baton-pulse: (tm2) install sem a recusa do python3 sem yaml (MUT)" "${kt}/c.sh" "${kt}/m3.sh" "${rti}" "${rtm}"
+    rtm=1; cp "${tsut}" "${kt}/m4.sh"; sed -i "s/python3 -I -c 'import yaml'/python3 -c 'import yaml'/" "${kt}/m4.sh"
+    if BP_PYRC=1 _bp_tm "${kt}/m4.sh"; then rtm=0; fi
+    _prove_mutation "baton-pulse: (tm2) install confere o yaml sem o -I da unit (MUT)" "${kt}/c.sh" "${kt}/m4.sh" "${rti}" "${rtm}"
   else
     record_skip "baton-pulse: (tm1) ops/baton-pulse-timer.sh ausente (core-only: fora do core não há o ato)"
   fi
