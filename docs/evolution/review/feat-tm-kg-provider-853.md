@@ -3,17 +3,17 @@ branch: feat/tm-kg-provider-853
 pr: pendente
 date: 2026-12-07
 reviewed_diff_sha256: pendente
-reviewed_head: c96fb7a1f
-findings_total: 58
-findings_real: 16
+reviewed_head: 5f63c1aaf
+findings_total: 63
+findings_real: 17
 findings_blocking: 1
-tokens: 215000
-duration_min: 44
+tokens: 300000
+duration_min: 52
 findings_fixed: 10
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: general-purpose sonnet (refutador isolado, só leitura, mktemp, sem o contexto da conversa), 4 passadas completas (heads 826d49895, 48a01291c, 97bd5fb9d, c96fb7a1f) e 1 parada sem resultado
+reviewer: general-purpose sonnet (refutador isolado, só leitura, mktemp, sem o contexto da conversa), 5 passadas (heads 826d49895, 48a01291c, 97bd5fb9d, c96fb7a1f e o delta até 5f63c1aaf) e 1 parada sem resultado
 nota: "provider kg do task manager (SAC-853): a fonte das tarefas num VersionedStore do kg_store, um grafo por card; 1 bloqueante achado e curado na 2ª passada (argv não UTF-8 gravava card ilegível); 6 limites da passada final, todos dependentes de arquivo forjado à mão no disco, vão para o SAC-882"
 ---
 
@@ -34,7 +34,7 @@ nota: "provider kg do task manager (SAC-853): a fonte das tarefas num VersionedS
   - **Durabilidade:** VersionedStore com histórico verificável. Não há backup ainda: SAC-879, a tarefa do vps-ops.
 - **Catraca dupla:** a bancada `.claude/validation/task-manager-kg-bench.py`, com 14 casos e 32 mutantes, ligada ao lint pela família `task_manager_kg` (piso 14 e 32), mais a REGRA 104.
 
-## Verificação (2026-12-07, head c96fb7a1f)
+## Verificação (2026-12-07, código em c96fb7a1f; delta de texto até 5f63c1aaf)
 
 - `python3 -I -B .claude/validation/task-manager-kg-bench.py <worktree>`: `14/14 caso(s) verdes; 32/32 mutante(s) mordem; cópia limpa verde`. O refutador final rodou de novo e obteve o mesmo resultado.
 - `lint-selftest.sh --families=task_manager_kg`: rc 0.
@@ -49,7 +49,7 @@ nota: "provider kg do task manager (SAC-853): a fonte das tarefas num VersionedS
 
 ## Achados
 
-Quatro passadas do refutador isolado (58 ataques; 16 reais; 1 bloqueante):
+Cinco passadas do refutador isolado (63 ataques; 17 reais; 1 bloqueante):
 
 1. **Passada 1** (826d49895; 9 tentados, 5 reais, 0 bloqueantes). Os 5 foram curados, cada um com mutante:
    - KEY_RE aceitava `\n` no fim e passou a usar fullmatch;
@@ -64,7 +64,8 @@ Quatro passadas do refutador isolado (58 ataques; 16 reais; 1 bloqueante):
    
    O número de leitura de 0,35 s re-medido ficou anotado no nó. O repo bare fora de `.git` e o efeito do `--test` vão para Limites.
 3. **Passada 3** (97bd5fb9d; 14 tentados, 1 real, 0 bloqueantes). Curado: YAML válido com forma errada (arquivo vazio, lista na raiz) derrubava o item.list e o search.query de todos os cards; o card_node passou a conferir a forma.
-4. **Passada final** (c96fb7a1f; 28 tentados, 6 reais, 0 bloqueantes). Os 6 exigem arquivo forjado à mão no disco e vão para o SAC-882 (ver Limites).
+4. **Passada final do código** (c96fb7a1f; 28 tentados, 6 reais, 0 bloqueantes). Os 6 exigem arquivo forjado à mão no disco e vão para o SAC-882 (ver Limites).
+5. **Passada do delta** (c96fb7a1f..5f63c1aaf; 5 tentados, 1 real, 0 bloqueantes). O delta é carimbo de ciclo, este resíduo e a troca de «I3» por «onion-invariants:I3» na narrativa de E_TM_KG_BASELINE_FROTA_20261207, que o contrato KG-SSOT do pr-finalize barrou como código ambíguo. As contas do resíduo fecham, e a bancada roda de novo com 14/14 e 32/32. O único real é um LIMITE: o commit de projeções regeneradas não deixa arquivo no diff líquido do intervalo.
 
 ## Mutantes
 
@@ -78,6 +79,7 @@ Quatro passadas do refutador isolado (58 ataques; 16 reais; 1 bloqueante):
   - `x_task: {}`, um project que é lista ou um label numérico derrubam a listagem com KeyError ou TypeError.
   - O subtask_create aceita mãe ilegível.
   - O verificador do histórico deixa passar: um `op: delete` forjado no último evento, uma cabeça sem evento, um op desconhecido, e um delete sem `name` dá KeyError.
+- **Frase defasada sobre o backup:** o `kg.md` e o nó E_TM_KG_LEITURAS_20261207 dizem que nenhum backup cobre o armazém. O líder informou, depois da revisão, que o backup cifrado do caminho recomendado já está pronto na vps-ops (SAC-879). A correção do texto vai no SAC-882, para não reabrir o ciclo de revisão por uma frase.
 - **Retry do `subtask_create`** sem mutante próprio (passada 1). Ele usa o mesmo laço do create, que tem mutante.
 - **Repo bare fora de `.git`** não é detectado (o kg_store só reconhece worktree). O `env-check.sh --test` cria a raiz do armazém se ela não existe. Os dois estão declarados no `kg.md`.
 - **Caminho do armazém:** `$HOME/.local/share/onion/kg-tasks/<repo>` aparece como «recomendado, PROVISÓRIO». Ele depende da decisão de como sessões em outras máquinas escrevem no armazém (SAC-881, a troca do Linear pelo grafo) e do backup cifrado (SAC-879). Não há default no código.
