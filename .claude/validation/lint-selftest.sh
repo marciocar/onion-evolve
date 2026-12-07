@@ -30443,7 +30443,7 @@ print(json.dumps(e))' "$@" >> "${_ottp}"
   if [ "${_otrc}" -eq 0 ] && [ ! -s "${d}/merge-args" ] && grep -qF "merge onion-bancada/core#999 @deadbee (feat/x) — responda: pode rodar" <<< "${_oto}"; then
     record_pass "pr-merge-verified: (ot1) --one-touch-request ⇒ grava o pedido e mostra uma linha «responda: pode rodar», sem merge"
   else record_fail "pr-merge-verified: (ot1)" "rc=${_otrc} out=$(tail -2 <<< "${_oto}" | tr '\n' '|')"; fi
-  # (ot25..ot27, SAC-917, medido no merge do #1857 em 07/12) o hook ecoava o `run` do pedido, texto livre de quem pediu: o
+  # (ot30..ot32, SAC-917, medido no merge do #1857 em 07/12) o hook ecoava o `run` do pedido, texto livre de quem pediu: o
   # pedido feito à mão com `--run "… --maestro"` virou «Rode agora: … --maestro», que o veto do MOAT nega à sessão. A cura:
   # o hook diz o `--one-touch` do executor, e o `request` à mão recusa o --run que não é ele.
   local _otreq="${d}/otstate/onion/approvals/requests/${_otsid}.json" _otmf="--mae""stro"
@@ -30454,33 +30454,84 @@ r["hash"]=subprocess.run(["python3","-I",eng,"canon"],input=json.dumps(r),captur
 json.dump(r,open(p,"w"))' "${_otreq}" "${_otx}" "$1"
   }
   _otforge "bash ops/pr-merge-verified.sh 999 ${_otmf}"
-  o="$(_othook "pode rodar" pid-ot25)"
+  o="$(_othook "pode rodar" pid-ot30)"
   if grep -qF -- "pr-merge-verified.sh 999 --one-touch" <<< "${o}" && ! grep -qF -- "${_otmf}" <<< "${o}" && grep -qF -- "--one-touch-request" <<< "${o}"; then
-    record_pass "pr-merge-verified: (ot25) pedido com --run do maestro + «pode rodar» ⇒ o hook manda rodar <N> --one-touch, sem a flag do maestro, e aponta o --one-touch-request"
-  else record_fail "pr-merge-verified: (ot25)" "out=${o}"; fi
+    record_pass "pr-merge-verified: (ot30) pedido com --run do maestro + «pode rodar» ⇒ o hook manda rodar <N> --one-touch, sem a flag do maestro, e aponta o --one-touch-request"
+  else record_fail "pr-merge-verified: (ot30)" "out=${o}"; fi
   rm -f "${_otappr}"
-  _otmut 's/^    run, note = session_run(req)$/    run, note = (req.get("executor") or {}).get("run", ""), ""/' "(ot25-MUT)"
-  o="$(_othook "pode rodar" pid-ot25m)"
-  if grep -qF -- "999 ${_otmf}" <<< "${o}"; then record_pass "pr-merge-verified: (ot25-MUT) ecoando o run do pedido, o hook mandaria rodar o --maestro — o roteamento é a causa"
-  else record_fail "pr-merge-verified: (ot25-MUT)" "o mutante não ecoou a flag: ${o}"; fi
+  _otmut 's/^    run, note = session_run(req)$/    run, note = (req.get("executor") or {}).get("run", ""), ""/' "(ot30-MUT)"
+  o="$(_othook "pode rodar" pid-ot30m)"
+  if grep -qF -- "999 ${_otmf}" <<< "${o}"; then record_pass "pr-merge-verified: (ot30-MUT) ecoando o run do pedido, o hook mandaria rodar o --maestro — o roteamento é a causa"
+  else record_fail "pr-merge-verified: (ot30-MUT)" "o mutante não ecoou a flag: ${o}"; fi
   _otrestore; rm -f "${_otappr}"
-  # (ot26) o pedido à mão com --run do maestro é recusado e aponta o --one-touch-request (nada se grava)
-  local _otr26=(request --act merge --repo onion-bancada/core --ref refs/heads/feat/x --sha "${_otc40}" --pr 999 --session "${_otsid}" --script "${_pi}" --run "bash ${_pi} 999 ${_otmf}")
-  o="$(XDG_STATE_HOME="${_otst}" python3 -I "${_ote}" "${_otr26[@]}" 2>&1)"; _otrc=$?
+  # (ot31) o pedido à mão com --run do maestro é recusado e aponta o --one-touch-request (nada se grava). A flag vai entre
+  # aspas e o --run termina em --one-touch, como a shell leria: só a flag reprova (revisão isolada, A2/A3). O --run nomeia o
+  # executor como o próprio executor grava: ${_PMV_DIR}/ops/pr-merge-verified.sh
+  local _otex="${fc}/ops/pr-merge-verified.sh"
+  local _otr26=(request --act merge --repo onion-bancada/core --ref refs/heads/feat/x --sha "${_otc40}" --pr 999 --session "${_otsid}" --script "${_pi}" --run "bash ${_otex} 999 '${_otmf}' --one-touch")
+  _otreqrun() { # $1=--run → rc e saída do request à mão (o pedido do _otr26 com outro --run)
+    o="$(XDG_STATE_HOME="${_otst}" python3 -I "${_ote}" "${_otr26[@]:0:15}" --run "$1" 2>&1)"; _otrc=$?
+  }
+  _otreqrun "${_otr26[16]}"
   if [ "${_otrc}" -eq 1 ] && grep -qF -- "--one-touch-request" <<< "${o}" && grep -qF -- "--run recusado" <<< "${o}"; then
-    record_pass "pr-merge-verified: (ot26) one_touch.py request à mão com --run do maestro ⇒ recusa e aponta o --one-touch-request"
-  else record_fail "pr-merge-verified: (ot26)" "rc=${_otrc} out=${o}"; fi
-  _otmut 's/^    why = run_problem(a.get("run", ""))$/    why = ""/' "(ot26-MUT)"
-  o="$(XDG_STATE_HOME="${_otst}" python3 -I "${_ote}" "${_otr26[@]}" 2>&1)"; _otrc=$?
-  if [ "${_otrc}" -eq 0 ]; then record_pass "pr-merge-verified: (ot26-MUT) sem conferir o --run, o pedido com a flag do maestro se gravaria — a conferência é a causa"
-  else record_fail "pr-merge-verified: (ot26-MUT)" "o mutante também recusou: rc=${_otrc} ${o}"; fi
+    record_pass "pr-merge-verified: (ot31) one_touch.py request à mão com --run do maestro ⇒ recusa e aponta o --one-touch-request"
+  else record_fail "pr-merge-verified: (ot31) rc=${_otrc}" "out=${o}"; fi
+  # cada mutante tira uma peça da conferência; o caso dele tem de passar a gravar (rc 0): $1=sed|rótulo $2=--run do caso
+  _otm26() { # o motor intacto recusa o caso primeiro (senão o mutante não prova mordida), depois o mutante grava
+    _otreqrun "$2"; [ "${_otrc}" -eq 1 ] || record_fail "pr-merge-verified: (ot31-MUT ${1#*|})" "o motor intacto já aceitava o caso: rc=${_otrc} ${o}"
+    _otmut "${1%%|*}" "(ot31-MUT ${1#*|})"; _otreqrun "$2"
+    if [ "${_otrc}" -eq 0 ]; then record_pass "pr-merge-verified: (ot31-MUT) ${1#*|}, o --run errado se gravaria — a peça é a causa"
+    else record_fail "pr-merge-verified: (ot31-MUT ${1#*|})" "o mutante também recusou: rc=${_otrc} ${o}"; fi
+    _otrestore
+  }
+  _otm26 's/^    why = run_problem(a.get("run", ""), {.*})$/    why = ""/|sem conferir o --run' "${_otr26[16]}"
+  _otm26 's/^            bad.append(f)$/            pass/|sem a lista permitida de flags' "${_otr26[16]}"
+  # (ot31b) o script do --run: o executor pelo caminho absoluto literal, nem outro nome, nem relativo, nem com metacaractere
+  local _otsc
+  for _otsc in "${d}/outro.sh|sem o nome do executor|s/ or os.path.basename(toks\[1\]) != \"pr-merge-verified.sh\":$/:/" \
+      "pr-merge-verified.sh|sem exigir o caminho absoluto|s/^    if not toks\[1\].startswith(\"\/\") or SHELL_META.search(toks\[1\]) or os/    if SHELL_META.search(toks[1]) or os/" \
+      "/tmp/a;b/pr-merge-verified.sh|sem os metacaracteres no script|s/ or SHELL_META.search(toks\[1\]) or os.path.basename/ or os.path.basename/"; do
+    _otreqrun "bash ${_otsc%%|*} 999 --one-touch"
+    if [ "${_otrc}" -eq 1 ] && grep -qF "não é o executor do merge verificado" <<< "${o}"; then record_pass "pr-merge-verified: (ot31b) script ${_otsc%%|*} no --run ⇒ recusa"
+    else record_fail "pr-merge-verified: (ot31b ${_otsc%%|*}) rc=${_otrc}" "out=${o}"; fi
+    local _otsp="${_otsc%%|*}"; _otsc="${_otsc#*|}"; _otm26 "${_otsc#*|}|${_otsc%%|*}" "bash ${_otsp} 999 --one-touch"
+  done
+  # (ot31c) a polaridade honesta: o --run na forma do executor, com o caminho entre aspas e flags da lista, grava (rc 0)
+  local _otok="cd '${fc}' && bash '${_otex}' 999 --repo onion-bancada/core --keep-branch --assert-ancestor onion/v --one-touch"
+  _otreqrun "${_otok}"
+  if [ "${_otrc}" -eq 0 ]; then record_pass "pr-merge-verified: (ot31c) --run na forma do executor (cd, aspas, flags da lista) ⇒ grava"
+  else record_fail "pr-merge-verified: (ot31c) rc=${_otrc}" "out=${o}"; fi
+  _otmut 's/^        toks = shlex.split(raw)$/        toks = raw.split()/' "(ot31c-MUT)"
+  _otreqrun "${_otok}"
+  if [ "${_otrc}" -eq 1 ]; then record_pass "pr-merge-verified: (ot31c-MUT) lendo sem as aspas da shell, o pedido legítimo seria recusado — o shlex é a causa"
+  else record_fail "pr-merge-verified: (ot31c-MUT)" "o mutante gravou: ${o}"; fi
   _otrestore
-  # (ot27) a outra polaridade: o pedido pelo executor segue ecoado como está (o --one-touch dele, sem nota)
+  # (ot31d) a quebra de linha encadeia comando na shell: «bash S 999⏎--one-touch» é recusado
+  _otreqrun "bash ${_otex} 999"$'\n'"--one-touch"
+  if [ "${_otrc}" -eq 1 ] && grep -qF "caractere de controle" <<< "${o}"; then record_pass "pr-merge-verified: (ot31d) --run com quebra de linha ⇒ recusa"
+  else record_fail "pr-merge-verified: (ot31d) rc=${_otrc}" "out=${o}"; fi
+  _otm26 's/^    if re.search(r"\[\\x00-\\x1f\\x7f\]", raw):$/    if False:/|sem a recusa do caractere de controle' "bash ${_otex} 999"$'\n'"--one-touch"
+  # (ot31e) operador e expansão colados no diretório do cd (o shlex só separa por espaço): o bash rodaria outro comando
+  _otreqrun "cd /tmp;{touch,${d}/ot31e-pwned} && bash ${_otex} 999 --one-touch"
+  if [ "${_otrc}" -eq 1 ] && grep -qF "caminho absoluto literal" <<< "${o}"; then record_pass "pr-merge-verified: (ot31e) cd com operador e chaves colados ⇒ recusa"
+  else record_fail "pr-merge-verified: (ot31e) rc=${_otrc}" "out=${o}"; fi
+  _otm26 's/^        if not toks\[1\].startswith("\/") or SHELL_META.search(toks\[1\]):   # o executor grava o caminho absoluto literal$/        if not toks[1].startswith("\/"):/|sem os metacaracteres no cd' "cd /tmp;{touch,${d}/ot31e-pwned} && bash ${_otex} 999 --one-touch"
+  # (ot31f) as flags com valor: o valor com operador, ou que é outra flag (a do maestro), não entra (4ª passada, A1)
+  _otreqrun "bash ${_otex} 999 --assert-ancestor ${_otmf} --one-touch"
+  if [ "${_otrc}" -eq 1 ] && grep -qF -- "${_otmf}" <<< "${o}"; then record_pass "pr-merge-verified: (ot31f) --assert-ancestor com a flag do maestro como valor ⇒ recusa"
+  else record_fail "pr-merge-verified: (ot31f) rc=${_otrc}" "out=${o}"; fi
+  _otm26 's/^        elif f == "--assert-ancestor" and re.fullmatch(r"\[A-Za-z0-9._\]\[A-Za-z0-9._\/-\]\*", nxt):$/        elif f == "--assert-ancestor" and re.fullmatch(r"[A-Za-z0-9._\/-]+", nxt):/|com o valor podendo começar por «-»' "bash ${_otex} 999 --assert-ancestor ${_otmf} --one-touch"
+  _otm26 's/^        elif f == "--assert-ancestor" and re.fullmatch(r"\[A-Za-z0-9._\]\[A-Za-z0-9._\/-\]\*", nxt):$/        elif f == "--assert-ancestor":/|sem a forma do --assert-ancestor' "bash ${_otex} 999 --assert-ancestor 'a;b' --one-touch"
+  _otm26 's/^        elif f == "--repo" and nxt\[:1\] not in ("", "-") and not SHELL_META.search(nxt) and slug_norm(nxt) and slug_norm(nxt) == (target.get("repo") or slug_norm(nxt)):$/        elif f == "--repo":/|sem a forma do --repo' "bash ${_otex} 999 --repo 'a;b' --one-touch"
+  # (ot31g) o --run tem de nomear o PR e o repo do pedido: outro número ou outro repo é outro ato
+  _otm26 's/^    if type(target.get("pr")) is int and toks\[2\] != str(target\["pr"\]):$/    if False:/|sem conferir o PR do pedido' "bash ${_otex} 998 --one-touch"
+  _otm26 's/ and slug_norm(nxt) == (target.get("repo") or slug_norm(nxt)):$/:/|sem conferir o repo do pedido' "bash ${_otex} 999 --repo outro/repo --one-touch"
+  # (ot32) a outra polaridade: o pedido pelo executor segue ecoado como está (o --one-touch dele, sem nota)
   _otrun "${fc}" "${_pi}" --one-touch-request
-  o="$(_othook "pode rodar" pid-ot27)"
-  if [ "${_otrc}" -eq 0 ] && grep -qF -- "pmv-intacto.sh 999 --one-touch" <<< "${o}" && ! grep -qF "Nota:" <<< "${o}"; then
-    record_pass "pr-merge-verified: (ot27) pedido pelo --one-touch-request + «pode rodar» ⇒ o hook repete o comando do executor, sem nota"
-  else record_fail "pr-merge-verified: (ot27)" "rc=${_otrc} out=${o}"; fi
+  o="$(_othook "pode rodar" pid-ot32)"
+  if [ "${_otrc}" -eq 0 ] && grep -qF -- "${fc}/ops/pr-merge-verified.sh 999 --one-touch" <<< "${o}" && ! grep -qF "Nota:" <<< "${o}"; then
+    record_pass "pr-merge-verified: (ot32) pedido pelo --one-touch-request + «pode rodar» ⇒ o hook repete o comando do executor, sem nota"
+  else record_fail "pr-merge-verified: (ot32)" "rc=${_otrc} out=${o}"; fi
   rm -f "${_otappr}"
   _otrun "${fc}" "${_pi}" --one-touch-request   # o pedido limpo do (ot1), que os casos seguintes pressupõem
   # (ot2) o hook: mensagem de peer (moldura de outra sessão) não autoriza, e diz por quê
@@ -30690,7 +30741,8 @@ p=sys.argv[2];a=json.load(open(p));r=a["request"];r["created_at"]=o.utc(o.time.t
   # (ot10) repo de CLIENTE é recusado mesmo com autorização viva para ele (pedido gravado direto no motor)
   _otn=$((_otn+1)); _otpid="pid-${_otn}"
   XDG_STATE_HOME="${_otst}" python3 -I "${_ote}" request --act merge --repo cliente/repo --ref refs/heads/feat/x \
-    --sha deadbeefdeadbeefdeadbeefdeadbeefdeadbeef --pr 999 --session "${_otsid}" --run x --script "${_pi}" >/dev/null
+    --sha deadbeefdeadbeefdeadbeefdeadbeefdeadbeef --pr 999 --session "${_otsid}" --run "bash ${_otex} 999 --repo cliente/repo --one-touch" --script "${_pi}" >/dev/null \
+    || record_fail "pr-merge-verified: (ot10 pedido)" "o pedido direto no motor não se gravou"
   _othook "pode rodar" "${_otpid}" >/dev/null; _ottr "${_otpid}" human typed 0 "pode rodar"
   OT_FILES="a.txt" _otrun "${_cr_cli}" "${_pi}" --repo cliente/repo --one-touch
   _otcase "(ot10) repo de cliente com autorização viva ⇒ recusa pelo dono, sempre" 1 "repo de cliente ou de empresa"
@@ -30699,7 +30751,8 @@ p=sys.argv[2];a=json.load(open(p));r=a["request"];r["created_at"]=o.utc(o.time.t
   else
     _otn=$((_otn+1)); _otpid="pid-${_otn}"
     XDG_STATE_HOME="${_otst}" python3 -I "${_ote}" request --act merge --repo cliente/repo --ref refs/heads/feat/x \
-      --sha deadbeefdeadbeefdeadbeefdeadbeefdeadbeef --pr 999 --session "${_otsid}" --run x --script "${fc}/ops/pmv-mut.sh" >/dev/null
+      --sha deadbeefdeadbeefdeadbeefdeadbeefdeadbeef --pr 999 --session "${_otsid}" --run "bash ${_otex} 999 --repo cliente/repo --one-touch" --script "${fc}/ops/pmv-mut.sh" >/dev/null \
+      || record_fail "pr-merge-verified: (ot10-MUT pedido)" "o pedido direto no motor não se gravou"
     _othook "pode rodar" "${_otpid}" >/dev/null; _ottr "${_otpid}" human typed 0 "pode rodar"
     OT_FILES="a.txt" _otrun "${_cr_cli}" "${fc}/ops/pmv-mut.sh" --repo cliente/repo --one-touch
     _otcase "(ot10-MUT) sem a recusa pelo dono, o cliente autorizado mergearia — a recusa é a causa" 0 "autorização viva"
