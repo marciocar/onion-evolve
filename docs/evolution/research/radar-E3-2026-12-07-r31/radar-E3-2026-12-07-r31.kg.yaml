@@ -1,0 +1,186 @@
+# kg-backlog-guard: on
+# Radar E3 (ecossistema Claude Code): o delta de 2.1.339 a 2.1.339 contra a baseline 2.1.337.
+# ESQUELETO gerado por .claude/validation/cc-delta-census.sh — a rodada liga item a superfície (com medição
+# no vivo), o juiz refuta, e a rodada decide a Aufhebung: external_edges SUPERSEDES ou x_supersedes_none.
+meta:
+  id: radar-E3-2026-12-07-r31
+  schema_version: "1"
+  baseline: "2026-12-07"
+  review_after: "2027-01-06"   # 30d: cadência de ferramenta
+  # ═══ TETO: 25 NÓS ═══
+  #   2 no esqueleto (2026-12-07).
+# ═══ AUFHEBUNG: a rodada decide UMA forma antes de selar (a REGRA 89 acusa até lá) ═══
+#   (a) derrubou nó da rodada anterior → descomente e NOMEIE o nó (contrato v4.3; o gate confere o alvo):
+# external_edges:
+#   - to: "docs/evolution/research/radar-E3-2026-12-05-r30/radar-E3-2026-12-05-r30.kg.yaml#<NO_DERRUBADO>"
+#     edge_type: SUPERSEDES
+#   (b) não derrubou nada → no meta: x_supersedes_none: "<a razão medida>"
+nodes:
+  - id: E_DELTA_DA_RODADA
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-07"
+    verified_against: "CHANGELOG oficial: seções 2.1.339 (126 linhas, 123 itens); baseline 2.1.337, disco 2.1.339, processo 2.1.337, SDK bridge 2.1.323"
+    label: "o delta desde a baseline 2.1.337 são 1 versão(ões), de 2.1.339 a 2.1.339, extraídas do CHANGELOG oficial"
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "seções ## 2.1.339 a ## 2.1.339 (cópias em docs/evolution/research/radar-E3-2026-12-07-r31/data/)"
+      method: "measurement: extração determinística pelo cc-delta-census.sh"
+      locality: "web"
+  - id: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    verified_at: "2026-12-07"
+    verified_against: "aberta pelo esqueleto em 2026-12-07; fecha quando a rodada ligar cada item a superfície medida no vivo e o juiz refutar"
+    label: "quais itens de 2.1.339 a 2.1.339 tocam o Onion de verdade, medidos no vivo e julgados pelo juiz"
+  - id: E_LINUX_START_REQS_VPS_OK
+    valid_from: "2026-12-07"
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-07"
+    verified_against: "sysctl -n vm.overcommit_memory = 0; ulimit -s = 8192 (KB, acima de 540); ulimit -d = unlimited; claude --version = 2.1.339 (Claude Code), rc 0, na VPS em 2026-12-07"
+    label: "os requisitos novos de partida no Linux (overcommit 2 recusado, ulimit -d abaixo de 7 GB, pilha de 540 KB) não barram a VPS do core: o binário 2.1.339 do disco parte"
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "## 2.1.339, itens «Changed the binaries … stack limit of at least 540 KB» e «Linux: Changed what Claude Code needs to start»"
+      method: "measurement: leitura do item no data/2.1.339.txt e medição no vivo na VPS do core"
+      locality: "web"
+  - id: E_WORKTREE_REMOVAL_FIX_TOUCHES_ISOLATION
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-07"
+    verified_against: "grep: .claude/commands/meta/orchestrate.md:106,173,276 usam isolation:'worktree'; a pasta .claude/worktrees/agent-* existe no checkout do core"
+    label: "a correção da remoção de worktree com trabalho salvo, workflow rodando ou sessão lançada nela alcança o Onion: o /meta:orchestrate manda isolation:'worktree' para mutação concorrente"
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "## 2.1.339, item «Fixed worktrees being removed although work had just been saved in them…»"
+      method: "measurement: leitura do item no data/2.1.339.txt e medição no vivo na VPS do core"
+      locality: "web"
+  - id: E_STOP_HOOKS_READ_TRANSCRIPT
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.85
+    verified_at: "2026-12-07"
+    verified_against: "grep -c: 0 ocorrências de last_assistant_message e 2 a 3 de transcript_path em stop-merge-command-precheck.sh, stop-superacao-guard.sh, rule-title-in-prose.sh, house-code-gloss.sh e stop-baton-dispatch-guard.sh"
+    label: "a correção de last_assistant_message nos Stop hooks NÃO alcança o Onion: os 5 hooks de Stop do core leem o transcript_path, não esse campo"
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "## 2.1.339, item «Fixed Stop hooks receiving an earlier turn's reply in last_assistant_message…»"
+      method: "measurement: leitura do item no data/2.1.339.txt e medição no vivo na VPS do core"
+      locality: "web"
+  - id: Q_STOP_HOOKS_EMPTY_TURN_SAME_CLASS
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    verified_at: "2026-12-07"
+    verified_against: "aberta em 2026-12-07: os leitores de transcript dos 5 Stop hooks do core não foram testados contra um turno que termina sem texto"
+    label: "os leitores de transcript dos Stop hooks do core pegam a resposta de um turno anterior quando o turno termina sem texto (a mesma classe do defeito que a 2.1.339 curou no campo nativo)?"
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "## 2.1.339, item «Fixed Stop hooks receiving an earlier turn's reply…»"
+      method: "measurement: leitura do item no data/2.1.339.txt e medição no vivo na VPS do core"
+      locality: "web"
+  - id: E_REMOTE_CONTROL_ASKS_AT_STARTUP
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.7
+    verified_at: "2026-12-07"
+    verified_against: "grep: o settings do usuário do Claude Code (⟨settings.json do usuário⟩, linha 80) tem remoteControlAtStartup: true (settings do usuário, não managed-settings)"
+    label: "a 2.1.339 passa a perguntar no terminal antes de ligar o Remote Control por padrão; só MDM ou managed-settings.json ligam sem perguntar, e o core liga pelo settings do usuário"
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "## 2.1.339, item «Changed Remote Control to ask in the terminal before it turns on by default…»"
+      method: "measurement: leitura do item no data/2.1.339.txt e medição no vivo na VPS do core"
+      locality: "web"
+  - id: Q_REMOTE_CONTROL_USER_SETTING_STILL_AUTO
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    verified_at: "2026-12-07"
+    verified_against: "aberta em 2026-12-07: a sessão roda 2.1.337; só a reabertura em 2.1.339 mede se o remoteControlAtStartup do settings do usuário ainda liga sem perguntar"
+    label: "depois do restart em 2.1.339, as sessões do core e da família ainda nascem com Remote Control ligado (o canal com o notebook depende dele), ou cada uma pergunta no terminal?"
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "## 2.1.339, item «Changed Remote Control to ask in the terminal…»"
+      method: "measurement: leitura do item no data/2.1.339.txt e medição no vivo na VPS do core"
+      locality: "web"
+  - id: E_CROSS_SESSION_LOSS_NOW_REPORTED
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    verified_at: "2026-12-07"
+    verified_against: "o core manda dezenas de SendMessage por dia a sessões da mesma máquina (07/12: curadoria, vps-ops, kg-ssot, slm, messaging); a memória subagent-message-can-be-lost registra perda calada; o comportamento novo só se mede depois do restart"
+    label: "a 2.1.339 avisa quando uma mensagem a outra sessão da mesma máquina se perdeu porque ela terminou antes de ler: fecha parte da perda calada que a casa contorna lendo transcript"
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "## 2.1.339, item «Fixed Claude not being told when a message it sent to another session on the same computer was lost…»"
+      method: "measurement: leitura do item no data/2.1.339.txt e medição no vivo na VPS do core"
+      locality: "web"
+  - id: E_SDK_BRIDGE_16_BEHIND
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    verified_at: "2026-12-07"
+    verified_against: "cc-delta-census: SDK bridge com CLI 2.1.323 (SDK 0.3.323) contra host 2.1.339"
+    label: "o CLI embutido no SDK bridge segue em 2.1.323, 16 versões atrás do host: as correções da 2.1.339 (worktree, mensagem perdida entre sessões) não chegam a quem serve por ele"
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "tabela de versões do cc-delta-census.sh, linha SDK bridge"
+      method: "measurement: leitura do item no data/2.1.339.txt e medição no vivo na VPS do core"
+      locality: "web"
+edges:
+  - from: E_LINUX_START_REQS_VPS_OK
+    to: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    edge_type: SUPPORTS
+  - from: E_WORKTREE_REMOVAL_FIX_TOUCHES_ISOLATION
+    to: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    edge_type: SUPPORTS
+  - from: E_STOP_HOOKS_READ_TRANSCRIPT
+    to: Q_STOP_HOOKS_EMPTY_TURN_SAME_CLASS
+    edge_type: SUPPORTS
+  - from: E_REMOTE_CONTROL_ASKS_AT_STARTUP
+    to: Q_REMOTE_CONTROL_USER_SETTING_STILL_AUTO
+    edge_type: SUPPORTS
+  - from: E_CROSS_SESSION_LOSS_NOW_REPORTED
+    to: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    edge_type: SUPPORTS
+  - from: E_SDK_BRIDGE_16_BEHIND
+    to: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    edge_type: SUPPORTS
