@@ -856,19 +856,36 @@ nodes:
   - id: C_CADDY_STATIC_FILE_VHOST_1207
     node_type: claim
     layer: audit
-    plane: PROD
+    plane: DEV
     status: open
     owner: maestro
     impact: 4
     confidence: 0.85
     verified_at: "2026-12-07"
-    verified_against: "bash ops/install-caddy-config.sh --selftest na branch feat/caddy-static-panel-909 (115/115 com caddy real, 98/98 sem caddy) e 22 mutantes, cada um reprovando o caso que nomeia; refutador isolado em passadas (group do handle, placeholder em chave, {$VAR}, render que monta placeholder, matcher expression, import com e sem aspas e alfabeto do segredo curados)"
+    verified_against: "bash ops/install-caddy-config.sh --selftest na branch feat/caddy-static-panel-909 (115/115 com caddy real, 98/98 sem caddy) e 22 mutantes (M01–M03 e M20–M22 no head final, M04–M19 no 98140dd0c), cada um reprovando o caso que nomeia; refutador isolado em passadas (group do handle, placeholder em chave, {$VAR}, render que monta placeholder, matcher expression, import com e sem aspas e alfabeto do segredo curados)"
     label: "SAC-909: o install-caddy-config aceita a linha file:<raiz> do vhost estático com senha (painel); falta o install, do maestro"
     narrative: "Fecha quando: depois do merge, o maestro faz o ff do clone, o DNS, o caddy-site-secrets.sh panel e o install (--plan antes), e o curl dá 401 sem senha, 200 com senha e 405 no POST."
     provenance:
       source: "ops/install-caddy-config.sh e ops/caddy/service-vhosts.tsv na branch feat/caddy-static-panel-909"
       locator: "adapt_guard (modo file:) e a bancada --selftest"
       method: "measurement: bancada em sandbox com mutantes, sem tocar o Caddy servido"
+      locality: "host"
+  - id: Q_CADDY_SECRET_ALPHABET_TETO_1207
+    node_type: question
+    layer: audit
+    plane: PROD
+    status: open
+    owner: core
+    impact: 2
+    confidence: 0.8
+    verified_at: "2026-12-07"
+    verified_against: "4ª passada do refutador isolado sobre 28f4edb98 (APPROVED) e leitura do código do ops/caddy-site-secrets.sh, que só gera bcrypt e hex"
+    label: "Teto do juiz de vhost de serviço: segredo que comece com / ou -, ou de valor literal import, mudaria o texto parseado; o gerador de hoje não produz"
+    narrative: "Gatilho: o caddy-site-secrets.sh passar a gerar outro formato de valor. Aí, exigir o 1º caractere em [A-Za-z0-9$] e conferir import também no texto renderizado (as duas curas apontadas pelo refutador)."
+    provenance:
+      source: "docs/evolution/review/feat-caddy-static-panel-909.md"
+      locator: "achado 10"
+      method: "measurement: passada adversarial isolada, leitura de código"
       locality: "host"
 edges:
   - from: E_DOCKER_VPS_MIGRADO_29_9_2_1022
@@ -1051,6 +1068,9 @@ edges:
   - from: E_CADDY_PANEL_ADAPT_FORM_1207
     to: C_CADDY_STATIC_FILE_VHOST_1207
     edge_type: SUPPORTS
+  - from: Q_CADDY_SECRET_ALPHABET_TETO_1207
+    to: C_CADDY_STATIC_FILE_VHOST_1207
+    edge_type: DEPENDS_ON
 external_edges:
   - from: C_UI_SANDBOX_ORIGIN_VERSIONED_NOT_LIVE_1022
     to: "docs/evolution/dissect/intelligent-ui-2026-10/intelligent-ui-2026-10.kg.yaml#D_UI_PILOTO_RENDER_ONLY_NO_CHAT_1021"
