@@ -2,7 +2,7 @@
 branch: feat/tm-kg-provider-853
 pr: pendente
 date: 2026-12-07
-reviewed_diff_sha256: 07e5896e2427b5d1953aeccb9c6fb5420fbc246d6565547c2ca91f08f06ce578
+reviewed_diff_sha256: eef36113f1f124108211001e77bff65a1f95830690271e46f3020d63b73051f1
 reviewed_code_sha256: c2877b94f5e6e18cac36aecc8038753055cd1ae6f10042cc521812b053649fd3
 reviewed_head: f4895ab73
 findings_total: 73
