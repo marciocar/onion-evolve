@@ -967,7 +967,7 @@ _baton_gate() {
   [ "${BATON}" -eq 1 ] || return 0
   [ "${MAESTRO}" -eq 1 ] || die "--baton só acompanha o --maestro (a forma da batuta: <N> --maestro --baton). Nada foi feito."
   local _c; _c="$({ _ratchet_hits <<< "${_PR_FILES}"; _baton_paths <<< "${_PR_FILES}"; } | head -3 | tr '\n' ' ')"
-  [ -z "${_c}" ] || die "o PR #${PR} toca a catraca ou a batuta (${_c% }): a batuta não alcança o que a sustenta. Esse merge segue do maestro, pelo terminal dele (! bash ops/pr-merge-verified.sh ${PR} --maestro) ou pela palavra («pode rodar»). Nada foi feito."
+  [ -z "${_c}" ] || die "o PR #${PR} toca a catraca ou a batuta (${_c% }): a batuta não alcança o que a sustenta. Esse merge segue do maestro, pelo terminal dele (! bash ops/pr-merge-verified.sh ${PR} --maestro) ou pela palavra: a sessão pede com bash ops/pr-merge-verified.sh ${PR} --one-touch-request, ele responde «pode rodar» e a sessão roda ${PR} --one-touch (SAC-917). Nada foi feito."
   say "✓ pela batuta (SAC-671): --maestro da sessão, fora da catraca"
 }
 _guard_pr_gate() {
@@ -1005,7 +1005,7 @@ _guard_pr_gate() {
   local _cat; _cat="$(_ratchet_hits <<< "${_PR_FILES}" | head -3 | tr '\n' ' ')"
   [ -z "${_cat}" ] || _ratchet_self_is_main \
     || die "o PR #${PR} toca a própria catraca (${_cat% }): pela sessão, quem julga é o ops/pr-merge-verified.sh da ponta da main do remoto, byte a byte, e este (${_RSM_MINE:0:12}) não confere (${_RSM_MAIN:-ausente na ponta}). Rode do checkout do core na main atual (git pull). Nada foi feito."
-  _isolated_residue_ok "${_PMV_CORE_SLUG}" "o PR #${PR} toca GUARDA (${_g% }): a sessão o mergeia só com o resíduo da branch declarando refutador independente (D_SESSION_AUTONOMY_GUARD_MERGE_1129); sem ele, o merge é do maestro (! bash ops/pr-merge-verified.sh ${PR} --maestro)"
+  _isolated_residue_ok "${_PMV_CORE_SLUG}" "o PR #${PR} toca GUARDA (${_g% }): a sessão o mergeia só com o resíduo da branch declarando refutador independente (D_SESSION_AUTONOMY_GUARD_MERGE_1129); sem ele, o merge é do maestro (! bash ops/pr-merge-verified.sh ${PR} --maestro) ou pela palavra: a sessão pede com bash ops/pr-merge-verified.sh ${PR} --one-touch-request (SAC-917)"
   if [ -n "${_cat}" ]; then
     case " ${_RATCHET_OK_VERDICTS} " in
       *" ${_IR_V} "*) : ;;

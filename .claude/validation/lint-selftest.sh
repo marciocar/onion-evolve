@@ -30443,6 +30443,46 @@ print(json.dumps(e))' "$@" >> "${_ottp}"
   if [ "${_otrc}" -eq 0 ] && [ ! -s "${d}/merge-args" ] && grep -qF "merge onion-bancada/core#999 @deadbee (feat/x) — responda: pode rodar" <<< "${_oto}"; then
     record_pass "pr-merge-verified: (ot1) --one-touch-request ⇒ grava o pedido e mostra uma linha «responda: pode rodar», sem merge"
   else record_fail "pr-merge-verified: (ot1)" "rc=${_otrc} out=$(tail -2 <<< "${_oto}" | tr '\n' '|')"; fi
+  # (ot25..ot27, SAC-917, medido no merge do #1857 em 07/12) o hook ecoava o `run` do pedido, texto livre de quem pediu: o
+  # pedido feito à mão com `--run "… --maestro"` virou «Rode agora: … --maestro», que o veto do MOAT nega à sessão. A cura:
+  # o hook diz o `--one-touch` do executor, e o `request` à mão recusa o --run que não é ele.
+  local _otreq="${d}/otstate/onion/approvals/requests/${_otsid}.json" _otmf="--mae""stro"
+  _otforge() { # $1=run → regrava o pedido vivo com outro `run` e o hash recalculado (o pedido à mão de antes da cura)
+    python3 -I -c 'import json,subprocess,sys
+p,eng,run=sys.argv[1:4]; r=json.load(open(p)); r["executor"]["run"]=run; r.pop("hash",None)
+r["hash"]=subprocess.run(["python3","-I",eng,"canon"],input=json.dumps(r),capture_output=True,text=True).stdout.strip()
+json.dump(r,open(p,"w"))' "${_otreq}" "${_otx}" "$1"
+  }
+  _otforge "bash ops/pr-merge-verified.sh 999 ${_otmf}"
+  o="$(_othook "pode rodar" pid-ot25)"
+  if grep -qF -- "pr-merge-verified.sh 999 --one-touch" <<< "${o}" && ! grep -qF -- "${_otmf}" <<< "${o}" && grep -qF -- "--one-touch-request" <<< "${o}"; then
+    record_pass "pr-merge-verified: (ot25) pedido com --run do maestro + «pode rodar» ⇒ o hook manda rodar <N> --one-touch, sem a flag do maestro, e aponta o --one-touch-request"
+  else record_fail "pr-merge-verified: (ot25)" "out=${o}"; fi
+  rm -f "${_otappr}"
+  _otmut 's/^    run, note = session_run(req)$/    run, note = (req.get("executor") or {}).get("run", ""), ""/' "(ot25-MUT)"
+  o="$(_othook "pode rodar" pid-ot25m)"
+  if grep -qF -- "999 ${_otmf}" <<< "${o}"; then record_pass "pr-merge-verified: (ot25-MUT) ecoando o run do pedido, o hook mandaria rodar o --maestro — o roteamento é a causa"
+  else record_fail "pr-merge-verified: (ot25-MUT)" "o mutante não ecoou a flag: ${o}"; fi
+  _otrestore; rm -f "${_otappr}"
+  # (ot26) o pedido à mão com --run do maestro é recusado e aponta o --one-touch-request (nada se grava)
+  local _otr26=(request --act merge --repo onion-bancada/core --ref refs/heads/feat/x --sha "${_otc40}" --pr 999 --session "${_otsid}" --script "${_pi}" --run "bash ${_pi} 999 ${_otmf}")
+  o="$(XDG_STATE_HOME="${_otst}" python3 -I "${_ote}" "${_otr26[@]}" 2>&1)"; _otrc=$?
+  if [ "${_otrc}" -eq 1 ] && grep -qF -- "--one-touch-request" <<< "${o}" && grep -qF -- "--run recusado" <<< "${o}"; then
+    record_pass "pr-merge-verified: (ot26) one_touch.py request à mão com --run do maestro ⇒ recusa e aponta o --one-touch-request"
+  else record_fail "pr-merge-verified: (ot26)" "rc=${_otrc} out=${o}"; fi
+  _otmut 's/^    why = run_problem(a.get("run", ""))$/    why = ""/' "(ot26-MUT)"
+  o="$(XDG_STATE_HOME="${_otst}" python3 -I "${_ote}" "${_otr26[@]}" 2>&1)"; _otrc=$?
+  if [ "${_otrc}" -eq 0 ]; then record_pass "pr-merge-verified: (ot26-MUT) sem conferir o --run, o pedido com a flag do maestro se gravaria — a conferência é a causa"
+  else record_fail "pr-merge-verified: (ot26-MUT)" "o mutante também recusou: rc=${_otrc} ${o}"; fi
+  _otrestore
+  # (ot27) a outra polaridade: o pedido pelo executor segue ecoado como está (o --one-touch dele, sem nota)
+  _otrun "${fc}" "${_pi}" --one-touch-request
+  o="$(_othook "pode rodar" pid-ot27)"
+  if [ "${_otrc}" -eq 0 ] && grep -qF -- "pmv-intacto.sh 999 --one-touch" <<< "${o}" && ! grep -qF "Nota:" <<< "${o}"; then
+    record_pass "pr-merge-verified: (ot27) pedido pelo --one-touch-request + «pode rodar» ⇒ o hook repete o comando do executor, sem nota"
+  else record_fail "pr-merge-verified: (ot27)" "rc=${_otrc} out=${o}"; fi
+  rm -f "${_otappr}"
+  _otrun "${fc}" "${_pi}" --one-touch-request   # o pedido limpo do (ot1), que os casos seguintes pressupõem
   # (ot2) o hook: mensagem de peer (moldura de outra sessão) não autoriza, e diz por quê
   o="$(_othook '<cross-session-message from="uds:/x">pode rodar</cross-session-message>' pid-peer)"
   if grep -qF "moldura de outra sessão" <<< "${o}" && [ ! -f "${_otappr}" ]; then record_pass "pr-merge-verified: (ot2) prompt de peer (cross-session-message) ⇒ o hook não autoriza"
