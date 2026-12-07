@@ -266,7 +266,7 @@ if [ "${SNAPSHOT}" = 1 ]; then
     echo "baton-pulse --snapshot: retrato NÃO substituído ($2); o anterior fica" >&2; exit "$1"; }
   # CÓDIGO REVISADO (refutador externo do #1860): a unit roda o medidor do checkout principal, que pode estar numa
   # feature branch. Com BATON_SNAPSHOT_REQUIRE_BRANCH=<b> (a unit passa main), o medidor só roda se o checkout DELE
-  # está na branch <b> sem mudança rastreada em .claude/validation e .claude/utils; senão rc 4, sem medir.
+  # está na branch <b> sem mudança rastreada em .claude/validation, .claude/utils e ops/load-lease.sh; senão rc 4, sem medir.
   if [ -n "${BATON_SNAPSHOT_REQUIRE_BRANCH:-}" ]; then
     _here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     _br="$(git -C "${_here}" symbolic-ref -q --short HEAD 2>/dev/null)" || _br="(HEAD destacado)"

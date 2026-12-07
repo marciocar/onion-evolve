@@ -68782,15 +68782,17 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # na trava ocupada, rc 75), a feature é barrada (rc 4) e o ops/load-lease.sh sujo na main também (rc 4)
   _bp_gitsut() {  # $1 = medidor sob teste, $2 = pasta: repo git na main com o medidor commitado
     rm -rf "$2"; mkdir -p "$2/.claude/validation" "$2/ops"; cp "$1" "$2/.claude/validation/baton-pulse.sh"; : > "$2/ops/load-lease.sh"
-    git -C "$2" init -q -b main && git -C "$2" add -A && git -C "$2" -c user.name=t -c user.email=t@t commit -qm x --no-verify; }
+    git -C "$2" init -q -b main && git -C "$2" add -A && git -C "$2" -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm x --no-verify; }
   _bp_snrun() {  # $1 = repo, $2 = estado: rodada com a main exigida e a trava segura; ecoa o rc
     local rc=0; { flock -n 8 || exit 9; BATON_SNAPSHOT_REQUIRE_BRANCH=main BATON_STATE_DIR="$2" bash "$1/.claude/validation/baton-pulse.sh" "$1" --snapshot >/dev/null 2>&1; } 8>>"$2/.pulse-snapshot.lock" || rc=$?; echo "${rc}"; }
   _bp_sn7b() { local g="${sb}/snap7b-repo" d="${sb}/snap7b" a b; _bp_seed "${d}"; _bp_gitsut "$1" "${g}"
     a="$(_bp_snrun "${g}" "${d}")"; git -C "${g}" checkout -q -b feat; b="$(_bp_snrun "${g}" "${d}")"
-    BP_WHY="main rc=${a} (quer 75) · feat rc=${b} (quer 4)"; [ "${a}" = 75 ] && [ "${b}" = 4 ]; }
+    BP_WHY="main rc=${a} (quer 75) · feat rc=${b} (quer 4)"; [ "${a}" = 75 ] && [ "${b}" = 4 ] \
+      && grep -q '^reason=o checkout do medidor está em feat, não em main' "${d}/pulse-last-fail.meta"; }
   _bp_sn7c() { local g="${sb}/snap7c-repo" d="${sb}/snap7c" a; _bp_seed "${d}"; _bp_gitsut "$1" "${g}"
     echo '# sujo' >> "${g}/ops/load-lease.sh"; a="$(_bp_snrun "${g}" "${d}")"
-    BP_WHY="ops/load-lease.sh sujo na main: rc=${a} (quer 4) · $(tr '\n' ' ' < "${d}/pulse-last-fail.meta" 2>/dev/null)"; [ "${a}" = 4 ]; }
+    BP_WHY="ops/load-lease.sh sujo na main: rc=${a} (quer 4) · $(tr '\n' ' ' < "${d}/pulse-last-fail.meta" 2>/dev/null)"; [ "${a}" = 4 ] \
+      && grep -q '^reason=o checkout do medidor tem mudança não commitada' "${d}/pulse-last-fail.meta"; }
   if command -v flock >/dev/null 2>&1; then
     _bpcase "(sn7b) num checkout git, a main limpa passa da trava de branch e a feature não" \
       '[ "${_br}" = "${BATON_SNAPSHOT_REQUIRE_BRANCH}" ] \' 'false \' _bp_sn7b
