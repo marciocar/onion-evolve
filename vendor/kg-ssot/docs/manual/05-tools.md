@@ -2629,8 +2629,8 @@ python3 -I -B vendor/kg-ssot/tools/kg_migrate.py methods apply --confirmed-out c
 
 Since v4.16 the class of `provenance.method` has a canonical English form (`measurement`, `reading`, `judges`,
 `derived`, `testimony`), and the five Portuguese ones (`medição`, `leitura`, `juízes`, `derivado`, `testemunho`) are
-accepted as aliases without a warning. A future version of the contract will warn on the alias; `methods` lets each
-owner migrate their own corpus before that, mechanically. It swaps only the class at the start of the value: the detail
+accepted as aliases. Since contract v4.21 the alias warns (`form.deprecated.node.provenance.method`); `methods` lets each
+owner migrate their own corpus, mechanically. It swaps only the class at the start of the value: the detail
 after `: ` stays byte for byte, colons and accents included, and so do comments and the line's quoting style. The set of
 ten classes is checked against the pattern of the release's SHOULD schema, and a contract that changes the list makes
 the run broken input (rc 2), never a guessed swap.

@@ -154,7 +154,7 @@ Portuguese names (in parentheses) are still accepted as aliases, with no warning
 | `derived` (`derivado`) | The claim was deduced from other nodes, with no new verification |
 | `testimony` (`testemunho`) | Someone reported it. This includes a measurement made by someone else that you only read |
 
-A `method` outside this form **warns** in contract v4 (`form.pattern.node.provenance.method`). In v5 it will fail.
+A `method` outside this form **warns** in contract v4 (`form.pattern.node.provenance.method`). There is no v5 planned (decision of 2026-11-28), so it stays a warning; the optional `strict-1` profile does not cover it.
 
 A fourth, optional field, `locality`, says whether a third party can re-verify the source: `repo` (a versioned file in
 the same repository), `web` (a public address), `host` (exists on one machine only), `pessoa` (a person's report) or,

@@ -303,7 +303,8 @@
       "contract_sha256": "e7c47a0f2333c3f4a922b71270a05762fb5fc9f06a6d05ba63014e10775a78b1",
       "contract_version": "4.33",
       "tags": [
-        "kg-ssot-v4.65.0"
+        "kg-ssot-v4.65.0",
+        "kg-ssot-v4.66.0"
       ]
     }
   ]

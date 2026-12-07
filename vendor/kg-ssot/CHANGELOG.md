@@ -10,6 +10,28 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.66.1] - 2026-12-06
+
+No contract version change (it stays v4.33) and no verdict change: the release surface no longer promises a v5 or a
+future MUST. There is no v5 planned (decided on 2026-11-28): the contract stays v4, with the optional `strict-1`
+profile. The conformance suite does not change (1041 cases), and `strict-1` does not change.
+
+- **Docs: no v5 promise.** The README, ADOPTING, the manual and the conformance suite README no longer say that a
+  warning will fail in v5 or in a future version. The README status says it: there is no v5 planned, the contract
+  stays v4, with the optional `strict-1` profile. The Portuguese alias of the `provenance.method` class
+  (`form.deprecated.node.provenance.method`) stays a warning in v4, and `strict-1` fails it on a touched node; a
+  `method` outside the `<class>: <detail>` form (`form.pattern.node.provenance.method`) stays a warning, and
+  `strict-1` does not cover it; `integrity.refutes-unreconciled` stays SHOULD, with no major version planned that
+  would make it MUST.
+- **Text only in `spec/` and `tools/`.** The descriptions of the SHOULD schema, of `spec/kg-migrate-profile.schema.json`
+  and of two fixture manifests change, and so does the hint of `form.deprecated.node.provenance.method` in
+  `kg_validate.py` (the alias "still passes; the strict-1 profile fails it on a touched node", instead of "leaves in
+  v5"), with its Brazilian Portuguese translation; the Brazilian Portuguese translation of the `form.pattern.node.provenance.method` hint also drops "until v5". No warning code, severity or suite case changes.
+- **What your gate sees.** The contract identity is the sha256 of the bytes of the MUST and SHOULD schemas, and the
+  description of the SHOULD schema changed, so the identity changes while the contract version stays v4.33. On the
+  update, the gate prints the `· identity` notice once and passes; with `--strict-identity` it fails until
+  `kg_gate.py --update` records the new identity. No verdict changes, so there is no ratchet debt to accept.
+
 ## [4.66.0] - 2026-12-06
 
 No contract change (it stays v4.33) and no verdict change: a fix to `kg_store.py`, asked for by an adopter. The

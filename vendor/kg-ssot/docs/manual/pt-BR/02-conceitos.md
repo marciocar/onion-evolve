@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/02-concepts.md sha256:71ce4a852a430731 -->
+<!-- translation-of: docs/manual/02-concepts.md sha256:c71812d1a239e677 -->
 # 2. Conceitos
 
 [English](../02-concepts.md) | **Português (Brasil)**
@@ -158,7 +158,7 @@ v4.16, os nomes em português (entre parênteses) seguem aceitos como alias, sem
 | `derived` (`derivado`) | A afirmação foi deduzida de outros nós, sem conferência nova |
 | `testimony` (`testemunho`) | Alguém relatou. Inclui a medição feita por terceiro que você só leu |
 
-Um `method` fora dessa forma **alerta** no contrato v4 (`form.pattern.node.provenance.method`). No v5 vai reprovar.
+Um `method` fora dessa forma **alerta** no contrato v4 (`form.pattern.node.provenance.method`). Não há v5 prevista (decisão de 2026-11-28), e ele segue alertando; o perfil opcional `strict-1` não o cobra.
 
 Um quarto campo, opcional, `locality`, diz se um terceiro consegue reverificar a fonte: `repo` (arquivo versionado no
 mesmo repositório), `web` (endereço público), `host` (só existe numa máquina), `pessoa` (relato de alguém) ou, desde a

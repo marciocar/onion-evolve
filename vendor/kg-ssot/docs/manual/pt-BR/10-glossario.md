@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/10-glossary.md sha256:2d700107623c6589 -->
+<!-- translation-of: docs/manual/10-glossary.md sha256:f3cab5cda0608488 -->
 # 10. Glossário
 
 [English](../10-glossary.md) | **Português (Brasil)**
@@ -14,7 +14,7 @@
 | **Carimbo de verificação** | O par `verified_at` e `verified_against` de um nó |
 | **Carimbo do vendor** | O arquivo `.kg-ssot-version` com a tag, o commit, a versão, o contrato e o sha256 de cada arquivo trazido |
 | **Catraca** | Uma conferência que só deixa a medida melhorar ou ficar igual. O gate é a catraca por grafo |
-| **Classe (de `method`)** | `measurement`, `reading`, `judges`, `derived` ou `testimony`; desde o v4.16, os em português, `medição`, `leitura`, `juízes`, `derivado` e `testemunho`, são alias aceitos; desde o v4.21 alertam como `form.deprecated.node.provenance.method`, e saem no v5 |
+| **Classe (de `method`)** | `measurement`, `reading`, `judges`, `derived` ou `testimony`; desde o v4.16, os em português, `medição`, `leitura`, `juízes`, `derivado` e `testemunho`, são alias aceitos; desde o v4.21 alertam como `form.deprecated.node.provenance.method`, e o perfil opcional `strict-1` os reprova no nó tocado (não há v5 prevista) |
 | **Código** | O identificador estável de uma violação, como `form.required.node.label` |
 | **Contrato** | Os schemas MUST e SHOULD, mais as regras de perfil YAML e as regras de integridade |
 | **Corpus** | O conjunto de grafos (`.kg.yaml` e `.kg.json`) de um repositório |

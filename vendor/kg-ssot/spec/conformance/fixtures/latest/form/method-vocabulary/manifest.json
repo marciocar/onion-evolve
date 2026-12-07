@@ -1,5 +1,5 @@
 {
-  "description": "O vocabulário de provenance.method no v4: '<classe>: <detalhe>'. Desde o v4.16, a classe canônica é em inglês (measurement, reading, judges, derived, testimony). As cinco em português (medição, leitura, juízes, derivado, testemunho) seguem válidas, mas desde o v4.21 alertam como form.deprecated.node.provenance.method; o valor que já falha a forma fica só com form.pattern.node.provenance.method. O apelido sai no v5, nunca antes de 2027-03-31, e só quando a medida no primeiro adotante e no repositório de curadoria dele der zero. SHOULD no v4, MUST no v5.",
+  "description": "O vocabulário de provenance.method no v4: '<classe>: <detalhe>'. Desde o v4.16, a classe canônica é em inglês (measurement, reading, judges, derived, testimony). As cinco em português (medição, leitura, juízes, derivado, testemunho) seguem válidas, mas desde o v4.21 alertam como form.deprecated.node.provenance.method; o valor que já falha a forma fica só com form.pattern.node.provenance.method. Não há v5 prevista (decisão de 2026-11-28): o apelido segue aviso no v4, e o perfil opcional strict-1 o reprova no nó tocado. SHOULD no v4.",
   "layer": "form",
   "pending_on": [],
   "cases": [

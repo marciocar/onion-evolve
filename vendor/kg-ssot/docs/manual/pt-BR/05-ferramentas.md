@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:c29cd0eb2f6d823f -->
+<!-- translation-of: docs/manual/05-tools.md sha256:c82aae67ffd9f769 -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -2586,8 +2586,8 @@ python3 -I -B vendor/kg-ssot/tools/kg_migrate.py methods apply --confirmed-out c
 
 Desde o v4.16, a classe de `provenance.method` tem a forma canônica em inglês (`measurement`, `reading`, `judges`,
 `derived`, `testimony`), e as cinco em português (`medição`, `leitura`, `juízes`, `derivado`, `testemunho`) seguem
-aceitas como apelido, sem aviso. Uma versão futura do contrato vai avisar o apelido; o `methods` deixa cada dono migrar
-o próprio corpus antes disso, mecanicamente. Ele troca só a classe no começo do valor: o detalhe depois de `: ` fica
+aceitas como apelido. Desde o contrato v4.21 o apelido alerta (`form.deprecated.node.provenance.method`); o `methods` deixa cada dono migrar
+o próprio corpus, mecanicamente. Ele troca só a classe no começo do valor: o detalhe depois de `: ` fica
 byte a byte, com os dois-pontos e os acentos, e os comentários e o estilo de aspas da linha também. O conjunto das dez
 classes é conferido contra o pattern do schema SHOULD da release, e um contrato que mude a lista faz da rodada entrada
 quebrada (rc 2), nunca uma troca adivinhada.
