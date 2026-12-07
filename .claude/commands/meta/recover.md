@@ -163,7 +163,7 @@ Com base no diagnóstico, coletar o que não foi auto-detectado:
 
 Obter do repo, sem abrir o `.env`: `bash .claude/utils/task-manager/env-check.sh --provider` e `bash .claude/utils/task-manager/env-check.sh --get TASK_MANAGER_TRANSPORT`. Se ausente, perguntar:
 
-- Qual o provider? (`jira` / `clickup` / `asana` / `linear` / `zoho` / `none`)
+- Qual o provider? (`jira` / `clickup` / `asana` / `linear` / `zoho` / `kg` / `none`)
 - Transport: `api` (padrão) ou `mcp`
 
 ### Integration branch

@@ -50,7 +50,7 @@ updated: "2025-11-24"
 # O Sistema Onion funciona sem integrações, mas é potencializado com:
 integrations:
   - name: Task Manager (provider-agnóstico)
-    description: Gestão de tarefas via TASK_MANAGER_PROVIDER (jira | clickup | asana | linear | zoho)
+    description: Gestão de tarefas via TASK_MANAGER_PROVIDER (jira | clickup | asana | linear | zoho | kg)
     env: TASK_MANAGER_PROVIDER
     specialist: task-specialist | jira-specialist | clickup-specialist
   - name: Gamma.App API
@@ -554,7 +554,7 @@ O Sistema Onion é um framework avançado de comandos `.claude/` com:
 ## 📋 Criar Task no Task Manager configurado
 
 O comando ideal é `/product/task` - ele detecta o provider ativo
-(`TASK_MANAGER_PROVIDER`: jira | clickup | asana | linear | zoho) e cria tasks com:
+(`TASK_MANAGER_PROVIDER`: jira | clickup | asana | linear | zoho | kg) e cria tasks com:
 
 ✅ Integração nativa com o Task Manager configurado (via abstração)
 ✅ Estrutura hierárquica (task + subtasks)
@@ -723,7 +723,7 @@ Não chame APIs diretamente — use a abstração em `.claude/utils/task-manager
 delegue ao especialista do provider ativo:
 - `jira` → `@jira-specialist` (REST v3/v2, JQL, ADF, transitions, bulk)
 - `clickup` → `@clickup-specialist` (REST API; MCP opcional: create/update/get task, comments, hierarchy, search)
-- `asana` / `linear` / `zoho` → `@task-specialist` (agnóstico) + adapter correspondente
+- `asana` / `linear` / `zoho` / `kg` → `@task-specialist` (agnóstico) + adapter correspondente
 - `none` → operar offline com `@task-specialist` (sem API calls)
 
 ## 📊 Formato de Saída

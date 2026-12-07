@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = (sys.argv[1] if len(sys.argv) > 1 else
         subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or os.getcwd())
@@ -39,6 +40,34 @@ SCRATCH = tempfile.mkdtemp(prefix="tm-kg-bench-")
 
 def new_root():
     return os.path.join(tempfile.mkdtemp(dir=SCRATCH), "store")
+
+
+def spawn(tm_dir, root, *args, hold=None):
+    """O mesmo que run(), em segundo plano: devolve o Popen (a concorrência de verdade, processos separados)."""
+    return subprocess.Popen(["bash", os.path.join(tm_dir, "tm.sh"), *args], stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, env=_env(root, hold), cwd=SCRATCH)
+
+
+def reap(p):
+    try:
+        out, err = p.communicate(timeout=60)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        return 124, None, "timeout"
+    try:
+        return p.returncode, json.loads(out) if out.strip() else None, err.strip()
+    except ValueError:
+        return p.returncode, None, err.strip()
+
+
+def _env(root, hold=None):
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "KG_TASKS"))}
+    env.update({"TASK_MANAGER_PROVIDER": "kg", "TM_ENV_FILE": os.path.join(SCRATCH, "nao-existe.env"), "LC_ALL": "C.UTF-8"})
+    if root is not None:
+        env["KG_TASKS_ROOT"] = root
+    if hold is not None:
+        env["KG_TASKS_HOLD_S"] = str(hold)
+    return env
 
 
 def run(tm_dir, root, *args):
@@ -152,6 +181,10 @@ def c_transition(tm):
     hist = [(h.get("from"), h.get("to")) for h in node["x_task"]["history"]]
     if node.get("status") != "done" or node["x_task"]["state"] != "Done" or hist != [(None, "Backlog"), ("Backlog", "Done")]:
         return f"grafo: status {node.get('status')!r}, estado {node['x_task']['state']!r}, histórico {hist}"
+    rc, out, _ = run(tm, root, "status.transition", "KG-1", "done")
+    doc, node = graph(root, "KG-1")
+    if rc != 0 or not (out or {}).get("unchanged") or len(node["x_task"]["history"]) != 2:
+        return f"transição para o mesmo estado gravou histórico falso (rc {rc}, {len(node['x_task']['history'])} entradas)"
     rc, _, _ = run(tm, root, "status.transition", "KG-1", "Inexistente")
     if rc != 2:
         return f"estado desconhecido saiu rc {rc} (esperado 2)"
@@ -196,8 +229,11 @@ def c_parent(tm):
     if rc != 0:
         return f"subtask_create rc {rc}: {err[:120]}"
     rc, subs, _ = run(tm, root, "hierarchy.subtask_list", "KG-1")
-    if rc != 0 or [s["identifier"] for s in subs or []] != ["KG-2"]:
+    if rc != 0 or [s["identifier"] for s in (subs or {}).get("subtasks", [])] != ["KG-2"]:
         return f"subtask_list devolveu {subs}"
+    rc, out, _ = run(tm, root, "item.read", "KG-1")
+    if rc != 0 or (out or {}).get("hierarchy", {}).get("subtasks") != [{"identifier": "KG-2"}]:
+        return f"item.read KG-1 não traz a subtarefa na hierarquia: {str((out or {}).get('hierarchy'))[:100]}"
     return must_ok(root)
 
 
@@ -208,6 +244,75 @@ def c_root(tm):
     rc, _, _ = run(tm, "relativo/store", "item.list")
     if rc != 2:
         return f"KG_TASKS_ROOT relativo saiu rc {rc}, esperado 2"
+    if os.path.exists(os.path.join(SCRATCH, "relativo")):
+        return "KG_TASKS_ROOT relativo criou pasta antes de recusar"
+    root = new_root()
+    for args, why in ((["item.create", "--title", "x", "--priority", "9"], "prioridade 9"),
+                      (["item.create", "--title", "--description", "d"], "--title sem valor"),
+                      (["item.list", "--state-type", "bogus"], "--state-type desconhecido")):
+        rc, _, _ = run(tm, root, *args)
+        if rc != 2:
+            return f"{why} saiu rc {rc}, esperado 2"
+    return None
+
+
+def c_concurrency(tm):
+    """Processos reais sobrepostos pela costura KG_TASKS_HOLD_S (pausa entre ler e gravar)."""
+    root = new_root()
+    a, b = spawn(tm, root, "item.create", "--title", "A", hold=1.5), spawn(tm, root, "item.create", "--title", "B", hold=1.5)
+    (ra, oa, ea), (rb, ob, eb) = reap(a), reap(b)
+    if ra != 0 or rb != 0:
+        return f"dois item.create simultâneos: rc {ra}/{rb} ({ea[:60]} {eb[:60]}); os dois têm de entrar (retry)"
+    if {oa["identifier"], ob["identifier"]} != {"KG-1", "KG-2"} or graph(root, "KG-2")[0] is None:
+        return f"ids dos creates simultâneos: {oa['identifier']}, {ob['identifier']}"
+    a, b = spawn(tm, root, "comment.add", "KG-1", "um", hold=1.5), spawn(tm, root, "comment.add", "KG-1", "dois", hold=1.5)
+    (ra, _, ea), (rb, _, eb) = reap(a), reap(b)
+    doc, node = graph(root, "KG-1")
+    bodies = sorted(c["body"] for c in node["x_task"]["comments"]) if doc else []
+    if ra != 0 or rb != 0 or bodies != ["dois", "um"]:
+        return f"dois comment.add simultâneos: rc {ra}/{rb}, comentários {bodies} ({ea[:60]} {eb[:60]})"
+    t = spawn(tm, root, "status.transition", "KG-1", "Done", hold=2.0)
+    time.sleep(0.6)
+    rc, _, err = run(tm, root, "comment.add", "KG-1", "três")
+    rt, ot, et = reap(t)
+    doc, node = graph(root, "KG-1")
+    if rc != 0 or rt != 1 or (ot or {}).get("reason") != "conflict":
+        return f"transition sobreposta a um comment: comment rc {rc}, transition rc {rt} {str(ot)[:80]} (esperado conflito, sem retry)"
+    if node["x_task"]["state"] != "Backlog" or len(node["x_task"]["comments"]) != 3:
+        return "a transition recusada gravou, ou o comment sumiu"
+    return must_ok(root)
+
+
+def c_filters(tm):
+    root = new_root()
+    run(tm, root, "item.create", "--title", "A", "--project", "P1")
+    run(tm, root, "item.create", "--title", "B", "--project", "P2")
+    run(tm, root, "status.transition", "KG-2", "done")
+    for args, want in ((["--state", "Done"], ["KG-2"]), (["--project", "P1"], ["KG-1"]),
+                       (["--older-than-days", "1"], []), (["--older-than-days", "0"], ["KG-2", "KG-1"])):
+        rc, out, err = run(tm, root, "item.list", *args)
+        got = [i["identifier"] for i in (out or {}).get("issues", [])]
+        if rc != 0 or got != want:
+            return f"item.list {' '.join(args)} devolveu {got} (rc {rc}), esperado {want}"
+    return None
+
+
+def c_body(tm):
+    root = new_root()
+    run(tm, root, "item.create", "--title", "A")
+    f = os.path.join(SCRATCH, "corpo.md")
+    open(f, "w", encoding="utf-8").write("corpo do arquivo\ncom acento é")
+    rc, _, err = run(tm, root, "comment.add", "KG-1", "--body-file", f)
+    rc2, _, err2 = run(tm, root, "comment.add", "KG-1", "--", "--negrito")
+    bad = os.path.join(SCRATCH, "ruim.bin")
+    open(bad, "wb").write(b"\xff\xfe")
+    rc3, _, err3 = run(tm, root, "comment.add", "KG-1", "--body-file", bad)
+    rc4, out, _ = run(tm, root, "comment.list", "KG-1")
+    bodies = [c["body"] for c in (out or {}).get("comments", [])]
+    if rc != 0 or rc2 != 0 or bodies != ["corpo do arquivo\ncom acento é", "--negrito"] or (out or {}).get("count") != 2:
+        return f"--body-file rc {rc}, -- rc {rc2}, comentários {bodies!r} ({err[:60]} {err2[:60]})"
+    if rc3 != 2 or "Traceback" in err3:
+        return f"--body-file não UTF-8 saiu rc {rc3}: {err3[:100]}"
     return None
 
 
@@ -228,6 +333,9 @@ CASES = [
     ("list", "item.list filtra por state.type, ordena do mais novo e marca truncated no --limit", c_list_filter),
     ("parent", "subtarefa exige mãe existente e aparece no subtask_list", c_parent),
     ("root", "sem KG_TASKS_ROOT, ou com caminho relativo, sai rc 2 sem tocar disco", c_root),
+    ("concurrency", "processos sobrepostos: 2 creates e 2 comments entram (retry); a transition sobreposta dá conflito sem retry", c_concurrency),
+    ("filters", "item.list filtra por --state, --project e --older-than-days", c_filters),
+    ("body", "comment.add por --body-file e depois de --; arquivo não UTF-8 sai rc 2 sem traceback", c_body),
     ("parity", "REGRA 104 verde para o kg (executável e declaração listam os mesmos verbos)", c_parity),
 ]
 
@@ -242,6 +350,20 @@ MUTANTS = [
     ('        if types and v["state"]["type"] not in types:', '        if False:', "list"),
     ('        load(st, parent)  # a mãe precisa existir', '        pass', "parent"),
     ('    if not os.path.isabs(root):', '    if False:', "root"),
+    ('    if not 0 <= prio <= 4:', '    if prio < 0:', "root"),
+    ('    return mutate(pos[0], change, f"tm comment.add {pos[0]}", retry=True)',
+     '    return mutate(pos[0], change, f"tm comment.add {pos[0]}", retry=False)', "concurrency"),
+    ('    return mutate(key, change, f"tm status.transition {key} -> {state}", expected=o.get("expected_sha256"))',
+     '    return mutate(key, change, f"tm status.transition {key} -> {state}", expected=o.get("expected_sha256"), retry=True)',
+     "concurrency"),
+    ('    for attempt in range(1, retries() + 1):', '    for attempt in range(1, 2):', "concurrency"),
+    ('        if o.get("state") and v["state"]["name"].lower() != o["state"].lower():', '        if False:', "filters"),
+    ('        if o.get("project") and (v["project"] or {}).get("name") != o["project"]:', '        if False:', "filters"),
+    ('        if before and (v["updatedAt"] or "") >= before:', '        if before and (v["updatedAt"] or "") < before:', "filters"),
+    ('        except (OSError, UnicodeDecodeError) as exc:', '        except OSError as exc:', "body"),
+    ('        if a == "--":', '        if False:', "body"),
+    ('        subs = [k for k, n in all_cards(st) if n["x_task"].get("parent") == key]', '        subs = []', "parent"),
+    ('            return UNCHANGED\n', '            pass\n', "transition"),
     ('        print("\\n".join(CAPABILITIES))', '        print("\\n".join(CAPABILITIES + ["item.archive"]))', "parity"),
     ('               "edges": [{"from": nid, "to": f"{nid}_BOARD", "edge_type": "TRACES_TO"}]}',
      '               "edges": []}', "create"),

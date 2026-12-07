@@ -35,12 +35,18 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 sys.path.insert(0, str(REPO / "vendor" / "kg-ssot" / "tools"))
-import kg_store  # noqa: E402
-import yaml  # noqa: E402
+try:
+    import kg_store  # noqa: E402
+    import yaml  # noqa: E402
+except ImportError as _exc:  # repo sem a kg-ssot vendorizada (porta, adotante) ou sem PyYAML: configuração, rc 2
+    print(f"tm(kg): o provider kg exige a kg-ssot vendorizada em {REPO / 'vendor' / 'kg-ssot'} e o PyYAML; "
+          f"faltou: {_exc.name or _exc}", file=sys.stderr)
+    sys.exit(2)
 
 CAPABILITIES = ["item.create", "item.read", "item.update", "item.list", "hierarchy.subtask_create",
                 "hierarchy.subtask_list", "status.transition", "comment.add", "comment.list", "search.query",
@@ -77,11 +83,10 @@ def root_path():
 
 def store():
     root = root_path()
+    # sem makedirs aqui: o init=True da kg-ssot 4.66 recusa raiz dentro de worktree ANTES de criar a pasta, e cria com
+    # exist_ok (a corrida da criação, achada no spike SAC-837, foi curada na fonte no SAC-841)
     try:
-        os.makedirs(root, exist_ok=True)
         return kg_store.VersionedStore(root, init=True)
-    except OSError as exc:
-        raise TmError(f"não consegui criar o armazém {root}: {exc}", 2)
     except kg_store.StoreError as exc:
         raise TmError(f"armazém recusado em {root}: {exc}", 2)
 
@@ -94,6 +99,18 @@ def check_key(key):
     if not isinstance(key, str) or not KEY_RE.match(key):
         raise TmError(f"id de card inválido: '{key}' (forma KG-<n>)", 2)
     return key
+
+
+def hold():
+    """Costura da bancada (task-manager-kg-bench.py): KG_TASKS_HOLD_S segura a escrita entre a leitura e a gravação,
+    para que dois processos se sobreponham de forma determinística. Teto de 10 s; vazio ou 0 = sem pausa."""
+    raw = os.environ.get("KG_TASKS_HOLD_S", "").strip()
+    if raw:
+        try:
+            secs = min(10.0, max(0.0, float(raw)))
+        except ValueError:
+            raise TmError("KG_TASKS_HOLD_S precisa ser número de segundos", 2)
+        time.sleep(secs)
 
 
 def now():
@@ -177,6 +194,9 @@ def opts(args, names, flags=()):
     o, pos, i = {}, [], 0
     while i < len(args):
         a = args[i]
+        if a == "--":  # o resto é posicional, mesmo começando com -- (um comentário «--negrito»)
+            pos.extend(args[i + 1:])
+            break
         if a.startswith("--"):
             k = a[2:].replace("-", "_")
             if k in flags:
@@ -185,8 +205,8 @@ def opts(args, names, flags=()):
                 continue
             if k not in names:
                 raise TmError(f"opção desconhecida: {a}", 2)
-            if i + 1 >= len(args):
-                raise TmError(f"{a} exige valor", 2)
+            if i + 1 >= len(args) or (args[i + 1].startswith("--") and args[i + 1] != "--"):
+                raise TmError(f"{a} exige valor (texto que começa com -- vai depois de um -- isolado)", 2)
             o[k] = args[i + 1]
             i += 2
         else:
@@ -204,8 +224,8 @@ def body_of(o, pos, usage):
     if "body_file" in o:
         try:
             return pathlib.Path(o["body_file"]).read_text(encoding="utf-8")
-        except OSError as exc:
-            raise TmError(f"não li {o['body_file']}: {exc}", 2)
+        except (OSError, UnicodeDecodeError) as exc:
+            raise TmError(f"não li {o['body_file']} como texto UTF-8: {exc}", 2)
     return pos[1]
 
 
@@ -221,13 +241,13 @@ def create(o):
     title = (o.get("title") or "").strip()
     if not title:
         raise TmError("item.create exige --title", 2)
-    state = o.get("state", "Backlog")
-    if state not in STATES:
-        raise TmError(f"estado desconhecido '{state}' (conhecidos: {', '.join(STATES)})", 2)
+    state = state_name(o.get("state", "Backlog"))
     try:
         prio = int(o.get("priority", "0"))
     except ValueError:
-        raise TmError("--priority precisa ser inteiro (0 sem, 1 urgente … 4 baixa)", 2)
+        prio = -1
+    if not 0 <= prio <= 4:
+        raise TmError("--priority precisa ser inteiro de 0 a 4 (0 sem, 1 urgente … 4 baixa)", 2)
     st = store()
     parent = o.get("parent")
     if parent:
@@ -249,6 +269,7 @@ def create(o):
         xt["history"] = [{"to": state, "at": ts}]
         xt["comments"] = []
         node["x_task"] = xt
+        hold()
         doc = {"meta": {"schema_version": "1", "id": f"card-{key.lower()}", "title": f"Card {key}"},
                "nodes": [{"id": f"{nid}_BOARD", "node_type": "entity", "plane": "DEV", "status": "open",
                           "impact": 3, "confidence": 0.5, "label": "Quadro de tarefas (âncora do card)"}, node],
@@ -301,6 +322,9 @@ def mutate(key, change, message, expected=None, retry=False):
         node = card_node(doc, key)
         ts = now()
         info = change(node, ts)
+        if info is UNCHANGED:
+            return {**view(key, node), "unchanged": True, "sha256": sha}
+        hold()
         node["x_task"]["updated_at"] = ts
         try:
             res = write(st, key, doc, message, expected or sha)
@@ -312,19 +336,27 @@ def mutate(key, change, message, expected=None, retry=False):
     raise TmError(f"{message}: {retries()} conflitos seguidos, desisti (nada gravado)")
 
 
+UNCHANGED = object()
+
+
+def state_name(raw):
+    """O nome canônico do estado, sem diferenciar caixa; desconhecido é rc 2."""
+    low = {s.lower(): s for s in STATES}
+    if raw.lower() not in low:
+        raise TmError(f"estado desconhecido '{raw}' (conhecidos: {', '.join(STATES)})", 2)
+    return low[raw.lower()]
+
+
 def v_status_transition(args):
     o, pos = opts(args, ["expected_sha256", "by"])
     need(pos, 2, "status.transition <KG-n> <estado> [--expected-sha256 SHA] [--by quem]")
-    key, state = pos
-    if state not in STATES:
-        low = {s.lower(): s for s in STATES}
-        state = low.get(state.lower(), state)
-    if state not in STATES:
-        raise TmError(f"estado desconhecido '{state}' (conhecidos: {', '.join(STATES)})", 2)
+    key, state = pos[0], state_name(pos[1])
 
     def change(node, ts):
         xt = node["x_task"]
         prev = xt["state"]
+        if prev == state:  # transição para o mesmo estado: nada a gravar, sem entrada falsa no histórico
+            return UNCHANGED
         xt["state"] = state
         xt["history"].append({"from": prev, "to": state, "at": ts, **({"by": o["by"]} if o.get("by") else {})})
         node["status"] = STATES[state][1]
@@ -372,7 +404,8 @@ def v_comment_list(args):
     need(pos, 1, "comment.list <KG-n>")
     key = check_key(pos[0])
     doc, _ = load(store(), key)
-    return view(key, card_node(doc, key), full=True)["comments"]
+    cs = view(key, card_node(doc, key), full=True)["comments"]
+    return {"issue": key, "count": len(cs), "truncated": False, "comments": cs}
 
 
 def v_item_list(args):
@@ -392,6 +425,9 @@ def v_item_list(args):
         return {"count": 0, "truncated": False, "include_archived": bool(o.get("include_archived")),
                 "updated_before": None, "filter": {"team": o["team"]}, "issues": []}
     types = {t.strip().lower() for t in o["state_type"].split(",")} if o.get("state_type") else None
+    known = {t for t, _ in STATES.values()} | {"triage"}
+    if types and not types <= known:
+        raise TmError(f"--state-type desconhecido: {', '.join(sorted(types - known))} (conhecidos: {', '.join(sorted(known))})", 2)
     before = None
     if days is not None:
         before = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)).strftime(
@@ -420,8 +456,9 @@ def v_subtask_list(args):
     key = check_key(pos[0])
     st = store()
     load(st, key)
-    return [view(k, n, with_description=False) for k, n in sorted(all_cards(st), key=lambda kn: int(kn[0][3:]))
+    kids = [view(k, n, with_description=False) for k, n in sorted(all_cards(st), key=lambda kn: int(kn[0][3:]))
             if n["x_task"].get("parent") == key]
+    return {"parent": key, "count": len(kids), "subtasks": kids}
 
 
 def v_search_query(args):
@@ -434,7 +471,7 @@ def v_search_query(args):
         raise TmError("--limit precisa ser inteiro", 2)
     hits = [view(k, n, with_description=False) for k, n in sorted(all_cards(store()), key=lambda kn: -int(kn[0][3:]))
             if q in (n.get("label", "") + "\n" + n.get("narrative", "")).lower()]
-    return hits[:limit]
+    return {"query": pos[0], "count": len(hits[:limit]), "issues": hits[:limit]}
 
 
 def v_project_list(args):

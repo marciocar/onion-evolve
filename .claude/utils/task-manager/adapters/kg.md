@@ -11,8 +11,13 @@
 | `TASK_MANAGER_PROVIDER` | sim | `kg` |
 | `KG_TASKS_ROOT` | sim | caminho **absoluto** do armazém, **fora** de worktree git (o `kg_store` recusa disco e versionado dentro de worktree). Não é segredo: o `env-check.sh --get` o entrega. |
 | `KG_TASKS_RETRIES` | não | tentativas no conflito dos verbos que relêem (default 20) |
+| `KG_TASKS_HOLD_S` | não | só para a bancada: segundos de pausa entre ler e gravar (teto 10), para sobrepor processos de verdade |
 
 Sem `KG_TASKS_ROOT` o executável sai com rc 2: nunca cai num default dentro do repo.
+
+**Dependências:** `python3`, PyYAML e a kg-ssot vendorizada em `vendor/kg-ssot/` (o `kg_store` e o `kg_validate`). Repo sem
+o vendor (uma porta ou um adotante que não vendoriza a kg-ssot) não roda o provider: o executável sai com rc 2 nomeando o
+que falta. Teste de conexão: `env-check.sh --test` com `TASK_MANAGER_PROVIDER=kg` abre o armazém e lista, sem rede.
 
 ## Topologia (medida antes do código)
 
@@ -52,6 +57,10 @@ validateTaskId(id)           → tm.sh id.validate <id>
 ```
 
 Estados: `Backlog`, `Todo`, `In Progress`, `In Review`, `Done`, `Canceled` (o nome casa sem diferenciar caixa).
+Transição para o estado atual devolve `{"unchanged": true}` e não grava. Prioridade vai de 0 a 4 (a escala do Linear);
+fora disso, opção sem valor ou `--state-type` desconhecido saem rc 2. Um texto que começa com `--` vai depois do
+separador `--`. As listas usam os envelopes do adapter do Linear: `item.list` e `search.query` em `issues`,
+`comment.list` em `comments` e `hierarchy.subtask_list` em `subtasks`, todos com `count`.
 
 ## Concorrência
 

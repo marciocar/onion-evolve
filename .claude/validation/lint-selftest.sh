@@ -54373,7 +54373,7 @@ run_task_manager_capabilities_selftests() {
   local cap p miss=""
   for cap in activity.list hierarchy.context attachment.list attachment.read inline.refs; do
     grep -qE "^${cap//./\\.}"$'\toptional\tremote\t' "${REPO_ROOT}/.claude/utils/task-manager/interface.md" || miss="${miss} interface:${cap}"
-    for p in asana clickup jira linear zoho; do
+    for p in asana clickup jira linear zoho kg; do
       grep -qE "^${cap//./\\.}"$'\toptional\t' "${REPO_ROOT}/.claude/utils/task-manager/adapters/${p}.capabilities.tsv" || miss="${miss} ${p}:${cap}"
     done
     grep -qE "^${cap//./\\.}"$'\toptional\timplemented\t[^\t]*\tadapter:linear-leitura-completa\\.md§MEDIDO AO VIVO 2026-10-12 '"${cap//./\\.}"':' \
@@ -54504,13 +54504,13 @@ run_task_progress_selftests() {
   done
   if [ -z "${miss}" ]; then record_pass "task-progress: (c) interface, a regra (progress-derivation.md, com a tabela de bordas) e 7 consumidores citam progress.sh; nem a fórmula das fases no Zoho nem o % fixo no pre-pr"
   else record_fail "task-progress: (c) consumidor sem o helper" "${miss}"; fi
-  # (d) a dependência é DECLARADA: os 5 adapters dizem se leem os pontos (estimate.points_read)
+  # (d) a dependência é DECLARADA: os 6 adapters dizem se leem os pontos (estimate.points_read)
   local p bad=""
-  for p in asana clickup jira linear zoho; do
+  for p in asana clickup jira linear zoho kg; do
     grep -qE $'^estimate\\.points_read\toptional\t(implemented|not_implemented|unverified)\t' \
       "${REPO_ROOT}/.claude/utils/task-manager/adapters/${p}.capabilities.tsv" || bad="${bad} ${p}"
   done
-  if [ -z "${bad}" ]; then record_pass "task-progress: (d) os 5 adapters declaram estimate.points_read (a dependência do progresso ponderado)"
+  if [ -z "${bad}" ]; then record_pass "task-progress: (d) os 6 adapters declaram estimate.points_read (a dependência do progresso ponderado)"
   else record_fail "task-progress: (d) declaração ausente" "${bad}"; fi
   # (m) MUTANTES — revertem cada cura na CÓPIA do helper e EXIGEM que o caso nomeado reprove.
   local sb; sb="$(TMPDIR=/tmp mktemp -d)"
@@ -54980,7 +54980,7 @@ run_task_manager_kg_selftests() {
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && env -u KG_TASKS_ROOT -u TASK_MANAGER_PROVIDER timeout 600 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
   read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-kg-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "${out}")"
-  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 8 ] && [ "${n_mut}" -ge 10 ]; then
+  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 11 ] && [ "${n_mut}" -ge 21 ]; then
     record_pass "task-manager-kg: ${n_ok}/${n_cases} casos verdes pelo tm.sh, cópia limpa verde, ${n_kill}/${n_mut} mutantes mordem"
   else
     record_fail "task-manager-kg: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"

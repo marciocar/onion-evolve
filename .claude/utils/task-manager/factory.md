@@ -114,6 +114,12 @@ function getTaskManager(options?: FactoryOptions): ITaskManager {
         accountsHost: process.env.ZOHO_ACCOUNTS_HOST || 'https://accounts.zoho.com'
       });
 
+    case 'kg':
+      // LOCAL, sem rede e sem transporte: o executável adapters/kg.py grava cada card num grafo próprio
+      // (cards/kg-<n>.kg.yaml) no armazém do kg_store em KG_TASKS_ROOT (SAC-853). Topologia medida em
+      // docs/onion/graph/tm-kg-provider-2026-12.kg.yaml.
+      return new KgAdapter({ root: process.env.KG_TASKS_ROOT! });
+
     case 'none':
     default:
       return new NoProviderAdapter();
