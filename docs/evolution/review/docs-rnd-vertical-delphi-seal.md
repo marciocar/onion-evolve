@@ -2,8 +2,8 @@
 branch: docs/rnd-vertical-delphi-seal
 pr: pendente
 date: 2026-12-07
-reviewed_diff_sha256: pendente
-reviewed_code_sha256: 40ba9702762455a65a12667b7567ec6f61faf6183f8d61f17a56da2b00ced557
+reviewed_diff_sha256: bdf48609075f91eb6642882f031c76df78c0149d3a634a29d66e6c38daea5957
+reviewed_code_sha256: 0c1d32c3cddb97669e918b0934334da01eaa24c8e8d4cbde09afdbbbdda51088
 reviewed_head: 17ada44a3
 findings_total: 8
 findings_real: 6
