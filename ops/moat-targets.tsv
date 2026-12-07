@@ -190,6 +190,7 @@ ato	script	ops/docker-engine-migrate.sh	apply,resume
 ato	script	ops/workspace-adopt-sync.sh	apply,reapply
 ato	script	ops/migrate-python-service.sh	--yes
 ato	script	ops/a2a-invite-live.sh	--apply
+ato	script	ops/baton-pulse-timer.sh	--apply
 ato	script	ops/a2a-queue-live.sh	--apply
 ato	script	ops/bridge-hardening.sh	--apply
 ato	script	ops/bridge-a2a-inbox.sh	--apply
