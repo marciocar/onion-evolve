@@ -28,6 +28,10 @@
 #   onion-attach                       lista as sessões: nome, onde está, se está viva e o comando exato para entrar
 #   onion-attach <nome> [--dry-run]    entra (ou reabre) a sessão; --dry-run só diz o que faria
 #   onion-attach <nome> --resume <id>  reabre aquela conversa (a escolha depois de um «ambíguo»)
+#   onion-attach <nome> --mode <modo>  o modo de permissão da REABERTURA (padrão bypassPermissions; ONION_ATTACH_MODE
+#                                      troca o padrão; `--mode default` volta aos diálogos). Sessão VIVA não muda de
+#                                      modo (o processo é o mesmo; o --mode digitado é avisado). Ordem do maestro, 2026-12-07
+#                                      (D_ONION_ATTACH_DEFAULT_BYPASS_1207, docs/onion/graph/onion-attach-2026-11.kg.yaml).
 #   onion-attach --install [--dry-run] cria o link ~/.local/bin/onion-attach e confere que ~/.local/bin está no PATH
 #   onion-attach --install-tmux [--dry-run|--check]
 #                                      liga a config da casa (ops/tmux/onion.tmux.conf) ao ~/.tmux.conf por uma linha
@@ -62,9 +66,15 @@ say() { printf '%s\n' "$*"; }
 die() { printf 'onion-attach: %s\n' "$1" >&2; exit "${2:-2}"; }
 
 NAME="" DRY=0 RESUME="" INSTALL=0 INSTALL_TMUX=0 CHECK=0
+# o modo da reabertura: bypassPermissions por padrão (ordem do maestro, D_ONION_ATTACH_DEFAULT_BYPASS_1207, card SAC-927).
+# O veto de hook (exit 2) segue valendo nesse modo, mas é camada de conformidade, não fronteira de segurança (o deny não
+# segura toda forma de comando em bypass): .claude/commands/common/prompts/guard-doctrine.md.
+MODE="${ONION_ATTACH_MODE:-bypassPermissions}" MODE_SRC="padrão"
+[ -z "${ONION_ATTACH_MODE:-}" ] || MODE_SRC="ONION_ATTACH_MODE"
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY=1 ;;
+    --mode) shift; MODE="${1:-}"; MODE_SRC="--mode"; [ -n "${MODE}" ] || die "--mode pede o modo de permissão" ;;
     --install) INSTALL=1 ;;
     --install-tmux) INSTALL_TMUX=1 ;;
     --check) CHECK=1 ;;
@@ -76,6 +86,15 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -z "${NAME}" ] || [[ "${NAME}" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ ]] || die "nome inválido: «${NAME}»"
+# a mesma lista do session-open.sh (que valida de novo). O modo só pesa na REABERTURA: o --mode digitado se confere já;
+# o ONION_ATTACH_MODE, só quando vai ser usado (achado do refutador: um valor ruim na variável não quebra o --install
+# nem a listagem, onde o modo não entra)
+check_mode() {
+  case "${MODE}" in default|acceptEdits|plan|auto|dontAsk|bypassPermissions) ;; *) die "modo de permissão fora da lista (default, acceptEdits, plan, auto, dontAsk, bypassPermissions), vindo de ${MODE_SRC}: «${MODE}»" ;; esac
+}
+[ "${MODE_SRC}" != "--mode" ] || check_mode
+# sessão VIVA não muda de modo (o processo é o mesmo): o --mode digitado é dito, nunca ignorado calado
+warn_live_mode() { [ "${MODE_SRC}" != "--mode" ] || say "onion-attach: ⚠️ «${NAME}» está viva: --mode ${MODE} não se aplica (o modo é o do processo que já roda). Para outro modo: /exit nela e onion-attach ${NAME} --mode ${MODE}." >&2; }
 [ -z "${RESUME}" ] || [[ "${RESUME}" =~ ^[A-Za-z0-9][A-Za-z0-9-]{7,63}$ ]] || die "id inválido: «${RESUME}»"
 [ -z "${RESUME}" ] || [ -n "${NAME}" ] || die "--resume pede o nome da sessão junto"
 [ "${INSTALL}" -eq 0 ] || [ "${INSTALL_TMUX}" -eq 0 ] || die "--install e --install-tmux se rodam um de cada vez"
@@ -222,7 +241,7 @@ if [ -z "${RESUME}" ]; then
   fi
   if [ "${#hits[@]}" -eq 1 ]; then
     srv="${hits[0]}"
-    say "onion-attach: «${NAME}» está no servidor tmux «${srv}»."
+    say "onion-attach: «${NAME}» está no servidor tmux «${srv}»."; warn_live_mode
     if [ -n "${TMUX:-}" ]; then
       cur="${TMUX%%,*}"
       one_client_or_refuse "${cur}"
@@ -249,7 +268,7 @@ if [ -z "${RESUME}" ]; then
     exit 5
   fi
   if [ "${#bg[@]}" -eq 1 ]; then
-    say "onion-attach: «${NAME}» é uma sessão de fundo nativa (id ${bg[0]})."
+    say "onion-attach: «${NAME}» é uma sessão de fundo nativa (id ${bg[0]})."; warn_live_mode
     # dentro de um tmux, o `claude attach` roda no PRÓPRIO painel: ninguém é desanexado do tmux (revisão isolada 25/11)
     run "${CLAUDE_BIN}" attach "${bg[0]}"
   fi
@@ -294,7 +313,8 @@ if [ -z "${RESUME}" ] && [ "$(wc -l <<< "${rows}")" -gt 1 ]; then
   say "onion-attach: conversas mais antigas com o mesmo título, na mesma pasta (o histórico de reinícios; para uma delas, --resume <id>):"
   sed -n '2,6p' <<< "${rows}" | while IFS=$'\t' read -r om oid _r; do say "  $(fmt_date "${om}")  id ${oid}"; done
 fi
-args=("${NAME}" --resume "${id}" --dir "${d}")
+check_mode
+args=("${NAME}" --resume "${id}" --dir "${d}" --mode "${MODE}")
 [ "${DRY}" -eq 1 ] && args+=(--dry-run)
 say "onion-attach: reabro pelo abridor único: bash ${SESSION_OPEN} ${args[*]}"
 exec bash "${SESSION_OPEN}" "${args[@]}"

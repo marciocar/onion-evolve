@@ -72127,7 +72127,7 @@ OA_TMUX
   _oa_tr "${HM}/repoE1" 30000000-e1 eps "$((NOW - 60))"; _oa_tr "${HM}/repoE2" 30000000-e2 eps "$((NOW - 86400))"
   _oa_run() {  # $1=SUT, resto=args → "rc<TAB>saída-numa-linha"; OA_* do ambiente de chamada
     local w="$1" o rc; shift; : > "${sb}/tlog"; : > "${sb}/clog"; : > "${sb}/solog"
-    if o="$(env -u TMUX ${OA_TMUX:+TMUX="${OA_TMUX}"} HOME="${HM}" PATH="${OA_PATH:-${PATH}}" ONION_ATTACH_TMUX="${sb}/tmux" ONION_ATTACH_CLAUDE="${sb}/claude" \
+    if o="$(env -u TMUX -u ONION_ATTACH_MODE ${OA_TMUX:+TMUX="${OA_TMUX}"} ${OA_MODE:+ONION_ATTACH_MODE="${OA_MODE}"} HOME="${HM}" PATH="${OA_PATH:-${PATH}}" ONION_ATTACH_TMUX="${sb}/tmux" ONION_ATTACH_CLAUDE="${sb}/claude" \
             ONION_ATTACH_SOCKDIR="${sb}/sock" ONION_ATTACH_PROJECTS="${PJ}" ONION_ATTACH_SESSION_OPEN="${sb}/session-open" \
             ONION_ATTACH_TRANSCRIPT="${OA_TRS:-${trs}}" ONION_ATTACH_LIVENESS="${OA_LIVE:-${sb}/sem-helper.sh}" \
             ONION_ATTACH_BIN_DIR="${sb}/bin" ONION_ATTACH_TMUX_INSTALLER="${OA_INST:-${REPO_ROOT}/ops/tmux/install-tmux-conf.sh}" ONION_TMUX_CONF="${OA_HOUSE:-${sb}/house.conf}" OA_SRCFAIL="${OA_SRCFAIL:-}" OA_NCLIENTS="${OA_NCLIENTS:-1}" OA_DISPFAIL="${OA_DISPFAIL:-}" OA_LCFAIL="${OA_LCFAIL:-}" ${OA_TMUX:+TMUX_PANE=%1} OA_SRV="${sb}/srv" OA_TLOG="${sb}/tlog" OA_CLOG="${sb}/clog" OA_SOLOG="${sb}/solog" \
@@ -72236,12 +72236,54 @@ OA_TMUX
     '  if [ -n "${inter}" ]; then' '  if false; then'
   # (d) FECHADA → reabre pelo abridor único, com o id e a pasta da conversa mais recente com o título
   _oa_d() { local r; r="$(OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" gamma)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|solog=$(tr '\n' '|' < "${sb}/solog")"
-    [ "${r%%$'\t'*}" = 0 ] && grep -qxF "gamma --resume 10000000-gnew --dir ${HM}/repoG" "${sb}/solog"; }
-  _oa_case "(d) fechada: reabre por session-open <nome> --resume <id> --dir <pasta>" _oa_d \
-    'args=("${NAME}" --resume "${id}" --dir "${d}")' 'args=("${NAME}")'
+    [ "${r%%$'\t'*}" = 0 ] && grep -qxF "gamma --resume 10000000-gnew --dir ${HM}/repoG --mode bypassPermissions" "${sb}/solog"; }
+  _oa_case "(d) fechada: reabre por session-open <nome> --resume <id> --dir <pasta> --mode <modo>" _oa_d \
+    'args=("${NAME}" --resume "${id}" --dir "${d}" --mode "${MODE}")' 'args=("${NAME}")'
+  # (m1) o modo PADRÃO da reabertura é bypassPermissions (D_ONION_ATTACH_DEFAULT_BYPASS_1207, ordem do maestro em 07/12)
+  _oa_m1() { local r; r="$(OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" gamma)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|solog=$(tr '\n' '|' < "${sb}/solog")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -q -- ' --mode bypassPermissions$' "${sb}/solog"; }
+  _oa_case "(m1) o modo padrão da reabertura é bypassPermissions" _oa_m1 \
+    'MODE="${ONION_ATTACH_MODE:-bypassPermissions}"' 'MODE="${ONION_ATTACH_MODE:-default}"'
+  # (m2) --mode troca o padrão (o maestro volta aos diálogos com --mode default)
+  _oa_m2() { local r; r="$(OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" gamma --mode default)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|solog=$(tr '\n' '|' < "${sb}/solog")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -q -- ' --mode default$' "${sb}/solog"; }
+  _oa_case "(m2) --mode default troca o padrão na reabertura" _oa_m2 \
+    '--mode) shift; MODE="${1:-}";' '--mode) shift; : "${1:-}";'
+  # (m3) modo fora da lista: rc 2 e nada reaberto (o session-open nem é chamado)
+  _oa_m3() { local r; r="$(OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" gamma --mode yolo)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|solog=$(tr '\n' '|' < "${sb}/solog")"
+    [ "${r%%$'\t'*}" = 2 ] && grep -qF 'fora da lista' <<< "${r}" && [ ! -s "${sb}/solog" ]; }
+  _oa_case "(m3) modo fora da lista recusa (rc 2) sem reabrir" _oa_m3 \
+    'case "${MODE}" in default|acceptEdits|plan|auto|dontAsk|bypassPermissions) ;; *)' 'case "${MODE}" in *) ;; xx)'
+  # (m4) ONION_ATTACH_MODE troca o padrão da máquina (a bancada isola a variável: o _oa_run a tira do ambiente de quem roda)
+  _oa_m4() { local r; r="$(OA_MODE=acceptEdits OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" gamma)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|solog=$(tr '\n' '|' < "${sb}/solog")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -q -- ' --mode acceptEdits$' "${sb}/solog"; }
+  _oa_case "(m4) ONION_ATTACH_MODE troca o padrão da reabertura" _oa_m4 \
+    'MODE="${ONION_ATTACH_MODE:-bypassPermissions}" MODE_SRC="padrão"' 'MODE="bypassPermissions" MODE_SRC="padrão"'
+  # (m5) ONION_ATTACH_MODE ruim não quebra o --install (onde o modo não entra): rc 0 (achado do refutador, 07/12)
+  _oa_m5() { local r; r="$(OA_MODE=Bypass _oa_run "$1" --install --dry-run)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 0 ]; }
+  _oa_case "(m5) ONION_ATTACH_MODE fora da lista não quebra o --install" _oa_m5 \
+    '[ "${MODE_SRC}" != "--mode" ] || check_mode' 'check_mode'
+  # (m6) mas na REABERTURA o ONION_ATTACH_MODE ruim recusa (rc 2), nomeando a origem, sem chamar o session-open
+  _oa_m6() { local r; r="$(OA_MODE=Bypass OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" gamma)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|solog=$(tr '\n' '|' < "${sb}/solog")"
+    [ "${r%%$'\t'*}" = 2 ] && grep -qF 'vindo de ONION_ATTACH_MODE' <<< "${r}" && [ ! -s "${sb}/solog" ]; }
+  _oa_case "(m6) ONION_ATTACH_MODE fora da lista recusa na reabertura" _oa_m6 \
+    'check_mode
+args=("${NAME}"' 'args=("${NAME}"'
+  # (m7) sessão VIVA com --mode digitado: entra e AVISA que o modo não se aplica (nunca ignora calado)
+  _oa_m7() { local r; r="$(_oa_run "$1" alpha --mode default)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -qF 'não se aplica' <<< "${r}"; }
+  _oa_case "(m7) sessão viva com --mode avisa que o modo não se aplica" _oa_m7 \
+    'warn_live_mode() { [ "${MODE_SRC}" != "--mode" ] ||' 'warn_live_mode() { true ||'
+  # (m8) a lista inteira de modos do session-open é aceita (o mutante que recusa `auto` sobrevivia: refutador, 07/12)
+  _oa_m8() { local m r; for m in default acceptEdits plan auto dontAsk bypassPermissions; do
+      r="$(OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" gamma --mode "${m}")"; OA_WHY="modo ${m}: $(tr '\t' ' ' <<< "${r}")"
+      [ "${r%%$'\t'*}" = 0 ] && grep -q -- " --mode ${m}\$" "${sb}/solog" || return 1; done; }
+  _oa_case "(m8) os seis modos do session-open são aceitos na reabertura" _oa_m8 \
+    'default|acceptEdits|plan|auto|dontAsk|bypassPermissions) ;; *) die "modo' 'default|acceptEdits|plan|dontAsk|bypassPermissions) ;; *) die "modo'
   # (d2) a pasta é a de ONDE a conversa nasceu (repoG), nunca o último cwd (a worktree): mutante no leitor de conversa
   _oa_d2() { local r; r="$(OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" gamma)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|solog=$(tr '\n' '|' < "${sb}/solog")"
-    grep -q -- "--dir ${HM}/repoG\$" "${sb}/solog"; }
+    grep -q -- "--dir ${HM}/repoG --mode " "${sb}/solog"; }
   _oa_case_tr "(d2) a pasta é a do nascimento da conversa, não o último cwd" _oa_d2 \
     'if launch is None and enc(c) == folder: launch = c' 'launch = c'
   # (d3) histórico de reinícios (mesma pasta, longe no tempo): a mais recente, e as antigas DITAS
@@ -72262,7 +72304,7 @@ OA_TMUX
     'if [ $(( m1 - m2 )) -le "${AMBIG_SECS}" ] || [ -n "${other_dir}" ]; then' 'if [ $(( m1 - m2 )) -le "${AMBIG_SECS}" ]; then'
   # (e3) --resume <id> depois do ambíguo: reabre AQUELA conversa, com a pasta dela
   _oa_e3() { local r; r="$(OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" eps --resume 30000000-e2)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|solog=$(tr '\n' '|' < "${sb}/solog")"
-    [ "${r%%$'\t'*}" = 0 ] && grep -qxF "eps --resume 30000000-e2 --dir ${HM}/repoE2" "${sb}/solog"; }
+    [ "${r%%$'\t'*}" = 0 ] && grep -qxF "eps --resume 30000000-e2 --dir ${HM}/repoE2 --mode bypassPermissions" "${sb}/solog"; }
   _oa_case "(e3) --resume escolhe a conversa depois do ambíguo" _oa_e3 \
     '  row="$(bash "${TRANSCRIPT}" by-id "${RESUME}"' '  row="$(bash "${TRANSCRIPT}" by-title "${NAME}"'
   # (n1) --resume <id> cuja conversa tem OUTRO título: avisa no stderr e reabre assim mesmo (não recusa)
