@@ -54492,10 +54492,16 @@ run_task_progress_selftests() {
      && ! grep -qF 'Até 2026-10-11 era "proporcional às fases do plano"' "${REPO_ROOT}/.claude/utils/task-manager/adapters/zoho.md"; then
     miss="${miss} zoho.md(fórmula-antiga-viva)"
   fi
-  # a REGRA mora no irmão (SAC-887): a tabela de bordas e o arredondamento não podem sumir dele calados
-  grep -qF '| sem subtasks, ou todas canceladas | 0 | `none` |' "${REPO_ROOT}/.claude/utils/task-manager/progress-derivation.md" \
-    && grep -qF '**Arredondamento para baixo**' "${REPO_ROOT}/.claude/utils/task-manager/progress-derivation.md" \
-    || miss="${miss} progress-derivation.md(regra-sem-tabela)"
+  # a REGRA mora no irmão (SAC-887): cada linha da tabela de bordas (uma por caso, os 4 métodos) e o
+  # arredondamento não podem sumir dele calados (achado do refutador: ancorar uma linha só deixava 4 sumirem)
+  local pd="${REPO_ROOT}/.claude/utils/task-manager/progress-derivation.md" row
+  for row in '| todas as subtasks do total com pontos, soma > 0 | sem as canceladas | `story_points` |' \
+             '| nenhuma com pontos | sem as canceladas | `count` |' \
+             '| algumas com pontos, outras sem | sem as canceladas | `mixed` |' \
+             '| todas com pontos e soma 0 | sem as canceladas | `count` |' \
+             '| sem subtasks, ou todas canceladas | 0 | `none` |' '**Arredondamento para baixo**'; do
+    grep -qF -- "${row}" "${pd}" || { miss="${miss} progress-derivation.md(regra-sem-tabela: ${row%% |*})"; break; }
+  done
   if [ -z "${miss}" ]; then record_pass "task-progress: (c) interface, a regra (progress-derivation.md, com a tabela de bordas) e 7 consumidores citam progress.sh; nem a fórmula das fases no Zoho nem o % fixo no pre-pr"
   else record_fail "task-progress: (c) consumidor sem o helper" "${miss}"; fi
   # (d) a dependência é DECLARADA: os 5 adapters dizem se leem os pontos (estimate.points_read)
