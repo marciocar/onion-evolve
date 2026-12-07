@@ -13,11 +13,14 @@
 | `KG_TASKS_RETRIES` | não | tentativas no conflito dos verbos que relêem (default 20) |
 | `KG_TASKS_HOLD_S` | não | só para a bancada: segundos de pausa entre ler e gravar (teto 10), para sobrepor processos de verdade |
 
-Sem `KG_TASKS_ROOT` o executável sai com rc 2: nunca cai num default dentro do repo.
+Sem `KG_TASKS_ROOT` o executável sai com rc 2: nunca cai num default dentro do repo. Não há default no código; o
+caminho recomendado `$HOME/.local/share/onion/kg-tasks/<repo>` (o que a VPS do core usa, combinado com a vps-ops);
+o primeiro uso de verdade espera o backup cifrado desse caminho (SAC-879).
 
 **Durabilidade:** o armazém é `VersionedStore` (cabeça em disco, `.kg-store/events.jsonl` e `.kg-store/blobs/`): o
-histórico por card fica, sem git. Não há caminho padrão e nenhum backup o cobre ainda: o caminho escolhido entra no
-backup cifrado antes da primeira escrita de verdade (SAC-879).
+histórico por card fica, sem git, e é verificável: cada evento aponta para um blob cujo sha256 confere, e os seq são
+contínuos (caso `history` da bancada, com blob apagado, adulterado e buraco no seq reprovando). Nenhum backup o cobre
+ainda: o caminho recomendado entra no backup cifrado antes da primeira escrita de verdade (SAC-879).
 
 **Limites declarados:** o `env-check.sh --test` roda um `item.list`, e o init do armazém cria a raiz se ela não existe
 (o teste de conexão tem esse efeito). Raiz dentro de pasta `.git` sai rc 2; um repo bare fora de `.git` não é

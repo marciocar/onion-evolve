@@ -135,8 +135,10 @@ ZOHO_ACCOUNTS_HOST=https://accounts.zoho.com   # opcional: troque por .eu / .in 
 **kg (local, a fonte das tarefas no grafo):**
 ```env
 TASK_MANAGER_PROVIDER=kg
-KG_TASKS_ROOT=/caminho/absoluto/fora/de/worktree/tasks   # não é segredo; o kg_store recusa armazém dentro de worktree git
+KG_TASKS_ROOT=$HOME/.local/share/onion/kg-tasks/<repo>   # absoluto (expanda o $HOME); não é segredo; o kg_store recusa armazém dentro de worktree git
 ```
+- `KG_TASKS_ROOT` segue obrigatório (não há default no código): caminho recomendado `$HOME/.local/share/onion/kg-tasks/<repo>` (o que a VPS do core usa, combinado com a vps-ops);
+o primeiro uso de verdade espera o backup cifrado desse caminho (SAC-879)
 - Sem rede e sem chave: cada card vira um grafo `cards/kg-<n>.kg.yaml` no armazém (adapter: `.claude/utils/task-manager/adapters/kg.md`)
 - Exige `python3`, PyYAML e a kg-ssot vendorizada em `vendor/kg-ssot/`; o `--test` abre o armazém e lista
 
