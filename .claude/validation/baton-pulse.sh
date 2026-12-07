@@ -6,8 +6,8 @@
 # e, no /loop, «tem sessão parada com trabalho pronto?». Pedido do maestro em 2026-11-12: «as sessões ficam ociosas
 # esperando algo mas poderiam tocar outras tarefas que são necessárias, e a batuta serviria para isso».
 # É o NÍVEL 0 da escada selada (D_AUTOMATION_LEVELS_0_TO_2_SCHEDULED_1111): MEDE, LÊ e, desde a fase 2, OFERTA (informa
-# o card pronto; não despacha). Não grava grafo, não manda mensagem. Grava só o cache curto do backlog e, com --record,
-# o TSV de pulsos, ambos fora do repo. Quem pergunta às sessões é a sessão que roda o /meta:baton (SendMessage), nunca este script.
+# o card pronto; não despacha). Não grava grafo, não manda mensagem. Grava só o cache curto do backlog, o cache do parse dos
+# transcripts de subagente (<state>/agent-parse-cache.json) e, com --record, o TSV de pulsos, todos fora do repo. Quem pergunta às sessões é a sessão que roda o /meta:baton (SendMessage), nunca este script.
 #
 # ── DESCOBERTA POR REFERÊNCIA, COM FONTE EM CADA LINHA ──────────────────────────────────────────
 #   sessões   (1) a lista de peers do harness: `claude agents --json` (a interface suportada; a mesma que a linha de
@@ -167,7 +167,7 @@
 #   BATON_CONFIG_DIRS=<dir[:dir]> (pastas de config extras; fonte de produção, não override: sai na linha «pastas de config»)
 #   BATON_LINEAR_ARCHIVE=<linear-archive.sh> (bancada: o arquivador falso)  BATON_LINEAR_ARCHIVE_TTL_S=<seg> (cache, padrão 600)
 #   BATON_CYCLE_JOBS=<n> (workers da varredura da trava do ciclo, padrão 4)  BATON_AGENT_CACHE=0 (desliga o cache do parse dos
-#   transcripts de subagente entre batidas, em <state>/agent-parse-cache.json; SAC-855: o pulso caiu de ~195 s para ~40 s)
+#   transcripts de subagente entre batidas, em <state>/agent-parse-cache.json; SAC-855: o pulso caiu de 196 s para ~40 s, medido em 06/12)
 # TETO DO LINEAR (SAC-727, 2026-12-03): no --markdown, a seção «Teto de ativos do Linear» chama o ops/linear-archive.sh (core-only;
 #   fora do core a seção não aparece). Sem --linear-archive-apply é DRY-RUN (diz quantos ativos e o que arquivaria); com
 #   ele, acima do limiar (230) faz backup integral e arquiva os concluídos e cancelados, nunca card aberto nem épico com fatia
@@ -282,9 +282,28 @@ TMPD="$(mktemp -d)"; DC_PID=""
 # o censo roda em segundo plano (SAC-855): interrompido o pulso, ele não fica órfão escrevendo num TMPD apagado
 # o kill vai aos FILHOS primeiro: o bash do censo roda o Python em primeiro plano, e matar só o bash deixava o Python
 # órfão (apontado pelo refutador isolado, medido pelo autor: VIVO depois do kill)
-trap '[ -n "${DC_PID:-}" ] && { pkill -TERM -P "${DC_PID}" 2>/dev/null; kill "${DC_PID}" 2>/dev/null; }; rm -rf "${TMPD}"' EXIT
+# INT/TERM saem pelo exit, que dispara o EXIT: Ctrl-C também colhe o censo (revisor do pré-PR), sem limpar duas vezes
+_bp_cleanup() { [ -n "${DC_PID:-}" ] && { pkill -TERM -P "${DC_PID}" 2>/dev/null; kill "${DC_PID}" 2>/dev/null; }; rm -rf "${TMPD}"; }
+trap _bp_cleanup EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
 if [ "${PEERS}" = "-" ]; then cat > "${TMPD}/peers.json"; PEERS="${TMPD}/peers.json"; fi
 [ -z "${PEERS}" ] || [ -r "${PEERS}" ] || { echo "baton-pulse: --peers ilegível: ${PEERS}" >&2; exit 2; }
+
+# ── carga ── medida ANTES de lançar o censo em fundo (SAC-855, revisor do pré-PR): o censo ao lado inflava a
+# carga que o pulso reporta e que o DESPACHAR compara com a régua.
+LOAD_LINE=""
+if [ -r /proc/loadavg ]; then LOAD_LINE="load1 $(cut -d' ' -f1 /proc/loadavg)"; else LOAD_LINE="não medida (/proc/loadavg ilegível)"; fi
+_ll="$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)/ops/load-lease.sh"
+if [ -f "${_ll}" ]; then
+  bash "${_ll}" check >/dev/null 2>&1; case "$?" in 0) LOAD_LINE="${LOAD_LINE} · lease livre" ;; 3) LOAD_LINE="${LOAD_LINE} · lease OCUPADO (load ≥ HIGH)" ;; *) LOAD_LINE="${LOAD_LINE} · lease não mediu" ;; esac
+else LOAD_LINE="${LOAD_LINE} · lease ausente neste papel"; fi
+# o número da carga e o RESUME da régua, para o DESPACHAR (SAC-584). BATON_LOADAVG troca a fonte (bancada).
+LOAD1="$(LC_ALL=C awk 'NR==1 { print $1 }' "${BATON_LOADAVG:-/proc/loadavg}" 2>/dev/null)"
+case "${LOAD1}" in ''|*[!0-9.]*) LOAD1="" ;; esac
+RESUME_RULE="${ONION_LOAD_RESUME:-}"
+if [ -z "${RESUME_RULE}" ] && [ -r "${_ll%.sh}.conf" ]; then
+  RESUME_RULE="$(LC_ALL=C awk -F= '$0 !~ /^[[:space:]]*#/ && $1 == "ONION_LOAD_RESUME" { sub(/^[^=]*=/, ""); gsub(/[[:space:]]/, ""); print; exit }' "${_ll%.sh}.conf")"
+fi
+case "${RESUME_RULE}" in ''|*[!0-9.]*) RESUME_RULE="12" ;; esac
 
 # ── o que está em voo: o decide-census.sh, achado AO LADO (por referência, nunca reimplementado) ──
 DC_RC=""; DC_PID=""; DC_FILE="${TMPD}/decide.tsv"
@@ -338,22 +357,6 @@ while IFS= read -r _cd || [ -n "${_cd}" ]; do
   fi
   printf '%s\t%s\t%s\n' "${_cd}" "${_cf}" "${_cs}" >> "${TMPD}/cfg.tsv"
 done < "${TMPD}/cfg.list"
-
-# ── carga ──
-LOAD_LINE=""
-if [ -r /proc/loadavg ]; then LOAD_LINE="load1 $(cut -d' ' -f1 /proc/loadavg)"; else LOAD_LINE="não medida (/proc/loadavg ilegível)"; fi
-_ll="$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)/ops/load-lease.sh"
-if [ -f "${_ll}" ]; then
-  bash "${_ll}" check >/dev/null 2>&1; case "$?" in 0) LOAD_LINE="${LOAD_LINE} · lease livre" ;; 3) LOAD_LINE="${LOAD_LINE} · lease OCUPADO (load ≥ HIGH)" ;; *) LOAD_LINE="${LOAD_LINE} · lease não mediu" ;; esac
-else LOAD_LINE="${LOAD_LINE} · lease ausente neste papel"; fi
-# o número da carga e o RESUME da régua, para o DESPACHAR (SAC-584). BATON_LOADAVG troca a fonte (bancada).
-LOAD1="$(LC_ALL=C awk 'NR==1 { print $1 }' "${BATON_LOADAVG:-/proc/loadavg}" 2>/dev/null)"
-case "${LOAD1}" in ''|*[!0-9.]*) LOAD1="" ;; esac
-RESUME_RULE="${ONION_LOAD_RESUME:-}"
-if [ -z "${RESUME_RULE}" ] && [ -r "${_ll%.sh}.conf" ]; then
-  RESUME_RULE="$(LC_ALL=C awk -F= '$0 !~ /^[[:space:]]*#/ && $1 == "ONION_LOAD_RESUME" { sub(/^[^=]*=/, ""); gsub(/[[:space:]]/, ""); print; exit }' "${_ll%.sh}.conf")"
-fi
-case "${RESUME_RULE}" in ''|*[!0-9.]*) RESUME_RULE="12" ;; esac
 
 # ── backlog do task manager (fase 2, SAC-507): no máximo UMA leitura por batida, com cache curto ──
 # O tm.sh resolve o provider e lê a chave do .env como DADO (tm.sh, «Segredo»): este script nunca abre o .env.
@@ -952,18 +955,22 @@ def _agent_parse(path):
 agent_cache_ver = os.environ.get('BATON_SELF_SHA') or ''
 AGENT_CACHE_ON = os.environ.get('BATON_AGENT_CACHE', '1') != '0' and bool(agent_cache_ver)
 agent_cache_path = os.path.join(state_dir, 'agent-parse-cache.json')
-AGENT_CACHE, AGENT_CACHE_SEEN, agent_cache_hits = {}, {}, 0
+AGENT_CACHE, AGENT_CACHE_SEEN, agent_cache_hits, agent_cache_calls = {}, {}, 0, 0
+# a entrada só vale com TODAS as chaves que o agent_state lê: cache truncado ou adulterado relê, nunca derruba o pulso
+AGENT_P_KEYS = ('pend', 'cmd', 'handback', 'last_ts', 'mtime', 'last_type', 'txt_final', 'interrupted', 'k137')
+def agent_p_ok(p): return isinstance(p, dict) and (isinstance(p.get('err'), str) or all(k in p for k in AGENT_P_KEYS))
 if AGENT_CACHE_ON:
     try:
         with open(agent_cache_path, encoding='utf-8') as _fh: _c = json.load(_fh)
         if isinstance(_c, dict) and _c.get('v') == agent_cache_ver and isinstance(_c.get('e'), dict): AGENT_CACHE = _c['e']
     except (OSError, ValueError): AGENT_CACHE = {}
 def agent_parse_cached(path):
-    global agent_cache_hits
+    global agent_cache_hits, agent_cache_calls
+    agent_cache_calls += 1
     try: st = os.stat(path); key = [st.st_size, st.st_mtime_ns]
     except OSError: return _agent_parse(path)   # sumiu: o parse diz «ilegível», sem cache
     hit = AGENT_CACHE.get(path) if AGENT_CACHE_ON else None
-    if isinstance(hit, dict) and hit.get('key') == key and isinstance(hit.get('p'), dict):
+    if isinstance(hit, dict) and hit.get('key') == key and agent_p_ok(hit.get('p')):
         agent_cache_hits += 1; AGENT_CACHE_SEEN[path] = hit; return hit['p']
     p = _agent_parse(path)
     if AGENT_CACHE_ON: AGENT_CACHE_SEEN[path] = {'key': key, 'p': p}
@@ -1691,6 +1698,9 @@ print('\n## Subagentes das sessões vivas (transcript em <projects>/*/<sessão>/
 if not agents_measured: print('- NÃO MEDIDO (sem diretório de transcripts): não é «nenhum parado»')
 for a in AG:
     if a['cls'] != 'AGENT_DONE': print(f'- {a["cls"]} `{a["aid"]}` · sessão `{a["sid"][:8]}` · {a["desc"] or "—"} · {a["note"]}' + (f' · pendente: {md_code(a["cmd"])}' if a['cmd'] else ''))
+if agents_measured:
+    if AGENT_CACHE_ON: print(f'- cache do parse: {agent_cache_hits}/{agent_cache_calls} acertos ({tilde(agent_cache_path)})')
+    else: print('- cache do parse: desligado (' + ('BATON_AGENT_CACHE=0' if os.environ.get('BATON_AGENT_CACHE', '1') == '0' else 'sem BATON_SELF_SHA') + '): relê todos os transcripts')
 if agents_measured: print(f'- AGENT_DONE: {acnt["AGENT_DONE"]} (terminados, não listados; --tsv lista todos)' + ('' if AG else ' · nenhum transcript de subagente nas sessões vivas'))
 print('\n## Peças (sessão dona por peça: owner_session → owners.tsv → core; aviso, nunca bloqueio)')
 for p in PIECES:
