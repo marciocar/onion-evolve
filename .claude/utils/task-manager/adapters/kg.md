@@ -14,7 +14,7 @@
 | `KG_TASKS_HOLD_S` | não | só para a bancada: segundos de pausa entre ler e gravar (teto 10), para sobrepor processos de verdade |
 
 Sem `KG_TASKS_ROOT` o executável sai com rc 2: nunca cai num default dentro do repo. Não há default no código; o
-caminho **provisório, para teste** (sem selo; ainda passa pela consulta sobre a escrita de sessões em outras máquinas) `$HOME/.local/share/onion/kg-tasks/<repo>`, combinado com a vps-ops;
+caminho **recomendado, PROVISÓRIO** `$HOME/.local/share/onion/kg-tasks/<repo>`, combinado com a vps-ops: ele ainda depende da decisão de como sessões em outras máquinas escrevem no armazém (SAC-881, a troca do Linear pelo grafo);
 o primeiro uso de verdade espera o backup cifrado desse caminho (SAC-879).
 
 **Durabilidade:** o armazém é `VersionedStore` (cabeça em disco, `.kg-store/events.jsonl` e `.kg-store/blobs/`): o
