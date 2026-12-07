@@ -2,10 +2,10 @@
  "base": "origin/main",
  "began_at": "2026-12-07T12:18:09.029Z",
  "card": "SAC-887",
- "code_id": "6e1a7ba1c86c0447bb27dbaf3d5c9d259d0994a4d51ee757d07acafb0db52155",
+ "code_id": "2b590e48ac9e3ea44cfdd0990e01c1779cce62d0010e86d540105e4813c533cf",
  "delivery": "pr",
  "path": "full",
- "pre_pr_head": "e72b5e648639769c243a00f2aea4dc9885f02e5d",
+ "pre_pr_head": "93f779ee653842ff121debcec8e09f969937c007",
  "receipt_policy": "required",
  "schema": "onion.cycle-stamp/v1",
  "stages": {
@@ -14,7 +14,7 @@
    "receipt": null
   },
   "pre-pr": {
-   "done_at": "2026-12-07T16:16:23.869Z",
+   "done_at": "2026-12-07T17:12:38.199Z",
    "receipt": {
     "at": "2026-12-07T13:41:33.555387Z",
     "command": "engineer:pre-pr",
