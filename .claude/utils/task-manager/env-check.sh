@@ -37,9 +37,9 @@ set -uo pipefail
 umask 077
 
 ENV_FILE=".env"; ENV_EXPLICIT=0; MODE=""; ARG=""
-PROVIDERS=(jira clickup asana linear zoho none)
+PROVIDERS=(jira clickup asana linear zoho kg none)
 # chaves que NÃO são segredo e que comandos precisam ler (ids, hosts, escolhas de transporte)
-SAFE_KEYS_RE='^(TASK_MANAGER_(PROVIDER|TRANSPORT)|FORGE_(PROVIDER|TRANSPORT)|FEDERATION_(LEDGER|MEMBER_ID)|[A-Z]+_DEFAULT_[A-Z_]*ID|[A-Z]+_WORKSPACE_ID|LINEAR_TEAM_ID|JIRA_(PROJECT_KEY|HOST|API_VERSION|AUTH_TYPE)|ZOHO_(PORTAL_ID|ACCOUNTS_HOST)|ASANA_DEFAULT_WORKSPACE)$'
+SAFE_KEYS_RE='^(TASK_MANAGER_(PROVIDER|TRANSPORT)|FORGE_(PROVIDER|TRANSPORT)|FEDERATION_(LEDGER|MEMBER_ID)|[A-Z]+_DEFAULT_[A-Z_]*ID|[A-Z]+_WORKSPACE_ID|LINEAR_TEAM_ID|JIRA_(PROJECT_KEY|HOST|API_VERSION|AUTH_TYPE)|ZOHO_(PORTAL_ID|ACCOUNTS_HOST)|KG_TASKS_ROOT|ASANA_DEFAULT_WORKSPACE)$'
 die() { printf 'env-check: %s\n' "$*" >&2; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -56,7 +56,7 @@ required() {
   case "$1" in
     jira) echo "JIRA_HOST JIRA_EMAIL JIRA_API_TOKEN" ;; clickup) echo "CLICKUP_API_TOKEN" ;;
     asana) echo "ASANA_ACCESS_TOKEN" ;; linear) echo "LINEAR_API_KEY" ;;
-    zoho) echo "ZOHO_CLIENT_ID ZOHO_CLIENT_SECRET ZOHO_PORTAL_ID" ;; none) echo "" ;; *) return 1 ;;
+    zoho) echo "ZOHO_CLIENT_ID ZOHO_CLIENT_SECRET ZOHO_PORTAL_ID" ;; kg) echo "KG_TASKS_ROOT" ;; none) echo "" ;; *) return 1 ;;
   esac
 }
 # abertura de verdade: sob sandbox `[ -r ]` responde legível para arquivo que o processo não consegue abrir (medido com bwrap)

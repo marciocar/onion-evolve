@@ -1,0 +1,38 @@
+# kg (local, sem rede) — SAC-853, 2026-12-07. Fonte das tarefas no grafo (decisão D_ONION_TRACKER_SOURCE_WINDOW_SPLIT_1205,
+# opção A). Formato e semântica em ../interface.md §Capacidades. Cobrada pela REGRA 103 (declaração × prosa kg.md) e pela
+# REGRA 104 (declaração × executável kg.py). Topologia medida: docs/onion/graph/tm-kg-provider-2026-12.kg.yaml.
+capability	requirement	status	api_version	source	note
+item.create	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 item.create:	um grafo por card (cards/kg-<n>.kg.yaml); relê e tenta de novo no conflito
+item.read	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 item.read:	
+item.update	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 item.update:	
+item.delete	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+item.archive	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+item.unarchive	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+item.list	optional	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 item.list:	o que o pulso da batuta lê; envelope count/truncated/issues do linear.py
+hierarchy.subtask_create	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 hierarchy.subtask_create:	
+hierarchy.subtask_list	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 hierarchy.subtask_list:	
+hierarchy.epic	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+status.transition	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 status.transition:	sem retry: conflito sai rc 1 com reason conflict
+priority.set	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+estimate.points	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+estimate.points_read	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+estimate.time	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+due_date.set	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+comment.add	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 comment.add:	relê e tenta de novo no conflito
+comment.list	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 comment.list:	
+activity.list	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+hierarchy.context	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+attachment.add	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+attachment.list	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+attachment.read	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+inline.refs	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+label.set	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+iteration.assign	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+link.create	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+search.query	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 search.query:	
+search.paginate	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+bulk.create	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+bulk.update	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+project.list	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 project.list:	
+project.read	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 project.read:	
+id.validate	required	implemented	kg-contract v4	local	KG-<n>

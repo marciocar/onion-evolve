@@ -1,0 +1,496 @@
+#!/usr/bin/env python3
+"""adapters/kg.py — provider LOCAL `kg` do task manager: a FONTE das tarefas é o grafo (SAC-853).
+
+Executa a decisão D_ONION_TRACKER_SOURCE_WINDOW_SPLIT_1205 (opção A: fonte no grafo, Linear como janela de mão
+única). Sobe do spike SAC-837 e segue a topologia MEDIDA em docs/onion/graph/tm-kg-provider-2026-12.kg.yaml
+(D_TM_KG_TOPOLOGIA_CARD_PARTITION_20261207): um armazém por instalação, UM GRAFO POR CARD.
+
+O armazém é o kg_store da kg-ssot (vendor/kg-ssot/tools/kg_store.py), backend `versioned`: a cabeça em disco mais o
+registro de eventos em `.kg-store/`. Toda gravação passa pelo contrato v4 (MUST) e pela trava do armazém (flock
+exclusivo, um escritor por vez para todas as sessões) com o sha otimista por grafo, logo por card. Sem rede, sem chave.
+
+Configuração: KG_TASKS_ROOT = caminho ABSOLUTO do armazém, fora de qualquer worktree git (o kg_store recusa disco e
+versionado dentro de worktree). Lido do ambiente e, na falta, do .env COMO DADO pelo env-check.sh (`--get`), nunca
+executado. Sem ele o adapter sai com rc 2: nunca cai num default dentro do repo.
+
+Modelo do card (cunhagem do Onion, extensão x_* FORA do contrato v4; o perfil de tarefa no contrato é da kg-ssot):
+  cards/kg-<n>.kg.yaml  · nó KG_<n> (node_type artifact; label = título; narrative = descrição) + âncora KG_<n>_BOARD
+  x_task: {key, state, created_at, updated_at, priority, project?, parent?, history[], comments[]}
+  `status` do contrato deriva do estado: Done → done, Canceled → superseded, o resto → open.
+  A mãe de uma subtarefa vai em x_task.parent (chave KG-<n>), nunca em aresta entre grafos.
+
+Concorrência:
+  item.create, hierarchy.subtask_create, comment.add  relêem e tentam de novo no conflito (até KG_TASKS_RETRIES,
+      default 20): não dependem do que o outro escreveu.
+  status.transition, item.update  NÃO tentam de novo: gravam com o sha lido (ou o --expected-sha256 do chamador); no
+      conflito saem rc 1 com reason conflict e a cabeça atual, e quem chamou relê e decide.
+
+Saída: JSON em stdout · erros em pt-BR em stderr · rc 0 ok, 1 recusado (conflito, contrato, não achado),
+2 uso ou configuração.
+"""
+import datetime
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+REPO = HERE.parents[3]
+sys.path.insert(0, str(REPO / "vendor" / "kg-ssot" / "tools"))
+import kg_store  # noqa: E402
+import yaml  # noqa: E402
+
+CAPABILITIES = ["item.create", "item.read", "item.update", "item.list", "hierarchy.subtask_create",
+                "hierarchy.subtask_list", "status.transition", "comment.add", "comment.list", "search.query",
+                "project.list", "project.read", "id.validate"]
+# estado → (type do vocabulário do Linear, que o pulso e o /engineer:cycle leem; status do contrato)
+STATES = {"Backlog": ("backlog", "open"), "Todo": ("unstarted", "open"), "In Progress": ("started", "open"),
+          "In Review": ("started", "open"), "Done": ("completed", "done"), "Canceled": ("canceled", "superseded")}
+KEY_RE = re.compile(r"^KG-([1-9][0-9]{0,8})$")
+NAME_RE = re.compile(r"^cards/kg-([1-9][0-9]{0,8})\.kg\.yaml$")
+LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+class TmError(Exception):
+    def __init__(self, msg, rc=1, extra=None):
+        super().__init__(msg)
+        self.rc, self.extra = rc, extra or {}
+
+
+# ── armazém ──────────────────────────────────────────────────────────────────────────────────────────
+def root_path():
+    root = os.environ.get("KG_TASKS_ROOT", "").strip()
+    env_file = os.environ.get("TM_ENV_FILE", "")
+    if not root and env_file:
+        r = subprocess.run(["bash", str(HERE.parent / "env-check.sh"), "--env", env_file, "--get", "KG_TASKS_ROOT"],
+                           capture_output=True, text=True, timeout=15)
+        root = r.stdout.strip() if r.returncode == 0 else ""
+    if not root:
+        raise TmError("KG_TASKS_ROOT ausente (nem no ambiente, nem no .env): diga o caminho ABSOLUTO do armazém de "
+                      "tarefas, fora de worktree git — rode /meta:setup-integration", 2)
+    if not os.path.isabs(root):
+        raise TmError(f"KG_TASKS_ROOT precisa ser caminho absoluto (recebi '{root}')", 2)
+    return root
+
+
+def store():
+    root = root_path()
+    try:
+        os.makedirs(root, exist_ok=True)
+        return kg_store.VersionedStore(root, init=True)
+    except OSError as exc:
+        raise TmError(f"não consegui criar o armazém {root}: {exc}", 2)
+    except kg_store.StoreError as exc:
+        raise TmError(f"armazém recusado em {root}: {exc}", 2)
+
+
+def name_of(key):
+    return f"cards/{key.lower()}.kg.yaml"
+
+
+def check_key(key):
+    if not isinstance(key, str) or not KEY_RE.match(key):
+        raise TmError(f"id de card inválido: '{key}' (forma KG-<n>)", 2)
+    return key
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+def load(st, key):
+    """(doc, sha) do grafo do card; NotFound vira rc 1."""
+    try:
+        text = st.read(name_of(key))
+    except kg_store.NotFound:
+        raise TmError(f"card não encontrado: {key}")
+    return yaml.load(text, Loader=LOADER), kg_store.sha256(text)
+
+
+def card_node(doc, key):
+    nid = key.replace("-", "_")
+    node = next((n for n in doc.get("nodes", []) if n.get("id") == nid and "x_task" in n), None)
+    if node is None:
+        raise TmError(f"o grafo de {key} não tem o nó {nid} com x_task")
+    return node
+
+
+def dump(doc):
+    return yaml.safe_dump(doc, allow_unicode=True, sort_keys=False, width=1000)
+
+
+def all_cards(st):
+    """[(key, node)] de todos os cards do armazém, lidos sem trava (leitura da cabeça)."""
+    out = []
+    for name in st.list():
+        m = NAME_RE.match(name)
+        if not m:
+            continue
+        key = f"KG-{m.group(1)}"
+        try:
+            doc = yaml.load(st.read(name), Loader=LOADER)
+            out.append((key, card_node(doc, key)))
+        except (kg_store.StoreError, TmError, yaml.YAMLError) as exc:
+            print(f"tm(kg): aviso: {name} ilegível, fora da leitura: {exc}", file=sys.stderr)
+    return out
+
+
+def write(st, key, doc, message, expected):
+    res = st.write(name_of(key), dump(doc), message=message, expected_sha256=expected)
+    if res["written"]:
+        return res
+    extra = {"reason": res["reason"], "head_sha256": res["sha256"]}
+    if res.get("verdict") and res["reason"] == "gate":
+        extra["verdict"] = [r for r in res["verdict"]["results"] if r["verdict"] == "FAIL"]
+    if res.get("error"):
+        extra["error"] = res["error"]
+    raise TmError(f"{message}: armazém recusou ({res['reason']}); nada gravado", 1, extra)
+
+
+# ── visão (a mesma forma do item.read/item.list do linear.py, nos campos que os consumidores leem) ──────
+def view(key, node, full=False, with_description=True):
+    xt = node["x_task"]
+    out = {"id": key, "identifier": key, "title": node.get("label", ""), "url": None,
+           "priority": xt.get("priority", 0), "estimate": None,
+           "createdAt": xt.get("created_at"), "updatedAt": xt.get("updated_at"),
+           "dueDate": None, "archivedAt": None,
+           "state": {"name": xt["state"], "type": STATES.get(xt["state"], ("backlog", "open"))[0]},
+           "team": {"key": "KG"}, "project": {"name": xt["project"]} if xt.get("project") else None,
+           "parent": {"identifier": xt["parent"]} if xt.get("parent") else None, "labels": {"nodes": []}}
+    if with_description:
+        out["description"] = node.get("narrative", "")
+    if full:
+        out["comments"] = [{"id": f"{key}#c{i + 1}", "body": c.get("body", ""), "createdAt": c.get("at"),
+                            "user": {"name": c.get("by")} if c.get("by") else None}
+                           for i, c in enumerate(xt.get("comments", []))]
+        out["activity"] = [{"createdAt": h.get("at"), "actor": h.get("by"),
+                            "changes": [{"field": "state", "from": h.get("from"), "to": h.get("to")}]}
+                           for h in xt.get("history", []) if h.get("from") is not None]
+        out["source"] = {"provider": "kg", "graph": name_of(key), "node": key.replace("-", "_")}
+    return out
+
+
+# ── argumentos (molde do linear.py: --opção valor e posicionais) ──────────────────────────────────────
+def opts(args, names, flags=()):
+    o, pos, i = {}, [], 0
+    while i < len(args):
+        a = args[i]
+        if a.startswith("--"):
+            k = a[2:].replace("-", "_")
+            if k in flags:
+                o[k] = True
+                i += 1
+                continue
+            if k not in names:
+                raise TmError(f"opção desconhecida: {a}", 2)
+            if i + 1 >= len(args):
+                raise TmError(f"{a} exige valor", 2)
+            o[k] = args[i + 1]
+            i += 2
+        else:
+            pos.append(a)
+            i += 1
+    return o, pos
+
+
+def need(pos, n, usage):
+    if len(pos) != n:
+        raise TmError(f"uso: tm.sh {usage}", 2)
+
+
+def body_of(o, pos, usage):
+    if "body_file" in o:
+        try:
+            return pathlib.Path(o["body_file"]).read_text(encoding="utf-8")
+        except OSError as exc:
+            raise TmError(f"não li {o['body_file']}: {exc}", 2)
+    return pos[1]
+
+
+def retries():
+    try:
+        return max(1, int(os.environ.get("KG_TASKS_RETRIES", "20")))
+    except ValueError:
+        raise TmError("KG_TASKS_RETRIES precisa ser inteiro", 2)
+
+
+# ── verbos ───────────────────────────────────────────────────────────────────────────────────────────
+def create(o):
+    title = (o.get("title") or "").strip()
+    if not title:
+        raise TmError("item.create exige --title", 2)
+    state = o.get("state", "Backlog")
+    if state not in STATES:
+        raise TmError(f"estado desconhecido '{state}' (conhecidos: {', '.join(STATES)})", 2)
+    try:
+        prio = int(o.get("priority", "0"))
+    except ValueError:
+        raise TmError("--priority precisa ser inteiro (0 sem, 1 urgente … 4 baixa)", 2)
+    st = store()
+    parent = o.get("parent")
+    if parent:
+        check_key(parent)
+        load(st, parent)  # a mãe precisa existir
+    for attempt in range(1, retries() + 1):
+        nums = [int(m.group(1)) for n in st.list() if (m := NAME_RE.match(n))]
+        key = f"KG-{max(nums, default=0) + 1}"
+        nid, ts = key.replace("-", "_"), now()
+        node = {"id": nid, "node_type": "artifact", "plane": "DEV", "status": STATES[state][1], "impact": 3,
+                "confidence": 0.5, "label": title}
+        if o.get("description"):
+            node["narrative"] = o["description"]
+        xt = {"key": key, "state": state, "created_at": ts, "updated_at": ts, "priority": prio}
+        if o.get("project"):
+            xt["project"] = o["project"]
+        if parent:
+            xt["parent"] = parent
+        xt["history"] = [{"to": state, "at": ts}]
+        xt["comments"] = []
+        node["x_task"] = xt
+        doc = {"meta": {"schema_version": "1", "id": f"card-{key.lower()}", "title": f"Card {key}"},
+               "nodes": [{"id": f"{nid}_BOARD", "node_type": "entity", "plane": "DEV", "status": "open",
+                          "impact": 3, "confidence": 0.5, "label": "Quadro de tarefas (âncora do card)"}, node],
+               "edges": [{"from": nid, "to": f"{nid}_BOARD", "edge_type": "TRACES_TO"}]}
+        res = st.write(name_of(key), dump(doc), message=f"tm item.create {key}", expected_sha256=kg_store.NEW)
+        if res["written"]:
+            return {**view(key, node), "graph": name_of(key), "sha256": res["sha256"], "ref": res["ref"],
+                    "attempts": attempt}
+        if res["reason"] != "conflict":
+            write(st, key, doc, f"tm item.create {key}", kg_store.NEW)  # levanta com o veredito
+    raise TmError(f"item.create: {retries()} conflitos seguidos, desisti (nada gravado)")
+
+
+def v_item_create(args):
+    o, pos = opts(args, ["title", "description", "parent", "state", "priority", "project"])
+    if pos:
+        raise TmError("uso: tm.sh item.create --title T [--description D] [--parent KG-n] [--state S] "
+                      "[--priority 0-4] [--project P]", 2)
+    return create(o)
+
+
+def v_subtask_create(args):
+    o, pos = opts(args, ["title", "description", "state", "priority", "project"])
+    need(pos, 1, "hierarchy.subtask_create <KG-n mãe> --title T [--description D]")
+    return create({**o, "parent": pos[0]})
+
+
+def v_item_read(args):
+    o, pos = opts(args, [], flags=("lean",))
+    need(pos, 1, "item.read <KG-n> [--lean]")
+    key = check_key(pos[0])
+    st = store()
+    doc, sha = load(st, key)
+    node = card_node(doc, key)
+    out = view(key, node, full=not o.get("lean"))
+    out["sha256"] = sha
+    if not o.get("lean"):
+        subs = [k for k, n in all_cards(st) if n["x_task"].get("parent") == key]
+        out["hierarchy"] = {"parent": node["x_task"].get("parent"), "subtasks": [
+            {"identifier": k} for k in sorted(subs, key=lambda k: int(k[3:]))]}
+    return out
+
+
+def mutate(key, change, message, expected=None, retry=False):
+    """Lê, aplica change(node, ts) e grava. retry: relê e reaplica no conflito (só quem não depende do lido)."""
+    check_key(key)
+    st = store()
+    for _ in range(retries() if retry else 1):
+        doc, sha = load(st, key)
+        node = card_node(doc, key)
+        ts = now()
+        info = change(node, ts)
+        node["x_task"]["updated_at"] = ts
+        try:
+            res = write(st, key, doc, message, expected or sha)
+        except TmError as exc:
+            if retry and exc.extra.get("reason") == "conflict" and not expected:
+                continue
+            raise
+        return {**view(key, node), **(info or {}), "sha256": res["sha256"], "ref": res["ref"]}
+    raise TmError(f"{message}: {retries()} conflitos seguidos, desisti (nada gravado)")
+
+
+def v_status_transition(args):
+    o, pos = opts(args, ["expected_sha256", "by"])
+    need(pos, 2, "status.transition <KG-n> <estado> [--expected-sha256 SHA] [--by quem]")
+    key, state = pos
+    if state not in STATES:
+        low = {s.lower(): s for s in STATES}
+        state = low.get(state.lower(), state)
+    if state not in STATES:
+        raise TmError(f"estado desconhecido '{state}' (conhecidos: {', '.join(STATES)})", 2)
+
+    def change(node, ts):
+        xt = node["x_task"]
+        prev = xt["state"]
+        xt["state"] = state
+        xt["history"].append({"from": prev, "to": state, "at": ts, **({"by": o["by"]} if o.get("by") else {})})
+        node["status"] = STATES[state][1]
+        return {"from": prev, "to": state}
+    return mutate(key, change, f"tm status.transition {key} -> {state}", expected=o.get("expected_sha256"))
+
+
+def v_item_update(args):
+    o, pos = opts(args, ["title", "description", "expected_sha256"])
+    need(pos, 1, "item.update <KG-n> [--title T] [--description D] [--expected-sha256 SHA]")
+    if "title" not in o and "description" not in o:
+        raise TmError("item.update sem campo: passe --title e/ou --description", 2)
+    if "title" in o and not o["title"].strip():
+        raise TmError("--title não pode ser vazio", 2)
+
+    def change(node, ts):
+        if "title" in o:
+            node["label"] = o["title"]
+        if "description" in o:
+            if o["description"]:
+                node["narrative"] = o["description"]
+            else:
+                node.pop("narrative", None)
+    return mutate(pos[0], change, f"tm item.update {pos[0]}", expected=o.get("expected_sha256"))
+
+
+def v_comment_add(args):
+    o, pos = opts(args, ["body_file", "by"])
+    usage = "comment.add <KG-n> \"texto\" | comment.add <KG-n> --body-file <arquivo>"
+    if len(pos) != (1 if "body_file" in o else 2):
+        raise TmError(f"uso: tm.sh {usage}", 2)
+    body = body_of(o, pos, usage)
+    if not body.strip():
+        raise TmError("comentário vazio", 2)
+
+    def change(node, ts):
+        cs = node["x_task"].setdefault("comments", [])
+        cs.append({"at": ts, "body": body, **({"by": o["by"]} if o.get("by") else {})})
+        return {"comment": {"id": f"{pos[0]}#c{len(cs)}", "createdAt": ts}}
+    return mutate(pos[0], change, f"tm comment.add {pos[0]}", retry=True)
+
+
+def v_comment_list(args):
+    _, pos = opts(args, [])
+    need(pos, 1, "comment.list <KG-n>")
+    key = check_key(pos[0])
+    doc, _ = load(store(), key)
+    return view(key, card_node(doc, key), full=True)["comments"]
+
+
+def v_item_list(args):
+    o, pos = opts(args, ["state", "state_type", "older_than_days", "team", "project", "limit"],
+                  flags=("include_archived", "with_description"))
+    if pos:
+        raise TmError("uso: tm.sh item.list [--state N] [--state-type a,b] [--older-than-days N] [--project P] "
+                      "[--with-description] [--limit N]", 2)
+    try:
+        limit = int(o.get("limit", "250"))
+        days = float(o["older_than_days"]) if "older_than_days" in o else None
+    except ValueError:
+        raise TmError("--limit e --older-than-days precisam ser números", 2)
+    if limit < 1:
+        raise TmError("--limit precisa ser ≥ 1", 2)
+    if o.get("team") and o["team"].upper() != "KG":
+        return {"count": 0, "truncated": False, "include_archived": bool(o.get("include_archived")),
+                "updated_before": None, "filter": {"team": o["team"]}, "issues": []}
+    types = {t.strip().lower() for t in o["state_type"].split(",")} if o.get("state_type") else None
+    before = None
+    if days is not None:
+        before = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)).strftime(
+            "%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    rows = []
+    for key, node in sorted(all_cards(store()), key=lambda kn: -int(kn[0][3:])):
+        v = view(key, node, with_description=bool(o.get("with_description")))
+        if o.get("state") and v["state"]["name"].lower() != o["state"].lower():
+            continue
+        if types and v["state"]["type"] not in types:
+            continue
+        if o.get("project") and (v["project"] or {}).get("name") != o["project"]:
+            continue
+        if before and (v["updatedAt"] or "") >= before:
+            continue
+        rows.append(v)
+    return {"count": min(len(rows), limit), "truncated": len(rows) > limit,
+            "include_archived": bool(o.get("include_archived")), "updated_before": before,
+            "filter": {k: v for k, v in o.items() if k in ("state", "state_type", "project")},
+            "issues": rows[:limit]}
+
+
+def v_subtask_list(args):
+    _, pos = opts(args, [])
+    need(pos, 1, "hierarchy.subtask_list <KG-n>")
+    key = check_key(pos[0])
+    st = store()
+    load(st, key)
+    return [view(k, n, with_description=False) for k, n in sorted(all_cards(st), key=lambda kn: int(kn[0][3:]))
+            if n["x_task"].get("parent") == key]
+
+
+def v_search_query(args):
+    o, pos = opts(args, ["limit"])
+    need(pos, 1, "search.query \"<texto>\" [--limit N]")
+    q = pos[0].lower()
+    try:
+        limit = int(o.get("limit", "50"))
+    except ValueError:
+        raise TmError("--limit precisa ser inteiro", 2)
+    hits = [view(k, n, with_description=False) for k, n in sorted(all_cards(store()), key=lambda kn: -int(kn[0][3:]))
+            if q in (n.get("label", "") + "\n" + n.get("narrative", "")).lower()]
+    return hits[:limit]
+
+
+def v_project_list(args):
+    _, pos = opts(args, [])
+    need(pos, 0, "project.list")
+    names = sorted({n["x_task"]["project"] for _, n in all_cards(store()) if n["x_task"].get("project")})
+    return [{"id": p, "name": p} for p in names]
+
+
+def v_project_read(args):
+    _, pos = opts(args, [])
+    need(pos, 1, "project.read <nome>")
+    cards = [n for _, n in all_cards(store()) if n["x_task"].get("project") == pos[0]]
+    if not cards:
+        raise TmError(f"projeto não encontrado: {pos[0]}")
+    by = {}
+    for n in cards:
+        by[n["x_task"]["state"]] = by.get(n["x_task"]["state"], 0) + 1
+    return {"id": pos[0], "name": pos[0], "cards": len(cards), "by_state": by}
+
+
+def v_id_validate(args):
+    _, pos = opts(args, [])
+    need(pos, 1, "id.validate <id>")
+    return {"id": pos[0], "valid": bool(KEY_RE.match(pos[0])), "provider": "kg", "format": "KG-<n>"}
+
+
+VERBS = {"item.create": v_item_create, "item.read": v_item_read, "item.update": v_item_update,
+         "item.list": v_item_list, "hierarchy.subtask_create": v_subtask_create,
+         "hierarchy.subtask_list": v_subtask_list, "status.transition": v_status_transition,
+         "comment.add": v_comment_add, "comment.list": v_comment_list, "search.query": v_search_query,
+         "project.list": v_project_list, "project.read": v_project_read, "id.validate": v_id_validate}
+assert sorted(VERBS) == sorted(CAPABILITIES)
+
+
+def main(argv):
+    if argv[:1] == ["--capabilities"]:
+        print("\n".join(CAPABILITIES))
+        return 0
+    if not argv or argv[0] not in VERBS:
+        print(f"tm(kg): verbo '{argv[0] if argv else ''}' não implementado (verbos: {', '.join(CAPABILITIES)})",
+              file=sys.stderr)
+        return 2
+    try:
+        out = VERBS[argv[0]](argv[1:])
+    except TmError as exc:
+        print(f"tm(kg): {exc}", file=sys.stderr)
+        if exc.extra:
+            print(json.dumps({"ok": False, **exc.extra}, ensure_ascii=False))
+        return exc.rc
+    except kg_store.StoreError as exc:
+        print(f"tm(kg): armazém recusou: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(out, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

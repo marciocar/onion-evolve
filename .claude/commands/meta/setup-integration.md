@@ -164,7 +164,7 @@ POSTGRES_PASSWORD=change_me_in_production  # Use senhas seguras!
 
 **A escolha do provider é a ÚNICA chave que o setup escreve** — e escreve com o valor escolhido, avisando se havia outro:
 ```bash
-bash .claude/utils/task-manager/env-check.sh --set-provider <jira|clickup|asana|linear|zoho|none>
+bash .claude/utils/task-manager/env-check.sh --set-provider <jira|clickup|asana|linear|zoho|kg|none>
 ```
 As credenciais o **usuário** cola no `.env` (nunca passam pelo chat). Para as demais chaves:
 - **NUNCA** sobrescrever valores existentes

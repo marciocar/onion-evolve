@@ -120,7 +120,7 @@ O Sistema Onion é **provider-agnóstico** para gerenciamento de tarefas — uma
 
 > **Executável (desde 2026-10-11, SAC-65):** `bash .claude/utils/task-manager/tm.sh <capability> [args]`
 > resolve o provider e roda o adapter executável dele (`tm.sh item.read <ID>`, `comment.add`, `status.transition`,
-> `item.create`, `search.query`…; `tm.sh --capabilities` lista os verbos). Executáveis: `adapters/linear.py`, `clickup.py`;
+> `item.create`, `search.query`…; `tm.sh --capabilities` lista os verbos). Executáveis: `adapters/linear.py`, `clickup.py`, `kg.py` (local: a fonte no grafo, SAC-853);
 > provider sem executável sai com exit 2 nomeando o que falta. Use o `tm.sh` em vez de script avulso de API.
 > A REGRA 104 mantém a lista do executável e o `adapters/<p>.capabilities.tsv` coerentes.
 > **Ler uma task é ler TUDO (desde 2026-10-12, SAC-116):** `tm.sh item.read <ID>` devolve descrição + todos os
@@ -137,6 +137,7 @@ O Sistema Onion é **provider-agnóstico** para gerenciamento de tarefas — uma
 | **`asana`** | `ASANA_ACCESS_TOKEN` | `ASANA_WORKSPACE_ID`, `ASANA_DEFAULT_PROJECT_ID` | _(agnóstico via `@task-specialist`)_ | `.claude/utils/task-manager/adapters/asana.md` |
 | **`linear`** | `LINEAR_API_KEY` | `LINEAR_TEAM_ID` | _(agnóstico via `@task-specialist`)_ | `.claude/utils/task-manager/adapters/linear.md` |
 | **`zoho`** | `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_PORTAL_ID` | `ZOHO_ACCOUNTS_HOST` (datacenter: `.com`/`.eu`/`.in`/`.com.au`) | _(agnóstico via `@task-specialist`)_ | `.claude/utils/task-manager/adapters/zoho.md` |
+| **`kg`** | `KG_TASKS_ROOT` (caminho absoluto do armazém, fora de worktree git) | `KG_TASKS_RETRIES` | _(local, sem rede; agnóstico via `@task-specialist`)_ | `.claude/utils/task-manager/adapters/kg.md` |
 | **`none`** | — | — | `@task-specialist` (decompõe localmente, sem persistir) | — |
 
 ### Regras de delegação
@@ -297,7 +298,7 @@ A formatação de descrições e comentários **muda conforme o provider ativo**
 - **Tags/labels** apropriadas para organização (`bug`, `feature`, `tech-debt`, etc.)
 - **Atualização de progresso em tempo real** via comments/transitions
 - **Comentar mudanças importantes** (PR aberto, blocker, decisão técnica) na própria task
-- **Lote é a direção desejada, não capacidade de hoje**: nenhum adapter executa bulk — `bulk.create`/`bulk.update` estão `not_implemented` nos cinco `adapters/<p>.capabilities.tsv`. Operação em lote hoje é N chamadas; quando um adapter implementar lote, a declaração dele muda primeiro (REGRA 103)
+- **Lote é a direção desejada, não capacidade de hoje**: nenhum adapter executa bulk — `bulk.create`/`bulk.update` estão `not_implemented` nos seis `adapters/<p>.capabilities.tsv`. Operação em lote hoje é N chamadas; quando um adapter implementar lote, a declaração dele muda primeiro (REGRA 103)
 
 ---
 
