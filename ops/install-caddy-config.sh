@@ -104,6 +104,13 @@ service_rows() {
     [[ -n "$ref" && "$ref" != -* ]] || die "service-vhosts.tsv: ref de $n vazia ou com cara de flag"
     [[ "$path" =~ ^caddy/[a-z0-9][a-z0-9-]*\.caddy$ ]] || die "service-vhosts.tsv: caminho de $n fora de caddy/*.caddy («$path»)"
     [[ -n "$hosts" && -n "$ups" && -z "$extra" ]] || die "service-vhosts.tsv: linha de $n sem hosts, sem upstreams ou com coluna a mais"
+    # `file:<raiz>` (SAC-909): vhost estático. Uma raiz só, absoluta, sem `..`, sem barra dupla e sem barra no fim: a
+    # raiz é comparada por igualdade de texto no JSON do adapt, então a forma tem de ser a canônica
+    if [[ "$ups" == file:* ]]; then
+      local root="${ups#file:}"
+      [[ "$root" =~ ^(/[A-Za-z0-9._-]+)+$ && "/$root/" != *"/../"* && "/$root/" != *"/./"* ]] \
+        || die "service-vhosts.tsv: raiz de arquivo de $n inválida («$ups»: absoluta, sem .., sem // e sem / no fim)"
+    fi
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$repo" "$ref" "$path" "$hosts" "$ups"
   done < "$SERVICE_TSV"
 }
@@ -211,7 +218,13 @@ adoptable() {
 #   · todo reverse_proxy com upstream na coluna de upstreams (fecha a API admin :2019 e o loopback de outro serviço),
 #     sem upstream dinâmico;
 #   · handler só da ALLOWLIST (subroute, reverse_proxy, static_response, rewrite, headers, encode, request_body, vars,
-#     error): file_server, templates, acme_server, metrics e o que vier depois ficam de fora;
+#     error): file_server, authentication, templates, acme_server, metrics e o que vier depois ficam de fora;
+#   · linha `file:<raiz>` na coluna 6 (SAC-909, o painel estático com senha): allowlist PRÓPRIA, medida no adapt do
+#     caddy/panel.caddy (subroute, vars, headers, authentication, static_response, file_server) e sem reverse_proxy;
+#     vars só com root, e a raiz igual à declarada; file_server sem browse, sem fs e com root (se houver) igual à
+#     declarada; authentication só com o provider http_basic. O adapt põe a raiz no vars, não no file_server, e o
+#     file_server sem raiz serve o diretório de trabalho do Caddy: o juiz simula a ordem e exige o vars.root antes do
+#     file_server, numa rota sem match. Teto: symlink DENTRO da raiz apontando para fora não é visto (o Caddy o segue);
 #   · nenhuma string com `{file.` ou `{env.`: esses placeholders leem disco e ambiente do processo do Caddy EM TEMPO DE
 #     EXECUÇÃO, e a conta do Caddy lê os vhosts geridos que carregam segredo (2ª passada do refutador, 2026-11-22);
 #   · na app tls, só `automation.policies` com `subjects` dentro dos hosts e sem on_demand: `tls <cert> <key>` carregaria
@@ -240,6 +253,14 @@ for pol in tls.get("automation", {}).get("policies", []):
     out = [h for h in pol.get("subjects", []) if h not in hosts]
     if out or not pol.get("subjects"): no("política tls fora dos hosts: %s" % (out or "sem subjects"))
 OK_HANDLERS = {"subroute", "reverse_proxy", "static_response", "rewrite", "headers", "encode", "request_body", "vars", "error"}
+# Linha `file:<raiz>` (SAC-909): vhost estático com senha. Allowlist PRÓPRIA, medida no adapt do caddy/panel.caddy
+# (caddy v2.11.4, 07/12): subroute, vars, headers, authentication, static_response e file_server. Sem reverse_proxy.
+file_root = os.environ["UPS"][len("file:"):] if os.environ["UPS"].startswith("file:") else None
+if file_root is not None:
+    ups = set()
+    OK_HANDLERS = {"subroute", "vars", "headers", "authentication", "static_response", "file_server"}
+FS_KEYS = {"handler", "root", "hide", "index_names", "canonical_uris", "pass_thru", "precompressed", "precompressed_order"}
+BASIC_KEYS = {"accounts", "hash", "hash_cache", "realm"}
 servers = apps.get("http", {}).get("servers", {})
 if not servers: no("nenhum site")
 for srv in servers.values():
@@ -259,12 +280,51 @@ def walk(x):
             if "dynamic_upstreams" in x: no("upstream dinâmico")
             for u in x.get("upstreams", []):
                 if u.get("dial") not in ups: no("upstream fora da lista %s: %s" % (sorted(ups), u.get("dial")))
+        if file_root is not None:
+            if h == "vars":
+                if set(x) - {"handler", "root"}: no("vars com chave fora de root: %s" % sorted(set(x) - {"handler", "root"}))
+                if "root" in x and x["root"] != file_root: no("raiz fora da declarada %s: %s" % (file_root, x["root"]))
+            elif h == "file_server":
+                if "browse" in x: no("file_server com browse")
+                if set(x) - FS_KEYS: no("file_server com chave fora da lista: %s" % sorted(set(x) - FS_KEYS))
+                if "root" in x and x["root"] != file_root: no("raiz fora da declarada %s: %s" % (file_root, x["root"]))
+                file_servers.append(x)
+            elif h == "authentication":
+                if set(x) - {"handler", "providers"}: no("authentication com chave fora de providers")
+                prov = x.get("providers")
+                if not isinstance(prov, dict) or set(prov) != {"http_basic"}: no("authentication com provider fora de http_basic: %s" % (sorted(prov) if isinstance(prov, dict) else prov))
+                if not isinstance(prov["http_basic"], dict) or set(prov["http_basic"]) - BASIC_KEYS: no("http_basic com chave fora da lista")
         for v in x.values(): walk(v)
     elif isinstance(x, list):
         for v in x: walk(v)
     elif isinstance(x, str) and ("{file." in x or "{env." in x):
         no("placeholder que lê disco ou ambiente: %s" % x[:80])
+file_servers = []
 walk(cfg)
+# A ORDEM (medido: o file_server do adapt sai SEM root, e a raiz vem do handler vars do `root *`). file_server sem root
+# próprio lê {http.vars.root}; vazia, ele serve o diretório de trabalho do Caddy. Simula a execução: o vars.root só vale
+# para o file_server que vem DEPOIS dele, e só sai de uma rota sem match (rota condicional pode não ter rodado). Todo
+# file_server tem de ser alcançado por esta simulação (o de handle_errors, por exemplo, não é: recusa).
+if file_root is not None:
+    seen = set()
+    def seq_handlers(hs, root_ok):
+        for x in hs or []:
+            if not isinstance(x, dict): continue
+            h = x.get("handler")
+            if h == "vars" and "root" in x: root_ok = True
+            elif h == "file_server":
+                seen.add(id(x))
+                if "root" not in x and not root_ok: no("file_server sem raiz declarada antes dele (serviria o diretório de trabalho do Caddy)")
+            elif h == "subroute": root_ok = seq_routes(x.get("routes"), root_ok)
+        return root_ok
+    def seq_routes(routes, root_ok):
+        for r in routes or []:
+            got = seq_handlers(r.get("handle"), root_ok)
+            if not r.get("match"): root_ok = got
+        return root_ok
+    for srv in servers.values():
+        for r in srv.get("routes", []): seq_handlers(r.get("handle"), False)
+    if any(id(x) not in seen for x in file_servers): no("file_server fora das rotas do site (handle_errors ou similar)")
 ' <<< "$json" || die "fonte de $name recusada pelo limite do repo (veja acima)"
 }
 
@@ -582,7 +642,11 @@ case "${1:-}" in
   validate) [ -n "${STUB_SEEN:-}" ] && cp "$3" "$STUB_SEEN" 2>/dev/null; exit "${STUB_VALIDATE_RC:-0}" ;;
   fmt)      exit 0 ;;
   adapt)    # com caddy de verdade na máquina, o adapt é o dele (REAL_CADDY); sem ele (o CI), um dublê que monta o
-            # JSON das linhas «site {», «reverse_proxy X» e «file_server» (não vê aspas nem comentário com TAB)
+            # JSON das linhas «site {», «reverse_proxy X», «file_server [browse]», «root * X», «basic_auth» e «respond» (não vê aspas,
+            # comentário com TAB nem a ordem que o Caddy impõe às diretivas: emite na ordem do arquivo)
+            # STUB_ADAPT_JSON=<host>=<arquivo>: o JSON forjado (forma que o Caddyfile não gera, como provider fora de
+            # http_basic), só para a fonte que cita <host>; as outras seguem pelo adapt de sempre
+            if [ -n "${STUB_ADAPT_JSON:-}" ] && grep -qF "${STUB_ADAPT_JSON%%=*}" "$3"; then cat "${STUB_ADAPT_JSON#*=}"; exit 0; fi
             if [ -n "${REAL_CADDY:-}" ]; then exec "$REAL_CADDY" "$@"; fi
             python3 -I - "$3" <<'EMU'
 import json, re, sys
@@ -594,8 +658,14 @@ for line in open(sys.argv[1], encoding="utf-8"):
         cur = {"match": [{"host": [a for a in re.split(r"[,\s]+", code[:-1]) if a]}], "handle": []}; routes.append(cur)
     elif cur is not None and code.startswith("reverse_proxy "):
         cur["handle"].append({"handler": "reverse_proxy", "upstreams": [{"dial": code.split()[1]}]})
-    elif cur is not None and code.split()[0] == "file_server":
-        cur["handle"].append({"handler": "file_server"})
+    elif cur is not None and depth == 1 and code.split()[0] == "file_server":
+        cur["handle"].append(dict({"handler": "file_server"}, **({"browse": {}} if "browse" in code.split() else {})))
+    elif cur is not None and depth == 1 and code.startswith("root * "):
+        cur["handle"].append({"handler": "vars", "root": code.split()[2]})
+    elif cur is not None and depth == 1 and code.startswith("basic_auth"):
+        cur["handle"].append({"handler": "authentication", "providers": {"http_basic": {"accounts": [{"username": "u", "password": "p"}]}}})
+    elif cur is not None and depth == 1 and code.split()[0] == "respond":
+        cur["handle"].append({"handler": "static_response"})
     depth += code.count("{") - code.count("}")
 print(json.dumps({"apps": {"http": {"servers": {"srv0": {"listen": [":443"], "routes": routes}}}}}))
 EMU
@@ -793,6 +863,85 @@ STUB
   sed -i '/^gokapi\.caddy/d' "$SERVICE_TSV"
   t "serviço: tirado da lista → apply remove o órfão" 0 apply_config
   ok "serviço: órfão de serviço removido e o adotado preservado" '[[ ! -e "$CONF_DEST_DIR/gokapi.caddy" && -f "$CONF_DEST_DIR/waha.caddy" ]]'
+
+  # ── vhost ESTÁTICO com senha, linha `file:<raiz>` (SAC-909, o painel do maestro) ──
+  # rc 2 E o motivo: o caso só morde se a recusa vier da regra que ele nomeia (rc 2 sozinho passaria por outra regra)
+  tr2() { local name="$1" msg="$2"; shift 2; local rc out
+    set +e; out="$( set -e; "$@" 2>&1 )"; rc=$?; set -e
+    if [[ "$rc" -eq 2 && "$out" == *"$msg"* ]]; then pass=$((pass+1)); echo "  ✓ $name"
+    else fail=$((fail+1)); echo "  ✗ $name (rc=$rc, esperado=2 com «$msg»)"; printf '%s\n' "$out" | sed 's/^/      | /'; fi
+  }
+  local svp="$SB/svc-panel"; mkdir -p "$svp/caddy"; git -C "$svp" init -q -b master
+  pset() { printf '%b' "$1" > "$svp/caddy/panel.caddy"; git -C "$svp" add caddy/panel.caddy; git -C "$svp" "${gc[@]}" commit -qm "$2"; }
+  # o trecho medido do caddy/panel.caddy da vps-ops (2ff71f0, 07/12), com host e raiz do sandbox
+  local panel_ok='# verify: https://panel.example/ 401\npanel.example {\n\tbasic_auth {\n\t\tmaestro @@PANEL_BASIC_HASH@@\n\t}\n\t@notread not method GET HEAD\n\trespond @notread 405\n\troot * /srv/onion-panel\n\tfile_server\n\theader {\n\t\tCache-Control "no-store"\n\t\t-Server\n\t}\n}\n'
+  pset "$panel_ok" ok
+  printf 'PANEL_BASIC_HASH=$2a$14$abc\n' > "$SECRETS_DIR/panel.env"
+  cp "$SERVICE_TSV" "$SB/tsv.panel.keep"
+  printf 'panel.caddy\t%s\tmaster\tcaddy/panel.caddy\tpanel.example\tfile:/srv/onion-panel\n' "$svp" >> "$SERVICE_TSV"
+  # P1. a raiz certa passa (o dublê; e o caddy real, quando houver)
+  t "estático: a raiz declarada passa (file_server + basic_auth + respond)" 0 apply_config
+  ok "estático: vhost criado e carimbado com a fonte do repo" '[[ "$(head -n1 "$CONF_DEST_DIR/panel.caddy")" == "$SERVICE_MARK svc-panel:caddy/panel.caddy" ]]'
+  cp "$CONF_DEST_DIR/panel.caddy" "$SB/panel.keep" 2>/dev/null || :   # sem o vhost (cura revertida), a bancada segue e conta
+  if [[ -n "$real" ]]; then REAL_CADDY="$real" t "estático (caddy real): o trecho medido passa" 0 apply_config; fi
+  # P2. outra raiz
+  pset "${panel_ok//\/srv\/onion-panel//etc/caddy}" otherroot
+  tr2 "estático: outra raiz → RECUSA" "raiz fora da declarada" apply_config
+  if [[ -n "$real" ]]; then REAL_CADDY="$real" tr2 "estático (caddy real): outra raiz → RECUSA" "raiz fora da declarada" apply_config; fi
+  # P3. browse ligado
+  pset "${panel_ok//file_server/file_server browse}" browse
+  tr2 "estático: file_server com browse → RECUSA" "file_server com browse" apply_config
+  if [[ -n "$real" ]]; then REAL_CADDY="$real" tr2 "estático (caddy real): browse → RECUSA" "file_server com browse" apply_config; fi
+  # P4. reverse_proxy numa linha file:
+  pset 'panel.example {\n\treverse_proxy 127.0.0.1:3999\n}\n' rp
+  tr2 "estático: reverse_proxy numa linha file: → RECUSA" "handler fora da allowlist: reverse_proxy" apply_config
+  # P5. file_server sem raiz antes dele (serviria o diretório de trabalho do Caddy)
+  pset 'panel.example {\n\tfile_server\n}\n' noroot
+  tr2 "estático: file_server sem raiz declarada → RECUSA" "sem raiz declarada antes dele" apply_config
+  if [[ -n "$real" ]]; then REAL_CADDY="$real" tr2 "estático (caddy real): file_server sem root → RECUSA" "sem raiz declarada antes dele" apply_config; fi
+  pset 'panel.example {\n\tfile_server\n\troot * /srv/onion-panel\n}\n' rootafter
+  tr2 "estático: raiz DEPOIS do file_server (ordem literal do dublê) → RECUSA" "sem raiz declarada antes dele" apply_config
+  # P6. basic_auth numa linha de upstream: a permissão não vaza para fora do file:
+  pset 'panel.example {\n\tbasic_auth {\n\t\tu @@PANEL_BASIC_HASH@@\n\t}\n\treverse_proxy 127.0.0.1:1\n}\n' authup
+  sed -i "s#file:/srv/onion-panel\$#127.0.0.1:1#" "$SERVICE_TSV"
+  tr2 "estático: basic_auth numa linha de upstream → RECUSA" "handler fora da allowlist: authentication" apply_config
+  # P7. file_server sem a declaração file: (linha de upstream)
+  pset 'panel.example {\n\troot * /srv/onion-panel\n\tfile_server\n}\n' nodecl
+  tr2 "estático: file_server sem a declaração file: → RECUSA" "handler fora da allowlist: file_server" apply_config
+  sed -i "s#127.0.0.1:1\$#file:/srv/onion-panel#" "$SERVICE_TSV"
+  pset "$panel_ok" back
+  t "estático: a fonte legítima volta a passar" 0 apply_config
+  ok "estático: vivo igual depois das recusas" 'cmp -s "$SB/panel.keep" "$CONF_DEST_DIR/panel.caddy"'
+  # P8. JSON forjado: formas que o Caddyfile não gera (provider de plugin, root explícito, rota condicional, errors).
+  #     A base é o JSON medido do adapt do trecho real, e ela passa (a polaridade honesta da família).
+  local jb="$SB/panel-adapt.json"
+  cat > "$jb" <<'JSON'
+{"apps":{"http":{"servers":{"srv0":{"listen":[":443"],"routes":[{"match":[{"host":["panel.example"]}],"terminal":true,"handle":[{"handler":"subroute","routes":[{"handle":[{"handler":"vars","root":"/srv/onion-panel"},{"handler":"headers","response":{"deferred":true,"delete":["Server"]}},{"handler":"authentication","providers":{"http_basic":{"accounts":[{"password":"onion-placeholder","username":"maestro"}],"hash":{"algorithm":"bcrypt"},"hash_cache":{}}}}]},{"match":[{"not":[{"method":["GET","HEAD"]}]}],"handle":[{"handler":"static_response","status_code":405}]},{"handle":[{"handler":"file_server","hide":["/tmp/x.caddy"]}]}]}]}]}}}}}
+JSON
+  jmut() { python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); sub=c["apps"]["http"]["servers"]["srv0"]["routes"][0]["handle"][0]["routes"]; exec(sys.argv[2]); json.dump(c, open(sys.argv[3], "w"))' "$jb" "$1" "$SB/panel-mut.json"; }
+  STUB_ADAPT_JSON="panel.example=$jb" t "estático (JSON medido): a base passa" 0 apply_config
+  jmut 'sub[0]["handle"][2]["providers"] = {"jwt": {}}'
+  STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): authentication com provider ≠ http_basic → RECUSA" "provider fora de http_basic" apply_config
+  jmut 'sub[0]["handle"][2]["providers"]["jwt"] = {}'
+  STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): http_basic E outro provider → RECUSA" "provider fora de http_basic" apply_config
+  jmut 'sub[2]["handle"][0]["root"] = "/"'
+  STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): root explícito do file_server alheio → RECUSA" "raiz fora da declarada" apply_config
+  jmut 'sub[2]["handle"][0]["fs"] = "embedded"'
+  STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): file_server com fs → RECUSA" "file_server com chave fora da lista" apply_config
+  jmut 'sub[0]["match"] = [{"path": ["/a/*"]}]'
+  STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): raiz só numa rota condicional → RECUSA" "sem raiz declarada antes dele" apply_config
+  jmut 'c["apps"]["http"]["servers"]["srv0"]["errors"] = {"routes": [{"handle": [{"handler": "file_server", "root": "/srv/onion-panel"}]}]}'
+  STUB_ADAPT_JSON="panel.example=$SB/panel-mut.json" tr2 "estático (JSON): file_server em handle_errors → RECUSA" "file_server fora das rotas do site" apply_config
+  # P9. a coluna 6: vazia segue die; file: fora da forma canônica é die
+  local bad
+  for bad in "" "file:" "file:srv/x" "file:/srv/../etc" "file:/srv//x" "file:/srv/x/" "file:/srv/x,/etc"; do
+    cp "$SB/tsv.panel.keep" "$SERVICE_TSV"
+    printf 'panel.caddy\t%s\tmaster\tcaddy/panel.caddy\tpanel.example\t%s\n' "$svp" "$bad" >> "$SERVICE_TSV"
+    if [[ -z "$bad" ]]; then tr2 "estático: upstream vazio continua die" "sem upstreams" apply_config
+    else tr2 "estático: coluna 6 «$bad» → die" "raiz de arquivo de panel.caddy inválida" apply_config; fi
+  done
+  cp "$SB/tsv.panel.keep" "$SERVICE_TSV"
+  printf 'panel.caddy\t%s\tmaster\tcaddy/panel.caddy\tpanel.example\tfile:/srv/onion-panel\n' "$svp" >> "$SERVICE_TSV"
 
   echo "── selftest: ${pass} pass / ${fail} fail ──"
   [[ "$fail" -eq 0 ]]

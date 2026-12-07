@@ -837,6 +837,39 @@ nodes:
       method: "measurement: iptables real em namespace de rede isolado e bancada com mutantes"
       locality: "host"
 
+  - id: E_CADDY_PANEL_ADAPT_FORM_1207
+    node_type: evidence
+    layer: audit
+    plane: PROD
+    status: confirmed
+    impact: 4
+    confidence: 0.95
+    verified_at: "2026-12-07"
+    verified_against: "caddy adapt (v2.11.4) do caddy/panel.caddy lido por git show origin/main da vps-ops (2ff71f0), num mktemp, com o marcador trocado por valor neutro"
+    label: "O adapt do vhost do painel gera subroute, vars (com a raiz), headers, authentication http_basic, static_response 405 e file_server SEM root"
+    narrative: "A raiz do root * sai no handler vars, não no file_server. O file_server sem root lê {http.vars.root}, e com ela vazia serve o diretório de trabalho do Caddy. Por isso o juiz do install-caddy-config cobra a ordem, não só o valor."
+    provenance:
+      source: "repo onion-vps-ops, caddy/panel.caddy @ origin/main 2ff71f0"
+      locator: "saída JSON do caddy adapt"
+      method: "measurement: leitura do blob e adapt local, sem tocar o Caddy servido"
+      locality: "host"
+  - id: C_CADDY_STATIC_FILE_VHOST_1207
+    node_type: claim
+    layer: audit
+    plane: PROD
+    status: open
+    owner: maestro
+    impact: 4
+    confidence: 0.85
+    verified_at: "2026-12-07"
+    verified_against: "bash ops/install-caddy-config.sh --selftest na branch feat/caddy-static-panel-909 (97/97 com caddy real, 87/87 sem caddy) e 14 mutantes, cada um reprovando ao menos um caso"
+    label: "SAC-909: o install-caddy-config aceita a linha file:<raiz> do vhost estático com senha (painel); falta o install, do maestro"
+    narrative: "Fecha quando: depois do merge, o maestro faz o ff do clone, o DNS, o caddy-site-secrets.sh panel e o install (--plan antes), e o curl dá 401 sem senha, 200 com senha e 405 no POST."
+    provenance:
+      source: "ops/install-caddy-config.sh e ops/caddy/service-vhosts.tsv na branch feat/caddy-static-panel-909"
+      locator: "adapt_guard (modo file:) e a bancada --selftest"
+      method: "measurement: bancada em sandbox com mutantes, sem tocar o Caddy servido"
+      locality: "host"
 edges:
   - from: E_DOCKER_VPS_MIGRADO_29_9_2_1022
     to: D_DOCKER_VPS_MIGRA_PARA_DOCKER_CE_29_9_2_1022
@@ -1014,6 +1047,9 @@ edges:
     edge_type: SUPPORTS
   - from: E_GOKAPI_SETUP_REACHABLE_BY_CONTAINER_IP_1122
     to: C_GOKAPI_EGRESS_UID_FENCE_1122
+    edge_type: SUPPORTS
+  - from: E_CADDY_PANEL_ADAPT_FORM_1207
+    to: C_CADDY_STATIC_FILE_VHOST_1207
     edge_type: SUPPORTS
 external_edges:
   - from: C_UI_SANDBOX_ORIGIN_VERSIONED_NOT_LIVE_1022

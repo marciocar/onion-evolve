@@ -7,6 +7,8 @@
 #     do clone local e não faz fetch: rode `git -C <clone> fetch` antes do ensaio para ler o que está no GitHub;
 #   · hosts e upstreams são o limite do repo, julgado no JSON do `caddy adapt`: site fora da coluna, reverse_proxy para
 #     upstream fora da coluna (a API admin :2019, o loopback de outro serviço), file_server ou app fora de http recusam;
+#   · `file:<raiz absoluta>` na coluna de upstreams (SAC-909) = vhost ESTÁTICO: o juiz aceita só file_server com
+#     aquela raiz e sem browse, basic_auth (provider http_basic), respond e os inócuos; reverse_proxy segue recusado;
 #   · fonte ausente na ref (PR do repo ainda aberto) = pendente: o vivo fica como está.
 # Os nomes saem do que roda hoje em /etc/caddy/conf.d (librechat, vault, waha) e do repo do gokapi (caddy/gokapi.caddy).
 librechat.caddy	~/onion-vps-librechat	origin/master	caddy/librechat.caddy	chat.onionevolve.com	127.0.0.1:3025,127.0.0.1:8912
@@ -16,3 +18,4 @@ gokapi.caddy	~/onion-vps-gokapi	origin/master	caddy/gokapi.caddy	transfer.onione
 hooks.caddy	~/onion-messaging	origin/main	caddy/hooks.caddy	hooks.onionevolve.com	127.0.0.1:8791
 ticketai.caddy	~/ticket-ai	origin/main	caddy/ticketai.caddy	ticket.onionevolve.com	127.0.0.1:3070
 supabase-ticket.caddy	~/onion-vps-supabase	origin/main	caddy/supabase-ticket.caddy	supabase-ticket.onionevolve.com	127.0.0.1:3071
+panel.caddy	~/onion-vps-ops	origin/main	caddy/panel.caddy	panel.onionevolve.com	file:/var/www/onion-panel
