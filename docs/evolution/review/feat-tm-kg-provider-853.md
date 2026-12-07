@@ -79,7 +79,7 @@ Cinco passadas do refutador isolado (63 ataques; 17 reais; 1 bloqueante):
   - `x_task: {}`, um project que é lista ou um label numérico derrubam a listagem com KeyError ou TypeError.
   - O subtask_create aceita mãe ilegível.
   - O verificador do histórico deixa passar: um `op: delete` forjado no último evento, uma cabeça sem evento, um op desconhecido, e um delete sem `name` dá KeyError.
-- **Frase defasada sobre o backup:** o `kg.md` e o nó E_TM_KG_LEITURAS_20261207 dizem que nenhum backup cobre o armazém. O líder informou, depois da revisão, que o backup cifrado do caminho recomendado já está pronto na vps-ops (SAC-879). A correção do texto vai no SAC-882, para não reabrir o ciclo de revisão por uma frase.
+- **Backup do armazém:** em construção na vps-ops (SAC-879), ainda não ativo; o primeiro uso real espera a ativação. A frase do `kg.md` e do nó E_TM_KG_LEITURAS_20261207 («nenhum backup o cobre ainda») segue certa.
 - **Retry do `subtask_create`** sem mutante próprio (passada 1). Ele usa o mesmo laço do create, que tem mutante.
 - **Repo bare fora de `.git`** não é detectado (o kg_store só reconhece worktree). O `env-check.sh --test` cria a raiz do armazém se ela não existe. Os dois estão declarados no `kg.md`.
 - **Caminho do armazém:** `$HOME/.local/share/onion/kg-tasks/<repo>` aparece como «recomendado, PROVISÓRIO». Ele depende da decisão de como sessões em outras máquinas escrevem no armazém (SAC-881, a troca do Linear pelo grafo) e do backup cifrado (SAC-879). Não há default no código.
