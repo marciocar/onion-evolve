@@ -284,6 +284,7 @@ fecho	script	.claude/validation/plugin-namespace-check.sh	-
 fecho	script	.claude/utils/adopt/assert-dest.sh	-
 fecho	script	.claude/utils/adopt/regen-baselines.sh	-
 fecho	script	.claude/utils/task-manager/adapters/clickup.py	-
+fecho	script	.claude/utils/task-manager/adapters/kg.py	-
 fecho	script	.claude/utils/task-manager/adapters/linear.py	-
 fecho	script	.claude/validation/compose-exposure-check.sh	-
 fecho	script	.claude/validation/consumed-mode-check.sh	-
