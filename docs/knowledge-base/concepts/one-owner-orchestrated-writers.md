@@ -157,6 +157,59 @@ Bancada (`run_adopter_guard_selftests`, casos gr1 a gr13): a escrita da própria
 veta quando falta; e cada condição tem mutante que prova que ela é a causa da sua recusa (prazo, calendário,
 condição 3, escritor, common-dir, branch, a lista do git, o par que desliga hooks e o sinal do pré-filtro).
 
+### 6.2 A posse registrada (SAC-892, 2026-12-07)
+
+A concessão por linha tem prazo de 30 dias e é escrita à mão. Para a sessão que é **dona registrada** de outros
+repos, isso era fricção sem ganho: em 07/12 a sessão que opera os serviços da VPS ficou parada na worktree de um deles até o
+maestro rodar o grant pelo `!`, embora o `members.yaml` já a registrasse como `owner_session` dos repos de serviço.
+
+Agora a `owner_session` também concede (`onion_adopter_owner_grants` em `lib/adopter-scope.sh`), sem prazo, quando:
+
+- o registro lido é o `members.yaml` de **origin/main** do core (só conta depois de PR e merge; a cópia de trabalho
+  não conta, e a guarda nunca o escreve);
+- a **casa** do escritor (a raiz do projeto, ou o checkout principal dela quando a sessão abre numa worktree) é o
+  `local_path` de um membro que declara `owner_session` S e vendoriza o Onion (não `kind: method`, `door` nem
+  `source`, nem `onion_version: n/a`);
+- o alvo é outro membro com a mesma S, que não é `source` nem `door`;
+- a worktree é do alvo, não é o checkout principal, tem gitdir próprio e está numa branch nomeada que não é `main`,
+  `master` nem a `integration_branch` do alvo.
+
+A derivada sai na mesma forma da linha e cai no mesmo juiz: lista fechada de git, push amarrado à branch, forma
+estrita (`git -C <wt> -c core.hooksPath=/dev/null -c core.fsmonitor=false <sub>`, com `cd` e variável barrados).
+O **fast-forward do checkout principal** fica fora de propósito: os serviços rodam dele (o `working_dir` do compose,
+medido em 07/12), então avançá-lo é ato perto de deploy, do maestro.
+
+O nome da sessão não chega ao hook (medido no Claude Code 2.1.337: há `CLAUDE_PROJECT_DIR`, `CLAUDE_CODE_SESSION_ID`
+e `TMUX`, que é o socket). A dona é a raiz do projeto, como na catraca do merge verificado. Conformidade, não fronteira.
+
+Quando a sessão abre fora do `local_path` (numa worktree da casa), a raiz tem de estar **registrada** como worktree
+da casa (`git worktree list` dela). Sem isso, a sessão que reescreve o próprio `.git` para apontar a casa da dona
+herdaria a posse (achado do refutador isolado). E a raiz que já é `local_path` de outro membro nunca usa esse
+caminho. Teto honesto, medido na 2ª passada: isso fecha o redirecionamento de um passo e o de dois passos por um
+**membro** (`.git` apontado para a worktree da dona + `git worktree repair` na raiz, que põe a raiz na lista dela);
+para um adotante **fora** do registro, a cadeia de dois passos segue aberta até o SAC-915, porque o `repair` na raiz
+é julgado pelo cwd e passa. O mesmo vale para um membro cujo `local_path` é um **symlink** (a raiz chega resolvida e
+o registro guarda o caminho literal, então ele se comporta como fora do registro); medido em 07/12, nenhum `local_path`
+do registro real é symlink.
+
+Tetos desta derivada:
+
+- **A `owner_session` virou concessão de escrita.** Um PR que muda `owner_session` no `members.yaml` amplia o alcance
+  de escrita de uma sessão. Esse PR já segue do maestro (o merge verificado recusa à sessão o PR que toca o registro
+  de membros). Medido em 07/12 sobre o registro real: só duas casas ganham worktrees derivadas, a sessão de
+  operação da VPS (os 6 repos de serviço) e a sessão de mensageria (o clone de desenvolvimento do bridge, cuja posse o
+  registro marca em comentário como proposta a confirmar pelo maestro: o comentário não é lido, a posse vale).
+- Alvo **sem** `integration_branch` declarada exclui só `main` e `master` (hoje todos os alvos a declaram).
+- O `stash` na worktree concedida escreve `refs/stash`, que o repositório divide com o checkout principal (juiz
+  anterior, vale também para a concessão por linha).
+- Defeito **anterior** achado na mesma passada, fora deste escopo: com o `.git` da raiz apontado para outro repo, o
+  git «da raiz» é tratado como próprio e escreve no alheio (a guarda julga pelo cwd, não pelo gitdir efetivo).
+  Card SAC-915.
+
+Bancada: `run_adopter_owner_session_selftests` (dona passa; não dona, checkout principal, ff, branch trocada,
+integration_branch, HEAD solto, forma sem as `-c`, `cd`, variável, casa de serviço, posse só na cópia de trabalho e
+`.git` da raiz redirecionado vetam), com mutante por condição.
+
 ## 7. Teto declarado
 
 - A concessão vale para a sessão de um **adotante** (o veto dele é o `pretooluse-adopter-guard.sh`). A sessão

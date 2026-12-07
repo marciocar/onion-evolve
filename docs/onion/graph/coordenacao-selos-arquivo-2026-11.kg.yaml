@@ -1093,6 +1093,22 @@ nodes:
       locator: "função run_baton_grant_selftests do .claude/validation/lint-selftest.sh; card SAC-671"
       method: "testimony: ordem do maestro de 2026-12-02; implementação medida pela bancada com mutantes"
       locality: "pessoa"
+  - id: C_ADOPTER_GUARD_HONORS_OWNER_SESSION_1207
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.85
+    verified_at: "2026-12-07"
+    verified_against: "SAC-892: card lido inteiro; ambiente do hook medido no Claude Code 2.1.337; working_dir do compose dos 6 serviços medido por docker inspect; bancada run_adopter_owner_session_selftests"
+    label: "A guarda do adotante honra a owner_session do members.yaml de origin/main: a sessão dona escreve nas worktrees dos repos dela sem concessão de 30 dias; checkout principal e ff dele seguem vetados."
+    narrative: "Defeito medido em 07/12: a onion-vps-ops parou na worktree do Vaultwarden (SAC-879) até o grant do maestro pelo `!`. Cura: lib/adopter-scope.sh deriva a concessão da posse registrada na forma da linha do owner-grants.tsv, e ela cai no mesmo juiz (lista fechada, push amarrado, forma estrita). O nome da sessão não chega ao hook; a dona é a raiz do projeto casada com o local_path, como na catraca do merge verificado. Conformidade, não fronteira. O ff do checkout principal fica com o maestro, porque os serviços rodam dali. O status sobe a done no merge do PR."
+    provenance:
+      source: "card SAC-892 e medições da sessão colega do core"
+      locator: "https://linear.app/sacola/issue/SAC-892"
+      method: "measurement: env do hook, docker inspect, bancada com mutantes"
+      locality: "host"
 edges:
   - from: D_ISOLATION_ROUND3_CURATION_WRITES_CASES_1116
     to: D_COORD_SQLITE_EM_PROJECT_VEREDITO_1103
@@ -1276,4 +1292,7 @@ edges:
     edge_type: TRACES_TO
   - from: C_BATON_GRANT_TYPED_MVP_1202
     to: D_SESSION_AUTONOMY_GUARD_MERGE_1129
+    edge_type: TRACES_TO
+  - from: C_ADOPTER_GUARD_HONORS_OWNER_SESSION_1207
+    to: D_SERVICE_REPOS_OWNER_VPS_OPS_1120
     edge_type: TRACES_TO
