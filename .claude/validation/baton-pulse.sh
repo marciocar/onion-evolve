@@ -284,7 +284,8 @@ TMPD="$(mktemp -d)"; DC_PID=""
 # órfão (apontado pelo refutador isolado, medido pelo autor: VIVO depois do kill)
 # INT/TERM saem pelo exit, que dispara o EXIT: Ctrl-C também colhe o censo (revisor do pré-PR), sem limpar duas vezes
 _bp_cleanup() { [ -n "${DC_PID:-}" ] && { pkill -TERM -P "${DC_PID}" 2>/dev/null; kill "${DC_PID}" 2>/dev/null; }; rm -rf "${TMPD}"; }
-trap _bp_cleanup EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
+# o sinal limpa e se re-levanta (idioma padrão): quem chamou o pulso num laço vê a morte por SIGINT/SIGTERM, não um exit 130
+trap _bp_cleanup EXIT; trap '_bp_cleanup; trap - EXIT INT; kill -INT $$' INT; trap '_bp_cleanup; trap - EXIT TERM; kill -TERM $$' TERM
 if [ "${PEERS}" = "-" ]; then cat > "${TMPD}/peers.json"; PEERS="${TMPD}/peers.json"; fi
 [ -z "${PEERS}" ] || [ -r "${PEERS}" ] || { echo "baton-pulse: --peers ilegível: ${PEERS}" >&2; exit 2; }
 
@@ -956,9 +957,11 @@ agent_cache_ver = os.environ.get('BATON_SELF_SHA') or ''
 AGENT_CACHE_ON = os.environ.get('BATON_AGENT_CACHE', '1') != '0' and bool(agent_cache_ver)
 agent_cache_path = os.path.join(state_dir, 'agent-parse-cache.json')
 AGENT_CACHE, AGENT_CACHE_SEEN, agent_cache_hits, agent_cache_calls = {}, {}, 0, 0
-# a entrada só vale com TODAS as chaves que o agent_state lê: cache truncado ou adulterado relê, nunca derruba o pulso
-AGENT_P_KEYS = ('pend', 'cmd', 'handback', 'last_ts', 'mtime', 'last_type', 'txt_final', 'interrupted', 'k137')
-def agent_p_ok(p): return isinstance(p, dict) and (isinstance(p.get('err'), str) or all(k in p for k in AGENT_P_KEYS))
+# a entrada só vale com TODAS as chaves que o agent_state lê, cada uma do tipo dela: cache truncado ou adulterado relê,
+# nunca derruba o pulso (refutador isolado: a chave presente com tipo errado quebrava em md_code e no now - mtime)
+AGENT_P_TYPES = {'pend': bool, 'cmd': str, 'handback': str, 'last_ts': (str, type(None)), 'mtime': (int, float),
+                 'last_type': str, 'txt_final': bool, 'interrupted': bool, 'k137': bool}
+def agent_p_ok(p): return isinstance(p, dict) and (isinstance(p.get('err'), str) or all(k in p and isinstance(p[k], t) for k, t in AGENT_P_TYPES.items()))
 if AGENT_CACHE_ON:
     try:
         with open(agent_cache_path, encoding='utf-8') as _fh: _c = json.load(_fh)
