@@ -4,18 +4,18 @@ pr: pendente
 date: 2026-12-07
 reviewed_diff_sha256: 3d2ab5f67cd872caa6f19f5cebd66a96f9b05996ef97f26221b9b03cc2d8f9cd
 reviewed_code_sha256: 6e1a7ba1c86c0447bb27dbaf3d5c9d259d0994a4d51ee757d07acafb0db52155
-reviewed_head: e72b5e648
+reviewed_head: e7c1a61ba
 findings_total: 6
 findings_real: 5
 findings_blocking: 0
-tokens: 324687
-duration_min: 7
+tokens: 93000
+duration_min: 24
 findings_fixed: 5
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: code-reviewer (agente novo, só o diff, sem a conclusão do autor; só leitura, rm só no próprio mktemp)
-nota: "três passadas do mesmo refutador isolado: 6ec3f8bb0 (3 limites e 1 observação), 644e9ac93 (2 limites), e72b5e648 (nenhum achado; achados reais: 5, a observação não conta). tokens e minutos somam as três passadas; os 3 revisores do pré-PR (metaspec, código, docs+testes) rodaram antes, na sessão do autor, sem achado bloqueante, e não estão contados"
+nota: "quatro passadas do mesmo refutador isolado: 6ec3f8bb0 (3 limites e 1 observação), 644e9ac93 (2 limites), e72b5e648 (nenhum achado) e e7c1a61ba (o label do nó encurtado depois da recusa do contrato KG-SSOT no pr-finalize: nenhum achado). Achados reais: 5; a observação não conta. Tokens e minutos são os relatos do próprio refutador por passada (~60k+15k+10k+8k; ~12+5+4+3 min). Os 3 revisores do pré-PR rodaram antes, na sessão do autor, sem achado bloqueante, e não estão contados"
 ---
 
 # Passada adversarial: `fix/regra5-tm-docs-887`
@@ -43,6 +43,11 @@ Resultado: 469 e 888 linhas. Diff de conteúdo: nenhuma linha perdida, três ree
 5. **Âncora única.** O caso (c) novo ancorava uma linha da tabela; apagar a linha do `count` passava. **Curado** em
    e72b5e648: as cinco linhas e o arredondamento.
 6. **Nó contraditório.** O `provenance.method` do mesmo nó ainda dizia «na interface». **Curado** em e72b5e648.
+
+8. **Label acima do teto.** A edição do item 2 levou o label do nó a 303 caracteres (teto 280); o `kg-contract-check.sh`
+   dizia conforme («sem piorar o SHOULD herdado»), e quem recusou foi a catraca `ops/kg-gate-ci.sh` no pr-finalize.
+   **Curado** em e7c1a61ba (253). O refutador corrigiu a própria passada: tinha medido no caminho errado; a 4ª passada
+   rodou os dois e deu 0 achados.
 
 ## Mutantes
 
