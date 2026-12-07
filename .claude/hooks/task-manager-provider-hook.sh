@@ -60,7 +60,7 @@ if [ -f "${ENV_FILE}" ]; then
     [ "${pf}" = ausente ] && pf=""
   else
   pf="$(awk '{ l=$0; sub(/^[ \t]*export[ \t]+/, "", l) } l ~ /^[ \t]*TASK_MANAGER_PROVIDER[ \t]*=/ { v=l; sub(/^[^=]*=[ \t]*/, "", v); sub(/[ \t]+#.*$/, "", v); sub(/[ \t]+$/, "", v); gsub(/^["\047]|["\047]$/, "", v); sub(/[ \t]+$/, "", v); last=v } END { printf "%s", last }' "${ENV_FILE}" 2>/dev/null)"
-    case "${pf}" in jira|clickup|asana|linear|zoho|none|"") ;; *) pf=invalido ;; esac
+    case "${pf}" in jira|clickup|asana|linear|zoho|kg|none|"") ;; *) pf=invalido ;; esac
   fi
   if [ -n "${pf}" ]; then
     emit "Onion: TASK_MANAGER_PROVIDER=${pf} declarado no .env mas NAO no ambiente — carregue (set -a; source ${ENV_HINT}; set +a) senao o adapter fica cego"

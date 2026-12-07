@@ -92,7 +92,7 @@ interface ITaskManager {
   // IDENTIFICAÇÃO
   // ═══════════════════════════════════════════════════════════════════════════
 
-  /** Nome do provedor: 'clickup' | 'asana' | 'jira' | 'linear' | 'zoho' | 'none' */
+  /** Nome do provedor: 'clickup' | 'asana' | 'jira' | 'linear' | 'zoho' | 'kg' | 'none' */
   readonly provider: TaskManagerProvider;
 
   /** Indica se o provedor está configurado corretamente */
