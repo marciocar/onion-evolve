@@ -67576,7 +67576,9 @@ BP_PY
   printf '# bancada: concessão de batuta-de-projeto\nalpha\tinterno\tsim\tcore\n' > "${sb}/state/grants.tsv"
   _bpr() {  # $1 = medidor sob teste, resto = args
     local w="$1"; shift
-    env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS -u CLAUDE_CONFIG_DIR LC_ALL=C BATON_NOW="${NOW}" BATON_STATE_DIR="${BP_STATE:-${sb}/state}" BATON_PROJECTS_DIR="${BP_PROJ:-${sb}/proj}" \
+    # o cache do parse dos transcripts (SAC-855) fica DESLIGADO por padrão aqui: os casos reescrevem fixtures com o mesmo
+    # tamanho e o mesmo mtime forjado, e o acerto de cache de um caso esconderia o do outro. O caso do cache liga com BP_CACHE=1.
+    env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS -u CLAUDE_CONFIG_DIR LC_ALL=C BATON_AGENT_CACHE="${BP_CACHE:-0}" BATON_NOW="${NOW}" BATON_STATE_DIR="${BP_STATE:-${sb}/state}" BATON_PROJECTS_DIR="${BP_PROJ:-${sb}/proj}" \
       BATON_PROC="${BP_PROC:-${sb}/proc-empty}" BATON_TM="${BP_TM:-${sb}/sem-tm.sh}" BATON_OWNERSHIP="${BP_OWN:-${REPO_ROOT}/.claude/utils/orchestration/ownership.sh}" \
       BATON_LIVENESS="${BP_LIV:-${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh}" \
       BATON_LOADAVG="${BP_LOAD:-${sb}/loadavg-20}" \
@@ -67702,11 +67704,11 @@ BP_AG
   _bp_l() { local a; a="$(_bpr "$1" --tsv)"; BP_WHY="$(grep '^agent.abroken' <<< "${a}" | tr '\t' ' ')"
     grep -q "^agent${T}abroken${T}AGENT_UNMEASURED${T}sid-alpha${T}.*NÃO medido" <<< "${a}"; }
   _bpcase "(l) transcript ilegível sai AGENT_UNMEASURED declarado, nunca «não parado»" \
-    "if not n: return 'AGENT_UNMEASURED'" "if not n: return 'AGENT_DONE'" _bp_l
+    "if 'err' in p: return 'AGENT_UNMEASURED'" "if 'err' in p: return 'AGENT_DONE'" _bp_l
   _bp_m() { local a; a="$(_bpr "$1" --tsv)"; BP_WHY="$(grep '^agent.amidturn' <<< "${a}" | tr '\t' ' ')"
     grep -q "^agent${T}amidturn${T}AGENT_RUNNING${T}sid-alpha${T}" <<< "${a}"; }
   _bpcase "(m) texto do meio do turno (stop_reason tool_use) não é texto final: sai AGENT_RUNNING, nunca DONE" \
-    "txt.strip() and (last.get('message') or {}).get('stop_reason') != 'tool_use'" "txt.strip()" _bp_m
+    "'txt_final': bool(txt.strip()) and (last.get('message') or {}).get('stop_reason') != 'tool_use'" "'txt_final': bool(txt.strip())" _bp_m
   # (n) cutucada do líder no meio da ferramenta NÃO fecha a pendência (o M1 do refutador, ao contrário: limpar no texto)
   _bp_n() { local a; a="$(_bpr "$1" --tsv)"; BP_WHY="$(grep '^agent.anudged' <<< "${a}" | tr '\t' ' ')"
     grep -q "^agent${T}anudged${T}AGENT_STALLED${T}sid-alpha${T}.*pendente: Bash: sleep 999" <<< "${a}"; }
@@ -67717,7 +67719,7 @@ BP_AG
   _bp_o() { local a; a="$(_bpr "$1" --tsv)"; BP_WHY="$(grep '^agent.ahandback' <<< "${a}" | tr '\t' ' ')"
     grep -q "^agent${T}ahandback${T}AGENT_DONE${T}.*SubagentHandback" <<< "${a}"; }
   _bpcase "(o) relatório entregue por SubagentHandback sai AGENT_DONE, nunca RUNNING eterno" \
-    "    if handback: return 'AGENT_DONE'" "    if False: return 'AGENT_DONE'" _bp_o
+    "    if p['handback']: return 'AGENT_DONE'" "    if False: return 'AGENT_DONE'" _bp_o
   # (p) sem pendência, sem fim e sem escrita além do teto é AGENT_SILENT, com o Exit code 137 nomeado
   _bp_p() { local a; a="$(_bpr "$1" --tsv)"; BP_WHY="$(grep '^agent.asilent' <<< "${a}" | tr '\t' ' ')"
     grep -q "^agent${T}asilent${T}AGENT_SILENT${T}.*Exit code 137" <<< "${a}"; }
@@ -67727,7 +67729,7 @@ BP_AG
   _bp_q() { local a; a="$(_bpr "$1" --tsv)"; BP_WHY="$(grep '^agent.aparallel' <<< "${a}" | tr '\t' ' ')"
     grep -q "^agent${T}aparallel${T}AGENT_STALLED${T}.*pendente: Bash: rm -rf \$P/m1 (+1 pendente(s))" <<< "${a}"; }
   _bpcase "(q) leva paralela mostra o 1º pendente, o que segura os outros" \
-    "cmd = agent_cmd(pl[0])" "cmd = agent_cmd(pl[-1])" _bp_q
+    "(agent_cmd(pl[0])" "(agent_cmd(pl[-1])" _bp_q
   # (r) forma INTERCALADA (re-revisão, 2026-11-12): X pendente, cutucada, m2 com Y e o resultado de Y, m3 com texto final.
   #     O harness roda dois fluxos depois da cutucada e o resultado de X pode chegar depois: pendência aberta nunca é DONE.
   #     O mutante recoloca o abandono por message.id novo.
@@ -67823,7 +67825,7 @@ BP_WF
   _bp_ac() { local a; a="$(_bpr "$1" --tsv)"; BP_WHY="$(grep '^agent.wf_1/awfquiet' <<< "${a}" | tr '\t' ' ')"
     grep -q "^agent${T}wf_1/awfquiet${T}AGENT_SILENT${T}.*há 60min" <<< "${a}"; }
   _bpcase "(ac) a linha attachment final não conta como atividade: o agente calado sai AGENT_SILENT" \
-    "    if last_ts:" "    if False:" _bp_ac
+    "    if p['last_ts']:" "    if False:" _bp_ac
   # (ad) carimbo no futuro não é idade: cai no mtime (60 min) e o pendente sai STALLED, nunca «RUNNING há -1440min»
   _bp_ad() { local a; a="$(_bpr "$1" --tsv)"; BP_WHY="$(grep '^agent.wf_1/awffuture' <<< "${a}" | tr '\t' ' ')"
     grep -q "^agent${T}wf_1/awffuture${T}AGENT_STALLED${T}.*há 60min" <<< "${a}"; }
@@ -67839,6 +67841,18 @@ BP_WF
     grep -q "^agent${T}wf_1/awfafter${T}AGENT_SILENT${T}" <<< "${a}"; }
   _bpcase "(af) entrega seguida de mais trabalho e silêncio sai SILENT, não DONE" \
     "                    handback = ''   # nova mensagem" "                    pass   # nova mensagem" _bp_af
+  # (af2) CACHE DO PARSE ENTRE BATIDAS (SAC-855): a 1ª batida guarda o parse; o transcript cresce (o resultado da
+  #     ferramenta e o texto final) e a 2ª batida re-lê, saindo de RUNNING para DONE. O mutante que ignora a chave
+  #     (tamanho, mtime_ns) devolve o parse velho e o agente fica RUNNING para sempre.
+  _bp_af2() { local a b f="${ag}/agent-acache.jsonl" st="${sb}/state-cache"; rm -rf "${st}"; mkdir -p "${st}"
+    python3 -c 'import json,sys; print(json.dumps({"type":"user","message":{"content":[{"type":"text","text":"brief"}]}})); print(json.dumps({"type":"assistant","message":{"content":[{"type":"tool_use","id":"c1","name":"Bash","input":{"command":"ls"}}]}}))' > "${f}"
+    touch -d "@$((NOW - 60))" "${f}"; a="$(BP_CACHE=1 BP_STATE="${st}" _bpr "$1" --tsv)"
+    python3 -c 'import json,sys; print(json.dumps({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c1","content":"ok"}]}})); print(json.dumps({"type":"assistant","message":{"content":[{"type":"text","text":"pronto"}]}}))' >> "${f}"
+    touch -d "@$((NOW - 30))" "${f}"; b="$(BP_CACHE=1 BP_STATE="${st}" _bpr "$1" --tsv)"; rm -f "${f}"
+    BP_WHY="1ª: $(grep "^agent${T}acache${T}" <<< "${a}" | cut -f3) · 2ª: $(grep "^agent${T}acache${T}" <<< "${b}" | cut -f3) · cache: $(ls "${st}" | tr '\n' ' ')"
+    grep -q "^agent${T}acache${T}AGENT_RUNNING${T}" <<< "${a}" && grep -q "^agent${T}acache${T}AGENT_DONE${T}" <<< "${b}" && [ -s "${st}/agent-parse-cache.json" ]; }
+  _bpcase "(af2) o cache do parse entre batidas re-lê o transcript que cresceu" \
+    "if isinstance(hit, dict) and hit.get('key') == key and isinstance(hit.get('p'), dict):" "if isinstance(hit, dict) and isinstance(hit.get('p'), dict):" _bp_af2
   # (ag)-(al) PEÇAS (D_BACKBONE_OWNER_1112, 2026-11-12): membro `piece: true` com sessão dona, casada pelo NOME.
   #     Ordem fixa: owner_session do members.yaml → owners.tsv (rótulo = id da peça) → a sessão do core (último recurso).
   mkdir -p "${r}/docs/evolution/federation" "${sb}/pclive" "${sb}/pcgone" "${sb}/pcmis/sub" "${sb}/pcref"
@@ -69137,6 +69151,22 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     CC_WHY="$(sed -n '/## Trava do ciclo/,/^## Fila/p' <<< "${o}" | tr '\n' '|')"
     grep -q 'CYCLE_IMPORTANT_NO_SESSION `feat/w`' <<< "${o}" && ! grep -q '`feat/ib`' <<< "${o}" && grep -q 'fora do aviso: 1 já na base' <<< "${o}"; }
   _ccase "o pulso avisa a worktree sem sessão" baton-pulse.sh "        if v != 'CYCLE_IMPORTANT_NO_SESSION': continue" "        continue" _cc_h
+  # (m) PRÉ-FILTRO DE IDADE (SAC-855): a worktree velha (HEAD de 30 d) e limpa não roda o critério e sai contada na
+  #     linha «sem rodar o critério»; a velha COM sujeira (arquivo não rastreado) segue medida e avisada. O mutante que
+  #     pula a leitura da sujeira cala a suja, e o caso reprova.
+  _cc_m() { local o d; d="$(( $(date +%s) - 30 * 86400 ))"
+    for w in old olddirty; do [ -d "${sb}/${w}" ] && continue
+      "${G[@]}" -C "${sb}/r" worktree add -q -b "feat/${w}" "${sb}/${w}" origin/main
+      printf '%s\n' "${w}" >> "${sb}/${w}/.claude/validation/x.sh"
+      GIT_AUTHOR_DATE="@${d}" GIT_COMMITTER_DATE="@${d}" "${G[@]}" -C "${sb}/${w}" commit -qam "feat: SAC-9 ${w}"; done
+    : > "${sb}/olddirty/sujeira.txt"; : > "${sb}/dc.tsv"
+    o="$(env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS LC_ALL=C BATON_STATE_DIR="${sb}/st" BATON_PROJECTS_DIR="${sb}/proj" BATON_PROC="${sb}/proc" \
+      BATON_TM="${sb}/sem-tm.sh" BATON_DECIDE_TSV="${sb}/dc.tsv" ONION_ASK_DIR="${sb}/asks" ONION_PRIVATE_OWNERS_FILE="${sb}/sem.tsv" \
+      bash "$1/baton-pulse.sh" "${sb}/r" --no-family --no-peers --no-gh --no-backlog 2>&1)"
+    CC_WHY="$(sed -n '/## Trava do ciclo/,/^## Fila/p' <<< "${o}" | tr '\n' '|')"
+    grep -q 'CYCLE_IMPORTANT_NO_SESSION `feat/olddirty`' <<< "${o}" && ! grep -q '`feat/old`' <<< "${o}" && grep -q '; 1 sem rodar o critério' <<< "${o}"; }
+  _ccase "o pré-filtro de idade poupa só a worktree velha e limpa" baton-pulse.sh \
+    "            return _st.returncode == 0 and not _st.stdout" "            return True" _cc_m
   rm -rf "${sb}"
 }
 _family run_cycle_classify_selftests
