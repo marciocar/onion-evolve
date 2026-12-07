@@ -6,13 +6,17 @@ que poder rodar as coisas e me identificar se o nível de segurança exigir». P
 
 ## O fluxo (o maestro só digita a frase)
 
-1. A sessão prepara o ato. O executor roda **todos** os gates dele (CI verde no head, ponta da base, rascunho,
+1. A sessão prepara o ato **pelo executor**: `bash ops/pr-merge-verified.sh <N> --one-touch-request` (core-only). O executor roda **todos** os gates dele (CI verde no head, ponta da base, rascunho,
    catraca do repo próprio) e só então grava o **pedido** canônico em
    `${XDG_STATE_HOME:-~/.local/state}/onion/approvals/requests/<session>.json`. Ele mostra **uma linha**:
    `⏸ merge <repo>#<PR> @<sha curto> (<branch>) — responda: pode rodar`.
 2. O maestro digita `pode rodar` no prompt **daquela** sessão. O hook `UserPromptSubmit`
    (`.claude/hooks/userprompt-one-touch-approval.sh`) grava a **aprovação**: o hash do pedido, 10 minutos contados
-   **a partir da palavra** e uso único. O hook devolve à sessão uma linha com o comando a rodar.
+   **a partir da palavra** e uso único. O hook devolve à sessão uma linha com o comando a rodar, que é sempre o
+   `<N> --one-touch` do executor (SAC-917, medido no merge do #1857 em 07/12/2026): o hook só repete o comando gravado
+   no pedido quando ele segue a forma que o executor grava; senão diz o canônico e nota como pedir. O
+   `one_touch.py request` à mão é a forma interna do executor e recusa o `--run` fora dessa forma (flag do maestro,
+   outro script, outro PR ou repo, comando encadeado).
 3. A sessão roda o ato. O **executor** confere a autorização contra o estado atual e grava o uso no **livro dele**
    antes do merge.
 
