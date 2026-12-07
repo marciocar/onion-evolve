@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -I
 """adapters/kg.py — provider LOCAL `kg` do task manager: a FONTE das tarefas é o grafo (SAC-853).
 
 Executa a decisão D_ONION_TRACKER_SOURCE_WINDOW_SPLIT_1205 (opção A: fonte no grafo, Linear como janela de mão

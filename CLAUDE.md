@@ -102,7 +102,7 @@ Este é o **Sistema Onion** — um **framework template em `.claude/`** projetad
 - 126 comandos invocáveis por categoria (`product`, `git`, `engineer`, `docs`, `meta`, `validate`, `test`, `design`, `development`, `quick`, `company-brain`) + `onion.md`, `warm-up.md` e `catch-up.md` no root; `common/` guarda fragmentos compartilhados (templates/prompts) e há READMEs de categoria. (`design/` é **categoria de comando**, não 4ª dimensão peer — esta permanece em 3: produto, engenharia, compliance; a promoção de `design-context` a peer é provisória e gated)
 - 51 agentes especializados de IA em 9 categorias (`compliance`, `deployment`, `development`, `git`, `meta`, `product`, `research`, `review`, `testing`)
 - 16 skills em `.claude/skills/` (`onion` — orquestrador; `onion-patterns`; `onion-validation`; `language-standards`; `onion-orchestration` — subagentes; `onion-retro` — retro; `onion-publish` — publicação, core-only; `onion-research` — pesquisa, conduz ao `/onion-research`; `onion-onboarding`; `onion-wizard`; `company-brain`; e os 5 resolvers `onion-*-context`)
-- **Task Manager Abstraction** plugável (Jira, ClickUp, Asana, Linear, Zoho Projects e o `kg` local, a fonte no grafo) via `.claude/utils/task-manager/`
+- **Task Manager Abstraction** plugável (Jira, ClickUp, Asana, Linear, Zoho Projects, `kg` local) via `.claude/utils/task-manager/`
 - Workflows automatizados de desenvolvimento (GitFlow + sessions persistentes em `.claude/sessions/`)
 
 ---
@@ -120,7 +120,7 @@ O Sistema Onion é **provider-agnóstico** para gerenciamento de tarefas — uma
 
 > **Executável (desde 2026-10-11, SAC-65):** `bash .claude/utils/task-manager/tm.sh <capability> [args]`
 > resolve o provider e roda o adapter executável dele (`tm.sh item.read <ID>`, `comment.add`, `status.transition`,
-> `item.create`, `search.query`…; `tm.sh --capabilities` lista os verbos). Executáveis: `adapters/linear.py`, `clickup.py`, `kg.py` (local: a fonte no grafo, SAC-853);
+> `item.create`, `search.query`…; `tm.sh --capabilities` lista os verbos). Executáveis: `adapters/linear.py`, `clickup.py`, `kg.py`;
 > provider sem executável sai com exit 2 nomeando o que falta. Use o `tm.sh` em vez de script avulso de API.
 > A REGRA 104 mantém a lista do executável e o `adapters/<p>.capabilities.tsv` coerentes.
 > **Ler uma task é ler TUDO (desde 2026-10-12, SAC-116):** `tm.sh item.read <ID>` devolve descrição + todos os
@@ -137,7 +137,7 @@ O Sistema Onion é **provider-agnóstico** para gerenciamento de tarefas — uma
 | **`asana`** | `ASANA_ACCESS_TOKEN` | `ASANA_WORKSPACE_ID`, `ASANA_DEFAULT_PROJECT_ID` | _(agnóstico via `@task-specialist`)_ | `.claude/utils/task-manager/adapters/asana.md` |
 | **`linear`** | `LINEAR_API_KEY` | `LINEAR_TEAM_ID` | _(agnóstico via `@task-specialist`)_ | `.claude/utils/task-manager/adapters/linear.md` |
 | **`zoho`** | `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_PORTAL_ID` | `ZOHO_ACCOUNTS_HOST` (datacenter: `.com`/`.eu`/`.in`/`.com.au`) | _(agnóstico via `@task-specialist`)_ | `.claude/utils/task-manager/adapters/zoho.md` |
-| **`kg`** | `KG_TASKS_ROOT` (caminho absoluto do armazém, fora de worktree git) | `KG_TASKS_RETRIES` | _(local, sem rede; agnóstico via `@task-specialist`)_ | `.claude/utils/task-manager/adapters/kg.md` |
+| **`kg`** | `KG_TASKS_ROOT` (absoluto) | — | _(local, via `@task-specialist`)_ | `.claude/utils/task-manager/adapters/kg.md` |
 | **`none`** | — | — | `@task-specialist` (decompõe localmente, sem persistir) | — |
 
 ### Regras de delegação

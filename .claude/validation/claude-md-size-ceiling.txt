@@ -4,6 +4,7 @@
 # Nasceu em 2026-10-19 no tamanho medido, 25.918 B, mais 64 B de folga declarada: uma contagem que a
 # REGRA 9 obriga a atualizar pode ganhar um dígito (99→100) e não deve virar HARD por 1 byte (achado do
 # Elenxo). Decisão: D_PODA_CATRACA_E_L2_DIRIGIDO_1019, grafo fila-2026-10-06.
-ceiling: 26301
+ceiling: 26467
 raise: 2026-10-27 +264 D_SEM_DEPENDENCIA_DE_SERVICO_EXTERNO_1027 linha da doutrina sem dependência de serviço externo, ao lado da postura de acoplamento
 raise: 2026-11-10 +55 E_OBJECAO_OPTION_B_NO_MEASURED_SUBSTITUTE a frase do SendMessage diz que o zero uso era de 2026-08 e que o uso de hoje não é exclusividade
+raise: 2026-12-07 +166 D_TM_KG_TOPOLOGIA_CARD_PARTITION_20261207 o provider kg (SAC-853) entra na lista de providers e na tabela do task manager, e a lista ganha o zoho que faltava
