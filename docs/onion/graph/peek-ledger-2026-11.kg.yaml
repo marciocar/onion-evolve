@@ -184,7 +184,7 @@ nodes:
       - "hn-comments:200:5"
       - "github:200:11(titulo,incomplete=false)"
       - "lobsters:200:1"
-    x_peek_changed_decision: pending
+    x_peek_changed_decision: "no"
     x_peek_decision: "Delphi D_MONITOR_1207: onde mora e o que mostra o monitor do ecossistema"
     label: "Espiada (nível 1): painéis locais de sessões Claude Code são tema ativo em nov/2026 (coletor local com painel ao vivo, worktrees e branches, o que cada sessão foi impedida de fazer), quase todos locais e abertos; nenhum lê grafo nem fila."
     narrative: "Dúvida: o padrão de mercado para o painel de orquestração de várias sessões de agente de código, visto pelo dono no celular, com atualizar e conversa. Achados (dado não confiável, orienta e não prova): no HN, Watchdeck (o que cada sessão foi impedida de fazer) e Repobs (painel local de worktrees e branches de agentes); no GitHub, flpms/dashboard-code-ai#17 (coletor local e painel ao vivo de sessões), subh05sus/multiclaude#2 (sessões remotas e painel) e github/squad#2459 (painel do time lendo sessões vivas). Também a Maritime (YC F26), nuvem gerenciada para agentes, que é serviço externo. O que muda na dúvida: o padrão emergente é painel LOCAL lendo o estado das sessões, servido pela própria máquina, o que apoia a opção (b) e não um SaaS; nenhum cobre o grafo, os cards nem a fila, que ficam nossos. Lacunas: não li os itens; Reddit e Discussions não cobertos; Grafana, Langfuse e afins não entraram nesta consulta."
