@@ -278,7 +278,9 @@ git -C "${REPO}" rev-parse --git-dir >/dev/null 2>&1 || { echo "baton-pulse: sem
 command -v python3 >/dev/null 2>&1 || { echo "baton-pulse: python3 ausente — não meço sem ele (nunca 0 em silêncio)" >&2; exit 2; }
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TMPD="$(mktemp -d)"; trap 'rm -rf "${TMPD}"' EXIT
+TMPD="$(mktemp -d)"; DC_PID=""
+# o censo roda em segundo plano (SAC-855): interrompido o pulso, ele não fica órfão escrevendo num TMPD apagado
+trap '[ -n "${DC_PID:-}" ] && kill "${DC_PID}" 2>/dev/null; rm -rf "${TMPD}"' EXIT
 if [ "${PEERS}" = "-" ]; then cat > "${TMPD}/peers.json"; PEERS="${TMPD}/peers.json"; fi
 [ -z "${PEERS}" ] || [ -r "${PEERS}" ] || { echo "baton-pulse: --peers ilegível: ${PEERS}" >&2; exit 2; }
 
@@ -434,7 +436,7 @@ _pr_queue_section() {
   fi
 }
 
-if [ -n "${DC_PID:-}" ]; then wait "${DC_PID}"; DC_RC="$?"; fi
+if [ -n "${DC_PID:-}" ]; then wait "${DC_PID}"; DC_RC="$?"; DC_PID=""; fi   # colhido: o trap não mata pid reusado
 # a versão do medidor carimba o cache do parse dos transcripts: mudou o código, o cache velho não vale (SAC-855)
 export BATON_SELF_SHA="$(sha256sum "${BASH_SOURCE[0]}" 2>/dev/null | cut -c1-16)"
 PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${REPO}" "${FMT}" "${QUIET}" "${SINCE}" "${LAST}" "${IDLE}" "${PEERS}" "${PEERS_SRC}" \
@@ -1497,7 +1499,7 @@ else:
         try:
             _ct = subprocess.run(['git', '-C', _w, 'log', '-1', '--format=%ct', 'HEAD'], capture_output=True, text=True, timeout=10)
             if _ct.returncode != 0 or not _ct.stdout.strip().isdigit() or (now - int(_ct.stdout.strip())) // 86400 < cyc_age: return False
-            _st = subprocess.run(['git', '-C', _w, 'status', '--porcelain', '-z', '--untracked-files=all'], capture_output=True, timeout=10)
+            _st = subprocess.run(['git', '--no-optional-locks', '-C', _w, 'status', '--porcelain', '-z', '--untracked-files=all'], capture_output=True, timeout=10)
             return _st.returncode == 0 and not _st.stdout
         except (OSError, subprocess.TimeoutExpired): return False
     def _cyc_one(_w):
@@ -1528,7 +1530,8 @@ else:
         if _dirty != 'yes' and _age_d is not None and _age_d >= cyc_age: cyc_old += 1; continue
         CYC.append((v, _w, _br, f'{_why} · card {_card} · HEAD há {"?" if _age_d is None else _age_d} d{" · com sujeira" if _dirty == "yes" else ""}'
                     f' · cura: /engineer:start <card> nesta worktree (ou `Trivial: <motivo>` no PR, se for leve)'))
-    _pool.shutdown(wait=False, cancel_futures=True)
+    try: _pool.shutdown(wait=False, cancel_futures=True)
+    except TypeError: _pool.shutdown(wait=False)   # Python < 3.9 não tem cancel_futures
 
 # ── o que mudou: eventos datados depois de --since, e o sha do estado ───────────────────
 events = []
