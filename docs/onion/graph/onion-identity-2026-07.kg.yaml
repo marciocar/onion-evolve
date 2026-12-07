@@ -1615,9 +1615,9 @@ nodes:
     verified_at: "2026-12-07"
     verified_against: "decisão do maestro em 2026-12-07, por pergunta com opções (/meta:decide): escolhida «Aceito; senha agora, Logto depois»"
     label: "Monitor do ecossistema: página da VPS estática gerada a cada 2 min, só leitura, com a idade de cada dado; fases ver, avisar (WhatsApp) e falar (WhatsApp primeiro, página depois); senha na 1ª fase e Logto logo depois; colhe do Pódio; o painel nunca aprova ato"
-    narrative: "Selado por /meta:decide em 2026-12-07: escolhida «Aceito; senha agora, Logto depois»; descartadas: «Artifact melhorado» · «HTML por link» · «Ferramenta aberta» · «Ao vivo» · «Só pelo túnel SSH» · «Conversa na página já». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    narrative: "Objeção da messaging resolvida no selo: aprovar permissão pelo painel sai do plano; o painel só enfileira como card ou pergunta. Dissensos declarados: render adotado só na fase 4 (curadoria); senha agora e Logto depois (vps-ops preferia túnel até a fase 3). Selado por /meta:decide em 2026-12-07: escolhida «Aceito; senha agora, Logto depois»; descartadas: «Artifact melhorado» · «HTML por link» · «Ferramenta aberta» · «Ao vivo» · «Só pelo túnel SSH» · «Conversa na página já». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
     x_destination: mechanism
-    x_guard: "SAC-615"
+    x_guard: "SAC-901"
     provenance:
       source: "maestro, na sessão do /meta:decide"
       locator: "pergunta com opções de 2026-12-07: «Delphi D_MONITOR_1207 (maestro, core, curadoria, vps-ops, messaging; 5 aceites com a objeção da messaging resolvida no selo): o que o monitor do ecossistema deve ter e onde deve morar?»"
