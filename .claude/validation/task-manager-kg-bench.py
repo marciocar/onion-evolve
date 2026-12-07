@@ -320,6 +320,80 @@ def c_strict(tm):
     return None
 
 
+def history_defects(root):
+    """O histórico do VersionedStore é verificável: cada evento de escrita do .kg-store/events.jsonl aponta para um blob
+    em .kg-store/blobs/<sha256>.yaml cujo sha256 confere, os seq vão de 1 a N sem buraco e a cabeça de cada nome é a
+    última versão registrada. Devolve a lista de defeitos (vazia = íntegro)."""
+    import hashlib
+    meta = os.path.join(root, ".kg-store")
+    out, last = [], {}
+    try:
+        lines = [ln for ln in open(os.path.join(meta, "events.jsonl"), encoding="utf-8").read().splitlines() if ln.strip()]
+        events = [json.loads(ln) for ln in lines]
+    except (OSError, ValueError) as exc:
+        return [f"events.jsonl ilegível: {exc}"]
+    if not events:
+        return ["events.jsonl vazio"]
+    seqs = [e.get("seq") for e in events]
+    if seqs != list(range(1, len(events) + 1)):
+        out.append(f"seq não contínuos: {seqs[:12]}")
+    for e in events:
+        if e.get("op") == "delete":
+            last[e["name"]] = None
+            continue
+        blob = os.path.join(meta, "blobs", f"{e.get('sha256')}.yaml")
+        if not os.path.isfile(blob):
+            out.append(f"seq {e.get('seq')}: blob ausente {os.path.basename(blob)}")
+            continue
+        got = hashlib.sha256(open(blob, "rb").read()).hexdigest()
+        if got != e.get("sha256"):
+            out.append(f"seq {e.get('seq')}: blob adulterado (sha {got[:12]} ≠ {str(e.get('sha256'))[:12]})")
+        last[e["name"]] = e.get("sha256")
+    for name, sha in last.items():
+        head = os.path.join(root, name)
+        if sha and (not os.path.isfile(head) or hashlib.sha256(open(head, "rb").read()).hexdigest() != sha):
+            out.append(f"cabeça de {name} não é a última versão registrada")
+    return out
+
+
+def c_history(tm):
+    """No armazém real do adapter (criado pelo tm.sh), o histórico é verificável; e o verificador reprova o blob
+    apagado, o blob adulterado e o buraco no seq (os controles negativos são os mutantes do armazém)."""
+    root = new_root()
+    for args in (["item.create", "--title", "A"], ["item.create", "--title", "B", "--parent", "KG-1"],
+                 ["comment.add", "KG-1", "um"], ["status.transition", "KG-1", "Done"], ["item.update", "KG-2", "--title", "B2"]):
+        rc, _, err = run(tm, root, *args)
+        if rc != 0:
+            return f"{' '.join(args)} saiu rc {rc} ({err[:80]})"
+    events = open(os.path.join(root, ".kg-store", "events.jsonl"), encoding="utf-8").read().splitlines()
+    if len(events) != 5:
+        return f"esperava 5 eventos (um por escrita), achei {len(events)}"
+    bad = history_defects(root)
+    if bad:
+        return f"histórico íntegro reprovou: {bad[:3]}"
+    meta = os.path.join(root, ".kg-store")
+    first = json.loads(events[0])["sha256"]
+
+    def corrupt(how):
+        cp = os.path.join(tempfile.mkdtemp(dir=SCRATCH), "store")
+        shutil.copytree(root, cp)
+        blob = os.path.join(cp, ".kg-store", "blobs", f"{first}.yaml")
+        if how == "apagado":
+            os.remove(blob)
+        elif how == "adulterado":
+            open(blob, "a", encoding="utf-8").write("# adulterado\n")
+        else:  # buraco no seq: some o evento 2
+            ev = os.path.join(cp, ".kg-store", "events.jsonl")
+            lines = open(ev, encoding="utf-8").read().splitlines()
+            open(ev, "w", encoding="utf-8").write("\n".join(lines[:1] + lines[2:]) + "\n")
+        return cp
+
+    for how in ("apagado", "adulterado", "buraco"):
+        if not history_defects(corrupt(how)):
+            return f"o verificador não reprovou o armazém com blob {how}" if how != "buraco" else "o verificador não reprovou o buraco no seq"
+    return must_ok(root)
+
+
 def c_concurrency(tm):
     """Processos reais sobrepostos pela costura KG_TASKS_HOLD_S (pausa entre ler e gravar)."""
     root = new_root()
@@ -399,6 +473,7 @@ CASES = [
     ("root", "sem KG_TASKS_ROOT, ou com caminho relativo, sai rc 2 sem tocar disco", c_root),
     ("inrepo", "KG_TASKS_ROOT dentro de repo git sai rc 2 sem criar pasta: o armazém nunca entra na varredura do repo", c_inrepo),
     ("strict", "id com quebra de linha, dias fora da escala, mãe vazia e busca com limite < 1 saem rc 2; sem mudança com sha velho é conflito", c_strict),
+    ("history", "histórico do armazém real: evento → blob com sha que confere, seq contínuos, cabeça = última versão; blob apagado, adulterado e buraco no seq reprovam", c_history),
     ("concurrency", "processos sobrepostos: 2 creates e 2 comments entram (retry); a transition sobreposta dá conflito sem retry", c_concurrency),
     ("filters", "item.list filtra por --state, --project e --older-than-days", c_filters),
     ("body", "comment.add por --body-file e depois de --; arquivo não UTF-8 sai rc 2 sem traceback", c_body),
