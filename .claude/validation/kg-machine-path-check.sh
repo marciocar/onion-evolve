@@ -227,5 +227,7 @@ if passivo:
     tsv("SOFT", "PASSIVO", base_rel, f"{passivo} caminho(s) de máquina tolerado(s) pelo baseline — a métrica de saúde é este número diminuindo")
 if mode == "human":
     print(f"kg-machine-path: {len(files)} grafo(s), {len(acc)} acusação(ões), {len(ex_nodes)} nó(s) isento(s) por x_path_is_content, {len(unread)} não julgado(s)")
+    if mp.SHADOWED_HOSTS:
+        print(f"kg-machine-path: hostname da máquina NÃO julgado, por ser id de membro do members.yaml (SAC-926): {', '.join(sorted(mp.SHADOWED_HOSTS))}")
 sys.exit(rc)
 PY

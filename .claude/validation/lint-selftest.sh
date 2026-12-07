@@ -16983,6 +16983,10 @@ run_pre_push_selftests() {
     else record_fail "pre-push: $1" "esperava rc=$2, veio rc=${got}"; fi
   }
   local W="ONION_PREPUSH_PR=9 ONION_PREPUSH_NO_WORKTREE=1"
+  # o <env> do _pp passa por divisão de palavras: um PATH com espaço (WSL: «/mnt/c/Program Files/…», medido em 07/12 no
+  # notebook) partia o PATH=… e o env executava o pedaço (rc 127). Nos casos que trocam o gh, o PATH vai sem as entradas
+  # com espaço.
+  local SP; SP="$(tr ':' '\n' <<< "${PATH}" | grep -v ' ' | paste -sd: -)"
   _ppc "PR aberto + lint com HARD → RECUSA"                 1 "${W} ONION_PREPUSH_LINT=${d}/bad.sh" "${S}"
   _ppc "PR aberto + rc 0 mas HARD=2 → RECUSA (lê o número)"  1 "${W} ONION_PREPUSH_LINT=${d}/liar.sh" "${S}"
   _ppc "PR aberto + 0 HARD → passa"                          0 "${W} ONION_PREPUSH_LINT=${d}/ok.sh" "${S}"
@@ -16995,8 +16999,8 @@ run_pre_push_selftests() {
   # julgado pelo DESTINO (menor 7 do Elenxo 2): nome diferente, URL do origin → julga
   _ppc "remote com OUTRO NOME e a URL do origin → RECUSA"    1 "${W} ONION_PREPUSH_LINT=${d}/bad.sh" "${S}" "mirror" "${OURL}"
   # gh FALHANDO (sem auth) não pode virar "sem PR" (B3); gh com PR + lint ruim recusa pelo caminho real do gh
-  _ppc "gh falhando (rc=4) → RECUSA, não 'sem PR'"           1 "PATH=${d}/ghfail:${PATH} ONION_PREPUSH_NO_WORKTREE=1 ONION_PREPUSH_LINT=${d}/ok.sh" "${S}"
-  _ppc "gh devolve PR + lint ruim → RECUSA"                  1 "PATH=${d}/ghpr:${PATH} ONION_PREPUSH_NO_WORKTREE=1 ONION_PREPUSH_LINT=${d}/bad.sh" "${S}"
+  _ppc "gh falhando (rc=4) → RECUSA, não 'sem PR'"           1 "PATH=${d}/ghfail:${SP} ONION_PREPUSH_NO_WORKTREE=1 ONION_PREPUSH_LINT=${d}/ok.sh" "${S}"
+  _ppc "gh devolve PR + lint ruim → RECUSA"                  1 "PATH=${d}/ghpr:${SP} ONION_PREPUSH_NO_WORKTREE=1 ONION_PREPUSH_LINT=${d}/bad.sh" "${S}"
   # o laço não entrega o stdin ao lint (menor 9 do Elenxo 2): com o vazamento a 2ª ref nem era julgada
   local rc=0
   printf 'refs/heads/good %s refs/heads/good %s\nrefs/heads/bad %s refs/heads/bad %s\n' "${S}" "${Z}" "${S}" "${Z}" \
@@ -17011,7 +17015,7 @@ run_pre_push_selftests() {
   # marcador do pr-finalize: o MESMO commit não é relintado, NEM depende do gh; outro commit é relintado
   printf '%s\n' "${S}" > "${mk}"
   _ppc "marcador = este commit → não relinta (passa)"        0 "${W} ONION_PREPUSH_LINT=${d}/bad.sh" "${S}"
-  _ppc "marcador = este commit + gh falhando → passa"        0 "PATH=${d}/ghfail:${PATH} ONION_PREPUSH_LINT=${d}/bad.sh" "${S}"
+  _ppc "marcador = este commit + gh falhando → passa"        0 "PATH=${d}/ghfail:${SP} ONION_PREPUSH_LINT=${d}/bad.sh" "${S}"
   printf '%s\n' "deadbeef" > "${mk}"
   _ppc "marcador de OUTRO commit → relinta (recusa)"         1 "${W} ONION_PREPUSH_LINT=${d}/bad.sh" "${S}"
   if [ -n "${had}" ]; then printf '%s\n' "${had}" > "${mk}"; else rm -f "${mk}"; fi
@@ -51929,6 +51933,76 @@ run_kg_machine_path_selftests() {
   if [ "${rc}" -eq 2 ]; then record_pass "kg-machine-path: (h) sem a classe → rc 2 (não julga, não passa)"
   else record_fail "kg-machine-path: (h)" "sem a classe saiu rc=${rc}"; fi
   mv "${sb}/mp.bak" "${sb}/.claude/utils/kg/machine_path.py"
+  # (n)(o)(p) SAC-926 (2026-12-07): o hostname do PROCESSO igual ao id de um membro do members.yaml não é host (o membro
+  #     é citado como nome de repo; no notebook do maestro, de hostname igual a um id de adotante, isso deu 65 HARD falsos). Sem afrouxar o resto: hostname que
+  #     não é membro acusa, e o mesmo nome INJETADO (KG_MACHINE_PATH_HOSTS) acusa. A guarda roda como o runner a chama;
+  #     KG_MACHINE_PATH_PROCESS_HOST faz o papel do hostname da máquina.
+  ( cd "${sb}" && git rm -q -f --ignore-unmatch g/vetor.kg.yaml g/cita.kg.yaml && bash "${s}" "${sb}" --emit-baseline > "${b}" ) >/dev/null 2>&1
+  mkdir -p "${sb}/docs/evolution/federation"
+  printf 'version: 2\nmembers:\n  - id: hostmember9\n    kind: adopter\n' > "${sb}/docs/evolution/federation/members.yaml"
+  _kmp membro "o repo hostmember9 adotou o core" > "${sb}/g/membro.kg.yaml"; ( cd "${sb}" && git add -A ) >/dev/null 2>&1
+  _kmp_n() { KG_MACHINE_PATH_PROCESS_HOST="${1}" KG_MACHINE_PATH_HOSTS="${2:-}" bash "${s}" "${sb}" --tsv 2>&1; }
+  local on onn ono onp rn ro rp
+  if on="$(_kmp_n hostmember9)"; then rn=0; else rn=$?; fi
+  _kmp membro "a máquina hostoutro9 caiu" > "${sb}/g/membro.kg.yaml"; ( cd "${sb}" && git add -A ) >/dev/null 2>&1
+  if ono="$(_kmp_n hostoutro9)"; then ro=0; else ro=$?; fi
+  _kmp membro "o repo hostmember9 adotou o core" > "${sb}/g/membro.kg.yaml"; ( cd "${sb}" && git add -A ) >/dev/null 2>&1
+  if onp="$(_kmp_n hostmember9 hostmember9)"; then rp=0; else rp=$?; fi
+  if [ "${rn}" -eq 0 ] && [ -z "${on}" ]; then record_pass "kg-machine-path: (n) hostname do processo igual a id de membro → não acusa o nome do repo (SAC-926)"
+  else record_fail "kg-machine-path: (n) hostname = membro" "rc=${rn}; [${on}]"; fi
+  if [ "${ro}" -eq 1 ] && grep -q $'^HARD\tCAMINHO-DE-MAQUINA\tg/membro.kg.yaml\t.*hostoutro9.*(host)' <<< "${ono}"; then
+    record_pass "kg-machine-path: (o) hostname que NÃO é membro segue acusado (HARD)"
+  else record_fail "kg-machine-path: (o) hostname comum" "rc=${ro}; [${ono}]"; fi
+  if [ "${rp}" -eq 1 ] && grep -q $'^HARD\tCAMINHO-DE-MAQUINA\tg/membro.kg.yaml\t.*hostmember9.*(host)' <<< "${onp}"; then
+    record_pass "kg-machine-path: (p) o mesmo nome INJETADO (KG_MACHINE_PATH_HOSTS) segue acusado: só o do processo se sombreia"
+  else record_fail "kg-machine-path: (p) host injetado" "rc=${rp}; [${onp}]"; fi
+  # (n2) a CAIXA do incidente real: hostname em maiúsculas contra o id em minúsculas (o (b) só pega numa máquina assim)
+  local on2 rn2; if on2="$(_kmp_n HOSTMEMBER9)"; then rn2=0; else rn2=$?; fi
+  if [ "${rn2}" -eq 0 ] && [ -z "${on2}" ]; then record_pass "kg-machine-path: (n2) hostname em maiúsculas igual a id de membro → não acusa"
+  else record_fail "kg-machine-path: (n2) caixa" "rc=${rn2}; [${on2}]"; fi
+  # (q) o modo humano DIZ o hostname sombreado (o que não julgou é dito, nunca calado)
+  local oq; oq="$(KG_MACHINE_PATH_PROCESS_HOST=hostmember9 bash "${s}" "${sb}" 2>&1 || true)"
+  if grep -q 'NÃO julgado, por ser id de membro.*hostmember9' <<< "${oq}"; then record_pass "kg-machine-path: (q) o modo humano diz o hostname sombreado"
+  else record_fail "kg-machine-path: (q) sombreamento dito" "[$(tr '\n' '|' <<< "${oq}")]"; fi
+  # (r) members.yaml de forma inesperada (members: 5) não quebra a guarda: sem ids, o hostname volta a acusar (rc 1, HARD)
+  _kmp_mem() { if [ "$1" = bad ]; then printf 'version: 2\nmembers: 5\n'; else printf 'version: 2\nmembers:\n  - id: hostmember9\n    kind: adopter\n'; fi \
+      > "${sb}/docs/evolution/federation/members.yaml"; ( cd "${sb}" && git add -A ) >/dev/null 2>&1; }
+  _kmp_mem bad
+  local orr rr; if orr="$(_kmp_n hostmember9)"; then rr=0; else rr=$?; fi
+  if [ "${rr}" -eq 1 ] && grep -q $'^HARD\tCAMINHO-DE-MAQUINA\tg/membro.kg.yaml\t.*hostmember9.*(host)' <<< "${orr}"; then
+    record_pass "kg-machine-path: (r) members.yaml de forma inesperada: o hostname volta a acusar, sem traceback"
+  else record_fail "kg-machine-path: (r) forma inesperada" "rc=${rr}; [${orr}]"; fi
+  _kmp_mem good
+  # mutantes do (n2) e do (r): reverter a cura na CÓPIA da classe e EXIGIR que o caso reprove
+  _kmp_mut() { python3 -I -B -c 'import sys; p,a,b=sys.argv[1:4]; s=open(p).read(); sys.exit(3) if s.count(a)!=1 else open(p,"w").write(s.replace(a,b))' \
+      "${sb}/.claude/utils/kg/machine_path.py" "$1" "$2"; }
+  cp "${lib}" "${sb}/mp.cur"
+  if _kmp_mut '        if h.lower() in ids:' '        if h in ids:'; then
+    if on="$(_kmp_n HOSTMEMBER9)"; then rn=0; else rn=$?; fi
+    if [ "${rn}" -eq 1 ] && [ -n "${on}" ]; then record_pass "kg-machine-path: (n2) mutante morde (sem o .lower(), a caixa trocada volta a HARD)"
+    else record_fail "kg-machine-path: (n2) mutante NÃO morde" "rc=${rn}; [${on}]"; fi
+  else record_fail "kg-machine-path: (n2) mutante não aplicou" "âncora ausente"; fi
+  cp "${sb}/mp.cur" "${sb}/.claude/utils/kg/machine_path.py"
+  _kmp_mem bad
+  if _kmp_mut '    if not isinstance(ms, list):
+        return set()
+    return {str(m["id"]).lower() for m in ms ' '    return {str(m["id"]).lower() for m in ms '; then
+    if on="$(_kmp_n hostmember9)"; then rn=0; else rn=$?; fi
+    if ! grep -q $'^HARD\tCAMINHO-DE-MAQUINA' <<< "${on}"; then record_pass "kg-machine-path: (r) mutante morde (sem a checagem de forma, a guarda quebra sem julgar)"
+    else record_fail "kg-machine-path: (r) mutante NÃO morde" "rc=${rn}; [${on}]"; fi
+  else record_fail "kg-machine-path: (r) mutante não aplicou" "âncora ausente"; fi
+  cp "${sb}/mp.cur" "${sb}/.claude/utils/kg/machine_path.py"; rm -f "${sb}/mp.cur"
+  _kmp_mem good
+  # mutante do (n): sem o sombreamento, o nome do repo volta a ser acusado
+  cp "${lib}" "${sb}/mp.cur"
+  if python3 -I -B -c 'import sys; p,a,b=sys.argv[1:4]; s=open(p).read(); sys.exit(3) if s.count(a)!=1 else open(p,"w").write(s.replace(a,b))' \
+       "${sb}/.claude/utils/kg/machine_path.py" '        if h.lower() in ids:' '        if False:'; then
+    if on="$(_kmp_n hostmember9)"; then rn=0; else rn=$?; fi
+    if [ "${rn}" -eq 1 ] && grep -q $'^HARD\tCAMINHO-DE-MAQUINA\tg/membro.kg.yaml\t.*hostmember9.*(host)' <<< "${on}"; then record_pass "kg-machine-path: (n) mutante morde (sem o sombreamento, o nome do membro volta a HARD)"
+    else record_fail "kg-machine-path: (n) mutante NÃO morde" "rc=${rn}; [${on}]"; fi
+  else record_fail "kg-machine-path: (n) mutante não aplicou" "âncora do sombreamento ausente"; fi
+  cp "${sb}/mp.cur" "${sb}/.claude/utils/kg/machine_path.py"; rm -f "${sb}/mp.cur"
+  ( cd "${sb}" && git rm -q -f g/membro.kg.yaml docs/evolution/federation/members.yaml ) >/dev/null 2>&1
   # (m) MUTANTES — um por forma e um por isenção: reverte a cura na CÓPIA da classe e EXIGE que o caso
   #     nomeado reprove. Mutante que não se aplica (o texto mudou) é FALHA, nunca verde por vacuidade.
   local spec old new want mo mrc

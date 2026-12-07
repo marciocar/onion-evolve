@@ -79,14 +79,55 @@ SHELL_ARG_RE = re.compile(
 )
 
 
+# O hostname do PROCESSO que é igual ao id de um membro do members.yaml NÃO entra como host (SAC-926, 2026-12-07).
+# Medido no notebook do maestro, cujo hostname é o id de um adotante: o membro é citado no corpus como NOME DE REPO,
+# e a REGRA 99 (Nó de .kg.yaml sem caminho de máquina) acusou 65 HARD pré-existentes, travando todo commit daquela
+# máquina. Texto igual não se distingue: ali o nome é conteúdo legítimo. LIMITE, declarado: um hostname assim
+# citado como máquina passa calado (a guarda erra para o lado de calar); a forma HOST_FORM, os hosts injetados
+# (KG_MACHINE_PATH_HOSTS, extra) e os `host:` das linhagens seguem acusando, porque são declarações deliberadas.
+# Dois efeitos a mais, também declarados: quem limpa texto por known_hosts() deixa de limpar esse hostname;
+# e num repo sem members.yaml a cura não chega (o hostname segue acusando: falha para o lado de acusar).
+# SHADOWED_HOSTS guarda os sombreados: o modo humano da guarda os diz (o que não julgou é dito, nunca calado).
+SHADOWED_HOSTS = set()
+
+
+def _process_hosts():
+    """O hostname do processo e, SOMANDO (nunca no lugar), o de KG_MACHINE_PATH_PROCESS_HOST: é como a bancada faz o papel
+    da máquina. Somar e não trocar: variável de ambiente só ACRESCENTA host, nunca tira o real (achado do refutador)."""
+    out = [(socket.gethostname() or "").split(".")[0]]
+    v = (os.environ.get("KG_MACHINE_PATH_PROCESS_HOST") or "").split(".")[0]
+    if v:
+        out.append(v)
+    return [h for h in out if h]
+
+
+def _member_ids(path):
+    """Os `id:` dos membros do members.yaml, em caixa baixa; arquivo ausente ou ilegível = nenhum (falha para o lado
+    de acusar: sem a lista, o hostname do processo segue entrando como host)."""
+    try:
+        import yaml
+        data = yaml.safe_load(open(path, encoding="utf-8"))
+    except Exception:
+        return set()
+    ms = data.get("members") if isinstance(data, dict) else None
+    if not isinstance(ms, list):
+        return set()
+    return {str(m["id"]).lower() for m in ms if isinstance(m, dict) and m.get("id")}
+
+
 def known_hosts(root=None, extra=None):
-    """Os hostnames de máquina: o do processo, os `host:` do members.yaml (se `root` o tiver) e os de
-    KG_MACHINE_PATH_HOSTS (espaço ou vírgula; é como a bancada injeta um). Só nomes de 6+ caracteres: nome
-    curto casaria palavra comum."""
+    """Os hostnames de máquina: o do processo (menos o que é id de membro, SAC-926), os `host:` do members.yaml (se
+    `root` o tiver) e os de KG_MACHINE_PATH_HOSTS (espaço ou vírgula; é como a bancada injeta um). Só nomes de 6+
+    caracteres: nome curto casaria palavra comum."""
     hosts = set()
-    h = (socket.gethostname() or "").split(".")[0]
-    if h:
-        hosts.add(h)
+    reg = os.path.join(root or os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
+                       "docs", "evolution", "federation", "members.yaml")
+    ids = _member_ids(reg)
+    for h in _process_hosts():
+        if h.lower() in ids:
+            SHADOWED_HOSTS.add(h)
+        else:
+            hosts.add(h)
     for x in re.split(r'[\s,]+', os.environ.get("KG_MACHINE_PATH_HOSTS", "")):
         if x:
             hosts.add(x)
