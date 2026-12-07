@@ -135,7 +135,11 @@ def load(st, key):
 
 def card_node(doc, key):
     nid = key.replace("-", "_")
-    node = next((n for n in doc.get("nodes", []) if n.get("id") == nid and "x_task" in n), None)
+    nodes = doc.get("nodes") if isinstance(doc, dict) else None
+    if not isinstance(nodes, list):  # vazio, texto solto, lista na raiz: YAML válido com a forma errada
+        raise TmError(f"o grafo de {key} está ilegível no armazém: sem a lista nodes")
+    node = next((n for n in nodes if isinstance(n, dict) and n.get("id") == nid and isinstance(n.get("x_task"), dict)),
+                None)
     if node is None:
         raise TmError(f"o grafo de {key} não tem o nó {nid} com x_task")
     return node

@@ -306,6 +306,14 @@ def c_strict(tm):
         return f"card corrompido no disco saiu rc {rc} ({err[:80]}), esperado 1 sem traceback"
     root = new_root()
     run(tm, root, "item.create", "--title", "A")
+    run(tm, root, "item.create", "--title", "B")
+    open(os.path.join(root, "cards", "kg-2.kg.yaml"), "w", encoding="utf-8").close()  # 0 byte: YAML válido, forma errada
+    rc, out, err = run(tm, root, "item.list")
+    if rc != 0 or [i["identifier"] for i in (out or {}).get("issues", [])] != ["KG-1"] or "Traceback" in err:
+        return f"um card vazio derrubou o item.list dos outros: rc {rc} {str(out)[:60]} ({err[:80]})"
+    rc, _, err = run(tm, root, "item.read", "KG-2")
+    if rc != 1 or "Traceback" in err:
+        return f"card vazio no item.read saiu rc {rc} ({err[:80]}), esperado 1 sem traceback"
     rc, out, _ = run(tm, root, "status.transition", "KG-1", "Backlog", "--expected-sha256", "0" * 64)
     if rc != 1 or (out or {}).get("reason") != "conflict":
         return f"transição sem mudança com sha velho saiu rc {rc} {str(out)[:80]} (esperado conflito)"
@@ -399,6 +407,8 @@ CASES = [
 
 # (âncora no kg.py, substituição, caso que TEM de reprovar)
 MUTANTS = [
+    ('    if not isinstance(nodes, list):  # vazio, texto solto, lista na raiz: YAML válido com a forma errada\n',
+     '    if False:\n', "strict"),
     ('            a.encode("utf-8")\n', '            pass\n', "strict"),
     ('    if expected is not None and not SHA_RE.fullmatch(expected):\n', '    if False:\n', "strict"),
     ('        if "older_than_days" in o and not NUM_RE.fullmatch(o["older_than_days"]):\n', '        if False:\n', "strict"),
