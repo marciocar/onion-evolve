@@ -67583,7 +67583,7 @@ BP_PY
       BATON_LIVENESS="${BP_LIV:-${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh}" \
       BATON_LOADAVG="${BP_LOAD:-${sb}/loadavg-20}" \
       ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista-privada.tsv" \
-      BATON_DECIDE_TSV="${sb}/dc.tsv" ONION_ASK_DIR="${sb}/asks" bash "${w}" "${BP_REPO:-${r}}" --no-family --peers "${sb}/peers.json" "$@" 2>&1
+      BATON_DECIDE_TSV="${BP_DC-${sb}/dc.tsv}" ONION_ASK_DIR="${sb}/asks" bash "${w}" "${BP_REPO:-${r}}" --no-family --peers "${sb}/peers.json" "$@" 2>&1
   }
   _bpcase() {  # <nome> <OLD> <NEW> <função> [sem-farol]
     local name="$1" old="$2" new="$3" fn="$4" rc_i=1 rc_m=1 k="${sb}/k$(date +%N)/.claude/validation"
@@ -67852,7 +67852,48 @@ BP_WF
     BP_WHY="1ª: $(grep "^agent${T}acache${T}" <<< "${a}" | cut -f3) · 2ª: $(grep "^agent${T}acache${T}" <<< "${b}" | cut -f3) · cache: $(ls "${st}" | tr '\n' ' ')"
     grep -q "^agent${T}acache${T}AGENT_RUNNING${T}" <<< "${a}" && grep -q "^agent${T}acache${T}AGENT_DONE${T}" <<< "${b}" && [ -s "${st}/agent-parse-cache.json" ]; }
   _bpcase "(af2) o cache do parse entre batidas re-lê o transcript que cresceu" \
-    "if isinstance(hit, dict) and hit.get('key') == key and isinstance(hit.get('p'), dict):" "if isinstance(hit, dict) and isinstance(hit.get('p'), dict):" _bp_af2
+    "if isinstance(hit, dict) and hit.get('key') == key and agent_p_ok(hit.get('p')):" "if isinstance(hit, dict) and agent_p_ok(hit.get('p')):" _bp_af2
+  # (af3)-(af6) o resto do cache do parse (SAC-855, fan-in dos 4 revisores do pré-PR). Fixture comum: o transcript de um
+  #     agente que já terminou (tool_result + texto final) e um cache montado à mão para ele, com a chave certa.
+  _bp_acfix() {  # <arquivo> → transcript terminado, mtime NOW-30
+    python3 -c 'import json; [print(json.dumps(x)) for x in ({"type":"user","message":{"content":[{"type":"text","text":"brief"}]}},{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c1","name":"Bash","input":{"command":"ls"}}]}},{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c1","content":"ok"}]}},{"type":"assistant","message":{"content":[{"type":"text","text":"pronto"}]}})]' > "$1"
+    touch -d "@$((NOW - 30))" "$1"; }
+  _bp_acwrite() {  # <cache> <transcript> <versão> <p em JSON>: uma entrada com a chave (tamanho, mtime_ns) do transcript
+    python3 -c 'import json, os, sys; st = os.stat(sys.argv[2]); json.dump({"v": sys.argv[3], "e": {sys.argv[2]: {"key": [st.st_size, st.st_mtime_ns], "p": json.loads(sys.argv[4])}}}, open(sys.argv[1], "w"))' "$@"; }
+  BP_STALE='{"pend": true, "cmd": "Bash: velho", "handback": "", "last_ts": null, "mtime": 0, "last_type": "assistant", "txt_final": false, "interrupted": false, "k137": false}'
+  # (af3) cache corrompido não derruba o pulso: a entrada com a chave certa e SEM as chaves que a classe lê relê o
+  #     transcript (DONE), e o arquivo truncado também. O mutante que aceita qualquer dict cai em KeyError.
+  _bp_af3() { local a b f="${ag}/agent-acorr.jsonl" st="${sb}/state-corr" v; rm -rf "${st}"; mkdir -p "${st}"; _bp_acfix "${f}"
+    v="$(sha256sum "$1" | cut -c1-16)"
+    _bp_acwrite "${st}/agent-parse-cache.json" "${f}" "${v}" '{"pend": false}'; a="$(BP_CACHE=1 BP_STATE="${st}" _bpr "$1" --tsv)"
+    printf '{"v": "%s", "e": {"%s": {"key": [1' "${v}" "${f}" > "${st}/agent-parse-cache.json"; b="$(BP_CACHE=1 BP_STATE="${st}" _bpr "$1" --tsv)"; rm -f "${f}"
+    BP_WHY="sem chaves: $(grep "^agent${T}acorr${T}" <<< "${a}" | cut -f3)$(grep -m1 'Error' <<< "${a}") · truncado: $(grep "^agent${T}acorr${T}" <<< "${b}" | cut -f3)$(grep -m1 'Error' <<< "${b}")"
+    grep -q "^agent${T}acorr${T}AGENT_DONE${T}" <<< "${a}" && grep -q "^agent${T}acorr${T}AGENT_DONE${T}" <<< "${b}" && ! grep -q Traceback <<< "${a}${b}"; }
+  _bpcase "(af3) cache sem chaves ou truncado relê o transcript, sem derrubar o pulso" \
+    "def agent_p_ok(p): return isinstance(p, dict) and (isinstance(p.get('err'), str) or all(k in p for k in AGENT_P_KEYS))" "def agent_p_ok(p): return isinstance(p, dict)" _bp_af3
+  # (af4) cache de OUTRA versão do medidor relê: a entrada velha diz RUNNING, o transcript diz DONE. O mutante que
+  #     ignora a versão devolve o parse velho.
+  _bp_af4() { local a f="${ag}/agent-aver.jsonl" st="${sb}/state-ver"; rm -rf "${st}"; mkdir -p "${st}"; _bp_acfix "${f}"
+    _bp_acwrite "${st}/agent-parse-cache.json" "${f}" "outra-versao" "${BP_STALE}"; a="$(BP_CACHE=1 BP_STATE="${st}" _bpr "$1" --tsv)"; rm -f "${f}"
+    BP_WHY="$(grep "^agent${T}aver${T}" <<< "${a}" | cut -f3)"; grep -q "^agent${T}aver${T}AGENT_DONE${T}" <<< "${a}"; }
+  _bpcase "(af4) cache de outra versão do medidor relê o transcript" \
+    "if isinstance(_c, dict) and _c.get('v') == agent_cache_ver and isinstance(_c.get('e'), dict):" "if isinstance(_c, dict) and isinstance(_c.get('e'), dict):" _bp_af4
+  # (af5) o cache ACERTA de fato e diz quanto: a 2ª batida sem mudança sai «cache do parse: N/N acertos», N > 0; com
+  #     BATON_AGENT_CACHE=0 a linha diz «desligado» (o desligar não fica calado). O mutante que nunca acerta sai 0/N.
+  _bp_af5() { local a b c st="${sb}/state-hit"; rm -rf "${st}"; mkdir -p "${st}"
+    a="$(BP_CACHE=1 BP_STATE="${st}" _bpr "$1" --markdown)"; b="$(BP_CACHE=1 BP_STATE="${st}" _bpr "$1" --markdown)"; c="$(BP_CACHE=0 BP_STATE="${st}" _bpr "$1" --markdown)"
+    BP_WHY="1ª: $(grep -m1 'cache do parse' <<< "${a}") · 2ª: $(grep -m1 'cache do parse' <<< "${b}") · off: $(grep -m1 'cache do parse' <<< "${c}")"
+    grep -q '^- cache do parse: 0/[1-9][0-9]* acertos' <<< "${a}" && grep -Eq '^- cache do parse: ([1-9][0-9]*)/\1 acertos' <<< "${b}" \
+      && grep -q '^- cache do parse: desligado (BATON_AGENT_CACHE=0)' <<< "${c}"; }
+  _bpcase "(af5) o cache acerta na batida sem mudança e diz N/M ou desligado" \
+    "if isinstance(hit, dict) and hit.get('key') == key and agent_p_ok(hit.get('p')):" "if False and agent_p_ok(hit.get('p')):" _bp_af5
+  # (af6) o censo em segundo plano (sem BATON_DECIDE_TSV) que sai rc 3 vira a lacuna nomeada com o rc dele. O mutante
+  #     sem o `wait` perde o rc, e a lacuna sai sem número.
+  _bp_af6() { local a; printf '#!/usr/bin/env bash\nsleep 1; exit 3\n' > "$(dirname "$1")/decide-census.sh"
+    a="$(BP_DC= _bpr "$1" --markdown)"; rm -f "$(dirname "$1")/decide-census.sh"
+    BP_WHY="$(grep -m1 'em voo' <<< "${a}")"; grep -q 'o que está em voo NÃO MEDIDO: decide-census.sh rc 3 ' <<< "${a}"; }
+  _bpcase "(af6) o rc do censo em segundo plano decide a lacuna" \
+    'if [ -n "${DC_PID:-}" ]; then wait "${DC_PID}"; DC_RC="$?"; DC_PID=""; fi' ':' _bp_af6
   # (ag)-(al) PEÇAS (D_BACKBONE_OWNER_1112, 2026-11-12): membro `piece: true` com sessão dona, casada pelo NOME.
   #     Ordem fixa: owner_session do members.yaml → owners.tsv (rótulo = id da peça) → a sessão do core (último recurso).
   mkdir -p "${r}/docs/evolution/federation" "${sb}/pclive" "${sb}/pcgone" "${sb}/pcmis/sub" "${sb}/pcref"
@@ -69167,6 +69208,20 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     grep -q 'CYCLE_IMPORTANT_NO_SESSION `feat/olddirty`' <<< "${o}" && ! grep -q '`feat/old`' <<< "${o}" && grep -q '; 1 sem rodar o critério' <<< "${o}"; }
   _ccase "o pré-filtro de idade poupa só a worktree velha e limpa" baton-pulse.sh \
     "            return _st.returncode == 0 and not _st.stdout" "            return True" _cc_m
+  # (n) ORDEM ESTÁVEL DA VARREDURA PARALELA (SAC-855, fan-in do pré-PR): com 3 ou mais worktrees avisadas e o critério
+  #     mais lento na PRIMEIRA, o aviso sai na ordem do `git worktree list`, não na de quem terminou antes. O mutante
+  #     que lê por as_completed inverte a ordem.
+  _cc_n() { local o want got
+    printf '#!/usr/bin/env bash\ncase "$2" in\n  %s) sleep 3 ;;\n  %s) sleep 1.5 ;;\nesac\nexec bash "%s/cycle-classify.sh" "$@"\n' "${sb}/wt" "${sb}/mv" "$1" > "$1/slow-cycle.sh"
+    : > "${sb}/dc.tsv"
+    o="$(env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS LC_ALL=C BATON_STATE_DIR="${sb}/st" BATON_PROJECTS_DIR="${sb}/proj" BATON_PROC="${sb}/proc" \
+      BATON_TM="${sb}/sem-tm.sh" BATON_DECIDE_TSV="${sb}/dc.tsv" ONION_ASK_DIR="${sb}/asks" ONION_PRIVATE_OWNERS_FILE="${sb}/sem.tsv" \
+      BATON_CYCLE="$1/slow-cycle.sh" bash "$1/baton-pulse.sh" "${sb}/r" --no-family --no-peers --no-gh --no-backlog 2>&1)"
+    want="$(git -C "${sb}/r" worktree list --porcelain | sed -n 's/^branch refs\/heads\///p' | grep -E '^feat/(w|mv|nx|olddirty)$' | tr '\n' ' ')"
+    got="$(sed -n 's/^- CYCLE_IMPORTANT_NO_SESSION `\([^`]*\)`.*/\1/p' <<< "${o}" | tr '\n' ' ')"
+    CC_WHY="esperado: ${want} · saiu: ${got}"; [ "$(wc -w <<< "${got}")" -ge 3 ] && [ "${got}" = "${want}" ]; }
+  _ccase "a varredura paralela avisa na ordem das worktrees" baton-pulse.sh \
+    "    for _i, (_w, _fu) in enumerate(zip(_wts, _futs)):" "    for _i, (_w, _fu) in enumerate([(_wts[_futs.index(_x)], _x) for _x in concurrent.futures.as_completed(_futs)]):" _cc_n
   rm -rf "${sb}"
 }
 _family run_cycle_classify_selftests

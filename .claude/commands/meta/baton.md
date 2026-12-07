@@ -102,7 +102,9 @@ Trava do ciclo (SAC-577, peça A = SAC-589, 2026-11-29): por worktree do repo, o
 `.claude/validation/cycle-classify.sh` (importante × trivial: o diff decide; `Trivial: <motivo>` no PR é o caminho
 leve; o prefixo `docs:`/`chore:` não rebaixa). `CYCLE_IMPORTANT_NO_SESSION` = branch com trabalho fora de doc e
 projeção e sem `.claude/sessions/<slug>/`. É **aviso, nunca bloqueio**: só a worktree recente (HEAD com menos de 7
-dias) ou com sujeira entra; a que já está na base (o patch aplica ao contrário) sai contada como resíduo. Cura (texto):
+dias) ou com sujeira entra; a que já está na base (o patch aplica ao contrário) sai contada como resíduo. Desde o SAC-855
+a varredura roda com 4 workers (`BATON_CYCLE_JOBS`) e teto de 90 s, e a worktree velha e limpa nem roda o critério: sai
+na contagem «sem rodar o critério (pré-filtro)». Cura (texto):
 `/engineer:start <card>` naquela worktree. A peça C (regra do lint) chama o mesmo critério; não o reescreva.
 
 Pastas de config declaradas: a sessão que roda com `CLAUDE_CONFIG_DIR` próprio (o hub, por exemplo) não aparece na
@@ -232,6 +234,14 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   rótulo e a narrativa do nó trazem o marcador da causa que trava («aguarda», «bloqueado no maestro», «· maestro»,
   «pré-registro», «janela de observação», «gatilho»); aí saem da fila e entram na contagem de espera declarada. A sessão
   `IDLE_WITH_QUEUE` com nó adiantável também recebe a oferta, e a batida não cala enquanto ela existir.
+- **Cache do parse dos subagentes (SAC-855, 2026-12-06).** O pulso lê os transcripts de subagente das sessões vivas
+  (o parse inteiro, para achar `tool_use` sem `tool_result`). Medido em 06/12, isso custava 64 s de 196 s por batida,
+  quase tudo em agente já terminado. O resultado do parse fica em `~/.local/state/onion/baton/agent-parse-cache.json`
+  (0600, gravação atômica), por caminho, com a chave `(st_size, st_mtime_ns)`: o transcript só cresce por append, que
+  muda os dois. O cache leva o sha do próprio `baton-pulse.sh` (`BATON_SELF_SHA`): mudou o código, o cache inteiro se
+  descarta. Entrada sem as chaves que a classe lê, ou arquivo truncado, relê o transcript (nunca derruba o pulso).
+  A seção de subagentes diz «cache do parse: N/M acertos» ou «desligado»; `BATON_AGENT_CACHE=0` desliga. Limite
+  declarado: reescrita com o mesmo tamanho e o mesmo mtime em nanossegundos não é vista.
 - **Oferta e `/loop` (SAC-508).** No `--quiet`, a batida não cala enquanto houver oferta (veja «Modo `/loop`»).
 - **`--record` (SAC-509, desligado por padrão).** Acrescenta a `~/.local/state/onion/baton/pulses.tsv` (0600) uma linha
   por sessão: `epoch · sha · sessão (nome·sid) · classe · min ociosa · fila · backlog · oferta (yes/no) · aceita`. Fila e
@@ -256,8 +266,9 @@ diretório de estado com gravação, e aí a lente se deriva do caminho.
 ## O que este comando NÃO faz
 
 - Não despacha, não atribui e não manda fazer; não acorda `PARKED`; não grava grafo. Estado só com `--record` (o TSV
-  de pulsos) e o cache do backlog, ambos fora do repo.
-- Não lê transcript: o mtime é `stat`. Não lê `.env` nem segredo.
+  de pulsos), o cache do backlog e o cache do parse dos subagentes, todos fora do repo.
+- Não lê transcript de sessão: o mtime é `stat`. Lê o de subagente (para o `tool_use` pendente) e guarda o resultado no
+  cache do parse. Não lê `.env` nem segredo.
 - Não substitui o [`/meta:decide`](decide.md): o pulso diz quem está parado e com o quê; decidir é lá.
 - Não mede o que o harness e o git não veem: uma sessão que só espera um processo longo sai ociosa quando a lista de
   peers não foi lida (com ela, o «busy» vence). Ver o teto no cabeçalho do medidor.
