@@ -1,0 +1,4 @@
+# Fontes esperadas na pasta de alarmes locais (~/.local/state/onion/alarms/), lidas pelo pulso da batuta (SAC-615).
+# Contrato: onion-vps-vaultwarden, docs/alarms/README.md. Uma por linha; a mesma lista do painel da vps-ops
+# (tools/panel/alarm-sources.txt). Core-only: ops/ não viaja, e no adotante o pulso não espera fonte nenhuma.
+offsite-vaultwarden

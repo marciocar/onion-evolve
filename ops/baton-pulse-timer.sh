@@ -18,7 +18,9 @@
 #     MemoryMax=512M, TimeoutStartSec=300) e onion-baton-pulse.timer (3 min depois do boot e a cada 10 min).
 #     Medido em 2026-12-07: uma rodada do --snapshot leva de 40 a 81 s, e a vps-ops mediu 139 MB no --tsv;
 #   · o install termina com uma 1ª rodada na hora e confere que o pulse-latest.meta foi regravado agora.
-# BPT_* existem só para a bancada: BPT_REPO (o checkout), BPT_STATE (a pasta de estado) e o systemctl falso no PATH.
+# BPT_* existem só para a bancada (run_baton_pulse_selftests, caso tm1): BPT_REPO (o checkout), BPT_STATE (a pasta de
+# estado) e o systemctl falso no PATH. Limite: uma rodada manual em curso durante o install --apply segura a trava, o
+# start sai sem regravar e o ato acusa «não regravou»; rode o status de novo depois dela.
 set -uo pipefail
 CMD="${1:-}"; shift || true
 APPLY=0
@@ -110,7 +112,9 @@ install)
   [ "$(systemctl --user is-active "$TMR" 2>/dev/null)" = active ] || { echo "✗ RESULTADO: o timer não ficou ativo"; exit 1; }
   [ -s "$STATE/pulse-latest.meta" ] && [ "$(stat -c %Y "$STATE/pulse-latest.meta")" -ge "$t0" ] \
     || { echo "✗ RESULTADO: a 1ª rodada não regravou o retrato (start rc $rc1)"; exit 1; }
-  echo "✓ RESULTADO: timer ativo e retrato gravado agora em $STATE; desfazer: uninstall --apply" ;;
+  mrc="$(awk -F= '$1 == "rc" { print $2; exit }' "$STATE/pulse-latest.meta")"
+  [ "$mrc" = 0 ] || echo "   ⚠️ o retrato saiu com rc=$mrc ($(awk -F= '$1 == "degraded" { print $2; exit }' "$STATE/pulse-latest.meta")): o painel o pinta de vermelho"
+  echo "✓ RESULTADO: timer ativo e retrato gravado agora em $STATE (rc=$mrc no meta); desfazer: uninstall --apply" ;;
 uninstall)
   echo "· vai rodar: systemctl --user disable --now $TMR; apagar $UNITDIR/$SVC e $UNITDIR/$TMR; daemon-reload e reset-failed"
   echo "· o último retrato fica em $STATE (o painel o acusa parado depois de 25 min)"

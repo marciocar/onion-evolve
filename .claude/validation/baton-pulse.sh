@@ -7,7 +7,8 @@
 # esperando algo mas poderiam tocar outras tarefas que são necessárias, e a batuta serviria para isso».
 # É o NÍVEL 0 da escada selada (D_AUTOMATION_LEVELS_0_TO_2_SCHEDULED_1111): MEDE, LÊ e, desde a fase 2, OFERTA (informa
 # o card pronto; não despacha). Não grava grafo, não manda mensagem. Grava só o cache curto do backlog, o cache do parse dos
-# transcripts de subagente (<state>/agent-parse-cache.json) e, com --record, o TSV de pulsos, todos fora do repo. Quem pergunta às sessões é a sessão que roda o /meta:baton (SendMessage), nunca este script.
+# transcripts de subagente (<state>/agent-parse-cache.json), com --record o TSV de pulsos e, com --snapshot, o retrato
+# (<state>/pulse-latest.tsv, pulse-latest.meta, pulse-last-fail.meta), todos fora do repo. Quem pergunta às sessões é a sessão que roda o /meta:baton (SendMessage), nunca este script.
 #
 # ── DESCOBERTA POR REFERÊNCIA, COM FONTE EM CADA LINHA ──────────────────────────────────────────
 #   sessões   (1) a lista de peers do harness: `claude agents --json` (a interface suportada; a mesma que a linha de
@@ -168,6 +169,12 @@
 #   BATON_LINEAR_ARCHIVE=<linear-archive.sh> (bancada: o arquivador falso)  BATON_LINEAR_ARCHIVE_TTL_S=<seg> (cache, padrão 600)
 #   BATON_CYCLE_JOBS=<n> (workers da varredura da trava do ciclo, padrão 4)  BATON_AGENT_CACHE=0 (desliga o cache do parse dos
 #   transcripts de subagente entre batidas, em <state>/agent-parse-cache.json; SAC-855: o pulso caiu de 196 s para ~40 s, medido em 06/12)
+#   BATON_ALARM_DIR=<dir> (padrão ~/.local/state/onion/alarms, contrato do onion-vps-vaultwarden, SAC-894)
+#   BATON_ALARM_SOURCES=<a,b> (fontes esperadas; padrão: ops/alarm-sources.txt do checkout (core-only); sem ele, nenhuma)
+# RETRATO E ALARMES (SAC-615): --snapshot roda o --tsv e grava <estado>/pulse-latest.tsv + pulse-latest.meta (0600, temporário
+#   + rename) para o painel da vps-ops; falha, saída parcial ou cabeçalho diferente não substitui o anterior. Os alarmes
+#   locais saem em «Com o maestro», no --tsv (kind alarm) e no --quiet, onde não deixam a batida calar. Detalhe no bloco
+#   do --snapshot abaixo e no leitor de alarmes do Python.
 # TETO DO LINEAR (SAC-727, 2026-12-03): no --markdown, a seção «Teto de ativos do Linear» chama o ops/linear-archive.sh (core-only;
 #   fora do core a seção não aparece). Sem --linear-archive-apply é DRY-RUN (diz quantos ativos e o que arquivaria); com
 #   ele, acima do limiar (230) faz backup integral e arquiva os concluídos e cancelados, nunca card aberto nem épico com fatia
@@ -176,6 +183,8 @@
 # Exit: 0 = medido (inclusive com lacunas DECLARADAS) · 2 = entrada quebrada (opção, data, python3/PyYAML ausente, ou a
 #       regra de «viva» ilegível com a lista de peers lida: não se classifica sessão às cegas).
 #       --check-cap: 0 = decisão, medidor e docs dizem o mesmo teto · 1 = desencontro (cada um nomeado) · 2 = entrada quebrada.
+#       --snapshot: 0 = retrato gravado (no meta, rc=0 medido ou rc=3 degradado) · 1 = falha ao gravar ou saída parcial (o
+#       anterior fica) · 2 = uso errado ou conflito de opção · outro = o rc do --tsv que falhou (o anterior fica).
 # Determinístico, sem LLM, 0 tokens. Exercitado por lint-selftest.sh (run_baton_pulse_selftests).
 # ===========================================================================
 set -uo pipefail
@@ -247,12 +256,14 @@ if [ "${SNAPSHOT}" = 1 ]; then
   _sd="${BATON_STATE_DIR:-${XDG_STATE_HOME:-${HOME}/.local/state}/onion/baton}"
   mkdir -p "${_sd}" || { echo "baton-pulse --snapshot: não criei ${_sd}" >&2; exit 2; }
   exec 9>>"${_sd}/.pulse-snapshot.lock"
-  if command -v flock >/dev/null 2>&1 && ! flock -n 9; then echo "baton-pulse --snapshot: outra rodada em curso; nada gravado" >&2; exit 0; fi
+  if ! command -v flock >/dev/null 2>&1; then echo "baton-pulse --snapshot: flock ausente: rodadas simultâneas NÃO são barradas (lacuna declarada)" >&2
+  elif ! flock -n 9; then echo "baton-pulse --snapshot: outra rodada em curso; nada gravado" >&2; exit 0; fi
   _t0="$(date +%s)"
+  _st=""; _sm=""; _se=""; trap 'rm -f ${_st:+"${_st}"} ${_sm:+"${_sm}"} ${_se:+"${_se}"}' EXIT   # antes do mktemp: o 2º que falha não deixa o 1º
   _st="$(mktemp "${_sd}/.pulse-latest.tsv.XXXXXX")" && _sm="$(mktemp "${_sd}/.pulse-latest.meta.XXXXXX")" && _se="$(mktemp "${_sd}/.pulse-snapshot.err.XXXXXX")" \
     || { echo "baton-pulse --snapshot: mktemp falhou em ${_sd}" >&2; exit 2; }
-  trap 'rm -f "${_st}" "${_sm}" "${_se}"' EXIT
-  bash "${BASH_SOURCE[0]}" "${SNAP_ARGS[@]}" --tsv > "${_st}" 2> "${_se}"; _src=$?
+  # o descritor 9 (a trava) NÃO vai ao filho: um neto que sobrevivesse seguraria a trava e calaria as rodadas seguintes
+  bash "${BASH_SOURCE[0]}" "${SNAP_ARGS[@]}" --tsv 9>&- > "${_st}" 2> "${_se}"; _src=$?
   _dur=$(( $(date +%s) - _t0 )); _at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   _why=""
   if [ "${_src}" != 0 ]; then _why="o --tsv saiu ${_src}"
@@ -266,10 +277,16 @@ if [ "${SNAPSHOT}" = 1 ]; then
   _ssha="$(tail -n1 "${_st}" | cut -f2)"; _lines="$(wc -l < "${_st}")"
   _msha="$(sha256sum "${BASH_SOURCE[0]}" 2>/dev/null | cut -c1-16)"
   # MEDIDA DEGRADADA (refutador do SAC-615): sem a lista de peers (ex.: o `claude` fora do PATH da unit), o retrato
-  # sai completo mas cego para as sessões. Ele é gravado, com rc=3 e o motivo em `degraded`, para o painel
+  # sai completo mas cego para as sessões. O critério é a linha de máquina `measure\tsessions\t<MEASURED|DEGRADED>` do
+  # --tsv, nunca a prosa das lacunas; sem a linha, degradado também (fail-closed). Ele é gravado, com rc=3 e o motivo em `degraded`, para o painel
   # (vermelho com rc ≠ 0) não mostrar «ok» sobre um pulso que não viu as sessões. `gaps` conta as lacunas declaradas.
   _gaps="$(LC_ALL=C grep -c $'^gap\t' "${_st}")"; _mrc=0; _deg=""
-  if LC_ALL=C grep -qE $'^gap\t.*(lista de peers (NÃO MEDIDA|ilegível)|sessões NÃO MEDIDAS)' "${_st}"; then _mrc=3; _deg="sessões não medidas (lista de peers ausente)"; fi
+  _meas="$(LC_ALL=C awk -F'\t' '$1 == "measure" && $2 == "sessions" { print $3 "\t" $8; exit }' "${_st}")"
+  case "${_meas%%$'\t'*}" in
+    MEASURED) ;;
+    DEGRADED) _mrc=3; _deg="sessões não medidas: ${_meas#*$'\t'}" ;;
+    *) _mrc=3; _deg="sessões não medidas: sem a linha measure/sessions no --tsv" ;;
+  esac
   printf 'at=%s\nrc=%s\nsha=%s\nduration_s=%s\nstate_sha=%s\nlines=%s\ngaps=%s\n' "${_at}" "${_mrc}" "${_msha:-?}" "${_dur}" "${_ssha}" "${_lines}" "${_gaps}" > "${_sm}" \
     && { [ -z "${_deg}" ] || printf 'degraded=%s\n' "${_deg}" >> "${_sm}"; } \
     && chmod 600 "${_st}" "${_sm}" && mv -f "${_st}" "${_sd}/pulse-latest.tsv" && mv -f "${_sm}" "${_sd}/pulse-latest.meta" \
@@ -780,7 +797,17 @@ elif os.path.lexists(ask_dir):
 # .json ilegível ou fora do contrato = falha aberta também (nunca se ignora); .last-ok com mais de ALARM_DEADMAN_H = homem-morto;
 # nenhum dos dois = «sem sucesso registrado». Fonte que não está na lista = «não declarada». Espelha o b_alarmes() do
 # gerador do painel da vps-ops (tools/panel/gen-panel.py), leitor irmão do mesmo contrato.
-ALARM_SOURCES = ['offsite-vaultwarden']
+# As FONTES ESPERADAS são da máquina, não do framework: vêm de ops/alarm-sources.txt do checkout medido (core-only)
+# — ops/ não viaja. No adotante e na porta não há o arquivo, e a lista é vazia: o pulso só acusa o que estiver na pasta
+# (fonte não declarada), nunca um «sem sucesso» de uma fonte que aquela máquina não tem (achado do revisor do SAC-615).
+def alarm_sources_file(rp):
+    f = os.path.join(rp, 'ops', 'alarm-sources.txt')
+    try:
+        with open(f, encoding='utf-8') as fh: return [l.strip() for l in fh if l.strip() and not l.lstrip().startswith('#')], f
+    except FileNotFoundError: return [], ''
+    except OSError as e: gaps.append(f'fontes de alarme esperadas NÃO LIDAS ({f}): {e}'); return [], ''
+_rtop = git('rev-parse', '--show-toplevel')[1].strip() or repo
+ALARM_SOURCES, alarm_src_file = alarm_sources_file(_rtop)
 ALARM_DEADMAN_H = 26
 ALARM_NAME = re.compile(r'^([a-z0-9-]+)\.(json|last-ok)$')
 ALARM_ISO = re.compile(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$')
@@ -797,7 +824,9 @@ elif os.path.lexists(alarm_dir) and not os.path.isdir(alarm_dir):
     alarms_measured = False; gaps.append(f'alarmes locais NÃO MEDIDOS: {alarm_dir} não é diretório')
 if alarms_measured:
     _seen, _odd = {}, []
-    for f in (sorted(os.listdir(alarm_dir)) if os.path.isdir(alarm_dir) else []):
+    try: _ls = sorted(os.listdir(alarm_dir)) if os.path.isdir(alarm_dir) else []
+    except OSError as e: _ls = []; alarms_measured = False; gaps.append(f'alarmes locais NÃO MEDIDOS: {alarm_dir}: {e}')
+    for f in _ls:
         if f.startswith('.'): continue   # temporário do contrato (mktemp com ponto)
         m = ALARM_NAME.match(f)
         if m: _seen.setdefault(m.group(1), set()).add(m.group(2))
@@ -806,7 +835,9 @@ if alarms_measured:
         kinds = _seen.get(src, set())
         if 'json' in kinds:
             try:
-                with open(os.path.join(alarm_dir, f'{src}.json'), encoding='utf-8') as fh: a = json.load(fh)
+                _jp = os.path.join(alarm_dir, f'{src}.json')
+                if not os.path.isfile(_jp): raise ValueError('não é arquivo regular')   # FIFO ou diretório travariam/derrubariam o open
+                with open(_jp, encoding='utf-8') as fh: a = json.load(fh)
                 ok = (isinstance(a, dict) and sorted(a) == ['cure', 'rc', 'source', 'stage', 'ts'] and a['source'] == src
                       and type(a['rc']) is int and isinstance(a['ts'], str) and bool(ALARM_ISO.match(a['ts']))
                       and isinstance(a['stage'], str) and isinstance(a['cure'], str))
@@ -817,7 +848,9 @@ if alarms_measured:
             continue
         if 'last-ok' in kinds:
             try:
-                with open(os.path.join(alarm_dir, f'{src}.last-ok'), encoding='utf-8') as fh: t = fh.read().strip()
+                _lp = os.path.join(alarm_dir, f'{src}.last-ok')
+                if not os.path.isfile(_lp): raise ValueError('não é arquivo regular')
+                with open(_lp, encoding='utf-8') as fh: t = fh.read(200).strip()
                 if not ALARM_ISO.match(t): raise ValueError(t)
                 age_h = (now - alarm_iso_epoch(t)) / 3600
             except (OSError, ValueError):
@@ -826,7 +859,8 @@ if alarms_measured:
             elif age_h > ALARM_DEADMAN_H: ALARMS.append((src, 'DEADMAN', f'homem-morto: último sucesso há {age_h:.0f} h ({t}), limite {ALARM_DEADMAN_H} h'))
             else: ALARMS.append((src, 'OK', f'último sucesso há {age_h:.1f} h ({t})'))
             continue
-        ALARMS.append((src, 'NO_SUCCESS', f'sem sucesso registrado (nem alarme nem last-ok), acusado como homem-morto'))
+        ALARMS.append((src, 'NO_SUCCESS', 'sem sucesso registrado (nem alarme nem last-ok), acusado como homem-morto'
+                       + ('' if os.path.isdir(alarm_dir) else f' · a pasta {tilde(alarm_dir)} não existe (nenhuma fonte gravou ainda)')))
     for src in sorted(set(_seen) - set(ALARM_SOURCES)): ALARMS.append((src, 'UNDECLARED', 'fonte não declarada na lista de esperadas (entra por PR)'))
     for f in _odd: ALARMS.append((f, 'UNDECLARED', 'arquivo fora do contrato de nome'))
 ALARM_ACT = [x for x in ALARMS if x[1] != 'OK']
@@ -1740,6 +1774,10 @@ if fmt == '--tsv':
     for e in events: print(f'change\t-\t-\t-\t\t\tsince\t{tsvc(e)}')
     for g in gaps: print(f'gap\t-\t-\t-\t\t\t-\t{tsvc(g)}')
     for w in warns: print(f'warn\t-\t-\t-\t\t\t-\t{tsvc(w)}')
+    # a medida das sessões como DADO de máquina (SAC-615): o --snapshot lê esta linha (nunca a prosa das lacunas) para
+    # gravar o retrato degradado (rc=3). DEGRADED = sem a lista de peers do harness ou com a parada por ordem ilegível.
+    _sm_why = [w for w, bad in (('lista de peers não lida', not peers_ok), ('parada por ordem ilegível', park_unknown)) if bad]
+    print(f'measure\tsessions\t{"DEGRADED" if _sm_why else "MEASURED"}\t-\t\t\t-\t' + tsvc('; '.join(_sm_why) or '—'))
     print(f'sha\t{sha}\t-\t-\t\t\t-\t{"changed" if changed else "unchanged"}')
     sys.exit(0)
 
@@ -1848,7 +1886,7 @@ for t in threads: print(f'- `{t["ref"]}` {t["path"]} · {t["label"]} · {t["stat
 if not threads: print('- nenhuma' if dc_rc in ('0', 'override') else '- NÃO MEDIDO')
 print('\n## Com o maestro')
 for x in ALARM_ACT: print(f'- {aline(x)}')
-print(f'- alarmes locais ({tilde(alarm_dir)}): ' + (f'{len(ALARM_ACT)} aberto(s) · fontes esperadas: {", ".join(ALARM_SOURCES) or "—"}' if alarms_measured else 'NÃO MEDIDOS'))
+print(f'- alarmes locais ({tilde(alarm_dir)}): ' + (f'{len(ALARM_ACT)} aberto(s) · fontes esperadas: {", ".join(ALARM_SOURCES) or "—"}' + (f' ({tilde(alarm_src_file)})' if alarm_src_file else ' (nenhum ops/alarm-sources.txt neste checkout)') if alarms_measured else 'NÃO MEDIDOS'))   # (core-only) o arquivo só existe no core
 la = [a for a in asks if a['live']]
 print((f'- perguntas reservadas vivas: {len(la)} (vencidas: {len(asks) - len(la)})' if asks_measured else '- perguntas reservadas: NÃO MEDIDAS') + (': ' + ', '.join(a['key'].split('#')[-1] for a in la[:8]) if la else ''))
 print(f'- candidatas a selo (decide-census, janela/citação): {len(seals)} · checkpoints pendentes: {len(checkpoints)} · nós open com `owner: maestro`: {len(owned.get("maestro", []))}')

@@ -268,7 +268,9 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   — o maestro roda o install com `--apply` pelo `!`. Nível 0 (só mede), `D_AUTOMATION_LEVELS_0_TO_2_SCHEDULED_1111`.
 - **Alarmes locais.** O pulso lê `~/.local/state/onion/alarms/` (ou `BATON_ALARM_DIR`) pelo contrato
   `docs/alarms/README.md` do onion-vps-vaultwarden (SAC-894), como leitor declarado; só lê, nunca apaga. Fonte
-  esperada: `offsite-vaultwarden` (`ALARM_SOURCES`; `BATON_ALARM_SOURCES` troca na bancada). `<fonte>.json` = falha
+  esperadas: as de `ops/alarm-sources.txt` do checkout (core-only; hoje `offsite-vaultwarden`). No adotante
+  não há o arquivo e o pulso não espera fonte nenhuma (`BATON_ALARM_SOURCES` troca na bancada). Sem a pasta, a fonte
+  esperada sai «sem sucesso registrado» dizendo que a pasta não existe. `<fonte>.json` = falha
   aberta (vale sobre o `.last-ok`); `.json` ilegível ou fora do contrato = falha aberta também; `.last-ok` com mais de
   26 h = homem-morto; nenhum dos dois = «sem sucesso registrado»; nome com ponto é temporário e se ignora; fonte fora
   da lista = «não declarada». Cada alarme sai como `ALARME: <fonte> · <classe> · <detalhe>` em «Com o maestro», no

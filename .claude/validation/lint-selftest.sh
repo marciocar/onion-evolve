@@ -67705,7 +67705,7 @@ BP_PY
       BATON_LIVENESS="${BP_LIV:-${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh}" \
       BATON_LOADAVG="${BP_LOAD:-${sb}/loadavg-20}" \
       ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista-privada.tsv" \
-      BATON_ALARM_DIR="${BP_ALDIR:-${sb}/alarms-none}" BATON_ALARM_SOURCES="${BP_ALSRC-}" \
+      BATON_ALARM_DIR="${BP_ALDIR:-${sb}/alarms-none}" ${BP_ALSRC+"BATON_ALARM_SOURCES=${BP_ALSRC}"} \
       BATON_DECIDE_TSV="${BP_DC-${sb}/dc.tsv}" ONION_ASK_DIR="${sb}/asks" bash "${w}" "${BP_REPO:-${r}}" --no-family --peers "${sb}/peers.json" "$@" 2>&1
   }
   _bpcase() {  # <nome> <OLD> <NEW> <função> [sem-farol]
@@ -68786,7 +68786,9 @@ open(sys.argv[2], "w", encoding="utf-8").write(s[:i] + "    pass" + s[j:])
     [ "${rc}" = 0 ] && grep -qx 'rc=3' "${d}/pulse-latest.meta" && grep -q '^degraded=sessões não medidas' "${d}/pulse-latest.meta" \
       && [ "$(head -n1 "${d}/pulse-latest.tsv")" = "${SNH}" ]; }
   _bpcase "(sn5) retrato sem a lista de peers sai degradado (rc=3), nunca rc=0" \
-    'if LC_ALL=C grep -qE $'"'"'^gap\t.*(lista de peers' 'if false && LC_ALL=C grep -qE $'"'"'^gap\t.*(lista de peers' _bp_sn5
+    '    DEGRADED) _mrc=3;' '    DEGRADED) _mrc=0;' _bp_sn5
+  _bpcase "(sn5b) a linha de máquina measure/sessions diz DEGRADED sem a lista de peers" \
+    "(('lista de peers não lida', not peers_ok)," "(('lista de peers não lida', False)," _bp_sn5
   # alarmes: a fonte esperada offsite-vaultwarden na pasta de fixtures
   local AL="${sb}/alarms" isoat
   _bp_al() { rm -rf "${AL}"; mkdir -p "${AL}"; }
@@ -68823,6 +68825,64 @@ for x in ALARM_ACT: print(f'- {aline(x)}')" "print('\\n## Com o maestro')
 for x in []: print(f'- {aline(x)}')" _bp_al3
   _bpcase "(al3b) temporário com ponto (terminado em .json) é ignorado, nunca «não declarado»" \
     "        if f.startswith('.'): continue   # temporário do contrato (mktemp com ponto)" "        pass" _bp_al3
+  # (al1b) o alarme aberto ACORDA a batida mesmo com o sha igual ao --last-sha (al1 sem o `changed or ALARM_ACT`)
+  _bpcase "(al1b) alarme aberto não deixa o --quiet calar com o sha igual" \
+    "changed = changed or bool(ALARM_ACT)" "changed = changed" _bp_al1
+  # (al4) .json LEGÍVEL fora do contrato (rc booleano) é falha aberta também, nunca ignorado
+  _bp_al4() { local a; _bp_al
+    printf '{"source":"offsite-vaultwarden","ts":"2026-12-07T13:01:33Z","rc":true,"stage":"check","cure":"x"}\n' > "${AL}/offsite-vaultwarden.json"
+    a="$(BP_ALDIR="${AL}" BP_ALSRC=offsite-vaultwarden _bpr "$1" --tsv)"; BP_WHY="$(grep '^alarm' <<< "${a}" | tr '\t' ' ')"
+    grep -q "^alarm${T}offsite-vaultwarden${T}UNREADABLE${T}.*fora do contrato" <<< "${a}"; }
+  _bpcase "(al4) alarme fora do contrato (rc booleano) vira falha aberta" \
+    "                if ok: ALARMS.append((src, 'OPEN_FAILURE'," "                if True: ALARMS.append((src, 'OPEN_FAILURE'," _bp_al4
+  # (al5) as fontes esperadas vêm de ops/alarm-sources.txt do checkout (core-only): sem o arquivo (adotante), nada de
+  #       «sem sucesso»; com ele e sem a pasta, NO_SUCCESS dizendo que a pasta não existe (decisão do core em 07/12)
+  _bp_al5() { local a b; rm -f "${r}/ops/alarm-sources.txt"
+    a="$(BP_ALDIR="${sb}/alarms-ausente" _bpr "$1" --tsv)"
+    mkdir -p "${r}/ops"; printf '# bancada\noffsite-vaultwarden\n' > "${r}/ops/alarm-sources.txt"
+    b="$(BP_ALDIR="${sb}/alarms-ausente" _bpr "$1" --tsv)"; rm -f "${r}/ops/alarm-sources.txt"
+    BP_WHY="sem arquivo: $(grep '^alarm' <<< "${a}" | cut -f2-3 | tr '\t\n' ' |') · com: $(grep '^alarm' <<< "${b}" | tr '\t' ' ')"
+    ! grep -q "^alarm${T}" <<< "${a}" && grep -q "^alarm${T}offsite-vaultwarden${T}NO_SUCCESS${T}.*não existe" <<< "${b}"; }
+  _bpcase "(al5) sem ops/alarm-sources.txt (adotante) nenhuma fonte esperada" \
+    "ALARM_SOURCES, alarm_src_file = alarm_sources_file(_rtop)" "ALARM_SOURCES, alarm_src_file = ['offsite-vaultwarden'], ''" _bp_al5
+  _bpcase "(al5b) fonte esperada sem rastro sai NO_SUCCESS (o homem-morto do contrato)" \
+    "(src, 'NO_SUCCESS', 'sem sucesso" "(src, 'OK', 'sem sucesso" _bp_al5
+  # (tm1) o ato do timer (ops/baton-pulse-timer.sh, core-only) com um systemctl falso: sem --apply não grava nem liga
+  #       nada; com --apply grava as units (10 min) com o PATH do ~/.local/bin (sem ele o pulso não lê a lista de peers)
+  local tsut="${REPO_ROOT}/ops/baton-pulse-timer.sh"
+  if [ -f "${tsut}" ]; then
+    _bp_tm() {
+      local h="${sb}/tm$(date +%N)" rc=0 rc2=0 u
+      mkdir -p "${h}/repo/.claude/validation" "${h}/bin" "${h}/cfg" "${h}/state"; : > "${h}/repo/.claude/validation/baton-pulse.sh"
+      cat > "${h}/bin/systemctl" <<'BP_SC'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${BPT_LOG}"
+case " $* " in
+  *" is-active "*) if [ -f "${BPT_STATE}/.on" ]; then echo active; else echo inactive; fi ;;
+  *" is-enabled "*) if [ -f "${BPT_STATE}/.on" ]; then echo enabled; else echo disabled; fi ;;
+  *" enable --now "*) : > "${BPT_STATE}/.on" ;;
+  *" start "*) printf 'at=2026-12-07T00:00:00Z\nrc=0\n' > "${BPT_STATE}/pulse-latest.meta" ;;
+  *" show "*) echo 0 ;;
+esac
+exit 0
+BP_SC
+      chmod +x "${h}/bin/systemctl"; u="${h}/cfg/systemd/user"
+      PATH="${h}/bin:${PATH}" XDG_CONFIG_HOME="${h}/cfg" BPT_REPO="${h}/repo" BPT_STATE="${h}/state" BPT_LOG="${h}/log" bash "$1" install > "${h}/o1" 2>&1 || rc=$?
+      PATH="${h}/bin:${PATH}" XDG_CONFIG_HOME="${h}/cfg" BPT_REPO="${h}/repo" BPT_STATE="${h}/state" BPT_LOG="${h}/log2" bash "$1" install --apply > "${h}/o2" 2>&1 || rc2=$?
+      BP_WHY="dry rc=${rc} apply rc=${rc2} · $(tail -n1 "${h}/o2") · $(tr '\n' '|' < "${h}/log2")"
+      [ "${rc}" = 0 ] && [ "${rc2}" = 0 ] && ! grep -qE '(^| )(enable|start|daemon-reload)( |$)' "${h}/log" \
+        && grep -qx 'Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin' "${u}/onion-baton-pulse.service" \
+        && grep -qx "ExecStart=/usr/bin/bash ${h}/repo/.claude/validation/baton-pulse.sh ${h}/repo --snapshot" "${u}/onion-baton-pulse.service" \
+        && grep -qx 'OnUnitActiveSec=10min' "${u}/onion-baton-pulse.timer" && grep -qE '(^| )enable --now onion-baton-pulse.timer' "${h}/log2"; }
+    local kt="${sb}/kt$(date +%N)" rti=1 rtm=1; mkdir -p "${kt}"; cp "${tsut}" "${kt}/c.sh"; cp "${tsut}" "${kt}/m.sh"
+    if _bp_tm "${kt}/c.sh"; then rti=0; record_pass "baton-pulse: (tm1) ato do timer: dry-run não liga nada; --apply grava as units com o PATH do claude"
+    else record_fail "baton-pulse: (tm1) ato do timer" "${BP_WHY}"; fi
+    sed -i '/^Environment=PATH=%h\/.local\/bin/d' "${kt}/m.sh"
+    if _bp_tm "${kt}/m.sh"; then rtm=0; fi
+    _prove_mutation "baton-pulse: (tm1) ato do timer sem o PATH do ~/.local/bin (MUT)" "${kt}/c.sh" "${kt}/m.sh" "${rti}" "${rtm}"
+  else
+    record_skip "baton-pulse: (tm1) ops/baton-pulse-timer.sh ausente (core-only: fora do core não há o ato)"
+  fi
   rm -rf "${sb}"
 }
 _family run_baton_pulse_selftests
@@ -69412,7 +69472,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _ccase "sessão casa a branch com fronteira" cycle-classify.sh "re.search(r'(?<![\\w/.-])' + re.escape(branch) + r'(?![\\w/.-])', txt)" "branch in txt" _cc_k
   # (h) o pulso mostra o aviso da worktree recente e cala a in-base
   _cc_h() { local o; : > "${sb}/dc.tsv"
-    o="$(env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS LC_ALL=C BATON_STATE_DIR="${sb}/st" BATON_PROJECTS_DIR="${sb}/proj" BATON_PROC="${sb}/proc" \
+    o="$(env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS LC_ALL=C BATON_STATE_DIR="${sb}/st" BATON_ALARM_DIR="${sb}/sem-alarmes" BATON_PROJECTS_DIR="${sb}/proj" BATON_PROC="${sb}/proc" \
       BATON_TM="${sb}/sem-tm.sh" BATON_DECIDE_TSV="${sb}/dc.tsv" ONION_ASK_DIR="${sb}/asks" ONION_PRIVATE_OWNERS_FILE="${sb}/sem.tsv" \
       bash "$1/baton-pulse.sh" "${sb}/r" --no-family --no-peers --no-gh --no-backlog 2>&1)"
     CC_WHY="$(sed -n '/## Trava do ciclo/,/^## Fila/p' <<< "${o}" | tr '\n' '|')"
@@ -69427,7 +69487,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
       printf '%s\n' "${w}" >> "${sb}/${w}/.claude/validation/x.sh"
       GIT_AUTHOR_DATE="@${d}" GIT_COMMITTER_DATE="@${d}" "${G[@]}" -C "${sb}/${w}" commit -qam "feat: SAC-9 ${w}"; done
     : > "${sb}/olddirty/sujeira.txt"; : > "${sb}/dc.tsv"
-    o="$(env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS LC_ALL=C BATON_STATE_DIR="${sb}/st" BATON_PROJECTS_DIR="${sb}/proj" BATON_PROC="${sb}/proc" \
+    o="$(env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS LC_ALL=C BATON_STATE_DIR="${sb}/st" BATON_ALARM_DIR="${sb}/sem-alarmes" BATON_PROJECTS_DIR="${sb}/proj" BATON_PROC="${sb}/proc" \
       BATON_TM="${sb}/sem-tm.sh" BATON_DECIDE_TSV="${sb}/dc.tsv" ONION_ASK_DIR="${sb}/asks" ONION_PRIVATE_OWNERS_FILE="${sb}/sem.tsv" \
       bash "$1/baton-pulse.sh" "${sb}/r" --no-family --no-peers --no-gh --no-backlog 2>&1)"
     CC_WHY="$(sed -n '/## Trava do ciclo/,/^## Fila/p' <<< "${o}" | tr '\n' '|')"
@@ -69440,7 +69500,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _cc_n() { local o want got
     printf '#!/usr/bin/env bash\ncase "$2" in\n  %s) sleep 3 ;;\n  %s) sleep 1.5 ;;\nesac\nexec bash "%s/cycle-classify.sh" "$@"\n' "$(cd "${sb}/wt" && pwd -P)" "$(cd "${sb}/mv" && pwd -P)" "$1" > "$1/slow-cycle.sh"
     : > "${sb}/dc.tsv"
-    o="$(env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS LC_ALL=C BATON_STATE_DIR="${sb}/st" BATON_PROJECTS_DIR="${sb}/proj" BATON_PROC="${sb}/proc" \
+    o="$(env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS LC_ALL=C BATON_STATE_DIR="${sb}/st" BATON_ALARM_DIR="${sb}/sem-alarmes" BATON_PROJECTS_DIR="${sb}/proj" BATON_PROC="${sb}/proc" \
       BATON_TM="${sb}/sem-tm.sh" BATON_DECIDE_TSV="${sb}/dc.tsv" ONION_ASK_DIR="${sb}/asks" ONION_PRIVATE_OWNERS_FILE="${sb}/sem.tsv" \
       BATON_CYCLE="$1/slow-cycle.sh" bash "$1/baton-pulse.sh" "${sb}/r" --no-family --no-peers --no-gh --no-backlog 2>&1)"
     want="$(git -C "${sb}/r" worktree list --porcelain | sed -n 's/^branch refs\/heads\///p' | grep -E '^feat/(w|mv|nx|olddirty)$' | tr '\n' ' ')"
