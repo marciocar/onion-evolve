@@ -771,7 +771,7 @@ Implementar funcionalidade X conforme spec.
 ## ⚙️ Executável — `tm.sh` + `linear.py` (medição ao vivo de 2026-10-11)
 
 O adapter do Linear **executa** desde a SAC-65: `tm.sh <capability>` entrega o verbo a [`linear.py`](./linear.py)
-(JSON em stdout, rc 1 erro do provedor, rc 2 uso). Os dois pontos em que o executável difere desta prosa e a
+(JSON em stdout, erro em stderr, rc 1 em erro do provedor, rc 2 em uso/configuração). Os dois pontos em que o executável difere desta prosa e a
 medição ao vivo de cada verbo (as fontes `MEDIDO AO VIVO` da declaração [`linear.capabilities.tsv`](./linear.capabilities.tsv))
 moram no irmão [`linear-executavel.md`](linear-executavel.md), por *progressive disclosure* ([`sdaal.md` §14.5](../../../../docs/sdaal/sdaal.md)).
 

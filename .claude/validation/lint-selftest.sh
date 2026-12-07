@@ -54442,8 +54442,8 @@ _family run_task_manager_capabilities_selftests
 
 # Derivação `progress` do task-manager (SAC-64, Onda 3, 2026-10-11) — o % da task-mãe por story points.
 # DEFEITO DATADO (nó E_TM_PERCENTUAL_IGNORA_STORY_POINTS, 2026-10-07): o % gravado pesava as fases igual,
-# ignorava os pontos, e ninguém dizia por qual método o número saiu. A regra mora na interface; o helper a
-# executa. Casos: (a) as bordas do --selftest · (b) os DOIS modos que a prosa consome (arquivo e entrada
+# ignorava os pontos, e ninguém dizia por qual método o número saiu. A regra mora em progress-derivation.md, irmão
+# da interface desde o SAC-887 (2026-12-07); o helper a executa. Casos: (a) as bordas do --selftest · (b) os DOIS modos que a prosa consome (arquivo e entrada
 # padrão) · (c) os consumidores citam o helper, não refazem a conta · (d) a dependência declarada nos 5
 # adapters · (m) UM MUTANTE POR CURA, na CÓPIA do helper — mutante que não se aplica é FALHA.
 run_task_progress_selftests() {
@@ -54479,7 +54479,8 @@ run_task_progress_selftests() {
   rm -f "${tf}"
   # (c) os consumidores CITAM o helper: a conta não volta para a prosa
   local f miss=""
-  for f in .claude/utils/task-manager/interface.md .claude/commands/common/prompts/task-manager-auto-update.md \
+  for f in .claude/utils/task-manager/interface.md .claude/utils/task-manager/progress-derivation.md \
+           .claude/commands/common/prompts/task-manager-auto-update.md \
            .claude/commands/engineer/work.md .claude/utils/task-manager/adapters/zoho.md \
            .claude/utils/task-manager/adapters/clickup-operacao.md .claude/commands/product/task-check.md \
            .claude/commands/engineer/pre-pr.md .claude/commands/common/prompts/output-formats.md; do
@@ -54491,7 +54492,11 @@ run_task_progress_selftests() {
      && ! grep -qF 'Até 2026-10-11 era "proporcional às fases do plano"' "${REPO_ROOT}/.claude/utils/task-manager/adapters/zoho.md"; then
     miss="${miss} zoho.md(fórmula-antiga-viva)"
   fi
-  if [ -z "${miss}" ]; then record_pass "task-progress: (c) interface + 7 consumidores citam progress.sh; nem a fórmula das fases no Zoho nem o % fixo no pre-pr"
+  # a REGRA mora no irmão (SAC-887): a tabela de bordas e o arredondamento não podem sumir dele calados
+  grep -qF '| sem subtasks, ou todas canceladas | 0 | `none` |' "${REPO_ROOT}/.claude/utils/task-manager/progress-derivation.md" \
+    && grep -qF '**Arredondamento para baixo**' "${REPO_ROOT}/.claude/utils/task-manager/progress-derivation.md" \
+    || miss="${miss} progress-derivation.md(regra-sem-tabela)"
+  if [ -z "${miss}" ]; then record_pass "task-progress: (c) interface, a regra (progress-derivation.md, com a tabela de bordas) e 7 consumidores citam progress.sh; nem a fórmula das fases no Zoho nem o % fixo no pre-pr"
   else record_fail "task-progress: (c) consumidor sem o helper" "${miss}"; fi
   # (d) a dependência é DECLARADA: os 5 adapters dizem se leem os pontos (estimate.points_read)
   local p bad=""

@@ -37,16 +37,16 @@ nodes:
     node_type: decision
     plane: DEV
     status: confirmed
-    verified_at: "2026-10-11"
-    verified_against: "a regra na interface e o helper que a executa, conferidos pela família run_task_progress_selftests"
+    verified_at: "2026-12-07"
+    verified_against: "a regra em progress-derivation.md (irmão da interface desde o SAC-887) e o helper que a executa, conferidos pela família run_task_progress_selftests"
     impact: 4
     confidence: 0.85
     trace: ".claude/utils/task-manager/progress.sh"
-    label: "A regra mora em UM lugar, a interface (derivação progress, com a tabela de bordas), e quem a executa é um helper determinístico com --selftest. Os consumidores citam o helper e não refazem a conta em prosa."
+    label: "A regra mora em UM lugar, progress-derivation.md (derivação progress, com a tabela de bordas; irmão da interface por progressive disclosure desde 2026-12-07, SAC-887), e quem a executa é um helper determinístico com --selftest. Os consumidores citam o helper e não refazem a conta em prosa."
     narrative: "Prosa que descreve uma fórmula é declaração; helper que a executa é comportamento. Um helper que recebe a lista já normalizada (id, status canônico, storyPoints) não depende de provedor, então não é capacidade de adapter e não ganha linha nos capabilities.tsv. O que depende do adapter é LER os pontos, e isso virou capacidade própria."
     provenance:
-      source: ".claude/utils/task-manager/interface.md"
-      locator: "seção Derivação progress (tabela de bordas) e o cabeçalho de progress.sh"
+      source: ".claude/utils/task-manager/progress-derivation.md"
+      locator: "a regra inteira (tabela de bordas), movida da seção Derivação progress de interface.md em 2026-12-07 (SAC-887), e o cabeçalho de progress.sh"
       method: "reading: a regra na interface e o helper que a executa, conferidos pela família run_task_progress_selftests"
       locality: "repo"
 
