@@ -164,6 +164,35 @@ nodes:
       locator: "github.com/NixOS/nixpkgs/pull/594615 · github.com/openwrt/openwrt/pull/27043 · github.com/spack/spack-packages/pull/7973"
       method: "measurement: community-peek.sh, http_code conferido por fonte"
       locality: "host"
+  - id: E_PEEK_AGENT_SESSION_DASHBOARD_1207
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.6
+    verified_at: "2026-12-07"
+    verified_against: "community-peek.sh com «claude code dashboard sessions», --since-days 60, em 2026-12-07 ~15:58Z: hn 200 (0), hn-comments 200 (5), github 200 (11, só título), lobsters 200 (1); sem leitura dos itens"
+    x_peek_level: 1
+    x_peek_reversibility: two-way
+    x_peek_severity: 3
+    x_peek_uncertainty: med
+    x_peek_calls: 4
+    x_peek_override: "a tabela dá nível 0 para esta célula (two-way, 3, med); subi ao nível 1 porque o maestro pediu espiada fora explicitamente em 07/12"
+    x_peek_sources:
+      - "hn:200:0"
+      - "hn-comments:200:5"
+      - "github:200:11(titulo,incomplete=false)"
+      - "lobsters:200:1"
+    x_peek_changed_decision: pending
+    x_peek_decision: "Delphi D_MONITOR_1207: onde mora e o que mostra o monitor do ecossistema"
+    label: "Espiada (nível 1): painéis locais de sessões Claude Code são tema ativo em nov/2026 (coletor local com painel ao vivo, worktrees e branches, o que cada sessão foi impedida de fazer), quase todos locais e abertos; nenhum lê grafo nem fila."
+    narrative: "Dúvida: o padrão de mercado para o painel de orquestração de várias sessões de agente de código, visto pelo dono no celular, com atualizar e conversa. Achados (dado não confiável, orienta e não prova): no HN, Watchdeck (o que cada sessão foi impedida de fazer) e Repobs (painel local de worktrees e branches de agentes); no GitHub, flpms/dashboard-code-ai#17 (coletor local e painel ao vivo de sessões), subh05sus/multiclaude#2 (sessões remotas e painel) e github/squad#2459 (painel do time lendo sessões vivas). Também a Maritime (YC F26), nuvem gerenciada para agentes, que é serviço externo. O que muda na dúvida: o padrão emergente é painel LOCAL lendo o estado das sessões, servido pela própria máquina, o que apoia a opção (b) e não um SaaS; nenhum cobre o grafo, os cards nem a fila, que ficam nossos. Lacunas: não li os itens; Reddit e Discussions não cobertos; Grafana, Langfuse e afins não entraram nesta consulta."
+    provenance:
+      source: "HN Algolia search_by_date, GitHub REST search/issues e Lobsters"
+      locator: "news.ycombinator.com/item?id=50384120 · news.ycombinator.com/item?id=50343932 · github.com/flpms/dashboard-code-ai/pull/17"
+      method: "measurement: community-peek.sh, http_code conferido por fonte"
+      locality: "host"
   - id: D_BENCH_JOBSERVER_FIFO_1205
     node_type: decision
     layer: audit
@@ -182,6 +211,9 @@ nodes:
       method: "measurement: ps, uptime; decisão proposta pela sessão"
       locality: "host"
 edges:
+  - from: E_PEEK_AGENT_SESSION_DASHBOARD_1207
+    to: Q_PEEK_LADDER_LEARNS_1113
+    edge_type: SUPPORTS
   - from: E_PEEK_BENCH_JOBSERVER_1205
     to: D_BENCH_JOBSERVER_FIFO_1205
     edge_type: SUPPORTS
