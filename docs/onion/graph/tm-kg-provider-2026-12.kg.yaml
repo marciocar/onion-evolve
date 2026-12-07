@@ -31,7 +31,7 @@ nodes:
       FROTA (Linear vivo, pelo tm.sh): `tm.sh item.list --limit 500` devolve 192 cards não arquivados (104 backlog, 18 started, 1 unstarted, 68 completed, 1 canceled; 123 abertos); com `--include-archived --limit 1000`, 775. Pelo prefixo do título, 180 dos 192 são do core: na prática, um grafo por repo é quase um grafo só.
       item.list DE HOJE: `tm.sh item.list --state-type backlog,unstarted,triage --with-description --limit 500` (a chamada do pulso, baton-pulse.sh) levou 1,48 s, 2,00 s e 1,81 s (105 cards, 177 KB de JSON).
       TRAÇO DE ESCRITA: os 249 cards atualizados nos últimos 7 dias, lidos por inteiro (`tm.sh item.read`, 4 em paralelo, 2 min), dão 1227 eventos (228 criações, 612 comentários, 387 atividades) desde 2026-11-30 05:00Z; colapsando eventos do mesmo card a menos de 3 s (o Linear registra criação e atividade da mesma chamada em separado), 1010 escritas. Janela mais densa: 47 escritas em 5 min (2026-12-03 15:30Z, 18 cards); 36 em 1 min.
-      LIMITE: o traço não distingue sessões (a chave do Linear é uma só); a bancada trata cada card como um escritor (um card, uma sessão dona — I3). O texto dos cards fica só no scratchpad da sessão e nunca é versionado.
+      LIMITE: o traço não distingue sessões (a chave do Linear é uma só); a bancada trata cada card como um escritor (um card, uma sessão dona — onion-invariants:I3). O texto dos cards fica só no scratchpad da sessão e nunca é versionado.
     provenance:
       source: "sessão do colega do SAC-853, worktree kgprov-853 do core"
       locator: "docs/evolution/research/tm-kg-provider-2026-12/topo-bench.py (modos trace e analyze) e as chamadas tm.sh citadas na narrativa"
