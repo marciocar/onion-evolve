@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:fddd0da3c9fb3693 -->
+<!-- translation-of: ADOPTING.md sha256:5250a84143fd8050 -->
 # Adotar o contrato KG-SSOT
 
 [English](ADOPTING.md) | **Português (Brasil)**
@@ -461,6 +461,15 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.66.1` para a `kg-ssot-v4.66.2`, nada é obrigatório para o gate: o contrato (v4.33), a sua identidade e
+os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida a aceitar na catraca. É uma correção no
+`tools/kg_store.py` (manual, capítulo 5) e no registro de execuções do `tools/kg_rituals.py`: os dois agora separam os
+registros do JSON Lines só por `\n`, então um U+2028, U+2029 ou U+0085 dentro de uma mensagem não corrompe mais o
+armazém nem esconde uma execução, e o armazém grava esses três escapados. No perfil `gate`, mudam o
+`tools/kg_rituals.py`, o `ADOPTING.md`, o `spec/release.json` e a tabela `spec/kg-contract-identities.json` (que ganha a
+identidade 4.33 da 4.66.1, com as tags 4.66.1 e 4.66.2); o vendor não traz arquivo novo. Traga a release com `python3 -I
+-B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.66.2 --source https://github.com/marciocar/kg-ssot`.
 
 Da `kg-ssot-v4.66.0` para a `kg-ssot-v4.66.1`, nada é obrigatório para o gate, a não ser que você o rode com
 `--strict-identity`, e nenhum veredito muda: o contrato segue v4.33, e a superfície da release deixa de prometer uma v5

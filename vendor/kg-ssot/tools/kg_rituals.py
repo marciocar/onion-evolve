@@ -148,7 +148,9 @@ def read_runs(path):
     except ValueError:
         pass
     events, ignored = [], []
-    for n, line in enumerate(text.splitlines(), 1):
+    # só o \n separa o JSON Lines: o splitlines() quebraria em U+2028, U+2029 e U+0085, que um produtor em JS deixa
+    # crus dentro da string, e a execução iria a ignorados como not-json
+    for n, line in enumerate(text.split("\n"), 1):
         if not line.strip():
             continue
         try:

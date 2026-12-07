@@ -10,6 +10,26 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.66.2] - 2026-12-07
+
+No contract change (it stays v4.33) and no verdict change: a fix to the versioned store (`kg_store.py`) and to the run
+log of `kg_rituals.py`, which now split JSON Lines records only at `\n`. The `.kg.yaml` contract, its identity and the
+conformance suite (1041 cases) do not change, and the gate prints no new notice: there is no ratchet debt to accept.
+
+- **Fix: line separators inside a message no longer corrupt the versioned store.** `kg_store.py` read
+  `.kg-store/events.jsonl` with `str.splitlines()`, which also breaks a line at U+2028, U+2029, U+0085, `\x1c`-`\x1e`,
+  `\x0b`, `\x0c` and `\r`. `json.dumps(ensure_ascii=False)` leaves the first three raw inside a string, so a `write`
+  whose message or author had one of them left a store that then failed every read with "is corrupted: Unterminated
+  string". The store now splits its records only at `\n`, and writes U+2028, U+2029 and U+0085 escaped (`\u2028`,
+  `\u2029`, `\u0085`), so an outside reader that uses `splitlines()` also reads it. A store written by an older
+  version, with those characters raw, reads again with no migration. The git store's `history` had the same split in
+  the `git log` output (an author with one of those characters raised a `ValueError`, and one with `\x1f` shifted the
+  fields): it now splits only at `\n` and separates the fields with NUL, which the message and the author never
+  contain.
+- **Fix: the run log of `kg_rituals.py` splits JSON Lines only at `\n`.** An event with U+2028, U+2029 or U+0085 raw
+  inside a string (as a JavaScript producer writes it) was counted as `not-json` and ignored. `kg_rituals.py` is in
+  the `gate` profile; the `.kg.yaml` contract, the conformance suite and the verdicts do not change.
+
 ## [4.66.1] - 2026-12-06
 
 No contract version change (it stays v4.33) and no verdict change: the release surface no longer promises a v5 or a
