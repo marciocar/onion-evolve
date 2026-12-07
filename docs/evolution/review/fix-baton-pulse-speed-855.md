@@ -2,7 +2,7 @@
 branch: fix/baton-pulse-speed-855
 pr: pendente
 date: 2026-12-07
-reviewed_diff_sha256: 9ae7a03518eca96769a36ba9dadf237a461695f2781c7a1f6272e55d2dcb4d9b
+reviewed_diff_sha256: 1f3986bc16c9a8228960917bd1fa6e016b80d04875f006c8dd33d9407decc953
 reviewed_code_sha256: bde186c8c0e04b690aa115ad515e2544610e1640532c7be4eebb1d4daf65b36d
 reviewed_head: d0435009f
 findings_total: 19
