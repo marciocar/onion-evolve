@@ -2,19 +2,18 @@
 branch: feat/tm-kg-provider-853
 pr: pendente
 date: 2026-12-07
-reviewed_diff_sha256: afbe0aa5673459fd0c11606dde1416c095e5d01f1e0ef4461b827ac1f2476346
-reviewed_code_sha256: df20efc7d7583bf1329985cd62ec509112e8be7c29f1cd141b61f980d43ad3c5
-reviewed_head: 5f63c1aaf
-findings_total: 63
-findings_real: 17
+reviewed_diff_sha256: pendente
+reviewed_head: f4895ab73
+findings_total: 73
+findings_real: 19
 findings_blocking: 1
-tokens: 300000
-duration_min: 52
+tokens: 360000
+duration_min: 73
 findings_fixed: 10
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: general-purpose sonnet (refutador isolado, só leitura, mktemp, sem o contexto da conversa), 5 passadas (heads 826d49895, 48a01291c, 97bd5fb9d, c96fb7a1f e o delta até 5f63c1aaf) e 1 parada sem resultado
+reviewer: general-purpose sonnet (refutador isolado, só leitura, mktemp, sem o contexto da conversa), 7 passadas (heads 826d49895, 48a01291c, 97bd5fb9d, c96fb7a1f, o delta até 5f63c1aaf, o delta do rebase até 95cdd40b1 e o das curas do CI até f4895ab73) e 1 parada sem resultado
 nota: "provider kg do task manager (SAC-853): a fonte das tarefas num VersionedStore do kg_store, um grafo por card; 1 bloqueante achado e curado na 2ª passada (argv não UTF-8 gravava card ilegível); 6 limites da passada final, todos dependentes de arquivo forjado à mão no disco, vão para o SAC-882"
 ---
 
@@ -50,7 +49,7 @@ nota: "provider kg do task manager (SAC-853): a fonte das tarefas num VersionedS
 
 ## Achados
 
-Cinco passadas do refutador isolado (63 ataques; 17 reais; 1 bloqueante):
+Sete passadas do refutador isolado (73 ataques; 19 reais; 1 bloqueante):
 
 1. **Passada 1** (826d49895; 9 tentados, 5 reais, 0 bloqueantes). Os 5 foram curados, cada um com mutante:
    - KEY_RE aceitava `\n` no fim e passou a usar fullmatch;
@@ -67,6 +66,13 @@ Cinco passadas do refutador isolado (63 ataques; 17 reais; 1 bloqueante):
 3. **Passada 3** (97bd5fb9d; 14 tentados, 1 real, 0 bloqueantes). Curado: YAML válido com forma errada (arquivo vazio, lista na raiz) derrubava o item.list e o search.query de todos os cards; o card_node passou a conferir a forma.
 4. **Passada final do código** (c96fb7a1f; 28 tentados, 6 reais, 0 bloqueantes). Os 6 exigem arquivo forjado à mão no disco e vão para o SAC-882 (ver Limites).
 5. **Passada do delta** (c96fb7a1f..5f63c1aaf; 5 tentados, 1 real, 0 bloqueantes). O delta é carimbo de ciclo, este resíduo e a troca de «I3» por «onion-invariants:I3» na narrativa de E_TM_KG_BASELINE_FROTA_20261207, que o contrato KG-SSOT do pr-finalize barrou como código ambíguo. As contas do resíduo fecham, e a bancada roda de novo com 14/14 e 32/32. O único real é um LIMITE: o commit de projeções regeneradas não deixa arquivo no diff líquido do intervalo.
+6. **Passada do rebase** (c557399c4 → 95cdd40b1, sobre a main 0876ceab1; 5 tentados, 1 real, 0 bloqueantes). O código do PR não mudou: o diff de `kg.py`, da bancada, do grafo, de `.claude/utils` e do exemplo de variáveis está vazio. A bancada roda numa cópia limpa com 14/14 e 32/32, e as projeções regeneradas (`testing-inventory.md` e `cycle-map.html`) batem byte a byte. O único real é de redação: o delta também inclui o recarimbo do hash do diff neste resíduo.
+7. **Passada das curas do CI** (95cdd40b1..f4895ab73; 5 tentados, 1 real, 0 bloqueantes).
+   - O `kg.py` sem `vendor/` sai rc 2 sem traceback, pelo executável e pelo `tm.sh`.
+   - As três chaves de `known_absent` saem literais do resolvedor e são citadas pelo `kg.md`, que viaja.
+   - A linha do fecho tem as quatro colunas, e o `--judge` do act-trace reprova o rastro com `kg.py` no tsv antigo e aprova no novo.
+   - Os ponteiros mortos que o corte deixaria são reais.
+   - O único real é um LIMITE de cobertura: a bancada `door_mini` usa fixtures, e o bundle real do mini não foi montado; o caso (a) do CI é o juiz.
 
 ## Mutantes
 
