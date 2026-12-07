@@ -96,7 +96,7 @@ def name_of(key):
 
 
 def check_key(key):
-    if not isinstance(key, str) or not KEY_RE.match(key):
+    if not isinstance(key, str) or not KEY_RE.fullmatch(key):
         raise TmError(f"id de card inválido: '{key}' (forma KG-<n>)", 2)
     return key
 
@@ -250,7 +250,7 @@ def create(o):
         raise TmError("--priority precisa ser inteiro de 0 a 4 (0 sem, 1 urgente … 4 baixa)", 2)
     st = store()
     parent = o.get("parent")
-    if parent:
+    if parent is not None:
         check_key(parent)
         load(st, parent)  # a mãe precisa existir
     for attempt in range(1, retries() + 1):
@@ -323,6 +323,9 @@ def mutate(key, change, message, expected=None, retry=False):
         ts = now()
         info = change(node, ts)
         if info is UNCHANGED:
+            if expected and expected != sha:
+                raise TmError(f"{message}: sha do chamador não é o da cabeça; nada gravado", 1,
+                              {"reason": "conflict", "head_sha256": sha})
             return {**view(key, node), "unchanged": True, "sha256": sha}
         hold()
         node["x_task"]["updated_at"] = ts
@@ -419,6 +422,8 @@ def v_item_list(args):
         days = float(o["older_than_days"]) if "older_than_days" in o else None
     except ValueError:
         raise TmError("--limit e --older-than-days precisam ser números", 2)
+    if days is not None and not 0 <= days <= 36500:
+        raise TmError("--older-than-days precisa ser número de 0 a 36500", 2)
     if limit < 1:
         raise TmError("--limit precisa ser ≥ 1", 2)
     if o.get("team") and o["team"].upper() != "KG":
@@ -469,6 +474,8 @@ def v_search_query(args):
         limit = int(o.get("limit", "50"))
     except ValueError:
         raise TmError("--limit precisa ser inteiro", 2)
+    if limit < 1:
+        raise TmError("--limit precisa ser ≥ 1", 2)
     hits = [view(k, n, with_description=False) for k, n in sorted(all_cards(store()), key=lambda kn: -int(kn[0][3:]))
             if q in (n.get("label", "") + "\n" + n.get("narrative", "")).lower()]
     return {"query": pos[0], "count": len(hits[:limit]), "issues": hits[:limit]}
@@ -496,7 +503,7 @@ def v_project_read(args):
 def v_id_validate(args):
     _, pos = opts(args, [])
     need(pos, 1, "id.validate <id>")
-    return {"id": pos[0], "valid": bool(KEY_RE.match(pos[0])), "provider": "kg", "format": "KG-<n>"}
+    return {"id": pos[0], "valid": bool(KEY_RE.fullmatch(pos[0])), "provider": "kg", "format": "KG-<n>"}
 
 
 VERBS = {"item.create": v_item_create, "item.read": v_item_read, "item.update": v_item_update,

@@ -15,6 +15,10 @@
 
 Sem `KG_TASKS_ROOT` o executável sai com rc 2: nunca cai num default dentro do repo.
 
+**Durabilidade:** o armazém é `VersionedStore` (cabeça em disco, `.kg-store/events.jsonl` e `.kg-store/blobs/`): o
+histórico por card fica, sem git. Não há caminho padrão e nenhum backup o cobre ainda: o caminho escolhido entra no
+backup cifrado antes da primeira escrita de verdade (SAC-879).
+
 **Dependências:** `python3`, PyYAML e a kg-ssot vendorizada em `vendor/kg-ssot/` (o `kg_store` e o `kg_validate`). Repo sem
 o vendor (uma porta ou um adotante que não vendoriza a kg-ssot) não roda o provider: o executável sai com rc 2 nomeando o
 que falta. Teste de conexão: `env-check.sh --test` com `TASK_MANAGER_PROVIDER=kg` abre o armazém e lista, sem rede.
@@ -25,7 +29,8 @@ Um armazém `VersionedStore` do `kg_store` (kg-ssot vendorizada) por instalaçã
 (`cards/kg-<n>.kg.yaml`). O flock do armazém serializa todas as sessões (um escritor por vez); o sha otimista é por
 grafo, logo por card. Medição e escolha em `docs/onion/graph/tm-kg-provider-2026-12.kg.yaml`
 (D_TM_KG_TOPOLOGIA_CARD_PARTITION_20261207): o grafo por repo recusava 19-66% das escritas por sha; a partição por
-card, 0-3,6%.
+card, 0-3,6%. As leituras com 250 e 775 cards (E_TM_KG_LEITURAS_20261207): o item.list do pulso leva
+0,8-1,8 s, e o armazém, fora do repo, não acrescenta grafo à varredura do lint, do pulso nem do CI.
 
 ## Modelo do card
 
@@ -58,7 +63,9 @@ validateTaskId(id)           → tm.sh id.validate <id>
 
 Estados: `Backlog`, `Todo`, `In Progress`, `In Review`, `Done`, `Canceled` (o nome casa sem diferenciar caixa).
 Transição para o estado atual devolve `{"unchanged": true}` e não grava. Prioridade vai de 0 a 4 (a escala do Linear);
-fora disso, opção sem valor ou `--state-type` desconhecido saem rc 2. Um texto que começa com `--` vai depois do
+fora disso, opção sem valor, `--state-type` desconhecido, `--older-than-days` fora de 0-36500, `--parent` vazio,
+id fora da forma `KG-<n>` (inclusive com quebra de linha) e `--limit` < 1 saem rc 2. A transição sem mudança ainda
+confere o `--expected-sha256`: sha velho é conflito. Um texto que começa com `--` vai depois do
 separador `--`. As listas usam os envelopes do adapter do Linear: `item.list` e `search.query` em `issues`,
 `comment.list` em `comments` e `hierarchy.subtask_list` em `subtasks`, todos com `count`.
 
