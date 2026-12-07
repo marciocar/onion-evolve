@@ -5,7 +5,6 @@
 > adapter implementa. O corte seguiu a fronteira de responsabilidade (contrato × regra derivada): a REGRA 5 acusou
 > a interface em 513 linhas contra o alvo de 500 (SAC-887, 2026-12-07).
 
-
 Desde a **Onda 3** (SAC-64, 2026-10-11). O % de progresso de uma task com subtasks (a task-mãe) é
 **derivado**, não declarado: sai das subtasks normalizadas pelo adapter, por **uma** fórmula, e sempre
 com o **método** que a produziu. Esta seção é a regra; quem a executa é o helper determinístico
