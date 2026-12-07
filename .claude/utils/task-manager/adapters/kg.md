@@ -19,6 +19,10 @@ Sem `KG_TASKS_ROOT` o executável sai com rc 2: nunca cai num default dentro do 
 histórico por card fica, sem git. Não há caminho padrão e nenhum backup o cobre ainda: o caminho escolhido entra no
 backup cifrado antes da primeira escrita de verdade (SAC-879).
 
+**Limites declarados:** o `env-check.sh --test` roda um `item.list`, e o init do armazém cria a raiz se ela não existe
+(o teste de conexão tem esse efeito). Raiz dentro de pasta `.git` sai rc 2; um repo bare fora de `.git` não é
+detectado (o `kg_store` só reconhece worktree). Argumento que não é texto UTF-8 sai rc 2 antes de qualquer gravação.
+
 **Dependências:** `python3`, PyYAML e a kg-ssot vendorizada em `vendor/kg-ssot/` (o `kg_store` e o `kg_validate`). Repo sem
 o vendor (uma porta ou um adotante que não vendoriza a kg-ssot) não roda o provider: o executável sai com rc 2 nomeando o
 que falta. Teste de conexão: `env-check.sh --test` com `TASK_MANAGER_PROVIDER=kg` abre o armazém e lista, sem rede.
