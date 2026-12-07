@@ -67705,6 +67705,7 @@ BP_PY
       BATON_LIVENESS="${BP_LIV:-${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh}" \
       BATON_LOADAVG="${BP_LOAD:-${sb}/loadavg-20}" \
       ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista-privada.tsv" \
+      BATON_ALARM_DIR="${BP_ALDIR:-${sb}/alarms-none}" BATON_ALARM_SOURCES="${BP_ALSRC-}" \
       BATON_DECIDE_TSV="${BP_DC-${sb}/dc.tsv}" ONION_ASK_DIR="${sb}/asks" bash "${w}" "${BP_REPO:-${r}}" --no-family --peers "${sb}/peers.json" "$@" 2>&1
   }
   _bpcase() {  # <nome> <OLD> <NEW> <função> [sem-farol]
@@ -68739,6 +68740,89 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     "não classifico sessão às cegas', file=sys.stderr)
         sys.exit(2)" "não classifico sessão às cegas', file=sys.stderr)
         LIVE = {}" _bp_bg4
+  # ── SAC-615: o retrato (--snapshot) para o painel da vps-ops e os alarmes locais (contrato docs/alarms/README.md do
+  #    onion-vps-vaultwarden). Um mutante por regra: cabeçalho fixo; rodada que falha ou sai parcial não substitui o
+  #    retrato anterior; alarme ilegível vira alarme; homem-morto passa de 26 h; alarme aparece em «Com o maestro».
+  local SNH="kind${T}ref${T}class${T}repo${T}idle_min${T}queue${T}source${T}detail"
+  _bp_seed() { rm -rf "$1"; mkdir -p "$1"; cp "${sb}/state/parked.tsv" "${sb}/state/grants.tsv" "$1/"; printf 'VELHO\n' > "$1/pulse-latest.tsv"; printf 'at=VELHO\n' > "$1/pulse-latest.meta"; }
+  # (sn1) o retrato grava tsv e meta 0600, 1ª linha = cabeçalho fixo, meta com at ISO com segundos, rc, sha e duration_s
+  _bp_sn1() { local d="${sb}/snap1" o rc=0; _bp_seed "${d}"; o="$(BP_STATE="${d}" _bpr "$1" --snapshot)" || rc=$?
+    BP_WHY="rc=${rc} $(head -c 200 <<< "${o}") · head=$(head -n1 "${d}/pulse-latest.tsv" | tr '\t' '|') · meta=$(tr '\n' ' ' < "${d}/pulse-latest.meta")"
+    [ "${rc}" = 0 ] && [ "$(head -n1 "${d}/pulse-latest.tsv")" = "${SNH}" ] && grep -qE "^sha${T}[0-9a-f]{16}${T}" <<< "$(tail -n1 "${d}/pulse-latest.tsv")" \
+      && grep -qE '^at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "${d}/pulse-latest.meta" && grep -qx 'rc=0' "${d}/pulse-latest.meta" \
+      && grep -qE '^sha=[0-9a-f]{16}$' "${d}/pulse-latest.meta" && grep -qE '^duration_s=[0-9]+$' "${d}/pulse-latest.meta" \
+      && [ "$(stat -c %a "${d}/pulse-latest.tsv")" = 600 ] && [ "$(stat -c %a "${d}/pulse-latest.meta")" = 600 ] \
+      && [ -z "$(find "${d}" -maxdepth 1 -name '.pulse-latest.*')" ]; }
+  _bpcase "(sn1) --snapshot grava o retrato com o cabeçalho fixo, 0600 e o meta que o painel lê" \
+    "    print('kind\\tref\\tclass\\trepo\\tidle_min\\tqueue\\tsource\\tdetail')" "    print('kind\\tref\\tklass\\trepo\\tidle_min\\tqueue\\tsource\\tdetail')" _bp_sn1
+  # (sn2) a rodada que FALHA (regra de «viva» ilegível: o --tsv sai 2) não substitui o retrato anterior e registra a falha
+  _bp_sn2() { local d="${sb}/snap2" o rc=0; _bp_seed "${d}"; o="$(BP_STATE="${d}" BP_LIV="${sb}/nao-existe-liveness.sh" _bpr "$1" --snapshot)" || rc=$?
+    BP_WHY="rc=${rc} tsv=$(head -c 40 "${d}/pulse-latest.tsv") · fail=$(tr '\n' ' ' < "${d}/pulse-last-fail.meta" 2>/dev/null) · $(head -c 200 <<< "${o}")"
+    [ "${rc}" = 2 ] && [ "$(cat "${d}/pulse-latest.tsv")" = VELHO ] && [ "$(cat "${d}/pulse-latest.meta")" = at=VELHO ] \
+      && grep -qx 'rc=2' "${d}/pulse-last-fail.meta" && grep -q 'NÃO substituído' <<< "${o}"; }
+  _bpcase "(sn2) rodada que falha não substitui o retrato anterior" \
+    'if [ -n "${_why}" ]; then' 'if false; then' _bp_sn2
+  # (sn3) a saída PARCIAL (o --tsv sai 0 sem a linha final sha: o produtor truncado) também não substitui
+  _bp_sn3() { local d="${sb}/snap3" o rc=0 p="$(dirname "$1")/p.sh"; _bp_seed "${d}"
+    OLD="    print(f'sha\\t{sha}\\t-\\t-" python3 -c '
+import os, sys
+s = open(sys.argv[1], encoding="utf-8").read(); i = s.index(os.environ["OLD"]); j = s.index("\n", i)
+open(sys.argv[2], "w", encoding="utf-8").write(s[:i] + "    pass" + s[j:])
+' "$1" "${p}" || return 1
+    o="$(BP_STATE="${d}" _bpr "${p}" --snapshot)" || rc=$?
+    BP_WHY="rc=${rc} tsv=$(head -c 40 "${d}/pulse-latest.tsv") · $(head -c 200 <<< "${o}")"
+    [ "${rc}" = 1 ] && [ "$(cat "${d}/pulse-latest.tsv")" = VELHO ] && grep -q 'saída parcial' <<< "${o}"; }
+  _bpcase "(sn3) saída parcial (sem a linha final sha) não substitui o retrato anterior" \
+    "grep -qE \$'^sha\\t[0-9a-f]{16}\\t'" "grep -qE ''" _bp_sn3
+  # (sn4) --snapshot com --quiet é uso errado: rc 2 e nada gravado
+  _bp_sn4() { local d="${sb}/snap4" rc=0; _bp_seed "${d}"; BP_STATE="${d}" _bpr "$1" --snapshot --quiet >/dev/null || rc=$?; BP_WHY="rc=${rc}"
+    [ "${rc}" = 2 ] && [ "$(cat "${d}/pulse-latest.tsv")" = VELHO ]; }
+  _bpcase "(sn4) --snapshot com --quiet recusa (rc 2)" \
+    '--quiet) QUIET="1"; SNAP_CONFLICT="${SNAP_CONFLICT} --quiet" ;;' '--quiet) QUIET="1" ;;' _bp_sn4
+  # (sn5) sem a lista de peers o retrato é gravado DEGRADADO: rc=3 e `degraded` no meta (o painel pinta de vermelho);
+  #       nunca rc=0 sobre um pulso que não viu as sessões (achado do refutador: o `claude` fora do PATH da unit)
+  _bp_sn5() { local d="${sb}/snap5" o rc=0; _bp_seed "${d}"; o="$(BP_STATE="${d}" _bpr "$1" --snapshot --no-peers)" || rc=$?
+    BP_WHY="rc=${rc} meta=$(tr '\n' ' ' < "${d}/pulse-latest.meta") · $(head -c 160 <<< "${o}")"
+    [ "${rc}" = 0 ] && grep -qx 'rc=3' "${d}/pulse-latest.meta" && grep -q '^degraded=sessões não medidas' "${d}/pulse-latest.meta" \
+      && [ "$(head -n1 "${d}/pulse-latest.tsv")" = "${SNH}" ]; }
+  _bpcase "(sn5) retrato sem a lista de peers sai degradado (rc=3), nunca rc=0" \
+    'if LC_ALL=C grep -qE $'"'"'^gap\t.*(lista de peers' 'if false && LC_ALL=C grep -qE $'"'"'^gap\t.*(lista de peers' _bp_sn5
+  # alarmes: a fonte esperada offsite-vaultwarden na pasta de fixtures
+  local AL="${sb}/alarms" isoat
+  _bp_al() { rm -rf "${AL}"; mkdir -p "${AL}"; }
+  # (al1) .json ilegível é falha aberta: sai UNREADABLE no --tsv e acorda o --quiet mesmo com o sha igual
+  _bp_al1() { local a sha q; _bp_al; printf '{nao e json' > "${AL}/offsite-vaultwarden.json"
+    a="$(BP_ALDIR="${AL}" BP_ALSRC=offsite-vaultwarden _bpr "$1" --tsv)"; sha="$(awk -F'\t' '$1=="sha"{print $2}' <<< "${a}")"
+    q="$(BP_ALDIR="${AL}" BP_ALSRC=offsite-vaultwarden _bpr "$1" --quiet --last-sha "${sha:-0}")"
+    BP_WHY="$(grep '^alarm' <<< "${a}" | tr '\t' ' ') · quiet: $(head -c 160 <<< "${q}")"
+    grep -q "^alarm${T}offsite-vaultwarden${T}UNREADABLE${T}.*ilegível" <<< "${a}" && grep -q '^- ALARME: offsite-vaultwarden · UNREADABLE' <<< "${q}"; }
+  _bpcase "(al1) alarme ilegível vira alarme (falha aberta) e não deixa a batida calar" \
+    "                ALARMS.append((src, 'UNREADABLE', 'falha aberta: alarme ilegível'))" "                pass" _bp_al1
+  # (al2) homem-morto na FRONTEIRA: last-ok de 26 h e 2 min atrás é DEADMAN; de 26 h exatas é OK (o limite é «mais de 26 h»)
+  _bp_al2() { local a b; _bp_al; date -u -d "@$((NOW - 26 * 3600 - 120))" +%Y-%m-%dT%H:%M:%SZ > "${AL}/offsite-vaultwarden.last-ok"
+    a="$(BP_ALDIR="${AL}" BP_ALSRC=offsite-vaultwarden _bpr "$1" --tsv)"
+    date -u -d "@$((NOW - 26 * 3600))" +%Y-%m-%dT%H:%M:%SZ > "${AL}/offsite-vaultwarden.last-ok"
+    b="$(BP_ALDIR="${AL}" BP_ALSRC=offsite-vaultwarden _bpr "$1" --tsv)"
+    BP_WHY="26h02: $(grep '^alarm' <<< "${a}" | cut -f3) · 26h00: $(grep '^alarm' <<< "${b}" | cut -f3)"
+    grep -q "^alarm${T}offsite-vaultwarden${T}DEADMAN${T}" <<< "${a}" && grep -q "^alarm${T}offsite-vaultwarden${T}OK${T}" <<< "${b}"; }
+  _bpcase "(al2) homem-morto passa de 26 h (26 h 02 acusa, 26 h exatas não)" \
+    "            elif age_h > ALARM_DEADMAN_H:" "            elif age_h > ALARM_DEADMAN_H + 0.5:" _bp_al2
+  _bpcase "(al2b) homem-morto é «mais de» 26 h, não «a partir de»" \
+    "            elif age_h > ALARM_DEADMAN_H:" "            elif age_h >= ALARM_DEADMAN_H:" _bp_al2
+  # (al3) falha aberta válida (com last-ok recente ao lado: prevalece a falha) sai em «Com o maestro»; temporário com ponto ignorado
+  _bp_al3() { local a; _bp_al; date -u -d "@$((NOW - 3600))" +%Y-%m-%dT%H:%M:%SZ > "${AL}/offsite-vaultwarden.last-ok"
+    printf '{"source":"offsite-vaultwarden","ts":"2026-12-07T13:01:33Z","rc":3,"stage":"check","cure":"rode o check de novo"}\n' > "${AL}/offsite-vaultwarden.json"
+    printf 'lixo' > "${AL}/.tmp-Ab12.offsite-vaultwarden.json"
+    a="$(BP_ALDIR="${AL}" BP_ALSRC=offsite-vaultwarden _bpr "$1")"
+    BP_WHY="$(sed -n '/^## Com o maestro/,/^## Carga/p' <<< "${a}" | head -5 | tr '\n' '|')"
+    grep -q '^- ALARME: offsite-vaultwarden · OPEN_FAILURE · falha aberta: etapa check, rc 3.*cura: rode o check de novo' <<< "$(sed -n '/^## Com o maestro/,/^## Carga/p' <<< "${a}")" \
+      && ! grep -q 'UNDECLARED' <<< "${a}"; }
+  _bpcase "(al3) falha aberta sai em «Com o maestro» (prevalece sobre o last-ok; temporário ignorado)" \
+    "print('\\n## Com o maestro')
+for x in ALARM_ACT: print(f'- {aline(x)}')" "print('\\n## Com o maestro')
+for x in []: print(f'- {aline(x)}')" _bp_al3
+  _bpcase "(al3b) temporário com ponto (terminado em .json) é ignorado, nunca «não declarado»" \
+    "        if f.startswith('.'): continue   # temporário do contrato (mktemp com ponto)" "        pass" _bp_al3
   rm -rf "${sb}"
 }
 _family run_baton_pulse_selftests

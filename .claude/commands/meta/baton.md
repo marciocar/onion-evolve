@@ -250,6 +250,30 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   `ACTIVE`). A grandeza é **horas ociosas com trabalho pronto** antes e depois da oferta. O nó da fase está no grafo da
   forja (`docs/evolution/research/forge-baton-2026-11/`, core-only).
 
+## Retrato e alarmes locais (SAC-615, 2026-12-07)
+
+- **`--snapshot`.** Roda o `--tsv` uma vez e grava em `~/.local/state/onion/baton/` (ou `BATON_STATE_DIR`) o
+  `pulse-latest.tsv` (1ª linha = o cabeçalho fixo `SNAPSHOT_HEADER`, última = `sha`) e o `pulse-latest.meta`
+  (`at` ISO UTC com segundos, `rc`, `sha` do medidor, `duration_s`, `state_sha`, `lines`), por temporário e rename,
+  modo 0600. Rodada que falha, sai parcial (sem a linha `sha`) ou muda o cabeçalho **não substitui** o retrato
+  anterior: grava só `pulse-last-fail.meta` e sai ≠ 0. O consumidor é o painel da vps-ops (`tools/panel/gen-panel.py`,
+  bloco «pulso»: vermelho com mais de 25 min ou `rc ≠ 0`), que lê o retrato e nunca roda o pulso. Sem a lista de peers
+  (o `claude` fora do PATH, por exemplo) o retrato é gravado **degradado**: `rc=3` e `degraded=` no meta, nunca
+  `rc=0` sobre um pulso que não viu as sessões. A falha só fica em `pulse-last-fail.meta`, que o painel ainda não lê:
+  ele acusa a falha pela idade do retrato (25 min). Não combina com
+  `--markdown`, `--quiet` nem `--check-cap` (rc 2).
+- **O relógio é do maestro.** `ops/baton-pulse-timer.sh status | install [--apply] | uninstall [--apply]` (core-only)
+  grava `onion-baton-pulse.service` e `.timer` de usuário (a cada 10 min). Sem `--apply` é dry-run; o `--apply` é
+  `ato` no `ops/moat-targets.tsv` e o hook do MOAT o veta pela sessão (core-only)
+  — o maestro roda o install com `--apply` pelo `!`. Nível 0 (só mede), `D_AUTOMATION_LEVELS_0_TO_2_SCHEDULED_1111`.
+- **Alarmes locais.** O pulso lê `~/.local/state/onion/alarms/` (ou `BATON_ALARM_DIR`) pelo contrato
+  `docs/alarms/README.md` do onion-vps-vaultwarden (SAC-894), como leitor declarado; só lê, nunca apaga. Fonte
+  esperada: `offsite-vaultwarden` (`ALARM_SOURCES`; `BATON_ALARM_SOURCES` troca na bancada). `<fonte>.json` = falha
+  aberta (vale sobre o `.last-ok`); `.json` ilegível ou fora do contrato = falha aberta também; `.last-ok` com mais de
+  26 h = homem-morto; nenhum dos dois = «sem sucesso registrado»; nome com ponto é temporário e se ignora; fonte fora
+  da lista = «não declarada». Cada alarme sai como `ALARME: <fonte> · <classe> · <detalhe>` em «Com o maestro», no
+  `--tsv` (kind `alarm`) e no `--quiet`, onde não deixa a batida calar enquanto existir.
+
 ## Peça 4 (orquestração faseada): ausente por desenho
 
 A pergunta às sessões é uma `SendMessage` por sessão viva, serial e barata; não há fan-out de agentes. Gatilho para
