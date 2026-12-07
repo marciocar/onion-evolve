@@ -13,6 +13,7 @@ duration_min: 9
 findings_fixed: 4
 verdict: FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: "refutador isolado (subagente code-reviewer, só leitura), 3 passadas"
 nota: "PR só de grafo: 3 selos de decisão do maestro (kg-decide-seal.sh) e 1 nó de espiada; commits de checkpoint com --no-verify, declarados"
 ---
