@@ -42,7 +42,7 @@ nodes:
     impact: 4
     confidence: 0.85
     trace: ".claude/utils/task-manager/progress.sh"
-    label: "A regra mora em UM lugar, progress-derivation.md (derivação progress, com a tabela de bordas; irmão da interface por progressive disclosure desde 2026-12-07, SAC-887), e quem a executa é um helper determinístico com --selftest. Os consumidores citam o helper e não refazem a conta em prosa."
+    label: "A regra mora em UM lugar, progress-derivation.md (derivação progress, com a tabela de bordas; irmão da interface desde o SAC-887), e quem a executa é um helper determinístico com --selftest. Os consumidores citam o helper e não refazem a conta em prosa."
     narrative: "Prosa que descreve uma fórmula é declaração; helper que a executa é comportamento. Um helper que recebe a lista já normalizada (id, status canônico, storyPoints) não depende de provedor, então não é capacidade de adapter e não ganha linha nos capabilities.tsv. O que depende do adapter é LER os pontos, e isso virou capacidade própria."
     provenance:
       source: ".claude/utils/task-manager/progress-derivation.md"
