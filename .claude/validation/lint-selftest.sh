@@ -68762,6 +68762,22 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
       && grep -qx 'rc=2' "${d}/pulse-last-fail.meta" && grep -q 'NÃO substituído' <<< "${o}"; }
   _bpcase "(sn2) rodada que falha não substitui o retrato anterior" \
     'if [ -n "${_why}" ]; then' 'if false; then' _bp_sn2
+  # (sn6) trava ocupada (outra rodada) sai 75 com reason=lock, nunca 0 calado (o systemd contaria sucesso sem retrato)
+  _bp_sn6() { local d="${sb}/snap6" o rc=0; _bp_seed "${d}"; : >> "${d}/.pulse-snapshot.lock"
+    o="$( { flock -n 8 || exit 9; BP_STATE="${d}" _bpr "$1" --snapshot; } 8>>"${d}/.pulse-snapshot.lock")" || rc=$?
+    BP_WHY="rc=${rc} fail=$(tr '\n' ' ' < "${d}/pulse-last-fail.meta" 2>/dev/null) · $(head -c 200 <<< "${o}")"
+    [ "${rc}" = 75 ] && [ "$(cat "${d}/pulse-latest.tsv")" = VELHO ] && grep -q '^reason=lock' "${d}/pulse-last-fail.meta"; }
+  if command -v flock >/dev/null 2>&1; then
+    _bpcase "(sn6) trava ocupada sai 75 com reason=lock no pulse-last-fail.meta" \
+      '_snap_fail 75 "lock:' 'exit 0; _snap_fail 75 "lock:' _bp_sn6
+  else record_skip "baton-pulse: (sn6) flock ausente nesta máquina"; fi
+  # (sn7) o relógio exige a branch (BATON_SNAPSHOT_REQUIRE_BRANCH): medidor fora dela sai 4 sem medir nem substituir
+  _bp_sn7() { local d="${sb}/snap7" o rc=0; _bp_seed "${d}"
+    o="$(BATON_SNAPSHOT_REQUIRE_BRANCH=main BP_STATE="${d}" _bpr "$1" --snapshot)" || rc=$?
+    BP_WHY="rc=${rc} fail=$(tr '\n' ' ' < "${d}/pulse-last-fail.meta" 2>/dev/null) · $(head -c 200 <<< "${o}")"
+    [ "${rc}" = 4 ] && [ "$(cat "${d}/pulse-latest.tsv")" = VELHO ] && grep -q '^reason=o checkout do medidor está em .*não em main' "${d}/pulse-last-fail.meta"; }
+  _bpcase "(sn7) medidor fora da branch exigida não roda pelo relógio (rc 4)" \
+    'if [ -n "${BATON_SNAPSHOT_REQUIRE_BRANCH:-}" ]; then' 'if false; then' _bp_sn7
   # (sn3) a saída PARCIAL (o --tsv sai 0 sem a linha final sha: o produtor truncado) também não substitui
   _bp_sn3() { local d="${sb}/snap3" o rc=0 p="$(dirname "$1")/p.sh"; _bp_seed "${d}"
     OLD="    print(f'sha\\t{sha}\\t-\\t-" python3 -c '
@@ -68867,11 +68883,15 @@ esac
 exit 0
 BP_SC
       chmod +x "${h}/bin/systemctl"; u="${h}/cfg/systemd/user"
-      PATH="${h}/bin:${PATH}" XDG_CONFIG_HOME="${h}/cfg" BPT_REPO="${h}/repo" BPT_STATE="${h}/state" BPT_LOG="${h}/log" bash "$1" install > "${h}/o1" 2>&1 || rc=$?
-      PATH="${h}/bin:${PATH}" XDG_CONFIG_HOME="${h}/cfg" BPT_REPO="${h}/repo" BPT_STATE="${h}/state" BPT_LOG="${h}/log2" bash "$1" install --apply > "${h}/o2" 2>&1 || rc2=$?
+      mkdir -p "${h}/py"; printf '#!/bin/sh\nexit %s\n' "${BP_PYRC:-0}" > "${h}/py/python3"; chmod +x "${h}/py/python3"
+      PATH="${h}/bin:${PATH}" XDG_CONFIG_HOME="${h}/cfg" BPT_REPO="${h}/repo" BPT_STATE="${h}/state" BPT_LOG="${h}/log" BPT_UNIT_PATH="${h}/py" bash "$1" install > "${h}/o1" 2>&1 || rc=$?
+      PATH="${h}/bin:${PATH}" XDG_CONFIG_HOME="${h}/cfg" BPT_REPO="${h}/repo" BPT_STATE="${h}/state" BPT_LOG="${h}/log2" BPT_UNIT_PATH="${h}/py" bash "$1" install --apply > "${h}/o2" 2>&1 || rc2=$?
+      if [ -n "${BP_PYRC:-}" ]; then BP_WHY="sem yaml: apply rc=${rc2} · $(tail -n1 "${h}/o2")"
+        [ "${rc2}" = 2 ] && [ ! -e "${u}/onion-baton-pulse.service" ] && ! [ -s "${h}/log2" ]; return; fi
       BP_WHY="dry rc=${rc} apply rc=${rc2} · $(tail -n1 "${h}/o2") · $(tr '\n' '|' < "${h}/log2")"
       [ "${rc}" = 0 ] && [ "${rc2}" = 0 ] && ! grep -qE '(^| )(enable|start|daemon-reload)( |$)' "${h}/log" \
         && grep -qx 'Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin' "${u}/onion-baton-pulse.service" \
+        && grep -qx 'Environment=BATON_SNAPSHOT_REQUIRE_BRANCH=main' "${u}/onion-baton-pulse.service" \
         && grep -qx "ExecStart=/usr/bin/bash ${h}/repo/.claude/validation/baton-pulse.sh ${h}/repo --snapshot" "${u}/onion-baton-pulse.service" \
         && grep -qx 'OnUnitActiveSec=10min' "${u}/onion-baton-pulse.timer" && grep -qE '(^| )enable --now onion-baton-pulse.timer' "${h}/log2"; }
     local kt="${sb}/kt$(date +%N)" rti=1 rtm=1; mkdir -p "${kt}"; cp "${tsut}" "${kt}/c.sh"; cp "${tsut}" "${kt}/m.sh"
@@ -68880,6 +68900,16 @@ BP_SC
     sed -i '/^Environment=PATH=%h\/.local\/bin/d' "${kt}/m.sh"
     if _bp_tm "${kt}/m.sh"; then rtm=0; fi
     _prove_mutation "baton-pulse: (tm1) ato do timer sem o PATH do ~/.local/bin (MUT)" "${kt}/c.sh" "${kt}/m.sh" "${rti}" "${rtm}"
+    cp "${tsut}" "${kt}/m2.sh"; sed -i '/^Environment=BATON_SNAPSHOT_REQUIRE_BRANCH=main/d' "${kt}/m2.sh"; rtm=1
+    if _bp_tm "${kt}/m2.sh"; then rtm=0; fi
+    _prove_mutation "baton-pulse: (tm1) ato do timer sem a exigência da main na unit (MUT)" "${kt}/c.sh" "${kt}/m2.sh" "${rti}" "${rtm}"
+    # (tm2) python3 da unit sem yaml: o install --apply recusa (rc 2) antes de gravar ou ligar qualquer coisa
+    rti=1; rtm=1; cp "${tsut}" "${kt}/m3.sh"
+    sed -i 's/(o pulso sairia rc 2); nada mudou"; exit 2; fi/(o pulso sairia rc 2); nada mudou"; fi/' "${kt}/m3.sh"
+    if BP_PYRC=1 _bp_tm "${kt}/c.sh"; then rti=0; record_pass "baton-pulse: (tm2) python3 da unit sem yaml: o install recusa sem gravar"
+    else record_fail "baton-pulse: (tm2) python3 sem yaml" "${BP_WHY}"; fi
+    if BP_PYRC=1 _bp_tm "${kt}/m3.sh"; then rtm=0; fi
+    _prove_mutation "baton-pulse: (tm2) install sem a recusa do python3 sem yaml (MUT)" "${kt}/c.sh" "${kt}/m3.sh" "${rti}" "${rtm}"
   else
     record_skip "baton-pulse: (tm1) ops/baton-pulse-timer.sh ausente (core-only: fora do core não há o ato)"
   fi
