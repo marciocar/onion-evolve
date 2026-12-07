@@ -83,7 +83,7 @@ declaração de cada adapter.
 ```typescript
 /**
  * Interface abstrata para gerenciadores de tarefas.
- * Todos os adapters (ClickUp, Asana, Jira, Linear, Zoho Projects) devem implementar esta interface.
+ * Todos os adapters (ClickUp, Asana, Jira, Linear, Zoho Projects, kg) devem implementar esta interface.
  * Os membros marcados com `?` são capacidades OPCIONAIS: o adapter que não as implementa as declara
  * `not_implemented` no seu .capabilities.tsv e o consumidor consulta a declaração antes de chamar.
  */

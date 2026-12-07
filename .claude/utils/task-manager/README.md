@@ -40,6 +40,8 @@ task-manager/
     ├── linear.py      # Adapter EXECUTÁVEL do Linear (stdlib, GraphQL) — chamado pelo tm.sh
     ├── clickup.py     # Adapter EXECUTÁVEL do ClickUp (stdlib, REST v2) — chamado pelo tm.sh (2026-11-06)
     ├── zoho.md        # Adapter Zoho Projects (API V3 apenas — sem MCP nativo)
+    ├── kg.md          # Adapter kg: a FONTE das tarefas no grafo (local, sem rede; SAC-853)
+    ├── kg.py          # Adapter EXECUTÁVEL do kg (kg_store da kg-ssot vendorizada + PyYAML) — chamado pelo tm.sh
     └── <p>.capabilities.tsv  # O que cada adapter implementa, não implementa e ninguém verificou, com fonte
 ```
 
@@ -55,7 +57,7 @@ completa e com fonte.
 No `.env`:
 ```bash
 # Provider ativo (obrigatório)
-TASK_MANAGER_PROVIDER=clickup   # clickup | asana | jira | linear | zoho | none
+TASK_MANAGER_PROVIDER=clickup   # clickup | asana | jira | linear | zoho | kg | none
 
 # Transporte (opcional — default: api)
 TASK_MANAGER_TRANSPORT=api      # api (default) | mcp
@@ -125,6 +127,7 @@ Comando Onion
 - [Adapter Jira](./adapters/jira.md)
 - [Adapter Linear](./adapters/linear.md)
 - [Adapter Zoho Projects](./adapters/zoho.md)
+- [Adapter kg (fonte no grafo)](./adapters/kg.md)
 
 ## Documentação relacionada
 

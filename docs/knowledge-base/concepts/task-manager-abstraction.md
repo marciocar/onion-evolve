@@ -14,7 +14,7 @@
 
 ## 🎯 Visão Geral
 
-O **Task Manager Abstraction** é uma camada de abstração que permite ao Sistema Onion funcionar com diferentes gerenciadores de tarefas (ClickUp, Asana, Jira, Linear) sem modificar comandos ou agentes.
+O **Task Manager Abstraction** é uma camada de abstração que permite ao Sistema Onion funcionar com diferentes gerenciadores de tarefas (ClickUp, Asana, Jira, Linear, Zoho Projects e o `kg` local, a fonte no grafo) sem modificar comandos ou agentes.
 
 ### Problema Resolvido
 
@@ -89,7 +89,7 @@ Uma camada de abstração baseada no **Adapter Pattern** que:
 ```typescript
 interface ITaskManager {
   // Identificação
-  readonly provider: 'clickup' | 'asana' | 'jira' | 'linear' | 'none';
+  readonly provider: 'clickup' | 'asana' | 'jira' | 'linear' | 'zoho' | 'kg' | 'none';
   readonly isConfigured: boolean;
 
   // CRUD de Tasks

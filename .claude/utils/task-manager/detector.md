@@ -124,6 +124,17 @@ function detectProvider(): ProviderConfig {
         : undefined
     },
 
+    kg: {
+      provider: 'kg',
+      transport: 'api',  // local, sem rede: o executável adapters/kg.py grava no armazém do kg_store (SAC-853)
+      isConfigured: !!process.env.KG_TASKS_ROOT,
+      requiredEnvVars: ['KG_TASKS_ROOT'],
+      optionalEnvVars: ['KG_TASKS_RETRIES'],
+      errorMessage: !process.env.KG_TASKS_ROOT
+        ? '❌ KG_TASKS_ROOT não configurado (caminho absoluto do armazém, fora de worktree git). Execute /meta:setup-integration'
+        : undefined
+    },
+
     none: {
       provider: 'none',
       transport: 'api',  // Modo offline; sem transporte real
@@ -183,6 +194,7 @@ function detectProviderFromTaskId(taskId: string): TaskManagerProvider | null {
     const configured = (process.env.TASK_MANAGER_PROVIDER || '').toLowerCase();
     if (configured === 'jira') return 'jira';
     if (configured === 'linear') return 'linear';
+    if (configured === 'kg' && /^KG-\d+$/.test(trimmedId)) return 'kg';  // KG-<n>: card do provider kg
     return 'linear'; // fallback
   }
 

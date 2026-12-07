@@ -176,6 +176,13 @@ case "${MODE}" in
       env_unreadable && die_unreadable
       worktree_without_env && die_worktree
     done
+    if [ "${P}" = kg ]; then  # local, sem rede: o teste é abrir o armazém e listar pelo próprio executável
+      command -v python3 >/dev/null || die "python3 ausente — o executável do kg exige python3"
+      if KG_TASKS_ROOT="$(value_of KG_TASKS_ROOT)" python3 -I -B "$(dirname "${BASH_SOURCE[0]}")/adapters/kg.py" item.list --limit 1 >/dev/null; then
+        echo "✅ kg: armazém abre e lista (local, sem rede)"; exit 0
+      fi
+      echo "❌ kg: o armazém em KG_TASKS_ROOT não abriu (veja a mensagem acima)"; exit 1
+    fi
     command -v curl >/dev/null || die "curl ausente — teste de conexão impossível"
     v() { value_of "$1"; }
     # cfg vai ao curl pela entrada padrão (-K -): o segredo nunca aparece na linha de comando

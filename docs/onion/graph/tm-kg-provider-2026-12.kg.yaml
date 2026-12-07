@@ -33,7 +33,7 @@ nodes:
       TRAÇO DE ESCRITA: os 249 cards atualizados nos últimos 7 dias, lidos por inteiro (`tm.sh item.read`, 4 em paralelo, 2 min), dão 1227 eventos (228 criações, 612 comentários, 387 atividades) desde 2026-11-30 05:00Z; colapsando eventos do mesmo card a menos de 3 s (o Linear registra criação e atividade da mesma chamada em separado), 1010 escritas. Janela mais densa: 47 escritas em 5 min (2026-12-03 15:30Z, 18 cards); 36 em 1 min.
       LIMITE: o traço não distingue sessões (a chave do Linear é uma só); a bancada trata cada card como um escritor (um card, uma sessão dona — I3). O texto dos cards fica só no scratchpad da sessão e nunca é versionado.
     provenance:
-      source: "sessão do colega do SAC-853, worktree /home/marcio/worktrees/onion-evolve/kgprov-853"
+      source: "sessão do colega do SAC-853, worktree kgprov-853 do core"
       locator: "docs/evolution/research/tm-kg-provider-2026-12/topo-bench.py (modos trace e analyze) e as chamadas tm.sh citadas na narrativa"
       method: "medição por comando contra o Linear vivo e o kg_store vendorizado"
       locality: "repo"
@@ -56,7 +56,7 @@ nodes:
       (3) Recusa por sha SEM retry. Reprodução 1:1 com processos reais da janela mais densa (47 escritas, 5 min, 18 cards; `topo-bench.py replay 300 repo|card`): T1 31 conflitos em 47 (66%), latência mediana 5,4 s, máx 8,8 s; T2 0 em 47 (0%), mediana 0,96 s. Analítico sobre o traço inteiro (1010 escritas; `topo-bench.py analyze 2 5`): T1 18,9% com L=2 s e 22,9% com L=5 s; T2 0% com L=2 s e 3,6% com L=5 s (limite superior: conta como conflito duas escritas no mesmo card, que na prática são a mesma sessão em cadeia).
       LEITURA: o custo da partição por card está na leitura (ler N grafos), como o Delphi previu, e a medição mostra que ele é pequeno (menos de 1 s a 192 cards); o custo do grafo por repo está na escrita, e passa do limiar de ~5% por 4 a 13 vezes. A recusa do T1 se cura com retry nos verbos que não dependem do estado lido (create e comment), mas o status.transition não pode tentar de novo às cegas, e a fila no flock de um grafo de 5 s por escrita somaria minutos no pico.
     provenance:
-      source: "sessão do colega do SAC-853, worktree /home/marcio/worktrees/onion-evolve/kgprov-853"
+      source: "sessão do colega do SAC-853, worktree kgprov-853 do core"
       locator: "docs/evolution/research/tm-kg-provider-2026-12/topo-bench.py"
       method: "bancada com processos reais sobre o kg_store vendorizado, mais análise do traço real"
       locality: "repo"
@@ -91,15 +91,15 @@ nodes:
     source_kind: repo
     source_tier: 2
     verified_at: "2026-12-07"
-    verified_against: "python3 .claude/validation/task-manager-kg-bench.py (8/8 casos, 10/10 mutantes, cópia limpa verde) e lint-selftest.sh --families=task_manager_kg (rc 0), na worktree kgprov-853"
-    label: "CATRACA DUPLA de pé: a bancada comportamental do provider kg (card do tm.sh lido por fora do adapter, contrato e gate rc 0, ida e volta sem perda) reprova os 10 mutantes, inclusive o que diz ok sem gravar com a REGRA 104 verde; a REGRA 104 reprova o mutante de paridade."
+    verified_against: "python3 .claude/validation/task-manager-kg-bench.py (11/11 casos, 21/21 mutantes, cópia limpa verde; 3m32s) e lint-selftest.sh --families=task_manager_kg (rc 0), na worktree kgprov-853"
+    label: "CATRACA DUPLA de pé: a bancada comportamental do provider kg (card do tm.sh lido por fora do adapter, contrato e gate rc 0, ida e volta sem perda) reprova os 21 mutantes, inclusive o que diz ok sem gravar com a REGRA 104 verde; a REGRA 104 reprova o mutante de paridade."
     narrative: |-
       Cumpre a condição (d) do selo de D_ONION_TRACKER_SOURCE_WINDOW_SPLIT_1205: teste de comportamento somado à REGRA 104 (Executável do adapter e declaração de capacidades listam os mesmos verbos).
-      CASOS (pelo tm.sh, armazém em diretório temporário): create (grafo existe, lido pelo kg_store; kg_validate rc 0; kg_gate com 0 de dívida herdada), roundtrip (título, descrição, projeto, prioridade, estado e comentário voltam iguais no item.read, no item.list e no grafo), transition (estado, status do contrato e histórico), conflict (sha velho dá rc 1 e nada grava), list (filtro por state.type, ordem, truncated), parent, root (sem KG_TASKS_ROOT ou relativo dá rc 2) e parity (REGRA 104 verde).
-      MUTANTES que mordem (10/10): gravar nada e dizer ok (a REGRA 104 segue verde nele, medido de novo), perder a descrição, perder o comentário, não derivar o status, ignorar o sha, não filtrar o item.list, aceitar mãe inexistente, aceitar raiz relativa, listar verbo a mais (REGRA 104 vermelha) e gravar o card sem aresta (o contrato recusa).
-      Ligada ao lint pela família task_manager_kg do lint-selftest.sh (piso: 8 casos, 10 mutantes).
+      CASOS (pelo tm.sh, armazém em diretório temporário): create (grafo existe, lido pelo kg_store; kg_validate rc 0; kg_gate com 0 de dívida herdada), roundtrip (título, descrição, projeto, prioridade, estado e comentário voltam iguais no item.read, no item.list e no grafo), transition (estado, status do contrato e histórico), conflict (sha velho dá rc 1 e nada grava), list (filtro por state.type, ordem, truncated), parent, root (sem KG_TASKS_ROOT ou relativo dá rc 2 sem criar pasta; prioridade fora de 0-4, opção sem valor e --state-type desconhecido dão rc 2), concurrency (processos reais sobrepostos pela costura KG_TASKS_HOLD_S: dois creates e dois comments entram pelo retry; a transition sobreposta a um comment dá conflito sem retry e não grava), filters (--state, --project, --older-than-days), body (--body-file, separador --, arquivo não UTF-8 dá rc 2 sem traceback) e parity (REGRA 104 verde). A transição para o mesmo estado não grava histórico falso, e o item.read traz as subtarefas.
+      MUTANTES que mordem (21/21): gravar nada e dizer ok (a REGRA 104 segue verde nele, medido de novo), perder a descrição, perder o comentário, não derivar o status, ignorar o sha, não filtrar o item.list, aceitar mãe inexistente, aceitar raiz relativa, aceitar prioridade fora de 0-4, tirar o retry do comment.add, pôr retry na transition, tentar o create uma vez só, ignorar cada um dos três filtros, deixar o UnicodeDecodeError escapar, ignorar o separador --, perder as subtarefas do item.read, gravar a transição para o mesmo estado, listar verbo a mais (REGRA 104 vermelha) e gravar o card sem aresta (o contrato recusa).
+      Ligada ao lint pela família task_manager_kg do lint-selftest.sh (piso: 11 casos, 21 mutantes).
     provenance:
-      source: "sessão do colega do SAC-853, worktree /home/marcio/worktrees/onion-evolve/kgprov-853"
+      source: "sessão do colega do SAC-853, worktree kgprov-853 do core"
       locator: ".claude/validation/task-manager-kg-bench.py · lint-selftest.sh run_task_manager_kg_selftests"
       method: "bancada com mutantes, rodada por comando"
       locality: "repo"

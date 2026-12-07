@@ -102,7 +102,7 @@ Este é o **Sistema Onion** — um **framework template em `.claude/`** projetad
 - 126 comandos invocáveis por categoria (`product`, `git`, `engineer`, `docs`, `meta`, `validate`, `test`, `design`, `development`, `quick`, `company-brain`) + `onion.md`, `warm-up.md` e `catch-up.md` no root; `common/` guarda fragmentos compartilhados (templates/prompts) e há READMEs de categoria. (`design/` é **categoria de comando**, não 4ª dimensão peer — esta permanece em 3: produto, engenharia, compliance; a promoção de `design-context` a peer é provisória e gated)
 - 51 agentes especializados de IA em 9 categorias (`compliance`, `deployment`, `development`, `git`, `meta`, `product`, `research`, `review`, `testing`)
 - 16 skills em `.claude/skills/` (`onion` — orquestrador; `onion-patterns`; `onion-validation`; `language-standards`; `onion-orchestration` — subagentes; `onion-retro` — retro; `onion-publish` — publicação, core-only; `onion-research` — pesquisa, conduz ao `/onion-research`; `onion-onboarding`; `onion-wizard`; `company-brain`; e os 5 resolvers `onion-*-context`)
-- **Task Manager Abstraction** plugável (Jira, ClickUp, Asana, Linear, Zoho Projects) via `.claude/utils/task-manager/`
+- **Task Manager Abstraction** plugável (Jira, ClickUp, Asana, Linear, Zoho Projects e o `kg` local, a fonte no grafo) via `.claude/utils/task-manager/`
 - Workflows automatizados de desenvolvimento (GitFlow + sessions persistentes em `.claude/sessions/`)
 
 ---
@@ -114,7 +114,7 @@ O Sistema Onion é **provider-agnóstico** para gerenciamento de tarefas — uma
 ### Fluxo obrigatório antes de operar com tasks
 
 1. **Ler** `.env` como dado, nunca `source`: `.claude/utils/task-manager/env-check.sh --provider|--check|--get`
-2. **Ler** `TASK_MANAGER_PROVIDER` (`jira` | `clickup` | `asana` | `linear` | `none`) e `TASK_MANAGER_TRANSPORT` (`api` default | `mcp` opcional)
+2. **Ler** `TASK_MANAGER_PROVIDER` (`jira` | `clickup` | `asana` | `linear` | `zoho` | `kg` | `none`) e `TASK_MANAGER_TRANSPORT` (`api` default | `mcp` opcional)
 3. **Conferir** variáveis específicas do provider ativo (tabela abaixo)
 4. **Delegar** ao agente correto — via API (default) ou MCP (se ativado) — e usar formatação adequada
 

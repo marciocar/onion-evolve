@@ -203,7 +203,7 @@ bash .claude/utils/task-manager/env-check.sh --provider
 ```
 
 **Obter pelo helper** (`bash .claude/utils/task-manager/env-check.sh --provider` e `--get <CHAVE>` para ids não-secretos como `CLICKUP_DEFAULT_LIST_ID`; o veto barra abrir o `.env`):
-- `TASK_MANAGER_PROVIDER` (clickup|asana|linear|zoho|none)
+- `TASK_MANAGER_PROVIDER` (clickup|asana|linear|zoho|kg|none)
 - Variáveis de API correspondentes
 
 **Lógica:**
