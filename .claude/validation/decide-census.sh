@@ -72,6 +72,7 @@
 #   DECIDE_TODAY=<AAAA-MM-DD>   data de referência da janela (default: date +%F)
 #   DECIDE_GH=<binário>         o `gh` a usar (default: gh)
 #   DECIDE_NOW=<epoch>          relógio da IDADE (parado), default: agora
+#   DECIDE_WT_JOBS=<n>          workers da pré-busca git por worktree (default 4; SAC-855)
 #   ONION_ASK_DIR=<dir>         registro de perguntas ao maestro (default: o do .claude/utils/orchestration/maestro-ask.sh)
 #   DECIDE_CENSUS_TOP=<n>       teto de linhas da projeção markdown (default 40); o RESTO é NOMEADO,
 #                               nunca cortado em silêncio. O --tsv não corta.
@@ -538,6 +539,29 @@ rc, wl = git('worktree', 'list', '--porcelain')
 rc_r, remotes = git('remote')
 has_remote = bool(remotes.strip())
 if not has_remote: avisos.append('repo sem remoto: "não empurrado" não é medível (conto só o não commitado)')
+# PRÉ-BUSCA COM PARALELISMO LIMITADO (SAC-855): as três medidas git por worktree, em série, custavam 36 s de 38 s
+# (253 chamadas, 06/12). DECIDE_WT_JOBS workers (padrão 4: a máquina é compartilhada); o laço abaixo segue na mesma
+# ordem e lê o resultado daqui, com as mesmas regras de antes.
+import concurrent.futures
+try: _wt_jobs = max(1, int(os.environ.get('DECIDE_WT_JOBS') or 4))
+except ValueError: _wt_jobs = 4
+def _wt_measure(path):
+    rc1, st = git('status', '--porcelain', cwd=path)
+    dirty = len([x for x in st.split('\n') if x.strip()]) if rc1 == 0 else -1
+    unp = 0
+    if has_remote:
+        rc2, cnt = git('rev-list', '--count', 'HEAD', '--not', '--remotes', cwd=path)
+        unp = int(cnt.strip()) if rc2 == 0 and cnt.strip().isdigit() else -1
+    if dirty == 0 and unp == 0: return rc1, st, dirty, unp, 1, ''
+    rc3, ct = git('log', '-1', '--format=%at', cwd=path)
+    return rc1, st, dirty, unp, rc3, ct
+_wt_paths = []
+for blk in wl.strip().split('\n\n') if wl.strip() else []:
+    _kv = dict(l.partition(' ')[::2] for l in blk.split('\n'))   # a mesma leitura do laço abaixo
+    _pp = _kv.get('worktree', '')
+    if 'prunable' not in _kv and os.path.isdir(_pp): _wt_paths.append(_pp)
+with concurrent.futures.ThreadPoolExecutor(max_workers=_wt_jobs) as _ex:
+    WT_MEASURE = dict(zip(_wt_paths, _ex.map(_wt_measure, _wt_paths)))
 for blk in wl.strip().split('\n\n') if wl.strip() else []:
     kv = {}
     for l in blk.split('\n'):
@@ -550,19 +574,13 @@ for blk in wl.strip().split('\n\n') if wl.strip() else []:
                             'state': 'prunable', 'via': 'git', 'options': '', 'pri': 5, 'imp': 0,
                             'actor': 'faço-eu', 'action': 'limpo o registro: `git worktree prune`'}); continue
     if os.path.realpath(path) != os.path.realpath(ra) and br not in ('(detached)', '?'): other_branches[br] = path
-    rc1, st = git('status', '--porcelain', cwd=path)
-    dirty = len([x for x in st.split('\n') if x.strip()]) if rc1 == 0 else -1
-    unp = 0
-    if has_remote:
-        rc2, cnt = git('rev-list', '--count', 'HEAD', '--not', '--remotes', cwd=path)
-        unp = int(cnt.strip()) if rc2 == 0 and cnt.strip().isdigit() else -1
+    rc1, st, dirty, unp, rc3, ct = WT_MEASURE.get(path) or _wt_measure(path)
     if dirty == 0 and unp == 0: continue
     # IDADE da última atividade: o mais novo entre o commit do HEAD e os arquivos tocados (até 200, para não
     # varrer árvore enorme); nenhum dos dois legível → "idade não medida", nunca "parado"
     stamps = []
     # %at (data de AUTOR), não %ct: rebase e amend renovam a do committer e fariam trabalho velho parecer fresco (achado da
     # revisão independente de 2026-11-10). O mtime do índice NÃO entra: o próprio `git status` acima o reescreve.
-    rc3, ct = git('log', '-1', '--format=%at', cwd=path)
     if rc3 == 0 and ct.strip().isdigit(): stamps.append(int(ct.strip()))
     if rc1 == 0:
         for x in [x for x in st.split('\n') if x.strip()][:200]:

@@ -166,6 +166,8 @@
 #   BATON_CYCLE=<cycle-classify.sh> (bancada: o critério mutado)  BATON_CYCLE_AGE_DAYS=<dias> (janela do aviso do ciclo, padrão 7)
 #   BATON_CONFIG_DIRS=<dir[:dir]> (pastas de config extras; fonte de produção, não override: sai na linha «pastas de config»)
 #   BATON_LINEAR_ARCHIVE=<linear-archive.sh> (bancada: o arquivador falso)  BATON_LINEAR_ARCHIVE_TTL_S=<seg> (cache, padrão 600)
+#   BATON_CYCLE_JOBS=<n> (workers da varredura da trava do ciclo, padrão 4)  BATON_AGENT_CACHE=0 (desliga o cache do parse dos
+#   transcripts de subagente entre batidas, em <state>/agent-parse-cache.json; SAC-855: o pulso caiu de ~195 s para ~40 s)
 # TETO DO LINEAR (SAC-727, 2026-12-03): no --markdown, a seção «Teto de ativos do Linear» chama o ops/linear-archive.sh (core-only;
 #   fora do core a seção não aparece). Sem --linear-archive-apply é DRY-RUN (diz quantos ativos e o que arquivaria); com
 #   ele, acima do limiar (230) faz backup integral e arquiva os concluídos e cancelados, nunca card aberto nem épico com fatia
@@ -218,7 +220,7 @@ case "${IDLE}" in ''|*[!0-9]*|0) echo "baton-pulse: --idle-min inválido (${IDLE
 case "${MAXI}" in ''|*[!0-9]*|0) echo "baton-pulse: --max-interactive inválido (${MAXI}) — inteiro >= 1" >&2; exit 2 ;; esac
 case "${BATON_NOW:-0}" in *[!0-9]*) echo "baton-pulse: BATON_NOW inválido (${BATON_NOW}) — epoch em segundos" >&2; exit 2 ;; esac
 case "${LAST}" in ''|*[!0-9a-f]*) [ -z "${LAST}" ] || { echo "baton-pulse: --last-sha inválido (${LAST}) — hexadecimal" >&2; exit 2; } ;; esac
-# --since se valida ANTES de medir (o decide-census custa ~15 s): a forma completa o Python confere de novo
+# --since se valida ANTES de medir (o decide-census custa ~20 s com 79 worktrees, medido em 06/12): a forma completa o Python confere de novo
 [ -z "${SINCE}" ] || LC_ALL=C grep -qE '^([0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{2}([T ][0-9]{2}:[0-9]{2}(:[0-9]{2})?)?Z?)$' <<< "${SINCE}" \
   || { echo "baton-pulse: --since inválido (${SINCE}) — AAAA-MM-DD[THH:MM[:SS]][Z] (UTC) ou epoch" >&2; exit 2; }
 REPO="${REPO:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
@@ -281,12 +283,14 @@ if [ "${PEERS}" = "-" ]; then cat > "${TMPD}/peers.json"; PEERS="${TMPD}/peers.j
 [ -z "${PEERS}" ] || [ -r "${PEERS}" ] || { echo "baton-pulse: --peers ilegível: ${PEERS}" >&2; exit 2; }
 
 # ── o que está em voo: o decide-census.sh, achado AO LADO (por referência, nunca reimplementado) ──
-DC_RC=""; DC_FILE="${TMPD}/decide.tsv"
+DC_RC=""; DC_PID=""; DC_FILE="${TMPD}/decide.tsv"
 if [ -n "${BATON_DECIDE_TSV:-}" ]; then
   cp "${BATON_DECIDE_TSV}" "${DC_FILE}" 2>/dev/null && DC_RC="override" || DC_RC="ilegível: ${BATON_DECIDE_TSV}"
 elif [ -f "${HERE}/decide-census.sh" ]; then
   _dca=("${REPO}" --tsv); [ "${NOGH}" = 1 ] && _dca+=(--no-gh); [ -n "${SELF}" ] && _dca+=(--self "${SELF}")
-  bash "${HERE}/decide-census.sh" "${_dca[@]}" > "${DC_FILE}" 2> "${TMPD}/decide.err"; DC_RC="$?"
+  # EM PARALELO com as seções de shell abaixo (SAC-855): o censo é a seção mais longa do shell (~22 s) e nada até o
+  # Python depende dele; o `wait` antes do Python recolhe o rc, e o rc do censo segue decidindo a lacuna como antes.
+  bash "${HERE}/decide-census.sh" "${_dca[@]}" > "${DC_FILE}" 2> "${TMPD}/decide.err" & DC_PID=$!
 else DC_RC="ausente: ${HERE}/decide-census.sh"; fi
 
 # ── a lista de peers do harness ──
@@ -430,6 +434,9 @@ _pr_queue_section() {
   fi
 }
 
+if [ -n "${DC_PID:-}" ]; then wait "${DC_PID}"; DC_RC="$?"; fi
+# a versão do medidor carimba o cache do parse dos transcripts: mudou o código, o cache velho não vale (SAC-855)
+export BATON_SELF_SHA="$(sha256sum "${BASH_SOURCE[0]}" 2>/dev/null | cut -c1-16)"
 PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${REPO}" "${FMT}" "${QUIET}" "${SINCE}" "${LAST}" "${IDLE}" "${PEERS}" "${PEERS_SRC}" \
   "${FAMILY}" "${SKIP}" "${SELF}" "${HERE}" "${DC_FILE}" "${DC_RC}" "${LOAD_LINE}" "${OVR}" "${STALL}" "${MAXI}" \
   "${TMPD}/cfg.tsv" "${CFG_SRC}" "${SESSION_CAP_DECISION}" "${BL_FILE}" "${BL_SRC}" "${AGENT_CAP_DEFAULT}" "${RECORD}" "${BL_ERR}" "${LOAD1}" "${RESUME_RULE}" <<'PY'
@@ -895,13 +902,9 @@ def md_code(s):
 # ferramentas cujo resultado ENCERRA o agente: o subagente entrega por SubagentHandback; o agente da ferramenta Workflow
 # entrega por StructuredOutput (medido em 2026-11-12: 4744 dos 4851 transcripts de workflow da máquina terminam assim)
 FINAL_TOOLS = ('SubagentHandback', 'StructuredOutput')
-def agent_state(path):
-    """→ (classe, nota, comando pendente). Classe pelo FIM do transcript, nunca pela prosa.
-    Pendente = tool_use cujo id não teve tool_result. Só o tool_result do MESMO id fecha, nunca uma linha user de texto:
-    a cutucada do líder («The coordinator sent a message while you were working») chega no meio da ferramenta e não a
-    resolve (achado do refutador, 2026-11-12). Nada ABANDONA uma pendência: depois da cutucada o harness roda dois fluxos
-    do assistente ao mesmo tempo, e em 12 de 14 «abandonos» medidos o resultado chegou depois (re-revisão, 2026-11-12).
-    Pendência aberta nunca é DONE, nem com texto final; o abandono legítimo fica STALLED, falha ruidosa."""
+def _agent_parse(path):
+    """O que do transcript depende SÓ do arquivo (o parse inteiro, a parte cara): a classe, que depende de «agora», sai
+    de agent_state. → dict serializável em JSON, ou {'err': nota} (SAC-855: o parse cabe no cache entre batidas)."""
     pend, last, n, handback, last_res, last_ts = {}, None, 0, '', '', None
     try:
         with open(path, encoding='utf-8') as fh:
@@ -924,30 +927,80 @@ def agent_state(path):
                         rc = b.get('content'); last_res = rc if isinstance(rc, str) else json.dumps(rc, ensure_ascii=False)
                         # entrega com is_error não é fim: o agente tenta de novo (65 casos reais, refutador 2026-11-12)
                         if hit and hit[1].get('name') in FINAL_TOOLS and not b.get('is_error'): handback = hit[1]['name']
+        mtime = int(os.path.getmtime(path))
     except (OSError, UnicodeDecodeError) as e:
-        return 'AGENT_UNMEASURED', f'transcript ilegível ({type(e).__name__}): NÃO medido', ''
-    if not n: return 'AGENT_UNMEASURED', 'transcript sem entrada user/assistant legível: NÃO medido', ''
-    # a idade é a da última entrada user/assistant (o carimbo dela), não o mtime: a linha `attachment` que o harness grava
-    # depois do fim não é atividade (medido: 66 agentes de Workflow terminam em StructuredOutput + attachment). Sem carimbo, mtime.
-    age = None
-    if last_ts:
-        try: age = now - int(datetime.datetime.fromisoformat(str(last_ts).replace('Z', '+00:00')).timestamp())
-        except ValueError: age = None
-    if age is None or age < 0: age = now - int(os.path.getmtime(path))   # carimbo no futuro não é idade: cai no mtime
-    if pend:
-        pl = [b for _, b in pend.values()]
-        cmd = agent_cmd(pl[0]) + (f' (+{len(pl) - 1} pendente(s))' if len(pl) > 1 else '')   # o 1º da leva é o que segura os outros
-        if age > stall_s: return 'AGENT_STALLED', f'tool_use sem tool_result há {mins(age)}min', cmd
-        return 'AGENT_RUNNING', f'tool_use em curso há {mins(age)}min', cmd
-    if handback: return 'AGENT_DONE', f'relatório entregue ({handback}) há {mins(age)}min', ''
+        return {'err': f'transcript ilegível ({type(e).__name__}): NÃO medido'}
+    if not n: return {'err': 'transcript sem entrada user/assistant legível: NÃO medido'}
+    pl = [b for _, b in pend.values()]
+    # o 1º da leva é o que segura os outros
+    cmd = (agent_cmd(pl[0]) + (f' (+{len(pl) - 1} pendente(s))' if len(pl) > 1 else '')) if pl else ''
     c = (last.get('message') or {}).get('content')
     blocks = c if isinstance(c, list) else [{'type': 'text', 'text': c}]
     txt = ' '.join(str(b.get('text') or '') for b in blocks if isinstance(b, dict) and b.get('type') == 'text')
+    return {'pend': bool(pl), 'cmd': cmd, 'handback': handback, 'last_ts': last_ts, 'mtime': mtime, 'last_type': last['type'],
+            'txt_final': bool(txt.strip()) and (last.get('message') or {}).get('stop_reason') != 'tool_use',
+            'interrupted': txt.startswith('[Request interrupted'), 'k137': 'Exit code 137' in last_res}
+
+# CACHE DO PARSE ENTRE BATIDAS (SAC-855): medido em 06/12, o parse integral de 2.979 transcripts custava 64 s de 196 s
+# por batida, e quase todos são de agente que já terminou (o arquivo não muda). A chave é (st_size, st_mtime_ns): o
+# transcript só cresce por append, que muda os dois. O cache leva o sha do próprio medidor (BATON_SELF_SHA): mudou o
+# código do parse, o cache inteiro se descarta (sem o sha, não há cache). Fica só o que a batida viu; BATON_AGENT_CACHE=0 desliga.
+agent_cache_ver = os.environ.get('BATON_SELF_SHA') or ''
+AGENT_CACHE_ON = os.environ.get('BATON_AGENT_CACHE', '1') != '0' and bool(agent_cache_ver)
+agent_cache_path = os.path.join(state_dir, 'agent-parse-cache.json')
+AGENT_CACHE, AGENT_CACHE_SEEN, agent_cache_hits = {}, {}, 0
+if AGENT_CACHE_ON:
+    try:
+        with open(agent_cache_path, encoding='utf-8') as _fh: _c = json.load(_fh)
+        if isinstance(_c, dict) and _c.get('v') == agent_cache_ver and isinstance(_c.get('e'), dict): AGENT_CACHE = _c['e']
+    except (OSError, ValueError): AGENT_CACHE = {}
+def agent_parse_cached(path):
+    global agent_cache_hits
+    try: st = os.stat(path); key = [st.st_size, st.st_mtime_ns]
+    except OSError: return _agent_parse(path)   # sumiu: o parse diz «ilegível», sem cache
+    hit = AGENT_CACHE.get(path) if AGENT_CACHE_ON else None
+    if isinstance(hit, dict) and hit.get('key') == key and isinstance(hit.get('p'), dict):
+        agent_cache_hits += 1; AGENT_CACHE_SEEN[path] = hit; return hit['p']
+    p = _agent_parse(path)
+    if AGENT_CACHE_ON: AGENT_CACHE_SEEN[path] = {'key': key, 'p': p}
+    return p
+def agent_cache_save():
+    if not AGENT_CACHE_ON: return
+    tmp = f'{agent_cache_path}.tmp.{os.getpid()}'
+    try:
+        os.makedirs(state_dir, exist_ok=True)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.fchmod(fd, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as fh: json.dump({'v': agent_cache_ver, 'e': AGENT_CACHE_SEEN}, fh, ensure_ascii=False)
+        os.replace(tmp, agent_cache_path)
+    except OSError:
+        try: os.unlink(tmp)
+        except OSError: pass
+
+def agent_state(path):
+    """→ (classe, nota, comando pendente). Classe pelo FIM do transcript, nunca pela prosa.
+    Pendente = tool_use cujo id não teve tool_result. Só o tool_result do MESMO id fecha, nunca uma linha user de texto:
+    a cutucada do líder («The coordinator sent a message while you were working») chega no meio da ferramenta e não a
+    resolve (achado do refutador, 2026-11-12). Nada ABANDONA uma pendência: depois da cutucada o harness roda dois fluxos
+    do assistente ao mesmo tempo, e em 12 de 14 «abandonos» medidos o resultado chegou depois (re-revisão, 2026-11-12).
+    Pendência aberta nunca é DONE, nem com texto final; o abandono legítimo fica STALLED, falha ruidosa."""
+    p = agent_parse_cached(path)
+    if 'err' in p: return 'AGENT_UNMEASURED', p['err'], ''
+    # a idade é a da última entrada user/assistant (o carimbo dela), não o mtime: a linha `attachment` que o harness grava
+    # depois do fim não é atividade (medido: 66 agentes de Workflow terminam em StructuredOutput + attachment). Sem carimbo, mtime.
+    age = None
+    if p['last_ts']:
+        try: age = now - int(datetime.datetime.fromisoformat(str(p['last_ts']).replace('Z', '+00:00')).timestamp())
+        except ValueError: age = None
+    if age is None or age < 0: age = now - p['mtime']   # carimbo no futuro não é idade: cai no mtime
+    if p['pend']:
+        if age > stall_s: return 'AGENT_STALLED', f'tool_use sem tool_result há {mins(age)}min', p['cmd']
+        return 'AGENT_RUNNING', f'tool_use em curso há {mins(age)}min', p['cmd']
+    if p['handback']: return 'AGENT_DONE', f'relatório entregue ({p["handback"]}) há {mins(age)}min', ''
     # o bloco de texto do meio de um turno tem stop_reason tool_use (blocos gravados um por linha): não é o fim
-    if last['type'] == 'assistant' and txt.strip() and (last.get('message') or {}).get('stop_reason') != 'tool_use': return 'AGENT_DONE', f'texto final do assistente há {mins(age)}min', ''
-    if last['type'] == 'user' and txt.startswith('[Request interrupted'): return 'AGENT_DONE', f'interrompido pelo humano há {mins(age)}min', ''
+    if p['last_type'] == 'assistant' and p['txt_final']: return 'AGENT_DONE', f'texto final do assistente há {mins(age)}min', ''
+    if p['last_type'] == 'user' and p['interrupted']: return 'AGENT_DONE', f'interrompido pelo humano há {mins(age)}min', ''
     if age > stall_s:   # sem pendência, sem fim e sem escrita: não é «rodando» (achado do refutador: RUNNING eterno)
-        k137 = ' · último tool_result: Exit code 137 (processo morto)' if 'Exit code 137' in last_res else ''
+        k137 = ' · último tool_result: Exit code 137 (processo morto)' if p['k137'] else ''
         return 'AGENT_SILENT', f'sem pendência, sem texto final e sem escrita há {mins(age)}min{k137}', ''
     return 'AGENT_RUNNING', f'última escrita há {mins(age)}min, sem tool_use pendente', ''
 AG = []   # subagentes das sessões vivas (não UNREACHABLE) e desta sessão
@@ -966,6 +1019,7 @@ if agents_measured:
             cls_a, note_a, cmd_a = agent_state(f)
             AG.append({'sid': sid, 'aid': aid, 'cls': cls_a, 'note': note_a, 'cmd': cmd_a, 'desc': redact(desc),
                        'rel': f[f.rindex('/subagents/') + 1:]})
+    agent_cache_save()
 else: gaps.append(f'subagentes NÃO MEDIDOS: {proj_dir} ' + ('ilegível' if proj_ok else 'ausente') + ' (não é «nenhum parado»)')
 AORD = {c: i for i, c in enumerate(('AGENT_STALLED', 'AGENT_UNMEASURED', 'AGENT_SILENT', 'AGENT_RUNNING', 'AGENT_DONE'))}
 AG.sort(key=lambda a: (AORD[a['cls']], a['sid'], a['aid']))
@@ -1424,16 +1478,43 @@ try: cyc_age = int(os.environ.get('BATON_CYCLE_AGE_DAYS') or 7)
 except ValueError: cyc_age = 7
 # teto TOTAL da varredura (o refutador mediu 24,8 s nas 69 worktrees com carga ~10): passou dele, o resto é lacuna nomeada
 cyc_deadline = time.monotonic() + 90
-CYC, cyc_old, cyc_gone, cyc_n, cyc_measured = [], 0, 0, 0, True
+CYC, cyc_old, cyc_gone, cyc_n, cyc_measured, cyc_skip = [], 0, 0, 0, True, 0
 if not os.path.isfile(cyc_tool):
     cyc_measured = False; gaps.append(f'trava do ciclo NÃO MEDIDA: {tilde(cyc_tool)} ausente — não é «ciclo ok»')
 else:
     _wts = [real(ln[9:]) for ln in wtl.splitlines() if ln.startswith('worktree ')]
-    for _i, _w in enumerate(_wts):
-        if time.monotonic() > cyc_deadline:
-            cyc_measured = False; gaps.append(f'trava do ciclo: teto de 90 s da varredura estourado, {len(_wts) - _i} worktree(s) NÃO medida(s) — não é «ciclo ok»'); break
-        try: _r = subprocess.run(['bash', cyc_tool, 'worktree', _w], capture_output=True, text=True, timeout=30)
-        except subprocess.TimeoutExpired: _r = None
+    # PARALELISMO LIMITADO (SAC-855): em série, 79 worktrees custavam 87-92 s (06/12) e o teto estourava. BATON_CYCLE_JOBS
+    # workers (padrão 4: a máquina é compartilhada); o veredito se lê na ORDEM das worktrees, e o teto de 90 s vale para a
+    # varredura inteira: a que não ficou pronta no prazo é lacuna nomeada, como antes.
+    import concurrent.futures
+    try: cyc_jobs = max(1, int(os.environ.get('BATON_CYCLE_JOBS') or 4))
+    except ValueError: cyc_jobs = 4
+    # PRÉ-FILTRO DE IDADE (SAC-855): a worktree sem sujeira com HEAD ≥ BATON_CYCLE_AGE_DAYS sairia do aviso de qualquer
+    # jeito («por idade», abaixo). Medido em 06/12: 57 de 79. Duas leituras baratas (o %ct do HEAD, o mesmo carimbo do
+    # critério, e o status com untracked=all, a mesma sujeira dele) poupam o critério inteiro; nada se descarta às cegas:
+    # leitura falha = roda o critério. O preço declarado: a velha limpa cujo critério falharia não vira CYCLE_UNMEASURED.
+    def _cyc_old_clean(_w):
+        try:
+            _ct = subprocess.run(['git', '-C', _w, 'log', '-1', '--format=%ct', 'HEAD'], capture_output=True, text=True, timeout=10)
+            if _ct.returncode != 0 or not _ct.stdout.strip().isdigit() or (now - int(_ct.stdout.strip())) // 86400 < cyc_age: return False
+            _st = subprocess.run(['git', '-C', _w, 'status', '--porcelain', '-z', '--untracked-files=all'], capture_output=True, timeout=10)
+            return _st.returncode == 0 and not _st.stdout
+        except (OSError, subprocess.TimeoutExpired): return False
+    def _cyc_one(_w):
+        if time.monotonic() > cyc_deadline: return 'late'
+        if _cyc_old_clean(_w): return 'old-clean'
+        try: return subprocess.run(['bash', cyc_tool, 'worktree', _w], capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired: return None
+    _pool = concurrent.futures.ThreadPoolExecutor(max_workers=cyc_jobs)
+    _futs = [_pool.submit(_cyc_one, _w) for _w in _wts]
+    for _i, (_w, _fu) in enumerate(zip(_wts, _futs)):
+        try: _r = _fu.result(timeout=max(0.0, cyc_deadline - time.monotonic()))
+        except concurrent.futures.TimeoutError: _r = 'late'
+        if _r == 'old-clean': cyc_skip += 1; continue
+        if isinstance(_r, str):
+            cyc_measured = False; gaps.append(f'trava do ciclo: teto de 90 s da varredura estourado, {len(_wts) - _i} worktree(s) NÃO medida(s) — não é «ciclo ok»')
+            for _f2 in _futs[_i:]: _f2.cancel()
+            break
         _f = _r.stdout.rstrip('\n').split('\t') if _r is not None and _r.returncode == 0 else []
         if len(_f) < 10:
             CYC.append(('CYCLE_UNMEASURED', _w, '-', f'critério rc {"timeout" if _r is None else _r.returncode}: não medido, não é «ciclo ok»')); continue
@@ -1447,6 +1528,7 @@ else:
         if _dirty != 'yes' and _age_d is not None and _age_d >= cyc_age: cyc_old += 1; continue
         CYC.append((v, _w, _br, f'{_why} · card {_card} · HEAD há {"?" if _age_d is None else _age_d} d{" · com sujeira" if _dirty == "yes" else ""}'
                     f' · cura: /engineer:start <card> nesta worktree (ou `Trivial: <motivo>` no PR, se for leve)'))
+    _pool.shutdown(wait=False, cancel_futures=True)
 
 # ── o que mudou: eventos datados depois de --since, e o sha do estado ───────────────────
 events = []
@@ -1616,7 +1698,7 @@ print('\n## Trava do ciclo (worktree com trabalho importante e sem sessão de fe
 for c, w, b, note in CYC[:8]: print(f'- {c} `{b}` {tilde(w)} · {note}')
 if len(CYC) > 8: print(f'- … +{len(CYC) - 8} aviso(s) (--tsv lista todos, kind `cycle`)')
 if not CYC: print('- nenhum aviso' if cyc_measured else '- NÃO MEDIDA por inteiro (ver as lacunas): não é «nenhum aviso»')
-if cyc_measured: print(f'- medidas {cyc_n} worktree(s); fora do aviso: {cyc_gone} já na base ou com a branch remota apagada (resíduo, sem sujeira), {cyc_old} por idade (HEAD ≥ {cyc_age} d, sem sujeira)')
+if cyc_measured: print(f'- medidas {cyc_n} worktree(s); fora do aviso: {cyc_gone} já na base ou com a branch remota apagada (resíduo, sem sujeira), {cyc_old} por idade (HEAD ≥ {cyc_age} d, sem sujeira); {cyc_skip} sem rodar o critério (HEAD ≥ {cyc_age} d e sem sujeira, pré-filtro)')
 print('\n## Fila declarada sem sessão casada')
 if orphan_queue:
     for o, v in sorted(orphan_queue.items()):
