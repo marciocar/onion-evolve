@@ -2,7 +2,7 @@
 # =============================================================================
 # progress.sh — o % de progresso de uma task-mãe a partir das subtasks, ponderado por STORY POINTS
 #
-# A REGRA (SSOT: interface.md §Derivação `progress`; este helper é a execução dela):
+# A REGRA (SSOT: progress-derivation.md (irmão de interface.md); este helper é a execução dela):
 #   · entra a lista de subtasks JÁ NORMALIZADA pelo adapter: id, status canônico (TaskStatus) e
 #     storyPoints (vazio ou `-` = sem pontos). Nada de forma de provedor aqui.
 #   · `done` e `closed` contam como feitas; `canceled` sai do total (numerador E denominador);
