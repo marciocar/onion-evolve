@@ -2,7 +2,8 @@
 branch: feat/onion-attach-default-bypass
 pr: 1862
 date: 2026-12-07
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 8b2c0fc43348e504ad0120acd21ed4b82f78693f1f3da78e5053f0798e44edb9
+reviewed_code_sha256: 6af9010991ed6e710536340626c298d994a4da10f6a5dd39ffb440cdee6a7741
 reviewed_head: 7467bb4b7
 findings_total: 13
 findings_real: 13
