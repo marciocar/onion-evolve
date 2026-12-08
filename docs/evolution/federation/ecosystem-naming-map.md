@@ -65,6 +65,7 @@ membro é `client`. Hoje são `internal` os serviços da VPS, o vigia e o onion-
 | `onion-svc-vaultwarden` | serviço da VPS | não | `onion-vps-vaultwarden` | renomear junto com a renomeação do repo do serviço pela sessão onion-vps-ops | internal |
 | `onion-vps-supabase` | serviço da VPS | sim | — | — | internal |
 | `onion-messaging` | peça do Onion | sim | — | — | client |
+| `onion-central` | peça do Onion (central de conversa) | sim | — | — | client |
 | `onion-bridge` | serviço do core na VPS (ponte: a2a, /chat, persona) | não | `onion-vps-bridge` | renomear junto com a renomeação do repo do bridge pela sessão dona | internal |
 | `consultoria-analise-de-caso` | projeto adotante | n/a | — | — | client |
 | `brain-onion-evolve` | Persona do Onion Evolve (categoria à parte) | sim | — | — | client |
