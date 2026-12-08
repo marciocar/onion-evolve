@@ -125,7 +125,15 @@ def gate_ok(root):
     recs = sorted(glob.glob(os.path.join(g, ".kg-ssot", "gate", "graphs", "*.json")))
     if not recs:
         return "kg_gate --update não gravou registro de grafo em .kg-ssot/gate/graphs"
-    held = [r for r in recs if json.load(open(r, encoding="utf-8")).get("must")]
+    held = []
+    for r in recs:
+        try:
+            with open(r, encoding="utf-8") as fh:
+                rec = json.load(fh)
+        except (OSError, ValueError) as e:
+            return f"kg_gate: registro da base ilegível {os.path.basename(r)}: {e}"
+        if not isinstance(rec, dict) or rec.get("must"):
+            held.append(r)
     if held:
         return f"kg_gate: {len(held)} grafo(s) na dívida herdada: {', '.join(os.path.basename(r) for r in held)[:200]}"
     return None
