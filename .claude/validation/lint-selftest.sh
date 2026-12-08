@@ -54152,7 +54152,7 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _osmut "(o2-MUT) sem casar a owner_session, a não dona passaria — a posse é a causa" adopter-scope.sh \
     's/i != h \&\& O\[i\] == O\[h\] \&\& /i != h \&\& /' 0 "${outra}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
   _osmut "(o7-MUT) lendo a cópia de trabalho, a posse forjada valeria — o origin/main é a causa" adopter-scope.sh \
-    's/git -c core.fsmonitor=false -C "\$core" show "origin\/main:\${ONION_MEMBERS_REL}" 2>\/dev\/null/cat "\$core\/\${ONION_MEMBERS_REL}"/' 0 "${outra}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
+    's/git -c core.fsmonitor=false -C "\$core" show "refs\/remotes\/origin\/main:\${ONION_MEMBERS_REL}" 2>\/dev\/null/cat "\$core\/\${ONION_MEMBERS_REL}"/' 0 "${outra}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
   _osmut "(o8c-MUT) sem barrar o fallback na casa de outro membro, o repair herdaria a posse — o SELF é a causa" adopter-scope.sh \
     's/^  \[ "\$out" != SELF \] || return 0$/  [ "$out" != SELF ] || out=""/' 0 "${o2}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
   _osmut "(o8b-MUT) sem exigir a raiz registrada como worktree da casa, o .git redirecionado herdaria a posse — o registro é a causa" adopter-scope.sh \
