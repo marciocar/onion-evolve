@@ -14,7 +14,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: general-purpose sonnet (refutador isolado, só leitura, mktemp, sem troca de HEAD, sem o contexto da conversa), 2 passadas, a 1ª no head abbfe368e (pré-rebase) e a 2ª no head a04371ba5
-nota: "docs da orquestração da POC onion-central: o selo do enquadramento second-brain, uma KB e um mapa HTML; o único achado real (nome comercial de cliente fora do registro, inédito na main, numa superfície que viaja) foi curado no commit seguinte; depois do rebase sobre a origin/main o código mudou além de projeções (a KB generalizou os ids de adotante pela REGRA 36 e trocou o link do mapa pela REGRA 45, e o índice ganhou a entrada nova), por isso a 2ª passada isolada no head a04371ba5, sem achado blocking"
+nota: "docs da orquestração da POC da central de WhatsApp: o selo do enquadramento second-brain, uma KB e um mapa HTML; o único achado real (nome comercial de cliente fora do registro, inédito na main, numa superfície que viaja) foi curado no commit seguinte; depois do rebase sobre a origin/main o código mudou além de projeções (a KB generalizou os ids de adotante pela REGRA 36 e trocou o link do mapa pela REGRA 45, e o índice ganhou a entrada nova), por isso a 2ª passada isolada no head a04371ba5, sem achado blocking"
 ---
 
 # Passada adversarial: `docs/poc-central-orchestration`
@@ -50,7 +50,7 @@ O radar do grafo, rodado na 2ª passada, sai sem contradição estrutural (73 n�
 
 Conferência do escritor, fora da passada do refutador. Os três `confirmed` de maior impacto do grafo:
 
-- E_OBJECAO_37_OPTION_A_PREMISE_CONTRADICTS_CODE: o app pessoal manda mídia crua à nuvem por exceção ao ADR-003. O selo D_SECOND_BRAIN_CENTRAL_FRAME_1208 não contraria isso, porque decide o enquadramento (produto, versão pessoal, uso), não a privacidade. Mas a objeção vale para a POC: a onion-central no WhatsApp recebe áudio e foto, e a promessa de privacidade do second-brain não se cumpre se a mídia for crua ao modelo. Isso fica como condição da POC, e não como decisão deste PR.
+- E_OBJECAO_37_OPTION_A_PREMISE_CONTRADICTS_CODE: o app pessoal manda mídia crua à nuvem por exceção ao ADR-003. O selo D_SECOND_BRAIN_CENTRAL_FRAME_1208 não contraria isso, porque decide o enquadramento (produto, versão pessoal, uso), não a privacidade. Mas a objeção vale para a POC: a central no WhatsApp recebe áudio e foto, e a promessa de privacidade do second-brain não se cumpre se a mídia for crua ao modelo. Isso fica como condição da POC, e não como decisão deste PR.
 - E_OBJECAO_36_SNYK_TOXICSKILLS_UNREAD: trata do marketplace de skills entre pessoas e empresas. O selo não propõe marketplace, então não há contradição.
 - E_OBJECAO_23_GPT_STORE_COUNTEREXAMPLE_CUT: trata de monetização de criador. O selo não trata de monetização, então não há contradição.
 
