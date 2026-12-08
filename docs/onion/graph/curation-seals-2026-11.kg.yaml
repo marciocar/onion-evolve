@@ -56,6 +56,47 @@ nodes:
       source: "sinal wave2-seen-not-raised da curadoria, respondido pelo core em 2026-11-08"
       locator: "linha «Onda 2, os 10 vistos» do anúncio de 2026-11-08"
       method: "derived: leitura dos gatilhos propostos pela curadoria"
+  - id: E_CS_MUSE_DISSECT_REFUTED_1208
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    verified_at: "2026-12-08"
+    verified_against: "grafo muse-meta-agent-2026-12 da curadoria em origin/main d95ef527 (emenda do PR 427 sobre 7a6bb036), duas passadas do refutador isolado do core e curl próprio do core em dev.meta.ai/docs/overview, /docs/coding-agents e /docs/muse-glimmer (HTTP 200)"
+    trace: "https://dev.meta.ai/docs/coding-agents"
+    label: "O core refutou a dissecação do Muse em duas passadas: a 1ª derrubou a API «só OpenAI» e o gatilho do gancho (devolvido no card SAC-1026); a emenda da curadoria corrigiu os 5 pontos, e a 2ª passada achou 4 que batem e 1 em parte."
+    narrative: "1ª passada: a Meta Model API é compatível com o SDK da OpenAI e o da Anthropic, e o Claude Code conecta pela Messages API em api.meta.ai; o Glimmer é Apache 2.0; o Spark Open segue sob a Muse Model License; o Muse Code tem SDK, cookbook de aprovações e MCP abertos; muse.ai é da Meta. 2ª passada, sobre a emenda: licenças, API, lado aberto e domínio batem. A barreira de política o core conferiu verbatim na doc do llm-gateway do Claude Code: «doesn't support routing Claude Code to non-Claude models through any gateway». Fica em parte a watch-list: o grafo da curadoria diz que Instinct e Dots são propostas abertas, sem selo no core (o git grep do core não acha nó deles), mas não declara que o Instinct teve rodada de trajetória pública (instinct-n2-public-2026-12) e o Muse não."
+    provenance:
+      source: "refutador isolado do core (duas passadas) e curl do core, 2026-12-08"
+      locator: "dev.meta.ai/docs/overview, /docs/coding-agents, /docs/muse-glimmer; code.claude.com/docs/en/llm-gateway; diff 7a6bb036..d95ef527 da curadoria"
+      method: "reading: leitura das primárias e do grafo da curadoria em origin/main"
+  - id: D_SEAL_MUSE_PARK_1208
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-08"
+    verified_against: "decisão do core em 2026-12-08, dentro da autorização do maestro, por pergunta registrada (/meta:decide): escolhida «Selar parquear com o gatilho novo»; revisão do maestro pendente"
+    label: "O core sela PARQUEAR o código do agente pessoal Muse (família app, nível 1 da escada): o aberto é a plataforma, não o agente. Gatilho: o Claude Code suportar backend não-Claude. Watch-list: Muse, Instinct e Dots."
+    narrative: "Selado pelo core por /meta:decide em 2026-12-08, dentro da autorização do maestro e marcado para a revisão dele: escolhida «Selar parquear com o gatilho novo»; descartadas: «Devolver de novo» · «Abrir já o estudo do gancho». Destino: desenho (fica como texto, sem guarda a cobrar). Revisão do maestro pendente: se ele discordar, o selo se refaz. A peça é o nó D_MUSE_VERDICT do grafo muse-meta-agent-2026-12 da curadoria, que cita este nó em x_dissect_sealed_by. Ressalvas do refutador, gravadas aqui: (1) o gatilho dispara só quando a doc de suporte do Claude Code mudar, não pela viabilidade técnica, que já existe (a API fala o formato da Anthropic); (2) a barreira de política o core conferiu verbatim, e a curadoria pode tirá-la do x_unverified; (3) a watch-list compara propostas abertas, não precedente selado, e o Instinct teve rodada de trajetória pública que o Muse não teve."
+    x_destination: design
+    x_dissect_verdict: parquear
+    x_dissect_family: app
+    x_dissect_max_level: 1
+    x_park_trigger: "O Claude Code passar a suportar oficialmente backend não-Claude (a doc do llm-gateway hoje diz «doesn't support routing Claude Code to non-Claude models through any gateway»); então abrir estudo da família ferramenta medindo custo, latência, paridade e a política de dado da Meta Model API como backend. Reabre também se a Meta abrir artefato do mecanismo do agente pessoal (nó C_N2_AGENT_CLOSED da curadoria superado)."
+    x_watch_list:
+      - "muse-meta-agent-2026-12#D_MUSE_VERDICT (curadoria; o único com lado aberto, que é a plataforma e não o agente pessoal)"
+      - "instinct-2026-12#D_INSTINCT_VERDICT (curadoria; proposta parquear aberta, sem selo no core; tem rodada de trajetória pública)"
+      - "dots-openai-2026-12#D_DOTS_VERDICT (curadoria; proposta parquear aberta, sem selo no core)"
+    provenance:
+      source: "sessão do core, na rodada do /meta:decide, dentro da autorização do maestro"
+      locator: "pergunta registrada de 2026-12-08: «A curadoria emendou a dissecação do Muse (PR 427) e propõe PARQUEAR, família app, nível 1 da escada, com o gatilho «Claude Code suportar backend não-Claude»: o core sela?»"
+      method: "testimony: decisão do core dentro da autorização do maestro, 2026-12-08, com revisão do maestro pendente"
+      locality: "pessoa"
 edges:
   - from: E_CS_ONDA2_RESPOSTAS_DO_CORE_1108
     to: D_SEAL_PIECE_CH_MECHANISM_1108
@@ -63,3 +104,6 @@ edges:
   - from: E_CS_ONDA2_RESPOSTAS_DO_CORE_1108
     to: D_SEAL_YW_PARKS_1108
     edge_type: SUPPORTS
+  - from: D_SEAL_MUSE_PARK_1208
+    to: E_CS_MUSE_DISSECT_REFUTED_1208
+    edge_type: TRACES_TO
