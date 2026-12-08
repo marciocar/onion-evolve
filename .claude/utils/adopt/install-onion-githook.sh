@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# install-onion-githook.sh — Provisiona o pre-commit NATIVO do Onion no adotado
+# install-onion-githook.sh — Provisiona o pre-commit (e o pre-merge-commit) NATIVO do Onion no adotado
 #
 # Propósito : Padronizar o hook de pre-commit dos adotantes no MESMO mecanismo
 #             que o core Onion usa — git hook NATIVO via `core.hooksPath .githooks`,
@@ -86,6 +86,29 @@ else
   else
     echo "AVISO: falha ao gravar ${HOOK}." >&2; exit 0
   fi
+fi
+
+# (1b) Provisiona o pre-merge-commit (SAC-1023): o merge SEM conflito chama ele, não o pre-commit, e sem
+#      ele o gate não roda nesse caminho. Mesmos três casos do (1), pelo marcador do template: idêntico
+#      → no-op; Onion-autorado e diferente → REFRESCA; de terceiro → sidecar .onion (never-clobber).
+MTPL="$(dirname "$0")/githook-pre-merge-commit-onion.tpl"
+MHOOK="${HOOKDIR}/pre-merge-commit"
+MMARK='Onion — pre-merge-commit hook NATIVO'
+if [ ! -f "${MTPL}" ]; then
+  echo "AVISO: template do pre-merge-commit não encontrado (${MTPL}) — merge sem conflito segue sem gate." >&2
+elif [ -f "${MHOOK}" ] && cmp -s "${MTPL}" "${MHOOK}" 2>/dev/null; then
+  echo "Onion: .githooks/pre-merge-commit já é o template Onion (no-op)." >&2
+elif [ -f "${MHOOK}" ] && ! grep -qF "${MMARK}" "${MHOOK}" 2>/dev/null; then
+  if cp "${MTPL}" "${MHOOK}.onion" 2>/dev/null && chmod +x "${MHOOK}.onion" 2>/dev/null; then
+    echo "Onion: .githooks/pre-merge-commit já existe (de terceiro) — Onion gravado como pre-merge-commit.onion (merge manual)." >&2
+  else
+    echo "AVISO: falha ao gravar ${MHOOK}.onion." >&2
+  fi
+elif cp "${MTPL}" "${MHOOK}" 2>/dev/null && chmod +x "${MHOOK}" 2>/dev/null; then
+  echo "Onion: .githooks/pre-merge-commit provisionado (merge sem conflito passa pelo gate)." >&2
+  [ -f "${MHOOK}.onion" ] && rm -f "${MHOOK}.onion" 2>/dev/null
+else
+  echo "AVISO: falha ao gravar ${MHOOK}." >&2
 fi
 
 # (2) Detecta husky → recomenda migração (não desinstala — decisão do adotante).
