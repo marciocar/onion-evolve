@@ -54020,7 +54020,7 @@ run_adopter_owner_session_selftests() {
   local sb; sb="$(TMPDIR=/tmp mktemp -d)"; sb="$(cd "${sb}" && pwd -P)"
   local core="${sb}/core" dona="${sb}/dona" outra="${sb}/outra" svc="${sb}/servico" sh="${sb}/svchome"
   local wt="${sb}/servico-wt" wti="${sb}/servico-integ" wtd="${sb}/servico-solta" dwt="${sb}/dona-wt"
-  local wtm="${sb}/servico-main" wtx="${sb}/servico-trocada" nv="${sb}/semversao" pt="${sb}/porta" ptw="${sb}/porta-wt"
+  local wtms="${sb}/servico-master" wtm="${sb}/servico-main" wtx="${sb}/servico-trocada" nv="${sb}/semversao" pt="${sb}/porta" ptw="${sb}/porta-wt"
   _osg() { git -c user.email=t@t -c user.name=t "$@"; }
   for _d in "${core}" "${dona}" "${outra}" "${svc}" "${sh}" "${nv}" "${pt}"; do
     git init -q -b master "${_d}" 2>/dev/null || { git init -q "${_d}"; git -C "${_d}" symbolic-ref HEAD refs/heads/master; }
@@ -54032,6 +54032,7 @@ run_adopter_owner_session_selftests() {
   git -C "${svc}" worktree add -q --detach "${wtd}" 2>/dev/null
   git -C "${dona}" worktree add -q -b feat-dona "${dwt}" 2>/dev/null
   git -C "${svc}" worktree add -q -b main "${wtm}" 2>/dev/null
+  git -C "${svc}" worktree add -q -f "${wtms}" master 2>/dev/null   # a 2ª cópia de master só com -f
   git -C "${svc}" worktree add -q -b feat-troca "${wtx}" 2>/dev/null
   printf 'gitdir: %s/.git/worktrees/%s\n' "${svc}" "${wti##*/}" > "${wtx}/.git"   # o .git trocado para o gitdir da integração
   git -C "${pt}" worktree add -q -b feat-porta "${ptw}" 2>/dev/null
@@ -54059,7 +54060,7 @@ run_adopter_owner_session_selftests() {
   cp "${ag}" "${hd}/"; cp "${REPO_ROOT}/.claude/hooks/lib/"*.sh "${REPO_ROOT}/.claude/hooks/lib/"*.py "${hd}/lib/"
   local A=pretooluse-adopter-guard.sh S="-c core.hooksPath=/dev/null -c core.fsmonitor=false"
   _osx() {  # <dir dos hooks> <raiz> <ferramenta> <arg> → rc do hook (stderr em ${sb}/err)
-    local a="$4"; a="${a//@WT@/${wt}}"; a="${a//@SVC@/${svc}}"; a="${a//@WTI@/${wti}}"; a="${a//@WTD@/${wtd}}"; a="${a//@S@/${S}}"; a="${a//@WTM@/${wtm}}"; a="${a//@WTX@/${wtx}}"; a="${a//@PTW@/${ptw}}"
+    local a="$4"; a="${a//@WT@/${wt}}"; a="${a//@SVC@/${svc}}"; a="${a//@WTI@/${wti}}"; a="${a//@WTD@/${wtd}}"; a="${a//@S@/${S}}"; a="${a//@WTM@/${wtm}}"; a="${a//@WTX@/${wtx}}"; a="${a//@PTW@/${ptw}}"; a="${a//@WTMS@/${wtms}}"; a="${a//@CORE@/${core}}"
     T="$3" A="${a}" C="$2" python3 -I -c 'import json,os;t=os.environ["T"];a=os.environ["A"]
 print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a} if t=="Bash" else {"file_path":a,"content":"x"})}))' \
       | (cd "$2" && CLAUDE_PROJECT_DIR="$2" LC_ALL=C bash "$1/${A}" >/dev/null 2>"${sb}/err"); printf '%s' "$?"
@@ -54091,6 +54092,11 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   #       só `checkout -- <caminhos>` fica (o1e)
   _osc "(o4f) dona: checkout develop -- e push origin HEAD → VETO"   2 "${dona}" Bash 'git -C @WT@ @S@ checkout develop -- && git -C @WT@ @S@ push origin HEAD'
   _osc "(o1e) dona: checkout -- <caminho> na worktree → passa"       0 "${dona}" Bash 'git -C @WT@ @S@ checkout -- f.md'
+  _osc "(o4g) dona: worktree na branch master → VETO"                2 "${dona}" Bash 'git -C @WTMS@ @S@ commit --allow-empty -m x'
+  # (o4h/o2c/o12b) a global com valor separado por espaço não esconde o subcomando (6ª passada do refutador)
+  _osc "(o4h) dona: --namespace x checkout develop e push → VETO"    2 "${dona}" Bash 'git -C @WT@ @S@ --namespace x checkout develop && git -C @WT@ @S@ push origin HEAD'
+  _osc "(o2c) não dona: --namespace x commit na worktree → VETO"     2 "${outra}" Bash 'git -C @WT@ --namespace x commit --allow-empty -m x'
+  _osc "(o12b) não dona: --config-env e symbolic-ref no core → VETO" 2 "${outra}" Bash 'git -C @CORE@ --config-env a.b=HOME symbolic-ref refs/remotes/origin/main refs/heads/forjada'
   # (o9) o .git da worktree trocado para o gitdir de OUTRA worktree: o git escreveria na branch dela
   _osc "(o9) dona: worktree com o .git trocado → VETO"               2 "${dona}" Bash 'git -C @WTX@ @S@ commit --allow-empty -m x'
   # (o10) o alvo de kind door (ou source) não é concedido, ainda que da mesma owner_session
@@ -54145,6 +54151,12 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _osmut "(o12-MUT) lendo a ref curta origin/main, a branch local forjada daria a posse — a ref completa é a causa" adopter-scope.sh \
     's#show "refs/remotes/origin/main:#show "origin/main:#' 0 "${outra}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
   git -C "${core}" branch -q -D origin/main 2>/dev/null; _osm s-dona > "${core}/docs/evolution/federation/members.yaml"
+  _osmut "(o4g-MUT) sem excluir master, a worktree em master passaria — a branch é a causa" adopter-scope.sh \
+    's/ \&\& \[ "\$br" != master \]//' 0 "${dona}" Bash "git -C ${wtms} ${S} commit --allow-empty -m x"
+  _osmut "(o2c-MUT) sem juntar a global com espaço, o valor viraria o subcomando e a não dona passaria — a junção é a causa" adopter-judge.py \
+    's/        if w in _ADV_GIT_GLOBAL_VALUED and _k + 1 < len(words):/        if False:/' 0 "${outra}" Bash "git -C ${wt} --namespace x commit --allow-empty -m x"
+  _osmut "(o12b-MUT) sem juntar a global com espaço, a ref do registro no core seria trocada — a junção é a causa" adopter-judge.py \
+    's/        if w in _ADV_GIT_GLOBAL_VALUED and _k + 1 < len(words):/        if False:/' 0 "${outra}" Bash "git -C ${core} --config-env a.b=HOME symbolic-ref refs/remotes/origin/main refs/heads/forjada"
   _osmut "(o4f-MUT) aceitando o -- em qualquer posição, o checkout de outra branch e o push dela passariam — o -- primeiro é a causa" adopter-judge.py \
     's/    if sub == "checkout" and rest\[:1\] != \["--"\]:/    if sub == "checkout" and "--" not in rest:/' 0 "${dona}" Bash "git -C ${wt} ${S} checkout develop -- && git -C ${wt} ${S} push origin HEAD"
   _osmut "(o1-MUT) sem a derivação, a dona volta a ser barrada — a posse registrada é a causa" adopter-scope.sh \

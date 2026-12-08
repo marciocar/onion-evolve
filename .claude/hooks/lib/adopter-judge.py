@@ -59,6 +59,8 @@ _ADV_GRANT_GIT_OPTS = {
     "checkout": {"--"},
     "apply": {"--index", "--cached", "-3", "--3way", "-R", "--reverse", "-v", "--check", "--stat"},
 }
+# as globais do git que levam valor e aceitam a forma com espaço (a mesma lista de invocation-lines.sh)
+_ADV_GIT_GLOBAL_VALUED = ("--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source", "--super-prefix")
 _ADV_GRANT_STASH_OK = {"push", "pop", "apply", "list", "show"}
 _ADV_GRANT_SAFE_C = {"core.hooksPath=/dev/null", "core.fsmonitor=false"}
 # (4ª passada do refutador) com concessão viva o ambiente e a config do git chegam por fora do git: `export GIT_…`,
@@ -238,6 +240,20 @@ def _adv_positionals(args, argopts=()):
 
 
 def _adv_git(words, env, detail):
+    # a forma com ESPAÇO das globais com valor vira `--opt=valor` (a mesma lista de invocation-lines.sh): sem isto o
+    # valor virava o subcomando e o juiz calava (`--namespace x checkout other`, `--config-env a=b update-ref …`),
+    # reabrindo a troca de branch na concessão e a ref do registro no core (6ª passada do refutador do SAC-892)
+    _nw, _k = list(words[:1]), 1
+    while _k < len(words):
+        w = words[_k]
+        if w in ("-C", "-c") and _k + 1 < len(words):
+            _nw += [w, words[_k + 1]]; _k += 2; continue
+        if w in _ADV_GIT_GLOBAL_VALUED and _k + 1 < len(words):
+            _nw.append(w + "=" + words[_k + 1]); _k += 2; continue
+        if w.startswith("-"):
+            _nw.append(w); _k += 1; continue
+        break
+    words = _nw + list(words[_k:])
     words = [_adv_home(w) if k > 0 and words[k - 1] == "-C" else
              ("--git-dir=" + _adv_home(w[10:]) if w.startswith("--git-dir=") else w) for k, w in enumerate(words)]
     gw = [_ao.path.expanduser(w) if w.startswith("~") and k > 0 and words[k - 1] == "-C" else

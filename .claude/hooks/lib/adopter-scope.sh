@@ -30,7 +30,8 @@
 # .claude/utils/adopt/adopter-guard-core.sh (decisão de 2026-11-06), nunca as outras, e não o apaga.
 #
 # TETO: só lê o members.yaml do core NESTA máquina, pelo caminho; clone que nenhuma das três fontes nomeia não
-# é registrado (o veto de repo alheio cala para ele). Caminho com espaço não se declara.
+# é registrado (o veto de repo alheio cala para ele). Caminho com espaço não se declara. A POSSE REGISTRADA (SAC-892,
+# onion_adopter_owner_grants, abaixo) lê o members.yaml de refs/remotes/origin/main (o último fetch), não a cópia de trabalho.
 
 ONION_ADOPTER_TSV_REL=".claude/adopter-guard.tsv"
 
@@ -128,7 +129,8 @@ onion_adopter_grants() {
 # A concessão por linha tem teto de 30 dias e é ato do maestro; a posse registrada é permanente e passou por PR.
 # Aqui a concessão se DERIVA do registro, na mesma forma da linha, e cai no MESMO juiz (lista fechada de git, push amarrado
 # à branch, forma estrita `git -C <wt> -c core.hooksPath=/dev/null -c core.fsmonitor=false <sub>`). Vale quando TODAS valem:
-#   · o registro é o members.yaml de ORIGIN/MAIN do core local (a catraca: só conta depois de PR e merge; a cópia de
+#   · o registro é o members.yaml de refs/remotes/origin/main do core local (ref completa: `origin/main` resolveria antes
+#     tag ou branch local de mesmo nome; a catraca: só conta depois de PR e merge; a cópia de
 #     trabalho do core não conta, e este código nunca o escreve);
 #   · a CASA do escritor: o checkout principal do repo da raiz (o git-common-dir dela, então a worktree da casa também é a
 #     casa) é o local_path de exatamente um membro, que declara owner_session S e vendoriza o Onion (não é kind method,

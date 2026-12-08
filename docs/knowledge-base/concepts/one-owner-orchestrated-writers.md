@@ -140,7 +140,7 @@ allow eterno), e a linha editada no Windows (CRLF) vale.
 **A worktree divide o repositório com o dono**: refs, config, as outras worktrees e o reflog. Por isso,
 no git, o caminho concedido não basta. Na worktree concedida vale uma **lista fechada** de formas: add,
 rm, mv, restore, commit, reset, stash (push, pop, apply, list, show), merge, rebase sem branch nomeada,
-cherry-pick, revert, apply, `checkout -- <arquivos>` e `push <remoto> HEAD:<a branch concedida>`, cada uma só
+cherry-pick, revert, apply, `checkout -- <arquivos>` (só com o `--` primeiro: trocar de branch recusa) e `push <remoto> HEAD:<a branch concedida>`, cada uma só
 com as opções da lista. Opção fora da lista recusa, e é assim que `rebase --exec`, `push --receive-pack` e
 afins ficam de fora. Todo o resto (update-ref, branch, tag, notes, config, worktree, reflog, gc, remote,
 pull, o push para outra branch ou para caminho local) se julga como repo alheio, e o `.git` da worktree
@@ -220,6 +220,18 @@ Tetos desta derivada:
   primeiro), porque `checkout <branch> --` trocava de branch e o `push origin HEAD` seguinte empurrava a trocada, até
   a `integration_branch` (reproduzido no git real; valia também para a concessão por linha); e o registro é lido de
   `refs/remotes/origin/main`, porque `origin/main` resolve antes uma tag ou branch local de mesmo nome no core.
+- **Cura da 6ª passada** (aperta): a global do git com valor separado por espaço (`--namespace x`, `--config-env a=b`,
+  `--git-dir X`, `--work-tree X` e afins) fazia o valor passar por subcomando, e o juiz calava, para qualquer sessão,
+  com ou sem concessão. Agora ela vira `--opt=valor` antes de achar o subcomando, a mesma lista que o
+  `invocation-lines.sh` já usava. Bancada o2c, o4h e o12b com mutante.
+- **Teto declarado**: `reset --hard <outra>`, `merge <outra>` e `restore -s <outra>` na worktree concedida mudam o
+  conteúdo da branch concedida, não a branch; o push segue amarrado a ela.
+- **Custo medido no pre-pr** (08/12, carga 17 a 25): ~160 ms por comando Bash de todo adotante para o `git show` e o
+  awk do registro, mesmo para quem sai sem posse. Mover a derivação para depois do pré-filtro: card SAC-935.
+- **A casa é filtrada pela lista de exclusão do card** (não é `method`, `door` nem `source`, e não tem `onion_version:
+  n/a`): um membro sem `kind` ou sem `onion_version` declarados conta como casa. A posse só entra no registro por PR.
+- **No meio de um rebase** o HEAD da worktree fica solto e a concessão some, então `rebase --continue` e `--abort`
+  vetam (o mesmo vale para a concessão por linha). O escape é o maestro (`!`).
 - **Escrita prévia do lado do alvo** fica fora: `refs/heads/<branch>` como ref simbólica para `master`, ou o
   `commondir` do gitdir administrativo apontado para outro repo, desviam a escrita. Os dois moram no `.git` do alvo,
   que a concessão não deixa escrever.

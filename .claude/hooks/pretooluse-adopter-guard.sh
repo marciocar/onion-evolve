@@ -61,8 +61,8 @@
 #    diff, merge) com caminho relativo rodaria da raiz da worktree; a config global e o ~/.ssh escritos ANTES da concessão
 #    (card SAC-580); e o comando que mexe no ambiente em outra parte da linha recusa a escrita concedida (falso positivo
 #    declarado: separe o comando).
-#  · A POSSE REGISTRADA (2026-12-07, card SAC-892): a owner_session do members.yaml (de ORIGIN/MAIN do core, a catraca)
-#    também concede. A sessão cuja raiz é o local_path de um membro vendorizado com owner_session S escreve nas WORKTREES
+#  · A POSSE REGISTRADA (2026-12-07, card SAC-892): a owner_session do members.yaml (de refs/remotes/origin/main do core, a
+#    catraca; nunca a cópia de trabalho nem tag ou branch local de mesmo nome) também concede. A sessão cuja raiz é o local_path de um membro vendorizado com owner_session S escreve nas WORKTREES
 #    dos repos de mesma S (os repos de serviço da sessão de operação da VPS), sem prazo, nas mesmas condições e no mesmo juiz da
 #    concessão por linha: gitdir próprio, branch nomeada (nem main, master nem a integration_branch do alvo), push
 #    amarrado a ela e a forma estrita (git -C <wt> -c core.hooksPath=/dev/null -c core.fsmonitor=false <sub>; cd e
