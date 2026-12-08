@@ -39358,7 +39358,72 @@ run_session_velocity_selftests() {
 _family run_session_velocity_selftests
 
 # Modo githook — idem (hook nativo Onion; cenários self-contained em mktemp).
+# ── pre-merge-commit (SAC-1023): o merge SEM conflito chama o pre-merge-commit, não o pre-commit (githooks(5));
+# sem ele o gate do Onion não roda nesse caminho. Repo de brinquedo com gate falso (barra quando o índice traz
+# GATE_FAIL); cada caso roda contra o hook intacto e contra o mutante, e o _prove_mutation exige que o mutante morda.
+run_pre_merge_commit_selftests() {
+  local hook="${REPO_ROOT}/.githooks/pre-merge-commit"
+  local tpl="${REPO_ROOT}/.claude/utils/adopt/githook-pre-merge-commit-onion.tpl"
+  local helper="${REPO_ROOT}/.claude/utils/adopt/install-onion-githook.sh"
+  local f; for f in "${hook}" "${tpl}" "${helper}"; do [ -f "${f}" ] || { record_fail "pre-merge-commit" "ausente: ${f}"; return; }; done
+  local base; base="$(mktemp -d)"
+  # _pmc_toy <dir> <hook> <gate: fail|ok|noexec> → repo com main e feat divergentes, sem conflito; o merge fica por fazer
+  _pmc_toy() {
+    local r="$1"; mkdir -p "${r}/.githooks"
+    git -C "${r}" init -q -b main; git -C "${r}" config user.email t@t; git -C "${r}" config user.name t
+    git -C "${r}" config core.hooksPath .githooks
+    cp "$2" "${r}/.githooks/pre-merge-commit"; chmod +x "${r}/.githooks/pre-merge-commit"
+    printf '#!/bin/sh\ncase "$(git diff --cached --name-only)" in *GATE_FAIL*) echo gate-barrou >&2; exit 1;; esac\nexit 0\n' > "${r}/.githooks/pre-commit"
+    [ "$3" = noexec ] || chmod +x "${r}/.githooks/pre-commit"
+    echo a > "${r}/a"; git -C "${r}" add a; git -C "${r}" commit -qm a --no-verify
+    git -C "${r}" checkout -qb feat; echo b > "${r}/b"; git -C "${r}" add b; git -C "${r}" commit -qm b --no-verify
+    git -C "${r}" checkout -q main
+    if [ "$3" = ok ]; then echo c > "${r}/c"; git -C "${r}" add c; else echo x > "${r}/GATE_FAIL"; git -C "${r}" add GATE_FAIL; fi
+    git -C "${r}" commit -qm c --no-verify; git -C "${r}" checkout -q feat
+  }
+  # (m1) gate que falha ⇒ o merge sem conflito aborta antes do commit (HEAD fica no b)
+  _pmc_m1() { local r="${base}/m1-$2" h0 rc=0; _pmc_toy "${r}" "$1" fail; h0="$(git -C "${r}" rev-parse HEAD)"
+    git -C "${r}" merge -q --no-edit main >"${r}.out" 2>&1 || rc=$?
+    [ "${rc}" != 0 ] && [ "$(git -C "${r}" rev-parse HEAD)" = "${h0}" ] && grep -q gate-barrou "${r}.out"; }
+  # (m2) gate que passa ⇒ o merge sai com o commit de merge (o hook não barra tudo)
+  _pmc_m2() { local r="${base}/m2-$2"; _pmc_toy "${r}" "$1" ok; git -C "${r}" merge -q --no-edit main >/dev/null 2>&1 \
+    && [ "$(git -C "${r}" rev-list --parents -n1 HEAD | wc -w)" = 3 ]; }
+  # (m3) pre-commit irmão NÃO executável ⇒ o merge falha fechado, dizendo por quê
+  _pmc_m3() { local r="${base}/m3-$2" rc=0; _pmc_toy "${r}" "$1" noexec
+    git -C "${r}" merge -q --no-edit main >"${r}.out" 2>&1 || rc=$?; [ "${rc}" != 0 ] && grep -q 'não é executável' "${r}.out"; }
+  local ri rm_
+  _pmc_m1 "${hook}" i && ri=0 || ri=1
+  sed 's|^exec "${_onion_pc}" "$@"$|exit 0|' "${hook}" > "${base}/mut1"; _pmc_m1 "${base}/mut1" m && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m1) merge sem conflito com gate falho aborta antes do commit" "${hook}" "${base}/mut1" "${ri}" "${rm_}"
+  _pmc_m2 "${hook}" i && ri=0 || ri=1
+  printf '#!/usr/bin/env bash\nexit 1\n' > "${base}/mut2"; _pmc_m2 "${base}/mut2" m && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m2) merge sem conflito com gate ok sai com o commit de merge" "${hook}" "${base}/mut2" "${ri}" "${rm_}"
+  _pmc_m3 "${hook}" i && ri=0 || ri=1
+  sed 's|^if ! \[ -x "${_onion_pc}" \]; then$|if false; then|' "${hook}" > "${base}/mut3"; _pmc_m3 "${base}/mut3" m && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m3) pre-commit não executável faz o merge falhar fechado, dizendo por quê" "${hook}" "${base}/mut3" "${ri}" "${rm_}"
+  # (m4) o hook do core é cópia do template do adotante: um só conteúdo, sem deriva
+  if cmp -s "${hook}" "${tpl}"; then record_pass "pre-merge-commit: (m4) o hook do core é o template do adotante"
+  else record_fail "pre-merge-commit: (m4)" "o .githooks/pre-merge-commit divergiu do githook-pre-merge-commit-onion.tpl"; fi
+  # (m5) a instalação no adotante provisiona o pre-merge-commit executável; o de terceiro vira sidecar; o Onion
+  #      antigo é refrescado. O mutante grava o hook com outro nome (o git não o chamaria).
+  _pmc_m5() { local d="${base}/m5-$2"; mkdir -p "${d}/a" "${d}/b/.githooks" "${d}/c/.githooks"
+    git -C "${d}/a" init -q; git -C "${d}/b" init -q; git -C "${d}/c" init -q
+    printf '#!/bin/sh\necho meu-merge\n' > "${d}/b/.githooks/pre-merge-commit"
+    printf '#!/bin/sh\n# Onion — pre-merge-commit hook NATIVO (versão velha)\nexit 0\n' > "${d}/c/.githooks/pre-merge-commit"
+    bash "$1" "${d}/a" >/dev/null 2>&1; bash "$1" "${d}/b" >/dev/null 2>&1; bash "$1" "${d}/c" >/dev/null 2>&1
+    [ -x "${d}/a/.githooks/pre-merge-commit" ] && cmp -s "${tpl}" "${d}/a/.githooks/pre-merge-commit" \
+      && grep -q meu-merge "${d}/b/.githooks/pre-merge-commit" && [ -f "${d}/b/.githooks/pre-merge-commit.onion" ] \
+      && cmp -s "${tpl}" "${d}/c/.githooks/pre-merge-commit"; }
+  local hdir="${helper%/*}"
+  _pmc_m5 "${helper}" i && ri=0 || ri=1
+  sed 's|^MHOOK="${HOOKDIR}/pre-merge-commit"$|MHOOK="${HOOKDIR}/pre-merge-commit.off"|' "${helper}" > "${hdir}/.pmc-mut-install.sh"
+  _pmc_m5 "${hdir}/.pmc-mut-install.sh" m && rm_=0 || rm_=1
+  cp "${hdir}/.pmc-mut-install.sh" "${base}/mut5"; rm -f "${hdir}/.pmc-mut-install.sh"
+  _prove_mutation "pre-merge-commit: (m5) a instalação no adotante provisiona, respeita o de terceiro e refresca o Onion antigo" "${helper}" "${base}/mut5" "${ri}" "${rm_}"
+  rm -rf "${base}"
+}
 _family run_githook_selftests
+_family run_pre_merge_commit_selftests
 
 # ---------------------------------------------------------------------------
 # Modo adopt-dest-guard — exercita .claude/utils/adopt/assert-dest.sh e os chamadores dele.
