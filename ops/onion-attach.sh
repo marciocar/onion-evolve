@@ -93,6 +93,8 @@ check_mode() {
   case "${MODE}" in default|acceptEdits|plan|auto|dontAsk|bypassPermissions) ;; *) die "modo de permissão fora da lista (default, acceptEdits, plan, auto, dontAsk, bypassPermissions), vindo de ${MODE_SRC}: «${MODE}»" ;; esac
 }
 [ "${MODE_SRC}" != "--mode" ] || check_mode
+# --mode sem nome (listagem, --install) não teria onde valer: recusa, como o --resume, em vez de ignorar calado
+[ "${MODE_SRC}" != "--mode" ] || [ -n "${NAME}" ] || die "--mode pede o nome da sessão junto"
 # sessão VIVA não muda de modo (o processo é o mesmo): o --mode digitado é dito, nunca ignorado calado
 warn_live_mode() { [ "${MODE_SRC}" != "--mode" ] || say "onion-attach: ⚠️ «${NAME}» está viva: --mode ${MODE} não se aplica (o modo é o do processo que já roda). Para outro modo: /exit nela e onion-attach ${NAME} --mode ${MODE}." >&2; }
 [ -z "${RESUME}" ] || [[ "${RESUME}" =~ ^[A-Za-z0-9][A-Za-z0-9-]{7,63}$ ]] || die "id inválido: «${RESUME}»"
