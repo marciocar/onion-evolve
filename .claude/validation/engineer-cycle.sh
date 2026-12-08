@@ -98,7 +98,7 @@ LIGHT = ['collect', 'pre-pr', 'pr', 'done']
 CMD = {
     'collect': '/product:collect', 'refine': '/product:refine {c}', 'start': '/engineer:start <slug> (a sessão cita {c})',
     'task': '/product:task {c}', 'validate-task': '/product:validate-task {c}', 'task-check': '/product:task-check {c}',
-    'work': '/engineer:work {c} (uma vez por fase do Phase-Subtask Mapping, com o número da fase ou o id da subtarefa nos args)',
+    'work': '/engineer:work {c} <N> (uma vez por fase do Phase-Subtask Mapping: o número da fase logo depois do card, «fase <N>» ou o id da subtarefa nos args)',
     'pre-pr': '/engineer:pre-pr', 'pr': '/engineer:pr', 'done': 'merge pelo caminho da casa (ato humano)',
 }
 # a entrega por push (SAC-774): pr e done medem o push em fast-forward e o aceite no card, não PR. Push é git direto
@@ -455,14 +455,18 @@ def is_done(t):
 def work_cover(st, after, phases):
     """As fases sem recibo de /engineer:work depois de `after` e, das cobertas, o recibo mais novo de cada uma:
     (faltantes, [(fase, subtarefa, recibo)]). Um recibo cobre a fase N quando credita a subtarefa dela (o 1º id dos
-    args é a subtarefa) ou credita o card do ciclo e cita a subtarefa ou «fase N»/«phase N» nos args."""
+    args é a subtarefa) ou credita o card do ciclo e cita a subtarefa, «fase N»/«phase N» ou o número N logo depois do
+    id do card nos args (`<CARD> N`, a forma que a dica de `work` sugere; SAC-1001: medido no SAC-984, `SAC-984 1` não
+    cobria a fase 1). O número só vale nessa posição: «2 arquivos» noutro ponto dos args não cobre a fase 2."""
     t0 = ts(after); recs = receipts(st, extra=[s for _, s in phases]).get('work', [])
     recs = [r for r in recs if ts(r.get('at')) is not None and t0 is not None and ts(r.get('at')) > t0]
     miss, cover = [], []
     for n, sub in phases:
         ph = re.compile(rf'(?<![\w])(?:fase|phase)\s*{n}(?!\d)', re.I)
+        bare = re.compile(rf'(?<![\w-]){re.escape(st["card"])}\s+{n}(?![\w.-])')
         hits = [r for r in recs if receipt_card(r) == sub or (receipt_card(r) == st['card'] and
-                (sub in (r.get('cards') or []) or ph.search(str(r.get('args') or ''))))]
+                (sub in (r.get('cards') or []) or ph.search(str(r.get('args') or ''))
+                 or bare.search(str(r.get('args') or ''))))]
         ok = bool(hits)
         if not ok: miss.append(f'fase {n} ({sub})')
         if hits: cover.append((n, sub, max(hits, key=lambda r: ts(r.get('at')))))

@@ -69869,7 +69869,22 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
   _ec_w2() { local o rc; EC_POL=required _ec_state full "${sb}/td" "${VT}"; _ec_map; _ec_card "${AC}" '[]' "${TD2}"
     _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-9 'SAC-9 fase 1'; _ec_rcpt work 2026-12-02T09:31:00.000000Z SAC-9 'SAC-9 phase 2'
     o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 0 ]; }
-  _eccase "fase N nos args do card do ciclo cobre a fase" "(sub in (r.get('cards') or []) or ph.search(str(r.get('args') or '')))" "(sub in (r.get('cards') or []))" _ec_w2
+  _eccase "fase N nos args do card do ciclo cobre a fase" "or ph.search(str(r.get('args') or ''))" "or False" _ec_w2
+  # (w8) a forma que a dica de work sugere, «<CARD> N», cobre a fase N (SAC-1001: no SAC-984, `SAC-984 1` não cobria)
+  _ec_w8() { local o rc; EC_POL=required _ec_state full "${sb}/td" "${VT}"; _ec_map; _ec_card "${AC}" '[]' "${TD2}"
+    _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-9 'SAC-9 1'; _ec_rcpt work 2026-12-02T09:31:00.000000Z SAC-9 'SAC-9 2'
+    o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 0 ]; }
+  _eccase "a forma da dica (<CARD> N) cobre a fase" "or bare.search(str(r.get('args') or ''))" "or False" _ec_w8
+  # (w9) o número só vale logo depois do card e inteiro: «SAC-9 12» não cobre a fase 1, «SAC-9 x 2» não cobre a fase 2
+  _ec_w9() { local o rc; EC_POL=required _ec_state full "${sb}/td" "${VT}"; _ec_map; _ec_card "${AC}" '[]' "${TD2}"
+    _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-9 'SAC-9 12'; _ec_rcpt work 2026-12-02T09:31:00.000000Z SAC-9 'SAC-9 x 2'
+    o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'fase 1 (SAC-10)' <<< "${o}" && grep -q 'fase 2 (SAC-11)' <<< "${o}"; }
+  _eccase "o número nu só vale logo depois do card e inteiro" '\s+{n}(?![\w.-])' '.*{n}' _ec_w9
+  # (w10) a dica de work cita a forma que o recibo aceita: o número logo depois do card
+  _ec_w10() { local o; EC_POL=required _ec_state full "${sb}/td" "${VT}"; o="$(_ec "$1" next SAC-9 2>&1)"; EC_WHY="${o}"
+    grep -q '/engineer:work SAC-9 <N>' <<< "${o}" && grep -q 'número da fase logo depois do card' <<< "${o}"; }
+  _eccase "a dica de work cita a forma aceita" "'/engineer:work {c} <N> (uma vez" "'/engineer:work {c} (uma vez" _ec_w10
   # (w3) a subtarefa da fase fora de Done recusa como artefato, nomeando a fase
   _ec_w3() { local o rc; EC_POL=required _ec_state full "${sb}/td" "${VT}"; _ec_map; _ec_card "${AC}" '[]' "${TO2}"
     _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-10; _ec_rcpt work 2026-12-02T09:31:00.000000Z SAC-11
