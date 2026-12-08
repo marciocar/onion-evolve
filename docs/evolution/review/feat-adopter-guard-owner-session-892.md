@@ -2,7 +2,7 @@
 branch: feat/adopter-guard-owner-session-892
 pr: 1867
 date: 2026-12-08
-reviewed_diff_sha256: 99feda06bfe79ca8e9f91ff857ae41d35b1886370dae48f467e3a0985efd8837
+reviewed_diff_sha256: 602eb61bec2a2349642eedc30e3f109425a6a39291e360baa0e6402ec1d63f27
 reviewed_code_sha256: eb1f9e440c0040084acb439ae0b8bfc8f8fb85d41ec5c354e4dc6698eeb8f3e2
 reviewed_head: 72a7a0072c5cbdf0977dfb1ef2bbb4d1ba837dda
 findings_total: 16
