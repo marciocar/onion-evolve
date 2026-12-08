@@ -646,6 +646,14 @@ onion-bridge	specialization	ponte
 onion-bridge	specialization	servico-vps	
 onion-bridge	tier	standalone	
 onion-bridge	trust-advises	onion-evolve	
+onion-central	adopts	onion-evolve	
+onion-central	mode	greenfield	
+onion-central	pin	85e03c2be2dc	
+onion-central	specialization	central-de-conversa	
+onion-central	specialization	conectores	
+onion-central	specialization	roteador-brain	
+onion-central	tier	standalone	
+onion-central	trust-advises	onion-evolve	
 onion-codex	adopts	onion-evolve	
 onion-codex	mode	distilled	
 onion-codex	pin	n/a	
