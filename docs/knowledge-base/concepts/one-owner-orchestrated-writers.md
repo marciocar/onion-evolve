@@ -1,6 +1,6 @@
 # Um dono por repo, com escritores orquestrados — a superação do I3
 
-> **Versão**: 1.0.0 | **Última atualização**: 2026-11-29 | **Categoria**: Conceitos
+> **Versão**: 1.1.0 | **Última atualização**: 2026-12-07 | **Categoria**: Conceitos
 > O I3 era «um escritor por repo»: nenhuma sessão escrevia no repo de outra. Desde 2026-11-29 ele é
 > «um dono por repo, com escritores orquestrados». Várias sessões podem escrever no mesmo repo quando a
 > sessão dona comanda, cada escritor trabalha na própria branch e worktree, o dono serializa o merge e
@@ -12,12 +12,12 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.0.0 |
+| **Versão** | 1.1.0 |
 | **Data de Criação** | 2026-11-29 |
-| **Última Atualização** | 2026-11-29 |
+| **Última Atualização** | 2026-12-07 |
 | **Categoria** | Conceitos |
 | **Origem** | Decisão do maestro de 2026-11-29, card SAC-575 |
-| **Grafo** | `docs/onion/graph/colaboracao-onion-2026-07.kg.yaml` (decisão `D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129`, ligada ao invariante `IN_I3`) |
+| **Grafo** | `docs/onion/graph/colaboracao-onion-2026-07.kg.yaml` (decisão `D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129`, ligada ao invariante `IN_I3`; a posse registrada em `coordenacao-selos-arquivo-2026-11.kg.yaml`, `C_ADOPTER_GUARD_HONORS_OWNER_SESSION_1207`) |
 | **Padrões-irmãos** | [nascimento de peça](piece-birth.md) · [modos de uso da federação](federation-usage-modes.md) · [doutrina da batuta](../../../.claude/commands/common/prompts/baton-doctrine.md) |
 
 ---
@@ -102,6 +102,9 @@ Medido em origin/main de 2026-11-29:
 | `.claude/adopter-guard.tsv` (adotante) | Linhas `allow` isentam um caminho **para sempre**, e só o maestro as escreve | A concessão do dono substitui o `allow` permanente para o caso orquestrado |
 
 ### 6.1 A concessão do dono
+
+A concessão sai de dois lugares: a linha do `owner-grants.tsv` (esta seção, com prazo) e a posse registrada no
+`members.yaml` (§6.2, sem prazo). As duas caem no mesmo juiz.
 
 A sessão dona escreve, no **checkout principal** do repo dela, o arquivo `.claude/owner-grants.tsv`, uma
 linha por concessão (separada por TAB):
@@ -202,13 +205,38 @@ Tetos desta derivada:
 - Alvo **sem** `integration_branch` declarada exclui só `main` e `master` (hoje todos os alvos a declaram).
 - O `stash` na worktree concedida escreve `refs/stash`, que o repositório divide com o checkout principal (juiz
   anterior, vale também para a concessão por linha).
+- **As travas de concessão viva ficam permanentes na casa dona.** Com concessão, a guarda veta a escrita na config
+  global do git e no perfil do shell (`~/.gitconfig`, `~/.bashrc` e afins, e `git config --global|--system`), porque
+  entram no git da worktree concedida. Pela linha isso durava o prazo (até 30 dias); pela posse vale enquanto houver
+  worktree derivada. Para a sessão de operação da VPS, mexer nesses arquivos passa a ser ato do maestro (`!`).
+- **Custo.** A derivação lê o registro com um `git show` por comando e os gitdirs administrativos dos alvos pelo
+  `read` do bash, sem processo por worktree (a 1ª redação, com um `rev-parse` por worktree, custava ~0,6 s por
+  comando na casa com 16 worktrees; medido em 07/12 com carga ~23).
+- **Recusa a mais onde o git aceita** (5ª passada do refutador): a derivação exige o elo literal entre o gitdir
+  administrativo e o `.git` da worktree. Worktree com caminho **relativo** (git 2.48+, `worktree.useRelativePaths`;
+  a VPS roda o 2.43) ou `.git` com CRLF some da concessão sem aviso. É falso negativo, não brecha: o escape é a linha
+  do `owner-grants.tsv` ou o maestro.
+- **Curas da 5ª passada** (apertam, não afrouxam): o juiz da concessão só aceita `checkout -- <caminhos>` (o `--`
+  primeiro), porque `checkout <branch> --` trocava de branch e o `push origin HEAD` seguinte empurrava a trocada, até
+  a `integration_branch` (reproduzido no git real; valia também para a concessão por linha); e o registro é lido de
+  `refs/remotes/origin/main`, porque `origin/main` resolve antes uma tag ou branch local de mesmo nome no core.
+- **Escrita prévia do lado do alvo** fica fora: `refs/heads/<branch>` como ref simbólica para `master`, ou o
+  `commondir` do gitdir administrativo apontado para outro repo, desviam a escrita. Os dois moram no `.git` do alvo,
+  que a concessão não deixa escrever.
+- Um `.git` escrito numa **subpasta** da worktree concedida (`<wt>/sub/.git`) desvia o git para outro repo: é a classe
+  do SAC-915 (a guarda julga pelo caminho, não pelo git-common-dir efetivo), que vale também para quem não tem
+  concessão.
+- Defeito **anterior** achado no pre-pr: a worktree de um repo registrado fora do caminho dele, e sem o nome dele no
+  caminho, não chega ao juiz para quem não tem concessão (o pré-filtro olha caminho e nome). Card SAC-925.
 - Defeito **anterior** achado na mesma passada, fora deste escopo: com o `.git` da raiz apontado para outro repo, o
   git «da raiz» é tratado como próprio e escreve no alheio (a guarda julga pelo cwd, não pelo gitdir efetivo).
   Card SAC-915.
 
 Bancada: `run_adopter_owner_session_selftests` (dona passa; não dona, checkout principal, ff, branch trocada,
-integration_branch, HEAD solto, forma sem as `-c`, `cd`, variável, casa de serviço, posse só na cópia de trabalho e
-`.git` da raiz redirecionado vetam), com mutante por condição.
+integration_branch, `main`, HEAD solto, `checkout <branch> --` com `push origin HEAD`, `.git` da worktree trocado, alvo
+`door`, forma sem as `-c`, `cd`, variável, casa de serviço, casa sem versão, posse só na cópia de trabalho ou numa
+branch local `origin/main` e `.git` da raiz redirecionado vetam), com mutante por
+condição; a exclusão do checkout principal tem um mutante de grupo (o par principal e o elo do gitdir).
 
 ## 7. Teto declarado
 

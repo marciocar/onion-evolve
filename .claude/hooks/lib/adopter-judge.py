@@ -408,8 +408,10 @@ def _adv_grant_git_refusal(sub, rest, branch):
     norm = lambda x: _ar.sub(r"^(refs/heads/|heads/)", "", x.lstrip("+"))
     if sub == "stash" and (not rest[:1] or rest[0] not in _ADV_GRANT_STASH_OK):
         return "o stash só empilha, desempilha e lista" if rest[:1] else ""
-    if sub == "checkout" and "--" not in rest:
-        return "trocar de branch não é da concessão (ela é da branch %s)" % branch
+    # o `--` tem de ser o PRIMEIRO argumento: `checkout <branch> --` troca de branch, e o `push origin HEAD` seguinte
+    # empurraria a branch trocada (5ª passada do refutador do SAC-892, reproduzido no git real)
+    if sub == "checkout" and rest[:1] != ["--"]:
+        return "trocar de branch não é da concessão (ela é da branch %s; só `checkout -- <caminhos>`)" % branch
     if sub == "rebase" and len(pos) > 1:
         return "o rebase com branch nomeada reescreve outra branch"
     if sub == "push":

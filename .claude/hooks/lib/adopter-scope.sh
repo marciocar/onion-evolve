@@ -135,8 +135,8 @@ onion_adopter_grants() {
 #     door nem source, nem onion_version n/a: a sessão aberta num clone de serviço não ganha os irmãos, como na catraca
 #     do merge verificado);
 #   · o ALVO é outro membro com a MESMA owner_session S, que não é source nem door;
-#   · a worktree é do repo alvo, NÃO é o checkout principal dele (a 1ª do `worktree list`), tem o gitdir próprio
-#     (<common>/worktrees/<nome>) e está numa branch nomeada que não é main, master nem a integration_branch do alvo.
+#   · a worktree é do repo alvo, NÃO é o checkout principal dele (o .git dela é arquivo, não diretório), tem o gitdir
+#     próprio (<lp>/.git/worktrees/<nome>) com o elo nos dois sentidos e está numa branch nomeada que não é main, master nem a integration_branch do alvo.
 # O NOME DA SESSÃO: o harness não o entrega ao hook (medido no 2.1.337: no ambiente do hook há CLAUDE_PROJECT_DIR,
 # CLAUDE_CODE_SESSION_ID e TMUX, que é o socket, não o nome). A sessão é a RAIZ do projeto casada com o local_path, a mesma
 # regra da catraca do merge verificado («o repo da sessão → a owner_session dele»). CONFORMIDADE, não fronteira: qualquer
@@ -146,33 +146,39 @@ onion_adopter_grants() {
 # segue do maestro (princípio 6). TETO: lê o origin/main do core desta máquina como o último fetch o deixou; membro com
 # local_path ausente ou sem worktree não concede nada; o caminho quente de todo adotante paga um `git show` e um awk.
 ONION_MEMBERS_REL="docs/evolution/federation/members.yaml"
+# _onion_owner_targets <q> (stdin: o members.yaml) — um awk só: com a casa (o membro cujo local_path é <q>) dona de S e
+# vendorizada, imprime «HOME<TAB>lp» e os alvos «lp<TAB>integration_branch» de mesma owner_session S que não são source
+# nem door; «SELF» quando <q> é o local_path de um membro sem alvos; senão nada
+_onion_owner_targets() {
+  awk -v q="$1" '
+    function val(l) { sub(/^[[:space:]]+[a-z_]+:[[:space:]]*/, "", l); sub(/[[:space:]]+#.*$/, "", l); sub(/[[:space:]]*\(.*$/, "", l); gsub(/["'"'"']/, "", l); sub(/[[:space:]]+$/, "", l); return l == "" ? "-" : l }
+    function flush() { if (id != "") { n++; K[n] = k; O[n] = o; P[n] = lp; V[n] = v; B[n] = ib }; id = ""; k = o = lp = v = ib = "-" }
+    BEGIN { k = o = lp = v = ib = "-" }
+    /^  -[[:space:]]+id:/ { flush(); id = "x"; next }
+    id != "" && /^    kind:/ && k == "-" { k = val($0) }
+    id != "" && /^    owner_session:/ && o == "-" { o = val($0) }
+    id != "" && /^    local_path:/ && lp == "-" { lp = val($0); sub(/\/+$/, "", lp) }
+    id != "" && /^    onion_version:/ && v == "-" { v = val($0) }
+    id != "" && /^    integration_branch:/ && ib == "-" { ib = val($0) }
+    END { flush(); h = 0
+          for (i = 1; i <= n; i++) if (P[i] == q) { if (h) exit; h = i }
+          if (!h) exit
+          if (O[h] == "-" || V[h] == "n/a" || K[h] == "method" || K[h] == "door" || K[h] == "source") { print "SELF"; exit }
+          for (i = 1; i <= n; i++) if (i != h && O[i] == O[h] && K[i] != "source" && K[i] != "door" && P[i] != P[h]) t = t P[i] "\t" B[i] "\n"
+          if (t != "") printf "HOME\t%s\n%s", P[h], t; else print "SELF" }'
+}
 onion_adopter_owner_grants() {
-  local root="${1:-.}" core rr out home hrow s lp ib main p gd rc cur
+  local root="${1:-.}" core rr reg out home lp ib p br l gd back
   core="$(onion_adopter_core "$root")" || return 0
   rr="$(cd -P -- "$root" 2>/dev/null && pwd)" || return 0
-  # um awk só: com a casa (o membro cujo local_path é <q>) dona de S e vendorizada, imprime «HOME<TAB>lp» e os alvos
-  # «lp<TAB>integration_branch» de mesma owner_session S que não são source nem door; senão nada
-  _onion_owner_targets() {
-    git -c core.fsmonitor=false -C "$core" show "origin/main:${ONION_MEMBERS_REL}" 2>/dev/null | awk -v q="$1" '
-      function val(l) { sub(/^[[:space:]]+[a-z_]+:[[:space:]]*/, "", l); sub(/[[:space:]]+#.*$/, "", l); sub(/[[:space:]]*\(.*$/, "", l); gsub(/["'"'"']/, "", l); sub(/[[:space:]]+$/, "", l); return l == "" ? "-" : l }
-      function flush() { if (id != "") { n++; K[n] = k; O[n] = o; P[n] = lp; V[n] = v; B[n] = ib }; id = ""; k = o = lp = v = ib = "-" }
-      BEGIN { k = o = lp = v = ib = "-" }
-      /^  -[[:space:]]+id:/ { flush(); id = "x"; next }
-      id != "" && /^    kind:/ && k == "-" { k = val($0) }
-      id != "" && /^    owner_session:/ && o == "-" { o = val($0) }
-      id != "" && /^    local_path:/ && lp == "-" { lp = val($0); sub(/\/+$/, "", lp) }
-      id != "" && /^    onion_version:/ && v == "-" { v = val($0) }
-      id != "" && /^    integration_branch:/ && ib == "-" { ib = val($0) }
-      END { flush(); h = 0
-            for (i = 1; i <= n; i++) if (P[i] == q) { if (h) exit; h = i }
-            if (!h) exit
-            if (O[h] == "-" || V[h] == "n/a" || K[h] == "method" || K[h] == "door" || K[h] == "source") { print "SELF"; exit }
-            for (i = 1; i <= n; i++) if (i != h && O[i] == O[h] && K[i] != "source" && K[i] != "door" && P[i] != P[h]) t = t P[i] "\t" B[i] "\n"
-            if (t != "") printf "HOME\t%s\n%s", P[h], t; else print "SELF" }'
-  }
+  # o registro é lido UMA vez por chamada (revisão do pre-pr: a raiz que é worktree da casa lia duas), pela ref
+  # COMPLETA: `origin/main` resolve antes uma tag ou branch local de mesmo nome, e um members.yaml forjado nela daria a
+  # posse (5ª passada do refutador, reproduzido)
+  reg="$(git -c core.fsmonitor=false -C "$core" show "refs/remotes/origin/main:${ONION_MEMBERS_REL}" 2>/dev/null)" || return 0
+  [ -n "$reg" ] || return 0
   # «SELF» = a raiz é o local_path de um membro sem alvos: ela é a casa de OUTRA sessão, e o fallback não se aplica (2ª
   # passada do refutador: um membro que aponta o .git para a dona e roda `git worktree repair` entraria na lista dela)
-  out="$(_onion_owner_targets "$rr")"
+  out="$(_onion_owner_targets "$rr" <<< "$reg")"
   [ "$out" != SELF ] || return 0
   if [ -z "$out" ]; then
     # a raiz não é um local_path: a worktree da casa (o checkout principal pelo git-common-dir)
@@ -183,25 +189,28 @@ onion_adopter_owner_grants() {
     # para a casa da dona herdaria as concessões dela (refutador isolado, achado 1)
     git -c core.fsmonitor=false -C "$home" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' \
       | awk -v q="$rr" '$0 == q { f = 1 } END { exit !f }' || return 0
-    out="$(_onion_owner_targets "$home")"
+    out="$(_onion_owner_targets "$home" <<< "$reg")"
   fi
   [ -n "$out" ] && [ "$out" != SELF ] || return 0
   home="${out%%$'\n'*}"; home="${home#HOME$'\t'}"
+  # NENHUM processo por repo-alvo nem por worktree: os gitdirs administrativos (<lp>/.git/worktrees/<nome>, os mesmos
+  # arquivos de que o `git worktree list` sai) são lidos pelo `read` do bash. Revisão do pre-pr: um rev-parse por
+  # worktree custava ~0,6 s por comando na casa com 16 worktrees.
   while IFS=$'\t' read -r lp ib; do
-    [ "$lp" != HOME ] && [ "$lp" != "$home" ] && [ -d "$lp" ] || continue
-    main=""
-    # um processo por repo (a lista) e um por worktree (gitdir, common-dir e branch numa chamada só): o caminho quente
-    while IFS= read -r p; do
-      [ -n "$main" ] || { main="$p"; [ "$main" = "$lp" ] || break; continue; }   # a 1ª é o checkout principal, e é o registrado
-      [ "$p" != "$main" ] && [ -d "$p" ] || continue
-      { IFS= read -r gd; IFS= read -r rc; IFS= read -r cur; } < <(git -c core.fsmonitor=false -C "$p" rev-parse \
-          --path-format=absolute --git-dir --git-common-dir --symbolic-full-name HEAD 2>/dev/null)
-      [ "$rc" = "${main}/.git" ] || continue
-      case "$gd" in "${rc}/worktrees/"?*) : ;; *) continue ;; esac
-      case "$cur" in refs/heads/?*) cur="${cur#refs/heads/}" ;; *) continue ;; esac
-      [[ "$cur" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] && [ "$cur" != main ] && [ "$cur" != master ] && [ "$cur" != "$ib" ] || continue
-      printf '%s\t%s\n' "$p" "$cur"
-    done < <(git -c core.fsmonitor=false -C "$lp" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+    [ "$lp" != HOME ] && [ "$lp" != "$home" ] && [ -d "$lp/.git/worktrees" ] || continue   # <lp> é um checkout principal
+    for gd in "$lp/.git/worktrees/"*; do
+      # o elo nos dois sentidos: o gitdir aponta <wt>/.git e o .git da worktree aponta de volta este gitdir (sem o elo
+      # de volta, o .git trocado para o gitdir de OUTRA worktree herdaria a branch dela); o checkout principal nunca
+      # entra (o .git dele é um diretório)
+      back=""; l=""
+      [ -f "$gd/gitdir" ] && IFS= read -r back < "$gd/gitdir" || continue
+      p="${back%/.git}"
+      [ "$p" != "$back" ] && [ "$p" != "$lp" ] && [ -f "$p/.git" ] && IFS= read -r l < "$p/.git" && [ "$l" = "gitdir: $gd" ] || continue
+      l=""; [ -f "$gd/HEAD" ] && IFS= read -r l < "$gd/HEAD" || continue
+      case "$l" in "ref: refs/heads/"?*) br="${l#ref: refs/heads/}" ;; *) continue ;; esac   # HEAD solto não entra
+      [[ "$br" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] && [ "$br" != main ] && [ "$br" != master ] && [ "$br" != "$ib" ] || continue
+      printf '%s\t%s\n' "$p" "$br"
+    done
   done <<< "$out"
 }
 
