@@ -45,8 +45,9 @@ mutações `issueSubscribe(id, userId, userEmail)` e `issueUnsubscribe`; `users(
 `IssueFilter.assignee` do tipo `NullableUserFilter`, com `null`).
 
 - Pessoa: `me` → `viewer`; com `@` → `users(filter:{email:{eqIgnoreCase}})`; UUID → `user(id:)`; senão o nome ou o
-  `displayName` exato, só se único. Ambíguo ou não achado: rc 1 com as opções, nada escrito.
+  `displayName` exato (sem diferenciar caixa), só se único. Ambíguo ou não achado: rc 1 com as opções, nada escrito.
 - `assignee.set`: relido com as pausas do `REREAD_PAUSES`; o responsável que não voltou é rc 1.
+- `watcher.add`: a releitura traz os 100 primeiros `subscribers`; num card com mais, pode não ver a pessoa e sair rc 1.
 - `assignee.unassigned [--team K] [--project P] [--state-type a,b] [--limit N] [--format tsv|json]`: fora de
   `completed`/`canceled`, paginado; paginação cortada antes do fim sem achado sai rc 1, nunca 0.
 - `item.create --assignee --requester`: o `assigneeId` vai no `issueCreate`; o solicitante vira a linha `Solicitante:`

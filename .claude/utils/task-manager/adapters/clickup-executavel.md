@@ -116,11 +116,11 @@ obrigatórios; o Get Tasks filtra `assignees[]` e não tem filtro de sem-respons
 foi medido ao vivo**, e o hub relatou em 08/12 que a inclusão de seguidor pela API foi recusada.
 
 - Pessoa: `me` → `GET /user`; com `@` → o e-mail entre os membros de `GET /team`; inteiro → id; senão o `username`
-  exato, só se único. Ambíguo ou não achado: rc 1, nada escrito.
+  exato (sem diferenciar caixa), só se único. Ambíguo ou não achado: rc 1, nada escrito.
 - `watcher.add`: se o seguidor não voltou na releitura, rc 1 nomeado (a recusa relatada fica visível, nunca calada).
 - `assignee.unassigned [--list <id>] [--space <id>] [--team <ws>] [--limit N] [--format tsv|json]`: paginado com
   `include_closed=false`; parar no teto de páginas sem achado é rc 1. Não medido: uma task em status do grupo *done*
-  que não seja *closed* pode entrar como aberta sem dono (o Linear e o kg excluem `completed`).
+  que não seja *closed* pode entrar como aberta sem dono (o Linear e o kg excluem `completed`); conferir ao medir ao vivo.
 - `item.create --assignee --requester`: `assignees: [id]` no POST; o solicitante vira a linha `Solicitante:` no topo
   da descrição e seguidor por `PUT` depois do create (sem `watchers` no create, pela referência). Seguidor não
   aplicado: `watcher_applied: false` e aviso em stderr, sem desfazer o card.

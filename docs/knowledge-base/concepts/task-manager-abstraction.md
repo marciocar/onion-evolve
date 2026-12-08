@@ -308,7 +308,7 @@ NOVO_PROVIDER_WORKSPACE=
 
 ## 👥 Pessoas: responsável, seguidor e solicitante (SAC-1007)
 
-Quatro capacidades opcionais do vocabulário (`interface.md` [§Pessoas](../../../.claude/utils/task-manager/interface.md#pessoas)):
+Quatro capacidades opcionais do vocabulário (contrato em [`people.md`](../../../.claude/utils/task-manager/people.md#pessoas)):
 `assignee.set` (`setAssignee`), `assignee.list` (`getAssignees`), `watcher.add` (`addWatcher`) e o medidor
 `assignee.unassigned` (`listUnassigned`, saída TSV, rc 0 nenhum e 3 com item sem responsável). O `item.create` aceita
 `--assignee` e `--requester`; sem `--assignee` ele avisa, e `TM_ASSIGNEE_GUARD=refuse` na configuração do repo recusa

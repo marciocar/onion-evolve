@@ -78,7 +78,7 @@ listUnassigned(filter)       → tm.sh assignee.unassigned [--project P] [--stat
 Pessoas (SAC-1007): `item.create` aceita `--assignee` e `--requester` (campo `x_task.requester` de 1ª classe). O armazém
 não tem diretório de pessoas: a pessoa é texto (e-mail ou nome) gravado como veio. Sem `--assignee`, a guarda
 `TM_ASSIGNEE_GUARD` (warn, refuse, off) decide. O medidor sai TSV e rc 0 (nenhum) ou 3 (achado); contrato em
-[`interface.md` §Pessoas](../interface.md#pessoas).
+[`people.md`](../people.md#pessoas).
 
 Estados: `Backlog`, `Todo`, `In Progress`, `In Review`, `Done`, `Canceled` (o nome casa sem diferenciar caixa).
 Transição para o estado atual devolve `{"unchanged": true}` e não grava. Prioridade vai de 0 a 4 (a escala do Linear);
