@@ -11,7 +11,7 @@ Bem-vindo ao sistema Onion v3.0! Este guia vai te ajudar a começar rapidamente 
 | Comandos | 126 | Organizados em 11 categorias + root |
 | Agentes | 51 | 9 categorias especializadas |
 | Skills | 16 | Orquestração, validação, pesquisa e resolvers de contexto |
-| Knowledge Bases | 127 | Documentação estruturada |
+| Knowledge Bases | 128 | Documentação estruturada |
 
 ## 📋 Checklist de Setup
 
