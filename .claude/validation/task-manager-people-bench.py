@@ -172,7 +172,7 @@ def cu_seed():
                 "tags": [], "url": f"https://app.example/t/{i}", "date_created": "1764547200000", "parent": None}
     tasks = {"t0000001": task("t0000001", (12,)), "t0000002": task("t0000002", (11,)),
              "t0000003": task("t0000003", (), "Solicitante: bia <bia@example.com>\n\ncorpo"), "t0000004": task("t0000004")}
-    return {"members": members, "tasks": tasks, "log": [], "refuse_watch": False, "n": 0}
+    return {"members": members, "tasks": tasks, "log": [], "refuse_watch": False, "paged": False, "n": 0}
 
 
 class CuHandler(http.server.BaseHTTPRequestHandler):
@@ -233,6 +233,10 @@ class CuHandler(http.server.BaseHTTPRequestHandler):
             T[tid] = t
             return self._reply(200, t)
         if len(parts) == 3 and parts[0] == "team" and parts[2] == "task" and method == "GET":
+            if st["paged"]:   # página 0 só com atribuídas, o resto depois: quem para na 0 não viu as sem dono
+                page = int((urllib.parse.parse_qs(u.query).get("page") or ["0"])[0])
+                chunk = [t for t in T.values() if bool(t["assignees"]) == (page == 0)]
+                return self._reply(200, {"tasks": chunk, "last_page": page >= 1})
             return self._reply(200, {"tasks": list(T.values()), "last_page": True})
         return self._reply(404, {"err": "Route not found", "ECODE": "APP_001"})
 
@@ -418,6 +422,27 @@ def l_guard(d):
                 (rcw == 0 and "aviso: item.create sem --assignee" in ew, f"warn: rc={rcw} {ew[:80]}"), (rci == 2, f"inválido rc={rci}")])
 
 
+def _guard_file():
+    p = os.path.join(SCRATCH, "repo-guard.conf")
+    with open(p, "w", encoding="utf-8") as fh:
+        fh.write("TM_ASSIGNEE_GUARD=refuse\n")
+    return {"TM_ENV_FILE": p}
+
+
+def l_guard_file(d):
+    with Fake("linear") as f:
+        rc, _, _, err = run(d, "linear", f, "item.create", "--title", "X", env_extra=_guard_file())
+        n = len(f.store["log"])
+    return "" if rc == 2 and n == 0 else f"guarda lida da configuração do repo: rc={rc} requisições={n} {err[:100]}"
+
+
+def l_create_bad_person(d):
+    with Fake("linear") as f:
+        rc, _, _, err = run(d, "linear", f, "item.create", "--title", "X", "--assignee", "ninguem@example.com")
+        cr = f.mutations("issueCreate")
+    return "" if rc == 1 and not cr else f"pessoa inexistente: rc={rc} creates={len(cr)} {err[:100]}"
+
+
 # ── casos do ClickUp ────────────────────────────────────────────────────────────────────────────────────
 def c_set(d):
     with Fake("clickup") as f:
@@ -489,6 +514,29 @@ def c_create_watch_refused(d):
                 ("não virou seguidor" in err, f"sem aviso: {err[:120]}")])
 
 
+def c_guard_file(d):
+    with Fake("clickup") as f:
+        rc, _, _, err = run(d, "clickup", f, "item.create", "--title", "X", env_extra=_guard_file())
+        n = len(f.store["log"])
+    return "" if rc == 2 and n == 0 else f"guarda lida da configuração do repo: rc={rc} requisições={n} {err[:100]}"
+
+
+def c_create_bad_person(d):
+    with Fake("clickup") as f:
+        rc, _, _, err = run(d, "clickup", f, "item.create", "--title", "X", "--assignee", "ninguem@example.com")
+        posts = f.calls("POST")
+    return "" if rc == 1 and not posts else f"pessoa inexistente: rc={rc} POSTs={len(posts)} {err[:100]}"
+
+
+def c_unassigned_incomplete(d):
+    with Fake("clickup") as f:
+        f.store["paged"] = True
+        rc, _, raw, err = run(d, "clickup", f, "assignee.unassigned", env_extra={"TM_CLICKUP_SEARCH_MAX_PAGES": "1"})
+        rc2, _, raw2, _ = run(d, "clickup", f, "assignee.unassigned")
+    return bad([(rc == 1 and "incompleta" in err, f"parou no teto sem achado: rc={rc} {raw[:60]!r} {err[:80]}"),
+                (rc2 == 3 and tsv_ids(raw2)[1] == ["t0000003", "t0000004"], f"lendo tudo: rc={rc2}")])
+
+
 def c_guard(d):
     with Fake("clickup") as f:
         rc, _, _, err = run(d, "clickup", f, "item.create", "--title", "X", env_extra={"TM_ASSIGNEE_GUARD": "refuse"})
@@ -554,6 +602,13 @@ def k_unassigned(d):
                 (rc0 == 0 and tsv_ids(raw0) == (HEADER, []), f"nenhum: rc={rc0}")])
 
 
+def k_guard_file(d):
+    r = _kg_root()
+    rc, _, _, err = run(d, "kg", None, "item.create", "--title", "X", env_extra=_guard_file(), kg_root=r)
+    rcl, out, _, _ = run(d, "kg", None, "item.list", kg_root=r)
+    return "" if rc == 2 and rcl == 0 and out["count"] == 0 else f"guarda lida da configuração do repo: rc={rc} cards={out and out['count']} {err[:100]}"
+
+
 def k_guard(d):
     r = _kg_root()
     rc, _, _, err = run(d, "kg", None, "item.create", "--title", "X", env_extra={"TM_ASSIGNEE_GUARD": "refuse"}, kg_root=r)
@@ -587,6 +642,8 @@ CASES = [
     ("l_unassigned", "linear: medidor TSV com cabeçalho, rc 3 com achado, rc 0 sem, json, formato inválido rc 2", l_unassigned),
     ("l_create", "linear: item.create com assigneeId, linha Solicitante: e o solicitante inscrito", l_create),
     ("l_guard", "linear: refuse rc 2 sem rede, warn avisa, valor inválido rc 2", l_guard),
+    ("l_guard_file", "linear: TM_ASSIGNEE_GUARD=refuse lido da configuração do repo recusa sem rede", l_guard_file),
+    ("l_create_bad_person", "linear: --assignee inexistente sai rc 1 sem criar card", l_create_bad_person),
     ("c_set", "clickup: assignee.set substitui por assignees {add, rem} e relê", c_set),
     ("c_unchanged", "clickup: me já responsável não faz PUT", c_unchanged),
     ("c_ambiguous", "clickup: username que casa 2 membros sai rc 1, sem PUT", c_ambiguous),
@@ -596,11 +653,15 @@ CASES = [
     ("c_create", "clickup: assignees no POST, sem watchers no create, solicitante por PUT depois", c_create),
     ("c_create_refused", "clickup: seguidor recusado no create não desfaz a task: watcher_applied false e aviso", c_create_watch_refused),
     ("c_guard", "clickup: refuse rc 2 sem rede", c_guard),
+    ("c_guard_file", "clickup: TM_ASSIGNEE_GUARD=refuse lido da configuração do repo recusa sem rede", c_guard_file),
+    ("c_create_bad_person", "clickup: --assignee inexistente sai rc 1 sem criar task", c_create_bad_person),
+    ("c_unassigned_incomplete", "clickup: medidor que parou no teto de páginas sem achado sai rc 1, nunca 0", c_unassigned_incomplete),
     ("k_create", "kg: item.create grava assignee, requester e o solicitante como seguidor (lido por fora)", k_create),
     ("k_set", "kg: assignee.set igual é unchanged; --clear remove o campo", k_set),
     ("k_watcher", "kg: watcher.add é idempotente", k_watcher),
     ("k_unassigned", "kg: medidor ignora atribuído e fechado; rc 3 e rc 0", k_unassigned),
     ("k_guard", "kg: refuse rc 2 sem gravar card", k_guard),
+    ("k_guard_file", "kg: TM_ASSIGNEE_GUARD=refuse lido da configuração do repo (env-check --get) recusa sem gravar", k_guard_file),
 ]
 
 # (arquivo, trecho, troca, caso): cada mutante reverte UMA cura na cópia e EXIGE o FAIL do caso.
@@ -635,6 +696,11 @@ MUTANTS = [
     ("kg.py", '        if xt.get("assignee"):\n            continue', '        if False:\n            continue', "k_unassigned"),
     ("kg.py", '    raise SystemExit(3 if rows else 0)', '    raise SystemExit(0)', "k_unassigned"),
     ("kg.py", '    if o.get("assignee") or mode == "off":\n        return', '    if True:\n        return', "k_guard"),
+    ("kg.py", '        val = r.stdout.strip() if r.returncode == 0 else ""', '        val = ""', "k_guard_file"),
+    ("env-check.sh", "|KG_TASKS_ROOT|TM_ASSIGNEE_GUARD|", "|KG_TASKS_ROOT|", "k_guard_file"),
+    ("linear.py", '    assignee = _person(o["assignee"]) if o.get("assignee") else None', '    assignee = None', "l_create_bad_person"),
+    ("clickup.py", '    assignee = _person(o["assignee"]) if o.get("assignee") else None', '    assignee = None', "c_create_bad_person"),
+    ("clickup.py", '    if truncated and not rows:', '    if False:', "c_unassigned_incomplete"),
 ]
 
 
@@ -670,8 +736,9 @@ def main():
         else:
             print(f"ok   cópia limpa verde nos {len(targets)} casos-alvo dos mutantes")
         for fname, old, new, want in MUTANTS:
-            path = os.path.join(cp, "adapters", fname)
-            src = open(os.path.join(TM_DIR, "adapters", fname), encoding="utf-8").read()
+            rel = fname if fname == "env-check.sh" else os.path.join("adapters", fname)
+            path = os.path.join(cp, rel)
+            src = open(os.path.join(TM_DIR, rel), encoding="utf-8").read()
             if src.count(old) != 1:
                 fails.append(f"mutante não aplicou em {fname} (âncora {src.count(old)}×): {old[:60]!r} → ({want})")
                 continue

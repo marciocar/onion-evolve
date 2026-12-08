@@ -688,10 +688,15 @@ def assignee_guard(o):
           "(--assignee <pessoa>; TM_ASSIGNEE_GUARD=refuse recusa, off silencia)", file=sys.stderr)
 
 
+def person_view(p):
+    """A forma comum aos três executáveis: {id, name, email}; no kg a pessoa é texto, então os três vêm dele."""
+    return {"id": p, "name": p, "email": p if "@" in p else None} if p else None
+
+
 def people_of(key, node):
     xt = node["x_task"]
-    return {"issue": key, "title": node.get("label", ""), "assignee": xt.get("assignee"),
-            "watchers": list(xt.get("watchers", [])), "requester": xt.get("requester")}
+    return {"issue": key, "title": node.get("label", ""), "assignee": person_view(xt.get("assignee")),
+            "watchers": [person_view(w) for w in xt.get("watchers", [])], "requester": xt.get("requester")}
 
 
 def v_assignee_set(args):
@@ -710,7 +715,7 @@ def v_assignee_set(args):
             return {"verified": True}
         return UNCHANGED
     out = mutate(pos[0], change, f"tm assignee.set {pos[0]}", expected=o.get("expected_sha256"))
-    out["assignee"] = {"id": want, "name": want} if want else None
+    out["assignee"] = person_view(want)
     return out
 
 
@@ -744,7 +749,7 @@ def v_assignee_list(args):
         for p in [xt.get("assignee"), xt.get("requester"), *xt.get("watchers", [])]:
             if p:
                 seen.add(p)
-    people = [{"id": p, "name": p, "email": p if "@" in p else None} for p in sorted(seen)]
+    people = [person_view(p) for p in sorted(seen)]
     return {"count": len(people), "truncated": False, "people": people,
             "note": "o armazém não tem diretório de pessoas: estas são as citadas nos cards"}
 

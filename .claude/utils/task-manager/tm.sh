@@ -31,7 +31,10 @@
 #
 # Saída: JSON em stdout · erros em pt-BR em stderr · rc 0 ok, 1 erro do provedor (HTTP, GraphQL com
 # `errors`, entidade não achada) ou recusa do portão de busca do item.create (JSON com "gate": "create-search"),
-# 2 uso/configuração (inclusive provider sem executável, ou cota sem o kg_store para gravar local) ou LACUNA da busca, 3 só do `sync`: ficou pendência para retentar (cota, ou falha transitória de relação; o `stopped` da saída diz qual).
+# 2 uso/configuração (inclusive provider sem executável, ou cota sem o kg_store para gravar local) ou LACUNA da busca, 3 do `sync`: ficou pendência para retentar (cota, ou falha transitória de relação; o `stopped` da saída diz qual),
+# e do medidor `assignee.unassigned` (exceção abaixo).
+# Exceção declarada: o medidor `assignee.unassigned` sai TSV por padrão (`--format json` para JSON) e rc 3 quando acha
+# item sem responsável (0 = nenhum); medição que parou antes do fim sem achado é rc 1, nunca 0 (interface.md §Pessoas).
 #
 # Teto do provider remoto (SAC-1294): no Linear, item.create, hierarchy.subtask_create e comment.add recusados por COTA
 # gravam no kg local e saem rc 0 com `"pending_sync": true` e o id KG-<n>. Outro erro segue falhando como sempre.

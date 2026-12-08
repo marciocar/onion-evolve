@@ -631,8 +631,9 @@ def v_item_create(args):
     if assignee:
         got = _ids(_task_raw(v["id"]).get("assignees"))
         if assignee["id"] not in got:
-            raise TmError(f"o ClickUp criou a task {v['id']} e o responsável não voltou (pedido {_label(assignee)}); "
-                          f"confira com tm.sh assignee.list {v['id']}")
+            raise TmError(f"o ClickUp criou a task {v['id']} e o responsável não voltou (pedido {_label(assignee)})"
+                          + ("; o solicitante NÃO foi incluído como seguidor" if requester else "")
+                          + f"; confira com tm.sh assignee.list {v['id']}")
         v["assignee"] = _people_view(assignee)
     if requester:
         v["requester"] = _people_view(requester)
@@ -968,8 +969,11 @@ def _requester_of(description):
 
 
 def _people_of(t):
-    return {"task": t.get("id"), "custom_id": t.get("custom_id"), "name": t.get("name"), "url": t.get("url"),
-            "assignees": [_people_view(u) for u in t.get("assignees") or []],
+    # forma comum aos três executáveis (interface.md §Pessoas): issue, title, assignee (o 1º), watchers, requester;
+    # o ClickUp admite vários responsáveis, então `assignees` traz a lista inteira a mais
+    al = [_people_view(u) for u in t.get("assignees") or []]
+    return {"issue": t.get("custom_id") or t.get("id"), "task": t.get("id"), "title": t.get("name"), "url": t.get("url"),
+            "assignee": al[0] if al else None, "assignees": al,
             "watchers": [_people_view(u) for u in t.get("watchers") or []],
             "requester": _requester_of(t.get("markdown_description") or t.get("text_content") or t.get("description"))}
 
@@ -1074,10 +1078,14 @@ def v_assignee_unassigned(args):
             break
     if len(rows) > limit:
         truncated, rows = True, rows[:limit]
+    if truncated and not rows:
+        # parar no teto de páginas sem achado NÃO é "nenhum": a vigia lê o rc, e o resto não foi lido
+        raise TmError(f"assignee.unassigned leu {page + 1} página(s) e parou no teto sem achar task sem responsável: "
+                      "medição incompleta, não é 'nenhum'. Restrinja com --list/--space ou suba TM_CLICKUP_SEARCH_MAX_PAGES")
     if truncated:
         print(f"tm (clickup): assignee.unassigned truncado em {len(rows)} task(s) ({page + 1} página(s)); suba --limit", file=sys.stderr)
     if fmt == "json":
-        print(json.dumps({"count": len(rows), "truncated": truncated, "workspace": ws, "tasks": rows}, ensure_ascii=False, indent=2))
+        print(json.dumps({"count": len(rows), "truncated": truncated, "workspace": ws, "issues": rows}, ensure_ascii=False, indent=2))
     else:
         print("id\ttitle\tstate\tcreated_at\turl")
         for x in rows:

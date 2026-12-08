@@ -896,8 +896,9 @@ def v_item_create(args):
     iss = _create(o["title"], description, o.get("project"), o.get("parent"), o.get("team"), o.get("priority"), o.get("state"),
                   client_id=o.get("id"), assignee_id=assignee["id"] if assignee else None)
     if assignee and (iss.get("assignee") or {}).get("id") != assignee["id"]:
-        raise TmError(f"issueCreate criou {iss['identifier']} e o responsável não voltou (pedido {assignee['email'] or assignee['name']}); "
-                      f"confira com tm.sh assignee.list {iss['identifier']}")
+        raise TmError(f"issueCreate criou {iss['identifier']} e o responsável não voltou (pedido {assignee['email'] or assignee['name']})"
+                      + ("; o solicitante NÃO foi inscrito como seguidor" if requester else "")
+                      + f"; confira com tm.sh assignee.list {iss['identifier']}")
     if requester:
         iss["requester"] = _people_view(requester)
         try:
