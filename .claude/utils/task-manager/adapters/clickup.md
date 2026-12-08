@@ -850,6 +850,42 @@ Use formatação visual Unicode para legibilidade nos feeds do ClickUp:
 
 ---
 
+## 👥 Pessoas: responsável, seguidor e solicitante (SAC-1007, 2026-12-08)
+
+Contrato agnóstico em [`interface.md` §Pessoas](../interface.md#pessoas). Fonte primária: a referência v2 lida em
+2026-12-08 (developer.clickup.com): o Create Task aceita `assignees: [int]` e **não** aceita `watchers`; o Update
+Task aceita `assignees {add, rem}` e `watchers {add, rem}`, os dois com `add` e `rem` obrigatórios; o Get Tasks
+filtra `assignees[]` e não tem filtro de sem-responsável. **Sem chave no core: nada disto foi medido ao vivo** (as
+quatro capacidades estão `unverified` no tsv), e o hub relatou em 08/12 que a inclusão de seguidor pela API foi
+recusada.
+
+Pessoa: `me` → `GET /user`; com `@` → o e-mail entre os membros de `GET /team`; inteiro → id; senão o `username`
+exato, só se único.
+
+### `setAssignee(taskId, person)` — `tm.sh assignee.set <ID> <pessoa> | --clear`
+
+`PUT /task/{id}` com `assignees {add:[novo], rem:[os outros]}`: substitui, como o Linear. Relido; o responsável que
+não voltou é rc 1.
+
+### `getAssignees(taskId?)` — `tm.sh assignee.list [<ID>] [--query <texto>]`
+
+Com ID: `assignees`, `watchers` e a linha `Solicitante:` da descrição. Sem ID: os membros do workspace.
+
+### `addWatcher(taskId, person)` — `tm.sh watcher.add <ID> <pessoa>`
+
+`PUT /task/{id}` com `watchers {add:[id], rem:[]}`, relido: se o seguidor não voltou, rc 1 nomeado (a recusa que
+o hub relatou fica visível, nunca calada).
+
+### `listUnassigned(filter)` — `tm.sh assignee.unassigned [--list <id>] [--space <id>] [--team <ws>] [--limit N] [--format tsv|json]`
+
+`GET /team/{id}/task` paginado com `include_closed=false`, filtro LOCAL de `assignees` vazio. TSV e rc 0/3.
+
+### `item.create --assignee <pessoa> --requester <pessoa>`
+
+`assignees: [id]` no POST; o solicitante vira a linha `Solicitante:` no topo da descrição e seguidor por `PUT`
+depois do create (sem `watchers` no create, pela referência). Seguidor não aplicado: `watcher_applied: false` e
+aviso em stderr, sem desfazer o card.
+
 ## 🔧 Operação (exemplos, bulk, hierarquia, checklists, troubleshooting)
 
 Movidos para o irmão **[`clickup-operacao.md`](clickup-operacao.md)** em 2026-10-02, por

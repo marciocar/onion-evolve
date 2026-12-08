@@ -845,6 +845,40 @@ pelo Read do caminho): [`linear-leitura-completa.md`](linear-leitura-completa.md
 
 ---
 
+## 👥 Pessoas: responsável, seguidor e solicitante (SAC-1007, 2026-12-08)
+
+Contrato agnóstico em [`interface.md` §Pessoas](../interface.md#pessoas). Fontes primárias: introspecção do schema
+vivo em 2026-12-08 (`IssueCreateInput`/`IssueUpdateInput` com `assigneeId` e `subscriberIds`; mutações
+`issueSubscribe(id, userId, userEmail)` e `issueUnsubscribe`; `users(filter: UserFilter)` com `email`;
+`IssueFilter.assignee` do tipo `NullableUserFilter`, com `null`).
+
+Pessoa: `me` → `viewer`; com `@` → `users(filter:{email:{eqIgnoreCase}})`; UUID → `user(id:)`; senão o nome ou o
+`displayName` exato, só se único. Ambíguo ou não achado: rc 1 com as opções, nada escrito.
+
+### `setAssignee(taskId, person)` — `tm.sh assignee.set <ID> <pessoa> | --clear`
+
+`issueUpdate(input:{assigneeId})` (`null` com `--clear`), relido com as pausas do `REREAD_PAUSES`: o responsável que
+não voltou é rc 1.
+
+### `getAssignees(taskId?)` — `tm.sh assignee.list [<ID>] [--query <texto>]`
+
+Com ID: `assignee`, `subscribers` e a linha `Solicitante:` do topo da descrição. Sem ID: os `users` ativos
+(id, nome, e-mail), filtráveis por `--query`.
+
+### `addWatcher(taskId, person)` — `tm.sh watcher.add <ID> <pessoa>`
+
+`issueSubscribe(id, userId)`; já seguidor não chama a mutação. Relido pelos `subscribers`.
+
+### `listUnassigned(filter)` — `tm.sh assignee.unassigned [--team KEY] [--project P] [--state-type a,b] [--limit N] [--format tsv|json]`
+
+`issues(filter:{assignee:{null:true}, state:{type:{nin:[completed, canceled]}}})`, paginado. TSV e rc 0 (nenhum) ou
+3 (achado), 1 erro, 2 uso.
+
+### `item.create --assignee <pessoa> --requester <pessoa>`
+
+O `assigneeId` vai no `issueCreate`; o solicitante vira a linha `Solicitante:` no topo da descrição e é inscrito
+por `issueSubscribe` depois do create. Sem `--assignee`, a guarda `TM_ASSIGNEE_GUARD` (warn, refuse, off) decide.
+
 ## 🧪 Exemplos de Uso
 
 ```typescript

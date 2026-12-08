@@ -46,7 +46,7 @@ card, 0-3,6%. As leituras com 250 e 775 cards (E_TM_KG_LEITURAS_20261207): o ite
 - Nó `KG_<n>` (`node_type: artifact`; `label` = título; `narrative` = descrição) e a âncora `KG_<n>_BOARD` no
   mesmo grafo (o contrato reprova nó solto: `integrity.orphan-node`).
 - `x_task` (extensão `x_*`, **fora** do contrato v4): `key`, `state`, `created_at`, `updated_at`, `priority`,
-  `project`, `parent`, `history[]`, `comments[]`.
+  `project`, `parent`, `history[]`, `comments[]` e, desde o SAC-1007, `assignee`, `watchers[]` e `requester`.
 - `status` do contrato deriva do estado: `Done` → `done`, `Canceled` → `superseded`, o resto → `open`.
 - O `state.type` devolvido segue o vocabulário do Linear (`backlog`, `unstarted`, `started`, `completed`,
   `canceled`), que o pulso da batuta e o `/engineer:cycle` já leem.
@@ -69,7 +69,16 @@ getProjectList()             → tm.sh project.list
 getProject(name)             → tm.sh project.read <nome>
 validateTaskId(id)           → tm.sh id.validate <id>
 createLink(from, to, type)   → tm.sh link.create KG-n <KG-n|ID de fora> [--type relates|blocks|blocked_by|duplicates]  (KG-63)
+setAssignee(id, person)      → tm.sh assignee.set KG-n <pessoa> | --clear   (x_task.assignee, texto livre)
+getAssignees(id?)            → tm.sh assignee.list [KG-n]   (sem id: as pessoas citadas nos cards)
+addWatcher(id, person)       → tm.sh watcher.add KG-n <pessoa>   (x_task.watchers[], idempotente)
+listUnassigned(filter)       → tm.sh assignee.unassigned [--project P] [--state-type a,b] [--limit N] [--format tsv|json]
 ```
+
+Pessoas (SAC-1007): `item.create` aceita `--assignee` e `--requester` (campo `x_task.requester` de 1ª classe). O armazém
+não tem diretório de pessoas: a pessoa é texto (e-mail ou nome) gravado como veio. Sem `--assignee`, a guarda
+`TM_ASSIGNEE_GUARD` (warn, refuse, off) decide. O medidor sai TSV e rc 0 (nenhum) ou 3 (achado); contrato em
+[`interface.md` §Pessoas](../interface.md#pessoas).
 
 Estados: `Backlog`, `Todo`, `In Progress`, `In Review`, `Done`, `Canceled` (o nome casa sem diferenciar caixa).
 Transição para o estado atual devolve `{"unchanged": true}` e não grava. Prioridade vai de 0 a 4 (a escala do Linear);

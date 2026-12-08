@@ -37,4 +37,8 @@ bulk.create	optional	not_implemented	rest-v3 (cloud) | rest-v2 (dc)	kg:task-mana
 bulk.update	optional	not_implemented	rest-v3 (cloud) | rest-v2 (dc)	kg:task-manager-vocabulario-2026-10#E_ELENXO_JIRA_BULK_ONLY_CREATE	bulk de edição não ancorado
 project.list	required	unverified	rest-v3 (cloud) | rest-v2 (dc)	-	
 project.read	required	unverified	rest-v3 (cloud) | rest-v2 (dc)	-	
+assignee.set	optional	not_implemented	rest-v3 (cloud) | rest-v2 (dc)	-	sem executável: adapter só em prosa; tm.sh sai rc 2 nomeando o adapters/jira.py que falta
+assignee.list	optional	not_implemented	rest-v3 (cloud) | rest-v2 (dc)	-	sem executável: adapter só em prosa; tm.sh sai rc 2 nomeando o adapters/jira.py que falta
+watcher.add	optional	not_implemented	rest-v3 (cloud) | rest-v2 (dc)	-	sem executável: adapter só em prosa; tm.sh sai rc 2 nomeando o adapters/jira.py que falta
+assignee.unassigned	optional	not_implemented	rest-v3 (cloud) | rest-v2 (dc)	-	sem executável: adapter só em prosa; tm.sh sai rc 2 nomeando o adapters/jira.py que falta
 id.validate	required	implemented	rest-v3 (cloud) | rest-v2 (dc)	local	forma KEY-123

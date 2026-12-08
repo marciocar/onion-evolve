@@ -274,6 +274,10 @@ bulk.create	optional	remote	bulkCreate(
 bulk.update	optional	remote	bulkUpdate(
 project.list	required	remote	getProjectList(
 project.read	required	remote	getProject(
+assignee.set	optional	remote	setAssignee(
+assignee.list	optional	remote	getAssignees(
+watcher.add	optional	remote	addWatcher(
+assignee.unassigned	optional	remote	listUnassigned(
 id.validate	required	local	validateTaskId(
 ```
 <!-- capabilities:end -->
@@ -349,6 +353,35 @@ fórmula por caso de borda, saída, dependência de `estimate.points_read` e tet
 
 ---
 
+## 👥 Pessoas: responsável, seguidor e solicitante (SAC-1007) <a id="pessoas"></a>
+
+De onde vem: sinal do hub de 08/12, 29 cards abertos em 48 h sem responsável (22 abertos pelo agente), e o
+`tm.sh` sem nenhum verbo de pessoa. O contorno era um script de API fora do repo.
+
+| verbo | uso | o que devolve |
+|---|---|---|
+| `assignee.set` | `tm.sh assignee.set <ID> <pessoa>` · `--clear` | o card relido, com o responsável que voltou |
+| `assignee.list` | `tm.sh assignee.list <ID>` · sem ID: `tm.sh assignee.list [--query <texto>]` | com ID: responsável, seguidores e solicitante do card; sem ID: as pessoas atribuíveis (id, nome, e-mail) |
+| `watcher.add` | `tm.sh watcher.add <ID> <pessoa>` | os seguidores relidos; idempotente |
+| `assignee.unassigned` | `tm.sh assignee.unassigned [filtros] [--format tsv\|json]` | os itens abertos sem responsável |
+| `item.create` | `--assignee <pessoa>` · `--requester <pessoa>` | o card criado, com `assignee`, `requester` e `watcher_applied` |
+
+- **Pessoa**: `me` (o dono da chave), e-mail (tem `@`), id do provedor, ou nome exato quando único. Ambíguo ou
+  não achado sai rc 1 listando as opções; nada é escrito.
+- **Solicitante**: no `kg` é campo (`x_task.requester`). Linear e ClickUp não têm o campo: o solicitante vira
+  seguidor e a linha `Solicitante: <nome> <e-mail>` no topo da descrição, que o `assignee.list` relê.
+- **Medidor** (`assignee.unassigned`): saída TSV por padrão (`id`, `title`, `state`, `created_at`, `url`, com
+  cabeçalho) e rc **0** sem achado, **3** com ao menos um item sem responsável, **1** erro do provedor, **2** uso.
+  O 3 é separado do 1 para a vigia distinguir defeito achado de falha da medição.
+- **Guarda** (`TM_ASSIGNEE_GUARD`, lida do ambiente e, na falta, da configuração do repo como dado):
+  `warn` (padrão) avisa em stderr quando o `item.create` sai sem `--assignee`; `refuse` recusa com rc 2 antes da
+  rede; `off` silencia. Valor fora disso é rc 2.
+- **Teto declarado**: o seguidor do ClickUp vai por `PUT /task/{id}` com `watchers {add, rem}` (documentado na
+  referência v2) e o hub relatou recusa pela API; o executável relê e sai rc 1 nomeado se não aplicou. Sem chave
+  do ClickUp no core, as quatro capacidades lá ficam `unverified`.
+
+---
+
 ## 📊 Métodos por Categoria
 
 | Categoria | Métodos | Capacidades |
@@ -361,6 +394,7 @@ fórmula por caso de borda, saída, dependência de `estimate.points_read` e tet
 | **Derivação** | `progress` (sobre `getSubtasks` + `storyPoints` lido), executada por [`progress.sh`](./progress.sh) | lê `hierarchy.subtask_list` e `estimate.points_read`; não é capacidade do adapter |
 | **Comentários · Atividade · Contexto** | `addComment`, `getComments`, `getActivity?`, `getHierarchyContext?` | `comment.*`, `activity.list`, `hierarchy.context` |
 | **Anexo · Iteração · Vínculo** | `addAttachment?`, `getAttachments?`, `readAttachment?`, `getInlineRefs?`, `assignIteration?`/`listIterations?`, `createLink?` | `attachment.*`, `inline.refs`, `iteration.assign`, `link.create` |
+| **Pessoas** (SAC-1007) | `setAssignee?`, `getAssignees?`, `addWatcher?`, `listUnassigned?`; `assignee` e `requester` em CreateTaskInput | `assignee.*`, `watcher.add` |
 | **Busca** | `searchTasks`, `searchPage?` | `search.*` |
 | **Lote** | `bulkCreate?`, `bulkUpdate?` | `bulk.*` |
 | **Projetos** | `getProjectList`, `getProject` | `project.*` |

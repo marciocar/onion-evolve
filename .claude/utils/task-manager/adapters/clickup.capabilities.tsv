@@ -37,4 +37,8 @@ bulk.create	optional	not_implemented	v2	-	clickup-operacao.md documenta create_b
 bulk.update	optional	not_implemented	v2	-	
 project.list	required	unverified	v2	-	o executável percorre spaces → folders (com lists) → lists soltas do workspace
 project.read	required	unverified	v2	-	o executável lê GET /list/{id} com os status da List
+assignee.set	optional	unverified	v2	-	PUT /task/{id} com assignees {add, rem} (referência v2, lida em 2026-12-08); substitui os outros; pessoa por GET /team (membros) e GET /user; sem chave no core, não medido
+assignee.list	optional	unverified	v2	-	com ID: assignees e watchers da task e a linha Solicitante:; sem ID: membros do workspace por GET /team; não medido
+watcher.add	optional	unverified	v2	-	PUT /task/{id} com watchers {add, rem} (referência v2); o hub relatou recusa pela API em 2026-12-08: o executável relê e sai rc 1 se não aplicou; não medido
+assignee.unassigned	optional	unverified	v2	-	GET /team/{id}/task paginado, filtro LOCAL de assignees vazio (o endpoint não filtra sem-responsável); TSV e rc 0/3; não medido
 id.validate	required	implemented	v2	local	id nativo (minúsculas e dígitos, 5-15) ou custom id ABC-123 (resolvido com custom_task_ids=true e o workspace)

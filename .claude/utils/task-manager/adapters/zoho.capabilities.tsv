@@ -39,4 +39,8 @@ bulk.create	optional	not_implemented	v3 (/api/v3/portal/{id}); V2 só para desco
 bulk.update	optional	not_implemented	v3 (/api/v3/portal/{id}); V2 só para descobrir o portal	-	
 project.list	required	implemented	v3 (/api/v3/portal/{id}); V2 só para descobrir o portal	adapter:zoho.md§ARRAY no topo (não envelope)	
 project.read	required	unverified	v3 (/api/v3/portal/{id}); V2 só para descobrir o portal	-	sem sonda própria registrada; a declaração geral do arquivo não é medição
+assignee.set	optional	not_implemented	v3 (/api/v3/portal/{id}); V2 só para descobrir o portal	-	sem executável: adapter só em prosa; tm.sh sai rc 2 nomeando o adapters/zoho.py que falta
+assignee.list	optional	not_implemented	v3 (/api/v3/portal/{id}); V2 só para descobrir o portal	-	sem executável: adapter só em prosa; tm.sh sai rc 2 nomeando o adapters/zoho.py que falta
+watcher.add	optional	not_implemented	v3 (/api/v3/portal/{id}); V2 só para descobrir o portal	-	sem executável: adapter só em prosa; tm.sh sai rc 2 nomeando o adapters/zoho.py que falta
+assignee.unassigned	optional	not_implemented	v3 (/api/v3/portal/{id}); V2 só para descobrir o portal	-	sem executável: adapter só em prosa; tm.sh sai rc 2 nomeando o adapters/zoho.py que falta
 id.validate	required	implemented	v3 (/api/v3/portal/{id}); V2 só para descobrir o portal	local	teto: id numérico não identifica o Zoho com certeza
