@@ -21,11 +21,13 @@ meta:
   # como doutrina, mas as objeções que BLOQUEIAM o item (2) são de mercado e foram cortadas/não lidas.
   # Gatilhos antecipados: a rodada complementar D; o encerramento do Mem (15/01/2027); a ANPD TS-04-2026.
   note: "Grafo de DECISÃO. 37 objeções sobreviventes do Elenxo, TODAS modeladas como E_OBJECAO_ (0 não modeladas). 19 claims confirmadas viram E_F01..19. 6 superações viram C_SUPERACAO_20261125_*."
-  # ═══ TETO: 72 NÓS ═══
+  # ═══ TETO: 73 NÓS ═══
+  #   (+1 justificado em 2026-12-08: o selo do enquadramento D_SECOND_BRAIN_CENTRAL_FRAME_1208, decisão do maestro
+  #   que liga a vertical à onion-central, épico SAC-941)
   #   (era 70 no run; +2 justificados em 2026-11-25: o selo da ORDEM do Delphi second-brain-order-1125
   #   D_SECOND_BRAIN_ORDER_1125 e a medida do MVP 0 E_MVP0_MEDIDA_1125, ambos nascidos depois do run)
   #   1 question + 1 decision (OPEN) + 4 opções + 19 achados confirmados + 37 E_OBJECAO
-  #   + 1 E_MERCADO + 1 E_LACUNAS + 6 C_SUPERACAO = 70, mais 2 pós-run = 72.
+  #   + 1 E_MERCADO + 1 E_LACUNAS + 6 C_SUPERACAO = 70, mais 2 pós-run = 72, mais 1 em 2026-12-08 = 73.
 external_edges:
   - from: D_SECOND_BRAIN_VERTICAL_2026_11
     to: "docs/evolution/research/compartilhamento-individuo-organizacao-2026-09/compartilhamento-individuo-organizacao-2026-09.kg.yaml#D_INDIVIDUAL_ORGANIZATION_SHARING_CRITERION"
@@ -1280,6 +1282,23 @@ nodes:
       locator: "ordem do core a esta sessão, com os ids das 3 perguntas e os horários"
       method: "measurement: tempos e contagens declarados pela sessão que executou; não reconferidos por mim"
       locality: "pessoa"
+  - id: D_SECOND_BRAIN_CENTRAL_FRAME_1208
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-08"
+    verified_against: "decisão do maestro em 2026-12-08, por pergunta com opções (/meta:decide): escolhida «company-brain produto, second-brain versão pessoal, onion-central uso do second-brain-marcio no WhatsApp»"
+    label: "O company-brain é o produto base (os brain-<empresa> são usos dele); o second-brain é a versão pessoal do produto; a onion-central é o uso do second-brain-marcio no WhatsApp, como o Instinct, sem memória própria."
+    narrative: "Selado por /meta:decide em 2026-12-08: escolhida «company-brain produto, second-brain versão pessoal, onion-central uso do second-brain-marcio no WhatsApp»; descartadas: «a central como 3º cérebro» · «a central como porta do cérebro de time». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-08: «Como fica a onion-central diante do company-brain, do brain-granaai e do Second Brain? Resposta do maestro: «Já temos isso funcionando com a triangulação entre slack clickup e brain-granaai (o company-brain da Grana.ai), agora vamos partir para uma versão para pessoas um second-brain e usar o onion-central para trazer o equivalente ao second-brain-marcio para o WhatsApp, assim como Instinct faz»»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-08"
+      locality: "pessoa"
 edges:
   - from: E_MVP0_MEDIDA_1125
     to: D_SECOND_BRAIN_ORDER_1125
@@ -1552,5 +1571,8 @@ edges:
     to: E_LACUNAS_SECOND_BRAIN_2026_11
     edge_type: TRACES_TO
   - from: D_SECOND_BRAIN_ORDER_1125
+    to: D_SECOND_BRAIN_VERTICAL_2026_11
+    edge_type: TRACES_TO
+  - from: D_SECOND_BRAIN_CENTRAL_FRAME_1208
     to: D_SECOND_BRAIN_VERTICAL_2026_11
     edge_type: TRACES_TO
