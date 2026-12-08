@@ -3,17 +3,17 @@ branch: feat/tm-assignee-verbs-1007
 pr: pendente
 date: 2026-12-08
 reviewed_diff_sha256: pendente
-reviewed_head: 4af5f7fbdc5c537307414e59e375f8eea1ffe426
-findings_total: 17
-findings_real: 17
+reviewed_head: 0ad1e52c08b3a44395eda22f2b2d364374e303fe
+findings_total: 24
+findings_real: 24
 findings_blocking: 2
-tokens: 448498
-duration_min: 19
-findings_fixed: 8
+tokens: 640081
+duration_min: 22
+findings_fixed: 14
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: "refutador isolado (agente novo, sem a conclusão do autor), 3 passadas: diff inteiro em 9edc834f2, diff inteiro em 0afba1256, delta até 4af5f7fbd"
-nota: "tokens e duração somam as 3 passadas do refutador; os 4 revisores do pre-pr (metaspec, código, docs, testes) não entram na conta"
+reviewer: "refutador isolado (agente novo, sem a conclusão do autor), 5 passadas: diff inteiro em 9edc834f2, diff inteiro em 0afba1256, deltas até 4af5f7fbd, d8c364863 e 0ad1e52c0"
+nota: "tokens e duração somam as 5 passadas do refutador; os 4 revisores do pre-pr (metaspec, código, docs, testes) não entram na conta"
 ---
 
 # Passada adversarial: `feat/tm-assignee-verbs-1007`
@@ -67,6 +67,21 @@ A bancada nova é `task-manager-people-bench.py`, ligada no `lint-selftest.sh`.
 2. **Limite.** Como root, `k_guard_unreadable` não se monta e o mutante dele acusa «não morde». A bancada fica vermelha com a causa errada. O CI roda sem root.
 3. **Limite.** No Linear e no ClickUp, a configuração ilegível sai como traceback com rc 1, e não como rc 2 nomeado. Também falha fechada.
 
+**4ª passada (delta 4af5f7fbd..d8c364863, a divisão dos docs pela REGRA 5), 7 reais, 0 bloqueantes.** O gate do
+pre-pr reprovou três docs acima do teto da REGRA 5 (interface 515/500, clickup.md 929/900, linear.md 931/900). O
+contrato foi para `people.md`, e as medições e o detalhe para os `*-executavel.md`. Curados em 0ad1e52c0:
+
+- os ponteiros nos docs;
+- o rc 1 do `assignee.set` do ClickUp e o teto de seguidores do Linear, que tinham sumido;
+- o `--query`;
+- a caixa ignorada na resolução do nome;
+- a renderização das superfícies;
+- as âncoras.
+
+Ficam como limite os comentários de código que ainda citam `interface.md §Pessoas` (`tm.sh:30`, `clickup.py:919`) e a folga de 1 linha do `clickup.md`.
+
+**5ª passada (delta d8c364863..0ad1e52c0)**: sem achados.
+
 **Revisores do pre-pr (fan-out, só leitura), integrados em 0afba1256:**
 
 - o `assignee.set` do kg agora devolve a forma comum;
@@ -101,4 +116,7 @@ As REGRAS 103 e 104 saíram com rc 0.
   - o caso `k_guard_unreadable` não se monta como root.
 - **Subtarefas:** ficam fora da guarda nesta fatia, e a subtarefa sem dono aparece no medidor.
 - **Lacunas de bancada:** a releitura do `assignee.set` do ClickUp com PUT ignorado não tem caso, e a forma comum e as mensagens do create não têm mutante próprio.
+- **Ponteiros em código:** os comentários em `tm.sh:30` e `clickup.py:919` citam `interface.md §Pessoas`, que
+  hoje é o resumo com o link para `people.md` (um salto a mais).
+- **Folga da REGRA 5:** o `clickup.md` tem 899/900 linhas e o `linear.md` 897/900. A próxima adição fragmenta de novo.
 - **Adoção:** chegar ao hub (`/meta:adopt --update`) só depois do merge.
