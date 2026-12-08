@@ -1,20 +1,19 @@
 ---
 branch: feat/onion-attach-default-bypass
-pr: pendente
+pr: 1862
 date: 2026-12-07
-reviewed_diff_sha256: 6a7e6de99d0f40f82499660dd0f46666ee43f422187bd60675b75ce10761d763
-reviewed_code_sha256: 5d50f32754120f2bd694d2528340a91c96b2a6cd98bebb867b9f247339e34b0d
-reviewed_head: ca779d3f5
+reviewed_diff_sha256: pendente
+reviewed_head: 7467bb4b7
 findings_total: 13
 findings_real: 13
 findings_blocking: 1
-tokens: 169534
-duration_min: 8
+tokens: 250004
+duration_min: 12
 findings_fixed: 10
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: "subagente opus isolado, não-fork, três passadas (cura inicial, 0c0a0b690 e ed6f4ba9a), prompt neutro sem a conclusão do autor"
-nota: "tokens e duração somam a 2ª e a 3ª passadas; a 1ª não foi medida (o uso dela se perdeu na compactação do contexto); o refutador leu ed6f4ba9a, e o reviewed_head é a cópia rebaseada sobre caea1e3d7, de patch +/− idêntico (medido)"
+reviewer: "subagente opus isolado, não-fork, três passadas (cura inicial, 0c0a0b690 e ed6f4ba9a), e uma 4ª por subagente sonnet isolado sobre a cura do trace (7467bb4b7), prompt neutro sem a conclusão do autor"
+nota: "tokens e duração somam a 2ª e a 3ª passadas; a 1ª não foi medida (o uso dela se perdeu na compactação do contexto); o refutador leu ed6f4ba9a, e o reviewed_head é a cópia rebaseada sobre caea1e3d7, de patch +/− idêntico (medido); a 4ª passada (cura do trace como string, exigida pelo contrato KG-SSOT) deu NO_FINDINGS, com 80470 tokens e 4,5 min somados; observação não bloqueante dela: o trace em \"a; b\" não é conferido por máquina, como nos outros nós da casa"
 ---
 
 # Passada adversarial: `feat/onion-attach-default-bypass`
