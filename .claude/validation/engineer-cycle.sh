@@ -465,7 +465,9 @@ def work_cover(st, after, phases):
         ph = re.compile(rf'(?<![\w])(?:fase|phase)\s*{n}(?!\d)', re.I)
         # o número logo depois do card, nas formas naturais (`SAC-9: 1`, `` `SAC-9` 1 ``, `#1`, `01`, `<1>` copiado da
         # dica, `1.` no fim da frase, `1ª`); nunca outro número (`12`), decimal ou faixa (`1.5`, `1-2`), nem palavra (`1x`)
-        bare = re.compile(rf'(?<![\w-]){re.escape(st["card"])}`?\s*:?\s*[#<]?0*{n}>?(?![0-9_]|[.,-][0-9]|[^\W\d_ªº])')
+        # o card termina ali (`SAC-91` não é `SAC-9` + fase 1); `\s*(?::\s*)?` em vez de `\s*:?\s*`, sem retrocesso
+        # quadrático; faixa por `-`, `..`, `–`, `—` ou `~` e dígito Unicode logo depois também não cobrem
+        bare = re.compile(rf'(?<![\w-]){re.escape(st["card"])}(?![\w-])`?\s*(?::\s*)?[#<]?0*{n}>?(?!\d|_|[.,~\u2013\u2014-]+\d|[^\W\d_ªº])')
         hits = [r for r in recs if receipt_card(r) == sub or (receipt_card(r) == st['card'] and
                 (sub in (r.get('cards') or []) or ph.search(str(r.get('args') or ''))
                  or bare.search(str(r.get('args') or ''))))]

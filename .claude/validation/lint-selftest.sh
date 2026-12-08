@@ -69880,21 +69880,27 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-9 'SAC-9 12'; _ec_rcpt work 2026-12-02T09:31:00.000000Z SAC-9 'SAC-9 x 2'
     o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'fase 1 (SAC-10)' <<< "${o}" && grep -q 'fase 2 (SAC-11)' <<< "${o}"; }
-  _eccase "o número nu só vale logo depois do card e inteiro" '{n}>?(?![0-9_]' '{n}>?(?![_]' _ec_w9
+  _eccase "o número nu só vale logo depois do card e inteiro" '{n}>?(?!\d|_|' '{n}>?(?!_|' _ec_w9
   # (w11) as formas naturais do número cobrem (achado 3 do refutador): `SAC-9: 1.` e `` `SAC-9` <2> ``
   _ec_w11() { local o rc; EC_POL=required _ec_state full "${sb}/td" "${VT}"; _ec_map; _ec_card "${AC}" '[]' "${TD2}"
     _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-9 'SAC-9: 1.'; _ec_rcpt work 2026-12-02T09:31:00.000000Z SAC-9 '`SAC-9` <2>'
     o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 0 ]; }
-  _eccase "as formas naturais do número cobrem a fase" '`?\s*:?\s*[#<]?0*{n}>?' '\s+{n}' _ec_w11
+  _eccase "as formas naturais do número cobrem a fase" '`?\s*(?::\s*)?[#<]?0*{n}>?' '\s+{n}' _ec_w11
   # (w12) decimal e faixa não cobrem (`SAC-9 1.5`, `SAC-9 2-3`), nem o card dentro de outro token (`OSAC-9 1`)
   # (achados 1 e 2 do refutador: a fronteira antes do card e a exclusão de `.`/`-` estavam sem caso)
   _ec_w12() { local o rc; EC_POL=required _ec_state full "${sb}/td" "${VT}"; _ec_map; _ec_card "${AC}" '[]' "${TD2}"
     _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-9 'SAC-9 1.5'; _ec_rcpt work 2026-12-02T09:31:00.000000Z SAC-9 'SAC-9 2-3'
-    _ec_rcpt work 2026-12-02T09:32:00.000000Z SAC-9 'SAC-9 ver OSAC-9 1'
+    _ec_rcpt work 2026-12-02T09:32:00.000000Z SAC-9 'SAC-9 ver OSAC-9 1'; _ec_rcpt work 2026-12-02T09:33:00.000000Z SAC-9 'SAC-9 1..2'
     o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'fase 1 (SAC-10)' <<< "${o}" && grep -q 'fase 2 (SAC-11)' <<< "${o}"; }
-  _eccase "decimal, faixa e card dentro de outro token não cobrem" '|[.,-][0-9]|' '|' _ec_w12
-  _eccase "o card dentro de outro token não cobre" "(?<![\w-]){re.escape(st[\"card\"])}\`?" "{re.escape(st[\"card\"])}\`?" _ec_w12
+  _eccase "decimal, faixa e card dentro de outro token não cobrem" '|[.,~\u2013\u2014-]+\d|' '|' _ec_w12
+  _eccase "o card dentro de outro token não cobre" "(?<![\w-]){re.escape(st[\"card\"])}(?![" "{re.escape(st[\"card\"])}(?![" _ec_w12
+  # (w13) card VIZINHO que começa com o id do ciclo não cobre (refutador do delta: `SAC-91` cobria a fase 1 do SAC-9)
+  _ec_w13() { local o rc; EC_POL=required _ec_state full "${sb}/td" "${VT}"; _ec_map; _ec_card "${AC}" '[]' "${TD2}"
+    _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-9 'SAC-9 ver SAC-91'; _ec_rcpt work 2026-12-02T09:31:00.000000Z SAC-9 'SAC-9 dup de SAC-902'
+    o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'fase 1 (SAC-10)' <<< "${o}" && grep -q 'fase 2 (SAC-11)' <<< "${o}"; }
+  _eccase "card vizinho com o mesmo prefixo não cobre" '{re.escape(st["card"])}(?![\w-])`?' '{re.escape(st["card"])}`?' _ec_w13
   # (w10) a dica de work cita a forma que o recibo aceita: o número logo depois do card
   _ec_w10() { local o; EC_POL=required _ec_state full "${sb}/td" "${VT}"; o="$(_ec "$1" next SAC-9 2>&1)"; EC_WHY="${o}"
     grep -q '/engineer:work SAC-9 <N>' <<< "${o}" && grep -q 'número da fase logo depois do card' <<< "${o}"; }
