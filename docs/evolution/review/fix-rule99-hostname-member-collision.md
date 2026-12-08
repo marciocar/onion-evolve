@@ -13,6 +13,7 @@ duration_min: 19
 findings_fixed: 9
 verdict: FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: "subagente opus isolado, não-fork, três passadas (746db4243 e d240d6d5f), prompt neutro sem a conclusão do autor"
 nota: "tokens e duração somam as três passadas, medidos pelo uso que o harness devolve"
 ---
