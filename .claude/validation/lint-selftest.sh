@@ -69356,17 +69356,20 @@ with open(p, 'w', encoding='utf-8') as f:
         w({'type': 'user', 'isMeta': True, 'origin': {'kind': 'peer'}, 'message': {'role': 'user', 'content': 'Another Claude session sent a message'}})
     else:
         w({'type': 'user', 'message': {'role': 'user', 'content': 'e agora?'}})
-    if mode in ('meta', 'compact'):
+    if mode in ('meta', 'compact', 'metaorigin'):
         w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'Segue de pé o defeito da leva: a batida lê só 100 cards.'}]}})
     w({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 't1', 'name': 'Skill', 'input': {'skill': 'x'}}]}})
     if mode == 'meta':
         w({'type': 'user', 'isMeta': True, 'message': {'role': 'user', 'content': [{'type': 'text', 'text': '# Skill expandida'}]}})
     if mode == 'compact':
         w({'type': 'user', 'isCompactSummary': True, 'message': {'role': 'user', 'content': 'This session is being continued...'}})
+    if mode == 'metaorigin':
+        # isMeta no meio do turno com origin que NÃO é de outra sessão: segue sem abrir turno
+        w({'type': 'user', 'isMeta': True, 'origin': {'kind': 'human'}, 'message': {'role': 'user', 'content': [{'type': 'text', 'text': '# lembrete'}]}})
     w({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't1', 'content': 'ok'}]}})
 SS_PY
   }
-  _sstl s22 none; _sstl s24 meta; _sstl s25 compact; _sstl s28 peer
+  _sstl s22 none; _sstl s24 meta; _sstl s25 compact; _sstl s28 peer; _sstl s30 metaorigin
   # (s22) turno só de ferramentas, com o turno anterior em violação ⇒ rc 0 (o anterior já foi julgado no turno dele)
   _ss22() { local rc; rc="$(_ssrun "$1" s22)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _sscase "(s22) turno sem texto não julga o turno anterior ⇒ rc 0 (SAC-987)" 'last = tt.turn_text(tp)' \
@@ -69400,6 +69403,12 @@ SS_PY
   _ss29() { local rc; mkdir -p "${d}/n"; cp "$1" "${d}/n/c.sh"; rc="$(_ssrun "${d}/n/c.sh" s28)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _sscase "(s29) sem a lib, turno de outra sessão só com ferramentas ⇒ rc 0" \
     " or (j.get('origin') if isinstance(j.get('origin'), dict) else {}).get('kind') == 'peer'):" "):" _ss29
+  # (s30) isMeta no meio do turno com origin que não é de outra sessão segue barrando o texto anterior, na lib e sem
+  # ela (refutador do delta: aceitar qualquer origin passava verde); o mutante afrouxa a leitura sem a lib
+  _ss30() { local r1 r2; mkdir -p "${d}/n"; cp "$1" "${d}/n/c.sh"; r1="$(_ssrun "$1" s30)"; r2="$(_ssrun "${d}/n/c.sh" s30)"
+    SS_WHY="lib rc=${r1} sem-lib rc=${r2}"; [ "${r1}" = 2 ] && [ "${r2}" = 2 ]; }
+  _sscase "(s30) isMeta de origin não-peer no meio do turno segue barrando ⇒ rc 2" \
+    " or (j.get('origin') if isinstance(j.get('origin'), dict) else {}).get('kind') == 'peer'):" " or isinstance(j.get('origin'), dict)):" _ss30
   # (s27) o caminho «full» (teto estourado, relê inteiro) exercendo a fronteira NOVA: o cenário da outra sessão ⇒ rc 0
   _ss27() { local rc; rc="$(SS_ENV='ONION_STOP_HOOK_TAIL_MAX_BYTES=1' _ssrun "$1" s28)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _sscase "(s27) teto estourado (caminho full), turno de outra sessão sem texto ⇒ rc 0" 'last = tt.turn_text(tp)' "last = ${_PEERLESS}" _ss27
