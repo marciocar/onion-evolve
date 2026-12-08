@@ -3,18 +3,18 @@ branch: docs/poc-central-orchestration
 pr: pendente
 date: 2026-12-08
 reviewed_diff_sha256: pendente
-reviewed_head: a04371ba5
-findings_total: 11
+reviewed_head: e9d12c7e0
+findings_total: 12
 findings_real: 5
 findings_blocking: 1
-tokens: 125602
-duration_min: 9
+tokens: 206677
+duration_min: 10
 findings_fixed: 1
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: general-purpose sonnet (refutador isolado, só leitura, mktemp, sem troca de HEAD, sem o contexto da conversa), 2 passadas, a 1ª no head abbfe368e (pré-rebase) e a 2ª no head a04371ba5
-nota: "docs da orquestração da POC da central de WhatsApp: o selo do enquadramento second-brain, uma KB e um mapa HTML; o único achado real (nome comercial de cliente fora do registro, inédito na main, numa superfície que viaja) foi curado no commit seguinte; depois do rebase sobre a origin/main o código mudou além de projeções (a KB generalizou os ids de adotante pela REGRA 36 e trocou o link do mapa pela REGRA 45, e o índice ganhou a entrada nova), por isso a 2ª passada isolada no head a04371ba5, sem achado blocking"
+reviewer: general-purpose sonnet (refutador isolado, só leitura, mktemp, sem troca de HEAD, sem o contexto da conversa), 3 passadas, a 1ª no head abbfe368e (pré-rebase), a 2ª no head a04371ba5 e a 3ª no head e9d12c7e0
+nota: "docs da orquestração da POC da central de WhatsApp: o selo do enquadramento second-brain, uma KB e um mapa HTML; o único achado real (nome comercial de cliente fora do registro, inédito na main, numa superfície que viaja) foi curado no commit seguinte; depois do rebase sobre a origin/main o código mudou além de projeções (a KB generalizou os ids de adotante pela REGRA 36 e trocou o link do mapa pela REGRA 45, e o índice ganhou a entrada nova), por isso a 2ª passada isolada no head a04371ba5, sem achado blocking; o gate do pre-pr acusou depois a REGRA 119 e a REGRA 106, o nome do repo da central e um id de adotante viraram «a central» e «a peça de mensageria», e a 3ª passada leu essa troca no head e9d12c7e0, sem achado real"
 ---
 
 # Passada adversarial: `docs/poc-central-orchestration`
@@ -45,6 +45,12 @@ nota: "docs da orquestração da POC da central de WhatsApp: o selo do enquadram
 6. (non-blocking) O resíduo estava defasado (head pré-rebase e só 3 arquivos descritos); este bloco o atualiza. O diff tem 8 arquivos: os 3 de cima, o próprio resíduo, o índice das KBs, o inventário, o getting-started e o agents-reference.
 
 O radar do grafo, rodado na 2ª passada, sai sem contradição estrutural (73 nós, 92 arestas).
+
+## 3ª passada (head e9d12c7e0, a troca de nomes da REGRA 119 e da REGRA 106)
+
+1. (non-blocking, fora da KB) O mapa HTML ainda cita dois ids registrados no members.yaml, que já são públicos no core. O mapa não viaja, porque a projeção das portas apaga `docs/onion/`.
+
+A troca não quebrou frase nem adulterou a citação do maestro: só o nome virou «[a central]», em colchete editorial. O grep do nome antigo nos 8 arquivos sai vazio, nenhum id do members.yaml aparece na KB nem na linha nova do índice, e o radar do grafo sai rc 0 (73 nós, 92 arestas).
 
 ## Os `confirmed` do grafo editado (REGRA 87)
 
