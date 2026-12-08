@@ -81,7 +81,7 @@ docs/knowledge-base/
 - [Onion Working Method](concepts/onion-working-method.md) — porta de entrada do método: Seleção (catálogo) + Execução (PFR + coordenação por modo) + Validação (dogfood + adversarial) + Disciplina; mapa de fontes meta-spec/KB/ADR/RFC
 - [Parallel Work Worktrees](concepts/parallel-work-worktrees-pattern.md) — trabalho paralelo em worktrees independentes
 - [Public Door vs Private Core](concepts/public-door-vs-private-core.md) — porta pública ≠ core privado: a fronteira entre onde a família se adota e onde ela evolui
-- [Second Brain e a central](concepts/second-brain-central.md) — o company-brain é o produto, o second-brain a versão pessoal e a onion-central o uso dele no WhatsApp (canal e agente, sem memória própria); mapa da POC (SAC-947, SAC-950)
+- [Second Brain e a central](concepts/second-brain-central.md) — o company-brain é o produto, o second-brain a versão pessoal e a central o uso dele no WhatsApp (canal e agente, sem memória própria); mapa da POC (SAC-947, SAC-950)
 - [Secret Handling (Agent)](concepts/secret-handling-agent.md) — regra dura: agente nunca pede/aceita segredo em texto claro; receituário capability-split → terminal real → efêmero → fora-de-banda → container (crédito: adotante de campo, dogfood real)
 - [Mandar imagem para a sessão](concepts/send-image-to-session.md) — ponte de imagem do Windows à sessão na VPS: atalho por sftp (principal) e Gokapi pelo navegador (segundo); a imagem chega pelo caminho do arquivo
 - [Session Memory Lifecycle](concepts/session-memory-lifecycle.md) — memória persistente do harness como 4º contexto auditável, irmã de domain-context-lifecycle

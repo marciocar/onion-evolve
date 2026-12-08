@@ -1,7 +1,7 @@
 # Second Brain e a central: o produto, a versão pessoal e o uso no WhatsApp
 
 > **Versão**: 1.0.0 | **Última atualização**: 2026-12-08 | **Categoria**: Conceitos
-> O company-brain é o **produto**. O second-brain é a **versão pessoal** dele. A onion-central é o **uso**
+> O company-brain é o **produto**. O second-brain é a **versão pessoal** dele. A central é o **uso**
 > do second brain de uma pessoa no WhatsApp, como o Instinct faz: ela é canal e agente, e não tem memória
 > própria.
 
@@ -24,11 +24,11 @@
 | Uso por empresa | o produto rodando com o dado de uma empresa | um `brain-<empresa>` por empresa (por exemplo, com Slack e ClickUp) |
 | Versão pessoal | o mesmo produto, para uma pessoa | second-brain |
 | Uso pessoal | a versão pessoal com o dado de uma pessoa | `second-brain-<pessoa>` |
-| Uso por canal | conversar com o uso pessoal fora do terminal, e ele agir | onion-central no WhatsApp |
+| Uso por canal | conversar com o uso pessoal fora do terminal, e ele agir | a central no WhatsApp |
 
 **Por que assim.** Tiago Forte define o second brain como um **sistema**, e o app é só um elemento dele.
 Luhmann descrevia o fichário como uma segunda memória **com quem se conversa**. A central é essa conversa
-por um canal: o cérebro continua sendo o sistema por trás. As fontes, lidas pela onion-messaging em 08/12,
+por um canal: o cérebro continua sendo o sistema por trás. As fontes, lidas pela peça de mensageria em 08/12,
 estão no card SAC-941.
 
 **A fronteira do dado.** O dado pessoal mora só no repo privado da pessoa (`second-brain-<pessoa>`). Ele
@@ -39,9 +39,9 @@ organização.
 ## O fluxo da demo de 10/12
 
 1. A pessoa escreve do próprio número para o número do Onion (o WAHA em GOWS, a 2ª instância).
-2. O WAHA entrega por `hooks.onionevolve.com` ao vigia da onion-messaging, que normaliza para
+2. O WAHA entrega por `hooks.onionevolve.com` ao vigia da peça de mensageria, que normaliza para
    `onion.chat/v1` (com o `@lid` do GOWS) e põe na fila assinada.
-3. A onion-central consome a fila, classifica e age:
+3. A central consome a fila, classifica e age:
    - pergunta → `kg_ask` da kg-ssot;
    - card → o task manager do Onion;
    - agenda → leitura do endereço iCal.
