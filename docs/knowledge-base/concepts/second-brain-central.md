@@ -21,7 +21,7 @@
 | Camada | O que é | Exemplos |
 |---|---|---|
 | Produto | o motor, sem dado de ninguém | company-brain |
-| Uso por empresa | o produto rodando com o dado de uma empresa | brain-granaai (Slack + ClickUp), brain-dufrio |
+| Uso por empresa | o produto rodando com o dado de uma empresa | brain-granaai (Slack + ClickUp) e os de outras empresas |
 | Versão pessoal | o mesmo produto, para uma pessoa | second-brain |
 | Uso pessoal | a versão pessoal com o dado de uma pessoa | second-brain-marcio |
 | Uso por canal | conversar com o uso pessoal fora do terminal, e ele agir | onion-central no WhatsApp |
