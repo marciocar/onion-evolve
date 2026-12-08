@@ -3,17 +3,17 @@ branch: feat/tm-assignee-verbs-1007
 pr: pendente
 date: 2026-12-08
 reviewed_diff_sha256: pendente
-reviewed_head: 0ad1e52c08b3a44395eda22f2b2d364374e303fe
+reviewed_head: fe89e88c3
 findings_total: 24
 findings_real: 24
 findings_blocking: 2
-tokens: 640081
-duration_min: 22
+tokens: 719930
+duration_min: 23
 findings_fixed: 14
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: "refutador isolado (agente novo, sem a conclusão do autor), 5 passadas: diff inteiro em 9edc834f2, diff inteiro em 0afba1256, deltas até 4af5f7fbd, d8c364863 e 0ad1e52c0"
-nota: "tokens e duração somam as 5 passadas do refutador; os 4 revisores do pre-pr (metaspec, código, docs, testes) não entram na conta"
+reviewer: "refutador isolado (agente novo, sem a conclusão do autor), 6 passadas: diff inteiro em 9edc834f2, diff inteiro em 0afba1256, deltas até 4af5f7fbd, d8c364863, 0ad1e52c0 e fe89e88c3"
+nota: "tokens e duração somam as 6 passadas do refutador; os 4 revisores do pre-pr (metaspec, código, docs, testes) não entram na conta"
 ---
 
 # Passada adversarial: `feat/tm-assignee-verbs-1007`
@@ -81,6 +81,10 @@ contrato foi para `people.md`, e as medições e o detalhe para os `*-executavel
 Ficam como limite os comentários de código que ainda citam `interface.md §Pessoas` (`tm.sh:30`, `clickup.py:919`) e a folga de 1 linha do `clickup.md`.
 
 **5ª passada (delta d8c364863..0ad1e52c0)**: sem achados.
+
+**6ª passada (delta 0ad1e52c0..fe89e88c3)**: sem achados. O gate do pre-pr acusou a REGRA 109 (o `CLAUDE.md`
+estava 432 B acima do teto); a nota de pessoas saiu, e o contrato segue no `people.md` e na KB. As projeções do
+inventário do harness (REGRA 80) e do mapa do ciclo (REGRA 126) foram regeneradas.
 
 **Revisores do pre-pr (fan-out, só leitura), integrados em 0afba1256:**
 
