@@ -168,7 +168,7 @@ nodes:
     impact: 3
     confidence: 0.9
     verified_at: "2026-12-07"
-    verified_against: "ops/onion-attach.sh na branch feat/onion-attach-default-bypass; bancada run_onion_attach_selftests, casos (d), (d2), (e3) e (m1) a (m7), rc 0 também com ONION_ATTACH_MODE=default no ambiente"
+    verified_against: "ops/onion-attach.sh na branch feat/onion-attach-default-bypass; bancada run_onion_attach_selftests, casos (d), (d2), (e3) e (m1) a (m11), com (m7b), rc 0 também com ONION_ATTACH_MODE=default no ambiente"
     label: "A reabertura pelo onion-attach sobe em bypassPermissions por padrão; --mode <modo> ou ONION_ATTACH_MODE trocam; sessão viva não muda de modo."
     narrative: "Ordem do maestro em 07/12, digitada na sessão do notebook: «o bypassPermissions deve ser o padrão do onion-attach e o core tem que manter a documentação e grafo atualizado». Antes, o onion-attach não repassava modo ao abridor e a sessão reaberta voltava no modo padrão, com diálogos, enquanto o abridor já aceitava --mode. Confirmada pelo maestro na sessão do core (card SAC-927). Limite, dito: o veto de hook (exit 2) segue valendo em bypass, mas é camada de conformidade, não fronteira de segurança (guard-doctrine.md: o deny não segura toda forma de comando em bypass). A lista de modos é a mesma do session-open.sh; o --mode digitado se confere já, o ONION_ATTACH_MODE só na reabertura, e a sessão viva avisa que o modo não se aplica. Refutador isolado em 07/12: REJECTED com 1 blocking (a bancada dependia do ONION_ATTACH_MODE de quem roda), curado. Doc: docs/knowledge-base/concepts/tmux-operation-guide.md, seção 5."
     trace:

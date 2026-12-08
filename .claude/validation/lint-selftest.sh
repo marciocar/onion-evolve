@@ -72281,6 +72281,26 @@ args=("${NAME}"' 'args=("${NAME}"'
       [ "${r%%$'\t'*}" = 0 ] && grep -q -- " --mode ${m}\$" "${sb}/solog" || return 1; done; }
   _oa_case "(m8) os seis modos do session-open são aceitos na reabertura" _oa_m8 \
     'default|acceptEdits|plan|auto|dontAsk|bypassPermissions) ;; *) die "modo' 'default|acceptEdits|plan|dontAsk|bypassPermissions) ;; *) die "modo'
+  # (m7b) o mesmo aviso na sessão de FUNDO NATIVA viva (achado do refutador, 2ª passada, 07/12)
+  _oa_m7b() { local r; r="$(_oa_run "$1" beta --mode default)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -qF 'não se aplica' <<< "${r}"; }
+  _oa_case "(m7b) sessão de fundo nativa viva com --mode avisa que o modo não se aplica" _oa_m7b \
+    '(id ${bg[0]})."; warn_live_mode' '(id ${bg[0]})."'
+  # (m9) PRECEDÊNCIA: o --mode digitado vence o ONION_ATTACH_MODE
+  _oa_m9() { local r; r="$(OA_MODE=acceptEdits OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" gamma --mode default)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|solog=$(tr '\n' '|' < "${sb}/solog")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -q -- ' --mode default$' "${sb}/solog"; }
+  _oa_case "(m9) --mode vence ONION_ATTACH_MODE" _oa_m9 \
+    '--mode) shift; MODE="${1:-}";' '--mode) shift; MODE="${ONION_ATTACH_MODE:-${1:-}}";'
+  # (m10) sessão viva SEM --mode digitado (só a variável): entra calada, sem aviso
+  _oa_m10() { local r; r="$(OA_MODE=acceptEdits _oa_run "$1" alpha)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 0 ] && ! grep -qF 'não se aplica' <<< "${r}"; }
+  _oa_case "(m10) sessão viva sem --mode digitado não avisa" _oa_m10 \
+    'warn_live_mode() { [ "${MODE_SRC}" != "--mode" ] ||' 'warn_live_mode() { false ||'
+  # (m11) --mode sem nome (listagem ou --install) recusa, em vez de ser ignorado calado
+  _oa_m11() { local r; r="$(_oa_run "$1" --mode default)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 2 ] && grep -qF 'pede o nome da sessão' <<< "${r}"; }
+  _oa_case "(m11) --mode sem nome recusa" _oa_m11 \
+    '[ "${MODE_SRC}" != "--mode" ] || [ -n "${NAME}" ] || die' '[ "${MODE_SRC}" != "--mode" ] || true || die'
   # (d2) a pasta é a de ONDE a conversa nasceu (repoG), nunca o último cwd (a worktree): mutante no leitor de conversa
   _oa_d2() { local r; r="$(OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" gamma)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|solog=$(tr '\n' '|' < "${sb}/solog")"
     grep -q -- "--dir ${HM}/repoG --mode " "${sb}/solog"; }

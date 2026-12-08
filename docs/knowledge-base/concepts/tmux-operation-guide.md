@@ -143,8 +143,9 @@ O `onion-attach <nome>` acha a sessão onde ela estiver:
   pasta certos. **A reabertura sobe em `bypassPermissions` por padrão** (ordem do maestro em 2026-12-07,
   `D_ONION_ATTACH_DEFAULT_BYPASS_1207`): sem os diálogos de permissão. O veto de hook (`exit 2`) do Onion segue
   valendo nesse modo, mas é **camada de conformidade, não fronteira de segurança**: em bypass o `deny` não segura
-  toda forma de comando, e script chamado pela linha não é visto (`guard-doctrine.md`). Para outro modo, use
-  `onion-attach <nome> --mode default` (ou `acceptEdits`, `plan`, `auto`, `dontAsk`); para trocar o padrão da
+  toda forma de comando, e a regra `Read` do `deny` não vê o que um script lê (`guard-doctrine.md`). O próprio
+  Claude Code pode recusar o modo (rodando como root, ou com política gerenciada que o desliga), e aí a reabertura falha. Para outro modo, use
+  `onion-attach <nome> --mode default` (o `--mode` pede o nome: sem ele, recusa) (ou `acceptEdits`, `plan`, `auto`, `dontAsk`); para trocar o padrão da
   máquina, `ONION_ATTACH_MODE=<modo>` (valor fora da lista só recusa na reabertura, nunca no `--install`). Sessão
   **viva** não muda de modo ao entrar, porque o processo é o mesmo: o `--mode` digitado é avisado.
 
