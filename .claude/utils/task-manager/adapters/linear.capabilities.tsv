@@ -37,8 +37,8 @@ bulk.create	optional	not_implemented	graphql (schema não pinado)	kg:task-manage
 bulk.update	optional	not_implemented	graphql (schema não pinado)	kg:task-manager-vocabulario-2026-10#E_LINEAR_CURSOR_PAGINATION_BATCH	issueBatchUpdate existe; idem
 project.list	required	implemented	graphql (schema não pinado)	adapter:linear-executavel.md§MEDIDO AO VIVO 2026-10-11 project.list:	medido 2026-10-11 por tm.sh: devolve teams E projects (a prosa lista só teams)
 project.read	required	implemented	graphql (schema não pinado)	adapter:linear-executavel.md§MEDIDO AO VIVO 2026-10-11 project.read:	medido 2026-10-11 por tm.sh: Project por id/nome ou team por key
-assignee.set	optional	implemented	graphql (schema não pinado)	adapter:linear.md§MEDIDO AO VIVO 2026-12-08 assignee.set:	issueUpdate.assigneeId (null limpa) com a pessoa resolvida por viewer, users(filter:{email}) ou id; relido
-assignee.list	optional	implemented	graphql (schema não pinado)	adapter:linear.md§MEDIDO AO VIVO 2026-12-08 assignee.list:	com ID: assignee, subscribers e a linha Solicitante: da descrição; sem ID: users ativos (id, nome, e-mail)
-watcher.add	optional	implemented	graphql (schema não pinado)	adapter:linear.md§MEDIDO AO VIVO 2026-12-08 watcher.add:	issueSubscribe(id, userId), idempotente, relido pelos subscribers
-assignee.unassigned	optional	implemented	graphql (schema não pinado)	adapter:linear.md§MEDIDO AO VIVO 2026-12-08 assignee.unassigned:	issues(filter:{assignee:{null:true}, state.type fora de completed/canceled}); TSV e rc 0/3
+assignee.set	optional	implemented	graphql (schema não pinado)	adapter:linear-executavel.md§MEDIDO AO VIVO 2026-12-08 assignee.set:	issueUpdate.assigneeId (null limpa) com a pessoa resolvida por viewer, users(filter:{email}) ou id; relido
+assignee.list	optional	implemented	graphql (schema não pinado)	adapter:linear-executavel.md§MEDIDO AO VIVO 2026-12-08 assignee.list:	com ID: assignee, subscribers e a linha Solicitante: da descrição; sem ID: users ativos (id, nome, e-mail)
+watcher.add	optional	implemented	graphql (schema não pinado)	adapter:linear-executavel.md§MEDIDO AO VIVO 2026-12-08 watcher.add:	issueSubscribe(id, userId), idempotente, relido pelos subscribers
+assignee.unassigned	optional	implemented	graphql (schema não pinado)	adapter:linear-executavel.md§MEDIDO AO VIVO 2026-12-08 assignee.unassigned:	issues(filter:{assignee:{null:true}, state.type fora de completed/canceled}); TSV e rc 0/3
 id.validate	required	implemented	graphql (schema não pinado)	local	forma ABC-123

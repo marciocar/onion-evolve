@@ -30,11 +30,33 @@ Nada foi deletado nem arquivado.
 - MEDIDO AO VIVO 2026-10-11 hierarchy.subtask_create: `issueCreate` com `parentId` criou SAC-110; relida, `parent` = SAC-109 e o projeto herdado do pai.
 - MEDIDO AO VIVO 2026-10-11 hierarchy.subtask_list: `issue.children` devolveu exatamente SAC-110.
 - MEDIDO AO VIVO 2026-10-11 search.query: `issues(filter:{title:{containsIgnoreCase}})` achou SAC-109 e SAC-110 pelo prefixo do título, e SAC-65 por uma palavra do título.
-- Pessoas (SAC-1007, 2026-12-08): `assignee.set`, `assignee.list`, `watcher.add`, `assignee.unassigned` e
-  `item.create --assignee --requester` executam; as medições ao vivo estão em [`linear.md` §Pessoas](./linear.md).
 - MEDIDO AO VIVO 2026-10-11 project.list: `teams` + `projects` devolveram 1 team (SAC) e 6 projetos.
 - MEDIDO AO VIVO 2026-10-11 project.read: por id de projeto devolve o Project com seus teams; pela key `SAC` devolve o team.
 - Recusa por cota (recebida em 2026-11-21 e 2026-12-14): `errors[].message` = «usage limit exceeded» em `issueCreate`. O executável sai rc 1 com `{"ok": false, "reason": "quota"}` no stdout, e o `tm.sh` grava local: [README](../README.md) §Teto do provider.
 - `--id <uuid>` em `item.create` e `comment.add` manda o id escolhido por quem chama (`IssueCreateInput.id`, `CommentCreateInput.id`, schema público lido em 2026-12-16); **não exercitado ao vivo**, só na bancada.
 - Erro HTTP: chave inválida devolve **HTTP 401** e o executável sai rc 1 com a mensagem do Linear (a chave nunca é impressa).
 - **Não exercitado:** `item.delete` — segue `unverified` e fora do executável. Arquivar é o `item.archive` (seção «Arquivar» de [`linear.md`](linear.md)).
+
+## Pessoas (SAC-1007, 2026-12-08) <a id="pessoas"></a>
+
+Contrato em [`people.md`](../people.md#pessoas); superfícies em [`linear.md` §Pessoas](linear.md). Fontes primárias:
+introspecção do schema vivo em 2026-12-08 (`IssueCreateInput`/`IssueUpdateInput` com `assigneeId` e `subscriberIds`;
+mutações `issueSubscribe(id, userId, userEmail)` e `issueUnsubscribe`; `users(filter: UserFilter)` com `email`;
+`IssueFilter.assignee` do tipo `NullableUserFilter`, com `null`).
+
+- Pessoa: `me` → `viewer`; com `@` → `users(filter:{email:{eqIgnoreCase}})`; UUID → `user(id:)`; senão o nome ou o
+  `displayName` exato, só se único. Ambíguo ou não achado: rc 1 com as opções, nada escrito.
+- `assignee.set`: relido com as pausas do `REREAD_PAUSES`; o responsável que não voltou é rc 1.
+- `assignee.unassigned [--team K] [--project P] [--state-type a,b] [--limit N] [--format tsv|json]`: fora de
+  `completed`/`canceled`, paginado; paginação cortada antes do fim sem achado sai rc 1, nunca 0.
+- `item.create --assignee --requester`: o `assigneeId` vai no `issueCreate`; o solicitante vira a linha `Solicitante:`
+  no topo da descrição e é inscrito por `issueSubscribe` depois do create. Sem `--assignee`, decide a guarda
+  `TM_ASSIGNEE_GUARD` (warn, refuse, off).
+
+### Medições (2026-12-08, pelo `tm.sh`, em dois cards de teste cancelados e arquivados no fim: SAC-1018 e SAC-1021)
+
+- MEDIDO AO VIVO 2026-12-08 assignee.set: `assignee.set SAC-1018 me` gravou e a releitura trouxe o responsável (`verified: true`); a 2ª chamada devolveu `unchanged` sem mutação; `--clear` zerou e foi relido; por e-mail resolveu a pessoa e gravou; e-mail inexistente saiu rc 1 sem escrita; sem pessoa, rc 2.
+- MEDIDO AO VIVO 2026-12-08 assignee.list: sem ID devolveu as 10 pessoas ativas do workspace (`truncated: false`); com ID devolveu responsável, seguidores e o solicitante relido da linha `Solicitante:` do SAC-1021.
+- MEDIDO AO VIVO 2026-12-08 watcher.add: com o único seguidor removido por `issueUnsubscribe` (0 seguidores relidos), `watcher.add SAC-1018 <e-mail>` chamou `issueSubscribe` e a releitura trouxe 1 seguidor (`verified: true`); a 2ª chamada devolveu `unchanged`.
+- MEDIDO AO VIVO 2026-12-08 assignee.unassigned: `assignee.unassigned --team SAC` devolveu TSV com cabeçalho e 169 cards abertos sem responsável, o SAC-1018 entre eles, rc 3; `--format json --limit 3` declarou `truncated: true` e saiu rc 3; `--format xml` saiu rc 2.
+- MEDIDO AO VIVO 2026-12-08 item.create --assignee --requester: o SAC-1021 nasceu com o responsável, a 1ª linha `Solicitante:` antes do corpo preservado e `watcher_applied: true`; `--assignee` inexistente saiu rc 1 sem criar card; sem `--assignee` o create avisou em stderr e com `TM_ASSIGNEE_GUARD=refuse` saiu rc 2 sem criar (a busca pelo título achou 0).

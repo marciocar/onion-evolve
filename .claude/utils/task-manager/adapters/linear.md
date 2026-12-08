@@ -847,46 +847,12 @@ pelo Read do caminho): [`linear-leitura-completa.md`](linear-leitura-completa.md
 
 ## 👥 Pessoas: responsável, seguidor e solicitante (SAC-1007, 2026-12-08)
 
-Contrato agnóstico em [`interface.md` §Pessoas](../interface.md#pessoas). Fontes primárias: introspecção do schema
-vivo em 2026-12-08 (`IssueCreateInput`/`IssueUpdateInput` com `assigneeId` e `subscriberIds`; mutações
-`issueSubscribe(id, userId, userEmail)` e `issueUnsubscribe`; `users(filter: UserFilter)` com `email`;
-`IssueFilter.assignee` do tipo `NullableUserFilter`, com `null`).
+Contrato em [`people.md`](../people.md#pessoas); resolução da pessoa, fontes e medições em [`linear-executavel.md` §Pessoas](linear-executavel.md).
 
-Pessoa: `me` → `viewer`; com `@` → `users(filter:{email:{eqIgnoreCase}})`; UUID → `user(id:)`; senão o nome ou o
-`displayName` exato, só se único. Ambíguo ou não achado: rc 1 com as opções, nada escrito.
-
-### `setAssignee(taskId, person)` — `tm.sh assignee.set <ID> <pessoa> | --clear`
-
-`issueUpdate(input:{assigneeId})` (`null` com `--clear`), relido com as pausas do `REREAD_PAUSES`: o responsável que
-não voltou é rc 1.
-
-### `getAssignees(taskId?)` — `tm.sh assignee.list [<ID>] [--query <texto>]`
-
-Com ID: `assignee`, `subscribers` e a linha `Solicitante:` do topo da descrição. Sem ID: os `users` ativos
-(id, nome, e-mail), filtráveis por `--query`.
-
-### `addWatcher(taskId, person)` — `tm.sh watcher.add <ID> <pessoa>`
-
-`issueSubscribe(id, userId)`; já seguidor não chama a mutação. Relido pelos `subscribers`. Teto declarado: a leitura traz os
-100 primeiros seguidores (`subscribers(first:100)`); num card com mais, a releitura pode não ver a pessoa e sair rc 1.
-
-### `listUnassigned(filter)` — `tm.sh assignee.unassigned [--team KEY] [--project P] [--state-type a,b] [--limit N] [--format tsv|json]`
-
-`issues(filter:{assignee:{null:true}, state:{type:{nin:[completed, canceled]}}})`, paginado. TSV e rc 0 (nenhum) ou
-3 (achado), 1 erro, 2 uso. Paginação cortada antes do fim sem achado sai rc 1, nunca 0.
-
-### `item.create --assignee <pessoa> --requester <pessoa>`
-
-O `assigneeId` vai no `issueCreate`; o solicitante vira a linha `Solicitante:` no topo da descrição e é inscrito
-por `issueSubscribe` depois do create. Sem `--assignee`, a guarda `TM_ASSIGNEE_GUARD` (warn, refuse, off) decide.
-
-### Medições (2026-12-08, pelo `tm.sh`, em dois cards de teste cancelados e arquivados no fim: SAC-1018 e SAC-1021)
-
-- MEDIDO AO VIVO 2026-12-08 assignee.set: `assignee.set SAC-1018 me` gravou e a releitura trouxe o responsável (`verified: true`); a 2ª chamada devolveu `unchanged` sem mutação; `--clear` zerou e foi relido; por e-mail resolveu a pessoa e gravou; e-mail inexistente saiu rc 1 sem escrita; sem pessoa, rc 2.
-- MEDIDO AO VIVO 2026-12-08 assignee.list: sem ID devolveu as 10 pessoas ativas do workspace (`truncated: false`); com ID devolveu responsável, seguidores e o solicitante relido da linha `Solicitante:` do SAC-1021.
-- MEDIDO AO VIVO 2026-12-08 watcher.add: com o único seguidor removido por `issueUnsubscribe` (0 seguidores relidos), `watcher.add SAC-1018 <e-mail>` chamou `issueSubscribe` e a releitura trouxe 1 seguidor (`verified: true`); a 2ª chamada devolveu `unchanged`.
-- MEDIDO AO VIVO 2026-12-08 assignee.unassigned: `assignee.unassigned --team SAC` devolveu TSV com cabeçalho e 169 cards abertos sem responsável, o SAC-1018 entre eles, rc 3; `--format json --limit 3` declarou `truncated: true` e saiu rc 3; `--format xml` saiu rc 2.
-- MEDIDO AO VIVO 2026-12-08 item.create --assignee --requester: o SAC-1021 nasceu com o responsável, a 1ª linha `Solicitante:` antes do corpo preservado e `watcher_applied: true`; `--assignee` inexistente saiu rc 1 sem criar card; sem `--assignee` o create avisou em stderr e com `TM_ASSIGNEE_GUARD=refuse` saiu rc 2 sem criar (a busca pelo título achou 0).
+setAssignee(taskId, person) → `tm.sh assignee.set <ID> <pessoa>|--clear`: `issueUpdate(assigneeId)` (`null` no `--clear`), relido.
+getAssignees(taskId?) → `tm.sh assignee.list [<ID>]`: responsável, `subscribers` e a linha `Solicitante:`; sem ID, os `users` ativos.
+addWatcher(taskId, person) → `tm.sh watcher.add <ID> <pessoa>`: `issueSubscribe`, idempotente, relido (teto: 100 `subscribers`).
+listUnassigned(filter) → `tm.sh assignee.unassigned`: `issues(filter:{assignee:{null:true}})` abertas; TSV, rc 0/3/1/2.
 
 ## 🧪 Exemplos de Uso
 
