@@ -2,7 +2,7 @@
 branch: feat/baton-snapshot-alarms-615
 pr: pendente
 date: 2026-12-07
-reviewed_diff_sha256: 57ed7053bcf75c7d41c2430acb731cd591e6b90f0d943225978b3333f57790aa
+reviewed_diff_sha256: 5dfed58e9963cec102ccf01c98997dfe287652955d976485f476fb9c3c1d9101
 reviewed_code_sha256: 8d8fa1b9061f421e79c14da019a533b99d1a99d9b50c1a33e0a71187b5e4c683
 reviewed_head: 2ef98fa15
 findings_total: 20
