@@ -3,7 +3,7 @@ branch: chore/register-onion-central
 pr: 1863
 date: 2026-12-08
 reviewed_diff_sha256: pendente
-reviewed_head: 517e313ca
+reviewed_head: d77c4704a
 findings_total: 7
 findings_real: 1
 findings_blocking: 1
@@ -13,7 +13,7 @@ findings_fixed: 1
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: general-purpose sonnet (refutador isolado, só leitura, mktemp, sem o contexto da conversa), 1 passada no head 517e313ca
+reviewer: general-purpose sonnet (refutador isolado, só leitura, mktemp, sem troca de HEAD), 2 passadas — a 1ª no head 517e313ca (REJECTED, mapa ausente), a 2ª só no delta da cura no head rebaseado d77c4704a (APPROVED)
 nota: "registro da peça onion-central no members.yaml; o único achado real (membro fora do mapa de nomes, members-validate rc 1) foi curado no commit seguinte, com members-validate rc 0 medido pelo core"
 ---
 
@@ -36,5 +36,5 @@ nota: "registro da peça onion-central no members.yaml; o único achado real (me
 
 ## Limites declarados
 
-- A cura do achado 1 não teve segunda passada do refutador: ela é exatamente a que ele prescreveu, e o validador que acusava sai rc 0 agora.
+- A cura do achado 1 teve uma 2ª passada isolada só no delta do mapa, no head rebaseado d77c4704a: APPROVED, members-validate rc 0 (47 membros). Ressalva dela: não conferiu o formato que a guarda de rename pede para a linha do mapa.
 - Os checks das REGRAS 36, 106 e 119 não rodaram isolados na passada; o lint do pr-finalize e o CI os rodam.
