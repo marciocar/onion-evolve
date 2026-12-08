@@ -2,7 +2,8 @@
 branch: chore/register-onion-central
 pr: 1863
 date: 2026-12-08
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 389697123c6dba86dbfd889c4ddb8b280f80e4053b7831bc2ed5c0d790ac9979
+reviewed_code_sha256: 1414a65996da25c0f7252e9fc5a542be06327419a1fdb41a24b2e2b737a11aea
 reviewed_head: d77c4704a
 findings_total: 7
 findings_real: 1
