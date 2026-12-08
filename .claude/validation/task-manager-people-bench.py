@@ -642,6 +642,29 @@ def k_guard_modes(d):
     return bad([(rcw == 0 and "sem --assignee" in ew, f"warn: rc={rcw} {ew[:80]}"), (rci == 2, f"inválido rc={rci}")])
 
 
+def k_me(d):
+    r = _kg_root()
+    rc, _, _, err = run(d, "kg", None, "item.create", "--title", "X", "--assignee", "me", kg_root=r)
+    rcl, out, _, _ = run(d, "kg", None, "item.list", kg_root=r)
+    return "" if rc == 2 and out and out["count"] == 0 else f"me no kg: rc={rc} cards={out and out['count']} {err[:100]}"
+
+
+def k_guard_unreadable(d):
+    r = _kg_root()
+    p = os.path.join(SCRATCH, "ilegivel.conf")
+    with open(p, "w", encoding="utf-8") as fh:
+        fh.write("TM_ASSIGNEE_GUARD=refuse\n")
+    os.chmod(p, 0)
+    try:
+        if os.access(p, os.R_OK):        # root lê tudo: o caso não se monta, e dizer verde seria mentir
+            return ""
+        rc, _, _, err = run(d, "kg", None, "item.create", "--title", "X", env_extra={"TM_ENV_FILE": p}, kg_root=r)
+    finally:
+        os.chmod(p, 0o600)
+    rcl, out, _, _ = run(d, "kg", None, "item.list", kg_root=r)
+    return "" if rc == 2 and out and out["count"] == 0 else f"configuração ilegível: rc={rc} cards={out and out['count']} {err[:100]}"
+
+
 def k_guard(d):
     r = _kg_root()
     rc, _, _, err = run(d, "kg", None, "item.create", "--title", "X", env_extra={"TM_ASSIGNEE_GUARD": "refuse"}, kg_root=r)
@@ -698,6 +721,8 @@ CASES = [
     ("k_unassigned", "kg: medidor ignora atribuído e fechado; rc 3 e rc 0", k_unassigned),
     ("k_guard", "kg: refuse rc 2 sem gravar card", k_guard),
     ("k_guard_modes", "kg: warn avisa e cria; valor inválido rc 2", k_guard_modes),
+    ("k_me", "kg: `me` sai rc 2 sem gravar (o armazém não tem dono de chave)", k_me),
+    ("k_guard_unreadable", "kg: configuração ilegível sai rc 2 sem gravar (a guarda não falha aberta)", k_guard_unreadable),
     ("k_guard_file", "kg: TM_ASSIGNEE_GUARD=refuse lido da configuração do repo (env-check --get) recusa sem gravar", k_guard_file),
 ]
 
@@ -743,6 +768,8 @@ MUTANTS = [
     ("clickup.py", '            _add_watcher(v["id"], requester)', '            pass', "c_create"),
     ("kg.py", '            xt["watchers"] = [o["requester"]]', '            pass', "k_create"),
     ("clickup.py", '            return raw.strip()[len(REQUESTER_PREFIX):].strip() if', '            return None if', "c_list"),
+    ("kg.py", '    if p.lower() == "me":', '    if False:', "k_me"),
+    ("kg.py", '        if r.returncode == 4:', '        if False:', "k_guard_unreadable"),
 ]
 
 

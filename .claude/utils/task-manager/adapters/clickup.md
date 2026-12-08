@@ -878,6 +878,9 @@ o hub relatou fica visível, nunca calada).
 
 ### `listUnassigned(filter)` — `tm.sh assignee.unassigned [--list <id>] [--space <id>] [--team <ws>] [--limit N] [--format tsv|json]`
 
+Não medido: «aberto» aqui é `include_closed=false`; uma task em status do grupo *done* que não seja *closed* pode
+entrar como aberta sem dono (o Linear e o kg excluem `completed`). Conferir ao medir ao vivo.
+
 `GET /team/{id}/task` paginado com `include_closed=false`, filtro LOCAL de `assignees` vazio. TSV e rc 0/3.
 
 ### `item.create --assignee <pessoa> --requester <pessoa>`

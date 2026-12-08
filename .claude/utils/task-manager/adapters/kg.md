@@ -88,6 +88,10 @@ confere o `--expected-sha256`: sha velho é conflito. Um texto que começa com `
 separador `--`. As listas usam os envelopes do adapter do Linear: `item.list` e `search.query` em `issues`,
 `comment.list` em `comments` e `hierarchy.subtask_list` em `subtasks`, todos com `count`.
 
+Pessoas (SAC-1007): a pessoa é texto (e-mail ou nome); `me` sai rc 2, porque o armazém não tem dono de chave. A guarda
+`TM_ASSIGNEE_GUARD` vem do ambiente ou da configuração do repo pelo `env-check.sh --get`; configuração ilegível sai rc 2
+sem gravar.
+
 ## Concorrência
 
 - `item.create`, `hierarchy.subtask_create` e `comment.add` relêem e tentam de novo no conflito: não dependem do que

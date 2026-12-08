@@ -383,6 +383,11 @@ De onde vem: sinal do hub de 08/12, 29 cards abertos em 48 h sem responsável (2
   busca é local, pelo teto de páginas; no Linear, pela paginação cortada). Com achado e truncado, rc 3 e o aviso em stderr.
 - **Fora da guarda**: `hierarchy.subtask_create` não passa pela guarda nem aceita `--assignee` nesta fatia; a subtarefa
   sem dono aparece no medidor.
+- **`me` no kg**: o armazém não tem dono de chave, então `me` sai rc 2 (passe e-mail ou nome).
+- **O solicitante mora na descrição** (Linear e ClickUp): `item.update --description` que reescreve o corpo apaga a
+  linha `Solicitante:`, e o `assignee.list` passa a devolver `requester: null`. O seguidor continua.
+- **Resposta malformada no Linear**: o medidor do Linear não tem teto de páginas; o rc 1 por «paginação cortada» é
+  defesa contra página que diz haver mais e não dá cursor.
 - **Teto declarado**: o seguidor do ClickUp vai por `PUT /task/{id}` com `watchers {add, rem}` (documentado na
   referência v2) e o hub relatou recusa pela API; o executável relê e sai rc 1 nomeado se não aplicou. Sem chave
   do ClickUp no core, as quatro capacidades lá ficam `unverified`.

@@ -663,6 +663,9 @@ def setting(key):
     if not val and cfg:
         r = subprocess.run(["bash", str(HERE.parent / "env-check.sh"), "--env", cfg, "--get", key],
                            capture_output=True, text=True, timeout=15)
+        if r.returncode == 4:
+            # configuração que existe e não se lê: tratar como vazia faria um `refuse` declarado virar `warn` em silêncio
+            raise TmError(f"não dá para ler {key} da configuração do repo (arquivo ilegível): nada foi gravado", 2)
         val = r.stdout.strip() if r.returncode == 0 else ""
     return val
 
@@ -671,6 +674,9 @@ def person(raw):
     p = (raw or "").strip()
     if not p or "\n" in p or "\r" in p:
         raise TmError("pessoa vazia ou com quebra de linha: passe e-mail ou nome", 2)
+    if p.lower() == "me":
+        # no Linear e no ClickUp `me` é o dono da chave; o armazém não tem chave, e gravar o texto «me» tiraria o card do medidor
+        raise TmError("o armazém kg não tem dono de chave: `me` não resolve aqui; passe e-mail ou nome", 2)
     return p
 
 
