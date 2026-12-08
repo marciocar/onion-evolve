@@ -463,7 +463,9 @@ def work_cover(st, after, phases):
     miss, cover = [], []
     for n, sub in phases:
         ph = re.compile(rf'(?<![\w])(?:fase|phase)\s*{n}(?!\d)', re.I)
-        bare = re.compile(rf'(?<![\w-]){re.escape(st["card"])}\s+{n}(?![\w.-])')
+        # o número logo depois do card, nas formas naturais (`SAC-9: 1`, `` `SAC-9` 1 ``, `#1`, `01`, `<1>` copiado da
+        # dica, `1.` no fim da frase, `1ª`); nunca outro número (`12`), decimal ou faixa (`1.5`, `1-2`), nem palavra (`1x`)
+        bare = re.compile(rf'(?<![\w-]){re.escape(st["card"])}`?\s*:?\s*[#<]?0*{n}>?(?![0-9_]|[.,-][0-9]|[^\W\d_ªº])')
         hits = [r for r in recs if receipt_card(r) == sub or (receipt_card(r) == st['card'] and
                 (sub in (r.get('cards') or []) or ph.search(str(r.get('args') or ''))
                  or bare.search(str(r.get('args') or ''))))]
