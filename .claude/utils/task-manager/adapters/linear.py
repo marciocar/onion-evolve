@@ -1471,8 +1471,8 @@ def _issue_people(ident):
 def _reread_until(ident, ok, what):
     """Relê com as pausas do REREAD_PAUSES até `ok(issue)`; a declaração da mutação não é a prova."""
     after = None
-    for pause in REREAD_PAUSES:
-        time.sleep(pause)
+    for wait in REREAD_PAUSES:
+        time.sleep(wait)
         try:
             after = _issue_people(ident)
         except TmError as e:
@@ -1576,28 +1576,28 @@ def v_assignee_unassigned(args):
     if fmt not in ("tsv", "json"):
         raise TmError(f"--format inválido: '{fmt}' (tsv ou json)", 2)
     limit = _non_negative_int("--limit", o.get("limit", str(UNASSIGNED_DEFAULT_LIMIT)))
-    if limit < 1:
+    if not limit:
         raise TmError("--limit exige ao menos 1", 2)
     state = {"in": _state_types(o["state-type"])} if "state-type" in o else {"nin": ["completed", "canceled"]}
     flt = {"assignee": {"null": True}, "state": {"type": state}}
     if o.get("team"):
-        flt["team"] = {"id": {"eq": _team_id(o["team"])}}
+        flt["team"] = {"id": {"eq": _team_id(team_hint=o["team"])}}
     if o.get("project"):
-        flt["project"] = {"id": {"eq": _project(o["project"])["id"]}}
-    nodes, cursor, truncated = [], None, False
+        flt["project"] = {"id": {"eq": _project(o["project"]).get("id")}}
+    nodes, cursor = [], None
     while True:
         conn = gql("query($f:IssueFilter,$n:Int!,$after:String){ issues(filter:$f, first:$n, after:$after){ "
                    "nodes { identifier title url createdAt state { name type } } pageInfo { hasNextPage endCursor } } }",
                    {"f": flt, "n": min(PAGE_SIZE, limit - len(nodes)), "after": cursor})["issues"]
         nodes.extend(conn["nodes"])
         info = conn.get("pageInfo") or {}
-        if not info.get("hasNextPage"):
-            break
-        if len(nodes) >= limit or not info.get("endCursor"):
-            truncated = True
-            print(f"tm (linear): assignee.unassigned truncado em {len(nodes)} issue(s); suba --limit", file=sys.stderr)
+        more = bool(info.get("hasNextPage"))
+        truncated = more and (len(nodes) >= limit or not info.get("endCursor"))
+        if not more or truncated:
             break
         cursor = info["endCursor"]
+    if truncated:
+        print(f"tm (linear): assignee.unassigned truncado em {len(nodes)} issue(s); suba --limit", file=sys.stderr)
     rows = [{"id": n["identifier"], "title": n["title"], "state": (n.get("state") or {}).get("name"),
              "created_at": n.get("createdAt"), "url": n.get("url")} for n in nodes]
     _emit_unassigned(rows, fmt, {"truncated": truncated, "filter": flt})

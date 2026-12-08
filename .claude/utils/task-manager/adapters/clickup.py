@@ -72,6 +72,10 @@ CAPABILITIES = [
     "search.query",
     "project.list",
     "project.read",
+    "assignee.set",
+    "assignee.list",
+    "watcher.add",
+    "assignee.unassigned",
     "id.validate",
 ]
 
@@ -567,6 +571,8 @@ def _create(o, parent=None):
         raise TmError("não sei em qual List criar: passe --list <id> ou defina CLICKUP_DEFAULT_LIST_ID (veja tm.sh project.list)", 2)
     if o.get("status"):
         body["status"] = _resolve_status(list_id, o["status"])
+    if o.get("_assignee_id") is not None:
+        body["assignees"] = [o["_assignee_id"]]   # Create Task aceita assignees: [int] (referência v2)
     # tags FORA do corpo: aplicadas depois, pelo endpoint próprio, e conferidas na releitura
     created = api("POST", f"/list/{list_id}/task", None, body)
     if not created.get("id"):
@@ -608,12 +614,36 @@ CREATE_OPTS = ["title", "description", "list", "parent", "priority", "due", "sta
 
 
 def v_item_create(args):
-    o, _ = _opts(args, CREATE_OPTS)
+    o, _ = _opts(args, CREATE_OPTS + ["assignee", "requester"])
     if not o.get("title"):
         raise TmError("uso: tm.sh item.create --title <t> [--description <markdown>] [--list <id>] [--parent <ID>] "
                       "[--priority 1-4|urgent|high|normal|low] [--due ISO] [--start ISO] [--time-estimate <min>] "
-                      "[--tags a,b] [--status <nome>]", 2)
-    return _create(o, o.get("parent"))
+                      "[--tags a,b] [--status <nome>] [--assignee <pessoa>] [--requester <pessoa>]", 2)
+    _assignee_guard(o)
+    # pessoas resolvidas ANTES da escrita: pessoa ambígua ou inexistente não deixa task pela metade
+    assignee = _person(o["assignee"]) if o.get("assignee") else None
+    requester = _person(o["requester"]) if o.get("requester") else None
+    if requester:
+        o["description"] = _with_requester_line(o.get("description"), requester)
+    if assignee:
+        o["_assignee_id"] = assignee["id"]
+    v = _create(o, o.get("parent"))
+    if assignee:
+        got = _ids(_task_raw(v["id"]).get("assignees"))
+        if assignee["id"] not in got:
+            raise TmError(f"o ClickUp criou a task {v['id']} e o responsável não voltou (pedido {_label(assignee)}); "
+                          f"confira com tm.sh assignee.list {v['id']}")
+        v["assignee"] = _people_view(assignee)
+    if requester:
+        v["requester"] = _people_view(requester)
+        try:
+            _add_watcher(v["id"], requester)
+            v["watcher_applied"] = True
+        except TmError as e:
+            # a task existe e a linha Solicitante: ficou; o seguidor que faltou é dito, nunca calado
+            print(f"tm (clickup): aviso: task {v['id']} criada, mas o solicitante não virou seguidor: {e}", file=sys.stderr)
+            v["watcher_applied"] = False
+    return v
 
 
 def v_subtask_create(args):
@@ -852,6 +882,209 @@ def v_id_validate(args):
     return {"id": args[0], "valid": True, "kind": "custom" if CUSTOM_ID_RE.match(args[0]) else "native"}
 
 
+# ── pessoas: responsável, seguidor e solicitante (SAC-1007) ─────────────────────────────────────────
+# Referência v2 lida em 2026-12-08: Create Task aceita assignees:[int] e NÃO aceita watchers; Update Task aceita
+# assignees {add, rem} e watchers {add, rem}, ambos com add e rem obrigatórios; Get Tasks não filtra sem-responsável;
+# GET /team traz members[].user {id:int, username, email}; GET /user traz o dono do token. Sem chave no core: NÃO medido.
+GUARD_MODES = ("warn", "refuse", "off")
+REQUESTER_PREFIX = "Solicitante:"
+UNASSIGNED_DEFAULT_LIMIT = 500
+
+
+def _people_view(u):
+    return {"id": u.get("id"), "name": u.get("username"), "email": u.get("email")} if isinstance(u, dict) else None
+
+
+def _label(u):
+    return u.get("email") or u.get("username") or str(u.get("id"))
+
+
+def _ids(users):
+    out = []
+    for u in users or []:
+        uid = u.get("id") if isinstance(u, dict) else u
+        if str(uid).isdigit():
+            out.append(int(uid))
+    return out
+
+
+def _members(ws=None):
+    ws = _workspace(ws)
+    for t in api("GET", "/team").get("teams") or []:
+        if str(t.get("id")) == str(ws):
+            return [m.get("user") or {} for m in t.get("members") or []]
+    raise TmError(f"workspace {ws} não está entre os visíveis ao token (GET /team)")
+
+
+def _person(ref):
+    """`me`, e-mail, id inteiro, ou username exato e único. Ambíguo ou não achado: rc 1 com as opções."""
+    ref = (ref or "").strip()
+    if not ref:
+        raise TmError("pessoa vazia: passe e-mail, id, nome ou me", 2)
+    if ref.lower() == "me":
+        u = api("GET", "/user").get("user") or {}
+        if not str(u.get("id", "")).isdigit():
+            raise TmError("GET /user não devolveu o dono do token")
+        return {**u, "id": int(u["id"])}
+    members = _members()
+    if ref.isdigit():
+        hit = [u for u in members if str(u.get("id")) == ref]
+    elif "@" in ref:
+        hit = [u for u in members if (u.get("email") or "").lower() == ref.lower()]
+    else:
+        hit = [u for u in members if (u.get("username") or "").lower() == ref.lower()]
+    if len(hit) == 1:
+        return {**hit[0], "id": int(hit[0]["id"])}
+    if not hit:
+        raise TmError(f"pessoa não encontrada entre os membros do workspace: '{ref}' (veja tm.sh assignee.list)")
+    opts = "; ".join(f"{u.get('username')} <{u.get('email')}> {u.get('id')}" for u in hit)
+    raise TmError(f"pessoa ambígua: '{ref}' casa {len(hit)} membros ({opts}); passe o e-mail ou o id")
+
+
+def _assignee_guard(o):
+    """Task sem responsável: aviso por padrão; recusa (rc 2, antes da rede) só com TM_ASSIGNEE_GUARD=refuse."""
+    mode = (_setting("TM_ASSIGNEE_GUARD") or "warn").strip().lower()
+    if mode not in GUARD_MODES:
+        raise TmError(f"TM_ASSIGNEE_GUARD inválido: '{mode}' (warn, refuse ou off)", 2)
+    if o.get("assignee") or mode == "off":
+        return
+    if mode == "refuse":
+        raise TmError("item.create sem --assignee: este repo declara TM_ASSIGNEE_GUARD=refuse e task não nasce sem "
+                      "responsável. Passe --assignee <pessoa> (veja tm.sh assignee.list); nada foi criado", 2)
+    print("tm (clickup): aviso: item.create sem --assignee, a task nasce sem responsável "
+          "(--assignee <pessoa>; TM_ASSIGNEE_GUARD=refuse recusa, off silencia)", file=sys.stderr)
+
+
+def _with_requester_line(description, person):
+    line = f"{REQUESTER_PREFIX} {person.get('username') or person['id']} <{person.get('email') or person['id']}>"
+    return line + ("\n\n" + description if description else "")
+
+
+def _requester_of(description):
+    for raw in (description or "").splitlines():
+        if raw.strip():
+            return raw.strip()[len(REQUESTER_PREFIX):].strip() if raw.strip().startswith(REQUESTER_PREFIX) else None
+    return None
+
+
+def _people_of(t):
+    return {"task": t.get("id"), "custom_id": t.get("custom_id"), "name": t.get("name"), "url": t.get("url"),
+            "assignees": [_people_view(u) for u in t.get("assignees") or []],
+            "watchers": [_people_view(u) for u in t.get("watchers") or []],
+            "requester": _requester_of(t.get("markdown_description") or t.get("text_content") or t.get("description"))}
+
+
+def _add_watcher(task_id, person):
+    _put(task_id, {"watchers": {"add": [person["id"]], "rem": []}})
+    after = _task_raw(task_id)
+    if person["id"] not in _ids(after.get("watchers")):
+        raise TmError(f"o ClickUp respondeu ao PUT de watchers e {_label(person)} não voltou entre os seguidores da task "
+                      f"{task_id} (o hub relatou essa recusa em 2026-12-08); a API não aplicou")
+    return after
+
+
+def v_assignee_set(args):
+    if len(args) != 2 or args[0].startswith("-") or (args[1].startswith("-") and args[1] != "--clear"):
+        raise TmError("uso: tm.sh assignee.set <ID> <pessoa>|--clear", 2)
+    t = _task_raw(args[0])
+    person = _person(args[1]) if args[1] != "--clear" else None
+    want = [person["id"]] if person else []
+    cur = _ids(t.get("assignees"))
+    if sorted(cur) == want:
+        return {**_people_of(t), "unchanged": True}
+    # substitui (a mesma semântica do Linear): add o novo, rem os outros
+    _put(t["id"], {"assignees": {"add": [i for i in want if i not in cur], "rem": [i for i in cur if i not in want]}})
+    after = _task_raw(t["id"])
+    if sorted(_ids(after.get("assignees"))) != want:
+        raise TmError(f"o ClickUp respondeu ao PUT e os responsáveis da task {t['id']} voltaram "
+                      f"{_ids(after.get('assignees'))}, pedido {want}")
+    return {**_people_of(after), "verified": True}
+
+
+def v_assignee_list(args):
+    o, pos = _opts(args, ["query", "team"])
+    if len(pos) > 1:
+        raise TmError("uso: tm.sh assignee.list [<ID>] [--query <texto>] [--team <workspace>]", 2)
+    if pos:
+        if o:
+            raise TmError("assignee.list <ID> não aceita filtros: a task tem só as pessoas dela", 2)
+        return _people_of(_task_raw(pos[0]))
+    people = [_people_view(u) for u in _members(o.get("team"))]
+    if o.get("query"):
+        q = o["query"].lower()
+        people = [p for p in people if q in (p["name"] or "").lower() or q in (p["email"] or "").lower()]
+    return {"count": len(people), "truncated": False, "people": people}
+
+
+def v_watcher_add(args):
+    if len(args) != 2 or any(a.startswith("-") for a in args):
+        raise TmError("uso: tm.sh watcher.add <ID> <pessoa>", 2)
+    t = _task_raw(args[0])
+    person = _person(args[1])
+    if person["id"] in _ids(t.get("watchers")):
+        return {**_people_of(t), "unchanged": True}
+    return {**_people_of(_add_watcher(t["id"], person)), "verified": True}
+
+
+def _tsv_cell(v):
+    return re.sub(r"[\t\r\n]+", " ", str(v if v is not None else ""))
+
+
+def v_assignee_unassigned(args):
+    o, pos = _opts(args, ["team", "list", "space", "limit", "format"])
+    if pos:
+        raise TmError("uso: tm.sh assignee.unassigned [--list <id>] [--space <id>] [--team <workspace>] [--limit N] "
+                      "[--format tsv|json]", 2)
+    fmt = o.get("format", "tsv")
+    if fmt not in ("tsv", "json"):
+        raise TmError(f"--format inválido: '{fmt}' (tsv ou json)", 2)
+    try:
+        limit = int(o.get("limit", str(UNASSIGNED_DEFAULT_LIMIT)))
+    except ValueError:
+        raise TmError(f"--limit exige inteiro: '{o.get('limit')}'", 2)
+    if limit < 1:
+        raise TmError("--limit exige ao menos 1", 2)
+    ws = _workspace(o.get("team"))
+    # o endpoint não filtra sem-responsável: filtro LOCAL, página a página (filtro aceito e ignorado mentiria)
+    base = {"include_closed": "false", "subtasks": "true"}
+    if o.get("list"):
+        base["list_ids[]"] = o["list"]
+    if o.get("space"):
+        base["space_ids[]"] = o["space"]
+    rows, page, truncated = [], 0, False
+    while True:
+        r = api("GET", f"/team/{ws}/task", dict(base, page=str(page)))
+        tasks = r.get("tasks") or []
+        for t in tasks:
+            if t.get("assignees"):
+                continue
+            rows.append({"id": t.get("custom_id") or t.get("id"), "title": t.get("name"),
+                         "state": (t.get("status") or {}).get("status") if isinstance(t.get("status"), dict) else t.get("status"),
+                         "created_at": _iso(t.get("date_created")) if t.get("date_created") else None, "url": t.get("url")})
+        last = r.get("last_page")
+        end = not tasks or last is True or (last is None and len(tasks) < SEARCH_PAGE)
+        if end:
+            break
+        if len(rows) >= limit:
+            truncated = True
+            break
+        page = page + 1
+        if page >= SEARCH_MAX_PAGES:
+            truncated = True
+            break
+    if len(rows) > limit:
+        truncated, rows = True, rows[:limit]
+    if truncated:
+        print(f"tm (clickup): assignee.unassigned truncado em {len(rows)} task(s) ({page + 1} página(s)); suba --limit", file=sys.stderr)
+    if fmt == "json":
+        print(json.dumps({"count": len(rows), "truncated": truncated, "workspace": ws, "tasks": rows}, ensure_ascii=False, indent=2))
+    else:
+        print("id\ttitle\tstate\tcreated_at\turl")
+        for x in rows:
+            print("\t".join(_tsv_cell(x[k]) for k in ("id", "title", "state", "created_at", "url")))
+    raise SystemExit(3 if rows else 0)
+
+
 VERBS = {
     "item.create": v_item_create,
     "item.read": v_item_read,
@@ -869,6 +1102,10 @@ VERBS = {
     "search.query": v_search_query,
     "project.list": v_project_list,
     "project.read": v_project_read,
+    "assignee.set": v_assignee_set,
+    "assignee.list": v_assignee_list,
+    "watcher.add": v_watcher_add,
+    "assignee.unassigned": v_assignee_unassigned,
     "id.validate": v_id_validate,
 }
 assert sorted(VERBS) == sorted(CAPABILITIES), "CAPABILITIES e VERBS divergem"
