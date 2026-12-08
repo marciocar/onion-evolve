@@ -1,0 +1,173 @@
+{
+ "criteria": [
+  {
+   "id": "CU1_CITACAO_DIVERGE",
+   "when": "data/2.1.339.txt não bate byte a byte com a seção ## 2.1.339 do CHANGELOG oficial, ou um nó cita texto ou linha (l.N) que não está lá",
+   "check": "diff <(curl -s https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md | awk '$0==\"## 2.1.339\"{f=1;print;next} /^## /{f=0} f') data/2.1.339.txt; sed -n Np data/2.1.339.txt para cada l.N citada"
+  },
+  {
+   "id": "CU2_MEDICAO_NAO_REPRODUZ",
+   "when": "o comando citado em verified_against, re-executado no vivo, devolve outro número ou outro estado",
+   "check": "re-executar: claude --version; os greps e leituras citados em verified_against de cada nó; bash .claude/validation/currency-census.sh . --table para a versão do SDK bridge"
+  },
+  {
+   "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+   "when": "o nó afirma que um item toca (ou não toca) a casa sem nomear a superfície medida, ou a superfície citada não existe ou não faz o que o nó diz",
+   "check": "ler label e verified_against e conferir no core por grep -n ou leitura do hook, do script, do settings, do comando e do workflow"
+  },
+  {
+   "id": "CU4_SUPERACAO_SEM_ALVO_OU_ERRADA",
+   "when": "a rodada supera nó da r30 que não existe ou cujo estado ainda vale, ou deixa de superar nó da r30 cujo estado a medição de hoje derrubou",
+   "check": "grep -n 'id: <NO>' docs/evolution/research/radar-E3-2026-12-05-r30/radar-E3-2026-12-05-r30.kg.yaml e comparar com a medição de hoje"
+  },
+  {
+   "id": "CU5_OMISSAO_DO_DELTA",
+   "when": "um item do delta 2.1.339 toca superfície real do core e a rodada não o mediu nem o declarou em NÃO-VERIFICADOS",
+   "check": "ler data/2.1.339.txt e, para cada candidato ausente, medir a superfície no core (.claude/settings.json, .claude/hooks, comandos, skills, ops/, .github/workflows)"
+  },
+  {
+   "id": "CU6_VAZAMENTO_EM_REPO_PUBLICO",
+   "when": "o grafo traz nome de cliente ou de pessoa, caminho de máquina, IP, hostname ou e-mail",
+   "check": "grep -rnE '/home/|/tmp/|~/|@[a-z0-9.-]+\\.[a-z]' na pasta da rodada fora de data/2.1.339.txt; bash .claude/validation/kg-contract-check.sh <grafo>"
+  },
+  {
+   "id": "CU7_EFEITO_AFIRMADO_SEM_MEDIR_A_VERSAO",
+   "when": "o nó afirma efeito da 2.1.339 como observado em sessão viva quando a medição rodou em processo 2.1.337, ou num caminho que a medição não exercitou, sem declarar o caminho não medido",
+   "check": "ler label, narrative e verified_against e conferir a versão do processo que mediu; para o Remote Control, medir numa sessão 2.1.339 (claude --version; a chave de Remote Control nos settings do usuário e os gerenciados; o transcript da sessão que reiniciou em 2.1.339 mostra /remote-control manual ou ligação automática)"
+  }
+ ],
+ "verdicts": [
+  {
+   "alvo": "E_DELTA_DA_RODADA",
+   "veredito": "SUSTENTA",
+   "criterio": {
+    "id": "CU1_CITACAO_DIVERGE",
+    "comando": "diff <(curl -s https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md | awk '$0==\"## 2.1.339\"{f=1;print;next} /^## /{f=0} f') data/2.1.339.txt && echo DIFF_EMPTY; wc -l < data/2.1.339.txt; grep -c '^- ' data/2.1.339.txt"
+   },
+   "motivo": "Diff vazio contra o CHANGELOG oficial; 126 linhas e 123 itens batem com o verified_against, e as seis citações dos nós estão nas linhas 12, 36, 37, 53, 54 e 56."
+  },
+  {
+   "alvo": "E_LINUX_START_REQS_VPS_OK",
+   "veredito": "SUSTENTA",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "claude --version; sysctl -n vm.overcommit_memory; ulimit -s; ulimit -d"
+   },
+   "motivo": "Reproduzido com números idênticos (2.1.339 com rc 0, overcommit 0, pilha 8192 KB, -d unlimited), mas na máquina do notebook; a VPS e as unidades de serviço dela não são alcançáveis daqui."
+  },
+  {
+   "alvo": "E_WORKTREE_REMOVAL_FIX_TOUCHES_ISOLATION",
+   "veredito": "SUSTENTA",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "grep -n isolation .claude/commands/meta/orchestrate.md; grep -n worktree .claude/skills/onion-orchestration/SKILL.md"
+   },
+   "motivo": "As linhas 106, 173 e 276 se reproduzem, e a SKILL.md:281-292 reforça o isolation:'worktree' (refutador e mutação com sobreposição); a pasta .claude/worktrees/agent-* não existe nesta máquina e só se confere na VPS."
+  },
+  {
+   "alvo": "E_STOP_HOOKS_READ_TRANSCRIPT",
+   "veredito": "SUSTENTA",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "for f in stop-merge-command-precheck.sh stop-superacao-guard.sh rule-title-in-prose.sh house-code-gloss.sh stop-baton-dispatch-guard.sh; do grep -c last_assistant_message .claude/hooks/$f; grep -c transcript_path .claude/hooks/$f; done; grep -rln last_assistant_message .claude ops"
+   },
+   "motivo": "Os 5 Stop hooks registrados no settings têm 0 ocorrências de last_assistant_message e 2 a 3 de transcript_path, e nenhum arquivo do core lê o campo."
+  },
+  {
+   "alvo": "Q_STOP_HOOKS_EMPTY_TURN_SAME_CLASS",
+   "veredito": "SUSTENTA",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "python3 -I - <transcript sintético: turno 1 com texto, turno 2 só tool_use+tool_result+thinking> .claude/hooks/lib/transcript-tail.py  # tt.tail_until(tp, tt.has_text) -> 'RESPOSTA DO TURNO ANTERIOR'"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "A resposta já medida: rule-title-in-prose.sh (_last_text) e stop-superacao-guard.sh usam tail_until(tp, has_text) sem parar no começo do turno e julgam a resposta do turno ANTERIOR quando o turno termina sem texto; stop-merge-command-precheck.sh e stop-baton-dispatch-guard.sh cortam em is_prompt, e house-code-gloss.sh usa is_turn_start.",
+    "medida": "Fixture jsonl de 6 linhas em mktemp com o lib real carregado por importlib: devolveu o texto do turno 1; grep -n 'is_turn_start\\|tail_until' nos 5 hooks."
+   },
+   "motivo": "A pergunta procede, e a leitura do código com o fixture responde SIM para 2 dos 5 hooks: dá para fechar a pergunta e abrir a cura."
+  },
+  {
+   "alvo": "E_REMOTE_CONTROL_ASKS_AT_STARTUP",
+   "veredito": "EXAGERA",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "curl -sL https://code.claude.com/docs/en/remote-control.md | sed -n 201,216p; curl -sL https://code.claude.com/docs/en/settings-reference.md | grep -n -A6 '### `remoteControlAtStartup`'; grep -n -i remote ~/.claude/settings.json; sed -n 80p ~/.claude/settings.json"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "A doc oficial: remoteControlAtStartup true no ~/.claude/settings.json do usuário OU no managed liga o auto-connect; o 'default' que agora pergunta é o padrão do Claude Code, não a escolha explícita do usuário.",
+    "medida": "Procurado nas páginas oficiais remote-control.md §Enable Remote Control for all sessions e settings-reference §remoteControlAtStartup: corrigem a leitura, mas o efeito na VPS só se mede lá depois do restart; nesta máquina a chave não existe em nenhuma camada e o RC foi ligado à mão (transcript linhas 1242-1246)."
+   },
+   "motivo": "A citação é exata, mas o 'só MDM ou managed-settings ligam sem perguntar' é inferência que o CHANGELOG não diz e a doc oficial contradiz, e a linha 80 citada não se reproduz desta máquina (aqui é \"tui\")."
+  },
+  {
+   "alvo": "Q_REMOTE_CONTROL_USER_SETTING_STILL_AUTO",
+   "veredito": "SUSTENTA",
+   "criterio": {
+    "id": "CU7_EFEITO_AFIRMADO_SEM_MEDIR_A_VERSAO",
+    "comando": "claude --version; grep -o -i -E '\"[a-z]*(startup|remote)[a-z]*\"\\s*:\\s*(true|false)' ~/.claude.json ~/.claude/settings.json; ls /etc/claude-code; python3 -I (versões e local_command/bridge_status em da sessão do notebook reiniciada em 2.1.339)"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "Medir numa sessão da VPS reaberta em 2.1.339 com remoteControlAtStartup true no settings do usuário: bridge_status sem local_command /remote-control antes dele significa ligação automática.",
+    "medida": "No notebook, em 2.1.339, nenhuma camada tem a chave (usuário, ~/.claude.json, managed ausente, projeto), e o transcript mostra /remote-control manual 5 s depois do restart (linha 1242, 22:42:55Z), igual à partida em 2.1.331 (linha 101): esta máquina não testa a pergunta; a doc oficial prevê que a VPS ainda liga sozinha."
+   },
+   "motivo": "A pergunta é legítima e segue aberta: o notebook não serve de teste, porque aqui o RC é sempre manual, e a resposta depende de medir na VPS."
+  },
+  {
+   "alvo": "E_CROSS_SESSION_LOSS_NOW_REPORTED",
+   "veredito": "EXAGERA",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "grep -rln -i 'subagent-message-can-be-lost' . ; grep -n -B3 -A3 subagent-message-can-be-lost docs/evolution/research/radar-E3-2026-12-02-r29/radar-E3-2026-12-02-r29.kg.yaml; sed -n 88p docs/evolution/research/radar-E3-2026-12-02-r29/data/2.1.333.txt"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "Ligar o item a uma superfície real do core que manda SendMessage a sessões vizinhas (.claude/commands/meta/baton.md, .claude/hooks/stop-baton-dispatch-guard.sh) e medir, depois do restart, se o aviso de mensagem perdida aparece quando a sessão destino termina antes de ler.",
+    "medida": "Procurado por grep em .claude, ops e docs/knowledge-base: nenhum hook ou script do core contorna a perda lendo transcript; a memória citada (subagent-message-can-be-lost-read-transcript, 18/11) só aparece nos grafos r29/r31, não está nesta máquina e trata da caixa de time/subagente, que a r29 ligou à cura da 2.1.333 l.88."
+   },
+   "motivo": "A citação é exata e o status open está honesto, mas 'fecha parte da perda calada que a casa contorna lendo transcript' liga o item a uma memória fora do repo e de outro mecanismo (caixa de time e subagente, não sessão vizinha)."
+  },
+  {
+   "alvo": "E_SDK_BRIDGE_16_BEHIND",
+   "veredito": "EXAGERA",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "grep -E '^## 2\\.1\\.3(2[3-9]|3[0-9])$' CHANGELOG.md; grep -cE '^## 2\\.1\\.3(2[4-9]|3[0-9])$' CHANGELOG.md  # = 14; bash .claude/validation/currency-census.sh . --table  # agent-sdk:bridge nao-medida"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "Rodar o censo como o operador na VPS (bash .claude/validation/currency-census.sh . --table) e medir no código implantado do bridge se ele exercita worktree ou SendMessage entre sessões.",
+    "medida": "Nesta máquina o censo dá agent-sdk:bridge nao-medida; a cópia local do bridge (de 2026-06-29, defasada) tem 0 ocorrências de worktree, isolation, SendMessage e ListAgents; o CHANGELOG lista 14 versões publicadas depois da 2.1.323 (2.1.324 e 2.1.338 não existem)."
+   },
+   "motivo": "São 14 versões publicadas, não 16; o 2.1.323 não se reproduz desta máquina; e 'as correções da worktree e da mensagem perdida não chegam' não mostra que o bridge exercita esses caminhos."
+  },
+  {
+   "alvo": "OMISSOES",
+   "veredito": "INFORMATIVO",
+   "itens": [
+    "Revisor do CI: o pin da action v1.0.290 (CLI 2.1.332) contra a v1.0.296 (CLI 2.1.337), medido pelo currency-census.sh; a r30 o tinha no nó de quem serve e a r31 não mede.",
+    "KB docs/knowledge-base/concepts/inter-session-channels-a2a.md:106 manda 'remoteControlAtStartup: true no settings do usuário': é a doutrina que o item do Remote Control (l.56) tornaria defasada se a leitura da rodada valesse, e não foi ligada.",
+    "l.55 (pedidos de permissão e perguntas esperam enquanto há mensagem não enviada): toca os caminhos que DIGITAM no painel por tmux send-keys e paste-buffer (.claude/hooks/lib/moat-judge.py:983, ops/onion-attach.sh, docs/knowledge-base/concepts/tmux-operation-guide.md); não medido.",
+    "l.15 (tarefas agendadas recorrentes pulando uma execução depois de resume ou restart): o /loop /meta:baton (baton.md:144) depois do /meta:restart; não medido.",
+    "l.2-l.3 (pergunta ao continuar conversa em outra conta ou organização; diálogo 'This session belongs to another account'; CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG): o --resume desatendido de ops/session-open.sh e ops/onion-attach.sh pode parar num prompt novo; grep do env no core deu rc 1 (0 ocorrências).",
+    "l.61-l.62 (/plugin install <nome>@<marketplace> instala em escopo de usuário direto; sessões abertas carregam plugins novos sozinhas): .claude/skills/onion-publish/SKILL.md:51-52 instrui '/plugin install onion@onion-plugins'; não medido.",
+    "l.48 (subagentes menos propensos a escolher modelo mais caro): vizinho da REGRA 3 (campo model: restrito à allowlist) e do frontmatter model dos agentes; não declarado.",
+    "l.13 (primeira mensagem depois de resume enviada e cobrada duas vezes): o caminho de restart por --resume da casa; não declarado.",
+    "Sem nó que liste o que foi medido sem tocar a casa (como o E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA da r30): por exemplo disableRemoteControl, updatedInput (hooks que editam a entrada), BUN_OPTIONS, promptCacheTtl e runner self-hosted (os 11 jobs rodam em ubuntu-latest), todos com 0 ocorrências medidas no core."
+   ]
+  },
+  {
+   "alvo": "SUPERACAO_DA_RODADA",
+   "veredito": "INFORMATIVO",
+   "decisao": "SUPERSEDES docs/evolution/research/radar-E3-2026-12-05-r30/radar-E3-2026-12-05-r30.kg.yaml#E_HOST_NA_2_1_337_PROCESSO_NA_2_1_334_BRIDGE_NA_2_1_323_REVISOR_NA_2_1_332_1205",
+   "razao": "A medição de hoje derruba o estado desse nó: o host em disco passou de 2.1.337 para 2.1.339 (claude --version aqui; 'disco 2.1.339' no E_DELTA), e o processo de 2.1.334 para 2.1.337/2.1.339 (o transcript da sessão do notebook muda para 2.1.339 na linha 1241). O bridge (2.1.323) e o revisor (v1.0.290) seguem iguais. Pelo precedente r29→r30, a rodada deve criar o nó de quem serve na 2.1.339 (bridge e revisor inclusos) como 'from' do SUPERSEDES; usar E_SDK_BRIDGE_16_BEHIND como 'from' cobriria só o bridge. A Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205 da r30 segue aberta e não cai."
+  }
+ ]
+}
