@@ -2,9 +2,8 @@
 branch: feat/caddy-static-panel-909
 pr: pendente
 date: 2026-12-07
-reviewed_diff_sha256: 4a3ab8207bfcabbdc514b1979e8213aa2f7cb3b36e785262ab442550ffcac4f2
-reviewed_code_sha256: 5d0c12aa616b0482e4d81b9df25bfdf0517d5a00658e1bc5b9ec79fd9378c3a8
-reviewed_head: 69099300c
+reviewed_diff_sha256: pendente
+reviewed_head: 53273adef
 findings_total: 12
 findings_real: 12
 findings_blocking: 6
@@ -15,7 +14,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "refutador isolado (subagente general-purpose opus, sem o contexto nem o raciocínio do autor, mandato de refutar; só leitura, rm só no próprio mktemp), em cinco passadas: e0b52cf2c, aff2a1dbd, 98140dd0c, 28f4edb98 e 53273adef"
-nota: "SAC-909. O vhost estático com senha do painel (linha file:<raiz>) entra no limite do repo do install-caddy-config. Cinco passadas do mesmo refutador isolado, com caddy adapt real e o Caddy servindo em loopback dentro do mktemp dele, sem /etc e sem o Caddy servido: REJECTED (3), REJECTED (3 + 1 da bancada), REJECTED (1 bloqueante + 1 não bloqueante), APPROVED (2 tetos, curados depois) e APPROVED (2 não bloqueantes: um caso de bancada curado e a senha literal, que vai para o SAC-923). Depois do APPROVED da 5ª mudou só a bancada (o tr2 recusa saída com Traceback) e o nó do grafo; o mesmo refutador conferiu esse delta em 69099300c (APPROVED, mutante q4 reprovando 137/1). Tokens e minutos são os relatos do refutador por passada (~119k+159k+178k+193k+215k; ~5+11+5+12+7 min), sem contar a sessão do autor."
+nota: "SAC-909. O vhost estático com senha do painel (linha file:<raiz>) entra no limite do repo do install-caddy-config. Cinco passadas do mesmo refutador isolado, com caddy adapt real e o Caddy servindo em loopback dentro do mktemp dele, sem /etc e sem o Caddy servido: REJECTED (3), REJECTED (3 + 1 da bancada), REJECTED (1 bloqueante + 1 não bloqueante), APPROVED (2 tetos, curados depois) e APPROVED (2 não bloqueantes: um caso de bancada curado e a senha literal, que vai para o SAC-923). Depois do APPROVED final mudou só a bancada (o tr2 recusa saída com Traceback; o mutante dele passou a morder). Tokens e minutos são os relatos do refutador por passada (~119k+159k+178k+193k+215k; ~5+11+5+12+7 min), sem contar a sessão do autor."
 ---
 
 # Passada adversarial: `feat/caddy-static-panel-909`
