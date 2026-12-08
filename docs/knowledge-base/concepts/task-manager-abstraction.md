@@ -306,6 +306,16 @@ NOVO_PROVIDER_WORKSPACE=
 
 ---
 
+## 👥 Pessoas: responsável, seguidor e solicitante (SAC-1007)
+
+Quatro capacidades opcionais do vocabulário (`interface.md` [§Pessoas](../../../.claude/utils/task-manager/interface.md#pessoas)):
+`assignee.set` (`setAssignee`), `assignee.list` (`getAssignees`), `watcher.add` (`addWatcher`) e o medidor
+`assignee.unassigned` (`listUnassigned`, saída TSV, rc 0 nenhum e 3 com item sem responsável). O `item.create` aceita
+`--assignee` e `--requester`; sem `--assignee` ele avisa, e `TM_ASSIGNEE_GUARD=refuse` na configuração do repo recusa
+com rc 2 antes da rede. Linear e kg executam e foram medidos; o ClickUp executa e segue `unverified` (sem chave no
+core); Jira, Asana e Zoho declaram `not_implemented`. No Linear e no ClickUp o solicitante vira seguidor e a linha
+`Solicitante:` no topo da descrição; no kg é o campo `x_task.requester`.
+
 ## 🔍 Validação de IDs
 
 O sistema detecta automaticamente o provedor pelo padrão do ID:

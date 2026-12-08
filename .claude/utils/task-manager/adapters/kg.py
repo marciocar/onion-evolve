@@ -715,8 +715,8 @@ def v_assignee_set(args):
             return {"verified": True}
         return UNCHANGED
     out = mutate(pos[0], change, f"tm assignee.set {pos[0]}", expected=o.get("expected_sha256"))
-    out["assignee"] = person_view(want)
-    return out
+    doc, _ = load(store(), pos[0])
+    return {**out, **people_of(pos[0], card_node(doc, pos[0]))}
 
 
 def v_watcher_add(args):

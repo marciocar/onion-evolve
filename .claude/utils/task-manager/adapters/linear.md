@@ -867,12 +867,13 @@ Com ID: `assignee`, `subscribers` e a linha `Solicitante:` do topo da descriçã
 
 ### `addWatcher(taskId, person)` — `tm.sh watcher.add <ID> <pessoa>`
 
-`issueSubscribe(id, userId)`; já seguidor não chama a mutação. Relido pelos `subscribers`.
+`issueSubscribe(id, userId)`; já seguidor não chama a mutação. Relido pelos `subscribers`. Teto declarado: a leitura traz os
+100 primeiros seguidores (`subscribers(first:100)`); num card com mais, a releitura pode não ver a pessoa e sair rc 1.
 
 ### `listUnassigned(filter)` — `tm.sh assignee.unassigned [--team KEY] [--project P] [--state-type a,b] [--limit N] [--format tsv|json]`
 
 `issues(filter:{assignee:{null:true}, state:{type:{nin:[completed, canceled]}}})`, paginado. TSV e rc 0 (nenhum) ou
-3 (achado), 1 erro, 2 uso.
+3 (achado), 1 erro, 2 uso. Paginação cortada antes do fim sem achado sai rc 1, nunca 0.
 
 ### `item.create --assignee <pessoa> --requester <pessoa>`
 

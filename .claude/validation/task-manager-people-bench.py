@@ -152,6 +152,8 @@ class LinHandler(http.server.BaseHTTPRequestHandler):
                 rows = [i for i in rows if i["state"]["type"] in tcond["in"]]
             nodes = [{"identifier": i["identifier"], "title": i["title"], "url": i["url"], "createdAt": i["createdAt"],
                       "state": i["state"]} for i in rows]
+            if st.get("cut"):   # página vazia que diz haver mais e não dá cursor: quem para aí não leu tudo
+                return self._reply({"data": {"issues": {"nodes": [], "pageInfo": {"hasNextPage": True, "endCursor": None}}}})
             return self._reply({"data": {"issues": {"nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": None}}}})
         if "issue(id" in q:
             i = find(v.get("id"))
@@ -443,6 +445,13 @@ def l_create_bad_person(d):
     return "" if rc == 1 and not cr else f"pessoa inexistente: rc={rc} creates={len(cr)} {err[:100]}"
 
 
+def l_unassigned_incomplete(d):
+    with Fake("linear") as f:
+        f.store["cut"] = True
+        rc, _, raw, err = run(d, "linear", f, "assignee.unassigned")
+    return "" if rc == 1 and "incompleta" in err else f"paginação cortada sem achado: rc={rc} {raw[:60]!r} {err[:80]}"
+
+
 # ── casos do ClickUp ────────────────────────────────────────────────────────────────────────────────────
 def c_set(d):
     with Fake("clickup") as f:
@@ -537,6 +546,22 @@ def c_unassigned_incomplete(d):
                 (rc2 == 3 and tsv_ids(raw2)[1] == ["t0000003", "t0000004"], f"lendo tudo: rc={rc2}")])
 
 
+def c_list(d):
+    with Fake("clickup") as f:
+        rc1, out1, _, e1 = run(d, "clickup", f, "assignee.list", "t0000003")
+        rc2, out2, _, e2 = run(d, "clickup", f, "assignee.list")
+    return bad([(rc1 == 0 and out1 and out1["requester"] == "bia <bia@example.com>" and out1["assignee"] is None,
+                 f"card: rc={rc1} {out1} {e1[:80]}"),
+                (rc2 == 0 and out2 and out2["count"] == 3, f"diretório: rc={rc2} {out2 and out2.get('count')} {e2[:80]}")])
+
+
+def c_guard_modes(d):
+    with Fake("clickup") as f:
+        rcw, _, _, ew = run(d, "clickup", f, "item.create", "--title", "Y")
+        rci, _, _, _ = run(d, "clickup", f, "item.create", "--title", "Z", env_extra={"TM_ASSIGNEE_GUARD": "talvez"})
+    return bad([(rcw == 0 and "sem --assignee" in ew, f"warn: rc={rcw} {ew[:80]}"), (rci == 2, f"inválido rc={rci}")])
+
+
 def c_guard(d):
     with Fake("clickup") as f:
         rc, _, _, err = run(d, "clickup", f, "item.create", "--title", "X", env_extra={"TM_ASSIGNEE_GUARD": "refuse"})
@@ -575,7 +600,8 @@ def k_set(d):
     rc1, o1, _, e1 = run(d, "kg", None, "assignee.set", "KG-1", "ana@example.com", kg_root=r)
     rc2, _, _, e2 = run(d, "kg", None, "assignee.set", "KG-1", "--clear", kg_root=r)
     xt = _kg_card(r, "KG-1")
-    return bad([(rc1 == 0 and o1 and o1.get("unchanged") is True, f"unchanged rc={rc1} {e1[:80]}"),
+    return bad([(rc1 == 0 and o1 and o1.get("unchanged") is True and o1.get("issue") == "KG-1"
+                 and (o1.get("assignee") or {}).get("email") == "ana@example.com" and "watchers" in o1, f"unchanged rc={rc1} {o1} {e1[:80]}"),
                 (rc2 == 0 and "assignee" not in xt, f"--clear rc={rc2} gravado {xt.get('assignee')} {e2[:80]}")])
 
 
@@ -609,6 +635,13 @@ def k_guard_file(d):
     return "" if rc == 2 and rcl == 0 and out["count"] == 0 else f"guarda lida da configuração do repo: rc={rc} cards={out and out['count']} {err[:100]}"
 
 
+def k_guard_modes(d):
+    r = _kg_root()
+    rcw, _, _, ew = run(d, "kg", None, "item.create", "--title", "Y", kg_root=r)
+    rci, _, _, _ = run(d, "kg", None, "item.create", "--title", "Z", env_extra={"TM_ASSIGNEE_GUARD": "talvez"}, kg_root=r)
+    return bad([(rcw == 0 and "sem --assignee" in ew, f"warn: rc={rcw} {ew[:80]}"), (rci == 2, f"inválido rc={rci}")])
+
+
 def k_guard(d):
     r = _kg_root()
     rc, _, _, err = run(d, "kg", None, "item.create", "--title", "X", env_extra={"TM_ASSIGNEE_GUARD": "refuse"}, kg_root=r)
@@ -640,6 +673,7 @@ CASES = [
     ("l_watcher_refused", "linear: seguidor que não voltou na releitura sai rc 1", l_watcher_refused),
     ("l_list", "linear: assignee.list relê o solicitante do card e lista só ativos", l_list),
     ("l_unassigned", "linear: medidor TSV com cabeçalho, rc 3 com achado, rc 0 sem, json, formato inválido rc 2", l_unassigned),
+    ("l_unassigned_incomplete", "linear: paginação cortada sem achado sai rc 1, nunca 0", l_unassigned_incomplete),
     ("l_create", "linear: item.create com assigneeId, linha Solicitante: e o solicitante inscrito", l_create),
     ("l_guard", "linear: refuse rc 2 sem rede, warn avisa, valor inválido rc 2", l_guard),
     ("l_guard_file", "linear: TM_ASSIGNEE_GUARD=refuse lido da configuração do repo recusa sem rede", l_guard_file),
@@ -653,6 +687,8 @@ CASES = [
     ("c_create", "clickup: assignees no POST, sem watchers no create, solicitante por PUT depois", c_create),
     ("c_create_refused", "clickup: seguidor recusado no create não desfaz a task: watcher_applied false e aviso", c_create_watch_refused),
     ("c_guard", "clickup: refuse rc 2 sem rede", c_guard),
+    ("c_list", "clickup: assignee.list relê o solicitante da descrição e lista os membros", c_list),
+    ("c_guard_modes", "clickup: warn avisa e cria; valor inválido rc 2", c_guard_modes),
     ("c_guard_file", "clickup: TM_ASSIGNEE_GUARD=refuse lido da configuração do repo recusa sem rede", c_guard_file),
     ("c_create_bad_person", "clickup: --assignee inexistente sai rc 1 sem criar task", c_create_bad_person),
     ("c_unassigned_incomplete", "clickup: medidor que parou no teto de páginas sem achado sai rc 1, nunca 0", c_unassigned_incomplete),
@@ -661,6 +697,7 @@ CASES = [
     ("k_watcher", "kg: watcher.add é idempotente", k_watcher),
     ("k_unassigned", "kg: medidor ignora atribuído e fechado; rc 3 e rc 0", k_unassigned),
     ("k_guard", "kg: refuse rc 2 sem gravar card", k_guard),
+    ("k_guard_modes", "kg: warn avisa e cria; valor inválido rc 2", k_guard_modes),
     ("k_guard_file", "kg: TM_ASSIGNEE_GUARD=refuse lido da configuração do repo (env-check --get) recusa sem gravar", k_guard_file),
 ]
 
@@ -701,6 +738,11 @@ MUTANTS = [
     ("linear.py", '    assignee = _person(o["assignee"]) if o.get("assignee") else None', '    assignee = None', "l_create_bad_person"),
     ("clickup.py", '    assignee = _person(o["assignee"]) if o.get("assignee") else None', '    assignee = None', "c_create_bad_person"),
     ("clickup.py", '    if truncated and not rows:', '    if False:', "c_unassigned_incomplete"),
+    ("linear.py", '    if truncated and not nodes:', '    if False:', "l_unassigned_incomplete"),
+    ("linear.py", '            _subscribe(iss["id"], iss["identifier"], requester)', '            pass', "l_create"),
+    ("clickup.py", '            _add_watcher(v["id"], requester)', '            pass', "c_create"),
+    ("kg.py", '            xt["watchers"] = [o["requester"]]', '            pass', "k_create"),
+    ("clickup.py", '            return raw.strip()[len(REQUESTER_PREFIX):].strip() if', '            return None if', "c_list"),
 ]
 
 

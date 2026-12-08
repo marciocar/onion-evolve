@@ -379,8 +379,8 @@ De onde vem: sinal do hub de 08/12, 29 cards abertos em 48 h sem responsável (2
 - **Forma comum**: `assignee.list <ID>`, `assignee.set` e `watcher.add` devolvem `issue`, `title`, `assignee`
   (`{id, name, email}` ou `null`), `watchers` (lista da mesma forma) e `requester` (texto); o ClickUp, que admite
   vários responsáveis, traz também `assignees`. O medidor em JSON devolve `count`, `truncated` e `issues`.
-- **Medição incompleta não é «nenhum»**: o medidor que parou no teto de páginas sem achado sai rc 1 (no ClickUp, cuja
-  busca é local e tem teto de páginas). Com achado e truncado, rc 3 e o aviso em stderr.
+- **Medição incompleta não é «nenhum»**: o medidor que parou antes do fim sem achado sai rc 1 (no ClickUp, cuja
+  busca é local, pelo teto de páginas; no Linear, pela paginação cortada). Com achado e truncado, rc 3 e o aviso em stderr.
 - **Fora da guarda**: `hierarchy.subtask_create` não passa pela guarda nem aceita `--assignee` nesta fatia; a subtarefa
   sem dono aparece no medidor.
 - **Teto declarado**: o seguidor do ClickUp vai por `PUT /task/{id}` com `watchers {add, rem}` (documentado na

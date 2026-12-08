@@ -1597,6 +1597,10 @@ def v_assignee_unassigned(args):
         if not more or truncated:
             break
         cursor = info["endCursor"]
+    if truncated and not nodes:
+        # parou antes do fim sem achado: medição incompleta não é «nenhum» (a vigia lê o rc)
+        raise TmError("assignee.unassigned parou antes do fim sem achar issue sem responsável: medição incompleta, "
+                      "não é 'nenhum'. Restrinja com --team/--project ou suba --limit")
     if truncated:
         print(f"tm (linear): assignee.unassigned truncado em {len(nodes)} issue(s); suba --limit", file=sys.stderr)
     rows = [{"id": n["identifier"], "title": n["title"], "state": (n.get("state") or {}).get("name"),

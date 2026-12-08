@@ -30,6 +30,8 @@ Nada foi deletado nem arquivado.
 - MEDIDO AO VIVO 2026-10-11 hierarchy.subtask_create: `issueCreate` com `parentId` criou SAC-110; relida, `parent` = SAC-109 e o projeto herdado do pai.
 - MEDIDO AO VIVO 2026-10-11 hierarchy.subtask_list: `issue.children` devolveu exatamente SAC-110.
 - MEDIDO AO VIVO 2026-10-11 search.query: `issues(filter:{title:{containsIgnoreCase}})` achou SAC-109 e SAC-110 pelo prefixo do título, e SAC-65 por uma palavra do título.
+- Pessoas (SAC-1007, 2026-12-08): `assignee.set`, `assignee.list`, `watcher.add`, `assignee.unassigned` e
+  `item.create --assignee --requester` executam; as medições ao vivo estão em [`linear.md` §Pessoas](./linear.md).
 - MEDIDO AO VIVO 2026-10-11 project.list: `teams` + `projects` devolveram 1 team (SAC) e 6 projetos.
 - MEDIDO AO VIVO 2026-10-11 project.read: por id de projeto devolve o Project com seus teams; pela key `SAC` devolve o team.
 - Recusa por cota (recebida em 2026-11-21 e 2026-12-14): `errors[].message` = «usage limit exceeded» em `issueCreate`. O executável sai rc 1 com `{"ok": false, "reason": "quota"}` no stdout, e o `tm.sh` grava local: [README](../README.md) §Teto do provider.
