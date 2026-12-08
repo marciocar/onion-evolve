@@ -879,6 +879,14 @@ Com ID: `assignee`, `subscribers` e a linha `Solicitante:` do topo da descriçã
 O `assigneeId` vai no `issueCreate`; o solicitante vira a linha `Solicitante:` no topo da descrição e é inscrito
 por `issueSubscribe` depois do create. Sem `--assignee`, a guarda `TM_ASSIGNEE_GUARD` (warn, refuse, off) decide.
 
+### Medições (2026-12-08, pelo `tm.sh`, em dois cards de teste cancelados e arquivados no fim: SAC-1018 e SAC-1021)
+
+- MEDIDO AO VIVO 2026-12-08 assignee.set: `assignee.set SAC-1018 me` gravou e a releitura trouxe o responsável (`verified: true`); a 2ª chamada devolveu `unchanged` sem mutação; `--clear` zerou e foi relido; por e-mail resolveu a pessoa e gravou; e-mail inexistente saiu rc 1 sem escrita; sem pessoa, rc 2.
+- MEDIDO AO VIVO 2026-12-08 assignee.list: sem ID devolveu as 10 pessoas ativas do workspace (`truncated: false`); com ID devolveu responsável, seguidores e o solicitante relido da linha `Solicitante:` do SAC-1021.
+- MEDIDO AO VIVO 2026-12-08 watcher.add: com o único seguidor removido por `issueUnsubscribe` (0 seguidores relidos), `watcher.add SAC-1018 <e-mail>` chamou `issueSubscribe` e a releitura trouxe 1 seguidor (`verified: true`); a 2ª chamada devolveu `unchanged`.
+- MEDIDO AO VIVO 2026-12-08 assignee.unassigned: `assignee.unassigned --team SAC` devolveu TSV com cabeçalho e 169 cards abertos sem responsável, o SAC-1018 entre eles, rc 3; `--format json --limit 3` declarou `truncated: true` e saiu rc 3; `--format xml` saiu rc 2.
+- MEDIDO AO VIVO 2026-12-08 item.create --assignee --requester: o SAC-1021 nasceu com o responsável, a 1ª linha `Solicitante:` antes do corpo preservado e `watcher_applied: true`; `--assignee` inexistente saiu rc 1 sem criar card; sem `--assignee` o create avisou em stderr e com `TM_ASSIGNEE_GUARD=refuse` saiu rc 2 sem criar (a busca pelo título achou 0).
+
 ## 🧪 Exemplos de Uso
 
 ```typescript
