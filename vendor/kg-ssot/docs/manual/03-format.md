@@ -73,6 +73,8 @@ In the top level, in `meta`, in a node, in an edge, and in an external edge, any
 
 ## Node
 
+One minimal valid graph per `node_type` is in `spec/examples/<node_type>.kg.yaml`, in the full kg-ssot release and in the repository (the vendor's `gate` profile does not carry them).
+
 | Key | Type | Rule |
 |---|---|---|
 | `id` | string | req. `^[A-Za-z][A-Za-z0-9_]*$`, unique in the file |

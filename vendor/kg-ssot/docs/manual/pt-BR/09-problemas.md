@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/09-troubleshooting.md sha256:36c14eaf3c0a64c0 -->
+<!-- translation-of: docs/manual/09-troubleshooting.md sha256:d6172acb5b1d36b1 -->
 # 9. Solução de problemas
 
 [English](../09-troubleshooting.md) | **Português (Brasil)**
@@ -70,6 +70,12 @@ A lista completa, com a forma de cada código, está em
 | `check` dá rc 1 sem você ter editado nada | Uma ferramenta que importou o kit gravou um `.pyc` no vendor | Apague o `__pycache__` e rode tudo com `python3 -I -B` |
 | `update` se recusa a substituir o vendor | O destino não tem carimbo, ou o vendor diverge dele | Sem carimbo, o destino não é um vendor, e o `--force` não resolve: escolha outro `--dest`, ou tire a pasta do caminho você mesmo. Se diverge, rode `check` para ver o que mudou. Use `--force` só se a edição local pode sumir |
 | `update` falha quando roda de dentro do vendor | Falta `--source` | Passe `--source https://github.com/marciocar/kg-ssot` |
+
+## O que a v5 muda para mim?
+
+Nada: não há v5 prevista, nem data para ela. O contrato segue v4, uma regra nova vem como aviso SHOULD ou num perfil
+opcional `strict-N`, e um grafo que passa no MUST hoje continua passando. Os detalhes, e o que reabriria uma v5, estão
+no [capítulo 4](04-contrato.md#não-há-v5).
 
 ## Ambiente
 

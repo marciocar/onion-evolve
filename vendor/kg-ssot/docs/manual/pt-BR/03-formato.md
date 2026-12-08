@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/03-format.md sha256:04c1dba392131136 -->
+<!-- translation-of: docs/manual/03-format.md sha256:67bc4d639df4e52a -->
 # 3. Referência do formato
 
 [English](../03-format.md) | **Português (Brasil)**
@@ -75,6 +75,8 @@ No topo, no `meta`, no nó, na aresta e na aresta externa, qualquer outra chave 
 | `x_*` | qualquer | |
 
 ## Nó
+
+Um grafo mínimo e válido por `node_type` está em `spec/examples/<node_type>.kg.yaml`, na release completa do kg-ssot e no repositório (o perfil `gate` do vendor não os traz).
 
 | Chave | Tipo | Regra |
 |---|---|---|

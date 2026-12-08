@@ -2141,6 +2141,57 @@ JSON_MESSAGES = {
     "parse.root-not-mapping": "The root of the JSON file is not an object (meta, nodes, edges).",
 }
 HINTS = {
+    # v4.67 (SAC-970): o parse e as pontas soltas também dizem o conserto
+    "parse.yaml-error": "Fix the syntax at the line shown. In YAML, indent with spaces (never tabs), put a space after "
+                        "each colon, and quote text that has : or #. In JSON, drop comments, trailing commas, and "
+                        "single quotes.",
+    "parse.duplicate-key": "Keep the key once in that map: merge the two values, or rename one of them (an extension "
+                           "takes the x_ prefix).",
+    "parse.empty-document": "Write the graph: a map with meta (schema_version: \"1\" and id), nodes, and edges. The "
+                            "shape is in the kg-ssot manual, Format chapter (docs/manual/03-format.md in the full "
+                            "release).",
+    "parse.not-single-document": "Keep one graph per file: remove the extra --- separator, or move each document to a "
+                                 "file of its own.",
+    "parse.root-not-mapping": "Make the root a map with the keys meta, nodes, and edges, starting at column 0, not a "
+                              "list or a text.",
+    # os códigos cuja regra é condicional (if/then/else) ou negada (not): a dica por família não os cobre
+    "form.pattern.top.external_edges.from": (
+        "An external edge has exactly one end in this graph: when from is present, one of from and to is an "
+        "id of this file and the other is <path>#<id> of another graph (the path from the repository root, "
+        "ending in .kg.yaml or .kg.json). Without from, to is the external end, <path>#<id>, and the edge "
+        "stands for the whole graph."),
+    "form.pattern.top.external_edges.to": (
+        "An external edge has exactly one end in this graph: when from is present, one of from and to is an "
+        "id of this file and the other is <path>#<id> of another graph (the path from the repository root, "
+        "ending in .kg.yaml or .kg.json). Without from, to is the external end, <path>#<id>, and the edge "
+        "stands for the whole graph."),
+    "form.required.top.external_edges.to": "Add to. On an external edge, exactly one end is <path>#<id> of another "
+                                           "graph and the other is an id of this file; without from, to is the "
+                                           "external end.",
+    "form.pattern.node.provenance.locator": "The form of the locator depends on provenance.scheme: json-pointer /a/b; "
+                                            "text line=10 or char=5,9; csv row=4, col=2 or cell=4,2; pdf page=3; media "
+                                            "t=10,20; quote the exact text; html #id; kg-node #ID; receipt "
+                                            "receipt:<repo>/<session>/<file>. Fix the locator or the scheme. The table "
+                                            "is in the kg-ssot manual, Contract chapter, «Where in the source» "
+                                            "(docs/manual/04-contract.md in the full release).",
+    "form.const.node.provenance.scheme": "A provenance with node_sha256 cites a node of another graph: write scheme: "
+                                         "kg-node, or drop node_sha256.",
+    "form.pattern.node.reverify_every": 'Write reverify_every as an ISO 8601 duration greater than zero, in quotes, '
+                                        'such as "P30D", "P1W" or "P1Y"; a zero duration such as P0D is no cadence.',
+    "form.pattern.node.retain_for": 'Write retain_for as an ISO 8601 duration greater than zero, in quotes, such as '
+                                    '"P90D" or "P5Y"; a zero duration such as P0D keeps nothing.',
+    "integrity.dangling-from": "Point from to the id of a node in this file (ids are case-sensitive) or add that "
+                               "node; if the node lives in another graph, move the edge to external_edges, with from: "
+                               "<path>#<id>.",
+    "integrity.dangling-to": "Point to to the id of a node in this file (ids are case-sensitive) or add that node; "
+                             "if the node lives in another graph, move the edge to external_edges, with to: "
+                             "<path>#<id>.",
+    "integrity.dangling-trigger": "Point trigger to the id of the event node in this file that fires the transition, "
+                                  "add that node, or remove trigger.",
+    "integrity.dangling-external-local": "Point the local end (the one without #) to the id of a node in this file, "
+                                         "or add that node; the other end is the external one, <path>#<id>.",
+    "integrity.dangling-external": "Fix the path or the id of the external end (<path>#<id>, the path relative to the "
+                                   "repository root), or remove the edge if the target node is gone.",
     "yaml.unquoted-date": 'Put the date in quotes, for example verified_at: "2026-10-13".',
     "yaml.forbidden-key-on": "Replace on: with trigger:.",
     "yaml.unsafe-integer": "Write the number in quotes, as text, or use a value within ±9007199254740991.",
@@ -2413,6 +2464,34 @@ PROFILE_HINTS = {
                                       "node.",
 }
 
+# v4.67 (SAC-970): a dica por família de form.<tipo>.<escopo>.<campo>, o último passo do hint_of(), depois dos mapas
+# escritos à mão. Ela lê do schema do contrato o que o campo espera (a lista do enum, o const, o tipo, os limites, o
+# pattern), para não envelhecer quando o contrato muda. FAMILY_KINDS são os tipos que o passo cobre.
+FAMILY_KINDS = ("required", "enum", "type", "pattern", "range", "const")
+# O valor esperado de um tipo do JSON Schema, como complemento das frases abaixo.
+TYPE_TEXT = {"string": "text", "integer": "a whole number", "number": "a finite number", "boolean": "true or false",
+             "object": "a map (key: value)", "array": "a list", "null": "null"}
+# A forma humana de um $defs do contrato com pattern: o nome do $defs é o do schema, e o texto diz a forma que o
+# pattern dele cobra. Um pattern sem entrada aqui sai cru na dica.
+REF_FORM = {"date": 'a real calendar date YYYY-MM-DD in quotes, such as "2026-12-08"',
+            "partialDate": 'a date in quotes: YYYY, YYYY-MM, or a real calendar date YYYY-MM-DD',
+            "nodeId": "a node id: a letter, then letters, digits, or _ (such as C_LOGIN_OK)",
+            "externalRef": "a reference to a node of another graph, <path>.kg.yaml#<id> (or .kg.json), with the path "
+                           "relative to the repository root"}
+# O capítulo do manual que explica os campos de cada escopo; external_edges é a seção da aresta externa.
+# O perfil gate do vendor não traz docs/ nem spec/examples/: a referência nomeia o capítulo e o caminho na release
+# completa.
+MANUAL_REF = {"node": "The node fields are in the kg-ssot manual, Format chapter, section Node "
+                      "(docs/manual/03-format.md in the full release).",
+              "edge": "The edge fields are in the kg-ssot manual, Format chapter, section Edge "
+                      "(docs/manual/03-format.md in the full release).",
+              "meta": "The meta fields are in the kg-ssot manual, Format chapter, section meta "
+                      "(docs/manual/03-format.md in the full release).",
+              "top": "The top-level keys are in the kg-ssot manual, Format chapter, section Top level "
+                     "(docs/manual/03-format.md in the full release).",
+              "external_edges": "The external edge fields are in the kg-ssot manual, Format chapter, section External "
+                                "edge (docs/manual/03-format.md in the full release)."}
+
 
 def message_of(code, json_text=False):
     """A frase humana de um código, na língua do ambiente: a específica, ou a montada da forma
@@ -2458,11 +2537,288 @@ def _node_type_at(doc, path):
     return None
 
 
-def hint_of(code, place=None, doc=None, path=None):
+@functools.lru_cache(maxsize=1)
+def _contract_schemas():
+    """Os schemas do contrato vigente (MUST e SHOULD), para a dica por família quando quem chama não passa os seus."""
+    out = []
+    for path in (CONTRACT_MUST, CONTRACT_SHOULD):
+        try:
+            out.append(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+    return tuple(out)
+
+
+def _schema_branches(schema, root):
+    """O subschema e os que valem junto com ele: o $ref local resolvido e os ramos allOf, anyOf e oneOf. Ficam de fora
+    o if, o then e o else, cuja condição a dica não avalia (juntá-los dava ao external_edges.to a forma do ramo que não
+    vale), e o not, que diz o que o valor NÃO pode ser. Devolve (ramos, nomes dos $defs alcançados)."""
+    out, refs, seen, stack = [], [], set(), [schema]
+    while stack:
+        s = stack.pop()
+        if not isinstance(s, dict) or id(s) in seen:
+            continue
+        seen.add(id(s))
+        out.append(s)
+        ref = s.get("$ref")
+        if isinstance(ref, str) and ref.startswith("#/"):
+            target = root
+            for part in ref[2:].split("/"):
+                target = target.get(part) if isinstance(target, dict) else None
+            if ref.startswith("#/$defs/"):
+                refs.append(ref[len("#/$defs/"):])
+            stack.append(target)
+        for key in ("allOf", "anyOf", "oneOf"):
+            if isinstance(s.get(key), list):
+                stack.extend(reversed(s[key]))
+    return out, refs
+
+
+def _field_schemas(root, scope, names):
+    """Os ramos do schema que julgam o campo names (o caminho do código, sem o escopo) e os $defs alcançados. 'item' é
+    o item da lista anterior (ou o próprio nó, a aresta); 'key' é o nome de uma chave (o propertyNames)."""
+    props = root.get("properties") if isinstance(root.get("properties"), dict) else {}
+    lists = {"node": "nodes", "edge": "edges"}
+    if scope == "top":
+        current = [root]
+    elif scope == "meta":
+        current = [props.get("meta")]
+    elif scope in lists:
+        holder = props.get(lists[scope])
+        current = [holder.get("items")] if isinstance(holder, dict) else []
+        if names[:1] == ["item"]:  # form.type.node.item: o item da lista nodes é o próprio nó
+            names = names[1:]
+    else:
+        return [], []
+    if names == ["root"]:
+        names = []
+    refs = []
+    for name in names:
+        nxt = []
+        for s in current:
+            branches, _refs = _schema_branches(s, root)
+            for b in branches:
+                if name == "item":
+                    nxt.append(b.get("items"))
+                elif name == "key":
+                    nxt.append(b.get("propertyNames"))
+                else:
+                    # o caminho do código pula os índices: um campo de item de lista (x_term.labels.literal,
+                    # external_edges.to) vem dos ramos dos items
+                    holders = [b] + (_schema_branches(b["items"], root)[0] if isinstance(b.get("items"), dict) else [])
+                    for holder in holders:
+                        sub = holder.get("properties")
+                        if isinstance(sub, dict) and name in sub:
+                            nxt.append(sub[name])
+        current = [s for s in nxt if isinstance(s, dict)]
+    out = []
+    for s in current:
+        branches, got = _schema_branches(s, root)
+        out += branches
+        refs += got
+    return out, refs
+
+
+def _form_text(branches, refs, root):
+    """A forma que um pattern cobra: a de um $defs conhecido (REF_FORM) ou o pattern cru. Só os ramos com pattern ou
+    $defs conhecido contam; None quando nenhum diz a forma."""
+    defs = root.get("$defs") if isinstance(root.get("$defs"), dict) else {}
+    named = [r for r in REF_FORM if r in refs]
+    # um pattern escrito por extenso que é o de um $defs conhecido (o if do externalEdge) conta como o $defs; o que está
+    # dentro de um $defs já nomeado (o if do partialDate, que repete o pattern do date) não conta
+    inside = {id(x) for n in named if isinstance(defs.get(n), dict) for x in _schema_branches(defs[n], root)[0]}
+    for b in branches:
+        for name in REF_FORM:
+            d = defs.get(name)
+            if isinstance(d, dict) and b.get("pattern") is not None and b.get("pattern") == d.get("pattern") \
+                    and name not in named and id(b) not in inside:
+                named.append(name)
+    if named:
+        named.sort(key=list(REF_FORM).index)
+        return _(", or ").join(_(REF_FORM[n]) for n in named)
+    patterns = [b["pattern"] for b in branches if isinstance(b.get("pattern"), str)]
+    if patterns:
+        return _("text that matches the pattern {pattern}").format(pattern=patterns[0])
+    return None
+
+
+def _bounded_text(branches):
+    """O tipo com os limites, lidos só dos ramos que têm min ou max (o range); None quando nenhum ramo tem limite ou a
+    combinação de tipo e limite não tem frase."""
+    bounded = [b for b in branches
+               if any(isinstance(b.get(k), int) for k in ("minimum", "maximum", "minLength", "maxLength", "minItems",
+                                                           "maxItems"))]
+    if not bounded:
+        return None
+    types = [b.get("type") for b in bounded if isinstance(b.get("type"), str)] + \
+            [b.get("type") for b in branches if isinstance(b.get("type"), str)]
+    kind = types[0] if types else None
+    lo = next((b[k] for b in bounded for k in ("minimum", "minLength", "minItems") if isinstance(b.get(k), int)), None)
+    hi = next((b[k] for b in bounded for k in ("maximum", "maxLength", "maxItems") if isinstance(b.get(k), int)), None)
+    if kind in ("integer", "number") and lo is not None and hi is not None:
+        text = _("a whole number from {min} to {max}") if kind == "integer" else _("a number from {min} to {max}")
+        return text.format(min=lo, max=hi)
+    if kind == "string" and hi is not None:
+        return _("text of up to {max} characters").format(max=hi)
+    if kind == "string" and lo:
+        return _("text that is not empty")
+    if kind == "array" and lo:
+        return _("a list with at least {min} item(s)").format(min=lo)
+    return None
+
+
+def _typed_text(branches):
+    """O tipo esperado, com os limites quando o schema os dá; None sem ramo com type."""
+    types = [b.get("type") for b in branches if isinstance(b.get("type"), str)]
+    if not types:
+        return None
+    return _bounded_text(branches) or (_(TYPE_TEXT[types[0]]) if types[0] in TYPE_TEXT else None)
+
+
+def _expected_text(branches, refs, root, kind="required"):
+    """O que o campo espera, numa frase curta já traduzida, lida só dos ramos que julgam o tipo de regra violada
+    (kind): pattern, a forma; range, os limites; type, o tipo; required, o que houver (a forma, o enum, o const, o tipo).
+    None quando o schema não diz, e quem chama consulta o próximo schema."""
+    if kind == "pattern":
+        return _form_text(branches, refs, root)
+    if kind == "range":
+        return _bounded_text(branches)
+    if kind == "type":
+        return _typed_text(branches)
+    if any(r in REF_FORM for r in refs):  # um $defs conhecido diz a forma inteira (a data, o id)
+        return _form_text(branches, refs, root)
+    for b in branches:
+        if isinstance(b.get("enum"), list) and b["enum"]:
+            return _("one of: {values}").format(values=", ".join(str(v) for v in b["enum"]))
+    for b in branches:
+        if "const" in b and "properties" not in b:
+            return json.dumps(b["const"], ensure_ascii=False)
+    return _typed_text(branches) or _form_text(branches, refs, root)
+
+
+EXAMPLES_DIR = _ROOT / "spec" / "examples"
+
+
+@functools.lru_cache(maxsize=32)
+def _example_node(node_type):
+    """O nó do tipo node_type no exemplo mínimo dele (spec/examples/<tipo>.kg.yaml), ou None sem o arquivo (o perfil
+    gate do vendor não o traz) ou sem o nó."""
+    try:
+        text = (EXAMPLES_DIR / f"{node_type}.kg.yaml").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    _raw, doc, err = parse_v1(text)
+    if err or not isinstance(doc, dict) or not isinstance(doc.get("nodes"), list):
+        return None
+    return next((n for n in doc["nodes"] if isinstance(n, dict) and n.get("node_type") == node_type), None)
+
+
+def _example_ref(scope, node_type, names=()):
+    """A frase que aponta o exemplo mínimo do tipo do nó (spec/examples/<tipo>.kg.yaml, v4.67), com o espaço que a
+    separa da dica; vazia fora do escopo de nó, sem tipo conhecido, sem o arquivo do exemplo, ou quando o nó do exemplo
+    não tem o campo da ocorrência (o exemplo não ensinaria o conserto)."""
+    if scope != "node" or not isinstance(node_type, str) or not re.fullmatch(r"[a-z]+", node_type):
+        return ""
+    node = _example_node(node_type)
+    if node is None:
+        return ""
+    cur = node
+    for name in names:
+        if not isinstance(cur, dict) or name not in cur:
+            return ""
+        cur = cur[name]
+    return " " + _("A minimal valid {type} node is in spec/examples/{type}.kg.yaml in the full kg-ssot "
+                   "release.").format(type=node_type)
+
+
+def family_hint(code, schemas=None, node_type=None):
+    """A dica gerada pela família do código form.<tipo>.<escopo>.<campo> (v4.67), lida do schema: do primeiro dos
+    schemas (o MUST, depois o SHOULD) que conhece o campo. None quando o código não é da família ou o schema não diz o
+    bastante (um enum sem lista, um campo que nenhum schema tem). node_type: o tipo do nó da ocorrência, quando se
+    sabe; a dica de um campo de nó aponta o exemplo mínimo dele."""
+    parts = code.split(".")
+    if parts[0] != "form" or len(parts) < 4 or parts[1] not in FAMILY_KINDS:
+        return None
+    kind, scope, names = parts[1], parts[2], parts[3:]
+    field = ".".join(names)
+    for root in (_contract_schemas() if schemas is None else schemas):
+        if not isinstance(root, dict):
+            continue
+        if kind == "pattern" and names[-1] == "key":  # o nome de uma chave fora da forma (o propertyNames)
+            branches, _refs = _field_schemas(root, scope, names)
+            forms = [b["pattern"] for b in branches if isinstance(b.get("pattern"), str) and b["pattern"] != "^x_"]
+            if not forms:
+                continue
+            text = _("Rename the key so that its name matches {pattern}, or remove it.").format(pattern=forms[0])
+        else:
+            branches, refs = _field_schemas(root, scope, names)
+            if not branches:
+                continue
+            if kind == "pattern" and any(isinstance(b.get("not"), dict) and "pattern" in b["not"] for b in branches):
+                # o campo tem um pattern negado (a duração zero, o placeholder): o código não diz qual das regras
+                # falhou, e a dica do pattern positivo seria cumprida pelo próprio valor; a dica é escrita à mão
+                return None
+            expected = _expected_text(branches, refs, root, kind)
+            if kind == "required":
+                if expected is None:
+                    continue  # o próximo schema pode dizer o que o campo espera
+                text = _('Add the field "{field}": {expected}.').format(field=field, expected=expected)
+            elif kind == "enum":
+                values = next((b["enum"] for b in branches if isinstance(b.get("enum"), list) and b["enum"]), None)
+                if not values:
+                    continue
+                text = _("Use one of: {values}.").format(values=", ".join(str(v) for v in values))
+            elif kind == "const":
+                consts = [b["const"] for b in branches if "const" in b and "properties" not in b]
+                if not consts:
+                    continue
+                text = _("Write {field}: {value}.").format(field=names[-1],
+                                                           value=json.dumps(consts[0], ensure_ascii=False))
+            elif expected is None:
+                continue
+            elif names[-1] == "item":
+                holder = names[-2] if len(names) > 1 else {"node": "nodes", "edge": "edges"}.get(scope, scope)
+                text = _('Write each item of "{list}" as {expected}.').format(list=holder, expected=expected)
+            else:
+                text = _('Write "{field}" as {expected}.').format(field=field, expected=expected)
+                container = {b.get("type") for b in branches} & {"array", "object"}
+                if kind == "type" and container and _scoped_type_shape(scope, names):
+                    # o mesmo código sai de um .nan, .inf ou inteiro grande DENTRO da lista ou do mapa
+                    text += " " + _("If it already is one, a value inside it is outside the JSON model: write each "
+                                    "number finite and within ±9007199254740991, or as text in quotes.")
+        return text + _example_ref(scope, node_type, names) + _manual_ref(scope, names)
+    if kind == "required":
+        return (_('Add the field "{field}".').format(field=field) + _example_ref(scope, node_type, names)
+                + _manual_ref(scope, names))
+    if kind == "type" and _scoped_type_shape(scope, names) and names[-1] != "item":
+        # o campo sem tipo no schema (uma extensão x_, uma chave desconhecida): o form.type dele só sai do
+        # _scoped_type_codes, o .nan, o .inf ou o inteiro grande
+        return _('Write "{field}" as a finite number within ±9007199254740991, or as text in quotes: JSON has no '
+                 '.nan or .inf, and a JS reader loses a larger integer.').format(field=field)
+    return None
+
+
+def _scoped_type_shape(scope, names):
+    """O código form.type.<escopo>.<campo> tem a forma que o _scoped_type_codes emite (o valor fora do modelo JSON):
+    um campo do topo, do meta, do nó ou da aresta, ou um campo de um objeto aninhado que o contrato define (NESTED)."""
+    if len(names) == 1:
+        return True
+    return len(names) == 2 and names[0] in NESTED.get(scope, ())
+
+
+def _manual_ref(scope, names):
+    """A frase que aponta a seção do manual do escopo do código, com o espaço que a separa da dica; vazia sem seção."""
+    section = "external_edges" if scope == "top" and names[:1] == ["external_edges"] else scope
+    return " " + _(MANUAL_REF[section]) if section in MANUAL_REF else ""
+
+
+def hint_of(code, place=None, doc=None, path=None, schemas=None):
     """A correção do código, na língua do ambiente; no integrity.orphan-node com o lugar 'nó X', a dica traz o id do
     nó. Um nó sem id ('nó #2', o índice) fica com a dica genérica: não há id para citar. O lugar segue em pt-BR (é
     vocabulário de dados). Com o documento e o caminho da ocorrência (nodes[i]), form.required.node.provenance ganha a
-    dica do tipo do nó (v4.21). O nó é o do caminho, nunca o do id: com id repetido, o lugar 'nó X' é ambíguo."""
+    dica do tipo do nó (v4.21). O nó é o do caminho, nunca o do id: com id repetido, o lugar 'nó X' é ambíguo.
+    Os mapas escritos à mão valem primeiro; o último passo é a dica por família (family_hint, v4.67), lida dos schemas
+    que julgaram o texto (schemas: MUST e SHOULD) ou, sem eles, dos do contrato vigente."""
     if code == "form.required.node.provenance" and doc is not None:
         node_type = _node_type_at(doc, path)
         if node_type in PROVENANCE_HINTS:
@@ -2484,7 +2840,7 @@ def hint_of(code, place=None, doc=None, path=None):
         return _(PROFILE_HINTS[(parts[2], parts[3])])
     if code.startswith("form.unknown-key."):
         return _("Rename the key with the x_ prefix (an extension that readers ignore) or remove it.")
-    return None
+    return family_hint(code, schemas, _node_type_at(doc, path) if doc is not None else None)
 
 
 def occurrences(text, validator, should_validator=None, corpus=None):
@@ -2519,12 +2875,42 @@ def occurrences(text, validator, should_validator=None, corpus=None):
     return out
 
 
+STRICT_PROFILES = _ROOT / "spec" / "kg-strict-profiles.json"
+
+
+@functools.lru_cache(maxsize=1)
+def strict_profile_codes():
+    """Os códigos SHOULD que algum perfil estrito cobra (spec/kg-strict-profiles.json, os touched_codes de cada perfil):
+    a saída humana mostra a dica deles também no SHOULD (v4.67). Um mapa que não se lê dá o conjunto vazio: a dica é
+    ajuda, e o julgamento do perfil é do kg_gate.py, que recusa o mapa quebrado."""
+    try:
+        data = json.loads(STRICT_PROFILES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return frozenset()
+    profiles = data.get("profiles") if isinstance(data, dict) else None
+    return frozenset(c for prof in (profiles.values() if isinstance(profiles, dict) else ())
+                     if isinstance(prof, dict) and isinstance(prof.get("touched_codes"), list)
+                     for c in prof["touched_codes"] if isinstance(c, str))
+
+
+def _schemas_of(*validators):
+    """Os schemas dos validadores que julgaram o texto, na ordem (o MUST, depois o SHOULD), para a dica por família."""
+    return tuple(v.schema for v in validators if v is not None and isinstance(getattr(v, "schema", None), dict))
+
+
+def _is_node_form(code):
+    """O código é form.<tipo>.node.<campo>, a forma de um campo de nó?"""
+    parts = code.split(".")
+    return len(parts) >= 4 and parts[0] == "form" and parts[2] == "node"
+
+
 def _hint_doc(text, found):
     """O documento para a dica que depende do nó: a do tipo (form.required.node.provenance), a do marcador privado
     (form.pattern.node.provenance.source, v4.22) e a do dono do ritual (form.required.node.owner, v4.25). Só quando
     uma delas ocorre, porque o parse custa."""
+    # v4.67: também a de um campo de nó, que aponta o exemplo mínimo do tipo do nó
     if not any(item[1] in ("form.required.node.provenance", "form.pattern.node.provenance.source",
-                           "form.required.node.owner") for item in found):
+                           "form.required.node.owner") or _is_node_form(item[1]) for item in found):
         return None
     _raw, doc, parse_code = parse_v1(text)
     return None if parse_code or not isinstance(doc, dict) else doc
@@ -2543,12 +2929,13 @@ def verdict(text, validator, should_validator=None, corpus=None, source=None, li
         summary[level][code] += 1
     items = []
     doc = _hint_doc(text, occ)
+    schemas = _schemas_of(validator, should_validator)
     for level, code, place, path in occ[:limit]:
         item = {"level": level, "code": code, "place": place, "path": path_text(path),
                 "line": (parse_line if code.startswith("parse.") else line_of(tree, path) if tree is not None and path
                          else None),
                 "message": message_of(code, isinstance(text, JsonText))}
-        hint = hint_of(code, place, doc, path)
+        hint = hint_of(code, place, doc, path, schemas)
         if hint:
             item["hint"] = hint
         items.append(item)
@@ -3195,11 +3582,14 @@ def main(argv=None):
                 same = paths[(level, code, place)]
                 one = {_node_type_at(hint_doc, x) for x in same} if hint_doc is not None else {None}
                 path = same[0] if len(one) == 1 else None
-                # no MUST, a correção ao lado do lugar; no SHOULD, só a do marcador privado fora da forma (v4.22), que
-                # sem ela ficaria sem conserto na saída
+                # no MUST, a correção ao lado do lugar; no SHOULD, a do marcador privado fora da forma (v4.22), que
+                # sem ela ficaria sem conserto na saída, e a dos códigos de um perfil estrito (v4.67: o strict-1 os
+                # cobra no nó tocado, e a dica tem de aparecer antes de o perfil reprovar). O resto do SHOULD fica sem a
+                # dica longa, para a saída não pesar; o --format json traz a dica de todos.
                 private = (code == "form.pattern.node.provenance.source" and hint_doc is not None
                            and all(_private_source_at(hint_doc, x) for x in same))
-                hint = hint_of(code, place, hint_doc, same[0] if private else path) if level == "MUST" or private else None
+                hint = (hint_of(code, place, hint_doc, same[0] if private else path, _schemas_of(validator, should_v))
+                        if level == "MUST" or private or code in strict_profile_codes() else None)
                 if hint:
                     lines.append(f"           → {hint}")
     summary = summarize(results)

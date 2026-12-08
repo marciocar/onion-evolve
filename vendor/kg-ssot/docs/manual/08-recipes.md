@@ -8,6 +8,9 @@
 
 A question and the evidence that supports it. The evidence is `confirmed`, so it carries `provenance`.
 
+To start from a minimal valid graph of a given node type, copy `spec/examples/<node_type>.kg.yaml`, in the full kg-ssot release and in the repository (the vendor's `gate` profile does not carry them): there is one per node type, and each passes the MUST with no
+SHOULD warning and conforms to `strict-1`.
+
 ```yaml
 meta:
   schema_version: "1"
@@ -178,6 +181,46 @@ FAIL docs/wrong.kg.yaml
   MUST   integrity.dangling-external ×1
 · 1 files; 0 pass the MUST; 0 with a SHOULD warning (kg-contract-v4.schema.json + kg-contract-v4.should.schema.json)
 ```
+
+## Edit a graph safely, today
+
+This is the safe path with the tools that exist today. A change plan by node id is planned, with no date (see the end).
+
+1. **Edit on a branch.** `git switch -c edit-payments-graph`, then edit the `.kg.yaml` (or `.kg.json`).
+2. **Validate the file and the touched nodes.**
+
+   ```bash
+   python3 -I -B vendor/kg-ssot/tools/kg_validate.py --where graphs/payments.kg.yaml
+   python3 -I -B vendor/kg-ssot/tools/kg_gate.py --touched origin/main      # add --profile strict-1 if you use it
+   ```
+
+3. **Retire a node; never delete it.** When a claim stops holding, set `status: superseded` and add the node that
+   replaces it with the edge `new SUPERSEDES old`. When evidence overturned it, set `status: refuted` and keep the
+   `REFUTES` edge from that evidence. Deleting the node loses the history, and an edge or an external edge that
+   pointed to it becomes `integrity.dangling-*`.
+4. **Read the semantic diff before the commit.** `kg_diff.py` compares by id, not by line: the nodes and edges
+   added, removed and changed, field by field.
+
+   ```bash
+   python3 -I -B vendor/kg-ssot/tools/kg_diff.py --from origin/main
+   ```
+
+5. **Undo.** In git: `git restore <file>` before the commit, `git revert <commit>` after it. When the graph lives in
+   a store with history (`kg_store.py`, `--backend git` or `versioned`), list the versions, read the old one, and
+   write it back as a new version. The write is judged by the contract again, and `--expected-sha256` (the head from
+   `history`) stops it if someone else wrote in the meantime:
+
+   ```bash
+   python3 -I -B vendor/kg-ssot/tools/kg_store.py --backend versioned --root store history case.kg.yaml
+   python3 -I -B vendor/kg-ssot/tools/kg_store.py --backend versioned --root store read case.kg.yaml --ref 1
+   # save the "text" field of that JSON as old.kg.yaml, then:
+   python3 -I -B vendor/kg-ssot/tools/kg_store.py --backend versioned --root store write case.kg.yaml old.kg.yaml \
+       --message "revert to version 1" --expected-sha256 <sha256 of the head>
+   ```
+
+**What does not exist yet.** There is no patch by node id that fails loudly when the id is not there, no change plan
+that is validated before it is applied, and no revert of such a plan. They are planned, with no date. Until then, the
+branch, the validation, the diff and the history above are the safe path.
 
 ## Lock in the gain after paying down debt
 

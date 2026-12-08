@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/08-recipes.md sha256:9b7b50d424d097d1 -->
+<!-- translation-of: docs/manual/08-recipes.md sha256:09477a8ea8e7c9ec -->
 # 8. Receitas
 
 [English](../08-recipes.md) | **Português (Brasil)**
@@ -10,6 +10,9 @@
 ## Escrever o primeiro grafo
 
 Uma pergunta e a evidência que a sustenta. A evidência é `confirmed`, então leva `provenance`.
+
+Para partir de um grafo mínimo e válido de um tipo de nó, copie o `spec/examples/<node_type>.kg.yaml`, que está na release completa do kg-ssot e no repositório (o perfil `gate` do vendor não os traz): há um por tipo de nó, e cada um passa no MUST sem
+aviso SHOULD e conforma ao `strict-1`.
 
 ```yaml
 meta:
@@ -181,6 +184,46 @@ REPROVA docs/wrong.kg.yaml
   MUST   integrity.dangling-external ×1
 · 1 arquivos; 0 passam no MUST; 0 com aviso SHOULD (kg-contract-v4.schema.json + kg-contract-v4.should.schema.json)
 ```
+
+## Editar um grafo com segurança, hoje
+
+Este é o caminho seguro com as ferramentas que existem hoje. Um plano de mudança por id de nó está previsto, sem data (veja o fim).
+
+1. **Edite numa branch.** `git switch -c edit-payments-graph`, e então edite o `.kg.yaml` (ou o `.kg.json`).
+2. **Valide o arquivo e os nós tocados.**
+
+   ```bash
+   python3 -I -B vendor/kg-ssot/tools/kg_validate.py --where graphs/payments.kg.yaml
+   python3 -I -B vendor/kg-ssot/tools/kg_gate.py --touched origin/main      # some --profile strict-1 se você o usa
+   ```
+
+3. **Aposente o nó; nunca o apague.** Quando uma afirmação deixa de valer, ponha `status: superseded` e acrescente o
+   nó que a substitui, com a aresta `novo SUPERSEDES velho`. Quando uma evidência a derrubou, ponha `status: refuted` e
+   mantenha a aresta `REFUTES` que sai dessa evidência. Apagar o nó perde o histórico, e uma aresta ou uma aresta
+   externa que apontava para ele vira `integrity.dangling-*`.
+4. **Leia o diff semântico antes do commit.** O `kg_diff.py` compara por id, não por linha: os nós e as arestas
+   acrescentados, removidos e alterados, campo a campo.
+
+   ```bash
+   python3 -I -B vendor/kg-ssot/tools/kg_diff.py --from origin/main
+   ```
+
+5. **Desfaça.** No git: `git restore <arquivo>` antes do commit, `git revert <commit>` depois dele. Quando o grafo
+   mora num armazém com histórico (`kg_store.py`, `--backend git` ou `versioned`), liste as versões, leia a antiga e
+   grave-a de volta como versão nova. A gravação é julgada de novo pelo contrato, e o `--expected-sha256` (a cabeça
+   que o `history` mostra) a barra se outra pessoa gravou no meio-tempo:
+
+   ```bash
+   python3 -I -B vendor/kg-ssot/tools/kg_store.py --backend versioned --root store history case.kg.yaml
+   python3 -I -B vendor/kg-ssot/tools/kg_store.py --backend versioned --root store read case.kg.yaml --ref 1
+   # salve o campo "text" desse JSON como old.kg.yaml, e então:
+   python3 -I -B vendor/kg-ssot/tools/kg_store.py --backend versioned --root store write case.kg.yaml old.kg.yaml \
+       --message "revert to version 1" --expected-sha256 <sha256 da cabeça>
+   ```
+
+**O que ainda não existe.** Não há patch por id de nó que falhe alto quando o id não está lá, nem plano de mudança
+validado antes de ser aplicado, nem revert de um plano assim. Eles estão previstos, sem data. Até lá, a branch, a
+validação, o diff e o histórico acima são o caminho seguro.
 
 ## Travar o ganho depois de pagar dívida
 

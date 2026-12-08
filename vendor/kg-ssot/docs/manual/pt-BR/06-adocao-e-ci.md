@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/06-adoption-and-ci.md sha256:71bfc19876fd4dc5 -->
+<!-- translation-of: docs/manual/06-adoption-and-ci.md sha256:bab49688f56e4771 -->
 # 6. Adoção e CI
 
 [English](../06-adoption-and-ci.md) | **Português (Brasil)**
@@ -24,7 +24,7 @@ Rode isto na raiz do seu repositório, com Python 3.12 ou mais (o piso desde a 4
 ```bash
 # 1. trazer a release, por tag, do repositório público
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.66.2 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.67.0 --dest vendor/kg-ssot
 
 # 2. as dependências num venv, e a linha de base (o gate só mede arquivo rastreado: git add antes)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -63,6 +63,35 @@ o gate media só o `.kg.yaml`; se você atualiza a partir dali com um `.kg.json`
 mostra como grafo novo. Se ele passa no MUST e não traz dívida SHOULD, o gate passa e o `--update` o registra. Se ele
 sobe a dívida, grave a base com o motivo, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression
 "<motivo>"`; se ele reprova no MUST, conserte, ou aceite como dívida herdada do mesmo jeito.
+
+## Qual peça cobra o quê
+
+Cinco peças conferem um grafo, em momentos diferentes. Cada linha diz a peça, o que ela cobra, quando dispara e o
+comando exato (rodado na raiz do seu repositório, com o kit em `vendor/kg-ssot`).
+
+| Peça | O que cobra | Quando dispara | Comando |
+|---|---|---|---|
+| `kg_validate.py`, nível MUST | O que o contrato exige: a forma, as arestas, a proveniência. Um código MUST reprova o arquivo (rc 1), com a dica abaixo de cada ocorrência | Sempre que você o roda, em um ou mais arquivos; o gate roda o mesmo leitor em todo grafo rastreado | `python3 -I -B vendor/kg-ssot/tools/kg_validate.py --where <arquivo>` |
+| `kg_validate.py`, nível SHOULD | O que o contrato recomenda. Um aviso imprime uma linha `SHOULD` e nunca reprova o arquivo (rc 0); os cinco códigos do strict-1 imprimem a dica também | Na mesma rodada do MUST | O mesmo comando: leia as linhas `SHOULD` |
+| `kg_gate.py`, a catraca | Grafo a grafo, contra a linha de base em `.kg-ssot/gate/`: nenhum grafo novo que reprove no MUST, nenhum grafo herdado com código MUST novo, e a dívida SHOULD, por código, não sobe (`✗ PIOROU`, rc 1) | No CI, em todo PR; o `--update` grava a linha de base depois de uma mudança deliberada | `python3 -I -B vendor/kg-ssot/tools/kg_gate.py` |
+| `kg_gate.py --touched BASE` | Os nós alterados desde o ancestral comum com `BASE`: nenhum deles pode carregar `integrity.bare-decision`, `integrity.superseded-without-successor` ou `integrity.valid-from-status-conflict` (rc 1, com a dica); nó não tocado guarda a sua dívida | No CI, num PR, contra a branch de base | `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --touched origin/main` |
+| O perfil `strict-1` | No nó tocado, a união dos três códigos do `--touched` com os cinco do `strict-1` (`form.deprecated.node.provenance.method`, `yaml.unquoted-date`, `integrity.bare-decision`, `integrity.untraced-decision` e `integrity.superseded-without-successor`): seis códigos distintos, porque dois estão nos dois. É opcional; o `--profile-report strict-1` lista a dívida do corpus inteiro e nunca reprova | No CI, quando você escolhe ligá-lo | `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --touched origin/main --profile strict-1` |
+
+Saída real da última linha, num repositório de demonstração em que uma branch pôs um `verified_at` sem aspas num claim:
+
+```text
+· --touched: perfil estrito strict-1 aplicado (5 códigos: form.deprecated.node.provenance.method, yaml.unquoted-date, integrity.bare-decision, integrity.untraced-decision, integrity.superseded-without-successor)
+✗ nó tocado carrega a dívida: graphs/claim.kg.yaml#C_RETRY_IDEMPOTENT yaml.unquoted-date
+    → Ponha a data entre aspas, por exemplo verified_at: "2026-10-13".
+✗ --touched: ocorrências em nós tocados desde f1aac0e4fcd4: 1. Cure cada um, ou deixe o nó como estava
+```
+
+Na mesma branch, a catraca reprovou com duas linhas, `✗ PIOROU  debt.form.required.node.verified_against: 0 → 1`
+(um claim com `verified_at` pede também `verified_against`) e `✗ PIOROU  debt.yaml.unquoted-date: 0 → 1`, e o
+`--touched` sem o perfil passou: a data sem aspas é código do `strict-1`, não do núcleo do `--touched`.
+
+Os exemplos mínimos por tipo de nó (`spec/examples/`) e este manual estão na release completa do kg-ssot e no repositório (o perfil `gate` do vendor não os traz); o `kg_vendor.py
+update --profile full` os traz para o vendor.
 
 ## A língua da saída no CI
 

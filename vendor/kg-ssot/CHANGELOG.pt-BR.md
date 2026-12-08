@@ -10,6 +10,58 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.67.0] - 2026-12-08
+
+Sem mudança de contrato (segue v4.33) e sem mudança de veredito: o leitor explica mais. Todo código MUST da suíte de
+conformidade agora sai com dica, a dica dos códigos do `strict-1` aparece no SHOULD e no `kg_gate.py --touched`, a
+suíte ganha um exemplo mínimo por tipo de nó (vai de 1041 a 1052 casos), e o manual ganha a tabela de qual peça cobra
+o quê, a receita de editar um grafo com segurança e «Não há v5». A identidade do contrato não muda: só o campo `hint`
+do veredito ganha texto, e o gate não traz dívida a aceitar na catraca.
+
+- **Todo código MUST da suíte de conformidade agora traz dica.** A suíte exercita 86 códigos MUST, e 73 deles saíam
+  sem `hint` no veredito; agora todos os 86 saem com dica (209 de 209 ocorrências, eram 49). Os mapas escritos à mão
+  (`HINTS`, as dicas de perfil e de proveniência) seguem valendo primeiro; depois deles, o `hint_of()` ganha um último
+  passo por família para `form.{required,enum,type,pattern,range,const}.<escopo>.<campo>`, lido do schema do contrato
+  que julgou o texto: a lista do `enum`, o valor do `const`, o tipo com os limites e a forma de um `$defs` conhecido
+  (data, data parcial, id de nó, referência externa), para a dica não envelhecer quando o contrato muda. Ela termina
+  apontando a seção do `docs/manual/03-format.md` (o pt-BR, em pt-BR). `integrity.dangling-{from,to,trigger,external,
+  external-local}` e `parse.*` ganham dicas próprias, com o conserto. Toda dica nova tem tradução pt-BR. Sem mudança
+  de contrato (segue v4.33), sem mudança de veredito, e a identidade do contrato não muda: só o campo `hint` do
+  veredito ganha texto. Um teste em `tools/test_kg_validate.py` reprova se um código MUST da suíte sair sem dica.
+- **A dica dos códigos do strict-1 agora aparece também no SHOULD.** Na saída humana (`kg_validate.py --where`), os
+  cinco códigos que um perfil estrito cobra no nó tocado (`form.deprecated.node.provenance.method`,
+  `yaml.unquoted-date`, `integrity.bare-decision`, `integrity.untraced-decision`,
+  `integrity.superseded-without-successor`, lidos de `spec/kg-strict-profiles.json`) saem com a dica abaixo do aviso,
+  antes de o perfil reprová-los. Os outros avisos SHOULD seguem sem a dica longa, para a saída não pesar; o
+  `--format json` traz a dica de todos. O `kg_gate.py --touched` imprime a dica do leitor abaixo de cada dívida em nó
+  tocado. Sem mudança de contrato e sem mudança de veredito.
+- **Um exemplo mínimo por tipo de nó, na suíte.** `spec/examples/<tipo>.kg.yaml`, um por `node_type` do contrato
+  (11: `entity`, `claim`, `decision`, `question`, `evidence`, `artifact`, `state`, `event`, `rule`, `invariant`,
+  `policy`), cada um um grafo pequeno que passa no MUST sem aviso SHOULD e conforma ao `strict-1`. Eles entram na suíte
+  de conformidade como casos positivos em `latest/form/examples/` (a suíte vai de 1041 a 1052 casos); o manifesto só
+  aceita arquivo da própria pasta, então cada caso é uma cópia, e um teste exige que ela siga idêntica ao exemplo, byte
+  a byte. A dica de um campo de nó (`form.*.node.*`) agora aponta o exemplo do tipo do nó.
+- **Documentação: qual peça cobra o quê, edição segura e «não há v5».** O capítulo 6 do manual ganha a tabela das
+  cinco peças que conferem um grafo (o MUST e o SHOULD do `kg_validate.py`, a catraca do gate, o `--touched` e o perfil
+  `strict-1`), com o que cada uma cobra, quando dispara e o comando exato, conferido num repositório de demonstração. O
+  capítulo 8 ganha a receita de editar um grafo com segurança com as ferramentas de hoje (a branch, a validação,
+  aposentar com `superseded` ou `refuted` em vez de apagar, o diff do `kg_diff.py` e desfazer pelo git ou pelo
+  histórico do `kg_store.py`), e diz o que ainda não existe: o patch por id de nó, o plano validado antes de aplicar e
+  o revert dele, previstos sem data. O capítulo 4 ganha a seção «Não há v5», com o que reabriria uma, e o capítulo 9
+  a pergunta «O que a v5 muda para mim?». A skill `kg-ssot` aponta os exemplos por tipo de nó, o `strict-1` e «não há
+  v5», e deixa de dizer que a classe do method em português passa sem aviso. Tudo com a tradução pt-BR.
+- **A dica gerada segue a regra que falhou.** Na revisão da branch, a dica por família passa a escolher o ramo do schema
+  pelo tipo de regra: o `pattern` dá a forma (nunca o tipo), o `range` dá os limites, o `enum` dá uma lista que não é
+  vazia; um campo que o schema seguinte explica é lido nele, e um `form.type` numa lista ou num mapa diz também que um
+  valor dentro dele pode estar fora do modelo JSON. A família nunca junta os ramos `if`/`then`/`else` de uma regra,
+  nem lê um pattern de dentro de um `not`: um campo cuja regra é condicional ou negada (as pontas de uma aresta
+  externa, o `provenance.locator` pelo `scheme`, a duração zero de `reverify_every` e `retain_for`, o `scheme` de um
+  `node_sha256`) ganha dica escrita à mão, e um teste varre a suíte atrás de dica de pattern, enum ou const que o
+  valor de que ela trata já cumpre (a dica que oferece alternativas é presa por outro teste, sobre os códigos
+  condicionais), e a dica de data diz uma data real do calendário. As referências das dicas nomeiam o capítulo do manual do kg-ssot
+  e o caminho dele na release completa; o exemplo de um tipo de nó só é citado quando tem o campo, e os capítulos
+  3, 6 e 8 dizem que os exemplos estão na release completa e no repositório, não no perfil `gate` do vendor.
+
 ## [4.66.2] - 2026-12-07
 
 Sem mudança de contrato (segue v4.33) e sem mudança de veredito: uma correção no armazém versionado (`kg_store.py`) e no

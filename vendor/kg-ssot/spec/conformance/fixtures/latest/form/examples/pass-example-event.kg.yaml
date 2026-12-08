@@ -1,0 +1,32 @@
+meta:
+  schema_version: "1"
+  id: example-event
+  title: "Minimal event example"
+  layer: domain
+nodes:
+  - id: ST_ORDER_PENDING
+    node_type: state
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.8
+    label: "Pending: the order waits for payment."
+  - id: ST_ORDER_PAID
+    node_type: state
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.8
+    label: "Paid: the payment of the order was captured."
+  - id: EV_PAYMENT_CAPTURED
+    node_type: event
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.8
+    label: "Payment captured: the provider confirmed the charge."
+edges:
+  - from: ST_ORDER_PENDING
+    to: ST_ORDER_PAID
+    edge_type: TRANSITIONS
+    trigger: EV_PAYMENT_CAPTURED

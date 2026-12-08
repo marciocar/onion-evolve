@@ -1,0 +1,25 @@
+meta:
+  schema_version: "1"
+  id: example-policy
+  title: "Minimal policy example"
+  layer: domain
+nodes:
+  - id: POL_SECOND_APPROVER
+    node_type: policy
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.8
+    label: "A refund above 1000 needs a second approver."
+    owner: "finance operations"
+  - id: R_REFUND_WINDOW
+    node_type: rule
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.8
+    label: "A refund is accepted up to 30 days after the payment."
+edges:
+  - from: POL_SECOND_APPROVER
+    to: R_REFUND_WINDOW
+    edge_type: CONSTRAINS

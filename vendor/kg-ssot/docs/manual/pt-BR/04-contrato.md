@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/04-contract.md sha256:4f881956fa43e17b -->
+<!-- translation-of: docs/manual/04-contract.md sha256:96466e4be6e855b9 -->
 # 4. O contrato
 
 [English](../04-contract.md) | **Português (Brasil)**
@@ -195,6 +195,7 @@ rótulo de versão próprio (v4.4 na 4.11.0, v4.5 na 4.12.0, v4.6 na 4.13.0, v4.
 | 4.29 | Contrato v4.15, sem mudança. O extra `rdf` lê a exportação PROV, e o `kg_prov_export.py --full` exporta o documento inteiro; na 4.29.1, a ponta de aresta malformada vai como literal |
 | 4.30 | Contrato v4.15, sem mudança. A skill de agente (`skills/kg-ssot/`, formato Agent Skills) e o marketplace de plugin do Claude Code |
 | 4.31 | Contrato v4.15, sem mudança. O site de documentação e a demo, publicados só no repositório público (`mirror_only`); na 4.31.1, o site renderiza os blocos de código |
+| 4.67 | Contrato v4.33, sem mudança. O leitor explica mais: todo código MUST da suíte de conformidade sai com dica, lida do schema que julgou o texto quando não há dica escrita à mão; a dica dos cinco códigos do `strict-1` aparece no SHOULD e no `kg_gate.py --touched`; um exemplo mínimo por tipo de nó em `spec/examples/`, também casos positivos da suíte; e, no manual, qual peça cobra o quê, a receita de editar um grafo com segurança e [Não há v5](#não-há-v5): nenhum veredito muda (1052 casos) |
 | 4.66 | Contrato v4.33, sem mudança. O `kg_store`: vários processos que abrem ao mesmo tempo a mesma raiz nova e aninhada com `init=True` não falham mais (a raiz é criada com `exist_ok`, e no armazém git o `git init` roda sob a trava do armazém); na 4.66.1, a superfície da release deixa de prometer uma v5 ou um MUST futuro: só texto, nenhum veredito muda, e a identidade do contrato muda porque a descrição do esquema SHOULD mudou; na 4.66.2, o `kg_store` separa os registros só no `\n` e escreve U+2028, U+2029 e U+0085 escapados, então um separador de linha numa mensagem não corrompe mais o armazém, e o registro de execuções do `kg_rituals` separa o JSON Lines só no `\n`: nenhum veredito muda |
 | 4.65 | Contrato v4.33, só SHOULD: o perfil de verificação, o `x_verification` (`method`, `independent_path` e `verdict` obrigatórias, um `external_truth` opcional e o `divergence`, obrigatório quando o verdict é `diverged`) no nó `evidence`, com o `form.exclusive.node.x_verification` e o `form.misplaced.node.x_verification`, e o `integrity.verification-without-delivery` e o `integrity.verification-verdict-edge-mismatch`; a entrega é a aresta que sai da verificação; os códigos de forma e os dois avisos olham só o nó e as arestas que saem dele, então dívida herdada no gate do adotante, menos a chave desconhecida dentro do perfil (1041 casos) |
 | 4.64 | Contrato v4.32, só SHOULD: o ledger de decisões, o perfil `x_decision` (`decided_by`, `source_url`, `rejected` e `theme`) no nó `decision`, com o `form.misplaced.node.x_decision` fora dele, e o `integrity.decision-theme-without-supersedes`; os códigos de forma são locais ao nó, então dívida herdada no gate do adotante, menos a chave desconhecida dentro do perfil; o aviso depende de outras decisões e não é herdado (995 casos) |
@@ -243,12 +244,32 @@ reprova o schema editado à mão. Uma regra que só o leitor vê (o perfil YAML,
 do schema MUST, numa linha que começa com "No v4.6 ..." (as descrições do schema estão em português): desde a 4.13.1, a higiene da release cobra essa linha para a versão que o leitor
 declara, e assim toda versão do contrato move a identidade.
 
-Um aviso SHOULD novo pode subir a dívida medida pelo gate. Isso é intencional: a rampa de um contrato é alertar
-numa versão e reprovar na seguinte, e assim você vê a dívida antes de ela virar erro.
+Um aviso SHOULD novo pode subir a dívida medida pelo gate. Isso é intencional: você vê a dívida antes de ela
+crescer, e no v4 um aviso não vira reprovação no MUST (veja [Não há v5](#não-há-v5)).
 
 A superfície que viaja em cada tag está listada em [`spec/release.json`](../../../spec/release.json). Você não customiza o
 contrato no seu repositório: o vendor reprova edição local, e uma mudança necessária volta ao produto como issue no
 repositório público.
+
+## Não há v5
+
+Não há v5 do contrato prevista, nem data para ela: a decisão de 2026-11-28 mantém o v4. Uma regra nova entra no v4 de
+um destes dois jeitos, e nenhum deles reprova um grafo que passa no MUST hoje:
+
+- **como aviso SHOULD.** Ele nunca reprova um arquivo. A catraca do gate impede que a dívida suba, e assim você a vê
+  antes de ela crescer;
+- **num perfil estrito opcional**, `strict-N`. O `strict-1` está publicado e congelado, com cinco códigos (capítulo 6,
+  a tabela «Qual peça cobra o quê»); uma regra nova entra num perfil novo, nunca no `strict-1`. Um perfil reprova só
+  os nós tocados numa mudança, e só para quem o liga.
+
+Por isso não há diff do v4 para o v5 a ler, nem nada a migrar.
+
+**O que reabriria uma v5.** Uma regra candidata teria de cumprir todas estas condições juntas: a maioria das equipes e
+dos agentes que a avaliaram lhe dá valor alto; pelo menos dois casos de dano distintos e datados em que a regra teria
+reprovado o grafo antes do dano; uma migração que o `kg_migrate.py` mede como automática ou guiada; nenhuma objeção da
+revisão adversarial de pé; e uma medição contra um esquema rascunho da v5, que não existe. Cortar uma v5 exigiria
+também dado de pelo menos um adotante de fora do projeto. Nenhuma candidata cumpriu essas condições na rodada de
+2026-11. O caminho para pedir uma regra é uma issue no repositório público.
 
 ## Os contratos antigos
 

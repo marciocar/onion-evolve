@@ -1,0 +1,28 @@
+meta:
+  schema_version: "1"
+  id: example-artifact
+  title: "Minimal artifact example"
+nodes:
+  - id: A_PAYMENTS_API
+    node_type: artifact
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "The payments API service."
+    trace: "https://example.com/payments/api.py"
+    provenance:
+      source: "https://example.com/payments/api.py"
+      locator: "class PaymentsApi"
+      method: "reading: the service source"
+  - id: C_API_REJECTS_REPEAT
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "The payments API rejects a repeated idempotency key."
+edges:
+  - from: C_API_REJECTS_REPEAT
+    to: A_PAYMENTS_API
+    edge_type: TRACES_TO

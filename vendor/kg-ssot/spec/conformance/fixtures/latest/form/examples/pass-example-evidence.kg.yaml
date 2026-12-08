@@ -1,0 +1,28 @@
+meta:
+  schema_version: "1"
+  id: example-evidence
+  title: "Minimal evidence example"
+nodes:
+  - id: E_LOAD_TEST
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "The load test logged 12 requests slower than 2 seconds."
+    verified_at: "2026-11-02"
+    provenance:
+      source: "reports/load-test-2026-11-02.txt"
+      locator: "section Latency"
+      method: "measurement: load test of 1000 requests"
+  - id: C_ALWAYS_FAST
+    node_type: claim
+    plane: DEV
+    status: refuted
+    impact: 4
+    confidence: 0.2
+    label: "Every request answers in under 2 seconds."
+edges:
+  - from: E_LOAD_TEST
+    to: C_ALWAYS_FAST
+    edge_type: REFUTES

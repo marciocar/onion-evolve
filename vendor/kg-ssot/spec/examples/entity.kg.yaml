@@ -1,0 +1,23 @@
+meta:
+  schema_version: "1"
+  id: example-entity
+  title: "Minimal entity example"
+nodes:
+  - id: ENT_INVOICE
+    node_type: entity
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.8
+    label: "Invoice: a bill issued to a customer, with one or more lines."
+  - id: C_INVOICE_HAS_LINES
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Every invoice has at least one line."
+edges:
+  - from: C_INVOICE_HAS_LINES
+    to: ENT_INVOICE
+    edge_type: TRACES_TO

@@ -21,7 +21,7 @@ Run this at the root of your repository, with Python 3.12 or later (the floor si
 ```bash
 # 1. bring in the release, by tag, from the public repository
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.66.2 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.67.0 --dest vendor/kg-ssot
 
 # 2. the dependencies in a venv, then the baseline (the gate only measures tracked files: git add first)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -59,6 +59,35 @@ measured only `.kg.yaml`; if you update from there with a `.kg.json` already tra
 graph. If it passes MUST and carries no SHOULD debt, the gate passes and `--update` records it. If it raises the
 debt, write the baseline with the reason, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression
 "<reason>"`; if it fails MUST, fix it, or accept it as inherited debt the same way.
+
+## Which piece checks what
+
+Five pieces check a graph, at different moments. Each row is the piece, what it checks, when it runs, and the exact
+command (run from the root of your repository, with the kit in `vendor/kg-ssot`).
+
+| Piece | What it checks | When it runs | Command |
+|---|---|---|---|
+| `kg_validate.py`, MUST level | What the contract requires: the form, the edges, the provenance. A MUST code fails the file (rc 1), with the hint below each occurrence | Whenever you run it, on one or more files; the gate runs the same reader on every tracked graph | `python3 -I -B vendor/kg-ssot/tools/kg_validate.py --where <file>` |
+| `kg_validate.py`, SHOULD level | What the contract recommends. A warning prints a `SHOULD` line and never fails the file (rc 0); the five strict-1 codes print their hint too | In the same run as the MUST | The same command: read the `SHOULD` lines |
+| `kg_gate.py`, the ratchet | Graph by graph, against the baseline in `.kg-ssot/gate/`: no new graph that fails the MUST, no inherited graph with a new MUST code, and the SHOULD debt, by code, does not go up (`✗ WORSE`, rc 1) | In CI, on every PR; `--update` writes the baseline after a deliberate change | `python3 -I -B vendor/kg-ssot/tools/kg_gate.py` |
+| `kg_gate.py --touched BASE` | The nodes changed since the common ancestor with `BASE`: none of them may carry `integrity.bare-decision`, `integrity.superseded-without-successor` or `integrity.valid-from-status-conflict` (rc 1, with the hint); untouched nodes keep their debt | In CI, on a PR, against the base branch | `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --touched origin/main` |
+| The `strict-1` profile | On a touched node, the union of the three `--touched` codes and the five codes of `strict-1` (`form.deprecated.node.provenance.method`, `yaml.unquoted-date`, `integrity.bare-decision`, `integrity.untraced-decision` and `integrity.superseded-without-successor`): six distinct codes, since two are in both. It is opt-in; `--profile-report strict-1` lists the debt of the whole corpus and never fails | In CI, once you choose to turn it on | `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --touched origin/main --profile strict-1` |
+
+Real output of the last row, in a demo repository where a branch added an unquoted `verified_at` to a claim:
+
+```text
+· --touched: strict profile strict-1 applied (5 codes: form.deprecated.node.provenance.method, yaml.unquoted-date, integrity.bare-decision, integrity.untraced-decision, integrity.superseded-without-successor)
+✗ touched node carries the debt: graphs/claim.kg.yaml#C_RETRY_IDEMPOTENT yaml.unquoted-date
+    → Put the date in quotes, for example verified_at: "2026-10-13".
+✗ --touched: occurrences on nodes touched since f1aac0e4fcd4: 1. Cure each one, or leave the node as it was
+```
+
+In the same branch, the ratchet failed with two lines, `✗ WORSE  debt.form.required.node.verified_against: 0 → 1`
+(a claim with `verified_at` also asks for `verified_against`) and `✗ WORSE  debt.yaml.unquoted-date: 0 → 1`, and
+`--touched` without the profile passed: the unquoted date is a code of `strict-1`, not of the `--touched` core.
+
+The minimal examples by node type (`spec/examples/`) and this manual are in the full kg-ssot release and in the repository (the vendor's `gate` profile does not carry them); `kg_vendor.py update
+--profile full` brings them into the vendor.
 
 ## Output language in CI
 

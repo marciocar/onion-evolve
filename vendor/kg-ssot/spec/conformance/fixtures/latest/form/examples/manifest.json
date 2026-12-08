@@ -1,0 +1,117 @@
+{
+  "description": "Os exemplos mínimos por node_type (spec/examples/<tipo>.kg.yaml, v4.67): um por tipo do contrato, cada um válido, sem aviso SHOULD e conforme ao strict-1. O manifesto só aceita arquivo da própria pasta, então o caso é uma cópia; o test_kg_validate.py exige que a cópia seja idêntica ao exemplo.",
+  "layer": "form",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "pass-example-entity.kg.yaml",
+      "description": "cópia byte a byte de spec/examples/entity.kg.yaml, o exemplo mínimo do node_type entity: passa no MUST, sem SHOULD e no strict-1",
+      "valid": true,
+      "codes": [],
+      "warnings": [],
+      "profiles": {
+        "strict-1": true
+      }
+    },
+    {
+      "file": "pass-example-claim.kg.yaml",
+      "description": "cópia byte a byte de spec/examples/claim.kg.yaml, o exemplo mínimo do node_type claim: passa no MUST, sem SHOULD e no strict-1",
+      "valid": true,
+      "codes": [],
+      "warnings": [],
+      "profiles": {
+        "strict-1": true
+      }
+    },
+    {
+      "file": "pass-example-decision.kg.yaml",
+      "description": "cópia byte a byte de spec/examples/decision.kg.yaml, o exemplo mínimo do node_type decision: passa no MUST, sem SHOULD e no strict-1",
+      "valid": true,
+      "codes": [],
+      "warnings": [],
+      "profiles": {
+        "strict-1": true
+      }
+    },
+    {
+      "file": "pass-example-question.kg.yaml",
+      "description": "cópia byte a byte de spec/examples/question.kg.yaml, o exemplo mínimo do node_type question: passa no MUST, sem SHOULD e no strict-1",
+      "valid": true,
+      "codes": [],
+      "warnings": [],
+      "profiles": {
+        "strict-1": true
+      }
+    },
+    {
+      "file": "pass-example-evidence.kg.yaml",
+      "description": "cópia byte a byte de spec/examples/evidence.kg.yaml, o exemplo mínimo do node_type evidence: passa no MUST, sem SHOULD e no strict-1",
+      "valid": true,
+      "codes": [],
+      "warnings": [],
+      "profiles": {
+        "strict-1": true
+      }
+    },
+    {
+      "file": "pass-example-artifact.kg.yaml",
+      "description": "cópia byte a byte de spec/examples/artifact.kg.yaml, o exemplo mínimo do node_type artifact: passa no MUST, sem SHOULD e no strict-1",
+      "valid": true,
+      "codes": [],
+      "warnings": [],
+      "profiles": {
+        "strict-1": true
+      }
+    },
+    {
+      "file": "pass-example-state.kg.yaml",
+      "description": "cópia byte a byte de spec/examples/state.kg.yaml, o exemplo mínimo do node_type state: passa no MUST, sem SHOULD e no strict-1",
+      "valid": true,
+      "codes": [],
+      "warnings": [],
+      "profiles": {
+        "strict-1": true
+      }
+    },
+    {
+      "file": "pass-example-event.kg.yaml",
+      "description": "cópia byte a byte de spec/examples/event.kg.yaml, o exemplo mínimo do node_type event: passa no MUST, sem SHOULD e no strict-1",
+      "valid": true,
+      "codes": [],
+      "warnings": [],
+      "profiles": {
+        "strict-1": true
+      }
+    },
+    {
+      "file": "pass-example-rule.kg.yaml",
+      "description": "cópia byte a byte de spec/examples/rule.kg.yaml, o exemplo mínimo do node_type rule: passa no MUST, sem SHOULD e no strict-1",
+      "valid": true,
+      "codes": [],
+      "warnings": [],
+      "profiles": {
+        "strict-1": true
+      }
+    },
+    {
+      "file": "pass-example-invariant.kg.yaml",
+      "description": "cópia byte a byte de spec/examples/invariant.kg.yaml, o exemplo mínimo do node_type invariant: passa no MUST, sem SHOULD e no strict-1",
+      "valid": true,
+      "codes": [],
+      "warnings": [],
+      "profiles": {
+        "strict-1": true
+      }
+    },
+    {
+      "file": "pass-example-policy.kg.yaml",
+      "description": "cópia byte a byte de spec/examples/policy.kg.yaml, o exemplo mínimo do node_type policy: passa no MUST, sem SHOULD e no strict-1",
+      "valid": true,
+      "codes": [],
+      "warnings": [],
+      "profiles": {
+        "strict-1": true
+      }
+    }
+  ]
+}
