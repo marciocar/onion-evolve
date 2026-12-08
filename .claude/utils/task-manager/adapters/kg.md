@@ -119,3 +119,8 @@ SAC-853 (kg-ssot 4.66.1). A bancada `.claude/validation/task-manager-kg-bench.py
 - MEDIDO AO VIVO 2026-12-07 project.list: `tm.sh project.list` devolveu o projeto Core, o único com card.
 - MEDIDO AO VIVO 2026-12-07 project.read: `tm.sh project.read Core` devolveu 1 card, contado por estado.
 - MEDIDO AO VIVO 2026-12-18 link.create: `kg.py link.create KG-1 KG-2 --type blocks` gravou a relação em x_task.relations (created true); repetir devolveu created false sem segunda entrada; `item.read KG-2` trouxe inverseRelations blocked_by KG-1; destino de fora (SAC-9) aceito; auto-relação e tipo sem equivalente (parent) saem rc 2 (KG-63).
+- MEDIDO AO VIVO 2026-12-08 assignee.set: (SAC-1007, armazém em diretório temporário) `assignee.set KG-1 carla@example.com` gravou e voltou com `verified`; a 2ª chamada devolveu `unchanged` sem gravar; `--clear` removeu; sem pessoa, rc 2.
+- MEDIDO AO VIVO 2026-12-08 assignee.list: `assignee.list KG-2` devolveu responsável, seguidores e solicitante; sem id, as 3 pessoas citadas nos cards.
+- MEDIDO AO VIVO 2026-12-08 watcher.add: `watcher.add KG-1 bia@example.com` gravou o seguidor; a 2ª chamada devolveu `unchanged`.
+- MEDIDO AO VIVO 2026-12-08 assignee.unassigned: com KG-1 sem responsável, TSV com cabeçalho e KG-1, rc 3; com todos atribuídos, só o cabeçalho e rc 0; `--format xml` rc 2.
+- MEDIDO AO VIVO 2026-12-08 item.create --assignee --requester: KG-2 nasceu com `x_task.assignee`, `requester` e o solicitante em `watchers`, e o grafo passa no kg_validate (rc 0); sem `--assignee` avisou em stderr; com `TM_ASSIGNEE_GUARD=refuse` saiu rc 2 sem gravar (o card seguinte nasceu KG-2).
