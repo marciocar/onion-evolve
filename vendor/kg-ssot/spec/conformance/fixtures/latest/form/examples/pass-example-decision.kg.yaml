@@ -1,0 +1,28 @@
+meta:
+  schema_version: "1"
+  id: example-decision
+  title: "Minimal decision example"
+nodes:
+  - id: D_IDEMPOTENCY_KEY
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.8
+    label: "Payment requests carry an idempotency key."
+    narrative: "A retry must never charge twice; the key lets the server recognize a repeated request."
+    provenance:
+      source: "payments team lead"
+      locator: "design review of 2026-11-20"
+      method: "testimony: decided in the design review"
+  - id: Q_RETRY
+    node_type: question
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.8
+    label: "How do we keep a payment retry from charging twice?"
+edges:
+  - from: D_IDEMPOTENCY_KEY
+    to: Q_RETRY
+    edge_type: TRACES_TO

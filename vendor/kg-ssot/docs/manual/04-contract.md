@@ -193,6 +193,7 @@ and 4.16.0, v4.10 from 4.16.1 to 4.18.0, v4.11 in 4.19.0 and 4.20.0, v4.12 in 4.
 | 4.29 | Contract v4.15, unchanged. The `rdf` extra reads the PROV export, and `kg_prov_export.py --full` exports the whole document; in 4.29.1, a malformed edge end goes as a literal |
 | 4.30 | Contract v4.15, unchanged. The agent skill (`skills/kg-ssot/`, Agent Skills format) and the Claude Code plugin marketplace |
 | 4.31 | Contract v4.15, unchanged. The documentation site and the demo, published only in the public repository (`mirror_only`); in 4.31.1, the site renders code blocks |
+| 4.67 | Contract v4.33, unchanged. The reader explains more: every MUST code of the conformance suite comes out with a hint, read from the schema that judged the text when no hand-written hint exists; the hint of the five `strict-1` codes shows at the SHOULD level and in `kg_gate.py --touched`; a minimal example per node type in `spec/examples/`, also positive cases of the suite; and, in the manual, which piece checks what, the recipe for editing a graph safely, and [There is no v5](#there-is-no-v5): no verdict changes (1052 cases) |
 | 4.66 | Contract v4.33, unchanged. `kg_store`: several processes that open the same new, nested root with `init=True` at the same time no longer fail (the root is created with `exist_ok`, and in the git store `git init` runs under the store lock); in 4.66.1, the release surface no longer promises a v5 or a future MUST: text only, no verdict changes, and the contract identity changes because the description of the SHOULD schema changed; in 4.66.2, `kg_store` splits its records only at `\n` and writes U+2028, U+2029 and U+0085 escaped, so a line separator inside a message no longer corrupts the store, and the run log of `kg_rituals` splits JSON Lines only at `\n`: no verdict changes |
 | 4.65 | Contract v4.33, SHOULD only: the verification profile, `x_verification` (`method`, `independent_path` and `verdict` required, an optional `external_truth`, and `divergence`, required when the verdict is `diverged`) on an `evidence` node, with `form.exclusive.node.x_verification` and `form.misplaced.node.x_verification`, and `integrity.verification-without-delivery` and `integrity.verification-verdict-edge-mismatch`; the delivery is the edge that leaves the verification; the form codes and both warnings look only at the node and the edges that leave it, so inherited debt in the adopter's gate, except an unknown key inside the profile (1041 cases) |
 | 4.64 | Contract v4.32, SHOULD only: the decision ledger, the profile `x_decision` (`decided_by`, `source_url`, `rejected` and `theme`) on a `decision` node, with `form.misplaced.node.x_decision` elsewhere, and `integrity.decision-theme-without-supersedes`; the form codes are local to the node, so inherited debt in the adopter's gate, except an unknown key inside the profile; the warning depends on other decisions and is not inherited (995 cases) |
@@ -242,12 +243,32 @@ into the description of the MUST schema, as a line that starts with "No v4.6 ...
 Portuguese): since 4.13.1, release hygiene requires that line for the
 version the reader declares, so every contract version moves the identity.
 
-A new SHOULD warning can raise the debt the gate measures. That is intentional: a contract's ramp is to warn in one
-version and fail in the next, so you see the debt before it becomes an error.
+A new SHOULD warning can raise the debt the gate measures. That is intentional: you see the debt before it grows,
+and under v4 a warning does not turn into a MUST failure (see [There is no v5](#there-is-no-v5)).
 
 The surface that travels in each tag is listed in [`spec/release.json`](../../spec/release.json). You do not
 customize the contract in your repository: the vendor fails a local edit, and a needed change goes back to the
 product as an issue in the public repository.
+
+## There is no v5
+
+No v5 of the contract is planned, and there is no date for one: the decision of 2026-11-28 keeps v4. A new rule
+enters v4 in one of two ways, and neither fails a graph that passes the MUST today:
+
+- **as a SHOULD warning.** It never fails a file. The gate ratchet keeps the debt from going up, so you see it before
+  it grows;
+- **in an opt-in strict profile**, `strict-N`. `strict-1` is published and frozen, with five codes (chapter 6, the
+  table «Which piece checks what»); a new rule goes into a new profile, never into `strict-1`. A profile fails only
+  the nodes touched in a change, and only for whoever turns it on.
+
+So there is no v4-to-v5 diff to read, and nothing to migrate.
+
+**What would reopen a v5.** A candidate rule would have to meet all of these at once: most of the teams and agents
+that reviewed it rate it high; at least two distinct, dated cases of harm in which the rule would have failed the
+graph before the harm; a migration that `kg_migrate.py` measures as automatic or guided; no objection from the
+adversarial review left standing; and a measurement against a draft v5 schema, which does not exist. Cutting a v5
+would also need data from at least one adopter outside the project. No candidate met these conditions in the 2026-11
+round. The way to ask for a rule is an issue in the public repository.
 
 ## The older contracts
 

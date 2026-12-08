@@ -68,6 +68,12 @@ The full list, with the shape of each code, is in
 | `update` refuses to replace the vendor | The target has no stamp, or the vendor diverges from it | With no stamp, the target is not a vendor, and `--force` does not help: pick another `--dest`, or move the directory out of the way yourself. If it diverges, run `check` to see what changed. Use `--force` only if the local edit can go away |
 | `update` fails when run from inside the vendor | `--source` is missing | Pass `--source https://github.com/marciocar/kg-ssot` |
 
+## What does v5 change for me?
+
+Nothing: there is no v5 planned, and no date for one. The contract stays v4, a new rule comes as a SHOULD warning or
+in an opt-in `strict-N` profile, and a graph that passes the MUST today keeps passing. The details, and what would
+reopen a v5, are in [chapter 4](04-contract.md#there-is-no-v5).
+
 ## Environment
 
 `pip install` fails with `externally-managed-environment`: create a venv (`python3 -m venv .venv`) and use its

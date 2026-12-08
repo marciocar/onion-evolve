@@ -1,0 +1,23 @@
+meta:
+  schema_version: "1"
+  id: example-question
+  title: "Minimal question example"
+nodes:
+  - id: Q_RETRY
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "Is the payment retry safe to run twice?"
+  - id: C_RETRY_IDEMPOTENT
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "Running the payment retry twice charges the customer once."
+edges:
+  - from: C_RETRY_IDEMPOTENT
+    to: Q_RETRY
+    edge_type: TRACES_TO

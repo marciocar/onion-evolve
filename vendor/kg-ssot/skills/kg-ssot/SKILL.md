@@ -77,9 +77,9 @@ Rules that make a graph pass:
 2. **Every edge** has `from`, `to` and `edge_type`, and both ends exist. **No node is left without an edge.**
 3. **A `confirmed` node, or one in `plane: PROD`, has `provenance`** with `source` (what was read: a URL, a path, a
    command), `locator` (where in it) and `method` in the form `<class>: <detail>`. The class is one of `measurement`,
-   `reading`, `judges`, `derived` or `testimony`. The Portuguese words `medição`, `leitura`, `juízes`, `derivado` and
-   `testemunho` are accepted aliases (since contract v4.16), with no warning. If you cannot name a real
-   source, do not invent one: make the node `open` or `unverifiable`.
+   `reading`, `judges`, `derived` or `testimony`, in English. The Portuguese words (`medição`, `leitura`, ...) still
+   pass but warn, and the `strict-1` profile fails them. If you cannot name a real source, do not invent one: make
+   the node `open` or `unverifiable`.
 4. **Dates go in quotes** (`"2026-10-26"`). A bare date is read as a date object by some readers.
 5. **The label is the claim, short** (up to 280 characters). Put the why and the context in `narrative`.
 6. **A node that receives a `REFUTES` edge cannot stay `confirmed`.** Change its status to `refuted` or `superseded`.
@@ -87,6 +87,16 @@ Rules that make a graph pass:
 
 The full list of node types, statuses, edge types and optional fields is in
 [references/contract.md](references/contract.md).
+
+## Examples by node type, strict-1, and versions
+
+- **One minimal valid graph per node type** is in `spec/examples/<node_type>.kg.yaml` (`entity`, `claim`, `decision`,
+  `question`, `evidence`, `artifact`, `state`, `event`, `rule`, `invariant`, `policy`), in the full release and
+  the repository (not in the vendor's `gate` profile). Each passes the MUST with no SHOULD warning. Copy the one for your type.
+- **`strict-1`** is an opt-in profile for CI: `kg-gate --touched origin/main --profile strict-1` fails a node changed
+  in the branch that carries one of its five codes (the Portuguese method class, an unquoted date, a closed decision
+  with no reason, a decision with no origin, a superseded node with no successor). Untouched nodes keep their debt.
+- **There is no v5.** The contract stays v4; a new rule comes as a SHOULD warning or in a new `strict-N` profile.
 
 ## Validating and fixing
 

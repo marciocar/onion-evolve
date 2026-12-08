@@ -2106,6 +2106,9 @@ def run_touched(args):
             profile=args.profile, count=len(pcodes), codes=", ".join(pcodes)))
     for name, nid, code in found:
         print(_("✗ touched node carries the debt: {graph}#{node} {code}").format(graph=name, node=nid, code=code))
+        hint = kg_validate.hint_of(code)  # v4.67: a cura ao lado da dívida, a mesma dica do leitor
+        if hint:
+            print(f"    → {hint}")
     if found:
         print(_("✗ --touched: occurrences on nodes touched since {base}: {count}. Cure each one, or leave the node as it was").format(
             count=len(found), base=sha[:12]))

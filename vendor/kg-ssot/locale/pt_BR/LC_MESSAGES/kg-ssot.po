@@ -5973,3 +5973,203 @@ msgstr "· o relatório nunca reprova (rc 0); a data sem aspas fora de um nó (m
 #: tools/kg_gate.py
 msgid "  {graph}: {codes}"
 msgstr "  {graph}: {codes}"
+
+#: tools/kg_validate.py
+msgid ", or "
+msgstr ", ou "
+
+#: tools/kg_validate.py
+msgid "Add the field \"{field}\"."
+msgstr "Adicione o campo «{field}»."
+
+#: tools/kg_validate.py
+msgid "Add the field \"{field}\": {expected}."
+msgstr "Adicione o campo «{field}»: {expected}."
+
+#: tools/kg_validate.py
+msgid "Fix the path or the id of the external end (<path>#<id>, the path relative to the repository root), or remove the edge if the target node is gone."
+msgstr "Corrija o caminho ou o id da ponta externa (<caminho>#<id>, o caminho relativo à raiz do repositório), ou remova a aresta se o nó de destino não existe mais."
+
+#: tools/kg_validate.py
+msgid "Fix the syntax at the line shown. In YAML, indent with spaces (never tabs), put a space after each colon, and quote text that has : or #. In JSON, drop comments, trailing commas, and single quotes."
+msgstr "Corrija a sintaxe na linha indicada. No YAML, indente com espaços (nunca tab), ponha um espaço depois de cada dois-pontos e ponha entre aspas o texto que tem : ou #. No JSON, tire comentários, vírgulas sobrando e aspas simples."
+
+#: tools/kg_validate.py
+msgid "Keep one graph per file: remove the extra --- separator, or move each document to a file of its own."
+msgstr "Mantenha um grafo por arquivo: remova o separador --- a mais, ou mova cada documento para um arquivo próprio."
+
+#: tools/kg_validate.py
+msgid "Keep the key once in that map: merge the two values, or rename one of them (an extension takes the x_ prefix)."
+msgstr "Deixe a chave uma vez só naquele mapa: junte os dois valores, ou renomeie um deles (uma extensão leva o prefixo x_)."
+
+#: tools/kg_validate.py
+msgid "Make the root a map with the keys meta, nodes, and edges, starting at column 0, not a list or a text."
+msgstr "Faça da raiz um mapa com as chaves meta, nodes e edges, começando na coluna 0, e não uma lista ou um texto."
+
+#: tools/kg_validate.py
+msgid "Point from to the id of a node in this file (ids are case-sensitive) or add that node; if the node lives in another graph, move the edge to external_edges, with from: <path>#<id>."
+msgstr "Aponte from para o id de um nó deste arquivo (o id diferencia maiúsculas de minúsculas) ou acrescente esse nó; se o nó vive em outro grafo, mova a aresta para external_edges, com from: <caminho>#<id>."
+
+#: tools/kg_validate.py
+msgid "Point the local end (the one without #) to the id of a node in this file, or add that node; the other end is the external one, <path>#<id>."
+msgstr "Aponte a ponta local (a que não tem #) para o id de um nó deste arquivo, ou acrescente esse nó; a outra ponta é a externa, <caminho>#<id>."
+
+#: tools/kg_validate.py
+msgid "Point to to the id of a node in this file (ids are case-sensitive) or add that node; if the node lives in another graph, move the edge to external_edges, with to: <path>#<id>."
+msgstr "Aponte to para o id de um nó deste arquivo (o id diferencia maiúsculas de minúsculas) ou acrescente esse nó; se o nó vive em outro grafo, mova a aresta para external_edges, com to: <caminho>#<id>."
+
+#: tools/kg_validate.py
+msgid "Point trigger to the id of the event node in this file that fires the transition, add that node, or remove trigger."
+msgstr "Aponte trigger para o id do nó de evento deste arquivo que dispara a transição, acrescente esse nó, ou remova o trigger."
+
+#: tools/kg_validate.py
+msgid "Rename the key so that its name matches {pattern}, or remove it."
+msgstr "Renomeie a chave para que o nome case com {pattern}, ou remova-a."
+
+#: tools/kg_validate.py
+msgid "The edge fields are in the kg-ssot manual, Format chapter, section Edge (docs/manual/03-format.md in the full release)."
+msgstr "Os campos da aresta estão no manual do kg-ssot, capítulo Formato, seção Aresta (docs/manual/pt-BR/03-formato.md na release completa)."
+
+#: tools/kg_validate.py
+msgid "The external edge fields are in the kg-ssot manual, Format chapter, section External edge (docs/manual/03-format.md in the full release)."
+msgstr "Os campos da aresta externa estão no manual do kg-ssot, capítulo Formato, seção Aresta externa (docs/manual/pt-BR/03-formato.md na release completa)."
+
+#: tools/kg_validate.py
+msgid "The meta fields are in the kg-ssot manual, Format chapter, section meta (docs/manual/03-format.md in the full release)."
+msgstr "Os campos do meta estão no manual do kg-ssot, capítulo Formato, seção meta (docs/manual/pt-BR/03-formato.md na release completa)."
+
+#: tools/kg_validate.py
+msgid "The node fields are in the kg-ssot manual, Format chapter, section Node (docs/manual/03-format.md in the full release)."
+msgstr "Os campos do nó estão no manual do kg-ssot, capítulo Formato, seção Nó (docs/manual/pt-BR/03-formato.md na release completa)."
+
+#: tools/kg_validate.py
+msgid "The top-level keys are in the kg-ssot manual, Format chapter, section Top level (docs/manual/03-format.md in the full release)."
+msgstr "As chaves do topo estão no manual do kg-ssot, capítulo Formato, seção Topo (docs/manual/pt-BR/03-formato.md na release completa)."
+
+#: tools/kg_validate.py
+msgid "Use one of: {values}."
+msgstr "Use um de: {values}."
+
+#: tools/kg_validate.py
+msgid "Write \"{field}\" as a finite number within ±9007199254740991, or as text in quotes: JSON has no .nan or .inf, and a JS reader loses a larger integer."
+msgstr "Escreva «{field}» como número finito dentro de ±9007199254740991, ou como texto entre aspas: o JSON não tem .nan nem .inf, e um leitor JS perde um inteiro maior."
+
+#: tools/kg_validate.py
+msgid "Write \"{field}\" as {expected}."
+msgstr "Escreva «{field}» como {expected}."
+
+#: tools/kg_validate.py
+msgid "Write each item of \"{list}\" as {expected}."
+msgstr "Escreva cada item de «{list}» como {expected}."
+
+#: tools/kg_validate.py
+msgid "Write the graph: a map with meta (schema_version: \"1\" and id), nodes, and edges. The shape is in the kg-ssot manual, Format chapter (docs/manual/03-format.md in the full release)."
+msgstr "Escreva o grafo: um mapa com meta (schema_version: \"1\" e id), nodes e edges. A forma está no manual do kg-ssot, capítulo Formato (docs/manual/pt-BR/03-formato.md na release completa)."
+
+#: tools/kg_validate.py
+msgid "Write {field}: {value}."
+msgstr "Escreva {field}: {value}."
+
+#: tools/kg_validate.py
+msgid "a real calendar date YYYY-MM-DD in quotes, such as \"2026-12-08\""
+msgstr "uma data real do calendário AAAA-MM-DD entre aspas, como \"2026-12-08\""
+
+#: tools/kg_validate.py
+msgid "a date in quotes: YYYY, YYYY-MM, or a real calendar date YYYY-MM-DD"
+msgstr "uma data entre aspas: AAAA, AAAA-MM ou uma data real do calendário AAAA-MM-DD"
+
+#: tools/kg_validate.py
+msgid "a finite number"
+msgstr "um número finito"
+
+#: tools/kg_validate.py
+msgid "a list"
+msgstr "uma lista"
+
+#: tools/kg_validate.py
+msgid "a list with at least {min} item(s)"
+msgstr "uma lista com pelo menos {min} item(ns)"
+
+#: tools/kg_validate.py
+msgid "a map (key: value)"
+msgstr "um mapa (chave: valor)"
+
+#: tools/kg_validate.py
+msgid "a node id: a letter, then letters, digits, or _ (such as C_LOGIN_OK)"
+msgstr "um id de nó: uma letra, depois letras, dígitos ou _ (como C_LOGIN_OK)"
+
+#: tools/kg_validate.py
+msgid "a number from {min} to {max}"
+msgstr "um número de {min} a {max}"
+
+#: tools/kg_validate.py
+msgid "a reference to a node of another graph, <path>.kg.yaml#<id> (or .kg.json), with the path relative to the repository root"
+msgstr "uma referência a um nó de outro grafo, <caminho>.kg.yaml#<id> (ou .kg.json), com o caminho relativo à raiz do repositório"
+
+#: tools/kg_validate.py
+msgid "a whole number"
+msgstr "um número inteiro"
+
+#: tools/kg_validate.py
+msgid "a whole number from {min} to {max}"
+msgstr "um número inteiro de {min} a {max}"
+
+#: tools/kg_validate.py
+msgid "null"
+msgstr "null"
+
+#: tools/kg_validate.py
+msgid "one of: {values}"
+msgstr "um de: {values}"
+
+#: tools/kg_validate.py
+msgid "text"
+msgstr "texto"
+
+#: tools/kg_validate.py
+msgid "text of up to {max} characters"
+msgstr "texto de até {max} caracteres"
+
+#: tools/kg_validate.py
+msgid "text that is not empty"
+msgstr "texto que não seja vazio"
+
+#: tools/kg_validate.py
+msgid "text that matches the pattern {pattern}"
+msgstr "texto que case com o padrão {pattern}"
+
+#: tools/kg_validate.py
+msgid "true or false"
+msgstr "true ou false"
+
+#: tools/kg_validate.py
+msgid "A minimal valid {type} node is in spec/examples/{type}.kg.yaml in the full kg-ssot release."
+msgstr "Um nó {type} mínimo e válido está em spec/examples/{type}.kg.yaml na release completa do kg-ssot."
+
+#: tools/kg_validate.py
+msgid "If it already is one, a value inside it is outside the JSON model: write each number finite and within ±9007199254740991, or as text in quotes."
+msgstr "Se já é, um valor dentro dele está fora do modelo JSON: escreva cada número finito e dentro de ±9007199254740991, ou como texto entre aspas."
+
+#: tools/kg_validate.py
+msgid "A provenance with node_sha256 cites a node of another graph: write scheme: kg-node, or drop node_sha256."
+msgstr "Uma provenance com node_sha256 cita um nó de outro grafo: escreva scheme: kg-node, ou tire o node_sha256."
+
+#: tools/kg_validate.py
+msgid "Add to. On an external edge, exactly one end is <path>#<id> of another graph and the other is an id of this file; without from, to is the external end."
+msgstr "Acrescente o to. Numa aresta externa, exatamente uma ponta é <caminho>#<id> de outro grafo e a outra é um id deste arquivo; sem from, o to é a ponta externa."
+
+#: tools/kg_validate.py
+msgid "An external edge has exactly one end in this graph: when from is present, one of from and to is an id of this file and the other is <path>#<id> of another graph (the path from the repository root, ending in .kg.yaml or .kg.json). Without from, to is the external end, <path>#<id>, and the edge stands for the whole graph."
+msgstr "Uma aresta externa tem exatamente uma ponta neste grafo: com from, um entre from e to é um id deste arquivo e o outro é <caminho>#<id> de outro grafo (o caminho a partir da raiz do repositório, terminado em .kg.yaml ou .kg.json). Sem from, o to é a ponta externa, <caminho>#<id>, e a aresta vale pelo grafo inteiro."
+
+#: tools/kg_validate.py
+msgid "The form of the locator depends on provenance.scheme: json-pointer /a/b; text line=10 or char=5,9; csv row=4, col=2 or cell=4,2; pdf page=3; media t=10,20; quote the exact text; html #id; kg-node #ID; receipt receipt:<repo>/<session>/<file>. Fix the locator or the scheme. The table is in the kg-ssot manual, Contract chapter, «Where in the source» (docs/manual/04-contract.md in the full release)."
+msgstr "A forma do locator depende do provenance.scheme: json-pointer /a/b; text line=10 ou char=5,9; csv row=4, col=2 ou cell=4,2; pdf page=3; media t=10,20; quote o texto exato; html #id; kg-node #ID; receipt receipt:<repo>/<sessão>/<arquivo>. Corrija o locator ou o scheme. A tabela está no manual do kg-ssot, capítulo Contrato, «Onde na fonte» (docs/manual/pt-BR/04-contrato.md na release completa)."
+
+#: tools/kg_validate.py
+msgid "Write retain_for as an ISO 8601 duration greater than zero, in quotes, such as \"P90D\" or \"P5Y\"; a zero duration such as P0D keeps nothing."
+msgstr "Escreva retain_for como uma duração ISO 8601 maior que zero, entre aspas, como \"P90D\" ou \"P5Y\"; uma duração zero como P0D não guarda nada."
+
+#: tools/kg_validate.py
+msgid "Write reverify_every as an ISO 8601 duration greater than zero, in quotes, such as \"P30D\", \"P1W\" or \"P1Y\"; a zero duration such as P0D is no cadence."
+msgstr "Escreva reverify_every como uma duração ISO 8601 maior que zero, entre aspas, como \"P30D\", \"P1W\" ou \"P1Y\"; uma duração zero como P0D não é cadência."

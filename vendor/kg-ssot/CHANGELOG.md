@@ -10,6 +10,63 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.67.0] - 2026-12-08
+
+No contract change (it stays v4.33) and no verdict change: the reader explains more. Every MUST code of the
+conformance suite now comes out with a hint, the hint of the `strict-1` codes shows at the SHOULD level and in
+`kg_gate.py --touched`, the suite gains a minimal example per node type (it goes from 1041 to 1052 cases), and the
+manual gains the table of which piece checks what, the recipe for editing a graph safely, and «There is no v5». The
+contract identity does not change: only the `hint` field of the verdict gains text, and the gate brings no ratchet
+debt to accept.
+
+- **Every MUST code of the conformance suite now carries a hint.** The suite exercises 86 MUST codes, and 73 of them
+  came out with no `hint` in the verdict; now all 86 do (209 of 209 occurrences, up from 49). The hand-written maps
+  (`HINTS`, the profile and provenance hints) still win; after them, `hint_of()` gains a last step by family for
+  `form.{required,enum,type,pattern,range,const}.<scope>.<field>`, read from the contract schema that judged the
+  text: the `enum` list, the `const` value, the type with its bounds, and the form of a known `$defs` (date, partial
+  date, node id, external reference), so the hint does not go stale when the contract changes. It ends by pointing to
+  the section of `docs/manual/03-format.md` (the pt-BR one in pt-BR). `integrity.dangling-{from,to,trigger,external,
+  external-local}` and `parse.*` gain hints of their own, with the fix. Every new hint has its pt-BR translation. No
+  contract change (it stays v4.33), no verdict change, and the contract identity does not change: only the `hint`
+  field of the verdict gains text. A test in `tools/test_kg_validate.py` fails if a MUST code of the suite comes out
+  without a hint.
+- **The hint of the strict-1 codes now shows at the SHOULD level too.** In the human output (`kg_validate.py
+  --where`), the five codes that a strict profile charges on a touched node (`form.deprecated.node.provenance.method`,
+  `yaml.unquoted-date`, `integrity.bare-decision`, `integrity.untraced-decision`,
+  `integrity.superseded-without-successor`, read from `spec/kg-strict-profiles.json`) come out with their hint below
+  the warning, before the profile fails them. The other SHOULD warnings stay without the long hint, so the output does
+  not grow heavy; `--format json` carries the hint of every code. `kg_gate.py --touched` prints the reader's hint below
+  each debt on a touched node. No contract change and no verdict change.
+- **A minimal example per node type, in the suite.** `spec/examples/<type>.kg.yaml`, one per `node_type` of the
+  contract (11: `entity`, `claim`, `decision`, `question`, `evidence`, `artifact`, `state`, `event`, `rule`,
+  `invariant`, `policy`), each a small graph that passes the MUST with no SHOULD warning and conforms to `strict-1`.
+  They enter the conformance suite as positive cases in `latest/form/examples/` (the suite goes from 1041 to 1052
+  cases); the manifest only takes files from its own folder, so each case is a copy, and a test requires it to stay
+  byte for byte equal to the example. The hint of a node field (`form.*.node.*`) now points to the example of the
+  node's type.
+- **Documentation: which piece checks what, safe editing, and «there is no v5».** Chapter 6 of the manual gains the
+  table of the five pieces that check a graph (the MUST and the SHOULD of `kg_validate.py`, the gate ratchet,
+  `--touched` and the `strict-1` profile), with what each checks, when it runs and the exact command, checked in a
+  demo repository. Chapter 8 gains the recipe for editing a graph safely with today's tools (a branch, the validation,
+  retiring with `superseded` or `refuted` instead of deleting, the `kg_diff.py` diff, and undoing through git or the
+  `kg_store.py` history), and says what does not exist yet: the patch by node id, the plan validated before it is
+  applied, and its revert, planned with no date. Chapter 4 gains the section «There is no v5», with what would reopen one,
+  and chapter 9 the question «What does v5 change for me?». The `kg-ssot` skill points to the examples by node type,
+  `strict-1` and «there is no v5», and no longer says that the Portuguese method class passes with no warning. All
+  with the pt-BR translation.
+- **The generated hint follows the rule that failed.** Reviewing the branch, the family hint picks the schema branch by
+  the kind of rule: a `pattern` gives the form (never the type), a `range` gives the bounds, an `enum` gives a list
+  that is not empty; a field that the next schema explains is read there, and a `form.type` on a list or a map also
+  says that a value inside it may be outside the JSON model. The family never joins the `if`/`then`/`else` branches
+  of a rule, nor reads a pattern inside a `not`: a field whose rule is conditional or negated (the ends of an
+  external edge, `provenance.locator` by its `scheme`, the zero duration of `reverify_every` and `retain_for`, the
+  `scheme` of a `node_sha256`) gets a hand-written hint, and a test sweeps the suite for a hint of pattern, enum
+  or const that the value it is about already meets (a hint that offers alternatives is held instead by a test over
+  the conditional codes), and the date hint says a real calendar date. The references in the hints name the chapter of
+  the kg-ssot manual and its path in the full release; the example of a node type is cited only when it has the
+  field, and chapters 3, 6 and 8 say that the examples are in the full release and the repository, not in the
+  vendor's `gate` profile.
+
 ## [4.66.2] - 2026-12-07
 
 No contract change (it stays v4.33) and no verdict change: a fix to the versioned store (`kg_store.py`) and to the run

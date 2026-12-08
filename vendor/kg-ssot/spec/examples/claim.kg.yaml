@@ -1,0 +1,28 @@
+meta:
+  schema_version: "1"
+  id: example-claim
+  title: "Minimal claim example"
+nodes:
+  - id: C_RETRY_IDEMPOTENT
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    label: "Running the payment retry twice charges the customer once."
+  - id: E_RETRY_TEST
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "The retry test passes with the same request sent twice."
+    verified_at: "2026-10-26"
+    provenance:
+      source: "tests/payment_retry_test.py"
+      locator: "test_retry_is_idempotent"
+      method: "measurement: integration test in CI"
+edges:
+  - from: E_RETRY_TEST
+    to: C_RETRY_IDEMPOTENT
+    edge_type: SUPPORTS

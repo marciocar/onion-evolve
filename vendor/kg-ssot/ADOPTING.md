@@ -461,6 +461,17 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.66.2` to `kg-ssot-v4.67.0`, nothing is required for the gate: the contract (v4.33), its identity and
+the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. The reader explains
+more. Every MUST code of the conformance suite now comes out with a `hint` (manual, chapter 6); the hint of the five
+`strict-1` codes shows below the warning in `kg_validate.py --where`, and `kg_gate.py --touched` prints the reader's
+hint below each debt on a touched node. Only text is added: codes, keys and exit codes do not change, so a CI that
+decides by `code` sees nothing new. The full release gains `spec/examples/`, a minimal graph per node type, which is
+not in the `gate` profile. In the `gate` profile, `tools/kg_validate.py`, `tools/kg_gate.py`, `locale/`,
+`ADOPTING.md`, `spec/release.json` and the table `spec/kg-contract-identities.json` (which gains the tag 4.67.0 on the
+4.33 identity) change; the vendor brings no new file. Bring the release with `python3 -I -B
+vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.67.0 --source https://github.com/marciocar/kg-ssot`.
+
 From `kg-ssot-v4.66.1` to `kg-ssot-v4.66.2`, nothing is required for the gate: the contract (v4.33), its identity and
 the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. It is a fix to
 `tools/kg_store.py` (manual, chapter 5) and to the run log of `tools/kg_rituals.py`: both now split JSON Lines records

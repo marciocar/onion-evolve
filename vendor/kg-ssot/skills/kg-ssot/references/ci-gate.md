@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install kg-ssot==4.66.2
+      - run: pip install kg-ssot==4.67.0
       - run: kg-gate
 ```
 
