@@ -35,6 +35,14 @@ nota: "docs da orquestração da POC onion-central: o selo do enquadramento seco
 6. (non-blocking) Os links da KB resolvem.
 7. (non-blocking) O lint-artifacts.sh não concluiu na passada (timeout de 120 s sob carga); quem julga é o gate do pre-pr e o CI.
 
+## Os `confirmed` do grafo editado (REGRA 87)
+
+Conferência do escritor, fora da passada do refutador. Os três `confirmed` de maior impacto do grafo:
+
+- E_OBJECAO_37_OPTION_A_PREMISE_CONTRADICTS_CODE: o app pessoal manda mídia crua à nuvem por exceção ao ADR-003. O selo D_SECOND_BRAIN_CENTRAL_FRAME_1208 não contraria isso, porque decide o enquadramento (produto, versão pessoal, uso), não a privacidade. Mas a objeção vale para a POC: a onion-central no WhatsApp recebe áudio e foto, e a promessa de privacidade do second-brain não se cumpre se a mídia for crua ao modelo. Isso fica como condição da POC, e não como decisão deste PR.
+- E_OBJECAO_36_SNYK_TOXICSKILLS_UNREAD: trata do marketplace de skills entre pessoas e empresas. O selo não propõe marketplace, então não há contradição.
+- E_OBJECAO_23_GPT_STORE_COUNTEREXAMPLE_CUT: trata de monetização de criador. O selo não trata de monetização, então não há contradição.
+
 ## Limites declarados
 
 - A cura do achado 1 não teve segunda passada do refutador: é a troca que ele prescreveu, e o grep do nome sai vazio.

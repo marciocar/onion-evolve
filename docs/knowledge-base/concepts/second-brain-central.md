@@ -14,16 +14,16 @@
 | Decisão | `D_SECOND_BRAIN_CENTRAL_FRAME_1208` em `docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml` |
 | Vertical de origem | `D_SECOND_BRAIN_VERTICAL_2026_11` (25/11) |
 | Cards | épico SAC-941; orquestração da POC SAC-947 |
-| Mapa | [poc-central-map.html](../../onion/poc-central-map.html) |
+| Mapa | `docs/onion/poc-central-map.html` (mapa local, só no core: no adotante o caminho não existe) |
 
 ## O arranjo
 
 | Camada | O que é | Exemplos |
 |---|---|---|
 | Produto | o motor, sem dado de ninguém | company-brain |
-| Uso por empresa | o produto rodando com o dado de uma empresa | brain-granaai (Slack + ClickUp) e os de outras empresas |
+| Uso por empresa | o produto rodando com o dado de uma empresa | um `brain-<empresa>` por empresa (por exemplo, com Slack e ClickUp) |
 | Versão pessoal | o mesmo produto, para uma pessoa | second-brain |
-| Uso pessoal | a versão pessoal com o dado de uma pessoa | second-brain-marcio |
+| Uso pessoal | a versão pessoal com o dado de uma pessoa | `second-brain-<pessoa>` |
 | Uso por canal | conversar com o uso pessoal fora do terminal, e ele agir | onion-central no WhatsApp |
 
 **Por que assim.** Tiago Forte define o second brain como um **sistema**, e o app é só um elemento dele.
@@ -47,11 +47,11 @@ organização.
    - agenda → leitura do endereço iCal.
 4. A resposta volta pelo `watcher reply`, e o painel `panel.onionevolve.com` mostra o laço, sem dado pessoal.
 
-Na demo, o grafo do kg-ssot comum e o da curadoria fazem o papel do second-brain-marcio. Depois da
-palestra, a raiz do grafo da central passa a ser o repo privado dele (SAC-946).
+Na demo, o grafo do kg-ssot comum e o da curadoria fazem o papel do second-brain da pessoa. Depois
+da palestra, a raiz do grafo da central passa a ser o repo privado dela (SAC-946).
 
 ## O que isto NÃO é
 
 - Não é um terceiro cérebro: a central não guarda memória própria.
-- Não é a porta do cérebro de time: o time continua no brain-granaai.
+- Não é a porta do cérebro de time: o time continua no `brain-<empresa>` dele.
 - Não conecta o WhatsApp pessoal de cada usuário: todos escrevem para **um** número da central (SAC-930).
