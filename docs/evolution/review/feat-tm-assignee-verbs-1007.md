@@ -1,0 +1,104 @@
+---
+branch: feat/tm-assignee-verbs-1007
+pr: pendente
+date: 2026-12-08
+reviewed_diff_sha256: pendente
+reviewed_head: 4af5f7fbdc5c537307414e59e375f8eea1ffe426
+findings_total: 17
+findings_real: 17
+findings_blocking: 2
+tokens: 448498
+duration_min: 19
+findings_fixed: 8
+verdict: REJECTED_AND_FIXED
+elenxo: true
+reviewer: "refutador isolado (agente novo, sem a conclusão do autor), 3 passadas: diff inteiro em 9edc834f2, diff inteiro em 0afba1256, delta até 4af5f7fbd"
+nota: "tokens e duração somam as 3 passadas do refutador; os 4 revisores do pre-pr (metaspec, código, docs, testes) não entram na conta"
+---
+
+# Passada adversarial: `feat/tm-assignee-verbs-1007`
+
+## O que muda
+
+SAC-1007. Verbos agnósticos de pessoa no `tm.sh`, nos executáveis `linear.py`, `clickup.py` e `kg.py`:
+
+- `assignee.set` e `assignee.list`;
+- `watcher.add`;
+- o medidor `assignee.unassigned`, com saída TSV e rc 0 (nenhum), 3 (achado), 1 (erro) e 2 (uso);
+- `item.create --assignee --requester`;
+- a guarda `TM_ASSIGNEE_GUARD` (warn, refuse ou off).
+
+O vocabulário fica no `interface.md` §Pessoas, e os seis `capabilities.tsv` declaram o que cada provedor tem:
+
+- linear e kg: `implemented`;
+- clickup: `unverified`;
+- jira, asana e zoho: `not_implemented`.
+
+A bancada nova é `task-manager-people-bench.py`, ligada no `lint-selftest.sh`.
+
+## Achados
+
+**1ª passada (9edc834f2), 7 reais, 2 bloqueantes:**
+
+1. **BLOQUEIA, curado.** O kg ignorava `TM_ASSIGNEE_GUARD=refuse` vindo da configuração do repo. O `env-check --get` só entrega chaves da lista não secreta. A chave entrou no `SAFE_KEYS_RE`, e o caso `k_guard_file` cobre isso, com mutante.
+2. **BLOQUEIA, curado.** O medidor do ClickUp que parava no teto de páginas sem achado saía rc 0. Agora sai rc 1 (`c_unassigned_incomplete`, com mutante).
+3. **Curado.** A bancada não exercia a guarda lida de arquivo nem a `--assignee` inexistente. Ganhou os casos `l_guard_file`, `c_guard_file`, `l_create_bad_person` e `c_create_bad_person`, com mutantes.
+4. **Curado.** As saídas tinham formas diferentes por provedor. Agora há uma forma comum (`issue`, `title`, `assignee`, `watchers`, `requester`), e o JSON do medidor usa `issues` nos três.
+5. **Curado.** O erro do create não dizia que o solicitante ficou sem seguir; agora diz.
+6. **Curado.** O cabeçalho do `tm.sh` não declarava o TSV nem o rc 3; agora declara.
+7. **Declarado.** `hierarchy.subtask_create` fica fora da guarda.
+
+**2ª passada (0afba1256), 7 reais, 0 bloqueantes:**
+
+1. **Curado em 4af5f7fbd.** O kg gravava o texto `me`, e o card saía do medidor. Agora `me` sai rc 2 (`k_me`, com mutante).
+2. **Curado em 4af5f7fbd.** Com a configuração ilegível, a guarda do kg falhava aberta. Agora sai rc 2 sem gravar (`k_guard_unreadable`, com mutante).
+3. **Limite.** A releitura do `assignee.set` do ClickUp não tem caso de PUT ignorado.
+4. **Limite.** Três curas do delta ficaram sem mutante próprio:
+   - a forma comum no ClickUp;
+   - as mensagens do create;
+   - o `people_of` do kg, que o `k_set` cobre pelo e-mail.
+5. **Declarado.** O medidor do ClickUp não exclui status do grupo *done* que não seja *closed*. Não foi medido (`clickup.md`).
+6. **Declarado.** O rc 1 do Linear por paginação cortada é defesa contra resposta malformada (`interface.md`).
+7. **Declarado.** O solicitante do Linear e do ClickUp mora na descrição: `item.update --description` apaga a linha (`interface.md`).
+
+**3ª passada (delta 0afba1256..4af5f7fbd), 3 reais, 0 bloqueantes:**
+
+1. **Limite.** Com a configuração ilegível, o kg recusa até o `item.create --assignee X`. Falha fechada, mais larga que o necessário.
+2. **Limite.** Como root, `k_guard_unreadable` não se monta e o mutante dele acusa «não morde». A bancada fica vermelha com a causa errada. O CI roda sem root.
+3. **Limite.** No Linear e no ClickUp, a configuração ilegível sai como traceback com rc 1, e não como rc 2 nomeado. Também falha fechada.
+
+**Revisores do pre-pr (fan-out, só leitura), integrados em 0afba1256:**
+
+- o `assignee.set` do kg agora devolve a forma comum;
+- o medidor do Linear com paginação cortada sai rc 1;
+- o teto de 100 seguidores na releitura do Linear ficou declarado;
+- docs sincronizados: KB da abstração, `linear-executavel.md`, uso do `tm.sh` e `CLAUDE.md`;
+- cobertura nova: `c_list`, `c_guard_modes`, `k_guard_modes` e o solicitante como seguidor nos três adapters.
+
+## Mutantes
+
+`task-manager-people-bench.py`: 39/39 casos verdes, 42/42 mutantes mordem, cópia limpa verde, com os falsos de Linear e ClickUp em loopback e o kg num armazém temporário.
+
+As bancadas existentes seguem verdes sobre a branch:
+
+| bancada | casos | mutantes |
+|---|---|---|
+| clickup | 27/27 | 22/22 |
+| linear-archive | 27/27 | 27/27 |
+| kg | 14/14 | 32/32 |
+| velocity | 127/127 | 191/191 |
+
+As REGRAS 103 e 104 saíram com rc 0.
+
+## Limites declarados
+
+- **ClickUp sem medição viva:** não há chave no core, então segue `unverified`. O hub relatou recusa de seguidor, e o código relê e sai rc 1, ou `watcher_applied: false` no create.
+- **Linear:**
+  - a releitura de seguidores lê só os 100 primeiros;
+  - a configuração ilegível sai como traceback rc 1, e não como rc 2 nomeado.
+- **kg:**
+  - a configuração ilegível barra todo `item.create`, até com `--assignee`;
+  - o caso `k_guard_unreadable` não se monta como root.
+- **Subtarefas:** ficam fora da guarda nesta fatia, e a subtarefa sem dono aparece no medidor.
+- **Lacunas de bancada:** a releitura do `assignee.set` do ClickUp com PUT ignorado não tem caso, e a forma comum e as mensagens do create não têm mutante próprio.
+- **Adoção:** chegar ao hub (`/meta:adopt --update`) só depois do merge.
