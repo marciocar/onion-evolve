@@ -70,7 +70,9 @@
 #    dele (medido em 07/12), e avançá-lo é ato perto de deploy, do maestro. O nome da sessão NÃO chega ao hook (medido no
 #    2.1.337): a dona é a raiz do projeto, declarada pelo harness. Conformidade, não fronteira (lib/adopter-scope.sh,
 #    onion_adopter_owner_grants). TETO: o adotante fora do registro que aponta o próprio .git para a worktree da dona e
-#    roda `git worktree repair` na raiz herda a posse, até o SAC-915 (o git da raiz é julgado pelo cwd).
+#    roda `git worktree repair` na raiz herda a posse, até o SAC-915 (o git da raiz é julgado pelo cwd). As travas de
+#    concessão viva (config global do git, perfil do shell) ficam permanentes na casa dona. Os demais tetos: a KB
+#    one-owner-orchestrated-writers §6.2.
 #  · Escape = o maestro roda fora da sessão (`!` no prompt). Não há variável de bypass por desenho.
 input=$(cat)
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"

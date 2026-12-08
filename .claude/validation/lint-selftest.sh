@@ -54020,8 +54020,9 @@ run_adopter_owner_session_selftests() {
   local sb; sb="$(TMPDIR=/tmp mktemp -d)"; sb="$(cd "${sb}" && pwd -P)"
   local core="${sb}/core" dona="${sb}/dona" outra="${sb}/outra" svc="${sb}/servico" sh="${sb}/svchome"
   local wt="${sb}/servico-wt" wti="${sb}/servico-integ" wtd="${sb}/servico-solta" dwt="${sb}/dona-wt"
+  local wtm="${sb}/servico-main" wtx="${sb}/servico-trocada" nv="${sb}/semversao" pt="${sb}/porta" ptw="${sb}/porta-wt"
   _osg() { git -c user.email=t@t -c user.name=t "$@"; }
-  for _d in "${core}" "${dona}" "${outra}" "${svc}" "${sh}"; do
+  for _d in "${core}" "${dona}" "${outra}" "${svc}" "${sh}" "${nv}" "${pt}"; do
     git init -q -b master "${_d}" 2>/dev/null || { git init -q "${_d}"; git -C "${_d}" symbolic-ref HEAD refs/heads/master; }
     _osg -C "${_d}" commit -q --allow-empty -m base
   done
@@ -54030,20 +54031,26 @@ run_adopter_owner_session_selftests() {
   git -C "${svc}" worktree add -q -b develop "${wti}" 2>/dev/null
   git -C "${svc}" worktree add -q --detach "${wtd}" 2>/dev/null
   git -C "${dona}" worktree add -q -b feat-dona "${dwt}" 2>/dev/null
+  git -C "${svc}" worktree add -q -b main "${wtm}" 2>/dev/null
+  git -C "${svc}" worktree add -q -b feat-troca "${wtx}" 2>/dev/null
+  printf 'gitdir: %s/.git/worktrees/%s\n' "${svc}" "${wti##*/}" > "${wtx}/.git"   # o .git trocado para o gitdir da integração
+  git -C "${pt}" worktree add -q -b feat-porta "${ptw}" 2>/dev/null
   mkdir -p "${core}/docs/evolution/federation"
   _osm() {  # <owner_session da outra> → o members.yaml da bancada
     printf 'members:\n'
     printf '  - id: core\n    kind: source\n    local_path: %s\n' "${core}"
     printf '  - id: dona\n    kind: adopter\n    owner_session: s-dona # a sessao dona\n    local_path: "%s"\n    onion_version: abc123\n' "${dona}"
     printf '  - id: servico\n    kind: method\n    owner_session: s-dona\n    local_path: %s\n    onion_version: n/a\n    integration_branch: develop\n' "${svc}"
-    printf '  - id: svchome\n    kind: method\n    owner_session: s-dona\n    local_path: %s\n    onion_version: n/a\n' "${sh}"
+    printf '  - id: svchome\n    kind: method\n    owner_session: s-dona\n    local_path: %s\n    onion_version: abc123\n' "${sh}"
+    printf '  - id: semversao\n    kind: adopter\n    owner_session: s-dona\n    local_path: %s\n    onion_version: n/a\n' "${nv}"
+    printf '  - id: porta\n    kind: door\n    owner_session: s-dona\n    local_path: %s\n    onion_version: abc123\n' "${pt}"
     printf '  - id: outra\n    kind: adopter\n    owner_session: %s\n    local_path: %s\n    onion_version: abc123\n' "$1" "${outra}"
     printf '  - id: outra2\n    kind: adopter\n    owner_session: s-outra2\n    local_path: %s\n    onion_version: abc123\n' "${sb}/outra2"
   }
   _osm s-outra > "${core}/docs/evolution/federation/members.yaml"
   _osg -C "${core}" add -A; _osg -C "${core}" commit -q -m members
   git -C "${core}" update-ref refs/remotes/origin/main HEAD
-  for _d in "${dona}" "${outra}" "${sh}"; do
+  for _d in "${dona}" "${outra}" "${sh}" "${nv}"; do
     mkdir -p "${_d}/.claude"
     printf 'framework: onion-evolve\nrole: adopted\nadopted_from: https://example.invalid/onion-evolve.git\n' > "${_d}/.claude/.onion-version"
     printf 'core\t%s\n' "${core}" > "${_d}/.claude/adopter-guard.tsv"
@@ -54052,7 +54059,7 @@ run_adopter_owner_session_selftests() {
   cp "${ag}" "${hd}/"; cp "${REPO_ROOT}/.claude/hooks/lib/"*.sh "${REPO_ROOT}/.claude/hooks/lib/"*.py "${hd}/lib/"
   local A=pretooluse-adopter-guard.sh S="-c core.hooksPath=/dev/null -c core.fsmonitor=false"
   _osx() {  # <dir dos hooks> <raiz> <ferramenta> <arg> → rc do hook (stderr em ${sb}/err)
-    local a="$4"; a="${a//@WT@/${wt}}"; a="${a//@SVC@/${svc}}"; a="${a//@WTI@/${wti}}"; a="${a//@WTD@/${wtd}}"; a="${a//@S@/${S}}"
+    local a="$4"; a="${a//@WT@/${wt}}"; a="${a//@SVC@/${svc}}"; a="${a//@WTI@/${wti}}"; a="${a//@WTD@/${wtd}}"; a="${a//@S@/${S}}"; a="${a//@WTM@/${wtm}}"; a="${a//@WTX@/${wtx}}"; a="${a//@PTW@/${ptw}}"
     T="$3" A="${a}" C="$2" python3 -I -c 'import json,os;t=os.environ["T"];a=os.environ["A"]
 print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a} if t=="Bash" else {"file_path":a,"content":"x"})}))' \
       | (cd "$2" && CLAUDE_PROJECT_DIR="$2" LC_ALL=C bash "$1/${A}" >/dev/null 2>"${sb}/err"); printf '%s' "$?"
@@ -54079,12 +54086,22 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _osc "(o4b) dona: checkout de outra branch → VETO"                 2 "${dona}" Bash 'git -C @WT@ @S@ checkout develop'
   _osc "(o4c) dona: worktree na integration_branch → VETO"           2 "${dona}" Bash 'git -C @WTI@ @S@ commit --allow-empty -m x'
   _osc "(o4d) dona: worktree em HEAD solto → VETO"                   2 "${dona}" Bash 'git -C @WTD@ @S@ commit --allow-empty -m x'
+  _osc "(o4e) dona: worktree na branch main → VETO"                  2 "${dona}" Bash 'git -C @WTM@ @S@ commit --allow-empty -m x'
+  # (o4f) o `checkout <branch> --` trocava de branch e o `push origin HEAD` empurrava a trocada (5ª passada do refutador);
+  #       só `checkout -- <caminhos>` fica (o1e)
+  _osc "(o4f) dona: checkout develop -- e push origin HEAD → VETO"   2 "${dona}" Bash 'git -C @WT@ @S@ checkout develop -- && git -C @WT@ @S@ push origin HEAD'
+  _osc "(o1e) dona: checkout -- <caminho> na worktree → passa"       0 "${dona}" Bash 'git -C @WT@ @S@ checkout -- f.md'
+  # (o9) o .git da worktree trocado para o gitdir de OUTRA worktree: o git escreveria na branch dela
+  _osc "(o9) dona: worktree com o .git trocado → VETO"               2 "${dona}" Bash 'git -C @WTX@ @S@ commit --allow-empty -m x'
+  # (o10) o alvo de kind door (ou source) não é concedido, ainda que da mesma owner_session
+  _osc "(o10) dona: worktree de um membro door → VETO"               2 "${dona}" Bash 'git -C @PTW@ @S@ commit --allow-empty -m x'
   # (o5) a forma estrita se mantém: sem as duas -c, com cd, com variável
   _osc "(o5) dona: sem as duas -c → VETO"                            2 "${dona}" Bash 'git -C @WT@ commit --allow-empty -m x'
   _osc "(o5b) dona: cd na worktree e commit → VETO"                  2 "${dona}" Bash 'cd @WT@ && git commit --allow-empty -m x'
   _osc "(o5c) dona: caminho em variável → VETO"                      2 "${dona}" Bash 'W=@WT@; git -C $W @S@ commit --allow-empty -m x'
-  # (o6) a casa de serviço (kind method) não ganha os irmãos, ainda que carimbada
+  # (o6) a casa de serviço (kind method) não ganha os irmãos, ainda que carimbada e com versão; nem a casa sem versão (n/a)
   _osc "(o6) casa de serviço: commit na worktree do irmão → VETO"    2 "${sh}" Bash 'git -C @WT@ @S@ commit --allow-empty -m x'
+  _osc "(o6b) casa com onion_version n/a: commit no irmão → VETO"    2 "${nv}" Bash 'git -C @WT@ @S@ commit --allow-empty -m x'
   # (o8) o .git da raiz é escrito pela própria sessão: apontá-lo para a casa da dona (o .git dela, ou o gitdir de uma
   #      worktree dela) não herda a posse (refutador isolado, achado 1): a raiz tem de estar registrada como worktree da casa
   local fa="${sb}/falsa-a" fb="${sb}/falsa-b"
@@ -54113,7 +54130,7 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   # (o7) a CATRACA: só o members.yaml de origin/main conta; a cópia de trabalho que dá a posse à outra não vale
   _osm s-dona > "${core}/docs/evolution/federation/members.yaml"
   _osc "(o7) não dona com a posse só na cópia de trabalho → VETO"    2 "${outra}" Bash 'git -C @WT@ @S@ commit --allow-empty -m x'
-  # MUTANTES: cada condição é a causa da sua recusa, e a derivação é a causa da passagem
+  # MUTANTES: cada condição (ou grupo, quando o rótulo diz) é a causa da sua recusa, e a derivação é a causa da passagem
   _osmut() {  # <rótulo> <arquivo da lib> <sed> <esperado no mutante> <raiz> <ferramenta> <arg> [prep]
     local hm="${sb}/hooks-mut" got; rm -rf "${hm}"; cp -r "${hd}" "${hm}"
     sed -i "$3" "${hm}/lib/$2"
@@ -54121,6 +54138,15 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
     got="$(_osx "${hm}" "$5" "$6" "$7")"
     [ "${got}" = "$4" ] && record_pass "adopter-owner-session: $1" || record_fail "adopter-owner-session: $1" "o mutante deu rc=${got}, esperava rc=$4 ($(head -c 200 "${sb}/err"))"
   }
+  # (o12) a CATRACA pela ref completa: uma branch local `origin/main` no core, com a posse forjada, não vale
+  git -C "${core}" checkout -q -b origin/main 2>/dev/null; _osg -C "${core}" commit -q -am posse-forjada
+  git -C "${core}" checkout -q master 2>/dev/null
+  _osc "(o12) não dona com a posse numa branch local origin/main → VETO" 2 "${outra}" Bash 'git -C @WT@ @S@ commit --allow-empty -m x'
+  _osmut "(o12-MUT) lendo a ref curta origin/main, a branch local forjada daria a posse — a ref completa é a causa" adopter-scope.sh \
+    's#show "refs/remotes/origin/main:#show "origin/main:#' 0 "${outra}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
+  git -C "${core}" branch -q -D origin/main 2>/dev/null; _osm s-dona > "${core}/docs/evolution/federation/members.yaml"
+  _osmut "(o4f-MUT) aceitando o -- em qualquer posição, o checkout de outra branch e o push dela passariam — o -- primeiro é a causa" adopter-judge.py \
+    's/    if sub == "checkout" and rest\[:1\] != \["--"\]:/    if sub == "checkout" and "--" not in rest:/' 0 "${dona}" Bash "git -C ${wt} ${S} checkout develop -- && git -C ${wt} ${S} push origin HEAD"
   _osmut "(o1-MUT) sem a derivação, a dona volta a ser barrada — a posse registrada é a causa" adopter-scope.sh \
     's/og="\$(onion_adopter_owner_grants "\${1:-.}")"/og=""/' 2 "${dona}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
   _osmut "(o2-MUT) sem casar a owner_session, a não dona passaria — a posse é a causa" adopter-scope.sh \
@@ -54133,18 +54159,30 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
     's/^      | awk -v q="\$rr" .\$0 == q { f = 1 } END { exit !f }. || return 0$/      | :/' 0 "${fb}" Bash "git -C ${wt} ${S} push origin HEAD:feat-svc"
   _osm s-outra > "${core}/docs/evolution/federation/members.yaml"
   _osmut "(o4c-MUT) sem excluir a integration_branch, a worktree de integração passaria — a branch é a causa" adopter-scope.sh \
-    's/ \&\& \[ "\$cur" != "\$ib" \] || continue/ || continue/' 0 "${dona}" Bash "git -C ${wti} ${S} commit --allow-empty -m x"
-  _osmut "(o6-MUT) sem barrar a casa de serviço (kind method e onion_version n/a), ela ganharia os irmãos — o filtro é a causa" adopter-scope.sh \
-    's/ || V\[h\] == "n\/a" || K\[h\] == "method"//' 0 "${sh}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
+    's/ \&\& \[ "\$br" != "\$ib" \] || continue/ || continue/' 0 "${dona}" Bash "git -C ${wti} ${S} commit --allow-empty -m x"
+  _osmut "(o4e-MUT) sem excluir main, a worktree em main passaria — a branch é a causa" adopter-scope.sh \
+    's/ \&\& \[ "\$br" != main \]//' 0 "${dona}" Bash "git -C ${wtm} ${S} commit --allow-empty -m x"
+  _osmut "(o4d-MUT) aceitando o HEAD solto como branch, a worktree solta passaria — a exigência de branch é a causa" adopter-scope.sh \
+    's/\*) continue ;; esac   # HEAD solto/*) br="$l" ;; esac   # HEAD solto/' 0 "${dona}" Bash "git -C ${wtd} ${S} commit --allow-empty -m x"
+  _osmut "(o9-MUT) sem o elo de volta, o .git trocado herdaria a branch da lista — o elo é a causa" adopter-scope.sh \
+    's/ \&\& \[ "\$l" = "gitdir: \$gd" \] || continue/ || continue/' 0 "${dona}" Bash "git -C ${wtx} ${S} commit --allow-empty -m x"
+  _osmut "(o10-MUT) sem barrar o alvo door/source, a worktree da porta passaria — o filtro é a causa" adopter-scope.sh \
+    's/ \&\& K\[i\] != "source" \&\& K\[i\] != "door"//' 0 "${dona}" Bash "git -C ${ptw} ${S} commit --allow-empty -m x"
+  _osmut "(o6-MUT) sem barrar a casa de kind method, ela ganharia os irmãos — o kind é a causa" adopter-scope.sh \
+    's/ || K\[h\] == "method"//' 0 "${sh}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
+  _osmut "(o6b-MUT) sem barrar a casa de onion_version n/a, ela ganharia os irmãos — a versão é a causa" adopter-scope.sh \
+    's/ || V\[h\] == "n\/a"//' 0 "${nv}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
   _osmut "(o4-MUT) sem amarrar o push à branch, o push para master passaria — o juiz é a causa" adopter-judge.py \
     's/            if norm(dst or src) not in (branch,) and not (not dst and src == "HEAD"):/            if False:/' 0 "${dona}" Bash "git -C ${wt} ${S} push origin HEAD:master"
-  # o checkout principal numa branch concedível, para só a exclusão dele barrar
+  # o checkout principal numa branch concedível, e um gitdir administrativo forjado que o aponta: só a exclusão dele barra
   git -C "${svc}" checkout -q -b dono-x 2>/dev/null
+  mkdir -p "${svc}/.git/worktrees/forjado"; printf '%s/.git\n' "${svc}" > "${svc}/.git/worktrees/forjado/gitdir"
+  printf 'ref: refs/heads/dono-x\n' > "${svc}/.git/worktrees/forjado/HEAD"
   _osc "(o3d) dona: checkout principal em branch nomeada → VETO"     2 "${dona}" Bash 'git -C @SVC@ @S@ commit --allow-empty -m x'
-  _osmut "(o3-MUT) sem excluir o checkout principal, ele seria concedido — a exclusão é a causa" adopter-scope.sh \
-    's/      \[ -n "\$main" \] || { main="\$p"; \[ "\$main" = "\$lp" \] || break; continue; }/      [ -n "$main" ] || main="$p"/; s/      \[ "\$p" != "\$main" \] \&\& \[ -d "\$p" \] || continue/      [ -d "$p" ] || continue/; s/      case "\$gd" in "\${rc}\/worktrees\/"?\*) : ;; \*) continue ;; esac/      :/' \
+  _osmut "(o3-MUT) sem excluir o checkout principal (o par principal e o elo), ele seria concedido — a exclusão é a causa" adopter-scope.sh \
+    's/      \[ "\$p" != "\$back" \] \&\& \[ "\$p" != "\$lp" \] \&\& \[ -f "\$p\/.git" \] \&\& IFS= read -r l < "\$p\/.git" \&\& \[ "\$l" = "gitdir: \$gd" \] || continue/      [ "$p" != "$back" ] || continue/' \
     0 "${dona}" Bash "git -C ${svc} ${S} commit --allow-empty -m x"
-  git -C "${svc}" checkout -q master 2>/dev/null
+  rm -rf "${svc}/.git/worktrees/forjado"; git -C "${svc}" checkout -q master 2>/dev/null
   rm -rf "${sb}"; unset -f _osx _osc _osm _osg _osmut
 }
 _family run_adopter_owner_session_selftests
