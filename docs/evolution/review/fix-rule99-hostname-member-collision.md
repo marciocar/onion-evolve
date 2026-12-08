@@ -2,7 +2,7 @@
 branch: fix/rule99-hostname-member-collision
 pr: pendente
 date: 2026-12-07
-reviewed_diff_sha256: ab87f15d7bb9e456fafa2acd153a95e2ca2cb7aaeaf545677b4335f2276d5b99
+reviewed_diff_sha256: 22cd6cb44b8dcf3ef30a894e5c12de85386ea1761e1e4009c08c07aa9871f9b3
 reviewed_code_sha256: 214989e9cda6e53c5716a5626141bd61320723953e1f9c518d9deadd5a67e145
 reviewed_head: d240d6d5f
 findings_total: 12
