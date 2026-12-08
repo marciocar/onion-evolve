@@ -61524,6 +61524,8 @@ write('none', old + tool + res)
 write('meta', old + [{'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'A REGRA 21 passou.'}]}}] + tool + meta + res)
 comp = [{'type': 'user', 'isCompactSummary': True, 'message': {'role': 'user', 'content': 'This session is being continued...'}}]
 write('compact', old + [{'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'A REGRA 21 passou.'}]}}] + tool + comp + res)
+peer = [{'type': 'user', 'isMeta': True, 'origin': {'kind': 'peer'}, 'message': {'role': 'user', 'content': 'Another Claude session sent a message'}}]
+write('peer', old[:2] + comp + peer + tool + res)
 RT_PY
   _rtrun() { local rc=0; printf '{"transcript_path":"%s","stop_hook_active":false}' "${d}/t/$2.jsonl" | bash "$1" >"${d}/out" 2>&1 || rc=$?; echo "${rc}"; }
   _rtcase() {  # <nome> <OLD> <NEW> <função>: a função recebe o caminho do hook (cópia ao lado da lib)
@@ -61559,11 +61561,18 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _rt5() { local r1 r2; cp "$1" "${d}/n/.claude/hooks/c.sh"; r1="$(_rtrun "${d}/n/.claude/hooks/c.sh" meta)"; r2="$(_rtrun "${d}/n/.claude/hooks/c.sh" compact)"
     RT_WHY="meta rc=${r1} compact rc=${r2}"; [ "${r1}" = 2 ] && [ "${r2}" = 2 ]; }
   _rtcase "(t5) sem a lib, isMeta e compactação no meio do turno seguem barrando ⇒ rc 2" \
-    'if j.get("type") == "user" and not j.get("isMeta") and not j.get("isCompactSummary"):' 'if j.get("type") == "user":' _rt5
-  # (t6) o caminho «full» (teto estourado) com a fronteira nova: turno sem texto ⇒ rc 0
-  _rt6() { local rc=0; printf '{"transcript_path":"%s","stop_hook_active":false}' "${d}/t/none.jsonl" | ONION_STOP_HOOK_TAIL_MAX_BYTES=1 bash "$1" >"${d}/out" 2>&1 || rc=$?; RT_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
-  _rtcase "(t6) teto estourado (caminho full), turno sem texto ⇒ rc 0" 'print(tt.turn_text(tp))' \
-    'rows = tt.tail_until(tp, tt.has_text); print(tt.assistant_text(rows[0]) if rows and tt.has_text(rows[0]) else "")' _rt6
+    'if j.get("type") == "user" and not j.get("isCompactSummary") and (not j.get("isMeta")' 'if j.get("type") == "user" and (True' _rt5
+  local _RTPEERLESS='rows = tt.tail_until(tp, lambda j: tt.has_text(j) or (j.get("type") == "user" and not j.get("isMeta") and not j.get("isCompactSummary") and not tt.is_tool_result(j))); print(tt.assistant_text(rows[0]) if rows and tt.has_text(rows[0]) else "")'
+  # (t7) turno aberto por OUTRA SESSÃO depois de compactação ociosa, só ferramentas ⇒ rc 0
+  _rt7() { local rc; rc="$(_rtrun "$1" peer)"; RT_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _rtcase "(t7) turno de outra sessão só com ferramentas, depois de compactação ociosa ⇒ rc 0" 'print(tt.turn_text(tp))' "${_RTPEERLESS}" _rt7
+  # (t8) o mesmo sem a lib
+  _rt8() { local rc; cp "$1" "${d}/n/.claude/hooks/c.sh"; rc="$(_rtrun "${d}/n/.claude/hooks/c.sh" peer)"; RT_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _rtcase "(t8) sem a lib, turno de outra sessão só com ferramentas ⇒ rc 0" \
+    ' or (j.get("origin") if isinstance(j.get("origin"), dict) else {}).get("kind") == "peer"):' '):' _rt8
+  # (t6) o caminho «full» (teto estourado) exercendo a fronteira NOVA: o cenário da outra sessão ⇒ rc 0
+  _rt6() { local rc=0; printf '{"transcript_path":"%s","stop_hook_active":false}' "${d}/t/peer.jsonl" | ONION_STOP_HOOK_TAIL_MAX_BYTES=1 bash "$1" >"${d}/out" 2>&1 || rc=$?; RT_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _rtcase "(t6) teto estourado (caminho full), turno de outra sessão sem texto ⇒ rc 0" 'print(tt.turn_text(tp))' "${_RTPEERLESS}" _rt6
   rm -rf "${d}"
 }
 _family run_rule_title_textless_turn_selftests
@@ -69341,7 +69350,12 @@ with open(p, 'w', encoding='utf-8') as f:
     w({'type': 'user', 'message': {'role': 'user', 'content': 'turno antigo'}})
     # o turno antigo EM VIOLAÇÃO (defeito sem saída por perto): é ele que o hook sem a cura julgaria no turno corrente
     w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'O ponto fraco antigo segue aberto, e ninguém olhou.'}]}})
-    w({'type': 'user', 'message': {'role': 'user', 'content': 'e agora?'}})
+    if mode == 'peer':
+        # compactação OCIOSA (depois do Stop) e o turno aberto por mensagem de OUTRA SESSÃO (isMeta, origin peer)
+        w({'type': 'user', 'isCompactSummary': True, 'message': {'role': 'user', 'content': 'This session is being continued...'}})
+        w({'type': 'user', 'isMeta': True, 'origin': {'kind': 'peer'}, 'message': {'role': 'user', 'content': 'Another Claude session sent a message'}})
+    else:
+        w({'type': 'user', 'message': {'role': 'user', 'content': 'e agora?'}})
     if mode in ('meta', 'compact'):
         w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'Segue de pé o defeito da leva: a batida lê só 100 cards.'}]}})
     w({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 't1', 'name': 'Skill', 'input': {'skill': 'x'}}]}})
@@ -69352,7 +69366,7 @@ with open(p, 'w', encoding='utf-8') as f:
     w({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't1', 'content': 'ok'}]}})
 SS_PY
   }
-  _sstl s22 none; _sstl s24 meta; _sstl s25 compact
+  _sstl s22 none; _sstl s24 meta; _sstl s25 compact; _sstl s28 peer
   # (s22) turno só de ferramentas, com o turno anterior em violação ⇒ rc 0 (o anterior já foi julgado no turno dele)
   _ss22() { local rc; rc="$(_ssrun "$1" s22)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _sscase "(s22) turno sem texto não julga o turno anterior ⇒ rc 0 (SAC-987)" 'last = tt.turn_text(tp)' \
@@ -69376,11 +69390,19 @@ SS_PY
   _ss26() { local r1 r2; mkdir -p "${d}/n"; cp "$1" "${d}/n/c.sh"; r1="$(_ssrun "${d}/n/c.sh" s24)"; r2="$(_ssrun "${d}/n/c.sh" s25)"
     SS_WHY="meta rc=${r1} compact rc=${r2}"; [ "${r1}" = 2 ] && [ "${r2}" = 2 ]; }
   _sscase "(s26) sem a lib, isMeta e compactação no meio do turno seguem barrando ⇒ rc 2" \
-    "if j.get('type') == 'user' and not j.get('isMeta') and not j.get('isCompactSummary'):" "if j.get('type') == 'user':" _ss26
-  # (s27) o caminho «full» (teto estourado, relê inteiro) com a fronteira nova: turno sem texto ⇒ rc 0 (achado 2c)
-  _ss27() { local rc; rc="$(SS_ENV='ONION_STOP_HOOK_TAIL_MAX_BYTES=1' _ssrun "$1" s22)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
-  _sscase "(s27) teto estourado (caminho full), turno sem texto ⇒ rc 0" 'last = tt.turn_text(tp)' \
-    "last = (lambda r: tt.assistant_text(r[0]) if r and tt.has_text(r[0]) else '')(tt.tail_until(tp, tt.has_text))" _ss27
+    "if j.get('type') == 'user' and not j.get('isCompactSummary') and (not j.get('isMeta')" "if j.get('type') == 'user' and (True" _ss26
+  # (s28) turno aberto por OUTRA SESSÃO (isMeta, origin peer) depois de compactação ociosa, só ferramentas ⇒ rc 0
+  # (refutador do delta: a compactação ociosa fazia de fronteira por acaso, e a mensagem de outra sessão não abria turno)
+  _PEERLESS="(lambda r: tt.assistant_text(r[0]) if r and tt.has_text(r[0]) else '')(tt.tail_until(tp, lambda j: tt.has_text(j) or (j.get('type') == 'user' and not j.get('isMeta') and not j.get('isCompactSummary') and not tt.is_tool_result(j))))"
+  _ss28() { local rc; rc="$(_ssrun "$1" s28)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s28) turno de outra sessão só com ferramentas, depois de compactação ociosa ⇒ rc 0" 'last = tt.turn_text(tp)' "last = ${_PEERLESS}" _ss28
+  # (s29) o mesmo sem a lib
+  _ss29() { local rc; mkdir -p "${d}/n"; cp "$1" "${d}/n/c.sh"; rc="$(_ssrun "${d}/n/c.sh" s28)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s29) sem a lib, turno de outra sessão só com ferramentas ⇒ rc 0" \
+    " or (j.get('origin') if isinstance(j.get('origin'), dict) else {}).get('kind') == 'peer'):" "):" _ss29
+  # (s27) o caminho «full» (teto estourado, relê inteiro) exercendo a fronteira NOVA: o cenário da outra sessão ⇒ rc 0
+  _ss27() { local rc; rc="$(SS_ENV='ONION_STOP_HOOK_TAIL_MAX_BYTES=1' _ssrun "$1" s28)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s27) teto estourado (caminho full), turno de outra sessão sem texto ⇒ rc 0" 'last = tt.turn_text(tp)' "last = ${_PEERLESS}" _ss27
   rm -rf "${d}"
 }
 _family run_stop_superacao_guard_selftests

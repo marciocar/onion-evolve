@@ -124,13 +124,20 @@ def is_turn_start(j):
 
 def is_prompt(j):
     # O PEDIDO que abre o turno (SAC-987): row `user` que não é tool_result, não é isMeta (skill expandida, lembrete do
-    # sistema no meio do turno) e não é o «Stop hook feedback» que o próprio Stop devolve. É o critério dos Stop hooks
-    # irmãos (stop-merge-command-precheck, stop-baton-dispatch-guard); is_turn_start é mais largo e cortaria o turno no
-    # meio quando uma skill entra como row `user`.
+    # sistema no meio do turno) salvo a mensagem de outra sessão, não é o resumo da compactação e não é o «Stop hook
+    # feedback» que o próprio Stop devolve. Parte do critério dos Stop hooks irmãos (stop-merge-command-precheck,
+    # stop-baton-dispatch-guard), que ainda não tratam a compactação nem a mensagem de outra sessão; is_turn_start é
+    # mais largo e cortaria o turno no meio quando uma skill entra como row `user`.
     # o resumo da compactação automática (isCompactSummary) também é row user não-meta e pode cair NO MEIO do turno
     # (medido pelo refutador do SAC-987 em transcripts reais): não abre turno, senão o texto anterior a ele fica sem juiz
-    if j.get("type") != "user" or j.get("isMeta") or j.get("isCompactSummary") or is_tool_result(j):
+    if j.get("type") != "user" or j.get("isCompactSummary") or is_tool_result(j):
         return False
+    # a mensagem de OUTRA SESSÃO abre turno e chega como isMeta com origin.kind == "peer" (16 de 16 no transcript medido
+    # em 08/12, refutador do delta do SAC-987); as demais isMeta (skill expandida, lembrete) têm origin vazio e ficam fora
+    if j.get("isMeta"):
+        o = j.get("origin")
+        if not (isinstance(o, dict) and o.get("kind") == "peer"):
+            return False
     c = (j.get("message") or {}).get("content")
     if isinstance(c, list):
         c = "\n".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
