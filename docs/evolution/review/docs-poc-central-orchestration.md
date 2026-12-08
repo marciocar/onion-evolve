@@ -3,18 +3,18 @@ branch: docs/poc-central-orchestration
 pr: pendente
 date: 2026-12-08
 reviewed_diff_sha256: pendente
-reviewed_head: abbfe368e
-findings_total: 7
-findings_real: 1
+reviewed_head: a04371ba5
+findings_total: 11
+findings_real: 5
 findings_blocking: 1
-tokens: 40000
-duration_min: 8
+tokens: 125602
+duration_min: 9
 findings_fixed: 1
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: general-purpose sonnet (refutador isolado, só leitura, mktemp, sem troca de HEAD, sem o contexto da conversa), 1 passada no head abbfe368e
-nota: "docs da orquestração da POC onion-central: o selo do enquadramento second-brain, uma KB e um mapa HTML; o único achado real (nome comercial de cliente fora do registro, inédito na main, numa superfície que viaja) foi curado no commit seguinte"
+reviewer: general-purpose sonnet (refutador isolado, só leitura, mktemp, sem troca de HEAD, sem o contexto da conversa), 2 passadas, a 1ª no head abbfe368e (pré-rebase) e a 2ª no head a04371ba5
+nota: "docs da orquestração da POC onion-central: o selo do enquadramento second-brain, uma KB e um mapa HTML; o único achado real (nome comercial de cliente fora do registro, inédito na main, numa superfície que viaja) foi curado no commit seguinte; depois do rebase sobre a origin/main o código mudou além de projeções (a KB generalizou os ids de adotante pela REGRA 36 e trocou o link do mapa pela REGRA 45, e o índice ganhou a entrada nova), por isso a 2ª passada isolada no head a04371ba5, sem achado blocking"
 ---
 
 # Passada adversarial: `docs/poc-central-orchestration`
@@ -35,6 +35,17 @@ nota: "docs da orquestração da POC onion-central: o selo do enquadramento seco
 6. (non-blocking) Os links da KB resolvem.
 7. (non-blocking) O lint-artifacts.sh não concluiu na passada (timeout de 120 s sob carga); quem julga é o gate do pre-pr e o CI.
 
+## 2ª passada (head a04371ba5, depois do rebase e das curas do lint)
+
+1. (non-blocking) A KB não tem nome de cliente, adotante ou pessoa privada: o grep de `brain-granaai`, `grana` e `marcio` sai vazio. O link do mapa ficou em texto, com a ressalva de que é só do core.
+2. (non-blocking) O mapa HTML cita `second-brain-marcio` e `brain-granaai`, sem telefone, e-mail ou número. Ele não viaja: o `ops/materialize-door.sh` apaga `docs/onion/` na projeção das portas (l.352), conferido pelo escritor.
+3. (sem defeito) As contagens batem com o disco: 122 de conteúdo, 65 em concepts/ e 128 no inventário; o `kb-index-check.sh` sai 0.
+4. (non-blocking) A KB escreve `p:<sub>` e `o:<orgId>` como no comentário do `context.ts` (l.2) e no grafo da ponte; na chave, o pessoal é o `sub` puro. A separação que a KB afirma existe.
+5. (sem defeito) Os links da KB e do índice resolvem.
+6. (non-blocking) O resíduo estava defasado (head pré-rebase e só 3 arquivos descritos); este bloco o atualiza. O diff tem 8 arquivos: os 3 de cima, o próprio resíduo, o índice das KBs, o inventário, o getting-started e o agents-reference.
+
+O radar do grafo, rodado na 2ª passada, sai sem contradição estrutural (73 nós, 92 arestas).
+
 ## Os `confirmed` do grafo editado (REGRA 87)
 
 Conferência do escritor, fora da passada do refutador. Os três `confirmed` de maior impacto do grafo:
@@ -45,4 +56,4 @@ Conferência do escritor, fora da passada do refutador. Os três `confirmed` de 
 
 ## Limites declarados
 
-- A cura do achado 1 não teve segunda passada do refutador: é a troca que ele prescreveu, e o grep do nome sai vazio.
+- A 2ª passada leu a cura do achado 1 e as curas do lint; o achado 4 dela fica como redação, sem mudança.
