@@ -61522,6 +61522,8 @@ res = [{'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_r
 meta = [{'type': 'user', 'isMeta': True, 'message': {'role': 'user', 'content': [{'type': 'text', 'text': '# Skill expandida'}]}}]
 write('none', old + tool + res)
 write('meta', old + [{'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'A REGRA 21 passou.'}]}}] + tool + meta + res)
+comp = [{'type': 'user', 'isCompactSummary': True, 'message': {'role': 'user', 'content': 'This session is being continued...'}}]
+write('compact', old + [{'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'A REGRA 21 passou.'}]}}] + tool + comp + res)
 RT_PY
   _rtrun() { local rc=0; printf '{"transcript_path":"%s","stop_hook_active":false}' "${d}/t/$2.jsonl" | bash "$1" >"${d}/out" 2>&1 || rc=$?; echo "${rc}"; }
   _rtcase() {  # <nome> <OLD> <NEW> <função>: a função recebe o caminho do hook (cópia ao lado da lib)
@@ -61549,6 +61551,19 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _rt3() { local rc; rc="$(_rtrun "$1" meta)"; RT_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'REGRA 21 (' "${d}/out" && ! grep -q 'REGRA 74 (' "${d}/out"; }
   _rtcase "(t3) texto antes da ferramenta, com skill isMeta no meio, segue barrado ⇒ rc 2" 'print(tt.turn_text(tp))' \
     'rows = tt.tail_until(tp, lambda j: tt.has_text(j) or tt.is_turn_start(j)); print(tt.assistant_text(rows[0]) if rows and tt.has_text(rows[0]) else "")' _rt3
+  # (t4) compactação no meio do turno não esconde o texto anterior ⇒ rc 2 com a 21
+  _rt4() { local rc; rc="$(_rtrun "$1" compact)"; RT_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'REGRA 21 (' "${d}/out"; }
+  _rtcase "(t4) compactação no meio do turno não esconde o texto anterior ⇒ rc 2" 'print(tt.turn_text(tp))' \
+    'rows = tt.tail_until(tp, lambda j: tt.has_text(j) or (j.get("type") == "user" and not j.get("isMeta") and not tt.is_tool_result(j))); print(tt.assistant_text(rows[0]) if rows and tt.has_text(rows[0]) else "")' _rt4
+  # (t5) sem a lib, isMeta e compactação no meio do turno seguem barrando, como na lib
+  _rt5() { local r1 r2; cp "$1" "${d}/n/.claude/hooks/c.sh"; r1="$(_rtrun "${d}/n/.claude/hooks/c.sh" meta)"; r2="$(_rtrun "${d}/n/.claude/hooks/c.sh" compact)"
+    RT_WHY="meta rc=${r1} compact rc=${r2}"; [ "${r1}" = 2 ] && [ "${r2}" = 2 ]; }
+  _rtcase "(t5) sem a lib, isMeta e compactação no meio do turno seguem barrando ⇒ rc 2" \
+    'if j.get("type") == "user" and not j.get("isMeta") and not j.get("isCompactSummary"):' 'if j.get("type") == "user":' _rt5
+  # (t6) o caminho «full» (teto estourado) com a fronteira nova: turno sem texto ⇒ rc 0
+  _rt6() { local rc=0; printf '{"transcript_path":"%s","stop_hook_active":false}' "${d}/t/none.jsonl" | ONION_STOP_HOOK_TAIL_MAX_BYTES=1 bash "$1" >"${d}/out" 2>&1 || rc=$?; RT_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _rtcase "(t6) teto estourado (caminho full), turno sem texto ⇒ rc 0" 'print(tt.turn_text(tp))' \
+    'rows = tt.tail_until(tp, tt.has_text); print(tt.assistant_text(rows[0]) if rows and tt.has_text(rows[0]) else "")' _rt6
   rm -rf "${d}"
 }
 _family run_rule_title_textless_turn_selftests
@@ -69327,15 +69342,17 @@ with open(p, 'w', encoding='utf-8') as f:
     # o turno antigo EM VIOLAÇÃO (defeito sem saída por perto): é ele que o hook sem a cura julgaria no turno corrente
     w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'O ponto fraco antigo segue aberto, e ninguém olhou.'}]}})
     w({'type': 'user', 'message': {'role': 'user', 'content': 'e agora?'}})
-    if mode == 'meta':
+    if mode in ('meta', 'compact'):
         w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'Segue de pé o defeito da leva: a batida lê só 100 cards.'}]}})
     w({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 't1', 'name': 'Skill', 'input': {'skill': 'x'}}]}})
     if mode == 'meta':
         w({'type': 'user', 'isMeta': True, 'message': {'role': 'user', 'content': [{'type': 'text', 'text': '# Skill expandida'}]}})
+    if mode == 'compact':
+        w({'type': 'user', 'isCompactSummary': True, 'message': {'role': 'user', 'content': 'This session is being continued...'}})
     w({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't1', 'content': 'ok'}]}})
 SS_PY
   }
-  _sstl s22 none; _sstl s24 meta
+  _sstl s22 none; _sstl s24 meta; _sstl s25 compact
   # (s22) turno só de ferramentas, com o turno anterior em violação ⇒ rc 0 (o anterior já foi julgado no turno dele)
   _ss22() { local rc; rc="$(_ssrun "$1" s22)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _sscase "(s22) turno sem texto não julga o turno anterior ⇒ rc 0 (SAC-987)" 'last = tt.turn_text(tp)' \
@@ -69349,6 +69366,21 @@ SS_PY
   _ss24() { local rc; rc="$(_ssrun "$1" s24)"; SS_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q '«defeito»' "${d}/out"; }
   _sscase "(s24) texto antes da ferramenta, com skill isMeta no meio, segue barrado ⇒ rc 2" 'last = tt.turn_text(tp)' \
     "last = (lambda r: tt.assistant_text(r[0]) if r and tt.has_text(r[0]) else '')(tt.tail_until(tp, lambda j: tt.has_text(j) or tt.is_turn_start(j)))" _ss24
+  # (s25) a compactação automática NO MEIO do turno não abre turno: o texto com defeito antes dela segue barrado
+  # (achado 1 do refutador do SAC-987); o mutante usa a fronteira sem a exclusão do isCompactSummary
+  _ss25() { local rc; rc="$(_ssrun "$1" s25)"; SS_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q '«defeito»' "${d}/out"; }
+  _sscase "(s25) compactação no meio do turno não esconde o texto anterior ⇒ rc 2" 'last = tt.turn_text(tp)' \
+    "last = (lambda r: tt.assistant_text(r[0]) if r and tt.has_text(r[0]) else '')(tt.tail_until(tp, lambda j: tt.has_text(j) or (j.get('type') == 'user' and not j.get('isMeta') and not tt.is_tool_result(j))))" _ss25
+  # (s26) a leitura inteira (sem a lib) trata isMeta e compactação como a lib (achado 2a): skill isMeta e resumo no
+  # meio do turno seguem barrando
+  _ss26() { local r1 r2; mkdir -p "${d}/n"; cp "$1" "${d}/n/c.sh"; r1="$(_ssrun "${d}/n/c.sh" s24)"; r2="$(_ssrun "${d}/n/c.sh" s25)"
+    SS_WHY="meta rc=${r1} compact rc=${r2}"; [ "${r1}" = 2 ] && [ "${r2}" = 2 ]; }
+  _sscase "(s26) sem a lib, isMeta e compactação no meio do turno seguem barrando ⇒ rc 2" \
+    "if j.get('type') == 'user' and not j.get('isMeta') and not j.get('isCompactSummary'):" "if j.get('type') == 'user':" _ss26
+  # (s27) o caminho «full» (teto estourado, relê inteiro) com a fronteira nova: turno sem texto ⇒ rc 0 (achado 2c)
+  _ss27() { local rc; rc="$(SS_ENV='ONION_STOP_HOOK_TAIL_MAX_BYTES=1' _ssrun "$1" s22)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s27) teto estourado (caminho full), turno sem texto ⇒ rc 0" 'last = tt.turn_text(tp)' \
+    "last = (lambda r: tt.assistant_text(r[0]) if r and tt.has_text(r[0]) else '')(tt.tail_until(tp, tt.has_text))" _ss27
   rm -rf "${d}"
 }
 _family run_stop_superacao_guard_selftests

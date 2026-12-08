@@ -77,7 +77,7 @@ else:
     for line in open(tp, encoding="utf-8", errors="replace"):
         try: j = json.loads(line)
         except Exception: continue
-        if j.get("type") == "user" and not j.get("isMeta"):
+        if j.get("type") == "user" and not j.get("isMeta") and not j.get("isCompactSummary"):
             c = (j.get("message") or {}).get("content")
             if isinstance(c, list) and any(isinstance(x, dict) and x.get("type") == "tool_result" for x in c): continue
             if isinstance(c, list): c = "\n".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")

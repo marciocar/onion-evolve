@@ -1,8 +1,7 @@
 # transcript-tail.py — lê só a CAUDA do transcript JSONL, de trás para frente, com teto e fail-safe.
-# Carregado pelo hook Stop rule-title-in-prose.sh por importlib a partir do caminho; não roda
-# sozinho. (O outro consumidor, background-state-needs-evidence.sh, foi APOSENTADO em 2026-10-14 —
-# D_VETO_DE_PROSA_APOSENTADO_PELA_SONDA; a sonda que o substituiu, background-task-probe.sh, lê o
-# transcript por grep, não por esta biblioteca.)
+# Carregado por importlib a partir do caminho pelos hooks Stop (rule-title-in-prose, stop-superacao-guard,
+# stop-merge-command-precheck, stop-baton-dispatch-guard, house-code-gloss); não roda sozinho. (O antigo
+# background-state-needs-evidence.sh foi APOSENTADO em 2026-10-14 — D_VETO_DE_PROSA_APOSENTADO_PELA_SONDA.)
 #
 # ── POR QUE (SAC-137, rodada r11 do radar E3, medido em 2026-10-14) ──────────────────────────────────
 # Os dois hooks Stop liam e parseavam o transcript INTEIRO com json.loads linha a linha, a cada turno:
@@ -128,7 +127,9 @@ def is_prompt(j):
     # sistema no meio do turno) e não é o «Stop hook feedback» que o próprio Stop devolve. É o critério dos Stop hooks
     # irmãos (stop-merge-command-precheck, stop-baton-dispatch-guard); is_turn_start é mais largo e cortaria o turno no
     # meio quando uma skill entra como row `user`.
-    if j.get("type") != "user" or j.get("isMeta") or is_tool_result(j):
+    # o resumo da compactação automática (isCompactSummary) também é row user não-meta e pode cair NO MEIO do turno
+    # (medido pelo refutador do SAC-987 em transcripts reais): não abre turno, senão o texto anterior a ele fica sem juiz
+    if j.get("type") != "user" or j.get("isMeta") or j.get("isCompactSummary") or is_tool_result(j):
         return False
     c = (j.get("message") or {}).get("content")
     if isinstance(c, list):
