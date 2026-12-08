@@ -16977,6 +16977,8 @@ run_pre_push_selftests() {
     printf '%s %s %s %s\n' "${5:-refs/heads/x}" "$2" "${5:-refs/heads/x}" "${Z}" | (cd "${REPO_ROOT}" && env ONION_PREPUSH_TEST=1 $1 bash "${hook}" "${3:-origin}" "${4:-u}" >/dev/null 2>&1) || rc=$?
     printf '%s' "${rc}"
   }
+  # ARMADILHA: o <env> do _ppc passa por divisão de palavras (é string, não array). Valor com espaço parte; PATH vai por
+  # ${SP} (o PATH sem as entradas com espaço), nunca ${PATH} (medido em 07/12 no WSL: rc 127).
   _ppc() {  # <nome> <esperado> <env> <sha> [remote] [url] [ref]
     local got; got="$(_pp "$3" "$4" "${5:-origin}" "${6:-u}" "${7:-}")"
     if [ "${got}" = "$2" ]; then record_pass "pre-push: $1 (rc=$2)"
@@ -51965,7 +51967,7 @@ run_kg_machine_path_selftests() {
   if grep -q 'NÃO julgado, por ser id de membro.*hostmember9' <<< "${oq}"; then record_pass "kg-machine-path: (q) o modo humano diz o hostname sombreado"
   else record_fail "kg-machine-path: (q) sombreamento dito" "[$(tr '\n' '|' <<< "${oq}")]"; fi
   # (r) members.yaml de forma inesperada (members: 5) não quebra a guarda: sem ids, o hostname volta a acusar (rc 1, HARD)
-  _kmp_mem() { if [ "$1" = bad ]; then printf 'version: 2\nmembers: 5\n'; else printf 'version: 2\nmembers:\n  - id: hostmember9\n    kind: adopter\n'; fi \
+  _kmp_mem() { mkdir -p "${sb}/docs/evolution/federation"; if [ "$1" = bad ]; then printf 'version: 2\nmembers: 5\n'; else printf 'version: 2\nmembers:\n  - id: hostmember9\n    kind: adopter\n'; fi \
       > "${sb}/docs/evolution/federation/members.yaml"; ( cd "${sb}" && git add -A ) >/dev/null 2>&1; }
   _kmp_mem bad
   local orr rr; if orr="$(_kmp_n hostmember9)"; then rr=0; else rr=$?; fi
@@ -51992,6 +51994,22 @@ run_kg_machine_path_selftests() {
     else record_fail "kg-machine-path: (r) mutante NÃO morde" "rc=${rn}; [${on}]"; fi
   else record_fail "kg-machine-path: (r) mutante não aplicou" "âncora ausente"; fi
   cp "${sb}/mp.cur" "${sb}/.claude/utils/kg/machine_path.py"; rm -f "${sb}/mp.cur"
+  _kmp_mem good
+  # (q) MUTANTE: sem o print do sombreamento no modo humano, o (q) reprova (na cópia da guarda, restaurada depois)
+  cp "${s}" "${sb}/chk.cur"
+  if python3 -I -B -c 'import sys; p,a,b=sys.argv[1:4]; s=open(p).read(); sys.exit(3) if s.count(a)!=1 else open(p,"w").write(s.replace(a,b))' \
+       "${s}" '    if mp.SHADOWED_HOSTS:' '    if False:'; then
+    oq="$(KG_MACHINE_PATH_PROCESS_HOST=hostmember9 bash "${s}" "${sb}" 2>&1 || true)"
+    if ! grep -q 'NÃO julgado, por ser id de membro' <<< "${oq}"; then record_pass "kg-machine-path: (q) mutante morde (sem o print, o sombreamento some)"
+    else record_fail "kg-machine-path: (q) mutante NÃO morde" "[$(tr '\n' '|' <<< "${oq}")]"; fi
+  else record_fail "kg-machine-path: (q) mutante não aplicou" "âncora ausente"; fi
+  cp "${sb}/chk.cur" "${s}"; rm -f "${sb}/chk.cur"
+  # (s) SEM members.yaml: a cura não chega, o hostname do processo volta a acusar (falha para o lado de acusar)
+  ( cd "${sb}" && git rm -q -f docs/evolution/federation/members.yaml ) >/dev/null 2>&1
+  local os_ rs; if os_="$(_kmp_n hostmember9)"; then rs=0; else rs=$?; fi
+  if [ "${rs}" -eq 1 ] && grep -q $'^HARD\tCAMINHO-DE-MAQUINA\tg/membro.kg.yaml\t.*hostmember9.*(host)' <<< "${os_}"; then
+    record_pass "kg-machine-path: (s) sem members.yaml o hostname volta a acusar"
+  else record_fail "kg-machine-path: (s) registro ausente" "rc=${rs}; [${os_}]"; fi
   _kmp_mem good
   # mutante do (n): sem o sombreamento, o nome do repo volta a ser acusado
   cp "${lib}" "${sb}/mp.cur"

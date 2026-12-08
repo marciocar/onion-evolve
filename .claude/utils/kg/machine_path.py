@@ -85,8 +85,11 @@ SHELL_ARG_RE = re.compile(
 # máquina. Texto igual não se distingue: ali o nome é conteúdo legítimo. LIMITE, declarado: um hostname assim
 # citado como máquina passa calado (a guarda erra para o lado de calar); a forma HOST_FORM, os hosts injetados
 # (KG_MACHINE_PATH_HOSTS, extra) e os `host:` das linhagens seguem acusando, porque são declarações deliberadas.
-# Dois efeitos a mais, também declarados: quem limpa texto por known_hosts() deixa de limpar esse hostname;
-# e num repo sem members.yaml a cura não chega (o hostname segue acusando: falha para o lado de acusar).
+# Medido pelo refutador em 07/12: na máquina sombreada, «conta@<hostname>» e «host <hostname>.local caiu» não acusam;
+# só as formas de caminho (~/, /srv/) seguem. E qualquer id de membro sombreia (uma VPS com hostname igual a um id
+# também). Os outros consumidores de known_hosts() herdam o mesmo silêncio: o contrato do grafo deixa de acusar e o
+# migrador deixa de recusar escrita com esse hostname. Num repo sem members.yaml a cura não chega (o hostname segue
+# acusando: falha para o lado de acusar).
 # SHADOWED_HOSTS guarda os sombreados: o modo humano da guarda os diz (o que não julgou é dito, nunca calado).
 SHADOWED_HOSTS = set()
 
