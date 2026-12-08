@@ -71,13 +71,18 @@ try:
 except Exception:
     tt = None
 if tt is not None:
-    rows = tt.tail_until(tp, tt.has_text)
-    print(tt.assistant_text(rows[0]) if rows and tt.has_text(rows[0]) else "")
+    print(tt.turn_text(tp))   # só o turno corrente: turno sem texto não julga o anterior (SAC-987)
 else:
     last = ""
     for line in open(tp, encoding="utf-8", errors="replace"):
         try: j = json.loads(line)
         except Exception: continue
+        if j.get("type") == "user" and not j.get("isMeta"):
+            c = (j.get("message") or {}).get("content")
+            if isinstance(c, list) and any(isinstance(x, dict) and x.get("type") == "tool_result" for x in c): continue
+            if isinstance(c, list): c = "\n".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
+            if not str(c or "").lstrip().startswith("Stop hook feedback"): last = ""   # o pedido abre turno novo (SAC-987)
+            continue
         if j.get("type") != "assistant": continue
         parts = [c.get("text", "") for c in (j.get("message") or {}).get("content") or []
                  if isinstance(c, dict) and c.get("type") == "text"]

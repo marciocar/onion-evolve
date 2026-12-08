@@ -61498,6 +61498,61 @@ run_rule_title_in_prose_selftests() {
 }
 _family run_rule_title_in_prose_selftests
 
+# O TURNO CERTO no rule-title-in-prose (SAC-987, nó Q_CURAR_STOP_HOOKS_NO_TURNO_SEM_TEXTO_1208 da r31): o hook lia a
+# última resposta COM texto sem parar no pedido; num turno só de ferramentas barrava o turno pelo «REGRA N» do turno
+# ANTERIOR. Pelo runner (stdin JSON + transcript), numa cópia com a lib ao lado e a validação real (os títulos), cada
+# caso com mutante na cópia do hook.
+run_rule_title_textless_turn_selftests() {
+  local sut="${REPO_ROOT}/.claude/hooks/rule-title-in-prose.sh" lib="${REPO_ROOT}/.claude/hooks/lib/transcript-tail.py"
+  [ -f "${sut}" ] && [ -f "${lib}" ] || { record_fail "rule-title turno: SUT ausente" "${sut} ou ${lib}"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "rule-title turno: python3 ausente (SUT não exercido)"; return; }
+  local d; d="$(TMPDIR=/tmp mktemp -d)"; mkdir -p "${d}/r/.claude/hooks/lib" "${d}/n/.claude/hooks" "${d}/t"
+  cp "${lib}" "${d}/r/.claude/hooks/lib/"
+  ln -s "${REPO_ROOT}/.claude/validation" "${d}/r/.claude/validation"; ln -s "${REPO_ROOT}/.claude/validation" "${d}/n/.claude/validation"
+  python3 - "${d}/t" <<'RT_PY'
+import json, sys, os
+def write(name, rows):
+    with open(os.path.join(sys.argv[1], name + '.jsonl'), 'w', encoding='utf-8') as f:
+        for r in rows: f.write(json.dumps(r, ensure_ascii=False) + '\n')
+old = [{'type': 'user', 'message': {'role': 'user', 'content': 'turno antigo'}},
+       {'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'A REGRA 74 acusou.'}]}},
+       {'type': 'user', 'message': {'role': 'user', 'content': 'e agora?'}}]
+tool = [{'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 't1', 'name': 'Skill', 'input': {}}]}}]
+res = [{'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't1', 'content': 'ok'}]}}]
+meta = [{'type': 'user', 'isMeta': True, 'message': {'role': 'user', 'content': [{'type': 'text', 'text': '# Skill expandida'}]}}]
+write('none', old + tool + res)
+write('meta', old + [{'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'A REGRA 21 passou.'}]}}] + tool + meta + res)
+RT_PY
+  _rtrun() { local rc=0; printf '{"transcript_path":"%s","stop_hook_active":false}' "${d}/t/$2.jsonl" | bash "$1" >"${d}/out" 2>&1 || rc=$?; echo "${rc}"; }
+  _rtcase() {  # <nome> <OLD> <NEW> <função>: a função recebe o caminho do hook (cópia ao lado da lib)
+    local name="$1" old="$2" new="$3" fn="$4" rc_i=1 rc_m=1 h="${d}/r/.claude/hooks/rule-title-in-prose.sh"
+    cp "${sut}" "${h}"; "${fn}" "${h}" && rc_i=0
+    if [ "${rc_i}" = 0 ]; then record_pass "rule-title turno: ${name}"; else record_fail "rule-title turno: ${name}" "${RT_WHY:-caso não satisfeito} · $(head -c 300 "${d}/out")"; fi
+    cp "${h}" "${d}/orig.sh"
+    OLD="${old}" NEW="${new}" python3 -c '
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
+' "${h}"
+    "${fn}" "${h}" && rc_m=0
+    _prove_mutation "rule-title turno: ${name} (MUT)" "${d}/orig.sh" "${h}" "${rc_i}" "${rc_m}"
+  }
+  # (t1) turno só de ferramentas, o anterior com «REGRA 74» sem título ⇒ rc 0
+  _rt1() { local rc; rc="$(_rtrun "$1" none)"; RT_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _rtcase "(t1) turno sem texto não julga o turno anterior ⇒ rc 0" 'print(tt.turn_text(tp))' \
+    'rows = tt.tail_until(tp, tt.has_text); print(tt.assistant_text(rows[0]) if rows and tt.has_text(rows[0]) else "")' _rt1
+  # (t2) o mesmo pela leitura inteira (cópia sem a lib)
+  _rt2() { local rc; cp "$1" "${d}/n/.claude/hooks/c.sh"; rc="$(_rtrun "${d}/n/.claude/hooks/c.sh" none)"; RT_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _rtcase "(t2) turno sem texto, pela leitura inteira (sem a lib) ⇒ rc 0" \
+    'if not str(c or "").lstrip().startswith("Stop hook feedback"): last = ""' 'if False: last = ""' _rt2
+  # (t3) «REGRA 21» sem título ANTES da ferramenta, skill isMeta no meio ⇒ rc 2 com a 21 (a fronteira é o pedido)
+  _rt3() { local rc; rc="$(_rtrun "$1" meta)"; RT_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'REGRA 21 (' "${d}/out" && ! grep -q 'REGRA 74 (' "${d}/out"; }
+  _rtcase "(t3) texto antes da ferramenta, com skill isMeta no meio, segue barrado ⇒ rc 2" 'print(tt.turn_text(tp))' \
+    'rows = tt.tail_until(tp, lambda j: tt.has_text(j) or tt.is_turn_start(j)); print(tt.assistant_text(rows[0]) if rows and tt.has_text(rows[0]) else "")' _rt3
+  rm -rf "${d}"
+}
+_family run_rule_title_textless_turn_selftests
+
 # Modo house-code-gloss — sigla da casa na prosa ao maestro vem com a glosa (pedido do maestro em
 # 2026-10-17: "expressões que não lembro como aqui no r13, I3, ..."; reforço do mesmo dia: "isso é para
 # você escrever certo e não para ficar travando toda hora"). O caminho normal é o LEMBRETE no
@@ -69259,6 +69314,41 @@ SS_T
   _sscase "(s17) stdin JSON lista ⇒ rc 0 (falha aberta)" 'if not isinstance(d, dict):
     sys.exit(0)' 'if not isinstance(d, dict):
     pass' _ss17
+  # ── O TURNO CERTO (SAC-987, nó Q_CURAR_STOP_HOOKS_NO_TURNO_SEM_TEXTO_1208 da r31): o hook lia a última resposta COM
+  # texto sem parar no pedido; num turno só de ferramentas julgava o turno ANTERIOR. _sstl <nome> <modo> escreve o
+  # turno antigo com defeito e o turno corrente: `none` só ferramenta; `meta` texto com defeito ANTES de uma ferramenta,
+  # com uma skill expandida (row user isMeta) no meio, como o harness grava.
+  _sstl() { python3 - "${d}/t/$1.jsonl" "$2" <<'SS_PY'
+import json, sys
+p, mode = sys.argv[1], sys.argv[2]
+with open(p, 'w', encoding='utf-8') as f:
+    w = lambda r: f.write(json.dumps(r, ensure_ascii=False) + '\n')
+    w({'type': 'user', 'message': {'role': 'user', 'content': 'turno antigo'}})
+    # o turno antigo EM VIOLAÇÃO (defeito sem saída por perto): é ele que o hook sem a cura julgaria no turno corrente
+    w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'O ponto fraco antigo segue aberto, e ninguém olhou.'}]}})
+    w({'type': 'user', 'message': {'role': 'user', 'content': 'e agora?'}})
+    if mode == 'meta':
+        w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'Segue de pé o defeito da leva: a batida lê só 100 cards.'}]}})
+    w({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 't1', 'name': 'Skill', 'input': {'skill': 'x'}}]}})
+    if mode == 'meta':
+        w({'type': 'user', 'isMeta': True, 'message': {'role': 'user', 'content': [{'type': 'text', 'text': '# Skill expandida'}]}})
+    w({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't1', 'content': 'ok'}]}})
+SS_PY
+  }
+  _sstl s22 none; _sstl s24 meta
+  # (s22) turno só de ferramentas, com o turno anterior em violação ⇒ rc 0 (o anterior já foi julgado no turno dele)
+  _ss22() { local rc; rc="$(_ssrun "$1" s22)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s22) turno sem texto não julga o turno anterior ⇒ rc 0 (SAC-987)" 'last = tt.turn_text(tp)' \
+    "last = (lambda r: tt.assistant_text(r[0]) if r and tt.has_text(r[0]) else '')(tt.tail_until(tp, tt.has_text))" _ss22
+  # (s23) o mesmo pela leitura inteira (sem a lib ao lado do hook): o fallback zera o texto no pedido
+  _ss23() { local rc; mkdir -p "${d}/n"; cp "$1" "${d}/n/c.sh"; rc="$(_ssrun "${d}/n/c.sh" s22)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s23) turno sem texto, pela leitura inteira (sem a lib) ⇒ rc 0" \
+    "if not str(c or '').lstrip().startswith('Stop hook feedback'): last = ''" "if False: last = ''" _ss23
+  # (s24) texto com defeito ANTES da ferramenta, skill expandida (isMeta) no meio ⇒ rc 2: a fronteira é o PEDIDO, não
+  # qualquer row user (o mutante usa a fronteira ingênua is_turn_start e cala o turno)
+  _ss24() { local rc; rc="$(_ssrun "$1" s24)"; SS_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q '«defeito»' "${d}/out"; }
+  _sscase "(s24) texto antes da ferramenta, com skill isMeta no meio, segue barrado ⇒ rc 2" 'last = tt.turn_text(tp)' \
+    "last = (lambda r: tt.assistant_text(r[0]) if r and tt.has_text(r[0]) else '')(tt.tail_until(tp, lambda j: tt.has_text(j) or tt.is_turn_start(j)))" _ss24
   rm -rf "${d}"
 }
 _family run_stop_superacao_guard_selftests

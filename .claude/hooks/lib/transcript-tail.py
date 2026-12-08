@@ -123,6 +123,28 @@ def is_turn_start(j):
     return j.get("type") == "user" and not is_tool_result(j)
 
 
+def is_prompt(j):
+    # O PEDIDO que abre o turno (SAC-987): row `user` que não é tool_result, não é isMeta (skill expandida, lembrete do
+    # sistema no meio do turno) e não é o «Stop hook feedback» que o próprio Stop devolve. É o critério dos Stop hooks
+    # irmãos (stop-merge-command-precheck, stop-baton-dispatch-guard); is_turn_start é mais largo e cortaria o turno no
+    # meio quando uma skill entra como row `user`.
+    if j.get("type") != "user" or j.get("isMeta") or is_tool_result(j):
+        return False
+    c = (j.get("message") or {}).get("content")
+    if isinstance(c, list):
+        c = "\n".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
+    return not str(c or "").lstrip().startswith("Stop hook feedback")
+
+
+def turn_text(path, cap=None):
+    # O texto da ÚLTIMA resposta com texto DO TURNO CORRENTE, ou "" se o turno não tem texto (SAC-987). Antes os dois
+    # Stop hooks que julgam prosa liam tail_until(path, has_text): num turno só de ferramentas, a busca atravessava o
+    # pedido e julgava o texto do turno ANTERIOR (barrava um turno pelo que outro escreveu). Agora a busca para no
+    # que vier primeiro, de trás para frente: a resposta com texto ou o pedido que abriu o turno.
+    rows = tail_until(path, lambda j: has_text(j) or is_prompt(j), cap)
+    return assistant_text(rows[0]) if rows and has_text(rows[0]) else ""
+
+
 def _text_parts(j):
     if j.get("type") != "assistant":
         return []
