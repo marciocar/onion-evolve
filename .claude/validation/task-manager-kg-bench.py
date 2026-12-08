@@ -118,8 +118,16 @@ def gate_ok(root):
     gate = [sys.executable, "-I", "-B", os.path.join(VENDOR, "kg_gate.py"), "--repo", g]
     u = subprocess.run(gate + ["--update"], capture_output=True, text=True, timeout=120)
     p = subprocess.run(gate, capture_output=True, text=True, timeout=120)
-    if u.returncode != 0 or p.returncode != 0 or ", 0 in the inherited debt" not in u.stdout + u.stderr:
+    if u.returncode != 0 or p.returncode != 0:
         return f"kg_gate update rc {u.returncode}, gate rc {p.returncode}: {(u.stdout + p.stdout + p.stderr).strip()[-200:]}"
+    # A dívida herdada se lê da BASE gravada (um registro por grafo, campo `must`), nunca da prosa do kg_gate:
+    # a frase muda com a língua (KG_SSOT_LANG/LANG) e com a versão. Registro com `must` não vazio = grafo na dívida.
+    recs = sorted(glob.glob(os.path.join(g, ".kg-ssot", "gate", "graphs", "*.json")))
+    if not recs:
+        return "kg_gate --update não gravou registro de grafo em .kg-ssot/gate/graphs"
+    held = [r for r in recs if json.load(open(r, encoding="utf-8")).get("must")]
+    if held:
+        return f"kg_gate: {len(held)} grafo(s) na dívida herdada: {', '.join(os.path.basename(r) for r in held)[:200]}"
     return None
 
 
