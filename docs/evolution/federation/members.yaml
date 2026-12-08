@@ -1223,6 +1223,33 @@ members:
       diary_classifications_shared: []
       exposes_downstream: []
 
+  - id: onion-central
+    # Registro de 2026-12-08: peça nova criada pelo core a pedido do maestro (central de conversa, POC da palestra de
+    # 10/12); o pr-merge-verified recusou o PR #2 dela por estar fora da lista fechada [[vendor-scrub-blind-spot]].
+    name: onion-central (central de conversa — canal, cérebro, ação e o painel)
+    role: standalone            # TIER 3 — adota o core direto; o carimbo vivo diz `adopted` (par da REGRA 92)
+    kind: adopter
+    piece: true                 # PEÇA estratégica com sessão dona
+    owner_session: onion-central
+    sponsor: maestro
+    parent: onion-evolve
+    remote: https://github.com/marciocar/onion-central (privado)
+    local_path: /home/marcio/onion-central
+    onion_version: 85e03c2be2dc
+    integration_branch: main
+    adopted_at: 2026-12-08
+    mode: greenfield
+    personality_summary: "A central de conversa do Onion Evolve: o canal (WhatsApp pela fila assinada da onion-messaging) entra no roteador @brain, que pergunta ao grafo (kg_ask da kg-ssot), age (card pelo task manager, agenda só leitura) e responde; o painel mostra mensagens e ações. POC de usuário único para a palestra de 10/12/2026; a central multiusuário é o SAC-930."
+    specializations: [central-de-conversa, roteador-brain, conectores]
+    personality_last_sync: 2026-12-08
+    trust:
+      can_receive_from: [onion-evolve]
+      can_advise_to: [onion-evolve]
+      can_correct_to: []
+      diary_readable_by: [onion-evolve]
+      diary_classifications_shared: []
+      exposes_downstream: []
+
   - id: onion-bridge
     # Registro de 2026-12-05 (SAC-811): o merge delegado do core recusou o PR 116 do bridge porque o repo estava fora da
     # lista fechada; fora do registro ele também ficava fora das guardas que derivam termos daqui [[vendor-scrub-blind-spot]].
