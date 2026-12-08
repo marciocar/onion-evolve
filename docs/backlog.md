@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1564 itens abertos** em 198 grafo(s) com aberto (de 260 no escopo) · 187 grupo(s), agrupados por `owner:` (83 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1565 itens abertos** em 198 grafo(s) com aberto (de 260 no escopo) · 187 grupo(s), agrupados por `owner:` (83 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -2120,11 +2120,12 @@
 | 6.8 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_330_E_PIN_DO_REVISOR_V1_0_286_1121` | radar-E3-2026-11-21-r27 | o SDK do bridge sobe para 0.3.330 pelo PR onion-bridge #112 (merge e deploy do maestro) e o pin do revisor do CI sobe para a actio |
 | 3.2 | `Q_CENSO_EXCLUI_README_DA_CONTAGEM_DE_AGENTES_1121` | radar-E3-2026-11-21-r27 | a contagem de agentes por model do cc-delta-census.sh exclui os README.md (mesma convenção do inventário: 51 agentes), com um c |
 
-## coordenacao-selos-arquivo-2026-11 — 1 item(ns)
+## coordenacao-selos-arquivo-2026-11 — 2 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 6.4 | `C_BATON_GRANT_TYPED_MVP_1202` | coordenacao-selos-arquivo-2026-11 | Batuta digitada pelo maestro (MVP do SAC-630): no prazo e no escopo, a sessão faz sozinha o merge de guarda do core; camada de co |
+| 5.1 | `C_ADOPTER_GUARD_HONORS_OWNER_SESSION_1207` | coordenacao-selos-arquivo-2026-11 | A guarda do adotante honra a owner_session do members.yaml de origin/main: a sessão dona escreve nas worktrees dos repos dela sem |
 
 ## cycle-receipt-canary-2026-12 — 2 item(ns)
 
