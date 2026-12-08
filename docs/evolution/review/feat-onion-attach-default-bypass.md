@@ -13,6 +13,7 @@ duration_min: 12
 findings_fixed: 10
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: "subagente opus isolado, não-fork, três passadas (cura inicial, 0c0a0b690 e ed6f4ba9a), e uma 4ª por subagente sonnet isolado sobre a cura do trace (7467bb4b7), prompt neutro sem a conclusão do autor"
 nota: "tokens e duração somam a 2ª e a 3ª passadas; a 1ª não foi medida (o uso dela se perdeu na compactação do contexto); o refutador leu ed6f4ba9a, e o reviewed_head é a cópia rebaseada sobre caea1e3d7, de patch +/− idêntico (medido); a 4ª passada (cura do trace como string, exigida pelo contrato KG-SSOT) deu NO_FINDINGS, com 80470 tokens e 4,5 min somados; observação não bloqueante dela: o trace em \"a; b\" não é conferido por máquina, como nos outros nós da casa"
 ---
