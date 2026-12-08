@@ -1,21 +1,21 @@
 ---
 branch: feat/adopter-guard-owner-session-892
-pr: pendente
-date: 2026-12-07
+pr: 1867
+date: 2026-12-08
 reviewed_diff_sha256: pendente
 reviewed_code_sha256: a2ab8f2afc747da20e2c82bd67bdd8524c8f47432381223e36dc9a9dce2a8826
-reviewed_head: 399a972869ca6373147c4abd17b95f0fda8179e0
-findings_total: 14
-findings_real: 14
-findings_blocking: 4
-findings_fixed: 4
-tokens: 290000
-duration_min: 25
+reviewed_head: 72a7a0072c5cbdf0977dfb1ef2bbb4d1ba837dda
+findings_total: 16
+findings_real: 16
+findings_blocking: 5
+findings_fixed: 5
+tokens: 690000
+duration_min: 55
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "refutador isolado (agente general-purpose novo, opus, sem o contexto da conversa, só leitura fora do próprio mktemp), 5 passadas sobre o diff contra origin/main, cada achado reproduzido num sandbox com o hook chamado como o runner (JSON no stdin, CLAUDE_PROJECT_DIR, LC_ALL=C)"
-nota: "5 passadas: 1ª REJECTED (a casa derivada pelo git-common-dir da raiz, que a sessão reescreve no próprio .git), 2ª REJECTED (a cura fechava um passo; com git worktree repair na raiz, dois passos reabriam), 3ª APPROVED com teto (local_path por symlink), 4ª APPROVED no head 5da77dda4, 5ª REJECTED sobre a cura do pre-pr (399a97286 com a cópia de trabalho: checkout <branch> -- e push origin HEAD; ref ambígua origin/main), curada sem 6ª passada. Defeito anterior achado na 1ª passada (o git da raiz é julgado pelo cwd) foi ao card SAC-915."
+reviewer: "refutador isolado (agente general-purpose novo, opus, sem o contexto da conversa, só leitura fora do próprio mktemp), 7 passadas sobre o diff contra origin/main, cada achado reproduzido num sandbox com o hook chamado como o runner (JSON no stdin, CLAUDE_PROJECT_DIR, LC_ALL=C)"
+nota: "7 passadas: 1ª REJECTED (a casa derivada pelo git-common-dir da raiz, que a sessão reescreve no próprio .git), 2ª REJECTED (a cura fechava um passo; com git worktree repair na raiz, dois passos reabriam), 3ª APPROVED com teto (local_path por symlink), 4ª APPROVED no head 5da77dda4, 5ª REJECTED sobre a cura do pre-pr (399a97286 com a cópia de trabalho: checkout <branch> -- e push origin HEAD; ref ambígua origin/main), 6ª REJECTED sobre 415b39cc3 (curas da 5ª confirmadas; global do git com valor separado por espaço escondia o subcomando, anterior ao diff), 7ª APPROVED sobre 4bd958f4f e o delta até 72a7a0072 (só a limpeza da bancada). Defeito anterior achado na 1ª passada (o git da raiz é julgado pelo cwd) foi ao card SAC-915."
 ---
 
 # Passada adversarial: `feat/adopter-guard-owner-session-892`
@@ -42,6 +42,10 @@ git, push amarrado à branch, forma estrita). O checkout principal e o fast-forw
 | 5 | menor | `origin/main` resolve antes uma tag ou branch local de mesmo nome no core: posse forjada | leitura por `refs/remotes/origin/main`; caso o12 e mutante |
 | 5 | anterior | `.git` numa subpasta (da raiz ou da worktree concedida) desvia o git | comentário no SAC-915 |
 | 5 | teto | ref simbólica e `commondir` no `.git` do alvo; worktree com caminho relativo (git 2.48+) | declarados na KB §6.2 |
+| 6 | — | as duas curas da 5ª fazem o que prometem (checkout, stash, rebase, push e a ref do registro testados) | — |
+| 6 | REJECTED (anterior) | `--namespace x`, `--config-env a=b`, `--git-dir X`, `--work-tree X` com espaço: o valor passava por subcomando e o juiz calava, para a dona (troca de branch) e para a não dona (commit alheio, ref do registro no core) | a forma com espaço vira `--opt=valor` antes de achar o subcomando (a lista de invocation-lines.sh); casos o2c, o4h, o12b e mutantes |
+| 6 | teto | `reset --hard`/`merge`/`restore -s` de outra branch mudam o conteúdo da concedida, não a branch | declarado na KB §6.2 |
+| 7 | APPROVED | 4bd958f4f: nenhuma outra global consome a palavra seguinte no git 2.43; a forma estrita segue passando; a forma com espaço é julgada igual à com `=`; o delta até 72a7a0072 é só a limpeza da bancada | — |
 
 ## Tetos declarados
 
@@ -52,6 +56,5 @@ git, push amarrado à branch, forma estrita). O checkout principal e o fast-forw
 
 ## Estado no PR
 
-As curas da 5ª passada não tiveram 6ª passada nem a bancada completa local: a família `adopter_owner_session` com
-`adopter_guard` esperou ~2h40 pelo limitador de carga (entre 20 e 32) e o lease estourou o teto três vezes. O gate é o
-CI hospedado. Por isso `reviewed_diff_sha256: pendente`.
+A bancada local rodou verde no head 72a7a0072: `adopter_owner_session` 52/52 e `adopter_guard` 176/176. O pre-pr
+(fan-out de 4 revisores de branch) não teve bloqueante; o custo no caminho quente foi ao SAC-935.
