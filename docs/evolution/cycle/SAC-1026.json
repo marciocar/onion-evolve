@@ -1,0 +1,26 @@
+{
+ "base": "origin/main",
+ "began_at": "2026-12-08T18:22:45.465Z",
+ "card": "SAC-1026",
+ "code_id": "dca1aaff2bb251e118837a3cd2ce241878c7c71e43e1e984c70df35a5c14b7a9",
+ "delivery": "pr",
+ "path": "trivial",
+ "pre_pr_head": "982e22ab96354fb1179c5e27a340b6d23f6cba27",
+ "receipt_policy": "required",
+ "schema": "onion.cycle-stamp/v1",
+ "stages": {
+  "collect": {
+   "done_at": "2026-12-08T18:22:49.771Z",
+   "receipt": null
+  },
+  "pre-pr": {
+   "done_at": "2026-12-08T20:39:46.170Z",
+   "receipt": {
+    "at": "2026-12-08T20:03:08.978819Z",
+    "command": "engineer:pre-pr",
+    "source": "skill"
+   }
+  }
+ },
+ "target": null
+}
