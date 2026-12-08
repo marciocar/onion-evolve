@@ -1,0 +1,700 @@
+#!/usr/bin/env python3
+"""Bancada OFFLINE dos verbos de pessoa do tm.sh (SAC-1007) nos três executáveis: linear.py, clickup.py e kg.py.
+
+Roda pela família run_task_manager_people_selftests do lint-selftest.sh. Nenhuma chamada sai da máquina:
+  · Linear: GraphQL FALSO em loopback (costura TM_LINEAR_ENDPOINT, só 127.0.0.1), com o que o schema vivo de 2026-12-08
+    mostrou: assigneeId no create e no update, issueSubscribe(id, userId), users(filter:{email|name|displayName}) e
+    IssueFilter.assignee.null;
+  · ClickUp: REST FALSO em loopback (costura TM_CLICKUP_ENDPOINT), com o que a referência v2 diz: assignees:[int] no
+    create, assignees {add, rem} e watchers {add, rem} no PUT (os dois com add e rem), membros em GET /team, o dono do
+    token em GET /user, e GET /team/{id}/task sem filtro de sem-responsável;
+  · kg: o armazém real (kg_store da kg-ssot vendorizada) num diretório temporário.
+Botões do falso: `ignore_update` (o update diz sucesso e não aplica), `refuse_watch` (o seguidor é aceito e não aplicado,
+a recusa que o hub relatou em 2026-12-08 no ClickUp).
+O que esta bancada NÃO prova: que o Linear e o ClickUp reais se comportam como os falsos. O Linear foi medido ao vivo em
+2026-12-08 (linear.md); o ClickUp não tem chave no core e segue `unverified`.
+
+Três partes, no molde das bancadas do ClickUp e do kg:
+  1. CASOS pelo tm.sh, um por comportamento;
+  2. CÓPIA LIMPA: a árvore copiada roda os casos-alvo dos mutantes e TEM de ficar verde antes de qualquer mutante contar;
+  3. MUTANTES: cada um reverte UMA cura na cópia e EXIGE que o caso dela reprove.
+Saída: `ok   …` por caso verde, `FALHA (n):` no fim; última linha com as contagens; rc 0 ou 1.
+"""
+import http.server
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import urllib.parse
+
+ROOT = (sys.argv[1] if len(sys.argv) > 1 else
+        subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or os.getcwd())
+TM_DIR = os.path.join(ROOT, ".claude/utils/task-manager")
+VENDOR = os.path.join(ROOT, "vendor", "kg-ssot", "tools")
+LIN_KEY = "lin_fake_people"
+CU_TOKEN = "pk_fake_people"
+TEAM = "00000000-0000-4000-8000-00000000000a"
+HEADER = "id\ttitle\tstate\tcreated_at\turl"
+
+
+# ── o Linear falso ───────────────────────────────────────────────────────────────────────────────────────
+def lin_seed():
+    users = [
+        {"id": "u-ana", "name": "Ana", "displayName": "ana", "email": "ana@example.com", "active": True},
+        {"id": "u-bia1", "name": "Bia", "displayName": "bia", "email": "bia@example.com", "active": True},
+        {"id": "u-bia2", "name": "Bia", "displayName": "bia.s", "email": "bia.s@example.com", "active": True},
+        {"id": "u-old", "name": "Velho", "displayName": "velho", "email": "velho@example.com", "active": False},
+    ]
+
+    def issue(n, assignee=None, stype="backlog", desc=""):
+        return {"id": f"uuid-{n}", "identifier": f"SAC-{n}", "title": f"Issue {n}", "url": f"https://app.example/{n}",
+                "description": desc, "createdAt": "2026-12-01T00:00:00.000Z", "assignee": assignee, "subscribers": [],
+                "state": {"name": stype.title(), "type": stype}}
+    issues = [issue(1), issue(2, assignee="u-ana"), issue(3, desc="Solicitante: Bia <bia@example.com>\n\ncorpo"),
+              issue(4, stype="completed"), issue(5, stype="canceled")]
+    return {"users": users, "issues": issues, "log": [], "ignore_update": False, "refuse_watch": False, "n": 100}
+
+
+class LinHandler(http.server.BaseHTTPRequestHandler):
+    store = None
+
+    def log_message(self, *a):
+        pass
+
+    def _reply(self, obj):
+        raw = json.dumps(obj).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_POST(self):
+        st = self.store
+        req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8"))
+        q, v = req["query"], req.get("variables") or {}
+        st["log"].append({"query": q, "variables": v})
+        if self.headers.get("Authorization") != LIN_KEY:
+            return self._reply({"errors": [{"message": "auth"}]})
+        U = {u["id"]: u for u in st["users"]}
+        by_ident = {i["identifier"]: i for i in st["issues"]}
+        by_id = {i["id"]: i for i in st["issues"]}
+
+        def find(ident):
+            return by_ident.get(ident) or by_id.get(ident)
+
+        def full(i):
+            out = dict(i)
+            out["assignee"] = U.get(i["assignee"]) if i["assignee"] else None
+            out["subscribers"] = {"nodes": [U[s] for s in i["subscribers"]]}
+            out.update({"team": {"id": TEAM, "key": "SAC", "name": "Sac"}, "project": None, "parent": None,
+                        "labels": {"nodes": []}, "priority": 0, "priorityLabel": "No priority", "updatedAt": i["createdAt"],
+                        "estimate": None, "startedAt": None, "completedAt": None, "canceledAt": None, "dueDate": None,
+                        "children": {"nodes": []}})
+            return out
+
+        if "viewer" in q:
+            return self._reply({"data": {"viewer": U["u-ana"]}})
+        if "user(id" in q:
+            return self._reply({"data": {"user": U.get(v.get("id"))}})
+        if "users(" in q:
+            f = v.get("f") or {}
+
+            def ok(u):
+                def m(cond, field):
+                    if "eqIgnoreCase" in cond:
+                        return (u.get(field) or "").lower() == cond["eqIgnoreCase"].lower()
+                    if "containsIgnoreCase" in cond:
+                        return cond["containsIgnoreCase"].lower() in (u.get(field) or "").lower()
+                    if "eq" in cond:
+                        return u.get(field) == cond["eq"]
+                    raise ValueError(cond)
+
+                def ev(node):
+                    if "and" in node:
+                        return all(ev(x) for x in node["and"])
+                    if "or" in node:
+                        return any(ev(x) for x in node["or"])
+                    return all(m(c, k) for k, c in node.items())
+                return ev(f) if f else True
+            nodes = [u for u in st["users"] if ok(u)]
+            return self._reply({"data": {"users": {"nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": None}}}})
+        if "issueSubscribe" in q:
+            i = find(v["id"])
+            if i and not st["refuse_watch"] and v["u"] not in i["subscribers"]:
+                i["subscribers"].append(v["u"])
+            return self._reply({"data": {"issueSubscribe": {"success": bool(i)}}})
+        if "issueUpdate" in q:
+            i = find(v["id"])
+            if "assigneeId" in v["in"] and not st["ignore_update"]:
+                i["assignee"] = v["in"]["assigneeId"]
+            return self._reply({"data": {"issueUpdate": {"success": True, "issue": full(i)}}})
+        if "issueCreate" in q:
+            st["n"] += 1
+            inp = v["in"]
+            i = {"id": f"uuid-{st['n']}", "identifier": f"SAC-{st['n']}", "title": inp["title"], "url": "https://app.example/n",
+                 "description": inp.get("description") or "", "createdAt": "2026-12-08T00:00:00.000Z",
+                 "assignee": inp.get("assigneeId"), "subscribers": ["u-ana"], "state": {"name": "Backlog", "type": "backlog"}}
+            st["issues"].append(i)
+            return self._reply({"data": {"issueCreate": {"success": True, "issue": full(i)}}})
+        if "issues(" in q:
+            f = v.get("f") or {}
+            rows = st["issues"]
+            if (f.get("assignee") or {}).get("null") is True:
+                rows = [i for i in rows if not i["assignee"]]
+            tcond = ((f.get("state") or {}).get("type") or {})
+            if "nin" in tcond:
+                rows = [i for i in rows if i["state"]["type"] not in tcond["nin"]]
+            if "in" in tcond:
+                rows = [i for i in rows if i["state"]["type"] in tcond["in"]]
+            nodes = [{"identifier": i["identifier"], "title": i["title"], "url": i["url"], "createdAt": i["createdAt"],
+                      "state": i["state"]} for i in rows]
+            return self._reply({"data": {"issues": {"nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": None}}}})
+        if "issue(id" in q:
+            i = find(v.get("id"))
+            return self._reply({"data": {"issue": full(i) if i else None}})
+        return self._reply({"errors": [{"message": "consulta que o falso não conhece"}]})
+
+
+# ── o ClickUp falso ──────────────────────────────────────────────────────────────────────────────────────
+def cu_seed():
+    members = [{"user": {"id": 11, "username": "ana", "email": "ana@example.com"}},
+               {"user": {"id": 12, "username": "bia", "email": "bia@example.com"}},
+               {"user": {"id": 13, "username": "bia", "email": "bia.s@example.com"}}]
+
+    def task(i, assignees=(), desc=""):
+        return {"id": i, "name": f"Task {i}", "markdown_description": desc, "text_content": desc,
+                "status": {"status": "to do", "type": "open"}, "priority": None, "list": {"id": "L1", "name": "Sprint"},
+                "assignees": [m["user"] for m in members if m["user"]["id"] in assignees], "watchers": [],
+                "tags": [], "url": f"https://app.example/t/{i}", "date_created": "1764547200000", "parent": None}
+    tasks = {"t0000001": task("t0000001", (12,)), "t0000002": task("t0000002", (11,)),
+             "t0000003": task("t0000003", (), "Solicitante: bia <bia@example.com>\n\ncorpo"), "t0000004": task("t0000004")}
+    return {"members": members, "tasks": tasks, "log": [], "refuse_watch": False, "n": 0}
+
+
+class CuHandler(http.server.BaseHTTPRequestHandler):
+    store = None
+
+    def log_message(self, *a):
+        pass
+
+    def _reply(self, code, obj):
+        raw = json.dumps(obj).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _handle(self, method):
+        st = self.store
+        u = urllib.parse.urlsplit(self.path)
+        n = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(n).decode("utf-8")) if n else None
+        st["log"].append({"method": method, "path": u.path, "body": body})
+        if self.headers.get("Authorization") != CU_TOKEN:
+            return self._reply(401, {"err": "Token invalid", "ECODE": "OAUTH_025"})
+        parts = u.path[len("/api/v2/"):].split("/")
+        T = st["tasks"]
+        M = {m["user"]["id"]: m["user"] for m in st["members"]}
+        if parts == ["team"]:
+            return self._reply(200, {"teams": [{"id": "W1", "name": "Workspace", "members": st["members"]}]})
+        if parts == ["user"]:
+            return self._reply(200, {"user": M[11]})
+        if len(parts) == 2 and parts[0] == "task" and method == "GET":
+            t = T.get(parts[1])
+            return self._reply(200, t) if t else self._reply(404, {"err": "Task not found", "ECODE": "ITEM_013"})
+        if len(parts) == 2 and parts[0] == "task" and method == "PUT":
+            t = T.get(parts[1])
+            for key in ("assignees", "watchers"):
+                if key in body:
+                    d = body[key]
+                    if not isinstance(d, dict) or "add" not in d or "rem" not in d:   # add e rem obrigatórios (v2)
+                        return self._reply(400, {"err": f"{key} requires add and rem", "ECODE": "INPUT_001"})
+                    if key == "watchers" and st["refuse_watch"]:
+                        continue                                    # aceito e não aplicado: a recusa do hub
+                    ids = [x["id"] for x in t[key] if x["id"] not in d["rem"]]
+                    ids += [i for i in d["add"] if i not in ids]
+                    t[key] = [M[i] for i in ids]
+            return self._reply(200, t)
+        if len(parts) == 3 and parts[0] == "list" and parts[2] == "task" and method == "POST":
+            if "watchers" in body:                                 # o create NÃO aceita watchers (v2)
+                return self._reply(400, {"err": "watchers not allowed on create", "ECODE": "INPUT_002"})
+            st["n"] += 1
+            tid = f"k{st['n']:07d}"
+            t = {"id": tid, "name": body["name"], "markdown_description": body.get("markdown_content", ""),
+                 "text_content": body.get("markdown_content", ""), "status": {"status": "to do", "type": "open"},
+                 "priority": None, "list": {"id": "L1", "name": "Sprint"},
+                 "assignees": [M[i] for i in body.get("assignees", [])], "watchers": [], "tags": [],
+                 "url": f"https://app.example/t/{tid}", "date_created": "1765152000000", "parent": None}
+            T[tid] = t
+            return self._reply(200, t)
+        if len(parts) == 3 and parts[0] == "team" and parts[2] == "task" and method == "GET":
+            return self._reply(200, {"tasks": list(T.values()), "last_page": True})
+        return self._reply(404, {"err": "Route not found", "ECODE": "APP_001"})
+
+    def do_GET(self):
+        self._handle("GET")
+
+    def do_POST(self):
+        self._handle("POST")
+
+    def do_PUT(self):
+        self._handle("PUT")
+
+
+class Fake:
+    def __init__(self, kind):
+        self.kind = kind
+
+    def __enter__(self):
+        self.store = lin_seed() if self.kind == "linear" else cu_seed()
+        base = LinHandler if self.kind == "linear" else CuHandler
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), type("H", (base,), {"store": self.store}))
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        return self
+
+    def __exit__(self, *a):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+    def mutations(self, word):
+        return [r for r in self.store["log"] if word in r.get("query", "")]
+
+    def calls(self, method, prefix=""):
+        return [r for r in self.store["log"] if r.get("method") == method and r["path"].startswith("/api/v2/" + prefix)]
+
+
+# ── rodar o tm.sh como a sessão roda ─────────────────────────────────────────────────────────────────────
+SCRATCH = tempfile.mkdtemp(prefix="tm-people-bench-")
+
+
+def run(tm_dir, provider, fake, *args, env_extra=None, kg_root=None):
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "KG_TASKS"))}
+    env.update({"TASK_MANAGER_PROVIDER": provider, "TM_ENV_FILE": os.path.join(SCRATCH, "nao-existe.env"), "LC_ALL": "C.UTF-8"})
+    if provider == "linear":
+        env.update({"LINEAR_API_KEY": LIN_KEY, "LINEAR_TEAM_ID": TEAM, "TM_LINEAR_NO_PAUSE": "1",
+                    "TM_LINEAR_ENDPOINT": f"http://127.0.0.1:{fake.port}/graphql" if fake else "http://127.0.0.1:1/graphql"})
+    elif provider == "clickup":
+        env.update({"CLICKUP_API_TOKEN": CU_TOKEN, "CLICKUP_WORKSPACE_ID": "W1", "CLICKUP_DEFAULT_LIST_ID": "L1",
+                    "TM_CLICKUP_ENDPOINT": f"http://127.0.0.1:{fake.port}/api/v2" if fake else "http://127.0.0.1:1/api/v2"})
+    elif kg_root:
+        env["KG_TASKS_ROOT"] = kg_root
+    env.update(env_extra or {})
+    try:
+        p = subprocess.run(["bash", os.path.join(tm_dir, "tm.sh"), *args], capture_output=True, text=True, env=env,
+                           timeout=60, cwd=SCRATCH)
+    except subprocess.TimeoutExpired:
+        return 124, None, "", "timeout"
+    try:
+        out = json.loads(p.stdout) if p.stdout.strip().startswith("{") else None
+    except ValueError:
+        out = None
+    return p.returncode, out, p.stdout, p.stderr.strip()
+
+
+def tsv_ids(raw):
+    lines = raw.strip("\n").split("\n") if raw.strip() else []
+    return (lines[0] if lines else ""), [ln.split("\t")[0] for ln in lines[1:]]
+
+
+def bad(checks):
+    return "; ".join(m for ok, m in checks if not ok)
+
+
+# ── casos do Linear ─────────────────────────────────────────────────────────────────────────────────────
+def l_set(d):
+    with Fake("linear") as f:
+        rc, out, _, err = run(d, "linear", f, "assignee.set", "SAC-1", "ana@example.com")
+        muts = f.mutations("issueUpdate")
+        now = f.store["issues"][0]["assignee"]
+    return bad([(rc == 0, f"rc={rc} {err[:120]}"), (len(muts) == 1 and muts[0]["variables"]["in"] == {"assigneeId": "u-ana"},
+                 f"mutação {muts and muts[0]['variables']}"), (now == "u-ana", f"gravado {now}"),
+                (out and out.get("verified") is True and (out.get("assignee") or {}).get("id") == "u-ana", f"saída {out}")])
+
+
+def l_unchanged(d):
+    with Fake("linear") as f:
+        rc, out, _, err = run(d, "linear", f, "assignee.set", "SAC-2", "ana@example.com")
+        muts = f.mutations("issueUpdate")
+    return bad([(rc == 0 and out and out.get("unchanged") is True, f"rc={rc} {out} {err[:80]}"), (not muts, f"{len(muts)} mutação(ões)")])
+
+
+def l_clear(d):
+    with Fake("linear") as f:
+        rc, out, _, err = run(d, "linear", f, "assignee.set", "SAC-2", "--clear")
+        muts = f.mutations("issueUpdate")
+    return bad([(rc == 0 and out and out["assignee"] is None, f"rc={rc} {err[:80]}"),
+                (muts and muts[0]["variables"]["in"] == {"assigneeId": None}, "assigneeId null não foi")])
+
+
+def l_reread(d):
+    with Fake("linear") as f:
+        f.store["ignore_update"] = True
+        rc, _, _, err = run(d, "linear", f, "assignee.set", "SAC-1", "ana@example.com")
+    return "" if rc == 1 and "releitura" in err else f"success sem efeito passou: rc={rc} {err[:120]}"
+
+
+def l_ambiguous(d):
+    with Fake("linear") as f:
+        rc, _, _, err = run(d, "linear", f, "assignee.set", "SAC-1", "Bia")
+        muts = f.mutations("issueUpdate")
+    return bad([(rc == 1 and "ambígua" in err and "bia.s@example.com" in err, f"rc={rc} {err[:120]}"), (not muts, "escreveu")])
+
+
+def l_not_found(d):
+    with Fake("linear") as f:
+        rc, _, _, err = run(d, "linear", f, "assignee.set", "SAC-1", "velho@example.com")   # inativo não conta
+        muts = f.mutations("issueUpdate")
+    return bad([(rc == 1 and "não encontrada" in err, f"rc={rc} {err[:120]}"), (not muts, "escreveu")])
+
+
+def l_watcher(d):
+    with Fake("linear") as f:
+        rc1, out1, _, err = run(d, "linear", f, "watcher.add", "SAC-1", "bia@example.com")
+        rc2, out2, _, _ = run(d, "linear", f, "watcher.add", "SAC-1", "bia@example.com")
+        muts = f.mutations("issueSubscribe")
+    return bad([(rc1 == 0 and out1 and out1.get("verified") is True, f"1ª rc={rc1} {err[:100]}"),
+                (rc2 == 0 and out2 and out2.get("unchanged") is True, f"2ª rc={rc2} {out2}"),
+                (len(muts) == 1 and muts[0]["variables"] == {"id": "uuid-1", "u": "u-bia1"}, f"mutações {[m['variables'] for m in muts]}")])
+
+
+def l_watcher_refused(d):
+    with Fake("linear") as f:
+        f.store["refuse_watch"] = True
+        rc, _, _, err = run(d, "linear", f, "watcher.add", "SAC-1", "bia@example.com")
+    return "" if rc == 1 and "seguidores" in err else f"seguidor não aplicado passou: rc={rc} {err[:120]}"
+
+
+def l_list(d):
+    with Fake("linear") as f:
+        rc1, out1, _, e1 = run(d, "linear", f, "assignee.list", "SAC-3")
+        rc2, out2, _, e2 = run(d, "linear", f, "assignee.list")
+    return bad([(rc1 == 0 and out1 and out1["requester"] == "Bia <bia@example.com>" and out1["assignee"] is None,
+                 f"card: rc={rc1} {out1} {e1[:80]}"),
+                (rc2 == 0 and out2 and out2["count"] == 3 and "velho@example.com" not in json.dumps(out2),
+                 f"diretório: rc={rc2} {out2 and out2['count']} {e2[:80]}")])
+
+
+def l_unassigned(d):
+    with Fake("linear") as f:
+        rc, _, raw, err = run(d, "linear", f, "assignee.unassigned")
+        rcj, outj, _, _ = run(d, "linear", f, "assignee.unassigned", "--format", "json")
+        for i in f.store["issues"]:
+            i["assignee"] = i["assignee"] or "u-ana"
+        rc0, _, raw0, _ = run(d, "linear", f, "assignee.unassigned")
+        rcb, _, _, _ = run(d, "linear", f, "assignee.unassigned", "--format", "xml")
+    head, ids = tsv_ids(raw)
+    return bad([(rc == 3 and head == HEADER and ids == ["SAC-1", "SAC-3"], f"achado: rc={rc} {head!r} {ids} {err[:80]}"),
+                (rcj == 3 and outj and outj["count"] == 2, f"json rc={rcj}"),
+                (rc0 == 0 and tsv_ids(raw0) == (HEADER, []), f"nenhum: rc={rc0} {raw0[:80]!r}"), (rcb == 2, f"--format xml rc={rcb}")])
+
+
+def l_create(d):
+    with Fake("linear") as f:
+        rc, out, _, err = run(d, "linear", f, "item.create", "--title", "Nova", "--description", "corpo",
+                              "--assignee", "ana@example.com", "--requester", "bia@example.com")
+        cr = f.mutations("issueCreate")
+        sub = f.mutations("issueSubscribe")
+    inp = cr[0]["variables"]["in"] if cr else {}
+    return bad([(rc == 0, f"rc={rc} {err[:120]}"), (inp.get("assigneeId") == "u-ana", f"assigneeId {inp.get('assigneeId')}"),
+                (inp.get("description") == "Solicitante: bia <bia@example.com>\n\ncorpo", f"descrição {inp.get('description')!r}"),
+                (sub and sub[0]["variables"]["u"] == "u-bia1", "solicitante não inscrito"),
+                (out and out.get("watcher_applied") is True, f"watcher_applied {out and out.get('watcher_applied')}"),
+                ("aviso" not in err, "avisou com --assignee")])
+
+
+def l_guard(d):
+    with Fake("linear") as f:
+        rcr, _, _, er = run(d, "linear", f, "item.create", "--title", "X", env_extra={"TM_ASSIGNEE_GUARD": "refuse"})
+        n_after_refuse = len(f.store["log"])
+        rcw, _, _, ew = run(d, "linear", f, "item.create", "--title", "Y")
+        rci, _, _, _ = run(d, "linear", f, "item.create", "--title", "Z", env_extra={"TM_ASSIGNEE_GUARD": "talvez"})
+    return bad([(rcr == 2 and n_after_refuse == 0, f"refuse: rc={rcr} requisições={n_after_refuse} {er[:80]}"),
+                (rcw == 0 and "aviso: item.create sem --assignee" in ew, f"warn: rc={rcw} {ew[:80]}"), (rci == 2, f"inválido rc={rci}")])
+
+
+# ── casos do ClickUp ────────────────────────────────────────────────────────────────────────────────────
+def c_set(d):
+    with Fake("clickup") as f:
+        rc, out, _, err = run(d, "clickup", f, "assignee.set", "t0000001", "ana@example.com")
+        puts = f.calls("PUT", "task/t0000001")
+    return bad([(rc == 0 and out and out.get("verified") is True, f"rc={rc} {err[:120]}"),
+                (puts and puts[0]["body"] == {"assignees": {"add": [11], "rem": [12]}}, f"PUT {puts and puts[0]['body']}"),
+                (out and [a["id"] for a in out["assignees"]] == [11], f"relido {out and out['assignees']}")])
+
+
+def c_unchanged(d):
+    with Fake("clickup") as f:
+        rc, out, _, err = run(d, "clickup", f, "assignee.set", "t0000002", "me")
+        puts = f.calls("PUT")
+    return bad([(rc == 0 and out and out.get("unchanged") is True, f"rc={rc} {err[:80]}"), (not puts, "PUT sem necessidade")])
+
+
+def c_ambiguous(d):
+    with Fake("clickup") as f:
+        rc, _, _, err = run(d, "clickup", f, "assignee.set", "t0000001", "bia")
+        puts = f.calls("PUT")
+    return bad([(rc == 1 and "ambígua" in err, f"rc={rc} {err[:120]}"), (not puts, "escreveu")])
+
+
+def c_watcher(d):
+    with Fake("clickup") as f:
+        rc, out, _, err = run(d, "clickup", f, "watcher.add", "t0000004", "bia@example.com")
+        puts = f.calls("PUT")
+    return bad([(rc == 0 and out and out.get("verified") is True, f"rc={rc} {err[:120]}"),
+                (puts and puts[0]["body"] == {"watchers": {"add": [12], "rem": []}}, f"PUT {puts and puts[0]['body']}")])
+
+
+def c_watcher_refused(d):
+    with Fake("clickup") as f:
+        f.store["refuse_watch"] = True
+        rc, _, _, err = run(d, "clickup", f, "watcher.add", "t0000004", "bia@example.com")
+    return "" if rc == 1 and "não voltou" in err else f"seguidor não aplicado passou: rc={rc} {err[:120]}"
+
+
+def c_unassigned(d):
+    with Fake("clickup") as f:
+        rc, _, raw, err = run(d, "clickup", f, "assignee.unassigned")
+        for t in f.store["tasks"].values():
+            t["assignees"] = t["assignees"] or [f.store["members"][0]["user"]]
+        rc0, _, raw0, _ = run(d, "clickup", f, "assignee.unassigned")
+    head, ids = tsv_ids(raw)
+    return bad([(rc == 3 and head == HEADER and ids == ["t0000003", "t0000004"], f"achado: rc={rc} {ids} {err[:80]}"),
+                (rc0 == 0 and tsv_ids(raw0) == (HEADER, []), f"nenhum: rc={rc0}")])
+
+
+def c_create(d):
+    with Fake("clickup") as f:
+        rc, out, _, err = run(d, "clickup", f, "item.create", "--title", "Nova", "--description", "corpo",
+                              "--assignee", "ana@example.com", "--requester", "bia@example.com")
+        posts = f.calls("POST", "list/L1/task")
+        puts = f.calls("PUT")
+    b = posts[0]["body"] if posts else {}
+    return bad([(rc == 0, f"rc={rc} {err[:120]}"), (b.get("assignees") == [11], f"assignees {b.get('assignees')}"),
+                (b.get("markdown_content") == "Solicitante: bia <bia@example.com>\n\ncorpo", f"descrição {b.get('markdown_content')!r}"),
+                (puts and puts[0]["body"] == {"watchers": {"add": [12], "rem": []}}, "solicitante não virou seguidor"),
+                (out and out.get("watcher_applied") is True, f"watcher_applied {out and out.get('watcher_applied')}")])
+
+
+def c_create_watch_refused(d):
+    with Fake("clickup") as f:
+        f.store["refuse_watch"] = True
+        rc, out, _, err = run(d, "clickup", f, "item.create", "--title", "Nova", "--assignee", "me", "--requester", "bia@example.com")
+    return bad([(rc == 0 and out and out.get("watcher_applied") is False, f"rc={rc} {out and out.get('watcher_applied')}"),
+                ("não virou seguidor" in err, f"sem aviso: {err[:120]}")])
+
+
+def c_guard(d):
+    with Fake("clickup") as f:
+        rc, _, _, err = run(d, "clickup", f, "item.create", "--title", "X", env_extra={"TM_ASSIGNEE_GUARD": "refuse"})
+        n = len(f.store["log"])
+    return "" if rc == 2 and n == 0 else f"refuse: rc={rc} requisições={n} {err[:100]}"
+
+
+# ── casos do kg ─────────────────────────────────────────────────────────────────────────────────────────
+def _kg_root():
+    return tempfile.mkdtemp(prefix="kg-", dir=SCRATCH)
+
+
+def _kg_card(root, key):
+    sys.path.insert(0, VENDOR)
+    import kg_store  # noqa: E402
+    import yaml  # noqa: E402
+    doc = yaml.safe_load(kg_store.VersionedStore(root).read(f"cards/{key.lower()}.kg.yaml"))
+    return next(n for n in doc["nodes"] if n.get("x_task"))["x_task"]
+
+
+def k_create(d):
+    r = _kg_root()
+    rc, out, _, err = run(d, "kg", None, "item.create", "--title", "A", "--assignee", "ana@example.com",
+                          "--requester", "bia@example.com", kg_root=r)
+    if rc != 0:
+        return f"rc={rc} {err[:120]}"
+    xt = _kg_card(r, out["identifier"])
+    return bad([(xt.get("assignee") == "ana@example.com", f"assignee gravado {xt.get('assignee')}"),
+                (xt.get("requester") == "bia@example.com", f"requester gravado {xt.get('requester')}"),
+                (xt.get("watchers") == ["bia@example.com"], f"watchers {xt.get('watchers')}")])
+
+
+def k_set(d):
+    r = _kg_root()
+    run(d, "kg", None, "item.create", "--title", "A", "--assignee", "ana@example.com", kg_root=r)
+    rc1, o1, _, e1 = run(d, "kg", None, "assignee.set", "KG-1", "ana@example.com", kg_root=r)
+    rc2, _, _, e2 = run(d, "kg", None, "assignee.set", "KG-1", "--clear", kg_root=r)
+    xt = _kg_card(r, "KG-1")
+    return bad([(rc1 == 0 and o1 and o1.get("unchanged") is True, f"unchanged rc={rc1} {e1[:80]}"),
+                (rc2 == 0 and "assignee" not in xt, f"--clear rc={rc2} gravado {xt.get('assignee')} {e2[:80]}")])
+
+
+def k_watcher(d):
+    r = _kg_root()
+    run(d, "kg", None, "item.create", "--title", "A", "--assignee", "x", kg_root=r)
+    run(d, "kg", None, "watcher.add", "KG-1", "bia@example.com", kg_root=r)
+    rc, out, _, err = run(d, "kg", None, "watcher.add", "KG-1", "bia@example.com", kg_root=r)
+    xt = _kg_card(r, "KG-1")
+    return bad([(rc == 0 and out and out.get("unchanged") is True, f"rc={rc} {err[:80]}"),
+                (xt.get("watchers") == ["bia@example.com"], f"watchers {xt.get('watchers')}")])
+
+
+def k_unassigned(d):
+    r = _kg_root()
+    run(d, "kg", None, "item.create", "--title", "A", "--assignee", "ana", kg_root=r)
+    run(d, "kg", None, "item.create", "--title", "B", kg_root=r)
+    run(d, "kg", None, "item.create", "--title", "C", "--state", "Done", kg_root=r)
+    rc, _, raw, err = run(d, "kg", None, "assignee.unassigned", kg_root=r)
+    run(d, "kg", None, "assignee.set", "KG-2", "bia", kg_root=r)
+    rc0, _, raw0, _ = run(d, "kg", None, "assignee.unassigned", kg_root=r)
+    head, ids = tsv_ids(raw)
+    return bad([(rc == 3 and head == HEADER and ids == ["KG-2"], f"achado: rc={rc} {ids} {err[:80]}"),
+                (rc0 == 0 and tsv_ids(raw0) == (HEADER, []), f"nenhum: rc={rc0}")])
+
+
+def k_guard(d):
+    r = _kg_root()
+    rc, _, _, err = run(d, "kg", None, "item.create", "--title", "X", env_extra={"TM_ASSIGNEE_GUARD": "refuse"}, kg_root=r)
+    rcl, out, _, _ = run(d, "kg", None, "item.list", kg_root=r)
+    return "" if rc == 2 and rcl == 0 and out["count"] == 0 else f"refuse: rc={rc} cards={out and out['count']} {err[:100]}"
+
+
+def caps(d):
+    miss = []
+    for p in ("linear", "clickup", "kg"):
+        q = subprocess.run(["python3", "-I", "-B", os.path.join(d, "adapters", p + ".py"), "--capabilities"],
+                           capture_output=True, text=True, env={"PATH": os.environ.get("PATH", ""), "HOME": SCRATCH})
+        got = set(q.stdout.split())
+        lack = {"assignee.set", "assignee.list", "watcher.add", "assignee.unassigned"} - got
+        if q.returncode != 0 or lack:
+            miss.append(f"{p}: rc={q.returncode} faltam {sorted(lack)}")
+    return "; ".join(miss)
+
+
+CASES = [
+    ("caps", "os 3 executáveis listam os 4 verbos de pessoa em --capabilities (local, sem chave)", caps),
+    ("l_set", "linear: assignee.set por e-mail manda assigneeId e relê", l_set),
+    ("l_unchanged", "linear: responsável já igual não chama a mutação", l_unchanged),
+    ("l_clear", "linear: --clear manda assigneeId null", l_clear),
+    ("l_reread", "linear: update que diz sucesso e não aplica sai rc 1 pela releitura", l_reread),
+    ("l_ambiguous", "linear: nome que casa 2 usuários sai rc 1 com as opções, sem escrita", l_ambiguous),
+    ("l_not_found", "linear: usuário inativo não é achado (rc 1, sem escrita)", l_not_found),
+    ("l_watcher", "linear: watcher.add chama issueSubscribe uma vez e a 2ª é unchanged", l_watcher),
+    ("l_watcher_refused", "linear: seguidor que não voltou na releitura sai rc 1", l_watcher_refused),
+    ("l_list", "linear: assignee.list relê o solicitante do card e lista só ativos", l_list),
+    ("l_unassigned", "linear: medidor TSV com cabeçalho, rc 3 com achado, rc 0 sem, json, formato inválido rc 2", l_unassigned),
+    ("l_create", "linear: item.create com assigneeId, linha Solicitante: e o solicitante inscrito", l_create),
+    ("l_guard", "linear: refuse rc 2 sem rede, warn avisa, valor inválido rc 2", l_guard),
+    ("c_set", "clickup: assignee.set substitui por assignees {add, rem} e relê", c_set),
+    ("c_unchanged", "clickup: me já responsável não faz PUT", c_unchanged),
+    ("c_ambiguous", "clickup: username que casa 2 membros sai rc 1, sem PUT", c_ambiguous),
+    ("c_watcher", "clickup: watcher.add por watchers {add, rem} e relê", c_watcher),
+    ("c_watcher_refused", "clickup: seguidor aceito e não aplicado sai rc 1 (a recusa do hub)", c_watcher_refused),
+    ("c_unassigned", "clickup: medidor com filtro local, TSV, rc 3 e rc 0", c_unassigned),
+    ("c_create", "clickup: assignees no POST, sem watchers no create, solicitante por PUT depois", c_create),
+    ("c_create_refused", "clickup: seguidor recusado no create não desfaz a task: watcher_applied false e aviso", c_create_watch_refused),
+    ("c_guard", "clickup: refuse rc 2 sem rede", c_guard),
+    ("k_create", "kg: item.create grava assignee, requester e o solicitante como seguidor (lido por fora)", k_create),
+    ("k_set", "kg: assignee.set igual é unchanged; --clear remove o campo", k_set),
+    ("k_watcher", "kg: watcher.add é idempotente", k_watcher),
+    ("k_unassigned", "kg: medidor ignora atribuído e fechado; rc 3 e rc 0", k_unassigned),
+    ("k_guard", "kg: refuse rc 2 sem gravar card", k_guard),
+]
+
+# (arquivo, trecho, troca, caso): cada mutante reverte UMA cura na cópia e EXIGE o FAIL do caso.
+MUTANTS = [
+    ("linear.py", '        inp["assigneeId"] = assignee_id', '        pass', "l_create"),
+    ("linear.py", '        description = _with_requester_line(description, requester)', '        pass', "l_create"),
+    ("linear.py", '    if (iss.get("assignee") or {}).get("id") == want:\n        return {**_people_of(iss), "unchanged": True}', '', "l_unchanged"),
+    ("linear.py", 'lambda i: (i.get("assignee") or {}).get("id") == want,', 'lambda i: True,', "l_reread"),
+    ("linear.py", '    if len(active) == 1:\n        return active[0]', '    if active:\n        return active[0]', "l_ambiguous"),
+    ("linear.py", '    active = [n for n in nodes if n.get("active", True)]', '    active = nodes', "l_not_found"),
+    ("linear.py", 'lambda i: any(n["id"] == person["id"] for n in i["subscribers"]["nodes"]),', 'lambda i: True,', "l_watcher_refused"),
+    ("linear.py", '    if any(n["id"] == person["id"] for n in iss["subscribers"]["nodes"]):\n        return {**_people_of(iss), "unchanged": True}', '', "l_watcher"),
+    ("linear.py", '    flt = {"assignee": {"null": True}, "state": {"type": state}}', '    flt = {"state": {"type": state}}', "l_unassigned"),
+    ("linear.py", '    raise SystemExit(3 if rows else 0)', '    raise SystemExit(0)', "l_unassigned"),
+    ("linear.py", '    if o.get("assignee") or mode == "off":\n        return', '    if True:\n        return', "l_guard"),
+    ("linear.py", '            return raw.strip()[len(REQUESTER_PREFIX):].strip() if', '            return None if', "l_list"),
+    ("clickup.py", '        body["assignees"] = [o["_assignee_id"]]', '        pass', "c_create"),
+    ("clickup.py", '        o["description"] = _with_requester_line(o.get("description"), requester)', '        pass', "c_create"),
+    ("clickup.py", '"rem": [i for i in cur if i not in want]}})', '"rem": []}})', "c_set"),
+    ("clickup.py", '    if sorted(cur) == want:\n        return {**_people_of(t), "unchanged": True}', '', "c_unchanged"),
+    ("clickup.py", '    if len(hit) == 1:', '    if hit:', "c_ambiguous"),
+    ("clickup.py", '    if person["id"] not in _ids(after.get("watchers")):', '    if False:', "c_watcher_refused"),
+    ("clickup.py", '    _put(task_id, {"watchers": {"add": [person["id"]], "rem": []}})', '    _put(task_id, {"watchers": {"add": [person["id"]]}})', "c_watcher"),
+    ("clickup.py", '            if t.get("assignees"):\n                continue', '            if False:\n                continue', "c_unassigned"),
+    ("clickup.py", '    raise SystemExit(3 if rows else 0)', '    raise SystemExit(0)', "c_unassigned"),
+    ("clickup.py", '            v["watcher_applied"] = False', '            raise', "c_create_refused"),
+    ("clickup.py", '    if o.get("assignee") or mode == "off":\n        return', '    if True:\n        return', "c_guard"),
+    ("kg.py", '            xt["assignee"] = o["assignee"]', '            pass', "k_create"),
+    ("kg.py", '            xt["requester"] = o["requester"]', '            pass', "k_create"),
+    ("kg.py", '                xt.pop("assignee", None)', '                pass', "k_set"),
+    ("kg.py", '        if who not in ws:\n            ws.append(who)', '        if True:\n            ws.append(who)', "k_watcher"),
+    ("kg.py", '        if xt.get("assignee"):\n            continue', '        if False:\n            continue', "k_unassigned"),
+    ("kg.py", '    raise SystemExit(3 if rows else 0)', '    raise SystemExit(0)', "k_unassigned"),
+    ("kg.py", '    if o.get("assignee") or mode == "off":\n        return', '    if True:\n        return', "k_guard"),
+]
+
+
+def copy_tree(dst):
+    """O layout do repo: o kg.py acha o vendor por parents[3]."""
+    tm = os.path.join(dst, ".claude", "utils", "task-manager")
+    os.makedirs(os.path.join(tm, "adapters"))
+    for n in ("tm.sh", "env-check.sh"):
+        shutil.copy2(os.path.join(TM_DIR, n), os.path.join(tm, n))
+    for p in ("linear", "clickup", "kg"):
+        shutil.copy2(os.path.join(TM_DIR, "adapters", p + ".py"), os.path.join(tm, "adapters", p + ".py"))
+    os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
+    os.symlink(VENDOR, os.path.join(dst, "vendor", "kg-ssot", "tools"))
+    return tm
+
+
+def main():
+    fails, oks, killed, clean_bad = [], 0, 0, []
+    by_id = {c[0]: c for c in CASES}
+    try:
+        for cid, desc, fn in CASES:
+            why = fn(TM_DIR)
+            if why:
+                fails.append(f"({cid}) {desc}: {why}")
+            else:
+                oks += 1
+                print(f"ok   ({cid}) {desc}")
+        cp = copy_tree(os.path.join(SCRATCH, "copy"))
+        targets = sorted({m[3] for m in MUTANTS})
+        clean_bad = [f"({c}) {w}" for c in targets for w in [by_id[c][2](cp)] if w]
+        if clean_bad:
+            fails.append("cópia limpa NÃO ficou verde no arranjo dos mutantes; nenhum mutante conta: " + "; ".join(clean_bad))
+        else:
+            print(f"ok   cópia limpa verde nos {len(targets)} casos-alvo dos mutantes")
+        for fname, old, new, want in MUTANTS:
+            path = os.path.join(cp, "adapters", fname)
+            src = open(os.path.join(TM_DIR, "adapters", fname), encoding="utf-8").read()
+            if src.count(old) != 1:
+                fails.append(f"mutante não aplicou em {fname} (âncora {src.count(old)}×): {old[:60]!r} → ({want})")
+                continue
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(src.replace(old, new))
+            why = by_id[want][2](cp)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(src)
+            if clean_bad:
+                continue
+            if why:
+                killed += 1
+                print(f"ok   mutante morde → ({want}) reprova [{fname}: {' '.join(old.split())[:50]}]: {' '.join(why.split())[:90]}")
+            else:
+                fails.append(f"mutante NÃO morde: ({want}) segue verde com a cura revertida em {fname}: {' '.join(old.split())[:70]}")
+    finally:
+        shutil.rmtree(SCRATCH, ignore_errors=True)
+    if fails:
+        print("\nFALHA (%d):\n- %s" % (len(fails), "\n- ".join(fails)))
+    print(f"\ntask-manager-people-bench: {oks}/{len(CASES)} caso(s) verdes; {killed}/{len(MUTANTS)} mutante(s) mordem; "
+          f"cópia limpa {'verde' if not clean_bad else 'VERMELHA'}")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

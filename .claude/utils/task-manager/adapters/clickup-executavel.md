@@ -99,6 +99,10 @@ numa task de teste:
    a data, a prioridade e a tag voltam iguais? A tag precisa existir no Space?
 4. `tm.sh status.transition <ID> review` numa List sem `review`: escolheu o sinônimo certo?
 5. `tm.sh comment.add <ID> --visual teste "corpo"`: o Unicode renderiza na UI?
+6. Pessoas (SAC-1007): `tm.sh assignee.list` traz os membros com e-mail? `tm.sh assignee.set <ID> <e-mail>` troca o
+   responsável e tira os outros? `tm.sh watcher.add <ID> <e-mail>` aplica, ou o PUT de `watchers` volta 200 sem
+   efeito (a recusa que o hub relatou em 08/12)? `tm.sh assignee.unassigned --list <id>` acha as tasks sem dono
+   (rc 3)? `tm.sh item.create --title teste --assignee me --requester <e-mail>` traz `watcher_applied: true`?
 
 Cada resposta medida vira `MEDIDO AO VIVO <data> <verbo>:` aqui, e o verbo pode subir a `implemented` no tsv
 com a fonte `adapter:clickup-executavel.md§MEDIDO AO VIVO <data> <verbo>:`.

@@ -123,6 +123,9 @@ O Sistema Onion é **provider-agnóstico** para gerenciamento de tarefas — uma
 > `item.create`, `search.query`…; `tm.sh --capabilities` lista os verbos). Executáveis: `adapters/linear.py`, `clickup.py`, `kg.py`;
 > provider sem executável sai com exit 2 nomeando o que falta. Use o `tm.sh` em vez de script avulso de API.
 > A REGRA 104 mantém a lista do executável e o `adapters/<p>.capabilities.tsv` coerentes.
+> **Pessoas (desde 2026-12-08, SAC-1007):** `assignee.set`, `assignee.list`, `watcher.add`, o medidor
+> `assignee.unassigned` (TSV, rc 3 com card sem dono) e `item.create --assignee --requester`; sem `--assignee`
+> o create avisa, e `TM_ASSIGNEE_GUARD=refuse` no repo recusa. Contrato em `interface.md` §Pessoas.
 > **Ler uma task é ler TUDO (desde 2026-10-12, SAC-116):** `tm.sh item.read <ID>` devolve descrição + todos os
 > comentários paginados + atividade + hierarquia (mãe completa e irmãs, ou subtasks recursivas) + anexos e refs
 > inline; `--lean` só por flag. `attachment.read` baixa para quarentena (teto, allowlist de mime) e a imagem

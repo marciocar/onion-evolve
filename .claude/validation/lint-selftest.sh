@@ -60758,6 +60758,26 @@ run_task_manager_card_node_selftests() {
 }
 _family run_task_manager_card_node_selftests
 
+# tm.sh + adapters/{linear,clickup,kg}.py, verbos de pessoa (SAC-1007, 2026-12-08) — OFFLINE: Linear e ClickUp trocados por
+# falsos em loopback (TM_LINEAR_ENDPOINT, TM_CLICKUP_ENDPOINT), kg num armazém temporário. A bancada é
+# .claude/validation/task-manager-people-bench.py: assignee.set, assignee.list, watcher.add, o medidor assignee.unassigned
+# (TSV, rc 0/3), item.create --assignee --requester e a guarda TM_ASSIGNEE_GUARD; cópia limpa verde no arranjo dos mutantes
+# e um mutante por cura. Nenhuma chave real, nenhum arquivo de configuração, nenhuma rede.
+run_task_manager_people_selftests() {
+  local bench="${REPO_ROOT}/.claude/validation/task-manager-people-bench.py"
+  [ -f "${bench}" ] || { record_fail "task-manager-people" "bancada ausente"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-people: python3 ausente"; return; }
+  local out rc n_ok n_cases n_kill n_mut
+  if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID -u CLICKUP_API_TOKEN -u KG_TASKS_ROOT -u TASK_MANAGER_PROVIDER -u TM_ASSIGNEE_GUARD timeout 600 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
+  read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-people-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "${out}")"
+  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 27 ] && [ "${n_mut}" -ge 30 ]; then
+    record_pass "task-manager-people: ${n_ok}/${n_cases} casos verdes nos 3 executáveis, cópia limpa verde, ${n_kill}/${n_mut} mutantes mordem"
+  else
+    record_fail "task-manager-people: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"
+  fi
+}
+_family run_task_manager_people_selftests
+
 # tm.sh + adapters/linear.py (estimate.points, estimate.points_read, due_date.set) e velocity-meter.py (2026-11-08) — OFFLINE:
 # GraphQL FALSO em loopback, medidor pelo tm.sh de verdade. A bancada é .claude/validation/task-manager-velocity-bench.py: casos,
 # CÓPIA LIMPA verde no arranjo dos mutantes, e um mutante por cura. Nenhuma chave real, nenhum .env, nenhuma rede.

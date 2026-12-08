@@ -24,6 +24,9 @@
 #   tm.sh estimate.points SAC-65 5|--clear   ·   tm.sh estimate.points_read SAC-65   ·   tm.sh due_date.set SAC-65 2026-11-30|--clear --set-by "quem" [--note "texto"]
 #   tm.sh sync [--dry-run]   → sobe ao provider o que ficou no kg local pela recusa por cota (quota-fallback.py); rc 3 = ficou pendência para retentar (cota ou falha transitória; a saída diz qual)
 #   tm.sh search.query "<texto>"   ·   tm.sh project.list   ·   tm.sh hierarchy.subtask_list SAC-65
+#   tm.sh assignee.set SAC-65 <e-mail|id|me>|--clear   ·   tm.sh assignee.list [SAC-65]   ·   tm.sh watcher.add SAC-65 <pessoa>
+#   tm.sh assignee.unassigned [--team KEY] [--format tsv|json]   (medidor: rc 0 nenhum, 3 achado)
+#   tm.sh item.create … --assignee <pessoa> --requester <pessoa>   (sem --assignee: aviso; TM_ASSIGNEE_GUARD=refuse recusa)
 # Os verbos são os ids do vocabulário de interface.md §Capacidades.
 #
 # Saída: JSON em stdout · erros em pt-BR em stderr · rc 0 ok, 1 erro do provedor (HTTP, GraphQL com
