@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa — Second Brain e a onion-central</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 960px; padding: 0 1rem; color: #1a1714; background: #fffaf6; }
+  h1 { color: #d97757; font-size: 1.6rem; }
+  h2 { font-size: 1.15rem; margin-top: 2rem; }
+  .row { display: flex; gap: .75rem; flex-wrap: wrap; align-items: center; margin: .5rem 0; }
+  .box { border: 2px solid #d97757; border-radius: 10px; padding: .6rem .9rem; background: #fff; min-width: 9rem; }
+  .box small { display: block; color: #6b5f57; }
+  .use { border-color: #8a2be2; }
+  .arrow { color: #6b5f57; font-size: 1.3rem; }
+  ol li { margin: .35rem 0; }
+  .note { background: #fff3ea; border-left: 4px solid #d97757; padding: .6rem .9rem; margin: 1rem 0; }
+</style>
+</head>
+<body>
+<h1>Second Brain e a onion-central</h1>
+<p>Decisão <code>D_SECOND_BRAIN_CENTRAL_FRAME_1208</code> (08/12/2026). Épico SAC-941; orquestração da POC SAC-947.</p>
+
+<h2>Produto → uso</h2>
+<div class="row">
+  <div class="box">company-brain<small>produto, sem dado</small></div>
+  <span class="arrow">→</span>
+  <div class="box use">brain-granaai<small>uso por empresa (Slack + ClickUp)</small></div>
+</div>
+<div class="row">
+  <div class="box">second-brain<small>versão pessoal do produto</small></div>
+  <span class="arrow">→</span>
+  <div class="box use">second-brain-marcio<small>uso pessoal, repo privado</small></div>
+  <span class="arrow">→</span>
+  <div class="box use">onion-central<small>uso no WhatsApp, sem memória própria</small></div>
+</div>
+
+<h2>O fluxo da demo de 10/12</h2>
+<ol>
+  <li>Número pessoal → número do Onion (WAHA 2, motor GOWS).</li>
+  <li><code>hooks.onionevolve.com</code> → vigia da onion-messaging → <code>onion.chat/v1</code> → fila assinada.</li>
+  <li>onion-central: pergunta → <code>kg_ask</code> (kg-ssot); card → task manager; agenda → iCal só leitura.</li>
+  <li>Resposta pelo <code>watcher reply</code>; o laço aparece em <code>panel.onionevolve.com</code>.</li>
+</ol>
+
+<div class="note">O dado pessoal mora só no repo privado <code>second-brain-&lt;pessoa&gt;</code>: nunca no core, nas portas nem no painel. Na demo, o grafo do kg-ssot e o da curadoria fazem o papel do second-brain-marcio.</div>
+</body>
+</html>
