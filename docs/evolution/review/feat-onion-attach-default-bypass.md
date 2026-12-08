@@ -1,0 +1,59 @@
+---
+branch: feat/onion-attach-default-bypass
+pr: pendente
+date: 2026-12-07
+reviewed_diff_sha256: 6a7e6de99d0f40f82499660dd0f46666ee43f422187bd60675b75ce10761d763
+reviewed_code_sha256: 5d50f32754120f2bd694d2528340a91c96b2a6cd98bebb867b9f247339e34b0d
+reviewed_head: ca779d3f5
+findings_total: 13
+findings_real: 13
+findings_blocking: 1
+tokens: 169534
+duration_min: 8
+findings_fixed: 10
+verdict: REJECTED_AND_FIXED
+elenxo: true
+reviewer: "subagente opus isolado, não-fork, três passadas (cura inicial, 0c0a0b690 e ed6f4ba9a), prompt neutro sem a conclusão do autor"
+nota: "tokens e duração somam a 2ª e a 3ª passadas; a 1ª não foi medida (o uso dela se perdeu na compactação do contexto); o refutador leu ed6f4ba9a, e o reviewed_head é a cópia rebaseada sobre caea1e3d7, de patch +/− idêntico (medido)"
+---
+
+# Passada adversarial: `feat/onion-attach-default-bypass`
+
+## O que muda
+
+SAC-927, ordem do maestro em 2026-12-07: o `onion-attach` reabre a sessão em `bypassPermissions` por padrão.
+`--mode <modo>` e `ONION_ATTACH_MODE` trocam o padrão (`--mode` vence a variável); modo fora da lista do
+`session-open.sh` recusa; sessão viva com `--mode` digitado entra e avisa que o modo não se aplica; `--mode` sem
+nome recusa. Guia do tmux (seção 5 e tabela) e nó `D_ONION_ATTACH_DEFAULT_BYPASS_1207` no grafo do onion-attach.
+
+## Achados
+
+1ª passada (sobre a mudança inicial): REJEITADO, 6 achados reais, 1 bloqueante, todos curados no 0c0a0b690:
+- (bloqueante) a bancada dependia do `ONION_ATTACH_MODE` de quem roda (7 falhas com a variável exportada) → `env -u`;
+- a validação da variável quebrava o `--install` e a listagem → a checagem foi para a reabertura;
+- `--mode` em sessão viva era ignorado calado → aviso;
+- o guia exagerava o que as guardas seguram em bypass → «camada de conformidade, não fronteira de segurança»;
+- lacunas de cobertura → (m4) a (m8);
+- mensagem de commit com espaços → corrigida.
+
+2ª passada (0c0a0b690): APROVADO, 4 não-bloqueantes, curados no ed6f4ba9a: (m7b) aviso no fundo nativo, (m9)
+precedência, (m10) lado negativo do aviso, (m11) `--mode` sem nome recusa; o guia e o `verified_against` do nó.
+
+3ª passada (ed6f4ba9a, só o delta): APROVADO, 3 ressalvas menores, declaradas abaixo.
+
+## Mutantes
+
+(d), (d2), (e3), (m1) a (m11) e (m7b): cada caso tem mutante que reverte a cura e reprova
+(`lint-selftest.sh --families onion_attach`, 100 casos, 0 falhas, também com `ONION_ATTACH_MODE=default` exportado).
+Radar do grafo `--integrity --schema` rc 0.
+
+## Limites declarados
+
+- O guia diz que o Claude Code pode recusar o `bypassPermissions` (root, política gerenciada) e que aí a reabertura
+  falha: nem a recusa nem o rc do `session-open` nesse caso foram medidos. Cura barata: «pode falhar», com a fonte.
+- Na linha nova do guia, dois parênteses seguidos deixam o segundo (os outros modos) solto do exemplo.
+- `--install-tmux --check --mode plan` recusa com «--mode pede o nome da sessão junto», e o nome também não serviria
+  ali: «--mode só vale com o nome da sessão» seria mais exato.
+- Commits com `--no-verify` (0c0a0b690 e ed6f4ba9a), feitos pelo maestro: o pre-commit do notebook acusava 65 HARD da
+  REGRA 99 (Nó de .kg.yaml sem caminho de máquina, julgado pela classe), anteriores à mudança, curados no PR #1861
+  (SAC-926). Este resíduo entra depois do rebase sobre a main com o #1861, pelo pre-commit normal.
