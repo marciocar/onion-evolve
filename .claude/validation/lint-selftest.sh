@@ -54194,7 +54194,7 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _osmut "(o3-MUT) sem excluir o checkout principal (o par principal e o elo), ele seria concedido — a exclusão é a causa" adopter-scope.sh \
     's/      \[ "\$p" != "\$back" \] \&\& \[ "\$p" != "\$lp" \] \&\& \[ -f "\$p\/.git" \] \&\& IFS= read -r l < "\$p\/.git" \&\& \[ "\$l" = "gitdir: \$gd" \] || continue/      [ "$p" != "$back" ] || continue/' \
     0 "${dona}" Bash "git -C ${svc} ${S} commit --allow-empty -m x"
-  rm -rf "${svc}/.git/worktrees/forjado"; git -C "${svc}" checkout -q master 2>/dev/null
+  rm -rf "${svc}/.git/worktrees/forjado"; git -C "${svc}" checkout -q --ignore-other-worktrees master 2>/dev/null   # a o4g também está em master
   rm -rf "${sb}"; unset -f _osx _osc _osm _osg _osmut
 }
 _family run_adopter_owner_session_selftests
