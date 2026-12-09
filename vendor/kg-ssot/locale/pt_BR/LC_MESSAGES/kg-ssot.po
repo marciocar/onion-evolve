@@ -4286,12 +4286,12 @@ msgid "--has and --missing ask for opposite things about {fields}: no node has a
 msgstr "--has e --missing pedem o oposto sobre {fields}: nenhum nó tem e não tem um campo"
 
 #: tools/kg_query.py
-msgid "--where {item}: the degree is a count: use = and a whole number (degree.in.SUPPORTS=0)"
-msgstr "--where {item}: o grau é uma contagem: use = e um número inteiro (degree.in.SUPPORTS=0)"
+msgid "--where {item}: the degree is a count: use =, >, >=, < or <= and a whole number (degree.in.SUPPORTS=0)"
+msgstr "--where {item}: o grau é uma contagem: use =, >, >=, < ou <= e um número inteiro (degree.in.SUPPORTS=0)"
 
 #: tools/kg_query.py
-msgid "--where {item}: the key is owner, an x_* field (x_raci.responsible), provenance.<key> or degree.in, degree.out or degree.total, with an optional edge type"
-msgstr "--where {item}: a chave é owner, um campo x_* (x_raci.responsible), provenance.<chave> ou degree.in, degree.out ou degree.total, com o tipo de aresta opcional"
+msgid "--where {item}: the key is owner, trace, impact, confidence, label.length, an x_* field (x_raci.responsible), provenance.<key> or degree.in, degree.out or degree.total, with an optional edge type"
+msgstr "--where {item}: a chave é owner, trace, impact, confidence, label.length, um campo x_* (x_raci.responsible), provenance.<chave> ou degree.in, degree.out ou degree.total, com o tipo de aresta opcional"
 
 #: tools/kg_query.py
 msgid "Query a corpus of .kg.yaml and .kg.json graphs without judging them: list and filter nodes or edges, count them by group, walk the neighborhood, follow transmission chains and decisions, and find what is due."
@@ -4318,8 +4318,8 @@ msgid "only the nodes that lack the field, or have it as null (repeatable, up to
 msgstr "só os nós a que falta o campo, ou que o têm como null (repetível, até 10)"
 
 #: tools/kg_query.py
-msgid "only the nodes where the key has the value (repeatable, all of them): owner, an x_* field, with a dot for a nested key (x_raci.responsible), provenance.<key>, or the degree derived from the internal edges of its own graph (degree.in, degree.out, degree.total, degree.in.SUPPORTS=0 for no internal edge of a type); KEY^=VALUE starts with and KEY*=VALUE contains, case-sensitive, text only; with --revisit, its decisions"
-msgstr "só os nós em que a chave tem o valor (repetível, todas valendo): owner, um campo x_*, com ponto para uma chave aninhada (x_raci.responsible), provenance.<chave>, ou o grau derivado das arestas internas do próprio grafo (degree.in, degree.out, degree.total, degree.in.SUPPORTS=0 para nenhuma aresta interna de um tipo); CHAVE^=VALOR começa com e CHAVE*=VALOR contém, distinguindo maiúsculas, só em texto; com --revisit, as decisões dele"
+msgid "only the nodes where the key has the value (repeatable, all of them): owner, an x_* field, with a dot for a nested key (x_raci.responsible), provenance.<key>, or the degree derived from the internal edges of its own graph (degree.in, degree.out, degree.total, degree.in.SUPPORTS=0 for no internal edge of a type), and the core fields trace, impact, confidence and label.length (the label's length); KEY^=VALUE starts with and KEY*=VALUE contains, case-sensitive, text only; KEY>N, KEY>=N, KEY<N and KEY<=N compare numbers (impact>=4, label.length>280); with --revisit, its decisions"
+msgstr "só os nós em que a chave tem o valor (repetível, todas valendo): owner, um campo x_*, com ponto para uma chave aninhada (x_raci.responsible), provenance.<chave>, ou o grau derivado das arestas internas do próprio grafo (degree.in, degree.out, degree.total, degree.in.SUPPORTS=0 para nenhuma aresta interna de um tipo), e os campos do núcleo trace, impact, confidence e label.length (o comprimento do label); CHAVE^=VALOR começa com e CHAVE*=VALOR contém, distinguindo maiúsculas, só em texto; CHAVE>N, CHAVE>=N, CHAVE<N e CHAVE<=N comparam números (impact>=4, label.length>280); com --revisit, as decisões dele"
 
 #: tools/kg_query.py
 msgid "the batch stopped at {n} paths: ask this id in a smaller batch"
@@ -4374,8 +4374,8 @@ msgid "· {done} of {n} chain(s) projected"
 msgstr "· {done} de {n} cadeia(s) projetada(s)"
 
 #: tools/kg_query.py
-msgid "--where {item}: {char} is not an operator: write KEY=VALUE, KEY^=VALUE or KEY*=VALUE"
-msgstr "--where {item}: {char} não é um operador: escreva CHAVE=VALOR, CHAVE^=VALOR ou CHAVE*=VALOR"
+msgid "--where {item}: {char} is not an operator: write KEY=VALUE, KEY^=VALUE, KEY*=VALUE or a number comparison, KEY>N, KEY>=N, KEY<N or KEY<=N"
+msgstr "--where {item}: {char} não é um operador: escreva CHAVE=VALOR, CHAVE^=VALOR, CHAVE*=VALOR ou uma comparação de números, CHAVE>N, CHAVE>=N, CHAVE<N ou CHAVE<=N"
 
 #: tools/kg_query.py
 msgid "--where {field}: the edge type {type} does not exist in the internal edges of the corpus, and --revisit has no way to warn"
@@ -6173,3 +6173,131 @@ msgstr "Escreva retain_for como uma duração ISO 8601 maior que zero, entre asp
 #: tools/kg_validate.py
 msgid "Write reverify_every as an ISO 8601 duration greater than zero, in quotes, such as \"P30D\", \"P1W\" or \"P1Y\"; a zero duration such as P0D is no cadence."
 msgstr "Escreva reverify_every como uma duração ISO 8601 maior que zero, entre aspas, como \"P30D\", \"P1W\" ou \"P1Y\"; uma duração zero como P0D não é cadência."
+
+#: tools/kg_query.py
+msgid "{flag} {value}: the edge type is written {canonical}; read as {canonical}"
+msgstr "{flag} {value}: o tipo de aresta se escreve {canonical}; lido como {canonical}"
+
+#: tools/kg_query.py
+msgid "{flag} {value}: not an edge type; the valid ones are {valid}"
+msgstr "{flag} {value}: não é tipo de aresta; os válidos são {valid}"
+
+#: tools/kg_query.py
+msgid "--edge-type goes with --around, --chain or --edges"
+msgstr "--edge-type vai com --around, --chain ou --edges"
+
+#: tools/kg_query.py
+msgid "--where edge_type={value}: one type per condition; for more than one, use --edge-type A,B"
+msgstr "--where edge_type={value}: um tipo por condição; para mais de um, use --edge-type A,B"
+
+#: tools/kg_query.py
+msgid "--decision and --revisit follow their own edges: they do not take --edge-type"
+msgstr "--decision e --revisit seguem as arestas deles: não aceitam --edge-type"
+
+#: tools/kg_query.py
+msgid "TYPE"
+msgstr "TIPO"
+
+#: tools/kg_query.py
+msgid "with --around, --chain or --edges, only the edges of this type (repeatable, or A,B): a type of the contract or of the corpus; lower case is read as the type, with a warning, and an unknown type is broken input (rc 2)"
+msgstr "com --around, --chain ou --edges, só as arestas deste tipo (repetível, ou A,B): um tipo do contrato ou do corpus; a minúscula é lida como o tipo, com aviso, e o tipo que não existe é entrada quebrada (rc 2)"
+
+#: tools/kg_query.py
+msgid "the recipe table {path} cannot be read: {error}"
+msgstr "a tabela de receitas {path} não pode ser lida: {error}"
+
+#: tools/kg_query.py
+msgid "the recipe table {path} is not {version}"
+msgstr "a tabela de receitas {path} não é {version}"
+
+#: tools/kg_query.py
+msgid "--recipe {name}: no such recipe; the recipes are {names} (--recipe list)"
+msgstr "--recipe {name}: essa receita não existe; as receitas são {names} (--recipe list)"
+
+#: tools/kg_query.py
+msgid "--recipe {name}: {item} is not PARAM=VALUE"
+msgstr "--recipe {name}: {item} não é PARAM=VALOR"
+
+#: tools/kg_query.py
+msgid "--recipe {name}: the recipe has no parameter {param}; it has {params}"
+msgstr "--recipe {name}: a receita não tem o parâmetro {param}; ela tem {params}"
+
+#: tools/kg_query.py
+msgid "none"
+msgstr "nenhum"
+
+#: tools/kg_query.py
+msgid "--recipe {name}: give {params} (PARAM=VALUE): {about}"
+msgstr "--recipe {name}: dê {params} (PARAM=VALOR): {about}"
+
+#: tools/kg_query.py
+msgid "· {n} recipe(s); run one with --recipe NAME PARAM=VALUE ..."
+msgstr "· {n} receita(s); rode uma com --recipe NOME PARAM=VALOR ..."
+
+#: tools/kg_query.py
+msgid "--recipe takes a name, or list"
+msgstr "--recipe pede um nome, ou list"
+
+#: tools/kg_query.py
+msgid "--recipe list takes no PARAM=VALUE"
+msgstr "--recipe list não aceita PARAM=VALOR"
+
+#: tools/kg_query.py
+msgid "--recipe takes one recipe at a time"
+msgstr "--recipe roda uma receita por vez"
+
+#: tools/kg_query.py
+msgid "run a named recipe of spec/kg-query-recipes.json, followed by its PARAM=VALUE; --recipe list lists them, each with the question it answers; a kg_diff recipe prints the command"
+msgstr "roda uma receita com nome de spec/kg-query-recipes.json, seguida dos PARAM=VALOR dela; --recipe list lista as receitas, cada uma com a pergunta que responde; a receita de kg_diff imprime o comando"
+
+#: tools/kg_query.py
+msgid "{flag} {path}: the file cannot be read: {error}"
+msgstr "{flag} {path}: o arquivo não se lê: {error}"
+
+#: tools/kg_query.py
+msgid "{flag} {path}:{line}: one id per line"
+msgstr "{flag} {path}:{line}: um id por linha"
+
+#: tools/kg_query.py
+msgid "--ids-file {path}: the file has no id"
+msgstr "--ids-file {path}: o arquivo não tem nenhum id"
+
+#: tools/kg_query.py
+msgid "only the ids listed in the file, one per line (# starts a comment); repeatable; with --edges, only the edges whose two ends are in the list"
+msgstr "só os ids listados no arquivo, um por linha (# abre um comentário); repetível; com --edges, só as arestas com as duas pontas na lista"
+
+#: tools/kg_query.py
+msgid "leave out the ids listed in the file, one per line (# starts a comment); repeatable; with --edges, the edges with either end in the list"
+msgstr "deixa de fora os ids listados no arquivo, um por linha (# abre um comentário); repetível; com --edges, as arestas com qualquer ponta na lista"
+
+#: tools/kg_query.py
+msgid "--ids-file and --exclude-ids-file filter the node queries and --edges, not --decision, --chain or --revisit"
+msgstr "--ids-file e --exclude-ids-file filtram as consultas de nós e o --edges, não o --decision, o --chain ou o --revisit"
+
+#: tools/kg_query.py
+msgid "--where {item}: {key} is a number: use =, >, >=, < or <= and a number"
+msgstr "--where {item}: {key} é um número: use =, >, >=, < ou <= e um número"
+
+#: tools/kg_query.py
+msgid "--where {item}: ={op} is not an operator: write {key}{op}={number} or {key}{op}{number}"
+msgstr "--where {item}: ={op} não é um operador: escreva {key}{op}={number} ou {key}{op}{number}"
+
+#: tools/kg_query.py
+msgid "--where {item}: {key} is text: use =, ^= or *="
+msgstr "--where {item}: {key} é texto: use =, ^= ou *="
+
+#: tools/kg_query.py
+msgid "--where {item}: {op} compares numbers, and {value} is not a number"
+msgstr "--where {item}: {op} compara números, e {value} não é número"
+
+#: tools/kg_query.py
+msgid "… {n} more"
+msgstr "… {n} mais"
+
+#: tools/kg_query.py
+msgid "human (the default), json, or brief: one line per result, the id and the --fields, and a last line with how many were left out"
+msgstr "human (o padrão), json, ou brief: uma linha por resultado, o id e os --fields, e uma última linha com quantos ficaram de fora"
+
+#: tools/kg_query.py
+msgid "--format brief lists nodes, edges or groups: use human or json with --chain, --decision or --revisit"
+msgstr "--format brief lista nós, arestas ou grupos: use human ou json com --chain, --decision ou --revisit"

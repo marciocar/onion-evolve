@@ -38,6 +38,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 import unicodedata
@@ -338,6 +339,47 @@ def resolve(corpus, ref, flag="--around"):
         raise ValueError(_("{flag} {ref}: the id exists in {n} graphs; use <path>#{ref}")
                          .format(flag=flag, ref=ref, n=len(hits)))
     return hits[0]
+
+
+_CONTRACT_EDGE_TYPES = []  # o cache da leitura do contrato: a lista é lida uma vez por processo
+
+
+def contract_edge_types():
+    """Os tipos de aresta do contrato vigente, na ordem dele: os de edges e, depois, os de external_edges que faltam.
+    A lista sai do enum de edge_type do schema MUST (kg_validate.CONTRACT_MUST), nunca de uma lista escrita aqui."""
+    if not _CONTRACT_EDGE_TYPES:
+        defs = json.loads(kg_validate.CONTRACT_MUST.read_text(encoding="utf-8")).get("$defs", {})
+        for name in ("edge", "externalEdge"):
+            enum = defs.get(name, {}).get("properties", {}).get("edge_type", {}).get("enum", [])
+            _CONTRACT_EDGE_TYPES.extend(t for t in enum if isinstance(t, str) and t not in _CONTRACT_EDGE_TYPES)
+    return list(_CONTRACT_EDGE_TYPES)
+
+
+def normalize_edge_types(values, corpus=None, flag="--edge-type"):
+    """O ponto único do --edge-type (4.68.0): ([tipos], [avisos]). Cada valor pode trazer vários tipos separados por
+    vírgula; o tipo vale quando é um dos do contrato ou um que as arestas do corpus usam; a minúscula (supports) vira o
+    tipo canônico (SUPPORTS), com um aviso. ValueError: um tipo que não existe, com o valor e a lista dos válidos, porque
+    o tipo errado daria só o nó do centro com rc 0, e o vazio verde engana quem decide pelo rc."""
+    values = [values] if isinstance(values, str) else list(values or ())
+    known = contract_edge_types()
+    if corpus is not None:
+        known += sorted({e["edge_type"] for e in corpus.edges if e["edge_type"] and e["edge_type"] not in known})
+    by_upper = {t.upper(): t for t in known}
+    out, notes = [], []
+    for value in values:
+        parts = [p.strip() for p in value.split(",")] if isinstance(value, str) else [None]
+        for part in parts:
+            if part in known:
+                out.append(part)
+            elif isinstance(part, str) and part and part.upper() in by_upper:
+                out.append(by_upper[part.upper()])
+                notes.append(_("{flag} {value}: the edge type is written {canonical}; read as {canonical}")
+                             .format(flag=flag, value=part, canonical=by_upper[part.upper()]))
+            else:
+                raise ValueError(_("{flag} {value}: not an edge type; the valid ones are {valid}")
+                                 .format(flag=flag, value=repr(part if part is not None else value),
+                                         valid=", ".join(known)))
+    return list(dict.fromkeys(out)), notes
 
 
 def neighborhood(corpus, start, depth, edge_types, direction):
@@ -653,9 +695,13 @@ CHAINS_SCHEMA = "kg-ssot.chains/1"
 CHAIN_BATCH_MAX = 50
 
 
-def chain_request(corpus, refs, edge_types=("TRACES_TO",)):
+def chain_request(corpus, refs, edge_types=("TRACES_TO",), warnings=None):
     """O --chain como foi pedido: um id só (o repetido conta uma vez) dá o kg-ssot.chain/1 de sempre, com a recusa de
-    sempre; mais de um dá o kg-ssot.chains/1. ValueError: pedido quebrado, ou o id único que não se resolve."""
+    sempre; mais de um dá o kg-ssot.chains/1. ValueError: pedido quebrado, ou o id único que não se resolve, ou um
+    --edge-type que não existe (normalize_edge_types; os avisos vão para warnings, quando é uma lista)."""
+    edge_types, notes = normalize_edge_types(edge_types, corpus)
+    if warnings is not None:
+        warnings.extend(notes)
     refs = list(dict.fromkeys([refs] if isinstance(refs, str) else refs))
     if len(refs) > CHAIN_BATCH_MAX:
         raise ValueError(_("--chain takes at most {max} ids").format(max=CHAIN_BATCH_MAX))
@@ -1232,6 +1278,14 @@ def _text(node, key):
 WHERE_MAX = 10
 WHOLE_NUMBER = re.compile(r"0|[1-9][0-9]*")
 NOT_OPERATORS = tuple("^*$!<>~|")  # o que sobra no fim da chave depois do operador é um operador que não existe
+NUMERIC_OPS = (">=", "<=", ">", "<")  # 4.68.0: comparam números, e só números
+OPERATOR_START = re.compile(r"[=<>]")  # o primeiro destes separa a chave do valor
+# 4.68.0: os campos do núcleo que o --where lê, além do owner. label.length é virtual: o comprimento do label em pontos de
+# código, a mesma conta do maxLength do contrato. trace é texto (ou lista de textos); impact e confidence, números
+CORE_WHERE = (("trace",), ("impact",), ("confidence",), ("label", "length"))
+TEXT_ONLY = (("trace",),)
+# impact e confidence são números também no =: impact=4.0 casa o 4, e o texto, o ^= e o *= dão rc 2 (revisão da 4.68)
+NUMBER_ONLY = (("label", "length"), ("impact",), ("confidence",))
 
 
 def _degree_path(path):
@@ -1239,18 +1293,47 @@ def _degree_path(path):
     return path[0] == "degree" and len(path) in (2, 3) and path[1] in DEGREE_SIDES and all(path)
 
 
+def _number(text):
+    """O número do VALOR de uma comparação numérica, ou None: o texto que não é número, o nan e o infinito."""
+    try:
+        n = float(text)
+    except (TypeError, ValueError):
+        return None
+    return n if n == n and n not in (float("inf"), float("-inf")) else None
+
+
 def _split_condition(item):
-    """(chave, operador, valor) de CHAVE=VALOR, CHAVE^=VALOR (começa com) ou CHAVE*=VALOR (contém), 4.43.0. A chave vai até
-    o primeiro =, e o operador é o último caractere dela; depois do =, o valor é literal e fica em NFC. Sobrar ^ * $ ! < > ~
-    ou | no fim da chave é um operador que não existe (x_n!=12), e daria 0 em silêncio: ValueError. Nenhuma chave real termina
-    assim: em 252.109 chaves nos três corpora, medidos em 2026-11-04, só o << de um caso de conformidade que reprova."""
-    key, _sep, value = item.partition("=")
-    op = key[-1] if key.endswith(("^", "*")) else ""
-    key = key[:-1] if op else key
-    if key.endswith(NOT_OPERATORS):
-        raise ValueError(_("--where {item}: {char} is not an operator: write KEY=VALUE, KEY^=VALUE or KEY*=VALUE")
-                         .format(item=repr(item), char=key[-1]))
+    """(chave, operador, valor) de CHAVE=VALOR, CHAVE^=VALOR (começa com) ou CHAVE*=VALOR (contém), 4.43.0, e, desde a
+    4.68.0, de CHAVE>N, CHAVE>=N, CHAVE<N e CHAVE<=N, que comparam números. A chave vai até o primeiro =, < ou >; no =, o
+    operador é o último caractere dela; depois do operador, o valor é literal e fica em NFC. Sobrar ^ * $ ! < > ~ ou | no
+    fim da chave é um operador que não existe (x_n!=12), e daria 0 em silêncio: ValueError. Nenhuma chave real termina
+    assim: em 252.109 chaves nos três corpora, medidos em 2026-11-04, só o << de um caso de conformidade que reprova. O
+    valor de uma comparação numérica que não é número também é ValueError."""
+    m = OPERATOR_START.search(item)
+    at = m.start()
+    if item[at] in "<>":
+        op = item[at] + ("=" if item[at + 1:at + 2] == "=" else "")
+        key, value = item[:at], item[at + len(op):]
+    else:
+        key, value = item[:at], item[at + 1:]
+        op = key[-1] if key.endswith(("^", "*")) else ""
+        key = key[:-1] if op else key
+    extra = key[-1:] if key.endswith(NOT_OPERATORS) else value[:1] if op in NUMERIC_OPS and value[:1] in "<>=" else ""
+    if extra:  # x_n!=12, ou x_n<<=1 e x_n>==1: o operador colado a outro não existe
+        raise ValueError(_("--where {item}: {char} is not an operator: write KEY=VALUE, KEY^=VALUE, KEY*=VALUE or a "
+                           "number comparison, KEY>N, KEY>=N, KEY<N or KEY<=N").format(item=repr(item), char=extra))
+    if op in NUMERIC_OPS and _number(value) is None:
+        raise ValueError(_("--where {item}: {op} compares numbers, and {value} is not a number").format(
+            item=repr(item), op=op, value=repr(value)))
     return key, op, unicodedata.normalize("NFC", value)
+
+
+def _number_hit(value, op, wanted):
+    """O valor casa a comparação numérica? Só o número casa: o texto, o booleano e o null não, como no Cypher."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+        return False
+    w = _number(wanted)
+    return {">": value > w, ">=": value >= w, "<": value < w, "<=": value <= w, "=": value == w}[op]
 
 
 def _text_hit(value, op, wanted):
@@ -1271,19 +1354,28 @@ def parse_where(items):
         raise ValueError(_("--where takes at most {max} conditions").format(max=WHERE_MAX))
     conds = []
     for item in items:
-        if not isinstance(item, str) or "=" not in item:
+        if not isinstance(item, str) or not OPERATOR_START.search(item):
             raise ValueError(_("--where {item}: write KEY=VALUE").format(item=repr(item)))
         key, op, value = _split_condition(item)
         path = tuple(key.split("."))
         if not key or any(not part for part in path):
             raise ValueError(_("--where {item}: the key is empty or has an empty part").format(item=repr(item)))
         if not (path == ("owner",) or path[0].startswith("x_") or (path[0] == "provenance" and len(path) > 1)
-                or _degree_path(path)):
-            raise ValueError(_("--where {item}: the key is owner, an x_* field (x_raci.responsible), provenance.<key> or "
-                               "degree.in, degree.out or degree.total, with an optional edge type").format(item=repr(item)))
-        if _degree_path(path) and (op or not WHOLE_NUMBER.fullmatch(value)):
-            raise ValueError(_("--where {item}: the degree is a count: use = and a whole number (degree.in.SUPPORTS=0)")
-                             .format(item=repr(item)))
+                or _degree_path(path) or path in CORE_WHERE):
+            raise ValueError(_("--where {item}: the key is owner, trace, impact, confidence, label.length, an x_* field "
+                               "(x_raci.responsible), provenance.<key> or degree.in, degree.out or degree.total, with an "
+                               "optional edge type").format(item=repr(item)))
+        if _degree_path(path) and (op in ("^", "*") or not WHOLE_NUMBER.fullmatch(value)):
+            raise ValueError(_("--where {item}: the degree is a count: use =, >, >=, < or <= and a whole number "
+                               "(degree.in.SUPPORTS=0)").format(item=repr(item)))
+        if path in NUMBER_ONLY and not op and value.startswith(("<", ">")):  # impact=>4: o operador colado ao contrário
+            raise ValueError(_("--where {item}: ={op} is not an operator: write {key}{op}={number} or {key}{op}{number}")
+                             .format(item=repr(item), op=value[0], key=key, number=value[1:].lstrip("=")))
+        if path in NUMBER_ONLY and (op in ("^", "*") or _number(value) is None):
+            raise ValueError(_("--where {item}: {key} is a number: use =, >, >=, < or <= and a number").format(
+                item=repr(item), key=key))
+        if path in TEXT_ONLY and op in NUMERIC_OPS:
+            raise ValueError(_("--where {item}: {key} is text: use =, ^= or *=").format(item=repr(item), key=key))
         conds.append((path, op, value))
     return conds
 
@@ -1488,7 +1580,13 @@ def where_matches(node, conds, corpus=None, key=None):
     e uma lista, quando algum escalar dela casa. O grau derivado se lê do corpus, pela chave do nó."""
     for path, op, value in conds:
         if _degree_path(path):
-            if str(corpus.internal_degree(key, path[1], path[2] if len(path) == 3 else None)) != value:
+            n = corpus.internal_degree(key, path[1], path[2] if len(path) == 3 else None)
+            if not (_number_hit(n, op, value) if op else str(n) == value):
+                return False
+            continue
+        if path == ("label", "length"):  # virtual: o comprimento do label, que só existe se o label é texto
+            label = node.get("label")
+            if not isinstance(label, str) or not _number_hit(len(label), op or "=", value):
                 return False
             continue
         cur = node
@@ -1497,13 +1595,55 @@ def where_matches(node, conds, corpus=None, key=None):
                 return False
             cur = cur[part]
         found = [cur] if not isinstance(cur, list) else cur
-        if not any(_text_hit(v, op, value) if op else _scalar_text(v) == value for v in found):
+        if path in NUMBER_ONLY:  # impact e confidence: a comparação é numérica também no =
+            if not any(_number_hit(v, op or "=", value) for v in found):
+                return False
+            continue
+        if not any(_number_hit(v, op, value) if op in NUMERIC_OPS else _text_hit(v, op, value) if op else
+                   _scalar_text(v) == value for v in found):
             return False
     return True
 
 
+IDS_COMMENT = re.compile(r"\s#")  # o comentário no fim da linha começa num # depois de espaço
+
+
+def read_ids_file(path, flag="--ids-file"):
+    """Os ids de uma lista externa (4.68.0): um por linha, na ordem do arquivo, sem repetição. A linha vazia e a que
+    começa com # não contam, e um # depois de espaço abre um comentário no fim da linha. ValueError: o arquivo não se lê,
+    ou uma linha tem mais de um id."""
+    try:
+        text = pathlib.Path(path).read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ValueError(_("{flag} {path}: the file cannot be read: {error}").format(flag=flag, path=path, error=exc)) \
+            from None
+    ids = []
+    for n, line in enumerate(text.splitlines(), 1):
+        item = IDS_COMMENT.split(line, 1)[0].strip()
+        if not item or item.startswith("#"):
+            continue
+        if any(c.isspace() for c in item):
+            raise ValueError(_("{flag} {path}:{line}: one id per line").format(flag=flag, path=path, line=n))
+        ids.append(item)
+    return list(dict.fromkeys(ids))
+
+
+def read_ids_files(paths, flag):
+    """Os ids de vários arquivos da mesma opção, somados. ValueError: um --ids-file sem nenhum id, que daria a lista
+    vazia, e a lista vazia não pode passar por "todos"."""
+    out = []
+    for path in paths or ():
+        got = read_ids_file(path, flag)
+        if not got and flag == "--ids-file":
+            raise ValueError(_("--ids-file {path}: the file has no id").format(path=path))
+        out += got
+    return list(dict.fromkeys(out))
+
+
 def matches(node, key, f):
     if f["ids"] and key[1] not in f["ids"]:
+        return False
+    if key[1] in f.get("exclude_ids", ()):
         return False
     if f["id_prefix"] and not key[1].startswith(f["id_prefix"]):
         return False
@@ -1607,7 +1747,7 @@ def query(corpus, *, ids=(), id_prefix=None, node_type=None, status=None, plane=
           in_narrative=False, open_only=False, verified_before=None, around=None, depth=1, edge_types=(),
           direction="both", sort="corpus", limit=50, cursor=None, narrative=False, fields=(), max_bytes=None,
           semantic=None, ranker=None, where=(), group_by=(), count_distinct=(), min_count=None, due=False, as_of=None,
-          has=(), missing=()):
+          has=(), missing=(), warnings=None, exclude_ids=()):
     """A consulta inteira, no formato kg-ssot.query/1, ou /2 com due. ValueError: pedido quebrado. max_bytes: o teto da página em bytes
     de JSON (o servidor MCP passa o dele); a página corta antes do limit quando o passa, sempre com ao menos um nó, e o
     next_cursor continua de onde ela parou.
@@ -1616,7 +1756,10 @@ def query(corpus, *, ids=(), id_prefix=None, node_type=None, status=None, plane=
     fundem por RRF (k=60), com o empate pela posição no vetor. As duas listas são completas, e o limit só pagina.
     due (desde a 4.43.0): só os nós com verified_at + reverify_every vencidos até as_of (o padrão é hoje), do mais atrasado
     para o menos, com due_on e days_late; a conta é a do kg_validate --due. has e missing: os campos que o nó tem de ter
-    ou não ter, e o null conta como faltar."""
+    ou não ter, e o null conta como faltar.
+    edge_types (4.68.0): passam por normalize_edge_types e só valem com around; os avisos vão para warnings, quando é uma
+    lista, e senão para o hint.
+    exclude_ids (4.68.0): os ids que ficam de fora, como os de --exclude-ids-file; ids restringe, como o --ids-file."""
     if not 1 <= limit <= MAX_LIMIT:
         raise ValueError(_("--limit must be between 1 and {max}").format(max=MAX_LIMIT))
     group_by = parse_group_by(group_by)
@@ -1630,12 +1773,18 @@ def query(corpus, *, ids=(), id_prefix=None, node_type=None, status=None, plane=
         raise ValueError(_("--direction must be out, in or both"))
     if sort not in ("corpus", "impact", "attention"):
         raise ValueError(_("--sort must be corpus, impact or attention"))
+    edge_types, edge_notes = normalize_edge_types(edge_types, corpus)
+    if edge_types and around is None:  # sem o --around, o tipo seria ignorado com rc 0
+        raise ValueError(_("--edge-type goes with --around, --chain or --edges"))
+    if warnings is not None:
+        warnings.extend(edge_notes)
+        edge_notes = []
     offset = 0
     if cursor is not None:
         if not (isinstance(cursor, str) and cursor.isascii() and cursor.isdigit() and len(cursor) <= 9):
             raise ValueError(_("--cursor {cursor} is invalid: use the next_cursor of a previous query").format(cursor=repr(cursor)))
         offset = int(cursor)
-    f = {"ids": set(ids), "id_prefix": id_prefix, "node_type": node_type, "status": "open" if open_only else status,
+    f = {"ids": set(ids), "exclude_ids": set(exclude_ids or ()), "id_prefix": id_prefix, "node_type": node_type, "status": "open" if open_only else status,
          "plane": plane, "layer": layer, "file": file, "text": text, "in_narrative": in_narrative,
          "verified_before": verified_before, "where": parse_where(where), "corpus": corpus,
          "has": parse_presence(has, "--has"), "missing": parse_presence(missing, "--missing"),
@@ -1717,6 +1866,8 @@ def query(corpus, *, ids=(), id_prefix=None, node_type=None, status=None, plane=
                "fields": list(fields)}
     if semantic is not None:
         request["semantic"] = semantic
+    if f["exclude_ids"]:
+        request["exclude_ids"] = sorted(f["exclude_ids"])
     if where:
         request["where"] = list(where)
     if f["has"]:
@@ -1742,7 +1893,7 @@ def query(corpus, *, ids=(), id_prefix=None, node_type=None, status=None, plane=
         res["expanded"] = expanded
         if not text_hits:  # o zero de uma busca por texto não pode passar por "não há"
             only_text = {k: f[k] for k in ("text", "in_narrative", "forms", "notations", "terms")}
-            loose = {"ids": set(), "id_prefix": None, "node_type": None, "status": None, "plane": None, "layer": None,
+            loose = {"ids": set(), "exclude_ids": set(), "id_prefix": None, "node_type": None, "status": None, "plane": None, "layer": None,
                      "file": None, "verified_before": None, **only_text}
             if any(matches(corpus.nodes[k], k, loose) for k in corpus.order):
                 res["hint"] = _("nodes match --text, but not the other filters: the zero comes from them")
@@ -1753,7 +1904,7 @@ def query(corpus, *, ids=(), id_prefix=None, node_type=None, status=None, plane=
                                  "term of the vocabulary (kg_vocab.py lookup)"))
             if sem is not None:
                 res["hint"] += _("; the order comes from --semantic alone")
-    notes = _degree_hint(corpus, [".".join(c[0]) for c in f["where"]] + list(group_by) + list(count_distinct))
+    notes = edge_notes + _degree_hint(corpus, [".".join(c[0]) for c in f["where"]] + list(group_by) + list(count_distinct))
     notes += _presence_hint(corpus, "--has", f["has"]) + _presence_hint(corpus, "--missing", f["missing"])
     if f["due"] is not None:
         rest = dict(f, due=None)
@@ -1796,7 +1947,7 @@ def parse_edge_where(items):
         raise ValueError(_("--where takes at most {max} conditions").format(max=WHERE_MAX))
     conds = []
     for item in items:
-        if not isinstance(item, str) or "=" not in item:
+        if not isinstance(item, str) or not OPERATOR_START.search(item):
             raise ValueError(_("--where {item}: write KEY=VALUE").format(item=repr(item)))
         key, op, value = _split_condition(item)
         parse_group_by([key], "--where", edges=True)
@@ -1812,7 +1963,8 @@ def edge_matches(corpus, edge, conds):
         raw = edge_raw(corpus, edge, key)
         cur = raw if op else _plain(raw)
         found = cur if isinstance(cur, list) else [cur]
-        if not any(_text_hit(v, op, value) if op else _scalar_text(v) == value for v in found):
+        if not any(_number_hit(v, op, value) if op in NUMERIC_OPS else _text_hit(v, op, value) if op else
+                   _scalar_text(v) == value for v in found):
             return False
     return True
 
@@ -1825,15 +1977,29 @@ def _edge_end_view(corpus, end):
 
 
 def edge_query(corpus, *, where=(), file=None, group_by=(), count_distinct=(), min_count=None, limit=50, cursor=None,
-               max_bytes=None):
+               max_bytes=None, edge_types=(), warnings=None, ids=(), exclude_ids=()):
     """As arestas como sujeito (4.42.0): a lista paginada kg-ssot.edges/1 ou, com group_by, os grupos kg-ssot.groups/2.
     As arestas são as internas (edges) e as externas (external_edges) dos grafos do corpus, na ordem do corpus.
-    ValueError: pedido quebrado."""
+    edge_types (4.68.0): só as arestas desses tipos; eles e o edge_type=VALOR do where passam por normalize_edge_types,
+    e os avisos vão para warnings, quando é uma lista. ids e exclude_ids (4.68.0), as listas externas de ids: ids deixa
+    só as arestas com as duas pontas na lista, e exclude_ids tira a aresta que tem qualquer ponta na lista. A ponta que é
+    o grafo inteiro não tem id e não está em lista nenhuma. ValueError: pedido quebrado."""
     if not 1 <= limit <= MAX_LIMIT:
         raise ValueError(_("--limit must be between 1 and {max}").format(max=MAX_LIMIT))
     group_by = parse_group_by(group_by, edges=True)
     count_distinct, min_count = _check_counting(group_by, count_distinct, min_count, edges=True)
     conds = parse_edge_where(where)
+    edge_types, notes = normalize_edge_types(edge_types, corpus)
+    for i, (key, op, value) in enumerate(conds):
+        if key == "edge_type" and not op:  # o tipo da igualdade é conferido como o do --edge-type
+            types, more = normalize_edge_types([value], corpus, "--where edge_type=")
+            if len(types) != 1:
+                raise ValueError(_("--where edge_type={value}: one type per condition; for more than one, use "
+                                   "--edge-type A,B").format(value=value))
+            conds[i] = (key, op, types[0])
+            notes += more
+    if warnings is not None:
+        warnings.extend(notes)
     if group_by and cursor is not None:
         raise ValueError(_("--group-by counts every edge the filters find: it does not combine with --cursor"))
     offset = 0
@@ -1841,9 +2007,20 @@ def edge_query(corpus, *, where=(), file=None, group_by=(), count_distinct=(), m
         if not (isinstance(cursor, str) and cursor.isascii() and cursor.isdigit() and len(cursor) <= 9):
             raise ValueError(_("--cursor {cursor} is invalid: use the next_cursor of a previous query").format(cursor=repr(cursor)))
         offset = int(cursor)
-    hits = [e for e in corpus.edges if (not file or file in e["file"]) and edge_matches(corpus, e, conds)]
-    request = {"edges": True, "file": file, "where": [f"{k}{op}={v}" for k, op, v in conds], "limit": limit,
+    ids, exclude_ids = set(ids or ()), set(exclude_ids or ())
+    hits = [e for e in corpus.edges if (not file or file in e["file"]) and (not edge_types or e["edge_type"] in edge_types)
+            and (not ids or (e["from"][1] in ids and e["to"][1] in ids))
+            and not (e["from"][1] in exclude_ids or e["to"][1] in exclude_ids)
+            and edge_matches(corpus, e, conds)]
+    request = {"edges": True, "file": file,
+               "where": [f"{k}{op}{v}" if op in NUMERIC_OPS else f"{k}{op}={v}" for k, op, v in conds], "limit": limit,
                "cursor": cursor}
+    if edge_types:
+        request["edge_types"] = edge_types
+    if ids:
+        request["ids"] = sorted(ids)
+    if exclude_ids:
+        request["exclude_ids"] = sorted(exclude_ids)
     unreadable = [u for u in corpus.unreadable if not file or file in u["file"]]
     base = {"root": corpus.root, "query": request, "graphs": len(corpus.files), "unreadable": unreadable}
     if group_by:
@@ -1944,6 +2121,38 @@ def groups_human(res):
     return "\n".join(lines)
 
 
+BRIEF_VALUE_MAX = 200  # o valor de um campo na saída curta: uma linha, cortada
+
+
+def _brief_value(v):
+    text = v if isinstance(v, str) else json.dumps(_plain(v), ensure_ascii=False, sort_keys=True, default=str)
+    text = " ".join(text.split())
+    return text if len(text) <= BRIEF_VALUE_MAX else text[:BRIEF_VALUE_MAX - 1] + "…"
+
+
+def brief(res):
+    """A saída curta (--format brief, 4.68.0): uma linha por resultado e nada mais, para quem lê num celular. No nó, o id
+    e os campos do --fields (CHAVE=VALOR); na aresta, as duas pontas e o tipo; no grupo, a contagem e a chave. A página
+    respeita o --limit, e o que ficou de fora sai numa última linha, «… N more»."""
+    if "groups" in res:
+        lines = [f"{g['count']}  " + "  ".join(f"{k}={_group_text(v)}" for k, v in g["key"].items()) for g in res["groups"]]
+        shown = len(res["groups"])
+        rest = 0
+    elif "edges" in res:
+        lines = [f"{e['from']['id'] if e['from']['id'] is not None else e['file']} -{e['edge_type']}-> {e['to']['id']}"
+                 for e in res["edges"]]
+        shown = len(lines)
+        rest = res["total"] - int(res["query"]["cursor"] or 0) - shown
+    else:
+        lines = ["  ".join([n["id"]] + [f"{k}={_brief_value(v)}" for k, v in (n.get("extra") or {}).items()])
+                 for n in res["nodes"]]
+        shown = len(lines)
+        rest = res["total"] - int(res["query"]["cursor"] or 0) - shown
+    if rest > 0:
+        lines.append(_("… {n} more").format(n=rest))
+    return "\n".join(lines)
+
+
 def human(res):
     lines = []
     for n in res["nodes"]:
@@ -1995,13 +2204,132 @@ def human(res):
     return "\n".join(lines)
 
 
-def main(argv=None):
+RECIPES_VERSION = "kg-ssot.query-recipes/1"
+RECIPE_TOOLS = ("kg_query", "kg_diff")
+RECIPE_PARAM = re.compile(r"\{([A-Z][A-Z0-9_]*)\}")  # o {NOME} dentro do argv da receita
+RECIPE_ARG = re.compile(r"([A-Z][A-Z0-9_]*)=(.*)", re.DOTALL)  # o NOME=VALOR da linha de comando
+
+
+def recipes_path():
+    """A tabela de receitas que viaja com a release: spec/kg-query-recipes.json, ao lado do contrato."""
+    return kg_validate._ROOT / "spec" / "kg-query-recipes.json"
+
+
+def load_recipes(path=None):
+    """As receitas por nome, na ordem da tabela (4.68.0). ValueError: a tabela não existe aqui (um vendor sem ela) ou
+    está quebrada."""
+    path = pathlib.Path(path) if path is not None else recipes_path()
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(_("the recipe table {path} cannot be read: {error}").format(path=path.name, error=exc)) from None
+    if not isinstance(doc, dict) or doc.get("schema_version") != RECIPES_VERSION or \
+            not isinstance(doc.get("recipes"), list):
+        raise ValueError(_("the recipe table {path} is not {version}").format(path=path.name, version=RECIPES_VERSION))
+    return {r["name"]: r for r in doc["recipes"] if isinstance(r, dict) and isinstance(r.get("name"), str)}
+
+
+def expand_recipe(name, params=(), recipes=None):
+    """(receita, argv): a receita com os {NOME} do argv trocados pelos NOME=VALOR dados, ou pelo default do parâmetro.
+    A receita só expande para as opções que já existem, sem lógica de consulta própria. ValueError: receita que não
+    existe, parâmetro que ela não tem, que falta ou que não é NOME=VALOR."""
+    recipes = load_recipes() if recipes is None else recipes
+    recipe = recipes.get(name)
+    if recipe is None:
+        raise ValueError(_("--recipe {name}: no such recipe; the recipes are {names} (--recipe list)")
+                         .format(name=repr(name), names=", ".join(recipes)))
+    declared = recipe.get("params") or {}
+    given = {}
+    for item in params:
+        m = RECIPE_ARG.fullmatch(item) if isinstance(item, str) else None
+        if m is None:
+            raise ValueError(_("--recipe {name}: {item} is not PARAM=VALUE").format(name=name, item=repr(item)))
+        if m.group(1) not in declared:
+            raise ValueError(_("--recipe {name}: the recipe has no parameter {param}; it has {params}").format(
+                name=name, param=m.group(1), params=", ".join(declared) or _("none")))
+        given[m.group(1)] = m.group(2)
+    values = {k: given.get(k, (spec or {}).get("default")) for k, spec in declared.items()}
+    missing = [k for k, v in values.items() if v is None]
+    if missing:
+        raise ValueError(_("--recipe {name}: give {params} (PARAM=VALUE): {about}").format(
+            name=name, params=", ".join(missing),
+            about="; ".join(f"{k}, {(declared[k] or {}).get('description', '')}" for k in missing)))
+    argv = [RECIPE_PARAM.sub(lambda m: values[m.group(1)], a) for a in recipe["argv"]]
+    return recipe, argv
+
+
+def recipes_doc(recipes=None):
+    """A lista das receitas, no formato kg-ssot.query-recipes/1, para o --recipe list e a ferramenta do MCP."""
+    recipes = load_recipes() if recipes is None else recipes
+    return {"schema_version": RECIPES_VERSION, "recipes": list(recipes.values())}
+
+
+def recipes_human(doc):
+    lines = []
+    for r in doc["recipes"]:
+        params = " ".join(f"{k}=…" if (v or {}).get("default") is None else f"[{k}={v['default']}]"
+                          for k, v in (r.get("params") or {}).items())
+        lines.append(f"{r['name']}  [{r['tool']}]{'  ' + params if params else ''}")
+        lines.append(f"    {r['question']}")
+    lines.append(_("· {n} recipe(s); run one with --recipe NAME PARAM=VALUE ...").format(n=len(doc["recipes"])))
+    return "\n".join(lines)
+
+
+def _split_recipe(argv):
+    """(nome, [NOME=VALOR], o resto do argv) quando o argv pede --recipe; senão None. ValueError: --recipe sem nome."""
+    for i, a in enumerate(argv):
+        if a == "--recipe" or a.startswith("--recipe="):
+            name, j = (a.split("=", 1)[1], i + 1) if "=" in a else (argv[i + 1] if i + 1 < len(argv) else None, i + 2)
+            if not name:
+                raise ValueError(_("--recipe takes a name, or list"))
+            params = []
+            while j < len(argv) and RECIPE_ARG.fullmatch(argv[j]):
+                params.append(argv[j])
+                j += 1
+            return name, params, argv[:i] + argv[j:]
+    return None
+
+
+def run_recipe(argv):
+    """O --recipe da linha de comando: list lista; a de kg_query reentra no parser com o argv expandido antes do resto
+    (o que vem depois vale: a opção que se repete, como --where e --edge-type, soma à da receita, e a de valor
+    único, como --root, --format e --limit, a substitui); a de kg_diff imprime o comando e sai com 0."""
+    def broken(msg):
+        print(_("BROKEN INPUT  {error}").format(error=msg), file=sys.stderr)
+        return 2
+    try:
+        name, params, rest = _split_recipe(argv)
+        if name == "list":
+            if params:
+                raise ValueError(_("--recipe list takes no PARAM=VALUE"))
+            doc = recipes_doc()
+            as_json = "--format=json" in rest or any(a == "--format" and b == "json" for a, b in zip(rest, rest[1:]))
+            print(json.dumps(doc, ensure_ascii=False, indent=1) if as_json else recipes_human(doc))
+            return 0
+        recipe, expanded = expand_recipe(name, params)
+    except ValueError as exc:
+        return broken(exc)
+    if any(a == "--recipe" or a.startswith("--recipe=") for a in rest + expanded):
+        return broken(_("--recipe takes one recipe at a time"))
+    if recipe["tool"] == "kg_diff":
+        print(shlex.join(["kg_diff.py", *expanded]))
+        return 0
+    return main(expanded + rest)
+
+
+def build_parser():
     ap = argparse.ArgumentParser(description=_("Query a corpus of .kg.yaml and .kg.json graphs without judging them: list "
                                                "and filter nodes or edges, count them by group, walk the neighborhood, "
                                                "follow transmission chains and decisions, and find what is due."))
     ap.add_argument("files", nargs="*", help=_(".kg.yaml or .kg.json files (or --root)"))
     ap.add_argument("--root", help=_("the corpus root: the graphs git tracks under it"))
     ap.add_argument("--id", action="append", default=[], dest="ids", help=_("exact id (repeatable)"))
+    ap.add_argument("--ids-file", action="append", default=[], metavar=_("FILE"),
+                    help=_("only the ids listed in the file, one per line (# starts a comment); repeatable; with "
+                           "--edges, only the edges whose two ends are in the list"))
+    ap.add_argument("--exclude-ids-file", action="append", default=[], metavar=_("FILE"),
+                    help=_("leave out the ids listed in the file, one per line (# starts a comment); repeatable; with "
+                           "--edges, the edges with either end in the list"))
     ap.add_argument("--id-prefix")
     ap.add_argument("--type", dest="node_type")
     ap.add_argument("--status")
@@ -2036,8 +2364,10 @@ def main(argv=None):
                     help=_("only the nodes where the key has the value (repeatable, all of them): owner, an x_* field, "
                            "with a dot for a nested key (x_raci.responsible), provenance.<key>, or the degree derived "
                            "from the internal edges of its own graph (degree.in, degree.out, degree.total, "
-                           "degree.in.SUPPORTS=0 for no internal edge of a type); KEY^=VALUE starts with and KEY*=VALUE contains, case-sensitive, text only; "
-                           "with --revisit, its decisions"))
+                           "degree.in.SUPPORTS=0 for no internal edge of a type), and the core fields trace, impact, "
+                           "confidence and label.length (the label's length); KEY^=VALUE starts with and KEY*=VALUE "
+                           "contains, case-sensitive, text only; KEY>N, KEY>=N, KEY<N and KEY<=N compare numbers "
+                           "(impact>=4, label.length>280); with --revisit, its decisions"))
     ap.add_argument("--has", action="append", default=[], metavar=_("FIELD"),
                     help=_("only the nodes that have the field, any field, with a dot for a nested key (repeatable, up "
                            "to 10); null counts as lacking it, and empty text and 0 count as having it"))
@@ -2060,7 +2390,10 @@ def main(argv=None):
     ap.add_argument("--min-count", type=int, metavar="N",
                     help=_("with --group-by, keep only the groups with a count from N"))
     ap.add_argument("--depth", type=int, default=1)
-    ap.add_argument("--edge-type", action="append", default=[], dest="edge_types")
+    ap.add_argument("--edge-type", action="append", default=[], dest="edge_types", metavar=_("TYPE"),
+                    help=_("with --around, --chain or --edges, only the edges of this type (repeatable, or A,B): a "
+                           "type of the contract or of the corpus; lower case is read as the type, with a warning, and "
+                           "an unknown type is broken input (rc 2)"))
     ap.add_argument("--direction", default="both", choices=("out", "in", "both"))
     ap.add_argument("--sort", default="corpus", choices=("corpus", "impact", "attention"))
     ap.add_argument("--limit", type=int, default=50)
@@ -2077,13 +2410,38 @@ def main(argv=None):
     ap.add_argument("--model", help=_("the --semantic model (kg_vector.py models)"))
     ap.add_argument("--model-dir", help=_("where the --semantic model lives (default: $KG_SSOT_MODEL_DIR or "
                                           ".cache/kg-ssot/models in the home folder)"))
-    ap.add_argument("--format", default="human", choices=("human", "json"))
+    ap.add_argument("--format", default="human", choices=("human", "json", "brief"),
+                    help=_("human (the default), json, or brief: one line per result, the id and the --fields, and "
+                           "a last line with how many were left out"))
+    ap.add_argument("--recipe", metavar=_("NAME"),
+                    help=_("run a named recipe of spec/kg-query-recipes.json, followed by its PARAM=VALUE; --recipe "
+                           "list lists them, each with the question it answers; a kg_diff recipe prints the command"))
+    return ap
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    try:
+        if _split_recipe(argv) is not None:
+            return run_recipe(argv)
+    except ValueError as exc:
+        print(_("BROKEN INPUT  {error}").format(error=exc), file=sys.stderr)
+        return 2
+    ap = build_parser()
     args = ap.parse_args(argv)
     kg_validate._utf8_stdio()  # no Windows, a saída para arquivo ou pipe seria cp1252 e derrubaria o → do JSON
 
     def broken(msg):
         print(_("BROKEN INPUT  {error}").format(error=msg), file=sys.stderr)
         return 2
+    warnings = []  # os avisos que não mudam a resposta (a minúscula do --edge-type), no stderr
+
+    def warn():
+        for note in warnings:
+            print(f"{_('WARNING')}  {note}", file=sys.stderr)
+    if args.format == "brief" and (args.chain is not None or args.decision is not None or args.revisit):
+        return broken(_("--format brief lists nodes, edges or groups: use human or json with --chain, --decision or "
+                        "--revisit"))
     if args.due and args.files and any(kg_validate.iso_date(f) for f in args.files):  # --due 2026-11-30: a data viraria arquivo
         return broken(_("--due takes no date: give the date with --as-of YYYY-MM-DD"))
     if bool(args.root) == bool(args.files):
@@ -2104,7 +2462,7 @@ def main(argv=None):
                                            ("--narrative", args.narrative), ("--sort", args.sort != "corpus"),
                                            ("--has", args.has), ("--missing", args.missing), ("--due", args.due),
                                            ("--as-of", args.as_of),
-                                           ("--edge-type", args.edge_types), ("--with", args.withs),
+                                           ("--with", args.withs),
                                            ("--depth", args.depth != 1), ("--direction", args.direction != "both"),
                                            ("--model", args.model), ("--model-dir", args.model_dir))
                      if on not in (None, False, [], "")]
@@ -2112,14 +2470,17 @@ def main(argv=None):
             return broken(_("--edges counts edges: it does not combine with {flags}; filter the edges with --where "
                             "(edge_type=…, from.status=…)").format(flags=", ".join(node_only)))
         try:
+            listed = read_ids_files(args.ids_file, "--ids-file")
+            unlisted = read_ids_files(args.exclude_ids_file, "--exclude-ids-file")
             corpus = load(args.root, args.files, args.exclude, not args.no_default_excludes)
-            res = edge_query(corpus, where=args.where, file=args.file, group_by=args.group_by,
-                             count_distinct=args.count_distinct, min_count=args.min_count, limit=args.limit,
-                             cursor=args.cursor)
+            res = edge_query(corpus, ids=listed, exclude_ids=unlisted, where=args.where, file=args.file,
+                             group_by=args.group_by, count_distinct=args.count_distinct, min_count=args.min_count, limit=args.limit,
+                             cursor=args.cursor, edge_types=args.edge_types, warnings=warnings)
         except (OSError, ValueError, UnicodeDecodeError) as exc:
             return broken(exc)
-        text = json.dumps(res, ensure_ascii=False, indent=1) if args.format == "json" else \
-            (groups_human(res) if args.group_by else edges_human(res))
+        warn()
+        text = json.dumps(res, ensure_ascii=False, indent=1) if args.format == "json" else brief(res) \
+            if args.format == "brief" else (groups_human(res) if args.group_by else edges_human(res))
         print(text.encode("utf-8", "backslashreplace").decode("utf-8"))
         return 0
     if (args.count_distinct or args.min_count is not None) and not args.group_by:
@@ -2127,6 +2488,9 @@ def main(argv=None):
     if args.group_by and (args.semantic is not None or args.cursor is not None):
         return broken(_("--group-by counts every node the filters find: it does not combine with --semantic or "
                         "--cursor"))
+    if (args.ids_file or args.exclude_ids_file) and (args.decision is not None or args.chain is not None or args.revisit):
+        return broken(_("--ids-file and --exclude-ids-file filter the node queries and --edges, not --decision, --chain "
+                        "or --revisit"))
     if (args.due or args.has or args.missing) and (args.decision is not None or args.chain is not None or args.revisit):
         return broken(_("--due, --has and --missing filter the node queries, not --decision, --chain or --revisit"))
     if not args.revisit:  # o --as-of do --revisit é conferido adiante, como sempre
@@ -2169,6 +2533,8 @@ def main(argv=None):
                 return broken(_("--as-of {value}: the date must be YYYY-MM-DD").format(value=repr(args.as_of)))
         try:
             corpus = load(args.root, args.files, args.exclude, not args.no_default_excludes)
+            if normalize_edge_types(args.edge_types, corpus)[0]:  # o tipo que não existe sai antes, com a lista
+                raise ValueError(_("--decision and --revisit follow their own edges: they do not take --edge-type"))
             corpus.withs = [with_spec(w) for w in args.withs]
             res = decision_history(corpus, args.decision) if args.decision is not None else \
                 revisit(corpus, as_of, args.where)
@@ -2186,27 +2552,34 @@ def main(argv=None):
         try:
             corpus = load(args.root, args.files, args.exclude, not args.no_default_excludes)
             corpus.withs = [with_spec(w) for w in args.withs]
-            res = chain_request(corpus, args.chain, args.edge_types)
+            res = chain_request(corpus, args.chain, args.edge_types, warnings=warnings)
         except (OSError, ValueError, UnicodeDecodeError) as exc:
             return broken(exc)
+        warn()
         text = json.dumps(res, ensure_ascii=False, indent=1) if args.format == "json" else \
             (chains_human(res) if res["schema_version"] == CHAINS_SCHEMA else chain_human(res))
         print(text.encode("utf-8", "backslashreplace").decode("utf-8"))
         return 0
     try:
+        listed = read_ids_files(args.ids_file, "--ids-file")
+        unlisted = read_ids_files(args.exclude_ids_file, "--exclude-ids-file")
         corpus = load(args.root, args.files, args.exclude, not args.no_default_excludes)
-        res = query(corpus, ids=args.ids, id_prefix=args.id_prefix, node_type=args.node_type, status=args.status,
+        res = query(corpus, ids=list(args.ids) + listed, exclude_ids=unlisted, id_prefix=args.id_prefix, node_type=args.node_type, status=args.status,
                     plane=args.plane, layer=args.layer, file=args.file, text=args.text, in_narrative=args.in_narrative,
                     open_only=args.open_only, verified_before=before, around=args.around, depth=args.depth,
                     edge_types=args.edge_types, direction=args.direction, sort=args.sort, limit=args.limit,
                     cursor=args.cursor, narrative=args.narrative, fields=args.fields, semantic=args.semantic,
                     ranker=ranker, where=args.where, group_by=args.group_by,
                     count_distinct=args.count_distinct, min_count=args.min_count, due=args.due, as_of=args.as_of,
-                    has=args.has, missing=args.missing)
+                    has=args.has, missing=args.missing, warnings=warnings)
     except (OSError, ValueError, UnicodeDecodeError) as exc:
         return broken(exc)
-    text = json.dumps(res, ensure_ascii=False, indent=1) if args.format == "json" else \
-        (groups_human(res) if args.group_by else human(res))
+    warn()
+    if args.format == "brief" and res.get("hint"):  # a saída curta não perde o aviso: ele vai ao stderr
+        warnings.append(res["hint"])
+        warn()
+    text = json.dumps(res, ensure_ascii=False, indent=1) if args.format == "json" else brief(res) \
+        if args.format == "brief" else (groups_human(res) if args.group_by else human(res))
     # o surrogate solto (\ud800, que o contrato só avisa) não é UTF-8: sai como o escape \ud800, que no JSON é o mesmo valor
     print(text.encode("utf-8", "backslashreplace").decode("utf-8"))
     return 0

@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:d8f269564a0654b8 -->
+<!-- translation-of: docs/manual/05-tools.md sha256:b41e6d65d11fcb59 -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -1691,10 +1691,12 @@ O `--where` de nós tem estas formas, e todas as condições têm de valer:
 | `CHAVE=VALOR` | O texto do valor: `x_n=12` casa o número 12, `x_b=true` o booleano. A lista casa quando um item dela casa. A chave que falta não casa |
 | `CHAVE^=VALOR` | O texto que começa com o valor |
 | `CHAVE*=VALOR` | O texto que contém o valor |
-| `degree.in=N`, `degree.out=N`, `degree.total=N` | A contagem das arestas internas do nó, um número inteiro |
+| `CHAVE>N`, `CHAVE>=N`, `CHAVE<N`, `CHAVE<=N` | Um número comparado com N (4.68.0); o texto, o booleano e o `null` não casam |
+| `degree.in=N`, `degree.out=N`, `degree.total=N` | A contagem das arestas internas do nó, um número inteiro (também com `>`, `>=`, `<`, `<=`) |
 | `degree.in.TIPO=N` (também `out` e `total`) | A mesma contagem, de um tipo de aresta |
+| `label.length>N` (e as outras comparações) | O comprimento do label, em pontos de código (4.68.0) |
 
-A chave é `owner`, um campo `x_*` (com ponto para chave aninhada), `provenance.<chave>` ou um grau; `label^=` é recusado
+A chave é `owner`, `trace`, `impact`, `confidence`, `label.length`, um campo `x_*` (com ponto para chave aninhada), `provenance.<chave>` ou um grau; `label^=` é recusado
 (rc 2), porque o `--text` e o `--id-prefix` respondem a isso. O `--where` do `--edges` aceita `^=` e `*=` nos campos de
 aresta, como `from.id^=D_`, e lá o grau não existe. A chave que ainda termina em `^ * $ ! < > ~ |` depois de lido o operador
 é recusada (rc 2), em nós e em arestas: `x_n!=12` não é "diferente de", e esse operador não existe.
@@ -1739,6 +1741,64 @@ kg-query --root . --edges --where from.id^=D_ --group-by edge_type             #
 
 A ferramenta `kg_query` do MCP aceita as mesmas formas em `where` e `group_by`, mais `due`, `as_of`, `has` e `missing`, com as
 mesmas recusas nas mesmas palavras.
+
+### Receitas, listas de ids, números e a forma curta (4.68.0)
+
+Seis sessões responderam que perguntas fazem aos grafos. Das 30 perguntas, 17 já tinham resposta no `kg_query`, mas
+atrás de um comando que ninguém achava. Esses comandos agora são **receitas com nome**, na tabela de dados
+`spec/kg-query-recipes.json` (`kg-ssot.query-recipes/1`), que viaja com a release. A receita expande para opções que já
+existem; ela não tem lógica de consulta própria.
+
+```bash
+kg-query --recipe list                                       # todas as receitas, com a pergunta que cada uma responde
+kg-query --root . --recipe my-open-queue OWNER=core          # os cinco abertos de um dono, por atenção, uma linha cada
+kg-query --root . --recipe edges-into-decision ID=D_RELEASE  # o que apoia, restringe ou refuta uma decisão
+kg-query --root . --recipe long-labels                       # os labels maiores que o contrato recomenda (280)
+kg-query --recipe changed-since FROM=HEAD~5                  # imprime o comando do kg_diff; não o roda
+```
+
+Cada receita tem o nome, a pergunta, a ferramenta (`kg_query` ou `kg_diff`), o argv com as vagas `{PARAM}` e os
+parâmetros, cada um com descrição e, quando tem, um default. `--recipe NOME PARAM=VALOR ...` preenche as vagas e lê o
+resultado como qualquer outra linha de comando, e o que vem depois também vale: a opção que se repete (`--where`,
+`--edge-type`, `--id`, `--has`, `--missing`, `--fields`, `--group-by`) soma à da receita, e a opção de valor único
+(`--root`, `--format`, `--limit`, `--direction`, `--sort`) a substitui. O parâmetro que falta, o que a receita não tem e a receita que não existe dão rc 2. A receita de `kg_diff`
+imprime o comando do `kg_diff.py` e sai com rc 0. A ferramenta `kg_query` do MCP aceita `recipe: {name, params}`,
+expandida pelo mesmo parser e pela mesma regra: a lista dada junto (`where`, `edge_types`, `ids`, `has`, `missing`)
+soma à da receita, sem repetir item, e o valor único a substitui; `name: list` lista as receitas.
+
+**O tipo de aresta é conferido (4.68.0).** O `--edge-type` aceita um tipo do contrato (o enum de `edge_type`, interno e
+externo) ou um que as arestas do corpus usam, em `--around`, `--chain` e `--edges`; o `--where edge_type=VALOR` do
+`--edges` é conferido do mesmo jeito. `A,B` é o mesmo que repetir a opção. A minúscula (`supports`) é lida como o tipo,
+com um aviso no stderr. O tipo que não existe dava rc 0 com só o nó do centro; agora dá rc 2, com o valor e a lista dos
+tipos válidos. Onde nenhuma aresta é percorrida (a consulta de nós sem `--around`, `--decision`, `--revisit`), a opção é
+recusada (rc 2), em vez de ignorada.
+
+**Listas de ids.** `--ids-file ARQ` deixa só os ids do arquivo, e `--exclude-ids-file ARQ` os tira: um id por linha, a
+linha que começa com `#` é comentário, e um `#` depois de espaço abre um comentário no fim da linha. As duas se repetem e
+se somam ao `--id`. Com `--edges`, o `--ids-file` deixa as arestas com as duas pontas na lista, e o `--exclude-ids-file`
+tira a aresta com qualquer ponta nela. Um `--ids-file` sem nenhum id dá rc 2: a lista vazia não pode passar por "todos".
+
+**Números e os campos do núcleo.** O `--where` compara números com `>`, `>=`, `<` e `<=`, e só o número casa (o texto,
+o booleano e o `null` não). As chaves agora incluem `trace` (texto: `=`, `^=` e `*=`), `impact`, `confidence` e
+`label.length`, o comprimento do label em pontos de código, a mesma conta do `maxLength` do contrato. Assim,
+`--where label.length>280` conta o que o `kg_validate` acusa como `form.range.node.label`, `--where impact>=4` os nós de
+impacto alto, e `--where trace^=_material/` os nós que citam material sob uma raiz fora do repositório. `impact`,
+`confidence` e `label.length` são números também no `=`: o valor tem de ser um número finito e a comparação é numérica
+(`impact=4.0` casa o 4, `confidence=.9` casa o 0.9); o texto, o `^=` e o `*=` dão rc 2, e também o operador escrito ao
+contrário, como `impact=>4`, com uma mensagem que diz o certo (`impact>=4`). O grau também aceita as comparações
+(`degree.in>=2`).
+
+**A forma curta.** `--format brief` imprime uma linha por resultado e nada mais: o id e os `--fields` como
+`CHAVE=VALOR` nos nós, `DE -TIPO-> PARA` nas arestas, a contagem e a chave nos grupos. Ela respeita o `--limit`, e uma
+última linha, `… N more` (`… N mais` em pt-BR), diz quantos ficaram de fora. O `hint` vai para o stderr. `--chain`,
+`--decision` e `--revisit` não a aceitam (rc 2).
+
+```text
+$ kg-query --root . --open --fields owner --format brief --limit 2
+D_RELEASE_TRAIN  owner=core
+Q_RETRY_BUDGET  owner=core
+… 5 more
+```
 
 ## `kg_diff.py`: o diff por id entre revisões
 

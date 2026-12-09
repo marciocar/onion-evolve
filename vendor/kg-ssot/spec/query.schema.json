@@ -159,6 +159,11 @@
             "null"
           ]
         },
+        "exclude_ids": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Desde a 4.68.0: os ids que ficaram de fora (--exclude-ids-file), em ordem; ausente quando nenhum. Os ids do --ids-file entram em ids, junto dos do --id."
+        },
         "fields": {
           "type": "array",
           "items": {

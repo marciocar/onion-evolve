@@ -1717,10 +1717,12 @@ The `--where` of nodes has these forms, and every condition must hold:
 | `KEY=VALUE` | The text of the value: `x_n=12` matches the number 12, `x_b=true` the boolean. A list matches when one of its items does. A missing key does not match |
 | `KEY^=VALUE` | Text that starts with the value |
 | `KEY*=VALUE` | Text that contains the value |
-| `degree.in=N`, `degree.out=N`, `degree.total=N` | The count of the node's internal edges, a whole number |
+| `KEY>N`, `KEY>=N`, `KEY<N`, `KEY<=N` | A number compared with N (4.68.0); text, booleans and `null` do not match |
+| `degree.in=N`, `degree.out=N`, `degree.total=N` | The count of the node's internal edges, a whole number (also with `>`, `>=`, `<`, `<=`) |
 | `degree.in.TYPE=N` (also `out` and `total`) | The same count, for one edge type |
+| `label.length>N` (and the other comparisons) | The length of the label, in code points (4.68.0) |
 
-The key is `owner`, an `x_*` field (a dot for a nested key), `provenance.<key>` or a degree; `label^=` is refused (rc 2),
+The key is `owner`, `trace`, `impact`, `confidence`, `label.length`, an `x_*` field (a dot for a nested key), `provenance.<key>` or a degree; `label^=` is refused (rc 2),
 since `--text` and `--id-prefix` answer that. The `--where` of `--edges` takes `^=` and `*=` on the edge fields, as
 `from.id^=D_`, and there the degree does not exist. A key that still ends in `^ * $ ! < > ~ |` after the operator is read
 is refused (rc 2), for nodes and edges: `x_n!=12` is not "different from", and there is no such operator.
@@ -1767,6 +1769,66 @@ kg-query --root . --edges --where from.id^=D_ --group-by edge_type             #
 
 The MCP `kg_query` tool takes the same forms in `where` and `group_by`, plus `due`, `as_of`, `has` and `missing`, with the
 same refusals in the same words.
+
+### Recipes, lists of ids, numbers and the short form (4.68.0)
+
+Six sessions were asked which questions they put to their graphs. Of 30 questions, 17 already had an answer in
+`kg_query`, but behind a command nobody found. Those commands are now **named recipes**, in the data table
+`spec/kg-query-recipes.json` (`kg-ssot.query-recipes/1`), which travels with the release. A recipe expands to options
+that already exist; it has no query logic of its own.
+
+```bash
+kg-query --recipe list                                       # every recipe, with the question it answers
+kg-query --root . --recipe my-open-queue OWNER=core          # the five open nodes of an owner, by attention, one line each
+kg-query --root . --recipe edges-into-decision ID=D_RELEASE  # what supports, constrains or refutes a decision
+kg-query --root . --recipe long-labels                       # the labels longer than the contract recommends (280)
+kg-query --recipe changed-since FROM=HEAD~5                  # prints the kg_diff command; it does not run it
+```
+
+Each recipe has a name, the question, the tool (`kg_query` or `kg_diff`), the argv with `{PARAM}` slots, and the
+parameters, each with a description and, when it has one, a default. `--recipe NAME PARAM=VALUE ...` fills the slots and
+reads the result like any other command line, and whatever comes after it also counts: an option that repeats
+(`--where`, `--edge-type`, `--id`, `--has`, `--missing`, `--fields`, `--group-by`) adds to the recipe's, and an option
+that takes a single value (`--root`, `--format`, `--limit`, `--direction`, `--sort`) replaces it. A missing parameter, one the recipe does not have, or a recipe that does not exist is rc 2. A
+`kg_diff` recipe prints the `kg_diff.py` command and exits with rc 0. The MCP `kg_query` tool takes `recipe: {name,
+params}`, expanded by the same parser and under the same rule: a list given beside it (`where`, `edge_types`, `ids`, `has`,
+`missing`) adds to the recipe's, without repeating an item, and a single value replaces it; `name: list` lists the
+recipes.
+
+**The edge type is checked (4.68.0).** `--edge-type` takes a type of the contract (the `edge_type` enum, internal and
+external) or one that the edges of the corpus use, in `--around`, `--chain` and `--edges`; `--where edge_type=VALUE` of
+`--edges` is checked the same way. `A,B` is the same as repeating the option. Lower case (`supports`) is read as the
+type, with a warning on stderr. An unknown type was rc 0 with only the center node; now it is rc 2, with the value and
+the list of valid types. Where no edge is walked (a node query without `--around`, `--decision`, `--revisit`), the
+option is refused (rc 2), instead of being ignored.
+
+**Lists of ids.** `--ids-file FILE` keeps only the ids of the file and `--exclude-ids-file FILE` leaves them out: one id
+per line, a line that starts with `#` is a comment, and a `#` after a space starts a comment at the end of the line.
+Both repeat and add to `--id`. With `--edges`, `--ids-file` keeps the edges whose two ends are in the list, and
+`--exclude-ids-file` drops the edges with either end in it. An `--ids-file` with no id is rc 2: an empty list must not
+pass for "all".
+
+**Numbers and the core fields.** `--where` compares numbers with `>`, `>=`, `<` and `<=`, and only numbers match
+(text, booleans and `null` do not). The keys now include `trace` (text: `=`, `^=` and `*=`), `impact`, `confidence`,
+and `label.length`, the length of the label in code points, the same count as the contract's `maxLength`. So
+`--where label.length>280` counts what `kg_validate` reports as `form.range.node.label`, `--where impact>=4` the
+high-impact nodes, and `--where trace^=_material/` the nodes that cite material under a root outside the repository.
+`impact`, `confidence` and `label.length` are numbers with `=` too: the value must be a finite number and the comparison
+is numeric (`impact=4.0` matches 4, `confidence=.9` matches 0.9); text, `^=` and `*=` are rc 2, and so is an operator
+written backwards, such as `impact=>4`, with a message that names the right one (`impact>=4`). The degree takes the
+comparisons too (`degree.in>=2`).
+
+**The short form.** `--format brief` prints one line per result and nothing else: the id and the `--fields` as
+`KEY=VALUE` for nodes, `FROM -TYPE-> TO` for edges, the count and the key for groups. It keeps to `--limit`, and a last
+line, `… N more`, says how many were left out. A `hint` goes to stderr. `--chain`, `--decision` and `--revisit` do not
+take it (rc 2).
+
+```text
+$ kg-query --root . --open --fields owner --format brief --limit 2
+D_RELEASE_TRAIN  owner=core
+Q_RETRY_BUDGET  owner=core
+… 5 more
+```
 
 ## `kg_diff.py`: diff by id between revisions
 

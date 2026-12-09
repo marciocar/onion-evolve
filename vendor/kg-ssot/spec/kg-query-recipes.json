@@ -1,0 +1,157 @@
+{
+  "schema_version": "kg-ssot.query-recipes/1",
+  "description": "Named recipes for kg_query: each one expands to options that already exist, with no query logic of its own. kg_query --recipe NAME [PARAM=VALUE]... runs one; kg_query --recipe list lists them. A kg_diff recipe prints the kg_diff command instead of running it. The questions came from a survey of the questions six sessions ask their graphs (2026-12-08).",
+  "recipes": [
+    {
+      "name": "pending-decisions",
+      "survey": "D1",
+      "question": "Which decisions still carry a pending mark, and in which graph?",
+      "tool": "kg_query",
+      "argv": ["--type", "decision", "--text", "{MARK}", "--in-narrative"],
+      "params": {"MARK": {"description": "the words that mark a decision as pending, in the label or the narrative"}}
+    },
+    {
+      "name": "open-questions-with-support",
+      "survey": "D2",
+      "question": "Which open questions already have evidence supporting them?",
+      "tool": "kg_query",
+      "argv": ["--edges", "--where", "edge_type=SUPPORTS", "--where", "to.node_type=question", "--where", "to.status=open",
+               "--group-by", "to.file", "--group-by", "to.id"],
+      "params": {}
+    },
+    {
+      "name": "web-evidence-without-fact-date",
+      "survey": "D3",
+      "question": "Which web evidence of high impact has no date of the fact?",
+      "tool": "kg_query",
+      "argv": ["--type", "evidence", "--where", "provenance.locality=web", "--where", "impact>={MIN_IMPACT}",
+               "--missing", "valid_from", "--sort", "impact"],
+      "params": {"MIN_IMPACT": {"description": "the lowest impact that counts", "default": "4"}}
+    },
+    {
+      "name": "traces-under",
+      "survey": "D4",
+      "question": "Which nodes cite material under a root outside the repository, by graph?",
+      "tool": "kg_query",
+      "argv": ["--where", "trace^={PREFIX}", "--group-by", "file"],
+      "params": {"PREFIX": {"description": "the start of the trace, such as the folder of the external material"}}
+    },
+    {
+      "name": "my-open-queue",
+      "survey": "N2",
+      "question": "What is open with me? The five that need attention first.",
+      "tool": "kg_query",
+      "argv": ["--open", "--where", "owner={OWNER}", "--sort", "attention", "--limit", "5", "--format", "brief"],
+      "params": {"OWNER": {"description": "the owner, as the nodes declare it"}}
+    },
+    {
+      "name": "changed-since",
+      "survey": "N4",
+      "question": "What changed in the graphs since a revision?",
+      "tool": "kg_diff",
+      "argv": ["--repo", "{REPO}", "--from", "{FROM}"],
+      "params": {"REPO": {"description": "the git repository", "default": "."},
+                 "FROM": {"description": "the before revision, such as HEAD~5 or a commit"}}
+    },
+    {
+      "name": "unverifiable-deliveries",
+      "survey": "C1",
+      "question": "Which deliveries have no closed verification, and why?",
+      "tool": "kg_query",
+      "argv": ["--file", "{FILE}", "--where", "x_verification.verdict=unverifiable", "--fields", "x_verification"],
+      "params": {"FILE": {"description": "part of the graph path, such as a month folder; empty for every graph", "default": ""}}
+    },
+    {
+      "name": "replaced-by-graph",
+      "survey": "C2",
+      "question": "Which node corrected which, and did the corrected one end up superseded?",
+      "tool": "kg_query",
+      "argv": ["--edges", "--where", "edge_type={EDGE_TYPE}", "--group-by", "file", "--group-by", "to.status"],
+      "params": {"EDGE_TYPE": {"description": "SUPERSEDES, or REFUTES for the refuted ones", "default": "SUPERSEDES"}}
+    },
+    {
+      "name": "decisions-sealed-by",
+      "survey": "C3",
+      "question": "Which decisions did someone seal, with the chosen and the rejected options?",
+      "tool": "kg_query",
+      "argv": ["--file", "{FILE}", "--type", "decision", "--where", "x_decision.decided_by={WHO}", "--fields", "x_decision"],
+      "params": {"WHO": {"description": "who decided, as x_decision.decided_by says"},
+                 "FILE": {"description": "part of the graph path; empty for every graph", "default": ""}}
+    },
+    {
+      "name": "open-by-review-date",
+      "survey": "C5",
+      "question": "How many open nodes are there per graph and per review date of the graph?",
+      "tool": "kg_query",
+      "argv": ["--open", "--group-by", "file", "--group-by", "meta.review_after"],
+      "params": {}
+    },
+    {
+      "name": "decisions-by-method",
+      "survey": "K2",
+      "question": "Which decisions were sealed by a given method, such as a session's testimony that awaits review?",
+      "tool": "kg_query",
+      "argv": ["--type", "decision", "--where", "provenance.method^={METHOD}"],
+      "params": {"METHOD": {"description": "the start of provenance.method"}}
+    },
+    {
+      "name": "parked-triggers",
+      "survey": "K4",
+      "question": "Which parked nodes declare a trigger, and what is it?",
+      "tool": "kg_query",
+      "argv": ["--has", "x_park_trigger", "--fields", "x_park_trigger"],
+      "params": {}
+    },
+    {
+      "name": "diff-between",
+      "survey": "K5",
+      "question": "What changed in the graphs between two commits?",
+      "tool": "kg_diff",
+      "argv": ["--repo", "{REPO}", "--from", "{FROM}", "--to", "{TO}"],
+      "params": {"REPO": {"description": "the git repository", "default": "."},
+                 "FROM": {"description": "the before revision"},
+                 "TO": {"description": "the after revision"}}
+    },
+    {
+      "name": "long-labels",
+      "survey": "U1",
+      "question": "Which nodes have a label longer than the contract recommends?",
+      "tool": "kg_query",
+      "argv": ["--where", "label.length>{MAX}", "--group-by", "file"],
+      "params": {"MAX": {"description": "the longest label that passes; the contract's SHOULD says 280", "default": "280"}}
+    },
+    {
+      "name": "edges-into-decision",
+      "survey": "U2",
+      "question": "Which edges reach a decision, and from which nodes?",
+      "tool": "kg_query",
+      "argv": ["--around", "{ID}", "--direction", "in", "--depth", "1", "--edge-type", "SUPPORTS,CONSTRAINS,REFUTES"],
+      "params": {"ID": {"description": "the decision: <path>#<id>, or an id unique in the corpus"}}
+    },
+    {
+      "name": "field-holders",
+      "survey": "U4",
+      "question": "Which nodes carry a field, and with what value?",
+      "tool": "kg_query",
+      "argv": ["--has", "{FIELD}", "--fields", "{FIELD}"],
+      "params": {"FIELD": {"description": "the field, such as x_unverified"}}
+    },
+    {
+      "name": "open-by-owner",
+      "survey": "S4",
+      "question": "Which questions and decisions are open, by type, owner and review date?",
+      "tool": "kg_query",
+      "argv": ["--open", "--group-by", "node_type", "--group-by", "owner", "--group-by", "meta.review_after"],
+      "params": {}
+    },
+    {
+      "name": "who-points-at",
+      "survey": "S5",
+      "question": "Which nodes point at a node, with their status?",
+      "tool": "kg_query",
+      "argv": ["--around", "{ID}", "--direction", "in", "--depth", "1", "--edge-type",
+               "TRACES_TO,SUPPORTS,REFUTES,SUPERSEDES"],
+      "params": {"ID": {"description": "the node: <path>#<id>, or an id unique in the corpus"}}
+    }
+  ]
+}
