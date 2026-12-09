@@ -13,6 +13,7 @@ duration_min: 15
 findings_fixed: 16
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: refutador isolado só leitura (general-purpose, mktemp), 5 passadas, lentes maquinaria e «o artefato mente?»
 nota: "6 passadas (a 6ª, no head a07919e54, revisou o delta da cura de CI: here-string no lugar de printf|grep -q, APROVADO; heads anteriores 0ed61b1dc, e53c6ed7a, 8554eee29, bc3a5acb2, 760367d61); a 5ª rodou duas vezes (a 1ª saiu sem texto final por 69 min e ficou fora da soma de duração e de tokens). real = 21 menos 2 não verificáveis. PR é CATRACA (members.yaml): merge só com «pode rodar» do maestro."
 ---
