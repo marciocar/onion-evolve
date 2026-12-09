@@ -29,8 +29,13 @@ import yaml
 
 # a raiz é a do checkout DESTE arquivo, nunca a do cwd: rodada de outro checkout, a bancada media o checador de lá
 # (refutador isolado do SAC-1028, 3ª passada)
-SRC = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                     cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
+# (realpath: a bancada por symlink mede o checkout do alvo; sem GIT_DIR/GIT_WORK_TREE herdados, que um hook de worktree
+# exporta e fariam o git responder outra raiz; raiz não resolvida é erro nomeado, nunca caminho relativo ao cwd)
+_HERE = os.path.dirname(os.path.realpath(__file__))
+SRC = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, cwd=_HERE,
+                     env={k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}).stdout.strip()
+if not SRC:
+    sys.exit("dissect-object-bench: a raiz do checkout não se resolve a partir de %s (o git rev-parse falhou)" % _HERE)
 CHECK_PY = ".claude/validation/dissect-object-check.py"
 CHECK_SH = ".claude/validation/dissect-object-check.sh"
 REGISTRY = ".claude/validation/dissect-families.kg.yaml"
