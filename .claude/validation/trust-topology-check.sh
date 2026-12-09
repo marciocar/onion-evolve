@@ -173,8 +173,9 @@ get_kind() {
 }
 
 # Regra do serviço interno (SAC-1037): o par se lê pelo PyYAML com a régua do loader do members-validate (chave
-# repetida, merge key, âncora/alias e id repetido viram `err`: o gate nunca julga um registro que o validador reprova
-# por forma — 2ª passada do refutador, 09/12). O refutador de
+# repetida, merge key e id repetido ou ausente viram `err`) MAIS a recusa de âncora/alias, que o validador ainda não
+# faz: o gate não julga um registro fora da FORMA YAML que o validador aceita (2ª passada do refutador, 09/12). As
+# regras de conteúdo do validador (ex.: extra igual ao próprio membro) ficam com ele. O refutador de
 # 09/12 mostrou que o awk linha a linha lê como estrutura o que, no YAML, é texto dentro de uma string de várias linhas
 # (um `personality_summary` com «a2a: / sends_to: [...]» dentro dava AUTORIZADO falso com o validador verde).
 # Saída numa linha, separada por TAB: `na` (o par não é serviço interno → standalone; segue a régua de baixo),
@@ -209,7 +210,7 @@ except Exception:
 F, T = sys.argv[2], sys.argv[3]
 ids = [m.get("id") for m in ms if isinstance(m, dict)]
 if len(ids) != len(set(map(str, ids))):
-    print("err\tid repetido no registro"); sys.exit(0)
+    print("err\tid repetido ou ausente no registro"); sys.exit(0)
 if F == T:
     print("na"); sys.exit(0)
 by = {m.get("id"): m for m in ms if isinstance(m, dict)}
@@ -443,13 +444,14 @@ if [ "$FROM_ROLE" = "standalone" ] && [ "$TO_KIND" != "source" ] && [ "$ACTION" 
       exit 1 ;;
     na) ;;   # não é serviço interno → standalone: a régua de baixo decide
     *)       # não julguei (sem PyYAML, registro fora da forma): fail-closed pelo bloqueio standalone de baixo, logado
-      echo "   (regra do serviço interno não julgada: ${ISV_WHY:-saída inesperada}; segue o bloqueio standalone)" >&2 ;;
+      ISV_NOTE="regra do serviço interno não julgada: ${ISV_WHY:-saída inesperada}"
+      echo "   (${ISV_NOTE}; segue o bloqueio standalone)" >&2 ;;
   esac
 fi
 
 # standalone → qualquer não-core: bloqueado
 if [ "$FROM_ROLE" = "standalone" ] && [ "$TO_KIND" != "source" ]; then
-  REASON="standalone não tem canal lateral. Comunicação só via core."
+  REASON="standalone não tem canal lateral. Comunicação só via core.${ISV_NOTE:+ (${ISV_NOTE})}"
   log_attempt "BLOQUEADO" "$REASON"
   echo "🚫 BLOQUEADO: $FROM_ID (standalone) → $TO_ID [$ACTION]" >&2
   echo "   $REASON" >&2
