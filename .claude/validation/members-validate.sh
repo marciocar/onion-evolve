@@ -37,6 +37,10 @@
 #               vários receptores; 2026-11-06), e sends_to, quando há, aponta um membro do registro que é
 #               receptor: role source ou hub, e NÃO porta (kind door). Medido no spike
 #               (C_RECEPTOR_PELO_PAPEL_INCLUI_A_PORTA): olhar só o role deixava entrar a porta.
+#             · sends_to em LISTA (SAC-1037, 2026-12-09): o 1º elemento é o receptor principal e segue a
+#               régua acima; os extras só valem para serviço interno (standalone, kind method, class
+#               internal) e só apontam um standalone que o lista em trust.can_receive_from — a mesma
+#               regra estreita do trust-topology-check.sh.
 #
 # PARENT (desde 2026-10-15, F3 do configurador A2A, SAC-124): a rede do hub nasce junto com a do
 #             core, com os filhos do hub registrados AQUI com `parent: <hub>`. Por isso o parent
@@ -433,9 +437,32 @@ if isinstance(doc, dict):
             elif bits < 2048:
                 err(f"{tag}: jwks/{k}.pem tem {bits} bits (mínimo 2048)")
         st = a.get("sends_to")
-        if st is not None and not isinstance(st, str):
-            err(f"{tag}: a2a.sends_to tem de ser o id (texto) de um receptor, veio {type(st).__name__}")
+        # sends_to é escalar OU lista (SAC-1037, 09/12): o 1º elemento é o receptor principal e segue a régua de baixo;
+        # os EXTRAS só valem para serviço interno (standalone, kind method, class internal) entregando a um standalone
+        # que o lista em trust.can_receive_from — a mesma regra estreita do trust-topology-check.sh
+        extras = []
+        if isinstance(st, list):
+            if not st or not all(isinstance(x, str) and x for x in st):
+                err(f"{tag}: a2a.sends_to em lista tem de trazer ids (texto) de membros, não vazia")
+                st = None
+            else:
+                st, extras = st[0], st[1:]
+        elif st is not None and not isinstance(st, str):
+            err(f"{tag}: a2a.sends_to tem de ser o id (texto) de um receptor, ou lista de ids, veio {type(st).__name__}")
             st = None
+        for x in extras:
+            if not (m.get("role") == "standalone" and m.get("kind") == "method" and m.get("class") == "internal"):
+                err(f"{tag}: a2a.sends_to com destino extra '{x}' só vale para serviço interno (role standalone, kind method, class internal)")
+                continue
+            xm = by_id.get(x)
+            if xm is None:
+                err(f"{tag}: a2a.sends_to aponta '{x}', que não está no registro")
+                continue
+            xr = ((xm.get("trust") or {}) if isinstance(xm.get("trust"), dict) else {}).get("can_receive_from") or []
+            if xm.get("role") != "standalone" or xm.get("kind") in ("source", "door"):
+                err(f"{tag}: a2a.sends_to extra '{x}' tem de ser standalone (role '{xm.get('role')}', kind '{xm.get('kind')}')")
+            elif not isinstance(xr, list) or mid not in xr:
+                err(f"{tag}: a2a.sends_to extra '{x}' exige '{mid}' em {x}.trust.can_receive_from (os dois lados declarados)")
         # a FONTE (kind source) assina a volta para VÁRIOS receptores (cada membro, inclusive standalone pela fila
         # local, D_GATE_STANDALONE_FILA_LOCAL_1106): ela não tem um receptor único, então dispensa sends_to
         if keys and not st and m.get("kind") != "source":
@@ -473,6 +500,7 @@ if isinstance(doc, dict):
             err(f"{tag}: role '{role}' adota o core direto, e o parent tem de ser a fonte; '{par}' tem kind '{pm.get('kind')}' (só role consumer pendura num hub)")
         a = m.get("a2a")
         st = a.get("sends_to") if isinstance(a, dict) else None
+        st = st[0] if isinstance(st, list) and st else st   # lista: o 1º é o receptor principal (SAC-1037)
         if role == "consumer" and isinstance(st, str) and st and st != par and (by_id.get(st) or {}).get("kind") != "source":
             err(f"{tag}: consumer manda sinais para o próprio hub ('{par}') ou para a fonte; a2a.sends_to aponta '{st}' (a topologia bloqueia consumer→outro hub)")
     # NOMES (D_ECOSYSTEM_NAMING_PATTERN_1127, SAC-567) — ver o cabeçalho.

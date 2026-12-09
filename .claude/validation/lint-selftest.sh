@@ -19865,9 +19865,70 @@ SRCPY
   _fa_vbad "sends_to que é porta" '    a2a:
       sends_to: door-x
       keys: [acme-1]' "não é receptor"
-  _fa_vbad "sends_to que não é texto (lista)" '    a2a:
-      sends_to: [core-x]
+  _fa_vbad "sends_to que não é texto nem lista (mapa)" '    a2a:
+      sends_to: { a: core-x }
       keys: [acme-1]' "tem de ser o id"
+  # SAC-1037: sends_to em LISTA — o 1º é o receptor principal; os extras só para serviço interno (standalone, kind
+  # method, class internal) e só para um standalone que lista o emissor em trust.can_receive_from
+  _fa_vbad "sends_to em lista vazia" '    a2a:
+      sends_to: []
+      keys: [acme-1]' "não vazia"
+  _fa_vbad "sends_to em lista com 1º que não é receptor" '    a2a:
+      sends_to: [solo-x, core-x]
+      keys: [acme-1]' "não é receptor"
+  _fa_vbad "sends_to extra fora de serviço interno (sem class internal)" '    a2a:
+      sends_to: [core-x, solo-x]
+      keys: [acme-1]' "só vale para serviço interno"
+  _fa_vbad "sends_to extra que é porta" '    class: internal
+    aliases: [onion-acme]
+    rename_trigger: "renomear no teste"
+    a2a:
+      sends_to: [core-x, door-x]
+      keys: [acme-1]' "tem de ser standalone"
+  _fa_vbad "sends_to extra sem o par em can_receive_from" '    class: internal
+    aliases: [onion-acme]
+    rename_trigger: "renomear no teste"
+    a2a:
+      sends_to: [core-x, solo-x]
+      keys: [acme-1]' "exige 'acme' em solo-x.trust.can_receive_from"
+  _fa_solo_hears_acme() { python3 - "${reg}" <<'SOLOPY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+a = '    personality_summary: "outro membro"\n    specializations: []\n    personality_last_sync: 2026-10-15\n    trust: { can_receive_from: [core-x],'
+assert s.count(a) == 1
+open(p, "w").write(s.replace(a, a.replace("[core-x],", "[core-x, acme],")))
+SOLOPY
+  }
+  local _sl_mut; _sl_mut="$(mktemp)"
+  _fa_reg '    class: internal
+    aliases: [onion-acme]
+    rename_trigger: "renomear no teste"
+    a2a:
+      sends_to: [core-x, solo-x]
+      keys: [acme-1]'; _fa_solo_hears_acme
+  rc=0; out="$(bash "${mv}" "${reg}" 2>&1)" || rc=$?
+  if [ "${rc}" -eq 0 ]; then record_pass "federation-a2a: validador aceita sends_to em lista do serviço interno com o par declarado (SAC-1037)"
+  else record_fail "federation-a2a: validador lista do serviço interno" "rc=${rc} out='${out}'"; fi
+  # MUTANTE (par): sem a exigência do can_receive_from, o extra sem o par passa
+  LC_ALL=C sed -e 's/elif not isinstance(xr, list) or mid not in xr:/elif False:  # MUTANTE/' "${mv}" > "${_sl_mut}"
+  _fa_reg '    class: internal
+    aliases: [onion-acme]
+    rename_trigger: "renomear no teste"
+    a2a:
+      sends_to: [core-x, solo-x]
+      keys: [acme-1]'
+  rc=0; bash "${_sl_mut}" "${reg}" >/dev/null 2>&1 || rc=$?
+  if [ "$(grep -c '# MUTANTE' "${_sl_mut}")" = "1" ] && [ "${rc}" -eq 0 ]; then record_pass "federation-a2a: (MUT) sem a exigência do can_receive_from, o extra sem o par passa (a régua morde)"
+  else record_fail "federation-a2a: (MUT) can_receive_from do extra" "âncora não trocou 1 linha ou o mutante seguiu reprovando (rc=${rc})"; fi
+  # MUTANTE (class): sem a exigência do class internal, o extra de quem não é serviço interno passa
+  LC_ALL=C sed -e 's/ and m.get("class") == "internal"):/):  # MUTANTE/' "${mv}" > "${_sl_mut}"
+  _fa_reg '    a2a:
+      sends_to: [core-x, solo-x]
+      keys: [acme-1]'; _fa_solo_hears_acme
+  rc=0; bash "${_sl_mut}" "${reg}" >/dev/null 2>&1 || rc=$?
+  if [ "$(grep -c '# MUTANTE' "${_sl_mut}")" = "1" ] && [ "${rc}" -eq 0 ]; then record_pass "federation-a2a: (MUT) sem a exigência do class internal, o extra passa (a régua morde)"
+  else record_fail "federation-a2a: (MUT) class internal do extra" "âncora não trocou 1 linha ou o mutante seguiu reprovando (rc=${rc})"; fi
+  rm -f "${_sl_mut}"
   _fa_vbad "kid repetido no mesmo membro" '    a2a:
       sends_to: core-x
       keys: [acme-1, acme-1]' "repetido em a2a.keys"
@@ -34920,7 +34981,52 @@ members:
   - id: t2-x
     role: consumer
     parent: hub-a
+  # SAC-1037: serviço interno (method/internal) → standalone que o declara. sends_to em lista E escalar.
+  - id: svc-int
+    role: standalone
+    kind: method                # serviço sem repo
+    class: internal             # serviço do próprio Onion
+    a2a:
+      sends_to: [onion-evolve, solo-d, solo-e, hub-b]   # 1º = receptor principal
+  - id: svc-scalar
+    role: standalone
+    kind: method
+    class: internal
+    a2a:
+      sends_to: solo-d          # escalar
+  - id: svc-client
+    role: standalone
+    kind: method
+    class: client               # não é serviço interno
+    a2a:
+      sends_to: [onion-evolve, solo-d]
+  - id: svc-adopter
+    role: standalone
+    kind: adopter               # não é method
+    class: internal
+    a2a:
+      sends_to: [onion-evolve, solo-d]
+  - id: svc-nosend
+    role: standalone
+    kind: method
+    class: internal
+    trust:
+      sends_to: [solo-d]        # isca: sends_to FORA do bloco a2a não vale
+    a2a:
+      sends_to: onion-evolve
+  - id: solo-d
+    role: standalone
+    kind: adopter
+    trust:
+      can_receive_from: [onion-evolve, svc-int, svc-scalar, svc-client, svc-adopter, svc-nosend]   # comentário inline
+  - id: solo-e
+    role: standalone
+    kind: adopter
+    trust:
+      can_receive_from: [onion-evolve]
 YAML
+  # hub-b ouve o svc-int (para provar que a regra só vale com destino standalone)
+  sed -i 's/^      can_receive_from: \[onion-evolve, hub-a\]$/      can_receive_from: [onion-evolve, hub-a, svc-int]/' "${d}/docs/evolution/federation/members.yaml"
 
   local rc
   tt() { # tt <from> <to> <action> <exit-esperado> <label>
@@ -34959,6 +35065,42 @@ YAML
     record_pass "trust: --dry-run dá veredito sem gravar no log"
   else record_fail "trust: --dry-run" "esperava exit 0 sem trust-log.md; exit=${rc}, log $( [ -f "${d2}/docs/evolution/trust-log.md" ] && echo criado || echo ausente )"; fi
   rm -rf "${d2}"
+
+  # SAC-1037 — serviço interno do Onion (standalone, kind method, class internal) → standalone que o declara.
+  tt svc-int solo-d relay        0 "serviço interno → standalone declarado nos dois lados (sends_to em lista)"
+  tt svc-scalar solo-d advise    0 "serviço interno → standalone com sends_to escalar"
+  tt svc-client solo-d relay     1 "standalone method com class client segue sem canal lateral"
+  tt svc-adopter solo-d relay    1 "standalone class internal sem kind method segue sem canal lateral"
+  tt svc-nosend solo-d relay     1 "faltou o destino em a2a.sends_to (isca fora do bloco a2a não vale)"
+  tt svc-int solo-e relay        1 "faltou o emissor em trust.can_receive_from do destino"
+  tt svc-int solo-d correct      1 "correct fica fora da regra do serviço interno"
+  tt svc-int hub-b relay         1 "destino hub não entra pela regra do serviço interno"
+  local msg; msg="$(bash "${chk}" --from svc-nosend --to solo-d --action relay --repo "${d}" --dry-run 2>&1 || true)"
+  if printf '%s\n' "${msg}" | grep -q "svc-nosend.a2a.sends_to não inclui 'solo-d'"; then record_pass "trust: bloqueio do serviço interno nomeia o sends_to que falta"
+  else record_fail "trust: nomeia sends_to" "a recusa não nomeou o campo: ${msg}"; fi
+  msg="$(bash "${chk}" --from svc-int --to solo-e --action relay --repo "${d}" --dry-run 2>&1 || true)"
+  if printf '%s\n' "${msg}" | grep -q "solo-e.trust.can_receive_from não inclui 'svc-int'"; then record_pass "trust: bloqueio do serviço interno nomeia o can_receive_from que falta"
+  else record_fail "trust: nomeia can_receive_from" "a recusa não nomeou o campo: ${msg}"; fi
+  # Mutantes: cada condição da regra, removida, tem de virar AUTORIZADO em pelo menos um caso acima. A âncora de
+  # cada sed é conferida antes (sed que não casa devolve a cópia limpa, e o mutante «morreria» por nada).
+  local mut="$(mktemp)" mname mexpr mfrom mto mact anchor
+  while IFS='|' read -r mname anchor mexpr mfrom mto mact; do
+    if ! grep -qF -- "${anchor}" "${chk}"; then record_fail "trust: mutante ${mname}" "âncora ausente no script: ${anchor}"; continue; fi
+    sed -e "${mexpr}" "${chk}" > "${mut}"
+    if cmp -s "${chk}" "${mut}"; then record_fail "trust: mutante ${mname}" "o sed não mudou o script"; continue; fi
+    rc=0; bash "${mut}" --from "${mfrom}" --to "${mto}" --action "${mact}" --repo "${d}" --dry-run >/dev/null 2>&1 || rc=$?
+    if [ "${rc}" -eq 0 ]; then record_pass "trust: mutante ${mname} morde (${mfrom}→${mto} vira AUTORIZADO)"
+    else record_fail "trust: mutante ${mname}" "sobreviveu: ${mfrom}→${mto} [${mact}] seguiu rc ${rc}"; fi
+  done <<'MUT'
+sem-kind-method|[ "$FROM_KIND" = "method" ] && |s/\[ "\$FROM_KIND" = "method" \] \&\& //|svc-adopter|solo-d|relay
+sem-class-internal|[ "$(get_class "$FROM_ID")" = "internal" ]|s/\[ "\$(get_class "\$FROM_ID")" = "internal" \]/true/|svc-client|solo-d|relay
+sem-destino-standalone|[ "$TO_ROLE" = "standalone" ] && [ "$TO_KIND" != "source" ]|s/\[ "\$TO_ROLE" = "standalone" \] \&\& //|svc-int|hub-b|relay
+sem-correct-fora|[ "$ACTION" != "correct" ]; then|s/ \&\& \[ "\$ACTION" != "correct" \]; then$/; then/|svc-int|solo-d|correct
+sem-sends-to|if [ "$IN_SENDS" = "yes" ] && |s/if \[ "\$IN_SENDS" = "yes" \] \&\& /if /|svc-nosend|solo-d|relay
+sem-can-receive|&& [ "$CAN_RECEIVE" = "yes" ]; then|s/ \&\& \[ "\$CAN_RECEIVE" = "yes" \]; then/; then/|svc-int|solo-e|relay
+sends-to-sem-escopo-a2a|in_a2a && /^      sends_to:/|s/in_a2a \&\& \/^      sends_to:\//\/^      sends_to:\//|svc-nosend|solo-d|relay
+MUT
+  rm -f "${mut}"
 
   rm -rf "${d}"
 }

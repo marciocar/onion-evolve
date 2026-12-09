@@ -990,7 +990,7 @@ members:
     specializations: [webhooks, a2a]
     personality_last_sync: 2026-11-23
     a2a:
-      sends_to: onion-evolve
+      sends_to: [onion-evolve, onion-central]   # 1º = receptor principal (o core); onion-central pela fila local (SAC-1037, par do can_receive_from dela)
       keys: [watcher-onion-evolve-1]   # pinado em jwks/watcher-onion-evolve-1.pem (sha256:ee989e9a…fc86, RSA 3072), gerado pelo core em 2026-11-23 com a2a-keygen.sh; a privada fica em ~/.config/onion/a2a (0600)
     trust:
       can_receive_from: [onion-evolve]
@@ -1243,7 +1243,7 @@ members:
     specializations: [central-de-conversa, roteador-brain, conectores]
     personality_last_sync: 2026-12-08
     trust:
-      can_receive_from: [onion-evolve]
+      can_receive_from: [onion-evolve, watcher-onion-evolve]   # o vigia entrega o sinal do WhatsApp (SAC-1037, par do sends_to dele)
       can_advise_to: [onion-evolve]
       can_correct_to: []
       diary_readable_by: [onion-evolve]

@@ -172,6 +172,36 @@ get_kind() {
   ' "$MEMBERS"
 }
 
+# Obter class de um membro (internal | client | …). Mesmo leitor do kind; comentário inline cai.
+get_class() {
+  local ID="$1"
+  awk -v id="$ID" '
+    /^  - id:/ { found = ($NF == id) }
+    found && /^    class:/ { v = $0; sub(/#.*$/, "", v); sub(/^    class:[[:space:]]*/, "", v); gsub(/[[:space:]"\047]/, "", v); print v; exit }
+  ' "$MEMBERS"
+}
+
+# O destino está em a2a.sends_to do membro? sends_to é escalar (`sends_to: x`) ou lista (`sends_to: [x, y]`) e vive
+# a 6 espaços sob `a2a:`; o bloco a2a acaba na próxima chave a 4 espaços (senão um sends_to de outro bloco casaria).
+in_sends_to() {
+  local SEARCH="$1" MEMBER_ID="$2"
+  awk -v id="$MEMBER_ID" -v search="$SEARCH" '
+    /^  - id:/ { found = ($NF == id); in_a2a = 0; next }
+    !found { next }
+    /^    [^ ]/ { in_a2a = ($0 ~ /^    a2a:[[:space:]]*(#.*)?$/); next }
+    in_a2a && /^      sends_to:/ {
+      line = $0
+      sub(/#.*$/, "", line)
+      sub(/^      sends_to:/, "", line)
+      gsub(/[[:space:]"\047]/, "", line)
+      gsub(/[\[\]]/, "", line)
+      n = split(line, arr, ",")
+      for (i = 1; i <= n; i++) if (arr[i] == search) { print "yes"; exit }
+      exit
+    }
+  ' "$MEMBERS"
+}
+
 # Obter parent de um membro (o hub que o T2 adota). Mesmo leitor do role e do kind; comentário inline cai.
 get_parent() {
   local ID="$1"
@@ -354,6 +384,30 @@ if [ "$FROM_ROLE" = "hub" ] && [ "$TO_ROLE" = "hub" ] && [ "$ACTION" = "correct"
   REASON="Correção entre peers T1 exige intermediação do core. Enviar via core (relay → core → co-evolve → decide)."
   log_attempt "BLOQUEADO" "$REASON"
   echo "🚫 BLOQUEADO: $FROM_ID → $TO_ID [correct]" >&2
+  echo "   $REASON" >&2
+  exit 1
+fi
+
+# serviço interno do Onion → standalone que o declara (SAC-1037, 09/12): o vigia (kind method, class internal, sem
+# repo) entrega à central de conversa sem passar pelo core. Regra ESTREITA e de dois lados: o emissor declara o
+# destino em a2a.sends_to E o destino declara o emissor em trust.can_receive_from. Faltou um lado, cai no bloqueio
+# standalone abaixo, que nomeia o campo que falta. Só relay/advise; correct segue fora.
+if [ "$FROM_ROLE" = "standalone" ] && [ "$FROM_KIND" = "method" ] && [ "$(get_class "$FROM_ID")" = "internal" ] \
+   && [ "$TO_ROLE" = "standalone" ] && [ "$TO_KIND" != "source" ] && [ "$ACTION" != "correct" ]; then
+  IN_SENDS="$(in_sends_to "$TO_ID" "$FROM_ID")"
+  CAN_RECEIVE="$(id_in_list "$FROM_ID" "$TO_ID" "can_receive_from")"
+  if [ "$IN_SENDS" = "yes" ] && [ "$CAN_RECEIVE" = "yes" ]; then
+    log_attempt "AUTORIZADO" "serviço interno (method/internal) → standalone, declarado nos dois lados"
+    echo "✅ AUTORIZADO: $FROM_ID (standalone, method/internal) → $TO_ID (standalone) [$ACTION]"
+    echo "   Razão: '$TO_ID' está em $FROM_ID.a2a.sends_to e '$FROM_ID' está em $TO_ID.trust.can_receive_from (SAC-1037)."
+    exit 0
+  fi
+  MISSING=""
+  [ "$IN_SENDS" != "yes" ] && MISSING="$FROM_ID.a2a.sends_to não inclui '$TO_ID'"
+  [ "$CAN_RECEIVE" != "yes" ] && MISSING="${MISSING:+$MISSING; }$TO_ID.trust.can_receive_from não inclui '$FROM_ID'"
+  REASON="serviço interno → standalone exige os dois lados declarados: $MISSING"
+  log_attempt "BLOQUEADO" "$REASON"
+  echo "🚫 BLOQUEADO: $FROM_ID (standalone, method/internal) → $TO_ID [$ACTION]" >&2
   echo "   $REASON" >&2
   exit 1
 fi
