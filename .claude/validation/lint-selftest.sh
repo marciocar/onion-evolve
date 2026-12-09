@@ -5555,10 +5555,11 @@ run_kg_trace_resolve_selftests() {
     ' _ "$1" "$2" "$3" 2>&1 || true
   }
   _r84_says_cure() { grep -qF -- 'CURA:' <<< "$1" && grep -qF -- "${r84cmd}" <<< "$1"; }
-  local lint="${SCRIPT_DIR}/lint-artifacts.sh" l5d l5e l5p l5v
+  local lint="${SCRIPT_DIR}/lint-artifacts.sh" l5d l5e l5p l5v l5vp l5ep
   printf 'docs/x.md\tC_X\tdocs/onion/graph/g.kg.yaml\n' > "${d}/docs/onion/kg-read-index.tsv"
   l5d="$(_r84_run "${lint}" k1 inpr)"; l5v="$(_r84_run "${lint}" k0 inpr)"; l5p="$(_r84_run "${lint}" k1 postmerge)"
-  rm -f "${d}/docs/onion/kg-read-index.tsv"; l5e="$(_r84_run "${lint}" k1 inpr)"
+  l5vp="$(_r84_run "${lint}" k0 postmerge)"
+  rm -f "${d}/docs/onion/kg-read-index.tsv"; l5e="$(_r84_run "${lint}" k1 inpr)"; l5ep="$(_r84_run "${lint}" k1 postmerge)"
   # a forma ATÔMICA segue ensinada: `> docs/onion/kg-read-index.tsv` truncava o índice antes do erro
   if grep -q 'V\[HARD\].*DEFASADO' <<< "${l5d}" && grep -qF -- '--emit-index --out docs/onion/kg-read-index.tsv' <<< "${l5d}" \
      && ! grep -qF -- '--emit-index > ' <<< "${l5d}"; then
@@ -5566,9 +5567,12 @@ run_kg_trace_resolve_selftests() {
   else record_fail "kg-trace: (j5b) mensagem da REGRA 84" "${l5d:0:240}"; fi
   if _r84_says_cure "${l5d}" && grep -q 'V\[HARD\].*AUSENTE' <<< "${l5e}" && _r84_says_cure "${l5e}" \
      && grep -q 'V\[HARD\].*DEFASADO' <<< "${l5v}" && ! grep -qF -- '--emit-index' <<< "${l5v}" && grep -qF -- 'NÃO cura' <<< "${l5v}" \
-     && grep -q 'V\[SOFT\].*DEFASADO' <<< "${l5p}" && ! grep -qF -- 'git add' <<< "${l5p}"; then
-    record_pass "kg-trace: (j5c) a REGRA 84 dá a CURA com o comando e o git add no DEFASADO real e no AUSENTE; nunca no ramo rc 3 nem no postmerge"
-  else record_fail "kg-trace: (j5c) a recusa da REGRA 84 diz a cura onde ela cura" "def=${l5d:0:160} aus=${l5e:0:120} rc3=${l5v:0:120} pm=${l5p:0:120}"; fi
+     && grep -qF -- 'e estagie: : > docs/onion/kg-read-index.tsv && git add' <<< "${l5v}" \
+     && grep -q 'V\[SOFT\].*DEFASADO' <<< "${l5p}" && ! grep -qF -- 'git add' <<< "${l5p}" \
+     && grep -q 'V\[SOFT\].*NÃO cura' <<< "${l5vp}" && ! grep -qF -- 'git add' <<< "${l5vp}" \
+     && grep -q 'V\[HARD\].*AUSENTE' <<< "${l5ep}" && ! grep -qF -- 'git add' <<< "${l5ep}" && grep -qF -- 'REGRA 124' <<< "${l5ep}"; then
+    record_pass "kg-trace: (j5c) a REGRA 84 dá a CURA com o comando e o git add no DEFASADO real e no AUSENTE; no rc 3 manda esvaziar; no postmerge nunca manda estagiar"
+  else record_fail "kg-trace: (j5c) a recusa da REGRA 84 diz a cura onde ela cura" "def=${l5d:0:160} aus=${l5e:0:120} rc3=${l5v:0:120} pm=${l5p:0:120} rc3pm=${l5vp:0:120} auspm=${l5ep:0:120}"; fi
   local mlint="${mut}/lint-mut.sh" mbit="" mexpr
   for mexpr in 's#bash \.claude/validation/kg-trace\.sh \. --emit-index --out docs/onion/kg-read-index\.tsv && git add docs/onion/kg-read-index\.tsv#(comando removido)#' \
                's#CURA: #Nota: #g'; do

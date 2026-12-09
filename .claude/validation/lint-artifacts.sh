@@ -2854,7 +2854,12 @@ check_kg_read_index_sync() {
   fi
   rm -f "${gen_err}"
   if [ ! -f "${idx}" ]; then
-    violation "HARD" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): índice AUSENTE — o hook da perna de leitura fica calado para o corpus inteiro. CURA: o índice é projeção GERADA; não use --no-verify, gere da raiz do repo e estagie: ${_r84_cmd} ${_r84_atomic}."
+    if [ "${PROJECTION_MODE:-}" = postmerge ]; then
+      # no postmerge o PR não estagia projeção (REGRA 124): quem gera o índice é o escritor pós-merge, na main
+      violation "HARD" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): índice AUSENTE — o hook da perna de leitura fica calado para o corpus inteiro. Neste repo a projeção é do escritor pós-merge: não a estagie neste PR (a REGRA 124 barra); ela nasce na main no próximo merge."
+    else
+      violation "HARD" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): índice AUSENTE — o hook da perna de leitura fica calado para o corpus inteiro. CURA: o índice é projeção GERADA; não use --no-verify, gere da raiz do repo e estagie: ${_r84_cmd} ${_r84_atomic}."
+    fi
     return
   fi
   if ! printf '%s\n' "${new_index}" | LC_ALL=C diff -q - "${idx}" >/dev/null 2>&1; then
@@ -2890,7 +2895,10 @@ check_kg_read_index_sync() {
     # por merge (gêmeo, develop) sem nenhum `.kg.yaml` staged, então o auto-fix do pre-commit não dispara, e o time
     # do hub fugiu pelo --no-verify. Agora a recusa abre pela cura copiável, com o `git add`.
     if [ "${_diverge}" -eq 1 ]; then
-      violation "$(_drift_sev)" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): $(_drift_tag)índice DEFASADO vs os \`trace:\` do corpus: o gerador NÃO achou trace de arquivo nenhum e o índice commitado tem linhas. Os \`trace:\` sumiram ou um grafo ficou ilegível (a REGRA 55 diz qual). Regenerar NÃO cura aqui: o gerador sai rc 3 e deixa o índice intacto. Conserte o grafo; se os traces saíram de propósito, esvazie à mão e estagie: : > docs/onion/kg-read-index.tsv && git add docs/onion/kg-read-index.tsv"
+      # no postmerge o PR não estagia projeção (REGRA 124) e o escritor pós-merge não esvazia o índice (sai rc 3)
+      local _r84_empty=' e estagie: : > docs/onion/kg-read-index.tsv && git add docs/onion/kg-read-index.tsv'
+      [ "${PROJECTION_MODE:-}" = postmerge ] && _r84_empty=', na main: neste regime o PR não estagia projeção (a REGRA 124 barra) e o escritor pós-merge não esvazia o índice'
+      violation "$(_drift_sev)" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): $(_drift_tag)índice DEFASADO vs os \`trace:\` do corpus: o gerador NÃO achou trace de arquivo nenhum e o índice commitado tem linhas. Os \`trace:\` sumiram ou um grafo ficou ilegível (a REGRA 55 diz qual). Regenerar NÃO cura aqui: o gerador sai rc 3 e deixa o índice intacto. Conserte o grafo; se os traces saíram de propósito, esvazie à mão da raiz do repo${_r84_empty}"
     elif [ "${PROJECTION_MODE:-}" = postmerge ]; then
       violation "$(_drift_sev)" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): $(_drift_tag)índice DEFASADO vs os \`trace:\` do corpus; não o regenere neste PR."
     else
