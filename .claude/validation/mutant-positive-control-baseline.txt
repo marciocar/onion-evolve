@@ -1,7 +1,7 @@
 # Linha de base da catraca do controle positivo de mutante (SAC-1002).
 # Escopo (família da lint-selftest.sh, ou helper de topo pelo nome) que grava mutante numa CÓPIA do motor e não
 # declara controle positivo (_prove_mutation, ops/mutate-and-restore.sh, _mutant_clean_control ou
-# «# controle-positivo: <razão>»). Cada linha foi MEDIDA pela sonda do card: os sítios de mutação trocados por `cat`
+# «# controle-positivo: <razão>»). Cada linha diz o que a sonda do card mediu (ou que NÃO mediu): os sítios trocados por `cat`
 # do motor (o mesmo arranjo, sem mutação), rodada contra a bancada sem a troca nas mesmas famílias. A evidência
 # conta os casos que viraram ✗ só com a troca, pelo prefixo do caso. A sonda cobre os sítios que ela soube
 # neutralizar; sítio de mutante fora dela segue sem prova (declarado no resíduo da REGRA 56 do SAC-1002).
@@ -58,16 +58,16 @@ remeasure_contract	sonda 2026-12-08: 2 caso(s) de remeasure-contract viraram ✗
 update_base_and_deny	sonda 2026-12-08: 1 caso(s) de update-base-deny viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
 decide	sonda 2026-12-08: 2 caso(s) de decide viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
 cycle_map	sonda 2026-12-08: 1 caso(s) de cycle_map viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
-_judge_consolo_dissect_cases	sonda 2026-12-09: 13 caso(s) de dissect viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
-_judge_consolo_json_cases	sonda 2026-12-09: 15 caso(s) de research-workflow viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
-_judge_consolo_seal_case	sonda 2026-12-09: 2 caso(s) de census-seal viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
-_judge_empty_field_dissect_cases	sonda 2026-12-09: 13 caso(s) de dissect viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
-_judge_overcoming_dissect_cases	sonda 2026-12-09: 13 caso(s) de dissect viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
-_judge_overcoming_research_cases	sonda 2026-12-09: 15 caso(s) de research-workflow viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
-_judge_overcoming_seal_case	sonda 2026-12-09: 2 caso(s) de census-seal viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
-_judge_pieces_dissect_cases	sonda 2026-12-09: 13 caso(s) de dissect viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
+_judge_consolo_dissect_cases	helper de topo da família dissect: a sonda 2026-12-09 virou ✗ 13 caso(s) de dissect na família inteira (contagem da família, não do helper; refutador: ao menos 1 caso do próprio helper virou)
+_judge_consolo_json_cases	helper de topo da família research_workflow: a sonda 2026-12-09 virou ✗ 15 caso(s) de research-workflow na família inteira (contagem da família, não do helper; refutador: ao menos 1 caso do próprio helper virou)
+_judge_consolo_seal_case	helper de topo da família census_seal: a sonda 2026-12-09 virou ✗ 2 caso(s) de census-seal na família inteira (contagem da família, não do helper; refutador: ao menos 1 caso do próprio helper virou)
+_judge_empty_field_dissect_cases	helper de topo da família dissect: a sonda 2026-12-09 virou ✗ 13 caso(s) de dissect na família inteira (contagem da família, não do helper; refutador: ao menos 1 caso do próprio helper virou)
+_judge_overcoming_dissect_cases	helper de topo da família dissect: a sonda 2026-12-09 virou ✗ 13 caso(s) de dissect na família inteira (contagem da família, não do helper; refutador: ao menos 1 caso do próprio helper virou)
+_judge_overcoming_research_cases	helper de topo da família research_workflow: a sonda 2026-12-09 virou ✗ 15 caso(s) de research-workflow na família inteira (contagem da família, não do helper; refutador: ao menos 1 caso do próprio helper virou)
+_judge_overcoming_seal_case	helper de topo da família census_seal: a sonda 2026-12-09 virou ✗ 2 caso(s) de census-seal na família inteira (contagem da família, não do helper; refutador: ao menos 1 caso do próprio helper virou)
+_judge_pieces_dissect_cases	helper de topo da família dissect: a sonda 2026-12-09 virou ✗ 13 caso(s) de dissect na família inteira (contagem da família, não do helper; refutador: ao menos 1 caso do próprio helper virou)
 _og_mutate	helper do research_workflow e do _og_probe; com ele neutralizado (cat), 15 casos do research-workflow viraram ✗ na sonda de 2026-12-09
-_vendor_scrub_binary_cases	sonda 2026-12-09: 2 caso(s) de vendor-scrub viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
+_vendor_scrub_binary_cases	helper de topo da família vendor_scrub: a sonda 2026-12-09 virou ✗ 2 caso(s) de vendor-scrub na família inteira (contagem da família, não do helper; refutador: ao menos 1 caso do próprio helper virou)
 a2a_revocation	sonda 2026-12-09: 3 caso(s) de a2a-revocation viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
 adopter_gate	sonda 2026-12-09: 3 caso(s) de adopter-gate viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
 adopter_guard_core	sonda 2026-12-09: 1 caso(s) de adopter-guard-core viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
@@ -80,7 +80,7 @@ env_exposure	sonda 2026-12-09: 2 caso(s) de env-exposure viraram ✗ com a cópi
 gokapi_oidc	sonda 2026-12-09: 1 caso(s) de gokapi-oidc viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
 kg_born_marker	sonda 2026-12-09: 1 caso(s) de kg-born-marker viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
 kg_coverage	sonda 2026-12-09: 1 caso(s) de kg-provenance viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
-kg_writer_backup	controle positivo próprio: o harness roda a linha de base da cópia e, vermelha, não julga mutante («linha de base vermelha: mutante não julgado», visto na base de 2026-12-09)
+kg_writer_backup	NÃO MEDIDO pela sonda: a linha de base do harness roda o motor VIVO no lugar (não a cópia) e saiu vermelha no caso hup-durante-a-cifra, então o harness não julgou mutante; o motor não acha irmão pelo próprio dir (SELF constante), risco baixo; medir quando a família ficar verde
 merge_skip_ci	não é mutante: o sed -i edita arquivos de um repo-fixture para fazer a main andar
 plugin_write_guard	sonda 2026-12-09: 235 caso(s) de plugin-write-guard viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
 preflight_families	não é mutante no motor: o sed -i edita uma bancada-fixture; a sonda virou 3 casos
