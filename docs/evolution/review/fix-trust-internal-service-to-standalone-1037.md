@@ -2,19 +2,19 @@
 branch: fix/trust-internal-service-to-standalone-1037
 pr: pendente
 date: 2026-12-09
-reviewed_diff_sha256: 049e6ddaca4bd39246b6de2d7f210781666c357a3adbc715c2a9423b4685c5eb
+reviewed_diff_sha256: pendente
 reviewed_code_sha256: e088d3f746c135138b58474e2eb405b4c133d6b3d5d53d6a5526ce16fc14f4d6
-reviewed_head: 760367d61
-findings_total: 21
-findings_real: 19
+reviewed_head: a07919e54
+findings_total: 22
+findings_real: 20
 findings_blocking: 2
-tokens: 635333
-duration_min: 14
+tokens: 713335
+duration_min: 15
 findings_fixed: 16
 verdict: REJECTED_AND_FIXED
 elenxo: true
 reviewer: refutador isolado só leitura (general-purpose, mktemp), 5 passadas, lentes maquinaria e «o artefato mente?»
-nota: "5 passadas (heads 0ed61b1dc, e53c6ed7a, 8554eee29, bc3a5acb2, 760367d61); a 5ª rodou duas vezes (a 1ª saiu sem texto final por 69 min e ficou fora da soma de duração e de tokens). real = 21 menos 2 não verificáveis. PR é CATRACA (members.yaml): merge só com «pode rodar» do maestro."
+nota: "6 passadas (a 6ª, no head a07919e54, revisou o delta da cura de CI: here-string no lugar de printf|grep -q, APROVADO; heads anteriores 0ed61b1dc, e53c6ed7a, 8554eee29, bc3a5acb2, 760367d61); a 5ª rodou duas vezes (a 1ª saiu sem texto final por 69 min e ficou fora da soma de duração e de tokens). real = 21 menos 2 não verificáveis. PR é CATRACA (members.yaml): merge só com «pode rodar» do maestro."
 ---
 
 # Passada adversarial: `fix/trust-internal-service-to-standalone-1037`
@@ -72,6 +72,8 @@ script do commit e53c6ed7a e dão rc 1 agora (medido). federation_a2a (133/133):
 (can_receive_from do extra, class internal).
 
 ## Limites declarados
+
+- (6ª passada, non-blocking) Nos dois casos novos da bancada, o `.` de `svc-nosend.a2a.sends_to` é regex e casa qualquer caractere. O resto da frase fixa segue exigido; `grep -qF` deixaria literal. Não muda o resultado em relação ao head revisado antes.
 
 - O `id_in_list` (awk) dos ramos antigos segue lendo campo dentro de string de várias linhas: SAC-1042.
 - O validador ainda aceita âncora/alias no registro (o gate do serviço interno recusa): SAC-1042.
