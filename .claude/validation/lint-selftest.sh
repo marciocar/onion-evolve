@@ -29364,7 +29364,7 @@ STUB
       tw8) _twin=residue-other; _tw_lbl="o gêmeo traz o resíduo da mãe com outro conteúdo ⇒ recusa"; _tw_want=1; _tw_txt="diferente do PR da mãe" ;;
       tw9) _twin=empty; _pulls="$(_twpull 6 open null)"; _tw_lbl="mãe e gêmeo sem código (só o resíduo) ⇒ recusa"; _tw_want=1; _tw_txt="não tem código no patch" ;;
       tw10) _pulls="$(_twpull 5 closed '"2026-12-01T00:00:00Z"' fork/repo)"; _tw_lbl="PR de mesma head vindo de outro repo ⇒ não é a mãe"; _tw_want=1; _tw_txt="não achei PR aberto ou mergeado da mãe" ;;
-      tw11) _ref=feat/qualquer; _tw_lbl="lib editada na árvore (fora da main) não decide quem é gêmeo"; _tw_want=1; _tw_txt="não traz o resíduo docs/evolution/review/feat-qualquer.md"
+      tw11) _ref=hotfix/outro-develop; _tw_lbl="lib editada na árvore (fora da main) não decide quem é a mãe"; _tw_want=1; _tw_txt="é gêmeo de hotfix/outro, e não achei PR"
             printf '\nonion_r56_twin_parent() { printf "hotfix/fix1\\n"; }\n' >> "${fc}/.claude/validation/onion-regen-lib.sh" ;;
     esac
     cp "${_twd}/${_twin}.json" "${_twd}/999.json"
@@ -37763,6 +37763,9 @@ run_r56_twin_residue_selftests() {
       printf 'nota: sem campo\n' > .claude/.onion-version
       o="$( . "${_g}/onion-regen-lib.sh" && onion_r56_base_branch feat/x )"
       [ "${o}" = main ] || { echo "FALHA 0b carimbo sem o campo: a base tem de ser main, deu: ${o}"; exit 0; }
+      # (n) nome com caractere fora de [A-Za-z0-9._/-] não é gêmeo (aspas desfaziam o filtro jq da mãe no merge remoto)
+      if ( . "${_g}/onion-regen-lib.sh" && onion_r56_twin_parent 'hotfix/a"or(true)or"-develop' >/dev/null ); then
+        echo "FALHA n nome com aspas aceito como gêmeo"; exit 0; fi
       # o adotante em GitFlow: o carimbo declara a integração (sem role, para a guarda julgar)
       printf 'integration_branch: develop\n' > .claude/.onion-version && git add -A && git commit -qm carimbo && git branch -f develop main
       git checkout -q develop && echo d1 > d.txt && git add d.txt && git commit -qm "develop anda"
@@ -37834,7 +37837,7 @@ run_r56_twin_residue_selftests() {
   }
   local _v="${REPO_ROOT}/.claude/validation" _o _ok=1 _d; _d="$(mktemp -d)"
   _o="$(_tw_run "${_v}")"
-  if [ "${_o}" = OK ]; then _ok=0; record_pass "r56-twin: o gêmeo herda o resíduo da mãe só com a prova inteira (a,b); recusa código diferente (c), linha movida (i), resíduo trazido diferente (g2), verdict (e), sem hash de código (f), diff pendente (f2), fora do esquema (j), mãe mudada depois (k); não procura fora da convenção nem sem a ref da mãe (d,g); o core e o carimbo sem o campo seguem com base main (0,0b); a mãe se mede contra a produção com a main à frente (a)"
+  if [ "${_o}" = OK ]; then _ok=0; record_pass "r56-twin: o gêmeo herda o resíduo da mãe só com a prova inteira (a,b); recusa código diferente (c), linha movida (i), resíduo trazido diferente (g2), verdict (e), sem hash de código (f), diff pendente (f2), fora do esquema (j), mãe mudada depois (k); não procura fora da convenção nem sem a ref da mãe (d,g); o core e o carimbo sem o campo seguem com base main (0,0b); a mãe se mede contra a produção com a main à frente (a); nome com aspas não é gêmeo (n)"
   else record_fail "r56-twin: o gêmeo do hotfix e o resíduo da mãe" "${_o}"; fi
   # o par guarda × pr-finalize: a linha que o _twin_ok do motor procura é a que a guarda imprime
   if grep -qF 'casando com o código deste gêmeo (O1)' "${_v}/review-artifact-check.sh" \
@@ -37857,6 +37860,7 @@ run_r56_twin_residue_selftests() {
 #TWMUT onion-regen-lib.sh¦s/^  case " APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS " in/  case " APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS ${verd} " in/¦sem conferir o verdict da mãe (e)
 #TWMUT onion-regen-lib.sh¦s/^  LC_ALL=C grep -qE '^\[0-9a-f\]{64}\$' <<< "\${rdiff}" \\$/  true \\/¦sem exigir o diff da mãe carimbado (f2)
 #TWMUT onion-regen-lib.sh¦s/^  \[ -f "\${root}\/.claude\/.onion-version" \] || { printf 'main\\n'; return 0; }$/  :/¦o core sem carimbo seguindo a develop local (0)
+#TWMUT onion-regen-lib.sh¦s/^  \[\[ "\${m}" =~ .*$/  :/¦sem fechar o conjunto de caracteres do nome (n)
 #TWMUT onion-regen-lib.sh¦s/^  if onion_r56_twin_parent "\${br}" >\/dev\/null || /  if false || /¦o gêmeo com prefixo hotfix medido contra a produção (b)
 #TWMUT onion-regen-lib.sh¦s/^    res="\$(awk '\/^integration_branch:\/.*$/    res="$(bash "${_ONION_LIB_DIR}\/resolve-integration-branch.sh" "${root}" 2>\/dev\/null)"/¦a integração lida das refs locais, não do carimbo (0b)
 #TWMUT onion-regen-lib.sh¦s/onion_codehash_at "\${rel}" "\${mref}" "\${m}" 2>/onion_codehash_at "${rel}" "${mref}" 2>/¦a mãe medida contra a base do gêmeo (a)

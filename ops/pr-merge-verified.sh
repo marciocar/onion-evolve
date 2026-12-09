@@ -831,9 +831,13 @@ _guard_hits() { # stdin = os arquivos do PR; imprime os que são guarda
 # pr-ready, que extrai esta função) a ponta é a origin/main deste clone. Quem chama apaga o arquivo.
 _r56_lib() {
   local _tip _f
-  _tip="$(declare -F _pmv_main_tip >/dev/null && _pmv_main_tip)"
-  [ -n "${_tip}" ] || _tip="$(git --no-replace-objects -C "${_PMV_DIR}" rev-parse -q --verify refs/remotes/origin/main 2>/dev/null)"
-  [ -n "${_tip}" ] || return 1
+  # no verificado, SÓ a ponta remota (vazia ⇒ recusa, como o _ratchet_self_is_main); a origin/main local só no pr-ready,
+  # que não tem o _pmv_main_tip e só aconselha (3ª passada isolada)
+  if declare -F _pmv_main_tip >/dev/null; then _tip="$(_pmv_main_tip)"
+  else _tip="$(git --no-replace-objects -C "${_PMV_DIR}" rev-parse -q --verify refs/remotes/origin/main 2>/dev/null)"; fi
+  [ -n "${_tip}" ] || { _R56_LIB_WHY="a ponta da main do core não se leu no remoto"; return 1; }
+  git --no-replace-objects -C "${_PMV_DIR}" cat-file -e "${_tip}^{commit}" 2>/dev/null \
+    || { _R56_LIB_WHY="o commit ${_tip:0:12} da ponta da main não está neste clone (git fetch origin main)"; return 1; }
   _f="$(mktemp)" || return 1
   git --no-replace-objects -C "${_PMV_DIR}" show "${_tip}:.claude/validation/onion-regen-lib.sh" > "${_f}" 2>/dev/null \
     || { rm -f "${_f}"; return 1; }
@@ -860,7 +864,12 @@ _r56_pr_code_id() {
 # ${HEAD_REF}) é gêmeo com o código da mãe · rc 1 e o porquê no stdout quando é gêmeo e não casa · rc 3 = não é gêmeo
 _r56_twin_remote() {
   local _slug="$1" _lib _m _mrel _trel _row _mpr _msha _ma _tw _a _b _ms _ts
-  _lib="$(_r56_lib)" || { echo "não li a onion-regen-lib.sh da ponta da main do core: a convenção do gêmeo não se lê"; return 1; }
+  # forma barata antes da rede: nome fora das duas formas da convenção não é gêmeo, e não lê lib nenhuma (3ª passada)
+  case "${HEAD_REF}" in hotfix-twin/?*|hotfix/?*-develop) ;; *) return 3 ;; esac
+  _R56_LIB_WHY=""
+  _r56_lib > "${_R56_OUT:=$(mktemp)}" 2>/dev/null && _lib="$(cat "${_R56_OUT}")"; rm -f "${_R56_OUT}"; unset _R56_OUT
+  [ -n "${_lib}" ] || {
+    echo "não li a onion-regen-lib.sh da ponta da main do core (${_R56_LIB_WHY:-git show falhou}): a convenção do gêmeo não se lê"; return 1; }
   _m="$( . "${_lib}" >/dev/null 2>&1 && onion_r56_twin_parent "${HEAD_REF}" )" || { rm -f "${_lib}"; return 3; }
   rm -f "${_lib}"
   _mrel="docs/evolution/review/${_m//\//-}.md"; _trel="docs/evolution/review/${HEAD_REF//\//-}.md"
