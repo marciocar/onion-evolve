@@ -17,6 +17,7 @@ Saída: uma linha `ok   …` por caso verde e, no fim, `FALHA (n):` com uma linh
 import concurrent.futures
 import copy
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -779,9 +780,42 @@ def one_rc3(src, case):
         shutil.rmtree(t, ignore_errors=True)
 
 
+# o MOTIVO da recusa do gatilho, conferido pelo texto: os casos acima conferem só o código, e duas linhas da lista branca
+# recusam com o mesmo código por motivos diferentes (refutador isolado do SAC-1028: a linha da forma canônica do
+# --edge-type ficava sem catraca, o mutante dela passava verde). Cada par: os args e um trecho exigido no motivo.
+REASON_CASES = [
+    (["--around", "E_N0", "--edge-type", "supersedes"], "escreva um tipo por opção, em maiúsculas (--edge-type SUPERSEDES)"),
+    (["--around", "E_N0", "--edge-type", "constrains"], "(--edge-type CONSTRAINS); e no gatilho com --around só vale SUPERSEDES"),
+    (["--around", "E_N0", "--edge-type", "SUPERSEDES,CONSTRAINS"], "(--edge-type SUPERSEDES --edge-type CONSTRAINS)"),
+    (["--file", "f", "--status", "superseded", "--edge-type", "SUPERSEDES"], "--edge-type SUPERSEDES sem --around"),
+    (["--file", "f", "--status", "superseded", "--depth", "2"], "--depth sem --around"),
+    (["--file", "f", "--status", "superseded", "--direction", "in"], "--direction sem --around"),
+    (["--around", "E_N0", "--edge-type", "CONSTRAINS"], "com --around, só SUPERSEDES"),
+]
+REASON_PROBE = """import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("dissect_check", sys.argv[1])
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+print(json.dumps([m.trigger_whitelist(a) for a in json.loads(sys.argv[2])]))"""
+
+
+def reason_failures():
+    """confere o texto do motivo de cada REASON_CASES chamando trigger_whitelist num subprocesso (o import do checador
+    resolve as ferramentas do KG-SSOT pela raiz do repo); devolve a lista de falhas"""
+    r = subprocess.run([sys.executable, "-I", "-B", "-c", REASON_PROBE, os.path.join(SRC, CHECK_PY),
+                        json.dumps([a for a, _ in REASON_CASES])], capture_output=True, text=True, cwd=SRC)
+    try:
+        got = json.loads(r.stdout)
+    except ValueError:
+        return ["MOTIVO: a sonda da lista branca não devolveu JSON (rc %s): %s" % (r.returncode, r.stderr.strip()[:200])]
+    return ["MOTIVO: %s deu %r; exigido o trecho %r" % (a, w, want)
+            for (a, want), w in zip(REASON_CASES, got) if want not in (w or "")]
+
+
 def main():
     src = open(os.path.join(SRC, CHECK_PY), encoding="utf-8").read()
-    fails = []
+    fails = reason_failures()
+    if not fails:
+        print("ok   motivo: os %d motivos da lista branca do gatilho conferem pelo texto" % len(REASON_CASES))
     emitted = codes_in(src)
     covered = {c for _, c, _, _, _ in CASES if c}
     missing = sorted(c for _, c in emitted if c not in covered)
