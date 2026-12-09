@@ -817,48 +817,66 @@ _guard_hits() { # stdin = os arquivos do PR; imprime os que são guarda
 # Medido no hub em 09/12: o gêmeo (`hotfix/<n>-develop`, a cópia da correção para a integração) não traz resíduo, e os
 # gates pelo nome da branch o recusavam com o código já revisado na mãe. Aqui o PR que não traz o resíduo próprio e está
 # na convenção da lib (onion_r56_twin_parent) vale pelo resíduo da MÃE, lido no head do PR dela, se o código dos dois PRs
-# é o MESMO: o patch por arquivo que o forge devolve (pulls/<n>/files), com o contexto e sem os números do `@@`, fora o
-# resíduo da mãe, as projeções geradas,
-# o carimbo do ciclo e o índice da KB; o blob sha no lugar do patch que o forge omite (binário, arquivo grande).
+# é o MESMO: o patch por arquivo que o forge devolve (pulls/<n>/files), com o contexto e sem os números do `@@`, fora só
+# os dois resíduos; o blob sha no lugar do patch que o forge omite (binário, arquivo grande).
 # POR QUE NÃO o reviewed_code_sha256 do resíduo: medido no hub, 0 de 161 resíduos o têm (lá não há pr-finalize), e a
 # fórmula local (onion_codehash) não se reproduz pelo forge. O resíduo da mãe segue julgado inteiro, pelas regras de cada
 # chamador (verdict aceito, diff carimbado, e no merge da sessão o elenxo isolado).
-# TETO DECLARADO: o PR da mãe é o mais recente com head <mãe> no mesmo repo; vizinhança diferente na integração recusa o
-# cherry-pick legítimo (o gêmeo traz resíduo próprio, como antes); a projeção gerada se julga pelas regras dela.
-# _r56_lib → o caminho da onion-regen-lib.sh (ONION_R56_LIB força; senão a irmã do motor, em ../.claude/validation)
-_r56_lib() { printf '%s\n' "${ONION_R56_LIB:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)/.claude/validation/onion-regen-lib.sh}"; }
-# _r56_pr_code_id <slug> <pr> <caminho excluído> → sha256 das linhas +/− por arquivo do PR; rc≠0 = não li
+# TETO DECLARADO: o PR da mãe é o mais recente, aberto ou mergeado, com head <mãe> no mesmo repo; vizinhança diferente na
+# integração, ou projeção gerada que o gêmeo regenerou diferente, recusa o cherry-pick legítimo (o gêmeo traz resíduo
+# próprio, como antes da O1).
+# _r56_lib → o caminho de uma cópia TEMPORÁRIA da onion-regen-lib.sh da PONTA DA MAIN do core (a mesma que o
+# _ratchet_self_is_main lê), nunca a da árvore nem a de uma env (achado bloqueante da 2ª passada isolada: a lib decide
+# quem é gêmeo e o que entra no id, e uma cópia editada fazia os dois PRs darem o mesmo id). Fora do verificado (o
+# pr-ready, que extrai esta função) a ponta é a origin/main deste clone. Quem chama apaga o arquivo.
+_r56_lib() {
+  local _tip _f
+  _tip="$(declare -F _pmv_main_tip >/dev/null && _pmv_main_tip)"
+  [ -n "${_tip}" ] || _tip="$(git --no-replace-objects -C "${_PMV_DIR}" rev-parse -q --verify refs/remotes/origin/main 2>/dev/null)"
+  [ -n "${_tip}" ] || return 1
+  _f="$(mktemp)" || return 1
+  git --no-replace-objects -C "${_PMV_DIR}" show "${_tip}:.claude/validation/onion-regen-lib.sh" > "${_f}" 2>/dev/null \
+    || { rm -f "${_f}"; return 1; }
+  printf '%s\n' "${_f}"
+}
+# _r56_pr_files <slug> <pr> → «arquivo<TAB>status<TAB>anterior<TAB>blob<TAB>patch em base64», uma linha por arquivo
+_r56_pr_files() {
+  gh api --paginate "repos/$1/pulls/$2/files?per_page=100" \
+    --jq '.[] | [.filename, .status, (.previous_filename // "-"), .sha, ((.patch // "") | @base64)] | @tsv' 2>/dev/null
+}
+# _r56_pr_code_id <linhas do _r56_pr_files> <resíduo da mãe> <resíduo do gêmeo> → sha256 do patch por arquivo, com o
+# contexto e sem os números do `@@`, fora SÓ os dois resíduos (achado da 2ª passada: a lista de projeções do core não vale
+# no repo alheio, onde as regras delas não rodam). Vazio de arquivos dá o sha do vazio, que o chamador recusa.
 _r56_pr_code_id() {
-  local _lib _raw
-  _lib="$(_r56_lib)"; [ -r "${_lib}" ] || return 1
-  _raw="$(gh api --paginate "repos/$1/pulls/$2/files?per_page=100" \
-    --jq '.[] | [.filename, .status, (.previous_filename // "-"), .sha, ((.patch // "") | @base64)] | @tsv' 2>/dev/null)" || return 1
-  [ -n "${_raw}" ] || return 1
-  ( . "${_lib}" || exit 1
-    while IFS=$'\t' read -r _f _st _pf _sha _p; do
-      [ -n "${_f}" ] && [ "${_f}" != "$3" ] || continue
-      onion_is_generated "${_f}" && continue
-      case "${_f}" in "${ONION_CYCLE_STAMP_DIR}"/*|docs/knowledge-base/index.md) continue ;; esac
-      printf 'file %s %s %s\n' "${_f}" "${_st}" "${_pf}"
-      # o patch inteiro, com o CONTEXTO e sem os números do `@@` (achado da passada isolada: só as linhas +/− aceitavam a
-      # mesma linha movida para antes da checagem); vizinhança diferente na integração recusa (teto declarado)
-      if [ -z "${_p}" ]; then printf 'blob %s\n' "${_sha}"
-      else base64 -d <<< "${_p}" | LC_ALL=C sed -e 's/^@@ [^@]* @@.*/@@/'; fi
-    done <<< "$(LC_ALL=C sort <<< "${_raw}")" ) | sha256sum | cut -c1-64
+  local _f _st _pf _sha _p
+  while IFS=$'\t' read -r _f _st _pf _sha _p; do
+    [ -n "${_f}" ] && [ "${_f}" != "$2" ] && [ "${_f}" != "$3" ] || continue
+    printf 'file %s %s %s\n' "${_f}" "${_st}" "${_pf}"
+    if [ -z "${_p}" ]; then printf 'blob %s\n' "${_sha}"
+    else base64 -d <<< "${_p}" | LC_ALL=C sed -e 's/^@@ [^@]* @@.*/@@/'; fi
+  done <<< "$(LC_ALL=C sort <<< "$1")" | sha256sum | cut -c1-64
 }
 # _r56_twin_remote <slug> → rc 0 e «<resíduo da mãe>\t<head do PR da mãe>\t<PR da mãe>» quando o PR #${PR} (branch
 # ${HEAD_REF}) é gêmeo com o código da mãe · rc 1 e o porquê no stdout quando é gêmeo e não casa · rc 3 = não é gêmeo
 _r56_twin_remote() {
-  local _slug="$1" _lib _m _mrel _row _mpr _msha _a _b
-  _lib="$(_r56_lib)"
-  [ -r "${_lib}" ] || { echo "a lib ${_lib} não está ao alcance: a convenção do gêmeo não se lê"; return 1; }
-  _m="$( . "${_lib}" && onion_r56_twin_parent "${HEAD_REF}" )" || return 3
-  _mrel="docs/evolution/review/${_m//\//-}.md"
-  _row="$(gh api "repos/${_slug}/pulls?head=${_slug%%/*}:${_m}&state=all&per_page=5" --jq '.[0] // empty | "\(.number)\t\(.head.sha)"' 2>/dev/null)"
-  [ -n "${_row}" ] || { echo "é gêmeo de ${_m}, e não achei o PR da mãe em ${_slug}"; return 1; }
+  local _slug="$1" _lib _m _mrel _trel _row _mpr _msha _ma _tw _a _b _ms _ts
+  _lib="$(_r56_lib)" || { echo "não li a onion-regen-lib.sh da ponta da main do core: a convenção do gêmeo não se lê"; return 1; }
+  _m="$( . "${_lib}" >/dev/null 2>&1 && onion_r56_twin_parent "${HEAD_REF}" )" || { rm -f "${_lib}"; return 3; }
+  rm -f "${_lib}"
+  _mrel="docs/evolution/review/${_m//\//-}.md"; _trel="docs/evolution/review/${HEAD_REF//\//-}.md"
+  # o PR da mãe: head EXATA <mãe> no MESMO repo, aberto ou mergeado (o fechado sem merge foi recusado: não empresta nada)
+  _row="$(gh api "repos/${_slug}/pulls?head=${_slug%%/*}:${_m}&state=all&per_page=20" \
+    --jq "map(select(.head.ref == \"${_m}\" and .head.repo.full_name == \"${_slug}\" and (.state == \"open\" or .merged_at != null))) | .[0] // empty | \"\\(.number)\\t\\(.head.sha)\"" 2>/dev/null)"
+  [ -n "${_row}" ] || { echo "é gêmeo de ${_m}, e não achei PR aberto ou mergeado da mãe em ${_slug}"; return 1; }
   _mpr="${_row%%$'\t'*}"; _msha="${_row#*$'\t'}"
-  _a="$(_r56_pr_code_id "${_slug}" "${_mpr}" "${_mrel}")" && _b="$(_r56_pr_code_id "${_slug}" "${PR}" "${_mrel}")" \
-    && [ -n "${_a}" ] && [ -n "${_b}" ] || { echo "não li os arquivos do PR #${_mpr} (a mãe) ou do #${PR} (o gêmeo)"; return 1; }
+  _ma="$(_r56_pr_files "${_slug}" "${_mpr}")" && _tw="$(_r56_pr_files "${_slug}" "${PR}")" && [ -n "${_ma}" ] && [ -n "${_tw}" ] \
+    || { echo "não li os arquivos do PR #${_mpr} (a mãe) ou do #${PR} (o gêmeo)"; return 1; }
+  # o gêmeo que traz o resíduo da mãe o traz IGUAL (o mesmo blob do PR dela), nunca outra versão dele
+  _ts="$(awk -F'\t' -v f="${_mrel}" '$1 == f {print $4; exit}' <<< "${_tw}")"
+  _ms="$(awk -F'\t' -v f="${_mrel}" '$1 == f {print $4; exit}' <<< "${_ma}")"
+  [ -z "${_ts}" ] || [ "${_ts}" = "${_ms}" ] \
+    || { echo "o gêmeo #${PR} traz ${_mrel} diferente do PR da mãe #${_mpr}"; return 1; }
+  _a="$(_r56_pr_code_id "${_ma}" "${_mrel}" "${_trel}")"; _b="$(_r56_pr_code_id "${_tw}" "${_mrel}" "${_trel}")"
   [ "${_b}" != "$(printf '' | sha256sum | cut -c1-64)" ] || { echo "o gêmeo #${PR} não tem código no patch: nada a herdar da mãe"; return 1; }
   [ "${_a}" = "${_b}" ] || { echo "o código do gêmeo #${PR} não é o da mãe #${_mpr} (${_m}): o patch difere (linhas, contexto ou arquivos)"; return 1; }
   printf '%s\t%s\t%s\n' "${_mrel}" "${_msha}" "${_mpr}"

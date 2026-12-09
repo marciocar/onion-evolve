@@ -275,6 +275,7 @@ fecho	script	.claude/utils/marketplace/resolve-role-bundle.sh	-
 fecho	script	.claude/validation/kg-backlog-check.sh	-
 fecho	script	.claude/validation/kg-contract-check.sh	-
 fecho	script	.claude/validation/onion-regen-lib.sh	-
+fecho	script	.claude/validation/resolve-production-branch.sh	-
 fecho	script	ops/door-published-stamp.sh	-
 fecho	script	.claude/utils/federation-transport/a2a-ssrf-check.sh	-
 fecho	script	.claude/utils/marketplace/plugin-readme.sh	-
