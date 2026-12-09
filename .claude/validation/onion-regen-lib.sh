@@ -171,6 +171,8 @@ onion_r56_twin_parent() {
     *) return 1 ;;
   esac
   case "${m}" in */|''|hotfix/) return 1 ;; esac
+  # só [A-Za-z0-9._/-]: o nome entra em filtro jq e em caminho (3ª passada isolada: aspas no nome desfaziam o filtro da mãe)
+  [[ "${m}" =~ ^[A-Za-z0-9._/-]+$ ]] || return 1
   printf '%s\n' "${m}"
 }
 # onion_r56_twin_mother <branch> → «<ref da mãe>» (origin/<mãe> ou <mãe>, o que existir); rc 1 = não há. O resíduo vem SÓ
