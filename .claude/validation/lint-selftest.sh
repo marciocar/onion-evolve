@@ -19891,6 +19891,12 @@ SRCPY
     a2a:
       sends_to: [core-x, solo-x]
       keys: [acme-1]' "exige 'acme' em solo-x.trust.can_receive_from"
+  _fa_vbad "sends_to extra que é o próprio membro" '    class: internal
+    aliases: [onion-acme]
+    rename_trigger: "renomear no teste"
+    a2a:
+      sends_to: [core-x, acme]
+      keys: [acme-1]' "é o próprio membro"
   _fa_solo_hears_acme() { python3 - "${reg}" <<'SOLOPY'
 import sys
 p = sys.argv[1]; s = open(p).read()
@@ -35103,6 +35109,28 @@ YAML
   tt svc-int solo-e relay        1 "faltou o emissor em trust.can_receive_from do destino"
   tt svc-int solo-d correct      1 "correct fica fora da regra do serviço interno"
   tt svc-int hub-b relay         1 "destino hub não entra pela regra do serviço interno"
+  tt svc-int svc-int relay       1 "emissor igual ao destino não vale pela regra do serviço interno"
+  local dv; dv="$(mktemp -d)"; mkdir -p "${dv}/docs/evolution/federation"
+  _tt_variant() { # _tt_variant <rótulo> <python que edita o texto em t>
+    python3 - "${d}/docs/evolution/federation/members.yaml" "${dv}/docs/evolution/federation/members.yaml" "$2" <<'VPY'
+import sys
+t = open(sys.argv[1]).read(); exec(sys.argv[3]); open(sys.argv[2], "w").write(t)
+VPY
+    rc=0; bash "${chk}" --from svc-int --to solo-e --action relay --repo "${dv}" --dry-run >/dev/null 2>&1 || rc=$?
+    if [ "${rc}" -eq 1 ]; then record_pass "trust: $1 → bloqueado (rc 1)"
+    else record_fail "trust: $1" "esperava rc 1, veio ${rc}"; fi
+  }
+  _tt_variant "chave trust repetida que daria o par" 't = t.replace("      can_receive_from: [onion-evolve]\n", "      can_receive_from: [onion-evolve]\n    trust:\n      can_receive_from: [onion-evolve, svc-int]\n", 1)'
+  _tt_variant "id repetido que daria o par" 't = t + "  - id: solo-e\n    role: standalone\n    kind: adopter\n    trust:\n      can_receive_from: [onion-evolve, svc-int]\n"'
+  _tt_variant "âncora/alias que daria o par" 't = t.replace("      can_receive_from: [onion-evolve, svc-int, svc-scalar", "      can_receive_from: &cr [onion-evolve, svc-int, svc-scalar", 1).replace("    trust:\n      can_receive_from: [onion-evolve]\n", "    trust:\n      can_receive_from: *cr\n", 1)'
+  # sem PyYAML (um python3 falso no PATH): o vigia segue BLOQUEADO (rc 1) e a tentativa vai ao log
+  local fb; fb="$(mktemp -d)"; printf '#!/bin/sh\nexit 1\n' > "${fb}/python3"; chmod +x "${fb}/python3"
+  rm -f "${dv}/docs/evolution/trust-log.md"; cp "${d}/docs/evolution/federation/members.yaml" "${dv}/docs/evolution/federation/members.yaml"
+  rc=0; PATH="${fb}:${PATH}" bash "${chk}" --from svc-int --to solo-d --action relay --repo "${dv}" >/dev/null 2>&1 || rc=$?
+  if [ "${rc}" -eq 1 ] && grep -q "| svc-int | solo-d | relay | BLOQUEADO |" "${dv}/docs/evolution/trust-log.md" 2>/dev/null; then
+    record_pass "trust: sem PyYAML o serviço interno segue bloqueado (rc 1) e logado (fail-closed)"
+  else record_fail "trust: sem PyYAML" "esperava rc 1 com linha BLOQUEADO no log; rc ${rc}"; fi
+  rm -rf "${fb}" "${dv}"
   local msg; msg="$(bash "${chk}" --from svc-nosend --to solo-d --action relay --repo "${d}" --dry-run 2>&1 || true)"
   if printf '%s\n' "${msg}" | grep -q "svc-nosend.a2a.sends_to não inclui 'solo-d'"; then record_pass "trust: bloqueio do serviço interno nomeia o sends_to que falta"
   else record_fail "trust: nomeia sends_to" "a recusa não nomeou o campo: ${msg}"; fi
@@ -35115,7 +35143,7 @@ YAML
   while IFS='|' read -r mname anchor mexpr mfrom mto mact; do
     if ! grep -qF -- "${anchor}" "${chk}"; then record_fail "trust: mutante ${mname}" "âncora ausente no script: ${anchor}"; continue; fi
     sed -e "${mexpr}" "${chk}" > "${mut}"
-    if cmp -s "${chk}" "${mut}"; then record_fail "trust: mutante ${mname}" "o sed não mudou o script"; continue; fi
+    if [ "$(diff "${chk}" "${mut}" | grep -c '^>')" != 1 ]; then record_fail "trust: mutante ${mname}" "o sed não trocou EXATAMENTE uma linha"; continue; fi
     rc=0; bash "${mut}" --from "${mfrom}" --to "${mto}" --action "${mact}" --repo "${d}" --dry-run >/dev/null 2>&1 || rc=$?
     if [ "${rc}" -eq 0 ]; then record_pass "trust: mutante ${mname} morde (${mfrom}→${mto} vira AUTORIZADO)"
     else record_fail "trust: mutante ${mname}" "sobreviveu: ${mfrom}→${mto} [${mact}] seguiu rc ${rc}"; fi
@@ -35124,7 +35152,7 @@ sem-kind-method|f.get("kind") == "method"|s/f.get("kind") == "method"/True/|svc-
 sem-class-internal|f.get("class") == "internal"|s/f.get("class") == "internal"/True/|svc-client|solo-d|relay
 sem-destino-standalone|t.get("role") == "standalone"|s/t.get("role") == "standalone"/True/|svc-int|hub-b|relay
 sem-porta-fora|("source", "door")|s/("source", "door")/("source",)/|svc-int|door-d|relay
-sem-correct-fora|[ "$TO_KIND" != "source" ] && [ "$ACTION" != "correct" ]; then|s/ \&\& \[ "\$ACTION" != "correct" \]; then$/; then/|svc-int|solo-d|correct
+sem-correct-fora|[ "$FROM_ROLE" = "standalone" ] && [ "$TO_KIND" != "source" ] && [ "$ACTION" != "correct" ]; then|/FROM_ROLE" = "standalone" \] \&\& \[ "\$TO_KIND/s/ \&\& \[ "\$ACTION" != "correct" \]; then$/; then/|svc-int|solo-d|correct
 sem-sends-to|if T not in extras:|s/if T not in extras:/if False:/|svc-nosend|solo-d|relay
 sem-can-receive|if F not in cr:|s/if F not in cr:/if False:/|svc-int|solo-e|relay
 extra-inclui-o-principal|extras = st[1:] if|s/extras = st\[1:\] if/extras = st if/|svc-first|solo-d|relay

@@ -172,7 +172,9 @@ get_kind() {
   ' "$MEMBERS"
 }
 
-# Regra do serviço interno (SAC-1037): o par se lê pelo PyYAML, o MESMO leitor do members-validate. O refutador de
+# Regra do serviço interno (SAC-1037): o par se lê pelo PyYAML com a régua do loader do members-validate (chave
+# repetida, merge key, âncora/alias e id repetido viram `err`: o gate nunca julga um registro que o validador reprova
+# por forma — 2ª passada do refutador, 09/12). O refutador de
 # 09/12 mostrou que o awk linha a linha lê como estrutura o que, no YAML, é texto dentro de uma string de várias linhas
 # (um `personality_summary` com «a2a: / sends_to: [...]» dentro dava AUTORIZADO falso com o validador verde).
 # Saída numa linha, separada por TAB: `na` (o par não é serviço interno → standalone; segue a régua de baixo),
@@ -184,11 +186,32 @@ try:
     import yaml
 except Exception:
     print("err\tPyYAML ausente: não sei ler o registro"); sys.exit(0)
+class NoDup(yaml.SafeLoader):
+    pass
+def _mapping(loader, node, deep=False):
+    seen = set()
+    for k, _v in node.value:
+        if k.tag == "tag:yaml.org,2002:merge":
+            raise ValueError("merge key")
+        kk = loader.construct_object(k, deep=deep)
+        if kk in seen:
+            raise ValueError("chave repetida")
+        seen.add(kk)
+    return yaml.SafeLoader.construct_mapping(loader, node, deep=deep)
+NoDup.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _mapping)
 try:
-    ms = (yaml.safe_load(open(sys.argv[1], encoding="utf-8")) or {}).get("members") or []
+    text = open(sys.argv[1], encoding="utf-8").read()
+    if any(getattr(ev, "anchor", None) for ev in yaml.parse(text)):
+        print("err\tâncora ou alias no registro"); sys.exit(0)
+    ms = (yaml.load(text, Loader=NoDup) or {}).get("members") or []
 except Exception:
-    print("err\tregistro ilegível pelo PyYAML"); sys.exit(0)
+    print("err\tregistro ilegível pelo PyYAML (ou chave repetida / merge key)"); sys.exit(0)
 F, T = sys.argv[2], sys.argv[3]
+ids = [m.get("id") for m in ms if isinstance(m, dict)]
+if len(ids) != len(set(map(str, ids))):
+    print("err\tid repetido no registro"); sys.exit(0)
+if F == T:
+    print("na"); sys.exit(0)
 by = {m.get("id"): m for m in ms if isinstance(m, dict)}
 f, t = by.get(F), by.get(T)
 if not isinstance(f, dict) or not isinstance(t, dict):
@@ -419,9 +442,8 @@ if [ "$FROM_ROLE" = "standalone" ] && [ "$TO_KIND" != "source" ] && [ "$ACTION" 
       echo "   $REASON" >&2
       exit 1 ;;
     na) ;;   # não é serviço interno → standalone: a régua de baixo decide
-    *)
-      echo "ERROR: não julguei a regra do serviço interno (${ISV_WHY:-saída inesperada}); fail-closed." >&2
-      exit 2 ;;
+    *)       # não julguei (sem PyYAML, registro fora da forma): fail-closed pelo bloqueio standalone de baixo, logado
+      echo "   (regra do serviço interno não julgada: ${ISV_WHY:-saída inesperada}; segue o bloqueio standalone)" >&2 ;;
   esac
 fi
 
