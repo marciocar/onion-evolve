@@ -17632,7 +17632,9 @@ PYM
 # `# controle-positivo: <razão>`; senão, estar na linha de base, que só encolhe (entrada que ganhou controle ou
 # sumiu é ✗: tire-a). Extração (`sed -n`) não é mutante; o corpo de heredoc (fixture, python) é pulado, e um
 # `}` ou `f() {` dentro dele não mexe no escopo. TETO DECLARADO (refutador do SAC-1002): o leitor é por texto e
-# por linha; não vê mutante escrito por python/awk/printf, nem `sed` partido por `\` em várias linhas, nem `| tee`;
+# por linha; não vê mutante escrito por python/awk/printf, nem `sed` partido por `\` em várias linhas, nem `| tee`,
+# nem alvo em variável sem extensão nem marca; e acusa por engano escrita de DADO num caminho `${mut*}` (a linha
+# de base diz «não é mutante» nesses casos);
 # a declaração é conferida pela presença, não pelo arranjo (a sonda é a prova; a catraca é a trava contra a
 # família nova sem controle).
 _mpc_scan() {  # $1 = arquivo de bancada → escopos com mutante em cópia SEM controle positivo, um por linha
@@ -17648,6 +17650,7 @@ MARK = re.compile(r"(?i)onion_mutante|mutant|\bmut\w*|_mut\b")
 DEVNULL = re.compile(r"\d?>\s*/dev/null")
 CTL = re.compile(r"\b(?:_prove_mutation|_mutant_clean_control)\b|mutate-and-restore\.sh")
 DECL = re.compile(r"^\s*#\s*controle-positivo:\s*\S.{4,}")
+FAM = re.compile(r"^run_[a-z0-9_]+_selftests\(\) \{")
 ENDS = {}
 for i, l in enumerate(L):
     ENDS.setdefault(l.strip(), []).append(i)
@@ -17668,7 +17671,11 @@ for i, ln in enumerate(L):
             if CTL.search(s): st[cur][1] = 1
             if WR.search(s) and (MOT.search(s) or MARK.search(s)): st[cur][0] += 1
     h = None if ln.lstrip().startswith("#") else HD.search(ln)
-    if h and any(j > i for j in ENDS.get(h.group(2), [])): hd = h.group(2)
+    # abertura dentro de aspas (`"x <<EOF;"`, `$'cat <<EOF`) não é heredoc; nem trecho que cruze o cabeçalho de
+    # uma família (o fim achado seria de outro heredoc) — refutador do SAC-1002, 2ª passada
+    if h and (ln[:h.start()].count('"') % 2 == 0) and (ln[:h.start()].count("'") % 2 == 0):
+        j = next((j for j in ENDS.get(h.group(2), []) if j > i), None)
+        if j is not None and not any(FAM.match(L[k]) for k in range(i + 1, j)): hd = h.group(2)
 for f in out:
     if st[f][0] and not st[f][1]: print(f)
 PYMPC
@@ -17701,8 +17708,10 @@ run_mutant_positive_control_selftests() {
     _mpc_fx dado_txt '  sed '"'"'s/a/b/'"'"' "${fx}" > "${tmp}/dados.txt"'
     printf '_ajudante_mut() {\n  sed "s/a/b/" "$1" > "$2/m.py"\n}\n'
     printf 'run_heredoc_selftests() {\n  cat > "${t}/x" <<EOF\n}\nf() {\nEOF\n  sed "s/a/b/" "${sut}" > "${t}/m.sh"\n}\n'
+    # heredoc FALSO (dentro de aspas) não engole a família seguinte
+    printf 'run_aspas_selftests() {\n  x="run <<EOF;"\n}\nrun_depois_selftests() {\n  sed "s/a/b/" "${sut}" > "${t}/m.sh"\n}\nEOF\n'
   } > "${d}/fx.sh"
-  local want_fx="sem_ctl decl_vazia inplace alvo_var perl_mut _ajudante_mut heredoc "
+  local want_fx="sem_ctl decl_vazia inplace alvo_var perl_mut _ajudante_mut heredoc depois "
   got="$(_mpc_scan "${d}/fx.sh" | tr '\n' ' ')"
   if [ "${got}" = "${want_fx}" ]; then
     record_pass "mutant-positive-control: (b-e) o leitor acusa sem controle, sed -i, declaração vazia, alvo em variável, perl, helper de topo e família com heredoc; poupa controle, declaração, extração e dado"
@@ -17710,7 +17719,7 @@ run_mutant_positive_control_selftests() {
   # (f) mutante do leitor: sem o reconhecimento do controle, o com_ctl passa a acusar (o caso b-e discrimina)
   sed 's/^CTL = re.compile(.*/CTL = re.compile(r"ONION_MUTANTE_NUNCA_CASA")/' "${self}" > "${d}/self-mut.sh"
   if ! cmp -s "${self}" "${d}/self-mut.sh" \
-     && [ "$(bash -c 'source <(sed -n "/^_mpc_scan() {/,/^}/p" "$1"); _mpc_scan "$2"' _ "${d}/self-mut.sh" "${d}/fx.sh" | tr '\n' ' ')" = "sem_ctl com_ctl decl_vazia inplace alvo_var perl_mut _ajudante_mut heredoc " ]; then
+     && [ "$(bash -c 'source <(sed -n "/^_mpc_scan() {/,/^}/p" "$1"); _mpc_scan "$2"' _ "${d}/self-mut.sh" "${d}/fx.sh" | tr '\n' ' ')" = "sem_ctl com_ctl decl_vazia inplace alvo_var perl_mut _ajudante_mut heredoc depois " ]; then
     record_pass "mutant-positive-control: (f) mutante do leitor (sem reconhecer o controle) muda o veredito do caso (b-e)"
   else record_fail "mutant-positive-control: (f) mutante do leitor" "o mutante não aplicou ou não mudou o veredito"; fi
   # (g) o helper do controle positivo: verde registra ✓ e devolve 0; vermelho registra ✗ e devolve 1 (o chamador não
@@ -17728,7 +17737,7 @@ run_mutant_positive_control_selftests() {
   stale="$(comm -13 <(printf '%s\n' "${got}") <(printf '%s\n' "${want}") | grep -v '^$' | tr '\n' ' ' || true)"
   if [ -n "${extra}" ]; then record_fail "mutant-positive-control: (a) família nova com mutante em cópia SEM controle positivo" "${extra}— rode a cópia limpa no arranjo do mutante (_mutant_clean_control) ou declare '# controle-positivo: <razão>'"
   elif [ -n "${stale}" ]; then record_fail "mutant-positive-control: (a) linha de base defasada (a catraca só encolhe)" "${stale}— ganhou controle ou sumiu: tire da ${base##*/}"
-  else record_pass "mutant-positive-control: (a) bancada viva = linha de base ($(printf '%s\n' "${got}" | grep -c . || true) escopos, todos medidos pela sonda do SAC-1002)"; fi
+  else record_pass "mutant-positive-control: (a) bancada viva = linha de base ($(printf '%s\n' "${got}" | grep -c . || true) escopos, cada um com a evidência da sonda do SAC-1002)"; fi
   rm -rf "${d}"
 }
 run_member_path_selftests() {
