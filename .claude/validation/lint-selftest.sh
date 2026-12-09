@@ -35130,6 +35130,12 @@ VPY
   if [ "${rc}" -eq 1 ] && grep -q "| svc-int | solo-d | relay | BLOQUEADO |" "${dv}/docs/evolution/trust-log.md" 2>/dev/null; then
     record_pass "trust: sem PyYAML o serviço interno segue bloqueado (rc 1) e logado (fail-closed)"
   else record_fail "trust: sem PyYAML" "esperava rc 1 com linha BLOQUEADO no log; rc ${rc}"; fi
+  # o motivo do não-julgamento nunca vem do ambiente: ISV_NOTE com | e quebra de linha não forja linha no log
+  rm -f "${dv}/docs/evolution/trust-log.md"
+  rc=0; ISV_NOTE=$'X | INJ\n| forjada | linha' bash "${chk}" --from solo-c --to hub-a --action relay --repo "${dv}" >/dev/null 2>&1 || rc=$?
+  if [ "${rc}" -eq 1 ] && [ -f "${dv}/docs/evolution/trust-log.md" ] && ! grep -q "INJ\|forjada" "${dv}/docs/evolution/trust-log.md"; then
+    record_pass "trust: ISV_NOTE do ambiente não entra no trust-log (4ª passada do refutador)"
+  else record_fail "trust: ISV_NOTE do ambiente" "rc ${rc}; o log recebeu o texto injetado ou não nasceu"; fi
   rm -rf "${fb}" "${dv}"
   local msg; msg="$(bash "${chk}" --from svc-nosend --to solo-d --action relay --repo "${d}" --dry-run 2>&1 || true)"
   if printf '%s\n' "${msg}" | grep -q "svc-nosend.a2a.sends_to não inclui 'solo-d'"; then record_pass "trust: bloqueio do serviço interno nomeia o sends_to que falta"
