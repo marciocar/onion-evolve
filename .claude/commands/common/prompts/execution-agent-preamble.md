@@ -37,6 +37,7 @@ REGRAS COMUNS (agente de execução do core Onion, `<raiz do repo>`; `<autoriza�
 - Superfície que viaja: sem nome de cliente/adotante (REGRA 36 (Superfície VENDORIZADA sem nome comercial de cliente)), sem citar `ops/` (REGRA 100 (Superfície que viaja não cita ops/ como se o destinatário o tivesse)).
 - MOAT: deploy só pelos wrappers de `ops/` — e NÃO faça deploy nem merge: a sessão principal mergeia (`ops/merge-serial.sh`) e deploya. Não escreva em repo de adotante. Não toque `~/.claude/settings.json`. Token nunca em argv. Sem rotação de chaves.
 - Outros PRs paralelos podem colidir na mesma âncora do `.claude/validation/lint-selftest.sh` (SAC-146): ao rebasear, mantenha os dois blocos e declare re-revisão no resíduo (`reviewed_diff_sha256: pendente`, apagar `reviewed_code_sha256`, seção de re-revisão).
+- O gêmeo de um hotfix (`hotfix-twin/<n>` ou `hotfix/<n>-develop`) com o código idêntico ao da mãe não leva resíduo próprio: herda o da mãe `hotfix/<n>` (SAC-1052). Se o código divergir, ele volta a precisar do próprio resíduo.
 - ENTREGA final curta em pt-BR: URL do PR, CI, bancada com contagem real, mutantes, achados do refutador e curas, dogfood real (incluindo modo de falha), decisões tomadas sem o maestro, o que não foi medido, as versões de/para que você subiu ou nomeou, e se o merge precisa esperar algo (ex.: deploy do bridge antes).
 
 ---8<---

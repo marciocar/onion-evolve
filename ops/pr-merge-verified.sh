@@ -863,7 +863,7 @@ _r56_pr_code_id() {
 # _r56_twin_remote <slug> → rc 0 e «<resíduo da mãe>\t<head do PR da mãe>\t<PR da mãe>» quando o PR #${PR} (branch
 # ${HEAD_REF}) é gêmeo com o código da mãe · rc 1 e o porquê no stdout quando é gêmeo e não casa · rc 3 = não é gêmeo
 _r56_twin_remote() {
-  local _slug="$1" _lib="" _o _m _mrel _trel _row _mpr _msha _ma _tw _a _b _ms _ts
+  local _slug="$1" _lib="" _o _m _mrc _mrel _msha2 _mres _rh _cmp _st _cf _trel _row _mpr _msha _ma _tw _a _b _ms _ts
   # forma barata antes da rede: nome fora das duas formas da convenção não é gêmeo, e não lê lib nenhuma (3ª passada).
   # PAR: é a forma do onion_r56_twin_parent da lib; a lib decide o resto (barras, vazio, caracteres). Mudou lá, muda aqui.
   case "${HEAD_REF}" in hotfix-twin/?*|hotfix/?*-develop) ;; *) return 3 ;; esac
@@ -873,8 +873,12 @@ _r56_twin_remote() {
   _r56_lib > "${_o}" 2>/dev/null && _lib="$(cat "${_o}")"; rm -f "${_o}"
   [ -n "${_lib}" ] || {
     echo "não li a onion-regen-lib.sh da ponta da main do core (${_R56_LIB_WHY:-git show falhou}): a convenção do gêmeo não se lê"; return 1; }
-  _m="$( . "${_lib}" >/dev/null 2>&1 && onion_r56_twin_parent "${HEAD_REF}" )" || { rm -f "${_lib}"; return 3; }
+  # rc 4 = a lib não carregou ou não tem a função (a main antes da O1): o porquê sai, em vez de «não é gêmeo» (pre-pr)
+  _m="$( . "${_lib}" >/dev/null 2>&1 && declare -F onion_r56_twin_parent >/dev/null || exit 4
+         onion_r56_twin_parent "${HEAD_REF}" )"; _mrc=$?
   rm -f "${_lib}"
+  [ "${_mrc}" != 4 ] || { echo "a onion-regen-lib.sh da ponta da main não carregou ou não tem onion_r56_twin_parent: a convenção do gêmeo não se lê"; return 1; }
+  [ "${_mrc}" = 0 ] || return 3
   _mrel="docs/evolution/review/${_m//\//-}.md"; _trel="docs/evolution/review/${HEAD_REF//\//-}.md"
   # o PR da mãe: head EXATA <mãe> no MESMO repo, aberto ou mergeado (o fechado sem merge foi recusado: não empresta nada)
   _row="$(gh api "repos/${_slug}/pulls?head=${_slug%%/*}:${_m}&state=all&per_page=20" \
@@ -891,6 +895,27 @@ _r56_twin_remote() {
   _a="$(_r56_pr_code_id "${_ma}" "${_mrel}" "${_trel}")"; _b="$(_r56_pr_code_id "${_tw}" "${_mrel}" "${_trel}")"
   [ "${_b}" != "$(printf '' | sha256sum | cut -c1-64)" ] || { echo "o gêmeo #${PR} não tem código no patch: nada a herdar da mãe"; return 1; }
   [ "${_a}" = "${_b}" ] || { echo "o código do gêmeo #${PR} não é o da mãe #${_mpr} (${_m}): o patch difere (linhas, contexto ou arquivos)"; return 1; }
+  # o resíduo da mãe revisou o código do HEAD dela (o pre-pr achou: o resíduo lido no head só tinha o diff em 64 hex, e
+  # um push depois da revisão passava): o reviewed_head é ancestral do head, e entre os dois só o resíduo e o carimbo do
+  # ciclo. E a mãe não mudou de head durante a leitura dos arquivos.
+  _msha2="$(gh api "repos/${_slug}/pulls/${_mpr}" --jq '.head["sha"]' 2>/dev/null)"
+  [ -n "${_msha2}" ] && [ "${_msha2}" = "${_msha}" ] \
+    || { echo "o PR da mãe #${_mpr} mudou de head durante a leitura (${_msha:0:8} → ${_msha2:0:8}): rode de novo"; return 1; }
+  _mres="$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/${_slug}/contents/${_mrel}?ref=${_msha}" 2>/dev/null)" \
+    || { echo "não li ${_mrel} no head ${_msha:0:8} do PR da mãe #${_mpr}"; return 1; }
+  _rh="$(awk 'NR==1 && $0!="---"{exit} NR>1 && $0=="---"{exit} NR>1' <<< "${_mres}" \
+        | sed -n 's/^reviewed_head:[[:space:]]*//p' | head -1 | tr -d '"'"'"'[:space:]')"
+  [[ "${_rh}" =~ ^[0-9a-f]{7,40}$ ]] \
+    || { echo "o resíduo da mãe #${_mpr} não diz o reviewed_head (o commit que o refutador leu): o código do head dela pode não ser o revisado"; return 1; }
+  _cmp="$(gh api "repos/${_slug}/compare/${_rh}...${_msha}" --jq '.status, (.files // [] | .[].filename)' 2>/dev/null)" \
+    || { echo "não comparei o head revisado ${_rh:0:8} com o head ${_msha:0:8} da mãe #${_mpr}"; return 1; }
+  _st="$(head -1 <<< "${_cmp}")"
+  case "${_st}" in identical|ahead) ;;
+    *) echo "o head revisado ${_rh:0:8} não é ancestral do head ${_msha:0:8} da mãe #${_mpr} (${_st:-sem status})"; return 1 ;; esac
+  while IFS= read -r _cf; do
+    case "${_cf}" in ''|"${_mrel}"|docs/evolution/cycle/*) ;;
+      *) echo "a mãe #${_mpr} mudou depois de revisada: ${_cf} entre ${_rh:0:8} e ${_msha:0:8}"; return 1 ;; esac
+  done <<< "$(tail -n +2 <<< "${_cmp}")"
   printf '%s\t%s\t%s\n' "${_mrel}" "${_msha}" "${_mpr}"
 }
 _DF_NONVENDOR=0   # o alvo do delegado não vendoriza (onion_version: n/a); posto no _delegated_foreign_gate

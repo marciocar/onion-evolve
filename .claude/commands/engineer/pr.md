@@ -138,7 +138,9 @@ Siga estes passos para criar o PR:
    ```
 
    No core, o fechamento do PR cobra o mesmo no 1º passo: sem resíduo, gera o esqueleto e para; fora do
-   esquema, para antes do pré-voo.
+   esquema, para antes do pré-voo. A exceção é o gêmeo de hotfix (`hotfix-twin/<n>` ou `hotfix/<n>-develop`)
+   com o código idêntico ao da mãe: ele dispensa o resíduo próprio, e o fechamento e os gates de merge aceitam
+   o da mãe `hotfix/<n>` (SAC-1052).
 
 8. **Aguardar feedback do code review automatizado**: leia comentários via
    `forge.getReviewComments({ number: pr.number })` e confirme CI com `forge.getPRStatus(...)`.

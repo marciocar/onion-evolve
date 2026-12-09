@@ -420,8 +420,12 @@ _ovo_exempt() {  # rc 0 = a GUARDA declara este PR isento do resíduo (edita SÓ
 _twin_ok() {  # rc 0 = a GUARDA aceita o resíduo da MÃE para este gêmeo (SAC-1052, decisão O1): sem resíduo próprio, o
   # código do gêmeo é o revisado na mãe. A mesma pergunta à guarda nos DOIS pontos que exigem resíduo, como o _ovo_exempt.
   # Nada se carimba: o resíduo é da mãe, e o carimbo dela já é a prova.
+  # Lê o CÓDIGO da saída tsv (SOFT GEMEO-DA-MAE), nunca a prosa (núcleo 15); nome fora das duas formas da convenção nem
+  # chama a guarda (o pre-pr achou a guarda rodando à toa em toda branch sem resíduo). PAR: onion_r56_twin_parent da lib.
   [ ! -f "${RES}" ] || return 1
-  grep -qF 'casando com o código deste gêmeo (O1)' <<< "$(_ci bash .claude/validation/review-artifact-check.sh . 2>&1)"
+  case "${BR}" in hotfix-twin/?*|hotfix/?*-develop) ;; *) return 1 ;; esac
+  awk -F'\t' '$1 == "SOFT" && $2 == "GEMEO-DA-MAE" { f = 1 } END { exit !f }' \
+    <<< "$(_ci bash .claude/validation/review-artifact-check.sh . --format=tsv 2>/dev/null)"
 }
 
 _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo a guarda calcula o hash

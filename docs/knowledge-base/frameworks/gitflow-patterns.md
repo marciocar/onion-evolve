@@ -276,6 +276,9 @@ determinística, exposta pelo helper `.claude/validation/resolve-integration-bra
    # - Remove branch hotfix
    ```
 
+   Com o PR aberto, o gêmeo (`hotfix-twin/<n>` ou `hotfix/<n>-develop`) herda o resíduo da REGRA 56 da mãe
+   `hotfix/<n>` quando o código é idêntico. No adotante, a base do hash desse código é o `integration_branch`.
+
 4. **Deploy Imediato**:
    ```bash
    git push origin main develop --tags  # ou master develop --tags
