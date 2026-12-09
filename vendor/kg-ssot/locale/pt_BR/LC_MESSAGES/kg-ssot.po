@@ -1143,6 +1143,7 @@ msgid ""
 "  kg_migrate.py keys [--apply] [--json] [--root DIR] [--exclude GLOB] [--no-default-excludes] [graph.kg.yaml ...]\n"
 "  kg_migrate.py nest --map MAP.yaml [--apply] [--json] [--root DIR] [--exclude GLOB] [--no-default-excludes] [graph.kg.yaml ...]\n"
 "  kg_migrate.py methods plan|apply [--json] [--confirmed-out FILE.tsv] [--manifest-out FILE.tsv] [--root DIR] [--exclude GLOB] [--no-default-excludes] [graph.kg.yaml ...]\n"
+"  kg_migrate.py dates plan|apply [--json] [--root DIR] [--exclude GLOB] [--no-default-excludes] [graph.kg.yaml ...]\n"
 "  kg_migrate.py format --to json [--apply] [--json] [--root DIR] [--repo-name NAME] graph.kg.yaml ...\n"
 "\n"
 "format turns each graph given into a .kg.json through the contract's parse (the round trip through the reader must\n"
@@ -1160,6 +1161,16 @@ msgid ""
 "and a node in flow style, an anchored method or a block scalar goes to the reviewer. apply writes under the same\n"
 "checks as keys and counts the SHOULD warnings that fall; --confirmed-out writes the confirmed nodes touched.\n"
 "apply --manifest-out writes the receipt of each swap written: graph, id, and the method before and after.\n"
+"\n"
+"dates (4.69) puts double quotes around each unquoted ISO date (YYYY-MM-DD, with or without a time) in a date place\n"
+"of the contract: the key where the MUST or SHOULD schema defines a date, matched by its path (meta.baseline,\n"
+"node verified_at, the window of x_measurement...), never by the name alone; YYYY and YYYY-MM only where the schema\n"
+"takes a partial date (valid_from). By text: only the value changes, and comments, indentation and the rest of the\n"
+"line stay. A date in flow style, with an anchor or an alias, a block scalar, a value of a date place that is not a\n"
+"date, and an unquoted date outside a date place (an x_ field of the adopter, an edge) or used as a key go to the\n"
+"reviewer, listed and never edited. apply\n"
+"writes under the same checks as methods, counts the SHOULD warnings that fall and the files with\n"
+"yaml.unquoted-date before and after; running it again writes nothing.\n"
 "\n"
 "nest (4.21.0) moves the adopter's own x_ keys into a canonical node profile (x_mirror, x_doc_cycle, x_questionnaire),\n"
 "by text, as the map says (spec/kg-migrate-nest.schema.json): each profile field comes from a constant, from an x_ key\n"
@@ -1202,6 +1213,7 @@ msgstr ""
 "  kg_migrate.py keys [--apply] [--json] [--root DIR] [--exclude GLOB] [--no-default-excludes] [grafo.kg.yaml ...]\n"
 "  kg_migrate.py nest --map MAPA.yaml [--apply] [--json] [--root DIR] [--exclude GLOB] [--no-default-excludes] [grafo.kg.yaml ...]\n"
 "  kg_migrate.py methods plan|apply [--json] [--confirmed-out ARQ.tsv] [--manifest-out ARQ.tsv] [--root DIR] [--exclude GLOB] [--no-default-excludes] [grafo.kg.yaml ...]\n"
+"  kg_migrate.py dates plan|apply [--json] [--root DIR] [--exclude GLOB] [--no-default-excludes] [grafo.kg.yaml ...]\n"
 "  kg_migrate.py format --to json [--apply] [--json] [--root DIR] [--repo-name NOME] grafo.kg.yaml ...\n"
 "\n"
 "format transforma cada grafo dado num .kg.json pelo parse do contrato (a ida e volta pelo leitor tem de dar o mesmo\n"
@@ -1219,6 +1231,16 @@ msgstr ""
 "o method com âncora e o escalar em bloco vão para quem revisa. O apply grava sob as mesmas conferências do keys e\n"
 "conta os avisos SHOULD que caem; --confirmed-out grava os nós confirmed tocados.\n"
 "apply --manifest-out grava o recibo de cada troca gravada: grafo, id e o method de antes e o de depois.\n"
+"\n"
+"dates (4.69) põe aspas duplas em cada data ISO sem aspas (AAAA-MM-DD, com ou sem hora) num lugar de data do\n"
+"contrato: a chave onde o schema MUST ou SHOULD define uma data, casada pelo caminho (meta.baseline, verified_at do\n"
+"nó, a janela do x_measurement...), nunca só pelo nome; AAAA e AAAA-MM só onde o schema aceita data parcial\n"
+"(valid_from). Pelo texto: só o valor muda, e o comentário, a indentação e o resto da linha ficam. A data em estilo\n"
+"de fluxo, com âncora ou alias, o escalar de bloco, o valor de lugar de data que não é data e a data sem aspas fora\n"
+"de um lugar de data (um campo x_ do adotante, uma aresta) ou usada como chave vão ao revisor, listados e nunca\n"
+"editados. O apply grava sob as mesmas conferências do\n"
+"methods, conta os avisos SHOULD que caem e os arquivos com yaml.unquoted-date antes e depois; rodá-lo de novo não\n"
+"grava nada.\n"
 "\n"
 "nest (4.21.0) leva as chaves x_ próprias do adotante para um perfil canônico de nó (x_mirror, x_doc_cycle,\n"
 "x_questionnaire), pelo texto, como o mapa diz (spec/kg-migrate-nest.schema.json): cada campo do perfil vem de uma\n"
@@ -5440,7 +5462,11 @@ msgid ""
 "slack. The calendar is expanded only with the rituals extra (python-dateutil). It never changes the verdict: rc is 0,\n"
 "or 2 on broken input. With --format json, the report uses the kg-ssot.rituals/1 format.\n"
 "--where adds, per file, one line per occurrence with the node or edge.\n"
+"--explain CODE explains one code without reading any file: the severity (MUST, SHOULD, both, or CHECK when only a\n"
+"corpus tool emits it), the fix, the example in spec/examples, and the manual section; with --format json, the\n"
+"kg-ssot.explain/1 object. It takes no file and no other mode: mixed, or with an unknown code, rc is 2.\n"
 "--spike replaces the human output and the rc with those of the spike; --json OUT ALWAYS writes the frozen spike format.\n"
+"OUT is the file to write: a path ending in .kg.yaml or .kg.json, or one of the files read, is refused (rc 2).\n"
 "\n"
 "rc: 0 every file passes the MUST · 1 some file fails · 2 broken input (unreadable schema or file, failing git show).\n"
 "\n"
@@ -5448,6 +5474,7 @@ msgid ""
 "  kg_validate.py [--schema S [--should-schema S2]] [--stdin-format yaml|json] FILE...\n"
 "  kg_validate.py --schema S --git REPO --rev SHA --list LISTFILE [--json OUT] [--spike]\n"
 "  kg_validate.py --due YYYY-MM-DD [--format json] FILE...\n"
+"  kg_validate.py --explain CODE [--format json]\n"
 "  kg_validate.py --rituals YYYY-MM-DD|DATE-TIME [--runs FILE]... [--grace PT30M] [--format json] FILE...\n"
 msgstr ""
 "Leitor de referência NEUTRO do .kg.yaml: valida grafos contra um JSON Schema.\n"
@@ -5485,7 +5512,11 @@ msgstr ""
 "expande com o extra rituals (python-dateutil). Nunca muda o veredito: o rc é 0, ou 2 com entrada quebrada. Com\n"
 "--format json, o relatório sai no formato kg-ssot.rituals/1.\n"
 "--where acrescenta, por arquivo, uma linha por ocorrência com o nó ou a aresta.\n"
+"--explain CÓDIGO explica um código sem ler arquivo: a severidade (MUST, SHOULD, as duas, ou CHECK quando só uma\n"
+"ferramenta de corpus o emite), o conserto, o exemplo de spec/examples e a seção do manual; com --format json, o\n"
+"objeto kg-ssot.explain/1. Não recebe arquivo nem outro modo: misturado, ou com código desconhecido, o rc é 2.\n"
 "--spike troca a saída humana e o rc pelos do spike; --json OUT grava SEMPRE o formato do spike, congelado.\n"
+"OUT é o arquivo a gravar: o caminho que termina em .kg.yaml ou .kg.json, ou um dos arquivos lidos, é recusado (rc 2).\n"
 "\n"
 "rc: 0 todo arquivo passa no MUST · 1 algum reprova · 2 entrada quebrada (schema ou arquivo ilegível, git show que falha).\n"
 "\n"
@@ -5493,6 +5524,7 @@ msgstr ""
 "  kg_validate.py [--schema S [--should-schema S2]] [--stdin-format yaml|json] FILE...\n"
 "  kg_validate.py --schema S --git REPO --rev SHA --list LISTFILE [--json OUT] [--spike]\n"
 "  kg_validate.py --due AAAA-MM-DD [--format json] FILE...\n"
+"  kg_validate.py --explain CÓDIGO [--format json]\n"
 "  kg_validate.py --rituals AAAA-MM-DD|INSTANTE [--runs ARQ]... [--grace PT30M] [--format json] ARQ...\n"
 
 #: tools/kg_rituals.py
@@ -6301,3 +6333,147 @@ msgstr "human (o padrão), json, ou brief: uma linha por resultado, o id e os --
 #: tools/kg_query.py
 msgid "--format brief lists nodes, edges or groups: use human or json with --chain, --decision or --revisit"
 msgstr "--format brief lista nós, arestas ou grupos: use human ou json com --chain, --decision ou --revisit"
+
+#: tools/kg_validate.py
+msgid "CODE"
+msgstr "CÓDIGO"
+
+#: tools/kg_validate.py
+msgid "explains a code (severity, fix, example, manual) without reading any file; with --format json, the object kg-ssot.explain/1"
+msgstr "explica um código (severidade, conserto, exemplo, manual) sem ler arquivo; com --format json, o objeto kg-ssot.explain/1"
+
+#: tools/kg_validate.py
+msgid "--explain takes only a code (and --format): it does not combine with files or with another mode"
+msgstr "--explain recebe só um código (e o --format): não se combina com arquivos nem com outro modo"
+
+#: tools/kg_validate.py
+msgid "--explain {code}: unknown code (the codes are in the kg-ssot manual, Troubleshooting chapter)"
+msgstr "--explain {code}: código desconhecido (os códigos estão no manual do kg-ssot, capítulo Problemas comuns)"
+
+#: tools/kg_validate.py
+msgid "severity: {severity}"
+msgstr "severidade: {severity}"
+
+#: tools/kg_validate.py
+msgid "(the same form fails in one case and warns in another: the --where output says which)"
+msgstr "(a mesma forma reprova num caso e avisa noutro: a saída do --where diz qual)"
+
+#: tools/kg_validate.py
+msgid "emitted by: {tool}"
+msgstr "emitido por: {tool}"
+
+#: tools/kg_validate.py
+msgid "what it means: {message}"
+msgstr "o que significa: {message}"
+
+#: tools/kg_validate.py
+msgid "how to fix: {hint}"
+msgstr "como consertar: {hint}"
+
+#: tools/kg_validate.py
+msgid "example: {path}"
+msgstr "exemplo: {path}"
+
+#: tools/kg_validate.py
+msgid "manual: {path}"
+msgstr "manual: {path}"
+
+#: tools/kg_migrate.py
+msgid "a date used as a key: quote it by hand"
+msgstr "uma data usada como chave: ponha as aspas à mão"
+
+#: tools/kg_migrate.py
+msgid "the date is a block scalar (| or >): edit it by hand"
+msgstr "a data é um escalar de bloco (| ou >): edite à mão"
+
+#: tools/kg_migrate.py
+msgid "the value of a date key is not a date"
+msgstr "o valor da chave de data não é data"
+
+#: tools/kg_migrate.py
+msgid "the date is in flow style ({...} or [...]): edit it by hand"
+msgstr "a data está em estilo de fluxo ({...} ou [...]): edite à mão"
+
+#: tools/kg_migrate.py
+msgid "the date has an anchor (&) or an alias (*)"
+msgstr "a data tem âncora (&) ou alias (*)"
+
+#: tools/kg_migrate.py
+msgid "the date is written in a form the migrator does not edit"
+msgstr "a data está escrita numa forma que o migrador não edita"
+
+#: tools/kg_migrate.py
+msgid "the reread document differs from the old one beyond the quoted dates"
+msgstr "o documento relido difere do antigo além das datas postas entre aspas"
+
+#: tools/kg_migrate.py
+msgid "the text diff touched a line without a quoted date"
+msgstr "o diff do texto tocou uma linha sem data posta entre aspas"
+
+#: tools/kg_migrate.py
+msgid "QUOTE"
+msgstr "ASPAS"
+
+#: tools/kg_migrate.py
+msgid "· by key:"
+msgstr "· por chave:"
+
+#: tools/kg_migrate.py
+msgid "· {quotes} date(s) to quote in {files} file(s), {review} for the reviewer; yaml.unquoted-date in {before} file(s) before{after}{written}"
+msgstr "· {quotes} data(s) a pôr entre aspas em {files} arquivo(s), {review} para o revisor; yaml.unquoted-date em {before} arquivo(s) antes{after}{written}"
+
+#: tools/kg_migrate.py
+msgid ", {n} after"
+msgstr ", {n} depois"
+
+#: tools/kg_migrate.py
+msgid "quotes the unquoted ISO dates of the date keys (4.69)"
+msgstr "põe aspas nas datas ISO sem aspas das chaves de data (4.69)"
+
+#: tools/kg_migrate.py
+msgid "lists the dates to quote and those for the reviewer without writing anything"
+msgstr "lista as datas a pôr entre aspas e as do revisor sem gravar nada"
+
+#: tools/kg_migrate.py
+msgid "writes the quotes, with invariance and gate per file"
+msgstr "grava as aspas, com invariância e gate por arquivo"
+
+#: tools/kg_validate.py
+msgid "--json {path}: the output of --json is a report file, never a graph (.kg.yaml or .kg.json); it takes the path to write, not a switch"
+msgstr "--json {path}: a saída do --json é um arquivo de relatório, nunca um grafo (.kg.yaml ou .kg.json); ele recebe o caminho a gravar, não é uma chave"
+
+#: tools/kg_validate.py
+msgid "--json {path}: the output is one of the files read"
+msgstr "--json {path}: a saída é um dos arquivos lidos"
+
+#: tools/kg_migrate.py
+msgid "an unquoted date outside a date place of the contract (an x_ field of the adopter, an edge, another key): edit it by hand"
+msgstr "uma data sem aspas fora de um lugar de data do contrato (um campo x_ do adotante, uma aresta, outra chave): edite à mão"
+
+#: tools/kg_migrate.py
+msgid "a year or a year and month under a key named like a date of the contract, outside the place where the contract defines it: not edited"
+msgstr "um ano ou ano-mês sob uma chave com nome de data do contrato, fora do lugar em que o contrato a define: não é editado"
+
+#: tools/kg_migrate.py
+msgid "this date place takes a full date (YYYY-MM-DD), not a year or a year and month"
+msgstr "este lugar de data pede a data inteira (AAAA-MM-DD), não o ano nem o ano-mês"
+
+#: tools/kg_validate.py
+msgid "The edge starts at an id (from) that is not a node of this file."
+msgstr "A aresta parte de um id (from) que não é nó deste arquivo."
+
+#: tools/kg_validate.py
+msgid "The edge ends at an id (to) that is not a node of this file."
+msgstr "A aresta chega a um id (to) que não é nó deste arquivo."
+
+#: tools/kg_validate.py
+msgid "The trigger of the TRANSITIONS edge is an id that is not a node of this file."
+msgstr "O trigger da aresta TRANSITIONS é um id que não é nó deste arquivo."
+
+#: tools/kg_validate.py
+msgid "The legacy on key of the edge is an id that is not a node of this file."
+msgstr "A chave legada on da aresta é um id que não é nó deste arquivo."
+
+#: tools/kg_validate.py
+msgid "--json {path}: cannot write: {error}"
+msgstr "--json {path}: não dá para gravar: {error}"

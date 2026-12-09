@@ -137,6 +137,24 @@ TEXT_PROP = {"type": "string", "description": P_("the whole document: YAML in a 
 FORMAT_PROP = {"enum": ["yaml", "json"], "description": P_("the text format: yaml (.kg.yaml, the default) or json (.kg.json, "
                                                           "in the contract's JSON profile); with name, the default comes "
                                                           "from the extension")}
+# os tipos de nó com exemplo próprio em spec/examples (o minimal.kg.yaml é o grafo inteiro, não um tipo); o teste confere
+# que é o enum do node_type do MUST e a lista dos arquivos
+NODE_TYPES = ("artifact", "claim", "decision", "entity", "event", "evidence", "invariant", "policy", "question", "rule",
+              "state")
+# as dicas de integridade que valem para um tipo, além das de forma do nó (mapa explícito: derivar do texto da regra
+# erraria em silêncio)
+TYPE_HINT_CODES = {
+    "claim": ("integrity.refutes-unreconciled", "integrity.inverted-supports"),
+    "decision": ("integrity.untraced-decision", "integrity.bare-decision", "integrity.decision-theme-without-supersedes",
+                 "integrity.inverted-supports", "integrity.superseded-without-successor"),
+    "evidence": ("integrity.testimony-in-prod", "integrity.web-evidence-without-valid-from",
+                 "integrity.valid-from-status-none-on-evidence", "integrity.verified-before-fact"),
+    "policy": ("integrity.inverted-supports",),
+    "question": ("integrity.answered-question-open",),
+    "rule": ("integrity.inverted-supports",),
+}
+
+
 TOOLS = {
     "kg_validate": {
         "description": P_("Judges a .kg.yaml graph (or .kg.json, with format json) against the current KG-SSOT "
@@ -329,8 +347,13 @@ TOOLS = {
     "kg_schema_help": {
         "description": P_("The current contract for writing a graph that passes: the full MUST and SHOULD schemas, a "
                          "minimal example that passes, the integrity rules and the fix for the most common codes. "
-                         "Call it before writing the first graph."),
-        "inputSchema": {"type": "object", "additionalProperties": False, "properties": {}},
+                         "Call it before writing the first graph. With node_type, only that type: a minimal example "
+                         "that passes, the fields its node requires in the MUST, and the fixes that apply to it."),
+        "inputSchema": {"type": "object", "additionalProperties": False,
+                        "properties": {"node_type": {
+                            "type": "string", "enum": list(NODE_TYPES),
+                            "description": P_("one node type: the answer is its example, its required fields and its "
+                                              "fixes, instead of the whole contract")}}},
         "needs_store": False, "writes": False},
 }
 
@@ -461,6 +484,54 @@ def schema_help():
             "hints": {code: kg_validate.hint_of(code) for code in sorted(kg_validate.HINTS)},
             "hints_scope": P_("the fix for the most common codes; for the others, read the schema at the path of the code"),
             "must": must, "should": should}
+
+
+def _type_required(must, node_type):
+    """Os campos que o nó de node_type exige no MUST: (sempre, condicionais). Sempre é o required do nó; condicionais
+    é [{field, when}] de cada then (ou else) que exige o campo, com o if CRU do schema (fiel por construção), fora o if
+    que fixa o node_type num valor que não é este."""
+    node = must.get("$defs", {}).get("node", {})
+    always = [f for f in node.get("required", []) if isinstance(f, str)]
+    conditional = []
+
+    def other_type(cond):
+        nt = cond.get("properties", {}).get("node_type", {}) if isinstance(cond, dict) else {}
+        allowed = [nt["const"]] if "const" in nt else nt.get("enum")
+        return isinstance(allowed, list) and node_type not in allowed
+
+    def walk(s):
+        if not isinstance(s, dict):
+            return
+        if isinstance(s.get("if"), dict) and not other_type(s["if"]):
+            for branch, when in (("then", s["if"]), ("else", {"not": s["if"]})):
+                for f in (s.get(branch) or {}).get("required", []) if isinstance(s.get(branch), dict) else ():
+                    conditional.append({"field": f, "when": when})
+        for b in s.get("allOf", []) if isinstance(s.get("allOf"), list) else ():
+            walk(b)
+
+    walk(node)
+    return always, conditional
+
+
+def schema_help_for(node_type):
+    """O pedaço do contrato de um tipo de nó: o exemplo mínimo que passa (spec/examples/<tipo>.kg.yaml), os campos que
+    o MUST exige do nó e as dicas de forma do nó e de integridade do tipo. ToolError para o tipo sem exemplo."""
+    if node_type not in NODE_TYPES:
+        raise ToolError(P_("node_type {value}: use one of {types}").format(value=repr(node_type),
+                                                                          types=", ".join(NODE_TYPES)))
+    must = json.loads(pathlib.Path(kg_validate.CONTRACT_MUST).read_text(encoding="utf-8"))
+    try:
+        example = (SPEC_HOME / "spec" / "examples" / f"{node_type}.kg.yaml").read_text(encoding="utf-8")
+    except OSError:
+        raise ToolError(P_("the example of {type} is not in this installation (spec/examples)").format(
+            type=node_type)) from None
+    always, conditional = _type_required(must, node_type)
+    doc, path = {"nodes": [{"node_type": node_type}]}, ["nodes", 0]
+    codes = sorted(c for c in kg_validate.HINTS if c.split(".")[:1] == ["form"] and c.split(".")[2:3] == ["node"])
+    codes += [c for c in TYPE_HINT_CODES.get(node_type, ()) if c not in codes]
+    return {"node_type": node_type, "example": example,
+            "required": always, "required_when": conditional,
+            "hints": {c: kg_validate.hint_of(c, doc=doc, path=path) for c in codes}}
 
 
 _ARG_VALIDATORS = {}
@@ -1305,6 +1376,8 @@ class Server:
     def _run(self, name, args, ctx):
         store = ctx.store
         if name == "kg_schema_help":
+            if "node_type" in args:  # 4.69: o pedaço de um tipo; sem o argumento, a resposta de sempre, byte a byte
+                return schema_help_for(args["node_type"]), False
             help_ = schema_help()
             if self.store_note(ctx):
                 help_["store"] = {"available": False, "note": self.store_note(ctx)}

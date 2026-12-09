@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:b41e6d65d11fcb59 -->
+<!-- translation-of: docs/manual/05-tools.md sha256:dac2c53a081ad692 -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -99,7 +99,8 @@ Opções úteis:
 
 As opções `--json OUT`, `--spike`, `--git`, `--rev` e `--list` são do instrumento de medição que deu origem ao
 contrato (o "spike"). Elas gravam e reproduzem um formato legado, congelado, e não fazem parte da interface estável.
-Para ferramentas, use `--format json`.
+Para ferramentas, use `--format json`. O `OUT` é o arquivo a gravar, não uma chave: desde a 4.69, o caminho que termina
+em `.kg.yaml` ou `.kg.json`, ou que é um dos arquivos lidos, é recusado com rc 2 antes de qualquer escrita.
 
 Com `external_edges` e sem `--corpus`, o leitor avisa que não conferiu a ponta externa:
 
@@ -108,6 +109,33 @@ PASSA   docs/decision.kg.yaml
 · 1 arquivos; 1 passam no MUST; 0 com aviso SHOULD (kg-contract-v4.schema.json + kg-contract-v4.should.schema.json)
 · 1 arquivo(s) com external_edges: a ponta externa NÃO foi conferida (rode com --corpus <raiz do repo>)
 ```
+
+### Um código, sem arquivo: `--explain` (4.69)
+
+```bash
+python3 -I -B vendor/kg-ssot/tools/kg_validate.py --explain form.required.node.provenance
+```
+
+```text
+form.required.node.provenance
+  severidade: MUST or SHOULD
+  (a mesma forma reprova num caso e avisa noutro: a saída do --where diz qual)
+  emitido por: kg_validate.py
+  o que significa: Falta o campo obrigatório «provenance» no nó.
+  como consertar: Acrescente provenance com source, locator e method; sem fonte recuperável, mude o status para unverifiable (na decisão, cite quem decidiu, como testemunho).
+  exemplo: spec/examples/evidence.kg.yaml
+  manual: docs/manual/09-troubleshooting.md#common-must-codes
+```
+
+O `--explain CÓDIGO` responde antes de ler arquivo, então serve para o código que alguém colou de um log de CI. A
+severidade vem da camada que emite o código, a mesma divisão da saída: o parse, a integridade estrutural e a chave `on`
+reprovam (MUST); a coerência e os pontos do perfil YAML avisam (SHOULD); o código `form.*` segue o schema que tem a regra.
+O código cuja forma reprova num caso e avisa noutro diz `MUST or SHOULD`, e o que só uma ferramenta de corpus emite
+(`kg_trace.py`, `kg_criterion.py`) diz `CHECK` e nomeia a ferramenta. O exemplo vem de um mapa explícito dos códigos
+para `spec/examples/`; o código sem exemplo próprio aponta `spec/examples/minimal.kg.yaml`. A entrada do manual é uma
+seção do [capítulo 9](09-problemas.md) (o caminho na saída é o do original em inglês). O `--format json` dá o mesmo num
+objeto (`kg-ssot.explain/1`: `code`, `severity`, `emitted_by`, `message`, `hint`, `example_path`, `manual`). O código
+desconhecido, ou o `--explain` misturado com arquivos ou com outro modo, é entrada quebrada (rc 2), sem traceback.
 
 ### O veredito estruturado (`--format json`)
 
@@ -934,7 +962,7 @@ produto não depende dele, e ele não depende de nenhum cliente específico.
 | `kg_history` | As operações de um grafo, da mais nova para a mais antiga |
 | `kg_query` | A consulta e a projeção do `kg_query.py` sobre o armazém: filtros, a fila dos abertos, a vizinhança e `fields`, paginada por cursor; desde a 4.43.0, também `due`, `as_of`, `has`, `missing` e `chain` |
 | `kg_terms` | Desde a 4.19.0: resolve um termo de domínio pelo nome preferido ou por um sinônimo (o perfil `x_term`), com a fonte, a versão e a data de conferência de cada sinônimo e o termo que substitui um termo substituído; desde o contrato v4.27, `when` (`{campo: valor}`) é o contexto em que um sinônimo condicional casa; sem `text`, lista os termos |
-| `kg_schema_help` | O contrato vigente, para um modelo: os schemas MUST e SHOULD inteiros, um exemplo mínimo que passa, as regras de integridade e a correção dos códigos mais comuns |
+| `kg_schema_help` | O contrato vigente, para um modelo: os schemas MUST e SHOULD inteiros, um exemplo mínimo que passa, as regras de integridade e a correção dos códigos mais comuns. Desde a 4.69, com `node_type` (um dos 11 tipos com exemplo em `spec/examples/`, anunciados como enum no `inputSchema`), só aquele tipo: `{node_type, example, required, required_when, hints}`, com o texto do exemplo, os campos que o nó dele exige no MUST (e o `provenance` condicional, com o próprio `if` do schema) e os consertos que valem para ele. Sem o argumento, a resposta é byte a byte a de antes; o tipo fora do enum é erro da ferramenta |
 
 Desde a 4.17.2, cada ferramenta anuncia no `tools/list` as anotações do MCP: as de leitura (`kg_validate`, `kg_get`,
 `kg_list`, `kg_query`, `kg_terms`, `kg_history`, `kg_schema_help`) com `readOnlyHint` e `idempotentHint`, e o `kg_write` e o
@@ -1765,6 +1793,10 @@ resultado como qualquer outra linha de comando, e o que vem depois também vale:
 imprime o comando do `kg_diff.py` e sai com rc 0. A ferramenta `kg_query` do MCP aceita `recipe: {name, params}`,
 expandida pelo mesmo parser e pela mesma regra: a lista dada junto (`where`, `edge_types`, `ids`, `has`, `missing`)
 soma à da receita, sem repetir item, e o valor único a substitui; `name: list` lista as receitas.
+
+**Dois campos de gatilho, duas receitas (4.69).** A `parked-triggers` lê só o `x_park_trigger`, e a `dissect-triggers`
+lê o `x_dissect_trigger`, o campo que um nó dissecado leva. Elas são separadas porque o `--has` repetido é E: uma receita
+com os dois campos acharia só o nó que tem os dois. São 19 receitas.
 
 **O tipo de aresta é conferido (4.68.0).** O `--edge-type` aceita um tipo do contrato (o enum de `edge_type`, interno e
 externo) ou um que as arestas do corpus usam, em `--around`, `--chain` e `--edges`; o `--where edge_type=VALOR` do
@@ -2678,6 +2710,36 @@ dois por quebras de linha misturadas, com o motivo em `refused` no `--json`); rc
 Rodado numa cópia do corpus do próprio produto (37 grafos lidos): 1.230 apelidos trocados em 21 grafos (412
 `testemunho`, 333 `leitura`, 264 `juízes`, 157 `medição`, 64 `derivado`), 1 valor na cauda, 1.138 nós `confirmed`
 tocados, e a suíte de conformidade e o veredito de cada grafo iguais.
+
+### `dates`: as datas ISO sem aspas ganham aspas (4.69)
+
+```bash
+python3 -I -B vendor/kg-ssot/tools/kg_migrate.py dates plan     # arquivo:linha, chave e valor de cada data, e o que vai ao revisor
+python3 -I -B vendor/kg-ssot/tools/kg_migrate.py dates apply    # grava as aspas
+```
+
+O `yaml.unquoted-date` avisa uma vez por arquivo, então um grafo grande com uma data sem aspas e um com trezentas parecem
+iguais. O `dates` acha cada valor ISO sem aspas (`AAAA-MM-DD`, com ou sem hora) num lugar de data do contrato e põe aspas duplas
+só no valor: o comentário, a indentação, o resto da linha e o fim de linha ficam. Lugar de data é a chave onde o schema
+MUST ou SHOULD da release define uma data, casada pelo **caminho**, nunca só pelo nome: `meta.baseline`,
+`meta.review_after`, o `verified_at` e o `valid_from` do nó, a `window` do `x_measurement`, e os outros. O mesmo nome
+dentro do seu próprio campo `x_` (`x_kpi.baseline`) ou numa aresta (`from`, `to`) não é data. `AAAA` e `AAAA-MM` só
+ganham aspas onde o schema aceita data parcial (`valid_from`).
+
+- **O revisor recebe, sem toque,** a data em estilo de fluxo (`{...}` ou `[...]`), com âncora ou alias, o escalar de
+  bloco, o valor de lugar de data que não é data (ou só o ano onde o lugar pede a data inteira), a data sem aspas fora
+  de um lugar de data (o seu `x_created`, um campo `x_`, uma aresta) ou usada como chave, e o ano ou ano-mês sob uma
+  chave com nome de data do contrato fora do lugar dela (`x_kpi.date: 2026`).
+- **O `plan` não grava nada**; o `--json` dá as linhas (`file`, `line`, `key`, `value`, `action`, `reason`) e as contagens.
+- **O `apply` grava arquivo por arquivo** sob as mesmas conferências do `methods`: o documento relido tem de ser o de
+  antes com só aqueles valores como texto, só as linhas deles podem mudar, e o arquivo não pode ganhar código MUST nem
+  aviso SHOULD. O relatório conta os avisos SHOULD que caem e os arquivos com `yaml.unquoted-date` antes e depois.
+  Rodá-lo de novo não grava nada.
+
+rc 0 quando o plano sai ou o `apply` termina; rc 1 quando um arquivo foi recusado; rc 2 com entrada quebrada. Rodado numa
+cópia dos 7 grafos do corpus deste produto que tinham o aviso: 320 datas com aspas, 4 para o revisor (o `x_created` e
+o `x_updated` próprios do adotante no `meta`), o aviso caiu de 7 arquivos para 2, 5 avisos SHOULD a menos, e um segundo
+`apply` que não gravou nada.
 
 ### `format`: o grafo passa de `.kg.yaml` a `.kg.json`, e quem o cita acompanha (4.56.0)
 

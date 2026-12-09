@@ -461,6 +461,23 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.68.0` to `kg-ssot-v4.69.0`, nothing is required for the gate: the contract (v4.33), its identity and
+the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. What changes for you
+is two behaviors of `tools/kg_validate.py`. First, `--json OUT` now refuses a destination that ends in `.kg.yaml` or
+`.kg.json`, or that is one of the files read (the same path resolved, or a hardlink): it is rc 2 and nothing is written,
+where before the graph was replaced by the spike report without a warning; a folder that does not exist is rc 2 with a
+message, instead of a traceback with rc 1. A script that wrote the report over a graph, or into a folder it had not
+created, now fails: point `--json` to a report file in a folder that exists. Second, the `message` of
+`integrity.dangling-from`, `-to`, `-trigger` and `-on` changes text, also in the `--format json` verdict; the `code`
+and the rc do not change, so a script that decides by `code` sees nothing, and one that compared the `message` text
+must compare the `code` instead. The reader also gains `--explain CODE` (it explains one code without reading any
+file), and `spec/kg-query-recipes.json` gains the recipe `dissect-triggers` (19 recipes); outside the `gate` profile,
+`tools/kg_migrate.py` gains `dates plan|apply` and the MCP `kg_schema_help` takes a `node_type` (manual, chapters 5 and
+9). In the `gate` profile, `tools/kg_validate.py`, `locale/`, `spec/kg-query-recipes.json`, `ADOPTING.md`,
+`spec/release.json` and the table `spec/kg-contract-identities.json` (which gains the tag 4.69.0 on the 4.33 identity)
+change, and the vendor brings no new file. Bring the release with `python3 -I -B vendor/kg-ssot/tools/kg_vendor.py
+update --tag kg-ssot-v4.69.0 --source https://github.com/marciocar/kg-ssot`.
+
 From `kg-ssot-v4.67.0` to `kg-ssot-v4.68.0`, nothing is required for the gate: the contract (v4.33), its identity and
 the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. Exit codes of
 `tools/kg_query.py` change: an unknown `--edge-type` (a type that is neither in the contract's `edge_type` enum nor used

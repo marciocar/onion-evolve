@@ -97,9 +97,17 @@
     {
       "name": "parked-triggers",
       "survey": "K4",
-      "question": "Which parked nodes declare a trigger, and what is it?",
+      "question": "Which parked nodes declare a trigger in x_park_trigger, and what is it? (x_dissect_trigger: see dissect-triggers)",
       "tool": "kg_query",
       "argv": ["--has", "x_park_trigger", "--fields", "x_park_trigger"],
+      "params": {}
+    },
+    {
+      "name": "dissect-triggers",
+      "survey": "K4",
+      "question": "Which dissected nodes declare a trigger, and what is it?",
+      "tool": "kg_query",
+      "argv": ["--has", "x_dissect_trigger", "--fields", "x_dissect_trigger"],
       "params": {}
     },
     {

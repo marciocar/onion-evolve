@@ -4,7 +4,13 @@
   kg_migrate.py plan  --profile PERFIL.yaml [--root DIR] [--exclude GLOB] [--no-default-excludes] [--json] [--out PLANILHA.tsv] [grafo.kg.yaml ...]
   kg_migrate.py apply --profile PERFIL.yaml [--root DIR] [--exclude GLOB] [--no-default-excludes] [grafo.kg.yaml ...]
   kg_migrate.py methods plan|apply [--json] [--confirmed-out ARQ.tsv] [--manifest-out ARQ.tsv] [--root DIR] [--exclude GLOB] [grafo.kg.yaml ...]
+  kg_migrate.py dates plan|apply [--json] [--root DIR] [--exclude GLOB] [--no-default-excludes] [grafo.kg.yaml ...]
   kg_migrate.py format --to json [--apply] [--json] [--root DIR] [--repo-name NOME] grafo.kg.yaml ...
+
+O dates (4.69) põe aspas duplas em cada data ISO sem aspas (AAAA-MM-DD, com ou sem hora; AAAA e AAAA-MM só onde o
+schema aceita data parcial) nos lugares de data do contrato, casados pelo CAMINHO do schema MUST e SHOULD, nunca só pelo
+nome, pelo texto: só o valor muda. O fluxo, a âncora, o alias, o bloco, o valor que não é data e a data fora de um lugar
+de data (um x_ do adotante, uma aresta) vão ao revisor; o apply roda as conferências do methods.
 
 O format troca o formato do grafo de .kg.yaml para .kg.json pelo parse do
 contrato e reescreve, pelo texto, as pontas de quem o cita (toda string de grafo rastreado que começa pelo caminho
@@ -1473,6 +1479,286 @@ def methods_command(args):
     return 1 if any(not ok for _r, ok, _w, _f in report) else 0
 
 
+DATE_PARTIAL_RE = re.compile(r"[0-9]{4}(?:-[0-9]{2})?")  # o ano e o ano-mês: o int e o texto que o YAML não marca
+TIMESTAMP_TAG = "tag:yaml.org,2002:timestamp"  # a marca do resolvedor implícito do YAML 1.1: o yaml.unquoted-date
+SCOPE_OF_TOP = {"meta": ("meta",), "nodes": ("node",), "edges": ("edge",), "external_edges": ("external_edges",)}
+
+
+def date_paths(*schemas):
+    """Os lugares de data do contrato, lidos dos schemas pelo CAMINHO (fiel por construção): {caminho: parcial}. O
+    caminho começa pelo escopo (meta, node, edge, external_edges, ou a chave do topo) e segue pelos nomes das chaves,
+    sem os índices de lista: ('node', 'verified_at'), ('node', 'x_measurement', 'window', 'from'). Um lugar é de data
+    quando o schema dele (atrás do $ref e dos ramos allOf, anyOf, oneOf, then e else) é um $defs de data, tem format date
+    ou date-time, ou um pattern que começa pelo ano. parcial: o schema aceita o ano sozinho (AAAA) e o ano-mês. A mesma
+    chave fora desse lugar (dentro de um x_ do adotante, numa aresta) não é data."""
+    out = {}
+
+    def resolve(s, root):
+        ref = s.get("$ref")
+        if not (isinstance(ref, str) and ref.startswith("#/")):
+            return None
+        target = root
+        for part in ref[2:].split("/"):
+            target = target.get(part) if isinstance(target, dict) else None
+        return target
+
+    def branches(s, root, depth=0):
+        if not isinstance(s, dict) or depth > 16:
+            return []
+        found = [s]
+        for sub in [resolve(s, root)] + [b for kw in ("allOf", "anyOf", "oneOf")
+                                         for b in (s.get(kw) if isinstance(s.get(kw), list) else ())]:
+            found += branches(sub, root, depth + 1)
+        return found
+
+    def date_kind(s, root):
+        """None (não é data), False (só a data inteira) ou True (aceita o ano e o ano-mês)."""
+        kind = None
+        for b in branches(s, root):
+            pattern, ref = b.get("pattern"), b.get("$ref")
+            if isinstance(pattern, str) and (pattern.startswith("^[0-9]{4}") or pattern.startswith("^(000[1-9]")):
+                try:
+                    partial = re.search(pattern, "2026") is not None
+                except re.error:
+                    partial = False
+                kind = bool(kind) or partial
+            elif b.get("format") in ("date", "date-time") or (
+                    isinstance(ref, str) and ref.startswith("#/$defs/") and "date" in ref.lower()):
+                kind = bool(kind)
+        return kind
+
+    def walk(s, root, path, seen):
+        if not isinstance(s, dict) or len(path) > 10 or (id(s), path) in seen:
+            return
+        seen.add((id(s), path))
+        if path:
+            kind = date_kind(s, root)
+            if kind is not None:
+                out[path] = out.get(path, False) or kind
+        for b in branches(s, root):
+            for kw in ("then", "else"):  # o if é a condição, não o lugar
+                walk(b.get(kw), root, path, seen)
+            props = b.get("properties") if isinstance(b.get("properties"), dict) else {}
+            for name, sub in props.items():
+                if path:
+                    walk(sub, root, path + (name,), seen)
+                elif name in ("nodes", "edges", "external_edges"):
+                    for lb in branches(sub, root):
+                        walk(lb.get("items"), root, SCOPE_OF_TOP[name], seen)
+                else:
+                    walk(sub, root, SCOPE_OF_TOP.get(name, (name,)), seen)
+            if path and isinstance(b.get("items"), dict):
+                walk(b["items"], root, path, seen)
+
+    for schema in schemas:
+        walk(schema, schema, (), set())
+    return out
+
+
+def date_plan(text, places):
+    """[(linha, coluna, fim, chave, valor, ação, motivo, caminho)] de um arquivo, ação em quote ou review, linha e
+    colunas a partir de 0. places é o date_paths(): a chave só é de data no LUGAR em que o schema a define, nunca pelo
+    nome sozinho. quote: o valor ISO sem aspas num lugar de data (AAAA-MM-DD, com ou sem hora; AAAA e AAAA-MM só onde o
+    schema aceita data parcial), num estilo que a edição por texto alcança. review: a data sem aspas fora de um lugar de
+    data (um x_ do adotante, uma aresta) ou como chave; o ano ou ano-mês sob uma chave com nome de data fora do lugar
+    dela, ou onde o lugar pede a data inteira; e, num lugar de data, o valor no estilo de fluxo, com âncora ou alias, num
+    escalar de bloco, ou que não é data."""
+    import yaml
+    root, shared = _shared_nodes(text)
+    lines = text.splitlines()
+    names = {p[-1] for p in places}
+    rows = []
+
+    def row(node, key, action, why, path, value=None):
+        m = node.start_mark
+        rows.append((m.line, m.column, node.end_mark.column, key, node.value if value is None else value, action, why,
+                     path))
+
+    def visit(node, key, path, place, flow, anchored):
+        if isinstance(node, yaml.MappingNode):
+            for k, v in node.value:
+                if isinstance(k, yaml.ScalarNode) and k.style is None and k.tag == TIMESTAMP_TAG:
+                    row(k, key, "review", _("a date used as a key: quote it by hand"), path)
+                name = k.value if isinstance(k, yaml.ScalarNode) else None
+                sub = SCOPE_OF_TOP.get(name, (name,)) if not place else place + (name,)
+                visit(v, name, path + [name], sub, flow or node.flow_style, anchored or id(node) in shared)
+            return
+        if isinstance(node, yaml.SequenceNode):
+            for i, v in enumerate(node.value):
+                visit(v, key, path + [i], place, flow or node.flow_style, anchored or id(node) in shared)
+            return
+        if not isinstance(node, yaml.ScalarNode):
+            return
+        at_date = place in places
+        plain = node.style is None
+        full = plain and node.tag == TIMESTAMP_TAG
+        partial = plain and not full and DATE_PARTIAL_RE.fullmatch(node.value) is not None
+        if not (full or partial):
+            if at_date and node.style in ("|", ">"):
+                row(node, key, "review", _("the date is a block scalar (| or >): edit it by hand"), path)
+            elif at_date and plain and node.tag != "tag:yaml.org,2002:null":
+                row(node, key, "review", _("the value of a date key is not a date"), path)
+            return
+        if not at_date:
+            if full:
+                row(node, key, "review", _("an unquoted date outside a date place of the contract (an x_ field of the "
+                                           "adopter, an edge, another key): edit it by hand"), path)
+            elif key in names:
+                row(node, key, "review", _("a year or a year and month under a key named like a date of the contract, "
+                                           "outside the place where the contract defines it: not edited"), path)
+            return
+        if partial and not places[place]:
+            row(node, key, "review", _("this date place takes a full date (YYYY-MM-DD), not a year or a year and "
+                                       "month"), path)
+            return
+        ln, col, end = node.start_mark.line, node.start_mark.column, node.end_mark.column
+        line = lines[ln] if ln < len(lines) else ""
+        if flow:
+            row(node, key, "review", _("the date is in flow style ({...} or [...]): edit it by hand"), path)
+        elif anchored or id(node) in shared or line[col:col + 1] == "&":
+            row(node, key, "review", _("the date has an anchor (&) or an alias (*)"), path)
+        elif node.end_mark.line != ln or line[col:end] != node.value:
+            row(node, key, "review", _("the date is written in a form the migrator does not edit"), path)
+        else:
+            row(node, key, "quote", None, path)
+
+    visit(root, None, [], (), False, False)
+    return rows
+
+
+def dates_apply_text(text, doc, rows):
+    """(texto novo, motivo): as aspas duplas em volta de cada valor quote, e o motivo se a releitura não for a de antes
+    com só essas datas como texto, ou se o diff tocar outra linha."""
+    import copy
+    todo = [r for r in rows if r[5] == "quote"]
+    lines = text.splitlines(keepends=True)
+    for ln, col, end, _k, value, _a, _w, _p in sorted(todo, key=lambda r: (r[0], r[1]), reverse=True):
+        lines[ln] = lines[ln][:col] + '"' + value + '"' + lines[ln][end:]
+    new = "".join(lines)
+    _t, new_doc, c2 = kg_validate.parse_v1(new)
+    if c2 is not None:
+        return new, _("the edited text does not parse ({code})").format(code=c2)
+    want = copy.deepcopy(doc)
+    for r in todo:
+        target = want
+        for part in r[7][:-1]:
+            target = target[part]
+        target[r[7][-1]] = r[4]  # o mesmo texto, agora entre aspas: string em qualquer leitor
+    if new_doc != want or _has_timestamp_mark(new_doc, {tuple(r[7]) for r in todo}):
+        return new, _("the reread document differs from the old one beyond the quoted dates")
+    edited = {r[0] for r in todo}
+    old_lines, new_lines = text.splitlines(), new.splitlines()
+    if len(old_lines) != len(new_lines) or any(a != b for i, (a, b) in enumerate(zip(old_lines, new_lines))
+                                               if i not in edited):
+        return new, _("the text diff touched a line without a quoted date")
+    return new, None
+
+
+def _has_timestamp_mark(doc, paths):
+    """Algum valor dos caminhos editados ainda é kg_validate.UnquotedDate (a aspa não pegou)?"""
+    for path in paths:
+        value = doc
+        for part in path:
+            value = value[part]
+        if isinstance(value, kg_validate.UnquotedDate):
+            return True
+    return False
+
+
+def dates_command(args):
+    """kg_migrate.py dates plan|apply: as datas ISO sem aspas das chaves de data ganham aspas duplas, pelo texto."""
+    must_schema = json.loads(kg_validate.CONTRACT_MUST.read_text(encoding="utf-8"))
+    should_schema = json.loads(kg_validate.CONTRACT_SHOULD.read_text(encoding="utf-8"))
+    must, should = kg_validate.make_validator(must_schema), kg_validate.make_validator(should_schema)
+    places = date_paths(must_schema, should_schema)
+    applying = args.dcmd == "apply"
+    files = args.graphs or tracked_graphs(args.root, args.exclude, not args.no_default_excludes)
+    unique = {}
+    for f in files:
+        unique.setdefault(pathlib.Path(f).resolve(), f)
+    graphs, files, broken = load_graphs(list(unique.values()), args.root, lenient=not args.graphs)
+    report, all_rows, warned = [], [], {}
+    for g, f in zip(graphs, files):
+        path = pathlib.Path(f).resolve()
+        text = path.read_bytes().decode("utf-8")
+        crlf = "\r\n" in text
+        if (crlf and text.count("\n") != text.count("\r\n")) or "\r" in text.replace("\r\n", ""):
+            report.append((g.rel, False, [_("mixed line endings (\\r\\n with \\n or a lone \\r): normalize first")], 0))
+            continue
+        old = text.replace("\r\n", "\n") if crlf else text
+        _t, doc, _c = kg_validate.parse_v1(old)
+        rows = date_plan(old, places)
+        all_rows.extend((g.rel,) + r for r in rows)
+        before = kg_validate.warning_counts(old, must, should)
+        warned[g.rel] = [before["yaml.unquoted-date"], before["yaml.unquoted-date"]]
+        if not applying or not any(r[5] == "quote" for r in rows):
+            continue
+        new, problem = dates_apply_text(old, doc, rows)
+        fallen = 0
+        if problem is None:
+            b_must, a_must = set(kg_validate.codes(old, must)), set(kg_validate.codes(new, must))
+            if a_must - b_must:
+                problem = _("the file would gain a new MUST code: {codes}").format(
+                    codes=", ".join(sorted(a_must - b_must)))
+        if problem is None:
+            after = kg_validate.warning_counts(new, must, should)
+            grown = after - before
+            if grown:
+                problem = _("the file would gain a SHOULD warning: {codes}").format(codes=", ".join(sorted(grown)))
+            fallen = sum((before - after).values())
+        if problem:
+            report.append((g.rel, False, [problem], 0))
+            continue
+        tmp = path.with_name(path.name + ".kg-migrate.tmp")
+        tmp.write_bytes((new.replace("\n", "\r\n") if crlf else new).encode("utf-8"))
+        try:
+            os.chmod(tmp, path.stat().st_mode & 0o7777)
+        except OSError:
+            pass
+        tmp.replace(path)
+        warned[g.rel][1] = after["yaml.unquoted-date"]
+        report.append((g.rel, True, [], fallen))
+    quotes = [r for r in all_rows if r[6] == "quote"]
+    review = [r for r in all_rows if r[6] == "review"]
+    by_key = collections.Counter(r[4] for r in quotes)
+    files_with = sorted({r[0] for r in quotes})
+    before_n = sum(1 for b, _a in warned.values() if b)
+    after_n = sum(1 for _b, a in warned.values() if a)
+    fallen = sum(x[3] for x in report)
+    if args.json:
+        print(json.dumps({
+            "rows": [{"file": r[0], "line": r[1] + 1, "key": r[4], "value": r[5], "action": r[6], "reason": r[7]}
+                     for r in all_rows],
+            "counts": {"quote": len(quotes), "review": len(review), "files": len(files_with),
+                       "by_key": dict(sorted(by_key.items())),
+                       "unquoted_date_files": {"before": before_n, "after": after_n if applying else None}},
+            "unreadable": [{"file": rel, "code": code} for rel, code in broken],
+            "refused": [{"file": rel, "reasons": why} for rel, ok, why, _fl in report if not ok],
+            "applied": [{"file": rel, "written": ok, "reasons": why, "should_fallen": fl} for rel, ok, why, fl in report]
+            if applying else None}, ensure_ascii=False))
+    else:
+        for r in all_rows:
+            where = f"{r[0]}:{r[1] + 1}"
+            if r[6] == "quote":
+                print(f"{_('QUOTE'):8}  {where}  {r[4]}: {r[5]}")
+            else:
+                print(f"{_('REVIEW'):8}  {where}  {r[4]}: {r[5]!r}  ({r[7]})")
+        for rel, code in broken:
+            print(_("REVIEW").ljust(8) + "  " + rel + "  " + _("graph that does not parse ({code}): left out").format(code=code))
+        for rel, ok, why, _fl in report:
+            print(f"{(_('WRITTEN') if ok else _('REFUSED')):8}  {rel}" + "".join(f"\n    {w}" for w in why))
+        print(_("· by key:"))
+        for k, n in sorted(by_key.items()):
+            print(f"  {n:5d}  {k}")
+        print(_("· {quotes} date(s) to quote in {files} file(s), {review} for the reviewer; yaml.unquoted-date in "
+                "{before} file(s) before{after}{written}").format(
+            quotes=len(quotes), files=len(files_with), review=len(review), before=before_n,
+            after=(_(", {n} after").format(n=after_n) if applying else ""),
+            written=(_("; {n} file(s) written, {fallen} SHOULD warning(s) fewer").format(
+                n=sum(1 for x in report if x[1]), fallen=fallen) if applying else _("; nothing was written (plan)"))))
+    return 1 if any(not ok for _r, ok, _w, _f in report) else 0
+
+
 def load_graphs(files, root, lenient=False):
     """Os grafos lidos. Com lenient (a lista veio do git), o grafo que não parseia volta à parte, para quem revisa."""
     out, broken = [], []
@@ -1524,7 +1810,7 @@ def tracked_graphs(root, exclude=(), defaults=True):
 def broken_input(args, exc):
     """Entrada quebrada (rc 2). No plan --json, o objeto no stdout, que o erro de uso do argparse (rc 2, só no stderr)
     nunca escreve: quem lê a máquina distingue os dois sem casar frase."""
-    if args.cmd in ("plan", "keys", "nest", "methods", "format") and getattr(args, "json", False):
+    if args.cmd in ("plan", "keys", "nest", "methods", "dates", "format") and getattr(args, "json", False):
         print(json.dumps({"error": str(exc), "reason": "broken_input"}, ensure_ascii=False))
     else:
         print(_("BROKEN INPUT  {error}").format(error=exc))
@@ -1914,6 +2200,7 @@ def main(argv=None):
         "  kg_migrate.py keys [--apply] [--json] [--root DIR] [--exclude GLOB] [--no-default-excludes] [graph.kg.yaml ...]\n"
         "  kg_migrate.py nest --map MAP.yaml [--apply] [--json] [--root DIR] [--exclude GLOB] [--no-default-excludes] [graph.kg.yaml ...]\n"
         "  kg_migrate.py methods plan|apply [--json] [--confirmed-out FILE.tsv] [--manifest-out FILE.tsv] [--root DIR] [--exclude GLOB] [--no-default-excludes] [graph.kg.yaml ...]\n"
+        "  kg_migrate.py dates plan|apply [--json] [--root DIR] [--exclude GLOB] [--no-default-excludes] [graph.kg.yaml ...]\n"
         "  kg_migrate.py format --to json [--apply] [--json] [--root DIR] [--repo-name NAME] graph.kg.yaml ...\n"
         "\n"
         "format turns each graph given into a .kg.json through the contract's parse (the round trip through the reader must\n"
@@ -1931,6 +2218,16 @@ def main(argv=None):
         "and a node in flow style, an anchored method or a block scalar goes to the reviewer. apply writes under the same\n"
         "checks as keys and counts the SHOULD warnings that fall; --confirmed-out writes the confirmed nodes touched.\n"
         "apply --manifest-out writes the receipt of each swap written: graph, id, and the method before and after.\n"
+        "\n"
+        "dates (4.69) puts double quotes around each unquoted ISO date (YYYY-MM-DD, with or without a time) in a date place\n"
+        "of the contract: the key where the MUST or SHOULD schema defines a date, matched by its path (meta.baseline,\n"
+        "node verified_at, the window of x_measurement...), never by the name alone; YYYY and YYYY-MM only where the schema\n"
+        "takes a partial date (valid_from). By text: only the value changes, and comments, indentation and the rest of the\n"
+        "line stay. A date in flow style, with an anchor or an alias, a block scalar, a value of a date place that is not a\n"
+        "date, and an unquoted date outside a date place (an x_ field of the adopter, an edge) or used as a key go to the\n"
+        "reviewer, listed and never edited. apply\n"
+        "writes under the same checks as methods, counts the SHOULD warnings that fall and the files with\n"
+        "yaml.unquoted-date before and after; running it again writes nothing.\n"
         "\n"
         "nest (4.21.0) moves the adopter's own x_ keys into a canonical node profile (x_mirror, x_doc_cycle, x_questionnaire),\n"
         "by text, as the map says (spec/kg-migrate-nest.schema.json): each profile field comes from a constant, from an x_ key\n"
@@ -2019,6 +2316,18 @@ def main(argv=None):
         m.add_argument("--no-default-excludes", action="store_true",
                        help=_("does not apply the defaults: {globs}").format(globs=", ".join(DEFAULT_EXCLUDE)))
         m.add_argument("graphs", nargs="*")
+    dt = sub.add_parser("dates", help=_("quotes the unquoted ISO dates of the date keys (4.69)"))
+    dsub = dt.add_subparsers(dest="dcmd", required=True)
+    for name, text in (("plan", _("lists the dates to quote and those for the reviewer without writing anything")),
+                       ("apply", _("writes the quotes, with invariance and gate per file"))):
+        d = dsub.add_parser(name, help=text)
+        d.add_argument("--root", default=".")
+        d.add_argument("--json", action="store_true")
+        d.add_argument("--exclude", action="append", default=[],
+                       help=_("extra glob to leave out of the git list (fnmatch: * crosses /, as in kg_gate.py)"))
+        d.add_argument("--no-default-excludes", action="store_true",
+                       help=_("does not apply the defaults: {globs}").format(globs=", ".join(DEFAULT_EXCLUDE)))
+        d.add_argument("graphs", nargs="*")
     fm = sub.add_parser("format", help=_("turns .kg.yaml graphs into .kg.json and rewrites the pointers of who cites them"))
     fm.add_argument("--to", required=True, choices=["json"])
     fm.add_argument("--apply", action="store_true", help=_("writes the conversion; without it, only the plan"))
@@ -2042,6 +2351,11 @@ def main(argv=None):
     if args.cmd == "methods":
         try:
             return methods_command(args)
+        except Broken as exc:
+            return broken_input(args, exc)
+    if args.cmd == "dates":
+        try:
+            return dates_command(args)
         except Broken as exc:
             return broken_input(args, exc)
     if args.cmd == "keys":

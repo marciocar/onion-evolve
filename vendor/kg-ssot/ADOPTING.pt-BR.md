@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:711e8c9b97162e38 -->
+<!-- translation-of: ADOPTING.md sha256:a45d9da79771d562 -->
 # Adotar o contrato KG-SSOT
 
 [English](ADOPTING.md) | **Português (Brasil)**
@@ -461,6 +461,23 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.68.0` para a `kg-ssot-v4.69.0`, nada é obrigatório para o gate: o contrato (v4.33), a sua identidade e
+os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida a aceitar na catraca. O que muda para você
+são dois comportamentos do `tools/kg_validate.py`. Primeiro, o `--json OUT` agora recusa o destino que termina em
+`.kg.yaml` ou `.kg.json`, ou que é um dos arquivos lidos (o mesmo caminho resolvido, ou um hardlink): dá rc 2 e nada é
+gravado, onde antes o grafo era trocado pelo relatório do spike sem aviso; a pasta que não existe dá rc 2 com mensagem,
+no lugar de um traceback com rc 1. Um script que gravava o relatório por cima de um grafo, ou numa pasta que ele não
+tinha criado, agora falha: aponte o `--json` para um arquivo de relatório numa pasta que existe. Segundo, o `message` do
+`integrity.dangling-from`, `-to`, `-trigger` e `-on` muda de texto, também no veredito do `--format json`; o `code` e o
+rc não mudam, então um script que decide pelo `code` não vê nada, e um que comparava o texto do `message` precisa
+comparar o `code`. O leitor também ganha o `--explain CÓDIGO` (explica um código sem ler arquivo), e o
+`spec/kg-query-recipes.json` ganha a receita `dissect-triggers` (19 receitas); fora do perfil `gate`, o
+`tools/kg_migrate.py` ganha o `dates plan|apply` e o `kg_schema_help` do MCP aceita um `node_type` (manual, capítulos 5
+e 9). No perfil `gate`, mudam o `tools/kg_validate.py`, o `locale/`, o `spec/kg-query-recipes.json`, o `ADOPTING.md`, o
+`spec/release.json` e a tabela `spec/kg-contract-identities.json` (que ganha a tag 4.69.0 na identidade 4.33), e o
+vendor não traz arquivo novo. Traga a release com `python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag
+kg-ssot-v4.69.0 --source https://github.com/marciocar/kg-ssot`.
 
 Da `kg-ssot-v4.67.0` para a `kg-ssot-v4.68.0`, nada é obrigatório para o gate: o contrato (v4.33), a sua identidade e
 os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida a aceitar na catraca. Códigos de saída do

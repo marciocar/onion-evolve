@@ -2024,5 +2024,217 @@ class Format(unittest.TestCase):
         self.assertTrue((self.dir / "c2.kg.json").exists())
 
 
+DATES = (
+    'meta:\n'
+    '  schema_version: "1"\n'
+    '  id: t\n'
+    '  baseline: 2026-10-01   # a base\n'
+    '  review_after: 2027-01-01\n'
+    'nodes:\n'
+    '  - id: C_A\n'
+    '    node_type: claim\n'
+    '    plane: DEV\n'
+    '    status: open\n'
+    '    impact: 3\n'
+    '    confidence: 0.5\n'
+    '    label: "Uma claim"\n'
+    '    verified_at: 2026-11-02 # carimbo\n'
+    '    verified_against: "x"\n'
+    '    valid_from: 2026-05\n'
+    '  - verified_at: 2026-11-03\n'
+    '    id: Q_Z\n'
+    '    node_type: question\n'
+    '    plane: DEV\n'
+    '    status: open\n'
+    '    impact: 3\n'
+    '    confidence: 0.5\n'
+    '    label: q\n'
+    '    valid_from: 2026\n'
+    'edges:\n'
+    '  - from: C_A\n'
+    '    to: Q_Z\n'
+    '    edge_type: SUPPORTS\n'
+)
+
+
+class Dates(unittest.TestCase):
+    """kg_migrate.py dates plan|apply (4.69, SAC-1045): as datas ISO sem aspas das chaves de data ganham aspas duplas,
+    pelo texto, só no valor; fluxo, âncora, bloco e o que não é data vão ao revisor."""
+
+    def run_main(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                rc = kg_migrate.main([str(a) for a in argv])
+            except SystemExit as exc:
+                rc = exc.code
+        return rc, out.getvalue(), err.getvalue()
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = pathlib.Path(self.tmp.name)
+        self.path = self.dir / "g.kg.yaml"
+        self.path.write_text(DATES, encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, text):
+        self.path.write_text(text, encoding="utf-8")
+
+    def plan(self):
+        rc, out, _ = self.run_main("dates", "plan", "--json", "--root", self.dir, self.path)
+        self.assertEqual(rc, 0, out)
+        return json.loads(out)
+
+    def apply(self):
+        rc, out, _ = self.run_main("dates", "apply", "--json", "--root", self.dir, self.path)
+        return rc, json.loads(out), self.path.read_text(encoding="utf-8")
+
+    def test_lugares_do_contrato_pelo_caminho(self):
+        must = json.loads(kg_validate.CONTRACT_MUST.read_text(encoding="utf-8"))
+        should = json.loads(kg_validate.CONTRACT_SHOULD.read_text(encoding="utf-8"))
+        places = kg_migrate.date_paths(must, should)
+        for p in (("meta", "baseline"), ("meta", "date"), ("meta", "review_after"), ("meta", "x_dispose_by"),
+                  ("node", "verified_at"), ("node", "valid_from"), ("node", "x_measurement", "window", "from")):
+            self.assertIn(p, places)
+        self.assertTrue(places[("node", "valid_from")])  # o partialDate aceita AAAA e AAAA-MM
+        self.assertFalse(places[("node", "verified_at")])
+        for p in (("edge", "from"), ("node", "label"), ("node", "baseline"), ("node", "x_kpi", "baseline")):
+            self.assertNotIn(p, places)
+
+    def test_b1_chave_de_data_em_campo_x_do_adotante_nao_e_tocada(self):
+        """Achado B1 da revisão do card: o nome sozinho (baseline, date, from, to) dentro de um x_ do adotante trocava
+        inteiro por texto. Pelo caminho do schema, nada ali é data: o arquivo fica byte a byte."""
+        text = DATES.replace("    valid_from: 2026\n", "    x_kpi:\n      baseline: 1500\n      date: 2026\n"
+                                                        "    x_page_range:\n      from: 1200\n      to: 1450\n"
+                                                        "    x_seen: 2026-01-05\n")
+        text = text.replace("  baseline: 2026-10-01   # a base\n", '  baseline: "2026-10-01"   # a base\n')
+        text = text.replace("  review_after: 2027-01-01\n", '  review_after: "2027-01-01"\n')
+        text = text.replace("verified_at: 2026-11-02 # carimbo", 'verified_at: "2026-11-02" # carimbo')
+        text = text.replace("valid_from: 2026-05\n", 'valid_from: "2026-05"\n')
+        text = text.replace("  - verified_at: 2026-11-03\n", '  - verified_at: "2026-11-03"\n')
+        self.write(text)
+        res = self.plan()
+        self.assertEqual([r for r in res["rows"] if r["action"] == "quote"], [])
+        review = {(r["key"], r["value"]) for r in res["rows"] if r["action"] == "review"}
+        self.assertEqual(review, {("baseline", "1500"), ("date", "2026"), ("from", "1200"), ("to", "1450"),
+                                  ("x_seen", "2026-01-05")})
+        before = self.path.read_bytes()
+        rc, res, _t = self.apply()
+        self.assertEqual(rc, 0)
+        self.assertEqual(res["applied"], [])
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_ano_so_onde_o_schema_aceita_data_parcial(self):
+        self.write(DATES.replace("verified_at: 2026-11-02 # carimbo", "verified_at: 2026 # carimbo"))
+        rows = {r["line"]: r for r in self.plan()["rows"]}
+        self.assertEqual(rows[14]["action"], "review")
+        self.assertIn("data inteira", rows[14]["reason"])
+        self.assertEqual(rows[25]["action"], "quote")  # valid_from: 2026, partialDate
+
+    def test_n1_ancora_sem_alias_diz_ancora(self):
+        self.write(DATES.replace("  review_after: 2027-01-01\n", "  review_after: &d 2027-01-01\n"))
+        review = {r["key"]: r["reason"] for r in self.plan()["rows"] if r["action"] == "review"}
+        self.assertIn("âncora", review["review_after"])
+
+    def test_cada_chave_com_comentario_em_lista_e_no_meta(self):
+        res = self.plan()
+        got = {(r["line"], r["key"], r["value"]) for r in res["rows"] if r["action"] == "quote"}
+        self.assertEqual(got, {(4, "baseline", "2026-10-01"), (5, "review_after", "2027-01-01"),
+                               (14, "verified_at", "2026-11-02"), (16, "valid_from", "2026-05"),
+                               (17, "verified_at", "2026-11-03"), (25, "valid_from", "2026")})
+        self.assertEqual(self.path.read_text(encoding="utf-8"), DATES)  # o plan não grava
+        rc, res, text = self.apply()
+        self.assertEqual(rc, 0, res)
+        lines = text.splitlines()
+        self.assertEqual(lines[3], '  baseline: "2026-10-01"   # a base')
+        self.assertEqual(lines[4], '  review_after: "2027-01-01"')
+        self.assertEqual(lines[13], '    verified_at: "2026-11-02" # carimbo')
+        self.assertEqual(lines[15], '    valid_from: "2026-05"')
+        self.assertEqual(lines[16], '  - verified_at: "2026-11-03"')
+        self.assertEqual(lines[24], '    valid_from: "2026"')
+        self.assertEqual(res["counts"]["unquoted_date_files"], {"before": 1, "after": 0})
+        self.assertGreaterEqual(res["applied"][0]["should_fallen"], 1)
+
+    def test_data_hora(self):
+        self.write(DATES.replace("verified_at: 2026-11-02 # carimbo", "verified_at: 2026-11-02T10:00:00Z # carimbo"))
+        rows = {(r["line"], r["action"]) for r in self.plan()["rows"]}
+        self.assertIn((14, "quote"), rows)
+
+    def test_byte_fora_da_data_preservado(self):
+        rc, _res, text = self.apply()
+        self.assertEqual(rc, 0)
+        old, new = DATES.splitlines(keepends=True), text.splitlines(keepends=True)
+        self.assertEqual(len(old), len(new))
+        for a, b in zip(old, new):
+            if a != b:  # a única diferença são as duas aspas em volta do valor
+                i = b.index('"')
+                j = b.index('"', i + 1)
+                self.assertEqual(b[:i] + b[i + 1:j] + b[j + 1:], a)
+        self.assertEqual(kg_validate.parse_v1(text)[1]["nodes"][0]["verified_at"], "2026-11-02")
+
+    def test_crlf_preservado(self):
+        self.path.write_bytes(DATES.replace("\n", "\r\n").encode("utf-8"))
+        rc, _res, _t = self.apply()
+        self.assertEqual(rc, 0)
+        raw = self.path.read_bytes()
+        self.assertIn(b'verified_at: "2026-11-02" # carimbo\r\n', raw)
+        self.assertEqual(raw.count(b"\r\n"), raw.count(b"\n"))
+
+    def test_idempotente(self):
+        self.assertEqual(self.apply()[0], 0)
+        first = self.path.read_bytes()
+        rc, res, _t = self.apply()
+        self.assertEqual(rc, 0)
+        self.assertEqual(res["applied"], [])  # nada a gravar
+        self.assertEqual(res["counts"]["quote"], 0)
+        self.assertEqual(self.path.read_bytes(), first)
+
+    def test_fluxo_ancora_bloco_e_nao_data_ao_revisor(self):
+        text = DATES.replace("    valid_from: 2026\n", "    x_measurement: {window: {from: 2026-01-01}}\n"
+                                                        "    valid_from: |\n      2026-01-01\n"
+                                                        "    x_note: 2026-02-02\n")
+        text = text.replace("  baseline: 2026-10-01   # a base\n", "  baseline: &b 2026-10-01\n  x_b: *b\n"
+                                                                    "  date: amanhã\n")
+        self.write(text)
+        res = self.plan()
+        review = {r["key"]: r["reason"] for r in res["rows"] if r["action"] == "review"}
+        self.assertIn("fluxo", review["from"])  # o lugar do contrato, em fluxo
+        self.assertIn("bloco", review["valid_from"])
+        self.assertIn("não é data", review["date"])
+        self.assertIn("fora de um lugar de data", review["x_note"])
+        self.assertIn("âncora", review["baseline"])
+        rc, _res, new = self.apply()
+        self.assertEqual(rc, 0)
+        for frag in ("{window: {from: 2026-01-01}}", "      2026-01-01\n", "date: amanhã", "x_note: 2026-02-02",
+                     "baseline: &b 2026-10-01"):
+            self.assertIn(frag, new)  # o revisor decide: nada disso é editado
+
+    def test_humano_lista_arquivo_linha_chave_valor(self):
+        rc, out, _ = self.run_main("dates", "plan", "--root", self.dir, self.path)
+        self.assertEqual(rc, 0)
+        self.assertIn("g.kg.yaml:14  verified_at: 2026-11-02", out)
+        self.assertIn("nada foi gravado", out)
+
+    def test_rc_2_de_uso(self):
+        for argv in (["dates"], ["dates", "fix"], ["dates", "plan", "--json", self.dir / "nada.kg.yaml"]):
+            with self.subTest(argv=argv):
+                rc, out, _err = self.run_main(*argv)
+                self.assertEqual(rc, 2)
+        self.write("meta: [\n")
+        rc, out, _ = self.run_main("dates", "plan", "--json", "--root", self.dir, self.path)
+        self.assertEqual(rc, 2)
+        self.assertEqual(json.loads(out)["reason"], "broken_input")
+
+    def test_recusa_quando_o_gate_ganha_aviso(self):
+        with mock.patch.object(kg_validate, "warning_counts",
+                               side_effect=[collections.Counter(), collections.Counter({"form.x": 1})]):
+            rc, res, text = self.apply()
+        self.assertEqual(rc, 1)
+        self.assertEqual(text, DATES)
+        self.assertIn("form.x", res["refused"][0]["reasons"][0])
+
+
 if __name__ == "__main__":
     unittest.main()

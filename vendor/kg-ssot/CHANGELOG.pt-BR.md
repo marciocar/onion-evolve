@@ -10,6 +10,51 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.69.0] - 2026-12-09
+
+Sem mudança de contrato (segue v4.33) e sem mudança de veredito: o leitor ensina em execução, e o migrador ganha um verbo
+para as datas. A identidade do contrato não muda, e o gate não traz dívida a aceitar na catraca. Dois comportamentos que
+quem consome vê mudam: o `kg_validate.py --json OUT` agora recusa (rc 2, nada gravado) o destino que termina em
+`.kg.yaml` ou `.kg.json` ou que é um dos arquivos lidos, e a pasta que não existe dá rc 2 no lugar de um traceback com
+rc 1; e o `message` do `integrity.dangling-from`, `-to`, `-trigger` e `-on` muda de texto no veredito do
+`--format json` (o `code` e o rc não mudam).
+
+- **`kg_validate.py --explain CÓDIGO [--format json]`.** Explica um código sem ler arquivo: a severidade, a mensagem, o
+  conserto, o exemplo de `spec/examples/` e a seção do capítulo de Problemas comuns. A severidade vem da camada que
+  emite o código, a mesma divisão da saída; o código cuja forma reprova num caso e avisa noutro diz `MUST or SHOULD`, e o
+  que só o `kg_trace.py` ou o `kg_criterion.py` emitem diz `CHECK` e nomeia a ferramenta. O exemplo vem de um mapa
+  explícito (`EXPLAIN_EXAMPLES`); o código sem exemplo próprio aponta `spec/examples/minimal.kg.yaml`. O
+  `--format json` dá o objeto `kg-ssot.explain/1`. O código desconhecido, ou o `--explain` misturado com arquivos, com
+  outro modo ou com uma opção do veredito (`--schema`, `--should-schema`, `--limit`, `--stdin-format`), é rc 2; o
+  valor padrão da opção escrito explicitamente (`--limit 50`) passa, porque é a mesma chamada. O
+  `integrity.dangling-from`, `-to`, `-trigger` e `-on` ganham mensagem própria, e o `message` dessas ocorrências muda de
+  texto também no veredito do `--format json`; o código e o rc não mudam. O capítulo de Problemas comuns ganha a seção dos códigos das conferências de corpus.
+- **MCP: `kg_schema_help` por `node_type`.** O argumento opcional (um enum dos 11 tipos com exemplo em
+  `spec/examples/`, anunciado no `inputSchema`) devolve `{node_type, example, required, required_when, hints}` daquele
+  tipo: o texto do exemplo, os campos que o nó dele exige no MUST (e o `provenance` condicional, com o próprio `if` do
+  schema) e os consertos que valem para ele. Sem o argumento, a resposta é byte a byte a de antes. O tipo fora do enum
+  é erro da ferramenta.
+- **`kg_migrate.py dates plan|apply`.** Põe aspas em cada data ISO sem aspas (`AAAA-MM-DD`, com ou sem hora) num lugar
+  de data do contrato, pelo texto: só o valor muda. O lugar de data é casado pelo caminho nos schemas MUST e SHOULD,
+  nunca só pelo nome, então `baseline` ou `from` dentro do seu próprio campo `x_` não é tocado; `AAAA` e `AAAA-MM` só
+  ganham aspas onde o schema aceita data parcial (`valid_from`). A data em estilo de fluxo, com âncora ou alias, o
+  escalar de bloco, o valor de lugar de data que não é data e a data sem aspas fora de um lugar de data vão ao revisor. O `apply` roda as conferências do `methods`, conta os avisos que caem e os arquivos com
+  `yaml.unquoted-date` antes e depois, e uma segunda rodada não grava nada. Numa cópia dos 7 grafos do corpus deste
+  produto com o aviso: 320 datas com aspas, 4 para o revisor, o aviso caiu de 7 arquivos para 2.
+- **Receita `dissect-triggers`.** O `spec/kg-query-recipes.json` ganha a `dissect-triggers` (`--has x_dissect_trigger
+  --fields x_dissect_trigger`), o campo de gatilho de um nó dissecado, que a `parked-triggers` (só o `x_park_trigger`)
+  nunca achava. Ficam duas receitas porque o `--has` repetido é E. Agora são 19 receitas.
+- **Limites.** O `--explain` responde «código desconhecido» para `semantic.*` e `ratchet.*` de propósito: eles são do
+  gate e da catraca, não do leitor. O `kg_schema_help` por tipo traz só o `required` do MUST; o SHOULD de um tipo está
+  no schema inteiro. O caminho do manual que o `--explain` dá é sempre o do inglês, e o manual não está no pacote do
+  PyPI. O caminho do exemplo que ele dá está na release e no pacote do PyPI, mas não no perfil `gate` do vendor, que
+  não traz o `spec/examples/`. O `kg-migrate` não é entry point do pacote: rode o `tools/kg_migrate.py` da release ou do vendor.
+- **Corrigido: o `kg_validate.py --json` não sobrescreve mais um grafo.** O `--json OUT` recebe o arquivo a gravar,
+  então `kg_validate.py --json time.kg.yaml` trocava o grafo pelo relatório do spike, sem aviso. O destino que termina
+  em `.kg.yaml` ou `.kg.json`, ou que é um dos arquivos lidos (o mesmo caminho resolvido, ou um hardlink), agora é
+  entrada quebrada (rc 2), e nada é gravado. A pasta que não existe também dá rc 2 com mensagem, no lugar de um
+  traceback com rc 1.
+
 ## [4.68.0] - 2026-12-09
 
 Sem mudança de contrato (segue v4.33) e sem mudança de veredito. O `kg_query` ganha receitas com nome para as perguntas
