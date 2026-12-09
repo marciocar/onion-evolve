@@ -173,7 +173,7 @@ get_kind() {
 }
 
 # Regra do serviço interno (SAC-1037): o par se lê pelo PyYAML com a régua do loader do members-validate (chave
-# repetida, merge key e id repetido ou ausente viram `err`) MAIS a recusa de âncora/alias, que o validador ainda não
+# repetida, merge key, id repetido e id ausente ou não-texto viram `err`) MAIS a recusa de âncora/alias, que o validador ainda não
 # faz: o gate não julga um registro fora da FORMA YAML que o validador aceita (2ª passada do refutador, 09/12). As
 # regras de conteúdo do validador (ex.: extra igual ao próprio membro) ficam com ele. O refutador de
 # 09/12 mostrou que o awk linha a linha lê como estrutura o que, no YAML, é texto dentro de uma string de várias linhas
@@ -209,8 +209,10 @@ except Exception:
     print("err\tregistro ilegível pelo PyYAML (ou chave repetida / merge key)"); sys.exit(0)
 F, T = sys.argv[2], sys.argv[3]
 ids = [m.get("id") for m in ms if isinstance(m, dict)]
-if len(ids) != len(set(map(str, ids))):
-    print("err\tid repetido ou ausente no registro"); sys.exit(0)
+if any(not isinstance(i, str) or not i for i in ids):
+    print("err\tid ausente ou que não é texto no registro"); sys.exit(0)
+if len(ids) != len(set(ids)):
+    print("err\tid repetido no registro"); sys.exit(0)
 if F == T:
     print("na"); sys.exit(0)
 by = {m.get("id"): m for m in ms if isinstance(m, dict)}
@@ -428,6 +430,7 @@ fi
 # destino como extra em a2a.sends_to (lista; o 1º elemento é o receptor principal) E o destino (standalone, nunca
 # porta nem fonte) declara o emissor em trust.can_receive_from. Faltou um lado, ESTE ramo bloqueia e nomeia o campo.
 # O par que não é serviço interno → standalone segue para o bloqueio standalone abaixo. Só relay/advise.
+ISV="" ISV_WHY="" ISV_NOTE=""   # nunca herdados do ambiente: o ISV_NOTE vai ao trust-log (4ª passada do refutador, 09/12)
 if [ "$FROM_ROLE" = "standalone" ] && [ "$TO_KIND" != "source" ] && [ "$ACTION" != "correct" ]; then
   IFS=$'\t' read -r ISV ISV_WHY <<< "$(internal_service_verdict "$FROM_ID" "$TO_ID")"
   case "$ISV" in
