@@ -1,0 +1,90 @@
+{
+ "base": "origin/main",
+ "began_at": "2026-12-09T15:01:45.099Z",
+ "card": "SAC-1052",
+ "code_id": "f82607b00cf7a496577dd3b4ed9437bd89d27bdd0e486b684840ae5dec7a3c2b",
+ "delivery": "pr",
+ "path": "full",
+ "pre_pr_head": "c463c7fcacf9195b747e55cc988d0c4449d692c9",
+ "receipt_policy": "required",
+ "schema": "onion.cycle-stamp/v1",
+ "stages": {
+  "collect": {
+   "done_at": "2026-12-09T15:01:49.044Z",
+   "receipt": null
+  },
+  "pre-pr": {
+   "done_at": "2026-12-09T20:09:41.472Z",
+   "receipt": {
+    "at": "2026-12-09T17:20:43.851107Z",
+    "command": "engineer:pre-pr",
+    "source": "skill"
+   }
+  },
+  "refine": {
+   "done_at": "2026-12-09T15:02:27.505Z",
+   "receipt": {
+    "at": "2026-12-09T15:01:59.736371Z",
+    "command": "product:refine",
+    "source": "skill"
+   }
+  },
+  "start": {
+   "done_at": "2026-12-09T15:02:54.642Z",
+   "receipt": {
+    "at": "2026-12-09T15:02:31.373025Z",
+    "command": "engineer:start",
+    "source": "skill"
+   }
+  },
+  "task": {
+   "done_at": "2026-12-09T15:03:24.274Z",
+   "receipt": {
+    "at": "2026-12-09T15:02:58.501817Z",
+    "command": "product:task",
+    "source": "skill"
+   }
+  },
+  "task-check": {
+   "done_at": "2026-12-09T16:58:12.022Z",
+   "receipt": {
+    "at": "2026-12-09T16:57:39.705774Z",
+    "command": "product:task-check",
+    "source": "skill"
+   }
+  },
+  "validate-task": {
+   "done_at": "2026-12-09T15:03:41.507Z",
+   "receipt": {
+    "at": "2026-12-09T15:03:27.809885Z",
+    "command": "product:validate-task",
+    "source": "skill"
+   }
+  },
+  "work": {
+   "done_at": "2026-12-09T15:40:45.670Z",
+   "phase_receipts": [
+    {
+     "at": "2026-12-09T15:03:45.612083Z",
+     "command": "engineer:work",
+     "phase": 1,
+     "source": "skill",
+     "subtask": "SAC-1053"
+    },
+    {
+     "at": "2026-12-09T15:40:34.708318Z",
+     "command": "engineer:work",
+     "phase": 2,
+     "source": "skill",
+     "subtask": "SAC-1054"
+    }
+   ],
+   "receipt": {
+    "at": "2026-12-09T15:40:34.708318Z",
+    "command": "engineer:work",
+    "source": "skill"
+   }
+  }
+ },
+ "target": null
+}
