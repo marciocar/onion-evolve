@@ -52,6 +52,21 @@ nota: "catraca do controle positivo de mutante (SAC-1002): curas das vácuas med
 
 11. (non-blocking, especulativo, aceito) A regra de paridade de aspas também recusa heredoc legítimo quando um apóstrofo aparece antes na linha (`echo "it's"; cat <<EOF`). O efeito é falso positivo, nunca falso negativo. No arquivo vivo há 18 heredocs recusados assim, e nenhum tem no corpo linha que mude o veredito. Os achados 7 e 8 estão fechados e não há regressão: a linha de base é igual ao que o leitor acha hoje.
 
+### Revisores do pre-pr (metaspec, código, docs e testes), no head 8112f897c
+
+As curas aplicadas depois do head revisado pelo refutador, sem mexer no leitor:
+- comparador `_mpc_ratchet` com o caso (h): extra, stale e comentário ou linha em branco, em fixtures;
+- caso (i): a linha de base não pode crescer contra a origin/main. Neste PR ele é skip declarado, porque a linha de base ainda não existe na main. O modo de falha não foi exercido;
+- `|| echo __LEITOR_FALHOU__` nos dois `_mpc_scan`;
+- (m0) do kg-writer vermelho: os mutantes não rodam;
+- `unset -f _mpc_fx`;
+- `cp` do irmão com `|| true`.
+
+Ficaram como card ou limite:
+- a entrada «NÃO MEDIDO» do kg_writer_backup;
+- a contagem por família nos helpers;
+- a fiação do controle vermelho, sem mutante próprio por família.
+
 ## Medido no head 8a877d8cb
 
 - Famílias rodadas inteiras, rc 0, sem ✗: mutant_positive_control, private_name, vps_exposure, federation_projection, stt_service, mcp_onion_kg e mcp_onion_kg_writer.

@@ -17680,10 +17680,17 @@ for f in out:
     if st[f][0] and not st[f][1]: print(f)
 PYMPC
 }
+_mpc_ratchet() {  # $1 = escopos achados (um por linha) · $2 = linha de base → «ok», «extra <lista> » ou «stale <lista> »
+  local want extra stale
+  want="$(grep -v '^#' "$2" | cut -f1 | grep -v '^$' | sort -u || true)"
+  extra="$(comm -23 <(printf '%s\n' "$1" | grep -v '^$' | sort -u || true) <(printf '%s\n' "${want}") | grep -v '^$' | tr '\n' ' ' || true)"
+  stale="$(comm -13 <(printf '%s\n' "$1" | grep -v '^$' | sort -u || true) <(printf '%s\n' "${want}") | grep -v '^$' | tr '\n' ' ' || true)"
+  if [ -n "${extra}" ]; then echo "extra ${extra}"; elif [ -n "${stale}" ]; then echo "stale ${stale}"; else echo ok; fi
+}
 run_mutant_positive_control_selftests() {
   # selftest-covers: .claude/validation/lint-selftest.sh .claude/validation/mutant-positive-control-baseline.txt
   # controle-positivo: o caso (b-e) roda o leitor intacto nas mesmas fixtures em que o mutante (f) tem de mudar o veredito
-  local base="${SCRIPT_DIR}/mutant-positive-control-baseline.txt" self="${SCRIPT_DIR}/lint-selftest.sh" d got want extra stale
+  local base="${SCRIPT_DIR}/mutant-positive-control-baseline.txt" self="${SCRIPT_DIR}/lint-selftest.sh" d got
   if ! command -v python3 >/dev/null 2>&1; then record_skip "mutant-positive-control: python3 ausente → skip (não-SUT)"; return; fi
   if [ ! -f "${base}" ]; then record_fail "mutant-positive-control: linha de base" "arquivo ausente: ${base}"; return; fi
   d="$(mktemp -d)"
@@ -17712,7 +17719,7 @@ run_mutant_positive_control_selftests() {
     printf 'run_aspas_selftests() {\n  x="run <<EOF;"\n}\nrun_depois_selftests() {\n  sed "s/a/b/" "${sut}" > "${t}/m.sh"\n}\nEOF\n'
   } > "${d}/fx.sh"
   local want_fx="sem_ctl decl_vazia inplace alvo_var perl_mut _ajudante_mut heredoc depois "
-  got="$(_mpc_scan "${d}/fx.sh" | tr '\n' ' ')"
+  got="$(_mpc_scan "${d}/fx.sh" | tr '\n' ' ' || echo "__LEITOR_FALHOU__")"
   if [ "${got}" = "${want_fx}" ]; then
     record_pass "mutant-positive-control: (b-e) o leitor acusa sem controle, sed -i, declaração vazia, alvo em variável, perl, helper de topo e família com heredoc; poupa controle, declaração, extração e dado"
   else record_fail "mutant-positive-control: (b-e) leitor em fixtures" "esperado '${want_fx}', veio '${got}'"; fi
@@ -17730,14 +17737,34 @@ run_mutant_positive_control_selftests() {
   if [ "${g0}" = "0 1 0" ] && [ "${g1}" = "1 0 1" ]; then
     record_pass "mutant-positive-control: (g) _mutant_clean_control: cópia limpa verde → ✓ rc 0; vermelha → ✗ rc 1"
   else record_fail "mutant-positive-control: (g) _mutant_clean_control" "verde='${g0}' (0 1 0) vermelha='${g1}' (1 0 1)"; fi
+  # (h) o comparador da catraca em fixtures: entrada a mais vira stale, a menos vira extra, comentário e linha em
+  # branco da linha de base não contam (refutador do pre-pr: só o caminho verde era provado)
+  printf '# c\n\nalfa\tx\nbeta\tx\n' > "${d}/bl.txt"
+  local h_ok h_extra h_stale
+  h_ok="$(_mpc_ratchet "$(printf 'alfa\nbeta\n')" "${d}/bl.txt")"
+  h_extra="$(_mpc_ratchet "$(printf 'alfa\nbeta\ngama\n')" "${d}/bl.txt")"
+  h_stale="$(_mpc_ratchet "$(printf 'alfa\n')" "${d}/bl.txt")"
+  if [ "${h_ok}" = "ok" ] && [ "${h_extra}" = "extra gama " ] && [ "${h_stale}" = "stale beta " ]; then
+    record_pass "mutant-positive-control: (h) comparador: igual → ok; escopo a mais → extra; entrada defasada → stale; comentário e branco não contam"
+  else record_fail "mutant-positive-control: (h) comparador" "ok='${h_ok}' extra='${h_extra}' stale='${h_stale}'"; fi
   # (a) a bancada viva contra a linha de base, nos DOIS sentidos
-  got="$(_mpc_scan "${self}" | sort)"
-  want="$(grep -v '^#' "${base}" | cut -f1 | grep -v '^$' | sort || true)"
-  extra="$(comm -23 <(printf '%s\n' "${got}") <(printf '%s\n' "${want}") | grep -v '^$' | tr '\n' ' ' || true)"
-  stale="$(comm -13 <(printf '%s\n' "${got}") <(printf '%s\n' "${want}") | grep -v '^$' | tr '\n' ' ' || true)"
-  if [ -n "${extra}" ]; then record_fail "mutant-positive-control: (a) família nova com mutante em cópia SEM controle positivo" "${extra}— rode a cópia limpa no arranjo do mutante (_mutant_clean_control) ou declare '# controle-positivo: <razão>'"
-  elif [ -n "${stale}" ]; then record_fail "mutant-positive-control: (a) linha de base defasada (a catraca só encolhe)" "${stale}— ganhou controle ou sumiu: tire da ${base##*/}"
-  else record_pass "mutant-positive-control: (a) bancada viva = linha de base ($(printf '%s\n' "${got}" | grep -c . || true) escopos, cada um com a evidência da sonda do SAC-1002)"; fi
+  got="$(_mpc_scan "${self}" | sort || echo "__LEITOR_FALHOU__")"
+  local verdict; verdict="$(_mpc_ratchet "${got}" "${base}")"
+  case "${verdict}" in
+    extra\ *) record_fail "mutant-positive-control: (a) família nova com mutante em cópia SEM controle positivo" "${verdict#extra }— rode a cópia limpa no arranjo do mutante (_mutant_clean_control) ou declare '# controle-positivo: <razão>' na família" ;;
+    stale\ *) record_fail "mutant-positive-control: (a) linha de base defasada (a catraca só encolhe)" "${verdict#stale }— ganhou controle ou sumiu: tire da ${base##*/}" ;;
+    *) record_pass "mutant-positive-control: (a) bancada viva = linha de base ($(printf '%s\n' "${got}" | grep -c . || true) escopos, cada um com a evidência da sonda do SAC-1002)" ;;
+  esac
+  # (i) SÓ ENCOLHE contra a origin/main: entrada nova na linha de base (que o leitor também acha) passaria no (a);
+  # aqui ela vira ✗. Sem origin/main (clone raso) ou sem a linha de base lá (o PR que a cria), não medido: skip.
+  local main_bl grew
+  if main_bl="$(git -C "${REPO_ROOT}" show "origin/main:.claude/validation/${base##*/}" 2>/dev/null)"; then
+    grew="$(comm -23 <(grep -v '^#' "${base}" | cut -f1 | grep -v '^$' | sort -u || true) \
+                     <(printf '%s\n' "${main_bl}" | grep -v '^#' | cut -f1 | grep -v '^$' | sort -u || true) | tr '\n' ' ' || true)"
+    if [ -z "${grew}" ]; then record_pass "mutant-positive-control: (i) a linha de base não cresceu contra a origin/main"
+    else record_fail "mutant-positive-control: (i) a linha de base CRESCEU contra a origin/main (a catraca só encolhe)" "${grew}— ponha controle positivo no escopo novo em vez de tolerá-lo"; fi
+  else record_skip "mutant-positive-control: (i) sem a linha de base na origin/main (clone raso ou o PR que a cria): crescimento não medido"; fi
+  unset -f _mpc_fx
   rm -rf "${d}"
 }
 run_member_path_selftests() {
@@ -17806,7 +17833,7 @@ run_private_name_selftests() {
   # Copiado SOZINHO para o tmp, a cópia LIMPA já saía rc 1 (2 casos: a lista declarada e o modo CI), e os dois
   # mutantes "morriam" por isso, não pelos casos deles: catraca vácua, medida pela sonda do SAC-1002. O irmão vai
   # junto, e a cópia limpa no mesmo dir tem de passar antes de qualquer mutante contar.
-  cp "${REPO_ROOT}/.claude/validation/projection-safety.sh" "${tmp}/"
+  cp "${REPO_ROOT}/.claude/validation/projection-safety.sh" "${tmp}/" 2>/dev/null || true
   cp "${helper}" "${tmp}/clean.sh"; _rc=0; LC_ALL=C bash "${tmp}/clean.sh" --selftest >/dev/null 2>&1 || _rc=$?
   # vermelho: ✗ e os mutantes não contam (o laço roda vazio); o caso --tsv abaixo segue (refutador, achado 4)
   local _muts="m1 m2"
@@ -65065,6 +65092,7 @@ print(1 if d > 64 else 0)' 2>/dev/null)"
     "rc=${rcc} $(grep -E '^(FAIL|TOTAL)' <<< "${oc}" | head -3 | tr '\n' '|')" && baseline_proven="a cópia limpa (m0), verde no mesmo arranjo"
   while IFS=$'\x1f' read -r old new want; do
     [ -n "${old}" ] || continue
+    [ -n "${baseline_proven}" ] || continue   # (m0) vermelho: o ✗ dele basta, os mutantes não rodam nem contam
     i=$((i + 1)); d="${sb}/m${i}"; mkdir "${d}"
     printf '%s' "${want}" > "${d}/want"
     cat "${srv}" > "${d}/server.py"
