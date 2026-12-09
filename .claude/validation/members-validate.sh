@@ -39,8 +39,8 @@
 #               (C_RECEPTOR_PELO_PAPEL_INCLUI_A_PORTA): olhar só o role deixava entrar a porta.
 #             · sends_to em LISTA (SAC-1037, 2026-12-09): o 1º elemento é o receptor principal e segue a
 #               régua acima; os extras só valem para serviço interno (standalone, kind method, class
-#               internal) e só apontam um standalone que o lista em trust.can_receive_from — a mesma
-#               regra estreita do trust-topology-check.sh.
+#               internal) e só apontam um standalone (nunca porta nem fonte) que o lista em
+#               trust.can_receive_from — a mesma regra estreita que o trust-topology-check.sh lê pelo PyYAML.
 #
 # PARENT (desde 2026-10-15, F3 do configurador A2A, SAC-124): a rede do hub nasce junto com a do
 #             core, com os filhos do hub registrados AQUI com `parent: <hub>`. Por isso o parent
@@ -460,7 +460,7 @@ if isinstance(doc, dict):
                 continue
             xr = ((xm.get("trust") or {}) if isinstance(xm.get("trust"), dict) else {}).get("can_receive_from") or []
             if xm.get("role") != "standalone" or xm.get("kind") in ("source", "door"):
-                err(f"{tag}: a2a.sends_to extra '{x}' tem de ser standalone (role '{xm.get('role')}', kind '{xm.get('kind')}')")
+                err(f"{tag}: a2a.sends_to extra '{x}' tem de ser standalone e não porta nem fonte (veio role '{xm.get('role')}', kind '{xm.get('kind')}')")
             elif not isinstance(xr, list) or mid not in xr:
                 err(f"{tag}: a2a.sends_to extra '{x}' exige '{mid}' em {x}.trust.can_receive_from (os dois lados declarados)")
         # a FONTE (kind source) assina a volta para VÁRIOS receptores (cada membro, inclusive standalone pela fila

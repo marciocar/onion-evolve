@@ -28,7 +28,7 @@
 #   --kid         default: o único <member>-N.key.pem do dir (ou, entre vários, o único pinado)
 #   --members     default <raiz>/docs/evolution/federation/members.yaml, se existir
 #   --jwks        default ${A2A_JWKS_DIR:-<este dir>/jwks}
-#   --receiver    default members.yaml[member].a2a.sends_to; senão, o membro kind: source
+#   --receiver    default members.yaml[member].a2a.sends_to (em lista, o 1º elemento); senão, o membro kind: source
 #   --token-file  default <dir>/bridge-token (o bearer; o conteúdo NUNCA é lido para a saída)
 #   --invite      o descritor do convite por membro (F2), sem segredo, que o a2a-invite.sh create gera ao
 #                 lado do token: {member, receiver, expires_at (ISO 8601 com hora e fuso), revoked,

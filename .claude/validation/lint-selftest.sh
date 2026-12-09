@@ -34987,13 +34987,37 @@ members:
     kind: method                # serviço sem repo
     class: internal             # serviço do próprio Onion
     a2a:
-      sends_to: [onion-evolve, solo-d, solo-e, hub-b]   # 1º = receptor principal
+      sends_to: [onion-evolve, solo-d, solo-e, hub-b, door-d]   # 1º = receptor principal
   - id: svc-scalar
     role: standalone
     kind: method
     class: internal
     a2a:
-      sends_to: solo-d          # escalar
+      sends_to: solo-d          # escalar: o único elemento é o receptor principal, que tem de ser source/hub
+  - id: svc-first
+    role: standalone
+    kind: method
+    class: internal
+    a2a:
+      sends_to: [solo-d, onion-evolve]   # o standalone na 1ª posição (a do receptor principal) não abre canal
+  - id: svc-prose
+    role: standalone
+    kind: method
+    class: internal
+    personality_summary: "isca do refutador de 09/12: texto de várias linhas
+    a2a:
+      sends_to: [onion-evolve, solo-f]"
+  - id: solo-f
+    role: standalone
+    kind: adopter
+    personality_summary: "isca: can_receive_from dentro de string
+      can_receive_from: [svc-prose]
+      fim"
+  - id: door-d
+    role: standalone
+    kind: door                  # porta não recebe canal lateral
+    trust:
+      can_receive_from: [onion-evolve, svc-int]
   - id: svc-client
     role: standalone
     kind: method
@@ -35018,7 +35042,7 @@ members:
     role: standalone
     kind: adopter
     trust:
-      can_receive_from: [onion-evolve, svc-int, svc-scalar, svc-client, svc-adopter, svc-nosend]   # comentário inline
+      can_receive_from: [onion-evolve, svc-int, svc-scalar, svc-first, svc-client, svc-adopter, svc-nosend]   # comentário inline
   - id: solo-e
     role: standalone
     kind: adopter
@@ -35068,7 +35092,11 @@ YAML
 
   # SAC-1037 — serviço interno do Onion (standalone, kind method, class internal) → standalone que o declara.
   tt svc-int solo-d relay        0 "serviço interno → standalone declarado nos dois lados (sends_to em lista)"
-  tt svc-scalar solo-d advise    0 "serviço interno → standalone com sends_to escalar"
+  tt svc-int solo-d advise       0 "serviço interno → standalone em advise"
+  tt svc-scalar solo-d relay     1 "sends_to escalar para standalone não abre canal (o único é o receptor principal)"
+  tt svc-first solo-d relay      1 "standalone na 1ª posição do sends_to não abre canal"
+  tt svc-int door-d relay        1 "porta (kind door) não recebe canal lateral"
+  tt svc-prose solo-f relay      1 "sends_to e can_receive_from dentro de string de várias linhas não valem (achado M1 do refutador)"
   tt svc-client solo-d relay     1 "standalone method com class client segue sem canal lateral"
   tt svc-adopter solo-d relay    1 "standalone class internal sem kind method segue sem canal lateral"
   tt svc-nosend solo-d relay     1 "faltou o destino em a2a.sends_to (isca fora do bloco a2a não vale)"
@@ -35092,13 +35120,14 @@ YAML
     if [ "${rc}" -eq 0 ]; then record_pass "trust: mutante ${mname} morde (${mfrom}→${mto} vira AUTORIZADO)"
     else record_fail "trust: mutante ${mname}" "sobreviveu: ${mfrom}→${mto} [${mact}] seguiu rc ${rc}"; fi
   done <<'MUT'
-sem-kind-method|[ "$FROM_KIND" = "method" ] && |s/\[ "\$FROM_KIND" = "method" \] \&\& //|svc-adopter|solo-d|relay
-sem-class-internal|[ "$(get_class "$FROM_ID")" = "internal" ]|s/\[ "\$(get_class "\$FROM_ID")" = "internal" \]/true/|svc-client|solo-d|relay
-sem-destino-standalone|[ "$TO_ROLE" = "standalone" ] && [ "$TO_KIND" != "source" ]|s/\[ "\$TO_ROLE" = "standalone" \] \&\& //|svc-int|hub-b|relay
-sem-correct-fora|[ "$ACTION" != "correct" ]; then|s/ \&\& \[ "\$ACTION" != "correct" \]; then$/; then/|svc-int|solo-d|correct
-sem-sends-to|if [ "$IN_SENDS" = "yes" ] && |s/if \[ "\$IN_SENDS" = "yes" \] \&\& /if /|svc-nosend|solo-d|relay
-sem-can-receive|&& [ "$CAN_RECEIVE" = "yes" ]; then|s/ \&\& \[ "\$CAN_RECEIVE" = "yes" \]; then/; then/|svc-int|solo-e|relay
-sends-to-sem-escopo-a2a|in_a2a && /^      sends_to:/|s/in_a2a \&\& \/^      sends_to:\//\/^      sends_to:\//|svc-nosend|solo-d|relay
+sem-kind-method|f.get("kind") == "method"|s/f.get("kind") == "method"/True/|svc-adopter|solo-d|relay
+sem-class-internal|f.get("class") == "internal"|s/f.get("class") == "internal"/True/|svc-client|solo-d|relay
+sem-destino-standalone|t.get("role") == "standalone"|s/t.get("role") == "standalone"/True/|svc-int|hub-b|relay
+sem-porta-fora|("source", "door")|s/("source", "door")/("source",)/|svc-int|door-d|relay
+sem-correct-fora|[ "$TO_KIND" != "source" ] && [ "$ACTION" != "correct" ]; then|s/ \&\& \[ "\$ACTION" != "correct" \]; then$/; then/|svc-int|solo-d|correct
+sem-sends-to|if T not in extras:|s/if T not in extras:/if False:/|svc-nosend|solo-d|relay
+sem-can-receive|if F not in cr:|s/if F not in cr:/if False:/|svc-int|solo-e|relay
+extra-inclui-o-principal|extras = st[1:] if|s/extras = st\[1:\] if/extras = st if/|svc-first|solo-d|relay
 MUT
   rm -f "${mut}"
 
