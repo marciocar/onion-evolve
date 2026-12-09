@@ -182,7 +182,7 @@ def err(msg):
 def warn(msg):
     warnings.append(msg)
 
-# UM LEITOR SÓ NA PRÁTICA (F3, achado do refutador): o trust-topology-check.sh lê o registro por awk, e o
+# UM LEITOR SÓ NA PRÁTICA (F3, achado do refutador): o trust-topology-check.sh lê o registro por awk (menos a regra do serviço interno, SAC-1037, que lê pelo PyYAML), e o
 # resto (este validador, o gate, o bridge, o motor de convite) por PyYAML. Os dois divergem em três formas,
 # medidas, e a divergência caía no lado que AUTORIZA: chave repetida no mesmo mapa (o yaml fica com a
 # última, o awk com a primeira: um `parent:` duplicado deixava o filho falar com o hub errado), comentário
@@ -451,6 +451,9 @@ if isinstance(doc, dict):
             err(f"{tag}: a2a.sends_to tem de ser o id (texto) de um receptor, ou lista de ids, veio {type(st).__name__}")
             st = None
         for x in extras:
+            if x == mid:
+                err(f"{tag}: a2a.sends_to extra '{x}' é o próprio membro (os dois lados da regra viram um só)")
+                continue
             if not (m.get("role") == "standalone" and m.get("kind") == "method" and m.get("class") == "internal"):
                 err(f"{tag}: a2a.sends_to com destino extra '{x}' só vale para serviço interno (role standalone, kind method, class internal)")
                 continue
