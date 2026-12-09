@@ -34,8 +34,15 @@ import yaml
 # isolado do SAC-1028, 5ª passada, medido num repo vítima: 1 → 601 commits). O conjunto é o do unset do lint-selftest.sh
 # mais GIT_COMMON_DIR e GIT_PREFIX.
 for _var in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-             "GIT_COMMON_DIR", "GIT_PREFIX"):
+             "GIT_COMMON_DIR", "GIT_PREFIX", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"):
     os.environ.pop(_var, None)
+for _var in [k for k in os.environ if k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))]:
+    os.environ.pop(_var, None)
+# a config do git é só a local dos fixtures (o setup() grava user.email e user.name nela): sem a global e a do sistema,
+# um core.hooksPath ou init.templateDir de quem roda não executa hook alheio em cada fixture (6ª passada isolada:
+# um «git -c core.hooksPath=…» externo chegava pelo GIT_CONFIG_PARAMETERS e rodava 792 vezes)
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 # a raiz é a do checkout do alvo (realpath: pelo symlink também); raiz não resolvida é erro nomeado, nunca caminho
 # relativo ao cwd. A mensagem começa com FALHA, que é o trecho que o lint-selftest.sh mostra.
 _HERE = os.path.dirname(os.path.realpath(__file__))
