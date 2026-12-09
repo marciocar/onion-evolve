@@ -193,6 +193,12 @@ O condutor não reescreve o critério; só o chama.
   (`docs/evolution/cycle/`) também saiu do hash de código do resíduo: commitá-lo depois da revisão não pede re-revisão. Transição: um resíduo selado ANTES desta troca com o carimbo do ciclo no diff tem o `reviewed_code_sha256` na fórmula
   que o incluía, e o pr-finalize o recusaria como «código mudado»; medido em 05/12, nenhum PR aberto tocava
   `docs/evolution/cycle/`, então nenhum selo vivo caiu (o caminho, se surgir: `pendente` com o `reviewed_head`).
+- **O gêmeo do hotfix herda o resíduo da mãe (SAC-1052, decisão O1, nó `Q_GT_REGRA56_TWIN_RESIDUE_1209`).** A
+  branch `hotfix-twin/<n>` ou `hotfix/<n>-develop` sem resíduo próprio vale pelo resíduo da mãe `hotfix/<n>`, se o
+  código dela for o revisado e o do gêmeo for o mesmo, com contexto. Vale na guarda, no fechamento do PR e nos gates de
+  merge do core, que comparam o patch dos dois PRs no forge. O código
+  diferente cobra resíduo próprio, como antes. A base do hash de código é a branch-alvo: no core, `main`; no
+  adotante com carimbo, o `integration_branch:` (e a produção para `hotfix/*` e `release/*`).
 
 ## 6. A entrega por push direto e a base derivada (SAC-774)
 
