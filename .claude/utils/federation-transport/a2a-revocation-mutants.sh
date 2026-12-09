@@ -64,6 +64,18 @@ mutants=(
   "refresh-sem-prazo@@    doc[\"next_update\"] = _iso(now + days * 86400)@@    pass"
 )
 
+# CONTROLE POSITIVO (SAC-1002, 2026-12-08): a cópia SEM mutação, no MESMO arranjo dos mutantes (o dir temporário,
+# apontada pela A2A_REVOCATION_READER), tem de passar a bancada antes de qualquer mutante contar. Sem isto, uma cópia
+# que quebra fora do lugar (import, caminho relativo) faz TODO mutante "morrer" por acidente, e a saída da bancada vai
+# para /dev/null: a catraca seria vácua sem ninguém ver (o achado do company-brain no SAC-994).
+cp "${SRC}" "${work}/clean.py"
+if ! A2A_REVOCATION_READER="${work}/clean.py" timeout 120 python3 "${BENCH}" >/dev/null 2>&1; then
+  echo "  ✗ controle positivo: a cópia LIMPA reprova a bancada no arranjo dos mutantes — nenhum mutante conta"
+  echo "a2a-revocation-mutants: controle positivo VERMELHO (rode a bancada com A2A_REVOCATION_READER=<cópia> para ver)"
+  exit 1
+fi
+echo "  ✓ controle positivo: a cópia limpa passa a bancada no arranjo dos mutantes"
+
 for m in "${mutants[@]}"; do
   name="${m%%@@*}"; rest="${m#*@@}"; from="${rest%%@@*}"; to="${rest#*@@}"
   mut="${work}/${name}.py"
