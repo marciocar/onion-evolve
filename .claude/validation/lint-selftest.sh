@@ -5540,8 +5540,9 @@ run_kg_trace_resolve_selftests() {
   #       O gerador k1 devolve UMA linha, então o DEFASADO é o de verdade (regenerar cura) e o AUSENTE também: os dois
   #       trazem «CURA:» e o comando copiável COM o `git add`. O ramo `_diverge` (k0, rc 3, índice com linhas) NÃO pode
   #       oferecer o comando, porque lá o gerador sai rc 3 e deixa o índice intacto (achado 1 do refutador isolado). No
-  #       postmerge o PR não regenera: o DEFASADO só informa e o AUSENTE restaura o blob da main. E os MUTANTES: a mesma recusa, sobre uma cópia do lint sem o comando
-  #       ou sem «CURA:», tem de reprovar no mesmo predicado.
+  #       postmerge o PR não regenera: o DEFASADO só informa e o AUSENTE restaura o blob da main, com o comando no
+  #       FIM da linha (um « .» depois dele restaurava a árvore inteira, achado da 5ª passada). E os MUTANTES: a
+  #       mesma recusa, sobre uma cópia do lint sem o comando ou sem «CURA:», tem de reprovar no mesmo predicado.
   printf '%s\n' 'import json' 'print(json.dumps({"schema_version":"kg-ssot.trace/1","graphs":1,"judged":1,"resolved":1,"resolved_targets":[{"path":"docs/y.md","id":"C_Y","file":"docs/onion/graph/g.kg.yaml"}],"missing":[],"skipped":{"absolute":0,"external_root":0,"not_path":0,"not_text":0},"unreadable":[]}))' > "${mut}/k1.py"
   local r84cmd='bash .claude/validation/kg-trace.sh . --emit-index --out docs/onion/kg-read-index.tsv && git add docs/onion/kg-read-index.tsv'
   _r84_run() { # $1 = lint  $2 = stub  $3 = PROJECTION_MODE
@@ -5571,7 +5572,7 @@ run_kg_trace_resolve_selftests() {
      && grep -q 'V\[SOFT\].*DEFASADO' <<< "${l5p}" && ! grep -qF -- 'git add' <<< "${l5p}" && ! grep -qF -- 'kg-trace.sh' <<< "${l5p}" \
      && grep -q 'V\[SOFT\].*NÃO cura' <<< "${l5vp}" && ! grep -qF -- 'git add' <<< "${l5vp}" && ! grep -qF -- 'estagie' <<< "${l5vp}" \
      && ! grep -qF -- ': > docs/onion/kg-read-index.tsv' <<< "${l5vp}" \
-     && grep -q 'V\[HARD\].*AUSENTE' <<< "${l5ep}" && grep -qF -- 'git checkout origin/main -- docs/onion/kg-read-index.tsv' <<< "${l5ep}" \
+     && grep -q 'V\[HARD\].*AUSENTE' <<< "${l5ep}" && grep -q 'git fetch origin main && git checkout FETCH_HEAD -- docs/onion/kg-read-index\.tsv$' <<< "${l5ep}" \
      && ! grep -qF -- 'kg-trace.sh' <<< "${l5ep}" && ! grep -qF -- 'estagie' <<< "${l5ep}" \
      && ! grep -qF -- ': > docs/onion/kg-read-index.tsv' <<< "${l5ep}"; then
     record_pass "kg-trace: (j5c) a REGRA 84 dá a CURA com o comando e o git add no DEFASADO real e no AUSENTE; no rc 3 manda esvaziar; no postmerge nunca regenera nem esvazia, e o AUSENTE restaura da main"
