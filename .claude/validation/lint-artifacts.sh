@@ -2826,6 +2826,8 @@ check_kg_read_index_sync() {
   # E o modo-de-falha que a propria doutrina de adocao nomeia: gate que nasce reprovando o adotante no
   # dia 1 acaba DESLIGADO, e ai nenhuma regra vale.
   local new_index gen_err gen_rc=0 _diverge=0
+  # A cura, igual nas duas recusas (AUSENTE e DEFASADO), tal como o adotante a roda da raiz do repo.
+  local _r84_cure='CURA: o índice é projeção GERADA e a defasagem não é defeito da sua mudança (costuma chegar por merge ou por outra branch); não use --no-verify, regenere da raiz do repo e estagie: bash .claude/validation/kg-trace.sh . --emit-index --out docs/onion/kg-read-index.tsv && git add docs/onion/kg-read-index.tsv (escreve em temporário e só troca o índice com rc 0; redirecionar com > o esvaziaria antes de um erro)'
   gen_err="$(mktemp)"
   new_index="$(bash "${gen}" "${REPO_ROOT}" --emit-index 2>"${gen_err}")" || gen_rc=$?
   if [ -z "${new_index}" ]; then
@@ -2848,7 +2850,7 @@ check_kg_read_index_sync() {
   fi
   rm -f "${gen_err}"
   if [ ! -f "${idx}" ]; then
-    violation "HARD" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): índice AUSENTE — o hook da perna de leitura fica calado para o corpus inteiro. Gere: bash .claude/validation/kg-trace.sh . --emit-index --out docs/onion/kg-read-index.tsv (escreve em temporário e só troca o índice com rc 0; redirecionar com > o esvaziaria antes de um erro)"
+    violation "HARD" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): índice AUSENTE — o hook da perna de leitura fica calado para o corpus inteiro. ${_r84_cure}."
     return
   fi
   if ! printf '%s\n' "${new_index}" | LC_ALL=C diff -q - "${idx}" >/dev/null 2>&1; then
@@ -2879,7 +2881,11 @@ check_kg_read_index_sync() {
         violation "SOFT" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): [kg-read-index/PATHSPEC-NAO-JULGAVEL] commit com pathspec usa índice TEMPORÁRIO (GIT_INDEX_FILE=${GIT_INDEX_FILE}), e o gerador enumera o corpus por \`git ls-files\` — um \`.kg.yaml\` novo fora do pathspec desaparece e o índice PODE parecer defasado sem estar. ESTA GUARDA NÃO VERIFICOU se há defeito — ela declara que NÃO PODE JULGAR aqui, e isso NÃO é \"sem divergência\". NÃO regenere sob este índice (encurtaria o índice bom): faça um commit ÚNICO, sem pathspec, que é onde o veredito vale."
         return ;;
     esac
-    violation "$(_drift_sev)" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): $(_drift_tag)índice DEFASADO vs os \`trace:\` do corpus — o hook de leitura está cego para os nós que faltam. Regenere: bash .claude/validation/kg-trace.sh . --emit-index --out docs/onion/kg-read-index.tsv (escreve em temporário e só troca o índice com rc 0; redirecionar com > o esvaziaria antes de um erro)"
+    # A CURA VEM PRIMEIRO (SAC-1049, sinal do hub de 2026-12-09): a mensagem já citava o comando, mas no fim, depois
+    # do diagnóstico, e sem dizer que a defasagem não é defeito da mudança de quem commita. O índice defasado chega
+    # por merge (gêmeo, develop) sem nenhum `.kg.yaml` staged, então o auto-fix do pre-commit não dispara, e o time
+    # do hub fugiu pelo --no-verify. Agora a recusa abre pela cura copiável, com o `git add`.
+    violation "$(_drift_sev)" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): $(_drift_tag)índice DEFASADO vs os \`trace:\` do corpus. ${_r84_cure}. Sem isso o hook de leitura fica cego para os nós que faltam."
   fi
 }
 
