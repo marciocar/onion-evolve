@@ -2,8 +2,8 @@
 branch: fix/trust-internal-service-to-standalone-1037
 pr: pendente
 date: 2026-12-09
-reviewed_diff_sha256: pendente
-reviewed_code_sha256: e088d3f746c135138b58474e2eb405b4c133d6b3d5d53d6a5526ce16fc14f4d6
+reviewed_diff_sha256: 648df97ff9a8b84b3c51f2c3314108bd7ca7d73d7f86d68edcbd69d4c2dcfa4f
+reviewed_code_sha256: 695dc1932bfea61656438c9dbfec794d3e0cf2ec132f5dc0eb4f34fc04dc29df
 reviewed_head: a07919e54
 findings_total: 22
 findings_real: 20
