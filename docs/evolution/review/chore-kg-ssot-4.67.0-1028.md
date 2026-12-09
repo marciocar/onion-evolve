@@ -1,23 +1,75 @@
 ---
 branch: chore/kg-ssot-4.67.0-1028
 pr: pendente
-date: 2026-12-08
-reviewed_diff_sha256: pendente
-reviewed_head: 77811a987
-findings_total: 2
-findings_real: 1
-findings_blocking: 0
-tokens: 112911
-duration_min: 11
-findings_fixed: 1
+date: 2026-12-09
+reviewed_diff_sha256: d6d4c8957932f9d7f4aa4251f8bd5617159d694380906d10cbd81520119863db
+reviewed_code_sha256: f6041e3fe8793a4bd4659c97dfbe4be37c8d6b8aba75fa2cf0b07cd8746d9302
+reviewed_head: e650073ff
+findings_total: 32
+findings_real: 19
+findings_blocking: 1
+tokens: 877636
+duration_min: 115
+findings_fixed: 17
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: general-purpose (refutador isolado, só leitura, clone em mktemp, sem o contexto da conversa), 1 passada no head 77811a987
-nota: "subida de dependência: vendor kg-ssot de 4.66.2 para 4.67.0 (SAC-1028), minor sem mudança de contrato (v4.33, identidade 7d85c567) e sem mudança de veredito, só dicas a mais; junto, a cura da bancada task-manager-kg, que lia a prosa traduzível do kg_gate --update. O achado real (registro da base ilegível estourava exceção) foi curado em 4f2e9b156; o segundo é desvio de carga do próprio refutador"
+reviewer: general-purpose (refutador isolado, só leitura, clone em mktemp, sem o contexto da conversa); 1 passada no head 77811a987 (4.67.0) e 7 passadas em 2026-12-09, a última no head e650073ff
+nota: "subida de dependência: vendor kg-ssot de 4.66.2 para 4.68.0 (SAC-1028), passando pela 4.67.0, contrato v4.33 sem mudança de identidade; a 4.68 muda o rc do kg_query no --edge-type, e a cura do dissect-object-check fecha a única porta do core para a forma que ele passou a recusar. As passadas seguintes endureceram a bancada do dissect (motivo conferido pelo texto, raiz pelo próprio arquivo, ambiente do git limpo). 1 achado BLOCKING, nascido nesta branch e curado antes do PR; 2 não bloqueantes da 7ª passada vão para o SAC-1055"
 ---
 
 # Passada adversarial: `chore/kg-ssot-4.67.0-1028`
+
+A branch cobre **4.66.2 → 4.68.0**. O nome dela ficou o da primeira subida (4.67.0), por decisão de manter o mesmo card e a mesma branch.
+
+## O que muda na 4.68.0 (2026-12-09)
+
+- **`vendor/kg-ssot` sobe de 4.67.0 para 4.68.0** (7e057cf99). Tag `kg-ssot-v4.68.0`, commit 08f46159e0aa, 1305 arquivos, por `kg_vendor.py update`, conferido por `kg_vendor.py check`. Contrato segue v4.33; `kg-contract-identities.json` só acrescenta a tag à identidade. O `kg_query` ganha `--recipe` (18 receitas), `--ids-file`, `--where` numérico e `--format brief`, e muda de rc: `--edge-type` desconhecido ou sem percurso de aresta passa a rc 2, `--edges --edge-type` filtra.
+- **Cura do checador do dissect** (7e01a3f99, ea52ace50). A lista branca do `x_dissect_trigger` aceitava `--edge-type` sem `--around` com `--status superseded`; a 4.68 recusa essa forma (rc 2) e o checador lia o rc 2 como «seleção vazia». Agora recusa na lista branca, com o motivo certo; recusa também `--depth`/`--direction` sem `--around`, que o kg_query ignora em silêncio, e pede a forma canônica do `--edge-type` (um tipo por opção, em maiúsculas).
+- **Bancada do dissect endurecida** (70da3ff80, 638585e84, 0ba4e6241, 0780878cc, e650073ff): o motivo da lista branca conferido pelo texto (8 casos, com mutante que morde); a raiz é a do checkout do próprio arquivo (realpath), com erro nomeado quando não se resolve; o ambiente do git sai do processo antes de qualquer git, e os fixtures rodam só com a config local.
+
+## Usos de `--edge-type` no core
+
+Medidos por grep em `.claude/`, `ops/` e `docs/`, fora de `vendor/` e `.claude/worktrees/`:
+
+- `.claude/validation/dissect-object-check.py`: a lista branca do gatilho. **Curado** (acima).
+- `.claude/validation/dissect-object-bench.py`: casos de gatilho; os sem `--around` já esperavam recusa. Ganhou 5 casos.
+- `.claude/validation/kg-decide-seal.sh`: opção própria do selador, que não chega ao kg_query.
+- `docs/`: o único `x_dissect_trigger` real (`problem-formula-2026-11#D_PROBLEM_FORMULA_VERDICT`) é `--file` + `--status superseded`, sem `--edge-type`; os três `x_gatilho` do cortex são prosa endereçada ao repo de curadoria e usam `--around`. Não há `x_park_trigger` no core. Nenhum gatilho real muda de resultado (o refutador comparou as saídas do checador nos 13 estudos na base, no meio e no head: idênticas).
+
+## Grafo
+
+Os nós `Q_COORD_KGSSOT_*` de `docs/onion/graph/coordenacao-sessoes-2026-10.kg.yaml` são três (`ARESTA_ENTRE_REPOS_URL_FIXADA`, `GATILHOS_DE_CAMPO_DO_PRODUTO`, `FORMA_X_CHANGE_1111`), e nenhum é sobre receitas com nome. As 18 receitas existem (`kg_query --recipe list` rc 0), mas a medida não confirma nó a fechar com a `E_RELEASE_4680_PUBLISHED_1209`: nada foi fechado.
+
+Os `.kg.yaml` que o PR edita são os exemplos do vendor (`vendor/kg-ssot/spec/examples/`, da 4.67.0). Os `confirmed` de maior impacto deles são `E_RETRY_TEST` (claim) e `E_LOAD_TEST` (evidence), fixtures didáticos do produto; nada no PR os contraria.
+
+## Verificação (2026-12-09)
+
+- `kg_vendor.py check`: `✓ vendor intact: vendor/kg-ssot = kg-ssot-v4.68.0 (08f46159e0aa), 1305 files`.
+- `bash ops/kg-gate-ci.sh`: rc 0, 0 linhas com «identity», `--touched` sem dívida, critério e nomes verdes (`novos=0`).
+- Pelo `ops/load-lease.sh` (P2): `dissect-object-bench.py` rc 0, 198 casos + 6 de rc 3, 8 motivos; `ops/mcp-onion-kg-writer/selftest.py` rc 0, 66 PASS e 0 FAIL; `task-manager-kg-bench.py` rc 0, 14/14 casos e 32/32 mutantes.
+- Mutantes de linha, à mão: a recusa do `--edge-type` sem `--around` (o caso novo reprova); `--depth`/`--direction` sem `--around` (2 casos reprovam); a forma canônica (3 motivos reprovam); a limpeza do ambiente do git (repo vítima com `GIT_DIR` exportado: 1 → 579 commits na versão anterior, intacto com a cura); a config local (hook por `GIT_CONFIG_PARAMETERS`: 792 disparos na versão anterior, 0 com a cura).
+- Pre-commit de cada commit: o lint-selftest das famílias afetadas com 0 falhas e o lint sem violação HARD.
+
+## Achados das passadas de 2026-12-09
+
+1. **1ª passada** (head 0b1fff0db, mesma árvore de 7e01a3f99): 4 achados, 3 reais, 0 blocking. A contagem errada na mensagem do commit (corrigida no 7e01a3f99), o motivo impreciso da minúscula e `--depth`/`--direction` sem `--around` (curados no ea52ace50). Falso: os `x_gatilho` do cortex já davam rc 2 no core na 4.67.
+2. **2ª passada** (ea52ace50): 4 achados, 2 reais, 0 blocking. A linha da forma canônica sem catraca e a sugestão que não dizia que só vale SUPERSEDES; curados no 70da3ff80.
+3. **3ª passada** (70da3ff80): 5 achados, 3 reais, 0 blocking. A sugestão vazia para `--edge-type ,`, a raiz da bancada pelo cwd e a sonda sem teto; curados no 638585e84.
+4. **4ª passada** (638585e84): 2 achados, 2 reais, 0 blocking. A raiz vazia calada pelo symlink e o `GIT_DIR` herdado; curados no 0ba4e6241. Desvio do refutador: criou e apagou na mesma linha um symlink no checkout principal; conferido, não existe.
+5. **5ª passada** (0ba4e6241): 5 achados, 3 reais, **1 BLOCKING**. O BLOCKING nasceu nesta branch: com a raiz resolvida e o `GIT_DIR` de um hook herdado, o `sh()` dos fixtures escrevia no repo do hook (a versão da main morria antes de escrever). Curado no 0780878cc, junto da mensagem de raiz que o lint-selftest mostra e do git ausente do PATH.
+6. **6ª passada** (0780878cc): 6 achados, 3 reais, 0 blocking. `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG` e a config global ou do sistema nos fixtures; curados no e650073ff.
+7. **7ª passada** (e650073ff): 4 achados, 2 reais, 0 blocking, **não curados nesta branch** e levados ao **SAC-1055**: o `GIT_TEMPLATE_DIR` do ambiente de quem roda ainda chega aos fixtures (nenhum hook do git o exporta), e a bancada mede o checador com a config neutra enquanto o lint o roda com a config de quem roda (o checador lê `status --porcelain`, que `status.showUntrackedFiles=no` muda; defeito anterior ao PR, inferido e não medido no checador).
+
+Para a sessão kg-ssot (repassado pelo líder): a receita `parked-triggers` lê `x_park_trigger`, e o core usa `x_dissect_trigger`.
+
+## Limites declarados
+
+- **O reviewed_head é o e650073ff**, o último código revisado. Os 2 achados da 7ª passada seguem abertos no SAC-1055.
+- **Famílias do lint-selftest**: rodaram pelo pre-commit as afetadas de cada commit (67 no do vendor, 26 nos do dissect), todas com 0 falhas; a bancada inteira é juiz do CI.
+- **Fan-out do `/engineer:pre-pr` reduzido** às passadas isoladas: o diff é de terceiro, gerado pela ferramenta, mais as curas do checador e da bancada do dissect.
+
+# Passada anterior: a subida para a 4.67.0 (2026-12-08)
 
 ## O que muda
 
