@@ -977,7 +977,7 @@ members:
 
   - id: watcher-onion-evolve
     name: watcher-onion-evolve (o vigia de webhooks da messaging, instância do core)
-    role: standalone            # tier 3: fala só com o core
+    role: standalone            # tier 3: fala com o core; e com a onion-central pela regra do serviço interno (SAC-1037)
     kind: method                # serviço sem repo próprio, como os membros de teste (lacuna L7): o código é o watcher/ do onion-messaging
     class: internal             # serviço do próprio Onion: nome público, fora da varredura de nome de cliente (SAC-569)
     aliases: [onion-vps-watcher]   # padrão de nomes (D_ECOSYSTEM_NAMING_PATTERN_1127): serviço da VPS é onion-vps-<serviço>
