@@ -873,8 +873,12 @@ def trigger_whitelist(args):
             if val not in TRIGGER_PERSISTENT_STATUS:
                 return "--status %s lê estado transitório; o gatilho lê o que persiste (%s)" % (val, ", ".join(sorted(TRIGGER_PERSISTENT_STATUS)))
             persistent = True
-        if flag == "--edge-type" and val == "SUPERSEDES" and "--around" in flags:
-            persistent = True  # sem --around o kg_query ignora --edge-type (medido: o total não muda)
+        # sem --around nenhuma aresta é percorrida, e o kg_query da kg-ssot 4.68.0 recusa o --edge-type (rc 2,
+        # «--edge-type goes with --around, --chain or --edges»; antes ele o ignorava e o total não mudava)
+        if flag == "--edge-type" and "--around" not in flags:
+            return "--edge-type %s sem --around: nenhuma aresta é percorrida e o kg_query recusa (rc 2); use --around <id> --edge-type SUPERSEDES" % val
+        if flag == "--edge-type" and val == "SUPERSEDES":
+            persistent = True
         # com --around, o total só cresce pela superação se a vizinhança alcança quem supera
         # (profundidade ≥ 1, direção in ou both) e se nenhuma outra aresta conta (CONSTRAINS é a do refutador)
         if flag == "--edge-type" and "--around" in flags and val != "SUPERSEDES":

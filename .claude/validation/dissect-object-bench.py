@@ -278,6 +278,7 @@ CASES = [
     ("gatilho com --id inexistente", "gatilho-selecao-vazia", lambda g: D(g)["x_dissect_trigger"].update(kg_query=["--id", "NAO_EXISTE", "--status", "superseded"]), "ok", []),
     ("gatilho com --id-prefix que nada casa", "gatilho-selecao-vazia", lambda g: D(g)["x_dissect_trigger"].update(kg_query=["--id-prefix", "ZZZ_NUNCA_", "--status", "superseded"]), "ok", []),
     ("gatilho com --edge-type SUPERSEDES sem --around", "gatilho-fora-da-lista-branca", lambda g: D(g)["x_dissect_trigger"].update(kg_query=["--file", "fixture-app", "--edge-type", "SUPERSEDES"]), "ok", []),
+    ("gatilho com --status superseded e --edge-type sem --around", "gatilho-fora-da-lista-branca", lambda g: D(g)["x_dissect_trigger"].update(kg_query=["--file", "fixture-app", "--status", "superseded", "--edge-type", "SUPERSEDES"]), "ok", []),
     ("gatilho com --edge-type CONSTRAINS", "gatilho-fora-da-lista-branca", lambda g: D(g)["x_dissect_trigger"].update(kg_query=["--around", "E_N0", "--edge-type", "CONSTRAINS"]), "ok", []),
     ("gatilho --around com --depth 0", "gatilho-fora-da-lista-branca", lambda g: D(g)["x_dissect_trigger"].update(kg_query=["--around", GRAPH + "#E_N0", "--edge-type", "SUPERSEDES", "--depth", "0"]), "ok", []),
     ("gatilho --around com --direction out", "gatilho-fora-da-lista-branca", lambda g: D(g)["x_dissect_trigger"].update(kg_query=["--around", GRAPH + "#E_N0", "--edge-type", "SUPERSEDES", "--direction", "out"]), "ok", []),
