@@ -166,7 +166,9 @@ print("found=" + ("1" if me else "0"))
 a = (me[0].get('a2a') or {}) if me else {}
 a = a if isinstance(a, dict) else {}
 print("keys=" + ",".join(str(k) for k in (a.get('keys') or [])))
-print("sends_to=" + str(a.get('sends_to') or ''))
+st = a.get('sends_to') or ''
+st = (st[0] if st else '') if isinstance(st, list) else st   # lista (SAC-1037): o 1º é o receptor principal
+print("sends_to=" + str(st or ''))
 print("source=" + (str(src[0] or '') if src else ''))
 PY
 )"
