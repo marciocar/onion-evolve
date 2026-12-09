@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:e52e3c93698188ff -->
+<!-- translation-of: ADOPTING.md sha256:711e8c9b97162e38 -->
 # Adotar o contrato KG-SSOT
 
 [English](ADOPTING.md) | **Português (Brasil)**
@@ -461,6 +461,19 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.67.0` para a `kg-ssot-v4.68.0`, nada é obrigatório para o gate: o contrato (v4.33), a sua identidade e
+os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida a aceitar na catraca. Códigos de saída do
+`tools/kg_query.py` mudam: o `--edge-type` desconhecido (um tipo que não está no enum de `edge_type` do contrato nem é
+usado pelo corpus) dava rc 0 com só o nó do centro e agora dá rc 2, com o valor e a lista dos válidos; a minúscula é
+lida como o tipo, com aviso no stderr, e o `--edge-type` numa consulta que não percorre aresta é recusado (rc 2) em vez
+de ignorado, e o `--edges --edge-type`, rc 2 até aqui, agora filtra as arestas. Um script que chamava o `kg_query` com um tipo assim e esperava rc 0 agora falha: conserte o tipo, ou tire a opção onde nenhuma aresta é percorrida. O
+`kg_query` também ganha receitas com nome (`--recipe`, do `spec/kg-query-recipes.json`), o `--ids-file` e o
+`--exclude-ids-file`, comparação de números no `--where` e o `--format brief` (manual, capítulo 5). No perfil `gate`,
+mudam o `tools/kg_query.py`, o `locale/`, o `ADOPTING.md`, o `spec/release.json` e a tabela
+`spec/kg-contract-identities.json` (que ganha a tag 4.68.0 na identidade 4.33), e o vendor traz um arquivo novo, o
+`spec/kg-query-recipes.json`. Traga a release com `python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag
+kg-ssot-v4.68.0 --source https://github.com/marciocar/kg-ssot`.
 
 Da `kg-ssot-v4.66.2` para a `kg-ssot-v4.67.0`, nada é obrigatório para o gate: o contrato (v4.33), a sua identidade e
 os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida a aceitar na catraca. O leitor explica mais.

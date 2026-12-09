@@ -461,6 +461,19 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.67.0` to `kg-ssot-v4.68.0`, nothing is required for the gate: the contract (v4.33), its identity and
+the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. Exit codes of
+`tools/kg_query.py` change: an unknown `--edge-type` (a type that is neither in the contract's `edge_type` enum nor used
+by the corpus) was rc 0 with only the center node and is now rc 2, with the value and the valid list; lower case is
+read as the type, with a warning on stderr, and `--edge-type` on a query that walks no edge is refused (rc 2) instead of
+ignored, while `--edges --edge-type`, rc 2 until now, now filters the edges. A script that called `kg_query` with such a type and expected rc 0 now fails: fix the type, or drop the option where no edge is walked. `kg_query` also
+gains named recipes (`--recipe`, from `spec/kg-query-recipes.json`), `--ids-file` and `--exclude-ids-file`, number
+comparisons in `--where`, and `--format brief` (manual, chapter 5). In the `gate` profile, `tools/kg_query.py`,
+`locale/`, `ADOPTING.md`, `spec/release.json` and the table `spec/kg-contract-identities.json` (which gains the tag
+4.68.0 on the 4.33 identity) change, and the vendor brings one new file, `spec/kg-query-recipes.json`. Bring the release
+with `python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.68.0 --source
+https://github.com/marciocar/kg-ssot`.
+
 From `kg-ssot-v4.66.2` to `kg-ssot-v4.67.0`, nothing is required for the gate: the contract (v4.33), its identity and
 the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. The reader explains
 more. Every MUST code of the conformance suite now comes out with a `hint` (manual, chapter 6); the hint of the five

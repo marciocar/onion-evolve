@@ -10,6 +10,40 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.68.0] - 2026-12-09
+
+Sem mudança de contrato (segue v4.33) e sem mudança de veredito. O `kg_query` ganha receitas com nome para as perguntas
+que as sessões fazem aos grafos, fica honesto no rc do `--edge-type` e fecha três lacunas da mesma coleta. A identidade
+do contrato não muda, e o gate não traz dívida a aceitar na catraca. Códigos de saída do `kg_query` mudam: o
+`--edge-type` desconhecido e o `--edge-type` onde nenhuma aresta é percorrida davam rc 0 e agora dão rc 2; o `--edges
+--edge-type` dava rc 2 e agora filtra as arestas.
+
+- **Mudou: o `--edge-type` é conferido, e o tipo que não existe agora dá rc 2.** Até aqui, o tipo desconhecido, em
+  minúscula ou em lista com vírgula dava rc 0 e só o nó do centro. Agora o `--edge-type` passa por um ponto só: os
+  tipos válidos são o enum de `edge_type` do contrato (interno e externo) mais os tipos que o corpus usa; `A,B` é o mesmo
+  que repetir a opção; a minúscula é lida como o tipo, com aviso no stderr; e o tipo que não existe é entrada quebrada
+  (rc 2), com o valor e a lista dos válidos. Isso muda o rc de quem passava um tipo desconhecido, de 0 para 2, e é esse o
+  objetivo. Vale em `--around`, `--chain` e `--edges` (onde o `--edge-type` agora filtra as arestas, e o
+  `--where edge_type=VALOR` é conferido do mesmo jeito). Onde nenhuma aresta é percorrida (a consulta de nós sem
+  `--around`, `--decision`, `--revisit`), a opção é recusada (rc 2) em vez de ignorada. A ferramenta `kg_query` do MCP
+  acompanha; o aviso da minúscula vai no `hint` dela.
+- **Receitas com nome: `--recipe`.** O `spec/kg-query-recipes.json` (`kg-ssot.query-recipes/1`, na release) traz 18
+  receitas, cada uma uma pergunta com as opções que a respondem. `kg_query --recipe NOME PARAM=VALOR ...` expande uma e a
+  roda, e o resto da linha de comando continua valendo: a opção que se repete (`--where`, `--edge-type`) soma à da
+  receita, e a de valor único (`--limit`) a substitui; `--recipe list` lista as receitas; a receita de `kg_diff`
+  imprime o comando (rc 0). A ferramenta `kg_query` do MCP aceita `recipe: {name, params}` pela mesma regra (a lista
+  dada junto soma, o valor único substitui), e o `sort` dela ganha `attention`.
+- **Listas de ids: `--ids-file` e `--exclude-ids-file`.** Um id por linha, `#` para comentário. No `--edges`, a lista de
+  inclusão deixa as arestas com as duas pontas nela, e a de exclusão tira as arestas com qualquer ponta nela. O eco da
+  consulta ganha `exclude_ids` (`spec/query.schema.json`).
+- **O `--where` compara números e lê os campos do núcleo.** `>`, `>=`, `<` e `<=` comparam números; as chaves ganham
+  `trace`, `impact`, `confidence` e o `label.length` virtual. `--where label.length>280` dá a mesma contagem do
+  `form.range.node.label` do `kg_validate`. O grau também aceita as comparações. `impact` e `confidence` são números
+  também no `=` (`impact=4.0` casa o 4); o texto, o `^=`, o `*=` e o operador escrito ao contrário (`impact=>4`) dão
+  rc 2.
+- **A forma curta: `--format brief`.** Uma linha por resultado (o id e os `--fields`), dentro do `--limit`, e uma última
+  linha `… N more`.
+
 ## [4.67.0] - 2026-12-08
 
 Sem mudança de contrato (segue v4.33) e sem mudança de veredito: o leitor explica mais. Todo código MUST da suíte de

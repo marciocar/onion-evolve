@@ -21,7 +21,7 @@ Run this at the root of your repository, with Python 3.12 or later (the floor si
 ```bash
 # 1. bring in the release, by tag, from the public repository
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.67.0 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.68.0 --dest vendor/kg-ssot
 
 # 2. the dependencies in a venv, then the baseline (the gate only measures tracked files: git add first)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -62,7 +62,7 @@ debt, write the baseline with the reason, `python3 -I -B vendor/kg-ssot/tools/kg
 
 ## Which piece checks what
 
-Five pieces check a graph, at different moments. Each row is the piece, what it checks, when it runs, and the exact
+Six pieces check a graph, at different moments. Each row is the piece, what it checks, when it runs, and the exact
 command (run from the root of your repository, with the kit in `vendor/kg-ssot`).
 
 | Piece | What it checks | When it runs | Command |
@@ -71,6 +71,7 @@ command (run from the root of your repository, with the kit in `vendor/kg-ssot`)
 | `kg_validate.py`, SHOULD level | What the contract recommends. A warning prints a `SHOULD` line and never fails the file (rc 0); the five strict-1 codes print their hint too | In the same run as the MUST | The same command: read the `SHOULD` lines |
 | `kg_gate.py`, the ratchet | Graph by graph, against the baseline in `.kg-ssot/gate/`: no new graph that fails the MUST, no inherited graph with a new MUST code, and the SHOULD debt, by code, does not go up (`✗ WORSE`, rc 1) | In CI, on every PR; `--update` writes the baseline after a deliberate change | `python3 -I -B vendor/kg-ssot/tools/kg_gate.py` |
 | `kg_gate.py --touched BASE` | The nodes changed since the common ancestor with `BASE`: none of them may carry `integrity.bare-decision`, `integrity.superseded-without-successor` or `integrity.valid-from-status-conflict` (rc 1, with the hint); untouched nodes keep their debt | In CI, on a PR, against the base branch | `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --touched origin/main` |
+| `kg_query.py --edge-type` | The edge type of a query, against the contract's `edge_type` enum and the types the corpus uses: an unknown type is rc 2, with the value and the valid list, instead of an answer with only the center node; lower case is read as the type, with a warning (4.68.0) | Every query that walks edges (`--around`, `--chain`, `--edges`), and every recipe that does | `python3 -I -B vendor/kg-ssot/tools/kg_query.py --root . --around <id> --edge-type SUPPORTS,REFUTES` |
 | The `strict-1` profile | On a touched node, the union of the three `--touched` codes and the five codes of `strict-1` (`form.deprecated.node.provenance.method`, `yaml.unquoted-date`, `integrity.bare-decision`, `integrity.untraced-decision` and `integrity.superseded-without-successor`): six distinct codes, since two are in both. It is opt-in; `--profile-report strict-1` lists the debt of the whole corpus and never fails | In CI, once you choose to turn it on | `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --touched origin/main --profile strict-1` |
 
 Real output of the last row, in a demo repository where a branch added an unquoted `verified_at` to a claim:

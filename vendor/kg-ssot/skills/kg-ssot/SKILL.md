@@ -125,7 +125,16 @@ kg-query --root . --around E_OLD --edge-type SUPPORTS --direction out   # what t
 kg-query --root . --open --sort impact             # the open work, most important first
 kg-query --root . --chain E_RELAY                  # who passed a claim to whom, the weakest link and the origin
 kg-query --format json ...                         # the same, as JSON for a program
+kg-query --root . --open --format brief --limit 5  # one line per node, and how many were left out
 ```
+
+Before writing a long command, look for a named recipe: `kg-query --recipe list` lists them, each with the question
+it answers, and `kg-query --root . --recipe NAME PARAM=VALUE` runs one (`my-open-queue OWNER=core`,
+`edges-into-decision ID=D_RELEASE`, `long-labels`). More filters that a recipe may need:
+
+- `--edge-type SUPPORTS,REFUTES` takes types of the contract; an unknown type is rc 2, never an empty answer.
+- `--where impact>=4`, `--where label.length>280`, `--where trace^=docs/` compare numbers and read the core fields.
+- `--ids-file FILE` and `--exclude-ids-file FILE` take a list of ids, one per line.
 
 To answer "which decisions rest on evidence that is now superseded", query the `superseded` evidence, then follow
 its outgoing `SUPPORTS` edges with `--around ... --direction out`, and keep the targets whose `node_type` is

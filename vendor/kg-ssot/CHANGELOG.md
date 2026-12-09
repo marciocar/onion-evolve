@@ -10,6 +10,40 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.68.0] - 2026-12-09
+
+No contract change (it stays v4.33) and no verdict change. `kg_query` gains named recipes for the questions sessions
+ask their graphs, is honest in the rc for `--edge-type`, and closes three gaps found by the same survey. The contract
+identity does not change, and the gate brings no ratchet debt to accept. Exit codes of `kg_query` change: an unknown
+`--edge-type`, and `--edge-type` where no edge is walked, were rc 0 and are now rc 2; `--edges --edge-type` was rc 2 and
+now filters the edges.
+
+- **Changed: `--edge-type` is checked, and an unknown type is now rc 2.** Until now, an unknown, lower-case or
+  comma-separated type gave rc 0 and only the center node. `--edge-type` now goes through one point: the valid types
+  are the contract's `edge_type` enum (internal and external) plus the types the corpus uses; `A,B` is the same as
+  repeating the option; lower case is read as the type, with a warning on stderr; and an unknown type is broken input
+  (rc 2), with the value and the valid list. This changes the rc of a call that passed an unknown type, from 0 to 2,
+  and that is the point. It holds in `--around`, `--chain` and `--edges` (where `--edge-type` now filters the edges, and
+  `--where edge_type=VALUE` is checked the same way). Where no edge is walked (a node query without `--around`,
+  `--decision`, `--revisit`), the option is refused (rc 2) instead of ignored. The MCP `kg_query` tool follows; the
+  lower-case warning goes in its `hint`.
+- **Named recipes: `--recipe`.** `spec/kg-query-recipes.json` (`kg-ssot.query-recipes/1`, in the release) holds 18
+  recipes, each a question with the options that answer it. `kg_query --recipe NAME PARAM=VALUE ...` expands one and
+  runs it, and the rest of the command line still counts: an option that repeats (`--where`, `--edge-type`) adds to the
+  recipe's, and a single-value option (`--limit`) replaces it; `--recipe list` lists them; a `kg_diff` recipe prints the
+  command (rc 0). The MCP `kg_query` tool takes `recipe: {name, params}` under the same rule (a list given beside it
+  adds, a single value replaces), and its `sort` gains `attention`.
+- **Lists of ids: `--ids-file` and `--exclude-ids-file`.** One id per line, `#` for comments. On `--edges`, the include
+  list keeps the edges with both ends in it, and the exclude list drops the edges with either end in it. The query echo
+  gains `exclude_ids` (`spec/query.schema.json`).
+- **`--where` compares numbers and reads the core fields.** `>`, `>=`, `<` and `<=` compare numbers; the keys gain
+  `trace`, `impact`, `confidence` and the virtual `label.length`. `--where label.length>280` gives the same count as
+  the `form.range.node.label` of `kg_validate`. The degree takes the comparisons too. `impact` and `confidence` are
+  numbers with `=` as well (`impact=4.0` matches 4); text, `^=`, `*=` and an operator written backwards (`impact=>4`)
+  are rc 2.
+- **The short form: `--format brief`.** One line per result (the id and the `--fields`), within `--limit`, and a last
+  line `… N more`.
+
 ## [4.67.0] - 2026-12-08
 
 No contract change (it stays v4.33) and no verdict change: the reader explains more. Every MUST code of the

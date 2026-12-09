@@ -1,6 +1,6 @@
 {
-  "version": "4.67.0",
-  "tag": "kg-ssot-v4.67.0",
+  "version": "4.68.0",
+  "tag": "kg-ssot-v4.68.0",
   "contract": {
     "must": "spec/kg-contract-v4.schema.json",
     "should": "spec/kg-contract-v4.should.schema.json"
@@ -42,6 +42,7 @@
     "spec/groups.schema.json",
     "spec/edges.schema.json",
     "spec/chains.schema.json",
+    "spec/kg-query-recipes.json",
     "spec/examples/",
     "spec/vocab-examples/",
     "spec/conformance/README.md",
@@ -113,6 +114,7 @@
       "locale/",
       "tools/kg_validate.py",
       "tools/kg_query.py",
+      "spec/kg-query-recipes.json",
       "tools/kg_trace.py",
       "tools/kg_vector.py",
       "tools/requirements-vector.txt",

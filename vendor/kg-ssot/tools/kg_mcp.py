@@ -73,6 +73,7 @@ import datetime
 import hashlib
 import hmac
 import http.server
+import io
 import json
 import os
 import pathlib
@@ -212,9 +213,13 @@ TOOLS = {
                                                 "description": P_("no verified_at, or verified before the date")},
                             "around": {"type": "string", "maxLength": 300},
                             "depth": {"type": "integer", "minimum": 0, "maximum": 5},
-                            "edge_types": {"type": "array", "items": {"type": "string", "maxLength": 64}, "maxItems": 20},
+                            "edge_types": {"type": "array", "items": {"type": "string", "maxLength": 64}, "maxItems": 20,
+                                           "description": P_("with around, chain or edges, only the edges of these "
+                                                             "types (A,B also works): a type of the contract or of the "
+                                                             "graphs; lower case is read as the type, and an unknown "
+                                                             "type is an error")},
                             "direction": {"enum": ["out", "in", "both"]},
-                            "sort": {"enum": ["corpus", "impact"]},
+                            "sort": {"enum": ["corpus", "impact", "attention"]},
                             "limit": {"type": "integer", "minimum": 1, "maximum": 200,
                                       "description": P_("nodes per page (default 50)")},
                             "cursor": {"type": "string", "maxLength": 12},
@@ -222,14 +227,16 @@ TOOLS = {
                             "fields": {"type": "array", "items": {"type": "string", "maxLength": 64}, "maxItems": 20,
                                        "description": P_("node keys that go out in extra, as globs: x_*, owner")},
                             "where": {"type": "array", "maxItems": 10,
-                                      "items": {"type": "string", "pattern": "^[^=]+=", "maxLength": 300},
-                                      "description": P_("KEY=VALUE conditions, all of them: owner, an x_* field (a dot "
+                                      "items": {"type": "string", "pattern": "^[^=<>]+[=<>]", "maxLength": 300},
+                                      "description": P_("KEY=VALUE conditions, all of them: owner, trace, impact, "
+                                                        "confidence, label.length (the label's length), an x_* field (a dot "
                                                         "for a nested key), provenance.<key>, or the degree over internal "
                                                         "edges: degree.in, degree.out or degree.total, with an optional edge type, and a "
                                                         "whole number (degree.in.SUPPORTS=0); owner=<session> is that "
                                                         "session's queue; with edges, the edge fields. KEY^=VALUE starts "
                                                         "with and KEY*=VALUE contains: case-sensitive, and null, numbers "
-                                                        "and booleans never match")},
+                                                        "and booleans never match; KEY>N, KEY>=N, KEY<N and KEY<=N "
+                                                        "compare numbers (impact>=4, label.length>280)")},
                             "has": {"type": "array", "minItems": 1, "maxItems": 10,
                                     "items": {"type": "string", "minLength": 1, "maxLength": 200},
                                     "description": P_("only the nodes that have these fields, any field, with a dot for "
@@ -273,7 +280,20 @@ TOOLS = {
                                                                  "does not count")},
                             "min_count": {"type": "integer", "minimum": 1,
                                           "description": P_("with group_by, keep only the groups with a count from "
-                                                            "this")}}},
+                                                            "this")},
+                            "recipe": {"type": "object", "additionalProperties": False, "required": ["name"],
+                                       "properties": {
+                                           "name": {"type": "string", "minLength": 1, "maxLength": 100},
+                                           "params": {"type": "object", "maxProperties": 20,
+                                                      "propertyNames": {"pattern": "^[A-Z][A-Z0-9_]*$"},
+                                                      "additionalProperties": {"type": "string", "maxLength": 500}}},
+                                       "description": P_("a named recipe of the query (spec/kg-query-recipes.json), "
+                                                         "with its params as {PARAM: value}; name list lists them, "
+                                                         "each with the question it answers. The recipe expands to "
+                                                         "the other arguments; a list given beside it (where, "
+                                                         "edge_types, has...) adds to the recipe's, and a single "
+                                                         "value replaces it. A "
+                                                         "kg_diff recipe returns the command, without running it")}}},
         "needs_store": True, "writes": False},
     "kg_terms": {
         "description": P_("Resolves a domain term in the vocabulary of the store (the x_term profile, contract v4.11): "
@@ -1231,6 +1251,57 @@ class Server:
             corpus.add(gname, text)
         return corpus
 
+    # o destino do argparse do kg_query -> o argumento da ferramenta; o que fica de fora (--root, --with, --decision,
+    # --revisit, --semantic com modelo) não tem par aqui, e a receita que o pedir é recusada
+    RECIPE_ARGS = {"ids": "ids", "id_prefix": "id_prefix", "node_type": "node_type", "status": "status", "plane": "plane",
+                   "layer": "layer", "file": "graph", "text": "text", "in_narrative": "in_narrative",
+                   "open_only": "open", "verified_before": "verified_before", "around": "around", "depth": "depth",
+                   "edge_types": "edge_types", "direction": "direction", "sort": "sort", "limit": "limit",
+                   "cursor": "cursor", "narrative": "narrative", "fields": "fields", "where": "where", "has": "has",
+                   "missing": "missing", "due": "due", "as_of": "as_of", "chain": "chain", "group_by": "group_by",
+                   "edges": "edges", "count_distinct": "count_distinct", "min_count": "min_count",
+                   "semantic": "semantic"}
+    RECIPE_IGNORED = ("format",)  # a ferramenta responde em JSON
+
+    def _recipe(self, args):
+        """(argumentos, resposta pronta ou None) do argumento recipe (4.68.0): list devolve as receitas; a de kg_diff,
+        o comando; a de kg_query expande pelo mesmo parser da linha de comando; os outros argumentos dados somam à receita quando são lista (where, edge_types,
+        ids, has, missing...) e a substituem quando são valor único, como as opções que se repetem na linha de comando."""
+        spec = args["recipe"]
+        rest = {k: v for k, v in args.items() if k != "recipe"}
+        try:
+            if spec["name"] == "list":
+                if spec.get("params") or rest:
+                    raise ValueError(P_("recipe list takes no params and no other arguments"))
+                return rest, kg_query.recipes_doc()
+            recipe, argv = kg_query.expand_recipe(spec["name"], [f"{k}={v}" for k, v in (spec.get("params") or {}).items()])
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        if recipe["tool"] == "kg_diff":
+            return rest, {"schema_version": kg_query.RECIPES_VERSION, "recipe": recipe["name"], "tool": "kg_diff",
+                          "question": recipe["question"], "command": ["kg_diff.py", *argv]}
+        parser = kg_query.build_parser()
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                ns = parser.parse_args(argv)
+        except SystemExit:
+            raise ToolError(P_("the recipe {name} does not parse").format(name=recipe["name"])) from None
+        out = {}
+        for dest, value in vars(ns).items():
+            if value == parser.get_default(dest) or value in (None, [], "", False) or dest in self.RECIPE_IGNORED \
+                    or dest == "recipe":
+                continue
+            if dest not in self.RECIPE_ARGS:
+                raise ToolError(P_("the recipe {name} uses {flag}, which this tool does not take").format(
+                    name=recipe["name"], flag=dest))
+            out[self.RECIPE_ARGS[dest]] = value
+        for key, value in rest.items():  # a regra da linha de comando: a lista soma à da receita, o escalar a substitui
+            mine = out.get(key)
+            out[key] = list(dict.fromkeys([*mine, *value])) if isinstance(mine, list) and isinstance(value, list) \
+                else value
+        _check_args("kg_query", out)
+        return out, None
+
     def _run(self, name, args, ctx):
         store = ctx.store
         if name == "kg_schema_help":
@@ -1264,6 +1335,10 @@ class Server:
         if name == "kg_history":
             return {"name": args["name"], "history": store.history(args["name"])}, False
         if name == "kg_query":
+            if "recipe" in args:
+                args, done = self._recipe(args)
+                if done is not None:
+                    return done, False
             corpus = self._corpus(store)
             before = args.get("verified_before")
             day = kg_validate.iso_date(before) if before is not None else None
@@ -1272,7 +1347,7 @@ class Server:
             if args.get("edges"):
                 node_only = sorted(k for k in ("ids", "id_prefix", "node_type", "status", "plane", "layer", "text",
                                                "in_narrative", "open", "verified_before", "around", "depth",
-                                               "edge_types", "direction", "sort", "semantic", "narrative", "fields",
+                                               "direction", "sort", "semantic", "narrative", "fields",
                                                "has", "missing", "due", "as_of", "chain")
                                    if args.get(k) not in (None, False, [], "", 1, "both", "corpus")
                                    or (k == "depth" and args.get(k) not in (None, 1))
@@ -1289,7 +1364,8 @@ class Server:
                                               group_by=args.get("group_by", ()),
                                               count_distinct=args.get("count_distinct", ()),
                                               min_count=args.get("min_count"), limit=args.get("limit", 50),
-                                              cursor=args.get("cursor"), max_bytes=self.max_bytes)
+                                              cursor=args.get("cursor"), max_bytes=self.max_bytes,
+                                              edge_types=args.get("edge_types", ()))
                 except ValueError as exc:
                     raise ToolError(str(exc)) from None
                 if "groups" in res and self.max_bytes is not None and \
