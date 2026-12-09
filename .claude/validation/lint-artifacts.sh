@@ -2829,7 +2829,7 @@ check_kg_read_index_sync() {
   # A CURA DITA NA RECUSA (SAC-1049): o comando exato e copiável, tal como o adotante o roda da raiz, com o `git add`.
   # Só vale onde regenerar CURA: no AUSENTE e no DEFASADO com o gerador devolvendo linhas. No ramo `_diverge` (gerador sem
   # trace nenhum e índice com linhas) regenerar sai rc 3 e deixa o índice intacto, e a mensagem diz isso (achado 1 do
-  # refutador isolado). No regime postmerge o PR não regenera, e a cura não se oferece.
+  # refutador isolado). No regime postmerge o PR não regenera: o DEFASADO só informa e o AUSENTE manda restaurar o blob da main.
   local _r84_cmd='bash .claude/validation/kg-trace.sh . --emit-index --out docs/onion/kg-read-index.tsv && git add docs/onion/kg-read-index.tsv'
   local _r84_atomic='(escreve em temporário e só troca o índice com rc 0; redirecionar com > o esvaziaria antes de um erro)'
   gen_err="$(mktemp)"
@@ -2856,7 +2856,7 @@ check_kg_read_index_sync() {
   if [ ! -f "${idx}" ]; then
     if [ "${PROJECTION_MODE:-}" = postmerge ]; then
       # no postmerge o PR não regenera projeção (REGRA 124); restaurar o blob da main ela aceita (achado da 3ª passada)
-      violation "HARD" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): índice AUSENTE — o hook da perna de leitura fica calado para o corpus inteiro. Neste repo a projeção é do escritor pós-merge e o PR não a regenera: restaure a versão da main, da raiz do repo (a REGRA 124 aceita o blob igual ao da main): git checkout origin/main -- docs/onion/kg-read-index.tsv . Se a main também não tem o índice, a cura é do escritor pós-merge ou de quem opera a main, não deste PR."
+      violation "HARD" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): índice AUSENTE — o hook da perna de leitura fica calado para o corpus inteiro. Neste repo a projeção é do escritor pós-merge e o PR não a regenera: restaure a versão da main, da raiz do repo (a REGRA 124 aceita o blob igual ao da main): git fetch origin main && git checkout origin/main -- docs/onion/kg-read-index.tsv . Se a main também não tem o índice, a cura é do escritor pós-merge ou de quem opera a main, não deste PR."
     else
       violation "HARD" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): índice AUSENTE — o hook da perna de leitura fica calado para o corpus inteiro. CURA: o índice é projeção GERADA; não use --no-verify, gere da raiz do repo e estagie: ${_r84_cmd} ${_r84_atomic}."
     fi
