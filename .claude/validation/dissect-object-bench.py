@@ -29,13 +29,24 @@ import yaml
 
 # a raiz é a do checkout DESTE arquivo, nunca a do cwd: rodada de outro checkout, a bancada media o checador de lá
 # (refutador isolado do SAC-1028, 3ª passada)
-# (realpath: a bancada por symlink mede o checkout do alvo; sem GIT_DIR/GIT_WORK_TREE herdados, que um hook de worktree
-# exporta e fariam o git responder outra raiz; raiz não resolvida é erro nomeado, nunca caminho relativo ao cwd)
+# O AMBIENTE DO GIT SAI DO PROCESSO INTEIRO, antes de qualquer git: um hook de worktree vinculada exporta GIT_DIR (e
+# GIT_INDEX_FILE), e com ele herdado o sh() dos fixtures escrevia commits, config e ramos no repo do hook (refutador
+# isolado do SAC-1028, 5ª passada, medido num repo vítima: 1 → 601 commits). O conjunto é o do unset do lint-selftest.sh
+# mais GIT_COMMON_DIR e GIT_PREFIX.
+for _var in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+             "GIT_COMMON_DIR", "GIT_PREFIX"):
+    os.environ.pop(_var, None)
+# a raiz é a do checkout do alvo (realpath: pelo symlink também); raiz não resolvida é erro nomeado, nunca caminho
+# relativo ao cwd. A mensagem começa com FALHA, que é o trecho que o lint-selftest.sh mostra.
 _HERE = os.path.dirname(os.path.realpath(__file__))
-SRC = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, cwd=_HERE,
-                     env={k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}).stdout.strip()
+try:
+    SRC = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, cwd=_HERE).stdout.strip()
+except OSError as e:
+    SRC, _why = "", "git indisponível: %s" % e
+else:
+    _why = "o git rev-parse falhou"
 if not SRC:
-    sys.exit("dissect-object-bench: a raiz do checkout não se resolve a partir de %s (o git rev-parse falhou)" % _HERE)
+    sys.exit("FALHA: dissect-object-bench: a raiz do checkout não se resolve a partir de %s (%s)" % (_HERE, _why))
 CHECK_PY = ".claude/validation/dissect-object-check.py"
 CHECK_SH = ".claude/validation/dissect-object-check.sh"
 REGISTRY = ".claude/validation/dissect-families.kg.yaml"
