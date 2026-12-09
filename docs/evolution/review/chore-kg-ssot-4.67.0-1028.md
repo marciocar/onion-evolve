@@ -2,25 +2,36 @@
 branch: chore/kg-ssot-4.67.0-1028
 pr: pendente
 date: 2026-12-09
-reviewed_diff_sha256: d6d4c8957932f9d7f4aa4251f8bd5617159d694380906d10cbd81520119863db
-reviewed_code_sha256: f6041e3fe8793a4bd4659c97dfbe4be37c8d6b8aba75fa2cf0b07cd8746d9302
-reviewed_head: e650073ff
-findings_total: 32
-findings_real: 19
+reviewed_diff_sha256: c7d7863fcd97d8e8b9e322e4a0aaa7c0faaca31c514daba006b83b530ca6da7f
+reviewed_code_sha256: 89cf4ed8ea3ea1af7c03dd4dc80ccac389920ffacdd4a3d4f53f6893bc5d3f2e
+reviewed_head: e762d63b1
+findings_total: 36
+findings_real: 21
 findings_blocking: 1
-tokens: 877636
-duration_min: 115
-findings_fixed: 17
+tokens: 1011145
+duration_min: 132
+findings_fixed: 19
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: general-purpose (refutador isolado, só leitura, clone em mktemp, sem o contexto da conversa); 1 passada no head 77811a987 (4.67.0) e 7 passadas em 2026-12-09, a última no head e650073ff
-nota: "subida de dependência: vendor kg-ssot de 4.66.2 para 4.68.0 (SAC-1028), passando pela 4.67.0, contrato v4.33 sem mudança de identidade; a 4.68 muda o rc do kg_query no --edge-type, e a cura do dissect-object-check fecha a única porta do core para a forma que ele passou a recusar. As passadas seguintes endureceram a bancada do dissect (motivo conferido pelo texto, raiz pelo próprio arquivo, ambiente do git limpo). 1 achado BLOCKING, nascido nesta branch e curado antes do PR; 2 não bloqueantes da 7ª passada vão para o SAC-1055"
+reviewer: general-purpose (refutador isolado, só leitura, clone em mktemp, sem o contexto da conversa); 1 passada no head 77811a987 (4.67.0), 7 passadas em 2026-12-09 até o head e650073ff (4.68.0) e 1 passada no delta da 4.69.0, head e762d63b1
+nota: "subida de dependência: vendor kg-ssot de 4.66.2 para 4.69.0 (SAC-1028), passando pela 4.67.0 e pela 4.68.0, contrato v4.33 sem mudança de identidade; a 4.68 muda o rc do kg_query no --edge-type, e a cura do dissect-object-check fecha a única porta do core para a forma que ele passou a recusar. As passadas seguintes endureceram a bancada do dissect (motivo conferido pelo texto, raiz pelo próprio arquivo, ambiente do git limpo). 1 achado BLOCKING, nascido nesta branch e curado antes do PR; 2 não bloqueantes da 7ª passada vão para o SAC-1055"
 ---
 
 # Passada adversarial: `chore/kg-ssot-4.67.0-1028`
 
-A branch cobre **4.66.2 → 4.68.0**. O nome dela ficou o da primeira subida (4.67.0), por decisão de manter o mesmo card e a mesma branch.
+A branch cobre **4.66.2 → 4.69.0**. O nome dela ficou o da primeira subida (4.67.0), por decisão de manter o mesmo card e a mesma branch.
+
+## O que muda na 4.69.0 (2026-12-09)
+
+- **`vendor/kg-ssot` sobe de 4.68.0 para 4.69.0** (e762d63b1). Tag `kg-ssot-v4.69.0`, commit 2f250fd47c44, 1305 arquivos, por `kg_vendor.py update`, conferido por `kg_vendor.py check`. Contrato segue v4.33, sem mudança de veredito nem de identidade.
+- Entram `kg_validate.py --explain CÓDIGO`, o `kg_schema_help` por `node_type` no MCP, o `kg_migrate.py dates plan|apply` e a receita `dissect-triggers` (19 receitas).
+- Mudam para quem consome:
+  - o `kg_validate.py --json OUT` recusa com rc 2 o destino `.kg.yaml`/`.kg.json` ou um arquivo lido, e a pasta inexistente dá rc 2. Nenhum uso no core.
+  - o `message` dos `integrity.dangling-from/-to/-trigger/-on` muda de texto, e o texto antigo continha o próprio code («Violation integrity.dangling-X.»), que deixa de aparecer nele. O code e o rc não mudam. No core, o `kg-radar-integrity.sh` decide pelo code, e o escritor de grafo só repassa o texto; nenhum consumidor procura o code dentro do `message`.
+- **Receita `dissect-triggers`**, rodada no core: rc 0, 1 nó, `D_PROBLEM_FORMULA_VERDICT` (`docs/evolution/dissect/problem-formula-2026-11/`), com `kg_query: [--file, problem-formula-2026-11, --status, superseded]` e `min_count: 1`. É o único `x_dissect_trigger` do corpus. Na saída humana o valor do campo não aparece; só sai no `--format json`, em `extra`.
+- **Medido:** `ops/kg-gate-ci.sh` rc 0, 0 linhas com «identity»; pelo lease, dissect rc 0 (198 + 6, 8 motivos), escritor de grafo rc 0 (66 PASS, 0 FAIL), task-manager-kg rc 0 (14/14, 32/32 mutantes).
+- **8ª passada isolada** (e762d63b1): 4 achados, 2 reais, 0 blocking. O resíduo e o carimbo do ciclo, que ainda diziam 4.68.0, foram refeitos neste movimento. O code que saiu do `message` dos `dangling-*` ficou registrado acima. Os falsos: o `dangling-on` não é code novo (a 4.68 já o emitia, e o radar o trata como SOFT de propósito), e o comentário do checador que cita a 4.68.0 data o rc 2 do `--edge-type`, que a 4.69 mantém.
 
 ## O que muda na 4.68.0 (2026-12-09)
 
@@ -65,7 +76,7 @@ Para a sessão kg-ssot (repassado pelo líder): a receita `parked-triggers` lê 
 
 ## Limites declarados
 
-- **O reviewed_head é o e650073ff**, o último código revisado. Os 2 achados da 7ª passada seguem abertos no SAC-1055.
+- **O reviewed_head é o e762d63b1** (vendor 4.69.0). O código da cura do dissect foi revisado até o e650073ff e não mudou depois. Os 2 achados da 7ª passada seguem abertos no SAC-1055.
 - **Famílias do lint-selftest**: rodaram pelo pre-commit as afetadas de cada commit (67 no do vendor, 26 nos do dissect), todas com 0 falhas; a bancada inteira é juiz do CI.
 - **Fan-out do `/engineer:pre-pr` reduzido** às passadas isoladas: o diff é de terceiro, gerado pela ferramenta, mais as curas do checador e da bancada do dissect.
 
