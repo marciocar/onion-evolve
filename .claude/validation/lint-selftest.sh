@@ -29095,6 +29095,8 @@ if [ -n "${STUB_GH_NEEDS_REPO:-}" ] && [ -z "${GH_REPO:-}" ] && [[ " $args " != 
   echo "failed to run git: fatal: not a git repository (or any of the parent directories): .git" >&2; exit 1
 fi
 case "$args" in
+  # (tw*, SAC-1052) o PR da mãe do gêmeo, achado pela head: «número<TAB>head sha» de GH_TWIN_MOTHER (vazio = não há)
+  *"api "*"pulls?head="*) [ -n "${GH_TWIN_MOTHER:-}" ] && printf '%b\n' "${GH_TWIN_MOTHER}"; exit 0 ;;
   # «pode rodar 1763» (2026-11-25): o hook lê o PR no forge (estado, merged, head) na hora da palavra
   *"api repos/"*"/commits/"*"committer.date"*) echo "${GH_HEAD_DATE:-2020-01-01T00:00:00Z}"; exit 0 ;;
   # o carimbo do SERVIDOR para o head (created_at do check-suite mais antigo); GH_SUITES_NONE = o CI ainda não viu o head
@@ -29207,12 +29209,19 @@ case "$args" in
   # (GH_RESIDUE, D_DELEGATE_FOREIGN_MERGE_VERIFIED_1113) e o fallback do revisor × guarda (STUB_RESIDUE,
   # D_REVIEW_AUTO_WITH_FALLBACK_1113). Discrimina pela env que o caso setou: STUB_RESIDUE setada ⇒ o fallback.
   *"api "*"/contents/"*)
+      # (tw*) o resíduo só existe no caminho e no ref declarados: o da mãe, no head do PR dela
+      if [ -n "${GH_RESIDUE_AT:-}" ] && [[ "$args" != *"${GH_RESIDUE_AT}"* ]]; then echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi
       if [ -n "${STUB_RESIDUE+x}" ]; then
         [ -f "${STUB_RESIDUE:-/nonexistent}" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
         cat "${STUB_RESIDUE}"; exit 0
       fi
       [ -n "${GH_RESIDUE:-}" ] && printf '%b' "${GH_RESIDUE}"; exit "${GH_RESIDUE_RC:-0}" ;;
   *"api "*pulls*files*)
+      # (tw*) os arquivos de CADA PR pelo número, de GH_TWIN_FILES_DIR/<n>.json, com o --jq do chamador rodando de verdade
+      if [ -n "${GH_TWIN_FILES_DIR:-}" ]; then
+        _tn="${args#*pulls/}"; _tn="${_tn%%/*}"; q=""; prev=""; for x in "$@"; do [ "$prev" = --jq ] && q="$x"; prev="$x"; done
+        [ -f "${GH_TWIN_FILES_DIR}/${_tn}.json" ] && { jq -r "$q" "${GH_TWIN_FILES_DIR}/${_tn}.json"; exit 0; }
+      fi
       # (pmv3) a corrida logo após o push: as GH_FILES_FAIL_FIRST primeiras leituras falham como a API falha
       if [ -n "${GH_FILES_FAIL_FIRST:-}" ]; then
         fk=$(cat "${STUB_FK}" 2>/dev/null || echo 0); fk=$((fk+1)); echo "$fk" > "${STUB_FK}"
@@ -29290,18 +29299,21 @@ STUB
   _fr_h="$(printf 'a%.0s' {1..64})"
   _fr() { # $1=rótulo $2=esperado (0|1) $3=trecho da saída ; resto=args do script. Env do caso vem de fora (FR_*).
     local lbl="$1" want="$2" txt="$3"; shift 3
-    echo 0 > "${d}/n"; : > "${d}/merge-args"
-    _fr_out="$(cd "${fc}" && PATH="${d}:${PATH}" STUB_N="${d}/n" STUB_MERGE_ARGS="${d}/merge-args" GH_STATE_BEFORE="OPEN|null" \
-      GH_STATE_AFTER="MERGED|$(date -u +%Y-%m-%dT%H:%M:%SZ)" GH_MERGE_RC=0 GH_MERGE_OUT=merged GH_HEAD_REF=feat/x \
-      GH_PR_FILES="${FR_FILES-docs/evolution/review/feat-x.md a.txt}" \
-      GH_RESIDUE="${FR_RESIDUE-$(printf -- '---\\nverdict: APPROVED\\nreviewed_diff_sha256: %s\\nelenxo: true\\n---\\n' "${_fr_h}")}" \
-      GH_MERGEABLE_SEQ="${FR_MG:-}" GH_BEHIND_BY="${FR_BEHIND:-0}" GH_RUNS_EMPTY="${FR_RUNS_EMPTY:-}" GH_WF_COUNT="${FR_WF:-5}" \
-      ONION_MERGE_POLL_SECS=0 bash "${fc}/ops/pr-merge-verified.sh" 999 "$@" 2>&1)"; _fr_rc=$?
+    _fr_run "$@"
     if { [ "${want}" = 0 ] && [ "${_fr_rc}" -eq 0 ] && [ -s "${d}/merge-args" ]; } \
        || { [ "${want}" = 1 ] && [ "${_fr_rc}" -ne 0 ] && [ ! -s "${d}/merge-args" ]; }; then
       grep -qF -- "${txt}" <<< "${_fr_out}" && { record_pass "pr-merge-verified: ${lbl}"; return 0; }
     fi
     record_fail "pr-merge-verified: ${lbl}" "rc=${_fr_rc} merge=$(head -c 80 "${d}/merge-args") out=$(tail -3 <<< "${_fr_out}" | tr '\n' '|' | cut -c1-300)"
+  }
+  _fr_run() { # só roda o script (sem registrar): deixa _fr_out e _fr_rc; o mutante do gêmeo (tw-MUT) o usa direto
+    echo 0 > "${d}/n"; : > "${d}/merge-args"
+    _fr_out="$(cd "${fc}" && PATH="${d}:${PATH}" STUB_N="${d}/n" STUB_MERGE_ARGS="${d}/merge-args" GH_STATE_BEFORE="OPEN|null" \
+      GH_STATE_AFTER="MERGED|$(date -u +%Y-%m-%dT%H:%M:%SZ)" GH_MERGE_RC=0 GH_MERGE_OUT=merged GH_HEAD_REF="${FR_HEAD_REF:-feat/x}" \
+      GH_PR_FILES="${FR_FILES-docs/evolution/review/feat-x.md a.txt}" \
+      GH_RESIDUE="${FR_RESIDUE-$(printf -- '---\\nverdict: APPROVED\\nreviewed_diff_sha256: %s\\nelenxo: true\\n---\\n' "${_fr_h}")}" \
+      GH_MERGEABLE_SEQ="${FR_MG:-}" GH_BEHIND_BY="${FR_BEHIND:-0}" GH_RUNS_EMPTY="${FR_RUNS_EMPTY:-}" GH_WF_COUNT="${FR_WF:-5}" \
+      ONION_MERGE_POLL_SECS=0 bash "${fc}/ops/pr-merge-verified.sh" 999 "$@" 2>&1)"; _fr_rc=$?
   }
   _fr "(fr1) merge alheio delegado com tudo em ordem ⇒ mergeia" 0 "merge alheio delegado: 'owner/repo' registrado" --repo owner/repo --foreign-repo
   _fr "(fr2) repo fora do members.yaml ⇒ recusa sem merge" 1 "não está registrado" --repo outro/zzz --foreign-repo
@@ -29316,6 +29328,55 @@ STUB
   FR_MG=CONFLICTING _fr "(fr9) PR CONFLICTING ⇒ recusa, sem rebasear a branch alheia" 1 "CONFLICTING" --repo owner/repo --foreign-repo
   FR_BEHIND=2 _fr "(fr10) PR atrás da base ⇒ recusa, sem rebasear" 1 "atrás de" --repo owner/repo --foreign-repo
   FR_RUNS_EMPTY=1 FR_WF=0 _fr "(fr11) repo sem CI ⇒ recusa (o modo gate local fica com o maestro)" 1 "exige CI verde" --repo owner/repo --foreign-repo
+  # ── O GÊMEO DO HUB (SAC-1052, decisão O1 do maestro, nó Q_GT_REGRA56_TWIN_RESIDUE_1209) ─────────────────────────────
+  # O hub nomeia o gêmeo `hotfix/<n>-develop` e não traz resíduo nele. O merge alheio delegado acha o PR da mãe pela head,
+  # compara as linhas +/− dos dois PRs (pulls/<n>/files) e julga o resíduo DA MÃE, lido no head dela, pelas mesmas regras.
+  # (tw1) mesmo código ⇒ mergeia; (tw2) o gêmeo mudou código ⇒ recusa; (tw3) fora da convenção ⇒ pede o resíduo próprio;
+  # (tw4) sem PR da mãe ⇒ recusa; (tw5) resíduo da mãe REPROVADO ⇒ recusa. Mutantes: sem comparar e sem a chamada.
+  local _twd="${d}/twin-files"; mkdir -p "${_twd}"
+  printf '%s' '[{"filename":"src/a.ts","status":"modified","sha":"b1","patch":"@@ -1,3 +1,3 @@ x\n ctx\n-v1\n+v2\n ctx2"},{"filename":"docs/evolution/review/hotfix-fix1.md","status":"added","sha":"r1","patch":"@@ -0,0 +1 @@\n+---"}]' > "${_twd}/5.json"
+  printf '%s' '[{"filename":"src/a.ts","status":"modified","sha":"b9","patch":"@@ -10,3 +10,3 @@ y\n ctx\n-v1\n+v2\n ctx2"}]' > "${_twd}/999.json"
+  printf '%s' '[{"filename":"src/a.ts","status":"modified","sha":"b9","patch":"@@ -10,3 +10,3 @@ y\n ctx\n-v1\n+v2 e outra coisa\n ctx2"}]' > "${_twd}/998.json"
+  printf '%s' '[{"filename":"src/a.ts","status":"modified","sha":"b9","patch":"@@ -10,3 +10,3 @@ y\n-v1\n+v2\n ctx\n ctx2"}]' > "${_twd}/997.json"
+  local _twr; _twr="$(printf -- '---\\nverdict: APPROVED\\nreviewed_diff_sha256: %s\\nelenxo: true\\n---\\n' "${_fr_h}")"
+  _tw() { # $1=_fr (registra) ou _fr_run (só roda); resto = o que ele recebe. Env do caso por fora (TW_*)
+    local _fn="$1"; shift
+    ONION_R56_LIB="${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" GH_TWIN_FILES_DIR="${_twd}" \
+      GH_TWIN_MOTHER="${TW_MOTHER-5\tmaehead}" GH_RESIDUE_AT="docs/evolution/review/hotfix-fix1.md?ref=maehead" \
+      FR_HEAD_REF="${TW_REF:-hotfix/fix1-develop}" FR_FILES="src/a.ts" FR_RESIDUE="${TW_RESIDUE:-${_twr}}" \
+      "${_fn}" "$@"
+  }
+  _tw _fr "(tw1) gêmeo do hub com o código da mãe ⇒ mergeia pelo resíduo dela" 0 "gêmeo (O1, SAC-1052)" --repo owner/repo --foreign-repo
+  local _tw1_rc="${_fr_rc}"
+  cp "${_twd}/998.json" "${_twd}/999.json.diff"; cp "${_twd}/999.json" "${_twd}/999.json.same"; cp "${_twd}/998.json" "${_twd}/999.json"
+  _tw _fr "(tw2) gêmeo que mudou código ⇒ recusa nomeando a diferença" 1 "o patch difere" --repo owner/repo --foreign-repo
+  cp "${_twd}/997.json" "${_twd}/999.json"
+  _tw _fr "(tw6) as mesmas linhas +/− em outro lugar (o contexto difere) ⇒ recusa" 1 "o patch difere" --repo owner/repo --foreign-repo
+  cp "${_twd}/999.json.same" "${_twd}/999.json"
+  TW_REF=hotfix/fix1-copia _tw _fr "(tw3) fora da convenção ⇒ pede o resíduo próprio, sem procurar a mãe" 1 "não traz o resíduo docs/evolution/review/hotfix-fix1-copia.md" --repo owner/repo --foreign-repo
+  TW_MOTHER="" _tw _fr "(tw4) sem o PR da mãe ⇒ recusa" 1 "não achei o PR da mãe" --repo owner/repo --foreign-repo
+  TW_RESIDUE="$(printf -- '---\\nverdict: REJECTED\\nreviewed_diff_sha256: %s\\n---\\n' "${_fr_h}")" \
+    _tw _fr "(tw5) resíduo da mãe REPROVADO ⇒ recusa" 1 "verdict 'REJECTED'" --repo owner/repo --foreign-repo
+  # mutantes: o caso que cada um derruba
+  local _twm _twl _twc _tws
+  cp "${fc}/ops/pr-merge-verified.sh" "${d}/pmv-tw-intacto"
+  # o merge delegado só roda o script byte a byte igual ao da origin/main: o mutante entra num commit do core de sandbox
+  local _twbase; _twbase="$(git -C "${fc}" rev-parse HEAD)"
+  while IFS=$'\t' read -r _tws _twl _twc; do
+    [ -n "${_tws}" ] || continue
+    cp "${d}/pmv-tw-intacto" "${fc}/ops/pr-merge-verified.sh"; sed -i "${_tws}" "${fc}/ops/pr-merge-verified.sh"
+    if cmp -s "${d}/pmv-tw-intacto" "${fc}/ops/pr-merge-verified.sh"; then record_fail "pr-merge-verified: (tw-MUT) ${_twl}" "o sed não mudou o script"; continue; fi
+    git -C "${fc}" -c user.email=t@t -c user.name=t commit -qam "mutante tw" && git -C "${fc}" update-ref refs/remotes/origin/main HEAD
+    [ "${_twc}" = tw2 ] && cp "${_twd}/999.json.diff" "${_twd}/999.json"
+    _tw _fr_run --repo owner/repo --foreign-repo
+    cp "${_twd}/999.json.same" "${_twd}/999.json"
+    git -C "${fc}" reset -q --hard "${_twbase}" && git -C "${fc}" update-ref refs/remotes/origin/main "${_twbase}"
+    if [ "${_twc}" = tw2 ] && [ "${_fr_rc}" -eq 0 ] && [ -s "${d}/merge-args" ]; then record_pass "pr-merge-verified: (tw-MUT) ${_twl}: o gêmeo com outro código mergearia"
+    elif [ "${_twc}" = tw1 ] && [ "${_fr_rc}" -ne 0 ] && grep -qF "não traz o resíduo" <<< "${_fr_out}"; then record_pass "pr-merge-verified: (tw-MUT) ${_twl}: o gêmeo de mesmo código seria recusado"
+    else record_fail "pr-merge-verified: (tw-MUT) ${_twl}" "o mutante não mudou o desfecho do ${_twc} (rc=${_fr_rc}): $(tail -2 <<< "${_fr_out}" | tr '\n' '|' | cut -c1-240)"; fi
+  done < <(sed -n 's/^#TWPMV //p' "${BASH_SOURCE[0]}" | tr '¦' '\t')
+  cp "${d}/pmv-tw-intacto" "${fc}/ops/pr-merge-verified.sh"
+  [ "${_tw1_rc}" -eq 0 ] || record_fail "pr-merge-verified: (tw-MUT) fixture" "o tw1 intacto não mergeou: os mutantes não provam nada"
   # MUTANTE: sem a chamada do gate, o repo fora do registro mergeia — prova que a recusa do fr2 é dele
   cp "${fc}/ops/pr-merge-verified.sh" "${d}/pmv-intacto"
   sed -i 's/^_delegated_foreign_gate$/: _delegated_foreign_gate/' "${fc}/ops/pr-merge-verified.sh"
@@ -37671,65 +37732,71 @@ run_r56_twin_residue_selftests() {
       printf '#!/usr/bin/env bash\nexit 1\n' > "${_w}/bin/gh" && chmod +x "${_w}/bin/gh"
       export PATH="${_w}/bin:${PATH}"
       git init -q -b main && git config user.email t@t && git config user.name t
-      mkdir -p .claude/validation docs/evolution/review && printf 'v1\nlinha2\n' > .claude/validation/alvo.sh && echo b0 > b.txt
+      mkdir -p .claude/validation docs/evolution/review && printf 'check\nlinha2\n' > .claude/validation/alvo.sh && echo b0 > b.txt
       git add -A && git commit -qm base
       local o rc
+      # (0) o core, sem o carimbo .onion-version: a base é main mesmo com develop local e gitflow.branch.develop
+      git branch develop && git config gitflow.branch.develop develop && git config gitflow.branch.master main
       o="$( . "${_g}/onion-regen-lib.sh" && onion_r56_base_branch feat/x && onion_r56_base_branch hotfix-twin/x )"
-      [ "${o}" = $'main\nmain' ] || { echo "FALHA core: sem GitFlow a base tem de ser main, deu: ${o}"; exit 0; }
-      git config gitflow.branch.develop develop && git config gitflow.branch.master main
-      git checkout -qb develop && echo d1 > d.txt && git add d.txt && git commit -qm "develop anda"
-      git checkout -q main && git checkout -qb hotfix/fix1 && printf 'v2 cura\nlinha2\n' > .claude/validation/alvo.sh && git commit -qam cura
+      [ "${o}" = $'main\nmain' ] || { echo "FALHA 0 core: sem o carimbo a base tem de ser main, deu: ${o}"; exit 0; }
+      # o adotante em GitFlow: o carimbo declara a integração (sem role, para a guarda julgar)
+      printf 'integration_branch: develop\n' > .claude/.onion-version && git add -A && git commit -qm carimbo && git branch -f develop main
+      git checkout -q develop && echo d1 > d.txt && git add d.txt && git commit -qm "develop anda"
+      git checkout -q main && git checkout -qb hotfix/fix1 && printf 'check\nrm\nlinha2\n' > .claude/validation/alvo.sh && git commit -qam cura
       local C R CODE; C="$(git rev-parse HEAD)"; R=docs/evolution/review/hotfix-fix1.md
       CODE="$( . "${_g}/onion-regen-lib.sh" && onion_codehash "${R}" )"
       grep -qE '^[0-9a-f]{64}$' <<< "${CODE}" || { echo "FALHA hash da mãe: ${CODE}"; exit 0; }
-      _res() {  # $1 = verdict, $2 = linha do reviewed_code (vazia = sem o campo)
-        printf -- '---\nbranch: hotfix/fix1\npr: 6\nreviewed_diff_sha256: %064d\n%sfindings_total: 1\nfindings_real: 0\ntokens: 1000\nduration_min: 1\nverdict: %s\nelenxo: true\n---\n\n# revisao\n' 1 "$2" "$1" > "${R}"
+      _res() {  # $1 = verdict, $2 = linha do reviewed_code (vazia = sem o campo), $3 = reviewed_diff, $4 = tokens
+        printf -- '---\nbranch: hotfix/fix1\npr: 6\ndate: 2026-12-09\nreviewed_diff_sha256: %s\n%sfindings_total: 1\nfindings_real: 0\ntokens: %s\nduration_min: 1\nverdict: %s\nelenxo: true\nreviewer: bancada\n---\n\n# revisao\n' \
+          "${3:-$(printf '%064d' 1)}" "$2" "${4:-1000}" "$1" > "${R}"
       }
-      _res APPROVED "reviewed_code_sha256: ${CODE}"$'\n' && git add "${R}" && git commit -qm review
+      _mae() {  # reescreve o resíduo na mãe e atualiza origin/hotfix/fix1; args = os do _res
+        git checkout -q hotfix/fix1 && _res "$@" && git add "${R}" && git commit -qm "resíduo $1" && git update-ref refs/remotes/origin/hotfix/fix1 hotfix/fix1
+      }
+      _mae APPROVED "reviewed_code_sha256: ${CODE}"$'\n'
       git update-ref refs/remotes/origin/main main && git update-ref refs/remotes/origin/develop develop
-      git update-ref refs/remotes/origin/hotfix/fix1 hotfix/fix1
       _gr() { rc=0; o="$(GITHUB_EVENT_NAME=pull_request GITHUB_HEAD_REF="$1" GITHUB_REF_NAME=7/merge bash "${_g}/review-artifact-check.sh" . ${2:-} 2>&1)" || rc=$?; }
       _twin() {  # $1 = branch nova a partir da develop, com o cherry-pick da cura
         git checkout -q develop && { git branch -qD "$1" 2>/dev/null || true; } && git checkout -qb "$1" origin/develop && git cherry-pick -x "${C}" >/dev/null 2>&1
       }
-      # o mapa da convenção (fechada)
-      o="$( . "${_g}/onion-regen-lib.sh"; for b in hotfix-twin/a hotfix/a-develop feat/x -develop x/-develop hotfix-twin/; do printf '%s=%s;' "$b" "$(onion_r56_twin_parent "$b" || echo NAO)"; done )"
-      [ "${o}" = "hotfix-twin/a=hotfix/a;hotfix/a-develop=hotfix/a;feat/x=NAO;-develop=NAO;x/-develop=NAO;hotfix-twin/=NAO;" ] \
+      _ok() { { [ "${rc}" = 0 ] && grep -q $'^SOFT\tGEMEO-DA-MAE\t' <<< "${o}"; } || { echo "FALHA $1 rc=${rc}: ${o}"; exit 0; }; }
+      _no() {  # $1 = caso, $2 = trecho do porquê
+        { [ "${rc}" = 1 ] && grep -q $'^HARD\tGEMEO-CODIGO-DIFERENTE\t.*'"$2" <<< "${o}" && grep -q $'^HARD\tARTEFATO-AUSENTE\t' <<< "${o}"; } \
+          || { echo "FALHA $1 rc=${rc}: ${o}"; exit 0; }
+      }
+      _nosearch() { { [ "${rc}" = 1 ] && grep -q $'^HARD\tARTEFATO-AUSENTE\t' <<< "${o}" && ! grep -q 'GEMEO' <<< "${o}"; } || { echo "FALHA $1 rc=${rc}: ${o}"; exit 0; }; }
+      # o mapa da convenção (fechada no hotfix)
+      o="$( . "${_g}/onion-regen-lib.sh"; for b in hotfix-twin/a hotfix/a-develop feat/x feat/x-develop -develop hotfix/-develop hotfix-twin/; do printf '%s=%s;' "$b" "$(onion_r56_twin_parent "$b" || echo NAO)"; done )"
+      [ "${o}" = "hotfix-twin/a=hotfix/a;hotfix/a-develop=hotfix/a;feat/x=NAO;feat/x-develop=NAO;-develop=NAO;hotfix/-develop=NAO;hotfix-twin/=NAO;" ] \
         || { echo "FALHA convenção: ${o}"; exit 0; }
-      # (a) o gêmeo por cherry-pick limpo aceita
-      _twin hotfix-twin/fix1; _gr hotfix-twin/fix1 --format=tsv
-      { [ "${rc}" = 0 ] && grep -q $'^SOFT\tGEMEO-DA-MAE\t' <<< "${o}"; } || { echo "FALHA a rc=${rc}: ${o}"; exit 0; }
+      # (a) o gêmeo por cherry-pick limpo aceita; o modo humano diz a linha que o pr-finalize procura
+      _twin hotfix-twin/fix1; _gr hotfix-twin/fix1 --format=tsv; _ok a
       _gr hotfix-twin/fix1
-      grep -qF 'casando com o código deste gêmeo (O1)' <<< "${o}" || { echo "FALHA a (humano, o pr-finalize lê esta linha): ${o}"; exit 0; }
-      # (b) o sufixo -develop aceita (o gêmeo mira a integração, mesmo com prefixo hotfix/)
-      _twin hotfix/fix1-develop; _gr hotfix/fix1-develop --format=tsv
-      { [ "${rc}" = 0 ] && grep -q $'^SOFT\tGEMEO-DA-MAE\t' <<< "${o}"; } || { echo "FALHA b rc=${rc}: ${o}"; exit 0; }
+      grep -qF 'casando com o código deste gêmeo (O1)' <<< "${o}" || { echo "FALHA a (humano): ${o}"; exit 0; }
+      # (b) o sufixo -develop aceita: o gêmeo mira a integração, mesmo com o prefixo hotfix/
+      _twin hotfix/fix1-develop; _gr hotfix/fix1-develop --format=tsv; _ok b
       # (c) o gêmeo que mudou código ao resolver o conflito recusa
       printf 'extra\n' >> .claude/validation/alvo.sh && git commit -qam conflito-resolvido
-      _gr hotfix/fix1-develop --format=tsv
-      { [ "${rc}" = 1 ] && grep -q $'^HARD\tGEMEO-CODIGO-DIFERENTE\t' <<< "${o}" && grep -q $'^HARD\tARTEFATO-AUSENTE\t' <<< "${o}"; } \
-        || { echo "FALHA c rc=${rc}: ${o}"; exit 0; }
+      _gr hotfix/fix1-develop --format=tsv; _no c "não é o revisado na mãe"
+      # (i) a MESMA linha posta em outro lugar (antes da checagem): o +/− bate, o contexto não
+      _twin hotfix/fix1-develop; printf 'rm\ncheck\nlinha2\n' > .claude/validation/alvo.sh && git commit -qam movida
+      _gr hotfix/fix1-develop --format=tsv; _no i "o contexto ou a lista de arquivos"
       # (d) fora da convenção não procura, mesmo com o mesmo código
-      _twin hotfix-copy/fix1; _gr hotfix-copy/fix1 --format=tsv
-      { [ "${rc}" = 1 ] && grep -q $'^HARD\tARTEFATO-AUSENTE\t' <<< "${o}" && ! grep -q 'GEMEO' <<< "${o}"; } || { echo "FALHA d rc=${rc}: ${o}"; exit 0; }
-      # (g) o resíduo da mãe trazido no gêmeo vale, sem a ref da mãe (a busca começa no índice)
-      git checkout -q develop && git branch -qD hotfix-twin/fix1 && git checkout -qb hotfix-twin/fix1 origin/develop
-      git cherry-pick -x "${C}" hotfix/fix1 >/dev/null 2>&1
-      git update-ref -d refs/remotes/origin/hotfix/fix1 && git branch -qm hotfix/fix1 hotfix/fix1-off
-      _gr hotfix-twin/fix1 --format=tsv
-      { [ "${rc}" = 0 ] && grep -q $'^SOFT\tGEMEO-DA-MAE\t' <<< "${o}"; } || { echo "FALHA g rc=${rc}: ${o}"; exit 0; }
-      git branch -qm hotfix/fix1-off hotfix/fix1
-      # (h) a mãe mergeada na produção e apagada: acha o resíduo em origin/main
-      git checkout -q main && git merge -q --no-ff -m merge-hotfix hotfix/fix1 && git update-ref refs/remotes/origin/main main
-      git branch -qD hotfix/fix1 && _twin hotfix-twin/fix1; _gr hotfix-twin/fix1 --format=tsv
-      { [ "${rc}" = 0 ] && grep -q $'^SOFT\tGEMEO-DA-MAE\t' <<< "${o}"; } || { echo "FALHA h rc=${rc}: ${o}"; exit 0; }
-      # (e) verdict REJECTED da mãe recusa; (f) mãe sem reviewed_code_sha256 recusa
-      git checkout -q main && _res REJECTED "reviewed_code_sha256: ${CODE}"$'\n' && git commit -qam rejeitada && git update-ref refs/remotes/origin/main main
-      _twin hotfix-twin/fix1; _gr hotfix-twin/fix1 --format=tsv
-      { [ "${rc}" = 1 ] && grep -q $'^HARD\tGEMEO-CODIGO-DIFERENTE\t.*verdict' <<< "${o}"; } || { echo "FALHA e rc=${rc}: ${o}"; exit 0; }
-      git checkout -q main && _res APPROVED "" && git commit -qam sem-code && git update-ref refs/remotes/origin/main main
-      _twin hotfix-twin/fix1; _gr hotfix-twin/fix1 --format=tsv
-      { [ "${rc}" = 1 ] && grep -q $'^HARD\tGEMEO-CODIGO-DIFERENTE\t.*reviewed_code_sha256' <<< "${o}"; } || { echo "FALHA f rc=${rc}: ${o}"; exit 0; }
+      _twin hotfix-copy/fix1; _gr hotfix-copy/fix1 --format=tsv; _nosearch d
+      # (g) o PR que traz o próprio «resíduo da mãe», de uma mãe que não existe: não procura (rc 3), pede o próprio
+      _twin hotfix-twin/fantasma; mkdir -p docs/evolution/review && git show "hotfix/fix1:${R}" > docs/evolution/review/hotfix-fantasma.md
+      git add -A && git commit -qm fantasma; _gr hotfix-twin/fantasma --format=tsv; _nosearch g
+      # (g2) o gêmeo traz o arquivo da mãe com OUTRO conteúdo: recusa
+      _twin hotfix-twin/fix1; mkdir -p docs/evolution/review && git show "hotfix/fix1:${R}" | sed 's/^tokens: .*/tokens: 1/' > "${R}" && git add -A && git commit -qm outro-residuo
+      _gr hotfix-twin/fix1 --format=tsv; _no g2 "diferente do da mãe"
+      # (e) verdict REJECTED; (f) sem reviewed_code_sha256; (f2) diff pendente; (j) fora do esquema; (k) a mãe mudou depois
+      _mae REJECTED "reviewed_code_sha256: ${CODE}"$'\n'; _twin hotfix-twin/fix1; _gr hotfix-twin/fix1 --format=tsv; _no e verdict
+      _mae APPROVED ""; _twin hotfix-twin/fix1; _gr hotfix-twin/fix1 --format=tsv; _no f reviewed_code_sha256
+      _mae APPROVED "reviewed_code_sha256: ${CODE}"$'\n' pendente; _twin hotfix-twin/fix1; _gr hotfix-twin/fix1 --format=tsv; _no f2 "não está carimbado"
+      _mae APPROVED "reviewed_code_sha256: ${CODE}"$'\n' "" muitos; _twin hotfix-twin/fix1; _gr hotfix-twin/fix1 --format=tsv; _no j "fora do esquema"
+      _mae APPROVED "reviewed_code_sha256: ${CODE}"$'\n'
+      git checkout -q hotfix/fix1 && echo tarde > tarde.txt && git add tarde.txt && git commit -qm tarde && git update-ref refs/remotes/origin/hotfix/fix1 hotfix/fix1
+      _twin hotfix-twin/fix1; _gr hotfix-twin/fix1 --format=tsv; _no k "a mãe mudou depois de revisada"
       echo OK
     ) > "${_w}/out" 2>&1
     tail -1 "${_w}/out"; rm -rf "${_w}"
@@ -37740,34 +37807,37 @@ run_r56_twin_residue_selftests() {
   }
   local _v="${REPO_ROOT}/.claude/validation" _o _ok=1 _d; _d="$(mktemp -d)"
   _o="$(_tw_run "${_v}")"
-  if [ "${_o}" = OK ]; then _ok=0; record_pass "r56-twin: o gêmeo aceita o resíduo da mãe só com o mesmo código contra a base dele (a,b,g,h); código diferente, verdict REJECTED e mãe sem reviewed_code_sha256 recusam (c,e,f); fora da convenção não procura (d); sem GitFlow a base é main"
+  if [ "${_o}" = OK ]; then _ok=0; record_pass "r56-twin: o gêmeo herda o resíduo da mãe só com a prova inteira (a,b); recusa código diferente (c), linha movida (i), resíduo trazido diferente (g2), verdict (e), sem hash de código (f), diff pendente (f2), fora do esquema (j), mãe mudada depois (k); não procura fora da convenção nem sem a ref da mãe (d,g); o core segue com base main (0)"
   else record_fail "r56-twin: o gêmeo do hotfix e o resíduo da mãe" "${_o}"; fi
   # o par guarda × pr-finalize: a linha que o _twin_ok do motor procura é a que a guarda imprime
   if grep -qF 'casando com o código deste gêmeo (O1)' "${_v}/review-artifact-check.sh" \
      && grep -qF "grep -qF 'casando com o código deste gêmeo (O1)'" "${REPO_ROOT}/ops/pr-finalize.sh"; then
     record_pass "r56-twin: par guarda × pr-finalize (a linha do aceite do gêmeo é a mesma nos dois)"
   else record_fail "r56-twin: par guarda × pr-finalize" "a linha do aceite do gêmeo diverge entre review-artifact-check.sh e ops/pr-finalize.sh (ou um lado a perdeu)"; fi
-  # mutantes: (arquivo, sed, rótulo)
-  local _m _f _s _l _mrc
-  while IFS='|' read -r _f _s _l; do
+  # mutantes, um por condição: arquivo, sed e rótulo, separados por TAB (o sed tem `|`)
+  local _f _s _l _mrc
+  while IFS=$'\t' read -r _f _s _l; do
     [ -n "${_f}" ] || continue
     rm -rf "${_d}" && mkdir -p "${_d}" && _tw_dir "${_d}" || { record_fail "r56-twin: MUT ${_l}" "não copiei os artefatos"; continue; }
     sed -i "${_s}" "${_d}/${_f}"
     _mrc=1; [ "$(_tw_run "${_d}")" = OK ] && _mrc=0
     _prove_mutation "r56-twin: MUT ${_l}" "${_v}/${_f}" "${_d}/${_f}" "${_ok}" "${_mrc}"
-  done <<'MUTS'
-onion-regen-lib.sh|s/^  \[ "\${code}" = "\${rcode}" \] \\$/  true \\/|sem comparar o hash do gêmeo com o da mãe (c)
-onion-regen-lib.sh|/^onion_r56_twin_parent()/,/^}/ s/^    \*) return 1 ;;$/    *) m="hotfix\/${b#*\/}" ;;/|convenção aberta a qualquer prefixo (d)
-onion-regen-lib.sh|s/^  case " APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS " in/  case " APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS ${verd} " in/|sem conferir o verdict da mãe (e)
-onion-regen-lib.sh|s/^  for r in "origin\/\${b}" "\${b}" origin\/main main; do$/  for r in origin\/main main; do/|base fixa em origin-main (a)
-onion-regen-lib.sh|s/^  if onion_r56_twin_parent "\${br}" >\/dev\/null; then r=/  if false; then r=/|o gêmeo com prefixo hotfix medido contra a produção (b)
-onion-regen-lib.sh|s/^  for r in "" "origin\/\${m}"/  for r in "origin\/${m}"/|sem procurar no índice do gêmeo (g)
-onion-regen-lib.sh|s/^  LC_ALL=C grep -qE '^\[0-9a-f\]{64}\$' <<< "\${rcode}" \\$/  true \\/|sem exigir o reviewed_code_sha256 carimbado (f)
-review-artifact-check.sh|s/^if \[ "\${_TW_RC}" = 0 \]; then$/if false; then/|a guarda sem o caminho do gêmeo (a)
-review-artifact-check.sh|s/^  \[ "\${_TW_RC}" = 1 \] \&\& _out HARD GEMEO-CODIGO-DIFERENTE/  false \&\& _out HARD GEMEO-CODIGO-DIFERENTE/|a recusa do gêmeo sem dizer o porquê (c)
-MUTS
+  done < <(sed -n 's/^#TWMUT //p' "${BASH_SOURCE[0]}" | tr '¦' '\t')
   rm -rf "${_d}"
 }
+#TWMUT onion-regen-lib.sh¦s/^  \[ "\${code}" = "\${rcode}" \] \\$/  true \\/¦sem comparar o hash do gêmeo com o da mãe (c)
+#TWMUT onion-regen-lib.sh¦/^onion_r56_twin_parent()/,/^}/ s/^    \*) return 1 ;;$/    *) m="hotfix\/${b#*\/}" ;;/¦convenção aberta a qualquer prefixo (d)
+#TWMUT onion-regen-lib.sh¦s/^  case " APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS " in/  case " APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS ${verd} " in/¦sem conferir o verdict da mãe (e)
+#TWMUT onion-regen-lib.sh¦s/^  LC_ALL=C grep -qE '^\[0-9a-f\]{64}\$' <<< "\${rdiff}" \\$/  true \\/¦sem exigir o diff da mãe carimbado (f2)
+#TWMUT onion-regen-lib.sh¦s/^  \[ -f "\${root}\/.claude\/.onion-version" \] || { printf 'main\\n'; return 0; }$/  :/¦o core sem carimbo seguindo a develop local (0)
+#TWMUT onion-regen-lib.sh¦s/^  if onion_r56_twin_parent "\${br}" >\/dev\/null; then r=/  if false; then r=/¦o gêmeo com prefixo hotfix medido contra a produção (b)
+#TWMUT onion-regen-lib.sh¦s/^  \[ -z "\${ib}" \] || \[ "\${ib}" = "\${mb}" \] \\$/  true \\/¦sem exigir o mesmo blob do resíduo trazido (g2)
+#TWMUT onion-regen-lib.sh¦s/^  \[ "\$(_onion_ctx_id "\${rel}" "\${mbase}" "\${mref}")" = "\$(_onion_ctx_id "\${rel}" "\${tbase}")" \] \\$/  true \\/¦sem a identidade com contexto (i)
+#TWMUT onion-regen-lib.sh¦s/^  mcode="\$(onion_codehash_at "\${rel}" "\${mref}" 2>\/dev\/null)" \&\& \[ "\${mcode}" = "\${rcode}" \] \\$/  true \\/¦sem conferir o resíduo contra o head da mãe (k)
+#TWMUT onion-regen-lib.sh¦s/^  for r in "origin\/\${m}" "\${m}"; do$/  for r in "origin\/${m}" "${m}" HEAD; do/¦o próprio PR como fonte do resíduo da mãe (g)
+#TWMUT review-artifact-check.sh¦s/^  \[ -z "\${_TW_SCH}" \] || {/  true || {/¦sem o esquema do resíduo da mãe (j)
+#TWMUT review-artifact-check.sh¦s/^if \[ "\${_TW_RC}" = 0 \]; then$/if false; then/¦a guarda sem o caminho do gêmeo (a)
+#TWMUT review-artifact-check.sh¦s/^  \[ "\${_TW_RC}" = 1 \] \&\& _out HARD GEMEO-CODIGO-DIFERENTE/  false \&\& _out HARD GEMEO-CODIGO-DIFERENTE/¦a recusa do gêmeo sem dizer o porquê (c)
 _family run_r56_twin_residue_selftests
 
 # Modo cycle-completion — métrica de ciclos concluídos vs abandonados (D5 instrumentação,
@@ -40103,6 +40173,8 @@ _family run_migrate_seed_graph_selftests
 # Core-only: já pula gracioso sem plugins/ (ver função). O `|| true` é rede de segurança —
 # um abort imprevisto sob set -e jamais esconde os modos self-contained seguintes (de-id).
 _family run_assemble_plugin_selftests || true
+#TWPMV s/^  \[ "\${_a}" = "\${_b}" \] || { echo "o código do gêmeo/  true || { echo "o código do gêmeo/¦sem comparar o patch da mãe e do gêmeo¦tw2
+#TWPMV s/^    _tw="\$(_r56_twin_remote "\${_t}")" \&\& _twrc=0 || _twrc=\$?$/    _twrc=3/¦o merge delegado sem procurar a mãe¦tw1
 _family run_pr_merge_verified_selftests || true
 _family run_merge_serial_selftests || true
 

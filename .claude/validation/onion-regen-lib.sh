@@ -110,7 +110,7 @@ onion_is_generated() {
 # ── A BASE DO HASH DE CÓDIGO É A BRANCH-ALVO DO PR (SAC-1052, 2026-12-09) ─────────────────────────────────────────────
 # Antes era `merge-base origin/main` fixo. No adotante em GitFlow a base é outra: a feature e o gêmeo do hotfix miram a
 # integração (develop), e o hotfix e a release miram a produção (master). Contra origin/main, que ali nem existe, o hash
-# não se media. A base agora sai do tipo da branch, sem forge, então dá o mesmo local e no CI: hotfix/* e release/* →
+# não se media. A base agora sai do tipo da branch, sem forge: hotfix/* e release/* →
 # resolve-production-branch.sh; o gêmeo do hotfix e o resto → resolve-integration-branch.sh. ONION_R56_BASE força a branch. No core os dois
 # resolvem main: nada muda. Sem os resolvedores ao lado da lib (sandbox de bancada), vale main, como antes.
 _ONION_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
@@ -124,6 +124,10 @@ onion_r56_base_branch() {
   local br="${1:-$(onion_r56_current_branch)}" root res="" r
   [ -n "${ONION_R56_BASE:-}" ] && { printf '%s\n' "${ONION_R56_BASE}"; return 0; }
   root="$(git rev-parse --show-toplevel 2>/dev/null)" || root=.
+  # SEM o carimbo .claude/.onion-version (o core, que não o tem) a base segue main, como sempre: uma develop local ou um
+  # gitflow.branch.develop na máquina não muda o hash do core (achado da passada isolada: o resolvedor lê os dois, e
+  # eles não viajam no clone). Com o carimbo, a base é a declarada nele, a mesma local e no CI quando há integration_branch.
+  [ -f "${root}/.claude/.onion-version" ] || { printf 'main\n'; return 0; }
   # o GÊMEO vem antes do prefixo: `hotfix/<n>-develop` mira a integração, não a produção (a convenção dele, abaixo)
   if onion_r56_twin_parent "${br}" >/dev/null; then r="${_ONION_LIB_DIR}/resolve-integration-branch.sh"
   else case "${br}" in hotfix/*|release/*) r="${_ONION_LIB_DIR}/resolve-production-branch.sh" ;;
@@ -136,7 +140,10 @@ onion_r56_base_branch() {
 onion_r56_merge_base() {
   local c="$1" b r
   b="$(onion_r56_base_branch "${2:-}")"
+  local own; own="${2:-$(onion_r56_current_branch)}"
   for r in "origin/${b}" "${b}" origin/main main; do
+    # a base nunca é a própria branch (achado da passada isolada: com origin/HEAD nela, o diff saía vazio e casava qualquer mãe)
+    [ "${r#origin/}" != "${own}" ] || continue
     git rev-parse -q --verify "${r}^{commit}" >/dev/null 2>&1 || continue
     git merge-base "${r}" "${c}" 2>/dev/null && return 0
   done
@@ -149,27 +156,27 @@ onion_r56_merge_base() {
 # reviewed_code_sha256 da mãe (só as linhas +/−, que não dependem da base) tem de bater com o hash do gêmeo contra a
 # base DELE. Cherry-pick limpo bate; conflito resolvido com outro código não bate, e o resíduo próprio segue exigido.
 # TETO DECLARADO: o nome segue chave de BUSCA (a O2, `twin_of:`, foi a alternativa recusada); o que aceita é o hash.
-# onion_r56_twin_parent <branch> → a branch-mãe; rc 1 = fora da convenção (`hotfix-twin/<n>` → `hotfix/<n>`;
-# `<mãe>-develop` → `<mãe>`), e aí não se procura nada
+# onion_r56_twin_parent <branch> → a branch-mãe; rc 1 = fora da convenção, e aí não se procura nada. A convenção é FECHADA
+# no hotfix (achado da passada isolada: `?*-develop` pegava qualquer branch): `hotfix-twin/<n>` → `hotfix/<n>`;
+# `hotfix/<n>-develop` → `hotfix/<n>` (a forma medida no hub)
 onion_r56_twin_parent() {
   local b="$1" m
   case "${b}" in
     hotfix-twin/?*) m="hotfix/${b#hotfix-twin/}" ;;
-    ?*-develop) m="${b%-develop}" ;;
+    hotfix/?*-develop) m="${b%-develop}" ;;
     *) return 1 ;;
   esac
-  case "${m}" in */|'') return 1 ;; esac
+  case "${m}" in */|''|hotfix/) return 1 ;; esac
   printf '%s\n' "${m}"
 }
-# onion_r56_twin_residue <branch> → «<ref>:<caminho>» do resíduo da mãe; rc 1 = não há. Onde, nesta ordem: o índice do
-# gêmeo (o cherry-pick pode tê-lo trazido), origin/<mãe>, <mãe> local e a branch-alvo da mãe (a mãe já mergeada e apagada)
-onion_r56_twin_residue() {
-  local m rel tgt r
+# onion_r56_twin_mother <branch> → «<ref da mãe>» (origin/<mãe> ou <mãe>, o que existir); rc 1 = não há. O resíduo vem SÓ
+# dela: o índice do gêmeo NÃO é fonte (achado bloqueante da passada isolada: o PR trazia o próprio «resíduo da mãe», de
+# uma mãe que nem existia). A mãe mergeada e apagada não se acha aqui: o gêmeo traz resíduo próprio (teto declarado).
+onion_r56_twin_mother() {
+  local m r
   m="$(onion_r56_twin_parent "$1")" || return 1
-  rel="docs/evolution/review/$(printf '%s' "${m}" | tr '/' '-').md"
-  tgt="$(onion_r56_base_branch "${m}")"
-  for r in "" "origin/${m}" "${m}" "origin/${tgt}" "${tgt}"; do
-    git cat-file -e "${r}:${rel}" 2>/dev/null && { printf '%s:%s\n' "${r}" "${rel}"; return 0; }
+  for r in "origin/${m}" "${m}"; do
+    git rev-parse -q --verify "${r}^{commit}" >/dev/null 2>&1 && { printf '%s\n' "${r}"; return 0; }
   done
   return 1
 }
@@ -177,13 +184,38 @@ onion_r56_twin_residue() {
 _onion_fm_field() {
   sed -n "s/^$2:[[:space:]]*//p" <<< "$1" | head -1 | tr -d '"' | sed 's/[[:space:]]*$//'
 }
+# _onion_ctx_id <resíduo> <base> [commit] → a identidade COM CONTEXTO: os arquivos tocados e o diff -U3 sem os números do
+# `@@` e sem a linha `index`. Pega o que o hash +/− não vê (achado maior da passada isolada): a mesma linha movida para antes
+# da checagem. Fica fora o mesmo que o hash de código exclui (o resíduo, as projeções geradas, o índice da KB e o carimbo do
+# ciclo): a projeção se julga pelas regras dela (REGRAS 62/84), não pela identidade (teto declarado).
+_onion_ctx_id() {
+  local res="$1" base="$2" to="${3:-}" g
+  local -a ex=(":(exclude)${res}" ":(exclude)docs/knowledge-base/index.md" ":(exclude)${ONION_CYCLE_STAMP_DIR}")
+  for g in ${ONION_GENERATED}; do ex+=(":(exclude)${g}"); done
+  for g in ${ONION_GENERATED_DIRS}; do ex+=(":(exclude)${g%/}"); done
+  local -a t=(--cached "${base}"); [ -n "${to}" ] && t=("${base}" "${to}")
+  {
+    git -c core.quotepath=off diff --no-renames --name-only "${t[@]}" -- . "${ex[@]}" | LC_ALL=C sort
+    git -c core.abbrev=40 -c diff.noprefix=false diff --no-ext-diff --no-color --binary -U3 "${t[@]}" -- . "${ex[@]}" \
+      | LC_ALL=C sed -e '/^index /d' -e 's/^@@ [^@]* @@/@@/'
+  } | sha256sum | cut -c1-64
+}
 # onion_r56_twin_check <branch> → rc 0 = aceita (stdout: «<ref>:<caminho> <hash>») · rc 1 = recusa, com o porquê no
-# stdout · rc 3 = fora da convenção ou sem resíduo da mãe (a guarda segue cobrando o resíduo próprio, como antes)
+# stdout · rc 3 = fora da convenção ou sem a ref da mãe (a guarda segue cobrando o resíduo próprio, como antes).
+# A PROVA, toda ela medida aqui e nenhuma lida do PR: (1) o resíduo está na ref da MÃE e, se o gêmeo também traz o
+# arquivo, é o MESMO blob; (2) ele está carimbado (diff e código, 64 hex) e o verdict passa; (3) o reviewed_code_sha256
+# dele é o código do head da mãe (a revisão cobre a mãe de agora); (4) o código do gêmeo tem o mesmo hash +/−, não vazio;
+# (5) e a mesma identidade com contexto e os mesmos arquivos (_onion_ctx_id). TETO: contexto diferente na integração
+# (a vizinhança mudou) recusa um cherry-pick legítimo, e o gêmeo traz resíduo próprio, como antes da O1.
 onion_r56_twin_check() {
-  local loc rel body fm rcode rdiff verd code
-  loc="$(onion_r56_twin_residue "$1")" || return 3
-  rel="${loc#*:}"
+  local mref m rel loc body fm rcode rdiff verd code mcode mbase tbase ib mb empty
+  mref="$(onion_r56_twin_mother "$1")" || return 3
+  m="$(onion_r56_twin_parent "$1")"
+  rel="docs/evolution/review/$(printf '%s' "${m}" | tr '/' '-').md"; loc="${mref}:${rel}"
   body="$(git show "${loc}" 2>/dev/null)" || return 3
+  ib="$(git rev-parse -q --verify ":${rel}" 2>/dev/null || true)"; mb="$(git rev-parse -q --verify "${loc}" 2>/dev/null)"
+  [ -z "${ib}" ] || [ "${ib}" = "${mb}" ] \
+    || { echo "o gêmeo traz ${rel} diferente do da mãe (${mref}): o resíduo da mãe vale só como está na branch dela"; return 1; }
   fm="$(awk 'NR==1 && $0!="---"{exit} NR>1 && $0=="---"{exit} NR>1' <<< "${body}")"
   rcode="$(_onion_fm_field "${fm}" reviewed_code_sha256)"
   rdiff="$(_onion_fm_field "${fm}" reviewed_diff_sha256)"
@@ -195,10 +227,18 @@ onion_r56_twin_check() {
   case " APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS " in *" ${verd} "*) ;;
     *) echo "o verdict do resíduo da mãe (${loc}) é '${verd}', e só APPROVED, FIXED, REJECTED_AND_FIXED ou NO_FINDINGS passam para o gêmeo"; return 1 ;;
   esac
+  mcode="$(onion_codehash_at "${rel}" "${mref}" 2>/dev/null)" && [ "${mcode}" = "${rcode}" ] \
+    || { echo "o reviewed_code_sha256 da mãe (${rcode:0:12}) não é o código do head dela (${mcode:0:12}, ${mref}): a mãe mudou depois de revisada"; return 1; }
   code="$(onion_codehash "${rel}" 2>/dev/null)" && [ -n "${code}" ] \
     || { echo "o hash de código do gêmeo não se mede (base $(onion_r56_base_branch))"; return 1; }
+  empty="$(printf '' | sha256sum | cut -c1-64)"
+  [ "${code}" != "${empty}" ] || { echo "o gêmeo não tem código no diff (hash vazio): nada a herdar da mãe"; return 1; }
   [ "${code}" = "${rcode}" ] \
     || { echo "o código do gêmeo (${code:0:12}, base $(onion_r56_base_branch)) não é o revisado na mãe (${rcode:0:12}, ${loc})"; return 1; }
+  mbase="$(onion_r56_merge_base "${mref}" "${m}")" && tbase="$(onion_r56_merge_base HEAD)" \
+    || { echo "não medi a base da mãe ou a do gêmeo"; return 1; }
+  [ "$(_onion_ctx_id "${rel}" "${mbase}" "${mref}")" = "$(_onion_ctx_id "${rel}" "${tbase}")" ] \
+    || { echo "as linhas +/− batem, mas o contexto ou a lista de arquivos do gêmeo não é a da mãe (${loc}): linha em outro lugar, ou arquivo a mais"; return 1; }
   printf '%s %s\n' "${loc}" "${code}"
 }
 

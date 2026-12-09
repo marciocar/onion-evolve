@@ -813,16 +813,72 @@ _guard_hits() { # stdin = os arquivos do PR; imprime os que são guarda
 # TETO DECLARADO (o mesmo do fallback do revisor): `elenxo_isolado: true` é AUTO-ATESTADO no resíduo.
 # _isolated_residue_ok <slug> <por-quê> — lê o resíduo da branch no head e morre com o que falta; ao passar, deixa
 # _IR_REL, _IR_V e _IR_H (o caminho, o verdict e o sha do diff revisado). Usado aqui e no fallback do revisor.
+# ── O GÊMEO DO HOTFIX (SAC-1052, decisão O1 do maestro, nó Q_GT_REGRA56_TWIN_RESIDUE_1209) ────────────────────────────
+# Medido no hub em 09/12: o gêmeo (`hotfix/<n>-develop`, a cópia da correção para a integração) não traz resíduo, e os
+# gates pelo nome da branch o recusavam com o código já revisado na mãe. Aqui o PR que não traz o resíduo próprio e está
+# na convenção da lib (onion_r56_twin_parent) vale pelo resíduo da MÃE, lido no head do PR dela, se o código dos dois PRs
+# é o MESMO: o patch por arquivo que o forge devolve (pulls/<n>/files), com o contexto e sem os números do `@@`, fora o
+# resíduo da mãe, as projeções geradas,
+# o carimbo do ciclo e o índice da KB; o blob sha no lugar do patch que o forge omite (binário, arquivo grande).
+# POR QUE NÃO o reviewed_code_sha256 do resíduo: medido no hub, 0 de 161 resíduos o têm (lá não há pr-finalize), e a
+# fórmula local (onion_codehash) não se reproduz pelo forge. O resíduo da mãe segue julgado inteiro, pelas regras de cada
+# chamador (verdict aceito, diff carimbado, e no merge da sessão o elenxo isolado).
+# TETO DECLARADO: o PR da mãe é o mais recente com head <mãe> no mesmo repo; vizinhança diferente na integração recusa o
+# cherry-pick legítimo (o gêmeo traz resíduo próprio, como antes); a projeção gerada se julga pelas regras dela.
+# _r56_lib → o caminho da onion-regen-lib.sh (ONION_R56_LIB força; senão a irmã do motor, em ../.claude/validation)
+_r56_lib() { printf '%s\n' "${ONION_R56_LIB:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)/.claude/validation/onion-regen-lib.sh}"; }
+# _r56_pr_code_id <slug> <pr> <caminho excluído> → sha256 das linhas +/− por arquivo do PR; rc≠0 = não li
+_r56_pr_code_id() {
+  local _lib _raw
+  _lib="$(_r56_lib)"; [ -r "${_lib}" ] || return 1
+  _raw="$(gh api --paginate "repos/$1/pulls/$2/files?per_page=100" \
+    --jq '.[] | [.filename, .status, (.previous_filename // "-"), .sha, ((.patch // "") | @base64)] | @tsv' 2>/dev/null)" || return 1
+  [ -n "${_raw}" ] || return 1
+  ( . "${_lib}" || exit 1
+    while IFS=$'\t' read -r _f _st _pf _sha _p; do
+      [ -n "${_f}" ] && [ "${_f}" != "$3" ] || continue
+      onion_is_generated "${_f}" && continue
+      case "${_f}" in "${ONION_CYCLE_STAMP_DIR}"/*|docs/knowledge-base/index.md) continue ;; esac
+      printf 'file %s %s %s\n' "${_f}" "${_st}" "${_pf}"
+      # o patch inteiro, com o CONTEXTO e sem os números do `@@` (achado da passada isolada: só as linhas +/− aceitavam a
+      # mesma linha movida para antes da checagem); vizinhança diferente na integração recusa (teto declarado)
+      if [ -z "${_p}" ]; then printf 'blob %s\n' "${_sha}"
+      else base64 -d <<< "${_p}" | LC_ALL=C sed -e 's/^@@ [^@]* @@.*/@@/'; fi
+    done <<< "$(LC_ALL=C sort <<< "${_raw}")" ) | sha256sum | cut -c1-64
+}
+# _r56_twin_remote <slug> → rc 0 e «<resíduo da mãe>\t<head do PR da mãe>\t<PR da mãe>» quando o PR #${PR} (branch
+# ${HEAD_REF}) é gêmeo com o código da mãe · rc 1 e o porquê no stdout quando é gêmeo e não casa · rc 3 = não é gêmeo
+_r56_twin_remote() {
+  local _slug="$1" _lib _m _mrel _row _mpr _msha _a _b
+  _lib="$(_r56_lib)"
+  [ -r "${_lib}" ] || { echo "a lib ${_lib} não está ao alcance: a convenção do gêmeo não se lê"; return 1; }
+  _m="$( . "${_lib}" && onion_r56_twin_parent "${HEAD_REF}" )" || return 3
+  _mrel="docs/evolution/review/${_m//\//-}.md"
+  _row="$(gh api "repos/${_slug}/pulls?head=${_slug%%/*}:${_m}&state=all&per_page=5" --jq '.[0] // empty | "\(.number)\t\(.head.sha)"' 2>/dev/null)"
+  [ -n "${_row}" ] || { echo "é gêmeo de ${_m}, e não achei o PR da mãe em ${_slug}"; return 1; }
+  _mpr="${_row%%$'\t'*}"; _msha="${_row#*$'\t'}"
+  _a="$(_r56_pr_code_id "${_slug}" "${_mpr}" "${_mrel}")" && _b="$(_r56_pr_code_id "${_slug}" "${PR}" "${_mrel}")" \
+    && [ -n "${_a}" ] && [ -n "${_b}" ] || { echo "não li os arquivos do PR #${_mpr} (a mãe) ou do #${PR} (o gêmeo)"; return 1; }
+  [ "${_b}" != "$(printf '' | sha256sum | cut -c1-64)" ] || { echo "o gêmeo #${PR} não tem código no patch: nada a herdar da mãe"; return 1; }
+  [ "${_a}" = "${_b}" ] || { echo "o código do gêmeo #${PR} não é o da mãe #${_mpr} (${_m}): o patch difere (linhas, contexto ou arquivos)"; return 1; }
+  printf '%s\t%s\t%s\n' "${_mrel}" "${_msha}" "${_mpr}"
+}
 _DF_NONVENDOR=0   # o alvo do delegado não vendoriza (onion_version: n/a); posto no _delegated_foreign_gate
 _FB_OK_VERDICTS="APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS"
 _isolated_residue_ok() {
-  local _slug="$1" _why="$2" _rel _body _fm _dup _v _h _e _ei
+  local _slug="$1" _why="$2" _rel _body _fm _dup _v _h _e _ei _ref="${HEAD_SHA}" _tw _twrc=3
   [ -n "${HEAD_REF}" ] || die "${_why}, e não li a branch do PR para achar o resíduo. Nada foi mergeado."
   _rel="docs/evolution/review/${HEAD_REF//\//-}.md"
-  grep -qxF -- "${_rel}" <<< "${_PR_FILES}" \
+  # o gêmeo do hotfix sem resíduo próprio vale pelo da mãe, com o mesmo código (SAC-1052, O1)
+  if ! grep -qxF -- "${_rel}" <<< "${_PR_FILES}"; then
+    _tw="$(_r56_twin_remote "${_slug}")" && _twrc=0 || _twrc=$?
+    [ "${_twrc}" != 1 ] || die "${_why}; o PR não traz ${_rel}, e o resíduo da mãe não vale: ${_tw}. Nada foi mergeado."
+    [ "${_twrc}" != 0 ] || { _rel="${_tw%%$'\t'*}"; _ref="$(cut -f2 <<< "${_tw}")"; }
+  fi
+  [ "${_twrc}" = 0 ] || grep -qxF -- "${_rel}" <<< "${_PR_FILES}" \
     || die "${_why}; o PR não traz ${_rel}. Nada foi mergeado."
-  _body="$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/${_slug}/contents/${_rel}?ref=${HEAD_SHA}" 2>/dev/null)" \
-    || die "${_why}; não li ${_rel} no head ${HEAD_SHA:0:8}. Nada foi mergeado."
+  _body="$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/${_slug}/contents/${_rel}?ref=${_ref}" 2>/dev/null)" \
+    || die "${_why}; não li ${_rel} no head ${_ref:0:8}. Nada foi mergeado."
   _fm="$(awk 'NR==1 && $0!="---"{exit} NR>1 && $0=="---"{exit} NR>1' <<< "${_body}")"
   [ -n "${_fm}" ] || die "${_why}; ${_rel} sem frontmatter. Nada foi mergeado."
   _dup="$(awk '/^[A-Za-z_][A-Za-z0-9_]*:/{k=$0; sub(/:.*/,"",k); if (c[k]++==1) printf "%s ", k}' <<< "${_fm}")"
@@ -1052,10 +1108,20 @@ _delegated_foreign_gate() {
   if { [ "${OT_REQUEST}" -eq 1 ] || [ "${OT_USE}" -eq 1 ]; } && [ "${_DF_NONVENDOR}" = 1 ]; then
     grep -qxF -- "${_rel}" <<< "${_PR_FILES}" || { say "ℹ️  o PR #${PR} não traz resíduo (${_rel}): repo que não vendoriza o Onion, e o «pode rodar» do maestro o substitui"; return 0; }
   fi
-  grep -qxF -- "${_rel}" <<< "${_PR_FILES}" \
+  # o gêmeo do hotfix sem resíduo próprio vale pelo da mãe, com o mesmo código (SAC-1052, O1): a dor medida no hub
+  local _ref="${HEAD_SHA}" _tw _twrc=3
+  if ! grep -qxF -- "${_rel}" <<< "${_PR_FILES}"; then
+    _tw="$(_r56_twin_remote "${_t}")" && _twrc=0 || _twrc=$?
+    [ "${_twrc}" != 1 ] || die "o PR #${PR} não traz o resíduo ${_rel}, e o resíduo da mãe não vale: ${_tw}. Nada foi feito."
+    if [ "${_twrc}" = 0 ]; then
+      _rel="${_tw%%$'\t'*}"; _ref="$(cut -f2 <<< "${_tw}")"
+      say "✓ gêmeo (O1, SAC-1052): sem resíduo próprio; vale o da mãe ${_rel} (PR #$(cut -f3 <<< "${_tw}")), com o mesmo patch"
+    fi
+  fi
+  [ "${_twrc}" = 0 ] || grep -qxF -- "${_rel}" <<< "${_PR_FILES}" \
     || die "o PR #${PR} não traz o resíduo ${_rel} (REGRA 56 (PR aberto carrega RESÍDUO da passada adversarial)): ${_why}. Nada foi feito."
-  _body="$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/${_t}/contents/${_rel}?ref=${HEAD_SHA}" 2>/dev/null)" \
-    || die "não li ${_rel} no head ${HEAD_SHA:0:8} do PR #${PR}. Nada foi feito."
+  _body="$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/${_t}/contents/${_rel}?ref=${_ref}" 2>/dev/null)" \
+    || die "não li ${_rel} no head ${_ref:0:8} do PR #${PR}. Nada foi feito."
   _fm="$(awk 'NR==1 && $0!="---"{exit} NR>1 && $0=="---"{exit} NR>1' <<< "${_body}")"
   [ -n "${_fm}" ] || die "${_rel} sem frontmatter. Nada foi feito."
   _dup="$(awk '/^[A-Za-z_][A-Za-z0-9_]*:/{k=$0; sub(/:.*/,"",k); if (c[k]++==1) printf "%s ", k}' <<< "${_fm}")"

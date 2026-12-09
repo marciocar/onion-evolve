@@ -415,6 +415,12 @@ _TW_RC=3; _TW_OUT=""
 if ! git cat-file -e "${_ART_REF}" 2>/dev/null && [ -r "${_SELF_DIR}/onion-regen-lib.sh" ]; then
   _TW_OUT="$( . "${_SELF_DIR}/onion-regen-lib.sh" && onion_r56_twin_check "${BRANCH}" )" && _TW_RC=0 || _TW_RC=$?
 fi
+# o resíduo da mãe passa pelo MESMO esquema do resíduo próprio (achado da passada isolada: o caminho do gêmeo não o conferia)
+if [ "${_TW_RC}" = 0 ]; then
+  _TW_TMP="$(mktemp)"; git show "${_TW_OUT% *}" > "${_TW_TMP}" 2>/dev/null || : > "${_TW_TMP}"
+  _TW_SCH="$(_schema_problems "${_TW_TMP}")"; rm -f "${_TW_TMP}"
+  [ -z "${_TW_SCH}" ] || { _TW_RC=1; _TW_OUT="o resíduo da mãe (${_TW_OUT% *}) está fora do esquema: $(tr '\n' ';' <<< "${_TW_SCH}")"; }
+fi
 if [ "${_TW_RC}" = 0 ]; then
   _out SOFT GEMEO-DA-MAE "${ART}" "PR #${PR_NUM}: gêmeo sem resíduo próprio; vale o da mãe (${_TW_OUT% *}), cujo reviewed_code_sha256 bate com o código deste PR (${_TW_OUT##* }) (O1, SAC-1052)"
   [ "${FORMAT}" = tsv ] || printf '  ✅ PR #%s: revisão da mãe em %s, casando com o código deste gêmeo (O1)\n' "${PR_NUM}" "${_TW_OUT% *}"
