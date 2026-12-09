@@ -48,14 +48,14 @@ for name in sys.argv[2:]:
     print("\n".join(block))
 PY
 }
-_FNS="$(_extract _slug_norm _guard_paths _guard_hits _ratchet_hits _isolated_residue_ok _behind_base _r56_lib _r56_pr_code_id _r56_twin_remote)" \
+_FNS="$(_extract _slug_norm _guard_paths _guard_hits _ratchet_hits _isolated_residue_ok _behind_base _r56_lib _r56_pr_files _r56_pr_code_id _r56_twin_remote)" \
   || { echo "pr-ready: não li as funções do verificado" >&2; exit 2; }
 if grep -q '^__AUSENTE__ ' <<< "${_FNS}"; then
   echo "pr-ready: o verificado não tem mais $(grep '^__AUSENTE__ ' <<< "${_FNS}" | cut -d' ' -f2 | paste -sd, -) — atualize este script junto com ele" >&2
   exit 2
 fi
 eval "${_FNS}" || { echo "pr-ready: as funções extraídas do verificado não carregaram" >&2; exit 2; }
-for _f in _slug_norm _guard_paths _guard_hits _ratchet_hits _isolated_residue_ok _behind_base _r56_lib _r56_pr_code_id _r56_twin_remote; do
+for _f in _slug_norm _guard_paths _guard_hits _ratchet_hits _isolated_residue_ok _behind_base _r56_lib _r56_pr_files _r56_pr_code_id _r56_twin_remote; do
   declare -F "${_f}" >/dev/null || { echo "pr-ready: ${_f} não ficou definida depois da extração" >&2; exit 2; }
 done
 _FB_OK_VERDICTS="$(sed -n 's/^_FB_OK_VERDICTS="\(.*\)"$/\1/p' "${PMV}" | head -1)"

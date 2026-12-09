@@ -111,7 +111,7 @@ onion_is_generated() {
 # Antes era `merge-base origin/main` fixo. No adotante em GitFlow a base é outra: a feature e o gêmeo do hotfix miram a
 # integração (develop), e o hotfix e a release miram a produção (master). Contra origin/main, que ali nem existe, o hash
 # não se media. A base agora sai do tipo da branch, sem forge: hotfix/* e release/* →
-# resolve-production-branch.sh; o gêmeo do hotfix e o resto → resolve-integration-branch.sh. ONION_R56_BASE força a branch. No core os dois
+# resolve-production-branch.sh; o gêmeo do hotfix e o resto → o integration_branch: do carimbo. ONION_R56_BASE força a branch. No core os dois
 # resolvem main: nada muda. Sem os resolvedores ao lado da lib (sandbox de bancada), vale main, como antes.
 _ONION_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
 # onion_r56_current_branch → o nome da branch julgada: GITHUB_HEAD_REF (CI destacado) ou a do HEAD
@@ -126,13 +126,17 @@ onion_r56_base_branch() {
   root="$(git rev-parse --show-toplevel 2>/dev/null)" || root=.
   # SEM o carimbo .claude/.onion-version (o core, que não o tem) a base segue main, como sempre: uma develop local ou um
   # gitflow.branch.develop na máquina não muda o hash do core (achado da passada isolada: o resolvedor lê os dois, e
-  # eles não viajam no clone). Com o carimbo, a base é a declarada nele, a mesma local e no CI quando há integration_branch.
+  # eles não viajam no clone).
   [ -f "${root}/.claude/.onion-version" ] || { printf 'main\n'; return 0; }
-  # o GÊMEO vem antes do prefixo: `hotfix/<n>-develop` mira a integração, não a produção (a convenção dele, abaixo)
-  if onion_r56_twin_parent "${br}" >/dev/null; then r="${_ONION_LIB_DIR}/resolve-integration-branch.sh"
-  else case "${br}" in hotfix/*|release/*) r="${_ONION_LIB_DIR}/resolve-production-branch.sh" ;;
-    *) r="${_ONION_LIB_DIR}/resolve-integration-branch.sh" ;; esac; fi
-  [ -r "${r}" ] && res="$(bash "${r}" "${root}" 2>/dev/null)"
+  # o GÊMEO vem antes do prefixo: `hotfix/<n>-develop` mira a integração, não a produção (a convenção dele, abaixo).
+  # A INTEGRAÇÃO é SÓ a declarada no carimbo (integration_branch:), sem ref local nem config da máquina: a mesma base
+  # local e no CI (achado da 2ª passada isolada). Sem o campo, main, como antes.
+  if onion_r56_twin_parent "${br}" >/dev/null || case "${br}" in hotfix/*|release/*) false ;; *) true ;; esac; then
+    res="$(awk '/^integration_branch:/{gsub(/\r/,"",$2); print $2; exit}' "${root}/.claude/.onion-version" 2>/dev/null)"
+  else
+    r="${_ONION_LIB_DIR}/resolve-production-branch.sh"
+    [ -r "${r}" ] && res="$(bash "${r}" "${root}" 2>/dev/null)"
+  fi
   printf '%s\n' "${res:-main}"
 }
 # onion_r56_merge_base <commit> [branch] → o merge-base do commit com origin/<alvo>, senão <alvo> local, senão origin/main
@@ -227,7 +231,7 @@ onion_r56_twin_check() {
   case " APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS " in *" ${verd} "*) ;;
     *) echo "o verdict do resíduo da mãe (${loc}) é '${verd}', e só APPROVED, FIXED, REJECTED_AND_FIXED ou NO_FINDINGS passam para o gêmeo"; return 1 ;;
   esac
-  mcode="$(onion_codehash_at "${rel}" "${mref}" 2>/dev/null)" && [ "${mcode}" = "${rcode}" ] \
+  mcode="$(onion_codehash_at "${rel}" "${mref}" "${m}" 2>/dev/null)" && [ "${mcode}" = "${rcode}" ] \
     || { echo "o reviewed_code_sha256 da mãe (${rcode:0:12}) não é o código do head dela (${mcode:0:12}, ${mref}): a mãe mudou depois de revisada"; return 1; }
   code="$(onion_codehash "${rel}" 2>/dev/null)" && [ -n "${code}" ] \
     || { echo "o hash de código do gêmeo não se mede (base $(onion_r56_base_branch))"; return 1; }
@@ -263,11 +267,11 @@ onion_codehash_legacy() {
 # onion_codehash_at <resíduo> <commit> → o hash de código (a forma NOVA) de um COMMIT contra a base DELE (SAC-650,
 # 2026-12-02). É o que o refutador viu no `reviewed_head:` do resíduo: o mesmo +/− estável sob rebase, então o head
 # revisado antes do rebase e o índice depois dele dão o mesmo hash quando o código é o mesmo.
-onion_codehash_at() {
-  local res="$1" c="$2" base
+onion_codehash_at() {  # [branch] = a branch do commit, quando não é a corrente (a mãe medida de dentro do gêmeo)
+  local res="$1" c="$2" br="${3:-}" base
   git rev-parse -q --verify "${c}^{commit}" >/dev/null 2>&1 \
     || { echo "onion_codehash_at: o commit '${c}' não existe nesta cópia" >&2; return 1; }
-  base="$(onion_r56_merge_base "${c}")" \
+  base="$(onion_r56_merge_base "${c}" "${br}")" \
     || { echo "onion_codehash_at: sem merge-base de '${c}' com a branch-alvo ($(onion_r56_base_branch)) nem com main" >&2; return 1; }
   _onion_code_diff "${res}" "${base}" 0 "${c}" | _onion_code_lines | sha256sum | cut -c1-64
 }

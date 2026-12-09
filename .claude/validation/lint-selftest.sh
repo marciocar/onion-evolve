@@ -29096,7 +29096,11 @@ if [ -n "${STUB_GH_NEEDS_REPO:-}" ] && [ -z "${GH_REPO:-}" ] && [[ " $args " != 
 fi
 case "$args" in
   # (tw*, SAC-1052) o PR da mãe do gêmeo, achado pela head: «número<TAB>head sha» de GH_TWIN_MOTHER (vazio = não há)
-  *"api "*"pulls?head="*) [ -n "${GH_TWIN_MOTHER:-}" ] && printf '%b\n' "${GH_TWIN_MOTHER}"; exit 0 ;;
+  *"api "*"pulls?head="*)
+      # só a query EXATA da mãe (dono e branch) acha algo; o --jq do chamador roda de verdade sobre GH_TWIN_PULLS_JSON
+      q=""; prev=""; for x in "$@"; do [ "$prev" = --jq ] && q="$x"; prev="$x"; done
+      j='[]'; [[ "$args" == *"pulls?head=owner:hotfix/fix1&"* ]] && j="${GH_TWIN_PULLS_JSON:-[]}"
+      jq -r "$q" <<< "$j"; exit 0 ;;
   # «pode rodar 1763» (2026-11-25): o hook lê o PR no forge (estado, merged, head) na hora da palavra
   *"api repos/"*"/commits/"*"committer.date"*) echo "${GH_HEAD_DATE:-2020-01-01T00:00:00Z}"; exit 0 ;;
   # o carimbo do SERVIDOR para o head (created_at do check-suite mais antigo); GH_SUITES_NONE = o CI ainda não viu o head
@@ -29329,54 +29333,69 @@ STUB
   FR_BEHIND=2 _fr "(fr10) PR atrás da base ⇒ recusa, sem rebasear" 1 "atrás de" --repo owner/repo --foreign-repo
   FR_RUNS_EMPTY=1 FR_WF=0 _fr "(fr11) repo sem CI ⇒ recusa (o modo gate local fica com o maestro)" 1 "exige CI verde" --repo owner/repo --foreign-repo
   # ── O GÊMEO DO HUB (SAC-1052, decisão O1 do maestro, nó Q_GT_REGRA56_TWIN_RESIDUE_1209) ─────────────────────────────
-  # O hub nomeia o gêmeo `hotfix/<n>-develop` e não traz resíduo nele. O merge alheio delegado acha o PR da mãe pela head,
-  # compara as linhas +/− dos dois PRs (pulls/<n>/files) e julga o resíduo DA MÃE, lido no head dela, pelas mesmas regras.
-  # (tw1) mesmo código ⇒ mergeia; (tw2) o gêmeo mudou código ⇒ recusa; (tw3) fora da convenção ⇒ pede o resíduo próprio;
-  # (tw4) sem PR da mãe ⇒ recusa; (tw5) resíduo da mãe REPROVADO ⇒ recusa. Mutantes: sem comparar e sem a chamada.
-  local _twd="${d}/twin-files"; mkdir -p "${_twd}"
-  printf '%s' '[{"filename":"src/a.ts","status":"modified","sha":"b1","patch":"@@ -1,3 +1,3 @@ x\n ctx\n-v1\n+v2\n ctx2"},{"filename":"docs/evolution/review/hotfix-fix1.md","status":"added","sha":"r1","patch":"@@ -0,0 +1 @@\n+---"}]' > "${_twd}/5.json"
-  printf '%s' '[{"filename":"src/a.ts","status":"modified","sha":"b9","patch":"@@ -10,3 +10,3 @@ y\n ctx\n-v1\n+v2\n ctx2"}]' > "${_twd}/999.json"
-  printf '%s' '[{"filename":"src/a.ts","status":"modified","sha":"b9","patch":"@@ -10,3 +10,3 @@ y\n ctx\n-v1\n+v2 e outra coisa\n ctx2"}]' > "${_twd}/998.json"
-  printf '%s' '[{"filename":"src/a.ts","status":"modified","sha":"b9","patch":"@@ -10,3 +10,3 @@ y\n-v1\n+v2\n ctx\n ctx2"}]' > "${_twd}/997.json"
+  # O hub nomeia o gêmeo `hotfix/<n>-develop` e não traz resíduo nele. O merge alheio delegado acha o PR da mãe pela head
+  # (aberto ou mergeado, no mesmo repo), compara o patch dos dois PRs (pulls/<n>/files, com contexto) e julga o resíduo DA
+  # MÃE, lido no head dela, pelas mesmas regras. A lib que decide vem da ponta da main do core: o sandbox a commita só aqui.
+  local _twd="${d}/twin-files" _twpre; mkdir -p "${_twd}"; _twpre="$(git -C "${fc}" rev-parse HEAD)"
+  mkdir -p "${fc}/.claude/validation" && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${fc}/.claude/validation/"
+  git -C "${fc}" add -A && git -C "${fc}" -c user.email=t@t -c user.name=t commit -qm "lib do gêmeo" && git -C "${fc}" update-ref refs/remotes/origin/main HEAD
+  local _twres='{"filename":"docs/evolution/review/hotfix-fix1.md","status":"added","sha":"r1","patch":"@@ -0,0 +1 @@\n+---"}'
+  printf '%s' "[{\"filename\":\"src/a.ts\",\"status\":\"modified\",\"sha\":\"b1\",\"patch\":\"@@ -1,3 +1,3 @@ x\\n ctx\\n-v1\\n+v2\\n ctx2\"},${_twres}]" > "${_twd}/5.json"
+  printf '%s' "[${_twres}]" > "${_twd}/6.json"
+  printf '%s' '[{"filename":"src/a.ts","status":"modified","sha":"b9","patch":"@@ -10,3 +10,3 @@ y\n ctx\n-v1\n+v2\n ctx2"}]' > "${_twd}/same.json"
+  printf '%s' '[{"filename":"src/a.ts","status":"modified","sha":"b9","patch":"@@ -10,3 +10,3 @@ y\n ctx\n-v1\n+v2 e outra coisa\n ctx2"}]' > "${_twd}/diff.json"
+  printf '%s' '[{"filename":"src/a.ts","status":"modified","sha":"b9","patch":"@@ -10,3 +10,3 @@ y\n-v1\n+v2\n ctx\n ctx2"}]' > "${_twd}/moved.json"
+  printf '%s' '[{"filename":"src/a.ts","status":"modified","sha":"b9","patch":"@@ -10,3 +10,3 @@ y\n ctx\n-v1\n+v2\n ctx2"},{"filename":"docs/evolution/review/hotfix-fix1.md","status":"added","sha":"OUTRO","patch":"@@ -0,0 +1 @@\n+---x"}]' > "${_twd}/residue-other.json"
+  printf '%s' '[{"filename":"docs/evolution/review/hotfix-fix1.md","status":"added","sha":"r1","patch":"@@ -0,0 +1 @@\n+---"}]' > "${_twd}/empty.json"
+  _twpull() { printf '[{"number":%s,"state":"%s","merged_at":%s,"head":{"ref":"hotfix/fix1","sha":"maehead","repo":{"full_name":"%s"}}}]' "$1" "$2" "$3" "${4:-owner/repo}"; }
   local _twr; _twr="$(printf -- '---\\nverdict: APPROVED\\nreviewed_diff_sha256: %s\\nelenxo: true\\n---\\n' "${_fr_h}")"
-  _tw() { # $1=_fr (registra) ou _fr_run (só roda); resto = o que ele recebe. Env do caso por fora (TW_*)
-    local _fn="$1"; shift
-    ONION_R56_LIB="${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" GH_TWIN_FILES_DIR="${_twd}" \
-      GH_TWIN_MOTHER="${TW_MOTHER-5\tmaehead}" GH_RESIDUE_AT="docs/evolution/review/hotfix-fix1.md?ref=maehead" \
-      FR_HEAD_REF="${TW_REF:-hotfix/fix1-develop}" FR_FILES="src/a.ts" FR_RESIDUE="${TW_RESIDUE:-${_twr}}" \
-      "${_fn}" "$@"
+  local _tw_lbl _tw_want _tw_txt
+  _tw_case() { # $1 = caso → prepara os arquivos e o env, e roda pelo _fr_run; deixa _tw_lbl/_tw_want/_tw_txt
+    local _twin=same _ref=hotfix/fix1-develop _pulls _res="${_twr}"
+    _pulls="$(_twpull 5 closed '"2026-12-01T00:00:00Z"')"
+    case "$1" in
+      tw1) _tw_lbl="gêmeo do hub com o código da mãe (mergeada) ⇒ mergeia pelo resíduo dela"; _tw_want=0; _tw_txt="gêmeo (O1, SAC-1052)" ;;
+      tw2) _twin=diff; _tw_lbl="gêmeo que mudou código ⇒ recusa"; _tw_want=1; _tw_txt="o patch difere" ;;
+      tw6) _twin=moved; _tw_lbl="as mesmas linhas +/− em outro lugar (o contexto difere) ⇒ recusa"; _tw_want=1; _tw_txt="o patch difere" ;;
+      tw3) _ref=hotfix/fix1-copia; _tw_lbl="fora da convenção ⇒ pede o resíduo próprio, sem procurar a mãe"; _tw_want=1; _tw_txt="não traz o resíduo docs/evolution/review/hotfix-fix1-copia.md" ;;
+      tw4) _pulls='[]'; _tw_lbl="sem o PR da mãe ⇒ recusa"; _tw_want=1; _tw_txt="não achei PR aberto ou mergeado da mãe" ;;
+      tw5) _res="$(printf -- '---\\nverdict: REJECTED\\nreviewed_diff_sha256: %s\\n---\\n' "${_fr_h}")"; _tw_lbl="resíduo da mãe REPROVADO ⇒ recusa"; _tw_want=1; _tw_txt="verdict 'REJECTED'" ;;
+      tw7) _pulls="$(_twpull 5 closed null)"; _tw_lbl="PR da mãe fechado SEM merge ⇒ não empresta o resíduo"; _tw_want=1; _tw_txt="não achei PR aberto ou mergeado da mãe" ;;
+      tw8) _twin=residue-other; _tw_lbl="o gêmeo traz o resíduo da mãe com outro conteúdo ⇒ recusa"; _tw_want=1; _tw_txt="diferente do PR da mãe" ;;
+      tw9) _twin=empty; _pulls="$(_twpull 6 open null)"; _tw_lbl="mãe e gêmeo sem código (só o resíduo) ⇒ recusa"; _tw_want=1; _tw_txt="não tem código no patch" ;;
+      tw10) _pulls="$(_twpull 5 closed '"2026-12-01T00:00:00Z"' fork/repo)"; _tw_lbl="PR de mesma head vindo de outro repo ⇒ não é a mãe"; _tw_want=1; _tw_txt="não achei PR aberto ou mergeado da mãe" ;;
+      tw11) _ref=feat/qualquer; _tw_lbl="lib editada na árvore (fora da main) não decide quem é gêmeo"; _tw_want=1; _tw_txt="não traz o resíduo docs/evolution/review/feat-qualquer.md"
+            printf '\nonion_r56_twin_parent() { printf "hotfix/fix1\\n"; }\n' >> "${fc}/.claude/validation/onion-regen-lib.sh" ;;
+    esac
+    cp "${_twd}/${_twin}.json" "${_twd}/999.json"
+    GH_TWIN_FILES_DIR="${_twd}" GH_TWIN_PULLS_JSON="${_pulls}" GH_RESIDUE_AT="docs/evolution/review/hotfix-fix1.md?ref=maehead" \
+      FR_HEAD_REF="${_ref}" FR_FILES="src/a.ts" FR_RESIDUE="${_res}" _fr_run --repo owner/repo --foreign-repo
+    git -C "${fc}" checkout -q -- .claude/validation/onion-regen-lib.sh
   }
-  _tw _fr "(tw1) gêmeo do hub com o código da mãe ⇒ mergeia pelo resíduo dela" 0 "gêmeo (O1, SAC-1052)" --repo owner/repo --foreign-repo
-  local _tw1_rc="${_fr_rc}"
-  cp "${_twd}/998.json" "${_twd}/999.json.diff"; cp "${_twd}/999.json" "${_twd}/999.json.same"; cp "${_twd}/998.json" "${_twd}/999.json"
-  _tw _fr "(tw2) gêmeo que mudou código ⇒ recusa nomeando a diferença" 1 "o patch difere" --repo owner/repo --foreign-repo
-  cp "${_twd}/997.json" "${_twd}/999.json"
-  _tw _fr "(tw6) as mesmas linhas +/− em outro lugar (o contexto difere) ⇒ recusa" 1 "o patch difere" --repo owner/repo --foreign-repo
-  cp "${_twd}/999.json.same" "${_twd}/999.json"
-  TW_REF=hotfix/fix1-copia _tw _fr "(tw3) fora da convenção ⇒ pede o resíduo próprio, sem procurar a mãe" 1 "não traz o resíduo docs/evolution/review/hotfix-fix1-copia.md" --repo owner/repo --foreign-repo
-  TW_MOTHER="" _tw _fr "(tw4) sem o PR da mãe ⇒ recusa" 1 "não achei o PR da mãe" --repo owner/repo --foreign-repo
-  TW_RESIDUE="$(printf -- '---\\nverdict: REJECTED\\nreviewed_diff_sha256: %s\\n---\\n' "${_fr_h}")" \
-    _tw _fr "(tw5) resíduo da mãe REPROVADO ⇒ recusa" 1 "verdict 'REJECTED'" --repo owner/repo --foreign-repo
-  # mutantes: o caso que cada um derruba
-  local _twm _twl _twc _tws
-  cp "${fc}/ops/pr-merge-verified.sh" "${d}/pmv-tw-intacto"
-  # o merge delegado só roda o script byte a byte igual ao da origin/main: o mutante entra num commit do core de sandbox
-  local _twbase; _twbase="$(git -C "${fc}" rev-parse HEAD)"
-  while IFS=$'\t' read -r _tws _twl _twc; do
-    [ -n "${_tws}" ] || continue
-    cp "${d}/pmv-tw-intacto" "${fc}/ops/pr-merge-verified.sh"; sed -i "${_tws}" "${fc}/ops/pr-merge-verified.sh"
-    if cmp -s "${d}/pmv-tw-intacto" "${fc}/ops/pr-merge-verified.sh"; then record_fail "pr-merge-verified: (tw-MUT) ${_twl}" "o sed não mudou o script"; continue; fi
+  _tw_judge() { # $1 = caso → 0 se o desfecho é o esperado
+    if [ "${_tw_want}" = 0 ]; then [ "${_fr_rc}" -eq 0 ] && [ -s "${d}/merge-args" ] && grep -qF -- "${_tw_txt}" <<< "${_fr_out}"
+    else [ "${_fr_rc}" -ne 0 ] && [ ! -s "${d}/merge-args" ] && grep -qF -- "${_tw_txt}" <<< "${_fr_out}"; fi
+  }
+  local _twc _twok=0
+  for _twc in tw1 tw2 tw6 tw3 tw4 tw5 tw7 tw8 tw9 tw10 tw11; do
+    _tw_case "${_twc}"
+    if _tw_judge; then record_pass "pr-merge-verified: (${_twc}) ${_tw_lbl}"
+    else _twok=1; record_fail "pr-merge-verified: (${_twc}) ${_tw_lbl}" "rc=${_fr_rc} merge=$(head -c 80 "${d}/merge-args") out=$(tail -3 <<< "${_fr_out}" | tr '\n' '|' | cut -c1-300)"; fi
+  done
+  # mutantes: cada um tem de MUDAR o desfecho do caso que o morde (o mutante entra num commit do core de sandbox: o merge
+  # delegado só roda o script byte a byte igual ao da origin/main)
+  local _twm _twl _twt _twf _twbase; _twbase="$(git -C "${fc}" rev-parse HEAD)"
+  while IFS=$'\t' read -r _twf _twm _twl _twt; do
+    [ -n "${_twm}" ] || continue
+    cp "${fc}/${_twf}" "${d}/tw-intacto"; sed -i "${_twm}" "${fc}/${_twf}"
+    if cmp -s "${d}/tw-intacto" "${fc}/${_twf}"; then record_fail "pr-merge-verified: (tw-MUT) ${_twl}" "o sed não mudou ${_twf}"; continue; fi
     git -C "${fc}" -c user.email=t@t -c user.name=t commit -qam "mutante tw" && git -C "${fc}" update-ref refs/remotes/origin/main HEAD
-    [ "${_twc}" = tw2 ] && cp "${_twd}/999.json.diff" "${_twd}/999.json"
-    _tw _fr_run --repo owner/repo --foreign-repo
-    cp "${_twd}/999.json.same" "${_twd}/999.json"
+    _tw_case "${_twt}"
+    if [ "${_twok}" = 0 ] && ! _tw_judge; then record_pass "pr-merge-verified: (tw-MUT) ${_twl}: o ${_twt} muda de desfecho"
+    else record_fail "pr-merge-verified: (tw-MUT) ${_twl}" "o ${_twt} não mudou de desfecho com o mutante (ou o intacto já falhava): rc=${_fr_rc} $(tail -2 <<< "${_fr_out}" | tr '\n' '|' | cut -c1-200)"; fi
     git -C "${fc}" reset -q --hard "${_twbase}" && git -C "${fc}" update-ref refs/remotes/origin/main "${_twbase}"
-    if [ "${_twc}" = tw2 ] && [ "${_fr_rc}" -eq 0 ] && [ -s "${d}/merge-args" ]; then record_pass "pr-merge-verified: (tw-MUT) ${_twl}: o gêmeo com outro código mergearia"
-    elif [ "${_twc}" = tw1 ] && [ "${_fr_rc}" -ne 0 ] && grep -qF "não traz o resíduo" <<< "${_fr_out}"; then record_pass "pr-merge-verified: (tw-MUT) ${_twl}: o gêmeo de mesmo código seria recusado"
-    else record_fail "pr-merge-verified: (tw-MUT) ${_twl}" "o mutante não mudou o desfecho do ${_twc} (rc=${_fr_rc}): $(tail -2 <<< "${_fr_out}" | tr '\n' '|' | cut -c1-240)"; fi
   done < <(sed -n 's/^#TWPMV //p' "${BASH_SOURCE[0]}" | tr '¦' '\t')
-  cp "${d}/pmv-tw-intacto" "${fc}/ops/pr-merge-verified.sh"
-  [ "${_tw1_rc}" -eq 0 ] || record_fail "pr-merge-verified: (tw-MUT) fixture" "o tw1 intacto não mergeou: os mutantes não provam nada"
+  git -C "${fc}" reset -q --hard "${_twpre}" && git -C "${fc}" update-ref refs/remotes/origin/main "${_twpre}"
   # MUTANTE: sem a chamada do gate, o repo fora do registro mergeia — prova que a recusa do fr2 é dele
   cp "${fc}/ops/pr-merge-verified.sh" "${d}/pmv-intacto"
   sed -i 's/^_delegated_foreign_gate$/: _delegated_foreign_gate/' "${fc}/ops/pr-merge-verified.sh"
@@ -37736,12 +37755,20 @@ run_r56_twin_residue_selftests() {
       git add -A && git commit -qm base
       local o rc
       # (0) o core, sem o carimbo .onion-version: a base é main mesmo com develop local e gitflow.branch.develop
-      git branch develop && git config gitflow.branch.develop develop && git config gitflow.branch.master main
-      o="$( . "${_g}/onion-regen-lib.sh" && onion_r56_base_branch feat/x && onion_r56_base_branch hotfix-twin/x )"
-      [ "${o}" = $'main\nmain' ] || { echo "FALHA 0 core: sem o carimbo a base tem de ser main, deu: ${o}"; exit 0; }
+      git branch develop && git branch producao && git config gitflow.branch.develop develop && git config gitflow.branch.master producao
+      o="$( . "${_g}/onion-regen-lib.sh" && onion_r56_base_branch feat/x && onion_r56_base_branch hotfix-twin/x && onion_r56_base_branch hotfix/x )"
+      git config --unset gitflow.branch.master; git branch -D -q producao
+      [ "${o}" = $'main\nmain\nmain' ] || { echo "FALHA 0 core: sem o carimbo a base tem de ser main, deu: ${o}"; exit 0; }
+      # (0b) com o carimbo SEM integration_branch: main, mesmo com a develop local (nunca ref local nem config da máquina)
+      printf 'nota: sem campo\n' > .claude/.onion-version
+      o="$( . "${_g}/onion-regen-lib.sh" && onion_r56_base_branch feat/x )"
+      [ "${o}" = main ] || { echo "FALHA 0b carimbo sem o campo: a base tem de ser main, deu: ${o}"; exit 0; }
       # o adotante em GitFlow: o carimbo declara a integração (sem role, para a guarda julgar)
       printf 'integration_branch: develop\n' > .claude/.onion-version && git add -A && git commit -qm carimbo && git branch -f develop main
       git checkout -q develop && echo d1 > d.txt && git add d.txt && git commit -qm "develop anda"
+      # a main À FRENTE da develop (um hotfix anterior mergeado e o gêmeo dele ainda fora): a mãe se mede contra a
+      # produção dela, não contra a base do gêmeo (achado maior da 2ª passada isolada)
+      git checkout -q main && echo hotfix-a > a.txt && git add a.txt && git commit -qm "hotfix A mergeado"
       git checkout -q main && git checkout -qb hotfix/fix1 && printf 'check\nrm\nlinha2\n' > .claude/validation/alvo.sh && git commit -qam cura
       local C R CODE; C="$(git rev-parse HEAD)"; R=docs/evolution/review/hotfix-fix1.md
       CODE="$( . "${_g}/onion-regen-lib.sh" && onion_codehash "${R}" )"
@@ -37807,7 +37834,7 @@ run_r56_twin_residue_selftests() {
   }
   local _v="${REPO_ROOT}/.claude/validation" _o _ok=1 _d; _d="$(mktemp -d)"
   _o="$(_tw_run "${_v}")"
-  if [ "${_o}" = OK ]; then _ok=0; record_pass "r56-twin: o gêmeo herda o resíduo da mãe só com a prova inteira (a,b); recusa código diferente (c), linha movida (i), resíduo trazido diferente (g2), verdict (e), sem hash de código (f), diff pendente (f2), fora do esquema (j), mãe mudada depois (k); não procura fora da convenção nem sem a ref da mãe (d,g); o core segue com base main (0)"
+  if [ "${_o}" = OK ]; then _ok=0; record_pass "r56-twin: o gêmeo herda o resíduo da mãe só com a prova inteira (a,b); recusa código diferente (c), linha movida (i), resíduo trazido diferente (g2), verdict (e), sem hash de código (f), diff pendente (f2), fora do esquema (j), mãe mudada depois (k); não procura fora da convenção nem sem a ref da mãe (d,g); o core e o carimbo sem o campo seguem com base main (0,0b); a mãe se mede contra a produção com a main à frente (a)"
   else record_fail "r56-twin: o gêmeo do hotfix e o resíduo da mãe" "${_o}"; fi
   # o par guarda × pr-finalize: a linha que o _twin_ok do motor procura é a que a guarda imprime
   if grep -qF 'casando com o código deste gêmeo (O1)' "${_v}/review-artifact-check.sh" \
@@ -37830,10 +37857,12 @@ run_r56_twin_residue_selftests() {
 #TWMUT onion-regen-lib.sh¦s/^  case " APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS " in/  case " APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS ${verd} " in/¦sem conferir o verdict da mãe (e)
 #TWMUT onion-regen-lib.sh¦s/^  LC_ALL=C grep -qE '^\[0-9a-f\]{64}\$' <<< "\${rdiff}" \\$/  true \\/¦sem exigir o diff da mãe carimbado (f2)
 #TWMUT onion-regen-lib.sh¦s/^  \[ -f "\${root}\/.claude\/.onion-version" \] || { printf 'main\\n'; return 0; }$/  :/¦o core sem carimbo seguindo a develop local (0)
-#TWMUT onion-regen-lib.sh¦s/^  if onion_r56_twin_parent "\${br}" >\/dev\/null; then r=/  if false; then r=/¦o gêmeo com prefixo hotfix medido contra a produção (b)
+#TWMUT onion-regen-lib.sh¦s/^  if onion_r56_twin_parent "\${br}" >\/dev\/null || /  if false || /¦o gêmeo com prefixo hotfix medido contra a produção (b)
+#TWMUT onion-regen-lib.sh¦s/^    res="\$(awk '\/^integration_branch:\/.*$/    res="$(bash "${_ONION_LIB_DIR}\/resolve-integration-branch.sh" "${root}" 2>\/dev\/null)"/¦a integração lida das refs locais, não do carimbo (0b)
+#TWMUT onion-regen-lib.sh¦s/onion_codehash_at "\${rel}" "\${mref}" "\${m}" 2>/onion_codehash_at "${rel}" "${mref}" 2>/¦a mãe medida contra a base do gêmeo (a)
 #TWMUT onion-regen-lib.sh¦s/^  \[ -z "\${ib}" \] || \[ "\${ib}" = "\${mb}" \] \\$/  true \\/¦sem exigir o mesmo blob do resíduo trazido (g2)
 #TWMUT onion-regen-lib.sh¦s/^  \[ "\$(_onion_ctx_id "\${rel}" "\${mbase}" "\${mref}")" = "\$(_onion_ctx_id "\${rel}" "\${tbase}")" \] \\$/  true \\/¦sem a identidade com contexto (i)
-#TWMUT onion-regen-lib.sh¦s/^  mcode="\$(onion_codehash_at "\${rel}" "\${mref}" 2>\/dev\/null)" \&\& \[ "\${mcode}" = "\${rcode}" \] \\$/  true \\/¦sem conferir o resíduo contra o head da mãe (k)
+#TWMUT onion-regen-lib.sh¦s/^  mcode="\$(onion_codehash_at "\${rel}" "\${mref}" "\${m}" 2>\/dev\/null)" \&\& \[ "\${mcode}" = "\${rcode}" \] \\$/  true \\/¦sem conferir o resíduo contra o head da mãe (k)
 #TWMUT onion-regen-lib.sh¦s/^  for r in "origin\/\${m}" "\${m}"; do$/  for r in "origin\/${m}" "${m}" HEAD; do/¦o próprio PR como fonte do resíduo da mãe (g)
 #TWMUT review-artifact-check.sh¦s/^  \[ -z "\${_TW_SCH}" \] || {/  true || {/¦sem o esquema do resíduo da mãe (j)
 #TWMUT review-artifact-check.sh¦s/^if \[ "\${_TW_RC}" = 0 \]; then$/if false; then/¦a guarda sem o caminho do gêmeo (a)
@@ -40173,8 +40202,13 @@ _family run_migrate_seed_graph_selftests
 # Core-only: já pula gracioso sem plugins/ (ver função). O `|| true` é rede de segurança —
 # um abort imprevisto sob set -e jamais esconde os modos self-contained seguintes (de-id).
 _family run_assemble_plugin_selftests || true
-#TWPMV s/^  \[ "\${_a}" = "\${_b}" \] || { echo "o código do gêmeo/  true || { echo "o código do gêmeo/¦sem comparar o patch da mãe e do gêmeo¦tw2
-#TWPMV s/^    _tw="\$(_r56_twin_remote "\${_t}")" \&\& _twrc=0 || _twrc=\$?$/    _twrc=3/¦o merge delegado sem procurar a mãe¦tw1
+#TWPMV ops/pr-merge-verified.sh¦s/^  \[ "\${_a}" = "\${_b}" \] || { echo "o código do gêmeo/  true || { echo "o código do gêmeo/¦sem comparar o patch da mãe e do gêmeo¦tw2
+#TWPMV ops/pr-merge-verified.sh¦s/^    _tw="\$(_r56_twin_remote "\${_t}")" \&\& _twrc=0 || _twrc=\$?$/    _twrc=3/¦o merge delegado sem procurar a mãe¦tw1
+#TWPMV ops/pr-merge-verified.sh¦s/ and (.state == \\"open\\" or .merged_at != null)//¦sem filtrar a mãe fechada sem merge¦tw7
+#TWPMV ops/pr-merge-verified.sh¦s/ and .head.repo.full_name == \\"\${_slug}\\"//¦sem exigir a mãe no mesmo repo¦tw10
+#TWPMV ops/pr-merge-verified.sh¦s/^  \[ -z "\${_ts}" \] || \[ "\${_ts}" = "\${_ms}" \] \\$/  true \\/¦sem exigir o resíduo trazido igual ao da mãe¦tw8
+#TWPMV ops/pr-merge-verified.sh¦s/^  \[ "\${_b}" != "\$(printf '' | sha256sum | cut -c1-64)" \] ||/  true ||/¦sem recusar o patch vazio¦tw9
+#TWPMV ops/pr-merge-verified.sh¦s/^  git --no-replace-objects -C "\${_PMV_DIR}" show "\${_tip}:.claude\/validation\/onion-regen-lib.sh" > "\${_f}" 2>\/dev\/null \\$/  cat "${_PMV_DIR}\/.claude\/validation\/onion-regen-lib.sh" > "${_f}" 2>\/dev\/null \\/¦a lib lida da árvore, não da main¦tw11
 _family run_pr_merge_verified_selftests || true
 _family run_merge_serial_selftests || true
 
