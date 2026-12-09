@@ -5540,6 +5540,31 @@ run_kg_trace_resolve_selftests() {
   if grep -qF -- '--emit-index --out docs/onion/kg-read-index.tsv' <<< "${l5b}" && ! grep -qF -- '--emit-index > ' <<< "${l5b}"; then
     record_pass "kg-trace: (j5b) o HARD DEFASADO da REGRA 84 ensina --out (nunca a redireção que trunca)"
   else record_fail "kg-trace: (j5b) mensagem da REGRA 84" "${l5b:0:240}"; fi
+  # (j5c) A RECUSA DIZ A CURA (SAC-1049, sinal do hub de 2026-12-09): o HARD DEFASADO traz o comando copiável COM o
+  #       `git add` e diz que não é defeito da mudança (o time do hub fugia pelo --no-verify). E o MUTANTE: o mesmo
+  #       check sobre uma cópia do lint SEM o comando tem de reprovar no mesmo predicado — senão o caso é decorativo.
+  _r84_says_cure() {
+    grep -qF -- 'CURA:' <<< "$1" \
+      && grep -qF -- 'bash .claude/validation/kg-trace.sh . --emit-index --out docs/onion/kg-read-index.tsv && git add docs/onion/kg-read-index.tsv' <<< "$1" \
+      && grep -qF -- 'não é defeito da sua mudança' <<< "$1"
+  }
+  local mlint="${mut}/lint-sem-cura.sh" l5m
+  LC_ALL=C sed 's#bash \.claude/validation/kg-trace\.sh \. --emit-index --out docs/onion/kg-read-index\.tsv && git add docs/onion/kg-read-index\.tsv#(comando removido)#' \
+    "${SCRIPT_DIR}/lint-artifacts.sh" > "${mlint}"
+  l5m="$(bash -c '
+    set -euo pipefail
+    SCRIPT_DIR="'"${SCRIPT_DIR}"'"; REPO_ROOT="'"${d}"'"
+    export ONION_KG_TRACE="'"${mut}"'/k0.py"
+    violation() { echo "V[$1] $3"; }
+    PROJECTION_MODE=inpr; source <(sed -n "/^_drift_sev()/p;/^_drift_tag()/,/^}$/p;/^check_kg_read_index_sync()/,/^}$/p" "'"${mlint}"'")
+    check_kg_read_index_sync
+  ' 2>&1 || true)"
+  if grep -q 'V\[HARD\].*DEFASADO' <<< "${l5b}" && _r84_says_cure "${l5b}" \
+     && ! cmp -s "${mlint}" "${SCRIPT_DIR}/lint-artifacts.sh" \
+     && grep -q 'V\[HARD\].*DEFASADO' <<< "${l5m}" && ! _r84_says_cure "${l5m}"; then
+    record_pass "kg-trace: (j5c) (MUT) o HARD DEFASADO da REGRA 84 abre pela CURA com o comando e o git add; sem o comando, o caso morde"
+  else record_fail "kg-trace: (j5c) (MUT) a recusa da REGRA 84 diz a cura" "real=${l5b:0:240} mutante=${l5m:0:160}"; fi
+  rm -f "${mlint}"; unset -f _r84_says_cure
   unset -f _r84_j5
 
   # (j6) --out É ATÔMICO (sinal de campo de 2026-10-26): `--emit-index > índice` ESVAZIAVA o índice antes do rc 2 do
