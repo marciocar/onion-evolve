@@ -877,8 +877,16 @@ def trigger_whitelist(args):
         # «--edge-type goes with --around, --chain or --edges»; antes ele o ignorava e o total não mudava)
         if flag == "--edge-type" and "--around" not in flags:
             return "--edge-type %s sem --around: nenhuma aresta é percorrida e o kg_query recusa (rc 2); use --around <id> --edge-type SUPERSEDES" % val
+        # o kg_query 4.68 lê a minúscula e a lista com vírgula como o tipo; o gatilho fica na forma canônica,
+        # um tipo por opção, em maiúsculas, para a lista branca julgar o que o kg_query vai percorrer
+        if flag == "--edge-type" and val != val.upper() or flag == "--edge-type" and "," in val:
+            return "--edge-type %s: escreva um tipo por opção, em maiúsculas (a forma canônica: --edge-type SUPERSEDES)" % val
         if flag == "--edge-type" and val == "SUPERSEDES":
             persistent = True
+        # --depth e --direction são opções de percurso: sem --around o kg_query as ignora em silêncio (rc 0, o total
+        # não muda), e o gatilho pareceria ler a vizinhança sem ler
+        if flag in ("--depth", "--direction") and "--around" not in flags:
+            return "%s sem --around: nenhuma aresta é percorrida e o kg_query ignora a opção; use --around <id>" % flag
         # com --around, o total só cresce pela superação se a vizinhança alcança quem supera
         # (profundidade ≥ 1, direção in ou both) e se nenhuma outra aresta conta (CONSTRAINS é a do refutador)
         if flag == "--edge-type" and "--around" in flags and val != "SUPERSEDES":
