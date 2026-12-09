@@ -145,10 +145,16 @@ onion_r56_merge_base() {
   local c="$1" b r
   b="$(onion_r56_base_branch "${2:-}")"
   local own; own="${2:-$(onion_r56_current_branch)}"
-  for r in "origin/${b}" "${b}" origin/main main; do
-    # a base RESOLVIDA nunca é a própria branch (achado da passada isolada: com origin/HEAD nela, o diff saía vazio e casava
-    # qualquer mãe); o fallback origin/main e main segue como antes, inclusive na própria main (o pre-pr achou a regressão)
-    case "${r}" in "origin/${b}"|"${b}") [ "${b}" != "${own}" ] || continue ;; esac
+  # a base RESOLVIDA nunca é a própria branch (achado da passada isolada: com origin/HEAD nela, o diff saía vazio e casava
+  # qualquer mãe); o fallback origin/main e main segue como antes, inclusive na própria main (regressão achada no pre-pr,
+  # e a 6ª passada mediu que filtrar pelo TEXTO pulava o fallback no core, onde a base resolvida também é main)
+  if [ "${b}" != "${own}" ]; then
+    for r in "origin/${b}" "${b}"; do
+      git rev-parse -q --verify "${r}^{commit}" >/dev/null 2>&1 || continue
+      git merge-base "${r}" "${c}" 2>/dev/null && return 0
+    done
+  fi
+  for r in origin/main main; do
     git rev-parse -q --verify "${r}^{commit}" >/dev/null 2>&1 || continue
     git merge-base "${r}" "${c}" 2>/dev/null && return 0
   done

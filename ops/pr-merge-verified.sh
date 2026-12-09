@@ -907,9 +907,13 @@ _r56_twin_remote() {
         | sed -n 's/^reviewed_head:[[:space:]]*//p' | head -1 | tr -d '"'"'"'[:space:]')"
   [[ "${_rh}" =~ ^[0-9a-f]{7,40}$ ]] \
     || { echo "o resíduo da mãe #${_mpr} não diz o reviewed_head (o commit que o refutador leu): o código do head dela pode não ser o revisado"; return 1; }
-  _cmp="$(gh api "repos/${_slug}/compare/${_rh}...${_msha}" --jq '.status, (.files // [] | .[].filename)' 2>/dev/null)" \
+  # o nome anterior também (renomear código para um caminho permitido não o esconde) e o teto de 300 arquivos do compare
+  # recusa (a lista truncada esconderia o código): 6ª passada isolada
+  _cmp="$(gh api "repos/${_slug}/compare/${_rh}...${_msha}" \
+    --jq 'if ((.files // []) | length) >= 300 then "truncado" else .status, (.files // [] | .[] | .filename, (.previous_filename // empty)) end' 2>/dev/null)" \
     || { echo "não comparei o head revisado ${_rh:0:8} com o head ${_msha:0:8} da mãe #${_mpr}"; return 1; }
   _st="$(head -1 <<< "${_cmp}")"
+  [ "${_st}" != truncado ] || { echo "a comparação do head revisado com o da mãe #${_mpr} passa de 300 arquivos: não se prova que o código não mudou"; return 1; }
   case "${_st}" in identical|ahead) ;;
     *) echo "o head revisado ${_rh:0:8} não é ancestral do head ${_msha:0:8} da mãe #${_mpr} (${_st:-sem status})"; return 1 ;; esac
   while IFS= read -r _cf; do

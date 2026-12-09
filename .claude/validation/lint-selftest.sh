@@ -29373,6 +29373,8 @@ STUB
       tw13) _cmpj='{"status":"ahead","files":[{"filename":"src/a.ts"},{"filename":"docs/evolution/review/hotfix-fix1.md"}]}'; _tw_lbl="a mãe ganhou código depois de revisada ⇒ recusa"; _tw_want=1; _tw_txt="mudou depois de revisada: src/a.ts" ;;
       tw14) _cmpj='{"status":"diverged","files":[]}'; _tw_lbl="o head revisado não é ancestral do head da mãe ⇒ recusa"; _tw_want=1; _tw_txt="não é ancestral" ;;
       tw15) _res="$(printf -- '---\\nverdict: APPROVED\\nreviewed_diff_sha256: %s\\nelenxo: true\\n---\\n' "${_fr_h}")"; _tw_lbl="o resíduo da mãe sem reviewed_head ⇒ recusa"; _tw_want=1; _tw_txt="não diz o reviewed_head" ;;
+      tw17) _cmpj='{"status":"ahead","files":[{"filename":"docs/evolution/cycle/x.json","previous_filename":"src/a.ts"}]}'; _tw_lbl="código renomeado para um caminho permitido depois da revisão ⇒ recusa pelo nome anterior"; _tw_want=1; _tw_txt="mudou depois de revisada: src/a.ts" ;;
+      tw18) _cmpj="$(jq -nc '{status:"ahead",files:[range(300)|{filename:"docs/evolution/cycle/c\(.).json"}]}')"; _tw_lbl="a comparação passa de 300 arquivos ⇒ recusa (a lista truncada esconderia o código)"; _tw_want=1; _tw_txt="passa de 300 arquivos" ;;
       tw16) _now=outrohead; _tw_lbl="a mãe mudou de head durante a leitura ⇒ recusa"; _tw_want=1; _tw_txt="mudou de head durante a leitura" ;;
       tw11) _ref=hotfix/outro-develop; _tw_lbl="lib editada na árvore (fora da main) não decide quem é a mãe"; _tw_want=1; _tw_txt="é gêmeo de hotfix/outro, e não achei PR"
             printf '\nonion_r56_twin_parent() { printf "hotfix/fix1\\n"; }\n' >> "${fc}/.claude/validation/onion-regen-lib.sh" ;;
@@ -29387,7 +29389,7 @@ STUB
     else [ "${_fr_rc}" -ne 0 ] && [ ! -s "${d}/merge-args" ] && grep -qF -- "${_tw_txt}" <<< "${_fr_out}"; fi
   }
   local _twc _twok=0
-  for _twc in tw1 tw2 tw6 tw3 tw4 tw5 tw7 tw8 tw9 tw10 tw11 tw13 tw14 tw15 tw16; do
+  for _twc in tw1 tw2 tw6 tw3 tw4 tw5 tw7 tw8 tw9 tw10 tw11 tw13 tw14 tw15 tw16 tw17 tw18; do
     _tw_case "${_twc}"
     if _tw_judge; then record_pass "pr-merge-verified: (${_twc}) ${_tw_lbl}"
     else _twok=1; record_fail "pr-merge-verified: (${_twc}) ${_tw_lbl}" "rc=${_fr_rc} merge=$(head -c 80 "${d}/merge-args") out=$(tail -3 <<< "${_fr_out}" | tr '\n' '|' | cut -c1-300)"; fi
@@ -37807,6 +37809,9 @@ run_r56_twin_residue_selftests() {
       o="$( . "${_g}/onion-regen-lib.sh" && onion_r56_base_branch feat/x && onion_r56_base_branch hotfix-twin/x && onion_r56_base_branch hotfix/x )"
       git config --unset gitflow.branch.master; git branch -D -q producao
       [ "${o}" = $'main\nmain\nmain' ] || { echo "FALHA 0 core: sem o carimbo a base tem de ser main, deu: ${o}"; exit 0; }
+      # (0m) o core NA PRÓPRIA main: o merge-base cai no fallback main (regressão achada no pre-pr e na 6ª passada)
+      o="$( . "${_g}/onion-regen-lib.sh" && git checkout -q main && onion_r56_merge_base HEAD )" \
+        || { echo "FALHA 0m core na main: sem merge-base (${o})"; exit 0; }
       # (0b) com o carimbo SEM integration_branch: main, mesmo com a develop local (nunca ref local nem config da máquina)
       printf 'nota: sem campo\n' > .claude/.onion-version
       o="$( . "${_g}/onion-regen-lib.sh" && onion_r56_base_branch feat/x )"
@@ -37892,7 +37897,7 @@ run_r56_twin_residue_selftests() {
   }
   local _v="${REPO_ROOT}/.claude/validation" _o _ok=1 _d; _d="$(mktemp -d)"
   _o="$(_tw_run "${_v}")"
-  if [ "${_o}" = OK ]; then _ok=0; record_pass "r56-twin: o gêmeo herda o resíduo da mãe só com a prova inteira (a,b); recusa código diferente (c), linha movida (i), resíduo trazido diferente (g2), verdict (e), sem hash de código (f), diff pendente (f2), fora do esquema (j), mãe mudada depois (k); não procura fora da convenção nem sem a ref da mãe (d,g); o core e o carimbo sem o campo seguem com base main (0,0b); a mãe se mede contra a produção com a main à frente (a); nome com aspas não é gêmeo (n); sem código nenhum não se herda (z)"
+  if [ "${_o}" = OK ]; then _ok=0; record_pass "r56-twin: o gêmeo herda o resíduo da mãe só com a prova inteira (a,b); recusa código diferente (c), linha movida (i), resíduo trazido diferente (g2), verdict (e), sem hash de código (f), diff pendente (f2), fora do esquema (j), mãe mudada depois (k); não procura fora da convenção nem sem a ref da mãe (d,g); o core e o carimbo sem o campo seguem com base main (0,0b); a mãe se mede contra a produção com a main à frente (a); nome com aspas não é gêmeo (n); sem código nenhum não se herda (z); o core na própria main mede (0m)"
   else record_fail "r56-twin: o gêmeo do hotfix e o resíduo da mãe" "${_o}"; fi
   # o par guarda × pr-finalize: a linha que o _twin_ok do motor procura é a que a guarda imprime
   if grep -qF '_out SOFT GEMEO-DA-MAE' "${_v}/review-artifact-check.sh" \
@@ -37912,6 +37917,7 @@ run_r56_twin_residue_selftests() {
 }
 #TWMUT onion-regen-lib.sh¦s/^  \[ "\${code}" = "\${rcode}" \] \\$/  true \\/¦sem comparar o hash do gêmeo com o da mãe (c)
 #TWMUT onion-regen-lib.sh¦s/^  \[ "\${code}" != "\${empty}" \] ||/  true ||/¦sem recusar o hash vazio (z)
+#TWMUT onion-regen-lib.sh¦s/^  for r in origin\/main main; do$/  for r in origin\/main main; do [ "${r#origin\/}" != "${own}" ] || continue/¦o fallback main pulado na própria main (0m)
 #TWMUT onion-regen-lib.sh¦s/^  LC_ALL=C grep -qE '^\[0-9a-f\]{64}\$' <<< "\${rcode}" \\$/  true \\/¦sem exigir o reviewed_code_sha256 carimbado (f)
 #TWMUT onion-regen-lib.sh¦/^onion_r56_twin_parent()/,/^}/ s/^    \*) return 1 ;;$/    *) m="hotfix\/${b#*\/}" ;;/¦convenção aberta a qualquer prefixo (d)
 #TWMUT onion-regen-lib.sh¦s/^  case " APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS " in/  case " APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS ${verd} " in/¦sem conferir o verdict da mãe (e)
@@ -40265,6 +40271,8 @@ _family run_migrate_seed_graph_selftests
 _family run_assemble_plugin_selftests || true
 #GTPMV s/^    \[ "\${_twrc}" != 0 \] || { _rel="\${_tw%%\$'\\t'\*}"; _ref="\$(cut -f2 <<< "\${_tw}")"; }$/    [ "${_twrc}" != 0 ] || { _rel="${_tw%%$'\\t'*}"; }/¦o resíduo da mãe lido no head do gêmeo¦não li docs/evolution/review/hotfix-fix1.md no head
 #GTPMV s/^    _tw="\$(_r56_twin_remote "\${_slug}")" \&\& _twrc=0 || _twrc=\$?$/    _twrc=3/¦o merge da sessão sem procurar a mãe¦o PR não traz docs/evolution/review/hotfix-fix1-develop.md
+#TWPMV ops/pr-merge-verified.sh¦/truncado/ s/, (.previous_filename \/\/ empty)//¦sem o nome anterior do arquivo renomeado¦tw17
+#TWPMV ops/pr-merge-verified.sh¦s/^  \[ "\${_st}" != truncado \] ||/  true ||/¦sem recusar a comparação truncada¦tw18
 #TWPMV ops/pr-merge-verified.sh¦s/^      \*) echo "a mãe #\${_mpr} mudou depois de revisada.*$/      *) ;; esac/¦sem barrar o código posto na mãe depois da revisão¦tw13
 #TWPMV ops/pr-merge-verified.sh¦s/^  case "\${_st}" in identical|ahead) ;;$/  case "${_st}" in *) ;;/¦sem exigir o head revisado como ancestral¦tw14
 #TWPMV ops/pr-merge-verified.sh¦s/^  \[\[ "\${_rh}" =~ \^\[0-9a-f\]{7,40}\$ \]\] \\$/  true \\/¦sem exigir o reviewed_head da mãe¦tw15
