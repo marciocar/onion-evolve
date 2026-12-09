@@ -881,7 +881,8 @@ def trigger_whitelist(args):
         # um tipo por opção, em maiúsculas, para a lista branca julgar o que o kg_query vai percorrer
         if flag == "--edge-type" and val != val.upper() or flag == "--edge-type" and "," in val:
             return ("--edge-type %s: escreva um tipo por opção, em maiúsculas (%s); e no gatilho com --around só vale "
-                    "SUPERSEDES" % (val, " ".join("--edge-type " + t.strip().upper() for t in val.split(",") if t.strip())))
+                    "SUPERSEDES" % (val, " ".join("--edge-type " + t.strip().upper() for t in val.split(",") if t.strip())
+                                    or "--edge-type SUPERSEDES"))
         if flag == "--edge-type" and val == "SUPERSEDES":
             persistent = True
         # --depth e --direction são opções de percurso: sem --around o kg_query as ignora em silêncio (rc 0, o total

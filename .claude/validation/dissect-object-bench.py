@@ -27,7 +27,10 @@ import tempfile
 
 import yaml
 
-SRC = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+# a raiz é a do checkout DESTE arquivo, nunca a do cwd: rodada de outro checkout, a bancada media o checador de lá
+# (refutador isolado do SAC-1028, 3ª passada)
+SRC = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                     cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
 CHECK_PY = ".claude/validation/dissect-object-check.py"
 CHECK_SH = ".claude/validation/dissect-object-check.sh"
 REGISTRY = ".claude/validation/dissect-families.kg.yaml"
@@ -791,6 +794,7 @@ REASON_CASES = [
     (["--file", "f", "--status", "superseded", "--depth", "2"], "--depth sem --around"),
     (["--file", "f", "--status", "superseded", "--direction", "in"], "--direction sem --around"),
     (["--around", "E_N0", "--edge-type", "CONSTRAINS"], "com --around, só SUPERSEDES"),
+    (["--around", "E_N0", "--edge-type", ","], "em maiúsculas (--edge-type SUPERSEDES)"),
 ]
 REASON_PROBE = """import importlib.util, json, sys
 spec = importlib.util.spec_from_file_location("dissect_check", sys.argv[1])
@@ -801,8 +805,12 @@ print(json.dumps([m.trigger_whitelist(a) for a in json.loads(sys.argv[2])]))"""
 def reason_failures():
     """confere o texto do motivo de cada REASON_CASES chamando trigger_whitelist num subprocesso (o import do checador
     resolve as ferramentas do KG-SSOT pela raiz do repo); devolve a lista de falhas"""
-    r = subprocess.run([sys.executable, "-I", "-B", "-c", REASON_PROBE, os.path.join(SRC, CHECK_PY),
-                        json.dumps([a for a, _ in REASON_CASES])], capture_output=True, text=True, cwd=SRC)
+    try:
+        r = subprocess.run([sys.executable, "-I", "-B", "-c", REASON_PROBE, os.path.join(SRC, CHECK_PY),
+                            json.dumps([a for a, _ in REASON_CASES])], capture_output=True, text=True, cwd=SRC,
+                           timeout=120)
+    except subprocess.TimeoutExpired:
+        return ["MOTIVO: a sonda da lista branca não respondeu em 120 s (o import do checador travou)"]
     try:
         got = json.loads(r.stdout)
     except ValueError:
