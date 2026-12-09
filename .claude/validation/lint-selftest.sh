@@ -243,7 +243,7 @@ SELFTEST_LOCAL=0; SELFTEST_FULL="${ONION_SELFTEST_FULL:-0}"; SELFTEST_LOCAL_WHY=
 SELFTEST_FIXTURES_LANE="${ONION_SELFTEST_FIXTURES_LANE:-}"
 # papel do repo (core | adopted): lido do stamp; ausente = core. Famílias/fixtures core-only pulam com ⊘ no adotante.
 SELFTEST_ROLE="$(awk -F': *' '/^role:/{print $2; exit}' "${REPO_ROOT}/.claude/.onion-version" 2>/dev/null || true)"
-SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,baton_grant,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,onion_attach,memory_mechanism,bridge_a2a_inbox,cycle_receipt"
+SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,baton_grant,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,onion_attach,memory_mechanism,bridge_a2a_inbox,cycle_receipt,mutant_positive_control"
 # HERMÉTICA POR CONSTRUÇÃO (mesma doutrina do unset de GIT_DIR acima): as variáveis de worker foram CONSUMIDAS;
 # se ficassem exportadas, uma família que invoca a bancada (selftest_lanes) herdaria fila/shard/child do pai e a
 # bancada aninhada viraria um worker mudo — foi o que matou o worker 4 no 3º dogfood (2026-09-03).
@@ -1822,6 +1822,19 @@ _prove_mutation() { # $1=nome $2=arq_intacto $3=arq_mutante $4=rc_caso_no_intact
     record_fail "$1" "o mutante AINDA satisfaz o caso — a linha mutada nao e load-bearing"; return
   fi
   record_pass "$1"
+}
+# ── CONTROLE POSITIVO NO ARRANJO DO MUTANTE (SAC-1002, 2026-12-08) ──────────────────────────────────────────
+# O _prove_mutation cobra o intacto, mas não diz ONDE ele rodou. Quando o mutante vai para uma cópia fora do lugar
+# (tmp, outra árvore), o intacto que rodou no lugar não prova nada sobre a cópia: ela pode morrer por import, caminho
+# relativo ou irmão ausente, e todo mutante dali sai "morto" por acidente (o achado do company-brain no SAC-994; a
+# memória mutant-harness-must-prove-clean-copy, 166 "mortos" com 5 vivos de verdade). Este helper registra a cópia
+# LIMPA rodada no MESMO arranjo dos mutantes. Uso: _mutant_clean_control <nome> <rc_do_caso_na_copia_limpa> [detalhe]
+# rc 0 = o caso passa na cópia limpa → ✓ e devolve 0; ≠0 → ✗ e devolve 1, para o chamador NÃO contar os mutantes.
+# A catraca run_mutant_positive_control_selftests reconhece este nome como controle positivo declarado.
+_mutant_clean_control() {
+  if [ "$2" -eq 0 ]; then record_pass "$1 (controle positivo: cópia limpa verde no arranjo dos mutantes)"; return 0; fi
+  record_fail "$1" "CONTROLE POSITIVO VERMELHO: a cópia SEM mutação já falha no arranjo dos mutantes (rc $2) — todo mutante dali morreria por acidente. ${3:-}"
+  return 1
 }
 # TERCEIRO DESFECHO — o SUT NÃO foi exercido (tooling/feature ausente). Nunca soma em PASS.
 # Onde só existem "lançar" e "não lançar", "não verifiquei" se disfarça de "verifiquei e está
@@ -4818,7 +4831,7 @@ MEOF
   # distinção mailbox-aware é load-bearing (sem ela a guarda cai no chapado que mata).
   rm -f "${tmp}/fed/outbox/openly/_processed/old.md"
   sed 's/\[ "${mid}" = "${owner}" \] && continue/false \&\& continue/' "${helper}" > "${tmp}/mut.sh"
-  local n; n="$(bash "${tmp}/mut.sh" --federation --format tsv ${m} "${tmp}/fed" 2>/dev/null | grep -c HARD)"
+  local n; n="$(bash "${tmp}/mut.sh" --federation --format tsv ${m} "${tmp}/fed" 2>/dev/null | grep -c HARD || true)"
   if [ "${n}" -ge 1 ]; then
     record_pass "federation-projection: (MUT) sem a exceção mailbox-aware o nome próprio reprova — a distinção é load-bearing"
   else record_fail "federation-projection: (MUT)" "desfeita a exceção, nada mudou — o teste não prova a distinção"; fi
@@ -15800,6 +15813,13 @@ PY
   grep -qiE '^ExecStart=.*token' <<<"${U}" && miss+=" (token no ExecStart)"
   if [ -z "${miss}" ]; then record_pass "stt-service: (w1) show renderiza loopback, sandbox, sem saída de rede, MemoryMax=6G, token por credencial e o diarizador pelos pins"
   else record_fail "stt-service: (w1) show" "faltou:${miss}"; fi
+  # CONTROLE POSITIVO (SAC-1002, 2026-12-08): os mutantes rodam a CÓPIA em wops/ (com o ops/stt ao lado por symlink),
+  # e a linha de base deles é o VIVO. A cópia LIMPA, no mesmo arranjo, tem de renderizar a MESMA unit que o vivo,
+  # senão um wops/ que quebra (SELF_DIR, SRC relativo) faria cada mutante "reprovar" por acidente.
+  cp "${wr}" "${d}/wops/stt-service.sh"
+  local Uc; Uc="$(_st_reset; _st_env "${d}/wops/stt-service.sh" show)"
+  _mutant_clean_control "stt-service: (w0) a cópia limpa em wops/ renderiza a mesma unit que o vivo" "$([ -n "${U}" ] && [ "${Uc}" = "${U}" ]; echo $?)" \
+    "$(diff <(printf '%s\n' "${U}") <(printf '%s\n' "${Uc}") | head -4 | tr '\n' '|')" || return 0
   local m1
   for m1 in '"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX" "IPAddressDeny=any" "IPAddressAllow=localhost"|||"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX"  # ONION_MUTANTE' \
             'SERVER_ARGS=( --host 127.0.0.1 --model-dir|||SERVER_ARGS=( --host 0.0.0.0 --model-dir  # ONION_MUTANTE' \
@@ -17593,6 +17613,92 @@ PYM
 # Defeito datado: membro com `local_path: n/a` (clone cujo nome leva o do cliente, num core PÚBLICO) dava
 # ILEGÍVEL no registry-pins.sh, NÃO-MEDIDO na REGRA 92 e destino irresolvível no co-deliver. A cura é o
 # mapa local fora da árvore + um resolvedor só. Ids, caminhos e repos desta família são INVENTADOS.
+# ── CATRACA DO CONTROLE POSITIVO DE MUTANTE (SAC-1002, 2026-12-08) ────────────────────────────────────────────
+# Achado do company-brain (SAC-994): o mutante gravado em tmp morria por ImportError, não pela guarda, e a catraca
+# era vácua. A sonda deste card (cada mutação da bancada trocada por `cat` do motor, no MESMO arranjo, rodada
+# contra a bancada normal) mediu as famílias daqui. Esta catraca trava o que a sonda mediu: família que grava
+# mutante numa CÓPIA do motor (`sed … > "<dir>/x.sh|py|awk"` ou `sed -i` numa cópia) tem de declarar controle
+# positivo — `_prove_mutation`, `ops/mutate-and-restore.sh` (linha de base no lugar), `_mutant_clean_control` ou
+# a linha `# controle-positivo: <razão>` — ou estar na linha de base, que só encolhe (entrada que ganhou controle
+# ou sumiu é ✗: tire-a). Extração (`sed -n`) não é mutante. TETO DECLARADO: o leitor é por texto; um mutante
+# escrito por python/perl/awk na própria bancada não entra, e a declaração é conferida pela presença, não pelo
+# arranjo (a sonda é a prova; a catraca é a trava contra a família nova sem controle).
+_mpc_scan() {  # $1 = arquivo de bancada → famílias com mutante em cópia SEM controle positivo, uma por linha
+  python3 - "$1" <<'PYMPC'
+import re, sys
+L = open(sys.argv[1], encoding="utf-8").read().split("\n")
+FN = re.compile(r"^run_([a-z0-9_]+)_selftests\(\) \{")
+COPY = re.compile(r'>\s*"[^"\s]+\.(?:sh|py|awk)"')
+INPL = re.compile(r'\bsed -i\S*\s.*"[^"\s]+\.(?:sh|py|awk)"\s*(?:\S+\s*)?$')
+CTL = re.compile(r"\b(?:_prove_mutation|_mutant_clean_control)\b|mutate-and-restore\.sh")
+DECL = re.compile(r"^\s*#\s*controle-positivo:\s*\S.{4,}")
+cur = None; out = []; st = {}
+for ln in L:
+    m = FN.match(ln)
+    if m: cur = m.group(1); st[cur] = [0, 0]; out.append(cur); continue
+    if cur is None: continue
+    if ln.startswith("}"): cur = None; continue
+    if DECL.match(ln): st[cur][1] = 1; continue
+    s = ln.strip()
+    if s.startswith("#"): continue
+    if CTL.search(s): st[cur][1] = 1
+    if re.search(r"\bsed\b", s) and not re.search(r"\bsed -n\b", s) and (COPY.search(s) or INPL.search(s)):
+        st[cur][0] += 1
+for f in out:
+    if st[f][0] and not st[f][1]: print(f)
+PYMPC
+}
+run_mutant_positive_control_selftests() {
+  # selftest-covers: .claude/validation/lint-selftest.sh .claude/validation/mutant-positive-control-baseline.txt
+  # controle-positivo: o caso (b-e) roda o leitor intacto nas mesmas fixtures em que o mutante (f) tem de mudar o veredito
+  local base="${SCRIPT_DIR}/mutant-positive-control-baseline.txt" self="${SCRIPT_DIR}/lint-selftest.sh" d got want extra stale
+  if ! command -v python3 >/dev/null 2>&1; then record_skip "mutant-positive-control: python3 ausente → skip (não-SUT)"; return; fi
+  if [ ! -f "${base}" ]; then record_fail "mutant-positive-control: linha de base" "arquivo ausente: ${base}"; return; fi
+  d="$(mktemp -d)"
+  # (b)/(c)/(d)/(e) o leitor em fixtures: a família sem controle acusa; com controle, não (o controle positivo da
+  # própria catraca: sem ele, um leitor que acusa TUDO passaria no caso (b))
+  _mpc_fx() {  # $1 = nome · $2 = corpo da família
+    printf 'run_%s_selftests() {\n%s\n}\n' "$1" "$2"
+  }
+  { _mpc_fx sem_ctl '  sed '"'"'s/a/b/'"'"' "${sut}" > "${tmp}/m.sh"'
+    _mpc_fx com_ctl '  sed '"'"'s/a/b/'"'"' "${sut}" > "${tmp}/m.sh"
+  _mutant_clean_control "x" 0'
+    _mpc_fx com_decl '  # controle-positivo: o caso (a) roda a cópia limpa no mesmo dir
+  sed '"'"'s/a/b/'"'"' "${sut}" > "${tmp}/m.py"'
+    _mpc_fx decl_vazia '  # controle-positivo:
+  sed '"'"'s/a/b/'"'"' "${sut}" > "${tmp}/m.py"'
+    _mpc_fx inplace '  cp "${sut}" "${tmp}/m.sh"; sed -i '"'"'s/a/b/'"'"' "${tmp}/m.sh"'
+    _mpc_fx extrai '  sed -n '"'"'/^a/,/^b/p'"'"' "${sut}" > "${tmp}/pred.sh"'
+    _mpc_fx nada '  echo ok > "${tmp}/m.sh"'
+  } > "${d}/fx.sh"
+  got="$(_mpc_scan "${d}/fx.sh" | tr '\n' ' ')"
+  if [ "${got}" = "sem_ctl decl_vazia inplace " ]; then
+    record_pass "mutant-positive-control: (b-e) o leitor acusa sem controle, sed -i e declaração vazia; poupa controle, declaração e extração"
+  else record_fail "mutant-positive-control: (b-e) leitor em fixtures" "esperado 'sem_ctl decl_vazia inplace ', veio '${got}'"; fi
+  # (f) mutante do leitor: sem o reconhecimento do controle, o com_ctl passa a acusar (o caso b-e discrimina)
+  sed 's/^CTL = re.compile(.*/CTL = re.compile(r"ONION_MUTANTE_NUNCA_CASA")/' "${self}" > "${d}/self-mut.sh"
+  if ! cmp -s "${self}" "${d}/self-mut.sh" \
+     && [ "$(bash -c 'source <(sed -n "/^_mpc_scan() {/,/^}/p" "$1"); _mpc_scan "$2"' _ "${d}/self-mut.sh" "${d}/fx.sh" | tr '\n' ' ')" = "sem_ctl com_ctl decl_vazia inplace " ]; then
+    record_pass "mutant-positive-control: (f) mutante do leitor (sem reconhecer o controle) muda o veredito do caso (b-e)"
+  else record_fail "mutant-positive-control: (f) mutante do leitor" "o mutante não aplicou ou não mudou o veredito"; fi
+  # (g) o helper do controle positivo: verde registra ✓ e devolve 0; vermelho registra ✗ e devolve 1 (o chamador não
+  # conta os mutantes). Num subshell, para o ✗ de propósito não entrar na soma da bancada.
+  local g0 g1
+  g0="$( (PASS=0; FAIL=0; _mutant_clean_control "x" 0 >/dev/null; echo "$? ${PASS} ${FAIL}") )"
+  g1="$( (PASS=0; FAIL=0; _mutant_clean_control "x" 3 "d" >/dev/null; echo "$? ${PASS} ${FAIL}") )"
+  if [ "${g0}" = "0 1 0" ] && [ "${g1}" = "1 0 1" ]; then
+    record_pass "mutant-positive-control: (g) _mutant_clean_control: cópia limpa verde → ✓ rc 0; vermelha → ✗ rc 1"
+  else record_fail "mutant-positive-control: (g) _mutant_clean_control" "verde='${g0}' (0 1 0) vermelha='${g1}' (1 0 1)"; fi
+  # (a) a bancada viva contra a linha de base, nos DOIS sentidos
+  got="$(_mpc_scan "${self}" | sort)"
+  want="$(grep -v '^#' "${base}" | cut -f1 | grep -v '^$' | sort || true)"
+  extra="$(comm -23 <(printf '%s\n' "${got}") <(printf '%s\n' "${want}") | grep -v '^$' | tr '\n' ' ' || true)"
+  stale="$(comm -13 <(printf '%s\n' "${got}") <(printf '%s\n' "${want}") | grep -v '^$' | tr '\n' ' ' || true)"
+  if [ -n "${extra}" ]; then record_fail "mutant-positive-control: (a) família nova com mutante em cópia SEM controle positivo" "${extra}— rode a cópia limpa no arranjo do mutante (_mutant_clean_control) ou declare '# controle-positivo: <razão>'"
+  elif [ -n "${stale}" ]; then record_fail "mutant-positive-control: (a) linha de base defasada (a catraca só encolhe)" "${stale}— ganhou controle ou sumiu: tire da ${base##*/}"
+  else record_pass "mutant-positive-control: (a) bancada viva = linha de base ($(printf '%s\n' "${got}" | grep -c . || true) famílias, todas medidas pela sonda de 2026-12-08)"; fi
+  rm -rf "${d}"
+}
 run_member_path_selftests() {
   local helper="${REPO_ROOT}/.claude/utils/co-evolution/member-path.sh"
   if [ ! -f "${helper}" ]; then record_fail "member-path" "resolvedor ausente: ${helper}"; return; fi
@@ -17655,6 +17761,13 @@ run_private_name_selftests() {
   if [ "${_rc}" -eq 0 ]; then record_pass "private-name: polaridades ($(tail -1 <<< "${_out}"))"
   else record_fail "private-name: polaridades" "$(grep '✗' <<< "${_out}" | head -3 | tr '\n' ' ')"; fi
   local tmp; tmp="$(mktemp -d)" || { record_fail "private-name" "mktemp falhou"; return; }
+  # CONTROLE POSITIVO (SAC-1002, 2026-12-08): o motor acha o irmão pelo próprio dir (`${_HERE}/projection-safety.sh`).
+  # Copiado SOZINHO para o tmp, a cópia LIMPA já saía rc 1 (2 casos: a lista declarada e o modo CI), e os dois
+  # mutantes "morriam" por isso, não pelos casos deles: catraca vácua, medida pela sonda do SAC-1002. O irmão vai
+  # junto, e a cópia limpa no mesmo dir tem de passar antes de qualquer mutante contar.
+  cp "${REPO_ROOT}/.claude/validation/projection-safety.sh" "${tmp}/"
+  cp "${helper}" "${tmp}/clean.sh"; _rc=0; LC_ALL=C bash "${tmp}/clean.sh" --selftest >/dev/null 2>&1 || _rc=$?
+  _mutant_clean_control "private-name: (m0) cópia limpa ao lado do irmão" "${_rc}" || { rm -rf "${tmp}"; return; }
   # mutante 1: NÃO DERIVA (o conjunto da máquina vazio = a guarda por lista que falhou em 2026-11-04)
   sed 's/^derived = {c for c in cands if c.lower() not in fed and len(c) >= 4}$/derived = set()/' "${helper}" > "${tmp}/m1.sh"
   # mutante 2: IMPRIME O TERMO no lugar do hash
@@ -27703,11 +27816,23 @@ run_vps_exposure_selftests() {
   #    original tentava casar a alternancia inteira do `case` e o escape se perdia ao atravessar o
   #    heredoc que gerava este bloco. Agora e literal e simples: casa so `0.0.0.0:*`, que basta para
   #    provar que o predicado de bind e um alvo REAL no arquivo — que e o que este caso afirma.
+  # ⚠️ E O MUTANTE NAO RODAVA (SAC-1002, 2026-12-08): o caso so conferia que o `sed` mudou o arquivo, e
+  #    "aplicada" nao e "morta" — nenhum comportamento era julgado. Agora um `docker` dublê publica
+  #    `0.0.0.0:8080`; a copia LIMPA, no mesmo dir do mutante, tem de acusar BIND-PUBLICO (controle positivo)
+  #    e o mutante tem de calar (o predicado de bind e o que acusa).
   sed 's/0\.0\.0\.0:\*/__NUNCA_CASA__:*/' "${g}" > "$d/mut.sh"
+  cp "${g}" "$d/clean.sh"; mkdir -p "$d/bin"
+  printf '%s\n' '#!/bin/sh' 'case "$*" in' '  "ps -q") echo c0ffee ;;' \
+    "  *'{{.Ports}}'*) printf 'web\\t0.0.0.0:8080->80/tcp\\n' ;;" "  *'{{.Names}}'*) echo web ;;" 'esac' > "$d/bin/docker"
+  chmod +x "$d/bin/docker"
+  local _vc _vm
+  _vc="$(PATH="$d/bin:${PATH}" bash "$d/clean.sh" --format tsv 2>/dev/null | grep -c $'^HARD\tBIND-PUBLICO\tweb' || true)"
+  _vm="$(PATH="$d/bin:${PATH}" bash "$d/mut.sh" --format tsv 2>/dev/null | grep -c $'^HARD\tBIND-PUBLICO' || true)"
   if cmp -s "${g}" "$d/mut.sh"; then
     record_fail "vps-exposure: (c)" "GUARDA-DA-GUARDA: a mutacao NAO foi aplicada (arquivos identicos) — o sed virou no-op"
-  else
-    record_pass "vps-exposure: (c) MUTATION aplicada — o predicado de bind e um alvo real no arquivo"
+  elif _mutant_clean_control "vps-exposure: (c0) copia limpa acusa o bind 0.0.0.0 do docker duble" "$([ "${_vc}" = 1 ]; echo $?)" "BIND-PUBLICO=${_vc} (esperado 1)"; then
+    if [ "${_vm}" = 0 ]; then record_pass "vps-exposure: (c) o mutante sem o predicado de bind cala o BIND-PUBLICO que a copia limpa acusa"
+    else record_fail "vps-exposure: (c)" "o mutante sem o predicado ainda acusa (BIND-PUBLICO=${_vm}) — o predicado nao e load-bearing"; fi
   fi
   rm -rf "$d"
 }
@@ -37714,6 +37839,7 @@ _family run_forced_model_selftests
 _family run_pre_push_selftests
 _family run_resolve_target_selftests
 _family run_member_path_selftests
+_family run_mutant_positive_control_selftests
 _family run_private_name_selftests
 
 # Modo reconcile-inputs — insumos determinísticos do /meta:co-announce --reconcile (conciliação de backlog).
@@ -64758,6 +64884,13 @@ run_mcp_onion_kg_selftests() {
     record_pass "mcp-onion-kg: (a) servidor real por HTTP — ${want_total} casos (401, raiz inválida, -efoo, kg_node, frescor)"
   else record_fail "mcp-onion-kg: (a) harness" "rc=${rc}: $(grep -E '^(FAIL|TOTAL)' <<< "${o}" | head -4 | tr '\n' '|') ${o:0:200}"; fi
   local old new want mo mrc
+  # CONTROLE POSITIVO (SAC-1002): o --mutate copia o servidor para outra árvore git; o caso (a) prova o servidor NO
+  # LUGAR, não na árvore do mutante. A mutação IDENTIDADE (âncora → ela mesma) monta o MESMO arranjo sem mudar nada
+  # e tem de sair verde: sem isto, uma árvore que quebra (import, symlink, git) faria todo mutante "morder".
+  if mo="$(LC_ALL=C python3 -I -B "${h}" --mutate '    if not TOKEN:' '    if not TOKEN:' 2>&1)"; then mrc=0; else mrc=$?; fi
+  _mutant_clean_control "mcp-onion-kg: (m0) cópia limpa na árvore do mutante" "$(
+    [ "${mrc}" -eq 0 ] && grep -qE "^TOTAL ${want_total} " <<< "${mo}" && ! grep -q '^FAIL ' <<< "${mo}"; echo $?)" \
+    "rc=${mrc} $(grep -E '^(FAIL|TOTAL)' <<< "${mo}" | head -3 | tr '\n' '|')" || return 0
   while IFS=$'\x1f' read -r old new want; do
     [ -n "${old}" ] || continue
     if mo="$(LC_ALL=C python3 -I -B "${h}" --mutate "${old}" "${new}" 2>&1)"; then mrc=0; else mrc=$?; fi
@@ -64877,8 +65010,16 @@ print(1 if d > 64 else 0)' 2>/dev/null)"
   # byte). Re-rodá-la por mutante dobraria ~12 s em cada um dos 67 (medido em 2026-10-27). Sem o (a) verde, o helper
   # roda a linha de base, e ela recusa (rc 5).
   local baseline_proven=""
-  [ "${rc}" -eq 0 ] && grep -qE "^TOTAL ${want_total} " <<< "${o}" && ! grep -q '^FAIL ' <<< "${o}" && baseline_proven="o caso (a) da família, verde"
   sb="$(TMPDIR=/tmp mktemp -d)"
+  # CONTROLE POSITIVO NO ARRANJO DOS MUTANTES (SAC-1002, 2026-12-08): o (a) roda o servidor NO LUGAR; os mutantes
+  # rodam uma CÓPIA em mktemp (--server). A linha de base que dispensa a re-rodada por mutante tem de ser a da CÓPIA
+  # limpa no mesmo arranjo, senão uma cópia que quebra fora do lugar faria todo mutante "morder" por acidente.
+  mkdir "${sb}/clean"; cat "${srv}" > "${sb}/clean/server.py"
+  local oc rcc=0
+  oc="$(LC_ALL=C python3 -I -B "${h}" --server "${sb}/clean/server.py" --code-root "${REPO_ROOT}" 2>&1)" || rcc=$?
+  _mutant_clean_control "mcp-onion-kg-writer: (m0) cópia limpa do servidor no arranjo dos mutantes" \
+    "$([ "${rcc}" -eq 0 ] && grep -qE "^TOTAL ${want_total} " <<< "${oc}" && ! grep -q '^FAIL ' <<< "${oc}"; echo $?)" \
+    "rc=${rcc} $(grep -E '^(FAIL|TOTAL)' <<< "${oc}" | head -3 | tr '\n' '|')" && baseline_proven="a cópia limpa (m0), verde no mesmo arranjo"
   while IFS=$'\x1f' read -r old new want; do
     [ -n "${old}" ] || continue
     i=$((i + 1)); d="${sb}/m${i}"; mkdir "${d}"
