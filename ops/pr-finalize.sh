@@ -113,8 +113,8 @@ RES="docs/evolution/review/$(printf '%s' "${BR}" | tr / -).md"
 # escopo" e o motor aceitava — maior M3 do Elenxo). Número real se houver; 0 se ainda não há PR.
 PRNUM="$(gh pr list --head "${BR}" --state open --json number --jq '.[0].number' 2>/dev/null || true)"
 _ci() { GITHUB_EVENT_NAME=pull_request GITHUB_HEAD_REF="${BR}" GITHUB_REF_NAME="${PRNUM:-0}/merge" "$@"; }
-_base() {  # a MESMA base da guarda do resíduo: origin/main, com fallback para main local
-  git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null
+_base() {  # a MESMA base do hash de código: a branch-alvo resolvida (SAC-1052; no core, origin/main), com fallback para main
+  onion_r56_merge_base HEAD
 }
 _codehash() {  # identidade do CÓDIGO do índice contra a base, SEM o resíduo e SEM as projeções geradas.
   # `git patch-id --stable` (maior 4 do Elenxo 2): a 1ª forma hasheava o diff cru, e a linha `index` e o
@@ -420,6 +420,13 @@ _ovo_exempt() {  # rc 0 = a GUARDA declara este PR isento do resíduo (edita SÓ
     <<< "$(_ci bash .claude/validation/review-artifact-check.sh . 2>&1)"
 }
 
+_twin_ok() {  # rc 0 = a GUARDA aceita o resíduo da MÃE para este gêmeo (SAC-1052, decisão O1): sem resíduo próprio, o
+  # código do gêmeo é o revisado na mãe. A mesma pergunta à guarda nos DOIS pontos que exigem resíduo, como o _ovo_exempt.
+  # Nada se carimba: o resíduo é da mãe, e o carimbo dela já é a prova.
+  [ ! -f "${RES}" ] || return 1
+  grep -qF 'casando com o código deste gêmeo (O1)' <<< "$(_ci bash .claude/validation/review-artifact-check.sh . 2>&1)"
+}
+
 _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo a guarda calcula o hash
   # SOBRE O ÍNDICE (--cached) e exclui o próprio resíduo — então carimbar ANTES do commit faz o
   # pre-commit já encontrar o resíduo casando. A 1ª versão commitava as projeções e SÓ DEPOIS carimbava:
@@ -433,6 +440,10 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
   # Aceita SÓ esse rótulo, e o declara: qualquer outro "fora de escopo" segue recusado.
   if _ovo_exempt; then
     echo "PR-FINALIZE: isenção declarada pela guarda do resíduo: PR-edita-o-proprio-revisor(ovo-galinha) — sem carimbo; a prova é o PR seguinte" >&2
+    return 0
+  fi
+  if _twin_ok; then
+    echo "PR-FINALIZE: gêmeo sem resíduo próprio: a guarda aceitou o resíduo da mãe pela identidade do código (O1, SAC-1052) — sem carimbo" >&2
     return 0
   fi
   [ -f "${RES}" ] || die "resíduo ausente: ${RES} — escreva a passada adversarial (REGRA 56) e rode de novo"
@@ -482,6 +493,8 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
 #     para ele ser preenchido. Com resíduo: `--schema` confere o frontmatter em milissegundos.
 if [ -f .claude/validation/review-artifact-check.sh ] && [ ! -f "${RES}" ] && _ovo_exempt; then
   echo "PR-FINALIZE: isenção declarada pela guarda do resíduo: PR-edita-o-proprio-revisor(ovo-galinha) — sem resíduo e sem esquema a conferir" >&2
+elif [ -f .claude/validation/review-artifact-check.sh ] && _twin_ok; then
+  echo "PR-FINALIZE: gêmeo sem resíduo próprio: vale o resíduo da mãe, cujo código é o deste PR (O1, SAC-1052) — sem esquema a conferir" >&2
 elif [ -f .claude/validation/review-artifact-check.sh ]; then
   if [ ! -f "${RES}" ]; then
     [ "${CHECK}" = 1 ] && die "resíduo ausente: ${RES} — gere com 'bash .claude/validation/review-artifact-check.sh --skeleton > ${RES}' e preencha (o --check não escreve)"

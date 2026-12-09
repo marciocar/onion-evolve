@@ -408,7 +408,20 @@ ART="${REVIEW_DIR}/${SLUG}.md"
 # que sobra e o que quebra.
 # `:${ART}` le o INDICE; `HEAD:${ART}` le o commit. Arvore suja -> indice; limpa -> HEAD.
 if git diff --quiet HEAD 2>/dev/null; then _ART_REF="HEAD:${ART}"; else _ART_REF=":${ART}"; fi
+# O GÊMEO DO HOTFIX (SAC-1052, decisão O1 do maestro, 2026-12-09): sem resíduo próprio, a branch na convenção fechada
+# (`hotfix-twin/<n>`, `<mãe>-develop`) vale pelo resíduo da mãe SÓ se o reviewed_code_sha256 dela bate com o código
+# deste PR (onion_r56_twin_check, na lib). Não bate: recusa nomeando o porquê, e o resíduo próprio segue exigido.
+_TW_RC=3; _TW_OUT=""
+if ! git cat-file -e "${_ART_REF}" 2>/dev/null && [ -r "${_SELF_DIR}/onion-regen-lib.sh" ]; then
+  _TW_OUT="$( . "${_SELF_DIR}/onion-regen-lib.sh" && onion_r56_twin_check "${BRANCH}" )" && _TW_RC=0 || _TW_RC=$?
+fi
+if [ "${_TW_RC}" = 0 ]; then
+  _out SOFT GEMEO-DA-MAE "${ART}" "PR #${PR_NUM}: gêmeo sem resíduo próprio; vale o da mãe (${_TW_OUT% *}), cujo reviewed_code_sha256 bate com o código deste PR (${_TW_OUT##* }) (O1, SAC-1052)"
+  [ "${FORMAT}" = tsv ] || printf '  ✅ PR #%s: revisão da mãe em %s, casando com o código deste gêmeo (O1)\n' "${PR_NUM}" "${_TW_OUT% *}"
+  exit 0
+fi
 if ! git cat-file -e "${_ART_REF}" 2>/dev/null; then
+  [ "${_TW_RC}" = 1 ] && _out HARD GEMEO-CODIGO-DIFERENTE "${ART}" "o resíduo da mãe não vale para este gêmeo: ${_TW_OUT}"
   _out HARD ARTEFATO-AUSENTE "${ART}" "PR #${PR_NUM} aberto e sem resíduo de revisão. Rode a passada adversarial e registre o resultado em ${ART} (campos: reviewed_diff_sha256 · findings_total · findings_real · findings_blocking (opcional, ≤ real) · tokens · duration_min · verdict — este ultimo em vocabulario FECHADO: APPROVED | FIXED | REJECTED | REJECTED_AND_FIXED | NO_FINDINGS; a narrativa vai em 'nota:', e 'elenxo: true|false' declara se houve passada adversarial). O hash deste diff é ${DIFF_SHA}."
   [ "${FORMAT}" = tsv ] || printf '  (o verde do onion-review é soft-pass — não substitui esta passada)\n'
   exit 1

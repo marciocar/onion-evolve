@@ -37653,6 +37653,123 @@ _family run_review_mode_selftests
 _family run_empty_result_guard_selftests
 _family run_review_artifact_selftests
 
+# Modo r56-twin-residue (SAC-1052, decisão O1 do maestro, 2026-12-09) — o GÊMEO do hotfix (`hotfix-twin/<n>` ou
+# `<mãe>-develop`) sem resíduo próprio vale pelo resíduo da MÃE só se o reviewed_code_sha256 dela bate com o código do
+# gêmeo contra a base DELE (a integração resolvida; a mãe, contra a produção). Repo de brinquedo em GitFlow: a develop
+# anda e a mãe nasce da main. Casos: (a) cherry-pick limpo aceita (SOFT GEMEO-DA-MAE, ✅ «(O1)» no modo humano);
+# (b) o sufixo -develop aceita; (c) código diferente recusa (HARD GEMEO-CODIGO-DIFERENTE + ARTEFATO-AUSENTE); (d) nome
+# fora da convenção não procura; (e) verdict REJECTED da mãe recusa; (f) mãe sem reviewed_code_sha256 recusa; (g) o
+# resíduo da mãe trazido no próprio gêmeo vale (busca no índice); (h) a mãe mergeada e apagada: acha na produção.
+# Mais o mapa da convenção, a base do core (main) e o par guarda × pr-finalize. Mutante por condição.
+run_r56_twin_residue_selftests() {
+  _tw_run() {  # $1 = dir com a guarda, a lib e os resolvedores → "OK" ou "FALHA …"
+    local _g="$1" _w; _w="$(mktemp -d)"
+    (
+      set -uo pipefail
+      unset GITHUB_HEAD_REF GITHUB_BASE_REF GITHUB_EVENT_NAME GITHUB_REF_NAME ONION_R56_BASE ONION_CYCLE_PREPR_GATE
+      mkdir -p "${_w}/bin" "${_w}/r" && cd "${_w}/r" || { echo "FALHA sandbox: cd"; exit 0; }
+      printf '#!/usr/bin/env bash\nexit 1\n' > "${_w}/bin/gh" && chmod +x "${_w}/bin/gh"
+      export PATH="${_w}/bin:${PATH}"
+      git init -q -b main && git config user.email t@t && git config user.name t
+      mkdir -p .claude/validation docs/evolution/review && printf 'v1\nlinha2\n' > .claude/validation/alvo.sh && echo b0 > b.txt
+      git add -A && git commit -qm base
+      local o rc
+      o="$( . "${_g}/onion-regen-lib.sh" && onion_r56_base_branch feat/x && onion_r56_base_branch hotfix-twin/x )"
+      [ "${o}" = $'main\nmain' ] || { echo "FALHA core: sem GitFlow a base tem de ser main, deu: ${o}"; exit 0; }
+      git config gitflow.branch.develop develop && git config gitflow.branch.master main
+      git checkout -qb develop && echo d1 > d.txt && git add d.txt && git commit -qm "develop anda"
+      git checkout -q main && git checkout -qb hotfix/fix1 && printf 'v2 cura\nlinha2\n' > .claude/validation/alvo.sh && git commit -qam cura
+      local C R CODE; C="$(git rev-parse HEAD)"; R=docs/evolution/review/hotfix-fix1.md
+      CODE="$( . "${_g}/onion-regen-lib.sh" && onion_codehash "${R}" )"
+      grep -qE '^[0-9a-f]{64}$' <<< "${CODE}" || { echo "FALHA hash da mãe: ${CODE}"; exit 0; }
+      _res() {  # $1 = verdict, $2 = linha do reviewed_code (vazia = sem o campo)
+        printf -- '---\nbranch: hotfix/fix1\npr: 6\nreviewed_diff_sha256: %064d\n%sfindings_total: 1\nfindings_real: 0\ntokens: 1000\nduration_min: 1\nverdict: %s\nelenxo: true\n---\n\n# revisao\n' 1 "$2" "$1" > "${R}"
+      }
+      _res APPROVED "reviewed_code_sha256: ${CODE}"$'\n' && git add "${R}" && git commit -qm review
+      git update-ref refs/remotes/origin/main main && git update-ref refs/remotes/origin/develop develop
+      git update-ref refs/remotes/origin/hotfix/fix1 hotfix/fix1
+      _gr() { rc=0; o="$(GITHUB_EVENT_NAME=pull_request GITHUB_HEAD_REF="$1" GITHUB_REF_NAME=7/merge bash "${_g}/review-artifact-check.sh" . ${2:-} 2>&1)" || rc=$?; }
+      _twin() {  # $1 = branch nova a partir da develop, com o cherry-pick da cura
+        git checkout -q develop && { git branch -qD "$1" 2>/dev/null || true; } && git checkout -qb "$1" origin/develop && git cherry-pick -x "${C}" >/dev/null 2>&1
+      }
+      # o mapa da convenção (fechada)
+      o="$( . "${_g}/onion-regen-lib.sh"; for b in hotfix-twin/a hotfix/a-develop feat/x -develop x/-develop hotfix-twin/; do printf '%s=%s;' "$b" "$(onion_r56_twin_parent "$b" || echo NAO)"; done )"
+      [ "${o}" = "hotfix-twin/a=hotfix/a;hotfix/a-develop=hotfix/a;feat/x=NAO;-develop=NAO;x/-develop=NAO;hotfix-twin/=NAO;" ] \
+        || { echo "FALHA convenção: ${o}"; exit 0; }
+      # (a) o gêmeo por cherry-pick limpo aceita
+      _twin hotfix-twin/fix1; _gr hotfix-twin/fix1 --format=tsv
+      { [ "${rc}" = 0 ] && grep -q $'^SOFT\tGEMEO-DA-MAE\t' <<< "${o}"; } || { echo "FALHA a rc=${rc}: ${o}"; exit 0; }
+      _gr hotfix-twin/fix1
+      grep -qF 'casando com o código deste gêmeo (O1)' <<< "${o}" || { echo "FALHA a (humano, o pr-finalize lê esta linha): ${o}"; exit 0; }
+      # (b) o sufixo -develop aceita (o gêmeo mira a integração, mesmo com prefixo hotfix/)
+      _twin hotfix/fix1-develop; _gr hotfix/fix1-develop --format=tsv
+      { [ "${rc}" = 0 ] && grep -q $'^SOFT\tGEMEO-DA-MAE\t' <<< "${o}"; } || { echo "FALHA b rc=${rc}: ${o}"; exit 0; }
+      # (c) o gêmeo que mudou código ao resolver o conflito recusa
+      printf 'extra\n' >> .claude/validation/alvo.sh && git commit -qam conflito-resolvido
+      _gr hotfix/fix1-develop --format=tsv
+      { [ "${rc}" = 1 ] && grep -q $'^HARD\tGEMEO-CODIGO-DIFERENTE\t' <<< "${o}" && grep -q $'^HARD\tARTEFATO-AUSENTE\t' <<< "${o}"; } \
+        || { echo "FALHA c rc=${rc}: ${o}"; exit 0; }
+      # (d) fora da convenção não procura, mesmo com o mesmo código
+      _twin hotfix-copy/fix1; _gr hotfix-copy/fix1 --format=tsv
+      { [ "${rc}" = 1 ] && grep -q $'^HARD\tARTEFATO-AUSENTE\t' <<< "${o}" && ! grep -q 'GEMEO' <<< "${o}"; } || { echo "FALHA d rc=${rc}: ${o}"; exit 0; }
+      # (g) o resíduo da mãe trazido no gêmeo vale, sem a ref da mãe (a busca começa no índice)
+      git checkout -q develop && git branch -qD hotfix-twin/fix1 && git checkout -qb hotfix-twin/fix1 origin/develop
+      git cherry-pick -x "${C}" hotfix/fix1 >/dev/null 2>&1
+      git update-ref -d refs/remotes/origin/hotfix/fix1 && git branch -qm hotfix/fix1 hotfix/fix1-off
+      _gr hotfix-twin/fix1 --format=tsv
+      { [ "${rc}" = 0 ] && grep -q $'^SOFT\tGEMEO-DA-MAE\t' <<< "${o}"; } || { echo "FALHA g rc=${rc}: ${o}"; exit 0; }
+      git branch -qm hotfix/fix1-off hotfix/fix1
+      # (h) a mãe mergeada na produção e apagada: acha o resíduo em origin/main
+      git checkout -q main && git merge -q --no-ff -m merge-hotfix hotfix/fix1 && git update-ref refs/remotes/origin/main main
+      git branch -qD hotfix/fix1 && _twin hotfix-twin/fix1; _gr hotfix-twin/fix1 --format=tsv
+      { [ "${rc}" = 0 ] && grep -q $'^SOFT\tGEMEO-DA-MAE\t' <<< "${o}"; } || { echo "FALHA h rc=${rc}: ${o}"; exit 0; }
+      # (e) verdict REJECTED da mãe recusa; (f) mãe sem reviewed_code_sha256 recusa
+      git checkout -q main && _res REJECTED "reviewed_code_sha256: ${CODE}"$'\n' && git commit -qam rejeitada && git update-ref refs/remotes/origin/main main
+      _twin hotfix-twin/fix1; _gr hotfix-twin/fix1 --format=tsv
+      { [ "${rc}" = 1 ] && grep -q $'^HARD\tGEMEO-CODIGO-DIFERENTE\t.*verdict' <<< "${o}"; } || { echo "FALHA e rc=${rc}: ${o}"; exit 0; }
+      git checkout -q main && _res APPROVED "" && git commit -qam sem-code && git update-ref refs/remotes/origin/main main
+      _twin hotfix-twin/fix1; _gr hotfix-twin/fix1 --format=tsv
+      { [ "${rc}" = 1 ] && grep -q $'^HARD\tGEMEO-CODIGO-DIFERENTE\t.*reviewed_code_sha256' <<< "${o}"; } || { echo "FALHA f rc=${rc}: ${o}"; exit 0; }
+      echo OK
+    ) > "${_w}/out" 2>&1
+    tail -1 "${_w}/out"; rm -rf "${_w}"
+  }
+  _tw_dir() {  # $1 = dir novo com cópias intactas da guarda, da lib e dos resolvedores
+    local f; for f in review-artifact-check.sh onion-regen-lib.sh resolve-integration-branch.sh resolve-production-branch.sh; do
+      cp "${REPO_ROOT}/.claude/validation/${f}" "$1/" || return 1; done
+  }
+  local _v="${REPO_ROOT}/.claude/validation" _o _ok=1 _d; _d="$(mktemp -d)"
+  _o="$(_tw_run "${_v}")"
+  if [ "${_o}" = OK ]; then _ok=0; record_pass "r56-twin: o gêmeo aceita o resíduo da mãe só com o mesmo código contra a base dele (a,b,g,h); código diferente, verdict REJECTED e mãe sem reviewed_code_sha256 recusam (c,e,f); fora da convenção não procura (d); sem GitFlow a base é main"
+  else record_fail "r56-twin: o gêmeo do hotfix e o resíduo da mãe" "${_o}"; fi
+  # o par guarda × pr-finalize: a linha que o _twin_ok do motor procura é a que a guarda imprime
+  if grep -qF 'casando com o código deste gêmeo (O1)' "${_v}/review-artifact-check.sh" \
+     && grep -qF "grep -qF 'casando com o código deste gêmeo (O1)'" "${REPO_ROOT}/ops/pr-finalize.sh"; then
+    record_pass "r56-twin: par guarda × pr-finalize (a linha do aceite do gêmeo é a mesma nos dois)"
+  else record_fail "r56-twin: par guarda × pr-finalize" "a linha do aceite do gêmeo diverge entre review-artifact-check.sh e ops/pr-finalize.sh (ou um lado a perdeu)"; fi
+  # mutantes: (arquivo, sed, rótulo)
+  local _m _f _s _l _mrc
+  while IFS='|' read -r _f _s _l; do
+    [ -n "${_f}" ] || continue
+    rm -rf "${_d}" && mkdir -p "${_d}" && _tw_dir "${_d}" || { record_fail "r56-twin: MUT ${_l}" "não copiei os artefatos"; continue; }
+    sed -i "${_s}" "${_d}/${_f}"
+    _mrc=1; [ "$(_tw_run "${_d}")" = OK ] && _mrc=0
+    _prove_mutation "r56-twin: MUT ${_l}" "${_v}/${_f}" "${_d}/${_f}" "${_ok}" "${_mrc}"
+  done <<'MUTS'
+onion-regen-lib.sh|s/^  \[ "\${code}" = "\${rcode}" \] \\$/  true \\/|sem comparar o hash do gêmeo com o da mãe (c)
+onion-regen-lib.sh|/^onion_r56_twin_parent()/,/^}/ s/^    \*) return 1 ;;$/    *) m="hotfix\/${b#*\/}" ;;/|convenção aberta a qualquer prefixo (d)
+onion-regen-lib.sh|s/^  case " APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS " in/  case " APPROVED FIXED REJECTED_AND_FIXED NO_FINDINGS ${verd} " in/|sem conferir o verdict da mãe (e)
+onion-regen-lib.sh|s/^  for r in "origin\/\${b}" "\${b}" origin\/main main; do$/  for r in origin\/main main; do/|base fixa em origin-main (a)
+onion-regen-lib.sh|s/^  if onion_r56_twin_parent "\${br}" >\/dev\/null; then r=/  if false; then r=/|o gêmeo com prefixo hotfix medido contra a produção (b)
+onion-regen-lib.sh|s/^  for r in "" "origin\/\${m}"/  for r in "origin\/${m}"/|sem procurar no índice do gêmeo (g)
+onion-regen-lib.sh|s/^  LC_ALL=C grep -qE '^\[0-9a-f\]{64}\$' <<< "\${rcode}" \\$/  true \\/|sem exigir o reviewed_code_sha256 carimbado (f)
+review-artifact-check.sh|s/^if \[ "\${_TW_RC}" = 0 \]; then$/if false; then/|a guarda sem o caminho do gêmeo (a)
+review-artifact-check.sh|s/^  \[ "\${_TW_RC}" = 1 \] \&\& _out HARD GEMEO-CODIGO-DIFERENTE/  false \&\& _out HARD GEMEO-CODIGO-DIFERENTE/|a recusa do gêmeo sem dizer o porquê (c)
+MUTS
+  rm -rf "${_d}"
+}
+_family run_r56_twin_residue_selftests
+
 # Modo cycle-completion — métrica de ciclos concluídos vs abandonados (D5 instrumentação,
 # barato-primeiro). Classifica done/open-stale/no-signal e mantém o SEM-sinal FORA do
 # denominador (o metric é honesto sobre o gap de schema do STATE.md que ele mesmo mede).
