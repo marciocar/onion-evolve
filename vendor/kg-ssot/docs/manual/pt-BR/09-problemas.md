@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/09-troubleshooting.md sha256:d6172acb5b1d36b1 -->
+<!-- translation-of: docs/manual/09-troubleshooting.md sha256:35e98eb3b436fdfb -->
 # 9. Solução de problemas
 
 [English](../09-troubleshooting.md) | **Português (Brasil)**
@@ -7,7 +7,9 @@
 
 [← Receitas](08-receitas.md) · [Índice](README.md) · [Glossário →](10-glossario.md)
 
-Rode `kg_validate.py --where <arquivo>` primeiro. Ele diz o código e o nó.
+Rode `kg_validate.py --where <arquivo>` primeiro. Ele diz o código e o nó. Para ler sobre um código sem ter o arquivo
+à mão, rode `kg_validate.py --explain <código>`. Ele dá a severidade, o conserto, o exemplo de `spec/examples/` que o
+mostra e a seção deste capítulo (o `--format json` dá o mesmo num objeto).
 
 ## Códigos MUST comuns
 
@@ -37,7 +39,7 @@ A lista completa, com a forma de cada código, está em
 
 | Código | Como resolver |
 |---|---|
-| `yaml.unquoted-date` | Ponha as datas entre aspas: `"2026-10-12"` |
+| `yaml.unquoted-date` | Ponha as datas entre aspas: `"2026-10-12"`. O `kg_migrate.py dates plan` lista cada uma pela linha, e o `dates apply` põe as aspas nas que estão num lugar de data do contrato (casado pelo caminho, nunca só pelo nome) |
 | `yaml.unsafe-integer` | Um número inteiro passa de ±(2^53−1), e um leitor JavaScript perde o valor exato. Grave-o como texto, entre aspas. No `.kg.json`, reprova |
 | `yaml.lone-surrogate` | O texto tem um surrogate solto (U+D800 a U+DFFF sem o par). Corrija o texto. No `.kg.json`, reprova |
 | `yaml.depth-over-128` | O arquivo aninha mais de 128 coleções. Achate a estrutura. No `.kg.json`, reprova |
@@ -50,6 +52,18 @@ A lista completa, com a forma de cada código, está em
 | `integrity.refutes-unreconciled` | O nó recebe `REFUTES` e segue valendo: o grafo afirma e refuta a mesma coisa. Se a refutação procede, mude o status do alvo para `refuted` ou `superseded`. Se não procede, tire a aresta ou mude o status de quem refuta. É aviso; não há versão maior prevista que o faça reprovar |
 | `integrity.verified-before-fact` | `verified_at` anterior a `valid_from`. Se o fato tem vigência futura (uma norma lida antes de entrar em vigor), o aviso é esperado e pode ficar na linha de base do gate. Se não, as datas estão trocadas: `valid_from` é quando o fato passou a valer, e `verified_at`, quando você o conferiu |
 | `integrity.testimony-in-prod` | Meça e troque a classe para `measurement`, ou aceite o risco à vista |
+
+## Códigos das conferências de corpus
+
+O leitor nunca abre outros arquivos, então alguns códigos `integrity.*` saem de uma ferramenta que lê o repositório,
+com o rc 1 dela. O `kg_validate.py --explain` os dá com a severidade `CHECK` e nomeia a ferramenta.
+
+| Código | Ferramenta | Como consertar |
+|---|---|---|
+| `integrity.trace-target-missing` | `kg_trace.py check` | Aponte o `trace:` para onde o arquivo está agora, ou para o commit que o tinha |
+| `integrity.trace-locator-*` · `trace-quote-missing` · `trace-sha256-mismatch` · `trace-node-sha256-mismatch` | `kg_trace.py check` | O `provenance` não bate mais com a fonte: leia a fonte de novo e atualize o locator, a citação ou o hash |
+| `integrity.projection-id-missing` · `projection-unanchored` | `kg_trace.py projection` | Cite um id de nó que existe, ou ancore o bloco de prosa num |
+| `integrity.criterion-digest` · `criterion-ref-unreadable` · `criterion-malformed` | `kg_criterion.py check` | Conserte a versão do critério: o `sha256`, o `ref` ou a forma dela |
 
 ## O gate
 

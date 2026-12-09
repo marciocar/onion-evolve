@@ -4,7 +4,9 @@
 
 [← Recipes](08-recipes.md) · [Index](README.md) · [Glossary →](10-glossary.md)
 
-Run `kg_validate.py --where <file>` first. It tells you the code and the node.
+Run `kg_validate.py --where <file>` first. It tells you the code and the node. To read about one code without a
+file at hand, run `kg_validate.py --explain <code>`. It gives the severity, the fix, the example in `spec/examples/`
+that shows it, and the section of this chapter (`--format json` gives the same as one object).
 
 ## Common MUST codes
 
@@ -34,7 +36,7 @@ The full list, with the shape of each code, is in
 
 | Code | How to fix it |
 |---|---|
-| `yaml.unquoted-date` | Put dates in quotes: `"2026-10-12"` |
+| `yaml.unquoted-date` | Put dates in quotes: `"2026-10-12"`. `kg_migrate.py dates plan` lists each one by line, and `dates apply` quotes the ones in a date place of the contract (matched by its path, never by the name alone) |
 | `yaml.unsafe-integer` | An integer goes past ±(2^53−1), and a JavaScript reader loses the exact value. Write it as text, in quotes. In `.kg.json`, it fails |
 | `yaml.lone-surrogate` | The text has a lone surrogate (U+D800 to U+DFFF without its pair). Fix the text. In `.kg.json`, it fails |
 | `yaml.depth-over-128` | The file nests more than 128 collections. Flatten the structure. In `.kg.json`, it fails |
@@ -47,6 +49,18 @@ The full list, with the shape of each code, is in
 | `integrity.refutes-unreconciled` | The node receives `REFUTES` and is still live: the graph asserts and refutes the same thing. If the refutation holds, change the target's status to `refuted` or `superseded`. If it does not, remove the edge or change the status of the refuting node. It is a warning; no major version that would make it fail is planned |
 | `integrity.verified-before-fact` | `verified_at` is earlier than `valid_from`. If the fact takes effect in the future (a regulation read before it comes into force), the warning is expected and can stay in the gate baseline. If not, the dates are swapped: `valid_from` is when the fact started to hold, and `verified_at` is when you checked it |
 | `integrity.testimony-in-prod` | Measure it and change the class to `measurement`, or accept the risk in plain sight |
+
+## Codes from the corpus checks
+
+The reader never opens other files, so a few `integrity.*` codes come from a tool that reads the repository, with
+that tool's rc 1. `kg_validate.py --explain` reports them as severity `CHECK` and names the tool.
+
+| Code | Tool | How to fix it |
+|---|---|---|
+| `integrity.trace-target-missing` | `kg_trace.py check` | Point `trace:` to where the file is now, or to the commit that had it |
+| `integrity.trace-locator-*` · `trace-quote-missing` · `trace-sha256-mismatch` · `trace-node-sha256-mismatch` | `kg_trace.py check` | The `provenance` no longer matches its source: read the source again and update the locator, the quote or the hash |
+| `integrity.projection-id-missing` · `projection-unanchored` | `kg_trace.py projection` | Cite a node id that exists, or anchor the prose block on one |
+| `integrity.criterion-digest` · `criterion-ref-unreadable` · `criterion-malformed` | `kg_criterion.py check` | Fix the criterion version: its `sha256`, its `ref`, or its shape |
 
 ## The gate
 

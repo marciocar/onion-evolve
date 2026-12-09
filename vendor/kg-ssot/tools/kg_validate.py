@@ -64,6 +64,7 @@ import functools
 import hashlib
 import json
 import math
+import os
 import pathlib
 import subprocess
 import sys
@@ -2047,6 +2048,10 @@ MESSAGES = {
     "parse.root-not-mapping": "The root of the file is not a map (meta, nodes, edges).",
     "integrity.duplicate-id": "Two nodes have the same id.",
     "integrity.orphan-node": "The node has no edge: it stands alone in the graph.",
+    "integrity.dangling-from": "The edge starts at an id (from) that is not a node of this file.",
+    "integrity.dangling-to": "The edge ends at an id (to) that is not a node of this file.",
+    "integrity.dangling-trigger": "The trigger of the TRANSITIONS edge is an id that is not a node of this file.",
+    "integrity.dangling-on": "The legacy on key of the edge is an id that is not a node of this file.",
     "integrity.dangling-external": "The external end points to a file or an id that does not exist in the corpus.",
     "integrity.dangling-external-local": "The local end of the external edge does not exist in this file.",
     "integrity.testimony-in-prod": "The node is in PROD, but its only basis is testimony.",
@@ -2843,6 +2848,238 @@ def hint_of(code, place=None, doc=None, path=None, schemas=None):
     return family_hint(code, schemas, _node_type_at(doc, path) if doc is not None else None)
 
 
+# ── o --explain (4.69, SAC-1043): o código explicado sem ler arquivo ─────────────────────────────────────────────────
+# A severidade de um código vem de quem o emite, a mesma separação da saída: o parse, a integridade estrutural
+# (integrity_located) e a chave on reprovam (MUST); a coerência (coherence_located) e os pontos do perfil YAML avisam
+# (SHOULD); o form.* vale pelo schema que tem a regra (o MUST, o SHOULD, ou os dois, quando a mesma forma reprova num
+# caso e avisa noutro). Alguns códigos de integridade não saem do leitor, que não toca o disco: saem de uma ferramenta
+# de corpus (CORPUS_CHECK_CODES), com o rc 1 dela.
+
+INTEGRITY_MUST_CODES = frozenset({  # os códigos de integrity_located(), a integridade que reprova
+    "integrity.duplicate-id", "integrity.dangling-from", "integrity.dangling-to", "integrity.dangling-trigger",
+    "integrity.dangling-on", "integrity.dangling-external", "integrity.dangling-external-local",
+    "integrity.orphan-node"})
+MUST_PROFILE_CODES = frozenset({"yaml.forbidden-key-on"})  # a chave on, cobrada em code_counts()
+SHOULD_PROFILE_CODES = frozenset({"yaml.unquoted-date", "yaml.unsafe-integer", "yaml.lone-surrogate",
+                                  "yaml.depth-over-128"})  # warning_counts() e yaml_profile_warnings()
+CORPUS_CHECK_CODES = {  # o que só uma ferramenta de corpus emite: o leitor não lê o disco
+    "integrity.trace-target-missing": "kg_trace.py check",
+    "integrity.trace-locator-missing": "kg_trace.py check",
+    "integrity.trace-locator-unreadable": "kg_trace.py check",
+    "integrity.trace-locator-out-of-range": "kg_trace.py check",
+    "integrity.trace-quote-missing": "kg_trace.py check",
+    "integrity.trace-sha256-mismatch": "kg_trace.py check",
+    "integrity.trace-node-sha256-mismatch": "kg_trace.py check",
+    "integrity.projection-id-missing": "kg_trace.py projection",
+    "integrity.projection-unanchored": "kg_trace.py projection",
+    "integrity.criterion-digest": "kg_criterion.py check",
+    "integrity.criterion-ref-unreadable": "kg_criterion.py check",
+    "integrity.criterion-malformed": "kg_criterion.py check",
+}
+# o exemplo de spec/examples que mostra o conserto do código; o código fora do mapa aponta o exemplo mínimo. Um mapa
+# escrito à mão: derivado do schema, ele erraria em silêncio, e o teste confere que todo caminho existe
+EXPLAIN_DEFAULT_EXAMPLE = "spec/examples/minimal.kg.yaml"
+EXPLAIN_EXAMPLES = {
+    "form.required.node.provenance": "spec/examples/evidence.kg.yaml",
+    "form.pattern.node.provenance.source": "spec/examples/evidence.kg.yaml",
+    "form.pattern.node.provenance.locator": "spec/examples/evidence.kg.yaml",
+    "form.pattern.node.provenance.method": "spec/examples/evidence.kg.yaml",
+    "form.deprecated.node.provenance.method": "spec/examples/evidence.kg.yaml",
+    "integrity.testimony-in-prod": "spec/examples/evidence.kg.yaml",
+    "integrity.refutes-unreconciled": "spec/examples/evidence.kg.yaml",
+    "integrity.inverted-supports": "spec/examples/claim.kg.yaml",
+    "form.required.node.owner": "spec/examples/policy.kg.yaml",
+    "integrity.untraced-decision": "spec/examples/decision.kg.yaml",
+    "integrity.bare-decision": "spec/examples/decision.kg.yaml",
+    "integrity.dangling-trigger": "spec/examples/event.kg.yaml",
+}
+EXPLAIN_MANUAL = {"MUST": "docs/manual/09-troubleshooting.md#common-must-codes",
+                  "SHOULD": "docs/manual/09-troubleshooting.md#common-should-warnings",
+                  "CHECK": "docs/manual/09-troubleshooting.md#codes-from-the-corpus-checks"}
+EXPLAIN_SCHEMA_VERSION = "kg-ssot.explain/1"
+_FORM_VALUE_KW = {"enum": "enum", "type": "type", "pattern": "pattern", "format": "pattern", "const": "const",
+                  "minimum": "range", "maximum": "range", "minLength": "range", "maxLength": "range",
+                  "minItems": "range"}  # o FORM_TYPE, sem o required e o additionalProperties, que são do objeto
+
+
+def _schema_form_codes(root):
+    """Os códigos form.* que um schema pode emitir, no mesmo nome que form_codes() dá ao erro: (regras, objetos
+    fechados). regras: código → conjunto de (condicional, assinatura), em que condicional diz se a regra mora sob um
+    anyOf, oneOf, if, then, else ou not, e a assinatura é a palavra-chave com o valor dela (em JSON). Desce em
+    properties, items, $ref local, allOf e nos ramos condicionais, fora o if, que é condição (o not+pattern, not+required, not {} e not+deprecated
+    viram pattern, exclusive, misplaced e deprecated, como em form_codes). O objeto fechado (additionalProperties: false
+    ou propertyNames) dá o prefixo form.unknown-key.<escopo>.<caminho> da chave sem x_."""
+    rules, closed, seen = collections.defaultdict(set), set(), set()
+
+    def add(kind, scope, names, cond, kw, value):
+        code = f"form.{kind}.{scope}.{'.'.join(names) if names else 'root'}"
+        rules[code].add((cond, kw + ":" + json.dumps(value, sort_keys=True, ensure_ascii=False)))
+
+    def resolve(s):
+        ref = s.get("$ref")
+        if not (isinstance(ref, str) and ref.startswith("#/")):
+            return None
+        target = root
+        for part in ref[2:].split("/"):
+            target = target.get(part) if isinstance(target, dict) else None
+        return target
+
+    def own_values(s, scope, names, cond):
+        for kw, kind in _FORM_VALUE_KW.items():
+            if kw in s:
+                add(kind, scope, names, cond, kw, s[kw])
+
+    def branches(s):
+        return [(resolve(s), False)] + [(b, kw != "allOf") for kw in ("allOf", "anyOf", "oneOf")
+                                         for b in (s.get(kw) if isinstance(s.get(kw), list) else ())]
+
+    def deep_values(s, scope, names, cond, depth=0):  # as palavras de valor, também atrás do $ref e do allOf
+        if not isinstance(s, dict) or depth > 32:
+            return
+        own_values(s, scope, names, cond)
+        for sub, c in branches(s):
+            deep_values(sub, scope, names, cond or c, depth + 1)
+
+    def item_values(s, scope, names, cond):  # o próprio item de lista: o campo item
+        deep_values(s, scope, names + ["item"], cond)
+
+    def walk(s, scope, names, cond=False, negated=False):
+        if not isinstance(s, dict) or (id(s), scope, tuple(names), cond, negated) in seen:
+            return
+        seen.add((id(s), scope, tuple(names), cond, negated))
+        walk(resolve(s), scope, names, cond, negated)
+        if negated:
+            sig = ("not", s)
+            if "pattern" in s:
+                add("pattern", scope, names, True, *sig)
+            if "required" in s:
+                add("exclusive", scope, names, True, *sig)
+            if not s:
+                add("misplaced", scope, names, True, *sig)
+            if s.get("deprecated") is True:
+                add("deprecated", scope, names, True, *sig)
+            return
+        own_values(s, scope, names, cond)
+        if isinstance(s.get("required"), list):
+            for p in s["required"]:
+                if isinstance(p, str):
+                    add("required", scope, names + [p], cond, "required", True)
+        if isinstance(s.get("propertyNames"), dict):  # o nome fora da forma, e a chave sem x_ (a gramática fechada)
+            add("pattern", scope, names + ["key"], cond, "propertyNames", s["propertyNames"])
+            closed.add(f"form.unknown-key.{scope}" + "".join("." + n for n in names))
+        if s.get("additionalProperties") is False:
+            closed.add(f"form.unknown-key.{scope}" + "".join("." + n for n in names))
+        for sub, c in branches(s)[1:]:
+            walk(sub, scope, names, cond or c)
+        for kw in ("then", "else"):  # o if é a condição: o erro dele nunca sai
+            walk(s.get(kw), scope, names, True)
+        walk(s.get("not"), scope, names, True, True)
+        props = s.get("properties") if isinstance(s.get("properties"), dict) else {}
+        for p, sub in props.items():
+            if scope == "top" and not names and p in ("meta", "nodes", "edges"):
+                deep_values(sub, "top", [p], cond)  # o tipo da própria chave do topo, e o escopo dela dentro
+                if p == "meta":
+                    walk(sub, "meta", [], cond)
+                else:
+                    scope_items(sub, "node" if p == "nodes" else "edge", cond)
+                continue
+            walk(sub, scope, names + [p], cond)
+        if isinstance(s.get("items"), dict):
+            item_values(s["items"], scope, names, cond)
+            walk(s["items"], scope, names, cond)
+
+    def scope_items(s, scope, cond, depth=0):  # a lista nodes (ou edges): o item dela é o objeto do escopo
+        if not isinstance(s, dict) or depth > 32:
+            return
+        if isinstance(s.get("items"), dict):
+            item_values(s["items"], scope, [], cond)
+            walk(s["items"], scope, [], cond)
+        for sub, c in branches(s):
+            scope_items(sub, scope, cond or c, depth + 1)
+
+    walk(root, "top", [])
+    return {k: frozenset(v) for k, v in rules.items()}, frozenset(closed)
+
+
+@functools.lru_cache(maxsize=1)
+def _contract_form_codes():
+    """As regras form.* do MUST e do SHOULD do contrato vigente: ((regras, fechados) do MUST, idem do SHOULD)."""
+    out = []
+    for path in (CONTRACT_MUST, CONTRACT_SHOULD):
+        try:
+            out.append(_schema_form_codes(json.loads(path.read_text(encoding="utf-8"))))
+        except (OSError, ValueError):
+            out.append(({}, frozenset()))
+    return tuple(out)
+
+
+def code_levels(code):
+    """Os níveis em que este leitor emite o código: ('MUST',), ('SHOULD',), ('MUST', 'SHOULD') quando a mesma forma
+    reprova num caso e avisa noutro, ('CHECK',) quando só uma ferramenta de corpus o emite, ou () para o código que
+    nenhuma camada conhece."""
+    if code in CORPUS_CHECK_CODES:
+        return ("CHECK",)
+    if code.startswith("parse."):
+        return ("MUST",) if code in MESSAGES else ()
+    if code in MUST_PROFILE_CODES:
+        return ("MUST",)
+    if code in SHOULD_PROFILE_CODES:
+        return ("SHOULD",)
+    if code.startswith("integrity."):
+        if code in INTEGRITY_MUST_CODES:
+            return ("MUST",)
+        return ("SHOULD",) if code in MESSAGES else ()
+    if not code.startswith("form."):
+        return ()
+    (must_rules, must_closed), (should_rules, should_closed) = _contract_form_codes()
+    parts = code.split(".")
+    levels = []
+    if parts[1] == "unknown-key" and len(parts) >= 4:
+        # a chave sem x_ num objeto fechado; fechado no MUST, o aviso do SHOULD no mesmo caminho é descartado
+        # (warning_counts), e o código só reprova
+        container = ".".join(parts[:-1])
+        return ("MUST",) if container in must_closed else ("SHOULD",) if container in should_closed else ()
+    must = must_rules.get(code, frozenset())
+    should = should_rules.get(code, frozenset())
+    if must or (parts[1] == "type" and len(parts) >= 4 and parts[2] in ("top", "meta", "node", "edge")
+                and _scoped_type_shape(parts[2], parts[3:])):
+        levels.append("MUST")  # a regra do MUST, ou o .nan, o .inf e o inteiro grande do .kg.json (non_finite_codes)
+    # a regra do SHOULD que repete uma regra incondicional do MUST nunca sai: o aviso no mesmo caminho é descartado
+    unconditional = {sig for cond, sig in must if not cond}
+    if any(sig not in unconditional for _cond, sig in should):
+        levels.append("SHOULD")
+    return tuple(levels)
+
+
+def explain(code):
+    """A explicação de um código, sem ler arquivo: {code, severity, emitted_by, message, hint, example_path, manual},
+    ou None para o código desconhecido. severity é 'MUST', 'SHOULD', 'MUST or SHOULD' ou 'CHECK' (só uma ferramenta de
+    corpus o emite, com o rc 1 dela, e emitted_by a nomeia)."""
+    levels = code_levels(code)
+    if not levels:
+        return None
+    severity = " or ".join(levels)
+    tool = CORPUS_CHECK_CODES.get(code)
+    manual = EXPLAIN_MANUAL["CHECK" if tool else "MUST" if "MUST" in levels else "SHOULD"]
+    return {"code": code, "severity": severity, "emitted_by": tool or "kg_validate.py",
+            "message": message_of(code), "hint": hint_of(code),
+            "example_path": EXPLAIN_EXAMPLES.get(code, EXPLAIN_DEFAULT_EXAMPLE), "manual": manual}
+
+
+def explain_lines(info):
+    """A forma humana do --explain."""
+    out = [info["code"], "  " + _("severity: {severity}").format(severity=info["severity"])]
+    if info["severity"] == "MUST or SHOULD":
+        out.append("  " + _("(the same form fails in one case and warns in another: the --where output says which)"))
+    out.append("  " + _("emitted by: {tool}").format(tool=info["emitted_by"]))
+    out.append("  " + _("what it means: {message}").format(message=info["message"]))
+    if info["hint"]:
+        out.append("  " + _("how to fix: {hint}").format(hint=info["hint"]))
+    out.append("  " + _("example: {path}").format(path=info["example_path"]))
+    out.append("  " + _("manual: {path}").format(path=info["manual"]))
+    return out
+
+
 def occurrences(text, validator, should_validator=None, corpus=None):
     """As ocorrências de where() com o caminho no documento e a linha do YAML: [(nível, código, lugar, caminho)].
 
@@ -3436,7 +3673,11 @@ YYYY-MM-DD (the end of the day, in the time zone of each ritual) or an RFC 3339 
 slack. The calendar is expanded only with the rituals extra (python-dateutil). It never changes the verdict: rc is 0,
 or 2 on broken input. With --format json, the report uses the kg-ssot.rituals/1 format.
 --where adds, per file, one line per occurrence with the node or edge.
+--explain CODE explains one code without reading any file: the severity (MUST, SHOULD, both, or CHECK when only a
+corpus tool emits it), the fix, the example in spec/examples, and the manual section; with --format json, the
+kg-ssot.explain/1 object. It takes no file and no other mode: mixed, or with an unknown code, rc is 2.
 --spike replaces the human output and the rc with those of the spike; --json OUT ALWAYS writes the frozen spike format.
+OUT is the file to write: a path ending in .kg.yaml or .kg.json, or one of the files read, is refused (rc 2).
 
 rc: 0 every file passes the MUST · 1 some file fails · 2 broken input (unreadable schema or file, failing git show).
 
@@ -3444,8 +3685,30 @@ Usage:
   kg_validate.py [--schema S [--should-schema S2]] [--stdin-format yaml|json] FILE...
   kg_validate.py --schema S --git REPO --rev SHA --list LISTFILE [--json OUT] [--spike]
   kg_validate.py --due YYYY-MM-DD [--format json] FILE...
+  kg_validate.py --explain CODE [--format json]
   kg_validate.py --rituals YYYY-MM-DD|DATE-TIME [--runs FILE]... [--grace PT30M] [--format json] FILE...
 """
+
+
+def json_out_problem(out, files):
+    """O motivo de recusar o destino do --json, ou None. O --json recebe o arquivo de SAÍDA: quem o tomava por uma chave
+    (kg_validate.py --json grafo.kg.yaml) perdia o grafo para o relatório do spike, sem aviso. Recusa o destino que
+    termina em .kg.yaml ou .kg.json (em qualquer caixa) e o que é um dos arquivos de entrada: o mesmo caminho resolvido
+    (symlink, '..') ou o mesmo arquivo (hardlink)."""
+    if str(out).lower().endswith((".kg.yaml", ".kg.json")):
+        return _("--json {path}: the output of --json is a report file, never a graph (.kg.yaml or .kg.json); it "
+                 "takes the path to write, not a switch").format(path=out)
+    target = pathlib.Path(out)
+    for name in files:
+        if name == "-":
+            continue
+        try:
+            same = target.resolve() == pathlib.Path(name).resolve() or (target.exists() and os.path.samefile(out, name))
+        except OSError:
+            same = False
+        if same:
+            return _("--json {path}: the output is one of the files read").format(path=out)
+    return None
 
 
 def main(argv=None):
@@ -3475,13 +3738,37 @@ def main(argv=None):
     ap.add_argument("--limit", type=int, default=50, help=_("with --format json, occurrences per file (default 50)"))
     ap.add_argument("--stdin-format", choices=("yaml", "json"), default="yaml",
                     help=_("the format of the graph read from '-' (default yaml); a file follows its extension (.json is JSON)"))
+    ap.add_argument("--explain", metavar=_("CODE"),
+                    help=_("explains a code (severity, fix, example, manual) without reading any file; with "
+                           "--format json, the object kg-ssot.explain/1"))
     ap.add_argument("files", nargs="*", help=_(".kg.yaml or .kg.json files; '-' reads the graph from stdin"))
     args = ap.parse_args(argv)
     _utf8_stdio()
     # no modo json o stdout é só JSON: a mensagem de entrada quebrada (rc 2) vai para o stderr
     say = (lambda msg: print(msg, file=sys.stderr)) if args.format == "json" else print
+    if args.explain is not None:  # 4.69: responde antes de ler arquivo, e não se mistura com o julgamento
+        if (args.files or args.spike or args.json or args.where or args.corpus or args.due is not None
+                or args.rituals is not None or args.runs or args.grace is not None or args.git or args.rev
+                or args.list or args.schema != str(CONTRACT_MUST) or args.should_schema is not None
+                or args.limit != 50 or args.stdin_format != "yaml"):
+            say(_("BROKEN INPUT") + "  " + _("--explain takes only a code (and --format): it does not combine with "
+                                             "files or with another mode"))
+            return 2
+        info = explain(args.explain.strip())
+        if info is None:
+            say(_("BROKEN INPUT") + "  " + _("--explain {code}: unknown code (the codes are in the kg-ssot manual, "
+                                             "Troubleshooting chapter)").format(code=repr(args.explain)))
+            return 2
+        if args.format == "json":
+            print(json.dumps({"schema_version": EXPLAIN_SCHEMA_VERSION, **info}, ensure_ascii=False, indent=1))
+        else:
+            print("\n".join(explain_lines(info)))
+        return 0
     if args.format == "json" and (args.spike or args.json or args.where):
         say(_("BROKEN INPUT") + "  " + _("--format json does not combine with --spike, --json, or --where"))
+        return 2
+    if args.json and json_out_problem(args.json, args.files):  # 4.69: o destino nunca é um grafo
+        say(_("BROKEN INPUT") + "  " + json_out_problem(args.json, args.files))
         return 2
     if args.limit < 1:
         say(_("BROKEN INPUT") + "  " + _("--limit must be 1 or more"))
@@ -3594,8 +3881,13 @@ def main(argv=None):
                     lines.append(f"           → {hint}")
     summary = summarize(results)
     if args.json:
-        with open(args.json, "w", encoding="utf-8") as fh:
-            json.dump({"summary": summary, "results": results}, fh, ensure_ascii=False, indent=1)
+        try:
+            with open(args.json, "w", encoding="utf-8") as fh:
+                json.dump({"summary": summary, "results": results}, fh, ensure_ascii=False, indent=1)
+        except OSError as exc:  # a pasta que não existe, o destino sem permissão: entrada quebrada, sem traceback
+            say(_("BROKEN INPUT") + "  " + _("--json {path}: cannot write: {error}").format(
+                path=args.json, error=exc.strerror or exc))
+            return 2
     if args.spike:
         print("\n".join(spike_summary(summary)))
         return 0 if summary["schema_and_integrity_pass"] == summary["files"] else 1

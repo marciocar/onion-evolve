@@ -10,6 +10,55 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.69.0] - 2026-12-09
+
+No contract change (it stays v4.33) and no verdict change: the reader teaches at run time, and the migrator gains a verb
+for dates. The contract identity does not change, and the gate brings no ratchet debt to accept. Two behaviors a
+consumer can see change: `kg_validate.py --json OUT` now refuses (rc 2, nothing written) a destination that ends in
+`.kg.yaml` or `.kg.json` or is one of the files read, and a folder that does not exist is rc 2 instead of a traceback
+with rc 1; and the `message` of `integrity.dangling-from`, `-to`, `-trigger` and `-on` changes text in the
+`--format json` verdict (the `code` and the rc do not change).
+
+- **`kg_validate.py --explain CODE [--format json]`.** Explains one code without reading any file: the severity, the
+  message, the fix, the example in `spec/examples/` and the section of the Troubleshooting chapter. The severity comes
+  from the layer that emits the code, the same split as the output; a code whose form fails in one case and warns in
+  another says `MUST or SHOULD`, and a code that only `kg_trace.py` or `kg_criterion.py` emits says `CHECK` and names
+  the tool. The example comes from an explicit map (`EXPLAIN_EXAMPLES`); a code with no example of its own points to
+  `spec/examples/minimal.kg.yaml`. `--format json` gives the `kg-ssot.explain/1` object. An unknown code, or
+  `--explain` mixed with files, another mode, or an option of the verdict (`--schema`, `--should-schema`, `--limit`,
+  `--stdin-format`), is rc 2; the option's default written out explicitly (`--limit 50`) passes, because it is the same
+  call. `integrity.dangling-from`, `-to`, `-trigger` and `-on` gain a message of their own, and the `message` of those
+  occurrences changes text in the `--format json` verdict too; the code and the rc do not change. The Troubleshooting chapter gains the section on the codes of
+  the corpus checks.
+- **MCP: `kg_schema_help` by `node_type`.** The optional argument (an enum of the 11 types with an example in
+  `spec/examples/`, announced in the `inputSchema`) returns `{node_type, example, required, required_when, hints}` for
+  that type: the example text, the fields its node requires in the MUST (and the conditional `provenance`, with the
+  schema's own `if`), and the fixes that apply to it. Without the argument, the answer is byte for byte the one from
+  before. A type outside the enum is a tool error.
+- **`kg_migrate.py dates plan|apply`.** Quotes each unquoted ISO date (`YYYY-MM-DD`, with or without a time) in a date
+  place of the contract, by text: only the value changes. A date place is matched by its path in the MUST and SHOULD
+  schemas, never by the name alone, so `baseline` or `from` inside your own `x_` field is not touched; `YYYY` and
+  `YYYY-MM` get quotes only where the schema takes a partial date (`valid_from`). A date in flow style, with an anchor
+  or an alias, a block scalar, a value of a date place that is not a date, and an unquoted date outside a date place go
+  to the reviewer. `apply` runs the same checks as `methods`, counts the
+  warnings that fall and the files with `yaml.unquoted-date` before and after, and a second run writes nothing. On a
+  copy of the 7 graphs of this product's corpus with the warning: 320 dates quoted, 4 for the reviewer, the warning down
+  from 7 files to 2.
+- **Recipe `dissect-triggers`.** `spec/kg-query-recipes.json` gains `dissect-triggers` (`--has x_dissect_trigger
+  --fields x_dissect_trigger`), the trigger field of a dissected node, which `parked-triggers` (only `x_park_trigger`)
+  never found. They stay two recipes because `--has` repeated means AND. There are now 19 recipes.
+- **Limits.** `--explain` answers "unknown code" for `semantic.*` and `ratchet.*` on purpose: those belong to the gate
+  and the ratchet, not to the reader. `kg_schema_help` by type gives only the MUST's `required`; the SHOULD of a type
+  is in the whole schema. The manual path that `--explain` gives is always the English one, and the manual is not in
+  the PyPI package. The example path it gives is in the release and the PyPI package, but not in the `gate` vendor
+  profile, which does not carry `spec/examples/`. `kg-migrate` is not an entry point of the package: run `tools/kg_migrate.py` from the release or
+  the vendor.
+- **Fixed: `kg_validate.py --json` no longer overwrites a graph.** `--json OUT` takes the file to write, so
+  `kg_validate.py --json team.kg.yaml` replaced the graph with the spike report, without a warning. A destination that
+  ends in `.kg.yaml` or `.kg.json`, or that is one of the files read (the same path resolved, or a hardlink), is now
+  broken input (rc 2), and nothing is written. A folder that does not exist is rc 2 with a message too, instead of a
+  traceback with rc 1.
+
 ## [4.68.0] - 2026-12-09
 
 No contract change (it stays v4.33) and no verdict change. `kg_query` gains named recipes for the questions sessions

@@ -96,7 +96,8 @@ Useful options:
 
 The `--json OUT`, `--spike`, `--git`, `--rev`, and `--list` options belong to the measurement instrument that gave
 rise to the contract (the "spike"). They write and replay a frozen legacy format and are not part of the stable
-interface. For tools, use `--format json`.
+interface. For tools, use `--format json`. `OUT` is the file to write, not a switch: since 4.69 a path that ends in
+`.kg.yaml` or `.kg.json`, or that is one of the files read, is refused with rc 2 before anything is written.
 
 With `external_edges` and no `--corpus`, the reader warns that it did not check the external end:
 
@@ -105,6 +106,33 @@ PASS docs/decision.kg.yaml
 · 1 files; 1 pass the MUST; 0 with a SHOULD warning (kg-contract-v4.schema.json + kg-contract-v4.should.schema.json)
 · 1 file(s) with external_edges: the external end was NOT verified (run with --corpus <repository root>)
 ```
+
+### One code, without a file: `--explain` (4.69)
+
+```bash
+python3 -I -B vendor/kg-ssot/tools/kg_validate.py --explain form.required.node.provenance
+```
+
+```text
+form.required.node.provenance
+  severity: MUST or SHOULD
+  (the same form fails in one case and warns in another: the --where output says which)
+  emitted by: kg_validate.py
+  what it means: Missing required field "provenance" in the node.
+  how to fix: Add provenance with source, locator, and method; with no recoverable source, change the status to unverifiable (on a decision, cite who decided, as testimony).
+  example: spec/examples/evidence.kg.yaml
+  manual: docs/manual/09-troubleshooting.md#common-must-codes
+```
+
+`--explain CODE` answers before reading any file, so it works for a code someone pasted from a CI log. The severity
+comes from the layer that emits the code, the same split the output uses: parse, structural integrity and the `on` key
+fail (MUST); coherence and the YAML profile points warn (SHOULD); a `form.*` code follows the schema that holds its rule.
+A code whose form fails in one case and warns in another says `MUST or SHOULD`, and a code that only a corpus tool
+emits (`kg_trace.py`, `kg_criterion.py`) says `CHECK` and names the tool. The example comes from an explicit map of
+codes to `spec/examples/`; a code with no example of its own points to `spec/examples/minimal.kg.yaml`. The manual entry
+is a section of [chapter 9](09-troubleshooting.md). `--format json` gives the same as one object
+(`kg-ssot.explain/1`: `code`, `severity`, `emitted_by`, `message`, `hint`, `example_path`, `manual`). An unknown code,
+or `--explain` mixed with files or another mode, is broken input (rc 2), with no traceback.
 
 ### The structured verdict (`--format json`)
 
@@ -948,7 +976,7 @@ adapter: the product does not depend on it, and it does not depend on any partic
 | `kg_history` | The operations on a graph, newest first |
 | `kg_query` | The `kg_query.py` query and projection over the store: filters, the open queue, the neighborhood, and `fields`, paginated by cursor; since 4.43.0, also `due`, `as_of`, `has`, `missing` and `chain` |
 | `kg_terms` | Since 4.19.0: resolves a domain term by its preferred name or a synonym (the `x_term` profile), with the source, version, and verification date of each synonym and the term that replaces a superseded one; since contract v4.27, `when` (`{field: value}`) is the context in which a conditional synonym matches; without `text`, lists the terms |
-| `kg_schema_help` | The current contract, for a model: the full MUST and SHOULD schemas, a minimal example that passes, the integrity rules, and the fix for the most common codes |
+| `kg_schema_help` | The current contract, for a model: the full MUST and SHOULD schemas, a minimal example that passes, the integrity rules, and the fix for the most common codes. Since 4.69, with `node_type` (one of the 11 types with an example in `spec/examples/`, announced as an enum in the `inputSchema`), only that type: `{node_type, example, required, required_when, hints}`, with the example text, the fields its node requires in the MUST (and the conditional `provenance`, with the schema's own `if`), and the fixes that apply to it. Without the argument, the answer is byte for byte the one from before; a type outside the enum is a tool error |
 
 Since 4.17.2, each tool announces the MCP annotations in `tools/list`: the read tools (`kg_validate`, `kg_get`,
 `kg_list`, `kg_query`, `kg_terms`, `kg_history`, `kg_schema_help`) with `readOnlyHint` and `idempotentHint`, and `kg_write` and
@@ -1794,6 +1822,10 @@ that takes a single value (`--root`, `--format`, `--limit`, `--direction`, `--so
 params}`, expanded by the same parser and under the same rule: a list given beside it (`where`, `edge_types`, `ids`, `has`,
 `missing`) adds to the recipe's, without repeating an item, and a single value replaces it; `name: list` lists the
 recipes.
+
+**Two trigger fields, two recipes (4.69).** `parked-triggers` reads only `x_park_trigger`, and `dissect-triggers` reads
+`x_dissect_trigger`, the field a dissected node carries. They are separate because `--has` repeated means AND: one
+recipe with both fields would find only a node that has both. There are 19 recipes.
 
 **The edge type is checked (4.68.0).** `--edge-type` takes a type of the contract (the `edge_type` enum, internal and
 external) or one that the edges of the corpus use, in `--around`, `--chain` and `--edges`; `--where edge_type=VALUE` of
@@ -2725,6 +2757,36 @@ line endings, with the reason in `refused` in the `--json`); rc 2 on broken inpu
 of this product's own corpus (37 graphs read): 1,230 aliases swapped in 21 graphs (412 `testemunho`, 333 `leitura`,
 264 `juízes`, 157 `medição`, 64 `derivado`), 1 value in the tail, 1,138 `confirmed` nodes touched, and the conformance
 suite and every graph's verdict unchanged.
+
+### `dates`: the unquoted ISO dates get quotes (4.69)
+
+```bash
+python3 -I -B vendor/kg-ssot/tools/kg_migrate.py dates plan     # file:line, key and value of each date, and what goes to the reviewer
+python3 -I -B vendor/kg-ssot/tools/kg_migrate.py dates apply    # writes the quotes
+```
+
+`yaml.unquoted-date` warns once per file, so a large graph with one bare date and one with three hundred look the same.
+`dates` finds each unquoted ISO value (`YYYY-MM-DD`, with or without a time) in a date place of the contract and puts
+double quotes around the value alone: the comment, the indentation, the rest of the line and the line ending stay. A
+date place is a key where the MUST or SHOULD schema of the release defines a date, matched by its **path**, never by
+the name alone: `meta.baseline`, `meta.review_after`, a node's `verified_at` and `valid_from`, the `window` of
+`x_measurement`, and the others. The same name inside your own `x_` field (`x_kpi.baseline`) or in an edge
+(`from`, `to`) is not a date. `YYYY` and `YYYY-MM` get quotes only where the schema takes a partial date (`valid_from`).
+
+- **The reviewer gets, untouched,** a date in flow style (`{...}` or `[...]`), with an anchor or an alias, a block
+  scalar, a value of a date place that is not a date (or only a year where the place takes a full date), an unquoted
+  date outside a date place (your own `x_created`, an `x_` field, an edge) or used as a key, and a year or a year and
+  month under a key named like a contract date outside its place (`x_kpi.date: 2026`).
+- **`plan` writes nothing**; `--json` gives the rows (`file`, `line`, `key`, `value`, `action`, `reason`) and the counts.
+- **`apply` writes file by file** under the same checks as `methods`: the reread document must equal the old one with
+  only those values as text, only their lines may change, and the file must gain no MUST code or SHOULD warning. The
+  report counts the SHOULD warnings that fall and the files with `yaml.unquoted-date` before and after. Running it
+  again writes nothing.
+
+rc 0 when the plan comes out or `apply` finishes; rc 1 when a file was refused; rc 2 on broken input. Run on a copy of
+the 7 graphs of this product's corpus that had the warning: 320 dates quoted, 4 for the reviewer (the adopter's own
+`x_created` and `x_updated` in `meta`), the warning down from 7 files to 2, 5 SHOULD warnings fewer, and a second
+`apply` that wrote nothing.
 
 ### `format`: a graph moves from `.kg.yaml` to `.kg.json`, and who cites it follows (4.56.0)
 

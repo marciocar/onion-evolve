@@ -93,6 +93,8 @@ The full list of node types, statuses, edge types and optional fields is in
 - **One minimal valid graph per node type** is in `spec/examples/<node_type>.kg.yaml` (`entity`, `claim`, `decision`,
   `question`, `evidence`, `artifact`, `state`, `event`, `rule`, `invariant`, `policy`), in the full release and
   the repository (not in the vendor's `gate` profile). Each passes the MUST with no SHOULD warning. Copy the one for your type.
+  Over MCP, `kg_schema_help` with `node_type` (for example `{"node_type": "decision"}`) returns that type's example, the
+  fields its node requires, and the fixes that apply to it.
 - **`strict-1`** is an opt-in profile for CI: `kg-gate --touched origin/main --profile strict-1` fails a node changed
   in the branch that carries one of its five codes (the Portuguese method class, an unquoted date, a closed decision
   with no reason, a decision with no origin, a superseded node with no successor). Untouched nodes keep their debt.
@@ -109,7 +111,9 @@ kg-validate --format json team.kg.yaml
   fail the file.
 - `FAIL` lists codes such as `form.required.node.provenance ×2`. Run `kg-validate --where team.kg.yaml` to get the
   line of each occurrence.
-- Fix by code, not by guess. The fix for each common code is in [references/fixes.md](references/fixes.md).
+- Fix by code, not by guess. The fix for each common code is in [references/fixes.md](references/fixes.md). For a
+  code you do not know, `kg-validate --explain <code>` gives its severity (MUST, SHOULD, both, or CHECK for a corpus
+  tool), the fix, the example in `spec/examples/` and the manual section, without reading any file.
 - Validate again after every fix, until the result is `PASS`. Do not delete nodes to make a file pass, unless the task
   asks for it.
 
