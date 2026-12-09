@@ -35138,10 +35138,10 @@ VPY
   else record_fail "trust: ISV_NOTE do ambiente" "rc ${rc}; o log recebeu o texto injetado ou não nasceu"; fi
   rm -rf "${fb}" "${dv}"
   local msg; msg="$(bash "${chk}" --from svc-nosend --to solo-d --action relay --repo "${d}" --dry-run 2>&1 || true)"
-  if printf '%s\n' "${msg}" | grep -q "svc-nosend.a2a.sends_to não inclui 'solo-d'"; then record_pass "trust: bloqueio do serviço interno nomeia o sends_to que falta"
+  if grep -q "svc-nosend.a2a.sends_to não inclui 'solo-d'" <<< "${msg}"; then record_pass "trust: bloqueio do serviço interno nomeia o sends_to que falta"
   else record_fail "trust: nomeia sends_to" "a recusa não nomeou o campo: ${msg}"; fi
   msg="$(bash "${chk}" --from svc-int --to solo-e --action relay --repo "${d}" --dry-run 2>&1 || true)"
-  if printf '%s\n' "${msg}" | grep -q "solo-e.trust.can_receive_from não inclui 'svc-int'"; then record_pass "trust: bloqueio do serviço interno nomeia o can_receive_from que falta"
+  if grep -q "solo-e.trust.can_receive_from não inclui 'svc-int'" <<< "${msg}"; then record_pass "trust: bloqueio do serviço interno nomeia o can_receive_from que falta"
   else record_fail "trust: nomeia can_receive_from" "a recusa não nomeou o campo: ${msg}"; fi
   # Mutantes: cada condição da regra, removida, tem de virar AUTORIZADO em pelo menos um caso acima. A âncora de
   # cada sed é conferida antes (sed que não casa devolve a cópia limpa, e o mutante «morreria» por nada).
