@@ -15814,12 +15814,19 @@ PY
   if [ -z "${miss}" ]; then record_pass "stt-service: (w1) show renderiza loopback, sandbox, sem saída de rede, MemoryMax=6G, token por credencial e o diarizador pelos pins"
   else record_fail "stt-service: (w1) show" "faltou:${miss}"; fi
   # CONTROLE POSITIVO (SAC-1002, 2026-12-08): os mutantes rodam a CÓPIA em wops/ (com o ops/stt ao lado por symlink),
-  # e a linha de base deles é o VIVO. A cópia LIMPA, no mesmo arranjo, tem de renderizar a MESMA unit que o vivo,
-  # senão um wops/ que quebra (SELF_DIR, SRC relativo) faria cada mutante "reprovar" por acidente.
+  # num ambiente próprio (sem o STT_FAKE nem o python3 falso do _st_env). A cópia LIMPA roda com EXATAMENTE esse
+  # ambiente e tem de passar pelo MESMO veredito dos mutantes (os quatro padrões presentes), senão um wops/ que
+  # quebra (SELF_DIR, SRC relativo, python3 ausente) faria cada mutante "reprovar" por acidente (refutador, achado 1).
   cp "${wr}" "${d}/wops/stt-service.sh"
-  local Uc; Uc="$(_st_reset; _st_env "${d}/wops/stt-service.sh" show)"
-  _mutant_clean_control "stt-service: (w0) a cópia limpa em wops/ renderiza a mesma unit que o vivo" "$([ -n "${U}" ] && [ "${Uc}" = "${U}" ]; echo $?)" \
-    "$(diff <(printf '%s\n' "${U}") <(printf '%s\n' "${Uc}") | head -4 | tr '\n' '|')" || return 0
+  local Uc want0 cmiss=""; Uc="$(_st_reset; LC_ALL=C env ONION_STT_SERVICE_TEST=1 \
+    ONION_STT_SERVICE_ROOT="${d}/run/root" ONION_STT_SERVICE_ETC="${d}/run/etc" ONION_STT_SERVICE_UNIT_DIR="${d}/run/units" \
+    ONION_STT_SERVICE_BACKUP_DIR="${d}/run/bk" ONION_STT_SERVICE_LOCK="${d}/run/lock" bash "${d}/wops/stt-service.sh" show 2>&1)" || true
+  for want0 in 'ExecStart=.* --host 127.0.0.1 ' '^DynamicUser=yes$' '^ProtectHome=yes$' '^IPAddressDeny=any$'; do
+    grep -qE -- "${want0}" <<<"${Uc}" || cmiss+=" ${want0}"
+  done
+  # sem o «|| return 0»: o controle vermelho marca ✗ e só os mutantes (w1) deixam de contar; (w2) em diante seguem
+  if _mutant_clean_control "stt-service: (w0) a cópia limpa em wops/, no ambiente dos mutantes, passa o veredito deles" \
+      "$([ -z "${cmiss}" ]; echo $?)" "faltou:${cmiss} · $(printf '%s' "${Uc}" | head -3 | tr '\n' '|')"; then
   local m1
   for m1 in '"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX" "IPAddressDeny=any" "IPAddressAllow=localhost"|||"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX"  # ONION_MUTANTE' \
             'SERVER_ARGS=( --host 127.0.0.1 --model-dir|||SERVER_ARGS=( --host 0.0.0.0 --model-dir  # ONION_MUTANTE' \
@@ -15838,6 +15845,7 @@ PY
     done
     if [ -n "${mmiss}" ]; then record_pass "stt-service: (w1) MUT reprova (${m1%%|||*})"; else record_fail "stt-service: (w1) MUT" "sobreviveu: ${m1:0:80}"; fi
   done
+  fi
   # (w2) produção não se redireciona por ambiente · (w3) uso inválido
   local r2; r2="$(env ONION_STT_SERVICE_ROOT=/tmp/x LC_ALL=C bash "${wr}" show 2>&1)"; rc=$?
   # o mutante roda num CHECKOUT git temporário (o wrapper e o ops/stt rastreados e commitados): sem isso a cópia morreria
@@ -17616,34 +17624,51 @@ PYM
 # ── CATRACA DO CONTROLE POSITIVO DE MUTANTE (SAC-1002, 2026-12-08) ────────────────────────────────────────────
 # Achado do company-brain (SAC-994): o mutante gravado em tmp morria por ImportError, não pela guarda, e a catraca
 # era vácua. A sonda deste card (cada mutação da bancada trocada por `cat` do motor, no MESMO arranjo, rodada
-# contra a bancada normal) mediu as famílias daqui. Esta catraca trava o que a sonda mediu: família que grava
-# mutante numa CÓPIA do motor (`sed … > "<dir>/x.sh|py|awk"` ou `sed -i` numa cópia) tem de declarar controle
-# positivo — `_prove_mutation`, `ops/mutate-and-restore.sh` (linha de base no lugar), `_mutant_clean_control` ou
-# a linha `# controle-positivo: <razão>` — ou estar na linha de base, que só encolhe (entrada que ganhou controle
-# ou sumiu é ✗: tire-a). Extração (`sed -n`) não é mutante. TETO DECLARADO: o leitor é por texto; um mutante
-# escrito por python/perl/awk na própria bancada não entra, e a declaração é conferida pela presença, não pelo
-# arranjo (a sonda é a prova; a catraca é a trava contra a família nova sem controle).
-_mpc_scan() {  # $1 = arquivo de bancada → famílias com mutante em cópia SEM controle positivo, uma por linha
+# contra a bancada normal) mediu as famílias daqui. Esta catraca trava o que a sonda mediu: escopo (família
+# `run_X_selftests`, ou helper de topo `_x()`, pelo nome) que grava um motor numa CÓPIA — `sed`/`perl -p` que
+# redireciona para arquivo (literal ou variável) ou edita no lugar (`-i`), quando o destino é .sh/.py/.awk/.js/.pl
+# OU a linha leva marca de mutante (ONION_MUTANTE, mut*, MUT) — tem de declarar controle positivo:
+# `_prove_mutation`, `ops/mutate-and-restore.sh` (linha de base no lugar), `_mutant_clean_control` ou a linha
+# `# controle-positivo: <razão>`; senão, estar na linha de base, que só encolhe (entrada que ganhou controle ou
+# sumiu é ✗: tire-a). Extração (`sed -n`) não é mutante; o corpo de heredoc (fixture, python) é pulado, e um
+# `}` ou `f() {` dentro dele não mexe no escopo. TETO DECLARADO (refutador do SAC-1002): o leitor é por texto e
+# por linha; não vê mutante escrito por python/awk/printf, nem `sed` partido por `\` em várias linhas, nem `| tee`;
+# a declaração é conferida pela presença, não pelo arranjo (a sonda é a prova; a catraca é a trava contra a
+# família nova sem controle).
+_mpc_scan() {  # $1 = arquivo de bancada → escopos com mutante em cópia SEM controle positivo, um por linha
   python3 - "$1" <<'PYMPC'
 import re, sys
-L = open(sys.argv[1], encoding="utf-8").read().split("\n")
-FN = re.compile(r"^run_([a-z0-9_]+)_selftests\(\) \{")
-COPY = re.compile(r'>\s*"[^"\s]+\.(?:sh|py|awk)"')
-INPL = re.compile(r'\bsed -i\S*\s.*"[^"\s]+\.(?:sh|py|awk)"\s*(?:\S+\s*)?$')
+L = open(sys.argv[1], encoding="utf-8", errors="replace").read().split("\n")
+FN = re.compile(r"^(?:function\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(\)\s*\{")
+# abertura de heredoc: <<TAG / <<'TAG' / <<-TAG seguida de fim de linha ou pontuação de shell (não <<< nem texto)
+HD = re.compile(r"(?<![<\w])<<-?(?!<)\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1(?=\s*(?:$|[|;&)>]|\d?>))")
+WR = re.compile(r"(?:\bsed\b(?!\s+-n\b)|\bperl\s+-\S*p).*?(?:>\s*\"?(?:\$\{?\w|[\w./-])|\s-i\b|\s-i\S|\s-\w*i\w*\s)")
+MOT = re.compile(r'(?:>\s*|\s)"?[^"\s]+\.(?:sh|py|awk|js|mjs|pl)"?(?:\s|$)')
+MARK = re.compile(r"(?i)onion_mutante|mutant|\bmut\w*|_mut\b")
+DEVNULL = re.compile(r"\d?>\s*/dev/null")
 CTL = re.compile(r"\b(?:_prove_mutation|_mutant_clean_control)\b|mutate-and-restore\.sh")
 DECL = re.compile(r"^\s*#\s*controle-positivo:\s*\S.{4,}")
-cur = None; out = []; st = {}
-for ln in L:
+ENDS = {}
+for i, l in enumerate(L):
+    ENDS.setdefault(l.strip(), []).append(i)
+cur = None; out = []; st = {}; hd = None
+for i, ln in enumerate(L):
+    if hd is not None:
+        if ln.strip() == hd: hd = None
+        continue
     m = FN.match(ln)
-    if m: cur = m.group(1); st[cur] = [0, 0]; out.append(cur); continue
-    if cur is None: continue
-    if ln.startswith("}"): cur = None; continue
-    if DECL.match(ln): st[cur][1] = 1; continue
-    s = ln.strip()
-    if s.startswith("#"): continue
-    if CTL.search(s): st[cur][1] = 1
-    if re.search(r"\bsed\b", s) and not re.search(r"\bsed -n\b", s) and (COPY.search(s) or INPL.search(s)):
-        st[cur][0] += 1
+    if m:
+        n = m.group(1); r = re.match(r"run_([a-z0-9_]+)_selftests$", n); cur = r.group(1) if r else n
+        if cur not in st: st[cur] = [0, 0]; out.append(cur)
+        continue
+    if cur is not None:
+        if DECL.match(ln): st[cur][1] = 1
+        elif not ln.lstrip().startswith("#"):
+            s = DEVNULL.sub("", ln.strip())
+            if CTL.search(s): st[cur][1] = 1
+            if WR.search(s) and (MOT.search(s) or MARK.search(s)): st[cur][0] += 1
+    h = None if ln.lstrip().startswith("#") else HD.search(ln)
+    if h and any(j > i for j in ENDS.get(h.group(2), [])): hd = h.group(2)
 for f in out:
     if st[f][0] and not st[f][1]: print(f)
 PYMPC
@@ -17670,15 +17695,22 @@ run_mutant_positive_control_selftests() {
     _mpc_fx inplace '  cp "${sut}" "${tmp}/m.sh"; sed -i '"'"'s/a/b/'"'"' "${tmp}/m.sh"'
     _mpc_fx extrai '  sed -n '"'"'/^a/,/^b/p'"'"' "${sut}" > "${tmp}/pred.sh"'
     _mpc_fx nada '  echo ok > "${tmp}/m.sh"'
+    # as formas que o 1º leitor não via (refutador do SAC-1002, achados 2 e 3)
+    _mpc_fx alvo_var '  sed '"'"'s/a/b/'"'"' "${sut}" > "${mut}"'
+    _mpc_fx perl_mut '  perl -pe '"'"'s/a/b/'"'"' "${sut}" > "${tmp}/m.sh"'
+    _mpc_fx dado_txt '  sed '"'"'s/a/b/'"'"' "${fx}" > "${tmp}/dados.txt"'
+    printf '_ajudante_mut() {\n  sed "s/a/b/" "$1" > "$2/m.py"\n}\n'
+    printf 'run_heredoc_selftests() {\n  cat > "${t}/x" <<EOF\n}\nf() {\nEOF\n  sed "s/a/b/" "${sut}" > "${t}/m.sh"\n}\n'
   } > "${d}/fx.sh"
+  local want_fx="sem_ctl decl_vazia inplace alvo_var perl_mut _ajudante_mut heredoc "
   got="$(_mpc_scan "${d}/fx.sh" | tr '\n' ' ')"
-  if [ "${got}" = "sem_ctl decl_vazia inplace " ]; then
-    record_pass "mutant-positive-control: (b-e) o leitor acusa sem controle, sed -i e declaração vazia; poupa controle, declaração e extração"
-  else record_fail "mutant-positive-control: (b-e) leitor em fixtures" "esperado 'sem_ctl decl_vazia inplace ', veio '${got}'"; fi
+  if [ "${got}" = "${want_fx}" ]; then
+    record_pass "mutant-positive-control: (b-e) o leitor acusa sem controle, sed -i, declaração vazia, alvo em variável, perl, helper de topo e família com heredoc; poupa controle, declaração, extração e dado"
+  else record_fail "mutant-positive-control: (b-e) leitor em fixtures" "esperado '${want_fx}', veio '${got}'"; fi
   # (f) mutante do leitor: sem o reconhecimento do controle, o com_ctl passa a acusar (o caso b-e discrimina)
   sed 's/^CTL = re.compile(.*/CTL = re.compile(r"ONION_MUTANTE_NUNCA_CASA")/' "${self}" > "${d}/self-mut.sh"
   if ! cmp -s "${self}" "${d}/self-mut.sh" \
-     && [ "$(bash -c 'source <(sed -n "/^_mpc_scan() {/,/^}/p" "$1"); _mpc_scan "$2"' _ "${d}/self-mut.sh" "${d}/fx.sh" | tr '\n' ' ')" = "sem_ctl com_ctl decl_vazia inplace " ]; then
+     && [ "$(bash -c 'source <(sed -n "/^_mpc_scan() {/,/^}/p" "$1"); _mpc_scan "$2"' _ "${d}/self-mut.sh" "${d}/fx.sh" | tr '\n' ' ')" = "sem_ctl com_ctl decl_vazia inplace alvo_var perl_mut _ajudante_mut heredoc " ]; then
     record_pass "mutant-positive-control: (f) mutante do leitor (sem reconhecer o controle) muda o veredito do caso (b-e)"
   else record_fail "mutant-positive-control: (f) mutante do leitor" "o mutante não aplicou ou não mudou o veredito"; fi
   # (g) o helper do controle positivo: verde registra ✓ e devolve 0; vermelho registra ✗ e devolve 1 (o chamador não
@@ -17696,7 +17728,7 @@ run_mutant_positive_control_selftests() {
   stale="$(comm -13 <(printf '%s\n' "${got}") <(printf '%s\n' "${want}") | grep -v '^$' | tr '\n' ' ' || true)"
   if [ -n "${extra}" ]; then record_fail "mutant-positive-control: (a) família nova com mutante em cópia SEM controle positivo" "${extra}— rode a cópia limpa no arranjo do mutante (_mutant_clean_control) ou declare '# controle-positivo: <razão>'"
   elif [ -n "${stale}" ]; then record_fail "mutant-positive-control: (a) linha de base defasada (a catraca só encolhe)" "${stale}— ganhou controle ou sumiu: tire da ${base##*/}"
-  else record_pass "mutant-positive-control: (a) bancada viva = linha de base ($(printf '%s\n' "${got}" | grep -c . || true) famílias, todas medidas pela sonda de 2026-12-08)"; fi
+  else record_pass "mutant-positive-control: (a) bancada viva = linha de base ($(printf '%s\n' "${got}" | grep -c . || true) escopos, todos medidos pela sonda do SAC-1002)"; fi
   rm -rf "${d}"
 }
 run_member_path_selftests() {
@@ -17767,13 +17799,15 @@ run_private_name_selftests() {
   # junto, e a cópia limpa no mesmo dir tem de passar antes de qualquer mutante contar.
   cp "${REPO_ROOT}/.claude/validation/projection-safety.sh" "${tmp}/"
   cp "${helper}" "${tmp}/clean.sh"; _rc=0; LC_ALL=C bash "${tmp}/clean.sh" --selftest >/dev/null 2>&1 || _rc=$?
-  _mutant_clean_control "private-name: (m0) cópia limpa ao lado do irmão" "${_rc}" || { rm -rf "${tmp}"; return; }
+  # vermelho: ✗ e os mutantes não contam (o laço roda vazio); o caso --tsv abaixo segue (refutador, achado 4)
+  local _muts="m1 m2"
+  _mutant_clean_control "private-name: (m0) cópia limpa ao lado do irmão" "${_rc}" || _muts=""
   # mutante 1: NÃO DERIVA (o conjunto da máquina vazio = a guarda por lista que falhou em 2026-11-04)
   sed 's/^derived = {c for c in cands if c.lower() not in fed and len(c) >= 4}$/derived = set()/' "${helper}" > "${tmp}/m1.sh"
   # mutante 2: IMPRIME O TERMO no lugar do hash
   sed 's/acrescenta um nome privado (hash {h8(t)})"/acrescenta um nome privado (hash {t})"/' "${helper}" > "${tmp}/m2.sh"
   local _m _name
-  for _m in m1 m2; do
+  for _m in ${_muts}; do
     case "${_m}" in m1) _name="o mutante que não deriva" ;; m2) _name="o mutante que imprime o termo" ;; esac
     if cmp -s "${helper}" "${tmp}/${_m}.sh"; then record_fail "private-name: ${_name}" "a âncora do mutante não casou (o sed não mudou nada)"; continue; fi
     _rc=0; LC_ALL=C bash "${tmp}/${_m}.sh" --selftest >/dev/null 2>&1 || _rc=$?
