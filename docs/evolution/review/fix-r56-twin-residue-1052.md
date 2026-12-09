@@ -3,17 +3,18 @@ branch: fix/r56-twin-residue-1052
 pr: pendente
 date: 2026-12-09
 reviewed_diff_sha256: pendente
-reviewed_head: d1138eb1d
-findings_total: 26
-findings_real: 21
+reviewed_head: 09b59ae54
+findings_total: 31
+findings_real: 24
 findings_blocking: 3
-tokens: 243000
-duration_min: 67
-findings_fixed: 17
+tokens: 269000
+duration_min: 77
+findings_fixed: 19
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: code-reviewer isolado (subagente, só leitura, cópia exportada em mktemp), 5 passadas
-nota: "Somas das 5 passadas (7+11+5+3+0). As 4 reais não curadas são limites declarados abaixo. Nó Q_GT_REGRA56_TWIN_RESIDUE_1209. Catraca ops/pr-merge-verified.sh: o merge pede o «pode rodar» do maestro."
+elenxo_isolado: true
+reviewer: code-reviewer isolado (subagente, só leitura, cópia exportada em mktemp), 7 passadas
+nota: "Somas das 7 passadas do refutador (7+11+5+3+0+4+1). As 5 reais não curadas são limites declarados abaixo. O fan-out do /engineer:pre-pr (4 agentes) achou mais, curado e listado à parte. Nó Q_GT_REGRA56_TWIN_RESIDUE_1209. Catraca ops/pr-merge-verified.sh: o merge pede o «pode rodar» do maestro."
 ---
 
 # Passada adversarial: `fix/r56-twin-residue-1052`
@@ -102,9 +103,42 @@ Card SAC-1052 (fases SAC-1053 e SAC-1054). Decisão O1 do maestro, selada pelo l
 
 **5ª passada (head d1138eb1d): 0 achados.** O refutador confirmou que o tw12 discrimina: com o código antigo dá rc 127 e o arquivo é apagado; com o novo, a recusa diz o porquê.
 
+**Fan-out do /engineer:pre-pr (head d494fae1d), achados curados em 7fc90b669:**
+
+- **code-reviewer, médio:** no caminho remoto, o resíduo da mãe não provava que o head dela era o revisado.
+  - Cura: o `reviewed_head` tem de ser ancestral do head da mãe, e entre os dois só pode haver o resíduo e o carimbo do ciclo.
+  - A mãe é relida depois dos arquivos, contra a corrida.
+  - Casos tw13 a tw16, com mutantes.
+- **code-reviewer, baixos:**
+  - o core na própria main;
+  - o rc engolido quando a lib não tem a função;
+  - o `pr-finalize` lendo prosa: agora lê o código tsv `GEMEO-DA-MAE`.
+- **test-planner:**
+  - o merge da sessão (`_isolated_residue_ok`) ganhou os casos gt1 a gt3, com 2 mutantes;
+  - o caso (z) do hash vazio, com mutante, e o mutante do `reviewed_code_sha256`;
+  - os mutantes do `@@` e do contexto;
+  - o pr-ready (e3).
+  - O caso do blob omitido pelo forge ficou como limite.
+- **documentation-writer:** a doutrina do ciclo, o preâmbulo do agente, o `/engineer:pr` e o `gitflow-patterns` agora citam a herança do gêmeo. O `lint-rules.md` é gerado, e o texto dele não mudou.
+- **metaspec-checker:** 3 menores, sem cura:
+  - o carimbo pendente é o normal;
+  - o par entre o `case` e a lib já está comentado;
+  - as citações apontadas são de antes do PR, e o diff tem 0 linhas novas com o nome.
+
+**6ª passada (head 7fc90b669): 4 achados, 3 reais, nenhum bloqueante.**
+
+1. Filtrar a própria branch pelo texto pulava o fallback main no core. Cura: o filtro é por posição. Caso (0m), com mutante.
+2. O `reviewed_head` virou obrigatório no remoto. Medido no hub em 09/12: dos 161 resíduos, 1 tem `reviewed_head`. Fica como limite e decisão do líder, abaixo.
+3. O `compare` não via renomeação e não avisava do teto de 300 arquivos. Cura: entra o `previous_filename`, e a lista truncada é recusada. Casos tw17 e tw18, com mutantes.
+4. O `reviewed_head` é autoatestado. Fica como limite.
+
+**7ª passada (head 09b59ae54): 1 achado, nenhum real.**
+
+O refutador disse que o caso (0m) rodaria com carimbo. Conferi com `grep -n`: o (0m) está na linha 37558, antes do (0b) na 37561, então roda no core sem carimbo.
+
 ## Mutantes
 
-- **Local** (`r56_twin_residue`): 18 de 18. Cada condição da prova tem o seu mutante:
+- **Local** (`r56_twin_residue`): 21 de 21 (o caso inteiro, o par e 19 mutantes), com os casos (z) e (0m). Cada condição da prova tem o seu mutante:
   - o hash;
   - a convenção;
   - o verdict;
@@ -122,8 +156,8 @@ Card SAC-1052 (fases SAC-1053 e SAC-1054). Decisão O1 do maestro, selada pelo l
   - o motivo da recusa;
   - os caracteres do nome.
 - **Remoto** (`pr_merge_verified`):
-  - casos tw1 a tw12;
-  - 7 mutantes, entre eles a comparação, a chamada, o filtro de estado, o repo, o blob trazido, o patch vazio e a lib da árvore.
+  - casos tw1 a tw18 (o tw12 roda as funções sob `set -u`) e gt1 a gt3 no merge da sessão;
+  - 15 mutantes no delegado e 2 no merge da sessão: comparação, chamada, estado, repo, blob trazido, patch vazio, lib da árvore, head revisado, ancestralidade, `reviewed_head`, releitura, `@@`, contexto, rename e teto do compare.
 - **Vizinhos:** 627 de 627 (lint_hard_file, pre_push, review_artifact, regen_baselines, harvest_residue, hook_regen_table, residue_schema, pr_merge_verified, pr_ready). O lint dá 0 HARD.
 
 ## Limites declarados
@@ -143,3 +177,7 @@ Card SAC-1052 (fases SAC-1053 e SAC-1054). Decisão O1 do maestro, selada pelo l
 - **`ONION_PR_READY_PMV` apontando outro checkout:** o `_PMV_DIR` vem do pr-ready. A lib, no entanto, vem da main.
 - **Base de produção (N3):** ainda vem de `resolve-production-branch.sh`, que lê configuração e refs locais. Se ela divergir entre a máquina e o CI, o gêmeo legítimo é recusado como «a mãe mudou», o que falha fechado. A cura é um campo `production_branch:` no carimbo.
 - **pr-ready × merge (L1):** o pr-ready lê a lib da origin/main local, e o merge lê a da ponta remota. Com o clone defasado, os dois podem divergir. O pr-ready só aconselha.
+- **Hub e `reviewed_head`, decisão do líder ou do maestro:** o caminho remoto exige que a mãe declare o `reviewed_head`, porque sem ele não se prova que o código do head dela é o revisado. No hub, 1 de 161 resíduos tem o campo, então o gêmeo do hub herda só quando a mãe traz o diff carimbado e o `reviewed_head`. O esqueleto do gerador já pede o campo. A alternativa, aceitar a falta dele no hub com teto declarado, abre o push depois da revisão.
+- **`reviewed_head` autoatestado:** a amarração prova o atraso honesto, não o adversário. Uma mãe rebaseada depois da revisão cai em `diverged` e é recusada, o que falha fechado.
+- **Blob omitido pelo forge** (binário ou arquivo grande): o ramo compara o blob sha e não tem caso na bancada.
+- **Família `fixtures`:** 94 casos de cerca de 10 s cada. Ela rodou na VPS em fatias até o teto, com 200 ✓ e 0 ✗, e a rodada serial completa vai anotada no card.
