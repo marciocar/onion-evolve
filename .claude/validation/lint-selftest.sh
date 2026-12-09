@@ -29382,6 +29382,12 @@ STUB
     if _tw_judge; then record_pass "pr-merge-verified: (${_twc}) ${_tw_lbl}"
     else _twok=1; record_fail "pr-merge-verified: (${_twc}) ${_tw_lbl}" "rc=${_fr_rc} merge=$(head -c 80 "${d}/merge-args") out=$(tail -3 <<< "${_fr_out}" | tr '\n' '|' | cut -c1-300)"; fi
   done
+  # (tw12) a ponta da main que não se lê: sob o set -u do script, a recusa diz o porquê (4ª passada isolada)
+  local _tw12 _tw12f; echo vivo > "${d}/tw12-alvo"; _tw12f="$(awk '/^_r56_lib\(\) \{$/,/^}$/' "${REPO_ROOT}/ops/pr-merge-verified.sh"; awk '/^_r56_twin_remote\(\) \{$/,/^}$/' "${REPO_ROOT}/ops/pr-merge-verified.sh")"
+  _tw12="$(cd "${d}" && _R56_OUT="${d}/tw12-alvo" bash -c "set -uo pipefail; _PMV_DIR='${fc}'; HEAD_REF=hotfix/fix1-develop; PR=1; _pmv_main_tip() { :; }"$'\n'"${_tw12f}"$'\n_r56_twin_remote owner/repo' 2>&1)"; local _tw12rc=$?
+  if [ "${_tw12rc}" = 1 ] && grep -qF "a ponta da main do core não se leu no remoto" <<< "${_tw12}" && [ -s "${d}/tw12-alvo" ]; then
+    record_pass "pr-merge-verified: (tw12) a ponta da main ilegível ⇒ recusa dizendo o porquê, sob set -u; um _R56_OUT herdado não apaga nada"
+  else record_fail "pr-merge-verified: (tw12) a ponta da main ilegível ⇒ recusa dizendo o porquê" "rc=${_tw12rc} alvo=$( [ -s "${d}/tw12-alvo" ] && echo vivo || echo APAGADO): $(head -c 300 <<< "${_tw12}")"; fi
   # mutantes: cada um tem de MUDAR o desfecho do caso que o morde (o mutante entra num commit do core de sandbox: o merge
   # delegado só roda o script byte a byte igual ao da origin/main)
   local _twm _twl _twt _twf _twbase; _twbase="$(git -C "${fc}" rev-parse HEAD)"

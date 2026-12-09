@@ -863,11 +863,14 @@ _r56_pr_code_id() {
 # _r56_twin_remote <slug> → rc 0 e «<resíduo da mãe>\t<head do PR da mãe>\t<PR da mãe>» quando o PR #${PR} (branch
 # ${HEAD_REF}) é gêmeo com o código da mãe · rc 1 e o porquê no stdout quando é gêmeo e não casa · rc 3 = não é gêmeo
 _r56_twin_remote() {
-  local _slug="$1" _lib _m _mrel _trel _row _mpr _msha _ma _tw _a _b _ms _ts
-  # forma barata antes da rede: nome fora das duas formas da convenção não é gêmeo, e não lê lib nenhuma (3ª passada)
+  local _slug="$1" _lib="" _o _m _mrel _trel _row _mpr _msha _ma _tw _a _b _ms _ts
+  # forma barata antes da rede: nome fora das duas formas da convenção não é gêmeo, e não lê lib nenhuma (3ª passada).
+  # PAR: é a forma do onion_r56_twin_parent da lib; a lib decide o resto (barras, vazio, caracteres). Mudou lá, muda aqui.
   case "${HEAD_REF}" in hotfix-twin/?*|hotfix/?*-develop) ;; *) return 3 ;; esac
   _R56_LIB_WHY=""
-  _r56_lib > "${_R56_OUT:=$(mktemp)}" 2>/dev/null && _lib="$(cat "${_R56_OUT}")"; rm -f "${_R56_OUT}"; unset _R56_OUT
+  # sem subshell, para o _R56_LIB_WHY chegar; o temporário é local (nunca um caminho herdado do ambiente)
+  _o="$(mktemp)" || { echo "mktemp falhou: a convenção do gêmeo não se lê"; return 1; }
+  _r56_lib > "${_o}" 2>/dev/null && _lib="$(cat "${_o}")"; rm -f "${_o}"
   [ -n "${_lib}" ] || {
     echo "não li a onion-regen-lib.sh da ponta da main do core (${_R56_LIB_WHY:-git show falhou}): a convenção do gêmeo não se lê"; return 1; }
   _m="$( . "${_lib}" >/dev/null 2>&1 && onion_r56_twin_parent "${HEAD_REF}" )" || { rm -f "${_lib}"; return 3; }
