@@ -5536,35 +5536,51 @@ run_kg_trace_resolve_selftests() {
      && grep -q 'V\[HARD\].*DEFASADO' <<< "${l5b}"; then
     record_pass "kg-trace: (j5) rc 3 sem índice → SOFT (dia 1, não AUSENTE); rc 3 com índice de linhas → HARD DEFASADO"
   else record_fail "kg-trace: (j5) ausência julgada depois do gerador" "sem=${l5a:0:160} com=${l5b:0:160}"; fi
-  # a mensagem do HARD ensina a forma ATÔMICA: `> docs/onion/kg-read-index.tsv` truncava o índice antes do erro
-  if grep -qF -- '--emit-index --out docs/onion/kg-read-index.tsv' <<< "${l5b}" && ! grep -qF -- '--emit-index > ' <<< "${l5b}"; then
-    record_pass "kg-trace: (j5b) o HARD DEFASADO da REGRA 84 ensina --out (nunca a redireção que trunca)"
-  else record_fail "kg-trace: (j5b) mensagem da REGRA 84" "${l5b:0:240}"; fi
-  # (j5c) A RECUSA DIZ A CURA (SAC-1049, sinal do hub de 2026-12-09): o HARD DEFASADO traz o comando copiável COM o
-  #       `git add` e diz que não é defeito da mudança (o time do hub fugia pelo --no-verify). E o MUTANTE: o mesmo
-  #       check sobre uma cópia do lint SEM o comando tem de reprovar no mesmo predicado — senão o caso é decorativo.
-  _r84_says_cure() {
-    grep -qF -- 'CURA:' <<< "$1" \
-      && grep -qF -- 'bash .claude/validation/kg-trace.sh . --emit-index --out docs/onion/kg-read-index.tsv && git add docs/onion/kg-read-index.tsv' <<< "$1" \
-      && grep -qF -- 'não é defeito da sua mudança' <<< "$1"
+  # (j5c) A RECUSA DIZ A CURA ONDE ELA CURA (SAC-1049, sinal do hub de 2026-12-09; o time fugia pelo --no-verify).
+  #       O gerador k1 devolve UMA linha, então o DEFASADO é o de verdade (regenerar cura) e o AUSENTE também: os dois
+  #       trazem «CURA:» e o comando copiável COM o `git add`. O ramo `_diverge` (k0, rc 3, índice com linhas) NÃO pode
+  #       oferecer o comando, porque lá o gerador sai rc 3 e deixa o índice intacto (achado 1 do refutador isolado). No
+  #       postmerge o PR não regenera: sem comando. E os MUTANTES: a mesma recusa, sobre uma cópia do lint sem o comando
+  #       ou sem «CURA:», tem de reprovar no mesmo predicado.
+  printf '%s\n' 'import json' 'print(json.dumps({"schema_version":"kg-ssot.trace/1","graphs":1,"judged":1,"resolved":1,"resolved_targets":[{"path":"docs/y.md","id":"C_Y","file":"docs/onion/graph/g.kg.yaml"}],"missing":[],"skipped":{"absolute":0,"external_root":0,"not_path":0,"not_text":0},"unreadable":[]}))' > "${mut}/k1.py"
+  local r84cmd='bash .claude/validation/kg-trace.sh . --emit-index --out docs/onion/kg-read-index.tsv && git add docs/onion/kg-read-index.tsv'
+  _r84_run() { # $1 = lint  $2 = stub  $3 = PROJECTION_MODE
+    bash -c '
+      set -euo pipefail
+      SCRIPT_DIR="'"${SCRIPT_DIR}"'"; REPO_ROOT="'"${d}"'"
+      export ONION_KG_TRACE="'"${mut}"'/$2.py"
+      violation() { echo "V[$1] $3"; }
+      PROJECTION_MODE="$3"; source <(sed -n "/^_drift_sev()/p;/^_drift_tag()/,/^}$/p;/^check_kg_read_index_sync()/,/^}$/p" "$1")
+      check_kg_read_index_sync
+    ' _ "$1" "$2" "$3" 2>&1 || true
   }
-  local mlint="${mut}/lint-sem-cura.sh" l5m
-  LC_ALL=C sed 's#bash \.claude/validation/kg-trace\.sh \. --emit-index --out docs/onion/kg-read-index\.tsv && git add docs/onion/kg-read-index\.tsv#(comando removido)#' \
-    "${SCRIPT_DIR}/lint-artifacts.sh" > "${mlint}"
-  l5m="$(bash -c '
-    set -euo pipefail
-    SCRIPT_DIR="'"${SCRIPT_DIR}"'"; REPO_ROOT="'"${d}"'"
-    export ONION_KG_TRACE="'"${mut}"'/k0.py"
-    violation() { echo "V[$1] $3"; }
-    PROJECTION_MODE=inpr; source <(sed -n "/^_drift_sev()/p;/^_drift_tag()/,/^}$/p;/^check_kg_read_index_sync()/,/^}$/p" "'"${mlint}"'")
-    check_kg_read_index_sync
-  ' 2>&1 || true)"
-  if grep -q 'V\[HARD\].*DEFASADO' <<< "${l5b}" && _r84_says_cure "${l5b}" \
-     && ! cmp -s "${mlint}" "${SCRIPT_DIR}/lint-artifacts.sh" \
-     && grep -q 'V\[HARD\].*DEFASADO' <<< "${l5m}" && ! _r84_says_cure "${l5m}"; then
-    record_pass "kg-trace: (j5c) (MUT) o HARD DEFASADO da REGRA 84 abre pela CURA com o comando e o git add; sem o comando, o caso morde"
-  else record_fail "kg-trace: (j5c) (MUT) a recusa da REGRA 84 diz a cura" "real=${l5b:0:240} mutante=${l5m:0:160}"; fi
-  rm -f "${mlint}"; unset -f _r84_says_cure
+  _r84_says_cure() { grep -qF -- 'CURA:' <<< "$1" && grep -qF -- "${r84cmd}" <<< "$1"; }
+  local lint="${SCRIPT_DIR}/lint-artifacts.sh" l5d l5e l5p l5v
+  printf 'docs/x.md\tC_X\tdocs/onion/graph/g.kg.yaml\n' > "${d}/docs/onion/kg-read-index.tsv"
+  l5d="$(_r84_run "${lint}" k1 inpr)"; l5v="$(_r84_run "${lint}" k0 inpr)"; l5p="$(_r84_run "${lint}" k1 postmerge)"
+  rm -f "${d}/docs/onion/kg-read-index.tsv"; l5e="$(_r84_run "${lint}" k1 inpr)"
+  # a forma ATÔMICA segue ensinada: `> docs/onion/kg-read-index.tsv` truncava o índice antes do erro
+  if grep -q 'V\[HARD\].*DEFASADO' <<< "${l5d}" && grep -qF -- '--emit-index --out docs/onion/kg-read-index.tsv' <<< "${l5d}" \
+     && ! grep -qF -- '--emit-index > ' <<< "${l5d}"; then
+    record_pass "kg-trace: (j5b) o HARD DEFASADO da REGRA 84 ensina --out (nunca a redireção que trunca)"
+  else record_fail "kg-trace: (j5b) mensagem da REGRA 84" "${l5d:0:240}"; fi
+  if _r84_says_cure "${l5d}" && grep -q 'V\[HARD\].*AUSENTE' <<< "${l5e}" && _r84_says_cure "${l5e}" \
+     && grep -q 'V\[HARD\].*DEFASADO' <<< "${l5v}" && ! grep -qF -- '--emit-index' <<< "${l5v}" && grep -qF -- 'NÃO cura' <<< "${l5v}" \
+     && grep -q 'V\[SOFT\].*DEFASADO' <<< "${l5p}" && ! grep -qF -- 'git add' <<< "${l5p}"; then
+    record_pass "kg-trace: (j5c) a REGRA 84 dá a CURA com o comando e o git add no DEFASADO real e no AUSENTE; nunca no ramo rc 3 nem no postmerge"
+  else record_fail "kg-trace: (j5c) a recusa da REGRA 84 diz a cura onde ela cura" "def=${l5d:0:160} aus=${l5e:0:120} rc3=${l5v:0:120} pm=${l5p:0:120}"; fi
+  local mlint="${mut}/lint-mut.sh" mbit="" mexpr
+  for mexpr in 's#bash \.claude/validation/kg-trace\.sh \. --emit-index --out docs/onion/kg-read-index\.tsv && git add docs/onion/kg-read-index\.tsv#(comando removido)#' \
+               's#CURA: #Nota: #g'; do
+    LC_ALL=C sed "${mexpr}" "${lint}" > "${mlint}"
+    printf 'docs/x.md\tC_X\tdocs/onion/graph/g.kg.yaml\n' > "${d}/docs/onion/kg-read-index.tsv"
+    local lm; lm="$(_r84_run "${mlint}" k1 inpr)"
+    if ! cmp -s "${mlint}" "${lint}" && grep -q 'V\[HARD\].*DEFASADO' <<< "${lm}" && ! _r84_says_cure "${lm}"; then mbit="${mbit}1"; else mbit="${mbit}0"; fi
+  done
+  if [ "${mbit}" = 11 ]; then
+    record_pass "kg-trace: (j5c-MUT) o lint sem o comando, e o sem «CURA:», fazem o (j5c) reprovar (os dois mordem)"
+  else record_fail "kg-trace: (j5c-MUT) mutantes da cura" "morderam=${mbit} (1 = mordeu; comando, CURA)"; fi
+  rm -f "${mlint}"; unset -f _r84_run _r84_says_cure
   unset -f _r84_j5
 
   # (j6) --out É ATÔMICO (sinal de campo de 2026-10-26): `--emit-index > índice` ESVAZIAVA o índice antes do rc 2 do

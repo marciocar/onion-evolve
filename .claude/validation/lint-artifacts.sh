@@ -2826,8 +2826,12 @@ check_kg_read_index_sync() {
   # E o modo-de-falha que a propria doutrina de adocao nomeia: gate que nasce reprovando o adotante no
   # dia 1 acaba DESLIGADO, e ai nenhuma regra vale.
   local new_index gen_err gen_rc=0 _diverge=0
-  # A cura, igual nas duas recusas (AUSENTE e DEFASADO), tal como o adotante a roda da raiz do repo.
-  local _r84_cure='CURA: o índice é projeção GERADA e a defasagem não é defeito da sua mudança (costuma chegar por merge ou por outra branch); não use --no-verify, regenere da raiz do repo e estagie: bash .claude/validation/kg-trace.sh . --emit-index --out docs/onion/kg-read-index.tsv && git add docs/onion/kg-read-index.tsv (escreve em temporário e só troca o índice com rc 0; redirecionar com > o esvaziaria antes de um erro)'
+  # A CURA DITA NA RECUSA (SAC-1049): o comando exato e copiável, tal como o adotante o roda da raiz, com o `git add`.
+  # Só vale onde regenerar CURA: no AUSENTE e no DEFASADO com o gerador devolvendo linhas. No ramo `_diverge` (gerador sem
+  # trace nenhum e índice com linhas) regenerar sai rc 3 e deixa o índice intacto, e a mensagem diz isso (achado 1 do
+  # refutador isolado). No regime postmerge o PR não regenera, e a cura não se oferece.
+  local _r84_cmd='bash .claude/validation/kg-trace.sh . --emit-index --out docs/onion/kg-read-index.tsv && git add docs/onion/kg-read-index.tsv'
+  local _r84_atomic='(escreve em temporário e só troca o índice com rc 0; redirecionar com > o esvaziaria antes de um erro)'
   gen_err="$(mktemp)"
   new_index="$(bash "${gen}" "${REPO_ROOT}" --emit-index 2>"${gen_err}")" || gen_rc=$?
   if [ -z "${new_index}" ]; then
@@ -2850,7 +2854,7 @@ check_kg_read_index_sync() {
   fi
   rm -f "${gen_err}"
   if [ ! -f "${idx}" ]; then
-    violation "HARD" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): índice AUSENTE — o hook da perna de leitura fica calado para o corpus inteiro. ${_r84_cure}."
+    violation "HARD" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): índice AUSENTE — o hook da perna de leitura fica calado para o corpus inteiro. CURA: o índice é projeção GERADA; não use --no-verify, gere da raiz do repo e estagie: ${_r84_cmd} ${_r84_atomic}."
     return
   fi
   if ! printf '%s\n' "${new_index}" | LC_ALL=C diff -q - "${idx}" >/dev/null 2>&1; then
@@ -2885,7 +2889,13 @@ check_kg_read_index_sync() {
     # do diagnóstico, e sem dizer que a defasagem não é defeito da mudança de quem commita. O índice defasado chega
     # por merge (gêmeo, develop) sem nenhum `.kg.yaml` staged, então o auto-fix do pre-commit não dispara, e o time
     # do hub fugiu pelo --no-verify. Agora a recusa abre pela cura copiável, com o `git add`.
-    violation "$(_drift_sev)" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): $(_drift_tag)índice DEFASADO vs os \`trace:\` do corpus. ${_r84_cure}. Sem isso o hook de leitura fica cego para os nós que faltam."
+    if [ "${_diverge}" -eq 1 ]; then
+      violation "$(_drift_sev)" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): $(_drift_tag)índice DEFASADO vs os \`trace:\` do corpus: o gerador NÃO achou trace de arquivo nenhum e o índice commitado tem linhas. Os \`trace:\` sumiram ou um grafo ficou ilegível (a REGRA 55 diz qual). Regenerar NÃO cura aqui: o gerador sai rc 3 e deixa o índice intacto. Conserte o grafo; se os traces saíram de propósito, esvazie à mão e estagie: : > docs/onion/kg-read-index.tsv && git add docs/onion/kg-read-index.tsv"
+    elif [ "${PROJECTION_MODE:-}" = postmerge ]; then
+      violation "$(_drift_sev)" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): $(_drift_tag)índice DEFASADO vs os \`trace:\` do corpus; não o regenere neste PR."
+    else
+      violation "$(_drift_sev)" "docs/onion/kg-read-index.tsv" "REGRA 84 (Índice de leitura do KG em sincronia com os traces): $(_drift_tag)índice DEFASADO vs os \`trace:\` do corpus. CURA: o índice é projeção GERADA e quase sempre a defasagem não vem da sua mudança (chega por merge ou por outra branch; se a mudança criou, apagou ou renomeou um alvo de \`trace:\`, vem dela, e a cura é a mesma). Não use --no-verify: regenere da raiz do repo e estagie: ${_r84_cmd} ${_r84_atomic}. Sem isso o hook de leitura fica cego para os nós que faltam."
+    fi
   fi
 }
 
