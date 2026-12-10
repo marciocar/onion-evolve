@@ -50,6 +50,17 @@ Os quatro agentes abaixo são **independentes** — execute-os como uma **orques
 
 > **Fallback sequencial:** se o substrato de fan-out paralelo não estiver disponível, invoque os quatro agentes em sequência (1→4) e consolide ao final — mesmo resultado, mais lento. Padrão canônico de degradação: `common/prompts/orchestration-fallback.md`.
 
+### 🧪 Pré-voo verde antes da passada isolada (SAC-1073):
+
+A passada adversarial isolada (o refutador numa cópia `mktemp`, só leitura, que reprova na dúvida) só roda sobre
+um head com **pré-voo verde**: no core, `bash ops/testing/preflight-run.sh --stamped HEAD` (core-only) sai rc 0;
+fora do core, o gate local do repo verde no mesmo head. Rode as famílias tocadas em modo estrito antes de chamar o
+refutador. Pular o pré-voo para validar a própria cura empurra a descoberta para o CI e multiplica as passadas
+(no #1873 foram 9). `--no-verify` só vale como checkpoint declarado, e o pré-voo passa depois dele.
+
+**Cura fora do escopo do card** vira card próprio (`tm.sh item.create`) e PR próprio; o resíduo da passada declara
+o que saiu e para onde, nunca leva a cura de carona.
+
 ### 📋 AUTO-UPDATE:
 5. **Validar critérios de aceitação** - Verificar todos os checkboxes
 6. **Adicionar comentário de preparação** no Task Manager configurado automaticamente (conforme `TASK_MANAGER_PROVIDER`)
