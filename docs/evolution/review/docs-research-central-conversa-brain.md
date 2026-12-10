@@ -3,13 +3,13 @@ branch: docs/research-central-conversa-brain
 pr: pendente
 date: 2026-12-10
 reviewed_diff_sha256: pendente
-reviewed_head: b560d1456
-findings_total: 18
-findings_real: 18
+reviewed_head: 9dc1795f5
+findings_total: 23
+findings_real: 23
 findings_blocking: 0
-tokens: 12424247
+tokens: 12747446
 duration_min: 27
-findings_fixed: 16
+findings_fixed: 21
 verdict: FIXED
 elenxo: false
 reviewer: "2ª passada (2026-12-10): agente refutador separado, só leitura, sobre o diff da medida da onion-central (diff + medida, sem a conclusão do autor). 1ª passada: verificação adversarial do próprio workflow /onion-research (run wf_5544e4be-161): votação 3/2 por claim na fase Verify e verificador separado, que não escreveu o grafo, rodando radar e contrato no write(KG)"
@@ -105,3 +105,11 @@ Conferência das correções (mesmo refutador, sobre o commit b560d1456): 10 cor
 bloqueia). Sem erro novo contra a medida, radar rc=0, e ele aprovou o código desse commit como revisado. Ficou
 uma redação a alinhar na SYNTHESIS (o «não consegui baixar» citado junto do fallback), não bloqueante e não
 aplicada para não mudar o código depois da revisão. Tokens somados: 148.860 da conferência.
+
+Rodada do contrato (2026-12-10): o pr-finalize parou no contrato KG-SSOT (12 rótulos acima de 280 caracteres e
+o `provenance.method` fora da classe canônica). A medida foi para a `narrative` e o método virou `testimony:`
+(commit ee5d58e48). O mesmo refutador conferiu e achou 5 pontos nos rótulos encurtados: um rótulo falso («falta
+permissão antes da busca», quando falta a permissão POR PESSOA), a «fonte já existe» perdida na alucinação, o
+carimbo «medido» sobre partes vindas da descrição, a ressalva do card no Linear e a «alternativa local» na mídia.
+Os 5 foram corrigidos em 9dc1795f5, e ele aprovou esse commit como revisado (radar rc=0, contrato verde,
+nenhum rótulo acima de 280). Tokens somados: 160.904 e 162.695 das duas conferências.
