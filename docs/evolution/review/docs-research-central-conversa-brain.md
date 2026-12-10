@@ -3,11 +3,11 @@ branch: docs/research-central-conversa-brain
 pr: pendente
 date: 2026-12-10
 reviewed_diff_sha256: pendente
-reviewed_head: 4a56f9455
+reviewed_head: b560d1456
 findings_total: 18
 findings_real: 18
 findings_blocking: 0
-tokens: 12275387
+tokens: 12424247
 duration_min: 27
 findings_fixed: 16
 verdict: FIXED
@@ -99,3 +99,9 @@ Nenhum é contrariado: a medida diz que a fonte existe e falta a recusa, e que s
 
 Limite: o core não leu o código da onion-central. A medida é relato da sessão dona, e assim está rotulada.
 Os tokens somados são os do refutador (136.851). O custo da minha edição não foi medido.
+
+Conferência das correções (mesmo refutador, sobre o commit b560d1456): 10 corrigidas, 2 fora de propósito,
+1 em parte (a evidência segue `confirmed`/`primary`/`locality: repo`, com o método já como `reported`; não
+bloqueia). Sem erro novo contra a medida, radar rc=0, e ele aprovou o código desse commit como revisado. Ficou
+uma redação a alinhar na SYNTHESIS (o «não consegui baixar» citado junto do fallback), não bloqueante e não
+aplicada para não mudar o código depois da revisão. Tokens somados: 148.860 da conferência.
