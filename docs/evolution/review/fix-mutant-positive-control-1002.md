@@ -3,13 +3,13 @@ branch: fix/mutant-positive-control-1002
 pr: 1873
 date: 2026-12-09
 reviewed_diff_sha256: pendente
-reviewed_head: 69a581358
-findings_total: 35
-findings_real: 33
-findings_blocking: 13
+reviewed_head: 72e834e6b
+findings_total: 48
+findings_real: 46
+findings_blocking: 14
 tokens: 700000
 duration_min: 64
-findings_fixed: 27
+findings_fixed: 31
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
@@ -145,9 +145,27 @@ Esta cura não teve passada isolada. O core a verificou: STRICT com 7 ✓, 0 ⊘
 - 496c99be3: o fecho do mapa para na bancada declarada. O resíduo volta a 49 famílias, abaixo do teto 50 do selector-per-file.
 - 1fce25930: as 19 famílias sem tempo entram na tabela de tempos das faixas, como pede o shard-plan (m).
 
+### Pre-pr no delta 46e5d1b56..69a581358 (metaspec, código, docs e testes)
+
+Metaspec APPROVED, docs sem bloqueante, testes sem bloqueante, código REJECTED por um achado:
+
+36. (blocking, curado em 72e834e6b) O `git grep` do merge-base usava `-I`, e o git decide binário pelo atributo da árvore de trabalho e do índice, não do `${mb}`. Um ledger marcado `-diff`/`binary` no `.gitattributes` (ou em `.git/info/attributes`, ou no `core.attributesFile` do usuário) era pulado sem erro (rc 1, stderr vazio), e o (i) saía «born» com o ledger crescido. Reproduzido pelo core num repo descartável (`-I` rc 1 sem saída; `-a` acha a assinatura). Cura: `-a`; a fixture do (i) ganha «ledger marcado -diff no .gitattributes + cresce → grew». STRICT 7 ✓ 0 ⊘ 0 ✗; o mutante que volta o `-I` deixa o (i) vermelho.
+37. (non-blocking, limite) `color.grep=always`/`color.ui=always` no config do usuário dá «unmeasured»: falha fechada, só local. Cura possível: `--no-color`.
+38. (non-blocking, limite) `_mpc_sig_re` interpola o prefixo sem escape de ERE, e o sed aceita versão vazia enquanto o regex exige um caractere. Inalcançável com a constante atual; a assinatura não pode ter metacaractere de ERE.
+39. (non-blocking, limite) Um ledger assinado de fixture dentro de `.claude/validation/fixtures/` entraria na união e esconderia crescimento. Hoje só o ledger casa (`git grep -l` medido pelo revisor).
+40. (non-blocking, limite) O caso «blob ilegível» depende de o objeto estar solto; empacotado, a fixture cai em «não montou» (falha fechada).
+41. (non-blocking, limite) A fixture não tem dois ledgers assinados no merge-base: o mutante que para no 1º arquivo da união sobrevive (prova do revisor em fixture avulsa).
+42. (non-blocking, limite) A fixture não tem HEAD com assinatura de versão antiga: trocar a igualdade exata do «unsigned» pelo regex sobrevive.
+43. (non-blocking, limite) O cabeçalho do ledger não explica a assinatura da linha 1 (o que «unsigned» e «misplaced» cobram).
+44. (non-blocking, limite) O comentário e o `record_pass` da fixture da (i) dizem «v2 e v2.0» e não citam o caso «main em v2.0-rc.1»; o dado de `sig_v20` é `v2.0-rc.1`.
+45. a 47. (non-blocking, curados no resíduo em 72e834e6b) O resíduo citava o nome antigo do ledger, contava «sete mutantes» numa lista de seis grupos e tinha `pr: pendente`.
+48. (non-blocking, limite) `ops/testing/selftest-family-times.tsv` não tem linha da `mutant_positive_control`; ela ganha tempo depois de rodar na main, como diz o commit 1fce25930.
+
+Os limites de 37 a 44 e o 48 seguem a regra combinada para este fecho: achado não bloqueante vira limite, não cura.
+
 ### Lição das 13 passadas
 
-Foram 13 passadas por dois motivos:
+Foram 13 passadas e um bloqueante no pre-pr, por dois motivos:
 - A classe «identidade por nome» só foi curada na 11ª. As passadas 8, 9 e 10 curaram três instâncias da mesma classe (nome do ledger, cópia, nome da família) antes de a cura atacar a classe. A 11ª achou o último nome, a versão.
 - Duas curas de achados não bloqueantes abriram achados bloqueantes. A restrição a `.claude/validation/` (31) abriu o 33. O regex de v2.0 (34) abriu o 35.
 
