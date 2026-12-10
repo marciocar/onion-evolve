@@ -2,7 +2,8 @@
 branch: fix/preflight-stamp-1073
 pr: pendente
 date: 2026-12-10
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 670ee3c9be083150ea0b20b6c082e8657b896baff65a5a6a06bcb3073d412ed4
+reviewed_code_sha256: 33e23c386190064eed3161bf2ca40ca871cdad38587762c73dc44adf6ae71a27
 reviewed_head: 54af0758ea6c9fd3394aae758482fdfbe9995ab8
 findings_total: 7
 findings_real: 7
