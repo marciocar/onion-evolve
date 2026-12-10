@@ -2,20 +2,20 @@
 branch: fix/r56-twin-residue-1052
 pr: pendente
 date: 2026-12-09
-reviewed_diff_sha256: b02bb6f0210224b27331cb9a043e7051a5e9d5e62807ed0a8e854e5b56edc76f
-reviewed_code_sha256: f82607b00cf7a496577dd3b4ed9437bd89d27bdd0e486b684840ae5dec7a3c2b
-reviewed_head: 09b59ae54
-findings_total: 31
-findings_real: 24
+reviewed_diff_sha256: pendente
+reviewed_code_sha256: pendente
+reviewed_head: 60910282a
+findings_total: 36
+findings_real: 26
 findings_blocking: 3
-tokens: 269000
-duration_min: 77
+tokens: 330000
+duration_min: 81
 findings_fixed: 19
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: code-reviewer isolado (subagente, só leitura, cópia exportada em mktemp), 7 passadas
-nota: "Somas das 7 passadas do refutador (7+11+5+3+0+4+1). As 5 reais não curadas são limites declarados abaixo. O fan-out do /engineer:pre-pr (4 agentes) achou mais, curado e listado à parte. Nó Q_GT_REGRA56_TWIN_RESIDUE_1209. Catraca ops/pr-merge-verified.sh: o merge pede o «pode rodar» do maestro."
+reviewer: code-reviewer isolado (subagente, só leitura, cópia exportada em mktemp), 8 passadas
+nota: "Somas das 8 passadas do refutador (7+11+5+3+0+4+1+5). As 5 reais não curadas são limites declarados abaixo. O fan-out do /engineer:pre-pr (4 agentes) achou mais, curado e listado à parte. Nó Q_GT_REGRA56_TWIN_RESIDUE_1209. Catraca ops/pr-merge-verified.sh: o merge pede o «pode rodar» do maestro."
 ---
 
 # Passada adversarial: `fix/r56-twin-residue-1052`
@@ -182,3 +182,21 @@ O refutador disse que o caso (0m) rodaria com carimbo. Conferi com `grep -n`: o 
 - **`reviewed_head` autoatestado:** a amarração prova o atraso honesto, não o adversário. Uma mãe rebaseada depois da revisão cai em `diverged` e é recusada, o que falha fechado.
 - **Blob omitido pelo forge** (binário ou arquivo grande): o ramo compara o blob sha e não tem caso na bancada.
 - **Família `fixtures`:** 94 casos de cerca de 10 s cada. Ela rodou na VPS em fatias até o teto, com 200 ✓ e 0 ✗, e a rodada serial completa vai anotada no card.
+
+## 8ª passada, delta 60910282a: o teto do selector-per-file (a) sobe de 48 para 50 (APPROVED)
+
+Causa do CI vermelho no #1872: `✗ selector-per-file: (a) resíduo — n=50`. O resíduo passou a selecionar duas famílias novas, e as duas são leitoras legítimas:
+- `r56_twin_residue`, a família deste PR;
+- `hook_regen_table`, que exercita `.claude/validation/onion-regen-lib.sh`. Nessa lib, o `onion_r56_twin_check` agora lê `docs/evolution/review/<mãe>.md` em código, na l.227, e o consome com `git show` na l.228. Na main, a lib só citava esse caminho em comentário.
+
+O refutador isolado mediu cada ponto, com o seletor rodando na main (por mktemp) e na branch:
+- O seletor ganha exatamente essas 2 famílias: 48 → 50.
+- No mapa família→arquivo, a única entrada nova de cada uma é `docs/evolution/review/ weak`.
+- Nenhuma família ganhou varredora de `*.md` nem de `docs/evolution/`.
+- vendor_scrub, plugin_bundle e durable_commit seguem fora.
+- As famílias selector_per_file e r56_twin_residue rodaram com 33 ✓ e 0 ✗.
+
+Achados, os dois nits:
+- (nit, aceito) O resíduo do próprio PR entra como arquivo exato fraco no mapa de ~70 famílias, mas não pesa na faixa: ela continua em 50. A main tem o mesmo padrão.
+- (nit, aceito) O brief citava a lib em `ops/`. O caminho certo é `.claude/validation/`.
+
