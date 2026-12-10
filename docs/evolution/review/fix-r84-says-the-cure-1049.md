@@ -2,7 +2,7 @@
 branch: fix/r84-says-the-cure-1049
 pr: pendente
 date: 2026-12-09
-reviewed_diff_sha256: 93dce53640adcaca7dd328923189abf14cb1b7b15fcf72f36396ff36d29f113f
+reviewed_diff_sha256: 95f69122d8dfb64fcefcea24380000a476a54b21e1d6c020429b362013b0dd31
 reviewed_code_sha256: 2fc111dc418ab0ecdf8cb0268ce876eb53c772e51d4af3cf0d05c97dc7ef1a4c
 reviewed_head: a2f74c140
 findings_total: 24
