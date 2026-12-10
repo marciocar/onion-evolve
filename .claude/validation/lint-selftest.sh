@@ -1828,12 +1828,14 @@ _prove_mutation() { # $1=nome $2=arq_intacto $3=arq_mutante $4=rc_caso_no_intact
 # (tmp, outra árvore), o intacto que rodou no lugar não prova nada sobre a cópia: ela pode morrer por import, caminho
 # relativo ou irmão ausente, e todo mutante dali sai "morto" por acidente (o achado do company-brain no SAC-994; a
 # memória mutant-harness-must-prove-clean-copy, 166 "mortos" com 5 vivos de verdade). Este helper registra a cópia
-# LIMPA rodada no MESMO arranjo dos mutantes. Uso: _mutant_clean_control <nome> <rc_do_caso_na_copia_limpa> [detalhe]
-# rc 0 = o caso passa na cópia limpa → ✓ e devolve 0; ≠0 → ✗ e devolve 1, para o chamador NÃO contar os mutantes.
+# LIMPA rodada no MESMO arranjo dos mutantes. Uso: _mutant_clean_control <nome> <status> [detalhe]
+# status 0 = o caso teve o veredito esperado na cópia limpa → ✓ e devolve 0; ≠0 → ✗ e devolve 1, para o chamador NÃO
+# contar os mutantes. O status é do CHAMADOR (rc do caso ou flag de divergência), não necessariamente o rc do SUT: por
+# isso a mensagem não o chama de rc, e os rc reais vão no detalhe (refutador do SAC-1002, 7ª passada, nit).
 # A catraca run_mutant_positive_control_selftests reconhece este nome como controle positivo declarado.
 _mutant_clean_control() {
   if [ "$2" -eq 0 ]; then record_pass "$1 (controle positivo: cópia limpa verde no arranjo dos mutantes)"; return 0; fi
-  record_fail "$1" "CONTROLE POSITIVO VERMELHO: a cópia SEM mutação já falha no arranjo dos mutantes (rc $2) — todo mutante dali morreria por acidente. ${3:-}"
+  record_fail "$1" "CONTROLE POSITIVO VERMELHO: a cópia SEM mutação já diverge do veredito esperado no arranjo dos mutantes (status $2 do controle) — todo mutante dali morreria por acidente.${3:+ Divergência: $3}"
   return 1
 }
 # TERCEIRO DESFECHO — o SUT NÃO foi exercido (tooling/feature ausente). Nunca soma em PASS.
@@ -17687,13 +17689,17 @@ _mpc_ratchet() {  # $1 = escopos achados (um por linha) · $2 = linha de base �
   stale="$(comm -13 <(printf '%s\n' "$1" | grep -v '^$' | sort -u || true) <(printf '%s\n' "${want}") | grep -v '^$' | tr '\n' ' ' || true)"
   if [ -n "${extra}" ]; then echo "extra ${extra}"; elif [ -n "${stale}" ]; then echo "stale ${stale}"; else echo ok; fi
 }
-_mpc_growth() {  # $1 = repo · $2 = linha de base local → «ok», «grew <lista> » ou «unmeasured»
+_mpc_growth() {  # $1 = repo · $2 = linha de base local → «ok», «born», «grew <lista> » ou «unmeasured»
   # Compara com a linha de base no PONTO DE PARTIDA do ramo (merge-base HEAD origin/main), não na ponta da main: o CI
   # faz checkout do head do PR, e a main que encolheu a linha de base depois do ramo sair dela não é crescimento
-  # deste ramo (refutador isolado do SAC-1002, achado 1).
-  local mb main_bl grew
+  # deste ramo (refutador isolado do SAC-1002, achado 1). Merge-base que existe SEM o arquivo = o arquivo nasce neste
+  # ramo: «born» é medido (crescer contra o vazio é o próprio conteúdo, e o (a) o julga contra a bancada viva), não
+  # skip — em STRICT o skip reprovava justamente o PR que cria a linha de base (refutador, 7ª passada, achado 2).
+  # «unmeasured» fica só para sem origin/main ou sem merge-base (clone raso).
+  local mb main_bl grew rel=".claude/validation/${2##*/}"
   mb="$(git -C "$1" merge-base HEAD origin/main 2>/dev/null)" || { echo unmeasured; return 0; }
-  main_bl="$(git -C "$1" show "${mb}:.claude/validation/${2##*/}" 2>/dev/null)" || { echo unmeasured; return 0; }
+  git -C "$1" cat-file -e "${mb}:${rel}" 2>/dev/null || { echo born; return 0; }
+  main_bl="$(git -C "$1" show "${mb}:${rel}" 2>/dev/null)" || { echo unmeasured; return 0; }
   grew="$(comm -23 <(grep -v '^#' "$2" | cut -f1 | grep -v '^$' | sort -u || true) \
                    <(printf '%s\n' "${main_bl}" | grep -v '^#' | cut -f1 | grep -v '^$' | sort -u || true) | tr '\n' ' ' || true)"
   if [ -z "${grew}" ]; then echo ok; else echo "grew ${grew}"; fi
@@ -17771,12 +17777,16 @@ run_mutant_positive_control_selftests() {
   esac
   # (i) SÓ ENCOLHE contra o ponto de partida do ramo (merge-base HEAD origin/main): entrada nova na linha de base (que
   # o leitor também acha) passaria no (a); aqui ela vira ✗. Primeiro o comparador em fixture git: cresceu no ramo →
-  # grew; só a main encolheu depois do ramo sair dela → ok (o falso «CRESCEU» do achado 1); sem origin/main → unmeasured.
-  local gr="${d}/gr" i_grow i_main i_none
+  # grew; só a main encolheu depois do ramo sair dela → ok (o falso «CRESCEU» do achado 1); sem origin/main → unmeasured;
+  # merge-base que existe sem o arquivo (o PR que o cria) → born, medido e nunca skip (achado 2 da 7ª passada).
+  local gr="${d}/gr" i_grow i_main i_none i_born
   if git init -q "${gr}" 2>/dev/null && mkdir -p "${gr}/.claude/validation" \
+     && git -C "${gr}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --allow-empty -m vazio \
+     && i_none="$(_mpc_growth "${gr}" "${gr}/.claude/validation/${base##*/}")" \
+     && git -C "${gr}" update-ref refs/remotes/origin/main HEAD \
      && printf '# c\nalfa\tx\nbeta\tx\n' > "${gr}/.claude/validation/${base##*/}" \
      && git -C "${gr}" add -A && git -C "${gr}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm base \
-     && i_none="$(_mpc_growth "${gr}" "${gr}/.claude/validation/${base##*/}")" \
+     && i_born="$(_mpc_growth "${gr}" "${gr}/.claude/validation/${base##*/}")" \
      && git -C "${gr}" update-ref refs/remotes/origin/main HEAD \
      && git -C "${gr}" -c core.hooksPath=/dev/null checkout -qb main-encolhe \
      && printf '# c\nalfa\tx\n' > "${gr}/.claude/validation/${base##*/}" \
@@ -17786,16 +17796,18 @@ run_mutant_positive_control_selftests() {
      && printf 'gama\tx\n' >> "${gr}/.claude/validation/${base##*/}" \
      && git -C "${gr}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qam cresce \
      && i_grow="$(_mpc_growth "${gr}" "${gr}/.claude/validation/${base##*/}")"; then
-    if [ "${i_grow}" = "grew gama " ] && [ "${i_main}" = "ok" ] && [ "${i_none}" = "unmeasured" ]; then
-      record_pass "mutant-positive-control: (i) comparador em fixture: cresceu no ramo → grew; só a main encolheu → ok; sem origin/main → unmeasured"
-    else record_fail "mutant-positive-control: (i) comparador em fixture" "grew='${i_grow}' (grew gama ) main='${i_main}' (ok) none='${i_none}' (unmeasured)"; fi
+    if [ "${i_grow}" = "grew gama " ] && [ "${i_main}" = "ok" ] && [ "${i_none}" = "unmeasured" ] && [ "${i_born}" = "born" ]; then
+      record_pass "mutant-positive-control: (i) comparador em fixture: cresceu no ramo → grew; só a main encolheu → ok; sem origin/main → unmeasured; merge-base sem o arquivo → born"
+    else record_fail "mutant-positive-control: (i) comparador em fixture" "grew='${i_grow}' (grew gama ) main='${i_main}' (ok) none='${i_none}' (unmeasured) born='${i_born}' (born)"; fi
   else record_fail "mutant-positive-control: (i) fixture git" "não montou o repo de fixture"; fi
-  # a bancada viva: sem origin/main (clone raso) ou sem a linha de base no merge-base (o PR que a cria), skip
+  # a bancada viva: sem origin/main ou sem merge-base (clone raso), skip; sem a linha de base no merge-base, ela nasce
+  # neste ramo e é medida (born → ✓: o conteúdo é julgado pelo (a))
   local growth; growth="$(_mpc_growth "${REPO_ROOT}" "${base}")"
   case "${growth}" in
     ok) record_pass "mutant-positive-control: (i) a linha de base não cresceu contra o merge-base com a origin/main" ;;
+    born) record_pass "mutant-positive-control: (i) a linha de base nasce neste PR (ausente no merge-base com a origin/main); o conteúdo é julgado pelo (a)" ;;
     grew\ *) record_fail "mutant-positive-control: (i) a linha de base CRESCEU contra o merge-base com a origin/main (a catraca só encolhe)" "${growth#grew }— ponha controle positivo no escopo novo em vez de tolerá-lo" ;;
-    *) record_skip "mutant-positive-control: (i) sem merge-base com a origin/main ou sem a linha de base nele (clone raso ou o PR que a cria): crescimento não medido" ;;
+    *) record_skip "mutant-positive-control: (i) sem origin/main ou sem merge-base com ela (clone raso): crescimento não medido" ;;
   esac
   unset -f _mpc_fx
   rm -rf "${d}"
