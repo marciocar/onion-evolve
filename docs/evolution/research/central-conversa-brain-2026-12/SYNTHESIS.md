@@ -229,8 +229,8 @@ Achadas e não lidas (teto `maxFetch` 25).
 ## Valeu a pena?
 
 - **Custo:** 12.138.536 tokens, 160 agentes, 24 min.
-- **Produto:** 65 nós e 125 arestas internas no grafo, radar exit 0 na 1ª tentativa de escrita.
-- **Tokens ÷ nós:** 12.138.536 ÷ 65 ≈ **187k tokens por nó**.
+- **Produto:** 69 nós e 129 arestas internas no grafo (65 do run, radar exit 0 na 1ª tentativa de escrita, mais 4 termos `T_` que o lint de nomes pediu no pós-run).
+- **Tokens ÷ nós:** 12.138.536 ÷ 69 ≈ **176k tokens por nó**.
 - **Comparação:** o custo típico do censo é 68–74k por nó (SKILL, etapa 3); a varredura `wf_88199ba9-b9a` custou ≈291k por nó, e as primárias `wf_1865aba9-e20` ≈42k por nó. Este run ficou **bem acima** do típico e abaixo da varredura anterior.
 - **Aproveitamento:** 34 de 40 claims verificadas confirmaram (85%), mas 63 das 103 extraídas (61%) não chegaram à votação.
-- **Veredito:** valeu pela tabela de prioridade (22 nós prontos para card, com P0 claro) e pelas 6 superações. Para fechar as lacunas que já têm nome (latência, tom, onboarding, custo por mensagem no WhatsApp, medição da coluna «tem» no código), a próxima rodada deve ser `mode: primaries`, que custou cerca de 4 vezes menos por nó (≈42k contra ≈187k).
+- **Veredito:** valeu pela tabela de prioridade (22 nós prontos para card, com P0 claro) e pelas 6 superações. Para fechar as lacunas que já têm nome (latência, tom, onboarding, custo por mensagem no WhatsApp, medição da coluna «tem» no código), a próxima rodada deve ser `mode: primaries`, que custou cerca de 4 vezes menos por nó (≈42k contra ≈176k).
