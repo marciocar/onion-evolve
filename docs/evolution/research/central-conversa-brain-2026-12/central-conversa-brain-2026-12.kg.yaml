@@ -59,6 +59,8 @@ nodes:
     status: done
     impact: 5
     confidence: 0.6
+    verified_at: "2026-12-10"
+    verified_against: "o grafo deste run (wf_5544e4be-161): os 22 nós de mapeamento C_FEATURE_, C_PAIN_, C_UX_ e C_NA_ respondem a pergunta, cada um com x_central_status e x_priority, e o radar sai 0"
     label: "Dez/2026: que funcionalidades, dores e padrões de usabilidade definem centrais de conversa (chat e WhatsApp) sobre Company Brain e Second Brain, e o que a onion-central já tem, o que falta e o que não se aplica, com prioridade?"
     narrative: "Central hoje: canal WhatsApp via WAHA, fila A2A, router determinístico com três intents (perguntar ao grafo de decisões, criar card no grafo e no Linear, agenda), mais hora, ajuda, retorno e mídia. Dores medidas em produção: respostas prontas repetidas (curada), pergunta vaga casando com decisão sem relação, mídia sem leitura, sem conversa livre, sem memória de conversa. Próximos passos: multiusuário e cérebro como repositório privado. RESPOSTA deste run: os 22 nós C_FEATURE_/C_PAIN_/C_UX_/C_NA_. P0: memória de conversa (reescrita da última pergunta), recuperação com fonte citada e recusa calibrada, clarificação de pergunta vaga, permissões por pessoa e privacidade antes da 2ª pessoa. P1: mídia, desambiguação, guarda de custo. P2: conversa livre ancorada, onboarding, captura de mídia, latência. P3: ação, repetição, retorno, tom. Não se aplica: pagamento no chat, Channels oficiais (sem WhatsApp), resposta longa com todas as interpretações."
     trace: "docs/analysis/central-conversa-brain-2026-12.md"
