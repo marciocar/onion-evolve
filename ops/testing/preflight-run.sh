@@ -24,6 +24,45 @@
 # Bancada: run_preflight_families_selftests e run_machine_slots_selftests (g).
 # =============================================================================
 set -uo pipefail
+# --stamped [rev] — O CARIMBO VERDE DO HEAD (SAC-1073, 2026-12-10). Lê o cache abaixo (o `onion-preflight-ok`, a árvore de
+#   cada pré-voo verde) e responde se `rev` (HEAD por omissão) tem pré-voo verde: rc 0 quando uma árvore verde é a de
+#   `rev` ou difere dela SÓ por carimbo (onion_is_stamp: projeção gerada, o resíduo desta branch, o carimbo do ciclo);
+#   rc 1 quando há código depois do último verde (nomeia os arquivos e a cura) ou não há verde nenhum; rc 2 quando não
+#   mediu (`--index` mede a árvore do índice). Não roda bancada nenhuma. Quem pergunta: o pr-finalize antes de aceitar o atalho ONION_FINALIZE_SKIP_PREFLIGHT=1
+#   e a passada isolada do pre-pr e do pr antes de soltar o refutador. Vem ANTES da guarda do aninhado: lá dentro um
+#   «sai 0» seria aceite falso.
+if [ "${1:-}" = --stamped ]; then
+  rev="${2:-HEAD}"
+  slib="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/.claude/validation/onion-regen-lib.sh"
+  # shellcheck source=/dev/null
+  [ -r "${slib}" ] && . "${slib}" || { echo "pré-voo --stamped: lib ausente (${slib}) — NÃO MEDI" >&2; exit 2; }
+  # «--index» = a árvore do índice, a mesma chave que o pré-voo grava (o --check do pr-finalize julga o índice, não o HEAD)
+  if [ "${rev}" = --index ]; then want="$(git write-tree 2>/dev/null)" || { echo "pré-voo --stamped: não li a árvore do índice — NÃO MEDI" >&2; exit 2; }
+  else want="$(git rev-parse --verify -q "${rev}^{tree}" 2>/dev/null)" || { echo "pré-voo --stamped: '${rev}' não é commit — NÃO MEDI" >&2; exit 2; }; fi
+  smark="$(git rev-parse --git-common-dir 2>/dev/null)/onion-preflight-ok"
+  sres="docs/evolution/review/$(git branch --show-current 2>/dev/null | tr / -).md"
+  cure="a cura: rode o pré-voo (bash ops/testing/preflight-run.sh, ou o pr-finalize SEM ONION_FINALIZE_SKIP_PREFLIGHT=1) neste head"
+  [ -s "${smark}" ] || { echo "pré-voo --stamped: ${rev} SEM carimbo verde — nenhum pré-voo verde no cache (${smark}); ${cure}" >&2; exit 1; }
+  sbad=""; sfrom=""
+  while read -r stree _; do   # do mais novo para o mais velho
+    [ -n "${stree}" ] || continue
+    if [ "${stree}" = "${want}" ]; then echo "pré-voo --stamped: ${rev} tem carimbo verde (a árvore ${want:0:12} passou no pré-voo)"; exit 0; fi
+    sfiles="$(git diff --name-only --no-renames "${stree}" "${want}" 2>/dev/null)" || continue   # árvore que o gc levou
+    scode=""
+    while IFS= read -r f; do
+      [ -n "${f}" ] || continue
+      onion_is_stamp "${f}" "${sres}" || scode="${scode}${scode:+, }${f}"
+    done <<< "${sfiles}"
+    if [ -z "${scode}" ]; then
+      echo "pré-voo --stamped: ${rev} tem carimbo verde (a árvore ${stree:0:12} passou e desde ela só mudou carimbo: $(grep -c . <<< "${sfiles}") arquivo(s))"
+      exit 0
+    fi
+    [ -n "${sfrom}" ] || { sfrom="${stree}"; sbad="${scode}"; }
+  done < <(tac "${smark}")
+  [ -n "${sfrom}" ] || { echo "pré-voo --stamped: ${rev} SEM carimbo verde — nenhuma árvore verde do cache é legível aqui; ${cure}" >&2; exit 1; }
+  echo "pré-voo --stamped: ${rev} SEM carimbo verde — há código depois do último pré-voo verde (árvore ${sfrom:0:12}): $(cut -c1-300 <<< "${sbad}"); ${cure}" >&2
+  exit 1
+fi
 # PRÉ-VOO ANINHADO NÃO RODA (2026-10-18): a bancada exercita o pre-push e o pr-finalize, e os dois chamam este
 # pré-voo; quando o diff do PR muda uma dessas famílias, o pré-voo a rodava, ela chamava o pré-voo de novo, e
 # assim SEM FIM (medido: a faixa 2 do CI calada 14 min até o timeout, 24 processos aninhados na VPS). O pré-voo

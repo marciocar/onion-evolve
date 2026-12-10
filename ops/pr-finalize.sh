@@ -555,7 +555,8 @@ fi
 #    reprovações do CI de 10-07 a 10-14 eram casos que ele pegaria. Cache pela árvore do índice: a re-rodada com o
 #    mesmo conteúdo pula e diz. Não substitui o CI: corta as quebras baratas antes de pagar o run.
 #    A SOMBRA (ops/testing/preflight-shadow.sh) roda em paralelo e grava, fora do índice, quantas famílias o CI vai
-#    rodar além das do pré-voo; nunca muda o rc. Escape declarado: ONION_FINALIZE_SKIP_PREFLIGHT=1 (diz que pulou).
+#    rodar além das do pré-voo; nunca muda o rc. Escape declarado: ONION_FINALIZE_SKIP_PREFLIGHT=1, que só vale com o carimbo
+#    verde do head (SAC-1073: preflight-run.sh --stamped; sem ele, rc 2).
 #    FALHA RÁPIDO (SAC-648, 2026-12-02): o pré-voo é a etapa CARA (~20 min com fixtures) e rodava ANTES do contrato
 #    KG-SSOT (~5 s) e do lint (segundos). Medido no #1815: a catraca trace-not-a-path do contrato só apareceu depois de
 #    uma rodada inteira de bancada. Agora a ordem é barato → caro: commit local → contrato → lint → pré-voo → push. O
@@ -563,8 +564,21 @@ fi
 #    locais, como o lint sempre deixou, e nada é enviado. No --check a ordem é a mesma.
 _preflight() {
   _step "5 pré-voo"
-  if [ "${ONION_FINALIZE_SKIP_PREFLIGHT:-0}" = 1 ]; then
-    echo "PR-FINALIZE: pré-voo PULADO por ONION_FINALIZE_SKIP_PREFLIGHT=1 (escape declarado; o CI é o único juiz da bancada)"
+  # O ATALHO SÓ VALE COM CARIMBO VERDE (SAC-1073, 2026-12-10): até aqui a variável só avisava, e no #1873 (SAC-1002) ela
+  # pulou o pré-voo em todo fechamento — o CI virou o 1º juiz completo e achou um defeito por vez (9 passadas do
+  # refutador). Agora o atalho vale só quando, desde a última árvore verde do pré-voo, mudou SÓ carimbo (a régua do
+  # `_only_generated` mais o carimbo do ciclo: onion_is_stamp). Fora disso: rc 2, a cura dita, e o marcador do pre-push
+  # não sai (o exit acontece antes dele).
+  if [ "${ONION_FINALIZE_SKIP_PREFLIGHT:-0}" = 1 ] && [ ! -f ops/testing/preflight-run.sh ]; then
+    echo "PR-FINALIZE: pré-voo PULADO por ONION_FINALIZE_SKIP_PREFLIGHT=1 (sem ops/testing/preflight-run.sh aqui: não há pré-voo nem carimbo a conferir)"
+  elif [ "${ONION_FINALIZE_SKIP_PREFLIGHT:-0}" = 1 ]; then
+    _pf_st="$(bash ops/testing/preflight-run.sh --stamped --index 2>&1)"; _pf_strc=$?
+    printf '%s\n' "${_pf_st}" | sed 's/^/PR-FINALIZE: /'
+    if [ "${_pf_strc}" != 0 ]; then
+      echo "PR-FINALIZE: atalho RECUSADO: ONION_FINALIZE_SKIP_PREFLIGHT=1 só vale quando, desde o último pré-voo verde, mudou só carimbo (projeção, resíduo, carimbo do ciclo) — nada enviado; rode de novo sem a variável (o pré-voo roda e grava o carimbo)" >&2
+      exit 2
+    fi
+    echo "PR-FINALIZE: pré-voo PULADO por ONION_FINALIZE_SKIP_PREFLIGHT=1 com carimbo verde do head (o código é o do último pré-voo verde)"
   elif [ -f ops/testing/preflight-run.sh ]; then
     _pf_fams="$(bash ops/testing/preflight-run.sh --families-only)" || die "pré-voo: não descobri as famílias alteradas"
     _pf_shadow=""
