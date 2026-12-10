@@ -17696,9 +17696,23 @@ _mpc_growth() {  # $1 = repo · $2 = linha de base local → «ok», «born», �
   # ramo: «born» é medido (crescer contra o vazio é o próprio conteúdo, e o (a) o julga contra a bancada viva), não
   # skip — em STRICT o skip reprovava justamente o PR que cria a linha de base (refutador, 7ª passada, achado 2).
   # «unmeasured» fica só para sem origin/main ou sem merge-base (clone raso).
-  local mb main_bl grew rel=".claude/validation/${2##*/}"
+  # RENAME não é nascimento: se o caminho atual não existe no merge-base mas veio de um rename (merge-base → HEAD,
+  # detecção -M do git sobre a árvore inteira), compara contra o conteúdo do nome ANTIGO no merge-base, e a entrada
+  # acrescentada junto com o rename vira «grew» (refutador isolado do SAC-1002, 8ª passada: baseline.txt → ledger.txt
+  # com entrada nova saía «born» e o (i) dava ✓). Tetos declarados: (1) a detecção é merge-base → HEAD, então um rename
+  # ainda não commitado (só staged ou na árvore) sai «born» localmente; a catraca viva roda no CI sobre o PR, que chega
+  # sempre commitado. (2) o rename precisa da similaridade do -M do git (50%): reescrever o arquivo quase todo junto com
+  # o rename o vê como apagar + criar → «born». (3) se a main removeu a linha de base e um ramo posterior a recria
+  # maior, sai «born»; improvável, porque a catraca não sobrevive à remoção do arquivo.
+  local mb main_bl grew src rel=".claude/validation/${2##*/}"
   mb="$(git -C "$1" merge-base HEAD origin/main 2>/dev/null)" || { echo unmeasured; return 0; }
-  git -C "$1" cat-file -e "${mb}:${rel}" 2>/dev/null || { echo born; return 0; }
+  src="${rel}"
+  if ! git -C "$1" cat-file -e "${mb}:${rel}" 2>/dev/null; then
+    src="$(git -C "$1" -c core.quotePath=false diff -M --diff-filter=R --name-status "${mb}" HEAD 2>/dev/null \
+           | awk -F'\t' -v n="${rel}" '$3 == n { print $2; exit }' || true)"
+    [ -n "${src}" ] && git -C "$1" cat-file -e "${mb}:${src}" 2>/dev/null || { echo born; return 0; }
+  fi
+  rel="${src}"
   main_bl="$(git -C "$1" show "${mb}:${rel}" 2>/dev/null)" || { echo unmeasured; return 0; }
   grew="$(comm -23 <(grep -v '^#' "$2" | cut -f1 | grep -v '^$' | sort -u || true) \
                    <(printf '%s\n' "${main_bl}" | grep -v '^#' | cut -f1 | grep -v '^$' | sort -u || true) | tr '\n' ' ' || true)"
@@ -17779,7 +17793,7 @@ run_mutant_positive_control_selftests() {
   # o leitor também acha) passaria no (a); aqui ela vira ✗. Primeiro o comparador em fixture git: cresceu no ramo →
   # grew; só a main encolheu depois do ramo sair dela → ok (o falso «CRESCEU» do achado 1); sem origin/main → unmeasured;
   # merge-base que existe sem o arquivo (o PR que o cria) → born, medido e nunca skip (achado 2 da 7ª passada).
-  local gr="${d}/gr" i_grow i_main i_none i_born
+  local gr="${d}/gr" i_grow i_main i_none i_born i_ren
   if git init -q "${gr}" 2>/dev/null && mkdir -p "${gr}/.claude/validation" \
      && git -C "${gr}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --allow-empty -m vazio \
      && i_none="$(_mpc_growth "${gr}" "${gr}/.claude/validation/${base##*/}")" \
@@ -17795,10 +17809,16 @@ run_mutant_positive_control_selftests() {
      && i_main="$(_mpc_growth "${gr}" "${gr}/.claude/validation/${base##*/}")" \
      && printf 'gama\tx\n' >> "${gr}/.claude/validation/${base##*/}" \
      && git -C "${gr}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qam cresce \
-     && i_grow="$(_mpc_growth "${gr}" "${gr}/.claude/validation/${base##*/}")"; then
-    if [ "${i_grow}" = "grew gama " ] && [ "${i_main}" = "ok" ] && [ "${i_none}" = "unmeasured" ] && [ "${i_born}" = "born" ]; then
-      record_pass "mutant-positive-control: (i) comparador em fixture: cresceu no ramo → grew; só a main encolheu → ok; sem origin/main → unmeasured; merge-base sem o arquivo → born"
-    else record_fail "mutant-positive-control: (i) comparador em fixture" "grew='${i_grow}' (grew gama ) main='${i_main}' (ok) none='${i_none}' (unmeasured) born='${i_born}' (born)"; fi
+     && i_grow="$(_mpc_growth "${gr}" "${gr}/.claude/validation/${base##*/}")" \
+     && git -C "${gr}" -c core.hooksPath=/dev/null checkout -qb renomeia origin/main \
+     && git -C "${gr}" mv ".claude/validation/${base##*/}" ".claude/validation/renomeado-${base##*/}" \
+     && printf 'gama\tx\n' >> "${gr}/.claude/validation/renomeado-${base##*/}" \
+     && git -C "${gr}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qam renomeia-e-cresce \
+     && i_ren="$(_mpc_growth "${gr}" "${gr}/.claude/validation/renomeado-${base##*/}")"; then
+    if [ "${i_grow}" = "grew gama " ] && [ "${i_main}" = "ok" ] && [ "${i_none}" = "unmeasured" ] && [ "${i_born}" = "born" ] \
+       && [ "${i_ren}" = "grew gama " ]; then
+      record_pass "mutant-positive-control: (i) comparador em fixture: cresceu no ramo → grew; só a main encolheu → ok; sem origin/main → unmeasured; merge-base sem o arquivo → born; rename + cresce → grew"
+    else record_fail "mutant-positive-control: (i) comparador em fixture" "grew='${i_grow}' (grew gama ) main='${i_main}' (ok) none='${i_none}' (unmeasured) born='${i_born}' (born) rename='${i_ren}' (grew gama )"; fi
   else record_fail "mutant-positive-control: (i) fixture git" "não montou o repo de fixture"; fi
   # a bancada viva: sem origin/main ou sem merge-base (clone raso), skip; sem a linha de base no merge-base, ela nasce
   # neste ramo e é medida (born → ✓: o conteúdo é julgado pelo (a))
