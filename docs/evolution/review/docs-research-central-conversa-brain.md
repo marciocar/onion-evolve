@@ -2,18 +2,17 @@
 branch: docs/research-central-conversa-brain
 pr: pendente
 date: 2026-12-10
-reviewed_diff_sha256: 1cefb1803cf0062ad9156a8f8ec018b5c635c3041ace21a27ee596109032db5a
-reviewed_code_sha256: 246e0bde8d763cf0159178d75e3d2ffe4725d3a12e4d2c2732f0c8a4c134c9ce
-reviewed_head: 61e97f42d
-findings_total: 6
-findings_real: 6
+reviewed_diff_sha256: pendente
+reviewed_head: 4a56f9455
+findings_total: 18
+findings_real: 18
 findings_blocking: 0
-tokens: 12138536
-duration_min: 24
-findings_fixed: 6
+tokens: 12275387
+duration_min: 27
+findings_fixed: 16
 verdict: FIXED
 elenxo: false
-reviewer: "Verificação adversarial do próprio workflow /onion-research (run wf_5544e4be-161): votação 3/2 por claim na fase Verify e verificador separado, que não escreveu o grafo, rodando radar e contrato no write(KG)"
+reviewer: "2ª passada (2026-12-10): agente refutador separado, só leitura, sobre o diff da medida da onion-central (diff + medida, sem a conclusão do autor). 1ª passada: verificação adversarial do próprio workflow /onion-research (run wf_5544e4be-161): votação 3/2 por claim na fase Verify e verificador separado, que não escreveu o grafo, rodando radar e contrato no write(KG)"
 nota: "A passada adversarial deste PR é a do próprio run, não uma passada separada sobre o diff. Na Verify, 40 claims foram à votação de 3 juízes (2 refutam): 6 refutadas, todas por fonte fraca ou formulação esticada, e nenhuma virou nó de evidência. Cada refutação trouxe superação, e as 6 viraram nós C_SUPERACAO_20261210_* com a formulação corrigida, por isso findings_fixed é 6 e nenhuma bloqueia. O verificador separado aprovou o grafo na 1ª tentativa (writeAttempts 1, radar exit 0). Sem modo decision, não houve Elenxo. Tokens e duração são os do run inteiro (a passada não tem custo separado medido)."
 ---
 
@@ -62,9 +61,41 @@ REGRA 29 (`kg-provenance-coverage.sh`) sem acusar a SYNTHESIS nem o relatório.
 
 - 63 claims cortadas por `maxVerify` e 32 fontes cortadas por `maxFetch` não passaram por juiz nenhum; estão
   nomeadas na SYNTHESIS e não viraram nó.
-- A coluna «a central já tem» vem da descrição da pergunta, não da leitura do código da onion-central.
+- A coluna «a central já tem» vinha da descrição da pergunta; desde a 2ª passada vem da medida da sessão dona no código (ver abaixo).
 - Divergência entre o resumo do sintetizador (memória em P1) e o grafo (memória em P0): a projeção segue o grafo.
 - Sem termo `T_CENTRAL_PRIORITY_P0`: ele deixava ambíguo o `P0` do `backbone-piece-shape-2026-11`. O `P0`
   deste grafo resolve pelo termo do `problem-formula-2026-11` (severidade de incidente), sentido errado que o
   lint não pega (teto declarado no `ops/kg-vocab-ci.sh`).
-- Nenhuma passada separada sobre o diff foi rodada.
+- Na 1ª passada, nenhuma passada separada sobre o diff foi rodada; a 2ª passada (abaixo) é separada.
+
+## 2ª passada (2026-12-10): a medida da onion-central
+
+O diff aplica ao grafo, à SYNTHESIS e ao relatório a medida da sessão dona no código da onion-central
+(main 29c384b): evidência `E_CENTRAL_MEDIDA_NO_CODIGO_1210` (fonte privada como `private-cite`, REGRA 121),
+três nós `_MEASURED_1210` com `SUPERSEDES` sobre os que afirmavam o contrário (fonte citada, clarificação,
+mídia) e aresta da evidência para outros onze nós. Seis linhas seguem sem medida e a tabela diz isso.
+
+Um agente refutador separado, só leitura, recebeu o diff e a medida, sem a minha conclusão. Ele rodou o radar
+(rc=0) e devolveu 12 achados, nenhum bloqueante. Corrigidos 10:
+
+1. três linhas das tabelas marcadas como medidas sem medida (privacidade, desambiguação, onboarding): agora
+   dizem o que foi medido e o que é inferido ou vem da descrição;
+2. o resumo do relatório dizia «tem as ações» sem a ressalva do card no Linear;
+3. o nó de mídia chamava «não consegui baixar» de fallback explícito: é o sintoma da ferramenta ausente;
+4. a evidência dizia `method: measured`, mas é testemunho repassado (princípio 2): agora `reported`;
+5. o rótulo da dor de alucinação podia ser lido como «falta a fonte»;
+6. a narrativa de `C_FEATURE_CAPTURE` apontava só o nó de mídia substituído;
+7. eu tinha editado a narrativa de um nó já `superseded` (kg.md: nunca editar o antigo além do status): revertida;
+8. as arestas das evidências de mercado e o `CONSTRAINS` da superação de empate apontavam só os nós
+   substituídos: 14 arestas copiadas para os nós novos, mais a `external_edges` da mídia.
+
+Não corrigidos (2): a frase «os 22 nós respondem» no `verified_against` do `Q_` (nó `done`, que não reabro
+por isso) e a agenda por iCal, que fica só no grafo e na SYNTHESIS, porque a linha de ação na conversa (P3)
+não está no relatório.
+
+Os três `confirmed` de maior impacto do arquivo foram conferidos contra o diff (REGRA 87):
+`E_UNDER_CLARIFICATION_BIAS`, `E_RAG_DOES_NOT_ELIMINATE_HALLUCINATION` e `E_RAG_DELEGATED_USER_AUTHORITY`.
+Nenhum é contrariado: a medida diz que a fonte existe e falta a recusa, e que só há gate por intent e papel.
+
+Limite: o core não leu o código da onion-central. A medida é relato da sessão dona, e assim está rotulada.
+Os tokens somados são os do refutador (136.851). O custo da minha edição não foi medido.

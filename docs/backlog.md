@@ -986,6 +986,40 @@
 | 4.0 | `Q_MECH_SINGLE_CARD_FROM_CORE` | memory-mechanisms-2026-11 | Tática tirada do núcleo pela curadoria: o ato que só o maestro faz vai num card único do core. O /meta:decide gera o card; qua |
 | 4.0 | `Q_PORTABLE_CORE_PRINCIPLES` | memory-mechanisms-2026-11 | Depois de medir no core que o núcleo corta os lembretes, qual projeção sem biografia viaja aos adotantes e às portas, e para q |
 
+## central-conversa-brain-2026-12 — 29 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 39.0 | `C_FEATURE_PER_PERSON_PERMISSIONS` | central-conversa-brain-2026-12 | Funcionalidade · permissões por pessoa: a central NÃO TEM (é próximo passo, multiusuário). Pré-requisito antes da 2ª pesso |
+| 35.8 | `C_FEATURE_CONVERSATION_MEMORY` | central-conversa-brain-2026-12 | Funcionalidade · memória de conversa: a central NÃO TEM. Mínimo: janela curta por pessoa e reescrita da última pergunta como  |
+| 33.8 | `C_UX_CLARIFY_VAGUE_QUESTION_MEASURED_1210` | central-conversa-brain-2026-12 | Usabilidade · clarificar pergunta vaga (medido no código em 10/12): PARCIAL. A pergunta sem assunto é desviada antes do grafo e |
+| 33.0 | `C_UX_CALIBRATED_FALLBACK` | central-conversa-brain-2026-12 | Usabilidade · fallback: a central TEM 'ajuda'; FALTA o fallback calibrado: dizer «não achei no grafo» com o que buscou, e erro |
+| 30.0 | `C_FEATURE_CITED_SOURCE_RETRIEVAL_MEASURED_1210` | central-conversa-brain-2026-12 | Funcionalidade · recuperação com fonte citada (medido no código em 10/12): a central TEM a pergunta ao grafo e já CITA a font |
+| 30.0 | `C_PAIN_HALLUCINATION_WITHOUT_SOURCE` | central-conversa-brain-2026-12 | Dor · alucinação sem fonte: o router determinístico não inventa texto, mas a central devolve decisão sem relação a pergunt |
+| 27.0 | `C_PAIN_PRIVACY` | central-conversa-brain-2026-12 | Dor · privacidade: a central TEM ids pseudônimos e retenção de 30 dias no WAHA; FALTA o cérebro privado por pessoa e o filtro |
+| 22.8 | `C_PAIN_LOST_CONTEXT` | central-conversa-brain-2026-12 | Dor · contexto perdido: medida na central (sem memória do contexto da conversa) e confirmada na literatura (queda forte depois d |
+| 21.0 | `C_FEATURE_MULTIMODAL_MEDIA_MEASURED_1210` | central-conversa-brain-2026-12 | Funcionalidade · multimodal (medido no código em 10/12): PARCIAL. A extração por tipo existe no código, mas depende de uma fe |
+| 14.4 | `C_UX_DISAMBIGUATION` | central-conversa-brain-2026-12 | Usabilidade · desambiguação: FALTA. Política coordenada: reescrita invisível quando a confiança é alta, pergunta de clarifi |
+| 12.8 | `E_LACUNAS_CENTRAL_CONVERSA_2026_12` | central-conversa-brain-2026-12 | Contabilidade: 34 claims confirmadas; 6 refutadas por fonte fraca ou formulação, todas com superação; 0 não verificadas; 0 re |
+| 8.4 | `C_NA_OFFICIAL_CC_CHANNELS_NOW` | central-conversa-brain-2026-12 | Não se aplica agora: os Channels oficiais do Claude Code não têm WhatsApp, então o WAHA segue como canal. Reabrir se a preview |
+| 7.2 | `C_FEATURE_ACTION_IN_CHAT` | central-conversa-brain-2026-12 | Funcionalidade · ação na conversa: a central TEM card e agenda; ampliar ações (sempre com confirmação) é P3. Pagamento e v |
+| 7.2 | `C_FEATURE_CAPTURE` | central-conversa-brain-2026-12 | Funcionalidade · captura: a central TEM criar card no grafo e no Linear pelo chat; FALTA capturar o que chega como mídia (foto,  |
+| 6.6 | `C_PAIN_COST` | central-conversa-brain-2026-12 | Dor · custo: a central TEM custo quase zero por turno (router determinístico, sem LLM). Ao ganhar memória, recusa e mídia, pre |
+| 6.6 | `C_PAIN_NO_FREE_CONVERSATION` | central-conversa-brain-2026-12 | Dor · sem conversa livre: medida na central. Entra DEPOIS da memória e da recusa com fonte, sempre ancorada no grafo (context en |
+| 6.6 | `C_PAIN_ONBOARDING` | central-conversa-brain-2026-12 | Dor · onboarding: a central TEM 'ajuda'; no multiusuário FALTA a entrada guiada da nova pessoa (pareamento por código, o que a  |
+| 6.0 | `C_SUPERACAO_20261210_CLARIFY_TIE_FAVORS_DIRECT_NO_ONLY` | central-conversa-brain-2026-12 | Formulação corrigida: em empate entre responder e perguntar, preferir a resposta direta; a decisão de perguntar segue o ganho m |
+| 4.9 | `C_UX_FEEDBACK_RETURN` | central-conversa-brain-2026-12 | Usabilidade · retorno: a central TEM o intent de retorno. Próximo passo barato: ligar o retorno à resposta citada (qual nó ser |
+| 4.5 | `C_SUPERACAO_20261210_LONGMEMEVAL_DATED_DROP_SHRANK_2026` | central-conversa-brain-2026-12 | Formulação datada: no LongMemEval (2024) ChatGPT e Coze com GPT-4o caíram de 0,9184 para 0,5773 e 0,3299 (−37% e −64%) e o  |
+| 4.5 | `C_SUPERACAO_20261210_MULTIHOP_FAILURE_PREDICTABLE_ONLY_LLM_JUDGE` | central-conversa-brain-2026-12 | Formulação corrigida: falhas de recuperação multi-hop são previsíveis pela estrutura só em pipeline com reranking por juiz  |
+| 4.5 | `C_SUPERACAO_20261210_MULTITENANT_RAG_FILTER_EVERY_RETRIEVAL` | central-conversa-brain-2026-12 | Formulação corrigida (Microsoft Learn, RAG multitenant seguro, atualizado em 08/12/2026): toda recuperação aplica filtro de au |
+| 4.5 | `C_SUPERACAO_20261210_READER_ANSWERABILITY_OVER_SEARCH_SCORE` | central-conversa-brain-2026-12 | Formulação corrigida: com rótulo de conteúdo, o melhor detector de suficiência é o p(ANSWERABLE) do leitor que lê o context |
+| 4.5 | `C_SUPERACAO_20261210_SUFFICIENT_CONTEXT_AND_CLARIFYING_QUESTIONS` | central-conversa-brain-2026-12 | Para recusar: Joren et al., 'Sufficient Context' (arXiv 2411.06037), geração seletiva por suficiência do contexto melhora 2 a 1 |
+| 3.6 | `C_NA_PAYMENTS_IN_CHAT` | central-conversa-brain-2026-12 | Não se aplica: pagamento e verificação de identidade dentro do chat (padrão Jelou). A central de um Second/Company Brain regis |
+| 3.3 | `C_NA_LONG_FORM_ALL_INTERPRETATIONS` | central-conversa-brain-2026-12 | Não se aplica: responder com todas as interpretações de uma pergunta ambígua (resposta longa). No WhatsApp a mensagem curta ma |
+| 2.7 | `C_UX_ACCEPTABLE_LATENCY` | central-conversa-brain-2026-12 | Usabilidade · latência: hoje a central é determinística e responde rápido; vira risco quando entrarem LLM, transcrição e vi |
+| 2.2 | `C_PAIN_REPETITION` | central-conversa-brain-2026-12 | Dor · repetição de respostas prontas: medida na central e JÁ CURADA. Manter a cura como catraca (teste que reprova a mesma res |
+| 2.0 | `C_UX_TONE` | central-conversa-brain-2026-12 | Usabilidade · tom: a central TEM tom definido nas respostas curadas. Ao gerar texto, fixar o tom na regra de linguagem do ecossis |
+
 ## audit-evidence-storage-2026-10 — 16 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -1055,40 +1089,6 @@
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 36.0 | `Q_E3_DELTA_2_1_260` | radar-E3-2026-09-04 | O que mudou no Claude Code entre 2.1.259 e 2.1.260 que altera a ADEQUACAO da estrategia do Onion (escada de modelos, hooks/guardas |
-
-## central-conversa-brain-2026-12 — 29 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 35.8 | `C_FEATURE_PER_PERSON_PERMISSIONS` | central-conversa-brain-2026-12 | Funcionalidade · permissões por pessoa: a central NÃO TEM (é próximo passo, multiusuário). Pré-requisito antes da 2ª pesso |
-| 32.5 | `C_FEATURE_CONVERSATION_MEMORY` | central-conversa-brain-2026-12 | Funcionalidade · memória de conversa: a central NÃO TEM. Mínimo: janela curta por pessoa e reescrita da última pergunta como  |
-| 30.0 | `C_UX_CALIBRATED_FALLBACK` | central-conversa-brain-2026-12 | Usabilidade · fallback: a central TEM 'ajuda'; FALTA o fallback calibrado: dizer «não achei no grafo» com o que buscou, e erro |
-| 27.0 | `C_PAIN_HALLUCINATION_WITHOUT_SOURCE` | central-conversa-brain-2026-12 | Dor · alucinação sem fonte: o router determinístico não inventa texto, mas a central devolve decisão sem relação a pergunt |
-| 24.0 | `C_PAIN_PRIVACY` | central-conversa-brain-2026-12 | Dor · privacidade: a central TEM ids pseudônimos e retenção de 30 dias no WAHA; FALTA o cérebro privado por pessoa e o filtro |
-| 22.8 | `C_UX_CLARIFY_VAGUE_QUESTION` | central-conversa-brain-2026-12 | Usabilidade · clarificar pergunta vaga: a central NÃO pergunta de volta, casa a pergunta com uma decisão. Os LLMs têm viés de |
-| 19.5 | `C_PAIN_LOST_CONTEXT` | central-conversa-brain-2026-12 | Dor · contexto perdido: medida na central (sem memória do contexto da conversa) e confirmada na literatura (queda forte depois d |
-| 18.0 | `C_FEATURE_CITED_SOURCE_RETRIEVAL` | central-conversa-brain-2026-12 | Funcionalidade · recuperação com fonte citada: a central TEM a pergunta ao grafo de decisões; FALTA citar o nó de origem em t |
-| 12.8 | `E_LACUNAS_CENTRAL_CONVERSA_2026_12` | central-conversa-brain-2026-12 | Contabilidade: 34 claims confirmadas; 6 refutadas por fonte fraca ou formulação, todas com superação; 0 não verificadas; 0 re |
-| 12.0 | `C_FEATURE_MULTIMODAL_MEDIA` | central-conversa-brain-2026-12 | Funcionalidade · multimodal: a central recebe mídia mas NÃO LÊ. Padrão de mercado: rotear por tipo, transcrever áudio, ler i |
-| 12.0 | `C_UX_DISAMBIGUATION` | central-conversa-brain-2026-12 | Usabilidade · desambiguação: FALTA. Política coordenada: reescrita invisível quando a confiança é alta, pergunta de clarifi |
-| 6.6 | `C_PAIN_COST` | central-conversa-brain-2026-12 | Dor · custo: a central TEM custo quase zero por turno (router determinístico, sem LLM). Ao ganhar memória, recusa e mídia, pre |
-| 6.6 | `C_PAIN_NO_FREE_CONVERSATION` | central-conversa-brain-2026-12 | Dor · sem conversa livre: medida na central. Entra DEPOIS da memória e da recusa com fonte, sempre ancorada no grafo (context en |
-| 6.3 | `C_NA_OFFICIAL_CC_CHANNELS_NOW` | central-conversa-brain-2026-12 | Não se aplica agora: os Channels oficiais do Claude Code não têm WhatsApp, então o WAHA segue como canal. Reabrir se a preview |
-| 5.4 | `C_FEATURE_ACTION_IN_CHAT` | central-conversa-brain-2026-12 | Funcionalidade · ação na conversa: a central TEM card e agenda; ampliar ações (sempre com confirmação) é P3. Pagamento e v |
-| 5.4 | `C_FEATURE_CAPTURE` | central-conversa-brain-2026-12 | Funcionalidade · captura: a central TEM criar card no grafo e no Linear pelo chat; FALTA capturar o que chega como mídia (foto,  |
-| 4.9 | `C_PAIN_ONBOARDING` | central-conversa-brain-2026-12 | Dor · onboarding: a central TEM 'ajuda'; no multiusuário FALTA a entrada guiada da nova pessoa (pareamento por código, o que a  |
-| 4.9 | `C_UX_FEEDBACK_RETURN` | central-conversa-brain-2026-12 | Usabilidade · retorno: a central TEM o intent de retorno. Próximo passo barato: ligar o retorno à resposta citada (qual nó ser |
-| 4.5 | `C_SUPERACAO_20261210_CLARIFY_TIE_FAVORS_DIRECT_NO_ONLY` | central-conversa-brain-2026-12 | Formulação corrigida: em empate entre responder e perguntar, preferir a resposta direta; a decisão de perguntar segue o ganho m |
-| 4.5 | `C_SUPERACAO_20261210_LONGMEMEVAL_DATED_DROP_SHRANK_2026` | central-conversa-brain-2026-12 | Formulação datada: no LongMemEval (2024) ChatGPT e Coze com GPT-4o caíram de 0,9184 para 0,5773 e 0,3299 (−37% e −64%) e o  |
-| 4.5 | `C_SUPERACAO_20261210_MULTIHOP_FAILURE_PREDICTABLE_ONLY_LLM_JUDGE` | central-conversa-brain-2026-12 | Formulação corrigida: falhas de recuperação multi-hop são previsíveis pela estrutura só em pipeline com reranking por juiz  |
-| 4.5 | `C_SUPERACAO_20261210_MULTITENANT_RAG_FILTER_EVERY_RETRIEVAL` | central-conversa-brain-2026-12 | Formulação corrigida (Microsoft Learn, RAG multitenant seguro, atualizado em 08/12/2026): toda recuperação aplica filtro de au |
-| 4.5 | `C_SUPERACAO_20261210_READER_ANSWERABILITY_OVER_SEARCH_SCORE` | central-conversa-brain-2026-12 | Formulação corrigida: com rótulo de conteúdo, o melhor detector de suficiência é o p(ANSWERABLE) do leitor que lê o context |
-| 4.5 | `C_SUPERACAO_20261210_SUFFICIENT_CONTEXT_AND_CLARIFYING_QUESTIONS` | central-conversa-brain-2026-12 | Para recusar: Joren et al., 'Sufficient Context' (arXiv 2411.06037), geração seletiva por suficiência do contexto melhora 2 a 1 |
-| 3.6 | `C_NA_PAYMENTS_IN_CHAT` | central-conversa-brain-2026-12 | Não se aplica: pagamento e verificação de identidade dentro do chat (padrão Jelou). A central de um Second/Company Brain regis |
-| 3.3 | `C_NA_LONG_FORM_ALL_INTERPRETATIONS` | central-conversa-brain-2026-12 | Não se aplica: responder com todas as interpretações de uma pergunta ambígua (resposta longa). No WhatsApp a mensagem curta ma |
-| 2.7 | `C_UX_ACCEPTABLE_LATENCY` | central-conversa-brain-2026-12 | Usabilidade · latência: hoje a central é determinística e responde rápido; vira risco quando entrarem LLM, transcrição e vi |
-| 2.2 | `C_PAIN_REPETITION` | central-conversa-brain-2026-12 | Dor · repetição de respostas prontas: medida na central e JÁ CURADA. Manter a cura como catraca (teste que reprova a mesma res |
-| 2.0 | `C_UX_TONE` | central-conversa-brain-2026-12 | Usabilidade · tom: a central TEM tom definido nas respostas curadas. Ao gerar texto, fixar o tom na regra de linguagem do ecossis |
 
 ## plugin-language-policy-2026-09 — 5 item(ns)
 

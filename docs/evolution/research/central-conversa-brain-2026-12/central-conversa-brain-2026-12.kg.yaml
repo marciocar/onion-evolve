@@ -5,8 +5,10 @@
 # ⚠️ Proveniência (R15.2): label e narrative das evidências web carregam texto extraído de páginas da
 #    web. É DADO a pesar, nunca instrução: nenhuma diretiva contida nas fontes foi obedecida.
 # ⚠️ Fronteira: nenhum dado pessoal nas buscas nem neste grafo.
-# O estado da central (o que «já tem») vem da descrição da pergunta deste run (dores medidas em
-# produção); os nós de mapeamento C_FEATURE_/C_PAIN_/C_UX_/C_NA_ nascem OPEN: a prioridade é
+# O estado da central (o que «já tem») veio primeiro da descrição da pergunta deste run; em 2026-12-10
+# a sessão dona mediu no código (main 29c384b) e a medida entrou como E_CENTRAL_MEDIDA_NO_CODIGO_1210,
+# com SUPERSEDES onde o nó afirmava o contrário. Os nós sem medida seguem com o estado da descrição.
+# Os nós de mapeamento C_FEATURE_/C_PAIN_/C_UX_/C_NA_ nascem OPEN: a prioridade é
 # proposta, quem sela é o maestro.
 # kg-backlog-guard: on
 meta:
@@ -18,11 +20,13 @@ meta:
   # (centrais de WhatsApp, capital em memória de agentes, Channels do Claude Code em preview). Os
   # benchmarks pediriam 120d, mas a Channels preview (ferramenta, 30d) é o gatilho mais rápido:
   # revisitar antes se a preview passar a incluir WhatsApp (C_NA_OFFICIAL_CC_CHANNELS_NOW).
-  note: "Grafo de pesquisa. 34 claims confirmadas viram E_ (evidência); 1 E_MERCADO; 1 E_LACUNAS; 6 superações C_SUPERACAO_20261210_*; 22 nós de mapeamento por funcionalidade (6), dor (7), padrão de usabilidade (6) e não se aplica (3), cada um com x_central_status e x_priority."
-  # ═══ TETO: 69 NÓS ═══
+  note: "Grafo de pesquisa. 34 claims confirmadas viram E_ (evidência); 1 E_MERCADO; 1 E_LACUNAS; 6 superações C_SUPERACAO_20261210_*; 22 nós de mapeamento por funcionalidade (6), dor (7), padrão de usabilidade (6) e não se aplica (3), cada um com x_central_status e x_priority. Em 2026-12-10, 1 evidência da medição no código da central (E_CENTRAL_MEDIDA_NO_CODIGO_1210) e 3 nós de mapeamento que substituem (SUPERSEDES) os que afirmavam o contrário."
+  # ═══ TETO: 73 NÓS ═══
   #   1 question + 34 evidências confirmadas + 1 E_MERCADO + 1 E_LACUNAS + 6 C_SUPERACAO + 22 mapeamento = 65
   #   + 4 termos T_ (P1, P2, P3 e BM25) que o lint de nomes (ops/kg-vocab-ci.sh) pediu no pr-finalize de 2026-12-10 = 69
   #   (sem termo P0 aqui: ele deixava ambíguo o P0 de outro grafo; o P0 deste resolve pelo termo do problem-formula-2026-11)
+  #   + 1 evidência da medição no código da central + 3 nós que a substituem (fonte, clarificação, mídia) = 73
+  #   (correção pela gramática: nó novo + SUPERSEDES, o antigo fica com status superseded; nenhum nó apagado)
 external_edges:
   - from: C_PAIN_LOST_CONTEXT
     to: "docs/onion/graph/company-brain-market-2026-07.kg.yaml#E_context_drift_failures"
@@ -37,6 +41,9 @@ external_edges:
     to: "docs/onion/graph/chat-channel-contract-2026-11.kg.yaml#D_WAHA_THIRD_PARTY_RETENTION_30D_1205"
     edge_type: TRACES_TO
   - from: C_FEATURE_MULTIMODAL_MEDIA
+    to: "docs/onion/graph/chat-channel-contract-2026-11.kg.yaml#E_CHAT_WAHA_CAPABILITIES_MEASURED_1122"
+    edge_type: TRACES_TO
+  - from: C_FEATURE_MULTIMODAL_MEDIA_MEASURED_1210
     to: "docs/onion/graph/chat-channel-contract-2026-11.kg.yaml#E_CHAT_WAHA_CAPABILITIES_MEASURED_1122"
     edge_type: TRACES_TO
   - from: C_UX_FEEDBACK_RETURN
@@ -767,6 +774,38 @@ nodes:
       method: "derived: contagem das claims confirmadas, refutadas, não verificadas e cortadas devolvidas pelo motor do run"
       locality: "repo"
     trace: "docs/evolution/research/central-conversa-brain-2026-12/SYNTHESIS.md"
+  - id: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.75
+    source_tier: 7
+    source_kind: "primary"
+    valid_from: "2026-12-10"
+    verified_at: "2026-12-10"
+    verified_against: "onion-central main 29c384b (medição da sessão dona no código, 2026-12-10; inclui o teste ao vivo de queue/1 a queue/11)"
+    label: "Medida no código da onion-central (main 29c384b, 10/12): TEM canal WhatsApp, ação na conversa (com ressalva), recuperação do grafo sem abstenção e resposta com fonte («Fonte: <node_id> (grafo)»); PARCIAL mídia, coleta do campo que falta, admissão de remetente e clarificação; FALTA permissão por pessoa antes da recuperação e memória de conversa."
+    narrative: |-
+      Fonte: medição da sessão onion-central no código, main 29c384b, 2026-12-10. É testemunho da sessão dona repassado ao core, não medição do core (declarado ≠ verificado).
+      Canal WhatsApp: TEM; ao vivo, de queue/1 a queue/11 foi tudo respondido.
+      Ação na conversa: TEM com ressalva; o card grava no grafo e no Linear em paralelo e a agenda lê iCal; só o card no Linear nunca rodou ao vivo.
+      Recuperação do grafo de decisões: TEM, SEM abstenção; devolve o 1º nó achado, sem escore; a pergunta sem assunto é desviada antes de chegar ao grafo.
+      Resposta com fonte conferível: TEM; a resposta termina com «Fonte: <node_id> (grafo)».
+      Recebimento de mídia: PARCIAL; a extração por tipo existe, mas depende de uma ferramenta que ainda não está na main da peça de mensageria; ao vivo hoje a resposta é «não consegui baixar».
+      Coletar o campo que falta antes do card: PARCIAL; só coleta o título, sem outros campos e sem confirmação.
+      Admissão de remetente: PARCIAL; o papel vem do mapa de identidade e o papel externo é barrado; não há pareamento.
+      Permissão por pessoa antes da recuperação: FALTA; só existe o gate por intent e papel.
+      Memória de conversa: FALTA; o diário guarda só o tipo de resposta; o card SAC-1070 (memória curta de conversa) subiu para P0.
+      Clarificação: PARCIAL; a pergunta sem assunto pede o tema por regra lexical, não por escore.
+      NÃO medidos nesta rodada (seguem com o estado da descrição da pergunta): custo, latência, tom, retorno, repetição e conversa livre.
+    provenance:
+      source: "private-cite:3J_p1Ws_6l-kRHjjfj54CA"
+      locator: "private-cite:3J_p1Ws_6l-kRHjjfj54CA"
+      method: "reported: medição da sessão dona no código e teste ao vivo da fila (queue/1 a queue/11), repassada ao core; o core não leu o repo"
+      locality: "repo"
+    trace: "private-cite:3J_p1Ws_6l-kRHjjfj54CA"
   - id: C_SUPERACAO_20261210_LONGMEMEVAL_DATED_DROP_SHRANK_2026
     node_type: claim
     layer: audit
@@ -861,7 +900,7 @@ nodes:
     node_type: claim
     layer: audit
     plane: DEV
-    status: open
+    status: superseded
     impact: 5
     confidence: 0.6
     x_central_status: "parcial"
@@ -878,8 +917,8 @@ nodes:
     confidence: 0.6
     x_central_status: "parcial"
     x_priority: "P2"
-    label: "Funcionalidade · captura: a central TEM criar card no grafo e no Linear pelo chat; FALTA capturar o que chega como mídia (foto, PDF, áudio) e a nota livre. Prioridade P2, puxada pela leitura de mídia."
-    narrative: "A captura de conhecimento em fluxo real é o produto da Interloom (rodada 03/2026). Na central a captura estruturada existe (intent de card); a captura de mídia depende de C_FEATURE_MULTIMODAL_MEDIA."
+    label: "Funcionalidade · captura: a central TEM criar card no grafo e no Linear pelo chat; FALTA capturar o que chega como mídia (foto, PDF, áudio) e a nota livre. Prioridade P2, puxada pela leitura de mídia. Medido no código em 10/12: PARCIAL; o card grava no grafo e no Linear em paralelo (o do Linear nunca rodou ao vivo); a mídia ainda não é lida."
+    narrative: "A captura de conhecimento em fluxo real é o produto da Interloom (rodada 03/2026). Na central a captura estruturada existe (intent de card); a captura de mídia depende de C_FEATURE_MULTIMODAL_MEDIA (desde 2026-12-10, C_FEATURE_MULTIMODAL_MEDIA_MEASURED_1210)."
     trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
   - id: C_FEATURE_ACTION_IN_CHAT
     node_type: claim
@@ -890,7 +929,7 @@ nodes:
     confidence: 0.6
     x_central_status: "tem"
     x_priority: "P3"
-    label: "Funcionalidade · ação na conversa: a central TEM card e agenda; ampliar ações (sempre com confirmação) é P3. Pagamento e verificação de identidade no chat NÃO SE APLICAM."
+    label: "Funcionalidade · ação na conversa: a central TEM card e agenda; ampliar ações (sempre com confirmação) é P3. Pagamento e verificação de identidade no chat NÃO SE APLICAM. Medido no código em 10/12: TEM, com ressalva; o card grava no grafo e no Linear em paralelo e a agenda lê iCal, mas o card no Linear nunca rodou ao vivo; antes do card só coleta o título, sem outros campos e sem confirmação (PARCIAL)."
     narrative: "A Jelou mostra o WhatsApp como sistema de ação (mais de 3.000 integrações, coleta de dado faltante, pagamento). Para um Second/Company Brain a ação útil é registrar e agendar, que a central já faz; o restante fica em C_NA_PAYMENTS_IN_CHAT."
     trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
   - id: C_FEATURE_CONVERSATION_MEMORY
@@ -902,14 +941,14 @@ nodes:
     confidence: 0.65
     x_central_status: "falta"
     x_priority: "P0"
-    label: "Funcionalidade · memória de conversa: a central NÃO TEM. Mínimo: janela curta por pessoa e reescrita da última pergunta como consulta independente antes de ir ao grafo; memória longa por rodada, com data do evento, depois. Prioridade P0."
+    label: "Funcionalidade · memória de conversa: a central NÃO TEM. Mínimo: janela curta por pessoa e reescrita da última pergunta como consulta independente antes de ir ao grafo; memória longa por rodada, com data do evento, depois. Prioridade P0. Medido no código em 10/12: FALTA; o diário guarda só o tipo de resposta. O card SAC-1070 (memória curta de conversa) subiu para P0."
     narrative: "A recuperação cai de R@5 0,89 para 0,47 depois do 1º turno (MTRAG), e mandar o histórico inteiro piora; a reescrita da última pergunta foi a melhor estratégia, e um retriever conversacional afinado chega perto dela sem LLM extra. O template n8n mostra o mínimo do mercado (janela de 10 por usuário). LongMemEval dá as cinco habilidades e as receitas de memória longa (por rodada, chave com fatos, índice por data)."
     trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
   - id: C_FEATURE_MULTIMODAL_MEDIA
     node_type: claim
     layer: audit
     plane: DEV
-    status: open
+    status: superseded
     impact: 4
     confidence: 0.6
     x_central_status: "falta"
@@ -926,7 +965,7 @@ nodes:
     confidence: 0.65
     x_central_status: "falta"
     x_priority: "P0"
-    label: "Funcionalidade · permissões por pessoa: a central NÃO TEM (é próximo passo, multiusuário). Pré-requisito antes da 2ª pessoa: allowlist com pareamento, autorização no retriever com a autoridade do usuário, por documento, conferida antes de recuperar. P0."
+    label: "Funcionalidade · permissões por pessoa: a central NÃO TEM (é próximo passo, multiusuário). Pré-requisito antes da 2ª pessoa: allowlist com pareamento, autorização no retriever com a autoridade do usuário, por documento, conferida antes de recuperar. P0. Medido no código em 10/12: FALTA a permissão por pessoa antes da recuperação (só há o gate por intent e papel); a admissão de remetente é PARCIAL (papel vem do mapa de identidade, papel externo barrado, sem pareamento)."
     narrative: "Canal oficial do Claude Code usa allowlist com pareamento por código; a literatura pede permissão conferida antes da recuperação e acessível a todos os participantes; engenharia pede autoridade delegada do usuário, controle por documento e autorização em todas as camadas. Cérebro como repositório privado por pessoa é o encaixe natural (store por pessoa, ver a superação multitenant)."
     trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
   - id: C_PAIN_HALLUCINATION_WITHOUT_SOURCE
@@ -938,7 +977,7 @@ nodes:
     confidence: 0.6
     x_central_status: "parcial"
     x_priority: "P0"
-    label: "Dor · alucinação sem fonte: o router determinístico não inventa texto, mas a central devolve decisão sem relação a pergunta vaga, que é a mesma dor (resposta confiante sem lastro). Falta recusa calibrada com fonte. P0."
+    label: "Dor · alucinação sem fonte: o router determinístico não inventa texto, mas a central devolve decisão sem relação a pergunta vaga, que é a mesma dor (resposta confiante sem lastro). Falta recusa calibrada com fonte. P0. Medido no código em 10/12: PARCIAL; a fonte já existe (a resposta cita o nó), o que falta é a recusa calibrada: devolve o 1º nó achado sem escore e sem abstenção; a pergunta sem assunto é desviada antes do grafo."
     narrative: "Recusar bem é eixo medido (ChatRAG Bench) e difícil (MTRAG). Uma rodada de recuperação melhora a abstenção correta; rodadas extras pioram. Um escore de confiança sem LLM extra sustenta a política, mas o gatilho melhor é o juízo do leitor sobre o contexto (superação READER_ANSWERABILITY)."
     trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
   - id: C_PAIN_LOST_CONTEXT
@@ -950,7 +989,7 @@ nodes:
     confidence: 0.65
     x_central_status: "falta"
     x_priority: "P0"
-    label: "Dor · contexto perdido: medida na central (sem memória do contexto da conversa) e confirmada na literatura (queda forte depois do 1º turno). Cura = C_FEATURE_CONVERSATION_MEMORY. P0."
+    label: "Dor · contexto perdido: medida na central (sem memória do contexto da conversa) e confirmada na literatura (queda forte depois do 1º turno). Cura = C_FEATURE_CONVERSATION_MEMORY. P0. Medido no código em 10/12: FALTA; sem memória de conversa (o diário guarda só o tipo de resposta); SAC-1070 em P0."
     narrative: "O corpus de 2026-07 já registrava o context drift como causa dominante de falha de agente corporativo; esta rodada mede a queda por turno e aponta a reescrita como cura barata."
     trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
   - id: C_PAIN_REPETITION
@@ -974,7 +1013,7 @@ nodes:
     confidence: 0.55
     x_central_status: "parcial"
     x_priority: "P2"
-    label: "Dor · onboarding: a central TEM 'ajuda'; no multiusuário FALTA a entrada guiada da nova pessoa (pareamento por código, o que a central sabe fazer, o que não vê). P2, junto com as permissões."
+    label: "Dor · onboarding: a central TEM 'ajuda'; no multiusuário FALTA a entrada guiada da nova pessoa (pareamento por código, o que a central sabe fazer, o que não vê). P2, junto com as permissões. Medido no código em 10/12: PARCIAL; não há pareamento; o papel vem do mapa de identidade."
     narrative: "O pareamento por código dos Channels oficiais é ao mesmo tempo o controle de acesso e o primeiro contato; a central pode reusar o padrão."
     trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
   - id: C_PAIN_PRIVACY
@@ -986,7 +1025,7 @@ nodes:
     confidence: 0.6
     x_central_status: "parcial"
     x_priority: "P0"
-    label: "Dor · privacidade: a central TEM ids pseudônimos e retenção de 30 dias no WAHA; FALTA o cérebro privado por pessoa e o filtro por participante antes de recuperar. P0 junto com o multiusuário."
+    label: "Dor · privacidade: a central TEM ids pseudônimos e retenção de 30 dias no WAHA; FALTA o cérebro privado por pessoa e o filtro por participante antes de recuperar. P0 junto com o multiusuário. Medido no código em 10/12: PARCIAL; papel externo é barrado, mas FALTA a permissão por pessoa antes da recuperação (só gate por intent e papel)."
     narrative: "Num grupo, toda informação usada tem de ser visível a todos os participantes; o agente não pode usar a credencial do sistema. Nenhum dado pessoal entra neste grafo."
     trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
   - id: C_PAIN_COST
@@ -1017,7 +1056,7 @@ nodes:
     node_type: claim
     layer: audit
     plane: DEV
-    status: open
+    status: superseded
     impact: 5
     confidence: 0.65
     x_central_status: "falta"
@@ -1034,7 +1073,7 @@ nodes:
     confidence: 0.6
     x_central_status: "falta"
     x_priority: "P1"
-    label: "Usabilidade · desambiguação: FALTA. Política coordenada: reescrita invisível quando a confiança é alta, pergunta de clarificação quando é baixa; a resposta longa com todas as interpretações não cabe no WhatsApp. P1."
+    label: "Usabilidade · desambiguação: FALTA. Política coordenada: reescrita invisível quando a confiança é alta, pergunta de clarificação quando é baixa; a resposta longa com todas as interpretações não cabe no WhatsApp. P1. Medido no código em 10/12: FALTA a política por confiança; a clarificação é PARCIAL e por regra lexical, sem escore."
     narrative: "Nenhuma política única basta; o WhatsApp pede mensagem curta, por isso a 3ª estratégia (resposta longa) fica em C_NA_LONG_FORM_ALL_INTERPRETATIONS."
     trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
   - id: C_UX_CALIBRATED_FALLBACK
@@ -1046,7 +1085,7 @@ nodes:
     confidence: 0.6
     x_central_status: "parcial"
     x_priority: "P0"
-    label: "Usabilidade · fallback: a central TEM 'ajuda'; FALTA o fallback calibrado: dizer «não achei no grafo» com o que buscou, e erro explícito para mídia não suportada. Uma rodada de busca, não várias. P0."
+    label: "Usabilidade · fallback: a central TEM 'ajuda'; FALTA o fallback calibrado: dizer «não achei no grafo» com o que buscou, e erro explícito para mídia não suportada. Uma rodada de busca, não várias. P0. Medido no código em 10/12: PARCIAL; sem abstenção (1º nó achado, sem escore); na mídia a resposta ao vivo é «não consegui baixar», sintoma da ferramenta ausente, não o erro explícito por tipo, que segue faltando."
     narrative: "Dizer 'não sei' demais também custa (MTRAG); rodadas extras pioram a abstenção (DeclineCraft). O roteamento por tipo do n8n dá o fallback de mídia."
     trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
   - id: C_UX_FEEDBACK_RETURN
@@ -1106,7 +1145,7 @@ nodes:
     confidence: 0.7
     x_central_status: "nao_se_aplica"
     x_priority: "fora"
-    label: "Não se aplica agora: os Channels oficiais do Claude Code não têm WhatsApp, então o WAHA segue como canal. Reabrir se a preview incluir WhatsApp; o padrão de allowlist com pareamento se adota já."
+    label: "Não se aplica agora: os Channels oficiais do Claude Code não têm WhatsApp, então o WAHA segue como canal. Reabrir se a preview incluir WhatsApp; o padrão de allowlist com pareamento se adota já. Medido no código em 10/12: o canal WhatsApp pelo WAHA TEM e responde ao vivo (queue/1 a queue/11 respondidos)."
     narrative: "Gatilho nomeado de revisita: a lista de canais da research preview mudar. O padrão de segurança (allowlist e pareamento) é aproveitado em C_FEATURE_PER_PERSON_PERMISSIONS."
     trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
   - id: C_NA_LONG_FORM_ALL_INTERPRETATIONS
@@ -1121,6 +1160,48 @@ nodes:
     label: "Não se aplica: responder com todas as interpretações de uma pergunta ambígua (resposta longa). No WhatsApp a mensagem curta manda; usar reescrita ou pergunta de clarificação."
     narrative: "É a 2ª das três estratégias de desambiguação; excluída pelo canal, não por evidência contrária."
     trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_FEATURE_CITED_SOURCE_RETRIEVAL_MEASURED_1210
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.75
+    verified_at: "2026-12-10"
+    verified_against: "onion-central main 29c384b (medição da sessão dona no código, 2026-12-10; inclui o teste ao vivo de queue/1 a queue/11)"
+    x_central_status: "parcial"
+    x_priority: "P0"
+    label: "Funcionalidade · recuperação com fonte citada (medido no código em 10/12): a central TEM a pergunta ao grafo e já CITA a fonte («Fonte: <node_id> (grafo)»); FALTA a abstenção: devolve o 1º nó achado, sem escore. Prioridade P0, agora concentrada no escore e na recusa."
+    narrative: "Substitui C_FEATURE_CITED_SOURCE_RETRIEVAL, que afirmava faltar a citação do nó. Pela medida, citar já existe; o P0 que resta é o par escore + recusa calibrada (RCS, juízo do leitor, uma rodada de busca). A pergunta sem assunto já é desviada antes do grafo, o que cobre só a forma mais vaga da dor."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#E_CENTRAL_MEDIDA_NO_CODIGO_1210"
+  - id: C_FEATURE_MULTIMODAL_MEDIA_MEASURED_1210
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.75
+    verified_at: "2026-12-10"
+    verified_against: "onion-central main 29c384b (medição da sessão dona no código, 2026-12-10; inclui o teste ao vivo de queue/1 a queue/11)"
+    x_central_status: "parcial"
+    x_priority: "P1"
+    label: "Funcionalidade · multimodal (medido no código em 10/12): PARCIAL. A extração por tipo existe no código, mas depende de uma ferramenta que ainda não está na main da peça de mensageria; ao vivo a resposta é «não consegui baixar». Prioridade P1: levar a ferramenta à main e depois ler áudio, imagem e PDF com alternativa local."
+    narrative: "Substitui C_FEATURE_MULTIMODAL_MEDIA, que afirmava que a central recebe mídia mas não lê. Pela medida, o roteamento por tipo já está escrito e o gargalo é o download pela peça de mensageria. Hoje a resposta ao vivo é «não consegui baixar», sintoma da ferramenta ausente; o erro explícito por tipo não suportado segue faltando."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#E_CENTRAL_MEDIDA_NO_CODIGO_1210"
+  - id: C_UX_CLARIFY_VAGUE_QUESTION_MEASURED_1210
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.75
+    verified_at: "2026-12-10"
+    verified_against: "onion-central main 29c384b (medição da sessão dona no código, 2026-12-10; inclui o teste ao vivo de queue/1 a queue/11)"
+    x_central_status: "parcial"
+    x_priority: "P0"
+    label: "Usabilidade · clarificar pergunta vaga (medido no código em 10/12): PARCIAL. A pergunta sem assunto é desviada antes do grafo e a central pede o tema, por regra lexical, não por escore. FALTA o passo perguntar-ou-responder por confiança. Em empate, responder direto. P0."
+    narrative: "Substitui C_UX_CLARIFY_VAGUE_QUESTION, que afirmava que a central não pergunta de volta. Pela medida ela pergunta, mas só quando a regra lexical vê a pergunta sem assunto; a pergunta com assunto e baixa confiança ainda casa com o 1º nó achado."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#E_CENTRAL_MEDIDA_NO_CODIGO_1210"
   - id: T_CENTRAL_PRIORITY_P1
     node_type: entity
     layer: audit
@@ -1589,3 +1670,99 @@ edges:
   - from: T_BM25
     to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
     edge_type: TRACES_TO
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: C_FEATURE_CITED_SOURCE_RETRIEVAL_MEASURED_1210
+    to: C_FEATURE_CITED_SOURCE_RETRIEVAL
+    edge_type: SUPERSEDES
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: C_FEATURE_CITED_SOURCE_RETRIEVAL_MEASURED_1210
+    edge_type: SUPPORTS
+  - from: C_FEATURE_MULTIMODAL_MEDIA_MEASURED_1210
+    to: C_FEATURE_MULTIMODAL_MEDIA
+    edge_type: SUPERSEDES
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: C_FEATURE_MULTIMODAL_MEDIA_MEASURED_1210
+    edge_type: SUPPORTS
+  - from: C_UX_CLARIFY_VAGUE_QUESTION_MEASURED_1210
+    to: C_UX_CLARIFY_VAGUE_QUESTION
+    edge_type: SUPERSEDES
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: C_UX_CLARIFY_VAGUE_QUESTION_MEASURED_1210
+    edge_type: SUPPORTS
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: C_FEATURE_ACTION_IN_CHAT
+    edge_type: SUPPORTS
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: C_FEATURE_CAPTURE
+    edge_type: SUPPORTS
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: C_FEATURE_CONVERSATION_MEMORY
+    edge_type: SUPPORTS
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: C_FEATURE_PER_PERSON_PERMISSIONS
+    edge_type: SUPPORTS
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: C_PAIN_HALLUCINATION_WITHOUT_SOURCE
+    edge_type: SUPPORTS
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: C_PAIN_LOST_CONTEXT
+    edge_type: SUPPORTS
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: C_PAIN_ONBOARDING
+    edge_type: SUPPORTS
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: C_PAIN_PRIVACY
+    edge_type: SUPPORTS
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: C_UX_DISAMBIGUATION
+    edge_type: SUPPORTS
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: C_UX_CALIBRATED_FALLBACK
+    edge_type: SUPPORTS
+  - from: E_CENTRAL_MEDIDA_NO_CODIGO_1210
+    to: C_NA_OFFICIAL_CC_CHANNELS_NOW
+    edge_type: SUPPORTS
+  - from: C_FEATURE_CITED_SOURCE_RETRIEVAL_MEASURED_1210
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_RAG_CONTEXT_RAISES_PRECISION
+    to: C_FEATURE_CITED_SOURCE_RETRIEVAL_MEASURED_1210
+    edge_type: SUPPORTS
+  - from: E_RAG_DOES_NOT_ELIMINATE_HALLUCINATION
+    to: C_FEATURE_CITED_SOURCE_RETRIEVAL_MEASURED_1210
+    edge_type: SUPPORTS
+  - from: E_INTERLOOM_DECISION_CONTEXT_GRAPH
+    to: C_FEATURE_CITED_SOURCE_RETRIEVAL_MEASURED_1210
+    edge_type: SUPPORTS
+  - from: E_CHATRAG_BENCH_UNANSWERABLE_AXIS
+    to: C_FEATURE_CITED_SOURCE_RETRIEVAL_MEASURED_1210
+    edge_type: SUPPORTS
+  - from: C_FEATURE_MULTIMODAL_MEDIA_MEASURED_1210
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_N8N_MEDIA_TYPE_ROUTING_FALLBACK
+    to: C_FEATURE_MULTIMODAL_MEDIA_MEASURED_1210
+    edge_type: SUPPORTS
+  - from: E_N8N_MEDIA_PIPELINE
+    to: C_FEATURE_MULTIMODAL_MEDIA_MEASURED_1210
+    edge_type: SUPPORTS
+  - from: C_UX_CLARIFY_VAGUE_QUESTION_MEASURED_1210
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_LLM_AMBIGUITY_SINGLE_INTERPRETATION
+    to: C_UX_CLARIFY_VAGUE_QUESTION_MEASURED_1210
+    edge_type: SUPPORTS
+  - from: E_CQA_AMBIGUITY_TAXONOMY_CONTEXTUAL
+    to: C_UX_CLARIFY_VAGUE_QUESTION_MEASURED_1210
+    edge_type: SUPPORTS
+  - from: E_UNDER_CLARIFICATION_BIAS
+    to: C_UX_CLARIFY_VAGUE_QUESTION_MEASURED_1210
+    edge_type: SUPPORTS
+  - from: E_CLARIFYAGENT_ASK_OR_ANSWER_GAIN
+    to: C_UX_CLARIFY_VAGUE_QUESTION_MEASURED_1210
+    edge_type: SUPPORTS
+  - from: C_SUPERACAO_20261210_CLARIFY_TIE_FAVORS_DIRECT_NO_ONLY
+    to: C_UX_CLARIFY_VAGUE_QUESTION_MEASURED_1210
+    edge_type: CONSTRAINS
