@@ -633,6 +633,12 @@ def closure(paths):
         x = todo.pop()
         if x in seen: continue
         seen.add(x); out.add(x)
+        # a BANCADA declarada de próprio punho entra como ela mesma e para aí: seguir o texto dela é seguir todo
+        # script que alguma família cita, e a família virava leitora do repo inteiro (medido em 2026-12-10, SAC-1002:
+        # sandbox_gc e mutant_positive_control com ~3000 entradas fracas, 1268 em docs/evolution/review/, e o
+        # resíduo de PR selecionava as duas sem que nenhuma o leia). Nem o diretório dela entra (.claude/validation/
+        # é raiz do domínio). Mudança na bancada já é tratada pela regra do BLOCO.
+        if x == ".claude/validation/lint-selftest.sh": continue
         d = os.path.dirname(x)
         if d: out.add(d + "/")
         try: txt = open(os.path.join(ROOT, x), encoding="utf-8", errors="replace").read()
@@ -60561,6 +60567,10 @@ run_selector_per_file_selftests() {
   #     docs/evolution/review/<mãe>.md (git show <ref>:<caminho> e a entrada do índice); na origin/main a lib não
   #     citava o diretório fora de comentário. Entra pela derivação de dado do script, que só acrescenta; leitora
   #     legítima, não vazamento do mapa (50 medidas; só essas duas são novas contra a merge-base com a origin/main).
+  #     49 medidas em 2026-12-10 (SAC-1002), teto mantido em 50: a mutant_positive_control nova entrava como 51ª e a
+  #     sandbox_gc já estava entre as 50, as duas só por declararem `selftest-covers: lint-selftest.sh`. O fecho seguia
+  #     o texto da bancada, isto é, todo script que alguma família cita (~3000 entradas fracas, 1268 no resíduo).
+  #     Vazamento, não leitura: o fecho agora para na bancada declarada, e as duas saem.
   s="$(_spf_sel --affected docs/evolution/review/zz-spf-residuo.md)"; n="$(_spf_n "${s}")"
   if [ "${s}" != "ALL" ] && [ "${n}" -le 50 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
      && [[ "${s}" == *",gitattributes_eol,"* ]] && [[ "${s}" != *",vendor_scrub,"* ]] && [[ "${s}" != *",plugin_bundle,"* ]] \
