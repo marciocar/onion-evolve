@@ -1,6 +1,6 @@
 ---
 branch: fix/mutant-positive-control-1002
-pr: pendente
+pr: 1873
 date: 2026-12-09
 reviewed_diff_sha256: pendente
 reviewed_head: 69a581358
@@ -26,7 +26,7 @@ nota: "catraca do controle positivo de mutante (SAC-1002): curas das vácuas med
   - controle positivo em private-name (m0), vps-exposure (c0), stt-service (w0), mcp-onion-kg (m0) e mcp-onion-kg-writer (m0);
   - `grep -c … || true` no federation-projection;
   - família `mutant_positive_control`, com o leitor `_mpc_scan`.
-- `.claude/validation/mutant-positive-control-baseline.txt`: 84 escopos, cada um com a evidência da sonda.
+- `.claude/validation/mutant-positive-control-ledger.txt` (nasceu como `mutant-positive-control-baseline.txt`, renomeado em a1c875ce8; assinatura na 1ª linha desde 9874dc2ac): 84 escopos, cada um com a evidência da sonda.
 - `.claude/utils/federation-transport/a2a-revocation-mutants.sh`: a cópia limpa tem de passar a bancada antes do laço.
 - `docs/onion/testing-inventory.md`: regenerado.
 
@@ -112,7 +112,7 @@ O delta é o do ramo depois do rebase: 46e5d1b56 é o carimbo do ciclo que segui
 27. (blocking, curado) Renomear a família com um `sed` dava «born». Era a mesma classe das passadas 8 e 9: identidade por nome. A cura fecha a classe pela assinatura `# onion-mutant-positive-control-ledger v1` na 1ª linha. O merge-base lê, por `git grep`, todo arquivo assinado e compara a HEAD com a união das entradas. Ledger da HEAD sem assinatura → «unsigned» (✗).
 28. e 29. (non-blocking, curados) F2 e F3 da 10ª passada, os dois na extração do `base=` da família do merge-base. Saíram junto com a extração.
 
-A fixture cobre sem origin/main, família ausente, assinatura ausente, main encolhe, cresce, rename do ledger, cópia, rename da família, HEAD sem assinatura, blob ilegível e assinatura citada fora da linha 1. Morrem sete mutantes:
+A fixture cobre sem origin/main, família ausente, assinatura ausente, main encolhe, cresce, rename do ledger, cópia, rename da família, HEAD sem assinatura, blob ilegível e assinatura citada fora da linha 1. Morrem sete mutantes, em seis grupos (é a lista do commit 9874dc2ac):
 - busca por nome;
 - união → ok;
 - cada ramo de unmeasured → ok;
