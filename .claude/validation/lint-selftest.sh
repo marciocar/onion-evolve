@@ -17395,8 +17395,9 @@ PYM
   else record_pass "pr-finalize: (sig-MUT) sem o trap de TERM a rodada morre calada — (sig) é load-bearing"; fi
   # (sk) O ATALHO DO PRÉ-VOO SÓ VALE COM CARIMBO VERDE (SAC-1073, 2026-12-10). No #1873 a variável pulou o pré-voo em
   #   todo fechamento e o CI achou um defeito por passada (9 passadas). Sandbox com o preflight-run.sh e a lib REAIS (o
-  #   --stamped lê o cache do sandbox). (sk-a) código e nenhum verde → rc 2, «atalho RECUSADO», e o marcador do pre-push
-  #   NÃO sai. (sk-b) o PR só mexe em projeção, e a árvore base é verde → passa e diz que pulou com carimbo.
+  #   --stamped lê o cache do sandbox, e nos dois casos a árvore do motor é verde). (sk-a) código DEPOIS do verde → rc 2,
+  #   «atalho RECUSADO» nomeando o arquivo de código, e o marcador do pre-push NÃO sai (achado do test-planner: sem cache
+  #   o caso passava pelo «nenhum verde», sem medir o código posterior). (sk-b) o PR só mexe em projeção, e a árvore base é verde → passa e diz que pulou com carimbo.
   #   MUTANTE: sem o `exit 2` da recusa, (sk-a) passa.
   _sk_run() {  # $1=motor $2=nome $3=code|proj → "rc<TAB>marcador?"
     local _s="${d}/$2" _r=0 _mk
@@ -17404,8 +17405,8 @@ PYM
     ( cd "${_s}/w" && mkdir -p ops/testing && cp "${REPO_ROOT}/ops/testing/preflight-run.sh" ops/testing/ \
       && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" .claude/validation/ \
       && git add -A && git -c core.hooksPath=/dev/null commit -qm "motor do pré-voo" --no-verify \
-      && if [ "$3" = proj ]; then printf '%s 0 x\n' "$(git rev-parse 'HEAD^{tree}')" > "$(git rev-parse --absolute-git-dir)/onion-preflight-ok"; echo regen >> docs/backlog.md
-         else echo v1 > a.txt; fi \
+      && printf '%s 0 x\n' "$(git rev-parse 'HEAD^{tree}')" > "$(git rev-parse --absolute-git-dir)/onion-preflight-ok" \
+      && if [ "$3" = proj ]; then echo regen >> docs/backlog.md; else echo v1 > a.txt; fi \
       && printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > "${R}" && git add -A ) >/dev/null 2>&1
     _rh "${_s}/w"
     (cd "${_s}/w" && ONION_FINALIZE_CHECKPOINT=1 ONION_FINALIZE_SKIP_PREFLIGHT=1 bash "$1" -m t1 > "${_s}/out" 2>&1) || _r=$?
@@ -17414,8 +17415,8 @@ PYM
   }
   local _skr _skm
   IFS=$'\t' read -r _skr _skm < <(_sk_run "${pf}" sk-a code)
-  if [ "${_skr}" = 2 ] && [ "${_skm}" = nao ] && grep -q 'atalho RECUSADO' "${d}/sk-a/out" && grep -q 'SEM carimbo verde' "${d}/sk-a/out"; then
-    record_pass "pr-finalize: (sk-a) ONION_FINALIZE_SKIP_PREFLIGHT=1 com código e sem pré-voo verde → rc 2, recusa com a cura e sem o marcador do pre-push"
+  if [ "${_skr}" = 2 ] && [ "${_skm}" = nao ] && grep -q 'atalho RECUSADO' "${d}/sk-a/out" && grep -q 'há código depois do último pré-voo verde.*a\.txt' "${d}/sk-a/out"; then
+    record_pass "pr-finalize: (sk-a) ONION_FINALIZE_SKIP_PREFLIGHT=1 com código depois do último pré-voo verde → rc 2, recusa com a cura e sem o marcador do pre-push"
   else record_fail "pr-finalize: (sk-a) atalho sem carimbo" "rc=${_skr} marcador=${_skm}: $(grep -E 'RECUSADO|carimbo|parou' "${d}/sk-a/out" 2>/dev/null | tail -2 | tr '\n' ' ')"; fi
   IFS=$'\t' read -r _skr _skm < <(_sk_run "${pf}" sk-b proj)
   if [ "${_skr}" = 0 ] && [ "${_skm}" = sim ] && grep -q 'PULADO por ONION_FINALIZE_SKIP_PREFLIGHT=1 com carimbo verde' "${d}/sk-b/out"; then
@@ -58255,6 +58256,68 @@ YML
   IFS=$'\t' read -r _src _so < <(_st HEAD "${_slm}")
   if [ "${_src}" = 0 ]; then record_pass "preflight-stamped: (st-d-MUT) com a régua que aceita tudo o código passa — (st-d) é load-bearing"
   else record_fail "preflight-stamped: (st-d-MUT)" "o mutante não aceitou: rc=${_src}: ${_so}"; fi
+  # (st-g) o cache com VÁRIAS árvores: a mais nova é lixo (árvore que o gc levou) e a do meio é de outro código; a mais
+  #   velha é a do head → rc 0 por ela (o laço segue além da 1ª linha e pula a árvore ilegível)
+  { printf '%s 0 x\n' "$(git -C "${_sd}" rev-parse 'HEAD^{tree}')" "$(git -C "${_sd}" rev-parse 'HEAD~2^{tree}')"
+    printf '%s 0 x\n' 1111111111111111111111111111111111111111; } > "${_smk}"
+  IFS=$'\t' read -r _src _so < <(_st HEAD)
+  if [ "${_src}" = 0 ] && grep -q "a árvore $(git -C "${_sd}" rev-parse --short=12 'HEAD^{tree}') passou" <<< "${_so}"; then
+    record_pass "preflight-stamped: (st-g) várias árvores no cache (a mais nova ilegível, a do meio de outro código) → acha a verde do head mais atrás"
+  else record_fail "preflight-stamped: (st-g)" "rc=${_src}: ${_so}"; fi
+  # (st-h) cache SÓ com árvore ilegível (o gc a levou) → rc 1 «nenhuma árvore legível», nunca o aceite de «0 arquivo(s)».
+  #   MUTANTE (achado do code-reviewer): sem o `|| continue` e sem o «diff vazio não vale», a árvore ilegível dava rc 0.
+  printf '%s 0 x\n' 1111111111111111111111111111111111111111 > "${_smk}"
+  IFS=$'\t' read -r _src _so < <(_st HEAD)
+  if [ "${_src}" = 1 ] && grep -q 'nenhuma árvore verde do cache é legível' <<< "${_so}"; then
+    record_pass "preflight-stamped: (st-h) cache só com árvore ilegível (gc) → rc 1, sem aceite falso"
+  else record_fail "preflight-stamped: (st-h)" "rc=${_src}: ${_so}"; fi
+  local _spr="${_sd}/ops/testing/preflight-run.sh"
+  python3 - "${REPO_ROOT}/ops/testing/preflight-run.sh" "${_spr}" <<'PYM'
+import sys; s=open(sys.argv[1]).read()
+a='2>/dev/null)" || continue\n    [ -n "${sfiles}" ] || continue'
+open(sys.argv[2],'w').write(s.replace(a,'2>/dev/null)"',1) if a in s else s)
+PYM
+  if cmp -s "${_spr}" "${REPO_ROOT}/ops/testing/preflight-run.sh"; then record_fail "preflight-stamped: (st-h-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
+  else
+    IFS=$'\t' read -r _src _so < <(_st HEAD)
+    if [ "${_src}" = 0 ]; then record_pass "preflight-stamped: (st-h-MUT) sem as duas guardas a árvore ilegível vira aceite (rc 0) — (st-h) é load-bearing"
+    else record_fail "preflight-stamped: (st-h-MUT)" "o mutante não aceitou: rc=${_src}: ${_so}"; fi
+  fi
+  cp "${REPO_ROOT}/ops/testing/preflight-run.sh" "${_spr}"
+  # (st-i/st-j) O CACHE SÓ GRAVA A ÁRVORE QUE A BANCADA LEU (achado do code-reviewer): a chave é a árvore do ÍNDICE e a
+  #   bancada lê o DISCO. Bancada e seletor de família de mentira no sandbox. (st-i) disco = índice (a telemetria suja não
+  #   conta) → grava. (st-j) arquivo rastreado sujo fora do índice → verde, mas NÃO grava. MUTANTE: sem a guarda, (st-j) grava.
+  ( cd "${_sd}" && printf '#!/bin/bash\necho fam_x\n' > ops/testing/preflight-families.sh \
+    && printf '#!/bin/bash\necho "  Passaram : 1"\nexit 0\n' > .claude/validation/lint-selftest.sh \
+    && mkdir -p docs/onion/metrics && echo 0 > docs/onion/metrics/m.jsonl && git add -A && git commit -qm bancada ) >/dev/null 2>&1
+  _stp() {  # <nome> <motor> → "rc<TAB>gravou?" com o cache zerado antes
+    local _r=0; : > "${_smk}"
+    ( cd "${_sd}" && env -u ONION_IN_PREFLIGHT bash "$2" ) > "${_sd}/../st-$1.out" 2>&1 || _r=$?
+    printf '%s\t%s\n' "${_r}" "$(grep -q "^$(git -C "${_sd}" write-tree) " "${_smk}" && echo sim || echo nao)"
+  }
+  local _sw
+  echo 1 >> "${_sd}/docs/onion/metrics/m.jsonl"
+  IFS=$'\t' read -r _src _sw < <(_stp i "${_spr}")
+  if [ "${_src}" = 0 ] && [ "${_sw}" = sim ]; then record_pass "preflight-stamped: (st-i) disco = índice (só a telemetria suja) → o verde grava a árvore no cache"
+  else record_fail "preflight-stamped: (st-i)" "rc=${_src} gravou=${_sw}: $(tail -2 "${_sd}/../st-i.out" | tr '\n' ' ')"; fi
+  echo 'echo sujo' >> "${_sd}/a.sh"
+  IFS=$'\t' read -r _src _sw < <(_stp j "${_spr}")
+  if [ "${_src}" = 0 ] && [ "${_sw}" = nao ] && grep -q 'NÃO entra no cache' "${_sd}/../st-j.out"; then
+    record_pass "preflight-stamped: (st-j) arquivo rastreado sujo fora do índice → verde da rodada, mas a árvore do índice NÃO vai ao cache"
+  else record_fail "preflight-stamped: (st-j)" "rc=${_src} gravou=${_sw}: $(tail -2 "${_sd}/../st-j.out" | tr '\n' ' ')"; fi
+  local _sjm="${_sd}/../st-jmut-$$.sh"
+  sed 's#^if \[ -n "${tree}" \] && ! git diff --quiet#if false \&\& ! git diff --quiet#' "${REPO_ROOT}/ops/testing/preflight-run.sh" > "${_sjm}"
+  if cmp -s "${_sjm}" "${REPO_ROOT}/ops/testing/preflight-run.sh"; then record_fail "preflight-stamped: (st-j-MUT) setup" "a mutação não foi aplicada"
+  else
+    cp "${_sjm}" "${_spr}"
+    IFS=$'\t' read -r _src _sw < <(_stp jm "${_spr}")
+    if [ "${_sw}" = sim ]; then record_pass "preflight-stamped: (st-j-MUT) sem a guarda o índice ganha o carimbo do disco — (st-j) é load-bearing"
+    else record_fail "preflight-stamped: (st-j-MUT)" "o mutante não gravou: rc=${_src}"; fi
+    cp "${REPO_ROOT}/ops/testing/preflight-run.sh" "${_spr}"
+  fi
+  ( cd "${_sd}" && git checkout -q -- a.sh docs/onion/metrics/m.jsonl ) >/dev/null 2>&1
+  rm -f "${_sjm}" "${_sd}/../st-i.out" "${_sd}/../st-j.out" "${_sd}/../st-jm.out"; unset -f _stp
+  : > "${_smk}"   # o (st-f) abaixo mede o head SEM verde: o cache que estes casos gravaram sai
   IFS=$'\t' read -r _src _so < <(_st nao-existe)
   if [ "${_src}" = 2 ]; then record_pass "preflight-stamped: (st-e) rev que não é commit → rc 2 (NÃO MEDI)"
   else record_fail "preflight-stamped: (st-e)" "rc=${_src}: ${_so}"; fi

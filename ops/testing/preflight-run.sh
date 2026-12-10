@@ -47,7 +47,11 @@ if [ "${1:-}" = --stamped ]; then
   while read -r stree _; do   # do mais novo para o mais velho
     [ -n "${stree}" ] || continue
     if [ "${stree}" = "${want}" ]; then echo "pré-voo --stamped: ${rev} tem carimbo verde (a árvore ${want:0:12} passou no pré-voo)"; exit 0; fi
-    sfiles="$(git diff --name-only --no-renames "${stree}" "${want}" 2>/dev/null)" || continue   # árvore que o gc levou
+    # árvore que o gc levou (ou linha torta): o diff falha e a linha não vale. Árvores DIFERENTES com diff vazio são
+    # impossíveis, então diff vazio aqui também é leitura que falhou — nunca «só carimbo» (achado do code-reviewer: sem
+    # o `|| continue`, a árvore ilegível dava rc 0 com «0 arquivo(s)»)
+    sfiles="$(git -c core.quotePath=false diff --name-only --no-renames "${stree}" "${want}" 2>/dev/null)" || continue
+    [ -n "${sfiles}" ] || continue
     scode=""
     while IFS= read -r f; do
       [ -n "${f}" ] || continue
@@ -131,8 +135,18 @@ if [ "${rc}" != 0 ] || grep -q 'ABORTOU' <<< "${out}"; then
   exit 1
 fi
 echo "pré-voo verde ($(grep -oE 'Passaram : [0-9]+' <<< "${out}" | tail -1))"
-# guarda as últimas chaves verdes (teto pequeno: é cache, não histórico)
-if [ -n "${tree}" ]; then
+# guarda as últimas chaves verdes (teto pequeno: é cache, não histórico). A CHAVE É A ÁRVORE DO ÍNDICE, mas a bancada leu
+# o DISCO: com arquivo rastreado diferente do índice, o verde é do disco e não da árvore — gravá-lo daria ao índice um
+# carimbo que ele não ganhou, e desde o SAC-1073 o carimbo libera o atalho do pr-finalize (achado do code-reviewer).
+# Nesse caso o verde vale para esta rodada e NÃO entra no cache. LIMITE declarado: arquivo não rastreado não entra na
+# conta (o `git diff` não o vê); e o --stamped não compara as famílias da linha verde com as do head — o carimbo que
+# puxa família nova (a lint-rules.md puxa fixtures) segue coberto pelo lint do commit, que cobra a projeção fresca.
+# A telemetria que os hooks reescrevem o tempo todo (.claude/*.jsonl, docs/onion/metrics/*.jsonl, .claude/sessions/) fica
+# fora da conta: é a mesma lista que o pre-pr do engineer-cycle ignora, e sem ela o cache nunca gravaria numa worktree viva.
+if [ -n "${tree}" ] && ! git diff --quiet -- . ':(exclude,glob).claude/*.jsonl' ':(exclude,glob)docs/onion/metrics/*.jsonl' \
+     ':(exclude).claude/sessions' 2>/dev/null; then
+  echo "pré-voo: o disco difere do índice em arquivo rastreado — verde desta rodada NÃO entra no cache (a chave é a árvore do índice)"
+elif [ -n "${tree}" ]; then
   { [ -f "${mark}" ] && tail -n 49 "${mark}"; printf '%s\n' "${key}"; } > "${mark}.tmp" 2>/dev/null && mv -f "${mark}.tmp" "${mark}"
 fi
 exit 0
