@@ -2,7 +2,8 @@
 branch: docs/research-central-conversa-brain
 pr: pendente
 date: 2026-12-10
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 1cefb1803cf0062ad9156a8f8ec018b5c635c3041ace21a27ee596109032db5a
+reviewed_code_sha256: 246e0bde8d763cf0159178d75e3d2ffe4725d3a12e4d2c2732f0c8a4c134c9ce
 reviewed_head: 61e97f42d
 findings_total: 6
 findings_real: 6
