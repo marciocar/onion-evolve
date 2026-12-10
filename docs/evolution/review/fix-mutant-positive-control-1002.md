@@ -2,20 +2,19 @@
 branch: fix/mutant-positive-control-1002
 pr: pendente
 date: 2026-12-09
-reviewed_diff_sha256: 947b2c936d1632b7c4d96cfb79be29e893aae321ec91f42e13508b18bf6b71c1
-reviewed_code_sha256: dc15661ab948a9c8680fba494584fa5fdfd11fc5ce3daff505eaf5d8fee5243b
-reviewed_head: e0b73e859
-findings_total: 16
-findings_real: 14
+reviewed_diff_sha256: pendente
+reviewed_head: 47e2bf949
+findings_total: 21
+findings_real: 19
 findings_blocking: 5
-tokens: 400000
-duration_min: 56
-findings_fixed: 10
+tokens: 700000
+duration_min: 64
+findings_fixed: 13
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: general-purpose (refutador isolado, só leitura, mktemp, sem troca de HEAD), 5 passadas — a 1ª no head f920109c4 (REJECTED, 6 achados, 2 blocking), a 2ª no delta das curas no head d47be4525 (REJECTED, 4 achados, 2 blocking), a 3ª no delta da 2ª cura no head 8a877d8cb (APPROVED, 1 achado especulativo, não bloqueante), a 4ª no delta 4fc7333da (REJECTED, 3 achados, 1 blocking: a (i) comparava com a ponta da origin/main) e a 5ª no delta da cura no head e0b73e859 (APPROVED, 2 achados não bloqueantes)
-nota: "catraca do controle positivo de mutante (SAC-1002): curas das vácuas medidas (private-name, vps-exposure c), controle positivo em stt-service, mcp-onion-kg, mcp-onion-kg-writer e a2a-revocation-mutants, e a família mutant_positive_control com linha de base de 84 escopos medida pela sonda; os 4 bloqueantes do refutador foram curados e medidos"
+reviewer: general-purpose (refutador isolado, só leitura, mktemp, sem troca de HEAD), 6 passadas — a 1ª no head f920109c4 (REJECTED, 6 achados, 2 blocking), a 2ª no delta das curas no head d47be4525 (REJECTED, 4 achados, 2 blocking), a 3ª no delta da 2ª cura no head 8a877d8cb (APPROVED, 1 achado especulativo, não bloqueante), a 4ª no delta 4fc7333da (REJECTED, 3 achados, 1 blocking: a (i) comparava com a ponta da origin/main) a 5ª no delta da cura no head e0b73e859 (APPROVED, 2 achados não bloqueantes) e a 6ª no delta da cura do pre-pr no head 47e2bf949 (APPROVED, 1 achado não bloqueante)
+nota: "catraca do controle positivo de mutante (SAC-1002): curas das vácuas medidas (private-name, vps-exposure c), controle positivo em stt-service, mcp-onion-kg, mcp-onion-kg-writer e a2a-revocation-mutants, e a família mutant_positive_control com linha de base de 84 escopos medida pela sonda; os 5 bloqueantes do refutador foram curados e medidos"
 ---
 
 # Passada adversarial: `fix/mutant-positive-control-1002`
@@ -69,7 +68,28 @@ nota: "catraca do controle positivo de mutante (SAC-1002): curas das vácuas med
 15. (non-blocking, aceito como limite) Tirar o `|| unmeasured` do `git show ${mb}:…` sobrevive à fixture, porque falta o caso «merge-base existe sem a linha de base». Hoje quem pega é a (i) viva; depois do merge, ninguém pega. Cura: um 4º caso na fixture. Fica como fio próprio, com gatilho no próximo PR que tocar a família.
 16. (non-blocking, aceito) Com o leitor falhando, a (f) diz «o mutante não aplicou». O vermelho está certo, mas a mensagem não nomeia a causa.
 
-### Revisores do pre-pr (metaspec, código, docs e testes), no head 8112f897c
+### Pre-pr refeito depois do rewind da REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos), no head e0b73e859
+
+Revisores de meta-spec, código, docs e testes:
+
+17. (non-blocking, curado) Na fixture da (i), o crescimento do ramo não era commitado. Por isso um mutante que trocava o merge-base pelo `HEAD` em `_mpc_growth` sobrevivia: um PR que commitasse uma linha nova sairia ok. Agora a fixture commita o crescimento antes de medir.
+18. (non-blocking, curado) Os dois `checkout` da fixture rodavam sem `core.hooksPath=/dev/null`. Um `post-checkout` global derrubaria o caso (vermelho falso).
+19. (non-blocking, card SAC-1065) O e0b73e859 blindou 19 commits de fixture de outras famílias com `core.hooksPath=/dev/null` e `commit.gpgsign=false`. Fica de fora do escopo declarado no assunto: o pre-commit local travava nessas fixtures. Outros 202 commits e 7 tags anotadas seguem sem a blindagem. As 8 famílias tocadas rodaram verdes em 10/12: 146 ✓, 0 ✗.
+20. (non-blocking, limite) O ramo «o leitor falhou» em (a) e em (b-e) não tem caso de bancada que force o `_mpc_scan` a sair com rc≠0. A 5ª passada o exercitou à mão, com `return 1` injetado.
+
+### 6ª passada, delta 47e2bf949 (APPROVED)
+
+- A fixture separa o merge-base, o `HEAD` e a ponta da origin/main.
+- Os três mutantes de `_mpc_growth` deixam a família vermelha, e a cópia limpa fica verde:
+  - M1 `show HEAD:`;
+  - M2 `rev-parse origin/main`;
+  - M3 `comm -13`.
+- Com a fixture antiga (e0b73e859), o M1 sobrevivia.
+- O risco de `set -e` e o de herdar o ambiente do git foram refutados.
+
+21. (non-blocking, card SAC-1065) Os dois `git update-ref` da fixture rodam sem `core.hooksPath=/dev/null` e disparam o hook `reference-transaction`. Num host com hooks globais que falham, isso dá vermelho falso, nunca verde falso. Medido: neste host não há hooksPath global.
+
+### Revisores do pre-pr (1º pre-pr) (metaspec, código, docs e testes), no head 8112f897c
 
 As curas aplicadas depois do head revisado pelo refutador, sem mexer no leitor:
 - comparador `_mpc_ratchet` com o caso (h): extra, stale e comentário ou linha em branco, em fixtures;
@@ -84,7 +104,7 @@ Ficaram como card ou limite:
 - a contagem por família nos helpers;
 - a fiação do controle vermelho, sem mutante próprio por família.
 
-## Medido no head 8a877d8cb
+## Medido no head 8a877d8cb (o delta até 47e2bf949 foi medido pela 4ª, 5ª e 6ª passadas e pela família mutant_positive_control: 6 ✓, 1 ⊘, 0 ✗)
 
 - Famílias rodadas inteiras, rc 0, sem ✗: mutant_positive_control, private_name, vps_exposure, federation_projection, stt_service, mcp_onion_kg e mcp_onion_kg_writer.
 - Lint: 0 HARD e 25 SOFT, todos de fora do diff.
