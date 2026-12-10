@@ -93,6 +93,14 @@ Siga estes passos para criar o PR:
    Docs-only pequeno dispensa — o custo de montar e ler o retorno supera o ganho. O corte prático é
    **espera maior que ~10 min**.
 
+   **Antes de soltar o refutador, o head que ele vai ler tem pré-voo verde** (SAC-1073, 2026-12-10). No #1873 o
+   pré-voo foi pulado em todo fechamento e o CI virou o 1º juiz completo: cada passada achava um defeito que a
+   bancada local pegaria, e foram **9 passadas**. Refutador sobre head sem bancada verde gasta a passada no que a
+   máquina acharia de graça. No core: `bash ops/testing/preflight-run.sh --stamped <head>` (core-only) tem de sair rc 0
+   (verde, ou só carimbo depois do verde); rc 1 → rode o pré-voo e só então dispare. Onde o repo não tem pré-voo, o
+   gate local do repo verde no head faz esse papel. O atalho `ONION_FINALIZE_SKIP_PREFLIGHT=1` do `pr-finalize` (core-only)
+   obedece à mesma régua e recusa com rc 2 sem esse carimbo.
+
    Dispare em **background**, via `onion-orchestration`, **um refutador por LENTE** (a diversidade é o
    que pega o que a redundância não pega — três cópias do mesmo prompt convergem no mesmo ponto cego):
 
@@ -115,7 +123,8 @@ Siga estes passos para criar o PR:
 
    Esta é a cláusula que protege o propósito: sem ela, mais agentes ⇒ mais achados ⇒ mais ciclos ⇒
    mais espera, e o laço se expande em vez de fechar. O que é **do diff** cura aqui; o que é
-   **pré-existente** vira fio próprio **com gatilho nomeado**, declarado no resíduo — nunca devolvido
+   **pré-existente** ou **fora do escopo do card** vira fio próprio **com gatilho nomeado** — card novo no task
+   manager (`tm.sh item.create`) e PR próprio, nunca carona neste (SAC-1073: a cura de carona reabre a passada) —, declarado no resíduo — nunca devolvido
    ao maestro como "não era meu" ([[core-owns-preexisting-defects]]).
 
    **Veredito de refutador é hipótese, não fato.** Verifique você mesmo os de maior consequência antes
