@@ -3,7 +3,7 @@ branch: fix/mutant-positive-control-1002
 pr: pendente
 date: 2026-12-09
 reviewed_diff_sha256: pendente
-reviewed_head: e10d5ae5c
+reviewed_head: 9874dc2ac
 findings_total: 21
 findings_real: 19
 findings_blocking: 5
