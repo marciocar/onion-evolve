@@ -21,13 +21,15 @@ meta:
   # como doutrina, mas as objeções que BLOQUEIAM o item (2) são de mercado e foram cortadas/não lidas.
   # Gatilhos antecipados: a rodada complementar D; o encerramento do Mem (15/01/2027); a ANPD TS-04-2026.
   note: "Grafo de DECISÃO. 37 objeções sobreviventes do Elenxo, TODAS modeladas como E_OBJECAO_ (0 não modeladas). 19 claims confirmadas viram E_F01..19. 6 superações viram C_SUPERACAO_20261125_*."
-  # ═══ TETO: 73 NÓS ═══
+  # ═══ TETO: 74 NÓS ═══
+  #   (+1 justificado em 2026-12-10: o selo do Delphi second-brain-1210 D_SECOND_BRAIN_SHAPE_DELPHI_1210, a forma
+  #   do second-brain e da instância do maestro para a central, com o TTL de 30 dias)
   #   (+1 justificado em 2026-12-08: o selo do enquadramento D_SECOND_BRAIN_CENTRAL_FRAME_1208, decisão do maestro
   #   que liga a vertical à central de WhatsApp, épico SAC-941)
   #   (era 70 no run; +2 justificados em 2026-11-25: o selo da ORDEM do Delphi second-brain-order-1125
   #   D_SECOND_BRAIN_ORDER_1125 e a medida do MVP 0 E_MVP0_MEDIDA_1125, ambos nascidos depois do run)
   #   1 question + 1 decision (OPEN) + 4 opções + 19 achados confirmados + 37 E_OBJECAO
-  #   + 1 E_MERCADO + 1 E_LACUNAS + 6 C_SUPERACAO = 70, mais 2 pós-run = 72, mais 1 em 2026-12-08 = 73.
+  #   + 1 E_MERCADO + 1 E_LACUNAS + 6 C_SUPERACAO = 70, mais 2 pós-run = 72, mais 1 em 2026-12-08 = 73, mais 1 em 2026-12-10 = 74.
 external_edges:
   - from: D_SECOND_BRAIN_VERTICAL_2026_11
     to: "docs/evolution/research/compartilhamento-individuo-organizacao-2026-09/compartilhamento-individuo-organizacao-2026-09.kg.yaml#D_INDIVIDUAL_ORGANIZATION_SHARING_CRITERION"
@@ -1299,6 +1301,26 @@ nodes:
       locator: "pergunta com opções de 2026-12-08: «Como fica [a central] diante do company-brain, do brain-granaai e do Second Brain? Resposta do maestro: «Já temos isso funcionando com a triangulação entre slack clickup e brain-granaai (o company-brain da Grana.ai), agora vamos partir para uma versão para pessoas um second-brain e usar [a central] para trazer o equivalente ao second-brain-marcio para o WhatsApp, assim como Instinct faz»»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-08"
       locality: "pessoa"
+  - id: D_SECOND_BRAIN_SHAPE_DELPHI_1210
+    node_type: decision
+    layer: audit
+    impact: 4
+    confidence: 0.75
+    label: "Second-brain é perfil pessoal do motor company-brain (sem fork nem repo de código), com molde fino no company-brain e instância privada; a central só lê pelo kg_ask; dado bruto de terceiros fora do git, com TTL de 30 dias e apagar por pessoa; migração depois da palestra."
+    status: done
+    plane: DEV
+    x_destination: design
+    verified_at: "2026-12-10"
+    verified_against: "decisão do maestro em 2026-12-10, por pergunta com opções (/meta:decide): escolhida «Selo como está (síntese do Delphi second-brain-1210, sha 7abeb00d5566) e TTL de 30 dias para o dado bruto de terceiros»"
+    narrative: |-
+      Delphi second-brain-1210 em 3 rodadas (posições independentes, crítica cruzada sem autor, convergência), participantes core, company-brain, onion-central, onion-messaging, onion-kg-ssot, um adotante privado, onion-curation. Rodada 3: aceitaram core, company-brain, onion-central, onion-messaging, onion-kg-ssot, um adotante privado, onion-curation; sem objeção. Confiança na rodada 3: core 0.75, company-brain 0.8, onion-central 0.85, onion-messaging 0.8, onion-kg-ssot 0.8, um adotante privado 0.75, onion-curation 0.75. Dissenso: nenhum declarado na rodada 3. SÍNTESE (sha256 7abeb00d5566): (1) fronteira: um motor só; o company-brain, sobre o kg-ssot vendorizado por pin, é o motor, e o second-brain é o PERFIL PESSOAL dele, publicado como release do company-brain, sem fork e sem repo novo de código; o motor nunca persiste dado; agenda, e-mail, WhatsApp e notas são conectores e configuração da instância. (2) repos: nenhum repo novo de motor; um molde fino de adoção, sem código, que o /meta:adopt instancia, morando no company-brain; a instância second-brain-marcio é PRIVADA e adotada como adotante (vendoriza company-brain e kg-ssot por pin, registro neutro na lista privada da catraca); criação e visibilidade são atos do maestro. (3) contrato da central: a porta é o kg_ask atual (--root, --with, --format json; rc 0 resposta, rc 1 nada achado, outro erro; teto de 120 s), sem código novo; CENTRAL_KG_ROOT aponta a raiz da instância, que passa no kg_gate no CI dela; formato kg-ssot v4.33; kg_query e kg_mcp em leitura entram com a permissão por pessoa; a central SÓ LÊ a instância (um escritor por repo) e propõe, e a sessão da instância escreve. (4) dado bruto de canal (mensagem, mídia, identificador de terceiro): NUNCA em git, nem privado nem cifrado, porque o histórico imutável impede o apagamento que a LGPD exige; fica no diretório de estado local da conta, fora do git (700/600) com TTL e caminho de apagar por pessoa, medidos ANTES de qualquer migração; no grafo só o nó destilado e atribuído, com proveniência, citando o bruto por private-cite ou hash com sal, nunca hash nu de identificador curto; cifra só para o grafo derivado do próprio maestro, se versionado. (5) migração depois da palestra: o onion-kg-ssot fica com os grafos de produto; à instância vão só os nós pessoais do maestro, com SUPERSEDES para fora por private-cite, depois do gate verde com pin; até lá a central lê o onion-kg-ssot, e depois lê os dois. (6) guarda de higiene (molde kg_hygiene) em todo repo público da família contra dado pessoal e citação privada; nenhuma release do produto cita dado ou nome da instância. TTL (pendência do maestro, respondida em 2026-12-10): 30 dias para o dado bruto de terceiros (mensagem, mídia e transcrição), fora do git, na central e na instância; é o mesmo valor de D_WAHA_THIRD_PARTY_RETENTION_30D_1205 (grafo do contrato do canal de conversa). Estender só de forma explícita, pelo meta.x_hold.until que o contrato do kg-ssot já tem. Criar o repo da instância e a visibilidade seguem atos do maestro, fora deste selo. NOTAS DE EXECUÇÃO das sessões (nenhuma é objeção): company-brain: o molde mora no company-brain e sai em release, e o caminho do estado local entra como parâmetro da instância; se a pergunta de privilégio delegado do brain (Q_BRAIN_DELEGATED_PRIVILEGE, no grafo do company-brain) ficar incompatível, a decisão reabre como template; a fatia é o SAC-945. onion-central: o TTL vale também para o estado da central; ler duas raízes por --with ainda não foi medido. um adotante privado: o TTL e o apagar valem antes do PRIMEIRO dado bruto entrar. onion-messaging: a medição do TTL e do apagar na quarentena é card da mensageria. onion-kg-ssot: o x_hold já existe no contrato. onion-curation: o apagar por pessoa precisa de um teste que o PROVE antes da 1ª migração. DEFEITO DE CONDUÇÃO (declarado): a condutora (o core) mandou a rodada 3 antes de enviar às sessões a crítica cruzada anonimizada da rodada 2; as sessões aceitaram a síntese sem ver o anon da rodada 2, e a posição do core, que conduziu e também participou, não é independente. O consenso desta rodada pesa menos por isso.
+
+      Selado por /meta:decide em 2026-12-10: escolhida «Selo como está (síntese do Delphi second-brain-1210, sha 7abeb00d5566) e TTL de 30 dias para o dado bruto de terceiros»; descartadas: «Selo com ajuste» · «Ainda não» · «TTL de 7 dias» · «TTL de 90 dias». Destino: desenho (fica como texto, sem guarda a cobrar).
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-10: «Duas perguntas com opções: (1) O Delphi do second-brain fechou, as 7 sessões aceitaram e ninguém objetou; você sela essa proposta? (2) Qual prazo de retenção vale para o dado bruto de terceiros (mensagem, mídia, transcrição), fora do git, na central e na instância?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-10"
+      locality: "pessoa"
 edges:
   - from: E_MVP0_MEDIDA_1125
     to: D_SECOND_BRAIN_ORDER_1125
@@ -1576,3 +1598,9 @@ edges:
   - from: D_SECOND_BRAIN_CENTRAL_FRAME_1208
     to: D_SECOND_BRAIN_VERTICAL_2026_11
     edge_type: TRACES_TO
+  - from: D_SECOND_BRAIN_SHAPE_DELPHI_1210
+    to: D_SECOND_BRAIN_CENTRAL_FRAME_1208
+    edge_type: DEPENDS_ON
+  - from: D_SECOND_BRAIN_SHAPE_DELPHI_1210
+    to: D_SECOND_BRAIN_VERTICAL_2026_11
+    edge_type: CONSTRAINS
