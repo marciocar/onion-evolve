@@ -3,17 +3,17 @@ branch: fix/mutant-positive-control-1002
 pr: pendente
 date: 2026-12-09
 reviewed_diff_sha256: pendente
-reviewed_head: 8a877d8cb
-findings_total: 11
-findings_real: 9
-findings_blocking: 4
-tokens: 280000
-duration_min: 50
-findings_fixed: 7
+reviewed_head: e0b73e859
+findings_total: 16
+findings_real: 14
+findings_blocking: 5
+tokens: 400000
+duration_min: 56
+findings_fixed: 10
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: general-purpose (refutador isolado, só leitura, mktemp, sem troca de HEAD), 3 passadas — a 1ª no head f920109c4 (REJECTED, 6 achados, 2 blocking), a 2ª no delta das curas no head d47be4525 (REJECTED, 4 achados, 2 blocking), a 3ª no delta da 2ª cura no head 8a877d8cb (APPROVED, 1 achado especulativo, não bloqueante)
+reviewer: general-purpose (refutador isolado, só leitura, mktemp, sem troca de HEAD), 5 passadas — a 1ª no head f920109c4 (REJECTED, 6 achados, 2 blocking), a 2ª no delta das curas no head d47be4525 (REJECTED, 4 achados, 2 blocking), a 3ª no delta da 2ª cura no head 8a877d8cb (APPROVED, 1 achado especulativo, não bloqueante), a 4ª no delta 4fc7333da (REJECTED, 3 achados, 1 blocking: a (i) comparava com a ponta da origin/main) e a 5ª no delta da cura no head e0b73e859 (APPROVED, 2 achados não bloqueantes)
 nota: "catraca do controle positivo de mutante (SAC-1002): curas das vácuas medidas (private-name, vps-exposure c), controle positivo em stt-service, mcp-onion-kg, mcp-onion-kg-writer e a2a-revocation-mutants, e a família mutant_positive_control com linha de base de 84 escopos medida pela sonda; os 4 bloqueantes do refutador foram curados e medidos"
 ---
 
@@ -51,6 +51,22 @@ nota: "catraca do controle positivo de mutante (SAC-1002): curas das vácuas med
 ### 3ª passada, delta 8a877d8cb (APPROVED)
 
 11. (non-blocking, especulativo, aceito) A regra de paridade de aspas também recusa heredoc legítimo quando um apóstrofo aparece antes na linha (`echo "it's"; cat <<EOF`). O efeito é falso positivo, nunca falso negativo. No arquivo vivo há 18 heredocs recusados assim, e nenhum tem no corpo linha que mude o veredito. Os achados 7 e 8 estão fechados e não há regressão: a linha de base é igual ao que o leitor acha hoje.
+
+### 4ª passada, delta 4fc7333da (REJECTED)
+
+12. (blocking, curado) A (i) comparava a linha de base com a PONTA da origin/main. O CI faz checkout do head do PR com `fetch-depth: 0`, então um PR atrasado acusava um falso «CRESCEU» toda vez que a main encolhia a linha de base. Reproduzido num clone: `✗ (i) … CRESCEU … kg_freshness`. Agora o helper `_mpc_growth` compara contra o `git merge-base HEAD origin/main`.
+13. (non-blocking, curado) A (i) não tinha prova em fixture, e o mutante `if true` sobrevivia. Ganhou uma fixture em repo git temporário com três casos: cresceu no ramo → grew; só a main encolheu → ok; sem origin/main → unmeasured.
+14. (non-blocking, curado) Quando o leitor falhava, a mensagem saía como «família nova … __LEITOR_FALHOU__». Agora o rc do `_mpc_scan` é lido à parte, e a mensagem diz que o leitor falhou e que a catraca não mediu nada.
+
+### 5ª passada, delta e0b73e859 (APPROVED)
+
+- O cenário do achado 12 sai ✓ no código novo e ✗ no velho, no mesmo clone.
+- O crescimento verdadeiro segue vermelho: a entrada inventada é pega, e a re-adição pega só pela (i) também.
+- Os 4 mutantes do `_mpc_growth` (rev-parse no lugar do merge-base, `comm -13`, sem o `|| unmeasured` do merge-base, `if true`) deixam a família vermelha.
+- O achado 14 foi exercido com `return 1` injetado, e a falha parcial não aproveita a saída.
+
+15. (non-blocking, aceito como limite) Tirar o `|| unmeasured` do `git show ${mb}:…` sobrevive à fixture, porque falta o caso «merge-base existe sem a linha de base». Hoje quem pega é a (i) viva; depois do merge, ninguém pega. Cura: um 4º caso na fixture. Fica como fio próprio, com gatilho no próximo PR que tocar a família.
+16. (non-blocking, aceito) Com o leitor falhando, a (f) diz «o mutante não aplicou». O vermelho está certo, mas a mensagem não nomeia a causa.
 
 ### Revisores do pre-pr (metaspec, código, docs e testes), no head 8112f897c
 
