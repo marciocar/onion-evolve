@@ -3,7 +3,7 @@ branch: docs/research-central-conversa-brain
 pr: pendente
 date: 2026-12-10
 reviewed_diff_sha256: pendente
-reviewed_head: 7d7f5aa3a
+reviewed_head: f3a30b9b0
 findings_total: 6
 findings_real: 6
 findings_blocking: 0
@@ -20,14 +20,23 @@ nota: "A passada adversarial deste PR é a do próprio run, não uma passada sep
 
 ## O que muda
 
-Entra o grafo `central-conversa-brain-2026-12` (65 nós, 125 arestas, radar exit 0 antes e depois da edição),
+Entra o grafo `central-conversa-brain-2026-12` (69 nós, 129 arestas, radar exit 0 antes e depois das edições),
 a `SYNTHESIS.md` como projeção dele, o relatório `docs/analysis/central-conversa-brain-2026-12.md` e o
 `docs/backlog.md` regenerado com os nós abertos. O `kg-read-index.tsv` vem do auto-fix da REGRA 84.
 
-Únicas edições no grafo depois do run, ambas em `trace:` já existente (todos os 65 nós tinham `trace:`, e
-uma segunda chave a repetiria): o `trace:` do `E_LACUNAS_CENTRAL_CONVERSA_2026_12` passou a apontar a
-SYNTHESIS (antes apontava o próprio grafo, que segue na `provenance.source`), e o do
-`Q_CENTRAL_CONVERSA_BRAIN_2026_12` ganhou o caminho do relatório no mesmo valor.
+Edições no grafo depois do run:
+
+- dois `trace:` já existentes trocados (todos os 65 nós do run tinham `trace:`, e uma segunda chave a
+  repetiria): o do `E_LACUNAS_CENTRAL_CONVERSA_2026_12` aponta a SYNTHESIS (antes, o próprio grafo, que segue
+  na `provenance.source`) e o do `Q_CENTRAL_CONVERSA_BRAIN_2026_12` aponta o relatório (antes, o grafo
+  `second-brain-company-brain-2026-11`, que segue ligado pela `external_edges` do `Q_`);
+- 4 nós de termo (`T_CENTRAL_PRIORITY_P1`, `_P2`, `_P3` e `T_BM25`, com `x_term`) e 4 arestas `TRACES_TO`
+  ao `Q_`.
+
+As duas edições curam a 1ª rodada do pr-finalize, que parou no contrato KG-SSOT: a minha 1ª versão dos
+`trace:` era prosa (dívida `trace-not-a-path` de 1664 para 1666), e o lint de nomes achou `P2` e `BM25` sem
+termo. Uma lista no `trace:` também reprova (MUST `form.type.node.trace`), embora o `.claude/rules/kg-grammar.md`
+diga «ou lista deles»: a regra e o contrato divergem.
 
 ## Achados
 
@@ -52,4 +61,7 @@ REGRA 29 (`kg-provenance-coverage.sh`) sem acusar a SYNTHESIS nem o relatório.
   nomeadas na SYNTHESIS e não viraram nó.
 - A coluna «a central já tem» vem da descrição da pergunta, não da leitura do código da onion-central.
 - Divergência entre o resumo do sintetizador (memória em P1) e o grafo (memória em P0): a projeção segue o grafo.
+- Sem termo `T_CENTRAL_PRIORITY_P0`: ele deixava ambíguo o `P0` do `backbone-piece-shape-2026-11`. O `P0`
+  deste grafo resolve pelo termo do `problem-formula-2026-11` (severidade de incidente), sentido errado que o
+  lint não pega (teto declarado no `ops/kg-vocab-ci.sh`).
 - Nenhuma passada separada sobre o diff foi rodada.
