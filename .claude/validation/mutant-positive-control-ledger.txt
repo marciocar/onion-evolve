@@ -7,6 +7,10 @@
 # neutralizar; sítio de mutante fora dela segue sem prova (declarado no resíduo da REGRA 56 do SAC-1002).
 # A linha de base SÓ ENCOLHE: escopo que ganha controle ou some sai daqui (a catraca acusa a entrada defasada), e
 # escopo novo com mutante em cópia sem controle não entra (a catraca o acusa).
+# Nome SEM o sufixo -baseline.txt de propósito: aquele glob é o contrato do regen-baselines (todo *-baseline.txt
+# tem UM emissor --emit-baseline e se regenera do corpus do ADOTANTE). Esta lista deriva da bancada vendorizada,
+# não do corpus de quem adota, e quem a mede é a própria lint-selftest.sh (consumidor universal, nunca emissor):
+# com o sufixo, o caso (g) do regen_ensure_from acusou «1 baseline sem emissor» (CI do PR #1873).
 # formato: <escopo><TAB><evidência>
 kg_freshness	sonda 2026-12-08: 7 caso(s) de kg-freshness,kg-schema viraram ✗ com a cópia limpa no mesmo arranjo (a morte é da guarda nos sítios sondados)
 moat_boundary	não é mutante: o sed reescreve o vocabulário de uma cópia do lint para montar o cenário

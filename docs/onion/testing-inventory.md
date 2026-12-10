@@ -25,7 +25,7 @@
 | Scripts de validação | **141** | `git ls-files '.claude/validation/*.sh'` |
 | Hooks | **37** | `git ls-files '.claude/hooks/*.sh'` |
 | Workflows de CI | **6** | `git ls-files '.github/workflows/*.yml'` |
-| Baselines de catraca | **16** | `git ls-files '.claude/validation/*-baseline.txt'` |
+| Baselines de catraca | **15** | `git ls-files '.claude/validation/*-baseline.txt'` |
 
 ## O que RODOU
 

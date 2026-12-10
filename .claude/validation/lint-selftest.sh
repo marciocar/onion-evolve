@@ -17699,9 +17699,9 @@ _mpc_growth() {  # $1 = repo · $2 = linha de base local → «ok», «grew <lis
   if [ -z "${grew}" ]; then echo ok; else echo "grew ${grew}"; fi
 }
 run_mutant_positive_control_selftests() {
-  # selftest-covers: .claude/validation/lint-selftest.sh .claude/validation/mutant-positive-control-baseline.txt
+  # selftest-covers: .claude/validation/lint-selftest.sh .claude/validation/mutant-positive-control-ledger.txt
   # controle-positivo: o caso (b-e) roda o leitor intacto nas mesmas fixtures em que o mutante (f) tem de mudar o veredito
-  local base="${SCRIPT_DIR}/mutant-positive-control-baseline.txt" self="${SCRIPT_DIR}/lint-selftest.sh" d got
+  local base="${SCRIPT_DIR}/mutant-positive-control-ledger.txt" self="${SCRIPT_DIR}/lint-selftest.sh" d got
   if ! command -v python3 >/dev/null 2>&1; then record_skip "mutant-positive-control: python3 ausente → skip (não-SUT)"; return; fi
   if [ ! -f "${base}" ]; then record_fail "mutant-positive-control: linha de base" "arquivo ausente: ${base}"; return; fi
   d="$(mktemp -d)"
@@ -35553,14 +35553,7 @@ VPY
   # Mutantes: cada condição da regra, removida, tem de virar AUTORIZADO em pelo menos um caso acima. A âncora de
   # cada sed é conferida antes (sed que não casa devolve a cópia limpa, e o mutante «morreria» por nada).
   local mut="$(mktemp)" mname mexpr mfrom mto mact anchor
-  while IFS='|' read -r mname anchor mexpr mfrom mto mact; do
-    if ! grep -qF -- "${anchor}" "${chk}"; then record_fail "trust: mutante ${mname}" "âncora ausente no script: ${anchor}"; continue; fi
-    sed -e "${mexpr}" "${chk}" > "${mut}"
-    if [ "$(diff "${chk}" "${mut}" | grep -c '^>')" != 1 ]; then record_fail "trust: mutante ${mname}" "o sed não trocou EXATAMENTE uma linha"; continue; fi
-    rc=0; bash "${mut}" --from "${mfrom}" --to "${mto}" --action "${mact}" --repo "${d}" --dry-run >/dev/null 2>&1 || rc=$?
-    if [ "${rc}" -eq 0 ]; then record_pass "trust: mutante ${mname} morde (${mfrom}→${mto} vira AUTORIZADO)"
-    else record_fail "trust: mutante ${mname}" "sobreviveu: ${mfrom}→${mto} [${mact}] seguiu rc ${rc}"; fi
-  done <<'MUT'
+  local tt_muts; tt_muts="$(cat <<'MUT'
 sem-kind-method|f.get("kind") == "method"|s/f.get("kind") == "method"/True/|svc-adopter|solo-d|relay
 sem-class-internal|f.get("class") == "internal"|s/f.get("class") == "internal"/True/|svc-client|solo-d|relay
 sem-destino-standalone|t.get("role") == "standalone"|s/t.get("role") == "standalone"/True/|svc-int|hub-b|relay
@@ -35570,6 +35563,28 @@ sem-sends-to|if T not in extras:|s/if T not in extras:/if False:/|svc-nosend|sol
 sem-can-receive|if F not in cr:|s/if F not in cr:/if False:/|svc-int|solo-e|relay
 extra-inclui-o-principal|extras = st[1:] if|s/extras = st\[1:\] if/extras = st if/|svc-first|solo-d|relay
 MUT
+)"
+  # CONTROLE POSITIVO (SAC-1002): a cópia LIMPA no MESMO arquivo dos mutantes (${mut}, fora do lugar do motor)
+  # tem de BLOQUEAR (rc 1) cada caso que um mutante deve virar AUTORIZADO, e AUTORIZAR (rc 0) o par legítimo
+  # svc-int→solo-d. Sem isso, um mutante que «vira rc 0» poderia ser a cópia que já autoriza por acidente.
+  local tt_ctl=0 tt_bad=""
+  cp "${chk}" "${mut}"
+  rc=0; bash "${mut}" --from svc-int --to solo-d --action relay --repo "${d}" --dry-run >/dev/null 2>&1 || rc=$?
+  [ "${rc}" -eq 0 ] || { tt_ctl=1; tt_bad="svc-int→solo-d rc ${rc} (esperado 0)"; }
+  while IFS='|' read -r mname anchor mexpr mfrom mto mact; do
+    rc=0; bash "${mut}" --from "${mfrom}" --to "${mto}" --action "${mact}" --repo "${d}" --dry-run >/dev/null 2>&1 || rc=$?
+    [ "${rc}" -eq 1 ] || { tt_ctl=1; tt_bad="${tt_bad} ${mfrom}→${mto} [${mact}] rc ${rc} (esperado 1)"; }
+  done <<< "${tt_muts}"
+  _mutant_clean_control "trust: (m0) cópia limpa no arquivo dos mutantes bloqueia os casos deles e autoriza o par legítimo" "${tt_ctl}" "${tt_bad}" || tt_muts=""
+  while IFS='|' read -r mname anchor mexpr mfrom mto mact; do
+    [ -n "${mname}" ] || continue
+    if ! grep -qF -- "${anchor}" "${chk}"; then record_fail "trust: mutante ${mname}" "âncora ausente no script: ${anchor}"; continue; fi
+    sed -e "${mexpr}" "${chk}" > "${mut}"
+    if [ "$(diff "${chk}" "${mut}" | grep -c '^>')" != 1 ]; then record_fail "trust: mutante ${mname}" "o sed não trocou EXATAMENTE uma linha"; continue; fi
+    rc=0; bash "${mut}" --from "${mfrom}" --to "${mto}" --action "${mact}" --repo "${d}" --dry-run >/dev/null 2>&1 || rc=$?
+    if [ "${rc}" -eq 0 ]; then record_pass "trust: mutante ${mname} morde (${mfrom}→${mto} vira AUTORIZADO)"
+    else record_fail "trust: mutante ${mname}" "sobreviveu: ${mfrom}→${mto} [${mact}] seguiu rc ${rc}"; fi
+  done <<< "${tt_muts}"
   rm -f "${mut}"
 
   rm -rf "${d}"
