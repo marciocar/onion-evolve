@@ -97,9 +97,9 @@ Siga estes passos para criar o PR:
    pré-voo foi pulado em todo fechamento e o CI virou o 1º juiz completo: cada passada achava um defeito que a
    bancada local pegaria, e foram **9 passadas**. Refutador sobre head sem bancada verde gasta a passada no que a
    máquina acharia de graça. No core: `bash ops/testing/preflight-run.sh --stamped <head>` (core-only) tem de sair rc 0
-   (verde, ou só carimbo depois do verde); rc 1 → rode o pré-voo e só então dispare. Onde o repo não tem pré-voo, o
+   (verde, ou só carimbo depois do verde); rc ≠ 0 (1 = sem carimbo, 2 = não mediu) → rode o pré-voo e só então dispare. Onde o repo não tem pré-voo, o
    gate local do repo verde no head faz esse papel. O atalho `ONION_FINALIZE_SKIP_PREFLIGHT=1` do `pr-finalize` (core-only)
-   obedece à mesma régua e recusa com rc 2 sem esse carimbo.
+   obedece à mesma régua e, onde há pré-voo, recusa com rc 2 sem esse carimbo.
 
    Dispare em **background**, via `onion-orchestration`, **um refutador por LENTE** (a diversidade é o
    que pega o que a redundância não pega — três cópias do mesmo prompt convergem no mesmo ponto cego):

@@ -53,7 +53,7 @@ Os quatro agentes abaixo são **independentes** — execute-os como uma **orques
 ### 🧪 Pré-voo verde antes da passada isolada (SAC-1073):
 
 A passada adversarial isolada (o refutador numa cópia `mktemp`, só leitura, que reprova na dúvida) só roda sobre
-um head com **pré-voo verde**: no core, `bash ops/testing/preflight-run.sh --stamped HEAD` (core-only) sai rc 0;
+um head com **pré-voo verde**: no core, `bash ops/testing/preflight-run.sh --stamped HEAD` (core-only) sai rc 0 (rc ≠ 0 barra o refutador);
 fora do core, o gate local do repo verde no mesmo head. Rode as famílias tocadas em modo estrito antes de chamar o
 refutador. Pular o pré-voo para validar a própria cura empurra a descoberta para o CI e multiplica as passadas
 (no #1873 foram 9). `--no-verify` só vale como checkpoint declarado, e o pré-voo passa depois dele.
