@@ -1002,7 +1002,7 @@
 | 14.4 | `C_UX_DISAMBIGUATION` | central-conversa-brain-2026-12 | Usabilidade · desambiguação: FALTA. Política coordenada: reescrita invisível quando a confiança é alta, pergunta de clarifi |
 | 12.8 | `E_LACUNAS_CENTRAL_CONVERSA_2026_12` | central-conversa-brain-2026-12 | Contabilidade: 34 claims confirmadas; 6 refutadas por fonte fraca ou formulação, todas com superação; 0 não verificadas; 0 re |
 | 8.4 | `C_NA_OFFICIAL_CC_CHANNELS_NOW` | central-conversa-brain-2026-12 | Não se aplica agora: os Channels oficiais do Claude Code não têm WhatsApp, então o WAHA segue como canal. Reabrir se a preview |
-| 7.2 | `C_FEATURE_ACTION_IN_CHAT` | central-conversa-brain-2026-12 | Funcionalidade · ação na conversa: a central TEM card e agenda; ampliar ações (sempre com confirmação) é P3. Pagamento e v |
+| 7.2 | `C_FEATURE_ACTION_IN_CHAT` | central-conversa-brain-2026-12 | Funcionalidade · ação na conversa: a central TEM card e agenda (o card no Linear nunca rodou ao vivo); ampliar ações (sempre  |
 | 7.2 | `C_FEATURE_CAPTURE` | central-conversa-brain-2026-12 | Funcionalidade · captura: a central TEM criar card no grafo e no Linear pelo chat; FALTA capturar o que chega como mídia (foto,  |
 | 6.6 | `C_PAIN_COST` | central-conversa-brain-2026-12 | Dor · custo: a central TEM custo quase zero por turno (router determinístico, sem LLM). Ao ganhar memória, recusa e mídia, pre |
 | 6.6 | `C_PAIN_NO_FREE_CONVERSATION` | central-conversa-brain-2026-12 | Dor · sem conversa livre: medida na central. Entra DEPOIS da memória e da recusa com fonte, sempre ancorada no grafo (context en |
