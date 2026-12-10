@@ -17393,6 +17393,47 @@ PYM
   elif _sgm="$(_sig_run "${_sgmut}" sig-mut)"; grep -q 'lib ausente' <<< "${_sgm}"; then record_fail "pr-finalize: (sig-MUT) setup" "o mutante morreu na lib, antes do sinal: $(tail -1 <<< "${_sgm}")"
   elif grep -q 'MORREU por sinal' <<< "${_sgm}"; then record_fail "pr-finalize: (sig-MUT)" "sem o trap de TERM ainda disse que morreu — (sig) não mede o trap"
   else record_pass "pr-finalize: (sig-MUT) sem o trap de TERM a rodada morre calada — (sig) é load-bearing"; fi
+  # (sk) O ATALHO DO PRÉ-VOO SÓ VALE COM CARIMBO VERDE (SAC-1073, 2026-12-10). No #1873 a variável pulou o pré-voo em
+  #   todo fechamento e o CI achou um defeito por passada (9 passadas). Sandbox com o preflight-run.sh e a lib REAIS (o
+  #   --stamped lê o cache do sandbox). (sk-a) código e nenhum verde → rc 2, «atalho RECUSADO», e o marcador do pre-push
+  #   NÃO sai. (sk-b) o PR só mexe em projeção, e a árvore base é verde → passa e diz que pulou com carimbo.
+  #   MUTANTE: sem o `exit 2` da recusa, (sk-a) passa.
+  _sk_run() {  # $1=motor $2=nome $3=code|proj → "rc<TAB>marcador?"
+    local _s="${d}/$2" _r=0 _mk
+    _sbmk "${_s}" || { printf 'NOSB\t\n'; return; }
+    ( cd "${_s}/w" && mkdir -p ops/testing && cp "${REPO_ROOT}/ops/testing/preflight-run.sh" ops/testing/ \
+      && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" .claude/validation/ \
+      && git add -A && git -c core.hooksPath=/dev/null commit -qm "motor do pré-voo" --no-verify \
+      && if [ "$3" = proj ]; then printf '%s 0 x\n' "$(git rev-parse 'HEAD^{tree}')" > "$(git rev-parse --absolute-git-dir)/onion-preflight-ok"; echo regen >> docs/backlog.md
+         else echo v1 > a.txt; fi \
+      && printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > "${R}" && git add -A ) >/dev/null 2>&1
+    _rh "${_s}/w"
+    (cd "${_s}/w" && ONION_FINALIZE_CHECKPOINT=1 ONION_FINALIZE_SKIP_PREFLIGHT=1 bash "$1" -m t1 > "${_s}/out" 2>&1) || _r=$?
+    _mk="$(git -C "${_s}/w" rev-parse --absolute-git-dir)/onion-prefinalize-ok"
+    printf '%s\t%s\n' "${_r}" "$([ -f "${_mk}" ] && echo sim || echo nao)"
+  }
+  local _skr _skm
+  IFS=$'\t' read -r _skr _skm < <(_sk_run "${pf}" sk-a code)
+  if [ "${_skr}" = 2 ] && [ "${_skm}" = nao ] && grep -q 'atalho RECUSADO' "${d}/sk-a/out" && grep -q 'SEM carimbo verde' "${d}/sk-a/out"; then
+    record_pass "pr-finalize: (sk-a) ONION_FINALIZE_SKIP_PREFLIGHT=1 com código e sem pré-voo verde → rc 2, recusa com a cura e sem o marcador do pre-push"
+  else record_fail "pr-finalize: (sk-a) atalho sem carimbo" "rc=${_skr} marcador=${_skm}: $(grep -E 'RECUSADO|carimbo|parou' "${d}/sk-a/out" 2>/dev/null | tail -2 | tr '\n' ' ')"; fi
+  IFS=$'\t' read -r _skr _skm < <(_sk_run "${pf}" sk-b proj)
+  if [ "${_skr}" = 0 ] && [ "${_skm}" = sim ] && grep -q 'PULADO por ONION_FINALIZE_SKIP_PREFLIGHT=1 com carimbo verde' "${d}/sk-b/out"; then
+    record_pass "pr-finalize: (sk-b) atalho com carimbo verde (depois do verde só projeção e resíduo) → passa e diz que pulou com carimbo"
+  else record_fail "pr-finalize: (sk-b) atalho com carimbo" "rc=${_skr} marcador=${_skm}: $(tail -3 "${d}/sk-b/out" 2>/dev/null | tr '\n' ' ')"; fi
+  local _skmut; _skmut="$(_pf_mut_path sk)"
+  python3 - "${pf}" "${_skmut}" <<'PYM'
+import sys; s=open(sys.argv[1]).read()
+a='rode de novo sem a variável (o pré-voo roda e grava o carimbo)" >&2\n      exit 2'
+open(sys.argv[2],'w').write(s.replace(a,a[:-len('exit 2')]+':',1) if a in s else s)
+PYM
+  if cmp -s "${pf}" "${_skmut}"; then record_fail "pr-finalize: (sk-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
+  else
+    IFS=$'\t' read -r _skr _skm < <(_sk_run "${_skmut}" sk-mut code)
+    if [ "${_skr}" = 0 ] && grep -q 'atalho RECUSADO' "${d}/sk-mut/out"; then record_pass "pr-finalize: (sk-MUT) sem o exit 2 o atalho sem carimbo passa — (sk-a) é load-bearing"
+    else record_fail "pr-finalize: (sk-MUT)" "o mutante não passou: rc=${_skr}: $(tail -1 "${d}/sk-mut/out" 2>/dev/null)"; fi
+  fi
+  unset -f _sk_run
   unset -f _sig_run _pf_mut_path
   # ── SAC-67 (2026-10-08) → F4 DAS PORTAS (2026-10-10): até a F4, conflito SÓ em plugins/ era projeção e o
   # --rebase o remontava das fontes. O `plugins/` saiu do core e deixou de ser projeção: um conflito ali é
@@ -58163,6 +58204,65 @@ YML
     record_pass "preflight-families: (f-MUT) sem a seleção da porta mini o arquivo da allowlist não escolhe door_mini — (c) é load-bearing"
   else record_fail "preflight-families: (f-MUT)" "o mutante ainda selecionou (ou quebrou): ${_c6}"; fi
   rm -f "${mut}"; rm -rf "${d}"; unset -f _pf_touch
+  # (st-a..st-f) O CARIMBO VERDE DO HEAD (SAC-1073, 2026-12-10): `preflight-run.sh --stamped` lê o cache das árvores
+  #   verdes e diz se o head tem pré-voo verde, com tolerância SÓ a carimbo (projeção gerada, resíduo da branch, carimbo
+  #   do ciclo). Sandbox com o motor e a lib reais; o cache é o do git-common-dir do sandbox.
+  local _sd _so _src
+  _sd="$(mktemp -d)"
+  (
+    cd "${_sd}" && git init -q -b main && git config user.email t@t && git config user.name t
+    mkdir -p ops/testing .claude/validation docs/evolution/review docs/evolution/cycle/sub
+    cp "${REPO_ROOT}/ops/testing/preflight-run.sh" ops/testing/ && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" .claude/validation/
+    echo base > docs/backlog.md && echo 'echo a' > a.sh && git add -A && git commit -qm base && git checkout -qb fix/x
+  ) >/dev/null 2>&1
+  _st() {  # <rev> [lib-mutada] → "rc<TAB>saída"
+    local _o _r=0
+    [ -n "${2:-}" ] && cp "$2" "${_sd}/.claude/validation/onion-regen-lib.sh"
+    _o="$(cd "${_sd}" && bash ops/testing/preflight-run.sh --stamped "$1" 2>&1)" || _r=$?
+    [ -n "${2:-}" ] && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_sd}/.claude/validation/"
+    printf '%s\t%s\n' "${_r}" "$(tr '\n' ' ' <<< "${_o}")"   # uma linha só: o read sem \n final sai 1 e o set -e aborta
+  }
+  local _smk; _smk="$(git -C "${_sd}" rev-parse --absolute-git-dir)/onion-preflight-ok"   # repo sem worktree: git-dir = common-dir
+  IFS=$'\t' read -r _src _so < <(_st HEAD)
+  if [ "${_src}" = 1 ] && grep -q 'nenhum pré-voo verde' <<< "${_so}"; then record_pass "preflight-stamped: (st-a) sem cache verde → rc 1 e diz a cura"
+  else record_fail "preflight-stamped: (st-a)" "rc=${_src}: ${_so}"; fi
+  printf '%s 0 shell_pipefail_robustness\n' "$(git -C "${_sd}" rev-parse 'HEAD^{tree}')" > "${_smk}"
+  IFS=$'\t' read -r _src _so < <(_st HEAD)
+  if [ "${_src}" = 0 ]; then record_pass "preflight-stamped: (st-b) a árvore do head está no cache → rc 0"
+  else record_fail "preflight-stamped: (st-b)" "rc=${_src}: ${_so}"; fi
+  ( cd "${_sd}" && echo regen >> docs/backlog.md && echo r > docs/evolution/review/fix-x.md && echo '{}' > docs/evolution/cycle/SAC-1.json \
+    && git add -A && git commit -qm carimbo ) >/dev/null 2>&1
+  IFS=$'\t' read -r _src _so < <(_st HEAD)
+  if [ "${_src}" = 0 ] && grep -q 'só mudou carimbo: 3 arquivo' <<< "${_so}"; then
+    record_pass "preflight-stamped: (st-c) depois do verde só projeção, resíduo da branch e carimbo do ciclo → rc 0"
+  else record_fail "preflight-stamped: (st-c)" "rc=${_src}: ${_so}"; fi
+  # (st-c-MUT) a lib que NÃO tolera o carimbo do ciclo faz (st-c) reprovar: o carimbo do ciclo é load-bearing
+  local _slm="${_sd}/../st-libmut-$$.sh"
+  sed 's#docs/evolution/cycle/\*\.json) case#docs/evolution/cycle/NUNCA.json) case#' "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" > "${_slm}"
+  if cmp -s "${_slm}" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh"; then record_fail "preflight-stamped: (st-c-MUT) setup" "a mutação não foi aplicada"
+  else
+    IFS=$'\t' read -r _src _so < <(_st HEAD "${_slm}")
+    if [ "${_src}" = 1 ] && grep -q 'SAC-1.json' <<< "${_so}"; then record_pass "preflight-stamped: (st-c-MUT) sem o carimbo do ciclo na régua o mesmo head reprova — (st-c) é load-bearing"
+    else record_fail "preflight-stamped: (st-c-MUT)" "rc=${_src}: ${_so}"; fi
+  fi
+  ( cd "${_sd}" && echo 'echo b' >> a.sh && echo '{}' > docs/evolution/cycle/sub/x.json && git add -A && git commit -qm codigo ) >/dev/null 2>&1
+  IFS=$'\t' read -r _src _so < <(_st HEAD)
+  if [ "${_src}" = 1 ] && grep -q 'a.sh' <<< "${_so}" && grep -q 'cycle/sub/x.json' <<< "${_so}" && ! grep -q 'backlog' <<< "${_so}"; then
+    record_pass "preflight-stamped: (st-d) código depois do verde → rc 1 nomeando só o código (a.sh e o .json fora do carimbo do ciclo)"
+  else record_fail "preflight-stamped: (st-d)" "rc=${_src}: ${_so}"; fi
+  # (st-d-MUT) a lib que aceita TUDO como carimbo deixa o código passar: (st-d) mede a régua
+  sed 's#^onion_is_stamp() {#onion_is_stamp() { return 0#' "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" > "${_slm}"
+  IFS=$'\t' read -r _src _so < <(_st HEAD "${_slm}")
+  if [ "${_src}" = 0 ]; then record_pass "preflight-stamped: (st-d-MUT) com a régua que aceita tudo o código passa — (st-d) é load-bearing"
+  else record_fail "preflight-stamped: (st-d-MUT)" "o mutante não aceitou: rc=${_src}: ${_so}"; fi
+  IFS=$'\t' read -r _src _so < <(_st nao-existe)
+  if [ "${_src}" = 2 ]; then record_pass "preflight-stamped: (st-e) rev que não é commit → rc 2 (NÃO MEDI)"
+  else record_fail "preflight-stamped: (st-e)" "rc=${_src}: ${_so}"; fi
+  # (st-f) dentro de outro pré-voo (ONION_IN_PREFLIGHT=1) o --stamped MEDE: a guarda do aninhado sairia 0 e seria aceite falso
+  _src=0; ( cd "${_sd}" && ONION_IN_PREFLIGHT=1 bash ops/testing/preflight-run.sh --stamped HEAD ) >/dev/null 2>&1 || _src=$?
+  if [ "${_src}" = 1 ]; then record_pass "preflight-stamped: (st-f) sob ONION_IN_PREFLIGHT=1 o --stamped ainda mede (rc 1, não o 0 do aninhado)"
+  else record_fail "preflight-stamped: (st-f)" "rc=${_src}"; fi
+  rm -f "${_slm}"; rm -rf "${_sd}"; unset -f _st
 }
 _family run_preflight_families_selftests
 

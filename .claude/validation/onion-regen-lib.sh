@@ -107,6 +107,17 @@ onion_is_generated() {
   return 1
 }
 
+# onion_is_stamp <caminho> <resíduo-da-branch> → rc 0 = CARIMBO, não código (SAC-1073, 2026-12-10): projeção gerada, o
+# resíduo desta branch ou o carimbo versionado do ciclo (docs/evolution/cycle/*.json). É a mesma régua do «commit só de
+# projeção e resíduo» do pr-finalize (_only_generated) somada ao carimbo do ciclo que o tolerated() do engineer-cycle
+# já tolera. Quem a usa: o `preflight-run.sh --stamped`, que decide se o atalho do pré-voo vale.
+onion_is_stamp() {
+  local p="$1" r="${2:-}"
+  [ -n "${r}" ] && [ "${p}" = "${r}" ] && return 0
+  case "${p}" in docs/evolution/cycle/*.json) case "${p#docs/evolution/cycle/}" in */*) ;; *) return 0 ;; esac ;; esac
+  onion_is_generated "${p}"
+}
+
 # ── A BASE DO HASH DE CÓDIGO É A BRANCH-ALVO DO PR (SAC-1052, 2026-12-09) ─────────────────────────────────────────────
 # Antes era `merge-base origin/main` fixo. No adotante em GitFlow a base é outra: a feature e o gêmeo do hotfix miram a
 # integração (develop), e o hotfix e a release miram a produção (master). Contra origin/main, que ali nem existe, o hash
