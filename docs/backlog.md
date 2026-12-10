@@ -998,7 +998,7 @@
 | 30.0 | `C_PAIN_HALLUCINATION_WITHOUT_SOURCE` | central-conversa-brain-2026-12 | Dor · alucinação sem fonte: o router determinístico não inventa texto, mas a central devolve decisão sem relação a pergunt |
 | 27.0 | `C_PAIN_PRIVACY` | central-conversa-brain-2026-12 | Dor · privacidade: a central TEM ids pseudônimos e retenção de 30 dias no WAHA; FALTA o cérebro privado por pessoa e o filtro |
 | 22.8 | `C_PAIN_LOST_CONTEXT` | central-conversa-brain-2026-12 | Dor · contexto perdido: medida na central (sem memória do contexto da conversa) e confirmada na literatura (queda forte depois d |
-| 21.0 | `C_FEATURE_MULTIMODAL_MEDIA_MEASURED_1210` | central-conversa-brain-2026-12 | Funcionalidade · multimodal (medido no código em 10/12): PARCIAL. A extração por tipo existe no código, mas depende de uma fe |
+| 21.0 | `C_FEATURE_MULTIMODAL_MEDIA_MEASURED_1210` | central-conversa-brain-2026-12 | Funcionalidade · multimodal (medido no código em 10/12): PARCIAL. A extração por tipo existe, mas depende de ferramenta fora d |
 | 14.4 | `C_UX_DISAMBIGUATION` | central-conversa-brain-2026-12 | Usabilidade · desambiguação: FALTA. Política coordenada: reescrita invisível quando a confiança é alta, pergunta de clarifi |
 | 12.8 | `E_LACUNAS_CENTRAL_CONVERSA_2026_12` | central-conversa-brain-2026-12 | Contabilidade: 34 claims confirmadas; 6 refutadas por fonte fraca ou formulação, todas com superação; 0 não verificadas; 0 re |
 | 8.4 | `C_NA_OFFICIAL_CC_CHANNELS_NOW` | central-conversa-brain-2026-12 | Não se aplica agora: os Channels oficiais do Claude Code não têm WhatsApp, então o WAHA segue como canal. Reabrir se a preview |
