@@ -2,6 +2,7 @@
 # todas as tentativas de cada run; 0 medida(s) de família que estava no ar quando a faixa estourou entraram como limite inferior
 # fixtures = TOTAL do run (soma das fatias de todas as faixas e workers)
 # 2026-11-30 (SAC-625): a selftest_lanes (834 s) foi partida em selftest_lanes 292 + selftest_lanes_hermetic 542, na razão medida local (508 s : 961 s, as duas na mesma máquina e carga)
+# 2026-12-10 (SAC-1002): famílias que faltavam acrescentadas com a mediana de 11 runs completos da main (collect-family-times.sh 48000901735..48566083326); as demais seguem com a medição anterior, como em 2026-11-23
 a2a_accept	112
 a2a_invite_live	25
 a2a_queue_live	53
@@ -19,6 +20,7 @@ adopted_role	410
 adopter_gate	1
 adopter_guard	28
 adopter_guard_core	0
+adopter_owner_session	13
 adopter_shape	162
 agent_brief	0
 agent_card	0
@@ -27,6 +29,7 @@ agent_frontmatter_keys	11
 announce_zero_claim	0
 applied_delta	1
 aside_router	2
+aside_router_baton	37
 aside_router_hook	44
 aside_router_routes	30
 aside_router_task	7
@@ -34,10 +37,12 @@ assemble_plugin	38
 background_task_probe	1
 backlog_projection	332
 backtick_ref	120
+baton_grant	32
 baton_pulse	65
 baton_stop_guard	3
 batuta_census	4
 bootstrap_vertical	0
+bridge_a2a_inbox	61
 bridge_hardening	105
 bundle_dep_closure	46
 capability	142
@@ -67,6 +72,8 @@ corpus_grep	4
 currency_census	28
 cycle_classify	3
 cycle_completion	0
+cycle_map	6
+cycle_receipt	16
 de_identification	0
 decide	76
 decide_delphi	19
@@ -76,6 +83,7 @@ deploy_site	3
 design_context	15
 design_setup	2
 design_tokens	1
+destructive_git_guard	37
 detect_transport	1
 diary_crumbs	2
 direct_provider_api	45
@@ -97,6 +105,7 @@ durable_commit	1
 ecosystem_naming	8
 egress_uid_fence	6
 empty_result_guard	6
+engineer_cycle	98
 env_exposure	30
 eol_gitattributes	1
 evolve_census	24
@@ -186,8 +195,10 @@ kgssot_tools	13
 ladder_integrity	0
 license_travels	0
 line_limits	181
+linear_archive	6
 lint_hard_file	131
 lint_silent_death	1
+lint_timing	13
 load_lease	99
 machine_slots	356
 maestro_ask	3
@@ -206,9 +217,11 @@ member_class	7
 member_path	1
 member_registered	0
 members_registry	105
+memory_mechanism	9
 memory_write_guard	67
 merge_dispensa	2
 merge_hooks_prune	0
+merge_precheck_stop_guard	5
 merge_serial	16
 merge_skip_ci	20
 migrate_python_service	82
@@ -239,7 +252,11 @@ plugin_runtime	42
 plugin_version_derived	3
 plugin_write_guard	342
 post_review_comment	0
+postmerge_writer	26
 pr_merge_verified	166
+pr_queue	8
+pr_queue_head	4
+pr_ready	2
 pre_push	74
 preflight_families	4
 preflight_shadow	0
@@ -256,6 +273,7 @@ public_machine_data	8
 publish	11
 publish_release	23
 r16_table_total	202
+r56_twin_residue	54
 r84_pathspec	116
 radar_aufhebung	1
 radar_composable_modes	2
@@ -327,6 +345,7 @@ site_inventory	424
 slack_persona	48
 ssot_projections	43
 status_reverificacao	1
+stop_superacao_guard	4
 stt_service	337
 subagent_background_wait	5
 sweep_fixtures	0
@@ -336,6 +355,7 @@ task_manager_clickup	37
 task_manager_dispatcher	13
 task_manager_executable	14
 task_manager_hook	0
+task_manager_kg	143
 task_manager_linear_archive	60
 task_manager_velocity	367
 task_progress	3
