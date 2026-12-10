@@ -1,3 +1,4 @@
+# onion-mutant-positive-control-ledger v1
 # Linha de base da catraca do controle positivo de mutante (SAC-1002).
 # Escopo (família da lint-selftest.sh, ou helper de topo pelo nome) que grava mutante numa CÓPIA do motor e não
 # declara controle positivo (_prove_mutation, o mutate-and-restore.sh do core, _mutant_clean_control ou
