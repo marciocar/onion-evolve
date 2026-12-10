@@ -3,7 +3,7 @@ branch: docs/research-central-conversa-brain
 pr: pendente
 date: 2026-12-10
 reviewed_diff_sha256: pendente
-reviewed_head: f3a30b9b0
+reviewed_head: 61e97f42d
 findings_total: 6
 findings_real: 6
 findings_blocking: 0
@@ -30,6 +30,8 @@ Edições no grafo depois do run:
   repetiria): o do `E_LACUNAS_CENTRAL_CONVERSA_2026_12` aponta a SYNTHESIS (antes, o próprio grafo, que segue
   na `provenance.source`) e o do `Q_CENTRAL_CONVERSA_BRAIN_2026_12` aponta o relatório (antes, o grafo
   `second-brain-company-brain-2026-11`, que segue ligado pela `external_edges` do `Q_`);
+- carimbo (`verified_at` e `verified_against`) no `Q_`, que nasceu `done` sem ele (REGRA 58, achada na 2ª rodada
+  do pr-finalize);
 - 4 nós de termo (`T_CENTRAL_PRIORITY_P1`, `_P2`, `_P3` e `T_BM25`, com `x_term`) e 4 arestas `TRACES_TO`
   ao `Q_`.
 
