@@ -68,4 +68,4 @@ e respostas longas com todas as leituras da pergunta.
 
 ## Custo
 
-12.138.536 tokens, 160 agentes e 24 minutos, para 65 nós (cerca de 187 mil tokens por nó).
+12.138.536 tokens, 160 agentes e 24 minutos, para 69 nós (cerca de 176 mil tokens por nó).

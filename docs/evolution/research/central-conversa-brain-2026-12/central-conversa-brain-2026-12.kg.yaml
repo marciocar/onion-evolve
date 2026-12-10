@@ -19,8 +19,10 @@ meta:
   # benchmarks pediriam 120d, mas a Channels preview (ferramenta, 30d) é o gatilho mais rápido:
   # revisitar antes se a preview passar a incluir WhatsApp (C_NA_OFFICIAL_CC_CHANNELS_NOW).
   note: "Grafo de pesquisa. 34 claims confirmadas viram E_ (evidência); 1 E_MERCADO; 1 E_LACUNAS; 6 superações C_SUPERACAO_20261210_*; 22 nós de mapeamento por funcionalidade (6), dor (7), padrão de usabilidade (6) e não se aplica (3), cada um com x_central_status e x_priority."
-  # ═══ TETO: 65 NÓS ═══
+  # ═══ TETO: 69 NÓS ═══
   #   1 question + 34 evidências confirmadas + 1 E_MERCADO + 1 E_LACUNAS + 6 C_SUPERACAO + 22 mapeamento = 65
+  #   + 4 termos T_ (P1, P2, P3 e BM25) que o lint de nomes (ops/kg-vocab-ci.sh) pediu no pr-finalize de 2026-12-10 = 69
+  #   (sem termo P0 aqui: ele deixava ambíguo o P0 de outro grafo; o P0 deste resolve pelo termo do problem-formula-2026-11)
 external_edges:
   - from: C_PAIN_LOST_CONTEXT
     to: "docs/onion/graph/company-brain-market-2026-07.kg.yaml#E_context_drift_failures"
@@ -59,7 +61,7 @@ nodes:
     confidence: 0.6
     label: "Dez/2026: que funcionalidades, dores e padrões de usabilidade definem centrais de conversa (chat e WhatsApp) sobre Company Brain e Second Brain, e o que a onion-central já tem, o que falta e o que não se aplica, com prioridade?"
     narrative: "Central hoje: canal WhatsApp via WAHA, fila A2A, router determinístico com três intents (perguntar ao grafo de decisões, criar card no grafo e no Linear, agenda), mais hora, ajuda, retorno e mídia. Dores medidas em produção: respostas prontas repetidas (curada), pergunta vaga casando com decisão sem relação, mídia sem leitura, sem conversa livre, sem memória de conversa. Próximos passos: multiusuário e cérebro como repositório privado. RESPOSTA deste run: os 22 nós C_FEATURE_/C_PAIN_/C_UX_/C_NA_. P0: memória de conversa (reescrita da última pergunta), recuperação com fonte citada e recusa calibrada, clarificação de pergunta vaga, permissões por pessoa e privacidade antes da 2ª pessoa. P1: mídia, desambiguação, guarda de custo. P2: conversa livre ancorada, onboarding, captura de mídia, latência. P3: ação, repetição, retorno, tom. Não se aplica: pagamento no chat, Channels oficiais (sem WhatsApp), resposta longa com todas as interpretações."
-    trace: "docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml; relatório ao maestro e à onion-central em docs/analysis/central-conversa-brain-2026-12.md"
+    trace: "docs/analysis/central-conversa-brain-2026-12.md"
   - id: E_CC_CHANNELS_PREVIEW_NO_WHATSAPP
     node_type: evidence
     layer: audit
@@ -762,7 +764,7 @@ nodes:
       locator: "contabilidade das fases Verify, superação e orçamento do run /onion-research de 2026-12-10"
       method: "derived: contagem das claims confirmadas, refutadas, não verificadas e cortadas devolvidas pelo motor do run"
       locality: "repo"
-    trace: "projeção da contabilidade (seção NÃO-VERIFICADOS) em docs/evolution/research/central-conversa-brain-2026-12/SYNTHESIS.md"
+    trace: "docs/evolution/research/central-conversa-brain-2026-12/SYNTHESIS.md"
   - id: C_SUPERACAO_20261210_LONGMEMEVAL_DATED_DROP_SHRANK_2026
     node_type: claim
     layer: audit
@@ -1117,6 +1119,86 @@ nodes:
     label: "Não se aplica: responder com todas as interpretações de uma pergunta ambígua (resposta longa). No WhatsApp a mensagem curta manda; usar reescrita ou pergunta de clarificação."
     narrative: "É a 2ª das três estratégias de desambiguação; excluída pelo canal, não por evidência contrária."
     trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: T_CENTRAL_PRIORITY_P1
+    node_type: entity
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.9
+    verified_at: "2026-12-10"
+    verified_against: "a escala x_priority dos 22 nós de mapeamento deste grafo, lida para nomear o código que o lint de nomes acusou"
+    provenance:
+      source: "docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml"
+      locator: "campo x_priority dos nós C_FEATURE_, C_PAIN_, C_UX_ e C_NA_"
+      method: "derived: a escala de prioridade proposta pelo run de 2026-12-10"
+      locality: "repo"
+    trace: "docs/evolution/research/central-conversa-brain-2026-12/SYNTHESIS.md"
+    label: "P1 neste grafo é a prioridade 1: logo depois do P0. A escala é proposta do run; quem sela é o maestro."
+    x_term:
+      pref: "Prioridade P1 da central de conversa"
+      notation: "P1"
+      scheme: central-priority
+  - id: T_CENTRAL_PRIORITY_P2
+    node_type: entity
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.9
+    verified_at: "2026-12-10"
+    verified_against: "a escala x_priority dos 22 nós de mapeamento deste grafo, lida para nomear o código que o lint de nomes acusou"
+    provenance:
+      source: "docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml"
+      locator: "campo x_priority dos nós C_FEATURE_, C_PAIN_, C_UX_ e C_NA_"
+      method: "derived: a escala de prioridade proposta pelo run de 2026-12-10"
+      locality: "repo"
+    trace: "docs/evolution/research/central-conversa-brain-2026-12/SYNTHESIS.md"
+    label: "P2 neste grafo é a prioridade 2: depois do P1. A escala é proposta do run; quem sela é o maestro."
+    x_term:
+      pref: "Prioridade P2 da central de conversa"
+      notation: "P2"
+      scheme: central-priority
+  - id: T_CENTRAL_PRIORITY_P3
+    node_type: entity
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.9
+    verified_at: "2026-12-10"
+    verified_against: "a escala x_priority dos 22 nós de mapeamento deste grafo, lida para nomear o código que o lint de nomes acusou"
+    provenance:
+      source: "docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml"
+      locator: "campo x_priority dos nós C_FEATURE_, C_PAIN_, C_UX_ e C_NA_"
+      method: "derived: a escala de prioridade proposta pelo run de 2026-12-10"
+      locality: "repo"
+    trace: "docs/evolution/research/central-conversa-brain-2026-12/SYNTHESIS.md"
+    label: "P3 neste grafo é a prioridade 3: manutenção do que a central já tem. A escala é proposta do run; quem sela é o maestro."
+    x_term:
+      pref: "Prioridade P3 da central de conversa"
+      notation: "P3"
+      scheme: central-priority
+  - id: T_BM25
+    node_type: entity
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.9
+    verified_at: "2026-12-10"
+    verified_against: "a fonte já lida pela rodada (arXiv 2610.40966), relida para nomear o código que o lint de nomes acusou"
+    provenance:
+      source: "https://arxiv.org/pdf/2610.40966"
+      locator: "condição BM25-hist da avaliação de detectores de suficiência"
+      method: "reading: o nome do recuperador na fonte da rodada de 2026-12-10"
+      locality: "web"
+    trace: "https://arxiv.org/pdf/2610.40966"
+    label: "BM25 neste grafo é a função de ranqueamento lexical Okapi BM25 (busca por palavra, sem embeddings), usada como recuperador na condição BM25-hist."
+    x_term:
+      pref: "Okapi BM25"
+      notation: "BM25"
+      scheme: information-retrieval
 edges:
   - from: E_CC_CHANNELS_PREVIEW_NO_WHATSAPP
     to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
@@ -1493,3 +1575,15 @@ edges:
   - from: C_SUPERACAO_20261210_MULTITENANT_RAG_FILTER_EVERY_RETRIEVAL
     to: C_FEATURE_PER_PERSON_PERMISSIONS
     edge_type: SUPPORTS
+  - from: T_CENTRAL_PRIORITY_P1
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: T_CENTRAL_PRIORITY_P2
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: T_CENTRAL_PRIORITY_P3
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: T_BM25
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
