@@ -2,7 +2,7 @@
 branch: fix/r56-twin-residue-1052
 pr: pendente
 date: 2026-12-09
-reviewed_diff_sha256: a66c03be82f69de3abfe09c277b92dffbe6e156a8b7f159e7c71ddbe50027e2d
+reviewed_diff_sha256: b02bb6f0210224b27331cb9a043e7051a5e9d5e62807ed0a8e854e5b56edc76f
 reviewed_code_sha256: f82607b00cf7a496577dd3b4ed9437bd89d27bdd0e486b684840ae5dec7a3c2b
 reviewed_head: 09b59ae54
 findings_total: 31
