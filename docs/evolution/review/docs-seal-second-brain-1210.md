@@ -2,7 +2,8 @@
 branch: docs/seal-second-brain-1210
 pr: pendente
 date: 2026-12-10
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 26eb178c0d794850d74802d80866d2a8dfb5dd2650c50e4e3fae219cec1299e0
+reviewed_code_sha256: f8fc3b4fdc29134b6c6220f1b9fc7906744347844427fb02bd6e20c622c42d0a
 reviewed_head: 64833ff5c
 findings_total: 0
 findings_real: 0
