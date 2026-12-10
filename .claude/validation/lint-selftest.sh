@@ -17696,7 +17696,7 @@ _mpc_ratchet() {  # $1 = escopos achados (um por linha) · $2 = linha de base �
   if [ -n "${extra}" ]; then echo "extra ${extra}"; elif [ -n "${stale}" ]; then echo "stale ${stale}"; else echo ok; fi
 }
 _mpc_sig() { printf '%s\n' '# onion-mutant-positive-control-ledger v1'; }  # a assinatura da linha de base (1ª linha)
-_mpc_sig_re() { printf '^%s v[0-9][0-9.]*$\n' "$(_mpc_sig | sed 's/ v[^ ]*$//')"; }  # o PREFIXO, com qualquer versão (v2, v2.0; merge-base)
+_mpc_sig_re() { printf '^%s v[^ ]+$\n' "$(_mpc_sig | sed 's/ v[^ ]*$//')"; }  # o PREFIXO, com qualquer versão (v2, v2.0, v2-rc1), simétrico ao sed (13ª passada)
 _mpc_growth() {  # $1 = repo · $2 = ledger que a família da HEAD lê → «ok», «born», «grew <lista> », «unsigned», «misplaced <caminho>» ou «unmeasured <causa>»
   # Compara com o PONTO DE PARTIDA do ramo (merge-base HEAD origin/main), não com a ponta da main: o CI faz checkout do
   # head do PR, e a main que encolheu a linha de base depois do ramo sair dela não é crescimento deste ramo (refutador
@@ -17824,10 +17824,10 @@ run_mutant_positive_control_selftests() {
   # docs/ com uma entrada a mais no merge-base → ignorada (grew); bump v1 → v2.0 + cresce → grew (12ª: o sed tira
   # « v[^ ]*», não só dígitos); ledger da HEAD movido para .claude/data/ → misplaced (12ª); blob do merge-base ilegível → unmeasured. O notas.md cita a assinatura FORA da linha 1 seguida de «gama»:
   # só a linha 1 identifica um ledger, senão a citação engordaria a união e esconderia o crescimento.
-  local gr="${d}/gr" bn="${base##*/}" sig i_none i_born i_bare i_main i_grow i_ren i_cp i_fam i_uns i_bump i_bump20 i_mis i_doc i_bad blob sig_v2 sig_v20
+  local gr="${d}/gr" bn="${base##*/}" om i_rc sig i_none i_born i_bare i_main i_grow i_ren i_cp i_fam i_uns i_bump i_bump20 i_mis i_doc i_bad blob sig_v2 sig_v20
   local gc=(-c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false)
   local V="${gr}/.claude/validation"
-  sig="$(_mpc_sig)"; sig_v2="${sig% v*} v2"; sig_v20="${sig% v*} v2.0"  # sig_v2 com outro nome: o _mpc_growth sombreia «sig» (escopo dinâmico)
+  sig="$(_mpc_sig)"; sig_v2="${sig% v*} v2"; sig_v20="${sig% v*} v2.0-rc.1"  # sig_v2 com outro nome: o _mpc_growth sombreia «sig» (escopo dinâmico)
   _mpc_lfx() {  # $1 = arquivo · $2 = assinado (1) ou não (0) · demais = entradas
     local f="$1" s="$2"; shift 2
     { [ "${s}" = 1 ] && printf '%s\n' "${sig}"; printf '# c\n'; printf '%s\tx\n' "$@"; } > "${f}"
@@ -17871,6 +17871,10 @@ run_mutant_positive_control_selftests() {
      && _mpc_gco -qb bump20 origin/main && { printf '%s\n' "${sig_v20}"; printf 'alfa\tx\ngama\tx\n'; } > "${V}/${bn}" \
      && git -C "${gr}" "${gc[@]}" commit -qam sobe-para-v2.0-e-cresce \
      && i_bump20="$(_mpc_sig() { printf '%s\n' "${sig_v20}"; }; _mpc_growth "${gr}" "${V}/${bn}")" \
+     && om="$(git -C "${gr}" rev-parse origin/main)" && git -C "${gr}" update-ref refs/remotes/origin/main HEAD \
+     && printf 'delta\tx\n' >> "${V}/${bn}" && git -C "${gr}" "${gc[@]}" commit -qam main-em-rc-e-pr-seguinte-cresce \
+     && i_rc="$(_mpc_sig() { printf '%s\n' "${sig_v20}"; }; _mpc_growth "${gr}" "${V}/${bn}")" \
+     && git -C "${gr}" update-ref refs/remotes/origin/main "${om}" \
      && _mpc_gco -qb muda-de-pasta origin/main && mkdir -p "${gr}/.claude/data" \
      && git -C "${gr}" mv ".claude/validation/${bn}" ".claude/data/${bn}" && git -C "${gr}" "${gc[@]}" commit -qm muda-de-pasta \
      && i_mis="$(_mpc_growth "${gr}" "${gr}/.claude/data/${bn}")" \
@@ -17882,9 +17886,9 @@ run_mutant_positive_control_selftests() {
     if [ "${i_none%% *}" = "unmeasured" ] && [ "${i_born}" = "born" ] && [ "${i_bare}" = "born" ] && [ "${i_main}" = "ok" ] \
        && [ "${i_grow}" = "grew gama " ] && [ "${i_ren}" = "grew gama " ] && [ "${i_cp}" = "grew gama " ] \
        && [ "${i_fam}" = "grew gama " ] && [ "${i_uns}" = "unsigned" ] && [ "${i_bump}" = "grew gama " ] \
-       && [ "${i_bump20}" = "grew gama " ] && [ "${i_mis}" = "misplaced .claude/data/${bn}" ] && [ "${i_doc}" = "grew gama " ] && [ "${i_bad%% *}" = "unmeasured" ]; then
+       && [ "${i_bump20}" = "grew gama " ] && [ "${i_rc}" = "grew delta " ] && [ "${i_mis}" = "misplaced .claude/data/${bn}" ] && [ "${i_doc}" = "grew gama " ] && [ "${i_bad%% *}" = "unmeasured" ]; then
       record_pass "mutant-positive-control: (i) comparador pela assinatura em fixture: sem origin/main → unmeasured; família ou assinatura ausente no merge-base → born; só a main encolheu → ok; cresceu, rename do ledger, cópia, rename da família e bump de versão (v2 e v2.0) com crescimento → grew; cópia assinada em docs/ ignorada → grew; HEAD sem assinatura → unsigned; ledger da HEAD fora de .claude/validation/ → misplaced; blob ilegível → unmeasured"
-    else record_fail "mutant-positive-control: (i) comparador em fixture" "none='${i_none}' (unmeasured …) born='${i_born}' bare='${i_bare}' (born) main='${i_main}' (ok) grew='${i_grow}' rename='${i_ren}' copia='${i_cp}' familia='${i_fam}' (grew gama ) uns='${i_uns}' (unsigned) bump='${i_bump}' bump20='${i_bump20}' doc='${i_doc}' (grew gama ) mis='${i_mis}' (misplaced .claude/data/${bn}) bad='${i_bad}' (unmeasured …)"; fi
+    else record_fail "mutant-positive-control: (i) comparador em fixture" "none='${i_none}' (unmeasured …) born='${i_born}' bare='${i_bare}' (born) main='${i_main}' (ok) grew='${i_grow}' rename='${i_ren}' copia='${i_cp}' familia='${i_fam}' (grew gama ) uns='${i_uns}' (unsigned) bump='${i_bump}' bump20='${i_bump20}' rc='${i_rc}' (grew delta : main já em v2.0-rc.1, PR seguinte cresce) doc='${i_doc}' (grew gama ) mis='${i_mis}' (misplaced .claude/data/${bn}) bad='${i_bad}' (unmeasured …)"; fi
   else record_fail "mutant-positive-control: (i) fixture git" "não montou o repo de fixture"; fi
   unset -f _mpc_lfx _mpc_gco
   # a bancada viva: sem ledger assinado no merge-base, a catraca nasce neste ramo e é medida (born → ✓: o conteúdo é
