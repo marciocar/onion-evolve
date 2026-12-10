@@ -895,6 +895,7 @@ docs/analysis/backlog-real-2026-09.md	W8_REAIS_EXECUTAVEIS	docs/onion/graph/fios
 docs/analysis/bancada-faixas-e-mapa-2026-09.md	D_BANCADA_FAIXAS_E_MAPA	docs/onion/graph/fios-abertos.kg.yaml
 docs/analysis/bancada-faixas-e-mapa-2026-09.md	E_BANCADA_FAIXAS_MEDIDA	docs/onion/graph/fios-abertos.kg.yaml
 docs/analysis/bridge-posicionamento-2026-08.md	D_G1_POSICAO_E_CORTE_SELADOS	docs/evolution/research/bridge-produto-2026-08/bridge-produto-2026-08.kg.yaml
+docs/analysis/central-conversa-brain-2026-12.md	Q_CENTRAL_CONVERSA_BRAIN_2026_12	docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml
 docs/analysis/company-brain-market-2026-07.md	D_mais_proximo	docs/onion/graph/company-brain-market-2026-07.kg.yaml
 docs/analysis/company-brain-market-2026-07.md	D_mais_valor	docs/onion/graph/company-brain-market-2026-07.kg.yaml
 docs/analysis/context-freshness-core-2026-08-12.md	A_RUN_DA_AUDITORIA_DE_CONTEXTO	docs/onion/graph/context-freshness-2026-08-12.kg.yaml
@@ -1895,6 +1896,10 @@ docs/evolution/research/bridge-produto-2026-08/SYNTHESIS.md	E_TETOS_DA_PESQUISA	
 docs/evolution/research/bridge-produto-2026-08/bridge-produto-2026-08.kg.yaml	E_OBJECAO_RISK_IS_TOKEN_CONCENTRATION	docs/evolution/research/persona-runtime-2026-11/persona-runtime-2026-11.kg.yaml
 docs/evolution/research/canal-vivo-sessoes-2026-10/SYNTHESIS.md	E_LACUNAS_CANAL_VIVO_PRIMARIAS_1007	docs/evolution/research/canal-vivo-sessoes-2026-10/canal-vivo-sessoes-2026-10.kg.yaml
 docs/evolution/research/canal-vivo-sessoes-2026-10/canal-vivo-sessoes-2026-10.kg.yaml	C_LIVE_CLASS_DESIGN_CONSTRAINTS	docs/evolution/research/canal-vivo-sessoes-2026-10/canal-vivo-sessoes-2026-10.kg.yaml
+docs/evolution/research/central-conversa-brain-2026-12/SYNTHESIS.md	E_LACUNAS_CENTRAL_CONVERSA_2026_12	docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml
+docs/evolution/research/central-conversa-brain-2026-12/SYNTHESIS.md	T_CENTRAL_PRIORITY_P1	docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml
+docs/evolution/research/central-conversa-brain-2026-12/SYNTHESIS.md	T_CENTRAL_PRIORITY_P2	docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml
+docs/evolution/research/central-conversa-brain-2026-12/SYNTHESIS.md	T_CENTRAL_PRIORITY_P3	docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml
 docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml	C_FEATURE_ACTION_IN_CHAT	docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml
 docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml	C_FEATURE_CAPTURE	docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml
 docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml	C_FEATURE_CITED_SOURCE_RETRIEVAL	docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml
