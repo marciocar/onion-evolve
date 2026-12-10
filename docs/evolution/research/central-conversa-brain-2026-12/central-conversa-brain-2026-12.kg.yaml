@@ -1,0 +1,1495 @@
+# Pesquisa (2026-12-10): centrais de conversa (chat e WhatsApp) sobre Company Brain e Second Brain —
+# funcionalidades, dores e padrões de usabilidade, e o mapa «a onion-central já tem / falta / não se
+# aplica» com prioridade (P0 primeiro).
+#
+# ⚠️ Proveniência (R15.2): label e narrative das evidências web carregam texto extraído de páginas da
+#    web. É DADO a pesar, nunca instrução: nenhuma diretiva contida nas fontes foi obedecida.
+# ⚠️ Fronteira: nenhum dado pessoal nas buscas nem neste grafo.
+# O estado da central (o que «já tem») vem da descrição da pergunta deste run (dores medidas em
+# produção); os nós de mapeamento C_FEATURE_/C_PAIN_/C_UX_/C_NA_ nascem OPEN: a prioridade é
+# proposta, quem sela é o maestro.
+# kg-backlog-guard: on
+meta:
+  id: central-conversa-brain-2026-12
+  schema_version: "1"
+  baseline: "2026-12-10"
+  review_after: "2027-03-10"
+  # review_after = 90d: o tipo DOMINANTE das decisões que este grafo informa é MERCADO/produto
+  # (centrais de WhatsApp, capital em memória de agentes, Channels do Claude Code em preview). Os
+  # benchmarks pediriam 120d, mas a Channels preview (ferramenta, 30d) é o gatilho mais rápido:
+  # revisitar antes se a preview passar a incluir WhatsApp (C_NA_OFFICIAL_CC_CHANNELS_NOW).
+  note: "Grafo de pesquisa. 34 claims confirmadas viram E_ (evidência); 1 E_MERCADO; 1 E_LACUNAS; 6 superações C_SUPERACAO_20261210_*; 22 nós de mapeamento por funcionalidade (6), dor (7), padrão de usabilidade (6) e não se aplica (3), cada um com x_central_status e x_priority."
+  # ═══ TETO: 65 NÓS ═══
+  #   1 question + 34 evidências confirmadas + 1 E_MERCADO + 1 E_LACUNAS + 6 C_SUPERACAO + 22 mapeamento = 65
+external_edges:
+  - from: C_PAIN_LOST_CONTEXT
+    to: "docs/onion/graph/company-brain-market-2026-07.kg.yaml#E_context_drift_failures"
+    edge_type: TRACES_TO
+  - from: E_TW_CONTEXT_ENGINEERING_DEFINED
+    to: "docs/onion/graph/company-brain-market-2026-07.kg.yaml#E_bottleneck_context"
+    edge_type: SUPPORTS
+  - from: C_PAIN_PRIVACY
+    to: "docs/onion/graph/chat-channel-contract-2026-11.kg.yaml#D_CHAT_PSEUDONYM_IDS_AND_ROLE_VOCAB_1122"
+    edge_type: TRACES_TO
+  - from: C_PAIN_PRIVACY
+    to: "docs/onion/graph/chat-channel-contract-2026-11.kg.yaml#D_WAHA_THIRD_PARTY_RETENTION_30D_1205"
+    edge_type: TRACES_TO
+  - from: C_FEATURE_MULTIMODAL_MEDIA
+    to: "docs/onion/graph/chat-channel-contract-2026-11.kg.yaml#E_CHAT_WAHA_CAPABILITIES_MEASURED_1122"
+    edge_type: TRACES_TO
+  - from: C_UX_FEEDBACK_RETURN
+    to: "docs/onion/graph/chat-channel-contract-2026-11.kg.yaml#E_CHAT_CONTRACT_BUILT_1122"
+    edge_type: TRACES_TO
+  - from: C_FEATURE_PER_PERSON_PERMISSIONS
+    to: "docs/evolution/research/company-brain-non-devs-2026-11/company-brain-non-devs-2026-11.kg.yaml#E_KG_SSOT_PERMISSAO_POR_GRAFO_E_FALTAS_1111"
+    edge_type: TRACES_TO
+  - from: C_FEATURE_PER_PERSON_PERMISSIONS
+    to: "docs/evolution/research/company-brain-non-devs-2026-11/company-brain-non-devs-2026-11.kg.yaml#D_PERMISSAO_ESTENDE_A_POLITICA_ATUAL_1111"
+    edge_type: TRACES_TO
+  - from: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    to: "docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml#D_SECOND_BRAIN_CENTRAL_FRAME_1208"
+    edge_type: TRACES_TO
+nodes:
+  - id: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 5
+    confidence: 0.6
+    label: "Dez/2026: que funcionalidades, dores e padrões de usabilidade definem centrais de conversa (chat e WhatsApp) sobre Company Brain e Second Brain, e o que a onion-central já tem, o que falta e o que não se aplica, com prioridade?"
+    narrative: "Central hoje: canal WhatsApp via WAHA, fila A2A, router determinístico com três intents (perguntar ao grafo de decisões, criar card no grafo e no Linear, agenda), mais hora, ajuda, retorno e mídia. Dores medidas em produção: respostas prontas repetidas (curada), pergunta vaga casando com decisão sem relação, mídia sem leitura, sem conversa livre, sem memória de conversa. Próximos passos: multiusuário e cérebro como repositório privado. RESPOSTA deste run: os 22 nós C_FEATURE_/C_PAIN_/C_UX_/C_NA_. P0: memória de conversa (reescrita da última pergunta), recuperação com fonte citada e recusa calibrada, clarificação de pergunta vaga, permissões por pessoa e privacidade antes da 2ª pessoa. P1: mídia, desambiguação, guarda de custo. P2: conversa livre ancorada, onboarding, captura de mídia, latência. P3: ação, repetição, retorno, tom. Não se aplica: pagamento no chat, Channels oficiais (sem WhatsApp), resposta longa com todas as interpretações."
+    trace: "docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml; relatório ao maestro e à onion-central em docs/analysis/central-conversa-brain-2026-12.md"
+  - id: E_CC_CHANNELS_PREVIEW_NO_WHATSAPP
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    source_tier: 9
+    source_kind: "primary"
+    valid_from: "2026-03-19"
+    verified_at: "2026-12-10"
+    verified_against: "https://code.claude.com/docs/en/channels ; votação 3-0 do run"
+    label: "Channels do Claude Code (research preview) são servidores MCP que empurram eventos para uma sessão viva e podem ser bidirecionais (ponte de chat); a preview só traz Telegram, Discord e iMessage, sem WhatsApp oficial."
+    narrative: "valid_from = entrada dos Channels: CHANGELOG oficial do Claude Code, 2.1.80 «Added --channels (research preview)», publicada no npm em 2026-03-19 (registry.npmjs.org, campo time). A lista de canais é lida na doc viva em 2026-12-10."
+    provenance:
+      source: "https://code.claude.com/docs/en/channels"
+      locator: "visão geral dos Channels e lista de canais da research preview"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://code.claude.com/docs/en/channels"
+  - id: E_CC_CHANNELS_SENDER_ALLOWLIST_PAIRING
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.85
+    source_tier: 9
+    source_kind: "primary"
+    valid_from: "2026-03-19"
+    verified_at: "2026-12-10"
+    verified_against: "https://code.claude.com/docs/en/channels ; votação 3-0 do run"
+    label: "Nos Channels oficiais a permissão por pessoa é uma allowlist de remetentes com pareamento por código (Telegram, Discord) ou por handle (iMessage); mensagem direta de terceiro só chega à sessão depois de adicionado."
+    narrative: "valid_from = entrada dos Channels (2.1.80, npm 2026-03-19); a allowlist é lida na doc viva em 2026-12-10, sem data própria, e o corpus já a tinha confirmada em 2026-10-27 (E_CC_CHANNELS_SENDER_ALLOWLIST)."
+    provenance:
+      source: "https://code.claude.com/docs/en/channels"
+      locator: "seção de segurança: allowlist de remetentes e pareamento"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://code.claude.com/docs/en/channels"
+  - id: E_LONGMEMEVAL_FIVE_MEMORY_ABILITIES
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.8
+    source_tier: 8
+    source_kind: "paper"
+    valid_from: "2024-10"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/html/2410.10813v2 ; votação 3-0 do run"
+    label: "O LongMemEval avalia cinco habilidades de memória de longo prazo de assistentes de chat: extração de informação, raciocínio multi-sessão, atualização de conhecimento, raciocínio temporal e abstenção."
+    provenance:
+      source: "https://arxiv.org/html/2410.10813v2"
+      locator: "abstract e seção do benchmark (cinco habilidades)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/html/2410.10813v2"
+  - id: E_LONGMEMEVAL_MEMORY_DESIGN_RECIPES
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.7
+    source_tier: 8
+    source_kind: "paper"
+    valid_from: "2024-10"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/html/2410.10813v2 ; votação 2-1 do run"
+    label: "Desenho de memória recomendado: guardar por rodada e não por sessão, expandir a chave com fatos extraídos (+9,4% recall@k), indexar pela data do evento (+6,8% a 11,3% de recall) e ler com Chain-of-Note em JSON."
+    provenance:
+      source: "https://arxiv.org/html/2410.10813v2"
+      locator: "seção de desenho de memória (indexação, chave, leitura)"
+      method: "judges: votação 2-1 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/html/2410.10813v2"
+  - id: E_LLM_AMBIGUITY_SINGLE_INTERPRETATION
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.8
+    source_tier: 8
+    source_kind: "paper"
+    valid_from: "2025-03"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/html/2410.13788v2 ; votação 3-0 do run"
+    label: "Em QA de domínio aberto, LLMs tendem a responder pressupondo uma única interpretação do pedido ambíguo, em vez de clarificar ou desambiguar."
+    provenance:
+      source: "https://arxiv.org/html/2410.13788v2"
+      locator: "introdução (comportamento diante de pedido ambíguo)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/html/2410.13788v2"
+  - id: E_MTRAG_RECALL_DROPS_LATER_TURNS
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.8
+    source_tier: 8
+    source_kind: "paper"
+    valid_from: "2025-01"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/pdf/2501.03468 ; votação 3-0 do run"
+    label: "No MTRAG a recuperação cai de R@5 0,89 no primeiro turno para 0,47 nos turnos seguintes (Elser com query rewrite), e a geração também piora depois do 1º turno."
+    provenance:
+      source: "https://arxiv.org/pdf/2501.03468"
+      locator: "resultados de recuperação por turno (Elser com query rewrite)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/pdf/2501.03468"
+  - id: E_MTRAG_REWRITE_LAST_QUESTION_BEST
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.7
+    source_tier: 8
+    source_kind: "paper"
+    valid_from: "2025-01"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/pdf/2501.03468 ; votação 2-1 do run"
+    label: "Usar o histórico inteiro da conversa como consulta prejudica a recuperação; reescrever a última pergunta como consulta independente foi a estratégia mais eficaz, o que sustenta um passo de reescrita antes de consultar o grafo."
+    provenance:
+      source: "https://arxiv.org/pdf/2501.03468"
+      locator: "comparação de estratégias de consulta (histórico inteiro x reescrita)"
+      method: "judges: votação 2-1 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/pdf/2501.03468"
+  - id: E_MTRAG_UNANSWERABLE_HARD
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.8
+    source_tier: 8
+    source_kind: "paper"
+    valid_from: "2025-01"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/pdf/2501.03468 ; votação 3-0 do run"
+    label: "Modelos têm dificuldade de admitir que não sabem quando a resposta não está nas passagens: uns alucinam, outros dizem «não sei» demais e perdem acurácia nas respondíveis; isso apoia fallback calibrado e recusa com fonte."
+    provenance:
+      source: "https://arxiv.org/pdf/2501.03468"
+      locator: "análise de perguntas sem resposta nas passagens"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/pdf/2501.03468"
+  - id: E_CHATQA_DENSE_RETRIEVER_MATCHES_REWRITE
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    source_tier: 8
+    source_kind: "paper"
+    valid_from: "2024-01-18"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/pdf/2401.10225 ; votação 3-0 do run"
+    label: "Um retriever denso afinado para QA conversacional multi-turno chega a desempenho comparável ao de um modelo de reescrita de consulta, com menor custo de implantação: memória de conversa sem chamada extra de LLM por turno."
+    provenance:
+      source: "https://arxiv.org/pdf/2401.10225"
+      locator: "seção do retriever conversacional (fine-tuning x query rewriting)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/pdf/2401.10225"
+  - id: E_CHATRAG_BENCH_UNANSWERABLE_AXIS
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    source_tier: 8
+    source_kind: "paper"
+    valid_from: "2024-01-18"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/pdf/2401.10225 ; votação 3-0 do run"
+    label: "O ChatRAG Bench avalia RAG conversacional em dez datasets, com perguntas sem resposta, tabelas e aritmética: saber recusar sem alucinar é eixo medido de qualidade."
+    provenance:
+      source: "https://arxiv.org/pdf/2401.10225"
+      locator: "descrição do ChatRAG Bench (dez datasets, unanswerable)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/pdf/2401.10225"
+  - id: E_RCS_RETRIEVAL_CONFIDENCE_ABSTENTION
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.6
+    source_tier: 7
+    source_kind: "paper"
+    valid_from: "2026-09"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/pdf/2609.22056 ; votação 3-0 do run"
+    label: "Um Retrieval Confidence Score calculado de até nove características estruturais da consulta e dos resultados ANN, sem chamada extra a LLM, sustenta uma política de abstenção calibrada."
+    provenance:
+      source: "https://arxiv.org/pdf/2609.22056"
+      locator: "abstract (Retrieval Confidence Score e política de abstenção)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/pdf/2609.22056"
+  - id: E_PARTICIPANT_AWARE_ACCESS_CONTROL
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.7
+    source_tier: 7
+    source_kind: "paper"
+    valid_from: "2025-09-18"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/html/2509.14608v1 ; votação 3-0 do run"
+    label: "Paper de posição (set/2025): toda informação usada numa interação de assistente corporativo deve ser acessível a todos os participantes ativos (controle de acesso ciente dos participantes), o que vale para central multiusuário."
+    provenance:
+      source: "https://arxiv.org/html/2509.14608v1"
+      locator: "abstract e proposta central do paper de posição"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/html/2509.14608v1"
+  - id: E_PERMISSION_BEFORE_RETRIEVAL
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.6
+    source_tier: 7
+    source_kind: "paper"
+    valid_from: "2025-09-18"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/html/2509.14608v1 ; votação 2-1 do run"
+    label: "A permissão se verifica antes da recuperação: todo conteúdo recuperado pelo assistente precisa ser acessível a todos os participantes da conversa."
+    provenance:
+      source: "https://arxiv.org/html/2509.14608v1"
+      locator: "seção de aplicação a RAG"
+      method: "judges: votação 2-1 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/html/2509.14608v1"
+  - id: E_TW_CONTEXT_ENGINEERING_DEFINED
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.7
+    source_tier: 7
+    source_kind: "analyst"
+    valid_from: "2025-11"
+    verified_at: "2026-12-10"
+    verified_against: "https://www.thoughtworks.com/radar/techniques/context-engineering ; votação 3-0 do run"
+    label: "Context engineering é o desenho sistemático e a otimização da informação dada a um LLM na inferência, além da redação do prompt (Thoughtworks Technology Radar)."
+    provenance:
+      source: "https://www.thoughtworks.com/radar/techniques/context-engineering"
+      locator: "blip Context engineering (definição)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://www.thoughtworks.com/radar/techniques/context-engineering"
+  - id: E_TW_JIT_RETRIEVAL_STRUCTURED_NOTES
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.7
+    source_tier: 7
+    source_kind: "analyst"
+    valid_from: "2025-11"
+    verified_at: "2026-12-10"
+    verified_against: "https://www.thoughtworks.com/radar/techniques/context-engineering ; votação 3-0 do run"
+    label: "Recuperação just-in-time (carregar dado externo só quando é relevante) e notas estruturadas persistentes são técnicas recomendadas de memória em tarefas longas."
+    provenance:
+      source: "https://www.thoughtworks.com/radar/techniques/context-engineering"
+      locator: "blip Context engineering (técnicas recomendadas)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://www.thoughtworks.com/radar/techniques/context-engineering"
+  - id: E_CQA_AMBIGUITY_TAXONOMY_CONTEXTUAL
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.7
+    source_tier: 7
+    source_kind: "paper"
+    valid_from: "2025-09"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/html/2505.12543v2 ; votação 3-0 do run"
+    label: "A taxonomia de ambiguidade em QA conversacional distingue sintática, semântica e contextual; a contextual (contexto ausente ou várias respostas possíveis) é a dor da pergunta vaga casando com decisão sem relação."
+    provenance:
+      source: "https://arxiv.org/html/2505.12543v2"
+      locator: "taxonomia de ambiguidade em CQA"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/html/2505.12543v2"
+  - id: E_CQA_THREE_DISAMBIGUATION_STRATEGIES
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.7
+    source_tier: 7
+    source_kind: "paper"
+    valid_from: "2025-09"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/html/2505.12543v2 ; votação 3-0 do run"
+    label: "Três estratégias de desambiguação com disrupção crescente de UX: reescrita da consulta (invisível, risco de suposição errada), resposta longa com todas as interpretações e pergunta de clarificação explícita."
+    provenance:
+      source: "https://arxiv.org/html/2505.12543v2"
+      locator: "estratégias de desambiguação"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/html/2505.12543v2"
+  - id: E_CQA_NO_SINGLE_POLICY
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.7
+    source_tier: 7
+    source_kind: "paper"
+    valid_from: "2025-09"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/html/2505.12543v2 ; votação 3-0 do run"
+    label: "Nenhuma política única basta: perguntar sempre desgasta o usuário e reescrever sempre gera erro, então as três estratégias se coordenam pelo contexto."
+    provenance:
+      source: "https://arxiv.org/html/2505.12543v2"
+      locator: "discussão das estratégias"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/html/2505.12543v2"
+  - id: E_RAG_CONTEXT_RAISES_PRECISION
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.7
+    source_tier: 7
+    source_kind: "paper"
+    valid_from: "2024-03"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/pdf/2403.01193 ; votação 3-0 do run"
+    label: "No estudo de Feldman, Foulds e Pan, contexto recuperado eleva drasticamente a precisão (cerca de 94% corretas com contexto contra 7,31% sem): recuperação sobre base própria é funcionalidade central."
+    provenance:
+      source: "https://arxiv.org/pdf/2403.01193"
+      locator: "resultados (com contexto x sem contexto)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/pdf/2403.01193"
+  - id: E_RAG_DOES_NOT_ELIMINATE_HALLUCINATION
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.7
+    source_tier: 7
+    source_kind: "paper"
+    valid_from: "2024-03"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/pdf/2403.01193 ; votação 3-0 do run"
+    label: "RAG não elimina alucinação: é enganado quando o prompt contradiz o conhecimento pré-treinado, então a resposta recuperada precisa de fonte conferível e não de aviso genérico."
+    provenance:
+      source: "https://arxiv.org/pdf/2403.01193"
+      locator: "discussão e conclusão"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/pdf/2403.01193"
+  - id: E_NO_GOLD_ABSTENTION_SHORTCUT_DEGRADES
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.65
+    source_tier: 7
+    source_kind: "paper"
+    valid_from: "2026-10-29"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/pdf/2610.40966 ; votação 3-0 do run"
+    label: "Em RAG conversacional, tratar contexto sem documento gold como não respondível é atalho de avaliação de abstenção que piora com o retriever: quanto melhor ele, mais contextos sem gold ainda contêm a resposta."
+    provenance:
+      source: "https://arxiv.org/pdf/2610.40966"
+      locator: "abstract e seção do rótulo qrels"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/pdf/2610.40966"
+  - id: E_UNDER_CLARIFICATION_BIAS
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.7
+    source_tier: 7
+    source_kind: "paper"
+    valid_from: "2025-12"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/html/2512.21120v1 ; votação 3-0 do run"
+    label: "Nos dez LLMs avaliados há viés consistente de sub-clarificação: respondem cedo demais em vez de perguntar, e a acurácia cai à medida que o diálogo se aprofunda."
+    provenance:
+      source: "https://arxiv.org/html/2512.21120v1"
+      locator: "abstract e resultados dos dez LLMs"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/html/2512.21120v1"
+  - id: E_CLARIFYAGENT_ASK_OR_ANSWER_GAIN
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.65
+    source_tier: 7
+    source_kind: "paper"
+    valid_from: "2025-12"
+    verified_at: "2026-12-10"
+    verified_against: "https://arxiv.org/html/2512.21120v1 ; votação 3-0 do run"
+    label: "Um pipeline modular perguntar-ou-responder (ClarifyAgent: Perceiver, Forecaster, Tracker, Planner) levou o Llama-3.1-8B-Instruct a 88,4% de acurácia média, contra 71,2% do modelo base e 73,0% do melhor baseline."
+    provenance:
+      source: "https://arxiv.org/html/2512.21120v1"
+      locator: "resultados do ClarifyAgent"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://arxiv.org/html/2512.21120v1"
+  - id: E_JELOU_WHATSAPP_ACTION_AGENTS
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.55
+    source_tier: 5
+    source_kind: "aggregator"
+    valid_from: "2026-01"
+    verified_at: "2026-12-10"
+    verified_against: "https://www.startuphub.ai/news/jelou-raises-10m-to-turn-whatsapp-into-a-financial-os ; votação 3-0 do run"
+    label: "A plataforma Brain da Jelou cria agentes ligados a mais de 3.000 integrações que conversam no WhatsApp, coletam dado faltante, verificam identidade e disparam pagamento dentro do chat (ação em conversa)."
+    provenance:
+      source: "https://www.startuphub.ai/news/jelou-raises-10m-to-turn-whatsapp-into-a-financial-os"
+      locator: "corpo da notícia (plataforma Brain)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://www.startuphub.ai/news/jelou-raises-10m-to-turn-whatsapp-into-a-financial-os"
+  - id: E_RAG_AUTHZ_ALL_LAYERS
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.55
+    source_tier: 5
+    source_kind: "engineer"
+    valid_from: "2026-01-08"
+    verified_at: "2026-12-10"
+    verified_against: "https://www.pinecone.io/learn/rag-access-control/md/ ; votação 3-0 do run"
+    label: "Em RAG multiusuário a autorização fina se aplica em todas as camadas do pipeline, não só no banco vetorial."
+    provenance:
+      source: "https://www.pinecone.io/learn/rag-access-control/md/"
+      locator: "seção de autorização fina no pipeline"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://www.pinecone.io/learn/rag-access-control/md/"
+  - id: E_INTERLOOM_EXPERT_CAPTURE
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.55
+    source_tier: 5
+    source_kind: "analyst"
+    valid_from: "2026-03"
+    verified_at: "2026-12-10"
+    verified_against: "https://tech.eu/2026/03/23/interloom-raises-165m-to-develop-enterprise-memory-for-ai-agents/ ; votação 3-0 do run"
+    label: "A Interloom captura conhecimento de especialistas em fluxos de trabalho reais e o converte em camada de memória persistente para agentes (captura como funcionalidade central)."
+    provenance:
+      source: "https://tech.eu/2026/03/23/interloom-raises-165m-to-develop-enterprise-memory-for-ai-agents/"
+      locator: "descrição do produto"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://tech.eu/2026/03/23/interloom-raises-165m-to-develop-enterprise-memory-for-ai-agents/"
+  - id: E_INTERLOOM_DECISION_CONTEXT_GRAPH
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.55
+    source_tier: 5
+    source_kind: "analyst"
+    valid_from: "2026-03"
+    verified_at: "2026-12-10"
+    verified_against: "https://tech.eu/2026/03/23/interloom-raises-165m-to-develop-enterprise-memory-for-ai-agents/ ; votação 3-0 do run"
+    label: "O mecanismo da Interloom é um grafo de contexto com decisões e resultados passados, que ancora respostas em resoluções anteriores: recuperação ancorada em decisões, como o grafo de decisões da central."
+    provenance:
+      source: "https://tech.eu/2026/03/23/interloom-raises-165m-to-develop-enterprise-memory-for-ai-agents/"
+      locator: "descrição do mecanismo"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://tech.eu/2026/03/23/interloom-raises-165m-to-develop-enterprise-memory-for-ai-agents/"
+  - id: E_RAG_DELEGATED_USER_AUTHORITY
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.55
+    source_tier: 5
+    source_kind: "engineer"
+    valid_from: "2026-05"
+    verified_at: "2026-12-10"
+    verified_against: "https://www.okta.com/identity-101/how-to-secure-rag-workflows/ ; votação 3-0 do run"
+    label: "Em RAG com agentes a autorização se avalia no retriever agindo com a autoridade delegada do usuário, não com a credencial do sistema; senão o agente expõe documento que o usuário não pode ver."
+    provenance:
+      source: "https://www.okta.com/identity-101/how-to-secure-rag-workflows/"
+      locator: "seção de autorização em RAG com agentes"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://www.okta.com/identity-101/how-to-secure-rag-workflows/"
+  - id: E_PER_DOCUMENT_NOT_PER_FOLDER_ACL
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.55
+    source_tier: 5
+    source_kind: "engineer"
+    valid_from: "2026-05"
+    verified_at: "2026-12-10"
+    verified_against: "https://www.okta.com/identity-101/how-to-secure-rag-workflows/ ; votação 3-0 do run"
+    label: "Permissão por pasta não implica permissão por documento: o controle é por documento (ou por chunk em alta garantia), com ReBAC/ABAC, o que vale para o cérebro privado multiusuário."
+    provenance:
+      source: "https://www.okta.com/identity-101/how-to-secure-rag-workflows/"
+      locator: "seção de granularidade de permissão"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://www.okta.com/identity-101/how-to-secure-rag-workflows/"
+  - id: E_N8N_MEDIA_TYPE_ROUTING_FALLBACK
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.5
+    source_tier: 4
+    source_kind: "aggregator"
+    valid_from: "2025-04-17"
+    verified_at: "2026-12-10"
+    verified_against: "https://n8n.io/workflows/3586-ai-powered-whatsapp-chatbot-for-text-voice-images-and-pdfs-with-memory/ ; votação 3-0 do run"
+    label: "Um template n8n de chatbot WhatsApp roteia a entrada por tipo (texto, voz, imagem, PDF, não suportado) e responde com erro quando o tipo não é suportado: fallback explícito."
+    narrative: "valid_from = criação do template 3586 no payload da página (2025-04-17); última atualização 2026-11-20, e a leitura é da versão atual."
+    provenance:
+      source: "https://n8n.io/workflows/3586-ai-powered-whatsapp-chatbot-for-text-voice-images-and-pdfs-with-memory/"
+      locator: "descrição do template (roteamento por tipo)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://n8n.io/workflows/3586-ai-powered-whatsapp-chatbot-for-text-voice-images-and-pdfs-with-memory/"
+  - id: E_N8N_MEDIA_PIPELINE
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.5
+    source_tier: 4
+    source_kind: "aggregator"
+    valid_from: "2025-04-17"
+    verified_at: "2026-12-10"
+    verified_against: "https://n8n.io/workflows/3586-ai-powered-whatsapp-chatbot-for-text-voice-images-and-pdfs-with-memory/ ; votação 3-0 do run"
+    label: "Padrão de mídia do template: áudio transcrito com Whisper, imagem baixada em base64 e lida por modelo de visão, PDF filtrado por MIME com o texto extraído e somado à mensagem; cobre a dor de mídia sem leitura."
+    narrative: "valid_from = criação do template 3586 no payload da página (2025-04-17); última atualização 2026-11-20, e a leitura é da versão atual."
+    provenance:
+      source: "https://n8n.io/workflows/3586-ai-powered-whatsapp-chatbot-for-text-voice-images-and-pdfs-with-memory/"
+      locator: "descrição do template (tratamento de cada mídia)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://n8n.io/workflows/3586-ai-powered-whatsapp-chatbot-for-text-voice-images-and-pdfs-with-memory/"
+  - id: E_N8N_WINDOW_MEMORY_10
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.5
+    source_tier: 4
+    source_kind: "aggregator"
+    valid_from: "2025-04-17"
+    verified_at: "2026-12-10"
+    verified_against: "https://n8n.io/workflows/3586-ai-powered-whatsapp-chatbot-for-text-voice-images-and-pdfs-with-memory/ ; votação 3-0 do run"
+    label: "A memória de conversa do template é por usuário, com id de sessão próprio e janela de 10 interações: memória curta deslizante para perguntas de acompanhamento, sem fonte citada nem memória longa."
+    narrative: "valid_from = criação do template 3586 no payload da página (2025-04-17); última atualização 2026-11-20, e a leitura é da versão atual."
+    provenance:
+      source: "https://n8n.io/workflows/3586-ai-powered-whatsapp-chatbot-for-text-voice-images-and-pdfs-with-memory/"
+      locator: "descrição do template (memória)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://n8n.io/workflows/3586-ai-powered-whatsapp-chatbot-for-text-voice-images-and-pdfs-with-memory/"
+  - id: E_DECLINECRAFT_SINGLE_SHOT_RAISES_CAR
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.5
+    source_tier: 4
+    source_kind: "engineer"
+    valid_from: "2026-10-23"
+    verified_at: "2026-12-10"
+    verified_against: "https://dev.to/igoreduardoai/extra-retrieval-rounds-can-make-rag-worse-at-saying-i-dont-know-4elo ; votação 3-0 do run"
+    label: "No benchmark DeclineCraft, uma rodada de recuperação eleva a taxa de abstenção correta (CAR) de cerca de 17,1% para 56,4% em média, em 38 de 40 configurações."
+    narrative: "valid_from = datePublished do artigo no dev.to (2026-10-23). Fonte de engenheiro, tier 4, benchmark sem revisão por pares."
+    provenance:
+      source: "https://dev.to/igoreduardoai/extra-retrieval-rounds-can-make-rag-worse-at-saying-i-dont-know-4elo"
+      locator: "resultados do DeclineCraft (single-shot)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://dev.to/igoreduardoai/extra-retrieval-rounds-can-make-rag-worse-at-saying-i-dont-know-4elo"
+  - id: E_DECLINECRAFT_EXTRA_ROUNDS_LOWER_CAR
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.5
+    source_tier: 4
+    source_kind: "engineer"
+    valid_from: "2026-10-23"
+    verified_at: "2026-12-10"
+    verified_against: "https://dev.to/igoreduardoai/extra-retrieval-rounds-can-make-rag-worse-at-saying-i-dont-know-4elo ; votação 3-0 do run"
+    label: "Rodadas extras de recuperação iterativa (até duas) baixam a CAR média para cerca de 46,4% em 30 de 40 configurações, sem ganho material de acurácia nas respondíveis (68,5% para 69,3%)."
+    narrative: "valid_from = datePublished do artigo no dev.to (2026-10-23). Fonte de engenheiro, tier 4, benchmark sem revisão por pares."
+    provenance:
+      source: "https://dev.to/igoreduardoai/extra-retrieval-rounds-can-make-rag-worse-at-saying-i-dont-know-4elo"
+      locator: "resultados do DeclineCraft (recuperação iterativa)"
+      method: "judges: votação 3-0 do run sobre a leitura WebFetch da fonte"
+      locality: "web"
+    trace: "https://dev.to/igoreduardoai/extra-retrieval-rounds-can-make-rag-worse-at-saying-i-dont-know-4elo"
+  - id: E_MERCADO_CENTRAL_CONVERSA_2026_12
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.5
+    source_tier: 5
+    source_kind: "analyst"
+    valid_from: "2025-11"
+    verified_at: "2026-12-10"
+    verified_against: "síntese de mercado do run: startuphub.ai (Jelou, 01/2026), tech.eu (Interloom, 2026-03-23), Thoughtworks Technology Radar (context engineering, 11/2025); votos 3-0 por claim"
+    label: "Capital em dez/2026 vai para ação em WhatsApp (Jelou, rodada 01/2026) e memória corporativa como grafo de decisões (Interloom, 03/2026); analista (Thoughtworks, 11/2025) põe o gargalo no contexto. Sem sinal de M&A em central WhatsApp de Second Brain pessoal."
+    narrative: "Eixo mercado/capital/analistas. (1) Jelou: rodada noticiada pela StartupHub.ai em 01/2026 (o slug indica US$ 10M, valor não confirmado na claim) para a plataforma Brain, agentes no WhatsApp com mais de 3.000 integrações, coleta de dado faltante, verificação de identidade e pagamento: WhatsApp como sistema de ação. (2) Interloom: rodada noticiada pela tech.eu em 03/2026 (o slug indica 16,5M; moeda e valor não confirmados) para memória corporativa de agentes, grafo de contexto de decisões e resultados alimentado por captura de especialistas: o paralelo mais próximo do grafo de decisões da central. (3) Thoughtworks Radar 11/2025: context engineering (recuperação just-in-time e notas estruturadas) como técnica, sinal de analista de que o gargalo é o contexto e não o modelo, em linha com E_bottleneck_context do corpus de 2026-07. O corpus já trazia Glean, Mem0, Limitless/Meta, ClickUp Brain2 e Copilot Memory/Recall. SEM SINAL nesta rodada: M&A nova de centrais de conversa em WhatsApp para Second Brain pessoal."
+    provenance:
+      source: "https://www.startuphub.ai/news/jelou-raises-10m-to-turn-whatsapp-into-a-financial-os ; https://tech.eu/2026/03/23/interloom-raises-165m-to-develop-enterprise-memory-for-ai-agents/ ; https://www.thoughtworks.com/radar/techniques/context-engineering"
+      locator: "seção Mercado do sintetizador do run de 2026-12-10"
+      method: "derived: síntese do eixo mercado/capital a partir das claims confirmadas do run"
+      locality: "web"
+    trace: "https://tech.eu/2026/03/23/interloom-raises-165m-to-develop-enterprise-memory-for-ai-agents/"
+  - id: E_LACUNAS_CENTRAL_CONVERSA_2026_12
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.4
+    label: "Contabilidade: 34 claims confirmadas; 6 refutadas por fonte fraca ou formulação, todas com superação; 0 não verificadas; 0 reprovações recusadas pelo motor; 32 fontes e 63 claims cortadas por orçamento."
+    narrative: |-
+      REFUTADAS no Verify (6 claims, não viram nó de evidência), cada uma com superação achada por juiz
+      (C_SUPERACAO_20261210_* com TRACES_TO para este nó):
+      (a) assistentes comerciais perdem muita acurácia em memória interativa longa, 30% a 66% (arXiv 2410.10813, tier 8);
+      (b) perguntas de clarificação só quando a entrada é ambígua (arXiv 2410.13788, tier 8);
+      (c) falhas multi-hop concentradas em subpopulações previsíveis pela estrutura (arXiv 2609.22056, tier 7);
+      (d) desalinhamento pergunta x contexto (4 de 21 erros) sustenta clarificar ou recusar (arXiv 2403.01193, tier 7);
+      (e) o melhor detector de suficiência foi um escore de busca que não lê os documentos (arXiv 2610.40966, tier 7);
+      (f) embeddings devem reter as permissões da origem (pinecone.io, tier 5).
+      NÃO VERIFICADAS: 0. RECUSADAS pelo motor (sem critério pré-registrado ou sem superação): 0.
+      CORTADAS por orçamento: 32 fontes e 63 claims.
+      LACUNAS DE CONTEÚDO (sem fonte nesta rodada): latência aceitável em WhatsApp, tom em centrais de conversa,
+      repetição de resposta pronta e onboarding relatado pela comunidade; os nós C_UX_ACCEPTABLE_LATENCY, C_UX_TONE,
+      C_PAIN_REPETITION e C_UX_FEEDBACK_RETURN se apoiam só no estado medido da central (descrição da pergunta).
+      O eixo dor relatada por usuário e comunidade (fóruns, reviews) não trouxe claim confirmada: as dores vêm de
+      papers e de engenharia, não de relato de usuário final.
+    provenance:
+      source: "docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml"
+      locator: "contabilidade das fases Verify, superação e orçamento do run /onion-research de 2026-12-10"
+      method: "derived: contagem das claims confirmadas, refutadas, não verificadas e cortadas devolvidas pelo motor do run"
+      locality: "repo"
+    trace: "projeção da contabilidade (seção NÃO-VERIFICADOS) em docs/evolution/research/central-conversa-brain-2026-12/SYNTHESIS.md"
+  - id: C_SUPERACAO_20261210_LONGMEMEVAL_DATED_DROP_SHRANK_2026
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "Formulação datada: no LongMemEval (2024) ChatGPT e Coze com GPT-4o caíram de 0,9184 para 0,5773 e 0,3299 (−37% e −64%) e o contexto longo caiu 30% a 60%; em 2026 o GPT-5-mini com histórico inteiro chega a 82,40%."
+    narrative: "O QUE SUPERA: a memória de conversa segue sendo dor real nos assistentes comerciais medidos, mas a queda do contexto longo encolheu (arXiv 2603.04814, mar/2026, Tabela 3: GPT-5-mini em contexto completo a 82,40%, 33,4 p.p. acima do sistema de memória). MEDIDA: duas WebFetch em 2026-12-10; em 2410.10813v2 aparecem verbatim 0.9184, 0.5773, 0.3299, '37% and 64% performance drop' e '30% to 60% performance decline'; '66%' não aparece como faixa. CRITÉRIO: V4_DESATUALIZADA. ALVO REPROVADO: a claim 'assistentes comerciais perdem muita acurácia em memória interativa longa (30% a 66%)', registrada em E_LACUNAS_CENTRAL_CONVERSA_2026_12. Afirmação de UM juiz. COMANDO DO CRITÉRIO: WebFetch https://arxiv.org/html/2603.04814 e procurar 'Table 3' / '82.40'; complementar: WebFetch https://arxiv.org/html/2410.10813v2 e grep -F '30% to 60%' (presente) contra grep -F '66%' (ausente)"
+    provenance:
+      source: "https://arxiv.org/html/2603.04814"
+      locator: "comando do critério pré-registrado do juiz"
+      method: "measurement: WebFetch https://arxiv.org/html/2603.04814 e procurar 'Table 3' / '82.40'; complementar: WebFetch https://arxiv.org/html/2410.10813v2 e grep -F '30% to 60%' (presente) contra grep -F '66%' (ausente)"
+      locality: "web"
+    trace: "https://arxiv.org/html/2603.04814"
+  - id: C_SUPERACAO_20261210_CLARIFY_TIE_FAVORS_DIRECT_NO_ONLY
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "Formulação corrigida: em empate entre responder e perguntar, preferir a resposta direta; a decisão de perguntar segue o ganho medido nos turnos seguintes, e o artigo mediu ganho também em consultas não ambíguas (sem o «só quando ambígua»)."
+    narrative: "O QUE SUPERA: a diretriz de usabilidade sem o 'só'. MEDIDA: curl de https://arxiv.org/html/2410.13788v2, tags removidas, grep -F; ocorrências verbatim: 'ties between direct-answer and clarifying question responses are broken by favoring the direct-answer response' (1), 'we favor the direct-answer response in the case of ties' (1), 'even for unambiguous queries' (§5); a v2 (18/03/2025) é a última versão. CRITÉRIO: V2_CONTRADITA. ALVO REPROVADO: a claim 'perguntas de clarificação só devem ser feitas quando a entrada é ambígua', registrada em E_LACUNAS_CENTRAL_CONVERSA_2026_12. Afirmação de UM juiz. COMANDO DO CRITÉRIO: curl -sL https://arxiv.org/html/2410.13788v2 | sed 's/<[^>]*>/ /g' | tr -s ' \\n' ' ' | grep -oF 'can help models recover correct answers in general even for unambiguous queries'"
+    provenance:
+      source: "https://arxiv.org/html/2410.13788v2"
+      locator: "comando do critério pré-registrado do juiz"
+      method: "measurement: curl -sL https://arxiv.org/html/2410.13788v2 | sed 's/<[^>]*>/ /g' | tr -s ' \\n' ' ' | grep -oF 'can help models recover correct answers in general even for unambiguous queries'"
+      locality: "web"
+    trace: "https://arxiv.org/html/2410.13788v2"
+  - id: C_SUPERACAO_20261210_MULTIHOP_FAILURE_PREDICTABLE_ONLY_LLM_JUDGE
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "Formulação corrigida: falhas de recuperação multi-hop são previsíveis pela estrutura só em pipeline com reranking por juiz LLM (MuSiQue: CWAR 39,5% para 20,6% com 50% de cobertura); em pipeline só denso ficam quase uniformes. Preprint de autor único."
+    narrative: "O QUE SUPERA: em pipelines só densos as falhas ficam quase uniformes (AUC-AC 0,556 contra 0,366 do aleatório) e a previsão é fraca; com juiz LLM, um score logístico sobre nove features permite abster-se (ECE 0,035). Sem replicação. MEDIDA: pdftotext de arXiv:2609.22056v2; abstract l.12-38, condição do Teorema 1 l.17-20, contraste dense x LLM-judge l.254-262 (0,556/0,366 contra 0,790/0,576), §7.4 l.850-866. CRITÉRIO: V2_CONTRADITA. ALVO REPROVADO: a claim 'falhas multi-hop se concentram em subpopulações previsíveis', registrada em E_LACUNAS_CENTRAL_CONVERSA_2026_12. Afirmação de UM juiz. COMANDO DO CRITÉRIO: WebFetch https://arxiv.org/pdf/2609.22056 (ou pdftotext do PDF baixado) | grep -n -F 'Dense-pipeline failures are nearly uniformly distributed across feature space' ; grep -n -F 'substantially weaker'"
+    provenance:
+      source: "https://arxiv.org/pdf/2609.22056"
+      locator: "comando do critério pré-registrado do juiz"
+      method: "measurement: WebFetch https://arxiv.org/pdf/2609.22056 (ou pdftotext do PDF baixado) | grep -n -F 'Dense-pipeline failures are nearly uniformly distributed across feature space' ; grep -n -F 'substantially weaker'"
+      locality: "web"
+    trace: "https://arxiv.org/pdf/2609.22056"
+  - id: C_SUPERACAO_20261210_SUFFICIENT_CONTEXT_AND_CLARIFYING_QUESTIONS
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "Para recusar: Joren et al., 'Sufficient Context' (arXiv 2411.06037), geração seletiva por suficiência do contexto melhora 2 a 10% os acertos entre as respostas dadas. Para clarificar: Aliannejadi et al., SIGIR 2019 (arXiv 1907.06554)."
+    narrative: "O QUE SUPERA: com contexto insuficiente, modelos grandes respondem errado em vez de se abster; a geração seletiva guiada pela suficiência resolve o lado da recusa, e o SIGIR 2019 o da pergunta de clarificação. Formulação corrigida da fonte original: no RAG-CV com GPT-3.5, 19% dos erros vieram de desalinhamento pergunta x contexto, e ali o modelo se ABSTEVE. MEDIDA: metadados pela API do arXiv (2411.06037 de 2024-11-09; 1907.06554 de 2019-07-15); resumo do 2411.06037 com 'often output incorrect answers instead of abstaining' e 'by 2--10%'. CRITÉRIO: V1_QUOTE_NAO_SUSTENTA. ALVO REPROVADO: a claim 'desalinhamento pergunta x contexto (4 de 21 erros) sustenta clarificar ou recusar', registrada em E_LACUNAS_CENTRAL_CONVERSA_2026_12. Afirmação de UM juiz. COMANDO DO CRITÉRIO: curl -sL -o p.pdf https://arxiv.org/pdf/2403.01193 && pdftotext p.pdf p.txt && sed -n 234,250p p.txt && grep -n -i -E 'clarif|ambigu|vague' p.txt"
+    provenance:
+      source: "https://arxiv.org/pdf/2403.01193"
+      locator: "comando do critério pré-registrado do juiz"
+      method: "measurement: curl -sL -o p.pdf https://arxiv.org/pdf/2403.01193 && pdftotext p.pdf p.txt && sed -n 234,250p p.txt && grep -n -i -E 'clarif|ambigu|vague' p.txt"
+      locality: "web"
+    trace: "https://arxiv.org/pdf/2403.01193"
+  - id: C_SUPERACAO_20261210_READER_ANSWERABILITY_OVER_SEARCH_SCORE
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "Formulação corrigida: com rótulo de conteúdo, o melhor detector de suficiência é o p(ANSWERABLE) do leitor que lê o contexto (Qwen3-4B, AUROC 0,74 em BM25-hist); o gatilho de recusa ou clarificação da central é juízo do leitor, e o escore da busca no máximo pré-filtro."
+    narrative: "O QUE SUPERA: o escore top-1 da busca só parece melhor porque o rótulo qrels mede se o retriever achou o gold; o paper não valida o escore como pré-filtro nem testa pergunta vaga. MEDIDA: §4.3 do PDF de arXiv 2610.40966 por pdftotext: 'Under the content label, the reader's own p(ANSWERABLE) is best at every retriever'; a diferença top-1 contra Qwen3-4B troca de sinal (+.11 para −.17 em BM25-hist) com os 4 ICs excluindo zero nos braços BM25; nos braços Fusion e híbrido a vantagem não é significativa. CRITÉRIO: V1_QUOTE_NAO_SUSTENTA. ALVO REPROVADO: a claim 'o melhor detector foi um escore de recuperação que nunca lê os documentos', registrada em E_LACUNAS_CENTRAL_CONVERSA_2026_12. Afirmação de UM juiz. COMANDO DO CRITÉRIO: WebFetch https://arxiv.org/pdf/2610.40966 (salvo em PDF) && pdftotext -layout p.pdf p.txt && grep -n -B1 -A12 'The wrong detector wins' p.txt"
+    provenance:
+      source: "https://arxiv.org/pdf/2610.40966"
+      locator: "comando do critério pré-registrado do juiz"
+      method: "measurement: WebFetch https://arxiv.org/pdf/2610.40966 (salvo em PDF) && pdftotext -layout p.pdf p.txt && grep -n -B1 -A12 'The wrong detector wins' p.txt"
+      locality: "web"
+    trace: "https://arxiv.org/pdf/2610.40966"
+  - id: C_SUPERACAO_20261210_MULTITENANT_RAG_FILTER_EVERY_RETRIEVAL
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    label: "Formulação corrigida (Microsoft Learn, RAG multitenant seguro, atualizado em 08/12/2026): toda recuperação aplica filtro de autorização e preserva o contexto de tenant e usuário, por store por pessoa, filtro de metadado ou checagem na origem; sem exigir permissão no embedding."
+    narrative: "O QUE SUPERA: o requisito de multiusuário e de cérebro privado se cumpre atrás de uma API gatekeeper; store por tenant ou pessoa é o encaixe natural do cérebro como repositório privado. MEDIDA: WebFetch da página do Microsoft Learn em 2026-12-10 (updated_at 2026-12-08T06:03Z), com 'In this topology, the database instance is the discriminator that's used for each tenant' e 'Apply filtering to every retrieval request'; cruzado com o artigo da fonte, cuja própria implementação guarda só article_id no metadado e confere a permissão no SpiceDB na consulta. CRITÉRIO: V2_CONTRADITA. ALVO REPROVADO: a claim 'os embeddings devem reter as permissões da origem do dado', registrada em E_LACUNAS_CENTRAL_CONVERSA_2026_12. Afirmação de UM juiz. COMANDO DO CRITÉRIO: WebFetch https://learn.microsoft.com/azure/architecture/ai-ml/guide/secure-multitenant-rag ; WebFetch https://www.pinecone.io/learn/rag-access-control/"
+    provenance:
+      source: "https://learn.microsoft.com/azure/architecture/ai-ml/guide/secure-multitenant-rag"
+      locator: "comando do critério pré-registrado do juiz"
+      method: "measurement: WebFetch https://learn.microsoft.com/azure/architecture/ai-ml/guide/secure-multitenant-rag ; WebFetch https://www.pinecone.io/learn/rag-access-control/"
+      locality: "web"
+    trace: "https://learn.microsoft.com/azure/architecture/ai-ml/guide/secure-multitenant-rag"
+  - id: C_FEATURE_CITED_SOURCE_RETRIEVAL
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    x_central_status: "parcial"
+    x_priority: "P0"
+    label: "Funcionalidade · recuperação com fonte citada: a central TEM a pergunta ao grafo de decisões; FALTA citar o nó de origem em toda resposta e recusar quando o contexto não sustenta. Prioridade P0."
+    narrative: "Mercado e literatura tratam recuperação sobre base própria como o núcleo (precisão de ~7% para ~94% com contexto) e a fonte conferível como a defesa contra alucinação, porque RAG não a elimina. A Interloom monta o mesmo desenho (grafo de decisões e resultados). Na central: intent determinística 'perguntar ao grafo' existe; a dor medida (pergunta vaga casando com decisão sem relação) mostra que falta o par fonte citada + recusa calibrada. Fonte do estado da central: a descrição da pergunta deste run."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_FEATURE_CAPTURE
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    x_central_status: "parcial"
+    x_priority: "P2"
+    label: "Funcionalidade · captura: a central TEM criar card no grafo e no Linear pelo chat; FALTA capturar o que chega como mídia (foto, PDF, áudio) e a nota livre. Prioridade P2, puxada pela leitura de mídia."
+    narrative: "A captura de conhecimento em fluxo real é o produto da Interloom (rodada 03/2026). Na central a captura estruturada existe (intent de card); a captura de mídia depende de C_FEATURE_MULTIMODAL_MEDIA."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_FEATURE_ACTION_IN_CHAT
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    x_central_status: "tem"
+    x_priority: "P3"
+    label: "Funcionalidade · ação na conversa: a central TEM card e agenda; ampliar ações (sempre com confirmação) é P3. Pagamento e verificação de identidade no chat NÃO SE APLICAM."
+    narrative: "A Jelou mostra o WhatsApp como sistema de ação (mais de 3.000 integrações, coleta de dado faltante, pagamento). Para um Second/Company Brain a ação útil é registrar e agendar, que a central já faz; o restante fica em C_NA_PAYMENTS_IN_CHAT."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_FEATURE_CONVERSATION_MEMORY
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.65
+    x_central_status: "falta"
+    x_priority: "P0"
+    label: "Funcionalidade · memória de conversa: a central NÃO TEM. Mínimo: janela curta por pessoa e reescrita da última pergunta como consulta independente antes de ir ao grafo; memória longa por rodada, com data do evento, depois. Prioridade P0."
+    narrative: "A recuperação cai de R@5 0,89 para 0,47 depois do 1º turno (MTRAG), e mandar o histórico inteiro piora; a reescrita da última pergunta foi a melhor estratégia, e um retriever conversacional afinado chega perto dela sem LLM extra. O template n8n mostra o mínimo do mercado (janela de 10 por usuário). LongMemEval dá as cinco habilidades e as receitas de memória longa (por rodada, chave com fatos, índice por data)."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_FEATURE_MULTIMODAL_MEDIA
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    x_central_status: "falta"
+    x_priority: "P1"
+    label: "Funcionalidade · multimodal: a central recebe mídia mas NÃO LÊ. Padrão de mercado: rotear por tipo, transcrever áudio, ler imagem por visão, extrair texto de PDF por MIME e responder erro explícito ao tipo não suportado. Prioridade P1."
+    narrative: "O roteamento por tipo com erro explícito resolve já o fallback mesmo antes de ler cada mídia. A leitura em si pede modelo de transcrição e de visão; pela postura do core (sem dependência de serviço externo), o modelo local vem antes do serviço de terceiro."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_FEATURE_PER_PERSON_PERMISSIONS
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.65
+    x_central_status: "falta"
+    x_priority: "P0"
+    label: "Funcionalidade · permissões por pessoa: a central NÃO TEM (é próximo passo, multiusuário). Pré-requisito antes da 2ª pessoa: allowlist com pareamento, autorização no retriever com a autoridade do usuário, por documento, conferida antes de recuperar. P0."
+    narrative: "Canal oficial do Claude Code usa allowlist com pareamento por código; a literatura pede permissão conferida antes da recuperação e acessível a todos os participantes; engenharia pede autoridade delegada do usuário, controle por documento e autorização em todas as camadas. Cérebro como repositório privado por pessoa é o encaixe natural (store por pessoa, ver a superação multitenant)."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_PAIN_HALLUCINATION_WITHOUT_SOURCE
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    x_central_status: "parcial"
+    x_priority: "P0"
+    label: "Dor · alucinação sem fonte: o router determinístico não inventa texto, mas a central devolve decisão sem relação a pergunta vaga, que é a mesma dor (resposta confiante sem lastro). Falta recusa calibrada com fonte. P0."
+    narrative: "Recusar bem é eixo medido (ChatRAG Bench) e difícil (MTRAG). Uma rodada de recuperação melhora a abstenção correta; rodadas extras pioram. Um escore de confiança sem LLM extra sustenta a política, mas o gatilho melhor é o juízo do leitor sobre o contexto (superação READER_ANSWERABILITY)."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_PAIN_LOST_CONTEXT
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.65
+    x_central_status: "falta"
+    x_priority: "P0"
+    label: "Dor · contexto perdido: medida na central (sem memória do contexto da conversa) e confirmada na literatura (queda forte depois do 1º turno). Cura = C_FEATURE_CONVERSATION_MEMORY. P0."
+    narrative: "O corpus de 2026-07 já registrava o context drift como causa dominante de falha de agente corporativo; esta rodada mede a queda por turno e aponta a reescrita como cura barata."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_PAIN_REPETITION
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.55
+    x_central_status: "tem"
+    x_priority: "P3"
+    label: "Dor · repetição de respostas prontas: medida na central e JÁ CURADA. Manter a cura como catraca (teste que reprova a mesma resposta pronta em sequência). P3."
+    narrative: "Esta rodada não trouxe evidência externa nova sobre repetição; o estado vem da descrição da pergunta (dor medida e curada em produção). Lacuna declarada em E_LACUNAS_CENTRAL_CONVERSA_2026_12."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_PAIN_ONBOARDING
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.55
+    x_central_status: "parcial"
+    x_priority: "P2"
+    label: "Dor · onboarding: a central TEM 'ajuda'; no multiusuário FALTA a entrada guiada da nova pessoa (pareamento por código, o que a central sabe fazer, o que não vê). P2, junto com as permissões."
+    narrative: "O pareamento por código dos Channels oficiais é ao mesmo tempo o controle de acesso e o primeiro contato; a central pode reusar o padrão."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_PAIN_PRIVACY
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    x_central_status: "parcial"
+    x_priority: "P0"
+    label: "Dor · privacidade: a central TEM ids pseudônimos e retenção de 30 dias no WAHA; FALTA o cérebro privado por pessoa e o filtro por participante antes de recuperar. P0 junto com o multiusuário."
+    narrative: "Num grupo, toda informação usada tem de ser visível a todos os participantes; o agente não pode usar a credencial do sistema. Nenhum dado pessoal entra neste grafo."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_PAIN_COST
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.55
+    x_central_status: "tem"
+    x_priority: "P1"
+    label: "Dor · custo: a central TEM custo quase zero por turno (router determinístico, sem LLM). Ao ganhar memória, recusa e mídia, preferir o que não chama LLM extra por turno (retriever conversacional, escore estrutural) e medir tokens por conversa. P1."
+    narrative: "Retriever afinado se compara à reescrita por LLM com custo menor; o RCS não chama LLM extra. O custo vira dor exatamente quando a central sai do determinístico."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_PAIN_NO_FREE_CONVERSATION
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.55
+    x_central_status: "falta"
+    x_priority: "P2"
+    label: "Dor · sem conversa livre: medida na central. Entra DEPOIS da memória e da recusa com fonte, sempre ancorada no grafo (context engineering), nunca como chat genérico. P2."
+    narrative: "Conversa livre sem memória nem fonte reabre a alucinação; com recuperação just-in-time e notas estruturadas ela vira extensão do grafo."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_UX_CLARIFY_VAGUE_QUESTION
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.65
+    x_central_status: "falta"
+    x_priority: "P0"
+    label: "Usabilidade · clarificar pergunta vaga: a central NÃO pergunta de volta, casa a pergunta com uma decisão. Os LLMs têm viés de sub-clarificação; um pipeline perguntar-ou-responder sobe de 71% para 88%. Em empate, responder direto. P0."
+    narrative: "A pergunta vaga é ambiguidade contextual na taxonomia de CQA. O ganho do ClarifyAgent e o viés medido em dez LLMs sustentam um passo explícito de decidir perguntar ou responder; a superação CLARIFY_TIE fixa o desempate."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_UX_DISAMBIGUATION
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    x_central_status: "falta"
+    x_priority: "P1"
+    label: "Usabilidade · desambiguação: FALTA. Política coordenada: reescrita invisível quando a confiança é alta, pergunta de clarificação quando é baixa; a resposta longa com todas as interpretações não cabe no WhatsApp. P1."
+    narrative: "Nenhuma política única basta; o WhatsApp pede mensagem curta, por isso a 3ª estratégia (resposta longa) fica em C_NA_LONG_FORM_ALL_INTERPRETATIONS."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_UX_CALIBRATED_FALLBACK
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    x_central_status: "parcial"
+    x_priority: "P0"
+    label: "Usabilidade · fallback: a central TEM 'ajuda'; FALTA o fallback calibrado: dizer «não achei no grafo» com o que buscou, e erro explícito para mídia não suportada. Uma rodada de busca, não várias. P0."
+    narrative: "Dizer 'não sei' demais também custa (MTRAG); rodadas extras pioram a abstenção (DeclineCraft). O roteamento por tipo do n8n dá o fallback de mídia."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_UX_FEEDBACK_RETURN
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.55
+    x_central_status: "tem"
+    x_priority: "P3"
+    label: "Usabilidade · retorno: a central TEM o intent de retorno. Próximo passo barato: ligar o retorno à resposta citada (qual nó serviu ou não) para alimentar a curadoria. P3."
+    narrative: "Sem evidência externa nova nesta rodada; o estado vem da descrição da pergunta. O contrato onion.chat/v1 do corpus já prevê o «serviu?»."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_UX_TONE
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    x_central_status: "tem"
+    x_priority: "P3"
+    label: "Usabilidade · tom: a central TEM tom definido nas respostas curadas. Ao gerar texto, fixar o tom na regra de linguagem do ecossistema (Linguagem Simples). P3."
+    narrative: "Esta rodada não trouxe fonte sobre tom em centrais de conversa; lacuna declarada em E_LACUNAS_CENTRAL_CONVERSA_2026_12."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_UX_ACCEPTABLE_LATENCY
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.45
+    x_central_status: "tem"
+    x_priority: "P2"
+    label: "Usabilidade · latência: hoje a central é determinística e responde rápido; vira risco quando entrarem LLM, transcrição e visão. Medir o tempo por intent antes e depois, e avisar «lendo o áudio…» na mídia longa. P2."
+    narrative: "Nenhuma fonte desta rodada mediu latência aceitável em WhatsApp; a prioridade vem do custo de adicionar etapas. Lacuna declarada."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_NA_PAYMENTS_IN_CHAT
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.6
+    x_central_status: "nao_se_aplica"
+    x_priority: "fora"
+    label: "Não se aplica: pagamento e verificação de identidade dentro do chat (padrão Jelou). A central de um Second/Company Brain registra, pergunta e agenda; não move dinheiro."
+    narrative: "Fica como limite de escopo; reabre só se a central virar canal de atendimento a cliente."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_NA_OFFICIAL_CC_CHANNELS_NOW
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.7
+    x_central_status: "nao_se_aplica"
+    x_priority: "fora"
+    label: "Não se aplica agora: os Channels oficiais do Claude Code não têm WhatsApp, então o WAHA segue como canal. Reabrir se a preview incluir WhatsApp; o padrão de allowlist com pareamento se adota já."
+    narrative: "Gatilho nomeado de revisita: a lista de canais da research preview mudar. O padrão de segurança (allowlist e pareamento) é aproveitado em C_FEATURE_PER_PERSON_PERMISSIONS."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+  - id: C_NA_LONG_FORM_ALL_INTERPRETATIONS
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.55
+    x_central_status: "nao_se_aplica"
+    x_priority: "fora"
+    label: "Não se aplica: responder com todas as interpretações de uma pergunta ambígua (resposta longa). No WhatsApp a mensagem curta manda; usar reescrita ou pergunta de clarificação."
+    narrative: "É a 2ª das três estratégias de desambiguação; excluída pelo canal, não por evidência contrária."
+    trace: "kg-node://docs/evolution/research/central-conversa-brain-2026-12/central-conversa-brain-2026-12.kg.yaml#Q_CENTRAL_CONVERSA_BRAIN_2026_12"
+edges:
+  - from: E_CC_CHANNELS_PREVIEW_NO_WHATSAPP
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_CC_CHANNELS_SENDER_ALLOWLIST_PAIRING
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_LONGMEMEVAL_FIVE_MEMORY_ABILITIES
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_LONGMEMEVAL_MEMORY_DESIGN_RECIPES
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_LLM_AMBIGUITY_SINGLE_INTERPRETATION
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_MTRAG_RECALL_DROPS_LATER_TURNS
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_MTRAG_REWRITE_LAST_QUESTION_BEST
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_MTRAG_UNANSWERABLE_HARD
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_CHATQA_DENSE_RETRIEVER_MATCHES_REWRITE
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_CHATRAG_BENCH_UNANSWERABLE_AXIS
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_RCS_RETRIEVAL_CONFIDENCE_ABSTENTION
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_PARTICIPANT_AWARE_ACCESS_CONTROL
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_PERMISSION_BEFORE_RETRIEVAL
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_TW_CONTEXT_ENGINEERING_DEFINED
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_TW_JIT_RETRIEVAL_STRUCTURED_NOTES
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_CQA_AMBIGUITY_TAXONOMY_CONTEXTUAL
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_CQA_THREE_DISAMBIGUATION_STRATEGIES
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_CQA_NO_SINGLE_POLICY
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_RAG_CONTEXT_RAISES_PRECISION
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_RAG_DOES_NOT_ELIMINATE_HALLUCINATION
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_NO_GOLD_ABSTENTION_SHORTCUT_DEGRADES
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_UNDER_CLARIFICATION_BIAS
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_CLARIFYAGENT_ASK_OR_ANSWER_GAIN
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_JELOU_WHATSAPP_ACTION_AGENTS
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_RAG_AUTHZ_ALL_LAYERS
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_INTERLOOM_EXPERT_CAPTURE
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_INTERLOOM_DECISION_CONTEXT_GRAPH
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_RAG_DELEGATED_USER_AUTHORITY
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_PER_DOCUMENT_NOT_PER_FOLDER_ACL
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_N8N_MEDIA_TYPE_ROUTING_FALLBACK
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_N8N_MEDIA_PIPELINE
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_N8N_WINDOW_MEMORY_10
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_DECLINECRAFT_SINGLE_SHOT_RAISES_CAR
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_DECLINECRAFT_EXTRA_ROUNDS_LOWER_CAR
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_MERCADO_CENTRAL_CONVERSA_2026_12
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: E_LACUNAS_CENTRAL_CONVERSA_2026_12
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: SUPPORTS
+  - from: C_SUPERACAO_20261210_LONGMEMEVAL_DATED_DROP_SHRANK_2026
+    to: E_LACUNAS_CENTRAL_CONVERSA_2026_12
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261210_CLARIFY_TIE_FAVORS_DIRECT_NO_ONLY
+    to: E_LACUNAS_CENTRAL_CONVERSA_2026_12
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261210_MULTIHOP_FAILURE_PREDICTABLE_ONLY_LLM_JUDGE
+    to: E_LACUNAS_CENTRAL_CONVERSA_2026_12
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261210_SUFFICIENT_CONTEXT_AND_CLARIFYING_QUESTIONS
+    to: E_LACUNAS_CENTRAL_CONVERSA_2026_12
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261210_READER_ANSWERABILITY_OVER_SEARCH_SCORE
+    to: E_LACUNAS_CENTRAL_CONVERSA_2026_12
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261210_MULTITENANT_RAG_FILTER_EVERY_RETRIEVAL
+    to: E_LACUNAS_CENTRAL_CONVERSA_2026_12
+    edge_type: TRACES_TO
+  - from: C_FEATURE_CITED_SOURCE_RETRIEVAL
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_RAG_CONTEXT_RAISES_PRECISION
+    to: C_FEATURE_CITED_SOURCE_RETRIEVAL
+    edge_type: SUPPORTS
+  - from: E_RAG_DOES_NOT_ELIMINATE_HALLUCINATION
+    to: C_FEATURE_CITED_SOURCE_RETRIEVAL
+    edge_type: SUPPORTS
+  - from: E_INTERLOOM_DECISION_CONTEXT_GRAPH
+    to: C_FEATURE_CITED_SOURCE_RETRIEVAL
+    edge_type: SUPPORTS
+  - from: E_CHATRAG_BENCH_UNANSWERABLE_AXIS
+    to: C_FEATURE_CITED_SOURCE_RETRIEVAL
+    edge_type: SUPPORTS
+  - from: C_FEATURE_CAPTURE
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_INTERLOOM_EXPERT_CAPTURE
+    to: C_FEATURE_CAPTURE
+    edge_type: SUPPORTS
+  - from: C_FEATURE_ACTION_IN_CHAT
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_JELOU_WHATSAPP_ACTION_AGENTS
+    to: C_FEATURE_ACTION_IN_CHAT
+    edge_type: SUPPORTS
+  - from: C_FEATURE_CONVERSATION_MEMORY
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_MTRAG_RECALL_DROPS_LATER_TURNS
+    to: C_FEATURE_CONVERSATION_MEMORY
+    edge_type: SUPPORTS
+  - from: E_MTRAG_REWRITE_LAST_QUESTION_BEST
+    to: C_FEATURE_CONVERSATION_MEMORY
+    edge_type: SUPPORTS
+  - from: E_CHATQA_DENSE_RETRIEVER_MATCHES_REWRITE
+    to: C_FEATURE_CONVERSATION_MEMORY
+    edge_type: SUPPORTS
+  - from: E_N8N_WINDOW_MEMORY_10
+    to: C_FEATURE_CONVERSATION_MEMORY
+    edge_type: SUPPORTS
+  - from: E_LONGMEMEVAL_FIVE_MEMORY_ABILITIES
+    to: C_FEATURE_CONVERSATION_MEMORY
+    edge_type: SUPPORTS
+  - from: E_LONGMEMEVAL_MEMORY_DESIGN_RECIPES
+    to: C_FEATURE_CONVERSATION_MEMORY
+    edge_type: SUPPORTS
+  - from: E_TW_JIT_RETRIEVAL_STRUCTURED_NOTES
+    to: C_FEATURE_CONVERSATION_MEMORY
+    edge_type: SUPPORTS
+  - from: C_FEATURE_MULTIMODAL_MEDIA
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_N8N_MEDIA_TYPE_ROUTING_FALLBACK
+    to: C_FEATURE_MULTIMODAL_MEDIA
+    edge_type: SUPPORTS
+  - from: E_N8N_MEDIA_PIPELINE
+    to: C_FEATURE_MULTIMODAL_MEDIA
+    edge_type: SUPPORTS
+  - from: C_FEATURE_PER_PERSON_PERMISSIONS
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_CC_CHANNELS_SENDER_ALLOWLIST_PAIRING
+    to: C_FEATURE_PER_PERSON_PERMISSIONS
+    edge_type: SUPPORTS
+  - from: E_PARTICIPANT_AWARE_ACCESS_CONTROL
+    to: C_FEATURE_PER_PERSON_PERMISSIONS
+    edge_type: SUPPORTS
+  - from: E_PERMISSION_BEFORE_RETRIEVAL
+    to: C_FEATURE_PER_PERSON_PERMISSIONS
+    edge_type: SUPPORTS
+  - from: E_RAG_AUTHZ_ALL_LAYERS
+    to: C_FEATURE_PER_PERSON_PERMISSIONS
+    edge_type: SUPPORTS
+  - from: E_RAG_DELEGATED_USER_AUTHORITY
+    to: C_FEATURE_PER_PERSON_PERMISSIONS
+    edge_type: SUPPORTS
+  - from: E_PER_DOCUMENT_NOT_PER_FOLDER_ACL
+    to: C_FEATURE_PER_PERSON_PERMISSIONS
+    edge_type: SUPPORTS
+  - from: C_PAIN_HALLUCINATION_WITHOUT_SOURCE
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_RAG_DOES_NOT_ELIMINATE_HALLUCINATION
+    to: C_PAIN_HALLUCINATION_WITHOUT_SOURCE
+    edge_type: SUPPORTS
+  - from: E_MTRAG_UNANSWERABLE_HARD
+    to: C_PAIN_HALLUCINATION_WITHOUT_SOURCE
+    edge_type: SUPPORTS
+  - from: E_RCS_RETRIEVAL_CONFIDENCE_ABSTENTION
+    to: C_PAIN_HALLUCINATION_WITHOUT_SOURCE
+    edge_type: SUPPORTS
+  - from: E_DECLINECRAFT_SINGLE_SHOT_RAISES_CAR
+    to: C_PAIN_HALLUCINATION_WITHOUT_SOURCE
+    edge_type: SUPPORTS
+  - from: E_DECLINECRAFT_EXTRA_ROUNDS_LOWER_CAR
+    to: C_PAIN_HALLUCINATION_WITHOUT_SOURCE
+    edge_type: SUPPORTS
+  - from: E_NO_GOLD_ABSTENTION_SHORTCUT_DEGRADES
+    to: C_PAIN_HALLUCINATION_WITHOUT_SOURCE
+    edge_type: SUPPORTS
+  - from: C_PAIN_LOST_CONTEXT
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_MTRAG_RECALL_DROPS_LATER_TURNS
+    to: C_PAIN_LOST_CONTEXT
+    edge_type: SUPPORTS
+  - from: E_LONGMEMEVAL_FIVE_MEMORY_ABILITIES
+    to: C_PAIN_LOST_CONTEXT
+    edge_type: SUPPORTS
+  - from: E_TW_CONTEXT_ENGINEERING_DEFINED
+    to: C_PAIN_LOST_CONTEXT
+    edge_type: SUPPORTS
+  - from: C_PAIN_REPETITION
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: C_PAIN_ONBOARDING
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_CC_CHANNELS_SENDER_ALLOWLIST_PAIRING
+    to: C_PAIN_ONBOARDING
+    edge_type: SUPPORTS
+  - from: C_PAIN_PRIVACY
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_PARTICIPANT_AWARE_ACCESS_CONTROL
+    to: C_PAIN_PRIVACY
+    edge_type: SUPPORTS
+  - from: E_PERMISSION_BEFORE_RETRIEVAL
+    to: C_PAIN_PRIVACY
+    edge_type: SUPPORTS
+  - from: E_RAG_DELEGATED_USER_AUTHORITY
+    to: C_PAIN_PRIVACY
+    edge_type: SUPPORTS
+  - from: E_PER_DOCUMENT_NOT_PER_FOLDER_ACL
+    to: C_PAIN_PRIVACY
+    edge_type: SUPPORTS
+  - from: C_PAIN_COST
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_CHATQA_DENSE_RETRIEVER_MATCHES_REWRITE
+    to: C_PAIN_COST
+    edge_type: SUPPORTS
+  - from: E_RCS_RETRIEVAL_CONFIDENCE_ABSTENTION
+    to: C_PAIN_COST
+    edge_type: SUPPORTS
+  - from: C_PAIN_NO_FREE_CONVERSATION
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_TW_CONTEXT_ENGINEERING_DEFINED
+    to: C_PAIN_NO_FREE_CONVERSATION
+    edge_type: SUPPORTS
+  - from: E_TW_JIT_RETRIEVAL_STRUCTURED_NOTES
+    to: C_PAIN_NO_FREE_CONVERSATION
+    edge_type: SUPPORTS
+  - from: C_UX_CLARIFY_VAGUE_QUESTION
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_LLM_AMBIGUITY_SINGLE_INTERPRETATION
+    to: C_UX_CLARIFY_VAGUE_QUESTION
+    edge_type: SUPPORTS
+  - from: E_CQA_AMBIGUITY_TAXONOMY_CONTEXTUAL
+    to: C_UX_CLARIFY_VAGUE_QUESTION
+    edge_type: SUPPORTS
+  - from: E_UNDER_CLARIFICATION_BIAS
+    to: C_UX_CLARIFY_VAGUE_QUESTION
+    edge_type: SUPPORTS
+  - from: E_CLARIFYAGENT_ASK_OR_ANSWER_GAIN
+    to: C_UX_CLARIFY_VAGUE_QUESTION
+    edge_type: SUPPORTS
+  - from: C_UX_DISAMBIGUATION
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_CQA_THREE_DISAMBIGUATION_STRATEGIES
+    to: C_UX_DISAMBIGUATION
+    edge_type: SUPPORTS
+  - from: E_CQA_NO_SINGLE_POLICY
+    to: C_UX_DISAMBIGUATION
+    edge_type: SUPPORTS
+  - from: E_MTRAG_REWRITE_LAST_QUESTION_BEST
+    to: C_UX_DISAMBIGUATION
+    edge_type: SUPPORTS
+  - from: C_UX_CALIBRATED_FALLBACK
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_MTRAG_UNANSWERABLE_HARD
+    to: C_UX_CALIBRATED_FALLBACK
+    edge_type: SUPPORTS
+  - from: E_CHATRAG_BENCH_UNANSWERABLE_AXIS
+    to: C_UX_CALIBRATED_FALLBACK
+    edge_type: SUPPORTS
+  - from: E_RCS_RETRIEVAL_CONFIDENCE_ABSTENTION
+    to: C_UX_CALIBRATED_FALLBACK
+    edge_type: SUPPORTS
+  - from: E_DECLINECRAFT_SINGLE_SHOT_RAISES_CAR
+    to: C_UX_CALIBRATED_FALLBACK
+    edge_type: SUPPORTS
+  - from: E_DECLINECRAFT_EXTRA_ROUNDS_LOWER_CAR
+    to: C_UX_CALIBRATED_FALLBACK
+    edge_type: SUPPORTS
+  - from: E_N8N_MEDIA_TYPE_ROUTING_FALLBACK
+    to: C_UX_CALIBRATED_FALLBACK
+    edge_type: SUPPORTS
+  - from: C_UX_FEEDBACK_RETURN
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: C_UX_TONE
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: C_UX_ACCEPTABLE_LATENCY
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: C_NA_PAYMENTS_IN_CHAT
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_JELOU_WHATSAPP_ACTION_AGENTS
+    to: C_NA_PAYMENTS_IN_CHAT
+    edge_type: SUPPORTS
+  - from: C_NA_OFFICIAL_CC_CHANNELS_NOW
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_CC_CHANNELS_PREVIEW_NO_WHATSAPP
+    to: C_NA_OFFICIAL_CC_CHANNELS_NOW
+    edge_type: SUPPORTS
+  - from: C_NA_LONG_FORM_ALL_INTERPRETATIONS
+    to: Q_CENTRAL_CONVERSA_BRAIN_2026_12
+    edge_type: TRACES_TO
+  - from: E_CQA_THREE_DISAMBIGUATION_STRATEGIES
+    to: C_NA_LONG_FORM_ALL_INTERPRETATIONS
+    edge_type: SUPPORTS
+  - from: C_SUPERACAO_20261210_LONGMEMEVAL_DATED_DROP_SHRANK_2026
+    to: C_FEATURE_CONVERSATION_MEMORY
+    edge_type: SUPPORTS
+  - from: C_SUPERACAO_20261210_CLARIFY_TIE_FAVORS_DIRECT_NO_ONLY
+    to: C_UX_CLARIFY_VAGUE_QUESTION
+    edge_type: CONSTRAINS
+  - from: C_SUPERACAO_20261210_MULTIHOP_FAILURE_PREDICTABLE_ONLY_LLM_JUDGE
+    to: C_UX_CALIBRATED_FALLBACK
+    edge_type: CONSTRAINS
+  - from: C_SUPERACAO_20261210_SUFFICIENT_CONTEXT_AND_CLARIFYING_QUESTIONS
+    to: C_PAIN_HALLUCINATION_WITHOUT_SOURCE
+    edge_type: SUPPORTS
+  - from: C_SUPERACAO_20261210_READER_ANSWERABILITY_OVER_SEARCH_SCORE
+    to: C_UX_CALIBRATED_FALLBACK
+    edge_type: CONSTRAINS
+  - from: C_SUPERACAO_20261210_MULTITENANT_RAG_FILTER_EVERY_RETRIEVAL
+    to: C_FEATURE_PER_PERSON_PERMISSIONS
+    edge_type: SUPPORTS
