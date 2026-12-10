@@ -3958,7 +3958,7 @@ run_onion_version_tracked_selftests() {
   printf 'framework: onion-evolve\nrole: adopted\n' > "${sb}/.claude/.onion-version"
   git -C "${sb}" init -q
   git -C "${sb}" add .claude/validation >/dev/null 2>&1
-  git -C "${sb}" -c user.name=t -c user.email=t@t commit -q -m x >/dev/null 2>&1
+  git -C "${sb}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q -m x >/dev/null 2>&1
   local out
   # (a) role: adopted + stamp UNTRACKED → HARD
   out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh 2>&1 || true)"
@@ -3967,7 +3967,7 @@ run_onion_version_tracked_selftests() {
   else record_fail "onion-version-tracked: (a)" "stamp untracked não pego — o clone perderia o role"; fi
   # (b) força-add → TRACKED → sem violação
   git -C "${sb}" add -f .claude/.onion-version >/dev/null 2>&1
-  git -C "${sb}" -c user.name=t -c user.email=t@t commit -q -m s >/dev/null 2>&1
+  git -C "${sb}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q -m s >/dev/null 2>&1
   out="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh 2>&1 || true)"
   if ! grep -q 'onion-version NÃO trackeado' <<< "${out}"; then
     record_pass "onion-version-tracked: (b) stamp TRACKED → sem violação"
@@ -4083,7 +4083,7 @@ run_hub_role_guard_selftests() {
   printf '# KB\nVer [x](../../analysis/nao-existe.md).\n' > "${sb}/docs/knowledge-base/concepts/x.md"
   git -C "${sb}" init -q
   git -C "${sb}" add -A >/dev/null 2>&1
-  git -C "${sb}" -c user.name=t -c user.email=t@t commit -q -m x >/dev/null 2>&1
+  git -C "${sb}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q -m x >/dev/null 2>&1
   local n
   # (a) role: hub → link core-only PULADO (hub = adotante para o role-guard de _scan_relative_links)
   printf 'framework: h\nrole: hub\n' > "${sb}/.claude/.onion-version"
@@ -17687,6 +17687,17 @@ _mpc_ratchet() {  # $1 = escopos achados (um por linha) · $2 = linha de base �
   stale="$(comm -13 <(printf '%s\n' "$1" | grep -v '^$' | sort -u || true) <(printf '%s\n' "${want}") | grep -v '^$' | tr '\n' ' ' || true)"
   if [ -n "${extra}" ]; then echo "extra ${extra}"; elif [ -n "${stale}" ]; then echo "stale ${stale}"; else echo ok; fi
 }
+_mpc_growth() {  # $1 = repo · $2 = linha de base local → «ok», «grew <lista> » ou «unmeasured»
+  # Compara com a linha de base no PONTO DE PARTIDA do ramo (merge-base HEAD origin/main), não na ponta da main: o CI
+  # faz checkout do head do PR, e a main que encolheu a linha de base depois do ramo sair dela não é crescimento
+  # deste ramo (refutador isolado do SAC-1002, achado 1).
+  local mb main_bl grew
+  mb="$(git -C "$1" merge-base HEAD origin/main 2>/dev/null)" || { echo unmeasured; return 0; }
+  main_bl="$(git -C "$1" show "${mb}:.claude/validation/${2##*/}" 2>/dev/null)" || { echo unmeasured; return 0; }
+  grew="$(comm -23 <(grep -v '^#' "$2" | cut -f1 | grep -v '^$' | sort -u || true) \
+                   <(printf '%s\n' "${main_bl}" | grep -v '^#' | cut -f1 | grep -v '^$' | sort -u || true) | tr '\n' ' ' || true)"
+  if [ -z "${grew}" ]; then echo ok; else echo "grew ${grew}"; fi
+}
 run_mutant_positive_control_selftests() {
   # selftest-covers: .claude/validation/lint-selftest.sh .claude/validation/mutant-positive-control-baseline.txt
   # controle-positivo: o caso (b-e) roda o leitor intacto nas mesmas fixtures em que o mutante (f) tem de mudar o veredito
@@ -17719,8 +17730,9 @@ run_mutant_positive_control_selftests() {
     printf 'run_aspas_selftests() {\n  x="run <<EOF;"\n}\nrun_depois_selftests() {\n  sed "s/a/b/" "${sut}" > "${t}/m.sh"\n}\nEOF\n'
   } > "${d}/fx.sh"
   local want_fx="sem_ctl decl_vazia inplace alvo_var perl_mut _ajudante_mut heredoc depois "
-  got="$(_mpc_scan "${d}/fx.sh" | tr '\n' ' ' || echo "__LEITOR_FALHOU__")"
-  if [ "${got}" = "${want_fx}" ]; then
+  if ! got="$(_mpc_scan "${d}/fx.sh")"; then
+    record_fail "mutant-positive-control: (b-e) leitor em fixtures" "o leitor (_mpc_scan) falhou (rc≠0): veredito não medido"
+  elif got="$(printf '%s\n' "${got}" | grep -v '^$' | tr '\n' ' ' || true)"; [ "${got}" = "${want_fx}" ]; then
     record_pass "mutant-positive-control: (b-e) o leitor acusa sem controle, sed -i, declaração vazia, alvo em variável, perl, helper de topo e família com heredoc; poupa controle, declaração, extração e dado"
   else record_fail "mutant-positive-control: (b-e) leitor em fixtures" "esperado '${want_fx}', veio '${got}'"; fi
   # (f) mutante do leitor: sem o reconhecimento do controle, o com_ctl passa a acusar (o caso b-e discrimina)
@@ -17748,22 +17760,42 @@ run_mutant_positive_control_selftests() {
     record_pass "mutant-positive-control: (h) comparador: igual → ok; escopo a mais → extra; entrada defasada → stale; comentário e branco não contam"
   else record_fail "mutant-positive-control: (h) comparador" "ok='${h_ok}' extra='${h_extra}' stale='${h_stale}'"; fi
   # (a) a bancada viva contra a linha de base, nos DOIS sentidos
-  got="$(_mpc_scan "${self}" | sort || echo "__LEITOR_FALHOU__")"
-  local verdict; verdict="$(_mpc_ratchet "${got}" "${base}")"
+  local verdict
+  if got="$(_mpc_scan "${self}")"; then got="$(printf '%s\n' "${got}" | sort)"; verdict="$(_mpc_ratchet "${got}" "${base}")"
+  else verdict="leitor_falhou"; fi
   case "${verdict}" in
+    leitor_falhou) record_fail "mutant-positive-control: (a) o leitor (_mpc_scan) falhou na bancada viva" "rc≠0: a catraca não mediu nada (não é família nova)" ;;
     extra\ *) record_fail "mutant-positive-control: (a) família nova com mutante em cópia SEM controle positivo" "${verdict#extra }— rode a cópia limpa no arranjo do mutante (_mutant_clean_control) ou declare '# controle-positivo: <razão>' na família" ;;
     stale\ *) record_fail "mutant-positive-control: (a) linha de base defasada (a catraca só encolhe)" "${verdict#stale }— ganhou controle ou sumiu: tire da ${base##*/}" ;;
     *) record_pass "mutant-positive-control: (a) bancada viva = linha de base ($(printf '%s\n' "${got}" | grep -c . || true) escopos, cada um com a evidência da sonda do SAC-1002)" ;;
   esac
-  # (i) SÓ ENCOLHE contra a origin/main: entrada nova na linha de base (que o leitor também acha) passaria no (a);
-  # aqui ela vira ✗. Sem origin/main (clone raso) ou sem a linha de base lá (o PR que a cria), não medido: skip.
-  local main_bl grew
-  if main_bl="$(git -C "${REPO_ROOT}" show "origin/main:.claude/validation/${base##*/}" 2>/dev/null)"; then
-    grew="$(comm -23 <(grep -v '^#' "${base}" | cut -f1 | grep -v '^$' | sort -u || true) \
-                     <(printf '%s\n' "${main_bl}" | grep -v '^#' | cut -f1 | grep -v '^$' | sort -u || true) | tr '\n' ' ' || true)"
-    if [ -z "${grew}" ]; then record_pass "mutant-positive-control: (i) a linha de base não cresceu contra a origin/main"
-    else record_fail "mutant-positive-control: (i) a linha de base CRESCEU contra a origin/main (a catraca só encolhe)" "${grew}— ponha controle positivo no escopo novo em vez de tolerá-lo"; fi
-  else record_skip "mutant-positive-control: (i) sem a linha de base na origin/main (clone raso ou o PR que a cria): crescimento não medido"; fi
+  # (i) SÓ ENCOLHE contra o ponto de partida do ramo (merge-base HEAD origin/main): entrada nova na linha de base (que
+  # o leitor também acha) passaria no (a); aqui ela vira ✗. Primeiro o comparador em fixture git: cresceu no ramo →
+  # grew; só a main encolheu depois do ramo sair dela → ok (o falso «CRESCEU» do achado 1); sem origin/main → unmeasured.
+  local gr="${d}/gr" i_grow i_main i_none
+  if git init -q "${gr}" 2>/dev/null && mkdir -p "${gr}/.claude/validation" \
+     && printf '# c\nalfa\tx\nbeta\tx\n' > "${gr}/.claude/validation/${base##*/}" \
+     && git -C "${gr}" add -A && git -C "${gr}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm base \
+     && i_none="$(_mpc_growth "${gr}" "${gr}/.claude/validation/${base##*/}")" \
+     && git -C "${gr}" update-ref refs/remotes/origin/main HEAD \
+     && git -C "${gr}" checkout -qb main-encolhe \
+     && printf '# c\nalfa\tx\n' > "${gr}/.claude/validation/${base##*/}" \
+     && git -C "${gr}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qam encolhe \
+     && git -C "${gr}" update-ref refs/remotes/origin/main HEAD && git -C "${gr}" checkout -q - \
+     && i_main="$(_mpc_growth "${gr}" "${gr}/.claude/validation/${base##*/}")" \
+     && printf 'gama\tx\n' >> "${gr}/.claude/validation/${base##*/}" \
+     && i_grow="$(_mpc_growth "${gr}" "${gr}/.claude/validation/${base##*/}")"; then
+    if [ "${i_grow}" = "grew gama " ] && [ "${i_main}" = "ok" ] && [ "${i_none}" = "unmeasured" ]; then
+      record_pass "mutant-positive-control: (i) comparador em fixture: cresceu no ramo → grew; só a main encolheu → ok; sem origin/main → unmeasured"
+    else record_fail "mutant-positive-control: (i) comparador em fixture" "grew='${i_grow}' (grew gama ) main='${i_main}' (ok) none='${i_none}' (unmeasured)"; fi
+  else record_fail "mutant-positive-control: (i) fixture git" "não montou o repo de fixture"; fi
+  # a bancada viva: sem origin/main (clone raso) ou sem a linha de base no merge-base (o PR que a cria), skip
+  local growth; growth="$(_mpc_growth "${REPO_ROOT}" "${base}")"
+  case "${growth}" in
+    ok) record_pass "mutant-positive-control: (i) a linha de base não cresceu contra o merge-base com a origin/main" ;;
+    grew\ *) record_fail "mutant-positive-control: (i) a linha de base CRESCEU contra o merge-base com a origin/main (a catraca só encolhe)" "${growth#grew }— ponha controle positivo no escopo novo em vez de tolerá-lo" ;;
+    *) record_skip "mutant-positive-control: (i) sem merge-base com a origin/main ou sem a linha de base nele (clone raso ou o PR que a cria): crescimento não medido" ;;
+  esac
   unset -f _mpc_fx
   rm -rf "${d}"
 }
@@ -24506,7 +24538,7 @@ run_empty_result_guard_selftests() {
   # Projeto HERMÉTICO para o create: desde 2026-10-07 o aviso confere o resíduo commitado na branch,
   # e rodar no checkout vivo faria (j) depender de a branch corrente ter resíduo.
   local _pj; _pj="$(mktemp -d)"; git -C "${_pj}" init -q
-  git -C "${_pj}" -c user.name=t -c user.email=t@t commit -q --allow-empty -m i
+  git -C "${_pj}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --allow-empty -m i
   git -C "${_pj}" checkout -q -b feat/x; mkdir -p "${_pj}/.claude/validation"; : > "${_pj}/.claude/validation/lint-artifacts.sh"
   mkdir -p "${_pj}/.github/workflows"; : > "${_pj}/.github/workflows/onion-review.yml"   # (j) cita a FONTE do revisor
   local mg_ok=1 v
@@ -24539,7 +24571,7 @@ run_empty_result_guard_selftests() {
   # `_residuo_commitado` reprova (s) e (u); tirar o `_repo_derivado` reprova (t).
   local _ok; _ok="$(mktemp -d)"; cp -r "${_pj}/." "${_ok}/"
   mkdir -p "${_ok}/docs/evolution/review"; echo r > "${_ok}/docs/evolution/review/feat-x.md"
-  git -C "${_ok}" add -A; git -C "${_ok}" -c user.name=t -c user.email=t@t commit -qm r
+  git -C "${_ok}" add -A; git -C "${_ok}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm r
   out="$(CLAUDE_PROJECT_DIR="${_ok}" _erg '"gh pr create --fill"' '"ok"' || true)"
   if ! grep -q 'PR-SEM-PASSADA' <<< "${out}"; then
     record_pass "empty-result-guard: (s) create com resíduo COMMITADO na branch → SILENCIOSO (quem seguiu o ritual não é avisado)"
@@ -33906,7 +33938,7 @@ run_corelay_selftests() {
   mk_adopter "${d}" adopted
   printf '# já existe (versão do core)\n' > "${core}/${SIG}"
   git -C "${core}" add -A >/dev/null 2>&1
-  git -C "${core}" -c user.name=t -c user.email=t@t commit -qm triado >/dev/null 2>&1
+  git -C "${core}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm triado >/dev/null 2>&1
   local out_h; rc=0; out_h="$( ( cd "${d}" && bash "${helper}" --target "${core}" ) 2>&1)" || rc=$?
   if [ "${rc}" -eq 0 ] && grep -q 'versão do core' "${core}/${SIG}" && grep -q 'JÁ COMMITOU' <<< "${out_h}"; then
     record_pass "co-relay: never-clobber do tracked (no-op que DIZ como entregar a atualização)"
@@ -34124,7 +34156,7 @@ run_corelay_selftests() {
     printf 'role: adopted\n' > "$1/.claude/.onion-version"
     printf '%s\n' "$2" > "$1/A.md"; printf 'schema\n' > "$1/spec/s.json"
     git -C "$1" add -A >/dev/null 2>&1
-    git -C "$1" -c user.name=t -c user.email=t@t commit -qm "$3" >/dev/null 2>&1
+    git -C "$1" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm "$3" >/dev/null 2>&1
     git -C "$1" -c user.name=t -c user.email=t@t tag -a prod-v1.0.0 -m rel >/dev/null 2>&1
   }
   _mk_vendor_stamp() {  # $1 = remetente; $2 = conteúdo de A.md vendorizado (o sha256 vai ao carimbo)
@@ -34919,7 +34951,7 @@ sys.exit(0 if any(h.get("command","").endswith("co-evolution-inbox-check.sh\" pr
 
   # (I1) homônimo TRACKED com conteúdo novo: fica no spool, o hook avisa 📮, a árvore commitada intacta
   _sp_fixture; printf '# versao commitada\n' > "${core}/${SIG}"
-  git -C "${core}" add "${SIG}" && git -C "${core}" -c user.name=t -c user.email=t@t commit -qm t
+  git -C "${core}" add "${SIG}" && git -C "${core}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm t
   mkdir -p "${sp}/${slug}"; printf '# versao nova\n' > "${sp}/${slug}/${B}"
   hk="$(_sp_hook "${hook}")"
   if grep -q '📮.*1 sinal' <<< "${hk}" && [ "$(cat "${core}/${SIG}")" = "# versao commitada" ] && [ -f "${sp}/${slug}/${B}" ]; then
@@ -38354,7 +38386,7 @@ run_adopt_dest_guard_selftests() {
   [ "${rc}" -eq 0 ] || _pd="${_pd} raiz-recusada(rc=${rc})"
   rc=0; bash "${ad}/starter-coevolution.sh" "${w}/own" >/dev/null 2>&1 || rc=$?
   { [ "${rc}" -eq 0 ] && [ -d "${w}/own/docs/evolution/inbox/_processed" ]; } || _pd="${_pd} starter-coevolution-não-criou(rc=${rc})"
-  git -C "${w}/own" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base >/dev/null 2>&1
+  git -C "${w}/own" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --allow-empty -m base >/dev/null 2>&1
   git -C "${w}/own" worktree add -q "${w}/own-wt" -b wt >/dev/null 2>&1
   rc=0; bash "${guard}" "${w}/own-wt" >/dev/null 2>&1 || rc=$?
   [ "${rc}" -eq 0 ] || _pd="${_pd} worktree-recusada(rc=${rc})"
@@ -42790,7 +42822,7 @@ run_upstream_portal_fixes_selftests() {
     printf -- '---\nname: ignorado\ndescription: x\nmodel: sonnet\ncategory: development\n---\nrole\n' > "${sb}/.claude/agents/development/ignorado.md"
     printf '.claude/agents/development/ignorado.md\n' > "${sb}/.gitignore"
     git -C "${sb}" init -q; git -C "${sb}" add -A >/dev/null 2>&1
-    git -C "${sb}" -c user.name=t -c user.email=t@t commit -q -m seed >/dev/null 2>&1
+    git -C "${sb}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q -m seed >/dev/null 2>&1
     local out n_ag
     out="$(cd "${sb}" && bash .claude/validation/inventory.sh --markdown 2>/dev/null || true)"
     # o inventário imprime a linha `| Agentes | **N** |` (formato real, conferido em docs/onion/inventory.md)
@@ -53758,7 +53790,7 @@ run_company_brain_vendor_selftests() {
   printf 'motor\n' > "${d}/src/README.md"; printf 'print(1)\n' > "${d}/src/tools/a.py"; chmod +x "${d}/src/tools/a.py"
   printf 'k: v\n' > "${d}/src/spec/s.yaml"; printf 'fora do recorte\n' > "${d}/src/docs/x.md"
   printf 'b\n' > "${d}/src/builder/b.md"; printf 't\n' > "${d}/src/templates/t.md"; printf 'true\n' > "${d}/src/tests/t.sh"
-  git -C "${d}/src" add -A; git -C "${d}/src" -c user.name=t -c user.email=t@t commit -qm v1
+  git -C "${d}/src" add -A; git -C "${d}/src" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm v1
   git -C "${d}/src" -c user.name=t -c user.email=t@t tag -a -m v1 company-brain-v9.9.9
   # (b) update carimba só o recorte
   local b1 b2 b3
@@ -53780,7 +53812,7 @@ run_company_brain_vendor_selftests() {
   # (f) verify: confere com a tag; a tag movida para outro commit ⇒ CBV-COMMIT e o arquivo novo ⇒ CBV-EXTRA do lado da tag
   local f1 f2 fo
   if python3 -I -B "${py}" verify --dest "${d}/v" --source "${d}/src" >/dev/null 2>&1; then f1=0; else f1=$?; fi
-  printf 'print(3)\n' > "${d}/src/tools/a.py"; git -C "${d}/src" -c user.name=t -c user.email=t@t commit -qam v2
+  printf 'print(3)\n' > "${d}/src/tools/a.py"; git -C "${d}/src" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qam v2
   git -C "${d}/src" -c user.name=t -c user.email=t@t tag -f -a -m v2 company-brain-v9.9.9 >/dev/null 2>&1
   if fo="$(python3 -I -B "${py}" verify --dest "${d}/v" --source "${d}/src" 2>/dev/null)"; then f2=0; else f2=$?; fi
   if [ "${f1}" = 0 ] && [ "${f2}" = 1 ] && grep -q '^CBV-COMMIT	' <<< "${fo}" && grep -q '^CBV-SHA256	tools/a.py' <<< "${fo}"; then
@@ -53894,7 +53926,7 @@ run_kg_projection_selftests() {
   rg="docs/g.kg.yaml"; cp "${REPO_ROOT}/docs/design-context/design-context.kg.yaml" "${rd}/${rg}"
   printf -- '---\nkg: %s\n---\n\nSó cita C_BRIEF em texto corrido.\n' "${rg}" > "${rd}/docs/so-kg.md"
   printf -- '---\n"projection_of": %s\n---\n\nSó cita C_BRIEF em texto corrido.\n' "${rg}" > "${rd}/docs/aspas.md"
-  ( cd "${rd}" && git add -A && git -c user.name=t -c user.email=t@t commit -qm r ) >/dev/null 2>&1
+  ( cd "${rd}" && git add -A && git -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm r ) >/dev/null 2>&1
   if ro="$(ONION_KG_TRACE="${KT}" bash "${h}" "${rd}" --format tsv 2>&1)"; then rrc=0; else rrc=$?; fi
   rh="$(ONION_KG_TRACE="${KT}" bash "${h}" "${rd}" --format human 2>&1)" || true
   rm="$(mktemp)"; sed 's/^for p in d.get("uncited") or \[\]:$/for p in (d.get("uncited") or []) + (d.get("kg_uncited") or []):/' "${h}" > "${rm}"
@@ -53920,14 +53952,14 @@ run_kg_projection_selftests() {
   sm2="$(mktemp)"; sed 's/^judged_hard = bool(d.get("missing") or d.get("graph_errors") or d.get("unanchored"))$/judged_hard = bool(d.get("missing") or d.get("graph_errors"))/' "${h}" > "${sm2}"
   sm3="$(mktemp)"; sed 's/("kg_missing", "ID-AUSENTE"), //' "${h}" > "${sm3}"
   printf -- '---\nkg: %s\n---\n\nCita `C_BRIEF`.\n' "${sg}" > "${sd}/docs/so-kg.md"
-  ( cd "${sd}" && git add -A && git -c user.name=t -c user.email=t@t commit -qm s ) >/dev/null 2>&1
+  ( cd "${sd}" && git add -A && git -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm s ) >/dev/null 2>&1
   printf -- '---\nprojection_of: %s\n---\n\nCita `C_BRIEF`.\n' "${sg}" > "${sd}/docs/nao-rastreada.md"
   if s1="$(ONION_KG_TRACE="${KT}" bash "${h}" "${sd}" --format tsv 2>&1)"; then s1rc=0; else s1rc=$?; fi
   if s1m="$(ONION_KG_TRACE="${KT}" bash "${sm1}" "${sd}" --format tsv 2>&1)"; then s1mrc=0; else s1mrc=$?; fi
   rm -f "${sd}/docs/nao-rastreada.md"
   printf -- '---\nprojection_of: %s\nprojection_faithful: true\n---\n\nO brief cita `C_BRIEF` aqui.\n\nEste parágrafo afirma muita coisa sobre o produto e não cita nó nenhum do grafo.\n' "${sg}" > "${sd}/docs/fiel.md"
   printf -- '---\nkg: %s\n---\n\nCita `C_BRIEF` e `C_NO_MORTO_S3`.\n' "${sg}" > "${sd}/docs/so-kg.md"
-  ( cd "${sd}" && git add -A && git -c user.name=t -c user.email=t@t commit -qm s2 ) >/dev/null 2>&1
+  ( cd "${sd}" && git add -A && git -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm s2 ) >/dev/null 2>&1
   if s2="$(ONION_KG_TRACE="${KT}" bash "${h}" "${sd}" --format tsv 2>&1)"; then s2rc=0; else s2rc=$?; fi
   if s2m="$(ONION_KG_TRACE="${KT}" bash "${sm2}" "${sd}" --format tsv 2>&1)"; then s2mrc=0; else s2mrc=$?; fi
   s3="$(ONION_KG_TRACE="${KT}" bash "${h}" "${sd}" --format human 2>&1)" || true
