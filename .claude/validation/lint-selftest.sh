@@ -60279,8 +60279,14 @@ run_selector_per_file_selftests() {
   #     TETO 48 (era 47), medido em 2026-12-06: a família cycle_map do SAC-821 exercita o engineer-cycle.sh (o
   #     describe-json e a REGRA 126 numa cópia), que monta docs/evolution/review/<branch>.md; entra pelo mesmo fecho por
   #     script que liga engineer_cycle e cycle_receipt; leitora legítima (48 medidas, somada à private_repo_cite acima).
+  #     TETO 50 (era 48), medido em 2026-12-10: o SAC-1052 (gêmeo de hotfix com resíduo) traz duas famílias. A
+  #     r56_twin_residue é a família nova do PR e lê o resíduo da mãe. A hook_regen_table já declarava o
+  #     onion-regen-lib.sh (o pre-commit o carrega), e o onion_r56_twin_check novo dessa lib nomeia em CÓDIGO
+  #     docs/evolution/review/<mãe>.md (git show <ref>:<caminho> e a entrada do índice); na origin/main a lib não
+  #     citava o diretório fora de comentário. Entra pela derivação de dado do script, que só acrescenta; leitora
+  #     legítima, não vazamento do mapa (50 medidas; só essas duas são novas contra a merge-base com a origin/main).
   s="$(_spf_sel --affected docs/evolution/review/zz-spf-residuo.md)"; n="$(_spf_n "${s}")"
-  if [ "${s}" != "ALL" ] && [ "${n}" -le 48 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
+  if [ "${s}" != "ALL" ] && [ "${n}" -le 50 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
      && [[ "${s}" == *",gitattributes_eol,"* ]] && [[ "${s}" != *",vendor_scrub,"* ]] && [[ "${s}" != *",plugin_bundle,"* ]] \
      && [[ "${s}" != *",durable_commit,"* ]]; then
     record_pass "selector-per-file: (a) resíduo ⇒ ${n} famílias, com review_artifact/review_ledger/núcleo, sem varredora de *.md nem quem só varre o ancestral docs/evolution/ (durable_commit)"
