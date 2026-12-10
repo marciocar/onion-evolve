@@ -2,7 +2,8 @@
 branch: docs/poc-central-orchestration
 pr: pendente
 date: 2026-12-08
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 4e90f8998fbe68d41ca3e35dd527cd654178af6f122cadfe15f1cc9c89255151
+reviewed_code_sha256: 47ac4427211852939978d1e86310a111fd8a219895916d0320e533728c9820a7
 reviewed_head: e9d12c7e0
 findings_total: 12
 findings_real: 5
