@@ -200,3 +200,11 @@ Achados, os dois nits:
 - (nit, aceito) O resíduo do próprio PR entra como arquivo exato fraco no mapa de ~70 famílias, mas não pesa na faixa: ela continua em 50. A main tem o mesmo padrão.
 - (nit, aceito) O brief citava a lib em `ops/`. O caminho certo é `.claude/validation/`.
 
+### Pre-pr refeito depois do rewind (delta 60910282a)
+
+Os 4 revisores (meta-spec, código, docs e testes) aprovaram. O teto é igual ao medido, sem folga; as asserções negativas seguem valendo e barram varredora.
+
+Limites declarados:
+- (baixa) O caso (a) não exige a presença de `r56_twin_residue` nem de `hook_regen_table`: uma troca de vaga, uma família no lugar de outra, passaria pelo teto. É o mesmo padrão das subidas anteriores.
+- (baixa) O comentário do teto diz «fora de comentário», mas a lib não citava o diretório nem em comentário.
+- (informativo) O teto sem folga quebra o CI do próximo PR que trouxer uma leitora legítima do resíduo. É de propósito: cada subida é medida e justificada.
