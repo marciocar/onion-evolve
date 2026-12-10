@@ -17778,12 +17778,13 @@ run_mutant_positive_control_selftests() {
      && git -C "${gr}" add -A && git -C "${gr}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qm base \
      && i_none="$(_mpc_growth "${gr}" "${gr}/.claude/validation/${base##*/}")" \
      && git -C "${gr}" update-ref refs/remotes/origin/main HEAD \
-     && git -C "${gr}" checkout -qb main-encolhe \
+     && git -C "${gr}" -c core.hooksPath=/dev/null checkout -qb main-encolhe \
      && printf '# c\nalfa\tx\n' > "${gr}/.claude/validation/${base##*/}" \
      && git -C "${gr}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qam encolhe \
-     && git -C "${gr}" update-ref refs/remotes/origin/main HEAD && git -C "${gr}" checkout -q - \
+     && git -C "${gr}" update-ref refs/remotes/origin/main HEAD && git -C "${gr}" -c core.hooksPath=/dev/null checkout -q - \
      && i_main="$(_mpc_growth "${gr}" "${gr}/.claude/validation/${base##*/}")" \
      && printf 'gama\tx\n' >> "${gr}/.claude/validation/${base##*/}" \
+     && git -C "${gr}" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qam cresce \
      && i_grow="$(_mpc_growth "${gr}" "${gr}/.claude/validation/${base##*/}")"; then
     if [ "${i_grow}" = "grew gama " ] && [ "${i_main}" = "ok" ] && [ "${i_none}" = "unmeasured" ]; then
       record_pass "mutant-positive-control: (i) comparador em fixture: cresceu no ramo → grew; só a main encolheu → ok; sem origin/main → unmeasured"
