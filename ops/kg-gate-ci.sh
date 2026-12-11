@@ -26,6 +26,13 @@ KGT="${KGT#./}"
 # pr-finalize nunca a setam: o vendor de release vem de update --tag, e um vendor de bancada nunca passa por release.
 # O kg_gate.py recusa --update a partir de um vendor de bancada mesmo com a flag, então a base não se regrava daqui.
 # O "nunca seta" é mecanismo, não promessa: no GitHub Actions a variável setada sai rc 2 (não julgou).
+# Os --exclude vêm da fonte única (.claude/utils/kg/kg-gate-excludes.sh, SAC-1094), a mesma que o pre-commit passa ao
+# `kg_gate.py --staged` pela REGRA 52: dois corpos de corpus divergiriam em silêncio. Sem a fonte não há como julgar (rc 2).
+_kge="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../.claude/utils/kg/kg-gate-excludes.sh"
+[ -f "${_kge}" ] || { echo "kg-gate-ci: lista de --exclude ausente (${_kge}) — sem ela o corpus não casa com a base" >&2; exit 2; }
+# shellcheck source=/dev/null
+. "${_kge}"
+excl=(); for _e in "${KG_GATE_EXCLUDES[@]}"; do excl+=(--exclude "${_e}"); done
 allow=()
 if [ "${KG_GATE_ALLOW_UNRELEASED:-}" = 1 ]; then
   [ "${GITHUB_ACTIONS:-}" = true ] && { echo "kg-gate-ci: KG_GATE_ALLOW_UNRELEASED=1 no CI — a bancada pré-tag é só local, um vendor de bancada nunca passa por release" >&2; exit 2; }
@@ -44,8 +51,7 @@ fi
 # kg-inbox são história. A base tem de ser gravada com os MESMOS --exclude:
 #   bash ops/kg-gate-ci.sh --update
 python3 -I "${KGT}/kg_gate.py" \
-  --exclude 'docs/evolution/kg-inbox/_rejected/*' \
-  --exclude 'docs/evolution/kg-inbox/_sealed/*' \
+  "${excl[@]}" \
   "${allow[@]}" "$@"
 gate_rc=$?
 
@@ -60,8 +66,7 @@ case " $* " in
     touched_base=origin/main
     [ "${GITHUB_EVENT_NAME:-}" = push ] && touched_base='HEAD^1'
     python3 -I "${KGT}/kg_gate.py" --touched "${touched_base}" \
-      --exclude 'docs/evolution/kg-inbox/_rejected/*' \
-      --exclude 'docs/evolution/kg-inbox/_sealed/*' \
+      "${excl[@]}" \
       "${allow[@]}"
     touched_rc=$?
     ;;
