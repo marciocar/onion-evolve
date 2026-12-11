@@ -74,7 +74,10 @@
 #   SOFT que diz por quê: nunca verde por ausência. LIMITES declarados: um REFUTES vindo de grafo staged sobre nó de
 #   grafo NÃO staged fica para o CI (modo completo); a régua da casa lê o DISCO, e o filtro lê o índice, então
 #   `git add -p` seguido de edição julga conteúdos diferentes nos dois passos; o endurecimento foi medido no corpus
-#   do core (0 pontas quebradas em 299 grafos), não nos adotantes, que o recebem no próximo update.
+#   do core (0 pontas quebradas em 299 grafos), não nos adotantes, que o recebem no próximo update. O `--corpus` também faz
+#   o leitor contar o REFUTES que CHEGA por external_edges (de outro grafo sobre nó local), e a escalada da casa o torna
+#   HARD; no pre-commit, o grafo staged que declara esse REFUTES mantém o `--corpus`. Com rc 1 do filtro e grafo com o
+#   disco diferente do índice, sai HARD STAGED-DISCO-DIVERGE: o verde do disco não vale pelo índice.
 #
 # Uso : bash .claude/validation/kg-radar-integrity.sh [<repo_root>] [--format tsv] [--staged]
 # TSV : sev<TAB>tag<TAB>path<TAB>msg   (mesmo contrato dos irmãos: 29, 42, 45, 49)
@@ -141,7 +144,7 @@ CORPUS_ARGS=(--corpus "${REPO_ROOT}")
 
 # ══ MODO --staged (pre-commit): kg_gate --staged para a ponta externa, a régua da casa só nos staged ══════════════
 if [ "${STAGED}" = 1 ]; then
-  _sfail=""; _sfull=""
+  _sfail=""; _sfull=""; _sdisk=""
   _kge="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../utils/kg/kg-gate-excludes.sh"
   if [ ! -f "${_KGT}/kg_gate.py" ]; then _sfail="kg_gate.py ausente em ${_KGT}"
   elif [ ! -f "${_kge}" ]; then _sfail="lista de --exclude ausente (${_kge})"
@@ -155,16 +158,27 @@ if [ "${STAGED}" = 1 ]; then
     python3 -I "${_KGT}/kg_gate.py" --staged "${_sx[@]}" >"${_sout}" 2>&1 || _grc=$?
     case "${_grc}" in
       0) : ;;
-      1) _sfull="o filtro kg_gate.py --staged acusou o índice (rc 1); a régua da casa julgou o corpus inteiro, com a ponta externa (detalhe do filtro: python3 -I ${_KGT#"${REPO_ROOT}"/}/kg_gate.py --staged)" ;;
+      1) _sfull="o filtro kg_gate.py --staged acusou o índice (rc 1: ponta externa, MUST do contrato ou carimbo do vendor); a régua da casa julgou o corpus inteiro, com a ponta externa (detalhe do filtro: python3 -I ${_KGT#"${REPO_ROOT}"/}/kg_gate.py --staged ${_sx[*]})"
+         # O DISCO NÃO DESMENTE O ÍNDICE (passada adversarial do SAC-1094): a régua da casa lê o disco; se o filtro acusou
+         # o índice e há grafo com o disco diferente do índice, o verde dela seria do disco, não do que entra no commit.
+         _sdirty="$(git diff --name-only -- '*.kg.yaml' 2>/dev/null | head -5 | tr '\n' ' ')"
+         [ -n "${_sdirty}" ] && _sdisk="o filtro kg_gate.py --staged acusou o índice (rc 1) e estes grafos têm o disco diferente do índice: ${_sdirty}— a régua da casa leria o disco, não o que entra no commit; faça o stage (git add) ou reverta o índice e commite de novo" ;;
       *) _sfail="kg_gate.py --staged saiu rc ${_grc} (vendor anterior à 4.70 ou entrada quebrada): $(head -c 200 "${_sout}" | tr '\t\n' '  ')" ;;
     esac
     rm -f "${_sout}"
   fi
   if [ -n "${_sfull}" ]; then
     emit SOFT STAGED-RECONFERIDO "." "${_sfull}"
+    [ -n "${_sdisk}" ] && { emit HARD STAGED-DISCO-DIVERGE "." "${_sdisk}"; hard=$(( hard + 1 )); }
   elif [ -z "${_sfail}" ]; then
     GRAPHS="$(git diff --cached --name-only --diff-filter=ACMR -- '*.kg.yaml' | bash "${_KFP}" --filter)"
-    CORPUS_ARGS=()
+    # O REFUTES QUE CHEGA por external_edges (de outro grafo sobre nó local) só se conta com --corpus, e a casa o escala a
+    # HARD: um grafo staged que o declara mantém o --corpus (custo medido: ~6 s); os demais julgam sem ele (~0,3 s).
+    _keep_corpus=0
+    for _g in ${GRAPHS}; do
+      if git show ":${_g}" 2>/dev/null | awk '/^external_edges:/{x=1;next} /^[^ #-]/{x=0} x&&/REFUTES/{f=1} END{exit !f}'; then _keep_corpus=1; break; fi
+    done
+    [ "${_keep_corpus}" = 1 ] || CORPUS_ARGS=()
   else
     emit SOFT STAGED-INDISPONIVEL "." "o modo --staged não pôde julgar (${_sfail}); a REGRA 52 (Todo .kg.yaml do repo passa no radar de INTEGRIDADE) rodou no corpus inteiro, com a ponta externa"
   fi
