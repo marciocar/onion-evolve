@@ -26127,6 +26127,24 @@ if all(cands) and not any(all(a[k] == b[k] for a in combo for b in combo for k i
     print('amarra ⟨F⟩⟨B⟩⟨I⟩ entre trechos')
 CDPY
   }
+  # BINARIO SO-BYTECODE (2026-12-11, SAC-1076): do 2.1.339 em diante o executavel NAO embute mais o fonte JS
+  #   (2.1.337: 4234 marcas `// @bun @bytecode` e 11503 `function `; 2.1.339-345: 1 marca e ~3.8 mil), e os 3
+  #   trechos nao existem como texto: so as 3 regex sobrevivem, sem barras nem flags, no pool de constantes.
+  #   A 1a leitura disso foi "o comportamento mudou, re-extraia" — falso: nao ha o que extrair. O veredito
+  #   distingue as duas coisas: fonte embutido (o literal `=/```!...```/g` presente) → molde estrutural
+  #   inteiro; so-bytecode → as 3 regex no pool, e o rotulo DIZ que mascara e laco NAO foram medidos ali.
+  #   Prova de comportamento do 2.1.345 (medida, nao repetida aqui por custar uma chamada ao modelo):
+  #   `claude -p /probe` executou bloco cercado, crase dupla, diretiva-bloco e prosa, e NAO executou o
+  #   span mascarado nem o `!` sem espaco antes — exatamente o que o `yDe` copiado acha no mesmo arquivo.
+  _cd_bin_verdict() {  # <arquivo> → "fonte|bytecode<TAB>ausentes" (ausentes vazio = paridade)
+    local _bm; _bm="$(_cd_struct "$1" | tr '\n' ' ')"
+    if [ -z "${_bm}" ] || LC_ALL=C grep -aqF '=/```!\s*\n?([\s\S]*?)\n?```/g' "$1"; then printf 'fonte\t%s' "${_bm}"; return; fi
+    _bm=""; local _rx
+    for _rx in '`[^`\n]+`' '```!\s*\n?([\s\S]*?)\n?```' '(?<=^|\s)!`([^`]+)`'; do
+      LC_ALL=C grep -aqF -- "${_rx}" "$1" || _bm="${_bm}regex:${_rx} "
+    done
+    printf 'bytecode\t%s' "${_bm}"
+  }
   _miss="$(_cd_struct "${chk}" | sed 's/^/ guarda:/' | tr '\n' ' ')"
   # ⚠️ SEM BINARIO NAO E SKIP: o CI nao tem Claude Code instalado e roda em STRICT (skip = FALHA) —
   #    a 1a redacao pintou o #914 de vermelho por isso. O lado da COPIA e medido sempre; o lado do
@@ -26135,9 +26153,11 @@ CDPY
     if [ -z "${_miss}" ]; then record_pass "cited-directive: (f) a COPIA contem a estrutura dos 3 trechos (binario ausente neste host: a deriva do Claude Code NAO foi medida aqui)"
     else record_fail "cited-directive: (f) copia mutada" "${_miss}"; fi
   else
-    _miss="${_miss}$(_cd_struct "${_bin}" | sed 's/^/ binario:/' | tr '\n' ' ')"
-    if [ -z "${_miss}" ]; then record_pass "cited-directive: (f) a estrutura dos 3 trechos esta no binario instalado E na guarda (renomear nao e deriva)"
-    else record_fail "cited-directive: (f) DERIVA" "ausente em:${_miss} — o COMPORTAMENTO do motor mudou no binario ${_bin##*/}: re-extraia (TETO do cited-directive-check.sh)"; fi
+    local _bv _bmode; _bv="$(_cd_bin_verdict "${_bin}")"; _bmode="${_bv%%$'\t'*}"
+    [ -z "${_bv#*$'\t'}" ] || _miss="${_miss} binario:${_bv#*$'\t'}"
+    if [ -n "${_miss}" ]; then record_fail "cited-directive: (f) DERIVA" "ausente em:${_miss} — o COMPORTAMENTO do motor mudou no binario ${_bin##*/} (${_bmode}): re-extraia (TETO do cited-directive-check.sh)"
+    elif [ "${_bmode}" = fonte ]; then record_pass "cited-directive: (f) a estrutura dos 3 trechos esta no binario instalado E na guarda (renomear nao e deriva)"
+    else record_pass "cited-directive: (f) binario ${_bin##*/} so-bytecode: as 3 regex estao no pool dele e a estrutura na guarda (mascara e laco do binario NAO medidos aqui)"; fi
   fi
   # (g) O MOLDE NAS DUAS METADES, sem depender do binario do host (o CI nao tem): (g1) a forma do 2.1.337,
   #     verbatim e com TODAS as locais renomeadas (`n,r,s`->`o,s,g`), tem de PASSAR — renomear nao e deriva;
@@ -26166,6 +26186,17 @@ CDPY
     if cmp -s "${_gd}/ok" "${_gd}/mut"; then _gbad="${_gbad} [mutante nao aplicou: ${_gm}]"
     elif [ -z "$(_cd_struct "${_gd}/mut")" ]; then _gbad="${_gbad} [mutante passou: ${_gm}]"; fi
   done
+  # (g3) O VEREDITO DO BINARIO nas duas formas, sem depender do host: pool so-bytecode com as 3 regex passa
+  #      como `bytecode`; pool com o lookbehind mutado reprova; FONTE embutido com a mascara mutada NAO cai no
+  #      ramo do pool (senao toda deriva de comportamento num binario com fonte passaria pelas regex soltas).
+  local _g3=""; printf 'x`[^`\\n]+`y```!\\s*\\n?([\\s\\S]*?)\\n?```z(?<=^|\\s)!`([^`]+)`w' > "${_gd}/pool"
+  [ "$(_cd_bin_verdict "${_gd}/pool")" = "$(printf 'bytecode\t')" ] || _g3="${_g3} [pool integro: $(_cd_bin_verdict "${_gd}/pool")]"
+  LC_ALL=C sed 's/(?<=^|\\s)!/(?<=^)!/' "${_gd}/pool" > "${_gd}/poolm"
+  case "$(_cd_bin_verdict "${_gd}/poolm")" in bytecode$'\t'regex:*) ;; *) _g3="${_g3} [pool mutado passou: $(_cd_bin_verdict "${_gd}/poolm")]" ;; esac
+  LC_ALL=C sed 's/return g==="!"||g==="`"/return g==="`"/' "${_gd}/ok" > "${_gd}/srcm"; cat "${_gd}/pool" >> "${_gd}/srcm"
+  case "$(_cd_bin_verdict "${_gd}/srcm")" in fonte$'\t'?*) ;; *) _g3="${_g3} [fonte mutado caiu no pool: $(_cd_bin_verdict "${_gd}/srcm")]" ;; esac
+  if [ -z "${_g3}" ]; then record_pass "cited-directive: (g3) veredito do binario: pool so-bytecode integro passa, regex mutada no pool reprova, fonte com mascara mutada nao cai no ramo do pool"
+  else record_fail "cited-directive: (g3) veredito do binario" "${_g3}"; fi
   rm -rf "${_gd}"
   if [ -z "${_gbad}" ]; then record_pass "cited-directive: (g2) 10 mutantes de comportamento (regex, mascara, retorno, colisoes de nome, amarra entre trechos) reprovam no molde"
   else record_fail "cited-directive: (g2) mutante de comportamento" "${_gbad}"; fi
