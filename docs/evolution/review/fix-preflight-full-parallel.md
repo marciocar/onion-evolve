@@ -13,6 +13,7 @@ duration_min: 7
 findings_fixed: 3
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: dois subagentes general-purpose isolados, mandato de refutar, só leitura (mktemp -d para sandbox); a 2ª passada leu o head 86e363076 e depois o delta até 13c6eb1ce
 nota: "1ª passada REPROVOU: machine_slots (g), que roda o preflight-run.sh real, esperava a completa sem argumento. Curado em 86e363076. 2ª passada APROVOU 86e363076 com 3 non-blocking; (a) e (b) curados em 13c6eb1ce e o delta APROVADO. A rodada completa paralela real ficou NÃO MEDIDA: carga 24-33 na janela; será medida no fechamento do #1877, que é a rodada real."
 ---
