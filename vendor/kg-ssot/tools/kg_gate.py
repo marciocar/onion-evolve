@@ -1504,9 +1504,10 @@ def _base_text(repo, rev, name):
     return kg_validate.as_source(name, out.stdout.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n"))
 
 
-def touched_debt(repo, rev, items, exclude, skip_vendor=True, codes=TOUCHED_CODES):
+def touched_debt(repo, rev, items, exclude, skip_vendor=True, codes=TOUCHED_CODES, gone=None):
     """(sha do ancestral, [(grafo, id, código)], grafos alterados): a dívida nos nós tocados desde o ancestral comum.
-    codes: TOUCHED_CODES, ou os do perfil estrito pedido com --profile."""
+    codes: TOUCHED_CODES, ou os do perfil estrito pedido com --profile. gone: os caminhos da base que sumiram, dados por
+    quem chama (o --staged os tira do índice); sem ele, o que não está no disco (o --touched, que julga a árvore)."""
     sha = _common_ancestor(repo, rev)
     out = _git_out(repo, "ls-tree", "-r", "-z", "--name-only", sha)
     if out.returncode != 0:
@@ -1523,7 +1524,7 @@ def touched_debt(repo, rev, items, exclude, skip_vendor=True, codes=TOUCHED_CODE
             if renamed is None:
                 renamed = collections.defaultdict(list)
                 for old in names:
-                    if not (pathlib.Path(repo) / old).is_file():
+                    if (old in gone) if gone is not None else not (pathlib.Path(repo) / old).is_file():
                         renamed[graph_id(_base_text(repo, sha, old) or "")].append(old)
             twins = renamed.get(graph_id(text), []) if graph_id(text) else []
             before = _base_text(repo, sha, twins[0]) if len(twins) == 1 else None
@@ -2121,8 +2122,197 @@ def run_touched(args):
                  or lowered_failed) else 0
 
 
+def _index_blobs(repo):
+    """{caminho: bytes} de todo .kg.yaml e .kg.json do índice, lidos num processo só (git ls-files -s e git cat-file
+    --batch), nunca do disco: um git show por grafo custava um processo por arquivo no corpus grande."""
+    # sem pathspec (GIT_GLOB_PATHSPECS e GIT_LITERAL_PATHSPECS mudam o que um pathspec casa): filtro no Python
+    out = _git_out(repo, "ls-files", "-s", "-z")
+    if out.returncode != 0:
+        raise Broken(_("{repo} is not a git repository: {err}").format(
+            repo=repo, err=out.stderr.decode("utf-8", "replace").strip()[:200]))
+    entries = []
+    for rec in out.stdout.decode("utf-8").split("\0"):
+        if not rec:
+            continue
+        meta, _tab, name = rec.partition("\t")
+        mode, sha, stage = meta.split()
+        if not name.endswith(GRAPH_SUFFIXES) or mode == "160000":  # só grafo; um submódulo não é blob
+            continue
+        if stage in ("0", "2"):  # num conflito, o lado nosso (2); fora dele, o único (0)
+            entries.append((name, sha))
+    if not entries:
+        return {}
+    proc = subprocess.run(["git", "-C", str(repo), "cat-file", "--batch"], input="".join(f"{sha}\n" for _, sha in entries).encode(),
+                          capture_output=True)
+    if proc.returncode != 0:
+        raise Broken(_("{repo} is not a git repository: {err}").format(
+            repo=repo, err=proc.stderr.decode("utf-8", "replace").strip()[:200]))
+    data, pos, blobs = proc.stdout, 0, {}
+    for name, sha in entries:
+        nl = data.index(b"\n", pos)
+        header = data[pos:nl].split()
+        if len(header) != 3:
+            raise Broken(_("graph in the git index is not readable as UTF-8: {name}").format(name=name))
+        size = int(header[2])
+        blobs[name] = data[nl + 1:nl + 1 + size]
+        pos = nl + 1 + size + 1
+    return blobs
+
+
+def _staged_changes(repo, head):
+    """(staged, removidos): os grafos que o índice muda contra HEAD, lidos pelo git diff --cached sem rename (o
+    caminho antigo de um rename conta como removido, o novo como staged). Sem HEAD (o primeiro commit), todo grafo do
+    índice é staged e nada foi removido."""
+    if head is None:
+        return set(_index_blobs(repo)), set()
+    # --relative: os caminhos relativos ao --repo, como os do ls-files (com --repo numa subpasta, sem ele nada casava e
+    # o modo dava verde); sem pathspec, pelo mesmo motivo do _index_blobs
+    out = _git_out(repo, "diff", "--cached", "--name-status", "-z", "--no-renames", "--relative", head)
+    if out.returncode != 0:
+        raise Broken(_("{repo} is not a git repository: {err}").format(
+            repo=repo, err=out.stderr.decode("utf-8", "replace").strip()[:200]))
+    parts = [x for x in out.stdout.decode("utf-8").split("\0") if x]
+    staged, removed = set(), set()
+    for status, name in zip(parts[0::2], parts[1::2]):
+        if name.endswith(GRAPH_SUFFIXES):
+            (removed if status.startswith("D") else staged).add(name)
+    return staged, removed
+
+
+# o efeito à distância que o --staged cobra no dependente reverso (o grafo NÃO staged que cita um staged por
+# external_edges): só a ponta externa quebrada; a dívida antiga dele não é do commit (v4.70)
+REVERSE_CODES = ("integrity.dangling-external",)
+
+
+def staged_check(repo, exclude, skip_vendor=True, codes=TOUCHED_CODES):
+    """O veredito do --staged, tudo lido do ÍNDICE do git e nunca do disco: (head, [(grafo, códigos MUST)],
+    [(grafo, id, código)] da dívida nos nós tocados, julgados, dependentes reversos). Julga o MUST de cada grafo staged
+    contra o corpus do índice (a ponta externa resolvida nos blobs do índice), o código da ponta externa quebrada em
+    cada dependente reverso, e a dívida dos nós tocados contra HEAD, como o --touched."""
+    head_out = _git_out(repo, "rev-parse", "--verify", "-q", "HEAD")
+    head = head_out.stdout.decode("utf-8").strip() if head_out.returncode == 0 else None
+    staged, removed = _staged_changes(repo, head)
+    if not staged and not removed:  # nada de grafo muda: sai sem ler o corpus (o hook roda em todo commit)
+        return head, [], [], [], [], []
+    listed = [n for n in _git_out(repo, "ls-files", "-z").stdout.decode("utf-8").split("\0") if n]
+    vendors = kg_validate.vendor_dirs(listed)
+    texts = {}
+    for name, data in _index_blobs(repo).items():
+        text = _decoded(data)
+        if text is None:
+            raise Broken(_("graph in the git index is not readable as UTF-8: {name}").format(name=name))
+        texts[name] = kg_validate.as_source(name, text)
+    names = sorted(texts)
+    judged_pool = {n for n in names if selected(n, exclude) and not (skip_vendor and kg_validate.in_vendor(n, vendors))}
+    staged = {n for n in staged if n in texts}
+    mine = sorted(staged & judged_pool)
+    moved = staged | removed
+    reverse = sorted(n for n in judged_pool - staged if kg_validate.external_targets(texts[n]) & moved)
+    # o corpus visto pelo índice, só com os grafos que os julgados citam (como o modo da catraca): parsear o corpus
+    # inteiro para montar os ids custava o mesmo que validar tudo (medido: 20 s no corpus do core)
+    wanted = set().union(*(kg_validate.external_targets(texts[n]) for n in mine + reverse)) if mine or reverse else set()
+    index = kg_validate.index_texts([(n, texts[n]) for n in sorted(wanted) if n in texts])
+    measured = measure_texts([(n, texts[n]) for n in mine], index)
+    failing = []
+    for n in mine:
+        if measured[n]["must"]:
+            failing.append((n, list(measured[n]["must"])))
+    broken_now = {}  # o dependente reverso paga só a ponta externa que o commit quebrou: resolvia no HEAD e não resolve no índice
+    if reverse:
+        head_ids = {}
+        for path in moved:
+            data = _blob(repo, head, path) if head is not None else None
+            text = _decoded(data) if data is not None else None
+            head_ids[path] = (set(kg_validate.text_facts(kg_validate.as_source(path, text))[0]) if text is not None
+                              else set())
+        for n in reverse:
+            ends = kg_validate.text_facts(texts[n])[1]
+            lost = sorted(f"{path}#{nid}" for path, nid in ends if path in moved and nid in head_ids.get(path, set())
+                          and nid not in index.get(path, set()))
+            if lost:
+                broken_now[n] = lost
+    reverse_broken = sorted(broken_now.items())
+    found = []
+    if mine:
+        items = [(n, texts[n]) for n in mine]
+        if head is None:
+            for n, text in items:
+                nodes, debt = _node_debt(text, codes)
+                if nodes is None:
+                    raise Broken(_("changed graph does not parse: {name}").format(name=n))
+                found += [(n, nid, code) for nid, code in sorted(debt)]
+        else:
+            _sha, found, _changed = touched_debt(repo, head, items, exclude, skip_vendor=skip_vendor, codes=codes,
+                                                 gone=removed)
+    return head, failing, reverse_broken, found, mine, reverse
+
+
+STAGED_UNSUPPORTED = ("sources", "private_repos", "classification_floor", "classification_cites",
+                      "classification_downgrade", "area_policy", "area_policy_digest", "rituals_overdue", "as_of", "runs",
+                      "grace")
+
+
+def run_staged(args):
+    """O modo --staged (4.70): rc 0 quando o índice passa, 1 quando um grafo staged falha no MUST, um dependente
+    reverso fica com a ponta externa quebrada ou um nó tocado carrega a dívida, 2 entrada quebrada."""
+    if (args.update or args.baseline or args.granularity or args.accept_regression or args.strict_identity
+            or args.touched is not None or args.base is not None):
+        print(_("GATE BROKEN  --staged does not go with --touched, --base, --update, --baseline, --granularity,"
+                " --accept-regression or --strict-identity"))
+        return 2
+    # o que o --staged ainda não aplica sai rc 2, nunca ignorado em silêncio
+    unsupported = [k for k in STAGED_UNSUPPORTED if getattr(args, k, None) not in (None, False, [], ())]
+    if unsupported:
+        print(_("GATE BROKEN  --staged does not apply {options} yet: run them in their own invocation").format(
+            options=", ".join("--" + k.replace("_", "-") for k in unsupported)))
+        return 2
+    exclude = (() if args.no_default_excludes else DEFAULT_EXCLUDE) + tuple(args.exclude)
+    try:
+        # o índice é do repositório inteiro, e a ponta externa é relativa à raiz: o --staged julga a partir da raiz do
+        # git, onde quer que o --repo aponte (de uma subpasta, ele perdia grafo staged fora dela e via ponta quebrada)
+        top = _git_out(args.repo, "rev-parse", "--show-toplevel")
+        if top.returncode != 0:
+            raise Broken(_("{repo} is not a git repository: {err}").format(
+                repo=args.repo, err=top.stderr.decode("utf-8", "replace").strip()[:200]))
+        root = top.stdout.decode("utf-8").strip()
+        codes = TOUCHED_CODES if args.profile is None else tuple(dict.fromkeys(
+            TOUCHED_CODES + profile_codes(args.profile)))
+        head, failing, reverse_broken, found, mine, reverse = staged_check(root, exclude, skip_vendor=not args.no_default_excludes,
+                                                           codes=codes)
+        tampered = stamp_problems(args.allow_unreleased)
+    except (Broken, OSError, ValueError) as exc:
+        print(_("GATE BROKEN  {error}").format(error=exc))
+        return 2
+    for line in tampered:
+        print(line)
+    if args.profile is not None:
+        pcodes = profile_codes(args.profile)
+        print(_("· --staged: strict profile {profile} applied ({count} codes: {codes})").format(
+            profile=args.profile, count=len(pcodes), codes=", ".join(pcodes)))
+    for name, codes_hit in failing:
+        print(_("✗ staged check fails MUST: {graph}: {codes}").format(graph=name, codes=", ".join(codes_hit)))
+        for code in codes_hit:
+            hint = kg_validate.hint_of(code)
+            if hint:
+                print(f"    → {hint}")
+    for name, lost in reverse_broken:
+        print(_("✗ reverse dependent left with integrity.dangling-external: {graph} cites {ends}, which the commit "
+                "removes").format(graph=name, ends=", ".join(lost)))
+        hint = kg_validate.hint_of("integrity.dangling-external")
+        if hint:
+            print(f"    → {hint}")
+    for name, nid, code in found:
+        print(_("✗ touched node carries the debt: {graph}#{node} {code}").format(graph=name, node=nid, code=code))
+        hint = kg_validate.hint_of(code)
+        if hint:
+            print(f"    → {hint}")
+    print(_("· --staged: {staged} staged graph(s) and {reverse} reverse dependent(s) judged from the git index"
+            " (base {base})").format(staged=len(mine), reverse=len(reverse), base=(head or _("no commit yet"))[:12]))
+    return 1 if (failing or reverse_broken or found or tampered) else 0
+
+
 # o que o --profile-report aceita junto: o resto julga, e ele só reporta
-REPORT_ALONE = ("baseline", "update", "allow_unreleased", "strict_identity", "accept_regression", "profile", "touched",
+REPORT_ALONE = ("baseline", "update", "allow_unreleased", "strict_identity", "accept_regression", "profile", "touched", "staged",
                 "granularity", "sources", "private_repos", "classification_floor", "classification_cites",
                 "classification_downgrade", "base", "area_policy", "area_policy_digest", "rituals_overdue", "as_of",
                 "runs", "grace")
@@ -2242,6 +2432,11 @@ def main(argv=None):
                     help=_("another mode: fails only when a node touched since the common ancestor of BASE and HEAD "
                            "carries integrity.bare-decision, integrity.superseded-without-successor or "
                            "integrity.valid-from-status-conflict (v4.28)"))
+    ap.add_argument("--staged", action="store_true",
+                    help=_("another mode, for the pre-commit: judges what the git index carries, never the disk; fails "
+                           "when a staged graph fails the MUST against the corpus of the index, when a graph that cites a "
+                           "staged one by external_edges is left with integrity.dangling-external, or when a node touched "
+                           "since HEAD carries the debt of --touched (v4.70)"))
     ap.add_argument("--granularity", choices=GRANULARITIES,
                     help=_("with --update: changes the granularity of the SHOULD debt (graph, the default, or node);"
                            " without it, the baseline's applies"))
@@ -2363,6 +2558,8 @@ def main(argv=None):
     if args.private_repos and args.update:
         print(_("GATE BROKEN  --private-repos does not go with --update (the check is not part of the baseline)"))
         return 2
+    if args.staged:
+        return run_staged(args)
     if args.profile is not None and args.touched is None:
         print(_("GATE BROKEN  --profile only goes with --touched (a strict profile charges only the touched nodes)"))
         return 2
