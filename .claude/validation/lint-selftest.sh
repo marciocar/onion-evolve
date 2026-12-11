@@ -27236,6 +27236,32 @@ run_kg_radar_integrity_selftests() {
     record_pass "kg-integridade: (am) filtro rc 1 com o disco diferente do índice → HARD STAGED-DISCO-DIVERGE (o verde do disco não vale)"
   else record_fail "kg-integridade: (am)" "o disco desmentiu o índice e o commit passou (rc ${xrc}): ${out}"; fi
   rm -rf "$d"
+  # (ap) BLOB GRANDE (> 64 KB, o tamanho em que `git show | grep -q` morre de SIGPIPE sob pipefail): REFUTES externo no
+  #      topo e o resto preenchido → o --corpus se mantém (rc 1 e HARD). 3ª passada adversarial: verde falso a 292 KB.
+  _pad() { awk 'BEGIN{for(i=0;i<6000;i++) printf "# enchimento %06d xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n", i}'; }
+  d="$(mktemp -d)"; _mkx "$d"
+  { printf 'external_edges:\n  - from: "docs/onion/graph/b.kg.yaml#C_B"\n    to: C_T\n    edge_type: REFUTES\n'; _pad; } >> "$d/docs/onion/graph/a.kg.yaml"
+  git -C "$d" add -A
+  _ix "$d" "${helper}" --staged
+  if [ "$(wc -c < "$d/docs/onion/graph/a.kg.yaml")" -gt 65536 ] && [ "${xrc}" -eq 1 ] \
+     && grep -q $'^HARD\tCONTRADICAO\tdocs/onion/graph/a.kg.yaml\t.*refutes-unreconciled' <<< "${out}"; then
+    record_pass "kg-integridade: (ap) blob staged > 64 KB com REFUTES externo → rc 1 e HARD (sem SIGPIPE virando «não casou»)"
+  else record_fail "kg-integridade: (ap)" "blob grande escapou do --corpus (rc ${xrc}): ${out}"; fi
+  rm -rf "$d"
+  # (aq) RENAME staged (git mv a → a2) e o dependente b corrigido só no disco para citar a2 → o caminho antigo entra no
+  #      cruzamento (--no-renames) e sai HARD STAGED-DISCO-DIVERGE em b. Variante com b > 64 KB (o mesmo SIGPIPE).
+  local _big
+  for _big in 0 1; do
+    d="$(mktemp -d)"; _mkx "$d"
+    [ "${_big}" = 1 ] && { _pad >> "$d/docs/onion/graph/b.kg.yaml"; _cm "$d"; }
+    git -C "$d" mv docs/onion/graph/a.kg.yaml docs/onion/graph/a2.kg.yaml
+    sed -i 's#docs/onion/graph/a.kg.yaml#docs/onion/graph/a2.kg.yaml#' "$d/docs/onion/graph/b.kg.yaml"
+    _ix "$d" "${helper}" --staged
+    if [ "${xrc}" -eq 1 ] && grep -q $'^HARD\tSTAGED-DISCO-DIVERGE\t.*docs/onion/graph/b.kg.yaml' <<< "${out}"; then
+      record_pass "kg-integridade: (aq) rename staged + dependente corrigido só no disco (b grande=${_big}) → HARD STAGED-DISCO-DIVERGE"
+    else record_fail "kg-integridade: (aq) b grande=${_big}" "o rename escondeu o dependente divergente (rc ${xrc}): ${out}"; fi
+    rm -rf "$d"
+  done
   # (an) CONTROLE do (am): o filtro acusa só a dívida herdada de um grafo staged sem relação (c) e há WIP não staged em
   #      OUTRO grafo (b) → rc 0, sem STAGED-DISCO-DIVERGE (o WIP alheio não trava o commit).
   d="$(mktemp -d)"; _mkx "$d"
