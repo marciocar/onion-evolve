@@ -2,7 +2,7 @@
 branch: fix/cited-directive-reextract-2-1-345
 pr: pendente
 date: 2026-12-11
-reviewed_diff_sha256: dcc87b2ac82c9f24bdbb0363008292df8acefdd2b5de09a34a4a8a7db282898a
+reviewed_diff_sha256: 5718b6cf27a2166dc95e87940bf5c9cb3955a71411edc4ad104f03843bf09842
 reviewed_code_sha256: e120588e506fcb194e4ad902817dfdabe2060685d06aef1c7277f4095ce5850c
 reviewed_head: 08721f779
 findings_total: 9
