@@ -58239,7 +58239,7 @@ run_preflight_families_selftests() {
   #     6 de 188 famílias e a quebra só apareceu no CI. Diff que toca vendor/kg-ssot/ ⇒ a bancada sem --families (a
   #     completa), dizendo o porquê; diff fora dele segue seletivo. O preflight-run.sh é o REAL; seletor e bancada são
   #     de mentira. MUTANTE: o caminho do vendor trocado no pathspec deixa a subida seletiva — (m) morde.
-  _m_run() {  # $1=preflight-run.sh $2=arquivo stageado → "args<TAB>disse-o-porquê"
+  _m_run() {  # $1=preflight-run.sh $2=arquivo stageado [$3=1: ONION_SELFTEST_FULL=1] → "args|disse-o-porquê"
     local _md _a; _md="$(mktemp -d)"
     (
       cd "${_md}" && git init -q -b main && mkdir -p ops/testing .claude/validation vendor/kg-ssot/tools && cp "$1" ops/testing/preflight-run.sh
@@ -58249,7 +58249,7 @@ run_preflight_families_selftests() {
       git add -A && git -c user.email=t@t -c user.name=t commit -qm base && git update-ref refs/remotes/origin/main HEAD
       git switch -q -c feat/x && echo v2 > "$2" && git add -- "$2"
     ) >/dev/null 2>&1
-    local _mo; _mo="$(cd "${_md}" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL bash ops/testing/preflight-run.sh 2>&1)"
+    local _mo; _mo="$(cd "${_md}" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL ${3:+ONION_SELFTEST_FULL=1} bash ops/testing/preflight-run.sh 2>&1)"
     # separador '|', não tab: a completa não passa argumento, e o campo vazio some no IFS de branco. Bancada que não
     # rodou não grava args e sai NORAN, nunca a completa por omissão.
     printf '%s|%s\n' "$( [ -f "${_md}/args" ] && { _a="$(sed -n 1p "${_md}/args")"; printf '%s' "${_a:-FULL}"; } || printf NORAN)" "$(grep -q 'toca vendor/kg-ssot/' <<< "${_mo}" && echo sim || echo nao)"
@@ -58259,8 +58259,9 @@ run_preflight_families_selftests() {
     local _ma _mw _mca _mcw
     IFS='|' read -r _ma _mw < <(_m_run "${_run}" vendor/kg-ssot/tools/kg_gate.py)
     IFS='|' read -r _mca _mcw < <(_m_run "${_run}" outro.txt)
-    if [ "${_ma}" = FULL ] && [ "${_mw}" = sim ] && [[ "${_mca}" == *"--families shell_pipefail_robustness"* ]] && [ "${_mcw}" = nao ]; then
-      record_pass "preflight-families: (m) diff em vendor/kg-ssot/ ⇒ pré-voo COMPLETO, dizendo o porquê; fora dele segue seletivo"
+    # desde o SAC-1126 a completa vai em faixas: sem --families e COM --jobs auto (antes, sem argumento nenhum)
+    if [ "${_ma}" = "--jobs auto" ] && [ "${_mw}" = sim ] && [[ "${_mca}" == *"--families shell_pipefail_robustness"* ]] && [ "${_mcw}" = nao ]; then
+      record_pass "preflight-families: (m) diff em vendor/kg-ssot/ ⇒ pré-voo COMPLETO em faixas (--jobs auto), dizendo o porquê; fora dele segue seletivo"
     else record_fail "preflight-families: (m) subida de vendor" "vendor=[${_ma}] disse=${_mw} · fora=[${_mca}] disse=${_mcw}"; fi
     local _mmut; _mmut="$(mktemp)"
     sed 's#-- vendor/kg-ssot/ 2>#-- vendor/kg-ssot-MUT/ 2>#' "${_run}" > "${_mmut}"
@@ -58271,6 +58272,27 @@ run_preflight_families_selftests() {
       else record_fail "preflight-families: (m-MUT)" "o mutante ainda pediu a completa: [${_ma}]"; fi
     fi
     rm -f "${_mmut}"
+    # (n) A COMPLETA EM FAIXAS (SAC-1126, 2026-12-11): medido no #1877, a completa serial levou 2h20 e 5h10 (abortada)
+    #     contra 1h28 com --jobs auto. O ramo ONION_SELFTEST_FULL=1 (diff fora do vendor) também passa --jobs auto e
+    #     nenhum --families. MUTANTE (n-MUT): o `sel=(--jobs auto)` dos dois ramos completos trocado por `sel=()` (o
+    #     código de antes) ⇒ a completa volta serial nos dois ramos, e (m) e (n) mordem.
+    local _na _nw
+    IFS='|' read -r _na _nw < <(_m_run "${_run}" outro.txt 1)
+    if [ "${_na}" = "--jobs auto" ] && [ "${_nw}" = nao ]; then
+      record_pass "preflight-families: (n) ONION_SELFTEST_FULL=1 ⇒ a completa em faixas (--jobs auto, sem --families), não serial"
+    else record_fail "preflight-families: (n) completa pedida" "args=[${_na}] disse-vendor=${_nw} (esperado: --jobs auto, nao)"; fi
+    local _nmut; _nmut="$(mktemp)"
+    sed 's#^  sel=(--jobs auto); echo "pré-voo COMPLETO#  sel=(); echo "pré-voo COMPLETO#' "${_run}" > "${_nmut}"
+    if [ "$(grep -c '^  sel=(); echo "pré-voo COMPLETO' "${_nmut}")" != 2 ]; then
+      record_fail "preflight-families: (n-MUT) setup" "a mutação não trocou os 2 ramos completos (âncora mudou?)"
+    else
+      IFS='|' read -r _ma _mw < <(_m_run "${_nmut}" vendor/kg-ssot/tools/kg_gate.py)
+      IFS='|' read -r _na _nw < <(_m_run "${_nmut}" outro.txt 1)
+      if [ "${_ma}" = FULL ] && [ "${_na}" = FULL ]; then
+        record_pass "preflight-families: (n-MUT) sem o --jobs nos ramos completos a completa volta serial nos dois — (m) e (n) são load-bearing"
+      else record_fail "preflight-families: (n-MUT)" "o mutante não voltou serial: vendor=[${_ma}] full=[${_na}]"; fi
+    fi
+    rm -f "${_nmut}"
   else record_skip "preflight-families: (m) ops/testing/preflight-run.sh ausente (adotante) → pulado"; fi
   unset -f _m_run
 
@@ -60172,8 +60194,9 @@ PYMS
   # deixa o caso REPROVAR em vez de matar a bancada (achado do mutante "checkpoint de volta", 2026-10-15)
   local a1 a2 a3; a1="$(sed -n 1p "${s}/args.log" 2>/dev/null)" || true; a2="$(sed -n 2p "${s}/args.log" 2>/dev/null)" || true
   a3="$(sed -n 3p "${s}/args.log" 2>/dev/null)" || true
-  if [ "${a1}" = "ARGS:--families fam_x" ] && [ "${a2}" = "ARGS:" ] && grep -q 'a completa é do CI' "${s}/o1" && grep -q 'pré-voo COMPLETO pedido' "${s}/o2"; then
-    record_pass "machine-slots: (g) pr-finalize SEM checkpoint: pré-voo = famílias alteradas (a completa é do CI); ONION_SELFTEST_FULL=1 ⇒ completa, declarada"
+  # desde o SAC-1126 a completa vai em faixas: sem --families e COM --jobs auto (antes, sem argumento nenhum)
+  if [ "${a1}" = "ARGS:--families fam_x" ] && [ "${a2}" = "ARGS:--jobs auto" ] && grep -q 'a completa é do CI' "${s}/o1" && grep -q 'pré-voo COMPLETO pedido' "${s}/o2"; then
+    record_pass "machine-slots: (g) pr-finalize SEM checkpoint: pré-voo = famílias alteradas (a completa é do CI); ONION_SELFTEST_FULL=1 ⇒ completa em faixas (--jobs auto), declarada"
   else record_fail "machine-slots: (g) pr-finalize" "args1=[${a1}] args2=[${a2}]; $( { tail -2 "${s}/o1" 2>/dev/null || true; grep -h 'pré-voo' "${s}/o1" "${s}/o2" || true; } | tr '\n' '|' | cut -c1-400)"; fi
   if [ -z "${a3}" ] && grep -q 'PULADO pelo cache' "${s}/o3"; then
     record_pass "machine-slots: (g2) pr-finalize: a re-rodada com a mesma árvore pula o pré-voo pelo cache e diz"
