@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:dac2c53a081ad692 -->
+<!-- translation-of: docs/manual/05-tools.md sha256:4f90ed47d9e31868 -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -360,6 +360,38 @@ rc 0, com o pedido de travar o ganho. Rode `--update` no mesmo PR para a dívida
 | `--area-policy-digest sha256:HEX\|@ARQ` | Só com `--area-policy`. O digest que a política tem de ter, como o `kg_policy.py digest ARQ` o imprime, dado como valor ou como `@ARQ`, um arquivo commitado que o guarda numa linha. A política com outro digest, o valor malformado e a opção sem `--area-policy` são entrada quebrada (rc 2); veja *Fixar a política* abaixo |
 | `--no-default-excludes` | Desliga os excluídos padrão (e aí as fixtures do vendor entram no corpus) |
 | `--repo DIR` · `--baseline ARQ` | Outro repositório, outra base |
+
+### Conferir o que o commit leva: `--staged` (4.70.0)
+
+O `--staged` é o modo do pre-commit. Ele lê os grafos do **índice do git**, nunca do disco, então julga o que o commit
+vai levar, e reprova (rc 1) em três casos:
+
+- um grafo staged que falha no MUST, com toda ponta externa resolvida contra o corpus **do índice**;
+- um grafo que não está staged mas cita um staged por `external_edges` (um dependente reverso) e fica com
+  `integrity.dangling-external`: renomear ou apagar um nó, ou apagar ou mover um grafo, quebra os grafos que apontam
+  para ele, e validar só os arquivos alterados nunca vê isso. No dependente reverso só esse código é cobrado: a dívida
+  antiga dele não é do commit;
+- um nó tocado desde o `HEAD` que carrega a dívida do `--touched` (e do `--profile`, quando dado).
+
+Ele julga o índice inteiro a partir da raiz do repositório git, aonde quer que o `--repo` aponte, porque a ponta externa é relativa à raiz (então os globs do `--exclude` também casam com caminhos a partir da raiz). Quando o índice não muda nenhum grafo, ele para antes de ler o corpus. As opções que ele ainda não aplica
+(`--sources`, `--private-repos`, as conferências de classificação, `--rituals-overdue`) são entrada quebrada (rc 2),
+nunca ignoradas.
+
+```bash
+python3 -I vendor/kg-ssot/tools/kg_gate.py --staged
+```
+
+Com o framework [pre-commit](https://pre-commit.com), o espelho leva o `.pre-commit-hooks.yaml` (ele não está no kit vendorizado); o hook roda em todo
+commit (um grafo apagado não é arquivo staged, e o hook ainda tem de rodar), sem nomes de arquivo:
+
+```yaml
+- repo: https://github.com/marciocar/kg-ssot
+  rev: kg-ssot-v4.70.0
+  hooks:
+    - id: kg-gate-staged
+```
+
+O CI segue com o gate inteiro: o `--staged` julga o commit, a catraca julga o corpus.
 
 ### O repositório privado citado sem o marcador: `--private-repos` (4.51.0)
 
@@ -1452,7 +1484,7 @@ alvo.kg.yaml  EV_A  evidence/confirmed/DEV imp=3  A evidência sintética que su
 | `--around ID` | A vizinhança: `<caminho>#<id>`, ou um id único no corpus; `--depth`, `--edge-type` (repetível), `--direction out\|in\|both` |
 | `--sort corpus\|impact\|attention` | A ordem do corpus, o impacto declarado ou a atenção (impacto × confiança × fator do status × (1 + grau), o valor do radar) |
 | `--limit N` e `--cursor C` | A página (até 1000) e o cursor da próxima, que vale para a mesma consulta sobre o mesmo corpus |
-| `--fields GLOB` | Chaves do nó que saem em `extra`, como estão no grafo: `--fields 'x_*'` |
+| `--fields GLOB` | Chaves do nó que saem em `extra`, como estão no grafo: `--fields 'x_*'`; na saída humana, uma linha recuada `chave: valor` por campo abaixo do nó |
 | `--narrative` | Inclui a narrative de cada nó |
 | `--format json` | O formato estável `kg-ssot.query/1`; o `kg-ssot.query/2` com `--due`, que acrescenta `due_on` e `days_late` (`spec/query.schema.json`) |
 

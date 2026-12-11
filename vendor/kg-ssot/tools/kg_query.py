@@ -2165,6 +2165,13 @@ def human(res):
         late = "" if "due_on" not in n else "  " + _("[due {due_on}, {days} day(s) late]").format(
             due_on=n["due_on"], days=n["days_late"])
         lines.append(f"{n['file']}  {n['id']}  {tag}{imp}{pos}{late}  {label[:160]}")
+        # os campos do --fields (SAC-1058): uma linha recuada por campo, antes das arestas; a mesma fonte do JSON (extra)
+        # e do brief, com a chave e o valor em uma linha e o valor cortado em 160 caracteres com reticências
+        for k, v in (n.get("extra") or {}).items():
+            text = " ".join((v if isinstance(v, str) else
+                             json.dumps(_plain(v), ensure_ascii=False, sort_keys=True, default=str)).split())
+            key = " ".join(str(k).split())  # a chave também numa linha: uma chave com \n forjaria um nó na saída
+            lines.append(f"    {key}: {text if len(text) <= 160 else text[:159] + '…'}".rstrip())
         for e in n["out"]:
             t = e["to"]
             where = "" if t["file"] == n["file"] else f"{t['file']}#"

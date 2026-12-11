@@ -359,6 +359,37 @@ rc 0, with a request to lock in the gain. Run `--update` in the same PR so the d
 | `--no-default-excludes` | Turns off the default excludes (and then the vendor fixtures enter the corpus) |
 | `--repo DIR` · `--baseline FILE` | Another repository, another baseline |
 
+### Check what the commit carries: `--staged` (4.70.0)
+
+`--staged` is the pre-commit mode. It reads the graphs from the **git index**, never from the disk, so it judges what
+the commit will carry, and it fails (rc 1) on three things:
+
+- a staged graph that fails the MUST, with every external end resolved against the corpus **of the index**;
+- a graph that is not staged but cites a staged one by `external_edges` (a reverse dependent) and is left with
+  `integrity.dangling-external`: renaming or deleting a node, or deleting or moving a graph, breaks the graphs that
+  point at it, and validating only the changed files never sees that. In a reverse dependent only that code is charged:
+  its older debt is not the commit's;
+- a node touched since `HEAD` that carries the debt of `--touched` (and of `--profile`, when given).
+
+It judges the whole index from the root of the git repository, wherever `--repo` points, because external ends are relative to the root (so `--exclude` globs match paths from the root too). When the index changes no graph, it stops before reading the corpus. Options it does not apply yet (`--sources`,
+`--private-repos`, the classification checks, `--rituals-overdue`) are broken input (rc 2), never ignored.
+
+```bash
+python3 -I vendor/kg-ssot/tools/kg_gate.py --staged
+```
+
+With the [pre-commit](https://pre-commit.com) framework, the mirror carries `.pre-commit-hooks.yaml` (it is not in the vendored kit); the hook runs on
+every commit (a deleted graph is not a staged file, and the hook still has to run), with no file names:
+
+```yaml
+- repo: https://github.com/marciocar/kg-ssot
+  rev: kg-ssot-v4.70.0
+  hooks:
+    - id: kg-gate-staged
+```
+
+The CI keeps the full gate: `--staged` judges the commit, the ratchet judges the corpus.
+
 ### A private repository cited without the marker: `--private-repos` (4.51.0)
 
 The contract (v4.22, chapter 4) gives a public graph the `private-cite:<id>` marker for a node in a private repository,
@@ -1477,7 +1508,7 @@ alvo.kg.yaml  EV_A  evidence/confirmed/DEV imp=3  A evidência sintética que su
 | `--around ID` | The neighborhood: `<path>#<id>`, or an id that is unique in the corpus; `--depth`, `--edge-type` (repeatable), `--direction out\|in\|both` |
 | `--sort corpus\|impact\|attention` | Corpus order, declared impact, or attention (impact × confidence × status factor × (1 + degree), the radar's value) |
 | `--limit N` and `--cursor C` | The page (up to 1000) and the cursor for the next one, valid for the same query over the same corpus |
-| `--fields GLOB` | Node keys that come out in `extra`, as they are in the graph: `--fields 'x_*'` |
+| `--fields GLOB` | Node keys that come out in `extra`, as they are in the graph: `--fields 'x_*'`; in the human output, one indented `key: value` line per field under the node |
 | `--narrative` | Includes each node's narrative |
 | `--format json` | The stable `kg-ssot.query/1` format; `kg-ssot.query/2` with `--due`, which adds `due_on` and `days_late` (`spec/query.schema.json`) |
 

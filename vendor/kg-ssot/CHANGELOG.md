@@ -10,6 +10,36 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.70.0] - 2026-12-11
+
+No contract change (it stays v4.33) and no verdict change for any existing command: the gate gains a mode for the
+pre-commit, and the human output of `kg_query --fields` shows the fields asked for. The contract identity does not
+change, and the gate brings no ratchet debt to accept. Two things a consumer can see: `kg_gate.py --staged` is new (it
+reads the git index, judges the graphs that cite a staged one, and goes with a `.pre-commit-hooks.yaml` that the mirror
+carries), and the human output of `kg_query` gains one indented line per field when `--fields` is given.
+
+### Added
+
+- **`kg_gate --staged`, the pre-commit mode.** It judges what the commit carries, read from the git index and never
+  from the disk: the MUST of each staged graph against the corpus of the index, the broken external end
+  (`integrity.dangling-external`) in every graph that cites a staged one by `external_edges` (a reverse dependent), and
+  the debt of the nodes touched since `HEAD` (with `--profile`, when given). Validating only the changed files missed
+  the edge that arrives: renaming or deleting a node broke the graphs that point at it with every check green. A
+  reverse dependent pays only that code, never its older debt. With no graph staged it stops before reading the corpus;
+  an option it does not apply yet is rc 2. Measured on a corpus of 1365 graphs with 5 staged: about 6 s.
+- **`.pre-commit-hooks.yaml`** (hook `kg-gate-staged`, `pass_filenames: false`, `always_run: true`) and the
+  installable shim `pyproject.toml` it needs, which pins the `kg-ssot` package of the release; `kg_hygiene.py` checks
+  the pin against `spec/release.json`. Both go to the mirror only (the pre-commit framework reads the hook from there), not to the vendored kit, and the hook's dependencies install without hash pinning.
+
+### Fixed
+
+- **`kg_query --fields` in the human output.** Until 4.69.0 the fields asked for came out only in `--format json` (in
+  `extra`) and in `--format brief`; the human output printed the node and its edges and dropped them, so the
+  `parked-triggers` and `dissect-triggers` recipes hid the trigger they exist to show. Now each matched field comes out
+  on an indented line under the node, before its edges (`    key: value`), with the key and the value on one line and the value cut
+  at 160 characters with an ellipsis. **Visible change:** the human output gains these lines only when `--fields` is given; the node line, the JSON
+  and the brief form do not change.
+
 ## [4.69.0] - 2026-12-09
 
 No contract change (it stays v4.33) and no verdict change: the reader teaches at run time, and the migrator gains a verb

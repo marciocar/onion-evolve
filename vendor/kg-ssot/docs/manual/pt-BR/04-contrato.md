@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/04-contract.md sha256:cb14a19a560eaa85 -->
+<!-- translation-of: docs/manual/04-contract.md sha256:f1fc24a269aecae5 -->
 # 4. O contrato
 
 [English](../04-contract.md) | **Português (Brasil)**
@@ -195,6 +195,7 @@ rótulo de versão próprio (v4.4 na 4.11.0, v4.5 na 4.12.0, v4.6 na 4.13.0, v4.
 | 4.29 | Contrato v4.15, sem mudança. O extra `rdf` lê a exportação PROV, e o `kg_prov_export.py --full` exporta o documento inteiro; na 4.29.1, a ponta de aresta malformada vai como literal |
 | 4.30 | Contrato v4.15, sem mudança. A skill de agente (`skills/kg-ssot/`, formato Agent Skills) e o marketplace de plugin do Claude Code |
 | 4.31 | Contrato v4.15, sem mudança. O site de documentação e a demo, publicados só no repositório público (`mirror_only`); na 4.31.1, o site renderiza os blocos de código |
+| 4.70 | Contrato v4.33, sem mudança. O gate ganha o `--staged`, o modo do pre-commit: julga o que o índice do git leva, nunca o disco, os grafos staged e os grafos que os citam por `external_edges`, com a dívida dos nós tocados; o espelho leva o `.pre-commit-hooks.yaml`; a saída humana do `kg_query --fields` mostra os campos: nenhum veredito muda (1052 casos) |
 | 4.69 | Contrato v4.33, sem mudança. O leitor ensina em execução: o `kg_validate.py --explain CÓDIGO` explica um código sem ler arquivo, e o `kg_schema_help` do MCP aceita um `node_type`; o `kg_migrate.py dates plan|apply` põe aspas nas datas ISO dos lugares de data do contrato; a receita `dissect-triggers`; o `--json OUT` recusa um grafo ou um arquivo lido como destino (rc 2), e o `message` dos códigos `integrity.dangling-*` muda de texto, com o mesmo código e rc: nenhum veredito muda (1052 casos) |
 | 4.68 | Contrato v4.33, sem mudança. O `kg_query` (capítulo 5): receitas com nome (`--recipe`, do `spec/kg-query-recipes.json`), o `--ids-file` e o `--exclude-ids-file`, a comparação de números e os campos do núcleo no `--where`, e o `--format brief`; o `--edge-type` desconhecido agora dá rc 2 em vez de rc 0 com só o nó do centro: nenhum veredito muda (1052 casos) |
 | 4.67 | Contrato v4.33, sem mudança. O leitor explica mais: todo código MUST da suíte de conformidade sai com dica, lida do schema que julgou o texto quando não há dica escrita à mão; a dica dos cinco códigos do `strict-1` aparece no SHOULD e no `kg_gate.py --touched`; um exemplo mínimo por tipo de nó em `spec/examples/`, também casos positivos da suíte; e, no manual, qual peça cobra o quê, a receita de editar um grafo com segurança e [Não há v5](#não-há-v5): nenhum veredito muda (1052 casos) |

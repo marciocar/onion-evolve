@@ -1,9 +1,7 @@
 {
   "graph": "docs/onion/graph/inference-contract-audit-2026-07.kg.yaml",
   "id": "inference-contract-audit-2026-07",
-  "must": [
-    "form.required.node.provenance"
-  ],
+  "must": [],
   "nodes": {
     "A_ADMISSION_CRUMB": "229486cefb9719882db9915c49589389",
     "A_CONTRACT_KB": "a7065a5d8c8b712658324a6083b135c5",
@@ -15,9 +13,9 @@
     "D_ADMISSION_RULE": "cc1aec2c03550f63d81a5295590a0269",
     "D_CONTRACT_IS_AUTHORITY": "dfce815b3dd137f6b12f9a1ad88026cb",
     "D_HONEST_LIMITS": "ee6f671a86d0c48b7d2a532d8a87383b",
-    "E_VERIFY_APPROVED": "4216f3b4192058a51f24edbd390b3908",
+    "E_VERIFY_APPROVED": "c83d82f68323b4a521940d674fff7659",
     "E_VERIFY_BACKGROUND_BLINDSPOT": "2f84e8297d5f394644b15253ab0a9093",
-    "E_VERIFY_RECIPIENT": "f321b55177c11d83ea40cedf01b85a4c",
+    "E_VERIFY_RECIPIENT": "f42208d07f7b386388f7f8192dd69817",
     "E_VERIFY_UNPROVEN_MECHANISM": "b7b13c42bbf940fcf0c1ea5d908158b6",
     "Q_INFERENCE_GATE": "c29f68d2f67936520bcce79af8314985"
   },

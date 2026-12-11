@@ -10,6 +10,36 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.70.0] - 2026-12-11
+
+Sem mudança de contrato (ele segue v4.33) e sem mudança de veredito em nenhum comando que já existia: o gate ganha um
+modo para o pre-commit, e a saída humana do `kg_query --fields` mostra os campos pedidos. A identidade do contrato não
+muda, e o gate não traz dívida de catraca para aceitar. Duas coisas que um consumidor vê: o `kg_gate.py --staged` é
+novo (lê o índice do git, julga os grafos que citam um staged e vem com um `.pre-commit-hooks.yaml` que o espelho
+leva), e a saída humana do `kg_query` ganha uma linha recuada por campo quando o `--fields` é dado.
+
+### Adicionado
+
+- **`kg_gate --staged`, o modo do pre-commit.** Ele julga o que o commit leva, lido do índice do git e nunca do disco:
+  o MUST de cada grafo staged contra o corpus do índice, a ponta externa quebrada (`integrity.dangling-external`) em
+  todo grafo que cita um staged por `external_edges` (um dependente reverso), e a dívida dos nós tocados desde o `HEAD`
+  (com o `--profile`, quando dado). Validar só os arquivos alterados perdia a aresta que chega: renomear ou apagar um nó
+  quebrava os grafos que apontam para ele com toda conferência verde. O dependente reverso paga só esse código, nunca a
+  dívida antiga dele. Sem nenhum grafo staged, ele para antes de ler o corpus; uma opção que ele ainda não aplica sai rc 2.
+  Medido num corpus de 1365 grafos com 5 staged: cerca de 6 s.
+- **`.pre-commit-hooks.yaml`** (hook `kg-gate-staged`, `pass_filenames: false`, `always_run: true`) e o calço
+  instalável `pyproject.toml` de que ele precisa, que fixa o pacote `kg-ssot` da release; o `kg_hygiene.py` confere o pin
+  contra o `spec/release.json`. Os dois vão só ao espelho (o framework pre-commit lê o hook de lá), não ao kit vendorizado, e as dependências do hook instalam sem pin por hash.
+
+### Corrigido
+
+- **`kg_query --fields` na saída humana.** Até a 4.69.0 os campos pedidos só saíam no `--format json` (em `extra`) e no
+  `--format brief`; a saída humana imprimia o nó e as arestas e os deixava de fora, e as receitas `parked-triggers` e
+  `dissect-triggers` escondiam o gatilho que existem para mostrar. Agora cada campo casado sai numa linha recuada abaixo
+  do nó, antes das arestas (`    chave: valor`), com a chave e o valor numa linha e o valor cortado em 160
+  caracteres com reticências. **Mudança visível:** a
+  saída humana ganha essas linhas só quando o `--fields` é dado; a linha do nó, o JSON e a forma curta não mudam.
+
 ## [4.69.0] - 2026-12-09
 
 Sem mudança de contrato (segue v4.33) e sem mudança de veredito: o leitor ensina em execução, e o migrador ganha um verbo

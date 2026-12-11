@@ -351,6 +351,10 @@ Since 4.24, a vendor brought by `update --ref` (the bench before a tag) is not a
 give **rc 1** on it unless you pass `--allow-unreleased`, and the gate never writes the baseline from one. Keep that
 option in the bench command, never in the CI that guards your releases.
 
+Before the commit (since 4.70): `kg_gate.py --staged` judges what the git index carries, the staged graphs and the
+graphs that cite them by `external_edges`, in a pre-commit hook; the mirror brings `.pre-commit-hooks.yaml` for the
+pre-commit framework (manual, chapter 5, "Check what the commit carries"). It does not replace the CI step.
+
 ## 4. Update the tag
 
 The PR that changes the tag does three things:
@@ -460,6 +464,17 @@ MUST without SHOULD debt are recorded by `python3 -I -B vendor/kg-ssot/tools/kg_
 the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
+
+From `kg-ssot-v4.69.0` to `kg-ssot-v4.70.0`, nothing is required for the gate: the contract (v4.33), its identity and
+the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. Two things change for
+you. `tools/kg_gate.py` gains `--staged`, the pre-commit mode: it judges what the git index carries, the staged graphs
+and the graphs that cite them by `external_edges`, and never reads the disk; the mirror carries a
+`.pre-commit-hooks.yaml` for the pre-commit framework (manual, chapter 5, "Check what the commit carries"). And the
+human output of `tools/kg_query.py --fields` shows each field asked for on an indented line under the node; the JSON
+and the brief form do not change. In the `gate` profile, `tools/kg_gate.py`, `tools/kg_query.py`, `locale/`,
+`ADOPTING.md`, `spec/release.json` and the table `spec/kg-contract-identities.json` (which gains the tag 4.70.0 on the
+4.33 identity) change, and the vendor brings no new file. Bring the release with `python3 -I -B
+vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.70.0 --source https://github.com/marciocar/kg-ssot`.
 
 From `kg-ssot-v4.68.0` to `kg-ssot-v4.69.0`, nothing is required for the gate: the contract (v4.33), its identity and
 the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. What changes for you

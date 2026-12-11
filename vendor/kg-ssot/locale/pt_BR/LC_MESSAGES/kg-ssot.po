@@ -6477,3 +6477,30 @@ msgstr "A chave legada on da aresta é um id que não é nó deste arquivo."
 #: tools/kg_validate.py
 msgid "--json {path}: cannot write: {error}"
 msgstr "--json {path}: não dá para gravar: {error}"
+
+msgid "GATE BROKEN  --staged does not go with --touched, --base, --update, --baseline, --granularity, --accept-regression or --strict-identity"
+msgstr "GATE QUEBRADO  --staged não vai com --touched, --base, --update, --baseline, --granularity, --accept-regression nem --strict-identity"
+
+msgid "another mode, for the pre-commit: judges what the git index carries, never the disk; fails when a staged graph fails the MUST against the corpus of the index, when a graph that cites a staged one by external_edges is left with integrity.dangling-external, or when a node touched since HEAD carries the debt of --touched (v4.70)"
+msgstr "outro modo, para o pre-commit: julga o que o índice do git leva, nunca o disco; reprova quando um grafo staged falha no MUST contra o corpus do índice, quando um grafo que cita um staged por external_edges fica com integrity.dangling-external, ou quando um nó tocado desde o HEAD carrega a dívida do --touched (v4.70)"
+
+msgid "graph in the git index is not readable as UTF-8: {name}"
+msgstr "grafo no índice do git que não se lê como UTF-8: {name}"
+
+msgid "no commit yet"
+msgstr "sem commit ainda"
+
+msgid "· --staged: strict profile {profile} applied ({count} codes: {codes})"
+msgstr "· --staged: perfil estrito {profile} aplicado ({count} códigos: {codes})"
+
+msgid "· --staged: {staged} staged graph(s) and {reverse} reverse dependent(s) judged from the git index (base {base})"
+msgstr "· --staged: {staged} grafo(s) staged e {reverse} dependente(s) reverso(s) julgados pelo índice do git (base {base})"
+
+msgid "✗ staged check fails MUST: {graph}: {codes}"
+msgstr "✗ o staged falha no MUST: {graph}: {codes}"
+
+msgid "GATE BROKEN  --staged does not apply {options} yet: run them in their own invocation"
+msgstr "GATE QUEBRADO  --staged ainda não aplica {options}: rode essas opções numa chamada própria"
+
+msgid "✗ reverse dependent left with integrity.dangling-external: {graph} cites {ends}, which the commit removes"
+msgstr "✗ dependente reverso fica com integrity.dangling-external: {graph} cita {ends}, que o commit remove"
