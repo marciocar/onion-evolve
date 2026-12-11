@@ -58250,8 +58250,9 @@ run_preflight_families_selftests() {
       git switch -q -c feat/x && echo v2 > "$2" && git add -- "$2"
     ) >/dev/null 2>&1
     local _mo; _mo="$(cd "${_md}" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL ${3:+ONION_SELFTEST_FULL=1} bash ops/testing/preflight-run.sh 2>&1)"
-    # separador '|', não tab: a completa não passa argumento, e o campo vazio some no IFS de branco. Bancada que não
-    # rodou não grava args e sai NORAN, nunca a completa por omissão.
+    # separador '|', não tab: a completa SERIAL (o motor antes do SAC-1126, e o mutante (n-MUT)) não passa argumento,
+    # vira FULL aqui, e o campo vazio sumiria no IFS de branco. Bancada que não rodou não grava args e sai NORAN, nunca
+    # a completa por omissão.
     printf '%s|%s\n' "$( [ -f "${_md}/args" ] && { _a="$(sed -n 1p "${_md}/args")"; printf '%s' "${_a:-FULL}"; } || printf NORAN)" "$(grep -q 'toca vendor/kg-ssot/' <<< "${_mo}" && echo sim || echo nao)"
     rm -rf "${_md}"
   }

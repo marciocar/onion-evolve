@@ -5,7 +5,7 @@ meta:
   baseline: "2026-11-30"
   review_after: "2026-12-30"   # 30d: o que move esta decisão é FERRAMENTA (merge queue e rulesets do GitHub,
                                # o runner hospedado) e a forma da bancada, que muda a cada leva de PRs.
-  # ═══ TETO: 14 NÓS ═══ (13 usados; o teto subiu de 10 no realinhamento de 2026-12-02: a suspensão do trem e as
+  # ═══ TETO: 14 NÓS ═══ (14 usados; o 14º é a completa em faixas do SAC-1126, 2026-12-11; o teto subiu de 10 no realinhamento de 2026-12-02: a suspensão do trem e as
   # três peças de 02/12 entraram, cada uma com o card do Linear no trace)
   # SAC-625 (Linear), pedido do maestro em 2026-11-30: acelerar o caminho do merge ao CI no core, mantendo a
   # qualidade, a eficiência e a eficácia. Este grafo guarda a MEDIÇÃO de antes, o mapa das causas e a ordem
@@ -214,6 +214,17 @@ nodes:
     label: "Peça de 02/12, PR empilhado no #1818: o --maestro do merge-serial vale para o lote nomeado, com o veto do MOAT na linha da série; o selo na fórmula antiga se converte com prova; e o «pendente» só carimba o código do reviewed_head que o refutador leu."
     narrative: "Medido antes: sem a linha ato do merge-serial no ops/moat-targets.tsv, a sessão passava o hook com --maestro e o repassava a um filho que o hook não vê. O recarimbo da fórmula (onion_r56_reseal_legacy, ops/residue-reseal.sh e o pr-finalize antes do rebase) troca o curativo à mão do #1791, #1802 e #1811. O selo honesto cura o #1816: a cura e a edição à mão que entraram depois do refutador saíam carimbadas."
     trace: "https://linear.app/sacola/issue/SAC-651 https://linear.app/sacola/issue/SAC-650"
+  - id: C_PECA_COMPLETA_EM_FAIXAS_2026_12_11
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    verified_at: "2026-12-11"
+    verified_against: "card SAC-1126 lido por tm.sh em 2026-12-11; famílias preflight_families (m, n, n-MUT) e machine_slots (g) da bancada, com o preflight-run.sh de origin/main reprovando (m) e (n)"
+    label: "Peça de 11/12 (SAC-1126): o pré-voo COMPLETO local, comprado pela subida de vendor ou pedido por ONION_SELFTEST_FULL=1, passa --jobs auto à bancada em vez de rodar serial; os workers seguem sob as vagas da máquina."
+    narrative: "Declarado no card (não medido por esta peça): no #1877 a completa serial levou 2h20 e 5h10 (abortada), contra 1h28 com --jobs auto; meta 45 min. A rodada completa paralela desta peça ficou NÃO MEDIDA: largou com carga 7,5, esperou vaga pesada do lease e a carga da máquina passou de 15 (runners de CI e outras bancadas), e a regra manda parar. O tempo real se mede na próxima subida de vendor."
+    trace: "https://linear.app/sacola/issue/SAC-1126"
 edges:
   - from: E_MEDICAO_ESPERAS_POS_REBASE_2026_11_30
     to: Q_MERGE_ACCEL_2026_11
@@ -257,3 +268,6 @@ edges:
   - from: C_PECA_PALAVRA_POR_LOTE_E_SELO_HONESTO_2026_12_02
     to: D_MERGE_ACCEL_ORDEM_2026_11
     edge_type: SUPPORTS
+  - from: C_PECA_COMPLETA_EM_FAIXAS_2026_12_11
+    to: C_PECA_FAIL_FAST_E_BANCADA_DE_VENDOR_2026_12_02
+    edge_type: TRACES_TO
