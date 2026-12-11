@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:a45d9da79771d562 -->
+<!-- translation-of: ADOPTING.md sha256:2a190a8bb4f5332b -->
 # Adotar o contrato KG-SSOT
 
 [English](ADOPTING.md) | **Português (Brasil)**
@@ -354,6 +354,10 @@ Desde a 4.24, o vendor trazido pelo `update --ref` (a bancada antes da tag) não
 `kg_gate.py` dão **rc 1** nele sem o `--allow-unreleased`, e o gate nunca grava a base a partir de um. Deixe essa
 opção no comando da bancada, nunca no CI que guarda as suas releases.
 
+Antes do commit (desde a 4.70): o `kg_gate.py --staged` julga o que o índice do git leva, os grafos staged e os grafos
+que os citam por `external_edges`, num hook de pre-commit; o espelho traz o `.pre-commit-hooks.yaml` para o framework
+pre-commit (manual, capítulo 5, «Conferir o que o commit leva»). Ele não substitui o passo de CI.
+
 ## 4. Atualizar a tag
 
 O PR que muda a tag faz três coisas:
@@ -461,6 +465,17 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.69.0` para a `kg-ssot-v4.70.0`, nada é obrigatório para o gate: o contrato (v4.33), a sua identidade e
+os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida de catraca para aceitar. Duas coisas mudam
+para você. O `tools/kg_gate.py` ganha o `--staged`, o modo do pre-commit: ele julga o que o índice do git leva, os
+grafos staged e os grafos que os citam por `external_edges`, e nunca lê o disco; o espelho leva um
+`.pre-commit-hooks.yaml` para o framework pre-commit (manual, capítulo 5, «Conferir o que o commit leva»). E a saída
+humana do `tools/kg_query.py --fields` mostra cada campo pedido numa linha recuada abaixo do nó; o JSON e a forma curta
+não mudam. No perfil `gate`, mudam o `tools/kg_gate.py`, o `tools/kg_query.py`, o `locale/`, o `ADOPTING.md`, o
+`spec/release.json` e a tabela `spec/kg-contract-identities.json` (que ganha a tag 4.70.0 na identidade 4.33), e o
+vendor não traz arquivo novo. Traga a release com `python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag
+kg-ssot-v4.70.0 --source https://github.com/marciocar/kg-ssot`.
 
 Da `kg-ssot-v4.68.0` para a `kg-ssot-v4.69.0`, nada é obrigatório para o gate: o contrato (v4.33), a sua identidade e
 os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida a aceitar na catraca. O que muda para você

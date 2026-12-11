@@ -4,9 +4,7 @@
   "inherited": {
     "integrity.web-evidence-without-valid-from": 10
   },
-  "must": [
-    "form.required.node.provenance"
-  ],
+  "must": [],
   "nodes": {
     "AR_SYNTHESIS_ONDA_DERIVADA_1001": "9f05fd75cd742bbe0557dca7d23331b2",
     "C_OPCAO_A_ACOPLAR_AO_QUE_JA_SE_PAGA": "494ad5acaae6d5d9e232851dbac01fb5",
@@ -25,7 +23,7 @@
     "E_CORPUS_O_QUE_AS_RODADAS_DE_HOJE_JA_MEDIRAM": "a04fbb962b1185e34f4e9d3b60139b80",
     "E_HALOFY_OCUPA_POSICAO_META": "ac0258ed5ba7af469305978d3faa5028",
     "E_INSTRUCTION_BLOAT_EM_CAUTION": "67a8ef229c2bf2c241ac73b11b6d8e8a",
-    "E_LACUNAS_ONDA_DERIVADA_1001": "1c54ffa4cbcb6a49a1304bb5070d1bac",
+    "E_LACUNAS_ONDA_DERIVADA_1001": "83d2a7fa0665232b6f113815b81e3231",
     "E_MEDIDO_BLOAT_DO_PROPRIO_CORE_1001": "8fc4d56001ba64a6457ca297fdf7e02c",
     "E_MEDIDO_CANAL_DE_PLUGIN_JA_CONSTRUIDO_1001": "a1c146542b2eb76716945487f659e8d4",
     "E_MERCADO_ONDA_DERIVADA_1001": "9367b8da14cf6822b919b621c98178d1",
