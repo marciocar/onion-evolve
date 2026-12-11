@@ -55,7 +55,23 @@
 # o alvo desta regra é o ACERVO do repo, e o pre-commit roda depois do `git add`. Se o gap
 # doer, a cura é `find` + filtro de `.git/`, não um segundo gate.
 #
-# Uso : bash .claude/validation/kg-radar-integrity.sh [<repo_root>] [--format tsv]
+# ═══ A PONTA EXTERNA E O MODO --staged (2026-12-11, SAC-1094) ═══
+# Até aqui a chamada única ia SEM `--corpus`, e sem ele o leitor nem emite `integrity.dangling-external`:
+# renomear um nó citado por `external_edges` de OUTRO grafo passava verde (medido: rc 0 e 0 linhas; com
+# `--corpus`, o código MUST). Agora o modo completo (CI e lint) passa `--corpus <repo>` e o código está no
+# HARD_MUST. O custo medido no corpus de 299 grafos: ~17 s sem, ~20 s com.
+# O pre-commit (ONION_KG_INTEGRITY_STAGED=1, exportado ao lint pelo .githooks/pre-commit) chama `--staged`:
+#   1. `kg_gate.py --staged` (kg-ssot 4.70) com os --exclude do CI (fonte única: .claude/utils/kg/kg-gate-excludes.sh)
+#      julga o que o ÍNDICE carrega: o MUST dos grafos staged contra o corpus do índice e a ponta externa quebrada
+#      nos dependentes reversos (quem cita um staged), que é a aresta que CHEGA e que validar só os alterados não via.
+#      A decisão é o rc (0 limpo, 1 HARD); as linhas ✗ só ilustram a mensagem.
+#   2. a régua da casa (HARD_MUST, escalada do REFUTES, SOFT, modo proposta, radar de quem não parseia) roda só nos
+#      grafos staged, sem `--corpus` (a ponta externa já é do passo 1).
+#   Sem o kg_gate.py, sem o modo (vendor anterior à 4.70) ou rc fora de 0/1, o modo completo roda inteiro, com um
+#   SOFT que diz por quê: nunca verde por ausência. LIMITE declarado: um REFUTES vindo de grafo staged sobre nó de
+#   grafo NÃO staged fica para o CI (modo completo).
+#
+# Uso : bash .claude/validation/kg-radar-integrity.sh [<repo_root>] [--format tsv] [--staged]
 # TSV : sev<TAB>tag<TAB>path<TAB>msg   (mesmo contrato dos irmãos: 29, 42, 45, 49)
 # Exit: 0 = sem HARD · 1 = HARD presente · 2 = erro de uso
 set -uo pipefail
@@ -68,10 +84,12 @@ _KFP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/kg-fixture-paths.sh"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 FMT=human
+STAGED=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --format) FMT="${2:-human}"; shift ;;
-    -*)       printf 'uso: %s [<repo_root>] [--format tsv]\n' "$0" >&2; exit 2 ;;
+    --staged) STAGED=1 ;;
+    -*)       printf 'uso: %s [<repo_root>] [--format tsv] [--staged]\n' "$0" >&2; exit 2 ;;
     *)        [ -d "$1" ] && REPO_ROOT="$(cd "$1" && pwd)" ;;
   esac
   shift
@@ -99,7 +117,7 @@ hard=0; total=0; proposta=0; fora=0
 # inteiro (medido em 2026-10-23: 187 grafos em ~9 s, contra ~75 s do laço de um radar por grafo) e o
 # veredito sai dos CÓDIGOS, nunca da prosa. Mapa medido, defeito a defeito, contra o radar:
 #   · DUPLICADAS (vêm do contrato, MUST): id repetido, chave repetida, aresta solta (from/to/trigger),
-#     ponta local de external_edges, nó órfão, edge_type, node_type, plane, layer, status, impact,
+#     ponta local de external_edges, ponta EXTERNA (com --corpus, desde 2026-12-11), nó órfão, edge_type, node_type, plane, layer, status, impact,
 #     confidence, alfabeto do id;
 #   · MAIS RÍGIDA NA CASA (catraca: nada afrouxa): REFUTES sobre alvo pendente é SHOULD no contrato
 #     (integrity.refutes-unreconciled) e HARD aqui — escalada;
@@ -114,12 +132,45 @@ hard=0; total=0; proposta=0; fora=0
 _KGT="$(kgssot_tools_dir "${REPO_ROOT}")" || _KGT="${REPO_ROOT}/vendor/kg-ssot/tools"
 VAL="${ONION_KG_INTEGRITY_VALIDATOR:-${_KGT}/kg_validate.py}"
 GRAPHS="$(git ls-files '*.kg.yaml' | bash "${_KFP}" --filter)"
+CORPUS_ARGS=(--corpus "${REPO_ROOT}")
+
+# ══ MODO --staged (pre-commit): kg_gate --staged para a ponta externa, a régua da casa só nos staged ══════════════
+if [ "${STAGED}" = 1 ]; then
+  _sfail=""
+  _kge="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../utils/kg/kg-gate-excludes.sh"
+  if [ ! -f "${_KGT}/kg_gate.py" ]; then _sfail="kg_gate.py ausente em ${_KGT}"
+  elif [ ! -f "${_kge}" ]; then _sfail="lista de --exclude ausente (${_kge})"
+  elif ! command -v python3 >/dev/null 2>&1; then _sfail="python3 ausente"
+  else
+    # shellcheck source=/dev/null
+    . "${_kge}"
+    _sx=(); for _e in "${KG_GATE_EXCLUDES[@]}"; do _sx+=(--exclude "${_e}"); done
+    _sout="$(mktemp)"
+    _grc=0
+    python3 -I "${_KGT}/kg_gate.py" --staged "${_sx[@]}" >"${_sout}" 2>&1 || _grc=$?
+    case "${_grc}" in
+      0) : ;;
+      1)
+        _det="$(grep -E '^✗' "${_sout}" | head -3 | tr '\t\n' '  ' | sed 's/  */ /g')"
+        emit HARD PONTA-STAGED "." "o commit quebra a integridade do contrato KG-SSOT no que o índice carrega (kg_gate.py --staged rc 1): ${_det:-<sem detalhe>} (detalhe: python3 -I ${_KGT#"${REPO_ROOT}"/}/kg_gate.py --staged)"
+        hard=$(( hard + 1 )) ;;
+      *) _sfail="kg_gate.py --staged saiu rc ${_grc} (vendor anterior à 4.70 ou entrada quebrada): $(head -c 200 "${_sout}" | tr '\t\n' '  ')" ;;
+    esac
+    rm -f "${_sout}"
+  fi
+  if [ -z "${_sfail}" ]; then
+    GRAPHS="$(git diff --cached --name-only --diff-filter=ACMR -- '*.kg.yaml' | bash "${_KFP}" --filter)"
+    CORPUS_ARGS=()
+  else
+    emit SOFT STAGED-INDISPONIVEL "." "o modo --staged não pôde julgar (${_sfail}); a REGRA 52 rodou no corpus inteiro, com a ponta externa"
+  fi
+fi
 CONTRACT_TSV=""
 if [ -n "${GRAPHS}" ] && [ -f "${VAL}" ] && command -v python3 >/dev/null 2>&1; then
   _ct="$(mktemp -d)"; trap 'rm -rf "${_ct}"' EXIT
   _vrc=0
   # shellcheck disable=SC2086
-  python3 -I -B "${VAL}" --format json -- ${GRAPHS} >"${_ct}/v.json" 2>"${_ct}/v.err" || _vrc=$?
+  python3 -I -B "${VAL}" --format json "${CORPUS_ARGS[@]}" -- ${GRAPHS} >"${_ct}/v.json" 2>"${_ct}/v.err" || _vrc=$?
   if [ "${_vrc}" -eq 0 ] || [ "${_vrc}" -eq 1 ]; then
     _trc=0
     python3 -I -B - "${_ct}/v.json" "${_ct}/out.tsv" <<'PY' || _trc=$?
@@ -131,9 +182,10 @@ HARD_MUST = {
     "form.enum.edge.edge_type", "form.enum.top.external_edges.edge_type", "form.enum.node.node_type",
     "form.enum.node.plane", "form.enum.node.layer", "form.enum.node.status", "form.range.node.impact",
     "form.range.node.confidence", "form.pattern.node.id", "form.pattern.edge.from", "form.pattern.edge.to",
+    "integrity.dangling-external",
 }
 RELAXABLE = {"integrity.orphan-node", "integrity.dangling-from", "integrity.dangling-to",
-             "integrity.dangling-trigger", "integrity.dangling-external-local"}
+             "integrity.dangling-trigger", "integrity.dangling-external-local", "integrity.dangling-external"}
 ESCALATE = {"integrity.refutes-unreconciled"}
 SOFT_MAP = {"yaml.forbidden-key-on": "ON-LEGADO", "form.type.node.valid_from": "VALID-FROM-INTEIRO"}
 rep = json.load(open(src, encoding="utf-8"))
