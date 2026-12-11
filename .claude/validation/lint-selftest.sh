@@ -26133,7 +26133,10 @@ CDPY
   #   contra 2 em 2.1.339, .340, .341 e .345; o literal com barras do trecho 2, 1 contra 0. A 1a leitura disso foi
   #   "o comportamento mudou, re-extraia" — falso: nao ha o que extrair. O veredito separa as duas coisas:
   #   FONTE (mais de 50 marcas, ou o literal com barras do trecho 2) → molde estrutural inteiro; SO-BYTECODE (nenhum
-  #   dos dois) → as 3 regex no pool, e o rotulo DIZ que mascara, laco e flags NAO foram medidos ali.
+  #   dos dois) → as 3 regex no pool como SUBSTRING (o pool concatena atomos sem separador: regex estendida ou
+  #   ancorada passa), e o rotulo DIZ que mascara, laco, flags e extensao NAO foram medidos ali.
+  #   Furo declarado (N1b do refutador): fonte embutido SEM marcas (build sem --bytecode, cli.js do npm) e com o
+  #   trecho 2 reescrito cai no ramo do pool. Nenhum Claude Code do host tem essa forma hoje.
   #   O detector de fonte NAO pode depender so do trecho vigiado (B1 do refutador): com `jFr=` reescrito e a mascara
   #   mutada, o binario caia no ramo do pool e a deriva passava verde. A contagem de marcas e independente dele.
   #   Prova de comportamento do 2.1.345 (medida uma vez, nao repetida aqui por custar uma chamada ao modelo):
@@ -26161,7 +26164,7 @@ CDPY
     [ -z "${_bv#*$'\t'}" ] || _miss="${_miss} binario:${_bv#*$'\t'}"
     if [ -n "${_miss}" ]; then record_fail "cited-directive: (f) DERIVA" "ausente em:${_miss} — o COMPORTAMENTO do motor mudou no binario ${_bin##*/} (${_bmode}): re-extraia (TETO do cited-directive-check.sh)"
     elif [ "${_bmode}" = fonte ]; then record_pass "cited-directive: (f) a estrutura dos 3 trechos esta no binario instalado E na guarda (renomear nao e deriva)"
-    else record_pass "cited-directive: (f) binario ${_bin##*/} so-bytecode: as 3 regex estao no pool dele e a estrutura na guarda (mascara, laco e flags do binario NAO medidos aqui)"; fi
+    else record_pass "cited-directive: (f) binario ${_bin##*/} so-bytecode: as 3 regex estao no pool dele como substring e a estrutura na guarda (mascara, laco, flags e extensao das regex do binario NAO medidos aqui)"; fi
   fi
   # (g) O MOLDE NAS DUAS METADES, sem depender do binario do host (o CI nao tem): (g1) a forma do 2.1.337,
   #     verbatim e com TODAS as locais renomeadas (`n,r,s`->`o,s,g`), tem de PASSAR — renomear nao e deriva;
@@ -26195,11 +26198,13 @@ CDPY
   #      FONTE com a mascara mutada E o trecho 2 reescrito sem o literal com barras (`jFr=/(?:)```!...`) NAO
   #      cai no ramo do pool, porque as marcas de fonte o seguram (B1 do refutador).
   local _g3="" _pi _pp; local -a _pr=('`[^`\n]+`' '```!\s*\n?([\s\S]*?)\n?```' '(?<=^|\s)!`([^`]+)`')
-  printf 'x%sy%sz%sw' "${_pr[0]}" "${_pr[1]}" "${_pr[2]}" > "${_gd}/pool"
+  #      O pool leva as 2 marcas que o binario so-bytecode real tem (N3 do refutador: com 0 marcas, o limiar
+  #      mutado para -gt 1 sobrevivia ao (g3) e so o host o pegava).
+  printf 'x%sy%sz%sw\n// @bun @bytecode\n// @bun @bytecode\n' "${_pr[0]}" "${_pr[1]}" "${_pr[2]}" > "${_gd}/pool"
   [ "$(_cd_bin_verdict "${_gd}/pool")" = "$(printf 'bytecode\t')" ] || _g3="${_g3} [pool integro: $(_cd_bin_verdict "${_gd}/pool")]"
   for _pi in 0 1 2; do
     _pp=("${_pr[@]}"); _pp[${_pi}]="${_pp[${_pi}]%?}"
-    printf 'x%sy%sz%sw' "${_pp[0]}" "${_pp[1]}" "${_pp[2]}" > "${_gd}/poolm"
+    printf 'x%sy%sz%sw\n// @bun @bytecode\n// @bun @bytecode\n' "${_pp[0]}" "${_pp[1]}" "${_pp[2]}" > "${_gd}/poolm"
     case "$(_cd_bin_verdict "${_gd}/poolm")" in bytecode$'\t'regex:*) ;; *) _g3="${_g3} [pool sem a regex ${_pi} passou: $(_cd_bin_verdict "${_gd}/poolm")]" ;; esac
   done
   { LC_ALL=C sed 's/return g==="!"||g==="`"/return g==="`"/; s/jFr=\/```!/jFr=\/(?:)```!/' "${_gd}/ok"; cat "${_gd}/pool"

@@ -45,8 +45,9 @@
 #    Do 2.1.339 em diante o binário é SÓ-BYTECODE (sem o fonte JS embutido; medido em 2026-12-11, SAC-1076,
 #    nos binários 2.1.339, .340, .341 e .345 presentes no host: 2 marcas `// @bun @bytecode` contra 4235 no
 #    2.1.337): os 3 trechos não existem como texto e não há o que re-extrair. Ali a bancada confere só as
-#    3 regex no pool de constantes, e máscara, laço e flags NÃO são medidos. Fonte ou só-bytecode se decide
-#    pelas marcas (e pelo literal com barras do trecho 2), nunca só pelo trecho vigiado. A paridade
+#    3 regex no pool de constantes, como substring, e máscara, laço, flags e extensão das regex NÃO são medidos. Fonte ou só-bytecode se decide
+#    pelas marcas (e pelo literal com barras do trecho 2), nunca só pelo trecho vigiado; fonte embutido SEM
+#    marcas e com o trecho 2 reescrito cairia no ramo do pool (nenhum binário do host tem essa forma hoje). A paridade
 #    de comportamento do 2.1.345 foi medida uma vez por sonda (`claude -p` num comando com 6 formas):
 #    o harness executou exatamente as 4 que o `yDe` copiado acha. Repetir a sonda a cada versão nova é
 #    o caminho de re-medição enquanto o fonte não voltar ao binário.
