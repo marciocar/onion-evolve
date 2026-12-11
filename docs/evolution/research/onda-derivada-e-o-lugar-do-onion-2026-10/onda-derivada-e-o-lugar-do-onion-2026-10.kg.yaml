@@ -497,6 +497,11 @@ nodes:
     source_kind: internal-audit
     label: 'LACUNAS, com os números EXATOS. (1) CONFIRMADAS: 19 claims, fundidas em 15 nós por quatro pares redundantes (Radar/sensores, Stage, TRACE, agent-sign) — a fusão é correção da dupla contagem denunciada pela objeção F4. (2) REFUTADAS POR FONTE FRACA: 17, e a composição é o achado — TRÊS delas são tier 9, as fontes MAIS AUTORITATIVAS que a rodada tocou (Copilot AI Controls; audit log de agente do Copilot; allowedProviders + disableBypassPermissionsMode do Claude Code), e são precisamente as que diriam se a plataforma já ocupou DURANTE e PÓS. Uma rodada que descarta seus tier 9 e sela com tier 4-6 decidiu pela fonte fraca. (3) NÃO VERIFICADAS: 0 — nenhum 403, nenhuma doc truncada. (4) CORTADAS POR ORÇAMENTO: 16 fontes e 64 claims, e duas dessas perdas são decisivas — os ~57 mil PRs do Stage (o dado que separaria preço de tabela de receita) e o packaging de quem levantou capital. (5) EIXO 6 (ANTI-PADRÃO) TEM ZERO EVIDÊNCIA CONFIRMADA: as duas claims do Flowise (sunset 2026-07-29, arquivamento 2026-08-10, EOL 2026-08-31, causa declarada = deslocamento por agentes de código) caíram no lado refutado em tier 8. (6) EIXO 3 (quem já paga e o upsell) tem UM nó, e ele responde ABSORÇÃO, não upsell. (7) EIXO 1 não tem resposta para a posição PRÉ-geração: nenhuma fonte desta rodada mediu triagem/planejamento/roteamento. (8) QUATRO FONTES QUE DECIDEM FICARAM SEM LEITURA: permit.io/mcp-gateway, toolbooth, Brain0 e github.blog default model enablement. (9) OBJEÇÕES DO ELENXO: 11 entregues, 11 modeladas — a 11a chegou TRUNCADA no repasse e está modelada COMO TRUNCADA, não como objeção completa.'
     trace: 'docs/evolution/research/onda-derivada-e-o-lugar-do-onion-2026-10/onda-derivada-e-o-lugar-do-onion-2026-10.kg.yaml'
+    provenance:
+      source: "docs/evolution/research/onda-derivada-e-o-lugar-do-onion-2026-10/onda-derivada-e-o-lugar-do-onion-2026-10.kg.yaml"
+      locator: "o próprio grafo: os nós de claim e de evidência desta rodada, contados contra a lista entregue no retorno (ver verified_against)"
+      method: "derived: contagem interna da rodada de 2026-10-01; a proveniência foi preenchida em 2026-12-11 (SAC-1094) a partir do trace do nó, sem nova medição"
+      locality: "repo"
 
   # ═══════════════════ A DECISÃO (OPEN — o maestro sela; esta sessão NUNCA) ═══════════════════
 

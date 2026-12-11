@@ -89,6 +89,11 @@ nodes:
     impact: 4
     confidence: 0.9
     label: "verify P1-P4: o dano e o CRUZAMENTO a terceiro (3,75 dono vs 2,34 terceiros); o par sem destinatario, e o destinatario auto-declarado, deixam o vazamento passar pelo rotulo"
+    provenance:
+      source: "docs/knowledge-base/concepts/inference-mitigation.md"
+      locator: "docs/knowledge-base/concepts/inference-mitigation.md:20 (3,75 dono × 2,34 terceiros) e :191 (G2.1, destinatário auto-declarado passa pelo rótulo) · .claude/diary/2026-07-20-admission-rule-blindspot.md:25"
+      method: "reading: KB do contrato e migalha, relidas em 2026-12-11 (SAC-1094) para preencher a proveniência que faltava; o rótulo não foi reverificado"
+      locality: "repo"
 
   - id: E_VERIFY_UNPROVEN_MECHANISM
     node_type: evidence
@@ -125,6 +130,11 @@ nodes:
     impact: 4
     confidence: 0.9
     label: "verify P8: APPROVED — enumeracao de pressupostos fechada (superficie de escrita, politica, chave, revogacao, relogio, lista, canal, origem); mutation test provou severidade load-bearing"
+    provenance:
+      source: ".claude/diary/2026-07-20-admission-rule-blindspot.md · docs/knowledge-base/concepts/inference-mitigation.md"
+      locator: ".claude/diary/2026-07-20-admission-rule-blindspot.md:30-33 (o achado final da 7ª→8ª) · docs/knowledge-base/concepts/inference-mitigation.md:142 (pressuposto não enumerado) e :193-195 (mutation test de G2.3, G2.4 e G2.5)"
+      method: "reading: migalha e KB do contrato, relidas em 2026-12-11 (SAC-1094) para preencher a proveniência que faltava; o veredito APPROVED da 8ª passada não foi reverificado"
+      locality: "repo"
 
   # ── A tese-nucleo que fecha o regresso ────────────────────────────────────
   - id: D_ADMISSION_RULE
