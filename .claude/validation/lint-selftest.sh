@@ -26945,14 +26945,24 @@ run_kg_radar_integrity_selftests() {
   if grep -q '^HARD.*CONTRADICAO.*integrity.refutes-unreconciled' <<< "${out}" && grep -q 'lida do contrato KG-SSOT' <<< "${hum}"; then
     record_pass "kg-integridade: (m) com o vendor, a contradição vem do contrato (refutes-unreconciled escalado a HARD) e a saída o declara"
   else record_fail "kg-integridade: (m)" "caminho do contrato não reprovou ou não se declarou: ${out} / ${hum}"; fi
-  # (o) MUTANTE: sem a escalada, o mesmo grafo passaria — prova que a escalada sustenta a catraca
-  local mut="$d/mut-integrity.sh"
-  sed 's/^ESCALATE = {"integrity.refutes-unreconciled"}/ESCALATE = set()/' "${helper}" > "${mut}"
-  if cmp -s "${helper}" "${mut}"; then record_fail "kg-integridade: (o)" "âncora do mutante não casou (ESCALATE)"
+  # (o) MUTANTE: sem a escalada, o mesmo grafo passaria — prova que a escalada sustenta a catraca.
+  #     O mutante mora em $d/.claude/validation/, ao lado do predicado de fixture (_lib_beside) e com o vendor do
+  #     sandbox. Até 2026-12-11 ele ficava em $d/ e morria por rc 2 (predicado ausente) ANTES de julgar: o caso
+  #     passava vacuamente desde que o predicado virou fail-closed (achado do test-planner no SAC-1094). Agora o
+  #     mutante tem de sair rc 0, e a cópia SEM mutação tem de reproduzir o HARD (o ambiente do mutante julga).
+  local mut="$d/.claude/validation/mut-integrity.sh" mrc=0
+  cp "${helper}" "${mut}"
+  out="$(cd "$d" && bash "${mut}" "$d" --format tsv 2>/dev/null)" && mrc=0 || mrc=$?
+  if [ "${mrc}" -ne 1 ] || ! grep -q '^HARD.*integrity.refutes-unreconciled' <<< "${out}"; then
+    record_fail "kg-integridade: (o)" "a cópia sem mutação não reproduz o HARD (rc ${mrc}): o ambiente do mutante não julga — ${out}"
   else
-    out="$(cd "$d" && bash "${mut}" "$d" --format tsv 2>/dev/null || true)"
-    if ! grep -q '^HARD' <<< "${out}"; then record_pass "kg-integridade: (o) mutante sem a escalada deixa a contradição passar (a escalada é carga, não enfeite)"
-    else record_fail "kg-integridade: (o)" "mutante sobreviveu: ${out}"; fi
+    sed 's/^ESCALATE = {"integrity.refutes-unreconciled"}/ESCALATE = set()/' "${helper}" > "${mut}"
+    if cmp -s "${helper}" "${mut}"; then record_fail "kg-integridade: (o)" "âncora do mutante não casou (ESCALATE)"
+    else
+      out="$(cd "$d" && bash "${mut}" "$d" --format tsv 2>/dev/null)" && mrc=0 || mrc=$?
+      if [ "${mrc}" -eq 0 ] && ! grep -q '^HARD' <<< "${out}"; then record_pass "kg-integridade: (o) mutante sem a escalada deixa a contradição passar (a escalada é carga, não enfeite)"
+      else record_fail "kg-integridade: (o)" "mutante sobreviveu ou não julgou (rc ${mrc}): ${out}"; fi
+    fi
   fi
   rm -rf "$d"
   # (n) reconciliado → silêncio também pelo contrato (não reprova sempre)
@@ -26969,6 +26979,155 @@ run_kg_radar_integrity_selftests() {
     record_pass "kg-integridade: (p) sem o leitor, o radar próprio reprova igual e a saída declara a troca"
   else record_fail "kg-integridade: (p)" "fallback não reprovou ou não se declarou: ${out} / ${hum}"; fi
   rm -rf "$d"
+
+  # (y)–(ah) PONTA EXTERNA E MODO --staged (2026-12-11, SAC-1094). A chamada ia sem `--corpus` e o leitor nem
+  #     emitia `integrity.dangling-external`: renomear o nó que OUTRO grafo cita por external_edges passava verde
+  #     (medido no core: rc 0 e 0 linhas). Dois grafos: a.kg.yaml tem C_T; b.kg.yaml o cita. As ferramentas vêm
+  #     do vendor do repo por KG_SSOT_TOOLS (o resolver único), sem copiar o vendor para o sandbox; por isso o
+  #     sandbox leva o resolver e a lista de --exclude em .claude/utils/kg/. Todo caso confere o RC, não só o texto.
+  local _kt="${REPO_ROOT}/vendor/kg-ssot/tools"
+  if [ ! -f "${_kt}/kg_gate.py" ] || ! grep -q -- '--staged' "${_kt}/kg_gate.py"; then
+    record_skip "kg-integridade: (y)-(ah) vendor sem kg_gate --staged (anterior à 4.70) → ponta externa não exercitável"
+    return
+  fi
+  _mkx_g() { # $1=meta.id $2=id do nó-alvo
+    printf 'meta:\n  id: %s\n  schema_version: "1"\nnodes:\n' "$1"
+    printf '  - id: %s\n    node_type: claim\n    plane: DEV\n    impact: 3\n    confidence: 0.5\n    status: open\n    label: "x"\n' "$2"
+    printf '  - id: %s_2\n    node_type: claim\n    plane: DEV\n    impact: 3\n    confidence: 0.5\n    status: open\n    label: "y"\n' "$2"
+    printf 'edges:\n  - from: %s_2\n    to: %s\n    edge_type: SUPPORTS\n' "$2" "$2"
+  }
+  _mkx() { # $1=dir [$2=nome do arquivo que cita, default b.kg.yaml]
+    mkdir -p "$1/.claude/validation" "$1/.claude/utils/kg" "$1/docs/onion/graph"
+    cp "${REPO_ROOT}/.claude/validation/kg-radar.sh" "$1/.claude/validation/"; _lib_beside "$1/.claude/validation"
+    cp "${REPO_ROOT}/.claude/utils/kg/kgssot-tools.sh" "${REPO_ROOT}/.claude/utils/kg/kg-gate-excludes.sh" "$1/.claude/utils/kg/"
+    _mkx_g a C_T > "$1/docs/onion/graph/a.kg.yaml"
+    { _mkx_g b C_B; printf 'external_edges:\n  - from: C_B\n    to: "docs/onion/graph/a.kg.yaml#C_T"\n    edge_type: SUPPORTS\n'; } \
+      > "$1/docs/onion/graph/${2:-b.kg.yaml}"
+    ( cd "$1" && git init -q . && git add -A && git -c user.email=t@t -c user.name=t commit -qm x ) 2>/dev/null
+  }
+  _cm() { ( cd "$1" && git add -A && git -c user.email=t@t -c user.name=t commit -qm y ) 2>/dev/null; }
+  # _ix <dir> <script> [args...] → saída em ${out}, rc em ${xrc} (o rc é o contrato; nunca engolido)
+  _ix() { local _d="$1" _s="$2"; shift 2
+    out="$(cd "${_d}" && KG_SSOT_TOOLS="${_kt}" bash "${_s}" "${_d}" --format tsv "$@" 2>/dev/null)" && xrc=0 || xrc=$?; }
+  local xrc
+  # (z) CONTROLE: a aresta externa resolve → silêncio e rc 0 no modo completo (a guarda não reprova sempre).
+  d="$(mktemp -d)"; _mkx "$d"
+  _ix "$d" "${helper}"
+  if [ "${xrc}" -eq 0 ] && [ -z "${out}" ]; then record_pass "kg-integridade: (z) aresta externa que resolve → silêncio e rc 0 no corpus inteiro"
+  else record_fail "kg-integridade: (z)" "falso-positivo com a ponta externa sã (rc ${xrc}): ${out}"; fi
+  # (y) O CASO DO SINAL: o nó citado é renomeado e commitado → rc 1 e HARD em quem cita (b), pelo código do contrato.
+  sed -i 's/C_T/C_RENOMEADO/g' "$d/docs/onion/graph/a.kg.yaml"; _cm "$d"
+  _ix "$d" "${helper}"
+  if [ "${xrc}" -eq 1 ] && grep -q $'^HARD\tCONTRADICAO\tdocs/onion/graph/b.kg.yaml\t.*integrity.dangling-external' <<< "${out}"; then
+    record_pass "kg-integridade: (y) nó citado por external_edges renomeado → rc 1 e HARD em quem cita (integrity.dangling-external)"
+  else record_fail "kg-integridade: (y)" "a ponta externa quebrada passou (rc ${xrc}): ${out}"; fi
+  # (aa)/(ab) MUTANTES. Moram em $d/.claude/validation/ (ao lado do predicado de fixture, do radar e do resolver):
+  #     fora dali morrem por rc 2 antes de julgar e o caso passa vacuamente. A cópia SEM mutação tem de reproduzir
+  #     o (y); o mutante tem de sair rc 0 e sem HARD.
+  local mutx="$d/.claude/validation/mut-integrity.sh"
+  cp "${helper}" "${mutx}"; _ix "$d" "${mutx}"
+  if [ "${xrc}" -ne 1 ] || ! grep -q 'integrity.dangling-external' <<< "${out}"; then
+    record_fail "kg-integridade: (aa)/(ab)" "a cópia sem mutação não reproduz o (y) (rc ${xrc}): o ambiente do mutante não julga — ${out}"
+  else
+    # (aa) MUTANTE 1: o código sai do HARD_MUST. Âncora = a linha única do código.
+    sed '/^    "integrity.dangling-external",$/d' "${helper}" > "${mutx}"
+    if cmp -s "${helper}" "${mutx}"; then record_fail "kg-integridade: (aa)" "âncora do mutante não casou (HARD_MUST)"
+    else
+      _ix "$d" "${mutx}"
+      if [ "${xrc}" -eq 0 ] && ! grep -q '^HARD' <<< "${out}"; then
+        record_pass "kg-integridade: (aa) (MUT) sem integrity.dangling-external no HARD_MUST a ponta quebrada passa (rc 0) — o caso (y) morde"
+      else record_fail "kg-integridade: (aa)" "mutante do HARD_MUST sobreviveu ou não julgou (rc ${xrc}): ${out}"; fi
+    fi
+    # (ab) MUTANTE 2: a chamada perde o --corpus → o leitor nem emite o código.
+    sed 's/^CORPUS_ARGS=(--corpus "${REPO_ROOT}")$/CORPUS_ARGS=()/' "${helper}" > "${mutx}"
+    if cmp -s "${helper}" "${mutx}"; then record_fail "kg-integridade: (ab)" "âncora do mutante não casou (CORPUS_ARGS)"
+    else
+      _ix "$d" "${mutx}"
+      if [ "${xrc}" -eq 0 ] && ! grep -q '^HARD' <<< "${out}"; then
+        record_pass "kg-integridade: (ab) (MUT) sem --corpus a ponta quebrada passa (rc 0) — o --corpus é carga"
+      else record_fail "kg-integridade: (ab)" "mutante sem --corpus sobreviveu ou não julgou (rc ${xrc}): ${out}"; fi
+    fi
+  fi
+  rm -rf "$d"
+  # (ag) MODO PROPOSTA: o fragmento que cita para fora tem a referência relaxada (como o -local) → SOFT, nunca HARD.
+  d="$(mktemp -d)"; _mkx "$d" b.proposal.kg.yaml
+  sed -i 's/C_T/C_RENOMEADO/g' "$d/docs/onion/graph/a.kg.yaml"; _cm "$d"
+  _ix "$d" "${helper}"
+  if [ "${xrc}" -eq 0 ] && ! grep -q '^HARD' <<< "${out}" && grep -q $'^SOFT\tMODO-PROPOSTA\tdocs/onion/graph/b.proposal.kg.yaml' <<< "${out}"; then
+    record_pass "kg-integridade: (ag) proposta citando nó inexistente de outro grafo → SOFT MODO-PROPOSTA, sem HARD"
+  else record_fail "kg-integridade: (ag)" "o modo proposta não relaxou a ponta externa (rc ${xrc}): ${out}"; fi
+  rm -rf "$d"
+  # (ac) --staged sem nada staged → silêncio e rc 0 (o rename só no disco não é do commit).
+  d="$(mktemp -d)"; _mkx "$d"
+  sed -i 's/C_T/C_RENOMEADO/g' "$d/docs/onion/graph/a.kg.yaml"
+  _ix "$d" "${helper}" --staged
+  if [ "${xrc}" -eq 0 ] && [ -z "${out}" ]; then record_pass "kg-integridade: (ac) --staged sem grafo staged → silêncio e rc 0"
+  else record_fail "kg-integridade: (ac)" "o modo staged julgou o que o commit não carrega (rc ${xrc}): ${out}"; fi
+  # (ac2) CONTROLE do (ad): uma edição inócua STAGED no grafo citado → silêncio e rc 0 (o HARD do (ad) é do rename,
+  #      não do sandbox sem base .kg-ssot/gate/).
+  git -C "$d" checkout -q -- docs/onion/graph/a.kg.yaml
+  sed -i 's/label: "x"/label: "x2"/' "$d/docs/onion/graph/a.kg.yaml"; git -C "$d" add -A
+  _ix "$d" "${helper}" --staged
+  if [ "${xrc}" -eq 0 ] && [ -z "${out}" ]; then record_pass "kg-integridade: (ac2) --staged com edição inócua no grafo citado → silêncio e rc 0"
+  else record_fail "kg-integridade: (ac2)" "falso-positivo do modo staged (rc ${xrc}): ${out}"; fi
+  # (ad) --staged com o rename STAGED → o filtro acusa (rc 1), a régua da casa julga o corpus com --corpus, e o HARD
+  #      cai no dependente reverso (a aresta que CHEGA), nomeado pelo caminho dele.
+  sed -i 's/C_T/C_RENOMEADO/g' "$d/docs/onion/graph/a.kg.yaml"; git -C "$d" add -A
+  _ix "$d" "${helper}" --staged
+  if [ "${xrc}" -eq 1 ] && grep -q $'^HARD\tCONTRADICAO\tdocs/onion/graph/b.kg.yaml\t.*integrity.dangling-external' <<< "${out}" \
+     && grep -q $'^SOFT\tSTAGED-RECONFERIDO' <<< "${out}"; then
+    record_pass "kg-integridade: (ad) --staged com o nó citado renomeado → rc 1 e HARD no dependente reverso"
+  else record_fail "kg-integridade: (ad)" "o pre-commit deixou passar a aresta que chega (rc ${xrc}): ${out}"; fi
+  _cm "$d"
+  # Ferramentas falsas: o vendor por symlink, com um kg_gate.py que grava o argv e sai com STUB_RC.
+  local _ft="$d/fake-tools" _f; mkdir -p "${_ft}"
+  for _f in "${_kt}"/*; do ln -s "${_f}" "${_ft}/"; done
+  rm -f "${_ft}/kg_gate.py"
+  printf 'import os, sys\nopen(os.environ["STUB_ARGV"], "w").write("\\n".join(sys.argv[1:]))\nsys.exit(int(os.environ.get("STUB_RC", "0")))\n' > "${_ft}/kg_gate.py"
+  _fx() { out="$(cd "$d" && KG_SSOT_TOOLS="${_ft}" STUB_ARGV="$d/argv" STUB_RC="$1" bash "${helper}" "$d" --format tsv --staged 2>/dev/null)" && xrc=0 || xrc=$?; }
+  # (af) --staged sem o modo (kg_gate sai rc 2, como um vendor anterior à 4.70) → SOFT declarando a troca e o corpus
+  #      inteiro julgado com a ponta externa: o rename commitado ainda reprova (rc 1). Nunca verde por ausência.
+  _fx 2
+  if [ "${xrc}" -eq 1 ] && grep -q $'^SOFT\tSTAGED-INDISPONIVEL' <<< "${out}" && grep -q $'^HARD\tCONTRADICAO\tdocs/onion/graph/b.kg.yaml' <<< "${out}"; then
+    record_pass "kg-integridade: (af) --staged sem o modo → SOFT declarado e o corpus inteiro reprova a ponta quebrada (rc 1)"
+  else record_fail "kg-integridade: (af)" "a queda do --staged não se declarou ou ficou verde (rc ${xrc}): ${out}"; fi
+  # (ah) O FILTRO NÃO DECIDE SOZINHO: rc 1 do kg_gate com o corpus são → a régua da casa reconfere e sai rc 0, com o
+  #      SOFT que declara a reconferência. Sem isto, o MUST inteiro do contrato barraria o que a casa isenta.
+  git -C "$d" checkout -q HEAD~1 -- docs/onion/graph/a.kg.yaml; _cm "$d"   # a ponta volta a resolver no corpus
+  _fx 1
+  if [ "${xrc}" -eq 0 ] && ! grep -q '^HARD' <<< "${out}" && grep -q $'^SOFT\tSTAGED-RECONFERIDO' <<< "${out}"; then
+    record_pass "kg-integridade: (ah) filtro --staged rc 1 com o corpus são → a régua da casa reconfere e sai rc 0"
+  else record_fail "kg-integridade: (ah)" "o rc 1 do filtro reprovou sem a régua da casa (rc ${xrc}): ${out}"; fi
+  # (ae) os --exclude chegam ao kg_gate --staged pela fonte única: o argv gravado traz os dois globs da lista.
+  _fx 0
+  local _want _miss=0
+  for _want in 'docs/evolution/kg-inbox/_rejected/*' 'docs/evolution/kg-inbox/_sealed/*'; do
+    grep -qxF -- "${_want}" "$d/argv" 2>/dev/null || _miss=$(( _miss + 1 ))
+  done
+  if [ "${xrc}" -eq 0 ] && [ "${_miss}" -eq 0 ] && grep -qx -- '--staged' "$d/argv"; then
+    record_pass "kg-integridade: (ae) o kg_gate --staged recebe os --exclude da fonte única (kg-gate-excludes.sh)"
+  else record_fail "kg-integridade: (ae)" "argv do gate sem os excludes da fonte única (rc ${xrc}, faltam ${_miss}): $(tr '\n' ' ' < "$d/argv" 2>/dev/null)"; fi
+  rm -rf "$d"
+  # (aj) O FALSO VERMELHO que o desenho evita (medido no core em 2026-12-11: 3 nós de evidência sem provenance): um
+  #      grafo staged com dívida MUST do contrato FORA do HARD_MUST da casa → o filtro real acusa (rc 1) e a régua da
+  #      casa não reprova (rc 0). O controle é o próprio filtro: ele tem de ter acusado (SOFT STAGED-RECONFERIDO).
+  d="$(mktemp -d)"; _mkx "$d"
+  { printf 'meta:\n  id: c\n  schema_version: "1"\nnodes:\n'
+    printf '  - id: C_C\n    node_type: claim\n    plane: DEV\n    impact: 3\n    confidence: 0.5\n    status: open\n    label: "c"\n'
+    printf '  - id: E_SEM_PROVENIENCIA\n    node_type: evidence\n    plane: DEV\n    impact: 3\n    confidence: 0.5\n    status: confirmed\n    label: "e"\n'
+    printf 'edges:\n  - from: E_SEM_PROVENIENCIA\n    to: C_C\n    edge_type: SUPPORTS\n'; } > "$d/docs/onion/graph/c.kg.yaml"
+  git -C "$d" add -A
+  _ix "$d" "${helper}" --staged
+  if [ "${xrc}" -eq 0 ] && ! grep -q '^HARD' <<< "${out}" && grep -q $'^SOFT\tSTAGED-RECONFERIDO' <<< "${out}"; then
+    record_pass "kg-integridade: (aj) grafo staged com dívida MUST fora do HARD_MUST → o filtro acusa e a casa não reprova (rc 0)"
+  else record_fail "kg-integridade: (aj)" "falso vermelho do filtro ou filtro mudo (rc ${xrc}): ${out}"; fi
+  rm -rf "$d"
+  # (ai) O FIO: o pre-commit liga o modo e o lint o repassa. Âncora nas linhas que EXECUTAM, nunca em comentário.
+  if grep -qE '^ONION_KG_INTEGRITY_STAGED=1 bash "\$\{LINT\}"' "${REPO_ROOT}/.githooks/pre-commit" \
+     && grep -qE '^  \[ "\$\{ONION_KG_INTEGRITY_STAGED:-\}" = 1 \] && mode=\(--staged\)$' "${SCRIPT_DIR}/lint-artifacts.sh" \
+     && grep -qE '^  out="\$\(bash "\$\{helper\}" "\$\{REPO_ROOT\}" --format tsv "\$\{mode\[@\]\}"' "${SCRIPT_DIR}/lint-artifacts.sh"; then
+    record_pass "kg-integridade: (ai) o pre-commit exporta ONION_KG_INTEGRITY_STAGED=1 e a REGRA 52 do lint repassa --staged"
+  else record_fail "kg-integridade: (ai)" "o fio pre-commit → lint → --staged está partido"; fi
 }
 
 run_kg_census_parity_selftests() {
@@ -43673,6 +43832,8 @@ run_kg_gate_ci_selftests() {
   mkdir -p "${sb}/vendor" "${sb}/.kg-ssot" "${sb}/docs/g" "${sb}/ops"
   cp -r "${root}/vendor/kg-ssot" "${sb}/vendor/kg-ssot"
   cp "${root}/ops/kg-gate-ci.sh" "${root}/ops/kg-criterion-ci.sh" "${root}/ops/kg-vocab-ci.sh" "${sb}/ops/"
+  # a lista de --exclude é fonte única desde o SAC-1094 (o wrapper a lê; sem ela sai rc 2, caso (i) abaixo)
+  mkdir -p "${sb}/.claude/utils/kg"; cp "${root}/.claude/utils/kg/kg-gate-excludes.sh" "${sb}/.claude/utils/kg/"
   printf '# externas\n' > "${sb}/.kg-ssot/vocab-externals.tsv"
   # D_OLD é a dívida antiga do escoteiro (--touched): decisão done sem narrative e sem SUPPORTS chegando.
   _kgg_seed() { printf 'meta:\n  id: banco\n  title: "bancada"\nnodes:\n  - id: E_A\n    node_type: evidence\n    status: open\n    label: "a"\n  - id: D_OLD\n    node_type: decision\n    status: done\n    label: "%s"\nedges: []\n' "$1" > "${sb}/docs/g/b.kg.yaml"; }
@@ -43687,6 +43848,12 @@ run_kg_gate_ci_selftests() {
   if (cd "${sb}" && bash ops/kg-gate-ci.sh >/dev/null 2>&1); then rc=0; else rc=$?; fi
   if [ "${rc}" = 0 ]; then record_pass "kg-gate-ci: (a) vendor de release passa sem a variável (rc 0)"
   else record_fail "kg-gate-ci: (a) vendor de release" "rc=${rc}"; fi
+  # (i) sem a lista de --exclude (fonte única) o wrapper não julga: rc 2, nunca verde por ausência
+  mv "${sb}/.claude/utils/kg/kg-gate-excludes.sh" "${sb}/excl.bak"
+  if out="$(cd "${sb}" && bash ops/kg-gate-ci.sh 2>&1)"; then rc=0; else rc=$?; fi
+  mv "${sb}/excl.bak" "${sb}/.claude/utils/kg/kg-gate-excludes.sh"
+  if [ "${rc}" = 2 ] && grep -q 'kg-gate-excludes.sh' <<< "${out}"; then record_pass "kg-gate-ci: (i) sem a lista de --exclude sai rc 2 e nomeia o arquivo"
+  else record_fail "kg-gate-ci: (i) lista de exclude ausente" "rc=${rc} $(tail -2 <<< "${out}" | tr '\n' ' ')"; fi
   # (f) o escoteiro: tocar o nó da dívida antiga reprova, e a catraca sozinha não veria (a contagem não sobe)
   _kgg_seed "d tocado"
   if out="$(cd "${sb}" && bash ops/kg-gate-ci.sh 2>&1)"; then rc=0; else rc=$?; fi

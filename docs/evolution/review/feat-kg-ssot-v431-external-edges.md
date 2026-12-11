@@ -175,5 +175,8 @@ relendo o YAML. Os alvos `confirmed` de maior impacto são `D_FAMILIA_TEM_TRES_R
 
 - O radar não confere a ponta externa: é um arquivo por invocação. Quem confere é o gate do CI e o
   `kg-contract-check`. Fora deles, a ponta externa fica sem conferência.
+  *Superado em 2026-12-11 (SAC-1094): a REGRA 52 (Todo .kg.yaml do repo passa no radar de INTEGRIDADE) passou a
+  conferir a ponta externa (`kg_validate --corpus`, `integrity.dangling-external` HARD), e o pre-commit a filtra pelo
+  `kg_gate --staged`.*
 - A REGRA 89 julga a existência da aresta SUPERSEDES, não a do alvo. O alvo é do gate.
 - O índice relê fixtures que nunca são alvo (achado de custo acima). Isso fica para o dono do contrato.

@@ -883,6 +883,11 @@ check_no_worker_orchestrator_agent() {
 #   SEM CATRACA por medição, não por descuido: 51 grafos no escopo, 0 reprovam hoje.
 #   A medição foi provada não-vazia (MUT): grafo com REFUTES sobre nó confirmed → exit 1.
 #   fixtures/ fica FORA por desenho (lá vivem grafos inválidos que alimentam o selftest).
+#   PONTA EXTERNA (2026-12-11, SAC-1094): a chamada ia sem `--corpus` e nunca conferia a ponta
+#   externa de `external_edges` (renomear o nó citado por outro grafo passava verde). Agora o
+#   corpus inteiro vai com `--corpus` e `integrity.dangling-external` é HARD; passivo medido
+#   antes de endurecer: 0 em 299 grafos. No pre-commit a regra julga o índice pelo
+#   `kg_gate.py --staged` (dependentes reversos incluídos); o cabeçalho do script tem o desenho.
 # ===========================================================================
 check_kg_radar_integrity() {
   local helper="${SCRIPT_DIR}/kg-radar-integrity.sh"
@@ -893,8 +898,11 @@ check_kg_radar_integrity() {
       *) return 0 ;;
     esac
   fi
-  local out sev tag path msg
-  out="$(bash "${helper}" "${REPO_ROOT}" --format tsv 2>/dev/null || true)"
+  local out sev tag path msg mode=()
+  # Pre-commit (SAC-1094): o .githooks/pre-commit exporta ONION_KG_INTEGRITY_STAGED=1 e esta regra julga só o que
+  # o índice carrega (kg_gate --staged + a régua da casa nos staged). CI e lint à mão: o corpus inteiro, com --corpus.
+  [ "${ONION_KG_INTEGRITY_STAGED:-}" = 1 ] && mode=(--staged)
+  out="$(bash "${helper}" "${REPO_ROOT}" --format tsv "${mode[@]}" 2>/dev/null || true)"
   [ -n "${out}" ] || return 0
   while IFS=$'\t' read -r sev tag path msg; do
     [ -n "${sev}" ] || continue
