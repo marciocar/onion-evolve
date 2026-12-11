@@ -166,11 +166,12 @@ if [ "${STAGED}" = 1 ]; then
          # Só pesa o grafo que entra no veredito: um staged, um que cita (no índice) um staged, ou um que um staged
          # cita. WIP alheio em outro grafo não trava o commit (2ª passada adversarial: falso vermelho medido).
          _sdirty=""
-         _sst="$(git diff --cached --name-only -- '*.kg.yaml' 2>/dev/null)"
+         # --no-renames: o rename conta o caminho antigo como removido (o dependente cita o antigo), como no kg_gate.
+         _sst="$(git diff --cached --name-only --no-renames -- '*.kg.yaml' 2>/dev/null)"
          _sblob="$(for _p in ${_sst}; do git show ":${_p}" 2>/dev/null; done)"
          for _f in $(git diff --name-only -- '*.kg.yaml' 2>/dev/null | bash "${_KFP}" --filter); do
            if grep -qxF -- "${_f}" <<< "${_sst}" || grep -qF -- "${_f}" <<< "${_sblob}" \
-              || ( for _p in ${_sst}; do git show ":${_f}" 2>/dev/null | grep -qF -- "${_p}" && exit 0; done; exit 1 ); then
+              || ( for _p in ${_sst}; do git grep --cached -q -F -e "${_p}" -- "${_f}" 2>/dev/null && exit 0; done; exit 1 ); then
              _sdirty+="${_f} "
            fi
          done
@@ -190,7 +191,9 @@ if [ "${STAGED}" = 1 ]; then
     # Aproximação POR CIMA (2ª passada: o awk por bloco perdia a forma inline, a chave entre aspas e o espaço antes dos
     # dois-pontos): qualquer REFUTES no blob staged mantém o --corpus. Custa os ~6 s só a quem tem REFUTES.
     for _g in ${GRAPHS}; do
-      if git show ":${_g}" 2>/dev/null | grep -q 'REFUTES'; then _keep_corpus=1; break; fi
+      # git grep no índice, NUNCA `git show | grep -q`: sob pipefail o grep -q fecha o pipe cedo, o git show morre de
+      # SIGPIPE (141) e o pipeline vale «não casou» em blob grande (3ª passada: verde falso medido a 292 KB).
+      if git grep --cached -q -F -e 'REFUTES' -- "${_g}" 2>/dev/null; then _keep_corpus=1; break; fi
     done
     [ "${_keep_corpus}" = 1 ] || CORPUS_ARGS=()
   else
