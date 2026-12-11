@@ -42,6 +42,12 @@
 #    bancada confere se o binário INSTALADO ainda contém a ESTRUTURA dos 3 trechos, com todo identificador
 #    como curinga (renomear não é deriva; mudar o comportamento é), e a REGRA 65 (Radar de mundo com baseline DATADA por eixo) acusa a versão nova.
 #    Onde o binário não está (o CI), a deriva do Claude Code NÃO é medida: só a cópia.
+#    Do 2.1.339 em diante o binário é SÓ-BYTECODE (sem o fonte JS embutido; medido de 2.1.339 a 2.1.345
+#    em 2026-12-11, SAC-1076): os 3 trechos não existem como texto e não há o que re-extrair. Ali a
+#    bancada confere só as 3 regex no pool de constantes, e máscara e laço NÃO são medidos. A paridade
+#    de comportamento do 2.1.345 foi medida uma vez por sonda (`claude -p` num comando com 6 formas):
+#    o harness executou exatamente as 4 que o `yDe` copiado acha. Repetir a sonda a cada versão nova é
+#    o caminho de re-medição enquanto o fonte não voltar ao binário.
 #    O molde confere as regex, a condição da máscara e o laço; o comprimento do preenchimento da máscara e o
 #    corpo da normalização (v_a) NÃO são conferidos.
 #  · Diretiva viva numa linha de prosa comum é tratada como INTENCIONAL — é a forma das diretivas de
