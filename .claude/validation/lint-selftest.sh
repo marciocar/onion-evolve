@@ -27205,6 +27205,8 @@ run_kg_radar_integrity_selftests() {
     record_pass "kg-integridade: (al) --staged: REFUTES externo staged sobre nó open → rc 1 e HARD (paridade com o CI)"
   else record_fail "kg-integridade: (al)" "o pre-commit deixou passar o REFUTES que chega (rc ${xrc}): ${out}"; fi
   mutx="$d/.claude/validation/mut-integrity.sh"
+  cp "${helper}" "${mutx}"; _ix "$d" "${mutx}" --staged
+  if [ "${xrc}" -ne 1 ]; then record_fail "kg-integridade: (al-MUT)" "a cópia sem mutação não reproduz o (al) (rc ${xrc}): ${out}"; else
   sed 's|^    \[ "${_keep_corpus}" = 1 \] \|\| CORPUS_ARGS=()$|    CORPUS_ARGS=()|' "${helper}" > "${mutx}"
   if cmp -s "${helper}" "${mutx}"; then record_fail "kg-integridade: (al-MUT)" "âncora do mutante não casou (_keep_corpus)"
   else
@@ -27213,6 +27215,16 @@ run_kg_radar_integrity_selftests() {
       record_pass "kg-integridade: (al-MUT) sem manter o --corpus o REFUTES externo passa (rc 0) — o caso (al) morde"
     else record_fail "kg-integridade: (al-MUT)" "mutante do _keep_corpus sobreviveu ou não julgou (rc ${xrc}): ${out}"; fi
   fi
+  fi
+  rm -rf "$d"
+  # (ao) a forma INLINE do external_edges (fluxo YAML) com REFUTES também mantém o --corpus (o awk por bloco a perdia).
+  d="$(mktemp -d)"; _mkx "$d"
+  printf 'external_edges: [{from: "docs/onion/graph/b.kg.yaml#C_B", to: C_T, edge_type: REFUTES}]\n' >> "$d/docs/onion/graph/a.kg.yaml"
+  git -C "$d" add -A
+  _ix "$d" "${helper}" --staged
+  if [ "${xrc}" -eq 1 ] && grep -q $'^HARD\tCONTRADICAO\tdocs/onion/graph/a.kg.yaml\t.*refutes-unreconciled' <<< "${out}"; then
+    record_pass "kg-integridade: (ao) --staged: REFUTES externo na forma inline → rc 1 e HARD (o --corpus se mantém)"
+  else record_fail "kg-integridade: (ao)" "a forma inline escapou do --corpus (rc ${xrc}): ${out}"; fi
   rm -rf "$d"
   # (am) O DISCO NÃO DESMENTE O ÍNDICE: o rename vai staged e o disco volta ao original → o filtro acusa o índice
   #      (rc 1) e o helper sai HARD STAGED-DISCO-DIVERGE, nunca o verde do disco.
@@ -27223,6 +27235,20 @@ run_kg_radar_integrity_selftests() {
   if [ "${xrc}" -eq 1 ] && grep -q $'^HARD\tSTAGED-DISCO-DIVERGE\t.*docs/onion/graph/a.kg.yaml' <<< "${out}"; then
     record_pass "kg-integridade: (am) filtro rc 1 com o disco diferente do índice → HARD STAGED-DISCO-DIVERGE (o verde do disco não vale)"
   else record_fail "kg-integridade: (am)" "o disco desmentiu o índice e o commit passou (rc ${xrc}): ${out}"; fi
+  rm -rf "$d"
+  # (an) CONTROLE do (am): o filtro acusa só a dívida herdada de um grafo staged sem relação (c) e há WIP não staged em
+  #      OUTRO grafo (b) → rc 0, sem STAGED-DISCO-DIVERGE (o WIP alheio não trava o commit).
+  d="$(mktemp -d)"; _mkx "$d"
+  { printf 'meta:\n  id: c\n  schema_version: "1"\nnodes:\n'
+    printf '  - id: C_C\n    node_type: claim\n    plane: DEV\n    impact: 3\n    confidence: 0.5\n    status: open\n    label: "c"\n'
+    printf '  - id: E_SEM\n    node_type: evidence\n    plane: DEV\n    impact: 3\n    confidence: 0.5\n    status: confirmed\n    label: "e"\n'
+    printf 'edges:\n  - from: E_SEM\n    to: C_C\n    edge_type: SUPPORTS\n'; } > "$d/docs/onion/graph/c.kg.yaml"
+  git -C "$d" add -A
+  sed -i 's/label: "y"/label: "wip"/' "$d/docs/onion/graph/b.kg.yaml"
+  _ix "$d" "${helper}" --staged
+  if [ "${xrc}" -eq 0 ] && ! grep -q 'STAGED-DISCO-DIVERGE' <<< "${out}" && grep -q $'^SOFT\tSTAGED-RECONFERIDO' <<< "${out}"; then
+    record_pass "kg-integridade: (an) dívida herdada staged + WIP em grafo alheio → rc 0, sem STAGED-DISCO-DIVERGE"
+  else record_fail "kg-integridade: (an)" "WIP alheio travou o commit (rc ${xrc}): ${out}"; fi
   rm -rf "$d"
   # (ai) O FIO: o pre-commit liga o modo e o lint o repassa. Âncora nas linhas que EXECUTAM, nunca em comentário.
   if grep -qE '^ONION_KG_INTEGRITY_STAGED=1 bash "\$\{LINT\}"' "${REPO_ROOT}/.githooks/pre-commit" \
