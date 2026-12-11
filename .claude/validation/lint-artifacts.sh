@@ -899,7 +899,7 @@ check_kg_radar_integrity() {
     esac
   fi
   local out sev tag path msg mode=()
-  # Pre-commit (SAC-1094): o .githooks/pre-commit exporta ONION_KG_INTEGRITY_STAGED=1 e a REGRA 52 julga só o que
+  # Pre-commit (SAC-1094): o .githooks/pre-commit exporta ONION_KG_INTEGRITY_STAGED=1 e esta regra julga só o que
   # o índice carrega (kg_gate --staged + a régua da casa nos staged). CI e lint à mão: o corpus inteiro, com --corpus.
   [ "${ONION_KG_INTEGRITY_STAGED:-}" = 1 ] && mode=(--staged)
   out="$(bash "${helper}" "${REPO_ROOT}" --format tsv "${mode[@]}" 2>/dev/null || true)"
