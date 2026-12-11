@@ -111,12 +111,18 @@ sel=(--families "${fams}")
 # manifesto entre os workers (ONION_SELFTEST_SHARD), e cada worker disputa as VAGAS DA MÁQUINA, o mesmo semáforo do
 # pre-commit, que já roda com --jobs auto. LIMITE declarado (passada adversarial): o motor usa min(jobs, famílias)
 # workers, então a fatia é de 2 a 6 partes (as famílias do pré-voo), não nproc; o ganho é desse tamanho. Sem fixtures
-# segue serial, como sempre foi; ONION_SELFTEST_FULL=1 abaixo também (já era assim).
+# segue serial, como sempre foi.
+# A COMPLETA TAMBÉM VAI EM FAIXAS (SAC-1126, 2026-12-11): a subida de vendor e o ONION_SELFTEST_FULL=1 zeravam o `sel`
+# e a bancada inteira rodava SERIAL. Medido no #1877: 2h20 de manhã e 5h10 à tarde (abortado), contra 1h28 com
+# --jobs auto. Agora a completa passa `--jobs auto` (nproc workers). Não estoura a máquina: cada worker pega uma VAGA
+# DA MÁQUINA antes de rodar a família, e o diretório das vagas é resolvido pelo uid, não pelo ambiente, então é o
+# mesmo sob o `env -i` abaixo e o mesmo do pre-commit e das outras worktrees (a soma segue ≤ nproc). A vaga PESADA
+# do lease é outra conta: o ONION_LOAD_LEASE_HELD do pr-finalize atravessa o `env -i` e a bancada não a pede de novo.
 case ",${fams}," in *,fixtures,*) sel+=(--jobs auto) ;; esac
 if [ -n "${vendor_why}" ]; then
-  sel=(); echo "pré-voo COMPLETO: ${vendor_why} — todas as famílias"
+  sel=(--jobs auto); echo "pré-voo COMPLETO: ${vendor_why} — todas as famílias, em faixas (--jobs auto)"
 elif [ "${full}" = 1 ]; then
-  sel=(); echo "pré-voo COMPLETO pedido (ONION_SELFTEST_FULL=1, opt-in) — todas as famílias"
+  sel=(--jobs auto); echo "pré-voo COMPLETO pedido (ONION_SELFTEST_FULL=1, opt-in) — todas as famílias, em faixas (--jobs auto)"
 else
   echo "pré-voo no ambiente do runner — famílias: ${fams} (a completa é do CI; ONION_SELFTEST_FULL=1 a pede aqui)"
 fi
