@@ -43832,6 +43832,8 @@ run_kg_gate_ci_selftests() {
   mkdir -p "${sb}/vendor" "${sb}/.kg-ssot" "${sb}/docs/g" "${sb}/ops"
   cp -r "${root}/vendor/kg-ssot" "${sb}/vendor/kg-ssot"
   cp "${root}/ops/kg-gate-ci.sh" "${root}/ops/kg-criterion-ci.sh" "${root}/ops/kg-vocab-ci.sh" "${sb}/ops/"
+  # a lista de --exclude é fonte única desde o SAC-1094 (o wrapper a lê; sem ela sai rc 2, caso (i) abaixo)
+  mkdir -p "${sb}/.claude/utils/kg"; cp "${root}/.claude/utils/kg/kg-gate-excludes.sh" "${sb}/.claude/utils/kg/"
   printf '# externas\n' > "${sb}/.kg-ssot/vocab-externals.tsv"
   # D_OLD é a dívida antiga do escoteiro (--touched): decisão done sem narrative e sem SUPPORTS chegando.
   _kgg_seed() { printf 'meta:\n  id: banco\n  title: "bancada"\nnodes:\n  - id: E_A\n    node_type: evidence\n    status: open\n    label: "a"\n  - id: D_OLD\n    node_type: decision\n    status: done\n    label: "%s"\nedges: []\n' "$1" > "${sb}/docs/g/b.kg.yaml"; }
@@ -43846,6 +43848,12 @@ run_kg_gate_ci_selftests() {
   if (cd "${sb}" && bash ops/kg-gate-ci.sh >/dev/null 2>&1); then rc=0; else rc=$?; fi
   if [ "${rc}" = 0 ]; then record_pass "kg-gate-ci: (a) vendor de release passa sem a variável (rc 0)"
   else record_fail "kg-gate-ci: (a) vendor de release" "rc=${rc}"; fi
+  # (i) sem a lista de --exclude (fonte única) o wrapper não julga: rc 2, nunca verde por ausência
+  mv "${sb}/.claude/utils/kg/kg-gate-excludes.sh" "${sb}/excl.bak"
+  if out="$(cd "${sb}" && bash ops/kg-gate-ci.sh 2>&1)"; then rc=0; else rc=$?; fi
+  mv "${sb}/excl.bak" "${sb}/.claude/utils/kg/kg-gate-excludes.sh"
+  if [ "${rc}" = 2 ] && grep -q 'kg-gate-excludes.sh' <<< "${out}"; then record_pass "kg-gate-ci: (i) sem a lista de --exclude sai rc 2 e nomeia o arquivo"
+  else record_fail "kg-gate-ci: (i) lista de exclude ausente" "rc=${rc} $(tail -2 <<< "${out}" | tr '\n' ' ')"; fi
   # (f) o escoteiro: tocar o nó da dívida antiga reprova, e a catraca sozinha não veria (a contagem não sobe)
   _kgg_seed "d tocado"
   if out="$(cd "${sb}" && bash ops/kg-gate-ci.sh 2>&1)"; then rc=0; else rc=$?; fi
