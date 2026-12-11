@@ -264,7 +264,7 @@ echo "🧅 Onion pre-commit — rodando lint determinístico…"
 # exatamente o rotulo errado que o mecanismo existe para eliminar. O idioma certo ja estava DOZE
 # LINHAS acima, no check irmao do kg-reverify-schema. Agora fala a mesma lingua.
 _lintrc=0
-# REGRA 52 no pre-commit julga o que o índice carrega (kg_gate --staged), não o corpus inteiro (SAC-1094).
+# REGRA 52 (Todo .kg.yaml do repo passa no radar de INTEGRIDADE) no pre-commit: só o que o índice carrega (SAC-1094).
 ONION_KG_INTEGRITY_STAGED=1 bash "${LINT}" || _lintrc=$?
 if [ "${_lintrc}" -eq 1 ]; then
   echo ""

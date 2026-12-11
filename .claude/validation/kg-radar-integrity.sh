@@ -62,14 +62,19 @@
 # HARD_MUST. O custo medido no corpus de 299 grafos: ~17 s sem, ~20 s com.
 # O pre-commit (ONION_KG_INTEGRITY_STAGED=1, exportado ao lint pelo .githooks/pre-commit) chama `--staged`:
 #   1. `kg_gate.py --staged` (kg-ssot 4.70) com os --exclude do CI (fonte única: .claude/utils/kg/kg-gate-excludes.sh)
-#      julga o que o ÍNDICE carrega: o MUST dos grafos staged contra o corpus do índice e a ponta externa quebrada
-#      nos dependentes reversos (quem cita um staged), que é a aresta que CHEGA e que validar só os alterados não via.
-#      A decisão é o rc (0 limpo, 1 HARD); as linhas ✗ só ilustram a mensagem.
+#      é o FILTRO RÁPIDO: lê o ÍNDICE e confere o MUST dos grafos staged contra o corpus do índice e a ponta externa
+#      nos dependentes reversos (quem cita um staged), a aresta que CHEGA e que validar só os alterados não via.
+#      rc 0 = o commit está limpo nesse eixo. rc 1 NÃO reprova sozinho: o gate cobra o MUST INTEIRO do contrato e
+#      passaria por cima das isenções da casa (`on:` legado e valid_from inteiro são SOFT aqui, o modo proposta
+#      relaxa, o predicado de fixture isenta, e a dívida MUST herdada fora do HARD_MUST não reprova). Com rc 1, a
+#      régua da casa julga o CORPUS INTEIRO com `--corpus` e decide pelos códigos; nunca pela prosa do gate.
 #   2. a régua da casa (HARD_MUST, escalada do REFUTES, SOFT, modo proposta, radar de quem não parseia) roda só nos
-#      grafos staged, sem `--corpus` (a ponta externa já é do passo 1).
+#      grafos staged, sem `--corpus` (a ponta externa já passou pelo filtro do passo 1).
 #   Sem o kg_gate.py, sem o modo (vendor anterior à 4.70) ou rc fora de 0/1, o modo completo roda inteiro, com um
-#   SOFT que diz por quê: nunca verde por ausência. LIMITE declarado: um REFUTES vindo de grafo staged sobre nó de
-#   grafo NÃO staged fica para o CI (modo completo).
+#   SOFT que diz por quê: nunca verde por ausência. LIMITES declarados: um REFUTES vindo de grafo staged sobre nó de
+#   grafo NÃO staged fica para o CI (modo completo); a régua da casa lê o DISCO, e o filtro lê o índice, então
+#   `git add -p` seguido de edição julga conteúdos diferentes nos dois passos; o endurecimento foi medido no corpus
+#   do core (0 pontas quebradas em 299 grafos), não nos adotantes, que o recebem no próximo update.
 #
 # Uso : bash .claude/validation/kg-radar-integrity.sh [<repo_root>] [--format tsv] [--staged]
 # TSV : sev<TAB>tag<TAB>path<TAB>msg   (mesmo contrato dos irmãos: 29, 42, 45, 49)
@@ -136,7 +141,7 @@ CORPUS_ARGS=(--corpus "${REPO_ROOT}")
 
 # ══ MODO --staged (pre-commit): kg_gate --staged para a ponta externa, a régua da casa só nos staged ══════════════
 if [ "${STAGED}" = 1 ]; then
-  _sfail=""
+  _sfail=""; _sfull=""
   _kge="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../utils/kg/kg-gate-excludes.sh"
   if [ ! -f "${_KGT}/kg_gate.py" ]; then _sfail="kg_gate.py ausente em ${_KGT}"
   elif [ ! -f "${_kge}" ]; then _sfail="lista de --exclude ausente (${_kge})"
@@ -150,19 +155,18 @@ if [ "${STAGED}" = 1 ]; then
     python3 -I "${_KGT}/kg_gate.py" --staged "${_sx[@]}" >"${_sout}" 2>&1 || _grc=$?
     case "${_grc}" in
       0) : ;;
-      1)
-        _det="$(grep -E '^✗' "${_sout}" | head -3 | tr '\t\n' '  ' | sed 's/  */ /g')"
-        emit HARD PONTA-STAGED "." "o commit quebra a integridade do contrato KG-SSOT no que o índice carrega (kg_gate.py --staged rc 1): ${_det:-<sem detalhe>} (detalhe: python3 -I ${_KGT#"${REPO_ROOT}"/}/kg_gate.py --staged)"
-        hard=$(( hard + 1 )) ;;
+      1) _sfull="o filtro kg_gate.py --staged acusou o índice (rc 1); a régua da casa julgou o corpus inteiro, com a ponta externa (detalhe do filtro: python3 -I ${_KGT#"${REPO_ROOT}"/}/kg_gate.py --staged)" ;;
       *) _sfail="kg_gate.py --staged saiu rc ${_grc} (vendor anterior à 4.70 ou entrada quebrada): $(head -c 200 "${_sout}" | tr '\t\n' '  ')" ;;
     esac
     rm -f "${_sout}"
   fi
-  if [ -z "${_sfail}" ]; then
+  if [ -n "${_sfull}" ]; then
+    emit SOFT STAGED-RECONFERIDO "." "${_sfull}"
+  elif [ -z "${_sfail}" ]; then
     GRAPHS="$(git diff --cached --name-only --diff-filter=ACMR -- '*.kg.yaml' | bash "${_KFP}" --filter)"
     CORPUS_ARGS=()
   else
-    emit SOFT STAGED-INDISPONIVEL "." "o modo --staged não pôde julgar (${_sfail}); a REGRA 52 rodou no corpus inteiro, com a ponta externa"
+    emit SOFT STAGED-INDISPONIVEL "." "o modo --staged não pôde julgar (${_sfail}); a REGRA 52 (Todo .kg.yaml do repo passa no radar de INTEGRIDADE) rodou no corpus inteiro, com a ponta externa"
   fi
 fi
 CONTRACT_TSV=""
