@@ -27171,6 +27171,59 @@ run_kg_radar_integrity_selftests() {
     record_pass "kg-integridade: (aj) grafo staged com dívida MUST fora do HARD_MUST → o filtro acusa e a casa não reprova (rc 0)"
   else record_fail "kg-integridade: (aj)" "falso vermelho do filtro ou filtro mudo (rc ${xrc}): ${out}"; fi
   rm -rf "$d"
+  # (ak) O CAMINHO PRINCIPAL DO PRE-COMMIT (filtro rc 0) ainda aplica a régua da casa aos staged: REFUTES local staged
+  #      sobre nó open → rc 1 e HARD, SEM reconferência (o filtro não acusou). Mutante: o GRAPHS dos staged zerado
+  #      (achado BLOCKING da passada adversarial do SAC-1094: a bancada não exigia nada deste caminho).
+  d="$(mktemp -d)"; _mkx "$d"
+  sed -i 's/edge_type: SUPPORTS/edge_type: REFUTES/' "$d/docs/onion/graph/a.kg.yaml"; git -C "$d" add -A
+  _ix "$d" "${helper}" --staged
+  if [ "${xrc}" -eq 1 ] && grep -q $'^HARD\tCONTRADICAO\tdocs/onion/graph/a.kg.yaml\t.*refutes-unreconciled' <<< "${out}" \
+     && ! grep -q 'STAGED-RECONFERIDO' <<< "${out}"; then
+    record_pass "kg-integridade: (ak) --staged, filtro rc 0: REFUTES local staged sobre nó open → rc 1 e HARD pela régua da casa"
+  else record_fail "kg-integridade: (ak)" "o caminho principal do pre-commit não aplicou a régua da casa (rc ${xrc}): ${out}"; fi
+  mutx="$d/.claude/validation/mut-integrity.sh"
+  cp "${helper}" "${mutx}"; _ix "$d" "${mutx}" --staged
+  if [ "${xrc}" -ne 1 ]; then record_fail "kg-integridade: (ak-MUT)" "a cópia sem mutação não reproduz o (ak) (rc ${xrc}): ${out}"
+  else
+    sed 's|^    GRAPHS="$(git diff --cached --name-only --diff-filter=ACMR -- .\*\.kg\.yaml. \| bash "${_KFP}" --filter)"$|    GRAPHS=""|' "${helper}" > "${mutx}"
+    if cmp -s "${helper}" "${mutx}"; then record_fail "kg-integridade: (ak-MUT)" "âncora do mutante não casou (GRAPHS dos staged)"
+    else
+      _ix "$d" "${mutx}" --staged
+      if [ "${xrc}" -eq 0 ] && ! grep -q '^HARD' <<< "${out}"; then
+        record_pass "kg-integridade: (ak-MUT) sem os grafos staged a régua da casa cala (rc 0) — o caso (ak) morde"
+      else record_fail "kg-integridade: (ak-MUT)" "mutante do GRAPHS staged sobreviveu ou não julgou (rc ${xrc}): ${out}"; fi
+    fi
+  fi
+  rm -rf "$d"
+  # (al) O REFUTES QUE CHEGA por external_edges (de outro grafo sobre nó local): só o --corpus o conta. Com filtro rc 0,
+  #      o grafo staged que o declara mantém o --corpus → rc 1 e HARD, como o CI. Mutante: o --corpus sempre cai.
+  d="$(mktemp -d)"; _mkx "$d"
+  printf 'external_edges:\n  - from: "docs/onion/graph/b.kg.yaml#C_B"\n    to: C_T\n    edge_type: REFUTES\n' >> "$d/docs/onion/graph/a.kg.yaml"
+  git -C "$d" add -A
+  _ix "$d" "${helper}" --staged
+  if [ "${xrc}" -eq 1 ] && grep -q $'^HARD\tCONTRADICAO\tdocs/onion/graph/a.kg.yaml\t.*refutes-unreconciled' <<< "${out}"; then
+    record_pass "kg-integridade: (al) --staged: REFUTES externo staged sobre nó open → rc 1 e HARD (paridade com o CI)"
+  else record_fail "kg-integridade: (al)" "o pre-commit deixou passar o REFUTES que chega (rc ${xrc}): ${out}"; fi
+  mutx="$d/.claude/validation/mut-integrity.sh"
+  sed 's|^    \[ "${_keep_corpus}" = 1 \] \|\| CORPUS_ARGS=()$|    CORPUS_ARGS=()|' "${helper}" > "${mutx}"
+  if cmp -s "${helper}" "${mutx}"; then record_fail "kg-integridade: (al-MUT)" "âncora do mutante não casou (_keep_corpus)"
+  else
+    _ix "$d" "${mutx}" --staged
+    if [ "${xrc}" -eq 0 ] && ! grep -q '^HARD' <<< "${out}"; then
+      record_pass "kg-integridade: (al-MUT) sem manter o --corpus o REFUTES externo passa (rc 0) — o caso (al) morde"
+    else record_fail "kg-integridade: (al-MUT)" "mutante do _keep_corpus sobreviveu ou não julgou (rc ${xrc}): ${out}"; fi
+  fi
+  rm -rf "$d"
+  # (am) O DISCO NÃO DESMENTE O ÍNDICE: o rename vai staged e o disco volta ao original → o filtro acusa o índice
+  #      (rc 1) e o helper sai HARD STAGED-DISCO-DIVERGE, nunca o verde do disco.
+  d="$(mktemp -d)"; _mkx "$d"
+  sed -i 's/C_T/C_RENOMEADO/g' "$d/docs/onion/graph/a.kg.yaml"; git -C "$d" add -A
+  git -C "$d" show HEAD:docs/onion/graph/a.kg.yaml > "$d/docs/onion/graph/a.kg.yaml"
+  _ix "$d" "${helper}" --staged
+  if [ "${xrc}" -eq 1 ] && grep -q $'^HARD\tSTAGED-DISCO-DIVERGE\t.*docs/onion/graph/a.kg.yaml' <<< "${out}"; then
+    record_pass "kg-integridade: (am) filtro rc 1 com o disco diferente do índice → HARD STAGED-DISCO-DIVERGE (o verde do disco não vale)"
+  else record_fail "kg-integridade: (am)" "o disco desmentiu o índice e o commit passou (rc ${xrc}): ${out}"; fi
+  rm -rf "$d"
   # (ai) O FIO: o pre-commit liga o modo e o lint o repassa. Âncora nas linhas que EXECUTAM, nunca em comentário.
   if grep -qE '^ONION_KG_INTEGRITY_STAGED=1 bash "\$\{LINT\}"' "${REPO_ROOT}/.githooks/pre-commit" \
      && grep -qE '^  \[ "\$\{ONION_KG_INTEGRITY_STAGED:-\}" = 1 \] && mode=\(--staged\)$' "${SCRIPT_DIR}/lint-artifacts.sh" \
