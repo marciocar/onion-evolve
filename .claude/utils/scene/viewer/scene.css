@@ -1,0 +1,53 @@
+:root { --bg: #1c1c1e; --surface: #2c2c2e; --line: #3a3a3c; --text: #f2f2f7; --muted: #a1a1aa;
+        --go: #30d158; --amber: #ffb340; --red: #ff453a; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+.bar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.bar h1 { font-size: 18px; margin: 0 auto 0 0; font-weight: 600; }
+.capsule { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font: inherit; cursor: pointer; }
+.capsule.has { border-color: var(--go); }
+.capsule .count { display: inline-block; min-width: 1.6em; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--line); text-align: center; }
+.capsule.has .count { background: var(--go); color: #000; }
+.live { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.live .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.live.measured .dot { background: var(--go); }
+.live.stale .dot, .live.degraded .dot, .live.late .dot { background: var(--amber); }
+.live.stale, .live.degraded, .live.late { color: var(--amber); }
+.live.refused .dot, .live.alarm .dot { background: var(--red); }
+.live.refused { color: var(--red); }
+.keys { width: 100%; margin: 0; color: var(--muted); font-size: 12px; }
+.movelist { list-style: none; margin: 0; padding: 8px 20px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.movelist li { padding: 4px 0; }
+.movelist button { background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; text-decoration: underline; }
+main { display: flex; gap: 16px; padding: 16px 20px; }
+#floor { flex: 1; min-height: 360px; }
+.room-title { fill: var(--muted); font-size: 14px; }
+.station-rect { stroke: var(--line); stroke-width: 1; }
+.station.focused .station-rect { stroke: var(--text); stroke-width: 2; }
+.station-num { font-size: 22px; font-weight: 700; fill: #000; fill-opacity: .55; }
+.station-title { font-size: 13px; fill: #000; fill-opacity: .75; }
+.actor { cursor: pointer; }
+.actor:focus { outline: none; }
+.actor:focus .halo, .actor:hover .halo { stroke: var(--text); stroke-width: 2; }
+.actor-label { font-size: 11px; fill: var(--text); }
+.panel { width: 300px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; align-self: flex-start; }
+.panel h2 { margin: 0 0 8px; font-size: 16px; }
+.panel dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13px; }
+.panel dt { color: var(--muted); }
+.panel dd { margin: 0; overflow-wrap: anywhere; }
+.panel button { margin-top: 10px; background: var(--line); color: var(--text); border: 0; border-radius: 999px; padding: 6px 14px; font: inherit; cursor: pointer; }
+.tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 12px; max-width: 280px; }
+.tip b { display: block; }
+/* poses: motion only where it carries meaning, and never with reduced motion */
+.pose-work .tool { animation: hammer 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 0% 100%; }
+.pose-wave .arm { animation: wave 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 0% 100%; }
+.pose-fail .halo { animation: blink 1.4s steps(2, start) infinite; }
+.flash .halo { animation: flash 1.2s ease-out 1; }
+@keyframes hammer { 50% { transform: rotate(-35deg); } }
+@keyframes wave { 50% { transform: rotate(30deg); } }
+@keyframes blink { to { stroke-opacity: .2; } }
+@keyframes flash { from { stroke: #fff; stroke-width: 6; } }
+@media (prefers-reduced-motion: reduce) {
+  .pose-work .tool, .pose-wave .arm, .pose-fail .halo, .flash .halo { animation: none; }
+  .flash .halo { stroke: #fff; stroke-width: 3; }
+}
