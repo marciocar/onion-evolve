@@ -8,8 +8,8 @@
 
 ## 📊 Estatísticas
 
-- **122 documentos de conteúdo** de knowledge base (exceto `index.md` e READMEs de (sub)categoria)
-- **65** em `concepts/` · **9** em `frameworks/` · **7** em `tools/` · **5** em `platforms/` · **4** em `patterns/` · **1** em `architectures/` · **2** em `meta/` · **8** em `agentic-patterns/` (+ 4 READMEs de (sub)categoria) · **4** em `education/` (+ 1 README de categoria) · **17** em `decisions/` (+ 1 README de categoria)
+- **123 documentos de conteúdo** de knowledge base (exceto `index.md` e READMEs de (sub)categoria)
+- **66** em `concepts/` · **9** em `frameworks/` · **7** em `tools/` · **5** em `platforms/` · **4** em `patterns/` · **1** em `architectures/` · **2** em `meta/` · **8** em `agentic-patterns/` (+ 4 READMEs de (sub)categoria) · **4** em `education/` (+ 1 README de categoria) · **17** em `decisions/` (+ 1 README de categoria)
 
 ---
 
@@ -17,7 +17,7 @@
 
 ```
 docs/knowledge-base/
-├── concepts/            # 65 — Conceitos fundamentais
+├── concepts/            # 66 — Conceitos fundamentais
 ├── frameworks/          # 9  — Frameworks e metodologias
 ├── tools/               # 7  — Ferramentas e recursos
 ├── platforms/           # 5  — Plataformas e tecnologias
@@ -34,7 +34,7 @@ docs/knowledge-base/
 
 ---
 
-## 🧠 Conceitos Fundamentais (65)
+## 🧠 Conceitos Fundamentais (66)
 
 - [Abstraction Patterns Catalog](concepts/abstraction-patterns-catalog.md) — catálogo de padrões de abstração
 - [Onboarding do adotante](concepts/adopter-onboarding.md) — a fonte canônica da orientação de adoção (vendorizada); guias por adotante apontam para cá, não duplicam
@@ -90,6 +90,7 @@ docs/knowledge-base/
 - [Spec-Driven Development](concepts/spec-driven-development.md) — metodologia emergente de desenvolvimento com IA
 - [Specification-Driven AI Abstraction Layer (SDAAL)](concepts/specification-driven-ai-abstraction-layer.md) — padrão-pai das camadas de abstração
 - [Task Manager Abstraction](concepts/task-manager-abstraction.md) — instância canônica do SDAAL (API-first; MCP opcional)
+- [Workers de teste em máquina compartilhada](concepts/shared-machine-test-workers.md) — a esteira de dez/2026 e a cláusula «teste em máquina compartilhada pede workers ao helper»: `test-workers.sh` tira o número de jest, nx e pytest da régua do load-lease; padrão conservador declarado sem lease; limites (não é teto duro; medidor por sessão no SAC-1137)
 - [Operar as sessões no tmux](concepts/tmux-operation-guide.md) — guia em linguagem simples: servidor, sessão, janela e painel; atalhos (`Ctrl-b d`, `s`, `[`, `o`, `z`, `x`); copiar e colar por OSC 52 com Shift+arrastar de reserva; a config da casa (`onion-attach --install-tmux`); entrar pelo nome com `onion-attach`; o que fazer quando a sessão some; limites medidos
 - [Transfer Heuristic (Aristóteles)](concepts/transfer-heuristic-aristotle.md) — **CANDIDATO** — régua de transferência *igual → transfere / diferente → desenha* (lente de Aristóteles); invocada por `/meta:adopt`
 - [Transformer Architecture](concepts/transformer-architecture.md) — Transformer: a arquitetura por trás do reasoner do Onion

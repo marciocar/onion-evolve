@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1595 itens abertos** em 199 grafo(s) com aberto (de 261 no escopo) · 188 grupo(s), agrupados por `owner:` (83 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1596 itens abertos** em 199 grafo(s) com aberto (de 261 no escopo) · 188 grupo(s), agrupados por `owner:` (83 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1428,7 +1428,7 @@
 | 21.2 | `Q_RODAR_O_EVOLVE_E_A_PROXIMA_LEVA` | forge-evolve-2026-10 | O EVOLVE ESTA FORJADO E NAO FOI RODADO, e isso e deliberado: o dogfood desta forja era a CARGA (a superficie executa a injecao), n |
 | 7.2 | `Q_PECA_4_WORKFLOW_INLINE_CONTRA_A_SKILL` | forge-evolve-2026-10 | A PECA QUE FALTA E UMA CONTRADICAO INTERNA, nao so uma lacuna: o evolve manda "Autore o script Workflow" INLINE, e a skill `onion- |
 
-## merge-accel-2026-11 — 6 item(ns)
+## merge-accel-2026-11 — 7 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -1438,6 +1438,7 @@
 | 6.0 | `C_PECA_CABECA_DA_FILA_2026_12_02` | merge-accel-2026-11 | Peça de 02/12, PR #1818: a fila de PRs ganha cabeça marcada; o pr-finalize --rebase recusa fora dela (rc 77) e o merge-serial e  |
 | 5.6 | `C_PECA_PALAVRA_POR_LOTE_E_SELO_HONESTO_2026_12_02` | merge-accel-2026-11 | Peça de 02/12, PR empilhado no #1818: o --maestro do merge-serial vale para o lote nomeado, com o veto do MOAT na linha da série |
 | 3.6 | `C_PECA_COMPLETA_EM_FAIXAS_2026_12_11` | merge-accel-2026-11 | Peça de 11/12 (SAC-1126): o pré-voo COMPLETO local, comprado pela subida de vendor ou pedido por ONION_SELFTEST_FULL=1, passa -- |
+| 3.6 | `C_PECA_WORKERS_DE_TESTE_PELO_LEASE_2026_12_12` | merge-accel-2026-11 | Peça de 12/12 (SAC-1139): teste em máquina compartilhada pede workers ao helper .claude/utils/orchestration/test-workers.sh, que |
 
 ## task-manager-capabilities-2026-10 — 6 item(ns)
 
