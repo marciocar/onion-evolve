@@ -318,7 +318,8 @@ jobs:
 
   # ── ALARME DO MAIN (passo D): só no push ao main, e só quando a completa não passou ──────────────
   # Abre/atualiza a issue de título fixo, prepara `revert/<sha12>` e tenta o PR de revert, SEM
-  # MERGEAR. Na tentativa 1 o revert ADIA para um re-run único da faixa (SAC-1129, onion-alarm-rerun.yml). Quando o main volta a passar, fecha a issue. Lógica em script versionado com bancada
+  # MERGEAR. Na tentativa 1 o revert ADIA para um re-run único da faixa (SAC-1129,
+  # onion-alarm-rerun.yml). Quando o main volta a passar, fecha a issue. Lógica em script versionado com bancada
   # (ops/testing/main-bench-alarm.sh), não inline: YAML inline não tem teste.
   alarme-main:
     needs: [plano, selftest, selftest-gate]

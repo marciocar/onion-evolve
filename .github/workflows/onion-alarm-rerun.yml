@@ -10,7 +10,8 @@ name: Onion Alarm Rerun
 # POR QUE workflow_run E NÃO UM PASSO DENTRO DO ALARME: a API recusa re-run de run em andamento, e o alarme é um
 # job do próprio run. O pedido só pode sair depois da conclusão.
 #
-# A DECISÃO É DO SCRIPT, não do YAML: `--request-rerun` só dispara se a issue aberta tem o `mode=rerun` deste sha
+# A DECISÃO É DO SCRIPT, não do YAML: `--request-rerun` só dispara com o `mode=rerun` deste sha na issue aberta ou
+# numa das 3 últimas fechadas, não superado pelo verde de um descendente
 # (o alarme que não ia reverter, como «mesmas famílias», não gasta re-run). Disparo que falha vira comentário
 # com o comando manual. NUNCA mergeia nada.
 on:
