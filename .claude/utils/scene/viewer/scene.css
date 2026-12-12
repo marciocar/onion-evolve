@@ -29,7 +29,8 @@ main { display: flex; gap: 16px; padding: 16px 20px; }
 .actor { cursor: pointer; }
 .actor:focus { outline: none; }
 .actor:focus .halo, .actor:hover .halo { stroke: var(--text); stroke-width: 2; }
-.actor-label { font-size: 11px; fill: var(--text); }
+.actor-label { font-size: 11px; fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,.45); stroke-width: 3px; }
+#floor.old .actor { opacity: .45; }
 .panel { width: 300px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; align-self: flex-start; }
 .panel h2 { margin: 0 0 8px; font-size: 16px; }
 .panel dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13px; }

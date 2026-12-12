@@ -66,6 +66,17 @@ def _iso_mtime(path):
     return _dt.datetime.fromtimestamp(st.st_mtime, _dt.timezone.utc).replace(microsecond=0).isoformat(), st.st_mtime
 
 
+def human_age(seconds):
+    """3 h 05 min, 20 min, 45 s: the live dot is read by a person, not by a parser."""
+    seconds = int(seconds)
+    if seconds < 60:
+        return f"{seconds} s"
+    minutes = seconds // 60
+    if minutes < 60:
+        return f"{minutes} min"
+    return f"{minutes // 60} h {minutes % 60:02d} min"
+
+
 def resolve(scene, tsv_path, now=None):
     now = now if now is not None else _dt.datetime.now(_dt.timezone.utc).timestamp()
     states = scene.get("states") or {}
@@ -103,7 +114,7 @@ def resolve(scene, tsv_path, now=None):
         result["age_s"] = int(max(0, now - mtime))
         if result["status"] == "measured" and isinstance(stale_after, int) and result["age_s"] > stale_after:
             result["status"] = "stale"
-            result["reason"] = f"o retrato tem {result['age_s']} s, acima do limite de {stale_after} s da fonte"
+            result["reason"] = f"o retrato tem {human_age(result['age_s'])}, acima do limite de {human_age(stale_after)} da fonte"
 
     for actor in scene.get("actors") or []:
         b = actor.get("binding") or {}
