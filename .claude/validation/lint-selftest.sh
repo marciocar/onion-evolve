@@ -75684,21 +75684,26 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        if False:"))' 
       else record_fail "scene: (l)" "esperado «200 403 405 405 405 404», veio «${got}»"; fi
       # (m) polling por revisão: a mesma rev devolve {same:true}; e a cena pública não leva o binding
       rv="$(curl -s -m 5 "${u}/api/state" | python3 -I -c 'import sys,json; print(json.load(sys.stdin)["rev"])' 2>/dev/null)"
-      if [ -n "${rv}" ] && curl -s -m 5 "${u}/api/state?rev=${rv}" | grep -q '"same": true'; then record_pass "scene: (m) /api/state?rev=<a mesma> devolve {same:true}"
+      local body; body="$(curl -s -m 5 "${u}/api/state?rev=${rv}")"
+      if [ -n "${rv}" ] && grep -q '"same": true' <<< "${body}"; then record_pass "scene: (m) /api/state?rev=<a mesma> devolve {same:true}"
       else record_fail "scene: (m)" "rev=«${rv}» não deu same:true"; fi
-      if curl -s -m 5 "${u}/api/scene" | grep -q 'binding\|demo-core'; then record_fail "scene: (m) cena pública" "/api/scene vaza binding ou repo"
+      body="$(curl -s -m 5 "${u}/api/scene")"
+      if grep -q 'binding\|demo-core' <<< "${body}"; then record_fail "scene: (m) cena pública" "/api/scene vaza binding ou repo"
       else record_pass "scene: (m) /api/scene não leva o binding nem o nome do repo"; fi
       # (n) bind só no loopback: o endereço impresso é 127.0.0.1 e o código não aceita outro
       if grep -q '^BIND = "127.0.0.1"$' "${sc}/scene_server.py" && ! grep -q -- '--bind\|--host' "${sc}/scene_server.py"; then record_pass "scene: (n) bind fixo em 127.0.0.1, sem opção para mudar"
       else record_fail "scene: (n)" "BIND não é 127.0.0.1 fixo ou há opção de host"; fi
       # (n2) HEAD sem corpo; cabeçalhos de segurança também no 404, 403 e 405; /api/state sem binding
       local hb hd
+      local h403 h405
       hb="$(curl -s -m 5 -I "${u}/" -o /dev/null -w '%{size_download}')"; hd="$(curl -s -m 5 -D - -o /dev/null "${u}/api/nope")"
+      h403="$(curl -s -m 5 -D - -o /dev/null -H "Host: evil.example:${p}" "${u}/")"; h405="$(curl -s -m 5 -D - -o /dev/null -X POST "${u}/")"
       if [ "${hb}" = "0" ] && grep -qi "content-security-policy:.*frame-ancestors 'none'" <<< "${hd}" && grep -qi 'x-content-type-options: nosniff' <<< "${hd}" \
-         && grep -qi 'cache-control: no-store' <<< "${hd}" && curl -s -m 5 -D - -o /dev/null -H "Host: evil.example:${p}" "${u}/" | grep -qi 'content-security-policy' \
-         && curl -s -m 5 -D - -o /dev/null -X POST "${u}/" | grep -qi 'content-security-policy'; then record_pass "scene: (n2) HEAD sem corpo; CSP, nosniff e no-store também no 404, 403 e 405"
+         && grep -qi 'cache-control: no-store' <<< "${hd}" && grep -qi 'content-security-policy' <<< "${h403}" \
+         && grep -qi 'content-security-policy' <<< "${h405}"; then record_pass "scene: (n2) HEAD sem corpo; CSP, nosniff e no-store também no 404, 403 e 405"
       else record_fail "scene: (n2)" "HEAD corpo=${hb}; cabeçalhos do 404: $(_emit "${hd}" | head -c 300)"; fi
-      if curl -s -m 5 "${u}/api/state" | grep -q '"binding"'; then record_fail "scene: (n2) /api/state" "vaza o binding"
+      body="$(curl -s -m 5 "${u}/api/state")"
+      if grep -q '"binding"' <<< "${body}"; then record_fail "scene: (n2) /api/state" "vaza o binding"
       else record_pass "scene: (n2) /api/state não leva o binding"; fi
     fi
     _sc_srv_down
@@ -75711,7 +75716,8 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        if False:"))' 
     rv1="$(curl -s -m 5 "${u}/api/state" | python3 -I -c 'import sys,json; print(json.load(sys.stdin)["rev"])' 2>/dev/null)"
     sed -i 's/\tACTIVE\tdemo-core/\tIDLE_NO_QUEUE\tdemo-core/' "${sb}/live.tsv"
     rv2="$(curl -s -m 5 "${u}/api/state" | python3 -I -c 'import sys,json; print(json.load(sys.stdin)["rev"])' 2>/dev/null)"
-    if [ -n "${rv1}" ] && [ -n "${rv2}" ] && [ "${rv1}" != "${rv2}" ] && ! curl -s -m 5 "${u}/api/state?rev=${rv1}" | grep -q '"same"'; then
+    local old; old="$(curl -s -m 5 "${u}/api/state?rev=${rv1}")"
+    if [ -n "${rv1}" ] && [ -n "${rv2}" ] && [ "${rv1}" != "${rv2}" ] && [ -n "${old}" ] && ! grep -q '"same"' <<< "${old}"; then
       record_pass "scene: (n3) a rev muda com o retrato e a rev antiga recebe o estado inteiro"
     else record_fail "scene: (n3)" "rv1=«${rv1}» rv2=«${rv2}»"; fi
     # (n4) retrato com cabeçalho errado chega ao visor como «refused», sem atores
