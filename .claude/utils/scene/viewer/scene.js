@@ -6,7 +6,7 @@
   const NS = 'http://www.w3.org/2000/svg';
   const $ = id => document.getElementById(id);
   const RAMP = ['#F2A65A', '#F08A7E', '#EF6F9B', '#D46BD8', '#A77BF3', '#6E8CF7', '#4FB3E8', '#3CC7B5', '#5AD177'];
-  const STW = 170, STH = 150, GAP = 14, ROOMH = 200, PAD = 20;
+  const STW = 170, STH = 172, GAP = 14, ROOMH = 222, PAD = 20;
   const LATE_MS = 60000;            // the server did not answer for a minute: the dot turns amber
   let scene = null, state = null, rev = '', lastOk = 0, timer = 0, focused = null;
   const prevState = new Map();
@@ -47,7 +47,9 @@
         n += 1;
         const x = PAD + si * (STW + GAP), y = y0 + 24;
         const g = el('g', { class: 'station', 'data-key': `${room.id}/${st.id}`, 'data-num': String(n) }, svg);
-        el('rect', { x, y, width: STW, height: STH, rx: 16, class: 'station-rect', fill: st.color || RAMP[(n - 1) % RAMP.length] }, g);
+        // the station color is identity, not state: a tint plus a border, so the state colors are what stands out
+        const sc = st.color || RAMP[(n - 1) % RAMP.length];
+        el('rect', { x, y, width: STW, height: STH, rx: 16, class: 'station-rect', fill: sc, 'fill-opacity': '.12', stroke: sc, 'stroke-opacity': '.85' }, g);
         el('text', { x: x + 12, y: y + 28, class: 'station-num' }, g).textContent = String(n).padStart(2, '0');
         el('text', { x: x + 12, y: y + 50, class: 'station-title' }, g).textContent = st.title;
       });
@@ -65,7 +67,7 @@
         // actors spread evenly across the tile, so the centered label never leaves it
         const ax = x + (STW * (i + 1)) / (here.length + 1);
         const ag = el('g', { class: 'actor', tabindex: '0', role: 'button', 'data-actor': a.id,
-          transform: `translate(${ax}, ${y + 100})` }, g);
+          transform: `translate(${ax}, ${y + 96})` }, g);
         ag.addEventListener('click', () => openPanel(a.id));
         ag.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel(a.id); } });
         ag.addEventListener('pointermove', e => showTip(e, a.id));
@@ -96,6 +98,20 @@
     if (pose === 'fail') el('text', { x: 14, y: -20, fill: '#ff453a', 'font-size': 16, 'font-weight': 700 }, ag).textContent = '!';
     if (v.badge === 'attention' || a.attention) el('rect', { x: -14, y: 8, width: 28, height: 8, rx: 4, fill: '#30d158' }, ag);
     el('text', { x: 0, y: 30, 'text-anchor': 'middle', class: 'actor-label' }, ag).textContent = a.title;
+    // the state in words, under the name: the same sentence the panel and the tooltip read (one state function)
+    const st = el('text', { x: 0, y: 45, 'text-anchor': 'middle', class: 'actor-state', fill: color }, ag);
+    wrap(a.sentence || '', 24, 2).forEach((line, i) => { const t = el('tspan', { x: 0, dy: i ? 13 : 0 }, st); t.textContent = line; });
+  }
+
+  // word wrap for SVG text: at most `max` lines of about `width` characters, the last one with an ellipsis
+  function wrap(text, width, max) {
+    const lines = []; let cur = '';
+    for (const w of text.split(/\s+/).filter(Boolean)) {
+      if (!cur) cur = w; else if ((cur + ' ' + w).length <= width) cur += ' ' + w; else { lines.push(cur); cur = w; }
+    }
+    if (cur) lines.push(cur);
+    if (lines.length > max) { lines.length = max; lines[max - 1] = lines[max - 1].replace(/.?$/, '…'); }
+    return lines;
   }
 
   function render() {
