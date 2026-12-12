@@ -35,7 +35,7 @@ import scene_lint  # noqa: E402  (same folder; -I does not add it)
 # The column header is the snapshot CONTRACT (baton-pulse.sh: SNAPSHOT_HEADER). If it changes there, it changes here
 # in the same PR; the bench (run_scene_selftests) compares both.
 CONTRACT_HEADER = ["kind", "ref", "class", "repo", "idle_min", "queue", "source", "detail"]
-UNMEASURED = {"sentence": "Não medido: sem retrato do pulso", "visual": {"pose": "away", "color": "#5A5F66", "badge": "none"}}
+UNMEASURED = {"sentence": "Não medido: sem retrato do pulso", "visual": {"pose": "away", "color": "#9AA0A8", "badge": "none"}}
 
 
 def default_tsv():

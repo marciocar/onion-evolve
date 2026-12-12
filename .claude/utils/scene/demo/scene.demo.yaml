@@ -11,27 +11,27 @@ sources:
     stale_after: 1200
 states:
   working:
-    sentence: Trabalhando agora
+    sentence: "Trabalhando agora"
     visual: {pose: work, color: "#4F9DDE"}
   waiting:
-    sentence: Tem trabalho pronto esperando despacho
+    sentence: "Precisa de você: fila pronta"
     attention: true
     visual: {pose: wave, color: "#3FBF6F", badge: attention}
   idle:
-    sentence: Ociosa, sem fila
+    sentence: "Ociosa, sem trabalho"
     visual: {pose: rest, color: "#8A8F98"}
   parked:
-    sentence: Parada por ordem do maestro
+    sentence: "Parada pelo maestro"
     visual: {pose: away, color: "#6B6F78"}
   unreachable:
-    sentence: Sem processo vivo
+    sentence: "Fora do ar: sem processo"
     attention: true
     visual: {pose: fail, color: "#E5534B", badge: alarm}
   park-unmeasured:
-    sentence: Lista de paradas ilegível
+    sentence: "Bloqueada: paradas ilegíveis"
     visual: {pose: blocked, color: "#D4A72C"}
   unknown:
-    sentence: Estado não mapeado na cena
+    sentence: "Bloqueada: estado desconhecido"
     visual: {pose: blocked, color: "#B07CC6"}
 rooms:
   - id: sessions

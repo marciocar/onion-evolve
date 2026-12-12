@@ -22,15 +22,18 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 main { display: flex; gap: 16px; padding: 16px 20px; }
 #floor { flex: 1; min-height: 360px; }
 .room-title { fill: var(--muted); font-size: 14px; }
-.station-rect { stroke: var(--line); stroke-width: 1; }
-.station.focused .station-rect { stroke: var(--text); stroke-width: 2; }
-.station-num { font-size: 22px; font-weight: 700; fill: #000; fill-opacity: .55; }
-.station-title { font-size: 13px; fill: #000; fill-opacity: .75; }
+.station-rect { stroke-width: 1.5; }
+.station.focused .station-rect { stroke: var(--text); stroke-width: 2.5; stroke-opacity: 1; }
+.station-num { font-size: 22px; font-weight: 700; fill: var(--muted); }
+.station-title { font-size: 13px; fill: var(--text); }
 .actor { cursor: pointer; }
 .actor:focus { outline: none; }
 .actor:focus .halo, .actor:hover .halo { stroke: var(--text); stroke-width: 2; }
-.actor-label { font-size: 11px; fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,.45); stroke-width: 3px; }
-#floor.old .actor { opacity: .45; }
+.actor-label { font-size: 11px; fill: var(--text); }
+.actor-state { font-size: 11px; font-weight: 600; }
+/* old data: the figure fades, the words stay readable (they say what is known and what is not) */
+#floor.old .actor :is(circle, rect, line, path) { opacity: .4; }
+#floor.old .actor-label, #floor.old .actor-state { opacity: .8; }
 .panel { width: 300px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; align-self: flex-start; }
 .panel h2 { margin: 0 0 8px; font-size: 16px; }
 .panel dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13px; }
