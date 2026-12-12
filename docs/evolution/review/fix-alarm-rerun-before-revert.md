@@ -4,16 +4,16 @@ pr: pendente
 date: 2026-12-11
 reviewed_diff_sha256: pendente
 reviewed_head: PREENCHA
-findings_total: 9
-findings_real: 9
-findings_blocking: 1
-tokens: 138355
-duration_min: 5
-findings_fixed: 6
+findings_total: 16
+findings_real: 16
+findings_blocking: 2
+tokens: 276375
+duration_min: 9
+findings_fixed: 10
 verdict: REJECTED_AND_FIXED
 elenxo: true
 reviewer: subagente refutador read-only isolado (material em mktemp -d, default REPROVADO)
-nota: "SAC-1129. 1ª passada: REPROVADO (1 blocking). Curados o blocking e os achados 2, 5, 6, 7 (parcial) e 9; os achados 3, 4 e 8 ficam declarados como limites. Os tokens e a duração são os da 1ª passada."
+nota: "SAC-1129. Duas passadas isoladas, cada uma com material novo em mktemp -d. 1ª: 9 achados, REPROVADO (1 blocking). 2ª, sobre o 6d1b27446: 7 achados, REPROVADO (1 blocking novo). Os dois blocking foram curados, com caso e mutante cada. Os tokens e a duração somam as duas passadas."
 ---
 
 # Passada adversarial: `fix/alarm-rerun-before-revert`
@@ -58,6 +58,27 @@ conflito de nome.
 9. **Non-blocking, curado (era anterior à mudança).** O assunto do commit e o rótulo do caso podiam forjar um
    marcador `<!-- onion-alarm … -->` no post do bot. Agora `_defang` neutraliza `<!--` e `-->`.
 
+### 2ª passada (sobre o commit 6d1b27446)
+
+1. **BLOCKING, curado.** Um vermelho atrasado reabria o alarme com o main já verde. Sequência: A adiado; B,
+   descendente de A, passa e fecha a issue; o pedido de A acha o `rerun` na issue fechada e pede o re-run; a
+   tentativa 2 vermelha de A abre alarme novo e reverte com o main verde. Cura: o `--request-rerun` não pede
+   quando a issue traz o verde (`mode=green sha=`) de um DESCENDENTE do sha; nesse caso só comenta «superado».
+   O workflow de re-run faz checkout com `fetch-depth: 0` para medir a ancestralidade. Caso (k7): superado ⇒
+   não pede; verde de ancestral ⇒ pede.
+2. **Non-blocking, curado.** Com a issue ilegível, o caminho verde fechava sem provar nada. Agora ilegível
+   conta como não provado e a issue fica aberta. Caso (k6b).
+3. **Non-blocking, curado.** A falha ao listar as issues fechadas calava o pedido. Agora entra no `_unread` e
+   sai com rc 1. Caso (k7).
+4. **Non-blocking, limite declarado.** Se o post da tentativa 1 falha (forge fora do ar), não sobra nem
+   marcador nem revert, só o job `alarme-main` vermelho no run.
+5. **Non-blocking, limite declarado.** Pai e filho reprovam juntos com as mesmas famílias: os dois adiam, e o
+   modo `older` corrige o culpado depois. Nada é mergeado.
+6. **Non-blocking, curado.** O caso (h) agora lê as cláusulas do `&&` do `if:` do job que chama
+   `--request-rerun` (sem `||`) e exige `actions: write` nesse mesmo job.
+7. **Non-blocking, limite declarado (anterior à mudança).** `revert/<sha12>` citado no assunto de um commit
+   entra na lista dos reverts citados. O fecho ainda exige o autor bot e a branch exata.
+
 ## Mutantes
 
 Por `ops/mutate-and-restore.sh`, na família `two_tier_bench` com STRICT:
@@ -67,7 +88,8 @@ Por `ops/mutate-and-restore.sh`, na família `two_tier_bench` com STRICT:
 - M3: contar o `rerun` como família conhecida ⇒ **sobreviveu** ao 1º (k4), que foi reforçado com o caso
   «família nova sobre o main vermelho»; depois do reforço, morto em (k4).
 - M4 (a cura do blocking): tirar a guarda de ancestralidade do caminho verde ⇒ morto em (k6).
-- A linha de base: `two_tier_bench` em STRICT, verde (k1 a k7 e o (h)).
+- M5 (a cura do 2º blocking): tirar o «superado pelo verde de um descendente» ⇒ morto em (k7).
+- A linha de base: `two_tier_bench` em STRICT, verde (k1 a k7, k6b e o (h)).
 
 ## Limites declarados
 
@@ -75,4 +97,4 @@ Por `ops/mutate-and-restore.sh`, na família `two_tier_bench` com STRICT:
   `rerun --failed` (só a faixa reprovada, mais o gate e o alarme como dependentes) foi medida no run
   48835223475. A estrutura YAML é conferida pelo caso (h). O CI mede o fluxo inteiro no próximo vermelho real
   da main.
-- Os achados 3, 4 e 8 acima.
+- Achados 3, 4 e 8 da 1ª passada; achados 4, 5 e 7 da 2ª.
