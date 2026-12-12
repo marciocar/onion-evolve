@@ -4,16 +4,16 @@ pr: pendente
 date: 2026-12-11
 reviewed_diff_sha256: pendente
 reviewed_head: PREENCHA
-findings_total: 16
-findings_real: 16
-findings_blocking: 2
-tokens: 276375
-duration_min: 9
-findings_fixed: 10
+findings_total: 22
+findings_real: 22
+findings_blocking: 3
+tokens: 398246
+duration_min: 11
+findings_fixed: 14
 verdict: REJECTED_AND_FIXED
 elenxo: true
 reviewer: subagente refutador read-only isolado (material em mktemp -d, default REPROVADO)
-nota: "SAC-1129. Duas passadas isoladas, cada uma com material novo em mktemp -d. 1ª: 9 achados, REPROVADO (1 blocking). 2ª, sobre o 6d1b27446: 7 achados, REPROVADO (1 blocking novo). Os dois blocking foram curados, com caso e mutante cada. Os tokens e a duração somam as duas passadas."
+nota: "SAC-1129. Duas passadas isoladas, cada uma com material novo em mktemp -d. 1ª: 9 achados, REPROVADO (1 blocking). 2ª, sobre o 6d1b27446: 7 achados, REPROVADO (1 blocking novo). 3ª, sobre o 719bf7eea: 6 achados, REPROVADO (o blocking da 2ª curado só no pedido, e aberto no vermelho da tentativa 2). Os três blocking foram curados, com caso e mutante cada. Os tokens e a duração somam as três passadas."
 ---
 
 # Passada adversarial: `fix/alarm-rerun-before-revert`
@@ -79,6 +79,26 @@ conflito de nome.
 7. **Non-blocking, limite declarado (anterior à mudança).** `revert/<sha12>` citado no assunto de um commit
    entra na lista dos reverts citados. O fecho ainda exige o autor bot e a branch exata.
 
+### 3ª passada (sobre o commit 719bf7eea)
+
+1. **BLOCKING, curado.** A cura da 2ª passada valia só no pedido. Na janela comum, o verde do descendente B
+   chega DURANTE a tentativa 2 de A, que roda cerca de 25 min. A tentativa 2 vermelha não achava issue aberta,
+   caía em `first` e revertia com o main verde. Cura: a função `_superseded` (o `mode=rerun` do sha mais o
+   verde de um descendente), usada no pedido e também no vermelho com `--attempt ≥2`, sobre a aberta e as 3
+   últimas fechadas. Superado ⇒ só comenta «sem revert». Caso (k8): superado ⇒ sem revert e sem issue nova;
+   verde de ancestral ⇒ o revert sai.
+2. **Non-blocking, curado.** O cabeçalho dizia «sem `--attempt` é o legado», mas o caminho verde mudou para
+   todos (a ancestralidade e o ilegível). O cabeçalho agora diz isso.
+3. **Non-blocking, curado.** A issue ilegível saía como «`(issue ilegível)` não é ancestral». Agora tem
+   mensagem própria.
+4. **Non-blocking, limite declarado.** A lista das fechadas ilegível, sem o `rerun` na aberta, dá rc 1
+   (vermelho conservador do workflow).
+5. **Non-blocking, limite declarado.** Quando o verde não está na história do checkout, a superação não é
+   provada: o script avisa no log e segue (pede o re-run ou reverte, como antes).
+6. **Non-blocking, curado.** O pedido olhava só a última fechada. Agora olha as 3 últimas.
+7. **Non-blocking, limite declarado.** O caso (h) não tira o `${{ }}` de um `if:` embrulhado (falso
+   negativo do lint, não do mecanismo).
+
 ## Mutantes
 
 Por `ops/mutate-and-restore.sh`, na família `two_tier_bench` com STRICT:
@@ -89,7 +109,8 @@ Por `ops/mutate-and-restore.sh`, na família `two_tier_bench` com STRICT:
   «família nova sobre o main vermelho»; depois do reforço, morto em (k4).
 - M4 (a cura do blocking): tirar a guarda de ancestralidade do caminho verde ⇒ morto em (k6).
 - M5 (a cura do 2º blocking): tirar o «superado pelo verde de um descendente» ⇒ morto em (k7).
-- A linha de base: `two_tier_bench` em STRICT, verde (k1 a k7, k6b e o (h)).
+- M6 (a cura do 3º blocking): tirar a superação do caminho vermelho ⇒ morto em (k8).
+- A linha de base: `two_tier_bench` em STRICT, verde (k1 a k8, k6b e o (h)).
 
 ## Limites declarados
 
@@ -97,4 +118,4 @@ Por `ops/mutate-and-restore.sh`, na família `two_tier_bench` com STRICT:
   `rerun --failed` (só a faixa reprovada, mais o gate e o alarme como dependentes) foi medida no run
   48835223475. A estrutura YAML é conferida pelo caso (h). O CI mede o fluxo inteiro no próximo vermelho real
   da main.
-- Achados 3, 4 e 8 da 1ª passada; achados 4, 5 e 7 da 2ª.
+- Achados 3, 4 e 8 da 1ª passada; 4, 5 e 7 da 2ª; 4, 5 e 7 da 3ª.

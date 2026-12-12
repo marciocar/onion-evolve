@@ -69,7 +69,12 @@
 #   • tentativa ≥2 VERDE com `mode=rerun` daquele sha ⇒ INTERMITÊNCIA: o alarme fecha pelo caminho verde e a
 #     issue de título fixo FLAKE_TITLE (fica aberta, é o registro) ganha o commit, as famílias, os casos, o run
 #     reprovado e o run verde, com marcador `mode=flake` (um por sha: o verde repetido não duplica);
-#   • sem `--attempt` (chamada antiga) nada disso acontece: o comportamento é o de antes.
+#   • SUPERADO: se a issue traz o `mode=rerun` deste sha E o verde (`mode=green sha=G`) de um DESCENDENTE G, a
+#     bancada completa já passou num commit que contém este: nem o pedido re-roda nem a tentativa ≥2 vermelha
+#     reverte (só comentam). Sem isso, o vermelho atrasado reabria o alarme com o main verde (refutador, 2ª e 3ª);
+#   • sem `--attempt` (chamada antiga) não há adiamento, pedido nem intermitência. O caminho VERDE, porém, mudou
+#     para todos: ele só fecha o alarme quando todo culpado e adiado é ancestral do sha verde, e a issue ilegível
+#     não fecha (ilegível não prova).
 #
 # ⚠️ NUNCA MERGEIA. O merge do revert é pelo caminho verificado (ops/pr-merge-verified.sh, o único que o
 # hook de veto exit 2 deixa mergear no main). Um alarme que mergeasse sozinho tiraria o merge do caminho
@@ -207,6 +212,23 @@ for i in range(len(it) - 1, -1, -1):
 ' <<< "$1"
 }
 
+# _superseded <issues...> → a 1ª issue com o `mode=rerun` deste SHA e o verde de um DESCENDENTE dele:
+# SUP_ISSUE e SUP_G. rc 0 = superado. Verde ilegível (fora da história do checkout) não prova: aviso no log.
+SUP_ISSUE=""; SUP_G=""
+_superseded() {
+  local n t st g
+  for n in "$@"; do
+    t="$(_issue_text "${n}")" || continue
+    st="$(_thread_state "${t}")"
+    _csv_has "$(_kv reruns "${st}")" "${SHA}" || continue
+    for g in $(tr ',' ' ' <<< "$(_kv greens "${st}")"); do
+      if ! git cat-file -e "${g}^{commit}" 2>/dev/null; then echo "main-bench-alarm: ⚠ verde ${g:0:12} da issue #${n} fora da história do checkout — não provo a superação por ele" >&2; continue; fi
+      git merge-base --is-ancestor "${SHA}" "${g}" 2>/dev/null && { SUP_ISSUE="${n}"; SUP_G="${g}"; return 0; }
+    done
+  done
+  return 1
+}
+
 # ── PEDIDO DE RE-RUN (o lado do workflow_run): só para o alarme que adiou o revert deste sha ──────────
 if [ "${REQUEST_RERUN}" = "1" ]; then
   SHA12="${SHA:0:12}"
@@ -218,20 +240,15 @@ if [ "${REQUEST_RERUN}" = "1" ]; then
   # a issue aberta, ou a última fechada: um verde de outro commit pode tê-la fechado antes deste pedido
   _target=""; _unread=""; _tst=""
   _closed="$(_issues_by_state closed)" || _unread="${_unread} (lista das fechadas)"
-  for _n in ${_opens} $(tail -n1 <<< "${_closed}"); do
+  for _n in ${_opens} $(tail -n3 <<< "${_closed}" | sort -rn); do
     _t="$(_issue_text "${_n}")" || { _unread="${_unread} #${_n}"; continue; }
     _tst="$(_thread_state "${_t}")"
     _csv_has "$(_kv reruns "${_tst}")" "${SHA}" && { _target="${_n}"; break; }
   done
-  # SUPERADO (achado do refutador, 2ª passada): o alarme foi fechado pelo verde de um DESCENDENTE deste sha. A
-  # bancada completa passou num commit que contém este: re-rodar agora só poderia reverter com o main verde.
-  if [ -n "${_target}" ]; then
-    for _g in $(tr ',' ' ' <<< "$(_kv greens "${_tst}")"); do
-      if git cat-file -e "${_g}^{commit}" 2>/dev/null && git merge-base --is-ancestor "${SHA}" "${_g}" 2>/dev/null; then
-        gh issue comment "${_target}" --repo "${REPO}" --body "⏭️ Re-run de \`${SHA12}\` NÃO pedido: a bancada completa já passou em \`${_g:0:12}\`, que contém este commit. O adiado está superado; sem revert." >/dev/null 2>&1 || true
-        echo "main-bench-alarm: ${SHA12} superado pelo verde de ${_g:0:12} — re-run não pedido"; exit 0
-      fi
-    done
+  # SUPERADO (refutador, 2ª passada): o alarme foi fechado pelo verde de um DESCENDENTE deste sha
+  if [ -n "${_target}" ] && _superseded "${_target}"; then
+    gh issue comment "${SUP_ISSUE}" --repo "${REPO}" --body "⏭️ Re-run de \`${SHA12}\` NÃO pedido: a bancada completa já passou em \`${SUP_G:0:12}\`, que contém este commit. O adiado está superado; sem revert." >/dev/null 2>&1 || true
+    echo "main-bench-alarm: ${SHA12} superado pelo verde de ${SUP_G:0:12} — re-run não pedido"; exit 0
   fi
   if [ -z "${_target}" ] && [ -n "${_unread}" ]; then  # não sei se adiou: calar aqui seria perder o alarme
     echo "main-bench-alarm: não consegui ler a(s) issue(s)${_unread} — não sei se o revert de ${SHA12} foi adiado; re-run NÃO pedido (rode: gh run rerun ${RUN_ID} --failed)" >&2; exit 1
@@ -381,7 +398,9 @@ if [ "${RESULT}" = "success" ]; then
     fi
     _fl=""; [ "${_n}" = "${FLAKE_ISSUE}" ] && _fl="🎲 O re-run passou: a reprovação da 1ª tentativa de \`${SHA12}\` foi INTERMITENTE — sem revert; o caso foi para a issue de intermitência. "
     if [ -n "${_foreign}" ]; then
-      gh issue comment "${_n}" --repo "${REPO}" --body "${_fl}✅ A bancada completa passou em \`${SHA12}\` (${RUN_URL}), mas o alarme FICA ABERTO: \`${_foreign}\` não é ancestral deste commit (ou não li a ordem), e o verde dele não prova o main. Os reverts preparados ficam." >/dev/null \
+      _why="\`${_foreign}\` não é ancestral deste commit (ou não li a ordem), e o verde dele não prova o main"
+      [ "${_foreign}" = "(issue ilegível)" ] && _why="não consegui ler esta issue, e sem ler os culpados o verde não prova nada"
+      gh issue comment "${_n}" --repo "${REPO}" --body "${_fl}✅ A bancada completa passou em \`${SHA12}\` (${RUN_URL}), mas o alarme FICA ABERTO: ${_why}. Os reverts preparados ficam." >/dev/null \
         || { echo "main-bench-alarm: não consegui comentar na issue #${_n}" >&2; exit 1; }
       echo "main-bench-alarm: main verde em ${SHA12}, mas a issue #${_n} segue aberta (não ancestrais: ${_foreign})"
       continue
@@ -406,6 +425,13 @@ BRANCH="revert/${SHA12}"
 git fetch -q origin main 2>/dev/null || true
 
 _opens="$(_issues_by_state open)" || { echo "main-bench-alarm: não consegui listar as issues de alarme — não abro revert às cegas" >&2; exit 1; }
+# SUPERADO NA TENTATIVA ≥2 (refutador, 3ª passada): o verde de um descendente fechou o alarme enquanto este re-run
+# rodava; a bancada completa já passou num commit que contém este, e reverter agora seria reverter com o main verde
+if [ -n "${ATTEMPT}" ] && [ "${ATTEMPT}" -ge 2 ] && _superseded ${_opens} $(_issues_by_state closed 2>/dev/null | tail -n3 | sort -rn); then
+  gh issue comment "${SUP_ISSUE}" --repo "${REPO}" --body "⏭️ A tentativa ${ATTEMPT} de \`${SHA12}\` reprovou (\`${RESULT}\`, ${RUN_URL}), mas a bancada completa já passou em \`${SUP_G:0:12}\`, que contém este commit: **sem revert** e sem alarme novo. Se o caso é intermitente, ele volta a aparecer no registro de intermitência." >/dev/null \
+    || { echo "main-bench-alarm: não consegui comentar na issue #${SUP_ISSUE}" >&2; exit 1; }
+  echo "main-bench-alarm: ${SHA12} vermelho na tentativa ${ATTEMPT}, superado pelo verde de ${SUP_G:0:12} — sem revert"; exit 0
+fi
 ISSUE="$(head -n1 <<< "${_opens}")"
 REF_ISSUE="${ISSUE}"; REF_NOTE=""; REF_TEXT=""
 if [ -z "${ISSUE}" ]; then  # issue fechada à mão com o main vermelho vale como referência
