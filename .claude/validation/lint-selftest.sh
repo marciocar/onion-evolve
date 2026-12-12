@@ -60377,6 +60377,23 @@ ${_rr}"
     record_pass "two-tier-bench: (k7) pedido de re-run: tentativa viva >1 não pede; issue ou lista ilegível ⇒ rc 1; adiado em issue fechada pede, salvo se superado pelo verde de um descendente"
   else record_fail "two-tier-bench: (k7) bordas do pedido" "falhou:${_k7} · out=$(head -c 200 "${d}/out") · log=$(head -c 200 "${d}/gh.log")"; fi
 
+  # (k8) TENTATIVA 2 VERMELHA SUPERADA (refutador, 3ª passada): o verde de c4 (contém c3) fechou o alarme enquanto o
+  #      re-run de c3 rodava ⇒ só comenta, sem issue nova e sem revert; o verde de um ANCESTRAL (msha) não supera
+  local _k8=""
+  echo '[]' > "${d}/forge/open.json"; _ttb_issues 7 > "${d}/forge/closed.json"
+  git -C "${d}/remote.git" update-ref -d "refs/heads/revert/${c3:0:12}" 2>/dev/null || true
+  _ttb_view 7 "${_rr_body}" "ok <!-- onion-alarm v1 mode=green result=success sha=${c4} families=- revert=- -->"
+  _ttb_reports "${R}" alfa:1
+  _ttb_alarm --result failure --sha "${c3}" --reports-dir "${R}" --expect-reports 1 --attempt 2
+  { [ "$(cat "${d}/rc")" -eq 0 ] && ! _ttb_has_revert "${c3}" && ! grep -q '^gh issue create' "${d}/gh.log" && grep -q '^gh issue comment 7 .*sem revert' "${d}/gh.log"; } || _k8="${_k8} superado-reverteu"
+  _ttb_view 7 "${_rr_body}" "ok <!-- onion-alarm v1 mode=green result=success sha=${msha} families=- revert=- -->"
+  _ttb_alarm --result failure --sha "${c3}" --reports-dir "${R}" --expect-reports 1 --attempt 2
+  _ttb_has_revert "${c3}" || _k8="${_k8} verde-ancestral-calou-o-revert"
+  echo '[]' > "${d}/forge/closed.json"
+  if [ -z "${_k8}" ]; then
+    record_pass "two-tier-bench: (k8) tentativa 2 vermelha depois do verde de um DESCENDENTE ⇒ sem revert nem alarme novo; verde de ancestral não supera (revert sai)"
+  else record_fail "two-tier-bench: (k8) vermelho superado" "falhou:${_k8} · log=$(grep -E '^gh (issue|pr)' "${d}/gh.log" | head -c 300)"; fi
+
   # (k5) TENTATIVA 1 sem revert devido («mesmas famílias») ⇒ não adia nem marca rerun: o re-run não é gasto
   _ttb_issues 7 > "${d}/forge/open.json"; _ttb_view 7 "corpo $(_ttb_mk first "${msha}" alfa "${msha:0:12}")"
   _ttb_alarm --result failure --sha "${c2}" --reports-dir "${R}" --expect-reports 1 --attempt 1
