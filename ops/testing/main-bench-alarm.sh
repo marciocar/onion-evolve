@@ -62,8 +62,8 @@
 #     marcador `mode=rerun` (famílias, run) na issue, sem branch e sem PR. O marcador `rerun` NÃO entra nas
 #     famílias conhecidas: é suspeita, não reprovação confirmada;
 #   • o workflow `onion-alarm-rerun.yml` (workflow_run da bancada concluída em failure, tentativa 1) chama
-#     `--request-rerun`: só com um `mode=rerun` daquele sha numa issue aberta ele roda `gh run rerun <id>
-#     --failed`; o disparo que falha vira comentário com o comando manual (rc 1). O pedido não sai de dentro do
+#     `--request-rerun`: só com um `mode=rerun` daquele sha (na issue aberta ou numa das 3 últimas fechadas, e não
+#     superado pelo verde de um descendente) ele roda `gh run rerun <id> --failed`; o disparo que falha vira comentário com o comando manual (rc 1). O pedido não sai de dentro do
 #     run: a API recusa re-run de run em andamento;
 #   • tentativa ≥2 VERMELHA ⇒ o modo é recalculado sem o `rerun` e o revert sai como antes;
 #   • tentativa ≥2 VERDE com `mode=rerun` daquele sha ⇒ INTERMITÊNCIA: o alarme fecha pelo caminho verde e a
@@ -231,7 +231,6 @@ _superseded() {
 
 # ── PEDIDO DE RE-RUN (o lado do workflow_run): só para o alarme que adiou o revert deste sha ──────────
 if [ "${REQUEST_RERUN}" = "1" ]; then
-  SHA12="${SHA:0:12}"
   [ "${ATTEMPT}" = "1" ] || { echo "main-bench-alarm: tentativa ${ATTEMPT}: o re-run único já foi gasto — nada a pedir"; exit 0; }
   _opens="$(_issues_by_state open)" || { echo "main-bench-alarm: não consegui listar as issues de alarme — re-run NÃO pedido (rode: gh run rerun ${RUN_ID} --failed)" >&2; exit 1; }
   # a tentativa VIVA do run, lida do forge: o evento repetido (ou o job deste workflow refeito) não pede um 2º re-run
@@ -247,7 +246,8 @@ if [ "${REQUEST_RERUN}" = "1" ]; then
   done
   # SUPERADO (refutador, 2ª passada): o alarme foi fechado pelo verde de um DESCENDENTE deste sha
   if [ -n "${_target}" ] && _superseded "${_target}"; then
-    gh issue comment "${SUP_ISSUE}" --repo "${REPO}" --body "⏭️ Re-run de \`${SHA12}\` NÃO pedido: a bancada completa já passou em \`${SUP_G:0:12}\`, que contém este commit. O adiado está superado; sem revert." >/dev/null 2>&1 || true
+    gh issue comment "${SUP_ISSUE}" --repo "${REPO}" --body "⏭️ Re-run de \`${SHA12}\` NÃO pedido: a bancada completa já passou em \`${SUP_G:0:12}\`, que contém este commit. O adiado está superado; sem revert." >/dev/null \
+      || { echo "main-bench-alarm: superado, mas não consegui comentar na issue #${SUP_ISSUE} — NÃO rode o re-run à mão" >&2; exit 1; }
     echo "main-bench-alarm: ${SHA12} superado pelo verde de ${SUP_G:0:12} — re-run não pedido"; exit 0
   fi
   if [ -z "${_target}" ] && [ -n "${_unread}" ]; then  # não sei se adiou: calar aqui seria perder o alarme
@@ -361,11 +361,15 @@ EOF
 # ── VERDE: a janela fecha ─────────────────────────────────────────────────────────────────────
 if [ "${RESULT}" = "success" ]; then
   _opens="$(_issues_by_state open)" || { echo "main-bench-alarm: não consegui listar as issues de alarme" >&2; exit 1; }
-  if [ -n "${ATTEMPT}" ] && [ "${ATTEMPT}" -ge 2 ]; then
-    # a issue aberta, ou a última fechada (um verde mais novo pode tê-la fechado antes deste re-run terminar)
-    _find_flake ${_opens} || _find_flake $(_issues_by_state closed 2>/dev/null | tail -n1) || true
-  fi
   _flake_rc=0
+  if [ -n "${ATTEMPT}" ] && [ "${ATTEMPT}" -ge 2 ]; then
+    # a issue aberta, ou uma das 3 últimas fechadas (um verde mais novo pode tê-la fechado antes deste re-run terminar)
+    if ! _find_flake ${_opens}; then
+      if _closed="$(_issues_by_state closed)"; then
+        _find_flake $(tail -n3 <<< "${_closed}" | sort -rn) || true
+      else echo "main-bench-alarm: ⚠ não consegui listar as issues fechadas — se ${SHA12} tinha adiado o revert, a intermitência NÃO foi registrada" >&2; _flake_rc=1; fi
+    fi
+  fi
   if [ -n "${FLAKE_ISSUE}" ]; then _record_flake || _flake_rc=1; fi
   if [ -z "${_opens}" ]; then
     # fechada à mão sem o verde? carimba UMA vez, e fecha os reverts dela
@@ -379,6 +383,11 @@ if [ "${RESULT}" = "success" ]; then
         _close_superseded_reverts "${_last}" "$(_kv reverts "${_st}")"
         exit "${_flake_rc}"
       fi
+    fi
+    if [ -n "${FLAKE_ISSUE}" ]; then  # o alarme já foi fechado (pelo verde de um descendente): o desfecho do adiado vai nele
+      gh issue comment "${FLAKE_ISSUE}" --repo "${REPO}" --body "🎲 O re-run passou em \`${SHA12}\` (${RUN_URL}): a reprovação da 1ª tentativa foi INTERMITENTE — sem revert; o caso foi para a issue de intermitência." >/dev/null \
+        || { echo "main-bench-alarm: não consegui comentar o desfecho na issue #${FLAKE_ISSUE}" >&2; _flake_rc=1; }
+      echo "main-bench-alarm: main verde em ${SHA12} — intermitência registrada; o alarme #${FLAKE_ISSUE} já estava fechado"; exit "${_flake_rc}"
     fi
     echo "main-bench-alarm: main verde em ${SHA12}, nenhum alarme aberto — nada a fazer"; exit "${_flake_rc}"
   fi

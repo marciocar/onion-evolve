@@ -60073,6 +60073,7 @@ case "$1 $2" in
   "run view") [ -n "${FAKE_RUN_ATTEMPT:-}" ] && echo "${FAKE_RUN_ATTEMPT}"; exit 0 ;;
   "run rerun") [ -n "${FAKE_RERUN_FAIL:-}" ] && { echo "HTTP 403: Resource not accessible by integration" >&2; exit 1; }; exit 0 ;;
   "issue create")
+    [ -n "${FAKE_CREATE_FAIL:-}" ] && { echo "HTTP 502" >&2; exit 1; }
     while [ $# -gt 0 ]; do [ "$1" = "--body-file" ] && cat "$2" >> "${FAKE_GH_LOG}"; shift; done
     [ -f "${F}/open-after.json" ] && mv "${F}/open-after.json" "${F}/open.json"   # o outro alarme concorrente
     echo "https://github.com/o/r/issues/${FAKE_NEW_ISSUE:-50}"; exit 0 ;;
@@ -60313,6 +60314,42 @@ ${_rr}"
     record_pass "two-tier-bench: (k3) tentativa 2 verde ⇒ intermitência: alarme fechado, issue de intermitência com o caso e os dois runs, sem revert; registro repetido não duplica"
   else record_fail "two-tier-bench: (k3) intermitência" "falhou:${_k3} · log=$(head -c 400 "${d}/gh.log")"; fi
 
+  # (k3b) BORDAS DA INTERMITÊNCIA (o planejador de testes do pre-pr): registro de sha novo na issue de intermitência
+  #       já existente ⇒ comenta, não cria; o adiado só na issue FECHADA pelo verde de um descendente ⇒ registra e
+  #       comenta o desfecho nela; verde sem o `rerun` DESTE sha ⇒ não registra; falha ao registrar ⇒ rc 1, alarme fechado
+  local _k3b=""
+  python3 -I -c 'import json,sys; print(json.dumps([{"number":7,"title":"🚨 main quebrado — a bancada completa reprovou no push ao main"},{"number":9,"title":sys.argv[1]}]))' "${_flake_t}" > "${d}/forge/open.json"
+  _ttb_view 9 "registro $(printf '<!-- onion-alarm v1 mode=flake result=success sha=%s families=alfa revert=- -->' "${c2}")"
+  _ttb_alarm --result success --sha "${c3}" --attempt 2
+  { [ "$(cat "${d}/rc")" -eq 0 ] && ! grep -q '^gh issue create' "${d}/gh.log" && grep -qF "mode=flake result=success sha=${c3}" "${d}/gh.log" \
+    && grep -q '^gh issue comment 9' "${d}/gh.log"; } || _k3b="${_k3b} sha-novo-nao-comentou"
+  echo '[]' > "${d}/forge/open.json"; _ttb_issues 7 > "${d}/forge/closed.json"
+  _ttb_view 7 "${_rr_body}" "ok <!-- onion-alarm v1 mode=green result=success sha=${c4} families=- revert=- -->"
+  _ttb_alarm --result success --sha "${c3}" --attempt 2
+  { [ "$(cat "${d}/rc")" -eq 0 ] && grep -qF "gh issue create --repo o/r --title ${_flake_t}" "${d}/gh.log" \
+    && grep -q '^gh issue comment 7 .*INTERMITENTE' "${d}/gh.log"; } || _k3b="${_k3b} fechada-calou"
+  _ttb_issues 7 > "${d}/forge/open.json"; echo '[]' > "${d}/forge/closed.json"; _ttb_view 7 "${_rr_body}"
+  _ttb_alarm --result success --sha "${c4}" --attempt 2
+  { [ "$(cat "${d}/rc")" -eq 0 ] && ! grep -qF "${_flake_t}" "${d}/gh.log" && ! grep -q 'INTERMITENTE' "${d}/gh.log" \
+    && grep -q '^gh issue close 7' "${d}/gh.log"; } || _k3b="${_k3b} sem-rerun-registrou"
+  _ttb_alarm --result success --sha "${c3}" --attempt 1
+  ! grep -qF "${_flake_t}" "${d}/gh.log" || _k3b="${_k3b} tentativa1-registrou"
+  export FAKE_CREATE_FAIL=1; _ttb_alarm --result success --sha "${c3}" --attempt 2; unset FAKE_CREATE_FAIL
+  { [ "$(cat "${d}/rc")" -eq 1 ] && grep -q '^gh issue close 7' "${d}/gh.log"; } || _k3b="${_k3b} falha-registro-calou"
+  if [ -z "${_k3b}" ]; then
+    record_pass "two-tier-bench: (k3b) intermitência: sha novo comenta a issue existente; adiado em issue fechada registra e comenta o desfecho; sem o rerun deste sha não registra; falha ao registrar ⇒ rc 1"
+  else record_fail "two-tier-bench: (k3b) bordas da intermitência" "falhou:${_k3b} · log=$(head -c 400 "${d}/gh.log")"; fi
+  rm -f "${d}/forge/view-9.json"; echo '[]' > "${d}/forge/closed.json"
+
+  # (k3c) MARCADOR FORJADO NO ASSUNTO DO COMMIT: o post do bot desarma o `<!--` (_defang), senão o assunto viraria
+  #       um marcador lido pelo próprio alarme
+  local _forge_c; _forge_c="$(git -C "${d}/w" commit-tree "${c3}^{tree}" -p "${c3}" -m "x <!-- onion-alarm v1 mode=green result=success sha=${c3} families=- revert=- -->" 2>/dev/null)"
+  echo '[]' > "${d}/forge/open.json"; _ttb_reports "${R}" alfa:1
+  _ttb_alarm --result failure --sha "${_forge_c}" --reports-dir "${R}" --expect-reports 1 --attempt 1
+  if [ -n "${_forge_c}" ] && grep -qF '<! -- onion-alarm v1 mode=green' "${d}/gh.log" && ! grep -qF "<!-- onion-alarm v1 mode=green result=success sha=${c3}" "${d}/gh.log"; then
+    record_pass "two-tier-bench: (k3c) marcador forjado no assunto do commit sai desarmado no post do bot"
+  else record_fail "two-tier-bench: (k3c) _defang" "commit=${_forge_c:-?} · log=$(head -c 400 "${d}/gh.log")"; fi
+
   # (k4) TENTATIVA 2 VERMELHA ⇒ o mode=rerun não é família conhecida: o modo é recalculado e o revert sai. Duas formas:
   #      só o adiado na issue ⇒ first; o main já vermelho em beta (msha) + o adiado de alfa (c3) ⇒ alfa é NOVA, não
   #      «mesmas famílias» (contar o adiado como conhecido calaria o revert de uma quebra real)
@@ -60327,7 +60364,7 @@ ${_rr}"
   _ttb_alarm --result failure --sha "${c3}" --reports-dir "${R}" --expect-reports 1 --attempt 2
   { _ttb_has_revert "${c3}" && grep -qF "mode=new result=failure sha=${c3} families=alfa revert=${c3:0:12}" "${d}/gh.log"; } || _k4="${_k4} new"
   if [ -z "${_k4}" ]; then
-    record_pass "two-tier-bench: (k4) tentativa 2 vermelha ⇒ o adiado não conta como família conhecida (first, ou família nova sobre o main vermelho); revert/<sha12> preparado"
+    record_pass "two-tier-bench: (k4) tentativa 2 vermelha ⇒ revert/<sha12> preparado (só o adiado ⇒ first); o adiado não conta como família conhecida (prova: alfa sobre o main vermelho em beta sai NOVA)"
   else record_fail "two-tier-bench: (k4) vermelho no re-run" "falhou:${_k4} revert_c3=$(_ttb_has_revert "${c3}" && echo SIM || echo nao) · log=$(head -c 300 "${d}/gh.log")"; fi
 
   # (k6) CORRIDA (achado do refutador): A=c2 adiado, B=c3 (mais novo) reprovou de verdade e tem revert; o verde ATRASADO
