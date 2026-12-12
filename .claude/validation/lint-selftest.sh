@@ -75482,7 +75482,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
   # o nx vai a UMA tarefa por vez com os N workers repassados (achado B2: --parallel=N multiplicaria pelos workers do jest)
   local envs envbad fj fn fp
   _tw_run "${tw}" 9.5 0.00 16 --env; envs="$(printf '%s\n' "${o}" | grep '^export ' || true)"
-  envbad="$(cd "${sb}" && env -u GITHUB_ACTIONS -u RUNNER_ENVIRONMENT -u ONION_LOAD_LEASE ONION_LOAD_LEASE_SCRIPT=$'/x\n) ; echo PWNED (' bash "${tw}" --env 2>/dev/null)"
+  envbad="$(cd "${sb}" && env -u GITHUB_ACTIONS -u RUNNER_ENVIRONMENT -u ONION_LOAD_LEASE ONION_LOAD_LEASE_SCRIPT=$'/x\n) ; echo PWNED (' bash "${tw}" --env 2>/dev/null)" || true   # helper quebrado reprova o (h), não mata a suíte
   _tw_run "${tw}" 9.5 0.00 16 --flags jest; fj="${o}"
   _tw_run "${tw}" 9.5 0.00 16 --flags nx; fn="${o}"
   _tw_run "${tw}" 9.5 0.00 16 --flags pytest; fp="${o}"
