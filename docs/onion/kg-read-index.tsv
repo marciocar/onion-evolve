@@ -1619,6 +1619,8 @@ docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml	D_CEDAR_1001	docs/evo
 docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml	E_CORPUS_PAGOU_N0_A_N2	docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml
 docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml	E_N2_LACUNA_EXECUCAO	docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml
 docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml	Q_CEDAR_ABSORVER_OU_NAO_1001	docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml
+docs/evolution/dissect/codetavern-factory-2026-12/STAGE0.md	D_CODETAVERN_VERDICT	docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml
+docs/evolution/dissect/codetavern-factory-2026-12/STAGE0.md	S_STAGE0	docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml
 docs/evolution/dissect/conductor-2026-10/conductor-2026-10.kg.yaml	D_CONDUCTOR_1011	docs/evolution/dissect/conductor-2026-10/conductor-2026-10.kg.yaml
 docs/evolution/dissect/conductor-2026-10/conductor-2026-10.kg.yaml	E_DOGFOOD_CONDUCTOR_ATE_N4	docs/evolution/research/dissect-forge-2026-10/dissect-forge-2026-10.kg.yaml
 docs/evolution/dissect/conductor-2026-10/conductor-2026-10.kg.yaml	E_N3_FAIL_OPEN_NAO_TRANSFERE	docs/evolution/dissect/conductor-2026-10/conductor-2026-10.kg.yaml
