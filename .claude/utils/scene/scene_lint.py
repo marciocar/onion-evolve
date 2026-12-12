@@ -157,7 +157,9 @@ def rule_errors(scene):
 
 def lint(scene, schema):
     errs = shape_errors(scene, schema)
-    if isinstance(scene, dict):
+    # the rules assume the shape: with a shape defect they would trip on a wrong type and crash (rc 1 that means
+    # nothing). Fix the shape first; the rules run on the next pass.
+    if isinstance(scene, dict) and not errs:
         errs.extend(rule_errors(scene))
     return errs
 
@@ -187,7 +189,11 @@ def main(argv):
     except Exception as exc:  # YAML parse errors have their own class per PyYAML version
         print(f"scene-lint: NOT MEASURED: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
-    errs = lint(scene, schema)
+    try:
+        errs = lint(scene, schema)
+    except Exception as exc:  # a defect the shape check did not catch must never read as «has defects» (rc 1)
+        print(f"scene-lint: NOT MEASURED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
     if as_json:
         print(json.dumps({"file": args[0], "ok": not errs,
                           "defects": [{"code": c, "path": p, "message": m} for c, p, m in errs]}, ensure_ascii=False))

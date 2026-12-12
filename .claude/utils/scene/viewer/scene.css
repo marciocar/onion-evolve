@@ -13,7 +13,7 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 .live.measured .dot { background: var(--go); }
 .live.stale .dot, .live.degraded .dot, .live.late .dot { background: var(--amber); }
 .live.stale, .live.degraded, .live.late { color: var(--amber); }
-.live.refused .dot, .live.alarm .dot { background: var(--red); }
+.live.refused .dot { background: var(--red); }
 .live.refused { color: var(--red); }
 .keys { width: 100%; margin: 0; color: var(--muted); font-size: 12px; }
 .movelist { list-style: none; margin: 0; padding: 8px 20px; border-bottom: 1px solid var(--line); background: var(--surface); }

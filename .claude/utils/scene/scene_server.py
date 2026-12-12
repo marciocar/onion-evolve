@@ -60,7 +60,7 @@ def make_handler(scene, tsv_path, port):
             result = {"scene": scene.get("id"), "source": "baton-pulse", "status": "refused", "reason": refusal,
                       "rev": None, "at": None, "age_s": None, "attention": 0, "actors": []}
         # the revision covers the snapshot bytes AND the verdict about them (a file that goes stale changes the rev)
-        result["rev"] = hashlib.sha256(f"{result.get('rev')}|{result['status']}".encode()).hexdigest()[:32]
+        result["rev"] = hashlib.sha256(f"{result.get('rev')}|{result['status']}|{result.get('at')}".encode()).hexdigest()[:32]
         return result
 
     class Handler(http.server.BaseHTTPRequestHandler):

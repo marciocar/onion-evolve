@@ -75554,13 +75554,16 @@ s = copy.deepcopy(base); s["rooms"][0]["stations"][0]["color"] = s["states"]["wo
 s = copy.deepcopy(base); s["actors"][0]["binding"]["map"]["ACTIVE"] = "ghost"; w("unknown-state", s)
 s = copy.deepcopy(base); s["actors"][0]["station"] = "sessions/ghost"; w("unknown-station", s)
 s = copy.deepcopy(base); s["states"]["idle"]["visual"]["pose"] = "dance"; w("shape", s)
+s = copy.deepcopy(base); s["actors"].append(copy.deepcopy(s["actors"][0])); w("duplicate-id", s)
+s = copy.deepcopy(base); s["default_state"] = "ghost"; w("unknown-default", s)
+s = copy.deepcopy(base); s["states"] = [1]; w("wrong-type", s)
 PY
   # (a) a cena da demo é válida (rc 0): sem isso todo caso negativo abaixo pode estar reprovando por outro motivo
   _sc_lint "${sc}/scene_lint.py" "${sc}/demo/scene.demo.yaml"
   if [ "${rc}" = "0" ]; then record_pass "scene: (a) a cena da demo passa no lint (rc 0)"
   else record_fail "scene: (a)" "demo reprovou: rc=${rc} $(_emit "${out}" | head -c 300)"; fi
   # (b) cada defeito nomeado reprova com o PRÓPRIO código (rc 1)
-  for code in unknown-source actor-without-binding state-without-sentence source-without-stale-after state-color-reused-by-station unknown-state unknown-station shape; do
+  for code in unknown-source actor-without-binding state-without-sentence source-without-stale-after state-color-reused-by-station unknown-state unknown-station shape duplicate-id; do
     _sc_lint "${sc}/scene_lint.py" "${sb}/${code}.yaml"
     if [ "${rc}" = "1" ] && grep -q "scene-lint: ${code} " <<< "${out}"; then record_pass "scene: (b) ${code} reprova com o próprio código (rc 1)"
     else record_fail "scene: (b) ${code}" "esperado rc 1 com o código, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
@@ -75570,6 +75573,16 @@ PY
   if [ "${rc}" = "2" ]; then record_pass "scene: (c) arquivo ausente sai rc 2 (não mediu)"; else record_fail "scene: (c) ausente" "rc=${rc}"; fi
   printf 'version: [scene.v1\n' > "${sb}/broken.yaml"; _sc_lint "${sc}/scene_lint.py" "${sb}/broken.yaml"
   if [ "${rc}" = "2" ]; then record_pass "scene: (c) YAML quebrado sai rc 2 (não mediu)"; else record_fail "scene: (c) yaml" "rc=${rc}"; fi
+  # (c2) default_state que não existe reprova; tipo errado sai pela forma (rc 1 com código), nunca traceback
+  _sc_lint "${sc}/scene_lint.py" "${sb}/unknown-default.yaml"
+  if [ "${rc}" = "1" ] && grep -q 'scene-lint: unknown-state ' <<< "${out}"; then record_pass "scene: (c2) default_state inexistente reprova com unknown-state"
+  else record_fail "scene: (c2) default" "rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  _sc_lint "${sc}/scene_lint.py" "${sb}/wrong-type.yaml"
+  if [ "${rc}" = "1" ] && grep -q 'scene-lint: shape ' <<< "${out}" && ! grep -q Traceback <<< "${out}"; then record_pass "scene: (c2) tipo errado sai rc 1 pela forma, sem traceback"
+  else record_fail "scene: (c2) tipo" "rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  if out="$(python3 -I "${sc}/adapter_baton_pulse.py" "${sb}/wrong-type.yaml" --tsv "${sc}/demo/pulse-latest.demo.tsv" 2>&1)"; then rc=0; else rc=$?; fi
+  if [ "${rc}" = "2" ] && ! grep -q Traceback <<< "${out}"; then record_pass "scene: (c2) o adaptador sobre cena de tipo errado sai rc 2 (não mediu), nunca o rc 1 da recusa"
+  else record_fail "scene: (c2) adaptador" "rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
   # (d) MUTANTE: a cópia do lint sem a camada de regras deixa passar os defeitos que só ela vê. Se o mutante
   #     também reprovasse, os casos (b) estariam reprovando pela forma e não pela regra: guarda verde-vazia.
   mkdir -p "${sb}/mut/schema"; cp "${sc}/schema/scene.v1.schema.json" "${sb}/mut/schema/"
@@ -75578,10 +75591,10 @@ s=open(sys.argv[1],encoding="utf-8").read(); a="        errs.extend(rule_errors(
 if s.count(a)!=1: sys.exit(3)
 open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        pass"))' "${sc}/scene_lint.py" "${sb}/mut/scene_lint.py"; then
     local survived=""
-    for code in unknown-source actor-without-binding state-without-sentence source-without-stale-after state-color-reused-by-station unknown-state unknown-station; do
+    for code in unknown-source actor-without-binding state-without-sentence source-without-stale-after state-color-reused-by-station unknown-state unknown-station duplicate-id; do
       _sc_lint "${sb}/mut/scene_lint.py" "${sb}/${code}.yaml"; [ "${rc}" = "0" ] || survived="${survived} ${code}(rc=${rc})"
     done
-    if [ -z "${survived}" ]; then record_pass "scene: (d) mutante sem as regras deixa passar os 7 defeitos: os casos (b) dependem da regra"
+    if [ -z "${survived}" ]; then record_pass "scene: (d) mutante sem as regras deixa passar os 8 defeitos: os casos (b) dependem da regra"
     else record_fail "scene: (d) mutante" "o mutante ainda reprova:${survived}"; fi
   else record_fail "scene: (d)" "âncora do mutante não casou 1 vez no scene_lint.py"; fi
   # ── adaptador baton-pulse (fase 2) ──
@@ -75616,6 +75629,29 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        pass"))' "${sc
   ad_h="$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a; print(",".join(a.CONTRACT_HEADER))' "${sc}" 2>/dev/null)"
   if [ -n "${bp_h}" ] && [ "${bp_h}" = "${ad_h}" ]; then record_pass "scene: (j) o cabeçalho do adaptador é o SNAPSHOT_HEADER do baton-pulse.sh"
   else record_fail "scene: (j)" "baton-pulse=«${bp_h}» adaptador=«${ad_h}»"; fi
+  # (i2) ilegível: o retrato sem permissão de leitura sai «não medido» com a razão, nunca o último estado bom
+  cp "${demo_tsv}" "${sb}/locked.tsv"; chmod 000 "${sb}/locked.tsv"
+  if [ -r "${sb}/locked.tsv" ]; then record_skip "scene: (i2) o usuário lê arquivo 000 (root?), ilegível não medido"
+  else _sc_ad "${ad}" "${sb}/locked.tsv"; j="$(_sc_j 'd["status"]+"|"+str("não pôde ser lido" in d["reason"])')"
+    if [ "${rc}" = "0" ] && [ "${j}" = "unmeasured|True" ]; then record_pass "scene: (i2) retrato ilegível sai «não medido» com a razão"
+    else record_fail "scene: (i2)" "rc=${rc} lido=${j}"; fi; fi
+  chmod 600 "${sb}/locked.tsv"
+  # (i3) a linha de máquina measure/sessions DEGRADED vence o .meta rc=0 (os dois rename não são atômicos juntos)
+  sed 's/^measure\tsessions\tMEASURED/measure\tsessions\tDEGRADED/' "${demo_tsv}" > "${sb}/degline.tsv"; printf 'at=%s\nrc=0\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${sb}/degline.meta"
+  _sc_ad "${ad}" "${sb}/degline.tsv"; j="$(_sc_j 'd["status"]')"
+  if [ "${rc}" = "0" ] && [ "${j}" = "degraded" ]; then record_pass "scene: (i3) measure/sessions DEGRADED no TSV sai degradado mesmo com .meta rc=0"
+  else record_fail "scene: (i3)" "rc=${rc} status=${j}"; fi
+  # (i4) .meta de outra rodada (state_sha diferente da linha sha do TSV) não empresta hora nem veredito
+  cp "${demo_tsv}" "${sb}/mism.tsv"; printf 'at=2020-01-01T00:00:00Z\nrc=3\nstate_sha=outra-rodada\n' > "${sb}/mism.meta"
+  _sc_ad "${ad}" "${sb}/mism.tsv"; j="$(_sc_j 'd["status"]')"
+  if [ "${rc}" = "0" ] && [ "${j}" = "measured" ]; then record_pass "scene: (i4) .meta com state_sha de outra rodada é ignorado"
+  else record_fail "scene: (i4)" "rc=${rc} status=${j}"; fi
+  # (i5) ator sem linha casada sai «absent»; classe fora do mapa cai no default_state; nunca estado nulo
+  grep -v 'demo-hub' "${demo_tsv}" | sed 's/\tACTIVE\tdemo-core/\tWEIRD\tdemo-core/' > "${sb}/absent.tsv"
+  _sc_ad "${ad}" "${sb}/absent.tsv"
+  j="$(_sc_j '",".join(a["id"]+"="+str(a["state"])+":"+str(a["matches"]) for a in d["actors"] if a["id"] in ("core","hub"))')"
+  if [ "${rc}" = "0" ] && [ "${j}" = "core=unknown:1,hub=absent:0" ]; then record_pass "scene: (i5) sem linha = absent; classe fora do mapa = default_state"
+  else record_fail "scene: (i5)" "rc=${rc} lido=${j}"; fi
   # (k) MUTANTE: sem a conferência do cabeçalho, o retrato de cabeçalho errado passaria (rc 0). Prova que (f) depende dela.
   mkdir -p "${sb}/mutad"; cp "${sc}/scene_lint.py" "${sb}/mutad/"; cp -r "${sc}/schema" "${sb}/mutad/"
   if python3 -I -c 'import sys
@@ -75655,7 +75691,34 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        if False:"))' 
       # (n) bind só no loopback: o endereço impresso é 127.0.0.1 e o código não aceita outro
       if grep -q '^BIND = "127.0.0.1"$' "${sc}/scene_server.py" && ! grep -q -- '--bind\|--host' "${sc}/scene_server.py"; then record_pass "scene: (n) bind fixo em 127.0.0.1, sem opção para mudar"
       else record_fail "scene: (n)" "BIND não é 127.0.0.1 fixo ou há opção de host"; fi
+      # (n2) HEAD sem corpo; cabeçalhos de segurança também no 404, 403 e 405; /api/state sem binding
+      local hb hd
+      hb="$(curl -s -m 5 -I "${u}/" -o /dev/null -w '%{size_download}')"; hd="$(curl -s -m 5 -D - -o /dev/null "${u}/api/nope")"
+      if [ "${hb}" = "0" ] && grep -qi "content-security-policy:.*frame-ancestors 'none'" <<< "${hd}" && grep -qi 'x-content-type-options: nosniff' <<< "${hd}" \
+         && grep -qi 'cache-control: no-store' <<< "${hd}" && curl -s -m 5 -D - -o /dev/null -H "Host: evil.example:${p}" "${u}/" | grep -qi 'content-security-policy' \
+         && curl -s -m 5 -D - -o /dev/null -X POST "${u}/" | grep -qi 'content-security-policy'; then record_pass "scene: (n2) HEAD sem corpo; CSP, nosniff e no-store também no 404, 403 e 405"
+      else record_fail "scene: (n2)" "HEAD corpo=${hb}; cabeçalhos do 404: $(_emit "${hd}" | head -c 300)"; fi
+      if curl -s -m 5 "${u}/api/state" | grep -q '"binding"'; then record_fail "scene: (n2) /api/state" "vaza o binding"
+      else record_pass "scene: (n2) /api/state não leva o binding"; fi
     fi
+    _sc_srv_down
+    # (n3) a revisão acompanha o retrato: mudou o TSV, muda a rev, e a rev antiga recebe o estado inteiro
+    cp "${sc}/demo/pulse-latest.demo.tsv" "${sb}/live.tsv"
+    : > "${sb}/srv.log"; python3 -I "${sc}/scene_server.py" --scene "${sc}/demo/scene.demo.yaml" --tsv "${sb}/live.tsv" --port 0 > "${sb}/srv.log" 2>&1 &
+    echo $! > "${sb}/pid"; local k=0; while [ "${k}" -lt 40 ] && ! grep -q 'http://127.0.0.1:' "${sb}/srv.log"; do sleep 0.25; k=$((k + 1)); done
+    u="$(grep -o 'http://127.0.0.1:[0-9]*' "${sb}/srv.log" | head -1)"
+    local rv1 rv2
+    rv1="$(curl -s -m 5 "${u}/api/state" | python3 -I -c 'import sys,json; print(json.load(sys.stdin)["rev"])' 2>/dev/null)"
+    sed -i 's/\tACTIVE\tdemo-core/\tIDLE_NO_QUEUE\tdemo-core/' "${sb}/live.tsv"
+    rv2="$(curl -s -m 5 "${u}/api/state" | python3 -I -c 'import sys,json; print(json.load(sys.stdin)["rev"])' 2>/dev/null)"
+    if [ -n "${rv1}" ] && [ -n "${rv2}" ] && [ "${rv1}" != "${rv2}" ] && ! curl -s -m 5 "${u}/api/state?rev=${rv1}" | grep -q '"same"'; then
+      record_pass "scene: (n3) a rev muda com o retrato e a rev antiga recebe o estado inteiro"
+    else record_fail "scene: (n3)" "rv1=«${rv1}» rv2=«${rv2}»"; fi
+    # (n4) retrato com cabeçalho errado chega ao visor como «refused», sem atores
+    { printf 'kind\tref\tclasse\trepo\tidle_min\tqueue\tsource\tdetail\n'; tail -n +2 "${sb}/live.tsv"; } > "${sb}/live.tmp" && mv "${sb}/live.tmp" "${sb}/live.tsv"
+    out="$(curl -s -m 5 "${u}/api/state")"; j="$(_sc_j 'd["status"]+"|"+str(len(d["actors"]))')"
+    if [ "${j}" = "refused|0" ]; then record_pass "scene: (n4) cabeçalho errado chega ao visor como refused, sem atores"
+    else record_fail "scene: (n4)" "lido=${j}"; fi
     _sc_srv_down
     # (o) MUTANTE: sem a checagem de Host, o Host estranho passa (200). Prova que (l) depende dela.
     mkdir -p "${sb}/mutsrv"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsrv/"
