@@ -36,8 +36,8 @@ cláusula «com workers limitados».
 
 O jest, o nx e o pytest-xdist abrem quase um worker por núcleo, sem olhar a carga. Na noite de 11/12/2026 a VPS de
 8 núcleos chegou a carga 42. Nada se perdeu, mas quatro sessões rodavam teste pesado juntas, sem teto comum: jest
-com cerca de 14 workers, nx, o bench de CI do onion-messaging e a bancada do core. O load-lease do core só
-disciplina a maquinaria do core. No messaging, mutantes caíram por falta de vaga (1800 s) e uma família bateu o
+com cerca de 14 workers, nx, o bench de CI de um adotante de campo e a bancada do core. O load-lease do core só
+disciplina a maquinaria do core. No adotante, mutantes caíram por falta de vaga (1800 s) e uma família bateu o
 teto de 180 min, sem defeito no código. Foram dois ciclos de CI perdidos num repo só.
 
 ```bash
@@ -58,12 +58,12 @@ stdout traz só a linha `export`.
 
 ## 3. A conta (uma régua só, a do lease)
 
-O helper **sourça** o `ops/load-lease.sh` e usa a régua dele (`ops/load-lease.conf` e o ambiente): HIGH 15,
+O helper **sourça** o `ops/load-lease.sh` e usa a régua dele (`ops/load-lease.conf` e o ambiente): HIGH 15, (core-only)
 RESUME 12, psi 30, SLOT_CPUS 2 e SLOTS_MAX 4, os números de hoje. Não há um segundo limiar.
 
 | Estado medido | Workers |
 |---|---|
-| load ≥ HIGH, ou psi ≥ PSI_HIGH | 1, e o certo é esperar o lease antes (`bash ops/load-lease.sh wait`) |
+| load ≥ HIGH, ou psi ≥ PSI_HIGH | 1, e o certo é esperar o lease antes (`bash ops/load-lease.sh wait`) (core-only) |
 | RESUME ≤ load < HIGH (a borda) | 1 |
 | load < RESUME (livre) | piso(RESUME − load), entre 1 e o menor de SLOTS_MAX × SLOT_CPUS e nproc |
 | sem lease: script não achado, `ONION_LOAD_LEASE=off` ou plataforma sem fonte de carga | **2, o padrão conservador declarado** (uma vaga de passo pesado no default do lease), dito na saída. É fixo: sem lease não há régua para ler |
@@ -71,7 +71,7 @@ RESUME 12, psi 30, SLOT_CPUS 2 e SLOTS_MAX 4, os números de hoje. Não há um s
 | runner **auto-hospedado** (`self-hosted`, ou sem `RUNNER_ENVIRONMENT`) | a régua, como qualquer sessão: divide a máquina (medido em 12/12: três runners na VPS de 8 núcleos) |
 | fonte de carga que existe e não se lê | rc 2, sem número (falha fechada, como o lease) |
 
-**Onde o helper acha o lease:** primeiro em `ONION_LOAD_LEASE_SCRIPT`; depois em `ops/load-lease.sh` na raiz git
+**Onde o helper acha o lease:** primeiro em `ONION_LOAD_LEASE_SCRIPT`; depois em `ops/load-lease.sh` na raiz git (core-only)
 do diretório atual; por fim na raiz git do próprio helper. O `ops/` é do core e não viaja para o adotante. Um
 adotante **na mesma máquina** aponta `ONION_LOAD_LEASE_SCRIPT` para o lease do core e passa a dividir a régua
 com ele. Sem isso, vale o padrão conservador.
@@ -83,7 +83,7 @@ com ele. Sem isso, vale o padrão conservador.
 - **Não mede quem estourou.** O medidor de CPU por sessão-dona no baton-pulse é o SAC-1137.
 - **Não segura vaga nem divide a folga.** O número vale no instante da medição e não desconta as vagas que outros
   já seguram. Quatro sessões que larguem juntas com carga baixa recebem, cada uma, a folga inteira, porque o load de
-  1 min atrasa. Para entrar na fila de passo pesado, use `bash ops/load-lease.sh run -- <comando>` e peça os workers
+  1 min atrasa. Para entrar na fila de passo pesado, use `bash ops/load-lease.sh run -- <comando>` e peça os workers (core-only)
   dentro dele. Descontar as vagas presas é a próxima fatia.
 - **Sob roubo de CPU (steal) o número é pessimista, e não se lê o st.** Medido em 12/12/2026, com st entre 67% e 70%
   numa VPS: o load ficou entre 20 e 40 e o psi entre 75 e 90 sem trabalho a mais, porque a máquina física dava menos
@@ -99,6 +99,6 @@ com ele. Sem isso, vale o padrão conservador.
 - Helper: `.claude/utils/orchestration/test-workers.sh`; bancada: a família `test_workers` do `lint-selftest.sh`,
   que tem mutantes para a leitura da carga, o psi, o padrão sem lease (nos dois ramos), o CI auto-hospedado e a
   receita do nx; cada mutante tem de dar o número que prova a âncora, não só «outro número».
-- Lease: `ops/load-lease.sh` e `ops/load-lease.conf` (core). A régua foi selada no nó
+- Lease: `ops/load-lease.sh` e `ops/load-lease.conf` (core). A régua foi selada no nó (core-only)
   `D_SO_LIMITES_DERIVADOS_DO_LEASE_1106`.
 - KB irmã: [agent-orchestration.md](agent-orchestration.md).
