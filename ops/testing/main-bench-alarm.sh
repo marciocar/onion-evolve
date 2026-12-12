@@ -53,6 +53,24 @@
 #     E o sha12 citado na issue (marcador, `revert/<sha12>` ou o sha do commit culpado). Os três
 #     juntos: a branch sozinha seria de qualquer um; o autor sozinho pegaria revert de outro ciclo.
 #
+# ⏳ RE-RUN ANTES DO REVERT (SAC-1129, 2026-12-11). Medido: o push de c405a571a reprovou na faixa 5 (run
+# 48835223475, tentativa 1) por um caso intermitente, `pr-merge-verified (ot23)`; esta versão preparou o revert
+# #1879 e a fila de PRs travou ~1h; o `gh run rerun --failed` (tentativa 2) passou no mesmo commit. Medido também
+# pela API dos attempts: o rerun --failed re-roda SÓ a faixa reprovada, e o selftest-gate e o alarme-main rodam de
+# novo como dependentes (o artefato da faixa sobe com o mesmo nome sem conflito). A REGRA DESTA VERSÃO:
+#   • com `--attempt 1`, onde o alarme ia preparar o revert (first+failure · new · older), ele ADIA: posta o
+#     marcador `mode=rerun` (famílias, run) na issue, sem branch e sem PR. O marcador `rerun` NÃO entra nas
+#     famílias conhecidas: é suspeita, não reprovação confirmada;
+#   • o workflow `onion-alarm-rerun.yml` (workflow_run da bancada concluída em failure, tentativa 1) chama
+#     `--request-rerun`: só com um `mode=rerun` daquele sha numa issue aberta ele roda `gh run rerun <id>
+#     --failed`; o disparo que falha vira comentário com o comando manual (rc 1). O pedido não sai de dentro do
+#     run: a API recusa re-run de run em andamento;
+#   • tentativa ≥2 VERMELHA ⇒ o modo é recalculado sem o `rerun` e o revert sai como antes;
+#   • tentativa ≥2 VERDE com `mode=rerun` daquele sha ⇒ INTERMITÊNCIA: o alarme fecha pelo caminho verde e a
+#     issue de título fixo FLAKE_TITLE (fica aberta, é o registro) ganha o commit, as famílias, os casos, o run
+#     reprovado e o run verde, com marcador `mode=flake` (um por sha: o verde repetido não duplica);
+#   • sem `--attempt` (chamada antiga) nada disso acontece: o comportamento é o de antes.
+#
 # ⚠️ NUNCA MERGEIA. O merge do revert é pelo caminho verificado (ops/pr-merge-verified.sh, o único que o
 # hook de veto exit 2 deixa mergear no main). Um alarme que mergeasse sozinho tiraria o merge do caminho
 # que o hook vigia — o mesmo motivo que deixou a fila de terceiro (opção F) gated.
@@ -64,19 +82,25 @@
 # escreve na issue o comando exato.
 #
 # Uso  : bash ops/testing/main-bench-alarm.sh --result <resultado> --sha <sha> --run-url <url>
-#          [--repo dono/nome] [--reports-dir DIR --expect-reports N]
+#          [--repo dono/nome] [--reports-dir DIR --expect-reports N] [--attempt N]
+#        bash ops/testing/main-bench-alarm.sh --request-rerun --run-id <id> --sha <sha> --attempt <n> [--repo dono/nome]
 #        <resultado> = o `needs.selftest.result` do run (success · failure · cancelled · skipped) ou
 #        `plano-<resultado>` quando nem o plano saiu. Revert SÓ em `failure` (uma faixa REPROVOU);
 #        cancelado/plano quebrado abre o alarme sem revert, porque o culpado não está provado.
 #        --reports-dir: onde estão os `selftest-report.tsv` das faixas (busca recursiva);
 #        --expect-reports: quantas faixas o plano criou (relatório faltando = assinatura ilegível).
-# Exit : 0 alarme entregue (ou nada a fazer) · 1 não consegui ler/abrir/atualizar a issue · 2 uso inválido.
+#        --attempt: o GITHUB_RUN_ATTEMPT. 1 ⇒ adia o revert para o re-run; ≥2 ⇒ decide (revert ou intermitência).
+#        --request-rerun: o lado do workflow_run; dispara o `gh run rerun --failed` do alarme adiado daquele sha.
+# Exit : 0 alarme entregue (ou nada a fazer) · 1 não consegui ler/abrir/atualizar a issue, registrar a
+#        intermitência ou disparar o re-run · 2 uso inválido.
 # =============================================================================
 set -uo pipefail
 
 TITLE="🚨 main quebrado — a bancada completa reprovou no push ao main"
+FLAKE_TITLE="🎲 intermitência na bancada do main — o re-run passou, revert evitado"
 BOT_LOGIN="app/github-actions"
 RESULT=""; SHA=""; RUN_URL=""; REPO="${GITHUB_REPOSITORY:-}"; REPORTS_DIR=""; EXPECT_REPORTS=""
+ATTEMPT=""; RUN_ID=""; REQUEST_RERUN=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --result) shift; RESULT="${1:-}" ;;
@@ -85,21 +109,31 @@ while [ $# -gt 0 ]; do
     --repo) shift; REPO="${1:-}" ;;
     --reports-dir) shift; REPORTS_DIR="${1:-}" ;;
     --expect-reports) shift; EXPECT_REPORTS="${1:-}" ;;
+    --attempt) shift; ATTEMPT="${1:-}" ;;
+    --run-id) shift; RUN_ID="${1:-}" ;;
+    --request-rerun) REQUEST_RERUN=1 ;;
     -h|--help) sed -n '/^# Uso  :/,/^# Exit :/p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "main-bench-alarm: argumento desconhecido '$1'" >&2; exit 2 ;;
   esac
   shift
 done
-[ -n "${RESULT}" ] && [ -n "${REPO}" ] || { echo "main-bench-alarm: --result e --repo (ou GITHUB_REPOSITORY) obrigatórios" >&2; exit 2; }
+if [ "${REQUEST_RERUN}" = "1" ]; then
+  [ -n "${REPO}" ] || { echo "main-bench-alarm: --repo (ou GITHUB_REPOSITORY) obrigatório" >&2; exit 2; }
+  case "${RUN_ID}" in ""|*[!0-9]*) echo "main-bench-alarm: --request-rerun exige --run-id numérico" >&2; exit 2 ;; esac
+  case "${ATTEMPT}" in ""|*[!0-9]*) echo "main-bench-alarm: --request-rerun exige --attempt inteiro" >&2; exit 2 ;; esac
+else
+  [ -n "${RESULT}" ] && [ -n "${REPO}" ] || { echo "main-bench-alarm: --result e --repo (ou GITHUB_REPOSITORY) obrigatórios" >&2; exit 2; }
+  case "${ATTEMPT}" in *[!0-9]*) echo "main-bench-alarm: --attempt precisa ser inteiro" >&2; exit 2 ;; esac
+fi
 case "${SHA}" in *[!0-9a-f]*|"") echo "main-bench-alarm: --sha precisa ser um sha hexadecimal" >&2; exit 2 ;; esac
 [ "${#SHA}" -ge 12 ] || { echo "main-bench-alarm: --sha curto demais (${SHA})" >&2; exit 2; }
 case "${EXPECT_REPORTS}" in ""|*[!0-9]*) [ -z "${EXPECT_REPORTS}" ] || { echo "main-bench-alarm: --expect-reports precisa ser inteiro" >&2; exit 2; } ;; esac
 SHA12="${SHA:0:12}"
 
 # ── leitura do forge (cru em JSON; o filtro é daqui, para a bancada exercitá-lo de verdade) ──────
-_issues_by_state() {  # <open|closed> → números de título exato, do MENOR para o maior; rc≠0 se o gh falhou
+_issues_by_state() {  # <open|closed> <título, opcional> → números de título exato (default: o do alarme), do MENOR para o maior
   local raw; raw="$(gh issue list --repo "${REPO}" --state "$1" --limit 100 --json number,title 2>/dev/null)" || return 1
-  TITLE="${TITLE}" python3 -I -c '
+  TITLE="${2:-${TITLE}}" python3 -I -c '
 import json, os, sys
 t = os.environ["TITLE"]
 for n in sorted(i["number"] for i in json.load(sys.stdin) if i.get("title") == t): print(n)
@@ -130,7 +164,7 @@ ms = [dict(kv.split("=", 1) for kv in m.split()) for m in re.findall(r"<!-- onio
 fails = [m for m in ms if m.get("result") == "failure" and m.get("mode") in ("first", "new", "older")]
 known, incomplete = set(), False
 for m in ms:
-    if m.get("result") != "failure": continue
+    if m.get("result") != "failure" or m.get("mode") in ("rerun", "flake"): continue
     f = m.get("families", "?")
     if f == "?":
         if m in fails: incomplete = True
@@ -145,12 +179,59 @@ print("known=" + ",".join(sorted(known))); print("incomplete=%d" % incomplete)
 print("culprits=" + ",".join(m["sha"] for m in fails if "sha" in m))
 print("reverts=" + ",".join(sorted(reverts))); print("green=%d" % green)
 print("sticky=%d" % any(m.get("mode") == "illegible" for m in ms))
+print("reruns=" + ",".join(m["sha"] for m in ms if m.get("mode") == "rerun" and "sha" in m))
+print("flakes=" + ",".join(m["sha"] for m in ms if m.get("mode") == "flake" and "sha" in m))
 ' <<< "$1"
 }
 _kv() { sed -n "s/^$1=//p" <<< "$2" | head -n1; }
-_marker() {  # <mode> <families|?> <revert sha12|->
-  printf '<!-- onion-alarm v1 mode=%s result=%s sha=%s families=%s revert=%s -->' "$1" "${RESULT}" "${SHA}" "$2" "$3"
+_marker() {  # <mode> <families|?> <revert sha12|-> [run url]
+  printf '<!-- onion-alarm v1 mode=%s result=%s sha=%s families=%s revert=%s%s -->' "$1" "${RESULT}" "${SHA}" "$2" "$3" "${4:+ run=$4}"
 }
+_defang() { local x="${1//<!--/<! --}"; printf '%s' "${x//-->/- ->}"; }  # texto de terceiro não forja marcador
+_csv_has() { case ",$1," in *",$2,"*) return 0 ;; esac; return 1; }  # <lista,csv> <item>
+# _rerun_info <texto> → o último `mode=rerun` deste SHA: linhas families=, run= e CASE <caso> (os casos do post dele)
+_rerun_info() {
+  SHA="${SHA}" python3 -I -c '
+import os, re, sys
+t, sha = sys.stdin.read(), os.environ["SHA"]
+it = list(re.finditer(r"<!-- onion-alarm v1 ([^>]*?) -->", t))
+for i in range(len(it) - 1, -1, -1):
+    kv = dict(x.split("=", 1) for x in it[i].group(1).split() if "=" in x)
+    if kv.get("mode") != "rerun" or kv.get("sha") != sha: continue
+    seg = t[(it[i - 1].end() if i else 0):it[i].start()]
+    print("families=" + kv.get("families", "?")); print("run=" + kv.get("run", "?"))
+    m = re.search(r"\*\*Casos:\*\*\n((?:  - [^\n]*\n?)+)", seg)
+    for c in (m.group(1).splitlines() if m else []): print("CASE " + c[4:])
+    break
+' <<< "$1"
+}
+
+# ── PEDIDO DE RE-RUN (o lado do workflow_run): só para o alarme que adiou o revert deste sha ──────────
+if [ "${REQUEST_RERUN}" = "1" ]; then
+  SHA12="${SHA:0:12}"
+  [ "${ATTEMPT}" = "1" ] || { echo "main-bench-alarm: tentativa ${ATTEMPT}: o re-run único já foi gasto — nada a pedir"; exit 0; }
+  _opens="$(_issues_by_state open)" || { echo "main-bench-alarm: não consegui listar as issues de alarme — re-run NÃO pedido (rode: gh run rerun ${RUN_ID} --failed)" >&2; exit 1; }
+  # a tentativa VIVA do run, lida do forge: o evento repetido (ou o job deste workflow refeito) não pede um 2º re-run
+  _live="$(gh run view "${RUN_ID}" --repo "${REPO}" --json attempt --jq .attempt 2>/dev/null || true)"
+  case "${_live}" in ""|*[!0-9]*) : ;; *) [ "${_live}" -le 1 ] || { echo "main-bench-alarm: a run ${RUN_ID} já está na tentativa ${_live} — o re-run único já foi pedido"; exit 0; } ;; esac
+  # a issue aberta, ou a última fechada: um verde de outro commit pode tê-la fechado antes deste pedido
+  _target=""; _unread=""
+  for _n in ${_opens} $(_issues_by_state closed 2>/dev/null | tail -n1); do
+    _t="$(_issue_text "${_n}")" || { _unread="${_unread} #${_n}"; continue; }
+    _csv_has "$(_kv reruns "$(_thread_state "${_t}")")" "${SHA}" && { _target="${_n}"; break; }
+  done
+  if [ -z "${_target}" ] && [ -n "${_unread}" ]; then  # não sei se adiou: calar aqui seria perder o alarme
+    echo "main-bench-alarm: não consegui ler a(s) issue(s)${_unread} — não sei se o revert de ${SHA12} foi adiado; re-run NÃO pedido (rode: gh run rerun ${RUN_ID} --failed)" >&2; exit 1
+  fi
+  [ -n "${_target}" ] || { echo "main-bench-alarm: nenhum alarme adiou o revert de ${SHA12} — nada a re-rodar"; exit 0; }
+  if _err="$(gh run rerun "${RUN_ID}" --failed --repo "${REPO}" 2>&1)"; then
+    gh issue comment "${_target}" --repo "${REPO}" --body "🔁 Re-run pedido: \`gh run rerun ${RUN_ID} --failed\` (tentativa 2 do commit \`${SHA12}\`). Verde ⇒ intermitência registrada, sem revert. Vermelho ⇒ o revert é preparado." >/dev/null \
+      || echo "main-bench-alarm: ⚠ re-run disparado, mas não consegui comentar na issue #${_target}" >&2
+    echo "main-bench-alarm: re-run da run ${RUN_ID} disparado (alarme #${_target}, ${SHA12})"; exit 0
+  fi
+  gh issue comment "${_target}" --repo "${REPO}" --body "❌ O re-run NÃO disparou ($(printf '%s' "${_err}" | head -n1 | head -c 160)). O revert segue adiado e ninguém o prepara sozinho: rode \`gh run rerun ${RUN_ID} --failed\` ou, se o main está de fato quebrado, reverta \`${SHA12}\` à mão pelo caminho verificado." >/dev/null 2>&1 || true
+  echo "main-bench-alarm: re-run da run ${RUN_ID} NÃO disparou: ${_err}" >&2; exit 1
+fi
 
 # ── assinatura da quebra: famílias com falha>0, dos relatórios das faixas ─────────────────────────
 SIG_OK=0; SIG_FAMS=""; SIG_CASES=""; SIG_WHY=""
@@ -177,7 +258,7 @@ print("OK " + ",".join(sorted(fams)))
 for c in cases[:20]: print("CASE " + c)
 ' "${REPORTS_DIR}" 2>&1)"
   case "${out}" in
-    OK*) SIG_OK=1; SIG_FAMS="$(head -n1 <<< "${out}")"; SIG_FAMS="${SIG_FAMS#OK }"; SIG_CASES="$(sed -n 's/^CASE /  - /p' <<< "${out}")" ;;
+    OK*) SIG_OK=1; SIG_FAMS="$(head -n1 <<< "${out}")"; SIG_FAMS="${SIG_FAMS#OK }"; SIG_CASES="$(_defang "$(sed -n 's/^CASE /  - /p' <<< "${out}")")" ;;
     *) SIG_WHY="$(head -n1 <<< "${out}")"; SIG_WHY="${SIG_WHY#ERR }"; [ -n "${SIG_WHY}" ] || SIG_WHY="leitura dos relatórios falhou sem mensagem" ;;
   esac
 }
@@ -202,9 +283,60 @@ for p in json.load(sys.stdin):
   done
 }
 
+# ── INTERMITÊNCIA: o re-run deste sha passou (tentativa ≥2 verde com `mode=rerun` deste sha) ─────────────
+FLAKE_ISSUE=""; FLAKE_INFO=""
+_find_flake() {  # <issues...> → a primeira que adiou o revert deste sha (FLAKE_ISSUE, FLAKE_INFO)
+  local n t
+  for n in "$@"; do
+    t="$(_issue_text "${n}")" || continue
+    if _csv_has "$(_kv reruns "$(_thread_state "${t}")")" "${SHA}"; then FLAKE_ISSUE="${n}"; FLAKE_INFO="$(_rerun_info "${t}")"; return 0; fi
+  done
+  return 1
+}
+_record_flake() {  # registra na issue de título fixo FLAKE_TITLE (aberta: é o registro); um por sha
+  local led lt f fams cases subj
+  led="$(_issues_by_state open "${FLAKE_TITLE}")" || { echo "main-bench-alarm: não consegui listar a issue de intermitência" >&2; return 1; }
+  led="$(head -n1 <<< "${led}")"
+  if [ -n "${led}" ] && lt="$(_issue_text "${led}")" && _csv_has "$(_kv flakes "$(_thread_state "${lt}")")" "${SHA}"; then
+    echo "main-bench-alarm: intermitência de ${SHA12} já registrada na #${led}"; return 0
+  fi
+  fams="$(_kv families "${FLAKE_INFO}")"; cases="$(sed -n 's/^CASE /  - /p' <<< "${FLAKE_INFO}")"
+  subj="$(_defang "$(git log -1 --format=%s "${SHA}" 2>/dev/null || echo '<commit ilegível no checkout>')")"; cases="$(_defang "${cases}")"
+  f="$(mktemp)"
+  cat > "${f}" <<EOF
+🎲 **Intermitência**: a bancada completa reprovou no push ao main e o re-run do MESMO commit passou — **revert evitado**.
+
+- **Commit:** \`${SHA}\` — ${subj}
+- **Famílias que reprovaram na 1ª tentativa:** ${fams:-?}
+${cases:+- **Casos:**
+${cases}
+}- **Run reprovado:** $(_kv run "${FLAKE_INFO}")
+- **Run verde (re-run):** ${RUN_URL}
+- **Alarme:** #${FLAKE_ISSUE}
+
+Caso que aparece aqui de novo é candidato a conserto (o teste, não o commit): cada intermitência custa um re-run de faixa.
+
+$(_marker flake "${fams:-?}" -)
+EOF
+  if [ -n "${led}" ]; then
+    gh issue comment "${led}" --repo "${REPO}" --body-file "${f}" >/dev/null || { rm -f "${f}"; echo "main-bench-alarm: não consegui comentar na issue de intermitência #${led}" >&2; return 1; }
+    echo "main-bench-alarm: intermitência de ${SHA12} registrada na #${led}"
+  else
+    gh issue create --repo "${REPO}" --title "${FLAKE_TITLE}" --body-file "${f}" >/dev/null || { rm -f "${f}"; echo "main-bench-alarm: não consegui abrir a issue de intermitência" >&2; return 1; }
+    echo "main-bench-alarm: intermitência de ${SHA12} registrada (issue de intermitência aberta)"
+  fi
+  rm -f "${f}"
+}
+
 # ── VERDE: a janela fecha ─────────────────────────────────────────────────────────────────────
 if [ "${RESULT}" = "success" ]; then
   _opens="$(_issues_by_state open)" || { echo "main-bench-alarm: não consegui listar as issues de alarme" >&2; exit 1; }
+  if [ -n "${ATTEMPT}" ] && [ "${ATTEMPT}" -ge 2 ]; then
+    # a issue aberta, ou a última fechada (um verde mais novo pode tê-la fechado antes deste re-run terminar)
+    _find_flake ${_opens} || _find_flake $(_issues_by_state closed 2>/dev/null | tail -n1) || true
+  fi
+  _flake_rc=0
+  if [ -n "${FLAKE_ISSUE}" ]; then _record_flake || _flake_rc=1; fi
   if [ -z "${_opens}" ]; then
     # fechada à mão sem o verde? carimba UMA vez, e fecha os reverts dela
     _last="$(_issues_by_state closed 2>/dev/null | tail -n1)"
@@ -215,24 +347,42 @@ if [ "${RESULT}" = "success" ]; then
           || { echo "main-bench-alarm: não consegui carimbar o verde na issue fechada #${_last}" >&2; exit 1; }
         echo "main-bench-alarm: main verde em ${SHA12} — issue #${_last} (fechada à mão) carimbada"
         _close_superseded_reverts "${_last}" "$(_kv reverts "${_st}")"
-        exit 0
+        exit "${_flake_rc}"
       fi
     fi
-    echo "main-bench-alarm: main verde em ${SHA12}, nenhum alarme aberto — nada a fazer"; exit 0
+    echo "main-bench-alarm: main verde em ${SHA12}, nenhum alarme aberto — nada a fazer"; exit "${_flake_rc}"
   fi
+  git fetch -q origin main 2>/dev/null || true
   for _n in ${_opens}; do
-    _cited=""; if _t="$(_issue_text "${_n}")"; then _cited="$(_kv reverts "$(_thread_state "${_t}")")"; fi
-    gh issue comment "${_n}" --repo "${REPO}" --body "✅ A bancada completa voltou a passar no main em \`${SHA12}\` (${RUN_URL}). Fecho o alarme e, em seguida, os PRs de revert que ele preparou e não foram mergeados (superados). $(_marker green - -)" >/dev/null \
+    _cited=""; _foreign=""
+    if _t="$(_issue_text "${_n}")"; then
+      _st="$(_thread_state "${_t}")"; _cited="$(_kv reverts "${_st}")"
+      # O VERDE SÓ FECHA O QUE ELE PROVA (achado do refutador, SAC-1129): culpado ou adiado que NÃO é ancestral deste
+      # sha (o verde atrasado de um commit mais velho) segue em aberto, com o revert dele. Ilegível conta como não provado.
+      for _c in $(tr ',' ' ' <<< "$(_kv culprits "${_st}"),$(_kv reruns "${_st}")"); do
+        [ "${_c}" = "${SHA}" ] && continue
+        git cat-file -e "${_c}^{commit}" 2>/dev/null && git merge-base --is-ancestor "${_c}" "${SHA}" 2>/dev/null && continue
+        _csv_has "${_foreign}" "${_c:0:12}" || _foreign="${_foreign:+${_foreign},}${_c:0:12}"
+      done
+    fi
+    _fl=""; [ "${_n}" = "${FLAKE_ISSUE}" ] && _fl="🎲 O re-run passou: a reprovação da 1ª tentativa de \`${SHA12}\` foi INTERMITENTE — sem revert; o caso foi para a issue de intermitência. "
+    if [ -n "${_foreign}" ]; then
+      gh issue comment "${_n}" --repo "${REPO}" --body "${_fl}✅ A bancada completa passou em \`${SHA12}\` (${RUN_URL}), mas o alarme FICA ABERTO: \`${_foreign}\` não é ancestral deste commit (ou não li a ordem), e o verde dele não prova o main. Os reverts preparados ficam." >/dev/null \
+        || { echo "main-bench-alarm: não consegui comentar na issue #${_n}" >&2; exit 1; }
+      echo "main-bench-alarm: main verde em ${SHA12}, mas a issue #${_n} segue aberta (não ancestrais: ${_foreign})"
+      continue
+    fi
+    gh issue comment "${_n}" --repo "${REPO}" --body "${_fl}✅ A bancada completa voltou a passar no main em \`${SHA12}\` (${RUN_URL}). Fecho o alarme e, em seguida, os PRs de revert que ele preparou e não foram mergeados (superados). $(_marker green - -)" >/dev/null \
       || { echo "main-bench-alarm: não consegui comentar na issue #${_n}" >&2; exit 1; }
     gh issue close "${_n}" --repo "${REPO}" >/dev/null || { echo "main-bench-alarm: não consegui fechar a issue #${_n}" >&2; exit 1; }
     echo "main-bench-alarm: main verde em ${SHA12} — issue #${_n} comentada e fechada"
     _close_superseded_reverts "${_n}" "${_cited}"
   done
-  exit 0
+  exit "${_flake_rc}"
 fi
 
 # ── VERMELHO ──────────────────────────────────────────────────────────────────────────────────
-_subj="$(git log -1 --format=%s "${SHA}" 2>/dev/null || echo '<commit ilegível no checkout>')"
+_subj="$(git log -1 --format=%s "${SHA}" 2>/dev/null || echo '<commit ilegível no checkout>')"; _subj="$(_defang "${_subj}")"
 _parents="$(git rev-list --parents -n1 "${SHA}" 2>/dev/null | wc -w)"; _parents=$(( ${_parents:-1} - 1 ))
 _pr="$(printf '%s' "${_subj}" | sed -n 's/.*Merge pull request #\([0-9][0-9]*\).*/\1/p')"
 _is_revert_merge=0
@@ -300,6 +450,12 @@ else
   esac
 fi
 REVERTED="-"
+# RE-RUN ANTES DO REVERT (SAC-1129): na tentativa 1 o revert que ia sair ADIA para o re-run do workflow_run
+DEFER=0
+if [ "${DO_REVERT}" = "1" ] && [ "${ATTEMPT}" = "1" ]; then
+  DO_REVERT=0; DEFER=1
+  REVERT="ADIADO para o re-run: o workflow onion-alarm-rerun pede \`gh run rerun --failed\` quando este run terminar. Verde ⇒ intermitência, sem revert; vermelho ⇒ o revert é preparado"
+fi
 
 if [ "${DO_REVERT}" = "1" ]; then
   _gitbot=(-c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com")
@@ -338,7 +494,29 @@ fi
 
 _fams_line="${SIG_FAMS:-? (${SIG_WHY:-resultado não é failure — não há assinatura})}"
 _f="$(mktemp)"
-case "${MODE}" in
+_case="${MODE}"; [ "${DEFER}" = "1" ] && _case="deferred"
+case "${_case}" in
+  deferred)
+    cat > "${_f}" <<EOF
+⏳ **Re-run antes do revert**: a bancada completa reprovou no push ao main (tentativa ${ATTEMPT}). Antes de preparar
+o revert, o job reprovado roda de novo UMA vez (\`gh run rerun --failed\`, pelo workflow onion-alarm-rerun).
+
+- **Commit suspeito:** \`${SHA}\` — ${_subj}${_pr:+ (PR #${_pr})}
+- **Resultado:** \`${RESULT}\` · **modo do alarme:** ${MODE}${NEWF:+ (família nova: ${NEWF})}
+- **Famílias que falharam:** ${_fams_line}
+${SIG_CASES:+- **Casos:**
+${SIG_CASES}
+}- **Run:** ${RUN_URL}
+- **Revert:** ${REVERT}
+${REF_NOTE:+- **Nota:** ${REF_NOTE}
+}${WHY:+- **Atenção:** ${WHY}
+}
+Se o re-run não aparecer neste fio em ~30 min, ele não disparou: rode \`gh run rerun <run> --failed\` ou reverta à
+mão pelo caminho verificado. Até a 2ª tentativa terminar, trate o main como suspeito e não mergeie por cima.
+
+$(_marker rerun "${SIG_FAMS:-?}" - "${RUN_URL}")
+EOF
+    ;;
   first)
     cat > "${_f}" <<EOF
 A bancada completa (nível main da bancada em dois níveis) **não passou** no push ao main.

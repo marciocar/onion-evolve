@@ -1,0 +1,53 @@
+name: Onion Alarm Rerun
+
+# ── RE-RUN ANTES DO REVERT (SAC-1129, 2026-12-11) ─────────────────────────────────────────────────
+# Medido: o push de c405a571a reprovou na faixa 5 da bancada completa (run 48835223475, tentativa 1) por um caso
+# intermitente; o alarme preparou o revert #1879 e a fila de PRs travou ~1h; o `gh run rerun --failed` passou no
+# mesmo commit. Agora o alarme da tentativa 1 ADIA o revert (marcador `mode=rerun` na issue) e ESTE workflow,
+# quando a bancada termina, pede o re-run UMA vez. A tentativa 2 re-roda só a faixa reprovada e, como dependentes,
+# o selftest-gate e o alarme-main, que decide: verde = intermitência registrada, vermelho = revert como antes.
+#
+# POR QUE workflow_run E NÃO UM PASSO DENTRO DO ALARME: a API recusa re-run de run em andamento, e o alarme é um
+# job do próprio run. O pedido só pode sair depois da conclusão.
+#
+# A DECISÃO É DO SCRIPT, não do YAML: `--request-rerun` só dispara se a issue aberta tem o `mode=rerun` deste sha
+# (o alarme que não ia reverter, como «mesmas famílias», não gasta re-run). Disparo que falha vira comentário
+# com o comando manual. NUNCA mergeia nada.
+on:
+  workflow_run:
+    workflows: ["Onion Guard Selftest"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  rerun-antes-do-revert:
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write         # gh run rerun --failed
+      issues: write          # o comentário no alarme
+    steps:
+      - uses: actions/checkout@v5
+      - name: Python 3.15 (o interpretador do core)
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+      - name: Pedir o re-run do job reprovado (só se o alarme adiou o revert)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -uo pipefail
+          bash ops/testing/main-bench-alarm.sh --request-rerun --run-id "${RUN_ID}" --sha "${RUN_SHA}" \
+            --attempt "${RUN_ATTEMPT}" --repo "${GITHUB_REPOSITORY}"
