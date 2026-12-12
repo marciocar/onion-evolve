@@ -321,19 +321,11 @@ nodes:
 
   - id: D_CODETAVERN_VERDICT
     node_type: decision
-    plane: DEV
-    status: open
     impact: 4
     confidence: 0.7
     x_dissect_level: 3
     x_dissect_verdict: rejeitar
     label: "Rejeitar o USO do código da fábrica em 12/12/2026: sem licença declarada (E1), cena presa ao domínio de vídeo e servidor que escreve. Os conceitos seguem, reescritos, para o molde do SAC-1154 (P_MOLD_MINIMAL)."
-    narrative: >-
-      Razões datadas (2026-12-12): (1) licença — package.json sem license, private:true, página sem termo; uso
-      de código barrado (E1); (2) a cena é código imperativo de domínio (C_N3_SCENE_IN_CODE_DIFFERENT), não
-      molde; (3) o servidor escreve por 8 verbos, contra o molde só leitura. O que se colhe (10 ideias) é
-      conceito: retrato com revisão e polling condicional, estações como dado, retrato congelado para tour,
-      bind em loopback com checagem de Host, tabela de créditos por asset. Nasce open; quem sela é o maestro.
     trace: docs/evolution/dissect/codetavern-factory-2026-12/STAGE0.md
     x_dissect_criterion: "no zip (sha256 8833477042…): python3 -I -c que leia package.json e confira 'license' ausente e private==true; grep -c 'new THREE' public/conveyor-3d.js (cena em código); grep -n supportedWrites server.mjs (8 verbos de escrita)"
     x_dissect_overcoming: P_MOLD_MINIMAL
@@ -344,6 +336,22 @@ nodes:
         source: "https://github.com/pablodelucca/pixel-agents"
       - where: web
         source: "https://github.com/a16z-infra/ai-town"
+    status: done
+    plane: DEV
+    x_destination: mechanism
+    x_guard: "SAC-1154"
+    x_dissect_sealed_by: "onion-evolve:docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml#D_CODETAVERN_VERDICT"
+    verified_at: "2026-12-12"
+    verified_against: "decisão do maestro em 2026-12-12, por pergunta com opções (/meta:decide): escolhida «Selar e construir: não usar o código da referência, incorporar os 5 padrões de valor 5 ao scene.v1 e construir o esqueleto (2D obrigatório, 3D opcional, agendamento do retrato do pulso, adaptador da batuta); o hub é o piloto»"
+    narrative: |-
+      Razões datadas (2026-12-12): (1) licença — package.json sem license, private:true, página sem termo; uso de código barrado (E1); (2) a cena é código imperativo de domínio (C_N3_SCENE_IN_CODE_DIFFERENT), não molde; (3) o servidor escreve por 8 verbos, contra o molde só leitura. O que se colhe (10 ideias) é conceito: retrato com revisão e polling condicional, estações como dado, retrato congelado para tour, bind em loopback com checagem de Host, tabela de créditos por asset. Nasce open; quem sela é o maestro.
+
+      Selado por /meta:decide em 2026-12-12: escolhida «Selar e construir: não usar o código da referência, incorporar os 5 padrões de valor 5 ao scene.v1 e construir o esqueleto (2D obrigatório, 3D opcional, agendamento do retrato do pulso, adaptador da batuta); o hub é o piloto»; descartadas: «Selar sem construir» · «Não selar». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard).
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-12: «Selar o veredito da fábrica 3D da codetavern (SAC-1154)?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-12"
+      locality: "pessoa"
 
   # ─── registro de ideias (§1c) ───
   - id: I_REVISION_CONDITIONAL_POLL
