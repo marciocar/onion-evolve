@@ -75425,7 +75425,7 @@ run_test_workers_selftests() {
     o="$(cd "${sb}" && env -u GITHUB_ACTIONS -u RUNNER_ENVIRONMENT -u ONION_LOAD_LEASE -u ONION_LOAD_LEASE_CONF -u ONION_LOAD_HIGH -u ONION_LOAD_RESUME \
          -u ONION_LOAD_PSI_HIGH -u ONION_LOAD_SLOTS_MAX -u ONION_LOAD_SLOT_CPUS ONION_LOAD_LEASE_SCRIPT="${lease}" \
          ONION_LOAD_SOURCE="${sb}/loadavg" ONION_LOAD_PSI_DIR="${sb}/psi" ONION_TEST_WORKERS_NPROC="${n}" \
-         ${TW_EXTRA_ENV:-} bash "${h}" "$@" 2>&1)"; rc=$?
+         ${TW_EXTRA_ENV:-} bash "${h}" "$@" 2>&1)" && rc=0 || rc=$?   # sob set -e: o rc 2 esperado não pode matar a suíte
   }
   _tw_mut() { python3 -c 'import sys
 s=open(sys.argv[1],encoding="utf-8").read(); a,n=sys.argv[3],sys.argv[4]
@@ -75481,7 +75481,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
   # (h) --env sourçável (só o export no stdout, mesmo com caminho de ambiente com quebra de linha) e --flags por runner;
   # o nx vai a UMA tarefa por vez com os N workers repassados (achado B2: --parallel=N multiplicaria pelos workers do jest)
   local envs envbad fj fn fp
-  _tw_run "${tw}" 9.5 0.00 16 --env; envs="$(printf '%s\n' "${o}" | grep '^export ')"
+  _tw_run "${tw}" 9.5 0.00 16 --env; envs="$(printf '%s\n' "${o}" | grep '^export ' || true)"
   envbad="$(cd "${sb}" && env -u GITHUB_ACTIONS -u RUNNER_ENVIRONMENT -u ONION_LOAD_LEASE ONION_LOAD_LEASE_SCRIPT=$'/x\n) ; echo PWNED (' bash "${tw}" --env 2>/dev/null)"
   _tw_run "${tw}" 9.5 0.00 16 --flags jest; fj="${o}"
   _tw_run "${tw}" 9.5 0.00 16 --flags nx; fn="${o}"
