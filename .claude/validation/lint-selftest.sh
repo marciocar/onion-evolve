@@ -75535,7 +75535,7 @@ _family run_test_workers_selftests
 run_scene_selftests() {
   echo ""
   echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154)"
-  # selftest-covers: .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv
+  # selftest-covers: .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv .claude/utils/scene/scene_server.py .claude/utils/scene/viewer/index.html .claude/utils/scene/viewer/scene.js .claude/utils/scene/viewer/scene.css
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out rc code
   if [ ! -f "${sc}/scene_lint.py" ]; then record_fail "scene" "SUT ausente: ${sc}/scene_lint.py"; return; fi
   if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene: PyYAML ausente, o lint sai rc 2 (não mediu)"; return; fi
@@ -75626,6 +75626,49 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        if False:"))' 
     if [ "${rc}" = "0" ]; then record_pass "scene: (k) mutante sem a conferência do cabeçalho aceita o retrato errado: o caso (f) depende dela"
     else record_fail "scene: (k) mutante" "o mutante ainda recusou (rc=${rc})"; fi
   else record_fail "scene: (k)" "âncora do mutante não casou 1 vez no adapter_baton_pulse.py"; fi
+  # ── visor local só leitura (fase 3): o servidor sobe em porta livre (--port 0) e cai no fim ──
+  _sc_srv_up() {  # $1 = scene_server.py · grava a URL em ${sb}/url, o pid em ${sb}/pid
+    : > "${sb}/srv.log"
+    python3 -I "$1" --demo --port 0 > "${sb}/srv.log" 2>&1 &
+    echo $! > "${sb}/pid"
+    local i=0; while [ "${i}" -lt 40 ] && ! grep -q 'http://127.0.0.1:' "${sb}/srv.log"; do sleep 0.25; i=$((i + 1)); done
+    grep -o 'http://127.0.0.1:[0-9]*' "${sb}/srv.log" | head -1 > "${sb}/url"
+  }
+  _sc_srv_down() { kill "$(cat "${sb}/pid" 2>/dev/null)" 2>/dev/null; wait "$(cat "${sb}/pid" 2>/dev/null)" 2>/dev/null || true; }
+  _sc_code() { curl -s -o /dev/null -m 5 -w '%{http_code}' "$@" 2>/dev/null || true; }
+  if ! command -v curl >/dev/null 2>&1; then record_skip "scene: curl ausente, o visor não foi medido"
+  else
+    local u p rv
+    _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; p="${u##*:}"
+    if [ -z "${u}" ]; then record_fail "scene: (l) servidor" "não subiu: $(_emit "$(cat "${sb}/srv.log")" | head -c 300)"
+    else
+      # (l) as garantias: GET serve; Host estranho 403; método que não é GET/HEAD 405; caminho fora da lista 404
+      local got="$(_sc_code "${u}/") $(_sc_code -H "Host: evil.example:${p}" "${u}/") $(_sc_code -X POST "${u}/api/state") $(_sc_code -X PUT "${u}/") $(_sc_code -X DELETE "${u}/") $(_sc_code --path-as-is "${u}/../scene_lint.py")"
+      if [ "${got}" = "200 403 405 405 405 404" ]; then record_pass "scene: (l) visor: GET 200, Host estranho 403, POST/PUT/DELETE 405, caminho fora da lista 404"
+      else record_fail "scene: (l)" "esperado «200 403 405 405 405 404», veio «${got}»"; fi
+      # (m) polling por revisão: a mesma rev devolve {same:true}; e a cena pública não leva o binding
+      rv="$(curl -s -m 5 "${u}/api/state" | python3 -I -c 'import sys,json; print(json.load(sys.stdin)["rev"])' 2>/dev/null)"
+      if [ -n "${rv}" ] && curl -s -m 5 "${u}/api/state?rev=${rv}" | grep -q '"same": true'; then record_pass "scene: (m) /api/state?rev=<a mesma> devolve {same:true}"
+      else record_fail "scene: (m)" "rev=«${rv}» não deu same:true"; fi
+      if curl -s -m 5 "${u}/api/scene" | grep -q 'binding\|demo-core'; then record_fail "scene: (m) cena pública" "/api/scene vaza binding ou repo"
+      else record_pass "scene: (m) /api/scene não leva o binding nem o nome do repo"; fi
+      # (n) bind só no loopback: o endereço impresso é 127.0.0.1 e o código não aceita outro
+      if grep -q '^BIND = "127.0.0.1"$' "${sc}/scene_server.py" && ! grep -q -- '--bind\|--host' "${sc}/scene_server.py"; then record_pass "scene: (n) bind fixo em 127.0.0.1, sem opção para mudar"
+      else record_fail "scene: (n)" "BIND não é 127.0.0.1 fixo ou há opção de host"; fi
+    fi
+    _sc_srv_down
+    # (o) MUTANTE: sem a checagem de Host, o Host estranho passa (200). Prova que (l) depende dela.
+    mkdir -p "${sb}/mutsrv"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsrv/"
+    if python3 -I -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read(); a="            if self.headers.get(\"Host\", \"\") not in allowed_hosts:"
+if s.count(a)!=1: sys.exit(3)
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"            if False:"))' "${sc}/scene_server.py" "${sb}/mutsrv/scene_server.py"; then
+      _sc_srv_up "${sb}/mutsrv/scene_server.py"; u="$(cat "${sb}/url")"; p="${u##*:}"
+      got="$(_sc_code -H "Host: evil.example:${p}" "${u}/")"; _sc_srv_down
+      if [ "${got}" = "200" ]; then record_pass "scene: (o) mutante sem a checagem de Host serve o Host estranho: o caso (l) depende dela"
+      else record_fail "scene: (o) mutante" "o mutante ainda recusou (${got})"; fi
+    else record_fail "scene: (o)" "âncora do mutante não casou 1 vez no scene_server.py"; fi
+  fi
   rm -rf "${sb}"
 }
 _family run_scene_selftests
