@@ -4,7 +4,7 @@
 #
 # ── POR QUE EXISTE (medido em 2026-12-11/12) ────────────────────────────────────────────────────
 # Carga 42 numa VPS de 8 núcleos, sem nada perdido: quatro sessões rodavam teste pesado ao mesmo tempo, cada runner com
-# o padrão dele (jest com ~14 workers, nx, o bench de CI do onion-messaging, a bancada do core). O load-lease do core
+# o padrão dele (jest com ~14 workers, nx, o bench de CI de um adotante de campo, a bancada do core). O load-lease do core
 # (ops/load-lease.sh) só disciplina a maquinaria do core; o runner de teste de outra sessão abre workers ≈ nproc sem
 # olhar a carga. No messaging, mutantes caíram por falta de vaga (1800 s) e bateram o teto de 180 min sem defeito no
 # código. Este helper dá a qualquer sessão ou adotante o número de workers, derivado da MESMA régua do lease.
@@ -22,7 +22,7 @@
 # CI: só o runner HOSPEDADO pelo GitHub (GITHUB_ACTIONS=true e RUNNER_ENVIRONMENT=github-hosted) tem a máquina só para
 # um job, e aí o número é nproc. O runner AUTO-HOSPEDADO (self-hosted, ou sem RUNNER_ENVIRONMENT) divide a máquina com
 # as sessões e com os outros runners (medido em 2026-12-12: três runners na VPS de 8 núcleos, um deles o bench do
-# onion-messaging do incidente), e cai na régua como qualquer sessão (achado B1 do refutador).
+# adotante de campo do incidente), e cai na régua como qualquer sessão (achado B1 do refutador).
 #
 # NX: o --parallel do nx é o número de TAREFAS simultâneas, e cada tarefa jest abre os workers do jest. Limitar só o nx
 # multiplicaria (N tarefas × ~nproc workers, achado B2 do refutador). A receita é uma tarefa por vez e os N workers

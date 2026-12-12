@@ -78,3 +78,13 @@ A 3ª passada aplicou cada mutante no helper verdadeiro e viu o caso corresponde
 - **Recomendação, não teto duro:** o helper sugere o número; o cgroup e o `systemd-run` com CPUQuota são ato do maestro e da vps-ops.
 - **CPU por sessão:** o medidor fica com o SAC-1137.
 - **O lease no CI:** ele ainda passa direto em todo runner com `GITHUB_ACTIONS=true`, inclusive o auto-hospedado. É outra peça.
+
+## Os `confirmed` do grafo editado (REGRA 87)
+
+Este PR acrescenta o nó `C_PECA_WORKERS_DE_TESTE_PELO_LEASE_2026_12_12` ao `merge-accel-2026-11`. Conferido contra
+os três `confirmed` de maior impacto, nenhum responde nem refuta a peça:
+- `E_MERGE_QUEUE_SO_EM_ORGANIZACAO` trata da fila de merge do GitHub. Esta peça não mexe em fila de merge.
+- `E_MEDICAO_ESPERAS_POS_REBASE_2026_11_30` mede esperas de CI depois de rebase. Esta peça trata da carga local,
+  que é outra causa de espera. A medição desse nó não a contradiz.
+- `E_TREM_SUSPENSO_RESIDUO_POR_BRANCH_2026_12_01` suspende o trem local por causa do resíduo por branch. Esta é uma
+  peça isolada, num PR de um card só, com resíduo próprio.
