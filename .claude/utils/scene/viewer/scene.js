@@ -49,7 +49,7 @@
         const g = el('g', { class: 'station', 'data-key': `${room.id}/${st.id}`, 'data-num': String(n) }, svg);
         el('rect', { x, y, width: STW, height: STH, rx: 16, class: 'station-rect', fill: st.color || RAMP[(n - 1) % RAMP.length] }, g);
         el('text', { x: x + 12, y: y + 28, class: 'station-num' }, g).textContent = String(n).padStart(2, '0');
-        el('text', { x: x + 12, y: y + 46, class: 'station-title' }, g).textContent = st.title;
+        el('text', { x: x + 12, y: y + 50, class: 'station-title' }, g).textContent = st.title;
       });
     });
     const byStation = new Map();
@@ -60,9 +60,12 @@
     for (const s of stations) {
       const g = svg.querySelector(`.station[data-key="${CSS.escape(s.key)}"]`);
       const x = PAD + s.si * (STW + GAP), y = PAD + s.ri * ROOMH + 24;
-      (byStation.get(s.key) || []).forEach((a, i) => {
+      const here = byStation.get(s.key) || [];
+      here.forEach((a, i) => {
+        // actors spread evenly across the tile, so the centered label never leaves it
+        const ax = x + (STW * (i + 1)) / (here.length + 1);
         const ag = el('g', { class: 'actor', tabindex: '0', role: 'button', 'data-actor': a.id,
-          transform: `translate(${x + 40 + i * 50}, ${y + 100})` }, g);
+          transform: `translate(${ax}, ${y + 100})` }, g);
         ag.addEventListener('click', () => openPanel(a.id));
         ag.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel(a.id); } });
         ag.addEventListener('pointermove', e => showTip(e, a.id));
@@ -131,11 +134,13 @@
     let cls = state ? state.status : 'unmeasured', text;
     if (Date.now() - lastOk > LATE_MS && lastOk) { cls = 'late'; text = `O servidor da cena não responde há mais de 1 min (último: ${fmtTime(new Date(lastOk).toISOString())})`; }
     else if (cls === 'measured') text = `Ao vivo · ${src.title} às ${fmtTime(state.at)}`;
-    else if (cls === 'stale') text = `Atrasada: ${src.title} (${fmtTime(state.at)}). ${state.reason}`;
-    else if (cls === 'degraded') text = `Parcial: ${src.title} (${fmtTime(state.at)}). ${state.reason}`;
+    else if (cls === 'stale') text = `Atrasada: ${src.title} das ${fmtTime(state.at)}; ${state.reason}`;
+    else if (cls === 'degraded') text = `Parcial: ${src.title} das ${fmtTime(state.at)}; ${state.reason}`;
     else if (cls === 'refused') text = `Recusado: ${state.reason}`;
     else text = `Não medido: ${state ? state.reason : 'sem resposta'}`;
     live.className = `live ${cls}${alarm ? ' alarm' : ''}`;
+    // old data must not look fresh: the figures fade while the dot is not green
+    $('floor').classList.toggle('old', cls !== 'measured');
     t.textContent = text;
   }
 
