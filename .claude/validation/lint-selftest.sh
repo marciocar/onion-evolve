@@ -75535,7 +75535,7 @@ _family run_test_workers_selftests
 run_scene_selftests() {
   echo ""
   echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154)"
-  # selftest-covers: .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml
+  # selftest-covers: .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out rc code
   if [ ! -f "${sc}/scene_lint.py" ]; then record_fail "scene" "SUT ausente: ${sc}/scene_lint.py"; return; fi
   if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene: PyYAML ausente, o lint sai rc 2 (não mediu)"; return; fi
@@ -75584,6 +75584,48 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        pass"))' "${sc
     if [ -z "${survived}" ]; then record_pass "scene: (d) mutante sem as regras deixa passar os 7 defeitos: os casos (b) dependem da regra"
     else record_fail "scene: (d) mutante" "o mutante ainda reprova:${survived}"; fi
   else record_fail "scene: (d)" "âncora do mutante não casou 1 vez no scene_lint.py"; fi
+  # ── adaptador baton-pulse (fase 2) ──
+  local ad="${sc}/adapter_baton_pulse.py" demo_tsv="${sc}/demo/pulse-latest.demo.tsv" j
+  _sc_ad() { if out="$(python3 -I "$1" "${sc}/demo/scene.demo.yaml" --tsv "$2" 2>&1)"; then rc=0; else rc=$?; fi; }
+  _sc_j() { python3 -I -c 'import sys,json; d=json.loads(sys.stdin.read()); print(eval(sys.argv[1], {}, {"d": d}))' "$1" <<< "${out}" 2>/dev/null; }
+  # (e) o retrato da demo resolve cada ator pela classe medida e conta a «sua vez»
+  _sc_ad "${ad}" "${demo_tsv}"
+  j="$(_sc_j '",".join(a["id"]+"="+a["state"] for a in d["actors"])+"|"+str(d["attention"])+"|"+str(len(d["rev"] or ""))')"
+  if [ "${rc}" = "0" ] && [ "${j}" = "core=working,hub=waiting,curation=idle,ops=unreachable|2|64" ]; then record_pass "scene: (e) o adaptador resolve os 4 atores da demo, conta 2 na «sua vez» e dá a revisão sha256"
+  else record_fail "scene: (e)" "rc=${rc} lido=${j}: $(_emit "${out}" | head -c 300)"; fi
+  # (f) cabeçalho fora do contrato é RECUSA (rc 1), nunca colunas adivinhadas
+  { printf 'kind\tref\tclasse\trepo\tidle_min\tqueue\tsource\tdetail\n'; tail -n +2 "${demo_tsv}"; } > "${sb}/bad-header.tsv"
+  _sc_ad "${ad}" "${sb}/bad-header.tsv"
+  if [ "${rc}" = "1" ] && grep -q 'REFUSED' <<< "${out}"; then record_pass "scene: (f) cabeçalho fora do contrato sai rc 1 (recusa)"
+  else record_fail "scene: (f)" "rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  # (g) sem retrato: «não medido» para todo ator, rc 0, nunca cena vazia
+  _sc_ad "${ad}" "${sb}/nao-existe.tsv"
+  j="$(_sc_j 'd["status"]+"|"+",".join(sorted({a["state"] for a in d["actors"]}))+"|"+str(len(d["actors"]))')"
+  if [ "${rc}" = "0" ] && [ "${j}" = "unmeasured|unmeasured|4" ]; then record_pass "scene: (g) sem retrato sai «não medido» nos 4 atores (rc 0)"
+  else record_fail "scene: (g)" "rc=${rc} lido=${j}"; fi
+  # (h) .meta com rc=3 é degradado; (i) .meta antigo passa do stale_after e sai «stale»
+  cp "${demo_tsv}" "${sb}/deg.tsv"; printf 'at=%s\nrc=3\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${sb}/deg.meta"
+  _sc_ad "${ad}" "${sb}/deg.tsv"; j="$(_sc_j 'd["status"]')"
+  if [ "${rc}" = "0" ] && [ "${j}" = "degraded" ]; then record_pass "scene: (h) .meta com rc=3 sai degradado"; else record_fail "scene: (h)" "rc=${rc} status=${j}"; fi
+  cp "${demo_tsv}" "${sb}/old.tsv"; printf 'at=2020-01-01T00:00:00Z\nrc=0\n' > "${sb}/old.meta"
+  _sc_ad "${ad}" "${sb}/old.tsv"; j="$(_sc_j 'd["status"]')"
+  if [ "${rc}" = "0" ] && [ "${j}" = "stale" ]; then record_pass "scene: (i) retrato acima do stale_after sai «stale»"; else record_fail "scene: (i)" "rc=${rc} status=${j}"; fi
+  # (j) o cabeçalho do adaptador é O MESMO do contrato do baton-pulse.sh (SNAPSHOT_HEADER): mudou lá, muda aqui no mesmo PR
+  local bp_h ad_h
+  bp_h="$(sed -n "s/^SNAPSHOT_HEADER=\$'\\(.*\\)'\$/\\1/p" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" | sed 's/\\t/,/g')"
+  ad_h="$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a; print(",".join(a.CONTRACT_HEADER))' "${sc}" 2>/dev/null)"
+  if [ -n "${bp_h}" ] && [ "${bp_h}" = "${ad_h}" ]; then record_pass "scene: (j) o cabeçalho do adaptador é o SNAPSHOT_HEADER do baton-pulse.sh"
+  else record_fail "scene: (j)" "baton-pulse=«${bp_h}» adaptador=«${ad_h}»"; fi
+  # (k) MUTANTE: sem a conferência do cabeçalho, o retrato de cabeçalho errado passaria (rc 0). Prova que (f) depende dela.
+  mkdir -p "${sb}/mutad"; cp "${sc}/scene_lint.py" "${sb}/mutad/"; cp -r "${sc}/schema" "${sb}/mutad/"
+  if python3 -I -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read(); a="        if header != CONTRACT_HEADER:"
+if s.count(a)!=1: sys.exit(3)
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        if False:"))' "${ad}" "${sb}/mutad/adapter_baton_pulse.py"; then
+    _sc_ad "${sb}/mutad/adapter_baton_pulse.py" "${sb}/bad-header.tsv"
+    if [ "${rc}" = "0" ]; then record_pass "scene: (k) mutante sem a conferência do cabeçalho aceita o retrato errado: o caso (f) depende dela"
+    else record_fail "scene: (k) mutante" "o mutante ainda recusou (rc=${rc})"; fi
+  else record_fail "scene: (k)" "âncora do mutante não casou 1 vez no adapter_baton_pulse.py"; fi
   rm -rf "${sb}"
 }
 _family run_scene_selftests
