@@ -318,7 +318,7 @@ jobs:
 
   # ── ALARME DO MAIN (passo D): só no push ao main, e só quando a completa não passou ──────────────
   # Abre/atualiza a issue de título fixo, prepara `revert/<sha12>` e tenta o PR de revert, SEM
-  # MERGEAR. Quando o main volta a passar, fecha a issue. Lógica em script versionado com bancada
+  # MERGEAR. Na tentativa 1 o revert ADIA para um re-run único da faixa (SAC-1129, onion-alarm-rerun.yml). Quando o main volta a passar, fecha a issue. Lógica em script versionado com bancada
   # (ops/testing/main-bench-alarm.sh), não inline: YAML inline não tem teste.
   alarme-main:
     needs: [plano, selftest, selftest-gate]
@@ -362,7 +362,10 @@ jobs:
           set -uo pipefail
           if [ "${PLANO}" = "success" ]; then r="${FAIXAS}"; else r="plano-${PLANO}"; fi
           n="$(printf '%s' "${FAIXAS_PLANO:-[]}" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo 0)"
+          # --attempt (SAC-1129): na tentativa 1 o revert ADIA para o re-run (onion-alarm-rerun.yml pede o
+          # `gh run rerun --failed` quando este run termina); na 2ª decide: verde = intermitência, vermelho = revert.
           bash ops/testing/main-bench-alarm.sh --result "${r}" --sha "${GITHUB_SHA}" \
             --repo "${GITHUB_REPOSITORY}" \
             --reports-dir "${EVID}" --expect-reports "${n}" \
-            --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            --attempt "${GITHUB_RUN_ATTEMPT}" \
+            --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"

@@ -60015,6 +60015,17 @@ if "main-bench-alarm.sh" not in json.dumps(a): err.append("alarme-main: nao cham
 _at = json.dumps(a)
 if "--reports-dir" not in _at or "--expect-reports" not in _at: err.append("alarme-main: o alarme nao recebe os relatorios das faixas (sem assinatura, todo vermelho vira culpado)")
 if "actions/download-artifact" not in _at or "selftest-evidence-" not in _at: err.append("alarme-main: nao baixa os relatorios das faixas")
+if "--attempt" not in _at or "GITHUB_RUN_ATTEMPT" not in _at: err.append("alarme-main: sem --attempt (o revert nao adia para o re-run, SAC-1129)")
+rrp = os.path.join(os.path.dirname(os.environ["WFS"]), "onion-alarm-rerun.yml")
+if not os.path.isfile(rrp): err.append("onion-alarm-rerun.yml ausente: ninguem pede o re-run e o alarme adiado nunca decide")
+else:
+    rr, ron = load(rrp); wr = ron.get("workflow_run") or {}
+    if s.get("name") not in (wr.get("workflows") or []) or "completed" not in (wr.get("types") or []): err.append("onion-alarm-rerun: workflow_run nao escuta a conclusao de %r" % s.get("name"))
+    rj = json.dumps(rr.get("jobs", {})); q = chr(39)
+    for k in ("run_attempt == 1", "conclusion == " + q + "failure" + q, "head_branch == " + q + "main" + q, "event == " + q + "push" + q, "--request-rerun", "main-bench-alarm.sh"):
+        if k not in rj: err.append("onion-alarm-rerun: falta %r (re-run unico, so no vermelho da main, pelo script)" % k)
+    if not any((j.get("permissions") or {}).get("actions") == "write" for j in (rr.get("jobs") or {}).values()): err.append("onion-alarm-rerun: sem permissions.actions: write (o gh run rerun seria recusado)")
+    if "gh pr merge" in open(rrp, encoding="utf-8").read(): err.append("merge automatico em onion-alarm-rerun.yml")
 for p in (os.environ["WFS"], os.environ["ALARM"]):
     if "gh pr merge" in open(p, encoding="utf-8").read(): err.append("merge automatico em %s" % os.path.basename(p))
 names = set()
@@ -60053,6 +60064,8 @@ case "$1 $2" in
   "issue view") [ -f "${F}/view-$3.json" ] || { echo "GraphQL: could not resolve" >&2; exit 1; }; cat "${F}/view-$3.json"; exit 0 ;;
   "pr create") echo "GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)" >&2; exit 1 ;;
   "pr list") cat "${F}/prs.json" 2>/dev/null || echo '[]'; exit 0 ;;
+  "run view") [ -n "${FAKE_RUN_ATTEMPT:-}" ] && echo "${FAKE_RUN_ATTEMPT}"; exit 0 ;;
+  "run rerun") [ -n "${FAKE_RERUN_FAIL:-}" ] && { echo "HTTP 403: Resource not accessible by integration" >&2; exit 1; }; exit 0 ;;
   "issue create")
     while [ $# -gt 0 ]; do [ "$1" = "--body-file" ] && cat "$2" >> "${FAKE_GH_LOG}"; shift; done
     [ -f "${F}/open-after.json" ] && mv "${F}/open-after.json" "${F}/open.json"   # o outro alarme concorrente
@@ -60237,6 +60250,115 @@ print(json.dumps({"author": {"login": "app/github-actions", "is_bot": True}, "bo
   if [ "${_stamp}" = "1" ] && ! grep -q '^gh issue comment' "${d}/gh.log"; then
     record_pass "two-tier-bench: (i4) verde depois de issue fechada à mão ⇒ carimba o verde uma vez; carimbada, não escreve mais"
   else record_fail "two-tier-bench: (i4) carimbo do verde" "carimbou=${_stamp} · 2a=$(head -c 200 "${d}/gh.log")"; fi
+
+  # (k*) RE-RUN ANTES DO REVERT (SAC-1129): o run 48835223475 reprovou por intermitência (ot23), o alarme preparou o
+  #      revert #1879 e a fila travou ~1h; o re-run passou. Na tentativa 1 o alarme ADIA (marcador mode=rerun), o
+  #      workflow_run pede `gh run rerun --failed` e a tentativa 2 decide. Sem --attempt, os casos acima seguem o legado.
+  local _flake_t="🎲 intermitência na bancada do main — o re-run passou, revert evitado"
+  local _rr="<!-- onion-alarm v1 mode=rerun result=failure sha=${c3} families=alfa revert=- run=https://example.invalid/run/FAIL/attempts/1 -->"
+  local _rr_body="⏳ adiado
+- **Casos:**
+  - alfa: caso que quebrou (ot23)
+- **Run:** x
+
+${_rr}"
+  # (k1) TENTATIVA 1 com faixa reprovada e sem alarme ⇒ issue com mode=rerun (famílias, run), SEM branch, PR nem CI
+  echo '[]' > "${d}/forge/open.json"; echo '[]' > "${d}/forge/closed.json"; rm -f "${d}/forge/open-after.json"
+  git -C "${d}/remote.git" update-ref -d "refs/heads/revert/${c3:0:12}" 2>/dev/null || true
+  _ttb_reports "${R}" alfa:1
+  _ttb_alarm --result failure --sha "${c3}" --reports-dir "${R}" --expect-reports 1 --attempt 1
+  if [ "$(cat "${d}/rc")" -eq 0 ] && grep -q '^gh issue create .*main quebrado' "${d}/gh.log" && grep -q 'Re-run antes do revert' "${d}/gh.log" \
+     && grep -qF "mode=rerun result=failure sha=${c3} families=alfa revert=- run=https://example.invalid/run/1" "${d}/gh.log" \
+     && grep -q 'alfa: caso que quebrou' "${d}/gh.log" && ! _ttb_has_revert "${c3}" && ! grep -qE '^gh (pr create|workflow run)' "${d}/gh.log"; then
+    record_pass "two-tier-bench: (k1) tentativa 1 com faixa reprovada ⇒ revert ADIADO: issue com mode=rerun (famílias, casos, run), sem branch, PR nem CI"
+  else record_fail "two-tier-bench: (k1) adiamento na tentativa 1" "rc=$(cat "${d}/rc") revert_c3=$(_ttb_has_revert "${c3}" && echo SIM || echo nao) · log=$(head -c 300 "${d}/gh.log")"; fi
+
+  # (k2) --request-rerun: com o mode=rerun deste sha ⇒ `gh run rerun <id> --failed` + comentário; sem ele, ou na
+  #      tentativa 2, não pede; o disparo recusado ⇒ rc 1 e o comando manual comentado
+  local _k2=""
+  _ttb_issues 7 > "${d}/forge/open.json"; _ttb_view 7 "corpo $(_ttb_mk first "${msha}" alfa "${msha:0:12}")" "${_rr_body}"
+  _ttb_alarm --request-rerun --run-id 4242 --sha "${c3}" --attempt 1
+  { [ "$(cat "${d}/rc")" -eq 0 ] && grep -q '^gh run rerun 4242 --failed' "${d}/gh.log" && grep -q '^gh issue comment 7 .*Re-run pedido' "${d}/gh.log"; } || _k2="${_k2} pede"
+  _ttb_alarm --request-rerun --run-id 4242 --sha "${c2}" --attempt 1
+  { [ "$(cat "${d}/rc")" -eq 0 ] && ! grep -q '^gh run rerun' "${d}/gh.log"; } || _k2="${_k2} sem-marcador-pediu"
+  _ttb_alarm --request-rerun --run-id 4242 --sha "${c3}" --attempt 2
+  ! grep -q '^gh run rerun' "${d}/gh.log" || _k2="${_k2} tentativa2-pediu"
+  export FAKE_RERUN_FAIL=1; _ttb_alarm --request-rerun --run-id 4242 --sha "${c3}" --attempt 1; unset FAKE_RERUN_FAIL
+  { [ "$(cat "${d}/rc")" -eq 1 ] && grep -q 'O re-run NÃO disparou' "${d}/gh.log" && grep -q 'gh run rerun 4242 --failed' "${d}/gh.log"; } || _k2="${_k2} recusa-calada"
+  if [ -z "${_k2}" ]; then
+    record_pass "two-tier-bench: (k2) --request-rerun pede o rerun --failed só para o alarme adiado deste sha e só na tentativa 1; recusa ⇒ rc 1 com o comando manual"
+  else record_fail "two-tier-bench: (k2) pedido de re-run" "falhou:${_k2} · log=$(head -c 300 "${d}/gh.log")"; fi
+
+  # (k3) TENTATIVA 2 VERDE ⇒ intermitência: fecha o alarme, abre a issue de intermitência com o caso e os DOIS runs,
+  #      sem revert; o verde repetido com o registro já feito não duplica
+  printf '[{"number":7,"title":"🚨 main quebrado — a bancada completa reprovou no push ao main"}]\n' > "${d}/forge/open.json"; rm -f "${d}/forge/prs.json"
+  _ttb_alarm --result success --sha "${c3}" --attempt 2
+  local _k3=""
+  { [ "$(cat "${d}/rc")" -eq 0 ] && grep -q '^gh issue close 7' "${d}/gh.log" && grep -q '^gh issue comment 7 .*INTERMITENTE' "${d}/gh.log"; } || _k3="${_k3} alarme"
+  { grep -qF "gh issue create --repo o/r --title ${_flake_t}" "${d}/gh.log" && grep -q 'run/FAIL/attempts/1' "${d}/gh.log" \
+    && grep -q 'Run verde (re-run):\*\* https://example.invalid/run/1' "${d}/gh.log" && grep -q 'caso que quebrou (ot23)' "${d}/gh.log" \
+    && grep -qF "mode=flake result=success sha=${c3} families=alfa" "${d}/gh.log"; } || _k3="${_k3} registro"
+  _ttb_has_revert "${c3}" && _k3="${_k3} revert"
+  python3 -I -c 'import json,sys; print(json.dumps([{"number":7,"title":"🚨 main quebrado — a bancada completa reprovou no push ao main"},{"number":9,"title":sys.argv[1]}]))' "${_flake_t}" > "${d}/forge/open.json"
+  _ttb_view 9 "registro $(printf '<!-- onion-alarm v1 mode=flake result=success sha=%s families=alfa revert=- -->' "${c3}")"
+  _ttb_alarm --result success --sha "${c3}" --attempt 2
+  { ! grep -qE '^gh issue (create|comment 9)' "${d}/gh.log"; } || _k3="${_k3} duplicou"
+  if [ -z "${_k3}" ]; then
+    record_pass "two-tier-bench: (k3) tentativa 2 verde ⇒ intermitência: alarme fechado, issue de intermitência com o caso e os dois runs, sem revert; registro repetido não duplica"
+  else record_fail "two-tier-bench: (k3) intermitência" "falhou:${_k3} · log=$(head -c 400 "${d}/gh.log")"; fi
+
+  # (k4) TENTATIVA 2 VERMELHA ⇒ o mode=rerun não é família conhecida: o modo é recalculado e o revert sai. Duas formas:
+  #      só o adiado na issue ⇒ first; o main já vermelho em beta (msha) + o adiado de alfa (c3) ⇒ alfa é NOVA, não
+  #      «mesmas famílias» (contar o adiado como conhecido calaria o revert de uma quebra real)
+  local _k4=""
+  _ttb_issues 7 > "${d}/forge/open.json"; _ttb_view 7 "${_rr_body}"
+  _ttb_reports "${R}" alfa:1
+  _ttb_alarm --result failure --sha "${c3}" --reports-dir "${R}" --expect-reports 1 --attempt 2
+  { [ "$(cat "${d}/rc")" -eq 0 ] && _ttb_has_revert "${c3}" && grep -qF "mode=first result=failure sha=${c3} families=alfa revert=${c3:0:12}" "${d}/gh.log" \
+    && grep -q '^gh issue comment 7 ' "${d}/gh.log"; } || _k4="${_k4} first"
+  git -C "${d}/remote.git" update-ref -d "refs/heads/revert/${c3:0:12}" 2>/dev/null || true
+  _ttb_view 7 "corpo $(_ttb_mk first "${msha}" beta "${msha:0:12}")" "${_rr_body}"
+  _ttb_alarm --result failure --sha "${c3}" --reports-dir "${R}" --expect-reports 1 --attempt 2
+  { _ttb_has_revert "${c3}" && grep -qF "mode=new result=failure sha=${c3} families=alfa revert=${c3:0:12}" "${d}/gh.log"; } || _k4="${_k4} new"
+  if [ -z "${_k4}" ]; then
+    record_pass "two-tier-bench: (k4) tentativa 2 vermelha ⇒ o adiado não conta como família conhecida (first, ou família nova sobre o main vermelho); revert/<sha12> preparado"
+  else record_fail "two-tier-bench: (k4) vermelho no re-run" "falhou:${_k4} revert_c3=$(_ttb_has_revert "${c3}" && echo SIM || echo nao) · log=$(head -c 300 "${d}/gh.log")"; fi
+
+  # (k6) CORRIDA (achado do refutador): A=c2 adiado, B=c3 (mais novo) reprovou de verdade e tem revert; o verde ATRASADO
+  #      de A na tentativa 2 registra a intermitência de A, mas NÃO fecha o alarme nem o revert de B (B não é ancestral de A)
+  _ttb_issues 7 > "${d}/forge/open.json"; echo '[]' > "${d}/forge/closed.json"
+  _ttb_view 7 "adiado $(printf '<!-- onion-alarm v1 mode=rerun result=failure sha=%s families=alfa revert=- run=https://example.invalid/run/A -->' "${c2}")" "$(_ttb_mk first "${c3}" beta "${c3:0:12}")"
+  printf '[{"number":21,"headRefName":"revert/%s","author":{"login":"app/github-actions","is_bot":true}}]\n' "${c3:0:12}" > "${d}/forge/prs.json"
+  _ttb_alarm --result success --sha "${c2}" --attempt 2
+  if [ "$(cat "${d}/rc")" -eq 0 ] && ! grep -qE '^gh (issue close 7|pr close)' "${d}/gh.log" && grep -q 'FICA ABERTO' "${d}/gh.log" \
+     && grep -qF "${c3:0:12}" "${d}/gh.log" && grep -qF "mode=flake result=success sha=${c2}" "${d}/gh.log"; then
+    record_pass "two-tier-bench: (k6) verde atrasado do commit mais velho ⇒ registra a intermitência dele, mas o alarme e o revert do commit mais novo ficam abertos"
+  else record_fail "two-tier-bench: (k6) verde atrasado" "rc=$(cat "${d}/rc") · log=$(grep -E '^gh (issue|pr)' "${d}/gh.log" | head -c 300)"; fi
+  rm -f "${d}/forge/prs.json"
+
+  # (k7) BORDAS DO PEDIDO: run já na tentativa 2 (evento repetido) ⇒ não pede; issue ilegível ⇒ rc 1, sem calar;
+  #      o adiado numa issue JÁ FECHADA (um verde de outro commit a fechou) ⇒ ainda pede
+  local _k7=""
+  _ttb_issues 7 > "${d}/forge/open.json"; _ttb_view 7 "${_rr_body}"
+  export FAKE_RUN_ATTEMPT=2; _ttb_alarm --request-rerun --run-id 4242 --sha "${c3}" --attempt 1; unset FAKE_RUN_ATTEMPT
+  { [ "$(cat "${d}/rc")" -eq 0 ] && ! grep -q '^gh run rerun' "${d}/gh.log"; } || _k7="${_k7} evento-repetido-pediu"
+  rm -f "${d}/forge/view-7.json"
+  _ttb_alarm --request-rerun --run-id 4242 --sha "${c3}" --attempt 1
+  { [ "$(cat "${d}/rc")" -eq 1 ] && ! grep -q '^gh run rerun' "${d}/gh.log" && grep -q 'não sei se o revert' "${d}/out"; } || _k7="${_k7} ilegivel-calou"
+  echo '[]' > "${d}/forge/open.json"; _ttb_issues 7 > "${d}/forge/closed.json"; _ttb_view 7 "${_rr_body}"
+  _ttb_alarm --request-rerun --run-id 4242 --sha "${c3}" --attempt 1
+  grep -q '^gh run rerun 4242 --failed' "${d}/gh.log" || _k7="${_k7} fechada-nao-pediu"
+  echo '[]' > "${d}/forge/closed.json"
+  if [ -z "${_k7}" ]; then
+    record_pass "two-tier-bench: (k7) pedido de re-run: tentativa viva >1 não pede de novo; issue ilegível ⇒ rc 1; adiado em issue já fechada ainda pede"
+  else record_fail "two-tier-bench: (k7) bordas do pedido" "falhou:${_k7} · out=$(head -c 200 "${d}/out") · log=$(head -c 200 "${d}/gh.log")"; fi
+
+  # (k5) TENTATIVA 1 sem revert devido («mesmas famílias») ⇒ não adia nem marca rerun: o re-run não é gasto
+  _ttb_issues 7 > "${d}/forge/open.json"; _ttb_view 7 "corpo $(_ttb_mk first "${msha}" alfa "${msha:0:12}")"
+  _ttb_alarm --result failure --sha "${c2}" --reports-dir "${R}" --expect-reports 1 --attempt 1
+  if grep -q 'Mesmas famílias' "${d}/gh.log" && ! grep -q 'mode=rerun' "${d}/gh.log"; then
+    record_pass "two-tier-bench: (k5) tentativa 1 sem revert devido (mesmas famílias) ⇒ só comenta, sem mode=rerun (o re-run não é gasto)"
+  else record_fail "two-tier-bench: (k5) sem adiamento indevido" "log=$(head -c 300 "${d}/gh.log")"; fi
   rm -rf "${d}"
 }
 _family run_two_tier_bench_selftests
