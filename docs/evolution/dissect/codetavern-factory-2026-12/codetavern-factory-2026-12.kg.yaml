@@ -1,0 +1,583 @@
+# kg-backlog-guard: on
+# ═══ TETO: 30 NÓS ═══
+meta:
+  id: codetavern-factory-2026-12
+  schema_version: "1"
+  baseline: "2026-12-12"
+  review_after: "2027-01-11"
+  x_dissect_tool: codetavern-factory
+  x_dissect_against: onion
+  x_dissect_family: ferramenta
+  x_study_destination: core
+  x_who_pays: "a codetavern publica o kit como vitrine do próprio trabalho (página com tour narrado); sem preço e sem licença declarada, não abre via de bilhetagem nem de reuso de código para o Onion"
+  x_unverified:
+    - "comportamento em execução: o código NÃO foi rodado (ordem do líder; sem licença, dado não confiável); todo o N2 é leitura"
+    - "ffmpeg e Whisper: não aparecem no kit (grep sem casamento útil); se a produção os usa, isso não foi medido"
+    - "integrações de produção (foh.mjs, site.mjs, publicação na Meta) citadas em comentário do cliente e na página, ausentes do kit"
+    - "a ausência de licença foi medida no zip e no HTML da página por grep; um termo publicado em outro lugar do site não foi procurado"
+    - "o retrato pulse-latest.tsv não existe hoje em ⟨diretório de estado da batuta⟩ (medido); o contrato de colunas foi lido no baton-pulse.sh, não num retrato real"
+  note: "Dissecação conduzida direto pela sessão (subagente de pesquisa, só leitura), nível a nível, sem o motor onion-research.js. Fonte baixada para um mktemp novo, conferida (unzip -Z1: 341 entradas, nenhum caminho absoluto nem com ..), lida com cat/grep/sed, nunca executada; diretório apagado no fim. DESVIO DECLARADO: o STAGE0.md foi escrito depois da leitura da superfície (ver o próprio STAGE0)."
+external_edges:
+  - from: S_STAGE0
+    to: .claude/validation/dissect-families.kg.yaml#T_FAMILY_FERRAMENTA
+    edge_type: TRACES_TO
+nodes:
+  - id: S_STAGE0
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.7
+    label: "Etapa 0 registrada para a fábrica 3D da codetavern: família ferramenta, destino core, alvo dissect:N3; escrita DEPOIS da leitura da superfície (desvio declarado)."
+    trace: docs/evolution/dissect/codetavern-factory-2026-12/STAGE0.md
+    x_criterion:
+      id: CODETAVERN_FACTORY_STAGE0
+      version: 1
+      registered_at: "2026-12-12T10:59:40+00:00"
+      sha256: b904aaaa0bebc4a17091e20e77a8c5d2aaccf9fd6b64acaa5202c9dd174b5d4d
+      ref: docs/evolution/dissect/codetavern-factory-2026-12/STAGE0.md
+
+  # ─── N0 identidade ───
+  - id: E_N0_IDENTITY
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    x_dissect_level: 0
+    label: "dissect:N0: kit «code-tavern-content-factory» 1.0.0, private:true, datado 2026-12-11, SEM licença para o código; three.js vendorizado é MIT e os 165 .glb são CC0 (94) ou CC-BY 3.0 (71) com tabela de créditos."
+    narrative: >-
+      O zip (sha256 883347704261b5d4188003bbd12f0a87c5c280e31cbaefc8f85588003357b9c7, 12,99 MB, 341 entradas,
+      datas de 2026-12-11) traz package.json sem campo license e com private:true; nenhum LICENSE na raiz; o
+      HTML da página não declara licença (grep de licen[cs]e|copyright|creative commons sem casamento de
+      termo). O ASSET-CREDITS.md declara MIT para o three.js (public/vendor/three/LICENSE, © 2010-2024 three.js
+      authors) e lista por arquivo os modelos (Poly by Google, Quaternius, Kenney etc.) em CC0 1.0 ou CC-BY 3.0.
+      Trajetória: um único ponto datado; sem repositório público, sem histórico de commits nem mantenedor
+      nomeado além da marca. Eliminatório E1 da Etapa 0 dispara: o código não se usa; o conceito se colhe.
+    verified_at: "2026-12-12"
+    verified_against: "curl -fsSL source.zip; unzip -Z1; cat package.json; ls raiz; grep -oiE licença no factory.html e no ASSET-CREDITS.md (uniq -c: 94 CC0, 71 CC-BY 3.0, 1 MIT)"
+    source_tier: 8
+    provenance:
+      source: "https://codetavern.world/factory/source.zip"
+      locator: "factory-source-kit/package.json:1-8; factory-source-kit/ASSET-CREDITS.md:1-5; public/vendor/three/LICENSE:1-3"
+      method: "measurement: download para mktemp e leitura, sem execução"
+      locality: web
+
+  # ─── N1 capacidade ───
+  - id: E_N1_VERBS
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    x_dissect_level: 1
+    label: "dissect:N1: projeta um pipeline de 9 estações (ideia→resultado) como fábrica 3D com robôs por estação, quadro, calendário e tour guiado; servidor local com 1 GET de retrato e 8 verbos POST de escrita."
+    narrative: >-
+      Superfície do servidor (server.mjs): GET /api/conveyor (retrato inteiro, ou {same:true} se ?sig= casa a
+      revisão), GET /api/conveyor/item, /robot, /site/layout, /api/world/weather (fixo), a rota snap/conveyor.json
+      (demo), áudio sintetizado em sfx/*.m4a; POST /api/conveyor/{idea,request,press,mark,book,move,robot,
+      postwatch}. Superfície do cliente: cena 3D do galpão, 2 esteiras, 18 estações, robôs, calendário de
+      postagem, doca, lobby, mundo externo; tour guiado (Diego e Ruby) que roda de um retrato congelado.
+      Delta contra o Onion: o core projeta rituais e agentes em TSV (baton-pulse --snapshot) e em HTML 2D
+      gerado (docs/onion/cycle-map.html); não tem cena espacial nem tour. Consumidor nomeado do delta: o card
+      SAC-1154 (molde de ambiente 3D, hub como piloto).
+    verified_at: "2026-12-12"
+    verified_against: "sed -n 9,217p server.mjs; README.md; ls public/ e public/tour/"
+    source_tier: 8
+    provenance:
+      source: "https://codetavern.world/factory/source.zip"
+      locator: "server.mjs:131 (supportedWrites), server.mjs:161-205 (rotas); README.md:1-26"
+      method: "reading: superfície executável no zip"
+      locality: web
+
+  # ─── N2 mecanismo ───
+  - id: E_N2_MECHANISM
+    node_type: evidence
+    valid_from: "2026-12-11"
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.75
+    x_dissect_level: 2
+    x_dissect_n2_evidence: leitura-do-codigo
+    label: "dissect:N2: 1 processo Node (stdlib, zero dependências) em 127.0.0.1:4170; estado em JSON local com troca atômica; o cliente faz polling condicional por revisão (4 s ou 30 s); render three.js; cena em código imperativo, só as estações são dado."
+    narrative: >-
+      Processo: node server.mjs (package.json scripts.start), imports só node:* e dois módulos locais. Estado:
+      .local/conveyor.json; update() serializa as escritas numa fila de promessas, grava conveyor.tmp com modo
+      0600 e faz rename (server.mjs:65-78). Chegada ao 3D: POLLING — load() pede /api/conveyor?sig=<revisão> e o
+      servidor responde {same:true} quando nada mudou (server.mjs:180-183; conveyor.js:776-789, setTimeout 4000
+      ms com a aba visível, 30000 oculta). Sem websocket nem SSE no servidor; o tour substitui EventSource por um
+      stub que nunca conecta (tour/boot.js:40), o que indica SSE só na produção (não medido). Render: three.js
+      (MIT) por import map apontando /vendor/three (index.html:11), sem bundler. Cena: imperativa em código —
+      conveyor-3d.js tem 362 599 bytes e 214 construtores new THREE.*/geometria; o único dado declarativo é a
+      lista de 9 estações e as ações seguintes em fixtures.mjs:1-30. O retrato que alimenta a cena (snapshot(),
+      fixtures.mjs:80) é um JSON com stations, items, today (fila por ação), cal e site.
+    verified_at: "2026-12-12"
+    verified_against: "grep -n de import/listen/createServer/setTimeout/EventSource; wc -c conveyor-3d.js; grep -c 'new THREE\\.|BoxGeometry'"
+    source_tier: 8
+    provenance:
+      source: "https://codetavern.world/factory/source.zip"
+      locator: "server.mjs:1-8,65-78,163-217; public/conveyor.js:776-789; public/tour/boot.js:15,40; fixtures.mjs:1-30,80-100; public/index.html:11"
+      method: "reading: código-fonte lido, não executado"
+      locality: web
+
+  - id: E_N2_NETWORK_SECURITY
+    node_type: evidence
+    valid_from: "2026-12-11"
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.75
+    x_dissect_level: 2
+    x_dissect_n2_evidence: leitura-do-codigo
+    label: "dissect:N2 segurança: escuta só em 127.0.0.1 (PORT por env), recusa Host fora de 127.0.0.1/localhost (anti-DNS-rebinding), Origin conferido nas escritas, corpo ≤16 KiB, estático preso à raiz; não executa comando nem chama rede de fora."
+    narrative: >-
+      server.listen(port, '127.0.0.1') (server.mjs:217); Host checado contra 127.0.0.1:<porta> e localhost:<porta>
+      com 403 (server.mjs:166); escrita com Origin diferente do host recusada (server.mjs:172); corpo JSON até
+      16384 bytes (server.mjs:51); arquivo estático resolvido e preso a public/ com checagem de prefixo + sep
+      (server.mjs:203-204), nosniff. Sem child_process, spawn ou exec; sem fetch de saída no servidor. No cliente,
+      as URLs fora de localhost estão só no three.js vendorizado e nos créditos; nenhum fetch a host externo no
+      código próprio (grep). Risco residual: o servidor ESCREVE (8 verbos POST) — para o molde do Onion, que é
+      só leitura, isso é superfície a mais. O CLAUDE.md do kit instrui o agente a rodar npm start: instrução
+      em dado não confiável, reportada e não seguida.
+    verified_at: "2026-12-12"
+    verified_against: "grep -nE 'listen|127\\.0\\.0\\.1|child_process|spawn|exec|fetch\\(' server.mjs sound.mjs; grep -rlE https?:// public | grep -v vendor"
+    source_tier: 8
+    provenance:
+      source: "https://codetavern.world/factory/source.zip"
+      locator: "server.mjs:51,166,172,203-204,217; CLAUDE.md:1-3"
+      method: "reading: código-fonte lido, não executado"
+      locality: web
+
+  - id: E_N2_FOOTPRINT
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    x_dissect_level: 2
+    x_dissect_n2_evidence: leitura-do-codigo
+    label: "dissect:N2 pegada: 34 MB descompactado, 320 arquivos; 29 MB são 165 modelos .glb; 1,2 MB de three.js; 123 .js próprios; ZERO dependências npm (sem lock); ffmpeg e Whisper ausentes do kit."
+    narrative: >-
+      du -sh: kit 34M, world/assets 29M, vendor 1.2M, voice 28K. Contagem por extensão: 165 glb, 123 js, 8 svg, 8
+      json, 4 html, 3 mjs. package.json sem dependencies; nenhum lockfile. O áudio dos efeitos é sintetizado em
+      memória (sound.mjs gera WAV), sem arquivo de som. A pegada é dominada pelos assets, não pelo código.
+    verified_at: "2026-12-12"
+    verified_against: "du -sh; find -type f | wc -l; find -type f | sed 's/.*\\.//' | sort | uniq -c"
+    source_tier: 8
+    provenance:
+      source: "https://codetavern.world/factory/source.zip"
+      locator: "package.json; sound.mjs:1-20; public/world/assets/"
+      method: "measurement: contagem no diretório extraído"
+      locality: web
+
+  # ─── lentes de mercado e trajetória ───
+  - id: E_LENS_CONSOLIDATED_AND_EMERGENT
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.6
+    x_dissect_level: 3
+    label: "Lentes: consolidado = painel 2D por eventos de hook (disler, agents-observe) e escritório 2D por transcrito (Pixel Agents, Canvas 2D); emergente = cenas espaciais de agentes (AI Town MIT, a fábrica 3D); 3D de agentes do Claude Code não achado como produto."
+    narrative: >-
+      Três buscas web em 2026-12-12. Pixel Agents (extensão VS Code e npx local) lê o JSONL de transcrito do Claude
+      Code e anima um personagem por terminal em Canvas 2D; 3D é só intenção do autor. Observabilidade por hooks:
+      disler/claude-code-hooks-multi-agent-observability e simple10/agents-observe (React local + SQLite em
+      Docker), swim lanes por agente. AI Town (a16z-infra, MIT) é simulação de agentes em backend Convex, com
+      Ollama local possível — o substrato depende de serviço (Convex), o que cai no E2 como requisito. Fonte de
+      tier médio (listagens e blogs), não primária de cada repo.
+    verified_at: "2026-12-12"
+    verified_against: "WebSearch x3: 'pixel agents', 'AI Town license convex', 'multi-agent observability Claude Code hooks'"
+    source_tier: 5
+    provenance:
+      source: "https://github.com/pablodelucca/pixel-agents"
+      locator: "resultados de busca; também https://github.com/a16z-infra/ai-town e https://awesome.ecosyste.ms/projects/github.com%2Fdisler%2Fclaude-code-hooks-multi-agent-observability"
+      method: "reading: resultados de busca web, não clonados"
+      locality: web
+
+  - id: E_LENS_OUR_TRAJECTORY
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.75
+    x_dissect_level: 3
+    label: "Nossa trajetória: o core já projeta estado em retrato com contrato de colunas (baton-pulse --snapshot, cabeçalho kind|ref|class|repo|idle_min|queue|source|detail, consumido pela vps-ops) e em HTML 2D gerado (cycle-map.html via cycle-map.sh); nenhum 3D no corpus."
+    narrative: >-
+      .claude/validation/baton-pulse.sh:201-203 declara o cabeçalho do --tsv como CONTRATO do retrato e diz que o
+      painel da vps-ops o lê por coluna; o --snapshot grava pulse-latest.tsv + .meta (0600) e distingue rc=0
+      medido de rc=3 degradado. Medido agora: ⟨diretório de estado da batuta⟩/pulse-latest.tsv NÃO existe (há só
+      last-pulse-*.tsv). docs/onion/cycle-map.html (104 782 bytes, gerado por .claude/validation/cycle-map.sh)
+      é HTML sem three.js. git grep de three.js/webgl em .md/.yaml: zero.
+    verified_at: "2026-12-12"
+    verified_against: "sed -n 195,205p .claude/validation/baton-pulse.sh; ls ⟨diretório de estado da batuta⟩; wc -c docs/onion/cycle-map.html; git grep -il 'three\\.js|webgl'"
+    source_tier: 9
+    provenance:
+      source: ".claude/validation/baton-pulse.sh"
+      locator: "baton-pulse.sh:10-11,174-186,201-203"
+      method: "measurement: leitura do repo e do diretório de estado"
+      locality: repo
+
+  # ─── N3 transferibilidade ───
+  - id: C_N3_PROJECTION_LOOP_TRANSFERS
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    x_dissect_level: 3
+    label: "dissect:N3 igual→transfere (conceito): retrato único + revisão + polling condicional é o mesmo laço que o baton-pulse --snapshot já tem; falta ao core o token de mudança e o servidor local só leitura que o serve."
+    narrative: >-
+      Igualdade: a fábrica tem UM retrato (snapshot()) com revisão (sig) e um leitor que só redesenha quando a
+      revisão muda; o Onion tem UM retrato (pulse-latest.tsv) com meta (rc, carimbo) e um contrato de colunas.
+      Transfere o laço, reescrito: o adaptador lê o TSV, deriva a revisão do sha256 do arquivo, e a página
+      pergunta com ?rev=. Diferença que desenha: a fábrica escreve pelo mesmo servidor; o molde não escreve.
+    verified_at: "2026-12-12"
+    verified_against: "E_N2_MECHANISM; E_LENS_OUR_TRAJECTORY"
+    source_tier: 7
+
+  - id: C_N3_SCENE_IN_CODE_DIFFERENT
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    x_dissect_level: 3
+    label: "dissect:N3 diferente→desenha: a cena da fábrica é código de domínio (362 KB, 18 estações fixas de vídeo); o molde precisa de cena DECLARATIVA (contrato versionado) para valer para qualquer adotante."
+    narrative: >-
+      Na fábrica, só os rótulos das estações são dado; layout, robôs e props estão no código, presos ao domínio de
+      produção de vídeo. Um molde do core serve adotantes com rituais diferentes (hub, curadoria), então a
+      ligação ator→fonte e sala→ritual tem de ser dado validável (YAML com schema), e o render um intérprete
+      genérico. É a falsa analogia que o pré-mortem pedia testar: o mecanismo de dado transfere, a cena não.
+    verified_at: "2026-12-12"
+    verified_against: "E_N2_MECHANISM (wc -c conveyor-3d.js; fixtures.mjs:1-30)"
+    source_tier: 7
+
+  - id: C_OBJ_3D_IS_AESTHETIC
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.55
+    x_dissect_level: 3
+    label: "Objeção (refutador): o 3D não soma verbo ao retrato; um HTML 2D (como o cycle-map ou o Pixel Agents) dá a mesma leitura com 1/30 da pegada. Limita o molde: 3D é camada opcional sobre o contrato, nunca o contrato."
+    narrative: >-
+      A pegada da fábrica (29 MB de modelos) e o WebGL obrigatório («needs WebGL», index.html noscript) são custo
+      para um retrato que hoje cabe em TSV. Sobrevive em parte: a leitura espacial ajuda quem não lê TSV (maestro,
+      adotante, demo pública), mas isso é valor de apresentação. Triagem: limite (não bloqueia o molde; obriga
+      que o contrato de cena renderize também em 2D).
+    x_triage: limite
+    verified_at: "2026-12-12"
+    verified_against: "E_N2_FOOTPRINT; E_LENS_CONSOLIDATED_AND_EMERGENT"
+    source_tier: 6
+
+  - id: E_OVERCOMING_SEARCH
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.6
+    x_dissect_level: 3
+    label: "Busca de superação: nenhum produto livre e local entrega cena declarativa por contrato ligada a um retrato de rituais; o mercado entrega 2D por transcrito ou painel por hooks. A superação é desenhar o molde (P_MOLD_MINIMAL)."
+    verified_at: "2026-12-12"
+    verified_against: "E_LENS_CONSOLIDATED_AND_EMERGENT; git grep no corpus"
+    source_tier: 5
+    provenance:
+      source: "https://github.com/pablodelucca/pixel-agents"
+      locator: "resultados das três buscas de 2026-12-12; corpus: git grep three.js/webgl sem casamento"
+      method: "derived: síntese das lentes e da busca no corpus"
+      locality: web
+
+  - id: P_MOLD_MINIMAL
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    x_dissect_level: 3
+    label: "Superação proposta: molde mínimo do core = contrato de cena YAML versionado (salas, estações, atores, ligação ator→fonte) + adaptador da batuta (lê pulse-latest.tsv, deriva revisão por sha256) + visor local só leitura (127.0.0.1, GET apenas, 2D primeiro, 3D opcional)."
+    narrative: >-
+      (1) Contrato `scene.v1` em YAML: rooms[] (ritual: batuta, ciclo, fila de PR), stations[] (etapa do ritual,
+      p.ex. collect…pr do /engineer:cycle), actors[] (sessão, agente), e por ator um binding {source:
+      baton-pulse, key: ref, map: {class→state}}. Schema versionado e lint no core (rejeita fonte desconhecida,
+      ator sem binding). (2) Adaptador `baton`: lê pulse-latest.tsv conferindo o cabeçalho contratual
+      (recusa se mudou, como o próprio --snapshot), lê pulse-latest.meta (rc 3 = degradado → luz âmbar), devolve
+      JSON {rev: sha256, at, actors[]}; sem retrato → estado «não medido», nunca vazio. (3) Visor: servidor
+      local só leitura (bind 127.0.0.1, checagem de Host, só GET, sem escrita), polling condicional por rev;
+      render 2D (SVG) obrigatório, 3D como camada opcional com primitivas e sem asset de terceiro no core.
+      (4) Retrato congelado e higienizado para demo pública (fronteira de classificação). Piloto: o hub, lendo
+      a própria batuta.
+    verified_at: "2026-12-12"
+    verified_against: "C_N3_PROJECTION_LOOP_TRANSFERS; C_N3_SCENE_IN_CODE_DIFFERENT; C_OBJ_3D_IS_AESTHETIC"
+    source_tier: 6
+    provenance:
+      source: ".claude/validation/baton-pulse.sh"
+      locator: "baton-pulse.sh:201-203 (contrato de colunas do retrato que o adaptador lê); síntese dos nós N3 deste grafo"
+      method: "derived: desenho a partir do contrato do retrato e dos nós N3"
+      locality: repo
+
+  - id: D_CODETAVERN_VERDICT
+    node_type: decision
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    x_dissect_level: 3
+    x_dissect_verdict: rejeitar
+    label: "Rejeitar o USO do código da fábrica em 12/12/2026: sem licença declarada (E1), cena presa ao domínio de vídeo e servidor que escreve. Os conceitos seguem, reescritos, para o molde do SAC-1154 (P_MOLD_MINIMAL)."
+    narrative: >-
+      Razões datadas (2026-12-12): (1) licença — package.json sem license, private:true, página sem termo; uso
+      de código barrado (E1); (2) a cena é código imperativo de domínio (C_N3_SCENE_IN_CODE_DIFFERENT), não
+      molde; (3) o servidor escreve por 8 verbos, contra o molde só leitura. O que se colhe (10 ideias) é
+      conceito: retrato com revisão e polling condicional, estações como dado, retrato congelado para tour,
+      bind em loopback com checagem de Host, tabela de créditos por asset. Nasce open; quem sela é o maestro.
+    trace: docs/evolution/dissect/codetavern-factory-2026-12/STAGE0.md
+    x_dissect_criterion: "no zip (sha256 8833477042…): python3 -I -c que leia package.json e confira 'license' ausente e private==true; grep -c 'new THREE' public/conveyor-3d.js (cena em código); grep -n supportedWrites server.mjs (8 verbos de escrita)"
+    x_dissect_overcoming: P_MOLD_MINIMAL
+    x_dissect_overcoming_search:
+      - where: corpus
+        cmd: "git grep -il 'three\\.js\\|webgl' -- '*.md' '*.yaml'; sed -n 195,205p .claude/validation/baton-pulse.sh"
+      - where: web
+        source: "https://github.com/pablodelucca/pixel-agents"
+      - where: web
+        source: "https://github.com/a16z-infra/ai-town"
+
+  # ─── registro de ideias (§1c) ───
+  - id: I_REVISION_CONDITIONAL_POLL
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Polling condicional por revisão: o cliente manda ?sig=<revisão> e o servidor responde {same:true} sem corpo quando nada mudou; 4 s com aba visível, 30 s oculta."
+    x_dissect_idea:
+      kind: estrategia
+      onion: diferente
+      why: "o pulse-latest.tsv tem carimbo no .meta mas nenhum token de mudança servido; quem lê relê tudo."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/server.mjs:180"
+      candidate: true
+      value: 4
+      value_why: "barato, sem websocket nem SSE, e casa com o retrato em arquivo: a revisão é o sha256 do TSV."
+      destination: "SAC-1154"
+
+  - id: I_STATIONS_AS_DATA
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Estações do pipeline e a próxima ação de cada uma (quem, tipo, rótulo) declaradas como dado separado do render."
+    x_dissect_idea:
+      kind: decisao-de-desenho
+      onion: diferente
+      why: "o /engineer:cycle já tem etapas nomeadas; o Onion levaria isso além: a cena inteira (salas, atores, ligação a fonte) como contrato versionado, não só os rótulos."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/fixtures.mjs:1"
+      candidate: true
+      value: 4
+      value_why: "é o germe do contrato scene.v1; a fábrica mostra o limite de parar nos rótulos."
+      destination: "SAC-1154"
+
+  - id: I_FROZEN_SNAPSHOT_TOUR
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Tour público roda de um retrato congelado e higienizado: um shim de fetch responde todo GET pelo retrato e devolve ok falso a todo POST; EventSource vira stub."
+    x_dissect_idea:
+      kind: estrategia
+      onion: nao-temos
+      why: "o core não tem demo pública das suas projeções; a fronteira de classificação para relay público existe, mas não um modo «retrato congelado» do visor."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/public/tour/boot.js:15"
+      candidate: true
+      value: 4
+      value_why: "permite mostrar o molde em porta pública e a adotante frio sem vazar estado vivo."
+      destination: "SAC-1154"
+
+  - id: I_LOOPBACK_HOST_ORIGIN_GUARD
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Servidor local preso a 127.0.0.1 com checagem de Host (anti-DNS-rebinding), Origin nas escritas, teto de corpo e estático preso à raiz."
+    x_dissect_idea:
+      kind: decisao-de-desenho
+      onion: nao-temos
+      why: "o core não tem servidor HTTP de visor; o molde precisa nascer com essa guarda como requisito testável (bancada que reprova bind em 0.0.0.0 e Host estranho)."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/server.mjs:166"
+      candidate: true
+      value: 4
+      value_why: "é a fronteira que torna «local e só leitura» verificável em vez de declarado."
+      destination: "SAC-1154"
+
+  - id: I_STALE_AMBER_LIGHT
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.55
+    label: "Sem resposta do servidor, a luz da sala fica âmbar depois de um minuto, em vez de a cena congelar como se estivesse viva."
+    x_dissect_idea:
+      kind: funcionalidade
+      onion: diferente
+      why: "o baton-pulse distingue rc=0 medido de rc=3 degradado no .meta; falta levar isso à projeção visual."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/public/conveyor.js:790"
+      candidate: true
+      value: 3
+      value_why: "evita a pior verdade: a cena que parece viva sem medir."
+      destination: "SAC-1154"
+
+  - id: I_NEEDS_YOU_QUEUE
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.55
+    label: "Cada item deriva needsYou da próxima ação (who=you) e o retrato agrupa «hoje» por ação humana (gravar, revisar, agendar)."
+    x_dissect_idea:
+      kind: funcionalidade
+      onion: temos
+      why: "o /meta:baton já mede «o que espera o maestro»; a ideia só confirma que a cena deve destacar essa fila."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/fixtures.mjs:47"
+      candidate: true
+      value: 2
+      value_why: "reforço de destaque visual, não mecanismo novo."
+      destination: "SAC-1154"
+
+  - id: I_ASSET_CREDITS_LEDGER
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.6
+    label: "Tabela de créditos por arquivo de asset (original, autor, licença) junto do kit."
+    x_dissect_idea:
+      kind: decisao-de-desenho
+      onion: diferente
+      why: "o core rastreia vendor por pin e licença (x_absorb_license), não asset binário; se o 3D opcional usar modelo de terceiro, precisa do mesmo livro-razão, e o core prefere primitivas sem asset."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/ASSET-CREDITS.md:7"
+      candidate: true
+      value: 3
+      value_why: "CC-BY exige atribuição; sem livro-razão, a porta pública vaza obrigação de licença."
+      destination: "SAC-1154"
+
+  - id: I_SYNTH_AUDIO_NO_FILES
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.5
+    label: "Efeitos sonoros sintetizados em memória pelo servidor (WAV gerado por hash do nome), sem arquivo de áudio no pacote."
+    x_dissect_idea:
+      kind: estrategia
+      onion: nao-temos
+      why: "o molde não tem som; a técnica mostra como ter ambiente sem asset de terceiro."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/sound.mjs:1"
+      candidate: false
+      destination: nenhum
+      destination_why: "som não é requisito do molde só leitura; registro para o caso de o 3D opcional querer ambiente."
+
+  - id: I_ATOMIC_STATE_WRITE
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.6
+    label: "Escritas de estado serializadas numa fila e gravadas em arquivo temporário 0600 com rename atômico."
+    x_dissect_idea:
+      kind: estrategia
+      onion: temos
+      why: "o baton-pulse --snapshot já grava o retrato 0600 em temporário e troca; o padrão é o mesmo."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/server.mjs:65"
+      candidate: false
+      destination: nenhum
+      destination_why: "já temos o mecanismo; o molde só lê."
+
+  - id: I_ROBOT_THREAD_PER_STATION
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.5
+    label: "Conversa por estação: cada robô tem um fio de mensagens (form:station) com o agente que opera aquela etapa."
+    x_dissect_idea:
+      kind: funcionalidade
+      onion: diferente
+      why: "no Onion, falar com a sessão dona é SendMessage e canal do ecossistema; pôr escrita na cena quebraria o só leitura."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/server.mjs:119"
+      candidate: false
+      destination: nenhum
+      destination_why: "fora do molde só leitura; se um dia a cena ganhar ação, ela passa pela peça dona do canal, nunca por servidor da cena."
+
+edges:
+  - from: E_N0_IDENTITY
+    to: D_CODETAVERN_VERDICT
+    edge_type: SUPPORTS
+  - from: E_N2_MECHANISM
+    to: C_N3_PROJECTION_LOOP_TRANSFERS
+    edge_type: SUPPORTS
+  - from: E_LENS_OUR_TRAJECTORY
+    to: C_N3_PROJECTION_LOOP_TRANSFERS
+    edge_type: SUPPORTS
+  - from: E_N2_MECHANISM
+    to: C_N3_SCENE_IN_CODE_DIFFERENT
+    edge_type: SUPPORTS
+  - from: C_N3_SCENE_IN_CODE_DIFFERENT
+    to: D_CODETAVERN_VERDICT
+    edge_type: SUPPORTS
+  - from: E_N2_NETWORK_SECURITY
+    to: D_CODETAVERN_VERDICT
+    edge_type: SUPPORTS
+  - from: E_N2_FOOTPRINT
+    to: C_OBJ_3D_IS_AESTHETIC
+    edge_type: SUPPORTS
+  - from: C_OBJ_3D_IS_AESTHETIC
+    to: P_MOLD_MINIMAL
+    edge_type: CONSTRAINS
+  - from: E_LENS_CONSOLIDATED_AND_EMERGENT
+    to: E_OVERCOMING_SEARCH
+    edge_type: SUPPORTS
+  - from: E_OVERCOMING_SEARCH
+    to: P_MOLD_MINIMAL
+    edge_type: SUPPORTS
+  - from: C_N3_PROJECTION_LOOP_TRANSFERS
+    to: P_MOLD_MINIMAL
+    edge_type: SUPPORTS
+  - from: P_MOLD_MINIMAL
+    to: D_CODETAVERN_VERDICT
+    edge_type: SUPPORTS
+  - from: E_N1_VERBS
+    to: C_N3_PROJECTION_LOOP_TRANSFERS
+    edge_type: SUPPORTS
+  - from: I_REVISION_CONDITIONAL_POLL
+    to: E_N2_MECHANISM
+    edge_type: TRACES_TO
+  - from: I_STATIONS_AS_DATA
+    to: E_N2_MECHANISM
+    edge_type: TRACES_TO
+  - from: I_FROZEN_SNAPSHOT_TOUR
+    to: E_N2_MECHANISM
+    edge_type: TRACES_TO
+  - from: I_LOOPBACK_HOST_ORIGIN_GUARD
+    to: E_N2_NETWORK_SECURITY
+    edge_type: TRACES_TO
+  - from: I_STALE_AMBER_LIGHT
+    to: E_N2_MECHANISM
+    edge_type: TRACES_TO
+  - from: I_NEEDS_YOU_QUEUE
+    to: E_N1_VERBS
+    edge_type: TRACES_TO
+  - from: I_ASSET_CREDITS_LEDGER
+    to: E_N0_IDENTITY
+    edge_type: TRACES_TO
+  - from: I_SYNTH_AUDIO_NO_FILES
+    to: E_N2_FOOTPRINT
+    edge_type: TRACES_TO
+  - from: I_ATOMIC_STATE_WRITE
+    to: E_N2_MECHANISM
+    edge_type: TRACES_TO
+  - from: I_ROBOT_THREAD_PER_STATION
+    to: E_N1_VERBS
+    edge_type: TRACES_TO
