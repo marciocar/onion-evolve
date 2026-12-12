@@ -5,7 +5,7 @@ Usage:
   python3 -I adapter_baton_pulse.py <scene.yaml> [--tsv <pulse-latest.tsv>]
 
 Without --tsv the snapshot is ${BATON_STATE_DIR:-$XDG_STATE_HOME/onion/baton}/pulse-latest.tsv, the file that
-`.claude/validation/baton-pulse.sh --snapshot` writes (and `ops/baton-pulse-timer.sh` schedules in the core).
+`.claude/validation/baton-pulse.sh --snapshot` writes (and `ops/baton-pulse-timer.sh` (core-only) schedules in the core).
 The `.meta` next to it (pulse-latest.meta) is read when present.
 
 Output: one JSON object on stdout:

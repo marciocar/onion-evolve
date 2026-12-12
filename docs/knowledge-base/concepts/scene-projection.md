@@ -72,7 +72,7 @@ A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
 
 - **No core:** o relógio já existe, `ops/baton-pulse-timer.sh` (core-only). É um timer systemd de
   usuário que roda a cada 10 min e só mede com o checkout na `main`. Ligar o relógio é **ato do
-  maestro** (MOAT): `! bash ops/baton-pulse-timer.sh status`, depois `install` (dry-run) e
+  maestro** (MOAT): `! bash ops/baton-pulse-timer.sh status` (core-only), depois `install` (dry-run) e
   `install --apply`.
 - **No adotante que não tem o `--snapshot`** (o hub, pelo testemunho registrado em `E_HUB_PULSE_ABSENT`: Onion f75412b, sem `--snapshot`):
   1. atualize o Onion do repo; o `--snapshot` chega com a atualização;
