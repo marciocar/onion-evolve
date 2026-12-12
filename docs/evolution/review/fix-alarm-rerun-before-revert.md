@@ -2,18 +2,20 @@
 branch: fix/alarm-rerun-before-revert
 pr: pendente
 date: 2026-12-11
-reviewed_diff_sha256: pendente
-reviewed_head: PREENCHA
-findings_total: 22
-findings_real: 22
+reviewed_diff_sha256: 58d0ff503efcb21a9ff1aec63273bb974fd17ab375865569b928a03451ae5c77
+reviewed_code_sha256: ab89d0544016b2f492a079f2231ff0298a8429bc8564060fe48fe920fc5c933e
+reviewed_head: 8d130ba28
+findings_total: 29
+findings_real: 29
 findings_blocking: 3
-tokens: 398246
-duration_min: 11
+tokens: 519372
+duration_min: 14
 findings_fixed: 14
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: subagente refutador read-only isolado (material em mktemp -d, default REPROVADO)
-nota: "SAC-1129. Duas passadas isoladas, cada uma com material novo em mktemp -d. 1ª: 9 achados, REPROVADO (1 blocking). 2ª, sobre o 6d1b27446: 7 achados, REPROVADO (1 blocking novo). 3ª, sobre o 719bf7eea: 6 achados, REPROVADO (o blocking da 2ª curado só no pedido, e aberto no vermelho da tentativa 2). Os três blocking foram curados, com caso e mutante cada. Os tokens e a duração somam as três passadas."
+nota: "SAC-1129. Quatro passadas isoladas, cada uma com material novo em mktemp -d. 1ª: 9 achados, REPROVADO (1 blocking). 2ª, sobre o 6d1b27446: 7 achados, REPROVADO (1 blocking novo). 3ª, sobre o 719bf7eea: 6 achados, REPROVADO (o blocking da 2ª curado só no pedido, e aberto no vermelho da tentativa 2). 4ª, sobre o 8d130ba28: 7 achados, 0 blocking, APROVADO com ressalvas (declaradas como limites; A1, A2 e A4 viram card). Os três blocking foram curados, com caso e mutante cada. Os tokens e a duração somam as quatro passadas."
 ---
 
 # Passada adversarial: `fix/alarm-rerun-before-revert`
@@ -99,6 +101,24 @@ conflito de nome.
 7. **Non-blocking, limite declarado.** O caso (h) não tira o `${{ }}` de um `if:` embrulhado (falso
    negativo do lint, não do mecanismo).
 
+### 4ª passada (sobre o commit 8d130ba28): APROVADO, 0 blocking
+
+O refutador confirmou a cura e refutou 7 hipóteses: lista vazia, `sort -rn`, `${_opens}` sem aspas, `set -e`
+(o script usa `set -uo pipefail`), bancada parcial de B (o push à main roda sempre a completa), forja de
+`mode=green` (os posts são filtrados por `author.login` do bot) e histórico raso (`fetch-depth: 0` nos dois
+lados). Os achados, todos non-blocking e declarados como limites:
+
+1. **A1.** Corrida A, B e C: C (descendente de B) reprova antes do verde de B. A issue fica aberta sem `mode=green`,
+   e a tentativa 2 vermelha de A prepara o revert. O main está vermelho por C, e o revert não é mergeado. Card: SAC-1144.
+2. **A2.** O verde de B termina antes do alarme da tentativa 1 de A (a corrida já existia). Cura proposta: ler o
+   último run verde de push na main (`gh run list`), que é independente da issue. Também cobre o A1. Card: SAC-1144.
+3. **A3.** Política: um verde de B na tentativa 2 também supera A. Decisão aberta, sem card.
+4. **A4.** `_issues_by_state` filtra só pelo título: num repo público, um terceiro pode abrir issue com o título
+   exato do alarme. Já existia. Cura proposta: filtrar por `author.login`. Card: SAC-1145.
+5. **A5.** A leitura falha na tentativa 2 leva ao revert (o lado conservador), e o merge segue humano.
+6. **A6.** `tail -n3`: mais de 3 fechadas durante a janela perdem o par (raro).
+7. **A7.** Cosmético: `g = SHA` sai como «superado por ele mesmo» numa tentativa 3 manual.
+
 ## Mutantes
 
 Por `ops/mutate-and-restore.sh`, na família `two_tier_bench` com STRICT:
@@ -118,4 +138,4 @@ Por `ops/mutate-and-restore.sh`, na família `two_tier_bench` com STRICT:
   `rerun --failed` (só a faixa reprovada, mais o gate e o alarme como dependentes) foi medida no run
   48835223475. A estrutura YAML é conferida pelo caso (h). O CI mede o fluxo inteiro no próximo vermelho real
   da main.
-- Achados 3, 4 e 8 da 1ª passada; 4, 5 e 7 da 2ª; 4, 5 e 7 da 3ª.
+- Achados 3, 4 e 8 da 1ª passada; 4, 5 e 7 da 2ª; 4, 5 e 7 da 3ª; A1 a A7 da 4ª.
