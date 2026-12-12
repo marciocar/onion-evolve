@@ -2,7 +2,7 @@
 branch: fix/kg-integrity-external-endpoints
 pr: 1877
 date: 2026-12-11
-reviewed_diff_sha256: bb3b630d77d2c2fef99289d2a62585da315aaafdd698a25b387fb223b9b7b676
+reviewed_diff_sha256: b45298248c7d068d802e4b348dccd8be9cd6c7c6d69fa156d11cd636001e9b77
 reviewed_code_sha256: 337a4b4edf141a7531bdae3c8ff80ade570926aec3d712b0e41df1d546cb4ae0
 reviewed_head: 56433e26892970c2fc659fa5eca5e9d92dd4c9dd
 findings_total: 14
