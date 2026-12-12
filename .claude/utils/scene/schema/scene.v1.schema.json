@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "onion:scene.v1",
+  "title": "scene.v1: contrato de cena do Onion (projeção visual de rituais e agentes, só leitura)",
+  "type": "object",
+  "required": ["version", "id", "title", "sources", "states", "default_state", "rooms", "actors"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"type": "string", "enum": ["scene.v1"]},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "title": {"type": "string"},
+    "default_state": {"type": "string"},
+    "sources": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["adapter"],
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {"type": "string", "enum": ["baton-pulse"]},
+          "stale_after": {"type": "integer", "minimum": 1},
+          "title": {"type": "string"}
+        }
+      }
+    },
+    "states": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["visual"],
+        "additionalProperties": false,
+        "properties": {
+          "sentence": {"type": "string"},
+          "attention": {"type": "boolean"},
+          "visual": {
+            "type": "object",
+            "required": ["pose", "color"],
+            "additionalProperties": false,
+            "properties": {
+              "pose": {"type": "string", "enum": ["work", "wave", "rest", "blocked", "pass", "fail", "away"]},
+              "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
+              "badge": {"type": "string", "enum": ["none", "attention", "alarm"]}
+            }
+          }
+        }
+      }
+    },
+    "rooms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "stations"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+          "title": {"type": "string"},
+          "stations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "title"],
+              "additionalProperties": false,
+              "properties": {
+                "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+                "title": {"type": "string"},
+                "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "actors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "station"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+          "title": {"type": "string"},
+          "station": {"type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"},
+          "binding": {
+            "type": "object",
+            "required": ["source", "kind", "match", "map"],
+            "additionalProperties": false,
+            "properties": {
+              "source": {"type": "string"},
+              "kind": {"type": "string"},
+              "match": {"type": "object", "additionalProperties": {"type": "string"}},
+              "map": {"type": "object", "additionalProperties": {"type": "string"}}
+            }
+          }
+        }
+      }
+    },
+    "transitions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "cue"],
+        "additionalProperties": false,
+        "properties": {
+          "from": {"type": "string"},
+          "to": {"type": "string"},
+          "cue": {"type": "string", "enum": ["flash", "pulse", "none"]}
+        }
+      }
+    }
+  }
+}

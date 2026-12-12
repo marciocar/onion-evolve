@@ -75532,6 +75532,62 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
 }
 _family run_test_workers_selftests
 
+run_scene_selftests() {
+  echo ""
+  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154)"
+  # selftest-covers: .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml
+  local sc="${REPO_ROOT}/.claude/utils/scene" sb out rc code
+  if [ ! -f "${sc}/scene_lint.py" ]; then record_fail "scene" "SUT ausente: ${sc}/scene_lint.py"; return; fi
+  if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene: PyYAML ausente, o lint sai rc 2 (não mediu)"; return; fi
+  sb="$(TMPDIR=/tmp mktemp -d)"
+  _sc_lint() { if out="$(python3 -I "$1" "$2" 2>&1)"; then rc=0; else rc=$?; fi; }
+  # fixtures: cada uma é a cena da demo com UM defeito injetado (o resto da cena segue válida)
+  python3 -I - "${sc}/demo/scene.demo.yaml" "${sb}" <<'PY'
+import sys, copy, yaml
+base = yaml.safe_load(open(sys.argv[1], encoding="utf-8")); out = sys.argv[2]
+def w(name, s): yaml.safe_dump(s, open(f"{out}/{name}.yaml", "w", encoding="utf-8"), allow_unicode=True, sort_keys=False)
+s = copy.deepcopy(base); s["actors"][0]["binding"]["source"] = "nope"; w("unknown-source", s)
+s = copy.deepcopy(base); del s["actors"][1]["binding"]; w("actor-without-binding", s)
+s = copy.deepcopy(base); del s["states"]["idle"]["sentence"]; w("state-without-sentence", s)
+s = copy.deepcopy(base); del s["sources"]["baton-pulse"]["stale_after"]; w("source-without-stale-after", s)
+s = copy.deepcopy(base); s["rooms"][0]["stations"][0]["color"] = s["states"]["working"]["visual"]["color"].lower(); w("state-color-reused-by-station", s)
+s = copy.deepcopy(base); s["actors"][0]["binding"]["map"]["ACTIVE"] = "ghost"; w("unknown-state", s)
+s = copy.deepcopy(base); s["actors"][0]["station"] = "sessions/ghost"; w("unknown-station", s)
+s = copy.deepcopy(base); s["states"]["idle"]["visual"]["pose"] = "dance"; w("shape", s)
+PY
+  # (a) a cena da demo é válida (rc 0): sem isso todo caso negativo abaixo pode estar reprovando por outro motivo
+  _sc_lint "${sc}/scene_lint.py" "${sc}/demo/scene.demo.yaml"
+  if [ "${rc}" = "0" ]; then record_pass "scene: (a) a cena da demo passa no lint (rc 0)"
+  else record_fail "scene: (a)" "demo reprovou: rc=${rc} $(_emit "${out}" | head -c 300)"; fi
+  # (b) cada defeito nomeado reprova com o PRÓPRIO código (rc 1)
+  for code in unknown-source actor-without-binding state-without-sentence source-without-stale-after state-color-reused-by-station unknown-state unknown-station shape; do
+    _sc_lint "${sc}/scene_lint.py" "${sb}/${code}.yaml"
+    if [ "${rc}" = "1" ] && grep -q "scene-lint: ${code} " <<< "${out}"; then record_pass "scene: (b) ${code} reprova com o próprio código (rc 1)"
+    else record_fail "scene: (b) ${code}" "esperado rc 1 com o código, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  done
+  # (c) não mediu é rc 2, nunca «ok»: arquivo ausente e YAML quebrado
+  _sc_lint "${sc}/scene_lint.py" "${sb}/nao-existe.yaml"
+  if [ "${rc}" = "2" ]; then record_pass "scene: (c) arquivo ausente sai rc 2 (não mediu)"; else record_fail "scene: (c) ausente" "rc=${rc}"; fi
+  printf 'version: [scene.v1\n' > "${sb}/broken.yaml"; _sc_lint "${sc}/scene_lint.py" "${sb}/broken.yaml"
+  if [ "${rc}" = "2" ]; then record_pass "scene: (c) YAML quebrado sai rc 2 (não mediu)"; else record_fail "scene: (c) yaml" "rc=${rc}"; fi
+  # (d) MUTANTE: a cópia do lint sem a camada de regras deixa passar os defeitos que só ela vê. Se o mutante
+  #     também reprovasse, os casos (b) estariam reprovando pela forma e não pela regra: guarda verde-vazia.
+  mkdir -p "${sb}/mut/schema"; cp "${sc}/schema/scene.v1.schema.json" "${sb}/mut/schema/"
+  if python3 -I -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read(); a="        errs.extend(rule_errors(scene))"
+if s.count(a)!=1: sys.exit(3)
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        pass"))' "${sc}/scene_lint.py" "${sb}/mut/scene_lint.py"; then
+    local survived=""
+    for code in unknown-source actor-without-binding state-without-sentence source-without-stale-after state-color-reused-by-station unknown-state unknown-station; do
+      _sc_lint "${sb}/mut/scene_lint.py" "${sb}/${code}.yaml"; [ "${rc}" = "0" ] || survived="${survived} ${code}(rc=${rc})"
+    done
+    if [ -z "${survived}" ]; then record_pass "scene: (d) mutante sem as regras deixa passar os 7 defeitos: os casos (b) dependem da regra"
+    else record_fail "scene: (d) mutante" "o mutante ainda reprova:${survived}"; fi
+  else record_fail "scene: (d)" "âncora do mutante não casou 1 vez no scene_lint.py"; fi
+  rm -rf "${sb}"
+}
+_family run_scene_selftests
+
 # ═══ ONION-BENCH: INÍCIO DO SUMÁRIO — daqui ao fim é MOTOR outra vez (agregação e veredito) ═══
 
 # ---------------------------------------------------------------------------
