@@ -14,7 +14,7 @@ duration_min: 40
 > - **Etapa 0:** está em [`STAGE0.md`](STAGE0.md), mas foi escrita **depois** da leitura da superfície. O desvio
 >   está declarado no próprio plano.
 > - **Enquadramento:** família `ferramenta`, destino `core`, régua `onion`, nível-alvo N3 (transferibilidade).
-> - **Veredito:** nasce `open`, e quem sela é o maestro.
+> - **Veredito:** nasceu `open` e foi selado pelo maestro em 2026-12-12 («Selar e construir»): `D_CODETAVERN_VERDICT` está `done`, com destino no SAC-1154.
 > - **Custo:** os números do cabeçalho são estimativa de quem conduziu, não medida do harness.
 >
 > Pedido do card SAC-1154: o padrão do core para um ambiente 3D que projeta os rituais e os agentes de um adotante,

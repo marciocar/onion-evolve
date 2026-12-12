@@ -4,3 +4,5 @@ session	demo-0002	IDLE_WITH_QUEUE	demo-hub	34	2	demo	sintético: fila pronta de 
 session	demo-0003	IDLE_NO_QUEUE	demo-curation	51	0	demo	sintético: sem fila
 session	demo-0004	UNREACHABLE	demo-ops		0	demo	sintético: processo não encontrado
 pr	demo-pr-1	CI_PASS	demo/branch	12		demo	sintético: PR de exemplo
+measure	sessions	MEASURED	-			-	sintético
+sha	demo-state-0001						

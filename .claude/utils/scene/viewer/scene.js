@@ -117,12 +117,10 @@
   function render() {
     if (!scene || !state) return;
     const actors = new Map((state.actors || []).map(a => [a.id, a]));
-    let alarm = false;
     for (const ag of document.querySelectorAll('.actor')) {
       const a = actors.get(ag.dataset.actor);
       if (!a) continue;
       drawActor(ag, a);
-      if ((a.visual || {}).badge === 'alarm') alarm = true;
       const was = prevState.get(a.id);
       if (was && was !== a.state && (scene.transitions || []).some(t => t.from === was && t.to === a.state && t.cue !== 'none')) {
         ag.classList.add('flash'); setTimeout(() => ag.classList.remove('flash'), 1300);
@@ -139,12 +137,13 @@
       b.type = 'button'; b.textContent = `${a.title}: ${a.sentence}`; b.addEventListener('click', () => openPanel(a.id));
       li.appendChild(b); ul.appendChild(li);
     }
-    renderLive(alarm);
+    renderLive();
     if (!$('panel').hidden && $('panel').dataset.actor) openPanel($('panel').dataset.actor);
   }
 
-  // the live dot: it always says when the snapshot was taken and, when amber, WHICH source is late and why
-  function renderLive(alarm) {
+  // the live dot speaks only of the SOURCE (fresh, late, partial, refused, not measured): an actor in alarm says so
+  // itself, on the floor. Mixing both made a red dot next to an amber «late» sentence (seen in the browser).
+  function renderLive() {
     const live = $('live'), t = $('live-text');
     const src = Object.values((scene && scene.sources) || {})[0] || { title: 'fonte' };
     let cls = state ? state.status : 'unmeasured', text;
@@ -154,7 +153,7 @@
     else if (cls === 'degraded') text = `Parcial: ${src.title} das ${fmtTime(state.at)}; ${state.reason}`;
     else if (cls === 'refused') text = `Recusado: ${state.reason}`;
     else text = `Não medido: ${state ? state.reason : 'sem resposta'}`;
-    live.className = `live ${cls}${alarm ? ' alarm' : ''}`;
+    live.className = `live ${cls}`;
     // old data must not look fresh: the figures fade while the dot is not green
     $('floor').classList.toggle('old', cls !== 'measured');
     t.textContent = text;
@@ -206,8 +205,8 @@
     try {
       const d = await getJSON('/api/state' + (rev ? `?rev=${encodeURIComponent(rev)}` : ''));
       lastOk = Date.now();
-      if (!d.same) { state = d; rev = d.rev; render(); } else { if (state) { state.age_s = d.age_s; } renderLive(false); }
-    } catch (err) { renderLive(false); }
+      if (!d.same) { state = d; rev = d.rev; render(); } else { if (state) { state.age_s = d.age_s; } renderLive(); }
+    } catch (err) { renderLive(); }
     schedule();
   }
   function schedule() { clearTimeout(timer); timer = setTimeout(poll, document.hidden ? 30000 : 4000); }

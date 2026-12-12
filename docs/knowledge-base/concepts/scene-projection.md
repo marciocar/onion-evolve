@@ -13,10 +13,14 @@
 | Campo | Valor |
 |-------|-------|
 | **Versão** | 1.0.0 |
+| **Data de Criação** | 2026-12-12 |
+| **Última Atualização** | 2026-12-12 |
+| **Categoria** | Conceitos |
+| **Grafo** | `docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml` (decisão `D_CODETAVERN_VERDICT`, molde `P_MOLD_SCENE_V1_VISUAL`) |
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir») |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visor) |
-| **Bancada** | família `run_scene_selftests` (24 casos, 3 mutantes) |
+| **Bancada** | família `run_scene_selftests` (36 casos, 3 mutantes) |
 
 ---
 
@@ -43,7 +47,7 @@ Cinco padrões de valor, colhidos da referência e selados no grafo de dissecaç
 |---|---|---|
 | `schema/scene.v1.schema.json` | a forma (fonte única) | — |
 | `scene_lint.py <cena>` | forma + regras nomeadas (`unknown-source`, `actor-without-binding`, `state-without-sentence`, `source-without-stale-after`, `state-color-reused-by-station`, `unknown-state`, `unknown-station`, `duplicate-id`) | 0 ok · 1 defeito · 2 não mediu |
-| `adapter_baton_pulse.py <cena> [--tsv F]` | lê o `pulse-latest.tsv` com o cabeçalho conferido contra o `SNAPSHOT_HEADER` do `baton-pulse.sh` | 0 (medido, degradado, stale ou não medido, no JSON) · 1 recusa de cabeçalho · 2 não mediu |
+| `adapter_baton_pulse.py <cena> [--tsv F]` | lê o `pulse-latest.tsv` com o cabeçalho conferido contra o `SNAPSHOT_HEADER` do `baton-pulse.sh`; o degradado vem da linha `measure/sessions` do próprio TSV, e um `.meta` de outra rodada (`state_sha` diferente) é ignorado | 0 (medido, degradado, stale ou não medido, no JSON) · 1 recusa de cabeçalho · 2 não mediu |
 | `scene_server.py --scene <cena> \| --demo` | serve o visor em `127.0.0.1` (fixo), recusa Host fora do loopback (403) e todo método que não é GET/HEAD (405) | — |
 | `viewer/` | o 2D em SVG | — |
 

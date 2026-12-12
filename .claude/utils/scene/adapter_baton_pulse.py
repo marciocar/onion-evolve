@@ -85,21 +85,34 @@ def resolve(scene, tsv_path, now=None):
     result = {"scene": scene.get("id"), "source": "baton-pulse", "status": "measured", "rev": None, "at": None,
               "age_s": None, "reason": "", "stale_after": stale_after, "attention": 0, "actors": []}
 
-    rows = None
-    if not os.path.isfile(tsv_path):
-        result["status"] = "unmeasured"
-        result["reason"] = "o retrato pulse-latest.tsv não existe: agende o baton-pulse --snapshot (veja a KB scene-projection)"
-    else:
+    rows, raw = None, None
+    try:
         with open(tsv_path, "rb") as fh:
             raw = fh.read()
+    except FileNotFoundError:
+        result["status"] = "unmeasured"
+        result["reason"] = "o retrato pulse-latest.tsv não existe: agende o baton-pulse --snapshot (veja a KB scene-projection)"
+    except OSError as exc:  # unreadable or vanished between runs: say so, never keep showing the last good state
+        result["status"] = "unmeasured"
+        result["reason"] = f"o retrato pulse-latest.tsv não pôde ser lido ({type(exc).__name__})"
+    if raw is not None:
         result["rev"] = hashlib.sha256(raw).hexdigest()
         lines = raw.decode("utf-8", errors="replace").splitlines()
         header = lines[0].split("\t") if lines else []
         if header != CONTRACT_HEADER:
             return None, f"cabeçalho do retrato fora do contrato: lido {header!r}, esperado {CONTRACT_HEADER!r}"
         rows = [dict(zip(CONTRACT_HEADER, ln.split("\t"))) for ln in lines[1:] if ln.strip()]
-        result["at"], mtime = _iso_mtime(tsv_path)
+        try:
+            result["at"], mtime = _iso_mtime(tsv_path)
+        except OSError:
+            result["at"], mtime = None, now
         meta = read_meta(os.path.splitext(tsv_path)[0] + ".meta")
+        # The .meta and the .tsv are swapped by two renames, not one: a .meta from the previous round must not lend its
+        # time or its verdict to the new .tsv. baton-pulse.sh writes state_sha in the .meta and `sha\t<state>` as the
+        # TSV's last line; when both exist and differ, the .meta is ignored.
+        tsv_sha = next((r.get("ref") for r in reversed(rows) if r.get("kind") == "sha"), None)
+        if meta and meta.get("state_sha") and tsv_sha and meta["state_sha"] != tsv_sha:
+            meta = None
         if meta:
             # baton-pulse.sh writes key=value lines: at (ISO UTC, AAAA-MM-DDTHH:MM:SSZ), rc, sha, duration_s
             if meta.get("at"):
@@ -111,6 +124,11 @@ def resolve(scene, tsv_path, now=None):
             if str(meta.get("rc", "0")) == "3":
                 result["status"] = "degraded"
                 result["reason"] = "o pulso gravou o retrato degradado (rc 3): parte das fontes não foi medida"
+        # the TSV's own machine line is the race-free verdict (the same one baton-pulse.sh uses to write rc=3)
+        measure = next((r for r in rows if r.get("kind") == "measure" and r.get("ref") == "sessions"), None)
+        if measure and measure.get("class") == "DEGRADED":
+            result["status"] = "degraded"
+            result["reason"] = "o pulso gravou o retrato degradado: as sessões não foram medidas"
         result["age_s"] = int(max(0, now - mtime))
         if result["status"] == "measured" and isinstance(stale_after, int) and result["age_s"] > stale_after:
             result["status"] = "stale"
@@ -161,7 +179,11 @@ def main(argv):
     except Exception as exc:
         print(f"baton-pulse adapter: NOT MEASURED: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
-    defects = scene_lint.lint(scene, schema)
+    try:
+        defects = scene_lint.lint(scene, schema)
+    except Exception as exc:
+        print(f"baton-pulse adapter: NOT MEASURED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
     if defects:
         print(f"baton-pulse adapter: NOT MEASURED: the scene has {len(defects)} defect(s); run scene_lint.py", file=sys.stderr)
         return 2
