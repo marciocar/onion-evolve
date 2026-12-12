@@ -1,5 +1,5 @@
 {
-  "description": "A coerência do perfil de verificação (v4.33), avisos SHOULD do leitor, num nó evidence vivo (nem superseded nem refuted) com x_verification em mapa, pelas arestas que saem dele na lista edges e nas external_edges: integrity.verification-without-delivery (nenhuma SUPPORTS, REFUTES ou TRACES_TO sai dele) e integrity.verification-verdict-edge-mismatch (confirmed com REFUTES; diverged sem REFUTES ou com SUPPORTS; unverifiable com SUPPORTS ou REFUTES). Um aviso por nó. A entrega errada que a REFUTES deixa viva avisa integrity.refutes-unreconciled até a correção, a entrega nova que a SUPERSEDES. Os controles sem x_verification têm o veredito de antes.",
+  "description": "A coerência do perfil de verificação (v4.33), avisos SHOULD do leitor, num nó evidence vivo (nem superseded nem refuted) com x_verification em mapa, pelas arestas que saem dele na lista edges e nas external_edges: integrity.verification-without-delivery (nenhuma SUPPORTS, REFUTES ou TRACES_TO sai dele) e integrity.verification-verdict-edge-mismatch (confirmed com REFUTES; diverged sem REFUTES ou com SUPPORTS; unverifiable com SUPPORTS ou REFUTES). Um aviso por nó. A entrega errada que a REFUTES deixa viva avisa integrity.refutes-unreconciled até a correção, a entrega nova que a SUPERSEDES. Os controles sem x_verification têm o veredito de antes. No v4.34, integrity.verification-diverged-without-third-party: verdict diverged com external_relation self ou organization, porque só a verdade externa de terceiro refuta sozinha.",
   "layer": "integrity",
   "pending_on": [],
   "cases": [
@@ -54,14 +54,14 @@
     },
     {
       "file": "valid-superseded-verification-not-judged.kg.yaml",
-      "description": "a verificação superseded sai de cena: sem aresta para a entrega, não avisa; a nova a SUPERSEDES e SUPPORTS a entrega (v4.33)",
+      "description": "a verificação superseded sai de cena: sem aresta para a entrega, não avisa; a nova a SUPERSEDES e SUPPORTS a entrega (v4.33); a nova declara a relação third_party (v4.36)",
       "valid": true,
       "codes": [],
       "warnings": []
     },
     {
       "file": "valid-verification-of-measurement.kg.yaml",
-      "description": "a verificação de uma medida: a evidence com x_verification SUPPORTS o nó com x_measurement (v4.31), que segue citando a régua no x_measured_under (v4.33)",
+      "description": "a verificação de uma medida: a evidence com x_verification SUPPORTS o nó com x_measurement (v4.31), que segue citando a régua no x_measured_under (v4.33); a verdade externa é da organização, declarada em external_relation (v4.36)",
       "valid": true,
       "codes": [],
       "warnings": []
@@ -148,6 +148,78 @@
       "warnings": [
         "integrity.verification-verdict-edge-mismatch",
         "integrity.verification-without-delivery"
+      ]
+    },
+    {
+      "file": "warn-diverged-external-relation-self.kg.yaml",
+      "description": "diverged com external_relation self: a fonte do próprio autor não refuta sozinha (v4.34)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.refutes-unreconciled",
+        "integrity.verification-diverged-without-third-party"
+      ]
+    },
+    {
+      "file": "warn-diverged-external-relation-organization.kg.yaml",
+      "description": "diverged com external_relation organization: o relatório do sistema de origem é interno à organização e não refuta sozinho (v4.34)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.refutes-unreconciled",
+        "integrity.verification-diverged-without-third-party"
+      ]
+    },
+    {
+      "file": "valid-diverged-external-relation-third-party.kg.yaml",
+      "description": "diverged com external_relation third_party e a diferença investigada em divergence: a verdade externa de terceiro refuta sozinha e nada avisa; a entrega já está refutada (v4.34)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-diverged-without-external-relation.kg.yaml",
+      "description": "diverged sem external_relation: o aviso de refutação sem terceiro segue calado (rampa do v4.34), e desde o v4.36 a forma pede a relação, que é o que faz esse aviso poder disparar",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_verification.external_relation"
+      ]
+    },
+    {
+      "file": "valid-refuted-diverged-organization-not-judged.kg.yaml",
+      "description": "a verificação refutada (morta) com diverged e organization não é julgada (v4.34)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-diverged-organization-without-external-truth.kg.yaml",
+      "description": "diverged com external_relation organization e sem external_truth: sem verdade externa, a relação não descreve nada e não é comparada; a refutação se apoia no caminho independente e só a entrega sem correção avisa (v4.34)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "integrity.refutes-unreconciled"
+      ]
+    },
+    {
+      "file": "warn-diverged-organization-external-truth-blank.kg.yaml",
+      "description": "diverged com external_relation organization e external_truth só com espaço: a verdade externa inválida alerta só a forma dela, e a relação não é comparada; o aviso de refutação sem terceiro exige texto não vazio (v4.34)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_verification.external_truth",
+        "integrity.refutes-unreconciled"
+      ]
+    },
+    {
+      "file": "warn-diverged-organization-external-truth-number.kg.yaml",
+      "description": "diverged com external_relation organization e external_truth em número: a verdade externa inválida alerta só a forma dela, e a relação não é comparada; o aviso de refutação sem terceiro exige texto não vazio (v4.34)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_verification.external_truth",
+        "integrity.refutes-unreconciled"
       ]
     }
   ]

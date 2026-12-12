@@ -1,0 +1,29 @@
+meta:
+  schema_version: "1"
+  id: "warn-price-item-currency-numeric"
+nodes:
+  - id: "A_TABLE"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "A tabela de preço do fornecedor, de onde o item foi lido."
+  - id: "IP_ITEM"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "Consulta, por consulta."
+    provenance:
+      source: "Tabela A v1"
+      locator: "página 3"
+      method: "reading: a tabela do fornecedor, lida pelo autor do grafo"
+    x_price_item:
+      price: "0.10"
+      price_currency: 986
+edges:
+  - from: "IP_ITEM"
+    to: "A_TABLE"
+    edge_type: "TRACES_TO"

@@ -1,0 +1,13 @@
+{
+  "graph": "docs/onion/graph/tm-kg-provider-2026-12.kg.yaml",
+  "id": "tm-kg-provider-2026-12",
+  "must": [],
+  "nodes": {
+    "D_TM_KG_TOPOLOGIA_CARD_PARTITION_20261207": "505c8183afc39001a151e506f973996a",
+    "E_TM_KG_BASELINE_FROTA_20261207": "b8e392bfab7a566f405ad3d4734fdab6",
+    "E_TM_KG_CATRACA_DUPLA_20261207": "a269e75cf46877574dcc563895fef414",
+    "E_TM_KG_LEITURAS_20261207": "10218d561451db87d45b98b382c33638",
+    "E_TM_KG_TOPOLOGIA_MEDIDA_20261207": "a3ddb7698db4ec9a8b76bbbb3797e07f"
+  },
+  "should": {}
+}

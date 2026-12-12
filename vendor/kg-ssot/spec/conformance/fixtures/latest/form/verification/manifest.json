@@ -1,11 +1,11 @@
 {
-  "description": "O perfil de verificação (v4.33, a pedido de um adotante que confere por um caminho independente toda inferência sobre um conjunto de dados antes de entregá-la), só SHOULD: o perfil x_verification no nó evidence, com method, independent_path e verdict (confirmed, diverged ou unverifiable) obrigatórias, external_truth opcional e divergence opcional e obrigatória com verdict diverged, todas em texto não vazio (só espaço, inclusive o Unicode, conta como vazio). external_truth com verdict unverifiable alerta como form.exclusive.node.x_verification. Não há campo para a entrega: ela é a aresta que sai da verificação (SUPPORTS, REFUTES ou TRACES_TO, pelo verdict). Julgado só quando presente, nunca reprova: fora da forma alerta como form.<tipo>.node.x_verification.<campo>, e em nó que não é evidence como form.misplaced.node.x_verification. No meta, não é julgado. A coerência entre o verdict e as arestas está em latest/integrity/verification/.",
+  "description": "O perfil de verificação (v4.33, a pedido de um adotante que confere por um caminho independente toda inferência sobre um conjunto de dados antes de entregá-la), só SHOULD: o perfil x_verification no nó evidence, com method, independent_path e verdict (confirmed, diverged ou unverifiable) obrigatórias, external_truth opcional e divergence opcional e obrigatória com verdict diverged, todas em texto não vazio (só espaço, inclusive o Unicode, conta como vazio). No v4.34 entram external_relation (third_party, organization, self) e unresolved_reason (texto não vazio), opcionais; external_truth com verdict unverifiable e sem unresolved_reason alerta como form.required.node.x_verification.unresolved_reason, no lugar do form.exclusive.node.x_verification, que saiu. Não há campo para a entrega: ela é a aresta que sai da verificação (SUPPORTS, REFUTES ou TRACES_TO, pelo verdict). Julgado só quando presente, nunca reprova: fora da forma alerta como form.<tipo>.node.x_verification.<campo>, e em nó que não é evidence como form.misplaced.node.x_verification. No meta, não é julgado. A coerência entre o verdict e as arestas está em latest/integrity/verification/. No v4.36, external_truth em texto não vazio sem external_relation alerta como form.required.node.x_verification.external_relation, em qualquer verdict.",
   "layer": "form",
   "pending_on": [],
   "cases": [
     {
       "file": "valid-verification-full.kg.yaml",
-      "description": "a conferência completa: o método, o caminho independente, a verdade externa reconciliada, a divergência achada (nenhuma) e o verdict confirmed, com SUPPORTS para a entrega (v4.33)",
+      "description": "a conferência completa: o método, o caminho independente, a verdade externa reconciliada e de quem ela é (third_party, desde o v4.36 exigido com a verdade externa), a divergência achada (nenhuma) e o verdict confirmed, com SUPPORTS para a entrega (v4.33)",
       "valid": true,
       "codes": [],
       "warnings": []
@@ -146,7 +146,7 @@
     },
     {
       "file": "warn-verification-external-truth-empty.kg.yaml",
-      "description": "external_truth vazio: sem verdade externa, a chave fica ausente (v4.33)",
+      "description": "external_truth vazio: sem verdade externa, a chave fica ausente (v4.33); sem external_relation, a verdade externa vazia não pede a relação (v4.36)",
       "valid": true,
       "codes": [],
       "warnings": [
@@ -155,7 +155,7 @@
     },
     {
       "file": "warn-verification-external-truth-number.kg.yaml",
-      "description": "external_truth em número: é o nome da verdade externa, não o valor dela (v4.33)",
+      "description": "external_truth em número: é o nome da verdade externa, não o valor dela (v4.33); sem external_relation, a verdade externa fora de texto não pede a relação (v4.36)",
       "valid": true,
       "codes": [],
       "warnings": [
@@ -208,15 +208,6 @@
       ]
     },
     {
-      "file": "warn-verification-unverifiable-with-external-truth.kg.yaml",
-      "description": "external_truth com verdict unverifiable: com a verdade externa à mão, a conferência dá confirmed ou diverged (v4.33)",
-      "valid": true,
-      "codes": [],
-      "warnings": [
-        "form.exclusive.node.x_verification"
-      ]
-    },
-    {
       "file": "warn-verification-unknown-key-delivery.kg.yaml",
       "description": "não há campo para a entrega: delivery dentro do perfil é chave desconhecida, e a entrega é a aresta que sai da verificação (v4.33)",
       "valid": true,
@@ -241,6 +232,114 @@
       "codes": [],
       "warnings": [
         "form.misplaced.node.x_verification"
+      ]
+    },
+    {
+      "file": "valid-verification-external-relation-third-party.kg.yaml",
+      "description": "external_relation third_party com a fatura do fornecedor e verdict confirmed (v4.34)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-verification-external-relation-organization-confirmed.kg.yaml",
+      "description": "external_relation organization: o relatório do sistema de origem é interno à organização; confirmed não avisa, a fonte só baixa a confiança (v4.34)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-verification-unverifiable-external-truth-with-reason.kg.yaml",
+      "description": "external_truth com verdict unverifiable e o motivo em unresolved_reason (a diferença de corte não reconciliada) não avisa (v4.34)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-verification-unresolved-reason-without-external-truth.kg.yaml",
+      "description": "unresolved_reason sem external_truth, com unverifiable: o motivo é opcional quando não há verdade externa (v4.34)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-verification-unverifiable-external-truth-without-reason.kg.yaml",
+      "description": "external_truth com verdict unverifiable e sem unresolved_reason: falta o motivo de a conferência não ter fechado (v4.34; até o v4.33 era form.exclusive.node.x_verification); a relação third_party está declarada para isolar o aviso do motivo (v4.36)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_verification.unresolved_reason"
+      ]
+    },
+    {
+      "file": "warn-verification-external-relation-enum.kg.yaml",
+      "description": "external_relation fora do enum third_party, organization, self (v4.34)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.enum.node.x_verification.external_relation"
+      ]
+    },
+    {
+      "file": "warn-verification-unresolved-reason-blank.kg.yaml",
+      "description": "unresolved_reason só com espaço (v4.34)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_verification.unresolved_reason"
+      ]
+    },
+    {
+      "file": "warn-verification-unresolved-reason-number.kg.yaml",
+      "description": "unresolved_reason em número, não em texto (v4.34)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_verification.unresolved_reason"
+      ]
+    },
+    {
+      "file": "warn-verification-unverifiable-external-truth-blank-no-reason.kg.yaml",
+      "description": "external_truth só com espaço e verdict unverifiable, sem unresolved_reason: alerta só a forma do external_truth, porque a verdade externa inválida não pede o motivo (v4.34); nem pede a relação, que também exige texto não vazio (v4.36)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_verification.external_truth"
+      ]
+    },
+    {
+      "file": "warn-verification-external-truth-without-relation.kg.yaml",
+      "description": "external_truth em texto não vazio e sem external_relation, com verdict confirmed: falta dizer de quem é a verdade externa (v4.36)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_verification.external_relation"
+      ]
+    },
+    {
+      "file": "valid-verification-external-relation-self-confirmed.kg.yaml",
+      "description": "external_truth com external_relation self e verdict confirmed: a relação declarada não avisa, e o self só baixa a confiança de uma refutação, não de uma confirmação (v4.36)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-verification-unverifiable-reason-without-relation.kg.yaml",
+      "description": "external_truth com verdict unverifiable e unresolved_reason, sem external_relation: o motivo não dispensa a relação, porque o selo pede o campo sempre que há verdade externa em texto não vazio (v4.36)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_verification.external_relation"
+      ]
+    },
+    {
+      "file": "warn-verification-unverifiable-external-truth-without-reason-or-relation.kg.yaml",
+      "description": "external_truth com verdict unverifiable, sem unresolved_reason e sem external_relation: os dois avisos, um por campo que falta (v4.34 e v4.36)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_verification.external_relation",
+        "form.required.node.x_verification.unresolved_reason"
       ]
     }
   ]

@@ -122,7 +122,10 @@ v4 is a **major** version: what used to warn now fails.
 | `integrity.inverted-supports` (a `SUPPORTS` edge from a `claim`, `decision`, `rule` or `policy` to an `evidence` of the same graph, v4.30) | — | SHOULD |
 | `integrity.measurement-without-rule`, `integrity.measurement-window-inverted`, `integrity.measurement-fp-exceeds-sample` (the measurement node, v4.31) | — | SHOULD |
 | `form.<type>.node.x_decision.<field>`, `form.misplaced.node.x_decision` and `integrity.decision-theme-without-supersedes` (the decision ledger, v4.32) | — | SHOULD |
-| `form.<type>.node.x_verification.<field>`, `form.exclusive.node.x_verification`, `form.misplaced.node.x_verification`, `integrity.verification-without-delivery` and `integrity.verification-verdict-edge-mismatch` (the verification profile, v4.33) | — | SHOULD |
+| `form.<type>.node.x_verification.<field>`, `form.misplaced.node.x_verification`, `integrity.verification-without-delivery` and `integrity.verification-verdict-edge-mismatch` (the verification profile, v4.33; its `form.exclusive.node.x_verification` left in v4.34) | — | SHOULD |
+| `form.enum.node.x_verification.external_relation`, `form.required.node.x_verification.unresolved_reason` and `integrity.verification-diverged-without-third-party` (whose the external truth is, why the check stayed unverifiable, and a diverged verdict whose non-empty external truth is not a third party's, v4.34) | — | SHOULD |
+| `form.type.node.x_price_item.<field>` and `form.pattern.node.x_price_item.<field>` (a price that is not decimal text, or a currency that is not the ISO 4217 code in capitals, in the price table item, v4.35) | — | SHOULD |
+| `form.required.node.x_verification.external_relation` (an `external_truth` in text that is not empty and no `external_relation`, in any verdict, v4.36) | — | SHOULD |
 | `form.pattern.node.provenance.method` (not in the `<class>: <detail>` form) | — | SHOULD |
 
 Since v4.21, there are two SHOULD warnings. `form.deprecated.node.provenance.method`: the Portuguese class of `provenance.method` (`medição`, `leitura`, `juízes`, `derivado`, `testemunho`) still passes, and the reader asks for the English one. In the JSON Schema it is a `not` with the alias form and the `deprecated` keyword of the 2020-12 meta-data vocabulary, which only annotates; a value that already fails the form keeps only `form.pattern.node.provenance.method`. There is no v5 planned (decision of 2026-11-28): the alias stays a warning in v4, and the optional `strict-1` profile fails it on a touched node (`kg_gate.py --touched BASE --profile strict-1`). And `form.required.node.provenance` at the SHOULD level (provenance always): an `evidence` node without `provenance` in any status except `unverifiable`, and a `decision` `done` without it. It is the code of the MUST rule above, on purpose: the field and the fix are the same. The MUST does not change, and on a node where the MUST already flags the code, the reader does not repeat it as a warning; on another node of the same document it still warns, because the deduplication is per occurrence. Demoting a node without giving it a source trades the MUST for a SHOULD on the same node: a `confirmed` `evidence` that goes to `open`, or a `decision` `done` that leaves PROD, still lacks `provenance`, and the gate reports `form.required.node.provenance` as new SHOULD debt and asks for `--accept-regression`. The path of the hints passes clean: `unverifiable` for an `evidence` with no recoverable source, and, for a decision, its source as who decided, with method `testimony`.
@@ -149,7 +152,13 @@ Since v4.31 (release 4.63.0), the measurement node, SHOULD only, asked for by th
 
 Since v4.32 (release 4.64.0), the decision ledger, SHOULD only, asked for by the first adopter, which records each decision of the day as a dated node, in one graph per month per repository: the node profile `x_decision` (`decided_by`, `source_url`, `rejected` and `theme`, all required; [chapter 3](03-format.md)), on a `decision` node only (elsewhere it warns as `form.misplaced.node.x_decision`). There is no field for what a decision replaces: that is the `SUPERSEDES` edge. One reader warning comes with it: `integrity.decision-theme-without-supersedes`, two closed decisions of the same graph with the same `theme` and no path of `SUPERSEDES` edges between them, in either direction, counted in the `edges` list and transitive, one warning per pair on the newer node. The warning depends on other nodes, so the gate does not inherit it: on an intact node that starts to warn because another decision of the same theme closed, it compares as before (worse, with acceptance). The form codes of `x_decision` look only at the node itself and are inherited. Nothing that passed fails.
 
-Since v4.33 (release 4.65.0), the verification profile, SHOULD only, asked for by an adopter that checks every inference over a data set by an independent path before delivering it: the node profile `x_verification` (`method`, `independent_path` and `verdict` required, `external_truth` optional, `divergence` required when the verdict is `diverged`; [chapter 3](03-format.md)), on an `evidence` node only (elsewhere it warns as `form.misplaced.node.x_verification`), with `external_truth` and the verdict `unverifiable` together as `form.exclusive.node.x_verification`. There is no field for the delivery: it is the edge that leaves the verification, `SUPPORTS` for `confirmed`, `REFUTES` for `diverged`, `TRACES_TO` for `unverifiable`, and the later correction is a new delivery that `SUPERSEDES` the wrong one. Two reader warnings come with it: `integrity.verification-without-delivery` and `integrity.verification-verdict-edge-mismatch`, counted on the edges that leave a live verification, in `edges` and `external_edges`. The form codes and both warnings look only at the node and the edges that leave it, which the node hash covers, so the gate inherits them. Nothing that passed fails.
+Since v4.33 (release 4.65.0), the verification profile, SHOULD only, asked for by an adopter that checks every inference over a data set by an independent path before delivering it: the node profile `x_verification` (`method`, `independent_path` and `verdict` required, `external_truth` optional, `divergence` required when the verdict is `diverged`; [chapter 3](03-format.md)), on an `evidence` node only (elsewhere it warns as `form.misplaced.node.x_verification`), with `external_truth` and the verdict `unverifiable` together as `form.exclusive.node.x_verification` (until v4.34 removed it). There is no field for the delivery: it is the edge that leaves the verification, `SUPPORTS` for `confirmed`, `REFUTES` for `diverged`, `TRACES_TO` for `unverifiable`, and the later correction is a new delivery that `SUPERSEDES` the wrong one. Two reader warnings come with it: `integrity.verification-without-delivery` and `integrity.verification-verdict-edge-mismatch`, counted on the edges that leave a live verification, in `edges` and `external_edges`. The form codes and both warnings look only at the node and the edges that leave it, which the node hash covers, so the gate inherits them. Nothing that passed fails.
+
+Since v4.34 (release 4.71.0), the profile says whose the external truth is and why a check stayed unverifiable, SHOULD only, by a decision sealed on 2026-12-11 that draws on the international standards on auditing for audit evidence and external confirmations (ISA 500 and ISA 505): two optional keys in `x_verification` ([chapter 3](03-format.md)). `external_relation` is `third_party` (a party outside the organization, such as the supplier's invoice or the bank statement), `organization` (internal to the organization: the report of its own source system is independent of the query path, but it is not external) or `self` (the author of the delivery). `unresolved_reason` is text that is not empty: why the check stayed `unverifiable`, such as a cut-off, timing or scope gap not yet reconciled, a source that is not reachable or does not know the subject, or a doubtful channel. `form.exclusive.node.x_verification` leaves: an external truth at hand does not decide the verdict, and a gap has to be investigated before it refutes. In its place, `external_truth` with the verdict `unverifiable` and no `unresolved_reason` warns as `form.required.node.x_verification.unresolved_reason`. One reader warning comes with it, on a live verification and on the node alone: `integrity.verification-diverged-without-third-party`, the verdict `diverged` with a non-empty `external_truth` and `external_relation` `self` or `organization`. An external truth refutes on its own only when the source is a third party that knows the subject, no path of your own contradicts it, and the gap was investigated and is not explained by cut-off, timing or scope, as `divergence` records; otherwise, a refutation that stands only on it lowers the confidence, or the check stays `unverifiable` with `unresolved_reason`. A refutation that stands on something else, such as the independent path, says so in `divergence` and keeps the verdict. Without a valid `external_truth`, `external_relation` is not compared, and without `external_relation`, this warning does not fire (since v4.36, the form asks for the key; see below). The new codes look only at the node, so the gate inherits them; the removed code leaves the inherited list. Nothing that passed fails, and `strict-1` does not change.
+
+Since v4.35 (release 4.73.0), the price table item, SHOULD only, asked for by the hub of a managed adopter: the node profile `x_price_item`, open and on any node; see [The price table item](#the-price-table-item-contract-v435-release-4730) below.
+
+Since v4.36 (release 4.73.0), the verification profile asks whose the external truth is whenever there is one, SHOULD only, by a decision sealed on 2026-12-11 on a suggestion of the first adopter of the profile: an `x_verification` with `external_truth` in text that is not empty and no `external_relation` warns as `form.required.node.x_verification.external_relation`, in any verdict. Without that key, `integrity.verification-diverged-without-third-party` cannot fire, so a refutation on a source of the organization itself went unnoticed, and that is the case the warning of v4.34 is there to catch. An empty, blank or non-text `external_truth` does not ask for the relation; it already warns on its own form. The code looks only at the node, so the gate inherits it. Nothing that passed fails, and `strict-1` does not change.
 
 A known limit: a literal U+2028 inside a YAML string is a line break for the parser of the Python reference and ordinary text for the JavaScript reader. Right after `<class>: `, the reference warns `form.pattern.node.provenance.method`, and the JavaScript reader does not (with an alias, it warns `form.deprecated.node.provenance.method`). Both keep the file valid, and they already differed before v4.21. Written as the escape `\u2028`, both read the same value.
 
@@ -158,7 +167,7 @@ recorded exception: 4.11.0, 4.12.0 and 4.13.0 started to fail rare YAML construc
 were minor because none of the real graphs measured in four adopter repositories changed its verdict. Even so, they
 count as new MUST rules for the stability criterion, and each one reset the 30-day clock. Since 4.11.0, the contract
 has its own version label (v4.4 in 4.11.0, v4.5 in 4.12.0, v4.6 in 4.13.0, v4.7 in 4.14.0, v4.8 in 4.15.0, v4.9 in 4.15.1
-and 4.16.0, v4.10 from 4.16.1 to 4.18.0, v4.11 in 4.19.0 and 4.20.0, v4.12 in 4.21.0, v4.13 in 4.22.0, v4.14 from 4.23.0 to 4.26.0, v4.15 from 4.27.0 to 4.31.1, v4.16 from 4.32.0 to 4.36.0, v4.17 in 4.37.0, v4.18 from 4.38.0 to 4.45.0, v4.19 from 4.46.0 to 4.48.0, v4.20 and v4.21 from 4.49.0 to 4.50.0, v4.22 in 4.51.0, v4.23 from 4.52.0 to 4.53.0, v4.24 in 4.54.0, v4.25 in 4.55.0, v4.26 from 4.56.0 to 4.56.1, v4.27 and v4.28 in 4.57.0, v4.29 in 4.58.0, v4.30 from 4.59.0 to 4.62.0, v4.31 in 4.63.0, v4.32 in 4.64.0, v4.33 since 4.65.0), which is not the release number.
+and 4.16.0, v4.10 from 4.16.1 to 4.18.0, v4.11 in 4.19.0 and 4.20.0, v4.12 in 4.21.0, v4.13 in 4.22.0, v4.14 from 4.23.0 to 4.26.0, v4.15 from 4.27.0 to 4.31.1, v4.16 from 4.32.0 to 4.36.0, v4.17 in 4.37.0, v4.18 from 4.38.0 to 4.45.0, v4.19 from 4.46.0 to 4.48.0, v4.20 and v4.21 from 4.49.0 to 4.50.0, v4.22 in 4.51.0, v4.23 from 4.52.0 to 4.53.0, v4.24 in 4.54.0, v4.25 in 4.55.0, v4.26 from 4.56.0 to 4.56.1, v4.27 and v4.28 in 4.57.0, v4.29 in 4.58.0, v4.30 from 4.59.0 to 4.62.0, v4.31 in 4.63.0, v4.32 in 4.64.0, v4.33 from 4.65.0 to 4.70.0, v4.34 from 4.71.0 to 4.72.0, v4.35 and v4.36 since 4.73.0), which is not the release number.
 
 | Release | What it added |
 |---|---|
@@ -193,6 +202,9 @@ and 4.16.0, v4.10 from 4.16.1 to 4.18.0, v4.11 in 4.19.0 and 4.20.0, v4.12 in 4.
 | 4.29 | Contract v4.15, unchanged. The `rdf` extra reads the PROV export, and `kg_prov_export.py --full` exports the whole document; in 4.29.1, a malformed edge end goes as a literal |
 | 4.30 | Contract v4.15, unchanged. The agent skill (`skills/kg-ssot/`, Agent Skills format) and the Claude Code plugin marketplace |
 | 4.31 | Contract v4.15, unchanged. The documentation site and the demo, published only in the public repository (`mirror_only`); in 4.31.1, the site renders code blocks |
+| 4.73 | Contracts v4.35 and v4.36, SHOULD only: the price table item `x_price_item`, an open node profile whose price (`price`, `unit_amount`, `flat_amount`, also in `tiers`) is decimal text and whose `price_currency` is the ISO 4217 code in capitals, warned as `form.type|pattern.node.x_price_item.<field>`; `external_truth` in text that is not empty and no `external_relation` warns as `form.required.node.x_verification.external_relation`; local to the node, so inherited debt in the adopter's gate, which now counts every occurrence of a code in a node when it decides the inheritance (1087 cases) |
+| 4.72 | Contract v4.34, unchanged. `kg_audit --view profile --profile <key>` lays any `x_` profile out as a spreadsheet derived from the graph (one row per node, one column per key; xlsx, csv, json with its own schema `spec/audit-profile.schema.json`, and human), such as a price table: no verdict changes (1068 cases) |
+| 4.71 | Contract v4.34, SHOULD only: two optional keys in `x_verification`, `external_relation` (`third_party`, `organization` or `self`) and `unresolved_reason`; `form.exclusive.node.x_verification` leaves, and `external_truth` with the verdict `unverifiable` and no `unresolved_reason` warns as `form.required.node.x_verification.unresolved_reason`; `integrity.verification-diverged-without-third-party`; local to the node, so inherited debt in the adopter's gate; `kg_gate --staged` no longer breaks on an excluded graph that cannot be read (1068 cases) |
 | 4.70 | Contract v4.33, unchanged. The gate gains `--staged`, the pre-commit mode: it judges what the git index carries, never the disk, the staged graphs and the graphs that cite them by `external_edges`, with the debt of the touched nodes; the mirror carries `.pre-commit-hooks.yaml`; the human output of `kg_query --fields` shows the fields: no verdict changes (1052 cases) |
 | 4.69 | Contract v4.33, unchanged. The reader teaches at run time: `kg_validate.py --explain CODE` explains one code without reading any file, and the MCP `kg_schema_help` takes a `node_type`; `kg_migrate.py dates plan|apply` quotes the ISO dates in the contract's date places; the recipe `dissect-triggers`; `--json OUT` refuses a graph or a file read as destination (rc 2), and the `message` of the `integrity.dangling-*` codes changes text, with the same code and rc: no verdict changes (1052 cases) |
 | 4.68 | Contract v4.33, unchanged. `kg_query` (chapter 5): named recipes (`--recipe`, from `spec/kg-query-recipes.json`), `--ids-file` and `--exclude-ids-file`, number comparisons and the core fields in `--where`, and `--format brief`; an unknown `--edge-type` is now rc 2 instead of rc 0 with only the center node: no verdict changes (1052 cases) |
@@ -223,6 +235,67 @@ and 4.16.0, v4.10 from 4.16.1 to 4.18.0, v4.11 in 4.19.0 and 4.20.0, v4.12 in 4.
 | 4.34 | Contract v4.16, unchanged. `kg_query --chain` follows `provenance.source` first, and an origin with no `provenance.source` is marked and makes the chain `weak` |
 | 4.33 | Contract v4.16, unchanged. `kg_query --chain`: the transmission chain from a node to its origin, with the weakest link and the strength of the origin on separate axes, and a strict and a lenient grade |
 | 4.32 | Contract v4.16: the class of `provenance.method` has a canonical English form (`measurement`, `reading`, `judges`, `derived`, `testimony`), and the Portuguese words stay accepted as aliases |
+
+## The price table item (contract v4.35, release 4.73.0)
+
+This is contract v4.35, which ships from release 4.73.0; it is not release 4.35 in the table above. A price table
+lives well in the graph: each billed item is a node with the profile `x_price_item`, and
+`kg_audit --view profile --profile x_price_item` lays the items out as a spreadsheet ([chapter 5](05-tools.md)). The
+contract judges only the core that a decision sealed on 2026-12-11 settled. The profile is open: it does not close its
+keys, it requires no field, and it goes on any node. A profile that is not a map is not judged.
+
+```yaml
+  - id: PRICE_QUERY
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.9
+    label: "Query, per answered query, in three tiers."
+    provenance:
+      source: "price-table-a-v1.pdf"
+      locator: "page 3"
+      method: "reading: the supplier's price table"
+    x_price_item:
+      category: "query"
+      unit_text: "per_query"
+      price_currency: "BRL"
+      tiers:
+        - {up_to: 1000, unit_amount: "0.10"}
+        - {up_to: 10000, unit_amount: "0.08"}
+        - {up_to: null, unit_amount: "0.05"}
+```
+
+- **The price is decimal text.** `price`, `unit_amount` and `flat_amount`, in the profile and in each item of
+  `tiers`, go as decimal text in quotes (an optional minus sign, digits, and an optional point followed by digits),
+  in the major unit of the currency: `"0.10"` is ten cents of a real. A bare number warns as
+  `form.type.node.x_price_item.<field>`, because YAML reads `0.1` as a binary float, and `0.1 + 0.2` gives
+  `0.30000000000000004`. Text that is not decimal (a comma, an exponent, a currency sign, a thousands separator)
+  warns as `form.pattern.node.x_price_item.<field>`. In `tiers`, the field is `tiers.unit_amount` or
+  `tiers.flat_amount`.
+- **The item is not rounded.** The price has no ceiling of decimal places: `"0.000123456789012"` is a valid price
+  below one cent. The contract never rounds it and never asks you to.
+- **Rounding belongs to billing.** The mode, the step and the increment of rounding are a rule of the invoice, its
+  lines and its total, outside the item. The contract prescribes no mode, because the market has no common one.
+- **The currency is ISO 4217.** `price_currency` is the three-letter code in capitals (`BRL`, `USD`, `EUR`). Lowercase,
+  as some billing APIs write it, warns as `form.pattern.node.x_price_item.price_currency`, and a number, such as the
+  numeric code 986, as `form.type.node.x_price_item.price_currency`. Normalizing it is the job of the adapter that
+  reads the supplier's data.
+- **Free text, and the source in `provenance`.** The category and the other keys are free, under names you choose.
+  The source with its page goes in the node's `provenance` (`source`, `locator`, `method`), which the contract already
+  has: there is no source field in the profile.
+- **Out of the profile, until there is a source.** Packages, a minimum or maximum with a period, a unit code
+  (`unit_code`) and the precedence between validity periods have no field: the research behind the decision found no
+  norm that settles them, and a field coined without one would invent vocabulary. Until then, a monthly minimum goes
+  as an item of its own, with its price and a category such as `monthly_minimum`.
+
+- **What the warning checks: the form, not the value or the list.** `"10"` written in cents passes: writing the
+  major unit is the job of whoever writes the item. The currency is checked only as three capital letters, so a code
+  outside the ISO 4217 list, such as `"XYZ"`, passes. A leading zero and `"-0"` pass, and a negative price is allowed
+  (a discount).
+
+The warnings look only at the node itself, so in your gate they are inherited debt on an intact node
+(`INHERIT_SINCE` 4.35), not a regression.
 
 ## Versions and tags
 

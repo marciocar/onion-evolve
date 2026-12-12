@@ -1,6 +1,6 @@
 meta:
   schema_version: "1"
-  id: "warn-verification-unverifiable-with-external-truth"
+  id: "valid-verification-external-relation-third-party"
 nodes:
   - id: "C_COST_1204"
     node_type: "claim"
@@ -23,9 +23,10 @@ nodes:
     x_verification:
       method: "outra consulta ao mesmo banco, escrita a partir só da pergunta"
       independent_path: "verificador de contexto limpo, que recebeu só a pergunta e o acesso de leitura"
-      verdict: "unverifiable"
+      verdict: "confirmed"
       external_truth: "a fatura de novembro do fornecedor"
+      external_relation: "third_party"
 edges:
   - from: "E_CHECK_1204"
     to: "C_COST_1204"
-    edge_type: "TRACES_TO"
+    edge_type: "SUPPORTS"

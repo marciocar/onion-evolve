@@ -1,0 +1,130 @@
+{
+  "description": "O núcleo do item de tabela de preço (desde o v4.35, selo do maestro de 2026-12-11, a pedido do hub de um adotante conduzido), só SHOULD: o perfil x_price_item, em qualquer nó e aberto (não fecha as chaves nem exige campo). price, unit_amount e flat_amount, no perfil e em cada item de tiers, vão como texto decimal entre aspas ([-]dígitos[.dígitos]), na unidade maior da moeda, sem teto de casas e sem arredondar o item: o número sem aspas alerta como form.type.node.x_price_item.<campo>, e o texto que não é decimal (vírgula, expoente, símbolo) como form.pattern.node.x_price_item.<campo>. price_currency é a ISO 4217 em maiúsculas (3 letras A-Z), e fora disso alerta como form.type|pattern.node.x_price_item.price_currency. Os casos hub-* vêm das três linhas sintéticas que o hub mandou: a faixa aberta, o composto fixo mais por unidade e as duas versões sem sobreposição, como devem ser escritas e como vieram, com o número sem aspas. O mínimo mensal vai como item separado, porque o mínimo com período fica fora do núcleo, como o pacote, o unit_code e a precedência de vigência.",
+  "layer": "form",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "valid-price-item-hub-open-tier.kg.yaml",
+      "description": "a linha sintética A do hub: a faixa aberta (a última com up_to null), o valor de cada faixa em texto decimal na unidade maior e a moeda BRL; o mínimo mensal vai como item separado, com o preço em texto e a categoria livre, porque o mínimo com período fica fora do núcleo; a fonte com página vai no provenance (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-price-item-hub-fixed-plus-unit.kg.yaml",
+      "description": "a linha sintética B do hub: o composto fixo mais por unidade, como duas faixas, o fixo de 1.20 até 12 unidades (flat_amount) e 0.09 por unidade a partir da 13ª (unit_amount), os dois em texto decimal; sem moeda, que é opcional (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-price-item-hub-two-versions.kg.yaml",
+      "description": "a linha sintética C do hub: duas versões da mensalidade sem sobreposição de vigência, a nova SUPERSEDES a antiga, que vai a superseded, e os dois preços em texto decimal (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-price-item-sub-cent-many-places.kg.yaml",
+      "description": "o preço abaixo de um centavo com 15 casas: o item não tem teto de casas e não é arredondado; o arredondamento é do faturamento (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-price-item-integer-and-negative-text.kg.yaml",
+      "description": "o texto decimal sem casas (\"300\") e o negativo (\"-1.75\", um desconto) são decimais; flat_amount e unit_amount também valem fora das faixas (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-price-item-free-fields.kg.yaml",
+      "description": "o perfil é aberto: chaves que o núcleo não julga (categoria, unidade em texto, vigência, uma x_ do adotante) não alertam, e o x_price_item em texto não é julgado (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-price-item-hub-price-number.kg.yaml",
+      "description": "a linha sintética C do hub como veio: valor 340.00 sem aspas, que o YAML lê como número em ponto flutuante; alerta como form.type.node.x_price_item.price (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_price_item.price"
+      ]
+    },
+    {
+      "file": "warn-price-item-price-comma.kg.yaml",
+      "description": "o preço com vírgula decimal (\"0,10\"): texto que não é decimal; alerta como form.pattern.node.x_price_item.price (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_price_item.price"
+      ]
+    },
+    {
+      "file": "warn-price-item-price-exponent.kg.yaml",
+      "description": "o preço em notação de expoente (\"1e-3\"): o texto decimal não tem expoente; alerta como form.pattern.node.x_price_item.price (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_price_item.price"
+      ]
+    },
+    {
+      "file": "warn-price-item-unit-amount-number.kg.yaml",
+      "description": "unit_amount 0.09 sem aspas fora das faixas; alerta como form.type.node.x_price_item.unit_amount (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_price_item.unit_amount"
+      ]
+    },
+    {
+      "file": "warn-price-item-flat-amount-comma.kg.yaml",
+      "description": "flat_amount com vírgula decimal (\"1,20\") fora das faixas; alerta como form.pattern.node.x_price_item.flat_amount (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_price_item.flat_amount"
+      ]
+    },
+    {
+      "file": "warn-price-item-hub-tier-unit-amount-number.kg.yaml",
+      "description": "a linha sintética A do hub como veio: o valor de cada faixa sem aspas (0.10, 0.08, 0.05); alerta como form.type.node.x_price_item.tiers.unit_amount, uma vez por faixa (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_price_item.tiers.unit_amount"
+      ]
+    },
+    {
+      "file": "warn-price-item-hub-tier-flat-amount-number.kg.yaml",
+      "description": "a linha sintética B do hub como veio: o fixo 1.20 sem aspas na faixa; alerta como form.type.node.x_price_item.tiers.flat_amount (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_price_item.tiers.flat_amount"
+      ]
+    },
+    {
+      "file": "warn-price-item-currency-lowercase.kg.yaml",
+      "description": "a moeda em minúsculas (\"brl\", como a Stripe escreve): a ISO 4217 é em maiúsculas, e normalizar é dever do adaptador; alerta como form.pattern.node.x_price_item.price_currency (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_price_item.price_currency"
+      ]
+    },
+    {
+      "file": "warn-price-item-currency-numeric.kg.yaml",
+      "description": "a moeda pelo código numérico da ISO 4217 (986, sem aspas): o perfil pede o código de 3 letras; alerta como form.type.node.x_price_item.price_currency (v4.35)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_price_item.price_currency"
+      ]
+    }
+  ]
+}

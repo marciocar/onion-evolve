@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kg-ssot:spec:audit-profile.schema.json",
+  "title": "kg_audit --view profile (kg-ssot.audit-profile/1)",
+  "description": "A saída JSON da visão de perfil do kg_audit (4.72.0): uma linha por nó que tem o perfil x_ em mapa, com as chaves do perfil achatadas por ponto.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "view",
+    "profile",
+    "group_by",
+    "columns",
+    "rows",
+    "unreadable"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "kg-ssot.audit-profile/1"
+    },
+    "view": {
+      "const": "profile"
+    },
+    "profile": {
+      "type": "string",
+      "pattern": "^x_"
+    },
+    "group_by": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "columns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "graph",
+          "id",
+          "label",
+          "status",
+          "node_type",
+          "profile"
+        ],
+        "properties": {
+          "graph": {
+            "type": "string"
+          },
+          "id": {},
+          "label": {},
+          "status": {},
+          "node_type": {},
+          "profile": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "unreadable": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  }
+}

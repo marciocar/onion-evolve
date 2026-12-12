@@ -1162,12 +1162,16 @@ export function decisionThemeCodes(doc) {
 
 // v4.33: a aresta da verificação para a entrega (o VERIFICATION_DELIVERY da referência)
 const VERIFICATION_DELIVERY = ['SUPPORTS', 'REFUTES', 'TRACES_TO'];
+// v4.34: o texto não vazio do perfil, a mesma classe do pattern do schema SHOULD (a VERIFICATION_TEXT da referência)
+const VERIFICATION_TEXT = /[^\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]/u;
 
 /** O perfil de verificação (v4.33), a verification_located da referência, num nó evidence vivo (nem superseded nem
  * refuted) com x_verification em mapa e id em texto, pelas arestas que saem dele na lista edges e nas external_edges:
  * integrity.verification-without-delivery (nenhuma SUPPORTS, REFUTES ou TRACES_TO sai dele) ou, com alguma,
  * integrity.verification-verdict-edge-mismatch (confirmed com REFUTES; diverged sem REFUTES ou com SUPPORTS;
- * unverifiable com SUPPORTS ou REFUTES). Um por nó; o verdict fora do enum não é comparado. */
+ * unverifiable com SUPPORTS ou REFUTES). Um de aresta por nó; o verdict fora do enum não é comparado. Desde o v4.34, mais
+ * integrity.verification-diverged-without-third-party (diverged, external_truth em texto não vazio e external_relation
+ * self ou organization), que olha só o nó; sem external_truth válido ou sem external_relation, nada alerta. */
 export function verificationCodes(doc) {
   const nodes = located(doc, 'nodes').filter((n) => get(n, 'node_type') === 'evidence' && isObj(get(n, 'x_verification'))
     && !['superseded', 'refuted'].includes(get(n, 'status')) && typeof get(n, 'id') === 'string' && get(n, 'id'));
@@ -1192,6 +1196,11 @@ export function verificationCodes(doc) {
              || (verdict === 'diverged' && (!kinds.has('REFUTES') || kinds.has('SUPPORTS')))
              || (verdict === 'unverifiable' && (kinds.has('SUPPORTS') || kinds.has('REFUTES')))) {
       out.push('integrity.verification-verdict-edge-mismatch');
+    }
+    const truth = get(n.x_verification, 'external_truth');
+    if (verdict === 'diverged' && typeof truth === 'string' && VERIFICATION_TEXT.test(truth)
+        && ['self', 'organization'].includes(get(n.x_verification, 'external_relation'))) {
+      out.push('integrity.verification-diverged-without-third-party');
     }
   }
   return out;

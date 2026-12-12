@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/04-contract.md sha256:f1fc24a269aecae5 -->
+<!-- translation-of: docs/manual/04-contract.md sha256:58d9ed3e7468eeb9 -->
 # 4. O contrato
 
 [English](../04-contract.md) | **Português (Brasil)**
@@ -124,7 +124,10 @@ O v4 é uma versão **maior**: o que alertava passou a reprovar.
 | `integrity.inverted-supports` (uma aresta `SUPPORTS` de uma `claim`, `decision`, `rule` ou `policy` para uma `evidence` do mesmo grafo, v4.30) | — | SHOULD |
 | `integrity.measurement-without-rule`, `integrity.measurement-window-inverted`, `integrity.measurement-fp-exceeds-sample` (o nó de medição, v4.31) | — | SHOULD |
 | `form.<tipo>.node.x_decision.<campo>`, `form.misplaced.node.x_decision` e `integrity.decision-theme-without-supersedes` (o ledger de decisões, v4.32) | — | SHOULD |
-| `form.<tipo>.node.x_verification.<campo>`, `form.exclusive.node.x_verification`, `form.misplaced.node.x_verification`, `integrity.verification-without-delivery` e `integrity.verification-verdict-edge-mismatch` (o perfil de verificação, v4.33) | — | SHOULD |
+| `form.<tipo>.node.x_verification.<campo>`, `form.misplaced.node.x_verification`, `integrity.verification-without-delivery` e `integrity.verification-verdict-edge-mismatch` (o perfil de verificação, v4.33; o `form.exclusive.node.x_verification` dele saiu no v4.34) | — | SHOULD |
+| `form.enum.node.x_verification.external_relation`, `form.required.node.x_verification.unresolved_reason` e `integrity.verification-diverged-without-third-party` (de quem é a verdade externa, por que a conferência ficou unverifiable, e o verdict diverged cuja verdade externa não vazia não é de terceiro, v4.34) | — | SHOULD |
+| `form.type.node.x_price_item.<campo>` e `form.pattern.node.x_price_item.<campo>` (o preço que não é texto decimal, ou a moeda que não é o código da ISO 4217 em maiúsculas, no item de tabela de preço, v4.35) | — | SHOULD |
+| `form.required.node.x_verification.external_relation` (um `external_truth` em texto não vazio sem `external_relation`, em qualquer verdict, v4.36) | — | SHOULD |
 | `form.pattern.node.provenance.method` (fora de `<classe>: <detalhe>`) | — | SHOULD |
 
 Desde o v4.21, há dois avisos SHOULD. `form.deprecated.node.provenance.method`: a classe de `provenance.method` em português (`medição`, `leitura`, `juízes`, `derivado`, `testemunho`) segue passando, e o leitor pede a em inglês. No JSON Schema, é um `not` com a forma do apelido e a palavra `deprecated` do vocabulário de metadados do 2020-12, que só anota; o valor que já falha a forma fica só com `form.pattern.node.provenance.method`. Não há v5 prevista (decisão de 2026-11-28): o apelido segue aviso no v4, e o perfil opcional `strict-1` o reprova no nó tocado (`kg_gate.py --touched BASE --profile strict-1`). E `form.required.node.provenance` no nível SHOULD (proveniência sempre): o nó `evidence` sem `provenance` em qualquer status exceto `unverifiable`, e a `decision` `done` sem ela. É o código da regra MUST acima, de propósito: o campo e o conserto são os mesmos. O MUST não muda, e no nó em que o MUST já acusa o código, o leitor não o repete como aviso; em outro nó do mesmo documento o aviso segue valendo, porque a deduplicação é por ocorrência. Rebaixar um nó sem lhe dar fonte troca o MUST por um SHOULD no mesmo nó: a `evidence` `confirmed` que vai para `open`, ou a `decision` `done` que sai de PROD, segue sem `provenance`, e o gate acusa `form.required.node.provenance` como dívida SHOULD nova e pede `--accept-regression`. O caminho das dicas passa limpo: `unverifiable` para a `evidence` sem fonte recuperável, e, na decisão, a fonte é quem decidiu, com method `testimony`.
@@ -151,7 +154,13 @@ Desde o v4.31 (release 4.63.0), o nó de medição, só no SHOULD, pedido pelo p
 
 Desde o v4.32 (release 4.64.0), o ledger de decisões, só no SHOULD, pedido pelo primeiro adotante, que registra cada decisão do dia como nó datado, num grafo por mês por repositório: o perfil de nó `x_decision` (`decided_by`, `source_url`, `rejected` e `theme`, todas obrigatórias; [capítulo 3](03-formato.md)), só no nó `decision` (fora dele alerta como `form.misplaced.node.x_decision`). Não há campo para o que a decisão substitui: isso é a aresta `SUPERSEDES`. Um aviso do leitor vem com ele: `integrity.decision-theme-without-supersedes`, duas decisões fechadas do mesmo grafo com o mesmo `theme` e sem caminho de arestas `SUPERSEDES` entre elas, num sentido ou no outro, contado na lista `edges` e transitivo, um aviso por par no nó mais novo. O aviso depende de outros nós, então o gate não o herda: no nó intacto que passa a avisar porque outra decisão do mesmo tema fechou, ele compara como antes (piora, com aceite). Os códigos de forma do `x_decision` olham só o próprio nó e são herdados. Nada que passava reprova.
 
-Desde o v4.33 (release 4.65.0), o perfil de verificação, só no SHOULD, a pedido de um adotante que confere por um caminho independente toda inferência sobre um conjunto de dados antes de entregá-la: o perfil de nó `x_verification` (`method`, `independent_path` e `verdict` obrigatórias, `external_truth` opcional, `divergence` obrigatória quando o verdict é `diverged`; [capítulo 3](03-formato.md)), só no nó `evidence` (fora dele alerta como `form.misplaced.node.x_verification`), com `external_truth` e o verdict `unverifiable` juntos como `form.exclusive.node.x_verification`. Não há campo para a entrega: ela é a aresta que sai da verificação, `SUPPORTS` para `confirmed`, `REFUTES` para `diverged`, `TRACES_TO` para `unverifiable`, e a correção posterior é a entrega nova que `SUPERSEDES` a errada. Vêm com ele dois avisos do leitor: `integrity.verification-without-delivery` e `integrity.verification-verdict-edge-mismatch`, contados nas arestas que saem de uma verificação viva, em `edges` e nas `external_edges`. Os códigos de forma e os dois avisos olham só o nó e as arestas que saem dele, que o hash do nó cobre, então o gate os herda. Nada que passava reprova.
+Desde o v4.33 (release 4.65.0), o perfil de verificação, só no SHOULD, a pedido de um adotante que confere por um caminho independente toda inferência sobre um conjunto de dados antes de entregá-la: o perfil de nó `x_verification` (`method`, `independent_path` e `verdict` obrigatórias, `external_truth` opcional, `divergence` obrigatória quando o verdict é `diverged`; [capítulo 3](03-formato.md)), só no nó `evidence` (fora dele alerta como `form.misplaced.node.x_verification`), com `external_truth` e o verdict `unverifiable` juntos como `form.exclusive.node.x_verification` (até o v4.34, que o tirou). Não há campo para a entrega: ela é a aresta que sai da verificação, `SUPPORTS` para `confirmed`, `REFUTES` para `diverged`, `TRACES_TO` para `unverifiable`, e a correção posterior é a entrega nova que `SUPERSEDES` a errada. Vêm com ele dois avisos do leitor: `integrity.verification-without-delivery` e `integrity.verification-verdict-edge-mismatch`, contados nas arestas que saem de uma verificação viva, em `edges` e nas `external_edges`. Os códigos de forma e os dois avisos olham só o nó e as arestas que saem dele, que o hash do nó cobre, então o gate os herda. Nada que passava reprova.
+
+Desde o v4.34 (release 4.71.0), o perfil diz de quem é a verdade externa e por que uma conferência ficou unverifiable, só no SHOULD, por uma decisão selada em 2026-12-11 que se apoia nas normas internacionais de auditoria de evidência de auditoria e de confirmação externa (ISA 500 e ISA 505): duas chaves opcionais no `x_verification` ([capítulo 3](03-formato.md)). O `external_relation` é `third_party` (um terceiro fora da organização, como a fatura do fornecedor ou o extrato do banco), `organization` (interna à organização: o relatório do sistema de origem da própria empresa é independente do caminho da consulta, mas não é externo) ou `self` (o autor da entrega). O `unresolved_reason` é texto não vazio: por que a conferência ficou `unverifiable`, como a diferença de corte, timing ou escopo ainda não reconciliada, a fonte inacessível ou que não conhece o assunto, ou o canal duvidoso. O `form.exclusive.node.x_verification` sai: ter a verdade externa à mão não decide o verdict, e a diferença tem de ser investigada antes de refutar. No lugar dele, `external_truth` com o verdict `unverifiable` e sem `unresolved_reason` alerta como `form.required.node.x_verification.unresolved_reason`. Vem com ele um aviso do leitor, numa verificação viva e só no nó: `integrity.verification-diverged-without-third-party`, o verdict `diverged` com `external_truth` não vazio e `external_relation` `self` ou `organization`. A verdade externa só refuta sozinha quando a fonte é um terceiro que conhece o assunto, nenhum caminho próprio a contradiz e a diferença foi investigada e não se explica por corte, timing ou escopo, como a `divergence` registra; fora disso, a refutação que se apoia só nela baixa a confiança, ou a conferência fica `unverifiable` com `unresolved_reason`. A refutação que se apoia em outra coisa, como o caminho independente, o diz na `divergence` e mantém o verdict. Sem `external_truth` válido, o `external_relation` não é comparado, e sem `external_relation`, esse aviso não dispara (desde o v4.36, a forma pede a chave; veja abaixo). Os códigos novos olham só o nó, então o gate os herda; o código que saiu deixa a lista dos herdados. Nada que passava reprova, e o `strict-1` não muda.
+
+Desde o v4.35 (release 4.73.0), o item de tabela de preço, só no SHOULD, a pedido do hub de um adotante conduzido: o perfil de nó `x_price_item`, aberto e em qualquer nó; veja [O item de tabela de preço](#o-item-de-tabela-de-preço-contrato-v435-release-4730) abaixo.
+
+Desde o v4.36 (release 4.73.0), o perfil de verificação pede de quem é a verdade externa sempre que houver uma, só no SHOULD, por uma decisão selada em 2026-12-11 sobre a sugestão do primeiro adotante do perfil: um `x_verification` com `external_truth` em texto não vazio e sem `external_relation` alerta como `form.required.node.x_verification.external_relation`, em qualquer verdict. Sem essa chave, o `integrity.verification-diverged-without-third-party` não pode disparar, e a refutação contra uma fonte da própria organização passava calada, que é o caso que o aviso do v4.34 existe para pegar. O `external_truth` vazio, só com espaço ou fora de texto não pede a relação; ele já alerta pela própria forma. O código olha só o nó, então o gate o herda. Nada que passava reprova, e o `strict-1` não muda.
 
 Um limite conhecido: o U+2028 literal dentro de um texto YAML é quebra de linha para o parser da referência em Python e texto comum para o leitor JavaScript. Logo depois de `<classe>: `, a referência alerta `form.pattern.node.provenance.method`, e o leitor JavaScript não (com um apelido, alerta `form.deprecated.node.provenance.method`). Os dois mantêm o arquivo válido, e já divergiam antes do v4.21. Escrito como o escape `\u2028`, os dois leem o mesmo valor.
 
@@ -160,7 +169,7 @@ registrada: a 4.11.0, a 4.12.0 e a 4.13.0 passaram a reprovar construções rara
 menores porque nenhum dos grafos reais medidos em quatro repositórios adotantes mudou de veredito. Mesmo assim, contam
 como MUST novo para o critério de estável, e cada uma zerou o relógio de 30 dias. Desde a 4.11.0, o contrato tem
 rótulo de versão próprio (v4.4 na 4.11.0, v4.5 na 4.12.0, v4.6 na 4.13.0, v4.7 na 4.14.0, v4.8 na 4.15.0, v4.9 na 4.15.1 e na
-4.16.0, v4.10 da 4.16.1 à 4.18.0, v4.11 na 4.19.0 e na 4.20.0, v4.12 na 4.21.0, v4.13 na 4.22.0, v4.14 da 4.23.0 à 4.26.0, v4.15 da 4.27.0 à 4.31.1, v4.16 da 4.32.0 à 4.36.0, v4.17 na 4.37.0, v4.18 da 4.38.0 à 4.45.0, v4.19 da 4.46.0 à 4.48.0, v4.20 e v4.21 da 4.49.0 à 4.50.0, v4.22 na 4.51.0, v4.23 da 4.52.0 à 4.53.0, v4.24 na 4.54.0, v4.25 na 4.55.0, v4.26 da 4.56.0 à 4.56.1, v4.27 e v4.28 na 4.57.0, v4.29 na 4.58.0, v4.30 da 4.59.0 à 4.62.0, v4.31 na 4.63.0, v4.32 na 4.64.0, v4.33 desde a 4.65.0), que não é o número da release.
+4.16.0, v4.10 da 4.16.1 à 4.18.0, v4.11 na 4.19.0 e na 4.20.0, v4.12 na 4.21.0, v4.13 na 4.22.0, v4.14 da 4.23.0 à 4.26.0, v4.15 da 4.27.0 à 4.31.1, v4.16 da 4.32.0 à 4.36.0, v4.17 na 4.37.0, v4.18 da 4.38.0 à 4.45.0, v4.19 da 4.46.0 à 4.48.0, v4.20 e v4.21 da 4.49.0 à 4.50.0, v4.22 na 4.51.0, v4.23 da 4.52.0 à 4.53.0, v4.24 na 4.54.0, v4.25 na 4.55.0, v4.26 da 4.56.0 à 4.56.1, v4.27 e v4.28 na 4.57.0, v4.29 na 4.58.0, v4.30 da 4.59.0 à 4.62.0, v4.31 na 4.63.0, v4.32 na 4.64.0, v4.33 da 4.65.0 à 4.70.0, v4.34 da 4.71.0 à 4.72.0, v4.35 e v4.36 desde a 4.73.0), que não é o número da release.
 
 | Release | O que entrou |
 |---|---|
@@ -195,6 +204,9 @@ rótulo de versão próprio (v4.4 na 4.11.0, v4.5 na 4.12.0, v4.6 na 4.13.0, v4.
 | 4.29 | Contrato v4.15, sem mudança. O extra `rdf` lê a exportação PROV, e o `kg_prov_export.py --full` exporta o documento inteiro; na 4.29.1, a ponta de aresta malformada vai como literal |
 | 4.30 | Contrato v4.15, sem mudança. A skill de agente (`skills/kg-ssot/`, formato Agent Skills) e o marketplace de plugin do Claude Code |
 | 4.31 | Contrato v4.15, sem mudança. O site de documentação e a demo, publicados só no repositório público (`mirror_only`); na 4.31.1, o site renderiza os blocos de código |
+| 4.73 | Contratos v4.35 e v4.36, só SHOULD: o item de tabela de preço `x_price_item`, um perfil de nó aberto cujo preço (`price`, `unit_amount`, `flat_amount`, também em `tiers`) é texto decimal e cujo `price_currency` é o código da ISO 4217 em maiúsculas, com o aviso `form.type|pattern.node.x_price_item.<campo>`; `external_truth` em texto não vazio sem `external_relation` alerta como `form.required.node.x_verification.external_relation`; local ao nó, então dívida herdada no gate do adotante, que agora conta cada ocorrência de um código no nó ao decidir a herança (1087 casos) |
+| 4.72 | Contrato v4.34, sem mudança. O `kg_audit --view profile --profile <chave>` dispõe qualquer perfil `x_` numa planilha derivada do grafo (uma linha por nó, uma coluna por chave; xlsx, csv, json com schema próprio, o `spec/audit-profile.schema.json`, e human), como uma tabela de preço: nenhum veredito muda (1068 casos) |
+| 4.71 | Contrato v4.34, só SHOULD: duas chaves opcionais no `x_verification`, `external_relation` (`third_party`, `organization` ou `self`) e `unresolved_reason`; o `form.exclusive.node.x_verification` sai, e `external_truth` com o verdict `unverifiable` e sem `unresolved_reason` alerta como `form.required.node.x_verification.unresolved_reason`; o `integrity.verification-diverged-without-third-party`; local ao nó, então dívida herdada no gate do adotante; o `kg_gate --staged` não quebra mais num grafo excluído que não pode ser lido (1068 casos) |
 | 4.70 | Contrato v4.33, sem mudança. O gate ganha o `--staged`, o modo do pre-commit: julga o que o índice do git leva, nunca o disco, os grafos staged e os grafos que os citam por `external_edges`, com a dívida dos nós tocados; o espelho leva o `.pre-commit-hooks.yaml`; a saída humana do `kg_query --fields` mostra os campos: nenhum veredito muda (1052 casos) |
 | 4.69 | Contrato v4.33, sem mudança. O leitor ensina em execução: o `kg_validate.py --explain CÓDIGO` explica um código sem ler arquivo, e o `kg_schema_help` do MCP aceita um `node_type`; o `kg_migrate.py dates plan|apply` põe aspas nas datas ISO dos lugares de data do contrato; a receita `dissect-triggers`; o `--json OUT` recusa um grafo ou um arquivo lido como destino (rc 2), e o `message` dos códigos `integrity.dangling-*` muda de texto, com o mesmo código e rc: nenhum veredito muda (1052 casos) |
 | 4.68 | Contrato v4.33, sem mudança. O `kg_query` (capítulo 5): receitas com nome (`--recipe`, do `spec/kg-query-recipes.json`), o `--ids-file` e o `--exclude-ids-file`, a comparação de números e os campos do núcleo no `--where`, e o `--format brief`; o `--edge-type` desconhecido agora dá rc 2 em vez de rc 0 com só o nó do centro: nenhum veredito muda (1052 casos) |
@@ -225,6 +237,65 @@ rótulo de versão próprio (v4.4 na 4.11.0, v4.5 na 4.12.0, v4.6 na 4.13.0, v4.
 | 4.34 | Contrato v4.16, sem mudança. O `kg_query --chain` segue primeiro o `provenance.source`, e uma origem sem `provenance.source` sai marcada e deixa a corrente `weak` |
 | 4.33 | Contrato v4.16, sem mudança. `kg_query --chain`: a cadeia de transmissão de um nó até a origem, com o elo mais fraco e a força da origem em eixos separados, e um grau estrito e um leniente |
 | 4.32 | Contrato v4.16: a classe de `provenance.method` ganha forma canônica em inglês (`measurement`, `reading`, `judges`, `derived`, `testimony`), e as palavras em português seguem aceitas como alias |
+
+## O item de tabela de preço (contrato v4.35, release 4.73.0)
+
+Este é o contrato v4.35, que sai a partir da release 4.73.0; não é a release 4.35 da tabela acima. Uma tabela de
+preço vive bem no grafo: cada item cobrado é um nó com o perfil `x_price_item`, e o
+`kg_audit --view profile --profile x_price_item` dispõe os itens como planilha ([capítulo 5](05-ferramentas.md)). O
+contrato julga só o núcleo que uma decisão selada em 2026-12-11 assentou. O perfil é aberto: não fecha as chaves, não
+exige campo e vale em qualquer nó. O perfil que não é mapa não é julgado.
+
+```yaml
+  - id: PRICE_QUERY
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.9
+    label: "Consulta, por consulta respondida, em três faixas."
+    provenance:
+      source: "tabela-de-preco-a-v1.pdf"
+      locator: "página 3"
+      method: "reading: a tabela de preço do fornecedor"
+    x_price_item:
+      category: "consulta"
+      unit_text: "por_consulta"
+      price_currency: "BRL"
+      tiers:
+        - {up_to: 1000, unit_amount: "0.10"}
+        - {up_to: 10000, unit_amount: "0.08"}
+        - {up_to: null, unit_amount: "0.05"}
+```
+
+- **O preço é texto decimal.** `price`, `unit_amount` e `flat_amount`, no perfil e em cada item de `tiers`, vão
+  como texto decimal entre aspas (um sinal de menos opcional, dígitos e, opcional, um ponto seguido de dígitos), na
+  unidade maior da moeda: `"0.10"` são dez centavos de real. O número sem aspas alerta como
+  `form.type.node.x_price_item.<campo>`, porque o YAML lê `0.1` como ponto flutuante binário, e `0.1 + 0.2` dá
+  `0.30000000000000004`. O texto que não é decimal (vírgula, expoente, símbolo de moeda, separador de milhar) alerta
+  como `form.pattern.node.x_price_item.<campo>`. Em `tiers`, o campo é `tiers.unit_amount` ou `tiers.flat_amount`.
+- **O item não é arredondado.** O preço não tem teto de casas: `"0.000123456789012"` é um preço válido abaixo de um
+  centavo. O contrato nunca o arredonda e nunca pede que se arredonde.
+- **O arredondamento é do faturamento.** O modo, a etapa e o incremento do arredondamento são regra da fatura, das
+  linhas e do total dela, fora do item. O contrato não prescreve modo, porque o mercado não tem um comum.
+- **A moeda é a ISO 4217.** `price_currency` é o código de três letras em maiúsculas (`BRL`, `USD`, `EUR`). Em
+  minúsculas, como algumas APIs de cobrança escrevem, alerta como `form.pattern.node.x_price_item.price_currency`, e
+  um número, como o código numérico 986, como `form.type.node.x_price_item.price_currency`. Normalizar é dever do
+  adaptador que lê os dados do fornecedor.
+- **Texto livre, e a fonte no `provenance`.** A categoria e as outras chaves são livres, com os nomes que você
+  escolher. A fonte com a página vai no `provenance` do nó (`source`, `locator`, `method`), que o contrato já tem: o
+  perfil não tem campo de fonte.
+- **Fora do perfil, até haver fonte.** Pacote, mínimo ou máximo com período, código de unidade (`unit_code`) e a
+  precedência entre vigências não têm campo: a pesquisa por trás da decisão não achou norma que os assente, e um campo
+  cunhado sem ela inventaria vocabulário. Até lá, o mínimo mensal vai como item próprio, com o preço dele e uma
+  categoria como `minimo_mensal`.
+
+- **O que o aviso confere: a forma, não o valor nem a lista.** `"10"` escrito em centavos passa, e a unidade maior é
+  dever de quem escreve. A moeda é conferida só como três letras maiúsculas, então um código fora da lista da ISO 4217,
+  como `"XYZ"`, passa. Zero à esquerda e `"-0"` passam, e o negativo é permitido (desconto).
+
+Os avisos olham só o próprio nó, então no seu gate são dívida herdada num nó intacto (`INHERIT_SINCE` 4.35), não
+piora.
 
 ## Versões e tags
 

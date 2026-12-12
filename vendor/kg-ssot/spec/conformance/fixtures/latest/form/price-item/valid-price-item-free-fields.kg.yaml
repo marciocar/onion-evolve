@@ -1,0 +1,42 @@
+meta:
+  schema_version: "1"
+  id: "valid-price-item-free-fields"
+nodes:
+  - id: "A_TABLE"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "A tabela de preço do fornecedor, de onde o item foi lido."
+  - id: "IP_FREE"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "Suporte, por chamado."
+    provenance:
+      source: "Tabela A v1"
+      locator: "página 5"
+      method: "reading: a tabela do fornecedor, lida pelo autor do grafo"
+    x_price_item:
+      category: "suporte"
+      unit_text: "por_chamado"
+      valid_from: "2026-01-01"
+      x_internal_code: 42
+  - id: "IP_TEXT"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 1
+    confidence: 0.5
+    label: "Um item descrito só em texto."
+    x_price_item: "a tabela da página 6, ainda não transcrita"
+edges:
+  - from: "IP_FREE"
+    to: "A_TABLE"
+    edge_type: "TRACES_TO"
+  - from: "IP_TEXT"
+    to: "A_TABLE"
+    edge_type: "TRACES_TO"

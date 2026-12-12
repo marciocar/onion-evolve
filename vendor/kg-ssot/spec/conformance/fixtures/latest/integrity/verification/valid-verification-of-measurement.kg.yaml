@@ -60,6 +60,7 @@ nodes:
       independent_path: "o refutador da esteira, que não fez a medida"
       verdict: "confirmed"
       external_truth: "a leitura cega das 20 PRs sorteadas"
+      external_relation: "organization"
 edges:
   - from: E_M
     to: C_RULE
