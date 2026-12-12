@@ -2,20 +2,19 @@
 branch: fix/alarm-rerun-before-revert
 pr: pendente
 date: 2026-12-11
-reviewed_diff_sha256: 58d0ff503efcb21a9ff1aec63273bb974fd17ab375865569b928a03451ae5c77
-reviewed_code_sha256: ab89d0544016b2f492a079f2231ff0298a8429bc8564060fe48fe920fc5c933e
-reviewed_head: 8d130ba28
-findings_total: 29
-findings_real: 29
+reviewed_diff_sha256: pendente
+reviewed_head: 66a948b7a
+findings_total: 35
+findings_real: 35
 findings_blocking: 3
-tokens: 519372
-duration_min: 14
+tokens: 624418
+duration_min: 15
 findings_fixed: 14
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: subagente refutador read-only isolado (material em mktemp -d, default REPROVADO)
-nota: "SAC-1129. Quatro passadas isoladas, cada uma com material novo em mktemp -d. 1ª: 9 achados, REPROVADO (1 blocking). 2ª, sobre o 6d1b27446: 7 achados, REPROVADO (1 blocking novo). 3ª, sobre o 719bf7eea: 6 achados, REPROVADO (o blocking da 2ª curado só no pedido, e aberto no vermelho da tentativa 2). 4ª, sobre o 8d130ba28: 7 achados, 0 blocking, APROVADO com ressalvas (declaradas como limites; A1, A2 e A4 viram card). Os três blocking foram curados, com caso e mutante cada. Os tokens e a duração somam as quatro passadas."
+nota: "SAC-1129. Cinco passadas isoladas, cada uma com material novo em mktemp -d. 1ª: 9 achados, REPROVADO (1 blocking). 2ª, sobre o 6d1b27446: 7 achados, REPROVADO (1 blocking novo). 3ª, sobre o 719bf7eea: 6 achados, REPROVADO (o blocking da 2ª curado só no pedido, e aberto no vermelho da tentativa 2). 4ª, sobre o 8d130ba28: 7 achados, 0 blocking, APROVADO com ressalvas (declaradas como limites; A1, A2 e A4 viram card). Os três blocking foram curados, com caso e mutante cada. 5ª, sobre o 66a948b7a (as curas do fan-out do pre-pr): 6 achados, 0 blocking, APROVADO com ressalvas. Os tokens e a duração somam as cinco passadas."
 ---
 
 # Passada adversarial: `fix/alarm-rerun-before-revert`
@@ -119,6 +118,37 @@ lados). Os achados, todos non-blocking e declarados como limites:
 6. **A6.** `tail -n3`: mais de 3 fechadas durante a janela perdem o par (raro).
 7. **A7.** Cosmético: `g = SHA` sai como «superado por ele mesmo» numa tentativa 3 manual.
 
+### Fan-out do pre-pr (revisor, planejador de testes e meta-specs) e as curas no 66a948b7a
+
+- O revisor apontou 6 problemas, todos non-blocking. Curados no 66a948b7a:
+  - o cabeçalho e o YAML passam a dizer «aberta ou uma das 3 últimas fechadas, não superado»;
+  - o verde olha as 3 últimas fechadas e avisa quando não consegue listar (rc 1);
+  - com o alarme já fechado, o desfecho é comentado no adiado;
+  - o superado que não comenta sai com rc 1;
+  - o `SHA12` duplicado saiu, e o comentário do `onion-selftest.yml` foi quebrado em duas linhas.
+- O planejador de testes listou 5 ramos sem caso e 1 nome que afirmava demais. Criei o (k3b), que cobre o sha novo na
+  issue de intermitência existente, o adiado em issue fechada, o verde sem o `rerun` deste sha e a falha do registro.
+  Criei o (k3c), que cobre o `_defang` com o marcador forjado no assunto do commit. O nome do (k4) foi corrigido.
+- As meta-specs pediram a KB `onion-drive-doctrine.md`, que dizia «issue + revert, como antes». A KB agora descreve
+  o re-run antes do revert.
+
+### 5ª passada (sobre o commit 66a948b7a): APROVADO, 0 blocking
+
+Os pontos de regressão foram conferidos: o `_flake_rc` é inicializado antes do uso, o `SHA12` global vem da l.136 e o
+carimbo da fechada à mão sai antes do desfecho. Os achados, todos declarados como limites:
+
+1. Uma tentativa ≥3 manual verde, depois de uma tentativa 2 vermelha com revert confirmado, registra intermitência
+   falsa e comenta «sem revert». É registro falso, nunca um revert ou merge errado. Cura proposta: pular a issue quando
+   os culpados contêm o SHA.
+2. O carimbo da issue fechada à mão (green=0) sai antes do comentário de desfecho do adiado.
+3. O desfecho afirma «o caso foi para a issue de intermitência» mesmo quando o registro falhou. O rc 1 avisa.
+4. Quando o run verde é refeito, o comentário de desfecho na issue fechada se repete.
+5. A busca nas fechadas usa `--limit 100` e `tail -n3`; quando falha, deixa de registrar sem avisar.
+6. O cabeçalho ainda não fala do desfecho na issue fechada.
+
+O card destes 6 achados NÃO foi criado: o Linear recusou com `usage limit exceeded` (medido em 2026-12-12). Eles ficam
+aqui e no relatório ao coordenador até haver vaga.
+
 ## Mutantes
 
 Por `ops/mutate-and-restore.sh`, na família `two_tier_bench` com STRICT:
@@ -130,7 +160,9 @@ Por `ops/mutate-and-restore.sh`, na família `two_tier_bench` com STRICT:
 - M4 (a cura do blocking): tirar a guarda de ancestralidade do caminho verde ⇒ morto em (k6).
 - M5 (a cura do 2º blocking): tirar o «superado pelo verde de um descendente» ⇒ morto em (k7).
 - M6 (a cura do 3º blocking): tirar a superação do caminho vermelho ⇒ morto em (k8).
-- A linha de base: `two_tier_bench` em STRICT, verde (k1 a k8, k6b e o (h)).
+- M7 (sem o `_defang` no assunto) ⇒ morto em (k3c).
+- M8 (sem a busca do adiado nas fechadas) ⇒ morto em (k3b).
+- A linha de base: `two_tier_bench` em STRICT, verde (k1 a k8, k3b, k3c, k6b e o (h)).
 
 ## Limites declarados
 
@@ -138,4 +170,4 @@ Por `ops/mutate-and-restore.sh`, na família `two_tier_bench` com STRICT:
   `rerun --failed` (só a faixa reprovada, mais o gate e o alarme como dependentes) foi medida no run
   48835223475. A estrutura YAML é conferida pelo caso (h). O CI mede o fluxo inteiro no próximo vermelho real
   da main.
-- Achados 3, 4 e 8 da 1ª passada; 4, 5 e 7 da 2ª; 4, 5 e 7 da 3ª; A1 a A7 da 4ª.
+- Achados 3, 4 e 8 da 1ª passada; 4, 5 e 7 da 2ª; 4, 5 e 7 da 3ª; A1 a A7 da 4ª; 1 a 6 da 5ª.
