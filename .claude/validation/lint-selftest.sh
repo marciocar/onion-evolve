@@ -60021,10 +60021,16 @@ if not os.path.isfile(rrp): err.append("onion-alarm-rerun.yml ausente: ninguem p
 else:
     rr, ron = load(rrp); wr = ron.get("workflow_run") or {}
     if s.get("name") not in (wr.get("workflows") or []) or "completed" not in (wr.get("types") or []): err.append("onion-alarm-rerun: workflow_run nao escuta a conclusao de %r" % s.get("name"))
-    rj = json.dumps(rr.get("jobs", {})); q = chr(39)
-    for k in ("run_attempt == 1", "conclusion == " + q + "failure" + q, "head_branch == " + q + "main" + q, "event == " + q + "push" + q, "--request-rerun", "main-bench-alarm.sh"):
-        if k not in rj: err.append("onion-alarm-rerun: falta %r (re-run unico, so no vermelho da main, pelo script)" % k)
-    if not any((j.get("permissions") or {}).get("actions") == "write" for j in (rr.get("jobs") or {}).values()): err.append("onion-alarm-rerun: sem permissions.actions: write (o gh run rerun seria recusado)")
+    import re; q = chr(39)
+    jj = [j for j in (rr.get("jobs") or {}).values() if "--request-rerun" in json.dumps(j.get("steps") or [])]
+    if len(jj) != 1: err.append("onion-alarm-rerun: nenhum job (ou mais de um) chama main-bench-alarm.sh --request-rerun")
+    else:
+        j = jj[0]; cl = {c.strip() for c in str(j.get("if", "")).split("&&")}
+        for k in ("github.event.workflow_run.run_attempt == 1", "github.event.workflow_run.conclusion == " + q + "failure" + q,
+                  "github.event.workflow_run.head_branch == " + q + "main" + q, "github.event.workflow_run.event == " + q + "push" + q):
+            if k not in cl: err.append("onion-alarm-rerun: o if: do job nao tem a clausula %r (re-run unico, so no vermelho da main)" % k)
+        if any("||" in c for c in cl): err.append("onion-alarm-rerun: if: com || (a clausula deixa de ser condicao)")
+        if (j.get("permissions") or {}).get("actions") != "write": err.append("onion-alarm-rerun: o job do pedido sem permissions.actions: write (o gh run rerun seria recusado)")
     if "gh pr merge" in open(rrp, encoding="utf-8").read(): err.append("merge automatico em onion-alarm-rerun.yml")
 for p in (os.environ["WFS"], os.environ["ALARM"]):
     if "gh pr merge" in open(p, encoding="utf-8").read(): err.append("merge automatico em %s" % os.path.basename(p))
@@ -60334,6 +60340,12 @@ ${_rr}"
      && grep -qF "${c3:0:12}" "${d}/gh.log" && grep -qF "mode=flake result=success sha=${c2}" "${d}/gh.log"; then
     record_pass "two-tier-bench: (k6) verde atrasado do commit mais velho ⇒ registra a intermitência dele, mas o alarme e o revert do commit mais novo ficam abertos"
   else record_fail "two-tier-bench: (k6) verde atrasado" "rc=$(cat "${d}/rc") · log=$(grep -E '^gh (issue|pr)' "${d}/gh.log" | head -c 300)"; fi
+  # (k6b) o verde com a issue ILEGÍVEL não prova nada: não fecha
+  rm -f "${d}/forge/view-7.json"
+  _ttb_alarm --result success --sha "${c2}" --attempt 2
+  { ! grep -qE '^gh (issue close 7|pr close)' "${d}/gh.log" && grep -q 'FICA ABERTO' "${d}/gh.log"; } \
+    && record_pass "two-tier-bench: (k6b) verde com a issue do alarme ilegível ⇒ não fecha (ilegível não prova)" \
+    || record_fail "two-tier-bench: (k6b) verde com issue ilegível" "log=$(grep -E '^gh (issue|pr)' "${d}/gh.log" | head -c 300)"
   rm -f "${d}/forge/prs.json"
 
   # (k7) BORDAS DO PEDIDO: run já na tentativa 2 (evento repetido) ⇒ não pede; issue ilegível ⇒ rc 1, sem calar;
@@ -60348,9 +60360,21 @@ ${_rr}"
   echo '[]' > "${d}/forge/open.json"; _ttb_issues 7 > "${d}/forge/closed.json"; _ttb_view 7 "${_rr_body}"
   _ttb_alarm --request-rerun --run-id 4242 --sha "${c3}" --attempt 1
   grep -q '^gh run rerun 4242 --failed' "${d}/gh.log" || _k7="${_k7} fechada-nao-pediu"
+  # superado: a fechada traz o verde de um DESCENDENTE (c4 contém c3) ⇒ não pede, comenta; verde de um commit que NÃO
+  # contém c3 (msha, ancestral) ⇒ ainda pede
+  _ttb_view 7 "${_rr_body}" "ok <!-- onion-alarm v1 mode=green result=success sha=${c4} families=- revert=- -->"
+  _ttb_alarm --request-rerun --run-id 4242 --sha "${c3}" --attempt 1
+  { [ "$(cat "${d}/rc")" -eq 0 ] && ! grep -q '^gh run rerun' "${d}/gh.log" && grep -q 'NÃO pedido: a bancada completa já passou' "${d}/gh.log"; } || _k7="${_k7} superado-pediu"
+  _ttb_view 7 "${_rr_body}" "ok <!-- onion-alarm v1 mode=green result=success sha=${msha} families=- revert=- -->"
+  _ttb_alarm --request-rerun --run-id 4242 --sha "${c3}" --attempt 1
+  grep -q '^gh run rerun 4242 --failed' "${d}/gh.log" || _k7="${_k7} verde-ancestral-calou"
+  # a lista das fechadas ilegível, sem alvo aberto ⇒ rc 1 (não sei se adiou)
+  echo '[]' > "${d}/forge/open.json"; echo 'nao-e-json' > "${d}/forge/closed.json"
+  _ttb_alarm --request-rerun --run-id 4242 --sha "${c3}" --attempt 1
+  { [ "$(cat "${d}/rc")" -eq 1 ] && ! grep -q '^gh run rerun' "${d}/gh.log"; } || _k7="${_k7} lista-fechadas-calou"
   echo '[]' > "${d}/forge/closed.json"
   if [ -z "${_k7}" ]; then
-    record_pass "two-tier-bench: (k7) pedido de re-run: tentativa viva >1 não pede de novo; issue ilegível ⇒ rc 1; adiado em issue já fechada ainda pede"
+    record_pass "two-tier-bench: (k7) pedido de re-run: tentativa viva >1 não pede; issue ou lista ilegível ⇒ rc 1; adiado em issue fechada pede, salvo se superado pelo verde de um descendente"
   else record_fail "two-tier-bench: (k7) bordas do pedido" "falhou:${_k7} · out=$(head -c 200 "${d}/out") · log=$(head -c 200 "${d}/gh.log")"; fi
 
   # (k5) TENTATIVA 1 sem revert devido («mesmas famílias») ⇒ não adia nem marca rerun: o re-run não é gasto

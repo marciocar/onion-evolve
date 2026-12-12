@@ -181,6 +181,7 @@ print("reverts=" + ",".join(sorted(reverts))); print("green=%d" % green)
 print("sticky=%d" % any(m.get("mode") == "illegible" for m in ms))
 print("reruns=" + ",".join(m["sha"] for m in ms if m.get("mode") == "rerun" and "sha" in m))
 print("flakes=" + ",".join(m["sha"] for m in ms if m.get("mode") == "flake" and "sha" in m))
+print("greens=" + ",".join(m["sha"] for m in ms if m.get("mode") == "green" and "sha" in m))
 ' <<< "$1"
 }
 _kv() { sed -n "s/^$1=//p" <<< "$2" | head -n1; }
@@ -215,11 +216,23 @@ if [ "${REQUEST_RERUN}" = "1" ]; then
   _live="$(gh run view "${RUN_ID}" --repo "${REPO}" --json attempt --jq .attempt 2>/dev/null || true)"
   case "${_live}" in ""|*[!0-9]*) : ;; *) [ "${_live}" -le 1 ] || { echo "main-bench-alarm: a run ${RUN_ID} já está na tentativa ${_live} — o re-run único já foi pedido"; exit 0; } ;; esac
   # a issue aberta, ou a última fechada: um verde de outro commit pode tê-la fechado antes deste pedido
-  _target=""; _unread=""
-  for _n in ${_opens} $(_issues_by_state closed 2>/dev/null | tail -n1); do
+  _target=""; _unread=""; _tst=""
+  _closed="$(_issues_by_state closed)" || _unread="${_unread} (lista das fechadas)"
+  for _n in ${_opens} $(tail -n1 <<< "${_closed}"); do
     _t="$(_issue_text "${_n}")" || { _unread="${_unread} #${_n}"; continue; }
-    _csv_has "$(_kv reruns "$(_thread_state "${_t}")")" "${SHA}" && { _target="${_n}"; break; }
+    _tst="$(_thread_state "${_t}")"
+    _csv_has "$(_kv reruns "${_tst}")" "${SHA}" && { _target="${_n}"; break; }
   done
+  # SUPERADO (achado do refutador, 2ª passada): o alarme foi fechado pelo verde de um DESCENDENTE deste sha. A
+  # bancada completa passou num commit que contém este: re-rodar agora só poderia reverter com o main verde.
+  if [ -n "${_target}" ]; then
+    for _g in $(tr ',' ' ' <<< "$(_kv greens "${_tst}")"); do
+      if git cat-file -e "${_g}^{commit}" 2>/dev/null && git merge-base --is-ancestor "${SHA}" "${_g}" 2>/dev/null; then
+        gh issue comment "${_target}" --repo "${REPO}" --body "⏭️ Re-run de \`${SHA12}\` NÃO pedido: a bancada completa já passou em \`${_g:0:12}\`, que contém este commit. O adiado está superado; sem revert." >/dev/null 2>&1 || true
+        echo "main-bench-alarm: ${SHA12} superado pelo verde de ${_g:0:12} — re-run não pedido"; exit 0
+      fi
+    done
+  fi
   if [ -z "${_target}" ] && [ -n "${_unread}" ]; then  # não sei se adiou: calar aqui seria perder o alarme
     echo "main-bench-alarm: não consegui ler a(s) issue(s)${_unread} — não sei se o revert de ${SHA12} foi adiado; re-run NÃO pedido (rode: gh run rerun ${RUN_ID} --failed)" >&2; exit 1
   fi
@@ -355,7 +368,8 @@ if [ "${RESULT}" = "success" ]; then
   git fetch -q origin main 2>/dev/null || true
   for _n in ${_opens}; do
     _cited=""; _foreign=""
-    if _t="$(_issue_text "${_n}")"; then
+    if ! _t="$(_issue_text "${_n}")"; then _foreign="(issue ilegível)"
+    else
       _st="$(_thread_state "${_t}")"; _cited="$(_kv reverts "${_st}")"
       # O VERDE SÓ FECHA O QUE ELE PROVA (achado do refutador, SAC-1129): culpado ou adiado que NÃO é ancestral deste
       # sha (o verde atrasado de um commit mais velho) segue em aberto, com o revert dele. Ilegível conta como não provado.
