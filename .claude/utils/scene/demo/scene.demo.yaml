@@ -1,0 +1,67 @@
+# Cena de demonstração do scene.v1 (SAC-1154). TODO dado aqui é SINTÉTICO: os repos «demo-*» não existem.
+# Liga cada ator a uma linha `session` do retrato do baton-pulse (pulse-latest.tsv), casando a coluna `repo`.
+version: scene.v1
+id: onion-baton-demo
+title: Batuta (demonstração sintética)
+default_state: unknown
+sources:
+  baton-pulse:
+    adapter: baton-pulse
+    title: Retrato do pulso da batuta
+    stale_after: 1200
+states:
+  working:
+    sentence: Trabalhando agora
+    visual: {pose: work, color: "#4F9DDE"}
+  waiting:
+    sentence: Tem trabalho pronto esperando despacho
+    attention: true
+    visual: {pose: wave, color: "#3FBF6F", badge: attention}
+  idle:
+    sentence: Ociosa, sem fila
+    visual: {pose: rest, color: "#8A8F98"}
+  parked:
+    sentence: Parada por ordem do maestro
+    visual: {pose: away, color: "#6B6F78"}
+  unreachable:
+    sentence: Sem processo vivo
+    attention: true
+    visual: {pose: fail, color: "#E5534B", badge: alarm}
+  park-unmeasured:
+    sentence: Lista de paradas ilegível
+    visual: {pose: blocked, color: "#D4A72C"}
+  unknown:
+    sentence: Estado não mapeado na cena
+    visual: {pose: blocked, color: "#B07CC6"}
+rooms:
+  - id: sessions
+    title: Sessões
+    stations:
+      - {id: core, title: Core, color: "#F2A65A"}
+      - {id: hub, title: Hub (piloto), color: "#EF6F9B"}
+      - {id: curation, title: Curadoria, color: "#A77BF3"}
+      - {id: ops, title: Operação, color: "#4FB3E8"}
+actors:
+  - id: core
+    title: Sessão do core
+    station: sessions/core
+    binding: &baton
+      source: baton-pulse
+      kind: session
+      match: {repo: demo-core}
+      map: {ACTIVE: working, IDLE_WITH_QUEUE: waiting, IDLE_WITH_BACKLOG: waiting, IDLE_NO_QUEUE: idle, PARKED: parked, UNREACHABLE: unreachable, PARK_UNMEASURED: park-unmeasured}
+  - id: hub
+    title: Sessão do hub
+    station: sessions/hub
+    binding: {<<: *baton, match: {repo: demo-hub}}
+  - id: curation
+    title: Sessão da curadoria
+    station: sessions/curation
+    binding: {<<: *baton, match: {repo: demo-curation}}
+  - id: ops
+    title: Sessão de operação
+    station: sessions/ops
+    binding: {<<: *baton, match: {repo: demo-ops}}
+transitions:
+  - {from: working, to: idle, cue: flash}
+  - {from: idle, to: waiting, cue: pulse}
