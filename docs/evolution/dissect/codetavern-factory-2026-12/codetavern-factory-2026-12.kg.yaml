@@ -1,5 +1,5 @@
 # kg-backlog-guard: on
-# ═══ TETO: 30 NÓS ═══
+# ═══ TETO: 40 NÓS ═══
 meta:
   id: codetavern-factory-2026-12
   schema_version: "1"
@@ -17,6 +17,8 @@ meta:
     - "a ausência de licença foi medida no zip e no HTML da página por grep; um termo publicado em outro lugar do site não foi procurado"
     - "o retrato pulse-latest.tsv não existe hoje em ⟨diretório de estado da batuta⟩ (medido); o contrato de colunas foi lido no baton-pulse.sh, não num retrato real"
   note: "Dissecação conduzida direto pela sessão (subagente de pesquisa, só leitura), nível a nível, sem o motor onion-research.js. Fonte baixada para um mktemp novo, conferida (unzip -Z1: 341 entradas, nenhum caminho absoluto nem com ..), lida com cat/grep/sed, nunca executada; diretório apagado no fim. DESVIO DECLARADO: o STAGE0.md foi escrito depois da leitura da superfície (ver o próprio STAGE0)."
+  x_ceiling_why: "teto de 30 para 40 em 2026-12-12: apêndice da 2ª passada (padrão visual e de interação) pedido pelo maestro, 14 nós novos, sem reescrever os 24 da 1ª; total 38"
+  x_appendix_note: "correções do apêndice: x_who_pays dizia sem preço, e a página tem plano pago (E_V2_PAGE_PRODUCTION_AND_PRICE); ffmpeg e Whisper estão na produção do autor (finish.sh), não no kit"
 external_edges:
   - from: S_STAGE0
     to: .claude/validation/dissect-families.kg.yaml#T_FAMILY_FERRAMENTA
@@ -511,6 +513,309 @@ nodes:
       destination: nenhum
       destination_why: "fora do molde só leitura; se um dia a cena ganhar ação, ela passa pela peça dona do canal, nunca por servidor da cena."
 
+  # ═══ APÊNDICE 2026-12-12 (2ª passada, pedido do maestro): padrão visual e de interação. Aufhebung: nós novos; os anteriores ficam como estavam. ═══
+  - id: E_V2_PAGE_PRODUCTION_AND_PRICE
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.75
+    x_dissect_level: 0
+    label: "dissect:N0 (refino): a página é um guia pago em partes («7 days free, then $49 a month») e descreve a produção: o finish.sh transcreve com Whisper e corta; no kit não há nada disso. Supera a leitura «sem preço» do meta da 1ª passada."
+    narrative: >-
+      Lido no HTML da página em 2026-12-12 (texto extraído, sem executar script): o guia monta a fábrica por
+      prompts ao Claude Code, parte a parte; a Parte de produção diz «transcribe with Whisper (word timings), cut
+      long pauses…» e fixa sonoridade (-16 LUFS). O kit baixado continua sem ffmpeg e Whisper; eles moram na
+      produção do autor. A linha de preço aparece na mesma página.
+    verified_at: "2026-12-12"
+    verified_against: "curl da página; extração de texto com python -I (re + html.unescape); grep de Whisper e de $49"
+    source_tier: 7
+    provenance:
+      source: "https://codetavern.world/factory"
+      locator: "trechos «transcribe with Whisper (word timings)» e «7 days free, then $49 a month»"
+      method: "reading: texto da página pública extraído sem executar"
+      locality: web
+
+  - id: I_V_ONE_STATUS_TWO_RENDERS
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    label: "Uma só função descreve cada item (classe de estado + frase curta) e alimenta a cena 3D e o quadro 2D; se o WebGL falha, a tela cai no quadro com aviso."
+    narrative: >-
+      describe(it) devolve {c, t}: c ∈ you | rec | eds | time | live | idle e t a frase («Ready to record»,
+      «Posts Fri 5:15 PM»). A mesma função vai para o mount do 3D (opção describe) e para os cartões do quadro.
+      No catch do import do 3D, failed3d = true e o toast diz que o quadro está no lugar.
+    x_mold_slot: "campo da cena (states[].class e states[].sentence) + visor (queda para 2D)"
+    x_dissect_idea:
+      kind: decisao-de-desenho
+      onion: nao-temos
+      why: "o retrato da batuta tem class por linha, mas não a frase humana nem um render que a consome nos dois modos."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/public/conveyor.js:78"
+      candidate: true
+      value: 5
+      value_why: "é o coração do molde: o estado vira dado de cena uma vez e todo render (SVG, 3D, texto) o lê igual."
+      destination: "SAC-1154"
+
+  - id: I_V_STATE_BODY_LANGUAGE
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    label: "Cada estado tem linguagem corporal própria do ator: trabalhando (vai à bancada, gesto pelo passo), precisa de você (vai à grade da frente, olha a câmera e acena, etiqueta verde), ocioso (no carregador, cabeça baixa), bloqueado («Waiting on: …»)."
+    narrative: >-
+      Código: kind/glow por estação (conveyor-3d.js:2224-2227: rec, work, you), robô parado no carregador de cabeça
+      baixa (conveyor-robot.js:101), cartão blocked com o motivo (conveyor.js:74-75). Página: «When a video needs you,
+      its robot walks forward and waves»; «an empty station's robot rests at its charger». Falha e passou não têm
+      pose própria: falha aparece como bloqueado ou alarme; passou aparece como o cartão que muda de estação.
+    x_mold_slot: "campo da cena: states{id → visual{pose, color, badge}}; poses são vocabulário fechado do visor"
+    x_dissect_idea:
+      kind: funcionalidade
+      onion: nao-temos
+      why: "o core projeta estado como texto e cor de linha; não há vocabulário fechado estado→pose/cor que um adotante declare."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/public/conveyor-3d.js:2224"
+      candidate: true
+      value: 5
+      value_why: "lê-se em 5 segundos sem legenda; o mapeamento fica dado, então o hub declara os estados dele (pass, fail, running) sem código."
+      destination: "SAC-1154"
+
+  - id: I_V_YOUR_MOVE_FIRST
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    label: "Os 5 segundos: a cápsula «Your move» com contagem abre a lista do que espera o dono, o botão de câmera «Your next step» vai direto ao primeiro item, e a etiqueta verde marca o cartão."
+    narrative: >-
+      Página: «A green tag means it needs you»; o HTML de topo tem a cápsula «Your move» com contagem e os botões
+      de câmera (Your next step, Whole floor, Calendar). Código: seção «Your move» (conveyor.js:132) e o preset
+      data-cam="home" (conveyor.js:285). O verde é reservado a ir/aprovar.
+    x_mold_slot: "campo da cena: states[].attention: true; visor: contagem, lista e preset de câmera derivados"
+    x_dissect_idea:
+      kind: funcionalidade
+      onion: diferente
+      why: "o /meta:baton mede «o que espera o maestro» em texto; a cena faria disso a primeira coisa vista, contada e navegável."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/public/conveyor.js:132"
+      candidate: true
+      value: 5
+      value_why: "é a pergunta de quem não é dev: «tem algo esperando por mim?» respondida antes de qualquer clique."
+      destination: "SAC-1154"
+
+  - id: I_V_LIVE_DOT_NAMES_LATE_FEED
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    label: "Ponto «Live» com a hora no canto: fica âmbar e NOMEIA a fonte atrasada quando passa do limite (2 min na página, 60 s no kit); vira alarme quando há problema aberto."
+    narrative: >-
+      renderLive (conveyor.js:184-186) alterna stale e alarm; a página manda «turns amber and names the feed that is
+      behind» e, nas regras da casa, «Every screen that shows numbers says when they were last checked». Refina
+      I_STALE_AMBER_LIGHT da 1ª passada: o âmbar diz QUAL fonte, e o limite é por fonte.
+    x_mold_slot: "campo da cena: sources[].stale_after; visor: ponto com hora e nome da fonte"
+    x_dissect_idea:
+      kind: funcionalidade
+      onion: diferente
+      why: "o .meta do retrato distingue rc 0 de rc 3, mas não há limite de idade por fonte nem indicador que nomeie a atrasada."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/public/conveyor.js:184"
+      candidate: true
+      value: 5
+      value_why: "barra a pior verdade (cena que parece viva sem medir) e dá ao adaptador um contrato de frescor testável."
+      destination: "SAC-1154"
+
+  - id: I_V_CAMERA_PRESETS_AND_KEYS
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.7
+    label: "Navegação de mapa 3D: botão esquerdo desliza o chão, direito gira, roda aproxima no ponteiro; teclas 1–9 voam à estação, 0 mostra o chão inteiro, WASD anda; presets de câmera nomeados."
+    narrative: >-
+      conveyor-3d.js:152-163 (câmera perspectiva 34°, OrbitControls só para toque, mouse no estilo Esri/Cesium);
+      conveyor-3d.js:2771-2776 (dígitos → focusStation, 0 → whole); teclas só valem com a cena focada e sem painel
+      aberto (keysOk, conveyor-3d.js:2442). Página: «1 to 9 fly to a station, 0 shows the whole floor, double-click flies».
+    x_mold_slot: "visor (as teclas e presets derivam da ordem de stations[] e de attention)"
+    x_dissect_idea:
+      kind: funcionalidade
+      onion: nao-temos
+      why: "nenhuma projeção do core é navegável por teclado nem tem visão nomeada."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/public/conveyor-3d.js:2771"
+      candidate: true
+      value: 3
+      value_why: "dá acesso por teclado sem mouse e a mesma tecla serve ao 2D (foco na estação N)."
+      destination: "SAC-1154"
+
+  - id: I_V_MINIMAP_AS_2D
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.7
+    label: "Minimapa 2D no canto com as células coloridas pelo estado (verde você, vermelho gravando, azul trabalhando), clicável, com role=img e aria-label."
+    narrative: >-
+      conveyor-3d.js:2783-2789: canvas cv3-map, MDOT = {you verde, rec vermelho, work azul}, redesenha só quando a
+      câmera muda (assinatura), clique leva até lá. É, em miniatura, o render 2D que o molde exige.
+    x_mold_slot: "visor: o minimapa é o render 2D do molde (SVG), lido da mesma cena"
+    x_dissect_idea:
+      kind: decisao-de-desenho
+      onion: diferente
+      why: "o cycle-map.html é 2D, mas estático e gerado; aqui o 2D é vivo e é o índice do 3D."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/public/conveyor-3d.js:2783"
+      candidate: true
+      value: 4
+      value_why: "prova que o 2D e o 3D são duas vistas do mesmo dado; o 2D sozinho já entrega o molde mínimo."
+      destination: "SAC-1154"
+
+  - id: I_V_HOVER_TIP_CLICK_PANEL
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.7
+    label: "Passar o ponteiro mostra um rótulo de duas linhas (título + frase); clicar no ator voa a câmera até ele e abre o painel lateral da estação com os itens dela."
+    narrative: >-
+      showTip (conveyor-3d.js:2352-2353) escreve b+span por textContent; onStation e onRobot abrem drawPanel e
+      focusStation (conveyor.js:366-369). No kit, o painel do robô tem caixa de mensagem (escrita); no molde, o
+      painel é só leitura.
+    x_mold_slot: "visor; a frase vem de states[].sentence e o título do ator"
+    x_dissect_idea:
+      kind: funcionalidade
+      onion: nao-temos
+      why: "o retrato do core não tem detalhe por ator a um clique."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/public/conveyor-3d.js:2352"
+      candidate: true
+      value: 4
+      value_why: "a frase curta no hover é a mesma do 2D e do leitor de tela: um texto, três usos."
+      destination: "SAC-1154"
+
+  - id: I_V_TRANSITION_CUES
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.65
+    label: "Mudança de estado vira sinal: a cada retrato o cliente compara com o anterior; o cartão que mudou ganha a classe moved, a estação pisca na cor dela, o robô toca um som ao começar e um sino ascendente ao terminar."
+    narrative: >-
+      conveyor.js:784 (lastStage → moved) e 107 (classe moved); conveyor-3d.js:702 (lâmpada que pisca no carimbo);
+      conveyor-sound.js:9 («a power-up when a robot starts work and a rising chime when it finishes (conveyor-3d.js
+      compares each data update with the last)»). Som sintetizado, começa mudo, teto de vozes.
+    x_mold_slot: "campo opcional: transitions[{from, to, cue}]; visor toca o cue; som fora do mínimo"
+    x_dissect_idea:
+      kind: estrategia
+      onion: nao-temos
+      why: "o core avisa mudança por mensagem e notificação, não por diferença entre retratos na própria projeção."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/public/conveyor.js:784"
+      candidate: true
+      value: 3
+      value_why: "transição vista é alerta sem notificação; o diff entre retratos é barato (rev muda → compara)."
+      destination: "SAC-1154"
+
+  - id: I_V_STATION_COLOR_RAMP
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.65
+    label: "Sala escura e neutra; cada estação tem cor própria numa rampa de 9 tons (laranja → verde), com número e nome grandes no chão; verde só para ir/aprovar, um único botão primário por tela."
+    narrative: >-
+      Página: as 9 cores hexadecimais por estação, «Keep it dark so the stations…», e a linguagem de desenho (tons de
+      carvão, fonte do sistema, cápsulas, verde só para ir e aprovar). A rampa codifica ORDEM, não estado; o estado vem
+      por pose e etiqueta.
+    x_mold_slot: "campo opcional: stations[].color (sem ele, rampa do tema); visor: fundo neutro"
+    x_dissect_idea:
+      kind: decisao-de-desenho
+      onion: diferente
+      why: "o core não tem tema de projeção; separar cor de ordem (estação) de cor de estado (ator) evita a ambiguidade de pintar tudo de vermelho e verde."
+      source: "https://codetavern.world/factory"
+      candidate: true
+      value: 3
+      value_why: "regra simples que o lint pode cobrar: cor de estado reservada, nunca reutilizada como cor de estação."
+      destination: "SAC-1154"
+
+  - id: I_V_DEGRADATION_RULES
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    label: "Degradação: lê prefers-reduced-motion e repassa ao 3D (sem pulso, rolagem seca); aba oculta ou cena fora da tela param o desenho e suspendem o áudio; polling de 30 s oculto; densidade de pixel ≤ 2; sem WebGL cai no quadro."
+    narrative: >-
+      conveyor.js:10 e 366 (reduce para o mount), conveyor-3d.js:1074 (sem pulse com reduce), 3471-3472
+      (IntersectionObserver + visibilitychange → setRunning), conveyor-sound.js:104 (suspende o contexto),
+      conveyor-3d.js:139 (pixel ratio ≤ 2), conveyor.js:373-376 (queda para o quadro). A página fixa o «done when»:
+      carregar em < 3 s, 60 qps no chão inteiro, medir e dizer o número.
+    x_mold_slot: "visor: requisitos com bancada (reduced-motion, aba oculta, sem WebGL, teclado)"
+    x_dissect_idea:
+      kind: decisao-de-desenho
+      onion: nao-temos
+      why: "o core não tem visor; estes requisitos nascem nele como caso de bancada que reprova a falta."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/public/conveyor-3d.js:3471"
+      candidate: true
+      value: 5
+      value_why: "é o que torna o 3D opcional seguro: a falta de qualquer capacidade cai em algo legível, nunca em tela preta."
+      destination: "SAC-1154"
+
+  - id: I_V_PROPS_AND_TOUR
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.6
+    label: "Objetos de cena que dizem o ofício de cada estação (estante de ideias, câmera com ON AIR) e um tour guiado de ~3 min com legendas e velocidade 1,5×."
+    x_mold_slot: "fora do molde mínimo"
+    x_dissect_idea:
+      kind: funcionalidade
+      onion: nao-temos
+      why: "props são domínio do adotante e asset; o tour depende do retrato congelado (I_FROZEN_SNAPSHOT_TOUR) e de narração."
+      source: "https://codetavern.world/factory/source.zip#factory-source-kit/public/tour/tour.js:25"
+      candidate: false
+      destination: nenhum
+      destination_why: "fora do mínimo; no máximo um ícone por estação (stations[].icon) entra depois, se o piloto pedir."
+
+  - id: P_MOLD_SCENE_V1_VISUAL
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    x_dissect_level: 3
+    label: "scene.v1 ganha o bloco visual: states{id → class, sentence, attention, visual{pose, color, badge}}, sources{id → stale_after}, transitions opcionais; o visor deriva teclas, presets, minimapa, rótulo e painel; ficam fora props, conversa, tour, assets e som."
+    narrative: >-
+      Campo da cena (dado, lintável): states com classe, frase, attention e visual de vocabulário fechado (poses:
+      work, wave, rest, blocked; badge: attention); sources com stale_after por fonte; stations[].color opcional;
+      transitions[{from,to,cue}] opcional. Do visor (código do core, mesmo para todo adotante): ponto Live com
+      hora e fonte atrasada; cápsula «o que espera você» com contagem; teclas 1–9/0 e presets; minimapa 2D;
+      rótulo no hover e painel só leitura no clique; queda para 2D; reduced-motion; pausa com aba oculta.
+      Fora: objetos de domínio, caixa de mensagem ao ator, tour narrado, modelos de terceiro, som (no máximo opcional
+      e mudo). Lint do contrato: estado sem sentence reprova; cor de estado reutilizada como cor de estação reprova;
+      fonte sem stale_after reprova.
+    verified_at: "2026-12-12"
+    verified_against: "nós I_V_* deste apêndice; P_MOLD_MINIMAL"
+    source_tier: 6
+
+  - id: E_HUB_PULSE_ABSENT
+    node_type: evidence
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    x_dissect_level: 3
+    label: "Insumo do hub (testemunho repassado pelo core, não medido por mim): o Onion do hub (f75412b, 03/12) não tem o --snapshot, nada agenda o pulso e não há pulse-latest.tsv; as fontes estáveis são o log-exec.sh (start/end com pass/fail) e a lista de problemas abertos."
+    narrative: >-
+      Consequência para o molde: o esqueleto traz COMO agendar o retrato (o adaptador da batuta sem agendador é
+      fonte morta) e um 2º adaptador para o piloto, lendo os eventos start/end do log-exec.sh (running ao start,
+      pass/fail ao end, que mapeiam direto em states do scene.v1) e a lista de problemas abertos (alarm do ponto
+      Live). O log-exec.sh não existe no core (git ls-files sem casamento); é peça do hub.
+    verified_at: "2026-12-12"
+    verified_against: "mensagem do líder (core) com a medida do hub; git ls-files do core sem log-exec"
+    provenance:
+      source: "mensagem do líder do core nesta sessão, repassando a medida da sessão do hub"
+      locator: "trecho «o Onion do hub (f75412b, 03/12) não tem o --snapshot, nada agenda o pulso e não existe pulse-latest.tsv»"
+      method: "testimony: medida da sessão do hub, repassada pelo core; não re-medida aqui"
+      locality: host
+
 edges:
   - from: E_N0_IDENTITY
     to: D_CODETAVERN_VERDICT
@@ -581,3 +886,57 @@ edges:
   - from: I_ROBOT_THREAD_PER_STATION
     to: E_N1_VERBS
     edge_type: TRACES_TO
+  - from: E_V2_PAGE_PRODUCTION_AND_PRICE
+    to: E_N0_IDENTITY
+    edge_type: CONSTRAINS
+  - from: I_V_ONE_STATUS_TWO_RENDERS
+    to: E_N2_MECHANISM
+    edge_type: TRACES_TO
+  - from: I_V_STATE_BODY_LANGUAGE
+    to: E_N2_MECHANISM
+    edge_type: TRACES_TO
+  - from: I_V_YOUR_MOVE_FIRST
+    to: I_NEEDS_YOU_QUEUE
+    edge_type: TRACES_TO
+  - from: I_V_LIVE_DOT_NAMES_LATE_FEED
+    to: I_STALE_AMBER_LIGHT
+    edge_type: TRACES_TO
+  - from: I_V_CAMERA_PRESETS_AND_KEYS
+    to: E_N1_VERBS
+    edge_type: TRACES_TO
+  - from: I_V_MINIMAP_AS_2D
+    to: C_OBJ_3D_IS_AESTHETIC
+    edge_type: TRACES_TO
+  - from: I_V_HOVER_TIP_CLICK_PANEL
+    to: E_N1_VERBS
+    edge_type: TRACES_TO
+  - from: I_V_TRANSITION_CUES
+    to: I_REVISION_CONDITIONAL_POLL
+    edge_type: TRACES_TO
+  - from: I_V_STATION_COLOR_RAMP
+    to: I_STATIONS_AS_DATA
+    edge_type: TRACES_TO
+  - from: I_V_DEGRADATION_RULES
+    to: E_N2_FOOTPRINT
+    edge_type: TRACES_TO
+  - from: I_V_PROPS_AND_TOUR
+    to: I_FROZEN_SNAPSHOT_TOUR
+    edge_type: TRACES_TO
+  - from: I_V_ONE_STATUS_TWO_RENDERS
+    to: P_MOLD_SCENE_V1_VISUAL
+    edge_type: SUPPORTS
+  - from: I_V_STATE_BODY_LANGUAGE
+    to: P_MOLD_SCENE_V1_VISUAL
+    edge_type: SUPPORTS
+  - from: I_V_LIVE_DOT_NAMES_LATE_FEED
+    to: P_MOLD_SCENE_V1_VISUAL
+    edge_type: SUPPORTS
+  - from: I_V_DEGRADATION_RULES
+    to: P_MOLD_SCENE_V1_VISUAL
+    edge_type: SUPPORTS
+  - from: P_MOLD_SCENE_V1_VISUAL
+    to: P_MOLD_MINIMAL
+    edge_type: SUPPORTS
+  - from: E_HUB_PULSE_ABSENT
+    to: P_MOLD_MINIMAL
+    edge_type: CONSTRAINS

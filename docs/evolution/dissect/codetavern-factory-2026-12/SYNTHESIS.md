@@ -114,3 +114,61 @@ O conceito transfere, reescrito. A superação é o **molde mínimo** abaixo (n�
 - **O 3D pode ser só estética.** Essa objeção limita o molde (nó `C_OBJ_3D_IS_AESTHETIC`), e é por isso que o 2D é
   obrigatório.
 - **O hub ainda não foi conferido.** Não verifiquei se o hub gera `pulse-latest.tsv` na máquina dele.
+
+## Apêndice (12/12/2026, 2ª passada): o padrão visual e de interação
+
+O maestro pediu esta passada porque o código não será usado, mas a experiência chegou a um padrão que vale estudar.
+Os 14 nós novos foram acrescentados ao grafo sem reescrever os da 1ª passada.
+
+**Fontes:**
+- o mesmo zip, baixado de novo para um diretório temporário (sha256 igual ao da 1ª passada), só lido e depois
+  apagado;
+- o texto da página pública, extraído sem executar nada.
+
+**O que a página corrige na 1ª passada:**
+- **Preço:** a página é um guia pago («7 days free, then $49 a month»). A 1ª passada dizia que não havia preço.
+- **ffmpeg e Whisper:** estão na produção do autor (`finish.sh` transcreve com Whisper), não no kit.
+
+### O que a tela responde em 5 segundos
+
+1. **Tem algo esperando por mim?** Responde a cápsula «Your move» com a contagem, o botão «Your next step» e a
+   etiqueta verde no cartão.
+2. **Onde está cada coisa?** Cada estação tem número e nome grandes no chão, e o minimapa 2D mostra as cores de
+   estado.
+3. **Está vivo?** Responde o ponto «Live» com a hora. Ele fica âmbar e diz qual fonte atrasou.
+
+### Tabela de padrões
+
+Na coluna «Entra no molde», **campo** é dado do `scene.v1`, **visor** é código do core igual para todo adotante, e
+**fora** não entra.
+
+| Padrão | Evidência | Valor | Entra no molde |
+|---|---|---|---|
+| Uma função de estado (classe + frase) alimenta o 3D e o 2D; sem WebGL, cai no quadro | `conveyor.js:78`, `:366`, `:373-376` | 5 | campo `states[].class`, `states[].sentence` + visor (queda para 2D) |
+| Linguagem corporal por estado: trabalhando, precisa de você, ocioso, bloqueado | `conveyor-3d.js:2224-2227`; `conveyor-robot.js:101`; página «walks forward and waves» | 5 | campo `states{id → visual{pose, color, badge}}` (poses em vocabulário fechado) |
+| «Your move» com contagem, preset «Your next step» e etiqueta verde | `conveyor.js:132`, `:285`; página «A green tag means it needs you» | 5 | campo `states[].attention` + visor (contagem, lista, preset) |
+| Ponto «Live» que fica âmbar e nomeia a fonte atrasada; alarme quando há problema | `conveyor.js:184-186`; página «names the feed that is behind» | 5 | campo `sources[].stale_after` + visor |
+| Degradação: reduced-motion, pausa com aba oculta ou fora da tela, áudio suspenso, densidade ≤ 2, queda sem WebGL | `conveyor.js:10`; `conveyor-3d.js:139`, `:3471-3472`; `conveyor-sound.js:104` | 5 | visor, como requisito com bancada |
+| Minimapa 2D com cores de estado, clicável, `role=img` | `conveyor-3d.js:2783-2789` | 4 | visor: é o render 2D obrigatório |
+| Rótulo de duas linhas no hover; clique voa até o ator e abre o painel da estação | `conveyor-3d.js:2352`; `conveyor.js:366-369` | 4 | visor; o painel é só leitura (sem caixa de mensagem) |
+| Navegação de mapa, teclas 1–9 e 0, WASD, presets nomeados | `conveyor-3d.js:152-163`, `:2771-2776`, `:2442` | 3 | visor, derivado de `stations[]` |
+| Sinal na transição: cartão `moved`, a estação pisca, som de começo e sino no fim | `conveyor.js:784`; `conveyor-3d.js:702`; `conveyor-sound.js:9` | 3 | campo opcional `transitions[]`; o som fica fora do mínimo |
+| Sala escura e rampa de cor por estação; verde só para ir e aprovar | página (as 9 cores e a linguagem de desenho) | 3 | campo opcional `stations[].color`; o lint barra cor de estado reutilizada como cor de estação |
+| Objetos que dizem o ofício de cada estação; tour de cerca de 3 min com legendas | `tour/tour.js:25`; página | 1 | fora |
+
+**Estados «passou» e «falhou».** A fábrica não tem pose própria para eles: «passou» aparece como o cartão mudando
+de estação, e «falhou» como bloqueado ou alarme. No `scene.v1` eles viram estados declarados pelo adotante,
+`pass` e `fail`, cada um com a sua pose.
+
+### Insumo do hub
+
+O core repassou uma medida da sessão do hub, que esta passada não re-mediu:
+- o Onion do hub (f75412b, 03/12) não tem o `--snapshot`;
+- nada agenda o pulso;
+- não existe `pulse-latest.tsv`.
+
+Por isso o esqueleto precisa trazer **como agendar o retrato**, e o piloto pede um **2º adaptador**:
+- lê o início e o fim de cada execução do `log-exec.sh`: o início vira `running`, e o fim vira `pass` ou `fail`;
+- lê a lista de problemas abertos, que acende o alarme do ponto «Live».
+
+O `log-exec.sh` é peça do hub e não existe no core.
