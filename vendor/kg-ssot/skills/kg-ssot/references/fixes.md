@@ -39,6 +39,7 @@ Each line is the code `kg-validate` prints and the fix. The text comes from the 
 | `integrity.decision-theme-without-supersedes` | If the newer decision replaces the older one, add the edge newer SUPERSEDES older and set the older one to superseded. If both stand, give them different themes: the theme names one rule that changes over time. |
 | `integrity.verification-without-delivery` | Add the edge from the verification to the delivery it checked: SUPPORTS when the verdict is confirmed, REFUTES when it is diverged, TRACES_TO when it is unverifiable. |
 | `integrity.verification-verdict-edge-mismatch` | Make the edge match the verdict: SUPPORTS for confirmed, REFUTES for diverged, TRACES_TO for unverifiable. When the delivery was wrong, the correction is a new delivery that SUPERSEDES it. |
+| `integrity.verification-diverged-without-third-party` | An external truth refutes on its own only when it comes from a knowledgeable third party (v4.34). If the refutation stands on something else, such as the independent path, say so in divergence and keep the verdict. If it stands only on a source of your own organization or of the author, lower the confidence or investigate the gap before refuting. |
 | `yaml.depth-over-128` | Flatten the structure: a real graph stays within 3 or 4 levels. |
 | `yaml.forbidden-key-on` | Replace on: with trigger:. |
 | `yaml.lone-surrogate` | Replace the lone escape with the whole character (the high and low pair) or remove it. |

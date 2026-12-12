@@ -1,0 +1,41 @@
+meta:
+  schema_version: "1"
+  id: "valid-price-item-hub-two-versions"
+nodes:
+  - id: "IP_SYN_C_MENSAL_V2"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "Mensalidade de manutenção, versão 2, reajustada."
+    provenance:
+      source: "Tabela C v9"
+      locator: "página 2"
+      method: "reading: a tabela do fornecedor, lida pelo autor do grafo"
+    x_price_item:
+      category: "mensalidade_manutencao"
+      unit_text: "por_mes"
+      price: "340.00"
+      valid_from: "2026-07-01"
+  - id: "IP_SYN_C_MENSAL_V1"
+    node_type: "claim"
+    plane: "DEV"
+    status: "superseded"
+    impact: 2
+    confidence: 0.8
+    label: "Mensalidade de manutenção, versão 1."
+    provenance:
+      source: "Tabela C v8"
+      locator: "página 2"
+      method: "reading: a tabela do fornecedor, lida pelo autor do grafo"
+    x_price_item:
+      category: "mensalidade_manutencao"
+      unit_text: "por_mes"
+      price: "300.00"
+      valid_from: "2025-07-01"
+      valid_through: "2026-06-30"
+edges:
+  - from: "IP_SYN_C_MENSAL_V2"
+    to: "IP_SYN_C_MENSAL_V1"
+    edge_type: "SUPERSEDES"

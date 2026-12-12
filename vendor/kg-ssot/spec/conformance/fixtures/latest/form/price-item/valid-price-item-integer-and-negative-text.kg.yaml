@@ -1,0 +1,31 @@
+meta:
+  schema_version: "1"
+  id: "valid-price-item-integer-and-negative-text"
+nodes:
+  - id: "A_TABLE"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "A tabela de preço do fornecedor, de onde o item foi lido."
+  - id: "IP_ITEM"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "Plano com fixo, por unidade e desconto."
+    provenance:
+      source: "Tabela A v1"
+      locator: "página 3"
+      method: "reading: a tabela do fornecedor, lida pelo autor do grafo"
+    x_price_item:
+      price: "-1.75"
+      flat_amount: "300"
+      unit_amount: "0.5"
+      price_currency: "EUR"
+edges:
+  - from: "IP_ITEM"
+    to: "A_TABLE"
+    edge_type: "TRACES_TO"

@@ -1,0 +1,35 @@
+meta:
+  schema_version: "1"
+  id: "warn-price-item-hub-tier-unit-amount-number"
+nodes:
+  - id: "A_TABLE"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "A tabela de preço do fornecedor, de onde o item foi lido."
+  - id: "IP_ITEM"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "Consulta à agenda, por consulta respondida."
+    provenance:
+      source: "Tabela A v1"
+      locator: "página 3"
+      method: "reading: a tabela do fornecedor, lida pelo autor do grafo"
+    x_price_item:
+      category: "consulta_agenda"
+      charge_event: "cada consulta respondida"
+      unit_text: "por_consulta"
+      price_currency: "BRL"
+      tiers:
+        - {up_to: 1000, unit_amount: 0.10}
+        - {up_to: 10000, unit_amount: 0.08}
+        - {up_to: null, unit_amount: 0.05}
+edges:
+  - from: "IP_ITEM"
+    to: "A_TABLE"
+    edge_type: "TRACES_TO"

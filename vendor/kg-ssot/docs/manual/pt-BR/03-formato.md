@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/03-format.md sha256:67bc4d639df4e52a -->
+<!-- translation-of: docs/manual/03-format.md sha256:7a75fcbfbc1fc79c -->
 # 3. Referência do formato
 
 [English](../03-format.md) | **Português (Brasil)**
@@ -185,7 +185,7 @@ livre, e qualquer outra chave alerta. Os valores de enum são códigos, em ingl�
 | `x_measured_under` | nó | as versões de critério sob as quais um resultado foi medido (v4.12) |
 | `x_measurement` | nó | uma medida como fato datado que um refutador refaz: métrica, janela, fonte, amostra de falsos positivos e quem pode contestá-la (v4.31) |
 | `x_decision` | nó | uma decisão do ledger, num nó `decision`: quem decidiu, o fio de onde veio, as opções descartadas e o tema (v4.32) |
-| `x_verification` | nó | a conferência de uma entrega por um caminho independente, num nó `evidence`: o método, o outro caminho, a verdade externa, a diferença achada e o verdict (v4.33) |
+| `x_verification` | nó | a conferência de uma entrega por um caminho independente, num nó `evidence`: o método, o outro caminho, a verdade externa e de quem ela é, a diferença achada, o verdict e por que ficou unverifiable (v4.33, v4.34) |
 | `x_confidence` | aresta | a certeza da ligação, de 0 a 1 |
 | `x_provisional` | aresta | `true` quando a ligação ainda espera conferência |
 | `x_classification` | meta | o nível de sensibilidade do grafo inteiro, um nível do esquema próprio da organização (v4.20) |
@@ -511,12 +511,30 @@ entrega que ela confere é outro nó (em geral uma `claim`), ligado por uma ares
 | `method` | obr. Texto não vazio: como a conferência foi feita |
 | `independent_path` | obr. Texto não vazio: o outro caminho, como outra consulta, outra fonte ou um verificador de contexto limpo, que recebe só a pergunta e o acesso, nunca a resposta que confere |
 | `verdict` | obr. `confirmed`, `diverged` ou `unverifiable` |
-| `external_truth` | Texto não vazio: contra o que a entrega foi reconciliada, como a fatura, o relatório do sistema de origem, um total conhecido ou uma amostra conferida à mão. Ausente quando não há |
+| `external_truth` | Texto não vazio: contra o que a entrega foi reconciliada, como a fatura, o extrato do banco, o relatório do sistema de origem (que é `organization`, não externo), um total conhecido ou uma amostra conferida à mão. Ausente quando não há |
+| `external_relation` | `third_party`, `organization` ou `self`: de quem é a verdade externa (v4.34). `third_party` é um terceiro fora da organização, como a fatura do fornecedor ou o extrato do banco. `organization` é interna à organização: o relatório do sistema de origem da própria empresa é independente do caminho da consulta, mas não é externo. `self` vem do próprio autor da entrega. Obrigatória quando há `external_truth` (v4.36) |
+| `unresolved_reason` | Texto não vazio: por que a conferência ficou `unverifiable`, como a diferença de corte, timing ou escopo ainda não reconciliada, a fonte inacessível ou que não conhece o assunto, ou o canal duvidoso (v4.34). Obrigatória quando há `external_truth` e o verdict é `unverifiable` |
 | `divergence` | Texto não vazio: a diferença achada entre a entrega e o caminho independente, com o número e a unidade dentro do texto. Obrigatória quando o verdict é `diverged` |
 
-Em texto que não pode ser vazio, só espaço, inclusive o Unicode, conta como vazio, como no v4.23. `external_truth` com
-o verdict `unverifiable` alerta como `form.exclusive.node.x_verification`: com a verdade externa à mão, a conferência
-dá `confirmed` ou `diverged`, e o que impediu a comparação vai na `narrative`.
+Em texto que não pode ser vazio, só espaço, inclusive o Unicode, conta como vazio, como no v4.23. Desde o v4.34,
+`external_truth` com o verdict `unverifiable` e sem `unresolved_reason` alerta como
+`form.required.node.x_verification.unresolved_reason`. Ter a verdade externa à mão não decide o verdict: a diferença
+tem de ser investigada antes de refutar, e a conferência que não fechou diz por quê. Até o v4.33, `external_truth` com
+`unverifiable` alertava como `form.exclusive.node.x_verification`; esse código saiu.
+
+**Quando a verdade externa refuta sozinha (v4.34).** A regra se apoia nas normas internacionais de auditoria sobre
+evidência de auditoria e confirmação externa (ISA 500 e ISA 505). A verdade externa refuta a entrega sozinha, com o
+verdict `diverged` e a aresta `REFUTES`, só quando três condições valem juntas:
+
+1. a fonte é `third_party` e conhece o assunto;
+2. nenhum caminho próprio a contradiz;
+3. a diferença foi investigada e não se explica por corte, timing ou escopo, e a `divergence` registra isso.
+
+Quando a refutação se apoia só na verdade externa e essas condições não valem, ela não refuta. A fonte
+`organization`, ou o terceiro que conhece pouco o assunto, só baixa a `confidence`. A diferença ainda não reconciliada,
+a fonte inacessível ou o canal duvidoso deixam o verdict `unverifiable`, com `unresolved_reason`. A refutação que se
+apoia em outra coisa, como a conferência pelo caminho independente, segue podendo dar `diverged`: a `divergence` diz em
+que ela se apoia, e o verdict fica.
 
 A aresta vai da verificação para a entrega, com os tipos que o contrato já tem: `SUPPORTS` quando o verdict é
 `confirmed`, `REFUTES` quando é `diverged` e `TRACES_TO` quando é `unverifiable`. Não há campo para a entrega. A
@@ -555,7 +573,8 @@ como acontece com qualquer `REFUTES` externa. O exemplo mostra a cadeia inteira,
       method: "outra consulta ao mesmo banco, escrita só a partir da pergunta"
       independent_path: "um verificador de contexto limpo, que recebeu só a pergunta e o acesso de leitura"
       external_truth: "a fatura de novembro do fornecedor"
-      divergence: "o total diverge em 2.900 unidades: o maior item de custo ficou de fora"
+      external_relation: third_party
+      divergence: "o total diverge em 2.900 unidades: o maior item de custo ficou de fora; mesmo mês e escopo"
       verdict: diverged
 edges:
   - from: E_COST_CHECK_1204
@@ -576,6 +595,16 @@ arestas que saem dela em `edges` e nas `external_edges` (o alvo não é procurad
 `integrity.verification-verdict-edge-mismatch`, quando a aresta contradiz o verdict (`confirmed` com uma `REFUTES`,
 `diverged` sem `REFUTES` ou com uma `SUPPORTS`, `unverifiable` com uma `SUPPORTS` ou uma `REFUTES`). Uma `TRACES_TO` a
 mais, para a regra ou para uma medida, não contradiz. Um aviso por nó.
+
+Desde o v4.34, um terceiro aviso olha só o nó, não as arestas dele:
+`integrity.verification-diverged-without-third-party`, numa `evidence` viva cujo verdict é `diverged`, com
+`external_truth` não vazio e `external_relation` `self` ou `organization`. Essa fonte não refuta sozinha. Se a
+refutação se apoia em outra coisa, como o caminho independente, a `divergence` o diz e o verdict fica. Se ela se apoia
+só nessa fonte, baixe a confiança ou investigue a diferença antes de refutar. Sem `external_truth` válido, o
+`external_relation` não descreve nada e não é comparado. Sem `external_relation`, este aviso de integridade não
+dispara; desde o v4.36, a forma pede a chave sempre que há `external_truth`, como
+`form.required.node.x_verification.external_relation`. O valor fora do enum já alerta no perfil, como
+`form.enum.node.x_verification.external_relation`, e não é comparado.
 
 A verificação de uma medida (`x_measurement`, v4.31) é o mesmo nó, com a aresta para o nó da medida: o refutador nomeado
 no `contestable_by` roda o `source` de novo e registra o resultado como uma `evidence` com `x_verification` que
@@ -1352,5 +1381,6 @@ O schema não alcança estas regras, e todo leitor tem de aplicá-las:
 | dois nós `decision` `done` com o mesmo `x_decision.theme` e sem caminho de `SUPERSEDES` entre eles (desde o v4.32) | SHOULD | `integrity.decision-theme-without-supersedes` |
 | uma `evidence` viva com `x_verification` da qual não sai nenhuma `SUPPORTS`, `REFUTES` ou `TRACES_TO` (desde o v4.33) | SHOULD | `integrity.verification-without-delivery` |
 | uma `evidence` viva com `x_verification` cuja aresta contradiz o verdict (desde o v4.33) | SHOULD | `integrity.verification-verdict-edge-mismatch` |
+| uma `evidence` viva com `x_verification` cujo verdict é `diverged`, com `external_truth` não vazio e `external_relation` `self` ou `organization` (desde o v4.34) | SHOULD | `integrity.verification-diverged-without-third-party` |
 
 Uma aresta externa conta como ligação: o nó ligado só por ela não é órfão.

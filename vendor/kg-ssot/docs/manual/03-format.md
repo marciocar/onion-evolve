@@ -182,7 +182,7 @@ is free, and any other key warns. Enum values are codes, in English, whatever th
 | `x_measured_under` | node | the criterion versions a result was measured under (v4.12) |
 | `x_measurement` | node | a measurement as a dated fact that a refuter can redo: metric, window, source, false-positive sample, and who can contest it (v4.31) |
 | `x_decision` | node | a decision of the ledger, on a `decision` node: who decided, the thread it came from, the options left out, and its theme (v4.32) |
-| `x_verification` | node | the check of a delivery by an independent path, on an `evidence` node: method, the other path, the external truth, the gap found and the verdict (v4.33) |
+| `x_verification` | node | the check of a delivery by an independent path, on an `evidence` node: method, the other path, the external truth and whose it is, the gap found, the verdict, and why it stayed unverifiable (v4.33, v4.34) |
 | `x_confidence` | edge | how sure the link is, from 0 to 1 |
 | `x_provisional` | edge | `true` when the link still waits for a check |
 | `x_classification` | meta | the sensitivity level of the whole graph, one level of the organization's own scheme (v4.20) |
@@ -512,12 +512,30 @@ as a node, so the graph shows which check ran, what it was reconciled against an
 | `method` | req. Text that is not empty: how the check was made |
 | `independent_path` | req. Text that is not empty: the other path, such as another query, another source, or a clean-context verifier that gets only the question and the access, never the answer it checks |
 | `verdict` | req. `confirmed`, `diverged` or `unverifiable` |
-| `external_truth` | Text that is not empty: what the delivery was reconciled against, such as an invoice, the report of the source system, a known total or a sample checked by hand. Absent when there is none |
+| `external_truth` | Text that is not empty: what the delivery was reconciled against, such as an invoice, a bank statement, the report of the source system (which is `organization`, not external), a known total or a sample checked by hand. Absent when there is none |
+| `external_relation` | `third_party`, `organization` or `self`: whose the external truth is (v4.34). `third_party` is a party outside the organization, such as the supplier's invoice or the bank statement. `organization` is internal to the organization: the report of its own source system is independent of the query path, but it is not external. `self` comes from the author of the delivery. Required when `external_truth` is given (v4.36) |
+| `unresolved_reason` | Text that is not empty: why the check stayed `unverifiable`, such as a cut-off, timing or scope gap not yet reconciled, a source that is not reachable or does not know the subject, or a doubtful channel (v4.34). Required when `external_truth` is given and the verdict is `unverifiable` |
 | `divergence` | Text that is not empty: the gap found between the delivery and the independent path, with the number and the unit inside the text. Required when the verdict is `diverged` |
 
-In text that must not be empty, whitespace alone, Unicode included, counts as empty, as in v4.23. `external_truth`
-with the verdict `unverifiable` warns as `form.exclusive.node.x_verification`: with an external truth at hand the
-check is `confirmed` or `diverged`, and what kept the comparison from being made goes in `narrative`.
+In text that must not be empty, whitespace alone, Unicode included, counts as empty, as in v4.23. Since v4.34,
+`external_truth` with the verdict `unverifiable` and no `unresolved_reason` warns as
+`form.required.node.x_verification.unresolved_reason`. An external truth at hand does not decide the verdict: a gap
+has to be investigated before it refutes, and the check that did not settle says why. Until v4.33, `external_truth`
+with `unverifiable` warned as `form.exclusive.node.x_verification`; that code is gone.
+
+**When an external truth refutes on its own (v4.34).** The rule draws on the international standards on auditing for
+audit evidence and external confirmations (ISA 500 and ISA 505). An external truth refutes the delivery by itself,
+with the verdict `diverged` and the `REFUTES` edge, only when three conditions hold together:
+
+1. the source is `third_party` and knows the subject;
+2. no path of your own contradicts it;
+3. the gap was investigated and is not explained by cut-off, timing or scope, and `divergence` records that.
+
+When the refutation stands only on the external truth and these conditions do not hold, it does not refute. A
+source of the `organization`, or a third party that does not know the subject well, only lowers the `confidence`. A
+gap not yet reconciled, a source that is not reachable or a doubtful channel leaves the verdict `unverifiable`, with
+`unresolved_reason`. A refutation that stands on something else, such as the check by the independent path, can still
+be `diverged`: `divergence` says what it stands on, and the verdict stays.
 
 The edge goes from the verification to the delivery, with the types the contract already has: `SUPPORTS` when the
 verdict is `confirmed`, `REFUTES` when it is `diverged`, and `TRACES_TO` when it is `unverifiable`. There is no field
@@ -557,7 +575,8 @@ shows the whole chain, in one graph:
       method: "another query on the same database, written from the question alone"
       independent_path: "a clean-context verifier that got only the question and read access"
       external_truth: "the supplier's November invoice"
-      divergence: "the total differs by 2,900 units: the largest cost item was left out"
+      external_relation: third_party
+      divergence: "the total differs by 2,900 units: the largest cost item was left out; same month and scope"
       verdict: diverged
 edges:
   - from: E_COST_CHECK_1204
@@ -578,6 +597,14 @@ another graph counts): `integrity.verification-without-delivery`, when no `SUPPO
 it, and `integrity.verification-verdict-edge-mismatch`, when the edge contradicts the verdict (`confirmed` with a
 `REFUTES`, `diverged` without a `REFUTES` or with a `SUPPORTS`, `unverifiable` with a `SUPPORTS` or a `REFUTES`). An
 extra `TRACES_TO`, to the rule or to a measurement, does not contradict. One warning per node.
+
+Since v4.34, a third warning looks only at the node, not at its edges:
+`integrity.verification-diverged-without-third-party`, on a live `evidence` whose verdict is `diverged`, with a
+non-empty `external_truth` and `external_relation` `self` or `organization`. Such a source does not refute on its own.
+If the refutation stands on something else, such as the independent path, `divergence` says so and the verdict stays.
+If it stands only on that source, lower the confidence or investigate the gap before refuting. Without a valid
+`external_truth`, `external_relation` describes nothing and is not compared. Without `external_relation`, this integrity warning does not fire; since v4.36, the form asks for the key whenever `external_truth` is given, as `form.required.node.x_verification.external_relation`. A value outside the enum already warns in the
+profile, as `form.enum.node.x_verification.external_relation`, and is not compared.
 
 The verification of a measurement (`x_measurement`, v4.31) is the same node, with the edge to the measurement node:
 the refuter named in `contestable_by` runs the `source` again and records the result as an `evidence` with
@@ -1357,5 +1384,6 @@ The schema cannot express these rules, and every reader must apply them:
 | two `decision` nodes `done` with the same `x_decision.theme` and no path of `SUPERSEDES` between them (since v4.32) | SHOULD | `integrity.decision-theme-without-supersedes` |
 | a live `evidence` with `x_verification` from which no `SUPPORTS`, `REFUTES` or `TRACES_TO` leaves (since v4.33) | SHOULD | `integrity.verification-without-delivery` |
 | a live `evidence` with `x_verification` whose edge contradicts the verdict (since v4.33) | SHOULD | `integrity.verification-verdict-edge-mismatch` |
+| a live `evidence` with `x_verification` whose verdict is `diverged`, with a non-empty `external_truth` and `external_relation` `self` or `organization` (since v4.34) | SHOULD | `integrity.verification-diverged-without-third-party` |
 
 An external edge counts as a link: a node linked only by one is not an orphan.

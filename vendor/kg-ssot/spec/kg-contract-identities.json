@@ -319,6 +319,23 @@
         "kg-ssot-v4.69.0",
         "kg-ssot-v4.70.0"
       ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "b140cd6cfd53ea6363cfdd0092a53ec5a3027984211dfa071dbe0cd773c2cd87",
+      "contract_version": "4.34",
+      "tags": [
+        "kg-ssot-v4.71.0",
+        "kg-ssot-v4.72.0"
+      ]
+    },
+    {
+      "contract": "kg-contract-v4.schema.json",
+      "contract_sha256": "0a95fd2f87fbf5efdf13b08e2c658b820ba6d9a66a8bab88030e1b3b5417f010",
+      "contract_version": "4.36",
+      "tags": [
+        "kg-ssot-v4.73.0"
+      ]
     }
   ]
 }

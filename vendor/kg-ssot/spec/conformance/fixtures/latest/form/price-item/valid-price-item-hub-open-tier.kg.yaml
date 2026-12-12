@@ -1,0 +1,53 @@
+meta:
+  schema_version: "1"
+  id: "valid-price-item-hub-open-tier"
+nodes:
+  - id: "A_TABLE"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "A tabela de preço do fornecedor, de onde o item foi lido."
+  - id: "IP_SYN_A_CONSULTA"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "Consulta à agenda, por consulta respondida, em três faixas."
+    provenance:
+      source: "Tabela A v1"
+      locator: "página 3"
+      method: "reading: a tabela do fornecedor, lida pelo autor do grafo"
+    x_price_item:
+      category: "consulta_agenda"
+      charge_event: "cada consulta respondida"
+      unit_text: "por_consulta"
+      price_currency: "BRL"
+      tiers:
+        - {up_to: 1000, unit_amount: "0.10"}
+        - {up_to: 10000, unit_amount: "0.08"}
+        - {up_to: null, unit_amount: "0.05"}
+  - id: "IP_SYN_A_MINIMO"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "O mínimo mensal da consulta à agenda, como item separado."
+    provenance:
+      source: "Tabela A v1"
+      locator: "página 3"
+      method: "reading: a tabela do fornecedor, lida pelo autor do grafo"
+    x_price_item:
+      category: "minimo_mensal"
+      price: "50.00"
+      price_currency: "BRL"
+edges:
+  - from: "IP_SYN_A_CONSULTA"
+    to: "A_TABLE"
+    edge_type: "TRACES_TO"
+  - from: "IP_SYN_A_MINIMO"
+    to: "IP_SYN_A_CONSULTA"
+    edge_type: "DEPENDS_ON"

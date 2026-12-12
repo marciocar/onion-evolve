@@ -1,0 +1,30 @@
+meta:
+  schema_version: "1"
+  id: "warn-price-item-hub-tier-flat-amount-number"
+nodes:
+  - id: "A_TABLE"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "A tabela de preço do fornecedor, de onde o item foi lido."
+  - id: "IP_ITEM"
+    node_type: "claim"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "Registro de contrato, fixo e por unidade."
+    provenance:
+      source: "Tabela B 2026"
+      locator: "página 7"
+      method: "reading: a tabela do fornecedor, lida pelo autor do grafo"
+    x_price_item:
+      tiers:
+        - {up_to: 12, flat_amount: 1.20}
+        - {up_to: null, unit_amount: "0.09"}
+edges:
+  - from: "IP_ITEM"
+    to: "A_TABLE"
+    edge_type: "TRACES_TO"

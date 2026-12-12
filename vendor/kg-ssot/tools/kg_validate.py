@@ -100,7 +100,7 @@ CONTRACT_SHOULD = _ROOT / "spec" / "kg-contract-v4.should.schema.json"
 # A versão do contrato que este leitor julga. Uma regra que só o leitor vê (o perfil YAML, a quebra de linha) não muda
 # os bytes dos schemas sozinha: a higiene cobra que a descrição de um deles declare "No v<versão>", e é isso que
 # move o sha256 que o gate guarda como identidade.
-CONTRACT_VERSION = "4.33"
+CONTRACT_VERSION = "4.36"
 
 
 class Yaml12BoolLoader(yaml.SafeLoader):
@@ -1326,7 +1326,7 @@ def coherence_located(doc, corpus=None):
       conhece o node_type do nó em outro grafo.
     - desde o v4.31, os avisos do nó de medição (measurement_located).
     - desde o v4.32, integrity.decision-theme-without-supersedes (decision_theme_located).
-    - desde o v4.33, os avisos do perfil de verificação (verification_located).
+    - desde o v4.33, os avisos do perfil de verificação (verification_located); desde o v4.34, mais um deles.
     Um campo de tipo errado (from ou id em lista ou mapa) já reprova no MUST: aqui ele é ignorado, nunca quebra.
     """
     out = []
@@ -1605,6 +1605,8 @@ def decision_theme_located(doc):
 # v4.33: o perfil de verificação. A aresta da verificação para a entrega, pelo verdict: SUPPORTS com confirmed, REFUTES
 # com diverged e TRACES_TO com unverifiable (tipos que o contrato já tem)
 VERIFICATION_DELIVERY = ("SUPPORTS", "REFUTES", "TRACES_TO")
+# v4.34: o texto não vazio do perfil, a mesma classe do pattern do schema SHOULD (v4.23)
+VERIFICATION_TEXT = re.compile("[^\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]")
 
 
 def verification_located(doc):
@@ -1617,8 +1619,15 @@ def verification_located(doc):
     - integrity.verification-verdict-edge-mismatch: com alguma dessas arestas, a seta contradiz o verdict: confirmed
       com REFUTES saindo, diverged sem REFUTES ou com SUPPORTS saindo, unverifiable com SUPPORTS ou REFUTES saindo. O
       verdict fora do enum já alerta no perfil e não é comparado.
-    Um aviso por nó, no nó. O nó que não é evidence já alerta como form.misplaced e fica fora. A entrega errada que a
-    REFUTES deixa viva já é do integrity.refutes-unreconciled, até a correção que a SUPERSEDES."""
+    Um aviso de aresta por nó, no nó (o de refutação sem terceiro, desde o v4.34, pode vir junto). O nó que não é evidence já alerta como form.misplaced e fica fora. A entrega errada que a
+    REFUTES deixa viva já é do integrity.refutes-unreconciled, até a correção que a SUPERSEDES.
+    Desde o v4.34, um terceiro aviso, que olha só o nó e independe das arestas:
+    - integrity.verification-diverged-without-third-party: verdict diverged, external_truth em texto não vazio e
+      external_relation self ou organization. A verdade externa só refuta SOZINHA quando é de terceiro (third_party) e
+      conhece o assunto; a interna à organização ou do próprio autor não basta sozinha, e o aviso pede que a divergence
+      diga o que sustenta a refutação (o caminho independente, por exemplo). Sem external_truth válido o
+      external_relation não descreve nada e não é comparado; sem external_relation, nada alerta (rampa); fora do enum,
+      já alerta no perfil."""
     nodes = [(n, place) for n, place in _located(doc, "nodes")
              if n.get("node_type") == "evidence" and isinstance(n.get("x_verification"), dict)
              and n.get("status") not in ("superseded", "refuted") and isinstance(n.get("id"), str) and n["id"]]
@@ -1640,6 +1649,10 @@ def verification_located(doc):
               or (verdict == "diverged" and ("REFUTES" not in kinds or "SUPPORTS" in kinds))
               or (verdict == "unverifiable" and kinds & {"SUPPORTS", "REFUTES"})):
             out.append(("integrity.verification-verdict-edge-mismatch", place))
+        truth = n["x_verification"].get("external_truth")
+        if (verdict == "diverged" and isinstance(truth, str) and VERIFICATION_TEXT.search(truth)
+                and n["x_verification"].get("external_relation") in ("self", "organization")):
+            out.append(("integrity.verification-diverged-without-third-party", place))
     return out
 
 
@@ -2086,6 +2099,9 @@ MESSAGES = {
     "integrity.verification-without-delivery": "The verification does not say what it checked: no SUPPORTS, REFUTES "
                                                "or TRACES_TO edge leaves it.",
     "integrity.verification-verdict-edge-mismatch": "The edge that leaves the verification contradicts its verdict.",
+    "integrity.verification-diverged-without-third-party": "The verification is diverged, and its external truth is "
+                                                           "not a third party's (external_relation is self or "
+                                                           "organization): that source does not refute on its own.",
     "integrity.criterion-unknown": "The cited criterion is not a node with x_criterion in the graph it names.",
     "integrity.criterion-amends-mismatch": "The amendment points to a version of another criterion (a different "
                                            "x_criterion.id), or its chain of amends comes back to itself.",
@@ -2248,6 +2264,13 @@ HINTS = {
     "integrity.verification-verdict-edge-mismatch": "Make the edge match the verdict: SUPPORTS for confirmed, REFUTES "
                                                     "for diverged, TRACES_TO for unverifiable. When the delivery was "
                                                     "wrong, the correction is a new delivery that SUPERSEDES it.",
+    "integrity.verification-diverged-without-third-party": "An external truth refutes on its own only when it comes "
+                                                           "from a knowledgeable third party (v4.34). If the "
+                                                           "refutation stands on something else, such as the "
+                                                           "independent path, say so in divergence and keep the "
+                                                           "verdict. If it stands only on a source of your own "
+                                                           "organization or of the author, lower the confidence or "
+                                                           "investigate the gap before refuting.",
     "integrity.criterion-unknown": "Cite the id of the node that holds the criterion version (x_criterion); a "
                                    "criterion in another graph is <path>#<id>, which kg_criterion.py check verifies.",
     "integrity.criterion-amends-mismatch": "Point amends to the previous version of the same criterion (never to itself "
@@ -2319,9 +2342,18 @@ HINTS = {
     "form.misplaced.node.x_verification": "x_verification goes on an evidence node (v4.33): the verification is a "
                                           "fact observed by an independent path. The delivery it checks is another "
                                           "node, linked by an edge from the verification.",
-    "form.exclusive.node.x_verification": "Drop external_truth or change the verdict (v4.33): with an external truth "
-                                          "at hand the check is confirmed or diverged; say in narrative what kept "
-                                          "the comparison from being made.",
+    # v4.34: o aviso form.exclusive.node.x_verification saiu; com a verdade externa e unverifiable, pede-se o motivo
+    "form.required.node.x_verification.unresolved_reason": "Add unresolved_reason (v4.34): with an external truth "
+                                                           "and the verdict unverifiable, say why the check did not "
+                                                           "settle, such as a gap not yet reconciled (cut-off, timing "
+                                                           "or scope), a source that is not reachable or not "
+                                                           "knowledgeable, or a doubtful channel.",
+    # v4.36: sem external_relation, o aviso da refutação sem terceiro não dispara; com a verdade externa, pede-se o campo
+    "form.required.node.x_verification.external_relation": "Add external_relation (v4.36): with an external truth, "
+                                                           "say whose it is: third_party, organization (a source of "
+                                                           "your own organization) or self (the author of the "
+                                                           "delivery). Without it, a refutation on a source that is "
+                                                           "not a third party's goes unnoticed.",
     "form.required.node.owner": "Add owner: the role that answers for the node, never a person's name.",
     "form.required.node.x_ritual.cadence": "Give the ritual a cadence the contract judges (v4.25): reverify_every (the "
                                            "longest gap between two runs, such as P1D, which kg_validate.py --due "
@@ -2422,7 +2454,17 @@ PROFILE_HINTS = {
                                 "node (v4.33): method (how it was checked), independent_path (the other query, source "
                                 "or clean-context verifier) and verdict (confirmed, diverged or unverifiable) are "
                                 "required; external_truth (what it was reconciled against) is optional, and divergence "
-                                "(the gap found) is required when the verdict is diverged. All are non-empty text.",
+                                "(the gap found) is required when the verdict is diverged. All are non-empty text. "
+                                "Since v4.34, external_relation (third_party, organization or self) says whose the "
+                                "external truth is, and unresolved_reason (non-empty text) says why the check stayed "
+                                "unverifiable; it is required with an external truth and the verdict unverifiable. "
+                                "Since v4.36, external_relation is required whenever external_truth is given.",
+    # v4.35: o núcleo do item de tabela de preço, julgado só pela forma de quatro campos; o resto do perfil é livre
+    ("node", "x_price_item"): "x_price_item is an item of a price table (v4.35): price, unit_amount and flat_amount "
+                              "(also inside each item of tiers) are decimal text in quotes, in the major unit of the "
+                              "currency, such as \"0.10\" or \"1250.5\", never a bare number: YAML reads 0.10 as a "
+                              "binary float. The item has no ceiling of decimal places and is not rounded; rounding "
+                              "belongs to billing. price_currency is the ISO 4217 code in capitals, such as BRL.",
     ("edge", "x_confidence"): "x_confidence on an edge is a number from 0 to 1 (v4.11).",
     ("edge", "x_provisional"): "x_provisional on an edge is true or false (v4.11).",
     ("meta", "slug"): "slug is lowercase words joined by hyphens, like my-graph (v4.11).",
