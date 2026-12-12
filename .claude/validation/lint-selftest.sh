@@ -75401,6 +75401,137 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
 }
 _family run_lint_timing_selftests
 
+# test-workers — workers de teste pela régua do lease (SAC-1139, 2026-12-12): carga 42 em 8 núcleos com quatro sessões
+# rodando jest, nx, o bench do messaging e a bancada sem teto comum. O helper .claude/utils/orchestration/test-workers.sh
+# sourça o ops/load-lease.sh e tira o número da MESMA régua (HIGH, RESUME, PSI_HIGH, SLOT_CPUS, SLOTS_MAX). Casos: carga
+# alta → 1; psi alto → 1; borda → 1; livre → piso(RESUME − load) com o teto do lease e de nproc; sem lease → padrão
+# conservador declarado (2), também sem fonte de carga; CI hospedado → nproc, CI auto-hospedado → a régua; fonte ilegível
+# → rc 2; --env e --flags prontos, com o nx a uma tarefa por vez. Mutantes: sem a leitura da carga, sem o psi, o padrão
+# sem lease trocado por nproc (global e só no ramo sem fonte), o CI auto-hospedado de volta a nproc e o nx multiplicando.
+run_test_workers_selftests() {
+  echo ""
+  echo "▸ test-workers — workers de jest/nx/pytest derivados da régua do lease, com padrão conservador declarado sem lease"
+  local sb tw lease o rc
+  sb="$(TMPDIR=/tmp mktemp -d)"
+  mkdir -p "${sb}/ops" "${sb}/orc" "${sb}/psi"
+  cp "${REPO_ROOT}/ops/load-lease.sh" "${REPO_ROOT}/ops/load-lease.conf" "${sb}/ops/"
+  cp "${REPO_ROOT}/.claude/utils/orchestration/test-workers.sh" "${sb}/orc/test-workers.sh"
+  lease="${sb}/ops/load-lease.sh"; tw="${sb}/orc/test-workers.sh"
+  # $1 = helper · $2 = load1 · $3 = psi avg10 · $4 = nproc · resto = argumentos do helper; stdout em o, rc em rc
+  _tw_run() {
+    local h="$1" l="$2" p="$3" n="$4"; shift 4
+    printf '%s 1.00 1.00 1/100 1\n' "${l}" > "${sb}/loadavg"
+    printf 'some avg10=%s avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n' "${p}" > "${sb}/psi/cpu"
+    o="$(cd "${sb}" && env -u GITHUB_ACTIONS -u RUNNER_ENVIRONMENT -u ONION_LOAD_LEASE -u ONION_LOAD_LEASE_CONF -u ONION_LOAD_HIGH -u ONION_LOAD_RESUME \
+         -u ONION_LOAD_PSI_HIGH -u ONION_LOAD_SLOTS_MAX -u ONION_LOAD_SLOT_CPUS ONION_LOAD_LEASE_SCRIPT="${lease}" \
+         ONION_LOAD_SOURCE="${sb}/loadavg" ONION_LOAD_PSI_DIR="${sb}/psi" ONION_TEST_WORKERS_NPROC="${n}" \
+         ${TW_EXTRA_ENV:-} bash "${h}" "$@" 2>&1)"; rc=$?
+  }
+  _tw_mut() { python3 -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read(); a,n=sys.argv[3],sys.argv[4]
+if s.count(a)!=1: sys.exit(3)
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4"; }
+  # (a) carga alta → 1 worker, e a saída diz que a máquina está ocupada
+  _tw_run "${tw}" 20.0 0.00 16
+  if [ "${rc}" = 0 ] && grep -q '^test-workers: 1 worker' <<< "${o}" && grep -q 'OCUPADA: load 20.0 ≥ HIGH 15' <<< "${o}"; then
+    record_pass "test-workers: (a) carga 20 (≥ HIGH 15) dá 1 worker e diz OCUPADA"
+  else record_fail "test-workers: (a) carga alta" "rc=${rc} ${o:0:300}"; fi
+  # (b) livre: piso(RESUME − load) com o teto SLOTS_MAX × SLOT_CPUS (8) e o de nproc
+  local b1 b2 b3
+  _tw_run "${tw}" 2.0 0.00 16 --n; b1="${o}"
+  _tw_run "${tw}" 9.5 0.00 16 --n; b2="${o}"
+  _tw_run "${tw}" 0.5 0.00 4 --n; b3="${o}"
+  if [ "${b1}" = 8 ] && [ "${b2}" = 2 ] && [ "${b3}" = 4 ]; then
+    record_pass "test-workers: (b) livre: load 2 → 8 (teto do lease), load 9,5 → 2 (piso(12 − 9,5)), nproc 4 → 4"
+  else record_fail "test-workers: (b) livre" "load2=${b1} load9.5=${b2} nproc4=${b3}"; fi
+  # (c) psi ≥ PSI_HIGH (30) com carga baixa → 1 · (d) borda: RESUME ≤ load < HIGH → 1
+  local c1 d1
+  _tw_run "${tw}" 2.0 45.00 16 --n; c1="${o}"
+  _tw_run "${tw}" 13.0 0.00 16 --n; d1="${o}"
+  if [ "${c1}" = 1 ] && [ "${d1}" = 1 ]; then
+    record_pass "test-workers: (c/d) psi 45 ≥ 30 dá 1 worker; a borda (load 13 entre RESUME 12 e HIGH 15) dá 1"
+  else record_fail "test-workers: (c/d) psi e borda" "psi45=${c1} load13=${d1}"; fi
+  # (e) sem lease → padrão conservador DECLARADO (2), seja pelo script ausente, seja por ONION_LOAD_LEASE=off
+  local e1 e2
+  TW_EXTRA_ENV="ONION_LOAD_LEASE_SCRIPT=${sb}/nao-existe.sh" _tw_run "${tw}" 20.0 0.00 16; e1="${o}"
+  TW_EXTRA_ENV="ONION_LOAD_LEASE=off" _tw_run "${tw}" 20.0 0.00 16 --n; e2="${o}"
+  if grep -q '^test-workers: 2 worker' <<< "${e1}" && grep -q 'SEM LEASE.*padrão conservador declarado' <<< "${e1}" && [ "${e2}" = 2 ]; then
+    record_pass "test-workers: (e) sem lease (script ausente ou ONION_LOAD_LEASE=off) dá o padrão conservador 2, dito na saída"
+  else record_fail "test-workers: (e) sem lease" "ausente=${e1:0:200} off=${e2}"; fi
+  # (e2) sem fonte de carga (plataforma sem /proc/loadavg) → o mesmo padrão conservador 2, dito na saída
+  local e3
+  TW_EXTRA_ENV="ONION_LOAD_SOURCE=${sb}/nao-existe-loadavg" _tw_run "${tw}" 20.0 0.00 16; e3="${o}"
+  if grep -q '^test-workers: 2 worker' <<< "${e3}" && grep -q 'sem fonte de carga' <<< "${e3}"; then
+    record_pass "test-workers: (e2) sem fonte de carga dá o padrão conservador 2, dito na saída"
+  else record_fail "test-workers: (e2) sem fonte de carga" "${e3:0:200}"; fi
+  # (f) CI HOSPEDADO → nproc; CI AUTO-HOSPEDADO (self-hosted ou sem RUNNER_ENVIRONMENT) divide a máquina e cai na régua
+  # (achado B1 do refutador: três runners na VPS de 8 núcleos) · (g) fonte que existe e não se lê → rc 2, sem número
+  local f1 f2 f3
+  TW_EXTRA_ENV="GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted" _tw_run "${tw}" 20.0 0.00 6 --n; f1="${o}"
+  TW_EXTRA_ENV="GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=self-hosted" _tw_run "${tw}" 20.0 0.00 6 --n; f2="${o}"
+  TW_EXTRA_ENV="GITHUB_ACTIONS=true" _tw_run "${tw}" 20.0 0.00 6 --n; f3="${o}"
+  local fh lh
+  TW_EXTRA_ENV="GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=self-hosted" _tw_run "${tw}" 20.0 0.00 6; fh="${o}"
+  _tw_run "${tw}" 20.0 0.00 6; lh="${o}"
+  _tw_run "${tw}" lixo 0.00 16 --n
+  if [ "${f1}" = 6 ] && [ "${f2}" = 1 ] && [ "${f3}" = 1 ] && [ "${rc}" = 2 ] && grep -q 'NÃO MEDI' <<< "${o}" \
+     && grep -q 'auto-hospedado o lease passa direto' <<< "${fh}" && grep -q 'load-lease.sh wait' <<< "${lh}" && ! grep -q 'load-lease.sh wait' <<< "${fh}"; then
+    record_pass "test-workers: (f/g) CI hospedado dá nproc, auto-hospedado com load 20 dá 1 sem mandar esperar o lease (que lá passa direto); carga ilegível sai rc 2 sem número"
+  else record_fail "test-workers: (f/g) CI e fonte ilegível" "hosted=${f1} self=${f2} sem_env=${f3} rc_lixo=${rc} ${o:0:120} · frase_self=${fh:0:160}"; fi
+  # (h) --env sourçável (só o export no stdout, mesmo com caminho de ambiente com quebra de linha) e --flags por runner;
+  # o nx vai a UMA tarefa por vez com os N workers repassados (achado B2: --parallel=N multiplicaria pelos workers do jest)
+  local envs envbad fj fn fp
+  _tw_run "${tw}" 9.5 0.00 16 --env; envs="$(printf '%s\n' "${o}" | grep '^export ')"
+  envbad="$(cd "${sb}" && env -u GITHUB_ACTIONS -u RUNNER_ENVIRONMENT -u ONION_LOAD_LEASE ONION_LOAD_LEASE_SCRIPT=$'/x\n) ; echo PWNED (' bash "${tw}" --env 2>/dev/null)"
+  _tw_run "${tw}" 9.5 0.00 16 --flags jest; fj="${o}"
+  _tw_run "${tw}" 9.5 0.00 16 --flags nx; fn="${o}"
+  _tw_run "${tw}" 9.5 0.00 16 --flags pytest; fp="${o}"
+  if [ "$(eval "${envs}"; printf '%s/%s/%s/%s' "${ONION_TEST_WORKERS:-}" "${NX_PARALLEL:-}" "${PYTEST_XDIST_WORKERS:-}" "${PYTEST_XDIST_AUTO_NUM_WORKERS:-}")" = "2/1/2/2" ] \
+     && [ "$(eval "${envbad}" 2>&1; printf '%s' "${ONION_TEST_WORKERS:-}")" = "2" ] \
+     && [ "${fj}" = "--maxWorkers=2" ] && [ "${fn}" = "--parallel=1 -- --maxWorkers=2" ] && [ "${fp}" = "-n 2" ]; then
+    record_pass "test-workers: (h) --env exporta N (NX_PARALLEL=1) e só export no stdout; --flags dá --maxWorkers, nx a uma tarefa com --maxWorkers repassado, e -n"
+  else record_fail "test-workers: (h) --env e --flags" "env=${envs:0:200} envbad=${envbad:0:120} jest=${fj} nx=${fn} pytest=${fp}"; fi
+  # (a-MUT) MUTANTE sem a leitura da carga (load fixo em 0): a carga 20 passaria a dar 8 workers, e o caso (a) pega
+  if _tw_mut "${tw}" "${sb}/orc/mut-load.sh" 'l="$(_ll_load1)" || return 2' 'l=0'; then
+    _tw_run "${sb}/orc/mut-load.sh" 20.0 0.00 16 --n
+    if [ "${rc}" = 0 ] && [ "${o}" = 8 ]; then record_pass "test-workers: (a-MUT) MUTANTE sem a leitura da carga dá 8 workers com load 20 (o caso (a) exige 1), e o caso o pega"
+    else record_fail "test-workers: (a-MUT)" "o mutante deu '${o:0:120}' (rc ${rc}), não o 8 que prova a âncora"; fi
+  else record_fail "test-workers: (a-MUT) mutante não aplicou" "âncora da leitura da carga ausente ou repetida"; fi
+  # (c-MUT) MUTANTE sem o psi: psi 45 com carga baixa daria 8
+  if _tw_mut "${tw}" "${sb}/orc/mut-psi.sh" '  if _ll_psi_busy; then' '  if false; then'; then
+    _tw_run "${sb}/orc/mut-psi.sh" 2.0 45.00 16 --n
+    if [ "${rc}" = 0 ] && [ "${o}" = 8 ]; then record_pass "test-workers: (c-MUT) MUTANTE sem o psi dá 8 workers com psi 45 (o caso (c) exige 1), e o caso o pega"
+    else record_fail "test-workers: (c-MUT)" "o mutante deu '${o:0:120}' (rc ${rc}), não o 8 que prova a âncora"; fi
+  else record_fail "test-workers: (c-MUT) mutante não aplicou" "âncora do psi ausente ou repetida"; fi
+  # (e-MUT) MUTANTE cujo ramo ONION_LOAD_LEASE=off dá nproc (âncora DENTRO do tw_compute, onde np já existe; a 1ª forma
+  # mutava a constante antes de tw_nproc existir e quebrava em vez de mudar o número, M1 da 2ª passada): o caso (e) pega
+  if _tw_mut "${tw}" "${sb}/orc/mut-default.sh" 'TW_N="${TW_DEFAULT}"; TW_WHY="SEM LEASE (ONION_LOAD_LEASE=off)' 'TW_N="${np}"; TW_WHY="SEM LEASE (ONION_LOAD_LEASE=off)'; then
+    TW_EXTRA_ENV="ONION_LOAD_LEASE=off" _tw_run "${sb}/orc/mut-default.sh" 20.0 0.00 16 --n
+    if [ "${rc}" = 0 ] && [ "${o}" = 16 ]; then record_pass "test-workers: (e-MUT) MUTANTE com padrão sem lease = nproc dá 16 (o caso (e) exige 2), e o caso o pega"
+    else record_fail "test-workers: (e-MUT)" "o mutante deu '${o:0:120}' (rc ${rc}), não o 16 que prova a âncora"; fi
+  else record_fail "test-workers: (e-MUT) mutante não aplicou" "âncora do padrão ausente ou repetida"; fi
+  # (e2-MUT) MUTANTE só no ramo sem fonte de carga, que dá nproc: o caso (e2) pega
+  if _tw_mut "${tw}" "${sb}/orc/mut-nosrc.sh" 'TW_N="${TW_DEFAULT}"; TW_WHY="SEM LEASE (sem fonte de carga' 'TW_N="${np}"; TW_WHY="SEM LEASE (sem fonte de carga'; then
+    TW_EXTRA_ENV="ONION_LOAD_SOURCE=${sb}/nao-existe-loadavg" _tw_run "${sb}/orc/mut-nosrc.sh" 20.0 0.00 16 --n
+    if [ "${rc}" = 0 ] && [ "${o}" = 16 ]; then record_pass "test-workers: (e2-MUT) MUTANTE do ramo sem fonte de carga dá 16 (o caso (e2) exige 2), e o caso o pega"
+    else record_fail "test-workers: (e2-MUT)" "o mutante deu '${o:0:120}' (rc ${rc}), não o 16 que prova a âncora"; fi
+  else record_fail "test-workers: (e2-MUT) mutante não aplicou" "âncora do ramo sem fonte ausente ou repetida"; fi
+  # (f-MUT) MUTANTE de volta ao comportamento antigo (todo CI dá nproc): o auto-hospedado com load 20 daria 6
+  if _tw_mut "${tw}" "${sb}/orc/mut-ci.sh" ' && [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]' ''; then
+    TW_EXTRA_ENV="GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=self-hosted" _tw_run "${sb}/orc/mut-ci.sh" 20.0 0.00 6 --n
+    if [ "${rc}" = 0 ] && [ "${o}" = 6 ]; then record_pass "test-workers: (f-MUT) MUTANTE que dá nproc a todo CI dá 6 no auto-hospedado com load 20 (o caso (f) exige 1), e o caso o pega"
+    else record_fail "test-workers: (f-MUT)" "o mutante deu '${o:0:120}' (rc ${rc}), não o 6 que prova a âncora"; fi
+  else record_fail "test-workers: (f-MUT) mutante não aplicou" "âncora do CI hospedado ausente ou repetida"; fi
+  # (h-MUT) MUTANTE do nx com --parallel=N (multiplica pelos workers do jest): o caso (h) pega
+  if _tw_mut "${tw}" "${sb}/orc/mut-nx.sh" "nx) printf -- '--parallel=1 -- --maxWorkers=%s\\n'" "nx) printf -- '--parallel=%s\\n'"; then
+    _tw_run "${sb}/orc/mut-nx.sh" 9.5 0.00 16 --flags nx
+    if [ "${rc}" = 0 ] && [ "${o}" = "--parallel=2" ]; then record_pass "test-workers: (h-MUT) MUTANTE do nx com --parallel=N dá --parallel=2 (o caso (h) exige uma tarefa por vez), e o caso o pega"
+    else record_fail "test-workers: (h-MUT)" "o mutante deu '${o:0:120}' (rc ${rc}), não o --parallel=2 que prova a âncora"; fi
+  else record_fail "test-workers: (h-MUT) mutante não aplicou" "âncora da receita do nx ausente ou repetida"; fi
+  rm -rf "${sb}"
+}
+_family run_test_workers_selftests
+
 # ═══ ONION-BENCH: INÍCIO DO SUMÁRIO — daqui ao fim é MOTOR outra vez (agregação e veredito) ═══
 
 # ---------------------------------------------------------------------------
