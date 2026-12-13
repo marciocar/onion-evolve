@@ -10,12 +10,41 @@
 # diff alterou por dentro — e soma sempre a catraca estática `shell_pipefail_robustness`.
 #
 # USO  : preflight-families.sh [BASE]     (BASE default: merge-base com origin/main, ou main)
+#        preflight-families.sh --kgssot   (as famílias que exercitam a kg-ssot, SAC-1130; não lê o diff)
 # SAÍDA: famílias separadas por vírgula (sempre inclui shell_pipefail_robustness; door_mini e as famílias das
 #        fixtures entram pela superfície que o diff toca, cada uma derivada no bloco dela)
 # EXIT : 0 ok · 2 sem base para comparar (não chuta)
 # =============================================================================
 set -uo pipefail
 SUT=".claude/validation/lint-selftest.sh"
+# ── --kgssot: AS FAMÍLIAS QUE EXERCITAM A KG-SSOT (SAC-1130, 2026-12-13) ─────────────────────────────
+# POR QUÊ: decisão do maestro («Sim», opção b do SAC-1130): na subida de vendor/kg-ssot/ a bancada completa fica só
+# com o CI, e o pré-voo local roda as famílias alteradas mais as que exercitam a kg-ssot. A lista é DERIVADA, nunca
+# declarada à mão: grep no CORPO de cada run_<f>_selftests da bancada do ÍNDICE pelo vocabulário de quem chama a
+# kg-ssot (KGSSOT_RE abaixo: o caminho do vendor, um kg_*.py, o kg-radar, o kg-gate, o kg_vendor e o wrapper
+# kgssot-tools/kgssot_tools). Família nova que chama a kg-ssot já nasce no conjunto. Medido em 2026-12-13: 67 de 388
+# famílias, e entre elas a kg_projection, a que pegou no CI a quebra do #1815 (kg-ssot 4.61; run 46779105502).
+# LIMITE declarado: é grep de corpo, não fecho transitivo; família que só chama o lint (que chama a kg-ssot) fica fora.
+# A rede é a completa do CI no PR de vendor (selftest-pr-selection.sh, regra 2b).
+# EXIT: 0 com a lista (vírgulas) · 2 bancada ilegível, python que cai ou conjunto vazio (quem chama cai na completa).
+KGSSOT_RE='vendor/kg-ssot|kg_[a-z_]+\.py|kg-radar|kg-gate|kg_vendor|kgssot'
+if [ "${1:-}" = --kgssot ]; then
+  _kb="$(git show ":${SUT}" 2>/dev/null)" || { echo "preflight-families --kgssot: não li a bancada do índice — não chuto" >&2; exit 2; }
+  _ks="$(KRE="${KGSSOT_RE}" python3 -c '
+import os, re, sys
+rx = re.compile(os.environ["KRE"]); cur = None; body = []; out = []
+for l in sys.stdin.read().split("\n"):
+    m = re.match(r"^run_([a-z0-9_]+)_selftests\(\) \{", l)
+    if m: cur, body = m.group(1), []; continue
+    if l.startswith("}") and cur:
+        if rx.search("\n".join(body)): out.append(cur)
+        cur = None; continue
+    if cur: body.append(l)
+print(",".join(sorted(out)))
+' <<< "${_kb}")" || { echo "preflight-families --kgssot: a derivação caiu (python3) — não chuto" >&2; exit 2; }
+  [ -n "${_ks}" ] || { echo "preflight-families --kgssot: nenhuma família casou ${KGSSOT_RE} — não chuto" >&2; exit 2; }
+  printf '%s\n' "${_ks}"; exit 0
+fi
 BASE="${1:-$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null || true)}"
 [ -n "${BASE}" ] || { echo "preflight-families: sem merge-base com origin/main nem main — não chuto" >&2; exit 2; }
 # BASE que o git não resolve dava diff VAZIO em todos os blocos abaixo, e vazio é "nada a rodar" (achado da passada
