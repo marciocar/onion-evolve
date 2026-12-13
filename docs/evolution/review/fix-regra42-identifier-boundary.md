@@ -2,7 +2,8 @@
 branch: fix/regra42-identifier-boundary
 pr: pendente
 date: 2026-12-13
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: bb4ddb06247492736b01156fd9f421a5713370018b362274bf473370543784e0
+reviewed_code_sha256: 878046c149e33ed5de367e25c24bfa7fb611997b201b33c943433f8592543b67
 reviewed_head: f5804921b
 findings_total: 6
 findings_real: 6
