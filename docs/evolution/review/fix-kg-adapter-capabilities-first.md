@@ -2,7 +2,8 @@
 branch: fix/kg-adapter-capabilities-first
 pr: pendente
 date: 2026-12-13
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 2e79412f5dfef9a0fb4d16f0f26ae722c85c99be0411ea684ded77d8ed8dd51a
+reviewed_code_sha256: fb75034bc5bb4e94077627d2e6c13df15b2afdb1cde121887d617cc27f8d6c32
 reviewed_head: 53d94a202
 findings_total: 7
 findings_real: 7
