@@ -13,6 +13,7 @@ duration_min: 95
 findings_fixed: 10
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: code-reviewer (passada isolada, só leitura numa cópia mktemp de cada head; 4 passadas)
 nota: "tokens = subagent_tokens acumulados do refutador nas 4 passadas; duração somada, com ~25 min de espera do load-lease na 2ª"
 ---
