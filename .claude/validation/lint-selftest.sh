@@ -36563,6 +36563,7 @@ _df_make_repo() {
   printf '%s\n' '# fimfrase' 'O canal recomendado hoje é o latest.'                             > "${kc}/fimfrase.md"
   printf '%s\n' '# identesq' 'O pulse-latest acende hoje.'                                     > "${kc}/identesq.md"
   printf '%s\n' '# identdir' 'O canal latest-stable e o arquivo latest.tsv, fora de crase.'    > "${kc}/identdir.md"
+  printf '%s\n' '# palavra' 'A versão atualizada é a 4.2.'                                     > "${kc}/palavra.md"
   { for f in fresh missing passivo malformed future stale nosource; do
       printf 'docs/knowledge-base/concepts/%s.md\n' "$f"; done; } > "${d}/.claude/validation/df-list.txt"
   printf '# baseline\ndocs/knowledge-base/concepts/passivo.md\n' > "${d}/.claude/validation/doctrine-freshness-baseline.txt"
@@ -36651,6 +36652,10 @@ run_doctrine_freshness_selftests() {
   if _df_has "${out}" SOFT LEXICAL 'docs/knowledge-base/concepts/identdir\.md'; then
     record_fail "doctrine: identificador à direita" "'latest-stable' / 'latest.tsv' (só a borda direita) foi flagado"
   else record_pass "doctrine: (NÍVEL B identificador à direita) latest-stable / latest.tsv → NÃO flaga"; fi
+  # o corte por letra ou número é limite de palavra (3ª passada do refutador do SAC-1186): «atualizada» não é «atual»
+  if _df_has "${out}" SOFT LEXICAL 'docs/knowledge-base/concepts/palavra\.md'; then
+    record_fail "doctrine: limite de palavra" "'versão atualizada' casou 'versão atual' — a borda de letra/número não vale"
+  else record_pass "doctrine: (NÍVEL B limite de palavra) «A versão atualizada é a 4.2.» → NÃO flaga"; fi
   _df_has "${out}" SOFT LEXICAL 'docs/knowledge-base/concepts/prosa\.md' \
     && record_pass "doctrine: (NÍVEL B) «a versão latest» em prosa sem verified_at → segue SOFT LEXICAL" \
     || record_fail "doctrine: prosa" "a cura afrouxou demais: 'a versão latest' em prosa deixou de acender LEXICAL"
