@@ -189,8 +189,8 @@ nodes:
     confidence: 0.7
     verified_at: "2026-12-02"
     verified_against: "cards SAC-648 e SAC-647 lidos por tm.sh em 2026-12-02; PR #1817 aberto"
-    label: "Peça de 02/12, PR #1817: o pr-finalize roda primeiro as cargas rápidas (contrato KG-SSOT e lint) e só depois o pré-voo de bancada, e o PR que sobe vendor/kg-ssot roda a bancada completa no pré-voo local."
-    narrative: "Falha rápida: a recusa que viria do contrato ou do lint aparecia só depois de minutos de bancada. E a subida de vendor mexe em tudo o que a bancada exercita, então o seletor por família subestimava o alcance. PR aberto em 02/12; o grafo registra a peça, e o estado (mergeado ou não) se mede no forge."
+    label: "Peça de 02/12, PR #1817: o pr-finalize roda primeiro as cargas rápidas (contrato KG-SSOT e lint) e só depois o pré-voo de bancada, e o PR que sobe vendor/kg-ssot roda a bancada completa no pré-voo local (a parte de vendor foi superada em 2026-12-13 pelo SAC-1130: o pré-voo roda as alteradas mais as famílias da kg-ssot, e a completa é do CI)."
+    narrative: "Falha rápida: a recusa que viria do contrato ou do lint aparecia só depois de minutos de bancada. E a subida de vendor mexe em tudo o que a bancada exercita, então o seletor por família subestimava o alcance. PR aberto em 02/12; o grafo registra a peça, e o estado (mergeado ou não) se mede no forge. Superado em 2026-12-13 pelo SAC-1130 (D_COMPLETA_DE_VENDOR_SO_NO_CI_2026_12_13): o pré-voo da subida de vendor roda as famílias da kg-ssot, e a completa é do CI (selftest-pr-selection.sh, regra 2b)."
     trace: "https://linear.app/sacola/issue/SAC-648 https://linear.app/sacola/issue/SAC-647"
   - id: C_PECA_CABECA_DA_FILA_2026_12_02
     node_type: claim
@@ -222,8 +222,8 @@ nodes:
     confidence: 0.6
     verified_at: "2026-12-11"
     verified_against: "card SAC-1126 lido por tm.sh em 2026-12-11; famílias preflight_families (m, n, n-MUT) e machine_slots (g) da bancada, com o preflight-run.sh de origin/main reprovando (m) e (n)"
-    label: "Peça de 11/12 (SAC-1126): o pré-voo COMPLETO local, comprado pela subida de vendor ou pedido por ONION_SELFTEST_FULL=1, passa --jobs auto à bancada em vez de rodar serial; os workers seguem sob as vagas da máquina."
-    narrative: "Declarado no card (não medido por esta peça): no #1877 a completa serial levou 2h20 e 5h10 (abortada), contra 1h28 com --jobs auto; meta 45 min. A rodada completa paralela desta peça ficou NÃO MEDIDA: largou com carga 7,5, esperou vaga pesada do lease e a carga da máquina passou de 15 (runners de CI e outras bancadas), e a regra manda parar. O tempo real se mede na próxima subida de vendor."
+    label: "Peça de 11/12 (SAC-1126): o pré-voo COMPLETO local, comprado pela subida de vendor (até o SAC-1130, 2026-12-13) ou pedido por ONION_SELFTEST_FULL=1, passa --jobs auto à bancada em vez de rodar serial; os workers seguem sob as vagas da máquina."
+    narrative: "Declarado no card (não medido por esta peça): no #1877 a completa serial levou 2h20 e 5h10 (abortada), contra 1h28 com --jobs auto; meta 45 min. A rodada completa paralela desta peça ficou NÃO MEDIDA: largou com carga 7,5, esperou vaga pesada do lease e a carga da máquina passou de 15 (runners de CI e outras bancadas), e a regra manda parar. O tempo real se mede na próxima rodada com ONION_SELFTEST_FULL=1 (desde o SAC-1130, 2026-12-13, a subida de vendor não compra mais a completa local)."
     trace: "https://linear.app/sacola/issue/SAC-1126"
   - id: C_PECA_WORKERS_DE_TESTE_PELO_LEASE_2026_12_12
     node_type: claim

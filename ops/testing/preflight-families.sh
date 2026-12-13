@@ -36,7 +36,9 @@ rx = re.compile(os.environ["KRE"]); cur = None; body = []; out = []
 for l in sys.stdin.read().split("\n"):
     m = re.match(r"^run_([a-z0-9_]+)_selftests\(\) \{", l)
     if m: cur, body = m.group(1), []; continue
-    if l.startswith("}") and cur:
+    # fecha só na linha que é EXATAMENTE «}» (achado do code-reviewer, 2026-12-13): uma string com «}» na coluna 0
+    # dentro da família cortava o corpo e podia esconder uma chamada à kg-ssot
+    if l.rstrip() == "}" and cur:
         if rx.search("\n".join(body)): out.append(cur)
         cur = None; continue
     if cur: body.append(l)
@@ -64,7 +66,7 @@ owner, cur = {}, None
 for i, l in enumerate(lines, 1):
     m = re.match(r"^run_([a-z0-9_]+)_selftests\(\) \{", l)
     if m: cur = m.group(1)
-    elif l.startswith("}") and cur: owner[i] = cur; cur = None; continue
+    elif l.rstrip() == "}" and cur: owner[i] = cur; cur = None; continue  # só a linha «}» fecha (SAC-1130)
     if cur: owner[i] = cur
 out = set()
 for row in os.environ["CH"].split("\n"):
