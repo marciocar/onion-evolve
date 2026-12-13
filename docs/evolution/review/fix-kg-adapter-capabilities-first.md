@@ -3,28 +3,21 @@ branch: fix/kg-adapter-capabilities-first
 pr: pendente
 date: 2026-12-13
 reviewed_diff_sha256: pendente
-reviewed_head: PREENCHA
-findings_total: PREENCHA
-findings_real: PREENCHA
-findings_blocking: PREENCHA
-tokens: PREENCHA
-duration_min: PREENCHA
-findings_fixed: PREENCHA
-verdict: PREENCHA
-elenxo: PREENCHA
-reviewer: PREENCHA
-nota: "pendente: o core roda o refutador isolado sobre o head da branch; esta sessão não revisou a si mesma"
+reviewed_head: 53d94a202
+findings_total: 7
+findings_real: 7
+findings_blocking: 0
+tokens: 55000
+duration_min: 10
+findings_fixed: 0
+verdict: APPROVED
+elenxo: true
+reviewer: refuter-1191 (code-reviewer, cópia mktemp só leitura)
+nota: "tokens e duração estimados pelo core: o relatório do refutador não trouxe a contagem; f7a1693a9 é só o carimbo do ciclo sobre o head lido"
 ---
 
 # Passada adversarial: `fix/kg-adapter-capabilities-first`
 
-> Preencha o frontmatter: os campos numéricos são números (0 = não medido, dito em `nota:`); `verdict` é um
-> de: APPROVED FIXED REJECTED REJECTED_AND_FIXED NO_FINDINGS; `elenxo` é true ou false. `reviewed_diff_sha256: pendente` fica: o pr-finalize carimba.
-> `reviewed_head` é o commit que o refutador LEU: código escrito depois dele faz o carimbo recusar (re-revise e troque o head). Commite o código ANTES de pedir a revisão.
-> `findings_blocking` = quantos dos reais BLOQUEIAM (0 ≤ blocking ≤ real); o resto é LIMITE e vai em
-> `## Limites declarados`. Aqui 0 quer dizer "nenhum bloqueia": se a passada não triou, APAGUE a linha
-> (ausente = não triado). Régua: `.claude/commands/common/prompts/review-triage.md`.
-> Confira com `bash .claude/validation/review-artifact-check.sh --schema <este arquivo>`. Apague este bloco.
 
 ## O que muda
 
@@ -37,6 +30,14 @@ nota: "pendente: o core roda o refutador isolado sobre o head da branch; esta se
 
 ## Achados
 
+1. (non-blocking) Fail-open não há: sem a kg-ssot, os 13 verbos saem rc 2, sem traceback e com a mensagem; verbo desconhecido e vazio também saem rc 2.
+2. (non-blocking) Sem vendor, o `--capabilities` é igual ao tsv e a REGRA 104 (Executável do adapter e declaração de capacidades listam os mesmos verbos) sai rc 0. O kg.py de fb9dba139 dá HARD executavel-mudo: o caso reprova a main antiga.
+3. (non-blocking) Com vendor, nada regride: bancada 15/15 e 35/35. O único consumidor externo (env-check.sh:181) chama o kg.py como processo.
+4. (non-blocking, LIMITE) `c_novendor` e `c_parity` ignoram o rc do executable-check.sh.
+5. (non-blocking, LIMITE) A falta do PyYAML não tem caso. Medido à mão num venv --without-pip: `--capabilities` sai rc 0 e o verbo real sai rc 2 com «faltou: yaml».
+6. (non-blocking) O seletor do CI sai seletivo (146 famílias), sem failsafe; nenhum ajudante novo no lint-selftest.sh.
+7. (non-blocking) O texto (kg.md, comentário, resíduo) bate com o código.
+
 ## Mutantes
 
 Da sessão de execução (não do refutador): três mutantes novos mordem o `(novendor)` — import de volta no topo do
@@ -44,3 +45,5 @@ módulo (rc 1, traceback), `load_store()` antes do `--capabilities` (rc 2) e ver
 AttributeError). Bancada: 15/15 casos, 35/35 mutantes, cópia limpa verde.
 
 ## Limites declarados
+
+- Achados 4 e 5: a cura vai no card SAC-1202, que está pronto e espera a carga ficar abaixo de 12. Entra o rc no `c_novendor`/`c_parity` e o caso `(noyaml)`, cada um com mutante.
