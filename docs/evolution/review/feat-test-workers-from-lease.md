@@ -2,7 +2,7 @@
 branch: feat/test-workers-from-lease
 pr: pendente
 date: 2026-12-12
-reviewed_diff_sha256: 5e487e0f752480a5ca3e4dc926890a5c6f43b191ec6e61efc75734d7f98a4210
+reviewed_diff_sha256: 2d39e5d10945656948db665d8615710e08b1b48ea060c445d33a0e811a5ea16b
 reviewed_code_sha256: 4391fe64524bc3605deb429f6557850047864a12b0d9cf81f37ebc6021525802
 reviewed_head: a3fdf79b2
 findings_total: 21
