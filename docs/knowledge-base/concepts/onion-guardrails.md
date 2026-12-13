@@ -261,6 +261,10 @@ source: https://...          # URL da fonte primária consultada
 - **Nível B é convenção-com-rede, não gate** — a mesma honestidade que um adotante regulado aplicou ao idioma de ids: um
   grep por vocabulário-gatilho pega candidato, não confirma cobertura, e por isso **nunca** é HARD. Existe
   para dar sinal cedo num doc que ainda não entrou na lista A (nem todo "atualmente" é, de fato, world-facing).
+- **O que a rede B não lê** (corte do falso positivo de campo, SAC-1186): bloco de código entre cercas, trecho
+  em crase (código inline) e o token colado a `-`, `_`, `.` ou `/`, que é parte de identificador ou caminho
+  (`pulse-latest.tsv`, `foo_latest`, `v1/latest`). O ponto de fim de frase não conta como colado: «… é o latest.»
+  segue prosa. Cada corte tem o seu mutante na bancada.
 
 ### 8.3 Reuse — nenhum mecanismo novo, três primos já existentes
 

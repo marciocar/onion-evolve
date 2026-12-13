@@ -69,6 +69,8 @@
 #     · doc FORA da lista, SEM verified_at, contendo TOKEN GATILHO (enumerados abaixo)
 #       → SOFT (LEXICAL) "usa linguagem sensível-ao-tempo sem verified_at, é snapshot?".
 #       Convenção-COM-rede: pega o que a lista dura ainda não enumerou, sem reprovar.
+#       NÃO lê: cerca ```, trecho em crase, nem token colado a - _ . / (identificador ou caminho;
+#       o ponto de fim de frase não conta). Corte do falso-positivo de campo SAC-1186.
 #
 # ---------------------------------------------------------------------------
 # (3) RELÓGIO (pressuposto) — REUSA a lógica de a2a-verify.sh
