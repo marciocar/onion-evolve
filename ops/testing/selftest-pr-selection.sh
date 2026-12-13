@@ -19,6 +19,8 @@
 #      seletor, lida do range: bloco de família mudado ⇒ ela + quem lê a bancada + o núcleo; MOTOR mudado (fora
 #      dos marcadores ONION-BENCH) ⇒ completa. Renomeada/criada/apagada ⇒ completa. A rede é a completa no push
 #      ao main, com alarme e PR de revert (main-bench-alarm.sh, passo D);
+#   2b. o diff toca `vendor/kg-ssot/` ⇒ completa (SAC-1130, 2026-12-13): o pré-voo local da subida de vendor roda só
+#      as famílias da kg-ssot (preflight-run.sh), e a completa dela é daqui, o juiz único;
 #   3. o seletor não responde, ou responde fora do formato ⇒ completa (recusa no incerto, nunca vazio).
 #
 # Uso  : bash ops/testing/selftest-pr-selection.sh --range <base>...<head> [--labels "a,b,c"]
@@ -66,6 +68,10 @@ while IFS=$'\t' read -r _st _p1 _p2; do
     case "${_p}" in
       .github/workflows/*|ops/testing/*)
         _decide completo ALL "${_p} é a infra do CI" ;;
+      vendor/kg-ssot/*)
+        # (2b) A SUBIDA DE VENDOR É DO CI (SAC-1130, 2026-12-13): o pré-voo local roda só as famílias da kg-ssot, então
+        #      a completa da subida de vendor mora AQUI. Medido antes: o PR de vendor ia seletivo (172067f40, 123 famílias)
+        _decide completo ALL "${_p} é a kg-ssot vendorizada: a completa da subida de vendor é do CI (SAC-1130)" ;;
     esac
   done
 done <<< "${_diff}"

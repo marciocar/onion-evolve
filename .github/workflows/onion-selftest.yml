@@ -27,6 +27,8 @@ name: Onion Guard Selftest
 #     `base...head` (ops/testing/selftest-pr-selection.sh). Arquivo que o mapa não sabe classificar,
 #     ou diff que toca a bancada/infra (lint-selftest.sh, .github/workflows/*, ops/testing/*), cai na
 #     COMPLETA com o porquê no log. A label `ci:full` força a completa.
+#     A subida de vendor (`vendor/kg-ssot/**`) também cai na COMPLETA (SAC-1130, 2026-12-13): o pré-voo local
+#     dela roda só as famílias da kg-ssot, e o CI é o juiz único da completa.
 #   • push ao main: a bancada COMPLETA. Reprovou ⇒ alarme (issue de título fixo, commit culpado
 #     nomeado) e branch `revert/<sha12>` com PR de revert, SEM merge automático (o merge do revert é
 #     pelo caminho verificado, ops/pr-merge-verified.sh).
