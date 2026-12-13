@@ -3,7 +3,7 @@ branch: fix/preflight-vendor-selective
 pr: pendente
 date: 2026-12-13
 reviewed_diff_sha256: pendente
-reviewed_head: d9918a1d0
+reviewed_head: 1160980e8
 findings_total: 12
 findings_real: 12
 findings_blocking: 1
@@ -14,7 +14,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: refuter-1130 (code-reviewer, cópia mktemp só leitura; 3 passadas)
-nota: "A 1ª passada (5984e8e1a) aprovou com 7 achados não bloqueantes. A 2ª (518ec8678) REPROVOU: a 1ª cura do parser derrubava família no modo diff. A 3ª (b23ea5d65) aprovou com 1 nota."
+nota: "A 1ª passada (5984e8e1a) aprovou com 7 achados não bloqueantes. A 2ª (518ec8678) REPROVOU: a 1ª cura do parser derrubava família no modo diff. A 3ª (b23ea5d65) aprovou com 1 nota. Depois da 3ª, o contrato KG-SSOT do pr-finalize barrou um rótulo de 343 caracteres; a nota de superação saiu do rótulo (já estava na narrativa). Essa mudança o core conferiu (radar 0), não o refutador."
 ---
 
 # Passada adversarial: `fix/preflight-vendor-selective`
