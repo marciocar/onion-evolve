@@ -3,18 +3,18 @@ branch: feat/test-workers-from-lease
 pr: pendente
 date: 2026-12-12
 reviewed_diff_sha256: pendente
-reviewed_head: b284cdd9e
-findings_total: 17
-findings_real: 17
+reviewed_head: c96135f5e
+findings_total: 19
+findings_real: 19
 findings_blocking: 6
-tokens: 562000
-duration_min: 18
+tokens: 587000
+duration_min: 20
 findings_fixed: 12
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: cinco passadas de subagentes general-purpose isolados, com mandato de refutar e default REPROVADO, só leitura, cada uma em mktemp -d próprio sobre cópias (diff + helper + lease), sem tocar no repo; a 2ª, a 3ª, a 4ª e a 5ª leram o delta desde a anterior
-nota: "1ª passada REPROVOU (B1 CI auto-hospedado com nproc, B2 nx multiplicando). 2ª REPROVOU (B3 RUNNER_ENVIRONMENT herdado do runner, M1 mutante que quebrava em vez de mudar o número). 3ª APROVOU com N7/N8. A bancada real pelo lease abortou sob set -e (rc=$? no _tw_run), achado nosso e curado. 4ª REPROVOU (R4-1 envbad fora de condição). 5ª APROVOU b284cdd9e com R5-1 non-blocking. A bancada rodou pelo lease com o piso temporário do maestro (SAC-1156: RESUME 20, HIGH 25, SLOTS_MAX 1, PSI_HIGH 95, st > 50%). tokens = soma das cinco passadas medida no retorno dos subagentes; duration_min = soma das durações medidas."
+nota: "1ª passada REPROVOU (B1 CI auto-hospedado com nproc, B2 nx multiplicando). 2ª REPROVOU (B3 RUNNER_ENVIRONMENT herdado do runner, M1 mutante que quebrava em vez de mudar o número). 3ª APROVOU com N7/N8. A bancada real pelo lease abortou sob set -e (rc=$? no _tw_run), achado nosso e curado. 4ª REPROVOU (R4-1 envbad fora de condição). 5ª APROVOU b284cdd9e com R5-1 non-blocking. 6ª (sobre o delta c96135f5e, só comentário e prosa, provado por diff sem comentários) APROVOU com N1 e N2 non-blocking. A bancada rodou pelo lease com o piso temporário do maestro (SAC-1156: RESUME 20, HIGH 25, SLOTS_MAX 1, PSI_HIGH 95, st > 50%). tokens = soma das cinco passadas medida no retorno dos subagentes; duration_min = soma das durações medidas."
 ---
 
 # Passada adversarial: `feat/test-workers-from-lease`
@@ -56,6 +56,10 @@ bancada. Também corrigimos as contagens de KB (128 → 129) que o pre-commit ap
 | R5-1 | 5ª | non-blocking | helper AUSENTE mata a suíte no `cp` do preâmbulo | limite declarado (mesmo padrão de 17 `cp` de `${REPO_ROOT}/ops/` na bancada) |
 | ST | 3ª/core | non-blocking | sob roubo de CPU (st 67-70%) load e psi sobem juntos e o st não é lido | limite declarado na KB e no helper; leitura do st fica com SAC-1156 ou SAC-1137 |
 
+- 6ª passada (c96135f5e): o delta não muda comportamento (diff do script sem comentários vazio); lint da REGRA 36 e da REGRA 106 com 0 HARD; o helper sem lease dá 2 workers rc 0 e com lease 8 rc 0.
+  - (non-blocking) N1: sobra «No messaging» no comentário da l.9 do script; id federado público, não vazamento.
+  - (non-blocking) N2: o marcador «(core-only)» cai fora do token que qualifica no render da KB.
+
 ## Mutantes
 
 Cada mutante tem de dar o valor que prova a âncora, com rc 0:
@@ -78,6 +82,8 @@ A 3ª passada aplicou cada mutante no helper verdadeiro e viu o caso corresponde
 - **Recomendação, não teto duro:** o helper sugere o número; o cgroup e o `systemd-run` com CPUQuota são ato do maestro e da vps-ops.
 - **CPU por sessão:** o medidor fica com o SAC-1137.
 - **O lease no CI:** ele ainda passa direto em todo runner com `GITHUB_ACTIONS=true`, inclusive o auto-hospedado. É outra peça.
+
+- N1 e N2 da 6ª passada: texto, sem efeito no comportamento; curados fora deste PR no card SAC-1171 (gatilho: o próximo PR, caminho trivial), para não reabrir a passada.
 
 ## Os `confirmed` do grafo editado (REGRA 87)
 
