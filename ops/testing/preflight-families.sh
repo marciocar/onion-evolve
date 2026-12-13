@@ -21,27 +21,33 @@ SUT=".claude/validation/lint-selftest.sh"
 # POR QUÊ: decisão do maestro («Sim», opção b do SAC-1130): na subida de vendor/kg-ssot/ a bancada completa fica só
 # com o CI, e o pré-voo local roda as famílias alteradas mais as que exercitam a kg-ssot. A lista é DERIVADA, nunca
 # declarada à mão: grep no CORPO de cada run_<f>_selftests da bancada do ÍNDICE pelo vocabulário de quem chama a
-# kg-ssot (KGSSOT_RE abaixo: o caminho do vendor, um kg_*.py, o kg-radar, o kg-gate, o kg_vendor e o wrapper
-# kgssot-tools/kgssot_tools). Família nova que chama a kg-ssot já nasce no conjunto. Medido em 2026-12-13: 67 de 388
-# famílias, e entre elas a kg_projection, a que pegou no CI a quebra do #1815 (kg-ssot 4.61; run 46779105502).
-# LIMITE declarado: é grep de corpo, não fecho transitivo; família que só chama o lint (que chama a kg-ssot) fica fora.
+# kg-ssot (KGSSOT_RE abaixo: o caminho do vendor, um kg_*.py, um kg-*.sh do core (kg-trace, kg-projection,
+# kg-contract-check… executam o vendor), o kg-radar, o kg-gate, o kg_vendor e o wrapper kgssot-tools/kgssot_tools).
+# Família nova que chama a kg-ssot já nasce no conjunto. Medido em 2026-12-13: 97 de 388 famílias (68 antes do kg-*.sh,
+# que a passada isolada pediu ao achar door e pr_merge_verified fora), e entre elas a kg_projection, a que pegou no CI a
+# quebra do #1815 (kg-ssot 4.61; run 46779105502). O conjunto inclui a própria preflight_families (o corpo cita --kgssot).
+# LIMITE declarado: é grep de corpo, não fecho transitivo. Fica fora a família que chega à kg-ssot por indireção que o
+# vocabulário não nomeia: o lint-artifacts.sh (kg_backlog e kg_coverage entram por citarem kg-*.sh) ou outro script do
+# core que chame o vendor sem kg no nome.
 # A rede é a completa do CI no PR de vendor (selftest-pr-selection.sh, regra 2b).
 # EXIT: 0 com a lista (vírgulas) · 2 bancada ilegível, python que cai ou conjunto vazio (quem chama cai na completa).
-KGSSOT_RE='vendor/kg-ssot|kg_[a-z_]+\.py|kg-radar|kg-gate|kg_vendor|kgssot'
+KGSSOT_RE='vendor/kg-ssot|kg_[a-z_]+\.py|kg-[a-z-]+\.sh|kg-radar|kg-gate|kg_vendor|kgssot'
 if [ "${1:-}" = --kgssot ]; then
   _kb="$(git show ":${SUT}" 2>/dev/null)" || { echo "preflight-families --kgssot: não li a bancada do índice — não chuto" >&2; exit 2; }
   _ks="$(KRE="${KGSSOT_RE}" python3 -c '
 import os, re, sys
 rx = re.compile(os.environ["KRE"]); cur = None; body = []; out = []
 for l in sys.stdin.read().split("\n"):
+    # O corpo vai até o PRÓXIMO cabeçalho de família (ou outra função de topo, ou o fim), nunca até o 1º «}» na coluna 0:
+    # a passada isolada de 13/12 mediu 5 famílias cortadas por heredoc com «}» sozinho (moat_gate, radar_json_format,
+    # load_lease, env_exposure, shard_plan). Sobrar código de topo entre funções só põe família A MAIS: erra para o seguro.
+    if cur and re.match(r"^[A-Za-z_][A-Za-z0-9_]*\(\) \{", l):
+        if rx.search("\n".join(body)): out.append(cur)
+        cur = None
     m = re.match(r"^run_([a-z0-9_]+)_selftests\(\) \{", l)
     if m: cur, body = m.group(1), []; continue
-    # fecha só na linha que é EXATAMENTE «}» (achado do code-reviewer, 2026-12-13): uma string com «}» na coluna 0
-    # dentro da família cortava o corpo e podia esconder uma chamada à kg-ssot
-    if l.rstrip() == "}" and cur:
-        if rx.search("\n".join(body)): out.append(cur)
-        cur = None; continue
     if cur: body.append(l)
+if cur and rx.search("\n".join(body)): out.append(cur)
 print(",".join(sorted(out)))
 ' <<< "${_kb}")" || { echo "preflight-families --kgssot: a derivação caiu (python3) — não chuto" >&2; exit 2; }
   [ -n "${_ks}" ] || { echo "preflight-families --kgssot: nenhuma família casou ${KGSSOT_RE} — não chuto" >&2; exit 2; }
@@ -64,9 +70,11 @@ import os, re, sys
 lines = sys.stdin.read().split("\n")
 owner, cur = {}, None
 for i, l in enumerate(lines, 1):
+    # a família vai até o próximo cabeçalho de função de topo (o mesmo corte do --kgssot): heredoc com «}» na coluna 0
+    # não corta mais a atribuição; linha de topo entre funções fica com a família anterior (erra para o seguro)
+    if re.match(r"^[A-Za-z_][A-Za-z0-9_]*\(\) \{", l): cur = None
     m = re.match(r"^run_([a-z0-9_]+)_selftests\(\) \{", l)
     if m: cur = m.group(1)
-    elif l.rstrip() == "}" and cur: owner[i] = cur; cur = None; continue  # só a linha «}» fecha (SAC-1130)
     if cur: owner[i] = cur
 out = set()
 for row in os.environ["CH"].split("\n"):

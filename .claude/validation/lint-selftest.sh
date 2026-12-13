@@ -58690,30 +58690,46 @@ run_preflight_families_selftests() {
     rm -f "${_nmut}"
   else record_skip "preflight-families: (m) ops/testing/preflight-run.sh ausente (adotante) → pulado"; fi
   # (o) O CONJUNTO DA KG-SSOT É DERIVADO (SAC-1130): o preflight-families.sh --kgssot REAL lê o corpo de cada família.
-  #     Fixture: alfa chama o vendor, beta o kg-radar, gama nada ⇒ alfa,beta; bancada sem nenhuma ⇒ rc 2 (não chuta).
+  #     Fixture: alfa chama o vendor, beta o kg-radar, delta o kg-trace.sh (um kg-*.sh do core, achado da passada isolada
+  #     de 13/12), eps chama o vendor DEPOIS de um heredoc com «}» sozinho na coluna 0, gama nada ⇒ alfa,beta,delta,eps;
+  #     bancada sem nenhuma ⇒ rc 2 (não chuta).
   #     Real: a bancada viva devolve a kg_projection, a família que pegou no CI a quebra do #1815 (kg-ssot 4.61, run
   #     46779105502), e ao menos 40 famílias. MUTANTE (o-MUT): o vocabulário sem o caminho do vendor e sem os kg_*.py
   #     (o que a kg_projection usa) ⇒ a kg_projection sai do conjunto e (o) morde.
   local _od _oo _orc _real _rn
   _od="$(mktemp -d)"
   ( cd "${_od}" && git init -q -b main && mkdir -p .claude/validation \
-    && printf 'run_alfa_selftests() {\n  python3 vendor/kg-ssot/tools/kg_gate.py x\n}\nrun_beta_selftests() {\n  bash .claude/validation/kg-radar.sh y\n}\nrun_gama_selftests() {\n  echo nada\n}\n' > .claude/validation/lint-selftest.sh \
+    && printf 'run_alfa_selftests() {\n  python3 vendor/kg-ssot/tools/kg_gate.py x\n}\nrun_beta_selftests() {\n  bash .claude/validation/kg-radar.sh y\n}\nrun_delta_selftests() {\n  bash .claude/validation/kg-trace.sh z\n}\nrun_eps_selftests() {\n  cat <<EOF\n}\nEOF\n  python3 vendor/kg-ssot/tools/kg_x.py\n}\nrun_gama_selftests() {\n  echo nada\n}\n' > .claude/validation/lint-selftest.sh \
     && git add -A ) >/dev/null 2>&1
   _oo="$(cd "${_od}" && bash "${sut}" --kgssot 2>/dev/null)"
   ( cd "${_od}" && printf 'run_gama_selftests() {\n  echo nada\n}\n' > .claude/validation/lint-selftest.sh && git add -A ) >/dev/null 2>&1
   _orc=0; (cd "${_od}" && bash "${sut}" --kgssot >/dev/null 2>&1) || _orc=$?
   rm -rf "${_od}"
   _real="$(cd "${REPO_ROOT}" && bash "${sut}" --kgssot 2>/dev/null)"; _rn="$(tr ',' '\n' <<< "${_real}" | grep -c . || true)"
-  if [ "${_oo}" = "alfa,beta" ] && [ "${_orc}" = 2 ] && [[ ",${_real}," == *",kg_projection,"* ]] && [ "${_rn}" -ge 40 ]; then
-    record_pass "preflight-families: (o) --kgssot deriva do corpo (fixture ⇒ alfa,beta; nenhuma ⇒ rc 2); na bancada viva ${_rn} famílias, kg_projection (a do #1815) entre elas"
+  if [ "${_oo}" = "alfa,beta,delta,eps" ] && [ "${_orc}" = 2 ] && [[ ",${_real}," == *",kg_projection,"* ]] && [ "${_rn}" -ge 40 ]; then
+    record_pass "preflight-families: (o) --kgssot deriva do corpo (fixture ⇒ alfa,beta,delta,eps; nenhuma ⇒ rc 2); na bancada viva ${_rn} famílias, kg_projection (a do #1815) entre elas"
   else record_fail "preflight-families: (o) --kgssot" "fixture=[${_oo}] vazio-rc=${_orc} real=${_rn} famílias, kg_projection? $([[ ",${_real}," == *",kg_projection,"* ]] && echo sim || echo NÃO)"; fi
   local _omut; _omut="$(mktemp)"
-  sed "s#^KGSSOT_RE='vendor/kg-ssot|kg_\[a-z_\]+\\\\.py|#KGSSOT_RE='#" "${sut}" > "${_omut}"
+  sed "s#^KGSSOT_RE='vendor/kg-ssot|kg_\[a-z_\]+\\\\.py|kg-\[a-z-\]+\\\\.sh|#KGSSOT_RE='#" "${sut}" > "${_omut}"
   if cmp -s "${sut}" "${_omut}"; then record_fail "preflight-families: (o-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
   else
     local _orc2=0; _real="$(cd "${REPO_ROOT}" && bash "${_omut}" --kgssot 2>/dev/null)" || _orc2=$?
-    if [ "${_orc2}" = 0 ] && [ -n "${_real}" ] && [[ ",${_real}," != *",kg_projection,"* ]]; then record_pass "preflight-families: (o-MUT) sem o vendor e os kg_*.py no vocabulário a kg_projection sai do conjunto — (o) é load-bearing"
+    if [ "${_orc2}" = 0 ] && [ -n "${_real}" ] && [[ ",${_real}," != *",kg_projection,"* ]]; then record_pass "preflight-families: (o-MUT) sem o vendor, os kg_*.py e os kg-*.sh no vocabulário a kg_projection sai do conjunto — (o) é load-bearing"
     else record_fail "preflight-families: (o-MUT)" "o mutante ainda achou a kg_projection"; fi
+  fi
+  rm -f "${_omut}"
+  # (o2-MUT) o corpo volta a fechar no 1º «}» da coluna 0 ⇒ o heredoc de eps corta o corpo e eps sai do conjunto.
+  _omut="$(mktemp)"
+  sed 's#^    if cur and re.match(r"^\[A-Za-z_\]\[A-Za-z0-9_\]\*\\(\\) \\{", l):#    if cur and l.rstrip() == "}":#' "${sut}" > "${_omut}"
+  if cmp -s "${sut}" "${_omut}"; then record_fail "preflight-families: (o2-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
+  else
+    _od="$(mktemp -d)"
+    ( cd "${_od}" && git init -q -b main && mkdir -p .claude/validation \
+      && printf 'run_alfa_selftests() {\n  python3 vendor/kg-ssot/tools/kg_gate.py x\n}\nrun_eps_selftests() {\n  cat <<EOF\n}\nEOF\n  python3 vendor/kg-ssot/tools/kg_x.py\n}\n' > .claude/validation/lint-selftest.sh \
+      && git add -A ) >/dev/null 2>&1
+    _oo="$(cd "${_od}" && bash "${_omut}" --kgssot 2>/dev/null)"; rm -rf "${_od}"
+    if [ "${_oo}" = "alfa" ]; then record_pass "preflight-families: (o2-MUT) fechando no 1º «}» o heredoc corta o corpo e eps sai — o fim pelo próximo cabeçalho é load-bearing"
+    else record_fail "preflight-families: (o2-MUT)" "o mutante ainda achou [${_oo}]"; fi
   fi
   rm -f "${_omut}"
   unset -f _m_run
