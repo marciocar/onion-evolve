@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:cbd3caa7dbfd588a -->
+<!-- translation-of: docs/manual/05-tools.md sha256:9185e54327046d15 -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -386,7 +386,7 @@ commit (um grafo apagado não é arquivo staged, e o hook ainda tem de rodar), s
 
 ```yaml
 - repo: https://github.com/marciocar/kg-ssot
-  rev: kg-ssot-v4.73.0
+  rev: kg-ssot-v4.74.0
   hooks:
     - id: kg-gate-staged
 ```
@@ -2142,12 +2142,17 @@ precos.kg.yaml,PRECO_CONSULTA,"Consulta, por consulta respondida.",open,claim,us
   por `; `.
 - **Os formatos.** O `xlsx` tem uma aba por grafo de origem e, por último, a aba comparativa. A aba do grafo leva o
   nome do arquivo sem `.kg.yaml`, com os caracteres que o Excel recusa trocados, cortado em 31 caracteres e com um
-  sufixo quando dois nomes empatam. O apóstrofo na ponta sai, e `History`, nome que o Excel reserva, ganha um `_`. A aba
-  comparativa é ordenada pelo `--group-by <campo>` e se chama `Por <campo>`, ou se chama `Todos` sem ele (`By <field>` e
-  `All` na saída em inglês). O número é ordenado pelo valor, o texto em ordem natural, e o nó sem o campo vem por
-  último. O `csv` leva a aba comparativa, com a fórmula neutralizada por um apóstrofo, como no pacote. O `json` tem
-  schema próprio, `kg-ssot.audit-profile/1` (`spec/audit-profile.schema.json`). O `human` também vale. Os mesmos grafos
-  dão os mesmos bytes.
+  sufixo quando dois nomes empatam. O apóstrofo na ponta sai, e `History`, nome que o Excel reserva, ganha um `_`. A
+  aba comparativa é ordenada pelo `--group-by <campo>` e se chama `Por <campo>`, ou se chama `Todos` sem ele (`By
+  <field>` e `All` na saída em inglês). O número é ordenado pelo valor, o texto em ordem natural, e o nó sem o campo
+  vem por último. Desde a 4.74.0, no `xlsx` a célula é numérica quando o valor é um texto que casa com o decimal do
+  contrato (`"340.00"`, `"-5"`), com as casas do próprio texto no formato da célula (`0.00` para `"340.00"`, `0.000`
+  para `"0.105"`), e a planilha soma. O resto segue texto: o número YAML (`340.00` sem aspas, já lido como `340.0`),
+  `"1,5"`, `"1e3"`, o texto com zero à esquerda na parte inteira (`"007"`, `"00123"`, um código que perderia os zeros), o decimal com mais de 15 dígitos significativos (o que o Excel guarda) ou com mais de 30 casas (o
+  que o formato de número do Excel mostra) e a lista, como `tiers`, que é uma célula de texto só. O `csv` leva a aba
+  comparativa, com a fórmula neutralizada por um apóstrofo, como no pacote. O `json` tem schema próprio,
+  `kg-ssot.audit-profile/1` (`spec/audit-profile.schema.json`). O `human` também vale. Os mesmos grafos dão os mesmos
+  bytes.
 - **Falha fechada, e recusa o que não faz sentido.** O grafo que cita a chave do perfil e reprova no MUST dá rc 2, como
   no pacote, mesmo quando a falha derruba o próprio nó (um id duplicado). Duas chaves que caem na mesma coluna, como
   uma `"a.b"` literal ao lado de uma `a: {b: …}` aninhada, dão rc 2 em vez de perder uma delas. `--questionnaire`,

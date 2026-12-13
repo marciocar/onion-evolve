@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/04-contract.md sha256:58d9ed3e7468eeb9 -->
+<!-- translation-of: docs/manual/04-contract.md sha256:a96571c8797ca4bf -->
 # 4. O contrato
 
 [English](../04-contract.md) | **Português (Brasil)**
@@ -204,6 +204,7 @@ rótulo de versão próprio (v4.4 na 4.11.0, v4.5 na 4.12.0, v4.6 na 4.13.0, v4.
 | 4.29 | Contrato v4.15, sem mudança. O extra `rdf` lê a exportação PROV, e o `kg_prov_export.py --full` exporta o documento inteiro; na 4.29.1, a ponta de aresta malformada vai como literal |
 | 4.30 | Contrato v4.15, sem mudança. A skill de agente (`skills/kg-ssot/`, formato Agent Skills) e o marketplace de plugin do Claude Code |
 | 4.31 | Contrato v4.15, sem mudança. O site de documentação e a demo, publicados só no repositório público (`mirror_only`); na 4.31.1, o site renderiza os blocos de código |
+| 4.74 | Contrato v4.36, sem mudança. No `xlsx`, o `kg_audit --view profile` grava como célula numérica o texto que casa com o decimal do contrato, com as casas do texto no formato; o número YAML, o texto não decimal, o texto com zero à esquerda na parte inteira (`"007"`) e o decimal além de 15 dígitos significativos ou 30 casas seguem texto; o `csv` e o `json` não mudam: nenhum veredito muda (1087 casos) |
 | 4.73 | Contratos v4.35 e v4.36, só SHOULD: o item de tabela de preço `x_price_item`, um perfil de nó aberto cujo preço (`price`, `unit_amount`, `flat_amount`, também em `tiers`) é texto decimal e cujo `price_currency` é o código da ISO 4217 em maiúsculas, com o aviso `form.type|pattern.node.x_price_item.<campo>`; `external_truth` em texto não vazio sem `external_relation` alerta como `form.required.node.x_verification.external_relation`; local ao nó, então dívida herdada no gate do adotante, que agora conta cada ocorrência de um código no nó ao decidir a herança (1087 casos) |
 | 4.72 | Contrato v4.34, sem mudança. O `kg_audit --view profile --profile <chave>` dispõe qualquer perfil `x_` numa planilha derivada do grafo (uma linha por nó, uma coluna por chave; xlsx, csv, json com schema próprio, o `spec/audit-profile.schema.json`, e human), como uma tabela de preço: nenhum veredito muda (1068 casos) |
 | 4.71 | Contrato v4.34, só SHOULD: duas chaves opcionais no `x_verification`, `external_relation` (`third_party`, `organization` ou `self`) e `unresolved_reason`; o `form.exclusive.node.x_verification` sai, e `external_truth` com o verdict `unverifiable` e sem `unresolved_reason` alerta como `form.required.node.x_verification.unresolved_reason`; o `integrity.verification-diverged-without-third-party`; local ao nó, então dívida herdada no gate do adotante; o `kg_gate --staged` não quebra mais num grafo excluído que não pode ser lido (1068 casos) |

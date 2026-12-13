@@ -465,6 +465,16 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.73.0` to `kg-ssot-v4.74.0`, nothing is required for the gate: the contract (v4.36), its identity and
+the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. What changes is in the
+full release, outside the gate: in `xlsx`, `kg_audit --view profile` writes a value that is text matching the
+contract's decimal (`"340.00"`) as a numeric cell, with the text's own decimal places as the format, so a price table
+sums in the spreadsheet (manual, chapter 5). A YAML number, text that is not decimal, text with a leading zero in the integer part (`"007"`, a code that would lose its zeros) and a decimal beyond what Excel
+keeps (more than 15 significant digits or more than 30 decimal places) stay text; `csv` and `json` do not change. In
+the `gate` profile, `ADOPTING.md`, `spec/release.json` and the table `spec/kg-contract-identities.json` (which gains
+the tag 4.74.0 on the 4.36 identity) change, and the vendor brings no new file. Bring the release with
+`python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.74.0 --source https://github.com/marciocar/kg-ssot`.
+
 From `kg-ssot-v4.72.0` to `kg-ssot-v4.73.0`, contract v4.35 comes in, SHOULD only: no graph that
 passed fails, and no MUST verdict changes. The price table item gets a canonical node profile, `x_price_item`, with only
 the core that a decision sealed on 2026-12-11 settled (manual, chapter 4): `price`, `unit_amount` and `flat_amount`,
