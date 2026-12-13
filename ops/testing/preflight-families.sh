@@ -23,9 +23,11 @@ SUT=".claude/validation/lint-selftest.sh"
 # declarada à mão: grep no CORPO de cada run_<f>_selftests da bancada do ÍNDICE pelo vocabulário de quem chama a
 # kg-ssot (KGSSOT_RE abaixo: o caminho do vendor, um kg_*.py, um kg-*.sh do core (kg-trace, kg-projection,
 # kg-contract-check… executam o vendor), o kg-radar, o kg-gate, o kg_vendor e o wrapper kgssot-tools/kgssot_tools).
-# Família nova que chama a kg-ssot já nasce no conjunto. Medido em 2026-12-13: 97 de 388 famílias (68 antes do kg-*.sh,
+# Família nova que chama a kg-ssot já nasce no conjunto. Medido em 2026-12-13: 115 de 388 famílias (68 antes do kg-*.sh,
 # que a passada isolada pediu ao achar door e pr_merge_verified fora), e entre elas a kg_projection, a que pegou no CI a
-# quebra do #1815 (kg-ssot 4.61; run 46779105502). O conjunto inclui a própria preflight_families (o corpo cita --kgssot).
+# quebra do #1815 (kg-ssot 4.61; run 46779105502). Há INFLAÇÃO declarada, que custa tempo e nunca segurança: o corte no
+# próximo cabeçalho engole código de topo, e o kg-*.sh traz scripts que não chamam o vendor (só kg-trace,
+# kg-contract-check e kg-vocab-ci o citam). O conjunto inclui a própria preflight_families (o corpo cita --kgssot).
 # LIMITE declarado: é grep de corpo, não fecho transitivo. Fica fora a família que chega à kg-ssot por indireção que o
 # vocabulário não nomeia: o lint-artifacts.sh (kg_backlog e kg_coverage entram por citarem kg-*.sh) ou outro script do
 # core que chame o vendor sem kg no nome.
@@ -38,10 +40,11 @@ if [ "${1:-}" = --kgssot ]; then
 import os, re, sys
 rx = re.compile(os.environ["KRE"]); cur = None; body = []; out = []
 for l in sys.stdin.read().split("\n"):
-    # O corpo vai até o PRÓXIMO cabeçalho de família (ou outra função de topo, ou o fim), nunca até o 1º «}» na coluna 0:
-    # a passada isolada de 13/12 mediu 5 famílias cortadas por heredoc com «}» sozinho (moat_gate, radar_json_format,
-    # load_lease, env_exposure, shard_plan). Sobrar código de topo entre funções só põe família A MAIS: erra para o seguro.
-    if cur and re.match(r"^[A-Za-z_][A-Za-z0-9_]*\(\) \{", l):
+    # O corpo vai até o PRÓXIMO cabeçalho run_*_selftests (ou o fim), nunca até o 1º «}» na coluna 0 nem até qualquer
+    # «nome() {» na coluna 0: a passada isolada de 13/12 mediu 5 famílias cortadas por heredoc com «}» sozinho e, na
+    # cura seguinte, 11 «nome() {» de heredoc DENTRO de famílias. Código de topo entre famílias fica com a anterior: põe
+    # família A MAIS (custa tempo), nunca A MENOS.
+    if cur and re.match(r"^run_[a-z0-9_]+_selftests\(\) \{", l):
         if rx.search("\n".join(body)): out.append(cur)
         cur = None
     m = re.match(r"^run_([a-z0-9_]+)_selftests\(\) \{", l)
@@ -70,9 +73,8 @@ import os, re, sys
 lines = sys.stdin.read().split("\n")
 owner, cur = {}, None
 for i, l in enumerate(lines, 1):
-    # a família vai até o próximo cabeçalho de função de topo (o mesmo corte do --kgssot): heredoc com «}» na coluna 0
-    # não corta mais a atribuição; linha de topo entre funções fica com a família anterior (erra para o seguro)
-    if re.match(r"^[A-Za-z_][A-Za-z0-9_]*\(\) \{", l): cur = None
+    # a família vai até o próximo cabeçalho run_*_selftests (o mesmo corte do --kgssot): nem «}» nem «nome() {» de
+    # heredoc na coluna 0 cortam a atribuição; linha de topo entre famílias fica com a anterior (família a mais, nunca a menos)
     m = re.match(r"^run_([a-z0-9_]+)_selftests\(\) \{", l)
     if m: cur = m.group(1)
     if cur: owner[i] = cur

@@ -58691,7 +58691,7 @@ run_preflight_families_selftests() {
   else record_skip "preflight-families: (m) ops/testing/preflight-run.sh ausente (adotante) → pulado"; fi
   # (o) O CONJUNTO DA KG-SSOT É DERIVADO (SAC-1130): o preflight-families.sh --kgssot REAL lê o corpo de cada família.
   #     Fixture: alfa chama o vendor, beta o kg-radar, delta o kg-trace.sh (um kg-*.sh do core, achado da passada isolada
-  #     de 13/12), eps chama o vendor DEPOIS de um heredoc com «}» sozinho na coluna 0, gama nada ⇒ alfa,beta,delta,eps;
+  #     de 13/12), eps chama o vendor DEPOIS de um heredoc com «foo() {» e «}» na coluna 0, gama nada ⇒ alfa,beta,delta,eps;
   #     bancada sem nenhuma ⇒ rc 2 (não chuta).
   #     Real: a bancada viva devolve a kg_projection, a família que pegou no CI a quebra do #1815 (kg-ssot 4.61, run
   #     46779105502), e ao menos 40 famílias. MUTANTE (o-MUT): o vocabulário sem o caminho do vendor e sem os kg_*.py
@@ -58699,7 +58699,7 @@ run_preflight_families_selftests() {
   local _od _oo _orc _real _rn
   _od="$(mktemp -d)"
   ( cd "${_od}" && git init -q -b main && mkdir -p .claude/validation \
-    && printf 'run_alfa_selftests() {\n  python3 vendor/kg-ssot/tools/kg_gate.py x\n}\nrun_beta_selftests() {\n  bash .claude/validation/kg-radar.sh y\n}\nrun_delta_selftests() {\n  bash .claude/validation/kg-trace.sh z\n}\nrun_eps_selftests() {\n  cat <<EOF\n}\nEOF\n  python3 vendor/kg-ssot/tools/kg_x.py\n}\nrun_gama_selftests() {\n  echo nada\n}\n' > .claude/validation/lint-selftest.sh \
+    && printf 'run_alfa_selftests() {\n  python3 vendor/kg-ssot/tools/kg_gate.py x\n}\nrun_beta_selftests() {\n  bash .claude/validation/kg-radar.sh y\n}\nrun_delta_selftests() {\n  bash .claude/validation/kg-trace.sh z\n}\nrun_eps_selftests() {\n  cat <<EOF\nfoo() {\n}\nEOF\n  python3 vendor/kg-ssot/tools/kg_x.py\n}\nrun_gama_selftests() {\n  echo nada\n}\n' > .claude/validation/lint-selftest.sh \
     && git add -A ) >/dev/null 2>&1
   _oo="$(cd "${_od}" && bash "${sut}" --kgssot 2>/dev/null)"
   ( cd "${_od}" && printf 'run_gama_selftests() {\n  echo nada\n}\n' > .claude/validation/lint-selftest.sh && git add -A ) >/dev/null 2>&1
@@ -58720,18 +58720,57 @@ run_preflight_families_selftests() {
   rm -f "${_omut}"
   # (o2-MUT) o corpo volta a fechar no 1º «}» da coluna 0 ⇒ o heredoc de eps corta o corpo e eps sai do conjunto.
   _omut="$(mktemp)"
-  sed 's#^    if cur and re.match(r"^\[A-Za-z_\]\[A-Za-z0-9_\]\*\\(\\) \\{", l):#    if cur and l.rstrip() == "}":#' "${sut}" > "${_omut}"
+  sed 's#^    if cur and re.match(r"^run_\[a-z0-9_\]+_selftests\\(\\) \\{", l):#    if cur and l.rstrip() == "}":#' "${sut}" > "${_omut}"
   if cmp -s "${sut}" "${_omut}"; then record_fail "preflight-families: (o2-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
   else
     _od="$(mktemp -d)"
     ( cd "${_od}" && git init -q -b main && mkdir -p .claude/validation \
-      && printf 'run_alfa_selftests() {\n  python3 vendor/kg-ssot/tools/kg_gate.py x\n}\nrun_eps_selftests() {\n  cat <<EOF\n}\nEOF\n  python3 vendor/kg-ssot/tools/kg_x.py\n}\n' > .claude/validation/lint-selftest.sh \
+      && printf 'run_alfa_selftests() {\n  python3 vendor/kg-ssot/tools/kg_gate.py x\n}\nrun_eps_selftests() {\n  cat <<EOF\nfoo() {\n}\nEOF\n  python3 vendor/kg-ssot/tools/kg_x.py\n}\n' > .claude/validation/lint-selftest.sh \
       && git add -A ) >/dev/null 2>&1
     _oo="$(cd "${_od}" && bash "${_omut}" --kgssot 2>/dev/null)"; rm -rf "${_od}"
     if [ "${_oo}" = "alfa" ]; then record_pass "preflight-families: (o2-MUT) fechando no 1º «}» o heredoc corta o corpo e eps sai — o fim pelo próximo cabeçalho é load-bearing"
     else record_fail "preflight-families: (o2-MUT)" "o mutante ainda achou [${_oo}]"; fi
   fi
   rm -f "${_omut}"
+  # (o3-MUT) o corpo fecha em QUALQUER «nome() {» da coluna 0 (a 1ª cura, REPROVADA pela passada isolada de 13/12) ⇒
+  #   o «foo() {» do heredoc de eps corta o corpo antes da chamada ao vendor e eps sai.
+  _omut="$(mktemp)"
+  sed 's#^    if cur and re.match(r"^run_\[a-z0-9_\]+_selftests\\(\\) \\{", l):#    if cur and re.match(r"^[A-Za-z_][A-Za-z0-9_]*\\(\\) \\{", l):#' "${sut}" > "${_omut}"
+  if cmp -s "${sut}" "${_omut}"; then record_fail "preflight-families: (o3-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
+  else
+    _od="$(mktemp -d)"
+    ( cd "${_od}" && git init -q -b main && mkdir -p .claude/validation \
+      && printf 'run_alfa_selftests() {\n  python3 vendor/kg-ssot/tools/kg_gate.py x\n}\nrun_eps_selftests() {\n  cat <<EOF\nfoo() {\n}\nEOF\n  python3 vendor/kg-ssot/tools/kg_x.py\n}\n' > .claude/validation/lint-selftest.sh \
+      && git add -A ) >/dev/null 2>&1
+    _oo="$(cd "${_od}" && bash "${_omut}" --kgssot 2>/dev/null)"; rm -rf "${_od}"
+    if [ "${_oo}" = "alfa" ]; then record_pass "preflight-families: (o3-MUT) cortando em qualquer «nome() {» o heredoc corta eps — o corte só no próximo run_*_selftests é load-bearing"
+    else record_fail "preflight-families: (o3-MUT)" "o mutante ainda achou [${_oo}]"; fi
+  fi
+  rm -f "${_omut}"
+  # (a2) MODO DIFF: linha mudada DEPOIS de um heredoc com «foo() {» e «}» na coluna 0 continua sendo da família (a
+  #   passada isolada de 13/12 mediu 2343 linhas da bancada viva que a 1ª cura deixava sem dona). (a2-MUT) o corte
+  #   em qualquer «nome() {» ⇒ a família some da seleção.
+  _a2() {  # <sut> → a saída do seletor no fixture
+    local dd; dd="$(mktemp -d)"
+    ( cd "${dd}" && git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p .claude/validation \
+      && printf 'run_alfa_selftests() {\n  echo a\n}\nrun_beta_selftests() {\n  cat <<EOF\nfoo() {\n}\nEOF\n  echo b\n}\n' > .claude/validation/lint-selftest.sh \
+      && git add -A && git commit -qm base && git update-ref refs/remotes/origin/main HEAD \
+      && git checkout -qb pr && sed -i 's/echo b/echo B mudou/' .claude/validation/lint-selftest.sh && git add -A ) >/dev/null 2>&1
+    (cd "${dd}" && bash "$1" 2>&1) || true; rm -rf "${dd}"
+  }
+  out="$(_a2 "${sut}")"
+  if grep -q 'beta' <<< "${out}" && ! grep -q 'alfa' <<< "${out}"; then
+    record_pass "preflight-families: (a2) modo diff: linha depois de «foo() {» e «}» de heredoc segue com a família (beta)"
+  else record_fail "preflight-families: (a2)" "saída: ${out}"; fi
+  _omut="$(mktemp)"
+  sed 's#^    if m: cur = m.group(1)$#    if m: cur = m.group(1)\n    elif re.match(r"^[A-Za-z_][A-Za-z0-9_]*\\(\\) \\{", l): cur = None#' "${sut}" > "${_omut}"
+  if cmp -s "${sut}" "${_omut}"; then record_fail "preflight-families: (a2-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
+  else
+    out="$(_a2 "${_omut}")"
+    if ! grep -q 'beta' <<< "${out}"; then record_pass "preflight-families: (a2-MUT) cortando em qualquer «nome() {» a beta some da seleção — (a2) é load-bearing"
+    else record_fail "preflight-families: (a2-MUT)" "o mutante ainda achou beta: ${out}"; fi
+  fi
+  rm -f "${_omut}"; unset -f _a2
   unset -f _m_run
 
   # (c..f) A PORTA MINI (2026-11-06, tarefa #31): #1497 e #1501 reprovaram no CI na door_mini (a) por ponteiro
