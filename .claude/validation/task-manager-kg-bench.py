@@ -479,6 +479,47 @@ def c_parity(tm):
     return None if not bad else f"REGRA 104 vermelha para o kg: {bad[0][:160]}"
 
 
+def _kgnv_tree(tm):
+    """A árvore SEM vendor/kg-ssot (o adotante e a porta), copiada da árvore sob teste: tm.sh, env-check.sh e o kg."""
+    dst = tempfile.mkdtemp(dir=SCRATCH)
+    t = os.path.join(dst, ".claude", "utils", "task-manager")
+    os.makedirs(os.path.join(t, "adapters"))
+    for n in ("tm.sh", "env-check.sh"):
+        shutil.copy2(os.path.join(tm, n), os.path.join(t, n))
+    for n in ("kg.py", "kg.capabilities.tsv"):
+        shutil.copy2(os.path.join(tm, "adapters", n), os.path.join(t, "adapters", n))
+    return dst, t
+
+
+def c_novendor(tm):
+    """Sem a kg-ssot vendorizada (SAC-1191): --capabilities com ambiente limpo sai rc 0 com a lista declarada, a REGRA
+    104 fica verde na árvore, e o verbo real sai rc 2 nomeando a kg-ssot, sem traceback."""
+    dst, t = _kgnv_tree(tm)
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "/tmp"), "LC_ALL": "C"}
+    p = subprocess.run(["python3", "-I", "-B", os.path.join(t, "adapters", "kg.py"), "--capabilities"],
+                       capture_output=True, text=True, env=env, timeout=30, cwd=SCRATCH)
+    if p.returncode != 0:
+        return f"--capabilities sem a kg-ssot saiu rc {p.returncode}, esperado 0: {p.stderr.strip()[:100]}"
+    verbs = set(p.stdout.split())
+    decl = set()
+    with open(os.path.join(t, "adapters", "kg.capabilities.tsv"), encoding="utf-8") as fh:
+        for line in fh:
+            f = line.rstrip("\n").split("\t")
+            if len(f) > 2 and f[2] == "implemented":
+                decl.add(f[0])
+    if not verbs or verbs != decl:
+        return f"--capabilities sem a kg-ssot listou {sorted(verbs)[:4]}…, e o tsv declara {len(decl)} implementados"
+    q = subprocess.run(["bash", os.path.join(ROOT, ".claude", "validation", "task-manager-executable-check.sh"), dst,
+                        "--format", "tsv"], capture_output=True, text=True, timeout=120)
+    bad = [line for line in q.stdout.splitlines() if "/kg." in line]
+    if bad:
+        return f"REGRA 104 vermelha para o kg sem a kg-ssot: {bad[0][:140]}"
+    rc, _, err = run(t, new_root(), "item.list")
+    if rc != 2 or "kg-ssot" not in err or "Traceback" in err:
+        return f"item.list sem a kg-ssot saiu rc {rc} ({err[-100:]}), esperado 2 nomeando a kg-ssot, sem traceback"
+    return None
+
+
 CASES = [
     ("create", "item.create grava o card no grafo, lido por fora do adapter, e o armazém passa no contrato e no gate", c_create),
     ("roundtrip", "ida e volta sem perda: create + comment.add voltam iguais no item.read, no item.list e no grafo", c_roundtrip),
@@ -494,6 +535,7 @@ CASES = [
     ("filters", "item.list filtra por --state, --project e --older-than-days", c_filters),
     ("body", "comment.add por --body-file e depois de --; arquivo não UTF-8 sai rc 2 sem traceback", c_body),
     ("parity", "REGRA 104 verde para o kg (executável e declaração listam os mesmos verbos)", c_parity),
+    ("novendor", "sem a kg-ssot vendorizada: --capabilities rc 0 com a lista, REGRA 104 verde, verbo real rc 2 sem traceback", c_novendor),
 ]
 
 # (âncora no kg.py, substituição, caso que TEM de reprovar)
@@ -538,6 +580,14 @@ MUTANTS = [
     ('        print("\\n".join(CAPABILITIES))', '        print("\\n".join(CAPABILITIES + ["item.archive"]))', "parity"),
     ('               "edges": [{"from": nid, "to": f"{nid}_BOARD", "edge_type": "TRACES_TO"}]}',
      '               "edges": []}', "create"),
+    # SAC-1191: o armazém carrega depois do --capabilities. O defeito de volta (import no topo do módulo), a carga antes
+    # do --capabilities e o verbo real sem carga mordem o (novendor).
+    ('kg_store = yaml = LOADER = None\n',
+     'kg_store = yaml = LOADER = None\nsys.path.insert(0, str(REPO / "vendor" / "kg-ssot" / "tools"))\nimport kg_store\n',
+     "novendor"),
+    ('def main(argv):\n    if argv[:1] == ["--capabilities"]:',
+     'def main(argv):\n    load_store()\n    if argv[:1] == ["--capabilities"]:', "novendor"),
+    ('        return 2\n    load_store()\n    try:\n', '        return 2\n    try:\n', "novendor"),
 ]
 
 

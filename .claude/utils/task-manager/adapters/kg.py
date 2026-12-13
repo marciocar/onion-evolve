@@ -39,14 +39,26 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[3]
-sys.path.insert(0, str(REPO / "vendor" / "kg-ssot" / "tools"))
-try:
-    import kg_store  # noqa: E402
-    import yaml  # noqa: E402
-except ImportError as _exc:  # repo sem a kg-ssot vendorizada (porta, adotante) ou sem PyYAML: configuração, rc 2
-    print(f"tm(kg): o provider kg exige a kg-ssot vendorizada em {REPO / 'vendor' / 'kg-ssot'} e o PyYAML; "
-          f"faltou: {_exc.name or _exc}", file=sys.stderr)
-    sys.exit(2)
+# O armazém (kg_store da kg-ssot) e o PyYAML carregam TARDE, no main() e só para os verbos reais (SAC-1191): o
+# --capabilities é a lista do executável, local e sem dependência, e a REGRA 104 o roda também no adotante e na porta
+# sem vendor/kg-ssot/tools. Carregado no topo, o --capabilities saía rc 2 lá e a REGRA 104 reprovava.
+kg_store = yaml = LOADER = None
+
+
+def load_store():
+    """Carrega kg_store e yaml nos globais; sem a kg-ssot vendorizada ou sem PyYAML sai rc 2 (configuração)."""
+    global kg_store, yaml, LOADER
+    sys.path.insert(0, str(REPO / "vendor" / "kg-ssot" / "tools"))
+    try:
+        import kg_store as _kg_store
+        import yaml as _yaml
+    except ImportError as exc:  # repo sem a kg-ssot vendorizada (porta, adotante) ou sem PyYAML: configuração, rc 2
+        print(f"tm(kg): o provider kg exige a kg-ssot vendorizada em {REPO / 'vendor' / 'kg-ssot'} e o PyYAML; "
+              f"faltou: {exc.name or exc}", file=sys.stderr)
+        sys.exit(2)
+    kg_store, yaml = _kg_store, _yaml
+    LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
 
 CAPABILITIES = ["item.create", "item.read", "item.update", "item.list", "hierarchy.subtask_create",
                 "hierarchy.subtask_list", "status.transition", "comment.add", "comment.list", "search.query",
@@ -58,7 +70,6 @@ SHA_RE = re.compile(r"[0-9a-f]{64}")
 NUM_RE = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 KEY_RE = re.compile(r"^KG-([1-9][0-9]{0,8})$")
 NAME_RE = re.compile(r"^cards/kg-([1-9][0-9]{0,8})\.kg\.yaml$")
-LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
 class TmError(Exception):
@@ -542,6 +553,7 @@ def main(argv):
         print(f"tm(kg): verbo '{argv[0] if argv else ''}' não implementado (verbos: {', '.join(CAPABILITIES)})",
               file=sys.stderr)
         return 2
+    load_store()
     try:
         out = VERBS[argv[0]](argv[1:])
     except TmError as exc:
