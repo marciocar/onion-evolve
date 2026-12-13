@@ -36561,6 +36561,8 @@ _df_make_repo() {
   printf '%s\n' '# ident' 'O campo foo_latest e o arquivo pulse-latest.meta, em v1/latest.'     > "${kc}/ident.md"
   printf '%s\n' '# prosa' 'Use a versão latest do pacote.'                                       > "${kc}/prosa.md"
   printf '%s\n' '# fimfrase' 'O canal recomendado hoje é o latest.'                             > "${kc}/fimfrase.md"
+  printf '%s\n' '# identesq' 'O pulse-latest acende hoje.'                                     > "${kc}/identesq.md"
+  printf '%s\n' '# identdir' 'O canal latest-stable e o arquivo latest.tsv, fora de crase.'    > "${kc}/identdir.md"
   { for f in fresh missing passivo malformed future stale nosource; do
       printf 'docs/knowledge-base/concepts/%s.md\n' "$f"; done; } > "${d}/.claude/validation/df-list.txt"
   printf '# baseline\ndocs/knowledge-base/concepts/passivo.md\n' > "${d}/.claude/validation/doctrine-freshness-baseline.txt"
@@ -36642,6 +36644,13 @@ run_doctrine_freshness_selftests() {
   if _df_has "${out}" SOFT LEXICAL 'docs/knowledge-base/concepts/ident\.md'; then
     record_fail "doctrine: identificador" "'latest' colado a - _ . / (foo_latest, pulse-latest.meta) foi flagado"
   else record_pass "doctrine: (NÍVEL B identificador) foo_latest / pulse-latest.meta / v1/latest em prosa → NÃO flaga"; fi
+  # cada lado da borda tem o seu caso (achado 3 do refutador do SAC-1186): o '-' só à esquerda e o identificador só à direita
+  if _df_has "${out}" SOFT LEXICAL 'docs/knowledge-base/concepts/identesq\.md'; then
+    record_fail "doctrine: identificador à esquerda" "'pulse-latest' (só a borda esquerda) foi flagado"
+  else record_pass "doctrine: (NÍVEL B identificador à esquerda) pulse-latest → NÃO flaga"; fi
+  if _df_has "${out}" SOFT LEXICAL 'docs/knowledge-base/concepts/identdir\.md'; then
+    record_fail "doctrine: identificador à direita" "'latest-stable' / 'latest.tsv' (só a borda direita) foi flagado"
+  else record_pass "doctrine: (NÍVEL B identificador à direita) latest-stable / latest.tsv → NÃO flaga"; fi
   _df_has "${out}" SOFT LEXICAL 'docs/knowledge-base/concepts/prosa\.md' \
     && record_pass "doctrine: (NÍVEL B) «a versão latest» em prosa sem verified_at → segue SOFT LEXICAL" \
     || record_fail "doctrine: prosa" "a cura afrouxou demais: 'a versão latest' em prosa deixou de acender LEXICAL"

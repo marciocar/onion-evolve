@@ -69,8 +69,9 @@
 #     · doc FORA da lista, SEM verified_at, contendo TOKEN GATILHO (enumerados abaixo)
 #       → SOFT (LEXICAL) "usa linguagem sensível-ao-tempo sem verified_at, é snapshot?".
 #       Convenção-COM-rede: pega o que a lista dura ainda não enumerou, sem reprovar.
-#       NÃO lê: cerca ```, trecho em crase, nem token colado a - _ . / (identificador ou caminho;
-#       o ponto de fim de frase não conta). Corte do falso-positivo de campo SAC-1186.
+#       NÃO lê: cerca ```, trecho em crase, nem token colado a - _ . / OU a letra ou número (identificador,
+#       caminho ou palavra maior: «atualizada» não é «atual»; o ponto de fim de frase não conta).
+#       Corte do falso-positivo de campo SAC-1186.
 #
 # ---------------------------------------------------------------------------
 # (3) RELÓGIO (pressuposto) — REUSA a lógica de a2a-verify.sh
@@ -491,7 +492,10 @@ if [ -d "${KB_ROOT}" ]; then
     # desloca o pareamento e esconde a prosa até a crase seguinte; itálico com sublinhado (_latest_)
     # conta como identificador (0 ocorrências na KB em 2026-12-13); crase dupla (``latest``) ainda
     # acende (lado conservador); dois gatilhos separados por UM espaço saem como um só no relato (o
-    # doc acende do mesmo jeito).
+    # doc acende do mesmo jeito). A borda de letra/número é limite de palavra: «A versão atualizada é a 4.2.»
+    # acendia em origin/main por «versão atual» dentro de «atualizada» e agora não acende. Também calam (0 na KB
+    # em 2026-12-13, refutador do SAC-1186): __latest__, latest/estável, atual-estável, «latest.Depois» (ponto
+    # sem espaço) e v1.latest.
     hits="$(awk '/^[[:space:]]*```/{c=!c; next} !c' "${abs}" 2>/dev/null \
              | sed -E 's/`[^`]*`//g' \
              | grep -ioE "(^|[^-_./[:alnum:]])(${_re})([^-_./[:alnum:]]|[.]([^[:alnum:]]|$)|$)" 2>/dev/null \
