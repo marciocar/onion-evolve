@@ -58578,66 +58578,120 @@ run_preflight_families_selftests() {
     else record_fail "preflight-families: (l)" "com fixtures=[${_l1}] sem=[${_l2}]"; fi
     rm -rf "${d}"
   else record_skip "preflight-families: (l) ops/testing/preflight-run.sh ausente (adotante) → pulado"; fi
-  # (m) SUBIDA DE VENDOR COMPRA A COMPLETA (SAC-647, 2026-12-02): o #1815 subiu a kg-ssot para a 4.61, o pré-voo rodou
-  #     6 de 188 famílias e a quebra só apareceu no CI. Diff que toca vendor/kg-ssot/ ⇒ a bancada sem --families (a
-  #     completa), dizendo o porquê; diff fora dele segue seletivo. O preflight-run.sh é o REAL; seletor e bancada são
-  #     de mentira. MUTANTE: o caminho do vendor trocado no pathspec deixa a subida seletiva — (m) morde.
-  _m_run() {  # $1=preflight-run.sh $2=arquivo stageado [$3=1: ONION_SELFTEST_FULL=1] → "args|disse-o-porquê"
+  # (m) SUBIDA DE VENDOR: AS FAMÍLIAS DA KG-SSOT, E A COMPLETA É DO CI (SAC-1130, 2026-12-13; supera o (m) do SAC-647,
+  #     2026-12-02, em que a subida comprava a completa local). Diff que toca vendor/kg-ssot/ ⇒ a bancada com
+  #     --families <alteradas + as da kg-ssot> --jobs auto, dizendo «a completa é do CI»; diff fora dele segue seletivo,
+  #     sem as da kg-ssot. O preflight-run.sh é o REAL; seletor e bancada são de mentira (o seletor de mentira responde ao
+  #     --kgssot com kg_alfa,kg_projection; $3=derivfail o faz cair, $3=nobase tira a base do diff).
+  #     MUTANTES: (m-MUT) o caminho do vendor trocado no pathspec ⇒ a subida não soma as da kg-ssot; (m-MUT2) a soma
+  #     das famílias da kg-ssot tirada ⇒ a kg_projection some da seleção. Os dois mordem (m).
+  _m_run() {  # $1=preflight-run.sh $2=arquivo stageado [$3=1|derivfail|nobase] → "args|disse-vendor|disse-CI"
     local _md _a; _md="$(mktemp -d)"
     (
       cd "${_md}" && git init -q -b main && mkdir -p ops/testing .claude/validation vendor/kg-ssot/tools && cp "$1" ops/testing/preflight-run.sh
-      printf '#!/bin/bash\necho shell_pipefail_robustness\n' > ops/testing/preflight-families.sh
+      if [ "${3:-}" = derivfail ]; then
+        printf '#!/bin/bash\n[ "$1" = --kgssot ] && exit 2\necho shell_pipefail_robustness\n' > ops/testing/preflight-families.sh
+      else
+        printf '#!/bin/bash\n[ "$1" = --kgssot ] && { echo kg_alfa,kg_projection; exit 0; }\necho shell_pipefail_robustness\n' > ops/testing/preflight-families.sh
+      fi
       printf '#!/bin/bash\necho "$*" >> "%s/args"\necho "Passaram : 1"\n' "${_md}" > .claude/validation/lint-selftest.sh
       echo v1 > vendor/kg-ssot/tools/kg_gate.py && echo a > outro.txt
-      git add -A && git -c user.email=t@t -c user.name=t commit -qm base && git update-ref refs/remotes/origin/main HEAD
+      git add -A && git -c user.email=t@t -c user.name=t commit -qm base
+      [ "${3:-}" = nobase ] && git branch -m main base-sem-main || git update-ref refs/remotes/origin/main HEAD
       git switch -q -c feat/x && echo v2 > "$2" && git add -- "$2"
     ) >/dev/null 2>&1
-    local _mo; _mo="$(cd "${_md}" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL ${3:+ONION_SELFTEST_FULL=1} bash ops/testing/preflight-run.sh 2>&1)"
+    local _mo; _mo="$(cd "${_md}" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL $( [ "${3:-}" = 1 ] && echo ONION_SELFTEST_FULL=1) bash ops/testing/preflight-run.sh 2>&1)"
     # separador '|', não tab: a completa SERIAL (o motor antes do SAC-1126, e o mutante (n-MUT)) não passa argumento,
     # vira FULL aqui, e o campo vazio sumiria no IFS de branco. Bancada que não rodou não grava args e sai NORAN, nunca
     # a completa por omissão.
-    printf '%s|%s\n' "$( [ -f "${_md}/args" ] && { _a="$(sed -n 1p "${_md}/args")"; printf '%s' "${_a:-FULL}"; } || printf NORAN)" "$(grep -q 'toca vendor/kg-ssot/' <<< "${_mo}" && echo sim || echo nao)"
+    printf '%s|%s|%s\n' "$( [ -f "${_md}/args" ] && { _a="$(sed -n 1p "${_md}/args")"; printf '%s' "${_a:-FULL}"; } || printf NORAN)" \
+      "$(grep -q 'toca vendor/kg-ssot/' <<< "${_mo}" && echo sim || echo nao)" "$(grep -q 'a completa é do CI' <<< "${_mo}" && echo sim || echo nao)"
     rm -rf "${_md}"
   }
   if [ -f "${_run}" ]; then
-    local _ma _mw _mca _mcw
-    IFS='|' read -r _ma _mw < <(_m_run "${_run}" vendor/kg-ssot/tools/kg_gate.py)
-    IFS='|' read -r _mca _mcw < <(_m_run "${_run}" outro.txt)
-    # desde o SAC-1126 a completa vai em faixas: sem --families e COM --jobs auto (antes, sem argumento nenhum)
-    if [ "${_ma}" = "--jobs auto" ] && [ "${_mw}" = sim ] && [[ "${_mca}" == *"--families shell_pipefail_robustness"* ]] && [ "${_mcw}" = nao ]; then
-      record_pass "preflight-families: (m) diff em vendor/kg-ssot/ ⇒ pré-voo COMPLETO em faixas (--jobs auto), dizendo o porquê; fora dele segue seletivo"
-    else record_fail "preflight-families: (m) subida de vendor" "vendor=[${_ma}] disse=${_mw} · fora=[${_mca}] disse=${_mcw}"; fi
+    local _ma _mw _mc _mca _mcw _mcc
+    IFS='|' read -r _ma _mw _mc < <(_m_run "${_run}" vendor/kg-ssot/tools/kg_gate.py)
+    IFS='|' read -r _mca _mcw _mcc < <(_m_run "${_run}" outro.txt)
+    if [ "${_ma}" = "--families shell_pipefail_robustness,kg_alfa,kg_projection --jobs auto" ] && [ "${_mw}" = sim ] && [ "${_mc}" = sim ] \
+       && [[ "${_mca}" == *"--families shell_pipefail_robustness"* ]] && [[ "${_mca}" != *kg_projection* ]] && [ "${_mcw}" = nao ]; then
+      record_pass "preflight-families: (m) diff em vendor/kg-ssot/ ⇒ as alteradas + as da kg-ssot (kg_projection inclusa) em faixas, «a completa é do CI»; fora dele segue seletivo sem elas"
+    else record_fail "preflight-families: (m) subida de vendor" "vendor=[${_ma}] disse=${_mw}/${_mc} · fora=[${_mca}] disse=${_mcw}"; fi
+    # (m2) FAIL-CLOSED: a derivação da kg-ssot caiu ⇒ a completa local; sem base para ler o diff ⇒ a completa local
+    local _fa _fw _fc _ba _bw _bc _bo
+    IFS='|' read -r _fa _fw _fc < <(_m_run "${_run}" vendor/kg-ssot/tools/kg_gate.py derivfail)
+    IFS='|' read -r _ba _bw _bc < <(_m_run "${_run}" vendor/kg-ssot/tools/kg_gate.py nobase)
+    if [ "${_fa}" = "--jobs auto" ] && [ "${_fw}" = sim ] && [ "${_ba}" = "--jobs auto" ]; then
+      record_pass "preflight-families: (m2) conjunto da kg-ssot que não deriva, ou diff que não se lê (sem base) ⇒ a completa local (fail-closed)"
+    else record_fail "preflight-families: (m2) fail-closed" "derivfail=[${_fa}] disse=${_fw} · nobase=[${_ba}]"; fi
     local _mmut; _mmut="$(mktemp)"
     sed 's#-- vendor/kg-ssot/ 2>#-- vendor/kg-ssot-MUT/ 2>#' "${_run}" > "${_mmut}"
     if cmp -s "${_run}" "${_mmut}"; then record_fail "preflight-families: (m-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
     else
-      IFS='|' read -r _ma _mw < <(_m_run "${_mmut}" vendor/kg-ssot/tools/kg_gate.py)
-      if [[ "${_ma}" == *--families* ]]; then record_pass "preflight-families: (m-MUT) sem o desvio do vendor a subida roda seletiva — (m) é load-bearing"
-      else record_fail "preflight-families: (m-MUT)" "o mutante ainda pediu a completa: [${_ma}]"; fi
+      IFS='|' read -r _ma _mw _mc < <(_m_run "${_mmut}" vendor/kg-ssot/tools/kg_gate.py)
+      if [[ "${_ma}" != *kg_projection* ]]; then record_pass "preflight-families: (m-MUT) sem o desvio do vendor a subida não soma as da kg-ssot — (m) é load-bearing"
+      else record_fail "preflight-families: (m-MUT)" "o mutante ainda somou a kg-ssot: [${_ma}]"; fi
+    fi
+    sed 's#printf .%s,%s\\n. "${fams}" "${kfams}"#printf "%s,%s\\n" "${fams}" ""#' "${_run}" > "${_mmut}"
+    if cmp -s "${_run}" "${_mmut}"; then record_fail "preflight-families: (m-MUT2) setup" "a mutação não foi aplicada (âncora mudou?)"
+    else
+      IFS='|' read -r _ma _mw _mc < <(_m_run "${_mmut}" vendor/kg-ssot/tools/kg_gate.py)
+      if [[ "${_ma}" != *kg_projection* ]]; then record_pass "preflight-families: (m-MUT2) sem somar as famílias da kg-ssot a kg_projection (a que pegou o #1815) sai da seleção — (m) é load-bearing"
+      else record_fail "preflight-families: (m-MUT2)" "o mutante ainda trouxe a kg_projection: [${_ma}]"; fi
     fi
     rm -f "${_mmut}"
     # (n) A COMPLETA EM FAIXAS (SAC-1126, 2026-12-11): medido no #1877, a completa serial levou 2h20 e 5h10 (abortada)
-    #     contra 1h28 com --jobs auto. O ramo ONION_SELFTEST_FULL=1 (diff fora do vendor) também passa --jobs auto e
-    #     nenhum --families. MUTANTE (n-MUT): o `sel=(--jobs auto)` dos dois ramos completos trocado por `sel=()` (o
-    #     código de antes) ⇒ a completa volta serial nos dois ramos, e (m) e (n) mordem.
-    local _na _nw
-    IFS='|' read -r _na _nw < <(_m_run "${_run}" outro.txt 1)
+    #     contra 1h28 com --jobs auto. O ramo ONION_SELFTEST_FULL=1 também passa --jobs auto e nenhum --families.
+    #     MUTANTE (n-MUT): o `sel=(--jobs auto)` dos dois ramos completos trocado por `sel=()` (o código de antes) ⇒ a
+    #     completa volta serial nos dois ramos (o fail-closed da kg-ssot e o pedido), e (m2) e (n) mordem.
+    local _na _nw _nc
+    IFS='|' read -r _na _nw _nc < <(_m_run "${_run}" outro.txt 1)
     if [ "${_na}" = "--jobs auto" ] && [ "${_nw}" = nao ]; then
       record_pass "preflight-families: (n) ONION_SELFTEST_FULL=1 ⇒ a completa em faixas (--jobs auto, sem --families), não serial"
     else record_fail "preflight-families: (n) completa pedida" "args=[${_na}] disse-vendor=${_nw} (esperado: --jobs auto, nao)"; fi
+    IFS='|' read -r _na _nw _nc < <(_m_run "${_run}" vendor/kg-ssot/tools/kg_gate.py 1)
+    if [ "${_na}" = "--jobs auto" ]; then
+      record_pass "preflight-families: (n2) ONION_SELFTEST_FULL=1 numa subida de vendor ⇒ a completa local, não a seleção da kg-ssot"
+    else record_fail "preflight-families: (n2) completa pedida no vendor" "args=[${_na}]"; fi
     local _nmut; _nmut="$(mktemp)"
     sed 's#^  sel=(--jobs auto); echo "pré-voo COMPLETO#  sel=(); echo "pré-voo COMPLETO#' "${_run}" > "${_nmut}"
     if [ "$(grep -c '^  sel=(); echo "pré-voo COMPLETO' "${_nmut}")" != 2 ]; then
       record_fail "preflight-families: (n-MUT) setup" "a mutação não trocou os 2 ramos completos (âncora mudou?)"
     else
-      IFS='|' read -r _ma _mw < <(_m_run "${_nmut}" vendor/kg-ssot/tools/kg_gate.py)
-      IFS='|' read -r _na _nw < <(_m_run "${_nmut}" outro.txt 1)
+      IFS='|' read -r _ma _mw _mc < <(_m_run "${_nmut}" vendor/kg-ssot/tools/kg_gate.py derivfail)
+      IFS='|' read -r _na _nw _nc < <(_m_run "${_nmut}" outro.txt 1)
       if [ "${_ma}" = FULL ] && [ "${_na}" = FULL ]; then
-        record_pass "preflight-families: (n-MUT) sem o --jobs nos ramos completos a completa volta serial nos dois — (m) e (n) são load-bearing"
+        record_pass "preflight-families: (n-MUT) sem o --jobs nos ramos completos a completa volta serial nos dois — (m2) e (n) são load-bearing"
       else record_fail "preflight-families: (n-MUT)" "o mutante não voltou serial: vendor=[${_ma}] full=[${_na}]"; fi
     fi
     rm -f "${_nmut}"
   else record_skip "preflight-families: (m) ops/testing/preflight-run.sh ausente (adotante) → pulado"; fi
+  # (o) O CONJUNTO DA KG-SSOT É DERIVADO (SAC-1130): o preflight-families.sh --kgssot REAL lê o corpo de cada família.
+  #     Fixture: alfa chama o vendor, beta o kg-radar, gama nada ⇒ alfa,beta; bancada sem nenhuma ⇒ rc 2 (não chuta).
+  #     Real: a bancada viva devolve a kg_projection, a família que pegou no CI a quebra do #1815 (kg-ssot 4.61, run
+  #     46779105502), e ao menos 40 famílias. MUTANTE (o-MUT): o vocabulário sem o caminho do vendor e sem os kg_*.py
+  #     (o que a kg_projection usa) ⇒ a kg_projection sai do conjunto e (o) morde.
+  local _od _oo _orc _real _rn
+  _od="$(mktemp -d)"
+  ( cd "${_od}" && git init -q -b main && mkdir -p .claude/validation \
+    && printf 'run_alfa_selftests() {\n  python3 vendor/kg-ssot/tools/kg_gate.py x\n}\nrun_beta_selftests() {\n  bash .claude/validation/kg-radar.sh y\n}\nrun_gama_selftests() {\n  echo nada\n}\n' > .claude/validation/lint-selftest.sh \
+    && git add -A ) >/dev/null 2>&1
+  _oo="$(cd "${_od}" && bash "${sut}" --kgssot 2>/dev/null)"
+  ( cd "${_od}" && printf 'run_gama_selftests() {\n  echo nada\n}\n' > .claude/validation/lint-selftest.sh && git add -A ) >/dev/null 2>&1
+  _orc=0; (cd "${_od}" && bash "${sut}" --kgssot >/dev/null 2>&1) || _orc=$?
+  rm -rf "${_od}"
+  _real="$(cd "${REPO_ROOT}" && bash "${sut}" --kgssot 2>/dev/null)"; _rn="$(tr ',' '\n' <<< "${_real}" | grep -c . || true)"
+  if [ "${_oo}" = "alfa,beta" ] && [ "${_orc}" = 2 ] && [[ ",${_real}," == *",kg_projection,"* ]] && [ "${_rn}" -ge 40 ]; then
+    record_pass "preflight-families: (o) --kgssot deriva do corpo (fixture ⇒ alfa,beta; nenhuma ⇒ rc 2); na bancada viva ${_rn} famílias, kg_projection (a do #1815) entre elas"
+  else record_fail "preflight-families: (o) --kgssot" "fixture=[${_oo}] vazio-rc=${_orc} real=${_rn} famílias, kg_projection? $([[ ",${_real}," == *",kg_projection,"* ]] && echo sim || echo NÃO)"; fi
+  local _omut; _omut="$(mktemp)"
+  sed "s#^KGSSOT_RE='vendor/kg-ssot|kg_\[a-z_\]+\\\\.py|#KGSSOT_RE='#" "${sut}" > "${_omut}"
+  if cmp -s "${sut}" "${_omut}"; then record_fail "preflight-families: (o-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
+  else
+    _real="$(cd "${REPO_ROOT}" && bash "${_omut}" --kgssot 2>/dev/null)"
+    if [[ ",${_real}," != *",kg_projection,"* ]]; then record_pass "preflight-families: (o-MUT) sem o vendor e os kg_*.py no vocabulário a kg_projection sai do conjunto — (o) é load-bearing"
+    else record_fail "preflight-families: (o-MUT)" "o mutante ainda achou a kg_projection"; fi
+  fi
+  rm -f "${_omut}"
   unset -f _m_run
 
   # (c..f) A PORTA MINI (2026-11-06, tarefa #31): #1497 e #1501 reprovaram no CI na door_mini (a) por ponteiro
@@ -60016,6 +60070,26 @@ run_two_tier_bench_selftests() {
   else _bad_c="${_bad_c} lint-selftest.sh(commit)"; fi
   if [ -z "${_bad_c}" ]; then record_pass "two-tier-bench: (c) diff na infra do CI (workflow, ops/testing) ⇒ completa; bancada trocada sem os marcadores do motor ⇒ completa"
   else record_fail "two-tier-bench: (c) infra sem completa" "${_bad_c}"; fi
+
+  # (c2) A SUBIDA DE VENDOR É DO CI (SAC-1130, 2026-12-13): o pré-voo local da subida de vendor/kg-ssot/ roda só as
+  #      famílias da kg-ssot, então o PR de vendor tem de rodar a COMPLETA aqui, com o motivo. Medido antes da regra: o
+  #      range do 172067f40 (4.70→4.73) saía seletivo, 123 famílias. MUTANTE (c2-MUT): sem a regra (2b) o diff de vendor
+  #      não sai completo pelo motivo da kg-ssot (a cópia mutada roda contra este repo, pelo ROOT fixado).
+  if c="$(_ttb_commit vendor/kg-ssot/tools/kg_gate.py)"; then
+    out="$(_ttb_sel --range "HEAD...${c}")"
+    local _c2m _c2o; _c2m="$(mktemp)"
+    sed -e "s#^ROOT=.*#ROOT='${REPO_ROOT}'#" -e '/^      vendor\/kg-ssot\/\*)$/,/;;$/d' "${sel}" > "${_c2m}"
+    if grep -qx 'nivel=completo' <<< "${out}" && grep -q '^motivo=vendor/kg-ssot/tools/kg_gate.py é a kg-ssot vendorizada: a completa da subida de vendor é do CI' <<< "${out}"; then
+      if grep -q 'vendor/kg-ssot/\*)' "${_c2m}" || cmp -s "${sel}" "${_c2m}"; then record_fail "two-tier-bench: (c2-MUT) setup" "a mutação não tirou a regra (2b) (âncora mudou?)"
+      else
+        _c2o="$(bash "${_c2m}" --range "HEAD...${c}" 2>/dev/null || true)"
+        if ! grep -q 'kg-ssot vendorizada' <<< "${_c2o}"; then
+          record_pass "two-tier-bench: (c2) diff em vendor/kg-ssot/ ⇒ completa no PR, com o motivo; sem a regra (2b) o mutante não a pede (c2-MUT morde)"
+        else record_fail "two-tier-bench: (c2-MUT)" "o mutante ainda pediu a completa da kg-ssot: $(_emit "${_c2o}" | head -c 160)"; fi
+      fi
+    else record_fail "two-tier-bench: (c2) vendor" "$(_emit "${out}" | head -c 240)"; fi
+    rm -f "${_c2m}"
+  else record_fail "two-tier-bench: (c2) vendor" "não consegui montar o commit sintético"; fi
 
   # (d) LABEL ci:full ⇒ completa, mesmo num diff que só pediria o núcleo; nome PARECIDO não conta
   if c="$(_ttb_commit docs/README.md)"; then

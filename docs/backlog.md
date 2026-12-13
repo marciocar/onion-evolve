@@ -1434,7 +1434,7 @@
 |--:|---|---|---|
 | 21.0 | `Q_MERGE_ACCEL_2026_11` | merge-accel-2026-11 | Como acelerar o caminho do merge ao CI no core (7 PRs em sequência levam ~4 h) sem perder cobertura: a árvore que entra tem de s |
 | 8.4 | `C_CURA_A_CAMINHO_RAPIDO_BANCADA_E_WORKTREE` | merge-accel-2026-11 | Cura A: o caminho rápido aceita a bancada mudada dos dois lados em famílias DISJUNTAS (juiz --blocks-pair) e a worktree fora do  |
-| 6.3 | `C_PECA_FAIL_FAST_E_BANCADA_DE_VENDOR_2026_12_02` | merge-accel-2026-11 | Peça de 02/12, PR #1817: o pr-finalize roda primeiro as cargas rápidas (contrato KG-SSOT e lint) e só depois o pré-voo de banc |
+| 8.4 | `C_PECA_FAIL_FAST_E_BANCADA_DE_VENDOR_2026_12_02` | merge-accel-2026-11 | Peça de 02/12, PR #1817: o pr-finalize roda primeiro as cargas rápidas (contrato KG-SSOT e lint) e só depois o pré-voo de banc |
 | 6.0 | `C_PECA_CABECA_DA_FILA_2026_12_02` | merge-accel-2026-11 | Peça de 02/12, PR #1818: a fila de PRs ganha cabeça marcada; o pr-finalize --rebase recusa fora dela (rc 77) e o merge-serial e  |
 | 5.6 | `C_PECA_PALAVRA_POR_LOTE_E_SELO_HONESTO_2026_12_02` | merge-accel-2026-11 | Peça de 02/12, PR empilhado no #1818: o --maestro do merge-serial vale para o lote nomeado, com o veto do MOAT na linha da série |
 | 3.6 | `C_PECA_COMPLETA_EM_FAIXAS_2026_12_11` | merge-accel-2026-11 | Peça de 11/12 (SAC-1126): o pré-voo COMPLETO local, comprado pela subida de vendor ou pedido por ONION_SELFTEST_FULL=1, passa -- |

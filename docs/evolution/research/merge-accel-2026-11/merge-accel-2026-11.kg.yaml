@@ -5,7 +5,7 @@ meta:
   baseline: "2026-11-30"
   review_after: "2026-12-30"   # 30d: o que move esta decisão é FERRAMENTA (merge queue e rulesets do GitHub,
                                # o runner hospedado) e a forma da bancada, que muda a cada leva de PRs.
-  # ═══ TETO: 15 NÓS ═══ (15 usados; o 15º são os workers de teste pela régua do lease, SAC-1139, 2026-12-12; o 14º é a completa em faixas do SAC-1126, 2026-12-11; o teto subiu de 10 no realinhamento de 2026-12-02: a suspensão do trem e as
+  # ═══ TETO: 16 NÓS ═══ (16 usados; o 16º é o selo da completa de vendor só no CI, SAC-1130, 2026-12-13, que supera a parte de vendor do SAC-647; o 15º são os workers de teste pela régua do lease, SAC-1139, 2026-12-12; o 14º é a completa em faixas do SAC-1126, 2026-12-11; o teto subiu de 10 no realinhamento de 2026-12-02: a suspensão do trem e as
   # três peças de 02/12 entraram, cada uma com o card do Linear no trace)
   # SAC-625 (Linear), pedido do maestro em 2026-11-30: acelerar o caminho do merge ao CI no core, mantendo a
   # qualidade, a eficiência e a eficácia. Este grafo guarda a MEDIÇÃO de antes, o mapa das causas e a ordem
@@ -236,6 +236,22 @@ nodes:
     label: "Peça de 12/12 (SAC-1139): teste em máquina compartilhada pede workers ao helper test-workers.sh, que tira o número da régua do lease."
     narrative: "O helper (.claude/utils/orchestration/test-workers.sh) tira o número da régua do lease (1 na carga alta ou na borda, piso(RESUME − load) com o teto do lease e de nproc quando livre, 2 declarado sem lease, nproc só no runner hospedado do CI; no nx, uma tarefa por vez com os workers repassados). É a cláusula «workers limitados» da esteira de dez/2026, na KB shared-machine-test-workers. Medido 11-12/12, não por esta peça: carga 42 em 8 núcleos com jest (~14 workers), nx, o bench do onion-messaging e a bancada do core sem teto comum; no messaging, dois ciclos de CI perdidos sem defeito no código. O refutador isolado reprovou a 1ª forma: o runner auto-hospedado nesta VPS (três runners em 8 núcleos) recebia nproc, e a receita do nx (--parallel=N) multiplicava pelos workers do jest; as duas curadas com mutante. Limites: não desconta as vagas presas no lease (quatro sessões largando juntas recebem a folga inteira cada), é recomendação, não teto duro (cgroup ou systemd-run com CPUQuota é ato do maestro e da vps-ops), e o medidor de CPU por sessão é o SAC-1137. O efeito na carga da máquina só se mede quando as outras sessões adotarem o helper."
     trace: "https://linear.app/sacola/issue/SAC-1139"
+  - id: D_COMPLETA_DE_VENDOR_SO_NO_CI_2026_12_13
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.75
+    verified_at: "2026-12-13"
+    verified_against: "card SAC-1130 lido por tm.sh em 2026-12-13 (os comentários do maestro de 12/12 e 13/12); preflight-families.sh --kgssot contra a bancada viva (67 de 388 famílias); log do CI do #1815 (run 46779105502, ✗ kg-projection (a)); selftest-pr-selection.sh no range do 172067f40 antes (seletivo, 123 famílias) e depois (completo); bancadas preflight_families (m, m2, n2, o, com mutantes) e two_tier_bench (c2, com mutante)"
+    label: "Selo do maestro («Sim», opção b do SAC-1130): na subida de vendor/kg-ssot/ a bancada completa fica só com o CI; o pré-voo local roda as famílias alteradas mais as que exercitam a kg-ssot, derivadas por grep no corpo de cada família."
+    narrative: "Supera a parte de vendor do SAC-647 (02/12), que fazia a subida comprar a completa local. Medido no SAC-1176 (4.73→4.74): a completa local levou ~40 min, 10.258 casos, e a carga foi a 15; rodava 2x por PR (VPS e CI) e dispara o limite de CPU do plano (SAC-1156). O conjunto da kg-ssot (preflight-families.sh --kgssot) traz a kg_projection, a família que pegou no CI a quebra do #1815. O CI do PR de vendor era SELETIVO (123 famílias no range do 172067f40) e passa a COMPLETO pela regra 2b do selftest-pr-selection.sh, o juiz único da completa. Fail-closed: diff ilegível ou conjunto que não deriva compram a completa local. LIMITE: grep de corpo, não fecho transitivo; a família que só chama o lint fica fora, e a rede é o CI."
+    trace: "https://linear.app/sacola/issue/SAC-1130"
+    provenance:
+      source: "maestro, palavra «Sim» registrada no card SAC-1130 pelo core em 2026-12-12 e 2026-12-13"
+      locator: "SAC-1130, comentário de 13/12 11:38Z «🎼 DECISÃO DO MAESTRO (sessão do core, 12/12): «Sim». Opção (b)»"
+      method: "testimony: decisão do maestro repassada pelo core no card"
+      locality: "pessoa"
 edges:
   - from: E_MEDICAO_ESPERAS_POS_REBASE_2026_11_30
     to: Q_MERGE_ACCEL_2026_11
@@ -285,3 +301,6 @@ edges:
   - from: C_PECA_WORKERS_DE_TESTE_PELO_LEASE_2026_12_12
     to: D_MERGE_ACCEL_ORDEM_2026_11
     edge_type: SUPPORTS
+  - from: D_COMPLETA_DE_VENDOR_SO_NO_CI_2026_12_13
+    to: C_PECA_FAIL_FAST_E_BANCADA_DE_VENDOR_2026_12_02
+    edge_type: SUPERSEDES
