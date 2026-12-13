@@ -189,7 +189,7 @@ nodes:
     confidence: 0.7
     verified_at: "2026-12-02"
     verified_against: "cards SAC-648 e SAC-647 lidos por tm.sh em 2026-12-02; PR #1817 aberto"
-    label: "Peça de 02/12, PR #1817: o pr-finalize roda primeiro as cargas rápidas (contrato KG-SSOT e lint) e só depois o pré-voo de bancada, e o PR que sobe vendor/kg-ssot roda a bancada completa no pré-voo local (a parte de vendor foi superada em 2026-12-13 pelo SAC-1130: o pré-voo roda as alteradas mais as famílias da kg-ssot, e a completa é do CI)."
+    label: "Peça de 02/12, PR #1817: o pr-finalize roda primeiro as cargas rápidas (contrato KG-SSOT e lint) e só depois o pré-voo de bancada, e o PR que sobe vendor/kg-ssot roda a bancada completa no pré-voo local."
     narrative: "Falha rápida: a recusa que viria do contrato ou do lint aparecia só depois de minutos de bancada. E a subida de vendor mexe em tudo o que a bancada exercita, então o seletor por família subestimava o alcance. PR aberto em 02/12; o grafo registra a peça, e o estado (mergeado ou não) se mede no forge. Superado em 2026-12-13 pelo SAC-1130 (D_COMPLETA_DE_VENDOR_SO_NO_CI_2026_12_13): o pré-voo da subida de vendor roda as famílias da kg-ssot, e a completa é do CI (selftest-pr-selection.sh, regra 2b)."
     trace: "https://linear.app/sacola/issue/SAC-648 https://linear.app/sacola/issue/SAC-647"
   - id: C_PECA_CABECA_DA_FILA_2026_12_02
