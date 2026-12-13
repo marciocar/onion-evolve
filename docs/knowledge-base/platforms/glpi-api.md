@@ -293,7 +293,7 @@ Operadores: `contains`, `equals`, `notequals`, `lessthan`, `morethan`, `under`, 
   none` ([task-manager-abstraction](../concepts/task-manager-abstraction.md)). O GLPI é **ITSM**
   (chamados/ativos), não backlog de produto. Um adapter faria sentido para *service desk*, não para
   `/product:task`. Caminho: `/meta:create-abstraction` + sinal upstream ao core.
-- **Segredos** `GLPI_*` no `.env` (`set -a; source .env; set +a`). Doutrina:
+- **Segredos** `GLPI_*` no `.env`, lido como dado (o padrão do `env-check.sh`), nunca carregado por source, que executa o arquivo. Doutrina:
   [secret-handling-agent](../concepts/secret-handling-agent.md). Nunca ecoar token ou senha em log/chat.
 - **Configuração guiada**: `/meta:setup-integration`.
 - **Frescor**: a V2 é nova (GLPI 11, 2025) e versionada em minor. Confira contra o Swagger da

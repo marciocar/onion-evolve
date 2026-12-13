@@ -103,7 +103,7 @@ CURRENT_BRANCH=$(git branch --show-current)
 
 ### Verificar Task (provider-agnóstico)
 ```bash
-set -a; source .env; set +a                       # carrega TASK_MANAGER_PROVIDER
+PROVIDER=$(bash .claude/utils/task-manager/env-check.sh --provider)   # lê o .env como dado, nunca por source
 TASK_ID=$(taskManager_get_task_id_from_session)    # abstração resolve o provider ativo
 [validações]
 ```

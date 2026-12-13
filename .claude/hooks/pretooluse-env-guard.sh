@@ -1186,5 +1186,5 @@ if [ "${_guard_rc}" -ne 0 ]; then
   fi
 fi
 [ -z "${out}" ] && exit 0
-echo "GUARDA-PRETOOLUSE (.env): ${out} — o conteúdo do .env (os segredos) entraria no contexto e no transcript. Use: 'bash .claude/utils/task-manager/env-check.sh --provider|--check|--get <CHAVE-NÃO-SECRETA>', ou carregue no ambiente com 'set -a; source .env; set +a'. Se precisar ver o arquivo, o maestro o abre fora da sessão." >&2
+echo "GUARDA-PRETOOLUSE (.env): ${out} — o conteúdo do .env (os segredos) entraria no contexto e no transcript. Use: 'bash .claude/utils/task-manager/env-check.sh --provider|--check|--get <CHAVE-NÃO-SECRETA>'; para operar tasks, 'bash .claude/utils/task-manager/tm.sh <capacidade>', que lê o .env como dado sozinho. Nunca carregue o .env por source: isso executa o arquivo. Se precisar ver o arquivo, o maestro o abre fora da sessão." >&2
 exit 2

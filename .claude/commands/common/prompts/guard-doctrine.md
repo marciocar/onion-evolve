@@ -142,7 +142,7 @@ segredos. Ela é a 1ª camada e o hook é a 2ª: nenhuma substitui a outra, e ne
   `-fqdx`, `-qdfx`, `-fdqx`, `-qfdX`). Lista de formas não fecha contra variação; o que fecha
   é o sistema operacional.
 - **Em adotante com sandbox ligado (medido em fixture com `bwrap` real):** `.ssh`, `.aws` e `.gnupg` somem para o processo;
-  `.netrc` e o `.credentials.json` do Claude dão *Permission denied*; `source .env` e `cat .env` andam. Nada do que viaja em
+  `.netrc` e o `.credentials.json` do Claude dão *Permission denied*; o source do `.env` e o `cat .env` andam. Nada do que viaja em
   `.claude/` lê os caminhos negados, fora o `hosts.yml`. Em ssh, espere falha no push (`ssh -i` avisa que a chave não é
   acessível); de ponta a ponta **não foi medido**. Assinatura gpg falhou no sandbox com e sem o deny, porque o processo não
   grava no home: o efeito isolado do deny sobre ela **não foi medido**.

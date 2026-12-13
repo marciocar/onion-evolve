@@ -561,10 +561,10 @@ fi
 ### Fase 4 — Configurar integrações (ambiente) — **RODA NO ALVO**
 
 Ver [🔁 Transição de Contexto](#-transição-de-contexto-fonte--alvo). O objetivo é **AGNÓSTICO de
-transporte**: garantir que `TASK_MANAGER_PROVIDER` e as credenciais cheguem ao **AMBIENTE do processo**
-— que é o que o adapter (`detector.md`) e o hook lêem (`process.env`), **não** um arquivo `.env` por si só.
-Caminhos válidos: `.env` **carregado** (`set -a; source .env; set +a`), `.envrc`+direnv, `pass`, ou o
-mecanismo de secrets do próprio projeto. Depois: `/meta:setup-integration`.
+transporte**: garantir que `TASK_MANAGER_PROVIDER` e as credenciais cheguem ao adapter. O `tm.sh` e o
+`env-check.sh` leem o **ambiente primeiro** e, sem ele, o `.env` **como dado** (nunca o executam).
+Caminhos válidos: `.env` no alvo (lido como dado; **nunca** carregado por source, que executa o arquivo),
+`.envrc`+direnv, `pass`, ou o mecanismo de secrets do próprio projeto. Depois: `/meta:setup-integration`.
 
 > **⚠️ Legacy — leia o `CLAUDE.md` do alvo ANTES de sugerir mecanismo de secrets.** Não instrua
 > `cp .env.example .env` cegamente: um projeto pode **proibir** `.env` solto (ex.: convenção

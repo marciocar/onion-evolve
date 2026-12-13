@@ -32,7 +32,7 @@ funciona **num repo só**, sem precisar de outros membros vivos.
 O caminho do ledger é **dado de configuração**, nunca embutido. Resolva nesta ordem:
 
 1. Flag explícita `--ledger <path>` no `$ARGUMENTS`.
-2. `FEDERATION_LEDGER` no `.env` (`set -a; source .env; set +a`).
+2. `FEDERATION_LEDGER` no `.env`, lido como dado: `bash .claude/utils/task-manager/env-check.sh --get FEDERATION_LEDGER` (nunca por source, que executa o arquivo).
 3. Caminho **relativo** convencional (ex.: `../federation-ledger`) — só se existir.
 
 Se nenhum resolver → **avisar em pt-BR** pedindo `--ledger` ou `FEDERATION_LEDGER`. **Nunca**

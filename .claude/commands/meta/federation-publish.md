@@ -33,7 +33,7 @@ o `publish` é o **ato deliberado** de comunicar uma mudança — com checkpoint
 
 Idêntico ao `register`. Resolva nesta ordem:
 1. Flag `--ledger <path>` no `$ARGUMENTS`.
-2. `FEDERATION_LEDGER` no `.env` (`set -a; source .env; set +a`).
+2. `FEDERATION_LEDGER` no `.env`, lido como dado: `bash .claude/utils/task-manager/env-check.sh --get FEDERATION_LEDGER` (nunca por source, que executa o arquivo).
 3. Caminho **relativo** convencional (ex.: `../federation-ledger`) — só se existir.
 
 Se nenhum resolver → **avisar em pt-BR** pedindo `--ledger` ou `FEDERATION_LEDGER`. **Nunca** assumir

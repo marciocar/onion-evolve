@@ -602,7 +602,8 @@ serve — sem ela, a conclusão teria sido "o campo não existe" e a V2 nunca se
   asana | linear | none` (ver [task-manager-abstraction](../concepts/task-manager-abstraction.md)).
   Operar tasks do Zoho via `/product:task` exigiria um **adapter novo** em
   `.claude/utils/task-manager/adapters/`, caminho de `/meta:create-abstraction` + sinal upstream ao core.
-- **Segredos:** `ZOHO_*` no `.env`, carregado com `set -a; source .env; set +a`. Doutrina em
+- **Segredos:** `ZOHO_*` no `.env`, lido como dado pelo `env-check.sh --check zoho` / `--test zoho`, nunca
+  carregado por source (que executa o arquivo). O `zoho-token.sh` ainda lê as credenciais do ambiente: SAC-1195. Doutrina em
   [secret-handling-agent](../concepts/secret-handling-agent.md). Nunca imprimir o token em log ou chat.
 - **Configuração guiada:** `/meta:setup-integration` é o comando canônico para registrar as variáveis.
 - **Integrações estudadas:** [GLPI → Zoho: chamado vira tarefa](../patterns/glpi-zoho-ticket-to-task.md) · KB irmã [glpi-api](glpi-api.md).
