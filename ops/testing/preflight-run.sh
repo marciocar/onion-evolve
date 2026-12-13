@@ -20,7 +20,8 @@
 # USO  : preflight-run.sh [--families-only]
 #        ONION_SELFTEST_FULL=1 → bancada completa (opt-in; o `env -i` a apagaria, por isso é traduzida aqui)
 #        diff que toca vendor/kg-ssot/ → as alteradas MAIS as famílias da kg-ssot, em faixas; a completa é do CI
-#        (SAC-1130, 2026-12-13, supera o SAC-647); diff ilegível ou conjunto que não deriva → a completa aqui
+#        (SAC-1130, 2026-12-13, supera o SAC-647); diff do vendor com rc≠0 ou conjunto que não deriva → a completa
+#        aqui. Sem merge-base o pré-voo já recusa antes (rc 2, «não descobri as famílias»), nunca roda menos.
 # EXIT : 0 verde (ou pulado pelo cache) · 1 reprovou · 2 não descobri as famílias (não chuta)
 # Bancada: run_preflight_families_selftests e run_machine_slots_selftests (g).
 # =============================================================================
