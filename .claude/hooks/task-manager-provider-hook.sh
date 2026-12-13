@@ -64,7 +64,14 @@ if [ -f "${ENV_FILE}" ]; then
   fi
   if [ -n "${pf}" ]; then
     # SAC-1190: o aviso aponta o caminho que le o .env COMO DADO. Recomendar o source fazia o agente obediente executar o arquivo.
-    emit "Onion: TASK_MANAGER_PROVIDER=${pf} declarado no .env e fora do ambiente — o tm.sh le o .env como dado sozinho (bash .claude/utils/task-manager/tm.sh <capacidade>); para conferir: bash .claude/utils/task-manager/env-check.sh --env ${ENV_HINT} --provider|--check|--get <CHAVE>. Nunca carregue o .env por source: isso executa o arquivo"
+    # So o provider com executavel (adapters/<p>.py|.sh) e servido pelo tm.sh; os outros leem o AMBIENTE (o adapter em prosa),
+    # e o aviso diz isso em vez de prometer o que o tm.sh nao faz (achado do pre-pr).
+    _adp="${CLAUDE_PROJECT_DIR:-.}/.claude/utils/task-manager/adapters/${pf}"
+    if [ -f "${_adp}.py" ] || [ -f "${_adp}.sh" ]; then
+      emit "Onion: TASK_MANAGER_PROVIDER=${pf} declarado no .env e fora do ambiente — o tm.sh le o .env como dado sozinho (bash .claude/utils/task-manager/tm.sh <capacidade>); para conferir: bash .claude/utils/task-manager/env-check.sh --env ${ENV_HINT} --provider|--check|--get <CHAVE>. Nunca carregue o .env por source: isso executa o arquivo"
+    else
+      emit "Onion: TASK_MANAGER_PROVIDER=${pf} declarado no .env e fora do ambiente — o tm.sh ainda nao tem executavel para ${pf}, e o adapter em prosa le o AMBIENTE: entregue as credenciais por direnv, pass ou o mecanismo de secrets do projeto (/meta:setup-integration); para conferir: bash .claude/utils/task-manager/env-check.sh --env ${ENV_HINT} --check|--test. Nunca carregue o .env por source: isso executa o arquivo"
+    fi
     exit 0
   fi
 fi

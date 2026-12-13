@@ -48,7 +48,7 @@ Atualizar um Pull Request existente com mudanças adicionais. Este comando autom
 
 ## 🤝 Integração com o Task Manager
 
-Antes de operar com a task, carregue o `.env` e leia `TASK_MANAGER_PROVIDER` (`jira` | `clickup` | `asana` | `linear` | `zoho` | `kg` | `none`) para rotear ao provider e adapter corretos. Se `none`, pule a atualização remota (apenas commit + push).
+Antes de operar com a task, leia `TASK_MANAGER_PROVIDER` com `bash .claude/utils/task-manager/env-check.sh --provider` (lê o `.env` como dado; nunca por source) (`jira` | `clickup` | `asana` | `linear` | `zoho` | `kg` | `none`) para rotear ao provider e adapter corretos. Se `none`, pule a atualização remota (apenas commit + push).
 
 ### Detecção de Task Ativa
 - Lê task ID do arquivo `.claude/sessions/[slug]/context.md`

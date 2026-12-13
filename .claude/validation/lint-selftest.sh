@@ -16554,7 +16554,7 @@ run_env_exposure_selftests() {
   local wt_q="${d}/a b\"c\\d" wt_q2="${d}/wq" hint_q
   git init -q -b main "${wt_q}" && git -C "${wt_q}" -c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -q --allow-empty -m b && git -C "${wt_q}" worktree add -q -b q "${wt_q2}"
   printf 'TASK_MANAGER_PROVIDER=linear\n' > "${wt_q}/.env"
-  hint_q="env-check.sh --env $(printf '%q' "${wt_q}/.env") --provider"
+  hint_q="env-check.sh --env $(printf '%q' "${wt_q}/.env") --"
   vout="$(env -u TASK_MANAGER_PROVIDER CLAUDE_PROJECT_DIR="${wt_q2}" bash "${REPO_ROOT}/.claude/hooks/task-manager-provider-hook.sh" </dev/null 2>/dev/null)"
   if jq -e . <<< "${vout}" >/dev/null 2>&1 && grep -qF -- "${hint_q}" <<< "$(jq -r '.hookSpecificOutput.additionalContext' <<< "${vout}")"; then
     record_pass "env-exposure: (v9) caminho com aspas e espaço ⇒ JSON válido e caminho citado na dica do env-check.sh"
@@ -16567,36 +16567,44 @@ run_env_exposure_selftests() {
   _envadv_points_data_path() { grep -q 'tm\.sh' <<< "$1" && grep -q 'env-check\.sh' <<< "$1"; }
   _envadv_run_hook() { env -u TASK_MANAGER_PROVIDER CLAUDE_PROJECT_DIR="$2" bash "$1" </dev/null 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null || true; }
   _envadv_run_guard() { printf '%s' '{"tool_name":"Bash","tool_input":{"command":"cat .env"}}' | bash "$1" 2>&1 >/dev/null || true; }
-  _envadv_run_setprov() { cp "$3" "$2/.env"; bash "$1" --env "$2/.env" --set-provider linear 2>&1 || true; }
-  local sa_d="${d}/sadv" sa_m="${d}/sadv-mut/.claude" sa_o sa_ok=1 sa_k sa_f sa_run sa_pat sa_old
-  mkdir -p "${sa_d}" "${sa_m}/hooks" "${sa_m}/utils/task-manager"
-  printf 'TASK_MANAGER_PROVIDER=linear\n' > "${sa_d}/seed"; cp "${sa_d}/seed" "${sa_d}/.env"
-  for sa_k in hook guard setprov; do
+  _envadv_run_setprov() { cp "$3" "$2/.env" || return 0; bash "$1" --env "$2/.env" --set-provider linear 2>&1 || true; }
+  local sa_d="${d}/sadv" sa_x="${d}/sadvx" sa_m="${d}/sadv-mut/.claude" sa_o sa_ok=1 sa_k sa_f sa_run sa_pat sa_old
+  mkdir -p "${sa_d}" "${sa_x}/.claude/utils/task-manager/adapters" "${sa_m}/hooks" "${sa_m}/utils/task-manager"
+  printf 'TASK_MANAGER_PROVIDER=linear\n' > "${sa_d}/seed"; cp "${sa_d}/seed" "${sa_d}/.env"; cp "${sa_d}/seed" "${sa_x}/.env"
+  : > "${sa_x}/.claude/utils/task-manager/adapters/linear.py"   # o provider COM executável: só aí o tm.sh lê o .env sozinho
+  for sa_k in hook hookexe guard setprov; do
     case "${sa_k}" in
       hook)    sa_o="$(_envadv_run_hook "${REPO_ROOT}/.claude/hooks/task-manager-provider-hook.sh" "${sa_d}")" ;;
+      hookexe) sa_o="$(_envadv_run_hook "${REPO_ROOT}/.claude/hooks/task-manager-provider-hook.sh" "${sa_x}")" ;;
       guard)   sa_o="$(_envadv_run_guard "${REPO_ROOT}/.claude/hooks/pretooluse-env-guard.sh")" ;;
       setprov) sa_o="$(_envadv_run_setprov "${h}" "${sa_d}" "${sa_d}/seed")" ;;
     esac
     if [ -z "${sa_o}" ]; then sa_ok=0; record_fail "env-exposure: (s) ${sa_k}" "o emissor não disse nada (o caso não mediu)"
     elif _envadv_has_source_advice "${sa_o}"; then sa_ok=0; record_fail "env-exposure: (s) ${sa_k} recomenda source do .env" "${sa_o:0:220}"
-    elif [ "${sa_k}" != setprov ] && ! _envadv_points_data_path "${sa_o}"; then sa_ok=0; record_fail "env-exposure: (s) ${sa_k} não aponta tm.sh e env-check.sh" "${sa_o:0:220}"
+    elif ! _envadv_points_data_path "${sa_o}"; then sa_ok=0; record_fail "env-exposure: (s) ${sa_k} não aponta tm.sh e env-check.sh" "${sa_o:0:220}"
+    # o aviso não promete o que o tm.sh não faz: sem executável do provider, diz que falta e aponta o ambiente
+    elif [ "${sa_k}" = hook ] && { grep -q 'como dado sozinho' <<< "${sa_o}" || ! grep -q 'nao tem executavel' <<< "${sa_o}"; }; then
+      sa_ok=0; record_fail "env-exposure: (s) hook sem executável promete o tm.sh" "${sa_o:0:220}"
+    elif [ "${sa_k}" = hookexe ] && ! grep -q 'como dado sozinho' <<< "${sa_o}"; then
+      sa_ok=0; record_fail "env-exposure: (s) hookexe com executável não aponta o tm.sh" "${sa_o:0:220}"
     fi
   done
-  [ "${sa_ok}" = 1 ] && record_pass "env-exposure: (s) SessionStart, veto do .env e --set-provider não recomendam source e apontam o caminho que lê como dado"
+  [ "${sa_ok}" = 1 ] && record_pass "env-exposure: (s) SessionStart (com e sem executável do provider), veto do .env e --set-provider não recomendam source e apontam o caminho certo"
   # (s-MUT) cada emissor com a recomendação antiga de volta: o detector do caso tem de reprovar os três
-  for sa_k in hook guard setprov; do
+  for sa_k in hook hookexe guard setprov; do
     case "${sa_k}" in
-      hook)    sa_f="${sa_m}/hooks/task-manager-provider-hook.sh"; cp "${REPO_ROOT}/.claude/hooks/task-manager-provider-hook.sh" "${sa_f}"
+      hook|hookexe) sa_f="${sa_m}/hooks/task-manager-provider-hook.sh"; cp "${REPO_ROOT}/.claude/hooks/task-manager-provider-hook.sh" "${sa_f}"
                sa_pat='Nunca carregue o .env por source: isso executa o arquivo'; sa_old='carregue (set -a; source ${ENV_HINT}; set +a)' ;;
       guard)   sa_f="${sa_m}/hooks/pretooluse-env-guard.sh"; cp "${REPO_ROOT}/.claude/hooks/pretooluse-env-guard.sh" "${sa_f}"
                sa_pat='Nunca carregue o .env por source: isso executa o arquivo.'; sa_old="ou carregue no ambiente com 'set -a; source .env; set +a'." ;;
       setprov) sa_f="${sa_m}/utils/task-manager/env-check.sh"; cp "${h}" "${sa_f}"
                sa_pat='não o carregue por source (isso executa o arquivo)'; sa_old='Carregue na sessão: set -a; source ${ENV_FILE}; set +a' ;;
     esac
-    SA_PAT="${sa_pat}" SA_OLD="${sa_old}" python3 -I -c 'import os,sys;p=sys.argv[1];s=open(p,encoding="utf-8").read();a=os.environ["SA_PAT"];n=s.count(a);open(p,"w",encoding="utf-8").write(s.replace(a,os.environ["SA_OLD"]));sys.exit(0 if n==1 else 3)' "${sa_f}" \
+    SA_PAT="${sa_pat}" SA_OLD="${sa_old}" python3 -I -c 'import os,sys;p=sys.argv[1];s=open(p,encoding="utf-8").read();a=os.environ["SA_PAT"];n=s.count(a);open(p,"w",encoding="utf-8").write(s.replace(a,os.environ["SA_OLD"]));sys.exit(0 if n>=1 else 3)' "${sa_f}" \
       || { record_fail "env-exposure: (s-MUT) ${sa_k}" "o mutante não casou a frase nova (o emissor mudou: atualize o caso)"; continue; }
     case "${sa_k}" in
       hook)    sa_o="$(_envadv_run_hook "${sa_f}" "${sa_d}")" ;;
+      hookexe) sa_o="$(_envadv_run_hook "${sa_f}" "${sa_x}")" ;;
       guard)   sa_o="$(_envadv_run_guard "${sa_f}")" ;;
       setprov) sa_o="$(_envadv_run_setprov "${sa_f}" "${sa_d}" "${sa_d}/seed")" ;;
     esac
@@ -16640,9 +16648,10 @@ run_env_exposure_selftests() {
   # (e2) SAC-1190: nenhum comando/agente/skill/KB recomenda carregar o .env por source (`set -a; source .env`,
   #      `. ./.env`): o caminho é o tm.sh / env-check.sh, que leem como dado. Fora da varredura até a cura do
   #      helper: `.claude/utils/` (o zoho-token.sh lê do ambiente; SAC-1195). MUTANTE: a frase antiga num .md
-  #      de fixture tem de ser achada pelo MESMO padrão.
-  local envadv_src_re='set -a[;)]? *(source|\.) |(^|[^[:alnum:]_.])source +[^ ;`)]*\.env([^.[:alnum:]]|$)|(^|[ ;(`])\. +\.?/?\.env([^.[:alnum:]]|$)' envadv_hits envadv_fx
-  envadv_hits="$(cd "${REPO_ROOT}" && git ls-files -- '.claude/commands' '.claude/agents' '.claude/skills' 'docs/knowledge-base' 2>/dev/null \
+  #      de fixture tem de ser achada pelo MESMO padrão. O imperativo «carregue o .env» sem dizer como também conta
+  #      (o agente obediente o resolve com source: achado no pre-pr em pr.md e pr-update.md); «nunca carregue» não.
+  local envadv_src_re='set -a[;)]? *(source|\.) |(^|[^[:alnum:]_.])source +[^ ;`)]*\.env([^.[:alnum:]]|$)|(^|[ ;(`])\. +\.?/?\.env([^.[:alnum:]]|$)|(^|[.;:,>*-] *)[Cc]arregue (o )?`?\.env' envadv_hits envadv_fx
+  envadv_hits="$(cd "${REPO_ROOT}" && git ls-files -- '.claude/commands' '.claude/agents' '.claude/skills' 'docs/knowledge-base' 'docs/meta-specs' '.claude/rules' 'CLAUDE.md' 2>/dev/null \
           | grep '\.md$' | xargs -r grep -lE "${envadv_src_re}" 2>/dev/null || true)"
   if [ -z "${envadv_hits}" ]; then record_pass "env-exposure: (e2) nenhum comando/agente/skill/KB recomenda carregar o .env por source"
   else record_fail "env-exposure: (e2) recomendação de source do .env voltou" "$(printf '%s' "${envadv_hits}" | tr '\n' ' ' | cut -c1-200)"; fi
@@ -16650,8 +16659,10 @@ run_env_exposure_selftests() {
   printf '%s\n' 'Depois, carregue na sessão: `set -a; source .env; set +a`' > "${envadv_fx}/a.md"
   printf '%s\n' 'rode `. ./.env` antes' > "${envadv_fx}/b.md"
   printf '%s\n' 'o source do `.env` e o `cat .env` andam; nunca carregue o .env por source' > "${envadv_fx}/c.md"
-  if grep -qE "${envadv_src_re}" "${envadv_fx}/a.md" && grep -qE "${envadv_src_re}" "${envadv_fx}/b.md" && ! grep -qE "${envadv_src_re}" "${envadv_fx}/c.md"; then
-    record_pass "env-exposure: (e2-MUT) a frase antiga MORDE (set -a; source e . ./.env) e a prosa que só nomeia o source passa"
+  printf '%s\n' 'Antes de operar com a task, carregue o `.env` e leia o provider.' > "${envadv_fx}/d.md"
+  if grep -qE "${envadv_src_re}" "${envadv_fx}/a.md" && grep -qE "${envadv_src_re}" "${envadv_fx}/b.md" && grep -qE "${envadv_src_re}" "${envadv_fx}/d.md" \
+     && ! grep -qE "${envadv_src_re}" "${envadv_fx}/c.md"; then
+    record_pass "env-exposure: (e2-MUT) a frase antiga MORDE (set -a; source, . ./.env e «carregue o .env») e a prosa que só nomeia o source passa"
   else record_fail "env-exposure: (e2-MUT)" "o padrão não separa recomendação de menção"; fi
   rm -rf "${envadv_fx}"
   # (g) helper — achados do Elenxo: ambiente antes do arquivo, --get só para NÃO-segredo, provider inválido não ecoa
@@ -29017,7 +29028,8 @@ run_task_manager_hook_selftests() {
   else record_fail "task-manager-hook: (a)" "não leu o ambiente: ${out}"; fi
 
   # (b) ambiente vazio + .env com provider → avisa HONESTO (declarado, fora do ambiente), não anuncia cosmético.
-  #     Desde SAC-1190 o aviso aponta o tm.sh (que lê o .env como dado), não o source: o adapter não fica cego.
+  #     Desde SAC-1190 o aviso cita o tm.sh, nunca o source: o provider com executável é lido do .env como dado; sem
+  #     executável (esta fixture não tem adapters/), o aviso diz que falta e aponta o ambiente (env-exposure (s)).
   d="$(mktemp -d)"; printf 'TASK_MANAGER_PROVIDER=linear\n' > "${d}/.env"
   out="$(cd "${d}" && env -u TASK_MANAGER_PROVIDER CLAUDE_PROJECT_DIR="${d}" bash "${hook}" 2>/dev/null)"
   if grep -q 'declarado no .env' <<< "${out}" && grep -q 'fora do ambiente' <<< "${out}" && grep -q 'tm\.sh' <<< "${out}"; then
