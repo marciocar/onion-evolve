@@ -2,7 +2,8 @@
 branch: fix/alarm-rerun-before-revert
 pr: pendente
 date: 2026-12-11
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 94e7993ec9a42ae85da1d5ec43afc8de32b2eb6ab5261e97f0bae6d3f8b57d21
+reviewed_code_sha256: 962ccc3a95ea1f15eca71dd3047785bf8ed4a4fcf6b6c1b03eaba611bc36d928
 reviewed_head: 66a948b7a
 findings_total: 35
 findings_real: 35
