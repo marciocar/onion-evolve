@@ -63,7 +63,8 @@ if [ -f "${ENV_FILE}" ]; then
     case "${pf}" in jira|clickup|asana|linear|zoho|kg|none|"") ;; *) pf=invalido ;; esac
   fi
   if [ -n "${pf}" ]; then
-    emit "Onion: TASK_MANAGER_PROVIDER=${pf} declarado no .env mas NAO no ambiente — carregue (set -a; source ${ENV_HINT}; set +a) senao o adapter fica cego"
+    # SAC-1190: o aviso aponta o caminho que le o .env COMO DADO. Recomendar o source fazia o agente obediente executar o arquivo.
+    emit "Onion: TASK_MANAGER_PROVIDER=${pf} declarado no .env e fora do ambiente — o tm.sh le o .env como dado sozinho (bash .claude/utils/task-manager/tm.sh <capacidade>); para conferir: bash .claude/utils/task-manager/env-check.sh --env ${ENV_HINT} --provider|--check|--get <CHAVE>. Nunca carregue o .env por source: isso executa o arquivo"
     exit 0
   fi
 fi

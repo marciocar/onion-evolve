@@ -193,8 +193,9 @@ Após o usuário adicionar as credenciais:
 bash .claude/utils/task-manager/env-check.sh --check    # todas as chaves obrigatórias presentes?
 bash .claude/utils/task-manager/env-check.sh --test     # a credencial vale? (Zoho: confere também que o PORTAL é visto por ela)
 ```
-Depois, carregue na sessão: `set -a; source .env; set +a` (o hook avisa quando o `.env` declara um provider que o
-ambiente da sessão não tem).
+Não é preciso carregar nada na sessão: o `tm.sh` e o `env-check.sh` leem o `.env` como dado. Nunca o carregue por
+source, que executa o arquivo (o hook avisa quando o `.env` declara um provider que o ambiente da sessão não tem, e
+aponta esse caminho).
 
 **Para outras integrações:**
 ```bash

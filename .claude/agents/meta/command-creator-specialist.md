@@ -467,7 +467,7 @@ Analise o contexto atual e proponha [solução]
 ### Leitura de Task
 ```bash
 # Carregar provider e obter task do contexto ou solicitar ao usuário
-set -a; source .env; set +a   # TASK_MANAGER_PROVIDER
+PROVIDER=$(bash .claude/utils/task-manager/env-check.sh --provider)   # lê o .env como dado, nunca por source
 TASK_ID=$(task_manager_get_task_id_from_session || read_task_id_from_user)
 
 # Ler detalhes da task (via abstração — roteia para o provider ativo)

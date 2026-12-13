@@ -117,7 +117,7 @@ case "${MODE}" in
     if [ -n "${old}" ] && [ "${old}" != "${p}" ]; then
       valid_provider "${old}" && echo "⚠️  TASK_MANAGER_PROVIDER trocado: ${old} → ${p}" || echo "⚠️  TASK_MANAGER_PROVIDER trocado: (valor inválido) → ${p}"
     else echo "✅ TASK_MANAGER_PROVIDER=${p}"; fi
-    echo "   Carregue na sessão: set -a; source ${ENV_FILE}; set +a"
+    echo "   O tm.sh e o env-check.sh leem o ${ENV_FILE} como dado; não o carregue por source (isso executa o arquivo)"
     exit 0 ;;
   lint)
     env_unreadable && die_unreadable
