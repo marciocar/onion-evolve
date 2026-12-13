@@ -383,7 +383,7 @@ every commit (a deleted graph is not a staged file, and the hook still has to ru
 
 ```yaml
 - repo: https://github.com/marciocar/kg-ssot
-  rev: kg-ssot-v4.74.0
+  rev: kg-ssot-v4.75.0
   hooks:
     - id: kg-gate-staged
 ```

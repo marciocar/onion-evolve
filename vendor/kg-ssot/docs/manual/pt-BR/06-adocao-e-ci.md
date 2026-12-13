@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/06-adoption-and-ci.md sha256:fc5aa433305c4a7d -->
+<!-- translation-of: docs/manual/06-adoption-and-ci.md sha256:27a7752e5c8bda5f -->
 # 6. Adoção e CI
 
 [English](../06-adoption-and-ci.md) | **Português (Brasil)**
@@ -24,7 +24,7 @@ Rode isto na raiz do seu repositório, com Python 3.12 ou mais (o piso desde a 4
 ```bash
 # 1. trazer a release, por tag, do repositório público
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.74.0 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.75.0 --dest vendor/kg-ssot
 
 # 2. as dependências num venv, e a linha de base (o gate só mede arquivo rastreado: git add antes)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -133,6 +133,28 @@ Faça tudo num PR só:
 
 Se uma versão menor trouxe um aviso SHOULD que o seu corpus já tinha, a dívida sobe por desenho. Nesse caso, rode o
 `--update` com `--accept-regression "<motivo>"`.
+
+## Ler a classe da mudança (desde a 4.75.0)
+
+Desde a 4.75.0, o `spec/release.json` leva um objeto `change`: a classe (`class`) da release (`security`, `breaking`,
+`contract`, `feature`, `fix` ou `cosmetic`, a mais alta que se aplica), se o contrato mudou (`contract_changed`), se um
+veredito pode mudar para o mesmo grafo (`verdicts_changed`), o escopo (`scope`: a ferramenta e a flag ou a visão, como
+`kg_audit --view profile xlsx`) e os avisos de segurança (`advisories`). A ferramenta que automatiza a atualização o lê
+para decidir o que fazer com cada tag; o CI da release o confere contra a tag anterior. Uma `feature` é comportamento
+novo numa ferramenta que viaja, ou um campo novo que o consumidor lê numa superfície que viaja (como o objeto `change`
+do `spec/release.json` na 4.75.0), com o mesmo contrato. O contrato é comparado pelo
+nome e pelo conteúdo dos schemas, então um byte de schema conta mesmo com a versão igual. No `verdicts_changed`, contam
+os schemas do contrato, o mapa dos perfis estritos, o código do validador e do gate com o que eles importam e, do lado
+conservador, a suíte de conformidade e o schema de cada perfil estrito; o `tools/kg_i18n.py` (que só traduz a
+mensagem), a tabela das identidades publicadas, o `spec/release.json` (metadado), o `spec/examples/` (texto de dica) e
+os schemas de saída ficam de fora. Uma release `cosmetic` só muda o `spec/release.json`
+em `version`, `tag` e `change`, e entrega o mesmo conjunto de arquivos em `tools/` e `spec/` que a tag anterior, nos
+`files` e em cada perfil, sem arquivo a mais. Um arquivo de `tools/` ou de `spec/` que você deixa de
+receber (apagado, renomeado, inclusive o schema MUST ou SHOULD renomeado, tirado do `files` ou de um perfil, ou movido
+para o `mirror_only`) é quebra e pede `breaking`. A suíte (`spec/conformance/`) é a exceção, inteira: ela é para quem
+escreve leitores, um arquivo a menos ali muda a cobertura e não quebra os seus grafos, e ela segue contando no
+`verdicts_changed`. Release sem o campo tem classe não declarada. O sentido de cada chave está no
+[`ADOPTING.pt-BR.md`](../../../ADOPTING.pt-BR.md#ler-a-classe-da-mudança-desde-a-4750).
 
 ## Testar um commit antes da tag (desde a 4.24)
 

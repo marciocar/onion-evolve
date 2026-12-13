@@ -465,6 +465,15 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.74.0` to `kg-ssot-v4.75.0`, nothing is required for the gate: the contract (v4.36), its identity and
+the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. What changes is
+metadata for a tool that automates updates: `spec/release.json` gains a `change` object with the class of the release
+(this one declares `feature`, with `contract_changed` and `verdicts_changed` false), described in
+[Read the change class](#read-the-change-class-since-4750) and in the manual, chapter 6. The tools and their output do
+not change. In the `gate` profile, `ADOPTING.md`, `spec/release.json` and the table `spec/kg-contract-identities.json`
+(which gains the tag 4.75.0 on the 4.36 identity) change, and the vendor brings no new file. Bring the release with
+`python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.75.0 --source https://github.com/marciocar/kg-ssot`.
+
 From `kg-ssot-v4.73.0` to `kg-ssot-v4.74.0`, nothing is required for the gate: the contract (v4.36), its identity and
 the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. What changes is in the
 full release, outside the gate: in `xlsx`, `kg_audit --view profile` writes a value that is text matching the
@@ -1386,6 +1395,59 @@ most 128 nested collections, and unique keys. In `.kg.json`, these points fail (
 targets. If you keep `.kg.json` in the repository and want CI to enforce it, run `kg_validate.py` on them in a step of
 its own. (This held up to 4.56.0. After it, the gate measures a tracked `.kg.json` like a `.kg.yaml`, in every mode;
 the changelog says what the first run after the update shows.)
+
+### Read the change class (since 4.75.0)
+
+From 4.75.0 on, `spec/release.json` carries a `change` object that says what kind of release it is, so a tool that
+automates updates can decide without reading the changelog:
+
+```json
+"change": {
+  "class": "feature",
+  "contract_changed": false,
+  "verdicts_changed": false,
+  "scope": ["kg_audit --view profile xlsx"],
+  "advisories": []
+}
+```
+
+- `class`: one per release, the highest that applies, in this order: `security` (fixes a vulnerability, and
+  `advisories` lists the GHSA or OSV id, or a URL), `breaking` (a major version: you have to change something),
+  `contract` (the contract changed), `feature` (new behavior in a tool that ships, or a new field that a consumer reads on a shipped surface, such as
+  the `change` object of `spec/release.json` in 4.75.0; same contract), `fix` (a correction
+  with no new behavior), and `cosmetic` (documentation and metadata only: no shipped file under `tools/` or `spec/`
+  changes or disappears, in this release or in the previous one, except `spec/release.json` and the table of
+  published identities; `spec/release.json` itself differs from the previous tag's only in `version`, `tag`, and
+  `change`, so `files`, `profiles`, `mirror_only`, and every other key stay the same; the set of files you receive
+  under `tools/` and `spec/`, in `files` and in each profile, is the same, with no file added, even one that already
+  existed unchanged; and neither flag below is `true`). A file under `tools/` or `spec/` that you received from
+  the previous tag (in `files`, which is what the vendor brings, or in a profile such as `gate`) and no longer receive
+  is a break: the release declares `breaking` (or `security`). That covers a deleted file, a file moved out of `files`
+  or out of a profile, a file moved to `mirror_only` (the mirror publishes it, the vendor does not bring it), and a
+  rename, including the rename of the MUST or SHOULD schema: the old name no longer arrives. The suite
+  (`spec/conformance/`) is the exception, as a whole: it is for those who write readers, so a file fewer there changes
+  coverage and does not break your graphs; it still counts in the diff for `verdicts_changed` and `cosmetic`.
+- `contract_changed`: the contract differs from the previous tag's: the reader's contract version, or the name or the
+  content of the MUST and SHOULD schemas the release cites. One byte in a shipped schema is enough, even with the same version
+  (4.66.1, for instance, changed only the schema's description, and would declare `true`).
+- `verdicts_changed`: some verdict of the validator or the gate may change for the same graph. When it is `false`,
+  these are byte-identical to the previous tag's: the contract schemas, the strict-profile map, the code of the
+  validator and the gate with what they import, and, on the conservative side, the conformance suite and the schema of
+  each strict profile (the suite does not judge your graph, and the profile schema only matters if you turn the
+  profile on, but a change there counts). Out of the check, on purpose: `tools/kg_i18n.py` (it only translates the
+  message text), the table of published identities (`spec/kg-contract-identities.json`, which every release extends
+  with its own row), `spec/release.json` (the kit's version and tag: metadata), `spec/examples/` (only the text of a
+  hint), the output schemas (such as `spec/query.schema.json`), and the query recipes.
+- `scope`: what changed, as you call it: the tool (`kg_audit`, `kg_gate`, `kg_validate`, `kg_query`, ...) or one of
+  `contract`, `conformance`, `docs`, `packaging`, and `skill`, then, after a space, the flag or the view.
+- `advisories`: the security advisories that the release fixes.
+
+The release's CI checks the declaration against the previous tag before the new tag exists: the class matches the
+version bump (`breaking` if and only if major; `contract` and `feature`, minor; `fix` and `cosmetic`, patch;
+`security`, any), `contract_changed` matches the contract, `verdicts_changed: false` and `cosmetic` match the
+diff, and a file that stops shipping asks for `breaking`. A release without the field (every tag before 4.75.0) has an **undeclared** class: read its changelog section.
+The field describes the release; what you do with each class (update at once, wait for a window, review first) is
+your policy.
 
 ## 5. From v3 to v4
 
