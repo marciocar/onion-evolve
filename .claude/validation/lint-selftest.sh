@@ -36555,6 +36555,11 @@ _df_make_repo() {
   printf '%s\n' '# lexical' 'O lineup vigente e X; latest.'                                     > "${kc}/lexical.md"
   # code-fence: `latest` só DENTRO de ``` (tag Docker) — é código, não prosa doutrinária → NÃO flaga.
   printf '%s\n' '# codefence' 'Sem gatilho na prosa aqui.' '```yaml' 'image: pg:latest' '```'   > "${kc}/codefence.md"
+  # SAC-1186: crase inline e limite de identificador. `pulse-latest.tsv` e `latest` em crase são código;
+  # foo_latest e pulse-latest.meta em prosa são identificador; «a versão latest» em prosa é afirmação.
+  printf '%s\n' '# crase' 'Lê o `pulse-latest.tsv` e o `latest` do registro.'                 > "${kc}/crase.md"
+  printf '%s\n' '# ident' 'O campo foo_latest e o arquivo pulse-latest.meta, em v1/latest.'     > "${kc}/ident.md"
+  printf '%s\n' '# prosa' 'Use a versão latest do pacote.'                                       > "${kc}/prosa.md"
   { for f in fresh missing passivo malformed future stale nosource; do
       printf 'docs/knowledge-base/concepts/%s.md\n' "$f"; done; } > "${d}/.claude/validation/df-list.txt"
   printf '# baseline\ndocs/knowledge-base/concepts/passivo.md\n' > "${d}/.claude/validation/doctrine-freshness-baseline.txt"
@@ -36626,6 +36631,19 @@ run_doctrine_freshness_selftests() {
   if _df_has "${out}" SOFT LEXICAL 'docs/knowledge-base/concepts/codefence\.md'; then
     record_fail "doctrine: skip-fence" "'latest' em bloco de código foi flagado — o guard varre código (falso-positivo)"
   else record_pass "doctrine: (NÍVEL B skip-fence) 'latest' só em code fence → NÃO flaga (só a prosa conta)"; fi
+
+  # (SKIP-INLINE / IDENTIFICADOR, SAC-1186) o falso-positivo de campo: `pulse-latest.tsv` em crase acendia
+  # SOFT em todo adotante (scene-projection.md, 2→3 num adotante). Crase e identificador não são prosa;
+  # «a versão latest» em prosa sem verified_at segue SOFT LEXICAL como antes.
+  if _df_has "${out}" SOFT LEXICAL 'docs/knowledge-base/concepts/crase\.md'; then
+    record_fail "doctrine: skip-inline" "'latest' em crase (código inline) foi flagado — falso-positivo do SAC-1186"
+  else record_pass "doctrine: (NÍVEL B skip-inline) \`pulse-latest.tsv\` e \`latest\` em crase → NÃO flaga"; fi
+  if _df_has "${out}" SOFT LEXICAL 'docs/knowledge-base/concepts/ident\.md'; then
+    record_fail "doctrine: identificador" "'latest' colado a - _ . / (foo_latest, pulse-latest.meta) foi flagado"
+  else record_pass "doctrine: (NÍVEL B identificador) foo_latest / pulse-latest.meta / v1/latest em prosa → NÃO flaga"; fi
+  _df_has "${out}" SOFT LEXICAL 'docs/knowledge-base/concepts/prosa\.md' \
+    && record_pass "doctrine: (NÍVEL B) «a versão latest» em prosa sem verified_at → segue SOFT LEXICAL" \
+    || record_fail "doctrine: prosa" "a cura afrouxou demais: 'a versão latest' em prosa deixou de acender LEXICAL"
 
   [ "${_DF_RC}" -eq 1 ] \
     && record_pass "doctrine: (P2) DECIDIDO SÓ COM O REPO — sandbox sem git/rede/home produziu veredito HARD (rc=1); não é no-op no CI" \
@@ -36699,6 +36717,30 @@ run_doctrine_freshness_selftests() {
     else
       record_pass "doctrine: (MUTATION TEST) severidade é load-bearing — flip HARD→SOFT quebra 'missing → HARD' (rc ${_DF_RC}→${mrc})"
     fi
+  fi
+
+  # MUTANTES do SAC-1186: cada corte do Nível B é load-bearing. (M1) tirar a exclusão da crase faz o
+  # caso 'crase' reprovar; (M2) tirar a borda de identificador faz o caso 'ident' reprovar.
+  local mi mmi mout2
+  mi="$(_df_make_repo)"; mmi="${mi}/.claude/validation/doctrine-freshness.sh"
+  sed -i.bak '/sed -E .s\/`\[^`\]\*`\/\/g. \\$/d' "${mmi}"
+  if grep -qF "sed -E 's/\`[^\`]*\`//g'" "${mmi}"; then
+    record_fail "doctrine: (MUTATION crase)" "a mutação não foi aplicada — âncora do sed mudou; teste não prova nada"
+  else
+    mout2="$(DOCTRINE_CLOCK_TRUST=attested bash "${mmi}" "${mi}" --list-file "${mi}/.claude/validation/df-list.txt" --format tsv 2>/dev/null || true)"
+    _df_has "${mout2}" SOFT LEXICAL 'docs/knowledge-base/concepts/crase\.md' \
+      && record_pass "doctrine: (MUTATION crase) sem a exclusão da crase, o caso \`latest\` em crase reprova — o corte é load-bearing" \
+      || record_fail "doctrine: (MUTATION crase)" "sem a exclusão da crase o caso 'crase' ainda passou — o corte não é load-bearing"
+  fi
+  mi="$(_df_make_repo)"; mmi="${mi}/.claude/validation/doctrine-freshness.sh"
+  sed -i.bak 's/grep -ioE "(^|\[^-_.\/\[:alnum:\]\])(\${_re})(\[^-_.\/\[:alnum:\]\]|\[.\](\[^\[:alnum:\]\]|\$)|\$)"/grep -ioE "${_re}"/' "${mmi}"
+  if grep -qF '[^-_./[:alnum:]])(${_re})' "${mmi}"; then
+    record_fail "doctrine: (MUTATION identificador)" "a mutação não foi aplicada — âncora do sed mudou; teste não prova nada"
+  else
+    mout2="$(DOCTRINE_CLOCK_TRUST=attested bash "${mmi}" "${mi}" --list-file "${mi}/.claude/validation/df-list.txt" --format tsv 2>/dev/null || true)"
+    _df_has "${mout2}" SOFT LEXICAL 'docs/knowledge-base/concepts/ident\.md' \
+      && record_pass "doctrine: (MUTATION identificador) sem a borda de identificador, foo_latest reprova — o corte é load-bearing" \
+      || record_fail "doctrine: (MUTATION identificador)" "sem a borda o caso 'ident' ainda passou — o corte não é load-bearing"
   fi
 
   # =========================================================================
