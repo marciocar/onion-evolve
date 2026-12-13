@@ -824,10 +824,34 @@ nodes:
       method: "testimony: medida da sessão do hub, repassada pelo core; não re-medida aqui"
       locality: host
 
+  - id: T_DISSECT_E1_ELIMINATORIO
+    node_type: entity
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.9
+    verified_at: "2026-12-13"
+    verified_against: "as menções de E1 no label e no narrative deste grafo e o STAGE0.md desta dissecação, lidos no lint de nomes da kg-ssot (ops/kg-gate-ci.sh) de 2026-12-13"
+    provenance:
+      source: "docs/evolution/dissect/codetavern-factory-2026-12/STAGE0.md e vendor/kg-ssot/tools/kg_vocab.py lint, rodado por ops/kg-gate-ci.sh"
+      locator: "o critério eliminatório E1 da Etapa 0 e as menções dele nos nós deste grafo"
+      method: "measurement: o lint rodado no commit e cada menção lida no nó dela"
+      locality: "repo"
+    label: "E1 nesta dissecação é o critério eliminatório E1 da Etapa 0 (licença de uso do código), não o E1 dos grafos de problema."
+    x_term:
+      pref: "Eliminatório E1 da Etapa 0"
+      notation: "E1"
+      scheme: dissect-stage0
+      lang: pt-BR
+      definition: "Critério eliminatório pré-registrado na Etapa 0 da dissecação: sem licença declarada, o USO do código é barrado; a colheita do conceito segue."
 edges:
   - from: E_N0_IDENTITY
     to: D_CODETAVERN_VERDICT
     edge_type: SUPPORTS
+  - from: T_DISSECT_E1_ELIMINATORIO
+    to: D_CODETAVERN_VERDICT
+    edge_type: TRACES_TO
   - from: E_N2_MECHANISM
     to: C_N3_PROJECTION_LOOP_TRANSFERS
     edge_type: SUPPORTS
