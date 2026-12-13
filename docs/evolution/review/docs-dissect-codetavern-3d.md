@@ -2,7 +2,8 @@
 branch: docs/dissect-codetavern-3d
 pr: pendente
 date: 2026-12-13
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: f51d3cf365861a89abcb01e1c4892db1ed9e18e7266fbe7abeb4bf8f56f8954f
+reviewed_code_sha256: 4dbcbf26d6a0aa724e75c4b952a90636c649f32ed4399808151a41d05733b164
 reviewed_head: efa25be36
 findings_total: 7
 findings_real: 7
