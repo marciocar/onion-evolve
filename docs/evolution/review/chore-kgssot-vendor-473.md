@@ -2,7 +2,7 @@
 branch: chore/kgssot-vendor-473
 pr: pendente
 date: 2026-12-13
-reviewed_diff_sha256: e71787c461e86f655d7f93d094e98b8ae21d0b9e89e5a263dc8a78fa95be12d3
+reviewed_diff_sha256: 390a705599f3eafc9a452cd2e7de579c3a75831818a8f9f62044325bdc7ee5f1
 reviewed_code_sha256: 4f431b4dda2456b4414e4440464694bed1275ac3bb5fd5650c0e08b6dff2fdbe
 reviewed_head: 3dd5f8fa1
 findings_total: 2
