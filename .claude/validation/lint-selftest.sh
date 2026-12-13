@@ -36560,6 +36560,7 @@ _df_make_repo() {
   printf '%s\n' '# crase' 'Lê o `pulse-latest.tsv` e o `latest` do registro.'                 > "${kc}/crase.md"
   printf '%s\n' '# ident' 'O campo foo_latest e o arquivo pulse-latest.meta, em v1/latest.'     > "${kc}/ident.md"
   printf '%s\n' '# prosa' 'Use a versão latest do pacote.'                                       > "${kc}/prosa.md"
+  printf '%s\n' '# fimfrase' 'O canal recomendado hoje é o latest.'                             > "${kc}/fimfrase.md"
   { for f in fresh missing passivo malformed future stale nosource; do
       printf 'docs/knowledge-base/concepts/%s.md\n' "$f"; done; } > "${d}/.claude/validation/df-list.txt"
   printf '# baseline\ndocs/knowledge-base/concepts/passivo.md\n' > "${d}/.claude/validation/doctrine-freshness-baseline.txt"
@@ -36644,6 +36645,9 @@ run_doctrine_freshness_selftests() {
   _df_has "${out}" SOFT LEXICAL 'docs/knowledge-base/concepts/prosa\.md' \
     && record_pass "doctrine: (NÍVEL B) «a versão latest» em prosa sem verified_at → segue SOFT LEXICAL" \
     || record_fail "doctrine: prosa" "a cura afrouxou demais: 'a versão latest' em prosa deixou de acender LEXICAL"
+  _df_has "${out}" SOFT LEXICAL 'docs/knowledge-base/concepts/fimfrase\.md' \
+    && record_pass "doctrine: (NÍVEL B) «… é o latest.» (ponto de fim de frase) → segue SOFT LEXICAL" \
+    || record_fail "doctrine: fim-de-frase" "'latest.' no fim da frase virou identificador — a exceção do ponto não vale"
 
   [ "${_DF_RC}" -eq 1 ] \
     && record_pass "doctrine: (P2) DECIDIDO SÓ COM O REPO — sandbox sem git/rede/home produziu veredito HARD (rc=1); não é no-op no CI" \
@@ -36741,6 +36745,17 @@ run_doctrine_freshness_selftests() {
     _df_has "${mout2}" SOFT LEXICAL 'docs/knowledge-base/concepts/ident\.md' \
       && record_pass "doctrine: (MUTATION identificador) sem a borda de identificador, foo_latest reprova — o corte é load-bearing" \
       || record_fail "doctrine: (MUTATION identificador)" "sem a borda o caso 'ident' ainda passou — o corte não é load-bearing"
+  fi
+  # (M3) tirar a exceção do ponto de fim de frase faz «… é o latest.» sumir (falso negativo).
+  mi="$(_df_make_repo)"; mmi="${mi}/.claude/validation/doctrine-freshness.sh"
+  sed -i.bak 's/|\[.\](\[^\[:alnum:\]\]|\$)|\$)"/|$)"/' "${mmi}"
+  if grep -qF '|[.]([^[:alnum:]]|$)|$)"' "${mmi}"; then
+    record_fail "doctrine: (MUTATION fim-de-frase)" "a mutação não foi aplicada — âncora do sed mudou; teste não prova nada"
+  else
+    mout2="$(DOCTRINE_CLOCK_TRUST=attested bash "${mmi}" "${mi}" --list-file "${mi}/.claude/validation/df-list.txt" --format tsv 2>/dev/null || true)"
+    _df_has "${mout2}" SOFT LEXICAL 'docs/knowledge-base/concepts/fimfrase\.md' \
+      && record_fail "doctrine: (MUTATION fim-de-frase)" "sem a exceção do ponto, 'latest.' no fim da frase ainda acendeu — a exceção não é load-bearing" \
+      || record_pass "doctrine: (MUTATION fim-de-frase) sem a exceção do ponto, «… é o latest.» some — a exceção é load-bearing"
   fi
 
   # =========================================================================

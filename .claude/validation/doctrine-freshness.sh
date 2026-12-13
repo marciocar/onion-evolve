@@ -481,12 +481,17 @@ if [ -d "${KB_ROOT}" ]; then
     # exemplos). O awk alterna dentro/fora da cerca ``` e só entrega a PROSA ao grep.
     # PULA CÓDIGO INLINE E IDENTIFICADOR (SAC-1186): o falso-positivo de campo era `pulse-latest.tsv`
     # em crase (scene-projection.md) acendendo SOFT em todo adotante. Dois cortes, cada um com o seu
-    # mutante na bancada: (1) o sed apaga os trechos em crase da linha (crase sem par fica, e conta
-    # como prosa: conservador); (2) o token só conta com borda FORA de [-_./[:alnum:]] dos dois lados,
+    # mutante na bancada: (1) o sed apaga os trechos em crase da linha, pareando as crases na ordem;
+    # (2) o token só conta com borda FORA de [-_./[:alnum:]] dos dois lados,
     # então `foo_latest`, pulse-latest.tsv, v1/latest e getLatestRuns são identificador, não afirmação.
     # Exceção à direita: o ponto seguido de não-alfanumérico (ou fim de linha) é fim de frase, e
     # «… é o latest.» segue prosa; só «latest.tsv» (ponto + alfanumérico) é extensão de arquivo.
     # O 2º grep reextrai só o token para o relato. «a versão latest» em prosa segue casando.
+    # LIMITES MEDIDOS (revisor do pre-pr, não bloqueiam; rede SOFT-only): crase sem par no MEIO da linha
+    # desloca o pareamento e esconde a prosa até a crase seguinte; itálico com sublinhado (_latest_)
+    # conta como identificador (0 ocorrências na KB em 2026-12-13); crase dupla (``latest``) ainda
+    # acende (lado conservador); dois gatilhos separados por UM espaço saem como um só no relato (o
+    # doc acende do mesmo jeito).
     hits="$(awk '/^[[:space:]]*```/{c=!c; next} !c' "${abs}" 2>/dev/null \
              | sed -E 's/`[^`]*`//g' \
              | grep -ioE "(^|[^-_./[:alnum:]])(${_re})([^-_./[:alnum:]]|[.]([^[:alnum:]]|$)|$)" 2>/dev/null \
