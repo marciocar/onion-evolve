@@ -4,18 +4,18 @@ pr: pendente
 date: 2026-12-12
 reviewed_diff_sha256: e39419d25f967167f482d476972f932843aa7235b857b3510c4d4fab3c28458d
 reviewed_code_sha256: 9f962841b8cb6e1b127c2d48902ac40cf5199e095388db14dbf5a96c6db076e0
-reviewed_head: c96135f5e
-findings_total: 19
-findings_real: 19
+reviewed_head: a3fdf79b2
+findings_total: 21
+findings_real: 21
 findings_blocking: 6
-tokens: 587000
-duration_min: 20
+tokens: 602000
+duration_min: 21
 findings_fixed: 12
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: cinco passadas de subagentes general-purpose isolados, com mandato de refutar e default REPROVADO, só leitura, cada uma em mktemp -d próprio sobre cópias (diff + helper + lease), sem tocar no repo; a 2ª, a 3ª, a 4ª e a 5ª leram o delta desde a anterior
-nota: "1ª passada REPROVOU (B1 CI auto-hospedado com nproc, B2 nx multiplicando). 2ª REPROVOU (B3 RUNNER_ENVIRONMENT herdado do runner, M1 mutante que quebrava em vez de mudar o número). 3ª APROVOU com N7/N8. A bancada real pelo lease abortou sob set -e (rc=$? no _tw_run), achado nosso e curado. 4ª REPROVOU (R4-1 envbad fora de condição). 5ª APROVOU b284cdd9e com R5-1 non-blocking. 6ª (sobre o delta c96135f5e, só comentário e prosa, provado por diff sem comentários) APROVOU com N1 e N2 non-blocking. A bancada rodou pelo lease com o piso temporário do maestro (SAC-1156: RESUME 20, HIGH 25, SLOTS_MAX 1, PSI_HIGH 95, st > 50%). tokens = soma das cinco passadas medida no retorno dos subagentes; duration_min = soma das durações medidas."
+nota: "1ª passada REPROVOU (B1 CI auto-hospedado com nproc, B2 nx multiplicando). 2ª REPROVOU (B3 RUNNER_ENVIRONMENT herdado do runner, M1 mutante que quebrava em vez de mudar o número). 3ª APROVOU com N7/N8. A bancada real pelo lease abortou sob set -e (rc=$? no _tw_run), achado nosso e curado. 4ª REPROVOU (R4-1 envbad fora de condição). 5ª APROVOU b284cdd9e com R5-1 non-blocking. 6ª (sobre o delta c96135f5e, só comentário e prosa, provado por diff sem comentários) APROVOU com N1 e N2 non-blocking. 7ª (sobre a3fdf79b2: o label do nó do grafo encurtado de 460 para 133 caracteres, o detalhe movido literal para a narrative) APROVOU com N3 e N4 non-blocking; radar rc 0 e kg-gate-ci rc 0 numa cópia. A bancada rodou pelo lease com o piso temporário do maestro (SAC-1156: RESUME 20, HIGH 25, SLOTS_MAX 1, PSI_HIGH 95, st > 50%). tokens = soma das cinco passadas medida no retorno dos subagentes; duration_min = soma das durações medidas."
 ---
 
 # Passada adversarial: `feat/test-workers-from-lease`
@@ -61,6 +61,10 @@ bancada. Também corrigimos as contagens de KB (128 → 129) que o pre-commit ap
   - (non-blocking) N1: sobra «No messaging» no comentário da l.9 do script; id federado público, não vazamento.
   - (non-blocking) N2: o marcador «(core-only)» cai fora do token que qualifica no render da KB.
 
+- 7ª passada (a3fdf79b2): o label encurtado não perde informação (o resto do label antigo está literal na narrative; os outros campos do nó iguais); radar rc 0; kg-gate-ci rc 0, nenhum código novo.
+  - (non-blocking) N3: o verified_against do nó diz «duas passadas»; já são sete.
+  - (non-blocking) N4: a narrative do nó ainda nomeia o bench do adotante de campo pelo id federado (público, não vazamento).
+
 ## Mutantes
 
 Cada mutante tem de dar o valor que prova a âncora, com rc 0:
@@ -84,7 +88,7 @@ A 3ª passada aplicou cada mutante no helper verdadeiro e viu o caso corresponde
 - **CPU por sessão:** o medidor fica com o SAC-1137.
 - **O lease no CI:** ele ainda passa direto em todo runner com `GITHUB_ACTIONS=true`, inclusive o auto-hospedado. É outra peça.
 
-- N1 e N2 da 6ª passada: texto, sem efeito no comportamento; curados fora deste PR no card SAC-1171 (gatilho: o próximo PR, caminho trivial), para não reabrir a passada.
+- N1 e N2 da 6ª passada e N3 e N4 da 7ª: texto, sem efeito no comportamento; curados fora deste PR no card SAC-1171 (gatilho: o próximo PR, caminho trivial), para não reabrir a passada.
 
 ## Os `confirmed` do grafo editado (REGRA 87)
 
