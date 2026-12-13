@@ -4,7 +4,7 @@ pr: pendente
 date: 2026-12-13
 reviewed_diff_sha256: 31f87fbcc47fb31a002654a9dcc908492f9847bf00d21bdf1b7438b19648363b
 reviewed_code_sha256: ff7604ceca3df721382e035725e7e73bd6b5053b4906d46ff1a1f86d1c6ccd50
-reviewed_head: 1160980e8
+reviewed_head: 87efde9e9
 findings_total: 12
 findings_real: 12
 findings_blocking: 1
@@ -15,7 +15,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: refuter-1130 (code-reviewer, cópia mktemp só leitura; 3 passadas)
-nota: "A 1ª passada (5984e8e1a) aprovou com 7 achados não bloqueantes. A 2ª (518ec8678) REPROVOU: a 1ª cura do parser derrubava família no modo diff. A 3ª (b23ea5d65) aprovou com 1 nota. Depois da 3ª, o contrato KG-SSOT do pr-finalize barrou um rótulo de 343 caracteres; a nota de superação saiu do rótulo (já estava na narrativa). Essa mudança o core conferiu (radar 0), não o refutador."
+nota: "A 1ª passada (5984e8e1a) aprovou com 7 achados não bloqueantes. A 2ª (518ec8678) REPROVOU: a 1ª cura do parser derrubava família no modo diff. A 3ª (b23ea5d65) aprovou com 1 nota. Depois da 3ª, o contrato KG-SSOT do pr-finalize barrou um rótulo de 343 caracteres; a nota de superação saiu do rótulo (já estava na narrativa). Essa mudança o core conferiu (radar 0), não o refutador. Depois do CI: renomeados _mc, _m3 e _a2 da família (colidiam com funções homônimas e o seletor do nível PR caía na completa por failsafe); troca mecânica de nomes, conferida pelo core com selector_per_file, preflight_families e two_tier_bench 92/0."
 ---
 
 # Passada adversarial: `fix/preflight-vendor-selective`
