@@ -193,9 +193,11 @@ Após o usuário adicionar as credenciais:
 bash .claude/utils/task-manager/env-check.sh --check    # todas as chaves obrigatórias presentes?
 bash .claude/utils/task-manager/env-check.sh --test     # a credencial vale? (Zoho: confere também que o PORTAL é visto por ela)
 ```
-Não é preciso carregar nada na sessão: o `tm.sh` e o `env-check.sh` leem o `.env` como dado. Nunca o carregue por
-source, que executa o arquivo (o hook avisa quando o `.env` declara um provider que o ambiente da sessão não tem, e
-aponta esse caminho).
+Provider com executável no `tm.sh` (hoje linear, clickup e kg: `adapters/<p>.py`): não é preciso carregar nada na
+sessão, porque o `tm.sh` e o `env-check.sh` leem o `.env` como dado. Os demais (jira, asana, zoho) ainda leem o
+AMBIENTE: entregue as credenciais por direnv, `pass` ou o mecanismo de secrets do projeto. Em nenhum caso carregue o
+`.env` por source, que executa o arquivo (o hook avisa quando o `.env` declara um provider que o ambiente da sessão não
+tem, e diz qual dos dois caminhos vale).
 
 **Para outras integrações:**
 ```bash
