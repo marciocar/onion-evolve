@@ -3,18 +3,18 @@ branch: docs/dissect-codetavern-3d
 pr: pendente
 date: 2026-12-13
 reviewed_diff_sha256: pendente
-reviewed_head: 21267deaf
+reviewed_head: efa25be36
 findings_total: 7
 findings_real: 7
 findings_blocking: 1
-tokens: 135000
-duration_min: 40
+tokens: 145000
+duration_min: 43
 findings_fixed: 1
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: code-reviewer (passada isolada, só leitura numa cópia git archive de cada head; 2 passadas)
-nota: "1ª passada sobre 9e9adb159 REPROVOU (1 blocking: REGRA 8); 2ª sobre 21267deaf APROVOU sem achado novo. Antes da 1ª, o gate de grafos rodou e curou 3 menções ambíguas de E1 (SAC-1173). tokens e duração declarados pelo refutador."
+reviewer: code-reviewer (passada isolada, só leitura numa cópia git archive de cada head; 3 passadas)
+nota: "1ª passada sobre 9e9adb159 REPROVOU (1 blocking: REGRA 8); 2ª sobre 21267deaf APROVOU sem achado novo. 3ª sobre efa25be36 (só a recontagem do índice da KB e o inventário do harness regenerado) APROVOU sem achado. Antes da 1ª, o gate de grafos rodou e curou 3 menções ambíguas de E1 (SAC-1173). tokens e duração declarados pelo refutador."
 ---
 
 # Passada adversarial: `docs/dissect-codetavern-3d`
