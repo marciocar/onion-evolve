@@ -27,7 +27,7 @@ nota: "1ª passada sobre 9e9adb159 REPROVOU (1 blocking: REGRA 8); 2ª sobre 212
 
 ## Achados
 
-1. (blocking) REGRA 8 (Inventário canônico sincronizado com o filesystem) HARD: 129 Knowledge Bases contra 130 em disco. CURADO em 21267deaf (/meta:inventory, --fix e duas frases à mão); a 2ª passada conferiu: inventário bate, 0 HARD nos arquivos que viajam, nenhum 129 de KB sobrando.
+1. (blocking) REGRA 8 (Inventário canônico sincronizado com o filesystem) HARD: o inventário contava uma KB a menos que o disco. CURADO em 21267deaf (/meta:inventory, --fix e duas frases à mão); a 2ª passada conferiu: inventário bate, 0 HARD nos arquivos que viajam, nenhuma contagem antiga de KB sobrando.
 2. (non-blocking) O adapter dá `measured` para retrato truncado (sem a linha `sha`).
 3. (non-blocking) O lint de cena deixa passar binding.kind desconhecido, `match: {}`, chave de map fora das classes, cor repetida, chave YAML duplicada e id com `\n` final.
 4. (non-blocking) A KB promete «nada é escrito», e o import cria `__pycache__`.
@@ -45,3 +45,12 @@ Os da família `scene` (casos (d), (k) e (o)), rodados pelo refutador na cópia:
 
 - Achados 2 a 6: non-blocking, curados fora deste PR no card SAC-1174 (gatilho: o próximo PR do molde de cena), para não reabrir a passada.
 - Achado 7: conforme; nada a curar.
+
+## Os `confirmed` do grafo editado (REGRA 87)
+
+Este PR cria o grafo da dissecação e, depois da passada, acrescenta o nó de termo `T_DISSECT_E1_ELIMINATORIO`.
+Conferido contra os `confirmed` de maior impacto, nenhum é contrariado:
+- `E_N2_NETWORK_SECURITY` (o servidor da fábrica escuta só em 127.0.0.1, recusa Host estranho, prende o estático à raiz):
+  o molde do core segue a mesma postura, e a passada mediu isso ao vivo no `scene_server.py`.
+- `E_N2_MECHANISM` (um processo Node com estado em JSON local e polling por revisão; cena em código imperativo): é
+  justamente o que o veredito rejeita copiar; o core colhe o conceito com cena declarativa (`scene.v1`) e não usa o código.
