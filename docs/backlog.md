@@ -1438,7 +1438,7 @@
 | 6.0 | `C_PECA_CABECA_DA_FILA_2026_12_02` | merge-accel-2026-11 | Peça de 02/12, PR #1818: a fila de PRs ganha cabeça marcada; o pr-finalize --rebase recusa fora dela (rc 77) e o merge-serial e  |
 | 5.6 | `C_PECA_PALAVRA_POR_LOTE_E_SELO_HONESTO_2026_12_02` | merge-accel-2026-11 | Peça de 02/12, PR empilhado no #1818: o --maestro do merge-serial vale para o lote nomeado, com o veto do MOAT na linha da série |
 | 3.6 | `C_PECA_COMPLETA_EM_FAIXAS_2026_12_11` | merge-accel-2026-11 | Peça de 11/12 (SAC-1126): o pré-voo COMPLETO local, comprado pela subida de vendor ou pedido por ONION_SELFTEST_FULL=1, passa -- |
-| 3.6 | `C_PECA_WORKERS_DE_TESTE_PELO_LEASE_2026_12_12` | merge-accel-2026-11 | Peça de 12/12 (SAC-1139): teste em máquina compartilhada pede workers ao helper .claude/utils/orchestration/test-workers.sh, que |
+| 3.6 | `C_PECA_WORKERS_DE_TESTE_PELO_LEASE_2026_12_12` | merge-accel-2026-11 | Peça de 12/12 (SAC-1139): teste em máquina compartilhada pede workers ao helper test-workers.sh, que tira o número da régua do |
 
 ## task-manager-capabilities-2026-10 — 6 item(ns)
 
