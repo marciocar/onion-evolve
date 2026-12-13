@@ -2,8 +2,8 @@
 branch: fix/preflight-vendor-selective
 pr: pendente
 date: 2026-12-13
-reviewed_diff_sha256: pendente
-reviewed_code_sha256: ff7604ceca3df721382e035725e7e73bd6b5053b4906d46ff1a1f86d1c6ccd50
+reviewed_diff_sha256: 340fd837e00dd4db8b7457616f37f223cb9caf04461df244394a8071f15c1c82
+reviewed_code_sha256: 8ebcd684f231b2b9aec439c58a1b3105471b813d2bef7cdea744f36ce3b4f1d0
 reviewed_head: 87efde9e9
 findings_total: 12
 findings_real: 12
