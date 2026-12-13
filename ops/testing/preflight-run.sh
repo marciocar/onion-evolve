@@ -132,7 +132,7 @@ sel=(--families "${fams}")
 case ",${fams}," in *,fixtures,*) sel+=(--jobs auto) ;; esac
 if [ -n "${vendor_why}" ]; then
   sel=(--jobs auto); echo "pré-voo COMPLETO: ${vendor_why} — todas as famílias, em faixas (--jobs auto)"
-elif [ -n "${vendor_sel}" ] && [ "${full}" != 1 ]; then
+elif [ -n "${vendor_sel}" ]; then
   sel=(--families "${fams}" --jobs auto)
   echo "pré-voo da subida de vendor: ${vendor_sel}, em faixas (--jobs auto) — a completa é do CI (ONION_SELFTEST_FULL=1 a pede aqui). Famílias: ${fams}"
 elif [ "${full}" = 1 ]; then
