@@ -58612,13 +58612,13 @@ run_preflight_families_selftests() {
     rm -rf "${_md}"
   }
   if [ -f "${_run}" ]; then
-    local _ma _mw _mc _mca _mcw _mcc _mfo
-    IFS='|' read -r _ma _mw _mc < <(_m_run "${_run}" vendor/kg-ssot/tools/kg_gate.py)
+    local _ma _mw _mcl _mca _mcw _mcc _mfo
+    IFS='|' read -r _ma _mw _mcl < <(_m_run "${_run}" vendor/kg-ssot/tools/kg_gate.py)
     IFS='|' read -r _mca _mcw _mcc < <(_m_run "${_run}" outro.txt)
-    if [ "${_ma}" = "--families shell_pipefail_robustness,kg_alfa,kg_projection --jobs auto" ] && [ "${_mw}" = sim ] && [ "${_mc}" = sim ] \
+    if [ "${_ma}" = "--families shell_pipefail_robustness,kg_alfa,kg_projection --jobs auto" ] && [ "${_mw}" = sim ] && [ "${_mcl}" = sim ] \
        && [[ "${_mca}" == *"--families shell_pipefail_robustness"* ]] && [[ "${_mca}" != *kg_projection* ]] && [ "${_mcw}" = nao ]; then
       record_pass "preflight-families: (m) diff em vendor/kg-ssot/ ⇒ as alteradas + as da kg-ssot (kg_projection inclusa) em faixas, «a completa é do CI»; fora dele segue seletivo sem elas"
-    else record_fail "preflight-families: (m) subida de vendor" "vendor=[${_ma}] disse=${_mw}/${_mc} · fora=[${_mca}] disse=${_mcw}"; fi
+    else record_fail "preflight-families: (m) subida de vendor" "vendor=[${_ma}] disse=${_mw}/${_mcl} · fora=[${_mca}] disse=${_mcw}"; fi
     # (m2) FAIL-CLOSED: a derivação da kg-ssot caiu ⇒ a completa local; sem base para ler o diff ⇒ a completa local
     local _fa _fw _fc _ba _bw _bc _bo
     IFS='|' read -r _fa _fw _fc < <(_m_run "${_run}" vendor/kg-ssot/tools/kg_gate.py derivfail)
@@ -58630,14 +58630,14 @@ run_preflight_families_selftests() {
     sed 's#-- vendor/kg-ssot/ 2>#-- vendor/kg-ssot-MUT/ 2>#' "${_run}" > "${_mmut}"
     if cmp -s "${_run}" "${_mmut}"; then record_fail "preflight-families: (m-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
     else
-      IFS='|' read -r _ma _mw _mc < <(_m_run "${_mmut}" vendor/kg-ssot/tools/kg_gate.py)
+      IFS='|' read -r _ma _mw _mcl < <(_m_run "${_mmut}" vendor/kg-ssot/tools/kg_gate.py)
       if [[ "${_ma}" == "--families shell_pipefail_robustness"* ]] && [[ "${_ma}" != *kg_projection* ]]; then record_pass "preflight-families: (m-MUT) sem o desvio do vendor a subida não soma as da kg-ssot — (m) é load-bearing"
       else record_fail "preflight-families: (m-MUT)" "o mutante ainda somou a kg-ssot: [${_ma}]"; fi
     fi
     sed 's#printf .%s,%s\\n. "${fams}" "${kfams}"#printf "%s,%s\\n" "${fams}" ""#' "${_run}" > "${_mmut}"
     if cmp -s "${_run}" "${_mmut}"; then record_fail "preflight-families: (m-MUT2) setup" "a mutação não foi aplicada (âncora mudou?)"
     else
-      IFS='|' read -r _ma _mw _mc < <(_m_run "${_mmut}" vendor/kg-ssot/tools/kg_gate.py)
+      IFS='|' read -r _ma _mw _mcl < <(_m_run "${_mmut}" vendor/kg-ssot/tools/kg_gate.py)
       if [[ "${_ma}" == "--families shell_pipefail_robustness"* ]] && [[ "${_ma}" != *kg_projection* ]]; then record_pass "preflight-families: (m-MUT2) sem somar as famílias da kg-ssot a kg_projection (a que pegou o #1815) sai da seleção — (m) é load-bearing"
       else record_fail "preflight-families: (m-MUT2)" "o mutante ainda trouxe a kg_projection: [${_ma}]"; fi
     fi
@@ -58646,22 +58646,22 @@ run_preflight_families_selftests() {
     #      MUTANTE (m-MUT3): sem o dedup do awk na soma, a kg_projection vai duas vezes e (m3) morde.
     local _dmd
     _dmd="$(mktemp -d)"
-    _m3() {  # $1=preflight-run.sh → "args|families-only"
+    _pf_m3() {  # $1=preflight-run.sh → "args|families-only"
       local _x; rm -f "${_dmd}/fo"; _x="$(_M_FO="${_dmd}/fo" _m_run "$1" vendor/kg-ssot/tools/kg_gate.py dup)"
       printf '%s|%s\n' "${_x%%|*}" "$(cat "${_dmd}/fo" 2>/dev/null || printf SEM-SAIDA)"
     }
-    IFS='|' read -r _ma _mfo < <(_m3 "${_run}")
+    IFS='|' read -r _ma _mfo < <(_pf_m3 "${_run}")
     if [ "${_ma}" = "--families shell_pipefail_robustness,kg_projection,kg_alfa --jobs auto" ] && [ "${_mfo}" = "shell_pipefail_robustness,kg_projection,kg_alfa" ]; then
       record_pass "preflight-families: (m3) família alterada que é da kg-ssot entra uma vez, e o --families-only é a lista que a bancada recebe"
     else record_fail "preflight-families: (m3) dedup e --families-only" "args=[${_ma}] families-only=[${_mfo}]"; fi
     sed 's#printf .%s,%s\\n. "${fams}" "${kfams}" | tr .,. .\\n. | awk .NF \&\& !seen\[$0\]++. | paste#printf "%s,%s\\n" "${fams}" "${kfams}" | tr "," "\\n" | paste#' "${_run}" > "${_mmut}"
     if cmp -s "${_run}" "${_mmut}"; then record_fail "preflight-families: (m-MUT3) setup" "a mutação não foi aplicada (âncora mudou?)"
     else
-      IFS='|' read -r _ma _mfo < <(_m3 "${_mmut}")
+      IFS='|' read -r _ma _mfo < <(_pf_m3 "${_mmut}")
       if [[ "${_ma}" == "--families shell_pipefail_robustness,kg_projection,kg_alfa,kg_projection"* ]]; then record_pass "preflight-families: (m-MUT3) sem o dedup a kg_projection vai duas vezes — (m3) é load-bearing"
       else record_fail "preflight-families: (m-MUT3)" "o mutante não duplicou: [${_ma}]"; fi
     fi
-    rm -rf "${_dmd}"; unset -f _m3
+    rm -rf "${_dmd}"; unset -f _pf_m3
     rm -f "${_mmut}"
     # (n) A COMPLETA EM FAIXAS (SAC-1126, 2026-12-11): medido no #1877, a completa serial levou 2h20 e 5h10 (abortada)
     #     contra 1h28 com --jobs auto. O ramo ONION_SELFTEST_FULL=1 também passa --jobs auto e nenhum --families.
@@ -58681,7 +58681,7 @@ run_preflight_families_selftests() {
     if [ "$(grep -c '^  sel=(); echo "pré-voo COMPLETO' "${_nmut}")" != 2 ]; then
       record_fail "preflight-families: (n-MUT) setup" "a mutação não trocou os 2 ramos completos (âncora mudou?)"
     else
-      IFS='|' read -r _ma _mw _mc < <(_m_run "${_nmut}" vendor/kg-ssot/tools/kg_gate.py derivfail)
+      IFS='|' read -r _ma _mw _mcl < <(_m_run "${_nmut}" vendor/kg-ssot/tools/kg_gate.py derivfail)
       IFS='|' read -r _na _nw _nc < <(_m_run "${_nmut}" outro.txt 1)
       if [ "${_ma}" = FULL ] && [ "${_na}" = FULL ]; then
         record_pass "preflight-families: (n-MUT) sem o --jobs nos ramos completos a completa volta serial nos dois — (m2) e (n) são load-bearing"
@@ -58750,7 +58750,7 @@ run_preflight_families_selftests() {
   # (a2) MODO DIFF: linha mudada DEPOIS de um heredoc com «foo() {» e «}» na coluna 0 continua sendo da família (a
   #   passada isolada de 13/12 mediu 2343 linhas da bancada viva que a 1ª cura deixava sem dona). (a2-MUT) o corte
   #   em qualquer «nome() {» ⇒ a família some da seleção.
-  _a2() {  # <sut> → a saída do seletor no fixture
+  _pf_a2() {  # <sut> → a saída do seletor no fixture
     local dd; dd="$(mktemp -d)"
     ( cd "${dd}" && git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p .claude/validation \
       && printf 'run_alfa_selftests() {\n  echo a\n}\nrun_beta_selftests() {\n  cat <<EOF\nfoo() {\n}\nEOF\n  echo b\n}\n' > .claude/validation/lint-selftest.sh \
@@ -58758,7 +58758,7 @@ run_preflight_families_selftests() {
       && git checkout -qb pr && sed -i 's/echo b/echo B mudou/' .claude/validation/lint-selftest.sh && git add -A ) >/dev/null 2>&1
     (cd "${dd}" && bash "$1" 2>&1) || true; rm -rf "${dd}"
   }
-  out="$(_a2 "${sut}")"
+  out="$(_pf_a2 "${sut}")"
   if grep -q 'beta' <<< "${out}" && ! grep -q 'alfa' <<< "${out}"; then
     record_pass "preflight-families: (a2) modo diff: linha depois de «foo() {» e «}» de heredoc segue com a família (beta)"
   else record_fail "preflight-families: (a2)" "saída: ${out}"; fi
@@ -58766,11 +58766,11 @@ run_preflight_families_selftests() {
   sed 's#^    if m: cur = m.group(1)$#    if m: cur = m.group(1)\n    elif re.match(r"^[A-Za-z_][A-Za-z0-9_]*\\(\\) \\{", l): cur = None#' "${sut}" > "${_omut}"
   if cmp -s "${sut}" "${_omut}"; then record_fail "preflight-families: (a2-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
   else
-    out="$(_a2 "${_omut}")"
+    out="$(_pf_a2 "${_omut}")"
     if ! grep -q 'beta' <<< "${out}"; then record_pass "preflight-families: (a2-MUT) cortando em qualquer «nome() {» a beta some da seleção — (a2) é load-bearing"
     else record_fail "preflight-families: (a2-MUT)" "o mutante ainda achou beta: ${out}"; fi
   fi
-  rm -f "${_omut}"; unset -f _a2
+  rm -f "${_omut}"; unset -f _pf_a2
   unset -f _m_run
 
   # (c..f) A PORTA MINI (2026-11-06, tarefa #31): #1497 e #1501 reprovaram no CI na door_mini (a) por ponteiro
