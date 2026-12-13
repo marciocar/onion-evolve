@@ -19,7 +19,8 @@
 #
 # USO  : preflight-run.sh [--families-only]
 #        ONION_SELFTEST_FULL=1 → bancada completa (opt-in; o `env -i` a apagaria, por isso é traduzida aqui)
-#        diff que toca vendor/kg-ssot/ → bancada completa também (SAC-647, subida de vendor)
+#        diff que toca vendor/kg-ssot/ → as alteradas MAIS as famílias da kg-ssot, em faixas; a completa é do CI
+#        (SAC-1130, 2026-12-13, supera o SAC-647); diff ilegível ou conjunto que não deriva → a completa aqui
 # EXIT : 0 verde (ou pulado pelo cache) · 1 reprovou · 2 não descobri as famílias (não chuta)
 # Bancada: run_preflight_families_selftests e run_machine_slots_selftests (g).
 # =============================================================================
@@ -79,24 +80,34 @@ export ONION_IN_PREFLIGHT=1   # e o `env -i` abaixo a repassa: sem isso a bancad
 
 [ -f ops/testing/preflight-families.sh ] || { echo "preflight-run: ops/testing/preflight-families.sh ausente" >&2; exit 2; }
 fams="$(bash ops/testing/preflight-families.sh)" || { echo "preflight-run: não descobri as famílias alteradas" >&2; exit 2; }
-[ "${1:-}" = --families-only ] && { printf '%s\n' "${fams}"; exit 0; }
-
 full="${ONION_SELFTEST_FULL:-0}"
-# SUBIDA DE VENDOR COMPRA A COMPLETA (SAC-647, 2026-12-02): o vendor/kg-ssot/ não é linha da bancada nem superfície
-# do lint, então o seletor acima não escolhia família nenhuma por ele, e a kg-ssot é lida por dezenas de famílias.
-# Medido no #1815 (subida para a 4.61): o pré-voo rodou 6 de 188 famílias e a quebra apareceu só no CI, uma rodada
-# perdida. PR que toca vendor/kg-ssot/** roda a bancada COMPLETA aqui, como se ONION_SELFTEST_FULL=1. Não ler o
-# diff não vira "não tocou": a base é a mesma do seletor, e o diff que falha também compra a completa.
-vendor_why=""
+# SUBIDA DE VENDOR: AS FAMÍLIAS DA KG-SSOT, E A COMPLETA É DO CI (SAC-1130, 2026-12-13; supera o SAC-647).
+# História: o SAC-647 (2026-12-02) fez a subida de vendor/kg-ssot/ comprar a bancada COMPLETA aqui, porque o seletor
+# acima não escolhia família nenhuma pelo vendor (ele não é linha da bancada nem superfície do lint). Medido no #1815
+# (kg-ssot 4.61): o pré-voo rodou 6 de 188 famílias e a quebra (família kg_projection) apareceu só no CI.
+# Por que mudou: a completa local custou ~40 min, 10.258 casos e levou a carga a 15 no SAC-1176 (4.73→4.74), e rodava
+# 2x por PR (VPS e CI), o que dispara o limite de CPU do plano (SAC-1156). Decisão do maestro («Sim», opção b): o
+# pré-voo roda as famílias alteradas MAIS as que exercitam a kg-ssot (preflight-families.sh --kgssot, derivadas por grep
+# no corpo de cada família; a kg_projection está entre elas), em faixas; a completa da subida de vendor é do CI
+# (selftest-pr-selection.sh, regra 2b). Fail-closed mantido: diff que não se lê, ou conjunto que não deriva, compra a
+# completa AQUI, com o motivo. ONION_SELFTEST_FULL=1 segue pedindo a completa local.
+vendor_why=""; vendor_sel=""
 if [ "${full}" != 1 ]; then
   vbase="$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null || true)"
   vrc=0; vtouch="$(git -c core.quotePath=false diff --cached --no-renames --name-only "${vbase:-HEAD}" -- vendor/kg-ssot/ 2>/dev/null)" || vrc=$?
   if [ -z "${vbase}" ] || [ "${vrc}" != 0 ]; then
     full=1; vendor_why="não li o diff do vendor/kg-ssot/ (base='${vbase}', rc=${vrc}) — na dúvida, a completa"
   elif [ -n "${vtouch}" ]; then
-    full=1; vendor_why="o diff toca vendor/kg-ssot/ ($(printf '%s\n' "${vtouch}" | grep -c .) arquivo(s)): subida de vendor roda a completa"
+    vn="$(printf '%s\n' "${vtouch}" | grep -c .)"
+    if kfams="$(bash ops/testing/preflight-families.sh --kgssot)" && [ -n "${kfams}" ]; then
+      fams="$(printf '%s,%s\n' "${fams}" "${kfams}" | tr ',' '\n' | awk 'NF && !seen[$0]++' | paste -sd, -)"
+      vendor_sel="o diff toca vendor/kg-ssot/ (${vn} arquivo(s)): as alteradas mais as $(printf '%s' "${kfams}" | tr ',' '\n' | grep -c .) famílias que exercitam a kg-ssot"
+    else
+      full=1; vendor_why="o diff toca vendor/kg-ssot/ (${vn} arquivo(s)) e não derivei as famílias da kg-ssot — na dúvida, a completa"
+    fi
   fi
 fi
+[ "${1:-}" = --families-only ] && { printf '%s\n' "${fams}"; exit 0; }
 tree="$(git write-tree 2>/dev/null)" || tree=""
 mark="$(git rev-parse --git-common-dir 2>/dev/null)/onion-preflight-ok"
 key="${tree} ${full} ${fams}"
@@ -121,6 +132,9 @@ sel=(--families "${fams}")
 case ",${fams}," in *,fixtures,*) sel+=(--jobs auto) ;; esac
 if [ -n "${vendor_why}" ]; then
   sel=(--jobs auto); echo "pré-voo COMPLETO: ${vendor_why} — todas as famílias, em faixas (--jobs auto)"
+elif [ -n "${vendor_sel}" ] && [ "${full}" != 1 ]; then
+  sel=(--families "${fams}" --jobs auto)
+  echo "pré-voo da subida de vendor: ${vendor_sel}, em faixas (--jobs auto) — a completa é do CI (ONION_SELFTEST_FULL=1 a pede aqui). Famílias: ${fams}"
 elif [ "${full}" = 1 ]; then
   sel=(--jobs auto); echo "pré-voo COMPLETO pedido (ONION_SELFTEST_FULL=1, opt-in) — todas as famílias, em faixas (--jobs auto)"
 else
