@@ -10,6 +10,33 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.75.0] - 2026-12-13
+
+Nenhuma mudança de contrato (segue v4.36) e nenhuma mudança de veredito de comando: o `spec/release.json` ganha um
+objeto `change` que declara a classe da release para a ferramenta que automatiza a atualização, e esta release é a
+primeira a levá-lo (`class: feature`, `contract_changed: false`, `verdicts_changed: false`): uma `feature` é comportamento novo numa
+ferramenta que viaja, ou um campo novo que o consumidor lê numa superfície que viaja, como este. A identidade do contrato
+não muda, e o gate não traz dívida de catraca para aceitar. O que o consumidor vê é novo: o objeto `change` no
+`spec/release.json` e a seção dele no ADOPTING e no capítulo 6 do manual; as ferramentas, a saída delas e os outros
+arquivos não mudam.
+
+### Adicionado
+
+- **O `spec/release.json` declara a classe da mudança (SAC-1184).** Um objeto `change` no topo diz que tipo de release
+  ela é, para a ferramenta que automatiza a atualização: `class` (`security`, `breaking`, `contract`, `feature`,
+  `fix` ou `cosmetic`, uma por release, a mais alta que se aplica), `contract_changed`, `verdicts_changed`, `scope` (a
+  ferramenta e a flag ou a visão, como `kg_audit --view profile xlsx`) e `advisories` (o id GHSA ou OSV, ou a URL, do
+  que uma release `security` corrige). O CI da release confere a declaração contra a tag anterior: a classe casa com o
+  salto de versão, o `contract_changed` casa com o contrato (a versão e o nome e o conteúdo dos schemas), o
+  `verdicts_changed: false` e o `cosmetic` casam com o diff (nos vereditos, os schemas do contrato, o mapa dos perfis
+  estritos, o validador e o gate com os imports e, do lado conservador, a suíte e o schema do perfil estrito; sem o
+  `kg_i18n.py`, a tabela das identidades, o `spec/release.json`, o `spec/examples/` e os schemas de saída), e o arquivo
+  de `tools/` ou de `spec/` que o adotante deixa de receber (apagado, renomeado, fora do `files` ou de um perfil, ou
+  movido para o `mirror_only`) pede `breaking`; a suíte (`spec/conformance/`), que é para quem escreve leitores, só
+  conta no diff. Uma release `cosmetic` também só muda o `spec/release.json` em `version`, `tag` e `change`, e entrega o
+  mesmo conjunto de arquivos em `tools/` e `spec/`, nos `files` e em cada perfil. Release sem o campo (toda tag anterior a esta) tem classe não declarada. O sentido de cada chave está no
+  [ADOPTING.pt-BR.md](ADOPTING.pt-BR.md#ler-a-classe-da-mudança-desde-a-4750).
+
 ## [4.74.0] - 2026-12-13
 
 Nenhuma mudança de contrato (segue v4.36) e nenhuma mudança de veredito de comando: no `xlsx`, o `kg_audit --view

@@ -21,7 +21,7 @@ Run this at the root of your repository, with Python 3.12 or later (the floor si
 ```bash
 # 1. bring in the release, by tag, from the public repository
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.74.0 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.75.0 --dest vendor/kg-ssot
 
 # 2. the dependencies in a venv, then the baseline (the gate only measures tracked files: git add first)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -128,6 +128,28 @@ Do it all in one PR:
 
 If a minor version brings a SHOULD warning that your corpus already had, the debt goes up by design. In that case,
 run `--update` with `--accept-regression "<reason>"`.
+
+## Read the change class (since 4.75.0)
+
+From 4.75.0 on, `spec/release.json` carries a `change` object: the `class` of the release (`security`, `breaking`,
+`contract`, `feature`, `fix`, or `cosmetic`, the highest that applies), whether the contract changed
+(`contract_changed`), whether a verdict may change for the same graph (`verdicts_changed`), the `scope` (the tool and
+the flag or view, such as `kg_audit --view profile xlsx`), and the security `advisories`. A tool that automates the
+update reads it to decide what to do with each tag; the release's CI checks it against the previous tag. A `feature` is
+new behavior in a tool that ships, or a new field that a consumer reads on a shipped surface (such as the `change`
+object of `spec/release.json` in 4.75.0), with the same contract. The contract
+is compared by the name and the content of its schemas, so a schema byte counts even with the same version. For
+`verdicts_changed`, what counts is the contract schemas, the strict-profile map, the code of the validator and the
+gate with what they import, and, on the conservative side, the conformance suite and the schema of each strict
+profile; `tools/kg_i18n.py` (it only translates messages), the table of published identities, `spec/release.json`
+(metadata), `spec/examples/` (hint text), and the output schemas stay out. A `cosmetic` release changes `spec/release.json`
+only in `version`, `tag`, and `change`, and delivers the same set of files under `tools/` and `spec/` as the previous
+tag, in `files` and in each profile, with no file added. A file under `tools/` or `spec/` that
+you stop receiving (deleted, renamed, including a renamed MUST or SHOULD schema, moved out of `files` or of a profile,
+or moved to `mirror_only`) is a break and asks for `breaking`. The suite (`spec/conformance/`) is the exception, as a
+whole: it is for those who write readers, a file fewer there changes coverage and does not break your graphs, and it
+still counts in `verdicts_changed`. A release without the field has an undeclared class. The meaning of each key is in
+[`ADOPTING.md`](../../ADOPTING.md#read-the-change-class-since-4750).
 
 ## Bench a commit before its tag (since 4.24)
 

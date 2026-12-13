@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:0bcf8def5c8ea716 -->
+<!-- translation-of: ADOPTING.md sha256:facc9b55411bc54e -->
 
 # Adotar o contrato KG-SSOT
 
@@ -466,6 +466,16 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.74.0` para a `kg-ssot-v4.75.0`, nada é obrigatório para o gate: o contrato (v4.36), a sua identidade e
+os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida de catraca para aceitar. O que muda é
+metadado para a ferramenta que automatiza a atualização: o `spec/release.json` ganha um objeto `change` com a classe da
+release (esta declara `feature`, com `contract_changed` e `verdicts_changed` falsos), descrito em
+[Ler a classe da mudança](#ler-a-classe-da-mudança-desde-a-4750) e no manual, capítulo 6. As ferramentas e a saída
+delas não mudam. No perfil `gate`, mudam o `ADOPTING.md`, o `spec/release.json` e a tabela
+`spec/kg-contract-identities.json` (que ganha a tag 4.75.0 na identidade 4.36), e o vendor não traz arquivo novo. Traga
+a release com `python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.75.0 --source
+https://github.com/marciocar/kg-ssot`.
 
 Da `kg-ssot-v4.73.0` para a `kg-ssot-v4.74.0`, nada é obrigatório para o gate: o contrato (v4.36), a sua identidade e
 os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida de catraca para aceitar. O que muda está na
@@ -1379,6 +1389,59 @@ pelo `kg_gate.py`. Desde a 4.14.0 (contrato v4.7), as `external_edges` apontam t
 como alvo. Quem guarda `.kg.json` no repo e quer o CI cobrando roda `kg_validate.py` neles num passo próprio. (Isso
 valeu até a 4.56.0. Depois dela, o gate mede o `.kg.json` rastreado como o `.kg.yaml`, em todos os modos; o changelog
 diz o que a primeira rodada depois do update mostra.)
+
+### Ler a classe da mudança (desde a 4.75.0)
+
+Desde a 4.75.0, o `spec/release.json` leva um objeto `change` que diz que tipo de release ela é, para a ferramenta que
+automatiza a atualização decidir sem ler o changelog:
+
+```json
+"change": {
+  "class": "feature",
+  "contract_changed": false,
+  "verdicts_changed": false,
+  "scope": ["kg_audit --view profile xlsx"],
+  "advisories": []
+}
+```
+
+- `class`: uma por release, a mais alta que se aplica, nesta ordem: `security` (corrige uma vulnerabilidade, e
+  `advisories` traz o id GHSA ou OSV, ou uma URL), `breaking` (versão major: você tem de mudar algo), `contract` (o
+  contrato mudou), `feature` (comportamento novo numa ferramenta que viaja, ou um campo novo que o consumidor lê numa superfície
+  que viaja, como o objeto `change` do `spec/release.json` na 4.75.0; com o mesmo contrato), `fix` (correção sem
+  comportamento novo) e `cosmetic` (só documentação e metadados: nenhum arquivo que viaja em `tools/` ou em `spec/`
+  muda nem some, nesta release ou na anterior, menos o `spec/release.json` e a tabela das identidades publicadas; o
+  conjunto de arquivos que você recebe em `tools/` e `spec/` é o mesmo, sem arquivo a mais, nem um que já existia sem
+  mudar; o próprio `spec/release.json` só difere do da tag anterior em `version`, `tag` e `change`, então `files`,
+  `profiles`, `mirror_only` e qualquer outra chave ficam iguais; o conjunto de arquivos que você recebe em `tools/` e
+  `spec/` vale também para cada perfil; e nenhuma das duas flags abaixo é `true`). Um arquivo de `tools/` ou de `spec/` que você recebia da tag anterior (no
+  `files`, que é o que o vendor traz, ou num perfil como o `gate`) e não recebe mais é quebra: a release declara
+  `breaking` (ou `security`). Isso cobre o arquivo apagado, o tirado do `files` ou de um perfil, o movido para o
+  `mirror_only` (o espelho publica, o vendor não traz) e o renomeado, inclusive o schema MUST ou SHOULD renomeado: o
+  nome antigo não chega mais. A suíte (`spec/conformance/`) é a exceção, inteira: ela é para quem escreve leitores,
+  então um arquivo a menos ali muda a cobertura e não quebra os seus grafos; ela segue contando no diff do
+  `verdicts_changed` e do `cosmetic`.
+- `contract_changed`: o contrato difere do da tag anterior: a versão do contrato do leitor, ou o nome ou o conteúdo
+  dos schemas MUST e SHOULD que a release cita. Basta um byte num schema que viaja, mesmo com a versão igual (a 4.66.1, por
+  exemplo, mudou só a descrição do schema, e declararia `true`).
+- `verdicts_changed`: algum veredito do validador ou do gate pode mudar para o mesmo grafo. Quando é `false`, estes
+  são, byte a byte, os da tag anterior: os schemas do contrato, o mapa dos perfis estritos, o código do validador e do
+  gate com o que eles importam e, do lado conservador, a suíte de conformidade e o schema de cada perfil estrito (a
+  suíte não julga o seu grafo, e o schema do perfil só pesa se você liga o perfil, mas a mudança ali conta). Fora da
+  conferência, de propósito: o `tools/kg_i18n.py` (só traduz o texto da mensagem), a tabela das identidades publicadas
+  (`spec/kg-contract-identities.json`, que toda release cresce com a própria linha), o `spec/release.json` (a versão e
+  a tag do kit: metadado), o `spec/examples/` (só o texto de uma dica), os schemas de saída (como o
+  `spec/query.schema.json`) e as receitas de consulta.
+- `scope`: o que mudou, como você chama: a ferramenta (`kg_audit`, `kg_gate`, `kg_validate`, `kg_query`, ...) ou uma
+  de `contract`, `conformance`, `docs`, `packaging` e `skill`, e, depois de um espaço, a flag ou a visão.
+- `advisories`: os avisos de segurança que a release corrige.
+
+O CI da release confere a declaração contra a tag anterior antes de a tag nova existir: a classe casa com o salto de
+versão (`breaking` se e só se major; `contract` e `feature`, minor; `fix` e `cosmetic`, patch; `security`, qualquer),
+o `contract_changed` casa com o contrato, o `verdicts_changed: false` e o `cosmetic` casam com o diff, e o arquivo
+que deixa de viajar pede `breaking`. Release sem o
+campo (toda tag anterior à 4.75.0) tem classe **não declarada**: leia a seção dela no changelog. O campo descreve a
+release; o que você faz com cada classe (atualizar já, esperar uma janela, revisar antes) é a sua política.
 
 ## 5. Do v3 para o v4
 

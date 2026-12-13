@@ -10,6 +10,32 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.75.0] - 2026-12-13
+
+No contract change (it stays v4.36) and no verdict change for any command: `spec/release.json` gains a `change` object
+that declares the release's class for a tool that automates updates, and this release is the first to carry it
+(`class: feature`, `contract_changed: false`, `verdicts_changed: false`): a `feature` is new behavior in a tool that
+ships, or a new field that a consumer reads on a shipped surface, as this one. The contract identity does not change, and
+the gate brings no ratchet debt to accept. What a consumer can see is new: the `change` object in `spec/release.json`
+and its section in ADOPTING and in chapter 6 of the manual; the tools, their output and the other files do not change.
+
+### Added
+
+- **`spec/release.json` declares the change class (SAC-1184).** A `change` object at the top says what kind of
+  release it is, for a tool that automates updates: `class` (`security`, `breaking`, `contract`, `feature`, `fix`, or
+  `cosmetic`, one per release, the highest that applies), `contract_changed`, `verdicts_changed`, `scope` (the tool
+  and the flag or view, such as `kg_audit --view profile xlsx`), and `advisories` (the GHSA or OSV id, or a URL, of
+  what a `security` release fixes). The release's CI checks the declaration against the previous tag: the class
+  matches the version bump, `contract_changed` matches the contract (its version and the name and content of its
+  schemas), `verdicts_changed: false` and `cosmetic` match the diff (for verdicts, the contract schemas, the
+  strict-profile map, the validator and the gate with their imports, and, conservatively, the suite and the strict
+  profile schema; without `kg_i18n.py`, the identity table, `spec/release.json`, `spec/examples/`, or the output
+  schemas), and a file under `tools/` or `spec/` that the adopter stops receiving (deleted, renamed, out of `files` or of a
+  profile, or moved to `mirror_only`) asks for `breaking`; the suite (`spec/conformance/`), which is for those who
+  write readers, only counts in the diff. A `cosmetic` release also changes `spec/release.json` only in `version`,
+  `tag`, and `change`, and delivers the same set of files under `tools/` and `spec/`, in `files` and in each profile. A release without the field (every tag before this one) has an undeclared class. The meaning of
+  each key is in [ADOPTING.md](ADOPTING.md#read-the-change-class-since-4750).
+
 ## [4.74.0] - 2026-12-13
 
 No contract change (it stays v4.36) and no verdict change for any command: in `xlsx`, `kg_audit --view profile` writes

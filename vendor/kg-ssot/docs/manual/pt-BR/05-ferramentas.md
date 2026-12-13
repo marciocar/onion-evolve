@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:9185e54327046d15 -->
+<!-- translation-of: docs/manual/05-tools.md sha256:c945f7b0603dcd20 -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -386,7 +386,7 @@ commit (um grafo apagado não é arquivo staged, e o hook ainda tem de rodar), s
 
 ```yaml
 - repo: https://github.com/marciocar/kg-ssot
-  rev: kg-ssot-v4.74.0
+  rev: kg-ssot-v4.75.0
   hooks:
     - id: kg-gate-staged
 ```
