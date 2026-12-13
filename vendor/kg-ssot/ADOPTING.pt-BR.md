@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:7f58fc18a769002d -->
+<!-- translation-of: ADOPTING.md sha256:0bcf8def5c8ea716 -->
 
 # Adotar o contrato KG-SSOT
 
@@ -466,6 +466,16 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.73.0` para a `kg-ssot-v4.74.0`, nada é obrigatório para o gate: o contrato (v4.36), a sua identidade e
+os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida de catraca para aceitar. O que muda está na
+release completa, fora do gate: no `xlsx`, o `kg_audit --view profile` grava como célula numérica o valor que é texto
+e casa com o decimal do contrato (`"340.00"`), com as casas do próprio texto no formato, e a tabela de preço soma na
+planilha (manual, capítulo 5). O número YAML, o texto que não é decimal, o texto com zero à esquerda na parte inteira (`"007"`, um código que perderia os zeros) e o decimal além do que o Excel guarda (mais de
+15 dígitos significativos ou mais de 30 casas) seguem texto; o `csv` e o `json` não mudam. No perfil `gate`, mudam o
+`ADOPTING.md`, o `spec/release.json` e a tabela `spec/kg-contract-identities.json` (que ganha a tag 4.74.0 na
+identidade 4.36), e o vendor não traz arquivo novo. Traga a release com `python3 -I -B
+vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.74.0 --source https://github.com/marciocar/kg-ssot`.
 
 Da `kg-ssot-v4.72.0` para a `kg-ssot-v4.73.0`, entra o contrato v4.35, só SHOULD: nenhum grafo que
 passava reprova, e nenhum veredito MUST muda. O item de tabela de preço ganha um perfil de nó canônico, o

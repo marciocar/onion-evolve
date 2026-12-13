@@ -10,6 +10,22 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.74.0] - 2026-12-13
+
+Nenhuma mudança de contrato (segue v4.36) e nenhuma mudança de veredito de comando: no `xlsx`, o `kg_audit --view
+profile` grava o texto decimal do contrato como célula numérica, e a tabela de preço soma. A identidade do contrato não
+muda, e o gate não traz dívida de catraca para aceitar. O que o consumidor vê é novo: as células numéricas da saída
+`xlsx` da visão profile; o `csv`, o `json` e as outras visões e comandos não mudam.
+
+### Mudado
+
+- **`kg_audit --view profile`: o texto decimal vira célula numérica no `xlsx` (SAC-1138).** Antes, todo valor saía
+  como célula de texto, e um preço como `"340.00"` não somava. Agora o valor que é texto e casa com o decimal do
+  contrato (`^-?[0-9]+(\.[0-9]+)?$`, o padrão do `x_price_item` no v4.35) é gravado como número, com as casas do texto
+  no formato (`0.00` para `"340.00"`, `0.000` para `"0.105"`). O número YAML, o texto que não é decimal (`"1,5"`,
+  `"1e3"`), o texto com zero à esquerda na parte inteira (`"007"`, `"00123"`, um código ou um CEP que perderia os zeros) e o decimal com mais de 15 dígitos significativos ou mais de 30 casas (o teto do Excel) seguem texto, para
+  não perder precisão calado. O `csv` e o `json` não mudam, e os mesmos grafos seguem dando os mesmos bytes.
+
 ## [4.73.0] - 2026-12-12
 
 Contratos v4.35 e v4.36, só SHOULD: nenhum grafo que passava reprova, e nenhum veredito MUST muda. O item de tabela

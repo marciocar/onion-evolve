@@ -383,7 +383,7 @@ every commit (a deleted graph is not a staged file, and the hook still has to ru
 
 ```yaml
 - repo: https://github.com/marciocar/kg-ssot
-  rev: kg-ssot-v4.73.0
+  rev: kg-ssot-v4.74.0
   hooks:
     - id: kg-gate-staged
 ```
@@ -2175,11 +2175,16 @@ prices.kg.yaml,PRICE_QUERY,"Query, per answered query.",open,claim,usage,per_que
   order of first appearance. A nested map is flattened by dot (`valid.from`), and a list becomes text, with items
   separated by `; `.
 - **The formats.** `xlsx` has one sheet per source graph and a comparison sheet last. The graph sheet takes the file
-  name without `.kg.yaml`, with the characters Excel refuses replaced, cut at 31 characters, and with a suffix when two
-  names clash. A leading or trailing apostrophe is dropped, and `History`, a name Excel reserves, gets a `_`. The
+  name without `.kg.yaml`, with the characters Excel refuses replaced, cut at 31 characters, and with a suffix when
+  two names clash. A leading or trailing apostrophe is dropped, and `History`, a name Excel reserves, gets a `_`. The
   comparison sheet is ordered by `--group-by <field>` and named `By <field>`, or named `All` without it. Numbers sort
-  by value, text in natural order, and a node without the field comes last. `csv` carries the comparison sheet, with a
-  formula neutralized by an apostrophe, as in the package. `json` has its own schema, `kg-ssot.audit-profile/1`
+  by value, text in natural order, and a node without the field comes last. Since 4.74.0, in `xlsx` a cell is numeric
+  when its value is text that matches the contract's decimal (`"340.00"`, `"-5"`), with the text's own decimal places
+  as the cell format (`0.00` for `"340.00"`, `0.000` for `"0.105"`), so the sheet sums. Anything else stays text: a
+  YAML number (`340.00` without quotes, already read as `340.0`), `"1,5"`, `"1e3"`, text with a leading zero in the integer part (`"007"`, `"00123"`, a code that would lose its zeros), a decimal with more than 15
+  significant digits (what Excel keeps) or more than 30 decimal places (what Excel's number format shows), and a list
+  such as `tiers`, which is one text cell. `csv` carries the comparison sheet, with a formula neutralized by an
+  apostrophe, as in the package. `json` has its own schema, `kg-ssot.audit-profile/1`
   (`spec/audit-profile.schema.json`). `human` also works. The same graphs give the same bytes.
 - **It fails closed and refuses what makes no sense.** A graph that mentions the profile key and fails the MUST gives
   rc 2, as in the package, even when the failure drops the node itself (a duplicated id). Two keys that fall in the

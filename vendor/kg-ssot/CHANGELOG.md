@@ -10,6 +10,23 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.74.0] - 2026-12-13
+
+No contract change (it stays v4.36) and no verdict change for any command: in `xlsx`, `kg_audit --view profile` writes
+the contract's decimal text as a numeric cell, so a price table sums. The contract identity does not change, and the
+gate brings no ratchet debt to accept. What a consumer can see is new: the numeric cells of the `xlsx` output of the
+profile view; `csv`, `json` and the other views and commands do not change.
+
+### Changed
+
+- **`kg_audit --view profile`: the decimal text is a numeric cell in `xlsx` (SAC-1138).** Before, every value was a
+  text cell, so a price such as `"340.00"` did not sum. Now a value that is text and matches the contract's decimal
+  (`^-?[0-9]+(\.[0-9]+)?$`, the pattern of `x_price_item` in v4.35) is written as a number, with the text's decimal
+  places as the format (`0.00` for `"340.00"`, `0.000` for `"0.105"`). A YAML number, text that is not decimal
+  (`"1,5"`, `"1e3"`), text with a leading zero in the integer part (`"007"`, `"00123"`, a code or a ZIP that would lose its zeros) and a decimal with more than 15 significant digits or more than 30 decimal places (Excel's limit)
+  stay text, so no precision is lost silently. `csv` and `json` do not change, and the same graphs still give the same
+  bytes.
+
 ## [4.73.0] - 2026-12-12
 
 Contracts v4.35 and v4.36, SHOULD only: no graph that passed fails, and no MUST verdict changes. The price table item

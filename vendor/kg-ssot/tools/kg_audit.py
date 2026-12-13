@@ -402,11 +402,48 @@ def _xml(text):
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
+# SAC-1138: o texto decimal do contrato v4.35 (o preço do x_price_item entre aspas, na unidade maior). É o mesmo padrão
+# do schema SHOULD (o teste confere), lido inteiro com fullmatch: «1,5», «1e3», « 5» e «.5» não são decimais.
+DECIMAL_TEXT = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
+# o zero à esquerda da parte inteira («007», «00123», «-01.5») é forma escrita que o número não guarda: um código, um CEP
+# ou um SKU perderia os zeros calado na célula numérica, então segue texto. «0», «0.5» e «-0.5» não têm zero sobrando.
+LEADING_ZERO = re.compile(r"-?0[0-9]")
+XLSX_DIGITS_MAX = 15  # os dígitos significativos que o double do Excel guarda; acima disso a célula fica em texto
+XLSX_SCALE_MAX = 30  # as casas decimais que o formato de número do Excel mostra; acima disso a célula fica em texto
+
+
+class XlsxNumber(str):
+    """O texto decimal que o XLSX grava como célula numérica, com o formato de casas do próprio texto (scale): «340.00»
+    dá 0.00 e «0.105» dá 0.000. No CSV e no JSON segue sendo o mesmo texto."""
+    scale = 0
+
+
+def _xlsx_value(value):
+    """A célula da visão de perfil no XLSX: o valor que é TEXTO e casa com o decimal do contrato vira XlsxNumber; o resto
+    é o texto de sempre. O número YAML (float, int) segue texto: o float já perdeu a forma escrita (340.00 virou 340.0) e
+    o contrato avisa isso. O texto com zero à esquerda na parte inteira («007») segue texto. O decimal com mais de 15 dígitos significativos, ou com mais de 30 casas (o teto do formato
+    do Excel: "0." + "0" * 400 + "1" viraria 0 sem aviso), segue texto, para não perder precisão calado."""
+    if isinstance(value, str) and DECIMAL_TEXT.fullmatch(value) and not LEADING_ZERO.match(value):
+        digits = value.lstrip("-").replace(".", "").lstrip("0")
+        scale = len(value.partition(".")[2])
+        if len(digits) <= XLSX_DIGITS_MAX and scale <= XLSX_SCALE_MAX:
+            cell = XlsxNumber(value)
+            cell.scale = scale
+            return cell
+    return _text(value)
+
+
+def _scale_style(scale):
+    return 2 + scale  # o estilo 0 é o normal, o 1 é o cabeçalho; daí em diante, um por número de casas
+
+
 def _sheet(head, body):
     rows = []
     for r, row in enumerate([head] + body, start=1):
         style = ' s="1"' if r == 1 else ""  # o cabeçalho em negrito
-        cells = "".join(f'<c r="{_col(c)}{r}" t="inlineStr"{style}><is><t xml:space="preserve">{_xml(v)}</t></is></c>'
+        cells = "".join(f'<c r="{_col(c)}{r}" s="{_scale_style(v.scale)}"><v>{v}</v></c>'
+                        if r > 1 and isinstance(v, XlsxNumber) else
+                        f'<c r="{_col(c)}{r}" t="inlineStr"{style}><is><t xml:space="preserve">{_xml(v)}</t></is></c>'
                         for c, v in enumerate(row))
         rows.append(f'<row r="{r}">{cells}</row>')
     return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -416,9 +453,18 @@ def _sheet(head, body):
 
 
 def to_xlsx(sheets):
-    """Um XLSX mínimo (SpreadsheetML), sem dependência: as planilhas [(nome, cabeçalho, linhas)], todo valor como texto,
-    com o cabeçalho em negrito e congelado. Os bytes são estáveis: o mesmo pacote dá o mesmo arquivo."""
+    """Um XLSX mínimo (SpreadsheetML), sem dependência: as planilhas [(nome, cabeçalho, linhas)], todo valor como texto
+    (menos o XlsxNumber, célula numérica com o formato das casas dele), com o cabeçalho em negrito e congelado. Os bytes
+    são estáveis: o mesmo pacote dá o mesmo arquivo."""
     ns = "http://schemas.openxmlformats.org"
+    # um formato de número e um estilo por quantidade de casas, de 0 até a maior usada (a lista não depende da ordem das
+    # células); sem célula numérica, o styles.xml sai igual ao de antes
+    top = max((v.scale for _n, _h, body in sheets for row in body for v in row if isinstance(v, XlsxNumber)), default=-1)
+    num_fmts = ("" if top < 0 else f'<numFmts count="{top + 1}">' + "".join(
+        f'<numFmt numFmtId="{164 + k}" formatCode="{"0." + "0" * k if k else "0"}"/>' for k in range(top + 1))
+        + "</numFmts>")
+    num_xfs = "".join(f'<xf numFmtId="{164 + k}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+                      for k in range(top + 1))
     files = {
         "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -446,14 +492,14 @@ def to_xlsx(sheets):
         + f'<Relationship Id="rId{len(sheets) + 1}" Type="{ns}/officeDocument/2006/relationships/styles" '
           'Target="styles.xml"/></Relationships>',
         "xl/styles.xml": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-        f'<styleSheet xmlns="{ns}/spreadsheetml/2006/main">'
+        f'<styleSheet xmlns="{ns}/spreadsheetml/2006/main">{num_fmts}'
         '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
         '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
         '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
         '</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
         '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-        '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
-        '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>'
+        f'<cellXfs count="{2 + top + 1}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        f'<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>{num_xfs}</cellXfs>'
         '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
     }
     for i, (_name, head, body) in enumerate(sheets, start=1):
@@ -520,16 +566,17 @@ def profile_columns(rows):
     return seen
 
 
-def profile_table(rows, columns, group_by=None):
+def profile_table(rows, columns, group_by=None, cell=_text):
     """O cabeçalho e as linhas da visão de perfil. Com group_by (uma coluna do perfil), as linhas vêm ordenadas pelo
-    valor dela, depois pelo grafo e pelo id: a aba comparativa."""
+    valor dela, depois pelo grafo e pelo id: a aba comparativa. cell faz a célula do perfil: o texto (CSV) ou, no
+    XLSX, _xlsx_value, que dá a célula numérica ao texto decimal (SAC-1138)."""
     head = [_("Graph"), _("Node"), _("Label"), _("Status"), _("Type")] + list(columns)
     ordered = rows
     if group_by is not None:
         ordered = sorted(rows, key=lambda r: (_group_key(r["profile"].get(group_by)), _natural(r["graph"]),
                                               r["graph"], _natural(_text(r["id"])), _text(r["id"])))
     body = [[_text(r["graph"]), _text(r["id"]), _text(r["label"]), _text(r["status"]), _text(r["node_type"])]
-            + [_text(r["profile"].get(c)) for c in columns] for r in ordered]
+            + [cell(r["profile"].get(c)) for c in columns] for r in ordered]
     return head, body
 
 
@@ -565,12 +612,13 @@ def profile_sheets(rows, columns, group_by=None):
             suffix = f" ({n})"
             name = base[:31 - len(suffix)].rstrip("'") + suffix
         used.add(name.lower())
-        sheets.append((name, *profile_table([r for r in rows if r["graph"] == graph], columns)))
+        sheets.append((name, *profile_table([r for r in rows if r["graph"] == graph], columns,
+                                            cell=_xlsx_value)))
     last = (_("By {field}").format(field=group_by) if group_by is not None else _("All"))
     last = _sheet_name(last)[:31]
     while last.lower() in used:
         last = ("_" + last)[:31]
-    sheets.append((last, *profile_table(rows, columns, group_by)))
+    sheets.append((last, *profile_table(rows, columns, group_by, cell=_xlsx_value)))
     return sheets
 
 
