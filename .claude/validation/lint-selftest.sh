@@ -76571,6 +76571,30 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
 </head>' "external URL 'http://www.w3.org/2000/svg'"; then
     record_pass "scene: (p25) mutante com o namespace do SVG num src reprova: a exceção vale só no contexto do namespace"
   else record_fail "scene: (p25)" "${_scene3d_why}"; fi
+  # (p26) MUTANTES (2ª leitura do pre-pr): o branco e o caractere de controle iniciais (U+0000..U+0020) caem em
+  #       qualquer contexto, não só depois de «=» ou «(»; e o valor SEM aspas («src=https:host», «url(https:host)»,
+  #       entidade sem aspas) também é lido inteiro
+  if _scene3d_reject mutlead1 scene.js "${sock_anchor}" "const cfg = { u: \" //evil.example/x\" }; fetch(cfg.u);
+  ${sock_anchor}" "external URL '//evil.example/x'" \
+    && _scene3d_reject mutlead2 index3d.html "${h3d}" "  <script src=\""$'\x01'"//evil.example/x.js\"></script>
+</head>" "external URL '//evil.example/x.js'" \
+    && _scene3d_reject mutuq1 scene.css "${css_root}" '.x { background: url(https:evil.example/i.png); }
+:root {' "external URL 'https:evil.example/i.png'" \
+    && _scene3d_reject mutuq2 index3d.html "${h3d}" '  <img alt="" src=https:evil.example/x.png>
+</head>' "external URL 'https:evil.example/x.png'" \
+    && _scene3d_reject mutuq3 index3d.html "${h3d}" '  <img alt="" src=&#47;&#47;evil.example/x.png>
+</head>' "external URL '//evil.example/x.png'"; then
+    record_pass "scene: (p26) mutantes com branco ou controle inicial e com valor sem aspas (src=, url(), entidade) reprovam"
+  else record_fail "scene: (p26)" "${_scene3d_why}"; fi
+  # (p27) MUTANTES: valor entre aspas longo (2100 caracteres) é lido até a aspa que fecha, sem teto; e o namespace só
+  #       vale numa declaração const/let/var *NS, não numa atribuição encadeada (img.src = fooNS = "…")
+  local long_tail; long_tail="$(printf 'a%.0s' $(seq 1 2100))"
+  if _scene3d_reject mutlong index3d.html "${h3d}" "  <img alt=\"\" src=\"https:evil.example/${long_tail}\">
+</head>" "external URL 'https:evil.example/aaaa" \
+    && _scene3d_reject mutns2 scene.js "${sock_anchor}" "img.src = fooNS = \"http://www.w3.org/2000/svg\";
+  ${sock_anchor}" "external URL 'http://www.w3.org/2000/svg'"; then
+    record_pass "scene: (p27) mutantes com valor longo e com o namespace numa atribuição encadeada reprovam"
+  else record_fail "scene: (p27)" "${_scene3d_why}"; fi
   # (r8) LIMITE declarado e medido: o stripper não tokeniza literal de regex nem ${} aninhado, e âncora dentro de string
   #      conta. A docstring diz isso, e a âncora escondida atrás de «/"/» ainda passa (rc 0). Se a guarda passar a pegar,
   #      este caso reprova para a docstring e a KB serem atualizadas junto.
@@ -76602,18 +76626,19 @@ for method, path, host in reqs:
     got = r.headers.get_all("Content-Security-Policy") or []
     if len(got) != 1:
         print(f"{method} {path}: {len(got)} CSP headers"); sys.exit(0)
-    d = {}
+    d, names = {}, []
     for part in got[0].split(";"):
         bits = part.split(None, 1)
         if bits:
+            names.append(bits[0].lower())
             d[bits[0].lower()] = " ".join(bits[1].split()) if len(bits) > 1 else ""
-    if d != want:
+    if d != want or len(names) != len(set(names)):   # repetida: o navegador aplica a 1ª, o dict guardaria a última
         print(f"{method} {path} ({r.status}): CSP {got[0]!r}"); sys.exit(0)
 print("ok")
 PY
   }
-  if command -v curl >/dev/null 2>&1; then
-    local csp_real csp_m1 csp_m2 csp_ok=1
+  if true; then   # o cheque usa http.client, não curl: roda sempre
+    local csp_real csp_m1 csp_m2 csp_m3 csp_ok=1
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; csp_real="$([ -n "${u}" ] && _scene3d_csp "${u}")"; _sc_srv_down
     if [ "${csp_real}" = "ok" ]; then record_pass "scene: (u) o scene_server manda exatamente o CSP esperado, um cabeçalho só, em toda rota, /3d inclusa, e no 403, 404, 405 e HEAD"
     else record_fail "scene: (u)" "CSP divergente: «${csp_real}»"; fi
@@ -76624,12 +76649,15 @@ PY
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcsp/scene_server.py" "connect-src 'self'" "connect-src *"; then
       _sc_srv_up "${sb}/mutcsp/scene_server.py"; u="$(cat "${sb}/url")"; csp_m2="$([ -n "${u}" ] && _scene3d_csp "${u}")"; _sc_srv_down
     else csp_ok=0; record_fail "scene: (u2)" "mutação não aplicada: «connect-src 'self'» não casou 1 vez no scene_server.py"; fi
+    if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcsp/scene_server.py" "CSP = \"default-src 'self';" "CSP = \"connect-src *; default-src 'self';"; then
+      _sc_srv_up "${sb}/mutcsp/scene_server.py"; u="$(cat "${sb}/url")"; csp_m3="$([ -n "${u}" ] && _scene3d_csp "${u}")"; _sc_srv_down
+    else csp_ok=0; record_fail "scene: (u2)" "mutação não aplicada: o começo do CSP não casou 1 vez no scene_server.py"; fi
     if [ "${csp_ok}" = "1" ]; then
-      if [[ "${csp_m1}" == "GET /"* ]] && [[ "${csp_m2}" == "GET /"* ]]; then
-        record_pass "scene: (u2) mutantes do CSP (sem connect-src; connect-src *) reprovam no cheque (u)"
-      else record_fail "scene: (u2) mutante" "sem connect-src=«${csp_m1}» connect-src *=«${csp_m2}»"; fi
+      if [[ "${csp_m1}" == "GET /"* ]] && [[ "${csp_m2}" == "GET /"* ]] && [[ "${csp_m3}" == "GET /"* ]]; then
+        record_pass "scene: (u2) mutantes do CSP (sem connect-src; connect-src *; connect-src * repetido antes do 'self') reprovam no cheque (u)"
+      else record_fail "scene: (u2) mutante" "sem connect-src=«${csp_m1}» connect-src *=«${csp_m2}» repetido=«${csp_m3}»"; fi
     fi
-  else record_skip "scene: (u) curl ausente, o CSP do scene_server não foi medido"; fi
+  fi
   # (r2) o fallback MEDIDO num navegador headless sem WebGL (--disable-3d-apis): /3d termina no 2D com o aviso.
   #      O MUTANTE (servidor servindo o scene3d.js sem a queda) não chega ao 2D. Sem navegador na máquina: skip declarado.
   local br=""

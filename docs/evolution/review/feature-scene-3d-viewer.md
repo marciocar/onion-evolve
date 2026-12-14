@@ -30,8 +30,8 @@ nota: ""
 
 SAC-1211, fatia 2 da projeção em cena (SAC-1154): o 2D visto num Chromium headless (um defeito curado: a cápsula
 «Sua vez» verde com dado velho), o visor 3D em `/3d` (WebGL 1 cru, sem biblioteca e sem URL externa, lendo só a função
-de estado do adaptador), a guarda `scene_viewer_check.py` (external-url, 3d-own-state, 3d-no-fallback) e 30 casos novos
-na família `run_scene_selftests`. KB `scene-projection.md` 1.1.0; nós `E_2D_SEEN_IN_BROWSER` e `D_SCENE_3D_PRIMITIVES`.
+de estado do adaptador), a guarda `scene_viewer_check.py` (external-url, 3d-own-state, 3d-no-fallback) e 41 casos novos
+na família `run_scene_selftests` (73 mutantes, contados da bancada). KB `scene-projection.md` 1.2.0; nós `E_2D_SEEN_IN_BROWSER` e `D_SCENE_3D_PRIMITIVES`.
 
 Cura da reprovação do refutador isolado: o `host_of` lê o host pelo parse WHATWG (`\` vale `/` em http(s) e ws(s)),
 e `http://evil.example\@localhost/x.js` passou de rc 0 a rc 1; a guarda fecha `srcset` com «//host», `wss?://` e
@@ -61,6 +61,12 @@ vale só em `createElementNS(` ou numa constante `*NS`). A âncora escondida atr
 virou LIMITE declarado e medido (r8). A barreira de fato é o CSP: o caso (u) confere o valor exato, num cabeçalho
 só, em toda rota, `/3d` inclusa, e no 403, 404, 405 e HEAD.
 
+Da 2ª leitura do pre-pr (revisor do delta): o branco e o controle iniciais caíam só depois de `=` ou `(`
+(`{ u: " //host" }`, `"\x01//host"` rc 0 → 1); o valor sem aspas não era lido (`src=https:host`, `url(https:host)`,
+`src=&#47;&#47;host` rc 0 → 1); o valor acima de 2048 caracteres não era lido (rc 0 → 1); o namespace valia numa
+atribuição encadeada (rc 0 → 1); e o cheque (u) aceitava diretiva repetida, que o navegador lê pela 1ª ocorrência
+(`connect-src *; …; connect-src 'self'` dava ok, agora reprova). O (u) deixou de depender do curl, que não usa.
+
 ## Achados
 
 ## Mutantes
@@ -77,8 +83,11 @@ WebSocket inline no HTML (1), (r6) a queda só em comentário no 3D e no 2D (2),
 (4); da 2ª passada isolada: (p20) userinfo com `)`, `>`, `'`, `` ` ``, espaço e `)` no JS (6), (p21) tab no esquema e
 no separador (2), (p22) `///`, `\\`, `/\` e `//%65` no JS (4), (p23) entidade HTML no esquema e nas barras (2),
 (p24) `background`, `ping` (1º e 2º item), JS inline no HTML e `image-set` (5), (p25) namespace num `src` (1), (u2)
-CSP sem `connect-src` e com `connect-src *` (2). Total contado da bancada: 65 mutantes em 39 casos do 3D; (p), (p5)
-e (u) são controles sem mutante e (r8) mede um limite declarado (75 casos na família, 0 skip).
+CSP sem `connect-src`, com `connect-src *` e com `connect-src *` repetido antes do `'self'` (3); da 2ª leitura do
+pre-pr: (p26) branco e controle iniciais e valor sem aspas (5), (p27) valor de 2100 caracteres e namespace numa
+atribuição encadeada (2). Total contado da bancada: 73 mutantes em 41 casos do 3D; (p), (p5) e (u) são controles sem
+mutante e (r8) mede um limite declarado (77 casos na família; 0 skip nesta máquina, com curl, `/proc/net/tcp` e
+Chromium headless: sem navegador o (r2) vira skip declarado).
 
 ## Limites declarados
 
