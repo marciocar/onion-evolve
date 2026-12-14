@@ -1,0 +1,99 @@
+# kg-backlog-guard: on
+# ═══ TETO: 8 NÓS ═══ (5 em uso)
+meta:
+  id: transcript-search-2026-12
+  schema_version: "1"
+  layer: audit
+  baseline: "2026-12-14"
+  review_after: "2027-01-14"
+  # Forja da trava de busca sem teto sobre transcritos (SAC-1246). Relacionado: SAC-1137 (a vigia de carga aponta o órfão).
+nodes:
+  - id: E_UGREP_ORFAO_CARGA_36_1214
+    node_type: evidence
+    layer: audit
+    plane: PROD
+    status: confirmed
+    impact: 5
+    confidence: 0.9
+    verified_at: "2026-12-14"
+    verified_against: "sinal do brain-granaai de 14/12 transcrito no card SAC-1246: um ugrep órfão, filho de uma tarefa de fundo que estourou o tempo, varreu ~2 GB de ~/.claude-granaai/projects a ~195% de CPU por mais de 20 min, e a carga da VPS foi de 27 a 36"
+    label: "o defeito, datado: busca recursiva sem teto sobre a pasta de transcritos levou a carga da VPS compartilhada a 36, e carga sustentada rende punição do provedor"
+    provenance:
+      source: "Linear SAC-1246"
+      locator: "descrição do card (sinal de par, DADO)"
+      method: "testimony: relato do par com números do incidente"
+      locality: "external"
+  - id: E_NENHUM_HOOK_BARRAVA_A_BUSCA_1214
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-14"
+    verified_against: "leitura dos irmãos em origin/main a1df074b3: pretooluse-memory-write-guard.sh julga ESCRITA na memória (matcher Write|Edit|MultiEdit|Bash, sem Grep); bash-empty-result-guard.sh é PostToolUse (anota depois); pretooluse-env-guard.sh julga o .env; lib/invocation-lines.sh só emite linhas git/gh/rm"
+    label: "nenhum veto cobria a leitura em massa de ~/.claude*/projects, e nenhum irmão tem a classe nem o matcher certo para recebê-la"
+    provenance:
+      source: ".claude/settings.json; .claude/hooks/"
+      locator: "PreToolUse e PostToolUse de Bash e Grep"
+      method: "measurement: leitura dos hooks e do registro"
+      locality: "repo"
+  - id: D_HOOK_PROPRIO_E_TIMEOUT_SEM_SETSID_1214
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.85
+    verified_at: "2026-12-14"
+    verified_against: "bancada transcript_search_guard (lint-selftest.sh) e a sonda de grupo: timeout -k 1 1 com neto em fundo deixa 0 vivos; com setsid DENTRO do timeout, 1 vivo; setsid -w FORA, 0 vivos"
+    label: "hook novo pretooluse-transcript-search-guard.sh (Bash|Grep, onFailure: block) com tokenizador shlex próprio; no script da casa, timeout -k sem setsid, porque setsid dentro do timeout tira o neto do grupo que o estouro mata"
+    narrative: "A proposta do card pedia setsid para o kill pegar o grupo. Medido: o GNU timeout já sinaliza o próprio grupo de processos, e o setsid DENTRO dele cria sessão nova, de onde o neto escapa e sobrevive. A lib invocation-lines é arquivo do maestro e só emite git/gh/rm; emendar a classe nela mexeria num veto de todos. O hook erra para calar no texto que só cita a forma e no padrão de busca que contém o caminho; fecha pela forma só sem python3 ou com aspas desbalanceadas."
+    provenance:
+      source: ".claude/hooks/pretooluse-transcript-search-guard.sh; ops/session-transcript.sh"
+      locator: "cabeçalhos (O QUE VETA, TETO DECLARADO; comentário TETO do by-title)"
+      method: "measurement: sonda de processos e bancada"
+      locality: "repo"
+  - id: C_ORFAO_DA_TAREFA_DE_FUNDO_E_DO_HARNESS_1214
+    node_type: claim
+    layer: audit
+    plane: PROD
+    status: open
+    impact: 3
+    confidence: 0.6
+    verified_at: "2026-12-14"
+    verified_against: "relato do incidente: o ugrep seguiu vivo depois que a tarefa de fundo do Claude Code estourou o tempo; não reproduzido no core"
+    label: "a tarefa de fundo do Claude Code deixar o filho vivo quando estoura é comportamento do harness: limite declarado, fora do alcance do Onion; a trava reduz o dano exigindo timeout na própria busca"
+    provenance:
+      source: "Linear SAC-1246"
+      locator: "proposta item 2, segunda parte"
+      method: "testimony: relato do par, sem reprodução"
+      locality: "external"
+  - id: C_TETO_DA_TRAVA_DE_TRANSCRITOS_1214
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-14"
+    verified_against: "cabeçalho TETO DECLARADO do hook"
+    label: "a trava não vê script em arquivo, outra linguagem, variável de fora da string, find | xargs grep, $(…) em corpo de heredoc sem aspas, nem dígito de redirecionamento antes das opções; é camada de conformidade, não fronteira"
+    provenance:
+      source: ".claude/hooks/pretooluse-transcript-search-guard.sh"
+      locator: "TETO DECLARADO"
+      method: "measurement: leitura do juiz"
+      locality: "repo"
+edges:
+  - from: E_UGREP_ORFAO_CARGA_36_1214
+    to: D_HOOK_PROPRIO_E_TIMEOUT_SEM_SETSID_1214
+    edge_type: SUPPORTS
+  - from: E_NENHUM_HOOK_BARRAVA_A_BUSCA_1214
+    to: D_HOOK_PROPRIO_E_TIMEOUT_SEM_SETSID_1214
+    edge_type: SUPPORTS
+  - from: C_TETO_DA_TRAVA_DE_TRANSCRITOS_1214
+    to: D_HOOK_PROPRIO_E_TIMEOUT_SEM_SETSID_1214
+    edge_type: TRACES_TO
+  - from: C_ORFAO_DA_TAREFA_DE_FUNDO_E_DO_HARNESS_1214
+    to: E_UGREP_ORFAO_CARGA_36_1214
+    edge_type: TRACES_TO

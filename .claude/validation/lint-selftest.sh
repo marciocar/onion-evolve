@@ -11148,6 +11148,112 @@ PY
   rm -rf "${d}"
 }
 
+# TRAVA DE BUSCA EM TRANSCRITOS (SAC-1246, 2026-12-14): um ugrep órfão varreu ~2 GB de ~/.claude*/projects a ~195% de CPU
+# por 20+ min e a carga da VPS chegou a 36. O pretooluse-transcript-search-guard.sh veta (exit 2) a busca em massa sem
+# `timeout` sobre a pasta de transcritos, no Bash e na ferramenta Grep; o ops/session-transcript.sh põe teto na única
+# busca de conteúdo da casa sobre todos os transcritos. As duas polaridades, em LC_ALL=C, e um mutante por cura.
+run_transcript_search_guard_selftests() {
+  local hd="${REPO_ROOT}/.claude/hooks" hk=pretooluse-transcript-search-guard.sh
+  if [ ! -f "${hd}/${hk}" ]; then record_fail "transcript-search-guard" "hook ausente: ${hd}/${hk}"; return; fi
+  if ! command -v python3 >/dev/null 2>&1; then record_skip "transcript-search-guard: python3 ausente → pulado"; return; fi
+  local d; d="$(mktemp -d)"
+  mkdir -p "${d}/home/.claude/projects/-p/sid/subagents" "${d}/home/.claude-x/projects/-q" "${d}/w/docs"
+  : > "${d}/home/.claude/projects/-p/abc.jsonl"
+  # <arquivo-do-hook> <json> [PATH] → rc; o JSON vem como o runner manda (tool_name, cwd, tool_input)
+  _tsg_rc() {
+    local rc=0
+    if [ -n "${3:-}" ]; then
+      printf '%s' "$2" | (cd "${d}/w" && env PATH="$3" HOME="${d}/home" LC_ALL=C bash "$1" >/dev/null 2>&1) || rc=$?
+    else
+      printf '%s' "$2" | (cd "${d}/w" && HOME="${d}/home" LC_ALL=C bash "$1" >/dev/null 2>&1) || rc=$?
+    fi
+    printf '%s' "${rc}"
+  }
+  _tsg_bash() { printf '%s' "$1" | python3 -c 'import json,sys;print(json.dumps({"tool_name":"Bash","cwd":sys.argv[1],"tool_input":{"command":sys.stdin.read()}}))' "${d}/w"; }
+  _tsg_grep() { python3 -c 'import json,sys;print(json.dumps({"tool_name":"Grep","cwd":sys.argv[1],"tool_input":{"pattern":"x","path":sys.argv[2]}}))' "${d}/w" "$1"; }
+  _tsg_case() {  # <nome> <esperado> <json> [PATH]
+    local got; got="$(_tsg_rc "${hd}/${hk}" "$3" "${4:-}")"
+    if [ "${got}" = "$2" ]; then record_pass "transcript-search-guard: $1 (rc=$2)"
+    else record_fail "transcript-search-guard: $1" "esperava rc=$2, veio rc=${got} — json: $3"; fi
+  }
+  _tsg_mut() {  # <nome> <esperado> <json> <OLD> <NEW> [PATH]
+    local got gotm rc_i=1 rc_m=1 mh; mh="$(mktemp -d)"
+    cp "${hd}/${hk}" "${mh}/${hk}"
+    OLD="$4" NEW="$5" python3 - "${mh}/${hk}" <<'PY'
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if o in s:
+    open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
+PY
+    got="$(_tsg_rc "${hd}/${hk}" "$3" "${6:-}")"
+    if [ "${got}" = "$2" ]; then record_pass "transcript-search-guard: $1 (rc=$2)"; rc_i=0
+    else record_fail "transcript-search-guard: $1" "esperava rc=$2, veio rc=${got} — json: $3"; fi
+    gotm="$(_tsg_rc "${mh}/${hk}" "$3" "${6:-}")"; [ "${gotm}" = "$2" ] && rc_m=0
+    _prove_mutation "transcript-search-guard: $1 (MUT)" "${hd}/${hk}" "${mh}/${hk}" "${rc_i}" "${rc_m}"
+    rm -rf "${mh}"
+  }
+  # ── acusa (o mutante tira a cura e o caso tem de reprovar) ──
+  _tsg_mut "(v1) grep -r sem teto sobre ~/.claude/projects → VETO" 2 "$(_tsg_bash 'grep -rn foo ~/.claude/projects')" \
+    '        if b in SEARCH and not timed:' '        if False:'
+  _tsg_case "(v2) a forma do incidente: ugrep -rn numa ~/.claude-*/projects → VETO" 2 "$(_tsg_bash 'nice -n 19 ugrep -rn foo ~/.claude-x/projects/ 2>/dev/null | head')"
+  _tsg_case "(v3) rg sem caminho depois de cd na pasta → VETO" 2 "$(_tsg_bash 'cd ~/.claude/projects && rg foo')"
+  _tsg_case "(v4) glob sobre todos os transcritos, mesmo sem -r → VETO" 2 "$(_tsg_bash 'grep -l foo ~/.claude/projects/*/*.jsonl')"
+  _tsg_case "(v5) dentro de \$(…) → VETO" 2 "$(_tsg_bash 'n=$(grep -rl foo "$HOME/.claude/projects" | wc -l)')"
+  _tsg_case "(v6) bash -c sem timeout → VETO" 2 "$(_tsg_bash "bash -c 'grep -r foo ~/.claude/projects'")"
+  _tsg_case "(v7) caminho por atribuição literal → VETO" 2 "$(_tsg_bash 'P=~/.claude/projects; grep -r foo "$P"')"
+  _tsg_case "(v8) find -exec grep sobre a pasta → VETO" 2 "$(_tsg_bash "find ~/.claude/projects -name '*.jsonl' -exec grep -l foo {} +")"
+  _tsg_case "(v9) heredoc lido por shell → VETO" 2 "$(_tsg_bash $'bash <<EOF\ngrep -r foo ~/.claude/projects\nEOF')"
+  _tsg_case "(v10) subpasta de sessão (subagents) → VETO" 2 "$(_tsg_bash 'grep -r foo ~/.claude/projects/-p/sid/subagents')"
+  _tsg_mut "(g1) ferramenta Grep na pasta de transcritos → VETO" 2 "$(_tsg_grep "${d}/home/.claude/projects")" \
+    '        if is_proj(full) and not os.path.isfile(full)' '        if False and is_proj(full) and not os.path.isfile(full)'
+  # modo degradado: PATH sem python3 (só bash, tr, grep e cat) fecha pela forma
+  local nb; nb="$(mktemp -d)"
+  for x in bash tr cat; do ln -s "$(command -v "${x}")" "${nb}/${x}"; done; ln -s "$(command -v grep 2>/dev/null || echo /usr/bin/grep)" "${nb}/grep"
+  [ -x /usr/bin/grep ] && ln -sf /usr/bin/grep "${nb}/grep"
+  _tsg_mut "(n1) sem python3: grep -r sobre a pasta fecha pela forma → VETO" 2 "$(_tsg_bash 'grep -r foo ~/.claude/projects')" \
+    "if grep -qE '(^|[^[:alnum:]_-])(grep|egrep" "if false && grep -qE '(^|[^[:alnum:]_-])(grep|egrep" "${nb}"
+  _tsg_case "(n2) sem python3: com timeout → passa" 0 "$(_tsg_bash 'timeout 30 grep -r foo ~/.claude/projects')" "${nb}"
+  # ── cala (o mutante é a versão ingênua que vetava o caso honesto) ──
+  _tsg_mut "(p1) com timeout -k e nice → passa" 0 "$(_tsg_bash 'timeout -k 5 30 nice -n 19 grep -rn foo ~/.claude/projects')" \
+    '            timed = True; i += 1' '            i += 1'
+  _tsg_case "(p2) timeout depois do nice → passa" 0 "$(_tsg_bash 'nice -n 19 timeout 30 rg foo ~/.claude/projects')"
+  _tsg_case "(p3) timeout em volta do bash -c → passa" 0 "$(_tsg_bash "timeout 30 bash -c 'grep -r foo ~/.claude/projects'")"
+  _tsg_mut "(p4) o transcrito único da sessão → passa" 0 "$(_tsg_bash 'rg -n foo ~/.claude/projects/-p/abc.jsonl')" \
+    '    if os.path.isfile(p) or p.endswith(".jsonl"):' '    if False:'
+  _tsg_case "(p5) transcrito único que ainda não existe (.jsonl sem glob) → passa" 0 "$(_tsg_bash 'grep -n foo ~/.claude/projects/-p/new.jsonl')"
+  _tsg_case "(p6) caminho fora de projects → passa" 0 "$(_tsg_bash 'grep -rn foo docs/ .claude/hooks')"
+  _tsg_mut "(p7) o PADRÃO contém o caminho → passa" 0 "$(_tsg_bash 'grep -rn "$HOME/.claude/projects" docs/')" \
+    '    targets = pos if has_pat_opt else pos[1:]' '    targets = pos'
+  _tsg_case "(p8) mensagem de commit que cita a forma → passa" 0 "$(_tsg_bash 'git commit -m "nunca rode grep -r x ~/.claude/projects"')"
+  _tsg_mut "(p9) corpo de heredoc com aspas lido por cat → passa" 0 "$(_tsg_bash $'cat > /tmp/x.md <<\'EOF\'\ngrep -r foo ~/.claude/projects\nEOF')" \
+    '                if is_code:' '                if True:'
+  _tsg_case "(p10) rg --files só lista nomes → passa" 0 "$(_tsg_bash 'rg --files ~/.claude/projects')"
+  _tsg_case "(p11) grep sem -r numa pasta (só dá erro) → passa" 0 "$(_tsg_bash 'grep foo ~/.claude/projects')"
+  _tsg_case "(p12) Grep num transcrito único → passa" 0 "$(_tsg_grep "${d}/home/.claude/projects/-p/abc.jsonl")"
+  _tsg_case "(p13) Grep fora de projects → passa" 0 "$(_tsg_grep "${d}/w/docs")"
+  rm -rf "${nb}"
+  # ── o teto da casa: ops/session-transcript.sh by-title mata o grupo no estouro ──
+  local st="${REPO_ROOT}/ops/session-transcript.sh"
+  if [ -f "${st}" ] && command -v timeout >/dev/null 2>&1 && command -v pgrep >/dev/null 2>&1; then
+    local fb mk="tsgneto$$" rc_st=0 err surv
+    fb="$(mktemp -d)"
+    # grep falso: deixa um NETO vivo e demora mais que o teto
+    printf '#!/usr/bin/env bash\nbash -c "exec -a %s sleep 30" &\nsleep 6\n' "${mk}" > "${fb}/grep"; chmod +x "${fb}/grep"
+    err="$(PATH="${fb}:${PATH}" SESSION_TRANSCRIPT_TIMEOUT=1 bash "${st}" by-title alvo --projects "${d}/home/.claude/projects" 2>&1 >/dev/null)" || rc_st=$?
+    surv="$(pgrep -A -c -f "^${mk} " || true)"
+    pkill -A -f "^${mk} " 2>/dev/null || true
+    if [ "${rc_st}" = 2 ] && [ "${surv:-0}" = 0 ] && grep -qF 'estourou o teto' <<< "${err}"; then
+      record_pass "transcript-search-guard: (s1) session-transcript by-title estoura com rc 2 e mata o neto"
+    else
+      record_fail "transcript-search-guard: (s1) session-transcript by-title" "rc=${rc_st} netos vivos=${surv} — ${err}"
+    fi
+    rm -rf "${fb}"
+  else
+    record_skip "transcript-search-guard: (s1) timeout/pgrep ausente → pulado"
+  fi
+  rm -rf "${d}"
+}
+
 run_pretooluse_veto_selftests() {
   local pm="${REPO_ROOT}/.claude/hooks/pretooluse-protect-main.sh"
   local mg="${REPO_ROOT}/.claude/hooks/pretooluse-merge-gate.sh"
@@ -51142,6 +51248,7 @@ _family run_radar_composable_modes_selftests
 _family run_radar_json_format_selftests
 _family run_pretooluse_veto_selftests
 _family run_deny_mirror_selftests
+_family run_transcript_search_guard_selftests
 _family run_moat_gate_selftests
 _family run_baton_grant_selftests
 _family run_a2a_invite_live_selftests
