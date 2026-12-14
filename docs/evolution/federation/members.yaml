@@ -218,6 +218,7 @@ members:
     parent: brain-granaai
     remote: github.com/marciocar/ticket-ai   # PRIVADO; transferido de marcio-granaai em 2026-11-27 por decisão do maestro (merges da sessão dona pelo caminho verificado); espelho na GranaAi conforme 2026-11-25
     local_path: "/home/marcio/ticket-ai"
+    vendor_push: true   # consente o push ff da onion/vendor pelo --update do core (maestro, decisão 2026-12-14, SAC-1218)
     owner_session: ticket-ai       # sessão dona (tmux ticket-ai, aberta 2026-11-25)
     onion_version: 79452017f23d    # adoção legacy, PR ticket-ai#1 (merge commit, 2026-11-25)
     adopted_at: 2026-11-25
@@ -784,6 +785,7 @@ members:
     parent: onion-evolve
     remote: https://github.com/marciocar/onion-slm (privado)
     local_path: /home/marcio/onion-slm
+    vendor_push: true   # consente o push ff da onion/vendor pelo --update do core (maestro, decisão 2026-12-14, SAC-1218)
     onion_version: 9e75a73d0401
     adopted_at: 2026-10-06
     mode: greenfield
@@ -1208,6 +1210,7 @@ members:
     parent: onion-evolve
     remote: https://github.com/marciocar/onion-messaging (privado)
     local_path: /home/marcio/onion-messaging
+    vendor_push: true   # consente o push ff da onion/vendor pelo --update do core (maestro, decisão 2026-12-14, SAC-1218)
     onion_version: e4c954ebad47   # carimbado por ops/registry-pins.sh (remoto main conferido em 2026-11-07)
     integration_branch: main
     adopted_at: 2026-11-06
@@ -1235,6 +1238,7 @@ members:
     parent: onion-evolve
     remote: https://github.com/marciocar/onion-central (privado)
     local_path: /home/marcio/onion-central
+    vendor_push: true   # consente o push ff da onion/vendor pelo --update do core (maestro, decisão 2026-12-14, SAC-1218)
     onion_version: 85e03c2be2dc
     integration_branch: main
     adopted_at: 2026-12-08
