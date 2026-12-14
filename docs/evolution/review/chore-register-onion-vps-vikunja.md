@@ -1,8 +1,9 @@
 ---
 branch: chore/register-onion-vps-vikunja
-pr: pendente
+pr: 1897
 date: 2026-12-14
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 337df471640af5b2ba52df8bfebaef66783f470966e6ad6e3ada453ebe899b80
+reviewed_code_sha256: e553b07f0fc211157edf4e97942971255e051faf364fb70b6015038b91588f4d
 reviewed_head: 174b23a33e7c5cd6526f1693ce0567aa6d8d6257
 findings_total: 4
 findings_real: 3
