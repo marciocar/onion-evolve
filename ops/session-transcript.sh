@@ -17,7 +17,8 @@
 #   session-transcript.sh by-id <id>          → TSV: mtime id pasta caminho último-cwd título (rc 1 nenhum · 5 mais de um)
 #   session-transcript.sh by-title <nome>     → o mesmo TSV, uma linha por conversa cujo ÚLTIMO título é <nome>, da mais
 #                                               recente para a mais antiga (rc 1 nenhuma)
-# Opção: --projects <dir> (padrão ${SESSION_TRANSCRIPT_PROJECTS:-~/.claude/projects}).
+# Opção: --projects <dir> (padrão ${SESSION_TRANSCRIPT_PROJECTS:-~/.claude/projects}). Teto da busca por título:
+# SESSION_TRANSCRIPT_TIMEOUT segundos (padrão 60); estouro sai com rc 2, nunca «nenhuma».
 # Campo que não se mede vira «-» (ex.: pasta sem cwd compatível). Só lê: do transcript lê o título e os `cwd`, nunca a
 # conversa. Saída: 0 achou · 1 nenhum · 2 uso · 5 ambíguo (by-id com o mesmo id em duas pastas).
 # Bancada: run_onion_attach_selftests e run_session_open_selftests (lint-selftest.sh).
@@ -47,7 +48,16 @@ case "${MODE}" in
   by-title)
     [[ "${KEY}" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ ]] || { echo "session-transcript: nome inválido: «${KEY}»" >&2; exit 2; }
     # pré-filtro em C (o título aparece em algum ponto do arquivo); o ÚLTIMO título é conferido no python
-    files="$(grep -rlF --include='*.jsonl' -- "\"customTitle\":\"${KEY}\"" "${PROJECTS}" 2>/dev/null)"; grc=$?
+    # TETO (SAC-1246, 2026-12-14): esta é a única busca de CONTEÚDO da casa sobre todos os transcritos, e um ugrep sem
+    # teto na mesma pasta levou a carga da VPS a 36. `timeout -k` sinaliza o PRÓPRIO grupo de processos no estouro, e
+    # por isso mata o grep e qualquer neto. Medido em 14/12: com `setsid` DENTRO do timeout, o neto escapa do grupo e
+    # sobrevive (1 de 2); por isso não há setsid aqui. rc 124/137 = estourou: não é «nenhuma» (rc 2).
+    files="$(timeout -k 5 "${SESSION_TRANSCRIPT_TIMEOUT:-60}" nice -n 19 \
+      grep -rlF --include='*.jsonl' -- "\"customTitle\":\"${KEY}\"" "${PROJECTS}" 2>/dev/null)"; grc=$?
+    if [ "${grc}" -eq 124 ] || [ "${grc}" -eq 137 ]; then
+      echo "session-transcript: a busca por «${KEY}» em ${PROJECTS} estourou o teto de ${SESSION_TRANSCRIPT_TIMEOUT:-60}s (SESSION_TRANSCRIPT_TIMEOUT): não sei se há conversa" >&2
+      exit 2
+    fi
     # rc 2 do grep = erro de leitura: sem nenhum achado, não é «nenhuma» (rc 2); com achados, segue e diz
     if [ "${grc}" -eq 2 ]; then
       [ -n "${files}" ] || { echo "session-transcript: erro de leitura em ${PROJECTS}: não sei se há conversa «${KEY}»" >&2; exit 2; }
