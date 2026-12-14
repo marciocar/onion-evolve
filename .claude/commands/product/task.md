@@ -5,7 +5,7 @@ description: |
   Use para criar tasks estruturadas com subtasks e action items.
   Suporta: Jira, ClickUp, Asana, Linear, Zoho Projects (via TASK_MANAGER_PROVIDER).
   Diferença vs /product:create-task-structure: este PERSISTE no task manager ativo; o create-task-structure é decomposição LOCAL read-only (saída textual, não grava).
-allowed-tools: Bash(bash .claude/utils/task-manager/env-check.sh *) Read Write Grep Glob
+allowed-tools: Bash(bash .claude/utils/task-manager/env-check.sh *) Bash(bash .claude/utils/task-manager/tm.sh *) Read Write Grep Glob
 parameters:
   - name: description
     description: Descrição da task
@@ -20,8 +20,8 @@ tags:
   - task-manager
   - decomposition
 
-version: "3.0.0"
-updated: "2025-11-24"
+version: "3.1.0"
+updated: "2026-12-14"
 
 related_commands:
   - /product/spec
@@ -190,6 +190,10 @@ estão nos adapters — NÃO duplicar aqui:**
   l.67 já usava, diz o mesmo sem criar passivo novo a cada provider que entra)
 
 Sequência (idêntica em todos os provedores, variando só o adapter):
+0. **Buscar antes de abrir** (SAC-1233): `tm.sh item.create --title "<nome>"` sem flag busca nos cards e nos grafos e
+   sai rc 1 com os candidatos. Mesmo card → não crie, comente nele; relacionado → `--related <ids>`; nenhum →
+   `--no-match "<termos>"`. Sem uma das duas o `tm.sh` recusa; busca que falha sai rc 2 (nada criado). As
+   subtasks ficam fora do portão: a mãe é a relação.
 1. **Criar task principal** → extrair `id`/`gid` e `url`.
 2. **Criar cada subtask** com `parent` = id da task principal.
 3. **Adicionar comentário inicial** com o resumo de estimativas (template abaixo).

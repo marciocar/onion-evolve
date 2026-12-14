@@ -23,8 +23,10 @@ bash .claude/utils/task-manager/tm.sh item.read 86abc1234                  # lei
 bash .claude/utils/task-manager/tm.sh comment.add 86abc1234 --visual "Progresso" --body-file corpo.txt
 bash .claude/utils/task-manager/tm.sh status.transition 86abc1234 review   # resolvido contra a List
 bash .claude/utils/task-manager/tm.sh item.create --title "T" --list <id> --description "**md**" \
-  --priority high --due 2026-11-10T15:00:00-03:00 --tags fe,be
+  --priority high --due 2026-11-10T15:00:00-03:00 --tags fe,be --no-match "<termos>"
 ```
+O `item.create` passa pelo portão «buscar antes de abrir card» do `tm.sh` (SAC-1233): sem `--related` ou `--no-match`
+ele busca nos cards e nos grafos e sai rc 1. Contrato no [README](../README.md) §Buscar antes de abrir card.
 
 Verbos: `item.create`, `item.read`, `item.update`, `hierarchy.subtask_create`, `hierarchy.subtask_list`,
 `hierarchy.context`, `status.transition`, `priority.set`, `estimate.time`, `label.set`, `comment.add`,

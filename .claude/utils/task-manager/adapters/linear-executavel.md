@@ -12,7 +12,8 @@ GraphQL). JSON em stdout, erro em stderr, rc 1 em erro do provedor, rc 2 em uso/
 `tm.sh --capabilities` lista os verbos; a REGRA 104 cobra que essa lista e a declaração
 ([`linear.capabilities.tsv`](./linear.capabilities.tsv)) batam. O executável difere desta prosa em dois pontos,
 declarados: `project.list` devolve **teams e projects** (a prosa de [`linear.md`](linear.md) lista só teams), e `--project` do
-`item.create` é o **Project** do Linear (por nome ou id), não o team.
+`item.create` é o **Project** do Linear (por nome ou id), não o team. Todo `item.create` passa antes pelo portão «buscar
+antes de abrir card» do `tm.sh` (SAC-1233), que exige `--related` ou `--no-match`: [README](../README.md) §Buscar antes de abrir card.
 
 Cada linha abaixo é uma medição contra o workspace real, com a escrita **relida** (exit 0 não é a prova).
 Issue de teste: **SAC-109** (subtask SAC-110), no projeto "Onion — core: próximas levas", deixada em Canceled.

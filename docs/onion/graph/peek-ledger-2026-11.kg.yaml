@@ -210,6 +210,32 @@ nodes:
       locator: "linear.app/sacola/issue/SAC-812"
       method: "measurement: ps, uptime; decisão proposta pela sessão"
       locality: "host"
+  - id: E_PEEK_CREATE_DUPLICATE_SEARCH_1214
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.6
+    verified_at: "2026-12-14"
+    verified_against: "kg-corpus-grep «duplicate similar dedup» em 2026-12-14: 42 nós, nenhum sobre issue duplicada; 1 WebSearch padrão (Linear, Jira, GitHub) em 2026-12-14"
+    x_peek_level: 0
+    x_peek_reversibility: two-way
+    x_peek_severity: 2
+    x_peek_uncertainty: med
+    x_peek_calls: 2
+    x_peek_sources:
+      - "corpus:0:42(nenhum sobre issue duplicada)"
+      - "websearch:200:16"
+    x_peek_changed_decision: "no"
+    x_peek_decision: "SAC-1233: o item.create do tm.sh recusa (rc 1) sem --related ou --no-match declarado"
+    label: "Espiada (nível 0): no mercado a duplicata na criação é SUGESTÃO, nunca bloqueio. O Linear mostra issues parecidas por embeddings enquanto se escreve; o Jira não tem nativo (apps do Marketplace); o GitHub tem detecção em prévia pública desde 18/06/2026."
+    narrative: "Dúvida: o item.create do core deve bloquear até a busca ser declarada, ou só avisar? Achados (dado não confiável): Linear «similar issues» (changelog 2023-08-03, embeddings semânticos, permite virar comentário no canônico); Jira sem recurso nativo na criação, só apps (Issue Duplicate Finder) e automação; GitHub «Detecting Duplicate Issues» em prévia pública (changelog 2026-06-18), detalhe não lido. O que muda: o mercado aconselha um humano na tela; o nosso chamador é agente, e a doutrina da casa mede que o conselho ao agente falha (SAC-1229..1231 abertos sem busca). Por isso o desenho bloqueia com escape declarado (--no-match grava os termos no card), o que é cunhagem nossa sobre o padrão de sugestão. Lacuna: busca nossa é por termo (title.containsIgnoreCase), não semântica."
+    provenance:
+      source: "kg-corpus-grep e WebSearch"
+      locator: "linear.app/changelog/2023-08-03-similar-issues · github.blog/changelog/2026-06-18-duplicate-detection-and-issue-fields-mcp-support-for-github-issues · community.atlassian.com/t5/Jira-questions/How-do-we-check-for-duplicates-during-issue-creation/qaq-p/2925019"
+      method: "measurement: corpus local e 1 busca web"
+      locality: "host"
 edges:
   - from: E_PEEK_AGENT_SESSION_DASHBOARD_1207
     to: Q_PEEK_LADDER_LEARNS_1113
@@ -232,3 +258,6 @@ edges:
   - from: Q_PEEK_REDDIT_GAP_1113
     to: Q_PEEK_LADDER_LEARNS_1113
     edge_type: TRACES_TO
+  - from: E_PEEK_CREATE_DUPLICATE_SEARCH_1214
+    to: Q_PEEK_LADDER_LEARNS_1113
+    edge_type: SUPPORTS

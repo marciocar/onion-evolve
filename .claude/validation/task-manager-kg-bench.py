@@ -38,13 +38,30 @@ import yaml  # noqa: E402
 SCRATCH = tempfile.mkdtemp(prefix="tm-kg-bench-")
 
 
+# Buscar antes de abrir card (SAC-1233): o tm.sh recusa o item.create sem --related ou --no-match. Esta bancada mede o
+# adapter, não o portão (a bancada dele é a task-manager-create-search-bench.py): declara a relação com um id fixo e
+# confere a linha que o portão grava no corpo.
+GATE_FOOTER = "Relacionados (busca antes de abrir): BENCH-0"
+
+
+def gated(args):
+    args = list(args)
+    if args[:1] == ["item.create"] and "--related" not in args and "--no-match" not in args:
+        args += ["--related", "BENCH-0"]
+    return args
+
+
+def with_gate(desc):
+    return (desc + "\n\n" + GATE_FOOTER) if desc else GATE_FOOTER
+
+
 def new_root():
     return os.path.join(tempfile.mkdtemp(dir=SCRATCH), "store")
 
 
 def spawn(tm_dir, root, *args, hold=None):
     """O mesmo que run(), em segundo plano: devolve o Popen (a concorrência de verdade, processos separados)."""
-    return subprocess.Popen(["bash", os.path.join(tm_dir, "tm.sh"), *args], stdout=subprocess.PIPE,
+    return subprocess.Popen(["bash", os.path.join(tm_dir, "tm.sh"), *gated(args)], stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True, errors="replace", env=_env(root, hold), cwd=SCRATCH)
 
 
@@ -76,7 +93,7 @@ def run(tm_dir, root, *args):
     if root is not None:
         env["KG_TASKS_ROOT"] = root
     try:
-        p = subprocess.run(["bash", os.path.join(tm_dir, "tm.sh"), *args], capture_output=True, text=True, errors="replace", env=env,
+        p = subprocess.run(["bash", os.path.join(tm_dir, "tm.sh"), *gated(args)], capture_output=True, text=True, errors="replace", env=env,
                            timeout=60, cwd=SCRATCH)
     except subprocess.TimeoutExpired:
         return 124, None, "timeout: o verbo não terminou em 60 s"
@@ -169,6 +186,7 @@ def c_roundtrip(tm):
         return f"item.read rc {rc}: {err[:150]}"
     got = {"title": out.get("title"), "description": out.get("description"),
            "project": (out.get("project") or {}).get("name"), "priority": out.get("priority")}
+    sent = {**sent, "description": with_gate(sent["description"])}
     if got != sent:
         return f"item.read perdeu campo: enviado {sent}, lido {got}"
     if out["state"] != {"name": "Todo", "type": "unstarted"}:
@@ -484,7 +502,7 @@ def _kgnv_tree(tm):
     dst = tempfile.mkdtemp(dir=SCRATCH)
     t = os.path.join(dst, ".claude", "utils", "task-manager")
     os.makedirs(os.path.join(t, "adapters"))
-    for n in ("tm.sh", "env-check.sh"):
+    for n in ("tm.sh", "env-check.sh", "create-search-gate.py"):
         shutil.copy2(os.path.join(tm, n), os.path.join(t, n))
     for n in ("kg.py", "kg.capabilities.tsv"):
         shutil.copy2(os.path.join(tm, "adapters", n), os.path.join(t, "adapters", n))
@@ -595,7 +613,7 @@ def copy_tree(dst):
     """A árvore mínima com o layout do repo: o kg.py acha o vendor por parents[3] e a REGRA 104 lê adapters/."""
     tm = os.path.join(dst, ".claude", "utils", "task-manager")
     os.makedirs(os.path.join(tm, "adapters"))
-    for n in ("tm.sh", "env-check.sh"):
+    for n in ("tm.sh", "env-check.sh", "create-search-gate.py"):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(tm, n))
     for n in ("kg.py", "kg.capabilities.tsv"):
         shutil.copy2(os.path.join(TM_DIR, "adapters", n), os.path.join(tm, "adapters", n))

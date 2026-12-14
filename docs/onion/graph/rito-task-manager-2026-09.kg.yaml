@@ -404,6 +404,23 @@ nodes:
       method: "testimony: decisão do maestro por pergunta com opções, 2026-10-20"
       locality: "pessoa"
 
+  - id: D_TM_CREATE_SEARCH_FIRST_1214
+    node_type: decision
+    layer: audit
+    plane: DEV
+    impact: 4
+    confidence: 0.8
+    status: open
+    owner: core
+    verified_at: "2026-12-14"
+    verified_against: "bancada task-manager-create-search-bench.py em 2026-12-14: 9/9 casos, 8/8 mutantes, cópia limpa verde; busca medida no Linear real sem criar card (títulos do SAC-1230 e do SAC-1231)"
+    label: "Buscar antes de abrir card (SAC-1233): o tm.sh passa todo item.create pelo create-search-gate.py, que busca por termo nos cards e nos grafos e recusa (rc 1) sem --related ou --no-match; busca que falha sai rc 2 (falha fechada)."
+    narrative: "Reforço do maestro em 2026-12-14 («não pode ficar só na memoria»). Amarra no dispatcher e não num hook PreToolUse: o tm.sh é o ponto que todo chamador atravessa em todo provedor com executável. O --no-match exige o recibo da busca deste título (24 h), então declarar sem ter buscado não passa quando há candidato. Mercado (espiada E_PEEK_CREATE_DUPLICATE_SEARCH_1214 no peek-ledger-2026-11): Linear e GitHub sugerem por embeddings, sem bloquear; o bloqueio com escape declarado é escolha nossa, porque o chamador é agente. Lacuna: a busca é por termo, não semântica (o SAC-767 não aparece para o título do SAC-1231). Fecha no merge do PR do SAC-1233."
+    provenance:
+      source: "medição da sessão de execução do SAC-1233"
+      locator: "linear.app/sacola/issue/SAC-1233 · .claude/utils/task-manager/create-search-gate.py"
+      method: "measurement: bancada local e busca no Linear real sem criação"
+      locality: "repo"
 edges:
   # o diagnóstico sustenta as decisões
   - from: E_RITO_COMPLETO_CHAVE_QUEBRADA
@@ -466,5 +483,8 @@ edges:
     to: D_UMA_TASK_POR_FIO
     edge_type: TRACES_TO
   - from: D_TM_UM_ESCRITOR_A_PROJECAO
+    to: D_UMA_TASK_POR_FIO
+    edge_type: TRACES_TO
+  - from: D_TM_CREATE_SEARCH_FIRST_1214
     to: D_UMA_TASK_POR_FIO
     edge_type: TRACES_TO
