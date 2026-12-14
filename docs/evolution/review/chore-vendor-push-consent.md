@@ -2,8 +2,7 @@
 branch: chore/vendor-push-consent
 pr: pendente
 date: 2026-12-14
-reviewed_diff_sha256: f0d2a0331031b0180bc6e573d8d1d468441646fea34bd2e2011e064919072fb8
-reviewed_code_sha256: 1d4d64ba653c43f24cd4fd1df39e4da3a44457c9f5ae821021b90a7408872ef9
+reviewed_diff_sha256: pendente
 reviewed_head: 80e0adbfa
 findings_total: 5
 findings_real: 1
