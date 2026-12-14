@@ -99,7 +99,7 @@ A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
   também (u3), e o HEAD de uma 505 sem corpo (u4), e o método partido só no espaço, que não acha o HEAD com tab ou
   com branco inicial (u5). Esse é o cheque que importa.
 - **LIMITE do HEAD de erro:** o HEAD de uma 414 leva corpo, porque a biblioteca zera a linha de requisição antes do
-  erro (não há método a ler). A 505 e a 431 do HEAD saem sem corpo.
+  erro (`requestline` e `command` ficam vazios; ler o método do `raw_requestline` ficou de fora). A 505 e a 431 do HEAD saem sem corpo.
 - **A guarda `external-url` pega o descuido textual:** ela lê o VALOR INTEIRO de cada string entre aspas, tira
   tab e quebra de linha, decodifica entidades HTML nos `.html`, tira o branco e o controle iniciais (U+0000..U+0020)
   e só então julga; o valor sem aspas de atributo e de `url()` também é lido. Valor que começa com esquema ou com

@@ -30,7 +30,7 @@ nota: ""
 
 SAC-1211, fatia 2 da projeção em cena (SAC-1154): o 2D visto num Chromium headless (um defeito curado: a cápsula
 «Sua vez» verde com dado velho), o visor 3D em `/3d` (WebGL 1 cru, sem biblioteca e sem URL externa, lendo só a função
-de estado do adaptador), a guarda `scene_viewer_check.py` (external-url, 3d-own-state, 3d-no-fallback) e 47 casos novos
+de estado do adaptador), a guarda `scene_viewer_check.py` (external-url, 3d-own-state, 3d-no-fallback) e 48 casos novos
 na família `run_scene_selftests` (94 mutantes, contados da bancada). KB `scene-projection.md` 1.2.0; nós `E_2D_SEEN_IN_BROWSER` e `D_SCENE_3D_PRIMITIVES`.
 
 Cura da reprovação do refutador isolado: o `host_of` lê o host pelo parse WHATWG (`\` vale `/` em http(s) e ws(s)),
@@ -152,4 +152,4 @@ segue lido como valor. A queda por shader (`/?3d=shader`) foi lida no código e 
 navegador. O `3d-own-state` não vê pose derivada de `a.class` (hoje o código está correto; fica como limite, sem cura).
 
 Da 4ª passada isolada: o HEAD de uma 414 leva corpo, porque a biblioteca zera a linha de requisição antes do erro
-(não há método a ler). A 505 e a 431 do HEAD saem sem corpo, e a bancada confere as duas.
+(`requestline` e `command` ficam vazios; ler o método do `raw_requestline` ficou de fora). A 505 e a 431 do HEAD saem sem corpo, e a bancada confere as duas.
