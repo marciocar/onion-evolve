@@ -81,7 +81,7 @@ if [ -f "${ENV_FILE}" ]; then
     if [ -f "${_adp}.py" ] || [ -f "${_adp}.sh" ]; then
       emit "Onion: TASK_MANAGER_PROVIDER=${pf} declarado no .env e fora do ambiente — o tm.sh le o .env como dado sozinho (bash .claude/utils/task-manager/tm.sh <capacidade>); para conferir: bash .claude/utils/task-manager/env-check.sh --env ${ENV_HINT} --provider|--check|--get <CHAVE>. Nunca carregue o .env por source: isso executa o arquivo"
     else
-      emit "Onion: TASK_MANAGER_PROVIDER=${pf} declarado no .env e fora do ambiente — o tm.sh ainda nao tem executavel para ${pf}, e o adapter em prosa le o AMBIENTE: entregue as credenciais por direnv, pass ou o mecanismo de secrets do projeto (/meta:setup-integration); para conferir: bash .claude/utils/task-manager/env-check.sh --env ${ENV_HINT} --check|--test. Nunca carregue o .env por source: isso executa o arquivo"
+      emit "Onion: TASK_MANAGER_PROVIDER=${pf} declarado no .env e fora do ambiente — o tm.sh ainda nao tem executavel para ${pf}, e o adapter em prosa le o AMBIENTE: entregue as credenciais por direnv, pass ou o mecanismo de secrets do projeto (/meta:setup-integration); para conferir o que o adapter enxerga: bash .claude/utils/task-manager/env-check.sh --env-only --check ${pf} (ou --env-only --test ${pf}), que olha SO o ambiente (o --check comum cai no .env e daria ok com o adapter cego). Nunca carregue o .env por source: isso executa o arquivo"
     fi
     exit 0
   fi

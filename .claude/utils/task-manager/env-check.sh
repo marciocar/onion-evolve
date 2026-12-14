@@ -15,6 +15,11 @@
 #   env-check.sh [--env <arq>] --test [<provider>]     → teste de conexão SÓ-LEITURA (imprime o resultado)
 #   env-check.sh [--env <arq>] --lint                  → defeitos de FORMA por NOME de chave (CR, espaço no
 #                                                        fim, aspas desbalanceadas, chave repetida); nunca o valor
+#   env-check.sh --env-only --check|--test [<provider>] → confere SÓ o AMBIENTE do processo, sem cair no arquivo
+#
+# --env-only (SAC-1190, 2ª passada isolada): o adapter em prosa (jira, asana, zoho: sem executável no tm.sh) lê o
+# AMBIENTE. O --check comum olha o ambiente e cai no .env, então com a credencial só no arquivo respondia ✅ e rc 0
+# enquanto o adapter seguia cego (medido com env -i). Neste modo o arquivo não conta: falta no ambiente é ❌ e rc 6.
 #
 # --lint (SAC-68, 2026-10-08): a pergunta "a chave nova foi colada com \r no fim?" só se respondia com
 # `grep -c $'\r' .env`, que o veto barra — e com razão, porque `grep` no .env é a forma mais perigosa de
@@ -24,6 +29,7 @@
 # Exit: 0 ok · 1 chave obrigatória ausente / teste reprovado · 2 uso inválido · 3 .env ausente (e nada no ambiente)
 #       · 4 .env existe e está ILEGÍVEL (o valor pedido não veio do ambiente). --provider responde `ilegivel` nesse caso.
 #       · 5 worktree sem .env, e o checkout principal tem um (só sem --env). --provider responde `worktree-sem-env`.
+#       · 6 --env-only: chave obrigatória (ou o provider) ausente do AMBIENTE do processo; o .env não foi consultado.
 #
 # ILEGÍVEL ≠ AUSENTE (2026-11-09, medido na curadoria sob sandbox): `[ -f ]` dava verdadeiro, o awk falhava em silêncio,
 # e `--provider` respondia `ausente` com rc 0 com o provider declarado. O adapter ficava cego sem ninguém saber.
@@ -36,7 +42,7 @@
 set -uo pipefail
 umask 077
 
-ENV_FILE=".env"; ENV_EXPLICIT=0; MODE=""; ARG=""
+ENV_FILE=".env"; ENV_EXPLICIT=0; ENV_ONLY=0; MODE=""; ARG=""
 PROVIDERS=(jira clickup asana linear zoho kg none)
 # chaves que NÃO são segredo e que comandos precisam ler (ids, hosts, escolhas de transporte)
 SAFE_KEYS_RE='^(TASK_MANAGER_(PROVIDER|TRANSPORT)|FORGE_(PROVIDER|TRANSPORT)|FEDERATION_(LEDGER|MEMBER_ID)|[A-Z]+_DEFAULT_[A-Z_]*ID|[A-Z]+_WORKSPACE_ID|LINEAR_TEAM_ID|JIRA_(PROJECT_KEY|HOST|API_VERSION|AUTH_TYPE)|ZOHO_(PORTAL_ID|ACCOUNTS_HOST)|KG_TASKS_ROOT|ASANA_DEFAULT_WORKSPACE)$'
@@ -44,12 +50,17 @@ die() { printf 'env-check: %s\n' "$*" >&2; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --env) shift; ENV_FILE="${1:?--env exige arquivo}"; ENV_EXPLICIT=1 ;;
+    --env-only) ENV_ONLY=1 ;;
     --provider|--check|--set-provider|--test|--get|--lint) MODE="${1#--}"; if [ $# -gt 1 ] && [ "${2#--}" = "$2" ]; then shift; ARG="$1"; fi ;;
     *) die "argumento desconhecido: $1" ;;
   esac
   shift
 done
 [ -n "${MODE}" ] || die "diga o que fazer: --provider | --check | --get <CHAVE> | --set-provider <p> | --test | --lint"
+if [ "${ENV_ONLY}" = 1 ]; then
+  case "${MODE}" in check|test) ;; *) die "--env-only vale só com --check ou --test" ;; esac
+  [ "${ENV_EXPLICIT}" = 0 ] || die "--env-only não lê arquivo: não combine com --env"
+fi
 
 valid_provider() { local p; for p in "${PROVIDERS[@]}"; do [ "$1" = "$p" ] && return 0; done; return 1; }
 required() {
@@ -78,7 +89,7 @@ file_value() {
     END { if (found) printf "%s", last }' "${ENV_FILE}"
 }
 # ambiente primeiro (direnv/pass ou o mecanismo de secrets do projeto), depois o arquivo lido como dado
-value_of() { local v="${!1:-}"; [ -n "$v" ] && { printf '%s' "$v"; return; }; file_value "$1"; }
+value_of() { local v="${!1:-}"; [ -n "$v" ] && { printf '%s' "$v"; return; }; [ "${ENV_ONLY}" = 1 ] && return 0; file_value "$1"; }
 has_key() { [ -n "$(value_of "$1")" ]; }
 # existe e não dá para ler (sandbox, permissão): é outra resposta que "ausente"
 env_unreadable() { [ -e "${ENV_FILE}" ] && ! env_opens; }
@@ -125,7 +136,7 @@ case "${MODE}" in
     elif [ -f "${_envadv_adp}.py" ] || [ -f "${_envadv_adp}.sh" ]; then
       echo "   O tm.sh e o env-check.sh leem o ${ENV_FILE} como dado; não o carregue por source (isso executa o arquivo)"
     else
-      echo "   O tm.sh ainda não tem executável para ${p}: o adapter em prosa lê o AMBIENTE — entregue as credenciais por direnv, pass ou o mecanismo de secrets do projeto. Para conferir: env-check.sh --env ${ENV_FILE} --check. Não carregue o .env por source (isso executa o arquivo)"
+      echo "   O tm.sh ainda não tem executável para ${p}: o adapter em prosa lê o AMBIENTE — entregue as credenciais por direnv, pass ou o mecanismo de secrets do projeto. Para conferir o que o adapter enxerga: env-check.sh --env-only --check ${p} (ou --env-only --test ${p}), que olha SÓ o ambiente — o --check comum cai no arquivo e daria ✅ com o adapter cego. Não carregue o .env por source (isso executa o arquivo)"
     fi
     exit 0 ;;
   lint)
@@ -157,6 +168,20 @@ case "${MODE}" in
 esac
 
 P="${ARG:-$(value_of TASK_MANAGER_PROVIDER)}"
+# --env-only: o arquivo não conta, então as respostas de arquivo (ilegível, worktree, ausente) não se aplicam
+if [ "${ENV_ONLY}" = 1 ]; then
+  [ -n "${P}" ] || { echo "❌ TASK_MANAGER_PROVIDER ausente do AMBIENTE (--env-only: o .env não conta; passe o provider como argumento)"; exit 6; }
+  valid_provider "${P}" || die "provider desconhecido: '${P}' (válidos: ${PROVIDERS[*]})"
+  keys="$(required "${P}")"; miss=0
+  echo "provider: ${P} (--env-only: só o ambiente do processo; o .env não é consultado)"
+  for k in ${keys}; do if has_key "$k"; then echo "  ✅ $k (no ambiente)"; else echo "  ❌ $k (ausente do ambiente)"; miss=1; fi; done
+  [ -z "${keys}" ] && echo "  (none: modo offline, nenhuma chave exigida)"
+  if [ "${miss}" -ne 0 ]; then
+    echo "❌ o adapter que lê o AMBIENTE segue cego: entregue as credenciais por direnv, pass ou o mecanismo de secrets do projeto (nunca por source do .env)"
+    exit 6
+  fi
+  [ "${MODE}" = check ] && exit 0
+fi
 if [ -z "${P}" ] && env_unreadable; then [ "${MODE}" = provider ] && { echo "ilegivel"; echo "env-check: ${ENV_FILE} existe mas está ilegível" >&2; exit 4; }; die_unreadable; fi
 if [ -z "${P}" ] && worktree_without_env; then [ "${MODE}" = provider ] && { echo "worktree-sem-env"; echo "env-check: worktree sem ${ENV_FILE}; o checkout principal tem um. Use --env" >&2; exit 5; }; die_worktree; fi
 # --provider responde "ausente" (é resposta, não erro: a skill o injeta no contexto); --check/--test declaram rc=3

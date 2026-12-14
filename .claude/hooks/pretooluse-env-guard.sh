@@ -1206,7 +1206,7 @@ case "${_envadv_p}" in
     if [ -f "${_envadv_tm}/adapters/${_envadv_p}.py" ] || [ -f "${_envadv_tm}/adapters/${_envadv_p}.sh" ]; then
       _envadv_tip="para operar tasks, 'bash .claude/utils/task-manager/tm.sh <capacidade>', que lê o .env como dado sozinho."
     else
-      _envadv_tip="o tm.sh ainda não tem executável para ${_envadv_p}: o adapter em prosa lê o AMBIENTE — entregue as credenciais por direnv, pass ou o mecanismo de secrets do projeto (/meta:setup-integration)."
+      _envadv_tip="o tm.sh ainda não tem executável para ${_envadv_p}: o adapter em prosa lê o AMBIENTE — entregue as credenciais por direnv, pass ou o mecanismo de secrets do projeto (/meta:setup-integration); confira com 'env-check.sh --env-only --check ${_envadv_p}', que olha só o ambiente."
     fi ;;
   *) _envadv_tip="o provider não está resolvido (ausente, inválido ou .env ilegível): rode /meta:setup-integration." ;;
 esac
