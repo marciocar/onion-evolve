@@ -80,10 +80,13 @@ mkdir -p "${DIR}" || { echo "diary-beat: não criei ${DIR}" >&2; exit 2; }
 # deste script contra as guardas reais do repo. Padrão: a pasta do próprio script.
 export DIARY_HERE="${DIARY_GATES_DIR:-${HERE}}" DIARY_MEMBERS="${MEMBERS}" DIARY_DRY="${DRY}"
 PYTHONDONTWRITEBYTECODE=1 exec python3 -I -B - "${TSV}" "${REPO}" "${DIR}" "${INSTANCE}" <<'PY'
-import sys, os, re, json, hashlib, subprocess, datetime, tempfile
+import sys, os, re, json, hashlib, subprocess, datetime, tempfile, fcntl
 import yaml
 tsv_p, repo, out_dir, instance = sys.argv[1:5]
 here = os.environ['DIARY_HERE']; members = os.environ.get('DIARY_MEMBERS', ''); dry = os.environ.get('DIARY_DRY') == '1'
+# caminhos absolutos: as guardas rodam de dentro do repo delas (o cd abaixo), não da pasta de quem chamou
+tsv_p, repo, out_dir, here = (os.path.abspath(x) for x in (tsv_p, repo, out_dir, here))
+if members: members = os.path.abspath(members)
 HEADER = 'kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail'
 
 def die(rc, msg):
@@ -114,7 +117,7 @@ for ln in lines[1:-1]:
     elif k == 'maestro' and c[1] == 'asks' and c[5].isdigit():
         asks = int(c[5])
     elif k == 'load':
-        m = re.search(r'(\d+(?:[.,]\d+)?)', c[7])
+        m = re.search(r'\bload1\s+(\d+(?:[.,]\d+)?)', c[7])   # o número DEPOIS de «load1 » (o «1» do rótulo não é carga)
         if m: load1 = float(m.group(1).replace(',', '.'))
     elif k == 'measure' and c[1] == 'sessions':
         sessions_measured = c[2] if c[2] in ('MEASURED', 'DEGRADED') else 'UNMEASURED'
@@ -149,6 +152,9 @@ def load(p):
         die(2, f'grafo do diário ilegível ({os.path.basename(p)}): {e.__class__.__name__}')
     if not isinstance(g, dict) or not isinstance(g.get('nodes'), list): die(2, f'grafo do diário fora da forma ({os.path.basename(p)})')
     return g
+# ler, acrescentar e trocar o grafo do mês sob uma trava só: duas batidas juntas perdiam uma entrada (refutador, achado 3)
+_lock = open(os.path.join(out_dir, '.diary.lock'), 'a')
+fcntl.flock(_lock, fcntl.LOCK_EX)
 g = load(graph_p)
 prev = None
 for gg in (g, load(prev_p)):
@@ -234,8 +240,17 @@ text = yaml.dump(g, Dumper=D, allow_unicode=True, sort_keys=False, width=100000,
 fd, tmp = tempfile.mkstemp(prefix='.diary-', suffix='.kg.yaml', dir=out_dir)
 with os.fdopen(fd, 'w', encoding='utf-8') as f: f.write(text)
 os.chmod(tmp, 0o600)
+# as guardas acham o vendor e o registro pela raiz do git em que RODAM: entram no repo dono delas (em produção, o
+# próprio --repo), como o pulso faz. Rodado de fora de um repo, o contrato saía rc 2 e o diário dizia RECUSADO (achado 2).
+_gr = subprocess.run(['git', '-C', here, 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
+os.chdir(_gr.stdout.strip() if _gr.returncode == 0 and _gr.stdout.strip() else repo)
 def gate(name, cmd):
     r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode not in (0, 1):   # a guarda NÃO JULGOU: rc 2 e o motivo dela, verbatim; nunca «recusado»
+        os.unlink(tmp)
+        why = ' | '.join(l.strip() for l in (r.stderr + r.stdout).splitlines() if l.strip())[-300:] or 'sem motivo impresso'
+        print(f'diário: NÃO JULGADO pela {name}, rc {r.returncode}: {why}; o grafo do mês não foi trocado', file=sys.stderr)
+        sys.exit(2)
     if r.returncode != 0:
         os.unlink(tmp)
         detail = ''
@@ -245,7 +260,7 @@ def gate(name, cmd):
         else:
             detail = ' (' + ' | '.join(l.strip() for l in (r.stdout + r.stderr).splitlines() if re.search(r'✗|MUST|SHOULD|erro|error', l))[:300] + ')'
         print(f'diário: RECUSADO pela {name}, rc {r.returncode}{detail}; o grafo do mês não foi trocado')
-        sys.exit(1 if r.returncode == 1 else 2 if name == 'varredura' and r.returncode == 2 else 1)
+        sys.exit(1)
 leak = ['bash', os.path.join(here, 'door-leak-scan.sh')]
 if leak_mode == 'home-only': leak += ['--families', 'home']
 else: leak += ['--members', members, '--families', 'sub,word,home']

@@ -75223,6 +75223,7 @@ run_diary_beat_selftests() {
     printf 'kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail\n' > "$1"
     printf 'session\ts1\tACTIVE\tr\t1\t0\tpeers\tx\npr\t#7\t%s\tfeat/x\t5\t\tdecide-census\tOPEN\n' "$2" >> "$1"
     printf 'maestro\tseal_candidates\t-\t-\t\t1\tdecide-census\tx\nmeasure\tsessions\tMEASURED\t-\t\t\t-\t—\n' >> "$1"
+    printf 'load\t-\t-\t-\t\t\t/proc/loadavg+lease\tload1 16.48 · lease livre\n' >> "$1"   # a linha como o pulso a escreve
     [ "${3:-}" = nosha ] || printf 'sha\t0123456789abcdef\t-\t-\t\t\t-\tchanged\n' >> "$1"
   }
   _db_run() {  # $1 = escritor, $2 = repo, $3 = pasta de saída, $4 = tsv, $5 = epoch, resto = args → saída + «rc=N»
@@ -75282,7 +75283,7 @@ if s.count(o) == 1: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ
   _db_e() { local o="${sb}/oe.$RANDOM" r="${sb}/re.$RANDOM/onion-acmeco" a; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN
     a="$(_db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml")"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
     grep -q '^rc=1$' <<< "${a}" && grep -q 'RECUSADO pela varredura' <<< "${a}" && ! grep -q 'acmeco' <<< "${a%%rc=*}" \
-      && [ -z "$(ls -A "${o}" 2>/dev/null)" ]; }
+      && [ -z "$(ls "${o}" 2>/dev/null)" ]; }   # sem grafo nem temporário (a trava .diary.lock é oculta e fica)
   _dbcase "(e) vazamento recusado pela varredura das portas, sem imprimir o termo e sem gravar" "gate('varredura', leak + [tmp])" "pass" _db_e
   # (f) TSV sem a linha final sha (pulso parcial) não grava: rc 2
   _db_f() { local o="${sb}/of.$RANDOM" r="${sb}/rf.$RANDOM" a; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN nosha
@@ -75303,6 +75304,47 @@ if s.count(o) == 1: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ
       && [ "$(_db_q "${f}" 'sorted(set(d[0]["x_event"]) & {"data", "data_base64"})')" = "[]" ]; }
   _dbcase "(h) x_event no perfil: source URN, time entre aspas, sem carga" \
     "'source': 'urn:onion:baton:hourly'," "'source': '/srv/onion/baton'," _db_h
+  # (i) o gate do perfil recusa um x_event com carga (`data`), antes das guardas e sem gravar (refutador, achado 4)
+  _db_i() { local o="${sb}/oi.$RANDOM" r="${sb}/ri.$RANDOM" a v="${sb}/k/v.sh"; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN
+    OLD="'x_event': {'specversion': '1.0', " NEW="'x_event': {'data': 'x', 'specversion': '1.0', " python3 -I -c '
+import os, sys
+s = open(sys.argv[1], encoding="utf-8").read(); open(sys.argv[2], "w", encoding="utf-8").write(s.replace(os.environ["OLD"], os.environ["NEW"], 1))
+' "$1" "${v}" || return 1
+    a="$(_db_run "${v}" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml")"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
+    grep -q '^rc=1$' <<< "${a}" && grep -q 'RECUSADO pelo perfil do x_event' <<< "${a}" && [ ! -e "${o}/diary-2026-12.kg.yaml" ]; }
+  _dbcase "(i) o perfil recusa x_event com carga, sem gravar" \
+    "    die(1, f'RECUSADO pelo perfil do x_event" "    pass  # die(1, f'RECUSADO pelo perfil do x_event" _db_i
+  # (j) a carga gravada é o número DEPOIS de «load1 » (o pulso escreve «load1 16.48 · …»); antes saía sempre 1.0 (achado 1)
+  _db_j() { local o="${sb}/oj.$RANDOM" r="${sb}/rj.$RANDOM" a; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN
+    a="$(_db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml")"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
+    [ "$(_db_q "${o}/diary-2026-12.kg.yaml" 'd[0]["x_diary"]["load_1m"]')" = 16.48 ]; }
+  _dbcase "(j) a carga gravada é a do load1, não o «1» do rótulo" \
+    "re.search(r'\bload1\s+(\d+(?:[.,]\d+)?)', c[7])" "re.search(r'(\d+(?:[.,]\d+)?)', c[7])" _db_j
+  # (k) rodado de FORA de um repo git, o diário grava: as guardas rodam de dentro do repo delas (achado 2)
+  _db_k() { local o="${sb}/ok.$RANDOM" r="${sb}/rk.$RANDOM" a; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN; mkdir -p "${sb}/nogit"
+    a="$(cd "${sb}/nogit" && _db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml")"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
+    grep -q '^rc=0$' <<< "${a}" && [ "$(_db_q "${o}/diary-2026-12.kg.yaml" 'len(d)')" = 1 ]; }
+  _dbcase "(k) de fora de um repo git, o diário grava" \
+    "os.chdir(_gr.stdout.strip() if _gr.returncode == 0 and _gr.stdout.strip() else repo)" "pass" _db_k
+  # (l) guarda que NÃO JULGOU (rc 2) sai rc 2 com o motivo dela verbatim, nunca «RECUSADO» com motivo vazio (achado 2)
+  _db_l() { local o="${sb}/ol.$RANDOM" r="${sb}/rl.$RANDOM" a v="${sb}/k/v.sh"; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN; mkdir -p "${sb}/nogit"
+    OLD="os.chdir(_gr.stdout.strip() if _gr.returncode == 0 and _gr.stdout.strip() else repo)" NEW="pass" python3 -I -c '
+import os, sys
+s = open(sys.argv[1], encoding="utf-8").read(); open(sys.argv[2], "w", encoding="utf-8").write(s.replace(os.environ["OLD"], os.environ["NEW"], 1))
+' "$1" "${v}" || return 1
+    a="$(cd "${sb}/nogit" && _db_run "${v}" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml")"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
+    grep -q '^rc=2$' <<< "${a}" && grep -q 'NÃO JULGADO pela contrato, rc 2: kg-contract-check: fora de um repo git' <<< "${a}" \
+      && [ ! -e "${o}/diary-2026-12.kg.yaml" ]; }
+  _dbcase "(l) guarda que não julgou: rc 2 e o motivo verbatim" \
+    $'file=sys.stderr)\n        sys.exit(2)' $'file=sys.stderr)\n        sys.exit(1)' _db_l
+  # (m) duas batidas ao mesmo tempo (horas diferentes, estados diferentes) gravam AS DUAS: a trava cobre ler, acrescentar
+  #     e trocar o grafo (achado 3). Sem a trava, as duas leem o grafo vazio e a última troca apaga a outra.
+  _db_m() { local o="${sb}/om.$RANDOM" r="${sb}/rm.$RANDOM" p1 p2; _db_repo "${r}"; _db_tsv "${sb}/tm1.tsv" CI_GREEN; _db_tsv "${sb}/tm2.tsv" CI_RED
+    _db_run "$1" "${r}" "${o}" "${sb}/tm1.tsv" "${E}" --members "${sb}/m.yaml" > "${sb}/m1.out" & p1=$!
+    _db_run "$1" "${r}" "${o}" "${sb}/tm2.tsv" "$((E + 3600))" --members "${sb}/m.yaml" > "${sb}/m2.out" & p2=$!
+    wait "${p1}"; wait "${p2}"; DB_WHY="$(tr '\n' '|' < "${sb}/m1.out")$(tr '\n' '|' < "${sb}/m2.out")"
+    [ "$(_db_q "${o}/diary-2026-12.kg.yaml" 'len(d)')" = 2 ]; }
+  _dbcase "(m) duas batidas juntas gravam as duas entradas (trava)" "fcntl.flock(_lock, fcntl.LOCK_EX)" "pass" _db_m
   rm -rf "${sb}"
 }
 _family run_diary_beat_selftests
