@@ -37,6 +37,8 @@ import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KG_GREP = os.path.normpath(os.path.join(HERE, "..", "..", "validation", "kg-corpus-grep.sh"))
+KG_FIXTURE_PATHS = os.path.normpath(os.path.join(HERE, "..", "..", "validation", "kg-fixture-paths.sh"))
+TERM_LIMIT = 25
 RECEIPT_TTL_S = 24 * 3600
 CALL_TIMEOUT_S = 30
 MAX_TERMS = 5
@@ -122,7 +124,7 @@ def search_tm(kind, exe, terms, gaps):
     found = {}
     for t in terms:
         try:
-            r = run_exe(kind, exe, ["search.query", t, "--limit", "25"])
+            r = run_exe(kind, exe, ["search.query", t, "--limit", str(TERM_LIMIT)])
         except subprocess.TimeoutExpired:
             raise RuntimeError(f"search.query «{t}» passou de {CALL_TIMEOUT_S}s")
         if r.returncode != 0:
@@ -133,11 +135,18 @@ def search_tm(kind, exe, terms, gaps):
             raise RuntimeError(f"search.query «{t}» não devolveu JSON")
         if not isinstance(data, dict):
             raise RuntimeError(f"search.query «{t}» devolveu JSON que não é objeto")
+        rows = data.get("issues") or data.get("tasks") or []
         if data.get("truncated"):
-            # o executável parou no teto de páginas (o clickup.py no SEARCH_MAX_PAGES): o duplicado pode estar
-            # depois do corte, então busca cortada é busca incompleta, nunca «zero candidatos»
-            raise RuntimeError(f"search.query «{t}» veio cortada (truncated): o executável parou no teto de páginas")
-        for h in (data.get("issues") or data.get("tasks") or []):
+            if len(rows) < TERM_LIMIT:
+                # cortou ANTES de encher o --limit: o executável parou no teto de páginas (o clickup.py no
+                # SEARCH_MAX_PAGES) e o duplicado pode estar depois do corte. Busca incompleta, nunca «zero».
+                raise RuntimeError(f"search.query «{t}» veio cortada (truncated) antes do --limit: o executável "
+                                   "parou no teto de páginas")
+            # encheu o --limit que nós pedimos: o termo é comum, e os primeiros TERM_LIMIT são a amostra (o mesmo
+            # teto que o Linear aplica calado). Lacuna declarada, não bloqueio: recusar aqui fecharia o --no-match.
+            gaps.append(f"task manager: o termo «{t}» passou de {TERM_LIMIT} resultados; só os {TERM_LIMIT} "
+                        "primeiros foram vistos")
+        for h in rows:
             n = norm_hit(h)
             if n["id"]:
                 found[n["id"]] = n
@@ -172,8 +181,17 @@ def search_graphs(terms, gaps):
                         timeout=CALL_TIMEOUT_S)
     if ls.returncode != 0:
         raise RuntimeError(f"git ls-files saiu rc {ls.returncode}")
-    if not ls.stdout.strip():
-        gaps.append("grafos: o repo não tem .kg.yaml versionado; os grafos não foram buscados")
+    # o MESMO filtro do kg-corpus-grep (vendor, fixtures, material didático): sem ele, repo cujo único .kg.yaml é do
+    # vendor ou de fixture passava daqui, o kg-corpus-grep saía rc 2 (corpus vazio) e todo create virava LACUNA
+    if not os.path.isfile(KG_FIXTURE_PATHS):
+        raise RuntimeError("falta o kg-fixture-paths.sh, o filtro que o kg-corpus-grep usa")
+    kept = subprocess.run(["bash", KG_FIXTURE_PATHS, "--filter-knowledge"], input=ls.stdout, capture_output=True,
+                          text=True, timeout=CALL_TIMEOUT_S)
+    if kept.returncode != 0:
+        raise RuntimeError(f"kg-fixture-paths.sh saiu rc {kept.returncode}")
+    if not kept.stdout.strip():
+        gaps.append("grafos: o repo não tem .kg.yaml de conhecimento versionado (só vendor, fixture ou material); "
+                    "os grafos não foram buscados")
         return []
     return _grep_graphs(terms)
 

@@ -55,6 +55,10 @@ if a[:1] == ["search.query"]:
     if mode == "fail":
         print("tm (stub): rede fora", file=sys.stderr)
         sys.exit(1)
+    if mode == "limitcut":   # termo comum: encheu o --limit pedido, nenhum casa o título
+        rows = [{"id": f"x{i}", "name": f"Outra coisa {i}", "status": {"status": "open"}} for i in range(int(a[3]))]
+        print(json.dumps({"query": a[1], "count": len(rows), "pages": 1, "truncated": True, "tasks": rows}))
+        sys.exit(0)
     if mode == "truncated":
         print(json.dumps({"query": a[1], "count": 0, "pages": 20, "truncated": True, "tasks": []}))
         sys.exit(0)
@@ -102,8 +106,10 @@ class World:
         self.repo = os.path.join(self.base, "repo")
         os.makedirs(os.path.join(self.repo, "docs", "graph"))
         os.makedirs(os.path.join(self.repo, "src"))
-        with open(os.path.join(self.repo, "docs", "graph", "bancada-busca.kg.yaml" if graph else "LEIAME.md"),
-                  "w", encoding="utf-8") as fh:
+        where = {True: ("docs", "graph", "bancada-busca.kg.yaml"), False: ("docs", "graph", "LEIAME.md"),
+                 "fixture": ("tests", "fixtures", "bancada-busca.kg.yaml")}[graph]
+        os.makedirs(os.path.join(self.repo, *where[:-1]), exist_ok=True)
+        with open(os.path.join(self.repo, *where), "w", encoding="utf-8") as fh:
             fh.write(GRAPH)
         git = ["git", "-C", self.repo, "-c", "user.email=bench@local", "-c", "user.name=bench"]
         for a in (["init", "-q"], ["add", "."], ["commit", "-qm", "grafo"]):
@@ -381,6 +387,29 @@ def c_receipt_expired(tm=None):
         return f"recibo vencido (25 h) ainda valeu: o --no-match criou sem buscar de novo: rc {rc} ({err[:120]})"
     return ""
 
+def c_limit_cut(tm=None):
+    w = World(tm, stub="limitcut")
+    rc, out, err = w.run("item.create", "--title", "Zebra xilofone quântico")
+    gaps = (out or {}).get("gaps") or []
+    if rc != 1 or not any("primeiros foram vistos" in g for g in gaps):
+        return f"termo que enche o --limit é lacuna declarada, não bloqueio: rc {rc}, lacunas {gaps} ({err[:120]})"
+    rc, _, err = w.run("item.create", "--title", "Zebra xilofone quântico", "--no-match", "zebra")
+    if rc != 0 or not w.stub_creates():
+        return f"com o termo comum o --no-match tem de criar: rc {rc} ({err[:120]})"
+    return ""
+
+
+def c_fixture_only(tm=None):
+    w = World(tm, graph="fixture")
+    rc, out, err = w.run("item.create", "--title", "Orquídea violeta suspensa")
+    gaps = (out or {}).get("gaps") or []
+    if rc != 1 or not any("conhecimento" in g for g in gaps):
+        return f"repo só com grafo de fixture é lacuna que não bloqueia: rc {rc}, lacunas {gaps} ({err[:120]})"
+    rc, _, err = w.run("item.create", "--title", "Orquídea violeta suspensa", "--no-match", "orquidea")
+    if rc != 0 or len(w.cards()) != 1:
+        return f"repo só com grafo de fixture tem de criar com --no-match: rc {rc} ({err[:120]})"
+    return ""
+
 CASES = [
     ("candidate", "título com candidato nos cards: rc 1, lista o id, nada criado", c_candidate),
     ("graph", "título com candidato nos grafos: o nó vira candidato", c_graph_candidate),
@@ -401,12 +430,14 @@ CASES = [
     ("graphfail", "busca nos grafos que falha é LACUNA rc 2", c_graph_search_fails),
     ("threshold", "limiar de termos e casamento no início da palavra", c_threshold),
     ("expired", "recibo vencido não vale: o --no-match busca de novo", c_receipt_expired),
+    ("limitcut", "termo comum que enche o --limit é lacuna declarada e o --no-match cria", c_limit_cut),
+    ("fixtureonly", "repo só com grafo de fixture: lacuna que não bloqueia, o --no-match cria", c_fixture_only),
 ]
 
 # Cada mutante reverte UMA cura na cópia (arquivo, trecho original, trecho mutado) e exige que o caso dele reprove.
 MUTANTS = [
     ("sem a busca", "tm.sh", 'if [ "$1" = "item.create" ]; then', 'if false; then', "candidate"),
-    ("busca nos cards ignorada", "create-search-gate.py", '        for h in (data.get("issues") or data.get("tasks") or []):',
+    ("busca nos cards ignorada", "create-search-gate.py", '        for h in rows:',
      '        for h in []:', "candidate"),
     ("busca nos grafos ignorada", "create-search-gate.py", '        hits = data.get("hits") or []',
      '        hits = []', "graph"),
@@ -434,6 +465,9 @@ MUTANTS = [
      '    if read == 0:', '    if False:', "graphfail"),
     ("limiar de 1 termo", "create-search-gate.py", "    return 1 if n <= 2 else 2", "    return 1", "threshold"),
     ("sem início de palavra", "create-search-gate.py", "(?<![0-9a-z])", "", "threshold"),
+    ("corte do --limit bloqueia", "create-search-gate.py", "            if len(rows) < TERM_LIMIT:", "            if True:", "limitcut"),
+    ("pré-checagem sem o filtro", "create-search-gate.py", '["bash", KG_FIXTURE_PATHS, "--filter-knowledge"], input=ls.stdout',
+     '["cat"], input=ls.stdout', "fixtureonly"),
     ("recibo sem prazo", "create-search-gate.py", "        if time.time() - float(r.get(\"at\", 0)) > RECEIPT_TTL_S:",
      "        if False:", "expired"),
 ]
@@ -454,7 +488,7 @@ def main():
     by_key = {k: fn for k, _, fn in CASES}
     clean = build_tree(os.path.join(SCRATCH, "clean"))
     targets = sorted({m[4] for m in MUTANTS})
-    stub_cases = {"fails", "nosearch", "truncated", "capfail"}
+    stub_cases = {"fails", "nosearch", "truncated", "capfail", "limitcut"}
     clean_bad = []
     for k in targets:
         try:
