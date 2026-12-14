@@ -76368,6 +76368,60 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
     if [ "${rc}" = "1" ] && grep -q 'viewer-check: 3d-no-fallback scene3d.js' <<< "${out}"; then record_pass "scene: (r4) mutante com a queda vazia reprova com 3d-no-fallback: vale a definição, não o texto"
     else record_fail "scene: (r4) mutante" "esperado rc 1, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
   else record_fail "scene: (r4)" "mutação não aplicada: a definição do fallback2D não casou 1 vez no scene3d.js"; fi
+  # (p7) MUTANTE: a barra invertida encerra o host no padrão WHATWG («http://evil.example\@localhost/» vai a evil.example);
+  #      o host lido antes do «@» com «\» reprova, com localhost e com 127.0.0.1 depois do «@»
+  local p7_ok=1 p7_tail
+  for p7_tail in 'localhost' '127.0.0.1'; do
+    _scene3d_viewer_copy "mutbs-${p7_tail}"
+    if _scene3d_mutate "${sc}/viewer/index3d.html" "${sb}/mutbs-${p7_tail}/index3d.html" '</head>' "  <script src=\"http://evil.example\\@${p7_tail}/x.js\"></script>
+</head>"; then
+      _scene3d_vc "${sb}/mutbs-${p7_tail}"
+      if ! { [ "${rc}" = "1" ] && grep -q "external-url index3d.html: external URL 'http://evil.example" <<< "${out}"; }; then
+        p7_ok=0; record_fail "scene: (p7) mutante \\@${p7_tail}" "esperado rc 1 external-url, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+    else p7_ok=0; record_fail "scene: (p7)" "mutação não aplicada: a âncora </head> não casou 1 vez no index3d.html"; fi
+  done
+  [ "${p7_ok}" = "1" ] && record_pass "scene: (p7) mutantes com «evil.example\\@localhost» e «\\@127.0.0.1» reprovam com external-url: o host sai do parse WHATWG"
+  # (p8) MUTANTE: «//host» no srcset, também num candidato depois da vírgula, é referência relativa ao protocolo
+  _scene3d_viewer_copy mutss
+  if _scene3d_mutate "${sc}/viewer/index3d.html" "${sb}/mutss/index3d.html" '</head>' '  <img alt="" srcset="x.png 1x, //cdn.example.invalid/y.png 2x">
+</head>'; then
+    _scene3d_vc "${sb}/mutss"
+    if [ "${rc}" = "1" ] && grep -q 'external-url index3d.html: protocol-relative' <<< "${out}"; then record_pass "scene: (p8) mutante com srcset «//host» no 2º candidato reprova com external-url"
+    else record_fail "scene: (p8) mutante" "esperado rc 1 protocol-relative, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  else record_fail "scene: (p8)" "mutação não aplicada: a âncora </head> não casou 1 vez no index3d.html"; fi
+  # (p9) MUTANTE: URL wss:// fora do loopback é URL externa como a http(s)
+  _scene3d_viewer_copy mutwss
+  if _scene3d_mutate "${sc}/viewer/scene.css" "${sb}/mutwss/scene.css" ':root {' '/* wss://evil.example/s */
+:root {'; then
+    _scene3d_vc "${sb}/mutwss"
+    if [ "${rc}" = "1" ] && grep -q "external-url scene.css: external URL 'wss://evil.example" <<< "${out}"; then record_pass "scene: (p9) mutante com wss://evil.example reprova com external-url"
+    else record_fail "scene: (p9) mutante" "esperado rc 1 external-url wss, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  else record_fail "scene: (p9)" "mutação não aplicada: a âncora :root { não casou 1 vez no scene.css"; fi
+  # (p10) e (p11) MUTANTES: o 2D que abre WebSocket ou EventSource (mesmo para o loopback) reprova: ele só faz polling
+  local sock_anchor="const fell = new URLSearchParams(location.search).get('3d');" sock_kind sock_case
+  for sock_kind in WebSocket EventSource; do
+    if [ "${sock_kind}" = "WebSocket" ]; then sock_case=p10; else sock_case=p11; fi
+    _scene3d_viewer_copy "mutsock-${sock_kind}"
+    if _scene3d_mutate "${sc}/viewer/scene.js" "${sb}/mutsock-${sock_kind}/scene.js" "${sock_anchor}" "const sock = new ${sock_kind}('/api/stream');
+  ${sock_anchor}"; then
+      _scene3d_vc "${sb}/mutsock-${sock_kind}"
+      if [ "${rc}" = "1" ] && grep -q "external-url scene.js: '${sock_kind}'" <<< "${out}"; then record_pass "scene: (${sock_case}) mutante do 2D com ${sock_kind} reprova com external-url: o visor só faz polling"
+      else record_fail "scene: (${sock_case}) mutante" "esperado rc 1 ${sock_kind}, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+    else record_fail "scene: (${sock_case})" "mutação não aplicada: a âncora do parâmetro 3d não casou 1 vez no scene.js"; fi
+  done
+  # (r5) MUTANTES: o shader falho cai no 2D com motivo próprio; o 3D que manda «no-webgl» nesse caso e o 2D que não lê
+  #      «shader» reprovam com 3d-no-fallback (falha de shader não é «este navegador não tem WebGL»)
+  _scene3d_viewer_copy mutsh1; _scene3d_viewer_copy mutsh2
+  if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/mutsh1/scene3d.js" "{ fallback2D('shader'); return; }" "{ fallback2D(); return; }" \
+    && _scene3d_mutate "${sc}/viewer/scene.js" "${sb}/mutsh2/scene.js" "fell === 'shader' || " ""; then
+    local rc_sh1 out_sh1
+    _scene3d_vc "${sb}/mutsh1"; rc_sh1="${rc}"; out_sh1="${out}"
+    _scene3d_vc "${sb}/mutsh2"
+    if [ "${rc_sh1}" = "1" ] && grep -q 'viewer-check: 3d-no-fallback scene3d.js: a failed shader' <<< "${out_sh1}" \
+      && [ "${rc}" = "1" ] && grep -q "viewer-check: 3d-no-fallback scene.js: the 2D does not read \"fell === 'shader'\"" <<< "${out}"; then
+      record_pass "scene: (r5) mutantes do shader sem motivo próprio (3D) e sem o aviso próprio (2D) reprovam com 3d-no-fallback"
+    else record_fail "scene: (r5) mutante" "3D rc=${rc_sh1} 2D rc=${rc}: $(_emit "${out_sh1} ${out}" | head -c 400)"; fi
+  else record_fail "scene: (r5)" "mutação não aplicada: a queda do shader (scene3d.js) ou «fell === 'shader' || » (scene.js) não casou 1 vez"; fi
   # (r2) o fallback MEDIDO num navegador headless sem WebGL (--disable-3d-apis): /3d termina no 2D com o aviso.
   #      O MUTANTE (servidor servindo o scene3d.js sem a queda) não chega ao 2D. Sem navegador na máquina: skip declarado.
   local br=""
