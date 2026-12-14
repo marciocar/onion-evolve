@@ -10,7 +10,7 @@ O padrão, o agendamento do retrato e as garantias estão em
 | `adapter_baton_pulse.py` | lê o `pulse-latest.tsv` do `baton-pulse.sh --snapshot` |
 | `scene_server.py` | visor local, só 127.0.0.1, só GET/HEAD |
 | `viewer/` | 2D em SVG (`/`) e 3D em WebGL cru (`/3d`, cai no 2D sem WebGL, com shader falho ou com contexto perdido) |
-| `scene_viewer_check.py` | guarda do visor: sem URL externa (lê o valor inteiro entre aspas, sem tab e com entidade decodificada; esquema ou «//» fora do loopback reprova, a autoridade falha fechado, WebSocket/EventSource fora do 3D; a barreira de fato é o CSP do servidor, que a bancada confere), o 3D só lê a função de estado, queda para o 2D presente e com motivo próprio por shader e por contexto perdido (rc 0/1/2) |
+| `scene_viewer_check.py` | guarda do visor: sem URL externa (lê o valor inteiro entre aspas, sem tab e com entidade decodificada; esquema ou «//» fora do loopback reprova, a autoridade falha fechado, nenhum WebSocket/EventSource nos visores; a barreira de fato é o CSP do servidor, que a bancada confere), o 3D só lê a função de estado, queda para o 2D presente e com motivo próprio por shader e por contexto perdido (rc 0/1/2) |
 | `demo/` | cena e retrato **sintéticos** |
 
 ```bash
@@ -20,5 +20,5 @@ python3 -I .claude/utils/scene/scene_viewer_check.py
 ```
 
 Bancada: família `run_scene_selftests` em `.claude/validation/lint-selftest.sh`. Os casos do 3D cobrem a guarda do visor
-(com mutantes), as rotas `/3d` e `/scene3d.js`, a queda sem WebGL num navegador headless quando existe
+(com mutantes), as rotas `/3d` e `/scene3d.js`, o CSP exato em toda resposta (a barreira de fato, com mutantes), a queda sem WebGL num navegador headless quando existe
 (`ONION_SCENE_BROWSER` aponta o binário; sem navegador, skip declarado) e o bind medido no socket.

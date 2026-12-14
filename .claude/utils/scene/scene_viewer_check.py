@@ -6,26 +6,30 @@ Uso:
 
 Regras (cada uma tem caso e mutante em run_scene_selftests):
   external-url     o visor nunca depende de serviço externo (nada de CDN). A guarda lê o VALOR INTEIRO de cada string entre
-                   aspas (atributo, literal de JS ou de CSS): tira «\t», «\r» e «\n» (o navegador os remove), decodifica as
-                   entidades HTML nos *.html (html.unescape) e só então julga. Valor que começa com esquema («http:»,
-                   «data:», …) ou com «//», «\\», «/\», «\/» ou «///» conta como externo se o host não for exatamente
-                   127.0.0.1, localhost ou [::1] (palavra seguida de «: » e espaço é prosa, não esquema). O host sai do
-                   parse WHATWG (o separador aceita «/» e «\», o userinfo cai no último «@») e falha FECHADO: «\», «%»,
-                   «&», «)», espaço ou outro caractere fora do alfabeto de host na autoridade (o host então dependeria de
-                   quem lê o texto) conta como externo. Fora das aspas valem
-                   ainda: URL http(s)/ws(s) em qualquer lugar (comentário incluso), «//host» ou «\\host» em src, href,
-                   (form)action, poster, data, background, ping, (image)srcset, url() e import, o literal «'//» de JS
-                   também no script inline do HTML, e nenhum WebSocket/EventSource fora do scene3d.js. A única URL aceita
-                   fora do loopback é o namespace XML do SVG, e só como argumento de createElementNS ou valor de uma
-                   constante *NS: um identificador que o navegador nunca busca.
+                   aspas (atributo, literal de JS ou de CSS, até a aspa que fecha, sem teto) e de cada valor sem aspas de
+                   atributo que busca recurso ou de url(): tira «\t», «\r» e «\n» (o navegador os remove), decodifica as
+                   entidades HTML nos *.html (html.unescape), tira o branco e o controle iniciais (U+0000..U+0020) e só
+                   então julga. Valor que começa com esquema («http:», «https:host», «data:», …) ou com «//», «\\», «/\»,
+                   «\/» ou «///» conta como externo se o host não for exatamente 127.0.0.1, localhost ou [::1] (palavra
+                   seguida de «: » e espaço é prosa, não esquema). O host sai do parse WHATWG (o separador aceita «/» e
+                   «\», o userinfo cai no último «@») e falha FECHADO: «\», «%», «&», «)», espaço ou outro caractere fora
+                   do alfabeto de host na autoridade (o host então dependeria de quem lê o texto) conta como externo.
+                   Valem ainda: URL http(s)/ws(s) em qualquer lugar (comentário incluso), «//host» ou «\\host» em src,
+                   href, (form)action, poster, data, background, ping, (image)srcset, url() e import, o literal «'//»,
+                   «"//» ou «`//» nos .js e no script inline do HTML, e nenhum WebSocket/EventSource nos visores (no
+                   scene3d.js quem barra é o 3d-own-state). A única URL aceita fora do loopback é o namespace XML do SVG,
+                   e só como argumento de createElementNS ou numa declaração const/let/var *NS: um identificador que o
+                   navegador nunca busca.
                    LIMITE: a guarda pega o descuido textual; a barreira contra serviço externo é o CSP do scene_server,
                    que a bancada confere em toda resposta. Ficam de fora URL montada por concatenação ou template, escape
                    de JS ou CSS no esquema ou no separador («htt\x70://», «\2f» em CSS, «https:\/\/» em JS), URL sem
                    aspas quebrada por tab ou linha e «<meta http-equiv=refresh>».
-  3d-own-state     o scene3d.js lê a cena só por /api/scene e /api/state (um fetch, dentro do getJSON), não guarda estado
-                   próprio (storage, socket ou import dinâmico) e nunca deriva a aparência do ator de outra coisa que não a
-                   função de estado do adaptador: nada de scene.states, binding, stale_after ou nomes de classe medida, e a
-                   pose vem do visual do ator.
+  3d-own-state     o scene3d.js lê a cena só por /api/scene e /api/state (exatamente um «fetch(» no arquivo, e todo
+                   getJSON('…') aponta para essas rotas), não guarda estado próprio (storage, socket ou import dinâmico) e
+                   nunca deriva a aparência do ator de outra coisa que não a função de estado do adaptador: nada de
+                   scene.states, binding, stale_after ou nomes de classe medida, e a pose vem do visual do ator.
+                   LIMITE: a guarda não vê pose derivada de a.class; ela confere que o trecho da pose lida do visual
+                   aparece uma vez.
   3d-no-fallback   o scene3d.js cai no 2D (location.replace para /?3d=no-webgl) quando falta WebGL e para /?3d=shader quando
                    o shader não compila ou não liga, e o 2D (scene.js) lê esses mesmos parâmetros para avisar, cada um com
                    o seu texto (falha de shader não é «sem WebGL»); o mesmo para o contexto perdido (/?3d=context-lost).
@@ -54,7 +58,7 @@ HOST_SAFE_RE = re.compile(r"[A-Za-z0-9.\-_:\[\]@]*")   # alfabeto da autoridade;
 SCHEME_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*:(?=[^\s]|$)")   # começo de valor com esquema (RFC 3986); «Atrasada: …» é prosa
 SLASHES_START_RE = re.compile(r"[/\\]{2}")   # «//», «\\», «/\», «\/», «///»: relativo ao protocolo
 LIST_ATTR_RE = re.compile(r"\b(?:ping|(?:image)?srcset)\s*=\s*$", re.I)   # atributos cujo valor é uma lista de URLs
-NS_CONTEXT_RE = re.compile(r"(?:\bcreateElementNS\s*\(|\b[\w$]*NS\s*=)\s*$")   # onde o namespace vale: createElementNS(… ou const *NS =
+NS_CONTEXT_RE = re.compile(r"(?:\bcreateElementNS\s*\(|\b(?:const|let|var)\s+[\w$]*NS\s*=)\s*$")   # onde o namespace vale: createElementNS(… ou const *NS =
 FORBIDDEN_3D = [
     (re.compile(r"\b(?:XMLHttpRequest|WebSocket|EventSource|localStorage|sessionStorage|indexedDB)\b"), "keeps or fetches state outside /api/state"),
     (re.compile(r"\bimport\s*\("), "dynamic import"),
@@ -99,26 +103,31 @@ def strip_js_comments(src):
     return "".join(out)
 
 
-QUOTE_SPAN = 2048   # o maior valor entre aspas que a guarda lê; acima disso a aspa não fecha um valor
+C0_AND_SPACE = "".join(map(chr, range(0x21)))   # o parse de URL tira U+0000..U+0020 do começo do valor (WHATWG)
+UNQUOTED_RE = re.compile(r"""(?:\b(?:src|href|(?:form)?action|poster|data|background|ping|(?:image)?srcset)\s*=\s*|url\(\s*)([^\s"'`>)]+)""", re.I)
 
 
 def quoted_values(text, is_html):
     """Cada string entre aspas, lida a partir de TODA aspa (abertura ou não: um apóstrofo da prosa não esconde a URL
-    que vem depois). Devolve (início, valor normalizado): entidades HTML decodificadas nos *.html, depois sem «\t\r\n»,
-    e sem o espaço inicial quando a aspa abre um atributo («=») ou um argumento («(»), como o parse de URL faz."""
+    que vem depois). Devolve (início, valor normalizado): entidades HTML decodificadas nos *.html, depois sem «\t\r\n»
+    e sem o branco e o caractere de controle iniciais (U+0000..U+0020), como o parse de URL faz em qualquer contexto."""
     for i, q in enumerate(text):
         if q not in "'\"`":
             continue
-        close = text.find(q, i + 1, i + 1 + QUOTE_SPAN)
+        close = text.find(q, i + 1)
         if close < 0:
             continue
         val = text[i + 1:close]
         if is_html:
             val = html.unescape(val)
-        val = re.sub(r"[\t\r\n]", "", val)
-        if text[:i].rstrip()[-1:] in ("=", "("):
-            val = val.lstrip(" \f\v\x00")
-        yield i, val
+        yield i, re.sub(r"[\t\r\n]", "", val).lstrip(C0_AND_SPACE)
+
+
+def unquoted_values(text, is_html):
+    """Valor SEM aspas de atributo que busca recurso e de url(): «src=https:host», «url(https:host)»."""
+    for m in UNQUOTED_RE.finditer(text):
+        val = html.unescape(m.group(1)) if is_html else m.group(1)
+        yield m.start(1), val.lstrip(C0_AND_SPACE)
 
 
 def ns_allowed(text, quote_at, url):
@@ -160,7 +169,8 @@ def check(viewer):
         with open(os.path.join(viewer, name), encoding="utf-8") as fh:
             text = fh.read()
         seen = set()
-        for at, val in quoted_values(text, name.endswith(".html")):
+        is_html = name.endswith(".html")
+        for at, val in list(quoted_values(text, is_html)) + list(unquoted_values(text, is_html)):
             # ping e (image)srcset levam uma lista: cada item é um valor inteiro
             items = re.split(r"[\s,]+", val) if LIST_ATTR_RE.search(text[max(0, at - 40):at]) else [val]
             for item in items:
