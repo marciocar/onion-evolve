@@ -318,10 +318,10 @@ nodes:
     verified_at: "2026-12-14"
     verified_against: 'SELADO PELO MAESTRO em 2026-12-14 por AskUserQuestion, opção «Consentir nos 4» (card SAC-1218). Decisão não se mede, se toma: o que se registra é quem decidiu, quando e o quê.'
     trace: "docs/evolution/federation/members.yaml:221"
-    label: "Consentimento de push da onion/vendor para ticket-ai, onion-slm, onion-messaging e onion-central: cada um ganha `vendor_push: true` no registro, e o --update do core passa a empurrar a onion/vendor deles só em fast-forward (decisão do maestro, 14/12)."
+    label: "Consentimento de push da onion/vendor para ticket-ai, onion-slm, onion-messaging e onion-central: `vendor_push: true` no registro; depois do merge (o registro é lido da origin/main), o --update do core empurra a onion/vendor deles só em fast-forward (maestro, 14/12)."
     provenance:
       source: "docs/evolution/federation/members.yaml"
-      locator: "docs/evolution/federation/members.yaml:221,788,1213,1241"
+      locator: "docs/evolution/federation/members.yaml:23,221,788,1213,1241"
       method: "reading: as 4 linhas vendor_push do members.yaml, que gravam a decisão do maestro de 2026-12-14 por AskUserQuestion (SAC-1218)"
       locality: "repo"
   - id: E_VENDOR_PUSH_CONSENT_GATE_MEASURED_1214
