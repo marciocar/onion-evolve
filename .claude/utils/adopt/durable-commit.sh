@@ -19,6 +19,8 @@
 # commit --no-verify por DEFAULT (worktree legacy sem node_modules: husky/lint-staged daria ENOENT e
 # REVERTERIA); ONION_DURABLE_VERIFY=1 roda o gate do alvo (o --update/--promote-hub em branch dedicada).
 # Gracioso: DEST não-git → aviso + exit 0. Nada a commitar → exit 0 (idempotente).
+# Merge PENDENTE (o --update, SAC-1023): conclui o merge com o MERGE_MSG e os hooks ligados; BR diferente da branch
+#   do merge → exit 4, nunca troca de branch.
 # ONION_REQUIRED_LIST=<arquivo> (opcional; ONION_REQUIRED_NUL=1 = separado por NUL): caminhos que TÊM de estar no commit — staja com
 #   `-f` (atravessa .gitignore) e confere depois; faltou algum → exit 3 nomeando. Ver o bloco abaixo.
 # Determinístico, sem jq. Exercitado por lint-selftest.sh (run_durable_commit_selftests).
@@ -38,9 +40,21 @@ bash "$(dirname "${BASH_SOURCE[0]}")/assert-dest.sh" "${DEST}" || exit 2
 
 # Branch do commit: entra se já existe, cria a partir do HEAD atual senão. A working tree segue INTACTA
 # (só ganha ponteiro de branch + o commit) — NÃO é vendor-branch "que se usa direto".
-git -C "${DEST}" rev-parse --verify "${BR}" >/dev/null 2>&1 \
-  && git -C "${DEST}" checkout "${BR}" >/dev/null 2>&1 \
-  || git -C "${DEST}" checkout -b "${BR}" >/dev/null 2>&1
+# MERGE PENDENTE (o --update do vendor-branch.sh, SAC-1023): o commit durável CONCLUI o merge, nunca troca de
+# branch. Medido: `checkout -b` com merge pendente apaga o MERGE_HEAD calado e o commit sai com um pai só.
+_merging=0
+if git -C "${DEST}" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+  _merging=1
+  _cur="$(git -C "${DEST}" symbolic-ref --short -q HEAD || true)"
+  if [ "${_cur}" != "${BR}" ]; then
+    echo "ERRO: há um merge pendente em ${DEST} na branch '${_cur:-<HEAD destacado>}', e o commit durável foi pedido em '${BR}' — trocar de branch apagaria o merge. Conclua na branch do merge (BR=${_cur}) ou aborte com 'git merge --abort'." >&2
+    exit 4
+  fi
+else
+  git -C "${DEST}" rev-parse --verify "${BR}" >/dev/null 2>&1 \
+    && git -C "${DEST}" checkout "${BR}" >/dev/null 2>&1 \
+    || git -C "${DEST}" checkout -b "${BR}" >/dev/null 2>&1
+fi
 
 # Stage SÓ a superfície Onion (never-clobber do staging do maestro — produto fica de fora).
 # Inclui os ARTEFATOS GERADOS na adoção (CLAUDE.md, inventário, .gitattributes, contextos de domínio) —
@@ -141,22 +155,8 @@ if [ -n "${ONION_REQUIRED_LIST:-}" ]; then
   fi
 fi
 
-# ── Gate ADIADO pelo merge interno do --update (SAC-1023) ──
-# O vendor-branch.sh mergeia o framework com --no-verify (o gate rodaria antes das projeções do passo (8)) e
-# grava a marca onion-gate-deferred. Com ela, o gate do alvo roda AQUI de qualquer jeito: o VERIFY vira
-# obrigatório e, sem nada a commitar, o hook roda direto sobre a árvore. A marca só sai com o gate verde.
-_gd="$(git -C "${DEST}" rev-parse --path-format=absolute --git-path onion-gate-deferred 2>/dev/null || true)"
-_deferred=0; [ -n "${_gd}" ] && [ -f "${_gd}" ] && _deferred=1
-if [ "${_deferred}" = 1 ] && git -C "${DEST}" diff --cached --quiet 2>/dev/null; then
-  if _hout="$(git -C "${DEST}" hook run --ignore-missing pre-commit 2>&1)"; then
-    rm -f "${_gd}"; echo "Onion: nada novo a commitar; o gate ADIADO do merge do framework RODOU e passou."; exit 0
-  fi
-  echo "⚠️  o gate ADIADO do merge do framework recusou em ${DEST} (${BR}) — cure e re-rode o commit durável." >&2
-  printf '%s\n' "${_hout}" | tail -15 | sed 's/^/    /' >&2; exit 1
-fi
-
 # Guard nada-a-commitar (re-run idempotente).
-if git -C "${DEST}" diff --cached --quiet 2>/dev/null; then
+if [ "${_merging}" = 0 ] && git -C "${DEST}" diff --cached --quiet 2>/dev/null; then
   echo "Onion: nada novo a commitar (instalação já durável em ${BR})."
   exit 0
 fi
@@ -199,10 +199,16 @@ _msg=(-m "chore(onion): ${_subj}")
 # gate do Onion instalado, numa branch dedicada que vai a PR — ali pular o gate é pular a única
 # checagem local do adotante. Com VERIFY=1 o hook roda; se ele recusa, o erro dele é mostrado e o
 # exit é 1: a mudança fica aplicada e NÃO commitada na branch dedicada, à vista, para o maestro curar.
+# Concluir o merge do framework: a mensagem é a que o vendor-branch.sh gravou no MERGE_MSG (assunto, assinatura do
+# adotante e a linha da sessão), não a de instalação.
+if [ "${_merging}" = 1 ]; then
+  _mm="$(git -C "${DEST}" rev-parse --path-format=absolute --git-path MERGE_MSG 2>/dev/null || true)"
+  [ -n "${_mm}" ] && [ -s "${_mm}" ] && _msg=(-F "${_mm}")
+fi
 _nv=(--no-verify)
 [ "${ONION_DURABLE_VERIFY:-0}" = 1 ] && _nv=()
-[ "${_deferred}" = 1 ] && _nv=()   # gate adiado pelo merge interno: obrigatório (SAC-1023)
+[ "${_merging}" = 1 ] && _nv=()   # concluir o merge do framework: o gate do alvo roda SEMPRE (SAC-1023)
 _cout="$(git -C "${DEST}" commit "${_nv[@]}" "${_msg[@]}" 2>&1)" \
-  && { [ "${_deferred}" = 1 ] && rm -f "${_gd}"; echo "Onion: instalação commitada em ${BR} (durável — imune a descarte de working-tree)$([ "${#_nv[@]}" = 0 ] && echo '; gate do alvo RODOU')."; exit 0; } \
+  && { echo "Onion: instalação commitada em ${BR} (durável — imune a descarte de working-tree)$([ "${#_nv[@]}" = 0 ] && echo '; gate do alvo RODOU')."; exit 0; } \
   || { echo "⚠️  commit durável falhou em ${DEST} (${BR})$([ "${#_nv[@]}" = 0 ] && echo ' — o GATE do alvo recusou; a mudança segue aplicada e não commitada nesta branch')." >&2
        printf '%s\n' "${_cout}" | tail -15 | sed 's/^/    /' >&2; exit 1; }

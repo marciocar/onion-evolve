@@ -64,7 +64,17 @@ fi
 
 # (2) lint-staged do projeto (eslint/prettier nos arquivos staged). WORKTREE-PROOF:
 #     só roda se node_modules + binário existem (senão skip gracioso, NÃO ENOENT).
-if [ -x "${REPO_ROOT}/node_modules/.bin/lint-staged" ]; then
+# ── Exceção do merge da onion/vendor (SAC-1023, aprovada pelo core com gatilho por SHA) ──
+# Concluir o merge do framework (o commit durável do --update) põe o .claude/ inteiro no índice. O
+# lint-staged do adotante (prettier --write, eslint --fix) REESCREVERIA o framework vendorizado (medido:
+# 613 de 662 arquivos md/json/yml do .claude/ com a config de um adotante real) e todo --update seguinte
+# conflitaria. Só nesse commit, MERGE_HEAD == tip da onion/vendor por sha, o lint-staged sai, declarado;
+# o lint-artifacts acima e o commit-msg rodam sempre. Defesa principal: .claude/ fora do formatador.
+_onion_mh="$(git rev-parse -q --verify MERGE_HEAD 2>/dev/null || true)"
+_onion_vt="$(git rev-parse -q --verify refs/heads/onion/vendor 2>/dev/null || true)"
+if [ -n "${_onion_mh}" ] && [ "${_onion_mh}" = "${_onion_vt}" ]; then
+  echo "⏭️  lint-staged pulado: merge da onion/vendor (${_onion_mh}), julgado pelo lint-artifacts."
+elif [ -x "${REPO_ROOT}/node_modules/.bin/lint-staged" ]; then
   echo "🧹 pre-commit — lint-staged…"
   if ! ( cd "${REPO_ROOT}" && node_modules/.bin/lint-staged ); then
     echo ""
