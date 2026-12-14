@@ -16775,6 +16775,31 @@ run_env_exposure_selftests() {
                else record_fail "env-exposure: (s4-MUT) ${sa_k}" "o mutante passou: ${sd_o:0:200}"; fi ;;
     esac
   done
+  # (s5) SAC-1190, pre-pr: o --env-only recusa os modos que leriam o arquivo (rc 2), resolve o provider só do ambiente
+  #      (o .env com provider não conta: rc 6) e o --test só-arquivo para ANTES da rede (um curl falso no PATH marca se
+  #      foi chamado; a contraprova exportada prova que o falso funciona). Mutante: o `case` de modos afrouxado.
+  _envadv_refuses() {  # $1 = env-check; rc 0 se as cinco combinações saem com rc 2
+    local envadv_rf_a envadv_rf_rc
+    for envadv_rf_a in --provider "--get JIRA_HOST" --lint "--set-provider jira" "--env ${sd_d}/.env --check jira"; do
+      envadv_rf_rc=0; (cd "${sd_d}/hk" && env -i PATH="${PATH}" bash "$1" --env-only ${envadv_rf_a} >/dev/null 2>&1) || envadv_rf_rc=$?
+      [ "${envadv_rf_rc}" = 2 ] || return 1
+    done
+  }
+  local se_ok=1 se_bin="${sd_d}/fakebin"
+  mkdir -p "${se_bin}"; printf '#!/bin/sh\n: > "%s/CURL-CALLED"\necho 000\n' "${sd_d}" > "${se_bin}/curl"; chmod +x "${se_bin}/curl"
+  _envadv_refuses "${h}" || { se_ok=0; record_fail "env-exposure: (s5) refuses" "--env-only aceitou um modo que lê o arquivo"; }
+  sd_o="$(_envadv_envonly "${h}" "${sd_d}" --env-only --check)"
+  { grep -q 'ausente do AMBIENTE' <<< "${sd_o}" && grep -q '^rc=6$' <<< "${sd_o}"; } || { se_ok=0; record_fail "env-exposure: (s5) provider do arquivo" "${sd_o:0:200}"; }
+  rm -f "${sd_d}/CURL-CALLED"; sd_o="$(PATH="${se_bin}:${PATH}" _envadv_envonly "${h}" "${sd_d}" --env-only --test jira)"
+  [ -e "${sd_d}/CURL-CALLED" ] && { se_ok=0; record_fail "env-exposure: (s5) --test só-arquivo chamou a rede" "${sd_o:0:200}"; }
+  sd_o="$(PATH="${se_bin}:${PATH}" ENVADV_EXPORT='JIRA_HOST=a JIRA_EMAIL=b JIRA_API_TOKEN=c' _envadv_envonly "${h}" "${sd_d}/hk" --env-only --test jira)"
+  [ -e "${sd_d}/CURL-CALLED" ] || { se_ok=0; record_fail "env-exposure: (s5) contraprova: o curl falso não foi chamado com a credencial exportada" "${sd_o:0:200}"; }
+  [ "${se_ok}" = 1 ] && record_pass "env-exposure: (s5) --env-only recusa --provider/--get/--lint/--set-provider/--env (rc 2), provider só do arquivo ⇒ rc 6, --test só-arquivo não chama a rede"
+  sa_f="${sa_m}/utils/task-manager/env-check.sh"; cp "${h}" "${sa_f}"
+  if sed -i 's/  case "${MODE}" in check|test) ;; \*) die "--env-only vale/  case "${MODE}" in *) ;; esac; case x in y) die "--env-only vale/' "${sa_f}" && ! grep -q 'in check|test) ;;' "${sa_f}"; then
+    if ! _envadv_refuses "${sa_f}"; then record_pass "env-exposure: (s5-MUT) o --env-only que aceita qualquer modo MORDE"
+    else record_fail "env-exposure: (s5-MUT)" "o mutante passou"; fi
+  else record_fail "env-exposure: (s5-MUT)" "o mutante não casou (o env-check mudou: atualize o caso)"; fi
   rm -f "${wt_m}/.env"
   vrc=0; vout="$(cd "${wt_l}" && env -u TASK_MANAGER_PROVIDER bash "${h}" --provider 2>/dev/null)" || vrc=$?
   if [ "${vrc}" -eq 0 ] && [ "${vout}" = ausente ]; then record_pass "env-exposure: (v3) worktree sem .env e principal sem .env ⇒ ausente, rc 0"

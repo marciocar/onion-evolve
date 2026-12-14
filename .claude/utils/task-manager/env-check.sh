@@ -30,6 +30,7 @@
 #       · 4 .env existe e está ILEGÍVEL (o valor pedido não veio do ambiente). --provider responde `ilegivel` nesse caso.
 #       · 5 worktree sem .env, e o checkout principal tem um (só sem --env). --provider responde `worktree-sem-env`.
 #       · 6 --env-only: chave obrigatória (ou o provider) ausente do AMBIENTE do processo; o .env não foi consultado.
+#         Provider inválido no --env-only é uso inválido (rc 2), como no --test; o --check comum o responde com rc 1.
 #
 # ILEGÍVEL ≠ AUSENTE (2026-11-09, medido na curadoria sob sandbox): `[ -f ]` dava verdadeiro, o awk falhava em silêncio,
 # e `--provider` respondia `ausente` com rc 0 com o provider declarado. O adapter ficava cego sem ninguém saber.
@@ -136,7 +137,7 @@ case "${MODE}" in
     elif [ -f "${_envadv_adp}.py" ] || [ -f "${_envadv_adp}.sh" ]; then
       echo "   O tm.sh e o env-check.sh leem o ${ENV_FILE} como dado; não o carregue por source (isso executa o arquivo)"
     else
-      echo "   O tm.sh ainda não tem executável para ${p}: o adapter em prosa lê o AMBIENTE — entregue as credenciais por direnv, pass ou o mecanismo de secrets do projeto. Para conferir o que o adapter enxerga: env-check.sh --env-only --check ${p} (ou --env-only --test ${p}), que olha SÓ o ambiente — o --check comum cai no arquivo e daria ✅ com o adapter cego. Não carregue o .env por source (isso executa o arquivo)"
+      echo "   O tm.sh ainda não tem executável para ${p}: o adapter em prosa lê o AMBIENTE — entregue as credenciais por direnv, pass ou o mecanismo de secrets do projeto. Para conferir o que o adapter enxerga: bash .claude/utils/task-manager/env-check.sh --env-only --check ${p} (ou --env-only --test ${p}), que olha SÓ o ambiente — o --check comum cai no arquivo e daria ✅ com o adapter cego. Não carregue o .env por source (isso executa o arquivo)"
     fi
     exit 0 ;;
   lint)
@@ -177,7 +178,9 @@ if [ "${ENV_ONLY}" = 1 ]; then
   for k in ${keys}; do if has_key "$k"; then echo "  ✅ $k (no ambiente)"; else echo "  ❌ $k (ausente do ambiente)"; miss=1; fi; done
   [ -z "${keys}" ] && echo "  (none: modo offline, nenhuma chave exigida)"
   if [ "${miss}" -ne 0 ]; then
-    echo "❌ o adapter que lê o AMBIENTE segue cego: entregue as credenciais por direnv, pass ou o mecanismo de secrets do projeto (nunca por source do .env)"
+    _envadv_x="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/adapters/${P}"
+    if [ -f "${_envadv_x}.py" ] || [ -f "${_envadv_x}.sh" ]; then echo "ℹ️  ${P} tem executável no tm.sh, que lê também o .env como dado: a falta no ambiente não o cega (use o --check comum)"
+    else echo "❌ o adapter que lê o AMBIENTE segue cego: entregue as credenciais por direnv, pass ou o mecanismo de secrets do projeto (nunca por source do .env)"; fi
     exit 6
   fi
   [ "${MODE}" = check ] && exit 0
