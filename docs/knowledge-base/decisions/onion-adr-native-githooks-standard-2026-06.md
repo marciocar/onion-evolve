@@ -105,6 +105,16 @@ estratégia** (framework não-npm, mínimo de dependências, dogfood como padrã
      A conclusão usa o MERGE_MSG do helper com `--cleanup=strip`, com o `core.commentChar` do adotante (no `auto`, o «#» que o
      merge gravou; o strip explícito anula o `commit.cleanup=scissors`, e a tesoura sai por ser comentário);
      LIMITE: linha da assinatura do adotante que comece com o commentChar também sai da mensagem.
+     Nada mais no fluxo toca o merge pendente: re-rodar o `--update` PARA antes do checkout (rc 2), e a prova de vida
+     do gate (`verify-adopter-gate.sh`, cujo commit-sonda + `reset --soft` concluía e apagava o merge) recusa e
+     o instalador a ADIA.
+   - **Pre-commit de terceiro leva o pre-merge-commit junto para o sidecar**: o pre-merge-commit roda o pre-commit
+     ATIVO; quando ele é de terceiro (o do Onion ficou em `pre-commit.onion`), o pre-merge-commit vai para
+     `pre-merge-commit.onion`, senão um pre-commit que formata pararia todo `git merge`.
+   - **LIMITE: HARD herdado barra merge limpo**: o lint-artifacts julga a árvore inteira, então o adotante que já
+     carrega um HARD (o bundle `adopted` nasce com 1) tem também todo `git merge`/`git pull` sem conflito barrado
+     até curar o HARD. É o mesmo veto que o commit comum já sofre; o caminho declarado é o mesmo (`--no-verify`
+     declarado, nunca calado).
    - **Merge local na default branch é barrado, de propósito**: o pre-merge-commit chama o pre-commit, cuja guarda
      de default branch barra o merge local na `main` (um `git pull` divergente inclusive). É o que a guarda existe
      para barrar (decisão do core); a mensagem diz o caminho: `git merge --abort`, `git pull --ff-only` para

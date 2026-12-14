@@ -39,6 +39,13 @@ REPO="${1:-$(git rev-parse --show-toplevel 2>/dev/null)}"
 WT_HELPER="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.claude/utils/adopt/worktree-hooks-ready.sh"
 git -C "${REPO}" rev-parse --git-dir >/dev/null 2>&1 || { echo "✗ '${REPO}' não é um repositório git"; exit 2; }
 cd "$REPO" || exit 2
+# Merge PENDENTE (o --update deixa o da onion/vendor por concluir, SAC-1023): o commit-sonda viraria um commit de
+# 2 pais e o `reset --soft` da limpeza apagaria o MERGE_HEAD — o merge some e o durável grava um pai só (passada
+# final do SAC-1023, medido). Recusa sem tocar em nada; quem o chama adia a prova.
+if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+  echo "✗ há um merge PENDENTE em '${REPO}' — a sonda concluiria e apagaria o merge. Conclua (commit durável) ou aborte (git merge --abort) e rode de novo."
+  exit 2
+fi
 
 ok() { printf '  ✓ %s\n' "$*"; }
 no() { printf '  ✗ %s\n' "$*"; }
