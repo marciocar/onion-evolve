@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Cena do Onion em 3D</title>
+  <link rel="stylesheet" href="/scene.css">
+  <script defer src="/scene3d.js"></script>
+</head>
+<body class="three">
+  <header class="bar">
+    <h1 id="title">Cena</h1>
+    <button type="button" id="yourmove" class="capsule" aria-expanded="false" aria-controls="movelist">
+      Sua vez <span id="yourmove-n" class="count">0</span>
+    </button>
+    <div id="live" class="live unmeasured" role="status" aria-live="polite">
+      <span class="dot" aria-hidden="true"></span><span id="live-text">Carregando</span>
+    </div>
+    <p class="keys">Teclas: 1–9 vão à estação, 0 mostra tudo, Esc fecha o painel · <a href="/" class="mode-link">Ver em 2D</a></p>
+  </header>
+  <ul id="movelist" class="movelist" hidden></ul>
+  <main>
+    <div id="stage" class="stage">
+      <canvas id="gl" aria-hidden="true"></canvas>
+      <div id="labels" class="labels" role="group" aria-label="Salas, estações e atores da cena"></div>
+    </div>
+    <aside id="panel" class="panel" hidden aria-labelledby="panel-title">
+      <h2 id="panel-title"></h2>
+      <p id="panel-sentence"></p>
+      <dl id="panel-facts"></dl>
+      <button type="button" id="panel-close">Fechar</button>
+    </aside>
+  </main>
+  <div id="tip" class="tip" hidden></div>
+  <noscript>Esta cena precisa de JavaScript para ler o estado; o retrato bruto está em /api/state.</noscript>
+</body>
+</html>

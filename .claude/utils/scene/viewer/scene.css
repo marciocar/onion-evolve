@@ -57,3 +57,21 @@ main { display: flex; gap: 16px; padding: 16px 20px; }
   .pose-work .tool, .pose-wave .arm, .pose-fail .halo, .flash .halo { animation: none; }
   .flash .halo { stroke: #fff; stroke-width: 3; }
 }
+/* 3D (scene3d.js): the canvas fills the stage; labels are HTML projected over it */
+.mode-link { color: var(--muted); }
+.stage { position: relative; flex: 1; min-height: 520px; height: calc(100vh - 120px); overflow: hidden; border-radius: 16px; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.labels { position: absolute; inset: 0; pointer-events: none; }
+.labels > * { position: absolute; left: 0; top: 0; pointer-events: auto; white-space: nowrap; }
+.room3d { color: var(--muted); font-size: 14px; }
+.station3d { display: flex; gap: 8px; align-items: baseline; padding: 2px 8px; border-radius: 8px; background: rgba(28, 28, 30, .72); }
+.station3d .num { font-size: 18px; font-weight: 700; color: var(--muted); }
+.station3d .name { font-size: 13px; }
+.station3d.focused { outline: 2px solid var(--text); }
+.actor3d { display: flex; flex-direction: column; align-items: center; background: rgba(28, 28, 30, .78); color: var(--text); border: 1px solid var(--line);
+           border-radius: 10px; padding: 3px 8px; font: inherit; font-size: 11px; cursor: pointer; max-width: 180px; white-space: normal; text-align: center; }
+.actor3d b { font-weight: 500; }
+.actor3d span { font-weight: 600; }
+.actor3d:focus-visible, .actor3d:hover { border-color: var(--text); outline: none; }
+.labels.old .actor3d { opacity: .8; }
+.mode-note { color: var(--amber); }
