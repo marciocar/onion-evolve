@@ -1,6 +1,6 @@
 # Projeção em cena: os rituais e os agentes de um adotante vistos como um lugar
 
-> **Versão**: 1.1.0 | **Última atualização**: 2026-12-14 | **Categoria**: Conceitos
+> **Versão**: 1.2.0 | **Última atualização**: 2026-12-14 | **Categoria**: Conceitos
 > Uma **cena** é a projeção, só leitura, de um estado que o Onion já mede (o pulso da batuta, por
 > exemplo) num lugar com salas, estações e atores. O contrato é o **scene.v1**: a cena declara as
 > fontes, os estados e o mapa de classe medida para estado. O visor só desenha o que o adaptador
@@ -12,7 +12,7 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.1.0 |
+| **Versão** | 1.2.0 |
 | **Data de Criação** | 2026-12-12 |
 | **Última Atualização** | 2026-12-14 (fatia 2: o visor 3D, SAC-1211) |
 | **Categoria** | Conceitos |
@@ -20,7 +20,7 @@
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211 |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
-| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 30 casos do 3D, de (p) a (t), com 43 mutantes, contados da bancada; (p) e (p5) são controles sem mutante, e vários casos têm mais de um) |
+| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 39 casos do 3D, de (p) a (u), com 65 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um) |
 
 ---
 
@@ -51,7 +51,7 @@ Cinco padrões de valor, colhidos da referência e selados no grafo de dissecaç
 | `adapter_baton_pulse.py <cena> [--tsv F]` | lê o `pulse-latest.tsv` com o cabeçalho conferido contra o `SNAPSHOT_HEADER` do `baton-pulse.sh`; o degradado vem da linha `measure/sessions` do próprio TSV, e um `.meta` de outra rodada (`state_sha` diferente) é ignorado | 0 (medido, degradado, stale ou não medido, no JSON) · 1 recusa de cabeçalho · 2 não mediu |
 | `scene_server.py --scene <cena> \| --demo` | serve o visor em `127.0.0.1` (fixo), recusa Host fora do loopback (403) e todo método que não é GET/HEAD (405) | — |
 | `viewer/` | o 2D em SVG (`/`) e o 3D em WebGL (`/3d`) | — |
-| `scene_viewer_check.py [viewer/]` | guarda estática do visor: `external-url` (nada de http(s)/ws(s) fora do loopback, nada de «//host» ou «\\host» em src/href/(form)action/poster/data/(image)srcset/url()/import nem como literal no JS, nada de CDN, e nenhum WebSocket/EventSource fora do 3D), `3d-own-state` (o 3D só lê `/api/scene` e `/api/state` e tira a pose do `visual` do ator), `3d-no-fallback` (sem WebGL cai no 2D com `/?3d=no-webgl`, o shader falho com `/?3d=shader` e o contexto perdido com `/?3d=context-lost`; o 2D lê os três e avisa cada um com o seu texto; as âncoras contam só código, não comentário) | 0 ok · 1 defeito · 2 não mediu |
+| `scene_viewer_check.py [viewer/]` | guarda estática do visor: `external-url` (lê o valor inteiro entre aspas: nada que comece com esquema ou com `//`, `\\`, `/\` ou `\/` fora do loopback, nada de «//host» em src/href/(form)action/poster/data/background/ping/(image)srcset/url()/import, nada de CDN, e nenhum WebSocket/EventSource fora do 3D), `3d-own-state` (o 3D só lê `/api/scene` e `/api/state` e tira a pose do `visual` do ator), `3d-no-fallback` (sem WebGL cai no 2D com `/?3d=no-webgl`, o shader falho com `/?3d=shader` e o contexto perdido com `/?3d=context-lost`; o 2D lê os três e avisa cada um com o seu texto; as âncoras contam sem comentário comum, com o limite do stripper declarado) | 0 ok · 1 defeito · 2 não mediu |
 
 ## ▶️ Como rodar
 
@@ -89,17 +89,24 @@ A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
 - **Só leitura:** nenhuma peça escreve, chama rede externa ou roda o pulso.
 - **Sem dado de sessão no repo:** a demo é sintética (`demo-core`, `demo-hub`…). A cena pública
   (`/api/scene`) não leva o binding nem os nomes de repo.
-- **Sem URL externa no visor:** a guarda `external-url` só aceita o loopback e o namespace XML do SVG, que é um
-  identificador e nunca é buscado. O separador aceita `/` e `\` como o padrão de URL (WHATWG), e a autoridade falha
-  FECHADA: `\`, `%`, `&` ou outro caractere fora do alfabeto de host conta como externo, porque aí o host depende da
-  linguagem que lê o texto (escape de JS, CSS ou HTML). Assim `http://evil.example\@localhost/` reprova (caso p7,
-  achado do refutador do SAC-1211: antes da cura dava rc 0), e o escape no host também (p14: a 1ª cura, que trocava
-  `\` por `/`, deixava `localhost\u002eevil.example` passar). Tab ou quebra de linha dentro de URL entre aspas somem
-  antes do parse, como no navegador (p15). As demais formas literais têm caso de p8 a p19.
+- **Sem URL externa no visor, e a barreira é o CSP:** o scene_server manda em toda resposta, `/3d` inclusa, o CSP
+  `default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self';
+  frame-ancestors 'none'`. A bancada confere esse valor exato, num cabeçalho só, em cada rota e no 403, 404, 405 e
+  HEAD (caso u), e os mutantes sem `connect-src` e com `connect-src *` reprovam (u2). Esse é o cheque que importa.
+- **A guarda `external-url` pega o descuido textual:** ela lê o VALOR INTEIRO de cada string entre aspas, tira
+  tab e quebra de linha, decodifica entidades HTML nos `.html` e só então julga. Valor que começa com esquema ou com
+  `//`, `\\`, `/\`, `\/` ou `///` conta como externo se o host não for exatamente 127.0.0.1, localhost ou `[::1]`.
+  O host sai do parse WHATWG e falha FECHADO: `\`, `%`, `&`, `)`, espaço ou outro caractere fora do alfabeto de host
+  conta como externo. Assim reprovam `http://localhost)@evil.example/` (p20), `htt<TAB>p://` (p21),
+  `fetch('///host')` e `fetch('//%65host')` (p22), `http&#58;//` (p23), `background=`, `ping=`, JS inline e
+  `image-set("//host")` (p24). O namespace do SVG só vale em `createElementNS(` ou numa constante `*NS` (p25).
 - **LIMITE da guarda `external-url`:** a guarda pega o descuido textual; a barreira contra serviço externo é o CSP do
-  scene_server. Ficam fora da guarda a URL montada por concatenação, o escape `\2f` no separador em CSS,
-  `https:\/\/` em JS, `href="https:host"`, a URL sem aspas quebrada por tab ou linha e o
-  `<meta http-equiv=refresh>`.
+  scene_server, que a bancada confere. Ficam fora da guarda a URL montada por concatenação ou template, o escape de JS
+  ou CSS no esquema ou no separador (`htt\x70://`, `\2f` em CSS, `https:\/\/` em JS), a URL sem aspas quebrada por
+  tab ou linha e o `<meta http-equiv=refresh>`.
+- **LIMITE das âncoras da queda:** o stripper não tokeniza literal de regex nem `${}` aninhado; âncora dentro de
+  string conta. Um comentário comum some, mas o que fica atrás de um literal de regex com aspa (`/"/`) sobrevive
+  (caso r8, que mede o limite).
 - **LIMITE da guarda `3d-own-state`:** ela não vê pose derivada de `a.class` (hoje o código tira a pose só do
   `visual` do ator).
 - **LIMITE do que foi visto:** o 3D não foi visto em GPU real nem em navegador que não seja Chromium.
