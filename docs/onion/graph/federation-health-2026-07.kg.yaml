@@ -332,13 +332,13 @@ nodes:
     confidence: 0.9
     status: confirmed
     verified_at: "2026-12-14"
-    verified_against: 'a função real `_vendor_push_consent` de .claude/utils/adopt/vendor-branch.sh (linhas 1-732 carregadas, sem o despachante), chamada com o clone local de cada membro, o SOURCE_ROOT na worktree da branch e o remoto de `_vendor_remote` (origin nos 4), só em leitura'
+    verified_against: 'a função real `_vendor_push_consent` de .claude/utils/adopt/vendor-branch.sh (linhas 1-732 carregadas, sem o despachante), chamada com o clone local de cada membro, o remoto de `_vendor_remote` (origin nos 4) e a `_core_registry` SUBSTITUÍDA pela leitura do members.yaml da branch, sem fetch (a função real faz fetch e lê o da origin/main, onde os 4 ainda recusam), só em leitura'
     trace: ".claude/utils/adopt/vendor-branch.sh:330"
     label: "AS 5 PORTAS DO CONSENTIMENTO PASSAM NOS 4 com o registro da branch: rc 0, casado pelo local_path, destino github.com/marciocar/<repo>; também com ONION_MEMBER_ID igual ao membro. Portas: (1) uma URL de push só por remoto, sem pushurl configurado; (2) a URL normaliza na forma aceita; (3) o local_path casa um membro só e o remote dele é o destino do push; (4) nenhum dos 4 divide o remote com outro membro, então o bloco consent-shared-remote não se aplica; (5) vendor_push: true. Contra origin/main de hoje os 4 recusam com rc 1 «não tem vendor_push: true»: o consentimento só vale depois do merge. NÃO MEDIDO: o push de fato (ls-remote, ff), que é do --update."
     provenance:
       source: ".claude/utils/adopt/vendor-branch.sh"
       locator: ".claude/utils/adopt/vendor-branch.sh:330-386"
-      method: "measured: _vendor_push_consent executada nos 4 clones em 2026-12-14, rc e motivo lidos"
+      method: "measured: _vendor_push_consent executada nos 4 clones em 2026-12-14 com a _core_registry trocada pela leitura do members.yaml da branch (sem fetch), rc e motivo lidos; contra a origin/main os 4 dão rc 1 até o merge"
       locality: "repo"
 
 edges:
