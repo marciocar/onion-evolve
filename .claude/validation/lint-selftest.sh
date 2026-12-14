@@ -16554,6 +16554,8 @@ run_env_exposure_selftests() {
   local wt_q="${d}/a b\"c\\d" wt_q2="${d}/wq" hint_q
   git init -q -b main "${wt_q}" && git -C "${wt_q}" -c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -q --allow-empty -m b && git -C "${wt_q}" worktree add -q -b q "${wt_q2}"
   printf 'TASK_MANAGER_PROVIDER=linear\n' > "${wt_q}/.env"
+  # o ramo COM executável é o que cita o caminho (desde a 2ª passada do SAC-1190 o ramo sem executável manda o --env-only, sem arquivo)
+  mkdir -p "${wt_q2}/.claude/utils/task-manager/adapters" && : > "${wt_q2}/.claude/utils/task-manager/adapters/linear.py"
   hint_q="env-check.sh --env $(printf '%q' "${wt_q}/.env") --"
   vout="$(env -u TASK_MANAGER_PROVIDER CLAUDE_PROJECT_DIR="${wt_q2}" bash "${REPO_ROOT}/.claude/hooks/task-manager-provider-hook.sh" </dev/null 2>/dev/null)"
   if jq -e . <<< "${vout}" >/dev/null 2>&1 && grep -qF -- "${hint_q}" <<< "$(jq -r '.hookSpecificOutput.additionalContext' <<< "${vout}")"; then
@@ -16716,6 +16718,63 @@ run_env_exposure_selftests() {
     else record_fail "env-exposure: (s3-MUT) setnone" "o mutante passou: ${sa_o:0:200}"; fi
   else record_fail "env-exposure: (s3-MUT) setnone" "o mutante não casou (o env-check mudou: atualize o caso)"; fi
   git -C "${sc_r}" worktree remove --force "${sc_w}" 2>/dev/null || true
+  # (s4) SAC-1190, 2ª passada isolada: o adapter em prosa (sem executável: jira, asana, zoho) lê o AMBIENTE, e o --check
+  #      comum cai no .env — com a credencial só no arquivo dava ✅ e rc 0 com o adapter cego. O `--env-only` confere SÓ
+  #      o ambiente do processo (rc 6 na falta), e o conselho dos emissores para quem não tem executável manda usá-lo.
+  #      Tudo sob `env -i` e com credencial de fixture; nenhum .env real é lido.
+  _envadv_envonly() {  # $1 = env-check, $2 = pasta (cwd, com o .env de fixture), resto = argumentos; imprime saída e «rc=N»
+    local envadv_eo_rc=0 envadv_eo_out
+    envadv_eo_out="$(cd "$2" && env -i PATH="${PATH}" ${ENVADV_EXPORT:-} bash "$1" "${@:3}" 2>&1)" || envadv_eo_rc=$?
+    printf '%s\nrc=%s' "${envadv_eo_out}" "${envadv_eo_rc}"
+  }
+  _envadv_advises_env_only() { grep -q 'env-only --check jira' <<< "$1"; }
+  local sd_d="${d}/sadv4" sd_ok=1 sd_o
+  mkdir -p "${sd_d}/hk"
+  printf 'TASK_MANAGER_PROVIDER=jira\nJIRA_HOST=fx.invalid\nJIRA_EMAIL=fx@fx.invalid\nJIRA_API_TOKEN=ENVADV-FX-TOKEN\n' > "${sd_d}/.env"
+  printf 'TASK_MANAGER_PROVIDER=jira\n' > "${sd_d}/hk/.env"
+  for sa_k in fileonly fileonlytest exported plaincheck hookjira setjira guardjira; do
+    case "${sa_k}" in
+      fileonly)     sd_o="$(_envadv_envonly "${h}" "${sd_d}" --env-only --check jira)" ;;
+      fileonlytest) sd_o="$(_envadv_envonly "${h}" "${sd_d}" --env-only --test jira)" ;;
+      exported)     sd_o="$(ENVADV_EXPORT='JIRA_HOST=a JIRA_EMAIL=b JIRA_API_TOKEN=c' _envadv_envonly "${h}" "${sd_d}/hk" --env-only --check jira)" ;;
+      plaincheck)   sd_o="$(_envadv_envonly "${h}" "${sd_d}" --check jira)" ;;
+      hookjira)     sd_o="$(_envadv_run_hook "${REPO_ROOT}/.claude/hooks/task-manager-provider-hook.sh" "${sd_d}/hk")" ;;
+      setjira)      sd_o="$(_envadv_run_setprov "${sc_r}/.claude/utils/task-manager/env-check.sh" "${sb_d}" "${sa_d}/seed" jira)" ;;
+      guardjira)    sd_o="$(_envadv_run_guard "${sc_g}" jira)" ;;
+    esac
+    case "${sa_k}" in
+      fileonly|fileonlytest) grep -q '❌ JIRA_API_TOKEN (ausente do ambiente)' <<< "${sd_o}" && grep -q '^rc=6$' <<< "${sd_o}" && ! grep -q '✅' <<< "${sd_o}" ;;
+      exported)     grep -q '✅ JIRA_API_TOKEN (no ambiente)' <<< "${sd_o}" && grep -q '^rc=0$' <<< "${sd_o}" && ! grep -q '❌' <<< "${sd_o}" ;;
+      plaincheck)   grep -q '✅ JIRA_API_TOKEN' <<< "${sd_o}" && grep -q '^rc=0$' <<< "${sd_o}" ;;   # o --check comum segue lendo o arquivo (é o caminho do tm.sh)
+      hookjira|setjira|guardjira) _envadv_advises_env_only "${sd_o}" ;;
+    esac || { sd_ok=0; record_fail "env-exposure: (s4) ${sa_k}" "${sd_o:0:240}"; }
+  done
+  grep -q 'ENVADV-FX-TOKEN' <<< "$(_envadv_envonly "${h}" "${sd_d}" --env-only --check jira)" && { sd_ok=0; record_fail "env-exposure: (s4) o --env-only ecoou o valor" "ENVADV-FX-TOKEN na saída"; }
+  [ "${sd_ok}" = 1 ] && record_pass "env-exposure: (s4) --env-only: credencial só no arquivo ⇒ ❌ e rc 6 (--check e --test), exportada ⇒ ✅ e rc 0; hook, veto e --set-provider sem executável mandam conferir com ele"
+  # (s4-MUT) três mutantes, cada um com a guarda de «mutação aplicada» (casou uma vez E o texto novo está no arquivo):
+  #   envfall — o --env-only volta a cair no arquivo; hookadv e setadv — o conselho volta ao --check sem o modo
+  for sa_k in envfall hookadv setadv; do
+    case "${sa_k}" in
+      envfall) sa_f="${sa_m}/utils/task-manager/env-check.sh"; cp "${h}" "${sa_f}"
+               sa_pat='[ "${ENV_ONLY}" = 1 ] && return 0; file_value'; sa_old='file_value' ;;
+      hookadv) sa_f="${sa_m}/hooks/task-manager-provider-hook.sh"; cp "${REPO_ROOT}/.claude/hooks/task-manager-provider-hook.sh" "${sa_f}"
+               sa_pat='env-check.sh --env-only --check ${pf} (ou --env-only --test ${pf})'; sa_old='env-check.sh --env ${ENV_HINT} --check|--test' ;;
+      setadv)  sa_f="${sa_m}/utils/task-manager/env-check.sh"; cp "${sc_r}/.claude/utils/task-manager/env-check.sh" "${sa_f}"
+               sa_pat='env-check.sh --env-only --check ${p} (ou --env-only --test ${p})'; sa_old='env-check.sh --env ${ENV_FILE} --check' ;;
+    esac
+    SA_PAT="${sa_pat}" SA_OLD="${sa_old}" python3 -I -c 'import os,sys;p=sys.argv[1];s=open(p,encoding="utf-8").read();a=os.environ["SA_PAT"];n=s.count(a);t=s.replace(a,os.environ["SA_OLD"]);open(p,"w",encoding="utf-8").write(t);sys.exit(0 if n==1 and t!=s else 3)' "${sa_f}" \
+      || { record_fail "env-exposure: (s4-MUT) ${sa_k}" "o mutante não casou (o emissor mudou: atualize o caso)"; continue; }
+    grep -qF -- "${sa_pat}" "${sa_f}" && { record_fail "env-exposure: (s4-MUT) ${sa_k}" "a mutação não foi aplicada (o trecho novo segue no arquivo)"; continue; }
+    case "${sa_k}" in
+      envfall) sd_o="$(_envadv_envonly "${sa_f}" "${sd_d}" --env-only --check jira)"
+               if grep -q '^rc=0$' <<< "${sd_o}" && grep -q '✅ JIRA_API_TOKEN' <<< "${sd_o}"; then record_pass "env-exposure: (s4-MUT) envfall: o --env-only que cai no arquivo dá ✅ com o adapter cego, e o caso MORDE"
+               else record_fail "env-exposure: (s4-MUT) envfall" "o mutante não mudou o veredito: ${sd_o:0:200}"; fi ;;
+      hookadv|setadv)
+               if [ "${sa_k}" = hookadv ]; then sd_o="$(_envadv_run_hook "${sa_f}" "${sd_d}/hk")"; else sd_o="$(_envadv_run_setprov "${sa_f}" "${sb_d}" "${sa_d}/seed" jira)"; fi
+               if [ -n "${sd_o}" ] && ! _envadv_advises_env_only "${sd_o}"; then record_pass "env-exposure: (s4-MUT) ${sa_k}: o conselho de volta ao --check sem o modo MORDE"
+               else record_fail "env-exposure: (s4-MUT) ${sa_k}" "o mutante passou: ${sd_o:0:200}"; fi ;;
+    esac
+  done
   rm -f "${wt_m}/.env"
   vrc=0; vout="$(cd "${wt_l}" && env -u TASK_MANAGER_PROVIDER bash "${h}" --provider 2>/dev/null)" || vrc=$?
   if [ "${vrc}" -eq 0 ] && [ "${vout}" = ausente ]; then record_pass "env-exposure: (v3) worktree sem .env e principal sem .env ⇒ ausente, rc 0"
