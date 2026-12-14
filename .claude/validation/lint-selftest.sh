@@ -55300,7 +55300,7 @@ run_veto_onfailure_selftests() {
   #     pretooluse-plugin-write-guard.sh e o 9º o pretooluse-adopter-guard.sh, os três de 2026-11-05, e o 10º o
   #     pretooluse-subagent-background-wait.sh, de 2026-11-12, e o 11º o pretooluse-deny-mirror.sh, de 2026-11-25
   #     (SAC-551), o 12º o guarda da batuta (SAC-671), o 13º o pretooluse-cycle-receipt-guard.sh (SAC-708) e o 14º o
-  #     pretooluse-destructive-git-guard.sh (SAC-666): o número sobe junto com o settings.json)
+  #     pretooluse-destructive-git-guard.sh (SAC-666) e o 15º o pretooluse-transcript-search-guard.sh (SAC-1246): o número sobe junto com o settings.json)
   #     nem para o PostModelSwitch, que roda o mesmo script mas não veta nada.
   local sd; sd="$(TMPDIR=/tmp mktemp -d)"
   python3 -I -B -c 'import json,sys; d=json.load(open(sys.argv[1]))
@@ -55310,7 +55310,8 @@ for ev in ("PreToolUse", "PreModelSwitch"):
 json.dump(d, open(sys.argv[2], "w"), indent=2)' "${REPO_ROOT}/.claude/settings.json" "${sd}/settings.json"
   local l; l="$(cd "${REPO_ROOT}" && ONION_SETTINGS_JSON="${sd}/settings.json" LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${sd}/settings.json" 2>&1 || true)"
   local n; n="$(grep -c 'REGRA 101 (Veto PreToolUse por exit 2 declara onFailure: block): \[veto-sem-onfailure\]' <<< "${l}" || true)"
-  if [ "${n}" -eq 14 ] && grep -q 'REGRA 101.*PreModelSwitch/premodelswitch-guard.sh' <<< "${l}" \
+  if [ "${n}" -eq 15 ] && grep -q 'REGRA 101.*PreModelSwitch/premodelswitch-guard.sh' <<< "${l}" \
+     && grep -q 'REGRA 101.*PreToolUse/pretooluse-transcript-s' <<< "${l}" \
      && grep -q 'REGRA 101.*PreToolUse/pretooluse-destructive-g' <<< "${l}" \
      && grep -q 'REGRA 101.*PreToolUse/pretooluse-baton-g' <<< "${l}" \
      && grep -q 'REGRA 101.*PreToolUse/pretooluse-cycle-receipt-g' <<< "${l}" \
@@ -55321,7 +55322,7 @@ json.dump(d, open(sys.argv[2], "w"), indent=2)' "${REPO_ROOT}/.claude/settings.j
      && grep -q 'REGRA 101.*PreToolUse/pretooluse-plugin' <<< "${l}" \
      && grep -q 'REGRA 101.*PreToolUse/pretooluse-adopter-g' <<< "${l}" \
      && ! grep -q 'REGRA 101.*kg-read-leg' <<< "${l}" && ! grep -q 'REGRA 101.*PostModelSwitch' <<< "${l}"; then
-    record_pass "veto-onfailure: (c) o lint de produção (dispatcher) emite a REGRA 101 nos 14 vetos de antes da cura (13 PreToolUse, o guarda da batuta incluso desde o SAC-671, o do recibo do ciclo desde o SAC-708 e o do git destrutivo desde o SAC-666, + PreModelSwitch), e cala no aviso e no PostModelSwitch"
+    record_pass "veto-onfailure: (c) o lint de produção (dispatcher) emite a REGRA 101 nos 15 vetos de antes da cura (14 PreToolUse, o guarda da batuta incluso desde o SAC-671, o do recibo do ciclo desde o SAC-708, o do git destrutivo desde o SAC-666 e a trava de transcritos desde o SAC-1246, + PreModelSwitch), e cala no aviso e no PostModelSwitch"
   else record_fail "veto-onfailure: (c) dispatcher" "n=${n}; $(grep -E 'REGRA 101' <<< "${l}" | head -4 | cut -c1-160 | tr '\n' '|')"; fi
   rm -rf "${sd}"
   # (m) MUTANTES — revertem cada cura na CÓPIA da guarda e EXIGEM que o caso nomeado reprove

@@ -16,7 +16,7 @@ nodes:
     impact: 5
     confidence: 0.9
     verified_at: "2026-12-14"
-    verified_against: "sinal do brain-granaai de 14/12 transcrito no card SAC-1246: um ugrep órfão, filho de uma tarefa de fundo que estourou o tempo, varreu ~2 GB de ~/.claude-granaai/projects a ~195% de CPU por mais de 20 min, e a carga da VPS foi de 27 a 36"
+    verified_against: "sinal do brain-granaai de 14/12 transcrito no card SAC-1246: um ugrep órfão, filho de uma tarefa de fundo que estourou o tempo, varreu ~2 GB da pasta de transcritos de uma conta Claude da VPS (.claude-<conta>/projects) a ~195% de CPU por mais de 20 min, e a carga da VPS foi de 27 a 36"
     label: "o defeito, datado: busca recursiva sem teto sobre a pasta de transcritos levou a carga da VPS compartilhada a 36, e carga sustentada rende punição do provedor"
     provenance:
       source: "Linear SAC-1246"
@@ -32,7 +32,7 @@ nodes:
     confidence: 0.9
     verified_at: "2026-12-14"
     verified_against: "leitura dos irmãos em origin/main a1df074b3: pretooluse-memory-write-guard.sh julga ESCRITA na memória (matcher Write|Edit|MultiEdit|Bash, sem Grep); bash-empty-result-guard.sh é PostToolUse (anota depois); pretooluse-env-guard.sh julga o .env; lib/invocation-lines.sh só emite linhas git/gh/rm"
-    label: "nenhum veto cobria a leitura em massa de ~/.claude*/projects, e nenhum irmão tem a classe nem o matcher certo para recebê-la"
+    label: "nenhum veto cobria a leitura em massa da pasta .claude*/projects da home, e nenhum irmão tem a classe nem o matcher certo para recebê-la"
     provenance:
       source: ".claude/settings.json; .claude/hooks/"
       locator: "PreToolUse e PostToolUse de Bash e Grep"
