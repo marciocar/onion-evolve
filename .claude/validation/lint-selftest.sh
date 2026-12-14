@@ -7739,6 +7739,10 @@ _family run_vendor_pin_selftests
 #   (c2) adotante que EDITOU o arquivo REMOVIDO recebe CONFLITO (rc=10), nunca deleção calada
 #   (d) sem pin anterior no carimbo: nada sai, e o aviso é DITO em stderr
 #   (MUT) sem o bloco D_CURE-core-removed o antigo volta a ficar — o caso (a) é load-bearing
+# _vb_conclude <alvo> → conclui o merge que o `vendor-branch.sh update` deixou PENDENTE (desenho (B) do SAC-1023), como
+# o commit durável faz no fluxo real (com a mensagem que o helper gravou no MERGE_MSG); sem merge pendente, nada.
+_vb_conclude() { git -C "$1" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 || return 0
+  git -C "$1" commit -q --no-edit --no-verify >/dev/null 2>&1; }
 run_vendor_core_removed_selftests() {
   # helper DENTRO da família: fora dela o seletor --affected cai no failsafe e roda as 248
   _vcr_fixture() {  # $1=dir $2=1 se carimba o pin anterior $3=rm p/ REMOVER (default: renomear) → "core<TAB>alvo<TAB>branch"
@@ -7791,6 +7795,7 @@ run_vendor_core_removed_selftests() {
     bash "${mutdir}/vendor-branch.sh" seed "$t" "$ib" >/dev/null 2>&1
     pin="$(git -C "$core" rev-parse --short=12 HEAD)"
     bash "${mutdir}/vendor-branch.sh" update "$t" "$core" "$pin" "$ib" >/dev/null 2>&1 || true
+    _vb_conclude "$t"
     if git -C "$t" cat-file -e HEAD:.claude/workflows/old.js 2>/dev/null; then
       record_pass "vendor-core-removed: (MUT) sem o bloco D_CURE-core-removed o antigo FICA no adotante — (a) e load-bearing"
     else record_fail "vendor-core-removed: (MUT)" "sem a cura o antigo saiu mesmo assim — o caso (a) nao prova nada"; fi
@@ -7846,6 +7851,7 @@ run_vendor_core_removed_selftests() {
     bash "$_h" seed "$_t" "$(git -C "$_t" rev-parse --abbrev-ref HEAD)" >/dev/null 2>&1
     printf 'cmd2\n' > "$_c/.claude/commands/foo.md"; git -C "$_c" commit -qam "outra mudanca"
     ONION_ROLE=adopted bash "$_h" update "$_t" "$_c" "$(git -C "$_c" rev-parse --short=12 HEAD)" "$(git -C "$_t" rev-parse --abbrev-ref HEAD)" >/dev/null 2>&1 || _r=$?
+    _vb_conclude "$_t"
     printf '%s\t%s\t%s\t%s\n' "$_r" \
       "$(git -C "$_t" cat-file -e HEAD:.claude/skills/onion-publish/SKILL.md 2>/dev/null && echo fica || echo saiu)" \
       "$(git -C "$_t" cat-file -e onion/vendor:.claude/skills/onion-publish/SKILL.md 2>/dev/null && echo fica || echo saiu)" \
@@ -8089,6 +8095,10 @@ run_vendor_manifest_selftests() {
 _family run_vendor_manifest_selftests
 
 run_vendor_branch_selftests() {
+  # _vbu <alvo> … → o update e, se o merge ficou PENDENTE (desenho (B) do SAC-1023), a conclusão que o commit
+  # durável faria no fluxo real (aqui com a mensagem do merge, para ler a assinatura); devolve o rc do update
+  _vbu() { local _r=0; bash "${helper}" update "$@" || _r=$?
+    _vb_conclude "$1"; return "${_r}"; }
   local helper="${REPO_ROOT}/.claude/utils/adopt/vendor-branch.sh"
   if [ ! -f "${helper}" ]; then record_fail "vendor-branch" "helper ausente: ${helper}"; return; fi
   export GIT_AUTHOR_NAME=onion-selftest GIT_AUTHOR_EMAIL=ci@onion.test \
@@ -8114,7 +8124,7 @@ run_vendor_branch_selftests() {
 
   # (b) update limpo
   _vb_core "$core" 2
-  bash "${helper}" update "$t" "$core" "$(git -C "$core" rev-parse --short=12 HEAD)" "$ib" >/dev/null 2>&1
+  _vbu "$t" "$core" "$(git -C "$core" rev-parse --short=12 HEAD)" "$ib" >/dev/null 2>&1
   if grep -q v2 "$t/docs/meta-specs/spec.md" && grep -q produto "$t/src/app.js"; then
     record_pass "vendor-branch: update limpo aplica framework + preserva produto"
   else record_fail "vendor-branch: update limpo" "v2 não aplicado ou produto perdido"; fi
@@ -8130,7 +8140,7 @@ run_vendor_branch_selftests() {
   # durable-commit já assina) — o caso passaria com a cura revertida (mutante que não mordia, medido).
   printf 'produto v2\n' > "$ts/src/app.js"; git -C "$ts" commit -qam "produto anda"
   _vb_core "$cs" 2
-  bash "${helper}" update "$ts" "$cs" "$(git -C "$cs" rev-parse --short=12 HEAD)" "$ibs" >/dev/null 2>&1
+  _vbu "$ts" "$cs" "$(git -C "$cs" rev-parse --short=12 HEAD)" "$ibs" >/dev/null 2>&1
   if grep -q 'Assinado-pelo-adotante-de-teste' <<< "$(git -C "$ts" log -1 --format=%B)"; then
     record_pass "vendor-branch: (b2) o commit de MERGE do framework (não fast-forward) sai com a assinatura do ADOTANTE"
   else record_fail "vendor-branch: (b2)" "merge sem a assinatura do adotante: $(git -C "$ts" log -1 --format=%s)"; fi
@@ -8138,7 +8148,7 @@ run_vendor_branch_selftests() {
   # (c) CONFLITO — o teste-chave
   printf 'cmd v2 CUSTOMIZADO\n' > "$t/.claude/commands/foo.md"; git -C "$t" add -A; git -C "$t" commit -qm custom
   _vb_core "$core" 3
-  local rc=0; bash "${helper}" update "$t" "$core" "$(git -C "$core" rev-parse --short=12 HEAD)" "$ib" >/dev/null 2>&1 || rc=$?
+  local rc=0; _vbu "$t" "$core" "$(git -C "$core" rev-parse --short=12 HEAD)" "$ib" >/dev/null 2>&1 || rc=$?
   if [ "$rc" -eq 10 ] && grep -q CUSTOMIZADO "$t/.claude/commands/foo.md" \
      && grep -q foo.md <<< "$(git -C "$t" diff --name-only --diff-filter=U 2>/dev/null)"; then
     record_pass "vendor-branch: customização local → CONFLITO (exit 10), não clobada"
@@ -8151,8 +8161,8 @@ run_vendor_branch_selftests() {
   git -C "$t2" add -A; git -C "$t2" commit -qm adopt; ib2="$(git -C "$t2" rev-parse --abbrev-ref HEAD)"
   bash "${helper}" seed "$t2" "$ib2" >/dev/null 2>&1; _vb_core "$c2" 2
   local _p2="$(git -C "$c2" rev-parse --short=12 HEAD)"
-  bash "${helper}" update "$t2" "$c2" "$_p2" "$ib2" >/dev/null 2>&1 || true
-  local rci=0; bash "${helper}" update "$t2" "$c2" "$_p2" "$ib2" >/dev/null 2>&1 || rci=$?
+  _vbu "$t2" "$c2" "$_p2" "$ib2" >/dev/null 2>&1 || true
+  local rci=0; _vbu "$t2" "$c2" "$_p2" "$ib2" >/dev/null 2>&1 || rci=$?
   if [ "$rci" -eq 0 ] && [ -z "$(git -C "$t2" status --short)" ]; then
     record_pass "vendor-branch: re-update idempotente (exit 0, tree limpa)"
   else record_fail "vendor-branch: idempotência" "exit=$rci ou tree suja"; fi
@@ -8160,7 +8170,7 @@ run_vendor_branch_selftests() {
   # (e) legado — sem onion/vendor, update semeia
   local c3 t3 ib3; c3="$(mktemp -d)/c3"; t3="$(mktemp -d)/a3"; _vb_core "$c3" 1; _vb_adopter "$t3" "$c3"
   ib3="$(git -C "$t3" rev-parse --abbrev-ref HEAD)"; _vb_core "$c3" 2
-  local rcl=0; bash "${helper}" update "$t3" "$c3" "$(git -C "$c3" rev-parse --short=12 HEAD)" "$ib3" >/dev/null 2>&1 || rcl=$?
+  local rcl=0; _vbu "$t3" "$c3" "$(git -C "$c3" rev-parse --short=12 HEAD)" "$ib3" >/dev/null 2>&1 || rcl=$?
   if [ "$rcl" -eq 0 ] && git -C "$t3" rev-parse --verify onion/vendor >/dev/null 2>&1; then
     record_pass "vendor-branch: legado sem vendor → bootstrap + merge"
   else record_fail "vendor-branch: legado" "exit=$rcl ou vendor não semeado"; fi
@@ -8177,7 +8187,7 @@ run_vendor_branch_selftests() {
   printf 'x\n' > "$c4/.claude/validation/foo-baseline.txt"
   printf 'y\n' > "$c4/.claude/hooks/decisão.md"   # nome acentuado: o tar -t o escapava e dava rc=12 falso
   git -C "$c4" add -A; git -C "$c4" commit -qm "core v2 + hook novo"
-  local rcg=0; LC_ALL=C bash "${helper}" update "$t4" "$c4" "$(git -C "$c4" rev-parse --short=12 HEAD)" "$ib4" >/dev/null 2>&1 || rcg=$?
+  local rcg=0; LC_ALL=C _vbu "$t4" "$c4" "$(git -C "$c4" rev-parse --short=12 HEAD)" "$ib4" >/dev/null 2>&1 || rcg=$?
   if [ "$rcg" -eq 0 ] && git -C "$t4" cat-file -e "$ib4:.claude/hooks/new-hook.sh" 2>/dev/null \
      && git -C "$t4" cat-file -e "$ib4:.claude/hooks/decisão.md" 2>/dev/null \
      && ! git -C "$t4" cat-file -e "$ib4:.claude/validation/foo-baseline.txt" 2>/dev/null; then
@@ -8195,7 +8205,7 @@ run_vendor_branch_selftests() {
   _vb_core "$c5" 2; mkdir -p "$c5/.claude/hooks"; printf '#!/bin/sh\n' > "$c5/.claude/hooks/novo.sh"
   git -C "$c5" add -A; git -C "$c5" commit -qm "core v2"
   h5="$(git -C "$t5" rev-parse "$ib5")"
-  local rce=0; bash "${helper}" update "$t5" "$c5" "$(git -C "$c5" rev-parse --short=12 HEAD)" "$ib5" >/dev/null 2>&1 || rce=$?
+  local rce=0; _vbu "$t5" "$c5" "$(git -C "$c5" rev-parse --short=12 HEAD)" "$ib5" >/dev/null 2>&1 || rce=$?
   if [ "$rce" -eq 12 ] && [ "$(git -C "$t5" rev-parse "$ib5")" = "$h5" ]; then
     record_pass "vendor-branch: (e3) commit duravel que falha → rc=12 e a integracao INTACTA (nunca 'nada a mergear')"
   else record_fail "vendor-branch: (e3) rc=12" "rc=$rce; integracao $( [ "$(git -C "$t5" rev-parse "$ib5")" = "$h5" ] && echo intacta || echo MEXIDA)"; fi
@@ -8215,7 +8225,7 @@ run_vendor_branch_selftests() {
   ib4="$(git -C "$t4" rev-parse --abbrev-ref HEAD)"
   printf 'cmd v1 CUSTOM\n' > "$t4/.claude/commands/foo.md"; git -C "$t4" add -A; git -C "$t4" commit -qm custom
   printf 'cmd v2\n' > "$c4/.claude/commands/foo.md"; git -C "$c4" add -A; git -C "$c4" commit -qm "core v2"
-  local rcf=0; bash "${helper}" update "$t4" "$c4" "$(git -C "$c4" rev-parse --short=12 HEAD)" "$ib4" >/dev/null 2>&1 || rcf=$?
+  local rcf=0; _vbu "$t4" "$c4" "$(git -C "$c4" rev-parse --short=12 HEAD)" "$ib4" >/dev/null 2>&1 || rcf=$?
   if [ "$rcf" -eq 10 ] && grep -q CUSTOM "$t4/.claude/commands/foo.md"; then
     record_pass "vendor-branch: legado c/ customização commitada → baseline limpo → CONFLITO (não clobra)"
   else record_fail "vendor-branch: legado baseline §8" "exit=$rcf ou customização clobada"; fi
@@ -8247,10 +8257,10 @@ run_vendor_branch_selftests() {
   printf 'develop\n' > "$t5/src/app.js"; git -C "$t5" add -A; git -C "$t5" commit -qm "develop diverge"
   git -C "$t5" checkout -q chore/onion-framework
   printf 'chore\n' > "$t5/src/app.js"; git -C "$t5" add -A; git -C "$t5" commit -qm "chore diverge"
-  bash "${helper}" update "$t5" "$c5" "$pin5b" chore/onion-framework >/dev/null 2>&1 || true
+  _vbu "$t5" "$c5" "$pin5b" chore/onion-framework >/dev/null 2>&1 || true
   git -C "$t5" checkout -q develop
   local rcx=0 outx
-  outx="$(bash "${helper}" update "$t5" "$c5" "$pin5b" develop 2>&1)" || rcx=$?
+  outx="$(_vbu "$t5" "$c5" "$pin5b" develop 2>&1)" || rcx=$?
   local dirty; dirty="$(git -C "$t5" status --porcelain | wc -l)"
   local uconf; uconf="$(git -C "$t5" diff --name-only --diff-filter=U 2>/dev/null | wc -l)"
   if [ "$rcx" -eq 11 ] \
@@ -8296,7 +8306,7 @@ run_vendor_branch_selftests() {
     git -C "$1" add -A; git -C "$1" commit -qm "vendor regenera projecao"; git -C "$1" checkout -q "$2"; }
   _g2_vendor_projection "$t6" "$ib6"
   _vb_core "$c6" 2
-  LC_ALL=C bash "${helper}" update "$t6" "$c6" "$(git -C "$c6" rev-parse --short=12 HEAD)" "$ib6" >/dev/null 2>&1 || rcp=$?
+  LC_ALL=C _vbu "$t6" "$c6" "$(git -C "$c6" rev-parse --short=12 HEAD)" "$ib6" >/dev/null 2>&1 || rcp=$?
   if [ "$rcp" -eq 0 ]; then
     record_pass "vendor-branch: (g2) vendor que difere da base só numa projeção gerada mergeia (não é BASE CRUZADA)"
   else record_fail "vendor-branch: (g2) projeção gerada" "esperava rc 0, veio rc=$rcp (BASE CRUZADA falsa?)"; fi
@@ -8663,7 +8673,7 @@ open(sys.argv[4], "w").write(t.replace(a, b))' "${src}/$3" "$anc" "$new" "$1/$3"
     printf 'produto v2\n' > "$a/src/app.js"; git -C "$a" commit -qam "produto anda"   # merge NÃO ff
     _vpt_core "$c" 2
     env -u CLAUDE_CODE_BRIDGE_SESSION_ID ONION_CLAUDE_SESSION_URL="https://claude.ai/code/session_TESTE0123" ONION_VENDOR_PUSH=0 \
-      bash "$1/vendor-branch.sh" update "$a" "$c" "$(_vpt_pin "$c")" "$ib" >/dev/null 2>&1
+      bash "$1/vendor-branch.sh" update "$a" "$c" "$(_vpt_pin "$c")" "$ib" >/dev/null 2>&1; _vb_conclude "$a"
     if [ "$2" = vendor ]; then body="$(git -C "$a" log -1 --format=%B onion/vendor)"
     else body="$(git -C "$a" log -1 --format=%B "$ib")"; [ "$(git -C "$a" rev-list --parents -1 "$ib" | wc -w)" -eq 3 ] || { rm -rf "$w"; return 1; }; fi
     rm -rf "$w"
@@ -39394,7 +39404,7 @@ run_pre_merge_commit_selftests() {
     git -C "${r}" merge -q --no-edit main >"${r}.out" 2>&1 || rc=$?; [ "${rc}" != 0 ] && grep -q 'não é executável' "${r}.out"; }
   local ri rm_
   _pmc_m1 "${hook}" i && ri=0 || ri=1
-  sed 's|^"${_onion_pc}" "$@" \|\| exit $?$|true|' "${hook}" > "${base}/mut1"; _pmc_m1 "${base}/mut1" m && rm_=0 || rm_=1
+  sed 's|^ONION_PRE_MERGE_COMMIT=1 "${_onion_pc}" "$@" \|\| exit $?$|true|' "${hook}" > "${base}/mut1"; _pmc_m1 "${base}/mut1" m && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m1) merge sem conflito com gate falho aborta antes do commit" "${hook}" "${base}/mut1" "${ri}" "${rm_}"
   _pmc_m2 "${hook}" i && ri=0 || ri=1
   printf '#!/usr/bin/env bash\nexit 1\n' > "${base}/mut2"; _pmc_m2 "${base}/mut2" m && rm_=0 || rm_=1
@@ -39433,72 +39443,121 @@ run_pre_merge_commit_selftests() {
   _pmc_m5 "${adc}/install-onion-githook.sh" m && rm_=0 || rm_=1
   cp "${adc}/install-onion-githook.sh" "${base}/mut5"; cp "${helper}" "${adc}/install-onion-githook.sh"
   _prove_mutation "pre-merge-commit: (m5) a instalação no adotante provisiona, respeita o de terceiro e refresca o Onion antigo" "${helper}" "${base}/mut5" "${ri}" "${rm_}"
-  # (m6) o --update do adotante com o pre-merge-commit e um gate vermelho (o bundle nasce com HARD até o passo (8)):
-  #      o merge do framework entra (--no-verify declarado; o gate julga no commit durável). (m6b) sem o --no-verify,
-  #      o merge recusado sem conflito sai rc 15 e NÃO como «nada a mergear» rc 0 (refutador do SAC-1023, achado 1)
-  local vb="${helper%/*}/vendor-branch.sh"
+  # (m6) desenho (B) do SAC-1023: o --update deixa o merge do framework PENDENTE (MERGE_HEAD, delta no índice), sem
+  #      hook pulado; o commit durável o conclui com os hooks ligados. O mutante tira o --no-commit.
+  local vb="${helper%/*}/vendor-branch.sh" dc="${helper%/*}/durable-commit.sh"
   export GIT_AUTHOR_NAME=onion-selftest GIT_AUTHOR_EMAIL=ci@onion.test GIT_COMMITTER_NAME=onion-selftest GIT_COMMITTER_EMAIL=ci@onion.test
-  # _pmc_vb <vendor-branch> <tag> → imprime "rc spec" depois do update de v1 para v2 num adotante cujo gate barra tudo
+  # _pmc_vb <vendor-branch> <tag> <modo: ok|bad|same|untracked> → "rc MH|semMH <spec>" depois do update de v1 para v2.
+  #   O gate de brinquedo barra se o STAGED tem GATE_FAIL e registra o que viu em <alvo>.gate; o commit-msg registra em <alvo>.msg.
   _pmc_vb() { local c="${base}/vb-$2/c" t="${base}/vb-$2/a" ib rc=0; mkdir -p "${c}/docs/meta-specs" "${t}/src"
     git -C "${c}" init -q; printf 'spec v1\n' > "${c}/docs/meta-specs/spec.md"; git -C "${c}" add -A; git -C "${c}" commit -qm v1
     git -C "${t}" init -q; printf 'produto\n' > "${t}/src/app.js"; git -C "${c}" archive HEAD -- docs | tar -x -C "${t}"
     git -C "${t}" add -A; git -C "${t}" commit -qm adopt; ib="$(git -C "${t}" rev-parse --abbrev-ref HEAD)"
     bash "$1" seed "${t}" "${ib}" >/dev/null 2>&1
     printf 'produto v2\n' > "${t}/src/app.js"; git -C "${t}" commit -qam "produto anda"
-    mkdir -p "${t}/.githooks"; cp "${hook}" "${t}/.githooks/pre-merge-commit"; printf '#!/bin/sh\necho gate-vermelho >&2; exit 1\n' > "${t}/.githooks/pre-commit"
+    mkdir -p "${t}/.githooks"; cp "${hook}" "${t}/.githooks/pre-merge-commit"
+    printf '#!/bin/sh\ngit diff --cached --name-only >> "%s.gate"\ncase "$(git diff --cached --name-only)" in *GATE_FAIL*) echo gate-barrou >&2; exit 1;; esac\nexit 0\n' "${t}" > "${t}/.githooks/pre-commit"
+    printf '#!/bin/sh\necho msg >> "%s.msg"\n' "${t}" > "${t}/.githooks/commit-msg"
     chmod +x "${t}/.githooks/"*; git -C "${t}" add .githooks; git -C "${t}" commit -qm hooks --no-verify
-    git -C "${t}" config core.hooksPath .githooks
-    printf 'spec v2\n' > "${c}/docs/meta-specs/spec.md"; git -C "${c}" commit -qam v2
+    git -C "${t}" config core.hooksPath .githooks; : > "${t}.gate"
+    printf 'spec v2\n' > "${c}/docs/meta-specs/spec.md"
+    [ "$3" = bad ] && printf 'x\n' > "${c}/docs/meta-specs/GATE_FAIL.md"
+    [ "$3" = untracked ] && printf 'novo\n' > "${c}/docs/meta-specs/novo.md" && printf 'meu\n' > "${t}/docs/meta-specs/novo.md"
+    git -C "${c}" add -A; git -C "${c}" commit -qm v2
+    [ "$3" = same ] && printf 'spec v2\n' > "${t}/docs/meta-specs/spec.md" && git -C "${t}" commit -qam "à mão" --no-verify
     bash "$1" update "${t}" "${c}" "$(git -C "${c}" rev-parse --short=12 HEAD)" "${ib}" >/dev/null 2>&1 || rc=$?
-    echo "${rc} $(cat "${t}/docs/meta-specs/spec.md")"; }
-  local o6; o6="$(_pmc_vb "${vb}" i)"; [ "${o6}" = "0 spec v2" ] && ri=0 || ri=1
-  sed 's|merge --no-verify "\$VENDOR"|merge "$VENDOR"|' "${vb}" > "${adc}/vendor-branch.sh"
-  [ "$(_pmc_vb "${adc}/vendor-branch.sh" m)" = "0 spec v2" ] && rm_=0 || rm_=1
-  cp "${adc}/vendor-branch.sh" "${base}/mut6"
-  _prove_mutation "pre-merge-commit: (m6) o --update mergeia o framework mesmo com o gate do adotante vermelho (${o6})" "${vb}" "${base}/mut6" "${ri}" "${rm_}"
-  # (m6b) SUT = o helper sem o --no-verify (o caminho em que um hook do alvo recusa o merge)
-  local o6b; o6b="$(_pmc_vb "${adc}/vendor-branch.sh" j)"; [ "${o6b}" = "15 spec v1" ] && ri=0 || ri=1
-  python3 - "${adc}/vendor-branch.sh" "${base}/mut6b" <<'PMC_PY'
+    echo "${rc} $(git -C "${t}" rev-parse -q --verify MERGE_HEAD >/dev/null && echo MH || echo semMH) $(cat "${t}/docs/meta-specs/spec.md")"; }
+  local o6; o6="$(_pmc_vb "${vb}" i6 ok)"; [ "${o6}" = "0 MH spec v2" ] && ri=0 || ri=1
+  sed 's|merge --no-commit --no-ff "\$VENDOR"|merge --no-ff "$VENDOR"|' "${vb}" > "${base}/mut6"
+  cp "${base}/mut6" "${adc}/vendor-branch.sh"; [ "$(_pmc_vb "${adc}/vendor-branch.sh" m6 ok)" = "0 MH spec v2" ] && rm_=0 || rm_=1
+  cp "${vb}" "${adc}/vendor-branch.sh"
+  _prove_mutation "pre-merge-commit: (m6) o --update deixa o merge do framework pendente, sem hook pulado (${o6})" "${vb}" "${base}/mut6" "${ri}" "${rm_}"
+  # (m13) merge que FALHA sem conflito (untracked do alvo seria sobrescrito: git rc 2, sem MERGE_HEAD) é erro rc 15,
+  #       nunca «nada a mergear» rc 0 (achado 5 da passada). O mutante devolve o ramo antigo.
+  local o13; o13="$(_pmc_vb "${vb}" i13 untracked)"; [ "${o13}" = "15 semMH spec v1" ] && ri=0 || ri=1
+  python3 - "${vb}" "${base}/mut13" <<'PMC_PY'
 import sys
 s = open(sys.argv[1], encoding='utf-8').read()
-i = s.index('  if git -C "$T" rev-parse -q --verify MERGE_HEAD'); j = s.index('    return 15\n  fi\n', i) + len('    return 15\n  fi\n')
-open(sys.argv[2], 'w', encoding='utf-8').write(s[:i] + s[j:])
+i = s.index('  # Sem conflito e merge NÃO-ZERO é sempre erro'); j = s.index('  return 15\n', i) + len('  return 15\n')
+open(sys.argv[2], 'w', encoding='utf-8').write(s[:i] + '  echo "Onion: nada a mergear."; return 0\n' + s[j:])
 PMC_PY
-  cp "${base}/mut6b" "${adc}/vendor-branch.sh"; [ "$(_pmc_vb "${adc}/vendor-branch.sh" k)" = "15 spec v1" ] && rm_=0 || rm_=1
-  sed 's|merge --no-verify "\$VENDOR"|merge "$VENDOR"|' "${vb}" > "${base}/sut6b"
-  _prove_mutation "pre-merge-commit: (m6b) merge recusado sem conflito sai rc 15, não «nada a mergear» rc 0 (${o6b})" "${base}/sut6b" "${base}/mut6b" "${ri}" "${rm_}"
-  # (m9) ADIAMENTO, não pulo (condição (a) do core): depois do merge interno com --no-verify, o commit durável
-  #      SEM ONION_DURABLE_VERIFY roda o gate do alvo mesmo sem nada a commitar; gate vermelho ⇒ rc 1 e a marca
-  #      fica. (m9b) com algo a commitar, o commit roda o hook (sai rc 1 com o gate vermelho).
-  local dc="${helper%/*}/durable-commit.sh"
-  # _pmc_dc <durable-commit> <tag> <stage:0|1> → rc do durable no alvo do (m6), depois do merge com gate adiado
-  _pmc_dc() { local t="${base}/vb-$2/a" br rc=0; _pmc_vb "${vb}" "$2" >/dev/null; br="$(git -C "${t}" rev-parse --abbrev-ref HEAD)"
-    [ -f "$(git -C "${t}" rev-parse --path-format=absolute --git-path onion-gate-deferred)" ] || { echo "sem-marca"; return; }
-    if [ "$3" = 1 ]; then mkdir -p "${t}/.claude"; printf 'x\n' > "${t}/.claude/novo.md"; fi
+  cp "${base}/mut13" "${adc}/vendor-branch.sh"; [ "$(_pmc_vb "${adc}/vendor-branch.sh" m13 untracked)" = "15 semMH spec v1" ] && rm_=0 || rm_=1
+  cp "${vb}" "${adc}/vendor-branch.sh"
+  _prove_mutation "pre-merge-commit: (m13) merge que falha sem conflito sai rc 15, não «nada a mergear» (${o13})" "${vb}" "${base}/mut13" "${ri}" "${rm_}"
+  # (m9) o commit durável CONCLUI o merge com o gate (sem ONION_DURABLE_VERIFY): o framework traz GATE_FAIL ⇒ rc 1 e o
+  #      merge segue pendente. (m9b) gate verde ⇒ merge de 2 pais, o pre-commit viu o delta do framework e o commit-msg
+  #      rodou. O mutante liga o --no-verify no commit final.
+  # _pmc_dc <durable> <tag> <modo> [BR] → "rc MH|semMH pais gate-viu-spec msg"
+  _pmc_dc() { local t="${base}/vb-$2/a" br rc=0; _pmc_vb "${vb}" "$2" "$3" >/dev/null; br="${4:-$(git -C "${t}" rev-parse --abbrev-ref HEAD)}"
     bash "$1" "${t}" update pin "${br}" >/dev/null 2>&1 || rc=$?
-    echo "${rc} $([ -f "$(git -C "${t}" rev-parse --path-format=absolute --git-path onion-gate-deferred)" ] && echo marca || echo sem-marca)"; }
-  cp "${dc}" "${adc}/durable-commit.sh"
-  local o9; o9="$(_pmc_dc "${dc}" d9 0)"; [ "${o9}" = "1 marca" ] && ri=0 || ri=1
-  python3 - "${dc}" "${base}/mut9" <<'PMC_PY'
+    echo "${rc} $(git -C "${t}" rev-parse -q --verify MERGE_HEAD >/dev/null && echo MH || echo semMH) $(($(git -C "${t}" rev-list --parents -n1 HEAD | wc -w)-1)) $(grep -c 'spec.md' "${t}.gate") $([ -s "${t}.msg" ] && echo msg || echo semmsg) $(git -C "${t}" rev-parse --abbrev-ref HEAD)"; }
+  sed 's|^\[ "${_merging}" = 1 \] && _nv=().*$|:|' "${dc}" > "${base}/mut9"
+  local o9; o9="$(_pmc_dc "${dc}" i9 bad)"; case "${o9}" in "1 MH 1 "[1-9]*) ri=0;; *) ri=1;; esac
+  case "$(_pmc_dc "${base}/mut9" m9 bad)" in "1 MH 1 "[1-9]*) rm_=0;; *) rm_=1;; esac
+  _prove_mutation "pre-merge-commit: (m9) o commit durável conclui o merge com o gate, e o gate vermelho o deixa pendente (${o9})" "${dc}" "${base}/mut9" "${ri}" "${rm_}"
+  local o9b; o9b="$(_pmc_dc "${dc}" i9b ok)"; case "${o9b}" in "0 semMH 2 "[1-9]*" msg "*) ri=0;; *) ri=1;; esac
+  case "$(_pmc_dc "${base}/mut9" m9b ok)" in "0 semMH 2 "[1-9]*" msg "*) rm_=0;; *) rm_=1;; esac
+  _prove_mutation "pre-merge-commit: (m9b) gate verde: merge de 2 pais, o pre-commit viu o framework e o commit-msg rodou (${o9b})" "${dc}" "${base}/mut9" "${ri}" "${rm_}"
+  # (m11) com merge pendente, BR diferente da branch atual ⇒ rc 4 e o merge intacto (medido: checkout -b apaga o
+  #       MERGE_HEAD calado). O mutante troca a recusa pelo checkout -b.
+  python3 - "${dc}" "${base}/mut11" <<'PMC_PY'
 import sys
 s = open(sys.argv[1], encoding='utf-8').read()
-i = s.index('if [ "${_deferred}" = 1 ] && git -C "${DEST}" diff --cached --quiet'); j = s.index('\nfi\n', i) + len('\nfi\n')
+i = s.index('  if [ "${_cur}" != "${BR}" ]; then'); j = s.index('    exit 4\n  fi\n', i) + len('    exit 4\n  fi\n')
+open(sys.argv[2], 'w', encoding='utf-8').write(s[:i] + '  git -C "${DEST}" checkout -b "${BR}" >/dev/null 2>&1 || true\n' + s[j:])
+PMC_PY
+  local o11; o11="$(_pmc_dc "${dc}" i11 ok outra)"; case "${o11}" in "4 MH 1 "*) ri=0;; *) ri=1;; esac
+  case "$(_pmc_dc "${base}/mut11" m11 ok outra)" in "4 MH 1 "*) rm_=0;; *) rm_=1;; esac
+  _prove_mutation "pre-merge-commit: (m11) merge pendente e BR de outra branch: recusa rc 4, nunca troca de branch (${o11})" "${dc}" "${base}/mut11" "${ri}" "${rm_}"
+  # (m12) merge pendente com índice igual ao HEAD (o adotante já tinha o conteúdo): o durável conclui o merge, não sai
+  #       «nada novo a commitar» com o MERGE_HEAD pendurado. O mutante tira a guarda do _merging.
+  sed 's|^if \[ "${_merging}" = 0 \] && git -C "${DEST}" diff --cached --quiet|if git -C "${DEST}" diff --cached --quiet|' "${dc}" > "${base}/mut12"
+  local o12; o12="$(_pmc_dc "${dc}" i12 same)"; case "${o12}" in "0 semMH 2 "*) ri=0;; *) ri=1;; esac
+  case "$(_pmc_dc "${base}/mut12" m12 same)" in "0 semMH 2 "*) rm_=0;; *) rm_=1;; esac
+  _prove_mutation "pre-merge-commit: (m12) merge pendente sem mudança de árvore: o durável conclui o merge (${o12})" "${dc}" "${base}/mut12" "${ri}" "${rm_}"
+  # (m14) exceção do lint-staged (aprovada pelo core): pula SÓ no commit que conclui o merge da onion/vendor, por sha,
+  #       e diz o sha; num commit comum e num merge de outra branch o lint-staged roda. O mutante tira a exceção.
+  local pct="${helper%/*}/githook-pre-commit-onion.tpl"
+  _pmc_m14() { local r="${base}/m14-$2" a b c; mkdir -p "${r}/.githooks" "${r}/node_modules/.bin"
+    git -C "${r}" init -q -b main; git -C "${r}" config core.hooksPath .githooks; cp "$1" "${r}/.githooks/pre-commit"
+    printf '#!/bin/sh\necho LS-RODOU >&2; exit 1\n' > "${r}/node_modules/.bin/lint-staged"; chmod +x "${r}/.githooks/pre-commit" "${r}/node_modules/.bin/lint-staged"
+    printf 'node_modules\n' > "${r}/.gitignore"; echo a > "${r}/a"; git -C "${r}" add -A; git -C "${r}" commit -qm a --no-verify
+    git -C "${r}" branch onion/vendor; git -C "${r}" branch outra
+    git -C "${r}" checkout -q onion/vendor; echo v > "${r}/v"; git -C "${r}" add v; git -C "${r}" commit -qm v --no-verify
+    git -C "${r}" checkout -q outra; echo o > "${r}/o"; git -C "${r}" add o; git -C "${r}" commit -qm o --no-verify
+    git -C "${r}" checkout -q main; echo m > "${r}/m"; git -C "${r}" add m; git -C "${r}" commit -qm m --no-verify
+    git -C "${r}" merge -q --no-commit --no-ff onion/vendor >/dev/null 2>&1
+    git -C "${r}" commit -q --no-edit >"${r}.a" 2>&1 && grep -q "lint-staged pulado: merge da onion/vendor ($(git -C "${r}" rev-parse onion/vendor))" "${r}.a" && a=ok
+    git -C "${r}" merge -q --no-commit --no-ff outra >/dev/null 2>&1
+    git -C "${r}" commit -q --no-edit >"${r}.b" 2>&1 || { grep -q LS-RODOU "${r}.b" && b=ok; }
+    git -C "${r}" merge --abort 2>/dev/null; echo n > "${r}/n"; git -C "${r}" add n
+    git -C "${r}" commit -qm n >"${r}.c" 2>&1 || { grep -q LS-RODOU "${r}.c" && c=ok; }
+    echo "${a:-x}${b:-x}${c:-x}"; }
+  local o14; o14="$(_pmc_m14 "${pct}" i)"; [ "${o14}" = okokok ] && ri=0 || ri=1
+  sed 's|^if \[ -n "${_onion_mh}" \] && \[ "${_onion_mh}" = "${_onion_vt}" \]; then$|if false; then|' "${pct}" > "${base}/mut14"
+  [ "$(_pmc_m14 "${base}/mut14" m)" = okokok ] && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m14) o lint-staged pula só no merge da onion/vendor, por sha, e roda no resto (${o14})" "${pct}" "${base}/mut14" "${ri}" "${rm_}"
+  # (m10) o /meta:adopt trata o rc 15 (merge que falhou sem conflito) como PARE, e o helper diz o motivo
+  local adoc="${REPO_ROOT}/.claude/commands/meta/adopt.md"
+  _pmc_m10() { grep -q '\*\*exit 15\*\* = o merge FALHOU sem conflito.*PARE' "$1" && grep -q 'FALHOU sem conflito' "${vb}"; }
+  _pmc_m10 "${adoc}" && ri=0 || ri=1
+  sed 's|\*\*exit 15\*\* = o merge FALHOU sem conflito|exit 15|' "${adoc}" > "${base}/mut10"; _pmc_m10 "${base}/mut10" && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m10) o /meta:adopt trata o rc 15 como PARE, e o helper diz o motivo" "${adoc}" "${base}/mut10" "${ri}" "${rm_}"
+  # (m15) merge local sem conflito na default branch do core: barrado de propósito (achado 4, decisão do core), e a
+  #       mensagem aponta o caminho (merge --abort, pull --ff-only, branch + PR). O mutante tira o ramo do merge.
+  local cpc="${REPO_ROOT}/.githooks/pre-commit"
+  _pmc_m15() { local r="${base}/m15-$2" rc=0; _pmc_toy "${r}" "${hook}" ok; cp "$1" "${r}/.githooks/pre-commit"; chmod +x "${r}/.githooks/pre-commit"
+    git -C "${r}" checkout -q main; git -C "${r}" merge -q --no-edit feat >"${r}.out" 2>&1 || rc=$?
+    [ "${rc}" != 0 ] && grep -q 'MERGE LOCAL na default branch' "${r}.out" && grep -q 'branch + PR' "${r}.out"; }
+  _pmc_m15 "${cpc}" i && ri=0 || ri=1
+  python3 - "${cpc}" "${base}/mut15" <<'PMC_PY'
+import sys
+s = open(sys.argv[1], encoding='utf-8').read()
+i = s.index('if [ "${_ONION_BRANCH}" = "${_ONION_DEFAULT}" ] && { [ -n "${ONION_PRE_MERGE_COMMIT:-}" ]'); j = s.index('  exit 1\nfi\n', i) + len('  exit 1\nfi\n')
 open(sys.argv[2], 'w', encoding='utf-8').write(s[:i] + s[j:])
 PMC_PY
-  cp "${base}/mut9" "${adc}/durable-commit.sh"; [ "$(_pmc_dc "${adc}/durable-commit.sh" e9 0)" = "1 marca" ] && rm_=0 || rm_=1
-  _prove_mutation "pre-merge-commit: (m9) o gate adiado roda no commit durável sem VERIFY e sem nada a commitar (${o9})" "${dc}" "${base}/mut9" "${ri}" "${rm_}"
-  local o9b; o9b="$(_pmc_dc "${dc}" d9b 1)"; [ "${o9b}" = "1 marca" ] && ri=0 || ri=1
-  sed 's|^\[ "${_deferred}" = 1 \] && _nv=()   # gate adiado.*$|:|' "${dc}" > "${base}/mut9b"
-  cp "${base}/mut9b" "${adc}/durable-commit.sh"; [ "$(_pmc_dc "${adc}/durable-commit.sh" e9b 1)" = "1 marca" ] && rm_=0 || rm_=1
-  cp "${dc}" "${adc}/durable-commit.sh"
-  _prove_mutation "pre-merge-commit: (m9b) com algo a commitar, o commit durável roda o gate adiado (${o9b})" "${dc}" "${base}/mut9b" "${ri}" "${rm_}"
-  # (m10) o rc 15 nunca vira sucesso (condição (b) do core): o helper diz o motivo, e o /meta:adopt o documenta
-  #       como PARE. O mutante tira o exit 15 do procedimento.
-  local adoc="${REPO_ROOT}/.claude/commands/meta/adopt.md"
-  _pmc_m10() { grep -q '\*\*exit 15\*\* = merge recusado sem conflito.*PARE' "$1" && grep -q 'RECUSADO sem conflito' "${vb}"; }
-  _pmc_m10 "${adoc}" && ri=0 || ri=1
-  sed 's|\*\*exit 15\*\* = merge recusado sem conflito|exit 15|' "${adoc}" > "${base}/mut10"; _pmc_m10 "${base}/mut10" && rm_=0 || rm_=1
-  _prove_mutation "pre-merge-commit: (m10) o /meta:adopt trata o rc 15 como PARE, e o helper diz o motivo" "${adoc}" "${base}/mut10" "${ri}" "${rm_}"
+  _pmc_m15 "${base}/mut15" m && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m15) merge local na default branch é barrado e a mensagem aponta branch + PR" "${cpc}" "${base}/mut15" "${ri}" "${rm_}"
   # (m8) a prova do gate recusa o pre-merge-commit presente e não executável (o git o ignoraria calado)
   local pgb="${helper%/*}/prove-gate-blocks.sh"
   _pmc_m8() { local r="${base}/m8-$2" rc=0; mkdir -p "${r}/.githooks"; git -C "${r}" init -q; git -C "${r}" config core.hooksPath .githooks
@@ -40932,6 +40991,7 @@ run_adopt_robust_selftests() {
       { printf 'SOURCE_ROOT=%q TARGET=%q NOW=%q TOOLS=%q\n' "${fc}" "${ta}" "${_pin}" "${REPO_ROOT}"
         printf '%s\n' "${_ub}" "${_vb}" | sed -E 's#"\$SOURCE_ROOT/\.claude/#"$TOOLS/.claude/#g'
         printf 'bash "$TOOLS/.claude/utils/adopt/write-stamp.sh" "$WORK" --framework f --commit "$NOW" --commit-date 2026-10-09 >/dev/null\n'
+        printf 'ONION_DURABLE_VERIFY=1 bash "$TOOLS/.claude/utils/adopt/durable-commit.sh" "$WORK" update "$NOW" "$UPDATE_BR" >/dev/null\n'
         printf 'echo "WORK=$WORK"\n'; } > "${d}/upd.sh"
       if _out="$(bash "${d}/upd.sh" 2>&1)"; then _rc=0; else _rc=$?; fi
       _wk="$(sed -n 's/^WORK=//p' <<< "${_out}" | tail -1)"

@@ -79,9 +79,27 @@ estratégia** (framework não-npm, mínimo de dependências, dogfood como padrã
    pre-commit (githooks(5)), então o gate não rodava nesse caminho. `.githooks/pre-merge-commit` (cópia de
    `githook-pre-merge-commit-onion.tpl`) roda o pre-commit irmão e para o merge se o gate mudar o índice (o git
    gravaria a árvore de antes); o helper o provisiona com o mesmo never-clobber, e as provas do gate
-   (`prove-gate-blocks.sh`, `verify-adopter-gate.sh`) recusam o hook presente e não executável. O merge interno
-   do `--update` (`vendor-branch.sh`) usa `--no-verify` declarado: o gate do alvo julga no commit durável.
-   Cobertura: `run_pre_merge_commit_selftests`.
+   (`prove-gate-blocks.sh`, `verify-adopter-gate.sh`) recusam o hook presente e não executável. O hook leva o
+   trampolim de worktree dos irmãos e exporta `ONION_PRE_MERGE_COMMIT=1` (nesse hook o git ainda não gravou o
+   `MERGE_HEAD`). Cobertura: `run_pre_merge_commit_selftests`.
+   - **Merge do `--update`, sem hook pulado** (decisão do core, 2026-12-14): o `vendor-branch.sh` faz
+     `merge --no-commit --no-ff` e o merge fica PENDENTE (`MERGE_HEAD`, delta do framework no índice); o
+     `durable-commit.sh` o conclui com os hooks ligados (pre-commit sobre o delta inteiro, commit-msg), nunca troca
+     de branch com merge pendente (exit 4; `checkout -b` apagaria o `MERGE_HEAD` calado) e não sai «nada a
+     commitar» com o merge pendurado. Merge que falha sem conflito (untracked que seria sobrescrito) é exit 15,
+     nunca «nada a mergear». A 1ª versão (`--no-verify` + marca de gate adiado) caiu na passada isolada: o gate
+     adiado não via o merge, que já estava no HEAD.
+   - **Exceção do `lint-staged`**: só no commit que conclui o merge da `onion/vendor` (`MERGE_HEAD` igual ao tip
+     dela, por sha) o template pula o `lint-staged` do adotante, declarado com o sha; o `lint-artifacts` e o
+     commit-msg rodam sempre. Medido: `prettier --write` com a config de um adotante real reescreveria 613 de 662
+     arquivos md/json/yml do `.claude/`, e todo `--update` seguinte conflitaria. **Padrão recomendado ao
+     adotante**: código vendorizado fora do formatador, `.claude/` no `.prettierignore` e no ignore do eslint; a
+     exceção é rede de proteção, não a única defesa. Limite: um `git merge onion/vendor` à mão (sem o helper)
+     roda pelo pre-merge-commit, onde não há `MERGE_HEAD` para comparar, e o `lint-staged` roda.
+   - **Merge local na default branch é barrado, de propósito**: o pre-merge-commit chama o pre-commit, cuja guarda
+     de default branch barra o merge local na `main` (um `git pull` divergente inclusive). É o que a guarda existe
+     para barrar (decisão do core); a mensagem diz o caminho: `git merge --abort`, `git pull --ff-only` para
+     atualizar, branch + PR para integrar.
 
 ## Consequências
 
