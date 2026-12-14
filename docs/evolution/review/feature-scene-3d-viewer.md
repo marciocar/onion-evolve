@@ -30,8 +30,8 @@ nota: ""
 
 SAC-1211, fatia 2 da projeção em cena (SAC-1154): o 2D visto num Chromium headless (um defeito curado: a cápsula
 «Sua vez» verde com dado velho), o visor 3D em `/3d` (WebGL 1 cru, sem biblioteca e sem URL externa, lendo só a função
-de estado do adaptador), a guarda `scene_viewer_check.py` (external-url, 3d-own-state, 3d-no-fallback) e 43 casos novos
-na família `run_scene_selftests` (81 mutantes, contados da bancada). KB `scene-projection.md` 1.2.0; nós `E_2D_SEEN_IN_BROWSER` e `D_SCENE_3D_PRIMITIVES`.
+de estado do adaptador), a guarda `scene_viewer_check.py` (external-url, 3d-own-state, 3d-no-fallback) e 45 casos novos
+na família `run_scene_selftests` (86 mutantes, contados da bancada). KB `scene-projection.md` 1.2.0; nós `E_2D_SEEN_IN_BROWSER` e `D_SCENE_3D_PRIMITIVES`.
 
 Cura da reprovação do refutador isolado: o `host_of` lê o host pelo parse WHATWG (`\` vale `/` em http(s) e ws(s)),
 e `http://evil.example\@localhost/x.js` passou de rc 0 a rc 1; a guarda fecha `srcset` com «//host», `wss?://` e
@@ -73,6 +73,17 @@ loopback legítimo (`LOCALHOST:8080`, `[::1]:8080`, `createElementNS` com o name
 O relativo ao protocolo (`//localhost/x`) passou a contar sempre como externo, como a guarda já fazia por regex, e a
 docstring diz isso.
 
+Da 3ª passada isolada (bloqueante): as respostas de erro do `BaseHTTPRequestHandler` saíam `text/html` sem CSP, sem
+`nosniff` e sem `no-store`, pelo `send_error` de dentro do `parse_request` e do `handle_one_request`, antes do `_send`
+e da checagem de Host. Medido por socket cru, antes → depois: `GARBAGE` 400, `GET / HTTP/3.0` 505, `GET / HTTP/x`
+400, 150 cabeçalhos 431, cabeçalho de 70 mil caracteres 431 e URL de 70 mil caracteres 414 saíam sem os três
+cabeçalhos e agora saem `application/json` com o CSP exato, `nosniff` e `no-store`. O `send_error` passou a sair
+pelo `_send`, e o HTTP/0.9 (`GET /` sem versão, que não leva cabeçalho e respondia o corpo cru) é recusado com 400
+em HTTP/1.0. Na guarda, o `host_of` cortava no primeiro `]` (`http://[::1].evil.example/x` rc 0 → 1: o `]` tem de
+fechar o host ou vir antes de `:`), e o HTML aninhado num `srcdoc` com entidades passava (rc 0 → 1: o valor de
+`srcdoc`, depois do `html.unescape`, é varrido de novo como HTML). O mutante «sem `connect-src`» do (u2) não mudava a
+semântica, porque o `default-src 'self'` cobre a conexão: virou `default-src *`.
+
 ## Achados
 
 ## Mutantes
@@ -89,12 +100,15 @@ WebSocket inline no HTML (1), (r6) a queda só em comentário no 3D e no 2D (2),
 (4); da 2ª passada isolada: (p20) userinfo com `)`, `>`, `'`, `` ` ``, espaço e `)` no JS (6), (p21) tab no esquema e
 no separador (2), (p22) `///`, `\\`, `/\` e `//%65` no JS (4), (p23) entidade HTML no esquema e nas barras (2),
 (p24) `background`, `ping` (1º e 2º item), JS inline no HTML e `image-set` (5), (p25) namespace num `src` (1), (u2)
-CSP sem `connect-src`, com `connect-src *` e com `connect-src *` repetido antes do `'self'` (3); da 2ª leitura do
+CSP sem `connect-src` (trocado por `default-src *` na 3ª passada isolada), com `connect-src *` e com `connect-src *` repetido antes do `'self'` (3); da 2ª leitura do
 pre-pr: (p26) branco e controle iniciais e valor sem aspas (5), (p27) valor de 2100 caracteres e namespace numa
 atribuição encadeada (2); do planejador de testes do pre-pr: (p28) `ftp://` no src e no JS, CR e LF no esquema,
 `srcset` com `,ftp://` e `background`/`ping` sem aspas (7), (p29) namespace com sufixo (1, com o legítimo aceito no
-mesmo caso). Total contado da bancada: 81 mutantes em 43 casos do 3D; (p), (p5) e (u) são controles sem mutante e
-(r8) mede um limite declarado (79 casos na família; 0 skip nesta máquina, com curl, `/proc/net/tcp` e
+mesmo caso); da 3ª passada isolada: (p30) `[::1].evil.example` e HTML aninhado no `srcdoc` (2), mais a guarda sem o
+fecho do `]` e a guarda sem a varredura do `srcdoc` (2, cada uma deixa o seu ataque passar com rc 0), (u3) o servidor
+sem a sobrescrita do `send_error` (1, o trecho de socket cru do (u) reprova), e o (u2) trocou «sem `connect-src`» por
+`default-src *`. Total contado da bancada: 86 mutantes em 45 casos do 3D; (p), (p5) e (u) são controles sem mutante e
+(r8) mede um limite declarado (81 casos na família; 0 skip nesta máquina, com curl, `/proc/net/tcp` e
 Chromium headless: sem navegador o (r2) vira skip declarado).
 
 ## Limites declarados
@@ -110,6 +124,11 @@ concatenação ou template, o escape de JS ou CSS no esquema ou no separador (`h
 `https:\/\/` em JS), a URL sem aspas quebrada por tab ou linha e o `<meta http-equiv=refresh>`. O stripper não
 tokeniza literal de regex nem `${}` aninhado; âncora dentro de string conta (o caso r8 mede: a âncora atrás de
 `/"/` passa com rc 0). O (u2) prova mutantes de diretiva, não a omissão do cabeçalho numa rota só: hoje um `_send`
-único manda o mesmo CSP a toda resposta, e o (u) confere cada rota, mas nenhum mutante remove o cabeçalho de uma
-rota isolada. A queda por shader (`/?3d=shader`) foi lida no código e na guarda estática, não provocada num
+único manda o mesmo CSP a toda resposta, os erros da biblioteca inclusos, e o (u) confere cada rota e seis erros por
+socket cru, mas nenhum mutante remove o cabeçalho de uma rota isolada. Dos mutantes do (u2), o `default-src *`, o
+`connect-src *` e a diretiva repetida medem a barreira; o antigo «sem `connect-src`» não media (o `default-src 'self'`
+cobre) e saiu. Os erros por socket cru na bancada são seis (linha malformada, HTTP/3.0, HTTP/x, HTTP/0.9, URL de 70
+mil, 150 cabeçalhos); o cabeçalho de 70 mil caracteres foi medido à mão (431 com CSP) e não está na bancada.
+O `srcdoc` montado por concatenação ou atribuído por JS cai no limite geral da concatenação; o literal entre aspas
+segue lido como valor. A queda por shader (`/?3d=shader`) foi lida no código e na guarda estática, não provocada num
 navegador. O `3d-own-state` não vê pose derivada de `a.class` (hoje o código está correto; fica como limite, sem cura).
