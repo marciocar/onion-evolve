@@ -89,13 +89,18 @@ estratégia** (framework não-npm, mínimo de dependências, dogfood como padrã
      commitar» com o merge pendurado. Merge que falha sem conflito (untracked que seria sobrescrito) é exit 15,
      nunca «nada a mergear». A 1ª versão (`--no-verify` + marca de gate adiado) caiu na passada isolada: o gate
      adiado não via o merge, que já estava no HEAD.
-   - **Exceção do `lint-staged`**: só no commit que conclui o merge da `onion/vendor` (`MERGE_HEAD` igual ao tip
-     dela, por sha) o template pula o `lint-staged` do adotante, declarado com o sha; o `lint-artifacts` e o
-     commit-msg rodam sempre. Medido: `prettier --write` com a config de um adotante real reescreveria 613 de 662
-     arquivos md/json/yml do `.claude/`, e todo `--update` seguinte conflitaria. **Padrão recomendado ao
-     adotante**: código vendorizado fora do formatador, `.claude/` no `.prettierignore` e no ignore do eslint; a
-     exceção é rede de proteção, não a única defesa. Limite: um `git merge onion/vendor` à mão (sem o helper)
-     roda pelo pre-merge-commit, onde não há `MERGE_HEAD` para comparar, e o `lint-staged` roda.
+   - **O `lint-staged` fica fora de TODO commit de merge** (decisão do core, 2026-12-14): o pre-merge-commit
+     (`ONION_PRE_MERGE_COMMIT=1`) e qualquer commit com `MERGE_HEAD` pulam o `lint-staged` do adotante, declarado com o
+     sha; o `lint-artifacts` e o commit-msg rodam sempre. O `lint-staged` julga e formata o que você stageou, e o
+     delta de um merge é trabalho já gateado na origem; é o padrão de mercado (husky e lint-staged não instalam
+     pre-merge-commit). Medido: `prettier --write` com a config de um adotante real reescreveria 613 de 662 arquivos
+     md/json/yml do `.claude/` vindos do `--update`, e o mesmo em todo `git merge develop` depois (a 1ª regra, só
+     pelo sha da `onion/vendor`, caiu na 2ª passada por isso). **Padrão recomendado ao adotante**: código
+     vendorizado fora do formatador, `.claude/` no `.prettierignore` e no ignore do eslint. **LIMITE**: um conflito
+     resolvido à mão também não passa pelo `lint-staged`; a rede é o CI do adotante.
+   - **PARE com o merge pendente**: o `MERGE_HEAD` fica no `$WORK` (sem farol, o checkout do maestro); conclua ou
+     `git merge --abort`, nunca `git checkout <outra>` (sai rc 0 e apaga o merge calado). O `durable-commit.sh` só
+     conclui o merge da `onion/vendor` (por sha) sem conflito pendente; merge alheio ou unmerged é exit 4.
    - **Merge local na default branch é barrado, de propósito**: o pre-merge-commit chama o pre-commit, cuja guarda
      de default branch barra o merge local na `main` (um `git pull` divergente inclusive). É o que a guarda existe
      para barrar (decisão do core); a mensagem diz o caminho: `git merge --abort`, `git pull --ff-only` para

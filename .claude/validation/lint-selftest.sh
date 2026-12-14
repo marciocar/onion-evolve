@@ -39490,7 +39490,7 @@ PMC_PY
   # _pmc_dc <durable> <tag> <modo> [BR] → "rc MH|semMH pais gate-viu-spec msg"
   _pmc_dc() { local t="${base}/vb-$2/a" br rc=0; _pmc_vb "${vb}" "$2" "$3" >/dev/null; br="${4:-$(git -C "${t}" rev-parse --abbrev-ref HEAD)}"
     bash "$1" "${t}" update pin "${br}" >/dev/null 2>&1 || rc=$?
-    echo "${rc} $(git -C "${t}" rev-parse -q --verify MERGE_HEAD >/dev/null && echo MH || echo semMH) $(($(git -C "${t}" rev-list --parents -n1 HEAD | wc -w)-1)) $(grep -c 'spec.md' "${t}.gate") $([ -s "${t}.msg" ] && echo msg || echo semmsg) $(git -C "${t}" rev-parse --abbrev-ref HEAD)"; }
+    echo "${rc} $(git -C "${t}" rev-parse -q --verify MERGE_HEAD >/dev/null && echo MH || echo semMH) $(($(git -C "${t}" rev-list --parents -n1 HEAD | wc -w)-1)) $(grep -c 'spec.md' "${t}.gate") $([ -s "${t}.msg" ] && echo msg || echo semmsg) $(grep -q 'atualizar o Onion para o pin' <<< "$(git -C "${t}" log -1 --format=%s)" && echo msgmerge || echo msgoutra)"; }
   sed 's|^\[ "${_merging}" = 1 \] && _nv=().*$|:|' "${dc}" > "${base}/mut9"
   local o9; o9="$(_pmc_dc "${dc}" i9 bad)"; case "${o9}" in "1 MH 1 "[1-9]*) ri=0;; *) ri=1;; esac
   case "$(_pmc_dc "${base}/mut9" m9 bad)" in "1 MH 1 "[1-9]*) rm_=0;; *) rm_=1;; esac
@@ -39498,6 +39498,11 @@ PMC_PY
   local o9b; o9b="$(_pmc_dc "${dc}" i9b ok)"; case "${o9b}" in "0 semMH 2 "[1-9]*" msg "*) ri=0;; *) ri=1;; esac
   case "$(_pmc_dc "${base}/mut9" m9b ok)" in "0 semMH 2 "[1-9]*" msg "*) rm_=0;; *) rm_=1;; esac
   _prove_mutation "pre-merge-commit: (m9b) gate verde: merge de 2 pais, o pre-commit viu o framework e o commit-msg rodou (${o9b})" "${dc}" "${base}/mut9" "${ri}" "${rm_}"
+  # (m9c) a conclusão leva a mensagem do merge (MERGE_MSG do helper), não a de instalação. O mutante tira o -F.
+  sed 's|^  \[ -n "${_mm}" \] && \[ -s "${_mm}" \] && _msg=(--cleanup=strip -F "${_mm}")$|  :|' "${dc}" > "${base}/mut9c"
+  case "${o9b}" in *" msgmerge") ri=0;; *) ri=1;; esac
+  case "$(_pmc_dc "${base}/mut9c" m9c ok)" in *" msgmerge") rm_=0;; *) rm_=1;; esac
+  _prove_mutation "pre-merge-commit: (m9c) o commit durável conclui o merge com a mensagem do helper (MERGE_MSG)" "${dc}" "${base}/mut9c" "${ri}" "${rm_}"
   # (m11) com merge pendente, BR diferente da branch atual ⇒ rc 4 e o merge intacto (medido: checkout -b apaga o
   #       MERGE_HEAD calado). O mutante troca a recusa pelo checkout -b.
   python3 - "${dc}" "${base}/mut11" <<'PMC_PY'
@@ -39515,28 +39520,53 @@ PMC_PY
   local o12; o12="$(_pmc_dc "${dc}" i12 same)"; case "${o12}" in "0 semMH 2 "*) ri=0;; *) ri=1;; esac
   case "$(_pmc_dc "${base}/mut12" m12 same)" in "0 semMH 2 "*) rm_=0;; *) rm_=1;; esac
   _prove_mutation "pre-merge-commit: (m12) merge pendente sem mudança de árvore: o durável conclui o merge (${o12})" "${dc}" "${base}/mut12" "${ri}" "${rm_}"
-  # (m14) exceção do lint-staged (aprovada pelo core): pula SÓ no commit que conclui o merge da onion/vendor, por sha,
-  #       e diz o sha; num commit comum e num merge de outra branch o lint-staged roda. O mutante tira a exceção.
-  local pct="${helper%/*}/githook-pre-commit-onion.tpl"
-  _pmc_m14() { local r="${base}/m14-$2" a b c; mkdir -p "${r}/.githooks" "${r}/node_modules/.bin"
-    git -C "${r}" init -q -b main; git -C "${r}" config core.hooksPath .githooks; cp "$1" "${r}/.githooks/pre-commit"
-    printf '#!/bin/sh\necho LS-RODOU >&2; exit 1\n' > "${r}/node_modules/.bin/lint-staged"; chmod +x "${r}/.githooks/pre-commit" "${r}/node_modules/.bin/lint-staged"
-    printf 'node_modules\n' > "${r}/.gitignore"; echo a > "${r}/a"; git -C "${r}" add -A; git -C "${r}" commit -qm a --no-verify
-    git -C "${r}" branch onion/vendor; git -C "${r}" branch outra
-    git -C "${r}" checkout -q onion/vendor; echo v > "${r}/v"; git -C "${r}" add v; git -C "${r}" commit -qm v --no-verify
-    git -C "${r}" checkout -q outra; echo o > "${r}/o"; git -C "${r}" add o; git -C "${r}" commit -qm o --no-verify
-    git -C "${r}" checkout -q main; echo m > "${r}/m"; git -C "${r}" add m; git -C "${r}" commit -qm m --no-verify
-    git -C "${r}" merge -q --no-commit --no-ff onion/vendor >/dev/null 2>&1
-    git -C "${r}" commit -q --no-edit >"${r}.a" 2>&1 && grep -q "lint-staged pulado: merge da onion/vendor ($(git -C "${r}" rev-parse onion/vendor))" "${r}.a" && a=ok
+  # (m16) merge pendente ALHEIO (MERGE_HEAD que não é o tip da onion/vendor) na mesma branch: o commit durável recusa
+  #       rc 4 e não o conclui (2ª passada, achado 6). O mutante tira a conferência por sha.
+  _pmc_m16() { local r="${base}/m16-$2" rc=0; mkdir -p "${r}/.claude"; git -C "${r}" init -q -b feat
+    echo a > "${r}/.claude/a.md"; git -C "${r}" add -A; git -C "${r}" commit -qm a --no-verify
+    git -C "${r}" branch onion/vendor; git -C "${r}" checkout -qb outra; echo o > "${r}/.claude/o.md"; git -C "${r}" add -A; git -C "${r}" commit -qm o --no-verify
+    git -C "${r}" checkout -q feat; echo m > "${r}/m"; git -C "${r}" add m; git -C "${r}" commit -qm m --no-verify
     git -C "${r}" merge -q --no-commit --no-ff outra >/dev/null 2>&1
-    git -C "${r}" commit -q --no-edit >"${r}.b" 2>&1 || { grep -q LS-RODOU "${r}.b" && b=ok; }
-    git -C "${r}" merge --abort 2>/dev/null; echo n > "${r}/n"; git -C "${r}" add n
+    bash "$1" "${r}" update pin feat >"${r}.out" 2>&1 || rc=$?
+    [ "${rc}" = 4 ] && git -C "${r}" rev-parse -q --verify MERGE_HEAD >/dev/null && grep -q 'NÃO é o da onion/vendor' "${r}.out"; }
+  _pmc_m16 "${dc}" i && ri=0 || ri=1
+  sed 's|^  if \[ "${_mh}" != "${_vt}" \]; then$|  if false; then|' "${dc}" > "${base}/mut16"; _pmc_m16 "${base}/mut16" m && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m16) o commit durável recusa concluir um merge pendente alheio (rc 4)" "${dc}" "${base}/mut16" "${ri}" "${rm_}"
+  # (m17) o relatório do update mede o merge PENDENTE pelo índice, com a quebra por diretório (2ª passada, achado 5).
+  #       O mutante tira o ramo do MERGE_HEAD (o framework inteiro voltaria como «pendente», sem a quebra).
+  local adl="${helper%/*}/applied-delta.sh"
+  _pmc_m17() { local t="${base}/vb-$2/a" br; _pmc_vb "${vb}" "$2" ok >/dev/null; br="$(git -C "${t}" rev-parse --abbrev-ref HEAD)"
+    bash "$1" "${t}" "${br}" >"${t}.ad" 2>&1; grep -q 'merge PENDENTE): [1-9][0-9]* no merge pendente' "${t}.ad" && grep -q 'docs/meta-specs' "${t}.ad"; }
+  _pmc_m17 "${adl}" i17 && ri=0 || ri=1
+  sed 's|^if git -C "${W}" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then _to=(--cached)|if false; then _to=(--cached)|' "${adl}" > "${base}/mut17"
+  _pmc_m17 "${base}/mut17" m17 && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m17) o relatório do update mede o merge pendente pelo índice, por diretório" "${adl}" "${base}/mut17" "${ri}" "${rm_}"
+  # (m14) o lint-staged fica fora de TODO commit de merge (decisão do core): (A) concluir o merge da onion/vendor,
+  #       (B) concluir o merge de outra branch e (D) o merge automático pelo pre-merge-commit pulam, declarado com o sha;
+  #       (C) o commit comum roda o lint-staged. Mutante 1 liga o lint-staged no merge; mutante 2 o desliga no comum.
+  local pct="${helper%/*}/githook-pre-commit-onion.tpl"
+  _pmc_m14() { local r="${base}/m14-$2" a b c dd; mkdir -p "${r}/.githooks" "${r}/node_modules/.bin"
+    git -C "${r}" init -q -b feat; git -C "${r}" config core.hooksPath .githooks; cp "$1" "${r}/.githooks/pre-commit"; cp "${hook}" "${r}/.githooks/pre-merge-commit"
+    printf '#!/bin/sh\necho LS-RODOU >&2; exit 1\n' > "${r}/node_modules/.bin/lint-staged"; chmod +x "${r}/.githooks/"* "${r}/node_modules/.bin/lint-staged"
+    printf 'node_modules\n' > "${r}/.gitignore"; echo a > "${r}/a"; git -C "${r}" add -A; git -C "${r}" commit -qm a --no-verify
+    local x; for x in onion/vendor outra auto; do git -C "${r}" branch "${x}"; git -C "${r}" checkout -q "${x}"
+      echo "${x}" > "${r}/${x##*/}"; git -C "${r}" add -A; git -C "${r}" commit -qm "${x}" --no-verify; done
+    git -C "${r}" checkout -q feat; echo m > "${r}/m"; git -C "${r}" add m; git -C "${r}" commit -qm m --no-verify
+    git -C "${r}" merge -q --no-commit --no-ff onion/vendor >/dev/null 2>&1
+    git -C "${r}" commit -q --no-edit >"${r}.a" 2>&1 && grep -q "lint-staged pulado: commit de merge ($(git -C "${r}" rev-parse onion/vendor))" "${r}.a" && a=ok
+    git -C "${r}" merge -q --no-commit --no-ff outra >/dev/null 2>&1
+    git -C "${r}" commit -q --no-edit >"${r}.b" 2>&1 && grep -q "lint-staged pulado: commit de merge ($(git -C "${r}" rev-parse outra))" "${r}.b" && b=ok
+    git -C "${r}" merge -q --no-edit auto >"${r}.d" 2>&1 && grep -q "lint-staged pulado: commit de merge (em curso sobre HEAD" "${r}.d" && dd=ok
+    echo n > "${r}/n"; git -C "${r}" add n
     git -C "${r}" commit -qm n >"${r}.c" 2>&1 || { grep -q LS-RODOU "${r}.c" && c=ok; }
-    echo "${a:-x}${b:-x}${c:-x}"; }
-  local o14; o14="$(_pmc_m14 "${pct}" i)"; [ "${o14}" = okokok ] && ri=0 || ri=1
-  sed 's|^if \[ -n "${_onion_mh}" \] && \[ "${_onion_mh}" = "${_onion_vt}" \]; then$|if false; then|' "${pct}" > "${base}/mut14"
-  [ "$(_pmc_m14 "${base}/mut14" m)" = okokok ] && rm_=0 || rm_=1
-  _prove_mutation "pre-merge-commit: (m14) o lint-staged pula só no merge da onion/vendor, por sha, e roda no resto (${o14})" "${pct}" "${base}/mut14" "${ri}" "${rm_}"
+    echo "${a:-x}${b:-x}${dd:-x}${c:-x}"; }
+  local o14; o14="$(_pmc_m14 "${pct}" i)"; [ "${o14}" = okokokok ] && ri=0 || ri=1
+  sed 's#^if \[ -n "${ONION_PRE_MERGE_COMMIT:-}" \] || \[ -n "${_onion_mh}" \]; then$#if false; then#' "${pct}" > "${base}/mut14"
+  [ "$(_pmc_m14 "${base}/mut14" m)" = okokokok ] && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m14) o lint-staged pula em todo commit de merge, declarado com o sha (${o14})" "${pct}" "${base}/mut14" "${ri}" "${rm_}"
+  sed 's#^if \[ -n "${ONION_PRE_MERGE_COMMIT:-}" \] || \[ -n "${_onion_mh}" \]; then$#if true; then#' "${pct}" > "${base}/mut14b"
+  [ "$(_pmc_m14 "${base}/mut14b" n)" = okokokok ] && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m14b) num commit comum o lint-staged roda (a exceção não vaza)" "${pct}" "${base}/mut14b" "${ri}" "${rm_}"
   # (m10) o /meta:adopt trata o rc 15 (merge que falhou sem conflito) como PARE, e o helper diz o motivo
   local adoc="${REPO_ROOT}/.claude/commands/meta/adopt.md"
   _pmc_m10() { grep -q '\*\*exit 15\*\* = o merge FALHOU sem conflito.*PARE' "$1" && grep -q 'FALHOU sem conflito' "${vb}"; }
