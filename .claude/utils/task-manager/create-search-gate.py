@@ -41,7 +41,6 @@ RECEIPT_TTL_S = 24 * 3600
 CALL_TIMEOUT_S = 30
 MAX_TERMS = 5
 MAX_SHOW = 8
-GATE_FLAGS = ("--related", "--no-match")
 STOP = set("""
 a o os as um uma uns umas de do da dos das no na nos nas em ao aos à às por para pra com sem que se e ou mas
 não nao é ser foi como quando onde mais menos já ja até ate entre sobre depois antes isso este esta esse essa
@@ -132,6 +131,8 @@ def search_tm(kind, exe, terms, gaps):
             data = json.loads(r.stdout)
         except ValueError:
             raise RuntimeError(f"search.query «{t}» não devolveu JSON")
+        if not isinstance(data, dict):
+            raise RuntimeError(f"search.query «{t}» devolveu JSON que não é objeto")
         for h in (data.get("issues") or data.get("tasks") or []):
             n = norm_hit(h)
             if n["id"]:
@@ -175,8 +176,8 @@ def _grep_graphs(terms):
         raise RuntimeError(f"kg-corpus-grep saiu rc {r.returncode}: {r.stderr.strip()[:200]}")
     try:
         hits = json.loads(r.stdout).get("hits") or []
-    except ValueError:
-        raise RuntimeError("kg-corpus-grep não devolveu JSON")
+    except (ValueError, AttributeError):
+        raise RuntimeError("kg-corpus-grep não devolveu o JSON esperado")
     need = need_hits(len(terms))
     out = []
     for h in hits:
@@ -199,9 +200,24 @@ def load_receipt(path):
             r = json.load(fh)
     except (OSError, ValueError):
         return None
-    if time.time() - float(r.get("at", 0)) > RECEIPT_TTL_S:
-        return None
+    try:
+        if time.time() - float(r.get("at", 0)) > RECEIPT_TTL_S:
+            return None
+        if not all(isinstance(r.get(k), list) for k in ("terms", "task_manager", "graphs", "gaps")):
+            return None
+    except (AttributeError, TypeError, ValueError):
+        return None   # recibo corrompido vale como ausente: busca de novo
     return r
+
+
+def consume_receipt(path):
+    """O recibo vale para UMA criação: repetir o mesmo comando depois busca de novo (e acha o card que acabou de nascer)."""
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        die(f"não consegui consumir o recibo {path} ({e}); nada foi criado, para o recibo não valer duas vezes", 2)
 
 
 def search(provider, kind, exe, title):
@@ -221,9 +237,13 @@ def search(provider, kind, exe, title):
     rec = {"title": title, "provider": provider, "terms": terms, "at": time.time(),
            "task_manager": tm, "graphs": kg, "gaps": gaps}
     path = receipt_path(provider, title)
-    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(rec, fh)   # ASCII: título com byte inválido (surrogate) não derruba o recibo
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(rec, fh)   # ASCII: título com byte inválido (surrogate) não derruba o recibo
+    except OSError as e:
+        die(f"LACUNA: não consegui gravar o recibo da busca em {path} ({e}); sem recibo o --no-match não se prova. "
+            "Nada foi criado (falha fechada). Aponte XDG_STATE_HOME para um diretório gravável.", 2)
     return rec
 
 
@@ -256,10 +276,13 @@ def pop_flag(args, flag):
 
 
 def opt_value(args, name):
-    for i, a in enumerate(args[:-1]):
-        if a == name:
-            return i, args[i + 1]
-    return None, None
+    """Valor de --name. Repetida ou na forma --name=valor, recusa: o adapter fica com a última e o portão buscaria outra."""
+    hits = [i for i, a in enumerate(args[:-1]) if a == name]
+    if len(hits) > 1:
+        die(f"{name} repetida: passe uma só (o executável ficaria com a última e a busca com outra)", 2)
+    if any(a.startswith(name + "=") for a in args):
+        die(f"use {name} <valor>, não {name}=<valor>", 2)
+    return (hits[0], args[hits[0] + 1]) if hits else (None, None)
 
 
 def with_footer(args, footer):
@@ -286,9 +309,12 @@ def main():
     related, args = pop_flag(args, "--related")
     no_match, args = pop_flag(args, "--no-match")
     _, title = opt_value(args, "--title")
-    if not title or title.startswith("--"):
-        # sem título o executável dá o uso; o portão não tem o que buscar
+    opt_value(args, "--description")   # recusa a repetida antes de qualquer busca
+    if title is None:
+        # sem --title o executável dá o uso; não há o que criar, nem o que buscar
         os.execvp(*_exec(kind, exe, ["item.create", *args]))
+    if not title.strip() or title.startswith("--"):
+        die(f"--title sem valor (veio «{title}»): o título é o que a busca usa", 2)
     if related:
         ids = [x for v in related for x in re.split(r"[,\s]+", v) if x]
         bad = [x for x in ids if not ID_OK.match(x)]
@@ -299,7 +325,8 @@ def main():
             footer += f"\nBusca antes de abrir: {no_match[0]}"
         os.execvp(*_exec(kind, exe, ["item.create", *with_footer(args, footer)]))
     if no_match:
-        rec = load_receipt(receipt_path(provider, title))
+        rpath = receipt_path(provider, title)
+        rec = load_receipt(rpath)
         seen_before = rec is not None
         if not seen_before:
             rec = search(provider, kind, exe, title)
@@ -312,6 +339,7 @@ def main():
             footer += f"\nCandidatos vistos e descartados: {fmt(cands[:MAX_SHOW])}"
         for g in rec["gaps"]:
             footer += f"\nLacuna da busca: {g}"
+        consume_receipt(rpath)
         os.execvp(*_exec(kind, exe, ["item.create", *with_footer(args, footer)]))
     rec = search(provider, kind, exe, title)
     n_tm, n_kg = len(rec["task_manager"]), len(rec["graphs"])

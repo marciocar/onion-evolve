@@ -124,7 +124,7 @@ Siga estes passos para criar o PR:
    Esta é a cláusula que protege o propósito: sem ela, mais agentes ⇒ mais achados ⇒ mais ciclos ⇒
    mais espera, e o laço se expande em vez de fechar. O que é **do diff** cura aqui; o que é
    **pré-existente** ou **fora do escopo do card** vira fio próprio **com gatilho nomeado** — card novo no task
-   manager (`tm.sh item.create`) e PR próprio, nunca carona neste (SAC-1073: a cura de carona reabre a passada) —, declarado no resíduo — nunca devolvido
+   manager (`tm.sh item.create`, que busca antes e pede `--related` ou `--no-match`) e PR próprio, nunca carona neste (SAC-1073: a cura de carona reabre a passada) —, declarado no resíduo — nunca devolvido
    ao maestro como "não era meu" ([[core-owns-preexisting-defects]]).
 
    **Veredito de refutador é hipótese, não fato.** Verifique você mesmo os de maior consequência antes

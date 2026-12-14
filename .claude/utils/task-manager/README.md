@@ -134,6 +134,13 @@ só na memoria». O `tm.sh` passa todo `item.create` pelo `create-search-gate.py
   instalação sem o `kg-corpus-grep.sh` (só os cards). A lacuna vai no stderr e no corpo do card.
 - **Fora do portão:** `hierarchy.subtask_create` (a mãe é a relação); provedor `none` e provedor sem executável (o
   `tm.sh` sai rc 2 antes, nada é criado).
+- **O recibo vale uma criação:** o `--no-match` o consome ao criar; repetir o mesmo comando busca de novo e acha o
+  card que acabou de nascer. `--title` ou `--description` repetidos e `--title=valor` saem rc 2 (o executável ficaria
+  com o último valor e a busca com outro).
+- **O `--related` é declaração, não verificação:** o id passa pela forma, não pela existência; a prova é a linha no
+  corpo, auditável. Conferir que o id existe é passo seguinte.
+- **Custo:** uma chamada de `search.query` por termo (até 5). No Linear, ~1 s cada; no ClickUp, cada chamada varre a
+  lista inteira (o endpoint não filtra texto), e num workspace grande o teto de 30 s pode vencer: aí sai rc 2, lacuna.
 - **Limite:** a busca é por termo, não semântica. Relacionado que não divide palavra com o título não aparece
   (medido: o SAC-767 para o título do SAC-1231). O mercado (Linear, GitHub) sugere por embeddings e não bloqueia;
   o bloqueio com escape declarado é escolha nossa, porque o chamador é agente e o conselho falhou.

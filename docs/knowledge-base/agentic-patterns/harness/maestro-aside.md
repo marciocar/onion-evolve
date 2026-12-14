@@ -65,7 +65,7 @@ Cada marcador aponta o mecanismo **nativo do Claude Code** + o **mecanismo Onion
 | `dúvida:` | **`/btw`** — pergunta lateral efêmera enquanto trabalha (vê o contexto, não entra no histórico); `f` forka p/ ter ferramentas | — |
 | `corrige:` | **agora** → `Esc` (interrompe **mantendo** o trabalho) e reorienta · **depois** → `Enter` (ENFILEIRA; aplica na próxima fronteira de passo, custo-zero) | worklog: registrar a virada em `notes.md` |
 | `reforço:` | auto-memory `type: feedback` (frase verbatim + data) | aplicar já ao que está em curso; não é diário |
-| `nota:` | — | card via `tm.sh item.create` no dono certo (core ou sessão dona), número confirmado ao maestro; sem provider ou sem `tm.sh`, `notes.md` declarado ([worklog-protocol](../../concepts/worklog-protocol.md)) |
+| `nota:` | — | card via `tm.sh item.create` no dono certo, depois da busca nos cards e nos grafos que ele faz (`--related` ou `--no-match`) (core ou sessão dona), número confirmado ao maestro; sem provider ou sem `tm.sh`, `notes.md` declarado ([worklog-protocol](../../concepts/worklog-protocol.md)) |
 | `guarda:` | **auto-memory** ("lembre que…" → grava em `~/.claude/projects/<proj>/memory/`); `/memory` p/ navegar | `/meta:diary` (aprendizado, com `conflict_class`+`review_after`); [session-memory-lifecycle](../../concepts/session-memory-lifecycle.md) |
 | `+etapa:` | TodoWrite / plano | `STATE.md` bloco `NEXT` / `plan.md` |
 | `-etapa:` | — | `STATE.md` `NEXT` (propor remoção) |
