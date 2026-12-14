@@ -39551,6 +39551,56 @@ PMC_PY
   sed 's|git ${_gcc\[@\]+"${_gcc\[@\]}"} -C "${DEST}" commit ${_nv\[@\]+"${_nv\[@\]}"}|git "${_gcc[@]}" -C "${DEST}" commit "${_nv[@]}"|' "${dc}" > "${base}/mut19"
   _pmc_m19 "${base}/mut19" && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m19) a linha do commit durável expande os arrays vazios na forma segura do bash 3.2/4.3" "${dc}" "${base}/mut19" "${ri}" "${rm_}"
+  # Passada final do SAC-1023 (a que leu a branch inteira): nada no fluxo do --update pode concluir ou apagar o merge
+  # pendente, e o pre-merge-commit não roda pre-commit de terceiro. Os mutantes são feitos por python (troca exata).
+  _pmc_mut() { python3 -I -c 'import sys; s=open(sys.argv[1],encoding="utf-8").read(); o=sys.argv[3]; assert s.count(o)==1, o; open(sys.argv[2],"w",encoding="utf-8").write(s.replace(o,sys.argv[4]))' "$@"; }
+  # (m20) re-rodar o --update com o merge pendente PARA (rc 2) e o MERGE_HEAD fica (o checkout o apagava calado)
+  _pmc_m20() { local t="${base}/vb-$2/a" c="${base}/vb-$2/c" ib rc=0; [ "$(_pmc_vb "$1" "$2" ok)" = "0 MH spec v2" ] || return 1
+    ib="$(git -C "${t}" rev-parse --abbrev-ref HEAD)"
+    bash "$1" update "${t}" "${c}" "$(git -C "${c}" rev-parse --short=12 HEAD)" "${ib}" >"${t}.rr" 2>&1 || rc=$?
+    [ "${rc}" = 2 ] && git -C "${t}" rev-parse -q --verify MERGE_HEAD >/dev/null && grep -q 'merge PENDENTE' "${t}.rr"; }
+  _pmc_m20 "${vb}" i20 && ri=0 || ri=1
+  _pmc_mut "${vb}" "${base}/mut20" '  if git -C "$T" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+    echo "ERRO: há um merge PENDENTE' '  if false; then
+    echo "ERRO: há um merge PENDENTE'
+  cp "${base}/mut20" "${adc}/vendor-branch.sh"; _pmc_m20 "${adc}/vendor-branch.sh" m20 && rm_=0 || rm_=1; cp "${vb}" "${adc}/vendor-branch.sh"
+  _prove_mutation "pre-merge-commit: (m20) re-rodar o --update com o merge pendente para rc 2 sem apagar o MERGE_HEAD" "${vb}" "${base}/mut20" "${ri}" "${rm_}"
+  # (m21) a prova de vida do gate recusa com merge pendente: o commit-sonda + reset --soft o concluía e apagava
+  local vg="${REPO_ROOT}/ops/verify-adopter-gate.sh"
+  _pmc_m21() { local t="${base}/vb-$2/a" rc=0; [ "$(_pmc_vb "${vb}" "$2" ok)" = "0 MH spec v2" ] || return 1
+    bash "$1" "${t}" >"${t}.vr" 2>&1 || rc=$?; [ "${rc}" != 0 ] && git -C "${t}" rev-parse -q --verify MERGE_HEAD >/dev/null; }
+  _pmc_m21 "${vg}" i21 && ri=0 || ri=1
+  _pmc_mut "${vg}" "${base}/mut21" 'if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+  echo "✗ há um merge PENDENTE' 'if false; then
+  echo "✗ há um merge PENDENTE'
+  _pmc_m21 "${base}/mut21" m21 && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m21) a prova de vida do gate recusa com merge pendente e o MERGE_HEAD fica" "${vg}" "${base}/mut21" "${ri}" "${rm_}"
+  # (m21b) o instalador ADIA a prova com merge pendente (rc 0), em vez de falhar a adoção
+  _pmc_m21b() { local t="${base}/vb-$2/a" rc=0; [ "$(_pmc_vb "${vb}" "$2" ok)" = "0 MH spec v2" ] || return 1
+    mkdir -p "${t}/.claude/validation"; printf '#!/bin/sh\nexit 0\n' > "${t}/.claude/validation/lint-artifacts.sh"  # passa do «alvo sem lint»
+    bash "$1" "${t}" >"${t}.ir" 2>&1 || rc=$?
+    [ "${rc}" = 0 ] && grep -q 'merge PENDENTE no alvo' "${t}.ir" && git -C "${t}" rev-parse -q --verify MERGE_HEAD >/dev/null; }
+  _pmc_m21b "${helper}" i21b && ri=0 || ri=1
+  _pmc_mut "${helper}" "${base}/mut21b" 'if git -C "${DEST}" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+  # o --update' 'if false; then
+  # o --update'
+  cp "${base}/mut21b" "${adc}/install-onion-githook.sh"; _pmc_m21b "${adc}/install-onion-githook.sh" m21b && rm_=0 || rm_=1
+  cp "${helper}" "${adc}/install-onion-githook.sh"
+  _prove_mutation "pre-merge-commit: (m21b) o instalador adia a prova de vida com merge pendente, rc 0" "${helper}" "${base}/mut21b" "${ri}" "${rm_}"
+  # (m22) pre-commit ATIVO de terceiro: o pre-merge-commit do Onion vai para o sidecar (o novo e o já instalado)
+  _pmc_m22() { local d="${base}/m22-$2"; mkdir -p "${d}/n/.githooks" "${d}/o/.githooks"; git -C "${d}/n" init -q; git -C "${d}/o" init -q
+    printf '#!/bin/sh\nnpx prettier --write .\n' | tee "${d}/n/.githooks/pre-commit" > "${d}/o/.githooks/pre-commit"
+    cp "${tpl}" "${d}/o/.githooks/pre-merge-commit"
+    bash "$1" "${d}/n" >/dev/null 2>&1; bash "$1" "${d}/o" >/dev/null 2>&1
+    [ ! -e "${d}/n/.githooks/pre-merge-commit" ] && [ -x "${d}/n/.githooks/pre-merge-commit.onion" ] \
+      && [ ! -e "${d}/o/.githooks/pre-merge-commit" ] && [ -x "${d}/o/.githooks/pre-merge-commit.onion" ]; }
+  _pmc_m22 "${helper}" i && ri=0 || ri=1
+  _pmc_mut "${helper}" "${base}/mut22" 'elif [ -f "${HOOK}" ] && ! grep -qF "${ONION_MARK}" "${HOOK}" 2>/dev/null; then
+  # O pre-commit ATIVO' 'elif false; then
+  # O pre-commit ATIVO'
+  cp "${base}/mut22" "${adc}/install-onion-githook.sh"; _pmc_m22 "${adc}/install-onion-githook.sh" m && rm_=0 || rm_=1
+  cp "${helper}" "${adc}/install-onion-githook.sh"
+  _prove_mutation "pre-merge-commit: (m22) pre-commit ativo de terceiro leva o pre-merge-commit do Onion para o sidecar" "${helper}" "${base}/mut22" "${ri}" "${rm_}"
   # (m18) merge da onion/vendor com arquivo ainda em CONFLITO: o commit durável recusa rc 4 e não grava marcadores
   #       (3ª passada, A2: sem a checagem o `git add` stagearia os marcadores e o commit sairia rc 0). Mutante: if false.
   _pmc_m18() { local r="${base}/m18-$2" rc=0; mkdir -p "${r}/.claude"; git -C "${r}" init -q -b feat

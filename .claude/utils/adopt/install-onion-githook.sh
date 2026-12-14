@@ -96,6 +96,16 @@ MHOOK="${HOOKDIR}/pre-merge-commit"
 MMARK='Onion — pre-merge-commit hook NATIVO'
 if [ ! -f "${MTPL}" ]; then
   echo "AVISO: template do pre-merge-commit não encontrado (${MTPL}) — merge sem conflito segue sem gate." >&2
+elif [ -f "${HOOK}" ] && ! grep -qF "${ONION_MARK}" "${HOOK}" 2>/dev/null; then
+  # O pre-commit ATIVO é de terceiro (sidecar no (1)): o pre-merge-commit do Onion rodaria ELE em todo merge limpo,
+  # e um pre-commit que formata pararia todo git merge. Vai para o sidecar junto (passada final do SAC-1023).
+  if [ -f "${MHOOK}" ] && grep -qF "${MMARK}" "${MHOOK}" 2>/dev/null; then
+    mv "${MHOOK}" "${MHOOK}.onion" 2>/dev/null
+  else
+    cp "${MTPL}" "${MHOOK}.onion" 2>/dev/null
+  fi
+  chmod +x "${MHOOK}.onion" 2>/dev/null
+  echo "Onion: o pre-commit ativo é de terceiro — o pre-merge-commit do Onion fica como pre-merge-commit.onion (merge manual, junto do pre-commit.onion)." >&2
 elif [ -f "${MHOOK}" ] && cmp -s "${MTPL}" "${MHOOK}" 2>/dev/null; then
   echo "Onion: .githooks/pre-merge-commit já é o template Onion (no-op)." >&2
 elif [ -f "${MHOOK}" ] && ! grep -qF "${MMARK}" "${MHOOK}" 2>/dev/null; then
@@ -151,6 +161,13 @@ if [ ! -f "${DEST}/.claude/validation/lint-artifacts.sh" ]; then
 fi
 if ! git -C "${DEST}" rev-parse HEAD >/dev/null 2>&1; then
   echo "Onion: alvo sem commits — gate instalado, prova ADIADA (o commit-sonda exige um HEAD)." >&2
+  exit 0
+fi
+
+if git -C "${DEST}" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+  # o --update deixa o merge da onion/vendor PENDENTE (SAC-1023); a sonda o concluiria e apagaria. O commit durável
+  # que conclui o merge roda o gate de verdade, e a prova se faz no próximo install.
+  echo "Onion: merge PENDENTE no alvo — gate instalado, prova ADIADA (o commit-sonda concluiria o merge). O commit durável roda o gate." >&2
   exit 0
 fi
 
