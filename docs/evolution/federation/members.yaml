@@ -1196,6 +1196,34 @@ members:
       diary_classifications_shared: []
       exposes_downstream: []
 
+  - id: onion-vps-vikunja
+    name: onion-vps-vikunja (repo de serviço da VPS, Vikunja self-hosted, a janela dos cards)
+    role: standalone
+    kind: method                # provisório: não há kind para repo de serviço sem vendor (lacuna L7)
+    class: internal             # serviço do próprio Onion: nome público, fora da varredura de nome de cliente (SAC-569)
+    # nasce no padrão de nomes (D_ECOSYSTEM_NAMING_PATTERN_1127): serviço da VPS é onion-vps-<serviço>, sem alias.
+    # A ponte kg→Vikunja é código nosso e fica no core (task manager); aqui só a instalação e a operação.
+    # Deploy BLOQUEADO por CPU e disco (C_VIKUNJA_DEPLOY_BLOCKED_ON_CPU_DISK, tm-kg-provider-2026-12.kg.yaml).
+    owner_session: onion-vps-ops # a sessão dona merja o PR deste repo pelo caminho verificado (D_SERVICE_REPOS_OWNER_VPS_OPS_1120)
+    sponsor: maestro
+    parent: onion-evolve
+    remote: https://github.com/marciocar/onion-vps-vikunja (privado)
+    local_path: /home/marcio/onion-vps-vikunja
+    onion_version: n/a          # não vendoriza o framework (sem .claude/)
+    integration_branch: main    # a main ainda não existe: o 1º commit foi para docs/initial-readme (a guarda barra o push na main de repo alheio)
+    adopted_at: 2026-12-14      # data do registro; não houve adoção
+    mode: greenfield
+    personality_summary: "Repo de serviço da VPS (Vikunja self-hosted, AGPL, um processo com SQLite): a janela dos cards do Onion, inclusive no celular, com a fonte no grafo (provider kg, SAC-881). Endereço planejado task.onionevolve.com (Caddy na frente de 127.0.0.1:3456; DNS, vhost e deploy bloqueados). Dono: a sessão onion-vps-ops."
+    specializations: [servico-vps]
+    personality_last_sync: 2026-12-14
+    trust:
+      can_receive_from: [onion-evolve]
+      can_advise_to: [onion-evolve]
+      can_correct_to: []
+      diary_readable_by: []
+      diary_classifications_shared: []
+      exposes_downstream: []
+
   - id: onion-messaging
     # Registro no MESMO dia da adoção (2026-11-06): registrar é ato de segurança — a REGRA 36 ignora o
     # prefixo `onion-`, e só o registro protege um repo assim [[vendor-scrub-blind-spot]].
