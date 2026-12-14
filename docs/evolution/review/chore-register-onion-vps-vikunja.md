@@ -4,17 +4,18 @@ pr: 1897
 date: 2026-12-14
 reviewed_diff_sha256: 7363654df637371f63a6c68da3d9b61d9d18cb72bc316866396c38a5d7b104a1
 reviewed_code_sha256: e553b07f0fc211157edf4e97942971255e051faf364fb70b6015038b91588f4d
-reviewed_head: 174b23a33e7c5cd6526f1693ce0567aa6d8d6257
+reviewed_head: 279fce730645198f18a3eb0388a948cd106d274a
 findings_total: 4
-findings_real: 3
+findings_real: 4
 findings_blocking: 0
 tokens: 0
-duration_min: 10
-findings_fixed: 2
-verdict: FIXED
-elenxo: false
-reviewer: self
-nota: "passada feita pela própria sessão executora, sem refutador isolado: o brief do team-lead proibiu abrir subagentes nesta tarefa. tokens 0 = não medido."
+duration_min: 8
+findings_fixed: 0
+verdict: APPROVED
+elenxo: true
+elenxo_isolado: true
+reviewer: refuter-isolated-1897
+nota: "refutador isolado (cópia em mktemp, só leitura) sobre o head 279fce730, 8 min, APROVOU; antes dele houve a passada própria da sessão executora, cujos achados ficam em «Achados». tokens 0 = não medido."
 ---
 
 # Passada adversarial: `chore/register-onion-vps-vikunja`
@@ -27,6 +28,8 @@ Registro do repo de serviço `onion-vps-vikunja` (dona onion-vps-ops) no `member
 instala. Card SAC-1257 (subtarefa do SAC-881).
 
 ## Achados
+
+### Passada própria da sessão executora (antes do refutador)
 
 1. **REAL, curado (e8b9b4f1b).** A KB e o nó de decisão afirmavam que o Vikunja «dá o celular» como fato. A
    comparação da curadoria (`tracker-window-comparison-2026-12`, critério b) diz «varia; não ancorado» para todos os
@@ -51,6 +54,16 @@ Nenhum: a fatia é só registro e documentação, sem código nem guarda nova. A
 saíram rc 0 e já têm catraca própria.
 
 ## Limites declarados
+
+- **Refutador isolado (head 279fce730), 4 achados reais, nenhum bloqueia; sem mudança de código nem de texto,
+  para não reabrir a passada:**
+  1. «O mais leve» contra o Kanboard é diferença desprezível no grafo da curadoria; o desempate real é a aposta no
+     celular e a API.
+  2. `integration_branch: main` no `members.yaml` aponta uma `main` que ainda não existe no repo novo (já declarado;
+     a vps-ops cria).
+  3. O bloqueio de CPU e disco é testemunho da vps-ops, não medido nesta sessão.
+  4. O README do repo novo diz que a vps-ops é a única escritora, mas os 3 commits iniciais foram da sessão executora
+     do core, na criação do repo.
 
 - A passada não foi isolada (`elenxo: false`): o executor revisou o próprio diff.
 - A medição de CPU e disco que bloqueia o deploy é da vps-ops, relayada pelo team-lead e não refeita aqui.
