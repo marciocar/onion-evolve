@@ -1,0 +1,39 @@
+---
+branch: feat/hourly-training-diary
+pr: pendente
+date: 2026-12-14
+reviewed_diff_sha256: pendente
+reviewed_head: f77135aac
+findings_total: 3
+findings_real: 3
+findings_blocking: 0
+tokens: 0
+duration_min: 0
+findings_fixed: 3
+verdict: FIXED
+elenxo: false
+reviewer: "autor (a sessão que escreveu o código); SEM refutador isolado nesta passada"
+nota: "Passada do próprio autor, declarada: não houve Elenxo nem refutador isolado (o team-lead pede a passada isolada depois). tokens e duration_min = 0: não medidos. A bancada local (famílias diary_beat e baton_pulse) NÃO rodou verde: o load-lease estourou o teto 5 vezes com o PSI de CPU entre 44 e 83% (roubo do provedor, SAC-1156); o juiz da bancada é o CI deste PR. Testes à mão do diary-beat.sh: grava, mesma hora, sem mudança, mudança, vazamento recusado (rc 1, sem temporário), source URN e time entre aspas."
+---
+
+# Passada adversarial: `feat/hourly-training-diary`
+
+## O que muda
+
+A batida da batuta (`baton-pulse.sh --diary`) grava o diário de hora em hora (SAC-1261, fatia 1): o `diary-beat.sh` lê o TSV do mesmo pulso, mede o git e grava no máximo 1 nó `evidence` por hora, só com mudança, num grafo por mês fora do repo, depois da varredura de vazamento das portas, do contrato e do radar. O bloco do `--tsv` do pulso virou a função `emit_tsv`.
+
+## Achados
+
+1. O mutante (f) da bancada trocava só metade da condição: a regex da linha sha seguia recusando, e o mutante não provaria nada. Curado: a âncora passou a ser o `die` do TSV incompleto.
+2. O `x_event.source` derivava da instância (nome da pasta do repo), fora do perfil do kg-ssot. Curado: `urn:onion:baton:hourly` fixo, mais o gate do perfil e o caso (h) com mutante.
+3. O rótulo do nó da espiada passava de 280 caracteres (SHOULD do contrato). Curado no rebase.
+
+## Mutantes
+
+Família `diary_beat`, de (a) a (h), cada caso com cópia limpa como controle positivo e um mutante: specversion removido, checagem da hora desligada, impressão digital ignorada, regex do (#N) quebrada, varredura removida, linha sha ignorada, varredura forçada sem registro, source virando caminho. Na `baton_pulse`, o caso (c2) com o mutante que tira a chamada `_diary_section`. Nenhum rodou verde localmente; o juiz é o CI.
+
+## Limites declarados
+
+- Sem passada isolada nem Elenxo nesta rodada.
+- Ainda não se provou que a saída do `--tsv` ficou igual depois da refatoração: a família `baton_pulse` no CI é a prova.
+- O diário mede a ref local `origin/main` (sem fetch).
