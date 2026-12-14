@@ -12,7 +12,8 @@ Guarantees (each one has a case in run_scene_selftests):
   - serves a fixed allowlist of files from viewer/, never a path taken from the URL;
   - /api/state?rev=<rev> answers {"same": true} when nothing changed (conditional polling).
 
-Routes: / (viewer), /scene.js, /scene.css, /api/scene (rooms, stations, states, actor titles), /api/state.
+Routes: / (2D viewer), /3d (3D viewer, falls back to / without WebGL), /scene.js, /scene3d.js, /scene.css,
+/api/scene (rooms, stations, states, actor titles), /api/state.
 """
 import hashlib
 import http.server
@@ -33,6 +34,8 @@ STATIC = {
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/scene.js": ("scene.js", "text/javascript; charset=utf-8"),
     "/scene.css": ("scene.css", "text/css; charset=utf-8"),
+    "/3d": ("index3d.html", "text/html; charset=utf-8"),
+    "/scene3d.js": ("scene3d.js", "text/javascript; charset=utf-8"),
 }
 CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"
 
