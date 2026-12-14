@@ -522,7 +522,7 @@ _linear_archive_section() {
 # varredura de vazamento das portas, do contrato e do radar. O rc do pulso NÃO muda por falha do diário, mas a falha sai
 # numa linha. No --quiet, «sem mudança» e «hora já gravada» calam; gravou, recusou ou não julgou fala.
 _diary_section() {
-  [ "${DIARY}" = 1 ] || return 0
+  [ "${DIARY}" = 1 ] && [ "${_rc}" = 0 ] || return 0   # pulso que falhou não alimenta o diário
   _dbs="${HERE}/diary-beat.sh"
   [ -f "${_dbs}" ] || { printf '\n## Diário de hora em hora\n- NÃO GRAVADO: %s ausente\n' "diary-beat.sh"; return 0; }
   [ -s "${BATON_TSV_OUT}" ] || { printf '\n## Diário de hora em hora\n- NÃO GRAVADO: o pulso não gravou o TSV (%s)\n' "${BATON_TSV_OUT}"; return 0; }
@@ -1782,54 +1782,54 @@ if record == '1':
         gaps.append(f'--record NÃO gravou ({tilde(rec_p)}): {e}')
 
 def tsvc(x): return str(x).replace('\t', ' ').replace('\n', ' ')
-# o bloco do --tsv é uma função de fluxo (SAC-1261): o --tsv a imprime e sai; o --diary a grava num arquivo para o
-# diary-beat.sh, no MESMO pulso, sem uma 2ª rodada de ~37 s. A saída do --tsv é a mesma de antes, byte a byte.
-def emit_tsv(out):
-    def _p(*a): print(*a, file=out)
-    _p('kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail')
-    for o in DISPATCH: _p('\t'.join(tsvc(x) for x in ('dispatch', o[2], o[4], o[0], '', '', o[1], dline(o))))
-    for x in LADDER: _p('\t'.join(tsvc(v) for v in ('escalate', x[1], x[0], x[4], '', '', f'P{x[3] or "-"}', lline(x))))
+# o --diary (SAC-1261) grava as MESMAS linhas do --tsv num arquivo para o diary-beat.sh, no MESMO pulso, sem uma 2ª
+# rodada de ~37 s: o stdout é desviado para o arquivo só durante o bloco. O bloco do --tsv segue intacto, byte a byte.
+_tsv_out = '' if fmt == '--tsv' else os.environ.get('BATON_TSV_OUT', '')
+_real_stdout = sys.stdout
+if _tsv_out:
+    try:
+        sys.stdout = open(_tsv_out, 'w', encoding='utf-8')
+    except OSError as e:
+        print(f'baton-pulse --diary: o TSV para o diário NÃO foi gravado: {e}', file=sys.stderr); _tsv_out = ''
+if fmt == '--tsv' or _tsv_out:
+    print('kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail')
+    for o in DISPATCH: print('\t'.join(tsvc(x) for x in ('dispatch', o[2], o[4], o[0], '', '', o[1], dline(o))))
+    for x in LADDER: print('\t'.join(tsvc(v) for v in ('escalate', x[1], x[0], x[4], '', '', f'P{x[3] or "-"}', lline(x))))
     for s in sess_sorted:
-        _p('\t'.join(tsvc(x) for x in ('session', s['sid'], s['cls'], os.path.basename(s['cwd']), '' if s['idle_for'] is None else mins(s['idle_for']),
+        print('\t'.join(tsvc(x) for x in ('session', s['sid'], s['cls'], os.path.basename(s['cwd']), '' if s['idle_for'] is None else mins(s['idle_for']),
               len(s['queue']), '+'.join(s['src']), f'{s["name"]} · {s["note"]} · rótulo {"/".join(s["labels"]) or "—"}' + (f' · batuta-de-projeto: {"sim" if s["grant"][1] else "não"} ({s["grant"][0]}, por {s["grant"][2]})' if s.get('grant') else '') + f' · fila: {"; ".join(s["queue"]) or "—"}' + f' · backlog: {"; ".join(c for c, _ in s.get("backlog", [])) or "—"}')))
-    for o, v in sorted(orphan_queue.items()): _p(f'orphan_queue\t{tsvc(o)}\t-\t-\t\t{len(v)}\tgrafo\t' + tsvc('; '.join(n for _, n, _ in v)))
-    for p in prs: _p('\t'.join(tsvc(x) for x in ('pr', p['ref'], 'CI_' + p['ci'].upper().replace(' ', '_'), p['branch'], '' if p['age'] is None else mins(p['age']), '', 'decide-census', p['state'])))
-    for t in threads: _p('\t'.join(tsvc(x) for x in ('thread', t['ref'], 'STOPPED' if t['stopped'] else 'MOVING', t['path'], '', '', 'decide-census', f'{t["label"]} · {t["state"]} · {t["actor"]}')))
-    for a in AG: _p('\t'.join(tsvc(x) for x in ('agent', a['aid'], a['cls'], a['sid'], '', '', a['rel'], f'{a["desc"] or "—"} · {a["note"]} · pendente: {a["cmd"] or "—"}')))
-    for p in PIECES: _p('\t'.join(tsvc(x) for x in ('piece', p['id'], p['cls'], os.path.basename(str(p['lp'] or '')), '', '', p['osrc'],
+    for o, v in sorted(orphan_queue.items()): print(f'orphan_queue\t{tsvc(o)}\t-\t-\t\t{len(v)}\tgrafo\t' + tsvc('; '.join(n for _, n, _ in v)))
+    for p in prs: print('\t'.join(tsvc(x) for x in ('pr', p['ref'], 'CI_' + p['ci'].upper().replace(' ', '_'), p['branch'], '' if p['age'] is None else mins(p['age']), '', 'decide-census', p['state'])))
+    for t in threads: print('\t'.join(tsvc(x) for x in ('thread', t['ref'], 'STOPPED' if t['stopped'] else 'MOVING', t['path'], '', '', 'decide-census', f'{t["label"]} · {t["state"]} · {t["actor"]}')))
+    for a in AG: print('\t'.join(tsvc(x) for x in ('agent', a['aid'], a['cls'], a['sid'], '', '', a['rel'], f'{a["desc"] or "—"} · {a["note"]} · pendente: {a["cmd"] or "—"}')))
+    for p in PIECES: print('\t'.join(tsvc(x) for x in ('piece', p['id'], p['cls'], os.path.basename(str(p['lp'] or '')), '', '', p['osrc'],
               f'dono {p["owner"]} · sponsor {p["sponsor"] or "—"} · {p["note"]}' + (f' · arranque: {p["card"]}' if p['card'] else ''))))
-    for c, p, note, cure in HY: _p('\t'.join(tsvc(x) for x in ('hygiene', p['sid'] if p else '-', c, os.path.basename(p['cwd']) if p else '-', '', '', '/proc',
+    for c, p, note, cure in HY: print('\t'.join(tsvc(x) for x in ('hygiene', p['sid'] if p else '-', c, os.path.basename(p['cwd']) if p else '-', '', '', '/proc',
               f'{note} · cura: {cure}')))
-    for c, w, b, note in CYC: _p('\t'.join(tsvc(x) for x in ('cycle', b, c, w, '', '', 'cycle-classify', note)))
-    for r in signals: _p(f'signal\t{tsvc(r.get("ref"))}\t-\t-\t\t\tdecide-census\t{tsvc(r.get("label"))}')
-    for x in ALARMS: _p('\t'.join(tsvc(v) for v in ('alarm', x[0], x[1], '-', '', '', 'alarms', x[2])))
-    if not alarms_measured: _p('alarm\t-\tUNMEASURED\t-\t\t\talarms\t' + tsvc(alarm_dir))
-    _p(f'maestro\tasks\t-\t-\t\t{sum(1 for a in asks if a["live"])}\tmaestro-ask\tvencidas {sum(1 for a in asks if not a["live"])}')
-    _p(f'maestro\tseal_candidates\t-\t-\t\t{len(seals)}\tdecide-census\tcheckpoints {len(checkpoints)} · nós open owner:maestro {len(owned.get("maestro", []))}')
-    _p(f'load\t-\t-\t-\t\t\t/proc/loadavg+lease\t{tsvc(load_line)}')
-    _p(f'config_dirs\t-\t-\t-\t\t{len(CFG)}\t{tsvc(cfg_src)}\t' + tsvc(', '.join(tilde(c) for c, _, _ in CFG) or '—'))
-    _p(f'backlog\t-\t{"MEASURED" if backlog_ok else "UNMEASURED"}\t-\t\t{sum(len(v) for v in BACKLOG.values())}\t{tsvc(bl_src)}\t'
+    for c, w, b, note in CYC: print('\t'.join(tsvc(x) for x in ('cycle', b, c, w, '', '', 'cycle-classify', note)))
+    for r in signals: print(f'signal\t{tsvc(r.get("ref"))}\t-\t-\t\t\tdecide-census\t{tsvc(r.get("label"))}')
+    for x in ALARMS: print('\t'.join(tsvc(v) for v in ('alarm', x[0], x[1], '-', '', '', 'alarms', x[2])))
+    if not alarms_measured: print('alarm\t-\tUNMEASURED\t-\t\t\talarms\t' + tsvc(alarm_dir))
+    print(f'maestro\tasks\t-\t-\t\t{sum(1 for a in asks if a["live"])}\tmaestro-ask\tvencidas {sum(1 for a in asks if not a["live"])}')
+    print(f'maestro\tseal_candidates\t-\t-\t\t{len(seals)}\tdecide-census\tcheckpoints {len(checkpoints)} · nós open owner:maestro {len(owned.get("maestro", []))}')
+    print(f'load\t-\t-\t-\t\t\t/proc/loadavg+lease\t{tsvc(load_line)}')
+    print(f'config_dirs\t-\t-\t-\t\t{len(CFG)}\t{tsvc(cfg_src)}\t' + tsvc(', '.join(tilde(c) for c, _, _ in CFG) or '—'))
+    print(f'backlog\t-\t{"MEASURED" if backlog_ok else "UNMEASURED"}\t-\t\t{sum(len(v) for v in BACKLOG.values())}\t{tsvc(bl_src)}\t'
           + tsvc(f'prontos por dono: {", ".join(f"{k} {len(v)}" for k, v in sorted(BACKLOG.items())) or "—"} · fora de estado pronto: {backlog_skipped} · espera declarada: cards {backlog_wait}, nós {node_wait} · adiantáveis: {len(ADV)} · dono sem sessão: {", ".join(backlog_orphan) or "—"}'))
-    _p(f'agent_slots\t{tsvc(self_sid[:8] if self_sid else "-")}\t{"MEASURED" if slots is not None else "UNMEASURED"}\t-\t\t{"" if slots is None else slots}\tAGENT_CAP_DEFAULT\t{tsvc(slots_note)}')
-    for o in OFFERS: _p('\t'.join(tsvc(x) for x in ('offer', o[2], o[4], o[0], '', '', o[1], o[3] + (f' · adiantável (prevista {o[6]})' if o[6] else ''))))
-    _p(f'stale_beacons\t-\t-\t-\t\t{len(stale_traces)}\tfarol\trastro fora do TTL, sem peer')
-    for e in events: _p(f'change\t-\t-\t-\t\t\tsince\t{tsvc(e)}')
-    for g in gaps: _p(f'gap\t-\t-\t-\t\t\t-\t{tsvc(g)}')
-    for w in warns: _p(f'warn\t-\t-\t-\t\t\t-\t{tsvc(w)}')
+    print(f'agent_slots\t{tsvc(self_sid[:8] if self_sid else "-")}\t{"MEASURED" if slots is not None else "UNMEASURED"}\t-\t\t{"" if slots is None else slots}\tAGENT_CAP_DEFAULT\t{tsvc(slots_note)}')
+    for o in OFFERS: print('\t'.join(tsvc(x) for x in ('offer', o[2], o[4], o[0], '', '', o[1], o[3] + (f' · adiantável (prevista {o[6]})' if o[6] else ''))))
+    print(f'stale_beacons\t-\t-\t-\t\t{len(stale_traces)}\tfarol\trastro fora do TTL, sem peer')
+    for e in events: print(f'change\t-\t-\t-\t\t\tsince\t{tsvc(e)}')
+    for g in gaps: print(f'gap\t-\t-\t-\t\t\t-\t{tsvc(g)}')
+    for w in warns: print(f'warn\t-\t-\t-\t\t\t-\t{tsvc(w)}')
     # a medida das sessões como DADO de máquina (SAC-615): o --snapshot lê esta linha (nunca a prosa das lacunas) para
     # gravar o retrato degradado (rc=3). DEGRADED = sem a lista de peers do harness ou com a parada por ordem ilegível.
     _sm_why = [w for w, bad in (('lista de peers não lida', not peers_ok), ('parada por ordem ilegível', park_unknown)) if bad]
-    _p(f'measure\tsessions\t{"DEGRADED" if _sm_why else "MEASURED"}\t-\t\t\t-\t' + tsvc('; '.join(_sm_why) or '—'))
-    _p(f'sha\t{sha}\t-\t-\t\t\t-\t{"changed" if changed else "unchanged"}')
-if fmt == '--tsv':
-    emit_tsv(sys.stdout)
-    sys.exit(0)
-_tsv_out = os.environ.get('BATON_TSV_OUT', '')
-if _tsv_out:
-    try:
-        with open(_tsv_out, 'w', encoding='utf-8') as _fh: emit_tsv(_fh)
-    except OSError as e:
-        print(f'baton-pulse --diary: o TSV para o diário NÃO foi gravado: {e}', file=sys.stderr)
+    print(f'measure\tsessions\t{"DEGRADED" if _sm_why else "MEASURED"}\t-\t\t\t-\t' + tsvc('; '.join(_sm_why) or '—'))
+    print(f'sha\t{sha}\t-\t-\t\t\t-\t{"changed" if changed else "unchanged"}')
+    if not _tsv_out:
+        sys.exit(0)
+    sys.stdout.close(); sys.stdout = _real_stdout
 
 head = f'baton-pulse · {iso(now)} · sha {sha}'
 cls_line = (' · '.join(f'{c} {cnt[c]}' for c in CLASSES)) if sessions_measured else 'sessões NÃO MEDIDAS (nenhuma fonte legível): não é zero'
@@ -1949,4 +1949,4 @@ if since_ts is not None:
     if not events: print('- nenhum evento datado')
 print(f'\nsha do estado: `{sha}` (passe --last-sha {sha} na próxima batida)')
 PY
-_rc=$?; if [ "${FMT}" = "--markdown" ] && [ -f "${HERE}/memory-mechanism-check.sh" ]; then _mma=(--summary); [ "${QUIET}" = "1" ] && _mma+=(--if-changed "${_bsd}/memory-check.last"); _mm="$(bash "${HERE}/memory-mechanism-check.sh" "${_mma[@]}" 2>&1 | head -1)"; [ -n "${_mm}" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "${_mm}"; fi; _pr_queue_section; _linear_archive_section; [ "${_rc}" = 0 ] && _diary_section; exit "${_rc}"  # SAC-597: a batida testa o grafo dos princípios; no --quiet do /loop, só quando o resumo muda
+_rc=$?; if [ "${FMT}" = "--markdown" ] && [ -f "${HERE}/memory-mechanism-check.sh" ]; then _mma=(--summary); [ "${QUIET}" = "1" ] && _mma+=(--if-changed "${_bsd}/memory-check.last"); _mm="$(bash "${HERE}/memory-mechanism-check.sh" "${_mma[@]}" 2>&1 | head -1)"; [ -n "${_mm}" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "${_mm}"; fi; _pr_queue_section; _linear_archive_section; _diary_section; exit "${_rc}"  # SAC-597: a batida testa o grafo dos princípios; no --quiet do /loop, só quando o resumo muda

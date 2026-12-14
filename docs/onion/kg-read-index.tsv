@@ -522,6 +522,7 @@
 .claude/validation/baton-pulse.sh	A_BATON_PULSE	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/validation/baton-pulse.sh	A_CURE_MEASURE_BY_PULSE	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/validation/baton-pulse.sh	A_CURE_ORCHESTRATION_BY_PULSE	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
+.claude/validation/baton-pulse.sh	D_HOURLY_DIARY_SLICE1_1214	docs/onion/graph/hourly-diary-2026-12.kg.yaml
 .claude/validation/baton-pulse.sh	D_PIECE_FIELD_NOT_KIND_1112	docs/evolution/research/agent-repo-ownership-2026-11/agent-repo-ownership-2026-11.kg.yaml
 .claude/validation/cited-directive-check.sh	C_TETO_PROSA_NUA_E_AGENTES	docs/evolution/research/guard-cited-directive-2026-10/cited-directive-2026-10.kg.yaml
 .claude/validation/cited-directive-check.sh	C_TETO_REGEX_TRANSCRITAS_DE_UMA_VERSAO	docs/evolution/research/guard-cited-directive-2026-10/cited-directive-2026-10.kg.yaml
