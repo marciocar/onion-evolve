@@ -65,7 +65,7 @@ _ONION_BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
 # do grupo, antes do pipe; a classe é a mesma do (g) da família githook no template.
 _ONION_DEFAULT="$( { git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true; } | sed 's@^origin/@@')"
 [ -n "${_ONION_DEFAULT}" ] || _ONION_DEFAULT=main
-if [ "${_ONION_BRANCH}" = "${_ONION_DEFAULT}" ] && { [ -n "${ONION_PRE_MERGE_COMMIT:-}" ] || git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; }; then
+if [ "${_ONION_BRANCH}" = "${_ONION_DEFAULT}" ] && { [ "${ONION_PRE_MERGE_COMMIT:-}" = 1 ] || git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; }; then
   # MERGE LOCAL na default branch (o pre-merge-commit chama este hook; um `git pull` divergente cai aqui): é o que a
   # guarda existe para barrar, decisão do core no SAC-1023 (achado 4 da passada). Não se afrouxa; o caminho é dito.
   echo "🛑 Onion pre-commit — MERGE LOCAL na default branch (${_ONION_DEFAULT}) BLOQUEADO (pretendido, não defeito)." >&2

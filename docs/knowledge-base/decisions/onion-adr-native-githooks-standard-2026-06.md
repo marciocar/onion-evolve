@@ -96,8 +96,9 @@ estratégia** (framework não-npm, mínimo de dependências, dogfood como padrã
      pre-merge-commit). Medido: `prettier --write` com a config de um adotante real reescreveria 613 de 662 arquivos
      md/json/yml do `.claude/` vindos do `--update`, e o mesmo em todo `git merge develop` depois (a 1ª regra, só
      pelo sha da `onion/vendor`, caiu na 2ª passada por isso). **Padrão recomendado ao adotante**: código
-     vendorizado fora do formatador, `.claude/` no `.prettierignore` e no ignore do eslint. **LIMITE**: um conflito
-     resolvido à mão também não passa pelo `lint-staged`; a rede é o CI do adotante.
+     vendorizado fora do formatador, `.claude/` no `.prettierignore` e no ignore do eslint. **LIMITE**: nada que se
+     stageie durante um merge pendente passa pelo `lint-staged` (o conflito resolvido à mão, ou qualquer mudança do
+     maestro antes de concluir); a rede é o CI do adotante.
    - **PARE com o merge pendente**: o `MERGE_HEAD` fica no `$WORK` (sem farol, o checkout do maestro); conclua ou
      `git merge --abort`, nunca `git checkout <outra>` (sai rc 0 e apaga o merge calado). O `durable-commit.sh` só
      conclui o merge da `onion/vendor` (por sha) sem conflito pendente; merge alheio ou unmerged é exit 4.

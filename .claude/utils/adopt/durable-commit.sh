@@ -19,8 +19,9 @@
 # commit --no-verify por DEFAULT (worktree legacy sem node_modules: husky/lint-staged daria ENOENT e
 # REVERTERIA); ONION_DURABLE_VERIFY=1 roda o gate do alvo (o --update/--promote-hub em branch dedicada).
 # Gracioso: DEST não-git → aviso + exit 0. Nada a commitar → exit 0 (idempotente).
-# Merge PENDENTE (o --update, SAC-1023): conclui o merge com o MERGE_MSG e os hooks ligados; BR diferente da branch
-#   do merge → exit 4, nunca troca de branch.
+# Merge PENDENTE (o --update, SAC-1023): conclui o merge da onion/vendor com o MERGE_MSG e os hooks ligados. Exit 4,
+#   sem tocar no merge: BR diferente da branch do merge (nunca troca de branch), MERGE_HEAD que não é o tip da
+#   onion/vendor (merge alheio) ou arquivo ainda em conflito.
 # ONION_REQUIRED_LIST=<arquivo> (opcional; ONION_REQUIRED_NUL=1 = separado por NUL): caminhos que TÊM de estar no commit — staja com
 #   `-f` (atravessa .gitignore) e confere depois; faltou algum → exit 3 nomeando. Ver o bloco abaixo.
 # Determinístico, sem jq. Exercitado por lint-selftest.sh (run_durable_commit_selftests).
@@ -143,7 +144,7 @@ if [ -n "${ONION_REQUIRED_LIST:-}" ]; then
   [ -r "${ONION_REQUIRED_LIST}" ] || { echo "ERRO: ONION_REQUIRED_LIST ilegível: ${ONION_REQUIRED_LIST}" >&2; exit 3; }
   # ONION_REQUIRED_NUL=1 → lista separada por NUL (o vendor-branch a produz assim: nome acentuado ou com
   # espaço nunca é escapado). Sem ele, um caminho por linha. Internamente tudo vira NUL.
-  _rq="$(mktemp)"; trap 'rm -f "${_rq}"' EXIT
+  _rq="$(mktemp)"; trap 'rm -f "${_rq:-}" "${_mmc:-}"' EXIT
   if [ "${ONION_REQUIRED_NUL:-0}" = 1 ]; then LC_ALL=C sort -zu "${ONION_REQUIRED_LIST}" > "${_rq}"
   else grep -v '^$' "${ONION_REQUIRED_LIST}" | tr '\n' '\0' | LC_ALL=C sort -zu > "${_rq}"; fi
   if [ -s "${_rq}" ]; then
@@ -216,8 +217,13 @@ _msg=(-m "chore(onion): ${_subj}")
 # adotante e a linha da sessão), não a de instalação.
 if [ "${_merging}" = 1 ]; then
   _mm="$(git -C "${DEST}" rev-parse --path-format=absolute --git-path MERGE_MSG 2>/dev/null || true)"
-  # --cleanup=strip: depois de um conflito o MERGE_MSG traz «# Conflicts:» (o -F só tira espaço por padrão)
-  [ -n "${_mm}" ] && [ -s "${_mm}" ] && _msg=(--cleanup=strip -F "${_mm}")
+  # Depois de um conflito o MERGE_MSG traz o bloco «# Conflicts:» (linhas «#\t<arquivo>»): sai SÓ ele. Um
+  # --cleanup=strip apagaria também linha legítima com «#» da assinatura do adotante (3ª passada do SAC-1023).
+  if [ -n "${_mm}" ] && [ -s "${_mm}" ]; then
+    _mmc="$(mktemp)"; trap 'rm -f "${_rq:-}" "${_mmc:-}"' EXIT
+    awk 'BEGIN{c=0} /^# Conflicts:$/{c=1; next} c && /^#\t/{next} {c=0; print}' "${_mm}" > "${_mmc}"
+    _msg=(--cleanup=whitespace -F "${_mmc}")
+  fi
 fi
 _nv=(--no-verify)
 [ "${ONION_DURABLE_VERIFY:-0}" = 1 ] && _nv=()
