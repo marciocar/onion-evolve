@@ -3,24 +3,25 @@ branch: feat/hourly-training-diary
 pr: pendente
 date: 2026-12-14
 reviewed_diff_sha256: pendente
-reviewed_head: 893810789
-findings_total: 6
-findings_real: 6
-findings_blocking: 0
+reviewed_head: 73826e3d5
+findings_total: 13
+findings_real: 13
+findings_blocking: 2
 tokens: 0
 duration_min: 0
-findings_fixed: 6
-verdict: FIXED
-elenxo: false
-reviewer: "autor (a sessão que escreveu o código); SEM refutador isolado nesta passada"
-nota: "Passada do próprio autor, declarada: não houve Elenxo nem refutador isolado (o team-lead pede a passada isolada depois). tokens e duration_min = 0: não medidos. A bancada local (famílias diary_beat e baton_pulse) NÃO rodou verde: o load-lease estourou o teto 5 vezes com o PSI de CPU entre 44 e 83% (roubo do provedor, SAC-1156); o juiz da bancada é o CI deste PR. Testes à mão do diary-beat.sh: grava, mesma hora, sem mudança, mudança, vazamento recusado (rc 1, sem temporário), source URN e time entre aspas."
+findings_fixed: 11
+verdict: REJECTED_AND_FIXED
+elenxo: true
+elenxo_isolado: true
+reviewer: "passada do autor (achados 1-6) e refutador isolado aberto pelo team-lead no #1898 (achados 7-13: REPROVOU com 2 bloqueantes)"
+nota: "O refutador isolado leu o head f9c54edcb e REPROVOU com 2 bloqueantes (carga sempre 1.0; recusa de grafo válido rodado de fora do repo), curados em 73826e3d5 com caso e mutante. A passada curta do delta pelo mesmo refutador está PENDENTE. tokens e duration_min = 0: não medidos. A bancada local não rodou (o lease estourou com o PSI de CPU em 47-53%); o juiz da bancada é o CI."
 ---
 
 # Passada adversarial: `feat/hourly-training-diary`
 
 ## O que muda
 
-A batida da batuta (`baton-pulse.sh --diary`) grava o diário de hora em hora (SAC-1261, fatia 1): o `diary-beat.sh` lê o TSV do mesmo pulso, mede o git e grava no máximo 1 nó `evidence` por hora, só com mudança, num grafo por mês fora do repo, depois da varredura de vazamento das portas, do contrato e do radar. O bloco do `--tsv` do pulso virou a função `emit_tsv`.
+A batida da batuta (`baton-pulse.sh --diary`) grava o diário de hora em hora (SAC-1261, fatia 1): o `diary-beat.sh` lê o TSV do mesmo pulso, mede o git e grava no máximo 1 nó `evidence` por hora, só com mudança, num grafo por mês fora do repo, depois da varredura de vazamento das portas, do contrato e do radar. O bloco do `--tsv` do pulso segue igual ao da main; com `--diary`, o stdout vai para o arquivo só durante ele.
 
 ## Achados
 
@@ -31,9 +32,17 @@ A batida da batuta (`baton-pulse.sh --diary`) grava o diário de hora em hora (S
 5. (CI, shard 8) O `[ "${_rc}" = 0 ] && _diary_section;` na linha final quebrava o caso (i) do pr-queue, que exige seções nuas. Curado: a checagem do rc foi para dentro da função.
 6. (CI, shard 8) A linha final precisa terminar em `_linear_archive_section; exit` (caso (f) do linear-archive). Curado: a seção do diário entra antes dela.
 
+7. (refutador, BLOQUEANTE) A carga gravada saía sempre 1.0: o regex pegava o «1» de «load1». Curado: ancora no número depois de «load1 »; caso (j).
+8. (refutador, BLOQUEANTE) Rodado de fora de um repo, o diário recusava um grafo válido: o contrato saía rc 2 e o diário dizia «RECUSADO pela contrato ()», com rc 1. Curado: as guardas rodam de dentro da raiz do repo dono delas, e «não julgou» sai rc 2 com o motivo verbatim; casos (k) e (l).
+9. (refutador) Duas gravações concorrentes perdiam uma entrada. Curado: flock em volta de ler, acrescentar e trocar o grafo; caso (m).
+10. (refutador) Faltava o mutante que desliga o gate do perfil do x_event. Curado: caso (i).
+11. (refutador) O corpo do PR e o resíduo ainda falavam em emit_tsv, que foi revertido. Curado.
+12. (refutador, LIMITE) O x_diary não grava o «rc do pulso» que o critério cita: o diário só roda com o pulso em rc 0. Declarado na KB.
+13. (refutador, LIMITE) A granularidade do critério é por dia, e a entrada não liga lição por SUPPORTS. Declarado na KB.
+
 ## Mutantes
 
-Família `diary_beat`, de (a) a (h), cada caso com cópia limpa como controle positivo e um mutante: specversion removido, checagem da hora desligada, impressão digital ignorada, regex do (#N) quebrada, varredura removida, linha sha ignorada, varredura forçada sem registro, source virando caminho. Na `baton_pulse`, o caso (c2) com o mutante que tira a chamada `_diary_section`. Nenhum rodou verde localmente; o juiz é o CI.
+Família `diary_beat`, de (a) a (h), cada caso com cópia limpa como controle positivo e um mutante: specversion removido, checagem da hora desligada, impressão digital ignorada, regex do (#N) quebrada, varredura removida, linha sha ignorada, varredura forçada sem registro, source virando caminho. Mais (i) gate do perfil desligado, (j) regex da carga sem âncora, (k) sem o chdir, (l) «não julgou» virando rc 1 e (m) sem a trava. Na `baton_pulse`, o caso (c2) com o mutante que tira a chamada `_diary_section`. Nenhum rodou verde localmente; o juiz é o CI.
 
 ## Limites declarados
 
