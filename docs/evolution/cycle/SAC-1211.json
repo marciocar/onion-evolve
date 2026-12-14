@@ -1,0 +1,97 @@
+{
+ "base": "origin/main",
+ "began_at": "2026-12-14T00:40:47.745Z",
+ "card": "SAC-1211",
+ "code_id": "530b6b548103e308f103644bd645ff608a3b5b52f9adbb02045eb18fe0853364",
+ "delivery": "pr",
+ "path": "full",
+ "pre_pr_head": "d391e9aecda8e3d806e29860978468171445e267",
+ "receipt_policy": "required",
+ "schema": "onion.cycle-stamp/v1",
+ "stages": {
+  "collect": {
+   "done_at": "2026-12-14T00:40:49.550Z",
+   "receipt": null
+  },
+  "pre-pr": {
+   "done_at": "2026-12-14T02:05:59.929Z",
+   "receipt": {
+    "at": "2026-12-14T01:24:58.460380Z",
+    "command": "engineer:pre-pr",
+    "source": "skill"
+   }
+  },
+  "refine": {
+   "done_at": "2026-12-14T00:42:20.793Z",
+   "receipt": {
+    "at": "2026-12-14T00:40:52.247883Z",
+    "command": "product:refine",
+    "source": "skill"
+   }
+  },
+  "start": {
+   "done_at": "2026-12-14T00:42:49.244Z",
+   "receipt": {
+    "at": "2026-12-14T00:42:23.605141Z",
+    "command": "engineer:start",
+    "source": "skill"
+   }
+  },
+  "task": {
+   "done_at": "2026-12-14T00:43:16.354Z",
+   "receipt": {
+    "at": "2026-12-14T00:42:51.641004Z",
+    "command": "product:task",
+    "source": "skill"
+   }
+  },
+  "task-check": {
+   "done_at": "2026-12-14T01:13:30.516Z",
+   "receipt": {
+    "at": "2026-12-14T01:13:09.052900Z",
+    "command": "product:task-check",
+    "source": "skill"
+   }
+  },
+  "validate-task": {
+   "done_at": "2026-12-14T00:43:31.762Z",
+   "receipt": {
+    "at": "2026-12-14T00:43:19.130323Z",
+    "command": "product:validate-task",
+    "source": "skill"
+   }
+  },
+  "work": {
+   "done_at": "2026-12-14T01:13:04.097Z",
+   "phase_receipts": [
+    {
+     "at": "2026-12-14T00:43:34.326256Z",
+     "command": "engineer:work",
+     "phase": 1,
+     "source": "skill",
+     "subtask": "SAC-1212"
+    },
+    {
+     "at": "2026-12-14T00:46:10.106667Z",
+     "command": "engineer:work",
+     "phase": 2,
+     "source": "skill",
+     "subtask": "SAC-1213"
+    },
+    {
+     "at": "2026-12-14T00:51:56.283331Z",
+     "command": "engineer:work",
+     "phase": 3,
+     "source": "skill",
+     "subtask": "SAC-1214"
+    }
+   ],
+   "receipt": {
+    "at": "2026-12-14T00:51:56.283331Z",
+    "command": "engineer:work",
+    "source": "skill"
+   }
+  }
+ },
+ "target": null
+}
