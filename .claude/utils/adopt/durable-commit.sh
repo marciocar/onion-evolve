@@ -45,6 +45,19 @@ bash "$(dirname "${BASH_SOURCE[0]}")/assert-dest.sh" "${DEST}" || exit 2
 _merging=0
 if git -C "${DEST}" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
   _merging=1
+  # Só o merge do FRAMEWORK se conclui aqui (MERGE_HEAD == tip da onion/vendor, por sha): um merge alheio na mesma
+  # branch seria concluído com a mensagem e o gate errados (2ª passada do SAC-1023, achado 6).
+  _mh="$(git -C "${DEST}" rev-parse -q --verify MERGE_HEAD 2>/dev/null || true)"
+  _vt="$(git -C "${DEST}" rev-parse -q --verify refs/heads/onion/vendor 2>/dev/null || true)"
+  if [ "${_mh}" != "${_vt}" ]; then
+    echo "ERRO: há um merge pendente em ${DEST} que NÃO é o da onion/vendor (MERGE_HEAD ${_mh:0:12}) — o commit durável não conclui merge alheio. Conclua-o ou aborte com 'git merge --abort' e re-rode." >&2
+    exit 4
+  fi
+  if [ -n "$(git -C "${DEST}" diff --name-only --diff-filter=U 2>/dev/null)" ]; then
+    echo "ERRO: o merge da onion/vendor em ${DEST} ainda tem arquivos em CONFLITO — resolva os marcadores e 'git add', depois re-rode o commit durável:" >&2
+    git -c core.quotePath=false -C "${DEST}" diff --name-only --diff-filter=U | sed 's/^/    /' >&2
+    exit 4
+  fi
   _cur="$(git -C "${DEST}" symbolic-ref --short -q HEAD || true)"
   if [ "${_cur}" != "${BR}" ]; then
     echo "ERRO: há um merge pendente em ${DEST} na branch '${_cur:-<HEAD destacado>}', e o commit durável foi pedido em '${BR}' — trocar de branch apagaria o merge. Conclua na branch do merge (BR=${_cur}) ou aborte com 'git merge --abort'." >&2
@@ -203,7 +216,8 @@ _msg=(-m "chore(onion): ${_subj}")
 # adotante e a linha da sessão), não a de instalação.
 if [ "${_merging}" = 1 ]; then
   _mm="$(git -C "${DEST}" rev-parse --path-format=absolute --git-path MERGE_MSG 2>/dev/null || true)"
-  [ -n "${_mm}" ] && [ -s "${_mm}" ] && _msg=(-F "${_mm}")
+  # --cleanup=strip: depois de um conflito o MERGE_MSG traz «# Conflicts:» (o -F só tira espaço por padrão)
+  [ -n "${_mm}" ] && [ -s "${_mm}" ] && _msg=(--cleanup=strip -F "${_mm}")
 fi
 _nv=(--no-verify)
 [ "${ONION_DURABLE_VERIFY:-0}" = 1 ] && _nv=()

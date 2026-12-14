@@ -50,17 +50,31 @@ for _c in "${_cands[@]}"; do
 done
 
 # -c core.quotepath=off: nome com acento sai como está, e a contagem por linha não muda com isso.
-names="$(git -C "${W}" -c core.quotepath=off diff --no-renames --name-only "${base}" HEAD)" || nm "git diff falhou em ${W}."
+# Merge do framework PENDENTE (o --update, SAC-1023): o delta mora no ÍNDICE até o commit durável; mede-se
+# merge-base..índice, senão o framework inteiro sairia como «pendente» sem a quebra por diretório.
+_to=(HEAD); _lbl="HEAD"; _cnt="commitados"
+if git -C "${W}" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then _to=(--cached); _lbl="índice, merge PENDENTE"; _cnt="no merge pendente"; fi
+if [ "${_to[0]}" = HEAD ]; then
+  names="$(git -C "${W}" -c core.quotepath=off diff --no-renames --name-only "${base}" HEAD)" || nm "git diff falhou em ${W}."
+else
+  names="$(git -C "${W}" -c core.quotepath=off diff --no-renames --name-only --cached "${base}")" || nm "git diff falhou em ${W}."
+fi
 n=0; [ -n "${names}" ] && n="$(printf '%s\n' "${names}" | wc -l)"
-pend="$(git -C "${W}" -c core.quotepath=off status --porcelain --untracked-files=all)" || nm "git status falhou em ${W}."
+if [ "${_to[0]}" = HEAD ]; then
+  pend="$(git -C "${W}" -c core.quotepath=off status --porcelain --untracked-files=all)" || nm "git status falhou em ${W}."
+else
+  # com o merge pendente, pendente é só o que está FORA do índice (o staged já conta acima)
+  pend="$(git -C "${W}" -c core.quotepath=off status --porcelain --untracked-files=all | grep -v '^[MADRCU][ MD]' || true)"
+fi
 m=0; [ -n "${pend}" ] && m="$(printf '%s\n' "${pend}" | wc -l)"
 
-echo "Arquivos aplicados (medido no alvo, merge-base(${REF})..HEAD): ${n} commitados + ${m} pendentes"
+echo "Arquivos aplicados (medido no alvo, merge-base(${REF})..${_lbl}): ${n} ${_cnt} + ${m} pendentes"
 if [ "${n}" -gt 0 ]; then
   echo "Por diretório:"
   printf '%s\n' "${names}" | awk -F/ '{ k = (NF > 2) ? $1 "/" $2 : (NF == 2 ? $1 : "(raiz)"); c[k]++ }
     END { for (k in c) printf "  %6d  %s\n", c[k], k }' | LC_ALL=C sort -k1,1nr -k2,2
   echo
-  git -C "${W}" -c core.quotepath=off diff --no-renames --stat=200 "${base}" HEAD | tail -n 1
+  if [ "${_to[0]}" = HEAD ]; then git -C "${W}" -c core.quotepath=off diff --no-renames --stat=200 "${base}" HEAD | tail -n 1
+  else git -C "${W}" -c core.quotepath=off diff --no-renames --stat=200 --cached "${base}" | tail -n 1; fi
 fi
 exit 0
