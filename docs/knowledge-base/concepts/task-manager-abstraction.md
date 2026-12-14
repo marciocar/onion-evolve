@@ -362,12 +362,13 @@ ela.
 |---|---|---|---|
 | Fonte | provider `kg` (`adapters/kg.py`, um grafo por card em `KG_TASKS_ROOT`) | core | pronto; a troca da fonte é o SAC-881 |
 | Ponte fonte → janela | **adapter de janela** do task manager (SDAAL, `.claude/utils/task-manager/`); o core nunca chama a API do Vikunja direto | core | a escrever |
-| Janela 1 | Vikunja self-hosted (AGPL-3.0, um processo com SQLite, ~11 MiB parado, API e webhook, app no celular), repo `onion-vps-vikunja` | sessão onion-vps-ops | **deploy bloqueado** |
+| Janela 1 | Vikunja self-hosted (AGPL-3.0, um processo com SQLite, ~11 MiB parado, API e webhook; o uso no celular ainda não foi medido), repo `onion-vps-vikunja` | sessão onion-vps-ops | **deploy bloqueado** |
 | Janela 2 | visor de cena do core (`.claude/utils/scene/`), a vista do ecossistema | core | depois do Vikunja |
 | Espelho temporário | Linear, em mão única | core | fica durante a sombra de 24 h e até a janela nova provar no celular; depois sai |
 
 - **Por que o Vikunja primeiro:** entre os quadros self-host comparados, é o mais leve (a VPS é o gargalo), tem API e
-  webhook para a ponte e dá o celular. O Linear sai como janela porque é serviço externo fechado
+  webhook para a ponte e é a aposta para o celular. O uso no celular é o que a sombra vai provar: a
+  comparação da curadoria não o mediu. O Linear sai como janela porque é serviço externo fechado
   ([no-external-service-dependency](no-external-service-dependency.md)). O visor de cena não tem custo nem
   dependência, mas hoje é só leitura e só localhost.
 - **Endereço planejado:** `task.onionevolve.com`. O Vikunja escuta em `127.0.0.1:3456`, e o Caddy faz o proxy.
