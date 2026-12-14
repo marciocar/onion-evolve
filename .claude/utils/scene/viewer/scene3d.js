@@ -12,13 +12,17 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let scene = null, state = null, rev = '', lastOk = 0, timer = 0, raf = 0, layout = null;
 
-  function fallback2D() { location.replace('/?3d=no-webgl'); }
+  function fallback2D(reason = 'no-webgl') { location.replace(`/?3d=${reason}`); }
 
   // ── WebGL: um programa, luz Lambert de duas direções; sem contexto ou sem shader, vale o 2D ──
   const canvas = $('gl');
   const gl = canvas.getContext('webgl', { antialias: true, alpha: false }) || canvas.getContext('experimental-webgl');
   if (!gl) { fallback2D(); return; }
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fallback2D(); });
+  // contexto perdido (reset da GPU, volta do sono): espera a restauração e recarrega; sem ela em 5 s, cai no 2D com o
+  // motivo certo, nunca «sem WebGL»
+  let lostTimer = 0;
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lostTimer = setTimeout(() => fallback2D('context-lost'), 5000); });
+  canvas.addEventListener('webglcontextrestored', () => { clearTimeout(lostTimer); location.reload(); });
   const VS = `attribute vec3 p; attribute vec3 n; uniform mat4 vp, m; varying vec3 vn;
     void main() { vn = normalize(mat3(m) * n); gl_Position = vp * m * vec4(p, 1.0); }`;
   const FS = `precision mediump float; uniform vec4 c; varying vec3 vn;
@@ -193,7 +197,7 @@
     const width = layout.cols * STX, depth = (layout.depth - 1) * ROOMZ, cz = depth / 2;
     const aspect = w / Math.max(1, h), fit = Math.max(width / aspect, depth + 3) * 0.95 + 4;
     VP = mul(perspective(0.62, aspect, 0.1, 200), lookAt([0, fit * 0.78, cz + fit * 0.92], [0, 0.4, cz + 0.4], [0, 1, 0]));
-    const t = (now || 0) / 1000, old = !state || state.status !== 'measured';
+    const t = (now || 0) / 1000, old = liveClass() !== 'measured';
     layout.rooms.forEach((room, ri) => draw(M.cube, chain(T(0, -0.06, ri * ROOMZ), S(width + 0.4, 0.1, ROOMZ - 0.5)), [0.17, 0.17, 0.19, 1]));
     for (const s of layout.stations) {
       const c = rgb(s.color);
@@ -241,7 +245,7 @@
     for (const b of box.querySelectorAll('.actor3d')) {
       const p = layout.actors.find(q => q.id === b.dataset.actor), a = byId.get(b.dataset.actor);
       const [x, y] = project(p.x, 0, p.z + 0.85, w, h); b.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`;
-      if (a) { const sp = b.querySelector('span'); sp.textContent = a.sentence || ''; sp.style.color = (a.visual || {}).color || ''; b.setAttribute('aria-label', `${a.title}: ${a.sentence}`); }
+      if (a) { const sp = b.querySelector('span'); sp.textContent = a.sentence || ''; sp.style.color = (a.visual || {}).color || ''; b.setAttribute('aria-label', `${a.title}: ${a.sentence || ''}`); }
     }
   }
 
@@ -254,10 +258,12 @@
     for (const a of mine) { const li = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.textContent = `${a.title}: ${a.sentence}`; b.addEventListener('click', () => openPanel(a.id)); li.appendChild(b); ul.appendChild(li); }
     renderLive();
   }
+  // o veredito da fonte, um só para o ponto, os rótulos e o canvas: «late» quando o servidor calou por mais de 1 min
+  function liveClass() { return lastOk && Date.now() - lastOk > LATE_MS ? 'late' : (state ? state.status : 'unmeasured'); }
   function renderLive() {
     const src = Object.values((scene && scene.sources) || {})[0] || { title: 'fonte' };
-    let cls = state ? state.status : 'unmeasured', text;
-    if (Date.now() - lastOk > LATE_MS && lastOk) { cls = 'late'; text = `O servidor da cena não responde há mais de 1 min (último: ${fmtTime(new Date(lastOk).toISOString())})`; }
+    const cls = liveClass(); let text;
+    if (cls === 'late') { text = `O servidor da cena não responde há mais de 1 min (último: ${fmtTime(new Date(lastOk).toISOString())})`; }
     else if (cls === 'measured') text = `Ao vivo · ${src.title} às ${fmtTime(state.at)}`;
     else if (cls === 'stale') text = `Atrasada: ${src.title} das ${fmtTime(state.at)}; ${state.reason}`;
     else if (cls === 'degraded') text = `Parcial: ${src.title} das ${fmtTime(state.at)}; ${state.reason}`;
@@ -309,7 +315,7 @@
       lastOk = Date.now();
       if (!d.same) { state = d; rev = d.rev; renderHeader(); if (!$('panel').hidden && $('panel').dataset.actor) openPanel($('panel').dataset.actor); redraw(); }
       else { if (state) state.age_s = d.age_s; renderLive(); }
-    } catch (err) { renderLive(); }
+    } catch (err) { renderLive(); redraw(); }
     schedule();
   }
   function schedule() { clearTimeout(timer); timer = setTimeout(poll, document.hidden ? 30000 : 4000); }
@@ -317,13 +323,17 @@
   reduced.addEventListener('change', redraw);
   new ResizeObserver(redraw).observe(canvas);
 
-  (async () => {
+  async function start() {
     try {
       scene = await getJSON('/api/scene');
       $('title').textContent = scene.title || 'Cena';
       document.title = `${scene.title || 'Cena'} · Onion 3D`;
       layout = buildLayout(); buildLabels();
-    } catch (err) { $('live-text').textContent = `Não medido: a cena não carregou (${err.message})`; return; }
+    } catch (err) {
+      $('live-text').textContent = `Não medido: a cena não carregou (${err.message}); tento de novo`;
+      setTimeout(start, document.hidden ? 30000 : 4000); return;
+    }
     poll();
-  })();
+  }
+  start();
 })();

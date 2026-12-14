@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LOOPBACK = {"127.0.0.1", "localhost", "[::1]"}
 NAMESPACES = {"http://www.w3.org/2000/svg"}   # identificadores, nunca buscados
 URL_RE = re.compile(r"https?://[^\s'\"`)<>]+", re.I)
-PROTO_RELATIVE_RE = re.compile(r"""(?:\b(?:src|href|action)\s*=\s*["']?|url\(\s*["']?|\bfrom\s*["']|import\(\s*["'])//""", re.I)
+PROTO_RELATIVE_RE = re.compile(r"""(?:\b(?:src|href|action)\s*=\s*["']?|url\(\s*["']?|@import\s*["']|\bfrom\s*["']|import\(\s*["'])//""", re.I)
 FORBIDDEN_3D = [
     (re.compile(r"\b(?:XMLHttpRequest|WebSocket|EventSource|localStorage|sessionStorage|indexedDB)\b"), "keeps or fetches state outside /api/state"),
     (re.compile(r"\bimport\s*\("), "dynamic import"),
@@ -37,13 +37,15 @@ FORBIDDEN_3D = [
     (re.compile(r"\b(?:ACTIVE|IDLE_WITH_QUEUE|IDLE_WITH_BACKLOG|IDLE_NO_QUEUE|UNREACHABLE|PARKED|PARK_UNMEASURED)\b"), "names a measured class"),
 ]
 FALLBACK_CALL = "if (!gl) { fallback2D(); return; }"
-FALLBACK_TARGET = "location.replace('/?3d=no-webgl')"
-FALLBACK_ANNOUNCE = "get('3d') === 'no-webgl'"   # o 2D lê o MESMO parâmetro que o 3D manda
+FALLBACK_DEF = "function fallback2D(reason = 'no-webgl') { location.replace(`/?3d=${reason}`); }"   # a queda é a definição, não um texto solto
+POSE_FROM_VISUAL = "const v = a.visual || {}, pose = v.pose || 'away'"
+FALLBACK_ANNOUNCE = "fell === 'no-webgl'"   # o 2D lê o MESMO parâmetro que o 3D manda
 
 
 def host_of(url):
     rest = url.split("://", 1)[1]
     host = rest.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    host = host.rsplit("@", 1)[-1]   # «http://localhost:80@evil.example/» vai a evil.example: o userinfo cai primeiro
     if host.startswith("["):
         return host.split("]", 1)[0] + "]"
     return host.split(":", 1)[0].lower()
@@ -74,10 +76,10 @@ def check(viewer):
     for m in re.finditer(r"\bgetJSON\(\s*(['\"`])([^'\"`]*)", src):
         if not (m.group(2).startswith("/api/scene") or m.group(2).startswith("/api/state")):
             defects.append(("3d-own-state", "scene3d.js", f"getJSON({m.group(2)!r}): only /api/scene and /api/state are read"))
-    if not re.search(r"\ba\.visual\b", src):
-        defects.append(("3d-own-state", "scene3d.js", "the pose is not read from the actor's visual"))
-    if src.count(FALLBACK_CALL) != 1 or FALLBACK_TARGET not in src:
-        defects.append(("3d-no-fallback", "scene3d.js", f"missing {FALLBACK_CALL!r} with fallback2D doing {FALLBACK_TARGET}"))
+    if src.count(POSE_FROM_VISUAL) != 1:
+        defects.append(("3d-own-state", "scene3d.js", f"the pose is not read from the actor's visual ({POSE_FROM_VISUAL!r})"))
+    if src.count(FALLBACK_CALL) != 1 or src.count(FALLBACK_DEF) != 1:
+        defects.append(("3d-no-fallback", "scene3d.js", f"missing {FALLBACK_CALL!r} or the definition {FALLBACK_DEF!r}"))
     with open(os.path.join(viewer, "scene.js"), encoding="utf-8") as fh:
         js2d = fh.read()
     if FALLBACK_ANNOUNCE not in js2d or "mode-note" not in js2d:

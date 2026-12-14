@@ -199,10 +199,13 @@
   });
   $('panel-close').addEventListener('click', closePanel);
   // the 3D falls back here when the browser has no WebGL (scene3d.js): say so instead of offering the link again
-  if (new URLSearchParams(location.search).get('3d') === 'no-webgl') {
+  const fell = new URLSearchParams(location.search).get('3d');
+  if (fell === 'no-webgl' || fell === 'context-lost') {
     const m = $('mode-link'), note = document.createElement('span');
-    note.className = 'mode-note'; note.id = 'mode-note'; note.textContent = '3D indisponível: este navegador não tem WebGL';
+    note.className = 'mode-note'; note.id = 'mode-note';
+    note.textContent = fell === 'context-lost' ? '3D parou: o contexto WebGL foi perdido; ' : '3D indisponível: este navegador não tem WebGL';
     m.replaceWith(note);
+    if (fell === 'context-lost') { const again = Object.assign(document.createElement('a'), { href: '/3d', className: 'mode-link', textContent: 'tentar o 3D de novo' }); note.appendChild(again); }
   }
   $('yourmove').addEventListener('click', () => {
     const ul = $('movelist'), open = ul.hidden; ul.hidden = !open; $('yourmove').setAttribute('aria-expanded', String(open));

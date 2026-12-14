@@ -20,7 +20,7 @@
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211 |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
-| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 11 casos do 3D, de (p) a (t), com 8 mutantes) |
+| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 14 casos do 3D, de (p) a (t), com 11 mutantes) |
 
 ---
 
@@ -114,6 +114,11 @@ cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
   o 2D avisa «3D indisponível: este navegador não tem WebGL» no lugar do link. A bancada mede essa queda num
   navegador headless quando acha um (`ONION_SCENE_BROWSER`, depois o `chrome-headless-shell` do Playwright, depois
   `chromium`/`google-chrome` no PATH); sem navegador, o caso (r2) sai como skip declarado e vale só a guarda estática.
+  Contexto WebGL perdido (reset da GPU) espera 5 s pela restauração e recarrega; sem ela, cai em `/?3d=context-lost`,
+  e o 2D diz que o 3D parou e oferece tentar de novo. Com o servidor calado por mais de 1 min, o canvas esmaece junto
+  com o ponto âmbar.
+- **Mutante de bind fica no loopback:** o caso (s) sobe o mutante em 127.0.0.2, nunca em 0.0.0.0. Na 1ª versão, três
+  suítes interrompidas deixaram mutantes órfãos escutando em 0.0.0.0 (achados pelo revisor do pre-pr e derrubados).
 - **Para ver o WebGL num Chromium headless** (sem GPU), use o SwiftShader:
   `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader` (medido em 2026-12-14 com o
   `chrome-headless-shell` 1243 nas capturas do SAC-1211; a bancada não usa essas flags, porque só mede o caminho sem
