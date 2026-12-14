@@ -709,8 +709,15 @@ except Exception: print("")' "$T/.claude/settings.json")"
   fi
   # <<< D_CURE-session-trailer-merge <<<
   [ -n "${_sig}" ] && _mmsg+=(-m "${_sig}")
-  if git -C "$T" merge "$VENDOR" "${_mmsg[@]}" >/dev/null 2>&1; then
-    echo "Onion: framework atualizado via merge limpo de $VENDOR (pin ${PIN})."
+  # --no-verify DECLARADO (SAC-1023): com o pre-merge-commit no alvo, este merge rodaria o gate do adotante
+  # sobre o framework recém-mergeado ANTES de as projeções serem regeneradas (passo (8) do --update), e o
+  # bundle `adopted` nasce com HARD até lá. O gate do alvo roda depois, no commit durável sob
+  # ONION_DURABLE_VERIFY=1, sobre a árvore pronta: é ali que ele julga, como no commit durável de sempre.
+  if git -C "$T" merge --no-verify "$VENDOR" "${_mmsg[@]}" >/dev/null 2>&1; then
+    # ADIAMENTO, não pulo: a marca obriga o próximo commit durável deste alvo a rodar o gate (mesmo sem
+    # ONION_DURABLE_VERIFY=1, e mesmo sem nada a commitar), e só sai quando o gate passa (durable-commit.sh)
+    git -C "$T" rev-parse HEAD > "$(git -C "$T" rev-parse --path-format=absolute --git-path onion-gate-deferred)" 2>/dev/null || true
+    echo "Onion: framework atualizado via merge limpo de $VENDOR (pin ${PIN}); o gate do alvo julga no commit durável."
     return 0
   fi
   # Merge deixou conflito (ou nada a fazer). Distinga:
@@ -723,6 +730,13 @@ except Exception: print("")' "$T/.claude/settings.json")"
     echo "  Resolva em $T: 'git mergetool' ou edite os marcadores; depois 'git commit'. Arquivos:" >&2
     printf '%s\n' "${_conf}" | sed 's/^/    /' >&2
     return 10
+  fi
+  # Sem conflito, merge não-zero e MERGE_HEAD presente → o merge foi feito e algo o RECUSOU antes do commit
+  # (um hook do alvo). Antes caía no "nada a mergear" abaixo com rc 0 e o framework novo sumia calado.
+  if git -C "$T" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+    git -C "$T" merge --abort 2>/dev/null || true
+    echo "Onion: o merge de $VENDOR foi RECUSADO sem conflito (um hook do alvo barrou) — nada mergeado; rode 'git -C $T merge $VENDOR' para ver a saída." >&2
+    return 15
   fi
   # Sem conflito e merge não-zero → provavelmente nada a mergear (já atualizado).
   git -C "$T" merge --abort 2>/dev/null || true

@@ -75,6 +75,9 @@ else
     FOREIGN_HOOK=1
   fi
   [ -x "${ABS}/pre-commit" ] || { no "pre-commit existe mas NÃO é executável"; FAILED=1; }
+  # o pre-merge-commit (SAC-1023) presente e não executável: o git o ignora e o merge sem conflito sai sem gate
+  [ ! -e "${ABS}/pre-merge-commit" ] || [ -x "${ABS}/pre-merge-commit" ] \
+    || { no "pre-merge-commit existe mas NÃO é executável (o merge sem conflito sai sem gate)"; FAILED=1; }
 fi
 # o caso metagamify: hook do Onion existe noutro diretório, mas o git não olha para lá.
 #

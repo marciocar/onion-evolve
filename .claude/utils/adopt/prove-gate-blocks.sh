@@ -101,6 +101,10 @@ echo "· alvo: ${T} (HEAD ${T_HEAD:0:12})"
 echo "· hooks que o git do alvo usa: ${H}"
 [ -f "${H}/pre-commit" ] || verdict_no 3 "o alvo não tem pre-commit em '${H}' (o git não tem o que executar)"
 [ -x "${H}/pre-commit" ] || verdict_no 3 "o pre-commit em '${H}' não é executável (o git o ignora)"
+# o pre-merge-commit (SAC-1023) presente e NÃO executável: o git o ignora com um `hint:` e o merge sem conflito
+# sai sem gate (ex.: commitado 100644 num adotante com core.fileMode=false)
+[ ! -e "${H}/pre-merge-commit" ] || [ -x "${H}/pre-merge-commit" ] \
+  || verdict_no 3 "o pre-merge-commit em '${H}' não é executável (o git o ignora e o merge sem conflito sai sem gate)"
 [ -f "${T}/docs/onion/inventory.md" ] \
   || verdict_no 3 "o alvo não tem docs/onion/inventory.md, o objeto da ${RULE_LABEL}"
 
