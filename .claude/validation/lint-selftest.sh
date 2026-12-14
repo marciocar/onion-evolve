@@ -16625,6 +16625,7 @@ run_env_exposure_selftests() {
       guardlin)   grep -q 'como dado sozinho' <<< "$2" && ! grep -q 'não tem executável' <<< "$2" ;;
       setjira)    grep -q 'não tem executável para jira' <<< "$2" && ! grep -q 'leem o' <<< "$2" ;;
       setlin)     grep -q 'leem o' <<< "$2" && ! grep -q 'não tem executável' <<< "$2" ;;
+      *)          return 1 ;;   # caso com nome errado no laço nunca conta como honesto
     esac
   }
   _envadv_emit2() {  # $1 = caso, $2 = hook, $3 = guarda, $4 = env-check
@@ -16652,10 +16653,12 @@ run_env_exposure_selftests() {
   done
   [ -e "${sb_d}/ENVADVPWN" ] && { sb_ok=0; record_fail "env-exposure: (s2) o valor inválido foi EXECUTADO" "${sb_d}/ENVADVPWN existe"; }
   [ "${sb_ok}" = 1 ] && record_pass "env-exposure: (s2) none ⇒ modo offline, inválido ⇒ setup-integration sem ecoar o valor; veto e --set-provider só prometem o tm.sh a quem tem executável"
-  for sa_k in hookcase guardlist setlist; do
+  for sa_k in hookcase hookinv guardlist setlist; do
     case "${sa_k}" in
       hookcase)  sa_f="${sa_m}/hooks/task-manager-provider-hook.sh"; cp "${REPO_ROOT}/.claude/hooks/task-manager-provider-hook.sh" "${sa_f}"
                  sa_pat='(?s)    case "\$\{pf\}" in\n      none\).*?\n    esac\n'; sa_old='' ;;
+      hookinv)   sa_f="${sa_m}/hooks/task-manager-provider-hook.sh"; cp "${REPO_ROOT}/.claude/hooks/task-manager-provider-hook.sh" "${sa_f}"   # só o ramo do inválido volta a dar conselho de credencial
+                 sa_pat='emit "Onion: TASK_MANAGER_PROVIDER no \.env tem valor invalido[^\n]*"'; sa_old='emit "Onion: TASK_MANAGER_PROVIDER declarado no .env: entregue as credenciais por direnv ou pass"' ;;
       guardlist) sa_f="${sa_m}/hooks/pretooluse-env-guard.sh"; cp "${REPO_ROOT}/.claude/hooks/pretooluse-env-guard.sh" "${sa_f}"
                  sa_pat='if \[ -f "\$\{_envadv_tm\}/adapters/\$\{_envadv_p\}\.py" \] \|\| \[ -f "\$\{_envadv_tm\}/adapters/\$\{_envadv_p\}\.sh" \]; then'; sa_old='if true; then' ;;
       setlist)   sa_f="${sa_m}/utils/task-manager/env-check.sh"; cp "${h}" "${sa_f}"
@@ -16665,6 +16668,7 @@ run_env_exposure_selftests() {
       || { record_fail "env-exposure: (s2-MUT) ${sa_k}" "o mutante não casou (o emissor mudou: atualize o caso)"; continue; }
     case "${sa_k}" in
       hookcase)  sa_o="$(_envadv_emit2 none "${sa_f}" - -)$(_envadv_emit2 inv "${sa_f}" - -)"; sa_run=none ;;
+      hookinv)   sa_o="$(_envadv_emit2 inv "${sa_f}" - -)"; sa_run=inv ;;
       guardlist) sa_o="$(_envadv_emit2 guardjira - "${sa_f}" -)"; sa_run=guardjira ;;
       setlist)   sa_o="$(_envadv_emit2 setjira - - "${sa_f}")"; sa_run=setjira ;;
     esac

@@ -67,7 +67,7 @@ if [ -f "${ENV_FILE}" ]; then
     # So o provider com executavel (adapters/<p>.py|.sh) e servido pelo tm.sh; os outros leem o AMBIENTE (o adapter em prosa),
     # e o aviso diz isso em vez de prometer o que o tm.sh nao faz (achado do pre-pr).
     # none e invalido saem ANTES da checagem de executavel: o tm.sh sai com rc 2 nos dois («modo offline» e «invalido»),
-    # e o conselho de credencial seria falso (refutador do SAC-1190). O valor cru fora da lista nunca e ecoado: pode ter $(...).
+    # e o conselho de credencial seria falso (refutador do SAC-1190). O valor cru nunca chega aqui (os dois parsers o trocam por invalido antes), e o aviso tambem nao o ecoa: pode ter $(...).
     case "${pf}" in
       none)
         emit "Onion: TASK_MANAGER_PROVIDER=none declarado no .env — modo offline (@task-specialist decompoe localmente): nao ha task manager remoto nem credencial a carregar, e nenhuma chamada de API se tenta"
@@ -87,4 +87,4 @@ if [ -f "${ENV_FILE}" ]; then
   fi
 fi
 
-emit "Onion: TASK_MANAGER_PROVIDER ativo = none (modo offline: nenhuma chamada de API se tenta)"
+emit "Onion: TASK_MANAGER_PROVIDER ativo = none (nada declarado: modo offline, sem chamada de API; para configurar um provider, /meta:setup-integration)"
