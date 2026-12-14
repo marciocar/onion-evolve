@@ -28,7 +28,7 @@ contract_changed false, verdicts_changed false, scope «docs spec/release.json c
 48188b72c: radar de integridade rc 0 nos 312 grafos rastreados (REGRA 52); pré-voo P1 da subida de vendor
 (116 famílias, 3775 passaram, rc 0). Card SAC-1198.
 
-A passada isolada (refutador) está PENDENTE: é do core. Os campos PREENCHA esperam essa passada.
+A passada isolada (refutador-1198, cópia mktemp só leitura) rodou sobre 2822f7e94: APPROVED, sem achado bloqueante.
 
 ## Achados
 
