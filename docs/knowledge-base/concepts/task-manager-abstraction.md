@@ -362,7 +362,7 @@ ela.
 |---|---|---|---|
 | Fonte | provider `kg` (`adapters/kg.py`, um grafo por card em `KG_TASKS_ROOT`) | core | pronto; a troca da fonte é o SAC-881 |
 | Ponte fonte → janela | **adapter de janela** do task manager (SDAAL, `.claude/utils/task-manager/`); o core nunca chama a API do Vikunja direto | core | a escrever |
-| Janela 1 | Vikunja self-hosted (AGPL-3.0, um processo com SQLite, ~11 MiB parado, API e webhook; o uso no celular ainda não foi medido), repo `onion-vps-vikunja` | sessão onion-vps-ops | **deploy bloqueado** |
+| Janela 1 | Vikunja self-hosted (AGPL-3.0, um processo com SQLite, ~11 MiB parado, API e webhook; o uso no celular ainda não foi medido), repo `onion-vps-vikunja` | sessão de operação da VPS | **deploy bloqueado** |
 | Janela 2 | visor de cena do core (`.claude/utils/scene/`), a vista do ecossistema | core | depois do Vikunja |
 | Espelho temporário | Linear, em mão única | core | fica durante a sombra de 24 h e até a janela nova provar no celular; depois sai |
 
@@ -373,7 +373,7 @@ ela.
   dependência, mas hoje é só leitura e só localhost.
 - **Endereço planejado:** `task.onionevolve.com`. O Vikunja escuta em `127.0.0.1:3456`, e o Caddy faz o proxy.
 - **Deploy bloqueado:** cerca de 0,6 CPU de folga (a hospedagem rouba de 60 a 70% da CPU, SAC-1156) e disco em 97%.
-  Quando a vps-ops medir folga, a instalação, o DNS e o vhost são atos do maestro com a vps-ops.
+  Quando a sessão de operação da VPS medir folga, a instalação, o DNS e o vhost são atos do maestro com ela.
 - **Sessão própria:** a janela não tem sessão dona própria. Ela só nasce com gatilho nomeado: a janela virar produto,
   por exemplo a janela dos adotantes com várias empresas.
 - **Grafo:** `D_TRACKER_WINDOW_VIKUNJA_THEN_SCENE_1214` (a decisão) e `C_VIKUNJA_DEPLOY_BLOCKED_ON_CPU_DISK` (o
