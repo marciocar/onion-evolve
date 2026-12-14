@@ -13,6 +13,7 @@ duration_min: 10
 findings_fixed: 0
 verdict: APPROVED
 elenxo: true
+elenxo_isolado: true
 reviewer: refuter-1191 (code-reviewer, cópia mktemp só leitura)
 nota: "tokens e duração estimados pelo core: o relatório do refutador não trouxe a contagem; f7a1693a9 é só o carimbo do ciclo sobre o head lido"
 ---
