@@ -886,7 +886,7 @@ nodes:
       pedir modelos, sombras ou texturas. Guardas novas na família run_scene_selftests, cada uma com mutante e guarda de
       mutação aplicada: o 3D só lê a função de estado (3d-own-state), sem WebGL cai no 2D (estática e medida no
       navegador headless), nenhuma URL externa em viewer/ (external-url) e o socket do servidor só em 127.0.0.1
-      (medido no /proc/net/tcp). Degradação medida no Chromium com SwiftShader: reduced-motion 0 quadros em 2 s (69 sem),
+      (medido na tabela de sockets TCP do kernel). Degradação medida no Chromium com SwiftShader: reduced-motion 0 quadros em 2 s (69 sem),
       aba oculta com polling a 30 s, --disable-3d-apis leva a /?3d=no-webgl com o aviso.
     trace: docs/knowledge-base/concepts/scene-projection.md
     verified_at: "2026-12-14"
