@@ -14,7 +14,9 @@ Regras (cada uma tem caso e mutante em run_scene_selftests):
                    «https:host», «ftp:», «data:», …) conta como externo se o host não for exatamente 127.0.0.1, localhost
                    ou [::1] (palavra seguida de «: » e espaço é prosa, não esquema). O host sai do parse WHATWG (o separador aceita «/» e
                    «\», o userinfo cai no último «@») e falha FECHADO: «\», «%», «&», «)», espaço ou outro caractere fora
-                   do alfabeto de host na autoridade (o host então dependeria de quem lê o texto) conta como externo.
+                   do alfabeto de host na autoridade (o host então dependeria de quem lê o texto) conta como externo, e
+                   o «]» de um literal IPv6 tem de fechar o host ou vir antes de «:» («[::1].evil.example» é externo).
+                   O valor de srcdoc (depois do html.unescape) é outro documento HTML e é varrido de novo como HTML.
                    Valem ainda: URL http(s)/ws(s) em qualquer lugar (comentário incluso), «//host» ou «\\host» em src,
                    href, (form)action, poster, data, background, ping, (image)srcset, url() e import, o literal «'//»,
                    «"//» ou «`//» nos .js e no script inline do HTML, e nenhum WebSocket/EventSource nos visores (no
@@ -159,8 +161,44 @@ def host_of(url):
         return None   # «\» (WHATWG o lê como «/», JS e CSS como escape), «%» ou «&»: o host depende do leitor, falha fechado
     host = auth.rsplit("@", 1)[-1]   # «http://localhost:80@evil.example/» vai a evil.example: o userinfo cai primeiro
     if host.startswith("["):
-        return host.split("]", 1)[0] + "]"
+        literal, close, after = host.partition("]")
+        if not close or (after and not after.startswith(":")):
+            return None   # «[::1].evil.example»: o «]» tem de fechar o host ou vir antes da porta, senão falha fechado
+        return literal + "]"
     return host.split(":", 1)[0].lower()
+
+
+SRCDOC_RE = re.compile(r"""\bsrcdoc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`>]+))""", re.I)
+
+
+def scan_external(name, text, is_html, defects):
+    """A regra external-url sobre um texto. Nos *.html, o valor de cada srcdoc (depois do html.unescape) é outro
+    documento HTML: ele é varrido de novo, como HTML, até não sobrar srcdoc aninhado."""
+    if is_html:
+        for m in SRCDOC_RE.finditer(text):
+            inner = html.unescape(next(g for g in m.groups() if g is not None))
+            if inner != text:
+                scan_external(f"{name} (srcdoc)", inner, True, defects)
+    seen = set()
+    for at, val in list(quoted_values(text, is_html)) + list(unquoted_values(text, is_html)):
+        # ping e (image)srcset levam uma lista: cada item é um valor inteiro
+        items = re.split(r"[\s,]+", val) if LIST_ATTR_RE.search(text[max(0, at - 40):at]) else [val]
+        for item in items:
+            if value_is_external(item) and not ns_allowed(text, at, item) and item not in seen:
+                seen.add(item)
+                defects.append(("external-url", name, f"external URL {item!r}: the viewer must not depend on an external service"))
+    for m in URL_RE.finditer(text):
+        url = m.group(0).rstrip(".,;")
+        quote_at = m.start() - 1 if m.start() and text[m.start() - 1] in "'\"`" else m.start()
+        if url in seen or ns_allowed(text, quote_at, url) or host_of(url) in LOOPBACK:
+            continue
+        defects.append(("external-url", name, f"external URL {url!r}: the viewer must not depend on an external service"))
+    for rx in (PROTO_RELATIVE_RE, SRCSET_RE) + ((JS_PROTO_RELATIVE_RE,) if is_html or name.endswith(".js") else ()):
+        for m in rx.finditer(text):
+            defects.append(("external-url", name, f"protocol-relative reference near {text[m.start():m.end() + 30]!r}"))
+    if name != "scene3d.js" and not name.endswith(".css"):   # o scene3d.js já responde por isso em 3d-own-state
+        for m in SOCKET_RE.finditer(text):
+            defects.append(("external-url", name, f"{m.group(0)!r}: the viewer only polls /api/state, it opens no socket or stream"))
 
 
 def check(viewer):
@@ -168,28 +206,7 @@ def check(viewer):
     names = sorted(n for n in os.listdir(viewer) if n.endswith((".html", ".js", ".css")))
     for name in names:
         with open(os.path.join(viewer, name), encoding="utf-8") as fh:
-            text = fh.read()
-        seen = set()
-        is_html = name.endswith(".html")
-        for at, val in list(quoted_values(text, is_html)) + list(unquoted_values(text, is_html)):
-            # ping e (image)srcset levam uma lista: cada item é um valor inteiro
-            items = re.split(r"[\s,]+", val) if LIST_ATTR_RE.search(text[max(0, at - 40):at]) else [val]
-            for item in items:
-                if value_is_external(item) and not ns_allowed(text, at, item) and item not in seen:
-                    seen.add(item)
-                    defects.append(("external-url", name, f"external URL {item!r}: the viewer must not depend on an external service"))
-        for m in URL_RE.finditer(text):
-            url = m.group(0).rstrip(".,;")
-            quote_at = m.start() - 1 if m.start() and text[m.start() - 1] in "'\"`" else m.start()
-            if url in seen or ns_allowed(text, quote_at, url) or host_of(url) in LOOPBACK:
-                continue
-            defects.append(("external-url", name, f"external URL {url!r}: the viewer must not depend on an external service"))
-        for rx in (PROTO_RELATIVE_RE, SRCSET_RE) + ((JS_PROTO_RELATIVE_RE,) if name.endswith((".js", ".html")) else ()):
-            for m in rx.finditer(text):
-                defects.append(("external-url", name, f"protocol-relative reference near {text[m.start():m.end() + 30]!r}"))
-        if name != "scene3d.js" and not name.endswith(".css"):   # o scene3d.js já responde por isso em 3d-own-state
-            for m in SOCKET_RE.finditer(text):
-                defects.append(("external-url", name, f"{m.group(0)!r}: the viewer only polls /api/state, it opens no socket or stream"))
+            scan_external(name, fh.read(), name.endswith(".html"), defects)
     js3d = os.path.join(viewer, "scene3d.js")
     with open(js3d, encoding="utf-8") as fh:
         src = fh.read()
