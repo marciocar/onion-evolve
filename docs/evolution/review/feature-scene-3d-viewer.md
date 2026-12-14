@@ -2,7 +2,8 @@
 branch: feature/scene-3d-viewer
 pr: pendente
 date: 2026-12-14
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 744dbf0137293024c1c9428ea0c65313af3a9fa2a779707daf4042d970fa8f76
+reviewed_code_sha256: 8f22f4e98151c02af7a604366011c77ad62f9802b403e85aa8027c00b7e668e1
 reviewed_head: eec6122ba
 findings_total: 19
 findings_real: 18
