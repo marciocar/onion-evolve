@@ -13,6 +13,7 @@ duration_min: 31
 findings_fixed: 10
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: "refutador isolado (subagente só leitura, cópia mktemp por git archive, três lentes), três rodadas: c4f00ed6f, delta 469c3d0be, delta bc486b5d9"
 nota: "Pré-voo local não fechou: a carga de fora chegou a 28,6 e o vigia dos 20 o parou duas vezes. O juiz da bancada foi o CI (7 de 8 shards verdes em a982f106a; o shard 5 caiu no door-mini, curado em c4f00ed6f e com a família door_mini local 13/13). As bancadas kg e clickup foram re-rodadas depois das curas com a carga em 17, acima do teto de 15 (deslize declarado)."
 ---
