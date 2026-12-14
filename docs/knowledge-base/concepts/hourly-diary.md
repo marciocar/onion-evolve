@@ -68,3 +68,7 @@ bruto atrás de flags. Não achamos convenção JSONL de SFT padronizada. Regist
 - Sem lição automática: lição narrada pelo agente é o risco de autoconfirmação. Lição entra pelo `/meta:diary`, com juízo.
 - A pasta fora do repo não tem histórico git nem backup próprio.
 - A gravação depende do `/loop` armado com `--diary`; sem batida, não há entrada (e isso aparece no critério).
+- O rc do pulso não é gravado em campo: o diário só roda quando o pulso sai 0, então o campo seria sempre 0. Pulso que falha não alimenta o diário, e a falha aparece no próprio relatório do pulso.
+- A granularidade do critério é por dia (≥ 8 entradas num dia com ≥ 12 h de batida), não por hora: uma hora sem entrada não é falha por si, porque hora sem mudança não grava.
+- A entrada não liga a lição nem a decisão por aresta SUPPORTS: o vínculo é por campo (`merged_prs`, `decisions_new`), e ligar lição fica para o `/meta:diary`, com juízo.
+- Duas batidas juntas se serializam por uma trava (`flock` em `.diary.lock`, na pasta do diário); quem espera, espera até o `timeout 120` da seção do pulso.
