@@ -31,7 +31,7 @@ nota: ""
 SAC-1211, fatia 2 da projeção em cena (SAC-1154): o 2D visto num Chromium headless (um defeito curado: a cápsula
 «Sua vez» verde com dado velho), o visor 3D em `/3d` (WebGL 1 cru, sem biblioteca e sem URL externa, lendo só a função
 de estado do adaptador), a guarda `scene_viewer_check.py` (external-url, 3d-own-state, 3d-no-fallback) e 47 casos novos
-na família `run_scene_selftests` (93 mutantes, contados da bancada). KB `scene-projection.md` 1.2.0; nós `E_2D_SEEN_IN_BROWSER` e `D_SCENE_3D_PRIMITIVES`.
+na família `run_scene_selftests` (94 mutantes, contados da bancada). KB `scene-projection.md` 1.2.0; nós `E_2D_SEEN_IN_BROWSER` e `D_SCENE_3D_PRIMITIVES`.
 
 Cura da reprovação do refutador isolado: o `host_of` lê o host pelo parse WHATWG (`\` vale `/` em http(s) e ws(s)),
 e `http://evil.example\@localhost/x.js` passou de rc 0 a rc 1; a guarda fecha `srcset` com «//host», `wss?://` e
@@ -91,6 +91,12 @@ guarda sobreviviam): o (p31) os cobre. O (u) ganhou HEAD nos erros crus, `Connec
 e o caso novo achou um defeito: o HEAD de uma 505 levava corpo, porque a 505 sai do `parse_request` antes de o
 `self.command` ser lido; o método agora vem da linha de requisição quando falta (u4).
 
+Cura da 4ª passada isolada (bloqueante): o método do HEAD era lido com `split(" ", 1)`, e a linha com tab
+(`HEAD\t/\tHTTP/3.0`) ou com branco inicial (` HEAD / HTTP/3.0`), que a biblioteca aceita (ela usa `split()`),
+dava a 505 com 39 bytes de corpo. Agora é `split(None, 1)`, com guarda para a linha vazia: as duas formas dão 505
+com o CSP exato e corpo vazio. O (u) ganhou as duas por socket cru, e o (u5) é o mutante que volta ao
+`split(" ", 1)`.
+
 ## Achados
 
 ## Mutantes
@@ -115,9 +121,9 @@ mesmo caso); da 3ª passada isolada: (p30) `[::1].evil.example` e HTML aninhado 
 fecho do `]` e a guarda sem a varredura do `srcdoc` (2, cada uma deixa o seu ataque passar com rc 0), (u3) o servidor
 sem a sobrescrita do `send_error` (1, o trecho de socket cru do (u) reprova), e o (u2) trocou «sem `connect-src`» por
 `default-src *`; do pre-pr desta cura: (p31) srcdoc em dois níveis e em 12 níveis (2), mais a guarda sem o `re.I`, só
-com aspas duplas, sem o unescape de dentro e sem o teto (4), e (u4) o método só do `self.command` (1). Total contado
-da bancada: 93 mutantes em 47 casos do 3D; (p), (p5) e (u) são controles sem mutante e
-(r8) mede um limite declarado (83 casos na família; 0 skip nesta máquina, com curl, `/proc/net/tcp` e
+com aspas duplas, sem o unescape de dentro e sem o teto (4), e (u4) o método só do `self.command` (1); da 4ª passada isolada: (u5) o método partido só no
+espaço (1). Total contado da bancada: 94 mutantes em 48 casos do 3D; (p), (p5) e (u) são controles sem mutante e
+(r8) mede um limite declarado (84 casos na família; 0 skip nesta máquina, com curl, `/proc/net/tcp` e
 Chromium headless: sem navegador o (r2) vira skip declarado).
 
 ## Limites declarados
@@ -133,14 +139,17 @@ concatenação ou template, o escape de JS ou CSS no esquema ou no separador (`h
 `https:\/\/` em JS), a URL sem aspas quebrada por tab ou linha e o `<meta http-equiv=refresh>`. O stripper não
 tokeniza literal de regex nem `${}` aninhado; âncora dentro de string conta (o caso r8 mede: a âncora atrás de
 `/"/` passa com rc 0). O (u2) prova mutantes de diretiva, não a omissão do cabeçalho numa rota só: hoje um `_send`
-único manda o mesmo CSP a toda resposta, os erros da biblioteca inclusos, e o (u) confere cada rota e seis erros por
+único manda o mesmo CSP a toda resposta, os erros da biblioteca inclusos, e o (u) confere cada rota e dez erros por
 socket cru, mas nenhum mutante remove o cabeçalho de uma rota isolada. Dos mutantes do (u2), o `default-src *`, o
 `connect-src *` e a diretiva repetida medem a barreira; o antigo «sem `connect-src`» não media (o `default-src 'self'`
-cobre) e saiu. Os erros por socket cru na bancada são seis (linha malformada, HTTP/3.0, HTTP/x, HTTP/0.9, URL de 70
-mil, 150 cabeçalhos); o cabeçalho de 70 mil caracteres foi medido à mão (431 com CSP) e não está na bancada.
+cobre) e saiu. Os erros por socket cru na bancada são dez (linha malformada, HTTP/3.0, HTTP/x, HTTP/0.9, URL de 70
+mil, 150 cabeçalhos, e HEAD com HTTP/3.0 em três formas e com 150 cabeçalhos); o cabeçalho de 70 mil caracteres foi medido à mão (431 com CSP) e não está na bancada.
 O achado de dentro de um srcdoc pode sair repetido no nível de fora (o texto de dentro segue no de fora): é
 barulho, não omissão, e ficou assim. O desenho do servidor conta com o `protocol_version` em HTTP/1.0 (uma requisição
 por conexão); subir para 1.1 pede rever o corpo não lido do 403 e do 405. O caminho de exceção dentro do `do_GET` foi
 lido (o socketserver fecha sem resposta), não medido. O `srcdoc` montado por concatenação ou atribuído por JS cai no limite geral da concatenação; o literal entre aspas
 segue lido como valor. A queda por shader (`/?3d=shader`) foi lida no código e na guarda estática, não provocada num
 navegador. O `3d-own-state` não vê pose derivada de `a.class` (hoje o código está correto; fica como limite, sem cura).
+
+Da 4ª passada isolada: o HEAD de uma 414 leva corpo, porque a biblioteca zera a linha de requisição antes do erro
+(não há método a ler). A 505 e a 431 do HEAD saem sem corpo, e a bancada confere as duas.
