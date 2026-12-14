@@ -1202,7 +1202,7 @@ members:
     kind: method                # provisório: não há kind para repo de serviço sem vendor (lacuna L7)
     class: internal             # serviço do próprio Onion: nome público, fora da varredura de nome de cliente (SAC-569)
     # nasce no padrão de nomes (D_ECOSYSTEM_NAMING_PATTERN_1127): serviço da VPS é onion-vps-<serviço>, sem alias.
-    # A ponte kg→Vikunja é código nosso e fica no core (task manager); aqui só a instalação e a operação.
+    # A ponte kg→Vikunja é código nosso no core: adapter de janela do task manager (SDAAL), nunca API direta; aqui só a instalação e a operação.
     # Deploy BLOQUEADO por CPU e disco (C_VIKUNJA_DEPLOY_BLOCKED_ON_CPU_DISK, tm-kg-provider-2026-12.kg.yaml).
     owner_session: onion-vps-ops # a sessão dona merja o PR deste repo pelo caminho verificado (D_SERVICE_REPOS_OWNER_VPS_OPS_1120)
     sponsor: maestro
