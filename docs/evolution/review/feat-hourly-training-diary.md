@@ -3,13 +3,13 @@ branch: feat/hourly-training-diary
 pr: pendente
 date: 2026-12-14
 reviewed_diff_sha256: pendente
-reviewed_head: f77135aac
-findings_total: 3
-findings_real: 3
+reviewed_head: e1072bd21
+findings_total: 5
+findings_real: 5
 findings_blocking: 0
 tokens: 0
 duration_min: 0
-findings_fixed: 3
+findings_fixed: 5
 verdict: FIXED
 elenxo: false
 reviewer: "autor (a sessão que escreveu o código); SEM refutador isolado nesta passada"
@@ -27,6 +27,8 @@ A batida da batuta (`baton-pulse.sh --diary`) grava o diário de hora em hora (S
 1. O mutante (f) da bancada trocava só metade da condição: a regex da linha sha seguia recusando, e o mutante não provaria nada. Curado: a âncora passou a ser o `die` do TSV incompleto.
 2. O `x_event.source` derivava da instância (nome da pasta do repo), fora do perfil do kg-ssot. Curado: `urn:onion:baton:hourly` fixo, mais o gate do perfil e o caso (h) com mutante.
 3. O rótulo do nó da espiada passava de 280 caracteres (SHOULD do contrato). Curado no rebase.
+4. (CI, shard 6) A refatoração do --tsv em `emit_tsv` mudou as linhas `print` em que os mutantes sn1 e sn3 ancoram: o mutante virou no-op e a fixture morreu. Curado: o bloco volta byte a byte, e o --diary desvia o stdout só durante ele.
+5. (CI, shard 8) O `[ "${_rc}" = 0 ] && _diary_section;` na linha final quebrava o caso (i) do pr-queue, que exige seções nuas. Curado: a checagem do rc foi para dentro da função.
 
 ## Mutantes
 
