@@ -3,13 +3,13 @@ branch: feat/hourly-training-diary
 pr: pendente
 date: 2026-12-14
 reviewed_diff_sha256: pendente
-reviewed_head: e1072bd21
-findings_total: 5
-findings_real: 5
+reviewed_head: 893810789
+findings_total: 6
+findings_real: 6
 findings_blocking: 0
 tokens: 0
 duration_min: 0
-findings_fixed: 5
+findings_fixed: 6
 verdict: FIXED
 elenxo: false
 reviewer: "autor (a sessão que escreveu o código); SEM refutador isolado nesta passada"
@@ -29,6 +29,7 @@ A batida da batuta (`baton-pulse.sh --diary`) grava o diário de hora em hora (S
 3. O rótulo do nó da espiada passava de 280 caracteres (SHOULD do contrato). Curado no rebase.
 4. (CI, shard 6) A refatoração do --tsv em `emit_tsv` mudou as linhas `print` em que os mutantes sn1 e sn3 ancoram: o mutante virou no-op e a fixture morreu. Curado: o bloco volta byte a byte, e o --diary desvia o stdout só durante ele.
 5. (CI, shard 8) O `[ "${_rc}" = 0 ] && _diary_section;` na linha final quebrava o caso (i) do pr-queue, que exige seções nuas. Curado: a checagem do rc foi para dentro da função.
+6. (CI, shard 8) A linha final precisa terminar em `_linear_archive_section; exit` (caso (f) do linear-archive). Curado: a seção do diário entra antes dela.
 
 ## Mutantes
 
