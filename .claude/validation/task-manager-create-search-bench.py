@@ -200,12 +200,50 @@ def c_no_match_unseen(tm=None):
     w.seed()
     t = "Catálogo de cartões com portão novo"
     rc, out, err = w.run("item.create", "--title", t, "--no-match", "catálogo")
-    if rc != 1 or desc_of(w, t) is not None:
+    if rc != 1 or desc_of(w, t) is not None or "ainda não viu" not in ((out or {}).get("reason") or ""):
         return f"--no-match sem ter visto a busca, com candidato, tem de recusar: rc {rc} ({err[:120]})"
     rc, out, err = w.run("item.create", "--title", t, "--no-match", "catálogo cartões")
     d = desc_of(w, t)
     if rc != 0 or not d or "Candidatos vistos e descartados: KG-1" not in d:
         return f"com o recibo, o --no-match cria e grava os descartados: rc {rc}, corpo {d!r} ({err[:120]})"
+    return ""
+
+
+def c_receipt_consumed(tm=None):
+    w = World(tm)
+    t = "Zebra xilofone quântico"
+    w.run("item.create", "--title", t)
+    rc, _, err = w.run("item.create", "--title", t, "--no-match", "zebra")
+    if rc != 0:
+        return f"o 1º --no-match devia criar: rc {rc} ({err[:120]})"
+    rc, out, err = w.run("item.create", "--title", t, "--no-match", "zebra")
+    ids = [c["id"] for c in ((out or {}).get("candidates") or {}).get("task_manager", [])]
+    if rc != 1 or "KG-1" not in ids or len(w.cards()) != 1:
+        return f"repetir o mesmo --no-match tem de buscar de novo e achar o card que nasceu: rc {rc}, {ids}, cards {len(w.cards())}"
+    return ""
+
+
+def c_ambiguous_args(tm=None):
+    w = World(tm)
+    for args, why in ((["--title", "zzqq wwkk", "--title", "Zebra xilofone quântico", "--no-match", "x"], "--title repetido"),
+                      (["--title=Zebra xilofone quântico", "--no-match", "x"], "--title=valor"),
+                      (["--title", "--algo", "--no-match", "x"], "título que começa com --"),
+                      (["--title", "Zebra xilofone", "--description", "a", "--description", "b", "--related", "KG-9"], "--description repetida")):
+        rc, _, err = w.run("item.create", *args)
+        if rc != 2:
+            return f"{why}: rc {rc}, esperado 2 ({err[:100]})"
+    if w.cards():
+        return f"argumento ambíguo criou card: {[c['title'] for c in w.cards()]}"
+    return ""
+
+
+def c_state_unwritable(tm=None):
+    w = World(tm)
+    with open(w.state, "w", encoding="utf-8") as fh:   # um ARQUIVO onde o recibo quer um diretório
+        fh.write("x")
+    rc, _, err = w.run("item.create", "--title", "Zebra xilofone quântico", "--no-match", "zebra")
+    if rc != 2 or "LACUNA" not in err or w.cards():
+        return f"estado sem escrita tem de sair rc 2 com a LACUNA e nada criado: rc {rc}, cards {len(w.cards())} ({err[:120]})"
     return ""
 
 
@@ -263,6 +301,9 @@ CASES = [
     ("nomatch", "--no-match depois da busca cria e grava «Busca antes de abrir»", c_no_match_writes),
     ("unseen", "--no-match sem ter visto a busca recusa com candidato; com o recibo grava os descartados", c_no_match_unseen),
     ("related", "--related grava a relação no corpo; id inválido sai rc 2", c_related),
+    ("consumed", "o recibo vale uma criação: repetir o --no-match busca de novo e acha o card que nasceu", c_receipt_consumed),
+    ("ambiguous", "--title/--description repetidos, --title=valor e título que começa com -- saem rc 2 sem criar", c_ambiguous_args),
+    ("unwritable", "estado sem escrita: rc 2 com a LACUNA, nada criado", c_state_unwritable),
     ("fails", "busca que falha: rc 2 com a LACUNA e nada criado (falha fechada)", c_search_fails),
     ("nosearch", "executável sem search.query: lacuna declarada, e o --no-match a grava no corpo", c_no_search_capability),
     ("subtask", "hierarchy.subtask_create fica fora do portão", c_subtask_out_of_scope),
@@ -279,11 +320,15 @@ MUTANTS = [
      '    refuse(rec, "nenhum candidato nos cards nem nos grafos',
      '    os.execvp(*_exec(kind, exe, ["item.create", *args]))\n    refuse(rec, "nenhum candidato nos cards nem nos grafos', "nocand"),
     ("falha aberta", "create-search-gate.py", '        die(f"LACUNA: a busca falhou', '        return {"title": title, "terms": terms, "task_manager": [], "graphs": [], "gaps": []}\n        die(f"LACUNA: a busca falhou', "fails"),
-    ("--no-match sem recibo", "create-search-gate.py", "        seen_before = rec is not None", "        seen_before = True", "unseen"),
+    ("--no-match sem recibo", "create-search-gate.py", "        if cands and not seen_before:", "        if False:", "unseen"),
+    ("recibo reusado", "create-search-gate.py", "        consume_receipt(rpath)\n", "", "consumed"),
+    ("--title repetido aceito", "create-search-gate.py", "    if len(hits) > 1:", "    if False:", "ambiguous"),
+    ("recibo sem escrita derruba", "create-search-gate.py", "    except OSError as e:\n        die(f\"LACUNA: não consegui gravar", "    except ImportError as e:\n        die(f\"LACUNA: não consegui gravar", "unwritable"),
     ("--no-match não grava", "create-search-gate.py", '        os.execvp(*_exec(kind, exe, ["item.create", *with_footer(args, footer)]))\n    rec = search(',
      '        os.execvp(*_exec(kind, exe, ["item.create", *args]))\n    rec = search(', "nomatch"),
-    ("--related não grava", "create-search-gate.py", '        footer = f"Relacionados (busca antes de abrir): {\', \'.join(ids)}"',
-     '        footer = ""', "related"),
+    ("--related não grava", "create-search-gate.py",
+     '        os.execvp(*_exec(kind, exe, ["item.create", *with_footer(args, footer)]))\n    if no_match:',
+     '        os.execvp(*_exec(kind, exe, ["item.create", *args]))\n    if no_match:', "related"),
 ]
 
 

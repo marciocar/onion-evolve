@@ -94,7 +94,8 @@ numa task de teste:
 1. `tm.sh search.query "<palavra de uma task conhecida>"`: acha a task? Quantas páginas, e o `last_page` veio?
 2. `tm.sh item.read <ID>` numa task com mais de 25 comentários: vieram todos (paginação por `start`/`start_id`)?
    As subtasks de 2 níveis vieram achatadas ou só as diretas?
-3. `tm.sh item.create --title teste --list <id> --due <amanhã>T15:00:00-03:00 --priority 2 --tags <tag>`:
+3. `tm.sh item.create --title teste --list <id> --due <amanhã>T15:00:00-03:00 --priority 2 --tags <tag> --no-match teste`
+   (desde o SAC-1233 o portão exige a busca declarada; o roteiro original, de 2026-10, não tinha a flag):
    a data, a prioridade e a tag voltam iguais? A tag precisa existir no Space?
 4. `tm.sh status.transition <ID> review` numa List sem `review`: escolheu o sinônimo certo?
 5. `tm.sh comment.add <ID> --visual teste "corpo"`: o Unicode renderiza na UI?
