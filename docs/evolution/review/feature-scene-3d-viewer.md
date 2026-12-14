@@ -46,6 +46,10 @@ guarda cobre `imagesrcset`, `poster`, `formaction`, `data`, `fetch('//host')` no
 âncoras da queda contam só código (o texto num comentário não vale). O mutante (r7) achou que `fell === 'context-lost'`
 aparecia duas vezes no 2D: a guarda passou a ancorar a condição inteira do aviso.
 
+Conferido contra os `confirmed` do grafo da dissecação que este PR edita: a proibição de WebSocket/EventSource e o
+polling por revisão seguem `E_N2_MECHANISM` (o molde faz polling condicional, sem websocket nem SSE no servidor), e o
+visor só no loopback, sem rede de fora, segue `E_N2_NETWORK_SECURITY`. Nenhum dos dois é contrariado.
+
 ## Achados
 
 ## Mutantes
