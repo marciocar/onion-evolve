@@ -845,6 +845,30 @@ nodes:
       scheme: dissect-stage0
       lang: pt-BR
       definition: "Critério eliminatório pré-registrado na Etapa 0 da dissecação: sem licença declarada, o USO do código é barrado; a colheita do conceito segue."
+  - id: E_2D_SEEN_IN_BROWSER
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    x_dissect_level: 3
+    label: "O 2D do scene.v1 visto num navegador real em 2026-12-14 (SAC-1211): Chromium headless 1243 contra o scene_server da demo no loopback, nos estados medido, âmbar (fonte atrasada), não medido e reduced-motion. Um defeito visto e curado: com a fonte atrasada, a cápsula «Sua vez» seguia verde viva."
+    narrative: >-
+      Medido: medido = ponto verde «Ao vivo · Retrato do pulso da batuta às HH:MM», 4 atores com pose e frase, «Sua vez 2»;
+      âmbar = ponto e frase âmbar nomeando a fonte e a idade («o retrato tem 36 h 44 min, acima do limite de 20 min da
+      fonte»), figuras esmaecidas; não medido = halo tracejado e «Não medido: sem retrato do pulso» nos 4 atores, ponto
+      cinza com a razão; reduced-motion = animationName das poses work, wave e fail lido pelo CDP: hammer/wave/blink sem a
+      emulação, none com prefers-reduced-motion: reduce. Defeito: a contagem «Sua vez» vinha do dado velho e seguia com o
+      verde do chamado fresco; curado no mesmo loop (a cápsula fica âmbar quando a fonte não está verde) e recapturado.
+      As capturas ficaram fora do repo (dado de sessão), no scratchpad da sessão que as tirou.
+    verified_at: "2026-12-14"
+    verified_against: "capturas PNG do chrome-headless-shell 1243 (--screenshot) e Runtime.evaluate pelo DevTools Protocol, contra scene_server.py --demo e --scene da demo com --tsv fresco e ausente, em 127.0.0.1 porta livre"
+    provenance:
+      source: "chrome-headless-shell 1243 do Playwright, na VPS do core"
+      locator: "SAC-1211, fase 1 (SAC-1212)"
+      method: "measurement: captura e avaliação de estilo computado no navegador"
+      locality: "host"
+
 edges:
   - from: E_N0_IDENTITY
     to: D_CODETAVERN_VERDICT
@@ -972,3 +996,6 @@ edges:
   - from: E_HUB_PULSE_ABSENT
     to: P_MOLD_MINIMAL
     edge_type: CONSTRAINS
+  - from: E_2D_SEEN_IN_BROWSER
+    to: P_MOLD_SCENE_V1_VISUAL
+    edge_type: SUPPORTS

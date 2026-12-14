@@ -156,6 +156,8 @@
     live.className = `live ${cls}`;
     // old data must not look fresh: the figures fade while the dot is not green
     $('floor').classList.toggle('old', cls !== 'measured');
+    // the «Sua vez» count is old too: it stays readable but stops looking like a fresh green call (seen in the browser, SAC-1211)
+    $('yourmove').classList.toggle('old', cls !== 'measured');
     t.textContent = text;
   }
 
