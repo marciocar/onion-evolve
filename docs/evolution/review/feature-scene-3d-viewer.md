@@ -2,29 +2,24 @@
 branch: feature/scene-3d-viewer
 pr: pendente
 date: 2026-12-14
-reviewed_diff_sha256: pendente
-reviewed_head: PREENCHA
-findings_total: PREENCHA
-findings_real: PREENCHA
-findings_blocking: PREENCHA
-tokens: PREENCHA
-duration_min: PREENCHA
-findings_fixed: PREENCHA
-verdict: PREENCHA
-elenxo: PREENCHA
-reviewer: PREENCHA
-nota: ""
+reviewed_diff_sha256: 1e3f08e1facdbd0db70852de810ed8363750aa5e2690b9c914fbe8c2b6475ce2
+reviewed_code_sha256: 592da3e037fb038763a1a73e64509a709b1daf4f5420ba525e1ac87954fa25c8
+reviewed_head: daafc0de7
+findings_total: 19
+findings_real: 18
+findings_blocking: 4
+tokens: 0
+duration_min: 0
+findings_fixed: 12
+verdict: REJECTED_AND_FIXED
+elenxo: true
+elenxo_isolado: true
+reviewer: refuter-1211e
+nota: "Cinco passadas isoladas (mktemp, só leitura): 1ª, 2ª, 3ª e 4ª REPROVARAM com 1 bloqueante cada, curado neste PR; a 5ª, de delta sobre daafc0de7, APROVOU com 0 bloqueantes e 4 não-bloqueantes. Achados contados por classe, como o resíduo os lista. tokens e duration_min = 0: não somados entre as cinco passadas (só a de delta foi medida: ~60 mil tokens, 20 min)."
 ---
 
 # Passada adversarial: `feature/scene-3d-viewer`
 
-> Preencha o frontmatter: os campos numéricos são números (0 = não medido, dito em `nota:`); `verdict` é um
-> de: APPROVED FIXED REJECTED REJECTED_AND_FIXED NO_FINDINGS; `elenxo` é true ou false. `reviewed_diff_sha256: pendente` fica: o pr-finalize carimba.
-> `reviewed_head` é o commit que o refutador LEU: código escrito depois dele faz o carimbo recusar (re-revise e troque o head). Commite o código ANTES de pedir a revisão.
-> `findings_blocking` = quantos dos reais BLOQUEIAM (0 ≤ blocking ≤ real); o resto é LIMITE e vai em
-> `## Limites declarados`. Aqui 0 quer dizer "nenhum bloqueia": se a passada não triou, APAGUE a linha
-> (ausente = não triado). Régua: `.claude/commands/common/prompts/review-triage.md`.
-> Confira com `bash .claude/validation/review-artifact-check.sh --schema <este arquivo>`. Apague este bloco.
 
 ## O que muda
 
@@ -99,6 +94,12 @@ com o CSP exato e corpo vazio. O (u) ganhou as duas por socket cru, e o (u5) é 
 
 ## Achados
 
+- 1ª passada isolada: `host_of` aceitava `\\@` no userinfo (blocking, curado); `srcset` no 2º candidato, `wss://`, WebSocket e EventSource no 2D, a queda por shader sem texto próprio e a contagem da KB (5, curados).
+- 2ª passada isolada: 20 formas davam rc 0 com o navegador indo a outro host (blocking, curado, em 6 classes); a âncora atrás de literal de regex (LIMITE medido pelo r8).
+- 3ª passada isolada: respostas de erro da biblioteca sem CSP (blocking, curado); `]` do IPv6, `srcdoc` aninhado e o mutante vazio do (u2) (3, curados).
+- 4ª passada isolada: HEAD de 505 com tab ou branco inicial levava corpo (blocking, curado); HEAD de 414 leva 25 bytes (LIMITE); `.meta` não UTF-8 derruba o adaptador (fora do escopo: card SAC-1225).
+- 5ª passada (delta, APPROVED): `head` minúsculo não é HEAD pela RFC 9110 (não é defeito); linha sem palavras fecha sem resposta (LIMITE); HEAD 400 sem caso próprio na bancada (LIMITE); redação do comentário do `_send` (LIMITE).
+
 ## Mutantes
 
 Da bancada (cada um com guarda de mutação aplicada): (p2) script de CDN, (p3) `src="//host"`, (p4) `127.0.0.1.evil.example` no lugar do loopback, (p6) `@import "//host"` e
@@ -153,3 +154,5 @@ navegador. O `3d-own-state` não vê pose derivada de `a.class` (hoje o código 
 
 Da 4ª passada isolada: o HEAD de uma 414 leva corpo, porque a biblioteca zera a linha de requisição antes do erro
 (`requestline` e `command` ficam vazios; ler o método do `raw_requestline` ficou de fora). A 505 e a 431 do HEAD saem sem corpo, e a bancada confere as duas.
+
+Da passada de delta: linha sem palavras (vazia ou só brancos) fecha a conexão sem resposta, então sem CSP, porque a biblioteca retorna sem `send_error`; os HEAD 400 da primeira linha (versão inválida, quatro palavras, HTTP/0.9) saem sem corpo pelo mesmo código da 505, mas nenhum caso da bancada os prende; o comentário do `_send` cita só a 505, e os 400 da primeira linha também saem antes do `self.command`.
