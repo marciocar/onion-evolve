@@ -76595,6 +76595,37 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
   ${sock_anchor}" "external URL 'http://www.w3.org/2000/svg'"; then
     record_pass "scene: (p27) mutantes com valor longo e com o namespace numa atribuição encadeada reprovam"
   else record_fail "scene: (p27)" "${_scene3d_why}"; fi
+  # (p28) MUTANTES (planejador de testes do pre-pr): esquema que não é http/ws (ftp:// no src e num template de JS),
+  #       CR e LF dentro do esquema, item ftp:// no srcset depois de vírgula sem espaço, e background=/ping= sem aspas
+  if _scene3d_reject mutsch1 index3d.html "${h3d}" '  <img alt="" src="ftp://evil.example/x.png">
+</head>' "external URL 'ftp://evil.example/x.png'" \
+    && _scene3d_reject mutsch2 scene.js "${sock_anchor}" "fetch(\`ftp://evil.example/x\`);
+  ${sock_anchor}" "external URL 'ftp://evil.example/x'" \
+    && _scene3d_reject mutcr1 index3d.html "${h3d}" "  <script src=\"htt"$'\r'"p://evil.example/x.js\"></script>
+</head>" "external URL 'http://evil.example/x.js'" \
+    && _scene3d_reject mutlf1 index3d.html "${h3d}" "  <script src=\"http:"$'\n'"//evil.example/x.js\"></script>
+</head>" "external URL 'http://evil.example/x.js'" \
+    && _scene3d_reject mutss3 index3d.html "${h3d}" '  <img alt="" srcset="/a.png 1x,ftp://evil.example/b 2x">
+</head>' "external URL 'ftp://evil.example/b'" \
+    && _scene3d_reject mutuq4 index3d.html "${h3d}" '  <table background=//evil.example/b.png></table>
+</head>' "external URL '//evil.example/b.png'" \
+    && _scene3d_reject mutuq5 index3d.html "${h3d}" '  <a ping=//evil.example/p href="/">x</a>
+</head>' "external URL '//evil.example/p'"; then
+    record_pass "scene: (p28) mutantes com ftp:// (src e JS), CR e LF no esquema, srcset «,ftp://» e background/ping sem aspas reprovam"
+  else record_fail "scene: (p28)" "${_scene3d_why}"; fi
+  # (p29) a guarda não reprova o legítimo: LOCALHOST maiúsculo com porta, [::1] com porta e o namespace inline em
+  #       createElementNS (no JS e num <script> do HTML) passam (rc 0); o MUTANTE com sufixo no namespace reprova
+  _scene3d_viewer_copy okv2
+  if _scene3d_mutate "${sc}/viewer/scene.js" "${sb}/okv2/scene.js" "${sock_anchor}" "const okA = 'http://LOCALHOST:8080/x', okB = 'http://[::1]:8080/x';
+  const okC = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  ${sock_anchor}" \
+    && _scene3d_mutate "${sc}/viewer/index3d.html" "${sb}/okv2/index3d.html" "${h3d}" "  <script>document.createElementNS('http://www.w3.org/2000/svg', 'g');</script>
+</head>"; then
+    _scene3d_vc "${sb}/okv2"; local rc_ok2="${rc}" out_ok2="${out}"
+    if [ "${rc_ok2}" = "0" ] && _scene3d_reject mutns3 scene.js "const NS = 'http://www.w3.org/2000/svg';" "const NS = 'http://www.w3.org/2000/svg#x';" "external URL 'http://www.w3.org/2000/svg#x'"; then
+      record_pass "scene: (p29) LOCALHOST:8080, [::1]:8080 e createElementNS com o namespace inline passam; o namespace com sufixo reprova"
+    else record_fail "scene: (p29)" "legítimo rc=${rc_ok2}: $(_emit "${out_ok2}" | head -c 300) ${_scene3d_why}"; fi
+  else record_fail "scene: (p29)" "mutação não aplicada: a âncora não casou 1 vez no scene.js ou no index3d.html"; fi
   # (r8) LIMITE declarado e medido: o stripper não tokeniza literal de regex nem ${} aninhado, e âncora dentro de string
   #      conta. A docstring diz isso, e a âncora escondida atrás de «/"/» ainda passa (rc 0). Se a guarda passar a pegar,
   #      este caso reprova para a docstring e a KB serem atualizadas junto.

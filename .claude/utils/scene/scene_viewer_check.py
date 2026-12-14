@@ -9,9 +9,10 @@ Regras (cada uma tem caso e mutante em run_scene_selftests):
                    aspas (atributo, literal de JS ou de CSS, até a aspa que fecha, sem teto) e de cada valor sem aspas de
                    atributo que busca recurso ou de url(): tira «\t», «\r» e «\n» (o navegador os remove), decodifica as
                    entidades HTML nos *.html (html.unescape), tira o branco e o controle iniciais (U+0000..U+0020) e só
-                   então julga. Valor que começa com esquema («http:», «https:host», «data:», …) ou com «//», «\\», «/\»,
-                   «\/» ou «///» conta como externo se o host não for exatamente 127.0.0.1, localhost ou [::1] (palavra
-                   seguida de «: » e espaço é prosa, não esquema). O host sai do parse WHATWG (o separador aceita «/» e
+                   então julga. Valor que começa com «//», «\\», «/\», «\/» ou «///» conta sempre como externo (o
+                   visor não tem motivo para o relativo ao protocolo); valor que começa com esquema («http:»,
+                   «https:host», «ftp:», «data:», …) conta como externo se o host não for exatamente 127.0.0.1, localhost
+                   ou [::1] (palavra seguida de «: » e espaço é prosa, não esquema). O host sai do parse WHATWG (o separador aceita «/» e
                    «\», o userinfo cai no último «@») e falha FECHADO: «\», «%», «&», «)», espaço ou outro caractere fora
                    do alfabeto de host na autoridade (o host então dependeria de quem lê o texto) conta como externo.
                    Valem ainda: URL http(s)/ws(s) em qualquer lugar (comentário incluso), «//host» ou «\\host» em src,
@@ -139,7 +140,7 @@ def value_is_external(val):
     """Julga um valor inteiro: começa com esquema ou com duas barras (de qualquer lado) e o host não é exatamente o
     loopback. None quando o valor não é URL com autoridade (caminho relativo, texto)."""
     if SLASHES_START_RE.match(val):
-        return host_of("x:" + val) not in LOOPBACK
+        return True   # relativo ao protocolo: o visor não tem motivo para usá-lo, nem para o loopback
     m = SCHEME_RE.match(val)
     if not m:
         return None
