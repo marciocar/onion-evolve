@@ -2,15 +2,14 @@
 branch: chore/register-onion-vps-vikunja
 pr: pendente
 date: 2026-12-14
-reviewed_diff_sha256: 527998f60e49164712c9174e6675183f91c38afe7bebe88ebdf1b948514ef61b
-reviewed_code_sha256: 32a58eb43ffa4f31baa1759da877b3676b3af6c9d3697bd92853ad2f6229adfa
-reviewed_head: e8b9b4f1b19526f24ce9958b0dea62ad0f3e9dcb
-findings_total: 3
-findings_real: 2
+reviewed_diff_sha256: pendente
+reviewed_head: 174b23a33e7c5cd6526f1693ce0567aa6d8d6257
+findings_total: 4
+findings_real: 3
 findings_blocking: 0
 tokens: 0
 duration_min: 10
-findings_fixed: 1
+findings_fixed: 2
 verdict: FIXED
 elenxo: false
 reviewer: self
@@ -35,7 +34,10 @@ instala. Card SAC-1257 (subtarefa do SAC-881).
    existe: a guarda PreToolUse do core barrou o `git push -u origin main` em repo alheio, e o primeiro commit foi
    para `docs/initial-readme`, que virou a branch padrão. A entrada carrega o comentário. Quem cria a main é a
    dona (vps-ops) ou o maestro.
-3. **Descartado.** As arestas para os nós da curadoria (`D_ONION_TRACKER_SOURCE_WINDOW_SPLIT_1205`,
+3. **REAL, curado (174b23a33), achado pelo lint do commit.** A KB nomeava a sessão dona pelo id de membro, e a
+   REGRA 106 (Superfície que viaja passa pela varredura de vazamento da publicação) o barra, porque a KB vai para as
+   portas públicas. A KB agora diz «sessão de operação da VPS»; o members.yaml e o grafo, que não viajam, seguem com o id.
+4. **Descartado.** As arestas para os nós da curadoria (`D_ONION_TRACKER_SOURCE_WINDOW_SPLIT_1205`,
    `Q_TRACKER_WINDOW_COMPARISON_2026_12`) não entraram como `external_edges`: o gate do contrato confere a ponta
    só contra os `.kg.yaml` rastreados neste repo (`integrity.dangling-external`). A ligação é por texto, conferido
    por `peer-ref-check.sh onion-curation` (rc 0 nos dois, origin/main 9ed3d5265 do par). Segue o molde do
