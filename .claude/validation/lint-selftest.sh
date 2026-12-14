@@ -39502,7 +39502,7 @@ PMC_PY
   case "$(_pmc_dc "${base}/mut9" m9b ok)" in "0 semMH 2 "[1-9]*" msg "*) rm_=0;; *) rm_=1;; esac
   _prove_mutation "pre-merge-commit: (m9b) gate verde: merge de 2 pais, o pre-commit viu o framework e o commit-msg rodou (${o9b})" "${dc}" "${base}/mut9" "${ri}" "${rm_}"
   # (m9c) a conclusão leva a mensagem do merge (MERGE_MSG do helper), não a de instalação. O mutante tira o -F.
-  sed 's|^    _msg=(--cleanup=whitespace -F "${_mmc}")$|    :|' "${dc}" > "${base}/mut9c"
+  sed 's|^  \[ -n "${_mm}" \] \&\& \[ -s "${_mm}" \] \&\& _msg=(--cleanup=strip -F "${_mm}")$|  :|' "${dc}" > "${base}/mut9c"
   case "${o9b}" in *" msgmerge") ri=0;; *) ri=1;; esac
   case "$(_pmc_dc "${base}/mut9c" m9c ok)" in *" msgmerge") rm_=0;; *) rm_=1;; esac
   _prove_mutation "pre-merge-commit: (m9c) o commit durável conclui o merge com a mensagem do helper (MERGE_MSG)" "${dc}" "${base}/mut9c" "${ri}" "${rm_}"
@@ -39523,15 +39523,16 @@ PMC_PY
   local o12; o12="$(_pmc_dc "${dc}" i12 same)"; case "${o12}" in "0 semMH 2 "*) ri=0;; *) ri=1;; esac
   case "$(_pmc_dc "${base}/mut12" m12 same)" in "0 semMH 2 "*) rm_=0;; *) rm_=1;; esac
   _prove_mutation "pre-merge-commit: (m12) merge pendente sem mudança de árvore: o durável conclui o merge (${o12})" "${dc}" "${base}/mut12" "${ri}" "${rm_}"
-  # (m9d) depois de um conflito o MERGE_MSG traz «# Conflicts:»: a conclusão tira SÓ esse bloco e mantém a linha
-  #       legítima com «#» da assinatura (3ª passada, A3/A4). O mutante volta ao -F cru (sem limpeza).
+  # (m9d) depois de um conflito o MERGE_MSG traz o bloco «Conflicts:» comentado: a conclusão o tira, com o commentChar
+  #       do adotante (aqui «;», a 4ª passada mediu o awk antigo deixando-o no corpo). O mutante tira o --cleanup=strip.
   _pmc_m9d() { local t="${base}/vb-$2/a" br mm; _pmc_vb "${vb}" "$2" ok >/dev/null; br="$(git -C "${t}" rev-parse --abbrev-ref HEAD)"
-    mm="$(git -C "${t}" rev-parse --path-format=absolute --git-path MERGE_MSG)"; printf '#tag legit\n\n# Conflicts:\n#\tdocs/x.md\n' >> "${mm}"
+    git -C "${t}" config core.commentChar ';'
+    mm="$(git -C "${t}" rev-parse --path-format=absolute --git-path MERGE_MSG)"; printf '\n; Conflicts:\n;\tdocs/x.md\n' >> "${mm}"
     bash "$1" "${t}" update pin "${br}" >/dev/null 2>&1 || return 1
-    local b; b="$(git -C "${t}" log -1 --format=%B)"; grep -q '^#tag legit$' <<< "${b}" && ! grep -q 'Conflicts' <<< "${b}"; }
+    ! grep -q 'Conflicts' <<< "$(git -C "${t}" log -1 --format=%B)"; }
   _pmc_m9d "${dc}" i9d && ri=0 || ri=1
-  sed 's|^    _msg=(--cleanup=whitespace -F "${_mmc}")$|    _msg=(--cleanup=whitespace -F "${_mm}")|' "${dc}" > "${base}/mut9d"; _pmc_m9d "${base}/mut9d" m9d && rm_=0 || rm_=1
-  _prove_mutation "pre-merge-commit: (m9d) a conclusão tira só o bloco «# Conflicts:» do MERGE_MSG, e a linha com # da assinatura fica" "${dc}" "${base}/mut9d" "${ri}" "${rm_}"
+  sed 's|_msg=(--cleanup=strip -F "${_mm}")|_msg=(-F "${_mm}")|' "${dc}" > "${base}/mut9d"; _pmc_m9d "${base}/mut9d" m9d && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m9d) a conclusão tira o bloco «Conflicts:» do MERGE_MSG, com o commentChar do adotante" "${dc}" "${base}/mut9d" "${ri}" "${rm_}"
   # (m18) merge da onion/vendor com arquivo ainda em CONFLITO: o commit durável recusa rc 4 e não grava marcadores
   #       (3ª passada, A2: sem a checagem o `git add` stagearia os marcadores e o commit sairia rc 0). Mutante: if false.
   _pmc_m18() { local r="${base}/m18-$2" rc=0; mkdir -p "${r}/.claude"; git -C "${r}" init -q -b feat
@@ -39560,11 +39561,23 @@ PMC_PY
   #       O mutante tira o ramo do MERGE_HEAD (o framework inteiro voltaria como «pendente», sem a quebra).
   local adl="${helper%/*}/applied-delta.sh"
   _pmc_m17() { local t="${base}/vb-$2/a" br; _pmc_vb "${vb}" "$2" ok >/dev/null; br="$(git -C "${t}" rev-parse --abbrev-ref HEAD)"
-    bash "$1" "${t}" "${br}" >"${t}.ad" 2>&1; grep -q 'merge PENDENTE): [1-9][0-9]* no merge pendente' "${t}.ad" && grep -q 'docs/meta-specs' "${t}.ad"; }
+    printf 'editado depois\n' >> "${t}/docs/meta-specs/spec.md"
+    bash "$1" "${t}" "${br}" >"${t}.ad" 2>&1; grep -q 'merge PENDENTE): [1-9][0-9]* no merge pendente + [1-9][0-9]* pendentes' "${t}.ad" && grep -q 'docs/meta-specs' "${t}.ad"; }
   _pmc_m17 "${adl}" i17 && ri=0 || ri=1
   sed 's|^if git -C "${W}" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then _to=(--cached)|if false; then _to=(--cached)|' "${adl}" > "${base}/mut17"
   _pmc_m17 "${base}/mut17" m17 && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m17) o relatório do update mede o merge pendente pelo índice, por diretório" "${adl}" "${base}/mut17" "${ri}" "${rm_}"
+  # (m17b) com o merge pendente, o arquivo stageado e editado de novo (MM) é pendente: a parte fora do índice não entra
+  #        no commit. O mutante volta ao filtro antigo, que o descartava (4ª passada, A3).
+  python3 - "${adl}" "${base}/mut17b" <<'PMC_PY'
+import sys
+s = open(sys.argv[1], encoding='utf-8').read()
+o = "grep '^.[^ ]' <<<"
+assert s.count(o) == 1
+open(sys.argv[2], 'w', encoding='utf-8').write(s.replace(o, "grep -v '^[MADRCU][ MD]' <<<"))
+PMC_PY
+  _pmc_m17 "${base}/mut17b" m17b && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m17b) com o merge pendente, o arquivo editado fora do índice conta como pendente" "${adl}" "${base}/mut17b" "${ri}" "${rm_}"
   # (m14) o lint-staged fica fora de TODO commit de merge (decisão do core): (A) concluir o merge da onion/vendor,
   #       (B) concluir o merge de outra branch e (D) o merge automático pelo pre-merge-commit pulam, declarado com o sha;
   #       (C) o commit comum roda o lint-staged. Mutante 1 liga o lint-staged no merge; mutante 2 o desliga no comum.
