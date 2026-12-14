@@ -2,9 +2,8 @@
 branch: feature/scene-3d-viewer
 pr: pendente
 date: 2026-12-14
-reviewed_diff_sha256: 1e3f08e1facdbd0db70852de810ed8363750aa5e2690b9c914fbe8c2b6475ce2
-reviewed_code_sha256: 592da3e037fb038763a1a73e64509a709b1daf4f5420ba525e1ac87954fa25c8
-reviewed_head: daafc0de7
+reviewed_diff_sha256: pendente
+reviewed_head: eec6122ba
 findings_total: 19
 findings_real: 18
 findings_blocking: 4
@@ -14,8 +13,8 @@ findings_fixed: 12
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: refuter-1211e
-nota: "Cinco passadas isoladas (mktemp, só leitura): 1ª, 2ª, 3ª e 4ª REPROVARAM com 1 bloqueante cada, curado neste PR; a 5ª, de delta sobre daafc0de7, APROVOU com 0 bloqueantes e 4 não-bloqueantes. Achados contados por classe, como o resíduo os lista. tokens e duration_min = 0: não somados entre as cinco passadas (só a de delta foi medida: ~60 mil tokens, 20 min)."
+reviewer: refuter-1211f
+nota: "Seis passadas isoladas (mktemp, só leitura): 1ª, 2ª, 3ª e 4ª REPROVARAM com 1 bloqueante cada, curado neste PR; a 5ª, de delta sobre daafc0de7, APROVOU com 0 bloqueantes e 4 não-bloqueantes; a 6ª, de delta sobre eec6122ba (só o rótulo encurtado do E_2D_SEEN_IN_BROWSER e carimbos), APROVOU. Cada linha da seção Achados conta um achado (a 2ª passada conta as 20 formas como um achado só). tokens e duration_min = 0: não somados entre as cinco passadas (as duas de delta foram medidas: ~60 mil tokens e 20 min; ~45 mil tokens e 9 min)."
 ---
 
 # Passada adversarial: `feature/scene-3d-viewer`
@@ -98,6 +97,7 @@ com o CSP exato e corpo vazio. O (u) ganhou as duas por socket cru, e o (u5) é 
 - 2ª passada isolada: 20 formas davam rc 0 com o navegador indo a outro host (blocking, curado, em 6 classes); a âncora atrás de literal de regex (LIMITE medido pelo r8).
 - 3ª passada isolada: respostas de erro da biblioteca sem CSP (blocking, curado); `]` do IPv6, `srcdoc` aninhado e o mutante vazio do (u2) (3, curados).
 - 4ª passada isolada: HEAD de 505 com tab ou branco inicial levava corpo (blocking, curado); HEAD de 414 leva 25 bytes (LIMITE); `.meta` não UTF-8 derruba o adaptador (fora do escopo: card SAC-1225).
+- 6ª passada (delta sobre eec6122ba, APPROVED): o rótulo novo não perde fato (o que saiu segue em verified_against, provenance e narrative) e a dívida de rótulo voltou a 2160, igual à base; sem achado novo.
 - 5ª passada (delta, APPROVED): `head` minúsculo não é HEAD pela RFC 9110 (não é defeito); linha sem palavras fecha sem resposta (LIMITE); HEAD 400 sem caso próprio na bancada (LIMITE); redação do comentário do `_send` (LIMITE).
 
 ## Mutantes
