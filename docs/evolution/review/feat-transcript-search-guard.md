@@ -2,7 +2,8 @@
 branch: feat/transcript-search-guard
 pr: 1896
 date: 2026-12-14
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: fd3ce6aba11f6e754d8177183fad84cbe6d66bbb3606fb9d9d34f6cfd05f1173
+reviewed_code_sha256: afb58b2628c7bf2a0d664115936a0e3935120da899caf2f8be490c6f31a984be
 reviewed_head: d61a569040f05f86ed6a96d80c46739ea7e4039c
 findings_total: 10
 findings_real: 10
