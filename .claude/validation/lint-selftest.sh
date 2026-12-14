@@ -11211,6 +11211,7 @@ PY
   _tsg_mut "(v11) ugrep -rn na pasta-pai ~/.claude → VETO" 2 "$(_tsg_bash 'ugrep -rn foo ~/.claude')" \
     '        return "parent" if is_parent(p) else None' '        return None'
   _tsg_case "(v12) grep -r na HOME → VETO" 2 "$(_tsg_bash 'grep -r foo ~')"
+  _tsg_case "(v15) rg --hidden na HOME → VETO" 2 "$(_tsg_bash 'rg --hidden foo ~')"
   _tsg_mut "(v13) timeout 0 desliga o teto → VETO" 2 "$(_tsg_bash 'timeout 0 grep -rn foo ~/.claude/projects')" \
     '                timed = False                        # `timeout 0` DESLIGA o teto' '                pass'
   _tsg_case "(v14) rgrep → VETO" 2 "$(_tsg_bash 'rgrep foo ~/.claude/projects')"
@@ -11244,6 +11245,9 @@ PY
     '        return None                                  # a auto memory (.md pequenos) não é transcrito' '        pass'
   _tsg_case "(p15) grep -rn na pasta memory pelo Bash → passa" 0 "$(_tsg_bash 'grep -rn foo ~/.claude/projects/-p/memory/')"
   _tsg_case "(p16) rg numa subpasta de ~/.claude fora de projects → passa" 0 "$(_tsg_bash 'rg foo ~/.claude/skills')"
+  # re-revisão do #1896: da HOME, o rg sem --hidden não entra no .claude* (medido); vetá-lo era falso positivo
+  _tsg_mut "(p17) rg na HOME sem --hidden → passa" 0 "$(_tsg_bash 'rg -n TODO ~')" \
+    '        if c == "parent" and b in ("rg", "ag", "ugrep", "ug") and not hidden \' '        if False \'
   rm -rf "${nb}"
   # ── o teto da casa: ops/session-transcript.sh by-title mata o grupo no estouro ──
   local st="${REPO_ROOT}/ops/session-transcript.sh"

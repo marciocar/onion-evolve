@@ -13,7 +13,8 @@
 #    ou um subdiretório dela, SEM `timeout` entre os invólucros da busca. Glob ali dentro (`*/*.jsonl`) conta como
 #    pasta, com ou sem recursão: são todos os transcritos do mesmo jeito. A pasta ACIMA (`~/.claude*` com projects
 #    dentro, ou a própria HOME) também veta com recursão: ela atravessa os mesmos transcritos (passada isolada do #1896).
-#    `timeout 0` desliga o teto e não conta como teto; `rgrep` é grep recursivo.
+#    `timeout 0` desliga o teto e não conta como teto; `rgrep` é grep recursivo. Da HOME, `rg`/`ag`/`ugrep` só
+#    vetam com `--hidden` (`-.`, `-uu`): sem ele não entram em pasta oculta (medido com rg na re-revisão).
 #  · Grep (a ferramenta nativa, que não aceita teto): `path` que é uma pasta de transcritos.
 # ── O QUE PASSA ───────────────────────────────────────────────────────────────────────────────────────────
 #  · a busca com `timeout` em qualquer posição dos invólucros (`timeout 30 nice -n 19 grep -r …`,
@@ -27,6 +28,9 @@
 #  · script em arquivo (`bash x.sh`), outra linguagem (`python3 -c`), variável vinda de fora da string;
 #  · `zgrep`, `git grep --no-index`, leitor que não é busca sobre o glob (`cat`/`jq`/`awk … | grep`), laço `for`
 #    sobre o glob, `find -exec sh -c '…'`, `timeout` por arquivo dentro do `-exec`, nome de comando em variável;
+#  · na pasta-pai, a exclusão explícita (`--exclude-dir=projects`, `-g '!projects'`) não é lida: veta igual;
+#  · a ferramenta Grep sem `path` numa sessão aberta na HOME veta (supõe que ela entra em pasta oculta: NÃO MEDIDO);
+#  · `ag` e `ugrep` pulando pasta oculta por padrão é suposição (só o rg foi medido);
 #  · pasta acima da HOME (`grep -r x /home`, `/`); aspas ANSI-C com aspa escapada (`$'it\'s'`) derrubam o tokenizador
 #    para o modo degradado, que veta pela forma (falso positivo se o caminho estiver num comentário com grep);
 #  · `find <projects> | xargs grep …` (o alvo chega pelo stdin) e `$(…)` dentro de corpo de heredoc sem aspas;
@@ -323,9 +327,16 @@ def judge_search(b, args, assigns, cwd):
     targets = pos if has_pat_opt else pos[1:]
     if not targets and recursive:
         targets = ["."]
+    # rg/ag/ugrep NÃO entram em pasta oculta sem --hidden (medido na re-revisão do #1896): da HOME eles nem chegam
+    # ao .claude*; a pasta-pai `.claude*` dada como alvo é outra coisa (projects dentro dela não é oculta)
+    hidden = any(a == "--hidden" or a.startswith("--unrestricted") or (a.startswith("-") and not a.startswith("--")
+                 and ("." in a[1:] or "uu" in a[1:])) for a in args)
     hits = []
     for t in targets:
         c = classify(t, assigns, cwd)
+        if c == "parent" and b in ("rg", "ag", "ugrep", "ug") and not hidden \
+                and not PARENT_RE.search(expand(t, assigns, cwd)):
+            continue
         if c == "glob" or (c in ("dir", "parent") and recursive):
             hits.append((c, t))
     return hits
