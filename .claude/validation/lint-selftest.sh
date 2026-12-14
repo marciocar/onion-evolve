@@ -16566,10 +16566,12 @@ run_env_exposure_selftests() {
   _envadv_has_source_advice() { grep -qE 'set -a|(^|[^[:alnum:]_])source +[^ ;]*\.env|(^|[ ;(])\. +[^ ;]*\.env' <<< "$1"; }
   _envadv_points_data_path() { grep -q 'tm\.sh' <<< "$1" && grep -q 'env-check\.sh' <<< "$1"; }
   _envadv_run_hook() { env -u TASK_MANAGER_PROVIDER CLAUDE_PROJECT_DIR="$2" bash "$1" </dev/null 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null || true; }
-  _envadv_run_guard() { printf '%s' '{"tool_name":"Bash","tool_input":{"command":"cat .env"}}' | bash "$1" 2>&1 >/dev/null || true; }
-  _envadv_run_setprov() { cp "$3" "$2/.env" || return 0; bash "$1" --env "$2/.env" --set-provider linear 2>&1 || true; }
+  # o provider vai no AMBIENTE do veto: sem ele a guarda resolveria o .env do checkout (o real, na máquina do maestro)
+  _envadv_run_guard() { printf '%s' '{"tool_name":"Bash","tool_input":{"command":"cat .env"}}' | TASK_MANAGER_PROVIDER="${2:-linear}" bash "$1" 2>&1 >/dev/null || true; }
+  _envadv_run_setprov() { cp "$3" "$2/.env" || return 0; bash "$1" --env "$2/.env" --set-provider "${4:-linear}" 2>&1 || true; }
   local sa_d="${d}/sadv" sa_x="${d}/sadvx" sa_m="${d}/sadv-mut/.claude" sa_o sa_ok=1 sa_k sa_f sa_run sa_pat sa_old
-  mkdir -p "${sa_d}" "${sa_x}/.claude/utils/task-manager/adapters" "${sa_m}/hooks" "${sa_m}/utils/task-manager"
+  mkdir -p "${sa_d}" "${sa_x}/.claude/utils/task-manager/adapters" "${sa_m}/hooks" "${sa_m}/utils/task-manager/adapters"
+  : > "${sa_m}/utils/task-manager/adapters/linear.py"   # o mutante do --set-provider linear cai no ramo COM executável
   printf 'TASK_MANAGER_PROVIDER=linear\n' > "${sa_d}/seed"; cp "${sa_d}/seed" "${sa_d}/.env"; cp "${sa_d}/seed" "${sa_x}/.env"
   : > "${sa_x}/.claude/utils/task-manager/adapters/linear.py"   # o provider COM executável: só aí o tm.sh lê o .env sozinho
   for sa_k in hook hookexe guard setprov; do
@@ -16611,6 +16613,59 @@ run_env_exposure_selftests() {
     if _envadv_has_source_advice "${sa_o}"; then record_pass "env-exposure: (s-MUT) ${sa_k}: a recomendação de source de volta MORDE"
     else record_fail "env-exposure: (s-MUT) ${sa_k}" "o mutante passou: ${sa_o:0:200}"; fi
   done
+  # (s2) SAC-1190, refutador: com `none` e com valor inválido o tm.sh sai com rc 2 («modo offline» / «inválido»), e o
+  #      aviso de credencial (direnv, pass) seria falso; o valor cru fora da lista nunca é ecoado (pode ter `$(...)`).
+  #      O veto e o --set-provider seguem a régua de dois ramos do hook: com executável apontam o tm.sh; sem, dizem que
+  #      falta. Três mutantes: o hook sem o `case`, e o veto e o --set-provider com a checagem de executável trocada por `true`.
+  _envadv_judge() {  # $1 = caso, $2 = saída do emissor; rc 0 = conselho honesto
+    case "$1" in
+      none)       grep -q 'modo offline' <<< "$2" && ! grep -qE 'direnv|executavel' <<< "$2" ;;
+      inv|invh)   grep -q 'invalido' <<< "$2" && grep -q 'setup-integration' <<< "$2" && ! grep -qE 'direnv|\$\(|ENVADVPWN' <<< "$2" ;;
+      guardjira)  grep -q 'não tem executável para jira' <<< "$2" && ! grep -q 'como dado sozinho' <<< "$2" ;;
+      guardlin)   grep -q 'como dado sozinho' <<< "$2" && ! grep -q 'não tem executável' <<< "$2" ;;
+      setjira)    grep -q 'não tem executável para jira' <<< "$2" && ! grep -q 'leem o' <<< "$2" ;;
+      setlin)     grep -q 'leem o' <<< "$2" && ! grep -q 'não tem executável' <<< "$2" ;;
+    esac
+  }
+  _envadv_emit2() {  # $1 = caso, $2 = hook, $3 = guarda, $4 = env-check
+    case "$1" in
+      none|inv|invh) _envadv_run_hook "$2" "${sb_d}/$1" ;;
+      guardjira) _envadv_run_guard "$3" jira ;;
+      guardlin)  _envadv_run_guard "$3" linear ;;
+      setjira)   _envadv_run_setprov "$4" "${sb_d}" "${sa_d}/seed" jira ;;
+      setlin)    _envadv_run_setprov "$4" "${sb_d}" "${sa_d}/seed" linear ;;
+    esac
+  }
+  local sb_d="${d}/sadv2" sb_ok=1
+  mkdir -p "${sb_d}/none" "${sb_d}/inv" "${sb_d}/invh/.claude/utils/task-manager"
+  printf 'TASK_MANAGER_PROVIDER=none\n' > "${sb_d}/none/.env"
+  printf 'TASK_MANAGER_PROVIDER=x$(touch %s/ENVADVPWN)\n' "${sb_d}" | tee "${sb_d}/inv/.env" > "${sb_d}/invh/.env"
+  cp "${h}" "${sb_d}/invh/.claude/utils/task-manager/env-check.sh"   # o hook com o helper (o parser único) e sem ele (awk)
+  for sa_k in none inv invh guardjira guardlin setjira setlin; do
+    sa_o="$(_envadv_emit2 "${sa_k}" "${REPO_ROOT}/.claude/hooks/task-manager-provider-hook.sh" "${REPO_ROOT}/.claude/hooks/pretooluse-env-guard.sh" "${h}")"
+    if [ -z "${sa_o}" ] || ! _envadv_judge "${sa_k}" "${sa_o}"; then sb_ok=0; record_fail "env-exposure: (s2) ${sa_k} dá conselho falso" "${sa_o:0:220}"; fi
+  done
+  [ -e "${sb_d}/ENVADVPWN" ] && { sb_ok=0; record_fail "env-exposure: (s2) o valor inválido foi EXECUTADO" "${sb_d}/ENVADVPWN existe"; }
+  [ "${sb_ok}" = 1 ] && record_pass "env-exposure: (s2) none ⇒ modo offline, inválido ⇒ setup-integration sem ecoar o valor; veto e --set-provider só prometem o tm.sh a quem tem executável"
+  for sa_k in hookcase guardlist setlist; do
+    case "${sa_k}" in
+      hookcase)  sa_f="${sa_m}/hooks/task-manager-provider-hook.sh"; cp "${REPO_ROOT}/.claude/hooks/task-manager-provider-hook.sh" "${sa_f}"
+                 sa_pat='(?s)    case "\$\{pf\}" in\n      none\).*?\n    esac\n'; sa_old='' ;;
+      guardlist) sa_f="${sa_m}/hooks/pretooluse-env-guard.sh"; cp "${REPO_ROOT}/.claude/hooks/pretooluse-env-guard.sh" "${sa_f}"
+                 sa_pat='if \[ -f "\$\{_envadv_tm\}/adapters/\$\{_envadv_p\}\.py" \] \|\| \[ -f "\$\{_envadv_tm\}/adapters/\$\{_envadv_p\}\.sh" \]; then'; sa_old='if true; then' ;;
+      setlist)   sa_f="${sa_m}/utils/task-manager/env-check.sh"; cp "${h}" "${sa_f}"
+                 sa_pat='elif \[ -f "\$\{_envadv_adp\}\.py" \] \|\| \[ -f "\$\{_envadv_adp\}\.sh" \]; then'; sa_old='elif true; then' ;;
+    esac
+    SA_PAT="${sa_pat}" SA_OLD="${sa_old}" python3 -I -c 'import os,re,sys;p=sys.argv[1];s=open(p,encoding="utf-8").read();t,n=re.subn(os.environ["SA_PAT"],lambda m:os.environ["SA_OLD"],s,count=1);open(p,"w",encoding="utf-8").write(t);sys.exit(0 if n==1 else 3)' "${sa_f}" \
+      || { record_fail "env-exposure: (s2-MUT) ${sa_k}" "o mutante não casou (o emissor mudou: atualize o caso)"; continue; }
+    case "${sa_k}" in
+      hookcase)  sa_o="$(_envadv_emit2 none "${sa_f}" - -)$(_envadv_emit2 inv "${sa_f}" - -)"; sa_run=none ;;
+      guardlist) sa_o="$(_envadv_emit2 guardjira - "${sa_f}" -)"; sa_run=guardjira ;;
+      setlist)   sa_o="$(_envadv_emit2 setjira - - "${sa_f}")"; sa_run=setjira ;;
+    esac
+    if [ -n "${sa_o}" ] && ! _envadv_judge "${sa_run}" "${sa_o}"; then record_pass "env-exposure: (s2-MUT) ${sa_k}: o conselho falso de volta MORDE"
+    else record_fail "env-exposure: (s2-MUT) ${sa_k}" "o mutante passou: ${sa_o:0:200}"; fi
+  done
   rm -f "${wt_m}/.env"
   vrc=0; vout="$(cd "${wt_l}" && env -u TASK_MANAGER_PROVIDER bash "${h}" --provider 2>/dev/null)" || vrc=$?
   if [ "${vrc}" -eq 0 ] && [ "${vout}" = ausente ]; then record_pass "env-exposure: (v3) worktree sem .env e principal sem .env ⇒ ausente, rc 0"
@@ -16651,10 +16706,33 @@ run_env_exposure_selftests() {
   #      de fixture tem de ser achada pelo MESMO padrão. O imperativo «carregue o .env» sem dizer como também conta
   #      (o agente obediente o resolve com source: achado no pre-pr em pr.md e pr-update.md); «nunca carregue» não.
   local envadv_src_re='set -a[;)]? *(source|\.) |(^|[^[:alnum:]_.])source +[^ ;`)]*\.env([^.[:alnum:]]|$)|(^|[ ;(`])\. +\.?/?\.env([^.[:alnum:]]|$)|(^|[.;:,>*-] *)[Cc]arregue (o )?`?\.env' envadv_hits envadv_fx
-  envadv_hits="$(cd "${REPO_ROOT}" && git ls-files -- '.claude/commands' '.claude/agents' '.claude/skills' 'docs/knowledge-base' 'docs/meta-specs' '.claude/rules' 'CLAUDE.md' 2>/dev/null \
-          | grep '\.md$' | xargs -r grep -lE "${envadv_src_re}" 2>/dev/null || true)"
-  if [ -z "${envadv_hits}" ]; then record_pass "env-exposure: (e2) nenhum comando/agente/skill/KB recomenda carregar o .env por source"
+  # A varredura só vale se RODOU: fora de um repo git o `ls-files` falha e a lista vazia passava como ✓ (refutador do
+  # SAC-1190). Exige rc 0 e lista não vazia; senão rc 9 = «varredura não rodou».
+  _envadv_scan_e2() {  # $1 = raiz; imprime os arquivos que casam; rc 9 se a varredura não rodou
+    local envadv_list envadv_rc=0
+    envadv_list="$(cd "$1" 2>/dev/null && git ls-files -- '.claude/commands' '.claude/agents' '.claude/skills' 'docs/knowledge-base' 'docs/meta-specs' '.claude/rules' 'CLAUDE.md' 2>/dev/null)" || envadv_rc=$?
+    { [ "${envadv_rc}" -eq 0 ] && [ -n "${envadv_list}" ]; } || return 9
+    printf '%s\n' "${envadv_list}" | grep '\.md$' | (cd "$1" && xargs -r grep -lE "${envadv_src_re}" 2>/dev/null) || true
+  }
+  local envadv_scan_rc=0
+  envadv_hits="$(_envadv_scan_e2 "${REPO_ROOT}")" || envadv_scan_rc=$?
+  if [ "${envadv_scan_rc}" -ne 0 ]; then record_fail "env-exposure: (e2) varredura não rodou" "git ls-files em ${REPO_ROOT} falhou ou listou nada (rc ${envadv_scan_rc})"
+  elif [ -z "${envadv_hits}" ]; then record_pass "env-exposure: (e2) nenhum comando/agente/skill/KB recomenda carregar o .env por source"
   else record_fail "env-exposure: (e2) recomendação de source do .env voltou" "$(printf '%s' "${envadv_hits}" | tr '\n' ' ' | cut -c1-200)"; fi
+  # (e2-MUT-norepo) a mesma varredura numa pasta FORA de git tem de dizer «não rodou», nunca ✓ vazio
+  envadv_fx="$(mktemp -d)"; envadv_scan_rc=0
+  _envadv_scan_e2 "${envadv_fx}" >/dev/null || envadv_scan_rc=$?
+  if [ "${envadv_scan_rc}" -eq 9 ]; then record_pass "env-exposure: (e2-MUT-norepo) fora de um repo git a varredura reprova como «não rodou»"
+  else record_fail "env-exposure: (e2-MUT-norepo)" "fora de git a varredura passou (rc ${envadv_scan_rc}): o ✓ vazio voltou"; fi
+  # MUTANTE de verdade: a varredura sem a exigência de rc 0 e lista cheia (`|| return 9` trocado por `|| true`, a forma antiga) tem de ser pega
+  # pela mesma sonda: fora de git ela devolve rc 0 vazio, e a sonda (que exige rc 9) a reprova
+  eval "$(declare -f _envadv_scan_e2 | sed -e '1s/_envadv_scan_e2/_envadv_scan_e2_mut/' -e 's/|| return 9/|| true/')"
+  envadv_scan_rc=0; _envadv_scan_e2_mut "${envadv_fx}" >/dev/null || envadv_scan_rc=$?
+  if [ "$(declare -f _envadv_scan_e2_mut | grep -c 'return 9')" = 0 ] && [ "${envadv_scan_rc}" -ne 9 ]; then
+    record_pass "env-exposure: (e2-MUT-rc) a varredura sem a exigência de rc 0 passa vazia fora de git, e a sonda a MORDE"
+  else record_fail "env-exposure: (e2-MUT-rc)" "o mutante não removeu a exigência ou ainda diz rc 9 (rc ${envadv_scan_rc})"; fi
+  unset -f _envadv_scan_e2_mut
+  rm -rf "${envadv_fx}"
   envadv_fx="$(mktemp -d)"
   printf '%s\n' 'Depois, carregue na sessão: `set -a; source .env; set +a`' > "${envadv_fx}/a.md"
   printf '%s\n' 'rode `. ./.env` antes' > "${envadv_fx}/b.md"
