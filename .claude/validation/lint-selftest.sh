@@ -30679,6 +30679,13 @@ STUB
   CR_BASE=develop _crs "(op5) organização com opt-in e --ci-inoperante ⇒ recusa (é dispensa de CI)" 1 "é dispensa de CI" "${d}/s-org" "${_pi}" --repo orgx/repo --ci-inoperante --motivo x
   git init -q "${d}/s-orgz"; git -C "${d}/s-orgz" remote add origin https://github.com/orgz/repo.git
   CR_BASE=develop _crs "(op7) o opt-in amarrado a outro repo (remote trocado no registro) ⇒ não vale aqui, recusa pelo dono" 1 "que este repo não declara" "${d}/s-orgz" "${_pi}" --repo orgz/repo
+  _crm() { # $1=rótulo $2=sed do mutante (sobre $3) $3=script base ; resto = os args do _crs (esperado trecho cwd -- args)
+    local lbl="$1" mut="$2" base="$3"; shift 3
+    sed "${mut}" "${base}" > "${fc}/ops/pmv-mut.sh"
+    if cmp -s "${base}" "${fc}/ops/pmv-mut.sh"; then record_fail "pr-merge-verified: ${lbl}" "a âncora do mutante sumiu"; return; fi
+    local w="$1" t="$2" c="$3"; shift 3
+    _crs "${lbl}" "${w}" "${t}" "${c}" "${fc}/ops/pmv-mut.sh" "$@"
+  }
   CR_BASE=develop _crm "(op7-MUT) sem conferir o repo do valor, o opt-in de orgx valeria em orgz — o amarre é a causa" \
     's/if (at > 1 \&\& tolower(substr(opt, at + 1)) == want) out = substr(opt, 1, at - 1)/if (at > 1) out = substr(opt, 1, at - 1)/' "${_pi}" 0 "registro do merge de organização" "${d}/s-orgz" --repo orgz/repo
   CR_BASE=develop CR_DEFAULT=develop _crs "(op6) o opt-in aponta a branch padrão do repo (a produção) ⇒ recusa" 1 "a branch padrão do repo" "${d}/s-org" "${_pi}" --repo orgx/repo
@@ -30693,13 +30700,6 @@ STUB
   if cmp -s "${_pi}" "${fc}/ops/pmv-mut.sh"; then record_fail "pr-merge-verified: (cr2-MUT)" "a âncora da recusa pelo dono sumiu"
   else _crs "(cr2-MUT) sem a recusa pelo dono, o cliente listado mergearia — o dono é a causa" 0 "sessão dona cliente" "${_cr_cli}" "${fc}/ops/pmv-mut.sh" --repo cliente/repo; fi
   # ── a revisão separada do cf2729c53 (REJECTED, 2026-11-18): A1, A2, A3, M1 e B1, cada um com caso e mutante ──────
-  _crm() { # $1=rótulo $2=sed do mutante (sobre $3) $3=script base ; resto = os args do _crs (esperado trecho cwd -- args)
-    local lbl="$1" mut="$2" base="$3"; shift 3
-    sed "${mut}" "${base}" > "${fc}/ops/pmv-mut.sh"
-    if cmp -s "${base}" "${fc}/ops/pmv-mut.sh"; then record_fail "pr-merge-verified: ${lbl}" "a âncora do mutante sumiu"; return; fi
-    local w="$1" t="$2" c="$3"; shift 3
-    _crs "${lbl}" "${w}" "${t}" "${c}" "${fc}/ops/pmv-mut.sh" "$@"
-  }
   # A1: --maestro numa sessão de OUTRO repo não pula a catraca
   _crs "(a1) sessão da peça com --repo cliente/repo --maestro ⇒ recusa (o --maestro só vale na sessão do core)" 1 "repo de cliente ou de empresa" "${_cr_peca}" "${_pi}" --repo cliente/repo --maestro
   _crm "(a1-MUT) com o --maestro pulando a catraca em qualquer sessão, o cliente mergearia" \
