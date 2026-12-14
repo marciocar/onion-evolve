@@ -3,18 +3,18 @@ branch: chore/vendor-push-consent
 pr: pendente
 date: 2026-12-14
 reviewed_diff_sha256: pendente
-reviewed_head: 6abc62c47
+reviewed_head: 80e0adbfa
 findings_total: 5
 findings_real: 1
 findings_blocking: 1
-tokens: 45000
-duration_min: 4
+tokens: 53000
+duration_min: 7
 findings_fixed: 1
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: refuter-1218
-nota: "Passada isolada (cópia mktemp, só leitura) sobre 6abc62c47: REPROVADO por 1 achado de texto no nó de evidência, curado em 80e0adbfa (só .kg.yaml; radar e contrato rc 0). Os achados 2 a 5 são confirmações, sem defeito."
+nota: "Passada isolada (cópia mktemp, só leitura) sobre 6abc62c47: REPROVADO por 1 achado de texto no nó de evidência, curado em 80e0adbfa (só .kg.yaml). Re-passada do mesmo refutador sobre o delta 80e0adbfa: APPROVED (radar e contrato rc 0, os 4 rc 0 com o registro da branch e rc 1 com o da origin/main). Os achados 2 a 5 são confirmações, sem defeito."
 ---
 
 # Passada adversarial: `chore/vendor-push-consent`
