@@ -2,7 +2,7 @@
 branch: feat/transcript-search-guard
 pr: 1896
 date: 2026-12-14
-reviewed_diff_sha256: 4c9c6525e7d282ef0dab4c8bb2ccff52e678757b3dbc82c4fe4bca03617ca030
+reviewed_diff_sha256: 10f8825b1be8668831244cb34bd83a5ecb3d4932f76d715512fdea97776c224b
 reviewed_code_sha256: 4a3ec2d998b0391aebbd62798b0d99ac8a66b86237453ea6c169163b5473b601
 reviewed_head: 147a1aea503602413a63d808d4b0d81bdda196e7
 findings_total: 11
