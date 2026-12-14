@@ -88,7 +88,8 @@ do harness, e fechar barraria todo Bash de toda sessão. Grafo:
 ### 8. Busca sobre transcritos leva teto, e o teto mata o grupo
 Medido em 2026-12-14 (SAC-1246): um ugrep órfão varreu ~2 GB de `~/.claude*/projects` por mais de 20 min, e a carga da VPS
 compartilhada chegou a 36. O `pretooluse-transcript-search-guard.sh` veta (Bash e Grep) a busca em massa sobre a pasta de
-transcritos sem `timeout`. Passa o transcrito único e passa a busca com teto. No script, o teto é `timeout -k`, que já
+transcritos sem `timeout`. A pasta acima dela também é vetada (`~/.claude`, a HOME), porque a recursão atravessa os
+mesmos arquivos. Passam o transcrito único, a auto memory (`projects/<proj>/memory/`) e a busca com teto. No script, o teto é `timeout -k`, que já
 sinaliza o próprio grupo de processos. Medido: `setsid` DENTRO do `timeout` tira o neto do grupo, e ele sobrevive ao
 estouro. A tarefa de fundo do Claude Code deixar o filho vivo é limite do harness. Grafo:
 `docs/evolution/research/guard-transcript-search-2026-12/transcript-search-2026-12.kg.yaml`.

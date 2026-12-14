@@ -11157,8 +11157,9 @@ run_transcript_search_guard_selftests() {
   if [ ! -f "${hd}/${hk}" ]; then record_fail "transcript-search-guard" "hook ausente: ${hd}/${hk}"; return; fi
   if ! command -v python3 >/dev/null 2>&1; then record_skip "transcript-search-guard: python3 ausente → pulado"; return; fi
   local d; d="$(mktemp -d)"
-  mkdir -p "${d}/home/.claude/projects/-p/sid/subagents" "${d}/home/.claude-x/projects/-q" "${d}/w/docs"
-  : > "${d}/home/.claude/projects/-p/abc.jsonl"
+  mkdir -p "${d}/home/.claude/projects/-p/sid/subagents" "${d}/home/.claude-x/projects/-q" "${d}/w/docs" \
+    "${d}/home/.claude/projects/-p/memory" "${d}/home/.claude/skills"
+  : > "${d}/home/.claude/projects/-p/abc.jsonl"; : > "${d}/home/.claude/projects/-p/memory/MEMORY.md"
   # <arquivo-do-hook> <json> [PATH] → rc; o JSON vem como o runner manda (tool_name, cwd, tool_input)
   _tsg_rc() {
     local rc=0
@@ -11205,7 +11206,14 @@ PY
   _tsg_case "(v9) heredoc lido por shell → VETO" 2 "$(_tsg_bash $'bash <<EOF\ngrep -r foo ~/.claude/projects\nEOF')"
   _tsg_case "(v10) subpasta de sessão (subagents) → VETO" 2 "$(_tsg_bash 'grep -r foo ~/.claude/projects/-p/sid/subagents')"
   _tsg_mut "(g1) ferramenta Grep na pasta de transcritos → VETO" 2 "$(_tsg_grep "${d}/home/.claude/projects")" \
-    '        if is_proj(full) and not os.path.isfile(full)' '        if False and is_proj(full) and not os.path.isfile(full)'
+    '        if classify(p, {}, CWD0) in ("dir", "glob", "parent"):' '        if False:'
+  # passada isolada do #1896 (B2): a pasta ACIMA de projects (~/.claude, a HOME) atravessa os mesmos transcritos
+  _tsg_mut "(v11) ugrep -rn na pasta-pai ~/.claude → VETO" 2 "$(_tsg_bash 'ugrep -rn foo ~/.claude')" \
+    '        return "parent" if is_parent(p) else None' '        return None'
+  _tsg_case "(v12) grep -r na HOME → VETO" 2 "$(_tsg_bash 'grep -r foo ~')"
+  _tsg_mut "(v13) timeout 0 desliga o teto → VETO" 2 "$(_tsg_bash 'timeout 0 grep -rn foo ~/.claude/projects')" \
+    '                timed = False                        # `timeout 0` DESLIGA o teto' '                pass'
+  _tsg_case "(v14) rgrep → VETO" 2 "$(_tsg_bash 'rgrep foo ~/.claude/projects')"
   # modo degradado: PATH sem python3 (só bash, tr, grep e cat) fecha pela forma
   local nb; nb="$(mktemp -d)"
   for x in bash tr cat; do ln -s "$(command -v "${x}")" "${nb}/${x}"; done; ln -s "$(command -v grep 2>/dev/null || echo /usr/bin/grep)" "${nb}/grep"
@@ -11231,6 +11239,11 @@ PY
   _tsg_case "(p11) grep sem -r numa pasta (só dá erro) → passa" 0 "$(_tsg_bash 'grep foo ~/.claude/projects')"
   _tsg_case "(p12) Grep num transcrito único → passa" 0 "$(_tsg_grep "${d}/home/.claude/projects/-p/abc.jsonl")"
   _tsg_case "(p13) Grep fora de projects → passa" 0 "$(_tsg_grep "${d}/w/docs")"
+  # passada isolada do #1896 (B1): a auto memory mora em projects/<proj>/memory e não é transcrito
+  _tsg_mut "(p14) Grep e grep -r na pasta memory → passa" 0 "$(_tsg_grep "${d}/home/.claude/projects/-p/memory")" \
+    '        return None                                  # a auto memory (.md pequenos) não é transcrito' '        pass'
+  _tsg_case "(p15) grep -rn na pasta memory pelo Bash → passa" 0 "$(_tsg_bash 'grep -rn foo ~/.claude/projects/-p/memory/')"
+  _tsg_case "(p16) rg numa subpasta de ~/.claude fora de projects → passa" 0 "$(_tsg_bash 'rg foo ~/.claude/skills')"
   rm -rf "${nb}"
   # ── o teto da casa: ops/session-transcript.sh by-title mata o grupo no estouro ──
   local st="${REPO_ROOT}/ops/session-transcript.sh"
