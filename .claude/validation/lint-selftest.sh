@@ -130,6 +130,9 @@ trap _bench_abort_guard EXIT
 # acima: o pre-commit era inutilizável exatamente nos commits que tocam as guardas.
 # Defeito PRÉ-EXISTENTE, achado dogfoodando o próprio fix (a main aborta idêntico).
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+# MESMA CLASSE (SAC-1023, 3ª passada): o pre-merge-commit roda o pre-commit com ONION_PRE_MERGE_COMMIT=1, e o pre-commit
+# do core roda esta bancada; herdada, a marca fazia todo commit de fixture parecer merge (o lint-staged pulava).
+unset ONION_PRE_MERGE_COMMIT
 
 # MESMA CLASSE, UMA CAMADA ACIMA — o runner do CI exporta GITHUB_*, e uma guarda que os lê
 # (hoje review-artifact-check.sh) passa a julgar o PR REAL de dentro da sandbox: procura
@@ -39499,7 +39502,7 @@ PMC_PY
   case "$(_pmc_dc "${base}/mut9" m9b ok)" in "0 semMH 2 "[1-9]*" msg "*) rm_=0;; *) rm_=1;; esac
   _prove_mutation "pre-merge-commit: (m9b) gate verde: merge de 2 pais, o pre-commit viu o framework e o commit-msg rodou (${o9b})" "${dc}" "${base}/mut9" "${ri}" "${rm_}"
   # (m9c) a conclusão leva a mensagem do merge (MERGE_MSG do helper), não a de instalação. O mutante tira o -F.
-  sed 's|^  \[ -n "${_mm}" \] && \[ -s "${_mm}" \] && _msg=(--cleanup=strip -F "${_mm}")$|  :|' "${dc}" > "${base}/mut9c"
+  sed 's|^    _msg=(--cleanup=whitespace -F "${_mmc}")$|    :|' "${dc}" > "${base}/mut9c"
   case "${o9b}" in *" msgmerge") ri=0;; *) ri=1;; esac
   case "$(_pmc_dc "${base}/mut9c" m9c ok)" in *" msgmerge") rm_=0;; *) rm_=1;; esac
   _prove_mutation "pre-merge-commit: (m9c) o commit durável conclui o merge com a mensagem do helper (MERGE_MSG)" "${dc}" "${base}/mut9c" "${ri}" "${rm_}"
@@ -39520,6 +39523,27 @@ PMC_PY
   local o12; o12="$(_pmc_dc "${dc}" i12 same)"; case "${o12}" in "0 semMH 2 "*) ri=0;; *) ri=1;; esac
   case "$(_pmc_dc "${base}/mut12" m12 same)" in "0 semMH 2 "*) rm_=0;; *) rm_=1;; esac
   _prove_mutation "pre-merge-commit: (m12) merge pendente sem mudança de árvore: o durável conclui o merge (${o12})" "${dc}" "${base}/mut12" "${ri}" "${rm_}"
+  # (m9d) depois de um conflito o MERGE_MSG traz «# Conflicts:»: a conclusão tira SÓ esse bloco e mantém a linha
+  #       legítima com «#» da assinatura (3ª passada, A3/A4). O mutante volta ao -F cru (sem limpeza).
+  _pmc_m9d() { local t="${base}/vb-$2/a" br mm; _pmc_vb "${vb}" "$2" ok >/dev/null; br="$(git -C "${t}" rev-parse --abbrev-ref HEAD)"
+    mm="$(git -C "${t}" rev-parse --path-format=absolute --git-path MERGE_MSG)"; printf '#tag legit\n\n# Conflicts:\n#\tdocs/x.md\n' >> "${mm}"
+    bash "$1" "${t}" update pin "${br}" >/dev/null 2>&1 || return 1
+    local b; b="$(git -C "${t}" log -1 --format=%B)"; grep -q '^#tag legit$' <<< "${b}" && ! grep -q 'Conflicts' <<< "${b}"; }
+  _pmc_m9d "${dc}" i9d && ri=0 || ri=1
+  sed 's|^    _msg=(--cleanup=whitespace -F "${_mmc}")$|    _msg=(--cleanup=whitespace -F "${_mm}")|' "${dc}" > "${base}/mut9d"; _pmc_m9d "${base}/mut9d" m9d && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m9d) a conclusão tira só o bloco «# Conflicts:» do MERGE_MSG, e a linha com # da assinatura fica" "${dc}" "${base}/mut9d" "${ri}" "${rm_}"
+  # (m18) merge da onion/vendor com arquivo ainda em CONFLITO: o commit durável recusa rc 4 e não grava marcadores
+  #       (3ª passada, A2: sem a checagem o `git add` stagearia os marcadores e o commit sairia rc 0). Mutante: if false.
+  _pmc_m18() { local r="${base}/m18-$2" rc=0; mkdir -p "${r}/.claude"; git -C "${r}" init -q -b feat
+    echo a > "${r}/.claude/f.md"; git -C "${r}" add -A; git -C "${r}" commit -qm a --no-verify
+    git -C "${r}" checkout -qb onion/vendor; echo v > "${r}/.claude/f.md"; git -C "${r}" commit -qam v --no-verify
+    git -C "${r}" checkout -q feat; echo meu > "${r}/.claude/f.md"; git -C "${r}" commit -qam meu --no-verify
+    git -C "${r}" merge -q --no-commit --no-ff onion/vendor >/dev/null 2>&1
+    bash "$1" "${r}" update pin feat >"${r}.out" 2>&1 || rc=$?
+    [ "${rc}" = 4 ] && git -C "${r}" rev-parse -q --verify MERGE_HEAD >/dev/null && grep -q 'em CONFLITO' "${r}.out"; }
+  _pmc_m18 "${dc}" i && ri=0 || ri=1
+  sed 's|^  if \[ -n "$(git -C "${DEST}" diff --name-only --diff-filter=U 2>/dev/null)" \]; then$|  if false; then|' "${dc}" > "${base}/mut18"; _pmc_m18 "${base}/mut18" m && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m18) merge da onion/vendor com conflito pendente: o commit durável recusa rc 4" "${dc}" "${base}/mut18" "${ri}" "${rm_}"
   # (m16) merge pendente ALHEIO (MERGE_HEAD que não é o tip da onion/vendor) na mesma branch: o commit durável recusa
   #       rc 4 e não o conclui (2ª passada, achado 6). O mutante tira a conferência por sha.
   _pmc_m16() { local r="${base}/m16-$2" rc=0; mkdir -p "${r}/.claude"; git -C "${r}" init -q -b feat
@@ -39561,10 +39585,10 @@ PMC_PY
     git -C "${r}" commit -qm n >"${r}.c" 2>&1 || { grep -q LS-RODOU "${r}.c" && c=ok; }
     echo "${a:-x}${b:-x}${dd:-x}${c:-x}"; }
   local o14; o14="$(_pmc_m14 "${pct}" i)"; [ "${o14}" = okokokok ] && ri=0 || ri=1
-  sed 's#^if \[ -n "${ONION_PRE_MERGE_COMMIT:-}" \] || \[ -n "${_onion_mh}" \]; then$#if false; then#' "${pct}" > "${base}/mut14"
+  sed 's#^if \[ "${ONION_PRE_MERGE_COMMIT:-}" = 1 \] || \[ -n "${_onion_mh}" \]; then$#if false; then#' "${pct}" > "${base}/mut14"
   [ "$(_pmc_m14 "${base}/mut14" m)" = okokokok ] && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m14) o lint-staged pula em todo commit de merge, declarado com o sha (${o14})" "${pct}" "${base}/mut14" "${ri}" "${rm_}"
-  sed 's#^if \[ -n "${ONION_PRE_MERGE_COMMIT:-}" \] || \[ -n "${_onion_mh}" \]; then$#if true; then#' "${pct}" > "${base}/mut14b"
+  sed 's#^if \[ "${ONION_PRE_MERGE_COMMIT:-}" = 1 \] || \[ -n "${_onion_mh}" \]; then$#if true; then#' "${pct}" > "${base}/mut14b"
   [ "$(_pmc_m14 "${base}/mut14b" n)" = okokokok ] && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m14b) num commit comum o lint-staged roda (a exceção não vaza)" "${pct}" "${base}/mut14b" "${ri}" "${rm_}"
   # (m10) o /meta:adopt trata o rc 15 (merge que falhou sem conflito) como PARE, e o helper diz o motivo
@@ -39583,7 +39607,7 @@ PMC_PY
   python3 - "${cpc}" "${base}/mut15" <<'PMC_PY'
 import sys
 s = open(sys.argv[1], encoding='utf-8').read()
-i = s.index('if [ "${_ONION_BRANCH}" = "${_ONION_DEFAULT}" ] && { [ -n "${ONION_PRE_MERGE_COMMIT:-}" ]'); j = s.index('  exit 1\nfi\n', i) + len('  exit 1\nfi\n')
+i = s.index('if [ "${_ONION_BRANCH}" = "${_ONION_DEFAULT}" ] && { [ "${ONION_PRE_MERGE_COMMIT:-}" = 1 ]'); j = s.index('  exit 1\nfi\n', i) + len('  exit 1\nfi\n')
 open(sys.argv[2], 'w', encoding='utf-8').write(s[:i] + s[j:])
 PMC_PY
   _pmc_m15 "${base}/mut15" m && rm_=0 || rm_=1

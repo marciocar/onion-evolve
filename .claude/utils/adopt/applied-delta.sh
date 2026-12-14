@@ -63,8 +63,10 @@ n=0; [ -n "${names}" ] && n="$(printf '%s\n' "${names}" | wc -l)"
 if [ "${_to[0]}" = HEAD ]; then
   pend="$(git -C "${W}" -c core.quotepath=off status --porcelain --untracked-files=all)" || nm "git status falhou em ${W}."
 else
-  # com o merge pendente, pendente é só o que está FORA do índice (o staged já conta acima)
-  pend="$(git -C "${W}" -c core.quotepath=off status --porcelain --untracked-files=all | grep -v '^[MADRCU][ MD]' || true)"
+  # com o merge pendente, pendente é o que tem mudança FORA do índice (2ª coluna do porcelain ≠ espaço: MM, AM, UD,
+  # DD, ??…); o só-staged já conta acima. Falha do status é NÃO MEDIDO, nunca «0 pendentes».
+  _st="$(git -C "${W}" -c core.quotepath=off status --porcelain --untracked-files=all)" || nm "git status falhou em ${W}."
+  pend="$(grep '^.[^ ]' <<< "${_st}" || true)"
 fi
 m=0; [ -n "${pend}" ] && m="$(printf '%s\n' "${pend}" | wc -l)"
 
