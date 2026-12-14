@@ -10,7 +10,9 @@ Guarantees (each one has a case in run_scene_selftests):
   - refuses a Host header that is not 127.0.0.1:<port> or localhost:<port> with 403 (DNS rebinding);
   - accepts only GET and HEAD; every other method gets 405 and nothing is written anywhere;
   - serves a fixed allowlist of files from viewer/, never a path taken from the URL;
-  - /api/state?rev=<rev> answers {"same": true} when nothing changed (conditional polling).
+  - /api/state?rev=<rev> answers {"same": true} when nothing changed (conditional polling);
+  - every response carries the same security headers (CSP, nosniff, no-store), the stdlib errors included: a malformed
+    request line (400), a bad HTTP version (505), HTTP/0.9 (400), a URL or header too long (414, 431) answer short JSON.
 
 Routes: / and /index.html (2D viewer), /3d (3D viewer, falls back to /?3d=no-webgl without WebGL), /scene.js,
 /scene3d.js, /scene.css, /api/scene (rooms, stations, states, actor titles), /api/state; any other path answers 404.
@@ -77,6 +79,9 @@ def make_handler(scene, tsv_path, port):
         def parse_request(self):
             if not super().parse_request():
                 return False
+            if self.request_version == "HTTP/0.9":   # HTTP/0.9 has no headers, so the CSP could not travel: refused
+                self.send_error(400, "HTTP/0.9 is not served")
+                return False
             if self.command not in ("GET", "HEAD"):
                 self._send(405, b'{"error":"read only: GET or HEAD"}', "application/json", extra={"Allow": "GET, HEAD"})
                 return False
@@ -85,7 +90,16 @@ def make_handler(scene, tsv_path, port):
                 return False
             return True
 
+        def send_error(self, code, message=None, explain=None):
+            # the stdlib errors (400 bad request line, 414, 431, 505) leave from parse_request and handle_one_request
+            # before _send and the Host check; they go out through _send too, so every response carries the CSP
+            self.log_error("code %d, message %s", code, message)
+            short = self.responses.get(code, ("error",))[0]
+            self._send(code, json.dumps({"error": short}).encode("utf-8"), "application/json", extra={"Connection": "close"})
+
         def _send(self, code, body, ctype, extra=None):
+            if self.request_version == "HTTP/0.9":   # an HTTP/0.9 reply has no headers: answer in HTTP/1.0 so they go out
+                self.request_version = "HTTP/1.0"
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))

@@ -76626,6 +76626,29 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
       record_pass "scene: (p29) LOCALHOST:8080, [::1]:8080 e createElementNS com o namespace inline passam; o namespace com sufixo reprova"
     else record_fail "scene: (p29)" "legítimo rc=${rc_ok2}: $(_emit "${out_ok2}" | head -c 300) ${_scene3d_why}"; fi
   else record_fail "scene: (p29)" "mutação não aplicada: a âncora não casou 1 vez no scene.js ou no index3d.html"; fi
+  # (p30) MUTANTES (3ª passada isolada): o «]» do IPv6 que não fecha o host («[::1].evil.example») e o HTML aninhado
+  #       num srcdoc com entidades reprovam. MUTANTES DA GUARDA: o host_of que corta no primeiro «]» e a guarda sem a
+  #       varredura do srcdoc deixam cada ataque passar (rc 0): os casos mordem a cura, não outra regra.
+  local p30_ok=1 p30_why=""
+  if ! _scene3d_reject mutv6 index3d.html "${h3d}" '  <img alt="" src="http://[::1].evil.example/x.png">
+</head>' "external URL 'http://[::1].evil.example/x.png'"; then p30_ok=0; p30_why="${_scene3d_why}"; fi
+  if ! _scene3d_reject mutsrcdoc index3d.html "${h3d}" '  <iframe srcdoc="&lt;img src=&quot;https:evil.example/x.png&quot;&gt;"></iframe>
+</head>' "external URL 'https:evil.example/x.png'"; then p30_ok=0; p30_why="${p30_why} ${_scene3d_why}"; fi
+  local vc_real="${vc}" g1="" g2=""
+  if _scene3d_mutate "${vc_real}" "${sb}/vc-mut-v6.py" '        literal, close, after = host.partition("]")
+        if not close or (after and not after.startswith(":")):
+            return None' '        literal, close, after = host.partition("]")
+        if not close:
+            return None'; then vc="${sb}/vc-mut-v6.py"; _scene3d_vc "${sb}/mutv6"; g1="${rc}"
+  else g1="mutação não aplicada (host_of)"; fi
+  if _scene3d_mutate "${vc_real}" "${sb}/vc-mut-srcdoc.py" '    if is_html:
+        for m in SRCDOC_RE.finditer(text):' '    if False:
+        for m in SRCDOC_RE.finditer(text):'; then vc="${sb}/vc-mut-srcdoc.py"; _scene3d_vc "${sb}/mutsrcdoc"; g2="${rc}"
+  else g2="mutação não aplicada (srcdoc)"; fi
+  vc="${vc_real}"
+  if [ "${p30_ok}" = "1" ] && [ "${g1}" = "0" ] && [ "${g2}" = "0" ]; then
+    record_pass "scene: (p30) «[::1].evil.example» e o HTML aninhado no srcdoc reprovam; a guarda sem cada cura os deixa passar (rc 0)"
+  else record_fail "scene: (p30)" "casos=${p30_ok} ${p30_why} · guarda sem o fecho do «]»: rc=${g1} · guarda sem o srcdoc: rc=${g2}"; fi
   # (r8) LIMITE declarado e medido: o stripper não tokeniza literal de regex nem ${} aninhado, e âncora dentro de string
   #      conta. A docstring diz isso, e a âncora escondida atrás de «/"/» ainda passa (rc 0). Se a guarda passar a pegar,
   #      este caso reprova para a docstring e a KB serem atualizadas junto.
@@ -76665,18 +76688,49 @@ for method, path, host in reqs:
             d[bits[0].lower()] = " ".join(bits[1].split()) if len(bits) > 1 else ""
     if d != want or len(names) != len(set(names)):   # repetida: o navegador aplica a 1ª, o dict guardaria a última
         print(f"{method} {path} ({r.status}): CSP {got[0]!r}"); sys.exit(0)
+# socket cru: as respostas de erro da biblioteca (send_error), que saem antes do _send e da checagem de Host
+import socket
+host_line = f"Host: {base.netloc}\r\n"
+raw = [("malformed request line", b"GARBAGE\r\n\r\n", 400),
+       ("HTTP/3.0", f"GET / HTTP/3.0\r\n{host_line}\r\n".encode(), 505),
+       ("HTTP/x", f"GET / HTTP/x\r\n{host_line}\r\n".encode(), 400),
+       ("HTTP/0.9", b"GET /\r\n\r\n", 400),
+       ("URL of 70000", ("GET /" + "a" * 70000 + f" HTTP/1.1\r\n{host_line}\r\n").encode(), 414),
+       ("150 headers", (f"GET / HTTP/1.1\r\n{host_line}" + "".join(f"X-{i}: a\r\n" for i in range(150)) + "\r\n").encode(), 431)]
+for name, req, code in raw:
+    s = socket.create_connection((base.hostname, base.port), timeout=5)
+    s.sendall(req); data = b""
+    while True:
+        chunk = s.recv(65536)
+        if not chunk:
+            break
+        data += chunk
+    s.close()
+    head = data.split(b"\r\n\r\n", 1)[0].decode("latin-1").split("\r\n")
+    status = head[0].split(" ")[1] if len(head[0].split(" ")) > 1 else head[0][:40]
+    csp = [l.split(":", 1)[1].strip() for l in head[1:] if l.lower().startswith("content-security-policy:")]
+    hd = {l.split(":", 1)[0].lower(): l.split(":", 1)[1].strip() for l in head[1:] if ":" in l}
+    d = {}
+    for part in (csp[0] if csp else "").split(";"):
+        bits = part.split(None, 1)
+        if bits:
+            d[bits[0].lower()] = " ".join(bits[1].split()) if len(bits) > 1 else ""
+    if status != str(code) or len(csp) != 1 or d != want or hd.get("x-content-type-options") != "nosniff" or hd.get("cache-control") != "no-store":
+        print(f"RAW {name} ({status}): {len(csp)} CSP headers, nosniff={hd.get('x-content-type-options')}, cache={hd.get('cache-control')}"); sys.exit(0)
 print("ok")
 PY
   }
   if true; then   # o cheque usa http.client, não curl: roda sempre
-    local csp_real csp_m1 csp_m2 csp_m3 csp_ok=1
+    local csp_real csp_m1 csp_m2 csp_m3 csp_m4 csp_ok=1
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; csp_real="$([ -n "${u}" ] && _scene3d_csp "${u}")"; _sc_srv_down
-    if [ "${csp_real}" = "ok" ]; then record_pass "scene: (u) o scene_server manda exatamente o CSP esperado, um cabeçalho só, em toda rota, /3d inclusa, e no 403, 404, 405 e HEAD"
+    if [ "${csp_real}" = "ok" ]; then record_pass "scene: (u) o scene_server manda exatamente o CSP esperado, um cabeçalho só, em toda rota, /3d inclusa, no 403, 404, 405 e HEAD, e nos erros da biblioteca por socket cru (400, 505, HTTP/0.9, 414, 431)"
     else record_fail "scene: (u)" "CSP divergente: «${csp_real}»"; fi
     rm -rf "${sb}/mutcsp"; mkdir -p "${sb}/mutcsp"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcsp/"
-    if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcsp/scene_server.py" "script-src 'self'; connect-src 'self'; " "script-src 'self'; "; then
+    # o mutante «sem connect-src» saiu: o default-src 'self' cobre a conexão e ele não mudava a semântica; o que
+    # afrouxa a barreira é o default-src *
+    if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcsp/scene_server.py" "CSP = \"default-src 'self';" "CSP = \"default-src *;"; then
       _sc_srv_up "${sb}/mutcsp/scene_server.py"; u="$(cat "${sb}/url")"; csp_m1="$([ -n "${u}" ] && _scene3d_csp "${u}")"; _sc_srv_down
-    else csp_ok=0; record_fail "scene: (u2)" "mutação não aplicada: «connect-src 'self'» não casou 1 vez no scene_server.py"; fi
+    else csp_ok=0; record_fail "scene: (u2)" "mutação não aplicada: «default-src 'self'» não casou 1 vez no scene_server.py"; fi
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcsp/scene_server.py" "connect-src 'self'" "connect-src *"; then
       _sc_srv_up "${sb}/mutcsp/scene_server.py"; u="$(cat "${sb}/url")"; csp_m2="$([ -n "${u}" ] && _scene3d_csp "${u}")"; _sc_srv_down
     else csp_ok=0; record_fail "scene: (u2)" "mutação não aplicada: «connect-src 'self'» não casou 1 vez no scene_server.py"; fi
@@ -76685,9 +76739,16 @@ PY
     else csp_ok=0; record_fail "scene: (u2)" "mutação não aplicada: o começo do CSP não casou 1 vez no scene_server.py"; fi
     if [ "${csp_ok}" = "1" ]; then
       if [[ "${csp_m1}" == "GET /"* ]] && [[ "${csp_m2}" == "GET /"* ]] && [[ "${csp_m3}" == "GET /"* ]]; then
-        record_pass "scene: (u2) mutantes do CSP (sem connect-src; connect-src *; connect-src * repetido antes do 'self') reprovam no cheque (u)"
-      else record_fail "scene: (u2) mutante" "sem connect-src=«${csp_m1}» connect-src *=«${csp_m2}» repetido=«${csp_m3}»"; fi
+        record_pass "scene: (u2) mutantes do CSP (default-src *; connect-src *; connect-src * repetido antes do 'self') reprovam no cheque (u)"
+      else record_fail "scene: (u2) mutante" "default-src *=«${csp_m1}» connect-src *=«${csp_m2}» repetido=«${csp_m3}»"; fi
     fi
+    # (u3) MUTANTE: sem a sobrescrita do send_error, as respostas de erro da biblioteca (linha malformada, versão
+    #      inválida, URL longa) saem em text/html sem CSP; o trecho de socket cru do cheque (u) reprova
+    if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcsp/scene_server.py" "        def send_error(self, code, message=None, explain=None):" "        def _send_error_off(self, code, message=None, explain=None):"; then
+      _sc_srv_up "${sb}/mutcsp/scene_server.py"; u="$(cat "${sb}/url")"; csp_m4="$([ -n "${u}" ] && _scene3d_csp "${u}")"; _sc_srv_down
+      if [[ "${csp_m4}" == "RAW "* ]]; then record_pass "scene: (u3) sem a sobrescrita do send_error as respostas de erro saem sem CSP e o cheque (u) reprova («${csp_m4}»)"
+      else record_fail "scene: (u3) mutante" "sobreviveu: «${csp_m4}»"; fi
+    else record_fail "scene: (u3)" "mutação não aplicada: a definição do send_error não casou 1 vez no scene_server.py"; fi
   fi
   # (r2) o fallback MEDIDO num navegador headless sem WebGL (--disable-3d-apis): /3d termina no 2D com o aviso.
   #      O MUTANTE (servidor servindo o scene3d.js sem a queda) não chega ao 2D. Sem navegador na máquina: skip declarado.
