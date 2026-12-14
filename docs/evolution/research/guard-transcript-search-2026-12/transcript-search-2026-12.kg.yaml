@@ -11,7 +11,7 @@ nodes:
   - id: E_UGREP_ORFAO_CARGA_36_1214
     node_type: evidence
     layer: audit
-    plane: PROD
+    plane: DEV
     status: confirmed
     impact: 5
     confidence: 0.9
@@ -22,7 +22,7 @@ nodes:
       source: "Linear SAC-1246"
       locator: "descrição do card (sinal de par, DADO)"
       method: "testimony: relato do par com números do incidente"
-      locality: "external"
+      locality: "pessoa"
   - id: E_NENHUM_HOOK_BARRAVA_A_BUSCA_1214
     node_type: evidence
     layer: audit
@@ -57,7 +57,7 @@ nodes:
   - id: C_ORFAO_DA_TAREFA_DE_FUNDO_E_DO_HARNESS_1214
     node_type: claim
     layer: audit
-    plane: PROD
+    plane: DEV
     status: open
     impact: 3
     confidence: 0.6
@@ -68,7 +68,7 @@ nodes:
       source: "Linear SAC-1246"
       locator: "proposta item 2, segunda parte"
       method: "testimony: relato do par, sem reprodução"
-      locality: "external"
+      locality: "pessoa"
   - id: C_TETO_DA_TRAVA_DE_TRANSCRITOS_1214
     node_type: claim
     layer: audit
@@ -78,7 +78,7 @@ nodes:
     confidence: 0.8
     verified_at: "2026-12-14"
     verified_against: "cabeçalho TETO DECLARADO do hook"
-    label: "a trava não vê script em arquivo, outra linguagem, variável de fora da string, find | xargs grep, $(…) em corpo de heredoc sem aspas, dígito de redirecionamento antes das opções, zgrep, git grep, cat/jq/awk sobre o glob, laço for, find -exec sh -c, nome de comando em variável nem pasta acima da HOME; é camada de conformidade, não fronteira"
+    label: "a trava não vê script em arquivo, outra linguagem, comando ou alvo em variável, find | xargs grep, zgrep, git grep, leitor que não é busca, laço for nem pasta acima da HOME; é camada de conformidade, não fronteira (a lista inteira está no cabeçalho do hook)"
     provenance:
       source: ".claude/hooks/pretooluse-transcript-search-guard.sh"
       locator: "TETO DECLARADO"
