@@ -2,8 +2,7 @@
 branch: fix/env-advice-read-as-data
 pr: pendente
 date: 2026-12-13
-reviewed_diff_sha256: ba82b2d754c28a1fae60d119163586f5999af46efe561325c594e3e7101199c0
-reviewed_code_sha256: 90de1b04dbbbeb3a12d45403c4ddf5ba1cbe9dd1aa473aea592deb84cc4f4562
+reviewed_diff_sha256: pendente
 reviewed_head: 854d5cc39
 findings_total: 8
 findings_real: 8
