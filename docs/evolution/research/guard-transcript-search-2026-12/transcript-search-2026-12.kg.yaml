@@ -78,7 +78,7 @@ nodes:
     confidence: 0.8
     verified_at: "2026-12-14"
     verified_against: "cabeçalho TETO DECLARADO do hook"
-    label: "a trava não vê script em arquivo, outra linguagem, variável de fora da string, find | xargs grep, $(…) em corpo de heredoc sem aspas, nem dígito de redirecionamento antes das opções; é camada de conformidade, não fronteira"
+    label: "a trava não vê script em arquivo, outra linguagem, variável de fora da string, find | xargs grep, $(…) em corpo de heredoc sem aspas, dígito de redirecionamento antes das opções, zgrep, git grep, cat/jq/awk sobre o glob, laço for, find -exec sh -c, nome de comando em variável nem pasta acima da HOME; é camada de conformidade, não fronteira"
     provenance:
       source: ".claude/hooks/pretooluse-transcript-search-guard.sh"
       locator: "TETO DECLARADO"

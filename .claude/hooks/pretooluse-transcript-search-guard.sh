@@ -11,17 +11,24 @@
 #  · Bash: `grep`/`egrep`/`fgrep` recursivo (-r, -R, --recursive, -d recurse), `rg`, `ugrep`/`ug`, `ag`, e
 #    `find <projects> … -exec <busca>`, cujo alvo é uma pasta `.claude*/projects` (ou o `$CLAUDE_CONFIG_DIR/projects`)
 #    ou um subdiretório dela, SEM `timeout` entre os invólucros da busca. Glob ali dentro (`*/*.jsonl`) conta como
-#    pasta, com ou sem recursão: são todos os transcritos do mesmo jeito.
+#    pasta, com ou sem recursão: são todos os transcritos do mesmo jeito. A pasta ACIMA (`~/.claude*` com projects
+#    dentro, ou a própria HOME) também veta com recursão: ela atravessa os mesmos transcritos (passada isolada do #1896).
+#    `timeout 0` desliga o teto e não conta como teto; `rgrep` é grep recursivo.
 #  · Grep (a ferramenta nativa, que não aceita teto): `path` que é uma pasta de transcritos.
 # ── O QUE PASSA ───────────────────────────────────────────────────────────────────────────────────────────
 #  · a busca com `timeout` em qualquer posição dos invólucros (`timeout 30 nice -n 19 grep -r …`,
 #    `nice -n 19 timeout -k 5 30 rg …`, `timeout 30 bash -c 'grep -r …'`);
 #  · o transcrito ÚNICO (arquivo que existe, ou `.jsonl` sem glob), que é a forma recomendada;
 #  · o caminho fora de projects; o `grep` não recursivo numa pasta (só dá erro); `rg --files` (lista nomes);
+#  · a auto memory em `projects/<proj>/memory/` (arquivos .md pequenos, não transcritos), no Bash e no Grep;
 #  · o texto que só CITA a forma: mensagem de commit, `echo`, corpo de heredoc lido por quem não é shell, e o
 #    PADRÃO de busca que contém o caminho (`grep -rn "$HOME/.claude/projects" docs/`).
 # ── TETO DECLARADO (lista de formas não fecha contra a língua do shell; é camada de conformidade) ─────────
 #  · script em arquivo (`bash x.sh`), outra linguagem (`python3 -c`), variável vinda de fora da string;
+#  · `zgrep`, `git grep --no-index`, leitor que não é busca sobre o glob (`cat`/`jq`/`awk … | grep`), laço `for`
+#    sobre o glob, `find -exec sh -c '…'`, `timeout` por arquivo dentro do `-exec`, nome de comando em variável;
+#  · pasta acima da HOME (`grep -r x /home`, `/`); aspas ANSI-C com aspa escapada (`$'it\'s'`) derrubam o tokenizador
+#    para o modo degradado, que veta pela forma (falso positivo se o caminho estiver num comentário com grep);
 #  · `find <projects> | xargs grep …` (o alvo chega pelo stdin) e `$(…)` dentro de corpo de heredoc sem aspas;
 #  · um dígito de redirecionamento antes das opções (`grep 2>/dev/null -r PADRÃO …`) desalinha o padrão;
 #  · ESCOPO: o `cd` é seguido em ordem e sem escopo de subshell;
@@ -80,11 +87,33 @@ def expand(t, assigns, cwd):
     return os.path.normpath(t)
 
 
+MEM_RE = re.compile(r"(^|/)\.claude[^/]*/projects/[^/]+/memory(/|$)")
+PARENT_RE = re.compile(r"(^|/)\.claude[^/]*$")
+
+
+def is_parent(p):
+    """Pasta ACIMA de projects que a recursão atravessa: um `.claude*` com projects dentro, ou a HOME com algum."""
+    if GLOB_RE.search(p) or not os.path.isdir(p):
+        return False
+    if PARENT_RE.search(p) and os.path.isdir(os.path.join(p, "projects")):
+        return True
+    if CFG and os.path.normpath(CFG) == p and os.path.isdir(os.path.join(p, "projects")):
+        return True
+    if os.path.normpath(HOME) == p:
+        try:
+            return any(n.startswith(".claude") and os.path.isdir(os.path.join(p, n, "projects")) for n in os.listdir(p))
+        except OSError:
+            return False
+    return False
+
+
 def classify(tok, assigns, cwd):
-    """None = não é transcrito (ou é o arquivo único); 'glob' ou 'dir' = muitos transcritos."""
+    """None = não é transcrito (o arquivo único ou a memória); 'glob', 'dir' ou 'parent' = muitos transcritos."""
     p = expand(tok, assigns, cwd)
+    if MEM_RE.search(p):
+        return None                                  # a auto memory (.md pequenos) não é transcrito
     if not is_proj(p):
-        return None
+        return "parent" if is_parent(p) else None
     if GLOB_RE.search(p):
         return "glob"
     if os.path.isfile(p) or p.endswith(".jsonl"):
@@ -222,6 +251,8 @@ def strip_wrappers(w, assigns):
             timed = True; i += 1
             while i < len(w) and w[i].startswith("-"):
                 i += 2 if w[i] in ("-k", "-s", "--kill-after", "--signal") else 1
+            if i < len(w) and re.match(r"^0+(\.0*)?[smhd]?$", w[i]):
+                timed = False                        # `timeout 0` DESLIGA o teto
             i += 1                                   # a duração
             continue
         if b in WRAP_SIMPLE:
@@ -238,8 +269,8 @@ def strip_wrappers(w, assigns):
     return w[i:], timed
 
 
-SEARCH = {"grep", "egrep", "fgrep", "rg", "ugrep", "ug", "ag"}
-SHORT_ARG = {"grep": set("efmABCdDX"), "egrep": set("efmABCdDX"), "fgrep": set("efmABCdDX"),
+SEARCH = {"grep", "egrep", "fgrep", "rgrep", "rg", "ugrep", "ug", "ag"}
+SHORT_ARG = {"grep": set("efmABCdDX"), "egrep": set("efmABCdDX"), "fgrep": set("efmABCdDX"), "rgrep": set("efmABCdDX"),
              "rg": set("efmABCgtTjrEMd"), "ugrep": set("efmABCdDgtOMKNJ"), "ug": set("efmABCdDgtOMKNJ"),
              "ag": set("ABCGgm")}
 LONG_ARG = {"--regexp", "--file", "--max-count", "--after-context", "--before-context", "--context", "--directories",
@@ -251,7 +282,7 @@ LONG_ARG = {"--regexp", "--file", "--max-count", "--after-context", "--before-co
 
 def judge_search(b, args, assigns, cwd):
     """Devolve a lista de alvos de transcrito (tipo, token) que a busca varreria em massa."""
-    recursive = b in ("rg", "ugrep", "ug", "ag")
+    recursive = b in ("rg", "ugrep", "ug", "ag", "rgrep")
     has_pat_opt, pos, k = False, [], 0
     files_mode = False
     while k < len(args):
@@ -295,7 +326,7 @@ def judge_search(b, args, assigns, cwd):
     hits = []
     for t in targets:
         c = classify(t, assigns, cwd)
-        if c == "glob" or (c == "dir" and recursive):
+        if c == "glob" or (c in ("dir", "parent") and recursive):
             hits.append((c, t))
     return hits
 
@@ -358,8 +389,7 @@ def judge(text, timed_outer, depth, state):
 def main():
     if TOOL == "Grep":
         p = str(TI.get("path") or "") or CWD0
-        full = expand(p, {}, CWD0)
-        if is_proj(full) and not os.path.isfile(full) and not (full.endswith(".jsonl") and not GLOB_RE.search(full)):
+        if classify(p, {}, CWD0) in ("dir", "glob", "parent"):
             sys.stderr.write("GUARDA-PRETOOLUSE (busca em transcritos): a ferramenta Grep sobre a pasta de transcritos "
                              f"`{p}` foi negada — ela varre todos os transcritos e não aceita teto de tempo. Use o Bash. " + TAIL + "\n")
             return 2
