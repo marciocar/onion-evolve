@@ -93,6 +93,7 @@ def make_handler(scene, tsv_path, port):
         def send_error(self, code, message=None, explain=None):
             # the stdlib errors (400 bad request line, 414, 431, 505) leave from parse_request and handle_one_request
             # before _send and the Host check; they go out through _send too, so every response carries the CSP
+            # (protocol_version stays HTTP/1.0: one request per connection, so an unread body never desyncs the next one)
             self.log_error("code %d, message %s", code, message)
             short = self.responses.get(code, ("error",))[0]
             self._send(code, json.dumps({"error": short}).encode("utf-8"), "application/json", extra={"Connection": "close"})
@@ -110,7 +111,9 @@ def make_handler(scene, tsv_path, port):
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
-            if self.command != "HEAD":
+            # a 505 leaves parse_request before self.command is set: the method comes from the request line then
+            method = self.command or (getattr(self, "requestline", "") or "").split(" ", 1)[0]
+            if method != "HEAD":
                 self.wfile.write(body)
 
         def do_HEAD(self):

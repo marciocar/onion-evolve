@@ -16,7 +16,9 @@ Regras (cada uma tem caso e mutante em run_scene_selftests):
                    «\», o userinfo cai no último «@») e falha FECHADO: «\», «%», «&», «)», espaço ou outro caractere fora
                    do alfabeto de host na autoridade (o host então dependeria de quem lê o texto) conta como externo, e
                    o «]» de um literal IPv6 tem de fechar o host ou vir antes de «:» («[::1].evil.example» é externo).
-                   O valor de srcdoc (depois do html.unescape) é outro documento HTML e é varrido de novo como HTML.
+                   O valor de srcdoc (depois do html.unescape) é outro documento HTML e é varrido de novo como HTML,
+                   até 8 níveis; srcdoc mais fundo que isso é defeito. O achado de dentro pode sair repetido no nível
+                   de fora (o texto de dentro segue no de fora): barulho, nunca omissão.
                    Valem ainda: URL http(s)/ws(s) em qualquer lugar (comentário incluso), «//host» ou «\\host» em src,
                    href, (form)action, poster, data, background, ping, (image)srcset, url() e import, o literal «'//»,
                    «"//» ou «`//» nos .js e no script inline do HTML, e nenhum WebSocket/EventSource nos visores (no
@@ -168,17 +170,21 @@ def host_of(url):
     return host.split(":", 1)[0].lower()
 
 
+SRCDOC_MAX_DEPTH = 8   # srcdoc dentro de srcdoc além disso é defeito, nunca recursão sem teto (1100 níveis = RecursionError)
 SRCDOC_RE = re.compile(r"""\bsrcdoc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`>]+))""", re.I)
 
 
-def scan_external(name, text, is_html, defects):
+def scan_external(name, text, is_html, defects, depth=0):
     """A regra external-url sobre um texto. Nos *.html, o valor de cada srcdoc (depois do html.unescape) é outro
-    documento HTML: ele é varrido de novo, como HTML, até não sobrar srcdoc aninhado."""
+    documento HTML: ele é varrido de novo, como HTML, até não sobrar srcdoc aninhado; além de SRCDOC_MAX_DEPTH
+    níveis, o aninhamento é ele mesmo um defeito (o visor não tem motivo para isso)."""
     if is_html:
         for m in SRCDOC_RE.finditer(text):
+            if depth >= SRCDOC_MAX_DEPTH:
+                defects.append(("external-url", name, f"srcdoc nested deeper than {SRCDOC_MAX_DEPTH} levels: not read, counted as external"))
+                break
             inner = html.unescape(next(g for g in m.groups() if g is not None))
-            if inner != text:
-                scan_external(f"{name} (srcdoc)", inner, True, defects)
+            scan_external(f"{name} (srcdoc)", inner, True, defects, depth + 1)
     seen = set()
     for at, val in list(quoted_values(text, is_html)) + list(unquoted_values(text, is_html)):
         # ping e (image)srcset levam uma lista: cada item é um valor inteiro

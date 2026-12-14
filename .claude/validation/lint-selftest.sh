@@ -76649,6 +76649,31 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
   if [ "${p30_ok}" = "1" ] && [ "${g1}" = "0" ] && [ "${g2}" = "0" ]; then
     record_pass "scene: (p30) «[::1].evil.example» e o HTML aninhado no srcdoc reprovam; a guarda sem cada cura os deixa passar (rc 0)"
   else record_fail "scene: (p30)" "casos=${p30_ok} ${p30_why} · guarda sem o fecho do «]»: rc=${g1} · guarda sem o srcdoc: rc=${g2}"; fi
+  # (p31) srcdoc em DOIS níveis (o de fora em maiúsculas, o de dentro entre aspas simples, cada um com entidades)
+  #       reprova; MUTANTES DA GUARDA: sem o re.I, com o regex só de aspas duplas e com o nível de dentro lido sem
+  #       html.unescape (is_html=False), ele passa (rc 0). E 12 níveis de srcdoc benigno reprovam pelo teto (sem o
+  #       teto, rc 0), em vez do RecursionError que 1100 níveis davam.
+  local p31_ok=1 p31_why="" g3="" g4="" g5="" g6="" deep
+  if ! _scene3d_reject mutsrcdoc2 index3d.html "${h3d}" '  <iframe SRCDOC="&lt;iframe srcdoc=&#x27;&amp;lt;img src=&amp;quot;https:evil.example/y.png&amp;quot;&amp;gt;&#x27;&gt;&lt;/iframe&gt;"></iframe>
+</head>' "external URL 'https:evil.example/y.png'"; then p31_ok=0; p31_why="${_scene3d_why}"; fi
+  deep="$(python3 -I -c 'import html
+t = "<b>ok</b>"
+for _ in range(12):
+    t = "<iframe srcdoc=\"" + html.escape(t) + "\"></iframe>"
+print(t)')"
+  if ! _scene3d_reject mutsrcdeep index3d.html "${h3d}" "  ${deep}
+</head>" "srcdoc nested deeper than 8 levels"; then p31_ok=0; p31_why="${p31_why} ${_scene3d_why}"; fi
+  _p31_gm() {  # $1 nome · $2 âncora · $3 substituto · $4 viewer · imprime o rc da guarda mutada, ou o motivo
+    if _scene3d_mutate "${vc_real}" "${sb}/vc-mut-$1.py" "$2" "$3"; then vc="${sb}/vc-mut-$1.py"; _scene3d_vc "${sb}/$4"; vc="${vc_real}"; printf '%s' "${rc}"
+    else printf 'mutação não aplicada (%s)' "$1"; fi
+  }
+  g3="$(_p31_gm noi '|([^\s"'"'"'`>]+))""", re.I)' '|([^\s"'"'"'`>]+))""")' mutsrcdoc2)"
+  g4="$(_p31_gm dq '(?:"([^"]*)"|'"'"'([^'"'"']*)'"'"'|' '(?:"([^"]*)"|(?!)()|' mutsrcdoc2)"
+  g5="$(_p31_gm raw 'scan_external(f"{name} (srcdoc)", inner, True, defects, depth + 1)' 'scan_external(f"{name} (srcdoc)", m.group(0), False, defects, depth + 1)' mutsrcdoc2)"
+  g6="$(_p31_gm cap 'SRCDOC_MAX_DEPTH = 8 ' 'SRCDOC_MAX_DEPTH = 800 ' mutsrcdeep)"
+  if [ "${p31_ok}" = "1" ] && [ "${g3}" = "0" ] && [ "${g4}" = "0" ] && [ "${g5}" = "0" ] && [ "${g6}" = "0" ]; then
+    record_pass "scene: (p31) srcdoc em dois níveis (SRCDOC maiúsculo, aspas simples dentro) e 12 níveis reprovam; sem o re.I, sem as aspas simples, sem o unescape de dentro e sem o teto, cada um passa (rc 0)"
+  else record_fail "scene: (p31)" "casos=${p31_ok} ${p31_why} · sem re.I: rc=${g3} · só aspas duplas: rc=${g4} · sem unescape: rc=${g5} · sem teto: rc=${g6}"; fi
   # (r8) LIMITE declarado e medido: o stripper não tokeniza literal de regex nem ${} aninhado, e âncora dentro de string
   #      conta. A docstring diz isso, e a âncora escondida atrás de «/"/» ainda passa (rc 0). Se a guarda passar a pegar,
   #      este caso reprova para a docstring e a KB serem atualizadas junto.
@@ -76696,7 +76721,9 @@ raw = [("malformed request line", b"GARBAGE\r\n\r\n", 400),
        ("HTTP/x", f"GET / HTTP/x\r\n{host_line}\r\n".encode(), 400),
        ("HTTP/0.9", b"GET /\r\n\r\n", 400),
        ("URL of 70000", ("GET /" + "a" * 70000 + f" HTTP/1.1\r\n{host_line}\r\n").encode(), 414),
-       ("150 headers", (f"GET / HTTP/1.1\r\n{host_line}" + "".join(f"X-{i}: a\r\n" for i in range(150)) + "\r\n").encode(), 431)]
+       ("150 headers", (f"GET / HTTP/1.1\r\n{host_line}" + "".join(f"X-{i}: a\r\n" for i in range(150)) + "\r\n").encode(), 431),
+       ("HEAD HTTP/3.0", f"HEAD / HTTP/3.0\r\n{host_line}\r\n".encode(), 505),
+       ("HEAD 150 headers", (f"HEAD / HTTP/1.1\r\n{host_line}" + "".join(f"X-{i}: a\r\n" for i in range(150)) + "\r\n").encode(), 431)]
 for name, req, code in raw:
     s = socket.create_connection((base.hostname, base.port), timeout=5)
     s.sendall(req); data = b""
@@ -76706,7 +76733,8 @@ for name, req, code in raw:
             break
         data += chunk
     s.close()
-    head = data.split(b"\r\n\r\n", 1)[0].decode("latin-1").split("\r\n")
+    head_raw, _, body = data.partition(b"\r\n\r\n")
+    head = head_raw.decode("latin-1").split("\r\n")
     status = head[0].split(" ")[1] if len(head[0].split(" ")) > 1 else head[0][:40]
     csp = [l.split(":", 1)[1].strip() for l in head[1:] if l.lower().startswith("content-security-policy:")]
     hd = {l.split(":", 1)[0].lower(): l.split(":", 1)[1].strip() for l in head[1:] if ":" in l}
@@ -76715,15 +76743,16 @@ for name, req, code in raw:
         bits = part.split(None, 1)
         if bits:
             d[bits[0].lower()] = " ".join(bits[1].split()) if len(bits) > 1 else ""
-    if status != str(code) or len(csp) != 1 or d != want or hd.get("x-content-type-options") != "nosniff" or hd.get("cache-control") != "no-store":
-        print(f"RAW {name} ({status}): {len(csp)} CSP headers, nosniff={hd.get('x-content-type-options')}, cache={hd.get('cache-control')}"); sys.exit(0)
+    if status != str(code) or len(csp) != 1 or d != want or hd.get("x-content-type-options") != "nosniff" or hd.get("cache-control") != "no-store" \
+            or hd.get("connection", "").lower() != "close" or (name.startswith("HEAD") and body):
+        print(f"RAW {name} ({status}): {len(csp)} CSP headers, nosniff={hd.get('x-content-type-options')}, cache={hd.get('cache-control')}, connection={hd.get('connection')}, body={len(body)}"); sys.exit(0)
 print("ok")
 PY
   }
   if true; then   # o cheque usa http.client, não curl: roda sempre
     local csp_real csp_m1 csp_m2 csp_m3 csp_m4 csp_ok=1
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; csp_real="$([ -n "${u}" ] && _scene3d_csp "${u}")"; _sc_srv_down
-    if [ "${csp_real}" = "ok" ]; then record_pass "scene: (u) o scene_server manda exatamente o CSP esperado, um cabeçalho só, em toda rota, /3d inclusa, no 403, 404, 405 e HEAD, e nos erros da biblioteca por socket cru (400, 505, HTTP/0.9, 414, 431)"
+    if [ "${csp_real}" = "ok" ]; then record_pass "scene: (u) o scene_server manda exatamente o CSP esperado, um cabeçalho só, em toda rota, /3d inclusa, no 403, 404, 405 e HEAD, e nos erros da biblioteca por socket cru (400, 505, HTTP/0.9, 414, 431, e HEAD 505/431 sem corpo), todos com Connection: close"
     else record_fail "scene: (u)" "CSP divergente: «${csp_real}»"; fi
     rm -rf "${sb}/mutcsp"; mkdir -p "${sb}/mutcsp"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcsp/"
     # o mutante «sem connect-src» saiu: o default-src 'self' cobre a conexão e ele não mudava a semântica; o que
@@ -76749,6 +76778,14 @@ PY
       if [[ "${csp_m4}" == "RAW "* ]]; then record_pass "scene: (u3) sem a sobrescrita do send_error as respostas de erro saem sem CSP e o cheque (u) reprova («${csp_m4}»)"
       else record_fail "scene: (u3) mutante" "sobreviveu: «${csp_m4}»"; fi
     else record_fail "scene: (u3)" "mutação não aplicada: a definição do send_error não casou 1 vez no scene_server.py"; fi
+    # (u4) MUTANTE: o método lido só do self.command (None numa 505, que sai antes do parse do método) faz o HEAD de
+    #      erro levar corpo; o caso cru «HEAD HTTP/3.0» do cheque (u) reprova (achado pelo próprio caso, no pre-pr)
+    local csp_m5
+    if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcsp/scene_server.py" 'method = self.command or (getattr(self, "requestline", "") or "").split(" ", 1)[0]' 'method = self.command'; then
+      _sc_srv_up "${sb}/mutcsp/scene_server.py"; u="$(cat "${sb}/url")"; csp_m5="$([ -n "${u}" ] && _scene3d_csp "${u}")"; _sc_srv_down
+      if [[ "${csp_m5}" == "RAW HEAD HTTP/3.0"* ]]; then record_pass "scene: (u4) com o método só do self.command o HEAD da 505 leva corpo e o cheque (u) reprova («${csp_m5}»)"
+      else record_fail "scene: (u4) mutante" "sobreviveu: «${csp_m5}»"; fi
+    else record_fail "scene: (u4)" "mutação não aplicada: a leitura do método não casou 1 vez no scene_server.py"; fi
   fi
   # (r2) o fallback MEDIDO num navegador headless sem WebGL (--disable-3d-apis): /3d termina no 2D com o aviso.
   #      O MUTANTE (servidor servindo o scene3d.js sem a queda) não chega ao 2D. Sem navegador na máquina: skip declarado.
