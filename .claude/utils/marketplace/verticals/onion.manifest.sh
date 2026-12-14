@@ -78,6 +78,9 @@ HOOKS=(
   ".claude/hooks/bash-empty-result-guard.sh"
   ".claude/hooks/aside-router-hook.sh"
   ".claude/hooks/pretooluse-env-guard.sh"
+  # SAC-1246 (2026-12-14): a trava de busca sem teto sobre os transcritos viaja com o veto do .env, porque a dor (carga
+  # da máquina compartilhada) é do adotante também. É autocontida: não lê lib/ nem ops/.
+  ".claude/hooks/pretooluse-transcript-search-guard.sh"
 )
 UTILS=(
   # A classe do caminho de máquina (machine_path.py), que o kg-contract-check.sh do /meta:decide importa de
