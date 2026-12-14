@@ -99,13 +99,17 @@ if [ ! -f "${MTPL}" ]; then
 elif [ -f "${HOOK}" ] && ! grep -qF "${ONION_MARK}" "${HOOK}" 2>/dev/null; then
   # O pre-commit ATIVO é de terceiro (sidecar no (1)): o pre-merge-commit do Onion rodaria ELE em todo merge limpo,
   # e um pre-commit que formata pararia todo git merge. Vai para o sidecar junto (passada final do SAC-1023).
+  _mok=0
   if [ -f "${MHOOK}" ] && grep -qF "${MMARK}" "${MHOOK}" 2>/dev/null; then
-    mv "${MHOOK}" "${MHOOK}.onion" 2>/dev/null
+    mv "${MHOOK}" "${MHOOK}.onion" 2>/dev/null && _mok=1
   else
-    cp "${MTPL}" "${MHOOK}.onion" 2>/dev/null
+    cp "${MTPL}" "${MHOOK}.onion" 2>/dev/null && _mok=1
   fi
-  chmod +x "${MHOOK}.onion" 2>/dev/null
-  echo "Onion: o pre-commit ativo é de terceiro — o pre-merge-commit do Onion fica como pre-merge-commit.onion (merge manual, junto do pre-commit.onion)." >&2
+  if [ "${_mok}" = 1 ] && chmod +x "${MHOOK}.onion" 2>/dev/null; then
+    echo "Onion: o pre-commit ativo é de terceiro — o pre-merge-commit do Onion fica como pre-merge-commit.onion (merge manual, junto do pre-commit.onion)." >&2
+  else
+    echo "AVISO: falha ao gravar ${MHOOK}.onion." >&2
+  fi
 elif [ -f "${MHOOK}" ] && cmp -s "${MTPL}" "${MHOOK}" 2>/dev/null; then
   echo "Onion: .githooks/pre-merge-commit já é o template Onion (no-op)." >&2
 elif [ -f "${MHOOK}" ] && ! grep -qF "${MMARK}" "${MHOOK}" 2>/dev/null; then
@@ -151,7 +155,7 @@ fi
 # nunca toca o índice do alvo) e o EXIT CODE passa a significar "o gate está vivo", não
 # "eu fiz a minha parte". Fail-closed: quem chama (o /meta:adopt) vê a falha.
 # APLICABILIDADE — a bancada pegou isto (2026-08-16): provar gate onde não há gate é
-# reprovar o contexto errado. Dois casos em que a prova NÃO se aplica, e ambos declaram
+# reprovar o contexto errado. Casos em que a prova NÃO se aplica (o 3º, merge pendente, está logo abaixo), e ambos declaram
 # em vez de falhar: (i) alvo sem `.claude/validation/lint-artifacts.sh` — não há o que
 # bloquear ainda (o próprio template do hook degrada gracioso nesse caso); (ii) repo sem
 # nenhum commit (greenfield recém-iniciado) — não há HEAD de onde partir o commit-sonda.
@@ -166,7 +170,7 @@ fi
 
 if git -C "${DEST}" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
   # o --update deixa o merge da onion/vendor PENDENTE (SAC-1023); a sonda o concluiria e apagaria. O commit durável
-  # que conclui o merge roda o gate de verdade, e a prova se faz no próximo install.
+  # que conclui o merge roda o gate de verdade; a prova por comportamento fica com o prove-gate-blocks.sh (sandbox).
   echo "Onion: merge PENDENTE no alvo — gate instalado, prova ADIADA (o commit-sonda concluiria o merge). O commit durável roda o gate." >&2
   exit 0
 fi

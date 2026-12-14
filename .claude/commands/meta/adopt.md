@@ -258,7 +258,7 @@ bash "$SOURCE_ROOT/.claude/utils/adopt/merge-prettierignore.sh" "$DEST"
 #     visível sem executar. Por isso a falha aqui é BLOQUEANTE: adoção que não entrega guarda viva
 #     não entregou o produto. Se sair não-zero, mostre os ✗ ao adotante e PARE — não siga para (7).
 #     ⚠️ A saída é CAPTURADA porque o instalador tem um terceiro resultado além de vivo/inerte: ele
-#     pode DEFERIR a prova (alvo sem commits, ou lint indisponível) e sair 0 legitimamente. "Saiu 0"
+#     pode DEFERIR a prova (alvo sem commits, lint indisponível, ou merge PENDENTE — no `--update` o merge está sempre pendente neste passo, e a prova por comportamento fica com o `prove-gate-blocks.sh` em sandbox) e sair 0 legitimamente. "Saiu 0"
 #     não distingue "provei que barra" de "não pude provar" — e essa diferença é justamente o que o
 #     grafo semeado no passo (8c) registra como `confirmed` ou como `open`. Sem capturar, o grafo
 #     nasceria afirmando prova que ninguém fez, que é o defeito que este passo existe para não repetir.
@@ -710,6 +710,9 @@ else
   echo "⚠️  ${PIN_MSG} — pin não confiável (forjado, update parcial ou customização local no canário);"
   echo "    delta/early-exit desativados; seguindo com cópia segura completa + re-carimbo."
 fi
+# Merge do framework PENDENTE de uma rodada anterior (o re-carimbo já está no disco, então o pin «bate»): PARE,
+# nunca «Já atualizado» com o MERGE_HEAD aberto (SAC-1023). Conclua pelo durável ou `git merge --abort`.
+git -C "$TARGET" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 && { echo "ERRO: merge PENDENTE em $TARGET — conclua (durable-commit.sh … update) ou desfaça (git merge --abort) antes de re-rodar o --update." >&2; exit 2; }
 [ -n "$PIN_OK" ] && [ "$ADOPTED_COMMIT" = "$NOW" ] && { echo "Já atualizado ($NOW)."; [ -z "$UPDATE_SOURCE_WORKTREE" ] || git -C "$CORE_ROOT" worktree remove "$UPDATE_SOURCE_WORKTREE"; exit 0; }
 
 # DELTA do framework desde a adoção (manifesto filtrado, como no Procedimento):

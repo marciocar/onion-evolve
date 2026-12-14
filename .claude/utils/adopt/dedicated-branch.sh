@@ -125,6 +125,12 @@ if [ "${LIVE}" = 1 ]; then
 fi
 
 # ── sem farol: a branch nasce no próprio checkout, que tem de estar limpo ────────────────────────
+# Merge do framework PENDENTE (rodada anterior do --update, SAC-1023): «guardar» com git stash sai rc 0 e apaga o
+# MERGE_HEAD (medido, git 2.43). O conselho certo é o do vendor-branch.sh: concluir ou abortar.
+if git -C "${TOP}" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+  echo "ERRO: há um merge PENDENTE em ${TOP} — conclua pelo commit durável (durable-commit.sh … update) ou desfaça (git merge --abort) antes de rodar o --update de novo. Nunca git stash nem git checkout." >&2
+  exit 2
+fi
 if ! git -C "${TOP}" diff --quiet 2>/dev/null || ! git -C "${TOP}" diff --cached --quiet 2>/dev/null; then
   echo "ERRO: árvore de ${TOP} suja — commite ou guarde antes; trocar de branch carregaria trabalho alheio para a branch do update." >&2
   exit 2

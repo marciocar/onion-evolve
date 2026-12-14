@@ -39601,6 +39601,23 @@ PMC_PY
   cp "${base}/mut22" "${adc}/install-onion-githook.sh"; _pmc_m22 "${adc}/install-onion-githook.sh" m && rm_=0 || rm_=1
   cp "${helper}" "${adc}/install-onion-githook.sh"
   _prove_mutation "pre-merge-commit: (m22) pre-commit ativo de terceiro leva o pre-merge-commit do Onion para o sidecar" "${helper}" "${base}/mut22" "${ri}" "${rm_}"
+  # (m23) re-rodar o --update SEM farol com o merge pendente: o dedicated-branch.sh para rc 2 dizendo «nunca git
+  #       stash», em vez de mandar «guardar» (o stash apaga o MERGE_HEAD calado — 2ª passada final do SAC-1023)
+  local db="${REPO_ROOT}/.claude/utils/adopt/dedicated-branch.sh"
+  _pmc_m23() { local t="${base}/vb-$2/a" rc=0; [ "$(_pmc_vb "${vb}" "$2" ok)" = "0 MH spec v2" ] || return 1
+    bash "$1" "${t}" "chore/onion-update-x" "$(git -C "${t}" rev-parse --abbrev-ref HEAD)" >"${t}.db" 2>&1 || rc=$?
+    [ "${rc}" = 2 ] && grep -q 'Nunca git stash' "${t}.db" && git -C "${t}" rev-parse -q --verify MERGE_HEAD >/dev/null; }
+  _pmc_m23 "${db}" i23 && ri=0 || ri=1
+  _pmc_mut "${db}" "${base}/mut23" 'if git -C "${TOP}" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then' 'if false; then'
+  cp "${base}/mut23" "${adc}/dedicated-branch.sh"; _pmc_m23 "${adc}/dedicated-branch.sh" m23 && rm_=0 || rm_=1; cp "${db}" "${adc}/dedicated-branch.sh"
+  _prove_mutation "pre-merge-commit: (m23) re-rodar o --update sem farol com merge pendente para rc 2 no dedicated-branch, sem stash" "${db}" "${base}/mut23" "${ri}" "${rm_}"
+  # (m24) o early-exit «Já atualizado» do adopt.md vem DEPOIS da parada por merge pendente (o re-carimbo no disco
+  #       faz o pin bater): guarda de ordem no doc, porque o trecho roda no fluxo do comando, não na bancada
+  local adm="${REPO_ROOT}/.claude/commands/meta/adopt.md"
+  _pmc_m24() { awk '/rev-parse -q --verify MERGE_HEAD .*merge PENDENTE em \$TARGET/{g=NR} /echo "Já atualizado \(\$NOW\)\./{e=NR} END{exit !(g && e && g<e)}' "$1"; }
+  _pmc_m24 "${adm}" && ri=0 || ri=1
+  grep -v 'merge PENDENTE em \$TARGET' "${adm}" > "${base}/mut24"; _pmc_m24 "${base}/mut24" && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m24) o adopt.md para no merge pendente antes do early-exit «Já atualizado»" "${adm}" "${base}/mut24" "${ri}" "${rm_}"
   # (m18) merge da onion/vendor com arquivo ainda em CONFLITO: o commit durável recusa rc 4 e não grava marcadores
   #       (3ª passada, A2: sem a checagem o `git add` stagearia os marcadores e o commit sairia rc 0). Mutante: if false.
   _pmc_m18() { local r="${base}/m18-$2" rc=0; mkdir -p "${r}/.claude"; git -C "${r}" init -q -b feat
