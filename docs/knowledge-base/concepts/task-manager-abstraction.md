@@ -4,9 +4,9 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.1.0 |
+| **Versão** | 1.2.0 |
 | **Criado** | 2025-11-24 |
-| **Última Atualização** | 2026-06-14 |
+| **Última Atualização** | 2026-12-14 |
 | **Categoria** | Architecture |
 | **Tags** | `task-manager`, `adapter-pattern`, `abstraction` |
 
@@ -351,6 +351,32 @@ Provedor configurado: clickup
 ✅ Implementado
 
 ---
+
+## 🪟 Janela dos cards (fonte no grafo)
+
+Com o provider `kg`, a **fonte** das tarefas é o grafo, e quem a lê com conforto é outra peça: a **janela**. As duas se
+separam de propósito. A fonte é uma só e é nossa. A janela é trocável e recebe os cards em **mão única**, do grafo para
+ela.
+
+| Papel | Peça | Dono | Estado (2026-12-14) |
+|---|---|---|---|
+| Fonte | provider `kg` (`adapters/kg.py`, um grafo por card em `KG_TASKS_ROOT`) | core | pronto; a troca da fonte é o SAC-881 |
+| Ponte fonte → janela | **adapter de janela** do task manager (SDAAL, `.claude/utils/task-manager/`); o core nunca chama a API do Vikunja direto | core | a escrever |
+| Janela 1 | Vikunja self-hosted (AGPL-3.0, um processo com SQLite, ~11 MiB parado, API e webhook, app no celular), repo `onion-vps-vikunja` | sessão onion-vps-ops | **deploy bloqueado** |
+| Janela 2 | visor de cena do core (`.claude/utils/scene/`), a vista do ecossistema | core | depois do Vikunja |
+| Espelho temporário | Linear, em mão única | core | fica durante a sombra de 24 h e até a janela nova provar no celular; depois sai |
+
+- **Por que o Vikunja primeiro:** entre os quadros self-host comparados, é o mais leve (a VPS é o gargalo), tem API e
+  webhook para a ponte e dá o celular. O Linear sai como janela porque é serviço externo fechado
+  ([no-external-service-dependency](no-external-service-dependency.md)). O visor de cena não tem custo nem
+  dependência, mas hoje é só leitura e só localhost.
+- **Endereço planejado:** `task.onionevolve.com`. O Vikunja escuta em `127.0.0.1:3456`, e o Caddy faz o proxy.
+- **Deploy bloqueado:** cerca de 0,6 CPU de folga (a hospedagem rouba de 60 a 70% da CPU, SAC-1156) e disco em 97%.
+  Quando a vps-ops medir folga, a instalação, o DNS e o vhost são atos do maestro com a vps-ops.
+- **Sessão própria:** a janela não tem sessão dona própria. Ela só nasce com gatilho nomeado: a janela virar produto,
+  por exemplo a janela dos adotantes com várias empresas.
+- **Grafo:** `D_TRACKER_WINDOW_VIKUNJA_THEN_SCENE_1214` (a decisão) e `C_VIKUNJA_DEPLOY_BLOCKED_ON_CPU_DISK` (o
+  bloqueio, com o gatilho de soltura), em `docs/onion/graph/tm-kg-provider-2026-12.kg.yaml`.
 
 ## 🔗 Referências
 
