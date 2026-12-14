@@ -46,6 +46,7 @@ flowchart TD
   onion_svc_waha["onion-svc-waha<br/>standalone · greenfield"]:::standalone
   onion_svc_vaultwarden["onion-svc-vaultwarden<br/>standalone · greenfield"]:::standalone
   onion_vps_supabase["onion-vps-supabase<br/>standalone · greenfield"]:::standalone
+  onion_vps_vikunja["onion-vps-vikunja<br/>standalone · greenfield"]:::standalone
   onion_messaging["onion-messaging<br/>standalone · greenfield"]:::standalone
   onion_central["onion-central<br/>standalone · greenfield"]:::standalone
   onion_bridge["onion-bridge<br/>standalone · greenfield"]:::standalone
@@ -94,6 +95,7 @@ flowchart TD
   onion_svc_waha -->|adopts| onion_evolve
   onion_svc_vaultwarden -->|adopts| onion_evolve
   onion_vps_supabase -->|adopts| onion_evolve
+  onion_vps_vikunja -->|adopts| onion_evolve
   onion_messaging -->|adopts| onion_evolve
   onion_central -->|adopts| onion_evolve
   onion_bridge -->|adopts| onion_evolve
@@ -150,6 +152,7 @@ flowchart TD
 | onion-svc-waha | standalone | greenfield | servico-vps | `n/a` |
 | onion-svc-vaultwarden | standalone | greenfield | servico-vps | `n/a` |
 | onion-vps-supabase | standalone | greenfield | servico-vps | `n/a` |
+| onion-vps-vikunja | standalone | greenfield | servico-vps | `n/a` |
 | onion-messaging | standalone | greenfield | mensageria, channels-mcp, a2a | `e4c954ebad47` |
 | onion-central | standalone | greenfield | central-de-conversa, roteador-brain, conectores | `85e03c2be2dc` |
 | onion-bridge | standalone | greenfield | servico-vps, a2a, ponte | `n/a` |
