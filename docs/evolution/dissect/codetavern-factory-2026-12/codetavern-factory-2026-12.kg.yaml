@@ -1,5 +1,5 @@
 # kg-backlog-guard: on
-# ═══ TETO: 40 NÓS ═══
+# ═══ TETO: 45 NÓS ═══
 meta:
   id: codetavern-factory-2026-12
   schema_version: "1"
@@ -18,6 +18,7 @@ meta:
     - "o retrato pulse-latest.tsv não existe hoje em ⟨diretório de estado da batuta⟩ (medido); o contrato de colunas foi lido no baton-pulse.sh, não num retrato real"
   note: "Dissecação conduzida direto pela sessão (subagente de pesquisa, só leitura), nível a nível, sem o motor onion-research.js. Fonte baixada para um mktemp novo, conferida (unzip -Z1: 341 entradas, nenhum caminho absoluto nem com ..), lida com cat/grep/sed, nunca executada; diretório apagado no fim. DESVIO DECLARADO: o STAGE0.md foi escrito depois da leitura da superfície (ver o próprio STAGE0)."
   x_ceiling_why: "teto de 30 para 40 em 2026-12-12: apêndice da 2ª passada (padrão visual e de interação) pedido pelo maestro, 14 nós novos, sem reescrever os 24 da 1ª; total 38"
+  x_ceiling_why_2: "teto de 40 para 45 em 2026-12-14: fatia 2 do SAC-1211 (o 2D visto no navegador e a decisão do 3D), 2 nós novos; total 41"
   x_appendix_note: "correções do apêndice: x_who_pays dizia sem preço, e a página tem plano pago (E_V2_PAGE_PRODUCTION_AND_PRICE); ffmpeg e Whisper estão na produção do autor (finish.sh), não no kit"
 external_edges:
   - from: S_STAGE0
@@ -869,6 +870,33 @@ nodes:
       method: "measurement: captura e avaliação de estilo computado no navegador"
       locality: "host"
 
+  - id: D_SCENE_3D_PRIMITIVES
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.8
+    x_dissect_level: 3
+    label: "O visor 3D do scene.v1 (SAC-1211, 2026-12-14) é WebGL 1 cru com primitivas próprias, sem three.js: rota /3d, lê só /api/scene e /api/state e tira a pose do visual do ator; sem WebGL cai no 2D. Veredito da fatia 2: o molde visual vale nas duas formas."
+    narrative: >-
+      Decidido sob a batuta dourada, pelo critério do card (menos peso e risco). three.js (MIT) é o padrão de mercado,
+      mas a cena só precisa de caixas, esferas e cilindros com luz difusa; vendorizar ~700 KB minificados de terceiro num
+      repo público pediria conferência de integridade a cada subida e não compraria nada que a cena use hoje. O WebGL 1
+      cru fica em centenas de linhas auditáveis e cobertas pela bancada. Caminho de subida nomeado: three.js, se a cena
+      pedir modelos, sombras ou texturas. Guardas novas na família run_scene_selftests, cada uma com mutante e guarda de
+      mutação aplicada: o 3D só lê a função de estado (3d-own-state), sem WebGL cai no 2D (estática e medida no
+      navegador headless), nenhuma URL externa em viewer/ (external-url) e o socket do servidor só em 127.0.0.1
+      (medido no /proc/net/tcp). Degradação medida no Chromium com SwiftShader: reduced-motion 0 quadros em 2 s (69 sem),
+      aba oculta com polling a 30 s, --disable-3d-apis leva a /?3d=no-webgl com o aviso.
+    trace: docs/knowledge-base/concepts/scene-projection.md
+    verified_at: "2026-12-14"
+    verified_against: "capturas e Runtime.evaluate do chrome-headless-shell 1243 contra o scene_server da demo em 127.0.0.1; scene_viewer_check.py rc 0 no viewer/ e rc 1 nos mutantes"
+    provenance:
+      source: "sessão de execução do core no SAC-1211, sob a batuta dourada do maestro"
+      locator: "card SAC-1211 (refine de 2026-12-14, seção COMO) e fase 2 (SAC-1213)"
+      method: "measurement: navegador headless e bancada; decisão pelo critério declarado no card"
+      locality: "repo"
+
 edges:
   - from: E_N0_IDENTITY
     to: D_CODETAVERN_VERDICT
@@ -999,3 +1027,12 @@ edges:
   - from: E_2D_SEEN_IN_BROWSER
     to: P_MOLD_SCENE_V1_VISUAL
     edge_type: SUPPORTS
+  - from: D_SCENE_3D_PRIMITIVES
+    to: P_MOLD_SCENE_V1_VISUAL
+    edge_type: SUPPORTS
+  - from: E_2D_SEEN_IN_BROWSER
+    to: D_SCENE_3D_PRIMITIVES
+    edge_type: SUPPORTS
+  - from: D_SCENE_3D_PRIMITIVES
+    to: D_CODETAVERN_VERDICT
+    edge_type: TRACES_TO

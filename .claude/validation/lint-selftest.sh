@@ -76055,8 +76055,8 @@ _family run_test_workers_selftests
 
 run_scene_selftests() {
   echo ""
-  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154)"
-  # selftest-covers: .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv .claude/utils/scene/scene_server.py .claude/utils/scene/viewer/index.html .claude/utils/scene/viewer/scene.js .claude/utils/scene/viewer/scene.css
+  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211)"
+  # selftest-covers: .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv .claude/utils/scene/scene_server.py .claude/utils/scene/viewer/index.html .claude/utils/scene/viewer/scene.js .claude/utils/scene/viewer/scene.css .claude/utils/scene/scene_viewer_check.py .claude/utils/scene/viewer/index3d.html .claude/utils/scene/viewer/scene3d.js
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out rc code
   if [ ! -f "${sc}/scene_lint.py" ]; then record_fail "scene" "SUT ausente: ${sc}/scene_lint.py"; return; fi
   if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene: PyYAML ausente, o lint sai rc 2 (não mediu)"; return; fi
@@ -76189,7 +76189,8 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        if False:"))' 
     python3 -I "$1" --demo --port 0 > "${sb}/srv.log" 2>&1 &
     echo $! > "${sb}/pid"
     local i=0; while [ "${i}" -lt 40 ] && ! grep -q 'http://127.0.0.1:' "${sb}/srv.log"; do sleep 0.25; i=$((i + 1)); done
-    grep -o 'http://127.0.0.1:[0-9]*' "${sb}/srv.log" | head -1 > "${sb}/url"
+    # servidor que não sobe deixa a URL vazia e o caso reprova; sem o «|| true» o grep vazio sob pipefail abortava a suíte
+    { grep -o 'http://127.0.0.1:[0-9]*' "${sb}/srv.log" || true; } | head -1 > "${sb}/url"
   }
   _sc_srv_down() { kill "$(cat "${sb}/pid" 2>/dev/null)" 2>/dev/null; wait "$(cat "${sb}/pid" 2>/dev/null)" 2>/dev/null || true; }
   _sc_code() { curl -s -o /dev/null -m 5 -w '%{http_code}' "$@" 2>/dev/null || true; }
@@ -76258,6 +76259,101 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"            if False:"
       if [ "${got}" = "200" ]; then record_pass "scene: (o) mutante sem a checagem de Host serve o Host estranho: o caso (l) depende dela"
       else record_fail "scene: (o) mutante" "o mutante ainda recusou (${got})"; fi
     else record_fail "scene: (o)" "âncora do mutante não casou 1 vez no scene_server.py"; fi
+  fi
+  # ── visor 3D (SAC-1211): a guarda estática do viewer/, o fallback sem WebGL no navegador e o bind medido no socket ──
+  local vc="${sc}/scene_viewer_check.py"
+  _scene3d_vc() { if out="$(python3 -I "${vc}" "$1" 2>&1)"; then rc=0; else rc=$?; fi; }
+  # aplica UMA mutação numa cópia: a âncora tem de casar 1 vez, senão o caso reprova (mutação não aplicada = verde-vazio)
+  _scene3d_mutate() {  # $1 arquivo-fonte · $2 destino · $3 âncora · $4 substituto
+    python3 -I -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read()
+if s.count(sys.argv[3])!=1: sys.exit(3)
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))' "$1" "$2" "$3" "$4"
+  }
+  _scene3d_viewer_copy() { rm -rf "${sb}/$1"; mkdir -p "${sb}/$1"; cp "${sc}/viewer/"* "${sb}/$1/"; }
+  # (p) o viewer real passa na guarda (rc 0): sem isso os mutantes abaixo podem reprovar por outro motivo
+  _scene3d_vc "${sc}/viewer"
+  if [ "${rc}" = "0" ]; then record_pass "scene: (p) o viewer/ passa na guarda estática (rc 0)"
+  else record_fail "scene: (p)" "viewer real reprovou: rc=${rc} $(_emit "${out}" | head -c 300)"; fi
+  # (p2) MUTANTE: um <script> de CDN no index3d.html reprova com external-url (nenhuma URL externa no visor)
+  _scene3d_viewer_copy mutv1
+  if _scene3d_mutate "${sc}/viewer/index3d.html" "${sb}/mutv1/index3d.html" '</head>' '  <script src="https://cdn.example.invalid/three.module.js"></script>
+</head>'; then
+    _scene3d_vc "${sb}/mutv1"
+    if [ "${rc}" = "1" ] && grep -q 'viewer-check: external-url index3d.html' <<< "${out}"; then record_pass "scene: (p2) mutante com script de CDN reprova com external-url: o visor não tem URL externa"
+    else record_fail "scene: (p2) mutante" "esperado rc 1 external-url, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  else record_fail "scene: (p2)" "mutação não aplicada: a âncora </head> não casou 1 vez no index3d.html"; fi
+  # (q) MUTANTE: o 3D que tira a pose de scene.states (estado próprio) reprova com 3d-own-state
+  _scene3d_viewer_copy mutv2
+  if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/mutv2/scene3d.js" "const v = a.visual || {}, pose = v.pose || 'away'" "const v = (scene.states[a.state] || {}).visual || {}, pose = v.pose || 'away'"; then
+    _scene3d_vc "${sb}/mutv2"
+    if [ "${rc}" = "1" ] && grep -q 'viewer-check: 3d-own-state scene3d.js' <<< "${out}"; then record_pass "scene: (q) mutante que lê scene.states reprova com 3d-own-state: o 3D só lê a função de estado"
+    else record_fail "scene: (q) mutante" "esperado rc 1 3d-own-state, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  else record_fail "scene: (q)" "mutação não aplicada: a âncora da pose não casou 1 vez no scene3d.js"; fi
+  # (r) MUTANTE estático: sem a queda para o 2D, reprova com 3d-no-fallback
+  _scene3d_viewer_copy mutv3
+  local fb_anchor="if (!gl) { fallback2D(); return; }"
+  if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/mutv3/scene3d.js" "${fb_anchor}" "if (!gl) { return; }"; then
+    _scene3d_vc "${sb}/mutv3"
+    if [ "${rc}" = "1" ] && grep -q 'viewer-check: 3d-no-fallback scene3d.js' <<< "${out}"; then record_pass "scene: (r) mutante sem a queda para o 2D reprova com 3d-no-fallback"
+    else record_fail "scene: (r) mutante" "esperado rc 1 3d-no-fallback, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  else record_fail "scene: (r)" "mutação não aplicada: a âncora do fallback não casou 1 vez no scene3d.js"; fi
+  # (r2) o fallback MEDIDO num navegador headless sem WebGL (--disable-3d-apis): /3d termina no 2D com o aviso.
+  #      O MUTANTE (servidor servindo o scene3d.js sem a queda) não chega ao 2D. Sem navegador na máquina: skip declarado.
+  local br=""
+  _scene3d_browser() {
+    local c
+    if [ -n "${ONION_SCENE_BROWSER:-}" ] && [ -x "${ONION_SCENE_BROWSER}" ]; then printf '%s' "${ONION_SCENE_BROWSER}"; return; fi
+    for c in "${HOME}"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do [ -x "${c}" ] && { printf '%s' "${c}"; return; }; done
+    for c in chromium chromium-browser google-chrome google-chrome-stable; do command -v "${c}" >/dev/null 2>&1 && { command -v "${c}"; return; }; done
+    return 0  # nenhum navegador: saída vazia e rc 0 (o rc 1 do último teste abortava a suíte sob set -e; medido sem navegador)
+  }
+  _scene3d_dom() {  # $1 = url · imprime o DOM depois da navegação, num perfil descartável
+    local prof; prof="$(TMPDIR=/tmp mktemp -d)"
+    timeout 60 "${br}" --headless --no-sandbox --disable-3d-apis --user-data-dir="${prof}" --virtual-time-budget=5000 --dump-dom "$1" 2>/dev/null || true
+    rm -rf "${prof}"
+  }
+  br="$(_scene3d_browser)"
+  if [ -z "${br}" ] || ! command -v curl >/dev/null 2>&1; then record_skip "scene: (r2) sem navegador headless (ou curl) nesta máquina: o fallback sem WebGL não foi medido no navegador, só pela guarda estática (r)"
+  else
+    local dom_real dom_mut
+    _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"
+    dom_real="$(_scene3d_dom "${u}/3d")"; _sc_srv_down
+    rm -rf "${sb}/mut3d"; mkdir -p "${sb}/mut3d"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mut3d/"
+    if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/mut3d/viewer/scene3d.js" "${fb_anchor}" "if (!gl) { return; }"; then
+      _sc_srv_up "${sb}/mut3d/scene_server.py"; u="$(cat "${sb}/url")"
+      dom_mut="$(_scene3d_dom "${u}/3d")"; _sc_srv_down
+      if [ -z "${dom_real}" ]; then record_skip "scene: (r2) o navegador (${br##*/}) não devolveu DOM: o fallback não foi medido no navegador"
+      elif grep -q 'id="mode-note"' <<< "${dom_real}" && grep -q 'id="floor"' <<< "${dom_real}" && ! grep -q 'id="mode-note"' <<< "${dom_mut}"; then
+        record_pass "scene: (r2) sem WebGL o /3d cai no 2D com o aviso (navegador ${br##*/}); o mutante sem a queda não chega lá"
+      else record_fail "scene: (r2)" "real com aviso=$(grep -c 'id="mode-note"' <<< "${dom_real}") mutante com aviso=$(grep -c 'id="mode-note"' <<< "${dom_mut}")"; fi
+    else record_fail "scene: (r2)" "mutação não aplicada: a âncora do fallback não casou 1 vez no scene3d.js"; fi
+  fi
+  # (s) o servidor escuta SÓ no loopback, medido no socket (/proc/net/tcp: 0100007F); o MUTANTE com BIND 0.0.0.0 escuta
+  #     em 00000000 e o caso o vê. Sem /proc/net/tcp (fora do Linux): skip declarado; o (n) segue lendo o código.
+  _scene3d_listen_addr() {  # $1 = porta · imprime o endereço local hex do socket LISTEN nessa porta
+    python3 -I -c 'import sys
+port = "%04X" % int(sys.argv[1])
+for line in open("/proc/net/tcp").read().splitlines()[1:]:
+    f = line.split()
+    addr, p = f[1].split(":")
+    if p == port and f[3] == "0A":
+        print(addr); break' "$1" 2>/dev/null
+  }
+  if [ ! -r /proc/net/tcp ]; then record_skip "scene: (s) sem /proc/net/tcp: o bind não foi medido no socket"
+  else
+    local la lm
+    _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; la="$(_scene3d_listen_addr "${u##*:}")"; _sc_srv_down
+    rm -rf "${sb}/mutbind"; mkdir -p "${sb}/mutbind"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutbind/"
+    if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutbind/scene_server.py" 'BIND = "127.0.0.1"' 'BIND = "0.0.0.0"'; then
+      # o mutante imprime o endereço que escuta (0.0.0.0), não o do loopback: lê a porta de qualquer host impresso
+      : > "${sb}/srv.log"; python3 -I "${sb}/mutbind/scene_server.py" --demo --port 0 > "${sb}/srv.log" 2>&1 &
+      echo $! > "${sb}/pid"; local w=0; while [ "${w}" -lt 40 ] && ! grep -q 'http://[0-9.]*:[0-9]' "${sb}/srv.log"; do sleep 0.25; w=$((w + 1)); done
+      u="$({ grep -o 'http://[0-9.]*:[0-9]*' "${sb}/srv.log" || true; } | head -1)"
+      lm=""; [ -n "${u}" ] && lm="$(_scene3d_listen_addr "${u##*:}")"; _sc_srv_down
+      if [ "${la}" = "0100007F" ] && [ -n "${lm}" ] && [ "${lm}" != "0100007F" ]; then record_pass "scene: (s) o socket escuta só em 127.0.0.1 (0100007F); o mutante com BIND 0.0.0.0 escuta em ${lm} e o caso o vê"
+      else record_fail "scene: (s)" "real=«${la}» mutante=«${lm}»"; fi
+    else record_fail "scene: (s)" "mutação não aplicada: BIND = \"127.0.0.1\" não casou 1 vez no scene_server.py"; fi
   fi
   rm -rf "${sb}"
 }
