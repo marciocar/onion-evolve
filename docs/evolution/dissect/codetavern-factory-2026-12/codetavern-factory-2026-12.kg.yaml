@@ -853,7 +853,7 @@ nodes:
     impact: 3
     confidence: 0.85
     x_dissect_level: 3
-    label: "O 2D do scene.v1 visto num navegador real em 2026-12-14 (SAC-1211): Chromium headless 1243 contra o scene_server da demo no loopback, nos estados medido, âmbar (fonte atrasada), não medido e reduced-motion. Um defeito visto e curado: com a fonte atrasada, a cápsula «Sua vez» seguia verde viva."
+    label: "O 2D do scene.v1 visto em Chromium headless em 2026-12-14 (SAC-1211), nos estados medido, âmbar, não medido e reduced-motion; um defeito curado: com a fonte atrasada, a cápsula «Sua vez» seguia verde."
     narrative: >-
       Medido: medido = ponto verde «Ao vivo · Retrato do pulso da batuta às HH:MM», 4 atores com pose e frase, «Sua vez 2»;
       âmbar = ponto e frase âmbar nomeando a fonte e a idade («o retrato tem 36 h 44 min, acima do limite de 20 min da
