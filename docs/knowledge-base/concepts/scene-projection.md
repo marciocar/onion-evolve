@@ -1,6 +1,6 @@
 # Projeção em cena: os rituais e os agentes de um adotante vistos como um lugar
 
-> **Versão**: 1.0.0 | **Última atualização**: 2026-12-12 | **Categoria**: Conceitos
+> **Versão**: 1.1.0 | **Última atualização**: 2026-12-14 | **Categoria**: Conceitos
 > Uma **cena** é a projeção, só leitura, de um estado que o Onion já mede (o pulso da batuta, por
 > exemplo) num lugar com salas, estações e atores. O contrato é o **scene.v1**: a cena declara as
 > fontes, os estados e o mapa de classe medida para estado. O visor só desenha o que o adaptador
@@ -12,15 +12,15 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.0.0 |
+| **Versão** | 1.1.0 |
 | **Data de Criação** | 2026-12-12 |
-| **Última Atualização** | 2026-12-12 |
+| **Última Atualização** | 2026-12-14 (fatia 2: o visor 3D, SAC-1211) |
 | **Categoria** | Conceitos |
 | **Grafo** | `docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml` (decisão `D_CODETAVERN_VERDICT`, molde `P_MOLD_SCENE_V1_VISUAL`) |
-| **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir») |
+| **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211 |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
-| **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visor) |
-| **Bancada** | família `run_scene_selftests` (36 casos, 3 mutantes) |
+| **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
+| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 7 casos do 3D com 5 mutantes) |
 
 ---
 
@@ -30,7 +30,8 @@ Cinco padrões de valor, colhidos da referência e selados no grafo de dissecaç
 
 1. **Uma só função de estado, várias formas de desenhar.** O adaptador resolve cada ator para
    `{state, sentence, attention, visual}`, e a figura, a dica, o painel, o rótulo de leitor de tela e
-   a lista «Sua vez» leem esse mesmo objeto. Hoje a forma é 2D (SVG); o 3D, quando vier, lê o mesmo.
+   a lista «Sua vez» leem esse mesmo objeto. São duas formas: o 2D (SVG, em `/`) e o 3D (WebGL, em `/3d`),
+   e a guarda do visor reprova o 3D que tira a aparência de outro lugar.
 2. **Linguagem corporal por estado.** Cada estado tem uma pose (`work`, `wave`, `rest`, `blocked`,
    `pass`, `fail`, `away`), uma cor e um selo. A cor de estado nunca repete a cor de uma estação (o
    lint reprova `state-color-reused-by-station`).
@@ -49,7 +50,8 @@ Cinco padrões de valor, colhidos da referência e selados no grafo de dissecaç
 | `scene_lint.py <cena>` | forma + regras nomeadas (`unknown-source`, `actor-without-binding`, `state-without-sentence`, `source-without-stale-after`, `state-color-reused-by-station`, `unknown-state`, `unknown-station`, `duplicate-id`) | 0 ok · 1 defeito · 2 não mediu |
 | `adapter_baton_pulse.py <cena> [--tsv F]` | lê o `pulse-latest.tsv` com o cabeçalho conferido contra o `SNAPSHOT_HEADER` do `baton-pulse.sh`; o degradado vem da linha `measure/sessions` do próprio TSV, e um `.meta` de outra rodada (`state_sha` diferente) é ignorado | 0 (medido, degradado, stale ou não medido, no JSON) · 1 recusa de cabeçalho · 2 não mediu |
 | `scene_server.py --scene <cena> \| --demo` | serve o visor em `127.0.0.1` (fixo), recusa Host fora do loopback (403) e todo método que não é GET/HEAD (405) | — |
-| `viewer/` | o 2D em SVG | — |
+| `viewer/` | o 2D em SVG (`/`) e o 3D em WebGL (`/3d`) | — |
+| `scene_viewer_check.py [viewer/]` | guarda estática do visor: `external-url` (nada de http/https fora do loopback, nada de CDN), `3d-own-state` (o 3D só lê `/api/scene` e `/api/state` e tira a pose do `visual` do ator), `3d-no-fallback` (sem WebGL, cai no 2D) | 0 ok · 1 defeito · 2 não mediu |
 
 ## ▶️ Como rodar
 
@@ -60,7 +62,7 @@ python3 -I .claude/utils/scene/scene_server.py --demo
 python3 -I .claude/utils/scene/scene_server.py --scene <sua-cena>.yaml
 ```
 
-Abra o endereço impresso (`http://127.0.0.1:4180/`). Para ver de outra máquina, use um túnel SSH
+Abra o endereço impresso (`http://127.0.0.1:4180/`) para o 2D, ou `/3d` no mesmo endereço para o 3D. Para ver de outra máquina, use um túnel SSH
 (`ssh -L 4180:127.0.0.1:4180 <host>`): o servidor nunca escuta fora do loopback.
 
 ## ⏰ Como agendar o retrato (`--snapshot`)
@@ -87,9 +89,32 @@ A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
 - **Só leitura:** nenhuma peça escreve, chama rede externa ou roda o pulso.
 - **Sem dado de sessão no repo:** a demo é sintética (`demo-core`, `demo-hub`…). A cena pública
   (`/api/scene`) não leva o binding nem os nomes de repo.
-- **O 3D não está nesta fatia.** Ele foi declarado fatia 2 porque o 2D ainda não foi visto num
-  navegador real. Quando vier, usa primitivas e lê a mesma função de estado.
-- **Fatia 2 também:** o adaptador do `log-exec` do hub (start/end com pass/fail), em card próprio.
+- **Sem URL externa no visor:** a guarda `external-url` só aceita o loopback e o namespace XML do SVG, que é um
+  identificador e nunca é buscado.
+
+## 🧊 O visor 3D (fatia 2, SAC-1211)
+
+O 2D foi visto num navegador real antes (`E_2D_SEEN_IN_BROWSER` no grafo da dissecação): Chromium headless nos
+estados medido, âmbar, não medido e reduced-motion. Um defeito apareceu e foi curado: com a fonte atrasada, a
+cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
+
+- **Biblioteca: nenhuma.** WebGL 1 cru com primitivas próprias (cubo, esfera e cilindro de poucos polígonos, luz
+  difusa). A cena só precisa disso, e o three.js (MIT, padrão de mercado) traria ~700 KB de terceiro vendorizados
+  num repo público, mais a conferência de integridade a cada subida. O three.js segue como caminho de subida se a
+  cena pedir modelos, sombras ou texturas (decisão `D_SCENE_3D_PRIMITIVES` no grafo).
+- **Salas e estações são caixas:** cada sala é uma faixa, cada estação um nicho com piso tingido e parede na cor
+  dela. Cada ator tem uma pose por estado: `work` (bancada e ferramenta batendo), `wave` (braço acenando), `rest`
+  (cabeça baixa), `blocked` (barreira amarela à frente), `pass` (visto verde), `fail` («!» vermelho piscando) e
+  `away` (translúcido). A lâmpada sob o ator tem a cor do estado, e o anel verde marca a «sua vez».
+- **Rótulos em HTML sobre o canvas** (o padrão do CSS2DRenderer, sem ele): focáveis, lidos pelo leitor de tela,
+  abrem o mesmo painel do 2D. As teclas 1–9, 0 e Esc fazem o mesmo que no 2D.
+- **O mesmo cabeçalho:** «Sua vez» no topo e o ponto ao vivo que nomeia a fonte atrasada.
+- **Degradação, medida no Chromium:** com reduced-motion não há quadro animado (0 quadros em 2 s, contra 69 sem
+  ele); com a aba oculta o polling vai a 30 s; sem WebGL (`--disable-3d-apis`) o `/3d` cai em `/?3d=no-webgl`, e
+  o 2D avisa «3D indisponível: este navegador não tem WebGL» no lugar do link.
+- **Para ver o WebGL num Chromium headless** (sem GPU), use o SwiftShader:
+  `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.
+- **Ainda fora:** o adaptador do `log-exec` do hub (start/end com pass/fail), em card próprio.
 
 ## 🔗 Relacionados
 
