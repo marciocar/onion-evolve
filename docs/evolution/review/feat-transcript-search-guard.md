@@ -2,19 +2,19 @@
 branch: feat/transcript-search-guard
 pr: 1896
 date: 2026-12-14
-reviewed_diff_sha256: fd3ce6aba11f6e754d8177183fad84cbe6d66bbb3606fb9d9d34f6cfd05f1173
-reviewed_code_sha256: afb58b2628c7bf2a0d664115936a0e3935120da899caf2f8be490c6f31a984be
-reviewed_head: d61a569040f05f86ed6a96d80c46739ea7e4039c
-findings_total: 10
-findings_real: 10
+reviewed_diff_sha256: 1cf182ccf4b792dc38191fe67cc4d14ff371069cdcfd9d9b50846706659c22a5
+reviewed_code_sha256: 4a3ec2d998b0391aebbd62798b0d99ac8a66b86237453ea6c169163b5473b601
+reviewed_head: 147a1aea503602413a63d808d4b0d81bdda196e7
+findings_total: 11
+findings_real: 11
 findings_blocking: 3
-tokens: 442646
-duration_min: 10
+tokens: 617264
+duration_min: 11
 findings_fixed: 5
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "refutador isolado (subagente general-purpose fresco, sem o raciocínio do autor; só leitura, mktemp, nice 19, sem bancada), em três passadas: REPROVADO em 14823f174 (2 bloqueios), REPROVADO em 685215622 (1 bloqueio novo, aberto pela cura) e APROVADO em d61a56904"
+reviewer: "refutador isolado (subagente general-purpose fresco, sem o raciocínio do autor; só leitura, mktemp, nice 19, sem bancada), em três passadas: REPROVADO em 14823f174 (2 bloqueios), REPROVADO em 685215622 (1 bloqueio novo, aberto pela cura) APROVADO em d61a56904 e APROVADO em 147a1aea5 (4ª passada: o delta pós-aprovação é só o grafo, o carimbo do ciclo, as projeções e o rebase)"
 nota: "PR de GUARDA: muda o .claude/settings.json de todas as sessões. O merge é do team-lead, pela batuta. Pré-voo local e pre-push pulados por carga; o juiz da bancada inteira foi o CI do head."
 ---
 
@@ -54,6 +54,12 @@ nota: "PR de GUARDA: muda o .claude/settings.json de todas as sessões. O merge 
 3ª passada (head d61a56904): APROVADO, `blocking=0 non_blocking=1`.
 10. (non-blocking) Da HOME, um padrão iniciado por `-` com `.` ou `uu` (`rg -e '-a.b' ~`) é lido como `--hidden`. Declarado.
 
+4ª passada (head 147a1aea5, depois do rebase e da cura do contrato KG-SSOT): APROVADO, `blocking=0 non_blocking=1`.
+Nenhum arquivo de código da branch mudou: os blobs do hook, do script, do settings, do manifesto e da doutrina são iguais, e a
+família da bancada tem o mesmo sha1 (o `lint-selftest.sh` só mudou pelo rebase, no `_crm` do SAC-1234).
+11. (non-blocking) O label do `C_TETO` diz «alvo em variável», mais largo que o cabeçalho: o alvo por atribuição literal
+    no próprio comando é vetado (v7). O label diz menos do que a trava faz. Declarado.
+
 ## Mutantes
 
 Cada cura tem mutante na bancada: a trava inteira (v1), a ferramenta Grep (g1), o modo degradado sem python3 (n1), o
@@ -77,6 +83,8 @@ no head (o intacto dá o rc esperado e o mutante dá o oposto). A família rodou
   em 68.44%. A bancada rodou pelo team-lead, em fundo.
 - **Vagas mortas no registro do lease:** pid 99332 (lint-selftest do autor, encerrado) e pid 235541 (pr-finalize de 01/12),
   os dois marcados «fora da conta».
+- **O grafo mudou depois do APROVADO** (contrato KG-SSOT no pr-finalize: testemunho PROD→DEV, locality `pessoa`, label
+  curto). Recarimbado pela 4ª passada sobre 147a1aea5, com o hash que a guarda mede no contexto de PR.
 - **Pré-voo e pre-push pulados por carga.** O pre-push (lint completo) durou ~25 min com a carga indo de 7.9 a 15.5 e foi
   encerrado. Os pushes seguintes foram `--no-verify`, como checkpoint autorizado pelo team-lead. O juiz foi o CI do head.
 - **Erro do autor:** `SELFTEST_FAMILIES` exportada é sobrescrita pelo script, e disparou o lint-selftest inteiro por ~3 min.
