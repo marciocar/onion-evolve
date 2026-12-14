@@ -50,6 +50,17 @@ Conferido contra os `confirmed` do grafo da dissecação que este PR edita: a pr
 polling por revisão seguem `E_N2_MECHANISM` (o molde faz polling condicional, sem websocket nem SSE no servidor), e o
 visor só no loopback, sem rede de fora, segue `E_N2_NETWORK_SECURITY`. Nenhum dos dois é contrariado.
 
+Da 2ª passada isolada: 20 formas davam rc 0 com o Chromium indo a outro host. A guarda passou a ler o VALOR INTEIRO
+de cada string entre aspas: tira `\t\r\n`, decodifica entidades HTML nos `.html` e só então julga; esquema ou duas
+barras de qualquer lado (`//`, `\\`, `/\`, `\/`, `///`) com host que não é exatamente o loopback contam como
+externo, e a autoridade falha fechado. Antes → depois: userinfo com `)`, `>`, `'`, `` ` `` e espaço (HTML) e `)` (JS)
+rc 0 → 1; `htt⇥p://` e `https:/⇥/` rc 0 → 1; `fetch('///host')`, `fetch('\\\\host')`, `fetch('/\\host')` e
+`fetch('//%65host')` rc 0 → 1; `http&#58;//` e `&#47;&#47;` rc 0 → 1; `background=`, `ping=`, `fetch('//host')`
+inline no HTML e `image-set("//host")` rc 0 → 1; `<img src="http://www.w3.org/2000/svg">` rc 0 → 1 (o namespace
+vale só em `createElementNS(` ou numa constante `*NS`). A âncora escondida atrás de um literal de regex segue rc 0:
+virou LIMITE declarado e medido (r8). A barreira de fato é o CSP: o caso (u) confere o valor exato, num cabeçalho
+só, em toda rota, `/3d` inclusa, e no 403, 404, 405 e HEAD.
+
 ## Achados
 
 ## Mutantes
@@ -63,8 +74,11 @@ ler `shader` (dois mutantes); da 2ª passada do pre-pr: (p12) `ws://` e `wss://�
 `\` (3), (p14) escape na autoridade em JS, CSS, entidade HTML e `%2e` (4), (p15) tab no host (1), (p16) `imagesrcset`,
 `poster`, `formaction` e `data` (4), (p17) aspa no 1º candidato do srcset (1), (p18) `fetch('//host')` (1), (p19)
 WebSocket inline no HTML (1), (r6) a queda só em comentário no 3D e no 2D (2), (r7) contexto perdido e texto por motivo
-(4). Total contado da bancada: 43 mutantes em 30 casos do 3D; (p) e (p5) são controles sem mutante (66 casos na
-família, 0 skip).
+(4); da 2ª passada isolada: (p20) userinfo com `)`, `>`, `'`, `` ` ``, espaço e `)` no JS (6), (p21) tab no esquema e
+no separador (2), (p22) `///`, `\\`, `/\` e `//%65` no JS (4), (p23) entidade HTML no esquema e nas barras (2),
+(p24) `background`, `ping` (1º e 2º item), JS inline no HTML e `image-set` (5), (p25) namespace num `src` (1), (u2)
+CSP sem `connect-src` e com `connect-src *` (2). Total contado da bancada: 65 mutantes em 39 casos do 3D; (p), (p5)
+e (u) são controles sem mutante e (r8) mede um limite declarado (75 casos na família, 0 skip).
 
 ## Limites declarados
 
@@ -73,7 +87,10 @@ restauração do contexto WebGL e a nova tentativa da carga da cena foram lidos 
 fallback no navegador vira skip em máquina sem Chromium; o 3D não foi visto em GPU real nem em navegador que não seja
 Chromium.
 
-Da cura do refutador: a guarda `external-url` pega o descuido textual; a barreira contra serviço externo é o CSP do
-scene_server. Ficam como limite as formas montadas por concatenação, o escape `\2f` no separador em CSS,
-`https:\/\/` em JS, `href="https:host"`, a URL sem aspas quebrada por tab ou linha e o `<meta http-equiv=refresh>`. A queda por shader (`/?3d=shader`) foi lida no código e na guarda estática, não provocada num
+Da cura do refutador e da 2ª passada isolada: a guarda pega o descuido textual; a barreira contra serviço externo é
+o CSP do scene_server, que a bancada confere (casos u e u2). Ficam como limite da guarda a URL montada por
+concatenação ou template, o escape de JS ou CSS no esquema ou no separador (`htt\x70://`, `\2f` em CSS,
+`https:\/\/` em JS), a URL sem aspas quebrada por tab ou linha e o `<meta http-equiv=refresh>`. O stripper não
+tokeniza literal de regex nem `${}` aninhado; âncora dentro de string conta (o caso r8 mede: a âncora atrás de
+`/"/` passa com rc 0). A queda por shader (`/?3d=shader`) foi lida no código e na guarda estática, não provocada num
 navegador. O `3d-own-state` não vê pose derivada de `a.class` (hoje o código está correto; fica como limite, sem cura).
