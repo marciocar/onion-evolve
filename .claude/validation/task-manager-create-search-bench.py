@@ -46,12 +46,18 @@ STUB = r'''import json, os, sys
 mode = os.environ.get("STUB_MODE", "ok")
 a = sys.argv[1:]
 if a == ["--capabilities"]:
+    if mode == "capfail":
+        print("tm (stub): capabilities quebrado", file=sys.stderr)
+        sys.exit(1)
     print("item.create" if mode == "nosearch" else "item.create\nsearch.query")
     sys.exit(0)
 if a[:1] == ["search.query"]:
     if mode == "fail":
         print("tm (stub): rede fora", file=sys.stderr)
         sys.exit(1)
+    if mode == "truncated":
+        print(json.dumps({"query": a[1], "count": 0, "pages": 20, "truncated": True, "tasks": []}))
+        sys.exit(0)
     print(json.dumps({"query": a[1], "count": 0, "issues": []}))
     sys.exit(0)
 if a[:1] == ["item.create"]:
@@ -85,22 +91,25 @@ def build_tree(dst, stub=False):
 class World:
     """Um mundo por caso: árvore, armazém kg, repo de grafos (o cwd) e o estado do recibo."""
 
-    def __init__(self, tm=None, stub=None):
+    def __init__(self, tm=None, stub=None, graph=True, state=None, env=None):
         self.base = tempfile.mkdtemp(dir=SCRATCH)
+        self.extra_env = env or {}
         self.tm = tm or build_tree(os.path.join(self.base, "tree"), stub=bool(stub))
         self.store = os.path.join(self.base, "store")
-        self.state = os.path.join(self.base, "state")
+        self.state = state or os.path.join(self.base, "state")
         self.log = os.path.join(self.base, "stub.log")
         self.stub = stub
         self.repo = os.path.join(self.base, "repo")
         os.makedirs(os.path.join(self.repo, "docs", "graph"))
-        with open(os.path.join(self.repo, "docs", "graph", "bancada-busca.kg.yaml"), "w", encoding="utf-8") as fh:
+        os.makedirs(os.path.join(self.repo, "src"))
+        with open(os.path.join(self.repo, "docs", "graph", "bancada-busca.kg.yaml" if graph else "LEIAME.md"),
+                  "w", encoding="utf-8") as fh:
             fh.write(GRAPH)
         git = ["git", "-C", self.repo, "-c", "user.email=bench@local", "-c", "user.name=bench"]
         for a in (["init", "-q"], ["add", "."], ["commit", "-qm", "grafo"]):
             subprocess.run(git + a, capture_output=True, check=True)
 
-    def run(self, *args, direct=False):
+    def run(self, *args, direct=False, sub=""):
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "KG_TASKS", "ONION_KG_CORPUS", "STUB_"))}
         env.update({"TASK_MANAGER_PROVIDER": "kg", "TM_ENV_FILE": os.path.join(self.base, "nao-existe.env"),
@@ -108,13 +117,14 @@ class World:
                     "STUB_LOG": self.log})
         if self.stub:
             env["STUB_MODE"] = self.stub
+        env.update(self.extra_env)
         try:
             # direct=True semeia pelo executável, sem o portão: a semente não é o objeto sob teste, e assim o
             # mutante «sem a busca» morde pela asserção do caso, não por a semente quebrar
             cmd = (["python3", "-I", "-B", os.path.join(self.tm, "adapters", "kg.py")] if direct
                    else ["bash", os.path.join(self.tm, "tm.sh")])
             p = subprocess.run([*cmd, *args], capture_output=True, text=True,
-                               errors="replace", env=env, timeout=120, cwd=self.repo)
+                               errors="replace", env=env, timeout=120, cwd=os.path.join(self.repo, sub))
         except subprocess.TimeoutExpired:
             return 124, None, "timeout"
         try:
@@ -294,6 +304,83 @@ def c_subtask_out_of_scope(tm=None):
     return ""
 
 
+def c_graph_from_subdir(tm=None):
+    w = World(tm)
+    rc, out, err = w.run("item.create", "--title", "Orquídea violeta suspensa", sub="src")
+    graphs = [c["id"] for c in ((out or {}).get("candidates") or {}).get("graphs", [])]
+    if rc != 1 or "bancada-busca#Q_ORQUIDEA_VIOLETA" not in graphs:
+        return f"rodado de uma subpasta, o grafo da raiz não foi buscado: rc {rc}, grafos {graphs} ({err[:120]})"
+    return ""
+
+
+def c_receipt_other_repo(tm=None):
+    a = World(tm, graph=False)
+    t = "Orquídea violeta suspensa"
+    a.run("item.create", "--title", t)            # no repo A, sem grafo, a busca não acha nada
+    b = World(tm, state=a.state)                  # o repo B divide o estado da máquina e tem o nó
+    rc, out, err = b.run("item.create", "--title", t, "--no-match", "orquidea")
+    if rc != 1 or len(b.cards()) != 0:
+        return f"o recibo do repo A liberou o --no-match no repo B, que tem candidato: rc {rc} ({err[:120]})"
+    return ""
+
+
+def c_search_truncated(tm=None):
+    w = World(tm, stub="truncated")
+    rc, out, err = w.run("item.create", "--title", "Zebra xilofone quântico")
+    rc2, _, err2 = w.run("item.create", "--title", "Zebra xilofone quântico", "--no-match", "zebra")
+    if rc != 2 or rc2 != 2 or "LACUNA" not in err or "truncated" not in err2 or w.stub_creates():
+        return f"busca cortada tem de ser LACUNA rc 2, nunca zero: rc {rc}/{rc2}, criados {w.stub_creates()} ({err2[:120]})"
+    return ""
+
+
+def c_capabilities_fails(tm=None):
+    w = World(tm, stub="capfail")
+    rc, out, err = w.run("item.create", "--title", "Zebra xilofone quântico", "--no-match", "zebra")
+    if rc != 2 or "LACUNA" not in err or w.stub_creates():
+        return f"--capabilities que falha tem de ser LACUNA rc 2: rc {rc}, criados {w.stub_creates()} ({err[:120]})"
+    return ""
+
+
+def c_graph_search_fails(tm=None):
+    w = World(tm, env={"ONION_KG_CORPUS_FILES": "nao-existe.kg.yaml"})
+    rc, out, err = w.run("item.create", "--title", "Zebra xilofone quântico", "--no-match", "zebra")
+    if rc != 2 or "LACUNA" not in err or len(w.cards()) != 0:
+        return f"kg-corpus-grep que falha tem de ser LACUNA rc 2: rc {rc}, cards {len(w.cards())} ({err[:120]})"
+    return ""
+
+
+def c_threshold(tm=None):
+    w = World(tm)
+    w.seed()   # «Portão de busca no catálogo de cartões»
+    rc, out, err = w.run("item.create", "--title", "Catálogo de zebras xilofônicas quânticas")
+    tm_c = [c["id"] for c in ((out or {}).get("candidates") or {}).get("task_manager", [])]
+    if rc != 1 or tm_c:
+        return f"com 4 termos, 1 só casado não é candidato (limiar 2): rc {rc}, candidatos {tm_c}"
+    rc, out, err = w.run("item.create", "--title", "Artões xilofônicos")
+    tm_c = [c["id"] for c in ((out or {}).get("candidates") or {}).get("task_manager", [])]
+    if rc != 1 or tm_c:
+        return f"termo casa no INÍCIO da palavra («artoes» não casa «cartoes»): rc {rc}, candidatos {tm_c}"
+    return ""
+
+
+def c_receipt_expired(tm=None):
+    w = World(tm)
+    w.seed()   # «Portão de busca no catálogo de cartões»: candidato do título abaixo
+    t = "Portão catálogo cartões novo"
+    w.run("item.create", "--title", t)
+    d = os.path.join(w.state, "onion", "tm-create-search")
+    for n in os.listdir(d):   # o recibo envelhece 25 h e «esquece» o candidato: vencido, não pode valer
+        p = os.path.join(d, n)
+        with open(p, encoding="utf-8") as fh:
+            r = json.load(fh)
+        r["at"], r["task_manager"] = r["at"] - 25 * 3600, []
+        with open(p, "w", encoding="utf-8") as fh:
+            json.dump(r, fh)
+    rc, out, err = w.run("item.create", "--title", t, "--no-match", "portao")
+    if rc != 1 or len(w.cards()) != 1:
+        return f"recibo vencido (25 h) ainda valeu: o --no-match criou sem buscar de novo: rc {rc} ({err[:120]})"
+    return ""
+
 CASES = [
     ("candidate", "título com candidato nos cards: rc 1, lista o id, nada criado", c_candidate),
     ("graph", "título com candidato nos grafos: o nó vira candidato", c_graph_candidate),
@@ -307,6 +394,13 @@ CASES = [
     ("fails", "busca que falha: rc 2 com a LACUNA e nada criado (falha fechada)", c_search_fails),
     ("nosearch", "executável sem search.query: lacuna declarada, e o --no-match a grava no corpo", c_no_search_capability),
     ("subtask", "hierarchy.subtask_create fica fora do portão", c_subtask_out_of_scope),
+    ("subdir", "rodado de uma subpasta, o grafo da raiz do repo é buscado", c_graph_from_subdir),
+    ("otherrepo", "o recibo de um repo não libera o --no-match em outro", c_receipt_other_repo),
+    ("truncated", "busca cortada no teto de páginas é LACUNA rc 2, nunca zero", c_search_truncated),
+    ("capfail", "--capabilities que falha é LACUNA rc 2", c_capabilities_fails),
+    ("graphfail", "busca nos grafos que falha é LACUNA rc 2", c_graph_search_fails),
+    ("threshold", "limiar de termos e casamento no início da palavra", c_threshold),
+    ("expired", "recibo vencido não vale: o --no-match busca de novo", c_receipt_expired),
 ]
 
 # Cada mutante reverte UMA cura na cópia (arquivo, trecho original, trecho mutado) e exige que o caso dele reprove.
@@ -314,7 +408,7 @@ MUTANTS = [
     ("sem a busca", "tm.sh", 'if [ "$1" = "item.create" ]; then', 'if false; then', "candidate"),
     ("busca nos cards ignorada", "create-search-gate.py", '        for h in (data.get("issues") or data.get("tasks") or []):',
      '        for h in []:', "candidate"),
-    ("busca nos grafos ignorada", "create-search-gate.py", '        hits = json.loads(r.stdout).get("hits") or []',
+    ("busca nos grafos ignorada", "create-search-gate.py", '        hits = data.get("hits") or []',
      '        hits = []', "graph"),
     ("sem candidato cria direto", "create-search-gate.py",
      '    refuse(rec, "nenhum candidato nos cards nem nos grafos',
@@ -329,6 +423,19 @@ MUTANTS = [
     ("--related não grava", "create-search-gate.py",
      '        os.execvp(*_exec(kind, exe, ["item.create", *with_footer(args, footer)]))\n    if no_match:',
      '        os.execvp(*_exec(kind, exe, ["item.create", *args]))\n    if no_match:', "related"),
+    ("grafo só abaixo do cwd", "create-search-gate.py", '["git", "-C", top.stdout.strip(), "ls-files", "*.kg.yaml"]',
+     '["git", "-C", root, "ls-files", "*.kg.yaml"]', "subdir"),
+    ("recibo sem o repo na chave", "create-search-gate.py", 'f"{provider}\\n{corpus_scope()}\\n{fold(title).strip()}"',
+     'f"{provider}\\n{fold(title).strip()}"', "otherrepo"),
+    ("busca cortada vira zero", "create-search-gate.py", '        if data.get("truncated"):', '        if False:', "truncated"),
+    ("capabilities falha aberta", "create-search-gate.py", '        raise RuntimeError("o executável não respondeu ao --capabilities")',
+     '        return []', "capfail"),
+    ("grafo falha aberta", "create-search-gate.py",
+     '    if read == 0:', '    if False:', "graphfail"),
+    ("limiar de 1 termo", "create-search-gate.py", "    return 1 if n <= 2 else 2", "    return 1", "threshold"),
+    ("sem início de palavra", "create-search-gate.py", "(?<![0-9a-z])", "", "threshold"),
+    ("recibo sem prazo", "create-search-gate.py", "        if time.time() - float(r.get(\"at\", 0)) > RECEIPT_TTL_S:",
+     "        if False:", "expired"),
 ]
 
 
@@ -347,7 +454,7 @@ def main():
     by_key = {k: fn for k, _, fn in CASES}
     clean = build_tree(os.path.join(SCRATCH, "clean"))
     targets = sorted({m[4] for m in MUTANTS})
-    stub_cases = {"fails", "nosearch"}
+    stub_cases = {"fails", "nosearch", "truncated", "capfail"}
     clean_bad = []
     for k in targets:
         try:
@@ -372,7 +479,7 @@ def main():
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(src.replace(old, new))
             try:
-                msg = _stub_case(target, mtm) if target in stub_cases else by_key[target](mtm)
+                msg = by_key[target](mtm)
             except Exception as exc:  # noqa: BLE001 — caso que estoura no mutante é caso vermelho (morde)
                 msg = f"exceção {type(exc).__name__}: {exc}"
             if msg:
@@ -389,18 +496,6 @@ def main():
     print(f"task-manager-create-search-bench: {ok}/{len(CASES)} caso(s) verdes; {kills}/{len(MUTANTS)} mutante(s) mordem; "
           f"cópia limpa {state}")
     return 0 if not fails else 1
-
-
-def _stub_case(target, mtm):
-    """Os casos de stub montam a própria árvore; o mutante entra pela árvore mutada já com o stub."""
-    w = World(mtm, stub="fail" if target == "fails" else "nosearch")
-    if target == "fails":
-        rc, _, err = w.run("item.create", "--title", "Zebra xilofone quântico")
-        rc2, _, err2 = w.run("item.create", "--title", "Zebra xilofone quântico", "--no-match", "zebra")
-        if rc != 2 or rc2 != 2 or "LACUNA" not in err or "LACUNA" not in err2 or w.stub_creates():
-            return f"rc {rc}/{rc2}, criados {w.stub_creates()}"
-        return ""
-    return c_no_search_capability(mtm)
 
 
 if __name__ == "__main__":
