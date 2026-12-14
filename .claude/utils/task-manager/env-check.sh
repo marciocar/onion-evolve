@@ -77,7 +77,7 @@ file_value() {
     }
     END { if (found) printf "%s", last }' "${ENV_FILE}"
 }
-# ambiente primeiro (direnv/pass/source), depois o arquivo
+# ambiente primeiro (direnv/pass ou o mecanismo de secrets do projeto), depois o arquivo lido como dado
 value_of() { local v="${!1:-}"; [ -n "$v" ] && { printf '%s' "$v"; return; }; file_value "$1"; }
 has_key() { [ -n "$(value_of "$1")" ]; }
 # existe e não dá para ler (sandbox, permissão): é outra resposta que "ausente"

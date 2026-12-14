@@ -16641,8 +16641,13 @@ run_env_exposure_selftests() {
   printf 'TASK_MANAGER_PROVIDER=none\n' > "${sb_d}/none/.env"
   printf 'TASK_MANAGER_PROVIDER=x$(touch %s/ENVADVPWN)\n' "${sb_d}" | tee "${sb_d}/inv/.env" > "${sb_d}/invh/.env"
   cp "${h}" "${sb_d}/invh/.claude/utils/task-manager/env-check.sh"   # o hook com o helper (o parser único) e sem ele (awk)
+  # árvore-fixture com SÓ o linear executável: o veredito do jira não depende de o repo real ganhar um adapters/jira.py
+  local sc_r="${d}/sadv3/repo"
+  mkdir -p "${sc_r}/.claude/hooks" "${sc_r}/.claude/utils/task-manager/adapters"
+  cp "${REPO_ROOT}/.claude/hooks/pretooluse-env-guard.sh" "${sc_r}/.claude/hooks/"; cp "${h}" "${sc_r}/.claude/utils/task-manager/env-check.sh"
+  : > "${sc_r}/.claude/utils/task-manager/adapters/linear.py"
   for sa_k in none inv invh guardjira guardlin setjira setlin; do
-    sa_o="$(_envadv_emit2 "${sa_k}" "${REPO_ROOT}/.claude/hooks/task-manager-provider-hook.sh" "${REPO_ROOT}/.claude/hooks/pretooluse-env-guard.sh" "${h}")"
+    sa_o="$(_envadv_emit2 "${sa_k}" "${REPO_ROOT}/.claude/hooks/task-manager-provider-hook.sh" "${sc_r}/.claude/hooks/pretooluse-env-guard.sh" "${sc_r}/.claude/utils/task-manager/env-check.sh")"
     if [ -z "${sa_o}" ] || ! _envadv_judge "${sa_k}" "${sa_o}"; then sb_ok=0; record_fail "env-exposure: (s2) ${sa_k} dá conselho falso" "${sa_o:0:220}"; fi
   done
   [ -e "${sb_d}/ENVADVPWN" ] && { sb_ok=0; record_fail "env-exposure: (s2) o valor inválido foi EXECUTADO" "${sb_d}/ENVADVPWN existe"; }
@@ -16666,6 +16671,47 @@ run_env_exposure_selftests() {
     if [ -n "${sa_o}" ] && ! _envadv_judge "${sa_run}" "${sa_o}"; then record_pass "env-exposure: (s2-MUT) ${sa_k}: o conselho falso de volta MORDE"
     else record_fail "env-exposure: (s2-MUT) ${sa_k}" "o mutante passou: ${sa_o:0:200}"; fi
   done
+  # (s3) SAC-1190, pre-pr: o veto resolve o provider SEM ambiente, pelo .env lido como dado (na raiz e numa worktree
+  #      sem .env, que usa o do checkout principal); o ramo «não resolvido» (vazio, inválido) manda ao setup-integration
+  #      sem executar nem ecoar o valor; `none` diz modo offline no veto e no --set-provider. Tudo em fixture (git init).
+  _envadv_guard_noenv() { printf '%s' '{"tool_name":"Bash","tool_input":{"command":"cat .env"}}' | env -u TASK_MANAGER_PROVIDER bash "$1" 2>&1 >/dev/null || true; }
+  local sc_w="${d}/sadv3/wt" sc_ok=1 sc_g="${sc_r}/.claude/hooks/pretooluse-env-guard.sh"
+  git -C "${sc_r}" init -q -b main && git -C "${sc_r}" add .claude && git -C "${sc_r}" -c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -q -m b \
+    && git -C "${sc_r}" worktree add -q -b w "${sc_w}" || record_fail "env-exposure: (s3)" "a fixture git não montou"
+  printf 'TASK_MANAGER_PROVIDER=linear\n' > "${sc_r}/.env"
+  for sa_k in groot gwt gempty ginv gnone setnone; do
+    case "${sa_k}" in
+      groot)  sa_o="$(_envadv_guard_noenv "${sc_g}")" ;;
+      gwt)    sa_o="$(_envadv_guard_noenv "${sc_w}/.claude/hooks/pretooluse-env-guard.sh")" ;;
+      gempty) printf 'OUTRA=1\n' > "${sc_r}/.env"; sa_o="$(_envadv_guard_noenv "${sc_g}")" ;;
+      ginv)   printf 'TASK_MANAGER_PROVIDER=x$(touch %s/ENVADVPWN3)\n' "${d}/sadv3" > "${sc_r}/.env"; sa_o="$(_envadv_guard_noenv "${sc_g}")" ;;
+      gnone)  sa_o="$(_envadv_run_guard "${sc_g}" none)" ;;
+      setnone) sa_o="$(_envadv_run_setprov "${sc_r}/.claude/utils/task-manager/env-check.sh" "${sb_d}" "${sa_d}/seed" none)" ;;
+    esac
+    case "${sa_k}" in
+      groot|gwt)   grep -q 'como dado sozinho' <<< "${sa_o}" ;;
+      gempty|ginv) grep -q 'não está resolvido' <<< "${sa_o}" && grep -q 'setup-integration' <<< "${sa_o}" && ! grep -qE '\$\(|ENVADVPWN|direnv|como dado sozinho' <<< "${sa_o}" ;;
+      gnone|setnone) grep -qi 'modo offline' <<< "${sa_o}" && ! grep -qE 'direnv|executável|como dado sozinho' <<< "${sa_o}" ;;
+    esac || { sc_ok=0; record_fail "env-exposure: (s3) ${sa_k} dá conselho falso" "${sa_o:0:220}"; }
+  done
+  [ -e "${d}/sadv3/ENVADVPWN3" ] && { sc_ok=0; record_fail "env-exposure: (s3) o valor inválido do .env foi EXECUTADO pelo veto" "ENVADVPWN3 existe"; }
+  [ "${sc_ok}" = 1 ] && record_pass "env-exposure: (s3) veto sem ambiente lê o provider do .env (raiz e worktree), não resolvido ⇒ setup-integration, none ⇒ modo offline (veto e --set-provider)"
+  # (s3-MUT) a worktree sem o caminho do checkout principal cai em «não resolvido»; o --set-provider sem o ramo none
+  #          promete o executável que falta: os dois têm de morder
+  printf 'TASK_MANAGER_PROVIDER=linear\n' > "${sc_r}/.env"
+  sa_f="${sc_w}/.claude/hooks/pretooluse-env-guard.sh"
+  if sed -i 's/--git-common-dir 2>/--git-common-dir-envadv-mut 2>/' "${sa_f}" && grep -q 'git-common-dir-envadv-mut' "${sa_f}"; then
+    sa_o="$(_envadv_guard_noenv "${sa_f}")"
+    if [ -n "${sa_o}" ] && ! grep -q 'como dado sozinho' <<< "${sa_o}"; then record_pass "env-exposure: (s3-MUT) gwt: a worktree sem o .env do principal MORDE"
+    else record_fail "env-exposure: (s3-MUT) gwt" "o mutante passou: ${sa_o:0:200}"; fi
+  else record_fail "env-exposure: (s3-MUT) gwt" "o mutante não casou (o veto mudou: atualize o caso)"; fi
+  sa_f="${sa_m}/utils/task-manager/env-check.sh"; cp "${h}" "${sa_f}"
+  if sed -i 's/    if \[ "${p}" = none \]; then/    if false; then/' "${sa_f}" && grep -q '    if false; then' "${sa_f}"; then
+    sa_o="$(_envadv_run_setprov "${sa_f}" "${sb_d}" "${sa_d}/seed" none)"
+    if [ -n "${sa_o}" ] && grep -q 'executável' <<< "${sa_o}"; then record_pass "env-exposure: (s3-MUT) setnone: o --set-provider none sem o ramo offline MORDE"
+    else record_fail "env-exposure: (s3-MUT) setnone" "o mutante passou: ${sa_o:0:200}"; fi
+  else record_fail "env-exposure: (s3-MUT) setnone" "o mutante não casou (o env-check mudou: atualize o caso)"; fi
+  git -C "${sc_r}" worktree remove --force "${sc_w}" 2>/dev/null || true
   rm -f "${wt_m}/.env"
   vrc=0; vout="$(cd "${wt_l}" && env -u TASK_MANAGER_PROVIDER bash "${h}" --provider 2>/dev/null)" || vrc=$?
   if [ "${vrc}" -eq 0 ] && [ "${vout}" = ausente ]; then record_pass "env-exposure: (v3) worktree sem .env e principal sem .env ⇒ ausente, rc 0"
@@ -16732,6 +16778,15 @@ run_env_exposure_selftests() {
     record_pass "env-exposure: (e2-MUT-rc) a varredura sem a exigência de rc 0 passa vazia fora de git, e a sonda a MORDE"
   else record_fail "env-exposure: (e2-MUT-rc)" "o mutante não removeu a exigência ou ainda diz rc 9 (rc ${envadv_scan_rc})"; fi
   unset -f _envadv_scan_e2_mut
+  # (e2-POS) controle positivo pelo caminho de produção: a MESMA varredura num repo-fixture acha a recomendação plantada
+  #          dentro do escopo e ignora a que está fora dele (um escopo renomeado ou um grep quebrado dariam ✓ vazio)
+  mkdir -p "${envadv_fx}/.claude/commands" "${envadv_fx}/docs/onion"
+  printf '%s\n' 'carregue na sessão: `set -a; source .env; set +a`' | tee "${envadv_fx}/.claude/commands/x.md" > "${envadv_fx}/docs/onion/y.md"
+  git -C "${envadv_fx}" init -q -b main && git -C "${envadv_fx}" add .
+  envadv_scan_rc=0; envadv_hits="$(_envadv_scan_e2 "${envadv_fx}")" || envadv_scan_rc=$?
+  if [ "${envadv_scan_rc}" -eq 0 ] && [ "${envadv_hits}" = ".claude/commands/x.md" ]; then
+    record_pass "env-exposure: (e2-POS) a varredura acha a recomendação plantada no escopo e ignora a de fora"
+  else record_fail "env-exposure: (e2-POS)" "rc ${envadv_scan_rc}, achou: $(printf '%s' "${envadv_hits}" | tr '\n' ' ')"; fi
   rm -rf "${envadv_fx}"
   envadv_fx="$(mktemp -d)"
   printf '%s\n' 'Depois, carregue na sessão: `set -a; source .env; set +a`' > "${envadv_fx}/a.md"
