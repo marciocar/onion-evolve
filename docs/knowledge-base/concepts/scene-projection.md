@@ -20,7 +20,7 @@
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211 |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
-| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 47 casos do 3D, de (p) a (u4), com 93 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um) |
+| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 48 casos do 3D, de (p) a (u5), com 94 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um) |
 
 ---
 
@@ -93,10 +93,13 @@ A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
   `default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self';
   frame-ancestors 'none'`, com `nosniff` e `no-store`. As respostas de erro da biblioteca (linha malformada 400,
   HTTP/3.0 505, HTTP/0.9 400, URL acima de 65536 caracteres 414, cabeçalhos demais 431) saem pelo mesmo caminho, em
-  JSON curto. A bancada confere esse valor exato, num cabeçalho só, em cada rota e no 403, 404, 405 e HEAD, e em seis
-  requisições por socket cru, duas delas HEAD sem corpo (caso u), sem diretiva repetida; os mutantes com `default-src *`, com `connect-src *` e
+  JSON curto. A bancada confere esse valor exato, num cabeçalho só, em cada rota e no 403, 404, 405 e HEAD, e em dez
+  requisições por socket cru, quatro delas HEAD sem corpo (caso u), uma com tab e outra com branco inicial na linha, sem diretiva repetida; os mutantes com `default-src *`, com `connect-src *` e
   com `connect-src *` repetido antes do `'self'` reprovam (u2), e o servidor sem a sobrescrita do `send_error`
-  também (u3), e o HEAD de uma 505 sem corpo (u4). Esse é o cheque que importa.
+  também (u3), e o HEAD de uma 505 sem corpo (u4), e o método partido só no espaço, que não acha o HEAD com tab ou
+  com branco inicial (u5). Esse é o cheque que importa.
+- **LIMITE do HEAD de erro:** o HEAD de uma 414 leva corpo, porque a biblioteca zera a linha de requisição antes do
+  erro (não há método a ler). A 505 e a 431 do HEAD saem sem corpo.
 - **A guarda `external-url` pega o descuido textual:** ela lê o VALOR INTEIRO de cada string entre aspas, tira
   tab e quebra de linha, decodifica entidades HTML nos `.html`, tira o branco e o controle iniciais (U+0000..U+0020)
   e só então julga; o valor sem aspas de atributo e de `url()` também é lido. Valor que começa com esquema ou com

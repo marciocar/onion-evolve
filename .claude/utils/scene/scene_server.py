@@ -111,8 +111,10 @@ def make_handler(scene, tsv_path, port):
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
-            # a 505 leaves parse_request before self.command is set: the method comes from the request line then
-            method = self.command or (getattr(self, "requestline", "") or "").split(" ", 1)[0]
+            # a 505 leaves parse_request before self.command is set: the method comes from the request line then,
+            # split on any whitespace like the library does (a tab or a leading blank still names HEAD); an empty line has none
+            words = (getattr(self, "requestline", "") or "").split(None, 1)
+            method = self.command or (words[0] if words else "")
             if method != "HEAD":
                 self.wfile.write(body)
 

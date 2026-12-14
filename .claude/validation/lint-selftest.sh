@@ -76723,6 +76723,8 @@ raw = [("malformed request line", b"GARBAGE\r\n\r\n", 400),
        ("URL of 70000", ("GET /" + "a" * 70000 + f" HTTP/1.1\r\n{host_line}\r\n").encode(), 414),
        ("150 headers", (f"GET / HTTP/1.1\r\n{host_line}" + "".join(f"X-{i}: a\r\n" for i in range(150)) + "\r\n").encode(), 431),
        ("HEAD HTTP/3.0", f"HEAD / HTTP/3.0\r\n{host_line}\r\n".encode(), 505),
+       ("HEAD tab HTTP/3.0", f"HEAD\t/\tHTTP/3.0\r\n{host_line}\r\n".encode(), 505),
+       ("HEAD leading blank HTTP/3.0", f" HEAD / HTTP/3.0\r\n{host_line}\r\n".encode(), 505),
        ("HEAD 150 headers", (f"HEAD / HTTP/1.1\r\n{host_line}" + "".join(f"X-{i}: a\r\n" for i in range(150)) + "\r\n").encode(), 431)]
 for name, req, code in raw:
     s = socket.create_connection((base.hostname, base.port), timeout=5)
@@ -76781,11 +76783,19 @@ PY
     # (u4) MUTANTE: o método lido só do self.command (None numa 505, que sai antes do parse do método) faz o HEAD de
     #      erro levar corpo; o caso cru «HEAD HTTP/3.0» do cheque (u) reprova (achado pelo próprio caso, no pre-pr)
     local csp_m5
-    if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcsp/scene_server.py" 'method = self.command or (getattr(self, "requestline", "") or "").split(" ", 1)[0]' 'method = self.command'; then
+    if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcsp/scene_server.py" 'method = self.command or (words[0] if words else "")' 'method = self.command'; then
       _sc_srv_up "${sb}/mutcsp/scene_server.py"; u="$(cat "${sb}/url")"; csp_m5="$([ -n "${u}" ] && _scene3d_csp "${u}")"; _sc_srv_down
       if [[ "${csp_m5}" == "RAW HEAD HTTP/3.0"* ]]; then record_pass "scene: (u4) com o método só do self.command o HEAD da 505 leva corpo e o cheque (u) reprova («${csp_m5}»)"
       else record_fail "scene: (u4) mutante" "sobreviveu: «${csp_m5}»"; fi
     else record_fail "scene: (u4)" "mutação não aplicada: a leitura do método não casou 1 vez no scene_server.py"; fi
+    # (u5) MUTANTE (4ª passada isolada): o método partido só no espaço (split(" ", 1)) não acha o HEAD numa linha com
+    #      tab ou com branco inicial, que a biblioteca aceita (ela usa split()); o HEAD da 505 leva corpo e o cheque (u) reprova
+    local csp_m6
+    if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcsp/scene_server.py" '(getattr(self, "requestline", "") or "").split(None, 1)' '(getattr(self, "requestline", "") or "").split(" ", 1)'; then
+      _sc_srv_up "${sb}/mutcsp/scene_server.py"; u="$(cat "${sb}/url")"; csp_m6="$([ -n "${u}" ] && _scene3d_csp "${u}")"; _sc_srv_down
+      if [[ "${csp_m6}" == "RAW HEAD tab HTTP/3.0"* ]]; then record_pass "scene: (u5) com o método partido só no espaço o HEAD da 505 com tab leva corpo e o cheque (u) reprova («${csp_m6}»)"
+      else record_fail "scene: (u5) mutante" "sobreviveu: «${csp_m6}»"; fi
+    else record_fail "scene: (u5)" "mutação não aplicada: o split(None, 1) da linha de requisição não casou 1 vez no scene_server.py"; fi
   fi
   # (r2) o fallback MEDIDO num navegador headless sem WebGL (--disable-3d-apis): /3d termina no 2D com o aviso.
   #      O MUTANTE (servidor servindo o scene3d.js sem a queda) não chega ao 2D. Sem navegador na máquina: skip declarado.
