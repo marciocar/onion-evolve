@@ -141,6 +141,20 @@ if [ -n "${ONION_REQUIRED_LIST:-}" ]; then
   fi
 fi
 
+# ── Gate ADIADO pelo merge interno do --update (SAC-1023) ──
+# O vendor-branch.sh mergeia o framework com --no-verify (o gate rodaria antes das projeções do passo (8)) e
+# grava a marca onion-gate-deferred. Com ela, o gate do alvo roda AQUI de qualquer jeito: o VERIFY vira
+# obrigatório e, sem nada a commitar, o hook roda direto sobre a árvore. A marca só sai com o gate verde.
+_gd="$(git -C "${DEST}" rev-parse --path-format=absolute --git-path onion-gate-deferred 2>/dev/null || true)"
+_deferred=0; [ -n "${_gd}" ] && [ -f "${_gd}" ] && _deferred=1
+if [ "${_deferred}" = 1 ] && git -C "${DEST}" diff --cached --quiet 2>/dev/null; then
+  if _hout="$(git -C "${DEST}" hook run --ignore-missing pre-commit 2>&1)"; then
+    rm -f "${_gd}"; echo "Onion: nada novo a commitar; o gate ADIADO do merge do framework RODOU e passou."; exit 0
+  fi
+  echo "⚠️  o gate ADIADO do merge do framework recusou em ${DEST} (${BR}) — cure e re-rode o commit durável." >&2
+  printf '%s\n' "${_hout}" | tail -15 | sed 's/^/    /' >&2; exit 1
+fi
+
 # Guard nada-a-commitar (re-run idempotente).
 if git -C "${DEST}" diff --cached --quiet 2>/dev/null; then
   echo "Onion: nada novo a commitar (instalação já durável em ${BR})."
@@ -187,7 +201,8 @@ _msg=(-m "chore(onion): ${_subj}")
 # exit é 1: a mudança fica aplicada e NÃO commitada na branch dedicada, à vista, para o maestro curar.
 _nv=(--no-verify)
 [ "${ONION_DURABLE_VERIFY:-0}" = 1 ] && _nv=()
+[ "${_deferred}" = 1 ] && _nv=()   # gate adiado pelo merge interno: obrigatório (SAC-1023)
 _cout="$(git -C "${DEST}" commit "${_nv[@]}" "${_msg[@]}" 2>&1)" \
-  && { echo "Onion: instalação commitada em ${BR} (durável — imune a descarte de working-tree)$([ "${#_nv[@]}" = 0 ] && echo '; gate do alvo RODOU')."; exit 0; } \
+  && { [ "${_deferred}" = 1 ] && rm -f "${_gd}"; echo "Onion: instalação commitada em ${BR} (durável — imune a descarte de working-tree)$([ "${#_nv[@]}" = 0 ] && echo '; gate do alvo RODOU')."; exit 0; } \
   || { echo "⚠️  commit durável falhou em ${DEST} (${BR})$([ "${#_nv[@]}" = 0 ] && echo ' — o GATE do alvo recusou; a mudança segue aplicada e não commitada nesta branch')." >&2
        printf '%s\n' "${_cout}" | tail -15 | sed 's/^/    /' >&2; exit 1; }

@@ -10,6 +10,7 @@ context_freshness: 2026-06-27
 related:
   - ../../.githooks/pre-commit (o hook nativo que o core já dogfooda)
   - ../../.claude/utils/adopt/githook-pre-commit-onion.tpl (template shippado a adotantes)
+  - ../../.claude/utils/adopt/githook-pre-merge-commit-onion.tpl (o merge sem conflito passa pelo mesmo gate)
   - ../../.claude/utils/adopt/install-onion-githook.sh (helper que provisiona no alvo)
   - ../../.claude/commands/meta/adopt.md (/meta:adopt — Fase 3 passo 6)
   - ../evolution/inbox/_processed/2026-06-27-adopt-legacy-husky-precommit-enoent.md (sinal de campo que originou)
@@ -74,6 +75,13 @@ estratégia** (framework não-npm, mínimo de dependências, dogfood como padrã
    `--no-verify` como paliativo do 1º commit, apontando o nativo como cura de raiz.
 4. **Cobertura** `lint-selftest.sh: run_githook_selftests` — exercita os cenários (absent/sidecar/
    husky-detect/hooksPath-never-clobber/idempotente).
+5. **pre-merge-commit** (2026-12-08, SAC-1023): o `git merge` sem conflito chama o pre-merge-commit, e não o
+   pre-commit (githooks(5)), então o gate não rodava nesse caminho. `.githooks/pre-merge-commit` (cópia de
+   `githook-pre-merge-commit-onion.tpl`) roda o pre-commit irmão e para o merge se o gate mudar o índice (o git
+   gravaria a árvore de antes); o helper o provisiona com o mesmo never-clobber, e as provas do gate
+   (`prove-gate-blocks.sh`, `verify-adopter-gate.sh`) recusam o hook presente e não executável. O merge interno
+   do `--update` (`vendor-branch.sh`) usa `--no-verify` declarado: o gate do alvo julga no commit durável.
+   Cobertura: `run_pre_merge_commit_selftests`.
 
 ## Consequências
 

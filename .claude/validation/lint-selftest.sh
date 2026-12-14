@@ -39373,12 +39373,13 @@ run_pre_merge_commit_selftests() {
     git -C "${r}" init -q -b main; git -C "${r}" config user.email t@t; git -C "${r}" config user.name t
     git -C "${r}" config core.hooksPath .githooks
     cp "$2" "${r}/.githooks/pre-merge-commit"; chmod +x "${r}/.githooks/pre-merge-commit"
-    printf '#!/bin/sh\ncase "$(git diff --cached --name-only)" in *GATE_FAIL*) echo gate-barrou >&2; exit 1;; esac\nexit 0\n' > "${r}/.githooks/pre-commit"
+    if [ "$3" = fix ]; then printf '#!/bin/sh\necho regen > projection.md; git add projection.md\nexit 0\n' > "${r}/.githooks/pre-commit"
+    else printf '#!/bin/sh\ncase "$(git diff --cached --name-only)" in *GATE_FAIL*) echo gate-barrou >&2; exit 1;; esac\nexit 0\n' > "${r}/.githooks/pre-commit"; fi
     [ "$3" = noexec ] || chmod +x "${r}/.githooks/pre-commit"
     echo a > "${r}/a"; git -C "${r}" add a; git -C "${r}" commit -qm a --no-verify
     git -C "${r}" checkout -qb feat; echo b > "${r}/b"; git -C "${r}" add b; git -C "${r}" commit -qm b --no-verify
     git -C "${r}" checkout -q main
-    if [ "$3" = ok ]; then echo c > "${r}/c"; git -C "${r}" add c; else echo x > "${r}/GATE_FAIL"; git -C "${r}" add GATE_FAIL; fi
+    if [ "$3" = ok ] || [ "$3" = fix ]; then echo c > "${r}/c"; git -C "${r}" add c; else echo x > "${r}/GATE_FAIL"; git -C "${r}" add GATE_FAIL; fi
     git -C "${r}" commit -qm c --no-verify; git -C "${r}" checkout -q feat
   }
   # (m1) gate que falha ⇒ o merge sem conflito aborta antes do commit (HEAD fica no b)
@@ -39393,7 +39394,7 @@ run_pre_merge_commit_selftests() {
     git -C "${r}" merge -q --no-edit main >"${r}.out" 2>&1 || rc=$?; [ "${rc}" != 0 ] && grep -q 'não é executável' "${r}.out"; }
   local ri rm_
   _pmc_m1 "${hook}" i && ri=0 || ri=1
-  sed 's|^exec "${_onion_pc}" "$@"$|exit 0|' "${hook}" > "${base}/mut1"; _pmc_m1 "${base}/mut1" m && rm_=0 || rm_=1
+  sed 's|^"${_onion_pc}" "$@" \|\| exit $?$|true|' "${hook}" > "${base}/mut1"; _pmc_m1 "${base}/mut1" m && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m1) merge sem conflito com gate falho aborta antes do commit" "${hook}" "${base}/mut1" "${ri}" "${rm_}"
   _pmc_m2 "${hook}" i && ri=0 || ri=1
   printf '#!/usr/bin/env bash\nexit 1\n' > "${base}/mut2"; _pmc_m2 "${base}/mut2" m && rm_=0 || rm_=1
@@ -39401,6 +39402,16 @@ run_pre_merge_commit_selftests() {
   _pmc_m3 "${hook}" i && ri=0 || ri=1
   sed 's|^if ! \[ -x "${_onion_pc}" \]; then$|if false; then|' "${hook}" > "${base}/mut3"; _pmc_m3 "${base}/mut3" m && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m3) pre-commit não executável faz o merge falhar fechado, dizendo por quê" "${hook}" "${base}/mut3" "${ri}" "${rm_}"
+  # (m7) o gate que corrige o índice (projeção regenerada, recarimbo) faz o merge parar com o MERGE_HEAD, em vez de o
+  #      git gravar a árvore de antes da correção (refutador do SAC-1023); o `git commit` seguinte grava com ela
+  _pmc_m7() { local r="${base}/m7-$2" h0 rc=0; _pmc_toy "${r}" "$1" fix; h0="$(git -C "${r}" rev-parse HEAD)"
+    git -C "${r}" merge -q --no-edit main >"${r}.out" 2>&1 || rc=$?
+    [ "${rc}" != 0 ] && [ "$(git -C "${r}" rev-parse HEAD)" = "${h0}" ] && grep -q 'corrigiu o índice' "${r}.out" \
+      && git -C "${r}" rev-parse -q --verify MERGE_HEAD >/dev/null && git -C "${r}" commit -q --no-edit >/dev/null 2>&1 \
+      && git -C "${r}" cat-file -e HEAD:projection.md 2>/dev/null; }
+  _pmc_m7 "${hook}" i && ri=0 || ri=1
+  sed 's|^if \[ -n "${_onion_t0}" \] && \[ "${_onion_t0}" != "${_onion_t1}" \]; then$|if false; then|' "${hook}" > "${base}/mut7"; _pmc_m7 "${base}/mut7" m && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m7) gate que corrige o índice para o merge, e o git commit grava a correção" "${hook}" "${base}/mut7" "${ri}" "${rm_}"
   # (m4) o hook do core é cópia do template do adotante: um só conteúdo, sem deriva
   if cmp -s "${hook}" "${tpl}"; then record_pass "pre-merge-commit: (m4) o hook do core é o template do adotante"
   else record_fail "pre-merge-commit: (m4)" "o .githooks/pre-merge-commit divergiu do githook-pre-merge-commit-onion.tpl"; fi
@@ -39414,12 +39425,97 @@ run_pre_merge_commit_selftests() {
     [ -x "${d}/a/.githooks/pre-merge-commit" ] && cmp -s "${tpl}" "${d}/a/.githooks/pre-merge-commit" \
       && grep -q meu-merge "${d}/b/.githooks/pre-merge-commit" && [ -f "${d}/b/.githooks/pre-merge-commit.onion" ] \
       && cmp -s "${tpl}" "${d}/c/.githooks/pre-merge-commit"; }
-  local hdir="${helper%/*}"
+  # os mutantes dos helpers vivem numa CÓPIA do diretório adopt/ (o helper acha template e irmãos pelo próprio
+  # diretório), nunca na árvore viva (refutador do SAC-1023: rodada interrompida deixava o mutante untracked)
+  local adc="${base}/adopt"; cp -r "${helper%/*}" "${adc}"
   _pmc_m5 "${helper}" i && ri=0 || ri=1
-  sed 's|^MHOOK="${HOOKDIR}/pre-merge-commit"$|MHOOK="${HOOKDIR}/pre-merge-commit.off"|' "${helper}" > "${hdir}/.pmc-mut-install.sh"
-  _pmc_m5 "${hdir}/.pmc-mut-install.sh" m && rm_=0 || rm_=1
-  cp "${hdir}/.pmc-mut-install.sh" "${base}/mut5"; rm -f "${hdir}/.pmc-mut-install.sh"
+  sed 's|^MHOOK="${HOOKDIR}/pre-merge-commit"$|MHOOK="${HOOKDIR}/pre-merge-commit.off"|' "${helper}" > "${adc}/install-onion-githook.sh"
+  _pmc_m5 "${adc}/install-onion-githook.sh" m && rm_=0 || rm_=1
+  cp "${adc}/install-onion-githook.sh" "${base}/mut5"; cp "${helper}" "${adc}/install-onion-githook.sh"
   _prove_mutation "pre-merge-commit: (m5) a instalação no adotante provisiona, respeita o de terceiro e refresca o Onion antigo" "${helper}" "${base}/mut5" "${ri}" "${rm_}"
+  # (m6) o --update do adotante com o pre-merge-commit e um gate vermelho (o bundle nasce com HARD até o passo (8)):
+  #      o merge do framework entra (--no-verify declarado; o gate julga no commit durável). (m6b) sem o --no-verify,
+  #      o merge recusado sem conflito sai rc 15 e NÃO como «nada a mergear» rc 0 (refutador do SAC-1023, achado 1)
+  local vb="${helper%/*}/vendor-branch.sh"
+  export GIT_AUTHOR_NAME=onion-selftest GIT_AUTHOR_EMAIL=ci@onion.test GIT_COMMITTER_NAME=onion-selftest GIT_COMMITTER_EMAIL=ci@onion.test
+  # _pmc_vb <vendor-branch> <tag> → imprime "rc spec" depois do update de v1 para v2 num adotante cujo gate barra tudo
+  _pmc_vb() { local c="${base}/vb-$2/c" t="${base}/vb-$2/a" ib rc=0; mkdir -p "${c}/docs/meta-specs" "${t}/src"
+    git -C "${c}" init -q; printf 'spec v1\n' > "${c}/docs/meta-specs/spec.md"; git -C "${c}" add -A; git -C "${c}" commit -qm v1
+    git -C "${t}" init -q; printf 'produto\n' > "${t}/src/app.js"; git -C "${c}" archive HEAD -- docs | tar -x -C "${t}"
+    git -C "${t}" add -A; git -C "${t}" commit -qm adopt; ib="$(git -C "${t}" rev-parse --abbrev-ref HEAD)"
+    bash "$1" seed "${t}" "${ib}" >/dev/null 2>&1
+    printf 'produto v2\n' > "${t}/src/app.js"; git -C "${t}" commit -qam "produto anda"
+    mkdir -p "${t}/.githooks"; cp "${hook}" "${t}/.githooks/pre-merge-commit"; printf '#!/bin/sh\necho gate-vermelho >&2; exit 1\n' > "${t}/.githooks/pre-commit"
+    chmod +x "${t}/.githooks/"*; git -C "${t}" add .githooks; git -C "${t}" commit -qm hooks --no-verify
+    git -C "${t}" config core.hooksPath .githooks
+    printf 'spec v2\n' > "${c}/docs/meta-specs/spec.md"; git -C "${c}" commit -qam v2
+    bash "$1" update "${t}" "${c}" "$(git -C "${c}" rev-parse --short=12 HEAD)" "${ib}" >/dev/null 2>&1 || rc=$?
+    echo "${rc} $(cat "${t}/docs/meta-specs/spec.md")"; }
+  local o6; o6="$(_pmc_vb "${vb}" i)"; [ "${o6}" = "0 spec v2" ] && ri=0 || ri=1
+  sed 's|merge --no-verify "\$VENDOR"|merge "$VENDOR"|' "${vb}" > "${adc}/vendor-branch.sh"
+  [ "$(_pmc_vb "${adc}/vendor-branch.sh" m)" = "0 spec v2" ] && rm_=0 || rm_=1
+  cp "${adc}/vendor-branch.sh" "${base}/mut6"
+  _prove_mutation "pre-merge-commit: (m6) o --update mergeia o framework mesmo com o gate do adotante vermelho (${o6})" "${vb}" "${base}/mut6" "${ri}" "${rm_}"
+  # (m6b) SUT = o helper sem o --no-verify (o caminho em que um hook do alvo recusa o merge)
+  local o6b; o6b="$(_pmc_vb "${adc}/vendor-branch.sh" j)"; [ "${o6b}" = "15 spec v1" ] && ri=0 || ri=1
+  python3 - "${adc}/vendor-branch.sh" "${base}/mut6b" <<'PMC_PY'
+import sys
+s = open(sys.argv[1], encoding='utf-8').read()
+i = s.index('  if git -C "$T" rev-parse -q --verify MERGE_HEAD'); j = s.index('    return 15\n  fi\n', i) + len('    return 15\n  fi\n')
+open(sys.argv[2], 'w', encoding='utf-8').write(s[:i] + s[j:])
+PMC_PY
+  cp "${base}/mut6b" "${adc}/vendor-branch.sh"; [ "$(_pmc_vb "${adc}/vendor-branch.sh" k)" = "15 spec v1" ] && rm_=0 || rm_=1
+  sed 's|merge --no-verify "\$VENDOR"|merge "$VENDOR"|' "${vb}" > "${base}/sut6b"
+  _prove_mutation "pre-merge-commit: (m6b) merge recusado sem conflito sai rc 15, não «nada a mergear» rc 0 (${o6b})" "${base}/sut6b" "${base}/mut6b" "${ri}" "${rm_}"
+  # (m9) ADIAMENTO, não pulo (condição (a) do core): depois do merge interno com --no-verify, o commit durável
+  #      SEM ONION_DURABLE_VERIFY roda o gate do alvo mesmo sem nada a commitar; gate vermelho ⇒ rc 1 e a marca
+  #      fica. (m9b) com algo a commitar, o commit roda o hook (sai rc 1 com o gate vermelho).
+  local dc="${helper%/*}/durable-commit.sh"
+  # _pmc_dc <durable-commit> <tag> <stage:0|1> → rc do durable no alvo do (m6), depois do merge com gate adiado
+  _pmc_dc() { local t="${base}/vb-$2/a" br rc=0; _pmc_vb "${vb}" "$2" >/dev/null; br="$(git -C "${t}" rev-parse --abbrev-ref HEAD)"
+    [ -f "$(git -C "${t}" rev-parse --path-format=absolute --git-path onion-gate-deferred)" ] || { echo "sem-marca"; return; }
+    if [ "$3" = 1 ]; then mkdir -p "${t}/.claude"; printf 'x\n' > "${t}/.claude/novo.md"; fi
+    bash "$1" "${t}" update pin "${br}" >/dev/null 2>&1 || rc=$?
+    echo "${rc} $([ -f "$(git -C "${t}" rev-parse --path-format=absolute --git-path onion-gate-deferred)" ] && echo marca || echo sem-marca)"; }
+  cp "${dc}" "${adc}/durable-commit.sh"
+  local o9; o9="$(_pmc_dc "${dc}" d9 0)"; [ "${o9}" = "1 marca" ] && ri=0 || ri=1
+  python3 - "${dc}" "${base}/mut9" <<'PMC_PY'
+import sys
+s = open(sys.argv[1], encoding='utf-8').read()
+i = s.index('if [ "${_deferred}" = 1 ] && git -C "${DEST}" diff --cached --quiet'); j = s.index('\nfi\n', i) + len('\nfi\n')
+open(sys.argv[2], 'w', encoding='utf-8').write(s[:i] + s[j:])
+PMC_PY
+  cp "${base}/mut9" "${adc}/durable-commit.sh"; [ "$(_pmc_dc "${adc}/durable-commit.sh" e9 0)" = "1 marca" ] && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m9) o gate adiado roda no commit durável sem VERIFY e sem nada a commitar (${o9})" "${dc}" "${base}/mut9" "${ri}" "${rm_}"
+  local o9b; o9b="$(_pmc_dc "${dc}" d9b 1)"; [ "${o9b}" = "1 marca" ] && ri=0 || ri=1
+  sed 's|^\[ "${_deferred}" = 1 \] && _nv=()   # gate adiado.*$|:|' "${dc}" > "${base}/mut9b"
+  cp "${base}/mut9b" "${adc}/durable-commit.sh"; [ "$(_pmc_dc "${adc}/durable-commit.sh" e9b 1)" = "1 marca" ] && rm_=0 || rm_=1
+  cp "${dc}" "${adc}/durable-commit.sh"
+  _prove_mutation "pre-merge-commit: (m9b) com algo a commitar, o commit durável roda o gate adiado (${o9b})" "${dc}" "${base}/mut9b" "${ri}" "${rm_}"
+  # (m10) o rc 15 nunca vira sucesso (condição (b) do core): o helper diz o motivo, e o /meta:adopt o documenta
+  #       como PARE. O mutante tira o exit 15 do procedimento.
+  local adoc="${REPO_ROOT}/.claude/commands/meta/adopt.md"
+  _pmc_m10() { grep -q '\*\*exit 15\*\* = merge recusado sem conflito.*PARE' "$1" && grep -q 'RECUSADO sem conflito' "${vb}"; }
+  _pmc_m10 "${adoc}" && ri=0 || ri=1
+  sed 's|\*\*exit 15\*\* = merge recusado sem conflito|exit 15|' "${adoc}" > "${base}/mut10"; _pmc_m10 "${base}/mut10" && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m10) o /meta:adopt trata o rc 15 como PARE, e o helper diz o motivo" "${adoc}" "${base}/mut10" "${ri}" "${rm_}"
+  # (m8) a prova do gate recusa o pre-merge-commit presente e não executável (o git o ignoraria calado)
+  local pgb="${helper%/*}/prove-gate-blocks.sh"
+  _pmc_m8() { local r="${base}/m8-$2" rc=0; mkdir -p "${r}/.githooks"; git -C "${r}" init -q; git -C "${r}" config core.hooksPath .githooks
+    printf '#!/bin/sh\nexit 0\n' > "${r}/.githooks/pre-commit"; chmod +x "${r}/.githooks/pre-commit"
+    printf '#!/bin/sh\nexit 0\n' > "${r}/.githooks/pre-merge-commit"
+    git -C "${r}" commit -q --allow-empty -m x --no-verify; bash "$1" "${r}" >"${r}.out" 2>&1 || rc=$?
+    [ "${rc}" = 3 ] && grep -q 'pre-merge-commit' "${r}.out"; }
+  _pmc_m8 "${pgb}" i && ri=0 || ri=1
+  python3 - "${pgb}" "${adc}/prove-gate-blocks.sh" <<'PMC_PY'
+import sys
+s = open(sys.argv[1], encoding='utf-8').read()
+i = s.index('[ ! -e "${H}/pre-merge-commit" ]'); j = s.index('\n', s.index('\n', i) + 1) + 1
+open(sys.argv[2], 'w', encoding='utf-8').write(s[:i] + s[j:])
+PMC_PY
+  _pmc_m8 "${adc}/prove-gate-blocks.sh" m && rm_=0 || rm_=1
+  cp "${adc}/prove-gate-blocks.sh" "${base}/mut8"
+  _prove_mutation "pre-merge-commit: (m8) a prova do gate recusa o pre-merge-commit presente e não executável (rc 3)" "${pgb}" "${base}/mut8" "${ri}" "${rm_}"
   rm -rf "${base}"
 }
 _family run_githook_selftests
