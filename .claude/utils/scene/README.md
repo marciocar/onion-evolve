@@ -19,4 +19,6 @@ python3 -I .claude/utils/scene/scene_server.py --demo        # 2D em /, 3D em /3
 python3 -I .claude/utils/scene/scene_viewer_check.py
 ```
 
-Bancada: família `run_scene_selftests` em `.claude/validation/lint-selftest.sh`.
+Bancada: família `run_scene_selftests` em `.claude/validation/lint-selftest.sh`. Os casos do 3D cobrem a guarda do visor
+(com mutantes), as rotas `/3d` e `/scene3d.js`, a queda sem WebGL num navegador headless quando existe
+(`ONION_SCENE_BROWSER` aponta o binário; sem navegador, skip declarado) e o bind medido no socket.
