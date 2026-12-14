@@ -117,7 +117,16 @@ case "${MODE}" in
     if [ -n "${old}" ] && [ "${old}" != "${p}" ]; then
       valid_provider "${old}" && echo "⚠️  TASK_MANAGER_PROVIDER trocado: ${old} → ${p}" || echo "⚠️  TASK_MANAGER_PROVIDER trocado: (valor inválido) → ${p}"
     else echo "✅ TASK_MANAGER_PROVIDER=${p}"; fi
-    echo "   O tm.sh e o env-check.sh leem o ${ENV_FILE} como dado; não o carregue por source (isso executa o arquivo)"
+    # SAC-1190: a mesma régua do aviso do SessionStart — só o provider com executável (adapters/<p>.py|.sh) é servido
+    # pelo tm.sh; com none não há o que carregar; os outros leem o AMBIENTE. Prometer o tm.sh a todos era falso.
+    _envadv_adp="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/adapters/${p}"
+    if [ "${p}" = none ]; then
+      echo "   Modo offline (@task-specialist): não há task manager remoto nem credencial a carregar. Nunca carregue o ${ENV_FILE} por source (isso executa o arquivo)"
+    elif [ -f "${_envadv_adp}.py" ] || [ -f "${_envadv_adp}.sh" ]; then
+      echo "   O tm.sh e o env-check.sh leem o ${ENV_FILE} como dado; não o carregue por source (isso executa o arquivo)"
+    else
+      echo "   O tm.sh ainda não tem executável para ${p}: o adapter em prosa lê o AMBIENTE — entregue as credenciais por direnv, pass ou o mecanismo de secrets do projeto. Para conferir: env-check.sh --env ${ENV_FILE} --check. Não carregue o .env por source (isso executa o arquivo)"
+    fi
     exit 0 ;;
   lint)
     env_unreadable && die_unreadable
