@@ -76422,6 +76422,94 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
       record_pass "scene: (r5) mutantes do shader sem motivo próprio (3D) e sem o aviso próprio (2D) reprovam com 3d-no-fallback"
     else record_fail "scene: (r5) mutante" "3D rc=${rc_sh1} 2D rc=${rc}: $(_emit "${out_sh1} ${out}" | head -c 400)"; fi
   else record_fail "scene: (r5)" "mutação não aplicada: a queda do shader (scene3d.js) ou «fell === 'shader' || » (scene.js) não casou 1 vez"; fi
+  # ── da 2ª passada do pre-pr (revisor e planejador de testes): cada forma com mutante, todos têm de reprovar ──
+  # _scene3d_reject: copia o viewer para $1, aplica UMA mutação em $2 (âncora $3 → $4, a partir de $6 ou do original) e
+  # exige rc 1 com o texto fixo $5; a falha deixa o motivo em _scene3d_why (mutação não aplicada também reprova)
+  local _scene3d_why=""
+  _scene3d_reject() {
+    _scene3d_viewer_copy "$1"
+    if ! _scene3d_mutate "${6:-${sc}/viewer/$2}" "${sb}/$1/$2" "$3" "$4"; then _scene3d_why="mutação não aplicada em $1/$2: a âncora não casou 1 vez"; return 1; fi
+    _scene3d_vc "${sb}/$1"
+    if [ "${rc}" = "1" ] && grep -qF -- "$5" <<< "${out}"; then return 0; fi
+    _scene3d_why="$1: esperado rc 1 com «$5», veio rc=${rc}: $(_emit "${out}" | head -c 300)"; return 1
+  }
+  local h3d='</head>' css_root=':root {'
+  # (p12) MUTANTES: ws:// fora do loopback, e a barra invertida na autoridade de wss://, também são externos
+  if _scene3d_reject mutws1 index3d.html "${h3d}" '  <!-- ws://evil.example/s -->
+</head>' "external URL 'ws://evil.example" \
+    && _scene3d_reject mutws2 index3d.html "${h3d}" '  <!-- wss://evil.example\@localhost/s -->
+</head>' "external URL 'wss://evil.example"; then
+    record_pass "scene: (p12) mutantes com ws://evil.example e wss://evil.example\\@localhost reprovam com external-url"
+  else record_fail "scene: (p12)" "${_scene3d_why}"; fi
+  # (p13) MUTANTES: o separador com barra invertida («http:\\host», «http:/\host» e o relativo «\\host») é o do WHATWG
+  if _scene3d_reject mutsep1 index3d.html "${h3d}" '  <script src="http:\\evil.example/x.js"></script>
+</head>' "external URL 'http:" \
+    && _scene3d_reject mutsep2 index3d.html "${h3d}" '  <script src="http:/\evil.example/x.js"></script>
+</head>' "external URL 'http:" \
+    && _scene3d_reject mutsep3 index3d.html "${h3d}" '  <script src="\\evil.example/x.js"></script>
+</head>' "external-url index3d.html: protocol-relative"; then
+    record_pass "scene: (p13) mutantes com «http:\\\\host», «http:/\\host» e src=\"\\\\host\" reprovam com external-url"
+  else record_fail "scene: (p13)" "${_scene3d_why}"; fi
+  # (p14) MUTANTES: escape na autoridade (JS \u002e, CSS \2e, entidade HTML &bsol; e %2e) falha FECHADO: o host depende
+  #       da linguagem que lê o texto, e a 1ª cura do p7 (trocar «\» por «/») fazia o escape de JS e CSS passar
+  if _scene3d_reject mutesc1 scene.js "${sock_anchor}" "fetch('http://localhost\\u002eevil.example/x');
+  ${sock_anchor}" "external URL 'http://localhost" \
+    && _scene3d_reject mutesc2 scene.css "${css_root}" '.x { background: url("http://localhost\2e evil.example/x.png"); }
+:root {' "external URL 'http://localhost" \
+    && _scene3d_reject mutesc3 index3d.html "${h3d}" '  <script src="http://evil.example&bsol;@localhost/x.js"></script>
+</head>' "external URL 'http://evil.example" \
+    && _scene3d_reject mutesc4 index3d.html "${h3d}" '  <script src="http://localhost%2eevil.example/x.js"></script>
+</head>' "external URL 'http://localhost"; then
+    record_pass "scene: (p14) mutantes com escape na autoridade (JS, CSS, entidade HTML e %2e) reprovam: a autoridade falha fechado"
+  else record_fail "scene: (p14)" "${_scene3d_why}"; fi
+  # (p15) MUTANTE: tab dentro da URL entre aspas some no navegador; «localhost<TAB>.evil.example» é localhost.evil.example
+  if _scene3d_reject mutws3 index3d.html "${h3d}" "  <script src=\"http://localhost"$'\t'".evil.example/x.js\"></script>
+</head>" "localhost.evil.example"; then
+    record_pass "scene: (p15) mutante com tab dentro do host entre aspas reprova com external-url (lido como o navegador lê)"
+  else record_fail "scene: (p15)" "${_scene3d_why}"; fi
+  # (p16) MUTANTES: os outros atributos que buscam recurso (imagesrcset, poster, formaction, data) com «//host»
+  if _scene3d_reject mutat1 index3d.html "${h3d}" '  <link rel="preload" as="image" imagesrcset="//cdn.example.invalid/y.png 2x">
+</head>' "protocol-relative" \
+    && _scene3d_reject mutat2 index3d.html "${h3d}" '  <video poster="//cdn.example.invalid/p.png"></video>
+</head>' "protocol-relative" \
+    && _scene3d_reject mutat3 index3d.html "${h3d}" '  <button formaction="//evil.example/f">x</button>
+</head>' "protocol-relative" \
+    && _scene3d_reject mutat4 index3d.html "${h3d}" '  <object data="//cdn.example.invalid/o.svg"></object>
+</head>' "protocol-relative"; then
+    record_pass "scene: (p16) mutantes com «//host» em imagesrcset, poster, formaction e data reprovam com external-url"
+  else record_fail "scene: (p16)" "${_scene3d_why}"; fi
+  # (p17) MUTANTE: aspa simples no 1º candidato do srcset não esconde o «//host» do 2º
+  if _scene3d_reject mutss2 index3d.html "${h3d}" "  <img alt=\"\" srcset=\"a'b.png 1x, //cdn.example.invalid/y.png 2x\">
+</head>" "protocol-relative"; then
+    record_pass "scene: (p17) mutante com aspa no 1º candidato do srcset reprova: o terminador é a aspa de abertura"
+  else record_fail "scene: (p17)" "${_scene3d_why}"; fi
+  # (p18) MUTANTE: «//host» como literal de string no JS do 2D (fetch('//host')) é relativo ao protocolo
+  if _scene3d_reject mutjs1 scene.js "${sock_anchor}" "fetch('//evil.example/x');
+  ${sock_anchor}" "external-url scene.js: protocol-relative"; then
+    record_pass "scene: (p18) mutante do 2D com fetch('//host') reprova com external-url"
+  else record_fail "scene: (p18)" "${_scene3d_why}"; fi
+  # (p19) MUTANTE: WebSocket num <script> inline do index.html também é proibido, não só nos .js
+  if _scene3d_reject mutsock3 index.html '</head>' "  <script>const s = new WebSocket('/api/stream');</script>
+</head>" "external-url index.html: 'WebSocket'"; then
+    record_pass "scene: (p19) mutante com WebSocket inline no index.html reprova com external-url"
+  else record_fail "scene: (p19)" "${_scene3d_why}"; fi
+  # (r6) MUTANTES: a âncora que sobrevive só num comentário não vale (o 3D sem a queda do shader e o 2D sem ler «shader»)
+  if _scene3d_mutate "${sc}/viewer/scene.js" "${sb}/stage-r6.js" "fell === 'shader' || " ""; then
+    if _scene3d_reject mutcm1 scene3d.js "{ fallback2D('shader'); return; }" "{ return; } /* { fallback2D('shader'); return; } */" "3d-no-fallback scene3d.js: a failed shader" \
+      && _scene3d_reject mutcm2 scene.js "${sock_anchor}" "// fell === 'shader'
+  ${sock_anchor}" "3d-no-fallback scene.js: the 2D does not read" "${sb}/stage-r6.js"; then
+      record_pass "scene: (r6) mutantes com a queda do shader só em comentário (3D e 2D) reprovam com 3d-no-fallback"
+    else record_fail "scene: (r6)" "${_scene3d_why}"; fi
+  else record_fail "scene: (r6)" "mutação não aplicada: «fell === 'shader' || » não casou 1 vez no scene.js"; fi
+  # (r7) MUTANTES: o contexto perdido tem motivo e texto próprios (3D sem o motivo, 2D sem lê-lo, aviso com o texto
+  #      de outro motivo, chave do texto do shader ausente)
+  if _scene3d_reject mutctx1 scene3d.js "fallback2D('context-lost')" "fallback2D()" "3d-no-fallback scene3d.js: a lost context" \
+    && _scene3d_reject mutctx2 scene.js " || fell === 'context-lost'" "" "3d-no-fallback scene.js: the 2D does not read" \
+    && _scene3d_reject mutctx3 scene.js "note.textContent = FELL_TEXT[fell];" "note.textContent = FELL_TEXT['no-webgl'];" "each fallback reason needs its own text" \
+    && _scene3d_reject mutctx4 scene.js "    'shader': '3D indisponível: o WebGL deste navegador não compilou o desenho (shader)',
+" "" "each fallback reason needs its own text"; then
+    record_pass "scene: (r7) mutantes do contexto perdido e do texto por motivo reprovam com 3d-no-fallback"
+  else record_fail "scene: (r7)" "${_scene3d_why}"; fi
   # (r2) o fallback MEDIDO num navegador headless sem WebGL (--disable-3d-apis): /3d termina no 2D com o aviso.
   #      O MUTANTE (servidor servindo o scene3d.js sem a queda) não chega ao 2D. Sem navegador na máquina: skip declarado.
   local br=""

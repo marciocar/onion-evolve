@@ -9,8 +9,8 @@ O padrão, o agendamento do retrato e as garantias estão em
 | `scene_lint.py` | lint: forma + regras nomeadas (rc 0/1/2) |
 | `adapter_baton_pulse.py` | lê o `pulse-latest.tsv` do `baton-pulse.sh --snapshot` |
 | `scene_server.py` | visor local, só 127.0.0.1, só GET/HEAD |
-| `viewer/` | 2D em SVG (`/`) e 3D em WebGL cru (`/3d`, cai no 2D sem WebGL) |
-| `scene_viewer_check.py` | guarda do visor: sem URL externa, o 3D só lê a função de estado, fallback presente (rc 0/1/2) |
+| `viewer/` | 2D em SVG (`/`) e 3D em WebGL cru (`/3d`, cai no 2D sem WebGL, com shader falho ou com contexto perdido) |
+| `scene_viewer_check.py` | guarda do visor: sem URL externa (http(s)/ws(s) com a autoridade falhando fechado, «//host» nos atributos e no JS, WebSocket/EventSource fora do 3D), o 3D só lê a função de estado, queda para o 2D presente e com motivo próprio por shader e por contexto perdido (rc 0/1/2) |
 | `demo/` | cena e retrato **sintéticos** |
 
 ```bash

@@ -30,7 +30,7 @@ nota: ""
 
 SAC-1211, fatia 2 da projeção em cena (SAC-1154): o 2D visto num Chromium headless (um defeito curado: a cápsula
 «Sua vez» verde com dado velho), o visor 3D em `/3d` (WebGL 1 cru, sem biblioteca e sem URL externa, lendo só a função
-de estado do adaptador), a guarda `scene_viewer_check.py` (external-url, 3d-own-state, 3d-no-fallback) e 20 casos novos
+de estado do adaptador), a guarda `scene_viewer_check.py` (external-url, 3d-own-state, 3d-no-fallback) e 30 casos novos
 na família `run_scene_selftests`. KB `scene-projection.md` 1.1.0; nós `E_2D_SEEN_IN_BROWSER` e `D_SCENE_3D_PRIMITIVES`.
 
 Cura da reprovação do refutador isolado: o `host_of` lê o host pelo parse WHATWG (`\` vale `/` em http(s) e ws(s)),
@@ -38,16 +38,29 @@ e `http://evil.example\@localhost/x.js` passou de rc 0 a rc 1; a guarda fecha `s
 WebSocket/EventSource no 2D; o shader ou link falho cai em `/?3d=shader` com texto próprio no 2D, não mais em
 «não tem WebGL»; a KB conta os casos e mutantes da bancada.
 
+Da 2ª passada do pre-pr (revisor e planejador de testes): a troca de `\` por `/` fazia o escape no host passar
+(`http://localhost\u002eevil.example/x` em JS e `\2e` em CSS: rc 1 antes, rc 0 depois da 1ª cura). Agora a
+autoridade falha fechado (`\`, `%`, `&` ou caractere fora do alfabeto de host contam como externo), o separador
+aceita `\` (`http:\\host`, `\\host`), tab e quebra de linha dentro de URL entre aspas somem antes do parse, a
+guarda cobre `imagesrcset`, `poster`, `formaction`, `data`, `fetch('//host')` no JS e WebSocket inline no HTML, e as
+âncoras da queda contam só código (o texto num comentário não vale). O mutante (r7) achou que `fell === 'context-lost'`
+aparecia duas vezes no 2D: a guarda passou a ancorar a condição inteira do aviso.
+
 ## Achados
 
 ## Mutantes
 
-Da bancada (cada um com guarda de mutação aplicada): (p2) script de CDN, (p3) `src="//host"`, (p6) `@import "//host"` e
+Da bancada (cada um com guarda de mutação aplicada): (p2) script de CDN, (p3) `src="//host"`, (p4) `127.0.0.1.evil.example` no lugar do loopback, (p6) `@import "//host"` e
 userinfo, (q) pose de `scene.states`, (q2) pose fixa, (r) sem a queda, (r3) o 2D com outro parâmetro, (r4) queda vazia,
 (r2) queda medida no navegador, (s) bind em 127.0.0.2 visto no socket, (t) sem a rota `/3d`; da cura do refutador:
 (p7) `evil.example\@localhost` e `\@127.0.0.1` (dois mutantes), (p8) `srcset` com «//host» no 2º candidato, (p9)
 `wss://evil.example`, (p10) WebSocket no 2D, (p11) EventSource no 2D, (r5) shader sem motivo próprio no 3D e 2D sem
-ler `shader` (dois mutantes). Total contado da bancada: 20 mutantes em 20 casos do 3D (56 casos na família, 0 skip).
+ler `shader` (dois mutantes); da 2ª passada do pre-pr: (p12) `ws://` e `wss://…\@localhost` (2), (p13) separador
+`\` (3), (p14) escape na autoridade em JS, CSS, entidade HTML e `%2e` (4), (p15) tab no host (1), (p16) `imagesrcset`,
+`poster`, `formaction` e `data` (4), (p17) aspa no 1º candidato do srcset (1), (p18) `fetch('//host')` (1), (p19)
+WebSocket inline no HTML (1), (r6) a queda só em comentário no 3D e no 2D (2), (r7) contexto perdido e texto por motivo
+(4). Total contado da bancada: 43 mutantes em 30 casos do 3D; (p) e (p5) são controles sem mutante (66 casos na
+família, 0 skip).
 
 ## Limites declarados
 
@@ -57,6 +70,6 @@ fallback no navegador vira skip em máquina sem Chromium; o 3D não foi visto em
 Chromium.
 
 Da cura do refutador: a guarda `external-url` pega o descuido textual; a barreira contra serviço externo é o CSP do
-scene_server. Ficam como limite as formas montadas por concatenação, o escape `\2f` em CSS, `https:\/\/` em JS e
-`href="https:host"`. A queda por shader (`/?3d=shader`) foi lida no código e na guarda estática, não provocada num
+scene_server. Ficam como limite as formas montadas por concatenação, o escape `\2f` no separador em CSS,
+`https:\/\/` em JS, `href="https:host"`, a URL sem aspas quebrada por tab ou linha e o `<meta http-equiv=refresh>`. A queda por shader (`/?3d=shader`) foi lida no código e na guarda estática, não provocada num
 navegador. O `3d-own-state` não vê pose derivada de `a.class` (hoje o código está correto; fica como limite, sem cura).

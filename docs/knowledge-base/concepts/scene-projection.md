@@ -20,7 +20,7 @@
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211 |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
-| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 20 casos do 3D, de (p) a (t), com 20 mutantes, contados da bancada) |
+| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 30 casos do 3D, de (p) a (t), com 43 mutantes, contados da bancada; (p) e (p5) são controles sem mutante, e vários casos têm mais de um) |
 
 ---
 
@@ -51,7 +51,7 @@ Cinco padrões de valor, colhidos da referência e selados no grafo de dissecaç
 | `adapter_baton_pulse.py <cena> [--tsv F]` | lê o `pulse-latest.tsv` com o cabeçalho conferido contra o `SNAPSHOT_HEADER` do `baton-pulse.sh`; o degradado vem da linha `measure/sessions` do próprio TSV, e um `.meta` de outra rodada (`state_sha` diferente) é ignorado | 0 (medido, degradado, stale ou não medido, no JSON) · 1 recusa de cabeçalho · 2 não mediu |
 | `scene_server.py --scene <cena> \| --demo` | serve o visor em `127.0.0.1` (fixo), recusa Host fora do loopback (403) e todo método que não é GET/HEAD (405) | — |
 | `viewer/` | o 2D em SVG (`/`) e o 3D em WebGL (`/3d`) | — |
-| `scene_viewer_check.py [viewer/]` | guarda estática do visor: `external-url` (nada de http(s)/ws(s) fora do loopback, nada de «//host» em src/href/srcset/url()/import, nada de CDN, e nenhum WebSocket/EventSource no 2D), `3d-own-state` (o 3D só lê `/api/scene` e `/api/state` e tira a pose do `visual` do ator), `3d-no-fallback` (sem WebGL, cai no 2D) | 0 ok · 1 defeito · 2 não mediu |
+| `scene_viewer_check.py [viewer/]` | guarda estática do visor: `external-url` (nada de http(s)/ws(s) fora do loopback, nada de «//host» ou «\\host» em src/href/(form)action/poster/data/(image)srcset/url()/import nem como literal no JS, nada de CDN, e nenhum WebSocket/EventSource fora do 3D), `3d-own-state` (o 3D só lê `/api/scene` e `/api/state` e tira a pose do `visual` do ator), `3d-no-fallback` (sem WebGL cai no 2D com `/?3d=no-webgl`, o shader falho com `/?3d=shader` e o contexto perdido com `/?3d=context-lost`; o 2D lê os três e avisa cada um com o seu texto; as âncoras contam só código, não comentário) | 0 ok · 1 defeito · 2 não mediu |
 
 ## ▶️ Como rodar
 
@@ -90,12 +90,19 @@ A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
 - **Sem dado de sessão no repo:** a demo é sintética (`demo-core`, `demo-hub`…). A cena pública
   (`/api/scene`) não leva o binding nem os nomes de repo.
 - **Sem URL externa no visor:** a guarda `external-url` só aceita o loopback e o namespace XML do SVG, que é um
-  identificador e nunca é buscado. O host sai do parse do padrão de URL (WHATWG): nos esquemas especiais a barra
-  invertida vale `/`, então `http://evil.example\@localhost/` vai a `evil.example` e reprova (caso p7, achado do
-  refutador do SAC-1211: antes da cura dava rc 0).
+  identificador e nunca é buscado. O separador aceita `/` e `\` como o padrão de URL (WHATWG), e a autoridade falha
+  FECHADA: `\`, `%`, `&` ou outro caractere fora do alfabeto de host conta como externo, porque aí o host depende da
+  linguagem que lê o texto (escape de JS, CSS ou HTML). Assim `http://evil.example\@localhost/` reprova (caso p7,
+  achado do refutador do SAC-1211: antes da cura dava rc 0), e o escape no host também (p14: a 1ª cura, que trocava
+  `\` por `/`, deixava `localhost\u002eevil.example` passar). Tab ou quebra de linha dentro de URL entre aspas somem
+  antes do parse, como no navegador (p15). As demais formas literais têm caso de p8 a p19.
 - **LIMITE da guarda `external-url`:** a guarda pega o descuido textual; a barreira contra serviço externo é o CSP do
-  scene_server. Ficam fora da guarda a URL montada por concatenação, o escape `\2f` em CSS, `https:\/\/` em JS e
-  `href="https:host"`.
+  scene_server. Ficam fora da guarda a URL montada por concatenação, o escape `\2f` no separador em CSS,
+  `https:\/\/` em JS, `href="https:host"`, a URL sem aspas quebrada por tab ou linha e o
+  `<meta http-equiv=refresh>`.
+- **LIMITE da guarda `3d-own-state`:** ela não vê pose derivada de `a.class` (hoje o código tira a pose só do
+  `visual` do ator).
+- **LIMITE do que foi visto:** o 3D não foi visto em GPU real nem em navegador que não seja Chromium.
 
 ## 🧊 O visor 3D (fatia 2, SAC-1211)
 
@@ -114,16 +121,16 @@ cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
 - **Rótulos em HTML sobre o canvas** (o padrão do CSS2DRenderer, sem ele): focáveis, lidos pelo leitor de tela,
   abrem o mesmo painel do 2D. As teclas 1–9, 0 e Esc fazem o mesmo que no 2D.
 - **O mesmo cabeçalho:** «Sua vez» no topo e o ponto ao vivo que nomeia a fonte atrasada.
-- **Degradação, medida no Chromium:** com reduced-motion não há quadro animado (0 quadros em 2 s, contra 69 sem
+- **Degradação (medida no Chromium, salvo o que se diz lido no código):** com reduced-motion não há quadro animado (0 quadros em 2 s, contra 69 sem
   ele); com a aba oculta o polling vai a 30 s; sem WebGL (`--disable-3d-apis`) o `/3d` cai em `/?3d=no-webgl`, e
   o 2D avisa «3D indisponível: este navegador não tem WebGL» no lugar do link. A bancada mede essa queda num
   navegador headless quando acha um (`ONION_SCENE_BROWSER`, depois o `chrome-headless-shell` do Playwright, depois
   `chromium`/`google-chrome` no PATH); sem navegador, o caso (r2) sai como skip declarado e vale só a guarda estática.
-  Contexto WebGL perdido (reset da GPU) espera 5 s pela restauração e recarrega; sem ela, cai em `/?3d=context-lost`,
+  Lido no código, não medido no navegador: contexto WebGL perdido (reset da GPU) espera 5 s pela restauração e recarrega; sem ela, cai em `/?3d=context-lost`,
   e o 2D diz que o 3D parou e oferece tentar de novo. Shader que não compila ou não liga cai em `/?3d=shader`, e o 2D
   diz que o WebGL não compilou o desenho, nunca «não tem WebGL» (caso r5; a queda por shader foi lida no código e
-  pela guarda, não provocada num navegador). Com o servidor calado por mais de 1 min, o canvas esmaece junto
-  com o ponto âmbar.
+  pela guarda, não provocada num navegador). Também lido no código, não medido: com o servidor
+  calado por mais de 1 min, o canvas esmaece junto com o ponto âmbar.
 - **Mutante de bind fica no loopback:** o caso (s) sobe o mutante em 127.0.0.2, nunca em 0.0.0.0. Na 1ª versão, três
   suítes interrompidas deixaram mutantes órfãos escutando em 0.0.0.0 (achados pelo revisor do pre-pr e derrubados).
 - **Para ver o WebGL num Chromium headless** (sem GPU), use o SwiftShader:
