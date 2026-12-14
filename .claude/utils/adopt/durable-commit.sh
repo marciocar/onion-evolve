@@ -224,12 +224,15 @@ if [ "${_merging}" = 1 ]; then
   # commit escolheria outro caractere (a mensagem já tem «#») e não tiraria nada: fixa-se o «#» (5ª passada).
   # LIMITE declarado: linha da assinatura do adotante que COMECE com o commentChar também sai.
   [ -n "${_mm}" ] && [ -s "${_mm}" ] && _msg=(--cleanup=strip -F "${_mm}")
-  [ "$(git -C "${DEST}" config --get core.commentChar 2>/dev/null || true)" = auto ] && _gcc=(-c core.commentChar='#')
+  # o git aceita o valor sem caixa (AUTO, Auto)
+  case "$(git -C "${DEST}" config --get core.commentChar 2>/dev/null || true)" in [Aa][Uu][Tt][Oo]) _gcc=(-c core.commentChar='#') ;; esac
 fi
 _nv=(--no-verify)
 [ "${ONION_DURABLE_VERIFY:-0}" = 1 ] && _nv=()
 [ "${_merging}" = 1 ] && _nv=()   # concluir o merge do framework: o gate do alvo roda SEMPRE (SAC-1023)
-_cout="$(git "${_gcc[@]}" -C "${DEST}" commit "${_nv[@]}" "${_msg[@]}" 2>&1)" \
+# ${a[@]+"${a[@]}"}: array VAZIO sob `set -u` é «unbound variable» no bash 3.2 (macOS) e 4.3; o _gcc é vazio fora do
+# commentChar=auto e o _nv sob VERIFY=1 e no merge pendente (6ª passada do SAC-1023, medido nos dois bashes).
+_cout="$(git ${_gcc[@]+"${_gcc[@]}"} -C "${DEST}" commit ${_nv[@]+"${_nv[@]}"} "${_msg[@]}" 2>&1)" \
   && { echo "Onion: instalação commitada em ${BR} (durável — imune a descarte de working-tree)$([ "${#_nv[@]}" = 0 ] && echo '; gate do alvo RODOU')."; exit 0; } \
   || { echo "⚠️  commit durável falhou em ${DEST} (${BR})$([ "${#_nv[@]}" = 0 ] && echo ' — o GATE do alvo recusou; a mudança segue aplicada e não commitada nesta branch')." >&2
        printf '%s\n' "${_cout}" | tail -15 | sed 's/^/    /' >&2; exit 1; }

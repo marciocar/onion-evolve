@@ -39541,8 +39541,16 @@ PMC_PY
     bash "$1" "${t}" update pin "${br}" >/dev/null 2>&1 || return 1
     ! grep -q 'Conflicts' <<< "$(git -C "${t}" log -1 --format=%B)"; }
   _pmc_m9e "${dc}" i9e && ri=0 || ri=1
-  sed 's|&& _gcc=(-c core.commentChar=.#.)$|\&\& :|' "${dc}" > "${base}/mut9e"; _pmc_m9e "${base}/mut9e" m9e && rm_=0 || rm_=1
+  sed 's|\[Aa\]\[Uu\]\[Tt\]\[Oo\]) _gcc=(-c core.commentChar=.#.) ;;|[Aa][Uu][Tt][Oo]) : ;;|' "${dc}" > "${base}/mut9e"; _pmc_m9e "${base}/mut9e" m9e && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m9e) com core.commentChar=auto a conclusão tira o bloco «# Conflicts:» do merge" "${dc}" "${base}/mut9e" "${ri}" "${rm_}"
+  # (m19) os arrays que podem sair VAZIOS na linha do commit (_gcc, _nv) expandem pela forma ${a[@]+"${a[@]}"}: no bash
+  #       3.2 (macOS) e 4.3, "${a[@]}" vazio sob set -u é «unbound variable» e o commit durável cai (6ª passada, medido
+  #       em container). Guarda estática, porque a bancada roda no bash do sistema. O mutante volta à forma crua.
+  _pmc_m19() { grep -q 'git ${_gcc\[@\]+"${_gcc\[@\]}"} -C "${DEST}" commit ${_nv\[@\]+"${_nv\[@\]}"}' "$1"; }
+  _pmc_m19 "${dc}" && ri=0 || ri=1
+  sed 's|git ${_gcc\[@\]+"${_gcc\[@\]}"} -C "${DEST}" commit ${_nv\[@\]+"${_nv\[@\]}"}|git "${_gcc[@]}" -C "${DEST}" commit "${_nv[@]}"|' "${dc}" > "${base}/mut19"
+  _pmc_m19 "${base}/mut19" && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m19) a linha do commit durável expande os arrays vazios na forma segura do bash 3.2/4.3" "${dc}" "${base}/mut19" "${ri}" "${rm_}"
   # (m18) merge da onion/vendor com arquivo ainda em CONFLITO: o commit durável recusa rc 4 e não grava marcadores
   #       (3ª passada, A2: sem a checagem o `git add` stagearia os marcadores e o commit sairia rc 0). Mutante: if false.
   _pmc_m18() { local r="${base}/m18-$2" rc=0; mkdir -p "${r}/.claude"; git -C "${r}" init -q -b feat
