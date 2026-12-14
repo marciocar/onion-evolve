@@ -20,7 +20,7 @@
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211 |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
-| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 41 casos do 3D, de (p) a (u), com 73 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um) |
+| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 43 casos do 3D, de (p) a (u), com 81 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um) |
 
 ---
 
@@ -102,7 +102,10 @@ A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
   conta como externo. Assim reprovam `http://localhost)@evil.example/` (p20), `htt<TAB>p://` (p21),
   `fetch('///host')` e `fetch('//%65host')` (p22), `http&#58;//` (p23), `background=`, `ping=`, JS inline e
   `image-set("//host")` (p24), `" //host"` com branco inicial e `src=https:host` sem aspas (p26), valor de 2100
-  caracteres (p27). O namespace do SVG só vale em `createElementNS(` ou numa declaração `const|let|var *NS` (p25, p27).
+  caracteres (p27), `ftp://`, CR e LF no esquema, `srcset` com `,ftp://` e `background`/`ping` sem aspas (p28).
+  O relativo ao protocolo (`//…`) conta sempre como externo, mesmo para o loopback; `LOCALHOST:8080` e `[::1]:8080`
+  passam (p29). O namespace do SVG só vale em `createElementNS(` ou numa declaração `const|let|var *NS` (p25, p27,
+  p29).
 - **LIMITE da guarda `external-url`:** a guarda pega o descuido textual; a barreira contra serviço externo é o CSP do
   scene_server, que a bancada confere. Ficam fora da guarda a URL montada por concatenação ou template, o escape de JS
   ou CSS no esquema ou no separador (`htt\x70://`, `\2f` em CSS, `https:\/\/` em JS), a URL sem aspas quebrada por
