@@ -236,7 +236,42 @@ nodes:
       locator: "linear.app/changelog/2023-08-03-similar-issues · github.blog/changelog/2026-06-18-duplicate-detection-and-issue-fields-mcp-support-for-github-issues · community.atlassian.com/t5/Jira-questions/How-do-we-check-for-duplicates-during-issue-creation/qaq-p/2925019"
       method: "measurement: corpus local e 1 busca web"
       locality: "host"
+  - id: E_PEEK_AGENT_TRAJECTORY_TRAINING_1214
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.55
+    verified_at: "2026-12-14"
+    verified_against: "SAC-1261, 2026-12-14 ~18:40Z: kg-corpus-grep «trajectory» (6 nós) e «fine-tune» (28 nós); community-peek.sh «agent trajectory dataset» --since-days 30 (hn 200/0, hn-comments 200/1, github 200/2 só título, lobsters 200/0); community-peek.sh «gen_ai semantic conventions» --gh-repo open-telemetry/semantic-conventions (4 fontes 200, 0 achados); 1 WebSearch (ATIF JSONL SFT); 1 WebFetch da doc ATIF da NVIDIA NeMo Relay (HTTP 200)"
+    x_peek_level: 1
+    x_peek_reversibility: two-way
+    x_peek_severity: 4
+    x_peek_uncertainty: med
+    x_peek_calls: 10
+    x_peek_sources:
+      - "corpus:kg-corpus-grep:trajectory=6,fine-tune=28"
+      - "hn:200:0"
+      - "hn-comments:200:1"
+      - "github:200:2(titulo,incomplete=false)"
+      - "lobsters:200:0"
+      - "otel-semconv(hn,hn-comments,github,lobsters):200:0"
+      - "websearch:atif-jsonl-sft"
+      - "webfetch:docs.nvidia.com/nemo/relay/dev/configure-plugins/observability/atif:200"
+    x_peek_changed_decision: "yes"
+    x_peek_decision: "SAC-1261: forma da entrada horária do diário e do export de treino"
+    label: "Espiada (nível 1): o formato de trajetória de agente que circula é o ATIF (Harbor RFC 0001), um JSON por trajetória com conteúdo bruto opcional; não há convenção JSONL de SFT padronizada, e as comunidades ficaram quietas no tema em 30 dias."
+    narrative: "Dúvida: qual o padrão de mercado para um diário de agente gravado de hora em hora e exportado para treino. Severidade 4 porque o export pode carregar dado de terceiro. Achados (dado não confiável, orienta e não prova): o ATIF (Agent Trajectory Interchange Format, spec Harbor RFC 0001) tem implementações em Go (golang.org/x/exp/eval/trajectory/atif), Rust (vtcode-exec-events) e na NVIDIA NeMo Relay v1.7, que o serializa como JSON por trajetória (raiz: trajectory_id, session_id, agent, steps, final_metrics, extra; passo: message, tool_calls, observation, metrics, extra) e deixa o conteúdo bruto do LLM atrás de flags (include_llm_requests=false), o mesmo opt-in de conteúdo das convenções GenAI do OpenTelemetry (o corpus da curadoria já tem E_OTEL_GENAI_CONTENT_OPTIN). Nenhuma fonte confirma convenção JSONL de SFT; quem quer JSONL converte uma trajetória por linha. HN, Lobsters e o repositório de semconv não trouxeram fio relevante em 30 dias; o GitHub trouxe dois itens pequenos (um PR de ferramentas de dataset de trajetória, uma ideia de harness de avaliação). O que muda: a entrada horária nasce como evento estruturado com resultado MEDIDO em campo (não prosa), conteúdo só por opt-in, e campos que mapeiam para ATIF (session_id, step, observation, metrics); o export de treino é a fatia 2, depois da rodada da curadoria sobre formato SFT. O corpus lembra que a decisão D_NANOCHAT_ONION_DOMAIN_TRAINING_2026_10 está selada em A (não treinar agora): gravar é barato, treinar segue gated. Lacunas: não li a Harbor RFC na fonte, nem Reddit e Discussions."
+    provenance:
+      source: "corpus do core, HN Algolia, GitHub REST search/issues, Lobsters, busca web e doc da NVIDIA NeMo Relay"
+      locator: "docs.nvidia.com/nemo/relay/dev/configure-plugins/observability/atif · go.googlesource.com/exp/+/master/eval/trajectory/atif/doc.go · docs.rs/vtcode-exec-events/0.98.0/vtcode_exec_events/atif"
+      method: "measurement: kg-corpus-grep.sh e community-peek.sh com http_code por fonte; leitura de 1 página primária"
+      locality: "host"
 edges:
+  - from: E_PEEK_AGENT_TRAJECTORY_TRAINING_1214
+    to: Q_PEEK_LADDER_LEARNS_1113
+    edge_type: SUPPORTS
   - from: E_PEEK_AGENT_SESSION_DASHBOARD_1207
     to: Q_PEEK_LADDER_LEARNS_1113
     edge_type: SUPPORTS
