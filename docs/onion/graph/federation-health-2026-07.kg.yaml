@@ -308,6 +308,39 @@ nodes:
       method: "reading: provenance derivada na migração ao contrato v4 (trace do nó; rota A1 da triagem); não reverificado"
       locality: "repo"
 
+  - id: D_VENDOR_PUSH_CONSENT_FOUR_MEMBERS_1214
+    node_type: decision
+    layer: audit
+    plane: PROD
+    impact: 3
+    confidence: 1.0
+    status: done
+    verified_at: "2026-12-14"
+    verified_against: 'SELADO PELO MAESTRO em 2026-12-14 por AskUserQuestion, opção «Consentir nos 4» (card SAC-1218). Decisão não se mede, se toma: o que se registra é quem decidiu, quando e o quê.'
+    trace: "docs/evolution/federation/members.yaml:221"
+    label: "CONSENTIMENTO DE PUSH DA onion/vendor PARA ticket-ai, onion-slm, onion-messaging e onion-central: cada um ganha `vendor_push: true` no registro, e o `/meta:adopt --update` do core passa a empurrar a onion/vendor deles em fast-forward, relatado. Motivo: sem o consentimento o --update não empurrava, cada sessão dona empurrava à mão, e a ticket-ai chegou a deixar a vendor só na máquina. Molde das linhas de granaai, brain-granaai, onion-curation e onion-kg-ssot. Vale no remoto só depois do merge: o `_core_registry` lê o members.yaml de origin/main."
+    provenance:
+      source: "docs/evolution/federation/members.yaml"
+      locator: "docs/evolution/federation/members.yaml:221,788,1213,1241"
+      method: "decision: AskUserQuestion do maestro em 2026-12-14 (SAC-1218)"
+      locality: "repo"
+  - id: E_VENDOR_PUSH_CONSENT_GATE_MEASURED_1214
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    impact: 3
+    confidence: 0.9
+    status: confirmed
+    verified_at: "2026-12-14"
+    verified_against: 'a função real `_vendor_push_consent` de .claude/utils/adopt/vendor-branch.sh (linhas 1-732 carregadas, sem o despachante), chamada com o clone local de cada membro, o SOURCE_ROOT na worktree da branch e o remoto de `_vendor_remote` (origin nos 4), só em leitura'
+    trace: ".claude/utils/adopt/vendor-branch.sh:330"
+    label: "AS 5 PORTAS DO CONSENTIMENTO PASSAM NOS 4 com o registro da branch: rc 0, casado pelo local_path, destino github.com/marciocar/<repo>; também com ONION_MEMBER_ID igual ao membro. Portas: (1) uma URL de push só por remoto, sem pushurl configurado; (2) a URL normaliza na forma aceita; (3) o local_path casa um membro só e o remote dele é o destino do push; (4) nenhum dos 4 divide o remote com outro membro, então o bloco consent-shared-remote não se aplica; (5) vendor_push: true. Contra origin/main de hoje os 4 recusam com rc 1 «não tem vendor_push: true»: o consentimento só vale depois do merge. NÃO MEDIDO: o push de fato (ls-remote, ff), que é do --update."
+    provenance:
+      source: ".claude/utils/adopt/vendor-branch.sh"
+      locator: ".claude/utils/adopt/vendor-branch.sh:330-386"
+      method: "measured: _vendor_push_consent executada nos 4 clones em 2026-12-14, rc e motivo lidos"
+      locality: "repo"
+
 edges:
   - from: C_GRANAAI_PIN_UNTRUSTED
     to: EN_CORE
@@ -374,3 +407,10 @@ edges:
   - from: E_MATERIALIZE_DOOR_FAIL_OPEN_NO_REGEN
     to: E_CUSTO_MEDIDO_REMATERIALIZAR_STANDALONE
     edge_type: CONSTRAINS
+  # 2026-12-14 (SAC-1218): consentimento de push da onion/vendor para 4 membros, medido na guarda real
+  - from: E_VENDOR_PUSH_CONSENT_GATE_MEASURED_1214
+    to: D_VENDOR_PUSH_CONSENT_FOUR_MEMBERS_1214
+    edge_type: SUPPORTS
+  - from: D_VENDOR_PUSH_CONSENT_FOUR_MEMBERS_1214
+    to: EN_CORE
+    edge_type: DEPENDS_ON

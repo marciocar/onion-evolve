@@ -379,6 +379,7 @@
 .claude/utils/adopt/vendor-branch.sh	D_EXIGIDOS_ATRAVESSAM_O_GITIGNORE	docs/evolution/research/inbox-triage-2026-10-04/inbox-triage-2026-10-04.kg.yaml
 .claude/utils/adopt/vendor-branch.sh	D_SCRUB_FROZEN_POISON_IN_VENDORS	docs/onion/graph/catraca-regra49-2026-08.kg.yaml
 .claude/utils/adopt/vendor-branch.sh	E_VENDOR_PRODUTO_REFUTADO_EM_SANDBOX	docs/onion/graph/onion-plugin-publication-2026-08.kg.yaml
+.claude/utils/adopt/vendor-branch.sh	E_VENDOR_PUSH_CONSENT_GATE_MEASURED_1214	docs/onion/graph/federation-health-2026-07.kg.yaml
 .claude/utils/adopt/vendor-branch.sh	E_content_test_discriminates	docs/onion/graph/vendor-multi-branch-2026-07.kg.yaml
 .claude/utils/adopt/vendor-branch.sh	E_guard_already_covers	docs/onion/graph/vendor-multi-branch-2026-07.kg.yaml
 .claude/utils/adopt/vendor-branch.sh	Q_UPDATE_EXIGE_ADOCAO_INTEGRADA	docs/onion/graph/onion-plugin-publication-2026-08.kg.yaml
@@ -1688,6 +1689,7 @@ docs/evolution/federation/members.yaml	C_trust_matrix_stays_onion	docs/onion/gra
 docs/evolution/federation/members.yaml	D_ICP_EMPRESA_MAIS_N1	docs/onion/graph/onion-identity-2026-07.kg.yaml
 docs/evolution/federation/members.yaml	D_LOCAL_PATH_STAYS_1109	docs/evolution/research/guard-public-machine-data-2026-11/public-machine-data-2026-11.kg.yaml
 docs/evolution/federation/members.yaml	D_ONION_BRIDGE_MEMBER_1205	docs/evolution/research/agent-repo-ownership-2026-11/agent-repo-ownership-2026-11.kg.yaml
+docs/evolution/federation/members.yaml	D_VENDOR_PUSH_CONSENT_FOUR_MEMBERS_1214	docs/onion/graph/federation-health-2026-07.kg.yaml
 docs/evolution/federation/members.yaml	EN_CORE	docs/onion/graph/federation-health-2026-07.kg.yaml
 docs/evolution/federation/members.yaml	E_ELENXO_MEMBERS_YAML_HAS_NO_PLATFORM_IDENTITY	docs/evolution/research/canal-vivo-sessoes-2026-10/canal-vivo-sessoes-2026-10.kg.yaml
 docs/evolution/federation/members.yaml	E_ESPELHO_CADUCO_DO_SSOT_DA_FEDERACAO	docs/evolution/research/kg-freshness-dogfood-2026-08/kg-freshness-dogfood-2026-08.kg.yaml
