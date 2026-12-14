@@ -12,8 +12,8 @@ Guarantees (each one has a case in run_scene_selftests):
   - serves a fixed allowlist of files from viewer/, never a path taken from the URL;
   - /api/state?rev=<rev> answers {"same": true} when nothing changed (conditional polling).
 
-Routes: / (2D viewer), /3d (3D viewer, falls back to / without WebGL), /scene.js, /scene3d.js, /scene.css,
-/api/scene (rooms, stations, states, actor titles), /api/state.
+Routes: / and /index.html (2D viewer), /3d (3D viewer, falls back to /?3d=no-webgl without WebGL), /scene.js,
+/scene3d.js, /scene.css, /api/scene (rooms, stations, states, actor titles), /api/state; any other path answers 404.
 """
 import hashlib
 import http.server

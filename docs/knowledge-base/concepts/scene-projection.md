@@ -20,7 +20,7 @@
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211 |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
-| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 7 casos do 3D com 5 mutantes) |
+| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 11 casos do 3D, de (p) a (t), com 8 mutantes) |
 
 ---
 
@@ -111,9 +111,13 @@ cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
 - **O mesmo cabeçalho:** «Sua vez» no topo e o ponto ao vivo que nomeia a fonte atrasada.
 - **Degradação, medida no Chromium:** com reduced-motion não há quadro animado (0 quadros em 2 s, contra 69 sem
   ele); com a aba oculta o polling vai a 30 s; sem WebGL (`--disable-3d-apis`) o `/3d` cai em `/?3d=no-webgl`, e
-  o 2D avisa «3D indisponível: este navegador não tem WebGL» no lugar do link.
+  o 2D avisa «3D indisponível: este navegador não tem WebGL» no lugar do link. A bancada mede essa queda num
+  navegador headless quando acha um (`ONION_SCENE_BROWSER`, depois o `chrome-headless-shell` do Playwright, depois
+  `chromium`/`google-chrome` no PATH); sem navegador, o caso (r2) sai como skip declarado e vale só a guarda estática.
 - **Para ver o WebGL num Chromium headless** (sem GPU), use o SwiftShader:
-  `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.
+  `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader` (medido em 2026-12-14 com o
+  `chrome-headless-shell` 1243 nas capturas do SAC-1211; a bancada não usa essas flags, porque só mede o caminho sem
+  WebGL).
 - **Ainda fora:** o adaptador do `log-exec` do hub (start/end com pass/fail), em card próprio.
 
 ## 🔗 Relacionados

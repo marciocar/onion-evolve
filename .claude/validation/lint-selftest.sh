@@ -76298,6 +76298,52 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
     if [ "${rc}" = "1" ] && grep -q 'viewer-check: 3d-no-fallback scene3d.js' <<< "${out}"; then record_pass "scene: (r) mutante sem a queda para o 2D reprova com 3d-no-fallback"
     else record_fail "scene: (r) mutante" "esperado rc 1 3d-no-fallback, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
   else record_fail "scene: (r)" "mutação não aplicada: a âncora do fallback não casou 1 vez no scene3d.js"; fi
+  # (p3) MUTANTE: referência relativa ao protocolo («//host») também é URL externa
+  _scene3d_viewer_copy mutv4
+  if _scene3d_mutate "${sc}/viewer/index3d.html" "${sb}/mutv4/index3d.html" '</head>' '  <script src="//cdn.example.invalid/x.js"></script>
+</head>'; then
+    _scene3d_vc "${sb}/mutv4"
+    if [ "${rc}" = "1" ] && grep -q 'viewer-check: external-url index3d.html: protocol-relative' <<< "${out}"; then record_pass "scene: (p3) mutante com src=\"//host\" reprova com external-url (relativa ao protocolo)"
+    else record_fail "scene: (p3) mutante" "esperado rc 1 protocol-relative, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  else record_fail "scene: (p3)" "mutação não aplicada: a âncora </head> não casou 1 vez no index3d.html"; fi
+  # (p4) as exceções valem pelo HOST, não pelo prefixo: loopback e [::1] passam; 127.0.0.1.evil.example reprova
+  _scene3d_viewer_copy okv
+  if _scene3d_mutate "${sc}/viewer/index3d.html" "${sb}/okv/index3d.html" '</head>' '  <!-- http://127.0.0.1:1/x http://[::1]/y http://localhost:2/z -->
+</head>'; then
+    _scene3d_vc "${sb}/okv"; local rc_ok="${rc}"
+    _scene3d_mutate "${sb}/okv/index3d.html" "${sb}/okv/index3d.tmp" 'http://localhost:2/z' 'http://127.0.0.1.evil.example/z' && mv "${sb}/okv/index3d.tmp" "${sb}/okv/index3d.html"
+    _scene3d_vc "${sb}/okv"
+    if [ "${rc_ok}" = "0" ] && [ "${rc}" = "1" ] && grep -q "127.0.0.1.evil.example" <<< "${out}"; then record_pass "scene: (p4) loopback e [::1] passam; 127.0.0.1.evil.example reprova (o host decide, não o prefixo)"
+    else record_fail "scene: (p4)" "loopback rc=${rc_ok}, evil rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  else record_fail "scene: (p4)" "mutação não aplicada: a âncora </head> não casou 1 vez no index3d.html"; fi
+  # (p5) não mediu é rc 2, nunca «ok»: pasta sem o scene3d.js
+  mkdir -p "${sb}/emptyv"; _scene3d_vc "${sb}/emptyv"
+  if [ "${rc}" = "2" ] && grep -q 'NOT MEASURED' <<< "${out}"; then record_pass "scene: (p5) pasta sem scene3d.js sai rc 2 (não mediu)"
+  else record_fail "scene: (p5)" "rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  # (r3) MUTANTE: o 2D que lê outro valor do parâmetro não avisa a queda do 3D; reprova com 3d-no-fallback no scene.js
+  _scene3d_viewer_copy mutv5
+  if _scene3d_mutate "${sc}/viewer/scene.js" "${sb}/mutv5/scene.js" "get('3d') === 'no-webgl'" "get('3d') === 'sem-webgl'"; then
+    _scene3d_vc "${sb}/mutv5"
+    if [ "${rc}" = "1" ] && grep -q 'viewer-check: 3d-no-fallback scene.js' <<< "${out}"; then record_pass "scene: (r3) mutante do 2D com outro parâmetro reprova com 3d-no-fallback: o 3D e o 2D falam o mesmo parâmetro"
+    else record_fail "scene: (r3) mutante" "esperado rc 1 3d-no-fallback scene.js, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  else record_fail "scene: (r3)" "mutação não aplicada: o parâmetro não casou 1 vez no scene.js"; fi
+  # (t) as rotas do 3D: /3d serve o index3d.html (canvas, não o SVG do 2D) e /scene3d.js serve JavaScript; o MUTANTE sem
+  #     a rota /3d na lista fixa devolve 404
+  if command -v curl >/dev/null 2>&1; then
+    local r3d rjs b3d rmut
+    _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"
+    r3d="$(curl -s -m 5 -o "${sb}/3d.html" -w '%{http_code} %{content_type}' "${u}/3d" || true)"
+    rjs="$(curl -s -m 5 -o /dev/null -w '%{http_code} %{content_type}' "${u}/scene3d.js" || true)"; _sc_srv_down
+    b3d="$(cat "${sb}/3d.html" 2>/dev/null || true)"
+    rm -rf "${sb}/mutroute"; mkdir -p "${sb}/mutroute"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutroute/"
+    if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutroute/scene_server.py" '    "/3d": ("index3d.html", "text/html; charset=utf-8"),
+' ''; then
+      _sc_srv_up "${sb}/mutroute/scene_server.py"; u="$(cat "${sb}/url")"; rmut="$(_sc_code "${u}/3d")"; _sc_srv_down
+      if [[ "${r3d}" == "200 text/html"* ]] && [[ "${rjs}" == "200 text/javascript"* ]] && grep -q 'id="gl"' <<< "${b3d}" && ! grep -q 'id="floor"' <<< "${b3d}" && [ "${rmut}" = "404" ]; then
+        record_pass "scene: (t) /3d serve o canvas do 3D e /scene3d.js serve JavaScript; o mutante sem a rota devolve 404"
+      else record_fail "scene: (t)" "/3d=«${r3d}» /scene3d.js=«${rjs}» mutante=«${rmut}»"; fi
+    else record_fail "scene: (t)" "mutação não aplicada: a rota /3d não casou 1 vez no scene_server.py"; fi
+  else record_skip "scene: (t) curl ausente, as rotas do 3D não foram medidas"; fi
   # (r2) o fallback MEDIDO num navegador headless sem WebGL (--disable-3d-apis): /3d termina no 2D com o aviso.
   #      O MUTANTE (servidor servindo o scene3d.js sem a queda) não chega ao 2D. Sem navegador na máquina: skip declarado.
   local br=""

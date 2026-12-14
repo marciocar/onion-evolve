@@ -1,20 +1,20 @@
-// scene3d.js: the 3D (WebGL 1, own primitives, no library) viewer of a scene.v1 projection (SAC-1211).
-// Read only, and no state of its own: it GETs /api/scene (rooms, stations, actor titles) and /api/state, and every
-// actor's look comes from the adapter's state function {state, sentence, attention, visual}, the same object the 2D
-// reads. Without WebGL it falls back to the 2D (/). No library and no external URL: rooms, stations and actors are
-// boxes, spheres and cylinders drawn by the two shaders below.
+// scene3d.js: o visor 3D (WebGL 1, primitivas próprias, sem biblioteca) de uma projeção scene.v1 (SAC-1211).
+// Só leitura e sem estado próprio: faz GET em /api/scene (salas, estações, títulos dos atores) e /api/state, e a
+// aparência de cada ator vem da função de estado do adaptador {state, sentence, attention, visual}, o mesmo objeto
+// que o 2D lê. Sem WebGL, cai no 2D (/). Sem biblioteca e sem URL externa: salas, estações e atores são caixas,
+// esferas e cilindros desenhados pelos dois shaders abaixo.
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
   const RAMP = ['#F2A65A', '#F08A7E', '#EF6F9B', '#D46BD8', '#A77BF3', '#6E8CF7', '#4FB3E8', '#3CC7B5', '#5AD177'];
-  const STX = 3.4, ROOMZ = 4.8, PLATE = 3.0;   // station spacing, room spacing, station plate size (world units)
-  const LATE_MS = 60000;                       // the server did not answer for a minute: the dot turns amber
+  const STX = 3.4, ROOMZ = 4.8, PLATE = 3.0;   // espaço entre estações, entre salas e lado do piso da estação (unidades do mundo)
+  const LATE_MS = 60000;                       // o servidor não respondeu por um minuto: o ponto fica âmbar
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let scene = null, state = null, rev = '', lastOk = 0, timer = 0, raf = 0, layout = null;
 
   function fallback2D() { location.replace('/?3d=no-webgl'); }
 
-  // ── WebGL setup: one program, Lambert light from two directions; a missing context or shader means the 2D ──
+  // ── WebGL: um programa, luz Lambert de duas direções; sem contexto ou sem shader, vale o 2D ──
   const canvas = $('gl');
   const gl = canvas.getContext('webgl', { antialias: true, alpha: false }) || canvas.getContext('experimental-webgl');
   if (!gl) { fallback2D(); return; }
@@ -35,7 +35,7 @@
     m: gl.getUniformLocation(prog, 'm'), c: gl.getUniformLocation(prog, 'c') };
   gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
-  // ── primitives: unit cube, low-poly sphere and cylinder, all centered at the origin and 1 unit across ──
+  // ── primitivas: cubo, esfera e cilindro de poucos polígonos, centrados na origem e com 1 unidade de lado ──
   function mesh(pos, nor, idx) {
     const pb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
     const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(nor), gl.STATIC_DRAW);
@@ -71,7 +71,7 @@
   }
   function cylinder(seg = 28) {
     const P = [], N = [], I = [];
-    for (let j = 0; j <= seg; j++) {           // side
+    for (let j = 0; j <= seg; j++) {           // lateral
       const a = (j * 2 * Math.PI) / seg, x = Math.cos(a), z = Math.sin(a);
       P.push(x * 0.5, -0.5, z * 0.5, x * 0.5, 0.5, z * 0.5); N.push(x, 0, z, x, 0, z);
       if (j < seg) { const k = j * 2; I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
@@ -83,7 +83,7 @@
   }
   const M = { cube: cube(), sphere: sphere(), cyl: cylinder() };
 
-  // ── column-major 4x4 matrices (the layout WebGL expects) ──
+  // ── matrizes 4x4 por coluna (o formato que o WebGL espera) ──
   const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };
   const T = (x, y, z) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
   const S = (x, y, z) => new Float32Array([x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0, 0, 0, 0, 1]);
@@ -105,7 +105,7 @@
   const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
 
   let VP = null;
-  const queue = [];   // [mesh, model, rgba]: opaque first, then translucent with depth writes off
+  const queue = [];   // [malha, modelo, rgba]: opacos primeiro, depois translúcidos sem escrever profundidade
   function draw(m, model, rgba) { queue.push([m, model, rgba]); }
   function flush() {
     gl.uniformMatrix4fv(loc.vp, false, VP);
@@ -121,7 +121,7 @@
     queue.length = 0;
   }
 
-  // ── layout: rooms are rows (z), stations are bays along x, actors stand inside their bay ──
+  // ── leiaute: salas são fileiras (z), estações são nichos ao longo de x, atores ficam dentro do nicho ──
   function buildLayout() {
     const rooms = scene.rooms || [], cols = Math.max(1, ...rooms.map(r => (r.stations || []).length));
     const stations = [], byKey = new Map();
@@ -141,21 +141,21 @@
     return { rooms, cols, stations, actors, depth: Math.max(1, rooms.length) };
   }
 
-  // ── the figure per pose, read from the actor's visual: work (bench, tool moving), wave (arm up, waving),
-  //    rest (head bowed), away (translucent), blocked (barrier in front), pass (check above), fail (blinking «!») ──
+  // ── a figura por pose, lida do visual do ator: work (bancada, ferramenta batendo), wave (braço acenando),
+  //    rest (cabeça baixa), away (translúcido), blocked (barreira à frente), pass (visto acima), fail («!» piscando) ──
   function drawActor(p, a, t, old) {
     const v = a.visual || {}, pose = v.pose || 'away', col = rgb(v.color), alpha = (pose === 'away' ? 0.35 : 1) * (old ? 0.45 : 1);
     const at = (x, y, z) => T(p.x + x, y, p.z + z), c4 = (c, al = alpha) => [c[0], c[1], c[2], al];
     const still = reduced.matches;
-    draw(M.cyl, chain(at(0, 0.14, 0), S(0.9, 0.04, 0.9)), c4(col, 0.9 * (old ? 0.5 : 1)));                    // status lamp under the feet
+    draw(M.cyl, chain(at(0, 0.14, 0), S(0.9, 0.04, 0.9)), c4(col, 0.9 * (old ? 0.5 : 1)));                    // lâmpada de estado sob os pés
     if (a.attention) draw(M.cyl, chain(at(0, 0.13, 0), S(1.25, 0.02, 1.25)), [0.19, 0.82, 0.35, still ? 0.55 : 0.35 + 0.25 * Math.sin(t * 3)]);
     const bow = pose === 'rest' ? 1 : 0, lean = pose === 'work' ? 0.18 : pose === 'rest' ? -0.05 : 0;
-    draw(M.cube, chain(at(0, 0.28, 0), S(0.36, 0.26, 0.26)), c4(mix(col, [0.15, 0.15, 0.17], 0.55)));          // legs
-    draw(M.cube, chain(at(0, 0.41, 0), RX(lean), T(0, 0.27, 0), S(0.46, 0.54 - 0.06 * bow, 0.3)), c4(col));     // body
+    draw(M.cube, chain(at(0, 0.28, 0), S(0.36, 0.26, 0.26)), c4(mix(col, [0.15, 0.15, 0.17], 0.55)));          // pernas
+    draw(M.cube, chain(at(0, 0.41, 0), RX(lean), T(0, 0.27, 0), S(0.46, 0.54 - 0.06 * bow, 0.3)), c4(col));     // corpo
     draw(M.sphere, chain(at(0, 0.41, 0), RX(lean + 0.35 * bow), T(0, 0.74 - 0.04 * bow, 0.02), S(0.4, 0.4, 0.4)), c4(mix(col, [1, 1, 1], 0.25)));
     if (pose === 'work') {
       const swing = still ? -0.35 : -0.35 + 0.55 * Math.sin(t * 5);
-      draw(M.cube, chain(at(0, 0.3, 0.55), S(0.95, 0.36, 0.42)), c4([0.36, 0.33, 0.31]));                       // workbench
+      draw(M.cube, chain(at(0, 0.3, 0.55), S(0.95, 0.36, 0.42)), c4([0.36, 0.33, 0.31]));                       // bancada
       draw(M.cube, chain(at(0.26, 0.82, 0.08), RZ(swing), RY(-0.9), T(0.26, 0, 0), S(0.52, 0.09, 0.09)), c4(col));
       draw(M.cube, chain(at(0.26, 0.82, 0.08), RZ(swing), RY(-0.9), T(0.54, 0, 0), S(0.16, 0.16, 0.16)), c4([0.95, 0.95, 0.95]));
     }
@@ -197,9 +197,9 @@
     layout.rooms.forEach((room, ri) => draw(M.cube, chain(T(0, -0.06, ri * ROOMZ), S(width + 0.4, 0.1, ROOMZ - 0.5)), [0.17, 0.17, 0.19, 1]));
     for (const s of layout.stations) {
       const c = rgb(s.color);
-      draw(M.cube, chain(T(s.x, 0.05, s.z), S(PLATE, 0.1, PLATE)), [...mix([0.17, 0.17, 0.19], c, 0.22), 1]);   // the bay floor: identity tint
-      draw(M.cube, chain(T(s.x, 0.4, s.z - PLATE / 2 + 0.05), S(PLATE, 0.7, 0.1)), [...mix([0.2, 0.2, 0.22], c, 0.75), 1]);  // back wall
-      draw(M.cube, chain(T(s.x - PLATE / 2 + 0.05, 0.25, s.z), S(0.1, 0.4, PLATE)), [...mix([0.2, 0.2, 0.22], c, 0.5), 1]);  // side rail
+      draw(M.cube, chain(T(s.x, 0.05, s.z), S(PLATE, 0.1, PLATE)), [...mix([0.17, 0.17, 0.19], c, 0.22), 1]);   // piso do nicho: tinta de identidade
+      draw(M.cube, chain(T(s.x, 0.4, s.z - PLATE / 2 + 0.05), S(PLATE, 0.7, 0.1)), [...mix([0.2, 0.2, 0.22], c, 0.75), 1]);  // parede do fundo
+      draw(M.cube, chain(T(s.x - PLATE / 2 + 0.05, 0.25, s.z), S(0.1, 0.4, PLATE)), [...mix([0.2, 0.2, 0.22], c, 0.5), 1]);  // mureta lateral
     }
     const byId = new Map(((state && state.actors) || []).map(a => [a.id, a]));
     for (const p of layout.actors) { const a = byId.get(p.id); if (a) drawActor(p, a, t, old); }
@@ -209,7 +209,7 @@
   }
   const redraw = () => { if (!raf) raf = requestAnimationFrame(frame); };
 
-  // ── HTML labels projected over the canvas: focusable, read by screen readers, open the same panel as the 2D ──
+  // ── rótulos HTML projetados sobre o canvas: focáveis, lidos pelo leitor de tela, abrem o mesmo painel do 2D ──
   function project(x, y, z, w, h) {
     const v = [x, y, z, 1], o = [0, 0, 0, 0];
     for (let r = 0; r < 4; r++) o[r] = VP[r] * v[0] + VP[4 + r] * v[1] + VP[8 + r] * v[2] + VP[12 + r] * v[3];
@@ -245,7 +245,7 @@
     }
   }
 
-  // ── the same header as the 2D: «Sua vez» first, the live dot names the late source ──
+  // ── o mesmo cabeçalho do 2D: «Sua vez» primeiro, o ponto ao vivo nomeia a fonte atrasada ──
   const fmtTime = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—'; };
   function renderHeader() {
     const mine = ((state && state.actors) || []).filter(a => a.attention);
@@ -301,7 +301,7 @@
   $('panel-close').addEventListener('click', closePanel);
   $('yourmove').addEventListener('click', () => { const ul = $('movelist'), open = ul.hidden; ul.hidden = !open; $('yourmove').setAttribute('aria-expanded', String(open)); });
 
-  // conditional polling: 4 s with the tab visible, 30 s hidden; the server answers {same:true} when nothing changed
+  // polling condicional: 4 s com a aba visível, 30 s oculta; o servidor responde {same:true} quando nada mudou
   async function getJSON(url) { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }
   async function poll() {
     try {

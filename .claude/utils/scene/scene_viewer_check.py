@@ -1,22 +1,23 @@
 #!/usr/bin/env python3
-"""scene_viewer_check.py: static guard of the scene viewers (SAC-1211).
+"""scene_viewer_check.py: guarda estática dos visores da cena (SAC-1211).
 
-Usage:
-  python3 -I scene_viewer_check.py [<viewer-dir>]      (default: viewer/ next to this file)
+Uso:
+  python3 -I scene_viewer_check.py [<pasta-do-viewer>]      (padrão: viewer/ ao lado deste arquivo)
 
-Rules (each one has a case and a mutant in run_scene_selftests):
-  external-url     no http(s) URL outside loopback in viewer/ (*.html, *.js, *.css), and no protocol-relative
-                   src/href/url()/import: the viewer never depends on an external service (no CDN). The only
-                   accepted non-loopback URL is the SVG XML namespace, an identifier the browser never fetches.
-  3d-own-state     scene3d.js reads the scene only through /api/scene and /api/state (one fetch, inside getJSON),
-                   keeps no store of its own (no storage, socket or dynamic import) and never derives an actor's look
-                   from anything but the adapter's state function: no scene.states, binding, stale_after or measured
-                   class names, and the pose comes from the actor's visual.
-  3d-no-fallback   scene3d.js falls back to the 2D (location.replace to /?3d=no-webgl) when WebGL is missing.
-                   This is the static half; the bench also measures it in a headless browser when one exists.
+Regras (cada uma tem caso e mutante em run_scene_selftests):
+  external-url     nenhuma URL http(s) fora do loopback em viewer/ (*.html, *.js, *.css), e nenhum src/href/url()/import
+                   relativo ao protocolo («//host»): o visor nunca depende de serviço externo (nada de CDN). A única URL
+                   aceita fora do loopback é o namespace XML do SVG, um identificador que o navegador nunca busca.
+  3d-own-state     o scene3d.js lê a cena só por /api/scene e /api/state (um fetch, dentro do getJSON), não guarda estado
+                   próprio (storage, socket ou import dinâmico) e nunca deriva a aparência do ator de outra coisa que não a
+                   função de estado do adaptador: nada de scene.states, binding, stale_after ou nomes de classe medida, e a
+                   pose vem do visual do ator.
+  3d-no-fallback   o scene3d.js cai no 2D (location.replace para /?3d=no-webgl) quando falta WebGL, e o 2D (scene.js) lê
+                   esse mesmo parâmetro para avisar. Esta é a metade estática; a bancada também mede a queda num navegador
+                   headless quando há um.
 
-Exit codes: 0 clean · 1 at least one defect (one line per defect: «viewer-check: <code> <file>: <message>») ·
-2 could not measure (viewer dir or scene3d.js missing).
+Saída: 0 limpo · 1 ao menos um defeito (uma linha por defeito: «viewer-check: <código> <arquivo>: <mensagem>», em inglês,
+contrato de máquina) · 2 não mediu (pasta, scene3d.js ou scene.js ausente, ou arquivo ilegível).
 """
 import os
 import re
@@ -24,7 +25,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOOPBACK = {"127.0.0.1", "localhost", "[::1]"}
-NAMESPACES = {"http://www.w3.org/2000/svg"}   # identifiers, never fetched
+NAMESPACES = {"http://www.w3.org/2000/svg"}   # identificadores, nunca buscados
 URL_RE = re.compile(r"https?://[^\s'\"`)<>]+", re.I)
 PROTO_RELATIVE_RE = re.compile(r"""(?:\b(?:src|href|action)\s*=\s*["']?|url\(\s*["']?|\bfrom\s*["']|import\(\s*["'])//""", re.I)
 FORBIDDEN_3D = [
@@ -37,6 +38,7 @@ FORBIDDEN_3D = [
 ]
 FALLBACK_CALL = "if (!gl) { fallback2D(); return; }"
 FALLBACK_TARGET = "location.replace('/?3d=no-webgl')"
+FALLBACK_ANNOUNCE = "get('3d') === 'no-webgl'"   # o 2D lê o MESMO parâmetro que o 3D manda
 
 
 def host_of(url):
@@ -76,13 +78,17 @@ def check(viewer):
         defects.append(("3d-own-state", "scene3d.js", "the pose is not read from the actor's visual"))
     if src.count(FALLBACK_CALL) != 1 or FALLBACK_TARGET not in src:
         defects.append(("3d-no-fallback", "scene3d.js", f"missing {FALLBACK_CALL!r} with fallback2D doing {FALLBACK_TARGET}"))
+    with open(os.path.join(viewer, "scene.js"), encoding="utf-8") as fh:
+        js2d = fh.read()
+    if FALLBACK_ANNOUNCE not in js2d or "mode-note" not in js2d:
+        defects.append(("3d-no-fallback", "scene.js", f"the 2D does not read {FALLBACK_ANNOUNCE!r} to announce the fallback"))
     return defects
 
 
 def main(argv):
     viewer = argv[0] if argv else os.path.join(HERE, "viewer")
-    if not os.path.isdir(viewer) or not os.path.isfile(os.path.join(viewer, "scene3d.js")):
-        print(f"viewer-check: NOT MEASURED: {viewer} has no scene3d.js", file=sys.stderr)
+    if not all(os.path.isfile(os.path.join(viewer, n)) for n in ("scene3d.js", "scene.js")):
+        print(f"viewer-check: NOT MEASURED: {viewer} has no scene3d.js or scene.js", file=sys.stderr)
         return 2
     try:
         defects = check(viewer)
