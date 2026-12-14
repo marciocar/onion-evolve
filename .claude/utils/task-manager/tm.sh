@@ -23,7 +23,8 @@
 # Os verbos são os ids do vocabulário de interface.md §Capacidades.
 #
 # Saída: JSON em stdout · erros em pt-BR em stderr · rc 0 ok, 1 erro do provedor (HTTP, GraphQL com
-# `errors`, entidade não achada), 2 uso/configuração (inclusive provider sem executável).
+# `errors`, entidade não achada) ou recusa do portão de busca do item.create (JSON com "gate": "create-search"),
+# 2 uso/configuração (inclusive provider sem executável) ou LACUNA da busca.
 #
 # Provider: `env-check.sh --provider` (ambiente primeiro, depois o .env). Nunca troca de provider por
 # conta própria: provider sem executável sai com exit 2 nomeando o que falta.

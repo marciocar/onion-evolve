@@ -133,6 +133,10 @@ def search_tm(kind, exe, terms, gaps):
             raise RuntimeError(f"search.query «{t}» não devolveu JSON")
         if not isinstance(data, dict):
             raise RuntimeError(f"search.query «{t}» devolveu JSON que não é objeto")
+        if data.get("truncated"):
+            # o executável parou no teto de páginas (o clickup.py no SEARCH_MAX_PAGES): o duplicado pode estar
+            # depois do corte, então busca cortada é busca incompleta, nunca «zero candidatos»
+            raise RuntimeError(f"search.query «{t}» veio cortada (truncated): o executável parou no teto de páginas")
         for h in (data.get("issues") or data.get("tasks") or []):
             n = norm_hit(h)
             if n["id"]:
@@ -158,7 +162,14 @@ def search_graphs(terms, gaps):
     if inside.returncode != 0:
         gaps.append("grafos: o diretório de trabalho não é repo git; os grafos não foram buscados")
         return []
-    ls = subprocess.run(["git", "-C", root, "ls-files", "*.kg.yaml"], capture_output=True, text=True, timeout=CALL_TIMEOUT_S)
+    # da RAIZ do repo, como o kg-corpus-grep: o ls-files do cwd não vê o grafo de uma pasta acima (rodar de src/
+    # dava «o repo não tem .kg.yaml», falso, e o --no-match criava sem ninguém ter visto o nó)
+    top = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                         timeout=CALL_TIMEOUT_S)
+    if top.returncode != 0 or not top.stdout.strip():
+        raise RuntimeError(f"git rev-parse --show-toplevel saiu rc {top.returncode}")
+    ls = subprocess.run(["git", "-C", top.stdout.strip(), "ls-files", "*.kg.yaml"], capture_output=True, text=True,
+                        timeout=CALL_TIMEOUT_S)
     if ls.returncode != 0:
         raise RuntimeError(f"git ls-files saiu rc {ls.returncode}")
     if not ls.stdout.strip():
@@ -175,9 +186,15 @@ def _grep_graphs(terms):
     if r.returncode != 0:
         raise RuntimeError(f"kg-corpus-grep saiu rc {r.returncode}: {r.stderr.strip()[:200]}")
     try:
-        hits = json.loads(r.stdout).get("hits") or []
-    except (ValueError, AttributeError):
+        data = json.loads(r.stdout)
+        hits = data.get("hits") or []
+        read = int(data.get("graphs") or 0)
+    except (ValueError, AttributeError, TypeError):
         raise RuntimeError("kg-corpus-grep não devolveu o JSON esperado")
+    if read == 0:
+        # só chegamos aqui com grafo listado: lido zero (arquivo da lista ausente, ilegível) é busca que não houve,
+        # e o kg-corpus-grep devolve isso com rc 0 e hits vazio
+        raise RuntimeError("kg-corpus-grep não leu nenhum grafo do corpus listado")
     need = need_hits(len(terms))
     out = []
     for h in hits:
@@ -188,9 +205,25 @@ def _grep_graphs(terms):
     return sorted(out, key=lambda n: -n["hits"])
 
 
+def corpus_scope():
+    """O corpus de grafos que a busca leu: entra na chave do recibo, para o recibo de um repo não liberar o
+    --no-match em outro (o estado mora em ~/.local/state, que todas as sessões da máquina dividem)."""
+    if os.environ.get("ONION_KG_CORPUS_FILES"):
+        return "files:" + os.environ["ONION_KG_CORPUS_FILES"]
+    root = os.environ.get("ONION_KG_CORPUS_ROOT") or "."
+    try:
+        top = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                             timeout=CALL_TIMEOUT_S)
+        if top.returncode == 0 and top.stdout.strip():
+            return "repo:" + os.path.realpath(top.stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return "dir:" + os.path.realpath(root)
+
+
 def receipt_path(provider, title):
     base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
-    key = hashlib.sha256(f"{provider}\n{fold(title).strip()}".encode()).hexdigest()[:24]
+    key = hashlib.sha256(f"{provider}\n{corpus_scope()}\n{fold(title).strip()}".encode()).hexdigest()[:24]
     return os.path.join(base, "onion", "tm-create-search", f"{key}.json")
 
 
