@@ -13,7 +13,8 @@
 #   tm.sh activity.list SAC-65  ·  tm.sh hierarchy.context SAC-65  ·  tm.sh inline.refs SAC-65
 #   tm.sh comment.add SAC-65 "texto em markdown"   (ou --body-file <arquivo>)
 #   tm.sh status.transition SAC-65 <nomeDoEstado|stateId>
-#   tm.sh item.create --title T [--description D] [--project P] [--parent ID]
+#   tm.sh item.create --title T [--description D] [--project P] [--parent ID] (--related <ids> | --no-match "<termos>")
+#     → busca antes de abrir: sem uma das duas flags, busca nos cards e nos grafos e sai rc 1 (create-search-gate.py)
 #   tm.sh item.archive SAC-65 [--dry-run]   (idempotente: já arquivada não chama a mutação)
 #   tm.sh item.unarchive SAC-65 [--dry-run] (desfaz o arquivamento; idempotente)
 #   tm.sh item.list [--state N] [--state-type completed,canceled] [--older-than-days N] [--team KEY] [--project P] [--include-archived] [--with-description] [--limit N]
@@ -69,6 +70,14 @@ fi
 
 if [ $# -eq 0 ]; then
   echo "uso: tm.sh --capabilities | <capability> [args]   (provider ativo: ${provider})" >&2; exit 2
+fi
+
+# Buscar antes de abrir card (SAC-1233): todo item.create passa pelo portão, que busca nos cards e nos grafos e
+# exige --related ou --no-match declarado. Mora aqui, e não num hook, porque o dispatcher é o ponto que TODO
+# chamador atravessa (sessão, script, comando) em todo provedor com executável. Contrato no cabeçalho do portão.
+if [ "$1" = "item.create" ]; then
+  command -v python3 >/dev/null 2>&1 || { echo "tm: python3 ausente — o portão do item.create exige python3" >&2; exit 2; }
+  exec python3 -I -B "${HERE}/create-search-gate.py" "${provider}" "${exe}" "${HERE}/adapters/${provider}.${exe}" "$@"
 fi
 
 if [ "${exe}" = "py" ]; then

@@ -54,7 +54,7 @@ card, 0-3,6%. As leituras com 250 e 775 cards (E_TM_KG_LEITURAS_20261207): o ite
 ## Mapa da interface → executável
 
 ```text
-createTask(input)            → tm.sh item.create --title T [--description D] [--parent KG-n] [--state S] [--priority 0-4] [--project P]
+createTask(input)            → tm.sh item.create --title T [--description D] [--parent KG-n] [--state S] [--priority 0-4] [--project P] (--related <ids> | --no-match "<termos>": portão do tm.sh, README §Buscar antes de abrir card)
 getTask(id)                  → tm.sh item.read KG-n [--lean]
 updateTask(id, patch)        → tm.sh item.update KG-n [--title T] [--description D] [--expected-sha256 SHA]
 listTasks(filter)            → tm.sh item.list [--state N] [--state-type a,b] [--older-than-days N] [--project P] [--with-description] [--limit N]

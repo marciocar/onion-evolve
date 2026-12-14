@@ -102,7 +102,8 @@ interface ITaskManager {
   // ITEM (CRUD)                                  capacidades item.*
   // ═══════════════════════════════════════════════════════════════════════════
 
-  /** item.create — cria uma task (level 'task'). Descrição em Markdown; o adapter converte. */
+  /** item.create — cria uma task (level 'task'). Descrição em Markdown; o adapter converte.
+   *  No executável, o tm.sh exige antes a busca declarada (--related | --no-match): README §Buscar antes de abrir card. */
   createTask(input: CreateTaskInput): Promise<TaskOutput>;
 
   /** item.read — LEITURA COMPLETA por padrão (SAC-116): comentários, atividade, hierarquia, anexos; `--lean` só por flag. DADO (R15.2). */

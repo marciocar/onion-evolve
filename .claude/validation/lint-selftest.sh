@@ -57003,6 +57003,26 @@ run_task_manager_kg_selftests() {
 }
 _family run_task_manager_kg_selftests
 
+# tm.sh item.create + create-search-gate.py (2026-12-14, SAC-1233) — LOCAL, sem rede: «buscar antes de abrir card».
+# A bancada é .claude/validation/task-manager-create-search-bench.py: provider kg num armazém temporário, um grafo num repo
+# git descartável (o cwd) e o recibo num XDG_STATE_HOME temporário; executável falso para busca que falha e para
+# executável sem search.query. Casos: candidato (recusa e lista), sem candidato (pede --no-match), --no-match e --related
+# gravam no corpo, falha fechada; cópia limpa verde e um mutante por cura, o primeiro «sem a busca».
+run_task_manager_create_search_selftests() {
+  local bench="${REPO_ROOT}/.claude/validation/task-manager-create-search-bench.py"
+  [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" ] || { record_fail "task-manager-create-search" "bancada ou create-search-gate.py ausente"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-create-search: python3 ausente"; return; }
+  local out rc n_ok n_cases n_kill n_mut
+  if out="$(cd "${REPO_ROOT}" && env -u KG_TASKS_ROOT -u TASK_MANAGER_PROVIDER timeout 600 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
+  read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-create-search-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "${out}")"
+  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 9 ] && [ "${n_mut}" -ge 8 ]; then
+    record_pass "task-manager-create-search: ${n_ok}/${n_cases} casos verdes pelo tm.sh, cópia limpa verde, ${n_kill}/${n_mut} mutantes mordem"
+  else
+    record_fail "task-manager-create-search: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"
+  fi
+}
+_family run_task_manager_create_search_selftests
+
 # tm.sh + adapters/linear.py (estimate.points, estimate.points_read, due_date.set) e velocity-meter.py (2026-11-08) — OFFLINE:
 # GraphQL FALSO em loopback, medidor pelo tm.sh de verdade. A bancada é .claude/validation/task-manager-velocity-bench.py: casos,
 # CÓPIA LIMPA verde no arranjo dos mutantes, e um mutante por cura. Nenhuma chave real, nenhum .env, nenhuma rede.

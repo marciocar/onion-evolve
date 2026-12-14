@@ -257,7 +257,14 @@ class Fake:
 
 
 # ── rodar o tm.sh como a sessão roda ─────────────────────────────────────────
+GATE_FOOTER = "\n\nRelacionados (busca antes de abrir): BENCH-0"
+
+
 def run(tm_dir, fake, *args, token=TOKEN, stdin=None, extra_env=None):
+    # SAC-1233: o tm.sh recusa o item.create sem --related ou --no-match; esta bancada mede o adapter e declara a
+    # relação com um id fixo (o portão tem a bancada própria, task-manager-create-search-bench.py).
+    if args[:1] == ("item.create",) and "--related" not in args and "--no-match" not in args:
+        args = (*args, "--related", "BENCH-0")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLICKUP_", "TM_", "LINEAR_"))}
     env.update({"TASK_MANAGER_PROVIDER": "clickup", "TM_ENV_FILE": os.path.join(tm_dir, "nao-existe.env"),
                 "TM_CLICKUP_COMMENT_PAGE": str(COMMENT_PAGE), "LC_ALL": "C.UTF-8"})
@@ -360,7 +367,7 @@ def c_create(d, scratch):
     b = posts[0]["body"]
     due = 1794322800000   # 2026-11-10T15:00:00Z
     checks = [
-        (b.get("markdown_content") == "**negrito** e lista" and "markdown_description" not in b, f"campo da descrição: {sorted(b)}"),
+        (b.get("markdown_content") == "**negrito** e lista" + GATE_FOOTER and "markdown_description" not in b, f"campo da descrição: {sorted(b)}"),
         (b.get("priority") == 2 and isinstance(b.get("priority"), int), f"priority={b.get('priority')!r}"),
         (b.get("due_date") == due and b.get("due_date_time") is True, f"due_date={b.get('due_date')!r} flag={b.get('due_date_time')!r}"),
         (b.get("start_date_time") is True and isinstance(b.get("start_date"), int), "start sem ms/flag"),
@@ -368,7 +375,7 @@ def c_create(d, scratch):
         ("tags" not in b, "tags foram no corpo do POST"),
         (sorted(p.rsplit("/", 1)[1] for p in tag_posts) == ["be", "fe"], f"POST de tag: {tag_posts}"),
         (sorted(out["tags"]) == ["be", "fe"], f"tags relidas: {out['tags']}"),
-        (out["due_date"] == str(due) and out["description"] == "**negrito** e lista", f"releitura: due={out['due_date']} desc={out['description']!r}"),
+        (out["due_date"] == str(due) and out["description"] == "**negrito** e lista" + GATE_FOOTER, f"releitura: due={out['due_date']} desc={out['description']!r}"),
     ]
     return "; ".join(m for ok, m in checks if not ok)
 
@@ -612,7 +619,7 @@ MUTANTS = [
 
 def copy_tree(dst):
     os.makedirs(os.path.join(dst, "adapters"))
-    for n in ("tm.sh", "env-check.sh"):
+    for n in ("tm.sh", "env-check.sh", "create-search-gate.py"):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(dst, n))
     shutil.copy2(os.path.join(TM_DIR, "adapters/clickup.py"), os.path.join(dst, "adapters/clickup.py"))
 

@@ -116,6 +116,29 @@ Comando Onion
   Operação executada
 ```
 
+## Buscar antes de abrir card (portão do `item.create`)
+
+Palavra do maestro em 2026-12-14: antes de abrir um card, ver o que já existe nos cards e nos grafos, «não pode ficar
+só na memoria». O `tm.sh` passa todo `item.create` pelo `create-search-gate.py` (SAC-1233):
+
+| Chamada | O que acontece |
+|---|---|
+| sem `--related` e sem `--no-match` | busca com os termos do título nos cards (`search.query` do executável, um termo por vez, com placar) e nos grafos (`kg-corpus-grep --json`); grava o recibo; **rc 1 sempre**, com os candidatos ou pedindo o `--no-match` |
+| `--related <id,id>` | cria e grava «Relacionados (busca antes de abrir): …» no corpo |
+| `--no-match "<termos>"` | com o recibo da busca deste título (24 h), cria e grava «Busca antes de abrir: …» e os candidatos descartados; sem recibo, busca agora e recusa se houver candidato |
+| busca falhou (rede, timeout, rc) | **rc 2**, LACUNA no stderr, nada criado: falha fechada, porque «não consegui buscar» não é «não achei» |
+
+- **Por que no `tm.sh` e não num hook:** o dispatcher é o ponto que todo chamador atravessa (sessão, script, comando)
+  em todo provedor com executável; um hook PreToolUse só veria o Bash do modelo.
+- **Lacunas declaradas, que não bloqueiam:** executável sem `search.query` (só os grafos), repo sem `.kg.yaml` ou
+  instalação sem o `kg-corpus-grep.sh` (só os cards). A lacuna vai no stderr e no corpo do card.
+- **Fora do portão:** `hierarchy.subtask_create` (a mãe é a relação); provedor `none` e provedor sem executável (o
+  `tm.sh` sai rc 2 antes, nada é criado).
+- **Limite:** a busca é por termo, não semântica. Relacionado que não divide palavra com o título não aparece
+  (medido: o SAC-767 para o título do SAC-1231). O mercado (Linear, GitHub) sugere por embeddings e não bloqueia;
+  o bloqueio com escape declarado é escolha nossa, porque o chamador é agente e o conselho falhou.
+- **Bancada:** `.claude/validation/task-manager-create-search-bench.py` (família `run_task_manager_create_search_selftests`).
+
 ## Referências internas
 
 - [Interface ITaskManager](./interface.md)

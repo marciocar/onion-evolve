@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""create-search-gate.py — portão «buscar antes de abrir card» do `tm.sh item.create` (SAC-1233).
+
+Por que existe: palavra do maestro em 2026-12-14, «antes de abrir um card deveria ver que já tem nos cards e backlog,
+por isso temos os grafos e os cards ligados nos grafos», e «não pode ficar só na memoria». Medido no mesmo dia: nada
+buscava antes do item.create (grep por dedup/duplic no tm.sh, nos adapters e nos hooks: zero), e SAC-1229..1231
+nasceram sem ligar os relacionados que existiam.
+
+Onde mora e por quê: no dispatcher `tm.sh`, que todo `item.create` atravessa, de todo chamador (sessão, script,
+comando) e de todo provedor com executável. Um hook PreToolUse só veria o Bash do modelo.
+
+Contrato (o tm.sh chama `create-search-gate.py <provider> <py|sh> <executável> <args do item.create>`):
+  · sem --related e sem --no-match: busca com os termos do título no task manager (o `search.query` do próprio
+    executável, um termo por chamada, com placar) e nos grafos (`kg-corpus-grep.sh --json`). Grava o RECIBO da busca
+    e sai rc 1 SEMPRE: com candidatos, lista id, estado e título; sem candidatos, pede o --no-match com os termos;
+  · --no-match "<termos>": sem recibo fresco deste título, busca agora e, se achar candidato, sai rc 1 (você ainda
+    não o viu). Com recibo (a busca já foi mostrada), cria e grava no corpo «Busca antes de abrir: <termos>» e os
+    candidatos vistos e descartados;
+  · --related <ids>: cria e grava no corpo «Relacionados (busca antes de abrir): <ids>»;
+  · busca que falha (rede, timeout, rc do executável ou do grep) é LACUNA declarada no stderr, nunca zero: FALHA
+    FECHADA, rc 2, nada criado. Criar card não é urgente a ponto de criar às cegas, e com a rede fora o item.create
+    do provedor remoto também falharia;
+  · executável sem `search.query`: só os grafos, e a lacuna vai no stderr e no corpo. Repo sem grafo versionado ou
+    instalação sem o kg-corpus-grep: idem, lacuna declarada que não bloqueia.
+Fora (declarado): `hierarchy.subtask_create`, porque a mãe já é a relação; provedor `none` e provedor sem
+executável, porque o tm.sh sai rc 2 antes (nada é criado); busca semântica (embeddings): a busca é por termo.
+Saída: JSON em stdout (o do provedor quando cria; o do portão quando recusa) · prosa pt-BR em stderr.
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import unicodedata
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KG_GREP = os.path.normpath(os.path.join(HERE, "..", "..", "validation", "kg-corpus-grep.sh"))
+RECEIPT_TTL_S = 24 * 3600
+CALL_TIMEOUT_S = 30
+MAX_TERMS = 5
+MAX_SHOW = 8
+GATE_FLAGS = ("--related", "--no-match")
+STOP = set("""
+a o os as um uma uns umas de do da dos das no na nos nas em ao aos à às por para pra com sem que se e ou mas
+não nao é ser foi como quando onde mais menos já ja até ate entre sobre depois antes isso este esta esse essa
+the and for with from into this that when then not are was have has its card cards core
+""".split())
+ID_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_#./:-]*$")
+
+
+def fold(s):
+    return "".join(c for c in unicodedata.normalize("NFKD", (s or "").lower()) if not unicodedata.combining(c))
+
+
+def terms_of(title):
+    t = re.sub(r"^\s*(\[[^\]]*\]\s*)+", "", title or "")
+    words = re.findall(r"[0-9A-Za-zÀ-ÿ][0-9A-Za-zÀ-ÿ._-]*", t)
+    seen, out = set(), []
+    for w in words:
+        w = w.strip("._-")
+        f = fold(w)
+        if len(f) < 4 or f in STOP or f in seen:
+            continue
+        seen.add(f)
+        out.append(w.lower())
+    # os mais longos discriminam mais; a ordem original desempata
+    out = sorted(out, key=lambda w: -len(w))[:MAX_TERMS]
+    return out
+
+
+def need_hits(n):
+    # medido em 2026-12-14 contra os casos do reforço: com 3 de 5 o SAC-818 (pr-ready, pronto) sumia do SAC-1230;
+    # com 2 de 5 aparece. Relacionado que não divide termo do título (SAC-767 para o SAC-1231) a busca por termo
+    # não acha: lacuna declarada (não é semântica).
+    return 1 if n <= 2 else 2
+
+
+def score(text, terms):
+    # início de palavra, não substring: «abrir» não casa «reabrir»; «grafo» casa «grafos»
+    f = fold(text)
+    return sum(1 for t in terms if re.search(r"(?<![0-9a-z])" + re.escape(fold(t)), f))
+
+
+def die(msg, rc):
+    print(f"tm (busca antes de abrir): {msg}", file=sys.stderr)
+    sys.exit(rc)
+
+
+def run_exe(kind, exe, args):
+    cmd = (["python3", "-I", "-B", exe] if kind == "py" else ["bash", exe]) + args
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=CALL_TIMEOUT_S)
+
+
+def tm_capabilities(kind, exe):
+    try:
+        r = run_exe(kind, exe, ["--capabilities"])
+    except subprocess.TimeoutExpired:
+        return None
+    if r.returncode != 0:
+        return None
+    return set(r.stdout.split())
+
+
+def norm_hit(h):
+    if "identifier" in h:
+        st = h.get("state") or {}
+        return {"id": h.get("identifier"), "state": st.get("name") if isinstance(st, dict) else st, "title": h.get("title", "")}
+    st = h.get("status")
+    if isinstance(st, dict):
+        st = st.get("status") or st.get("name")
+    return {"id": h.get("custom_id") or h.get("id"), "state": st, "title": h.get("name", "")}
+
+
+def search_tm(kind, exe, terms, gaps):
+    caps = tm_capabilities(kind, exe)
+    if caps is None:
+        raise RuntimeError("o executável não respondeu ao --capabilities")
+    if "search.query" not in caps:
+        gaps.append("task manager: o executável não tem search.query; só os grafos foram buscados")
+        return []
+    found = {}
+    for t in terms:
+        try:
+            r = run_exe(kind, exe, ["search.query", t, "--limit", "25"])
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"search.query «{t}» passou de {CALL_TIMEOUT_S}s")
+        if r.returncode != 0:
+            raise RuntimeError(f"search.query «{t}» saiu rc {r.returncode}: {r.stderr.strip()[:200]}")
+        try:
+            data = json.loads(r.stdout)
+        except ValueError:
+            raise RuntimeError(f"search.query «{t}» não devolveu JSON")
+        for h in (data.get("issues") or data.get("tasks") or []):
+            n = norm_hit(h)
+            if n["id"]:
+                found[n["id"]] = n
+    need = need_hits(len(terms))
+    out = []
+    for n in found.values():
+        n["hits"] = score(n["title"], terms)
+        if n["hits"] >= need:
+            out.append(n)
+    return sorted(out, key=lambda n: -n["hits"])
+
+
+def search_graphs(terms, gaps):
+    if not os.path.isfile(KG_GREP):
+        gaps.append("grafos: esta instalação não tem o kg-corpus-grep.sh; os grafos não foram buscados")
+        return []
+    if os.environ.get("ONION_KG_CORPUS_FILES"):   # a lista explícita do kg-corpus-grep dispensa o git
+        return _grep_graphs(terms)
+    root = os.environ.get("ONION_KG_CORPUS_ROOT") or "."   # a mesma raiz que o kg-corpus-grep usa
+    inside = subprocess.run(["git", "-C", root, "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True,
+                            timeout=CALL_TIMEOUT_S)
+    if inside.returncode != 0:
+        gaps.append("grafos: o diretório de trabalho não é repo git; os grafos não foram buscados")
+        return []
+    ls = subprocess.run(["git", "-C", root, "ls-files", "*.kg.yaml"], capture_output=True, text=True, timeout=CALL_TIMEOUT_S)
+    if ls.returncode != 0:
+        raise RuntimeError(f"git ls-files saiu rc {ls.returncode}")
+    if not ls.stdout.strip():
+        gaps.append("grafos: o repo não tem .kg.yaml versionado; os grafos não foram buscados")
+        return []
+    return _grep_graphs(terms)
+
+
+def _grep_graphs(terms):
+    try:
+        r = subprocess.run(["bash", KG_GREP, *terms, "--json"], capture_output=True, text=True, timeout=CALL_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"kg-corpus-grep passou de {CALL_TIMEOUT_S}s")
+    if r.returncode != 0:
+        raise RuntimeError(f"kg-corpus-grep saiu rc {r.returncode}: {r.stderr.strip()[:200]}")
+    try:
+        hits = json.loads(r.stdout).get("hits") or []
+    except ValueError:
+        raise RuntimeError("kg-corpus-grep não devolveu JSON")
+    need = need_hits(len(terms))
+    out = []
+    for h in hits:
+        s = score(f"{h.get('id', '')} {h.get('label', '')}", terms)
+        if s >= need:
+            out.append({"id": f"{h.get('grafo')}#{h.get('id')}", "state": h.get("status"),
+                        "title": (h.get("label") or "")[:140], "hits": s})
+    return sorted(out, key=lambda n: -n["hits"])
+
+
+def receipt_path(provider, title):
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    key = hashlib.sha256(f"{provider}\n{fold(title).strip()}".encode()).hexdigest()[:24]
+    return os.path.join(base, "onion", "tm-create-search", f"{key}.json")
+
+
+def load_receipt(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            r = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    if time.time() - float(r.get("at", 0)) > RECEIPT_TTL_S:
+        return None
+    return r
+
+
+def search(provider, kind, exe, title):
+    terms = terms_of(title)
+    if not terms:
+        die(f"o título «{title}» não tem termo buscável (palavras de 4+ letras fora das vazias); "
+            "escreva um título que diga o assunto", 2)
+    gaps = []
+    try:
+        tm = search_tm(kind, exe, terms, gaps)
+        kg = search_graphs(terms, gaps)
+    except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+        die(f"LACUNA: a busca falhou ({e}). Isto NÃO é «nenhum candidato»: nada foi criado (falha fechada). "
+            "Repita quando a busca voltar.", 2)
+    for g in gaps:
+        print(f"tm (busca antes de abrir): lacuna declarada: {g}", file=sys.stderr)
+    rec = {"title": title, "provider": provider, "terms": terms, "at": time.time(),
+           "task_manager": tm, "graphs": kg, "gaps": gaps}
+    path = receipt_path(provider, title)
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(rec, fh)   # ASCII: título com byte inválido (surrogate) não derruba o recibo
+    return rec
+
+
+def refuse(rec, reason, cure):
+    out = {"gate": "create-search", "created": False, "reason": reason, "terms": rec["terms"],
+           "candidates": {"task_manager": rec["task_manager"][:MAX_SHOW], "graphs": rec["graphs"][:MAX_SHOW]},
+           "gaps": rec["gaps"], "cure": cure}
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    lines = [f"tm (busca antes de abrir): {reason}"]
+    for label, key in (("cards", "task_manager"), ("grafos", "graphs")):
+        for c in rec[key][:MAX_SHOW]:
+            lines.append(f"  [{label}] {c['id']} · {c['state']} · {c['title'][:100]}")
+    lines.append(f"  cura: {cure}")
+    print("\n".join(lines), file=sys.stderr)
+    sys.exit(1)
+
+
+def pop_flag(args, flag):
+    vals, rest, i = [], [], 0
+    while i < len(args):
+        if args[i] == flag:
+            if i + 1 >= len(args) or not args[i + 1].strip():
+                die(f"{flag} exige valor", 2)
+            vals.append(args[i + 1])
+            i += 2
+        else:
+            rest.append(args[i])
+            i += 1
+    return vals, rest
+
+
+def opt_value(args, name):
+    for i, a in enumerate(args[:-1]):
+        if a == name:
+            return i, args[i + 1]
+    return None, None
+
+
+def with_footer(args, footer):
+    i, desc = opt_value(args, "--description")
+    if i is None:
+        return args + ["--description", footer]
+    args = list(args)
+    args[i + 1] = (desc.rstrip() + "\n\n" + footer) if desc.strip() else footer
+    return args
+
+
+def fmt(cands):
+    return ", ".join(f"{c['id']} ({c['state']})" for c in cands)
+
+
+def main():
+    if len(sys.argv) < 4:
+        die("uso interno: create-search-gate.py <provider> <py|sh> <executável> item.create [args]", 2)
+    provider, kind, exe = sys.argv[1:4]
+    args = sys.argv[4:]
+    if not args or args[0] != "item.create":
+        die("o portão só serve o item.create", 2)
+    args = args[1:]
+    related, args = pop_flag(args, "--related")
+    no_match, args = pop_flag(args, "--no-match")
+    _, title = opt_value(args, "--title")
+    if not title or title.startswith("--"):
+        # sem título o executável dá o uso; o portão não tem o que buscar
+        os.execvp(*_exec(kind, exe, ["item.create", *args]))
+    if related:
+        ids = [x for v in related for x in re.split(r"[,\s]+", v) if x]
+        bad = [x for x in ids if not ID_OK.match(x)]
+        if not ids or bad:
+            die(f"--related com id inválido: {', '.join(bad) or '(vazio)'} (ids do task manager ou grafo#nó, separados por vírgula)", 2)
+        footer = f"Relacionados (busca antes de abrir): {', '.join(ids)}"
+        if no_match:
+            footer += f"\nBusca antes de abrir: {no_match[0]}"
+        os.execvp(*_exec(kind, exe, ["item.create", *with_footer(args, footer)]))
+    if no_match:
+        rec = load_receipt(receipt_path(provider, title))
+        seen_before = rec is not None
+        if not seen_before:
+            rec = search(provider, kind, exe, title)
+        cands = rec["task_manager"] + rec["graphs"]
+        if cands and not seen_before:
+            refuse(rec, f"--no-match sem ter visto a busca: há {len(cands)} candidato(s) que você ainda não viu",
+                   f'leia os candidatos; relacionado → --related <ids>; nenhum é o mesmo → repita o MESMO comando com --no-match (o recibo desta busca vale {RECEIPT_TTL_S // 3600} h)')
+        footer = f"Busca antes de abrir: {no_match[0]} (termos do título: {', '.join(rec['terms'])}; task manager e grafos)"
+        if cands:
+            footer += f"\nCandidatos vistos e descartados: {fmt(cands[:MAX_SHOW])}"
+        for g in rec["gaps"]:
+            footer += f"\nLacuna da busca: {g}"
+        os.execvp(*_exec(kind, exe, ["item.create", *with_footer(args, footer)]))
+    rec = search(provider, kind, exe, title)
+    n_tm, n_kg = len(rec["task_manager"]), len(rec["graphs"])
+    terms = " ".join(rec["terms"])
+    if n_tm or n_kg:
+        refuse(rec, f"achei {n_tm} card(s) e {n_kg} nó(s) parecidos com o título",
+               f'é o mesmo card → não abra, comente nele; relacionado → --related <id,id>; nenhum serve → --no-match "{terms}"')
+    refuse(rec, "nenhum candidato nos cards nem nos grafos; a busca tem de ser declarada no card",
+           f'repita com --no-match "{terms}" (grava a busca no corpo)')
+
+
+def _exec(kind, exe, args):
+    cmd = (["python3", "-I", "-B", exe] if kind == "py" else ["bash", exe]) + args
+    return cmd[0], cmd
+
+
+if __name__ == "__main__":
+    main()
