@@ -10,8 +10,8 @@ tags:
   - orchestration
   - sessions
   - baton
-version: "1.2.0"
-updated: "2026-11-24"
+version: "1.3.0"
+updated: "2026-12-14"
 related_commands:
   - /meta:decide
   - /meta:backlog
@@ -150,7 +150,8 @@ ficou 5 h ocioso com carga abaixo de 3 e backlog cheio. Palavra do maestro, verb
 maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
 
 1. Todo disparo do `/loop` do `/meta:baton` roda `bash .claude/validation/baton-pulse.sh . --quiet --last-sha <sha>
-   --self "$CLAUDE_CODE_SESSION_ID"`. Consulta avulsa (`gh`, `ls`, leitura de arquivo) não substitui a batida.
+   --self "$CLAUDE_CODE_SESSION_ID"`. Consulta avulsa (`gh`, `ls`, leitura de arquivo) não substitui a batida. No core, a
+   batida acrescenta `--diary` (SAC-1261): o diário de hora em hora (ver «Diário de hora em hora» abaixo).
 2. Saiu linha `DESPACHAR: <card> …`: a sessão **despacha no mesmo turno** (abre o agente nomeado para o card) ou
    **registra no card por que não despacha** (`bash .claude/utils/task-manager/tm.sh comment.add <card> "não despacho
    porque …"`). Calar não é opção.
@@ -250,6 +251,21 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   `ACTIVE`). A grandeza é **horas ociosas com trabalho pronto** antes e depois da oferta. O nó da fase está no grafo da
   forja (`docs/evolution/research/forge-baton-2026-11/`, core-only).
 
+## Diário de hora em hora (SAC-1261, 2026-12-14)
+
+- **`--diary`.** Pedido do maestro: «quero manter um diario atualizado de hora em hora para usar de treinamento depois».
+  O pulso grava as linhas do próprio `--tsv` num temporário (sem 2ª rodada) e chama o `diary-beat.sh`, que grava **no
+  máximo 1 nó `evidence` por hora UTC, e só com mudança medida**, no grafo do mês `diary-AAAA-MM.kg.yaml`, fora do repo
+  (`${ONION_DIARY_DIR:-~/.local/state/onion/diary}/<instância>/`).
+- **Só campo medido, sem conteúdo**: sha de origin/main, PRs mergeados (o número), decisões novas, PRs abertos por CI,
+  sessões por classe, candidatas a selo, carga e o sha do estado do pulso. O `x_event` segue o núcleo do CloudEvents 1.0
+  (D_KG_EVENT_PROFILE_1030, selada: «A hoje, B no gatilho»).
+- **Varrido antes de gravar**: a mesma varredura de vazamento das portas (`door-leak-scan.sh`, REGRA 106 (Superfície que
+  viaja passa pela varredura de vazamento da publicação)), o contrato (REGRA 99 (caminho de máquina)) e o radar; recusa
+  não troca o grafo e sai numa linha. Falha do diário não muda o rc do pulso. No `--quiet`, «sem mudança» e «hora já
+  gravada» calam. Não combina com `--tsv` nem `--snapshot` (rc 2).
+- O export de treino é a fatia 2: projeção por adapter. Doutrina: `docs/knowledge-base/concepts/hourly-diary.md`.
+
 ## Retrato e alarmes locais (SAC-615, 2026-12-07)
 
 - **`--snapshot`.** Roda o `--tsv` uma vez e grava em `~/.local/state/onion/baton/` (ou `BATON_STATE_DIR`) o
@@ -291,8 +307,9 @@ diretório de estado com gravação, e aí a lente se deriva do caminho.
 
 ## O que este comando NÃO faz
 
-- Não despacha, não atribui e não manda fazer; não acorda `PARKED`; não grava grafo. Estado só com `--record` (o TSV
-  de pulsos), o cache do backlog e o cache do parse dos subagentes, todos fora do repo.
+- Não despacha, não atribui e não manda fazer; não acorda `PARKED`; não grava grafo no repo. Estado só com `--record` (o
+  TSV de pulsos), com `--diary` (o grafo do mês do diário), o cache do backlog e o cache do parse dos subagentes, todos
+  fora do repo.
 - Não lê transcript de sessão: o mtime é `stat`. Lê o de subagente (para o `tool_use` pendente) e guarda o resultado no
   cache do parse. Não lê `.env` nem segredo.
 - Não substitui o [`/meta:decide`](decide.md): o pulso diz quem está parado e com o quê; decidir é lá.

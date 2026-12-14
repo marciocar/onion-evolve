@@ -70341,6 +70341,16 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     [ -n "${sha}" ] && [ "$(printf '%s\n' "${q}" | wc -l)" = 1 ] && grep -q '· sem mudança' <<< "${q}" && [ "$(printf '%s\n' "${d}" | wc -l)" -gt 1 ]; }
   _bpcase "(c) batida sem mudança sai em uma linha no --quiet; com mudança, fala" \
     "if quiet and not changed:" "if False:" _bp_c
+  # (c2) SAC-1261: com --diary, a batida grava o diário a partir do TSV DESTE pulso (o sha do estado no nó é o do --tsv
+  #      na mesma hora) e diz numa linha; sem a chamada ao escritor, nada é gravado
+  _bp_c2() { local d="${sb}/diary$(date +%N)" sha a f; cp "${REPO_ROOT}/.claude/validation/diary-beat.sh" "$(dirname "$1")/diary-beat.sh"
+    sha="$(_bpr "$1" --tsv | awk -F'\t' '$1=="sha"{print $2}')"
+    a="$(ONION_DIARY_DIR="${d}" DIARY_GATES_DIR="${REPO_ROOT}/.claude/validation" DIARY_NOW="${NOW}" _bpr "$1" --quiet --last-sha 0000000000000000 --diary)"
+    f="$(ls "${d}"/*/diary-*.kg.yaml 2>/dev/null | head -1)"
+    BP_WHY="sha=${sha} · arquivo=${f:-nenhum} · $(grep -A2 'Diário de hora em hora' <<< "${a}" | tr '\n' '|' | head -c 300)"
+    [ -n "${sha}" ] && [ -n "${f}" ] && grep -q 'diário: gravado' <<< "${a}" && grep -q "pulse_state_sha: ${sha}" "${f}"; }
+  _bpcase "(c2) --diary grava o nó do diário a partir do TSV do mesmo pulso" \
+    '[ "${_rc}" = 0 ] && _diary_section; ' '' _bp_c2
   # (d) a fila vem SÓ de dono declarado: beta (citada na prosa de D_B, dona de D_D já done) fica sem fila; D_N sai sem sessão
   _bp_d() { local a; a="$(_bpr "$1" --tsv)"; BP_WHY="$(grep -E '^(session.sid-beta|orphan_queue)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
     grep -q "^session${T}sid-beta${T}IDLE_NO_QUEUE${T}beta${T}60${T}0${T}" <<< "${a}" && grep -q "^orphan_queue${T}nobody${T}.*${T}1${T}grafo${T}D_N\$" <<< "${a}"; }
@@ -75190,6 +75200,104 @@ if s.count(o) == 1: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ
   rm -rf "${sb}"
 }
 _family run_market_peek_selftests
+
+# DIÁRIO DE HORA EM HORA (SAC-1261, 2026-12-14). O diary-beat.sh grava o que a batida da batuta MEDIU num grafo por mês,
+# no máximo 1 nó por hora e só com mudança, e passa o grafo candidato pela varredura de vazamento das portas, pelo
+# contrato e pelo radar antes do rename. Cada caso roda uma CÓPIA do escritor (DIARY_GATES_DIR aponta as guardas reais)
+# e o mesmo caso numa cópia mutada; a cópia limpa no mesmo arranjo é o controle positivo.
+run_diary_beat_selftests() {
+  echo ""
+  echo "▸ diary-beat — a batida grava 1 nó por hora com mudança, varrido antes de gravar (SAC-1261)"
+  local sut="${REPO_ROOT}/.claude/validation/diary-beat.sh" gates="${REPO_ROOT}/.claude/validation"
+  [ -f "${sut}" ] || { record_fail "diary-beat: SUT ausente" "${sut}"; return; }
+  command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' >/dev/null 2>&1 \
+    || { record_skip "diary-beat: python3/PyYAML ausentes (SUT não exercido)"; return; }
+  local sb E=1797274800 G=(git -c user.name=bancada -c user.email=bancada@example.invalid -c commit.gpgsign=false)
+  sb="$(TMPDIR=/tmp mktemp -d)"
+  printf 'members:\n  - id: onion-acmeco\n    kind: adopter\n' > "${sb}/m.yaml"
+  _db_repo() {  # $1 = pasta do repo: git com um commit e a ref origin/main nele
+    mkdir -p "$1" && "${G[@]}" -C "$1" init -q && "${G[@]}" -C "$1" commit -q --allow-empty -m init \
+      && "${G[@]}" -C "$1" update-ref refs/remotes/origin/main HEAD
+  }
+  _db_tsv() {  # $1 = arquivo, $2 = classe de CI do PR #7, $3 = «nosha» tira a linha final
+    printf 'kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail\n' > "$1"
+    printf 'session\ts1\tACTIVE\tr\t1\t0\tpeers\tx\npr\t#7\t%s\tfeat/x\t5\t\tdecide-census\tOPEN\n' "$2" >> "$1"
+    printf 'maestro\tseal_candidates\t-\t-\t\t1\tdecide-census\tx\nmeasure\tsessions\tMEASURED\t-\t\t\t-\t—\n' >> "$1"
+    [ "${3:-}" = nosha ] || printf 'sha\t0123456789abcdef\t-\t-\t\t\t-\tchanged\n' >> "$1"
+  }
+  _db_run() {  # $1 = escritor, $2 = repo, $3 = pasta de saída, $4 = tsv, $5 = epoch, resto = args → saída + «rc=N»
+    local w="$1" r="$2" o="$3" t="$4" n="$5" rc=0 out; shift 5
+    out="$(env DIARY_NOW="${n}" DIARY_GATES_DIR="${gates}" LC_ALL=C.UTF-8 bash "${w}" --pulse-tsv "${t}" --repo "${r}" --dir "${o}" "$@" 2>&1)" || rc=$?
+    printf '%s\nrc=%s\n' "${out}" "${rc}"
+  }
+  _db_q() {  # $1 = grafo, $2 = expressão python sobre g (o grafo) e d (os nós do diário) → imprime o valor
+    python3 -I -c 'import sys, yaml
+g = yaml.safe_load(open(sys.argv[1])) if __import__("os").path.exists(sys.argv[1]) else {"nodes": []}
+d = [n for n in g["nodes"] if isinstance(n.get("x_diary"), dict)]
+print(eval(sys.argv[2]))' "$1" "$2" 2>&1
+  }
+  _dbcase() {  # <nome> <OLD> <NEW> <função>: a função recebe o escritor e devolve 0 se o caso vale
+    local name="$1" old="$2" new="$3" fn="$4" rc_i=1 rc_m=1 k="${sb}/k"
+    rm -rf "${k}"; mkdir -p "${k}"; cp "${sut}" "${k}/c.sh"; "${fn}" "${k}/c.sh" && rc_i=0
+    _mutant_clean_control "diary-beat: ${name}" "${rc_i}" "${DB_WHY:-}" || return 0
+    cp "${k}/c.sh" "${k}/m.sh"
+    OLD="${old}" NEW="${new}" python3 -I -c '
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if s.count(o) == 1: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
+' "${k}/m.sh"
+    "${fn}" "${k}/m.sh" && rc_m=0
+    _prove_mutation "diary-beat: ${name} (MUT)" "${k}/c.sh" "${k}/m.sh" "${rc_i}" "${rc_m}"
+  }
+  # (a) a 1ª batida grava: nó com x_event no núcleo do CloudEvents, o sha medido em campo e o grafo em 0600
+  _db_a() { local o="${sb}/oa.$$.$RANDOM" r="${sb}/ra.$RANDOM" a f; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN
+    a="$(_db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml")"; f="${o}/diary-2026-12.kg.yaml"
+    DB_WHY="$(tr '\n' '|' <<< "${a}")"
+    grep -q '^rc=0$' <<< "${a}" && [ "$(stat -c %a "${f}" 2>/dev/null)" = 600 ] \
+      && [ "$(_db_q "${f}" 'd[0]["x_event"].get("specversion")')" = "1.0" ] \
+      && [ "$(_db_q "${f}" 'd[0]["x_diary"]["main_sha"]')" = "$("${G[@]}" -C "${r}" rev-parse HEAD)" ]; }
+  _dbcase "(a) a 1ª batida grava o nó com x_event (specversion 1.0) e o sha medido, em 0600" \
+    "'x_event': {'specversion': '1.0', " "'x_event': {" _db_a
+  # (b) no máximo 1 por hora: a 2ª batida na mesma hora não grava e diz por quê
+  _db_b() { local o="${sb}/ob.$RANDOM" r="${sb}/rb.$RANDOM" a; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN
+    _db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml" >/dev/null; _db_tsv "${sb}/t2.tsv" CI_RED
+    a="$(_db_run "$1" "${r}" "${o}" "${sb}/t2.tsv" "$((E + 600))" --members "${sb}/m.yaml")"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
+    grep -q 'hora já gravada' <<< "${a}" && grep -q '^rc=0$' <<< "${a}" && [ "$(_db_q "${o}/diary-2026-12.kg.yaml" 'len(d)')" = 1 ]; }
+  _dbcase "(b) a mesma hora não grava duas vezes" "if g and any(n.get('id') == node_id" "if False and any(n.get('id') == node_id" _db_b
+  # (c) sem mudança medida, a hora seguinte não grava
+  _db_c() { local o="${sb}/oc.$RANDOM" r="${sb}/rc.$RANDOM" a; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN
+    _db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml" >/dev/null
+    a="$(_db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "$((E + 3600))" --members "${sb}/m.yaml")"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
+    grep -q 'sem mudança' <<< "${a}" && [ "$(_db_q "${o}/diary-2026-12.kg.yaml" 'len(d)')" = 1 ]; }
+  _dbcase "(c) estado igual (impressão digital) não grava" "if prev and prev['x_diary'].get('fingerprint') == fingerprint:" "if False:" _db_c
+  # (d) com mudança: o PR mergeado sai pelo número e a decisão nova pela contagem, desde a entrada anterior
+  _db_d() { local o="${sb}/od.$RANDOM" r="${sb}/rd.$RANDOM" a f; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN
+    _db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml" >/dev/null
+    printf 'nodes:\n  - id: D_X\n    node_type: decision\n' > "${r}/x.kg.yaml"
+    "${G[@]}" -C "${r}" add x.kg.yaml && "${G[@]}" -C "${r}" commit -q -m 'feat: uma decisão (#42)' && "${G[@]}" -C "${r}" update-ref refs/remotes/origin/main HEAD
+    a="$(_db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "$((E + 3600))" --members "${sb}/m.yaml")"; f="${o}/diary-2026-12.kg.yaml"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
+    [ "$(_db_q "${f}" 'd[-1]["x_diary"]["merged_prs"]')" = "[42]" ] && [ "$(_db_q "${f}" 'd[-1]["x_diary"]["decisions_new"]')" = 1 ]; }
+  _dbcase "(d) PR mergeado sai pelo número e decisão nova pela contagem" "re.search(r'\(#(\d+)\)\s*\$', s)" "re.search(r'\(#(\d+)\)XX\$', s)" _db_d
+  # (e) vazamento: o id de um adotante do registro no nó (aqui, como instância) é recusado e o grafo não é trocado
+  _db_e() { local o="${sb}/oe.$RANDOM" r="${sb}/re.$RANDOM/onion-acmeco" a; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN
+    a="$(_db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml")"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
+    grep -q '^rc=1$' <<< "${a}" && grep -q 'RECUSADO pela varredura' <<< "${a}" && ! grep -q 'acmeco' <<< "${a%%rc=*}" \
+      && [ -z "$(ls -A "${o}" 2>/dev/null)" ]; }
+  _dbcase "(e) vazamento recusado pela varredura das portas, sem imprimir o termo e sem gravar" "gate('varredura', leak + [tmp])" "pass" _db_e
+  # (f) TSV sem a linha final sha (pulso parcial) não grava: rc 2
+  _db_f() { local o="${sb}/of.$RANDOM" r="${sb}/rf.$RANDOM" a; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN nosha
+    a="$(_db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml")"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
+    grep -q '^rc=2$' <<< "${a}" && [ ! -e "${o}/diary-2026-12.kg.yaml" ]; }
+  _dbcase "(f) pulso parcial (sem a linha sha) não grava, rc 2" "    die(2, 'TSV do pulso incompleto (sem a linha final sha): não grava sobre medida parcial')" "    pass" _db_f
+  # (g) sem o members.yaml a varredura cai para `home` e o nó DIZ isso (nunca finge sub/word)
+  _db_g() { local o="${sb}/og.$RANDOM" r="${sb}/rg.$RANDOM" a; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN
+    a="$(_db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/ausente.yaml")"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
+    grep -q '^rc=0$' <<< "${a}" && [ "$(_db_q "${o}/diary-2026-12.kg.yaml" 'd[0]["x_diary"]["leak_scan"]')" = home-only ]; }
+  _dbcase "(g) sem registro, a varredura é só home e o nó declara home-only" \
+    "leak_mode = 'sub,word,home' if members and os.path.isfile(members) else 'home-only'" "leak_mode = 'sub,word,home'" _db_g
+  rm -rf "${sb}"
+}
+_family run_diary_beat_selftests
 
 # ENTRADA CRUA DO jq NA FRONTEIRA DE BLOCO (2026-11-22). O jq até 1.8.1 corrompe o caractere UTF-8 multibyte que
 # cruza cada bloco de leitura de ~4 KiB da entrada crua (`-R`, `-Rs`, `-Rsj`): o 'é' depois de 4094 bytes, o emoji

@@ -10,8 +10,8 @@ description: |
 allowed-tools: Read Write Edit Glob Grep Bash(git *) Bash(bash *) Bash(ls *) Bash(cat *) Bash(mkdir *) Bash(touch *) Bash(date *) Bash(find *) Bash(awk *) Bash(grep *) Bash(sort *)
 argument-hint: "create | list [--classification <c>] [--type <t>] [--sharable] | export-sharable [--dry-run] | index | review"
 category: meta
-version: "1.4.0"
-updated: "2026-07-23"
+version: "1.5.0"
+updated: "2026-12-14"
 ---
 
 # 🧅 /meta:diary — Diário de Aprendizado Onion
@@ -258,6 +258,22 @@ auto-reforçante — [ADR work-models §4](../../../docs/knowledge-base/decision
      diário é história; o índice deixa de recomendá-la).
    - **Parcial** → reescrever Signal/Evidence com o estado atual + novo `review_after`.
 4. **Regenerar o índice** (`diary index`).
+
+---
+
+### Gravação de hora em hora (automática, pela batida) — SAC-1261
+
+Desde 2026-12-14 a batida da batuta grava sozinha: `baton-pulse.sh --diary` chama o `diary-beat.sh`, que grava no
+máximo 1 nó `evidence` por hora, só com mudança medida, no grafo do mês `diary-AAAA-MM.kg.yaml`, fora do repo
+(`${ONION_DIARY_DIR:-~/.local/state/onion/diary}/<instância>/`). É o fluxo de **observação medida**; as migalhas deste
+comando seguem para o que pede juízo (decisão, erro, aprendizado). Ver o grafo do mês:
+
+```bash
+ls "${ONION_DIARY_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/onion/diary}"/*/
+bash .claude/validation/kg-radar.sh "<pasta>/diary-$(date -u +%Y-%m).kg.yaml" --integrity --schema
+```
+
+O export de treino é a fatia 2 (projeção por adapter). Doutrina: `docs/knowledge-base/concepts/hourly-diary.md`.
 
 ---
 

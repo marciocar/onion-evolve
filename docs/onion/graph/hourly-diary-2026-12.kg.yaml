@@ -1,0 +1,90 @@
+meta:
+  schema_version: '1'
+  id: hourly-diary-2026-12
+  title: 'Diário de hora em hora (SAC-1261): a batida grava o que mediu, o grafo guarda'
+nodes:
+  - id: Q_HOURLY_DIARY_1214
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    owner: core
+    impact: 4
+    confidence: 0.6
+    label: A batida da batuta consegue manter um diário de hora em hora, medido e sem vazamento, que sirva de material de treino depois?
+    narrative: 'Pedido do maestro em 2026-12-14 (SAC-1261): «quero manter um diario atualizado de hora em hora para usar de treinamento depois». A fatia 1 é só a gravação; o export de treino é a fatia 2, projeção por adapter, depois da rodada dirigida da curadoria.'
+    provenance:
+      source: card SAC-1261 no Linear
+      locator: linear.app/sacola/issue/SAC-1261
+      method: 'testimony: pedido do maestro registrado no card'
+      locality: web
+  - id: E_DIARY_BASELINE_1214
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    valid_from: '2026-12-14'
+    verified_at: '2026-12-14'
+    verified_against: 'safe-count.sh count_files .claude/diary *.md = 143 na origin/main 8df890a0b; grep de type: e classification: no frontmatter; ls por mês'
+    label: 'Linha de base: o /meta:diary tem 143 entradas à mão, a última de 2026-11-12, zero em dezembro e 2 em outubro; o export-sharable só copia para o outbox do co-relay (19 arquivos).'
+    narrative: 'Tipos: 52 learning, 25 decision, 24 error, 24 innovation, 8 observation, 9 reflection. Classificação: 76 public, 66 collective. Por mês: 85 em julho, 23 em agosto, 19 em setembro, 2 em outubro, 13 em novembro. O export-sharable copia o markdown para docs/evolution/outbox/diary, sem varredura nem formato de treino. A entrada à mão não se sustentou.'
+    provenance:
+      source: .claude/diary e docs/evolution/outbox/diary
+      locator: origin/main 8df890a0b
+      method: 'measurement: safe-count.sh e grep do frontmatter'
+      locality: repo
+  - id: C_HOURLY_DIARY_CRITERION_V1
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: 'Critério pré-registrado do SAC-1261 (v1): entradas por dia, % com resultado medido e zero vazamento, medidos em 7 dias depois do merge.'
+    narrative: Registrado antes do código, no refine. Mudar depois de ver o dado é emenda com data e motivo (nó novo com amends), nunca reescrita.
+    x_criterion:
+      id: HOURLY_DIARY
+      version: 1
+      registered_at: '2026-12-14T18:55:00Z'
+      sha256: 689d325bdd110d02d761a9f54ea9198ba2dacb341cf8da242d726fc34ddf95a6
+      text: 'SAC-1261 fatia 1, medido nos 7 dias corridos depois do merge com a batida do core armada com --diary: (a) ENTRADAS POR DIA: ao menos 8 entradas por dia em que a batida rodou em 12 ou mais horas, nunca mais de 1 por hora, e 0 entrada em hora cujo estado medido nao mudou; (b) RESULTADO MEDIDO: 100% das entradas com o resultado em campo de maquina (sha de origin/main, numeros de PR, contagens, rc do pulso), 0% com resultado so em prosa; (c) ZERO VAZAMENTO: door-leak-scan.sh (familias sub, word e home, com o members.yaml) sai 0 em cada diary-AAAA-MM.kg.yaml gerado, e kg-contract-check.sh e kg-radar.sh --integrity --schema saem 0 em cada um. Linha de base medida em 2026-12-14: 0 entradas em dezembro, ultima em 2026-11-12, 2 em outubro inteiro.'
+    provenance:
+      source: refine do SAC-1261
+      locator: linear.app/sacola/issue/SAC-1261
+      method: 'measurement: linha de base medida no mesmo turno'
+      locality: web
+  - id: D_HOURLY_DIARY_SLICE1_1214
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: open
+    owner: core
+    impact: 4
+    confidence: 0.65
+    label: 'Fatia 1 do SAC-1261: a batida grava um nó evidence por hora com mudança, num grafo por mês fora do repo, com x_event nos nomes do núcleo do CloudEvents 1.0, resultado em campo e a varredura das portas antes de gravar; o export de treino é a fatia 2, por adapter.'
+    narrative: 'Desenho do core com as respostas do kg-ssot (fonte = nó no grafo, JSONL é projeção; um grafo por mês; contrato estável para o replay do SAC-896) e da curadoria (o corpus dela cobre gravar, não treinar; risco de vazamento e de autoconfirmação: o rótulo confiável é o resultado medido; opt-in de conteúdo no estilo OpenTelemetry GenAI). Forma do evento: a D_KG_EVENT_PROFILE_1030 está SELADA pelo maestro em 2026-10-30, «A hoje, B no gatilho». O gatilho, pré-registrado no PREREG-AXB.md do kg-ssot (docs/evolution/research/kg-ssot-event-profile-2026-10/PREREG-AXB.md, lido no commit 9ecee72c do repo dele), é 2 adotantes gravando x_event ou 50 nós com x_event num só; este diário o dispara em pouco mais de dois dias. Por isso a gravação já sai na opção A com os nomes do núcleo do CloudEvents 1.0 no x_event (specversion, id, source, type, time, subject), e a migração para o B só acrescenta o alerta, sem mudar a forma. O kg-ssot abriu o SAC-1262 para construir o B depois da versão 4.76.0. Diretriz do maestro de 14/12: «eficiencia e eficácia, manter e seguir padrões, contruir o que é viável e tem valor, usar adapters para consumo externo».'
+    trace: .claude/validation/baton-pulse.sh
+    provenance:
+      source: refine do SAC-1261 e as respostas do kg-ssot e da curadoria repassadas pelo team-lead
+      locator: linear.app/sacola/issue/SAC-1261
+      method: 'measurement: leitura do baton-pulse.sh e do manual do kg-ssot vendorizado'
+      locality: repo
+edges:
+  - from: E_DIARY_BASELINE_1214
+    to: Q_HOURLY_DIARY_1214
+    edge_type: SUPPORTS
+  - from: C_HOURLY_DIARY_CRITERION_V1
+    to: Q_HOURLY_DIARY_1214
+    edge_type: TRACES_TO
+  - from: D_HOURLY_DIARY_SLICE1_1214
+    to: Q_HOURLY_DIARY_1214
+    edge_type: TRACES_TO
+  - from: E_DIARY_BASELINE_1214
+    to: D_HOURLY_DIARY_SLICE1_1214
+    edge_type: SUPPORTS
+external_edges:
+  - from: D_HOURLY_DIARY_SLICE1_1214
+    to: docs/onion/graph/peek-ledger-2026-11.kg.yaml#E_PEEK_AGENT_TRAJECTORY_TRAINING_1214
+    edge_type: TRACES_TO
