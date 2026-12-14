@@ -6,6 +6,10 @@
 # card (proposta do core) × um grafo por repo com flock e sha otimista (proposta da kg-ssot). Este grafo guarda a
 # linha de base, a medição com a frota real e a escolha, gravadas ANTES do código do adapter.
 #
+# Os nós da curadoria (D_ONION_TRACKER_SOURCE_WINDOW_SPLIT_1205 e Q_TRACKER_WINDOW_COMPARISON_2026_12, no repo
+# onion-curation) NÃO entram como external_edges: o gate confere o alvo contra os .kg.yaml rastreados NESTE repo
+# (integrity.dangling-external). A ligação vai por texto conferido (peer-ref-check) no nó.
+#
 # Camada audit (epistêmico).
 meta:
   id: tm-kg-provider-2026-12
@@ -127,6 +131,47 @@ nodes:
       locator: "docs/evolution/research/tm-kg-provider-2026-12/read-bench.py · .claude/validation/task-manager-kg-bench.py (caso inrepo)"
       method: "measurement: comando sobre o kg_store vendorizado"
       locality: "repo"
+  - id: D_TRACKER_WINDOW_VIKUNJA_THEN_SCENE_1214
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    owner: core
+    impact: 4
+    confidence: 0.85
+    verified_at: "2026-12-14"
+    verified_against: "decisão do maestro em 2026-12-14, ~18:15Z a 18:40Z, sobre a comparação da curadoria (Q_TRACKER_WINDOW_COMPARISON_2026_12, onion-curation PR #441, mergeado 17:53Z; conferida por peer-ref-check na origin/main 9ed3d5265 do par)"
+    label: "JANELA dos cards (fonte no grafo): primeiro o Vikunja (onion-vps-vikunja, dona vps-ops, em task.onionevolve.com), depois o visor de cena do core. O Linear é espelho de mão única até a janela nova provar no celular, e então sai."
+    narrative: |-
+      Executa a separação FONTE × JANELA do selo D_ONION_TRACKER_SOURCE_WINDOW_SPLIT_1205 (grafo da curadoria, docs/evolution/research/onion-tracker-choice-2026-11/onion-tracker-choice-2026-11.kg.yaml, status done, conferido por peer-ref-check): a fonte é o provider kg (este grafo, D_TM_KG_TOPOLOGIA_CARD_PARTITION_20261207); esta decisão escolhe a janela.
+      OPÇÕES (a comparação da curadoria, docs/evolution/research/tracker-window-comparison-2026-12/ no onion-curation, 4 candidatas × 7 critérios): (1) It's a Plan, self-host AGPL, pesado na VPS e sem peso quantificado; (2) Linear pago, SaaS fechado, fere a regra de não depender de serviço externo (D_SEM_DEPENDENCIA_DE_SERVICO_EXTERNO_1027); (3) quadro open-source na VPS: Vikunja (AGPL-3.0, um processo com SQLite, ~11 MiB parado, REST, CalDAV e webhook), Kanboard, Plane ou Huly; (4) o visor de cena do core: custo zero, sem dependência, mas só leitura, só localhost e sem celular.
+      ESCOLHA: Vikunja primeiro, porque é o quadro mais leve das candidatas self-host (a VPS é o gargalo), tem API e webhook para a ponte de mão única e dá o celular; o visor de cena depois, como a vista do ecossistema, quando tiver o adaptador kg e o proxy. O Linear vira espelho de mão única durante a sombra de 24 h e até o Vikunja provar no celular, e então sai.
+      DONOS: o repo onion-vps-vikunja é da sessão onion-vps-ops (molde do onion-vps-supabase: app de terceiros que só instalamos e operamos; maestro: «concordo, repo com a vps-ops dona»). A ponte kg→Vikunja é código nosso e fica no core: o acesso do core ao Vikunja será por ADAPTER de janela do task manager (SDAAL, .claude/utils/task-manager/), nunca por chamada direta à API dele. Uma sessão própria para a janela só nasce com gatilho nomeado: a janela virar produto, por exemplo a janela dos adotantes com várias empresas.
+      ENDEREÇO PLANEJADO: task.onionevolve.com, com o Vikunja em 127.0.0.1:3456 (porta medida livre pela vps-ops) e o Caddy no proxy. DNS, vhost e deploy ficam bloqueados (C_VIKUNJA_DEPLOY_BLOCKED_ON_CPU_DISK).
+    provenance:
+      source: "maestro, na sessão do core (relayado pelo team-lead)"
+      locator: "decisão de 2026-12-14, ~18:15Z a 18:40Z; card SAC-881, subtarefa SAC-1257"
+      method: "testimony: decisão do maestro sobre a comparação da curadoria"
+      locality: "pessoa"
+  - id: C_VIKUNJA_DEPLOY_BLOCKED_ON_CPU_DISK
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    owner: onion-vps-ops
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-14"
+    verified_against: "medição da vps-ops relayada pelo team-lead em 2026-12-14: ~0,6 CPU de folga (a hospedagem rouba 60-70% da CPU, SAC-1156) e disco em 97%"
+    label: "O deploy do Vikunja (task.onionevolve.com) está BLOQUEADO: ~0,6 CPU de folga (a hospedagem rouba 60-70%, SAC-1156) e disco em 97%. Solta quando a vps-ops medir folga de CPU e de disco; aí instalação, DNS e vhost são ato do maestro com a vps-ops."
+    narrative: |-
+      GATILHO DE SOLTURA: a vps-ops mede de novo e reporta (1) o roubo de CPU resolvido ou folga suficiente (SAC-1156) e (2) o disco abaixo de 90% depois de limpeza ou expansão. Com os dois, o maestro e a vps-ops instalam o Vikunja em 127.0.0.1:3456, criam o DNS de task.onionevolve.com e o vhost do Caddy.
+      ATÉ LÁ: o repo onion-vps-vikunja existe só com o README; o Linear segue como janela (espelho) e a sombra de 24 h não começa. Nenhuma sessão instala nada por conta própria.
+    provenance:
+      source: "sessão onion-vps-ops, medição relayada pelo team-lead"
+      locator: "card SAC-1156 (CPU roubada) e SAC-881"
+      method: "testimony: medição de outra sessão, não refeita aqui"
+      locality: "host"
 edges:
   - from: E_TM_KG_LEITURAS_20261207
     to: D_TM_KG_TOPOLOGIA_CARD_PARTITION_20261207
@@ -140,3 +185,9 @@ edges:
   - from: E_TM_KG_CATRACA_DUPLA_20261207
     to: D_TM_KG_TOPOLOGIA_CARD_PARTITION_20261207
     edge_type: SUPPORTS
+  - from: D_TM_KG_TOPOLOGIA_CARD_PARTITION_20261207
+    to: D_TRACKER_WINDOW_VIKUNJA_THEN_SCENE_1214
+    edge_type: SUPPORTS
+  - from: C_VIKUNJA_DEPLOY_BLOCKED_ON_CPU_DISK
+    to: D_TRACKER_WINDOW_VIKUNJA_THEN_SCENE_1214
+    edge_type: CONSTRAINS
