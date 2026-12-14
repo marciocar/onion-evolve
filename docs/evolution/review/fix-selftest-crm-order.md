@@ -2,7 +2,8 @@
 branch: fix/selftest-crm-order
 pr: pendente
 date: 2026-12-14
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 11f2b67c757af55bba5febc79eed1ca1e2b4837d65a98d8a20dce58a0a6233fe
+reviewed_code_sha256: cf6122cdaa1411e03c2872b27d49a7ed2fb58ebde87dd5772925405e93a3eb9b
 reviewed_head: 8fe4ebfc0
 findings_total: 2
 findings_real: 2
