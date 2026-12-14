@@ -1208,7 +1208,7 @@ case "${_envadv_p}" in
     else
       _envadv_tip="o tm.sh ainda não tem executável para ${_envadv_p}: o adapter em prosa lê o AMBIENTE — entregue as credenciais por direnv, pass ou o mecanismo de secrets do projeto (/meta:setup-integration)."
     fi ;;
-  *) _envadv_tip="o provider não está resolvido (ausente ou inválido): rode /meta:setup-integration." ;;
+  *) _envadv_tip="o provider não está resolvido (ausente, inválido ou .env ilegível): rode /meta:setup-integration." ;;
 esac
 echo "GUARDA-PRETOOLUSE (.env): ${out} — o conteúdo do .env (os segredos) entraria no contexto e no transcript. Use: 'bash .claude/utils/task-manager/env-check.sh --provider|--check|--get <CHAVE-NÃO-SECRETA>'; ${_envadv_tip} Nunca carregue o .env por source: isso executa o arquivo. Se precisar ver o arquivo, o maestro o abre fora da sessão." >&2
 exit 2
