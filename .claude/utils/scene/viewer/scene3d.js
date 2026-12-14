@@ -14,7 +14,7 @@
 
   function fallback2D(reason = 'no-webgl') { location.replace(`/?3d=${reason}`); }
 
-  // ── WebGL: um programa, luz Lambert de duas direções; sem contexto ou sem shader, vale o 2D ──
+  // ── WebGL: um programa, luz Lambert de duas direções; sem contexto vale o 2D, e o shader falho cai lá com o próprio motivo ──
   const canvas = $('gl');
   const gl = canvas.getContext('webgl', { antialias: true, alpha: false }) || canvas.getContext('experimental-webgl');
   if (!gl) { fallback2D(); return; }
@@ -33,7 +33,7 @@
   const vs = shader(gl.VERTEX_SHADER, VS), fs = shader(gl.FRAGMENT_SHADER, FS);
   const prog = vs && fs && gl.createProgram();
   if (prog) { gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog); }
-  if (!prog || !gl.getProgramParameter(prog, gl.LINK_STATUS)) { fallback2D(); return; }
+  if (!prog || !gl.getProgramParameter(prog, gl.LINK_STATUS)) { fallback2D('shader'); return; }
   gl.useProgram(prog);
   const loc = { p: gl.getAttribLocation(prog, 'p'), n: gl.getAttribLocation(prog, 'n'), vp: gl.getUniformLocation(prog, 'vp'),
     m: gl.getUniformLocation(prog, 'm'), c: gl.getUniformLocation(prog, 'c') };

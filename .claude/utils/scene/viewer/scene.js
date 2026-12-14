@@ -198,12 +198,18 @@
     else if (e.key === 'Escape') { closePanel(); $('movelist').hidden = true; $('yourmove').setAttribute('aria-expanded', 'false'); }
   });
   $('panel-close').addEventListener('click', closePanel);
-  // the 3D falls back here when the browser has no WebGL (scene3d.js): say so instead of offering the link again
+  // the 3D falls back here when the browser has no WebGL, the shader fails or the context is lost (scene3d.js): say
+  // which one instead of offering the link again
   const fell = new URLSearchParams(location.search).get('3d');
-  if (fell === 'no-webgl' || fell === 'context-lost') {
+  const FELL_TEXT = {
+    'no-webgl': '3D indisponível: este navegador não tem WebGL',
+    'shader': '3D indisponível: o WebGL deste navegador não compilou o desenho (shader)',
+    'context-lost': '3D parou: o contexto WebGL foi perdido; ',
+  };
+  if (fell === 'no-webgl' || fell === 'shader' || fell === 'context-lost') {
     const m = $('mode-link'), note = document.createElement('span');
     note.className = 'mode-note'; note.id = 'mode-note';
-    note.textContent = fell === 'context-lost' ? '3D parou: o contexto WebGL foi perdido; ' : '3D indisponível: este navegador não tem WebGL';
+    note.textContent = FELL_TEXT[fell];
     m.replaceWith(note);
     if (fell === 'context-lost') { const again = Object.assign(document.createElement('a'), { href: '/3d', className: 'mode-link', textContent: 'tentar o 3D de novo' }); note.appendChild(again); }
   }

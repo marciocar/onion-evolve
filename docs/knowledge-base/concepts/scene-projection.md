@@ -20,7 +20,7 @@
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211 |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
-| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 14 casos do 3D, de (p) a (t), com 11 mutantes) |
+| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 20 casos do 3D, de (p) a (t), com 20 mutantes, contados da bancada) |
 
 ---
 
@@ -51,7 +51,7 @@ Cinco padrões de valor, colhidos da referência e selados no grafo de dissecaç
 | `adapter_baton_pulse.py <cena> [--tsv F]` | lê o `pulse-latest.tsv` com o cabeçalho conferido contra o `SNAPSHOT_HEADER` do `baton-pulse.sh`; o degradado vem da linha `measure/sessions` do próprio TSV, e um `.meta` de outra rodada (`state_sha` diferente) é ignorado | 0 (medido, degradado, stale ou não medido, no JSON) · 1 recusa de cabeçalho · 2 não mediu |
 | `scene_server.py --scene <cena> \| --demo` | serve o visor em `127.0.0.1` (fixo), recusa Host fora do loopback (403) e todo método que não é GET/HEAD (405) | — |
 | `viewer/` | o 2D em SVG (`/`) e o 3D em WebGL (`/3d`) | — |
-| `scene_viewer_check.py [viewer/]` | guarda estática do visor: `external-url` (nada de http/https fora do loopback, nada de CDN), `3d-own-state` (o 3D só lê `/api/scene` e `/api/state` e tira a pose do `visual` do ator), `3d-no-fallback` (sem WebGL, cai no 2D) | 0 ok · 1 defeito · 2 não mediu |
+| `scene_viewer_check.py [viewer/]` | guarda estática do visor: `external-url` (nada de http(s)/ws(s) fora do loopback, nada de «//host» em src/href/srcset/url()/import, nada de CDN, e nenhum WebSocket/EventSource no 2D), `3d-own-state` (o 3D só lê `/api/scene` e `/api/state` e tira a pose do `visual` do ator), `3d-no-fallback` (sem WebGL, cai no 2D) | 0 ok · 1 defeito · 2 não mediu |
 
 ## ▶️ Como rodar
 
@@ -90,7 +90,12 @@ A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
 - **Sem dado de sessão no repo:** a demo é sintética (`demo-core`, `demo-hub`…). A cena pública
   (`/api/scene`) não leva o binding nem os nomes de repo.
 - **Sem URL externa no visor:** a guarda `external-url` só aceita o loopback e o namespace XML do SVG, que é um
-  identificador e nunca é buscado.
+  identificador e nunca é buscado. O host sai do parse do padrão de URL (WHATWG): nos esquemas especiais a barra
+  invertida vale `/`, então `http://evil.example\@localhost/` vai a `evil.example` e reprova (caso p7, achado do
+  refutador do SAC-1211: antes da cura dava rc 0).
+- **LIMITE da guarda `external-url`:** a guarda pega o descuido textual; a barreira contra serviço externo é o CSP do
+  scene_server. Ficam fora da guarda a URL montada por concatenação, o escape `\2f` em CSS, `https:\/\/` em JS e
+  `href="https:host"`.
 
 ## 🧊 O visor 3D (fatia 2, SAC-1211)
 
@@ -115,7 +120,9 @@ cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
   navegador headless quando acha um (`ONION_SCENE_BROWSER`, depois o `chrome-headless-shell` do Playwright, depois
   `chromium`/`google-chrome` no PATH); sem navegador, o caso (r2) sai como skip declarado e vale só a guarda estática.
   Contexto WebGL perdido (reset da GPU) espera 5 s pela restauração e recarrega; sem ela, cai em `/?3d=context-lost`,
-  e o 2D diz que o 3D parou e oferece tentar de novo. Com o servidor calado por mais de 1 min, o canvas esmaece junto
+  e o 2D diz que o 3D parou e oferece tentar de novo. Shader que não compila ou não liga cai em `/?3d=shader`, e o 2D
+  diz que o WebGL não compilou o desenho, nunca «não tem WebGL» (caso r5; a queda por shader foi lida no código e
+  pela guarda, não provocada num navegador). Com o servidor calado por mais de 1 min, o canvas esmaece junto
   com o ponto âmbar.
 - **Mutante de bind fica no loopback:** o caso (s) sobe o mutante em 127.0.0.2, nunca em 0.0.0.0. Na 1ª versão, três
   suítes interrompidas deixaram mutantes órfãos escutando em 0.0.0.0 (achados pelo revisor do pre-pr e derrubados).
