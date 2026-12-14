@@ -13,8 +13,8 @@
 #   · Read / Grep cujo caminho é um arquivo .env (`.env`, `.env.local`, `.env.prod` …);
 #   · Bash em que um COMANDO QUE LÊ recebe um arquivo .env como argumento, ou `< .env`;
 #   · Bash INANALISÁVEL (aspas desbalanceadas, eval/xargs) que cita um arquivo .env → fechado.
-# ── O QUE PASSA (é o caminho certo, e o veto existe para empurrar para ele) ──────────────────
-#   · `set -a; source .env; set +a` e `. .env` — carregam no AMBIENTE, nada é impresso;
+# ── O QUE PASSA (a guarda não barra; o caminho RECOMENDADO é o env-check.sh e o tm.sh, SAC-1190) ─
+#   · `set -a; source .env; set +a` e `. .env` — carregam no AMBIENTE, nada é impresso; passa, mas EXECUTA o arquivo, e por isso o veto não o recomenda;
 #   · o helper `env-check.sh` (nomes de chave e o provider; `--get` só para chaves NÃO-secretas);
 #   · `test -f .env` / `[ -f .env ]`, `git …` (ls-files, check-ignore, rm --cached), `cp <exemplo> .env`;
 #   · escrita: `>> .env`, `> .env` (quem escreve já tem o valor);

@@ -87,4 +87,4 @@ if [ -f "${ENV_FILE}" ]; then
   fi
 fi
 
-emit "Onion: TASK_MANAGER_PROVIDER ativo = none"
+emit "Onion: TASK_MANAGER_PROVIDER ativo = none (modo offline: nenhuma chamada de API se tenta)"
