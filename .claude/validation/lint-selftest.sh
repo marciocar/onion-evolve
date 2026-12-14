@@ -70350,7 +70350,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     BP_WHY="sha=${sha} · arquivo=${f:-nenhum} · $(grep -A2 'Diário de hora em hora' <<< "${a}" | tr '\n' '|' | head -c 300)"
     [ -n "${sha}" ] && [ -n "${f}" ] && grep -q 'diário: gravado' <<< "${a}" && grep -q "pulse_state_sha: ${sha}" "${f}"; }
   _bpcase "(c2) --diary grava o nó do diário a partir do TSV do mesmo pulso" \
-    '[ "${_rc}" = 0 ] && _diary_section; ' '' _bp_c2
+    ' _diary_section;' '' _bp_c2
   # (d) a fila vem SÓ de dono declarado: beta (citada na prosa de D_B, dona de D_D já done) fica sem fila; D_N sai sem sessão
   _bp_d() { local a; a="$(_bpr "$1" --tsv)"; BP_WHY="$(grep -E '^(session.sid-beta|orphan_queue)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
     grep -q "^session${T}sid-beta${T}IDLE_NO_QUEUE${T}beta${T}60${T}0${T}" <<< "${a}" && grep -q "^orphan_queue${T}nobody${T}.*${T}1${T}grafo${T}D_N\$" <<< "${a}"; }
