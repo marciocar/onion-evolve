@@ -75295,6 +75295,14 @@ if s.count(o) == 1: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ
     grep -q '^rc=0$' <<< "${a}" && [ "$(_db_q "${o}/diary-2026-12.kg.yaml" 'd[0]["x_diary"]["leak_scan"]')" = home-only ]; }
   _dbcase "(g) sem registro, a varredura é só home e o nó declara home-only" \
     "leak_mode = 'sub,word,home' if members and os.path.isfile(members) else 'home-only'" "leak_mode = 'sub,word,home'" _db_g
+  # (h) o perfil do x_event (kg-ssot, 2026-12-14): source é URN, time vai entre aspas no YAML, sem data nem data_base64;
+  #     um source que não é URN nem URL é recusado pelo gate do perfil antes de gravar
+  _db_h() { local o="${sb}/oh.$RANDOM" r="${sb}/rh.$RANDOM" a f; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN
+    a="$(_db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml")"; f="${o}/diary-2026-12.kg.yaml"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
+    grep -q '^rc=0$' <<< "${a}" && grep -q "^      source: urn:onion:baton:hourly$" "${f}" && grep -q "^      time: '2026-12-14T19:00:00Z'$" "${f}" \
+      && [ "$(_db_q "${f}" 'sorted(set(d[0]["x_event"]) & {"data", "data_base64"})')" = "[]" ]; }
+  _dbcase "(h) x_event no perfil: source URN, time entre aspas, sem carga" \
+    "'source': 'urn:onion:baton:hourly'," "'source': '/srv/onion/baton'," _db_h
   rm -rf "${sb}"
 }
 _family run_diary_beat_selftests

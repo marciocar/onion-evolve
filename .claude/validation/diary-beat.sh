@@ -12,7 +12,10 @@
 #   do mês, Q_DIARY_AAAA_MM, que nasce com o grafo. Forma do evento: D_KG_EVENT_PROFILE_1030, SELADA em 2026-10-30
 #   («A hoje, B no gatilho»): `x_event` com os nomes do núcleo do CloudEvents 1.0 (specversion, id, source, type, time,
 #   subject). Este diário dispara o gatilho do B (50 nós com x_event, PREREG-AXB.md do kg-ssot); o B só acrescenta o
-#   alerta, sem mudar a forma.
+#   alerta, sem mudar a forma. Restrições do perfil (kg-ssot, 2026-12-14): `source` é URN, nunca caminho
+#   (urn:onion:baton:hourly); `time` vai entre aspas no YAML (senão vira timestamp); nada de `data` nem `data_base64`
+#   no nó (a carga medida mora em `x_diary`, fora do x_event); extensão do CloudEvents só minúscula alfanumérica até
+#   20 caracteres. O gate do perfil abaixo confere as quatro antes de gravar.
 #   O resultado vai em CAMPO (`x_diary`): sha de origin/main, PRs mergeados (só o número), nós de decisão novos, PRs
 #   abertos por classe de CI, sessões por classe, candidatas a selo, perguntas vivas, carga, sha do estado do pulso e se
 #   as sessões foram medidas. Nada de conteúdo (título de commit, nome ou id de sessão, caminho): o opt-in de conteúdo é
@@ -202,7 +205,7 @@ node = {
     'verified_against': f'baton-pulse.sh --tsv (estado {pulse_sha}) e git da ref {main_ref} ({main_sha[:12]}), lidos na batida de {hour.strftime("%Y-%m-%dT%H:00Z")}',
     'label': label,
     'narrative': 'Entrada automática da batida da batuta (SAC-1261): só campos medidos em x_diary, sem conteúdo; o rótulo é derivado deles.',
-    'x_event': {'specversion': '1.0', 'id': f'{instance}-diary-{hid}', 'source': f'urn:onion:{instance}:baton',
+    'x_event': {'specversion': '1.0', 'id': f'{instance}-diary-{hid}', 'source': 'urn:onion:baton:hourly',
                 'type': 'onion.baton.diary.observation', 'time': now.strftime('%Y-%m-%dT%H:%M:%SZ'), 'subject': f'main/{main_sha[:12]}'},
     'x_diary': xd,
     'provenance': {'source': 'baton-pulse.sh --tsv e git', 'locator': f'estado {pulse_sha} · {main_ref} {main_sha[:12]}',
@@ -219,6 +222,12 @@ if g is None:
 g['nodes'].append(node)
 g.setdefault('edges', []).append({'from': node_id, 'to': q_id, 'edge_type': 'SUPPORTS'})
 
+# o perfil do x_event (kg-ssot, 2026-12-14): núcleo do CloudEvents 1.0, sem carga, extensão no formato da spec
+_core = {'specversion', 'id', 'source', 'type', 'time', 'subject', 'datacontenttype', 'dataschema'}
+_xe = node['x_event']
+_bad = [k for k in _xe if k in ('data', 'data_base64') or (k not in _core and not re.fullmatch(r'[a-z0-9]{1,20}', k))]
+if _bad or not re.fullmatch(r'(urn:[a-z0-9][a-z0-9-]{0,31}:\S+|https?://\S+)', str(_xe.get('source', ''))):
+    die(1, f'RECUSADO pelo perfil do x_event (atributos {_bad or "-"}, source {_xe.get("source")!r}); nada gravado')
 class D(yaml.SafeDumper):
     def increase_indent(self, flow=False, indentless=False): return super().increase_indent(flow, False)
 text = yaml.dump(g, Dumper=D, allow_unicode=True, sort_keys=False, width=100000, default_flow_style=False)
