@@ -8,6 +8,8 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 .capsule.has { border-color: var(--go); }
 .capsule .count { display: inline-block; min-width: 1.6em; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--line); text-align: center; }
 .capsule.has .count { background: var(--go); color: #000; }
+.capsule.has.old { border-color: var(--amber); }
+.capsule.has.old .count { background: var(--amber); }
 .live { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .live .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .live.measured .dot { background: var(--go); }
