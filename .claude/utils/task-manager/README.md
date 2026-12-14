@@ -126,12 +126,13 @@ só na memoria». O `tm.sh` passa todo `item.create` pelo `create-search-gate.py
 | sem `--related` e sem `--no-match` | busca com os termos do título nos cards (`search.query` do executável, um termo por vez, com placar) e nos grafos (`kg-corpus-grep --json`); grava o recibo; **rc 1 sempre**, com os candidatos ou pedindo o `--no-match` |
 | `--related <id,id>` | cria e grava «Relacionados (busca antes de abrir): …» no corpo |
 | `--no-match "<termos>"` | com o recibo da busca deste título (24 h), cria e grava «Busca antes de abrir: …» e os candidatos descartados; sem recibo, busca agora e recusa se houver candidato |
-| busca falhou (rede, timeout, rc, `--capabilities` quebrado, resposta `truncated`, grafo listado e não lido) | **rc 2**, LACUNA no stderr, nada criado: falha fechada, porque «não consegui buscar» não é «não achei» |
+| busca falhou (rede, timeout, rc, `--capabilities` quebrado, resposta `truncated` antes de encher o `--limit`, grafo listado e não lido) | **rc 2**, LACUNA no stderr, nada criado: falha fechada, porque «não consegui buscar» não é «não achei» |
 
 - **Por que no `tm.sh` e não num hook:** o dispatcher é o ponto que todo chamador atravessa (sessão, script, comando)
   em todo provedor com executável; um hook PreToolUse só veria o Bash do modelo.
-- **Lacunas declaradas, que não bloqueiam:** executável sem `search.query` (só os grafos), repo sem `.kg.yaml` ou
-  instalação sem o `kg-corpus-grep.sh` (só os cards). A lacuna vai no stderr e no corpo do card.
+- **Lacunas declaradas, que não bloqueiam:** executável sem `search.query` (só os grafos), repo sem `.kg.yaml` de
+  conhecimento (só vendor, fixture ou material, o mesmo filtro do `kg-corpus-grep`), instalação sem o
+  `kg-corpus-grep.sh` (só os cards) e termo comum que enche os 25 resultados pedidos (só os 25 primeiros vistos). A lacuna vai no stderr e no corpo do card.
 - **Fora do portão:** `hierarchy.subtask_create` (a mãe é a relação); provedor `none` e provedor sem executável (o
   `tm.sh` sai rc 2 antes, nada é criado).
 - **O recibo vale uma criação, neste repo:** a chave é provedor + raiz do repo buscado + título, para o recibo de um
@@ -142,8 +143,9 @@ só na memoria». O `tm.sh` passa todo `item.create` pelo `create-search-gate.py
 - **O `--related` é declaração, não verificação:** o id passa pela forma, não pela existência; a prova é a linha no
   corpo, auditável. Conferir que o id existe é passo seguinte.
 - **Custo:** uma chamada de `search.query` por termo (até 5). No Linear, ~1 s cada; no ClickUp, cada chamada varre a
-  lista inteira (o endpoint não filtra texto), e num workspace grande o teto de 30 s ou o teto de páginas do executável (`truncated`) pode vencer: aí sai rc 2,
-  lacuna. No Linear, cada termo traz até 25 cards: termo muito comum pode deixar o duplicado fora dos 25.
+  lista inteira (o endpoint não filtra texto), e num workspace grande o teto de 30 s ou o teto de páginas do executável (`truncated` com menos de 25 achados) pode
+  vencer: aí sai rc 2, lacuna. Em todo provedor, cada termo traz até 25 cards: termo muito comum pode deixar o
+  duplicado fora dos 25 (lacuna declarada).
 - **Placar:** o termo casa no início de palavra; com 1 ou 2 termos no título basta 1 casado, com 3 ou mais pedem-se 2.
   Título sem palavra de 4+ letras fora das vazias sai rc 2 até com `--no-match`: reescreva o título ou use `--related`.
 - **O rc 1 do `item.create` pode ser a recusa do portão:** diferencie pelo campo `gate` do JSON (`create-search`).
@@ -151,7 +153,8 @@ só na memoria». O `tm.sh` passa todo `item.create` pelo `create-search-gate.py
   (medido: o SAC-767 para o título do SAC-1231). O mercado (Linear, GitHub) sugere por embeddings e não bloqueia;
   o bloqueio com escape declarado é escolha nossa, porque o chamador é agente e o conselho falhou.
 - **Bancada:** `.claude/validation/task-manager-create-search-bench.py` (família `run_task_manager_create_search_selftests`):
-  19 casos e 19 mutantes, cada mutante revertendo uma cura.
+  21 casos e 21 mutantes, cada mutante revertendo uma cura. Sem caso: a falha com rc diferente de zero do
+  `kg-corpus-grep` (a bancada prova o «zero grafos lidos»); fora de git, o recibo vale só para o mesmo diretório.
 
 ## Referências internas
 
