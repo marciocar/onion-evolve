@@ -39533,6 +39533,16 @@ PMC_PY
   _pmc_m9d "${dc}" i9d && ri=0 || ri=1
   sed 's|_msg=(--cleanup=strip -F "${_mm}")|_msg=(-F "${_mm}")|' "${dc}" > "${base}/mut9d"; _pmc_m9d "${base}/mut9d" m9d && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m9d) a conclusão tira o bloco «Conflicts:» do MERGE_MSG, com o commentChar do adotante" "${dc}" "${base}/mut9d" "${ri}" "${rm_}"
+  # (m9e) core.commentChar=auto: o merge grava o bloco com «#», e a conclusão o tira (o auto do commit escolheria outro
+  #       caractere e não tiraria nada: 5ª passada). O mutante tira a fixação do «#».
+  _pmc_m9e() { local t="${base}/vb-$2/a" br mm; _pmc_vb "${vb}" "$2" ok >/dev/null; br="$(git -C "${t}" rev-parse --abbrev-ref HEAD)"
+    git -C "${t}" config core.commentChar auto
+    mm="$(git -C "${t}" rev-parse --path-format=absolute --git-path MERGE_MSG)"; printf '\n# Conflicts:\n#\tdocs/x.md\n' >> "${mm}"
+    bash "$1" "${t}" update pin "${br}" >/dev/null 2>&1 || return 1
+    ! grep -q 'Conflicts' <<< "$(git -C "${t}" log -1 --format=%B)"; }
+  _pmc_m9e "${dc}" i9e && ri=0 || ri=1
+  sed 's|&& _gcc=(-c core.commentChar=.#.)$|\&\& :|' "${dc}" > "${base}/mut9e"; _pmc_m9e "${base}/mut9e" m9e && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m9e) com core.commentChar=auto a conclusão tira o bloco «# Conflicts:» do merge" "${dc}" "${base}/mut9e" "${ri}" "${rm_}"
   # (m18) merge da onion/vendor com arquivo ainda em CONFLITO: o commit durável recusa rc 4 e não grava marcadores
   #       (3ª passada, A2: sem a checagem o `git add` stagearia os marcadores e o commit sairia rc 0). Mutante: if false.
   _pmc_m18() { local r="${base}/m18-$2" rc=0; mkdir -p "${r}/.claude"; git -C "${r}" init -q -b feat

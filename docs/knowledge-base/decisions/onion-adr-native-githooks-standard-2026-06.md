@@ -102,7 +102,8 @@ estratégia** (framework não-npm, mínimo de dependências, dogfood como padrã
    - **PARE com o merge pendente**: o `MERGE_HEAD` fica no `$WORK` (sem farol, o checkout do maestro); conclua ou
      `git merge --abort`, nunca `git checkout <outra>` (sai rc 0 e apaga o merge calado). O `durable-commit.sh` só
      conclui o merge da `onion/vendor` (por sha) sem conflito pendente; merge alheio ou unmerged é exit 4.
-     A conclusão usa o MERGE_MSG do helper com `--cleanup=strip`, que respeita o `core.commentChar` e a tesoura;
+     A conclusão usa o MERGE_MSG do helper com `--cleanup=strip`, com o `core.commentChar` do adotante (no `auto`, o «#» que o
+     merge gravou; o strip explícito anula o `commit.cleanup=scissors`, e a tesoura sai por ser comentário);
      LIMITE: linha da assinatura do adotante que comece com o commentChar também sai da mensagem.
    - **Merge local na default branch é barrado, de propósito**: o pre-merge-commit chama o pre-commit, cuja guarda
      de default branch barra o merge local na `main` (um `git pull` divergente inclusive). É o que a guarda existe

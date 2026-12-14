@@ -215,17 +215,21 @@ _msg=(-m "chore(onion): ${_subj}")
 # exit é 1: a mudança fica aplicada e NÃO commitada na branch dedicada, à vista, para o maestro curar.
 # Concluir o merge do framework: a mensagem é a que o vendor-branch.sh gravou no MERGE_MSG (assunto, assinatura do
 # adotante e a linha da sessão), não a de instalação.
+_gcc=()
 if [ "${_merging}" = 1 ]; then
   _mm="$(git -C "${DEST}" rev-parse --path-format=absolute --git-path MERGE_MSG 2>/dev/null || true)"
-  # --cleanup=strip: depois de um conflito o MERGE_MSG traz o bloco «Conflicts:» comentado. É o git quem limpa,
-  # respeitando o core.commentChar e a tesoura do commit.cleanup=scissors (um awk nosso só conhecia o «#»: 4ª passada
-  # do SAC-1023). LIMITE declarado: linha da assinatura do adotante que COMECE com o commentChar também sai.
+  # --cleanup=strip: depois de um conflito o MERGE_MSG traz o bloco «Conflicts:» comentado, e é o git quem o tira com
+  # o core.commentChar do adotante (um awk nosso só conhecia o «#»: 4ª passada do SAC-1023). O strip explícito anula o
+  # commit.cleanup=scissors; a tesoura sai por ser comentário. Com core.commentChar=auto o merge grava «#», mas o
+  # commit escolheria outro caractere (a mensagem já tem «#») e não tiraria nada: fixa-se o «#» (5ª passada).
+  # LIMITE declarado: linha da assinatura do adotante que COMECE com o commentChar também sai.
   [ -n "${_mm}" ] && [ -s "${_mm}" ] && _msg=(--cleanup=strip -F "${_mm}")
+  [ "$(git -C "${DEST}" config --get core.commentChar 2>/dev/null || true)" = auto ] && _gcc=(-c core.commentChar='#')
 fi
 _nv=(--no-verify)
 [ "${ONION_DURABLE_VERIFY:-0}" = 1 ] && _nv=()
 [ "${_merging}" = 1 ] && _nv=()   # concluir o merge do framework: o gate do alvo roda SEMPRE (SAC-1023)
-_cout="$(git -C "${DEST}" commit "${_nv[@]}" "${_msg[@]}" 2>&1)" \
+_cout="$(git "${_gcc[@]}" -C "${DEST}" commit "${_nv[@]}" "${_msg[@]}" 2>&1)" \
   && { echo "Onion: instalação commitada em ${BR} (durável — imune a descarte de working-tree)$([ "${#_nv[@]}" = 0 ] && echo '; gate do alvo RODOU')."; exit 0; } \
   || { echo "⚠️  commit durável falhou em ${DEST} (${BR})$([ "${#_nv[@]}" = 0 ] && echo ' — o GATE do alvo recusou; a mudança segue aplicada e não commitada nesta branch')." >&2
        printf '%s\n' "${_cout}" | tail -15 | sed 's/^/    /' >&2; exit 1; }
