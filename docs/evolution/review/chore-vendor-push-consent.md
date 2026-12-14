@@ -3,18 +3,18 @@ branch: chore/vendor-push-consent
 pr: pendente
 date: 2026-12-14
 reviewed_diff_sha256: pendente
-reviewed_head: 80e0adbfa
-findings_total: 5
-findings_real: 1
-findings_blocking: 1
-tokens: 53000
-duration_min: 7
-findings_fixed: 1
+reviewed_head: 65617607e
+findings_total: 7
+findings_real: 2
+findings_blocking: 2
+tokens: 72000
+duration_min: 13
+findings_fixed: 2
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: refuter-1218
-nota: "Passada isolada (cópia mktemp, só leitura) sobre 6abc62c47: REPROVADO por 1 achado de texto no nó de evidência, curado em 80e0adbfa (só .kg.yaml). Re-passada do mesmo refutador sobre o delta 80e0adbfa: APPROVED (radar e contrato rc 0, os 4 rc 0 com o registro da branch e rc 1 com o da origin/main). Os achados 2 a 5 são confirmações, sem defeito."
+nota: "Passadas isoladas (cópias mktemp, só leitura): sobre 6abc62c47 REPROVADO (texto do método do nó E, curado em 80e0adbfa; re-passada APPROVED); o contrato do commit no pr-finalize barrou rótulo acima de 280 e método fora da forma canônica, curado em ba4dacf33; passada do delta REPROVOU (a ressalva «depois do merge» caiu do rótulo D), curado em 65617607e; re-passada APPROVED. Limite: o contract-check por arquivo passava já em 80e0adbfa, a cura do método foi medida pelo passo de contrato do pr-finalize (debt.form.pattern.node.provenance.method 2 → 0)."
 ---
 
 # Passada adversarial: `chore/vendor-push-consent`
