@@ -4,18 +4,18 @@ pr: pendente
 date: 2026-12-13
 reviewed_diff_sha256: ba82b2d754c28a1fae60d119163586f5999af46efe561325c594e3e7101199c0
 reviewed_code_sha256: 90de1b04dbbbeb3a12d45403c4ddf5ba1cbe9dd1aa473aea592deb84cc4f4562
-reviewed_head: 61d899277
+reviewed_head: 854d5cc39
 findings_total: 8
 findings_real: 8
 findings_blocking: 2
-tokens: 160000
-duration_min: 72
+tokens: 200000
+duration_min: 81
 findings_fixed: 3
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: refuter-1190c
-nota: "três passadas isoladas, cada uma numa worktree mktemp só leitura, com fixtures e env -i. A 1ª (head 4c5bfbbed) reprovou: o hook dava conselho de credencial para none e para valor inválido; o achado 2 dela (guarda e --set-provider prometiam o tm.sh para todo provider) também foi curado. A 2ª (26651e475) reprovou: o «para conferir» com --check aprovava a credencial só no arquivo, curado com --env-only. A 3ª (61d899277) aprovou: 30 ataques com o rc prometido, bancada 69/0 e 3 mutantes aplicados à mão mortos. tokens e minutos somam a 2ª (75k, 45 min) e a 3ª (85k, 27 min); os da 1ª não foram medidos."
+nota: "três passadas isoladas, cada uma numa worktree mktemp só leitura, com fixtures e env -i. A 1ª (head 4c5bfbbed) reprovou: o hook dava conselho de credencial para none e para valor inválido; o achado 2 dela (guarda e --set-provider prometiam o tm.sh para todo provider) também foi curado. A 2ª (26651e475) reprovou: o «para conferir» com --check aprovava a credencial só no arquivo, curado com --env-only. A 3ª (61d899277) aprovou: 30 ataques com o rc prometido, bancada 69/0 e 3 mutantes aplicados à mão mortos. tokens e minutos somam a 2ª (75k, 45 min) e a 3ª (85k, 27 min); os da 1ª não foram medidos. Uma 4ª passada (40k, 9 min) aprovou o delta 61d899277..854d5cc39, a linha do command-creator sem caminho .claude/ nu (REGRA 74), com o mutante da linha antiga dando 1 HARD no bundle montado."
 ---
 
 # Passada adversarial: `fix/env-advice-read-as-data`
