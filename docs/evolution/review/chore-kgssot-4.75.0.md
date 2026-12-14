@@ -2,7 +2,8 @@
 branch: chore/kgssot-4.75.0
 pr: pendente
 date: 2026-12-13
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: e66aa5139c7673d5d550b2b5319f33c56145ae61948b56f0bbf4e6649165d0cd
+reviewed_code_sha256: f3a93f9bbe25fc35d5a85b6e3c6dba8802b0ae23f3366e6d0843d268368e73c9
 reviewed_head: 2822f7e94
 findings_total: 6
 findings_real: 6
