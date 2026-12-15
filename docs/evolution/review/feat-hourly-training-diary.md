@@ -10,7 +10,7 @@ findings_real: 15
 findings_blocking: 2
 tokens: 0
 duration_min: 0
-findings_fixed: 12
+findings_fixed: 13
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
@@ -41,7 +41,7 @@ A batida da batuta (`baton-pulse.sh --diary`) grava o diário de hora em hora (S
 12. (refutador, LIMITE) O x_diary não grava o «rc do pulso» que o critério cita: o diário só roda com o pulso em rc 0. Declarado na KB.
 13. (refutador, LIMITE) A granularidade do critério é por dia, e a entrada não liga lição por SUPPORTS. Declarado na KB.
 14. (passada do delta) A entrada anterior saía do `ds[-1]`, e com gravação fora de ordem a impressão digital comparava com uma entrada mais velha. Curado: maior `x_event.time`; caso (n), com mutante.
-15. (passada do delta, não bloqueante) O 2º achado da passada do delta, que o team-lead repassou como não bloqueante e sem pedido de cura nesta rodada: LIMITE.
+15. (passada do delta, não bloqueante) O resíduo estava defasado: o reviewed_head antigo, e o pr e o reviewed_diff_sha256 em pendente. Curado no 749340816 (resíduo somado às três passadas, com o reviewed_head da cura), e o carimbo sai do gerador (pr-finalize).
 
 ## Mutantes
 
