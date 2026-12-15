@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/onion/assets/onion-core-hero.svg" alt="Onion Evolve: o método que o seu agente de IA não pula. Produto, engenharia e governança, para Claude Code." width="100%">
+<img src="docs/onion/assets/onion-core-hero.svg" alt="Onion Evolve: método, guardas e memória para o seu agente de IA. Produto, engenharia e governança, para Claude Code." width="100%">
 
 <br>
 
@@ -29,7 +29,7 @@ guardas que **barram** o passo errado, em vez de só aconselhar.
 | O agente diz «pronto» e você confia | Uma regra mede e reprova o que não está |
 | Cada pessoa usa a IA de um jeito | O time inteiro percorre o mesmo ciclo |
 | A sessão caiu e o contexto foi junto | `/catch-up` reconstrói onde você parou |
-| O segredo do `.env` entra na conversa | O gancho barra a leitura antes de ela acontecer |
+| O segredo do `.env` entra na conversa | O gancho barra a leitura direta antes de ela acontecer |
 
 <p align="center"><img src="docs/onion/assets/onion-core-map.svg" alt="Você fala com os comandos, que acionam agentes; as guardas conferem e o grafo guarda as decisões para a próxima sessão" width="100%"></p>
 
@@ -64,32 +64,40 @@ começo?», «qual comando usar para uma correção urgente?».
 Na mesma sessão, aponte para a pasta do projeto, ou para a URL git dele:
 
 ```
-/meta:adopt ~/meu-projeto --dry-run
 /meta:adopt ~/meu-projeto
 ```
 
-O primeiro só mostra o que mudaria. O segundo instala numa branch própria e pede a sua confirmação antes
-de escrever. Funciona em projeto novo, legado ou regulado.
+Ele trabalha numa branch própria (`onion/adopt`), mostra a diferença e espera a sua confirmação antes de
+copiar os arquivos. Funciona em projeto novo, legado ou regulado.
+
+**3. Comece a usar**
+
+Revise a branch `onion/adopt`, integre no seu projeto e abra o `claude` lá dentro. O primeiro comando pode
+ser `/onion`.
 
 ## 🔄 Da ideia ao pull request
 
 ```mermaid
 flowchart LR
   A["💡 /product:collect<br>anota a ideia"] --> B["🔍 /product:refine<br>esclarece"]
-  B --> C["📋 /product:task<br>decompõe"]
-  C --> D["🏗️ /engineer:start<br>contexto e arquitetura"]
+  B --> C["🏗️ /engineer:start<br>contexto e arquitetura"]
+  C --> D["📋 /product:task<br>decompõe"]
   D --> E["⚙️ /engineer:work<br>fase por fase"]
   E --> F["✅ /engineer:pre-pr<br>confere tudo"]
   F --> G["🚀 /engineer:pr<br>abre o PR"]
 ```
 
-Cada etapa deixa um artefato, e você pode parar e retomar em qualquer uma. Quer que ninguém pule etapa,
-nem o agente? `/engineer:cycle` conduz o card inteiro e só avança quando mede o que a etapa anterior
-deveria ter entregado.
+Cada etapa deixa um artefato, e você pode parar e retomar em qualquer uma. Quer
+conduzir o card inteiro sem perder etapa? `/engineer:cycle` mede o que cada uma entregou e recusa avançar
+quando falta. Ele conduz, não tranca: o atalho continua possível, só deixa de ser invisível.
 
-O card mora onde o seu time já trabalha. Linear e ClickUp têm conector executável; Jira, Asana e Zoho
-Projects têm adaptador documentado, que o agente segue pela API. Não usa nenhum? O conector `kg` guarda
-as tarefas em arquivos seus, sem serviço externo.
+O card mora onde o seu time já trabalha:
+
+| Onde ficam as tarefas | Comandos do ciclo | `/engineer:cycle` |
+|---|---|---|
+| Linear, ClickUp | conector executável | funciona |
+| `kg`: arquivos seus, sem serviço externo | conector executável | funciona |
+| Jira, Asana, Zoho Projects | adaptador documentado, que o agente segue pela API | ainda não |
 
 ## 👥 O que muda para cada pessoa
 
@@ -139,13 +147,13 @@ Gera documentação de apoio para ISO 27001, ISO 22301, SOC 2 e PMBOK, com espec
 ## 🛡️ Guardas que dizem não
 
 Instrução o modelo pode esquecer. Um gancho que sai com código 2 impede a ação antes de ela acontecer.
-Esta é a resposta real quando o agente tenta abrir o seu `.env`:
+Esta é a resposta real, abreviada, quando o agente tenta abrir o seu `.env`:
 
 <p align="center"><img src="docs/onion/assets/onion-core-guard.svg" alt="Terminal: o agente tenta ler o arquivo .env e a guarda nega, indicando o caminho seguro" width="100%"></p>
 
 Há guardas também para force-push na branch de produção e para o descarte de trabalho não commitado no
-checkout principal. E o projeto tem {{RULES}} regras de conformidade, {{RULES_HARD}} delas com poder de
-reprovar. Rode todas com um comando:
+checkout principal. E o Onion traz {{RULES}} regras de conformidade, {{RULES_HARD}} delas com poder de
+reprovar. Cada repositório roda as que valem para o papel dele, com um comando:
 
 ```bash
 bash .claude/validation/lint-artifacts.sh
@@ -160,7 +168,7 @@ O mesmo comando serve no seu CI. A lista do que cada regra previne está em
 ## 🧠 Memória que se confere
 
 Decisões, evidências e dúvidas ficam num grafo em YAML, versionado junto com o código. O radar lê o grafo
-e responde, sem gastar tokens, o que está aberto, o que se contradiz e o que envelheceu:
+e responde, sem gastar tokens, o que está aberto, o que se contradiz e o que envelheceu (saída resumida):
 
 <p align="center"><img src="docs/onion/assets/onion-core-radar.svg" alt="Terminal: o radar lista as decisões por peso, o que está em aberto e a integridade do grafo" width="100%"></p>
 
@@ -181,7 +189,7 @@ Comece o seu com `/meta:kg novo minha-investigacao`. O guia é curto:
 | **Agentes** | {{AGENTS}} | Especialistas em revisão, testes, arquitetura, compliance e mais |
 | **Skills** | {{SKILLS}} | Capacidades que o Claude Code ativa sozinho quando cabem |
 | **Bases de conhecimento** | {{KBS}} | Doutrina e padrões que os agentes consultam |
-| **Regras** | {{RULES}} | O que o projeto confere por máquina |
+| **Regras** | {{RULES}} | O que o Onion confere por máquina, conforme o papel do repositório |
 
 Os números saem do próprio repositório a cada publicação: [inventário completo](docs/onion/inventory.md).
 
@@ -234,7 +242,7 @@ já existe sem a sua revisão.
 <details>
 <summary><b>Como recebo as versões novas?</b></summary>
 
-Com `/meta:adopt <projeto> --update`. A atualização chega como um merge do git, e o que você personalizou
+Com `/meta:adopt <projeto> --update`, depois que a branch da adoção já foi integrada. A atualização chega como um merge do git, e o que você personalizou
 aparece como conflito normal, para você resolver.
 </details>
 
@@ -255,8 +263,9 @@ Não. Comece por `/onion` e por um comando do ciclo. Se quiser um caminho só, o
 <details>
 <summary><b>Posso usar na minha empresa?</b></summary>
 
-O código é MIT, que permite uso comercial. A documentação e a doutrina têm licença própria, CC BY-NC 4.0,
-que restringe o uso comercial. Leia as duas antes de redistribuir.
+Pode, inclusive em trabalho que gera receita: o que você constrói com o Onion é seu. O código é MIT. A
+documentação e a doutrina são CC BY-NC 4.0: adapte e cite a origem, mas não as revenda nem as transforme
+em curso ou treinamento pago. O resumo está no [LICENSE-DOCS](LICENSE-DOCS).
 </details>
 
 ## 📚 Para ir mais fundo

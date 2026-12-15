@@ -48081,7 +48081,7 @@ run_door_selftests() {
   local rd rt _r0 _r1 _r2; rd="$(mktemp -d)"; rt="$(mktemp -d)"
   mkdir -p "${rd}/.claude/validation"
   printf '%s\n' '#!/usr/bin/env bash' 'printf "ONION_%s_TOTAL=7\n" COMMANDS AGENTS SKILLS KBS' > "${rd}/.claude/validation/inventory.sh"
-  printf '%s\n' '| 1 | HARD | a |' '| 2 | SOFT | b |' > "${rd}/.claude/validation/lint-rules.md"
+  printf '%s\n' '| 1 | a\|z | HARD | x |' '| 2 | b | SOFT | y |' '' '| 1 | a | source |' > "${rd}/.claude/validation/lint-rules.md"
   : > "${rd}/LICENSE"; printf '<svg/>\n' > "${rt}/hero.svg"
   _rdr() { bash "${REPO_ROOT}/ops/render-door-readme.sh" "${rt}" "${rd}" --slug p --pin abc --role source >/dev/null 2>&1; }
   printf '%s\n' 'n={{COMMANDS}} r={{RULES}} h={{RULES_HARD}} [l](LICENSE)' > "${rt}/README.door.md"
@@ -48094,6 +48094,20 @@ run_door_selftests() {
   if [ "${_r1}" -eq 3 ] && [ "${_r2}" -eq 3 ] && grep -qF 'n=7' "${rd}/README.md"; then
     record_pass "door: (d3) link morto ou marcador sem valor no modelo ⇒ rc 3, e o README anterior fica"
   else record_fail "door: (d3)" "link=${_r1} marcador=${_r2}"; fi
+  # (d4) cada forma de link e a âncora, uma por vez, com o controle bom antes; e a contagem zero.
+  local _l _d4=""
+  printf '%s\n' '# Oi, você' '[a](#oi-você) <img src="LICENSE"> <a href="LICENSE">x</a> [l](LICENSE "t")' > "${rt}/README.door.md"
+  _rdr || _d4="controle"
+  for _l in '<img src="x.png">' "<img src='x.png'>" '<a href="x.md">x</a>' '<source srcset="x.png 2x">' '[l](x.md "t")' '[l](#nao-ha)' '[l](/etc/passwd)' '[l](../x)'; do
+    printf '%s\n' "${_l}" > "${rt}/README.door.md"; _r1=0; _rdr || _r1=$?
+    [ "${_r1}" -eq 3 ] || _d4="${_d4} ${_l}=rc${_r1}"
+  done
+  printf '%s\n' 'ok' > "${rt}/README.door.md"
+  printf '%s\n' '#!/usr/bin/env bash' 'printf "ONION_%s_TOTAL=0\n" COMMANDS AGENTS SKILLS KBS' > "${rd}/.claude/validation/inventory.sh"
+  _r2=0; _rdr || _r2=$?; [ "${_r2}" -eq 3 ] || _d4="${_d4} zero=rc${_r2}"
+  if [ -z "${_d4}" ]; then
+    record_pass "door: (d4) link morto em src, href, srcset, com título, absoluto ou para fora, âncora morta e contagem zero ⇒ rc 3"
+  else record_fail "door: (d4)" "${_d4}"; fi
   rm -rf "${rd}" "${rt}"; unset -f _rdr
   # (e) A MATERIALIZAÇÃO É AUTORITATIVA: arquivo que saiu do manifesto SAI da porta. Sem isto,
   #     `tar -x` sobrepõe sem apagar e a porta segue publicando o que o core parou de enviar —
