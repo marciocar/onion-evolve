@@ -2,8 +2,7 @@
 branch: docs/seal-alexa-voice-door-1215
 pr: 1900
 date: 2026-12-15
-reviewed_diff_sha256: ac1b0f8ba9eec5d8cac434dc00a092c4d43cef78a0779369e0296e4570099b36
-reviewed_code_sha256: 03ba09bc3767addd115c576fa968f35a73b5f29597b4a6306511b33771688022
+reviewed_diff_sha256: pendente
 reviewed_head: 16d5438c9
 findings_total: 8
 findings_real: 8
