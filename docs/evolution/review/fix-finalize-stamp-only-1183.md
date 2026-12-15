@@ -1,6 +1,6 @@
 ---
 branch: fix/finalize-stamp-only-1183
-pr: pendente
+pr: 1902
 date: 2026-12-15
 reviewed_diff_sha256: d81b6a7f7a74880de0275a7e36a45ba1a8c0a17ae9dc1c6ed3583be100958e3b
 reviewed_code_sha256: ca0a9baf37f9cc5c50cd92bfe1e739211ca1cefa84fe2bc52fd88fd87bf23de5
@@ -13,6 +13,7 @@ duration_min: 11
 findings_fixed: 3
 verdict: FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: "general-purpose (Opus 5.5), duas passadas isoladas, só leitura, em cópia mktemp (git archive)"
 nota: "1ª passada no head a36194e7e (diff inteiro, 7 arquivos): 8 achados, 7 reais, 0 bloqueantes, APROVADO. 2ª passada no head 500ea2c3b (o delta das curas, 3 arquivos): 3 achados, 3 reais, 0 bloqueantes, APROVADO. Pré-voo verde nos dois heads antes do refutador (--stamped HEAD rc 0)."
 ---
