@@ -1,0 +1,12 @@
+{
+  "graph": "docs/onion/graph/hourly-diary-2026-12.kg.yaml",
+  "id": "hourly-diary-2026-12",
+  "must": [],
+  "nodes": {
+    "C_HOURLY_DIARY_CRITERION_V1": "53fc456b91d976f132a19fdcceb31752",
+    "D_HOURLY_DIARY_SLICE1_1214": "b28c6059c65b0bb22cb4911dfb43fa28",
+    "E_DIARY_BASELINE_1214": "b2e1e8f929f167236fa118a5a8f5db33",
+    "Q_HOURLY_DIARY_1214": "a7f2deab4d519e501b9e29c92e1c5b5a"
+  },
+  "should": {}
+}
