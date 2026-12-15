@@ -26,14 +26,14 @@
 #                                 de 167 estavam fora, e o checador não as via). O mapa fica FORA do repo, que é público, porque
 #                                 o nome da memória pode contar postura de segurança: --memory-map FILE, ou ONION_MEMORY_MAP, ou
 #                                 ${XDG_STATE_HOME:-~/.local/state}/onion/memory-graph-map.tsv (nome<TAB>id_do_nó, # comenta,
-#                                 permissão 0600). O grafo guarda só `x_memory_count` no nó. Lê SÓ o nome do arquivo e o frontmatter, por
-#                                 linha (parte das memórias tem frontmatter que não é YAML válido); o corpo nunca é decodificado nem julgado. A pasta:
+#                                 permissão 0600). O grafo guarda só `x_memory_count` no nó. Lê SÓ o nome do arquivo e o frontmatter, e
+#                                 parte das memórias tem frontmatter que não é YAML válido; o corpo nunca é decodificado nem julgado. A pasta:
 #                                 --memory-dir DIR, ou ONION_MEMORY_DIR, ou a do Claude Code para o worktree principal
 #                                 (${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<caminho com não-alfanuméricos trocados por ->/memory).
 #                                 Pasta padrão ausente (o CI) → o achado não roda e o checador DIZ isso (stderr; no --summary,
 #                                 «memórias não lidas» na linha); pasta pedida e ausente, ou sem permissão de leitura → rc 2.
-#                                 --no-memory desliga o achado (e recusa junto com --memory-dir). O tipo vale pelo `type:`
-#                                 sem recuo, ou pelo recuado logo dentro de `metadata:`; a caixa não importa; o nome no
+#                                 --no-memory desliga o achado (e recusa junto com --memory-dir). O tipo é o `type`
+#                                 da raiz, ou o filho direto de `metadata`, lido como YAML (por linha se não for YAML válido); a caixa não importa; o nome no
 #                                 mapa pode trazer .md. O mapa é do grafo canônico: com grafo avulso, use --no-memory. A saída
 #                                 detalhada traz nome de memória: é para a máquina local, nunca para log público.
 #   memory-map-missing            a pasta de memória foi lida e o mapa não: lacuna DECLARADA (com quantas memórias de feedback
@@ -46,7 +46,7 @@
 #                                 memory_mechanism, caso (a), sobre o grafo real; no pulso é aviso. Limite: nome escrito em
 #                                 texto (label, id, outro campo) não é visto, porque o CI não tem a lista dos nomes.
 #   memory-unjudged               arquivo da pasta de memória que o checador NÃO conseguiu julgar: ilegível,
-#                                 frontmatter fora de UTF-8 ou sem o 2º --- em 200 linhas, ou `type:` sem valor na linha.
+#                                 frontmatter fora de UTF-8 ou sem o 2º --- em 200 linhas, ou `type` sem valor de texto.
 #   Classe de cada memória (--memory-classes, uma linha TSV por classe), pelo nó que a hospeda, nesta precedência:
 #     superada (nó superseded/refuted) > ja-mecanismo (artifact confirmed/done) > nucleo (rule com x_core_order) >
 #     pode-virar-mecanismo (o resto: question, claim, artifact open, rule fora do núcleo) > sem-no.
@@ -202,25 +202,41 @@ for d in docs:
 def mem_type(path):
     """O tipo pelo frontmatter, em bytes e linha a linha até o 2º --- (o corpo nunca é decodificado nem julgado):
     None = não é memória tipada; "?" = não pude julgar (ver memory-unjudged no cabeçalho)."""
+    lines = []
     try:
         with open(path, "rb") as fh:
             if fh.readline().removeprefix(b"\xef\xbb\xbf").strip() != b"---": return None
-            top, nested, block = None, None, None
             for _ in range(200):
                 raw = fh.readline()
                 if not raw: return "?"
-                line = raw.decode("utf-8")
-                if line.strip() == "---": return top or nested
-                key = re.match(r"[\"']?([A-Za-z_][\w-]*)[\"']?\s*:", line)
-                if key: block = key.group(1)
-                flow = re.match(r"[\"']?metadata[\"']?\s*:\s*\{(?:.*[,{\s])?[\"']?type[\"']?\s*:\s*[\"']?([A-Za-z_-]*)", line)
-                if flow and nested is None: nested = flow.group(1).lower() or "?"
-                m = re.match(r"(\s*)[\"']?type[\"']?\s*:\s*[\"']?([A-Za-z_-]*)", line)
-                if m and not m.group(1) and top is None: top = m.group(2).lower() or "?"
-                elif m and m.group(1) and block == "metadata" and nested is None: nested = m.group(2).lower() or "?"
-            return "?"
+                if raw.strip() == b"---": break
+                lines.append(raw.decode("utf-8"))
+            else: return "?"
     except (OSError, UnicodeDecodeError):
         return "?"
+    def word(v): return (v.strip().lower() or "?") if isinstance(v, str) else "?"
+    try:
+        fm = yaml.load("".join(lines), Loader=yaml.BaseLoader)  # BaseLoader: só texto, lista e mapa
+        if isinstance(fm, dict):
+            if "type" in fm: return word(fm["type"])
+            meta = fm.get("metadata")
+            return word(meta["type"]) if isinstance(meta, dict) and "type" in meta else None
+    except (yaml.YAMLError, ValueError, TypeError, RecursionError):
+        pass
+    # frontmatter que não é YAML válido: por linha; dentro de metadata: vale só o primeiro nível de recuo
+    top, nested, block, depth = None, None, None, None
+    for line in lines:
+        m = re.match(r"(\s*)([A-Za-z_][\w-]*):\s*[\"']?([A-Za-z_-]*)", line)
+        if not m: continue
+        ind, key, val = len(m.group(1)), m.group(2), m.group(3).lower() or "?"
+        if ind == 0:
+            block, depth = key, None
+            if key == "metadata" and "{" in line and nested is None: nested = "?"
+        elif depth is None: depth = ind
+        if key != "type": continue
+        if ind == 0 and top is None: top = val
+        elif block == "metadata" and ind == depth and nested is None: nested = val
+    return top or nested
 mems = []
 if memmode in ("default", "asked"):
     for p in sorted(glob.glob(os.path.join(memdir, "*.md"))):
