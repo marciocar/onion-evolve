@@ -18850,6 +18850,21 @@ run_write_stamp_selftests() {
   bash "${helper}" "${_vs}" --framework f --commit 01234567 --commit-date 2026-12-15 --version onion-v2.3.0-5-g0123456789ab >/dev/null 2>&1 && _ok7f=0
   if [ "${_ok7f}" -eq 1 ]; then record_pass "write-stamp: (7f) pin de 40 hex casa pelos 12 primeiros; pin de 8 hex ⇒ rc 2"
   else record_fail "write-stamp: (7f) tamanho do pin" "$(cat "${_vf}" 2>/dev/null)"; fi
+  # 7g. --derive-version: o rc 0 do derivador da fonte carimba; rc 3 não carimba, não para e diz o motivo; versão de
+  #     outro pin recusa mesmo vinda do derivador; fonte sem derivador = lacuna declarada; com --version = rc 2
+  local _dsrc="${wsb}/fonte" _ok7g="" _o; mkdir -p "${_dsrc}/ops" "${wsb}/fonte-sem"
+  printf '%s\n' '#!/usr/bin/env bash' '[ -z "${STUB_ERR:-}" ] || echo "${STUB_ERR}" >&2' 'printf "%s" "${STUB_OUT:-}"' 'exit "${STUB_RC:-0}"' > "${_dsrc}/ops/onion-describe.sh"
+  _dv_run() { rm -f "${_vf}"; bash "${helper}" "${_vs}" --framework f --commit 0123456789ab --commit-date 2026-12-15 "$@" 2>&1; }
+  _o="$(STUB_OUT=onion-v2.3.0-5-g0123456789ab _dv_run --derive-version "${_dsrc}")" || _ok7g="${_ok7g} rc0"
+  grep -qx 'version: onion-v2.3.0-5-g0123456789ab' "${_vf}" 2>/dev/null && grep -qx 'versão do Onion → derivador rc 0: onion-v2.3.0-5-g0123456789ab' <<< "${_o}" || _ok7g="${_ok7g} carimbo"
+  _o="$(STUB_RC=3 STUB_ERR='porta x ilegível' _dv_run --derive-version "${_dsrc}")" || _ok7g="${_ok7g} rc3-parou"
+  [ -f "${_vf}" ] && ! grep -q '^version:' "${_vf}" && grep -qx 'versão do Onion → derivador rc 3: porta x ilegível' <<< "${_o}" || _ok7g="${_ok7g} motivo"
+  STUB_OUT=onion-v2.3.0-5-gfedcba987654 _dv_run --derive-version "${_dsrc}" >/dev/null && _ok7g="${_ok7g} outro-pin"
+  _o="$(_dv_run --derive-version "${wsb}/fonte-sem")" || _ok7g="${_ok7g} sem-derivador"
+  grep -q 'fonte sem o derivador' <<< "${_o}" || _ok7g="${_ok7g} sem-aviso"
+  _dv_run --derive-version "${_dsrc}" --version onion-v2.3.0-5-g0123456789ab >/dev/null && _ok7g="${_ok7g} as-duas"
+  if [ -z "${_ok7g}" ]; then record_pass "write-stamp: (7g) --derive-version carimba no rc 0, diz o motivo no rc 3 e recusa versão de outro pin"
+  else record_fail "write-stamp: (7g) --derive-version" "falhou:${_ok7g}"; fi
   rm -rf "${wsb}"
 }
 
@@ -23954,7 +23969,7 @@ run_inbound_report_selftests() {
   if grep -q 'emit-inbound-report.sh" "\$SOURCE_ROOT" "\$DEST"' "${REPO_ROOT}/.claude/commands/meta/adopt.md" \
      && ! grep -q '<colar a saída' "${REPO_ROOT}/.claude/commands/meta/adopt.md" \
      && grep -qF -- '--version-line "$VERSION_LINE"' "${REPO_ROOT}/.claude/commands/meta/adopt.md" \
-     && [ "$(grep -cF 'echo "versão do Onion → ${ONION_VERSION_NOTE}"' "${REPO_ROOT}/.claude/commands/meta/adopt.md")" -eq 2 ] \
+     && [ "$(grep -cF -- '--derive-version "$SOURCE_ROOT"' "${REPO_ROOT}/.claude/commands/meta/adopt.md")" -eq 2 ] \
      && grep -qF 'rc=$?; [ "$rc" -eq 4 ] && { echo "PARE (emissor rc 4)" >&2; exit 4; }' \
           <<< "$(grep -A5 'emit-inbound-report.sh" "\$SOURCE_ROOT" "\$DEST"' "${REPO_ROOT}/.claude/commands/meta/adopt.md")"; then
     record_pass "inbound-report: (e) o adopt.md chama o emissor, sem <colar …>, e o rc 4 (PARE) sai antes do commit durável"
