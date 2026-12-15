@@ -7,7 +7,7 @@
 # no piloto e trazida para o core. O pulso da batuta (baton-pulse.sh) o chama a cada batida, como AVISO: o laço testa
 # «de tempos em tempos» sem bloquear ninguém.
 #
-# Onze achados, uma linha TSV cada (classe em inglês, para máquina):
+# Doze achados, uma linha TSV cada (classe em inglês, para máquina):
 #   principle-without-mechanism   rule/policy sem `artifact CONSTRAINS` vindo de artifact confirmed ou done. Um artifact
 #                                 open (mecanismo ainda em PR) não conta; ele sai citado como pendente.
 #   metric-without-recent-measure nó com reverify_every (duração ISO 8601, o campo do contrato: P7D, P2W, P1M) cuja
@@ -27,22 +27,26 @@
 #                                 o nome da memória pode contar postura de segurança: --memory-map FILE, ou ONION_MEMORY_MAP, ou
 #                                 ${XDG_STATE_HOME:-~/.local/state}/onion/memory-graph-map.tsv (nome<TAB>id_do_nó, # comenta,
 #                                 permissão 0600). O grafo guarda só `x_memory_count` no nó. Lê SÓ o nome do arquivo e o frontmatter, por
-#                                 linha (parte das memórias tem frontmatter que não é YAML válido); nunca o corpo. A pasta:
+#                                 linha (parte das memórias tem frontmatter que não é YAML válido); o corpo nunca é decodificado nem julgado. A pasta:
 #                                 --memory-dir DIR, ou ONION_MEMORY_DIR, ou a do Claude Code para o worktree principal
 #                                 (${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<caminho com não-alfanuméricos trocados por ->/memory).
 #                                 Pasta padrão ausente (o CI) → o achado não roda e o checador DIZ isso (stderr; no --summary,
 #                                 «memórias não lidas» na linha); pasta pedida e ausente, ou sem permissão de leitura → rc 2.
 #                                 --no-memory desliga o achado (e recusa junto com --memory-dir). O tipo vale pelo `type:`
 #                                 sem recuo, ou pelo recuado logo dentro de `metadata:`; a caixa não importa; o nome no
-#                                 mapa pode trazer .md.
+#                                 mapa pode trazer .md. O mapa é do grafo canônico: com grafo avulso, use --no-memory. A saída
+#                                 detalhada traz nome de memória: é para a máquina local, nunca para log público.
 #   memory-map-missing            a pasta de memória foi lida e o mapa não: lacuna DECLARADA (com quantas memórias de feedback
 #                                 ficaram sem julgar), nunca zero.
 #   memory-map-dangling           linha do mapa que aponta um nó que o grafo não tem. memory-map-bad-line: linha sem 2 campos.
+#   memory-map-stale              linha do mapa cuja memória não existe mais na pasta (nem nas subpastas, como archive/).
 #   memory-count-drift            o `x_memory_count` do nó difere do número de memórias que o mapa põe nele.
-#   memory-name-in-graph          CATRACA (roda também no CI): nó com `x_memories`, o campo que levava o nome da memória ao
-#                                 repo público. O nome mora no mapa local; o grafo, só a contagem.
-#   memory-unjudged               arquivo da pasta de memória que o checador NÃO conseguiu julgar: não é UTF-8, ou o
-#                                 frontmatter não fecha o 2º --- em 200 linhas (o corpo nunca é lido). Antes, sumia calado.
+#   memory-name-in-graph          CATRACA: campo `x_memor*` em qualquer nível do grafo, salvo `x_memory_count` inteiro >= 0 (o
+#                                 `x_memories` levava o nome ao repo público). Quem REPROVA no CI é a bancada, família
+#                                 memory_mechanism, caso (a), sobre o grafo real; no pulso é aviso. Limite: nome escrito em
+#                                 texto (label, id, outro campo) não é visto, porque o CI não tem a lista dos nomes.
+#   memory-unjudged               arquivo da pasta de memória que o checador NÃO conseguiu julgar: ilegível,
+#                                 frontmatter fora de UTF-8 ou sem o 2º --- em 200 linhas, ou `type:` sem valor na linha.
 #   Classe de cada memória (--memory-classes, uma linha TSV por classe), pelo nó que a hospeda, nesta precedência:
 #     superada (nó superseded/refuted) > ja-mecanismo (artifact confirmed/done) > nucleo (rule com x_core_order) >
 #     pode-virar-mecanismo (o resto: question, claim, artifact open, rule fora do núcleo) > sem-no.
@@ -85,11 +89,11 @@ command -v python3 >/dev/null 2>&1 || { echo "memory-mechanism-check: python3 au
 if [ "${NOMEM}" = "1" ] && [ "${MEMMODE}" = "asked" ]; then echo "memory-mechanism-check: --no-memory e --memory-dir se excluem" >&2; exit 2; fi
 [ "${NOMEM}" = "1" ] && MEMMODE="off"
 if [ "${CLASSES}" = "1" ] && [ "${SUMMARY}" = "1" ]; then echo "memory-mechanism-check: --memory-classes e --summary se excluem" >&2; exit 2; fi
-[ -n "${MEMMAP}" ] || MEMMAP="${ONION_MEMORY_MAP:-${XDG_STATE_HOME:-${HOME}/.local/state}/onion/memory-graph-map.tsv}"
+[ -n "${MEMMAP}" ] || MEMMAP="${ONION_MEMORY_MAP:-${XDG_STATE_HOME:-${HOME:-}/.local/state}/onion/memory-graph-map.tsv}"
 if [ "${MEMMODE}" = "default" ] && [ -n "${ONION_MEMORY_DIR:-}" ]; then MEMDIR="${ONION_MEMORY_DIR}"; MEMMODE="asked"; fi
 if [ "${MEMMODE}" = "default" ]; then
   _main="$(git -C "${ROOT}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && _main="$(dirname "${_main}")" || _main="${ROOT}"
-  MEMDIR="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/projects/$(printf '%s' "${_main}" | sed 's/[^A-Za-z0-9]/-/g')/memory"
+  MEMDIR="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/projects/$(printf '%s' "${_main}" | sed 's/[^A-Za-z0-9]/-/g')/memory"
   [ -d "${MEMDIR}" ] || MEMMODE="absent"
 elif [ "${MEMMODE}" = "asked" ] && [ ! -d "${MEMDIR}" ]; then
   echo "memory-mechanism-check: pasta de memória pedida e ausente: ${MEMDIR} — não julguei" >&2; exit 2
@@ -112,7 +116,7 @@ try:
 except ValueError:
     print(f"memory-mechanism-check: --today inválido: {today_s}", file=sys.stderr); sys.exit(2)
 
-nodes, edges = {}, []
+nodes, edges, docs = {}, [], []
 for p in paths:
     try:
         with open(p, encoding="utf-8") as fh:
@@ -121,6 +125,7 @@ for p in paths:
         print(f"memory-mechanism-check: não li {p}: {exc}", file=sys.stderr); sys.exit(2)
     if not isinstance(d, dict) or not isinstance(d.get("nodes"), list):
         print(f"memory-mechanism-check: {p} sem lista nodes: — não julguei", file=sys.stderr); sys.exit(2)
+    docs.append(d)
     for n in d["nodes"]:
         if isinstance(n, dict) and n.get("id"): nodes[n["id"]] = n
     edges.extend(e for e in (d.get("edges") or []) if isinstance(e, dict))
@@ -182,28 +187,39 @@ for nid, n in nodes.items():
 
 # 4. memória de feedback sem nó: só o nome do arquivo e o frontmatter, lido por linha; o corpo nunca é lido além do 2º ---
 # 4a. catraca: o grafo público nunca leva o nome do arquivo de memória (roda sempre, CI incluso)
-for nid, n in nodes.items():
-    if "x_memories" in n: found.append(("memory-name-in-graph", nid))
+def is_count(v): return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+def name_keys(o, where):
+    """Campos x_memor* em qualquer nível; só x_memory_count inteiro >= 0 é aceito. Devolve o lugar, nunca o valor."""
+    if isinstance(o, dict):
+        here = str(o.get("id") or where)
+        for k, v in o.items():
+            if str(k).lower().startswith("x_memor") and not (k == "x_memory_count" and is_count(v)): yield f"{here}\t{k}"
+            else: yield from name_keys(v, here if o.get("id") else str(k))
+    elif isinstance(o, list):
+        for v in o: yield from name_keys(v, where)
+for d in docs:
+    for v in name_keys(d, "raiz"): found.append(("memory-name-in-graph", v))
 def mem_type(path):
-    """O tipo pelo frontmatter, lido por linha até o 2º --- (o corpo nunca): None = não é memória tipada; 
-    "?" = não pude julgar (não é UTF-8, ou o frontmatter não fecha em 200 linhas)."""
+    """O tipo pelo frontmatter, em bytes e linha a linha até o 2º --- (o corpo nunca é decodificado nem julgado):
+    None = não é memória tipada; "?" = não pude julgar (ver memory-unjudged no cabeçalho)."""
     try:
-        with open(path, encoding="utf-8-sig") as fh:
-            if fh.readline().strip() != "---": return None
+        with open(path, "rb") as fh:
+            if fh.readline().removeprefix(b"\xef\xbb\xbf").strip() != b"---": return None
             top, nested, block = None, None, None
             for _ in range(200):
-                line = fh.readline()
-                if not line: return "?"
+                raw = fh.readline()
+                if not raw: return "?"
+                line = raw.decode("utf-8")
                 if line.strip() == "---": return top or nested
-                key = re.match(r"([A-Za-z_][\w-]*):", line)
+                key = re.match(r"[\"']?([A-Za-z_][\w-]*)[\"']?\s*:", line)
                 if key: block = key.group(1)
-                m = re.match(r"(\s*)type:\s*[\"']?([A-Za-z_-]+)", line)
-                if m and not m.group(1) and top is None: top = m.group(2).lower()
-                elif m and m.group(1) and block == "metadata" and nested is None: nested = m.group(2).lower()
+                flow = re.match(r"[\"']?metadata[\"']?\s*:\s*\{(?:.*[,{\s])?[\"']?type[\"']?\s*:\s*[\"']?([A-Za-z_-]*)", line)
+                if flow and nested is None: nested = flow.group(1).lower() or "?"
+                m = re.match(r"(\s*)[\"']?type[\"']?\s*:\s*[\"']?([A-Za-z_-]*)", line)
+                if m and not m.group(1) and top is None: top = m.group(2).lower() or "?"
+                elif m and m.group(1) and block == "metadata" and nested is None: nested = m.group(2).lower() or "?"
             return "?"
-    except UnicodeDecodeError:
-        return "?"
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return "?"
 mems = []
 if memmode in ("default", "asked"):
@@ -231,8 +247,12 @@ if memmode in ("default", "asked"):
         from collections import Counter
         per = Counter(n for ns in hosted.values() for n in ns)
         for nid, n in nodes.items():
-            want = n.get("x_memory_count") or 0
+            want = n.get("x_memory_count", 0)
+            if not is_count(want): continue  # já acusado pela catraca
             if want != per[nid]: found.append(("memory-count-drift", f"{nid}\tgrafo={want}\tmapa={per[nid]}"))
+        files = {os.path.basename(p)[:-3] for p in glob.glob(os.path.join(memdir, "**", "*.md"), recursive=True)}
+        for slug in hosted:
+            if slug not in files: found.append(("memory-map-stale", slug))
         for slug in mems:
             if slug not in hosted: found.append(("memory-without-node", slug))
 elif memmode == "absent" and not summary and not classes:
@@ -255,7 +275,7 @@ if classes:
 if summary:
     from collections import Counter
     c = Counter(k for k, _ in found)
-    parts = ", ".join(f"{c[k]} {k}" for k in ("principle-without-mechanism", "metric-without-recent-measure", "metric-verified-at-mismatch", "recurrence-without-cure", "memory-without-node", "memory-unjudged", "memory-map-missing", "memory-map-dangling", "memory-map-bad-line", "memory-count-drift", "memory-name-in-graph") if c[k])
+    parts = ", ".join(f"{c[k]} {k}" for k in ("principle-without-mechanism", "metric-without-recent-measure", "metric-verified-at-mismatch", "recurrence-without-cure", "memory-without-node", "memory-unjudged", "memory-map-missing", "memory-map-dangling", "memory-map-bad-line", "memory-map-stale", "memory-count-drift", "memory-name-in-graph") if c[k])
     if memmode == "absent": parts = (parts + ", " if parts else "") + "memórias não lidas (pasta ausente)"
     src = ", ".join(os.path.relpath(os.path.abspath(p), root) for p in paths)
     line = f"memory-mechanism-check: {len(found)} achado(s)" + (f" ({parts})" if parts else "") + f" · {src} · detalhe: bash .claude/validation/memory-mechanism-check.sh"

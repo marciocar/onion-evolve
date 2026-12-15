@@ -66999,6 +66999,18 @@ run_memory_mechanism_selftests() {
   if [ "${rc}" -le 1 ] && grep -qE '^memory-mechanism-check: [0-9]+ achado\(s\)' <<< "${o}" && [ "$(grep -c . <<< "${o}")" = 1 ]; then
     record_pass "memory-mechanism: (a) o checador julga o grafo real (rc ${rc}, uma linha no --summary)"
   else record_fail "memory-mechanism: (a) checador real" "rc=${rc}: ${o}"; fi
+  # (a) a CATRACA que reprova no CI (SAC-1235): o grafo REAL não leva campo x_memor* fora da contagem; e a mesma
+  #     conferência, numa cópia do grafo real com o campo de volta, tem de reprovar (senão ela é enfeite)
+  _mm_no_names() { # $1=grafo → 0 só se o checador julgou (rc 0 ou 1) e nenhum memory-name-in-graph saiu
+    local out r; if out="$(cd "${REPO_ROOT}" && LC_ALL=C bash "${REPO_ROOT}/.claude/validation/memory-mechanism-check.sh" --no-memory "$1" 2>&1)"; then r=0; else r=$?; fi
+    [ "${r}" -le 1 ] && ! grep -q '^memory-name-in-graph' <<< "${out}"; }
+  if _mm_no_names "${REPO_ROOT}/docs/onion/graph/memory-mechanisms-2026-11.kg.yaml"; then record_pass "memory-mechanism: (a) catraca no grafo real: nenhum campo x_memor* além da contagem"
+  else record_fail "memory-mechanism: (a) catraca no grafo real" "campo x_memor* no grafo público (ou o checador não julgou): o nome da memória mora no mapa local"; fi
+  local rg; rg="$(TMPDIR=/tmp mktemp)"
+  sed '0,/^    x_memory_count: [0-9]*$/s//    x_memories: [nome-ficticio]/' "${REPO_ROOT}/docs/onion/graph/memory-mechanisms-2026-11.kg.yaml" > "${rg}"
+  if grep -q 'x_memories: \[nome-ficticio\]' "${rg}" && ! _mm_no_names "${rg}"; then record_pass "memory-mechanism: (a) a catraca REPROVA a cópia do grafo real com x_memories de volta"
+  else record_fail "memory-mechanism: (a) catraca não reprova" "x_memories numa cópia do grafo real passou"; fi
+  rm -f "${rg}"
   local sb; sb="$(TMPDIR=/tmp mktemp -d)"
   local P="${sb}/p.sh" C="${sb}/c.sh"; cp "${proj}" "${P}"; cp "${chk}" "${C}"
   _mm_rule() { # $1=id $2=ordem $3=título $4=resto [$5=impact]
@@ -67126,6 +67138,7 @@ EOF_G
   printf -- '---\nname: proj\ntype: project\n---\ntype: feedback\n' > "${md}/proj.md"
   printf -- '---\nname: nofm\n---\ntype: feedback\n' > "${md}/nofm.md"
   printf -- '- [x](fb-loose.md)\ntype: feedback\n' > "${md}/MEMORY.md"
+  printf -- '---\nname: fb-loose-not\ntype: project\n---\n' > "${md}/fb-loose-not.md"
   printf 'nodes:\n  - {id: P_X, node_type: rule, status: open, x_core_order: 1, x_memory_count: 1}\n  - {id: A_X, node_type: artifact, status: done, x_memory_count: 1}\nedges:\n  - {from: A_X, to: P_X, edge_type: CONSTRAINS}\n' > "${sb}/mem.kg.yaml"
   printf 'fb-hosted\tP_X\nfb-loose-not\tA_X\n' > "${sb}/mem.map"
   if o="$(cd "${sb}" && LC_ALL=C bash "${C}" --memory-dir "${md}" --memory-map "${sb}/mem.map" "${sb}/mem.kg.yaml" 2>&1)"; then rc=0; else rc=$?; fi
@@ -67144,7 +67157,7 @@ EOF_G
   [ "${rc}" -eq 2 ] && record_pass "memory-mechanism: (k) pasta de memória pedida e ausente → rc 2" || record_fail "memory-mechanism: (k) pasta pedida ausente" "rc=${rc}"
   local kr="${sb}/krepo" kc="${sb}/kcfg" ke
   mkdir -p "${kr}/.claude/validation" && cp "${C}" "${kr}/.claude/validation/c.sh" && git -C "${kr}" init -q 2>/dev/null
-  ke="$(printf '%s' "$(cd "${kr}" && pwd -P)" | sed 's/[^A-Za-z0-9]/-/g')"; mkdir -p "${kc}/projects/${ke}/memory"; cp "${md}/fb-loose.md" "${kc}/projects/${ke}/memory/"
+  ke="$(printf '%s' "$(cd "${kr}" && pwd -P)" | sed 's/[^A-Za-z0-9]/-/g')"; mkdir -p "${kc}/projects/${ke}/memory"; cp "${md}/fb-loose.md" "${md}/fb-hosted.md" "${md}/fb-loose-not.md" "${kc}/projects/${ke}/memory/"
   o="$(cd /tmp && env -u ONION_MEMORY_DIR CLAUDE_CONFIG_DIR="${kc}" bash "${kr}/.claude/validation/c.sh" --memory-map "${sb}/memok.map" "${sb}/memok.kg.yaml" 2>&1; cd /tmp && env -u ONION_MEMORY_DIR CLAUDE_CONFIG_DIR="${kc}" bash "${kr}/.claude/validation/c.sh" --summary --memory-map "${sb}/mem.map" "${sb}/mem.kg.yaml" 2>&1 || true)"
   if grep -q '^memory-mechanism-check: 1 achado(s) (1 memory-without-node)' <<< "${o}" && ! grep -q 'ausente' <<< "${o}"; then
     record_pass "memory-mechanism: (k) sem flag, a pasta padrão é a do worktree principal codificada (CLAUDE_CONFIG_DIR/projects/<caminho>/memory)"
@@ -67158,7 +67171,7 @@ EOF_G
   #     contagem diferente do mapa acusam; --memory-classes sem mapa → rc 2
   printf 'nodes:\n  - {id: P_X, node_type: rule, status: open, x_memories: [fb-hosted]}\n  - {id: A_X, node_type: artifact, status: done}\nedges:\n  - {from: A_X, to: P_X, edge_type: CONSTRAINS}\n' > "${sb}/memname.kg.yaml"
   if o="$(cd "${sb}" && bash "${C}" --no-memory "${sb}/memname.kg.yaml" 2>&1)"; then rc=0; else rc=$?; fi
-  if [ "${rc}" -eq 1 ] && [ "${o}" = "$(printf 'memory-name-in-graph\tP_X')" ]; then
+  if [ "${rc}" -eq 1 ] && [ "${o}" = "$(printf 'memory-name-in-graph\tP_X\tx_memories')" ]; then
     record_pass "memory-mechanism: (k) catraca: o nó com x_memories (o nome da memória no repo público) acusa, mesmo sem pasta de memória"
   else record_fail "memory-mechanism: (k) catraca memory-name-in-graph" "rc=${rc} [$(tr '\n' '|' <<< "${o}")]"; fi
   if o="$(cd "${sb}" && bash "${C}" --memory-dir "${md}" --memory-map "${sb}/nada.map" "${sb}/mem.kg.yaml" 2>&1)"; then rc=0; else rc=$?; fi
@@ -67177,6 +67190,33 @@ EOF_G
   else record_fail "memory-mechanism: (k) memory-count-drift" "rc=${rc} [$(tr '\n' '|' <<< "${o}")]"; fi
   if (cd "${sb}" && bash "${C}" --memory-classes --memory-dir "${md}" --memory-map "${sb}/nada.map" "${sb}/mem.kg.yaml" >/dev/null 2>&1); then rc=0; else rc=$?; fi
   [ "${rc}" -eq 2 ] && record_pass "memory-mechanism: (k) --memory-classes sem o mapa → rc 2" || record_fail "memory-mechanism: (k) classes sem mapa" "rc=${rc}"
+  # (k) as outras formas do campo, o ambiente sem HOME, a linha velha e a duplicada do mapa, o corpo fora de UTF-8, os
+  #     formatos YAML do type:, o .md e a pasta ilegíveis (achados da passada isolada do SAC-1235)
+  printf 'meta: {x_memory_names: [a]}\nnodes:\n  - {id: P_X, node_type: rule, status: open, x_memory_count: [a]}\n  - {id: A_X, node_type: artifact, status: done, x_memory_count: true}\nedges:\n  - {from: A_X, to: P_X, edge_type: CONSTRAINS, x_memory: a}\n' > "${sb}/shapes.kg.yaml"
+  o="$(cd "${sb}" && LC_ALL=C bash "${C}" --no-memory "${sb}/shapes.kg.yaml" 2>&1 || true)"
+  if [ "$(grep -c '^memory-name-in-graph' <<< "${o}")" = 4 ] && [ "$(grep -c . <<< "${o}")" = 4 ]; then record_pass "memory-mechanism: (k) a catraca vê x_memor* no meta, na aresta e na contagem que não é inteiro"
+  else record_fail "memory-mechanism: (k) catraca, outras formas" "[$(tr '\n' '|' <<< "${o}")]"; fi
+  if (cd "${sb}" && env -u HOME -u XDG_STATE_HOME -u CLAUDE_CONFIG_DIR -u ONION_MEMORY_DIR -u ONION_MEMORY_MAP bash "${C}" --no-memory "${sb}/mem.kg.yaml" >/dev/null 2>&1); then rc=0; else rc=$?; fi
+  [ "${rc}" -eq 0 ] && record_pass "memory-mechanism: (k) sem HOME no ambiente o checador ainda julga (rc 0)" || record_fail "memory-mechanism: (k) sem HOME" "rc=${rc}"
+  local m4="${sb}/mem4"; mkdir -p "${m4}/archive"
+  printf -- '---\nname: old\ntype: feedback\n---\n' > "${m4}/archive/old.md"
+  printf -- '---\nname: lbody\ntype: feedback\n---\n\xe7\xe3\n' > "${m4}/lbody.md"
+  printf -- '---\nname: flow\nmetadata: {a: b, type: feedback}\n---\n' > "${m4}/flow.md"
+  printf -- '---\nname: quoted\n"type": feedback\n---\n' > "${m4}/quoted.md"
+  printf -- '---\nname: nextline\ntype:\n  feedback\n---\n' > "${m4}/nextline.md"
+  printf 'nodes:\n  - {id: P_X, node_type: rule, status: open, x_memory_count: 2}\n  - {id: A_X, node_type: artifact, status: done}\nedges:\n  - {from: A_X, to: P_X, edge_type: CONSTRAINS}\n' > "${sb}/mem4.kg.yaml"
+  printf 'old\tP_X\nold\tP_X\ngone\tP_X\n' > "${sb}/mem4.map"
+  o="$(cd "${sb}" && LC_ALL=C bash "${C}" --memory-dir "${m4}" --memory-map "${sb}/mem4.map" "${sb}/mem4.kg.yaml" 2>&1 || true)"
+  if [ "${o}" = "$(printf 'memory-unjudged\tnextline\nmemory-map-stale\tgone\nmemory-without-node\tflow\nmemory-without-node\tlbody\nmemory-without-node\tquoted')" ]; then
+    record_pass "memory-mechanism: (k) linha velha do mapa acusa (archive/ vale), a duplicada conta uma vez, o corpo fora de UTF-8 não atrapalha, e type: em chaves, entre aspas e sem valor não somem"
+  else record_fail "memory-mechanism: (k) mapa velho e formatos do type:" "[$(tr '\n' '|' <<< "${o}")]"; fi
+  if [ "$(id -u)" -ne 0 ]; then
+    local m5="${sb}/mem5"; mkdir -p "${m5}"; printf -- '---\ntype: feedback\n---\n' > "${m5}/shut.md"; chmod 000 "${m5}/shut.md"
+    o="$(cd "${sb}" && bash "${C}" --memory-dir "${m5}" --memory-map /dev/null "${sb}/memname.kg.yaml" 2>&1 || true)"
+    grep -q $'^memory-unjudged\tshut$' <<< "${o}" && record_pass "memory-mechanism: (k) memória sem permissão de leitura → memory-unjudged" || record_fail "memory-mechanism: (k) .md ilegível" "[${o}]"
+    chmod 000 "${m5}"; if (cd "${sb}" && bash "${C}" --memory-dir "${m5}" --memory-map /dev/null "${sb}/mem4.kg.yaml" >/dev/null 2>&1); then rc=0; else rc=$?; fi; chmod 755 "${m5}"; chmod 644 "${m5}/shut.md"
+    [ "${rc}" -eq 2 ] && record_pass "memory-mechanism: (k) pasta de memória sem permissão de leitura → rc 2" || record_fail "memory-mechanism: (k) pasta ilegível" "rc=${rc}"
+  else record_skip "memory-mechanism: (k) permissão de leitura — root lê tudo, o caso não tem objeto"; fi
   # (k) bordas da leitura do frontmatter: `type:` recuado num bloco da description NÃO decide (só o de cima ou o de
   #     dentro de metadata:); frontmatter sem o 2º --- e arquivo fora de UTF-8 são memory-unjudged (nunca somem calados);
   #     BOM e caixa alta não escondem; o nome com .md no mapa hospeda
@@ -67298,7 +67338,7 @@ EOF_G
     grep -q $'^memory-without-node\tproj' <<< "${o}" && record_pass "memory-mechanism: (m) mutante morde → a memória de outro tipo passaria a acusar" \
       || record_fail "memory-mechanism: (m) mutante NÃO morde" "filtro de tipo"
   else record_fail "memory-mechanism: (m) mutante não aplicou" "filtro de tipo"; fi
-  if _mm_mut "${chk}" "${M}" 'if "x_memories" in n: found.append(("memory-name-in-graph", nid))' 'pass'; then
+  if _mm_mut "${chk}" "${M}" 'for v in name_keys(d, "raiz"): found.append(("memory-name-in-graph", v))' 'pass'; then
     o="$(cd "${sb}" && bash "${M}" --no-memory "${sb}/memname.kg.yaml" 2>&1 || true)"
     grep -q 'memory-name-in-graph' <<< "${o}" && record_fail "memory-mechanism: (m) mutante NÃO morde" "catraca do nome" \
       || record_pass "memory-mechanism: (m) mutante morde → sem a catraca, o nome da memória voltaria ao grafo público calado"
@@ -67318,10 +67358,10 @@ EOF_G
     grep -q $'^superada\t2' <<< "${o}" && record_fail "memory-mechanism: (m) mutante NÃO morde" "classe superada" \
       || record_pass "memory-mechanism: (m) mutante morde → sem a precedência, a memória superada viraria outra classe"
   else record_fail "memory-mechanism: (m) mutante não aplicou" "classe superada"; fi
-  if _mm_mut "${chk}" "${M}" 'with open(path, encoding="utf-8-sig") as fh:' 'with open(path, encoding="utf-8") as fh:'; then
+  if _mm_mut "${chk}" "${M}" '.removeprefix(b"\xef\xbb\xbf")' ''; then
     o="$(cd "${sb}" && bash "${M}" --memory-dir "${m2}" --memory-map "${sb}/mem2.map" "${sb}/mem2.kg.yaml" 2>&1 || true)"
     grep -q $'^memory-without-node\tbom' <<< "${o}" && record_fail "memory-mechanism: (m) mutante NÃO morde" "BOM" \
-      || record_pass "memory-mechanism: (m) mutante morde → sem o utf-8-sig, a memória com BOM sumiria calada"
+      || record_pass "memory-mechanism: (m) mutante morde → sem tirar o BOM, a memória com BOM sumiria calada"
   else record_fail "memory-mechanism: (m) mutante não aplicou" "BOM"; fi
   if _mm_mut "${chk}" "${M}" 'elif m and m.group(1) and block == "metadata" and nested is None:' 'elif m and m.group(1) and nested is None:'; then
     o="$(cd "${sb}" && bash "${M}" --memory-dir "${m2}" --memory-map "${sb}/mem2.map" "${sb}/mem2.kg.yaml" 2>&1 || true)"
