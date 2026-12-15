@@ -4,18 +4,18 @@ pr: pendente
 date: 2026-12-15
 reviewed_diff_sha256: fa4bf11660a8c982d195cc9859c2f034e2fe757d6055b842a79016ea48ebb486
 reviewed_code_sha256: 18865ed103f7268c6a14ae5b7d7ce7d2cde510356cd99d0bd6ec0c5a1fad40d6
-reviewed_head: 0a9d26ffe
-findings_total: 12
-findings_real: 12
-findings_blocking: 2
-tokens: 251211
-duration_min: 10
-findings_fixed: 5
+reviewed_head: 7e4edccca
+findings_total: 22
+findings_real: 22
+findings_blocking: 3
+tokens: 480007
+duration_min: 24
+findings_fixed: 6
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "refutador isolado (general-purpose, contexto limpo, clone mktemp), 2 passadas"
-nota: "1ª passada no 6e974da12 (9 reais, 2 bloqueantes); 2ª só no delta 6e974da12..0a9d26ffe (3 reais, 0 bloqueantes). tokens e minutos são a soma das 2 passadas medida pelo harness."
+reviewer: "refutador isolado (general-purpose, contexto limpo, clone mktemp), 4 passadas"
+nota: "1ª passada no 6e974da12 (9 reais, 2 bloqueantes); 2ª no delta das curas (3, 0); 3ª no delta do pré-PR (6, 1: a regex do id, curada pelo ID_OK do create-search-gate.py); 4ª, a final, na versão rebaseada sobre a main 25698fbdb (4, 0). Os 4 revisores do pré-PR não entram na conta: os achados deles foram curados ou viraram limite abaixo. tokens e minutos são a soma das 4 passadas medida pelo harness."
 ---
 
 # Passada adversarial: `feat/baton-pulse-drain-offload`
@@ -42,6 +42,13 @@ turno barra o turno que recebeu essas linhas e só relatou.
 
 2ª passada (só o delta): sem bloqueante. Ela mediu o pulso rodado de verdade, inclusive com o timer de 10 min (o
 buraco de 600 s não quebra a sequência) e com a borda exata de 299 s e 300 s, e mediu o hook contra um transcript forjado.
+
+3ª passada (só o delta do pré-PR): um bloqueante, regressão da cura da barra 4. A regex nova recusava o id entre
+aspas e os ids do ClickUp, Asana e Zoho. Cura: o id vem do `ID_OK` do `create-search-gate.py`, lido em tempo de
+execução (fonte única, a mesma lição do SAC-1023); ilegível, o hook falha aberto e avisa. Casos dn6, dn6b e dn6c.
+
+4ª passada (a final, na versão rebaseada sobre a main, com o conflito do pulso dos órfãos do SAC-1137): sem
+bloqueante. Os dois lados ficaram nos 5 pontos do conflito, e o pulso rodado de verdade emite as linhas de ambos.
 
 ## Mutantes
 
@@ -70,3 +77,15 @@ dn1–dn3. A 2ª passada conferiu o motivo da mordida dos mutantes do delta.
     PermissionError do pid; a fronteira da regex do `_off_busy` no pulso (no hook ela tem caso); o card só no
     context.md; os campos `dr` e `off` do sha;
   - só por override de bancada: o caminho real da cabeça da fila (parse, cache e TTL).
+- O hook lê o comando: um registro depois de `cd …&&`, `printf`, `git log --grep` ou comentário de shell ainda cumpre a
+  barra 4; a v2 troca a leitura do comando por um carimbo gravado pelo próprio `tm.sh comment.add`.
+- A barra 5 (OFFLOAD) aceita o mesmo que a barra 2 (`comment.add|status.transition` com o id), inclusive um grep.
+- O card escalado na mesma batida não tem caso próprio fora do OFFLOAD (o dof5 cobre o despachado).
+- O caminho real do pr-ready (rótulo NÃO MEDIDA com rc ≠ 0/1 e o 0600 do cache) foi medido à mão; a bancada usa o override.
+- Uma rota antiga com `#` no fim da linha passa a mandar para outro endereço, sem aviso (a página diz que `#` só
+  comenta a linha inteira).
+- O argv `cpu_total` do DRENAR só é lido antes de o censo do SAC-1137 reusar o nome; mover o bloco mudaria o roubo sem erro.
+- O id do card precisa vir literal: `comment.add "$CARD"` não é reconhecido e o hook barra até o teto de 3.
+- O `_bpr` não faz `-u` de `BATON_DRAIN_*`, `BATON_PR_QUEUE_TTL` e `BATON_ORPHAN_*`: um shell com elas exportadas
+  reprova a bancada (vermelho falso, nunca verde falso).
+- A falha aberta do `ID_OK` se declara no stderr de um hook Stop, que a sessão pode não ver (não medido).
