@@ -1,6 +1,6 @@
 ---
 branch: docs/door-core-readme
-pr: pendente
+pr: 1906
 date: 2026-12-15
 reviewed_diff_sha256: pendente
 reviewed_head: fb940527608280094e5b344dca9dc26ab2d85ad6
