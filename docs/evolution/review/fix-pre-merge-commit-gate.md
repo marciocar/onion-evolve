@@ -1,0 +1,120 @@
+---
+branch: fix/pre-merge-commit-gate
+pr: pendente
+date: 2026-12-14
+reviewed_diff_sha256: 3908cf7b25a08fa22efc75e6b085ee06eac6249f9122c8db4398c58339cd3bb7
+reviewed_code_sha256: 90cd33bdc4f28772af0933ec4f7f4a405db71e8405c1f795c3deb66931ca52cf
+reviewed_head: 6de1a653c
+findings_total: 62
+findings_real: 44
+findings_blocking: 5
+tokens: 1286533
+duration_min: 39
+findings_fixed: 41
+verdict: REJECTED_AND_FIXED
+elenxo: true
+reviewer: "refutador isolado (general-purpose, contexto limpo), 10 passadas"
+nota: "62 = 44 reais + 18 nits contados das passadas 4 a 10 (as passadas 1 a 3 não separaram nits). tokens e minutos são a soma das 10 passadas medidas pelo harness. 3 reais ficaram declarados como LIMITE (A4 da 7ª, e os dois da 10ª)."
+---
+
+# Passada adversarial: `fix/pre-merge-commit-gate` (SAC-1023)
+
+## O que muda
+
+Este PR conserta o SAC-1023: um merge sem conflito pulava o gate, porque o git chama o `pre-merge-commit` e não o
+`pre-commit`, e o Onion não instalava esse hook.
+
+- **Hook novo.** O `.githooks/pre-merge-commit` (core) e o template do adotante rodam o pre-commit irmão com
+  `ONION_PRE_MERGE_COMMIT=1`, e param o merge se o gate mudar o índice. Os dois levam o trampolim de worktree.
+- **Instalador.** O `install-onion-githook.sh` passa a provisionar o pre-merge-commit sem nunca sobrescrever hook
+  alheio. Ele vai para o sidecar junto do pre-commit quando o pre-commit ativo é de terceiro.
+- **Desenho (B), aprovado pelo core: o `--update` deixa o merge PENDENTE.**
+  - O `vendor-branch.sh` roda `merge --no-commit --no-ff`. Um merge que falha sem conflito sai com exit 15.
+  - O `durable-commit.sh` conclui o merge com os hooks ligados. Ele só aceita o tip da `onion/vendor`, por sha, sem
+    conflito pendente e na mesma branch; fora disso, exit 4.
+  - A conclusão usa `--cleanup=strip -F MERGE_MSG`, com o `#` fixado quando o `core.commentChar` é `auto`, em qualquer
+    caixa. Os arrays vazios estão na forma segura para bash 3.2/4.3.
+- **Opção (a), decisão do core: o `lint-staged` fica fora de todo commit de merge.** Um aviso diz o sha. O
+  `lint-artifacts` e o `commit-msg` rodam sempre.
+- **Merge local na default branch:** fica barrado, de propósito, com uma mensagem que aponta branch + PR.
+- **Nada no fluxo do `--update` conclui ou apaga o merge pendente.**
+  - A prova de vida do gate recusa, e o instalador a adia.
+  - Re-rodar o `--update` para com rc 2 em três lugares: no `adopt.md`, que olha o `$TARGET` e as worktrees
+    `chore/onion-update-*`; no `dedicated-branch.sh`; e no `vendor-branch.sh`.
+- **Relatório e verificadores.** O `applied-delta.sh` mede o índice quando o merge está pendente. O
+  `prove-gate-blocks.sh` e o `verify-adopter-gate.sh` recusam um pre-merge-commit que não seja executável.
+
+## Achados
+
+A causa de cada achado segue o eixo do grafo da curadoria `review-pass-convergence-2026-12` (SAC-1226, por que o
+refutador reprova em várias passadas): **cura-nova** (introduzida por uma correção desta branch),
+**superfície-não-lida** (já existia e ninguém olhou) e **lacuna-da-bancada** (comportamento sem prova).
+
+| Passada | Escopo | Reais | Bloq. | Curados | Causa (o que se sabe) |
+|---|---|---|---|---|---|
+| 1 | branch | 9 | 1 | 8 | não classificada achado a achado. O bloqueante derrubou a tese do gate adiado, e o core aprovou o desenho (B). O merge na main ficou declarado como pretendido |
+| 2 | delta | 9 | 1 | 8 | o bloqueante foi **cura-nova**: a regra só pelo sha da `onion/vendor` deixava o `lint-staged` em todo `git merge develop`. O core decidiu pela opção (a). O `--no-verify` interno do vendor ficou declarado |
+| 3 | delta | 6 | 1 | 6 | não classificada achado a achado: vazamento de env, prova do conflito, strip de linha legítima, contagem MM, docs |
+| 4 | delta | 5 | 0 | 5 | **cura-nova**: o awk ignorava o commentChar e a tesoura. Voltou o strip, e veio a prova (m17b) |
+| 5 | delta | 2 | 0 | 2 | **cura-nova**: o strip regrediu com `commentChar=auto`. A cura fixou o `#` (m9e) |
+| 6 | delta | 3 | 1 | 3 | **cura-nova** com **lacuna-da-bancada**: o array vazio sob `set -u` derruba o bash 3.2/4.3 (a bancada só roda o bash do sistema). O `_nv` vazio já existia antes desta branch, e `AUTO`/`Auto` não eram reconhecidos |
+| 7 | **branch inteira, com inventário** | 4 | 1 | 3 | **superfície-não-lida**: A1 (a sonda apaga o merge, bloqueante), A2 (o checkout do re-run) e A4 (HARD herdado, declarado). **cura-nova**: A3 (pre-commit de terceiro) |
+| 8 | curas da 7ª, com inventário | 2 | 0 | 2 | **superfície-não-lida**: R1 («Já atualizado» com merge aberto) e R2 (o `stash` do `dedicated-branch`) |
+| 9 | delta, com inventário | 2 | 0 | 2 | **superfície-não-lida**: o `MERGE_HEAD` é por worktree. **lacuna-da-bancada**: o mutante do (m23) morria por outro motivo |
+| 10 | delta, com inventário | 2 | 0 | 0 | **superfície-não-lida**: o falso positivo do `$TARGET`. **lacuna-da-bancada**: falta mutante para essa linha. Os dois ficaram declarados (abaixo) |
+
+**Leitura para o SAC-1226.**
+- **Passadas 2 a 6 (só delta):** cada uma achou sobretudo defeitos da cura anterior (**cura-nova**) e convergiu
+  devagar. O mesmo trecho, a conclusão do merge, foi reaberto cinco vezes.
+- **Passada 7 (branch inteira, com inventário explícito da superfície no brief):** achou um bloqueante que as seis
+  anteriores não viram. A1 vivia num arquivo fora do diff, `ops/verify-adopter-gate.sh`, e mesmo assim no caminho
+  crítico.
+- **Passadas 8 a 10:** com o inventário no brief, foram de 2 reais cada, sem bloqueante, todos na mesma classe
+  (escritores do checkout que vêm antes do merge).
+- **Conclusão:** os números confirmam o veredito do grafo. A superfície não lida domina, e só o delta não basta. O
+  teto de 4 rodadas foi passado: esta branch é anterior à decisão do SAC-1226 e só a adotou a partir da 7ª passada.
+
+## Mutantes
+
+A família `pre_merge_commit` tem os casos m1 a m25, cada um com um mutante que morde:
+
+| Grupo | Casos |
+|---|---|
+| Hook | m1, m2, m3, m7, m4, m5 |
+| Merge pendente e commit durável | m6, m13, m9 a m9e, m11, m12, m18, m16, m19 |
+| Relatório | m17, m17b |
+| `lint-staged` | m14, m14b |
+| Docs, main e prova | m10, m15, m8 |
+| Escritores do `--update` | m20, m21, m21b, m22, m23 (com controle sem mutação), m24, m25 |
+
+As 23 famílias da adoção somam **448 verdes e 0 falhas**, com lint 0 HARD. O bash 3.2/4.3 foi medido em container: a
+adoção comum, o `VERIFY=1` e a conclusão do merge saem com rc 0.
+
+## Limites declarados
+
+- **`lint-staged` no merge** (decisão do core, opção a). O que se stageia durante um merge pendente não passa pelo
+  `lint-staged`: o conflito resolvido à mão, ou uma mudança do maestro antes de concluir. A rede de proteção é o CI do
+  adotante. A recomendação é deixar o `.claude/` no `.prettierignore` e no ignore do eslint.
+- **HARD herdado barra merge limpo** (A4 da 7ª passada). O lint julga a árvore inteira, então um adotante que já tem
+  um HARD tem também todo `git merge`/`git pull` sem conflito barrado. É o mesmo veto do commit comum, com o mesmo
+  caminho: `--no-verify` declarado.
+- **Assinatura e commentChar.** Uma linha da assinatura do adotante que comece com o commentChar sai da mensagem de
+  merge. A conclusão à mão com `core.commentChar=auto` precisa do `-c core.commentChar='#'`, e o `adopt.md` ensina.
+- **Merge local na default branch** é barrado de propósito (decisão do core), e a mensagem aponta branch + PR.
+- **Commit interno do vendor-branch.** Ele usa `ONION_DURABLE_VERIFY=0`, uma escolha declarada (2ª passada).
+- **Falso positivo conservador** (achado 1 da 10ª passada). Com o farol aceso e outra sessão no meio de um merge
+  próprio no checkout do alvo, a parada do `adopt.md` barra o `--update` com rc 2 e um conselho de abortar que não
+  cabe. Não perde dado. A cura possível é só incluir o `$TARGET` quando ele estiver numa `chore/onion-update-*`.
+- **Linha do `$TARGET` sem mutante** (achado 2 da 10ª passada). Nenhum caso fixa a entrada do `$TARGET` no laço da
+  parada. O (m25) só cobre a worktree irmã.
+- **Outros estados de operação.** A prova de vida protege só o `MERGE_HEAD`. Um cherry-pick ou revert em andamento
+  (`CHERRY_PICK_HEAD`, `REVERT_HEAD`) seguiria exposto à sonda. Isso fica fora do fluxo do `--update` (nit da 8ª).
+- **Mutantes que mordem só pelo texto.** O mutante do (m21b) morde só pelo texto, porque na cópia da bancada o
+  verificador não é alcançável. O (m21) não confere a mensagem da recusa.
+- **Portabilidade fora da bancada.**
+  - O bash 3.2/4.3 só tem a guarda estática (m19) na bancada; a prova comportamental foi feita em container, à
+    parte.
+  - Um git anterior à 2.31 não tem `--path-format`, e nele a conclusão sairia com a mensagem de instalação.
+  - O trecho do `adopt.md` exige bash (process substitution).
+- **Bancada.** A família `pre_merge_commit` monta dezenas de repos de brinquedo. A exposição a flake sob carga já foi
+  vista no notebook: um worker do `durable_commit` morreu.
