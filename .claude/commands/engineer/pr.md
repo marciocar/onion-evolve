@@ -99,7 +99,8 @@ Siga estes passos para criar o PR:
    máquina acharia de graça. No core: `bash ops/testing/preflight-run.sh --stamped <head>` (core-only) tem de sair rc 0
    (verde, ou só carimbo depois do verde); rc ≠ 0 (1 = sem carimbo, 2 = não mediu) → rode o pré-voo e só então dispare. Onde o repo não tem pré-voo, o
    gate local do repo verde no head faz esse papel. O atalho `ONION_FINALIZE_SKIP_PREFLIGHT=1` do `pr-finalize` (core-only)
-   obedece à mesma régua e, onde há pré-voo, recusa com rc 2 sem esse carimbo.
+   obedece à mesma régua e, onde há pré-voo, recusa com rc 2 sem esse carimbo. Desde o SAC-1183 o próprio `preflight-run.sh` (core-only) pula
+   sozinho, sem a variável, quando desde uma árvore verde do cache, com as mesmas famílias, só entrou carimbo.
 
    Dispare em **background**, via `onion-orchestration`, **um refutador por LENTE** (a diversidade é o
    que pega o que a redundância não pega — três cópias do mesmo prompt convergem no mesmo ponto cego):

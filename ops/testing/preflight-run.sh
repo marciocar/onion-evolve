@@ -24,7 +24,7 @@
 #        diff que toca vendor/kg-ssot/ → as alteradas MAIS as famílias da kg-ssot, em faixas; a completa é do CI
 #        (SAC-1130, 2026-12-13, supera o SAC-647); diff do vendor com rc≠0 ou conjunto que não deriva → a completa
 #        aqui. Sem merge-base o pré-voo já recusa antes (rc 2, «não descobri as famílias»), nunca roda menos.
-# EXIT : 0 verde (ou pulado pelo cache) · 1 reprovou · 2 não descobri as famílias (não chuta)
+# EXIT : 0 verde (ou pulado pelo cache ou pelo carimbo) · 1 reprovou · 2 não descobri as famílias (não chuta)
 # Bancada: run_preflight_families_selftests e run_machine_slots_selftests (g).
 # =============================================================================
 set -uo pipefail
@@ -139,12 +139,16 @@ fi
 # ao _stamp_scan, com as famílias de agora: uma árvore verde que difere desta SÓ por carimbo, e que rodou estas famílias
 # (ou a completa), pula. FAIL-CLOSED: a completa (ONION_SELFTEST_FULL=1, ou a da dúvida do vendor) nunca pula por aqui;
 # lib ausente, árvore ilegível, diff vazio, família nova ou um só arquivo de código no delta → a bancada roda. O pulo não
-# grava esta árvore no cache: ela não rodou. Vale para os dois chamadores (o pr-finalize e o pre-push).
-if [ -n "${tree}" ] && [ "${full}" != 1 ] && [ -f "${mark}" ]; then
-  if smsg="$(_stamp_scan "pré-voo: a árvore ${tree:0:12}" "${tree}" "${fams}" 2>/dev/null)"; then
+# grava esta árvore no cache: ela não rodou. Vale para os dois chamadores, com um limite: o pre-push julga numa worktree
+# destacada, sem nome de branch, e ali o resíduo da branch conta como código (só projeção e carimbo do ciclo valem). É o
+# lado seguro, e o commit que passou pelo pr-finalize o pre-push já pula pelo marcador dele. Famílias vazias nunca pulam
+# por aqui: no _stamp_scan, famílias vazias querem dizer «não compare» (o modo do --stamped). A razão da recusa é dita.
+if [ -n "${tree}" ] && [ "${full}" != 1 ] && [ -n "${fams}" ] && [ -f "${mark}" ]; then
+  if smsg="$(_stamp_scan "pré-voo: a árvore ${tree:0:12}" "${tree}" "${fams}" 2>&1)"; then
     echo "pré-voo: PULADO pelo carimbo — ${smsg#pré-voo: }; famílias de agora: ${fams}"
     exit 0
   fi
+  echo "pré-voo: o carimbo não vale — $(tail -n 1 <<< "${smsg#pré-voo: }" | cut -c1-400)"
 fi
 
 sel=(--families "${fams}")
