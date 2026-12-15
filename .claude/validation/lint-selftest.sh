@@ -38828,7 +38828,7 @@ _family run_postmerge_writer_selftests
 run_r16_table_total_selftests() {
   local fxd="${REPO_ROOT}/.claude/validation/fixtures/r16-count-drift"
   local lint="${SANDBOX:-}/.claude/validation/lint-artifacts.sh"
-  if [ -z "${SANDBOX:-}" ] || [ ! -f "${lint}" ] || [ ! -f "${fxd}/good-table-total-cost.md" ] \
+  if [ -z "${SANDBOX:-}" ] || [ ! -f "${lint}" ] || [ ! -f "${fxd}/good-table-total-other-quantity.md" ] \
      || [ ! -f "${fxd}/bad-table-total-thousand.md" ]; then
     record_skip "r16-table-total: sandbox ou fixture ausente → pulado"; return; fi
   [ -n "${SSOT_AGENT_TOTAL:-}" ] || { record_skip "r16-table-total: SSOT de agentes vazia → pulado"; return; }
@@ -38848,8 +38848,9 @@ run_r16_table_total_selftests() {
   # here-string, nunca `produtor | grep -q` (pipefail + EPIPE quando o leitor fecha cedo)
   _r16_lines() { grep -F 'zz-r16-table-probe' <<< "$1" || true; }
   _r16_hit() { local l; l="$(_r16_lines "$1")"; grep -qF "${msg}" <<< "${l}"; }
-  # (a) GOOD — tabela de custo: o intacto CALA; o mutante total ACUSA (lê `8`)
-  cp "${fxd}/good-table-total-cost.md" "${probe}"
+  # (a) GOOD — 1º valor sob 'Tokens': o intacto CALA; o mutante total ACUSA (lê `8`). A fixture tem UMA grandeza de
+  # custo de propósito: com duas, o filtro de tabela de custo (SAC-1303) a cala antes e o mutante não prova a população
+  cp "${fxd}/good-table-total-other-quantity.md" "${probe}"
   out="$(bash "${lint}" --only="${probe}" 2>&1 || true)"
   if _r16_hit "${out}"; then rc_i=1; else rc_i=0; fi
   [ "${rc_i}" -eq 0 ] && record_pass "r16-table-total: (a) 'Total' de tabela de CUSTO (8.749.759 sob 'Tokens') → não acusa" \
@@ -38877,6 +38878,41 @@ run_r16_table_total_selftests() {
   _prove_mutation "r16-table-total: (c-MUT) cortando no separador, '${SSOT_AGENT_TOTAL}.000' vira ${SSOT_AGENT_TOTAL} e cala" \
     "${lint}" "${mthou}" "${rc_i}" "${rc_m}"
   rm -f "${probe}" "${mfull}" "${mthou}"
+  # ── A TABELA DE CUSTO do contrato de pesquisa (SAC-1303, 2026-12-15) ──
+  # Um mutante por guarda do filtro _r16_without_cost_tables. O lint é cortado logo depois da chamada da REGRA 16
+  # (o que vem depois não muda o veredito e custa minutos); o intacto e os mutantes nascem do MESMO corte, no mesmo
+  # lugar. O lint inteiro sobre estas fixtures é medido pela família `fixtures` (manifesto).
+  local base="${vdir}/zz-r16-cost-base.sh" mut="${vdir}/zz-r16-cost-mut.sh" spec name fx want expr desc
+  sed '/^check_inventory_total_drift$/q' "${lint}" > "${base}"
+  if cmp -s "${lint}" "${base}"; then
+    record_fail "r16-cost-table" "o corte não achou a chamada check_inventory_total_drift: a bancada mediria outra coisa"
+    rm -f "${base}"; return; fi
+  # 0 = o veredito da REGRA 16 sobre a sonda é o esperado ($2: silent|accused)
+  # (o lint cortado não imprime o rótulo da regra, que nasce do catálogo no fim do arquivo: casa a mensagem)
+  _r16_cost_verdict() {
+    local got=silent
+    grep -qE 'zz-r16-table-probe.*divergente da SSOT \(forma tabela\)|zz-r16-table-probe.*linha .Total. de tabela' <<< "$1" && got=accused
+    if [ "${got}" = "$2" ]; then echo 0; else echo 1; fi
+  }
+  # nome | fixture | veredito do intacto (silent/accused) | sed do mutante | descrição
+  while IFS='|' read -r name fx want expr desc; do
+    [ -n "${name}" ] || continue
+    sed -e "s/__ONION_AGENTS_DRIFT__/${SSOT_AGENT_DRIFT}/g" -e "s/__ONION_SKILLS_DRIFT__/${SSOT_SKILL_DRIFT}/g" \
+      "${fxd}/${fx}" > "${probe}"
+    sed -e "${expr}" "${base}" > "${mut}"
+    out="$(bash "${base}" --only="${probe}" 2>&1 || true)"; rc_i="$(_r16_cost_verdict "${out}" "${want}")"
+    out="$(bash "${mut}" --only="${probe}" 2>&1 || true)"; rc_m="$(_r16_cost_verdict "${out}" "${want}")"
+    # o mutante que morreu antes da regra também «cala»: exige que ele não tenha quebrado o awk nem a sintaxe
+    if grep -qE 'awk: |syntax error' <<< "${out}"; then
+      record_fail "r16-cost-table: (${name})" "o mutante quebrou em vez de mudar o veredito: $(grep -E 'awk: |syntax error' <<< "${out}" | head -1 | cut -c1-140)"; continue; fi
+    _prove_mutation "r16-cost-table: (${name}) ${desc}" "${base}" "${mut}" "${rc_i}" "${rc_m}"
+  done <<'SPECS'
+d|good-table-cost-header.md|silent|/# header cells$/d|custo no cabeçalho cala; sem ler o cabeçalho, o 118 volta a ser acusado
+e|good-table-cost-rows.md|silent|/# row labels$/d|custo na 1ª coluna (e agents: no frontmatter) cala; sem ler os rótulos, o 27 volta a ser acusado
+f|bad-table-cost-mixed.md|accused|s/ \&\& !inventory) ? / ) ? /|inventário misturado com custo segue acusado; sem o veto, a regra cega
+g|bad-table-cost-single.md|accused|s/(nd >= 2 /(nd >= 1 /|uma só grandeza de custo não absolve; com limiar 1, a regra cega
+SPECS
+  rm -f "${probe}" "${base}" "${mut}"
 }
 _family run_r16_table_total_selftests
 
