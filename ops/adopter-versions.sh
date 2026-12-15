@@ -30,6 +30,10 @@
 # como `de-outro-pin`, e sem pin para conferir, como `não-conferida` (nada cru vai ao terminal nem desloca coluna do TSV).
 # rc: 0 medido · 2 uso · 3 NÃO MEDIDO (registro, ponta ou releases ilegíveis, ou qualquer linha NÃO MEDIDA: a
 #     tabela sai, e o rc diz que ela não está inteira — "não li" nunca é "em dia").
+# FRONTEIRA (decisão da sessão coordenadora do core, 2026-12-15): o alvo é o adotante real e a adoção normal, e nesses a
+# resposta errada com rc 0 é defeito. Repositório git corrompido, permissão de arquivo quebrada e ferramenta do
+# sistema quebrada (git, python3) ficam FORA do alvo: os casos a6, a9 a a9c e a12 a a14 cobrem os que já se acharam,
+# sem promessa de cobrir todos.
 # Bancada: run_adopter_versions_selftests (lint-selftest.sh). Sem LLM.
 # =============================================================================
 set -uo pipefail
