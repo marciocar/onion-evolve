@@ -1,0 +1,66 @@
+---
+branch: feat/sac-1285-adopter-version
+pr: pendente
+date: 2026-12-15
+reviewed_diff_sha256: pendente
+reviewed_head: 93fc8841a0d2e7d556adf012863030d95cde0819
+findings_total: 34
+findings_real: 33
+findings_blocking: 7
+tokens: 497180
+duration_min: 25
+findings_fixed: 28
+verdict: REJECTED_AND_FIXED
+elenxo: true
+reviewer: "dois subagentes general-purpose só leitura: um na 1ª passada, outro na 2ª e nos quatro deltas"
+nota: "tokens = último contador informado de cada revisor (172135 + 325045). Mutantes: 65 congelados no head lido, pendentes de julgamento."
+---
+
+# Passada adversarial: `feat/sac-1285-adopter-version`
+
+## O que muda
+
+O core deriva a versão legível do Onion em cada adotante (`onion-vX.Y.Z-N-g<sha12>`), o `/meta:adopt` a grava no carimbo, e `ops/adopter-versions.sh` lista adotante, versão, commits atrás e data.
+
+## Achados
+
+Seis passadas. As cinco primeiras reprovaram; a última aprovou o delta `ec50629a406e..93fc8841a0d2`.
+
+1. **Head `e94d1e7c2`, REPROVADO** (9 achados, 3 bloqueantes, todos curados). O motivo do derivador não chegava ao relatório do alvo; o medidor saía rc 0 com carimbo ilegível; história furada ou core raso viravam lacuna.
+2. **Head `63055ffcb526`, REPROVADO** (8, 1 bloqueante). Pasta fechada e carimbo que é diretório saíam como "sem checkout", rc 0. Curados também: versão herdada de outro pin, mesmo número em dois pins em `--releases`, rede sem limite de tempo, carimbo cru na saída e textos do grafo.
+3. **Head `22e06ba209d9`, REPROVADO** (5, 1 bloqueante, criado pela cura anterior). O rc 1 queria dizer "não existe" e é também o rc genérico de falha: `python3` quebrado sumia com todos os adotantes, rc 0. O estado agora sai por palavra.
+4. **Head `d392bf20494f`, REPROVADO** (4, 1 bloqueante em dois pontos, presentes desde a primeira versão). Erro de leitura do carimbo virava "sem-pin", e objeto corrompido no core virava "pin fora da história".
+5. **Head `ec50629a406e`, REPROVADO** (5, 1 bloqueante). Objeto apagado ou pacote sem permissão ainda saía como "fora da história", rc 0. O medidor passou a exigir a leitura da história inteira da ponta. Curada junto uma regressão: carimbo 0444 estragava a medição do adotante seguinte.
+6. **Head `93fc8841a0d2`, APROVADO** (0 bloqueantes, 3 limites novos). Conferido num core sadio com commit-graph, em worktree, em clone parcial e com `git replace`.
+
+## Mutantes
+
+- Antes da 1ª passada: 34 plantados, 34 mortos, cada um no seu caso.
+- Depois das curas: 65 congelados no head lido, com âncoras únicas. **PENDENTES**: rodam no notebook, e o merge espera o julgamento.
+
+## Fronteira
+
+Decisão da sessão coordenadora do core (2026-12-15), escrita também no cabeçalho do `ops/adopter-versions.sh`: o alvo é o adotante real e a adoção normal. Repositório git corrompido, permissão de arquivo quebrada e ferramenta do sistema quebrada (git, python3) ficam fora do alvo. Há casos para os que já se acharam, sem promessa de cobrir todos.
+
+## Limites declarados
+
+1. `info/grafts` no core: o aviso do git faz a linha sair NÃO-MEDIDO, rc 3. Erra para o lado seguro.
+2. Tag no core com nome de ref ou de pin (`origin/main`, `deadbeefdead`): contagem ou versão errada, rc 0. Reproduzido; é artificial, e a cópia lida não tinha tag assim.
+3. Pin de ramo lateral com objeto danificado sai como "fora da história", rc 0: a leitura nova só percorre a história da ponta. Por leitura.
+4. O derivador chamado direto, com objeto apagado, dá rc 4 e o texto "fora da história". O emissor trata rc 4 como não medido.
+5. Pin de 7 hex ambíguo sairia como "fora da história". Não reproduzido; sem colisão de 7 hex no core hoje.
+6. "Atrás" usa a `origin/main` já buscada. A tabela mostra o sha dela; o `--tsv` não.
+7. `ops/materialize-adopter.sh` não carimba `version:`, para a fixture não ler as portas pela rede. O revisor concordou.
+8. Não medido por nenhuma passada: o `/meta:adopt` inteiro de ponta a ponta e um core ou adotante real danificado.
+
+## Exceção registrada: o pré-voo local
+
+A regra (SAC-1073) pede o pré-voo local verde no head antes da passada isolada. Nesta passada, por decisão da
+sessão coordenadora do core (2026-12-15), a bancada completa do GitHub ficou no lugar dele:
+
+- run: https://github.com/marciocar/onion-evolve/actions/runs/49668701259 (`workflow_dispatch`)
+- lint completo no mesmo head: https://github.com/marciocar/onion-evolve/actions/runs/49668695460 (`workflow_dispatch`)
+- head dos runs e da passada: `93fc8841a0d2e7d556adf012863030d95cde0819`
+- motivo: a CPU da VPS foi limitada pelo provedor, e a bancada local está suspensa
+- alcance: só liberar o refutador. O carimbo do pré-voo local não foi criado nem editado, e os gates de merge
+  seguem como são.
