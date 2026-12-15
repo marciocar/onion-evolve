@@ -2,7 +2,8 @@
 branch: docs/seal-vikunja-deploy-1215
 pr: 1899
 date: 2026-12-15
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: a8e2f77afc8ed2f6d6a66b3311642321f7a3d43135e87b247f2e04fbf02703f8
+reviewed_code_sha256: cf65b3fe9aa8a2864d0e144cb58699f74900d15add1c56a00fa42a642413720c
 reviewed_head: 7598b5497
 findings_total: 2
 findings_real: 2
