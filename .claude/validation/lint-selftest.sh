@@ -71681,16 +71681,17 @@ BP_SC
   fi
   # (cp1)-(cp5) CPU por sessão dona, órfãos e /tmp acumulado (SAC-1137): DUAS fotos de um /proc FALSO (BATON_PROC e
   #     BATON_PROC_B, janela declarada de 10 s, HZ do sistema) e um /tmp falso. Nenhum processo real é lido. 100% = HZ×10 ticks.
-  #     Sessão cp-sess (pid 5001, 10%) → bash 5002 (colheu na janela o 5004, que tinha 500 ticks na 1ª foto e gastou mais 20%)
-  #     → jest 5003 (200%). Total da sessão: 10 + 20 + 200 = 230%. Somar a vida inteira do filho colhido daria 280%.
+  #     Sessão cp-sess (o pid vivo da bancada, 10%) → bash 5002 (colheu na janela o 5004, que tinha 500 ticks na 1ª foto e gastou mais 20%)
+  #     → jest 5003 (200%). O 5004 colheu o neto 5005 (300 ticks na 1ª foto) antes de morrer. Total da sessão: 10 + 20 +
+  #     200 = 230%. Somar a vida inteira do filho colhido daria 310%; descontar só o filho, sem o neto, 260%.
   #     Órfãos (pai 1): ugrep 6001 (195%, 25 min, cwd dentro da sessão) é PESADO e soma na dona pelo cwd (230 + 195 = 425);
   #     git 6007 (0%, 33 min) é PESADO pela subárvore (o bash 6008 com 300%, o passo lançado com nohup medido em 15/12);
   #     sed 6004 (1%) e du 6005 (100%, 100 s) contam sem pesar; mosh-server 6002, python de .service 6003 e uid 0 (6006) não contam.
   mkdir -p "${sb}/cw/sub" "${sb}/tmpacc/tmp.old" "${sb}/tmpacc/tmp.new" "${sb}/tmpacc/foo"; : > "${sb}/tmpacc/tmp.file"
   touch -d "@$((NOW - 5 * 86400))" "${sb}/tmpacc/tmp.old"; touch -d "@$((NOW - 3600))" "${sb}/tmpacc/tmp.new"
-  python3 - "${sb}" > "${sb}/peers-cp.json" <<'BP_CP'
+  python3 - "${sb}" "$$" > "${sb}/peers-cp.json" <<'BP_CP'
 import json, os, sys
-sb = sys.argv[1]; HZ = os.sysconf('SC_CLK_TCK'); UP = 100000; W = 10
+sb, SP = sys.argv[1], int(sys.argv[2]); HZ = os.sysconf('SC_CLK_TCK'); UP = 100000; W = 10   # SP: o pid VIVO da bancada (a regra de «viva» confere kill -0)
 def mk(root, pid, comm, ppid, own, ch, age, uid=1000, cg='tmux-spawn-x.scope', cwd=None):
     d = f'{sb}/{root}/{pid}'; os.makedirs(d, exist_ok=True)
     st = int((UP - age) * HZ)
@@ -71703,10 +71704,10 @@ t = lambda pct: int(pct * HZ * W / 100)   # ticks de pct% na janela
 for root, k in (('proc-cpa', 0), ('proc-cpb', 1)):
     os.makedirs(f'{sb}/{root}', exist_ok=True); open(f'{sb}/{root}/uptime', 'w').write(f'{UP + W * k}.00 0\n')
     mk(root, 1, 'systemd', 0, 0, 0, UP, uid=0, cg='init.scope')
-    mk(root, 5001, 'claude', 1, t(10) * k, 0, 3600, cwd=f'{sb}/cw')
-    mk(root, 5002, 'bash', 5001, 0, (500 + t(20)) * k, 3600, cwd=f'{sb}/cw')
+    mk(root, SP, 'claude', 1, t(10) * k, 0, 3600, cwd=f'{sb}/cw')
+    mk(root, 5002, 'bash', SP, 0, (500 + 300 + t(20)) * k, 3600, cwd=f'{sb}/cw')
     mk(root, 5003, 'jest', 5002, t(200) * k, 0, 3600, cwd=f'{sb}/cw')
-    if k == 0: mk(root, 5004, 'node', 5002, 500, 0, 3600)
+    if k == 0: mk(root, 5004, 'node', 5002, 500, 0, 3600); mk(root, 5005, 'sh', 5004, 300, 0, 3600)
     mk(root, 6001, 'ugrep', 1, t(195) * k, 0, 1500, cwd=f'{sb}/cw/sub')
     mk(root, 6002, 'mosh-server', 1, t(300) * k, 0, 9000)
     mk(root, 6003, 'python', 1, t(300) * k, 0, 9000, cg='foo.service')
@@ -71715,7 +71716,7 @@ for root, k in (('proc-cpa', 0), ('proc-cpb', 1)):
     mk(root, 6006, 'evil', 1, t(300) * k, 0, 9000, uid=0)
     mk(root, 6007, 'git', 1, 0, 0, 2000, cwd='/elsewhere')
     mk(root, 6008, 'bash', 6007, t(300) * k, 0, 2000, cwd='/elsewhere')
-print(json.dumps([{'pid': 5001, 'cwd': f'{sb}/cw', 'kind': 'interactive', 'sessionId': 'sid-cp-sess', 'name': 'cp-sess', 'status': 'idle'}]))
+print(json.dumps([{'pid': SP, 'cwd': f'{sb}/cw', 'kind': 'interactive', 'sessionId': 'sid-cp-sess', 'name': 'cp-sess', 'status': 'idle'}]))
 BP_CP
   _bpcp() { BP_PROC="${sb}/proc-cpa" BP_PROCB="${sb}/proc-cpb" BP_WIN=10 BP_TMP="${sb}/tmpacc" _bpr "$1" --peers "${sb}/peers-cp.json" "${@:2}"; }
   # (cp1) CPU da sessão = a soma da árvore dela, com o filho colhido descontado da 1ª foto
@@ -71723,7 +71724,9 @@ BP_CP
     grep -q "^cpu${T}sid-cp-sess${T}MEASURED${T}cw${T}${T}425${T}.*${T}230.0% em 3 processo(s) da árvore + 195.0% em órfãos pelo cwd" <<< "${a}" \
       && grep -q "^cpu${T}machine${T}MEASURED${T}" <<< "${a}"; }
   _bpcase "(cp1) CPU por sessão dona soma a árvore e desconta o filho colhido (SAC-1137)" \
-    "        delta = (v[2] - a[2]) + (v[3] - a[3]) - gone" "        delta = (v[2] - a[2]) + (v[3] - a[3])" _bp_cp1
+    "        delta = (v[2] - a[2]) + (v[3] - a[3]) - sum(gone_tree(c) for c in kids.get(p, []) if gone(c))" "        delta = (v[2] - a[2]) + (v[3] - a[3])" _bp_cp1
+  _bpcase "(cp1c) o neto colhido antes do filho morrer também sai do desconto (recursão)" \
+    "    return A[c][2] + A[c][3] + sum(gone_tree(g, depth + 1) for g in kids.get(c, []) if gone(g))" "    return A[c][2] + A[c][3]" _bp_cp1
   # (cp1b) a atribuição sobe a árvore: o neto jest conta na sessão, não «fora das sessões»
   _bpcase "(cp1b) o neto conta na sessão dona (o ancestral sobe a árvore)" \
     "            q = PC[q][0]; hops += 1" "            q = -1; hops += 1" _bp_cp1
