@@ -16,6 +16,8 @@
 # CACHE: a chave é a ÁRVORE do índice (`git write-tree`) mais a lista de famílias. Árvore igual com as mesmas
 #   famílias já verdes = pula, e diz que pulou. O marcador fica no git-common-dir (fora do índice; as worktrees
 #   o compartilham, e a árvore é única por conteúdo).
+#   Chave exata que falha → o PULO PELO CARIMBO (SAC-1183): árvore verde que difere desta só por carimbo, com as
+#   mesmas famílias ou a completa, pula sem gravar; a completa pedida nunca pula por ali.
 #
 # USO  : preflight-run.sh [--families-only]
 #        ONION_SELFTEST_FULL=1 → bancada completa (opt-in; o `env -i` a apagaria, por isso é traduzida aqui)
@@ -33,22 +35,29 @@ set -uo pipefail
 #   mediu (`--index` mede a árvore do índice). Não roda bancada nenhuma. Quem pergunta: o pr-finalize antes de aceitar o atalho ONION_FINALIZE_SKIP_PREFLIGHT=1
 #   e a passada isolada do pre-pr e do pr antes de soltar o refutador. Vem ANTES da guarda do aninhado: lá dentro um
 #   «sai 0» seria aceite falso.
-if [ "${1:-}" = --stamped ]; then
-  rev="${2:-HEAD}"
+# _stamp_scan <rótulo> <árvore> [famílias] — o laço do carimbo, um só para os dois usos (SAC-1183, 2026-12-15). Percorre o
+#   cache do mais novo ao mais velho e sai 0 quando uma árvore verde é <árvore> ou difere dela SÓ por carimbo (a régua
+#   onion_is_stamp da lib; nenhuma lista nova aqui). Com [famílias] (o uso do cache, abaixo) a linha verde só vale se
+#   rodou a completa (campo 2 = 1) ou um superconjunto dessas famílias: o carimbo que puxa família nova (a lint-rules.md
+#   puxa fixtures) não herda o verde de quem não a rodou. Sem [famílias] (o --stamped), o contrato do SAC-1073, que não
+#   as compara. Diz o veredito na stdout (0) ou na stderr (1 e 2). rc: 0 carimbo verde · 1 não · 2 não mediu.
+_stamp_scan() {
+  local label="$1" want="$2" need="${3:-}" slib smark sres cure sbad="" sfrom="" stree sfull sfams sfiles scode f nf
   slib="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/.claude/validation/onion-regen-lib.sh"
   # shellcheck source=/dev/null
-  [ -r "${slib}" ] && . "${slib}" || { echo "pré-voo --stamped: lib ausente (${slib}) — NÃO MEDI" >&2; exit 2; }
-  # «--index» = a árvore do índice, a mesma chave que o pré-voo grava (o --check do pr-finalize julga o índice, não o HEAD)
-  if [ "${rev}" = --index ]; then want="$(git write-tree 2>/dev/null)" || { echo "pré-voo --stamped: não li a árvore do índice — NÃO MEDI" >&2; exit 2; }
-  else want="$(git rev-parse --verify -q "${rev}^{tree}" 2>/dev/null)" || { echo "pré-voo --stamped: '${rev}' não é commit — NÃO MEDI" >&2; exit 2; }; fi
+  [ -r "${slib}" ] && . "${slib}" || { echo "${label}: lib ausente (${slib}) — NÃO MEDI" >&2; return 2; }
   smark="$(git rev-parse --git-common-dir 2>/dev/null)/onion-preflight-ok"
   sres="docs/evolution/review/$(git branch --show-current 2>/dev/null | tr / -).md"
   cure="a cura: rode o pré-voo (bash ops/testing/preflight-run.sh, ou o pr-finalize SEM ONION_FINALIZE_SKIP_PREFLIGHT=1) neste head"
-  [ -s "${smark}" ] || { echo "pré-voo --stamped: ${rev} SEM carimbo verde — nenhum pré-voo verde no cache (${smark}); ${cure}" >&2; exit 1; }
-  sbad=""; sfrom=""
-  while read -r stree _; do   # do mais novo para o mais velho
+  [ -s "${smark}" ] || { echo "${label} SEM carimbo verde — nenhum pré-voo verde no cache (${smark}); ${cure}" >&2; return 1; }
+  while read -r stree sfull sfams; do   # do mais novo para o mais velho
     [ -n "${stree}" ] || continue
-    if [ "${stree}" = "${want}" ]; then echo "pré-voo --stamped: ${rev} tem carimbo verde (a árvore ${want:0:12} passou no pré-voo)"; exit 0; fi
+    if [ -n "${need}" ] && [ "${sfull}" != 1 ]; then
+      nf=""
+      for f in ${need//,/ }; do case ",${sfams}," in *",${f},"*) ;; *) nf="${f}"; break ;; esac; done
+      [ -z "${nf}" ] || continue
+    fi
+    if [ "${stree}" = "${want}" ]; then echo "${label} tem carimbo verde (a árvore ${want:0:12} passou no pré-voo)"; return 0; fi
     # árvore que o gc levou (ou linha torta): o diff falha e a linha não vale. Árvores DIFERENTES com diff vazio são
     # impossíveis, então diff vazio aqui também é leitura que falhou — nunca «só carimbo» (achado do code-reviewer: sem
     # o `|| continue`, a árvore ilegível dava rc 0 com «0 arquivo(s)»)
@@ -60,14 +69,21 @@ if [ "${1:-}" = --stamped ]; then
       onion_is_stamp "${f}" "${sres}" || scode="${scode}${scode:+, }${f}"
     done <<< "${sfiles}"
     if [ -z "${scode}" ]; then
-      echo "pré-voo --stamped: ${rev} tem carimbo verde (a árvore ${stree:0:12} passou e desde ela só mudou carimbo: $(grep -c . <<< "${sfiles}") arquivo(s))"
-      exit 0
+      echo "${label} tem carimbo verde (a árvore ${stree:0:12} passou e desde ela só mudou carimbo: $(grep -c . <<< "${sfiles}") arquivo(s))"
+      return 0
     fi
     [ -n "${sfrom}" ] || { sfrom="${stree}"; sbad="${scode}"; }
   done < <(tac "${smark}")
-  [ -n "${sfrom}" ] || { echo "pré-voo --stamped: ${rev} SEM carimbo verde — nenhuma árvore verde do cache é legível aqui; ${cure}" >&2; exit 1; }
-  echo "pré-voo --stamped: ${rev} SEM carimbo verde — há código depois do último pré-voo verde (árvore ${sfrom:0:12}): $(cut -c1-300 <<< "${sbad}"); ${cure}" >&2
-  exit 1
+  [ -n "${sfrom}" ] || { echo "${label} SEM carimbo verde — nenhuma árvore verde do cache é legível aqui${need:+ com estas famílias}; ${cure}" >&2; return 1; }
+  echo "${label} SEM carimbo verde — há código depois do último pré-voo verde (árvore ${sfrom:0:12}): $(cut -c1-300 <<< "${sbad}"); ${cure}" >&2
+  return 1
+}
+if [ "${1:-}" = --stamped ]; then
+  rev="${2:-HEAD}"
+  # «--index» = a árvore do índice, a mesma chave que o pré-voo grava (o --check do pr-finalize julga o índice, não o HEAD)
+  if [ "${rev}" = --index ]; then want="$(git write-tree 2>/dev/null)" || { echo "pré-voo --stamped: não li a árvore do índice — NÃO MEDI" >&2; exit 2; }
+  else want="$(git rev-parse --verify -q "${rev}^{tree}" 2>/dev/null)" || { echo "pré-voo --stamped: '${rev}' não é commit — NÃO MEDI" >&2; exit 2; }; fi
+  _stamp_scan "pré-voo --stamped: ${rev}" "${want}"; exit $?
 fi
 # PRÉ-VOO ANINHADO NÃO RODA (2026-10-18): a bancada exercita o pre-push e o pr-finalize, e os dois chamam este
 # pré-voo; quando o diff do PR muda uma dessas famílias, o pré-voo a rodava, ela chamava o pré-voo de novo, e
@@ -115,6 +131,20 @@ key="${tree} ${full} ${fams}"
 if [ -n "${tree}" ] && [ -f "${mark}" ] && grep -qxF -- "${key}" "${mark}" 2>/dev/null; then
   echo "pré-voo: PULADO pelo cache — a árvore ${tree:0:12} já passou com estas famílias (${fams})"
   exit 0
+fi
+# PULO PELO CARIMBO (SAC-1183, 2026-12-15): a chave acima é a árvore, e o carimbo (resíduo, projeção, carimbo do ciclo)
+# muda a árvore sem mudar o código. Medido no SAC-1176: verde na árvore d01ba1f7fde3 (~40 min), depois só o resíduo e o
+# carimbo do ciclo, e o pr-finalize recomeçou a rodada; cada fechamento levou de 16 a 40 min sob carga. O atalho
+# ONION_FINALIZE_SKIP_PREFLIGHT=1 resolvia, mas era prosa (precisava ser lembrado). Agora a chave exata que falha pergunta
+# ao _stamp_scan, com as famílias de agora: uma árvore verde que difere desta SÓ por carimbo, e que rodou estas famílias
+# (ou a completa), pula. FAIL-CLOSED: a completa (ONION_SELFTEST_FULL=1, ou a da dúvida do vendor) nunca pula por aqui;
+# lib ausente, árvore ilegível, diff vazio, família nova ou um só arquivo de código no delta → a bancada roda. O pulo não
+# grava esta árvore no cache: ela não rodou. Vale para os dois chamadores (o pr-finalize e o pre-push).
+if [ -n "${tree}" ] && [ "${full}" != 1 ] && [ -f "${mark}" ]; then
+  if smsg="$(_stamp_scan "pré-voo: a árvore ${tree:0:12}" "${tree}" "${fams}" 2>/dev/null)"; then
+    echo "pré-voo: PULADO pelo carimbo — ${smsg#pré-voo: }; famílias de agora: ${fams}"
+    exit 0
+  fi
 fi
 
 sel=(--families "${fams}")

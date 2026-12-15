@@ -554,6 +554,9 @@ fi
 #    ONION_FINALIZE_CHECKPOINT=1, e a sessão passou a variável em 21% dos fechamentos (89 de 431, medido): 9 de 29
 #    reprovações do CI de 10-07 a 10-14 eram casos que ele pegaria. Cache pela árvore do índice: a re-rodada com o
 #    mesmo conteúdo pula e diz. Não substitui o CI: corta as quebras baratas antes de pagar o run.
+#    E PULA PELO CARIMBO (SAC-1183, 2026-12-15): quando desde uma árvore verde, com as mesmas famílias, só entrou
+#    carimbo (resíduo, projeção, carimbo do ciclo; a régua onion_is_stamp), o próprio preflight-run.sh pula e diz. Sem
+#    variável a lembrar; o ONION_FINALIZE_SKIP_PREFLIGHT=1 abaixo segue como o atalho explícito (e recusado sem carimbo).
 #    A SOMBRA (ops/testing/preflight-shadow.sh) roda em paralelo e grava, fora do índice, quantas famílias o CI vai
 #    rodar além das do pré-voo; nunca muda o rc. Escape declarado: ONION_FINALIZE_SKIP_PREFLIGHT=1, que só vale com o carimbo
 #    verde do head (SAC-1073: preflight-run.sh --stamped; sem ele, rc 2).

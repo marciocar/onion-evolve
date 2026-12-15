@@ -59400,6 +59400,67 @@ PYM
   fi
   ( cd "${_sd}" && git checkout -q -- a.sh docs/onion/metrics/m.jsonl ) >/dev/null 2>&1
   rm -f "${_sjm}" "${_sd}/../st-i.out" "${_sd}/../st-j.out" "${_sd}/../st-jm.out"; unset -f _stp
+  # (st-k..st-n) O PULO PELO CARIMBO NO CACHE (SAC-1183, 2026-12-15): a chave exata que falha pergunta ao _stamp_scan com as
+  #   famílias de agora. A bancada de mentira deixa rastro num arquivo FORA do sandbox (o `env -i` apaga o ambiente), e é
+  #   ele que diz se a bancada rodou. (st-k) só carimbo depois do verde → pula, diz, não roda e não grava a árvore;
+  #   (st-l) código no delta → roda; (st-m) a linha verde não rodou a família de agora → roda; (st-n) a completa pedida
+  #   (ONION_SELFTEST_FULL=1) → roda. MUTANTES: (st-l-MUT) a régua que aceita tudo pula com código no delta, e (st-l)
+  #   reprova; (st-k-MUT) sem o degrau do carimbo, (st-k) roda a bancada.
+  local _skran="${_sd}/../st-ran-$$" _skt _skr _skw _sko
+  ( cd "${_sd}" && printf '#!/bin/bash\necho RAN >> "%s"\necho "  Passaram : 1"\nexit 0\n' "${_skran}" > .claude/validation/lint-selftest.sh \
+    && git add -A && git commit -qm bancada-rastro ) >/dev/null 2>&1
+  _skt="$(git -C "${_sd}" rev-parse 'HEAD^{tree}')"
+  _sk() {  # <nome> <linha-do-cache> [lib-mutada|-] [motor] [env extra] → "rc<TAB>rodou?<TAB>gravou?"
+    local _r=0 _ml="${3:--}" _mo="${4:-${_spr}}"
+    printf '%s\n' "$2" > "${_smk}"; rm -f "${_skran}"
+    [ "${_ml}" != - ] && cp "${_ml}" "${_sd}/.claude/validation/onion-regen-lib.sh"
+    ( cd "${_sd}" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL ${5:+"$5"} bash "${_mo}" ) > "${_sd}/../st-$1.out" 2>&1 || _r=$?
+    [ "${_ml}" != - ] && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_sd}/.claude/validation/"
+    printf '%s\t%s\t%s\n' "${_r}" "$([ -s "${_skran}" ] && echo sim || echo nao)" \
+      "$(grep -q "^$(git -C "${_sd}" write-tree) " "${_smk}" && echo sim || echo nao)"
+  }
+  ( cd "${_sd}" && echo regen2 >> docs/backlog.md && echo r2 > docs/evolution/review/fix-x.md && echo '{}' > docs/evolution/cycle/SAC-2.json \
+    && git add -A ) >/dev/null 2>&1
+  IFS=$'\t' read -r _skr _sko _skw < <(_sk k "${_skt} 0 fam_x")
+  if [ "${_skr}" = 0 ] && [ "${_sko}" = nao ] && [ "${_skw}" = nao ] && grep -q 'PULADO pelo carimbo.*só mudou carimbo: 3 arquivo' "${_sd}/../st-k.out"; then
+    record_pass "preflight-stamped: (st-k) depois do verde só carimbo → o pré-voo pula, diz, não roda a bancada e não grava a árvore"
+  else record_fail "preflight-stamped: (st-k)" "rc=${_skr} rodou=${_sko} gravou=${_skw}: $(tail -2 "${_sd}/../st-k.out" | tr '\n' ' ')"; fi
+  local _skm="${_sd}/../st-kmut-$$.sh"
+  python3 - "${REPO_ROOT}/ops/testing/preflight-run.sh" "${_skm}" <<'PYM'
+import sys; s=open(sys.argv[1]).read()
+a='if [ -n "${tree}" ] && [ "${full}" != 1 ] && [ -f "${mark}" ]; then'
+open(sys.argv[2],'w').write(s.replace(a,'if false; then',1) if a in s else s)
+PYM
+  if cmp -s "${_skm}" "${REPO_ROOT}/ops/testing/preflight-run.sh"; then record_fail "preflight-stamped: (st-k-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
+  else
+    mkdir -p "${_sd}/ops/testing" && cp "${_skm}" "${_sd}/ops/testing/preflight-run-mut.sh"
+    IFS=$'\t' read -r _skr _sko _skw < <(_sk km "${_skt} 0 fam_x" - ops/testing/preflight-run-mut.sh)
+    if [ "${_sko}" = sim ]; then record_pass "preflight-stamped: (st-k-MUT) sem o degrau do carimbo a bancada roda de novo — (st-k) é load-bearing"
+    else record_fail "preflight-stamped: (st-k-MUT)" "o mutante não rodou a bancada: rc=${_skr}: $(tail -1 "${_sd}/../st-km.out")"; fi
+    rm -f "${_sd}/ops/testing/preflight-run-mut.sh"
+  fi
+  IFS=$'\t' read -r _skr _sko _skw < <(_sk m "${_skt} 0 outra_fam")
+  if [ "${_skr}" = 0 ] && [ "${_sko}" = sim ]; then record_pass "preflight-stamped: (st-m) a linha verde não rodou a família de agora → a bancada roda (o carimbo não herda o verde de quem não a rodou)"
+  else record_fail "preflight-stamped: (st-m)" "rc=${_skr} rodou=${_sko}: $(tail -1 "${_sd}/../st-m.out")"; fi
+  IFS=$'\t' read -r _skr _sko _skw < <(_sk n "${_skt} 1 x" - "${_spr}" ONION_SELFTEST_FULL=1)
+  if [ "${_skr}" = 0 ] && [ "${_sko}" = sim ] && ! grep -q 'PULADO pelo carimbo' "${_sd}/../st-n.out"; then
+    record_pass "preflight-stamped: (st-n) a completa pedida (ONION_SELFTEST_FULL=1) nunca pula pelo carimbo"
+  else record_fail "preflight-stamped: (st-n)" "rc=${_skr} rodou=${_sko}: $(tail -1 "${_sd}/../st-n.out")"; fi
+  ( cd "${_sd}" && echo 'echo c' >> a.sh && git add -A ) >/dev/null 2>&1
+  IFS=$'\t' read -r _skr _sko _skw < <(_sk l "${_skt} 0 fam_x")
+  if [ "${_skr}" = 0 ] && [ "${_sko}" = sim ] && ! grep -q 'PULADO' "${_sd}/../st-l.out"; then
+    record_pass "preflight-stamped: (st-l) código no delta depois do verde → a bancada roda"
+  else record_fail "preflight-stamped: (st-l)" "rc=${_skr} rodou=${_sko}: $(tail -1 "${_sd}/../st-l.out")"; fi
+  sed 's#^onion_is_stamp() {#onion_is_stamp() { return 0#' "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" > "${_slm}"
+  if cmp -s "${_slm}" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh"; then record_fail "preflight-stamped: (st-l-MUT) setup" "a mutação não foi aplicada"
+  else
+    IFS=$'\t' read -r _skr _sko _skw < <(_sk lm "${_skt} 0 fam_x" "${_slm}")
+    if [ "${_sko}" = nao ] && grep -q 'PULADO pelo carimbo' "${_sd}/../st-lm.out"; then
+      record_pass "preflight-stamped: (st-l-MUT) com a régua que aceita tudo o código no delta pula — (st-l) é load-bearing"
+    else record_fail "preflight-stamped: (st-l-MUT)" "o mutante não pulou: rc=${_skr} rodou=${_sko}: $(tail -1 "${_sd}/../st-lm.out")"; fi
+  fi
+  ( cd "${_sd}" && git checkout -q -- a.sh && git reset -q --hard ) >/dev/null 2>&1
+  rm -f "${_skran}" "${_skm}" "${_sd}"/../st-{k,km,l,lm,m,n}.out; unset -f _sk
   : > "${_smk}"   # o (st-f) abaixo mede o head SEM verde: o cache que estes casos gravaram sai
   IFS=$'\t' read -r _src _so < <(_st nao-existe)
   if [ "${_src}" = 2 ]; then record_pass "preflight-stamped: (st-e) rev que não é commit → rc 2 (NÃO MEDI)"
