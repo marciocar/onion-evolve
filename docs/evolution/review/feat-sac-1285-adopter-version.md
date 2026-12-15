@@ -13,7 +13,7 @@ findings_fixed: 28
 verdict: REJECTED_AND_FIXED
 elenxo: true
 reviewer: "dois subagentes general-purpose só leitura: um na 1ª passada, outro na 2ª e nos quatro deltas"
-nota: "tokens = último contador informado de cada revisor (172135 + 325045). Mutantes: 65 congelados no head lido, pendentes de julgamento."
+nota: "tokens = último contador informado de cada revisor (172135 + 325045). Mutantes: 65 no head lido, 64 mortos e 1 equivalente, com prova."
 ---
 
 # Passada adversarial: `feat/sac-1285-adopter-version`
@@ -36,7 +36,10 @@ Seis passadas. As cinco primeiras reprovaram; a última aprovou o delta `ec50629
 ## Mutantes
 
 - Antes da 1ª passada: 34 plantados, 34 mortos, cada um no seu caso.
-- Depois das curas: 65 congelados no head lido, com âncoras únicas. **PENDENTES**: rodam no notebook, e o merge espera o julgamento.
+- Depois das curas: 65 plantados no head lido, fora da VPS (notebook, uid 1000, base verde, 583 s). **64 mortos e 1 sobrevivente, o nº 61, equivalente.** Resultado informado pela sessão coordenadora; sha256 do log: `21760ecc0913ff39e5458d8a7e9f28f7acdb4175766bdb08163a126668f71456`.
+- **Nº 61** (`[ "${prc}" -gt 1 ]` por `-gt 999` no `ops/adopter-versions.sh`, caso a13). Com o objeto corrompido o `prc` é 128: sem o primeiro ramo, ele também não entra no `-eq 1` e cai no `else`, onde o `rev-list` falha e o derivador dá rc 3. Os dois campos saem NÃO-MEDIDO do mesmo jeito.
+  - Prova, só com o a13 isolado: limpo e com o mutante, a saída é idêntica (tabela, stderr e rc 3).
+  - O caso não é vazio: com o defeito original de volta (`prc` diferente de 0 lido como "não existe"), o a13 reprova, com `pin-fora-da-história` e rc 0. Essa sonda foi manual, fora do `mutate-and-restore.sh`.
 
 ## Fronteira
 
