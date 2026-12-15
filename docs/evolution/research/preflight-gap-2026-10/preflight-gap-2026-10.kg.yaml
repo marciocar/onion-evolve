@@ -97,6 +97,34 @@ nodes:
       method: "measurement: reprodução do seletor na cabeça do PR, antes e depois da cura"
       locality: "repo"
 
+  - id: E_FINALIZE_REPETE_PRE_VOO_POR_CARIMBO
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-15"
+    verified_against: "card SAC-1183 (medida de 13/12 no SAC-1176) e a leitura do preflight-run.sh na origin/main ac24bbd59"
+    label: "O pr-finalize repetia o pré-voo inteiro quando, desde o último verde, só entrava carimbo: a chave do cache é a árvore do índice, e o resíduo e o carimbo do ciclo mudam a árvore."
+    narrative: "Medido no SAC-1176 (kg-ssot 4.74.0): verde na árvore d01ba1f7fde3, cerca de 40 min; depois só o commit do resíduo e o do carimbo do ciclo, e o pr-finalize recomeçou a rodada (interrompida aos 20 min). O --stamped dizia rc 0, mas só era lido sob ONION_FINALIZE_SKIP_PREFLIGHT=1, uma variável que a sessão precisa lembrar. Cada fechamento levou de 16 a 40 min sob carga."
+    trace: "ops/testing/preflight-run.sh"
+    provenance:
+      source: "card SAC-1183 no Linear; ops/testing/preflight-run.sh na origin/main ac24bbd59"
+      locator: "descrição do card (a medida de 13/12); o bloco do cache (chave = árvore + famílias)"
+      method: "reading: o card com a medida e o código do cache"
+      locality: "repo"
+
+  - id: D_PULO_PELO_CARIMBO_NO_CACHE_1183
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.8
+    label: "A chave exata do cache do pré-voo que falha pergunta ao _stamp_scan: árvore verde que difere desta só por carimbo (onion_is_stamp), com as mesmas famílias ou a completa, pula sem gravar; a completa pedida nunca pula."
+    narrative: "SAC-1183 (épico SAC-1127). Mora no preflight-run.sh, não no pr-finalize: os dois chamadores ganham, e a bancada machine-slots (g) segue vendo o pulo da chave exata. Fail-closed: lib ausente, árvore ilegível, diff vazio, família nova ou código no delta rodam a bancada. Mais estrito que o --stamped, que não compara famílias (o carimbo que puxa fixtures roda). Bancada (st-k) a (st-n) com dois mutantes. Fica done no merge."
+    trace: "ops/testing/preflight-run.sh"
+
 edges:
   - from: Q_FAMILIAS_BARATAS_DO_MAPA_NO_PRE_VOO
     to: D_PRE_VOO_SEMPRE_E_SOMBRA
@@ -114,5 +142,11 @@ edges:
     to: E_PRE_VOO_RODOU_EM_21_POR_CENTO
     edge_type: TRACES_TO
   - from: E_PRE_VOO_SEM_MAPA_PARA_REGRA_1735
+    to: D_PRE_VOO_SEMPRE_E_SOMBRA
+    edge_type: TRACES_TO
+  - from: E_FINALIZE_REPETE_PRE_VOO_POR_CARIMBO
+    to: D_PULO_PELO_CARIMBO_NO_CACHE_1183
+    edge_type: SUPPORTS
+  - from: D_PULO_PELO_CARIMBO_NO_CACHE_1183
     to: D_PRE_VOO_SEMPRE_E_SOMBRA
     edge_type: TRACES_TO

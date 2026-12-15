@@ -2953,6 +2953,8 @@ ops/stt-service.sh	E_MC_STT_SERVICO_CORE_MEDIDO_1017	docs/evolution/research/mee
 ops/testing/main-bench-alarm.sh	E_ALARME_CULPA_SO_A_PRIMEIRA_QUEBRA_2026_10_13	docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml
 ops/testing/main-bench-alarm.sh	Q_MERGE_LOTE_COM_BISSECCAO	docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml
 ops/testing/permissions-deny-bench.py	E_BENCH_ON_REAL_ENGINE_1108	docs/evolution/research/permissions-deny-minimal-2026-11/permissions-deny-minimal-2026-11.kg.yaml
+ops/testing/preflight-run.sh	D_PULO_PELO_CARIMBO_NO_CACHE_1183	docs/evolution/research/preflight-gap-2026-10/preflight-gap-2026-10.kg.yaml
+ops/testing/preflight-run.sh	E_FINALIZE_REPETE_PRE_VOO_POR_CARIMBO	docs/evolution/research/preflight-gap-2026-10/preflight-gap-2026-10.kg.yaml
 ops/testing/preflight-shadow.sh	Q_FAMILIAS_BARATAS_DO_MAPA_NO_PRE_VOO	docs/evolution/research/preflight-gap-2026-10/preflight-gap-2026-10.kg.yaml
 ops/testing/selection-replay.sh	E_SELETOR_POR_ARQUIVO_E_ARRANQUE_MEDIDO_2026_10_13	docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml
 ops/testing/selftest-pr-selection.sh	C_OPCAO_D_TWO_TIER_BENCH_NO_QUEUE	docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml
