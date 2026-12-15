@@ -39609,15 +39609,34 @@ PMC_PY
     [ "${rc}" = 2 ] && grep -q 'Nunca git stash' "${t}.db" && git -C "${t}" rev-parse -q --verify MERGE_HEAD >/dev/null; }
   _pmc_m23 "${db}" i23 && ri=0 || ri=1
   _pmc_mut "${db}" "${base}/mut23" 'if git -C "${TOP}" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then' 'if false; then'
-  cp "${base}/mut23" "${adc}/dedicated-branch.sh"; _pmc_m23 "${adc}/dedicated-branch.sh" m23 && rm_=0 || rm_=1; cp "${db}" "${adc}/dedicated-branch.sh"
+  # a cópia em ${adc} só acha o farol (HERE/../../validation/session-beacon.sh) se ele estiver lá: sem ele o script
+  # vai para a worktree e o mutante «morderia» por outro motivo (3ª passada de verificação do SAC-1023)
+  local dbd="${base}/u/adopt"; mkdir -p "${dbd}" "${base}/validation"; cp "${REPO_ROOT}/.claude/validation/session-beacon.sh" "${base}/validation/"
+  cp "${adc}/"*.sh "${dbd}/" 2>/dev/null; cp "${db}" "${dbd}/dedicated-branch.sh"
+  _pmc_m23 "${dbd}/dedicated-branch.sh" c23 || record_fail "pre-merge-commit: (m23)" "o controle (cópia SEM mutação em ${dbd}) não dá rc 2: o mutante não provaria a guarda"
+  cp "${base}/mut23" "${dbd}/dedicated-branch.sh"; _pmc_m23 "${dbd}/dedicated-branch.sh" m23 && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m23) re-rodar o --update sem farol com merge pendente para rc 2 no dedicated-branch, sem stash" "${db}" "${base}/mut23" "${ri}" "${rm_}"
   # (m24) o early-exit «Já atualizado» do adopt.md vem DEPOIS da parada por merge pendente (o re-carimbo no disco
   #       faz o pin bater): guarda de ordem no doc, porque o trecho roda no fluxo do comando, não na bancada
   local adm="${REPO_ROOT}/.claude/commands/meta/adopt.md"
-  _pmc_m24() { awk '/rev-parse -q --verify MERGE_HEAD .*merge PENDENTE em \$TARGET/{g=NR} /echo "Já atualizado \(\$NOW\)\./{e=NR} END{exit !(g && e && g<e)}' "$1"; }
+  _pmc_m24() { awk '/rev-parse -q --verify MERGE_HEAD .*merge PENDENTE em \$_w/{g=NR} /echo "Já atualizado \(\$NOW\)\./{e=NR} END{exit !(g && e && g<e)}' "$1"; }
   _pmc_m24 "${adm}" && ri=0 || ri=1
-  grep -v 'merge PENDENTE em \$TARGET' "${adm}" > "${base}/mut24"; _pmc_m24 "${base}/mut24" && rm_=0 || rm_=1
+  grep -v 'merge PENDENTE em \$_w' "${adm}" > "${base}/mut24"; _pmc_m24 "${base}/mut24" && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m24) o adopt.md para no merge pendente antes do early-exit «Já atualizado»" "${adm}" "${base}/mut24" "${ri}" "${rm_}"
+  # (m25) a parada do adopt.md vê o merge pendente numa WORKTREE irmã chore/onion-update-* (o MERGE_HEAD é por
+  #       worktree; com farol o merge vive lá). Roda o trecho do próprio doc, extraído do comentário ao done.
+  _pmc_m25() { local r="${base}/m25-$2" rc=0; sed -n '/^# Merge PENDENTE de rodada anterior/,/^done < <(/p' "$1" > "${r}.sh"
+    [ -s "${r}.sh" ] || return 1
+    mkdir -p "${r}"; git -C "${r}" init -q -b main; echo a > "${r}/a"; git -C "${r}" add a; git -C "${r}" commit -qm a --no-verify
+    git -C "${r}" checkout -qb feat; echo b > "${r}/b"; git -C "${r}" add b; git -C "${r}" commit -qm b --no-verify; git -C "${r}" checkout -q main
+    git -C "${r}" worktree add -q -b chore/onion-update-x "${r}-wt" main; echo c > "${r}-wt/c"; git -C "${r}-wt" add c; git -C "${r}-wt" commit -qm c --no-verify
+    git -C "${r}-wt" merge -q --no-commit --no-ff feat >/dev/null 2>&1
+    git -C "${r}-wt" rev-parse -q --verify MERGE_HEAD >/dev/null || return 1
+    TARGET="${r}" bash "${r}.sh" >/dev/null 2>&1 || rc=$?; [ "${rc}" = 2 ]; }
+  _pmc_m25 "${adm}" i && ri=0 || ri=1
+  _pmc_mut "${adm}" "${base}/mut25" '/^branch refs\/heads\/chore\/onion-update-/{print w}' '/^NADA/{print w}'
+  _pmc_m25 "${base}/mut25" m && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m25) a parada do adopt.md vê o merge pendente na worktree irmã do update" "${adm}" "${base}/mut25" "${ri}" "${rm_}"
   # (m18) merge da onion/vendor com arquivo ainda em CONFLITO: o commit durável recusa rc 4 e não grava marcadores
   #       (3ª passada, A2: sem a checagem o `git add` stagearia os marcadores e o commit sairia rc 0). Mutante: if false.
   _pmc_m18() { local r="${base}/m18-$2" rc=0; mkdir -p "${r}/.claude"; git -C "${r}" init -q -b feat
