@@ -21,7 +21,7 @@ Run this at the root of your repository, with Python 3.12 or later (the floor si
 ```bash
 # 1. bring in the release, by tag, from the public repository
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.75.0 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.76.0 --dest vendor/kg-ssot
 
 # 2. the dependencies in a venv, then the baseline (the gate only measures tracked files: git add first)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -136,8 +136,8 @@ From 4.75.0 on, `spec/release.json` carries a `change` object: the `class` of th
 (`contract_changed`), whether a verdict may change for the same graph (`verdicts_changed`), the `scope` (the tool and
 the flag or view, such as `kg_audit --view profile xlsx`), and the security `advisories`. A tool that automates the
 update reads it to decide what to do with each tag; the release's CI checks it against the previous tag. A `feature` is
-new behavior in a tool that ships, or a new field that a consumer reads on a shipped surface (such as the `change`
-object of `spec/release.json` in 4.75.0), with the same contract. The contract
+new behavior in a tool that ships, or a new field or value that a consumer reads on a shipped surface (such as the `change`
+object of `spec/release.json` in 4.75.0, or the `release` token of `change.scope` in 4.76.0), with the same contract. The contract
 is compared by the name and the content of its schemas, so a schema byte counts even with the same version. For
 `verdicts_changed`, what counts is the contract schemas, the strict-profile map, the code of the validator and the
 gate with what they import, and, on the conservative side, the conformance suite and the schema of each strict

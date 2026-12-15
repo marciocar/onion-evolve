@@ -10,6 +10,24 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.76.0] - 2026-12-14
+
+Nenhuma mudança de contrato (segue v4.36) e nenhuma mudança de veredito de comando. O primeiro token do `change.scope`
+do `spec/release.json` também aceita `release`, para uma mudança no metadado da própria release, e esta release declara
+`class: feature` com o escopo `release change.scope` (`contract_changed: false`, `verdicts_changed: false`). A
+identidade do contrato não muda, e o gate não traz dívida de catraca para aceitar. As ferramentas e a saída delas não
+mudam. Por trás da release, e sem viajar com ela, cada release passa a ser medida nos consumidores antes do corte: a
+candidata roda as famílias afetadas da bancada de testes do core e o gate dele, contra o vendor em uso, e o hook da
+release recusa a tag sem um recibo limpo dessa rodada. A definição de `feature` no ADOPTING e no capítulo 6 do manual
+passa a dizer «um campo ou valor novo»: um valor novo num vocabulário que o consumidor lê, como aqui, é feature.
+
+### Adicionado
+
+- O `change.scope` do `spec/release.json` aceita `release` como primeiro token, para uma mudança no metadado da própria
+  release (como o `spec/release.json`), ao lado de `contract`, `conformance`, `docs`, `packaging` e `skill`. A 4.75.0
+  teve de escrever `docs spec/release.json change` por falta dela. Um consumidor que confere o primeiro token contra
+  uma lista fechada deve acrescentar `release`.
+
 ## [4.75.0] - 2026-12-13
 
 Nenhuma mudança de contrato (segue v4.36) e nenhuma mudança de veredito de comando: o `spec/release.json` ganha um

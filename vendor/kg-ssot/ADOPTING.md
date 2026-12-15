@@ -465,6 +465,16 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.75.0` to `kg-ssot-v4.76.0`, nothing is required for the gate: the contract (v4.36), its identity and
+the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. What changes is the
+vocabulary of `change.scope` in `spec/release.json`: its first token also accepts `release`, for a change to the
+release's own metadata, and this release uses it (`feature`, scope `release change.scope`). If your update tool checks
+that first token against a closed list, add `release` (see [Read the change class](#read-the-change-class-since-4750)).
+The tools and their output do not change. In the `gate` profile, `ADOPTING.md`, `spec/release.json` and the table
+`spec/kg-contract-identities.json` (which gains the tag 4.76.0 on the 4.36 identity) change, and the vendor brings no new
+file. Bring the release with
+`python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.76.0 --source https://github.com/marciocar/kg-ssot`.
+
 From `kg-ssot-v4.74.0` to `kg-ssot-v4.75.0`, nothing is required for the gate: the contract (v4.36), its identity and
 the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. What changes is
 metadata for a tool that automates updates: `spec/release.json` gains a `change` object with the class of the release
@@ -1413,8 +1423,8 @@ automates updates can decide without reading the changelog:
 
 - `class`: one per release, the highest that applies, in this order: `security` (fixes a vulnerability, and
   `advisories` lists the GHSA or OSV id, or a URL), `breaking` (a major version: you have to change something),
-  `contract` (the contract changed), `feature` (new behavior in a tool that ships, or a new field that a consumer reads on a shipped surface, such as
-  the `change` object of `spec/release.json` in 4.75.0; same contract), `fix` (a correction
+  `contract` (the contract changed), `feature` (new behavior in a tool that ships, or a new field or value that a consumer reads on a shipped surface, such as
+  the `change` object of `spec/release.json` in 4.75.0 or the `release` token of `change.scope` in 4.76.0; same contract), `fix` (a correction
   with no new behavior), and `cosmetic` (documentation and metadata only: no shipped file under `tools/` or `spec/`
   changes or disappears, in this release or in the previous one, except `spec/release.json` and the table of
   published identities; `spec/release.json` itself differs from the previous tag's only in `version`, `tag`, and
@@ -1439,7 +1449,8 @@ automates updates can decide without reading the changelog:
   with its own row), `spec/release.json` (the kit's version and tag: metadata), `spec/examples/` (only the text of a
   hint), the output schemas (such as `spec/query.schema.json`), and the query recipes.
 - `scope`: what changed, as you call it: the tool (`kg_audit`, `kg_gate`, `kg_validate`, `kg_query`, ...) or one of
-  `contract`, `conformance`, `docs`, `packaging`, and `skill`, then, after a space, the flag or the view.
+  `contract`, `conformance`, `docs`, `packaging`, `skill`, and `release` (the release's own metadata, such as
+  `spec/release.json`; since 4.76.0), then, after a space, the flag or the view.
 - `advisories`: the security advisories that the release fixes.
 
 The release's CI checks the declaration against the previous tag before the new tag exists: the class matches the

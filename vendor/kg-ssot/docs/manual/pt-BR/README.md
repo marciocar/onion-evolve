@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/README.md sha256:7087c7719246d7c1 -->
+<!-- translation-of: docs/manual/README.md sha256:f69193d1e6d0ed15 -->
 # Manual do KG-SSOT
 
 [English](../README.md) | **Português (Brasil)**
@@ -9,7 +9,7 @@ O KG-SSOT é um **grafo de conhecimento verificável** num arquivo texto. Cada a
 em que foi conferida e contra o que foi conferida. Um contrato formal decide se o arquivo está bem escrito. Este manual
 cobre o formato `.kg.yaml`, o contrato, as ferramentas e como adotar o KG-SSOT num repositório.
 
-Este manual descreve a release **4.75.0** (tag `kg-ssot-v4.75.0`). O contrato vigente dessa release é o **v4**.
+Este manual descreve a release **4.76.0** (tag `kg-ssot-v4.76.0`). O contrato vigente dessa release é o **v4**.
 
 O manual também existe em português do Brasil, em [`docs/manual/pt-BR/`](README.md): esta tradução. Quando os
 dois divergirem, vale o texto em inglês.
