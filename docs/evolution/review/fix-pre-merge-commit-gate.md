@@ -13,6 +13,7 @@ duration_min: 43
 findings_fixed: 42
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: "refutador isolado (general-purpose, contexto limpo), 12 passadas"
 nota: "68 = 50 reais + 18 nits contados das passadas 4 a 10 (as passadas 1 a 3 não separaram nits). tokens e minutos são a soma das 12 passadas medidas pelo harness. Reais declarados como LIMITE: A4 da 7ª, os dois da 10ª, os três non-blocking da 11ª e os dois da 12ª. A 11ª e a 12ª revisaram só o delta do pré-PR e da cura."
 ---
