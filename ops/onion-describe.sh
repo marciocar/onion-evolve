@@ -28,13 +28,13 @@
 #   · sem release ancestral → LACUNA (rc 1, nada no stdout). Não inventa `onion-v0.0.0-N-g<sha>`: isso
 #     afirmaria uma release 0.0.0 que nunca existiu (o card: «nada de número sem release»). É também o
 #     que o `git describe` faz sem `--always`: falha em vez de inventar um nome.
-#   · releases ilegíveis (remoto que não responde, tag sem carimbo, pin de release fora da história
+#   · releases ilegíveis (remoto que falha ou passa de ONION_NET_TIMEOUT segundos, default 60; tag sem carimbo, pin de release fora da história
 #     do core, mesmo número em pins diferentes) → NÃO MEDIDO (rc 3). Nunca vira lacuna: "não li" não
 #     é "não há", e escolher com a lista incompleta daria uma âncora mais velha, em silêncio.
 #
 # A versão é RÓTULO de um pin, nunca verdade (C_VERSAO_NUNCA_E_GUARDA): nenhuma guarda deve ler a saída
-# deste script para decidir. Quem consome: o /meta:adopt (Fase 5 e re-carimbo do --update, que passam o
-# valor PRONTO ao `write-stamp.sh --version` — o adotante não tem `ops/` e nunca calcula) e o
+# deste script para decidir. Quem consome: o /meta:adopt (Fase 5 e re-carimbo do --update, pelo
+# `write-stamp.sh --derive-version`, que roda este script na FONTE — o adotante não tem `ops/` e nunca calcula) e o
 # `ops/adopter-versions.sh` (o medidor por adotante).
 #
 # Uso:
@@ -51,6 +51,8 @@
 # =============================================================================
 set -uo pipefail
 export GIT_TERMINAL_PROMPT=0
+# porta que aceita a conexão e não responde prenderia a adoção (0 desligaria o `timeout`, então cai no default)
+NET_T="${ONION_NET_TIMEOUT:-60}"; case "${NET_T}" in ''|0*|*[!0-9]*) NET_T=60 ;; esac
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CORE="$(cd "${HERE}/.." && pwd)"
@@ -114,11 +116,11 @@ _read_doors() {
     [ -n "${url}" ] || { echo "onion-describe: NÃO MEDIDO — porta ${id} sem remoto clonável no registro" >&2; return 3; }
     d="${WORK}/door-${id}"; git init -q "${d}" 2>/dev/null || return 3
     # `ls-remote` primeiro: porta SEM tag nenhuma é resposta legítima (fetch de refspec vazio falha)
-    tags="$(git ls-remote --tags "${url}" "refs/tags/${TAG_PREFIX}*" 2>/dev/null)" \
+    tags="$(timeout -k 5 "${NET_T}" git ls-remote --tags "${url}" "refs/tags/${TAG_PREFIX}*" 2>/dev/null)" \
       || { echo "onion-describe: NÃO MEDIDO — ls-remote falhou na porta ${id} (${url})" >&2; return 3; }
     tags="$(awk '$2 !~ /\^\{\}$/ {sub("refs/tags/", "", $2); print $2}' <<< "${tags}")"
     [ -n "${tags}" ] || continue
-    git -C "${d}" fetch -q --depth 1 --no-tags "${url}" "+refs/tags/${TAG_PREFIX}*:refs/tags/${TAG_PREFIX}*" >/dev/null 2>&1 \
+    timeout -k 5 "${NET_T}" git -C "${d}" fetch -q --depth 1 --no-tags "${url}" "+refs/tags/${TAG_PREFIX}*:refs/tags/${TAG_PREFIX}*" >/dev/null 2>&1 \
       || { echo "onion-describe: NÃO MEDIDO — fetch das tags falhou na porta ${id}" >&2; return 3; }
     while IFS= read -r t; do
       [ -n "${t}" ] || continue
@@ -136,6 +138,10 @@ _read_doors() {
       printf '%s\t%s\t%s\n' "${t#"${TAG_PREFIX}"}" "${full}" "${id}" >> "${WORK}/raw.tsv"
     done <<< "${tags}"
   done <<< "${doors}"
+}
+
+# Comum às duas leituras: raw.tsv (versão, pin40, origem) → releases.tsv.
+_settle() {
   # número único da família: a mesma versão em pins diferentes é a invariante quebrada — não escolho uma
   local clash; clash="$(awk -F'\t' '{ if (($1 in p) && p[$1] != $2) print $1 " (" d[$1] "=" substr(p[$1],1,12) ", " $3 "=" substr($2,1,12) ")"; else { p[$1]=$2; d[$1]=$3 } }' "${WORK}/raw.tsv" | sed -n '1p')"
   [ -z "${clash}" ] || { echo "onion-describe: NÃO MEDIDO — a família tem ${TAG_PREFIX}${clash} em pins diferentes" >&2; return 3; }
@@ -145,18 +151,19 @@ _read_doors() {
 _read_file() {
   [ -f "${RELEASES_FILE}" ] || { echo "onion-describe: NÃO MEDIDO — --releases ausente: ${RELEASES_FILE}" >&2; return 3; }
   [ -s "${RELEASES_FILE}" ] || { echo "onion-describe: NÃO MEDIDO — --releases vazio: ${RELEASES_FILE} (lista lida e sem release leva ao menos uma linha de comentário)" >&2; return 3; }
-  : > "${WORK}/releases.tsv"
+  : > "${WORK}/raw.tsv"
   local v p full
   while IFS=$'\t' read -r v p || [ -n "${v}" ]; do   # `|| -n`: a última linha sem quebra também conta
     case "${v}" in ''|'#'*) continue ;; esac
     [[ "${v}" =~ ${SEMVER_RE} ]] || { echo "onion-describe: NÃO MEDIDO — linha de --releases fora da forma X.Y.Z<TAB>pin: '${v}'" >&2; return 3; }
     full="$(_full "${p}")" || full=""
     [ -n "${full}" ] || { echo "onion-describe: NÃO MEDIDO — o pin '${p}' da release ${v} não é commit deste core" >&2; return 3; }
-    printf '%s\t%s\n' "${v}" "${full}" >> "${WORK}/releases.tsv"
+    printf '%s\t%s\t--releases\n' "${v}" "${full}" >> "${WORK}/raw.tsv"
   done < "${RELEASES_FILE}"
 }
 
 if [ -n "${RELEASES_FILE}" ]; then _read_file || exit 3; else _read_doors || exit 3; fi
+_settle || exit 3
 
 if [ "${EMIT_TSV}" -eq 1 ]; then cat "${WORK}/releases.tsv"; exit 0; fi
 

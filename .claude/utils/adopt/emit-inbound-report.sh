@@ -93,7 +93,7 @@ elif [ -z "${VENDOR_LINE}" ] && [ "${OP}" = "update" ]; then gap "linha da onion
 if _is_ph "${VERSION_LINE}"; then VERSION_LINE=""; gap "versão do Onion (placeholder não preenchido)"
 elif [ -z "${VERSION_LINE}" ]; then gap "versão do Onion (linha do derivador não informada ao emissor)"
 else case "${VERSION_LINE}" in
-  "derivador rc 0: "*|"derivador rc 1: "*|"fonte sem o derivador"*) ;;   # versão, lacuna e fonte sem derivador são resposta
+  "derivador rc 0: "*|"derivador rc 1: "*LACUNA*|"fonte sem o derivador"*) ;;   # versão, lacuna e fonte sem derivador são resposta
   *) gap "versão do Onion ($(_flat "${VERSION_LINE%%:*}"))" ;;
 esac; fi
 case "${SRC}" in ''|*'<'*|*'>'*) usage "SOURCE_ROOT vazio ou com placeholder: '${SRC}'" ;; esac

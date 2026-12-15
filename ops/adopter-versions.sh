@@ -8,7 +8,7 @@
 # · pin · data do pin · data do último carimbo.
 #
 # AS DUAS COLUNAS DE VERSÃO (e por que não é uma):
-#   carimbo   o `version:` que o /meta:adopt gravou no dia do carimbo (write-stamp.sh --version). Pode faltar:
+#   carimbo   o `version:` que o /meta:adopt gravou no dia do carimbo (write-stamp.sh --derive-version). Pode faltar:
 #             adotante carimbado antes do SAC-1285, ou carimbo sem release ancestral (lacuna).
 #   agora     a mesma derivação (ops/onion-describe.sh) contra as releases de HOJE. Difere do carimbo quando
 #             uma release nova ganhou pin entre a âncora antiga e o pin do adotante.
@@ -25,6 +25,8 @@
 # Uso: adopter-versions.sh [--tsv] [--core DIR] [--members FILE] [--releases FILE]
 #   --tsv            id · kind · papel · versão_carimbo · versão_agora · atrás · pin · data_pin · carimbado_em
 #   --releases FILE  lista X.Y.Z<TAB>pin já lida (bancada); default: lê as portas pela rede
+# O carimbo do adotante é DADO de outro repo: pin que não é hex e versão fora da forma longa saem como `inválido`,
+# e papel ou data com caractere fora do esperado também (nada cru vai ao terminal nem desloca coluna do TSV).
 # rc: 0 medido · 2 uso · 3 NÃO MEDIDO (registro, ponta ou releases ilegíveis, ou qualquer linha NÃO MEDIDA: a
 #     tabela sai, e o rc diz que ela não está inteira — "não li" nunca é "em dia").
 # Bancada: run_adopter_versions_selftests (lint-selftest.sh). Sem LLM.
@@ -73,6 +75,22 @@ else
 fi
 
 _sf() { grep -m1 "^$2:" "$1" 2>/dev/null | sed "s/^$2:[[:space:]]*//; s/[[:space:]]*#.*\$//; s/[[:space:]]*\$//" || true; }
+# o caminho do carimbo: 0 = arquivo regular legível · 1 = não existe · 2 = não pude verificar (pasta que não se
+# atravessa, carimbo que não é arquivo, permissão). O `[ -f ]` do shell responde «não» às duas últimas.
+_stamp_state() {
+  python3 -I - "$1" <<'PY_STATE'
+import os, stat, sys
+p = sys.argv[1]
+try:
+    s = os.stat(p)
+except (FileNotFoundError, NotADirectoryError):
+    sys.exit(2 if os.path.islink(p) else 1)
+except OSError:
+    sys.exit(2)
+sys.exit(0 if stat.S_ISREG(s.st_mode) and os.access(p, os.R_OK) else 2)
+PY_STATE
+}
+_plain() { local LC_ALL=C; [[ -z "$1" || "$1" =~ ^[A-Za-z0-9._:+\ -]{1,40}$ ]] && printf '%s' "$1" || printf 'inválido'; }
 _cell() { [ -n "$1" ] && printf '%s' "$1" || printf '—'; }
 
 # o registro em TSV: vazio (o parser falhou ou o arquivo não é registro) é NÃO MEDIDO, nunca "nenhum adotante"
@@ -80,28 +98,39 @@ if ! bash "${SCAN}" --members "${members}" --emit-members-tsv > "${WORK}/members
   echo "adopter-versions: NÃO MEDIDO — o registro não rendeu membro nenhum ($(tail -n1 "${WORK}/scan.err" 2>/dev/null))" >&2; exit 3
 fi
 : > "${WORK}/rows.tsv"; skipped=""; unmeasured=0
+# o parser do registro corta o valor no primeiro espaço: o caminho cortado pareceria "sem checkout"
+if grep -qE '^[[:space:]]+local_path:[[:space:]]*[^#[:space:]][^#]*[^#[:space:]][[:space:]]+[^#[:space:]]' "${members}"; then
+  echo "adopter-versions: NÃO MEDIDO — há local_path com espaço no registro, que o parser corta" >&2; unmeasured=1
+fi
 while IFS=$'\037' read -r id kind role remote pin lp; do
   [ -n "${id}" ] || continue
   case "${kind}" in door|source) continue ;; esac
   st="${lp}/.claude/.onion-version"
-  # carimbo que existe e não se lê (ou pasta que não se atravessa) não é "sem pin" nem "sem checkout"
-  if [ -n "${lp}" ] && [ -d "${lp}" ] && { [ ! -x "${lp}" ] || { [ -d "${lp}/.claude" ] && [ ! -x "${lp}/.claude" ]; } || { [ -f "${st}" ] && [ ! -r "${st}" ]; }; }; then
+  if [ -z "${lp}" ] || [ "${lp}" = "n/a" ]; then skipped="${skipped} ${id}"; continue; fi
+  _stamp_state "${st}"; sst=$?
+  if [ "${sst}" -eq 1 ]; then skipped="${skipped} ${id}"; continue; fi
+  # carimbo que não pude verificar não é "sem pin" nem "sem checkout" (python que falha também cai aqui)
+  if [ "${sst}" -ne 0 ]; then
     unmeasured=$((unmeasured + 1))
     printf '%s\t%s\t—\tNÃO-MEDIDO\tNÃO-MEDIDO\tNÃO-MEDIDO\t—\t—\t—\n' "${id}" "${kind}" >> "${WORK}/rows.tsv"; continue
   fi
-  if [ -z "${lp}" ] || [ "${lp}" = "n/a" ] || [ ! -f "${st}" ]; then skipped="${skipped} ${id}"; continue; fi
   spin="$(_sf "${st}" source_commit)"; [ -n "${spin}" ] || spin="$(_sf "${st}" onion_version)"
-  srole="$(_sf "${st}" role)"; sver="$(_sf "${st}" version)"
-  sdate="$(_sf "${st}" source_commit_date)"
+  srole="$(_plain "$(_sf "${st}" role)")"; sver="$(_sf "${st}" version)"
+  [[ -z "${sver}" || "${sver}" =~ ^onion-v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-g[0-9a-f]{12,40}$ ]] || sver="inválido"
+  sdate="$(_plain "$(_sf "${st}" source_commit_date)")"
   stamped="$(_sf "${st}" updated_at)"; [ -n "${stamped}" ] || stamped="$(_sf "${st}" adopted_at)"
+  stamped="$(_plain "${stamped}")"
   behind="—"; now="—"
   if [ -z "${spin}" ]; then behind="sem-pin"; now="sem-pin"
+  elif ! [[ "${spin}" =~ ^[0-9a-f]{7,40}$ ]]; then spin="inválido"; behind="pin-inválido"; now="pin-inválido"   # um nome de ref resolveria no core
   elif ! git -C "${CORE}" rev-parse --verify --quiet "${spin}^{commit}" >/dev/null; then
     behind="pin-fora-da-história"; now="pin-fora-da-história"
   else
     behind="$(git -C "${CORE}" rev-list --count "${spin}..${tip}" 2>/dev/null || echo "NÃO-MEDIDO")"
     if [ "${rel_ok}" -eq 1 ]; then
-      now="$(bash "${DESCRIBE}" --core "${CORE}" --releases "${WORK}/rel.tsv" "${spin}" 2>/dev/null)"; rc=$?
+      now="$(bash "${DESCRIBE}" --core "${CORE}" --releases "${WORK}/rel.tsv" "${spin}" 2>"${WORK}/od.err")"; rc=$?
+      # rc 1 é o rc genérico do shell: só é lacuna se o derivador disse LACUNA
+      [ "${rc}" -ne 1 ] || grep -q 'LACUNA' "${WORK}/od.err" || rc=3
       case "${rc}" in 0) : ;; 1) now="lacuna" ;; 4) now="pin-fora-da-história" ;; *) now="NÃO-MEDIDO" ;; esac
     else now="NÃO-MEDIDO"; fi
   fi

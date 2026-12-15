@@ -113,11 +113,20 @@ if [ -n "${DERIVE_SET}" ]; then
   [ "${KIND}" != door ] && [ -z "${VERSION_SET}" ] && [ -n "${DERIVE}" ] && [ -d "${DERIVE}" ] \
     || { echo "ERRO: --derive-version pede um SOURCE_ROOT que exista, sem --version e sem --kind door (veio '${DERIVE}')." >&2; exit 2; }
 fi
+_ver_re='^onion-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(0|[1-9][0-9]*)-g([0-9a-f]{12,40})$'
 _version_form() {
-  _ver_re='^onion-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(0|[1-9][0-9]*)-g([0-9a-f]{12,40})$'
   [[ "${VERSION}" =~ ${_ver_re} ]] \
     || { echo "ERRO: --version '${VERSION}' não é onion-vX.Y.Z-N-g<12+ hex> (forma do git describe --long; presente e vazio também recusa)." >&2; exit 2; }
-  VERSION_HEX="${BASH_REMATCH[5]}"
+}
+_names_pin() {  # $1 = versão: tem a forma longa E nomeia ${COMMIT} (12+ hex nos dois, um prefixo do outro)
+  local h
+  [[ "$1" =~ ${_ver_re} ]] || return 1
+  h="${BASH_REMATCH[5]}"
+  if [ "${#COMMIT}" -ge 12 ]; then   # comparar só os 12 primeiros aceitaria dois commits que divergem depois deles
+    case "${COMMIT}" in "${h}"*) return 0 ;; esac
+    case "${h}" in "${COMMIT}"*) return 0 ;; esac
+  fi
+  return 1
 }
 if [ -n "${VERSION_SET}" ]; then
   [ "${KIND}" != door ] || { echo "ERRO: --version é a versão derivada do ADOTANTE — a porta carrega o rótulo de release em --release." >&2; exit 2; }
@@ -229,19 +238,16 @@ if [ -n "${DERIVE_SET}" ]; then
   else echo "versão do Onion → fonte sem o derivador (core-only): lacuna declarada"; fi
 fi
 # A versão nomeia ESTE pin, ou não sai. Com --version: o hex do sufixo e o pin têm de ser o mesmo commit
-# (um é prefixo do outro, e os dois com 12+). Sem --version num update: a antiga só fica se o pin é o mesmo.
+# (_names_pin). Sem --version num update, a antiga passa pela MESMA conferência: fica só se nomeia o pin final.
 if [ -n "${VERSION_SET}" ]; then
-  _ver_ok=0   # comparar só os 12 primeiros aceitaria dois commits que divergem depois deles
-  if [ "${#COMMIT}" -ge 12 ]; then
-    case "${COMMIT}" in "${VERSION_HEX}"*) _ver_ok=1 ;; esac
-    case "${VERSION_HEX}" in "${COMMIT}"*) _ver_ok=1 ;; esac
-  fi
-  if [ "${_ver_ok}" -ne 1 ]; then
-    echo "ERRO: --version '${VERSION}' nomeia o commit ${VERSION_HEX:-?}, e o pin é ${COMMIT} (a conferência pede 12+ hex nos dois, um prefixo do outro) — versão de outro pin não vai para este carimbo." >&2; exit 2
+  if ! _names_pin "${VERSION}"; then
+    echo "ERRO: --version '${VERSION}' nomeia o commit ${VERSION##*-g}, e o pin é ${COMMIT} (a conferência pede 12+ hex nos dois, um prefixo do outro) — versão de outro pin não vai para este carimbo." >&2; exit 2
   fi
 fi
 if [ -z "${VERSION_SET}" ] && [ -n "${OLD_EXISTS}" ] && [ -n "${OLD_VERSION:-}" ]; then
-  if [ "${OLD_COMMIT:-}" = "${COMMIT}" ]; then VERSION="${OLD_VERSION}"
+  if _names_pin "${OLD_VERSION}"; then VERSION="${OLD_VERSION}"
+  elif [ "${OLD_COMMIT:-}" = "${COMMIT}" ]; then
+    echo "AVISO: o version: antigo (${OLD_VERSION}) não nomeia o pin do carimbo (${COMMIT}) e saiu OMITIDO (lacuna declarada)." >&2
   else echo "AVISO: o pin mudou (${OLD_COMMIT:-?} → ${COMMIT}) e não veio --version: o version: antigo (${OLD_VERSION}) nomeava o pin velho e saiu OMITIDO (lacuna declarada; quem deriva é ops/onion-describe.sh (core-only) no core)." >&2
   fi
 fi
