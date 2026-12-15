@@ -778,6 +778,26 @@ nodes:
       method: "measurement: execução dos dois scripts contra as portas públicas e os checkouts locais, só leitura"
       locality: "repo"
 
+  - id: E_VERSAO_DO_ADOTANTE_NA_BANCADA
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    impact: 3
+    confidence: 0.95
+    status: confirmed
+    verified_at: "2026-12-15"
+    verified_against: "famílias onion_describe (d1-d10), adopter_versions (a1-a3) e write_stamp (7a-7e) com LC_ALL=C: 25 verdes; 24 mutantes plantados por ops/mutate-and-restore.sh (core-only), e cada um reprovou o caso que ele mira"
+    source_kind: repo
+    source_tier: 10
+    label: "a versão do adotante medida num mundo falso sem rede: pin exato, N-g<sha>, âncora só ancestral e de maior versão, lacuna sem número, pin fora, porta ilegível, mesmo número em dois pins; o --version do carimbo; o medidor"
+    narrative: "O mundo falso: um core com história própria e um ramo lateral (a release 2.0.0 fora da ancestralidade), um commit órfão sem release ancestral, e portas como repos bare locais com tags onion-v* (carimbo de porta, provenance de marketplace, porta sem tag e tag sem carimbo). Os mutantes: tirar o caso exato, encurtar o sha, ignorar a ancestralidade, escolher a menor versão, emitir onion-v0.0.0 na lacuna, trocar o rc 4, aceitar pin de release fora do core, perder o provenance, aceitar o número em dois pins, pular a porta ilegível, pular a tag sem carimbo, recusar a porta sem tag; no write-stamp, não gravar, aceitar sha de outro pin, aceitar forma solta, aceitar porta, perder a versão no mesmo pin e manter a velha no pin novo; no medidor, contar a porta, inverter o atrás, perder a lacuna, perder a coluna do carimbo, sair 0 sem releases e calar quem não tem checkout. A 1a rodada abortou no (d4): a família captava o rc com «out=$(...); rc=$?», e a bancada roda sob set -e; a forma virou «&& rc=0 || rc=$?»."
+    trace: ".claude/validation/lint-selftest.sh"
+    provenance:
+      source: ".claude/validation/lint-selftest.sh, funções run_onion_describe_selftests e run_adopter_versions_selftests e os casos 7a a 7e de run_write_stamp_selftests, na branch feat/sac-1285-adopter-version"
+      locator: "casos d1-d10, a1-a3, 7a-7e e os 24 mutantes, um por caso"
+      method: "measurement: bancada rodada com LC_ALL=C e mutantes plantados por ops/mutate-and-restore.sh (core-only)"
+      locality: "repo"
+
   - id: C_MAJOR_EXIGE_API_DECLARADA
     node_type: claim
     layer: audit
@@ -1281,5 +1301,8 @@ edges:
     to: D_VERSAO_DO_ADOTANTE_DERIVADA_PELO_CORE
     edge_type: CONSTRAINS
   - from: E_VERSAO_DOS_ADOTANTES_MEDIDA_1215
+    to: D_VERSAO_DO_ADOTANTE_DERIVADA_PELO_CORE
+    edge_type: SUPPORTS
+  - from: E_VERSAO_DO_ADOTANTE_NA_BANCADA
     to: D_VERSAO_DO_ADOTANTE_DERIVADA_PELO_CORE
     edge_type: SUPPORTS
