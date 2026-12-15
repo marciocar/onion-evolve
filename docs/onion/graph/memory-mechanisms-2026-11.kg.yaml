@@ -17,7 +17,7 @@
 # x_memory_count (SAC-1235): quantas memórias de feedback o nó hospeda. O NOME de cada memória mora fora do repo, no mapa
 #   local ${XDG_STATE_HOME:-~/.local/state}/onion/memory-graph-map.tsv (nome<TAB>id_do_nó, 0600): o repo é público e o nome
 #   pode contar postura de segurança. Memória de feedback fora do mapa é memory-without-node; contagem diferente do mapa é
-#   memory-count-drift; o campo x_memories (que levava o nome ao grafo) é barrado pela catraca memory-name-in-graph. A classe
+#   memory-count-drift; campo x_memor* que não seja a contagem é barrado pela catraca memory-name-in-graph (bancada). A classe
 #   sai do nó: superseded ou refuted = superada; artifact confirmed ou done = já mecanismo; rule com x_core_order = núcleo;
 #   o resto = pode virar mecanismo (nome em mais de um nó: vale a primeira nessa ordem).
 # Teto: 200 nós. Cada medição nova acrescenta uma evidence e cada lembrete um event; perto do teto, o evento antigo de
@@ -1564,7 +1564,7 @@ nodes:
     status: "confirmed"
     impact: 3
     confidence: 0.8
-    label: "O review-artifact-check.sh nomeia o resíduo pela branch e carimba o sha do diff com as flags canônicas; o --skeleton o gera."
+    label: "O review-artifact-check.sh nomeia o resíduo pela branch e carimba o sha do diff com as flags canônicas."
     trace: ".claude/validation/review-artifact-check.sh"
     valid_from: "2026-08-06"
     provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/review-artifact-check.sh", locator: "arquivo"}
@@ -1655,7 +1655,7 @@ nodes:
     label: "Precisão do revisor em 2026-12-14: 0,80 (1096 de 1362 achados), em 84 resíduos datados de 30/11 a 14/12; 85 resíduos sem data no ledger ficaram fora."
     valid_from: "2026-12-14"
     verified_at: "2026-12-14"
-    provenance: {method: "measurement: review-ledger.sh --tsv, soma de findings_real e findings_total", source: "bash .claude/validation/review-ledger.sh --tsv", locator: "coluna date de 2026-11-30 a 2026-12-14"}
+    provenance: {method: "measurement: review-ledger.sh --tsv, soma de findings_real e findings_total", source: "bash .claude/validation/review-ledger.sh --tsv", locator: "coluna date de 2026-11-30 a 2026-12-14, com os resíduos presentes no repo em 2026-12-14; resíduo que entra depois muda a conta"}
   - id: "E_FIX_AFTER_MERGE_1214"
     node_type: "evidence"
     plane: "DEV"
@@ -2098,8 +2098,8 @@ edges:
     to: P_DOGFOOD
     edge_type: CONSTRAINS
   - from: A_ATTRIBUTION_SETTINGS
-    to: P_LANGUAGE
-    edge_type: CONSTRAINS
+    to: P_FIX_BECOMES_MECHANISM
+    edge_type: TRACES_TO
   - from: A_CURRENCY_CHECK_HOOK
     to: P_MEASURE_NOT_RECALL
     edge_type: CONSTRAINS
