@@ -495,13 +495,19 @@ if B is None: out('gap', 'cpu', why); sys.exit(0)
 up = uptime(root_b)
 kids = {}
 for p, v in A.items(): kids.setdefault(v[1], []).append(p)
+def gone(p): return p not in B or B[p][4] != A[p][4]
+def gone_tree(c, depth=0):
+    # o que o filho morto c leva ao cutime do pai: o tempo dele na 1ª foto e, de cada descendente também morto (que ele
+    # colheu antes de morrer), o tempo dele na 1ª foto. Sem a recursão, o neto colhido inflava o avô (medido em 15/12:
+    # 3.560% numa máquina de 800%). Neto colhido pelo subreaper é descontado a mais: o delta fica em 0, nunca negativo.
+    if depth > 64: return 0
+    return A[c][2] + A[c][3] + sum(gone_tree(g, depth + 1) for g in kids.get(c, []) if gone(g))
 out('meta', f'{dt:.2f}', len(A), len(B), HZ, os.cpu_count() or 0)
 for p, v in B.items():
     a = A.get(p)
     if a and a[4] == v[4]:
         # os filhos colhidos na janela já tinham tempo na 1ª foto: esse tempo não é da janela
-        gone = sum(A[c][2] + A[c][3] for c in kids.get(p, []) if c not in B or B[c][4] != A[c][4])
-        delta = (v[2] - a[2]) + (v[3] - a[3]) - gone
+        delta = (v[2] - a[2]) + (v[3] - a[3]) - sum(gone_tree(c) for c in kids.get(p, []) if gone(c))
     else: delta = v[2] + v[3]   # nasceu na janela
     cpu = max(0, delta) / HZ / dt * 100
     age = '' if up is None else f'{max(0.0, up - v[4] / HZ):.0f}'
@@ -597,7 +603,7 @@ else
   fi
 fi
 
-OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S|ALARM_DIR|ALARM_SOURCES)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S|ALARM_DIR|ALARM_SOURCES|PROC_B|CPU_WINDOW_S|ORPHAN_CPU_PCT|ORPHAN_AGE_S|TMP_ROOT|TMP_OLD_DAYS|PROC_CENSUS_TIMEOUT_S)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 
 # O TETO DE ATIVOS DO LINEAR (SAC-727): o ops/linear-archive.sh (core-only) mede e, só com --linear-archive-apply, faz
 # backup integral e arquiva os concluídos e cancelados acima do limiar. Dry-run por padrão. Leitura falha = NÃO MEDIDO,
@@ -1931,6 +1937,9 @@ def oline(o):
     return (f'ORPHAN_HEAVY pid {o["pid"]} «{o["comm"]}» · CPU {o["cpu"]:.0f}% em {o["n"]} processo(s) da subárvore · '
             f'idade {int(mins(o["age"] or 0))}min · cwd {tilde(o["cwd"])} · {who}', cure)
 pc_dt = pc_meta[1] if pc_meta else '?'; pc_ncpu = int(pc_meta[5]) if pc_meta and pc_meta[5].isdigit() else 0
+# a soma não pode passar da capacidade: passou (mais de 15%), a aproximação do desconto falhou e isso se diz
+if cpu_measured and pc_ncpu and cpu_total > pc_ncpu * 100 * 1.15:
+    warns.append(f'CPU medida ({cpu_total:.0f}%) acima da capacidade ({pc_ncpu * 100}%): o desconto dos filhos colhidos falhou nesta janela; leia as % como aproximação')
 state = {'s': sorted((s['sid'], s['cls'], len(s['queue'])) for s in S.values()),
          'pr': sorted((p['ref'], p['ci'], p['stopped']) for p in prs), 'wt': sorted((t['ref'], t['path'], t['stopped']) for t in threads),
          'sig': sorted(f"{r.get('ref')}|{r.get('label')}" for r in signals), 'ask': sorted(a['key'] for a in asks if a['live']), 'busy': 'OCUPADO' in load_line,
