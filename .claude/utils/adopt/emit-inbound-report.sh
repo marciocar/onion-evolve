@@ -13,6 +13,8 @@
 #                          passada, a linha "onion/vendor remota …" do vendor-branch.sh (--vendor-line)
 #   Contrato KG-SSOT     → remeasure-contract.sh <DEST> 2>&1 e plan-contract-migration.sh <DEST> 2>&1, saídas
 #                          inteiras, cada uma com o rc e o significado dele
+#   Versão do Onion      → a linha do derivador do core (--version-line): a versão, a lacuna (rc 1) ou o NÃO
+#                          MEDIDO (rc 3), com o motivo. O carimbo só mostra a ausência; o porquê mora aqui
 #   Gate do alvo         → a ÚLTIMA linha de prove-gate-blocks.sh <DEST> e, se passada, a linha `adopter-guard: …`
 #   Configuração e HARD  → só no `--update` (é onde o procedimento manda pôr estas linhas): o diff de hooks de
 #                          merge-onion-hooks.sh --diff (com --settings-before), deny-monotonic.sh, sandbox-deny-advice.sh
@@ -28,6 +30,7 @@
 #
 # USO  : emit-inbound-report.sh <SOURCE_ROOT> <DEST> <adopt|update> <PIN> [--prev <pin>] [--branch <br>]
 #          [--integration <branch>] [--vendor-line <linha>] [--adopter-guard-line <linha>]
+#          [--version-line <linha>]
 #          [--settings-before <settings.json de antes do merge>]   (só no --update: o diff de hooks)
 #        --integration ausente: a HEAD remota do alvo (origin/HEAD) e, sem ela, `main` — a escolha vai declarada.
 # ENV  : ONION_INBOUND_LOG_MAX (teto de linhas das Novidades, default 60)
@@ -36,14 +39,14 @@
 #        3 = relatório ESCRITO, mas alguma medição obrigatória não rodou ou não foi informada: a lacuna vai
 #            declarada no arquivo («NÃO MEDIDO» com o motivo) e listada no stderr. Nunca um número inventado no lugar.
 #            Conta como lacuna: medição que saiu NÃO MEDIDO, o diff de hooks sem --settings-before (update), a linha
-#            da onion/vendor ausente (update), a linha do adopter-guard ausente, o pin anterior ausente (update).
+#            da onion/vendor ausente (update), a linha do adopter-guard ausente, a da versão ausente ou sem medição, o pin anterior ausente (update).
 #        4 = relatório ESCRITO e há um PARE (vence o 3): o update perdeu regra de deny (deny-monotonic rc 1), o
 #            checkout real do alvo mudou durante a prova do gate (prove-gate-blocks rc 4) ou o alvo mudou durante
 #            o plano da migração (plan-contract-migration rc 5). Não commite nem abra PR antes de investigar.
 #        1 = falha de E/S ao gravar o arquivo: NADA escrito (distinto do 3 e do 4, que sempre deixam o relatório)
 # PIN: normalizado para 12 caracteres pela fonte (`rev-parse --short=12`), para 7, 12 ou 40 caracteres do mesmo
 # commit darem UM arquivo só.
-# LINHAS DO CHAMADOR (--vendor-line, --adopter-guard-line, --branch): placeholder `<…>` (o bloco do procedimento
+# LINHAS DO CHAMADOR (--vendor-line, --adopter-guard-line, --version-line, --branch): placeholder `<…>` (o bloco do procedimento
 # copiado sem preencher) vira lacuna declarada, nunca texto do relatório; o resto é ACHATADO numa linha só, com
 # todo `<`, crases e `#` no início (depois dos espaços) neutralizados, para nenhuma linha forjar seção, comentário ou cerca no relatório.
 # Determinístico, sem LLM. Exercitado por lint-selftest.sh (run_inbound_report_selftests).
@@ -51,19 +54,19 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-usage() { echo "uso: emit-inbound-report.sh <SOURCE_ROOT> <DEST> <adopt|update> <PIN> [--prev <pin>] [--branch <br>] [--integration <branch>] [--vendor-line <linha>] [--adopter-guard-line <linha>] [--settings-before <settings.json>]" >&2; [ -n "${1:-}" ] && echo "emit-inbound-report: $1" >&2; exit 2; }
+usage() { echo "uso: emit-inbound-report.sh <SOURCE_ROOT> <DEST> <adopt|update> <PIN> [--prev <pin>] [--branch <br>] [--integration <branch>] [--vendor-line <linha>] [--adopter-guard-line <linha>] [--version-line <linha>] [--settings-before <settings.json>]" >&2; [ -n "${1:-}" ] && echo "emit-inbound-report: $1" >&2; exit 2; }
 
 [ $# -ge 4 ] || usage "faltam argumentos posicionais"
 SRC="$1"; DEST="$2"; OP="$3"; PIN="$4"; shift 4
-PREV="" BR="" INT="" VENDOR_LINE="" GUARD_LINE="" SETTINGS_BEFORE=""
+PREV="" BR="" INT="" VENDOR_LINE="" GUARD_LINE="" SETTINGS_BEFORE="" VERSION_LINE=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --prev|--branch|--integration|--vendor-line|--adopter-guard-line|--settings-before)
+    --prev|--branch|--integration|--vendor-line|--adopter-guard-line|--version-line|--settings-before)
       [ $# -ge 2 ] || usage "$1 exige um valor"
       case "$1" in
         --prev) PREV="$2" ;; --branch) BR="$2" ;; --integration) INT="$2" ;;
         --vendor-line) VENDOR_LINE="$2" ;; --adopter-guard-line) GUARD_LINE="$2" ;;
-        --settings-before) SETTINGS_BEFORE="$2" ;;
+        --settings-before) SETTINGS_BEFORE="$2" ;; --version-line) VERSION_LINE="$2" ;;
       esac; shift 2 ;;
     *) usage "argumento desconhecido: $1" ;;
   esac
@@ -87,11 +90,17 @@ if _is_ph "${GUARD_LINE}"; then GUARD_LINE=""; gap "linha do adopter-guard (plac
 elif [ -z "${GUARD_LINE}" ]; then gap "linha do adopter-guard (não informada ao emissor)"; fi
 if _is_ph "${VENDOR_LINE}"; then VENDOR_LINE=""; gap "linha da onion/vendor (placeholder não preenchido)"
 elif [ -z "${VENDOR_LINE}" ] && [ "${OP}" = "update" ]; then gap "linha da onion/vendor (não informada ao emissor)"; fi
+if _is_ph "${VERSION_LINE}"; then VERSION_LINE=""; gap "versão do Onion (placeholder não preenchido)"
+elif [ -z "${VERSION_LINE}" ]; then gap "versão do Onion (linha do derivador não informada ao emissor)"
+else case "${VERSION_LINE}" in
+  "derivador rc 0: "*|"derivador rc 1: "*|"fonte sem o derivador"*) ;;   # versão, lacuna e fonte sem derivador são resposta
+  *) gap "versão do Onion ($(_flat "${VERSION_LINE%%:*}"))" ;;
+esac; fi
 case "${SRC}" in ''|*'<'*|*'>'*) usage "SOURCE_ROOT vazio ou com placeholder: '${SRC}'" ;; esac
 [ -d "${SRC}" ] || usage "SOURCE_ROOT não é diretório: ${SRC}"
 bash "${HERE}/assert-dest.sh" "${DEST}" || exit 2
 DEST="$(cd "${DEST}" && pwd -P)" || usage "DEST não resolvido"
-VENDOR_LINE="$(_flat "${VENDOR_LINE}")"; GUARD_LINE="$(_flat "${GUARD_LINE}")"; BR="$(_flat "${BR}")"
+VENDOR_LINE="$(_flat "${VENDOR_LINE}")"; GUARD_LINE="$(_flat "${GUARD_LINE}")"; VERSION_LINE="$(_flat "${VERSION_LINE}")"; BR="$(_flat "${BR}")"
 # o pin canônico: 12 caracteres resolvidos na FONTE (7, 12 ou 40 do mesmo commit = o mesmo arquivo)
 _norm() { git -C "${SRC}" rev-parse --short=12 --verify --quiet "$1^{commit}" 2>/dev/null; }
 if _p="$(_norm "${PIN}")" && [ -n "${_p}" ]; then PIN="${_p}"; PIN_OK=1
@@ -250,6 +259,7 @@ OUT="$(mktemp "${INBOUND}/.inbound-report.XXXXXX")" || usage "não criei arquivo
   printf '```\n%s\n```\n' "${AD_TXT}"
   if [ -n "${VENDOR_LINE}" ]; then printf "\n%s\n" "${VENDOR_LINE}"
   elif [ "${OP}" = "update" ]; then printf "\nLinha da onion/vendor remota: NÃO MEDIDO (não informada ao emissor).\n"; fi
+  printf "\n## Versão do Onion\n\n%s\n" "${VERSION_LINE:-NÃO MEDIDO (linha do derivador não informada ao emissor).}"
   printf "\n## Contrato KG-SSOT do corpus\n\n"
   printf "remeasure-contract rc %s: %s.\n\n" "${RC_RC}" "${RC_MEAN}"
   printf '```\n%s\n```\n\n' "${RC_OUT}"

@@ -84,7 +84,7 @@ Use este bloco se o modo for RECOVERY ou RECOVERY PARCIAL.
 
 ### 3A.1 Regenerar stamp `.claude/.onion-version`
 
-O stamp regenerado sai sem `version:` (a versão legível do pin, SAC-1285). É lacuna declarada: quem deriva a versão é o core, e o próximo `/meta:adopt --update` a grava.
+O stamp regenerado sai sem `version:` (a versão legível do pin, SAC-1285). É lacuna declarada: quem deriva a versão é o core, e ela volta no próximo `/meta:adopt --update` que trocar o pin e cuja derivação der versão (com o pin já atual, o update sai antes de re-carimbar).
 
 ```bash
 REPO="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"

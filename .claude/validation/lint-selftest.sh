@@ -18814,6 +18814,8 @@ run_write_stamp_selftests() {
   #     com este, para que conferir menos de 12 (o bastante para o --short do git, não para este carimbo) reprove
   local _h0; _h0="$(cat "${_vf}")"; local _rc7b=0
   bash "${helper}" "${_vs}" --framework f --commit 0123456789ab --commit-date 2026-12-15 --version onion-v2.3.0-78-g0123456fffff >/dev/null 2>&1 || _rc7b=$?
+  # e um que divide os 12 primeiros e diverge depois: só a comparação inteira o barra
+  bash "${helper}" "${_vs}" --framework f --commit 0123456789abcdef0123456789abcdef01234567 --commit-date 2026-12-15 --version onion-v2.3.0-78-g0123456789abffff >/dev/null 2>&1 && _rc7b=0
   if [ "${_rc7b}" -eq 2 ] && [ "$(cat "${_vf}")" = "${_h0}" ]; then
     record_pass "write-stamp: (7b) --version com o hex de outro pin ⇒ rc 2, carimbo intacto"
   else record_fail "write-stamp: (7b) hex de outro pin" "rc=${_rc7b}"; fi
@@ -23801,7 +23803,8 @@ run_inbound_report_selftests() {
   }
   _ir_srun() { rc=0; out="$(cd "${d}" && TMPDIR="${d}/tmp" env "${STUB_ENV[@]+"${STUB_ENV[@]}"}" bash "${d}/stub/emit-inbound-report.sh" "${REPO_ROOT}" "$@" 2>&1)" || rc=$?; }
   local -a FULL=(--prev "${prev:-${pin}}" --branch chore/onion-update-x --integration main --settings-before "${sb}" \
-                 --vendor-line "onion/vendor remota: a → b" --adopter-guard-line "adopter-guard: em dia: core /x")
+                 --vendor-line "onion/vendor remota: a → b" --adopter-guard-line "adopter-guard: em dia: core /x" \
+                 --version-line "derivador rc 0: onion-v1.1.0-2-g0123456789ab")
   local -a STUB_ENV=()
   _ir_stubs
 
@@ -23818,6 +23821,7 @@ run_inbound_report_selftests() {
      && grep -qxF 'bloqueio PROVADO (REGRA 8 (Inventário canônico sincronizado com o filesystem), rc 1)' "${f}" \
      && grep -qxF 'adopter-guard: em dia: core /x' "${f}" && grep -qxF 'onion/vendor remota: a → b' "${f}" \
      && grep -qxF "source_commit: ${pin}" "${f}" \
+     && grep -qxF '## Versão do Onion' "${f}" && grep -qxF 'derivador rc 0: onion-v1.1.0-2-g0123456789ab' "${f}" \
      && grep -qxF '## Configuração e HARD' "${f}" && grep -qxF 'HARD medido: 0' "${f}" && grep -q '^- deny: 1 no alvo' "${f}" \
      && grep -qxF '+ PreToolUse [Bash] b.sh' "${f}" && grep -q '── hooks: 1 → 2 · 1 adicionado' "${f}" \
      && grep -qE 'commit\(s\)|^Nenhum commit' "${f}" && grep -q 'chore/onion-update-x' "${f}"; then
@@ -23830,9 +23834,21 @@ run_inbound_report_selftests() {
   f="${t}/docs/evolution/inbound/$(date +%F)-update-${pin}.md"
   if [ "${rc}" -eq 3 ] && [ -f "${f}" ] && grep -q '^>  - diff de hooks (sem --settings-before)' "${f}" \
      && grep -q '^>  - linha da onion/vendor' "${f}" && grep -q '^>  - linha do adopter-guard' "${f}" \
+     && grep -q '^>  - versão do Onion (linha do derivador não informada' "${f}" \
      && grep -q '^>  - novidades (pin anterior não informado)' "${f}" && ! grep -q '1ª adoção' "${f}"; then
     record_pass "inbound-report: (a2) --update sem hooks/vendor/guard/prev → rc 3, as quatro ausências viram lacuna"
   else record_fail "inbound-report: (a2)" "rc=${rc} lacunas: $(grep '^>  - ' "${f}" 2>/dev/null | tr '\n' '|')"; fi
+
+  # (v) a linha do derivador: NÃO MEDIDO (rc 3) vira lacuna do emissor e o motivo vai ao arquivo; lacuna (rc 1) é
+  #     resposta medida, rc 0 — as duas saíam iguais («sem versão»), com o motivo perdido (passada de 2026-12-15)
+  local v3 v1; t="${d}/v"; _ir_mk "${t}"; f="${t}/docs/evolution/inbound/$(date +%F)-update-${pin}.md"
+  _ir_srun "${t}" update "${pin}" "${FULL[@]}" --version-line "derivador rc 3: ls-remote falhou na porta x"; v3="${rc}"
+  grep -qxF 'derivador rc 3: ls-remote falhou na porta x' "${f}" && grep -qxF '>  - versão do Onion (derivador rc 3)' "${f}" || v3="sem-motivo"
+  _ir_srun "${t}" update "${pin}" "${FULL[@]}" --version-line "derivador rc 1: LACUNA — nenhuma release"; v1="${rc}"
+  grep -qxF 'derivador rc 1: LACUNA — nenhuma release' "${f}" || v1="sem-motivo"
+  if [ "${v3}" = 3 ] && [ "${v1}" = 0 ]; then
+    record_pass "inbound-report: (v) derivador rc 3 → NÃO MEDIDO com o motivo (rc 3); rc 1 → lacuna com o motivo (rc 0)"
+  else record_fail "inbound-report: (v)" "rc3=${v3} rc1=${v1}"; fi
 
   # (b) idempotência: o relatório da mesma op+pin com data antiga é REESCRITO no lugar, nunca duplicado num dia novo
   t="${d}/a"; f="${t}/docs/evolution/inbound/$(date +%F)-update-${pin}.md"
@@ -23866,7 +23882,7 @@ run_inbound_report_selftests() {
   else record_fail "inbound-report: (c)" "rc=${rc} saída: ${out:0:160}"; fi
 
   # (c2) DEST RELATIVO (ao cwd do chamador) → normalizado; o relatório cai no alvo e o gate real mede
-  t="${d}/rel"; _ir_mk "${t}"; _ir_run rel adopt "${pin}" --integration main --adopter-guard-line "adopter-guard: x"
+  t="${d}/rel"; _ir_mk "${t}"; _ir_run rel adopt "${pin}" --integration main --adopter-guard-line "adopter-guard: x" --version-line "derivador rc 0: onion-v1.0.0-0-g0123456789ab"
   f="${t}/docs/evolution/inbound/$(date +%F)-adopt-${pin}.md"
   #     (o caminho devolvido ao chamador é ABSOLUTO: quem o lê em outro cwd não pode cair noutro lugar)
   if [ "${rc}" -eq 0 ] && [ -f "${f}" ] && grep -qxF 'bloqueio PROVADO (REGRA 8 (Inventário canônico sincronizado com o filesystem), rc 1)' "${f}" \
@@ -23876,7 +23892,7 @@ run_inbound_report_selftests() {
 
   # (d) medição que não roda (integração inexistente no alvo) → relatório ESCRITO com «NÃO MEDIDO» e rc 3
   t="${d}/d"; _ir_mk "${t}"
-  _ir_run "${t}" adopt "${pin}" --integration nao-existe --adopter-guard-line "adopter-guard: x"
+  _ir_run "${t}" adopt "${pin}" --integration nao-existe --adopter-guard-line "adopter-guard: x" --version-line "derivador rc 0: onion-v1.0.0-0-g0123456789ab"
   f="${t}/docs/evolution/inbound/$(date +%F)-adopt-${pin}.md"
   if [ "${rc}" -eq 3 ] && [ -f "${f}" ] && grep -q '^NÃO MEDIDO (applied-delta rc 3)' "${f}" \
      && ! grep -q '^Arquivos aplicados (medido no alvo' "${f}" && grep -q 'Medição que não rodou' "${f}" \
@@ -23937,6 +23953,8 @@ run_inbound_report_selftests() {
   #     e o PARE SEGURA: o rc 4 é capturado logo depois da chamada e sai antes do commit durável (prosa não segura)
   if grep -q 'emit-inbound-report.sh" "\$SOURCE_ROOT" "\$DEST"' "${REPO_ROOT}/.claude/commands/meta/adopt.md" \
      && ! grep -q '<colar a saída' "${REPO_ROOT}/.claude/commands/meta/adopt.md" \
+     && grep -qF -- '--version-line "$VERSION_LINE"' "${REPO_ROOT}/.claude/commands/meta/adopt.md" \
+     && [ "$(grep -cF 'echo "versão do Onion → ${ONION_VERSION_NOTE}"' "${REPO_ROOT}/.claude/commands/meta/adopt.md")" -eq 2 ] \
      && grep -qF 'rc=$?; [ "$rc" -eq 4 ] && { echo "PARE (emissor rc 4)" >&2; exit 4; }' \
           <<< "$(grep -A5 'emit-inbound-report.sh" "\$SOURCE_ROOT" "\$DEST"' "${REPO_ROOT}/.claude/commands/meta/adopt.md")"; then
     record_pass "inbound-report: (e) o adopt.md chama o emissor, sem <colar …>, e o rc 4 (PARE) sai antes do commit durável"
@@ -49961,8 +49979,9 @@ run_onion_describe_selftests() {
   else record_fail "onion-describe: (d5) pin fora" "rc=${rc} out='${out}'"; fi
   # (d6) release cujo pin não é commit do core ⇒ NÃO MEDIDO (rc 3), nunca uma âncora mais velha em silêncio
   printf '1.0.0\t%s\n1.1.0\tdeadbeefdead\n' "${ODV_C2}" > "${d}/rel-bad.tsv"
-  out="$(bash "${OD}" --core "${ODV_CORE}" --releases "${d}/rel-bad.tsv" "${ODV_C6}" 2>/dev/null)" && rc=0 || rc=$?
-  if [ "${rc}" -eq 3 ] && [ -z "${out}" ]; then record_pass "onion-describe: (d6) release com pin fora do core ⇒ NÃO MEDIDO (rc 3)"
+  out="$(bash "${OD}" --core "${ODV_CORE}" --releases "${d}/rel-bad.tsv" "${ODV_C6}" 2>"${d}/d6.err")" && rc=0 || rc=$?
+  #      (o motivo tem de nomear o pin: sem a recusa própria, a da ancestralidade também daria rc 3, por outra razão)
+  if [ "${rc}" -eq 3 ] && [ -z "${out}" ] && grep -q "o pin 'deadbeefdead' da release 1.1.0" "${d}/d6.err"; then record_pass "onion-describe: (d6) release com pin fora do core ⇒ NÃO MEDIDO (rc 3)"
   else record_fail "onion-describe: (d6) pin de release fora" "rc=${rc} out='${out}'"; fi
   # (d7) as releases lidas NAS PORTAS: carimbo (source_commit) e marketplace (provenance ref); porta sem tag não atrapalha
   _odv_door "${d}/pa.git" 1.0.0 "${ODV_C2}"; _odv_door "${d}/pa.git" 1.1.0 "${ODV_C4}"
@@ -50020,6 +50039,30 @@ run_onion_describe_selftests() {
   out="$(bash "${OD}" --core "${ODV_CORE}" "${ODV_C6}" 2>/dev/null)" && rc=0 || rc=$?
   if [ "${rc}" -eq 0 ] && [ "${out}" = "onion-v1.1.0-2-g${ODV_C6:0:12}" ]; then record_pass "onion-describe: (d14) sem --members lê o registro de origin/main (caminho de produção)"
   else record_fail "onion-describe: (d14) registro da origin" "rc=${rc} out='${out}'"; fi
+  # (d15) objeto faltando no meio da história: o git sai rc 1 («não é ancestral») e só o stderr denuncia ⇒ rc 3
+  local rel="${d}/rel-h.tsv"; printf '1.1.0\t%s\n' "${ODV_C4}" > "${rel}"
+  cp -r "${ODV_CORE}" "${d}/core-furado"; rm -f "${d}/core-furado/.git/objects/${ODV_C5:0:2}/${ODV_C5:2}"
+  out="$(bash "${OD}" --core "${d}/core-furado" --releases "${rel}" "${ODV_C6}" 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 3 ] && [ -z "${out}" ]; then record_pass "onion-describe: (d15) objeto faltando na história ⇒ NÃO MEDIDO (rc 3), nunca lacuna"
+  else record_fail "onion-describe: (d15) história furada" "rc=${rc} out='${out}'"; fi
+  # (d16) core raso ⇒ rc 3: a release pode estar no resolvível e a ancestralidade não
+  git clone -q --depth 1 "file://${d}/up.git" "${d}/core-raso" >/dev/null 2>&1
+  printf '# lida, sem release\n' > "${d}/rel-c.tsv"
+  out="$(bash "${OD}" --core "${d}/core-raso" --releases "${d}/rel-c.tsv" HEAD 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 3 ] && [ -z "${out}" ]; then record_pass "onion-describe: (d16) core raso ⇒ NÃO MEDIDO (rc 3)"
+  else record_fail "onion-describe: (d16) core raso" "rc=${rc} out='${out}'"; fi
+  # (d17) --releases: a última linha sem quebra conta; arquivo vazio ⇒ rc 3; lista lida sem release ⇒ lacuna (rc 1)
+  local r1 r2; printf '1.0.0\t%s\n1.1.0\t%s' "${ODV_C2}" "${ODV_C4}" > "${d}/rel-nl.tsv"; : > "${d}/rel-0.tsv"
+  out="$(bash "${OD}" --core "${ODV_CORE}" --releases "${d}/rel-nl.tsv" "${ODV_C6}" 2>/dev/null)" || true
+  bash "${OD}" --core "${ODV_CORE}" --releases "${d}/rel-0.tsv" "${ODV_C6}" >/dev/null 2>&1 && r1=0 || r1=$?
+  bash "${OD}" --core "${ODV_CORE}" --releases "${d}/rel-c.tsv" "${ODV_C6}" >/dev/null 2>&1 && r2=0 || r2=$?
+  if [ "${out}" = "onion-v1.1.0-2-g${ODV_C6:0:12}" ] && [ "${r1}" -eq 3 ] && [ "${r2}" -eq 1 ]; then
+    record_pass "onion-describe: (d17) --releases sem quebra final é lido inteiro; vazio ⇒ rc 3; lido sem release ⇒ rc 1"
+  else record_fail "onion-describe: (d17) --releases" "out='${out}' vazio=${r1} comentário=${r2}"; fi
+  # (d18) flag de valor no fim da linha ⇒ rc 2, nunca laço infinito
+  timeout 20 bash "${OD}" "${ODV_C6}" --core >/dev/null 2>&1 && rc=0 || rc=$?
+  if [ "${rc}" -eq 2 ]; then record_pass "onion-describe: (d18) flag sem valor ⇒ rc 2"
+  else record_fail "onion-describe: (d18) flag sem valor" "rc=${rc}"; fi
   rm -rf "${d}"
 }
 
@@ -50077,6 +50120,25 @@ ${want}"; fi
   out="$(bash "${AV}" --core "${ODV_CORE}" --members "${d}/m.yaml" --releases "${d}/rel-bad.tsv" --tsv 2>/dev/null)" && rc=0 || rc=$?
   if [ "${rc}" -eq 3 ] && grep -q 'NÃO-MEDIDO' <<< "${out}"; then record_pass "adopter-versions: (a5) linha NÃO MEDIDA na tabela ⇒ rc 3"
   else record_fail "adopter-versions: (a5) linha não medida" "rc=${rc} ${out}"; fi
+  # (a6) carimbo que existe e não se lê ⇒ NÃO-MEDIDO e rc 3, nunca «sem-pin» com rc 0 (root lê tudo: pula)
+  if [ "$(id -u)" -eq 0 ]; then record_skip "adopter-versions: (a6) rodando como root: chmod 000 não barra a leitura"
+  else
+    _st "${d}/a-fechado" "${ODV_C4:0:12}" adopted; chmod 000 "${d}/a-fechado/.claude/.onion-version"
+    _odv_members "${d}/m-f.yaml" "a-fechado|adopter|standalone||${d}/a-fechado"
+    out="$(bash "${AV}" --core "${ODV_CORE}" --members "${d}/m-f.yaml" --releases "${rel}" --tsv 2>/dev/null)" && rc=0 || rc=$?
+    chmod 600 "${d}/a-fechado/.claude/.onion-version"
+    if [ "${rc}" -eq 3 ] && grep -q 'NÃO-MEDIDO' <<< "${out}" && ! grep -q 'sem-pin' <<< "${out}"; then
+      record_pass "adopter-versions: (a6) carimbo ilegível ⇒ NÃO-MEDIDO e rc 3"
+    else record_fail "adopter-versions: (a6) carimbo ilegível" "rc=${rc} ${out}"; fi
+  fi
+  # (a7) --tsv também nomeia, no stderr, quem ficou sem checkout
+  out="$(bash "${AV}" --core "${ODV_CORE}" --members "${d}/m.yaml" --releases "${rel}" --tsv 2>&1 >/dev/null)" || true
+  if grep -q 'fora da tabela): a-sem$' <<< "${out}"; then record_pass "adopter-versions: (a7) --tsv nomeia no stderr quem não tem checkout"
+  else record_fail "adopter-versions: (a7) --tsv cala" "${out}"; fi
+  # (a8) flag de valor no fim da linha ⇒ rc 2, nunca laço infinito
+  timeout 20 bash "${AV}" --releases >/dev/null 2>&1 && rc=0 || rc=$?
+  if [ "${rc}" -eq 2 ]; then record_pass "adopter-versions: (a8) flag sem valor ⇒ rc 2"
+  else record_fail "adopter-versions: (a8) flag sem valor" "rc=${rc}"; fi
   rm -rf "${d}"
 }
 

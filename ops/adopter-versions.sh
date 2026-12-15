@@ -34,6 +34,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CORE="$(cd "${HERE}/.." && pwd)"
 FMT=table; MEMBERS_OVERRIDE=""; RELEASES_FILE=""
 while [ $# -gt 0 ]; do
+  case "$1" in --core|--members|--releases) [ $# -ge 2 ] || { echo "adopter-versions: $1 exige um valor" >&2; exit 2; } ;; esac
   case "$1" in
     --tsv)      FMT=tsv; shift ;;
     --core)     CORE="${2:-}"; shift 2 ;;
@@ -52,6 +53,8 @@ integ="$(bash "${CORE}/.claude/validation/resolve-integration-branch.sh" "${CORE
 tip="origin/${integ}"
 git -C "${CORE}" rev-parse --verify --quiet "${tip}^{commit}" >/dev/null \
   || { echo "adopter-versions: NÃO MEDIDO — não resolvi ${tip} no core" >&2; exit 3; }
+[ "$(git -C "${CORE}" rev-parse --is-shallow-repository 2>/dev/null)" = false ] \
+  || { echo "adopter-versions: NÃO MEDIDO — core raso ou ilegível: contar commits pede a história inteira" >&2; exit 3; }
 if [ -n "${MEMBERS_OVERRIDE}" ]; then
   members="${MEMBERS_OVERRIDE}"; [ -f "${members}" ] || { echo "adopter-versions: registro ausente: ${members}" >&2; exit 3; }
 else
@@ -65,7 +68,8 @@ rel_ok=1; rel_err=""
 if [ -n "${RELEASES_FILE}" ]; then cp "${RELEASES_FILE}" "${WORK}/rel.tsv" 2>/dev/null || { rel_ok=0; rel_err="--releases ilegível"; }
 else
   _da=(--core "${CORE}"); [ -n "${MEMBERS_OVERRIDE}" ] && _da+=(--members "${members}")
-  bash "${DESCRIBE}" "${_da[@]}" --releases-tsv > "${WORK}/rel.tsv" 2> "${WORK}/rel.err" || { rel_ok=0; rel_err="$(tail -n1 "${WORK}/rel.err")"; }
+  printf '# releases lidas das portas\n' > "${WORK}/rel.tsv"   # lida e sem release ≠ arquivo vazio (não lida)
+  bash "${DESCRIBE}" "${_da[@]}" --releases-tsv >> "${WORK}/rel.tsv" 2> "${WORK}/rel.err" || { rel_ok=0; rel_err="$(tail -n1 "${WORK}/rel.err")"; }
 fi
 
 _sf() { grep -m1 "^$2:" "$1" 2>/dev/null | sed "s/^$2:[[:space:]]*//; s/[[:space:]]*#.*\$//; s/[[:space:]]*\$//" || true; }
@@ -80,6 +84,11 @@ while IFS=$'\037' read -r id kind role remote pin lp; do
   [ -n "${id}" ] || continue
   case "${kind}" in door|source) continue ;; esac
   st="${lp}/.claude/.onion-version"
+  # carimbo que existe e não se lê (ou pasta que não se atravessa) não é "sem pin" nem "sem checkout"
+  if [ -n "${lp}" ] && [ -d "${lp}" ] && { [ ! -x "${lp}" ] || { [ -d "${lp}/.claude" ] && [ ! -x "${lp}/.claude" ]; } || { [ -f "${st}" ] && [ ! -r "${st}" ]; }; }; then
+    unmeasured=$((unmeasured + 1))
+    printf '%s\t%s\t—\tNÃO-MEDIDO\tNÃO-MEDIDO\tNÃO-MEDIDO\t—\t—\t—\n' "${id}" "${kind}" >> "${WORK}/rows.tsv"; continue
+  fi
   if [ -z "${lp}" ] || [ "${lp}" = "n/a" ] || [ ! -f "${st}" ]; then skipped="${skipped} ${id}"; continue; fi
   spin="$(_sf "${st}" source_commit)"; [ -n "${spin}" ] || spin="$(_sf "${st}" onion_version)"
   srole="$(_sf "${st}" role)"; sver="$(_sf "${st}" version)"
@@ -107,6 +116,7 @@ sorted="$(awk -F'\t' 'BEGIN{OFS="\t"} {k = ($6 ~ /^[0-9]+$/) ? $6 : -1; print k,
 if [ "${FMT}" = tsv ]; then
   printf 'id\tkind\tpapel\tversao_carimbo\tversao_agora\tatras\tpin\tdata_pin\tcarimbado_em\n'
   [ -n "${sorted}" ] && printf '%s\n' "${sorted}"
+  [ -n "${skipped}" ] && echo "adopter-versions: sem checkout local com carimbo (fora da tabela):${skipped}" >&2
 else
   printf '══ versão por adotante — carimbo do disco × %s (%s)\n' "${tip}" "$(git -C "${CORE}" rev-parse --short=12 "${tip}")"
   printf '%-28s %-10s %-26s %-30s %7s  %-12s %-10s %s\n' "adotante" "papel" "versão (carimbo)" "versão (agora)" "atrás" "pin" "data pin" "carimbado"
