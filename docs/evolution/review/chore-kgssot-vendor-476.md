@@ -7,13 +7,13 @@ reviewed_head: PREENCHA
 findings_total: PREENCHA
 findings_real: PREENCHA
 findings_blocking: PREENCHA
-tokens: PREENCHA
+tokens: 0
 duration_min: PREENCHA
 findings_fixed: PREENCHA
 verdict: PREENCHA
 elenxo: PREENCHA
 reviewer: PREENCHA
-nota: ""
+nota: "passada isolada ainda não feita: tokens 0 = não medido; os campos PREENCHA esperam por ela"
 ---
 
 # Passada adversarial: `chore/kgssot-vendor-476`
