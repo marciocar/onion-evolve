@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1630 itens abertos** em 202 grafo(s) com aberto (de 264 no escopo) · 191 grupo(s), agrupados por `owner:` (86 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1631 itens abertos** em 203 grafo(s) com aberto (de 264 no escopo) · 192 grupo(s), agrupados por `owner:` (87 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -2360,6 +2360,12 @@
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 4.8 | `Q_REGISTRO_DO_CONSULTORIA_DIVERGE_DO_CLONE` | member-paths-2026-11 | com o clone legível, o pin do registro (6c4272252528) diverge do carimbo da origin/main do clone (e4c954ebad47): o --seal do memb |
+
+## onion-vps-ops — 1 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 4.8 | `C_VIKUNJA_DEPLOY_BLOCKED_ON_CPU_DISK` | tm-kg-provider-2026-12 | O deploy do Vikunja (task.onionevolve.com) está BLOQUEADO: ~0,6 CPU de folga (a hospedagem rouba 60-70%, SAC-1156) e disco em 97% |
 
 ## peek-ledger-2026-11 — 1 item(ns)
 
