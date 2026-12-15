@@ -11,7 +11,15 @@
 #   --due e o kg_query --due nativos cobram; o checador confere que os dois andaram juntos.
 # O núcleo (.claude/rules/core-principles.md) é projeção das rule de impact 5 (x_core_order, x_core_title), teto 15:
 #   edite aqui e rode `bash .claude/validation/core-principles-project.sh --write`.
-# Consultas: bash .claude/validation/memory-mechanism-check.sh (rc 0 sem achado, 1 com achado, 2 erro).
+# Consultas: bash .claude/validation/memory-mechanism-check.sh [--memory-dir DIR | --no-memory] [--memory-classes]
+#   (rc 0 sem achado, 1 com achado, 2 erro). A pasta de memória vem de --memory-dir, de ONION_MEMORY_DIR ou da padrão do
+#   Claude Code para o worktree principal.
+# x_memory_count (SAC-1235): quantas memórias de feedback o nó hospeda. O NOME de cada memória mora fora do repo, no mapa
+#   local ${XDG_STATE_HOME:-~/.local/state}/onion/memory-graph-map.tsv (nome<TAB>id_do_nó, 0600): o repo é público e o nome
+#   pode contar postura de segurança. Memória de feedback fora do mapa é memory-without-node; contagem diferente do mapa é
+#   memory-count-drift; o campo x_memories (que levava o nome ao grafo) é barrado pela catraca memory-name-in-graph. A classe
+#   sai do nó: superseded ou refuted = superada; artifact confirmed ou done = já mecanismo; rule com x_core_order = núcleo;
+#   o resto = pode virar mecanismo (nome em mais de um nó: vale a primeira nessa ordem).
 # Teto: 200 nós. Cada medição nova acrescenta uma evidence e cada lembrete um event; perto do teto, o evento antigo de
 #   recorrência curada se resume numa evidence de contagem (SUPERSEDES), em vez de o grafo crescer sem fim.
 # ═══ TETO: 200 NÓS ═══
@@ -22,6 +30,7 @@ meta:
   review_after: "2026-12-29"
 nodes:
   - id: "P_MEASURE_NOT_RECALL"
+    x_memory_count: 4
     node_type: "rule"
     plane: "DEV"
     status: "open"
@@ -32,6 +41,7 @@ nodes:
     x_core_title: "Medir, nunca lembrar."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
   - id: "P_DECLARED_IS_NOT_VERIFIED"
+    x_memory_count: 5
     node_type: "rule"
     plane: "DEV"
     status: "open"
@@ -42,6 +52,7 @@ nodes:
     x_core_title: "Declarado ≠ verificado."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
   - id: "P_FIX_BECOMES_MECHANISM"
+    x_memory_count: 2
     node_type: "rule"
     plane: "DEV"
     status: "open"
@@ -62,6 +73,7 @@ nodes:
     x_core_title: "Dogfood."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
   - id: "P_FULL_PIPELINE_WITH_CONTROL"
+    x_memory_count: 3
     node_type: "rule"
     plane: "DEV"
     status: "open"
@@ -72,6 +84,7 @@ nodes:
     x_core_title: "Até o final, com controle."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
   - id: "P_MAESTRO_FLOOR"
+    x_memory_count: 3
     node_type: "rule"
     plane: "DEV"
     status: "open"
@@ -82,6 +95,7 @@ nodes:
     x_core_title: "O piso fica com o maestro."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
   - id: "P_EFFICIENCY_AND_EFFICACY"
+    x_memory_count: 5
     node_type: "rule"
     plane: "DEV"
     status: "open"
@@ -92,6 +106,7 @@ nodes:
     x_core_title: "Eficiência E eficácia, não economia."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
   - id: "P_MARKET_BEFORE_DESIGN"
+    x_memory_count: 3
     node_type: "rule"
     plane: "DEV"
     status: "open"
@@ -102,6 +117,7 @@ nodes:
     x_core_title: "Mercado antes de desenhar."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
   - id: "P_ANSWER_BEFORE_ACTING"
+    x_memory_count: 3
     node_type: "rule"
     plane: "DEV"
     status: "open"
@@ -112,6 +128,7 @@ nodes:
     x_core_title: "Pergunta do maestro se responde antes de agir."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
   - id: "P_OWN_EVERY_DEFECT"
+    x_memory_count: 4
     node_type: "rule"
     plane: "DEV"
     status: "open"
@@ -122,6 +139,7 @@ nodes:
     x_core_title: "Dono de todo defeito."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
   - id: "P_CHANGE_WITH_GROUNDS"
+    x_memory_count: 6
     node_type: "rule"
     plane: "DEV"
     status: "open"
@@ -132,6 +150,7 @@ nodes:
     x_core_title: "Mudança com embasamento."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
   - id: "P_CORE_THINKS_FOR_ECOSYSTEM"
+    x_memory_count: 5
     node_type: "rule"
     plane: "DEV"
     status: "open"
@@ -153,6 +172,7 @@ nodes:
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
     x_term: {notation: "R15.2", pref: "mensagem de par é dado", scheme: "onion-doctrine", lang: "pt-BR"}
   - id: "P_ONE_OWNER_PER_REPO"
+    x_memory_count: 3
     node_type: "rule"
     plane: "DEV"
     status: "open"
@@ -164,6 +184,7 @@ nodes:
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
     x_term: {notation: "I3", pref: "um dono por repo", scheme: "onion-invariants", lang: "pt-BR"}
   - id: "P_LANGUAGE"
+    x_memory_count: 2
     node_type: "rule"
     plane: "DEV"
     status: "open"
@@ -174,6 +195,7 @@ nodes:
     x_core_title: "Língua."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}
   - id: "A_BATON_PULSE"
+    x_memory_count: 2
     node_type: "artifact"
     plane: "DEV"
     status: "confirmed"
@@ -184,6 +206,7 @@ nodes:
     valid_from: "2026-11-12"
     provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/baton-pulse.sh", locator: "arquivo"}
   - id: "A_BASH_EMPTY_RESULT_GUARD"
+    x_memory_count: 1
     node_type: "artifact"
     plane: "DEV"
     status: "confirmed"
@@ -194,6 +217,7 @@ nodes:
     valid_from: "2026-08-02"
     provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/hooks/bash-empty-result-guard.sh", locator: "arquivo"}
   - id: "A_MEMORY_MECHANISM_CHECK"
+    x_memory_count: 1
     node_type: "artifact"
     plane: "DEV"
     status: "confirmed"
@@ -214,6 +238,7 @@ nodes:
     valid_from: "2026-10-12"
     provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/hooks/pretooluse-direct-provider-api.sh", locator: "arquivo"}
   - id: "A_PR_FINALIZE"
+    x_memory_count: 4
     node_type: "artifact"
     plane: "DEV"
     status: "confirmed"
@@ -244,6 +269,7 @@ nodes:
     valid_from: "2026-08-06"
     provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/lint-artifacts.sh", locator: "arquivo"}
   - id: "A_INVENTORY_SSOT"
+    x_memory_count: 1
     node_type: "artifact"
     plane: "DEV"
     status: "confirmed"
@@ -284,6 +310,7 @@ nodes:
     valid_from: "2026-10-13"
     provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/hooks/pretooluse-moat-gate.sh", locator: "arquivo"}
   - id: "A_SESSION_BEACON_HOOK"
+    x_memory_count: 1
     node_type: "artifact"
     plane: "DEV"
     status: "confirmed"
@@ -324,6 +351,7 @@ nodes:
     valid_from: "2026-11-12"
     provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/baton-pulse.sh", locator: "arquivo"}
   - id: "A_CURE_RESEARCH_BY_SKILL"
+    x_memory_count: 6
     node_type: "artifact"
     plane: "DEV"
     status: "open"
@@ -344,6 +372,7 @@ nodes:
     valid_from: "2026-08-09"
     provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/lint-artifacts.sh", locator: "arquivo"}
   - id: "A_CURE_HARVEST_BY_DOCTRINE"
+    x_memory_count: 4
     node_type: "artifact"
     plane: "DEV"
     status: "open"
@@ -364,6 +393,7 @@ nodes:
     valid_from: "2026-11-12"
     provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/hooks/pretooluse-subagent-background-wait.sh", locator: "arquivo"}
   - id: "A_STOP_BATON_DISPATCH_GUARD"
+    x_memory_count: 2
     node_type: "artifact"
     plane: "DEV"
     status: "confirmed"
@@ -374,14 +404,15 @@ nodes:
     valid_from: "2026-11-29"
     provenance: {method: "reading: o hook e o registro em hooks.Stop do .claude/settings.json", source: ".claude/hooks/stop-baton-dispatch-guard.sh", locator: "cabeçalho, barras (1) a (5)"}
   - id: "A_STOP_SUPERACAO_GUARD"
+    x_memory_count: 2
     node_type: "artifact"
     plane: "DEV"
-    status: "open"
+    status: "confirmed"
     impact: 4
-    confidence: 0.6
-    label: "O hook stop-superacao-guard.sh (SAC-760) barra uma vez o fim do turno cuja última resposta nomeia defeito aberto sem proposta de superação; ainda em PR, não mergeado. Léxico: não vê o defeito dito com outras palavras."
-    x_pending_trace: ".claude/hooks/stop-superacao-guard.sh"
-    x_pending_pr: "SAC-760"
+    confidence: 0.8
+    label: "O hook stop-superacao-guard.sh (SAC-760) barra uma vez o fim do turno cuja última resposta nomeia defeito aberto sem proposta de superação; ligado no settings. Léxico: não vê o defeito dito com outras palavras."
+    trace: ".claude/hooks/stop-superacao-guard.sh"
+    valid_from: "2026-12-04"
     provenance: {method: "reading: o hook e a família run_stop_superacao_guard_selftests na branch feat/stop-guard-superacao", source: "docs/evolution/research/guard-stop-superacao-2026-12/stop-superacao-2026-12.kg.yaml", locator: "D_STOP_HOOK_LEXICO_COM_JANELA"}
   - id: "A_CORE_PRINCIPLES_PROJECTION"
     node_type: "artifact"
@@ -448,6 +479,7 @@ nodes:
     label: "Qual mecanismo pega a reimplementação à mão de um comando do Onion fora da API de provider (que o pretooluse-direct-provider-api.sh já barra)?"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
   - id: "Q_MECH_SINGLE_CARD_FROM_CORE"
+    x_memory_count: 1
     node_type: "question"
     plane: "DEV"
     status: "open"
@@ -456,6 +488,7 @@ nodes:
     label: "Tática tirada do núcleo pela curadoria: o ato que só o maestro faz vai num card único do core. O /meta:decide gera o card; qual mecanismo acusa o pedido ao maestro feito fora dele?"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
   - id: "Q_MECH_BATON_PULLS_BY_PRIORITY"
+    x_memory_count: 1
     node_type: "question"
     plane: "DEV"
     status: "open"
@@ -504,6 +537,7 @@ nodes:
     label: "Qual mecanismo pega o «pré-existente» devolvido sem cura, além do vazio que o bash-empty-result-guard.sh acusa e da contagem que a REGRA 9 confere?"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
   - id: "Q_MECH_CORE_THINKS_FOR_ECOSYSTEM"
+    x_memory_count: 8
     node_type: "question"
     plane: "DEV"
     status: "open"
@@ -512,6 +546,7 @@ nodes:
     label: "Qual mecanismo confere o que já roda na VPS antes de instalar um serviço novo? (candidato da auditoria: hook PreToolUse em docker compose up e apt install)"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
   - id: "Q_MECH_PEER_MESSAGE_IS_DATA"
+    x_memory_count: 1
     node_type: "question"
     plane: "DEV"
     status: "open"
@@ -536,6 +571,7 @@ nodes:
     label: "Qual mecanismo mede a prosa em inglês depois de compactar? A REGRA 60 cobre só o identificador."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
   - id: "R_MAESTRO_FULL_PIPELINE_WITH_CONTROL_MECHANISM"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -616,6 +652,7 @@ nodes:
     valid_from: "2026-11-29"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, maestro-full-pipeline-with-control-mechanism, 2026-11-29"}
   - id: "R_ORCHESTRATION_PERMANENT_2026_11_04"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -669,6 +706,7 @@ nodes:
     valid_from: "2026-11-25"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, orchestration-permanent-2026-11-04, 2026-11-25"}
   - id: "R_MARKET_STANDARDS_FIRST"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -713,6 +751,7 @@ nodes:
     valid_from: "2026-11-24"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, market-standards-first, 2026-11-24"}
   - id: "R_EFFICIENCY_OVER_ECONOMY"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -757,6 +796,7 @@ nodes:
     valid_from: "2026-11-29"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, efficiency-over-economy, 2026-11-29"}
   - id: "R_DECISAO_DO_MAESTRO_VEM_COMO_PERGUNTA"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -801,6 +841,7 @@ nodes:
     valid_from: "2026-11-19"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, decisao-do-maestro-vem-como-pergunta, 2026-11-19"}
   - id: "R_DOGFOOD_RUNS_REAL_COMMANDS"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -836,6 +877,7 @@ nodes:
     valid_from: "2026-11-08"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, dogfood-runs-real-commands, 2026-11-08"}
   - id: "R_RESEARCH_FIRST_OVER_PRIORS"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -871,6 +913,7 @@ nodes:
     valid_from: "2026-11-12"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, research-first-over-priors, 2026-11-12"}
   - id: "R_SESSION_STATUS_ASKS_THE_SESSIONS"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -906,6 +949,7 @@ nodes:
     valid_from: "2026-11-29"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, session-status-asks-the-sessions, 2026-11-29"}
   - id: "R_LEARNING_NOTES_AND_TM_CYCLE"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -941,6 +985,7 @@ nodes:
     valid_from: "2026-11-29"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, learning-notes-and-tm-cycle, 2026-11-29"}
   - id: "R_NO_DUPLICATE_INSTALLS"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -976,6 +1021,7 @@ nodes:
     valid_from: "2026-11-25"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, no-duplicate-installs, 2026-11-25"}
   - id: "R_CORE_MANAGES_QUOTA"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -1011,6 +1057,7 @@ nodes:
     valid_from: "2026-11-25"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, core-manages-quota, 2026-11-25"}
   - id: "R_MEMORY_FORGETS_MAKE_IT_DURABLE_NO_RUSH"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -1046,6 +1093,7 @@ nodes:
     valid_from: "2026-11-29"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, memory-forgets-make-it-durable-no-rush, 2026-11-29"}
   - id: "R_FIX_MUST_BECOME_MECHANISM"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -1081,6 +1129,7 @@ nodes:
     valid_from: "2026-11-29"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, fix-must-become-mechanism, 2026-11-29"}
   - id: "R_CURATION_IS_THE_RESEARCHER"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -1116,6 +1165,7 @@ nodes:
     valid_from: "2026-11-20"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, curation-is-the-researcher, 2026-11-20"}
   - id: "R_ADOPT_OR_VENDORIZE_PIECES_DOCTRINE"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -1151,6 +1201,7 @@ nodes:
     valid_from: "2026-11-10"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, adopt-or-vendorize-pieces-doctrine, 2026-11-10"}
   - id: "R_SESSIONS_MERGE_OWN_PRS_MAESTRO_AUTHORIZES_BY_WORD"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -1177,6 +1228,7 @@ nodes:
     valid_from: "2026-11-29"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, sessions-merge-own-prs-maestro-authorizes-by-word, 2026-11-29"}
   - id: "R_ECOSYSTEM_TOOL_OVER_ADHOC_SHELL"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -1203,6 +1255,7 @@ nodes:
     valid_from: "2026-11-21"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, ecosystem-tool-over-adhoc-shell, 2026-11-21"}
   - id: "R_IDENTIFIERS_IN_ENGLISH_EVEN_FOR_NAMED_FEATURES"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -1229,6 +1282,7 @@ nodes:
     valid_from: "2026-11-08"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, identifiers-in-english-even-for-named-features, 2026-11-08"}
   - id: "R_MEASURE_NOT_RECALL"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -1255,6 +1309,7 @@ nodes:
     valid_from: "2026-11-10"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, measure-not-recall, 2026-11-10"}
   - id: "R_DISSECT_HARVEST_IDEAS_EVEN_WHEN_REJECTED"
+    x_memory_count: 1
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -1281,6 +1336,7 @@ nodes:
     valid_from: "2026-11-07"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.1, dissect-harvest-ideas-even-when-rejected, 2026-11-07"}
   - id: "R_BG_WAIT_NEVER_WAKES"
+    x_memory_count: 3
     node_type: "claim"
     plane: "DEV"
     status: "open"
@@ -1341,7 +1397,7 @@ nodes:
     confidence: 0.8
     label: "Tempo até o merge dos PRs dos últimos 14 dias, mediana e p90, em horas."
     reverify_every: "P7D"
-    verified_at: "2026-11-29"
+    verified_at: "2026-12-14"
     provenance: {method: "measurement: comando gh pr list sobre os PRs mergeados", source: "gh pr list --state merged --limit 300 --json createdAt,mergedAt,title", locator: "janela de 14 dias"}
   - id: "E_TIME_TO_MERGE_1129"
     node_type: "evidence"
@@ -1361,7 +1417,7 @@ nodes:
     confidence: 0.8
     label: "Precisão do revisor: achados reais ÷ achados totais, dos resíduos da REGRA 56 (PR aberto carrega RESÍDUO da passada adversarial)."
     reverify_every: "P7D"
-    verified_at: "2026-11-29"
+    verified_at: "2026-12-14"
     provenance: {method: "reading: frontmatter dos resíduos em docs/evolution/review/", source: "docs/evolution/review/*.md (findings_real, findings_total)", locator: "janela de 14 dias"}
   - id: "E_REVIEWER_PRECISION_1129"
     node_type: "evidence"
@@ -1381,7 +1437,7 @@ nodes:
     confidence: 0.8
     label: "Proporção de PRs fix depois do merge: PRs fix ÷ PRs mergeados na janela (proxy; a fórmula que cruza os arquivos ainda não foi medida)."
     reverify_every: "P7D"
-    verified_at: "2026-11-29"
+    verified_at: "2026-12-14"
     provenance: {method: "measurement: comando gh pr list sobre os PRs mergeados", source: "gh pr list --state merged --limit 300 --json createdAt,mergedAt,title", locator: "título começando em fix, janela de 14 dias"}
   - id: "E_FIX_AFTER_MERGE_1129"
     node_type: "evidence"
@@ -1401,7 +1457,7 @@ nodes:
     confidence: 0.8
     label: "Lembretes do maestro por dia: mensagens digitadas que repetem uma regra já dada, ÷ dias da janela."
     reverify_every: "P7D"
-    verified_at: "2026-11-29"
+    verified_at: "2026-12-14"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "extrator dos transcritos da auditoria (mensagens digitadas)", locator: "janela de 14 dias"}
   - id: "E_MAESTRO_REMINDERS_PER_DAY_1129"
     node_type: "evidence"
@@ -1413,6 +1469,213 @@ nodes:
     valid_from: "2026-11-29"
     verified_at: "2026-11-29"
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§2.2"}
+  - id: "A_ENGINEER_CYCLE"
+    x_memory_count: 4
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "O condutor engineer-cycle.sh trava cada etapa do ciclo do task manager pela medição do artefato e pelo recibo do comando da casa (posttooluse-cycle-receipt.sh)."
+    trace: ".claude/validation/engineer-cycle.sh"
+    valid_from: "2026-12-02"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/engineer-cycle.sh", locator: "arquivo"}
+  - id: "A_ATTRIBUTION_SETTINGS"
+    x_memory_count: 1
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "O attribution do .claude/settings.json põe a assinatura da casa em todo commit e PR, sem depender de lembrar."
+    trace: ".claude/settings.json"
+    valid_from: "2026-10-05"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/settings.json", locator: "arquivo"}
+  - id: "A_CURRENCY_CHECK_HOOK"
+    x_memory_count: 1
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "O hook session-currency-check.sh mede, no início da sessão, a defasagem da base e das versões, e cobra a subida."
+    trace: ".claude/hooks/session-currency-check.sh"
+    valid_from: "2026-10-16"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/hooks/session-currency-check.sh", locator: "arquivo"}
+  - id: "A_ONE_TOUCH_APPROVAL"
+    x_memory_count: 1
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "O hook userprompt-one-touch-approval.sh grava a aprovação do maestro dita no prompt («pode rodar 1763», «merge 1763»), por PR."
+    trace: ".claude/hooks/userprompt-one-touch-approval.sh"
+    valid_from: "2026-11-25"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/hooks/userprompt-one-touch-approval.sh", locator: "arquivo"}
+  - id: "A_HOUSE_CODE_GLOSS"
+    x_memory_count: 2
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "O hook house-code-gloss.sh glosa sigla da casa e REGRA citada só por número na prosa ao maestro, como guia e sem travar."
+    trace: ".claude/hooks/house-code-gloss.sh"
+    valid_from: "2026-10-17"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/hooks/house-code-gloss.sh", locator: "arquivo"}
+  - id: "A_STOP_MERGE_PRECHECK"
+    x_memory_count: 1
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "O hook stop-merge-command-precheck.sh só deixa sair comando de merge ao maestro com o pr-ready PRONTO medido no turno."
+    trace: ".claude/hooks/stop-merge-command-precheck.sh"
+    valid_from: "2026-12-02"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/hooks/stop-merge-command-precheck.sh", locator: "arquivo"}
+  - id: "A_PR_READY"
+    x_memory_count: 2
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "O pr-ready.sh mede se o PR está pronto (CI, conflito, resíduo, carga até o teto) antes do merge."
+    trace: "ops/pr-ready.sh"
+    valid_from: "2026-11-30"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: "ops/pr-ready.sh", locator: "arquivo"}
+  - id: "A_LOAD_LEASE"
+    x_memory_count: 1
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "O load-lease.sh dá vaga ao passo pesado pela carga da máquina, e é o semáforo que limita os agentes de execução."
+    trace: "ops/load-lease.sh"
+    valid_from: "2026-11-06"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: "ops/load-lease.sh", locator: "arquivo"}
+  - id: "A_REVIEW_ARTIFACT_CHECK"
+    x_memory_count: 2
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "O review-artifact-check.sh nomeia o resíduo pela branch e carimba o sha do diff com as flags canônicas; o --skeleton o gera."
+    trace: ".claude/validation/review-artifact-check.sh"
+    valid_from: "2026-08-06"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/review-artifact-check.sh", locator: "arquivo"}
+  - id: "A_ASIDE_ROUTER_BATON"
+    x_memory_count: 1
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "O hook aside-router-hook.sh leva a pergunta da batuta ao /meta:baton sozinho, sem depender de lembrar o comando."
+    trace: ".claude/hooks/aside-router-hook.sh"
+    valid_from: "2026-12-05"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/hooks/aside-router-hook.sh", locator: "arquivo"}
+  - id: "A_RADAR_CC_VERSION_RULE65"
+    x_memory_count: 1
+    node_type: "artifact"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "A REGRA 65 (Radar de mundo com baseline DATADA por eixo) no lint-artifacts.sh cobra re-medir as estratégias quando muda o cc_version."
+    trace: ".claude/validation/lint-artifacts.sh"
+    valid_from: "2026-08-31"
+    provenance: {method: "reading: leitura do arquivo do mecanismo", source: ".claude/validation/lint-artifacts.sh", locator: "arquivo"}
+  - id: "Q_MECH_BENCH_HARNESS_LESSONS"
+    x_memory_count: 20
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 3
+    confidence: 0.7
+    label: "Lições de bancada e harness (runner espelhado, locale, fixture, mutante, pipefail, ugrep, contagem): qual lint ou família as cobra, em vez da memória?"
+    provenance: {method: "derived: triagem das memórias de feedback pelo frontmatter (SAC-1235)", source: "memory-mechanism-check.sh --memory-classes", locator: "2026-12-14"}
+  - id: "Q_MECH_GIT_PR_MECHANICS"
+    x_memory_count: 10
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 3
+    confidence: 0.7
+    label: "Lições de mecânica de git e PR (empilhado, rebase, sync, worktree, smoke, fila): qual guarda ou motor as faz valer sozinho?"
+    provenance: {method: "derived: triagem das memórias de feedback pelo frontmatter (SAC-1235)", source: "memory-mechanism-check.sh --memory-classes", locator: "2026-12-14"}
+  - id: "Q_MECH_AGENT_OPERATION"
+    x_memory_count: 10
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 3
+    confidence: 0.7
+    label: "Operação de agentes, do tmux e da carga da VPS (scratchpad, painéis, fechar quem terminou, reinício, copiar e colar, órfão pesado): qual mecanismo as faz valer?"
+    provenance: {method: "derived: triagem das memórias de feedback pelo frontmatter (SAC-1235)", source: "memory-mechanism-check.sh --memory-classes", locator: "2026-12-14"}
+  - id: "Q_MECH_TM_HYGIENE"
+    x_memory_count: 12
+    node_type: "question"
+    plane: "DEV"
+    status: "open"
+    impact: 3
+    confidence: 0.7
+    label: "Higiene do task manager e do mapa (card no Linear, buscar antes, teto de abertos, nó por card, prazo, decisão mapeada): qual mecanismo as cobra?"
+    provenance: {method: "derived: triagem das memórias de feedback pelo frontmatter (SAC-1235)", source: "memory-mechanism-check.sh --memory-classes", locator: "2026-12-14"}
+  - id: "C_MEMORIES_SUPERSEDED"
+    x_memory_count: 3
+    node_type: "claim"
+    plane: "DEV"
+    status: "superseded"
+    impact: 2
+    confidence: 0.8
+    label: "Memórias superadas: ordem pontual já cumprida ou regra trocada por outra mais nova (a fila com teto e drenagem)."
+    valid_from: "2026-12-14"
+    provenance: {method: "derived: triagem das memórias de feedback pelo frontmatter (SAC-1235)", source: "memory-mechanism-check.sh --memory-classes", locator: "2026-12-14"}
+  - id: "E_TIME_TO_MERGE_1214"
+    node_type: "evidence"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "Tempo até o merge em 2026-12-14: mediana 2,8 h e p90 35,5 h, em 87 PRs (antes: 3,1 h e 46,3 h)."
+    valid_from: "2026-12-14"
+    verified_at: "2026-12-14"
+    provenance: {method: "measurement: comando gh pr list sobre os PRs mergeados", source: "gh pr list --state merged --limit 300 --json createdAt,mergedAt,title", locator: "janela de 14 dias até 2026-12-14T14:59Z; p90 = índice int(0,9·(n−1))"}
+  - id: "E_REVIEWER_PRECISION_1214"
+    node_type: "evidence"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "Precisão do revisor em 2026-12-14: 0,80 (1096 de 1362 achados), em 84 resíduos datados de 30/11 a 14/12; 85 resíduos sem data no ledger ficaram fora."
+    valid_from: "2026-12-14"
+    verified_at: "2026-12-14"
+    provenance: {method: "measurement: review-ledger.sh --tsv, soma de findings_real e findings_total", source: "bash .claude/validation/review-ledger.sh --tsv", locator: "coluna date de 2026-11-30 a 2026-12-14"}
+  - id: "E_FIX_AFTER_MERGE_1214"
+    node_type: "evidence"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.8
+    label: "Proporção de fix em 2026-12-14: 29 de 87 PRs mergeados (33%), proxy pelo título (antes: 17%)."
+    valid_from: "2026-12-14"
+    verified_at: "2026-12-14"
+    provenance: {method: "measurement: comando gh pr list sobre os PRs mergeados", source: "gh pr list --state merged --limit 300 --json createdAt,mergedAt,title", locator: "título começando em fix, janela de 14 dias até 2026-12-14T14:59Z"}
+  - id: "E_MAESTRO_REMINDERS_PER_DAY_1214"
+    node_type: "evidence"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.6
+    label: "Lembretes do maestro em 2026-12-14: 1,6 por dia (24 em 15 dias, picos de 5 em 02/12 e 07/12); piso, porque só se classificaram as 53 mensagens digitadas com marcador de lembrete, de 505."
+    valid_from: "2026-12-14"
+    verified_at: "2026-12-14"
+    provenance: {method: "measurement: extrator local dos transcritos (mensagens digitadas, sem as de par nem os resumos de compactação) e classificação manual dos candidatos", source: "transcritos do projeto, fora do repo; o texto das mensagens não entra aqui", locator: "de 2026-11-30 a 2026-12-14T14:30Z"}
 edges:
   - from: A_BATON_PULSE
     to: P_MEASURE_NOT_RECALL
@@ -1831,3 +2094,78 @@ edges:
   - from: M_MAESTRO_REMINDERS_PER_DAY
     to: P_EFFICIENCY_AND_EFFICACY
     edge_type: TRACES_TO
+  - from: A_ENGINEER_CYCLE
+    to: P_DOGFOOD
+    edge_type: CONSTRAINS
+  - from: A_ATTRIBUTION_SETTINGS
+    to: P_LANGUAGE
+    edge_type: CONSTRAINS
+  - from: A_CURRENCY_CHECK_HOOK
+    to: P_MEASURE_NOT_RECALL
+    edge_type: CONSTRAINS
+  - from: A_ONE_TOUCH_APPROVAL
+    to: P_FULL_PIPELINE_WITH_CONTROL
+    edge_type: CONSTRAINS
+  - from: A_HOUSE_CODE_GLOSS
+    to: P_LANGUAGE
+    edge_type: CONSTRAINS
+  - from: A_STOP_MERGE_PRECHECK
+    to: P_DECLARED_IS_NOT_VERIFIED
+    edge_type: CONSTRAINS
+  - from: A_PR_READY
+    to: P_FULL_PIPELINE_WITH_CONTROL
+    edge_type: CONSTRAINS
+  - from: A_LOAD_LEASE
+    to: P_EFFICIENCY_AND_EFFICACY
+    edge_type: TRACES_TO
+  - from: A_REVIEW_ARTIFACT_CHECK
+    to: P_CHANGE_WITH_GROUNDS
+    edge_type: CONSTRAINS
+  - from: A_ASIDE_ROUTER_BATON
+    to: P_MEASURE_NOT_RECALL
+    edge_type: CONSTRAINS
+  - from: A_RADAR_CC_VERSION_RULE65
+    to: P_MARKET_BEFORE_DESIGN
+    edge_type: TRACES_TO
+  - from: Q_MECH_BENCH_HARNESS_LESSONS
+    to: P_DECLARED_IS_NOT_VERIFIED
+    edge_type: TRACES_TO
+  - from: Q_MECH_GIT_PR_MECHANICS
+    to: P_FULL_PIPELINE_WITH_CONTROL
+    edge_type: TRACES_TO
+  - from: Q_MECH_AGENT_OPERATION
+    to: P_EFFICIENCY_AND_EFFICACY
+    edge_type: TRACES_TO
+  - from: Q_MECH_TM_HYGIENE
+    to: P_FIX_BECOMES_MECHANISM
+    edge_type: TRACES_TO
+  - from: C_MEMORIES_SUPERSEDED
+    to: P_FIX_BECOMES_MECHANISM
+    edge_type: TRACES_TO
+  - from: P_FULL_PIPELINE_WITH_CONTROL
+    to: C_MEMORIES_SUPERSEDED
+    edge_type: SUPERSEDES
+  - from: E_TIME_TO_MERGE_1214
+    to: M_TIME_TO_MERGE
+    edge_type: TRACES_TO
+  - from: E_TIME_TO_MERGE_1214
+    to: E_TIME_TO_MERGE_1129
+    edge_type: SUPERSEDES
+  - from: E_REVIEWER_PRECISION_1214
+    to: M_REVIEWER_PRECISION
+    edge_type: TRACES_TO
+  - from: E_REVIEWER_PRECISION_1214
+    to: E_REVIEWER_PRECISION_1129
+    edge_type: SUPERSEDES
+  - from: E_FIX_AFTER_MERGE_1214
+    to: M_FIX_AFTER_MERGE
+    edge_type: TRACES_TO
+  - from: E_FIX_AFTER_MERGE_1214
+    to: E_FIX_AFTER_MERGE_1129
+    edge_type: SUPERSEDES
+  - from: E_MAESTRO_REMINDERS_PER_DAY_1214
+    to: M_MAESTRO_REMINDERS_PER_DAY
+    edge_type: TRACES_TO
+  - from: E_MAESTRO_REMINDERS_PER_DAY_1214
+    to: E_MAESTRO_REMINDERS_PER_DAY_1129
+    edge_type: SUPERSEDES
