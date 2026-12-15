@@ -25,9 +25,9 @@
 # Uso: adopter-versions.sh [--tsv] [--core DIR] [--members FILE] [--releases FILE]
 #   --tsv            id · kind · papel · versão_carimbo · versão_agora · atrás · pin · data_pin · carimbado_em
 #   --releases FILE  lista X.Y.Z<TAB>pin já lida (bancada); default: lê as portas pela rede
-# O carimbo do adotante é DADO de outro repo: pin que não é hex e versão fora da forma longa saem como `inválido`, versão
-# bem formada que nomeia outro commit sai como `de-outro-pin`,
-# e papel ou data com caractere fora do esperado também (nada cru vai ao terminal nem desloca coluna do TSV).
+# O carimbo do adotante é DADO de outro repo: pin que não é hex e versão fora da forma longa saem como
+# `inválido`, e papel ou data com caractere fora do esperado também. Versão bem formada que nomeia outro commit sai
+# como `de-outro-pin`, e sem pin para conferir, como `não-conferida` (nada cru vai ao terminal nem desloca coluna do TSV).
 # rc: 0 medido · 2 uso · 3 NÃO MEDIDO (registro, ponta ou releases ilegíveis, ou qualquer linha NÃO MEDIDA: a
 #     tabela sai, e o rc diz que ela não está inteira — "não li" nunca é "em dia").
 # Bancada: run_adopter_versions_selftests (lint-selftest.sh). Sem LLM.
@@ -76,9 +76,9 @@ else
 fi
 
 _sf() { grep -m1 "^$2:" "$1" 2>/dev/null | sed "s/^$2:[[:space:]]*//; s/[[:space:]]*#.*\$//; s/[[:space:]]*\$//" || true; }
-# o caminho do carimbo, dito por PALAVRA no stdout: regular (arquivo legível) · ausente · inverificavel (pasta que não
-# se atravessa, carimbo que não é arquivo, permissão). O `[ -f ]` do shell responde «não» aos dois últimos, e rc não
-# serve: 1 é o rc genérico de falha do python e do shell, e "não existe" com rc 1 sumia com todos os adotantes.
+# o caminho do carimbo, dito por PALAVRA no stdout: regular · ausente · inverificavel (pasta que não se atravessa, ou
+# carimbo que não é arquivo). O `[ -f ]` do shell responde «não» aos dois últimos, e rc não serve: 1 é o rc genérico de
+# falha do python e do shell, e "não existe" com rc 1 sumia com todos os adotantes. A leitura quem julga é a cópia.
 _stamp_state() {
   python3 -I - "$1" <<'PY_STATE'
 import os, stat, sys
@@ -90,7 +90,7 @@ except (FileNotFoundError, NotADirectoryError):
 except OSError:
     print("inverificavel")
 else:
-    print("regular" if stat.S_ISREG(s.st_mode) and os.access(p, os.R_OK) else "inverificavel")
+    print("regular" if stat.S_ISREG(s.st_mode) else "inverificavel")
 PY_STATE
 }
 _plain() { local LC_ALL=C; [[ -z "$1" || "$1" =~ ^[A-Za-z0-9._:+\ -]{1,40}$ ]] && printf '%s' "$1" || printf 'inválido'; }
@@ -102,7 +102,11 @@ if ! bash "${SCAN}" --members "${members}" --emit-members-tsv > "${WORK}/members
 fi
 : > "${WORK}/rows.tsv"; skipped=""; unmeasured=0
 # o parser do registro corta o valor no primeiro espaço: o caminho cortado pareceria "sem checkout"
-if grep -qE '^[[:space:]]+local_path:[[:space:]]*[^#[:space:]][^#]*[^#[:space:]][[:space:]]+[^#[:space:]]' <<< "$(grep -vE '^[[:space:]]+local_path:[[:space:]]*n/a([[:space:]]|$)' "${members}")"; then
+lps="$(grep -vE '^[[:space:]]+local_path:[[:space:]]*n/a([[:space:]]|$)' "${members}")"; [ $? -le 1 ] \
+  || { echo "adopter-versions: NÃO MEDIDO — não li os local_path do registro" >&2; exit 3; }
+grep -qE '^[[:space:]]+local_path:[[:space:]]*[^#[:space:]][^#]*[^#[:space:]][[:space:]]+[^#[:space:]]' <<< "${lps}"; lrc=$?
+[ "${lrc}" -le 1 ] || { echo "adopter-versions: NÃO MEDIDO — não conferi os local_path do registro" >&2; exit 3; }
+if [ "${lrc}" -eq 0 ]; then
   echo "adopter-versions: NÃO MEDIDO — há local_path com espaço no registro, que o parser corta" >&2; unmeasured=1
 fi
 while IFS=$'\037' read -r id kind role remote pin lp; do
@@ -112,14 +116,18 @@ while IFS=$'\037' read -r id kind role remote pin lp; do
   if [ -z "${lp}" ] || [ "${lp}" = "n/a" ]; then skipped="${skipped} ${id}"; continue; fi
   sst="$(_stamp_state "${st}" 2>/dev/null)"
   if [ "${sst}" = ausente ]; then skipped="${skipped} ${id}"; continue; fi
+  # lê UMA vez, para uma cópia: erro de leitura no meio (disco) não pode virar "campo ausente", e os campos são do mesmo dia
+  [ "${sst}" != regular ] || cp "${st}" "${WORK}/stamp" 2>/dev/null || sst=ilegivel
   # carimbo que não pude verificar não é "sem pin" nem "sem checkout" (python que falha não diz palavra nenhuma e cai aqui)
   if [ "${sst}" != regular ]; then
     unmeasured=$((unmeasured + 1))
     printf '%s\t%s\t—\tNÃO-MEDIDO\tNÃO-MEDIDO\tNÃO-MEDIDO\t—\t—\t—\n' "${id}" "${kind}" >> "${WORK}/rows.tsv"; continue
   fi
+  st="${WORK}/stamp"
   spin="$(_sf "${st}" source_commit)"; [ -n "${spin}" ] || spin="$(_sf "${st}" onion_version)"
   srole="$(_plain "$(_sf "${st}" role)")"; sver="$(_sf "${st}" version)"
   [[ -z "${sver}" || "${sver}" =~ ^onion-v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-g[0-9a-f]{12,40}$ ]] || sver="inválido"
+  [[ "${spin}" =~ ^[0-9a-f]{7,40}$ || "${sver}" != onion-v* ]] || sver="não-conferida"
   case "${sver}" in onion-v*) case "${sver##*-g}" in "${spin}"*) : ;; *) case "${spin}" in "${sver##*-g}"*) : ;; *) sver="de-outro-pin" ;; esac ;; esac ;; esac
   sdate="$(_plain "$(_sf "${st}" source_commit_date)")"
   stamped="$(_sf "${st}" updated_at)"; [ -n "${stamped}" ] || stamped="$(_sf "${st}" adopted_at)"
@@ -127,7 +135,9 @@ while IFS=$'\037' read -r id kind role remote pin lp; do
   behind="—"; now="—"
   if [ -z "${spin}" ]; then behind="sem-pin"; now="sem-pin"
   elif ! [[ "${spin}" =~ ^[0-9a-f]{7,40}$ ]]; then spin="inválido"; behind="pin-inválido"; now="pin-inválido"   # um nome de ref resolveria no core
-  elif ! git -C "${CORE}" rev-parse --verify --quiet "${spin}^{commit}" >/dev/null; then
+  elif git -C "${CORE}" rev-parse --verify --quiet "${spin}^{commit}" >/dev/null 2>&1; prc=$?; [ "${prc}" -gt 1 ]; then
+    behind="NÃO-MEDIDO"; now="NÃO-MEDIDO"   # 128: o objeto está lá e não se lê (corrompido); só rc 1 é "não existe"
+  elif [ "${prc}" -eq 1 ]; then
     behind="pin-fora-da-história"; now="pin-fora-da-história"
   else
     behind="$(git -C "${CORE}" rev-list --count "${spin}..${tip}" 2>/dev/null || echo "NÃO-MEDIDO")"
@@ -144,7 +154,8 @@ while IFS=$'\037' read -r id kind role remote pin lp; do
 done < "${WORK}/members.tsv"
 
 # os mais atrás primeiro; o que não é número (pin fora, sem pin) vai para o fim
-sorted="$(awk -F'\t' 'BEGIN{OFS="\t"} {k = ($6 ~ /^[0-9]+$/) ? $6 : -1; print k, $0}' "${WORK}/rows.tsv" | LC_ALL=C sort -t$'\t' -k1,1nr -k2,2 | cut -f2-)"
+sorted="$(awk -F'\t' 'BEGIN{OFS="\t"} {k = ($6 ~ /^[0-9]+$/) ? $6 : -1; print k, $0}' "${WORK}/rows.tsv" | LC_ALL=C sort -t$'\t' -k1,1nr -k2,2 | cut -f2-)" \
+  || { echo "adopter-versions: NÃO MEDIDO — não ordenei a tabela" >&2; exit 3; }
 
 if [ "${FMT}" = tsv ]; then
   printf 'id\tkind\tpapel\tversao_carimbo\tversao_agora\tatras\tpin\tdata_pin\tcarimbado_em\n'
