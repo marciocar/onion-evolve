@@ -25,7 +25,8 @@
 # Uso: adopter-versions.sh [--tsv] [--core DIR] [--members FILE] [--releases FILE]
 #   --tsv            id · kind · papel · versão_carimbo · versão_agora · atrás · pin · data_pin · carimbado_em
 #   --releases FILE  lista X.Y.Z<TAB>pin já lida (bancada); default: lê as portas pela rede
-# O carimbo do adotante é DADO de outro repo: pin que não é hex e versão fora da forma longa saem como `inválido`,
+# O carimbo do adotante é DADO de outro repo: pin que não é hex e versão fora da forma longa saem como `inválido`, versão
+# bem formada que nomeia outro commit sai como `de-outro-pin`,
 # e papel ou data com caractere fora do esperado também (nada cru vai ao terminal nem desloca coluna do TSV).
 # rc: 0 medido · 2 uso · 3 NÃO MEDIDO (registro, ponta ou releases ilegíveis, ou qualquer linha NÃO MEDIDA: a
 #     tabela sai, e o rc diz que ela não está inteira — "não li" nunca é "em dia").
@@ -75,8 +76,9 @@ else
 fi
 
 _sf() { grep -m1 "^$2:" "$1" 2>/dev/null | sed "s/^$2:[[:space:]]*//; s/[[:space:]]*#.*\$//; s/[[:space:]]*\$//" || true; }
-# o caminho do carimbo: 0 = arquivo regular legível · 1 = não existe · 2 = não pude verificar (pasta que não se
-# atravessa, carimbo que não é arquivo, permissão). O `[ -f ]` do shell responde «não» às duas últimas.
+# o caminho do carimbo, dito por PALAVRA no stdout: regular (arquivo legível) · ausente · inverificavel (pasta que não
+# se atravessa, carimbo que não é arquivo, permissão). O `[ -f ]` do shell responde «não» aos dois últimos, e rc não
+# serve: 1 é o rc genérico de falha do python e do shell, e "não existe" com rc 1 sumia com todos os adotantes.
 _stamp_state() {
   python3 -I - "$1" <<'PY_STATE'
 import os, stat, sys
@@ -84,10 +86,11 @@ p = sys.argv[1]
 try:
     s = os.stat(p)
 except (FileNotFoundError, NotADirectoryError):
-    sys.exit(2 if os.path.islink(p) else 1)
+    print("inverificavel" if os.path.islink(p) else "ausente")
 except OSError:
-    sys.exit(2)
-sys.exit(0 if stat.S_ISREG(s.st_mode) and os.access(p, os.R_OK) else 2)
+    print("inverificavel")
+else:
+    print("regular" if stat.S_ISREG(s.st_mode) and os.access(p, os.R_OK) else "inverificavel")
 PY_STATE
 }
 _plain() { local LC_ALL=C; [[ -z "$1" || "$1" =~ ^[A-Za-z0-9._:+\ -]{1,40}$ ]] && printf '%s' "$1" || printf 'inválido'; }
@@ -99,7 +102,7 @@ if ! bash "${SCAN}" --members "${members}" --emit-members-tsv > "${WORK}/members
 fi
 : > "${WORK}/rows.tsv"; skipped=""; unmeasured=0
 # o parser do registro corta o valor no primeiro espaço: o caminho cortado pareceria "sem checkout"
-if grep -qE '^[[:space:]]+local_path:[[:space:]]*[^#[:space:]][^#]*[^#[:space:]][[:space:]]+[^#[:space:]]' "${members}"; then
+if grep -qE '^[[:space:]]+local_path:[[:space:]]*[^#[:space:]][^#]*[^#[:space:]][[:space:]]+[^#[:space:]]' <<< "$(grep -vE '^[[:space:]]+local_path:[[:space:]]*n/a([[:space:]]|$)' "${members}")"; then
   echo "adopter-versions: NÃO MEDIDO — há local_path com espaço no registro, que o parser corta" >&2; unmeasured=1
 fi
 while IFS=$'\037' read -r id kind role remote pin lp; do
@@ -107,16 +110,17 @@ while IFS=$'\037' read -r id kind role remote pin lp; do
   case "${kind}" in door|source) continue ;; esac
   st="${lp}/.claude/.onion-version"
   if [ -z "${lp}" ] || [ "${lp}" = "n/a" ]; then skipped="${skipped} ${id}"; continue; fi
-  _stamp_state "${st}"; sst=$?
-  if [ "${sst}" -eq 1 ]; then skipped="${skipped} ${id}"; continue; fi
-  # carimbo que não pude verificar não é "sem pin" nem "sem checkout" (python que falha também cai aqui)
-  if [ "${sst}" -ne 0 ]; then
+  sst="$(_stamp_state "${st}" 2>/dev/null)"
+  if [ "${sst}" = ausente ]; then skipped="${skipped} ${id}"; continue; fi
+  # carimbo que não pude verificar não é "sem pin" nem "sem checkout" (python que falha não diz palavra nenhuma e cai aqui)
+  if [ "${sst}" != regular ]; then
     unmeasured=$((unmeasured + 1))
     printf '%s\t%s\t—\tNÃO-MEDIDO\tNÃO-MEDIDO\tNÃO-MEDIDO\t—\t—\t—\n' "${id}" "${kind}" >> "${WORK}/rows.tsv"; continue
   fi
   spin="$(_sf "${st}" source_commit)"; [ -n "${spin}" ] || spin="$(_sf "${st}" onion_version)"
   srole="$(_plain "$(_sf "${st}" role)")"; sver="$(_sf "${st}" version)"
   [[ -z "${sver}" || "${sver}" =~ ^onion-v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-g[0-9a-f]{12,40}$ ]] || sver="inválido"
+  case "${sver}" in onion-v*) case "${sver##*-g}" in "${spin}"*) : ;; *) case "${spin}" in "${sver##*-g}"*) : ;; *) sver="de-outro-pin" ;; esac ;; esac ;; esac
   sdate="$(_plain "$(_sf "${st}" source_commit_date)")"
   stamped="$(_sf "${st}" updated_at)"; [ -n "${stamped}" ] || stamped="$(_sf "${st}" adopted_at)"
   stamped="$(_plain "${stamped}")"

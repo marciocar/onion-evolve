@@ -88,6 +88,7 @@ SEMVER_RE='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 WORK="$(mktemp -d)" || { echo "onion-describe: mktemp -d falhou" >&2; exit 3; }
 trap 'rm -rf "${WORK}"' EXIT
 
+_why() { case "$1" in 124|137) printf 'não respondeu em %s s' "${NET_T}" ;; *) printf 'falhou (rc %s)' "$1" ;; esac; }
 _full() { git -C "${CORE}" rev-parse --verify --quiet "$1^{commit}" 2>/dev/null; }
 
 # ── as releases da família: versão → pin (resolvido no core) ─────────────────────────────────────
@@ -117,11 +118,11 @@ _read_doors() {
     d="${WORK}/door-${id}"; git init -q "${d}" 2>/dev/null || return 3
     # `ls-remote` primeiro: porta SEM tag nenhuma é resposta legítima (fetch de refspec vazio falha)
     tags="$(timeout -k 5 "${NET_T}" git ls-remote --tags "${url}" "refs/tags/${TAG_PREFIX}*" 2>/dev/null)" \
-      || { echo "onion-describe: NÃO MEDIDO — ls-remote falhou na porta ${id} (${url})" >&2; return 3; }
+      || { echo "onion-describe: NÃO MEDIDO — ls-remote $(_why $?) na porta ${id} (${url})" >&2; return 3; }
     tags="$(awk '$2 !~ /\^\{\}$/ {sub("refs/tags/", "", $2); print $2}' <<< "${tags}")"
     [ -n "${tags}" ] || continue
     timeout -k 5 "${NET_T}" git -C "${d}" fetch -q --depth 1 --no-tags "${url}" "+refs/tags/${TAG_PREFIX}*:refs/tags/${TAG_PREFIX}*" >/dev/null 2>&1 \
-      || { echo "onion-describe: NÃO MEDIDO — fetch das tags falhou na porta ${id}" >&2; return 3; }
+      || { echo "onion-describe: NÃO MEDIDO — fetch das tags $(_why $?) na porta ${id}" >&2; return 3; }
     while IFS= read -r t; do
       [ -n "${t}" ] || continue
       [[ "${t#"${TAG_PREFIX}"}" =~ ${SEMVER_RE} ]] || continue   # onion-v-qualquer-coisa não é release da família

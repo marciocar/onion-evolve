@@ -37,8 +37,8 @@
 #           É RÓTULO de um pin, como o `release:` da porta: nenhuma guarda lê `version:` (C_VERSAO_NUNCA_E_GUARDA).
 #           Coerência com o pin: o pin e o `<hex>` têm de ter 12+ hex e um ser prefixo do outro — uma versão de
 #           OUTRO pin gravada ao lado deste seria a mentira que o carimbo existe para não contar.
-#           Sem `--version` num update: o `version:` antigo só sobrevive se o pin NÃO mudou; com pin novo ele
-#           sai OMITIDO, com AVISO (lacuna declarada), porque o rótulo velho nomearia o pin velho.
+#           Sem `--version` num update: o `version:` antigo só sobrevive se nomeia o pin final (a mesma
+#           conferência); senão sai OMITIDO, com AVISO (lacuna declarada): o rótulo nomearia outro commit.
 #           Presente e vazio = erro (a mesma razão do F2 abaixo). Ausente na adoção = lacuna: o campo não sai.
 #   --kind door: carimbo de PORTA (ops/materialize-door.sh). A porta é PROJEÇÃO regenerada inteira a
 #           cada materialização, então: --role é OBRIGATÓRIO (a porta nunca herda papel — a REGRA 92

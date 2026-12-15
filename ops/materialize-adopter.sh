@@ -22,6 +22,7 @@
 #     maestro, Fase 1 de engenharia reversa, oferta de CI, CLAUDE.md fundido). Aqui entram só os passos
 #     determinísticos, e a lista deles é desta cópia — se o adopt.md ganhar um passo, este script não
 #     o vê sozinho;
+#   · não carimba `version:` (SAC-1285): derivá-la leria as portas pela rede, e a cópia não depende de rede;
 #   · `--with-gate` instala o githook e roda a prova de vida (o lint inteiro, de novo): fica fora do
 #     default porque dobra o tempo da família;
 #   · a existência das raízes do manifesto é lida do HEAD (vendor-manifest.sh), e o conteúdo do --from:
