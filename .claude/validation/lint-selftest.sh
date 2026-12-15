@@ -70882,6 +70882,7 @@ BP_PY
       BATON_LIVENESS="${BP_LIV:-${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh}" \
       BATON_LOADAVG="${BP_LOAD:-${sb}/loadavg-20}" \
       BATON_CPU_WINDOW_S="${BP_WIN:-0}" BATON_TMP_ROOT="${BP_TMP:-${sb}/tmp-none}" ${BP_PROCB+"BATON_PROC_B=${BP_PROCB}"} \
+      BATON_PROCSTAT="${BP_PSTAT:-${sb}/procstat-none}" ONION_LOAD_LEASE_DIR="${BP_LEASE:-${sb}/lease-none}" ${BP_PRQ+"BATON_PRQ_HEAD_FILE=${BP_PRQ}"} \
       ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista-privada.tsv" \
       BATON_ALARM_DIR="${BP_ALDIR:-${sb}/alarms-none}" ${BP_ALSRC+"BATON_ALARM_SOURCES=${BP_ALSRC}"} \
       BATON_DECIDE_TSV="${BP_DC-${sb}/dc.tsv}" ONION_ASK_DIR="${sb}/asks" bash "${w}" "${BP_REPO:-${r}}" --no-family --peers "${sb}/peers.json" "$@" 2>&1
@@ -71651,16 +71652,16 @@ BP_BL
     [ -n "${sha}" ] && [[ "${q%%$'\n'*}" == 'DESPACHAR: SAC-901 '* ]] && ! grep -q '· sem mudança' <<< "${q}"; }
   _bpcase "(dp3) --quiet com sha igual: 1ª linha DESPACHAR e a batida não cala" \
     "    for o in DISPATCH: print(dline(o))
-    for x in LADDER_ACT" "    pass
-    for x in LADDER_ACT" _bp_dp3
+    if DRAIN" "    pass
+    if DRAIN" _bp_dp3
   # (dp4) carga ilegível: sem DESPACHAR e lacuna dita (nunca despacho às cegas nem silêncio)
   _bp_dp4() { local a; a="$(BP_LOAD="${sb}/loadavg-lixo" _bpbl "$1" --tsv --self sid-beta)"; BP_WHY="$(grep -E '^(dispatch|gap)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
     ! grep -q "^dispatch${T}" <<< "${a}" && grep -q "^gap${T}.*DESPACHAR NÃO MEDIDO: load de 1 min ilegível" <<< "${a}"; }
   # (dp5) o pulso CARIMBA o que exigiu, para o hook de fim de turno ler (SAC-584 (c)): last-pulse-<sessão>.tsv em 0600
   _bp_dp5() { local st="${sb}/st-dp5-$(date +%N)" f; cp -r "${sb}/state-bl" "${st}"
     BP_LOAD="${sb}/loadavg-3" BP_TM="${bl}/tm.sh" BP_STATE="${st}" _bpr "$1" --tsv --self sid-beta >/dev/null; f="${st}/last-pulse-sid-beta.tsv"
-    BP_WHY="carimbo: $(tr '\t\n' ' |' < "${f}" 2>/dev/null || echo ausente)"
-    local h1; h1="$(head -1 "${f}" 2>/dev/null)"; grep -qE "^pulse${T}[0-9]+${T}[0-9a-f]+\$" <<< "${h1}" && grep -q "^dispatch${T}SAC-901${T}" "${f}" && [ "$(stat -c %a "${f}")" = 600 ]; }
+    BP_WHY="carimbo: $(tr '\t\n' ' |' 2>/dev/null < "${f}" || echo ausente)"
+    local h1; h1="$(head -1 "${f}" 2>/dev/null)"; grep -qE "^pulse${T}[0-9]+${T}[0-9a-f]+\$" <<< "${h1}" && grep -qs "^dispatch${T}SAC-901${T}" "${f}" && [ "$(stat -c %a "${f}")" = 600 ]; }
   _bpcase "(dp5) o pulso grava o carimbo com o DESPACHAR (0600) para o hook de fim de turno" \
     "stamp_pulse(sha)   #" "pass   #" _bp_dp5
   # (L1)-(L4) ESCADA DE ESCALADA (SAC-599): os cards prontos da sessão que roda o pulso (busy: SAC-908 P2 e SAC-909 P3)
@@ -71685,7 +71686,7 @@ BP_BL
   _bp_l2() { local st="${sb}/st-l2-$(date +%N)" a m; cp -r "${stl}" "${st}"
     a="$(BP_PROC="${m5}" BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_LOAD="${sb}/loadavg-3" _bpr "$1" --tsv --self sid-busy)"
     m="$(BP_PROC="${m5}" BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_LOAD="${sb}/loadavg-3" _bpr "$1" --self sid-busy)"
-    BP_WHY="$(grep -E '^(escalate|agent_slots)' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |') · carimbo: $(tr '\t\n' ' |' < "${st}/last-pulse-sid-busy.tsv" 2>/dev/null)"
+    BP_WHY="$(grep -E '^(escalate|agent_slots)' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |') · carimbo: $(tr '\t\n' ' |' 2>/dev/null < "${st}/last-pulse-sid-busy.tsv")"
     grep -q "^escalate${T}SAC-912${T}ESCALATE_PEER${T}beta${T}" <<< "${a}" && grep -q "^escalate${T}SAC-908${T}ESCALATE_WAIT${T}.*já recebeu um card" <<< "${a}" \
       && grep -q '^ESCALATE_PEER: SAC-912 ' <<< "${m}" && grep -q "^escalate${T}ESCALATE_PEER${T}SAC-912${T}beta\$" "${st}/last-pulse-sid-busy.tsv"; }
   _bpcase "(L2) degrau 2: vagas cheias e o card é da par ociosa ⇒ ESCALATE_PEER (topo, TSV e carimbo)" \
@@ -72072,6 +72073,138 @@ for x in []: print(f'- {aline(x)}')" _bp_al3
     "ALARM_SOURCES, alarm_src_file = alarm_sources_file(_rtop)" "ALARM_SOURCES, alarm_src_file = ['offsite-vaultwarden'], ''" _bp_al5
   _bpcase "(al5b) fonte esperada sem rastro sai NO_SUCCESS (o homem-morto do contrato)" \
     "(src, 'NO_SUCCESS', 'sem sucesso" "(src, 'OK', 'sem sucesso" _bp_al5
+  # (dh*)-(d15) DRENAR e OFFLOAD (SAC-1293, 2026-12-15): em 15/12, das ~11Z às ~14:20Z, a carga ficou entre 20 e 31, a fila
+  #     de PRs do core parou (a cabeça horas com «FALTA carga») e o /loop rodou o pulso sem sair linha de ação. Cada caso
+  #     semeia o histórico de carga num estado novo; a cabeça da fila vem pronta (BATON_PRQ_HEAD_FILE), o lease é uma pasta
+  #     falsa e o backlog traz cards [core] com estimate.
+  local dr="${sb}/dr" x; mkdir -p "${dr}/lease-live" "${dr}/lease-dead"
+  : > "${dr}/lease-live/queue.$$"; : > "${dr}/lease-live/queue.999999999"; : > "${dr}/lease-dead/queue.999999999"
+  for x in 14.9 15 20 31; do printf '%s 1 1 1/1 1\n' "${x}" > "${dr}/load-${x}"; done
+  printf 'cpu  500 0 500 300 0 0 0 700 0 0\n' > "${dr}/stat-hi"   # total 2000, steal 700
+  printf 'cpu  700 0 500 500 0 0 0 300 0 0\n' > "${dr}/stat-lo"   # total 2000, steal 300
+  printf '1811\t1\tFALTA carga 31 no teto (18) — cura: espere\n' > "${dr}/head-carga"
+  printf '1811\t1\tFALTA carga 31 no teto (18) — cura: espere|FALTA resíduo isolado — cura: rode o revisor\n' > "${dr}/head-outra"
+  local dch='kind\tref\torigin\tlabel\tstate\tvia\toptions\tincoming\tactor\taction\thint\task\n'
+  printf "${dch}"'merge\tPR#21\tfeat/a\tverde parado\tchecks 3 ok · 0 falha · 0 em curso · sem movimento há 30min\tgh\t\t\tfaço-eu\t\t\t\n' > "${dr}/dc-green"
+  printf "${dch}"'merge\tPR#23\tfeat/c\tpendente\tchecks 1 ok · 0 falha · 2 em curso · sem movimento há 30min\tgh\t\t\tfaço-eu\t\t\t\nmerge\tPR#24\tfeat/d\tverde recente\tchecks 3 ok · 0 falha · 0 em curso · sem movimento há 10min\tgh\t\t\tfaço-eu\t\t\t\n' > "${dr}/dc-calm"
+  python3 - "${dr}" <<'BP_DR'
+import json, sys
+I = [('SAC-951', '[core] pequeno', 'unstarted', 2, 1), ('SAC-952', '[core] grande', 'backlog', 8, 3), ('SAC-953', '[core] médio', 'unstarted', 5, 2),
+     ('SAC-954', '[core] maior, em andamento', 'started', 13, 1), ('SAC-955', '[nobody9] de outro dono', 'unstarted', 21, 1)]
+json.dump({'issues': [{'identifier': i, 'title': t, 'state': {'name': st, 'type': st}, 'estimate': e, 'priority': p} for i, t, st, e, p in I]},
+          open(sys.argv[1] + '/issues-core.json', 'w'))
+BP_DR
+  # _bpdr <medidor> <histórico> [args…]: o histórico é «delta:load[:total:steal]» separado por espaço (delta em s até o NOW).
+  #   Env: BP_DRST (o estado; padrão um novo), BP_ROUTE (a linha de rota), BP_LOAD, BP_PSTAT, BP_PRQ, BP_LEASE, BP_DC.
+  _bpdr() { local w="$1" h="$2" st="${BP_DRST:-${sb}/st-dr-$(date +%N)}" x d l t s; shift 2; mkdir -p "${st}"
+    for x in ${h}; do IFS=: read -r d l t s <<< "${x}"; printf '%s\t%s\t%s\t%s\n' "$(( NOW + d ))" "${l}" "${t:--}" "${s:--}" >> "${st}/load-history.tsv"; done
+    [ -z "${BP_ROUTE:-}" ] || printf '# rótulo\tendereço\n%s\n' "${BP_ROUTE}" > "${st}/offload-routes.tsv"
+    BP_STATE="${st}" BP_TM="${bl}/tm.sh" BP_ISSUES="${dr}/issues-core.json" BP_DC="${BP_DC-${dr}/dc-calm}" _bpr "${w}" "$@"; }
+  # (dh1) o histórico nasce 0600, guarda as últimas 200 batidas, e a linha torta vira UMA lacuna com o pulso rc 0
+  _bp_dh1() { local st="${sb}/st-dh1-$(date +%N)" a rc n; mkdir -p "${st}"
+    seq 250 | awk -v n="${NOW}" '{ printf "%d\t1\t-\t-\n", n - (251 - $1) * 600 }' > "${st}/load-history.tsv"; printf 'lixo torto\n' >> "${st}/load-history.tsv"
+    a="$(BP_DRST="${st}" BP_LOAD="${dr}/load-20" _bpdr "$1" "" --tsv --self sid-beta)"; rc=$?; n="$(wc -l < "${st}/load-history.tsv")"
+    BP_WHY="rc=${rc} · modo $(stat -c %a "${st}/load-history.tsv") · ${n} linha(s) · última: $(tail -1 "${st}/load-history.tsv" | tr '\t' ' ') · $(grep '^gap' <<< "${a}" | tr '\t\n' ' |')"
+    [ "${rc}" = 0 ] && [ "$(stat -c %a "${st}/load-history.tsv")" = 600 ] && [ "${n}" = 200 ] && [ "$(tail -1 "${st}/load-history.tsv")" = "${NOW}${T}20${T}-${T}-" ] \
+      && grep -q "^gap${T}.*histórico de carga: 1 linha(s) ilegível(is)" <<< "${a}"; }
+  _bpcase "(dh1) histórico de carga em 0600" "_HIST_MODE = 0o600" "_HIST_MODE = 0o644" _bp_dh1
+  _bpcase "(dh1b) histórico guarda só as últimas 200 batidas" "    HIST = HIST[-200:]" "    HIST = HIST[-300:]" _bp_dh1
+  _bpcase "(dh1c) linha torta do histórico vira lacuna dita" "if hist_bad: gaps.append(" "if False: gaps.append(" _bp_dh1
+  # (dt1) o limiar: 15 dispara (duas batidas), 14.9 não
+  _bp_dt1() { local a b; a="$(BP_LOAD="${dr}/load-15" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:15" --tsv)"; b="$(BP_LOAD="${dr}/load-14.9" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:14.9" --tsv)"
+    BP_WHY="15: $(grep '^drain' <<< "${a}" | tr '\t' ' ') · 14.9: $(grep '^drain' <<< "${b}" | tr '\t' ' ')"
+    grep -q "^drain${T}-${T}DRAIN${T}-${T}10${T}.*DRENAR: carga 15 há 10 min · fila parada (cabeça #1811 FALTA carga)" <<< "${a}" && ! grep -q "^drain${T}" <<< "${b}"; }
+  _bpcase "(dt1) carga 15 em duas batidas ⇒ DRENAR" "if _l1 is not None and _l1 >= drain_thr:" "if _l1 is not None and _l1 > drain_thr:" _bp_dt1
+  _bpcase "(dt1b) carga 14.9 em duas batidas ⇒ sem DRENAR" "try: drain_thr = float(drain_thr_s)" "try: drain_thr = float(drain_thr_s) - 0.5" _bp_dt1
+  # (dt2) uma batida alta só não dispara; a sequência alta de 30 min dispara e diz «há 30 min»
+  _bp_dt2() { local a b; a="$(BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:10" --tsv)"
+    b="$(BP_LOAD="${dr}/load-31" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-1800:20 -1200:20 -600:20" --tsv)"
+    BP_WHY="uma alta: $(grep '^drain' <<< "${a}" | tr '\t' ' ') · sequência: $(grep '^drain' <<< "${b}" | tr '\t' ' ')"
+    ! grep -q "^drain${T}" <<< "${a}" && grep -q "^drain${T}.*DRENAR: carga 31 há 30 min · fila parada" <<< "${b}"; }
+  _bpcase "(dt2) uma batida alta só ⇒ sem DRENAR" "(len(HIST) >= 2 and HIST[-2][1] >= drain_thr and _near(len(HIST) - 1))" "(len(HIST) >= 1)" _bp_dt2
+  _bpcase "(dt2b) sequência alta ≥ 30 min ⇒ DRENAR «há 30 min»" "    while _i > 0 and HIST[_i - 1][1] >= drain_thr and _near(_i): _i -= 1" "    while False: _i -= 1" _bp_dt2
+  # (dt3) a janela da batida anterior (BATON_DRAIN_GAP_S, 1200 s): duas batidas altas com 2 h entre elas não disparam; com
+  #       10 min, disparam
+  _bp_dt3() { local a b; a="$(BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-7200:20" --tsv)"; b="$(BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"
+    BP_WHY="2 h: $(grep '^drain' <<< "${a}" | tr '\t' ' ') · 10 min: $(grep '^drain' <<< "${b}" | tr '\t' ' ')"
+    ! grep -q "^drain${T}" <<< "${a}" && grep -q "^drain${T}.*DRENAR: carga 20 há 10 min" <<< "${b}"; }
+  _bpcase "(dt3) batida anterior de 2 h atrás não conta; de 10 min conta" "    def _near(j): return HIST[j][0] - HIST[j - 1][0] <= drain_gap" "    def _near(j): return True" _bp_dt3
+  # (dfa) fila parada (a): PR do censo verde parado há ≥ 20 min; o pendente e o verde de 10 min não contam
+  _bp_dfa() { local a b; a="$(BP_LOAD="${dr}/load-20" BP_DC="${dr}/dc-green" _bpdr "$1" "-600:20" --tsv)"; b="$(BP_LOAD="${dr}/load-20" BP_DC="${dr}/dc-calm" _bpdr "$1" "-600:20" --tsv)"
+    BP_WHY="verde: $(grep '^drain' <<< "${a}" | tr '\t' ' ') · calma: $(grep '^drain' <<< "${b}" | tr '\t' ' ')"
+    grep -q "^drain${T}.*fila parada (PR #21)" <<< "${a}" && ! grep -q "^drain${T}" <<< "${b}"; }
+  _bpcase "(dfa) PR verde parado ⇒ fila parada; pendente não" "p['ci'] == 'green' and p['age'] is not None" "p['ci'] in ('green', 'pending') and p['age'] is not None" _bp_dfa
+  _bpcase "(dfa2) PR verde há só 10 min não é fila parada" "p['age'] >= 1200]" "p['age'] >= 0]" _bp_dfa
+  # (dfb) fila parada (b): a cabeça com FALTA só de carga; FALTA de outra coisa junto não é fila parada por carga
+  _bp_dfb() { local a b; a="$(BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"; b="$(BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-outra" _bpdr "$1" "-600:20" --tsv)"
+    BP_WHY="carga: $(grep '^drain' <<< "${a}" | tr '\t' ' ') · outra: $(grep '^drain' <<< "${b}" | tr '\t' ' ')"
+    grep -q "^drain${T}.*fila parada (cabeça #1811 FALTA carga)" <<< "${a}" && ! grep -q "^drain${T}" <<< "${b}"; }
+  _bpcase "(dfb) cabeça só com FALTA carga ⇒ fila parada; com FALTA de outra coisa, não" "all('carga' in x for x in _falta)" "any('carga' in x for x in _falta)" _bp_dfb
+  # (dfc) fila parada (c): bilhete do lease com pid vivo conta; o de pid morto não
+  _bp_dfc() { local a b; a="$(BP_LOAD="${dr}/load-20" BP_LEASE="${dr}/lease-live" _bpdr "$1" "-600:20" --tsv)"; b="$(BP_LOAD="${dr}/load-20" BP_LEASE="${dr}/lease-dead" _bpdr "$1" "-600:20" --tsv)"
+    BP_WHY="vivo: $(grep '^drain' <<< "${a}" | tr '\t' ' ') · morto: $(grep '^drain' <<< "${b}" | tr '\t' ' ')"
+    grep -q "^drain${T}.*fila parada (1 bilhete(s) do lease)" <<< "${a}" && ! grep -q "^drain${T}" <<< "${b}"; }
+  _bpcase "(dfc) bilhete vivo do lease ⇒ fila parada; pid morto não conta" "_pid_alive(int(_n[6:]))" "True" _bp_dfc
+  # (dfu) sem PRs medidos e sem cabeça medida: lacuna, sem DRENAR
+  _bp_dfu() { local a; a="$(BP_LOAD="${dr}/load-20" BP_DC="" _bpdr "$1" "-600:20" --tsv)"; BP_WHY="$(grep -E '^(drain|gap)' <<< "${a}" | tr '\t\n' ' |')"
+    ! grep -q "^drain${T}" <<< "${a}" && grep -q "^gap${T}.*DRENAR NÃO MEDIDO: carga alta, mas a fila parada não foi medida" <<< "${a}"; }
+  _bpcase "(dfu) fila não medida ⇒ lacuna, sem DRENAR" "    if not (prs_measured or head_measured):" "    if False:" _bp_dfu
+  # (dst) roubo de CPU: 60% entre a batida anterior e a atual acrescenta o aviso; 20% não
+  _bp_dst() { local a b; a="$(BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" BP_PSTAT="${dr}/stat-hi" _bpdr "$1" "-600:20:1000:100" --tsv)"
+    b="$(BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" BP_PSTAT="${dr}/stat-lo" _bpdr "$1" "-600:20:1000:100" --tsv)"
+    BP_WHY="60%: $(grep '^drain' <<< "${a}" | tr '\t' ' ') · 20%: $(grep '^drain' <<< "${b}" | tr '\t' ' ')"
+    grep -q "^drain${T}.*· roubo de CPU 60% do provedor: drenar ajuda pouco, a alavanca é o OFFLOAD\$" <<< "${a}" && grep -q "^drain${T}" <<< "${b}" && ! grep -q 'roubo de CPU' <<< "$(grep '^drain' <<< "${b}")"; }
+  _bpcase "(dst) roubo de CPU acima de 50% entra na linha DRENAR" "x[3] > 50" "x[3] > 70" _bp_dst
+  _bpcase "(dst2) roubo de CPU abaixo de 50% não entra" "x[3] > 50" "x[3] > 10" _bp_dst
+  # (dof1) OFFLOAD: o card [core] pronto de MAIOR estimate (SAC-952, 8), nunca o em andamento (SAC-954, 13) nem o de outro dono
+  _bp_dof1() { local st="${sb}/st-dof1-$(date +%N)" a; a="$(BP_DRST="${st}" BP_ROUTE="notebook${T}notebook" BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv --self sid-beta)"
+    BP_WHY="$(grep -E '^(offload|warn.*OFFLOAD)' <<< "${a}" | tr '\t\n' ' |') · carimbo: $(tr '\t\n' ' |' 2>/dev/null < "${st}/last-pulse-sid-beta.tsv")"
+    grep -q "^offload${T}SAC-952${T}notebook${T}notebook${T}.*OFFLOAD: SAC-952 «\[core\] grande» → notebook (notebook) · card inteiro, recibo do ciclo é local" <<< "${a}" \
+      && grep -q "^offload${T}SAC-952${T}notebook${T}notebook\$" "${st}/last-pulse-sid-beta.tsv" && grep -q "^drain${T}20${T}10\$" "${st}/last-pulse-sid-beta.tsv"; }
+  _bpcase "(dof1) OFFLOAD escolhe o card [core] pronto de maior estimate" "(-CARD_EST.get(c[0], -1)," "(CARD_EST.get(c[0], -1)," _bp_dof1
+  # (dof2) fora do OFFLOAD: o card com ciclo (_cycle/SAC-952) e o citado no STATE.md de uma sessão (SAC-953)
+  _bp_dof2() { local a; mkdir -p "${r}/.claude/sessions/_cycle/SAC-952" "${r}/.claude/sessions/feat-x"; printf '# estado\ncard: SAC-953\n' > "${r}/.claude/sessions/feat-x/STATE.md"
+    a="$(BP_ROUTE="notebook${T}nb" BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"; rm -rf "${r}/.claude/sessions"
+    BP_WHY="$(grep -E '^(offload|warn.*OFFLOAD)' <<< "${a}" | tr '\t\n' ' |')"
+    grep -q "^offload${T}SAC-951${T}" <<< "${a}"; }
+  _bpcase "(dof2) card com diretório _cycle fica fora do OFFLOAD" "                if os.path.isdir(os.path.join(_t, '.claude/sessions/_cycle', cid)): return '_cycle'" "                pass" _bp_dof2
+  _bpcase "(dof2b) card citado no STATE.md de uma sessão fica fora do OFFLOAD" "                        if _pat.search(open(_sf, encoding='utf-8', errors='replace').read()): return 'sessão'" "                        pass" _bp_dof2
+  # (dof3) fora do OFFLOAD: o card que tem worktree (o caminho cita sac952, sem o hífen)
+  _bp_dof3() { local a; "${G[@]}" -C "${r}" worktree add -q -b feat/drain-x "${sb}/wt-sac952" 2>/dev/null
+    a="$(BP_ROUTE="notebook${T}nb" BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"
+    "${G[@]}" -C "${r}" worktree remove --force "${sb}/wt-sac952" 2>/dev/null; "${G[@]}" -C "${r}" branch -q -D feat/drain-x 2>/dev/null
+    BP_WHY="$(grep -E '^(offload|warn.*OFFLOAD)' <<< "${a}" | tr '\t\n' ' |')"
+    grep -q "^offload${T}SAC-953${T}" <<< "${a}"; }
+  _bpcase "(dof3) card com worktree fica fora do OFFLOAD" "            if _num and re.search(" "            if False and re.search(" _bp_dof3
+  # (dof4) sem rota declarada: o OFFLOAD diz isso, sem linha de ação e sem carimbo
+  _bp_dof4() { local st="${sb}/st-dof4-$(date +%N)" a; a="$(BP_DRST="${st}" BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv --self sid-beta)"
+    BP_WHY="$(grep -E '^(offload|drain|warn.*OFFLOAD)' <<< "${a}" | tr '\t\n' ' |') · carimbo: $(tr '\t\n' ' |' 2>/dev/null < "${st}/last-pulse-sid-beta.tsv")"
+    grep -q "^drain${T}" <<< "${a}" && grep -q "^warn${T}.*OFFLOAD sem rota declarada (.*offload-routes.tsv)" <<< "${a}" && ! grep -q "^offload${T}" <<< "${a}" \
+      && [ -f "${st}/last-pulse-sid-beta.tsv" ] && ! grep -qs "^offload${T}" "${st}/last-pulse-sid-beta.tsv"; }
+  _bpcase "(dof4) sem rota: «OFFLOAD sem rota declarada», sem ação nem carimbo" "    if _route is None:" "    if False:" _bp_dof4
+  # (d15) a tarde de 15/12: carga 20→31 em batidas de 10 min, a cabeça com «FALTA carga», rota notebook. O pulso emite
+  #       DRENAR e OFFLOAD no topo, o --quiet com o sha igual não cala, e o hook de fim de turno barra o turno que só relata.
+  _bp_d15() { local st="${sb}/st-d15-$(date +%N)" h="-3000:20 -2400:22 -1800:25 -1200:27 -600:29" m sha q rc=0
+    m="$(BP_DRST="${st}" BP_ROUTE="notebook${T}notebook" BP_LOAD="${dr}/load-31" BP_PRQ="${dr}/head-carga" _bpdr "$1" "${h}" --self sid-beta)"
+    sha="$(BP_DRST="${st}" BP_LOAD="${dr}/load-31" BP_PRQ="${dr}/head-carga" _bpdr "$1" "" --tsv --self sid-beta | awk -F'\t' '$1=="sha"{print $2}')"
+    q="$(BP_DRST="${st}" BP_LOAD="${dr}/load-31" BP_PRQ="${dr}/head-carga" _bpdr "$1" "" --quiet --last-sha "${sha:-0}" --self sid-beta)"
+    python3 - "${st}/t.jsonl" <<'BP_TX'
+import json, sys, datetime
+ts = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=60)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+with open(sys.argv[1], 'w') as f:
+    f.write(json.dumps({'type': 'user', 'uuid': 'now', 'timestamp': ts, 'message': {'role': 'user', 'content': '<command-name>/loop</command-name>\n<command-args>/meta:baton --quiet</command-args>'}}) + '\n')
+    f.write(json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'carga alta, fila parada: só relato'}]}}) + '\n')
+BP_TX
+    printf '{"session_id":"sid-beta","transcript_path":"%s","stop_hook_active":false}' "${st}/t.jsonl" \
+      | env -u ONION_BATON_STOP_GUARD BATON_STATE_DIR="${st}" bash "${REPO_ROOT}/.claude/hooks/stop-baton-dispatch-guard.sh" > "${st}/hook.out" 2>&1 || rc=$?
+    BP_WHY="topo: $(head -2 <<< "${m}" | tr '\n' '|') · quiet: $(head -2 <<< "${q}" | tr '\n' '|' | head -c 300) · hook rc=${rc}: $(tr '\n' ' ' < "${st}/hook.out" | head -c 300)"
+    [[ "${m%%$'\n'*}" == 'DRENAR: carga 31 há 50 min · fila parada (cabeça #1811 FALTA carga)' ]] \
+      && [ "$(sed -n 2p <<< "${m}")" = 'OFFLOAD: SAC-952 «[core] grande» → notebook (notebook) · card inteiro, recibo do ciclo é local' ] \
+      && [ -n "${sha}" ] && [[ "${q%%$'\n'*}" == 'DRENAR: carga 31 '* ]] && ! grep -q '· sem mudança' <<< "${q}" \
+      && [ "${rc}" = 2 ] && grep -q 'exigiu DRENAR (carga 31 há 50 min, fila parada)' "${st}/hook.out" && grep -q 'exigiu OFFLOAD do card SAC-952' "${st}/hook.out"; }
+  _bpcase "(d15) tarde de 15/12: DRENAR e OFFLOAD no topo, e o hook barra o turno que só relata" "    if DRAIN: print(drline(DRAIN))   #" "    pass   #" _bp_d15
+  _bpcase "(d15b) tarde de 15/12: o DRENAR não deixa o --quiet calar" "changed = changed or bool(DRAIN)" "changed = changed" _bp_d15
+  _bpcase "(d15c) tarde de 15/12: o carimbo leva o DRENAR ao hook" "            if DRAIN: fh.write(" "            if False: fh.write(" _bp_d15
   # (tm1) o ato do timer (ops/baton-pulse-timer.sh, core-only) com um systemctl falso: sem --apply não grava nem liga
   #       nada; com --apply grava as units (10 min) com o PATH do ~/.local/bin (sem ele o pulso não lê a lista de peers)
   local tsut="${REPO_ROOT}/ops/baton-pulse-timer.sh"
@@ -72271,7 +72404,7 @@ with open(p, 'w', encoding='utf-8') as f:
             w({'type': 'user', 'isMeta': True, 'message': {'role': 'user', 'content': 'Stop hook feedback:\n[hook]: barrado'}}); continue
         if n == 'FEEDBACK2':  # a forma sem isMeta (versão de harness que não marque): o prefixo ainda a exclui
             w({'type': 'user', 'message': {'role': 'user', 'content': 'Stop hook feedback:\n[hook]: barrado'}}); continue
-        fail = n == 'BashFail'; n = 'Bash' if fail else n   # BashFail = um Bash cujo resultado veio com is_error
+        fail = n in ('BashFail', 'SendMessageFail'); n = n[:-4] if fail else n   # <nome>Fail = a ferramenta cujo resultado veio com is_error
         w({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': f't{i}', 'name': n, 'input': ({'to': c} if n == 'SendMessage' else {'command': c})}]}})
         w({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': f't{i}', 'content': 'Exit code 2' if fail else 'ok', 'is_error': fail}]}})
     w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'fim do turno'}]}})
@@ -72376,6 +72509,35 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # (e3b) o ENSAIO do abridor (--dry-run, rc 0) não cumpre: sem sessão no tmux, o turno segue barrado (2ª passada, 30/11)
   _sge3b() { _sgesc ESCALATE_NEW_SESSION card-sac-908; local rc; rc="$(_sgrun "$1" esc_dry)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ]; }
   _sgcase "(e3b) o ensaio do abridor sem sessão no tmux não cumpre a sessão nova" "        done = _noted(card) or _session_exists(target)" "        done = True" _sge3b
+  # (d1)-(o1) DRENAR e OFFLOAD cobrados no fim do turno (SAC-1293): o carimbo traz `drain <load> <min>` e
+  #     `offload <card> <rótulo> <endereço>`. LIMITE DA v1: o DRENAR se cumpre com mensagem a qualquer sessão.
+  _sgdrain() { printf 'pulse\t%s\tabc\ndrain\t31\t50\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"; }
+  _sgoff() { printf 'pulse\t%s\tabc\noffload\tSAC-952\tnotebook\tnb-addr\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"; }
+  _sgtx dr_msg "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["SendMessage","gamma"]]'
+  _sgtx dr_msgfail "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["SendMessageFail","gamma"]]'
+  _sgtx dr_note "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","bash .claude/utils/task-manager/tm.sh comment.add SAC-777 \"não drenei porque a carga é de fora\""]]'
+  _sgtx of_msg "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["SendMessage","nb-addr"]]'
+  _sgtx of_ref "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["SendMessage","nb-addr [a1b2c3]"]]'
+  _sgtx of_note "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","bash .claude/utils/task-manager/tm.sh comment.add SAC-952 \"não fiz offload porque a rota caiu\""]]'
+  _sgtx of_note_other "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","bash .claude/utils/task-manager/tm.sh comment.add SAC-9521 \"outro card\""]]'
+  # (d1) DRENAR no carimbo e o turno só relatou ⇒ barra, dizendo a carga e a duração
+  _sgd1() { _sgdrain; local rc; rc="$(_sgrun "$1" esc_none)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'exigiu DRENAR (carga 31 há 50 min, fila parada) e o turno só relatou' "${d}/out"; }
+  _sgcase "(d1) DRENAR ignorado barra o turno" "    if not _drained:" "    if False:" _sgd1
+  # (d2) SendMessage não-falho a qualquer sessão cumpre; o que falhou não; o registro em qualquer card cumpre
+  _sgd2() { _sgdrain; local a b c; a="$(_sgrun "$1" dr_msg)"; b="$(_sgrun "$1" dr_msgfail)"; c="$(_sgrun "$1" dr_note)"; SG_WHY="mensagem ${a} · mensagem falha ${b} · card ${c}"
+    [ "${a}" = 0 ] && [ "${b}" = 2 ] && [ "${c}" = 0 ]; }
+  _sgcase "(d2) SendMessage a uma sessão cumpre o DRENAR" "    _drained = any(n == 'SendMessage' and _i not in failed and cmd.strip() for n, cmd, _i in tools) or _any_note" "    _drained = _any_note" _sgd2
+  _sgcase "(d2b) SendMessage que falhou não cumpre o DRENAR" "n == 'SendMessage' and _i not in failed and cmd.strip() for" "n == 'SendMessage' and cmd.strip() for" _sgd2
+  _sgcase "(d2c) tm.sh comment.add em card cumpre o DRENAR" "_any_note = any(n == 'Bash' and 'tm.sh' in cmd and" "_any_note = any(False and" _sgd2
+  # (o1) OFFLOAD: só relatar barra; SendMessage ao endereço exato (ou com o [ref]) cumpre; a outra sessão não; o registro
+  #      no próprio card cumpre, em outro card (SAC-9521) não
+  _sgo1() { _sgoff; local a b c e f g; a="$(_sgrun "$1" esc_none)"; grep -q 'exigiu OFFLOAD do card SAC-952 para «notebook» (nb-addr)' "${d}/out" || a="sem-msg"
+    b="$(_sgrun "$1" of_msg)"; c="$(_sgrun "$1" of_ref)"; e="$(_sgrun "$1" esc_msg_other)"; f="$(_sgrun "$1" of_note)"; g="$(_sgrun "$1" of_note_other)"
+    SG_WHY="só relato ${a} · endereço ${b} · [ref] ${c} · outra sessão ${e} · card ${f} · outro card ${g}"
+    [ "${a}${b}${c}${e}${f}${g}" = 200202 ]; }
+  _sgcase "(o1) OFFLOAD ignorado barra o turno" "    if not _offloaded:" "    if False:" _sgo1
+  _sgcase "(o1b) SendMessage a outra sessão não cumpre o OFFLOAD" "(cmd.strip() == _oaddr or cmd.strip().startswith(_oaddr + ' ['))" "True" _sgo1
+  _sgcase "(o1c) o registro no próprio card cumpre o OFFLOAD" "    _offloaded = _noted(_ocard) or" "    _offloaded = False or" _sgo1
   # (s8) anti-laço com teto: o mesmo turno barra 3 vezes e na 4ª sai dizendo
   _sg8() { _sgstamp none; local a b c e; a="$(_sgrun "$1" loop_gh)"; b="$(_sgrun "$1" loop_gh true)"; c="$(_sgrun "$1" loop_gh true)"; e="$(_sgrun "$1" loop_gh true)"
     SG_WHY="${a} ${b} ${c} ${e}"; [ "${a}${b}${c}" = 222 ] && [ "${e}" = 0 ] && grep -q 'teto anti-laço' "${d}/out"; }
@@ -72388,7 +72550,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   if [ "${ri}" = 0 ]; then record_pass "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json"
   else record_fail "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json" "o hook não está em hooks.Stop"; fi
   _prove_mutation "baton-stop-guard: (s9) registro (MUT: nome trocado)" "${d}/s.json" "${d}/sm.json" "${ri}" "${rm_}"
-  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _c_sgreg
+  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _sgdrain _sgoff _sgd1 _sgd2 _sgo1 _c_sgreg
   rm -rf "${d}"
 }
 _family run_baton_stop_guard_selftests
