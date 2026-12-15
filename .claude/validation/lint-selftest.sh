@@ -70434,6 +70434,7 @@ BP_PY
       BATON_PROC="${BP_PROC:-${sb}/proc-empty}" BATON_TM="${BP_TM:-${sb}/sem-tm.sh}" BATON_OWNERSHIP="${BP_OWN:-${REPO_ROOT}/.claude/utils/orchestration/ownership.sh}" \
       BATON_LIVENESS="${BP_LIV:-${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh}" \
       BATON_LOADAVG="${BP_LOAD:-${sb}/loadavg-20}" \
+      BATON_CPU_WINDOW_S="${BP_WIN:-0}" BATON_TMP_ROOT="${BP_TMP:-${sb}/tmp-none}" ${BP_PROCB+"BATON_PROC_B=${BP_PROCB}"} \
       ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista-privada.tsv" \
       BATON_ALARM_DIR="${BP_ALDIR:-${sb}/alarms-none}" ${BP_ALSRC+"BATON_ALARM_SOURCES=${BP_ALSRC}"} \
       BATON_DECIDE_TSV="${BP_DC-${sb}/dc.tsv}" ONION_ASK_DIR="${sb}/asks" bash "${w}" "${BP_REPO:-${r}}" --no-family --peers "${sb}/peers.json" "$@" 2>&1
@@ -71678,6 +71679,83 @@ BP_SC
   else
     record_skip "baton-pulse: (tm1) ops/baton-pulse-timer.sh ausente (core-only: fora do core não há o ato)"
   fi
+  # (cp1)-(cp5) CPU por sessão dona, órfãos e /tmp acumulado (SAC-1137): DUAS fotos de um /proc FALSO (BATON_PROC e
+  #     BATON_PROC_B, janela declarada de 10 s, HZ do sistema) e um /tmp falso. Nenhum processo real é lido. 100% = HZ×10 ticks.
+  #     Sessão cp-sess (pid 5001, 10%) → bash 5002 (colheu na janela o 5004, que tinha 500 ticks na 1ª foto e gastou mais 20%)
+  #     → jest 5003 (200%). Total da sessão: 10 + 20 + 200 = 230%. Somar a vida inteira do filho colhido daria 280%.
+  #     Órfãos (pai 1): ugrep 6001 (195%, 25 min, cwd dentro da sessão) é PESADO e soma na dona pelo cwd (230 + 195 = 425);
+  #     git 6007 (0%, 33 min) é PESADO pela subárvore (o bash 6008 com 300%, o passo lançado com nohup medido em 15/12);
+  #     sed 6004 (1%) e du 6005 (100%, 100 s) contam sem pesar; mosh-server 6002, python de .service 6003 e uid 0 (6006) não contam.
+  mkdir -p "${sb}/cw/sub" "${sb}/tmpacc/tmp.old" "${sb}/tmpacc/tmp.new" "${sb}/tmpacc/foo"; : > "${sb}/tmpacc/tmp.file"
+  touch -d "@$((NOW - 5 * 86400))" "${sb}/tmpacc/tmp.old"; touch -d "@$((NOW - 3600))" "${sb}/tmpacc/tmp.new"
+  python3 - "${sb}" > "${sb}/peers-cp.json" <<'BP_CP'
+import json, os, sys
+sb = sys.argv[1]; HZ = os.sysconf('SC_CLK_TCK'); UP = 100000; W = 10
+def mk(root, pid, comm, ppid, own, ch, age, uid=1000, cg='tmux-spawn-x.scope', cwd=None):
+    d = f'{sb}/{root}/{pid}'; os.makedirs(d, exist_ok=True)
+    st = int((UP - age) * HZ)
+    f = ['S', ppid, 1, 1, 0, -1, 0, 0, 0, 0, 0, own, 0, ch, 0, 20, 0, 1, 0, st, 0, 0]
+    open(f'{d}/stat', 'w').write(f'{pid} ({comm}) ' + ' '.join(str(x) for x in f) + '\n')
+    open(f'{d}/status', 'w').write(f'Name:\t{comm}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n')
+    open(f'{d}/cgroup', 'w').write(f'0::/user.slice/{cg}\n')
+    if cwd: os.symlink(cwd, f'{d}/cwd')
+t = lambda pct: int(pct * HZ * W / 100)   # ticks de pct% na janela
+for root, k in (('proc-cpa', 0), ('proc-cpb', 1)):
+    os.makedirs(f'{sb}/{root}', exist_ok=True); open(f'{sb}/{root}/uptime', 'w').write(f'{UP + W * k}.00 0\n')
+    mk(root, 1, 'systemd', 0, 0, 0, UP, uid=0, cg='init.scope')
+    mk(root, 5001, 'claude', 1, t(10) * k, 0, 3600, cwd=f'{sb}/cw')
+    mk(root, 5002, 'bash', 5001, 0, (500 + t(20)) * k, 3600, cwd=f'{sb}/cw')
+    mk(root, 5003, 'jest', 5002, t(200) * k, 0, 3600, cwd=f'{sb}/cw')
+    if k == 0: mk(root, 5004, 'node', 5002, 500, 0, 3600)
+    mk(root, 6001, 'ugrep', 1, t(195) * k, 0, 1500, cwd=f'{sb}/cw/sub')
+    mk(root, 6002, 'mosh-server', 1, t(300) * k, 0, 9000)
+    mk(root, 6003, 'python', 1, t(300) * k, 0, 9000, cg='foo.service')
+    mk(root, 6004, 'sed', 1, t(1) * k, 0, 9000, cwd='/elsewhere')
+    mk(root, 6005, 'du', 1, t(100) * k, 0, 100)
+    mk(root, 6006, 'evil', 1, t(300) * k, 0, 9000, uid=0)
+    mk(root, 6007, 'git', 1, 0, 0, 2000, cwd='/elsewhere')
+    mk(root, 6008, 'bash', 6007, t(300) * k, 0, 2000, cwd='/elsewhere')
+print(json.dumps([{'pid': 5001, 'cwd': f'{sb}/cw', 'kind': 'interactive', 'sessionId': 'sid-cp-sess', 'name': 'cp-sess', 'status': 'idle'}]))
+BP_CP
+  _bpcp() { BP_PROC="${sb}/proc-cpa" BP_PROCB="${sb}/proc-cpb" BP_WIN=10 BP_TMP="${sb}/tmpacc" _bpr "$1" --peers "${sb}/peers-cp.json" "${@:2}"; }
+  # (cp1) CPU da sessão = a soma da árvore dela, com o filho colhido descontado da 1ª foto
+  _bp_cp1() { local a; a="$(_bpcp "$1" --tsv)"; BP_WHY="$(grep '^cpu' <<< "${a}" | tr '\t\n' ' |')"
+    grep -q "^cpu${T}sid-cp-sess${T}MEASURED${T}cw${T}${T}425${T}.*${T}230.0% em 3 processo(s) da árvore + 195.0% em órfãos pelo cwd" <<< "${a}" \
+      && grep -q "^cpu${T}machine${T}MEASURED${T}" <<< "${a}"; }
+  _bpcase "(cp1) CPU por sessão dona soma a árvore e desconta o filho colhido (SAC-1137)" \
+    "        delta = (v[2] - a[2]) + (v[3] - a[3]) - gone" "        delta = (v[2] - a[2]) + (v[3] - a[3])" _bp_cp1
+  # (cp1b) a atribuição sobe a árvore: o neto jest conta na sessão, não «fora das sessões»
+  _bpcase "(cp1b) o neto conta na sessão dona (o ancestral sobe a árvore)" \
+    "            q = PC[q][0]; hops += 1" "            q = -1; hops += 1" _bp_cp1
+  # (cp2) o órfão pesado sai com a dona pelo cwd e a cura em texto; daemonizador, .service e uid 0 não contam
+  _bp_cp2() { local a; a="$(_bpcp "$1" --tsv)"; BP_WHY="$(grep '^proc_orphan' <<< "${a}" | tr '\t\n' ' |')"
+    grep -q "^proc_orphan${T}-${T}MEASURED${T}-${T}${T}4${T}/proc${T}pesados 2 " <<< "${a}" \
+      && grep -q "^proc_orphan${T}6001${T}ORPHAN_HEAVY${T}cw${T}25${T}195${T}/proc${T}.*«ugrep».*dona cp-sess.*cura: a sessão dona confere se é passo dela (nohup legítimo); se não for, encerra: kill 6001 (o pulso não mata)" <<< "${a}" \
+      && ! grep -q "^proc_orphan${T}600[2-6]${T}" <<< "${a}"; }
+  _bpcase "(cp2) órfão pesado com dona pelo cwd e cura em texto; .service, daemonizador e uid 0 fora" \
+    "        if uid == 0 or cg.endswith('.service') or comm in DAEMONS: continue" "        if comm in DAEMONS: continue" _bp_cp2
+  # (cp2b) o órfão pesa pela SUBÁRVORE: o git 6007 quase não usa CPU, o bash embaixo dele usa 300%
+  _bp_cp2b() { local a; a="$(_bpcp "$1" --tsv)"; BP_WHY="$(grep '^proc_orphan' <<< "${a}" | tr '\t\n' ' |')"
+    grep -q "^proc_orphan${T}6007${T}ORPHAN_HEAVY${T}-${T}33${T}300${T}/proc${T}.*«git» · CPU 300% em 2 processo(s) da subárvore.*nenhuma sessão viva tem esse cwd.*cura: quem o lançou confere" <<< "${a}"; }
+  _bpcase "(cp2b) órfão pesado pela subárvore (o passo com nohup e a bancada embaixo)" \
+    "            if q in OMAP: orph = OMAP[q]; break" "            if q in OMAP and q == _pid: orph = OMAP[q]; break" _bp_cp2b
+  # (cp3) /tmp acumulado: só diretório tmp.*, e os com mais de 3 dias
+  _bp_cp3() { local a; a="$(_bpcp "$1" --tsv)"; BP_WHY="$(grep '^tmp_acc' <<< "${a}" | tr '\t' ' ')"
+    grep -q "^tmp_acc${T}${sb}/tmpacc${T}MEASURED${T}-${T}${T}2${T}.*com mais de 3 d: 1 " <<< "${a}"; }
+  _bpcase "(cp3) /tmp acumulado conta só diretório tmp.* e os com mais de 3 dias" \
+    "        if (st.st_mode & 0o170000) != 0o040000: continue" "        pass" _bp_cp3
+  # (cp4) /proc ilegível: CPU e órfãos saem UNMEASURED com lacuna dita, nunca 0
+  _bp_cp4() { local a; a="$(BP_PROC="${sb}/proc-nao-existe" BP_WIN=10 _bpr "$1" --tsv --peers "${sb}/peers-cp.json")"; BP_WHY="$(grep -E '^(cpu|proc_orphan|gap)' <<< "${a}" | tr '\t\n' ' |')"
+    grep -q "^cpu${T}-${T}UNMEASURED${T}" <<< "${a}" && grep -q "^gap${T}.*CPU por sessão e órfãos NÃO MEDIDOS (.*proc-nao-existe ilegível" <<< "${a}" \
+      && grep -q "^gap${T}.*/tmp acumulado NÃO MEDIDO" <<< "${a}" && ! grep -q "^cpu${T}machine" <<< "${a}"; }
+  _bpcase "(cp4) /proc ilegível vira lacuna dita, nunca 0% nem nenhum órfão" \
+    "    gaps.append(f'CPU por sessão e órfãos NÃO MEDIDOS ({cpu_why}): não é «0%» nem «nenhum órfão»')" "    pass" _bp_cp4
+  # (cp5) o órfão pesado acorda o --quiet mesmo com o sha igual (como o alarme local), e sai com a cura
+  _bp_cp5() { local sha q; sha="$(_bpcp "$1" --tsv | awk -F'\t' '$1=="sha"{print $2}')"; q="$(_bpcp "$1" --quiet --last-sha "${sha:-0}")"
+    BP_WHY="sha=${sha} · $(head -c 300 <<< "${q}")"
+    [ -n "${sha}" ] && ! grep -q 'sem mudança' <<< "${q}" && grep -q 'ORPHAN_HEAVY pid 6001 .*cura: a sessão dona confere se é passo dela (nohup legítimo); se não for, encerra: kill 6001' <<< "${q}"; }
+  _bpcase "(cp5) órfão pesado não deixa a batida calar no --quiet" \
+    "changed = changed or bool(HEAVY)" "changed = changed or False" _bp_cp5
   rm -rf "${sb}"
 }
 _family run_baton_pulse_selftests

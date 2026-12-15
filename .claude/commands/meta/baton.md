@@ -291,6 +291,14 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   26 h = homem-morto; nenhum dos dois = «sem sucesso registrado»; nome com ponto é temporário e se ignora; fonte fora
   da lista = «não declarada». Cada alarme sai como `ALARME: <fonte> · <classe> · <detalhe>` em «Com o maestro», no
   `--tsv` (kind `alarm`) e no `--quiet`, onde não deixa a batida calar enquanto existir.
+- **CPU por sessão, órfãos e /tmp (SAC-1137).** Um censo de `/proc` em fundo tira duas fotos numa janela de 10 s
+  (`BATON_CPU_WINDOW_S`) e soma o delta de CPU de cada processo na sessão viva que é ancestral dele; o `ps pcpu` engana
+  nas rajadas. Órfão é processo com pai 1 ou pai `systemd`, fora de `.service` e dos daemonizadores; ele pesa pela
+  subárvore, porque o passo lançado com nohup também fica com pai 1, e a CPU dele soma na sessão dona pelo cwd. O órfão
+  pesado (subárvore ≥ 50% e idade ≥ 10 min) sai em «Carga», no `--tsv` (kinds `cpu`, `proc_orphan` e `tmp_acc`) e no
+  `--quiet`, onde não deixa a batida calar. A cura é texto: a dona confere se o passo é dela e, se não for, encerra.
+  Quem roda a batida avisa a dona pelo soquete; o pulso nunca mata processo nem apaga o `/tmp` (a cura da origem é o
+  SAC-1136). `/proc` ilegível ou censo além do teto sai como lacuna, nunca «0%».
 
 ## Peça 4 (orquestração faseada): ausente por desenho
 
