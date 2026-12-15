@@ -75345,6 +75345,15 @@ s = open(sys.argv[1], encoding="utf-8").read(); open(sys.argv[2], "w", encoding=
     wait "${p1}"; wait "${p2}"; DB_WHY="$(tr '\n' '|' < "${sb}/m1.out")$(tr '\n' '|' < "${sb}/m2.out")"
     [ "$(_db_q "${o}/diary-2026-12.kg.yaml" 'len(d)')" = 2 ]; }
   _dbcase "(m) duas batidas juntas gravam as duas entradas (trava)" "fcntl.flock(_lock, fcntl.LOCK_EX)" "pass" _db_m
+  # (n) a entrada anterior é a de MAIOR x_event.time, não a última do arquivo: grava-se 20h (RED) antes de 19h (GREEN);
+  #     às 21h, GREEN de novo é mudança frente às 20h (RED) e grava; com ds[-1] (19h, GREEN) sairia «sem mudança»
+  _db_n() { local o="${sb}/on.$RANDOM" r="${sb}/rn.$RANDOM" a; _db_repo "${r}"; _db_tsv "${sb}/tn1.tsv" CI_GREEN; _db_tsv "${sb}/tn2.tsv" CI_RED
+    _db_run "$1" "${r}" "${o}" "${sb}/tn2.tsv" "$((E + 3600))" --members "${sb}/m.yaml" >/dev/null
+    _db_run "$1" "${r}" "${o}" "${sb}/tn1.tsv" "${E}" --members "${sb}/m.yaml" >/dev/null
+    a="$(_db_run "$1" "${r}" "${o}" "${sb}/tn1.tsv" "$((E + 7200))" --members "${sb}/m.yaml")"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
+    grep -q 'gravado' <<< "${a}" && [ "$(_db_q "${o}/diary-2026-12.kg.yaml" 'len(d)')" = 3 ]; }
+  _dbcase "(n) a entrada anterior é a de maior x_event.time" \
+    "prev = max(ds, key=lambda n: str((n.get('x_event') or {}).get('time', '')))" "prev = ds[-1]" _db_n
   rm -rf "${sb}"
 }
 _family run_diary_beat_selftests

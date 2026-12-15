@@ -160,7 +160,8 @@ prev = None
 for gg in (g, load(prev_p)):
     if gg:
         ds = [n for n in gg['nodes'] if isinstance(n, dict) and isinstance(n.get('x_diary'), dict)]
-        if ds: prev = ds[-1]; break
+        # a entrada anterior é a de maior x_event.time, não a última do arquivo: gravação fora de ordem (achado da passada do delta)
+        if ds: prev = max(ds, key=lambda n: str((n.get('x_event') or {}).get('time', ''))); break
 if g and any(n.get('id') == node_id for n in g['nodes'] if isinstance(n, dict)):
     print(f'diário: hora já gravada ({node_id}), nada a fazer'); sys.exit(0)
 
