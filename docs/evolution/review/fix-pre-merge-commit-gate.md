@@ -2,19 +2,19 @@
 branch: fix/pre-merge-commit-gate
 pr: pendente
 date: 2026-12-14
-reviewed_diff_sha256: 3908cf7b25a08fa22efc75e6b085ee06eac6249f9122c8db4398c58339cd3bb7
+reviewed_diff_sha256: pendente
 reviewed_code_sha256: 90cd33bdc4f28772af0933ec4f7f4a405db71e8405c1f795c3deb66931ca52cf
-reviewed_head: 6de1a653c
-findings_total: 62
-findings_real: 44
-findings_blocking: 5
-tokens: 1286533
-duration_min: 39
-findings_fixed: 41
+reviewed_head: 72c3db3c0
+findings_total: 68
+findings_real: 50
+findings_blocking: 6
+tokens: 1484499
+duration_min: 43
+findings_fixed: 42
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: "refutador isolado (general-purpose, contexto limpo), 10 passadas"
-nota: "62 = 44 reais + 18 nits contados das passadas 4 a 10 (as passadas 1 a 3 não separaram nits). tokens e minutos são a soma das 10 passadas medidas pelo harness. 3 reais ficaram declarados como LIMITE (A4 da 7ª, e os dois da 10ª)."
+reviewer: "refutador isolado (general-purpose, contexto limpo), 12 passadas"
+nota: "68 = 50 reais + 18 nits contados das passadas 4 a 10 (as passadas 1 a 3 não separaram nits). tokens e minutos são a soma das 12 passadas medidas pelo harness. Reais declarados como LIMITE: A4 da 7ª, os dois da 10ª, os três non-blocking da 11ª e os dois da 12ª. A 11ª e a 12ª revisaram só o delta do pré-PR e da cura."
 ---
 
 # Passada adversarial: `fix/pre-merge-commit-gate` (SAC-1023)
@@ -166,3 +166,12 @@ Limites novos (non-blocking da 11ª):
 - **`hooksPath` apontando para outro checkout.** O ✗ «não há pre-merge-commit ao lado» é verdadeiro, mas rodar o `install-onion-githook.sh` não o cura, porque ele só grava em `<alvo>/.githooks`.
 - **Aviso do commit durável.** Ele identifica o pre-commit pela marca do cabeçalho, então o hook mesclado sem a marca recebe um aviso falso, só no stderr, sem efeito no rc.
 - **`write-tree` sem caso.** A falha fechada do `write-tree` não tem caso na bancada, e quando o t1 falha a mensagem diz «o gate corrigiu o índice».
+
+## 12ª passada (só o delta da cura, 72c3db3c0)
+
+O cenário fecha: o verify do commit pai dava rc 1 no alvo com o hook mesclado sem a marca, e o novo dá rc 0. Não houve
+bloqueante. Ficam dois limites:
+- **Verify chamado por symlink.** Ele não acha o instalador, e a checagem do pre-merge-commit ao lado vira NÃO
+  verificado (fail-open dito). O instalador chama o verify pelo caminho real, e não se conhece symlink dele.
+- **Asserção do m28b.** O m28b prova a ausência do ✗, não que a checagem rodou. A prova de que ela roda fica com o m28
+  intacto e com o `record_fail` da marca.
