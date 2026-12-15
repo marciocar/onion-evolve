@@ -2,7 +2,8 @@
 branch: feat/pulse-cpu-orphans-1137
 pr: pendente
 date: 2026-12-15
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: f16f0558989dd0446e8ef271c215fb4c748c4806fb33dd3e4c37c3801a13392e
+reviewed_code_sha256: b313325330ac273df141868ac67f2670ad308a28176b3f9d7920a46b25a772d9
 reviewed_head: c3620ade260aaf27402a63de50a4807c76376eb0
 findings_total: 13
 findings_real: 10
