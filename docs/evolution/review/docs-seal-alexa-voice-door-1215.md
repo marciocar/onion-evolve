@@ -3,7 +3,7 @@ branch: docs/seal-alexa-voice-door-1215
 pr: 1900
 date: 2026-12-15
 reviewed_diff_sha256: pendente
-reviewed_head: f2e6f3f74
+reviewed_head: 1eee85cef
 findings_total: 8
 findings_real: 8
 findings_blocking: 2
@@ -14,7 +14,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: refuter-isolated-1900
-nota: "o commit f2e6f3f74 só move texto do rótulo à narrativa (teto de 280 do contrato), sem conteúdo novo; três passadas isoladas pelo mesmo agente separado, só leitura: a 1ª REJECTED (1 bloqueante), a 1ª de delta REJECTED (1 bloqueante), a 2ª de delta APPROVED (0 bloqueantes); radar --integrity --schema rc 0 em cópia mktemp nas três"
+nota: "os commits depois do 16d5438c9 só movem texto do rótulo à narrativa e trocam o código E4 por prosa (teto de 280 do contrato), sem conteúdo novo; três passadas isoladas pelo mesmo agente separado, só leitura: a 1ª REJECTED (1 bloqueante), a 1ª de delta REJECTED (1 bloqueante), a 2ª de delta APPROVED (0 bloqueantes); radar --integrity --schema rc 0 em cópia mktemp nas três"
 ---
 
 # Passada adversarial: `docs/seal-alexa-voice-door-1215`
