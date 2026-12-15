@@ -15,7 +15,7 @@
 <circle cx="1010" cy="220" r="26" fill="#D97757" stroke="#F2C4B1" stroke-width="4" opacity="1.00"/>
 <g font-family="ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
 <text x="80" y="178" font-size="82" font-weight="800" fill="#F7F6F4" letter-spacing="-2">Onion Evolve</text>
-<text x="84" y="236" font-size="31" fill="#ECE9E4">O método que o seu agente de IA não pula.</text>
+<text x="84" y="236" font-size="29" fill="#ECE9E4">Método, guardas e memória para o seu agente de IA.</text>
 <g font-size="21" font-weight="600">
 <rect x="84" y="290" width="128" height="46" rx="23" fill="#D97757"/><text x="148" y="320" text-anchor="middle" fill="#1A1714">produto</text>
 <rect x="226" y="290" width="160" height="46" rx="23" fill="#D97757"/><text x="306" y="320" text-anchor="middle" fill="#1A1714">engenharia</text>
