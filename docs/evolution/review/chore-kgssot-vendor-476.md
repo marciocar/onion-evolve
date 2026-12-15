@@ -28,7 +28,17 @@ verdicts_changed true, advisories CVE-2026-142207.
 
 - **PyYAML 6.0.5** no `requirements.txt` com hash. Depois do merge, o venv `~/.venvs/onion-core` se reinstala por ele.
 - **Contrato v4.37**, só SHOULD: o perfil `x_event`, julgado só quando presente.
-- **Efeito nos vereditos dos grafos do core:** PENDENTE da medição no GitHub.
+- **Efeito nos vereditos dos grafos do core: zero mudança.** Medido no GitHub sobre o mesmo corpus: a main 809be9da3
+  com a 4.75.0 (run 49661512704) e esta branch com a 4.77.0 (run 49672683197). Os 299 grafos passam no MUST nas duas, e
+  as 11 contagens SHOULD são idênticas. Ressalva: o SHOULD foi comparado pelo total de cada código, não grafo a grafo.
+- **Linha de base do gate** (`.kg-ssot/gate`), regravada com `kg_gate.py --update` pelos `--exclude` do CI, sem aceitar
+  regressão:
+  - identidade em `contract.json`: contrato 4.36 para 4.37 e kit 4.73.0 para 4.77.0;
+  - 8 registros regravados, só com hashes de nós que outros PRs já puseram na main: `curation-verdicts-core-seal-2026-11`,
+    `federation-health-2026-07`, `memory-mechanisms-2026-11`, `merge-accel-2026-11`, `peek-ledger-2026-11`,
+    `preflight-gap-2026-10`, `rito-task-manager-2026-09` e `tm-kg-provider-2026-12`;
+  - 3 registros novos, com MUST e SHOULD vazios: `codetavern-factory-2026-12`, `hourly-diary-2026-12` e
+    `transcript-search-2026-12`.
 
 A passada isolada (refutador) está PENDENTE. Os campos PREENCHA esperam essa passada. Card SAC-1280.
 

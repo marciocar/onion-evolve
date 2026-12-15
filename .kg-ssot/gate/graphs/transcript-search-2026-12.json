@@ -1,0 +1,13 @@
+{
+  "graph": "docs/evolution/research/guard-transcript-search-2026-12/transcript-search-2026-12.kg.yaml",
+  "id": "transcript-search-2026-12",
+  "must": [],
+  "nodes": {
+    "C_ORFAO_DA_TAREFA_DE_FUNDO_E_DO_HARNESS_1214": "2d06febd33b8f12fe3306abcf31c42d8",
+    "C_TETO_DA_TRAVA_DE_TRANSCRITOS_1214": "a014e195447d313845dfa59723456fd2",
+    "D_HOOK_PROPRIO_E_TIMEOUT_SEM_SETSID_1214": "d21009e0d94ef58cb454c3940c38a587",
+    "E_NENHUM_HOOK_BARRAVA_A_BUSCA_1214": "8ccd7dbee54d8f48316eb16c3cd5102a",
+    "E_UGREP_ORFAO_CARGA_36_1214": "188cd40803c163ef3e1308786c9b693e"
+  },
+  "should": {}
+}
