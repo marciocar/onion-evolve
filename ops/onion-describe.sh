@@ -11,10 +11,13 @@
 # (o `publish-door.sh --status` deriva só a da ponta da integração).
 #
 # ── O QUE EMITE ───────────────────────────────────────────────────────────────────────────────────
-#   onion-vX.Y.Z               o commit É o pin de uma release (como `git describe` em cima da tag)
-#   onion-vX.Y.Z-N-g<sha12>    N commits depois do pin da release-âncora; <sha12> = os 12 primeiros hex
-#                              do commit (largura FIXA, sem o alargamento por ambiguidade do --short,
-#                              para que o mesmo commit dê sempre a mesma string)
+#   onion-vX.Y.Z-N-g<sha12>    N commits depois do pin da release-âncora (N=0: o commit É o pin da
+#                              release); <sha12> = os 12 primeiros hex do commit (largura FIXA, sem o
+#                              alargamento por ambiguidade do --short, para o mesmo commit dar sempre a
+#                              mesma string). É a forma do `git describe --long`, SEMPRE, inclusive com N=0:
+#                              a forma curta `onion-vX.Y.Z` não carrega o sha, e o escritor do carimbo não
+#                              teria como conferir que a versão nomeia o pin dele. Achado da revisão do PR
+#                              (2026-12-15, medido): `--version onion-v9.9.9` passava ao lado de qualquer pin.
 # A ÂNCORA é a release de MAIOR versão (sort -V) entre as que têm o pin ANCESTRAL do commit
 # (`git merge-base --is-ancestor`). Isto é cunhagem NOSSA: o `git describe` ancora na tag mais PRÓXIMA
 # por distância de commits e lê tags LOCAIS; aqui a âncora vem das tags das PORTAS (lidas no remoto, o
@@ -168,5 +171,4 @@ if [ -z "${best}" ]; then
 fi
 n="$(git -C "${CORE}" rev-list --count "${best_pin}..${C}" 2>/dev/null)" || n=""
 case "${n}" in ''|*[!0-9]*) echo "onion-describe: NÃO MEDIDO — rev-list falhou em ${best_pin:0:12}..${C:0:12}" >&2; exit 3 ;; esac
-if [ "${n}" -eq 0 ]; then printf '%s%s\n' "${TAG_PREFIX}" "${best}"
-else printf '%s%s-%s-g%s\n' "${TAG_PREFIX}" "${best}" "${n}" "${C:0:12}"; fi
+printf '%s%s-%s-g%s\n' "${TAG_PREFIX}" "${best}" "${n}" "${C:0:12}"

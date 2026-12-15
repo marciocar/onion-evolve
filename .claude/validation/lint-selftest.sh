@@ -18802,26 +18802,31 @@ run_write_stamp_selftests() {
   #    gravada aqui. Cada sub-caso tem o seu nome para o mutante apontar qual reprovou.
   local _vs="${wsb}/v" _vf _ve
   _vf="${_vs}/.claude/.onion-version"; mkdir -p "${_vs}/.claude"
-  # 7a. as duas formas saem como `version:` (exata e N-g<hex> com o hex do próprio pin)
-  bash "${helper}" "${_vs}" --framework f --commit 0123456789ab --commit-date 2026-12-15 --version onion-v2.3.0 >/dev/null 2>&1
+  # 7a. a forma do git describe --long sai como `version:`, com N=0 (o pin É a release) e com N>0
+  bash "${helper}" "${_vs}" --framework f --commit 0123456789ab --commit-date 2026-12-15 --version onion-v2.3.0-0-g0123456789ab >/dev/null 2>&1
   _ve="$(grep '^version:' "${_vf}" 2>/dev/null || true)"
   rm -f "${_vf}"
   bash "${helper}" "${_vs}" --framework f --commit 0123456789ab --commit-date 2026-12-15 --version onion-v2.3.0-78-g0123456789ab >/dev/null 2>&1
-  if [ "${_ve}" = "version: onion-v2.3.0" ] && grep -qx 'version: onion-v2.3.0-78-g0123456789ab' "${_vf}" 2>/dev/null; then
-    record_pass "write-stamp: (7a) --version onion-vX.Y.Z e onion-vX.Y.Z-N-g<hex do pin> ⇒ version:"
+  if [ "${_ve}" = "version: onion-v2.3.0-0-g0123456789ab" ] && grep -qx 'version: onion-v2.3.0-78-g0123456789ab' "${_vf}" 2>/dev/null; then
+    record_pass "write-stamp: (7a) --version onion-vX.Y.Z-N-g<hex do pin>, N=0 e N>0 ⇒ version:"
   else record_fail "write-stamp: (7a) --version grava" "exata='${_ve}' longa=$(grep '^version:' "${_vf}" 2>/dev/null)"; fi
-  # 7b. versão de OUTRO pin recusa (rc 2), e o carimbo antigo fica intacto
+  # 7b. versão de OUTRO pin recusa (rc 2), e o carimbo antigo fica intacto — o outro pin divide os 7 primeiros hex
+  #     com este, para que conferir menos de 12 (o bastante para o --short do git, não para este carimbo) reprove
   local _h0; _h0="$(cat "${_vf}")"; local _rc7b=0
-  bash "${helper}" "${_vs}" --framework f --commit 0123456789ab --commit-date 2026-12-15 --version onion-v2.3.0-78-gfedcba987654 >/dev/null 2>&1 || _rc7b=$?
+  bash "${helper}" "${_vs}" --framework f --commit 0123456789ab --commit-date 2026-12-15 --version onion-v2.3.0-78-g0123456fffff >/dev/null 2>&1 || _rc7b=$?
   if [ "${_rc7b}" -eq 2 ] && [ "$(cat "${_vf}")" = "${_h0}" ]; then
     record_pass "write-stamp: (7b) --version com o hex de outro pin ⇒ rc 2, carimbo intacto"
   else record_fail "write-stamp: (7b) hex de outro pin" "rc=${_rc7b}"; fi
-  # 7c. forma: sufixo que não é -N-g<hex>, N=0 no sufixo, sem prefixo, vazio, e --version em porta ⇒ rc 2
+  # 7c. forma: sem o sufixo (a forma curta não carrega o sha), sufixo que não é -N-g<hex>, N com zero à esquerda,
+  #     hex com menos de 12, sem prefixo, vazio, e --version em porta ⇒ rc 2
   local _bad=0 _bv
-  for _bv in onion-v2.3.0-rc1 onion-v2.3.0-0-g0123456789ab v2.3.0 onion-v2.3 ""; do
+  for _bv in onion-v2.3.0 onion-v2.3.0-rc1 onion-v2.3.0-01-g0123456789ab onion-v2.3.0-1-g0123456 v2.3.0-0-g0123456789ab onion-v2.3 ""; do
     bash "${helper}" "${_vs}" --framework f --commit 0123456789ab --commit-date 2026-12-15 --version "${_bv}" >/dev/null 2>&1 && _bad=1
   done
-  bash "${helper}" "${wsb}/r" --kind door --role hub --framework p --commit c0ffee --commit-date 2026-10-11 --version onion-v1.0.0 >/dev/null 2>&1 && _bad=1
+  # pin curto com o MESMO hex curto: só a largura mínima de 12 do --version barra (a coerência casaria os 7)
+  bash "${helper}" "${_vs}" --framework f --commit 0123456 --commit-date 2026-12-15 --version onion-v2.3.0-1-g0123456 >/dev/null 2>&1 && _bad=1
+  # porta com versão BEM formada e coerente com o pin: só a recusa por --kind door barra
+  bash "${helper}" "${wsb}/r" --kind door --role hub --framework p --commit c0ffeec0ffee --commit-date 2026-10-11 --version onion-v1.0.0-0-gc0ffeec0ffee >/dev/null 2>&1 && _bad=1
   if [ "${_bad}" -eq 0 ] && [ "$(cat "${_vf}")" = "${_h0}" ]; then
     record_pass "write-stamp: (7c) --version fora da forma, vazio ou em porta ⇒ rc 2"
   else record_fail "write-stamp: (7c) forma do --version" "alguma forma inválida passou"; fi
@@ -18834,6 +18839,15 @@ run_write_stamp_selftests() {
   if ! grep -q '^version:' "${_vf}" 2>/dev/null && grep -q 'AVISO: o pin mudou' <<< "${_ve}"; then
     record_pass "write-stamp: (7e) update com pin novo e sem --version omite o version: velho, com AVISO"
   else record_fail "write-stamp: (7e) omite no pin novo" "$(cat "${_vf}") | ${_ve}"; fi
+  # 7f. pin de 40 hex com a versão de 12 casa (os 12 primeiros); pin de 8 hex nunca casa com 12 ⇒ rc 2
+  local _ok7f=1
+  rm -f "${_vf}"
+  bash "${helper}" "${_vs}" --framework f --commit 0123456789abcdef0123456789abcdef01234567 --commit-date 2026-12-15 --version onion-v2.3.0-5-g0123456789ab >/dev/null 2>&1 || _ok7f=0
+  grep -qx 'version: onion-v2.3.0-5-g0123456789ab' "${_vf}" 2>/dev/null || _ok7f=0
+  rm -f "${_vf}"
+  bash "${helper}" "${_vs}" --framework f --commit 01234567 --commit-date 2026-12-15 --version onion-v2.3.0-5-g0123456789ab >/dev/null 2>&1 && _ok7f=0
+  if [ "${_ok7f}" -eq 1 ]; then record_pass "write-stamp: (7f) pin de 40 hex casa pelos 12 primeiros; pin de 8 hex ⇒ rc 2"
+  else record_fail "write-stamp: (7f) tamanho do pin" "$(cat "${_vf}" 2>/dev/null)"; fi
   rm -rf "${wsb}"
 }
 
@@ -49925,9 +49939,9 @@ run_onion_describe_selftests() {
   local d; d="$(mktemp -d)"; _odv_world "${d}"
   local OD="${ODV_CORE}/ops/onion-describe.sh" rel="${d}/rel.tsv" out rc
   printf '# versão<TAB>pin\n1.0.0\t%s\n1.1.0\t%s\n2.0.0\t%s\n' "${ODV_C2}" "${ODV_C4}" "${ODV_S1}" > "${rel}"
-  # (d1) o commit É o pin de uma release ⇒ só a tag, sem sufixo (como `git describe` em cima da tag)
+  # (d1) o commit É o pin de uma release ⇒ N=0, e o sha vai junto (git describe --long)
   out="$(bash "${OD}" --core "${ODV_CORE}" --releases "${rel}" "${ODV_C4}" 2>/dev/null)" && rc=0 || rc=$?
-  if [ "${rc}" -eq 0 ] && [ "${out}" = "onion-v1.1.0" ]; then record_pass "onion-describe: (d1) pin da release ⇒ onion-v1.1.0"
+  if [ "${rc}" -eq 0 ] && [ "${out}" = "onion-v1.1.0-0-g${ODV_C4:0:12}" ]; then record_pass "onion-describe: (d1) pin da release ⇒ onion-v1.1.0-0-g<sha12> (forma longa sempre)"
   else record_fail "onion-describe: (d1) pin exato" "rc=${rc} out='${out}'"; fi
   # (d2) N commits depois ⇒ onion-vX.Y.Z-N-g<12 hex>, âncora = MAIOR release ancestral (1.1.0, não 1.0.0)
   out="$(bash "${OD}" --core "${ODV_CORE}" --releases "${rel}" "${ODV_C6:0:9}" 2>/dev/null)" && rc=0 || rc=$?
@@ -49978,6 +49992,34 @@ run_onion_describe_selftests() {
   out="$(bash "${OD}" --core "${ODV_CORE}" --members "${d}/m4.yaml" "${ODV_C6}" 2>/dev/null)" && rc=0 || rc=$?
   if [ "${rc}" -eq 3 ] && [ -z "${out}" ]; then record_pass "onion-describe: (d10) tag sem carimbo ⇒ NÃO MEDIDO (rc 3)"
   else record_fail "onion-describe: (d10) tag sem carimbo" "rc=${rc} out='${out}'"; fi
+  # (d11) registro sem porta nenhuma ⇒ NÃO MEDIDO (rc 3), nunca lacuna
+  _odv_members "${d}/m5.yaml" "a1|adopter|standalone||"
+  out="$(bash "${OD}" --core "${ODV_CORE}" --members "${d}/m5.yaml" "${ODV_C6}" 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 3 ] && [ -z "${out}" ]; then record_pass "onion-describe: (d11) registro sem porta ⇒ NÃO MEDIDO (rc 3)"
+  else record_fail "onion-describe: (d11) sem porta" "rc=${rc} out='${out}'"; fi
+  # (d12) porta sem remoto clonável (n/a) ⇒ NÃO MEDIDO (rc 3)
+  _odv_members "${d}/m6.yaml" "pa|door|source|${d}/pa.git|" "pn|door|mini|n/a|"
+  out="$(bash "${OD}" --core "${ODV_CORE}" --members "${d}/m6.yaml" "${ODV_C6}" 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 3 ] && [ -z "${out}" ]; then record_pass "onion-describe: (d12) porta sem remoto ⇒ NÃO MEDIDO (rc 3)"
+  else record_fail "onion-describe: (d12) porta sem remoto" "rc=${rc} out='${out}'"; fi
+  # (d13a) ordem semver, não lexicográfica: 1.10.0 vence 1.9.0
+  printf '1.9.0\t%s\n1.10.0\t%s\n' "${ODV_C2}" "${ODV_C4}" > "${d}/rel-v.tsv"
+  out="$(bash "${OD}" --core "${ODV_CORE}" --releases "${d}/rel-v.tsv" "${ODV_C6}" 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 0 ] && [ "${out}" = "onion-v1.10.0-2-g${ODV_C6:0:12}" ]; then record_pass "onion-describe: (d13a) 1.10.0 vence 1.9.0 (sort -V)"
+  else record_fail "onion-describe: (d13a) ordem semver" "rc=${rc} out='${out}'"; fi
+  # (d13b) tag onion-v fora de X.Y.Z (onion-v9.9) não é release: não entra na lista nem ancora
+  _odv_door "${d}/pw.git" 1.0.0 "${ODV_C2}"; _odv_door "${d}/pw.git" 9.9 "${ODV_C4}"
+  _odv_members "${d}/m7.yaml" "pw|door|source|${d}/pw.git|"
+  out="$(bash "${OD}" --core "${ODV_CORE}" --members "${d}/m7.yaml" --releases-tsv 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 0 ] && [ "${out}" = "$(printf '1.0.0\t%s' "${ODV_C2}")" ]; then record_pass "onion-describe: (d13b) tag onion-v9.9 ignorada"
+  else record_fail "onion-describe: (d13b) tag fora da forma" "rc=${rc} out='${out}'"; fi
+  # (d14) o CAMINHO DE PRODUÇÃO: sem --members, o registro vem de origin/main do core
+  _odv_members "${ODV_CORE}/docs/evolution/federation/members.yaml" "pa|door|source|${d}/pa.git|" "pp|door|plugins|${d}/pp.git|"
+  git -C "${ODV_CORE}" add -A >/dev/null 2>&1; git -c user.email=t@t -c user.name=t -C "${ODV_CORE}" commit -qm registro >/dev/null 2>&1
+  git -C "${ODV_CORE}" push -q origin main >/dev/null 2>&1; git -C "${ODV_CORE}" fetch -q origin >/dev/null 2>&1
+  out="$(bash "${OD}" --core "${ODV_CORE}" "${ODV_C6}" 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 0 ] && [ "${out}" = "onion-v1.1.0-2-g${ODV_C6:0:12}" ]; then record_pass "onion-describe: (d14) sem --members lê o registro de origin/main (caminho de produção)"
+  else record_fail "onion-describe: (d14) registro da origin" "rc=${rc} out='${out}'"; fi
   rm -rf "${d}"
 }
 
@@ -49988,24 +50030,28 @@ run_adopter_versions_selftests() {
   printf '1.0.0\t%s\n1.1.0\t%s\n' "${ODV_C2}" "${ODV_C4}" > "${rel}"
   _st() { mkdir -p "$1/.claude"; printf 'framework: x\nsource_commit: %s\nsource_commit_date: 2026-12-01\nrole: %s\nadopted_at: 2026-11-01\n%s' "$2" "$3" "${4:+version: $4
 }" > "$1/.claude/.onion-version"; }
-  _st "${d}/a-exato" "${ODV_C4:0:12}" adopted onion-v1.1.0
+  _st "${d}/a-exato" "${ODV_C4:0:12}" adopted "onion-v1.1.0-0-g${ODV_C4:0:12}"
   _st "${d}/a-depois" "${ODV_C5:0:12}" hub
+  printf 'updated_at: 2026-12-10\n' >> "${d}/a-depois/.claude/.onion-version"
+  mkdir -p "${d}/a-legado/.claude"; printf 'framework: x\nonion_version: %s\nrole: adopted\nadopted_at: 2026-11-01\n' "${ODV_C5:0:12}" > "${d}/a-legado/.claude/.onion-version"
   _st "${d}/a-orfao" "${ODV_O1:0:12}" adopted
   _st "${d}/a-fora" deadbeefdead adopted
   _st "${d}/porta" "${ODV_C6:0:12}" source
   _odv_members "${d}/m.yaml" "core|source|source||${ODV_CORE}" "a-exato|adopter|standalone||${d}/a-exato" \
     "a-depois|adopter|hub||${d}/a-depois" "a-orfao|adopter|standalone||${d}/a-orfao" "a-fora|adopter|standalone||${d}/a-fora" \
+    "a-legado|adopter|standalone||${d}/a-legado" \
     "a-sem|adopter|standalone||" "porta|door|source||${d}/porta"
   # (a1) uma linha por adotante com checkout: versão do carimbo, versão agora, atrás da origin/main; porta e fonte fora
   out="$(bash "${AV}" --core "${ODV_CORE}" --members "${d}/m.yaml" --releases "${rel}" --tsv 2>/dev/null)" && rc=0 || rc=$?
   local want; want="$(printf 'id\tkind\tpapel\tversao_carimbo\tversao_agora\tatras\tpin\tdata_pin\tcarimbado_em\n')"
   want="${want}
 $(printf 'a-orfao\tadopter\tadopted\t—\tlacuna\t5\t%s\t2026-12-01\t2026-11-01' "${ODV_O1:0:12}")
-$(printf 'a-exato\tadopter\tadopted\tonion-v1.1.0\tonion-v1.1.0\t2\t%s\t2026-12-01\t2026-11-01' "${ODV_C4:0:12}")
-$(printf 'a-depois\tadopter\thub\t—\tonion-v1.1.0-1-g%s\t1\t%s\t2026-12-01\t2026-11-01' "${ODV_C5:0:12}" "${ODV_C5:0:12}")
+$(printf 'a-exato\tadopter\tadopted\tonion-v1.1.0-0-g%s\tonion-v1.1.0-0-g%s\t2\t%s\t2026-12-01\t2026-11-01' "${ODV_C4:0:12}" "${ODV_C4:0:12}" "${ODV_C4:0:12}")
+$(printf 'a-depois\tadopter\thub\t—\tonion-v1.1.0-1-g%s\t1\t%s\t2026-12-01\t2026-12-10' "${ODV_C5:0:12}" "${ODV_C5:0:12}")
+$(printf 'a-legado\tadopter\tadopted\t—\tonion-v1.1.0-1-g%s\t1\t%s\t—\t2026-11-01' "${ODV_C5:0:12}" "${ODV_C5:0:12}")
 $(printf 'a-fora\tadopter\tadopted\t—\tpin-fora-da-história\tpin-fora-da-história\tdeadbeefdead\t2026-12-01\t2026-11-01')"
   if [ "${rc}" -eq 0 ] && [ "${out}" = "${want}" ]; then
-    record_pass "adopter-versions: (a1) carimbo × agora × atrás por adotante, mais atrás primeiro; lacuna e pin fora nomeados; porta e fonte fora"
+    record_pass "adopter-versions: (a1) carimbo × agora × atrás por adotante, mais atrás primeiro; lacuna e pin fora nomeados; updated_at vence adopted_at; carimbo legado (onion_version) lido; porta e fonte fora"
   else record_fail "adopter-versions: (a1) tabela" "rc=${rc}
 --- veio:
 ${out}
@@ -50016,11 +50062,21 @@ ${want}"; fi
   if [ "${rc}" -eq 0 ] && grep -q 'não medidos): a-sem$' <<< "${out}" && grep -q '^a-depois ' <<< "${out}"; then
     record_pass "adopter-versions: (a2) a tabela nomeia o adotante sem checkout local"
   else record_fail "adopter-versions: (a2) sem checkout" "rc=${rc} ${out}"; fi
-  # (a3) releases ilegíveis ⇒ coluna «agora» NÃO-MEDIDO e rc 3 (não li ≠ em dia)
+  # (a3) releases ilegíveis ⇒ coluna «agora» NÃO-MEDIDO e rc 3 (não li ≠ em dia); 4 linhas: a-fora cai antes, como pin fora
   out="$(bash "${AV}" --core "${ODV_CORE}" --members "${d}/m.yaml" --releases "${d}/nao-existe.tsv" --tsv 2>/dev/null)" && rc=0 || rc=$?
-  if [ "${rc}" -eq 3 ] && [ "$(awk -F'\t' 'NR>1 && $5=="NÃO-MEDIDO"' <<< "${out}" | wc -l)" -eq 3 ]; then
+  if [ "${rc}" -eq 3 ] && [ "$(awk -F'\t' 'NR>1 && $5=="NÃO-MEDIDO"' <<< "${out}" | wc -l)" -eq 4 ]; then
     record_pass "adopter-versions: (a3) releases ilegíveis ⇒ «agora» NÃO-MEDIDO e rc 3"
   else record_fail "adopter-versions: (a3) releases ilegíveis" "rc=${rc} ${out}"; fi
+  # (a4) registro que não rende membro nenhum ⇒ rc 3, nunca "medido, nenhum adotante"
+  printf 'nada: 1\n' > "${d}/m-vazio.yaml"
+  out="$(bash "${AV}" --core "${ODV_CORE}" --members "${d}/m-vazio.yaml" --releases "${rel}" --tsv 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 3 ]; then record_pass "adopter-versions: (a4) registro sem membro ⇒ NÃO MEDIDO (rc 3)"
+  else record_fail "adopter-versions: (a4) registro vazio" "rc=${rc} ${out}"; fi
+  # (a5) releases legíveis mas uma linha que o derivador não mede ⇒ a tabela sai e o rc é 3
+  printf '1.0.0\t%s\n1.1.0\tdeadbeefdead\n' "${ODV_C2}" > "${d}/rel-bad.tsv"
+  out="$(bash "${AV}" --core "${ODV_CORE}" --members "${d}/m.yaml" --releases "${d}/rel-bad.tsv" --tsv 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 3 ] && grep -q 'NÃO-MEDIDO' <<< "${out}"; then record_pass "adopter-versions: (a5) linha NÃO MEDIDA na tabela ⇒ rc 3"
+  else record_fail "adopter-versions: (a5) linha não medida" "rc=${rc} ${out}"; fi
   rm -rf "${d}"
 }
 
