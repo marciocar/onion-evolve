@@ -8,6 +8,8 @@
 # marcador sem valor, contagem vazia ou zero, link relativo que não existe na porta (ou sai dela) e âncora morta.
 # RULES conta as regras REGISTRADAS, por número único: a 2ª tabela do lint-rules.md (aplicabilidade por papel)
 # repete parte delas e não tem severidade.
+# LIMITE: erra para o lado de recusar. Saem rc 3, embora legítimos: link em código inline, caminho com espaço,
+# âncora de título repetido, título que contém link, âncora para <a id> e src="data:…".
 set -uo pipefail
 TPL="${1:-}"; DEST="${2:-}"; [ $# -ge 2 ] && shift 2
 SLUG=""; PIN=""; ROLE=""
