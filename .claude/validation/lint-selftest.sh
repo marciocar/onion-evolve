@@ -18865,6 +18865,18 @@ run_write_stamp_selftests() {
   _dv_run --derive-version "${_dsrc}" --version onion-v2.3.0-5-g0123456789ab >/dev/null && _ok7g="${_ok7g} as-duas"
   if [ -z "${_ok7g}" ]; then record_pass "write-stamp: (7g) --derive-version carimba no rc 0, diz o motivo no rc 3 e recusa versão de outro pin"
   else record_fail "write-stamp: (7g) --derive-version" "falhou:${_ok7g}"; fi
+  # 7h. carimbo antigo com version: de OUTRO pin: o update sem --version a omite e avisa (a conferência vale para a
+  #     herdada também); e o mesmo commit escrito com 40 e depois com 12 hex não perde a versão certa
+  local _ok7h=""
+  _dv_run >/dev/null || _ok7h="${_ok7h} semente"
+  printf 'version: onion-v9.9.9-0-gdeadbeefdead\n' >> "${_vf}"
+  _o="$(bash "${helper}" "${_vs}" --role hub 2>&1)" || _ok7h="${_ok7h} rc"
+  ! grep -q '^version:' "${_vf}" && grep -q 'AVISO: o version: antigo' <<< "${_o}" || _ok7h="${_ok7h} herdou"
+  bash "${helper}" "${_vs}" --framework f --commit 0123456789abcdef0123456789abcdef01234567 --commit-date 2026-12-15 --version onion-v2.3.0-5-g0123456789ab >/dev/null 2>&1 || _ok7h="${_ok7h} 40"
+  bash "${helper}" "${_vs}" --framework f --commit 0123456789ab --commit-date 2026-12-15 >/dev/null 2>&1 || _ok7h="${_ok7h} 12"
+  grep -qx 'version: onion-v2.3.0-5-g0123456789ab' "${_vf}" || _ok7h="${_ok7h} perdeu"
+  if [ -z "${_ok7h}" ]; then record_pass "write-stamp: (7h) version: herdado de outro pin sai omitido com AVISO; 40 → 12 hex do mesmo commit preserva"
+  else record_fail "write-stamp: (7h) version: herdado" "falhou:${_ok7h}"; fi
   rm -rf "${wsb}"
 }
 
@@ -23861,6 +23873,8 @@ run_inbound_report_selftests() {
   grep -qxF 'derivador rc 3: ls-remote falhou na porta x' "${f}" && grep -qxF '>  - versão do Onion (derivador rc 3)' "${f}" || v3="sem-motivo"
   _ir_srun "${t}" update "${pin}" "${FULL[@]}" --version-line "derivador rc 1: LACUNA — nenhuma release"; v1="${rc}"
   grep -qxF 'derivador rc 1: LACUNA — nenhuma release' "${f}" || v1="sem-motivo"
+  # rc 1 é também o rc genérico do shell: sem a palavra LACUNA é falha do derivador, não resposta
+  _ir_srun "${t}" update "${pin}" "${FULL[@]}" --version-line "derivador rc 1: x: unbound variable"; [ "${rc}" -eq 3 ] || v1="rc1-generico"
   if [ "${v3}" = 3 ] && [ "${v1}" = 0 ]; then
     record_pass "inbound-report: (v) derivador rc 3 → NÃO MEDIDO com o motivo (rc 3); rc 1 → lacuna com o motivo (rc 0)"
   else record_fail "inbound-report: (v)" "rc3=${v3} rc1=${v1}"; fi
@@ -49919,7 +49933,7 @@ STUB
 #   o1 = órfão de c1 (nenhuma release ancestral)
 # Os SUT são COPIADOS para o core falso a cada rodada: o mutante plantado no SUT real chega à cópia.
 # Mutantes: um por caso, por ops/mutate-and-restore.sh (core-only) com `--families onion_describe` /
-# `adopter_versions`; a lista e o veredito de cada um estão no nó E_VERSAO_DO_ADOTANTE_NA_BANCADA.
+# `adopter_versions`; o estado do julgamento está no nó E_VERSAO_DO_ADOTANTE_NA_BANCADA.
 # ---------------------------------------------------------------------------
 _odv_world() {  # $1 = diretório vazio · define ODV_C1..ODV_C6 ODV_S1 ODV_O1 ODV_CORE
   local d="$1" G=(-c user.email=t@t -c user.name=t) i
@@ -50078,6 +50092,16 @@ run_onion_describe_selftests() {
   timeout 20 bash "${OD}" "${ODV_C6}" --core >/dev/null 2>&1 && rc=0 || rc=$?
   if [ "${rc}" -eq 2 ]; then record_pass "onion-describe: (d18) flag sem valor ⇒ rc 2"
   else record_fail "onion-describe: (d18) flag sem valor" "rc=${rc}"; fi
+  # (d19) o mesmo número em dois pins TAMBÉM em --releases ⇒ NÃO MEDIDO, nunca a ordem do arquivo
+  printf '1.0.0\t%s\n1.0.0\t%s\n' "${ODV_C2}" "${ODV_C4}" > "${d}/rel-2p.tsv"
+  out="$(bash "${OD}" --core "${ODV_CORE}" --releases "${d}/rel-2p.tsv" "${ODV_C6}" 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 3 ] && [ -z "${out}" ]; then record_pass "onion-describe: (d19) --releases com 1.0.0 em dois pins ⇒ NÃO MEDIDO (rc 3)"
+  else record_fail "onion-describe: (d19) dois pins em --releases" "rc=${rc} out='${out}'"; fi
+  # (d20) porta que aceita e não responde ⇒ rc 3 no limite de tempo, nunca adoção presa (o ssh falso só dorme)
+  _odv_members "${d}/m8.yaml" "ph|door|source|git@porta.invalid:x.git|"
+  out="$(GIT_SSH_COMMAND="sh -c 'sleep 40'" ONION_NET_TIMEOUT=1 timeout 20 bash "${OD}" --core "${ODV_CORE}" --members "${d}/m8.yaml" "${ODV_C6}" 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 3 ] && [ -z "${out}" ]; then record_pass "onion-describe: (d20) porta que não responde ⇒ NÃO MEDIDO no limite de tempo"
+  else record_fail "onion-describe: (d20) porta que não responde" "rc=${rc} out='${out}'"; fi
   rm -rf "${d}"
 }
 
@@ -50154,6 +50178,33 @@ ${want}"; fi
   timeout 20 bash "${AV}" --releases >/dev/null 2>&1 && rc=0 || rc=$?
   if [ "${rc}" -eq 2 ]; then record_pass "adopter-versions: (a8) flag sem valor ⇒ rc 2"
   else record_fail "adopter-versions: (a8) flag sem valor" "rc=${rc}"; fi
+  # (a9) carimbo que é diretório, e checkout atrás de pasta que não se atravessa ⇒ NÃO-MEDIDO e rc 3, um de cada vez
+  mkdir -p "${d}/a-dir/.claude/.onion-version"; _odv_members "${d}/m-d.yaml" "a-dir|adopter|standalone||${d}/a-dir"
+  out="$(bash "${AV}" --core "${ODV_CORE}" --members "${d}/m-d.yaml" --releases "${rel}" --tsv 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 3 ] && grep -q 'NÃO-MEDIDO' <<< "${out}"; then record_pass "adopter-versions: (a9) carimbo que é diretório ⇒ NÃO-MEDIDO e rc 3"
+  else record_fail "adopter-versions: (a9) carimbo diretório" "rc=${rc} ${out}"; fi
+  if [ "$(id -u)" -eq 0 ]; then record_skip "adopter-versions: (a9b) rodando como root: chmod 000 não barra a travessia"
+  else
+    _st "${d}/pai/a-dentro" "${ODV_C4:0:12}" adopted; _odv_members "${d}/m-p.yaml" "a-dentro|adopter|standalone||${d}/pai/a-dentro"
+    chmod 000 "${d}/pai"
+    out="$(bash "${AV}" --core "${ODV_CORE}" --members "${d}/m-p.yaml" --releases "${rel}" --tsv 2>/dev/null)" && rc=0 || rc=$?
+    chmod 700 "${d}/pai"
+    if [ "${rc}" -eq 3 ] && grep -q 'NÃO-MEDIDO' <<< "${out}"; then record_pass "adopter-versions: (a9b) pasta acima que não se atravessa ⇒ NÃO-MEDIDO e rc 3"
+    else record_fail "adopter-versions: (a9b) pasta acima fechada" "rc=${rc} ${out}"; fi
+  fi
+  # (a10) o carimbo é dado: ref no lugar do pin não se resolve no core, e tab ou ESC não chega à saída
+  _st "${d}/a-ref" main adopted; _st "${d}/a-esc" "${ODV_C4:0:12}" "$(printf 'ad\033[31m')" "$(printf 'onion-v1\tX\033[31m')"
+  _odv_members "${d}/m-i.yaml" "a-ref|adopter|standalone||${d}/a-ref" "a-esc|adopter|standalone||${d}/a-esc"
+  out="$(bash "${AV}" --core "${ODV_CORE}" --members "${d}/m-i.yaml" --releases "${rel}" --tsv 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 0 ] && grep -q "^a-ref.*pin-inválido" <<< "${out}" && grep -q "^a-esc$(printf '\t')adopter$(printf '\t')inválido$(printf '\t')inválido$(printf '\t')onion-v1.1.0-0-g" <<< "${out}" \
+     && ! grep -q "$(printf '\033')" <<< "${out}"; then
+    record_pass "adopter-versions: (a10) pin que é ref ⇒ pin-inválido; versão e papel com tab ou ESC ⇒ inválido"
+  else record_fail "adopter-versions: (a10) carimbo como dado" "rc=${rc} $(cat -v <<< "${out}")"; fi
+  # (a11) local_path com espaço: o parser do registro corta, e o medidor diz que não mediu
+  _st "${d}/a b" "${ODV_C4:0:12}" adopted; _odv_members "${d}/m-e.yaml" "a-espaco|adopter|standalone||${d}/a b"
+  out="$(bash "${AV}" --core "${ODV_CORE}" --members "${d}/m-e.yaml" --releases "${rel}" --tsv 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 3 ]; then record_pass "adopter-versions: (a11) local_path com espaço ⇒ rc 3, nunca «sem checkout» com rc 0"
+  else record_fail "adopter-versions: (a11) local_path com espaço" "rc=${rc} ${out}"; fi
   rm -rf "${d}"
 }
 
