@@ -148,7 +148,7 @@ if [ -n "${tree}" ] && [ "${full}" != 1 ] && [ -n "${fams}" ] && [ -f "${mark}" 
     echo "pré-voo: PULADO pelo carimbo — ${smsg#pré-voo: }; famílias de agora: ${fams}"
     exit 0
   fi
-  echo "pré-voo: o carimbo não vale — $(tail -n 1 <<< "${smsg#pré-voo: }" | cut -c1-400)"
+  echo "pré-voo: o carimbo não vale, roda a bancada — $(tail -n 1 <<< "${smsg}" | sed 's/^pré-voo: //; s/; a cura: .*//' | cut -c1-400)"
 fi
 
 sel=(--families "${fams}")
