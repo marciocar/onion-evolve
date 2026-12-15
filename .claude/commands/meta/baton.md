@@ -298,7 +298,11 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   pesado (subárvore ≥ 50% e idade ≥ 10 min) sai em «Carga», no `--tsv` (kinds `cpu`, `proc_orphan` e `tmp_acc`) e no
   `--quiet`, onde não deixa a batida calar. A cura é texto: a dona confere se o passo é dela e, se não for, encerra.
   Quem roda a batida avisa a dona pelo soquete; o pulso nunca mata processo nem apaga o `/tmp` (a cura da origem é o
-  SAC-1136). `/proc` ilegível ou censo além do teto sai como lacuna, nunca «0%».
+  SAC-1136). `/proc` ilegível ou censo além do teto sai como lacuna, nunca «0%»; a sessão viva sem pid no censo e o
+  órfão sem idade também. O `/tmp` conta os diretórios `tmp.*` depois da 2ª foto; lido pela metade, o `tmp_acc` sai
+  `PARTIAL`. Variáveis: `BATON_CPU_WINDOW_S` (10), `BATON_ORPHAN_CPU_PCT` (50), `BATON_ORPHAN_AGE_S` (600),
+  `BATON_TMP_ROOT` (`/tmp`), `BATON_TMP_OLD_DAYS` (3), `BATON_PROC_CENSUS_TIMEOUT_S` (40) e, na bancada, `BATON_PROC_B`
+  (a 2ª foto, lida sem dormir).
 
 ## Peça 4 (orquestração faseada): ausente por desenho
 

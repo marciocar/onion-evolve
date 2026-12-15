@@ -71683,7 +71683,8 @@ BP_SC
   #     BATON_PROC_B, janela declarada de 10 s, HZ do sistema) e um /tmp falso. Nenhum processo real é lido. 100% = HZ×10 ticks.
   #     Sessão cp-sess (o pid vivo da bancada, 10%) → bash 5002 (colheu na janela o 5004, que tinha 500 ticks na 1ª foto e gastou mais 20%)
   #     → jest 5003 (200%). O 5004 colheu o neto 5005 (300 ticks na 1ª foto) antes de morrer. Total da sessão: 10 + 20 +
-  #     200 = 230%. Somar a vida inteira do filho colhido daria 310%; descontar só o filho, sem o neto, 260%.
+  #     200 = 230%, mais o pid 6010 reusado (o «new», nascido na janela, 50%) = 280%. Somar a vida inteira do filho colhido
+  #     daria 360%; descontar só o filho, sem o neto, 310%; tratar o pid reusado como o mesmo processo, 230%.
   #     Órfãos (pai 1): ugrep 6001 (195%, 25 min, cwd dentro da sessão) é PESADO e soma na dona pelo cwd (230 + 195 = 425);
   #     git 6007 (0%, 33 min) é PESADO pela subárvore (o bash 6008 com 300%, o passo lançado com nohup medido em 15/12);
   #     sed 6004 (1%) e du 6005 (100%, 100 s) contam sem pesar; mosh-server 6002, python de .service 6003 e uid 0 (6006) não contam.
@@ -71704,7 +71705,7 @@ t = lambda pct: int(pct * HZ * W / 100)   # ticks de pct% na janela
 for root, k in (('proc-cpa', 0), ('proc-cpb', 1)):
     os.makedirs(f'{sb}/{root}', exist_ok=True); open(f'{sb}/{root}/uptime', 'w').write(f'{UP + W * k}.00 0\n')
     mk(root, 1, 'systemd', 0, 0, 0, UP, uid=0, cg='init.scope')
-    mk(root, SP, 'claude', 1, t(10) * k, 0, 3600, cwd=f'{sb}/cw')
+    mk(root, SP, 'claude', 1, t(10) * k, 5000 * k, 3600, cwd=f'{sb}/cw')   # colheu o «old» (5000 ticks) do pid 6010
     mk(root, 5002, 'bash', SP, 0, (500 + 300 + t(20)) * k, 3600, cwd=f'{sb}/cw')
     mk(root, 5003, 'jest', 5002, t(200) * k, 0, 3600, cwd=f'{sb}/cw')
     if k == 0: mk(root, 5004, 'node', 5002, 500, 0, 3600); mk(root, 5005, 'sh', 5004, 300, 0, 3600)
@@ -71716,27 +71717,35 @@ for root, k in (('proc-cpa', 0), ('proc-cpb', 1)):
     mk(root, 6006, 'evil', 1, t(300) * k, 0, 9000, uid=0)
     mk(root, 6007, 'git', 1, 0, 0, 2000, cwd='/elsewhere')
     mk(root, 6008, 'bash', 6007, t(300) * k, 0, 2000, cwd='/elsewhere')
+    mk(root, 7000, 'systemd', 1, 0, 0, 9000, cg='init.scope')                  # o systemd --user (subreaper)
+    mk(root, 6009, 'rg', 7000, t(1) * k, 0, 9000, cwd='/elsewhere')            # órfão de pai systemd
+    if k == 0: mk(root, 6010, 'old', SP, 5000, 0, 9000)                        # pid reusado: outro início na 2ª foto
+    else: mk(root, 6010, 'new', SP, t(50), 0, 5)
 print(json.dumps([{'pid': SP, 'cwd': f'{sb}/cw', 'kind': 'interactive', 'sessionId': 'sid-cp-sess', 'name': 'cp-sess', 'status': 'idle'}]))
 BP_CP
   _bpcp() { BP_PROC="${sb}/proc-cpa" BP_PROCB="${sb}/proc-cpb" BP_WIN=10 BP_TMP="${sb}/tmpacc" _bpr "$1" --peers "${sb}/peers-cp.json" "${@:2}"; }
   # (cp1) CPU da sessão = a soma da árvore dela, com o filho colhido descontado da 1ª foto
   _bp_cp1() { local a; a="$(_bpcp "$1" --tsv)"; BP_WHY="$(grep '^cpu' <<< "${a}" | tr '\t\n' ' |')"
-    grep -q "^cpu${T}sid-cp-sess${T}MEASURED${T}cw${T}${T}425${T}.*${T}230.0% em 3 processo(s) da árvore + 195.0% em órfãos pelo cwd" <<< "${a}" \
+    grep -q "^cpu${T}sid-cp-sess${T}MEASURED${T}cw${T}${T}475${T}.*${T}280.0% em 4 processo(s) da árvore + 195.0% em órfãos pelo cwd" <<< "${a}" \
       && grep -q "^cpu${T}machine${T}MEASURED${T}" <<< "${a}"; }
   _bpcase "(cp1) CPU por sessão dona soma a árvore e desconta o filho colhido (SAC-1137)" \
     "        delta = (v[2] - a[2]) + (v[3] - a[3]) - sum(gone_tree(c) for c in kids.get(p, []) if gone(c))" "        delta = (v[2] - a[2]) + (v[3] - a[3])" _bp_cp1
   _bpcase "(cp1c) o neto colhido antes do filho morrer também sai do desconto (recursão)" \
     "    return A[c][2] + A[c][3] + sum(gone_tree(g, depth + 1) for g in kids.get(c, []) if gone(g))" "    return A[c][2] + A[c][3]" _bp_cp1
   # (cp1b) a atribuição sobe a árvore: o neto jest conta na sessão, não «fora das sessões»
+  _bpcase "(cp1d) pid reusado (outro início) é processo novo, não delta do antigo" \
+    "        if a and a[4] == v[4]:" "        if a:" _bp_cp1
   _bpcase "(cp1b) o neto conta na sessão dona (o ancestral sobe a árvore)" \
     "            q = PC[q][0]; hops += 1" "            q = -1; hops += 1" _bp_cp1
   # (cp2) o órfão pesado sai com a dona pelo cwd e a cura em texto; daemonizador, .service e uid 0 não contam
   _bp_cp2() { local a; a="$(_bpcp "$1" --tsv)"; BP_WHY="$(grep '^proc_orphan' <<< "${a}" | tr '\t\n' ' |')"
-    grep -q "^proc_orphan${T}-${T}MEASURED${T}-${T}${T}4${T}/proc${T}pesados 2 " <<< "${a}" \
+    grep -q "^proc_orphan${T}-${T}MEASURED${T}-${T}${T}5${T}/proc${T}pesados 2 " <<< "${a}" \
       && grep -q "^proc_orphan${T}6001${T}ORPHAN_HEAVY${T}cw${T}25${T}195${T}/proc${T}.*«ugrep».*dona cp-sess.*cura: a sessão dona confere se é passo dela (nohup legítimo); se não for, encerra: kill 6001 (o pulso não mata)" <<< "${a}" \
       && ! grep -q "^proc_orphan${T}600[2-6]${T}" <<< "${a}"; }
   _bpcase "(cp2) órfão pesado com dona pelo cwd e cura em texto; .service, daemonizador e uid 0 fora" \
     "        if uid == 0 or cg.endswith('.service') or comm in DAEMONS: continue" "        if comm in DAEMONS: continue" _bp_cp2
+  _bpcase "(cp2c) pai systemd (o subreaper do usuário) também faz órfão" \
+    "        if _pid == 1 or not (ppid == 1 or ppid in _sysd) or _pid in all_sess_pids: continue" "        if _pid == 1 or not (ppid == 1 or False) or _pid in all_sess_pids: continue" _bp_cp2
   # (cp2b) o órfão pesa pela SUBÁRVORE: o git 6007 quase não usa CPU, o bash embaixo dele usa 300%
   _bp_cp2b() { local a; a="$(_bpcp "$1" --tsv)"; BP_WHY="$(grep '^proc_orphan' <<< "${a}" | tr '\t\n' ' |')"
     grep -q "^proc_orphan${T}6007${T}ORPHAN_HEAVY${T}-${T}33${T}300${T}/proc${T}.*«git» · CPU 300% em 2 processo(s) da subárvore.*nenhuma sessão viva tem esse cwd.*cura: quem o lançou confere" <<< "${a}"; }
@@ -71753,6 +71762,29 @@ BP_CP
       && grep -q "^gap${T}.*/tmp acumulado NÃO MEDIDO" <<< "${a}" && ! grep -q "^cpu${T}machine" <<< "${a}"; }
   _bpcase "(cp4) /proc ilegível vira lacuna dita, nunca 0% nem nenhum órfão" \
     "    gaps.append(f'CPU por sessão e órfãos NÃO MEDIDOS ({cpu_why}): não é «0%» nem «nenhum órfão»')" "    pass" _bp_cp4
+  # (cp6) teto interno do censo (BATON_PROC_CENSUS_TIMEOUT_S=4 dá orçamento de 3 s; janela de 30 s sem a 2ª foto pronta):
+  #      a CPU sai lacuna com o motivo, e o /tmp, contado depois, sai PARTIAL com lacuna sem número (o número mudaria o sha)
+  _bp_cp6() { local a; a="$(BATON_PROC_CENSUS_TIMEOUT_S=4 BP_PROC="${sb}/proc-cpa" BP_WIN=30 BP_TMP="${sb}/tmpacc" _bpr "$1" --tsv --peers "${sb}/peers-cp.json")"
+    BP_WHY="$(grep -E '^(cpu|tmp_acc|gap)' <<< "${a}" | tr '\t\n' ' |')"
+    grep -q "^cpu${T}-${T}UNMEASURED${T}.*o teto de 3 s estourou no meio da leitura" <<< "${a}" \
+      && grep -q "^tmp_acc${T}${sb}/tmpacc${T}PARTIAL${T}" <<< "${a}" && grep -q "^gap${T}.*/tmp acumulado lido PELA METADE (.*): a contagem é um piso" <<< "${a}"; }
+  _bpcase "(cp6) o teto interno do censo vira lacuna com o motivo, não 0%" \
+    "        if time.monotonic() > deadline: return None, f'{root}: o teto de {budget:g} s estourou no meio da leitura'" "        pass" _bp_cp6
+  _bpcase "(cp6b) o /tmp lido além do teto sai PARTIAL, nunca o total" \
+    "        if time.monotonic() > deadline: complete = 0; break" "        pass" _bp_cp6
+  # (cp7) uptime ilegível: os órfãos não são julgados (nunca «0 pesados»); sessão viva sem pid no censo é lacuna dita
+  rm -rf "${sb}/proc-cpb-noup"; cp -r "${sb}/proc-cpb" "${sb}/proc-cpb-noup"; rm -f "${sb}/proc-cpb-noup/uptime"
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d.append({"pid": int(sys.argv[2]), "cwd": "/elsewhere-np", "kind": "interactive", "sessionId": "sid-cp-nopid", "name": "cp-nopid", "status": "idle"}); print(json.dumps(d))' \
+    "${sb}/peers-cp.json" "${PPID}" > "${sb}/peers-cp7.json"
+  _bp_cp7() { local a; a="$(BP_PROC="${sb}/proc-cpa" BP_PROCB="${sb}/proc-cpb-noup" BP_WIN=10 BP_TMP="${sb}/tmpacc" _bpr "$1" --tsv --peers "${sb}/peers-cp7.json")"
+    BP_WHY="$(grep -E '^(proc_orphan|gap|session)' <<< "${a}" | tr '\t\n' ' |')"
+    grep -q "^proc_orphan${T}-${T}AGE_UNMEASURED${T}.*pesados NÃO JULGADOS" <<< "${a}" && ! grep -q "ORPHAN_HEAVY" <<< "${a}" \
+      && grep -q "^gap${T}.*órfãos pesados NÃO JULGADOS (.*uptime ilegível" <<< "${a}" \
+      && grep -q "^gap${T}.*CPU NÃO MEDIDA por sessão para 1 sessão(ões) viva(s) sem pid no censo (cp-nopid" <<< "${a}"; }
+  _bpcase "(cp7) sem uptime, os órfãos não são julgados (nunca «0 pesados»)" \
+    "    if age_why: gaps.append(" "    if False: gaps.append(" _bp_cp7
+  _bpcase "(cp7b) sessão viva sem pid no censo é lacuna dita, não omissão" \
+    "    if _nopid: gaps.append(" "    if False: gaps.append(" _bp_cp7
   # (cp5) o órfão pesado acorda o --quiet mesmo com o sha igual (como o alarme local), e sai com a cura
   _bp_cp5() { local sha q; sha="$(_bpcp "$1" --tsv | awk -F'\t' '$1=="sha"{print $2}')"; q="$(_bpcp "$1" --quiet --last-sha "${sha:-0}")"
     BP_WHY="sha=${sha} · $(head -c 300 <<< "${q}")"
