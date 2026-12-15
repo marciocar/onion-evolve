@@ -2,7 +2,7 @@
 branch: feat/baton-pulse-drain-offload
 pr: pendente
 date: 2026-12-15
-reviewed_diff_sha256: ecd0c7772de00c124db708be02177c7f3d9f8b70e2e7487a2d1319096f33d0d7
+reviewed_diff_sha256: 01ae27f1ecd0793685e7e8baa205a9bd8d7f6fb13b94d28ba942376cdb9b23f3
 reviewed_code_sha256: 48f95e38cf9f7b78b940894a710dccc7ddb990fb6e362af50db7ada5cab34fd1
 reviewed_head: 7e4edccca
 findings_total: 22
