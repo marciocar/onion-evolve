@@ -58,6 +58,10 @@ git -C "${CORE}" rev-parse --verify --quiet "${tip}^{commit}" >/dev/null \
   || { echo "adopter-versions: NÃO MEDIDO — não resolvi ${tip} no core" >&2; exit 3; }
 [ "$(git -C "${CORE}" rev-parse --is-shallow-repository 2>/dev/null)" = false ] \
   || { echo "adopter-versions: NÃO MEDIDO — core raso ou ilegível: contar commits pede a história inteira" >&2; exit 3; }
+# objeto apagado ou pacote sem permissão também dá rc 1 no rev-parse, igual a "não existe": antes de aceitar um «fora da
+# história», a história da ponta tem de se ler inteira (sem o commit-graph, que responderia sem abrir os objetos)
+git -C "${CORE}" -c core.commitGraph=false rev-list --count "${tip}" >/dev/null 2>&1 \
+  || { echo "adopter-versions: NÃO MEDIDO — a história de ${tip} não se lê inteira (objeto ausente, ilegível ou corrompido)" >&2; exit 3; }
 if [ -n "${MEMBERS_OVERRIDE}" ]; then
   members="${MEMBERS_OVERRIDE}"; [ -f "${members}" ] || { echo "adopter-versions: registro ausente: ${members}" >&2; exit 3; }
 else
@@ -117,7 +121,7 @@ while IFS=$'\037' read -r id kind role remote pin lp; do
   sst="$(_stamp_state "${st}" 2>/dev/null)"
   if [ "${sst}" = ausente ]; then skipped="${skipped} ${id}"; continue; fi
   # lê UMA vez, para uma cópia: erro de leitura no meio (disco) não pode virar "campo ausente", e os campos são do mesmo dia
-  [ "${sst}" != regular ] || cp "${st}" "${WORK}/stamp" 2>/dev/null || sst=ilegivel
+  [ "${sst}" != regular ] || cp -f "${st}" "${WORK}/stamp" 2>/dev/null || sst=ilegivel
   # carimbo que não pude verificar não é "sem pin" nem "sem checkout" (python que falha não diz palavra nenhuma e cai aqui)
   if [ "${sst}" != regular ]; then
     unmeasured=$((unmeasured + 1))
