@@ -2,7 +2,8 @@
 branch: fix/finalize-stamp-only-1183
 pr: pendente
 date: 2026-12-15
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: d81b6a7f7a74880de0275a7e36a45ba1a8c0a17ae9dc1c6ed3583be100958e3b
+reviewed_code_sha256: ca0a9baf37f9cc5c50cd92bfe1e739211ca1cefa84fe2bc52fd88fd87bf23de5
 reviewed_head: 500ea2c3b1c184e8d90a5fa3d1b105a77774fc27
 findings_total: 11
 findings_real: 10
