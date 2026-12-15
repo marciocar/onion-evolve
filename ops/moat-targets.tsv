@@ -254,6 +254,7 @@ fecho	script	ops/door-seal-pin.sh	-
 fecho	script	ops/kg-gate-ci.sh	-
 fecho	script	ops/load-lease.sh	-
 fecho	script	ops/materialize-door.sh	-
+fecho	script	ops/render-door-readme.sh	-
 fecho	script	ops/merge-drivers/selftest-families.py	-
 fecho	script	ops/pr-finalize.sh	-
 fecho	script	ops/pr-ready.sh	-

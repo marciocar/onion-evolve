@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 255" role="img" aria-labelledby="t d">
+<title id="t">A guarda barra antes de acontecer</title><desc id="d">O agente tenta ler o arquivo .env e o gancho nega a ação, explicando o caminho seguro.</desc>
+<rect x="1" y="1" width="1198" height="253" rx="16" fill="#1A1714" stroke="#4A453E" stroke-width="2"/>
+<circle cx="32" cy="30" r="8" fill="#E5484D"/><circle cx="58" cy="30" r="8" fill="#E0A020"/><circle cx="84" cy="30" r="8" fill="#3FB950"/>
+<text x="600" y="36" text-anchor="middle" font-family="ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="18" fill="#C9C3BA">A guarda barra antes de acontecer</text>
+<path d="M1 58H1199" stroke="#4A453E" stroke-width="2"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="20" xml:space="preserve" style="white-space:pre">
+<text x="34" y="94"><tspan fill="#9A9388"># o agente tenta ler os segredos do projeto</tspan></text>
+<text x="34" y="125"><tspan fill="#E8906F">● </tspan><tspan fill="#F7F6F4">Bash(cat .env)</tspan></text>
+<text x="34" y="156"><tspan fill="#FF7B7F">✗ GUARDA-PRETOOLUSE (.env): </tspan><tspan fill="#F7F6F4">'cat' lendo .env</tspan></text>
+<text x="34" y="187"><tspan fill="#F7F6F4">  o conteúdo do .env (os segredos) entraria no contexto e no transcript.</tspan></text>
+<text x="34" y="218"><tspan fill="#5BD36C">  Use: </tspan><tspan fill="#F7F6F4">bash .claude/utils/task-manager/env-check.sh --provider|--check|…</tspan></text>
+</g>
+</svg>

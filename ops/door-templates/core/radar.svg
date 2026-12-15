@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 348" role="img" aria-labelledby="t d">
+<title id="t">O radar confere a memória do projeto</title><desc id="d">Saída do radar sobre um grafo de exemplo: o que pesa mais, o que está em aberto e se há contradição.</desc>
+<rect x="1" y="1" width="1198" height="346" rx="16" fill="#1A1714" stroke="#4A453E" stroke-width="2"/>
+<circle cx="32" cy="30" r="8" fill="#E5484D"/><circle cx="58" cy="30" r="8" fill="#E0A020"/><circle cx="84" cy="30" r="8" fill="#3FB950"/>
+<text x="600" y="36" text-anchor="middle" font-family="ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="18" fill="#C9C3BA">O radar confere a memória do projeto</text>
+<path d="M1 58H1199" stroke="#4A453E" stroke-width="2"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="20" xml:space="preserve" style="white-space:pre">
+<text x="34" y="94"><tspan fill="#C08BF0">$ </tspan><tspan fill="#F7F6F4">bash .claude/validation/kg-radar.sh decision.kg.yaml</tspan></text>
+<text x="34" y="125"><tspan fill="#E8906F">══ RADAR — atenção (peso × centralidade) ══</tspan></text>
+<text x="34" y="156"><tspan fill="#F0B73F">  0.6  </tspan><tspan fill="#F7F6F4">Q_RETRY            </tspan><tspan fill="#9A9388">question  </tspan><tspan fill="#F7F6F4">How do we keep a payment retry…</tspan></text>
+<text x="34" y="187"><tspan fill="#F0B73F">  0.6  </tspan><tspan fill="#F7F6F4">D_IDEMPOTENCY_KEY  </tspan><tspan fill="#9A9388">decision  </tspan><tspan fill="#F7F6F4">Payment requests carry an idempotency key.</tspan></text>
+<text x="34" y="218"><tspan fill="#E8906F">══ ESTADO — a fila de abertos ══</tspan></text>
+<text x="34" y="249"><tspan fill="#5BD36C">  ✅ </tspan><tspan fill="#F7F6F4">nada em aberto neste grafo</tspan></text>
+<text x="34" y="280"><tspan fill="#E8906F">══ INTEGRIDADE ══</tspan></text>
+<text x="34" y="311"><tspan fill="#5BD36C">  ✅ </tspan><tspan fill="#F7F6F4">sem contradições estruturais (2 nós, 1 arestas)</tspan></text>
+</g>
+</svg>
