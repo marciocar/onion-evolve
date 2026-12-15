@@ -165,7 +165,8 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
   declarado, vaga de agente) e grava o TSV de pulsos só com `--record`; o único estado que ele grava sozinho é o cache
   curto do backlog, fora do repo. Viajar às portas é a fase 3. Desde 2026-11-29 (SAC-584), oferta com vaga livre e
   carga abaixo do RESUME sai como linha `DESPACHAR:` no topo da batida: o pulso **exige** a ação e a sessão despacha. O
-  pulso não despacha por ela.
+  pulso não despacha por ela. Desde 2026-12-15 (SAC-1293), carga alta com a fila de PRs parada sai como linha `DRENAR:`,
+  e o `OFFLOAD:` do card [core] pronto à rota declarada sai junto: o pulso exige e a sessão age.
 - **Não despacha.** O censo lista e diz quem age; mandar trabalho de uma sessão a outra é o degrau 3
   (`D_SO_MECANISMO_EM_DEGRAUS`), e o rascunho da próxima fila é o degrau 2, com gatilho próprio
   (`Q_SO_GATILHO_DE_CONSTRUCAO`).
@@ -193,4 +194,7 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
 - Registro de pergunta: `.claude/utils/orchestration/maestro-ask.sh`
 - Bancada (peça 7): `run_load_lease_selftests` (porta de admissão), `run_maestro_ask_selftests`, `run_batuta_census_selftests`, `run_baton_pulse_selftests` (o pulso)
 - Pulso (cláusulas 7 a 9): comando [`/meta:baton`](../../meta/baton.md) e medidor `.claude/validation/baton-pulse.sh`
+- Fim de turno: `.claude/hooks/stop-baton-dispatch-guard.sh`. As barras (4) DRENAR e (5) OFFLOAD (SAC-1293) cobram a
+  mensagem às sessões ou à rota, ou o comentário no card. LIMITE da v1: o DRENAR se cumpre com mensagem a qualquer
+  sessão; a v2 cobra as donas dos processos que mais consomem CPU
 - Colheita de mercado (core-only): `docs/evolution/research/session-orchestration-2026-11/data/market-supervision-2026-11-10.md`

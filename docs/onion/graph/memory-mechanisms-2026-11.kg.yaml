@@ -366,13 +366,13 @@ nodes:
   - id: "A_STOP_BATON_DISPATCH_GUARD"
     node_type: "artifact"
     plane: "DEV"
-    status: "open"
+    status: "confirmed"
     impact: 4
-    confidence: 0.6
-    label: "O hook stop-baton-dispatch-guard.sh (SAC-584) cobra o despacho da batuta; ainda em PR, não mergeado."
-    x_pending_trace: ".claude/hooks/stop-baton-dispatch-guard.sh"
-    x_pending_pr: "SAC-584"
-    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+    confidence: 0.8
+    label: "O hook stop-baton-dispatch-guard.sh (SAC-584) está mergeado e ligado em hooks.Stop do settings.json. Desde o SAC-1293 tem cinco barras: (1) o /loop sem o medidor, (2) o DESPACHAR, (3) a escada de escalada, (4) o DRENAR e (5) o OFFLOAD."
+    trace: ".claude/hooks/stop-baton-dispatch-guard.sh"
+    valid_from: "2026-11-29"
+    provenance: {method: "reading: o hook e o registro em hooks.Stop do .claude/settings.json", source: ".claude/hooks/stop-baton-dispatch-guard.sh", locator: "cabeçalho, barras (1) a (5)"}
   - id: "A_STOP_SUPERACAO_GUARD"
     node_type: "artifact"
     plane: "DEV"
@@ -461,7 +461,7 @@ nodes:
     status: "open"
     impact: 4
     confidence: 0.5
-    label: "Tática tirada do núcleo pela curadoria: com vaga de carga, a batuta puxa o próximo card por prioridade e encadeamento. O despachante está no PR do SAC-584 (A_STOP_BATON_DISPATCH_GUARD, open)."
+    label: "Tática tirada do núcleo pela curadoria: com vaga de carga, a batuta puxa o próximo card por prioridade e encadeamento. O despachante foi mergeado no SAC-584 (A_STOP_BATON_DISPATCH_GUARD, confirmed)."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
   - id: "Q_MECH_MAESTRO_FLOOR"
     node_type: "question"
