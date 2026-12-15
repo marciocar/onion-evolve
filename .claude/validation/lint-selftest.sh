@@ -72431,7 +72431,9 @@ run_baton_stop_guard_selftests() {
   local sut="${REPO_ROOT}/.claude/hooks/stop-baton-dispatch-guard.sh" lib="${REPO_ROOT}/.claude/hooks/lib/transcript-tail.py"
   [ -f "${sut}" ] && [ -f "${lib}" ] || { record_fail "baton-stop-guard: SUT ausente" "${sut} ou ${lib}"; return; }
   command -v python3 >/dev/null 2>&1 || { record_skip "baton-stop-guard: python3 ausente (SUT não exercido)"; return; }
-  local d; d="$(TMPDIR=/tmp mktemp -d)"; mkdir -p "${d}/h/lib" "${d}/st"; cp "${lib}" "${d}/h/lib/"
+  local d; d="$(TMPDIR=/tmp mktemp -d)"; mkdir -p "${d}/h/lib" "${d}/st" "${d}/utils/task-manager"; cp "${lib}" "${d}/h/lib/"
+  # a fonte única do id de card (o ID_OK), no mesmo lugar relativo ao hook que no repo (.claude/hooks → .claude/utils)
+  local idsrc="${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py"; cp "${idsrc}" "${d}/utils/task-manager/"
   # _sgtx <nome> <prompt> <ferramentas JSON> [feedback] → transcript com um turno antigo e o turno de agora (60 s atrás)
   _sgtx() { python3 - "${d}/$1.jsonl" "$2" "$3" "${4:-}" <<'SG_PY'
 import json, sys, datetime
@@ -72603,6 +72605,22 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # (dn5) carimbo de turno ANTERIOR com drain e offload não barra o turno de agora
   _sgdn5() { printf 'pulse\t%s\tabc\ndrain\t31\t50\noffload\tSAC-952\tnotebook\tnb-addr\n' "$(( NOW - 3600 ))" > "${d}/st/last-pulse-S1.tsv"; local rc; rc="$(_sgrun "$1" plain)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _sgcase "(dn5) drain/offload de um turno anterior não barra o turno de agora" "if pe is not None and pe >= int(t0):" "if pe is not None:" _sgdn5
+  # (dn6)-(dn6c) o id do card no comment.add do DRENAR vem do ID_OK do create-search-gate.py (fonte única, lida pelo texto)
+  _sgtx dr_quoted "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","bash .claude/utils/task-manager/tm.sh comment.add \"SAC-1293\" \"não drenei\""]]'
+  _sgtx dr_num "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","bash .claude/utils/task-manager/tm.sh comment.add 1204567890 \"não drenei\""]]'
+  _sgtx dr_cu "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","bash .claude/utils/task-manager/tm.sh comment.add 86b1xyz \"não drenei\""]]'
+  _sgtx dr_sac1 "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","bash .claude/utils/task-manager/tm.sh comment.add SAC-1 \"não drenei\""]]'
+  _sgtx dr_123 "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","bash .claude/utils/task-manager/tm.sh comment.add 123 \"não drenei\""]]'
+  local gsf="${d}/utils/task-manager/create-search-gate.py"
+  _sgdn6() { _sgdrain; local a b c; a="$(_sgrun "$1" dr_quoted)"; b="$(_sgrun "$1" dr_num)"; c="$(_sgrun "$1" dr_cu)"; SG_WHY="entre aspas ${a} · numérico ${b} · ClickUp ${c}"
+    [ "${a}${b}${c}" = 000 ]; }
+  _sgcase "(dn6) id entre aspas, numérico e do ClickUp cumprem o DRENAR" "r'tm\.sh\s+comment\.add\s+[\"\']?' + _id_body" "r'tm\.sh\s+comment\.add\s+' + _id_body" _sgdn6
+  _sgdn6b() { _sgdrain; local a b; sed -i 's|^ID_OK = re.compile(r".*")$|ID_OK = re.compile(r"^[0-9]+$")|' "${gsf}"
+    a="$(_sgrun "$1" dr_sac1)"; b="$(_sgrun "$1" dr_123)"; cp "${idsrc}" "${gsf}"; SG_WHY="SAC-1 ${a} · 123 ${b} (ID_OK só dígitos)"; [ "${a}" = 2 ] && [ "${b}" = 0 ]; }
+  _sgcase "(dn6b) o id vem do ID_OK do create-search-gate.py (fonte única), não de regex no hook" "_id_body = _read_id_ok(id_src)" "_id_body = r'[A-Za-z0-9][A-Za-z0-9_#./:-]*'" _sgdn6b
+  _sgdn6c() { _sgdrain; local a; mv "${gsf}" "${gsf}.fora"; a="$(_sgrun "$1" dr_note)"; mv "${gsf}.fora" "${gsf}"; SG_WHY="rc=${a}"
+    [ "${a}" = 0 ] && grep -q 'não foi lido; o DRENAR aceita qualquer' "${d}/out"; }
+  _sgcase "(dn6c) ID_OK ilegível: falha aberta declarada (o comment.add cumpre e o stderr avisa)" "    _DRAIN_NOTE_RE = r'tm\.sh\s+comment\.add\b'" "    _DRAIN_NOTE_RE = r'(?!x)x'" _sgdn6c
   # (s8) anti-laço com teto: o mesmo turno barra 3 vezes e na 4ª sai dizendo
   _sg8() { _sgstamp none; local a b c e; a="$(_sgrun "$1" loop_gh)"; b="$(_sgrun "$1" loop_gh true)"; c="$(_sgrun "$1" loop_gh true)"; e="$(_sgrun "$1" loop_gh true)"
     SG_WHY="${a} ${b} ${c} ${e}"; [ "${a}${b}${c}" = 222 ] && [ "${e}" = 0 ] && grep -q 'teto anti-laço' "${d}/out"; }
@@ -72615,7 +72633,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   if [ "${ri}" = 0 ]; then record_pass "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json"
   else record_fail "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json" "o hook não está em hooks.Stop"; fi
   _prove_mutation "baton-stop-guard: (s9) registro (MUT: nome trocado)" "${d}/s.json" "${d}/sm.json" "${ri}" "${rm_}"
-  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _sgdrain _sgoff _sgd1 _sgd2 _sgo1 _sgdn1 _sgdn2 _sgdn3 _sgdn4 _sgdn5 _c_sgreg
+  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _sgdrain _sgoff _sgd1 _sgd2 _sgo1 _sgdn1 _sgdn2 _sgdn3 _sgdn4 _sgdn5 _sgdn6 _sgdn6b _sgdn6c _c_sgreg
   rm -rf "${d}"
 }
 _family run_baton_stop_guard_selftests

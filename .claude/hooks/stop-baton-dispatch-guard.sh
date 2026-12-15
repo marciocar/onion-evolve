@@ -18,7 +18,7 @@
 #       mandou a mensagem à par, não abriu a sessão nem registrou no card;
 #   (4) o carimbo deste turno exigiu DRENAR (SAC-1293: carga alta e fila parada) e o turno não mandou SendMessage
 #       não-falho a nenhuma sessão nem comentou, sem erro, num card (`tm.sh comment.add <CARD>`; grep/cat/sed/rg/echo não
-#       contam, nem status.transition);
+#       contam, nem status.transition; o id vem do ID_OK do create-search-gate.py (fonte única));
 #   (5) o carimbo deste turno exigiu OFFLOAD (o card [core] para a rota declarada) e o turno não mandou SendMessage
 #       não-falho ao ENDEREÇO da rota (exato, ou com o « [ref]» que a ferramenta pede) nem registrou no próprio card.
 #   LIMITE DA v1 (declarado): o DRENAR se cumpre com mensagem a QUALQUER sessão, porque o hook só vê o destinatário. A
@@ -45,9 +45,9 @@ input="$(cat)"
 tf="$(mktemp)" || exit 0
 trap 'rm -f "${tf}"' EXIT
 printf '%s' "${input}" > "${tf}"
-python3 -I - "${tf}" "${HERE}/lib/transcript-tail.py" <<'PY'
+python3 -I - "${tf}" "${HERE}/lib/transcript-tail.py" "${HERE}/../utils/task-manager/create-search-gate.py" <<'PY'
 import json, os, re, sys, time, datetime
-inp, lib = sys.argv[1], sys.argv[2]
+inp, lib, id_src = sys.argv[1], sys.argv[2], os.path.normpath(sys.argv[3])
 try:
     d = json.load(open(inp, encoding='utf-8'))
 except Exception:
@@ -186,13 +186,32 @@ for cls_, card, target in esc:
 # trabalho pesado) ou com o registro em card (por que não drenou). LIMITE DA v1: qualquer destinatário serve.
 # o registro do DRENAR é um COMENTÁRIO num card (`tm.sh comment.add <CARD>`): transição de estado não diz por que não
 # drenou, e um comando que só LÊ o texto (grep, cat, sed, rg, echo no 1º token) não registra nada (pré-PR do SAC-1293)
-_DRAIN_NOTE_RE = r'tm\.sh\s+comment\.add\s+[A-Za-z][A-Za-z0-9]*-\d+(?![A-Za-z0-9_-])'
+# O ID do card vem da FONTE ÚNICA: o ID_OK do create-search-gate.py, lido pelo texto (nunca copiado). Sem ele (arquivo
+# ausente ou formato mudado), FALHA ABERTA declarada: qualquer `tm.sh comment.add` cumpre, e o stderr diz.
+def _read_id_ok(path):
+    try:
+        m = re.search(r'^ID_OK\s*=\s*re\.compile\(r"([^"\n]+)"\)\s*$', open(path, encoding='utf-8').read(), re.M)
+        body = m.group(1)
+        if body.startswith('^'): body = body[1:]
+        if body.endswith('$'): body = body[:-1]
+        re.compile(body)
+        return body
+    except Exception:
+        return None
+_id_body = _read_id_ok(id_src)
+if _id_body:
+    _DRAIN_NOTE_RE = r'tm\.sh\s+comment\.add\s+["\']?' + _id_body + r'(?![A-Za-z0-9_#./:-])'
+else:
+    _DRAIN_NOTE_RE = r'tm\.sh\s+comment\.add\b'
 _READ_ONLY = ('grep', 'cat', 'sed', 'rg', 'echo')
 def _first_tok(cmd):
     t = cmd.strip().split()
     return os.path.basename(t[0]) if t else ''
 _any_note = any(n == 'Bash' and _i not in failed and _first_tok(cmd) not in _READ_ONLY and re.search(_DRAIN_NOTE_RE, cmd) for n, cmd, _i in tools)
 if drain:
+    if not _id_body:
+        print(f'🥁 stop-baton-dispatch-guard: o ID_OK de {id_src} não foi lido; o DRENAR aceita qualquer `tm.sh comment.add` '
+              '(falha aberta declarada)', file=sys.stderr)
     _drained = any(n == 'SendMessage' and _i not in failed and cmd.strip() for n, cmd, _i in tools) or _any_note
     if not _drained:
         reasons.append(f'o pulso deste turno exigiu DRENAR (carga {drain[0]} há {drain[1]} min, fila parada) e o turno só relatou: '
