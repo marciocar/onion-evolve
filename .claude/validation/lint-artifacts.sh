@@ -3336,8 +3336,44 @@ PYWF
 #   (derivado — deferido), docs/onion/inventory.md (SSOT), e frontmatter
 #   status:snapshot / type:adr / type:evolution-backlog.
 # ===========================================================================
+# Devolve o arquivo com a TABELA DE CUSTO em branco (linhas vazias no lugar, a estrutura fica). É dela que os dois
+# feeders de TABELA da REGRA 16 (Contagem de inventário-TOTAL divergente da SSOT) leem; os de prosa leem o arquivo
+# inteiro. Por que existe (SAC-1303, 2026-12-15): «Agentes» na tabela de custo de uma pesquisa é o número de
+# subagentes do run. Dois sítios reais, duas formas: grandezas no CABEÇALHO (`| Run | Agentes | Tokens | Duração |`)
+# e grandezas na 1ª COLUNA (`| Tokens | … |`, `| Agentes | 27 |`, `| Duração | … |`).
+# Tabela de custo = 2+ grandezas DISTINTAS entre tokens, duração, custo e run, E nenhum rótulo de comandos, skills ou
+# KBs. As duas metades seguram: com uma grandeza só, uma tabela de inventário com coluna «Tokens» ficaria cega; sem o
+# veto, a tabela mista da KB onion-framework-identity.md (inventário + custo do /meta:evolve) ficaria cega.
+# Não isenta arquivo por `run_id:`: a prosa do mesmo arquivo segue julgada. awk POSIX, casa em LC_ALL=C.
+# Os comentários «header cells» e «row labels» são âncora dos mutantes da bancada (run_r16_table_total_selftests).
+_r16_without_cost_tables() {
+  awk '
+    function classify(t) {
+      gsub(/[*`_]/, "", t); sub(/^[ \t]+/, "", t); t = tolower(t)
+      if (t ~ /^tokens?([^a-z]|$)/) dim["tokens"] = 1
+      if (t ~ /^(dura|tempo|min(utos?)?([^a-z]|$))/) dim["duration"] = 1
+      if (t ~ /^(custo|cost|us\$)/) dim["cost"] = 1
+      if (t ~ /^runs?([^a-z]|$)/) dim["run"] = 1
+      if (t ~ /^(comandos|skills|knowledge[ \t]+bases|kbs)/) inventory = 1
+    }
+    function flush_table(   i, k, nd, nc, c) {
+      if (!n) return
+      split("", dim); inventory = 0; nd = 0
+      nc = split(row[1], c, "|")
+      for (i = 2; i < nc; i++) classify(c[i])                       # header cells
+      for (i = 2; i <= n; i++) { split(row[i], c, "|"); classify(c[2]) }  # row labels
+      for (k in dim) nd++
+      for (i = 1; i <= n; i++) print ((nd >= 2 && !inventory) ? "" : row[i])
+      n = 0
+    }
+    /^\|/ { row[++n] = $0; next }
+    { flush_table(); print }
+    END { flush_table() }
+  ' "$1"
+}
+
 check_inventory_total_drift() {
-  local env_out cmd agent cats agent_cats kb skill n pair num ct line cn an sn kn lbl
+  local env_out cmd agent cats agent_cats kb skill n pair num ct line cn an sn kn lbl tables
   env_out="$(bash "${SCRIPT_DIR}/inventory.sh" --env 2>/dev/null || true)"
   # Sem env (inventário ausente/vazio num adotante mínimo ou recém-adotado, antes de gerar o
   # inventário) → nada a comparar; a ausência é da REGRA 8, não desta. Sem este guard, os 'grep'
@@ -3356,6 +3392,7 @@ check_inventory_total_drift() {
 
   while IFS= read -r -d '' f; do
     inventory_scope_excluded "${f}" && continue
+    tables="$(_r16_without_cost_tables "${f}")"
 
     # 'N comandos invocáveis' — 'invocáveis' é marcador de TOTAL (nunca por-categoria)
     while IFS= read -r n; do
@@ -3575,7 +3612,7 @@ check_inventory_total_drift() {
         skill) [ "${n}" != "${skill}" ] && violation "SOFT" "${f}" "contagem-total de skills divergente da SSOT (forma tabela): '${n}' (esperado ${skill}) — /meta:inventory" ;;
         kb)    [ "${n}" != "${kb}" ]    && violation "SOFT" "${f}" "contagem-total de KBs divergente da SSOT (forma tabela): '${n}' (esperado ${kb}) — /meta:inventory" ;;
       esac
-    done < <(grep -E '^\|[[:space:]]*(Comandos invocáveis|Comandos|Agentes especializados|Agentes|Skills|Knowledge Bases)[[:space:]]*\|' "${f}" 2>/dev/null)
+    done < <(grep -E '^\|[[:space:]]*(Comandos invocáveis|Comandos|Agentes especializados|Agentes|Skills|Knowledge Bases)[[:space:]]*\|' <<< "${tables}")
 
     # ── FORMAS 2026-08-12 (achado /meta:context-freshness) ────────────────────────────────
     # O `codebase-guide.md` afirmava 99 comandos (SSOT: 102) em TRÊS formas, e NENHUMA casava
@@ -3683,7 +3720,7 @@ check_inventory_total_drift() {
         }
       }
       { prev = $0 }
-    ' "${f}" 2>/dev/null)
+    ' <<< "${tables}")
   # PRÉ-FILTRO (perf, 2026-07-13): só varre .md que CONTÊM uma frase-de-contagem candidata.
   #   Antes: 750 arquivos × ~8 greps/arquivo (esta é ~50% do tempo total do lint); ~90% dos .md
   #   não têm número+substantivo-de-inventário → puro overhead. O pattern abaixo é SUPERSET de
