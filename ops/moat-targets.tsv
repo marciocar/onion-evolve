@@ -226,6 +226,8 @@ fecho	script	.claude/utils/adopt/emit-eol-gitattributes.sh	-
 fecho	script	.claude/utils/adopt/regen-ssot-projections.sh	-
 fecho	script	.claude/utils/adopt/vendor-manifest.sh	-
 fecho	script	.claude/utils/adopt/write-stamp.sh	-
+# a versão do adotante (SAC-1285): o write-stamp.sh --derive-version roda o derivador da fonte
+fecho	script	ops/onion-describe.sh	-
 fecho	script	.claude/utils/federation-transport/a2a-accept.sh	-
 fecho	script	.claude/utils/marketplace/materialize-marketplace-repo.sh	-
 fecho	script	.claude/validation/act-signature-check.sh	-
