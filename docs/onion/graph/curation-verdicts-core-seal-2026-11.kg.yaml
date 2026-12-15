@@ -6,7 +6,7 @@ meta:
   title: "Selo do core sobre os vereditos de peças propostos pela curadoria"
   date: "2026-11-11"
   baseline: "2026-11-11"
-  review_after: "2026-12-11"
+  review_after: "2027-01-15"
   purpose: "A curadoria propõe e o core sela, peça a peça, com o maestro no /meta:decide. Este grafo guarda os selos do core sobre os vereditos de canais entre sessões, mods, iroh e o que vier da série de 2026-11-11; a curadoria cita cada nó em x_dissect_sealed_by."
   note: "Os vereditos e a evidência moram nos grafos da curadoria (não conferíveis por terceiro). Aqui fica só o selo e a data de revisão."
   # ═══ TETO: 25 NÓS ═══ (a série tem 17 peças revisadas uma a uma, mais a base)
@@ -379,6 +379,21 @@ nodes:
       locator: "pergunta com opções de 2026-11-11: «peerbus de vitaminmoo: o que sela?»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-11-11"
       locality: "pessoa"
+  - id: E_CURATION_ALEXA_VOICE_DOOR_SIGNAL_1213
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-15"
+    verified_against: "leitura do core do nó D_ALEXA_VOICE_DOOR_VERDICT no grafo alexa-voice-door-2026-12 da curadoria, na origin/main dela, em 2026-12-15"
+    label: "A curadoria propôs ao core, em 2026-12-13, parquear a porta de voz Alexa/Echo Show (veredito D_ALEXA_VOICE_DOOR_VERDICT, grafo alexa-voice-door-2026-12), superada pela voz local aberta; o valor da porta é afirmado, sem piloto nem medição, e o core concordou no mesmo dia"
+    provenance:
+      source: "sinal da sessão da curadoria ao core, 2026-12-13, e o grafo dela"
+      locator: "D_ALEXA_VOICE_DOOR_VERDICT, C_SUPERACAO_LOCAL_VOICE e E_CORE_CONCORDANCIA_PARQUEAR no grafo alexa-voice-door-2026-12"
+      method: "reading: leitura do grafo da curadoria em origin/main"
+      locality: "pessoa"
   - id: D_SEAL_ALEXA_VOICE_DOOR_PARK_1215
     node_type: decision
     layer: audit
@@ -388,7 +403,7 @@ nodes:
     confidence: 0.9
     verified_at: "2026-12-15"
     verified_against: "decisão do core em 2026-12-15, dentro da autorização do maestro, por pergunta registrada (/meta:decide): escolhida «Parquear»; revisão do maestro pendente"
-    label: "O core sela parquear a porta de voz Alexa/Echo Show, como a curadoria propôs no veredito D_ALEXA_VOICE_DOOR_VERDICT: a voz local aberta (Home Assistant Assist) a supera. Reabre se a voz local deixar de cobrir o uso medido."
+    label: "O core sela parquear a porta de voz Alexa/Echo Show, como a curadoria propôs no veredito D_ALEXA_VOICE_DOOR_VERDICT: a voz local aberta (Home Assistant Assist) a supera. O core concordou em 2026-12-13; o selo é de 2026-12-15. Reabre pelo gatilho da curadoria: 2 arestas SUPERSEDES em torno de C_SUPERACAO_LOCAL_VOICE no grafo dela (kg_query --around, min_count 2)."
     narrative: "Selado pelo core por /meta:decide em 2026-12-15, dentro da autorização do maestro e marcado para a revisão dele: escolhida «Parquear»; descartadas: «Absorver a porta Alexa» · «Rejeitar». Destino: desenho (fica como texto, sem guarda a cobrar). Revisão do maestro pendente: se ele discordar, o selo se refaz."
     x_destination: design
     provenance:
@@ -464,5 +479,5 @@ edges:
     to: E_CURATION_VERDICTS_SERIES_1111
     edge_type: TRACES_TO
   - from: D_SEAL_ALEXA_VOICE_DOOR_PARK_1215
-    to: E_CURATION_VERDICTS_SERIES_1111
+    to: E_CURATION_ALEXA_VOICE_DOOR_SIGNAL_1213
     edge_type: TRACES_TO
