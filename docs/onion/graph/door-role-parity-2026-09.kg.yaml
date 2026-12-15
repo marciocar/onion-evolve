@@ -744,6 +744,40 @@ nodes:
       method: "measurement: bancada rodada com LC_ALL=C e mutantes plantados por ops/mutate-and-restore.sh (core-only), um por caso"
       locality: "repo"
 
+  # ---- a versão do ADOTANTE (SAC-1285, 2026-12-15) ----
+  - id: D_VERSAO_DO_ADOTANTE_DERIVADA_PELO_CORE
+    node_type: decision
+    layer: audit
+    plane: DEV
+    impact: 4
+    confidence: 0.85
+    status: open
+    verified_at: "2026-12-15"
+    verified_against: "ops/onion-describe.sh, write-stamp.sh --version e ops/adopter-versions.sh na branch feat/sac-1285-adopter-version; selo no merge do PR"
+    label: "a versão do adotante é a derivada do pin dele, estilo git describe (onion-vX.Y.Z[-N-g<sha12>]): o core a calcula lendo as releases nas portas e o adopt a grava pronta em version: do carimbo; sem release ancestral, lacuna"
+    narrative: "Pedido do maestro em 2026-12-15: «precisamos versionar o Onion para saber a versao que o adotante esta usando». Medido no mesmo dia: o carimbo dos adotantes só trazia source_commit e datas, e a release da família só existia nas tags das portas. A forma já estava selada em D_VERSIONAR_AS_PORTAS_POR_RELEASE (pin que não é release tem a versão derivada no estilo git describe). Faltava o mecanismo, e o desenho tem três escolhas. (1) Quem calcula: o core, pelo ops/onion-describe.sh, porque o adotante não tem ops/ nem lê as portas. O adopt passa o valor pronto ao write-stamp.sh --version, que só valida a forma e confere que o <sha> do sufixo é o do pin. (2) A âncora é a release de MAIOR versão cujo pin é ancestral do source_commit. É cunhagem nossa: o git describe ancora na tag mais próxima e lê tags locais, e aqui o número da família é único e crescente. (3) Sem release ancestral sai lacuna, não onion-v0.0.0, porque um número sem release afirmaria uma release que nunca existiu; o git describe sem --always também falha em vez de inventar. Porta ilegível dá NÃO MEDIDO, nunca lacuna. O version: é projeção gravada pelo mesmo escritor do pin, e nenhuma guarda o lê (C_VERSAO_NUNCA_E_GUARDA). A decisão proibia guardar a versão no members.yaml, e ela segue fora dele. Mercado: SemVer 2.0.0 (o núcleo X.Y.Z; o sufixo -N-g<sha> cai na gramática de pré-release do SemVer, mas o sentido é o do git describe, um build depois da release, e a precedência SemVer não vale para ele). O /meta:census é censo de backlog e não recebeu o medidor, que fica avulso e declarado."
+    trace: "ops/onion-describe.sh · ops/adopter-versions.sh · .claude/utils/adopt/write-stamp.sh · .claude/commands/meta/adopt.md · .claude/commands/common/prompts/publish-doctrine.md · docs/meta-specs/architecture.md"
+
+  - id: E_VERSAO_DOS_ADOTANTES_MEDIDA_1215
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    impact: 3
+    confidence: 0.9
+    status: confirmed
+    verified_at: "2026-12-15"
+    verified_against: "ops/onion-describe.sh --releases-tsv contra as 4 portas e ops/adopter-versions.sh contra os checkouts locais do registro de origin/main 767a06b57601"
+    source_kind: repo
+    source_tier: 9
+    label: "medido em 15/12: 14 releases da família nas portas (1.0.0 a 2.3.0, sem número em dois pins); 25 adotantes com checkout; 12 sem release ancestral (lacuna), 12 derivados e 1 com pin fora da história"
+    narrative: "A leitura das portas levou 30 s e o medidor, 1 min para 25 adotantes. Nenhum carimbo tinha version: (todos anteriores a este mecanismo). Os 12 adotados antes do pin da 1.0.0 saem como lacuna, entre 4.500 e 6.419 commits atrás. Os mais novos saem como onion-v2.3.0-N-g<sha>, com N entre 78 e 195 e de 146 a 263 commits atrás da main. Um hub tem pin que não é commit do core. A 2.1.1 só existe na porta standalone, e as demais releases repetem o mesmo pin nas quatro portas."
+    trace: "ops/adopter-versions.sh"
+    provenance:
+      source: "ops/adopter-versions.sh e ops/onion-describe.sh na branch feat/sac-1285-adopter-version, contra origin/main 767a06b57601"
+      locator: "a tabela do medidor e a lista --releases-tsv"
+      method: "measurement: execução dos dois scripts contra as portas públicas e os checkouts locais, só leitura"
+      locality: "repo"
+
   - id: C_MAJOR_EXIGE_API_DECLARADA
     node_type: claim
     layer: audit
@@ -1239,3 +1273,13 @@ edges:
   - from: D_SCRUB_SHORT_IDS_PEOPLE_1215
     to: D_VARREDURA_DA_PUBLICACAO_RODA_NO_PR
     edge_type: TRACES_TO
+  # a versão do adotante (SAC-1285): realiza a forma selada em 10-11 e segue sem ser guarda
+  - from: D_VERSAO_DO_ADOTANTE_DERIVADA_PELO_CORE
+    to: D_VERSIONAR_AS_PORTAS_POR_RELEASE
+    edge_type: DEPENDS_ON
+  - from: C_VERSAO_NUNCA_E_GUARDA
+    to: D_VERSAO_DO_ADOTANTE_DERIVADA_PELO_CORE
+    edge_type: CONSTRAINS
+  - from: E_VERSAO_DOS_ADOTANTES_MEDIDA_1215
+    to: D_VERSAO_DO_ADOTANTE_DERIVADA_PELO_CORE
+    edge_type: SUPPORTS

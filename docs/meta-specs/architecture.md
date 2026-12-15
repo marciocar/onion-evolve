@@ -1,7 +1,7 @@
 ---
 title: Meta-spec — Arquitetura do Sistema Onion
 date: 2026-06-16
-version: 1.4.0
+version: 1.5.0
 level: L0
 status: active
 gate-keeper: "@metaspec-gate-keeper"
@@ -248,6 +248,11 @@ Implicações:
   (Papel da porta no registro concorda com o CARIMBO dela) e o `--status` medem o pin).
   Um pin que não é release tem a versão **derivada** no estilo `git describe` (`onion-v1.0.0-31-g<sha>`),
   e ela nunca vira campo guardado no `members.yaml`. Número único na família, começando em `1.0.0`.
+  **No adotante** (SAC-1285, 2026-12-15) essa versão derivada vai no carimbo como `version:`, calculada
+  pelo core (`ops/onion-describe.sh` (core-only), que lê as releases nas portas) e gravada pelo mesmo escritor do pin no adopt e no
+  `--update`. A âncora é a release de maior versão cujo pin é ancestral do `source_commit`; sem nenhuma, o
+  campo não sai (lacuna declarada, nunca `onion-v0.0.0`). O medidor por adotante é o
+  `ops/adopter-versions.sh` (core-only).
   O que conta como API pública de cada porta (e dá sentido ao "major"): os comandos invocáveis, os
   agentes, as skills e os hooks que ela distribui, o schema do carimbo e, para a porta `source`, o
   contrato do `members.yaml`. Doutrina: `common:prompts:publish-doctrine`, cláusula 6.
@@ -289,7 +294,14 @@ adopted_at: <YYYY-MM-DD>       # data da 1ª adoção — NUNCA re-carimbada pel
 updated_at: <YYYY-MM-DD>       # OPCIONAL — data do último --update (presente após o 1º update)
 mode: greenfield | legacy | regulated
 integration_branch: <branch>   # OPCIONAL — presente só quando escolhido via --integration-branch
+version: onion-vX.Y.Z[-N-g<sha12>]  # OPCIONAL — rótulo derivado do pin (SAC-1285); ausente = lacuna ou carimbo antigo
 ```
+
+O **`version:`** é a versão legível do pin no estilo `git describe`: `onion-vX.Y.Z` quando o pin é o de uma
+release, `onion-vX.Y.Z-N-g<sha12>` quando está N commits depois dela. Quem a calcula é o core; o adotante a
+recebe pronta (`write-stamp.sh --version`), e o escritor recusa versão cujo `<sha>` não seja o do pin. Num
+`--update` sem versão nova, a antiga só fica se o pin não mudou. Nenhuma guarda lê este campo: quem decide é
+o pin.
 
 Nas **portas** (`ops/materialize-door.sh`) o escritor é o **mesmo** `write-stamp.sh`, com `--kind door`:
 saem `framework`/`source_commit`/`source_commit_date`/`role`/`adopted_from` e, no lugar de

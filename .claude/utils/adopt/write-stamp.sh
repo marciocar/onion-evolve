@@ -23,6 +23,18 @@
 # Uso : write-stamp.sh <target_root> --framework <n> --commit <sha> --commit-date <AAAA-MM-DD>
 #         [--adopted-from <url>] [--mode <m>] [--role <adopted|hub|standalone|source*|plugins*|mini*>] [--integration-branch <b>]   (* só com --kind door)
 #         [--members <members.yaml>] [--member-id <id>] [--kind door] [--release <X.Y.Z>]   (--release só com --kind door)
+#         [--version <onion-vX.Y.Z[-N-g<hex>]>]   (--version só SEM --kind door)
+#   --version: a VERSÃO LEGÍVEL do pin do ADOTANTE (SAC-1285, pedido do maestro de 2026-12-15: «precisamos
+#           versionar o Onion para saber a versao que o adotante esta usando»), no estilo `git describe`:
+#           `onion-vX.Y.Z` (o pin é a release) ou `onion-vX.Y.Z-N-g<hex>` (N commits depois dela). Quem a
+#           CALCULA é o core (`ops/onion-describe.sh`, core-only, que lê as releases nas portas); este script
+#           só valida a forma e grava `version:`. O adotante nunca calcula: ele não tem `ops/` nem as portas.
+#           É RÓTULO de um pin, como o `release:` da porta: nenhuma guarda lê `version:` (C_VERSAO_NUNCA_E_GUARDA).
+#           Coerência com o pin: o `<hex>` do sufixo tem de ser prefixo do `--commit` (ou o contrário) — uma
+#           versão de OUTRO pin gravada ao lado deste seria a mentira que o carimbo existe para não contar.
+#           Sem `--version` num update: o `version:` antigo só sobrevive se o pin NÃO mudou; com pin novo ele
+#           sai OMITIDO, com AVISO (lacuna declarada), porque o rótulo velho nomearia o pin velho.
+#           Presente e vazio = erro (a mesma razão do F2 abaixo). Ausente na adoção = lacuna: o campo não sai.
 #   --kind door: carimbo de PORTA (ops/materialize-door.sh). A porta é PROJEÇÃO regenerada inteira a
 #           cada materialização, então: --role é OBRIGATÓRIO (a porta nunca herda papel — a REGRA 92
 #           compara este campo com o registro); os args VENCEM o stamp antigo; não há adopted_at nem
@@ -47,7 +59,7 @@ set -euo pipefail
 
 TARGET=""; FRAMEWORK=""; COMMIT=""; COMMIT_DATE=""; ADOPTED_FROM=""; MODE=""; IBRANCH=""
 FRAMEWORK_SET=""; COMMIT_SET=""; COMMIT_DATE_SET=""   # flag AUSENTE herda; PRESENTE E VAZIA e erro (F2)
-MEMBERS=""; MEMBER_ID=""; ROLE=""; KIND=""; RELEASE=""; RELEASE_SET=""
+MEMBERS=""; MEMBER_ID=""; ROLE=""; KIND=""; RELEASE=""; RELEASE_SET=""; VERSION=""; VERSION_SET=""
 while [ "$#" -gt 0 ]; do case "$1" in
   # ⚠️ `*_SET` existe por um FAIL-OPEN que o Elenxo mediu (F2, 2026-10-02): o fallback da 1a versao
   #    olhava so `[ -z "${COMMIT}" ]`, entao `--commit ""` — que e o que um `awk` de extracao
@@ -67,6 +79,7 @@ while [ "$#" -gt 0 ]; do case "$1" in
   --member-id)          MEMBER_ID="${2:-}"; shift 2 ;;
   --kind)               KIND="${2:-}"; shift 2 ;;
   --release)            RELEASE="${2:-}"; RELEASE_SET=1; shift 2 ;;
+  --version)            VERSION="${2:-}"; VERSION_SET=1; shift 2 ;;
   -*) echo "uso: write-stamp.sh <target_root> --framework <n> --commit <sha> --commit-date <d> [...]" >&2; exit 2 ;;
   *)  [ -z "${TARGET}" ] && TARGET="$1"; shift ;;
 esac; done
@@ -86,6 +99,15 @@ if [ -n "${RELEASE_SET}" ]; then
   _semver_re='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
   [[ "${RELEASE}" =~ ${_semver_re} ]] \
     || { echo "ERRO: --release '${RELEASE}' não é X.Y.Z (semver sem prefixo nem sufixo; presente e vazio também recusa)." >&2; exit 2; }
+fi
+# --version: a versão derivada do pin do ADOTANTE (a porta usa --release). Forma checada aqui; a coerência
+# com o pin, depois que o pin final é conhecido (o --commit pode vir herdado do stamp).
+if [ -n "${VERSION_SET}" ]; then
+  [ "${KIND}" != door ] || { echo "ERRO: --version é a versão derivada do ADOTANTE — a porta carrega o rótulo de release em --release." >&2; exit 2; }
+  _ver_re='^onion-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-([1-9][0-9]*)-g([0-9a-f]{7,40}))?$'
+  [[ "${VERSION}" =~ ${_ver_re} ]] \
+    || { echo "ERRO: --version '${VERSION}' não é onion-vX.Y.Z nem onion-vX.Y.Z-N-g<hex> (presente e vazio também recusa)." >&2; exit 2; }
+  VERSION_HEX="${BASH_REMATCH[6]}"
 fi
 # ⚠️ NORMALIZA comentario inline e espaco final (F9 do Elenxo): o fallback abaixo e o 1o consumidor
 # que ESCREVE DE VOLTA o que `field()` le, e carimbo no mundo real tem `source_commit: abc # pin da
@@ -141,6 +163,7 @@ elif [ -f "${STAMP}" ]; then
   old_role="$(field role)";  [ -z "${ROLE}" ] && [ -n "${old_role}" ] && ROLE="${old_role}"
   ADOPTED_AT="$(field adopted_at)"
   OLD_COMMIT="$(field source_commit)"
+  OLD_VERSION="$(field version)"
 else
   ADOPTED_AT="$(date +%F)"
 fi
@@ -183,6 +206,21 @@ fi
 [ -n "${OLD_EXISTS}" ] && [ -z "${ADOPTED_AT}" ] \
   && echo "AVISO: adopted_at irrecuperável (stamp antigo sem o campo; members.yaml não resolveu) — omitido, NÃO inventado." >&2
 
+# A versão nomeia ESTE pin, ou não sai. Com --version: o hex do sufixo e o pin têm de ser o mesmo commit
+# (um é prefixo do outro). Sem --version num update: a antiga só fica se o pin é o mesmo.
+if [ -n "${VERSION_SET}" ] && [ -n "${VERSION_HEX:-}" ]; then
+  case "${COMMIT}" in "${VERSION_HEX}"*) : ;; *)
+    case "${VERSION_HEX}" in "${COMMIT}"*) : ;; *)
+      echo "ERRO: --version '${VERSION}' nomeia o commit ${VERSION_HEX}, e o pin é ${COMMIT} — versão de outro pin não vai para este carimbo." >&2; exit 2 ;;
+    esac ;;
+  esac
+fi
+if [ -z "${VERSION_SET}" ] && [ -n "${OLD_EXISTS}" ] && [ -n "${OLD_VERSION:-}" ]; then
+  if [ "${OLD_COMMIT:-}" = "${COMMIT}" ]; then VERSION="${OLD_VERSION}"
+  else echo "AVISO: o pin mudou (${OLD_COMMIT:-?} → ${COMMIT}) e não veio --version: o version: antigo (${OLD_VERSION}) nomeava o pin velho e saiu OMITIDO (lacuna declarada; quem deriva é ops/onion-describe.sh no core)." >&2
+  fi
+fi
+
 mkdir -p "${TARGET}/.claude"
 {
   printf 'framework: %s\n'          "${FRAMEWORK}"
@@ -196,6 +234,7 @@ mkdir -p "${TARGET}/.claude"
   [ -n "${IBRANCH}" ]      && printf 'integration_branch: %s\n' "${IBRANCH}"
   [ "${KIND}" = door ]     && printf 'kind: door\nmaterialized_at: %s\n' "$(date -u +%F)"
   [ -n "${RELEASE}" ]      && printf 'release: %s\n' "${RELEASE}"
+  [ -n "${VERSION}" ]      && printf 'version: %s\n' "${VERSION}"
 } > "${STAMP}"
 # D_GREP_OLD_PIN — detecta, não conserta: corrigir cada artefato exige a semântica de cada um.
 OLD_COMMIT="${OLD_COMMIT:-}"
@@ -209,7 +248,7 @@ if [ -n "${OLD_EXISTS}" ] && [ -n "${OLD_COMMIT}" ] && [ "${OLD_COMMIT:0:8}" != 
   fi
 fi
 if [ "${KIND}" = door ]; then echo "stamp escrito: ${STAMP} (porta — role: ${ROLE}, source_commit: ${COMMIT}${RELEASE:+, release: ${RELEASE}})"; exit 0; fi
-echo "stamp escrito: ${STAMP} ($([ -n "${OLD_EXISTS}" ] && echo "update — adopted_at preservado: ${ADOPTED_AT:-<ausente>}" || echo "adoção — adopted_at: ${ADOPTED_AT}"))"
+echo "stamp escrito: ${STAMP} ($([ -n "${OLD_EXISTS}" ] && echo "update — adopted_at preservado: ${ADOPTED_AT:-<ausente>}" || echo "adoção — adopted_at: ${ADOPTED_AT}"); version: ${VERSION:-<lacuna>})"
 # O PIN DO GRAFO DE ADOÇÃO tem o MESMO escritor do carimbo (SAC-149, 2026-10-15): o --update re-carimbava aqui e
 # o nó ONION_INSTALLED seguia dizendo o pin antigo até alguém editá-lo à mão. Sem a semente, o helper diz e sai 0.
 # (cópia do write-stamp FORA da árvore — a bancada roda mutantes assim — não tem ../kg: o cd falho não pode matar o carimbo)
