@@ -38898,7 +38898,7 @@ run_r16_table_total_selftests() {
   while IFS='|' read -r name fx want expr desc; do
     [ -n "${name}" ] || continue
     sed -e "s/__ONION_AGENTS_DRIFT__/${SSOT_AGENT_DRIFT}/g" -e "s/__ONION_SKILLS_DRIFT__/${SSOT_SKILL_DRIFT}/g" \
-      "${fxd}/${fx}" > "${probe}"
+      -e "s/__ONION_COMMANDS_DRIFT__/${SSOT_CMD_DRIFT}/g" "${fxd}/${fx}" > "${probe}"
     sed -e "${expr}" "${base}" > "${mut}"
     out="$(bash "${base}" --only="${probe}" 2>&1 || true)"; rc_i="$(_r16_cost_verdict "${out}" "${want}")"
     out="$(bash "${mut}" --only="${probe}" 2>&1 || true)"; rc_m="$(_r16_cost_verdict "${out}" "${want}")"
@@ -38911,6 +38911,9 @@ d|good-table-cost-header.md|silent|/# header cells$/d|custo no cabeçalho cala; 
 e|good-table-cost-rows.md|silent|/# row labels$/d|custo na 1ª coluna (e agents: no frontmatter) cala; sem ler os rótulos, o 27 volta a ser acusado
 f|bad-table-cost-mixed.md|accused|s/ \&\& !inventory) ? / ) ? /|inventário misturado com custo segue acusado; sem o veto, a regra cega
 g|bad-table-cost-single.md|accused|s/(nd >= 2 /(nd >= 1 /|uma só grandeza de custo não absolve; com limiar 1, a regra cega
+h|bad-table-cost-total-cell.md|accused|/# total row cells$/d|população na célula do Total veta; sem ler a linha Total, a regra cega
+i|bad-table-cost-header-mention.md|accused|s/(tolower(t) ~ .comandos/(tolower(t) ~ \/^comandos/|população no meio do cabeçalho veta; com o veto ancorado no início, a regra cega
+j|bad-table-cost-prefix.md|accused|s/(custos?.costs?)(\[^a-z\].\$)/custo/; s/dura(ç.c)(ã.a)o/dura[a-z]*/|«Customizados» e «Duradouros» não são custo nem duração; sem a fronteira de palavra, a regra cega
 SPECS
   rm -f "${probe}" "${base}" "${mut}"
 }

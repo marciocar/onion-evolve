@@ -153,6 +153,9 @@ lint	r16-count-drift/good-table-cost-header.md	docs	good
 lint	r16-count-drift/good-table-cost-rows.md	docs	good
 lint	r16-count-drift/bad-table-cost-mixed.md	docs	bad	forma tabela
 lint	r16-count-drift/bad-table-cost-single.md	docs	bad	não bate com nenhuma contagem
+lint	r16-count-drift/bad-table-cost-total-cell.md	docs	bad	não bate com nenhuma contagem
+lint	r16-count-drift/bad-table-cost-header-mention.md	docs	bad	não bate com nenhuma contagem
+lint	r16-count-drift/bad-table-cost-prefix.md	docs	bad	forma tabela
 lint	r89-aufhebung/bad-sem-aufhebung.kg.yaml	docs/evolution/research/radar-selftest-fixture	bad	REGRA 89	probe.kg.yaml
 lint	r53-rules-pathscoped/bad-empty-body.md	.claude/rules	bad	CORPO VAZIO
 lint	r53-rules-pathscoped/good-scalar-paths.md	.claude/rules	good	

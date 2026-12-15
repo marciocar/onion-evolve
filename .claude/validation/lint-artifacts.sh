@@ -3341,9 +3341,12 @@ PYWF
 # inteiro. Por que existe (SAC-1303, 2026-12-15): «Agentes» na tabela de custo de uma pesquisa é o número de
 # subagentes do run. Dois sítios reais, duas formas: grandezas no CABEÇALHO (`| Run | Agentes | Tokens | Duração |`)
 # e grandezas na 1ª COLUNA (`| Tokens | … |`, `| Agentes | 27 |`, `| Duração | … |`).
-# Tabela de custo = 2+ grandezas DISTINTAS entre tokens, duração, custo e run, E nenhum rótulo de comandos, skills ou
-# KBs. As duas metades seguram: com uma grandeza só, uma tabela de inventário com coluna «Tokens» ficaria cega; sem o
+# Tabela de custo = 2+ grandezas DISTINTAS entre tokens, duração, custo e run, E nenhuma menção a comandos, skills ou
+# KBs no cabeçalho, na 1ª coluna ou na linha Total (em qualquer posição da célula, como o is_pop do feeder de Total).
+# As duas metades seguram: com uma grandeza só, uma tabela de inventário com coluna «Tokens» ficaria cega; sem o
 # veto, a tabela mista da KB onion-framework-identity.md (inventário + custo do /meta:evolve) ficaria cega.
+# LIMITE DECLARADO: inventário que rotula SÓ agentes e traz 2+ grandezas de custo sai da varredura: na forma, é igual ao
+# custo de um run. Busca no corpus em 2026-12-15 (23 tabelas apagadas): nenhum caso real.
 # Não isenta arquivo por `run_id:`: a prosa do mesmo arquivo segue julgada. awk POSIX, casa em LC_ALL=C.
 # Os comentários «header cells» e «row labels» são âncora dos mutantes da bancada (run_r16_table_total_selftests).
 _r16_without_cost_tables() {
@@ -3351,17 +3354,19 @@ _r16_without_cost_tables() {
     function classify(t) {
       gsub(/[*`_]/, "", t); sub(/^[ \t]+/, "", t); t = tolower(t)
       if (t ~ /^tokens?([^a-z]|$)/) dim["tokens"] = 1
-      if (t ~ /^(dura|tempo|min(utos?)?([^a-z]|$))/) dim["duration"] = 1
-      if (t ~ /^(custo|cost|us\$)/) dim["cost"] = 1
+      if (t ~ /^(dura(ç|c)(ã|a)o|duration|tempo|min(utos?)?)([^a-z]|$)/) dim["duration"] = 1
+      if (t ~ /^((custos?|costs?)([^a-z]|$)|us\$)/) dim["cost"] = 1
       if (t ~ /^runs?([^a-z]|$)/) dim["run"] = 1
-      if (t ~ /^(comandos|skills|knowledge[ \t]+bases|kbs)/) inventory = 1
+      veto(t)
     }
+    function veto(t) { if (tolower(t) ~ /comandos|skills|knowledge[ \t]+bases|kbs/) inventory = 1 }
     function flush_table(   i, k, nd, nc, c) {
       if (!n) return
       split("", dim); inventory = 0; nd = 0
       nc = split(row[1], c, "|")
       for (i = 2; i < nc; i++) classify(c[i])                       # header cells
       for (i = 2; i <= n; i++) { split(row[i], c, "|"); classify(c[2]) }  # row labels
+      for (i = 2; i <= n; i++) if (row[i] ~ /^\|[ \t]*(\*\*)?Total(\*\*)?[ \t]*\|/) veto(row[i])  # total row cells
       for (k in dim) nd++
       for (i = 1; i <= n; i++) print ((nd >= 2 && !inventory) ? "" : row[i])
       n = 0
