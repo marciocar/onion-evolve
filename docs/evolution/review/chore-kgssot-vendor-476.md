@@ -21,15 +21,16 @@ nota: ""
 
 ## O que muda
 
-`vendor/kg-ssot` sobe de 4.75.0 para 4.76.0 pela tag oficial `kg-ssot-v4.76.0` (5ea96854f201), com
-`kg_vendor.py update` e `check` intacto (1342 arquivos, nenhum novo). O `change` do `spec/release.json` diz class
-feature, contract_changed false, verdicts_changed false, scope «release change.scope»; o contrato segue v4.36. Em
-`spec/` mudam só `release.json` e `kg-contract-identities.json` (a tag nova na identidade v4). O CHANGELOG pede
-que consumidor com lista fechada do 1º token do `change.scope` aceite `release`; medido no core, nenhum leitor
-confere essa lista (os do `release.json` leem `version` e `tag`). Radar de integridade rc 0 sobre 302 grafos
-(`git ls-files '*.kg.yaml' | kg-fixture-paths.sh --filter`), REGRA 52. Card SAC-1280.
+`vendor/kg-ssot` sobe de 4.75.0 para 4.77.0 pela tag oficial `kg-ssot-v4.77.0` (commit público 7c0a33a48ae7), com
+`kg_vendor.py update --verify-attestation` e `check` rc 0 (1356 arquivos). A 4.76.0 foi um passo intermediário da
+branch e não subiu sozinha. O `change` do `spec/release.json` diz class security, contract_changed true,
+verdicts_changed true, advisories CVE-2026-142207.
 
-A passada isolada (refutador) está PENDENTE: é do core. Os campos PREENCHA esperam essa passada.
+- **PyYAML 6.0.5** no `requirements.txt` com hash. Depois do merge, o venv `~/.venvs/onion-core` se reinstala por ele.
+- **Contrato v4.37**, só SHOULD: o perfil `x_event`, julgado só quando presente.
+- **Efeito nos vereditos dos grafos do core:** PENDENTE da medição no GitHub.
+
+A passada isolada (refutador) está PENDENTE. Os campos PREENCHA esperam essa passada. Card SAC-1280.
 
 ## Achados
 
