@@ -172,6 +172,23 @@ nodes:
       locator: "card SAC-1156 (CPU roubada) e SAC-881"
       method: "testimony: medição de outra sessão, não refeita aqui"
       locality: "host"
+  - id: D_VIKUNJA_DEPLOY_DELEGATED_TO_VPSOPS_1215
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-15"
+    verified_against: "decisão do maestro em 2026-12-15, por pergunta com opções (/meta:decide): escolhida «Vale, só para o Vikunja»"
+    label: "O deploy do Vikunja (onion-vps-vikunja) é da sessão vps-ops, como exceção com escopo: só esse serviço; o segredo da primeira subida, o DNS e o Caddy seguem atos do maestro, e a regra geral (deploy é ato do maestro) não muda."
+    narrative: "Selado por /meta:decide em 2026-12-15: escolhida «Vale, só para o Vikunja»; descartadas: «Não vale, deploy é meu» · «Quero ler o PR antes». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-15: «O PR #94 da vps-ops põe o deploy do Vikunja na própria sessão; isso vale?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-15"
+      locality: "pessoa"
 edges:
   - from: E_TM_KG_LEITURAS_20261207
     to: D_TM_KG_TOPOLOGIA_CARD_PARTITION_20261207
@@ -191,3 +208,6 @@ edges:
   - from: C_VIKUNJA_DEPLOY_BLOCKED_ON_CPU_DISK
     to: D_TRACKER_WINDOW_VIKUNJA_THEN_SCENE_1214
     edge_type: CONSTRAINS
+  - from: D_VIKUNJA_DEPLOY_DELEGATED_TO_VPSOPS_1215
+    to: D_TRACKER_WINDOW_VIKUNJA_THEN_SCENE_1214
+    edge_type: TRACES_TO
