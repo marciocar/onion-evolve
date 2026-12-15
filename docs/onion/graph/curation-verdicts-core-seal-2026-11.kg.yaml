@@ -388,7 +388,7 @@ nodes:
     confidence: 0.8
     verified_at: "2026-12-15"
     verified_against: "leitura do core do nó D_ALEXA_VOICE_DOOR_VERDICT no grafo alexa-voice-door-2026-12 da curadoria, na origin/main dela, em 2026-12-15"
-    label: "A curadoria propôs ao core, em 2026-12-13, parquear a porta de voz Alexa/Echo Show (veredito D_ALEXA_VOICE_DOOR_VERDICT, grafo alexa-voice-door-2026-12), superada pela voz local aberta; o valor da porta é afirmado, sem piloto nem medição, e o core concordou no mesmo dia"
+    label: "A curadoria propôs ao core, em 2026-12-13, parquear a porta de voz Alexa/Echo Show (veredito D_ALEXA_VOICE_DOOR_VERDICT, grafo alexa-voice-door-2026-12), superada pela voz local aberta; o valor da porta é afirmado, sem piloto nem medição; a concordância do core foi recebida pela curadoria em 2026-12-14 UTC (E_CORE_CONCORDANCIA_PARQUEAR)"
     provenance:
       source: "sinal da sessão da curadoria ao core, 2026-12-13, e o grafo dela"
       locator: "D_ALEXA_VOICE_DOOR_VERDICT, C_SUPERACAO_LOCAL_VOICE e E_CORE_CONCORDANCIA_PARQUEAR no grafo alexa-voice-door-2026-12"
@@ -403,7 +403,7 @@ nodes:
     confidence: 0.9
     verified_at: "2026-12-15"
     verified_against: "decisão do core em 2026-12-15, dentro da autorização do maestro, por pergunta registrada (/meta:decide): escolhida «Parquear»; revisão do maestro pendente"
-    label: "O core sela parquear a porta de voz Alexa/Echo Show, como a curadoria propôs no veredito D_ALEXA_VOICE_DOOR_VERDICT: a voz local aberta (Home Assistant Assist) a supera. O core concordou em 2026-12-13; o selo é de 2026-12-15. Reabre pelo gatilho da curadoria: 2 arestas SUPERSEDES em torno de C_SUPERACAO_LOCAL_VOICE no grafo dela (kg_query --around, min_count 2)."
+    label: "O core sela parquear a porta de voz Alexa/Echo Show, como a curadoria propôs no veredito D_ALEXA_VOICE_DOOR_VERDICT: a voz local aberta (Home Assistant Assist) a supera. A concordância do core está registrada pela curadoria em E_CORE_CONCORDANCIA_PARQUEAR (recebida em 2026-12-14 UTC); o selo é de 2026-12-15. Reabre pelo gatilho da curadoria: 2 arestas SUPERSEDES em torno de C_SUPERACAO_LOCAL_VOICE no grafo dela (kg_query --around, min_count 2); limite declarado pela própria curadoria (objeção E4): a consulta lê as duas direções e pode disparar por aresta que sai do nó."
     narrative: "Selado pelo core por /meta:decide em 2026-12-15, dentro da autorização do maestro e marcado para a revisão dele: escolhida «Parquear»; descartadas: «Absorver a porta Alexa» · «Rejeitar». Destino: desenho (fica como texto, sem guarda a cobrar). Revisão do maestro pendente: se ele discordar, o selo se refaz."
     x_destination: design
     provenance:
