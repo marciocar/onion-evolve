@@ -12,6 +12,7 @@ duration_min: 11
 findings_fixed: 0
 verdict: APPROVED
 elenxo: true
+elenxo_isolado: true
 reviewer: refutador isolado (agente general-purpose, só leitura, cópia mktemp refut-1137 do head c3620ade2)
 nota: "Pré-voo verde no head antes da passada (475 casos, carimbo --stamped rc 0). Antes dela, quatro revisores do pré-PR acharam o órfão sem idade que saía «0 pesados», a sessão viva sem pid que sumia da CPU, o /tmp contado dentro da janela e o sha que oscilava com a contagem parcial; tudo curado no c3620ade2, com caso e mutante. A passada isolada não rodou a bancada (o sandbox dela negou criar .git) e compensou rodando o censo extraído contra a fixture BP_CP: os números bateram."
 ---
