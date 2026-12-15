@@ -412,6 +412,7 @@ BR="<branch do commit: onion/adopt (adoção) | \$UPDATE_BR = chore/onion-update
 
 INTEGRATION_BRANCH="<a integração do alvo: main | develop | …>"
 GUARD_LINE="<a linha \`adopter-guard: …\` do passo (0.6), inteira>"
+VERSION_LINE="<o que veio depois de \"versão do Onion → \" no bloco do carimbo, inteiro>"
 VENDOR_LINE="<no --update, a linha \"onion/vendor remota …\" do vendor-branch.sh, inteira; vazio na adoção>"
 SETTINGS_BEFORE="<no --update, \$CORE_ROOT/.claude/sessions/adopt-<slug>/settings-before.json (a foto de antes do merge); vazio na adoção>"
 
@@ -419,7 +420,7 @@ SETTINGS_BEFORE="<no --update, \$CORE_ROOT/.claude/sessions/adopt-<slug>/setting
 # que vivia aqui não foi preenchido em dois --update seguidos, e o adotante escreveu o relatório).
 bash "$SOURCE_ROOT/.claude/utils/adopt/emit-inbound-report.sh" "$SOURCE_ROOT" "$DEST" "$OP" "$PIN" \
   ${PREV:+--prev "$PREV"} --branch "$BR" --integration "$INTEGRATION_BRANCH" \
-  --adopter-guard-line "$GUARD_LINE" ${VENDOR_LINE:+--vendor-line "$VENDOR_LINE"} \
+  --adopter-guard-line "$GUARD_LINE" --version-line "$VERSION_LINE" ${VENDOR_LINE:+--vendor-line "$VENDOR_LINE"} \
   ${SETTINGS_BEFORE:+--settings-before "$SETTINGS_BEFORE"}
 rc=$?; [ "$rc" -eq 4 ] && { echo "PARE (emissor rc 4)" >&2; exit 4; }   # o PARE SEGURA: nada de commit durável depois dele
 # rc 0 escrito · rc 2 uso (DEST recusado pelo assert-dest: nada escrito) · rc 3 escrito COM lacuna: medição que não
@@ -431,7 +432,8 @@ rc=$?; [ "$rc" -eq 4 ] && { echo "PARE (emissor rc 4)" >&2; exit 4; }   # o PARE
 
 O que o helper põe em cada seção (o desenho e os rc no cabeçalho dele): **Arquivos aplicados** = o
 `applied-delta.sh` medido NO ALVO (faz o `fetch` da integração antes; rc 3 = NÃO MEDIDO, nunca o delta da
-fonte) e a linha da `onion/vendor`; **Contrato KG-SSOT do corpus** = as saídas inteiras de
+fonte) e a linha da `onion/vendor`; **Versão do Onion** = a linha do derivador (versão, lacuna ou NÃO MEDIDO,
+com o motivo); **Contrato KG-SSOT do corpus** = as saídas inteiras de
 `remeasure-contract.sh` e `plan-contract-migration.sh`, cada uma com o rc e o significado (o apply é do dono
 do corpus, nunca do update); **Gate do alvo** = a última linha do `prove-gate-blocks.sh` (nas duas
 operações) e a linha do adopter-guard (REGRA 118 (Veto de repo alheio do adotante registrado e com lista));
@@ -440,7 +442,7 @@ operações) e a linha do adopter-guard (REGRA 118 (Veto de repo alheio do adota
 `deny-monotonic.sh` (rc 1 = PARE), o aviso do `sandbox-deny-advice.sh` e o `remeasure-hard.sh`, todos no alvo;
 **Próximos passos** fixos. Idempotente: a mesma operação e o mesmo pin reescrevem o arquivo que já
 existe (o pin é normalizado para 12 caracteres pela fonte), e o que o alvo já moveu para `_processed/` não volta.
-As linhas passadas (vendor, adopter-guard, branch) são achatadas numa linha só, sem `<!--`, crase ou `#` inicial.
+As linhas passadas (vendor, adopter-guard, versão, branch) são achatadas numa linha só, sem `<!--`, crase ou `#` inicial.
 
 > **Lido/não-lido git-visível:** ao tratar o relatório, a sessão do alvo faz `git mv` dele para `inbound/_processed/` (mesma doutrina do `inbox/`). O hook deixa de contá-lo.
 
@@ -591,7 +593,7 @@ if [ -f "$SOURCE_ROOT/ops/onion-describe.sh" ]; then   # (core-only): o derivado
   ONION_VERSION="$(bash "$SOURCE_ROOT/ops/onion-describe.sh" --core "$SOURCE_ROOT" "${SRC_COMMIT}" 2>"$_ov_err")" || _ov_rc=$?   # (core-only)
   ONION_VERSION_NOTE="derivador rc ${_ov_rc}: ${ONION_VERSION:-$(tail -n1 "$_ov_err")}"; rm -f "$_ov_err"
 fi
-# ONION_VERSION_NOTE vai inteira ao relatório (seção do carimbo): rc 0 versão · 1 lacuna · 3 NÃO MEDIDO · 4 pin fora do core.
+echo "versão do Onion → ${ONION_VERSION_NOTE}"   # vira a VERSION_LINE do emissor do relatório: rc 0 versão · 1 lacuna · 3 NÃO MEDIDO · 4 pin fora do core
 bash "$SOURCE_ROOT/.claude/utils/adopt/write-stamp.sh" "$INSTALL_DIR" \
   --framework "${SRC_FRAMEWORK}" --commit "${SRC_COMMIT}" --commit-date "${SRC_COMMIT_DATE}" \
   --adopted-from "$(git -C "$SOURCE_ROOT" remote get-url origin 2>/dev/null || echo "$SOURCE_ROOT")" \
@@ -789,7 +791,7 @@ git -C "$SOURCE_ROOT" ls-tree HEAD -- .env.example | grep -q . && manifest+=(.en
     ONION_VERSION="$(bash "$SOURCE_ROOT/ops/onion-describe.sh" --core "$SOURCE_ROOT" "${SRC_COMMIT}" 2>"$_ov_err")" || _ov_rc=$?   # (core-only)
     ONION_VERSION_NOTE="derivador rc ${_ov_rc}: ${ONION_VERSION:-$(tail -n1 "$_ov_err")}"; rm -f "$_ov_err"
   fi
-  # ONION_VERSION_NOTE vai inteira ao relatório (seção do carimbo): rc 0 versão · 1 lacuna · 3 NÃO MEDIDO · 4 pin fora do core.
+  echo "versão do Onion → ${ONION_VERSION_NOTE}"   # vira a VERSION_LINE do emissor do relatório: rc 0 versão · 1 lacuna · 3 NÃO MEDIDO · 4 pin fora do core
   bash "$SOURCE_ROOT/.claude/utils/adopt/write-stamp.sh" "$WORK" \
     --framework "${SRC_FRAMEWORK}" --commit "${SRC_COMMIT}" --commit-date "${SRC_COMMIT_DATE}" \
     --members "$CORE_ROOT/docs/evolution/federation/members.yaml" --member-id "<id-no-members-se-registrado>" \

@@ -56,6 +56,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CORE="$(cd "${HERE}/.." && pwd)"
 MEMBERS_OVERRIDE=""; RELEASES_FILE=""; EMIT_TSV=0; COMMIT=""
 while [ $# -gt 0 ]; do
+  # flag de valor no fim da linha: sem isto o `shift 2` falha, não anda, e o laço não termina
+  case "$1" in --core|--members|--releases) [ $# -ge 2 ] || { echo "onion-describe: $1 exige um valor" >&2; exit 2; } ;; esac
   case "$1" in
     --core)         CORE="${2:-}"; shift 2 ;;
     --members)      MEMBERS_OVERRIDE="${2:-}"; shift 2 ;;
@@ -74,6 +76,10 @@ if [ "${EMIT_TSV}" -eq 1 ]; then
 else
   [ -n "${COMMIT}" ] || { echo "uso: onion-describe.sh [--core DIR] [--members FILE | --releases FILE] <commit> | --releases-tsv" >&2; exit 2; }
 fi
+
+# história incompleta responde "não é ancestral" e "não existe" sem errar: num core raso nada se mede
+[ "$(git -C "${CORE}" rev-parse --is-shallow-repository 2>/dev/null)" = false ] \
+  || { echo "onion-describe: NÃO MEDIDO — core raso ou ilegível (${CORE}): a ancestralidade pede a história inteira" >&2; exit 3; }
 
 TAG_PREFIX="onion-v"
 SEMVER_RE='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
@@ -138,9 +144,10 @@ _read_doors() {
 
 _read_file() {
   [ -f "${RELEASES_FILE}" ] || { echo "onion-describe: NÃO MEDIDO — --releases ausente: ${RELEASES_FILE}" >&2; return 3; }
+  [ -s "${RELEASES_FILE}" ] || { echo "onion-describe: NÃO MEDIDO — --releases vazio: ${RELEASES_FILE} (lista lida e sem release leva ao menos uma linha de comentário)" >&2; return 3; }
   : > "${WORK}/releases.tsv"
   local v p full
-  while IFS=$'\t' read -r v p; do
+  while IFS=$'\t' read -r v p || [ -n "${v}" ]; do   # `|| -n`: a última linha sem quebra também conta
     case "${v}" in ''|'#'*) continue ;; esac
     [[ "${v}" =~ ${SEMVER_RE} ]] || { echo "onion-describe: NÃO MEDIDO — linha de --releases fora da forma X.Y.Z<TAB>pin: '${v}'" >&2; return 3; }
     full="$(_full "${p}")" || full=""
@@ -159,7 +166,12 @@ C="$(_full "${COMMIT}")" || C=""
 best=""; best_pin=""
 while IFS=$'\t' read -r v p; do
   [ -n "${v}" ] || continue
-  git -C "${CORE}" merge-base --is-ancestor "${p}" "${C}" 2>/dev/null || continue
+  # rc 1 sozinho não basta: com objeto faltando no meio da história o git sai 1 e só o stderr conta a falha
+  git -C "${CORE}" merge-base --is-ancestor "${p}" "${C}" 2> "${WORK}/mb.err"; mb=$?
+  if [ "${mb}" -gt 1 ] || [ -s "${WORK}/mb.err" ]; then
+    echo "onion-describe: NÃO MEDIDO — a ancestralidade de ${p:0:12} (${v}) não se leu (rc ${mb}): $(head -n1 "${WORK}/mb.err")" >&2; exit 3
+  fi
+  [ "${mb}" -eq 0 ] || continue
   if [ -z "${best}" ] || [ "$(printf '%s\n%s\n' "${best}" "${v}" | sort -V | tail -n1)" = "${v}" ]; then
     best="${v}"; best_pin="${p}"
   fi

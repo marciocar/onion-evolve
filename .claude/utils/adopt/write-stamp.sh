@@ -31,7 +31,7 @@
 #           CALCULA é o core (`ops/onion-describe.sh` (core-only), que lê as releases nas portas); este script
 #           só valida a forma e grava `version:`. O adotante nunca calcula: ele não tem `ops/` nem as portas.
 #           É RÓTULO de um pin, como o `release:` da porta: nenhuma guarda lê `version:` (C_VERSAO_NUNCA_E_GUARDA).
-#           Coerência com o pin: o pin e o `<hex>` têm de ter 12+ hex e os 12 primeiros iguais — uma versão de
+#           Coerência com o pin: o pin e o `<hex>` têm de ter 12+ hex e um ser prefixo do outro — uma versão de
 #           OUTRO pin gravada ao lado deste seria a mentira que o carimbo existe para não contar.
 #           Sem `--version` num update: o `version:` antigo só sobrevive se o pin NÃO mudou; com pin novo ele
 #           sai OMITIDO, com AVISO (lacuna declarada), porque o rótulo velho nomearia o pin velho.
@@ -208,11 +208,15 @@ fi
   && echo "AVISO: adopted_at irrecuperável (stamp antigo sem o campo; members.yaml não resolveu) — omitido, NÃO inventado." >&2
 
 # A versão nomeia ESTE pin, ou não sai. Com --version: o hex do sufixo e o pin têm de ser o mesmo commit
-# (um é prefixo do outro). Sem --version num update: a antiga só fica se o pin é o mesmo.
+# (um é prefixo do outro, e os dois com 12+). Sem --version num update: a antiga só fica se o pin é o mesmo.
 if [ -n "${VERSION_SET}" ]; then
-  # pin mais curto que 12 hex nunca casa: o corte dele tem menos de 12, e o do hex tem 12+
-  if [ "${COMMIT:0:12}" != "${VERSION_HEX:0:12}" ]; then
-    echo "ERRO: --version '${VERSION}' nomeia o commit ${VERSION_HEX:-?}, e o pin é ${COMMIT} (a conferência pede 12+ hex nos dois, com os 12 primeiros iguais) — versão de outro pin não vai para este carimbo." >&2; exit 2
+  _ver_ok=0   # comparar só os 12 primeiros aceitaria dois commits que divergem depois deles
+  if [ "${#COMMIT}" -ge 12 ]; then
+    case "${COMMIT}" in "${VERSION_HEX}"*) _ver_ok=1 ;; esac
+    case "${VERSION_HEX}" in "${COMMIT}"*) _ver_ok=1 ;; esac
+  fi
+  if [ "${_ver_ok}" -ne 1 ]; then
+    echo "ERRO: --version '${VERSION}' nomeia o commit ${VERSION_HEX:-?}, e o pin é ${COMMIT} (a conferência pede 12+ hex nos dois, um prefixo do outro) — versão de outro pin não vai para este carimbo." >&2; exit 2
   fi
 fi
 if [ -z "${VERSION_SET}" ] && [ -n "${OLD_EXISTS}" ] && [ -n "${OLD_VERSION:-}" ]; then
@@ -248,7 +252,7 @@ if [ -n "${OLD_EXISTS}" ] && [ -n "${OLD_COMMIT}" ] && [ "${OLD_COMMIT:0:8}" != 
   fi
 fi
 if [ "${KIND}" = door ]; then echo "stamp escrito: ${STAMP} (porta — role: ${ROLE}, source_commit: ${COMMIT}${RELEASE:+, release: ${RELEASE}})"; exit 0; fi
-echo "stamp escrito: ${STAMP} ($([ -n "${OLD_EXISTS}" ] && echo "update — adopted_at preservado: ${ADOPTED_AT:-<ausente>}" || echo "adoção — adopted_at: ${ADOPTED_AT}"); version: ${VERSION:-<lacuna>})"
+echo "stamp escrito: ${STAMP} ($([ -n "${OLD_EXISTS}" ] && echo "update — adopted_at preservado: ${ADOPTED_AT:-<ausente>}" || echo "adoção — adopted_at: ${ADOPTED_AT}"); version: ${VERSION:-<ausente>})"
 # O PIN DO GRAFO DE ADOÇÃO tem o MESMO escritor do carimbo (SAC-149, 2026-10-15): o --update re-carimbava aqui e
 # o nó ONION_INSTALLED seguia dizendo o pin antigo até alguém editá-lo à mão. Sem a semente, o helper diz e sai 0.
 # (cópia do write-stamp FORA da árvore — a bancada roda mutantes assim — não tem ../kg: o cd falho não pode matar o carimbo)
