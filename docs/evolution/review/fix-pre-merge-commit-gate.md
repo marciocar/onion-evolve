@@ -2,7 +2,7 @@
 branch: fix/pre-merge-commit-gate
 pr: pendente
 date: 2026-12-14
-reviewed_diff_sha256: 84f7d12e4d8ca9fd56b7c86ee42eb94adb8b5260d110cb7ef1366bf254af9f92
+reviewed_diff_sha256: f0ebcd7a249cb8e82325f11b172d8eea6ebab757a53fcbf7bc1dfd161e3048c2
 reviewed_code_sha256: efd4ec35c8802e270cb4c5cc4dd4739670b8aa57bbe3883d2b424d75b8ea744e
 reviewed_head: 72c3db3c0
 findings_total: 68
