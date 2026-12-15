@@ -17,7 +17,7 @@
 #   (3) o carimbo deste turno subiu um card na ESCADA (SAC-599: ESCALATE_PEER ou ESCALATE_NEW_SESSION) e o turno não
 #       mandou a mensagem à par, não abriu a sessão nem registrou no card;
 #   (4) o carimbo deste turno exigiu DRENAR (SAC-1293: carga alta e fila parada) e o turno não mandou SendMessage
-#       não-falho a nenhuma sessão nem registrou em card nenhum (`tm.sh comment.add|status.transition`);
+#       não-falho a nenhuma sessão nem registrou, sem erro, em card nenhum (`tm.sh comment.add|status.transition`);
 #   (5) o carimbo deste turno exigiu OFFLOAD (o card [core] para a rota declarada) e o turno não mandou SendMessage
 #       não-falho ao ENDEREÇO da rota (exato, ou com o « [ref]» que a ferramenta pede) nem registrou no próprio card.
 #   LIMITE DA v1 (declarado): o DRENAR se cumpre com mensagem a QUALQUER sessão, porque o hook só vê o destinatário. A
@@ -146,7 +146,7 @@ if loop_baton and not ran_pulse:
 # (2) o carimbo deste turno exigiu DESPACHAR e nada foi despachado nem registrado no card
 if cards:
     opened = any(n in ('Agent', 'Task') for n, _, _i in tools)
-    noted = any(n == 'Bash' and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd)
+    noted = any(n == 'Bash' and _i not in failed and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd)
                 and any(re.search(r'(?<![A-Za-z0-9_-])' + re.escape(c) + r'(?![A-Za-z0-9_-])', cmd) for c in cards)
                 for n, cmd, _i in tools)
     if not (opened or noted):
@@ -163,7 +163,7 @@ def _session_exists(name):
     try: return subprocess.run([tm, '-L', name, 'has-session', '-t', name], capture_output=True, timeout=5).returncode == 0
     except (OSError, subprocess.SubprocessError): return False
 def _noted(card):
-    return any(n == 'Bash' and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd)
+    return any(n == 'Bash' and _i not in failed and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd)
                and re.search(r'(?<![A-Za-z0-9_-])' + re.escape(card) + r'(?![A-Za-z0-9_-])', cmd) for n, cmd, _i in tools)
 for cls_, card, target in esc:
     if cls_ == 'ESCALATE_PEER':
@@ -183,7 +183,7 @@ for cls_, card, target in esc:
                        f'por que não (`bash .claude/utils/task-manager/tm.sh comment.add {card} "não escalo porque …"`)')
 # (4) DRENAR (SAC-1293): carga alta e fila parada. Cumpre com SendMessage não-falho a qualquer sessão (o pedido de segurar
 # trabalho pesado) ou com o registro em card (por que não drenou). LIMITE DA v1: qualquer destinatário serve.
-_any_note = any(n == 'Bash' and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd) for n, cmd, _i in tools)
+_any_note = any(n == 'Bash' and _i not in failed and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd) for n, cmd, _i in tools)
 if drain:
     _drained = any(n == 'SendMessage' and _i not in failed and cmd.strip() for n, cmd, _i in tools) or _any_note
     if not _drained:
