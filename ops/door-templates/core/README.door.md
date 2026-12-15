@@ -95,7 +95,8 @@ O card mora onde o seu time já trabalha:
 
 | Onde ficam as tarefas | Comandos do ciclo | `/engineer:cycle` |
 |---|---|---|
-| Linear, ClickUp | conector executável | funciona |
+| Linear | conector executável | funciona |
+| ClickUp | conector executável | suportado, ainda sem uso real medido; a lista precisa de um status de revisão |
 | `kg`: arquivos seus, sem serviço externo | conector executável | funciona |
 | Jira, Asana, Zoho Projects | adaptador documentado, que o agente segue pela API | ainda não |
 
