@@ -62,7 +62,7 @@ classifiers = [
     "Topic :: Software Development :: Testing",
     "Topic :: Text Processing :: Markup",
 ]
-dependencies = ["PyYAML>=6.0.2", "jsonschema>=4.23"]
+dependencies = ["PyYAML>=6.0.5", "jsonschema>=4.23"]
 
 [project.optional-dependencies]
 # a busca por semelhança do kg_query --semantic (desde a 4.26): o modelo ONNX roda local, sem servidor

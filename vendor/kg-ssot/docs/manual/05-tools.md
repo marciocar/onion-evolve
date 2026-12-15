@@ -277,7 +277,7 @@ The last lines:
 
 ```text
 —
-latest: 1087/1087 (gates the rc)
+latest: 1100/1100 (gates the rc)
 optional: 10/24 (report only)
 ```
 
@@ -383,7 +383,7 @@ every commit (a deleted graph is not a staged file, and the hook still has to ru
 
 ```yaml
 - repo: https://github.com/marciocar/kg-ssot
-  rev: kg-ssot-v4.76.0
+  rev: kg-ssot-v4.77.0
   hooks:
     - id: kg-gate-staged
 ```

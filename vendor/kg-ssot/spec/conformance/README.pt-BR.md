@@ -1,4 +1,4 @@
-<!-- translation-of: spec/conformance/README.md sha256:b33194d95ba5edc0 -->
+<!-- translation-of: spec/conformance/README.md sha256:f4ac07e035e808e3 -->
 # Suíte de conformidade do `.kg.yaml` e do `.kg.json`
 
 [English](README.md) | **Português (Brasil)**
@@ -300,6 +300,8 @@ O v4.35 traz o núcleo do item de tabela de preço, no SHOULD (`latest/form/pric
 
 O v4.36 traz, no SHOULD e em `latest/form/verification/`, de quem é a verdade externa sempre que houver uma: um `x_verification` com `external_truth` em texto não vazio e sem `external_relation` alerta como `form.required.node.x_verification.external_relation`, em qualquer verdict. Sem essa chave, o `integrity.verification-diverged-without-third-party` não pode disparar, e a refutação contra uma fonte da própria organização passava calada. O `external_truth` vazio, só com espaço ou fora de texto não pede a relação. Entram quatro casos (a verdade sem a relação, com `confirmed`; a relação `self` com `confirmed`, que não avisa; o `unverifiable` com `unresolved_reason` e sem a relação; e o `unverifiable` sem os dois, que dá os dois avisos): a suíte vai de 1083 a 1087. Quatro casos antigos que traziam a verdade externa sem a relação passam a declará-la (`valid-verification-full`, `warn-verification-unverifiable-external-truth-without-reason`, `valid-superseded-verification-not-judged` e `valid-verification-of-measurement`), e `valid-diverged-without-external-relation` passa a listar o aviso novo; nenhum veredito muda. Nada que passava reprova.
 
+O v4.37 traz o evento externo, no SHOULD (`latest/form/event/`): o perfil de nó `x_event`, julgado só quando presente e em qualquer nó, com os nomes do núcleo do CloudEvents 1.0. `id`, `source`, `specversion` e `type` são obrigatórios, em texto não vazio (o ausente como `form.required.node.x_event.<atributo>`, o vazio como `form.range.node.x_event.<atributo>`); `time`, `subject`, `datacontenttype` e `dataschema` são opcionais, em texto não vazio, e o `time` é data e hora RFC 3339 (fora disso, `form.pattern.node.x_event.time`). O atributo com `null`, que no JSON do CloudEvents quer dizer ausente, alerta como `form.type.node.x_event.<atributo>`, e o `x_event` que não é mapa como `form.type.node.x_event`. O `time` sem aspas segue com o `yaml.unquoted-date` que já tinha. O perfil é aberto e não confere duplicata: o mesmo `source` e `id` com `x_jti` diferente na `provenance` é o reenvio legítimo e não alerta. Seis casos são as fixtures pré-registradas para a decisão (`warn-x-event-null`, `warn-x-event-specversion-missing`, `warn-x-event-time-unquoted`, `warn-x-event-subject-empty`, `warn-x-event-required-missing` e `valid-x-event-resend`), e um é um evento completo. Mais seis casos fecham o que só os testes de unidade conferiam, então um leitor de terceiro sem o padrão do `time`, o tipo mapa ou o `source`, `datacontenttype` e `dataschema` não vazios reprova a suíte: o `time` sem deslocamento, o `time` com espaço no lugar do `T`, o `x_event` que não é mapa, e o `source`, o `datacontenttype` e o `dataschema` vazios. Entram treze casos: a suíte vai de 1087 a 1100. Nada que passava reprova.
+
 O mesmo código pode ser MUST num caso e SHOULD em outro, porque a severidade é do caso, não do código.
 
 ## Pastas
@@ -321,7 +323,7 @@ estiverem seladas, isto é, mergeadas no grafo do produto, **e** o schema de `sp
 (por exemplo, `trigger` em `integrity-trigger`). O PR da promoção esvazia `pending_on` e cita o nó selado. Nada
 antecipa decisão aberta.
 
-**O placar de hoje.** O leitor de referência passa em 100% de `latest/`: 1087 casos contra o contrato v4, 32 deles
+**O placar de hoje.** O leitor de referência passa em 100% de `latest/`: 1100 casos contra o contrato v4, 32 deles
 `.kg.json`. Os grupos do rascunho do v4 saíram de `proposals/` para `latest/form/` (`provenance-required`,
 `placeholder-source`, `unknown-key`, `method-vocabulary`, `should-remains`), e os casos herdados do v3 cujo veredito o
 v4 muda viraram casos `bad-*`. Todo caso usa `method` válido na classe canônica em inglês (`measurement: caso de conformidade`, desde o v4.21), para que os avisos de

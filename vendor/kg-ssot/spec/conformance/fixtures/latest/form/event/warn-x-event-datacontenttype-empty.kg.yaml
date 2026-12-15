@@ -1,0 +1,34 @@
+meta:
+  schema_version: "1"
+  id: "warn-x-event-datacontenttype-empty"
+nodes:
+  - id: "A_INBOX"
+    node_type: "artifact"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "O inbox do Company Brain, por onde o evento externo entrou."
+  - id: "E_EVENT"
+    node_type: "evidence"
+    plane: "DEV"
+    status: "open"
+    impact: 2
+    confidence: 0.8
+    label: "Uma mensagem do canal de vendas, recebida pelo adaptador de chat."
+    provenance:
+      source: "docs/inbox/2026-10-30-a2a-hub-6f1c2a9e0b7d4c3e.md"
+      locator: "o bloco do evento no doc aceito"
+      method: "measurement: o aceite reverificou a assinatura e o body_sha256 do envelope"
+      x_jti: "6f1c2a9e0b7d4c3e8a5f1b2c3d4e5f60"
+      x_body_sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    x_event:
+      id: "1730289600.000100"
+      source: "https://chat.example.com/workspace/T0001/channel/C0001"
+      specversion: "1.0"
+      type: "com.example.chat.message.posted"
+      datacontenttype: ""
+edges:
+  - from: "E_EVENT"
+    to: "A_INBOX"
+    edge_type: "TRACES_TO"

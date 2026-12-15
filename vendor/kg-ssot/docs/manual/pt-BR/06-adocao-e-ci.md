@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/06-adoption-and-ci.md sha256:a06d6d47ba90f286 -->
+<!-- translation-of: docs/manual/06-adoption-and-ci.md sha256:c8902c5ae9e02827 -->
 # 6. Adoção e CI
 
 [English](../06-adoption-and-ci.md) | **Português (Brasil)**
@@ -24,7 +24,7 @@ Rode isto na raiz do seu repositório, com Python 3.12 ou mais (o piso desde a 4
 ```bash
 # 1. trazer a release, por tag, do repositório público
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.76.0 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.77.0 --dest vendor/kg-ssot
 
 # 2. as dependências num venv, e a linha de base (o gate só mede arquivo rastreado: git add antes)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -140,7 +140,9 @@ Desde a 4.75.0, o `spec/release.json` leva um objeto `change`: a classe (`class`
 `contract`, `feature`, `fix` ou `cosmetic`, a mais alta que se aplica), se o contrato mudou (`contract_changed`), se um
 veredito pode mudar para o mesmo grafo (`verdicts_changed`), o escopo (`scope`: a ferramenta e a flag ou a visão, como
 `kg_audit --view profile xlsx`) e os avisos de segurança (`advisories`). A ferramenta que automatiza a atualização o lê
-para decidir o que fazer com cada tag; o CI da release o confere contra a tag anterior. Uma `feature` é comportamento
+para decidir o que fazer com cada tag; o CI da release o confere contra a tag anterior. Uma release `security` corrige
+uma vulnerabilidade que alcança um artefato publicado, também por uma dependência fixada que viaja (o pino com hash ou
+a imagem). Uma `feature` é comportamento
 novo numa ferramenta que viaja, ou um campo ou valor novo que o consumidor lê numa superfície que viaja (como o objeto `change`
 do `spec/release.json` na 4.75.0, ou o token `release` do `change.scope` na 4.76.0), com o mesmo contrato. O contrato é comparado pelo
 nome e pelo conteúdo dos schemas, então um byte de schema conta mesmo com a versão igual. No `verdicts_changed`, contam
@@ -236,6 +238,12 @@ que foi conferida e uma aresta `TRACES_TO` até o código ou o teste que a imple
   que o conta no chat (desde a 4.9.1; na 4.9.0 o motivo ia só para o log). Roda no macOS, no Linux e no Windows. No
   Windows, o armazém roda desde a 4.9.1 (na 4.9.0 ele não abria lá), com a proteção de caminho descrita no
   [capítulo 5](05-ferramentas.md). O servidor roda local, por stdio, e não fala com nenhum serviço externo.
+- **Um evento externo que entra no app (desde o v4.37):** um adaptador que grava um e-mail, uma mensagem de chat ou
+  um webhook como nó põe os atributos do núcleo do CloudEvents 1.0 no perfil `x_event`
+  ([capítulo 4](04-contrato.md#o-evento-externo-contrato-v437)). Três cuidados: o payload (`data`, `data_base64`)
+  fica fora do nó, com um ponteiro (`provenance.locator` ou uma chave `x_`; o `dataschema` fica para o esquema) e um
+  `sha256`, se precisar; o `source` é o que o produtor dá, nunca um caminho da máquina que recebeu o evento; e o `time` é texto entre aspas. Um
+  reenvio com o mesmo `source` e `id` é um nó novo com o seu próprio `x_jti` na `provenance`, e nada alerta.
 - **Em outra linguagem:** não há leitor pronto além do Python e do JavaScript. Valide pelo CLI
   (`kg_validate.py --format json` devolve o veredito JSON de `spec/verdict.schema.json`) ou por um modelo, com o
   servidor MCP (`kg_mcp.py`). Um leitor próprio prova que concorda com o contrato passando na suíte

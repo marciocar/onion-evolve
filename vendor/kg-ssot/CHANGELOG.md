@@ -10,6 +10,68 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.77.0] - 2026-12-15
+
+Contract v4.37, SHOULD only: no graph that passed fails, and no MUST verdict changes. An external event recorded on a
+node gets a canonical profile, `x_event`, with the names of the CloudEvents 1.0 core, judged only when present.
+`strict-1` does not change. The SHOULD contract changes, so the gate prints the `· identity` notice once; the new codes
+are inherited debt on an intact node. What a consumer can see is new: the `x_event` warnings, only on a node that
+carries the key. The suite goes from 1087 to 1100 cases. **This is a security release:** with PyYAML up to 6.0.4,
+the human output of `kg_validate.py` (also under `--spike`), the projection check of `kg_trace.py` and `kg_migrate.py` build base-60 integers,
+and a hostile YAML with long sexagesimal numbers costs quadratic CPU (25.0 s against 1.7 s on a 480 KB graph); the
+pinned PyYAML moves to 6.0.5, which fixes CVE-2026-142207. What to do, by channel: with pip, `pip install -U kg-ssot` brings PyYAML 6.0.5, because the package now
+requires `PyYAML>=6.0.5` (if you pin PyYAML yourself, move the pin to 6.0.5); with the vendor, reinstall the venv
+with `--require-hashes -r vendor/kg-ssot/tools/requirements.txt`; with the image, pull the 4.77.0 one (the one of
+4.76.0 carried 6.0.4); the Claude Desktop extension and the pre-commit hook (`kg-ssot-pre-commit`) install `kg-ssot==4.77.0` and get
+the same floor; the npm
+package does not use PyYAML (its reader is JavaScript, on `ajv` and `yaml`), so nothing changes there. This release declares
+`class: security` (`contract_changed: true`, `verdicts_changed: true`), with that CVE in `advisories`.
+
+### Added
+
+- **Contract v4.37: the external event, `x_event`.** A node profile, on any node, judged only when present, with the
+  names of the CloudEvents 1.0 core context attributes. It is option B of the event-profile decision (sealed on
+  2026-10-30 as «A today, B at the trigger»), brought forward on 2026-12-14 without waiting for the trigger.
+  - **Required:** `id`, `source`, `specversion` and `type`, in text that is not empty. A missing one warns as
+    `form.required.node.x_event.<attribute>`, and an empty one as `form.range.node.x_event.<attribute>`.
+  - **Optional:** `time`, `subject`, `datacontenttype` and `dataschema`, in text that is not empty when present (an
+    empty `subject` warns as `form.range.node.x_event.subject`). `time` is an RFC 3339 date-time in quotes, such as
+    `"2026-10-30T12:00:00Z"`; otherwise it warns as `form.pattern.node.x_event.time`, and without quotes it warns as
+    `yaml.unquoted-date`, the code that already existed.
+  - **`null` is absent.** In the CloudEvents JSON format, `null` means the attribute is not set, so a `null` attribute
+    warns as `form.type.node.x_event.<attribute>`: leave it out instead. An `x_event` that is not a map warns as
+    `form.type.node.x_event`.
+  - **Open, and no duplicate check.** Extension attributes pass. Two nodes with the same `source` and `id` and a
+    different `x_jti` in `provenance` are a legitimate resend (each signed delivery has its own token), and nothing
+    warns.
+  - **Three mapping cares, in the manual.** The payload (`data`, `data_base64`) does not go in the node: keep a pointer
+    (`provenance.locator` or an `x_` key; `dataschema` stays for the schema) and a `sha256` if needed. `source` is
+    never a machine path.
+    `time` is a quoted string.
+  - **What your gate sees.** The SHOULD contract changes, so the gate prints the `· identity` notice once, and
+    `kg_gate.py --update` records the new identity. The new codes look only at the node itself, so they go in
+    `INHERIT_SINCE` (v4.37): on an intact node they are inherited debt, not a regression. Measured on 2026-12-14, no
+    tracked graph of this repository outside the suite, nor of the core at its head of that day, uses `x_event` as a
+    key, so nobody gets new debt today. The JavaScript reader gives the same warnings with no change, because the
+    profile is schema only. The suite gains 13 cases in `latest/form/event/`, the six fixtures pre-registered for the
+    decision, one full event and the six below: it goes from 1087 to 1100 cases.
+  - **Six more fixtures cover the profile in the suite (SAC-1271).** A `time` with no offset, a `time` with a space in
+    place of the `T`, an `x_event` that is not a map, and an empty `source`, `datacontenttype` and `dataschema`, each
+    with the code the reference reader emits. Before them, only the unit tests caught a reader without these checks,
+    so a third-party reader could pass the whole suite without them.
+
+### Changed
+
+- The reference reader's pinned dependencies move to PyYAML 6.0.5 (`tools/requirements.txt`, installed with
+  `--require-hashes`), which fixes the merge-key regressions of 6.0.4 and caps base-60 integer parsing (CVE-2026-142207),
+  and the PyPI package requires `PyYAML>=6.0.5` (it required `>=6.0.2`), so `pip install -U kg-ssot` brings the fix.
+  With 6.0.4, three paths built base-60 integers from untrusted YAML: the human output of `kg_validate.py` on the
+  command line (also under `--spike`), the projection check of `kg_trace.py` (the front matter of a page) and `kg_migrate.py` (its profile
+  file), with quadratic CPU on long sexagesimal numbers (measured: 25.0 s against 1.7 s for a control of the same size,
+  on a 480 KB graph). The gate, the `--format json` output and the MCP server read through the YAML 1.2 core profile
+  and were not exposed. The OCI image of 4.76.0 carried 6.0.4. The conformance suite gives the same result as with
+  6.0.4.
+
 ## [4.76.0] - 2026-12-14
 
 No contract change (it stays v4.36) and no verdict change for any command. The first token of `change.scope` in

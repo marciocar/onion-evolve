@@ -100,7 +100,7 @@ CONTRACT_SHOULD = _ROOT / "spec" / "kg-contract-v4.should.schema.json"
 # A versão do contrato que este leitor julga. Uma regra que só o leitor vê (o perfil YAML, a quebra de linha) não muda
 # os bytes dos schemas sozinha: a higiene cobra que a descrição de um deles declare "No v<versão>", e é isso que
 # move o sha256 que o gate guarda como identidade.
-CONTRACT_VERSION = "4.36"
+CONTRACT_VERSION = "4.37"
 
 
 class Yaml12BoolLoader(yaml.SafeLoader):
@@ -2465,6 +2465,14 @@ PROFILE_HINTS = {
                               "currency, such as \"0.10\" or \"1250.5\", never a bare number: YAML reads 0.10 as a "
                               "binary float. The item has no ceiling of decimal places and is not rounded; rounding "
                               "belongs to billing. price_currency is the ISO 4217 code in capitals, such as BRL.",
+    # v4.37: o evento externo com os nomes do núcleo do CloudEvents 1.0, julgado só quando presente (opção B da
+    # decisão do perfil de evento)
+    ("node", "x_event"): "x_event is an external event with the CloudEvents 1.0 core names (v4.37): id, source, "
+                         "specversion and type are required, non-empty text; time (an RFC 3339 date-time in quotes, "
+                         "such as \"2026-10-30T12:00:00Z\"), subject, datacontenttype and dataschema are optional, "
+                         "non-empty text. Leave an absent attribute out instead of writing null. The payload (data, "
+                         "data_base64) stays out of the node: point to it and hash it if needed. source is any "
+                         "URI-reference, never a machine path.",
     ("edge", "x_confidence"): "x_confidence on an edge is a number from 0 to 1 (v4.11).",
     ("edge", "x_provisional"): "x_provisional on an edge is true or false (v4.11).",
     ("meta", "slug"): "slug is lowercase words joined by hyphens, like my-graph (v4.11).",

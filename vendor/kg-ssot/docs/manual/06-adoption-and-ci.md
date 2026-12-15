@@ -21,7 +21,7 @@ Run this at the root of your repository, with Python 3.12 or later (the floor si
 ```bash
 # 1. bring in the release, by tag, from the public repository
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.76.0 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.77.0 --dest vendor/kg-ssot
 
 # 2. the dependencies in a venv, then the baseline (the gate only measures tracked files: git add first)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -135,7 +135,9 @@ From 4.75.0 on, `spec/release.json` carries a `change` object: the `class` of th
 `contract`, `feature`, `fix`, or `cosmetic`, the highest that applies), whether the contract changed
 (`contract_changed`), whether a verdict may change for the same graph (`verdicts_changed`), the `scope` (the tool and
 the flag or view, such as `kg_audit --view profile xlsx`), and the security `advisories`. A tool that automates the
-update reads it to decide what to do with each tag; the release's CI checks it against the previous tag. A `feature` is
+update reads it to decide what to do with each tag; the release's CI checks it against the previous tag. A `security`
+release fixes a vulnerability that reaches a published artifact, also through a pinned dependency that ships (the
+hashed pin or the image). A `feature` is
 new behavior in a tool that ships, or a new field or value that a consumer reads on a shipped surface (such as the `change`
 object of `spec/release.json` in 4.75.0, or the `release` token of `change.scope` in 4.76.0), with the same contract. The contract
 is compared by the name and the content of its schemas, so a schema byte counts even with the same version. For
@@ -231,6 +233,12 @@ was verified, and a `TRACES_TO` edge to the code or test that implements it. The
   It runs on macOS, Linux, and Windows. On Windows, the store runs since 4.9.1 (in 4.9.0 it did not open there),
   with the path protection described in [chapter 5](05-tools.md). The server runs locally, over stdio, and talks
   to no external service.
+- **An external event that enters the app (since v4.37):** an adapter that records an e-mail, a chat message or a
+  webhook as a node puts the CloudEvents 1.0 core attributes in the profile `x_event`
+  ([chapter 4](04-contract.md#the-external-event-contract-v437)). Three cares: the payload (`data`, `data_base64`)
+  stays out of the node, with a pointer (`provenance.locator` or an `x_` key; `dataschema` stays for the schema) and a
+  `sha256` if needed; `source` is the one the producer gives, never a path of the machine that received the event; and `time` is a quoted string. A
+  resend with the same `source` and `id` is a new node with its own `x_jti` in `provenance`, and nothing warns.
 - **In another language:** there is no ready-made reader beyond Python and JavaScript. Validate through the CLI
   (`kg_validate.py --format json` returns the JSON verdict of `spec/verdict.schema.json`) or through a model, with
   the MCP server (`kg_mcp.py`). Your own reader proves it agrees with the contract by passing the suite
