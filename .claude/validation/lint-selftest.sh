@@ -50226,6 +50226,18 @@ ${want}"; fi
   out="$(bash "${AV}" --core "${d}/core-corr" --members "${d}/m-c.yaml" --releases "${rel}" --tsv 2>/dev/null)" && rc=0 || rc=$?
   if [ "${rc}" -eq 3 ] && grep -q '^a-orfao.*NÃO-MEDIDO' <<< "${out}"; then record_pass "adopter-versions: (a13) objeto do pin corrompido ⇒ NÃO-MEDIDO e rc 3"
   else record_fail "adopter-versions: (a13) objeto corrompido" "rc=${rc} ${out}"; fi
+  # (a14) objeto de um commit da história apagado: o rev-parse sai rc 1, como em "não existe" ⇒ rc 3, nunca «fora»
+  cp -r "${ODV_CORE}" "${d}/core-apag"; rm -f "${d}/core-apag/.git/objects/${ODV_C5:0:2}/${ODV_C5:2}"
+  _odv_members "${d}/m-g.yaml" "a-depois|adopter|hub||${d}/a-depois"
+  out="$(bash "${AV}" --core "${d}/core-apag" --members "${d}/m-g.yaml" --releases "${rel}" --tsv 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 3 ] && ! grep -q 'pin-fora' <<< "${out}"; then record_pass "adopter-versions: (a14) objeto da história apagado no core ⇒ NÃO MEDIDO (rc 3)"
+  else record_fail "adopter-versions: (a14) objeto apagado" "rc=${rc} ${out}"; fi
+  # (a15) carimbo somente-leitura não estraga a leitura do adotante seguinte
+  _st "${d}/a-ro" "${ODV_C4:0:12}" adopted; chmod 444 "${d}/a-ro/.claude/.onion-version"
+  _odv_members "${d}/m-ro.yaml" "a-ro|adopter|standalone||${d}/a-ro" "a-depois|adopter|hub||${d}/a-depois"
+  out="$(bash "${AV}" --core "${ODV_CORE}" --members "${d}/m-ro.yaml" --releases "${rel}" --tsv 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 0 ] && grep -q '^a-depois.*onion-v1.1.0-1-g' <<< "${out}"; then record_pass "adopter-versions: (a15) carimbo 0444 ⇒ o adotante seguinte segue medido"
+  else record_fail "adopter-versions: (a15) carimbo 0444" "rc=${rc} ${out}"; fi
   # (a11) local_path com espaço: o parser do registro corta, e o medidor diz que não mediu
   _st "${d}/a b" "${ODV_C4:0:12}" adopted; _odv_members "${d}/m-e.yaml" "a-espaco|adopter|standalone||${d}/a b"
   out="$(bash "${AV}" --core "${ODV_CORE}" --members "${d}/m-e.yaml" --releases "${rel}" --tsv 2>/dev/null)" && rc=0 || rc=$?
