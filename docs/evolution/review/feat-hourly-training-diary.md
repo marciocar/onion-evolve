@@ -2,7 +2,8 @@
 branch: feat/hourly-training-diary
 pr: pendente
 date: 2026-12-14
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: e24c6888dfb0051d231d04e5ef702cbfe77f6d0a94efc3c602380e1bf90cc9ab
+reviewed_code_sha256: b8193fed8c87da4775df0ba722f93a88356f651cff2562e85458dca14cd6051f
 reviewed_head: 883e9777f
 findings_total: 15
 findings_real: 15
