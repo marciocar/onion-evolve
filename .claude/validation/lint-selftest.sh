@@ -72093,13 +72093,19 @@ I = [('SAC-951', '[core] pequeno', 'unstarted', 2, 1), ('SAC-952', '[core] grand
      ('SAC-954', '[core] maior, em andamento', 'started', 13, 1), ('SAC-955', '[nobody9] de outro dono', 'unstarted', 21, 1)]
 json.dump({'issues': [{'identifier': i, 'title': t, 'state': {'name': st, 'type': st}, 'estimate': e, 'priority': p} for i, t, st, e, p in I]},
           open(sys.argv[1] + '/issues-core.json', 'w'))
+def w(name, I):
+    json.dump({'issues': [dict({'identifier': i, 'title': t, 'state': {'name': 'unstarted', 'type': 'unstarted'}, 'priority': p}, **({} if e is None else {'estimate': e}))
+                          for i, t, e, p in I]}, open(sys.argv[1] + '/' + name, 'w'))
+w('issues-disp.json', [('SAC-961', '[core/beta] despachado nesta batida', 13, 1), ('SAC-962', '[core] o seguinte', 5, 2)])
+w('issues-tie.json', [('SAC-971', '[core] mesmo estimate, P3', 5, 3), ('SAC-972', '[core] mesmo estimate, P1', 5, 1)])
+w('issues-noest.json', [('SAC-981', '[core] sem estimate, P1', None, 1), ('SAC-982', '[core] estimate 1, P4', 1, 4)])
 BP_DR
   # _bpdr <medidor> <histórico> [args…]: o histórico é «delta:load[:total:steal]» separado por espaço (delta em s até o NOW).
   #   Env: BP_DRST (o estado; padrão um novo), BP_ROUTE (a linha de rota), BP_LOAD, BP_PSTAT, BP_PRQ, BP_LEASE, BP_DC.
   _bpdr() { local w="$1" h="$2" st="${BP_DRST:-${sb}/st-dr-$(date +%N)}" x d l t s; shift 2; mkdir -p "${st}"
     for x in ${h}; do IFS=: read -r d l t s <<< "${x}"; printf '%s\t%s\t%s\t%s\n' "$(( NOW + d ))" "${l}" "${t:--}" "${s:--}" >> "${st}/load-history.tsv"; done
     [ -z "${BP_ROUTE:-}" ] || printf '# rótulo\tendereço\n%s\n' "${BP_ROUTE}" > "${st}/offload-routes.tsv"
-    BP_STATE="${st}" BP_TM="${bl}/tm.sh" BP_ISSUES="${dr}/issues-core.json" BP_DC="${BP_DC-${dr}/dc-calm}" _bpr "${w}" "$@"; }
+    BP_STATE="${st}" BP_TM="${bl}/tm.sh" BP_ISSUES="${BP_DRISS:-${dr}/issues-core.json}" BP_DC="${BP_DC-${dr}/dc-calm}" _bpr "${w}" "$@"; }
   # (dh1) o histórico nasce 0600, guarda as últimas 200 batidas, e a linha torta vira UMA lacuna com o pulso rc 0
   _bp_dh1() { local st="${sb}/st-dh1-$(date +%N)" a rc n; mkdir -p "${st}"
     seq 250 | awk -v n="${NOW}" '{ printf "%d\t1\t-\t-\n", n - (251 - $1) * 600 }' > "${st}/load-history.tsv"; printf 'lixo torto\n' >> "${st}/load-history.tsv"
@@ -72196,6 +72202,30 @@ BP_DR
     grep -q "^drain${T}" <<< "${a}" && grep -q "^warn${T}.*OFFLOAD sem rota declarada (.*offload-routes.tsv)" <<< "${a}" && ! grep -q "^offload${T}" <<< "${a}" \
       && [ -f "${st}/last-pulse-sid-beta.tsv" ] && ! grep -qs "^offload${T}" "${st}/last-pulse-sid-beta.tsv"; }
   _bpcase "(dof4) sem rota: «OFFLOAD sem rota declarada», sem ação nem carimbo" "    if _route is None:" "    if False:" _bp_dof4
+  # (dof5) o card que a MESMA batida despachou não vai ao OFFLOAD: vai o seguinte (RESUME 20, carga 15: despacha e drena)
+  _bp_dof5() { local a; a="$(ONION_LOAD_RESUME=20 BP_DRISS="${dr}/issues-disp.json" BP_ROUTE="notebook${T}nb" BP_LOAD="${dr}/load-15" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:15" --tsv --self sid-beta)"
+    BP_WHY="$(grep -E '^(dispatch|offload|drain|warn.*OFFLOAD)' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |')"
+    grep -q "^dispatch${T}SAC-961${T}" <<< "${a}" && grep -q "^drain${T}" <<< "${a}" && grep -q "^offload${T}SAC-962${T}" <<< "${a}"; }
+  _bpcase "(dof5) card despachado na mesma batida fica fora do OFFLOAD" "            _why = 'despachado ou escalado nesta batida' if cid in _acted else _off_busy(cid)" "            _why = _off_busy(cid)" _bp_dof5
+  # (dof6) desempate: o mesmo estimate cai na prioridade (P1 vence P3); card sem estimate perde para o que tem
+  _bp_dof6() { local a b; a="$(BP_DRISS="${dr}/issues-tie.json" BP_ROUTE="notebook${T}nb" BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"
+    b="$(BP_DRISS="${dr}/issues-noest.json" BP_ROUTE="notebook${T}nb" BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"
+    BP_WHY="empate: $(grep '^offload' <<< "${a}" | cut -f2) · sem estimate: $(grep '^offload' <<< "${b}" | cut -f2)"
+    grep -q "^offload${T}SAC-972${T}" <<< "${a}" && grep -q "^offload${T}SAC-982${T}" <<< "${b}"; }
+  _bpcase "(dof6) mesmo estimate: vence a prioridade" "(-CARD_EST.get(c[0], -1), CARD_PRIO.get(c[0], 0) or 9, c[0])" "(-CARD_EST.get(c[0], -1), c[0])" _bp_dof6
+  _bpcase "(dof6b) card sem estimate perde para o que tem" "(-CARD_EST.get(c[0], -1)," "(-CARD_EST.get(c[0], 99)," _bp_dof6
+  # (dof7) duas rotas: vale a 1ª; comentário só em linha inteira (o «#ops» do endereço fica)
+  _bp_dof7() { local a; a="$(BP_ROUTE="notebook${T}#ops
+vps2${T}vps-2" BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"
+    BP_WHY="$(grep -E '^(offload|warn.*OFFLOAD)' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |')"
+    grep -q "^offload${T}SAC-952${T}notebook${T}#ops${T}" <<< "${a}"; }
+  _bpcase "(dof7) duas rotas: vale a 1ª" "if len(_rf) >= 2 and _rf[0] and _rf[1]: _route = (_rf[0], _rf[1]); break" "if len(_rf) >= 2 and _rf[0] and _rf[1]: _route = (_rf[0], _rf[1])" _bp_dof7
+  _bpcase "(dof7b) «#» depois do TAB é endereço, não comentário" "            if re.match(r'^\s*#', _ln): continue" "            _ln = re.sub(r'(^|\s)#.*', '', _ln)" _bp_dof7
+  # (dfh) a cabeça da fila com pr-ready rc 2 (não medi): não conta como fila parada, e há lacuna
+  printf '1811\t2\tFALTA carga 31 no teto (18) — cura: espere\n' > "${dr}/head-rc2"
+  _bp_dfh() { local a; a="$(BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-rc2" _bpdr "$1" "-600:20" --tsv)"; BP_WHY="$(grep -E '^(drain|gap)' <<< "${a}" | tr '\t\n' ' |')"
+    ! grep -q "^drain${T}" <<< "${a}" && grep -q "^gap${T}.*cabeça da fila NÃO MEDIDA" <<< "${a}"; }
+  _bpcase "(dfh) cabeça com pr-ready rc 2 não é fila parada e vira lacuna" "        if _hf[1] in ('0', '1') and" "        if _hf[1] in ('0', '1', '2') and" _bp_dfh
   # (d15) a tarde de 15/12: carga 20→31 em batidas de 10 min, a cabeça com «FALTA carga», rota notebook. O pulso emite
   #       DRENAR e OFFLOAD no topo, o --quiet com o sha igual não cala, e o hook de fim de turno barra o turno que só relata.
   _bp_d15() { local st="${sb}/st-d15-$(date +%N)" h="-3000:20 -2400:22 -1800:25 -1200:27 -600:29" m sha q rc=0
@@ -72542,7 +72572,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     [ "${a}" = 0 ] && [ "${b}" = 2 ] && [ "${c}" = 0 ]; }
   _sgcase "(d2) SendMessage a uma sessão cumpre o DRENAR" "    _drained = any(n == 'SendMessage' and _i not in failed and cmd.strip() for n, cmd, _i in tools) or _any_note" "    _drained = _any_note" _sgd2
   _sgcase "(d2b) SendMessage que falhou não cumpre o DRENAR" "n == 'SendMessage' and _i not in failed and cmd.strip() for" "n == 'SendMessage' and cmd.strip() for" _sgd2
-  _sgcase "(d2c) tm.sh comment.add em card cumpre o DRENAR" "_any_note = any(n == 'Bash' and _i not in failed and 'tm.sh' in cmd and" "_any_note = any(False and" _sgd2
+  _sgcase "(d2c) tm.sh comment.add em card cumpre o DRENAR" "_any_note = any(n == 'Bash' and _i not in failed and _first_tok" "_any_note = any(False and _first_tok" _sgd2
   # (o1) OFFLOAD: só relatar barra; SendMessage ao endereço exato (ou com o [ref]) cumpre; a outra sessão não; o registro
   #      no próprio card cumpre, em outro card (SAC-9521) não
   _sgo1() { _sgoff; local a b c e f g; a="$(_sgrun "$1" esc_none)"; grep -q 'exigiu OFFLOAD do card SAC-952 para «notebook» (nb-addr)' "${d}/out" || a="sem-msg"
@@ -72563,6 +72593,16 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgtx loop_notefail "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["BashFail","bash .claude/utils/task-manager/tm.sh comment.add SAC-901 \"não despacho\""]]'
   _sgdn3() { _sgstamp "${NOW}"; local a b; a="$(_sgrun "$1" loop_notefail)"; b="$(_sgrun "$1" loop_note)"; SG_WHY="tm.sh falho ${a} · tm.sh ok ${b}"; [ "${a}" = 2 ] && [ "${b}" = 0 ]; }
   _sgcase "(dn3) tm.sh que falhou não cumpre o DESPACHAR; o que deu certo cumpre" "    noted = any(n == 'Bash' and _i not in failed and" "    noted = any(n == 'Bash' and" _sgdn3
+  # (dn4) o registro do DRENAR é `tm.sh comment.add <CARD>`: status.transition não cumpre, grep do texto não cumpre
+  _sgtx dr_trans "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","bash .claude/utils/task-manager/tm.sh status.transition SAC-777 started"]]'
+  _sgtx dr_grep "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","grep -n \"tm.sh comment.add SAC-777\" docs/x.md"]]'
+  _sgdn4() { _sgdrain; local a b c; a="$(_sgrun "$1" dr_trans)"; b="$(_sgrun "$1" dr_grep)"; c="$(_sgrun "$1" dr_note)"; SG_WHY="status.transition ${a} · grep ${b} · comment.add ${c}"
+    [ "${a}" = 2 ] && [ "${b}" = 2 ] && [ "${c}" = 0 ]; }
+  _sgcase "(dn4) status.transition não cumpre o DRENAR" "_DRAIN_NOTE_RE = r'tm\.sh\s+comment\.add\s+" "_DRAIN_NOTE_RE = r'tm\.sh\s+(?:comment\.add|status\.transition)\s+" _sgdn4
+  _sgcase "(dn4b) grep do texto não cumpre o DRENAR" "_first_tok(cmd) not in _READ_ONLY and" "" _sgdn4
+  # (dn5) carimbo de turno ANTERIOR com drain e offload não barra o turno de agora
+  _sgdn5() { printf 'pulse\t%s\tabc\ndrain\t31\t50\noffload\tSAC-952\tnotebook\tnb-addr\n' "$(( NOW - 3600 ))" > "${d}/st/last-pulse-S1.tsv"; local rc; rc="$(_sgrun "$1" plain)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sgcase "(dn5) drain/offload de um turno anterior não barra o turno de agora" "if pe is not None and pe >= int(t0):" "if pe is not None:" _sgdn5
   # (s8) anti-laço com teto: o mesmo turno barra 3 vezes e na 4ª sai dizendo
   _sg8() { _sgstamp none; local a b c e; a="$(_sgrun "$1" loop_gh)"; b="$(_sgrun "$1" loop_gh true)"; c="$(_sgrun "$1" loop_gh true)"; e="$(_sgrun "$1" loop_gh true)"
     SG_WHY="${a} ${b} ${c} ${e}"; [ "${a}${b}${c}" = 222 ] && [ "${e}" = 0 ] && grep -q 'teto anti-laço' "${d}/out"; }
@@ -72575,7 +72615,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   if [ "${ri}" = 0 ]; then record_pass "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json"
   else record_fail "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json" "o hook não está em hooks.Stop"; fi
   _prove_mutation "baton-stop-guard: (s9) registro (MUT: nome trocado)" "${d}/s.json" "${d}/sm.json" "${ri}" "${rm_}"
-  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _sgdrain _sgoff _sgd1 _sgd2 _sgo1 _sgdn1 _sgdn2 _sgdn3 _c_sgreg
+  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _sgdrain _sgoff _sgd1 _sgd2 _sgo1 _sgdn1 _sgdn2 _sgdn3 _sgdn4 _sgdn5 _c_sgreg
   rm -rf "${d}"
 }
 _family run_baton_stop_guard_selftests

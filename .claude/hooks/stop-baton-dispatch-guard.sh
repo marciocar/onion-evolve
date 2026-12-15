@@ -17,7 +17,8 @@
 #   (3) o carimbo deste turno subiu um card na ESCADA (SAC-599: ESCALATE_PEER ou ESCALATE_NEW_SESSION) e o turno não
 #       mandou a mensagem à par, não abriu a sessão nem registrou no card;
 #   (4) o carimbo deste turno exigiu DRENAR (SAC-1293: carga alta e fila parada) e o turno não mandou SendMessage
-#       não-falho a nenhuma sessão nem registrou, sem erro, em card nenhum (`tm.sh comment.add|status.transition`);
+#       não-falho a nenhuma sessão nem comentou, sem erro, num card (`tm.sh comment.add <CARD>`; grep/cat/sed/rg/echo não
+#       contam, nem status.transition);
 #   (5) o carimbo deste turno exigiu OFFLOAD (o card [core] para a rota declarada) e o turno não mandou SendMessage
 #       não-falho ao ENDEREÇO da rota (exato, ou com o « [ref]» que a ferramenta pede) nem registrou no próprio card.
 #   LIMITE DA v1 (declarado): o DRENAR se cumpre com mensagem a QUALQUER sessão, porque o hook só vê o destinatário. A
@@ -183,7 +184,14 @@ for cls_, card, target in esc:
                        f'por que não (`bash .claude/utils/task-manager/tm.sh comment.add {card} "não escalo porque …"`)')
 # (4) DRENAR (SAC-1293): carga alta e fila parada. Cumpre com SendMessage não-falho a qualquer sessão (o pedido de segurar
 # trabalho pesado) ou com o registro em card (por que não drenou). LIMITE DA v1: qualquer destinatário serve.
-_any_note = any(n == 'Bash' and _i not in failed and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd) for n, cmd, _i in tools)
+# o registro do DRENAR é um COMENTÁRIO num card (`tm.sh comment.add <CARD>`): transição de estado não diz por que não
+# drenou, e um comando que só LÊ o texto (grep, cat, sed, rg, echo no 1º token) não registra nada (pré-PR do SAC-1293)
+_DRAIN_NOTE_RE = r'tm\.sh\s+comment\.add\s+[A-Za-z][A-Za-z0-9]*-\d+(?![A-Za-z0-9_-])'
+_READ_ONLY = ('grep', 'cat', 'sed', 'rg', 'echo')
+def _first_tok(cmd):
+    t = cmd.strip().split()
+    return os.path.basename(t[0]) if t else ''
+_any_note = any(n == 'Bash' and _i not in failed and _first_tok(cmd) not in _READ_ONLY and re.search(_DRAIN_NOTE_RE, cmd) for n, cmd, _i in tools)
 if drain:
     _drained = any(n == 'SendMessage' and _i not in failed and cmd.strip() for n, cmd, _i in tools) or _any_note
     if not _drained:

@@ -155,11 +155,13 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
 2. Saiu linha `DESPACHAR: <card> …`: a sessão **despacha no mesmo turno** (abre o agente nomeado para o card) ou
    **registra no card por que não despacha** (`bash .claude/utils/task-manager/tm.sh comment.add <card> "não despacho
    porque …"`). Calar não é opção.
-3. **DRENAR e OFFLOAD (SAC-1293, 2026-12-15).** Saiu `DRENAR: carga N há M min · fila parada (…)` (carga alta em duas
-   batidas, ou há 30 min, e a fila de PRs parada por carga): no **mesmo turno**, mande às sessões que carregam a máquina
-   que segurem trabalho pesado (SendMessage), ou registre num card por que não drenou (`tm.sh comment.add <card> "não
-   drenei porque …"`). Saiu também `OFFLOAD: <card> «…» → <rótulo> (<endereço>)`: mande o card inteiro à rota
-   (SendMessage para o endereço), ou registre no card por que não. As rotas vêm de
+3. **DRENAR e OFFLOAD (SAC-1293, 2026-12-15).** Saiu `DRENAR: carga N há M min · fila parada (…)` (carga ≥
+   `BATON_DRAIN_LOAD` sustentada ≥ `BATON_DRAIN_MIN_S` (300 s), com buraco ≤ `BATON_DRAIN_GAP_S` (1200 s) entre batidas, e
+   a fila de PRs parada por carga): no **mesmo turno**, mande às sessões que carregam a máquina que segurem trabalho
+   pesado (SendMessage), ou comente num card por que não drenou (`tm.sh comment.add <card> "não drenei porque …"`;
+   transição de estado e comando que só lê o texto não contam). Saiu também `OFFLOAD: <card> «…» → <rótulo> (<endereço>)`: mande o card inteiro à rota
+   (SendMessage para o endereço), ou registre no card por que não. O card despachado ou escalado na mesma batida não vai
+   ao OFFLOAD. As rotas vêm de
    `~/.local/state/onion/baton/offload-routes.tsv` (`rótulo⇥endereço`); sem rota, o pulso só avisa. Roubo de CPU acima de
    50% na linha DRENAR diz que a alavanca é o OFFLOAD. O hook do item 4 cobra os dois (LIMITE da v1: o DRENAR se cumpre
    com mensagem a qualquer sessão).
@@ -217,6 +219,19 @@ Em `~/.local/state/onion/baton/` (ou `BATON_STATE_DIR`), fora do repo, por usuá
   ordem; vencido não vale e o pulso diz. É o maestro (ou a sessão a pedido dele) quem escreve a linha.
 - `owners.tsv` — `id|nome|cwd<TAB>rótulo`, quando o rótulo derivado (nome, pasta, pasta sem `onion-`, `core` para o
   checkout da fonte) não casa o `owner:` dos grafos. O pulso lista a fila sem sessão casada justamente para isso.
+- `offload-routes.tsv` (SAC-1293) — `rótulo<TAB>endereço`, uma rota por linha (`#` comenta só a linha inteira), declarado
+  pelo maestro. O OFFLOAD usa a 1ª; sem o arquivo, o pulso diz «OFFLOAD sem rota declarada» e não exige nada.
+
+Gravados pelo próprio pulso, para o DRENAR (SAC-1293), no mesmo diretório e em 0600:
+
+- `load-history.tsv` — `epoch<TAB>load1<TAB>cpu_total<TAB>cpu_steal`, uma linha por batida, as últimas 200. Linha torta
+  vira lacuna. Duas sessões gravando ao mesmo tempo podem perder uma linha (a última regravação vence).
+- `pr-head.*.tsv` — o cache da cabeça da fila (`ops/pr-queue.sh head` + `ops/pr-ready.sh`) (core-only), por
+  `BATON_PR_QUEUE_TTL` (600 s). Só a medida com rc 0 ou 1 do pr-ready vai ao cache.
+
+Variáveis do DRENAR: `BATON_DRAIN_LOAD` (limiar, 15), `BATON_DRAIN_MIN_S` (duração mínima, 300) e `BATON_DRAIN_GAP_S`
+(buraco máximo entre batidas, 1200) são configuração. `BATON_PROCSTAT` (o `/proc/stat` do roubo de CPU) e
+`BATON_PRQ_HEAD_FILE` (a cabeça da fila pronta) são só da bancada, e o pulso declara o override quando estão ativas.
 
 ## Fase 2 (construída em 2026-11-21) — a oferta e a medida (peça 5)
 

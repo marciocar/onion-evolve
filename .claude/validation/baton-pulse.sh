@@ -6,7 +6,8 @@
 # e, no /loop, «tem sessão parada com trabalho pronto?». Pedido do maestro em 2026-11-12: «as sessões ficam ociosas
 # esperando algo mas poderiam tocar outras tarefas que são necessárias, e a batuta serviria para isso».
 # É o NÍVEL 0 da escada selada (D_AUTOMATION_LEVELS_0_TO_2_SCHEDULED_1111): MEDE, LÊ e, desde a fase 2, OFERTA (informa
-# o card pronto; não despacha). Não grava grafo, não manda mensagem. Grava só o cache curto do backlog, o cache do parse dos
+# o card pronto; não despacha). Não grava grafo, não manda mensagem. Grava só o cache curto do backlog, o histórico de carga
+# (<state>/load-history.tsv) e o cache da cabeça da fila (<state>/pr-head.*.tsv) do DRENAR (SAC-1293), o cache do parse dos
 # transcripts de subagente (<state>/agent-parse-cache.json), com --record o TSV de pulsos e, com --snapshot, o retrato
 # (<state>/pulse-latest.tsv, pulse-latest.meta, pulse-last-fail.meta), todos fora do repo. Com --diary (SAC-1261), o
 # diary-beat.sh (ao lado) grava o diário de hora em hora a partir do --tsv DESTE pulso, num grafo por mês fora do repo. Quem pergunta às sessões é a sessão que roda o /meta:baton (SendMessage), nunca este script.
@@ -626,9 +627,15 @@ elif [ -n "${LOAD1}" ] && [ "${NOGH}" != 1 ] && LC_ALL=C awk -v l="${LOAD1}" -v 
           _ro="$(cd "${REPO}" && timeout 120 bash "${_ptop}/ops/pr-ready.sh" "${_hn}" 2>/dev/null)"; _rrc=$?   # (core-only)
           printf '%s\t%s\t%s\n' "${_hn}" "${_rrc}" "$(sed -n 's/\t/ /g; /^FALTA/p' <<< "${_ro}" | paste -sd'|' -)" > "${TMPD}/prq-head.tsv"
         fi
-        PRQ_HEAD="${TMPD}/prq-head.tsv"; PRQ_SRC="ops/pr-queue.sh head + ops/pr-ready.sh"   # (core-only)
-        # só o que foi medido vai ao cache (pr-ready rc 2 é «não medi»)
-        case "${_rrc}" in 0|1) mkdir -p "${_bsd}" 2>/dev/null && (umask 077; cp "${PRQ_HEAD}" "${_phc}.tmp.$$") 2>/dev/null && mv -f "${_phc}.tmp.$$" "${_phc}" 2>/dev/null ;; esac
+        PRQ_HEAD="${TMPD}/prq-head.tsv"
+        # só o que foi medido (pr-ready rc 0 ou 1) se declara medido e vai ao cache; rc 2 (não medi) ou 124 (teto) é NÃO MEDIDA.
+        # chmod explícito: a ACL padrão do diretório vence o umask (o mesmo do cache do backlog)
+        case "${_rrc}" in
+          0|1) PRQ_SRC="ops/pr-queue.sh head + ops/pr-ready.sh"   # (core-only)
+               mkdir -p "${_bsd}" 2>/dev/null && (umask 077; cp "${PRQ_HEAD}" "${_phc}.tmp.$$") 2>/dev/null \
+                 && chmod 600 "${_phc}.tmp.$$" 2>/dev/null && mv -f "${_phc}.tmp.$$" "${_phc}" 2>/dev/null ;;
+          *) PRQ_SRC="NÃO MEDIDA: ops/pr-ready.sh rc ${_rrc}" ;;   # (core-only)
+        esac
       else PRQ_SRC="falhou: ops/pr-queue.sh head (rc ${_hrc})"; fi
     fi
   fi
@@ -1935,6 +1942,8 @@ try:
 except OSError: pass
 if lease_tickets: q_sig.append(f'{lease_tickets} bilhete(s) do lease')
 DRAIN = None   # (load1, minutos, sinais, roubo %)
+if drain_high and prq_head and not head_measured:
+    gaps.append('cabeça da fila NÃO MEDIDA (pr-ready sem rc 0 ou 1): ela não conta como fila parada')
 if drain_high:
     if not (prs_measured or head_measured):
         gaps.append('DRENAR NÃO MEDIDO: carga alta, mas a fila parada não foi medida (sem PRs do censo e sem a cabeça da fila); sem linha de ação')
@@ -1949,7 +1958,8 @@ if DRAIN:
     _route = None
     try:
         for _ln in open(routes_p, encoding='utf-8', errors='replace'):
-            _ln = re.sub(r'(^|\s)#.*$', '', _ln.rstrip('\n')); _rf = [x.strip() for x in _ln.split('\t')]
+            if re.match(r'^\s*#', _ln): continue   # comentário só em linha inteira: «#ops» depois do TAB é endereço
+            _rf = [x.strip() for x in _ln.rstrip('\n').split('\t')]
             if len(_rf) >= 2 and _rf[0] and _rf[1]: _route = (_rf[0], _rf[1]); break
     except FileNotFoundError: pass
     except OSError as e: gaps.append(f'rotas do OFFLOAD ilegíveis ({tilde(routes_p)}): {e}')
@@ -1976,8 +1986,9 @@ if DRAIN:
             if _num and re.search(r'(?<![a-z0-9])' + re.escape(_pre) + r'-?' + re.escape(_num) + r'(?![0-9])', _wt_txt): return 'worktree'
             return ''
         _cands, _out = [], []
+        _acted = {o[2] for o in DISPATCH} | {x[1] for x in LADDER_ACT}   # o que esta batida já despachou ou escalou
         for cid, title in BACKLOG.get('core', []):
-            _why = _off_busy(cid)
+            _why = 'despachado ou escalado nesta batida' if cid in _acted else _off_busy(cid)
             if _why: _out.append(f'{cid} ({_why})')
             else: _cands.append((cid, title))
         _cands.sort(key=lambda c: (-CARD_EST.get(c[0], -1), CARD_PRIO.get(c[0], 0) or 9, c[0]))
