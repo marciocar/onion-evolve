@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1626 itens abertos** em 201 grafo(s) com aberto (de 262 no escopo) · 190 grupo(s), agrupados por `owner:` (85 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1628 itens abertos** em 202 grafo(s) com aberto (de 263 no escopo) · 191 grupo(s), agrupados por `owner:` (85 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -2372,6 +2372,13 @@
 | 4.8 | `C_TETO_NAO_JULGA_MEDICAO` | stop-superacao-2026-12 | TETO: a guarda cobra que as opções EXISTAM, não que tenham sido medidas, nem que tenham recomendação. Olha só a última resp |
 | 4.2 | `C_TETO_LEXICO_SINONIMOS` | stop-superacao-2026-12 | TETO: a guarda é léxica. Não vê o defeito dito com outras palavras («o problema é», «não presta», «falha» no sentido d |
 | 2.8 | `C_FALSO_POSITIVO_RESIDUAL` | stop-superacao-2026-12 | Falso positivo residual de 0,22% dos turnos, numa única semana do core: o custo é um re-turno em que a sessão diz a cura com um |
+
+## transcript-search-2026-12 — 2 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 4.8 | `C_TETO_DA_TRAVA_DE_TRANSCRITOS_1214` | transcript-search-2026-12 | a trava não vê script em arquivo, outra linguagem, comando ou alvo em variável, find · xargs grep, zgrep, git grep, leitor que |
+| 3.6 | `C_ORFAO_DA_TAREFA_DE_FUNDO_E_DO_HARNESS_1214` | transcript-search-2026-12 | a tarefa de fundo do Claude Code deixar o filho vivo quando estoura é comportamento do harness: limite declarado, fora do alcance |
 
 ## cortex-2026-10 — 5 item(ns)
 
