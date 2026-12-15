@@ -300,7 +300,7 @@ version: onion-vX.Y.Z-N-g<sha12>  # OPCIONAL — rótulo derivado do pin (SAC-12
 O **`version:`** é a versão legível do pin no estilo `git describe --long`: `onion-vX.Y.Z-N-g<sha12>`, com N
 commits depois da release (N=0 quando o pin é o dela). A forma é sempre longa: sem o `<sha12>` o escritor
 não teria como conferir que a versão nomeia aquele pin. Quem a calcula é o core; o adotante a
-recebe pronta (`write-stamp.sh --version`), e o escritor recusa versão cujo `<sha>` não seja o do pin. Num
+recebe pronta (`write-stamp.sh --derive-version`, que chama o derivador da fonte), e o escritor recusa versão cujo `<sha>` não seja o do pin. Num
 `--update` sem versão nova, a antiga só fica se o pin não mudou. Nenhuma guarda lê este campo: quem decide é
 o pin.
 

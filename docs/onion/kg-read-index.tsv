@@ -775,6 +775,7 @@
 .claude/validation/lint-selftest.sh	E_SELFTEST	docs/onion/graph/arandek-adoption-dogfood-2026-07.kg.yaml
 .claude/validation/lint-selftest.sh	E_SEMAFORO_DA_MAQUINA_MEDIDO_2026_10_13	docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml
 .claude/validation/lint-selftest.sh	E_UNION_APAGA_EDICAO_DA_MESMA_LINHA	docs/evolution/research/selftest-family-merge-2026-10/selftest-family-merge-2026-10.kg.yaml
+.claude/validation/lint-selftest.sh	E_VERSAO_DO_ADOTANTE_NA_BANCADA	docs/onion/graph/door-role-parity-2026-09.kg.yaml
 .claude/validation/lint-selftest.sh	E_VERSIONAMENTO_NA_BANCADA	docs/onion/graph/door-role-parity-2026-09.kg.yaml
 .claude/validation/lint-selftest.sh	E_VINTE_E_SEIS_CASOS_SEIS_MUTANTES_MORDEM	docs/evolution/research/guard-protected-branch-2026-10/protected-branch-2026-10.kg.yaml
 .claude/validation/lint-selftest.sh	E_minha_guarda_deu_fail_open	docs/evolution/research/onion-refinaria-2026-08/onion-refinaria-2026-08.kg.yaml
@@ -2886,6 +2887,7 @@ docs/technical-context/04-workflow/architecture-challenges.md	F_CHALLENGES	docs/
 docs/technical-context/04-workflow/contributing.md	F_CONTRIB	docs/onion/graph/technical-context-core-2026-07.kg.yaml
 docs/technical-context/04-workflow/contributing.md	Q_ORCAMENTO_DE_CI_MEDIDO_CONTRA_ARTEFATO_41PCT_MENOR	docs/onion/graph/context-freshness-2026-08-12.kg.yaml
 docs/technical-context/index.md	F_INDEX	docs/onion/graph/technical-context-core-2026-07.kg.yaml
+ops/adopter-versions.sh	E_VERSAO_DOS_ADOTANTES_MEDIDA_1215	docs/onion/graph/door-role-parity-2026-09.kg.yaml
 ops/audit-adopters-registry.sh	E_METADE_DO_PARQUE_FORA_DO_REGISTRO_DA_FEDERACAO	docs/evolution/research/passada-adversarial-2026-09/passada-adversarial-2026-09.kg.yaml
 ops/bridge-auth/gokapi-oidc-provision.sh	D_GOKAPI_OIDC_BY_API_2026_11	docs/onion/graph/m2-bridge-logto-2026-07.kg.yaml
 ops/bridge-auth/logto-mapi.sh	E_TEST_FALLBACK_READ_REAL_MDEF_SECRET_2026_11	docs/onion/graph/m2-bridge-logto-2026-07.kg.yaml

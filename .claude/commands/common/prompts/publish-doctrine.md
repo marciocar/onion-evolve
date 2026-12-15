@@ -121,7 +121,7 @@ Decisão do maestro de 2026-10-11 (nó `D_VERSIONAR_AS_PORTAS_POR_RELEASE`, por 
   `/meta:co-announce`, não pelo changelog da porta.
 - **A versão do adotante é a derivada do pin dele** (SAC-1285, 2026-12-15). O core a calcula com o
   `ops/onion-describe.sh` (core-only), lendo as releases nas tags das portas (o `source_commit` do
-  carimbo de cada tag), e o `/meta:adopt` a passa pronta ao `write-stamp.sh --version`, que grava
+  carimbo de cada tag), e o `/meta:adopt` a pede por `write-stamp.sh --derive-version`, que a confere contra o pin e grava
   `version:` no carimbo do adotante. A âncora é a release de **maior** versão cujo pin é ancestral do
   `source_commit` (cunhagem nossa: o `git describe` usa a tag mais próxima, lida localmente). Sem
   release ancestral, o campo não sai, porque nada de número sem release. Porta ilegível dá NÃO MEDIDO,

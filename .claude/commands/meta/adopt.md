@@ -411,8 +411,7 @@ PREV="<pin anterior | vazio na 1ª adoção>"
 BR="<branch do commit: onion/adopt (adoção) | \$UPDATE_BR = chore/onion-update-<pin> (update — o merge de onion/vendor cai nela)>"
 
 INTEGRATION_BRANCH="<a integração do alvo: main | develop | …>"
-GUARD_LINE="<a linha \`adopter-guard: …\` do passo (0.6), inteira>"
-VERSION_LINE="<o que veio depois de \"versão do Onion → \" no bloco do carimbo, inteiro>"
+GUARD_LINE="<a linha \`adopter-guard: …\` do passo (0.6), inteira>"; VERSION_LINE="<o que o write-stamp.sh imprimiu depois de \`versão do Onion → \`, inteiro>"
 VENDOR_LINE="<no --update, a linha \"onion/vendor remota …\" do vendor-branch.sh, inteira; vazio na adoção>"
 SETTINGS_BEFORE="<no --update, \$CORE_ROOT/.claude/sessions/adopt-<slug>/settings-before.json (a foto de antes do merge); vazio na adoção>"
 
@@ -432,8 +431,7 @@ rc=$?; [ "$rc" -eq 4 ] && { echo "PARE (emissor rc 4)" >&2; exit 4; }   # o PARE
 
 O que o helper põe em cada seção (o desenho e os rc no cabeçalho dele): **Arquivos aplicados** = o
 `applied-delta.sh` medido NO ALVO (faz o `fetch` da integração antes; rc 3 = NÃO MEDIDO, nunca o delta da
-fonte) e a linha da `onion/vendor`; **Versão do Onion** = a linha do derivador (versão, lacuna ou NÃO MEDIDO,
-com o motivo); **Contrato KG-SSOT do corpus** = as saídas inteiras de
+fonte) e a linha da `onion/vendor`; **Versão do Onion** = a linha do derivador (versão, lacuna ou NÃO MEDIDO, com o motivo); **Contrato KG-SSOT do corpus** = as saídas inteiras de
 `remeasure-contract.sh` e `plan-contract-migration.sh`, cada uma com o rc e o significado (o apply é do dono
 do corpus, nunca do update); **Gate do alvo** = a última linha do `prove-gate-blocks.sh` (nas duas
 operações) e a linha do adopter-guard (REGRA 118 (Veto de repo alheio do adotante registrado e com lista));
@@ -583,25 +581,13 @@ Fallback gracioso se pulado. `NEXT: Fase 5`.
 # onion-version.sh a partir do alvo (daria a identidade errada).
 # Escrita DETERMINÍSTICA via helper — NUNCA heredoc à mão: a semântica adopted_at/updated_at vive no
 # script, coberta por selftest (nasceu do sinal de um adotante regulado 2026-07-10: re-carimbo por deslize de sessão).
-# VERSÃO LEGÍVEL do pin (SAC-1285): o CORE a deriva (ops/onion-describe.sh (core-only) lê as releases nas portas,
-# estilo git describe --long: onion-vX.Y.Z-N-g<sha12>, N=0 quando o pin é a release) e o alvo recebe o valor PRONTO. rc 1 = lacuna
-# (nenhuma release com pin ancestral), rc 3 = NÃO MEDIDO (porta ilegível): nos dois o campo não sai e a linha
-# do derivador vai ao relatório. Fonte sem ops/ (hub adotando) = lacuna declarada. É rótulo: nenhuma guarda o lê.
-ONION_VERSION=""; ONION_VERSION_NOTE="fonte sem o derivador (core-only): lacuna declarada"
-if [ -f "$SOURCE_ROOT/ops/onion-describe.sh" ]; then   # (core-only): o derivador mora só no core
-  _ov_err="$(mktemp)"; _ov_rc=0
-  ONION_VERSION="$(bash "$SOURCE_ROOT/ops/onion-describe.sh" --core "$SOURCE_ROOT" "${SRC_COMMIT}" 2>"$_ov_err")" || _ov_rc=$?   # (core-only)
-  ONION_VERSION_NOTE="derivador rc ${_ov_rc}: ${ONION_VERSION:-$(tail -n1 "$_ov_err")}"; rm -f "$_ov_err"
-fi
-echo "versão do Onion → ${ONION_VERSION_NOTE}"   # vira a VERSION_LINE do emissor do relatório: rc 0 versão · 1 lacuna · 3 NÃO MEDIDO · 4 pin fora do core
 bash "$SOURCE_ROOT/.claude/utils/adopt/write-stamp.sh" "$INSTALL_DIR" \
   --framework "${SRC_FRAMEWORK}" --commit "${SRC_COMMIT}" --commit-date "${SRC_COMMIT_DATE}" \
   --adopted-from "$(git -C "$SOURCE_ROOT" remote get-url origin 2>/dev/null || echo "$SOURCE_ROOT")" \
   --role "${ROLE:?ROLE do STATE.md (PASSO 0f) ausente}" \
-  --mode "${MODE}" ${INTEGRATION_BRANCH:+--integration-branch "${INTEGRATION_BRANCH}"} \
-  ${ONION_VERSION:+--version "${ONION_VERSION}"}
+  --mode "${MODE}" ${INTEGRATION_BRANCH:+--integration-branch "${INTEGRATION_BRANCH}"} --derive-version "$SOURCE_ROOT"
 # integration_branch: só se foi escolha explícita; sem ela o resolve-integration-branch.sh detecta a cada PR.
-# --role: o MESMO papel que cortou a Fase 2 — o --update lê o papel do carimbo para cortar igual.
+# --role: o MESMO papel que cortou a Fase 2 — o --update lê o papel do carimbo para cortar igual. --derive-version: a versão legível do pin (SAC-1285), calculada pelo core; é rótulo, nenhuma guarda a lê.
 ```
 
 # (8c) SEMENTE DO KG — o primeiro `.kg.yaml` do adotante (achado de campo, 2026-08-17).
@@ -781,24 +767,11 @@ git -C "$SOURCE_ROOT" ls-tree HEAD -- .env.example | grep -q . && manifest+=(.en
   ```bash
   eval "$(bash "$SOURCE_ROOT/.claude/validation/onion-version.sh" | awk -F': ' \
     '/^framework/{print "SRC_FRAMEWORK="$2} /^commit:/{print "SRC_COMMIT="$2} /^commit_date/{print "SRC_COMMIT_DATE="$2}')"
-  # VERSÃO LEGÍVEL do pin (SAC-1285): o CORE a deriva (ops/onion-describe.sh (core-only) lê as releases nas portas,
-  # estilo git describe --long: onion-vX.Y.Z-N-g<sha12>, N=0 quando o pin é a release) e o alvo recebe o valor PRONTO. rc 1 = lacuna
-  # (nenhuma release com pin ancestral), rc 3 = NÃO MEDIDO (porta ilegível): nos dois o campo não sai e a linha
-  # do derivador vai ao relatório. Fonte sem ops/ (hub adotando) = lacuna declarada. É rótulo: nenhuma guarda o lê.
-  ONION_VERSION=""; ONION_VERSION_NOTE="fonte sem o derivador (core-only): lacuna declarada"
-  if [ -f "$SOURCE_ROOT/ops/onion-describe.sh" ]; then   # (core-only): o derivador mora só no core
-    _ov_err="$(mktemp)"; _ov_rc=0
-    ONION_VERSION="$(bash "$SOURCE_ROOT/ops/onion-describe.sh" --core "$SOURCE_ROOT" "${SRC_COMMIT}" 2>"$_ov_err")" || _ov_rc=$?   # (core-only)
-    ONION_VERSION_NOTE="derivador rc ${_ov_rc}: ${ONION_VERSION:-$(tail -n1 "$_ov_err")}"; rm -f "$_ov_err"
-  fi
-  echo "versão do Onion → ${ONION_VERSION_NOTE}"   # vira a VERSION_LINE do emissor do relatório: rc 0 versão · 1 lacuna · 3 NÃO MEDIDO · 4 pin fora do core
   bash "$SOURCE_ROOT/.claude/utils/adopt/write-stamp.sh" "$WORK" \
     --framework "${SRC_FRAMEWORK}" --commit "${SRC_COMMIT}" --commit-date "${SRC_COMMIT_DATE}" \
-    --members "$CORE_ROOT/docs/evolution/federation/members.yaml" --member-id "<id-no-members-se-registrado>" \
-    ${ONION_VERSION:+--version "${ONION_VERSION}"}
+    --members "$CORE_ROOT/docs/evolution/federation/members.yaml" --member-id "<id-no-members-se-registrado>" --derive-version "$SOURCE_ROOT"
   # No UPDATE o helper PRESERVA adopted_from/mode/integration_branch/adopted_at (adopted_at NUNCA re-carimba),
-  # atualiza source_commit/date e escreve updated_at; adopted_at perdido → members.yaml, ou omitido com AVISO.
-  # version: o pin novo leva a versão NOVA; sem ela (lacuna/não medido) o version: antigo sai omitido com AVISO.
+  # atualiza source_commit/date e escreve updated_at; adopted_at perdido → members.yaml, ou omitido com AVISO. version: só sai com o pin dele (sem versão nova, o pin novo a omite com AVISO).
   ```
 - **Provar que o gate do alvo BARRA, num sandbox descartável** (2026-10-20: em 11 updates seguidos o verificador do passo (6) só provou que o hook EXECUTA; com o lint limpo o bloqueio nunca é exercido). `bash "$SOURCE_ROOT/.claude/utils/adopt/prove-gate-blocks.sh" "$WORK"` clona o alvo para `mktemp -d` (pendente e hooks do disco inclusos), planta uma linha a mais em `docs/onion/inventory.md` (REGRA 8 (Inventário canônico sincronizado com o filesystem), que todo papel tem), commita pelo pre-commit do alvo e exige rc≠0 com a regra citada; apaga o sandbox e confere que HEAD, branch, status e config do alvo não mudaram (**nunca planta no checkout real**; desenho e rc no cabeçalho do helper).
   A última linha (`bloqueio PROVADO (REGRA 8 (…), rc N)` ou `bloqueio NÃO PROVADO: <motivo>`) vai inteira na seção "Gate do alvo" do relatório, e rc 1 (fail-open, barra tudo) também ao corpo do PR. Não é gate do update, mas nunca é calada; rc 4 (o checkout real mudou) = PARE.

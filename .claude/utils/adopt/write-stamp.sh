@@ -23,7 +23,11 @@
 # Uso : write-stamp.sh <target_root> --framework <n> --commit <sha> --commit-date <AAAA-MM-DD>
 #         [--adopted-from <url>] [--mode <m>] [--role <adopted|hub|standalone|source*|plugins*|mini*>] [--integration-branch <b>]   (* só com --kind door)
 #         [--members <members.yaml>] [--member-id <id>] [--kind door] [--release <X.Y.Z>]   (--release só com --kind door)
-#         [--version <onion-vX.Y.Z-N-g<hex>>]   (--version só SEM --kind door)
+#         [--derive-version <SOURCE_ROOT> | --version <onion-vX.Y.Z-N-g<hex>>]   (as duas só SEM --kind door)
+#   --derive-version: chama o derivador da FONTE (`ops/onion-describe.sh` (core-only)) para o pin e grava o que ele
+#           devolver, pela mesma conferência do --version. Imprime `versão do Onion → <rc e motivo>`, a linha que o
+#           emit-inbound-report.sh recebe em --version-line: lacuna (rc 1) e NÃO MEDIDO (rc 3) não carimbam nada e
+#           não param a adoção, mas o motivo chega ao alvo. Fonte sem `ops/` (hub adotando) = lacuna declarada.
 #   --version: a VERSÃO LEGÍVEL do pin do ADOTANTE (SAC-1285, pedido do maestro de 2026-12-15: «precisamos
 #           versionar o Onion para saber a versao que o adotante esta usando»), no estilo `git describe`:
 #           `onion-vX.Y.Z-N-g<hex>` (N commits depois da release; N=0 = o pin É a release), sempre na forma
@@ -60,7 +64,7 @@ set -euo pipefail
 
 TARGET=""; FRAMEWORK=""; COMMIT=""; COMMIT_DATE=""; ADOPTED_FROM=""; MODE=""; IBRANCH=""
 FRAMEWORK_SET=""; COMMIT_SET=""; COMMIT_DATE_SET=""   # flag AUSENTE herda; PRESENTE E VAZIA e erro (F2)
-MEMBERS=""; MEMBER_ID=""; ROLE=""; KIND=""; RELEASE=""; RELEASE_SET=""; VERSION=""; VERSION_SET=""
+MEMBERS=""; MEMBER_ID=""; ROLE=""; KIND=""; RELEASE=""; RELEASE_SET=""; VERSION=""; VERSION_SET=""; DERIVE=""; DERIVE_SET=""
 while [ "$#" -gt 0 ]; do case "$1" in
   # ⚠️ `*_SET` existe por um FAIL-OPEN que o Elenxo mediu (F2, 2026-10-02): o fallback da 1a versao
   #    olhava so `[ -z "${COMMIT}" ]`, entao `--commit ""` — que e o que um `awk` de extracao
@@ -81,6 +85,8 @@ while [ "$#" -gt 0 ]; do case "$1" in
   --kind)               KIND="${2:-}"; shift 2 ;;
   --release)            RELEASE="${2:-}"; RELEASE_SET=1; shift 2 ;;
   --version)            VERSION="${2:-}"; VERSION_SET=1; shift 2 ;;
+  --derive-version)     [ "$#" -ge 2 ] || { echo "ERRO: --derive-version exige o SOURCE_ROOT" >&2; exit 2; }
+                        DERIVE="$2"; DERIVE_SET=1; shift 2 ;;
   -*) echo "uso: write-stamp.sh <target_root> --framework <n> --commit <sha> --commit-date <d> [...]" >&2; exit 2 ;;
   *)  [ -z "${TARGET}" ] && TARGET="$1"; shift ;;
 esac; done
@@ -103,12 +109,19 @@ if [ -n "${RELEASE_SET}" ]; then
 fi
 # --version: a versão derivada do pin do ADOTANTE (a porta usa --release). Forma checada aqui; a coerência
 # com o pin, depois que o pin final é conhecido (o --commit pode vir herdado do stamp).
-if [ -n "${VERSION_SET}" ]; then
-  [ "${KIND}" != door ] || { echo "ERRO: --version é a versão derivada do ADOTANTE — a porta carrega o rótulo de release em --release." >&2; exit 2; }
+if [ -n "${DERIVE_SET}" ]; then
+  [ "${KIND}" != door ] && [ -z "${VERSION_SET}" ] && [ -n "${DERIVE}" ] && [ -d "${DERIVE}" ] \
+    || { echo "ERRO: --derive-version pede um SOURCE_ROOT que exista, sem --version e sem --kind door (veio '${DERIVE}')." >&2; exit 2; }
+fi
+_version_form() {
   _ver_re='^onion-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(0|[1-9][0-9]*)-g([0-9a-f]{12,40})$'
   [[ "${VERSION}" =~ ${_ver_re} ]] \
     || { echo "ERRO: --version '${VERSION}' não é onion-vX.Y.Z-N-g<12+ hex> (forma do git describe --long; presente e vazio também recusa)." >&2; exit 2; }
   VERSION_HEX="${BASH_REMATCH[5]}"
+}
+if [ -n "${VERSION_SET}" ]; then
+  [ "${KIND}" != door ] || { echo "ERRO: --version é a versão derivada do ADOTANTE — a porta carrega o rótulo de release em --release." >&2; exit 2; }
+  _version_form
 fi
 # ⚠️ NORMALIZA comentario inline e espaco final (F9 do Elenxo): o fallback abaixo e o 1o consumidor
 # que ESCREVE DE VOLTA o que `field()` le, e carimbo no mundo real tem `source_commit: abc # pin da
@@ -207,6 +220,14 @@ fi
 [ -n "${OLD_EXISTS}" ] && [ -z "${ADOPTED_AT}" ] \
   && echo "AVISO: adopted_at irrecuperável (stamp antigo sem o campo; members.yaml não resolveu) — omitido, NÃO inventado." >&2
 
+if [ -n "${DERIVE_SET}" ]; then
+  if [ -f "${DERIVE}/ops/onion-describe.sh" ]; then   # (core-only)
+    _dv_err="$(mktemp)"; _dv_rc=0
+    _dv="$(bash "${DERIVE}/ops/onion-describe.sh" --core "${DERIVE}" "${COMMIT}" 2>"${_dv_err}")" || _dv_rc=$?   # (core-only)
+    echo "versão do Onion → derivador rc ${_dv_rc}: ${_dv:-$(tail -n1 "${_dv_err}")}"; rm -f "${_dv_err}"
+    if [ "${_dv_rc}" -eq 0 ]; then VERSION="${_dv}"; VERSION_SET=1; _version_form; fi
+  else echo "versão do Onion → fonte sem o derivador (core-only): lacuna declarada"; fi
+fi
 # A versão nomeia ESTE pin, ou não sai. Com --version: o hex do sufixo e o pin têm de ser o mesmo commit
 # (um é prefixo do outro, e os dois com 12+). Sem --version num update: a antiga só fica se o pin é o mesmo.
 if [ -n "${VERSION_SET}" ]; then
