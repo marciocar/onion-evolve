@@ -88,13 +88,14 @@
 #                    DESPACHAR e lacuna dita. Segue nível 0: o pulso mede e exige; quem despacha é a sessão.
 #   DRENAR           (SAC-1293, 2026-12-15) linha de ação exigida com CARGA ALTA e FILA PARADA juntas. Medido em 15/12: das
 #                    ~11Z às ~14:20Z a carga ficou entre 20 e 31, a cabeça da fila de PRs ficou horas com «FALTA carga» e o
-#                    /loop não emitiu ação. Carga alta: a batida atual e a anterior ≥ BATON_DRAIN_LOAD (padrão 15) no
+#                    /loop não emitiu ação. Carga alta: a sequência contínua de batidas ≥ BATON_DRAIN_LOAD (padrão 15) no
 #                    histórico <estado>/load-history.tsv (epoch, load1, cpu_total, cpu_steal; as últimas 200, atômico, 0600;
-#                    linha torta vira uma lacuna), ou a sequência contínua ≥ limiar de 30 min ou mais. A batida anterior só
-#                    conta se veio há ≤ BATON_DRAIN_GAP_S (1200 s); buraco maior quebra a sequência. LIMITE DA CORRIDA: duas
-#                    sessões gravando o histórico ao mesmo tempo podem perder uma linha (a última regravação vence). Fila parada, cada
-#                    sinal nomeado: PR do censo verde parado há ≥ 20 min; a cabeça da fila (ops/pr-queue.sh head +
-#                    ops/pr-ready.sh (core-only), cache de BATON_PR_QUEUE_TTL) com toda FALTA sendo de carga; bilhete vivo
+#                    linha torta, byte inválido ou load não finito vira uma lacuna), terminando na atual e cobrindo
+#                    ≥ BATON_DRAIN_MIN_S (300 s). Cada buraco da sequência ≤ BATON_DRAIN_GAP_S (1200 s); buraco maior a
+#                    quebra. LIMITE DA CORRIDA: duas sessões gravando o histórico ao mesmo tempo podem perder uma linha (a
+#                    última regravação vence). Fila parada, cada sinal nomeado: PR do censo verde parado há ≥ 20 min; a
+#                    cabeça da fila (ops/pr-queue.sh head + ops/pr-ready.sh (core-only), cache de BATON_PR_QUEUE_TTL) com
+#                    toda linha começando por «FALTA carga »; bilhete vivo
 #                    queue.<pid> no diretório do lease de carga. Fila sem medida (sem PRs e sem cabeça) = lacuna, sem
 #                    DRENAR. Roubo de CPU (delta do steal ÷ delta do total do /proc/stat) acima de 50% vai na linha: drenar
 #                    ajuda pouco, a alavanca é o OFFLOAD. Topo, --tsv `drain`, sha, carimbo `drain <load> <min>`.
@@ -215,7 +216,7 @@
 #   BATON_CPU_WINDOW_S  BATON_ORPHAN_CPU_PCT  BATON_ORPHAN_AGE_S  BATON_TMP_ROOT  BATON_TMP_OLD_DAYS  BATON_PROC_CENSUS_TIMEOUT_S (SAC-1137)
 #   BATON_PROCSTAT=<arquivo> (bancada: o /proc/stat do roubo de CPU)  BATON_PRQ_HEAD_FILE=<arquivo> (bancada: a cabeça da fila
 #   pronta, `<PR>⇥<rc do pr-ready>⇥<FALTAs separadas por |>`)  BATON_DRAIN_LOAD=<n> (limiar do DRENAR, padrão 15; config, não override)
-#   BATON_DRAIN_GAP_S=<s> (janela da batida anterior do DRENAR, padrão 1200; config, não override)
+#   BATON_DRAIN_GAP_S=<s> (buraco máximo da sequência do DRENAR, padrão 1200)  BATON_DRAIN_MIN_S=<s> (duração mínima, padrão 300; config, não override)
 # RETRATO E ALARMES (SAC-615): --snapshot roda o --tsv e grava <estado>/pulse-latest.tsv + pulse-latest.meta (0600, temporário
 #   + rename) para o painel da vps-ops; falha, saída parcial ou cabeçalho diferente não substitui o anterior. Os alarmes
 #   locais saem em «Com o maestro», no --tsv (kind alarm) e no --quiet, onde não deixam a batida calar. Detalhe no bloco
@@ -740,7 +741,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${REPO}" "${FMT}" "${QUIET}" "${SINCE
   "${FAMILY}" "${SKIP}" "${SELF}" "${HERE}" "${DC_FILE}" "${DC_RC}" "${LOAD_LINE}" "${OVR}" "${STALL}" "${MAXI}" \
   "${TMPD}/cfg.tsv" "${CFG_SRC}" "${SESSION_CAP_DECISION}" "${BL_FILE}" "${BL_SRC}" "${AGENT_CAP_DEFAULT}" "${RECORD}" "${BL_ERR}" "${LOAD1}" "${RESUME_RULE}" \
   "${CPU_TOTAL}" "${CPU_STEAL}" "${PRQ_HEAD}" "${PRQ_SRC}" "${_drain_thr}" <<'PY'
-import sys, os, re, json, glob, time, hashlib, subprocess, datetime
+import sys, os, re, json, glob, time, hashlib, subprocess, datetime, math
 (repo, fmt, quiet, since, last_sha, idle_min, peers_file, peers_src, family, skip, self_sid, here, dc_file, dc_rc,
  load_line, ovr, stall_min, max_inter, cfg_file, cfg_src, cap_decision, bl_file, bl_src, agent_cap, record, bl_err, load1, resume_rule,
  cpu_total, cpu_steal, prq_head, prq_src, drain_thr_s) = sys.argv[1:34]
@@ -1837,8 +1838,8 @@ def dline(o): return (f'DESPACHAR: {o[2]} «{o[3]}» · dono {o[1]} · sessão {
 # «FALTA carga») e o /loop rodou o pulso sem sair linha de ação. Molde: o DESPACHAR. Três medidas, todas daqui:
 #   HISTÓRICO  <estado>/load-history.tsv, uma linha por batida (epoch, load1, cpu_total, cpu_steal), as últimas 200, escrita
 #              atômica em 0600. Linha torta é ignorada e vira UMA lacuna; arquivo ilegível vira lacuna e não é regravado.
-#   CARGA ALTA a batida atual e a anterior ≥ BATON_DRAIN_LOAD (15), ou a sequência contínua ≥ limiar terminando na atual
-#              cobre ≥ 30 min. A duração da sequência é o «há M min» da linha.
+#   CARGA ALTA a sequência contínua ≥ BATON_DRAIN_LOAD (15) terminando na atual (buraco ≤ BATON_DRAIN_GAP_S) cobre
+#              ≥ BATON_DRAIN_MIN_S (300 s). A duração da sequência é o «há M min» da linha.
 #   FILA PARADA (a) PR aberto do censo com CI verde parado há ≥ 20 min; (b) a cabeça da fila de merge com pr-ready rc 1 e
 #              TODA linha FALTA falando de carga; (c) bilhete vivo `queue.<pid>` no diretório do lease de carga.
 # DRENAR = carga alta E fila parada. OFFLOAD (só junto com o DRENAR) = o card [core] pronto de maior estimate, fora de
@@ -1846,15 +1847,21 @@ def dline(o): return (f'DESPACHAR: {o[2]} «{o[3]}» · dono {o[1]} · sessão {
 # não deixam o --quiet calar, vão ao sha e ao carimbo, e o hook de fim de turno cobra.
 try: drain_thr = float(drain_thr_s)
 except ValueError: drain_thr = 15.0
-# JANELA DA BATIDA ANTERIOR: ela só conta se veio há no máximo BATON_DRAIN_GAP_S (1200 s); um buraco maior quebra também a
-# sequência dos 30 min (duas batidas altas com 2 h entre elas não são carga alta contínua)
+# JANELA DA SEQUÊNCIA: a batida anterior só a continua se veio há no máximo BATON_DRAIN_GAP_S (1200 s); um buraco maior a
+# quebra (duas batidas altas com 2 h entre elas não são carga alta contínua)
 try: drain_gap = max(0, int(os.environ.get('BATON_DRAIN_GAP_S') or 1200))
 except ValueError: drain_gap = 1200
+# DURAÇÃO MÍNIMA (1ª passada do refutador): «duas batidas seguidas» aceitava batidas a 30 s uma da outra (o timer do
+# --snapshot e o /loop gravam no mesmo histórico), e um pico de 1 min dava DRENAR «há 0 min». Carga alta = a sequência
+# contínua ≥ limiar (cada buraco ≤ drain_gap) cobre ≥ BATON_DRAIN_MIN_S (300 s).
+try: drain_min_s = max(0, int(os.environ.get('BATON_DRAIN_MIN_S') or 300))
+except ValueError: drain_min_s = 300
 _HIST_MODE = 0o600
 hist_p = os.path.join(state_dir, 'load-history.tsv')
 HIST, hist_bad, hist_ok = [], 0, True   # (epoch, load1, cpu_total|None, cpu_steal|None)
 try:
-    with open(hist_p, encoding='utf-8') as _fh: _hl = _fh.read().splitlines()
+    # errors='replace': um byte torto vira linha ilegível (lacuna), nunca o arquivo inteiro (que não seria regravado)
+    with open(hist_p, encoding='utf-8', errors='replace') as _fh: _hl = _fh.read().splitlines()
 except FileNotFoundError: _hl = []
 except (OSError, UnicodeDecodeError) as e:
     _hl = []; hist_ok = False; gaps.append(f'histórico de carga ilegível ({tilde(hist_p)}): {e}; a carga alta só vê a batida atual')
@@ -1863,6 +1870,7 @@ for _ln in _hl:
     _f = _ln.split('\t')
     try:
         if len(_f) != 4 or not _f[0].isdigit() or not all(x == '-' or x.isdigit() for x in _f[2:]): raise ValueError
+        if not math.isfinite(float(_f[1])): raise ValueError   # inf/nan não é carga medida
         HIST.append((int(_f[0]), float(_f[1]), None if _f[2] == '-' else int(_f[2]), None if _f[3] == '-' else int(_f[3])))
     except ValueError:
         hist_bad += 1
@@ -1887,8 +1895,9 @@ if _l1 is not None and _l1 >= drain_thr:
     def _near(j): return HIST[j][0] - HIST[j - 1][0] <= drain_gap   # a batida j-1 é recente o bastante para j
     _i = len(HIST) - 1
     while _i > 0 and HIST[_i - 1][1] >= drain_thr and _near(_i): _i -= 1
-    drain_min = max(0, HIST[-1][0] - HIST[_i][0]) // 60
-    drain_high = (len(HIST) >= 2 and HIST[-2][1] >= drain_thr and _near(len(HIST) - 1)) or HIST[-1][0] - HIST[_i][0] >= 1800
+    _span = HIST[-1][0] - HIST[_i][0]
+    drain_min = max(0, _span) // 60
+    drain_high = _span >= drain_min_s
 steal_pct = None   # o roubo entre a batida anterior e a atual; sem anterior, nada se diz
 if _l1 is not None and len(HIST) >= 2 and None not in (HIST[-2][2], HIST[-2][3], HIST[-1][2], HIST[-1][3]):
     _dt, _ds = HIST[-1][2] - HIST[-2][2], HIST[-1][3] - HIST[-2][3]
@@ -1904,7 +1913,7 @@ if prq_head:
         if _hf[1] in ('0', '1') and (_hf[0] == '-' or _hf[0].isdigit()):
             head_measured = True
             _falta = [x for x in _hf[2].split('|') if x.strip()]
-            if _hf[0].isdigit() and _hf[1] == '1' and _falta and all('carga' in x for x in _falta):
+            if _hf[0].isdigit() and _hf[1] == '1' and _falta and all(x.startswith('FALTA carga ') for x in _falta):
                 q_sig.append(f'cabeça #{_hf[0]} FALTA carga')
     except OSError: pass
 def _lease_dir():

@@ -72121,7 +72121,7 @@ BP_DR
     b="$(BP_LOAD="${dr}/load-31" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-1800:20 -1200:20 -600:20" --tsv)"
     BP_WHY="uma alta: $(grep '^drain' <<< "${a}" | tr '\t' ' ') · sequência: $(grep '^drain' <<< "${b}" | tr '\t' ' ')"
     ! grep -q "^drain${T}" <<< "${a}" && grep -q "^drain${T}.*DRENAR: carga 31 há 30 min · fila parada" <<< "${b}"; }
-  _bpcase "(dt2) uma batida alta só ⇒ sem DRENAR" "(len(HIST) >= 2 and HIST[-2][1] >= drain_thr and _near(len(HIST) - 1))" "(len(HIST) >= 1)" _bp_dt2
+  _bpcase "(dt2) uma batida alta só ⇒ sem DRENAR" "    while _i > 0 and HIST[_i - 1][1] >= drain_thr and _near(_i): _i -= 1" "    while _i > 0 and _near(_i): _i -= 1" _bp_dt2
   _bpcase "(dt2b) sequência alta ≥ 30 min ⇒ DRENAR «há 30 min»" "    while _i > 0 and HIST[_i - 1][1] >= drain_thr and _near(_i): _i -= 1" "    while False: _i -= 1" _bp_dt2
   # (dt3) a janela da batida anterior (BATON_DRAIN_GAP_S, 1200 s): duas batidas altas com 2 h entre elas não disparam; com
   #       10 min, disparam
@@ -72129,6 +72129,20 @@ BP_DR
     BP_WHY="2 h: $(grep '^drain' <<< "${a}" | tr '\t' ' ') · 10 min: $(grep '^drain' <<< "${b}" | tr '\t' ' ')"
     ! grep -q "^drain${T}" <<< "${a}" && grep -q "^drain${T}.*DRENAR: carga 20 há 10 min" <<< "${b}"; }
   _bpcase "(dt3) batida anterior de 2 h atrás não conta; de 10 min conta" "    def _near(j): return HIST[j][0] - HIST[j - 1][0] <= drain_gap" "    def _near(j): return True" _bp_dt3
+  # (dt4) duração mínima (BATON_DRAIN_MIN_S, 300 s): a batida anterior alta a 30 s não dispara (pico de 1 min); a 600 s dispara
+  _bp_dt4() { local a b; a="$(BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-30:20" --tsv)"; b="$(BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"
+    BP_WHY="30 s: $(grep '^drain' <<< "${a}" | tr '\t' ' ') · 600 s: $(grep '^drain' <<< "${b}" | tr '\t' ' ')"
+    ! grep -q "^drain${T}" <<< "${a}" && grep -q "^drain${T}.*DRENAR: carga 20 há 10 min" <<< "${b}"; }
+  _bpcase "(dt4) batida alta a 30 s não dispara; a 600 s dispara" "    drain_high = _span >= drain_min_s" "    drain_high = _span >= 0" _bp_dt4
+  # (dh2) byte não-UTF-8 e load infinito no histórico viram linhas ilegíveis; o pulso segue regravando o arquivo
+  _bp_dh2() { local st="${sb}/st-dh2-$(date +%N)" a rc; mkdir -p "${st}"
+    printf '%s\t1\t-\t-\n%s\xff\t1\t-\t-\n%s\tinf\t-\t-\n' "$((NOW - 1200))" "$((NOW - 900))" "$((NOW - 600))" > "${st}/load-history.tsv"
+    a="$(BP_DRST="${st}" BP_LOAD="${dr}/load-20" _bpdr "$1" "" --tsv)"; rc=$?
+    BP_WHY="rc=${rc} · $(tr '\t\n' ' |' 2>/dev/null < "${st}/load-history.tsv") · $(grep '^gap' <<< "${a}" | tr '\t\n' ' |')"
+    [ "${rc}" = 0 ] && [ "$(wc -l < "${st}/load-history.tsv")" = 2 ] && [ "$(tail -1 "${st}/load-history.tsv")" = "${NOW}${T}20${T}-${T}-" ] \
+      && grep -q "^gap${T}.*histórico de carga: 2 linha(s) ilegível(is)" <<< "${a}"; }
+  _bpcase "(dh2) byte inválido no histórico não desliga a regravação" "open(hist_p, encoding='utf-8', errors='replace')" "open(hist_p, encoding='utf-8')" _bp_dh2
+  _bpcase "(dh2b) load não finito (inf) no histórico é linha ilegível" "        if not math.isfinite(float(_f[1])): raise ValueError" "        pass" _bp_dh2
   # (dfa) fila parada (a): PR do censo verde parado há ≥ 20 min; o pendente e o verde de 10 min não contam
   _bp_dfa() { local a b; a="$(BP_LOAD="${dr}/load-20" BP_DC="${dr}/dc-green" _bpdr "$1" "-600:20" --tsv)"; b="$(BP_LOAD="${dr}/load-20" BP_DC="${dr}/dc-calm" _bpdr "$1" "-600:20" --tsv)"
     BP_WHY="verde: $(grep '^drain' <<< "${a}" | tr '\t' ' ') · calma: $(grep '^drain' <<< "${b}" | tr '\t' ' ')"
@@ -72139,7 +72153,7 @@ BP_DR
   _bp_dfb() { local a b; a="$(BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"; b="$(BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-outra" _bpdr "$1" "-600:20" --tsv)"
     BP_WHY="carga: $(grep '^drain' <<< "${a}" | tr '\t' ' ') · outra: $(grep '^drain' <<< "${b}" | tr '\t' ' ')"
     grep -q "^drain${T}.*fila parada (cabeça #1811 FALTA carga)" <<< "${a}" && ! grep -q "^drain${T}" <<< "${b}"; }
-  _bpcase "(dfb) cabeça só com FALTA carga ⇒ fila parada; com FALTA de outra coisa, não" "all('carga' in x for x in _falta)" "any('carga' in x for x in _falta)" _bp_dfb
+  _bpcase "(dfb) cabeça só com FALTA carga ⇒ fila parada; com FALTA de outra coisa, não" "all(x.startswith('FALTA carga ') for x in _falta)" "any(x.startswith('FALTA carga ') for x in _falta)" _bp_dfb
   # (dfc) fila parada (c): bilhete do lease com pid vivo conta; o de pid morto não
   _bp_dfc() { local a b; a="$(BP_LOAD="${dr}/load-20" BP_LEASE="${dr}/lease-live" _bpdr "$1" "-600:20" --tsv)"; b="$(BP_LOAD="${dr}/load-20" BP_LEASE="${dr}/lease-dead" _bpdr "$1" "-600:20" --tsv)"
     BP_WHY="vivo: $(grep '^drain' <<< "${a}" | tr '\t' ' ') · morto: $(grep '^drain' <<< "${b}" | tr '\t' ' ')"
@@ -72528,7 +72542,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     [ "${a}" = 0 ] && [ "${b}" = 2 ] && [ "${c}" = 0 ]; }
   _sgcase "(d2) SendMessage a uma sessão cumpre o DRENAR" "    _drained = any(n == 'SendMessage' and _i not in failed and cmd.strip() for n, cmd, _i in tools) or _any_note" "    _drained = _any_note" _sgd2
   _sgcase "(d2b) SendMessage que falhou não cumpre o DRENAR" "n == 'SendMessage' and _i not in failed and cmd.strip() for" "n == 'SendMessage' and cmd.strip() for" _sgd2
-  _sgcase "(d2c) tm.sh comment.add em card cumpre o DRENAR" "_any_note = any(n == 'Bash' and 'tm.sh' in cmd and" "_any_note = any(False and" _sgd2
+  _sgcase "(d2c) tm.sh comment.add em card cumpre o DRENAR" "_any_note = any(n == 'Bash' and _i not in failed and 'tm.sh' in cmd and" "_any_note = any(False and" _sgd2
   # (o1) OFFLOAD: só relatar barra; SendMessage ao endereço exato (ou com o [ref]) cumpre; a outra sessão não; o registro
   #      no próprio card cumpre, em outro card (SAC-9521) não
   _sgo1() { _sgoff; local a b c e f g; a="$(_sgrun "$1" esc_none)"; grep -q 'exigiu OFFLOAD do card SAC-952 para «notebook» (nb-addr)' "${d}/out" || a="sem-msg"
@@ -72538,6 +72552,17 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgcase "(o1) OFFLOAD ignorado barra o turno" "    if not _offloaded:" "    if False:" _sgo1
   _sgcase "(o1b) SendMessage a outra sessão não cumpre o OFFLOAD" "(cmd.strip() == _oaddr or cmd.strip().startswith(_oaddr + ' ['))" "True" _sgo1
   _sgcase "(o1c) o registro no próprio card cumpre o OFFLOAD" "    _offloaded = _noted(_ocard) or" "    _offloaded = False or" _sgo1
+  # (dn1)-(dn2) o registro no card só cumpre se o tm.sh NÃO falhou (1ª passada do refutador: is_error cumpria)
+  _sgtx dr_notefail "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["BashFail","bash .claude/utils/task-manager/tm.sh comment.add SAC-777 \"não drenei\""]]'
+  _sgtx of_notefail "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["BashFail","bash .claude/utils/task-manager/tm.sh comment.add SAC-952 \"não fiz offload\""]]'
+  _sgdn1() { _sgdrain; local a b; a="$(_sgrun "$1" dr_notefail)"; b="$(_sgrun "$1" dr_note)"; SG_WHY="tm.sh falho ${a} · tm.sh ok ${b}"; [ "${a}" = 2 ] && [ "${b}" = 0 ]; }
+  _sgcase "(dn1) tm.sh que falhou não cumpre o DRENAR; o que deu certo cumpre" "_any_note = any(n == 'Bash' and _i not in failed and" "_any_note = any(n == 'Bash' and" _sgdn1
+  _sgdn2() { _sgoff; local a b; a="$(_sgrun "$1" of_notefail)"; b="$(_sgrun "$1" of_note)"; SG_WHY="tm.sh falho ${a} · tm.sh ok ${b}"; [ "${a}" = 2 ] && [ "${b}" = 0 ]; }
+  _sgcase "(dn2) tm.sh que falhou não cumpre o OFFLOAD (nem a escada); o que deu certo cumpre" "    return any(n == 'Bash' and _i not in failed and" "    return any(n == 'Bash' and" _sgdn2
+  # (dn3) o DESPACHAR também: o tm.sh que falhou não cumpre, o que deu certo cumpre
+  _sgtx loop_notefail "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["BashFail","bash .claude/utils/task-manager/tm.sh comment.add SAC-901 \"não despacho\""]]'
+  _sgdn3() { _sgstamp "${NOW}"; local a b; a="$(_sgrun "$1" loop_notefail)"; b="$(_sgrun "$1" loop_note)"; SG_WHY="tm.sh falho ${a} · tm.sh ok ${b}"; [ "${a}" = 2 ] && [ "${b}" = 0 ]; }
+  _sgcase "(dn3) tm.sh que falhou não cumpre o DESPACHAR; o que deu certo cumpre" "    noted = any(n == 'Bash' and _i not in failed and" "    noted = any(n == 'Bash' and" _sgdn3
   # (s8) anti-laço com teto: o mesmo turno barra 3 vezes e na 4ª sai dizendo
   _sg8() { _sgstamp none; local a b c e; a="$(_sgrun "$1" loop_gh)"; b="$(_sgrun "$1" loop_gh true)"; c="$(_sgrun "$1" loop_gh true)"; e="$(_sgrun "$1" loop_gh true)"
     SG_WHY="${a} ${b} ${c} ${e}"; [ "${a}${b}${c}" = 222 ] && [ "${e}" = 0 ] && grep -q 'teto anti-laço' "${d}/out"; }
@@ -72550,7 +72575,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   if [ "${ri}" = 0 ]; then record_pass "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json"
   else record_fail "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json" "o hook não está em hooks.Stop"; fi
   _prove_mutation "baton-stop-guard: (s9) registro (MUT: nome trocado)" "${d}/s.json" "${d}/sm.json" "${ri}" "${rm_}"
-  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _sgdrain _sgoff _sgd1 _sgd2 _sgo1 _c_sgreg
+  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _sgdrain _sgoff _sgd1 _sgd2 _sgo1 _sgdn1 _sgdn2 _sgdn3 _c_sgreg
   rm -rf "${d}"
 }
 _family run_baton_stop_guard_selftests
