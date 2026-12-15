@@ -88,7 +88,7 @@ SEMVER_RE='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 WORK="$(mktemp -d)" || { echo "onion-describe: mktemp -d falhou" >&2; exit 3; }
 trap 'rm -rf "${WORK}"' EXIT
 
-_why() { case "$1" in 124|137) printf 'não respondeu em %s s' "${NET_T}" ;; *) printf 'falhou (rc %s)' "$1" ;; esac; }
+_why() { case "$1" in 124|137) printf 'não respondeu em %s s (rc %s)' "${NET_T}" "$1" ;; *) printf 'falhou (rc %s)' "$1" ;; esac; }
 _full() { git -C "${CORE}" rev-parse --verify --quiet "$1^{commit}" 2>/dev/null; }
 
 # ── as releases da família: versão → pin (resolvido no core) ─────────────────────────────────────
@@ -107,7 +107,8 @@ _read_doors() {
     git -C "${CORE}" show "origin/${integ:-main}:docs/evolution/federation/members.yaml" > "${members}" 2>/dev/null && [ -s "${members}" ] \
       || { echo "onion-describe: NÃO MEDIDO — não li o members.yaml de origin/${integ:-main}" >&2; return 3; }
   fi
-  local doors; doors="$(bash "${scan}" --members "${members}" --emit-members-tsv 2>/dev/null | awk -F'\037' '$2=="door" {print $1 "\037" $4}')"
+  local doors; doors="$(bash "${scan}" --members "${members}" --emit-members-tsv 2>/dev/null | awk -F'\037' '$2=="door" {print $1 "\037" $4}')" \
+    || { echo "onion-describe: NÃO MEDIDO — a leitura das portas no registro falhou" >&2; return 3; }
   [ -n "${doors}" ] || { echo "onion-describe: NÃO MEDIDO — nenhuma porta (kind: door) no registro" >&2; return 3; }
   : > "${WORK}/raw.tsv"
   local id remote url d tags t ref st pin prov full
@@ -119,7 +120,8 @@ _read_doors() {
     # `ls-remote` primeiro: porta SEM tag nenhuma é resposta legítima (fetch de refspec vazio falha)
     tags="$(timeout -k 5 "${NET_T}" git ls-remote --tags "${url}" "refs/tags/${TAG_PREFIX}*" 2>/dev/null)" \
       || { echo "onion-describe: NÃO MEDIDO — ls-remote $(_why $?) na porta ${id} (${url})" >&2; return 3; }
-    tags="$(awk '$2 !~ /\^\{\}$/ {sub("refs/tags/", "", $2); print $2}' <<< "${tags}")"
+    tags="$(awk '$2 !~ /\^\{\}$/ {sub("refs/tags/", "", $2); print $2}' <<< "${tags}")" \
+      || { echo "onion-describe: NÃO MEDIDO — não separei as tags da porta ${id}" >&2; return 3; }
     [ -n "${tags}" ] || continue
     timeout -k 5 "${NET_T}" git -C "${d}" fetch -q --depth 1 --no-tags "${url}" "+refs/tags/${TAG_PREFIX}*:refs/tags/${TAG_PREFIX}*" >/dev/null 2>&1 \
       || { echo "onion-describe: NÃO MEDIDO — fetch das tags $(_why $?) na porta ${id}" >&2; return 3; }
@@ -144,7 +146,8 @@ _read_doors() {
 # Comum às duas leituras: raw.tsv (versão, pin40, origem) → releases.tsv.
 _settle() {
   # número único da família: a mesma versão em pins diferentes é a invariante quebrada — não escolho uma
-  local clash; clash="$(awk -F'\t' '{ if (($1 in p) && p[$1] != $2) print $1 " (" d[$1] "=" substr(p[$1],1,12) ", " $3 "=" substr($2,1,12) ")"; else { p[$1]=$2; d[$1]=$3 } }' "${WORK}/raw.tsv" | sed -n '1p')"
+  local clash; clash="$(awk -F'\t' '{ if (($1 in p) && p[$1] != $2) print $1 " (" d[$1] "=" substr(p[$1],1,12) ", " $3 "=" substr($2,1,12) ")"; else { p[$1]=$2; d[$1]=$3 } }' "${WORK}/raw.tsv" | sed -n '1p')" \
+    || { echo "onion-describe: NÃO MEDIDO — não conferi número repetido entre as releases" >&2; return 3; }
   [ -z "${clash}" ] || { echo "onion-describe: NÃO MEDIDO — a família tem ${TAG_PREFIX}${clash} em pins diferentes" >&2; return 3; }
   cut -f1,2 "${WORK}/raw.tsv" | LC_ALL=C sort -u | sort -t$'\t' -k1,1V > "${WORK}/releases.tsv"
 }
@@ -168,7 +171,8 @@ _settle || exit 3
 
 if [ "${EMIT_TSV}" -eq 1 ]; then cat "${WORK}/releases.tsv"; exit 0; fi
 
-C="$(_full "${COMMIT}")" || C=""
+C="$(_full "${COMMIT}")"; crc=$?   # 1 = não existe aqui; outro rc (128: objeto corrompido) = não li
+[ "${crc}" -le 1 ] || { echo "onion-describe: NÃO MEDIDO — o git não leu '${COMMIT}' no core (rc ${crc})" >&2; exit 3; }
 [ -n "${C}" ] || { echo "onion-describe: '${COMMIT}' não é commit deste core (pin fora da história)" >&2; exit 4; }
 
 best=""; best_pin=""
