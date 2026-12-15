@@ -25,6 +25,8 @@ git config core.hooksPath .githooks
 
 Bloqueia o commit só em violação HARD (SOFT não bloqueia). Para pular pontualmente: `git commit --no-verify`. Em projeto-alvo sem `.claude/validation/`, o hook não bloqueia (exit 0).
 
+O `git merge` sem conflito passa pelo `.githooks/pre-merge-commit`, que roda o mesmo gate; no core, merge local na `main` é barrado (use branch + PR).
+
 ## Configuração do revisor Claude
 
 1. `gh secret set ANTHROPIC_API_KEY` (ou Settings → Secrets and variables → Actions).

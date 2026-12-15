@@ -118,3 +118,36 @@ adoção comum, o `VERIFY=1` e a conclusão do merge saem com rc 0.
   - O trecho do `adopt.md` exige bash (process substitution).
 - **Bancada.** A família `pre_merge_commit` monta dezenas de repos de brinquedo. A exposição a flake sob carga já foi
   vista no notebook: um worker do `durable_commit` morreu.
+
+## Pré-PR (2026-12-15): os quatro revisores do branch
+
+Os quatro revisores do `/engineer:pre-pr` (metaspec, código, documentação e cobertura) leram o HEAD `51d4347f3`.
+Não houve bloqueante. O que entrou no mesmo fluxo:
+
+- **Código.**
+  - O `write-tree` do `pre-merge-commit` falha fechado: um índice travado pela IDE pulava a checagem calado (B1).
+  - A prova de vida reprova o pre-commit do Onion sem o `pre-merge-commit` ao lado (M2, caso m28).
+  - A recusa por merge pendente do `vendor-branch.sh` subiu para antes da precheck da remota e do bootstrap da vendor
+    (B2).
+  - O commit durável AVISA quando o pre-commit ativo não é o do Onion (M1, ver o limite abaixo).
+- **Cobertura.**
+  - O merge com conflito concluído por `git commit` na default branch (m15b).
+  - O `pre-merge-commit` não executável na prova de vida (m8b).
+- **Doc.**
+  - O ADR dos githooks diz que a guarda de default branch é só do core, e registra os limites deste resíduo.
+  - O ADR do vendor-branch descreve o merge pendente e o exit 4 e o exit 15.
+  - O `contributing.md` e o `ci.md` ganharam o `pre-merge-commit`.
+
+Limites novos, declarados:
+
+- **Pre-commit de terceiro no commit durável** (M1). Com husky encadeado ou sidecar, o commit que conclui o merge roda
+  o pre-commit ATIVO. Um formatador nele (`lint-staged` com `prettier --write`) reescreveria o framework que chega.
+  Pular os hooks reabriria o merge sem gate do adotante cujo husky encadeia o Onion, então os hooks seguem ligados e o
+  risco é dito por AVISO. A defesa é o `.claude/` no `.prettierignore`, que o `adopt.md` já recomenda.
+- **`write-tree` que falha DEPOIS do gate** sai com «o gate corrigiu o índice». Falha fechado, com a mensagem imprecisa.
+- **Sem caso:**
+  - o trampolim do `pre-merge-commit` numa worktree (o código é o mesmo do trampolim do pre-commit, que tem família);
+  - o `AUTO` em caixa alta do commentChar;
+  - o `MERGE_MSG` vazio;
+  - o HEAD destacado no merge pendente;
+  - os ramos de no-op e de template ausente do instalador.

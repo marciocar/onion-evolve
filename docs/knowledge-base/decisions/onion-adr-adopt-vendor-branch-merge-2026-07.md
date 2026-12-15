@@ -65,6 +65,10 @@ dependency-free — e **reusa** a maquinaria que já existe.
    - **Sem conflito** → framework novo aplicado limpo.
    - **Conflito** (adotante customizou um arquivo do framework) → **conflito git real**; o maestro resolve
      com as ferramentas de git (é o never-clobber estrutural — a customização NÃO some silenciosamente).
+   - **Desde 2026-12-14 (o gate do merge sem conflito):** o merge é `--no-commit --no-ff` e fica PENDENTE
+     (`MERGE_HEAD`); o `durable-commit.sh` o conclui com os hooks ligados e nunca troca de branch com merge
+     pendente (exit 4); merge que FALHA sem conflito (ex.: untracked do alvo seria sobrescrito) é exit 15. Ver o
+     [ADR dos githooks nativos, item 5](onion-adr-native-githooks-standard-2026-06.md).
 4. Re-carimbar `.onion-version` (como hoje) + relatório downstream (como hoje).
 
 ### 3.3 Reuso

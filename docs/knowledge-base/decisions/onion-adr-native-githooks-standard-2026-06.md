@@ -6,12 +6,15 @@ status: aceito
 decision-scope: adoption / dev-tooling / standardization
 supersedes: none
 deciders: maestro + sessão de evolução
-context_freshness: 2026-06-27
+context_freshness: 2026-12-15
 related:
   - ../../.githooks/pre-commit (o hook nativo que o core já dogfooda)
   - ../../.claude/utils/adopt/githook-pre-commit-onion.tpl (template shippado a adotantes)
   - ../../.claude/utils/adopt/githook-pre-merge-commit-onion.tpl (o merge sem conflito passa pelo mesmo gate)
   - ../../.claude/utils/adopt/install-onion-githook.sh (helper que provisiona no alvo)
+  - ../../.claude/utils/adopt/durable-commit.sh (conclui o merge pendente do --update com os hooks ligados)
+  - ../../.claude/utils/adopt/vendor-branch.sh (deixa o merge do --update pendente)
+  - ../../ops/verify-adopter-gate.sh (prova do gate no adotante; recusa com merge pendente)
   - ../../.claude/commands/meta/adopt.md (/meta:adopt — Fase 3 passo 6)
   - ../evolution/inbox/_processed/2026-06-27-adopt-legacy-husky-precommit-enoent.md (sinal de campo que originou)
   - ../knowledge-base/frameworks/gitflow-patterns.md (motor GitFlow)
@@ -115,10 +118,14 @@ estratégia** (framework não-npm, mínimo de dependências, dogfood como padrã
      carrega um HARD (o bundle `adopted` nasce com 1) tem também todo `git merge`/`git pull` sem conflito barrado
      até curar o HARD. É o mesmo veto que o commit comum já sofre; o caminho declarado é o mesmo (`--no-verify`
      declarado, nunca calado).
-   - **Merge local na default branch é barrado, de propósito**: o pre-merge-commit chama o pre-commit, cuja guarda
-     de default branch barra o merge local na `main` (um `git pull` divergente inclusive). É o que a guarda existe
+   - **Merge local na default branch é barrado, de propósito, SÓ NO CORE**: o pre-merge-commit chama o pre-commit,
+     e o pre-commit do core (`.githooks/pre-commit`, que não viaja) tem a guarda de default branch que barra o merge local na `main` (um `git pull` divergente inclusive). É o que a guarda existe
      para barrar (decisão do core); a mensagem diz o caminho: `git merge --abort`, `git pull --ff-only` para
-     atualizar, branch + PR para integrar.
+     atualizar, branch + PR para integrar. O template do adotante NÃO tem essa guarda: lá o merge na default branch
+     passa pelo gate (lint) e segue.
+   - **Limites declarados** (resíduo em `docs/evolution/review/fix-pre-merge-commit-gate.md`): o commit interno do
+     `vendor-branch.sh` roda com `ONION_DURABLE_VERIFY=0`; git < 2.31 não tem `--path-format`; a recusa de estado
+     pendente olha só o `MERGE_HEAD`, não `CHERRY_PICK_HEAD` nem `REVERT_HEAD`.
 
 ## Consequências
 
@@ -133,4 +140,4 @@ estratégia** (framework não-npm, mínimo de dependências, dogfood como padrã
 
 - **Não** banir husky/lefthook: adotantes podem mantê-los; o Onion só estabelece o **default** e a
   recomendação. Lefthook segue como escolha legítima de projeto (monorepo grande que queira paralelismo).
-- **Não** tocar o core (já usa o nativo).
+- **Não** trocar o mecanismo do core (já usa o nativo; o item 5 só acrescentou o `.githooks/pre-merge-commit`).
