@@ -581,12 +581,12 @@ Fallback gracioso se pulado. `NEXT: Fase 5`.
 # onion-version.sh a partir do alvo (daria a identidade errada).
 # Escrita DETERMINÍSTICA via helper — NUNCA heredoc à mão: a semântica adopted_at/updated_at vive no
 # script, coberta por selftest (nasceu do sinal de um adotante regulado 2026-07-10: re-carimbo por deslize de sessão).
-# VERSÃO LEGÍVEL do pin (SAC-1285): o CORE a deriva (ops/onion-describe.sh lê as releases nas portas,
+# VERSÃO LEGÍVEL do pin (SAC-1285): o CORE a deriva (ops/onion-describe.sh (core-only) lê as releases nas portas,
 # estilo git describe: onion-vX.Y.Z ou onion-vX.Y.Z-N-g<sha12>) e o alvo recebe o valor PRONTO. rc 1 = lacuna
 # (nenhuma release com pin ancestral), rc 3 = NÃO MEDIDO (porta ilegível): nos dois o campo não sai e a linha
 # do derivador vai ao relatório. Fonte sem ops/ (hub adotando) = lacuna declarada. É rótulo: nenhuma guarda o lê.
 ONION_VERSION=""
-[ -f "$SOURCE_ROOT/ops/onion-describe.sh" ] && ONION_VERSION="$(bash "$SOURCE_ROOT/ops/onion-describe.sh" --core "$SOURCE_ROOT" "${SRC_COMMIT}")" || true
+[ -f "$SOURCE_ROOT/ops/onion-describe.sh" ] && ONION_VERSION="$(bash "$SOURCE_ROOT/ops/onion-describe.sh" --core "$SOURCE_ROOT" "${SRC_COMMIT}")" || true   # (core-only): o derivador mora só no core
 bash "$SOURCE_ROOT/.claude/utils/adopt/write-stamp.sh" "$INSTALL_DIR" \
   --framework "${SRC_FRAMEWORK}" --commit "${SRC_COMMIT}" --commit-date "${SRC_COMMIT_DATE}" \
   --adopted-from "$(git -C "$SOURCE_ROOT" remote get-url origin 2>/dev/null || echo "$SOURCE_ROOT")" \
@@ -774,12 +774,12 @@ git -C "$SOURCE_ROOT" ls-tree HEAD -- .env.example | grep -q . && manifest+=(.en
   ```bash
   eval "$(bash "$SOURCE_ROOT/.claude/validation/onion-version.sh" | awk -F': ' \
     '/^framework/{print "SRC_FRAMEWORK="$2} /^commit:/{print "SRC_COMMIT="$2} /^commit_date/{print "SRC_COMMIT_DATE="$2}')"
-  # VERSÃO LEGÍVEL do pin (SAC-1285): o CORE a deriva (ops/onion-describe.sh lê as releases nas portas,
+  # VERSÃO LEGÍVEL do pin (SAC-1285): o CORE a deriva (ops/onion-describe.sh (core-only) lê as releases nas portas,
   # estilo git describe: onion-vX.Y.Z ou onion-vX.Y.Z-N-g<sha12>) e o alvo recebe o valor PRONTO. rc 1 = lacuna
   # (nenhuma release com pin ancestral), rc 3 = NÃO MEDIDO (porta ilegível): nos dois o campo não sai e a linha
   # do derivador vai ao relatório. Fonte sem ops/ (hub adotando) = lacuna declarada. É rótulo: nenhuma guarda o lê.
   ONION_VERSION=""
-  [ -f "$SOURCE_ROOT/ops/onion-describe.sh" ] && ONION_VERSION="$(bash "$SOURCE_ROOT/ops/onion-describe.sh" --core "$SOURCE_ROOT" "${SRC_COMMIT}")" || true
+  [ -f "$SOURCE_ROOT/ops/onion-describe.sh" ] && ONION_VERSION="$(bash "$SOURCE_ROOT/ops/onion-describe.sh" --core "$SOURCE_ROOT" "${SRC_COMMIT}")" || true   # (core-only): o derivador mora só no core
   bash "$SOURCE_ROOT/.claude/utils/adopt/write-stamp.sh" "$WORK" \
     --framework "${SRC_FRAMEWORK}" --commit "${SRC_COMMIT}" --commit-date "${SRC_COMMIT_DATE}" \
     --members "$CORE_ROOT/docs/evolution/federation/members.yaml" --member-id "<id-no-members-se-registrado>" \
