@@ -86,6 +86,23 @@
 #                    ocioso, porque a oferta saía no meio do relatório. A linha «DESPACHAR: <card> …» sai ANTES de tudo, em
 #                    todo formato (no --tsv, `dispatch`), e a batida não cala enquanto ela existir. Carga não medida = sem
 #                    DESPACHAR e lacuna dita. Segue nível 0: o pulso mede e exige; quem despacha é a sessão.
+#   DRENAR           (SAC-1293, 2026-12-15) linha de ação exigida com CARGA ALTA e FILA PARADA juntas. Medido em 15/12: das
+#                    ~11Z às ~14:20Z a carga ficou entre 20 e 31, a cabeça da fila de PRs ficou horas com «FALTA carga» e o
+#                    /loop não emitiu ação. Carga alta: a batida atual e a anterior ≥ BATON_DRAIN_LOAD (padrão 15) no
+#                    histórico <estado>/load-history.tsv (epoch, load1, cpu_total, cpu_steal; as últimas 200, atômico, 0600;
+#                    linha torta vira uma lacuna), ou a sequência contínua ≥ limiar de 30 min ou mais. A batida anterior só
+#                    conta se veio há ≤ BATON_DRAIN_GAP_S (1200 s); buraco maior quebra a sequência. LIMITE DA CORRIDA: duas
+#                    sessões gravando o histórico ao mesmo tempo podem perder uma linha (a última regravação vence). Fila parada, cada
+#                    sinal nomeado: PR do censo verde parado há ≥ 20 min; a cabeça da fila (ops/pr-queue.sh head +
+#                    ops/pr-ready.sh (core-only), cache de BATON_PR_QUEUE_TTL) com toda FALTA sendo de carga; bilhete vivo
+#                    queue.<pid> no diretório do lease de carga. Fila sem medida (sem PRs e sem cabeça) = lacuna, sem
+#                    DRENAR. Roubo de CPU (delta do steal ÷ delta do total do /proc/stat) acima de 50% vai na linha: drenar
+#                    ajuda pouco, a alavanca é o OFFLOAD. Topo, --tsv `drain`, sha, carimbo `drain <load> <min>`.
+#   OFFLOAD          só junto com o DRENAR: o card [core] PRONTO de maior estimate (sem estimate, a prioridade), fora de
+#                    ciclo (.claude/sessions/_cycle/<card>), de sessão (STATE.md ou context.md que o cite) e de worktree
+#                    (caminho ou branch com o id), vai INTEIRO à 1ª rota de <estado>/offload-routes.tsv (rótulo⇥endereço).
+#                    Sem rota: «OFFLOAD sem rota declarada», sem ação nem carimbo. --tsv `offload`, carimbo `offload <card>
+#                    <rótulo> <endereço>`. Quem cobra os dois é o stop-baton-dispatch-guard.sh, barras (4) e (5).
 #   --record (SAC-509, desligado por padrão): acrescenta a <estado>/pulses.tsv uma linha por sessão medida:
 #                    epoch · sha · sessão · classe · min ociosa · tamanho da fila · oferta feita · aceita. «aceita» sai `-`:
 #                    o pulso não sabe se a sessão pegou o card; quem fecha é a batida seguinte, cruzando as linhas.
@@ -196,6 +213,9 @@
 #   BATON_ALARM_SOURCES=<a,b> (fontes esperadas; padrão: ops/alarm-sources.txt do checkout (core-only); sem ele, nenhuma)
 #   BATON_PROC_B=<dir> (bancada: a 2ª foto do censo de CPU, lida sem dormir; a janela vale BATON_CPU_WINDOW_S)
 #   BATON_CPU_WINDOW_S  BATON_ORPHAN_CPU_PCT  BATON_ORPHAN_AGE_S  BATON_TMP_ROOT  BATON_TMP_OLD_DAYS  BATON_PROC_CENSUS_TIMEOUT_S (SAC-1137)
+#   BATON_PROCSTAT=<arquivo> (bancada: o /proc/stat do roubo de CPU)  BATON_PRQ_HEAD_FILE=<arquivo> (bancada: a cabeça da fila
+#   pronta, `<PR>⇥<rc do pr-ready>⇥<FALTAs separadas por |>`)  BATON_DRAIN_LOAD=<n> (limiar do DRENAR, padrão 15; config, não override)
+#   BATON_DRAIN_GAP_S=<s> (janela da batida anterior do DRENAR, padrão 1200; config, não override)
 # RETRATO E ALARMES (SAC-615): --snapshot roda o --tsv e grava <estado>/pulse-latest.tsv + pulse-latest.meta (0600, temporário
 #   + rename) para o painel da vps-ops; falha, saída parcial ou cabeçalho diferente não substitui o anterior. Os alarmes
 #   locais saem em «Com o maestro», no --tsv (kind alarm) e no --quiet, onde não deixam a batida calar. Detalhe no bloco
@@ -423,6 +443,11 @@ if [ -z "${RESUME_RULE}" ] && [ -r "${_ll%.sh}.conf" ]; then
   RESUME_RULE="$(LC_ALL=C awk -F= '$0 !~ /^[[:space:]]*#/ && $1 == "ONION_LOAD_RESUME" { sub(/^[^=]*=/, ""); gsub(/[[:space:]]/, ""); print; exit }' "${_ll%.sh}.conf")"
 fi
 case "${RESUME_RULE}" in ''|*[!0-9.]*) RESUME_RULE="12" ;; esac
+# o roubo de CPU para o DRENAR (SAC-1293): a 1ª linha `cpu` do /proc/stat dá o total (soma dos campos) e o steal (o 8º
+# campo numérico). BATON_PROCSTAT troca a fonte (bancada). Ilegível = os dois vazios, e o Python não diz nada do roubo.
+CPU_TOTAL=""; CPU_STEAL=""
+read -r CPU_TOTAL CPU_STEAL < <(LC_ALL=C awk '$1 == "cpu" { t = 0; for (i = 2; i <= NF; i++) t += $i; printf "%.0f %s\n", t, $9; exit }' "${BATON_PROCSTAT:-/proc/stat}" 2>/dev/null)
+case "${CPU_TOTAL}:${CPU_STEAL}" in *[!0-9:]*|:*|*:) CPU_TOTAL=""; CPU_STEAL="" ;; esac
 
 # ── CPU por processo, órfãos e /tmp (SAC-1137): o censo de <proc> em FUNDO, depois da carga (não a infla) e antes do
 # decide-census, para a janela correr junto das seções longas. Duas fotos; o /tmp é contado depois delas. Teto
@@ -576,6 +601,38 @@ while IFS= read -r _cd || [ -n "${_cd}" ]; do
   printf '%s\t%s\t%s\n' "${_cd}" "${_cf}" "${_cs}" >> "${TMPD}/cfg.tsv"
 done < "${TMPD}/cfg.list"
 
+# ── a cabeça da fila de merge, para a FILA PARADA do DRENAR (SAC-1293) ──
+# O ops/pr-queue.sh head diz a cabeça e o ops/pr-ready.sh <PR> (core-only) diz o que falta a ela (os dois: fora do core,
+# nada se mede aqui, em silêncio). Só roda com a carga atual no limiar do DRENAR (abaixo dele não há DRENAR a sair) e sem
+# --no-gh. Cache de BATON_PR_QUEUE_TTL (600 s) no estado da batuta, o mesmo da fila de PRs. Saída para o Python, uma
+# linha: <PR|->\t<rc do pr-ready>\t<linhas FALTA separadas por |>. Na bancada, BATON_PRQ_HEAD_FILE traz a linha pronta.
+PRQ_HEAD=""; PRQ_SRC="não medida"
+_drain_thr="${BATON_DRAIN_LOAD:-15}"; case "${_drain_thr}" in ''|*[!0-9.]*) _drain_thr=15 ;; esac
+if [ -n "${BATON_PRQ_HEAD_FILE:-}" ]; then
+  if [ -r "${BATON_PRQ_HEAD_FILE}" ]; then PRQ_HEAD="${BATON_PRQ_HEAD_FILE}"; PRQ_SRC="override"; else PRQ_SRC="ilegível: ${BATON_PRQ_HEAD_FILE}"; fi
+elif [ -n "${LOAD1}" ] && [ "${NOGH}" != 1 ] && LC_ALL=C awk -v l="${LOAD1}" -v t="${_drain_thr}" 'BEGIN { exit !(l + 0 >= t + 0) }'; then
+  _ptop="$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)"
+  if [ -n "${_ptop}" ] && [ -f "${_ptop}/ops/pr-queue.sh" ] && [ -f "${_ptop}/ops/pr-ready.sh" ]; then
+    _phc="${_bsd}/pr-head.$(printf '%s' "${REPO}" | cksum | cut -d' ' -f1).tsv"
+    if [ -s "${_phc}" ] && [ $(( $(date +%s) - $(stat -c %Y "${_phc}" 2>/dev/null || echo 0) )) -lt "${BATON_PR_QUEUE_TTL:-600}" ]; then
+      PRQ_HEAD="${_phc}"; PRQ_SRC="cache (${_phc})"
+    else
+      _ho="$(cd "${REPO}" && timeout 60 bash "${_ptop}/ops/pr-queue.sh" head 2>/dev/null)"; _hrc=$?
+      if [ "${_hrc}" = 0 ]; then
+        _hn="$(sed -n 's/.*cabeça da fila: #\([0-9][0-9]*\).*/\1/p' <<< "${_ho}" | head -1)"; _rrc=0
+        if [ -z "${_hn}" ]; then printf -- '-\t0\t\n' > "${TMPD}/prq-head.tsv"
+        else
+          _ro="$(cd "${REPO}" && timeout 120 bash "${_ptop}/ops/pr-ready.sh" "${_hn}" 2>/dev/null)"; _rrc=$?   # (core-only)
+          printf '%s\t%s\t%s\n' "${_hn}" "${_rrc}" "$(sed -n 's/\t/ /g; /^FALTA/p' <<< "${_ro}" | paste -sd'|' -)" > "${TMPD}/prq-head.tsv"
+        fi
+        PRQ_HEAD="${TMPD}/prq-head.tsv"; PRQ_SRC="ops/pr-queue.sh head + ops/pr-ready.sh"   # (core-only)
+        # só o que foi medido vai ao cache (pr-ready rc 2 é «não medi»)
+        case "${_rrc}" in 0|1) mkdir -p "${_bsd}" 2>/dev/null && (umask 077; cp "${PRQ_HEAD}" "${_phc}.tmp.$$") 2>/dev/null && mv -f "${_phc}.tmp.$$" "${_phc}" 2>/dev/null ;; esac
+      else PRQ_SRC="falhou: ops/pr-queue.sh head (rc ${_hrc})"; fi
+    fi
+  fi
+fi
+
 # ── backlog do task manager (fase 2, SAC-507): no máximo UMA leitura por batida, com cache curto ──
 # O tm.sh resolve o provider e lê a chave do .env como DADO (tm.sh, «Segredo»): este script nunca abre o .env.
 # Saída: BL_FILE (a lista de cards em JSON) e BL_SRC (de onde veio, ou o motivo da lacuna).
@@ -611,7 +668,7 @@ else
   fi
 fi
 
-OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S|ALARM_DIR|ALARM_SOURCES|PROC_B|CPU_WINDOW_S|ORPHAN_CPU_PCT|ORPHAN_AGE_S|TMP_ROOT|TMP_OLD_DAYS|PROC_CENSUS_TIMEOUT_S)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S|ALARM_DIR|ALARM_SOURCES|PROC_B|CPU_WINDOW_S|ORPHAN_CPU_PCT|ORPHAN_AGE_S|TMP_ROOT|TMP_OLD_DAYS|PROC_CENSUS_TIMEOUT_S|PROCSTAT|PRQ_HEAD_FILE)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 
 # O TETO DE ATIVOS DO LINEAR (SAC-727): o ops/linear-archive.sh (core-only) mede e, só com --linear-archive-apply, faz
 # backup integral e arquiva os concluídos e cancelados acima do limiar. Dry-run por padrão. Leitura falha = NÃO MEDIDO,
@@ -681,10 +738,12 @@ export BATON_PC_FILE="${PC_FILE}" BATON_PC_RC="${PC_RC}" BATON_PC_ERR="${TMPD}/p
 export BATON_SELF_SHA="$(sha256sum "${BASH_SOURCE[0]}" 2>/dev/null | cut -c1-16)"
 PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${REPO}" "${FMT}" "${QUIET}" "${SINCE}" "${LAST}" "${IDLE}" "${PEERS}" "${PEERS_SRC}" \
   "${FAMILY}" "${SKIP}" "${SELF}" "${HERE}" "${DC_FILE}" "${DC_RC}" "${LOAD_LINE}" "${OVR}" "${STALL}" "${MAXI}" \
-  "${TMPD}/cfg.tsv" "${CFG_SRC}" "${SESSION_CAP_DECISION}" "${BL_FILE}" "${BL_SRC}" "${AGENT_CAP_DEFAULT}" "${RECORD}" "${BL_ERR}" "${LOAD1}" "${RESUME_RULE}" <<'PY'
+  "${TMPD}/cfg.tsv" "${CFG_SRC}" "${SESSION_CAP_DECISION}" "${BL_FILE}" "${BL_SRC}" "${AGENT_CAP_DEFAULT}" "${RECORD}" "${BL_ERR}" "${LOAD1}" "${RESUME_RULE}" \
+  "${CPU_TOTAL}" "${CPU_STEAL}" "${PRQ_HEAD}" "${PRQ_SRC}" "${_drain_thr}" <<'PY'
 import sys, os, re, json, glob, time, hashlib, subprocess, datetime
 (repo, fmt, quiet, since, last_sha, idle_min, peers_file, peers_src, family, skip, self_sid, here, dc_file, dc_rc,
- load_line, ovr, stall_min, max_inter, cfg_file, cfg_src, cap_decision, bl_file, bl_src, agent_cap, record, bl_err, load1, resume_rule) = sys.argv[1:29]
+ load_line, ovr, stall_min, max_inter, cfg_file, cfg_src, cap_decision, bl_file, bl_src, agent_cap, record, bl_err, load1, resume_rule,
+ cpu_total, cpu_steal, prq_head, prq_src, drain_thr_s) = sys.argv[1:34]
 stall_s = int(stall_min) * 60
 quiet = quiet == '1'; idle_s = int(idle_min) * 60
 self_sid = self_sid or os.environ.get('CLAUDE_CODE_SESSION_ID', '')
@@ -738,6 +797,7 @@ def future_date(v):
     except ValueError: return ''   # «2026-13-45» não é data: não vira adiantável
     return m.group(1) if m.group(1) > today_iso else ''
 ADV = {}   # card ou nó adiantável → data prevista
+CARD_EST = {}    # card → estimate do task manager (o item.list do Linear traz; sem ele, o OFFLOAD vai pela prioridade)
 CARD_PRIO = {}   # card → prioridade do task manager (1 urgente, 2 alta, 3 normal, 4 baixa, 0 sem); a escada de escalada lê
 BACKLOG, backlog_ok, backlog_skipped, bl_warns, backlog_wait = {}, False, 0, [], 0   # rótulo → [(id, título)]; avisos vão a warns adiante
 if bl_file:
@@ -763,6 +823,8 @@ if bl_file:
             if _due: ADV[str(it.get('identifier') or it.get('id') or '?')] = _due
             try: CARD_PRIO[str(it.get('identifier') or it.get('id') or '?')] = int(it.get('priority') or 0)
             except (TypeError, ValueError): pass
+            _est = it.get('estimate')   # o OFFLOAD (SAC-1293) escolhe o card [core] de maior estimate
+            if isinstance(_est, (int, float)) and not isinstance(_est, bool): CARD_EST[str(it.get('identifier') or it.get('id') or '?')] = _est
             for own in {o.strip().lower() for o in re.split(r'[/,]', m.group(1)) if o.strip()}:
                 BACKLOG.setdefault(own, []).append((str(it.get('identifier') or it.get('id') or '?'), title))
     except Exception as e:
@@ -1770,6 +1832,150 @@ LADDER_ACT = [x for x in LADDER if x[0] != 'ESCALATE_WAIT']
 def lline(x): return f'{x[0]}: {x[1]} «{x[2]}» · P{x[3] or "-"} · {x[5]}'
 def dline(o): return (f'DESPACHAR: {o[2]} «{o[3]}» · dono {o[1]} · sessão {o[0]} · via {o[4]} · {dispatch_note}'
                       + (f' · adiantável (prevista {o[6]})' if o[6] else ''))
+# ── DRENAR e OFFLOAD (SAC-1293, 2026-12-15) ───────────────────────────────────────────────────────────────
+# Medido em 15/12: das ~11Z às ~14:20Z a carga ficou entre 20 e 31, a fila de PRs do core parou (a cabeça ficou horas com
+# «FALTA carga») e o /loop rodou o pulso sem sair linha de ação. Molde: o DESPACHAR. Três medidas, todas daqui:
+#   HISTÓRICO  <estado>/load-history.tsv, uma linha por batida (epoch, load1, cpu_total, cpu_steal), as últimas 200, escrita
+#              atômica em 0600. Linha torta é ignorada e vira UMA lacuna; arquivo ilegível vira lacuna e não é regravado.
+#   CARGA ALTA a batida atual e a anterior ≥ BATON_DRAIN_LOAD (15), ou a sequência contínua ≥ limiar terminando na atual
+#              cobre ≥ 30 min. A duração da sequência é o «há M min» da linha.
+#   FILA PARADA (a) PR aberto do censo com CI verde parado há ≥ 20 min; (b) a cabeça da fila de merge com pr-ready rc 1 e
+#              TODA linha FALTA falando de carga; (c) bilhete vivo `queue.<pid>` no diretório do lease de carga.
+# DRENAR = carga alta E fila parada. OFFLOAD (só junto com o DRENAR) = o card [core] pronto de maior estimate, fora de
+# ciclo, de sessão e de worktree, para a 1ª rota de <estado>/offload-routes.tsv. Os dois são linha de ação exigida: topo,
+# não deixam o --quiet calar, vão ao sha e ao carimbo, e o hook de fim de turno cobra.
+try: drain_thr = float(drain_thr_s)
+except ValueError: drain_thr = 15.0
+# JANELA DA BATIDA ANTERIOR: ela só conta se veio há no máximo BATON_DRAIN_GAP_S (1200 s); um buraco maior quebra também a
+# sequência dos 30 min (duas batidas altas com 2 h entre elas não são carga alta contínua)
+try: drain_gap = max(0, int(os.environ.get('BATON_DRAIN_GAP_S') or 1200))
+except ValueError: drain_gap = 1200
+_HIST_MODE = 0o600
+hist_p = os.path.join(state_dir, 'load-history.tsv')
+HIST, hist_bad, hist_ok = [], 0, True   # (epoch, load1, cpu_total|None, cpu_steal|None)
+try:
+    with open(hist_p, encoding='utf-8') as _fh: _hl = _fh.read().splitlines()
+except FileNotFoundError: _hl = []
+except (OSError, UnicodeDecodeError) as e:
+    _hl = []; hist_ok = False; gaps.append(f'histórico de carga ilegível ({tilde(hist_p)}): {e}; a carga alta só vê a batida atual')
+for _ln in _hl:
+    if not _ln.strip(): continue
+    _f = _ln.split('\t')
+    try:
+        if len(_f) != 4 or not _f[0].isdigit() or not all(x == '-' or x.isdigit() for x in _f[2:]): raise ValueError
+        HIST.append((int(_f[0]), float(_f[1]), None if _f[2] == '-' else int(_f[2]), None if _f[3] == '-' else int(_f[3])))
+    except ValueError:
+        hist_bad += 1
+if hist_bad: gaps.append(f'histórico de carga: {hist_bad} linha(s) ilegível(is) em {tilde(hist_p)} (ignoradas; a regravação as tira)')
+if _l1 is not None:   # load não medido: nenhuma linha nova
+    HIST.append((now, _l1, int(cpu_total) if cpu_total else None, int(cpu_steal) if cpu_steal else None))
+    HIST = HIST[-200:]
+    if hist_ok:
+        _tmp = f'{hist_p}.tmp.{os.getpid()}'
+        try:
+            os.makedirs(state_dir, exist_ok=True)
+            _fd = os.open(_tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, _HIST_MODE); os.fchmod(_fd, _HIST_MODE)
+            with os.fdopen(_fd, 'w', encoding='utf-8') as _fh:
+                for _e, _l, _t, _s in HIST: _fh.write(f'{_e}\t{_l:g}\t{"-" if _t is None else _t}\t{"-" if _s is None else _s}\n')
+            os.replace(_tmp, hist_p)
+        except OSError as e:
+            gaps.append(f'histórico de carga NÃO gravado ({tilde(hist_p)}): {e}')
+            try: os.unlink(_tmp)
+            except OSError: pass
+drain_high, drain_min = False, 0
+if _l1 is not None and _l1 >= drain_thr:
+    def _near(j): return HIST[j][0] - HIST[j - 1][0] <= drain_gap   # a batida j-1 é recente o bastante para j
+    _i = len(HIST) - 1
+    while _i > 0 and HIST[_i - 1][1] >= drain_thr and _near(_i): _i -= 1
+    drain_min = max(0, HIST[-1][0] - HIST[_i][0]) // 60
+    drain_high = (len(HIST) >= 2 and HIST[-2][1] >= drain_thr and _near(len(HIST) - 1)) or HIST[-1][0] - HIST[_i][0] >= 1800
+steal_pct = None   # o roubo entre a batida anterior e a atual; sem anterior, nada se diz
+if _l1 is not None and len(HIST) >= 2 and None not in (HIST[-2][2], HIST[-2][3], HIST[-1][2], HIST[-1][3]):
+    _dt, _ds = HIST[-1][2] - HIST[-2][2], HIST[-1][3] - HIST[-2][3]
+    if _dt > 0 and _ds >= 0: steal_pct = 100.0 * _ds / _dt
+# a fila parada: cada sinal entra nomeado
+q_sig = []
+_gpr = [p for p in prs if p['ci'] == 'green' and p['age'] is not None and p['age'] >= 1200]
+if _gpr: q_sig.append('PR ' + ', '.join('#' + (re.search(r'\d+', p['ref']) or re.search('.+', p['ref'])).group(0) for p in _gpr))
+head_measured = False
+if prq_head:
+    try:
+        _hf = (open(prq_head, encoding='utf-8', errors='replace').readline().rstrip('\n').split('\t') + ['', '', ''])[:3]
+        if _hf[1] in ('0', '1') and (_hf[0] == '-' or _hf[0].isdigit()):
+            head_measured = True
+            _falta = [x for x in _hf[2].split('|') if x.strip()]
+            if _hf[0].isdigit() and _hf[1] == '1' and _falta and all('carga' in x for x in _falta):
+                q_sig.append(f'cabeça #{_hf[0]} FALTA carga')
+    except OSError: pass
+def _lease_dir():
+    if os.environ.get('ONION_LOAD_LEASE_DIR'): return os.environ['ONION_LOAD_LEASE_DIR']
+    _u = os.getuid(); _r = f'/run/user/{_u}'
+    try:
+        if os.path.isdir(_r) and os.stat(_r).st_uid == _u and os.access(_r, os.W_OK): return f'{_r}/onion-load-lease'
+    except OSError: pass
+    return f'/tmp/onion-load-lease-{_u}'
+def _pid_alive(pid):
+    try: os.kill(pid, 0); return True
+    except ProcessLookupError: return False
+    except PermissionError: return True   # existe, de outro usuário
+    except (OSError, OverflowError): return False
+lease_dir = _lease_dir(); lease_tickets = 0
+try:
+    for _n in os.listdir(lease_dir):
+        if _n.startswith('queue.') and _n[6:].isdigit() and _pid_alive(int(_n[6:])): lease_tickets += 1
+except OSError: pass
+if lease_tickets: q_sig.append(f'{lease_tickets} bilhete(s) do lease')
+DRAIN = None   # (load1, minutos, sinais, roubo %)
+if drain_high:
+    if not (prs_measured or head_measured):
+        gaps.append('DRENAR NÃO MEDIDO: carga alta, mas a fila parada não foi medida (sem PRs do censo e sem a cabeça da fila); sem linha de ação')
+    elif q_sig:
+        DRAIN = (load1, drain_min, q_sig, steal_pct)
+def drline(x):
+    return (f'DRENAR: carga {x[0]} há {x[1]} min · fila parada ({" · ".join(x[2])})'
+            + (f' · roubo de CPU {x[3]:.0f}% do provedor: drenar ajuda pouco, a alavanca é o OFFLOAD' if x[3] is not None and x[3] > 50 else ''))
+OFFLOAD = None   # (card, título, rótulo, endereço)
+routes_p = os.path.join(state_dir, 'offload-routes.tsv')
+if DRAIN:
+    _route = None
+    try:
+        for _ln in open(routes_p, encoding='utf-8', errors='replace'):
+            _ln = re.sub(r'(^|\s)#.*$', '', _ln.rstrip('\n')); _rf = [x.strip() for x in _ln.split('\t')]
+            if len(_rf) >= 2 and _rf[0] and _rf[1]: _route = (_rf[0], _rf[1]); break
+    except FileNotFoundError: pass
+    except OSError as e: gaps.append(f'rotas do OFFLOAD ilegíveis ({tilde(routes_p)}): {e}')
+    if _route is None:
+        warns.append(f'OFFLOAD sem rota declarada ({tilde(routes_p)})')
+    elif not backlog_ok:
+        gaps.append(f'OFFLOAD NÃO MEDIDO: backlog não medido ({bl_src}); sem card [core] pronto a escolher')
+    else:
+        _, _top = git('rev-parse', '--show-toplevel')
+        _tops = {t for t in (real(_top) if _top else '', main_checkout) if t}
+        _wt_txt = '\n'.join(l[len('worktree '):] if l.startswith('worktree ') else l[len('branch '):] for l in wtl.splitlines()
+                            if l.startswith(('worktree ', 'branch '))).lower()
+        def _off_busy(cid):
+            """Por que o card não vai ao OFFLOAD (ciclo, sessão ou worktree), ou ''."""
+            for _t in _tops:
+                if os.path.isdir(os.path.join(_t, '.claude/sessions/_cycle', cid)): return '_cycle'
+            _pat = re.compile(r'(?<![A-Za-z0-9-])' + re.escape(cid) + r'(?![0-9])', re.I)
+            for _t in _tops:
+                for _sf in glob.glob(os.path.join(glob.escape(_t), '.claude/sessions/*/STATE.md')) + glob.glob(os.path.join(glob.escape(_t), '.claude/sessions/*/context.md')):
+                    try:
+                        if _pat.search(open(_sf, encoding='utf-8', errors='replace').read()): return 'sessão'
+                    except OSError: continue
+            _pre, _, _num = cid.lower().partition('-')
+            if _num and re.search(r'(?<![a-z0-9])' + re.escape(_pre) + r'-?' + re.escape(_num) + r'(?![0-9])', _wt_txt): return 'worktree'
+            return ''
+        _cands, _out = [], []
+        for cid, title in BACKLOG.get('core', []):
+            _why = _off_busy(cid)
+            if _why: _out.append(f'{cid} ({_why})')
+            else: _cands.append((cid, title))
+        _cands.sort(key=lambda c: (-CARD_EST.get(c[0], -1), CARD_PRIO.get(c[0], 0) or 9, c[0]))
+        if _cands: OFFLOAD = (_cands[0][0], _cands[0][1], _route[0], _route[1])
+        else: warns.append(f'OFFLOAD: rota «{_route[0]}» declarada, e nenhum card [core] pronto elegível'
+                           + (f' (fora: {", ".join(_out)})' if _out else ''))
+def ofline(x): return f'OFFLOAD: {x[0]} «{x[1]}» → {x[2]} ({x[3]}) · card inteiro, recibo do ciclo é local'
 # ── CARIMBO DO ÚLTIMO PULSO (SAC-584 (c), 2026-11-29): o hook de fim de turno (.claude/hooks/stop-baton-dispatch-guard.sh)
 # lê o que o pulso desta sessão exigiu. Medido na noite de 29/11: o /loop rodava e a sessão não fazia nada. Uma linha
 # `pulse <epoch real> <sha>` e uma `dispatch <card>` por DESPACHAR, em <estado>/last-pulse-<sessão>.tsv (0600, escrita
@@ -1777,7 +1983,7 @@ def dline(o): return (f'DESPACHAR: {o[2]} «{o[3]}» · dono {o[1]} · sessão {
 # DESPACHAR também se grava: a batida nova apaga a exigência da velha.
 def stamp_pulse(sha_v):
     if not self_sid:   # sem DESPACHAR não há exigência a carimbar; com ele, a falta é dita
-        if DISPATCH or LADDER_ACT: gaps.append('carimbo do pulso NÃO gravado: sem --self (nem CLAUDE_CODE_SESSION_ID), o hook de fim de turno não lê o DESPACHAR nem a escada')
+        if DISPATCH or LADDER_ACT or DRAIN: gaps.append('carimbo do pulso NÃO gravado: sem --self (nem CLAUDE_CODE_SESSION_ID), o hook de fim de turno não lê o DESPACHAR, o DRENAR nem a escada')
         return
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', self_sid): gaps.append('carimbo do pulso NÃO gravado: id de sessão fora do formato'); return
     sp = os.path.join(state_dir, f'last-pulse-{self_sid}.tsv'); tmp = f'{sp}.tmp.{os.getpid()}'
@@ -1788,6 +1994,8 @@ def stamp_pulse(sha_v):
             fh.write(f'pulse\t{int(time.time())}\t{sha_v}\n')
             for o in DISPATCH: fh.write(f'dispatch\t{o[2]}\t{str(o[3]).replace(chr(9), " ").replace(chr(10), " ")}\n')
             for x in LADDER_ACT: fh.write(f'escalate\t{x[0]}\t{x[1]}\t{x[4]}\n')
+            if DRAIN: fh.write(f'drain\t{DRAIN[0]}\t{DRAIN[1]}\n')   # SAC-1293: o hook cobra o DRENAR e o OFFLOAD
+            if OFFLOAD: fh.write('offload\t' + '\t'.join(str(v).replace(chr(9), ' ').replace(chr(10), ' ') for v in (OFFLOAD[0], OFFLOAD[2], OFFLOAD[3])) + '\n')
         os.replace(tmp, sp)
     except OSError as e:
         gaps.append(f'carimbo do pulso NÃO gravado ({tilde(sp)}): {e}')
@@ -1965,6 +2173,7 @@ state = {'s': sorted((s['sid'], s['cls'], len(s['queue'])) for s in S.values()),
          'hy': sorted((h[0], h[1]['sid'] if h[1] else '', h[1]['name'] if h[1] else '') for h in HY),
          'of': sorted((o[0], o[2], o[4], o[6]) for o in OFFERS), 'dp': sorted((o[0], o[2]) for o in DISPATCH),
          'esc': sorted((x[0], x[1], x[4]) for x in LADDER),
+         'dr': sorted(DRAIN[2]) if DRAIN else None, 'off': [OFFLOAD[0], OFFLOAD[2]] if OFFLOAD else None,
          'cyc': sorted((c[0], c[1], c[2]) for c in CYC), 'cyc_m': cyc_measured,
          'al': sorted((x[0], x[1]) for x in ALARM_ACT), 'al_m': alarms_measured,
          'po': sorted(o['pid'] for o in HEAVY), 'po_m': cpu_measured}   # SAC-1137: o órfão pesado muda o sha; a % de CPU não (ruído)
@@ -1978,6 +2187,8 @@ changed = (not last_sha) or last_sha != sha or bool(events) or bool(OFFERS) or b
 changed = changed or bool(ALARM_ACT)
 # órfão pesado também não deixa a batida calar (SAC-1137): enquanto ele comer CPU, a batida fala
 changed = changed or bool(HEAVY)
+# o DRENAR (e o OFFLOAD, que só sai com ele) também não deixa a batida calar (SAC-1293)
+changed = changed or bool(DRAIN)
 
 # ── --record (SAC-509, desligado por padrão): uma linha por sessão medida em <estado>/pulses.tsv ─────────
 if record == '1':
@@ -2012,6 +2223,8 @@ if _tsv_out:
 if fmt == '--tsv' or _tsv_out:
     print('kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail')
     for o in DISPATCH: print('\t'.join(tsvc(x) for x in ('dispatch', o[2], o[4], o[0], '', '', o[1], dline(o))))
+    if DRAIN: print('\t'.join(tsvc(x) for x in ('drain', '-', 'DRAIN', '-', DRAIN[1], '', 'load-history', drline(DRAIN))))
+    if OFFLOAD: print('\t'.join(tsvc(x) for x in ('offload', OFFLOAD[0], OFFLOAD[2], OFFLOAD[3], '', '', 'offload-routes', ofline(OFFLOAD))))
     for x in LADDER: print('\t'.join(tsvc(v) for v in ('escalate', x[1], x[0], x[4], '', '', f'P{x[3] or "-"}', lline(x))))
     for s in sess_sorted:
         print('\t'.join(tsvc(x) for x in ('session', s['sid'], s['cls'], os.path.basename(s['cwd']), '' if s['idle_for'] is None else mins(s['idle_for']),
@@ -2069,6 +2282,8 @@ cls_line = (' · '.join(f'{c} {cnt[c]}' for c in CLASSES)) if sessions_measured 
 # DESPACHAR vem ANTES de tudo, em todo formato: no --quiet e no relatório a 1ª linha é a ação exigida (SAC-584)
 if fmt != '--tsv':
     for o in DISPATCH: print(dline(o))
+    if DRAIN: print(drline(DRAIN))   # SAC-1293: junto com o DESPACHAR, antes de tudo
+    if OFFLOAD: print(ofline(OFFLOAD))
     for x in LADDER_ACT: print(lline(x))
 ag_line = ('subagentes: ' + ' · '.join(f'{c} {acnt[c]}' for c in AORD)) if agents_measured else 'subagentes NÃO MEDIDOS'
 if quiet and not changed:
@@ -2188,6 +2403,9 @@ if cpu_measured:
 else: print(f'- CPU por sessão e órfãos: NÃO MEDIDOS ({cpu_why})')
 if tmp_acc is None: print(f'- /tmp acumulado: NÃO MEDIDO ({tmp_why or "sem a linha do censo"})')
 else: print(f'- /tmp acumulado (diretórios {tmp_acc[4]}/tmp.*): {"" if tmp_acc[3] == "1" else "≥ "}{tmp_acc[1]} · com mais de {tmp_acc[5]} d: {tmp_acc[2]} · cura da origem: SAC-1136 (o pulso não apaga)')
+print(f'- DRENAR (limiar {drain_thr:g}): carga alta ' + (f'há {drain_min} min' if drain_high else 'não') + f' · histórico {len(HIST)} batida(s) ({tilde(hist_p)})'
+      + f' · fila parada: {" · ".join(q_sig) if q_sig else ("não" if (prs_measured or head_measured) else "NÃO MEDIDA")} · cabeça da fila: {prq_src}'
+      + (f' · roubo de CPU {steal_pct:.0f}%' if steal_pct is not None else ''))
 if since_ts is not None:
     print(f'\n## O que mudou desde {iso(since_ts)}')
     for e in events: print(f'- {e}')

@@ -8,12 +8,20 @@
 #           verbatim: «mais que memoria tem que virar maquinaria, o proprio loop estava rodando e voce nao fez
 #           nada». Regra escrita na página do comando não bastou; este hook é a cura de mecanismo.
 #
-# BARRA (exit 2) o fim do turno em dois casos:
+# BARRA (exit 2) o fim do turno nestes casos:
 #   (1) o turno veio de um disparo do /loop do /meta:baton (`<command-name>/loop</command-name>` com
 #       `meta:baton` nos argumentos) e NÃO rodou o medidor: nenhum carimbo do pulso desta sessão com hora neste turno;
 #   (2) o último pulso desta sessão, gravado NESTE turno, emitiu «DESPACHAR: <card>» (o carimbo
 #       <estado>/last-pulse-<sessão>.tsv, escrito pelo baton-pulse.sh) e o turno não abriu nenhum Agent nem
-#       comentou ou transicionou o card pelo tm.sh (`tm.sh comment.add|status.transition <card>`).
+#       comentou ou transicionou o card pelo tm.sh (`tm.sh comment.add|status.transition <card>`);
+#   (3) o carimbo deste turno subiu um card na ESCADA (SAC-599: ESCALATE_PEER ou ESCALATE_NEW_SESSION) e o turno não
+#       mandou a mensagem à par, não abriu a sessão nem registrou no card;
+#   (4) o carimbo deste turno exigiu DRENAR (SAC-1293: carga alta e fila parada) e o turno não mandou SendMessage
+#       não-falho a nenhuma sessão nem registrou em card nenhum (`tm.sh comment.add|status.transition`);
+#   (5) o carimbo deste turno exigiu OFFLOAD (o card [core] para a rota declarada) e o turno não mandou SendMessage
+#       não-falho ao ENDEREÇO da rota (exato, ou com o « [ref]» que a ferramenta pede) nem registrou no próprio card.
+#   LIMITE DA v1 (declarado): o DRENAR se cumpre com mensagem a QUALQUER sessão, porque o hook só vê o destinatário. A
+#   v2 cobra a mensagem às sessões donas dos processos que mais consomem CPU.
 #
 # COMO    : Stop recebe JSON com session_id, transcript_path e stop_hook_active. O turno é tudo depois da
 #           ÚLTIMA linha de usuário que é prompt (nem isMeta, nem tool_result, nem «Stop hook feedback»); a
@@ -110,7 +118,7 @@ reasons = []
 # que rodou o pulso nesta sessão neste turno: o Bash, a injeção `!` da página e um subagente da sessão (que herda o id).
 # Carimbo que não grava (lacuna dita pelo pulso) deixa o /loop barrado até o teto anti-laço.
 state = os.environ.get('BATON_STATE_DIR') or os.path.join(os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state'), 'onion/baton')
-cards, esc, stamp_in_turn = [], [], False
+cards, esc, stamp_in_turn, drain, offload = [], [], False, None, None
 if sid and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', sid) and t0 is not None:
     sp = os.path.join(state, f'last-pulse-{sid}.tsv')
     try:
@@ -121,6 +129,8 @@ if sid and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', sid) and t0 is not None:
             stamp_in_turn = True
             cards = [l.split('\t')[1] for l in lines[1:] if l.startswith('dispatch\t') and len(l.split('\t')) >= 2]
             esc = [tuple(l.split('\t')[1:4]) for l in lines[1:] if l.startswith('escalate\t') and len(l.split('\t')) >= 4]
+            drain = next((l.split('\t')[1:3] for l in lines[1:] if l.startswith('drain\t') and len(l.split('\t')) >= 3), None)
+            offload = next((l.split('\t')[1:4] for l in lines[1:] if l.startswith('offload\t') and len(l.split('\t')) >= 4), None)
     except (OSError, ValueError):
         pass
 ran_pulse = stamp_in_turn
@@ -171,6 +181,25 @@ for cls_, card, target in esc:
     if not done:
         reasons.append(f'o pulso deste turno subiu o card {card} na escada ({cls_}) e o turno não agiu: {how}, ou diga no card '
                        f'por que não (`bash .claude/utils/task-manager/tm.sh comment.add {card} "não escalo porque …"`)')
+# (4) DRENAR (SAC-1293): carga alta e fila parada. Cumpre com SendMessage não-falho a qualquer sessão (o pedido de segurar
+# trabalho pesado) ou com o registro em card (por que não drenou). LIMITE DA v1: qualquer destinatário serve.
+_any_note = any(n == 'Bash' and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd) for n, cmd, _i in tools)
+if drain:
+    _drained = any(n == 'SendMessage' and _i not in failed and cmd.strip() for n, cmd, _i in tools) or _any_note
+    if not _drained:
+        reasons.append(f'o pulso deste turno exigiu DRENAR (carga {drain[0]} há {drain[1]} min, fila parada) e o turno só relatou: '
+                       'mande às sessões que carregam a máquina que segurem trabalho pesado (SendMessage), ou registre no card '
+                       'por que não (`tm.sh comment.add <card> "não drenei porque …"`)')
+# (5) OFFLOAD: o card vai à rota declarada. Cumpre com SendMessage não-falho ao endereço EXATO da rota (ou com o [ref]) ou
+# com o registro no próprio card.
+if offload:
+    _ocard, _olabel, _oaddr = offload
+    _offloaded = _noted(_ocard) or any(n == 'SendMessage' and _i not in failed and (cmd.strip() == _oaddr or cmd.strip().startswith(_oaddr + ' ['))
+                                       for n, cmd, _i in tools)
+    if not _offloaded:
+        reasons.append(f'o pulso deste turno exigiu OFFLOAD do card {_ocard} para «{_olabel}» ({_oaddr}) e o turno não agiu: '
+                       f'mande o card inteiro à rota (SendMessage para «{_oaddr}»), ou registre no card por que não '
+                       f'(`bash .claude/utils/task-manager/tm.sh comment.add {_ocard} "não fiz offload porque …"`)')
 if not reasons:
     sys.exit(0)
 
