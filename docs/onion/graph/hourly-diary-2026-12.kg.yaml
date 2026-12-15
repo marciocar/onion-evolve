@@ -58,20 +58,47 @@ nodes:
   - id: D_HOURLY_DIARY_SLICE1_1214
     node_type: decision
     layer: audit
-    plane: DEV
-    status: open
     owner: core
     impact: 4
     confidence: 0.65
     label: 'Fatia 1 do SAC-1261: a batida grava um nó evidence por hora com mudança, num grafo por mês fora do repo, com x_event nos nomes do núcleo do CloudEvents 1.0, resultado em campo e a varredura das portas antes de gravar; o export de treino é a fatia 2, por adapter.'
-    narrative: 'Desenho do core com as respostas do kg-ssot (fonte = nó no grafo, JSONL é projeção; um grafo por mês; contrato estável para o replay do SAC-896) e da curadoria (o corpus dela cobre gravar, não treinar; risco de vazamento e de autoconfirmação: o rótulo confiável é o resultado medido; opt-in de conteúdo no estilo OpenTelemetry GenAI). Forma do evento: a D_KG_EVENT_PROFILE_1030 está SELADA pelo maestro em 2026-10-30, «A hoje, B no gatilho». O gatilho, pré-registrado no PREREG-AXB.md do kg-ssot (docs/evolution/research/kg-ssot-event-profile-2026-10/PREREG-AXB.md, lido no commit 9ecee72c do repo dele), é 2 adotantes gravando x_event ou 50 nós com x_event num só; este diário o dispara em pouco mais de dois dias. Por isso a gravação já sai na opção A com os nomes do núcleo do CloudEvents 1.0 no x_event (specversion, id, source, type, time, subject), e a migração para o B só acrescenta o alerta, sem mudar a forma. O kg-ssot abriu o SAC-1262 para construir o B depois da versão 4.76.0. Diretriz do maestro de 14/12: «eficiencia e eficácia, manter e seguir padrões, contruir o que é viável e tem valor, usar adapters para consumo externo».'
     trace: .claude/validation/baton-pulse.sh
+    status: done
+    plane: DEV
+    x_destination: design
+    verified_at: "2026-12-15"
+    verified_against: "decisão do maestro em 2026-12-15, por pergunta com opções (/meta:decide): escolhida «Selar como está»"
+    narrative: |-
+      Desenho do core com as respostas do kg-ssot (fonte = nó no grafo, JSONL é projeção; um grafo por mês; contrato estável para o replay do SAC-896) e da curadoria (o corpus dela cobre gravar, não treinar; risco de vazamento e de autoconfirmação: o rótulo confiável é o resultado medido; opt-in de conteúdo no estilo OpenTelemetry GenAI). Forma do evento: a D_KG_EVENT_PROFILE_1030 está SELADA pelo maestro em 2026-10-30, «A hoje, B no gatilho». O gatilho, pré-registrado no PREREG-AXB.md do kg-ssot (docs/evolution/research/kg-ssot-event-profile-2026-10/PREREG-AXB.md, lido no commit 9ecee72c do repo dele), é 2 adotantes gravando x_event ou 50 nós com x_event num só; este diário o dispara em pouco mais de dois dias. Por isso a gravação já sai na opção A com os nomes do núcleo do CloudEvents 1.0 no x_event (specversion, id, source, type, time, subject), e a migração para o B só acrescenta o alerta, sem mudar a forma. O kg-ssot abriu o SAC-1262 para construir o B depois da versão 4.76.0. Diretriz do maestro de 14/12: «eficiencia e eficácia, manter e seguir padrões, contruir o que é viável e tem valor, usar adapters para consumo externo».
+
+      proveniência anterior: source «refine do SAC-1261 e as respostas do kg-ssot e da curadoria repassadas pelo team-lead» · locator «linear.app/sacola/issue/SAC-1261» · method «measurement: leitura do baton-pulse.sh e do manual do kg-ssot vendorizado» · locality «repo»
+      Selado por /meta:decide em 2026-12-15: escolhida «Selar como está»; descartadas: «Depois». Destino: desenho (fica como texto, sem guarda a cobrar).
     provenance:
-      source: refine do SAC-1261 e as respostas do kg-ssot e da curadoria repassadas pelo team-lead
-      locator: linear.app/sacola/issue/SAC-1261
-      method: 'measurement: leitura do baton-pulse.sh e do manual do kg-ssot vendorizado'
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-15: «A fatia 1 do diário de hora em hora (na main pelo #1898) se sela como feita?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-15"
+      locality: "pessoa"
+  - id: E_DIARY_SLICE2_CURATION_POINTER_1215
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    valid_from: '2026-12-15'
+    verified_at: '2026-12-15'
+    verified_against: 'peer-ref-check.sh na origin/main do par onion-curation @ c58f0ea7d2044777e11b720484652de090e82e88: EXISTE, status open (lido por kg_query.py)'
+    label: 'A fatia 2 do diário (export de treino por adapter) tem uma recomendação aberta no grafo da curadoria; ela vai à rodada de decisões com o maestro, com os bloqueios que declara.'
+    narrative: 'Ponteiro por texto conferido, não por external_edges: o gate confere o alvo contra os .kg.yaml rastreados NESTE repo, e o nó mora no repo da curadoria. O conteúdo da recomendação fica lá; aqui só o id e o estado. Nada se sela aqui.'
+    provenance:
+      source: 'repo onion-curation, origin/main'
+      locator: 'c58f0ea7, docs/evolution/research/diary-training-export-2026-12/diary-training-export-2026-12.kg.yaml#D_DIARY_TRAINING_EXPORT_ADAPTER_RECOMMENDATION'
+      method: 'measurement: peer-ref-check.sh --want-open'
       locality: repo
 edges:
+  - from: E_DIARY_SLICE2_CURATION_POINTER_1215
+    to: Q_HOURLY_DIARY_1214
+    edge_type: TRACES_TO
   - from: E_DIARY_BASELINE_1214
     to: Q_HOURLY_DIARY_1214
     edge_type: SUPPORTS
@@ -80,7 +107,7 @@ edges:
     edge_type: TRACES_TO
   - from: D_HOURLY_DIARY_SLICE1_1214
     to: Q_HOURLY_DIARY_1214
-    edge_type: TRACES_TO
+    edge_type: CONSTRAINS
   - from: E_DIARY_BASELINE_1214
     to: D_HOURLY_DIARY_SLICE1_1214
     edge_type: SUPPORTS
