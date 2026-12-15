@@ -67008,7 +67008,8 @@ run_memory_mechanism_selftests() {
   else record_fail "memory-mechanism: (a) catraca no grafo real" "campo x_memor* no grafo público (ou o checador não julgou): o nome da memória mora no mapa local"; fi
   local rg; rg="$(TMPDIR=/tmp mktemp)"
   sed '0,/^    x_memory_count: [0-9]*$/s//    x_memories: [nome-ficticio]/' "${REPO_ROOT}/docs/onion/graph/memory-mechanisms-2026-11.kg.yaml" > "${rg}"
-  if grep -q 'x_memories: \[nome-ficticio\]' "${rg}" && ! _mm_no_names "${rg}"; then record_pass "memory-mechanism: (a) a catraca REPROVA a cópia do grafo real com x_memories de volta"
+  if grep -q 'x_memories: \[nome-ficticio\]' "${rg}" && ! _mm_no_names "${rg}" \
+     && grep -q $'^memory-name-in-graph\t.*\tx_memories$' <<< "$(cd "${REPO_ROOT}" && bash "${chk}" --no-memory "${rg}" 2>&1 || true)"; then record_pass "memory-mechanism: (a) a catraca REPROVA a cópia do grafo real com x_memories de volta"
   else record_fail "memory-mechanism: (a) catraca não reprova" "x_memories numa cópia do grafo real passou"; fi
   rm -f "${rg}"
   local sb; sb="$(TMPDIR=/tmp mktemp -d)"
@@ -67204,11 +67205,17 @@ EOF_G
   printf -- '---\nname: flow\nmetadata: {a: b, type: feedback}\n---\n' > "${m4}/flow.md"
   printf -- '---\nname: quoted\n"type": feedback\n---\n' > "${m4}/quoted.md"
   printf -- '---\nname: nextline\ntype:\n  feedback\n---\n' > "${m4}/nextline.md"
+  printf -- '---\nname: flownote\nmetadata: {type: feedback, note: "a type: project"}\n---\n' > "${m4}/flownote.md"
+  printf -- '---\nname: deep\nmetadata:\n  origin:\n    type: project\n  type: feedback\n---\n' > "${m4}/deep.md"
+  printf -- '---\nname: deepraw: x: y\nmetadata:\n  origin:\n    type: project\n  type: feedback\n---\n' > "${m4}/deepraw.md"
+  printf -- '---\n{name: rootflow, type: feedback}\n---\n' > "${m4}/rootflow.md"
+  printf -- '---\nname: notfb\nmetadata:\n  origin:\n    type: feedback\n  type: project\n---\n' > "${m4}/notfb.md"
+  printf -- '---\nname: notext\ntype: [feedback]\n---\n' > "${m4}/notext.md"
   printf 'nodes:\n  - {id: P_X, node_type: rule, status: open, x_memory_count: 2}\n  - {id: A_X, node_type: artifact, status: done}\nedges:\n  - {from: A_X, to: P_X, edge_type: CONSTRAINS}\n' > "${sb}/mem4.kg.yaml"
   printf 'old\tP_X\nold\tP_X\ngone\tP_X\n' > "${sb}/mem4.map"
   o="$(cd "${sb}" && LC_ALL=C bash "${C}" --memory-dir "${m4}" --memory-map "${sb}/mem4.map" "${sb}/mem4.kg.yaml" 2>&1 || true)"
-  if [ "${o}" = "$(printf 'memory-unjudged\tnextline\nmemory-map-stale\tgone\nmemory-without-node\tflow\nmemory-without-node\tlbody\nmemory-without-node\tquoted')" ]; then
-    record_pass "memory-mechanism: (k) linha velha do mapa acusa (archive/ vale), a duplicada conta uma vez, o corpo fora de UTF-8 não atrapalha, e type: em chaves, entre aspas e sem valor não somem"
+  if [ "${o}" = "$(printf 'memory-unjudged\tnotext\nmemory-map-stale\tgone\nmemory-without-node\tdeep\nmemory-without-node\tdeepraw\nmemory-without-node\tflow\nmemory-without-node\tflownote\nmemory-without-node\tlbody\nmemory-without-node\tnextline\nmemory-without-node\tquoted\nmemory-without-node\trootflow')" ]; then
+    record_pass "memory-mechanism: (k) linha velha do mapa acusa (archive/ vale), a duplicada conta uma vez, o corpo fora de UTF-8 não atrapalha, e o type: em chaves, entre aspas, na linha de baixo ou depois de um mais fundo é lido certo"
   else record_fail "memory-mechanism: (k) mapa velho e formatos do type:" "[$(tr '\n' '|' <<< "${o}")]"; fi
   if [ "$(id -u)" -ne 0 ]; then
     local m5="${sb}/mem5"; mkdir -p "${m5}"; printf -- '---\ntype: feedback\n---\n' > "${m5}/shut.md"; chmod 000 "${m5}/shut.md"
@@ -67223,6 +67230,7 @@ EOF_G
   local m2="${sb}/mem2"; mkdir -p "${m2}"
   printf -- '---\nname: block\ndescription: |\n  type: feedback note\ntype: project\n---\n' > "${m2}/block.md"
   printf -- '---\nname: block2\ndescription: |\n  type: feedback\n---\n' > "${m2}/block2.md"
+  printf -- '---\nname: block3: x: y\ndescription: |\n  type: feedback\n---\n' > "${m2}/block3.md"
   printf -- '---\nname: open\n\ncorpo\ntype: feedback\n' > "${m2}/open.md"
   printf '\xef\xbb\xbf---\nname: bom\ntype: feedback\n---\n' > "${m2}/bom.md"
   printf -- '---\nname: lat\ntype: feedback\ndescription: \xe7\xe3\n---\n' > "${m2}/lat.md"
@@ -67363,9 +67371,9 @@ EOF_G
     grep -q $'^memory-without-node\tbom' <<< "${o}" && record_fail "memory-mechanism: (m) mutante NÃO morde" "BOM" \
       || record_pass "memory-mechanism: (m) mutante morde → sem tirar o BOM, a memória com BOM sumiria calada"
   else record_fail "memory-mechanism: (m) mutante não aplicou" "BOM"; fi
-  if _mm_mut "${chk}" "${M}" 'elif m and m.group(1) and block == "metadata" and nested is None:' 'elif m and m.group(1) and nested is None:'; then
+  if _mm_mut "${chk}" "${M}" 'elif block == "metadata" and ind == depth and nested is None: nested = val' 'elif nested is None: nested = val'; then
     o="$(cd "${sb}" && bash "${M}" --memory-dir "${m2}" --memory-map "${sb}/mem2.map" "${sb}/mem2.kg.yaml" 2>&1 || true)"
-    grep -q $'^memory-without-node\tblock2' <<< "${o}" && record_pass "memory-mechanism: (m) mutante morde → o type: recuado da description voltaria a decidir" \
+    grep -q $'^memory-without-node\tblock3' <<< "${o}" && record_pass "memory-mechanism: (m) mutante morde → o type: recuado da description voltaria a decidir" \
       || record_fail "memory-mechanism: (m) mutante NÃO morde" "type: recuado fora do metadata"
   else record_fail "memory-mechanism: (m) mutante não aplicou" "type: recuado fora do metadata"; fi
   if _mm_mut "${proj}" "${M}" 'if len(rules) > CAP:' 'if False:'; then
