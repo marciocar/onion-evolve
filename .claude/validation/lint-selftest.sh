@@ -50099,8 +50099,8 @@ run_onion_describe_selftests() {
   else record_fail "onion-describe: (d19) dois pins em --releases" "rc=${rc} out='${out}'"; fi
   # (d20) porta que aceita e não responde ⇒ rc 3 no limite de tempo, nunca adoção presa (o ssh falso só dorme)
   _odv_members "${d}/m8.yaml" "ph|door|source|git@porta.invalid:x.git|"
-  out="$(GIT_SSH_COMMAND="sh -c 'sleep 40'" ONION_NET_TIMEOUT=1 timeout 20 bash "${OD}" --core "${ODV_CORE}" --members "${d}/m8.yaml" "${ODV_C6}" 2>/dev/null)" && rc=0 || rc=$?
-  if [ "${rc}" -eq 3 ] && [ -z "${out}" ]; then record_pass "onion-describe: (d20) porta que não responde ⇒ NÃO MEDIDO no limite de tempo"
+  out="$(GIT_SSH_COMMAND="sh -c 'sleep 40'" ONION_NET_TIMEOUT=1 timeout 20 bash "${OD}" --core "${ODV_CORE}" --members "${d}/m8.yaml" "${ODV_C6}" 2>"${d}/d20.err")" && rc=0 || rc=$?
+  if [ "${rc}" -eq 3 ] && [ -z "${out}" ] && grep -q 'não respondeu em 1 s' "${d}/d20.err"; then record_pass "onion-describe: (d20) porta que não responde ⇒ NÃO MEDIDO no limite de tempo"
   else record_fail "onion-describe: (d20) porta que não responde" "rc=${rc} out='${out}'"; fi
   rm -rf "${d}"
 }
@@ -50192,13 +50192,19 @@ ${want}"; fi
     if [ "${rc}" -eq 3 ] && grep -q 'NÃO-MEDIDO' <<< "${out}"; then record_pass "adopter-versions: (a9b) pasta acima que não se atravessa ⇒ NÃO-MEDIDO e rc 3"
     else record_fail "adopter-versions: (a9b) pasta acima fechada" "rc=${rc} ${out}"; fi
   fi
+  # (a9c) python que falha (rc 1, o genérico) não é "não existe": com ele sumiam todos os adotantes, rc 0
+  mkdir -p "${d}/bin-falho"; printf '#!/bin/sh\nexit 1\n' > "${d}/bin-falho/python3"; chmod +x "${d}/bin-falho/python3"
+  out="$(PATH="${d}/bin-falho:${PATH}" bash "${AV}" --core "${ODV_CORE}" --members "${d}/m.yaml" --releases "${rel}" --tsv 2>/dev/null)" && rc=0 || rc=$?
+  if [ "${rc}" -eq 3 ] && grep -q '^a-exato.*NÃO-MEDIDO' <<< "${out}"; then record_pass "adopter-versions: (a9c) python3 que sai 1 ⇒ NÃO-MEDIDO e rc 3, nunca tabela vazia"
+  else record_fail "adopter-versions: (a9c) python3 que sai 1" "rc=${rc} ${out}"; fi
   # (a10) o carimbo é dado: ref no lugar do pin não se resolve no core, e tab ou ESC não chega à saída
   _st "${d}/a-ref" main adopted; _st "${d}/a-esc" "${ODV_C4:0:12}" "$(printf 'ad\033[31m')" "$(printf 'onion-v1\tX\033[31m')"
-  _odv_members "${d}/m-i.yaml" "a-ref|adopter|standalone||${d}/a-ref" "a-esc|adopter|standalone||${d}/a-esc"
+  _st "${d}/a-outro" "${ODV_C4:0:12}" adopted onion-v9.9.9-0-gdeadbeefdead
+  _odv_members "${d}/m-i.yaml" "a-outro|adopter|standalone||${d}/a-outro" "a-ref|adopter|standalone||${d}/a-ref" "a-esc|adopter|standalone||${d}/a-esc"
   out="$(bash "${AV}" --core "${ODV_CORE}" --members "${d}/m-i.yaml" --releases "${rel}" --tsv 2>/dev/null)" && rc=0 || rc=$?
-  if [ "${rc}" -eq 0 ] && grep -q "^a-ref.*pin-inválido" <<< "${out}" && grep -q "^a-esc$(printf '\t')adopter$(printf '\t')inválido$(printf '\t')inválido$(printf '\t')onion-v1.1.0-0-g" <<< "${out}" \
+  if [ "${rc}" -eq 0 ] && grep -q "^a-ref.*pin-inválido" <<< "${out}" && grep -q "^a-outro.*de-outro-pin" <<< "${out}" && grep -q "^a-esc$(printf '\t')adopter$(printf '\t')inválido$(printf '\t')inválido$(printf '\t')onion-v1.1.0-0-g" <<< "${out}" \
      && ! grep -q "$(printf '\033')" <<< "${out}"; then
-    record_pass "adopter-versions: (a10) pin que é ref ⇒ pin-inválido; versão e papel com tab ou ESC ⇒ inválido"
+    record_pass "adopter-versions: (a10) pin que é ref ⇒ pin-inválido; versão de outro commit ⇒ de-outro-pin; versão e papel com tab ou ESC ⇒ inválido"
   else record_fail "adopter-versions: (a10) carimbo como dado" "rc=${rc} $(cat -v <<< "${out}")"; fi
   # (a11) local_path com espaço: o parser do registro corta, e o medidor diz que não mediu
   _st "${d}/a b" "${ODV_C4:0:12}" adopted; _odv_members "${d}/m-e.yaml" "a-espaco|adopter|standalone||${d}/a b"
