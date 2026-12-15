@@ -86,9 +86,15 @@ else
   [ ! -e "${ABS}/pre-merge-commit" ] || [ -x "${ABS}/pre-merge-commit" ] \
     || { no "pre-merge-commit existe mas NÃO é executável (o merge sem conflito sai sem gate)"; FAILED=1; }
   # pre-commit do Onion ativo SEM o pre-merge-commit ao lado: todo git merge limpo grava sem gate (adotante anterior ao
-  # SAC-1023, ou o cp do instalador que falhou só com AVISO). Com pre-commit de terceiro o irmão vai ao sidecar: não reprova.
-  [ "${FOREIGN_HOOK:-0}" = 1 ] || [ -e "${ABS}/pre-merge-commit" ] \
-    || { no "não há pre-merge-commit ao lado do pre-commit do Onion (o merge sem conflito sai sem gate; rode o install-onion-githook.sh)"; FAILED=1; }
+  # SAC-1023, ou o cp do instalador que falhou só com AVISO). «Do Onion» aqui é a MESMA marca com que o instalador decide
+  # se o pre-merge-commit fica ao lado ou vai ao sidecar (o ONION_MARK dele, lido do arquivo, uma fonte só): o hook mesclado
+  # à mão sem a marca leva o irmão ao sidecar, e reprová-lo prenderia o adotante (11ª passada do SAC-1023, rc 0 → 1).
+  _onion_mark="$(sed -n "s/^ONION_MARK='\(.*\)'\$/\1/p" "${WT_HELPER%/*}/install-onion-githook.sh" 2>/dev/null | head -1)"
+  if [ -z "${_onion_mark}" ]; then
+    info "pre-merge-commit ao lado NÃO verificado: a marca do instalador não foi lida (${WT_HELPER%/*}/install-onion-githook.sh)"
+  elif grep -qF "${_onion_mark}" "${ABS}/pre-commit" 2>/dev/null && [ ! -e "${ABS}/pre-merge-commit" ]; then
+    no "não há pre-merge-commit ao lado do pre-commit do Onion (o merge sem conflito sai sem gate; rode o install-onion-githook.sh)"; FAILED=1
+  fi
 fi
 # o caso metagamify: hook do Onion existe noutro diretório, mas o git não olha para lá.
 #

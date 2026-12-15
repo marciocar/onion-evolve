@@ -39772,17 +39772,33 @@ PMC_PY
   _pmc_m8b "${base}/mut8b" m && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m8b) a prova de vida do gate reprova o pre-merge-commit não executável" "${vg}" "${base}/mut8b" "${ri}" "${rm_}"
   # (m28) a prova de vida reprova o pre-commit do Onion SEM o pre-merge-commit ao lado (adotante anterior ao gate do merge
-  #       sem conflito, ou o cp do instalador que falhou só com AVISO); o mutante tira a checagem
+  #       sem conflito, ou o cp do instalador que falhou só com AVISO). «Do Onion» = a marca do instalador (ONION_MARK),
+  #       lida dele: uma fonte só. O mutante roda numa cópia com o instalador ao lado (senão a marca não se lê e o caso
+  #       morreria pelo motivo errado); o controle é a cópia INTACTA reprovando igual.
+  # (m28b) o hook mesclado à mão a partir do sidecar, SEM a marca e com o pre-merge-commit.onion, PASSA (11ª passada: o
+  #       instalador o trata como de terceiro e manda o irmão ao sidecar; reprovar prendia o adotante, rc 0 → 1). O mutante
+  #       volta a reconhecer o hook pelo texto «Onion pre-commit», a marca que divergia da do instalador.
+  local vgm="${base}/vgm"; mkdir -p "${vgm}/ops" "${vgm}/.claude/utils"; cp -r "${REPO_ROOT}/.claude/utils/adopt" "${vgm}/.claude/utils/"
+  local mk; mk="$(sed -n "s/^ONION_MARK='\(.*\)'\$/\1/p" "${helper}" | head -1)"
   _pmc_m28() { local r="${base}/m28-$2"; mkdir -p "${r}/.githooks"; git -C "${r}" init -q; git -C "${r}" config core.hooksPath .githooks
-    printf '#!/bin/sh\n# Onion pre-commit\nexit 0\n' > "${r}/.githooks/pre-commit"; chmod +x "${r}/.githooks/pre-commit"
+    if [ "$3" = mark ]; then printf '#!/bin/sh\n# %s\n# Onion pre-commit\nexit 0\n' "${mk}" > "${r}/.githooks/pre-commit"
+    else printf '#!/bin/sh\n# mesclado à mão: Onion pre-commit\nexit 0\n' > "${r}/.githooks/pre-commit"; printf '#!/bin/sh\nexit 0\n' > "${r}/.githooks/pre-merge-commit.onion"; fi
+    chmod +x "${r}/.githooks/pre-commit"
     git -C "${r}" -c user.email=t@t -c user.name=t commit -q --allow-empty -m x --no-verify
-    bash "$1" "${r}" >"${r}.out" 2>&1; grep -q 'não há pre-merge-commit ao lado do pre-commit do Onion' "${r}.out"; }
-  _pmc_m28 "${vg}" i && ri=0 || ri=1
-  _pmc_mut "${vg}" "${base}/mut28" '  [ "${FOREIGN_HOOK:-0}" = 1 ] || [ -e "${ABS}/pre-merge-commit" ] \
-    || { no "não há pre-merge-commit ao lado do pre-commit do Onion (o merge sem conflito sai sem gate; rode o install-onion-githook.sh)"; FAILED=1; }
-' ''
-  _pmc_m28 "${base}/mut28" m && rm_=0 || rm_=1
-  _prove_mutation "pre-merge-commit: (m28) a prova de vida reprova o pre-commit do Onion sem o pre-merge-commit ao lado" "${vg}" "${base}/mut28" "${ri}" "${rm_}"
+    bash "$1" "${r}" >"${r}.out" 2>&1
+    if [ "$3" = mark ]; then grep -q 'não há pre-merge-commit ao lado do pre-commit do Onion' "${r}.out"
+    else grep -q 'ao lado do pre-commit do Onion' "${r}.out" && return 1; grep -q 'pre-commit' "${r}.out"; fi; }
+  [ -n "${mk}" ] || record_fail "pre-merge-commit: (m28)" "a marca ONION_MARK do instalador não se lê (${helper})"
+  cp "${vg}" "${vgm}/ops/verify-adopter-gate.sh"
+  _pmc_m28 "${vgm}/ops/verify-adopter-gate.sh" ctl mark || record_fail "pre-merge-commit: (m28) controle" "a cópia INTACTA com o instalador ao lado não reprovou: o mutante não provaria nada"
+  _pmc_m28 "${vg}" i mark && ri=0 || ri=1
+  _pmc_mut "${vg}" "${base}/mut28" 'elif grep -qF "${_onion_mark}" "${ABS}/pre-commit" 2>/dev/null && [ ! -e "${ABS}/pre-merge-commit" ]; then' 'elif false; then'
+  cp "${base}/mut28" "${vgm}/ops/verify-adopter-gate.sh"; _pmc_m28 "${vgm}/ops/verify-adopter-gate.sh" m mark && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m28) a prova de vida reprova o pre-commit do Onion (marca do instalador) sem o pre-merge-commit ao lado" "${vg}" "${base}/mut28" "${ri}" "${rm_}"
+  _pmc_m28 "${vg}" ib nomark && ri=0 || ri=1
+  _pmc_mut "${vg}" "${base}/mut28b" 'elif grep -qF "${_onion_mark}" "${ABS}/pre-commit"' 'elif grep -q "Onion pre-commit" "${ABS}/pre-commit"'
+  cp "${base}/mut28b" "${vgm}/ops/verify-adopter-gate.sh"; _pmc_m28 "${vgm}/ops/verify-adopter-gate.sh" mb nomark && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m28b) o hook mesclado à mão sem a marca, com o irmão no sidecar, passa na prova de vida" "${vg}" "${base}/mut28b" "${ri}" "${rm_}"
   rm -rf "${base}"
 }
 _family run_githook_selftests
