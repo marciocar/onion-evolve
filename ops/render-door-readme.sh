@@ -41,16 +41,18 @@ text = (tpl / "README.door.md").read_text(encoding="utf-8")
 for k, v in {**counts, "SLUG": os.environ["SLUG"], "PIN": os.environ["PIN"], "ROLE": os.environ["ROLE"]}.items():
     text = text.replace("{{%s}}" % k, v)
 bad += [f"marcador sem valor: {m}" for m in sorted(set(re.findall(r"\{\{[^}]*\}\}", text)))]
-HERO = "docs/onion/assets/onion-core-hero.svg"
+ASSETS = "docs/onion/assets/onion-core-"          # cada <nome>.svg do modelo vira onion-core-<nome>.svg
+art = {f"{ASSETS}{f.name}": f for f in sorted(tpl.glob("*.svg"))}
 for link in re.findall(r"\]\(([^)\s]+)\)", text) + re.findall(r'src="([^"]+)"', text):
-    if re.match(r"(https?:|mailto:|#)", link) or link == HERO:
+    if re.match(r"(https?:|mailto:|#)", link) or link in art:
         continue
     if not (dest / link.split("#")[0]).exists():
         bad.append(f"link que não existe na porta: {link}")
 if bad:
     print("ERRO: o README da porta reprovou:", *bad, sep="\n  - ", file=sys.stderr)
     sys.exit(3)
-(dest / HERO).parent.mkdir(parents=True, exist_ok=True)
-shutil.copyfile(tpl / "hero.svg", dest / HERO)
+for rel, src in art.items():
+    (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dest / rel)
 (dest / "README.md").write_text(text, encoding="utf-8")
 PY

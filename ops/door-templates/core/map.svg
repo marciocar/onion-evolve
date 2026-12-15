@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 470" role="img" aria-labelledby="t d">
+<title id="t">Como as peças se encaixam</title>
+<desc id="d">Você conversa com o Claude Code. Os comandos conduzem o ciclo, os agentes fazem o trabalho especializado, as guardas conferem e o grafo guarda as decisões, que voltam para a próxima sessão.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#C9C3BA"/></marker></defs>
+<rect width="1200" height="470" rx="18" fill="#1A1714"/>
+<g font-family="ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" text-anchor="middle">
+<rect x="40" y="70" width="220" height="130" rx="14" fill="#2A2019" stroke="#F7F6F4" stroke-width="3"/><text x="150.0" y="112" font-size="25" font-weight="700" fill="#F7F6F4">Você</text>
+<text x="150.0" y="142" font-size="18" fill="#C9C3BA">diz o que quer,</text>
+<text x="150.0" y="167" font-size="18" fill="#C9C3BA">decide e aprova</text>
+<rect x="340" y="70" width="240" height="130" rx="14" fill="#2A2019" stroke="#D97757" stroke-width="3"/><text x="460.0" y="112" font-size="25" font-weight="700" fill="#F7F6F4">Comandos</text>
+<text x="460.0" y="142" font-size="18" fill="#C9C3BA">conduzem o ciclo,</text>
+<text x="460.0" y="167" font-size="18" fill="#C9C3BA">etapa por etapa</text>
+<rect x="660" y="70" width="240" height="130" rx="14" fill="#2A2019" stroke="#D97757" stroke-width="3"/><text x="780.0" y="112" font-size="25" font-weight="700" fill="#F7F6F4">Agentes</text>
+<text x="780.0" y="142" font-size="18" fill="#C9C3BA">fazem o trabalho</text>
+<text x="780.0" y="167" font-size="18" fill="#C9C3BA">especializado</text>
+<rect x="970" y="70" width="200" height="130" rx="14" fill="#2A2019" stroke="#3FB950" stroke-width="3"/><text x="1070.0" y="112" font-size="25" font-weight="700" fill="#F7F6F4">Seu projeto</text>
+<text x="1070.0" y="142" font-size="18" fill="#C9C3BA">código, docs</text>
+<text x="1070.0" y="167" font-size="18" fill="#C9C3BA">e pull request</text>
+<rect x="340" y="290" width="560" height="120" rx="14" fill="#2A2019" stroke="#A04BC4" stroke-width="3"/><text x="620.0" y="332" font-size="25" font-weight="700" fill="#F7F6F4">Guardas</text>
+<text x="620.0" y="362" font-size="18" fill="#C9C3BA">conferem a ação e a entrega; o que não passa, volta</text>
+<rect x="40" y="290" width="220" height="120" rx="14" fill="#2A2019" stroke="#E0A020" stroke-width="3"/><text x="150.0" y="332" font-size="25" font-weight="700" fill="#F7F6F4">Grafo</text>
+<text x="150.0" y="362" font-size="18" fill="#C9C3BA">decisões com</text>
+<text x="150.0" y="387" font-size="18" fill="#C9C3BA">origem e data</text>
+<path d="M260 135H332" fill="none" stroke="#C9C3BA" stroke-width="3" marker-end="url(#a)"/>
+<path d="M580 135H652" fill="none" stroke="#C9C3BA" stroke-width="3" marker-end="url(#a)"/>
+<path d="M900 135H962" fill="none" stroke="#C9C3BA" stroke-width="3" marker-end="url(#a)"/>
+<path d="M460 200V282" fill="none" stroke="#C9C3BA" stroke-width="3" marker-end="url(#a)"/>
+<path d="M780 282V208" fill="none" stroke="#C9C3BA" stroke-width="3" marker-end="url(#a)"/>
+<path d="M340 350H268" fill="none" stroke="#C9C3BA" stroke-width="3" marker-end="url(#a)"/>
+<path d="M150 290V208" fill="none" stroke="#C9C3BA" stroke-width="3" marker-end="url(#a)"/>
+<text x="600" y="446" font-size="18" fill="#9A9388">O que foi decidido hoje é o ponto de partida da próxima sessão.</text>
+</g>
+</svg>
