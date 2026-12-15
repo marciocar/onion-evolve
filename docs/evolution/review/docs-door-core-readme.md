@@ -13,6 +13,7 @@ duration_min: 14
 findings_fixed: 11
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: "agente isolado (general-purpose), cópia descartável, só leitura, 3 passadas: inteira, delta, conferência final"
 nota: "tokens = o acumulado que o harness declarou na última passada do mesmo agente; duração = soma das três. Lint e bancada completos rodaram no GitHub: 27e199180 (runs 49660340825 e 49660333077) e 6acaae669 (runs 49666404569 e 49666395953), verdes; de 6acaae669 a fb9405276 só mudaram uma linha do README e um comentário."
 ---
