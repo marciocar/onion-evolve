@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/04-contract.md sha256:dc38ae02ac000745 -->
+<!-- translation-of: docs/manual/04-contract.md sha256:166b9faaed8f57c2 -->
 # 4. O contrato
 
 [English](../04-contract.md) | **Português (Brasil)**
@@ -128,6 +128,7 @@ O v4 é uma versão **maior**: o que alertava passou a reprovar.
 | `form.enum.node.x_verification.external_relation`, `form.required.node.x_verification.unresolved_reason` e `integrity.verification-diverged-without-third-party` (de quem é a verdade externa, por que a conferência ficou unverifiable, e o verdict diverged cuja verdade externa não vazia não é de terceiro, v4.34) | — | SHOULD |
 | `form.type.node.x_price_item.<campo>` e `form.pattern.node.x_price_item.<campo>` (o preço que não é texto decimal, ou a moeda que não é o código da ISO 4217 em maiúsculas, no item de tabela de preço, v4.35) | — | SHOULD |
 | `form.required.node.x_verification.external_relation` (um `external_truth` em texto não vazio sem `external_relation`, em qualquer verdict, v4.36) | — | SHOULD |
+| `form.required.node.x_event.<atributo>`, `form.range.node.x_event.<atributo>`, `form.type.node.x_event[.<atributo>]` e `form.pattern.node.x_event.time` (o evento externo com os nomes do núcleo do CloudEvents 1.0: um atributo obrigatório ausente, um vazio, `null` ou fora de texto, ou um `time` que não é data e hora RFC 3339, v4.37) | — | SHOULD |
 | `form.pattern.node.provenance.method` (fora de `<classe>: <detalhe>`) | — | SHOULD |
 
 Desde o v4.21, há dois avisos SHOULD. `form.deprecated.node.provenance.method`: a classe de `provenance.method` em português (`medição`, `leitura`, `juízes`, `derivado`, `testemunho`) segue passando, e o leitor pede a em inglês. No JSON Schema, é um `not` com a forma do apelido e a palavra `deprecated` do vocabulário de metadados do 2020-12, que só anota; o valor que já falha a forma fica só com `form.pattern.node.provenance.method`. Não há v5 prevista (decisão de 2026-11-28): o apelido segue aviso no v4, e o perfil opcional `strict-1` o reprova no nó tocado (`kg_gate.py --touched BASE --profile strict-1`). E `form.required.node.provenance` no nível SHOULD (proveniência sempre): o nó `evidence` sem `provenance` em qualquer status exceto `unverifiable`, e a `decision` `done` sem ela. É o código da regra MUST acima, de propósito: o campo e o conserto são os mesmos. O MUST não muda, e no nó em que o MUST já acusa o código, o leitor não o repete como aviso; em outro nó do mesmo documento o aviso segue valendo, porque a deduplicação é por ocorrência. Rebaixar um nó sem lhe dar fonte troca o MUST por um SHOULD no mesmo nó: a `evidence` `confirmed` que vai para `open`, ou a `decision` `done` que sai de PROD, segue sem `provenance`, e o gate acusa `form.required.node.provenance` como dívida SHOULD nova e pede `--accept-regression`. O caminho das dicas passa limpo: `unverifiable` para a `evidence` sem fonte recuperável, e, na decisão, a fonte é quem decidiu, com method `testimony`.
@@ -162,6 +163,8 @@ Desde o v4.35 (release 4.73.0), o item de tabela de preço, só no SHOULD, a ped
 
 Desde o v4.36 (release 4.73.0), o perfil de verificação pede de quem é a verdade externa sempre que houver uma, só no SHOULD, por uma decisão selada em 2026-12-11 sobre a sugestão do primeiro adotante do perfil: um `x_verification` com `external_truth` em texto não vazio e sem `external_relation` alerta como `form.required.node.x_verification.external_relation`, em qualquer verdict. Sem essa chave, o `integrity.verification-diverged-without-third-party` não pode disparar, e a refutação contra uma fonte da própria organização passava calada, que é o caso que o aviso do v4.34 existe para pegar. O `external_truth` vazio, só com espaço ou fora de texto não pede a relação; ele já alerta pela própria forma. O código olha só o nó, então o gate o herda. Nada que passava reprova, e o `strict-1` não muda.
 
+Desde o v4.37 (release 4.77.0), o evento externo, só no SHOULD, a opção B da decisão do perfil de evento (selada em 2026-10-30 como «A hoje, B no gatilho» e antecipada em 2026-12-14): o perfil de nó `x_event`, com os nomes do núcleo do CloudEvents 1.0, julgado só quando presente e em qualquer nó; veja [O evento externo](#o-evento-externo-contrato-v437) abaixo.
+
 Um limite conhecido: o U+2028 literal dentro de um texto YAML é quebra de linha para o parser da referência em Python e texto comum para o leitor JavaScript. Logo depois de `<classe>: `, a referência alerta `form.pattern.node.provenance.method`, e o leitor JavaScript não (com um apelido, alerta `form.deprecated.node.provenance.method`). Os dois mantêm o arquivo válido, e já divergiam antes do v4.21. Escrito como o escape `\u2028`, os dois leem o mesmo valor.
 
 As versões menores da linha 4.x acrescentaram recursos sem mudar o veredito MUST de um grafo bem escrito, com uma exceção
@@ -169,7 +172,7 @@ registrada: a 4.11.0, a 4.12.0 e a 4.13.0 passaram a reprovar construções rara
 menores porque nenhum dos grafos reais medidos em quatro repositórios adotantes mudou de veredito. Mesmo assim, contam
 como MUST novo para o critério de estável, e cada uma zerou o relógio de 30 dias. Desde a 4.11.0, o contrato tem
 rótulo de versão próprio (v4.4 na 4.11.0, v4.5 na 4.12.0, v4.6 na 4.13.0, v4.7 na 4.14.0, v4.8 na 4.15.0, v4.9 na 4.15.1 e na
-4.16.0, v4.10 da 4.16.1 à 4.18.0, v4.11 na 4.19.0 e na 4.20.0, v4.12 na 4.21.0, v4.13 na 4.22.0, v4.14 da 4.23.0 à 4.26.0, v4.15 da 4.27.0 à 4.31.1, v4.16 da 4.32.0 à 4.36.0, v4.17 na 4.37.0, v4.18 da 4.38.0 à 4.45.0, v4.19 da 4.46.0 à 4.48.0, v4.20 e v4.21 da 4.49.0 à 4.50.0, v4.22 na 4.51.0, v4.23 da 4.52.0 à 4.53.0, v4.24 na 4.54.0, v4.25 na 4.55.0, v4.26 da 4.56.0 à 4.56.1, v4.27 e v4.28 na 4.57.0, v4.29 na 4.58.0, v4.30 da 4.59.0 à 4.62.0, v4.31 na 4.63.0, v4.32 na 4.64.0, v4.33 da 4.65.0 à 4.70.0, v4.34 da 4.71.0 à 4.72.0, v4.35 e v4.36 desde a 4.73.0), que não é o número da release.
+4.16.0, v4.10 da 4.16.1 à 4.18.0, v4.11 na 4.19.0 e na 4.20.0, v4.12 na 4.21.0, v4.13 na 4.22.0, v4.14 da 4.23.0 à 4.26.0, v4.15 da 4.27.0 à 4.31.1, v4.16 da 4.32.0 à 4.36.0, v4.17 na 4.37.0, v4.18 da 4.38.0 à 4.45.0, v4.19 da 4.46.0 à 4.48.0, v4.20 e v4.21 da 4.49.0 à 4.50.0, v4.22 na 4.51.0, v4.23 da 4.52.0 à 4.53.0, v4.24 na 4.54.0, v4.25 na 4.55.0, v4.26 da 4.56.0 à 4.56.1, v4.27 e v4.28 na 4.57.0, v4.29 na 4.58.0, v4.30 da 4.59.0 à 4.62.0, v4.31 na 4.63.0, v4.32 na 4.64.0, v4.33 da 4.65.0 à 4.70.0, v4.34 da 4.71.0 à 4.72.0, v4.35 e v4.36 da 4.73.0 à 4.76.0, v4.37 desde a 4.77.0), que não é o número da release.
 
 | Release | O que entrou |
 |---|---|
@@ -204,6 +207,7 @@ rótulo de versão próprio (v4.4 na 4.11.0, v4.5 na 4.12.0, v4.6 na 4.13.0, v4.
 | 4.29 | Contrato v4.15, sem mudança. O extra `rdf` lê a exportação PROV, e o `kg_prov_export.py --full` exporta o documento inteiro; na 4.29.1, a ponta de aresta malformada vai como literal |
 | 4.30 | Contrato v4.15, sem mudança. A skill de agente (`skills/kg-ssot/`, formato Agent Skills) e o marketplace de plugin do Claude Code |
 | 4.31 | Contrato v4.15, sem mudança. O site de documentação e a demo, publicados só no repositório público (`mirror_only`); na 4.31.1, o site renderiza os blocos de código |
+| 4.77 | Contrato v4.37, só SHOULD: o evento externo `x_event`, um perfil de nó aberto com os nomes do núcleo do CloudEvents 1.0, julgado só quando presente (`id`, `source`, `specversion` e `type` obrigatórios, em texto não vazio; `time` data e hora RFC 3339 entre aspas; `subject`, `datacontenttype` e `dataschema` opcionais), com o aviso `form.required|range|type|pattern.node.x_event[.<atributo>]`; local ao nó, então dívida herdada no gate do adotante; uma release de segurança: o PyYAML fixado sobe para a 6.0.5 (CVE-2026-142207, CPU quadrática com inteiros em base 60 na saída humana do `kg_validate`, no `kg_trace` e no `kg_migrate`); esta release declara `security` (1100 casos) |
 | 4.76 | Contrato v4.36, sem mudança. O primeiro token do `change.scope` do `spec/release.json` também aceita `release`, para uma mudança no metadado da própria release (capítulo 6); esta release declara `feature` com o escopo `release change.scope`: nenhum veredito muda (1087 casos) |
 | 4.75 | Contrato v4.36, sem mudança. O `spec/release.json` declara a classe da mudança num objeto `change` (`class`, `contract_changed`, `verdicts_changed`, `scope`, `advisories`), para a ferramenta que automatiza a atualização (capítulo 6); esta release declara `feature`: nenhum veredito muda (1087 casos) |
 | 4.74 | Contrato v4.36, sem mudança. No `xlsx`, o `kg_audit --view profile` grava como célula numérica o texto que casa com o decimal do contrato, com as casas do texto no formato; o número YAML, o texto não decimal, o texto com zero à esquerda na parte inteira (`"007"`) e o decimal além de 15 dígitos significativos ou 30 casas seguem texto; o `csv` e o `json` não mudam: nenhum veredito muda (1087 casos) |
@@ -299,6 +303,72 @@ exige campo e vale em qualquer nó. O perfil que não é mapa não é julgado.
 
 Os avisos olham só o próprio nó, então no seu gate são dívida herdada num nó intacto (`INHERIT_SINCE` 4.35), não
 piora.
+
+## O evento externo (contrato v4.37)
+
+Este é o contrato v4.37, que sai a partir da release 4.77.0; não é a release 4.37 da tabela acima. Um evento que vem de
+fora, como um e-mail, uma mensagem de chat, uma edição de wiki ou um webhook que entra num Company Brain pelo inbox, é
+gravado como um nó (em geral um `evidence`) com o perfil `x_event`. Os nomes são os dos atributos de contexto do núcleo
+do [CloudEvents 1.0](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md), então um adaptador mapeia um
+CloudEvent no nó sem inventar vocabulário. O perfil é julgado só quando presente, em qualquer tipo de nó; no `meta` ou
+numa aresta é uma chave `x_` livre.
+
+```yaml
+  - id: E_SALES_MESSAGE
+    node_type: evidence
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.8
+    label: "Uma mensagem do canal de vendas, recebida pelo adaptador de chat."
+    provenance:
+      source: "docs/inbox/2026-10-30-a2a-hub-6f1c2a9e0b7d4c3e.md"
+      locator: "o bloco do evento no documento aceito"
+      method: "measurement: o aceite reverificou a assinatura e o hash do corpo do envelope"
+      x_jti: "6f1c2a9e0b7d4c3e8a5f1b2c3d4e5f60"
+      x_body_sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    x_event:
+      id: "1730289600.000100"
+      source: "https://chat.example.com/workspace/T0001/channel/C0001"
+      specversion: "1.0"
+      type: "com.example.chat.message.posted"
+      time: "2026-10-30T12:00:00Z"
+      subject: "C0001/1730289600.000100"
+      datacontenttype: "application/json"
+      dataschema: "https://chat.example.com/schemas/message-v1.json"
+```
+
+- **Obrigatórios:** `id`, `source`, `specversion` e `type`, em texto não vazio. O ausente alerta como
+  `form.required.node.x_event.<atributo>`: sem `specversion` o nó deixa de ser um CloudEvent fiel, e sem `id` ou
+  `source` o par que identifica o evento se quebra. O vazio alerta como `form.range.node.x_event.<atributo>`.
+- **Opcionais:** `time`, `subject`, `datacontenttype` e `dataschema`, em texto não vazio quando presentes (o `subject`
+  vazio, que o CloudEvents proíbe, alerta como `form.range.node.x_event.subject`). O `time` é data e hora RFC 3339, com
+  a hora e o deslocamento (`Z` ou `±HH:MM`); só a data, um espaço no lugar do `T` ou a falta do deslocamento alertam
+  como `form.pattern.node.x_event.time`.
+- **`null` é ausente.** No formato JSON do CloudEvents, `null` quer dizer atributo não definido. O atributo com `null`
+  alerta como `form.type.node.x_event.<atributo>`, como um número no lugar do texto: deixe de fora o atributo ausente.
+  Um `x_event` que não é mapa alerta como `form.type.node.x_event`.
+- **Aberto, e sem conferência de duplicata.** Atributos de extensão (como `traceparent` ou `partitionkey`) passam. O
+  CloudEvents deixa o produtor reenviar um evento com o mesmo `id`, então dois nós com o mesmo `source` e `id` são o
+  reenvio legítimo: cada entrega assinada tem o seu token, que vai na `provenance` como `x_jti`, e nada alerta.
+
+Três cuidados quando um adaptador mapeia um evento num nó:
+
+- **O payload não entra no nó.** `data` e `data_base64` ficam fora do `x_event`: o nó guarda um ponteiro para o
+  payload (`provenance.locator` no documento aceito, ou uma chave `x_`) e, se os bytes importam, um `sha256` (no
+  `provenance.sha256` quando é o hash da fonte citada, ou numa chave `x_` como `x_body_sha256` quando é o hash do corpo
+  dentro de um documento que o embrulha). O contrato não confere o payload; é regra do adaptador. O `dataschema` não é
+  esse ponteiro: no CloudEvents ele identifica o esquema a que o `data` obedece, então fica para o esquema.
+- **O `source` nunca é caminho de máquina.** O CloudEvents aceita qualquer URI-reference (`urn:…`, `https://…`, ou uma
+  relativa como `/sensors/tn-1234567/alerts`), e o perfil também. O que o adaptador não deve gravar (regra que o contrato não confere) é um caminho da máquina que
+  recebeu o evento (uma pasta de usuário, uma pasta temporária): ele não é a identidade do produtor, e vaza o host.
+  Guarde o `source` que o produtor dá.
+- **O `time` é texto entre aspas.** Sem aspas, um leitor YAML 1.1 lê `2026-10-30T12:00:00Z` como data e não como
+  texto, e o contrato alerta `yaml.unquoted-date`, o código que já tinha, no arquivo inteiro. Entre aspas, o valor é o
+  mesmo em todo leitor.
+
+Os avisos olham só o próprio nó, então no seu gate são dívida herdada num nó intacto (`INHERIT_SINCE` 4.37), não
+piora. O leitor JavaScript dá os mesmos avisos, porque o perfil é só schema.
 
 ## Versões e tags
 

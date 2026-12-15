@@ -126,6 +126,7 @@ v4 is a **major** version: what used to warn now fails.
 | `form.enum.node.x_verification.external_relation`, `form.required.node.x_verification.unresolved_reason` and `integrity.verification-diverged-without-third-party` (whose the external truth is, why the check stayed unverifiable, and a diverged verdict whose non-empty external truth is not a third party's, v4.34) | — | SHOULD |
 | `form.type.node.x_price_item.<field>` and `form.pattern.node.x_price_item.<field>` (a price that is not decimal text, or a currency that is not the ISO 4217 code in capitals, in the price table item, v4.35) | — | SHOULD |
 | `form.required.node.x_verification.external_relation` (an `external_truth` in text that is not empty and no `external_relation`, in any verdict, v4.36) | — | SHOULD |
+| `form.required.node.x_event.<attribute>`, `form.range.node.x_event.<attribute>`, `form.type.node.x_event[.<attribute>]` and `form.pattern.node.x_event.time` (the external event with the CloudEvents 1.0 core names: a required attribute missing, an empty one, `null` or not text, or a `time` that is not an RFC 3339 date-time, v4.37) | — | SHOULD |
 | `form.pattern.node.provenance.method` (not in the `<class>: <detail>` form) | — | SHOULD |
 
 Since v4.21, there are two SHOULD warnings. `form.deprecated.node.provenance.method`: the Portuguese class of `provenance.method` (`medição`, `leitura`, `juízes`, `derivado`, `testemunho`) still passes, and the reader asks for the English one. In the JSON Schema it is a `not` with the alias form and the `deprecated` keyword of the 2020-12 meta-data vocabulary, which only annotates; a value that already fails the form keeps only `form.pattern.node.provenance.method`. There is no v5 planned (decision of 2026-11-28): the alias stays a warning in v4, and the optional `strict-1` profile fails it on a touched node (`kg_gate.py --touched BASE --profile strict-1`). And `form.required.node.provenance` at the SHOULD level (provenance always): an `evidence` node without `provenance` in any status except `unverifiable`, and a `decision` `done` without it. It is the code of the MUST rule above, on purpose: the field and the fix are the same. The MUST does not change, and on a node where the MUST already flags the code, the reader does not repeat it as a warning; on another node of the same document it still warns, because the deduplication is per occurrence. Demoting a node without giving it a source trades the MUST for a SHOULD on the same node: a `confirmed` `evidence` that goes to `open`, or a `decision` `done` that leaves PROD, still lacks `provenance`, and the gate reports `form.required.node.provenance` as new SHOULD debt and asks for `--accept-regression`. The path of the hints passes clean: `unverifiable` for an `evidence` with no recoverable source, and, for a decision, its source as who decided, with method `testimony`.
@@ -160,6 +161,8 @@ Since v4.35 (release 4.73.0), the price table item, SHOULD only, asked for by th
 
 Since v4.36 (release 4.73.0), the verification profile asks whose the external truth is whenever there is one, SHOULD only, by a decision sealed on 2026-12-11 on a suggestion of the first adopter of the profile: an `x_verification` with `external_truth` in text that is not empty and no `external_relation` warns as `form.required.node.x_verification.external_relation`, in any verdict. Without that key, `integrity.verification-diverged-without-third-party` cannot fire, so a refutation on a source of the organization itself went unnoticed, and that is the case the warning of v4.34 is there to catch. An empty, blank or non-text `external_truth` does not ask for the relation; it already warns on its own form. The code looks only at the node, so the gate inherits it. Nothing that passed fails, and `strict-1` does not change.
 
+Since v4.37 (release 4.77.0), the external event, SHOULD only, option B of the event-profile decision (sealed on 2026-10-30 as «A today, B at the trigger» and brought forward on 2026-12-14): the node profile `x_event`, with the names of the CloudEvents 1.0 core, judged only when present and on any node; see [The external event](#the-external-event-contract-v437) below.
+
 A known limit: a literal U+2028 inside a YAML string is a line break for the parser of the Python reference and ordinary text for the JavaScript reader. Right after `<class>: `, the reference warns `form.pattern.node.provenance.method`, and the JavaScript reader does not (with an alias, it warns `form.deprecated.node.provenance.method`). Both keep the file valid, and they already differed before v4.21. Written as the escape `\u2028`, both read the same value.
 
 The minor releases of the 4.x line added features without changing the MUST verdict of a well-written graph, with one
@@ -167,7 +170,7 @@ recorded exception: 4.11.0, 4.12.0 and 4.13.0 started to fail rare YAML construc
 were minor because none of the real graphs measured in four adopter repositories changed its verdict. Even so, they
 count as new MUST rules for the stability criterion, and each one reset the 30-day clock. Since 4.11.0, the contract
 has its own version label (v4.4 in 4.11.0, v4.5 in 4.12.0, v4.6 in 4.13.0, v4.7 in 4.14.0, v4.8 in 4.15.0, v4.9 in 4.15.1
-and 4.16.0, v4.10 from 4.16.1 to 4.18.0, v4.11 in 4.19.0 and 4.20.0, v4.12 in 4.21.0, v4.13 in 4.22.0, v4.14 from 4.23.0 to 4.26.0, v4.15 from 4.27.0 to 4.31.1, v4.16 from 4.32.0 to 4.36.0, v4.17 in 4.37.0, v4.18 from 4.38.0 to 4.45.0, v4.19 from 4.46.0 to 4.48.0, v4.20 and v4.21 from 4.49.0 to 4.50.0, v4.22 in 4.51.0, v4.23 from 4.52.0 to 4.53.0, v4.24 in 4.54.0, v4.25 in 4.55.0, v4.26 from 4.56.0 to 4.56.1, v4.27 and v4.28 in 4.57.0, v4.29 in 4.58.0, v4.30 from 4.59.0 to 4.62.0, v4.31 in 4.63.0, v4.32 in 4.64.0, v4.33 from 4.65.0 to 4.70.0, v4.34 from 4.71.0 to 4.72.0, v4.35 and v4.36 since 4.73.0), which is not the release number.
+and 4.16.0, v4.10 from 4.16.1 to 4.18.0, v4.11 in 4.19.0 and 4.20.0, v4.12 in 4.21.0, v4.13 in 4.22.0, v4.14 from 4.23.0 to 4.26.0, v4.15 from 4.27.0 to 4.31.1, v4.16 from 4.32.0 to 4.36.0, v4.17 in 4.37.0, v4.18 from 4.38.0 to 4.45.0, v4.19 from 4.46.0 to 4.48.0, v4.20 and v4.21 from 4.49.0 to 4.50.0, v4.22 in 4.51.0, v4.23 from 4.52.0 to 4.53.0, v4.24 in 4.54.0, v4.25 in 4.55.0, v4.26 from 4.56.0 to 4.56.1, v4.27 and v4.28 in 4.57.0, v4.29 in 4.58.0, v4.30 from 4.59.0 to 4.62.0, v4.31 in 4.63.0, v4.32 in 4.64.0, v4.33 from 4.65.0 to 4.70.0, v4.34 from 4.71.0 to 4.72.0, v4.35 and v4.36 from 4.73.0 to 4.76.0, v4.37 since 4.77.0), which is not the release number.
 
 | Release | What it added |
 |---|---|
@@ -202,6 +205,7 @@ and 4.16.0, v4.10 from 4.16.1 to 4.18.0, v4.11 in 4.19.0 and 4.20.0, v4.12 in 4.
 | 4.29 | Contract v4.15, unchanged. The `rdf` extra reads the PROV export, and `kg_prov_export.py --full` exports the whole document; in 4.29.1, a malformed edge end goes as a literal |
 | 4.30 | Contract v4.15, unchanged. The agent skill (`skills/kg-ssot/`, Agent Skills format) and the Claude Code plugin marketplace |
 | 4.31 | Contract v4.15, unchanged. The documentation site and the demo, published only in the public repository (`mirror_only`); in 4.31.1, the site renders code blocks |
+| 4.77 | Contract v4.37, SHOULD only: the external event `x_event`, an open node profile with the CloudEvents 1.0 core names, judged only when present (`id`, `source`, `specversion` and `type` required, in text that is not empty; `time` an RFC 3339 date-time in quotes; `subject`, `datacontenttype` and `dataschema` optional), warned as `form.required|range|type|pattern.node.x_event[.<attribute>]`; local to the node, so inherited debt in the adopter's gate; a security release: the pinned PyYAML moves to 6.0.5 (CVE-2026-142207, quadratic CPU on base-60 integers in the human output of `kg_validate`, in `kg_trace` and in `kg_migrate`); this release declares `security` (1100 cases) |
 | 4.76 | Contract v4.36, unchanged. The first token of `change.scope` in `spec/release.json` also accepts `release`, for a change to the release's own metadata (chapter 6); this release declares `feature` with the scope `release change.scope`: no verdict changes (1087 cases) |
 | 4.75 | Contract v4.36, unchanged. `spec/release.json` declares the change class in a `change` object (`class`, `contract_changed`, `verdicts_changed`, `scope`, `advisories`), for a tool that automates updates (chapter 6); this release declares `feature`: no verdict changes (1087 cases) |
 | 4.74 | Contract v4.36, unchanged. In `xlsx`, `kg_audit --view profile` writes text that matches the contract's decimal as a numeric cell, with the text's decimal places as the format; a YAML number, non-decimal text, text with a leading zero in the integer part (`"007"`) and a decimal beyond 15 significant digits or 30 decimal places stay text; `csv` and `json` do not change: no verdict changes (1087 cases) |
@@ -299,6 +303,75 @@ keys, it requires no field, and it goes on any node. A profile that is not a map
 
 The warnings look only at the node itself, so in your gate they are inherited debt on an intact node
 (`INHERIT_SINCE` 4.35), not a regression.
+
+## The external event (contract v4.37)
+
+This is contract v4.37, which ships from release 4.77.0; it is not release 4.37 in the table above. An event that
+comes from outside, such as an e-mail, a chat message, a wiki edit or a webhook that enters a Company Brain through its
+inbox, is recorded as a node (usually an `evidence`) with the profile `x_event`. The names are those of the
+[CloudEvents 1.0](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) core context attributes, so an
+adapter maps a CloudEvent onto the node without inventing a vocabulary. The profile is judged only when present, on any
+node type; in `meta` or on an edge it is a free `x_` key.
+
+```yaml
+  - id: E_SALES_MESSAGE
+    node_type: evidence
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.8
+    label: "A message in the sales channel, received by the chat adapter."
+    provenance:
+      source: "docs/inbox/2026-10-30-a2a-hub-6f1c2a9e0b7d4c3e.md"
+      locator: "the event block in the accepted document"
+      method: "measurement: the acceptance re-verified the signature and the body hash of the envelope"
+      x_jti: "6f1c2a9e0b7d4c3e8a5f1b2c3d4e5f60"
+      x_body_sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    x_event:
+      id: "1730289600.000100"
+      source: "https://chat.example.com/workspace/T0001/channel/C0001"
+      specversion: "1.0"
+      type: "com.example.chat.message.posted"
+      time: "2026-10-30T12:00:00Z"
+      subject: "C0001/1730289600.000100"
+      datacontenttype: "application/json"
+      dataschema: "https://chat.example.com/schemas/message-v1.json"
+```
+
+- **Required:** `id`, `source`, `specversion` and `type`, in text that is not empty. A missing one warns as
+  `form.required.node.x_event.<attribute>`: without `specversion` the node is no longer a faithful CloudEvent, and
+  without `id` or `source` the pair that identifies the event is broken. An empty one warns as
+  `form.range.node.x_event.<attribute>`.
+- **Optional:** `time`, `subject`, `datacontenttype` and `dataschema`, in text that is not empty when present (an
+  empty `subject`, which CloudEvents forbids, warns as `form.range.node.x_event.subject`). `time` is an RFC 3339
+  date-time, with the time and the offset (`Z` or `±HH:MM`); a date alone, a space instead of `T` or a missing offset
+  warn as `form.pattern.node.x_event.time`.
+- **`null` is absent.** In the CloudEvents JSON format, `null` means the attribute is not set. A `null` attribute
+  warns as `form.type.node.x_event.<attribute>`, as does a number in place of text: leave an absent attribute out. An
+  `x_event` that is not a map warns as `form.type.node.x_event`.
+- **Open, and no duplicate check.** Extension attributes (such as `traceparent` or `partitionkey`) pass. CloudEvents
+  lets a producer resend an event with the same `id`, so two nodes with the same `source` and `id` are a legitimate
+  resend: each signed delivery has its own token, which goes in `provenance` as `x_jti`, and nothing warns.
+
+Three cares when an adapter maps an event onto a node:
+
+- **The payload does not go in the node.** `data` and `data_base64` stay out of `x_event`: the node keeps a pointer to
+  the payload (`provenance.locator` in the accepted document, or an `x_` key) and, if the bytes matter, a `sha256`
+  (in `provenance.sha256` when it is the hash of the cited source, or in an `x_` key such as `x_body_sha256` when it
+  is the hash of the body inside a wrapping document). The contract does not check the payload; it is a rule for the
+  adapter. `dataschema` is not that pointer: in CloudEvents it identifies the schema that `data` adheres to, so keep
+  it for the schema.
+- **`source` is never a machine path.** CloudEvents takes any URI-reference (`urn:…`, `https://…`, or a relative one
+  such as `/sensors/tn-1234567/alerts`), and so does the profile. What the adapter must not write (a rule the contract does not check) is a path of the machine that
+  received the event (a home directory, a temporary folder): it is not the producer's identity, and it leaks the host.
+  Keep the `source` the producer gives.
+- **`time` is a quoted string.** Without quotes, a YAML 1.1 reader reads `2026-10-30T12:00:00Z` as a date and not as
+  text, and the contract warns `yaml.unquoted-date`, the code it already had, on the whole file. In quotes, the value
+  is the same in every reader.
+
+The warnings look only at the node itself, so in your gate they are inherited debt on an intact node
+(`INHERIT_SINCE` 4.37), not a regression. The JavaScript reader gives the same warnings, because the profile is schema
+only.
 
 ## Versions and tags
 

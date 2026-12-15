@@ -1,0 +1,120 @@
+{
+  "description": "O evento externo como perfil canônico (desde o v4.37, a opção B da decisão do perfil de evento, selada pelo maestro em 2026-10-30 como «A hoje, B no gatilho» e antecipada em 2026-12-14), só SHOULD: o x_event, em qualquer nó, julgado só quando presente, com os nomes do núcleo do CloudEvents 1.0. id, source, specversion e type são obrigatórios em texto não vazio (form.required e form.range); time é data e hora RFC 3339 entre aspas (form.pattern; sem aspas, o yaml.unquoted-date de sempre); subject, datacontenttype e dataschema são opcionais e não vazios; o null alerta como form.type. O perfil é aberto e não julga duplicata. As cinco fixtures de defeito e a do reenvio são as do pré-registro A×B.",
+  "layer": "form",
+  "pending_on": [],
+  "cases": [
+    {
+      "file": "valid-x-event-full.kg.yaml",
+      "description": "o evento com os oito atributos do núcleo do CloudEvents 1.0 (id, source, specversion e type obrigatórios; time entre aspas em RFC 3339, subject, datacontenttype e dataschema opcionais) e um atributo de extensão, que passa porque o perfil é aberto; o payload não entra no nó, fica o ponteiro na provenance (o dataschema aponta só o esquema) e o sha256 também (v4.37)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "valid-x-event-resend.kg.yaml",
+      "description": "o reenvio legítimo: dois nós com o mesmo source e id do evento e x_jti diferentes na provenance (cada entrega assinada tem o seu token); o perfil não julga duplicata, e source+id repetidos não alertam (v4.37)",
+      "valid": true,
+      "codes": [],
+      "warnings": []
+    },
+    {
+      "file": "warn-x-event-null.kg.yaml",
+      "description": "um atributo do x_event com null, que no JSON do CloudEvents quer dizer ausente: alerta como form.type.node.x_event.time; o atributo ausente se deixa de fora (v4.37)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_event.time"
+      ]
+    },
+    {
+      "file": "warn-x-event-specversion-missing.kg.yaml",
+      "description": "o x_event sem specversion deixa de ser um CloudEvent fiel: alerta como form.required.node.x_event.specversion (v4.37)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_event.specversion"
+      ]
+    },
+    {
+      "file": "warn-x-event-time-unquoted.kg.yaml",
+      "description": "o time como timestamp YAML sem aspas: o perfil YAML 1.2 do contrato o lê como texto, mas um leitor YAML 1.1 o leria como data, e o aviso é o yaml.unquoted-date que já existia; com aspas, o mesmo valor passa (v4.37)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "yaml.unquoted-date"
+      ]
+    },
+    {
+      "file": "warn-x-event-subject-empty.kg.yaml",
+      "description": "o subject vazio, que o CloudEvents proíbe quando presente: alerta como form.range.node.x_event.subject (v4.37)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.range.node.x_event.subject"
+      ]
+    },
+    {
+      "file": "warn-x-event-required-missing.kg.yaml",
+      "description": "o x_event sem id, um dos atributos obrigatórios (com source e type): alerta como form.required.node.x_event.id; sem ele, source+id não identifica o evento (v4.37)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.required.node.x_event.id"
+      ]
+    },
+    {
+      "file": "warn-x-event-time-no-offset.kg.yaml",
+      "description": "o time sem o deslocamento (sem Z nem ±hh:mm), que o RFC 3339 exige e sem o qual o instante é ambíguo: alerta como form.pattern.node.x_event.time (v4.37)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_event.time"
+      ]
+    },
+    {
+      "file": "warn-x-event-time-space.kg.yaml",
+      "description": "o time com espaço no lugar do T, que o RFC 3339 admite em nota mas o padrão do contrato recusa (o CloudEvents só remete ao RFC 3339): alerta como form.pattern.node.x_event.time (v4.37)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.pattern.node.x_event.time"
+      ]
+    },
+    {
+      "file": "warn-x-event-not-map.kg.yaml",
+      "description": "o x_event em texto, e não num mapa de atributos: alerta como form.type.node.x_event (v4.37)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.type.node.x_event"
+      ]
+    },
+    {
+      "file": "warn-x-event-source-empty.kg.yaml",
+      "description": "o source vazio, que o CloudEvents proíbe e sem o qual source+id não identifica o evento: alerta como form.range.node.x_event.source (v4.37)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.range.node.x_event.source"
+      ]
+    },
+    {
+      "file": "warn-x-event-datacontenttype-empty.kg.yaml",
+      "description": "o datacontenttype vazio, que o CloudEvents proíbe quando presente: alerta como form.range.node.x_event.datacontenttype (v4.37)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.range.node.x_event.datacontenttype"
+      ]
+    },
+    {
+      "file": "warn-x-event-dataschema-empty.kg.yaml",
+      "description": "o dataschema vazio, que o CloudEvents proíbe quando presente: alerta como form.range.node.x_event.dataschema (v4.37)",
+      "valid": true,
+      "codes": [],
+      "warnings": [
+        "form.range.node.x_event.dataschema"
+      ]
+    }
+  ]
+}

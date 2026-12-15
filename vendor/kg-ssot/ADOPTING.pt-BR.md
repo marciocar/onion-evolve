@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:509afeb9a603960a -->
+<!-- translation-of: ADOPTING.md sha256:c47e4ec593ea4999 -->
 
 # Adotar o contrato KG-SSOT
 
@@ -466,6 +466,45 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.76.0` para a `kg-ssot-v4.77.0`, entra o contrato v4.37, só SHOULD: nenhum grafo que passava
+reprova, e nenhum veredito MUST muda. O evento externo gravado num nó ganha um perfil de nó canônico, o `x_event`, com
+os nomes do núcleo do CloudEvents 1.0, julgado só quando presente (manual, capítulo 4): `id`, `source`, `specversion` e
+`type` são obrigatórios, em texto não vazio, e o ausente alerta como `form.required.node.x_event.<atributo>`, o vazio
+como `form.range.node.x_event.<atributo>`; `time`, `subject`, `datacontenttype` e `dataschema` são opcionais, em texto
+não vazio; o `time` é data e hora RFC 3339 entre aspas (fora disso, `form.pattern.node.x_event.time`, e sem aspas,
+`yaml.unquoted-date`); o atributo com `null`, que no JSON do CloudEvents quer dizer ausente, alerta como
+`form.type.node.x_event.<atributo>`. O perfil é aberto e não confere duplicata: o mesmo `source` e `id` com `x_jti`
+diferente na `provenance` é o reenvio legítimo. Quando um adaptador grava o evento, guarde três cuidados: o payload
+(`data`, `data_base64`) fica fora do nó, com um ponteiro (`provenance.locator` ou uma chave `x_`; o `dataschema` fica para o
+esquema) e um `sha256`, se precisar; o `source` nunca é caminho de máquina; e o `time` é texto entre aspas. O contrato
+SHOULD muda, então o gate imprime o aviso `· identidade` uma vez, e o `python3 -I -B vendor/kg-ssot/tools/kg_gate.py
+--update` grava a identidade nova. Os códigos novos olham só o próprio nó, então são dívida herdada num nó intacto
+(`INHERIT_SINCE` 4.37), não piora. Onde o gate não consegue herdar (um nó que você muda, um clone raso, um
+`--baseline X.json` único), a linha de base por grafo ou por nó vê o `x_event` fora de forma como dívida nova: conserte
+o perfil, ou registre com o motivo, `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression
+"contrato v4.37: o perfil do evento externo, dívida que já existia"`. Um grafo sem a chave não vê nada novo. Medido em
+2026-12-14, nenhum grafo rastreado deste repositório fora da suíte, nem do core no head daquele dia, usa `x_event` como
+chave. O vendor não traz arquivo novo; a release completa ganha 13 casos de conformidade (a suíte vai de 1087 a 1100).
+O `strict-1` não muda. **Esta é uma release de segurança.** Com o PyYAML até a 6.0.4, três caminhos da
+release constroem inteiros em base 60: a saída humana do `kg_validate.py` na linha de comando (o `check()` dele, também com `--spike`), a
+conferência de projeção do `kg_trace.py` (o frontmatter de uma página) e o `kg_migrate.py` (o arquivo de perfil). Um
+YAML hostil com números sexagesimais longos custa então CPU quadrática: medido num grafo de 480 KB, 25,0 s contra 1,7 s
+de um controle do mesmo tamanho. O gate, a saída `--format json` e o servidor MCP leem pelo perfil núcleo do YAML 1.2 e
+não os constroem. A imagem OCI da 4.76.0 trazia a 6.0.4. As dependências fixadas sobem para o PyYAML 6.0.5
+(`tools/requirements.txt`), que corrige a CVE-2026-142207. O que fazer, por canal: no pip, o `pip install -U kg-ssot` traz o PyYAML 6.0.5, porque o pacote passa a exigir
+`PyYAML>=6.0.5` (se você fixa o PyYAML por conta própria, suba o pino para a 6.0.5); no vendor, reinstale o venv com
+`--require-hashes -r vendor/kg-ssot/tools/requirements.txt`; na imagem, baixe a da 4.77.0 (a da 4.76.0 trazia a
+6.0.4); a extensão do Claude Desktop e o hook do pre-commit (`kg-ssot-pre-commit`) instalam o `kg-ssot==4.77.0` e
+recebem o mesmo piso; o pacote npm não usa o
+PyYAML (o leitor dele é JavaScript, sobre o `ajv` e o `yaml`), então ali nada muda. O
+`spec/release.json` declara `class: security`, com `contract_changed` e `verdicts_changed` true e a CVE em
+`advisories`. No perfil `gate`, mudam o schema SHOULD, o
+`tools/kg_validate.py`, o `tools/kg_gate.py`, o `locale/`, o `tools/requirements.txt`, o `ADOPTING.md`, o
+`spec/release.json` e a tabela `spec/kg-contract-identities.json` (que ganha a identidade 4.37 com a tag 4.77.0), e o
+vendor não traz arquivo novo. Traga a release com
+`python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.77.0 --source
+https://github.com/marciocar/kg-ssot`.
 
 Da `kg-ssot-v4.75.0` para a `kg-ssot-v4.76.0`, nada é obrigatório para o gate: o contrato (v4.36), a sua identidade e
 os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida de catraca para aceitar. O que muda é o
@@ -1417,7 +1456,8 @@ automatiza a atualização decidir sem ler o changelog:
 ```
 
 - `class`: uma por release, a mais alta que se aplica, nesta ordem: `security` (corrige uma vulnerabilidade, e
-  `advisories` traz o id GHSA ou OSV, ou uma URL), `breaking` (versão major: você tem de mudar algo), `contract` (o
+  `advisories` traz o id GHSA ou OSV, ou uma URL; inclui a vulnerabilidade que alcança um artefato publicado
+  por uma dependência fixada que viaja, como o pino com hash ou a imagem), `breaking` (versão major: você tem de mudar algo), `contract` (o
   contrato mudou), `feature` (comportamento novo numa ferramenta que viaja, ou um campo ou valor novo que o consumidor lê numa superfície
   que viaja, como o objeto `change` do `spec/release.json` na 4.75.0 ou o token `release` do `change.scope` na 4.76.0; com o mesmo contrato), `fix` (correção sem
   comportamento novo) e `cosmetic` (só documentação e metadados: nenhum arquivo que viaja em `tools/` ou em `spec/`

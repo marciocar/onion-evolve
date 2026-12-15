@@ -1,14 +1,19 @@
 {
-  "version": "4.76.0",
-  "tag": "kg-ssot-v4.76.0",
+  "version": "4.77.0",
+  "tag": "kg-ssot-v4.77.0",
   "change": {
-    "class": "feature",
-    "contract_changed": false,
-    "verdicts_changed": false,
+    "class": "security",
+    "contract_changed": true,
+    "verdicts_changed": true,
     "scope": [
-      "release change.scope"
+      "contract x_event",
+      "conformance form/event",
+      "kg_gate INHERIT_SINCE",
+      "packaging requirements.txt PyYAML 6.0.5"
     ],
-    "advisories": []
+    "advisories": [
+      "CVE-2026-142207"
+    ]
   },
   "contract": {
     "must": "spec/kg-contract-v4.schema.json",

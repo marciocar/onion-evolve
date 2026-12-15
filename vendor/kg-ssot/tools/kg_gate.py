@@ -1373,6 +1373,18 @@ INHERIT_SINCE.update({f"form.{kind}.node.x_price_item.{field}": "4.35"
 # v4.36: a verdade externa sem a relação (external_truth em texto não vazio e sem external_relation), julgada só pelo
 # próprio nó. O nó intacto que já trazia a verdade externa sem a relação herda o aviso; o tocado é cobrado.
 INHERIT_SINCE["form.required.node.x_verification.external_relation"] = "4.36"
+# v4.37: o evento externo (o perfil x_event, com os nomes do núcleo do CloudEvents 1.0), julgado só pela forma do próprio
+# nó: o perfil fora de mapa, o atributo obrigatório ausente, o null ou o tipo errado, o texto vazio e o time fora do RFC
+# 3339. O nó intacto que já levava o perfil herda o aviso; o tocado é cobrado. O time sem aspas é o yaml.unquoted-date,
+# que já existia e segue como antes.
+_EVENT_FORM_437 = {
+    "type": ("", "id", "source", "specversion", "type", "time", "subject", "datacontenttype", "dataschema"),
+    "required": ("id", "source", "specversion", "type"),
+    "range": ("id", "source", "specversion", "type", "subject", "datacontenttype", "dataschema"),
+    "pattern": ("time",),
+}
+INHERIT_SINCE.update({f"form.{kind}.node.x_event{'.' + field if field else ''}": "4.37"
+                      for kind, fields in _EVENT_FORM_437.items() for field in fields})
 
 
 def _canon_edge(edge):
