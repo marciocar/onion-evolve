@@ -161,7 +161,10 @@
 #                    Dona = a sessão de cwd mais longo que contém o cwd dele; a CPU da subárvore soma nela, discriminada
 #                    («em órfãos pelo cwd»). O pesado acorda o --quiet e entra no sha; quem avisa a dona pelo soquete é a
 #                    sessão do /meta:baton.
-#   /tmp acumulado   /tmp/tmp.* (BATON_TMP_ROOT) e os com mais de BATON_TMP_OLD_DAYS (3) dias. A cura da origem é o SAC-1136.
+#   /tmp acumulado   os DIRETÓRIOS /tmp/tmp.* (BATON_TMP_ROOT) e os com mais de BATON_TMP_OLD_DAYS (3) dias, contados depois da 2ª
+#                    foto (dentro da janela a varredura comia o orçamento da CPU). A cura da origem é o SAC-1136.
+#   Limites: o censo e o timeout dele saem da conta; sessão viva sem pid no censo e órfão sem idade (uptime ilegível) são
+#   lacuna dita; órfão de outra conta (uid ≠ 0) também conta.
 #   <proc> ilegível, censo além do teto (BATON_PROC_CENSUS_TIMEOUT_S, padrão 40) ou /tmp lido pela metade: lacuna dita, nunca 0.
 #   Teto do que dá para medir: atividade é escrita no transcript ou prompt; uma sessão que só espera um processo
 #   longo em primeiro plano escreve no transcript ao voltar, então sai ociosa enquanto espera (o harness diz busy e
@@ -422,11 +425,11 @@ fi
 case "${RESUME_RULE}" in ''|*[!0-9.]*) RESUME_RULE="12" ;; esac
 
 # ── CPU por processo, órfãos e /tmp (SAC-1137): o censo de <proc> em FUNDO, depois da carga (não a infla) e antes do
-# decide-census, para a janela correr junto das seções longas. Duas fotos; o /tmp é contado durante a janela. Teto
+# decide-census, para a janela correr junto das seções longas. Duas fotos; o /tmp é contado depois delas. Teto
 # externo (`timeout`) e interno (o orçamento, 5 s abaixo): estourou, sai lacuna. Colhido com `wait` antes do Python.
 PC_FILE="${TMPD}/proc-census.tsv"; PC_RC=""
 _pcw="${BATON_CPU_WINDOW_S:-10}"; case "${_pcw}" in ''|*[!0-9.]*) _pcw="10" ;; esac
-_pct="${BATON_PROC_CENSUS_TIMEOUT_S:-40}"; case "${_pct}" in ''|*[!0-9]*) _pct="40" ;; esac
+_pct="${BATON_PROC_CENSUS_TIMEOUT_S:-40}"; case "${_pct}" in ''|*[!0-9]*|0*) _pct="40" ;; esac   # ≥ 1, sem zero à esquerda (08 é octal no $(( )), 0 desliga o timeout)
 _pcd="${BATON_TMP_OLD_DAYS:-3}"; case "${_pcd}" in ''|*[!0-9.]*) _pcd="3" ;; esac
 timeout "${_pct}" python3 -I -B - "${BATON_PROC:-/proc}" "${BATON_PROC_B:-}" "${_pcw}" "${BATON_TMP_ROOT:-/tmp}" "${_pcd}" \
   "$(( _pct > 10 ? _pct - 5 : _pct / 2 + 1 ))" "${BATON_NOW:-}" > "${PC_FILE}" 2> "${TMPD}/proc-census.err" <<'PCENSUS' &
@@ -435,6 +438,7 @@ proc_a, proc_b, win, tmp_root, old_days, budget, now_env = sys.argv[1:8]
 win, old_days, budget = float(win), float(old_days), float(budget)
 deadline = time.monotonic() + budget
 HZ = os.sysconf('SC_CLK_TCK')
+SELF = {os.getpid(), os.getppid()}   # o próprio censo e o `timeout` dele não entram na conta de ninguém
 def out(*f): print('\t'.join(str(x).replace('\t', ' ').replace('\n', ' ') for x in f))
 def snap(root, full):
     # pid → [comm, ppid, próprio (utime+stime), filhos colhidos (cutime+cstime), início, uid, cgroup, cwd]
@@ -458,7 +462,9 @@ def snap(root, full):
                 except OSError: pass
             try: v[6] = open(os.path.join(b, 'cgroup'), encoding='utf-8', errors='replace').read().strip().split('\n')[-1].split(':')[-1].rsplit('/', 1)[-1] or '/'
             except OSError: pass
-            try: v[7] = os.readlink(os.path.join(b, 'cwd'))
+            try:
+                v[7] = os.readlink(os.path.join(b, 'cwd'))
+                if v[7].endswith(' (deleted)'): v[7] = v[7][:-len(' (deleted)')]   # worktree removida: a dona ainda casa pelo caminho
             except OSError: pass
         d[int(p)] = v
     if not d: return None, f'{root}: nenhum processo lido'
@@ -466,52 +472,54 @@ def snap(root, full):
 def uptime(root):
     try: return float(open(os.path.join(root, 'uptime')).read().split()[0])
     except (OSError, ValueError, IndexError): return None
-t0 = time.monotonic()
-A, why = snap(proc_a, False)
-# o /tmp é contado DURANTE a janela (não soma tempo); estourou o teto, sai parcial e dito
+def cpu():
+    t0 = time.monotonic(); A, why = snap(proc_a, False); ta = (t0 + time.monotonic()) / 2   # o meio da foto
+    if A is None: return out('gap', 'cpu', why)
+    if win <= 0: return out('gap', 'cpu', f'janela de {win:g} s: sem delta não há CPU')
+    if proc_b:
+        B, why = snap(proc_b, True); dt = win; root_b = proc_b
+    else:
+        time.sleep(max(0.0, min(win - (time.monotonic() - ta), deadline - time.monotonic())))
+        t1 = time.monotonic(); B, why = snap(proc_a, True); dt = (t1 + time.monotonic()) / 2 - ta; root_b = proc_a
+    if B is None: return out('gap', 'cpu', why)
+    up = uptime(root_b)
+    if up is None: out('gap', 'age', f'{root_b}/uptime ilegível: a idade dos processos não se mede')
+    kids = {}
+    for p, v in A.items(): kids.setdefault(v[1], []).append(p)
+    def gone(p): return p not in B or B[p][4] != A[p][4]
+    def gone_tree(c, depth=0):
+        # o que o filho morto c leva ao cutime do pai: o tempo dele na 1ª foto e, de cada descendente também morto (que ele
+        # colheu antes de morrer), o tempo dele na 1ª foto. Sem a recursão, o neto colhido inflava o avô (medido em 15/12:
+        # 3.560% numa máquina de 800%). Neto colhido pelo subreaper é descontado a mais: o delta fica em 0, nunca negativo.
+        if depth > 64: return 0
+        return A[c][2] + A[c][3] + sum(gone_tree(g, depth + 1) for g in kids.get(c, []) if gone(g))
+    out('meta', f'{dt:.2f}', len(A), len(B), HZ, os.cpu_count() or 0)
+    for p, v in B.items():
+        if p in SELF: continue
+        a = A.get(p)
+        if a and a[4] == v[4]:
+            delta = (v[2] - a[2]) + (v[3] - a[3]) - sum(gone_tree(c) for c in kids.get(p, []) if gone(c))
+        else: delta = v[2] + v[3]   # nasceu na janela (ou o pid foi reusado: outro início)
+        pct = max(0, delta) / HZ / dt * 100
+        age = '' if up is None else f'{max(0.0, up - v[4] / HZ):.0f}'
+        out('proc', p, v[1], f'{pct:.1f}', age, v[5], v[0], v[6], v[7])
+cpu()
+# o /tmp é contado DEPOIS da 2ª foto: dentro da janela, a varredura (14 mil entradas, cache frio) comia o orçamento da CPU
+# e o teto estourado escondia a causa. Estourou aqui, sai parcial e dito.
 now = float(now_env) if now_env else time.time()
 try:
     n = old = 0; complete = 1
     for e in os.scandir(tmp_root):
         if time.monotonic() > deadline: complete = 0; break
         if not e.name.startswith('tmp.'): continue
-        try:
-            st = e.stat(follow_symlinks=False)
+        try: st = e.stat(follow_symlinks=False)
         except OSError: continue
-        if (st.st_mode & 0o170000) != 0o040000: continue
+        if (st.st_mode & 0o170000) != 0o040000: continue   # só diretório: é o que a bancada e o mktemp -d deixam
         n += 1
         if st.st_mtime < now - old_days * 86400: old += 1
     out('tmp', n, old, complete, tmp_root, f'{old_days:g}')
 except OSError as e:
     out('gap', 'tmp', f'{tmp_root} ilegível: {e}')
-if A is None: out('gap', 'cpu', why); sys.exit(0)
-if win <= 0: out('gap', 'cpu', f'janela de {win:g} s: sem delta não há CPU'); sys.exit(0)
-if proc_b:
-    B, why = snap(proc_b, True); dt = win; root_b = proc_b
-else:
-    time.sleep(max(0.0, min(win - (time.monotonic() - t0), deadline - time.monotonic())))
-    B, why = snap(proc_a, True); dt = time.monotonic() - t0; root_b = proc_a
-if B is None: out('gap', 'cpu', why); sys.exit(0)
-up = uptime(root_b)
-kids = {}
-for p, v in A.items(): kids.setdefault(v[1], []).append(p)
-def gone(p): return p not in B or B[p][4] != A[p][4]
-def gone_tree(c, depth=0):
-    # o que o filho morto c leva ao cutime do pai: o tempo dele na 1ª foto e, de cada descendente também morto (que ele
-    # colheu antes de morrer), o tempo dele na 1ª foto. Sem a recursão, o neto colhido inflava o avô (medido em 15/12:
-    # 3.560% numa máquina de 800%). Neto colhido pelo subreaper é descontado a mais: o delta fica em 0, nunca negativo.
-    if depth > 64: return 0
-    return A[c][2] + A[c][3] + sum(gone_tree(g, depth + 1) for g in kids.get(c, []) if gone(g))
-out('meta', f'{dt:.2f}', len(A), len(B), HZ, os.cpu_count() or 0)
-for p, v in B.items():
-    a = A.get(p)
-    if a and a[4] == v[4]:
-        # os filhos colhidos na janela já tinham tempo na 1ª foto: esse tempo não é da janela
-        delta = (v[2] - a[2]) + (v[3] - a[3]) - sum(gone_tree(c) for c in kids.get(p, []) if gone(c))
-    else: delta = v[2] + v[3]   # nasceu na janela
-    cpu = max(0, delta) / HZ / dt * 100
-    age = '' if up is None else f'{max(0.0, up - v[4] / HZ):.0f}'
-    out('proc', p, v[1], f'{cpu:.1f}', age, v[5], v[0], v[6], v[7])
 PCENSUS
 PC_PID=$!
 
@@ -1864,7 +1872,7 @@ def _envnum(k, d):
     try: return float(os.environ.get(k) or d)
     except ValueError: return float(d)
 orphan_cpu, orphan_age = _envnum('BATON_ORPHAN_CPU_PCT', 50), _envnum('BATON_ORPHAN_AGE_S', 600)
-PC = {}; pc_meta = None; tmp_acc = None; cpu_why = ''; tmp_why = ''
+PC = {}; pc_meta = None; tmp_acc = None; cpu_why = ''; tmp_why = ''; age_why = ''
 _pc_rc = os.environ.get('BATON_PC_RC', '')
 try: _pcl = open(os.environ.get('BATON_PC_FILE') or '', encoding='utf-8', errors='replace').read().splitlines()
 except OSError as e: _pcl = []; cpu_why = tmp_why = f'saída do censo ilegível: {e}'
@@ -1877,6 +1885,7 @@ for ln in _pcl:
     elif f[0] == 'tmp' and len(f) >= 6: tmp_acc = f
     elif f[0] == 'gap' and len(f) >= 3:
         if f[1] == 'tmp': tmp_why = f[2]
+        elif f[1] == 'age': age_why = f[2]
         else: cpu_why = f[2]
 if _pc_rc != '0':
     _w = 'o teto de tempo venceu (timeout, rc 124)' if _pc_rc == '124' else f'o censo saiu rc {_pc_rc or "?"}'
@@ -1891,7 +1900,8 @@ if not cpu_measured:
 if tmp_acc is None:
     gaps.append(f'/tmp acumulado NÃO MEDIDO ({tmp_why or "sem a linha do censo"}): não é «0»')
 elif tmp_acc[3] != '1':
-    gaps.append(f'/tmp acumulado lido PELA METADE ({tmp_acc[4]}: o teto de tempo venceu): ≥ {tmp_acc[1]}, não o total')
+    # sem o número no texto: a lacuna entra no sha, e a contagem parcial muda a cada batida (o número vai na linha tmp_acc)
+    gaps.append(f'/tmp acumulado lido PELA METADE ({tmp_acc[4]}: o teto de tempo venceu): a contagem é um piso, não o total')
 CPU_S, cpu_total, cpu_out, ORPH, HEAVY = {}, 0.0, 0.0, [], []
 if cpu_measured:
     sess_pid = {}
@@ -1925,6 +1935,11 @@ if cpu_measured:
             else: cpu_out += v[1]
         else: cpu_out += v[1]
     for sid in sess_pid.values(): CPU_S.setdefault(sid, [0.0, 0, 0.0])
+    # sessão viva sem pid no censo (sem pid na lista de peers, ou pid fora do <proc>): a árvore dela cai em «fora das
+    # sessões». Dito, nunca omitido (revisor do pré-PR).
+    _nopid = sorted(stag(s) for s in S.values() if s['cls'] != 'UNREACHABLE' and s['sid'] not in sess_pid.values())
+    if _nopid: gaps.append(f'CPU NÃO MEDIDA por sessão para {len(_nopid)} sessão(ões) viva(s) sem pid no censo ({", ".join(_nopid)}): a CPU delas está em «fora das sessões»')
+    if age_why: gaps.append(f'órfãos pesados NÃO JULGADOS ({age_why}): sem idade não há «pesado», e isso não é «0 pesados»')
     for o in OMAP.values():
         o['heavy'] = o['cpu'] >= orphan_cpu and o['age'] is not None and o['age'] >= orphan_age
         ORPH.append(o)
@@ -2022,7 +2037,7 @@ if fmt == '--tsv' or _tsv_out:
         for sid, (c, n, oc) in sorted(CPU_S.items(), key=lambda kv: -(kv[1][0] + kv[1][2])):
             s = S[sid]; print('\t'.join(tsvc(x) for x in ('cpu', sid, 'MEASURED', os.path.basename(s['cwd']), '', f'{c + oc:.0f}', f'/proc Δ{pc_dt}s',
                   f'{c:.1f}% em {n} processo(s) da árvore + {oc:.1f}% em órfãos pelo cwd · {s["name"] or "—"}')))
-        print(f'proc_orphan\t-\tMEASURED\t-\t\t{len(ORPH)}\t/proc\t' + tsvc(f'pesados {len(HEAVY)} (CPU ≥ {orphan_cpu:g}% e idade ≥ {orphan_age:g}s)'))
+        print(f'proc_orphan\t-\t{"MEASURED" if not age_why else "AGE_UNMEASURED"}\t-\t\t{len(ORPH)}\t/proc\t' + tsvc(f'pesados {len(HEAVY) if not age_why else "NÃO JULGADOS (sem idade)"} (CPU ≥ {orphan_cpu:g}% e idade ≥ {orphan_age:g}s)'))
         for o in HEAVY:
             ln, cure = oline(o)
             print('\t'.join(tsvc(x) for x in ('proc_orphan', o['pid'], 'ORPHAN_HEAVY', os.path.basename(o['own']['cwd']) if o['own'] else '-', int(mins(o['age'] or 0)), f'{o["cpu"]:.0f}', '/proc', f'{ln} · cura: {cure}')))
@@ -2030,7 +2045,7 @@ if fmt == '--tsv' or _tsv_out:
         print('cpu\t-\tUNMEASURED\t-\t\t\t/proc\t' + tsvc(cpu_why))
         print('proc_orphan\t-\tUNMEASURED\t-\t\t\t/proc\t' + tsvc(cpu_why))
     if tmp_acc is None: print('tmp_acc\t-\tUNMEASURED\t-\t\t\t-\t' + tsvc(tmp_why or 'sem a linha do censo'))
-    else: print('\t'.join(tsvc(x) for x in ('tmp_acc', tmp_acc[4], 'MEASURED' if tmp_acc[3] == '1' else 'PARTIAL', '-', '', tmp_acc[1], tmp_acc[4] + '/tmp.*', f'com mais de {tmp_acc[5]} d: {tmp_acc[2]} · cura da origem: SAC-1136')))
+    else: print('\t'.join(tsvc(x) for x in ('tmp_acc', tmp_acc[4], 'MEASURED' if tmp_acc[3] == '1' else 'PARTIAL', '-', '', tmp_acc[1], 'diretórios ' + tmp_acc[4] + '/tmp.*', f'com mais de {tmp_acc[5]} d: {tmp_acc[2]} · cura da origem: SAC-1136')))
     print(f'config_dirs\t-\t-\t-\t\t{len(CFG)}\t{tsvc(cfg_src)}\t' + tsvc(', '.join(tilde(c) for c, _, _ in CFG) or '—'))
     print(f'backlog\t-\t{"MEASURED" if backlog_ok else "UNMEASURED"}\t-\t\t{sum(len(v) for v in BACKLOG.values())}\t{tsvc(bl_src)}\t'
           + tsvc(f'prontos por dono: {", ".join(f"{k} {len(v)}" for k, v in sorted(BACKLOG.items())) or "—"} · fora de estado pronto: {backlog_skipped} · espera declarada: cards {backlog_wait}, nós {node_wait} · adiantáveis: {len(ADV)} · dono sem sessão: {", ".join(backlog_orphan) or "—"}'))
@@ -2168,11 +2183,11 @@ if cpu_measured:
     print(f'- CPU na janela de {pc_dt} s (/proc, delta de utime+stime; o órfão soma na dona pelo cwd): total {cpu_total:.0f}% de {pc_ncpu * 100}% · fora das sessões {cpu_out:.0f}%')
     for sid, (c, n, oc) in _top[:8]: print(f'  - {c + oc:.0f}% · {S[sid]["name"] or "—"} `{sid[:8]}` ({os.path.basename(S[sid]["cwd"]) or "—"}) · {c:.0f}% em {n} processo(s) da árvore' + (f' + {oc:.0f}% em órfãos pelo cwd' if oc >= 0.5 else ''))
     if len(_top) > 8: print(f'  - … +{len(_top) - 8} sessão(ões) (--tsv lista todas, kind `cpu`)')
-    print(f'- órfãos (pai 1 ou systemd, fora de .service e dos daemonizadores; o passo com nohup também conta): {len(ORPH)} · pesados (subárvore com CPU ≥ {orphan_cpu:g}% e idade ≥ {orphan_age:g} s): {len(HEAVY)}')
+    print(f'- órfãos (pai 1 ou systemd, fora de .service e dos daemonizadores; o passo com nohup também conta): {len(ORPH)} · pesados (subárvore com CPU ≥ {orphan_cpu:g}% e idade ≥ {orphan_age:g} s): {len(HEAVY) if not age_why else "NÃO JULGADOS (" + age_why + ")"}')
     for o in HEAVY: print('  - {} · cura: {}'.format(*oline(o)))
 else: print(f'- CPU por sessão e órfãos: NÃO MEDIDOS ({cpu_why})')
 if tmp_acc is None: print(f'- /tmp acumulado: NÃO MEDIDO ({tmp_why or "sem a linha do censo"})')
-else: print(f'- /tmp acumulado ({tmp_acc[4]}/tmp.*): {"" if tmp_acc[3] == "1" else "≥ "}{tmp_acc[1]} · com mais de {tmp_acc[5]} d: {tmp_acc[2]} · cura da origem: SAC-1136 (o pulso não apaga)')
+else: print(f'- /tmp acumulado (diretórios {tmp_acc[4]}/tmp.*): {"" if tmp_acc[3] == "1" else "≥ "}{tmp_acc[1]} · com mais de {tmp_acc[5]} d: {tmp_acc[2]} · cura da origem: SAC-1136 (o pulso não apaga)')
 if since_ts is not None:
     print(f'\n## O que mudou desde {iso(since_ts)}')
     for e in events: print(f'- {e}')
