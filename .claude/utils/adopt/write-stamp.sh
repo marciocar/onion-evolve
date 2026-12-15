@@ -23,15 +23,16 @@
 # Uso : write-stamp.sh <target_root> --framework <n> --commit <sha> --commit-date <AAAA-MM-DD>
 #         [--adopted-from <url>] [--mode <m>] [--role <adopted|hub|standalone|source*|plugins*|mini*>] [--integration-branch <b>]   (* só com --kind door)
 #         [--members <members.yaml>] [--member-id <id>] [--kind door] [--release <X.Y.Z>]   (--release só com --kind door)
-#         [--version <onion-vX.Y.Z[-N-g<hex>]>]   (--version só SEM --kind door)
+#         [--version <onion-vX.Y.Z-N-g<hex>>]   (--version só SEM --kind door)
 #   --version: a VERSÃO LEGÍVEL do pin do ADOTANTE (SAC-1285, pedido do maestro de 2026-12-15: «precisamos
 #           versionar o Onion para saber a versao que o adotante esta usando»), no estilo `git describe`:
-#           `onion-vX.Y.Z` (o pin é a release) ou `onion-vX.Y.Z-N-g<hex>` (N commits depois dela). Quem a
+#           `onion-vX.Y.Z-N-g<hex>` (N commits depois da release; N=0 = o pin É a release), sempre na forma
+#           do `git describe --long`: sem o <hex> não há como conferir que a versão nomeia ESTE pin. Quem a
 #           CALCULA é o core (`ops/onion-describe.sh` (core-only), que lê as releases nas portas); este script
 #           só valida a forma e grava `version:`. O adotante nunca calcula: ele não tem `ops/` nem as portas.
 #           É RÓTULO de um pin, como o `release:` da porta: nenhuma guarda lê `version:` (C_VERSAO_NUNCA_E_GUARDA).
-#           Coerência com o pin: o `<hex>` do sufixo tem de ser prefixo do `--commit` (ou o contrário) — uma
-#           versão de OUTRO pin gravada ao lado deste seria a mentira que o carimbo existe para não contar.
+#           Coerência com o pin: o pin e o `<hex>` têm de ter 12+ hex e os 12 primeiros iguais — uma versão de
+#           OUTRO pin gravada ao lado deste seria a mentira que o carimbo existe para não contar.
 #           Sem `--version` num update: o `version:` antigo só sobrevive se o pin NÃO mudou; com pin novo ele
 #           sai OMITIDO, com AVISO (lacuna declarada), porque o rótulo velho nomearia o pin velho.
 #           Presente e vazio = erro (a mesma razão do F2 abaixo). Ausente na adoção = lacuna: o campo não sai.
@@ -104,10 +105,10 @@ fi
 # com o pin, depois que o pin final é conhecido (o --commit pode vir herdado do stamp).
 if [ -n "${VERSION_SET}" ]; then
   [ "${KIND}" != door ] || { echo "ERRO: --version é a versão derivada do ADOTANTE — a porta carrega o rótulo de release em --release." >&2; exit 2; }
-  _ver_re='^onion-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-([1-9][0-9]*)-g([0-9a-f]{7,40}))?$'
+  _ver_re='^onion-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(0|[1-9][0-9]*)-g([0-9a-f]{12,40})$'
   [[ "${VERSION}" =~ ${_ver_re} ]] \
-    || { echo "ERRO: --version '${VERSION}' não é onion-vX.Y.Z nem onion-vX.Y.Z-N-g<hex> (presente e vazio também recusa)." >&2; exit 2; }
-  VERSION_HEX="${BASH_REMATCH[6]}"
+    || { echo "ERRO: --version '${VERSION}' não é onion-vX.Y.Z-N-g<12+ hex> (forma do git describe --long; presente e vazio também recusa)." >&2; exit 2; }
+  VERSION_HEX="${BASH_REMATCH[5]}"
 fi
 # ⚠️ NORMALIZA comentario inline e espaco final (F9 do Elenxo): o fallback abaixo e o 1o consumidor
 # que ESCREVE DE VOLTA o que `field()` le, e carimbo no mundo real tem `source_commit: abc # pin da
@@ -208,12 +209,11 @@ fi
 
 # A versão nomeia ESTE pin, ou não sai. Com --version: o hex do sufixo e o pin têm de ser o mesmo commit
 # (um é prefixo do outro). Sem --version num update: a antiga só fica se o pin é o mesmo.
-if [ -n "${VERSION_SET}" ] && [ -n "${VERSION_HEX:-}" ]; then
-  case "${COMMIT}" in "${VERSION_HEX}"*) : ;; *)
-    case "${VERSION_HEX}" in "${COMMIT}"*) : ;; *)
-      echo "ERRO: --version '${VERSION}' nomeia o commit ${VERSION_HEX}, e o pin é ${COMMIT} — versão de outro pin não vai para este carimbo." >&2; exit 2 ;;
-    esac ;;
-  esac
+if [ -n "${VERSION_SET}" ]; then
+  # pin mais curto que 12 hex nunca casa: o corte dele tem menos de 12, e o do hex tem 12+
+  if [ "${COMMIT:0:12}" != "${VERSION_HEX:0:12}" ]; then
+    echo "ERRO: --version '${VERSION}' nomeia o commit ${VERSION_HEX:-?}, e o pin é ${COMMIT} (a conferência pede 12+ hex nos dois, com os 12 primeiros iguais) — versão de outro pin não vai para este carimbo." >&2; exit 2
+  fi
 fi
 if [ -z "${VERSION_SET}" ] && [ -n "${OLD_EXISTS}" ] && [ -n "${OLD_VERSION:-}" ]; then
   if [ "${OLD_COMMIT:-}" = "${COMMIT}" ]; then VERSION="${OLD_VERSION}"

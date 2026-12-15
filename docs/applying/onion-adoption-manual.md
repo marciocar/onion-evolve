@@ -309,7 +309,8 @@ preservado. A cópia só preenche o que falta.
 
 **Passo 3 — Stamp de versão**
 Cria `.claude/.onion-version` com o commit SHA atual do core, a data de adoção, o provider de
-task manager, a branch de integração. Esse stamp é o cordão umbilical — diz exatamente de onde
+task manager, a branch de integração e, quando o core consegue derivá-la, a versão legível do pin
+(`version: onion-vX.Y.Z-N-g<sha>`). Esse stamp é o cordão umbilical — diz exatamente de onde
 viemos e quando.
 
 **Passo 4 — CLAUDE.md**

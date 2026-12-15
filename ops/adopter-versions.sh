@@ -25,8 +25,8 @@
 # Uso: adopter-versions.sh [--tsv] [--core DIR] [--members FILE] [--releases FILE]
 #   --tsv            id · kind · papel · versão_carimbo · versão_agora · atrás · pin · data_pin · carimbado_em
 #   --releases FILE  lista X.Y.Z<TAB>pin já lida (bancada); default: lê as portas pela rede
-# rc: 0 medido · 2 uso · 3 NÃO MEDIDO (registro ou ponta ilegível; releases ilegíveis imprimem a tabela com
-#     a coluna «agora» NÃO MEDIDA e também saem 3 — "não li" nunca é "em dia").
+# rc: 0 medido · 2 uso · 3 NÃO MEDIDO (registro, ponta ou releases ilegíveis, ou qualquer linha NÃO MEDIDA: a
+#     tabela sai, e o rc diz que ela não está inteira — "não li" nunca é "em dia").
 # Bancada: run_adopter_versions_selftests (lint-selftest.sh). Sem LLM.
 # =============================================================================
 set -uo pipefail
@@ -71,7 +71,11 @@ fi
 _sf() { grep -m1 "^$2:" "$1" 2>/dev/null | sed "s/^$2:[[:space:]]*//; s/[[:space:]]*#.*\$//; s/[[:space:]]*\$//" || true; }
 _cell() { [ -n "$1" ] && printf '%s' "$1" || printf '—'; }
 
-: > "${WORK}/rows.tsv"; skipped=""
+# o registro em TSV: vazio (o parser falhou ou o arquivo não é registro) é NÃO MEDIDO, nunca "nenhum adotante"
+if ! bash "${SCAN}" --members "${members}" --emit-members-tsv > "${WORK}/members.tsv" 2> "${WORK}/scan.err" || [ ! -s "${WORK}/members.tsv" ]; then
+  echo "adopter-versions: NÃO MEDIDO — o registro não rendeu membro nenhum ($(tail -n1 "${WORK}/scan.err" 2>/dev/null))" >&2; exit 3
+fi
+: > "${WORK}/rows.tsv"; skipped=""; unmeasured=0
 while IFS=$'\037' read -r id kind role remote pin lp; do
   [ -n "${id}" ] || continue
   case "${kind}" in door|source) continue ;; esac
@@ -92,9 +96,10 @@ while IFS=$'\037' read -r id kind role remote pin lp; do
       case "${rc}" in 0) : ;; 1) now="lacuna" ;; 4) now="pin-fora-da-história" ;; *) now="NÃO-MEDIDO" ;; esac
     else now="NÃO-MEDIDO"; fi
   fi
+  case "${now}|${behind}" in *NÃO-MEDIDO*) unmeasured=$((unmeasured + 1)) ;; esac
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${id}" "${kind}" "$(_cell "${srole}")" "$(_cell "${sver}")" "${now}" \
     "${behind}" "$(_cell "${spin:0:12}")" "$(_cell "${sdate}")" "$(_cell "${stamped}")" >> "${WORK}/rows.tsv"
-done < <(bash "${SCAN}" --members "${members}" --emit-members-tsv 2>/dev/null)
+done < "${WORK}/members.tsv"
 
 # os mais atrás primeiro; o que não é número (pin fora, sem pin) vai para o fim
 sorted="$(awk -F'\t' 'BEGIN{OFS="\t"} {k = ($6 ~ /^[0-9]+$/) ? $6 : -1; print k, $0}' "${WORK}/rows.tsv" | LC_ALL=C sort -t$'\t' -k1,1nr -k2,2 | cut -f2-)"
@@ -118,5 +123,8 @@ else
 fi
 if [ "${rel_ok}" -ne 1 ]; then
   echo "adopter-versions: releases NÃO MEDIDAS — ${rel_err}" >&2; exit 3
+fi
+if [ "${unmeasured}" -gt 0 ]; then
+  echo "adopter-versions: ${unmeasured} linha(s) NÃO MEDIDA(s) — não li não é em dia" >&2; exit 3
 fi
 exit 0

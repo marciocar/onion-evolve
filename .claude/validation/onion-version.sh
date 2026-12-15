@@ -7,7 +7,8 @@
 #             (architecture.md §6.1, D_VERSIONAR_AS_PORTAS_POR_RELEASE) a família tem
 #             um RÓTULO de release `onion-vX.Y.Z`, mas ele mora nas tags e no carimbo
 #             das PORTAS (`release:`), nasce na publicação das portas (ato do core) e
-#             nenhuma guarda o lê —
+#             nenhuma guarda o lê. No carimbo do ADOTANTE vai a versão DERIVADA do pin
+#             (`version:`, SAC-1285), calculada pelo core (ops/onion-describe.sh (core-only)) —
 #             não é identidade, é apelido de um pin publicado. (Até 1.3.0 a meta-spec
 #             dizia "não há semver formal"; isso foi superado pelo rótulo, não pelo
 #             pin.) É o irmão de inventory.sh: deriva do estado real, não digita à mão.
@@ -16,7 +17,8 @@
 #             lida AO VIVO daqui, evitando auto-referência (arquivo↔commit) e
 #             churn por commit. Em repos ADOTADOS, /meta:adopt escreve
 #             .claude/.onion-version com esta identidade + proveniência
-#             (adopted_from, adopted_at, mode). Schema do stamp: architecture.md §6.1.
+#             (adopted_from, adopted_at, mode) e, quando o core a deriva, `version:`.
+#             Schema do stamp: architecture.md §6.1.
 #
 # Uso       : bash .claude/validation/onion-version.sh [--yaml|--json]
 #               --yaml (default) : bloco YAML (humano + /meta:adopt)

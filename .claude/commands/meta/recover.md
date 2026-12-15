@@ -194,6 +194,8 @@ Ordem de prioridade:
 
 Preservar campos existentes se o stamp existir; sobrescrever só campos ausentes ou explicitamente corrigidos.
 
+O stamp regenerado sai sem `version:` (a versão legível do pin, SAC-1285). É lacuna declarada: quem deriva a versão é o core, e o próximo `/meta:adopt --update` a grava.
+
 ```bash
 REPO="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 STAMP="$REPO/.claude/.onion-version"

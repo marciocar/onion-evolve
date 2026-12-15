@@ -294,11 +294,12 @@ adopted_at: <YYYY-MM-DD>       # data da 1ª adoção — NUNCA re-carimbada pel
 updated_at: <YYYY-MM-DD>       # OPCIONAL — data do último --update (presente após o 1º update)
 mode: greenfield | legacy | regulated
 integration_branch: <branch>   # OPCIONAL — presente só quando escolhido via --integration-branch
-version: onion-vX.Y.Z[-N-g<sha12>]  # OPCIONAL — rótulo derivado do pin (SAC-1285); ausente = lacuna ou carimbo antigo
+version: onion-vX.Y.Z-N-g<sha12>  # OPCIONAL — rótulo derivado do pin (SAC-1285); ausente = lacuna ou carimbo antigo
 ```
 
-O **`version:`** é a versão legível do pin no estilo `git describe`: `onion-vX.Y.Z` quando o pin é o de uma
-release, `onion-vX.Y.Z-N-g<sha12>` quando está N commits depois dela. Quem a calcula é o core; o adotante a
+O **`version:`** é a versão legível do pin no estilo `git describe --long`: `onion-vX.Y.Z-N-g<sha12>`, com N
+commits depois da release (N=0 quando o pin é o dela). A forma é sempre longa: sem o `<sha12>` o escritor
+não teria como conferir que a versão nomeia aquele pin. Quem a calcula é o core; o adotante a
 recebe pronta (`write-stamp.sh --version`), e o escritor recusa versão cujo `<sha>` não seja o do pin. Num
 `--update` sem versão nova, a antiga só fica se o pin não mudou. Nenhuma guarda lê este campo: quem decide é
 o pin.
