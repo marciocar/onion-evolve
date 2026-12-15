@@ -3,18 +3,18 @@ branch: feat/hourly-training-diary
 pr: pendente
 date: 2026-12-14
 reviewed_diff_sha256: pendente
-reviewed_head: 73826e3d5
-findings_total: 13
-findings_real: 13
+reviewed_head: 883e9777f
+findings_total: 15
+findings_real: 15
 findings_blocking: 2
 tokens: 0
 duration_min: 0
-findings_fixed: 11
-verdict: REJECTED_AND_FIXED
+findings_fixed: 12
+verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
-reviewer: "passada do autor (achados 1-6) e refutador isolado aberto pelo team-lead no #1898 (achados 7-13: REPROVOU com 2 bloqueantes)"
-nota: "O refutador isolado leu o head f9c54edcb e REPROVOU com 2 bloqueantes (carga sempre 1.0; recusa de grafo válido rodado de fora do repo), curados em 73826e3d5 com caso e mutante. A passada curta do delta pelo mesmo refutador está PENDENTE. tokens e duration_min = 0: não medidos. A bancada local não rodou (o lease estourou com o PSI de CPU em 47-53%); o juiz da bancada é o CI."
+reviewer: "passada do autor (achados 1-6); refutador isolado no head f9c54edcb (7-13: REPROVOU com 2 bloqueantes); a mesma passada no delta 763df74c9 (14-15: APROVOU, sem bloqueante)"
+nota: "Três passadas. O refutador isolado REPROVOU o head f9c54edcb com 2 bloqueantes, curados com caso e mutante; a passada do delta APROVOU o head 763df74c9 com 2 achados não bloqueantes. O achado 14 foi curado depois dela, em 883e9777f (caso (n), com mutante medido à mão), e o refutador dá um olhar de 1 minuto nesse trecho. tokens e duration_min = 0: não medidos. A bancada local não rodou (o lease estourou com o PSI de CPU em 47-53%); o juiz da bancada é o CI."
 ---
 
 # Passada adversarial: `feat/hourly-training-diary`
@@ -39,10 +39,12 @@ A batida da batuta (`baton-pulse.sh --diary`) grava o diário de hora em hora (S
 11. (refutador) O corpo do PR e o resíduo ainda falavam em emit_tsv, que foi revertido. Curado.
 12. (refutador, LIMITE) O x_diary não grava o «rc do pulso» que o critério cita: o diário só roda com o pulso em rc 0. Declarado na KB.
 13. (refutador, LIMITE) A granularidade do critério é por dia, e a entrada não liga lição por SUPPORTS. Declarado na KB.
+14. (passada do delta) A entrada anterior saía do `ds[-1]`, e com gravação fora de ordem a impressão digital comparava com uma entrada mais velha. Curado: maior `x_event.time`; caso (n), com mutante.
+15. (passada do delta, não bloqueante) O 2º achado da passada do delta, que o team-lead repassou como não bloqueante e sem pedido de cura nesta rodada: LIMITE.
 
 ## Mutantes
 
-Família `diary_beat`, de (a) a (h), cada caso com cópia limpa como controle positivo e um mutante: specversion removido, checagem da hora desligada, impressão digital ignorada, regex do (#N) quebrada, varredura removida, linha sha ignorada, varredura forçada sem registro, source virando caminho. Mais (i) gate do perfil desligado, (j) regex da carga sem âncora, (k) sem o chdir, (l) «não julgou» virando rc 1 e (m) sem a trava. Na `baton_pulse`, o caso (c2) com o mutante que tira a chamada `_diary_section`. Nenhum rodou verde localmente; o juiz é o CI.
+Família `diary_beat`, de (a) a (h), cada caso com cópia limpa como controle positivo e um mutante: specversion removido, checagem da hora desligada, impressão digital ignorada, regex do (#N) quebrada, varredura removida, linha sha ignorada, varredura forçada sem registro, source virando caminho. Mais (i) gate do perfil desligado, (j) regex da carga sem âncora, (k) sem o chdir, (l) «não julgou» virando rc 1 e (m) sem a trava e (n) com `ds[-1]` no lugar da maior hora. Na `baton_pulse`, o caso (c2) com o mutante que tira a chamada `_diary_section`. Nenhum rodou verde localmente; o juiz é o CI.
 
 ## Limites declarados
 
