@@ -10,6 +10,24 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.76.0] - 2026-12-14
+
+No contract change (it stays v4.36) and no verdict change for any command. The first token of `change.scope` in
+`spec/release.json` also accepts `release`, for a change to the release's own metadata, and this release declares
+`class: feature` with the scope `release change.scope` (`contract_changed: false`, `verdicts_changed: false`). The
+contract identity does not change, and the gate brings no ratchet debt to accept. The tools and their output do not
+change. Behind the release, and not shipped with it, each release is now measured on its consumers before it is cut: the
+candidate runs the affected families of the core's test bench and its gate, against the vendor in use, and the release
+hook refuses the tag without a clean receipt of that run. The definition of `feature` in ADOPTING and in chapter 6
+of the manual now says «a new field or value»: a new value in a vocabulary that a consumer reads, as here, is a feature.
+
+### Added
+
+- `change.scope` in `spec/release.json` accepts `release` as its first token, for a change to the release's own
+  metadata (such as `spec/release.json`), next to `contract`, `conformance`, `docs`, `packaging`, and `skill`. 4.75.0
+  had to write `docs spec/release.json change` for lack of it. A consumer that checks the first token against a closed
+  list should add `release`.
+
 ## [4.75.0] - 2026-12-13
 
 No contract change (it stays v4.36) and no verdict change for any command: `spec/release.json` gains a `change` object

@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/06-adoption-and-ci.md sha256:27a7752e5c8bda5f -->
+<!-- translation-of: docs/manual/06-adoption-and-ci.md sha256:a06d6d47ba90f286 -->
 # 6. Adoção e CI
 
 [English](../06-adoption-and-ci.md) | **Português (Brasil)**
@@ -24,7 +24,7 @@ Rode isto na raiz do seu repositório, com Python 3.12 ou mais (o piso desde a 4
 ```bash
 # 1. trazer a release, por tag, do repositório público
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.75.0 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.76.0 --dest vendor/kg-ssot
 
 # 2. as dependências num venv, e a linha de base (o gate só mede arquivo rastreado: git add antes)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -141,8 +141,8 @@ Desde a 4.75.0, o `spec/release.json` leva um objeto `change`: a classe (`class`
 veredito pode mudar para o mesmo grafo (`verdicts_changed`), o escopo (`scope`: a ferramenta e a flag ou a visão, como
 `kg_audit --view profile xlsx`) e os avisos de segurança (`advisories`). A ferramenta que automatiza a atualização o lê
 para decidir o que fazer com cada tag; o CI da release o confere contra a tag anterior. Uma `feature` é comportamento
-novo numa ferramenta que viaja, ou um campo novo que o consumidor lê numa superfície que viaja (como o objeto `change`
-do `spec/release.json` na 4.75.0), com o mesmo contrato. O contrato é comparado pelo
+novo numa ferramenta que viaja, ou um campo ou valor novo que o consumidor lê numa superfície que viaja (como o objeto `change`
+do `spec/release.json` na 4.75.0, ou o token `release` do `change.scope` na 4.76.0), com o mesmo contrato. O contrato é comparado pelo
 nome e pelo conteúdo dos schemas, então um byte de schema conta mesmo com a versão igual. No `verdicts_changed`, contam
 os schemas do contrato, o mapa dos perfis estritos, o código do validador e do gate com o que eles importam e, do lado
 conservador, a suíte de conformidade e o schema de cada perfil estrito; o `tools/kg_i18n.py` (que só traduz a

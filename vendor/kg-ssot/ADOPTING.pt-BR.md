@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:facc9b55411bc54e -->
+<!-- translation-of: ADOPTING.md sha256:509afeb9a603960a -->
 
 # Adotar o contrato KG-SSOT
 
@@ -466,6 +466,17 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.75.0` para a `kg-ssot-v4.76.0`, nada é obrigatório para o gate: o contrato (v4.36), a sua identidade e
+os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida de catraca para aceitar. O que muda é o
+vocabulário do `change.scope` do `spec/release.json`: o primeiro token dele também aceita `release`, para uma mudança no
+metadado da própria release, e esta release o usa (`feature`, escopo `release change.scope`). Se a sua ferramenta de
+atualização confere esse primeiro token contra uma lista fechada, acrescente `release` (veja
+[Ler a classe da mudança](#ler-a-classe-da-mudança-desde-a-4750)). As ferramentas e a saída delas não mudam. No perfil
+`gate`, mudam o `ADOPTING.md`, o `spec/release.json` e a tabela `spec/kg-contract-identities.json` (que ganha a tag
+4.76.0 na identidade 4.36), e o vendor não traz arquivo novo. Traga a release com
+`python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.76.0 --source
+https://github.com/marciocar/kg-ssot`.
 
 Da `kg-ssot-v4.74.0` para a `kg-ssot-v4.75.0`, nada é obrigatório para o gate: o contrato (v4.36), a sua identidade e
 os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida de catraca para aceitar. O que muda é
@@ -1407,8 +1418,8 @@ automatiza a atualização decidir sem ler o changelog:
 
 - `class`: uma por release, a mais alta que se aplica, nesta ordem: `security` (corrige uma vulnerabilidade, e
   `advisories` traz o id GHSA ou OSV, ou uma URL), `breaking` (versão major: você tem de mudar algo), `contract` (o
-  contrato mudou), `feature` (comportamento novo numa ferramenta que viaja, ou um campo novo que o consumidor lê numa superfície
-  que viaja, como o objeto `change` do `spec/release.json` na 4.75.0; com o mesmo contrato), `fix` (correção sem
+  contrato mudou), `feature` (comportamento novo numa ferramenta que viaja, ou um campo ou valor novo que o consumidor lê numa superfície
+  que viaja, como o objeto `change` do `spec/release.json` na 4.75.0 ou o token `release` do `change.scope` na 4.76.0; com o mesmo contrato), `fix` (correção sem
   comportamento novo) e `cosmetic` (só documentação e metadados: nenhum arquivo que viaja em `tools/` ou em `spec/`
   muda nem some, nesta release ou na anterior, menos o `spec/release.json` e a tabela das identidades publicadas; o
   conjunto de arquivos que você recebe em `tools/` e `spec/` é o mesmo, sem arquivo a mais, nem um que já existia sem
@@ -1433,7 +1444,8 @@ automatiza a atualização decidir sem ler o changelog:
   a tag do kit: metadado), o `spec/examples/` (só o texto de uma dica), os schemas de saída (como o
   `spec/query.schema.json`) e as receitas de consulta.
 - `scope`: o que mudou, como você chama: a ferramenta (`kg_audit`, `kg_gate`, `kg_validate`, `kg_query`, ...) ou uma
-  de `contract`, `conformance`, `docs`, `packaging` e `skill`, e, depois de um espaço, a flag ou a visão.
+  de `contract`, `conformance`, `docs`, `packaging`, `skill` e `release` (o metadado da própria release, como o
+  `spec/release.json`; desde a 4.76.0), e, depois de um espaço, a flag ou a visão.
 - `advisories`: os avisos de segurança que a release corrige.
 
 O CI da release confere a declaração contra a tag anterior antes de a tag nova existir: a classe casa com o salto de

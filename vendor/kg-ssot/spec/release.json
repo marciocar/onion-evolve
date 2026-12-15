@@ -1,12 +1,12 @@
 {
-  "version": "4.75.0",
-  "tag": "kg-ssot-v4.75.0",
+  "version": "4.76.0",
+  "tag": "kg-ssot-v4.76.0",
   "change": {
     "class": "feature",
     "contract_changed": false,
     "verdicts_changed": false,
     "scope": [
-      "docs spec/release.json change"
+      "release change.scope"
     ],
     "advisories": []
   },
