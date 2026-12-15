@@ -2,7 +2,8 @@
 branch: docs/door-core-readme
 pr: 1906
 date: 2026-12-15
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 141c2a605923a381d7e865f5cfbdaa788bfae3163b75f25e4d24222e3cc8985c
+reviewed_code_sha256: 1dad3e5a0a4951fc236a65abd152194685b336b84449fa6213f5975fd22287d5
 reviewed_head: fb940527608280094e5b344dca9dc26ab2d85ad6
 findings_total: 13
 findings_real: 13
