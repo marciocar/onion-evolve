@@ -151,3 +151,18 @@ Limites novos, declarados:
   - o `MERGE_MSG` vazio;
   - o HEAD destacado no merge pendente;
   - os ramos de no-op e de template ausente do instalador.
+
+## 11ª passada (só o delta do pré-PR, 56fb04548)
+
+Um bloqueante, nascido da própria cura M2 do pré-PR:
+- **O defeito.** A prova de vida reconhecia o pre-commit «do Onion» pelo texto «Onion pre-commit». O instalador reconhece pela marca do cabeçalho (`ONION_MARK`).
+- **O cenário.** O hook mesclado à mão a partir do sidecar, sem o cabeçalho, fica com o irmão em `pre-merge-commit.onion`. A prova de vida o reprovava (rc 0 na base, rc 1 depois), e rodar o instalador de novo não curava.
+- **A cura (opção a, escolhida pelo core).** A checagem lê o `ONION_MARK` do próprio instalador, uma fonte só. A marca ilegível é dita como NÃO verificado.
+- **Os casos.** O m28 ganhou a marca e uma cópia com o instalador ao lado, com controle intacto. O m28b, novo, prova que o hook mesclado sem a marca passa; o mutante dele volta à marca divergente.
+
+**Lição:** quando duas peças precisam reconhecer a mesma coisa, a marca vem de uma fonte só. Uma checagem nova com reconhecimento próprio diverge da peça que ela julga.
+
+Limites novos (non-blocking da 11ª):
+- **`hooksPath` apontando para outro checkout.** O ✗ «não há pre-merge-commit ao lado» é verdadeiro, mas rodar o `install-onion-githook.sh` não o cura, porque ele só grava em `<alvo>/.githooks`.
+- **Aviso do commit durável.** Ele identifica o pre-commit pela marca do cabeçalho, então o hook mesclado sem a marca recebe um aviso falso, só no stderr, sem efeito no rc.
+- **`write-tree` sem caso.** A falha fechada do `write-tree` não tem caso na bancada, e quando o t1 falha a mensagem diz «o gate corrigiu o índice».
