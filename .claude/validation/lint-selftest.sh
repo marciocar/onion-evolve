@@ -39423,7 +39423,7 @@ run_pre_merge_commit_selftests() {
       && git -C "${r}" rev-parse -q --verify MERGE_HEAD >/dev/null && git -C "${r}" commit -q --no-edit >/dev/null 2>&1 \
       && git -C "${r}" cat-file -e HEAD:projection.md 2>/dev/null; }
   _pmc_m7 "${hook}" i && ri=0 || ri=1
-  sed 's|^if \[ -n "${_onion_t0}" \] && \[ "${_onion_t0}" != "${_onion_t1}" \]; then$|if false; then|' "${hook}" > "${base}/mut7"; _pmc_m7 "${base}/mut7" m && rm_=0 || rm_=1
+  sed 's|^if \[ "${_onion_t0}" != "${_onion_t1}" \]; then$|if false; then|' "${hook}" > "${base}/mut7"; _pmc_m7 "${base}/mut7" m && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m7) gate que corrige o índice para o merge, e o git commit grava a correção" "${hook}" "${base}/mut7" "${ri}" "${rm_}"
   # (m4) o hook do core é cópia do template do adotante: um só conteúdo, sem deriva
   if cmp -s "${hook}" "${tpl}"; then record_pass "pre-merge-commit: (m4) o hook do core é o template do adotante"
@@ -39746,6 +39746,43 @@ PMC_PY
   _pmc_m8 "${adc}/prove-gate-blocks.sh" m && rm_=0 || rm_=1
   cp "${adc}/prove-gate-blocks.sh" "${base}/mut8"
   _prove_mutation "pre-merge-commit: (m8) a prova do gate recusa o pre-merge-commit presente e não executável (rc 3)" "${pgb}" "${base}/mut8" "${ri}" "${rm_}"
+  # (m15b) o merge COM conflito na default branch, resolvido e concluído por `git commit` (o pull divergente): o
+  #        pre-commit o vê pelo MERGE_HEAD e diz MERGE LOCAL. O mutante tira o ramo do MERGE_HEAD (a mensagem cai
+  #        no «commit DIRETO», que também barra: por isso o caso morde na mensagem, não no rc).
+  _pmc_m15b() { local r="${base}/m15b-$2" rc=0; _pmc_toy "${r}" "${hook}" ok; cp "$1" "${r}/.githooks/pre-commit"; chmod +x "${r}/.githooks/pre-commit"
+    echo feat > "${r}/a"; git -C "${r}" commit -qam fa --no-verify; git -C "${r}" checkout -q main
+    echo main > "${r}/a"; git -C "${r}" commit -qam ma --no-verify
+    git -C "${r}" merge -q --no-edit feat >/dev/null 2>&1 && return 1
+    echo resolvido > "${r}/a"; git -C "${r}" add a; git -C "${r}" commit -q --no-edit >"${r}.out" 2>&1 || rc=$?
+    [ "${rc}" != 0 ] && grep -q 'MERGE LOCAL na default branch' "${r}.out" && git -C "${r}" rev-parse -q --verify MERGE_HEAD >/dev/null; }
+  _pmc_m15b "${cpc}" i && ri=0 || ri=1
+  _pmc_mut "${cpc}" "${base}/mut15b" '{ [ "${ONION_PRE_MERGE_COMMIT:-}" = 1 ] || git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; }' '{ [ "${ONION_PRE_MERGE_COMMIT:-}" = 1 ]; }'
+  _pmc_m15b "${base}/mut15b" m && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m15b) merge com conflito concluído por commit na default branch é barrado como MERGE LOCAL" "${cpc}" "${base}/mut15b" "${ri}" "${rm_}"
+  # (m8b) a prova de vida do gate (verify-adopter-gate.sh) reprova o pre-merge-commit presente e não executável
+  _pmc_m8b() { local r="${base}/m8b-$2"; mkdir -p "${r}/.githooks"; git -C "${r}" init -q; git -C "${r}" config core.hooksPath .githooks
+    printf '#!/bin/sh\nexit 0\n' > "${r}/.githooks/pre-commit"; chmod +x "${r}/.githooks/pre-commit"
+    printf '#!/bin/sh\nexit 0\n' > "${r}/.githooks/pre-merge-commit"
+    git -C "${r}" -c user.email=t@t -c user.name=t commit -q --allow-empty -m x --no-verify
+    bash "$1" "${r}" >"${r}.out" 2>&1; grep -q 'pre-merge-commit existe mas NÃO é executável' "${r}.out"; }
+  _pmc_m8b "${vg}" i && ri=0 || ri=1
+  _pmc_mut "${vg}" "${base}/mut8b" '  [ ! -e "${ABS}/pre-merge-commit" ] || [ -x "${ABS}/pre-merge-commit" ] \
+    || { no "pre-merge-commit existe mas NÃO é executável (o merge sem conflito sai sem gate)"; FAILED=1; }
+' ''
+  _pmc_m8b "${base}/mut8b" m && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m8b) a prova de vida do gate reprova o pre-merge-commit não executável" "${vg}" "${base}/mut8b" "${ri}" "${rm_}"
+  # (m28) a prova de vida reprova o pre-commit do Onion SEM o pre-merge-commit ao lado (adotante anterior ao gate do merge
+  #       sem conflito, ou o cp do instalador que falhou só com AVISO); o mutante tira a checagem
+  _pmc_m28() { local r="${base}/m28-$2"; mkdir -p "${r}/.githooks"; git -C "${r}" init -q; git -C "${r}" config core.hooksPath .githooks
+    printf '#!/bin/sh\n# Onion pre-commit\nexit 0\n' > "${r}/.githooks/pre-commit"; chmod +x "${r}/.githooks/pre-commit"
+    git -C "${r}" -c user.email=t@t -c user.name=t commit -q --allow-empty -m x --no-verify
+    bash "$1" "${r}" >"${r}.out" 2>&1; grep -q 'não há pre-merge-commit ao lado do pre-commit do Onion' "${r}.out"; }
+  _pmc_m28 "${vg}" i && ri=0 || ri=1
+  _pmc_mut "${vg}" "${base}/mut28" '  [ "${FOREIGN_HOOK:-0}" = 1 ] || [ -e "${ABS}/pre-merge-commit" ] \
+    || { no "não há pre-merge-commit ao lado do pre-commit do Onion (o merge sem conflito sai sem gate; rode o install-onion-githook.sh)"; FAILED=1; }
+' ''
+  _pmc_m28 "${base}/mut28" m && rm_=0 || rm_=1
+  _prove_mutation "pre-merge-commit: (m28) a prova de vida reprova o pre-commit do Onion sem o pre-merge-commit ao lado" "${vg}" "${base}/mut28" "${ri}" "${rm_}"
   rm -rf "${base}"
 }
 _family run_githook_selftests
@@ -41295,6 +41332,8 @@ run_adopter_gate_selftests() {
     chmod +x "${r}/.claude/validation/lint-artifacts.sh"
     printf '#!/usr/bin/env bash\necho "Onion pre-commit"\nbash "$(git rev-parse --show-toplevel)/.claude/validation/lint-artifacts.sh"\n' > "${r}/.githooks/pre-commit"
     chmod +x "${r}/.githooks/pre-commit"
+    # o instalador provisiona o pre-merge-commit ao lado (o gate do merge sem conflito); sem ele a prova reprova (m28)
+    printf '#!/usr/bin/env bash\nexit 0\n' > "${r}/.githooks/pre-merge-commit"; chmod +x "${r}/.githooks/pre-merge-commit"
     git -C "${r}" init -q >/dev/null 2>&1
     git -C "${r}" config core.hooksPath "$2" >/dev/null 2>&1
     printf 'x\n' > "${r}/a.txt"

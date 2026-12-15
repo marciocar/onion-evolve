@@ -57,14 +57,15 @@ if ! [ -x "${_onion_pc}" ]; then
 fi
 # O `git merge` grava a árvore que calculou ANTES de chamar este hook e não relê o índice: o que o gate
 # corrigir sozinho (projeção regenerada, recarimbo do resíduo, `git add` de formatador) ficaria FORA do
-# commit de merge, e o gate teria aprovado uma árvore que não é a gravada (refutador do SAC-1023). Então
+# commit de merge, e o gate teria aprovado uma árvore que não é a gravada (refutador do gate do merge sem conflito, SAC-1023). Então
 # compara a árvore do índice antes e depois: se o gate a mudou, o merge para aqui, com o MERGE_HEAD, e o
 # `git commit` seguinte grava com as correções (e passa de novo pelo pre-commit).
-_onion_t0="$(git write-tree 2>/dev/null || true)"
+# write-tree que falha (índice ilegível) deixaria a comparação muda: falha FECHADO, nunca pula a checagem calado.
+_onion_t0="$(git write-tree 2>/dev/null)" || { echo "Onion: git write-tree falhou antes do gate: o merge não segue sem a checagem do índice." >&2; exit 1; }
 # No pre-merge-commit o git ainda NÃO gravou o MERGE_HEAD (medido): o pre-commit sabe que é merge por esta variável
 ONION_PRE_MERGE_COMMIT=1 "${_onion_pc}" "$@" || exit $?
-_onion_t1="$(git write-tree 2>/dev/null || true)"
-if [ -n "${_onion_t0}" ] && [ "${_onion_t0}" != "${_onion_t1}" ]; then
+_onion_t1="$(git write-tree 2>/dev/null)" || _onion_t1=""
+if [ "${_onion_t0}" != "${_onion_t1}" ]; then
   echo "Onion: o gate corrigiu o índice durante o merge (o git gravaria a árvore de antes). Confira com 'git status' e conclua com 'git commit'." >&2
   exit 1
 fi

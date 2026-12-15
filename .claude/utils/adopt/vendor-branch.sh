@@ -512,6 +512,13 @@ _update() {  # <TARGET> <SOURCE_ROOT> <PIN> <INTEGRATION_BRANCH>
   fi
 
   # A remota é lida ANTES de qualquer escrita na vendor (bloco "A ONION/VENDOR REMOTA" acima).
+  # Merge do framework ainda PENDENTE (rodada anterior): o checkout abaixo apaga o MERGE_HEAD calado (rc 0, medido
+  # até para a mesma branch), e o conselho «commite» daria um commit de um pai só. PARE antes de
+  # qualquer efeito (a precheck da remota, o bootstrap da vendor): SAC-1023, passada final e pre-pr.
+  if git -C "$T" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+    echo "ERRO: há um merge PENDENTE em $T — conclua pelo commit durável (durable-commit.sh … update) ou desfaça (git merge --abort) antes de rodar o --update de novo. Nunca git checkout." >&2
+    return 2
+  fi
   local VREMOTE VREMOTE_OLD _rrc=0
   _vendor_remote_precheck "$T" "$SRC" || _rrc=$?
   [ "${_rrc}" -eq 0 ] || return "${_rrc}"
@@ -533,12 +540,6 @@ _update() {  # <TARGET> <SOURCE_ROOT> <PIN> <INTEGRATION_BRANCH>
     fi
   fi
 
-  # Merge do framework ainda PENDENTE (rodada anterior): o checkout abaixo apaga o MERGE_HEAD calado (rc 0, medido
-  # até para a mesma branch), e o conselho «commite» daria um commit de um pai só. PARE antes (SAC-1023, passada final).
-  if git -C "$T" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
-    echo "ERRO: há um merge PENDENTE em $T — conclua pelo commit durável (durable-commit.sh … update) ou desfaça (git merge --abort) antes de rodar o --update de novo. Nunca git checkout." >&2
-    return 2
-  fi
   # Working tree da integração precisa estar limpa p/ o merge (não força — never-clobber).
   git -C "$T" checkout -q "$IB" 2>/dev/null || { echo "ERRO: não consegui checar '$IB' em $T." >&2; return 2; }
   if ! git -C "$T" diff --quiet 2>/dev/null || ! git -C "$T" diff --cached --quiet 2>/dev/null; then

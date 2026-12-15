@@ -85,6 +85,10 @@ else
   # o pre-merge-commit (SAC-1023) presente e não executável: o git o ignora e o merge sem conflito sai sem gate
   [ ! -e "${ABS}/pre-merge-commit" ] || [ -x "${ABS}/pre-merge-commit" ] \
     || { no "pre-merge-commit existe mas NÃO é executável (o merge sem conflito sai sem gate)"; FAILED=1; }
+  # pre-commit do Onion ativo SEM o pre-merge-commit ao lado: todo git merge limpo grava sem gate (adotante anterior ao
+  # SAC-1023, ou o cp do instalador que falhou só com AVISO). Com pre-commit de terceiro o irmão vai ao sidecar: não reprova.
+  [ "${FOREIGN_HOOK:-0}" = 1 ] || [ -e "${ABS}/pre-merge-commit" ] \
+    || { no "não há pre-merge-commit ao lado do pre-commit do Onion (o merge sem conflito sai sem gate; rode o install-onion-githook.sh)"; FAILED=1; }
 fi
 # o caso metagamify: hook do Onion existe noutro diretório, mas o git não olha para lá.
 #

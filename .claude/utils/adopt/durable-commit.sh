@@ -230,6 +230,15 @@ fi
 _nv=(--no-verify)
 [ "${ONION_DURABLE_VERIFY:-0}" = 1 ] && _nv=()
 [ "${_merging}" = 1 ] && _nv=()   # concluir o merge do framework: o gate do alvo roda SEMPRE (SAC-1023)
+# pre-commit ATIVO que não é o do Onion (husky encadeado, sidecar): ele roda sobre o delta inteiro do framework, e um
+# formatador nele (lint-staged + prettier --write) o reescreveria; só o template do Onion pula o lint-staged no merge.
+# Os hooks seguem ligados (pulá-los reabriria o merge sem gate do adotante cujo husky encadeia o Onion): o risco é DITO.
+if [ "${_merging}" = 1 ]; then
+  _hk="$(git -C "${DEST}" rev-parse --path-format=absolute --git-path hooks 2>/dev/null || true)"
+  if [ -n "${_hk}" ] && [ -f "${_hk}/pre-commit" ] && ! grep -qF 'Onion — pre-commit hook NATIVO' "${_hk}/pre-commit" 2>/dev/null; then
+    echo "⚠️  Onion: o pre-commit ativo (${_hk}/pre-commit) não é o do Onion e roda sobre o framework que chega; se ele formata (lint-staged), ponha .claude/ no .prettierignore e no ignore do eslint antes de concluir." >&2
+  fi
+fi
 # ${a[@]+"${a[@]}"}: array VAZIO sob `set -u` é «unbound variable» no bash 3.2 (macOS) e 4.3; o _gcc é vazio fora do
 # commentChar=auto e o _nv sob VERIFY=1 e no merge pendente (6ª passada do SAC-1023, medido nos dois bashes).
 _cout="$(git ${_gcc[@]+"${_gcc[@]}"} -C "${DEST}" commit ${_nv[@]+"${_nv[@]}"} "${_msg[@]}" 2>&1)" \

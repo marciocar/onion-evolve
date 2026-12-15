@@ -311,10 +311,15 @@ Desativar temporariamente um commit: `git commit --no-verify` (`.githooks/pre-co
 
 `.githooks/pre-commit` roda:
 1. `.claude/validation/lint-artifacts.sh` — o mesmo linter determinístico do CI. Se ausente no repo
-   (ex.: projeto-alvo sem `.claude/validation`), não bloqueia (`.githooks/pre-commit:22-30`).
+   (ex.: projeto-alvo sem `.claude/validation`), não bloqueia (`.githooks/pre-commit:93`).
 2. `.claude/validation/lint-selftest.sh` — **condicional**: só roda quando o commit mexe em
    `.claude/validation/**` (~1min extra: monta sandbox copiando a árvore), evitando penalizar todo
-   commit com o custo do self-test (`.githooks/pre-commit:32-45`).
+   commit com o custo do self-test (`.githooks/pre-commit:310`).
+
+`.githooks/pre-merge-commit` cobre o `git merge` sem conflito, que o git não manda ao pre-commit
+(githooks(5)): roda o pre-commit irmão com `ONION_PRE_MERGE_COMMIT=1` e para o merge se o gate mudar o
+índice. No core, merge local na default branch é barrado de propósito: `git merge --abort`,
+`git pull --ff-only` para atualizar, branch + PR para integrar.
 
 ### Provisionamento em adotantes
 
@@ -322,8 +327,10 @@ Desativar temporariamente um commit: `git commit --no-verify` (`.githooks/pre-co
 `--update`) para instalar o mesmo hook em repos adotados. Comportamento **never-clobber**
 (idempotente): se já existe `pre-commit` diferente, grava sidecar `pre-commit.onion` para merge
 manual em vez de sobrescrever; detecta Husky e avisa migração sem desinstalar; só seta
-`core.hooksPath` se estiver UNSET (`install-onion-githook.sh:14-20,45-81`). Determinístico, sem
-LLM; exercitado por `lint-selftest.sh` (`run_githook_selftests`) (`install-onion-githook.sh:29`).
+`core.hooksPath` se estiver UNSET (`install-onion-githook.sh:46-89`). O `pre-merge-commit` acompanha o
+pre-commit ativo: se o pre-commit é de terceiro, ele também vai para o sidecar `pre-merge-commit.onion`
+(`install-onion-githook.sh:91-`). Determinístico, sem LLM; exercitado por `lint-selftest.sh`
+(`run_githook_selftests`, `run_pre_merge_commit_selftests`).
 
 ### Inicialização de repositório (`/git:init`)
 

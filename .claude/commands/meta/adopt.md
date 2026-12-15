@@ -246,7 +246,7 @@ bash "$SOURCE_ROOT/.claude/utils/adopt/merge-prettierignore.sh" "$DEST"
 # (6) pre-commit NATIVO — provisiona o padrão de hook do Onion (git nativo via core.hooksPath,
 #     dependency-free e à prova de worktree; espelha o .githooks/pre-commit do core). Cura de RAIZ do
 #     atrito ENOENT da adoção legacy com husky (não só avisa --no-verify): o hook nativo degrada
-#     gracioso sem node_modules. Never-clobber (pre-commit próprio → sidecar .onion); husky detectado →
+#     gracioso sem node_modules. Never-clobber (pre-commit próprio → sidecar .onion, e o pre-merge-commit o acompanha); husky detectado →
 #     avisa migração; core.hooksPath só seta se UNSET. Helper testável (lint-selftest.sh: githook).
 #     Doutrina: ../../../docs/knowledge-base/decisions/onion-adr-native-githooks-standard-2026-06.md
 #     ⚠️ PROVA DE VIDA (2026-08-16): desde esta data o instalador não devolve apenas "fiz a minha
