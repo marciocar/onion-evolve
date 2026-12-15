@@ -27,7 +27,7 @@
 #   --version: a VERSÃO LEGÍVEL do pin do ADOTANTE (SAC-1285, pedido do maestro de 2026-12-15: «precisamos
 #           versionar o Onion para saber a versao que o adotante esta usando»), no estilo `git describe`:
 #           `onion-vX.Y.Z` (o pin é a release) ou `onion-vX.Y.Z-N-g<hex>` (N commits depois dela). Quem a
-#           CALCULA é o core (`ops/onion-describe.sh`, core-only, que lê as releases nas portas); este script
+#           CALCULA é o core (`ops/onion-describe.sh` (core-only), que lê as releases nas portas); este script
 #           só valida a forma e grava `version:`. O adotante nunca calcula: ele não tem `ops/` nem as portas.
 #           É RÓTULO de um pin, como o `release:` da porta: nenhuma guarda lê `version:` (C_VERSAO_NUNCA_E_GUARDA).
 #           Coerência com o pin: o `<hex>` do sufixo tem de ser prefixo do `--commit` (ou o contrário) — uma
@@ -217,7 +217,7 @@ if [ -n "${VERSION_SET}" ] && [ -n "${VERSION_HEX:-}" ]; then
 fi
 if [ -z "${VERSION_SET}" ] && [ -n "${OLD_EXISTS}" ] && [ -n "${OLD_VERSION:-}" ]; then
   if [ "${OLD_COMMIT:-}" = "${COMMIT}" ]; then VERSION="${OLD_VERSION}"
-  else echo "AVISO: o pin mudou (${OLD_COMMIT:-?} → ${COMMIT}) e não veio --version: o version: antigo (${OLD_VERSION}) nomeava o pin velho e saiu OMITIDO (lacuna declarada; quem deriva é ops/onion-describe.sh no core)." >&2
+  else echo "AVISO: o pin mudou (${OLD_COMMIT:-?} → ${COMMIT}) e não veio --version: o version: antigo (${OLD_VERSION}) nomeava o pin velho e saiu OMITIDO (lacuna declarada; quem deriva é ops/onion-describe.sh (core-only) no core)." >&2
   fi
 fi
 
