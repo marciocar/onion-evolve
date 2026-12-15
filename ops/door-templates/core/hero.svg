@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 440" role="img" aria-labelledby="t d">
+<title id="t">Onion Evolve</title>
+<desc id="d">Anéis concêntricos de uma cebola, com as camadas produto, engenharia e governança, ao lado do nome Onion Evolve.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A1714"/><stop offset="1" stop-color="#2A2019"/></linearGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#D97757" stop-opacity=".45"/><stop offset="1" stop-color="#D97757" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1280" height="440" rx="20" fill="url(#bg)"/>
+<circle cx="1010" cy="220" r="300" fill="url(#glow)"/>
+<circle cx="1010" cy="220" r="176" fill="none" stroke="#8A2BE2" stroke-width="7" opacity="0.75"/>
+<circle cx="1010" cy="220" r="146" fill="none" stroke="#A04BC4" stroke-width="4" opacity="0.80"/>
+<circle cx="1010" cy="220" r="116" fill="none" stroke="#B85C9A" stroke-width="7" opacity="0.85"/>
+<circle cx="1010" cy="220" r="86" fill="none" stroke="#D97757" stroke-width="4" opacity="0.90"/>
+<circle cx="1010" cy="220" r="56" fill="none" stroke="#E39A7F" stroke-width="7" opacity="0.95"/>
+<circle cx="1010" cy="220" r="26" fill="#D97757" stroke="#F2C4B1" stroke-width="4" opacity="1.00"/>
+<g font-family="ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+<text x="80" y="178" font-size="82" font-weight="800" fill="#F7F6F4" letter-spacing="-2">Onion Evolve</text>
+<text x="84" y="236" font-size="31" fill="#ECE9E4">O método que o seu agente de IA não pula.</text>
+<g font-size="21" font-weight="600">
+<rect x="84" y="290" width="128" height="46" rx="23" fill="#D97757"/><text x="148" y="320" text-anchor="middle" fill="#1A1714">produto</text>
+<rect x="226" y="290" width="160" height="46" rx="23" fill="#D97757"/><text x="306" y="320" text-anchor="middle" fill="#1A1714">engenharia</text>
+<rect x="400" y="290" width="164" height="46" rx="23" fill="#D97757"/><text x="482" y="320" text-anchor="middle" fill="#1A1714">governança</text>
+</g>
+<text x="84" y="382" font-size="20" fill="#C9C3BA">para Claude Code</text>
+</g>
+</svg>

@@ -48077,6 +48077,24 @@ run_door_selftests() {
   else
     record_fail "door: (c)" "materialize-door abortou — a porta não monta"
   fi
+  # (d2) o README da porta completa: números medidos na porta, e reprova link morto e marcador sem valor.
+  local rd rt _r0 _r1 _r2; rd="$(mktemp -d)"; rt="$(mktemp -d)"
+  mkdir -p "${rd}/.claude/validation"
+  printf '%s\n' '#!/usr/bin/env bash' 'printf "ONION_%s_TOTAL=7\n" COMMANDS AGENTS SKILLS KBS' > "${rd}/.claude/validation/inventory.sh"
+  printf '%s\n' '| 1 | HARD | a |' '| 2 | SOFT | b |' > "${rd}/.claude/validation/lint-rules.md"
+  : > "${rd}/LICENSE"; printf '<svg/>\n' > "${rt}/hero.svg"
+  _rdr() { bash "${REPO_ROOT}/ops/render-door-readme.sh" "${rt}" "${rd}" --slug p --pin abc --role source >/dev/null 2>&1; }
+  printf '%s\n' 'n={{COMMANDS}} r={{RULES}} h={{RULES_HARD}} [l](LICENSE)' > "${rt}/README.door.md"
+  _r0=0; _rdr || _r0=$?
+  if [ "${_r0}" -eq 0 ] && grep -qF 'n=7 r=2 h=1 [l](LICENSE)' "${rd}/README.md" && [ -s "${rd}/docs/onion/assets/onion-core-hero.svg" ]; then
+    record_pass "door: (d2) README da porta completa sai com os números medidos na porta e com a arte"
+  else record_fail "door: (d2)" "rc=${_r0} $(head -c 160 "${rd}/README.md" 2>/dev/null)"; fi
+  printf '%s\n' '[l](NAO-EXISTE.md)' > "${rt}/README.door.md"; _r1=0; _rdr || _r1=$?
+  printf '%s\n' '{{NAO_EXISTE}}' > "${rt}/README.door.md"; _r2=0; _rdr || _r2=$?
+  if [ "${_r1}" -eq 3 ] && [ "${_r2}" -eq 3 ] && grep -qF 'n=7' "${rd}/README.md"; then
+    record_pass "door: (d3) link morto ou marcador sem valor no modelo ⇒ rc 3, e o README anterior fica"
+  else record_fail "door: (d3)" "link=${_r1} marcador=${_r2}"; fi
+  rm -rf "${rd}" "${rt}"; unset -f _rdr
   # (e) A MATERIALIZAÇÃO É AUTORITATIVA: arquivo que saiu do manifesto SAI da porta. Sem isto,
   #     `tar -x` sobrepõe sem apagar e a porta segue publicando o que o core parou de enviar —
   #     medido na 2ª materialização real, com as chaves de cliente sobrevivendo à própria exclusão.

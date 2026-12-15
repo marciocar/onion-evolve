@@ -495,6 +495,16 @@ git -C "${DEST}" add -A \
 _DOOR_HAS_LINT=0; [ -f "${DEST}/.claude/validation/lint-artifacts.sh" ] && _DOOR_HAS_LINT=1
 if [ "${_DOOR_HAS_LINT}" -eq 1 ]; then
 _regen regen-ssot-projections.sh || true
+
+# A porta COMPLETA (papéis source e hub) tem vitrine própria: modelo em ops/door-templates/core/, números
+# medidos na porta montada. Ref de origem anterior ao modelo fica com o README genérico acima; modelo
+# presente e reprovado (link morto, marcador sem valor) derruba a materialização. Roda DEPOIS das projeções: o README aponta o inventário gerado logo acima.
+if { [ "${ROLE}" = "source" ] || [ "${ROLE}" = "hub" ]; } && [ -f "${_vmwt}/ops/door-templates/core/README.door.md" ]; then
+  bash "${_vmwt}/ops/render-door-readme.sh" "${_vmwt}/ops/door-templates/core" "${DEST}" \
+    --slug "${_slug}" --pin "${_pin_ph}" --role "${ROLE}" \
+    || { echo "ERRO: o README da porta reprovou — ver acima." >&2; exit 3; }
+  echo "  (6) README da porta completa: modelo de ops/door-templates/core, números medidos na porta"
+fi
 # As catracas do core foram esvaziadas no passo (2); aqui elas renascem do corpus DA PORTA.
 # rc 3 = "algum baseline não resolvido", parcial DECLARADO na saída (o comportamento de sempre); rc 2 =
 # RECUSA (alvo tomado pelo core, uso inválido) — essa não pode terminar em ✅.
