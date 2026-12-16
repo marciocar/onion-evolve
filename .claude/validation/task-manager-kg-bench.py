@@ -457,8 +457,8 @@ def c_history(tm):
         if rc != 0:
             return f"{' '.join(args)} saiu rc {rc} ({err[:80]})"
     events = open(os.path.join(root, ".kg-store", "events.jsonl"), encoding="utf-8").read().splitlines()
-    if len(events) != 5:
-        return f"esperava 5 eventos (um por escrita), achei {len(events)}"
+    if len(events) != 7:      # cada item.create grava duas versões: o card, e as arestas dele (card-node.py, SAC-1244)
+        return f"esperava 7 eventos (um por escrita), achei {len(events)}"
     bad = history_defects(root)
     if bad:
         return f"histórico íntegro reprovou: {bad[:3]}"
@@ -559,7 +559,7 @@ def _kgnv_tree(tm):
     dst = tempfile.mkdtemp(dir=SCRATCH)
     t = os.path.join(dst, ".claude", "utils", "task-manager")
     os.makedirs(os.path.join(t, "adapters"))
-    for n in ("tm.sh", "env-check.sh", "create-search-gate.py"):
+    for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "card-node.py", "quota-fallback.py"):
         shutil.copy2(os.path.join(tm, n), os.path.join(t, n))
     for n in ("kg.py", "kg.capabilities.tsv"):
         shutil.copy2(os.path.join(tm, "adapters", n), os.path.join(t, "adapters", n))
@@ -683,7 +683,7 @@ def copy_tree(dst):
     """A árvore mínima com o layout do repo: o kg.py acha o vendor por parents[3] e a REGRA 104 lê adapters/."""
     tm = os.path.join(dst, ".claude", "utils", "task-manager")
     os.makedirs(os.path.join(tm, "adapters"))
-    for n in ("tm.sh", "env-check.sh", "create-search-gate.py"):
+    for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "card-node.py", "quota-fallback.py"):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(tm, n))
     for n in ("kg.py", "kg.capabilities.tsv"):
         shutil.copy2(os.path.join(TM_DIR, "adapters", n), os.path.join(tm, "adapters", n))

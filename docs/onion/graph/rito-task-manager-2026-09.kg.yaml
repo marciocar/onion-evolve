@@ -447,6 +447,63 @@ nodes:
       locator: "linear.app/sacola/issue/SAC-1294 · .claude/utils/task-manager/quota-fallback.py"
       method: "measurement: bancada local contra Linear falso"
       locality: "repo"
+  - id: C_CARD_NODE_CRITERION_V1
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    owner: core
+    label: "Critério pré-registrado do SAC-1244 (v1): abertos com nó, nós com aresta para fora, duplicados, divergência, custo por card e uso do grafo, lidos 7 dias depois do merge."
+    narrative: |-
+      Fixado no comentário do SAC-1244 de 2026-12-16 21:57Z, antes da primeira linha do mecanismo, e copiado para cá no mesmo dia. Mudar depois de ver o dado é emenda datada (nó novo), nunca reescrita. A leitura vence 7 dias depois do merge do PR do SAC-1244: quem fecha o PR põe a data aqui.
+    x_criterion:
+      id: CARD_NODE
+      version: 1
+      registered_at: '2026-12-16T21:57:20Z'
+      sha256: af85dd0c06f15f2643f2be6668671280c09f348a09ff6219b647d522bb811be4
+      text: 'SAC-1244, lido 7 dias corridos depois do merge do mecanismo, por card-node.py measure --json e pelo history.tsv do armazem dos nos. EFICACIA: (a) % de cards abertos com no: alvo 100% dos criados depois do merge, e os antigos com no ou com motivo; (b) % de nos de card com ao menos uma aresta para fora do proprio card; (c) duplicados apanhados antes de abrir; (d) divergencia de estado entre card e no. EFICIENCIA: segundos e tokens a mais por card criado; minutos de triagem por 100 cards antigos. USO: quantas consultas a sessao resolve pelo grafo em vez do Linear, pela sonda do KG-27. Linha de base de 2026-12-16 ~22:00Z: 27 de 243 abertos com no (11%), contra 22 de 234 em 2026-12-14 (9%); concluidos ainda ativos 15 de 48; cards locais 36 de 36, em geral sem aresta com o resto do grafo.'
+    provenance:
+      source: "comentário do core no SAC-1244"
+      locator: "linear.app/sacola/issue/SAC-1244, comentário de 2026-12-16T21:57:20Z"
+      method: "measurement: id SAC citado em .kg.yaml da main, sem o vendor, contra a lista de abertos"
+      locality: "web"
+  - id: E_CARD_NODE_REMEASURED_1216
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-16"
+    verified_against: "card-node.py measure e uma contagem independente em Python, as duas na worktree da main 6ac709c14, 2026-12-16 ~23:05Z"
+    label: "Remedida com o mecanismo pronto, a partida é 22 de 234 abertos com nó (212 sem), todos só citados em grafo do repo e nenhum com nó próprio."
+    narrative: |-
+      Difere da linha de base do critério (27 de 243, ~22:00Z). As duas contagens de agora concordam entre si. Não achei a causa: nenhum card fechou nem foi arquivado depois das 21:50Z na lista do Linear. A leitura de 7 dias compara com ESTE par, medido pelo mesmo instrumento, e cita o outro.
+    provenance:
+      source: "sessão de execução do SAC-1244"
+      locator: ".claude/utils/task-manager/card-node.py"
+      method: "measurement: item.list real, só leitura, sem --record"
+      locality: "repo"
+  - id: D_CARD_NODE_LIVES_OUTSIDE_REPO_1216
+    node_type: decision
+    layer: audit
+    impact: 4
+    confidence: 0.7
+    owner: core
+    status: open
+    plane: DEV
+    verified_at: "2026-12-16"
+    verified_against: "task-manager-card-node-bench.py em 2026-12-16: 18/18 casos, 29/29 mutantes, cópia limpa verde, com provider falso"
+    label: "Todo card tem nó (SAC-1244): o tm.sh cria, junto com o card, um grafo por card FORA do repo, e o --node liga esse nó ao nó do repo que o gerou; medidor e catraca no pulso, sem bloquear."
+    narrative: |-
+      Palavra do maestro em 2026-12-14: «temos que rumar para isso, todo card tem que ter grafo». Fora do repo porque ele é público e título de card pode trazer nome de cliente (REGRA 36, Superfície VENDORIZADA sem nome comercial de cliente), e porque um arquivo por criação sujaria a árvore e daria conflito entre sessões. Descartada: um grafo de cards no repo com rótulo neutro, que não serve à busca e conflita do mesmo jeito. O card local KG-n já é um grafo e só recebe as arestas. Perde-se: os nós ficam numa máquina só, sem backup, fora do kg-corpus-grep. Falha antes de criar sai rc 1; depois de criado sai rc 0 com aviso, porque repetir duplicaria o card. Instalação sem a kg-ssot cria o card com a lacuna declarada. Mercado (pesquisa ticket-to-graph-linkage-2026-12 da curadoria): ninguém gera nó a partir do card nem mede card órfão; o vínculo por convenção de id se transfere. Aberto: os 212 antigos, pelo import-triage --apply depois da amostra do maestro. Fecha no merge do PR do SAC-1244.
+    provenance:
+      source: "sessão de execução do SAC-1244"
+      locator: "linear.app/sacola/issue/SAC-1244 · .claude/utils/task-manager/card-node.py"
+      method: "measurement: bancada local com provider falso e medição real só de leitura"
+      locality: "repo"
 edges:
   # o diagnóstico sustenta as decisões
   - from: E_RITO_COMPLETO_CHAVE_QUEBRADA
@@ -520,3 +577,15 @@ edges:
   - from: D_TM_LOCAL_FALLBACK_ON_QUOTA_1216
     to: D_TM_CREATE_SEARCH_FIRST_1214
     edge_type: DEPENDS_ON
+  - from: D_CARD_NODE_LIVES_OUTSIDE_REPO_1216
+    to: D_UMA_TASK_POR_FIO
+    edge_type: TRACES_TO
+  - from: D_CARD_NODE_LIVES_OUTSIDE_REPO_1216
+    to: D_TM_CREATE_SEARCH_FIRST_1214
+    edge_type: DEPENDS_ON
+  - from: C_CARD_NODE_CRITERION_V1
+    to: D_CARD_NODE_LIVES_OUTSIDE_REPO_1216
+    edge_type: CONSTRAINS
+  - from: E_CARD_NODE_REMEASURED_1216
+    to: C_CARD_NODE_CRITERION_V1
+    edge_type: TRACES_TO

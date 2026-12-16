@@ -78,7 +78,7 @@ def build_tree(dst, stub=False):
     """Árvore mínima com o layout do repo. Devolve o caminho do task-manager copiado."""
     tm = os.path.join(dst, ".claude", "utils", "task-manager")
     os.makedirs(os.path.join(tm, "adapters"))
-    for n in ("tm.sh", "env-check.sh", "create-search-gate.py"):
+    for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "card-node.py", "quota-fallback.py"):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(tm, n))
     if stub:
         with open(os.path.join(tm, "adapters", "kg.py"), "w", encoding="utf-8") as fh:
@@ -443,17 +443,15 @@ MUTANTS = [
      '        hits = []', "graph"),
     ("sem candidato cria direto", "create-search-gate.py",
      '    refuse(rec, "nenhum candidato nos cards nem nos grafos',
-     '    os.execvp(*_exec(provider, kind, exe, ["item.create", *args]))\n    refuse(rec, "nenhum candidato nos cards nem nos grafos', "nocand"),
+     '    create(cn, provider, kind, exe, args, nodes, [], parent)\n    refuse(rec, "nenhum candidato nos cards nem nos grafos', "nocand"),
     ("falha aberta", "create-search-gate.py", '        die(f"LACUNA: a busca falhou', '        return {"title": title, "terms": terms, "task_manager": [], "graphs": [], "gaps": []}\n        die(f"LACUNA: a busca falhou', "fails"),
     ("--no-match sem recibo", "create-search-gate.py", "        if cands and not seen_before:", "        if False:", "unseen"),
-    ("recibo reusado", "create-search-gate.py", "        consume_receipt(rpath)\n", "", "consumed"),
+    ("recibo reusado", "create-search-gate.py", ", lambda: consume_receipt(rpath))", ")", "consumed"),
     ("--title repetido aceito", "create-search-gate.py", "    if len(hits) > 1:", "    if False:", "ambiguous"),
     ("recibo sem escrita derruba", "create-search-gate.py", "    except OSError as e:\n        die(f\"LACUNA: não consegui gravar", "    except ImportError as e:\n        die(f\"LACUNA: não consegui gravar", "unwritable"),
-    ("--no-match não grava", "create-search-gate.py", '        os.execvp(*_exec(provider, kind, exe, ["item.create", *with_footer(args, footer)]))\n    rec = search(',
-     '        os.execvp(*_exec(provider, kind, exe, ["item.create", *args]))\n    rec = search(', "nomatch"),
+    ("--no-match não grava", "create-search-gate.py", 'with_footer(args, footer), nodes, [], parent', 'args, nodes, [], parent', "nomatch"),
     ("--related não grava", "create-search-gate.py",
-     '        os.execvp(*_exec(provider, kind, exe, ["item.create", *with_footer(args, footer)]))\n    if no_match:',
-     '        os.execvp(*_exec(provider, kind, exe, ["item.create", *args]))\n    if no_match:', "related"),
+     'with_footer(args, footer), nodes, ids, parent', 'args, nodes, ids, parent', "related"),
     ("grafo só abaixo do cwd", "create-search-gate.py", '["git", "-C", top.stdout.strip(), "ls-files", "*.kg.yaml"]',
      '["git", "-C", root, "ls-files", "*.kg.yaml"]', "subdir"),
     ("recibo sem o repo na chave", "create-search-gate.py", 'f"{provider}\\n{corpus_scope()}\\n{fold(title).strip()}"',
