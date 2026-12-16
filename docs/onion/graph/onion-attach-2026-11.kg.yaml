@@ -7,8 +7,8 @@ meta:
   baseline: "2026-11-25"
   review_after: "2026-12-25"
   purpose: "Mapa do pedido do maestro de 25/11 (um atalho que acha o servidor tmux, o fundo nativo ou a conversa fechada pelo nome), do defeito medido no abridor para a sessão dona de várias peças e do que o atalho não cobre."
-  note: "TETO, declarado: 10 nós (subiu de 9 para 10 em 07/12: o modo padrão da reabertura, pedido do maestro; e de 5 para 9 em 25/11: o copiar e colar e a config versionada do tmux, e as três decisões do maestro da madrugada de 25/11, todos pedidos por ele). Nasceu à parte para não disputar o grafo de coordenação; a decisão de origem é a D_SESSION_ACCESS_TMUX_MOSH_RESUME_BY_ID_1120, citada por aresta externa."
-  # ═══ TETO: 10 NÓS ═══
+  note: "TETO, declarado: 11 nós (subiu de 10 para 11 em 16/12: a pasta do usuário logado e o --dir, pedido do maestro; de 9 para 10 em 07/12: o modo padrão da reabertura, pedido do maestro; e de 5 para 9 em 25/11: o copiar e colar e a config versionada do tmux, e as três decisões do maestro da madrugada de 25/11, todos pedidos por ele). Nasceu à parte para não disputar o grafo de coordenação; a decisão de origem é a D_SESSION_ACCESS_TMUX_MOSH_RESUME_BY_ID_1120, citada por aresta externa."
+  # ═══ TETO: 11 NÓS ═══
 nodes:
   - id: E_OAT_TWO_TMUX_KINDS_AND_NATIVE_BG_1125
     node_type: evidence
