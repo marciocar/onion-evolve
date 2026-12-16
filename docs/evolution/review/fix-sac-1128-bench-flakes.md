@@ -34,20 +34,25 @@ Só `.claude/validation/lint-selftest.sh` (SAC-1128, SAC-1185, SAC-1188).
 - `load_lease` (d, p, p2, p3, p7, v2): a espera passa a ser por evento, com um `sleep` de teste que conta as sondagens.
 - `kg_gate_ci`: o preparo que cai vira falha nomeada; antes matava o worker sem dizer o motivo.
 - 11 leituras `printf | awk '…exit'` passam a here-string.
-- Guarda nova na família `shell_pipefail_robustness`: leitor que fecha cedo onde o status arma. Os 14 sítios que sobram
+- Guarda nova na família `shell_pipefail_robustness`: leitor que fecha cedo onde o status arma. Os 13 sítios que sobram
   ficam em `_early_close_baseline`, por forma e função, e a lista só encolhe.
 - O comentário do `_emit` dizia que ele era imune ao leitor que fecha cedo. Medido, não é; o texto foi corrigido.
 
 ## Achados
 
-Passada ainda não feita: o core abre o refutador. O frontmatter fica em `PREENCHA` até lá.
+1ª passada isolada, em 55574c8d7: REPROVADO, com 2 bloqueios, curados neste delta. O frontmatter fica em `PREENCHA` até a 2ª.
+
+1. (bloqueio) O caso `(v2)` da `load_lease` ficou sem dente: o mtime 1 min à frente dava idade negativa, e até a carência
+   0 passava. Cura: `date` de mentira no PATH; com 0 e 4 s o dono conta, com 5 s não. Mutantes: carência 0, carência 4 e `-gt`.
+2. (bloqueio) Havia 1 falso positivo na linha de base, declarado como 0: `head run_diary_crumbs_selftests`, texto de
+   `record_fail`. A regex tomava o `; rc=` de dentro das aspas por atribuição. Cura: atribuição dentro de aspas não conta.
 
 ## Mutantes
 
 - `(MUT)` a forma curada volta ao `_act` de `currency_census`: acusada como NOVO, com a linha.
 - `(MUT)` o `_mtag` de `publish` é curado sem baixar a linha de base: acusado como FROUXA.
 - Linha de base vazia: todo sítio é acusado.
-- A varredura acusa 6 fixtures das 5 formas e cala em 8 inofensivas.
+- A varredura acusa 7 fixtures das 5 formas e cala em 9 inofensivas.
 - `(ot23-MUT)`, `(p-MUT)` e os demais de `load_lease` mordem.
 
 ## Famílias tocadas
@@ -59,13 +64,18 @@ runner: verde, 803 casos em 10 famílias (as 8 mais `corpus_grep` e `kg_freshnes
 
 ## Limites declarados
 
-- Falso positivo medido no arquivo inteiro: 0 em 14. De 562 ocorrências de `head`, 5 armam. Na versão da main, sem as
-  curas, a varredura acha os 9 `awk` em atribuição ou função que este PR curou; os outros 2 eram argumento de `printf`.
+- Das 562 ocorrências de `head` no arquivo (medidas em d95df5f40), 4 armam. Nos 13 sítios da base, 0 falso positivo depois da
+  cura; a 1ª versão tinha 14, com 1 falso.
+- Formas plantadas pelo revisor: a guarda cala em 39 de 88 que deveriam ser acusadas (braço de `case`, `a+=()`, `$( )`
+  aninhado, `|&`, `{ …; } | head`, `sed 5Q`, `while … break`) e acusa 11 de 20 seguras (`x="$(…)" || true`, por exemplo).
+  Os números são da versão anterior a este delta.
+- A base conta por função, não por sítio: trocar um sítio por outro da mesma forma na mesma função passa.
 - A guarda é textual. Não vê: produtor externo grande (`cat`, `grep`) ligado a `head` ou `grep -q`; `awk -f arquivo`;
   programa em aspas duplas; leitor que fecha cedo depois de um estágio intermediário, salvo `awk` e `sed q`.
-- Os 14 sítios da linha de base seguem com a corrida possível. Os 3 de `awk` têm produtor externo abaixo de 4096 bytes.
+- Os 13 sítios da linha de base seguem com a corrida possível. Os 3 de `awk` têm produtor externo abaixo de 4096 bytes.
 - O `_emit` segue matável por SIGPIPE: 4 a 6 falhas em 1500, com 1430 bytes e 1 CPU. Quase todos os usos são mensagem.
-- Produção com a mesma forma fica fora: 7 sítios em 6 arquivos, um deles em `ops/pr-merge-verified.sh`.
+- Produção com a mesma forma fica fora (SAC-1346). Só de `awk` são 7 sítios em 6 arquivos; a mesma corrida está também em
+  `ops/pr-merge-verified.sh:2056` (`printf | head -1`) e `ops/registry-pins.sh:89-90` (`grep -m1`).
 - `diary-beat (c)` (execução 49715939185) é defeito de produção, diagnosticado pelo core: card KG-3 (local).
 - SAC-1188: o aborto da própria família `corelay` não se reproduziu; quem morria era a `kg_gate_ci`.
 - O ciclo formal abriu depois das curas. As etapas de `refine` a `work` fase 1 documentam o trabalho; não o guiaram.
