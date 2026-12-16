@@ -188,7 +188,9 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
   id local; mover ou renomear o repositório troca o `<hash>` e deixa os pendentes na pasta antiga (aponte o
   `TM_LOCAL_ROOT` para ela); a proteção de leitura é a da pasta 0700, não a de cada arquivo; nenhum backup cobre a pasta.
   Se o Linear reescreveu o markdown ou o time tem outro estado inicial que não Backlog, um conflito falso gera aviso e
-  cópia guardada, nunca perda. Edição feita no Linear entre a leitura e o envio do mesmo `sync` não é vista. Morte entre
+  cópia guardada, nunca perda. Edição feita no Linear entre a leitura e o envio do mesmo `sync` não é vista. Valor do
+  Linear igual a um já enviado ou já guardado não conta como edição. O aviso de conflito sai uma vez, na rodada que
+  guardou a cópia; se o envio falhou nela, a seguinte, que de fato sobrescreve, sai rc 0 com `conflicts` vazio. Morte entre
   gravar o card e renomear o registro de entrega perde o `--team` (e o `--state` que o kg não conhece) sem aviso. Toda
   mensagem que comece com «usage limit exceeded» cai para o local, mesmo que fale em requisições.
   A recusa do id repetido vem do schema público do Linear e não foi medida ao vivo.
