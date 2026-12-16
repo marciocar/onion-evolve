@@ -13,8 +13,9 @@
 #   tm.sh activity.list SAC-65  ·  tm.sh hierarchy.context SAC-65  ·  tm.sh inline.refs SAC-65
 #   tm.sh comment.add SAC-65 "texto em markdown"   (ou --body-file <arquivo>)
 #   tm.sh status.transition SAC-65 <nomeDoEstado|stateId>
-#   tm.sh item.create --title T [--description D] [--project P] [--parent ID] (--related <ids> | --no-match "<termos>")
+#   tm.sh item.create --title T [--description D] [--project P] [--parent ID] (--related <ids> | --no-match "<termos>") [--node <arquivo.kg.yaml#ID>]
 #     → busca antes de abrir: sem uma das duas flags, busca nos cards e nos grafos e sai rc 1 (create-search-gate.py)
+#     → o card nasce com nó no grafo (card-node.py, SAC-1244); --node liga ao nó que o gerou e vale no subtask_create
 #   tm.sh item.archive SAC-65 [--dry-run]   (idempotente: já arquivada não chama a mutação)
 #   tm.sh item.unarchive SAC-65 [--dry-run] (desfaz o arquivamento; idempotente)
 #   tm.sh item.list [--state N] [--state-type completed,canceled] [--older-than-days N] [--team KEY] [--project P] [--include-archived] [--with-description] [--limit N]
@@ -83,6 +84,13 @@ fi
 if [ "$1" = "item.create" ]; then
   command -v python3 >/dev/null 2>&1 || { echo "tm: python3 ausente — o portão do item.create exige python3" >&2; exit 2; }
   exec python3 -I -B "${HERE}/create-search-gate.py" "${provider}" "${exe}" "${HERE}/adapters/${provider}.${exe}" "$@"
+fi
+
+# Todo card tem nó (SAC-1244): a subtarefa nasce com nó, e a troca de estado chega ao nó do card. O item.create faz o
+# mesmo por dentro do portão acima. Contrato no cabeçalho do card-node.py.
+if [ "$1" = "hierarchy.subtask_create" ] || [ "$1" = "status.transition" ]; then
+  command -v python3 >/dev/null 2>&1 || { echo "tm: python3 ausente — o nó do card exige python3" >&2; exit 2; }
+  exec python3 -I -B "${HERE}/card-node.py" run "${provider}" "${exe}" "${HERE}/adapters/${provider}.${exe}" "$@"
 fi
 
 fallback="${HERE}/quota-fallback.py"

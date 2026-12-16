@@ -147,7 +147,7 @@ def make_handler(lin):
 def build_tree(dst):
     tm = os.path.join(dst, ".claude", "utils", "task-manager")
     os.makedirs(os.path.join(tm, "adapters"))
-    for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "quota-fallback.py", "adapters/linear.py", "adapters/kg.py"):
+    for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "card-node.py", "quota-fallback.py", "adapters/linear.py", "adapters/kg.py"):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(tm, n))
     os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
     os.symlink(os.path.join(ROOT, "vendor", "kg-ssot", "tools"), os.path.join(dst, "vendor", "kg-ssot", "tools"))
@@ -170,7 +170,7 @@ class World:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "KG_TASKS", "ONION_KG"))}
         env.update({"TASK_MANAGER_PROVIDER": "linear", "TM_ENV_FILE": os.path.join(self.repo, "nao-existe.env"),
                     "LINEAR_API_KEY": "lin_fake_bench", "LC_ALL": "C.UTF-8", "XDG_STATE_HOME": self.state,
-                    "TM_LINEAR_ENDPOINT": f"http://127.0.0.1:{port or self.port}/graphql"})
+                    "TM_LINEAR_ENDPOINT": f"http://127.0.0.1:{port or self.port}/graphql", **getattr(self, "extra", {})})
         p = subprocess.run(["bash", os.path.join(self.tm, "tm.sh"), *args], capture_output=True, text=True, env=env,
                            timeout=120, cwd=cwd or self.repo, input=stdin)
         try:
@@ -343,6 +343,8 @@ def c_not_recorded(tm=None):
     w = World(tm)
     with open(w.state, "w", encoding="utf-8") as fh:     # um arquivo onde o armazém quer uma pasta
         fh.write("x")
+    # o armazém dos nós abre (SAC-1244): é a gravação LOCAL que tem de falhar, e não a conferência de antes da criação
+    w.extra = {"TM_CARD_NODES_ROOT": w.state + "-nodes"}
     rc, out, err = w.run("hierarchy.subtask_create", "SAC-1", "--title", "Filha")
     need(rc == 1 and not out and "NÃO foi gravado" in err, f"sem registro local o rc tem de ser o da recusa: rc {rc} {out} {err[:200]}")
 

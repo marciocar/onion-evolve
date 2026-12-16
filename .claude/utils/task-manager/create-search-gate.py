@@ -17,6 +17,8 @@ Contrato (o tm.sh chama `create-search-gate.py <provider> <py|sh> <executável> 
     não o viu). Com recibo (a busca já foi mostrada), cria e grava no corpo «Busca antes de abrir: <termos>» e os
     candidatos vistos e descartados;
   · --related <ids>: cria e grava no corpo «Relacionados (busca antes de abrir): <ids>»;
+  · --node <arquivo.kg.yaml#ID> (SAC-1244): o nó que gerou o card. O card sai com nó próprio no grafo, com aresta para
+    ele e para os --related (card-node.py); nó que não existe ou armazém que não abre sai rc 1, nada criado;
   · busca que falha (rede, timeout, rc do executável ou do grep) é LACUNA declarada no stderr, nunca zero: FALHA
     FECHADA, rc 2, nada criado. Criar card não é urgente a ponto de criar às cegas, e com a rede fora o item.create
     do provedor remoto também falharia;
@@ -27,6 +29,7 @@ executável, porque o tm.sh sai rc 2 antes (nada é criado); busca semântica (e
 Saída: JSON em stdout (o do provedor quando cria; o do portão quando recusa) · prosa pt-BR em stderr.
 """
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -39,6 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KG_GREP = os.path.normpath(os.path.join(HERE, "..", "..", "validation", "kg-corpus-grep.sh"))
 KG_FIXTURE_PATHS = os.path.normpath(os.path.join(HERE, "..", "..", "validation", "kg-fixture-paths.sh"))
 QUOTA_FALLBACK = os.path.join(HERE, "quota-fallback.py")
+CARD_NODE = os.path.join(HERE, "card-node.py")
 TERM_LIMIT = 25
 RECEIPT_TTL_S = 24 * 3600
 CALL_TIMEOUT_S = 30
@@ -378,11 +382,15 @@ def main():
     args = args[1:]
     related, args = pop_flag(args, "--related")
     no_match, args = pop_flag(args, "--no-match")
+    nodes, args = pop_flag(args, "--node")
     _, title = opt_value(args, "--title")
+    _, parent = opt_value(args, "--parent")
+    cn = card_node()
     opt_value(args, "--description")   # recusa a repetida antes de qualquer busca
     if title is None:
         # sem --title o executável dá o uso; não há o que criar, nem o que buscar
-        os.execvp(*_exec(provider, kind, exe, ["item.create", *args]))
+        cmd = cn.child(provider, kind, exe, ["item.create", *args])
+        os.execvp(cmd[0], cmd)
     if not title.strip() or title.startswith("--"):
         die(f"--title sem valor (veio «{title}»): o título é o que a busca usa", 2)
     if related:
@@ -393,7 +401,7 @@ def main():
         footer = f"Relacionados (busca antes de abrir): {', '.join(ids)}"
         if no_match:
             footer += f"\nBusca antes de abrir: {no_match[0]}"
-        os.execvp(*_exec(provider, kind, exe, ["item.create", *with_footer(args, footer)]))
+        create(cn, provider, kind, exe, with_footer(args, footer), nodes, ids, parent)
     if no_match:
         rpath = receipt_path(provider, title)
         rec = load_receipt(rpath)
@@ -409,8 +417,7 @@ def main():
             footer += f"\nCandidatos vistos e descartados: {fmt(cands[:MAX_SHOW])}"
         for g in rec["gaps"]:
             footer += f"\nLacuna da busca: {g}"
-        consume_receipt(rpath)
-        os.execvp(*_exec(provider, kind, exe, ["item.create", *with_footer(args, footer)]))
+        create(cn, provider, kind, exe, with_footer(args, footer), nodes, [], parent, lambda: consume_receipt(rpath))
     rec = search(provider, kind, exe, title)
     n_tm, n_kg = len(rec["task_manager"]), len(rec["graphs"])
     terms = " ".join(rec["terms"])
@@ -421,12 +428,26 @@ def main():
            f'repita com --no-match "{terms}" (grava a busca no corpo)')
 
 
-def _exec(provider, kind, exe, args):
-    # no provedor remoto com teto, a criação passa pelo embrulho que grava local quando a cota recusa (SAC-1294)
-    if provider == "linear" and os.path.isfile(QUOTA_FALLBACK):
-        return "python3", ["python3", "-I", "-B", QUOTA_FALLBACK, provider, kind, exe, *args]
-    cmd = (["python3", "-I", "-B", exe] if kind == "py" else ["bash", exe]) + args
-    return cmd[0], cmd
+def card_node():
+    """O card-node.py como módulo: a conferência do nó e a criação correm no processo do portão (SAC-1244)."""
+    spec = importlib.util.spec_from_file_location("card_node", CARD_NODE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def create(cn, provider, kind, exe, args, nodes, related, parent, before=lambda: None):
+    """Cria o card com o nó. `before` corre depois da conferência: nó recusado não gasta o recibo da busca."""
+    try:
+        refs = cn.split_ids(nodes)
+        plan = cn.preflight(provider, refs, related, parent)
+        before()
+        if refs:
+            args = with_footer(args, f"Nó no grafo: {', '.join(ref for ref, *_ in plan[0][:len(refs)])}")
+        sys.exit(cn.create(provider, kind, exe, "item.create", args, plan))
+    except cn.Fail as exc:
+        cn.say(f"{exc} (nada foi criado)")
+        sys.exit(exc.rc)
 
 
 if __name__ == "__main__":

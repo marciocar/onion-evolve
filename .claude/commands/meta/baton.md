@@ -189,6 +189,9 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
 
    Depois de abrir espaço, rode `tm.sh sync` (SAC-1294): sobe o que a recusa por cota deixou no kg local; rc 3 = sem espaço ainda.
 
+   A seção «Cards com nó no grafo» (SAC-1244) diz quantos abertos têm nó. «CATRACA SUBIU» = nasceu card por fora do
+   `tm.sh`: rode `card-node.py ensure <ID>`. Com divergentes, `card-node.py reconcile --apply` fecha os nós dos cards fechados.
+
    Sem a flag, a seção «Teto de ativos do Linear» é dry-run: diz quantos ativos há e o que arquivaria. No `--quiet`,
    «nada a fazer» cala. Cache de 10 min; `--no-backlog` desliga a seção.
 

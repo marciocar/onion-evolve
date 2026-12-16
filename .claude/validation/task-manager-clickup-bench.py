@@ -619,7 +619,7 @@ MUTANTS = [
 
 def copy_tree(dst):
     os.makedirs(os.path.join(dst, "adapters"))
-    for n in ("tm.sh", "env-check.sh", "create-search-gate.py"):
+    for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "card-node.py", "quota-fallback.py"):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(dst, n))
     shutil.copy2(os.path.join(TM_DIR, "adapters/clickup.py"), os.path.join(dst, "adapters/clickup.py"))
 

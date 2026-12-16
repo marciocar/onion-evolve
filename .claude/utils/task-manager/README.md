@@ -32,6 +32,7 @@ task-manager/
 ├── factory.md         # Factory para adapters
 ├── tm.sh              # EXECUTÁVEL: tm.sh <capability> [args] → adapter executável do provider ativo (JSON)
 ├── quota-fallback.py  # Queda para o kg local quando o provider recusa por cota, e o `tm.sh sync`
+├── card-node.py       # Todo card tem nó no grafo: cria, fecha, mede e importa os antigos
 ├── velocity-meter.py  # Planejado × executado por categoria e data proposta com faixa (só leitura, sobre o tm.sh)
 └── adapters/
     ├── clickup.md     # Adapter ClickUp
@@ -197,6 +198,36 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
   A recusa do id repetido vem do schema público do Linear e não foi medida ao vivo.
 - **Bancada:** `.claude/validation/task-manager-quota-fallback-bench.py` (família
   `run_task_manager_quota_fallback_selftests`), contra um Linear falso com teto; `--demo` mostra uma execução inteira.
+
+## Todo card tem nó no grafo (`card-node.py`)
+
+Palavra do maestro em 2026-12-14: «temos que rumar para isso, todo card tem que ter grafo». Desde o SAC-1244 o `tm.sh`
+cria o nó junto com o card, sem passo a mais.
+
+| Situação | O que acontece |
+|---|---|
+| `item.create`, `hierarchy.subtask_create` | o card nasce com nó próprio e arestas para o `--related` e a mãe; o JSON traz `"node"` |
+| `--node <arquivo.kg.yaml#ID>` | confere que o nó existe, liga o card a ele e cita o nó no corpo; aceita também o nome curto do grafo |
+| nó que não existe, ou armazém que não abre | **rc 1**, com a cura; nada é criado |
+| o card foi criado e o nó falhou | **rc 0** com aviso, porque repetir duplicaria o card; cura: `card-node.py ensure <ID>` |
+| instalação sem a kg-ssot vendorizada | o card nasce, e a falta do nó sai como lacuna declarada |
+| `status.transition` | fecha, cancela ou reabre o nó |
+| card gravado local por cota | o grafo do `KG-<n>` recebe as arestas; o `tm.sh sync` as leva ao id remoto |
+
+- **Onde:** `~/.local/state/onion/card-nodes/<repo>-<hash>/` (0700), um grafo por card. Fica fora do repo porque ele é
+  público e o título de um card pode trazer nome de cliente. `TM_CARD_NODES_ROOT` troca o caminho.
+- **Medir:** `python3 -I -B .claude/utils/task-manager/card-node.py measure [--json]`. O pulso da batuta mostra a mesma linha, uma vez por hora. «Com nó»
+  soma o nó próprio e o id citado em grafo do repo; a aresta para fora só se mede no nó próprio. Leitura que falha diz
+  NÃO MEDI.
+- **Catraca:** o número de abertos sem nó só pode cair. Subiu, a linha diz «CATRACA SUBIU»; nada bloqueia.
+- **Card fechado pelo merge do PR** não passa pelo `tm.sh`: o medidor o conta como divergente, e
+  `card-node.py reconcile --apply` alinha.
+- **Cards antigos:** `card-node.py import-triage <tsv>` mostra o plano sem gravar; só `--apply` grava. Título e motivo da
+  triagem nunca saem na tela.
+- **Limites:** os nós ficam só nesta máquina, sem backup e fora do `kg-corpus-grep`; o id de card do `--related` não é
+  conferido no provider; título mudado depois não chega ao nó; `item.create` sem `--title` nem chega ao nó.
+- **Bancada:** `.claude/validation/task-manager-card-node-bench.py` (família `run_task_manager_card_node_selftests`),
+  com provider falso.
 
 ## Referências internas
 

@@ -65,18 +65,19 @@ def emit(obj):
 
 
 # ── armazém local ────────────────────────────────────────────────────────────
-def root_dir():
-    forced = os.environ.get("TM_LOCAL_ROOT", "").strip()
+def root_dir(kind="tm-local", env="TM_LOCAL_ROOT"):
+    """A pasta de estado deste repositório, fora dele. O card-node.py usa a mesma regra para os nós dos cards."""
+    forced = os.environ.get(env, "").strip()
     if forced:
         if not os.path.isabs(forced):
-            raise Fail(f"TM_LOCAL_ROOT precisa ser caminho absoluto (recebi '{forced}')", 2)
+            raise Fail(f"{env} precisa ser caminho absoluto (recebi '{forced}')", 2)
         return forced
     r = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True)
     home = os.path.realpath(r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else os.getcwd())
     name = os.path.basename(os.path.dirname(home) if os.path.basename(home) == ".git" else home)
     base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
     slug = re.sub(r"[^A-Za-z0-9._-]", "_", name) or "repo"
-    return os.path.join(base, "onion", "tm-local", f"{slug}-{hashlib.sha256(home.encode()).hexdigest()[:8]}")
+    return os.path.join(base, "onion", kind, f"{slug}-{hashlib.sha256(home.encode()).hexdigest()[:8]}")
 
 
 class Local:
@@ -520,6 +521,14 @@ def send_comments(local, remote, key, e):
     return sent
 
 
+def adopt_node(ident, key):
+    """O card subiu: o id remoto ganha o nó, com as arestas do grafo local (SAC-1244). Falha do nó não desfaz o envio."""
+    r = subprocess.run(["python3", "-I", "-B", os.path.join(HERE, "card-node.py"), "adopt", ident, "--from", key],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        say(f"{ident} subiu sem nó no grafo: {r.stderr.strip()[:300]} (cura: card-node.py ensure {ident})")
+
+
 def waiting(e):
     return not e.get("remote") or bool(e.get("dirty"))
 
@@ -541,6 +550,7 @@ def sync(local, remote, args):
                 card, e = local.cards()[key]     # relê sob a trava: outro sync pode ter acabado de enviar
                 if not e.get("remote"):
                     out["synced"].append(send_card(local, remote, key, card, e, out["conflicts"]))
+                    adopt_node(e["remote"], key)
                 if e.get("dirty"):
                     out["comments_sent"] += send_comments(local, remote, key, e)
         except Quota:
