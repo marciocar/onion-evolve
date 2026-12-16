@@ -3,17 +3,17 @@ branch: feat/sac-1285-adopter-version
 pr: pendente
 date: 2026-12-15
 reviewed_diff_sha256: pendente
-reviewed_head: 93fc8841a0d2e7d556adf012863030d95cde0819
-findings_total: 34
-findings_real: 33
+reviewed_head: a457ede4326a19846e34cc69bcbe49e424c9a278
+findings_total: 36
+findings_real: 35
 findings_blocking: 7
-tokens: 497180
-duration_min: 25
-findings_fixed: 28
+tokens: 523855
+duration_min: 28
+findings_fixed: 30
 verdict: REJECTED_AND_FIXED
 elenxo: true
 reviewer: "dois subagentes general-purpose só leitura: um na 1ª passada, outro na 2ª e nos quatro deltas"
-nota: "tokens = último contador informado de cada revisor (172135 + 325045). Mutantes: 65 no head lido, 64 mortos e 1 sobrevivente explicado (relato da sessão coordenadora)."
+nota: "tokens = último contador informado de cada revisor (172135 + 351720). Mutantes: 65 no head lido, 64 mortos e 1 sobrevivente explicado (relato da sessão coordenadora)."
 ---
 
 # Passada adversarial: `feat/sac-1285-adopter-version`
@@ -32,6 +32,7 @@ Seis passadas. As cinco primeiras reprovaram; a última aprovou o delta `ec50629
 4. **Head `d392bf20494f`, REPROVADO** (4, 1 bloqueante em dois pontos, presentes desde a primeira versão). Erro de leitura do carimbo virava "sem-pin", e objeto corrompido no core virava "pin fora da história".
 5. **Head `ec50629a406e`, REPROVADO** (5, 1 bloqueante). Objeto apagado ou pacote sem permissão ainda saía como "fora da história", rc 0. O medidor passou a exigir a leitura da história inteira da ponta. Curada junto uma regressão: carimbo 0444 estragava a medição do adotante seguinte.
 6. **Head `93fc8841a0d2`, APROVADO** (0 bloqueantes, 3 limites novos). Conferido num core sadio com commit-graph, em worktree, em clone parcial e com `git replace`.
+7. **Conferência de texto, head `a457ede4326a`, APROVADO** (2 ajustes, curados). Só o nó da bancada no grafo e a seção de mutantes mudaram depois do `93fc8841a0d2`; nenhuma linha de código.
 
 ## Mutantes
 
