@@ -239,6 +239,16 @@ if _bad or not re.fullmatch(r'(urn:[a-z0-9][a-z0-9-]{0,31}:\S+|https?://\S+)', s
     die(1, f'RECUSADO pelo perfil do x_event (atributos {_bad or "-"}, source {_xe.get("source")!r}); nada gravado')
 class D(yaml.SafeDumper):
     def increase_indent(self, flow=False, indentless=False): return super().increase_indent(flow, False)
+# TEXTO SAI COMO TEXTO (KG-3, 2026-12-16). O PyYAML decide as aspas pelo YAML 1.1 e o contrato lê pelo YAML 1.2 core, em
+# que o expoente dispensa ponto e sinal e o zero à esquerda é decimal: `1234567890e12345` saía sem aspas e voltava infinito
+# (MUST form.type, a hora se perdia); `0123456789012389` e `0000000000000e12` voltavam número com rc 0, calados.
+# Todo sha leva aspas sempre, e qualquer outro texto (valor ou chave) que o 1.2 leria como número também. Número segue número.
+SHA_TEXT = re.compile(r'[0-9a-f]{12,64}')
+NUM_12 = re.compile(r'[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+|[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)')
+def text_repr(dumper, s):
+    quoted = SHA_TEXT.fullmatch(s) or NUM_12.fullmatch(s)
+    return dumper.represent_scalar('tag:yaml.org,2002:str', s, style="'" if quoted else None)
+D.add_representer(str, text_repr)
 text = yaml.dump(g, Dumper=D, allow_unicode=True, sort_keys=False, width=100000, default_flow_style=False)
 fd, tmp = tempfile.mkstemp(prefix='.diary-', suffix='.kg.yaml', dir=out_dir)
 with os.fdopen(fd, 'w', encoding='utf-8') as f: f.write(text)
