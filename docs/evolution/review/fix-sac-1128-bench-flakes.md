@@ -48,12 +48,16 @@ Passada ainda não feita: o core abre o refutador. O frontmatter fica em `PREENC
 - `(MUT)` o `_mtag` de `publish` é curado sem baixar a linha de base: acusado como FROUXA.
 - Linha de base vazia: todo sítio é acusado.
 - A varredura acusa 6 fixtures das 5 formas e cala em 8 inofensivas.
-- `(ot23-MUT)`, `(p-MUT)` e os demais de `load_lease` mordiam antes do rebase; não rodaram de novo.
+- `(ot23-MUT)`, `(p-MUT)` e os demais de `load_lease` mordem.
+
+## Famílias tocadas
+
+No código de a13f2aeb2, uma por vez, pelo lease (passaram/puladas/falharam): `shell_pipefail_robustness` 8/0/0,
+`currency_census` 68/0/0, `kg_gate_ci` 9/0/0, `dissect` 63/0/0, `forge` 10/0/0, `guard_io_classify` 6/0/0,
+`load_lease` 92/0/0, `pr_merge_verified` 498/0/0. Total: 754. O pré-voo completo ainda não rodou.
 
 ## Limites declarados
 
-- **Pendente:** depois do rebase e da guarda, nenhuma família inteira rodou. O lease não liberou vaga em 30 min
-  (2026-12-16, 08:55 a 09:25 UTC). A guarda e os 3 mutantes dela rodaram extraídos do arquivo, fora da bancada.
 - Falso positivo medido no arquivo inteiro: 0 em 14. De 562 ocorrências de `head`, 5 armam. Na versão da main, sem as
   curas, a varredura acha os 9 `awk` em atribuição ou função que este PR curou; os outros 2 eram argumento de `printf`.
 - A guarda é textual. Não vê: produtor externo grande (`cat`, `grep`) ligado a `head` ou `grep -q`; `awk -f arquivo`;
@@ -61,6 +65,6 @@ Passada ainda não feita: o core abre o refutador. O frontmatter fica em `PREENC
 - Os 14 sítios da linha de base seguem com a corrida possível. Os 3 de `awk` têm produtor externo abaixo de 4096 bytes.
 - O `_emit` segue matável por SIGPIPE: 4 a 6 falhas em 1500, com 1430 bytes e 1 CPU. Quase todos os usos são mensagem.
 - Produção com a mesma forma fica fora: 7 sítios em 6 arquivos, um deles em `ops/pr-merge-verified.sh`.
-- Uma intermitência nova do CI, `diary-beat (c)` (execução 49715939185), não foi curada nem reproduzida.
+- `diary-beat (c)` (execução 49715939185) é defeito de produção, diagnosticado pelo core: card KG-3 (local).
 - SAC-1188: o aborto da própria família `corelay` não se reproduziu; quem morria era a `kg_gate_ci`.
 - O ciclo formal abriu depois das curas. As etapas de `refine` a `work` fase 1 documentam o trabalho; não o guiaram.
