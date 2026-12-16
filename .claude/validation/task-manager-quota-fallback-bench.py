@@ -20,6 +20,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -69,6 +70,13 @@ class Linear:
                 "children": {"nodes": [r for r in self.issues if r["parent_id"] == row["id"]], **conn},
                 "comments": {"nodes": [c for c in self.comments if c["issueId"] == row["id"]], **conn},
                 "history": {"nodes": [], **conn}, "attachments": {"nodes": [], **conn}}
+
+
+# «Sem rede» dos casos: porta presa por bind() sem listen(), que recusa na hora. A porta 1 nem sempre recusa: no WSL2 em rede
+# espelhada ela cala, e cada pedido esperava os 30 s do REQUEST_TIMEOUT do linear.py (medido: 365 s de 564 s da bancada).
+_REFUSED = socket.socket()
+_REFUSED.bind(("127.0.0.1", 0))
+REFUSED_PORT = _REFUSED.getsockname()[1]
 
 
 def make_handler(lin):
@@ -240,7 +248,7 @@ def c_other_errors(tm=None):
         rc, out, _ = w.run("hierarchy.subtask_create", "SAC-1", "--title", "Filha")
         need(rc == 1 and not out.get("pending_sync"), f"«{w.lin.rate_msg}» caiu para o local: rc {rc} {out}")
     w.lin.mode = None
-    rc, out, _ = w.run("comment.add", "SAC-1", "oi", port=1)
+    rc, out, _ = w.run("comment.add", "SAC-1", "oi", port=REFUSED_PORT)
     need(rc == 1 and not out.get("pending_sync"), f"rede fora caiu para o local: rc {rc} {out}")
     rc, out, _ = w.run("comment.add", "SAC-1", "--opcao-errada", "x")
     need(rc == 2 and not out, f"erro de uso: rc {rc} {out}")
@@ -380,7 +388,7 @@ def c_edit_after_loss(tm=None):
     w.run("item.update", key, "--title", "Título NOVO", "--description", "corpo NOVO")
     w.run("status.transition", key, "Done")
     w.lin.mode = "rate"      # a procura falha, o reenvio é recusado: o 1º envio continua sendo a referência
-    rc, _, _ = w.run("sync", port=1)
+    rc, _, _ = w.run("sync", port=REFUSED_PORT)
     need(rc == 1, f"sync sem rede saiu rc {rc}")
     w.lin.mode = "noupdate"
     rc, out, _ = w.run("sync")
