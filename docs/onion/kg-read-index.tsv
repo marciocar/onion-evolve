@@ -167,6 +167,7 @@
 .claude/diary/2026-10-02-quatro-decisoes-seladas-e-tres-guardas-com-defeito-datado.md	E_O_EVOLVE_E_2_DE_7_NAO_ZERO	docs/evolution/research/medidores-silenciosos-2026-10/medidores-silenciosos-2026-10.kg.yaml
 .claude/hooks	C_TETO_GOOSE	docs/evolution/research/aaif-projects-onion-2026-11/aaif-projects-onion-2026-11.kg.yaml
 .claude/hooks	E_AUTO_MODE_E_UMA_CAMADA_DE_PERMISSAO_QUE_O_ONION_NAO_USA	docs/evolution/research/radar-E3-2026-09-21-r5/radar-E3-2026-09-21-r5.kg.yaml
+.claude/hooks/aside-router-hook.sh	A_ASIDE_ROUTER_BATON	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/hooks/background-task-probe.sh	D_VETO_DE_PROSA_APOSENTADO_PELA_SONDA	docs/evolution/research/guard-forge-2026-10/guard-forge-2026-10.kg.yaml
 .claude/hooks/bash-empty-result-guard.sh	A_BASH_EMPTY_RESULT_GUARD	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/hooks/bash-empty-result-guard.sh	E_HOOK_PR_SEM_PASSADA_CURADO	docs/evolution/research/fila-2026-10-06/fila-2026-10-06.kg.yaml
@@ -174,6 +175,7 @@
 .claude/hooks/bash-empty-result-guard.sh	E_POSTTOOLUSE_E_SINAL_POS_FATO	docs/evolution/research/audit-textual-gates-2026-09/audit-textual-gates-2026-09.kg.yaml
 .claude/hooks/co-evolution-inbox-check.sh	E_session_hook_pulls	docs/onion/graph/m2-bridge-logto-2026-07.kg.yaml
 .claude/hooks/co-evolution-inbox-check.sh	E_timeout_is_load_bearing	docs/onion/graph/m2-bridge-logto-2026-07.kg.yaml
+.claude/hooks/house-code-gloss.sh	A_HOUSE_CODE_GLOSS	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/hooks/house-code-gloss.sh	C_TETO_O_LEMBRETE_DO_PRETOOLUSE_CHEGA_DEPOIS	docs/evolution/research/guard-house-code-gloss-2026-10/house-code-gloss-2026-10.kg.yaml
 .claude/hooks/house-code-gloss.sh	D_LEMBRA_ANTES_E_BARRA_SO_A_REINCIDENCIA	docs/evolution/research/guard-house-code-gloss-2026-10/house-code-gloss-2026-10.kg.yaml
 .claude/hooks/house-code-gloss.sh	D_LEMBRETE_PRETOOLUSE_SENDMESSAGE_E_PRE_REGISTRO_1026	docs/evolution/research/guard-house-code-gloss-2026-10/house-code-gloss-2026-10.kg.yaml
@@ -289,6 +291,7 @@
 .claude/hooks/pretooluse-subagent-background-wait.sh	D_PRETOOLUSE_BASH_POR_CAMPO_JSON	docs/evolution/research/guard-subagent-background-wait-2026-11/subagent-background-wait-2026-11.kg.yaml
 .claude/hooks/rule-title-in-prose.sh	E_O_QUE_I_QUEBRA	docs/evolution/research/guard-hooks-python-isolated-2026-11/hooks-python-isolated-2026-11.kg.yaml
 .claude/hooks/session-beacon-hook.sh	A_SESSION_BEACON_HOOK	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
+.claude/hooks/session-currency-check.sh	A_CURRENCY_CHECK_HOOK	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/hooks/session-currency-check.sh	C_TETO_CONSERTO_NO_LOCAL	docs/evolution/research/guard-hookspath-absolute-2026-10/hookspath-absolute-2026-10.kg.yaml
 .claude/hooks/session-currency-check.sh	D_SUBSTRATO_HOOK_DE_AVISO	docs/evolution/research/guard-keep-current-2026-10/keep-current-2026-10.kg.yaml
 .claude/hooks/session-currency-check.sh	D_SUBSTRATO_LEMBRETE_NO_HOOK_DE_BASE_ATUAL	docs/evolution/research/guard-hookspath-absolute-2026-10/hookspath-absolute-2026-10.kg.yaml
@@ -298,13 +301,16 @@
 .claude/hooks/session-plugin-write-scan.sh	C_TETO_PARTIDA_E_DETECCAO	docs/evolution/research/guard-plugin-write-2026-11/plugin-write-2026-11.kg.yaml
 .claude/hooks/session-version-drift.sh	D_REGRA65_MEDE_O_PROCESSO	docs/evolution/research/radar-E3-2026-09-02/radar-E3-2026-09-02.kg.yaml
 .claude/hooks/stop-baton-dispatch-guard.sh	A_STOP_BATON_DISPATCH_GUARD	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
+.claude/hooks/stop-merge-command-precheck.sh	A_STOP_MERGE_PRECHECK	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/hooks/stop-merge-command-precheck.sh	C_TETO_FORMAS_NAO_VISTAS	docs/evolution/research/guard-merge-command-precheck-2026-12/merge-command-precheck-2026-12.kg.yaml
 .claude/hooks/stop-merge-command-precheck.sh	C_TETO_GH_FALHO_E_REPO_ALHEIO	docs/evolution/research/guard-merge-command-precheck-2026-12/merge-command-precheck-2026-12.kg.yaml
 .claude/hooks/stop-merge-command-precheck.sh	D_SUBSTRATO_STOP_PELO_MOLDE_DA_BATUTA	docs/evolution/research/guard-merge-command-precheck-2026-12/merge-command-precheck-2026-12.kg.yaml
 .claude/hooks/stop-merge-command-precheck.sh	E_1818_ENTREGUE_COM_CI_NASCENDO	docs/evolution/research/guard-merge-command-precheck-2026-12/merge-command-precheck-2026-12.kg.yaml
 .claude/hooks/stop-merge-command-precheck.sh	E_REFUTADOR_REPROVOU_DOIS_FALSOS_POSITIVOS	docs/evolution/research/guard-merge-command-precheck-2026-12/merge-command-precheck-2026-12.kg.yaml
+.claude/hooks/stop-superacao-guard.sh	A_STOP_SUPERACAO_GUARD	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/hooks/stop-superacao-guard.sh	D_STOP_HOOK_LEXICO_COM_JANELA	docs/evolution/research/guard-stop-superacao-2026-12/stop-superacao-2026-12.kg.yaml
 .claude/hooks/task-manager-provider-hook.sh	D_FIX_D2	docs/onion/graph/arandek-adoption-dogfood-2026-07.kg.yaml
+.claude/hooks/userprompt-one-touch-approval.sh	A_ONE_TOUCH_APPROVAL	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/hooks/worklog-precompact-breadcrumb.sh	E_OBJECAO_BREADCRUMB_NO_OP_NA_MAIN	docs/evolution/research/context-management-2026-12/context-management-2026-12.kg.yaml
 .claude/rules/core-principles.md	E_OBJECAO_ESTADO_DO_AGENTE_NAO_E_DA_DECISAO	docs/evolution/research/orchestration-interface-2026-12/orchestration-interface-2026-12.kg.yaml
 .claude/rules/dissect-lens.md	C_LENTES_CASAM_O_ARTEFATO_NAO_A_INVOCACAO	docs/evolution/research/evolve-round-2026-10/evolve-round-2026-10.kg.yaml
@@ -313,6 +319,7 @@
 .claude/rules/kg-grammar.md	C_TETO_DATAS_ISO_SEM_ASPAS	docs/evolution/research/guard-kg-id-valid-from-2026-10/kg-id-valid-from-2026-10.kg.yaml
 .claude/rules/kg-grammar.md	C_TETO_PERFIL_YAML_E_DO_CONTRATO	docs/evolution/research/guard-kg-id-valid-from-2026-10/kg-id-valid-from-2026-10.kg.yaml
 .claude/rules/research-lens.md	E_PULEI_O_CORPUS_E_ISSO_PRODUZIU_O_ACHADO_FALSO	docs/evolution/research/radar-E3-2026-09-21-r5/radar-E3-2026-09-21-r5.kg.yaml
+.claude/settings.json	A_ATTRIBUTION_SETTINGS	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/settings.json	C_D2	docs/onion/graph/arandek-adoption-dogfood-2026-07.kg.yaml
 .claude/settings.json	C_TETO_AGENDAMENTO_NATIVO_E_WRITE	docs/evolution/research/guard-deploy-acts-2026-11/deploy-acts-2026-11.kg.yaml
 .claude/settings.json	C_TETO_FORA_DO_BASH	docs/evolution/research/guard-deploy-acts-2026-11/deploy-acts-2026-11.kg.yaml
@@ -562,6 +569,7 @@
 .claude/validation/door-staleness-baseline.txt	E_CATRACA_DA_PORTA_STANDALONE_VIROU_CONTADOR	docs/onion/graph/federation-health-2026-07.kg.yaml
 .claude/validation/door-staleness-baseline.txt	Q_STANDALONE_REMATERIALIZAR_OU_CONGELAR_COM_DATA	docs/onion/graph/federation-health-2026-07.kg.yaml
 .claude/validation/door-staleness-check.sh	E_A_CATRACA_DA_PORTA_ERA_ESTEIRA	docs/evolution/research/passada-adversarial-2026-09/passada-adversarial-2026-09.kg.yaml
+.claude/validation/engineer-cycle.sh	A_ENGINEER_CYCLE	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/validation/evolve-census.sh	C_GUARD_LINKS_TETO	docs/evolution/research/triagem-evolve-kgssot-2026-10/triagem-evolve-kgssot-2026-10.kg.yaml
 .claude/validation/evolve-census.sh	D_O_RAIO_X_E_COMPOSICAO_DE_MEDIDORES	docs/evolution/research/forge-evolve-2026-10/forge-evolve-2026-10.kg.yaml
 .claude/validation/evolve-census.sh	E_IDADE_OPTOUT_NAO_E_FRESCA	docs/evolution/research/triagem-evolve-kgssot-2026-10/triagem-evolve-kgssot-2026-10.kg.yaml
@@ -676,6 +684,7 @@
 .claude/validation/lib/pt-br-words.txt	E_LISTA_4_A_REGRA60_ERA_CEGA_PELO_PROPRIO_VOCABULARIO	docs/evolution/research/passada-adversarial-2026-09/passada-adversarial-2026-09.kg.yaml
 .claude/validation/lint-artifacts.sh	A_CURE_IDENTIFIERS_BY_RULE60	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/validation/lint-artifacts.sh	A_ENGLISH_IDENTIFIER_RULE	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
+.claude/validation/lint-artifacts.sh	A_RADAR_CC_VERSION_RULE65	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/validation/lint-artifacts.sh	A_REVIEW_RESIDUE_RULE	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/validation/lint-artifacts.sh	C_CAPABILITY_NAO_PODE_LEVAR_BLANKET_SKIP	docs/onion/graph/elenxo-mecanismos-lint-2026-08-13.kg.yaml
 .claude/validation/lint-artifacts.sh	C_CUSTO_NAO_E_DAS_700_CONFERENCIAS_E_DO_ESCOPO_IGNORADO	docs/onion/graph/elenxo-mecanismos-lint-2026-08-13.kg.yaml
@@ -821,6 +830,7 @@
 .claude/validation/relay-public-review-check.sh	D_IT_RELAY_MARK_REQUIRED_1108	docs/onion/graph/inbox-triage-1108.kg.yaml
 .claude/validation/resolve-integration-branch.sh	SY4_prod_resolve_integration_branch	docs/onion/graph/federation-research-2026-06-reconciled.kg.yaml
 .claude/validation/resolve-production-branch.sh	SY5_branch_roles_second_resolver	docs/onion/graph/federation-research-2026-06-reconciled.kg.yaml
+.claude/validation/review-artifact-check.sh	A_REVIEW_ARTIFACT_CHECK	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/validation/review-artifact-check.sh	E_O_VERDICT_GANHOU_VOCABULARIO_MAS_NAO_VERIFICACAO	docs/evolution/research/audit-textual-gates-2026-09/audit-textual-gates-2026-09.kg.yaml
 .claude/validation/review-artifact-check.sh	E_REGRA56_VERIFICA_PRESENCA_NAO_VERDADE	docs/evolution/research/audit-textual-gates-2026-09/audit-textual-gates-2026-09.kg.yaml
 .claude/validation/review-artifact-check.sh	Q_VETOS_REFUTADOS_COM_GATILHO	docs/evolution/research/machinery-enforcement-2026-10/machinery-enforcement-2026-10.kg.yaml
@@ -2901,6 +2911,7 @@ ops/bridge-auth/logto-provision.sh	I_PROVISION_FICOU_PARA_TRAS_NO_RENAME	docs/ev
 ops/chat-runner.sh	C_TETO_OPENSANDBOX	docs/evolution/research/aaif-projects-onion-2026-11/aaif-projects-onion-2026-11.kg.yaml
 ops/chat-runner.sh	E_VERIFY_DO_BRIDGE_SEPARA_NAO_MEDIU_DE_REPROVOU_1016	docs/evolution/research/radar-E3-2026-10-16-r12/radar-E3-2026-10-16-r12.kg.yaml
 ops/kg-gate-ci.sh	E_KG_SSOT_425_ADOTADA_1024	docs/onion/graph/sinais-de-campo-2026-09.kg.yaml
+ops/load-lease.sh	A_LOAD_LEASE	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 ops/materialize-door.sh	C_VIAJA_PARA_PORTAS_E_ADOTANTES	docs/evolution/research/guard-hooks-python-isolated-2026-11/hooks-python-isolated-2026-11.kg.yaml
 ops/materialize-door.sh	E_CUSTO_MEDIDO_REMATERIALIZAR_STANDALONE	docs/onion/graph/federation-health-2026-07.kg.yaml
 ops/materialize-door.sh	E_MATERIALIZE_DOOR_FAIL_OPEN_NO_REGEN	docs/onion/graph/federation-health-2026-07.kg.yaml
@@ -2944,6 +2955,7 @@ ops/pr-merge-verified.sh	E_OPS_GUARDAS_INTERNAS_INVOCACAO_VOLUNTARIA	docs/evolut
 ops/pr-merge-verified.sh	E_STRICT_LOCAL_EXECUTADO_2026_10_14	docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml
 ops/pr-merge-verified.sh	Q_MERGE_VERIFICADO_DA_FALSO_NEGATIVO	docs/onion/graph/plugins-en-compliance-2026-09.kg.yaml
 ops/pr-merge-verified.sh	Q_MERGE_VERIFICADO_EM_REPO_SEM_CI	docs/evolution/research/guard-pre-push-2026-10/guard-pre-push-2026-10.kg.yaml
+ops/pr-ready.sh	A_PR_READY	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 ops/publish-door.sh	C_CHANGELOG_DIZ_NENHUMA_QUEBRA	docs/onion/graph/door-role-parity-2026-09.kg.yaml
 ops/publish-door.sh	E_PROPOSTA_CONTAVA_A_RELEASE_NOVA	docs/onion/graph/door-role-parity-2026-09.kg.yaml
 ops/registry-pins.sh	E_LOCAL_PATH_NA_CEGAVA_TRES_FERRAMENTAS	docs/evolution/research/member-paths-2026-11/member-paths-2026-11.kg.yaml
