@@ -170,6 +170,10 @@ w=$(sed -n 's/^__ONION_CFGWRITE__ //p' <<< "$inv" | head -n 1)
 [ -n "$w" ] && deny_ref "$w" "Publique a branch dizendo o destino: git push -u origin <branch>:<branch>; a produção só muda por merge de PR verificado."
 w=$(sed -n 's/^__ONION_FETCHFORGE__ //p' <<< "$inv" | head -n 1)
 [ -n "$w" ] && deny_ref "fetch que reescreve a referência da produção (refs/remotes/origin/…), de onde o registro e as travas leem: $w" "Atualize pela fonte dela: git fetch origin. Para ler outro remoto, traga para o nome dele (refs/remotes/<remoto>/…)."
+# (b4) push na mesma linha que grava config, com destino nomeado fora da produção: a recusa diz a causa real (a guarda lê a
+#      config do disco, de antes da gravação) em vez de «alvo MAIN», que nomeava um destino que a linha não pede (SAC-1210)
+w=$(sed -n 's/^__ONION_PUSHSAMELINE__ //p' <<< "$inv" | head -n 1)
+[ -n "$w" ] && deny_ref "o push vem na mesma linha que grava config ($w), e é a config que decide o destino do push: a guarda lê a do disco, de antes da gravação, e não prova para onde ele vai" "Rode a config num comando e o push no seguinte, com o destino por extenso: git push origin <branch>:<branch>."
 # (c) git push não-force com alvo main
 why=$(sed -n 's/^__ONION_PUSHWHY__ //p' <<< "$inv" | head -n 1)
 [ -n "$why" ] && why="; ${why}; para publicar a branch de trabalho, diga o destino: git push origin <branch>:<branch>"
