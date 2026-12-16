@@ -83,7 +83,12 @@ fi
 # chamador atravessa (sessão, script, comando) em todo provedor com executável. Contrato no cabeçalho do portão.
 if [ "$1" = "item.create" ]; then
   command -v python3 >/dev/null 2>&1 || { echo "tm: python3 ausente — o portão do item.create exige python3" >&2; exit 2; }
-  exec python3 -I -B "${HERE}/create-search-gate.py" "${provider}" "${exe}" "${HERE}/adapters/${provider}.${exe}" "$@"
+  # card criado: aponta o próximo passo em stderr (SAC-590); o JSON do stdout e o rc saem como vieram
+  rc=0; out="$(python3 -I -B "${HERE}/create-search-gate.py" "${provider}" "${exe}" "${HERE}/adapters/${provider}.${exe}" "$@")" || rc=$?
+  [ -z "${out}" ] || printf '%s\n' "${out}"
+  id=""; [ "${rc}" -ne 0 ] || id="$(python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d.get("identifier") or d.get("custom_id") or d["id"])' <<< "${out}" 2>/dev/null)"
+  [ -z "${id}" ] || echo "▶ Próximo: /engineer:start ${id}" >&2
+  exit "${rc}"
 fi
 
 # Todo card tem nó (SAC-1244): a subtarefa nasce com nó, e a troca de estado chega ao nó do card. O item.create faz o
