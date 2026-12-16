@@ -961,4 +961,11 @@ _csuf=""; [ -n "${CONTRACT_READER}" ] && [ "${CRC}" -eq 0 ] && _csuf=" · contra
 [ -n "${CONTRACT_READER}" ] && [ "${CRC}" -ne 0 ] && [ "${CRC}" -ne 99 ] && _csuf=" · contrato NÃO julgado (rc ${CRC})"
 echo "kg-decide-seal: ✅ selado — radar --integrity --schema exit 0${_csuf}${_vsuf}"
 [ -z "${_qsum}" ] || echo "kg-decide-seal: perguntas ${_qsum}"
+# o selo com destino mecanismo aponta o próximo passo (SAC-590), só em stderr. Guarda que é pergunta (Q_*) ainda não tem card
+if [ "${DESTINATION}" = mechanism ]; then
+  case "${GUARD}" in
+    Q_*) echo "▶ Próximo: /engineer:start <card> — a guarda ${GUARD} ainda não tem card; abra-o com tm.sh item.create" >&2 ;;
+    *) echo "▶ Próximo: /engineer:start ${GUARD}" >&2 ;;
+  esac
+fi
 exit 0

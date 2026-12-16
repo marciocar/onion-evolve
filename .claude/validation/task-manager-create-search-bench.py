@@ -410,6 +410,22 @@ def c_fixture_only(tm=None):
         return f"repo só com grafo de fixture tem de criar com --no-match: rc {rc} ({err[:120]})"
     return ""
 
+
+def c_next_step(tm=None):
+    """SAC-590: criado o card, o stderr aponta o /engineer:start dele; o stdout segue JSON puro; a recusa não aponta nada."""
+    w = World(tm)
+    t = "Zebra xilofone quântico"
+    _, _, refused = w.run("item.create", "--title", t)
+    rc, out, err = w.run("item.create", "--title", t, "--no-match", "zebra xilofone")
+    if "/engineer:start" in refused:
+        return f"a recusa apontou o próximo passo sem card: {refused[:150]}"
+    if rc != 0 or not isinstance(out, dict) or not out.get("identifier"):   # a linha no stdout quebraria o JSON
+        return f"o stdout não é o JSON do card: rc {rc}, {out!r} ({err[:120]})"
+    if err.splitlines()[-1:] != [f"▶ Próximo: /engineer:start {out['identifier']}"]:
+        return f"stderr sem a linha do próximo passo: {err[-200:]!r}"
+    return ""
+
+
 CASES = [
     ("candidate", "título com candidato nos cards: rc 1, lista o id, nada criado", c_candidate),
     ("graph", "título com candidato nos grafos: o nó vira candidato", c_graph_candidate),
@@ -432,6 +448,7 @@ CASES = [
     ("expired", "recibo vencido não vale: o --no-match busca de novo", c_receipt_expired),
     ("limitcut", "termo comum que enche o --limit é lacuna declarada e o --no-match cria", c_limit_cut),
     ("fixtureonly", "repo só com grafo de fixture: lacuna que não bloqueia, o --no-match cria", c_fixture_only),
+    ("nextstep", "card criado: stderr aponta o /engineer:start dele, stdout segue JSON; recusa não aponta", c_next_step),
 ]
 
 # Cada mutante reverte UMA cura na cópia (arquivo, trecho original, trecho mutado) e exige que o caso dele reprove.
@@ -468,6 +485,8 @@ MUTANTS = [
      '["cat"], input=ls.stdout', "fixtureonly"),
     ("recibo sem prazo", "create-search-gate.py", "        if time.time() - float(r.get(\"at\", 0)) > RECEIPT_TTL_S:",
      "        if False:", "expired"),
+    ("próximo passo no stdout", "tm.sh", '/engineer:start ${id}" >&2', '/engineer:start ${id}"', "nextstep"),
+    ("sem o próximo passo", "tm.sh", '  [ -z "${id}" ] || echo', '  true || echo', "nextstep"),
 ]
 
 
