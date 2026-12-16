@@ -75590,6 +75590,15 @@ print(s[a:b].replace("'"'"'\"'"'"'\"'"'"'", "'"'"'"))' "${pmv}")" || { SO_WHY="n
     ! grep -qF 'merja sozinho? sim' <<< "${r}"; }
   _so_case_own "(g7) linha inválida com o mesmo slug ainda conta (como na catraca)" _so_g7 \
     'sl="$(_own_slug_norm "${sl}")"; nsl["${sl}"]=$(( ${nsl["${sl}"]:-0} + 1 ))' ':'
+  # (g8) local_path `n/a` é pasta DESCONHECIDA, não caminho: o membro sem dona fica com o próprio id como nome de sessão,
+  # e «a» (o basename de n/a) não casa nada (achado da passada isolada do SAC-1323, 2026-12-16)
+  _so_g8() { local r ra rc=0 rca=0
+    r="$(env -u CI -u GITHUB_ACTIONS ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista.tsv" bash "${SO_OWN:-${own}}" who m-priv2 --members "${sb}/members-lp.yaml" 2>&1)" || rc=$?
+    ra="$(env -u CI -u GITHUB_ACTIONS ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista.tsv" bash "${SO_OWN:-${own}}" who a --members "${sb}/members-lp.yaml" 2>&1)" || rca=$?
+    SO_WHY="rc=${rc} $(tr '\t\n' ' |' <<< "${r}") · who a rc=${rca}"
+    [ "${rc}" = 0 ] && [ "$(cut -f4 <<< "${r}")" = m-priv2 ] && [ "$(cut -f5 <<< "${r}")" = - ] && [ "${rca}" = 1 ]; }
+  _so_case_own "(g8) local_path n/a: pasta desconhecida, o nome de sessão é o id (nunca «a»)" _so_g8 \
+    'if (lp == "n/a") lp = "";' 'if (0) lp = "";'
   # (d2) local_path com `..`: o dir é canonizado antes de comparar com o cwd do /proc; o claude fora do tmux é visto
   _so_d2() { local r; r="$(SO_TSESS="" SO_MEMBERS="${sb}/members-lp.yaml" SO_PROC="${sb}/proc-out" _so_run "$1" myrepo --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 3 ] && grep -qF 'FORA do tmux' <<< "${r}"; }
