@@ -269,6 +269,13 @@ def _adv_git(words, env, detail):
         break
     sub = gw[i] if i < len(gw) else ""
     rest = gw[i + 1:]
+    # alias do git (por `-c` ou gravado na config do repo alvo): julga-se o que ele EXECUTA. O nome do alias não é verbo de
+    # escrita, e passava por leitura (SAC-1210, refutador)
+    if sub and sub.lower() not in GIT_KNOWN:
+        _aw = git_target(gw, env)
+        _ex = expand_git_alias(gw, _adv_last_cd() if _aw == UNKNOWN and _adv_last_cd() else _aw)
+        if _ex != gw:
+            return _adv_git(_ex, env, detail)
     if _ADV_GRANTS and sub == "config" and any(a in ("--global", "--system") or a.startswith(("--file", "-f")) for a in rest) \
             and not any(a in ("--get", "--get-all", "--get-regexp", "-l", "--list") for a in rest):
         _adv_emit("alheio", "(config global do git)", "git config global com concessão viva: ela entra no git da worktree "
@@ -294,8 +301,15 @@ def _adv_git(words, env, detail):
             _adv_path(w[12:], "git %s com --work-tree" % sub, detail)
     if "GIT_WORK_TREE" in env and sub in _ADV_GIT_WRITE:
         _adv_path(str(env["GIT_WORK_TREE"]), "git %s com GIT_WORK_TREE" % sub, detail)
-    # fetch com refspec <a>:<b> escreve a ref <b> no repo onde roda
-    fetch_writes = sub == "fetch" and any(":" in a and not a.startswith(("http", "git@", "ssh:", "file:")) for a in pos[1:])
+    # fetch com refspec <a>:<b> escreve a ref <b> no repo onde roda; e o que reescreve origin/<produção> por config
+    # (`-c remote.x.fetch=…`, `--refmap`, remoto gravado, `fetch --all`) forja o registro que o
+    # core lê (SAC-1210). O `remote update` já cai por `remote` estar em _ADV_GIT_WRITE
+    _fw = git_target(gw, env)
+    if _fw == UNKNOWN and _adv_last_cd() and "-C" not in gw:
+        _fw = _adv_last_cd()
+    forged = fetch_forgery(gw, _fw, env) if sub == "fetch" and _fw is not None and (
+        _fw == UNKNOWN or _adv_foreign(_ao.path.normpath(_ao.path.join(JCWD, _fw)))) else ""
+    fetch_writes = bool(forged) or sub == "fetch" and any(":" in a and not a.startswith(("http", "git@", "ssh:", "file:")) for a in pos[1:])
     # leitura que mora em subcomando de escrita (achado 3): notes list/show, lfs ls-files, sparse-checkout list,
     # clean -n, apply --check, tag -n
     if (sub == "notes" and rest[:1] in (["list"], ["show"])) or (sub == "lfs" and rest[:1] in (["ls-files"], ["status"], ["env"])) \
@@ -317,7 +331,7 @@ def _adv_git(words, env, detail):
         return
     if sub == "worktree" and rest[:1] == ["list"]:
         return
-    if sub == "remote" and (not rest or rest[:1] in (["-v"], ["show"], ["get-url"])):
+    if sub == "remote" and [a for a in rest if a not in ("-v", "--verbose")][:1] in ([], ["show"], ["get-url"]):
         return
     if sub == "submodule" and (not rest or rest[:1] == ["status"]):
         return

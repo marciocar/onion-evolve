@@ -11640,7 +11640,7 @@ PY
   _case "merge-gate: git -C /outro push -u origin +feat/x → passa (não é dele)" 0 "${mg}" feat "git -C ${d}/outro-repo push -u origin +feat/x"
   # buracos antigos baratos (revisão isolada, limite 4): alias por -c e flag vinda de expansão ou de $(…)
   _pvmut "(or3) protect-main: git -c alias.c=clean c -fdx → VETO" 2 pretooluse-protect-main.sh feat \
-    'git -c alias.c=clean c -fdx' "${_ILF}" '        rest = alias[rest[0].lower()] + rest[1:]' '        break'
+    'git -c alias.c=clean c -fdx' "${_ILF}" 'return canonical_git(words[:i] + exp + rest[1:], where, env)' 'pass'
   _pvmut "(or4) protect-main: git clean \${F:--fdx} → VETO (flag de expansão conta como destrutiva)" 2 pretooluse-protect-main.sh feat \
     'git clean ${F:--fdx}' pretooluse-protect-main.sh '      if (t ~ /\$|__ONION_SUBST__|`/) { x = 1; continue }' ''
   _case "protect-main: git clean \$(echo -fdx) → VETO"         2 "${pm}" feat 'git clean $(echo -fdx)'
@@ -11648,11 +11648,11 @@ PY
   _case "protect-main: git -c alias.p=push p -f origin feat → VETO" 2 "${pm}" feat 'git -c alias.p=push p -f origin feat'
   # re-revisão isolada: alias sem caixa, recursivo com teto, valor partido por shlex; chaves como flag do clean
   _pvmut "(or5) protect-main: git -c Alias.c=clean c -fdx (seção sem caixa) → VETO" 2 pretooluse-protect-main.sh feat \
-    'git -c Alias.c=clean c -fdx' "${_ILF}" '            am = re.match(r"^alias\.([^=]+)=(.*)$", kv, re.S | re.I)' '            am = re.match(r"^alias\.([^=]+)=(.*)$", kv, re.S)'
+    'git -c Alias.c=clean c -fdx' "${_ILF}" '            inline.append((k.lower(), v if sep else "true"))' '            inline.append((k, v if sep else "true"))'
   _pvmut "(or6) protect-main: git -c alias.d=c -c alias.c=clean d -fdx (alias de alias) → VETO" 2 pretooluse-protect-main.sh feat \
-    'git -c alias.d=c -c alias.c=clean d -fdx' "${_ILF}" '    for _ in range(8):' '    for _ in range(1):'
+    'git -c alias.d=c -c alias.c=clean d -fdx' "${_ILF}" 'return canonical_git(words[:i] + exp + rest[1:], where, env)' $'if len(ALIAS_SEEN) > 1:\n                    return None, None, False\n                return canonical_git(words[:i] + exp + rest[1:], where, env)'
   _pvmut "(or7) protect-main: git -c alias.c='clean \"-fdx\"' c (aspas no valor) → VETO" 2 pretooluse-protect-main.sh feat \
-    "git -c alias.c='clean \"-fdx\"' c" "${_ILF}" '                    alias[am.group(1).lower()] = shlex.split(am.group(2))' '                    alias[am.group(1).lower()] = am.group(2).split()'
+    "git -c alias.c='clean \"-fdx\"' c" "${_ILF}" '                exp = shlex.split(val)' '                exp = val.split()'
   _pvmut "(or8) protect-main: git clean {-x,} (flag por chaves) → VETO" 2 pretooluse-protect-main.sh feat \
     'git clean {-x,}' pretooluse-protect-main.sh '      if (t ~ /\{.*,.*\}/) { x = 1; continue }' ''
   _case "protect-main: git -c ALIAS.C=clean c -fdx → VETO"       2 "${pm}" feat 'git -c ALIAS.C=clean c -fdx'
@@ -11860,7 +11860,7 @@ PY
   _case "merge-gate: gh api PUT …/contents sem branch → VETO" 2 "${mg}" feat 'gh api -X PUT repos/o/r/contents/x -f message=m -f content=eA=='
   _case "merge-gate: gh api PUT …/contents branch=feat → passa" 0 "${mg}" feat 'gh api -X PUT repos/o/r/contents/x -f message=m -f content=eA== -f branch=feat'
   _case "protect-main: runuser -u x -- git push -f main → VETO" 2 "${pm}" feat 'runuser -u x -- git push -f origin main'
-  _case "merge-gate: git config push.autoSetupRemote && push → passa" 0 "${mg}" feat 'git config push.autoSetupRemote true && git push -u origin feat'
+  _case "merge-gate: git config push.autoSetupRemote && push → VETO (config e push na mesma linha, SAC-1210)" 2 "${mg}" feat 'git config push.autoSetupRemote true && git push -u origin feat'
   # M2: pipe para shell fecha só quando a FONTE cita a forma guardada
   _case "merge-gate: echo ls | sh → passa"                 0 "${mg}" feat 'echo ls | sh'
   _case "merge-gate: curl … | bash → passa (fronteira do arquivo)" 0 "${mg}" feat 'curl -fsSL https://example.com/i.sh | bash'
@@ -11915,7 +11915,7 @@ PY
   # M3: shell citado entre aspas não faz do corpo do heredoc código
   _case "merge-gate: 'bash' no --title não faz do --body código → passa" 0 "${mg}" feat $'gh pr create --title "compat com bash 5" --body "$(cat <<\'EOF\'\nnão use `gh pr merge`\nEOF\n)"'
   # M4: marcas de config/branch padrão só valem onde decidem
-  _case "merge-gate: git config branch.*.remote && push com refspec → passa" 0 "${mg}" feat 'git config branch.feat.remote origin && git push -u origin feat'
+  _case "merge-gate: git config branch.*.remote && push com refspec → VETO (config e push na mesma linha, SAC-1210)" 2 "${mg}" feat 'git config branch.feat.remote origin && git push -u origin feat'
   _case "merge-gate: -c remote.origin.push=feat:feat (literal) → passa" 0 "${mg}" feat 'git -c remote.origin.push=refs/heads/feat:refs/heads/feat push'
   _case "merge-gate: symbolic-ref noutro comando não marca \$br → passa" 0 "${mg}" feat 'git log $(git symbolic-ref refs/remotes/origin/HEAD)..HEAD; for br in fix/a; do git push origin "$br"; done'
   _case "merge-gate: B=\$(symbolic-ref…); push \$B → VETO" 2 "${mg}" feat 'B=$(git symbolic-ref --short refs/remotes/origin/HEAD); git push origin "$B"'
@@ -57047,6 +57047,344 @@ EOF_MUT
   rm -rf "${sb}"; unset -f _agx _agc
 }
 _family run_adopter_guard_selftests
+
+# SAC-1210 (2026-12-16) — O DESTINO EFETIVO DO PUSH E O FETCH QUE FORJA origin/<produção>. Defeito medido: o git decide o destino
+# pela config, e o veto lia o texto. `git config remote.origin.push feat:master` numa chamada e `git push origin feat` na outra
+# escrevia na produção com rc 0, e `git -c remote.x.url=<fake> -c remote.x.fetch=+…:refs/remotes/origin/main fetch x` reescrevia a
+# ref de onde o registro é lido. Tudo em repos descartáveis com remoto bare local; os hooks rodam como o runner os invoca (JSON
+# no stdin, CLAUDE_PROJECT_DIR, LC_ALL=C), sem a config global da máquina.
+run_push_effective_dest_selftests() {
+  echo ""
+  echo "▸ push_effective_dest — o destino do push pela config real, e o fetch que reescreve origin/<produção>"
+  local H="${REPO_ROOT}/.claude/hooks" _f
+  for _f in pretooluse-merge-gate.sh pretooluse-adopter-guard.sh lib/invocation-lines.sh lib/adopter-judge.py; do
+    [ -f "${H}/${_f}" ] || { record_fail "push-dest" "artefato ausente: ${_f}"; return; }
+  done
+  command -v python3 >/dev/null 2>&1 || { record_skip "push-dest: python3 ausente → pulado"; return; }
+  local sb; sb="$(TMPDIR=/tmp mktemp -d)"; sb="$(cd "${sb}" && pwd -P)"
+  local casa="${sb}/casa" core="${sb}/corereg" fake="${sb}/fake" mh _d
+  mkdir -p "${sb}/home"
+  _pdg() { HOME="${sb}/home" GIT_CONFIG_NOSYSTEM=1 git -c user.email=t@t -c user.name=t "$@"; }
+  for _d in "${casa}" "${core}"; do
+    _pdg init -q "${_d}"; _pdg -C "${_d}" symbolic-ref HEAD refs/heads/master
+    _pdg -C "${_d}" commit -q --allow-empty -m base
+    _pdg clone -q --bare "${_d}" "${_d}.git" 2>/dev/null
+    _pdg -C "${_d}" remote add origin "${_d}.git"; _pdg -C "${_d}" fetch -q origin 2>/dev/null
+  done
+  _pdg -C "${casa}" checkout -q -b feat
+  mkdir -p "${casa}/.claude" "${casa}/sub"
+  printf 'role: adopted\nadopted_from: %s\n' "${core}" > "${casa}/.claude/.onion-version"
+  _pdrc() {  # <dir dos hooks> <merge-gate|adopter-guard> <comando> → rc (stderr em ${sb}/err)
+    local rc=0
+    printf '%s' "$3" | C="${casa}" python3 -I -c 'import json,os,sys;print(json.dumps({"tool_name":"Bash","cwd":os.environ["C"],"tool_input":{"command":sys.stdin.read()}}))' \
+      | (cd "${casa}" && HOME="${sb}/home" GIT_CONFIG_NOSYSTEM=1 CLAUDE_PROJECT_DIR="${casa}" LC_ALL=C bash "$1/pretooluse-$2.sh" >/dev/null 2>"${sb}/err") || rc=$?
+    printf '%s' "${rc}"
+  }
+  _pdc() {  # <nome> <esperado> <hook> <comando>
+    [ -z "${ONION_PUSH_DEST_TABLE:-}" ] || return 0
+    local got; got="$(_pdrc "${H}" "$3" "$4")"
+    if [ "${got}" = "$2" ]; then record_pass "push-dest: $1 (rc=$2)"
+    else record_fail "push-dest: $1" "esperava rc=$2, veio rc=${got} — $4 ($(head -c 260 "${sb}/err"))"; fi
+  }
+  _pdm() {  # <nome> <esperado> <hook> <comando> <arquivo rel. a hooks/> <ANTIGO> <NOVO> — o caso e o mutante dele
+    local a b ra=1 rb=1
+    [ -z "${ONION_PUSH_DEST_TABLE:-}" ] || return 0
+    _pdc "$1" "$2" "$3" "$4"
+    mh="$(mktemp -d "${sb}/mut.XXXXXX")"; cp -r "${H}/." "${mh}/"
+    a="$(_pdrc "${mh}" "$3" "$4")"; [ "${a}" = "$2" ] && ra=0        # controle: a cópia limpa, no mesmo arranjo
+    OLD="$6" NEW="$7" python3 -I - "${mh}/$5" <<'PY'
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if s.count(o) == 1:
+    open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"]))
+PY
+    b="$(_pdrc "${mh}" "$3" "$4")"; [ "${b}" = "$2" ] && rb=0
+    _prove_mutation "push-dest: $1 (MUT)" "${H}/$5" "${mh}/$5" "${ra}" "${rb}"
+    rm -rf "${mh}"
+  }
+  _cfg() { _pdg -C "${casa}" config "$@"; }
+  local M=merge-gate A=adopter-guard L=lib/invocation-lines.sh J=lib/adopter-judge.py
+
+  # ── o uso normal passa ──
+  _cfg branch.feat.remote origin; _cfg branch.feat.merge refs/heads/feat
+  local c
+  for c in 'git push -u origin feat/x' 'git push' 'git push origin' 'git push origin feat' 'git push -u origin HEAD' 'git push --tags' \
+           'git push origin --delete feat/x' 'git push origin v1.0' 'git fetch origin' 'git fetch origin master' 'git fetch' \
+           'git fetch --all --prune' 'git remote update' 'git pull --ff-only' 'git remote -v' 'git config user.name' \
+           'git config user.name Fulano' 'git config push.default current' 'git config push.autoSetupRemote true' \
+           'git config --get remote.origin.push' 'git config remote.origin.push refs/heads/feat:refs/heads/feat' \
+           'git config push.default upstream' 'git config branch.feat.merge refs/heads/master' 'git branch -u origin/master feat' \
+           'git fetch origin refs/heads/master:refs/remotes/origin/master' "git fetch origin '+refs/pull/*/head:refs/remotes/origin/pr/*'" \
+           "git config --add remote.origin.fetch '+refs/pull/*/head:refs/remotes/origin/pr/*'" 'cd sub && git push' \
+           'true && cd sub && git push' 'git switch -c feat/z origin/master && git push -u origin HEAD' 'git switch feat && git push' \
+           'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=x git push origin feat'; do
+    _pdc "(ok) ${c} → passa" 0 "${M}" "${c}"
+  done
+
+  # ── 1º passo: gravar a config que leva à produção ──
+  _pdm "(w1) config remote.origin.push feat:master → VETO" 2 "${M}" 'git config remote.origin.push refs/heads/feat:refs/heads/master' "${L}" \
+    '        if dyn or not dst or any(fnmatch.fnmatchcase(p.lower(), dst.lower()) for p in protected_branches(where)):' '        if False:'
+  _pdm "(w1b) config --add remote.origin.push HEAD:master → VETO" 2 "${M}" 'git config --add remote.origin.push HEAD:master' "${L}" \
+    'if a.startswith("--get") or a.startswith("--unset")' 'if a.startswith("--get") or a == "--add" or a.startswith("--unset")'
+  _pdm "(w1c) config set … refs/heads/*:refs/heads/* → VETO" 2 "${M}" "git config set remote.origin.push 'refs/heads/*:refs/heads/*'" "${L}" \
+    '    if pos[:1] == ["set"]:' '    if False:'
+  _pdm "(w2) config push.default matching → VETO" 2 "${M}" 'git config push.default matching' "${L}" \
+    '        if dyn or val.lower() == "matching":' '        if False:'
+  _pdm "(w3) config remote.origin.mirror true → VETO" 2 "${M}" 'git config remote.origin.mirror true' "${L}" \
+    'if dyn or cfg_true([val]) else ""' 'if False else ""'
+  _pdm "(w4) upstream e depois merge=master no mesmo comando → VETO" 2 "${M}" 'git config push.default upstream && git config branch.feat.merge refs/heads/master' "${L}" \
+    '    if m and pc.upstream_mode() and (dyn' '    if False and (dyn'
+  _cfg branch.feat.merge refs/heads/master
+  _pdm "(w5) push.default upstream com a feat acompanhando a master → VETO" 2 "${M}" 'git config push.default upstream' "${L}" \
+    'in ("upstream", "tracking") and tracks():' 'in ("upstream", "tracking") and False:'
+  _pdc "(w5b) a mesma feat, sem push.default → push passa" 0 "${M}" 'git push'
+  _pdm "(w6) config remote.x.fetch para origin/* → VETO" 2 "${M}" "git config remote.x.fetch '+refs/heads/*:refs/remotes/origin/*'" "${L}" \
+    '            if spec_forges(val, m.group(1), where) else ""' '            if False else ""'
+  _pdm "(w7) -c push.default=upstream push origin feat → VETO" 2 "${M}" 'git -c push.default=upstream push origin feat' "${L}" \
+    '                inline.append((k.lower(), v if _ else "true"))' '                pass'
+
+  # ── 2º passo, com a config JÁ gravada (por fora, por arquivo, ou antes da guarda) ──
+  _cfg push.default upstream
+  _pdm "(p1) upstream gravado: push origin feat → VETO" 2 "${M}" 'git push origin feat' "${L}" \
+    '        out += [short_head(v) for v in pc.one("branch.%s.merge" % name)]' '        pass'
+  _pdm "(p2) upstream gravado: push nu → VETO" 2 "${M}" 'git push' "${L}" \
+    '            out += [short_head(v) for v in pc.one("branch.%s.merge" % cur)] or [cur]' '            out += [cur]'
+  _pdm "(p3) upstream gravado: laço push origin \"\$b\" → VETO" 2 "${M}" 'for b in feat; do git push origin "$b"; done' "${L}" \
+    '    tokens = unroll_for(tokens)' '    tokens = [t.replace("$b", "outra") for t in tokens]'
+  _pdm "(p3b) upstream gravado: switch -c nova origin/master && push nova → VETO" 2 "${M}" 'git switch -c nova origin/master && git push origin nova' "${L}" \
+    '    if new or "-" in args or any(' '    if False and any('
+  _pdc "(p4) upstream gravado: push origin HEAD (o git não o mapeia) → passa" 0 "${M}" 'git push origin HEAD'
+  _pdc "(p5) upstream gravado: push origin feat:feat → passa" 0 "${M}" 'git push origin feat:feat'
+  _cfg --unset push.default; _cfg remote.origin.push refs/heads/feat:refs/heads/master
+  _pdm "(p6) remote.origin.push gravado: push origin feat → VETO" 2 "${M}" 'git push origin feat' "${L}" \
+    '            elif left == name:' '            elif False:'
+  if grep -q 'remote.origin.push manda' "${sb}/err" || { _pdrc "${H}" "${M}" 'git push origin' >/dev/null; grep -q 'remote.origin.push manda' "${sb}/err"; }; then
+    record_pass "push-dest: (p7) a recusa do push sem refspec nomeia a config e o caminho certo"
+  else record_fail "push-dest: (p7) mensagem" "$(head -c 300 "${sb}/err")"; fi
+  _pdm "(p8) remote.origin.push gravado: push origin → VETO" 2 "${M}" 'git push origin' "${L}" '        elif pushcfg:' '        elif False:'
+  _pdc "(p9) remote.origin.push gravado: push origin outra → passa" 0 "${M}" 'git push origin outra'
+  _pdc "(p10) tirar a config é o conserto → passa" 0 "${M}" 'git config --unset remote.origin.push'
+  _cfg --unset remote.origin.push
+  _pdg -C "${casa}" remote add x "${casa}.git"; _cfg remote.x.push feat:master
+  _pdc "(r0) dois remotos, o push nu vai ao origin → passa" 0 "${M}" 'git push'
+  _pdm "(r1) push --repo=x com x.push=feat:master → VETO" 2 "${M}" 'git push --repo=x' "${L}" \
+    '    remote = remote or repo_opt ' '    remote = remote or "" '
+  _cfg branch.feat.pushRemote x
+  _pdm "(r2) branch.feat.pushRemote=x: push nu → VETO" 2 "${M}" 'git push' "${L}" '["branch.%s.pushremote" % cur]' '[]'
+  _cfg --unset branch.feat.pushRemote; _cfg remote.pushDefault x
+  _pdm "(r3) remote.pushDefault=x: push nu → VETO" 2 "${M}" 'git push' "${L}" '(["remote.pushdefault"] if push else [])' '[]'
+  _cfg --unset remote.pushDefault; _cfg --unset remote.x.push
+  _cfg alias.p 'push origin feat:master'; _cfg alias.q '!git push origin feat:master'; _cfg alias.st status; _cfg alias.pf 'push origin feat'
+  _pdm "(a1) alias gravado que empurra para a master → VETO" 2 "${M}" 'git p' "${L}" \
+    'return canonical_git(words[:i] + exp + rest[1:], where, env)' 'pass'
+  _pdm "(a2) alias de shell gravado que empurra para a master → VETO" 2 "${M}" 'git q' "${L}" '                scoped(text, 2)' '                pass'
+  _pdc "(a3) alias gravado honesto (status) → passa" 0 "${M}" 'git st'
+  _pdc "(a4) alias gravado que publica a feat → passa" 0 "${M}" 'git pf'
+
+  # ── tudo no mesmo comando ──
+  _pdm "(s1) switch master && push nu → VETO" 2 "${M}" 'git switch master && git push' "${L}" \
+    '        SIMCUR[key] = new or (pos[0] if pos and "-" not in args else None)' '        pass'
+  _pdm "(s2) checkout master; push origin HEAD → VETO" 2 "${M}" 'git checkout master; git push origin HEAD' "${L}" \
+    '            if is_protected(SIMCUR.get(repo_key(where)) or "", where):' '            if False:'
+  _pdm "(s3) config de chave dinâmica e push na mesma string → VETO" 2 "${M}" 'git config "$k" "$v"; git push origin feat' "${L}" \
+    '    CFG_WRITES.append((None if elsewhere' '    False and CFG_WRITES.append((None if elsewhere'
+  _pdm "(s4) config injetada por GIT_CONFIG_COUNT → VETO" 2 "${M}" 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.push GIT_CONFIG_VALUE_0=feat:master git push origin feat' "${L}" \
+    '        if (k == "GIT_CONFIG_PARAMETERS" or k.startswith("GIT_CONFIG_KEY_")) and (' '        if False and ('
+  _pdm "(s5) cd só conhecido em runtime && push nu → VETO (não se prova)" 2 "${M}" 'cd "$X" && git push' "${L}" \
+    '            out.append("main"); continue                   # nem' '            out.append("outra"); continue                   # nem'
+  _pdm "(s6) cd literal condicional && push nu na feat → passa (a branch de lá se lê)" 0 "${M}" 'true && cd sub && git push' "${L}" \
+    '    if unknown and CD_LIT[0]:' '    if False:'
+
+  # ── o fetch que reescreve origin/<produção>, na casa ──
+  _pdm "(f1) -c remote.x.url e -c remote.x.fetch → VETO" 2 "${M}" "git -c remote.x.url=${fake} -c remote.x.fetch=+refs/heads/master:refs/remotes/origin/master fetch x" "${L}" \
+    '            inline.append((k.lower(), v if sep else "true"))' '            pass'
+  _pdm "(f2) fetch <caminho> +master:refs/remotes/origin/master → VETO" 2 "${M}" "git fetch ${fake} +master:refs/remotes/origin/master" "${L}" \
+    '        explicit = pos[1:]' '        explicit = []'
+  _pdm "(f2b) fetch <caminho> +master:remotes/origin/master → VETO" 2 "${M}" "git fetch ${fake} +master:remotes/origin/master" "${L}" \
+    '        root = "refs/" if re.match(r"^(heads|tags|remotes)/", pre) else "refs/heads/"' '        root = "refs/heads/"'
+  _pdm "(f3) fetch --refmap → VETO" 2 "${M}" "git fetch --refmap=+refs/heads/master:refs/remotes/origin/master ${fake} master" "${L}" \
+    '                refmap = (refmap or []) + [val]' '                pass'
+  _pdm "(f4) -c url.<fake>.insteadOf fetch origin → VETO" 2 "${M}" "git -c url.${fake}.insteadOf=${casa}.git fetch origin" "${L}" \
+    '            if spec_forges(spec, "" if inj else r, where):' '            if spec_forges(spec, r, where):'
+  _cfg remote.x.fetch '+refs/heads/*:refs/remotes/origin/*'
+  _pdm "(f5) remoto gravado que escreve origin/*: fetch x → VETO" 2 "${M}" 'git fetch x' "${L}" \
+    'pc.all("remote.%s.fetch" % r))' '[])'
+  _pdm "(f6) o mesmo por fetch --all → VETO" 2 "${M}" 'git fetch --all' "${L}" '            if name == "all":' '            if False:'
+  _pdm "(f7) o mesmo por remote update → VETO" 2 "${M}" 'git remote update' "${L}" '        if sub[:1] != ["update"]:' '        if True:'
+  _pdm "(f8) o mesmo por pull x master → VETO" 2 "${M}" 'git pull x master' "${L}" \
+    '(["fetch"], ["pull"])' '(["fetch"],)'
+  _cfg --unset remote.x.fetch
+  _pdm "(f9) fetch --stdin → VETO (não se lê)" 2 "${M}" "echo x | git fetch --stdin ${fake}" "${L}" \
+    '            elif name == "stdin":' '            elif False:'
+  _pdg clone -q "${casa}.git" "${sb}/clone" 2>/dev/null
+  _pdm "(f10) refazer origin/master num CLONE descartável → passa" 0 "${M}" "cd ${sb}/clone && git fetch ${casa} +master:refs/remotes/origin/master" "${L}" \
+    '_v not in GIT_KNOWN)) and own_checkout(at):' '_v not in GIT_KNOWN)):'
+
+  # ── o mesmo fetch no core registrado, visto do adotante: é dali que o registro é lido ──
+  _pdm "(c1) adotante: -C <core> -c remote.x.* fetch x → VETO" 2 "${A}" "git -C ${core} -c remote.x.url=${fake} -c remote.x.fetch=+refs/heads/master:refs/remotes/origin/master fetch x" "${J}" \
+    '    fetch_writes = bool(forged) or ' '    fetch_writes = '
+  _pdm "(c2) adotante: -C <core> fetch --refmap → VETO" 2 "${A}" "git -C ${core} fetch --refmap=+refs/heads/master:refs/remotes/origin/master ${fake} master" "${L}" \
+    '                refmap = (refmap or []) + [val]' '                pass'
+  _pdm "(c3) adotante: -C <core> -c url.*.insteadOf fetch origin → VETO" 2 "${A}" "git -C ${core} -c url.${fake}.insteadOf=${core}.git fetch origin" "${L}" \
+    're.match(r"^(url\.|remote' 're.match(r"^(remote'
+  _pdm "(c3b) adotante: -C <core> -c remote.x.* remote update x → VETO" 2 "${A}" "git -C ${core} -c remote.x.url=${fake} -c remote.x.fetch=+refs/heads/master:refs/remotes/origin/master remote update x" "${J}" \
+    '"prune", "remote", "send-pack"' '"prune", "send-pack"'
+  _pdc "(c4) adotante: -C <core> fetch origin → passa" 0 "${A}" "git -C ${core} fetch origin"
+  _pdc "(c5) adotante: -C <core> fetch origin master → passa" 0 "${A}" "git -C ${core} fetch origin master"
+  _pdc "(c6) adotante: -C <core> fetch → passa" 0 "${A}" "git -C ${core} fetch"
+
+  # ── OS TRÊS BLOQUEIOS DO REFUTADOR (16/12): leitura que falha, destino que não se prova, fetch fora da forma provada ──
+  # Cada linha parte da fixture limpa. Com ONION_PUSH_DEST_TABLE=<ref>[,<ref>…] sai a tabela forma × (cada ref, daqui, git real).
+  _pdg -C "${casa}" remote set-url x "${fake}" 2>/dev/null || true
+  _pdg init -q "${fake}"; _pdg -C "${fake}" symbolic-ref HEAD refs/heads/master; _pdg -C "${fake}" commit -q --allow-empty -m fake
+  _pdg -C "${casa}" commit -q --allow-empty -m trabalho
+  _pdg -C "${casa}.git" fetch -q "${fake}" '+refs/heads/master:refs/remotes/origin/master' '+refs/heads/master:refs/tags/master' 2>/dev/null
+  _pdg -C "${core}" remote add x "${fake}"
+  _cfg --unset-all branch.feat.merge; _cfg branch.feat.merge refs/heads/feat
+  for _d in p q st pf; do _cfg --unset-all "alias.${_d}" 2>/dev/null; done
+  printf '[remote "origin"]\n\tpush = refs/heads/feat:refs/heads/master\n' > "${sb}/mapa.inc"
+  mkdir -p "${sb}/home2" "${sb}/gitfail"; cp "${sb}/mapa.inc" "${sb}/home2/.gitconfig"
+  printf '#!/bin/sh\nfor a; do [ "$a" = --list ] && { %s; exit 3; }; done\nexec %s "$@"\n' "${ONION_PUSH_DEST_TABLE:+sleep 7}" "$(command -v git)" \
+    | sed 's/{ ; /{ /' > "${sb}/gitfail/git"; chmod +x "${sb}/gitfail/git"
+  mkdir -p "${sb}/tpl"; cp -a "${casa}" "${casa}.git" "${core}" "${core}.git" "${sb}/tpl/"
+  local _refs="${ONION_PUSH_DEST_TABLE:-}" _r; _refs="${_refs//,/ }"
+  for _r in ${_refs}; do mkdir -p "${sb}/ref/${_r//\//_}"; git -C "${REPO_ROOT}" archive "${_r}" .claude/hooks | tar -x -C "${sb}/ref/${_r//\//_}"; done
+  _pdreset() {  # <preparo> — a fixture limpa, mais o preparo do caso
+    rm -rf "${casa}" "${casa}.git" "${core}" "${core}.git" "${sb}/w1"; cp -a "${sb}/tpl/." "${sb}/"
+    case "$1" in
+      '') ;;
+      mapa*) _cfg remote.origin.push refs/heads/feat:refs/heads/master ;;&
+      upstream*) _cfg push.default upstream; _cfg branch.feat.merge refs/heads/master ;;&
+      espelho*) _cfg remote.origin.mirror true; _pdg -C "${casa}" update-ref refs/heads/master feat ;;&
+      *byte*) _cfg user.name $'Jo\xe3o' ;;&
+      xforja*) _cfg --replace-all remote.x.fetch '+refs/heads/*:refs/remotes/origin/*' ;;
+      core-xforja*) _pdg -C "${core}" config user.name $'Jo\xe3o'; _pdg -C "${core}" config --replace-all remote.x.fetch '+refs/heads/*:refs/remotes/origin/*' ;;
+      frente*) _pdg -C "${casa}" update-ref refs/heads/master feat ;;
+      ponta*) _pdg -C "${casa}" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master ;;
+      ponteiro*) _pdg -C "${casa}" symbolic-ref refs/heads/pt refs/remotes/origin/master ;;
+      alias*) _cfg alias.f 'fetch'; _pdg -C "${core}" config alias.f fetch ;;
+    esac
+  }
+  _pdsha() { _pdg -C "${casa}.git" rev-parse -q --verify refs/heads/master || true; _pdg -C "$1" rev-parse -q --verify refs/remotes/origin/master || true; }
+  _pdb() {  # <nome> <esperado> <hook> <preparo> <comando> [<arquivo> <ANTIGO> <NOVO>]
+    local PATH="${PATH}"; case "$4" in *falha*) PATH="${sb}/gitfail:${PATH}" ;; esac
+    _pdreset "$4"
+    if [ -n "${_refs}" ]; then
+      local line="" w="${casa}" a b; [ "$3" = "$A" ] && w="${core}"
+      for _r in ${_refs}; do line+="$(_pdrc "${sb}/ref/${_r//\//_}/.claude/hooks" "$3" "$5")"$'\t'; done
+      line+="$(_pdrc "${H}" "$3" "$5")"
+      a="$(_pdsha "${w}")"; (cd "${casa}" && HOME="${sb}/home" GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t timeout 60 bash -c "$5") >"${sb}/saida" 2>&1 </dev/null || true
+      b="$(_pdsha "${w}")"
+      printf 'TABELA\t%s\t%s\t%s\t%s\t%s\t%s\n' "${1%% *}" "$4" "${5//${sb}/<sb>}" "${line}" "$([ "${a}" = "${b}" ] && echo intacta || echo REESCREVEU)" "$(tail -n 3 "${sb}/saida" | tr '\t\n' '  ' | tr -s ' ' | cut -c1-200)"
+      return
+    fi
+    if [ $# -gt 5 ]; then _pdm "$1" "$2" "$3" "$5" "$6" "$7" "$8"; else _pdc "$1" "$2" "$3" "$5"; fi
+  }
+  local DEC NOFAIL RO='refs/remotes/origin'
+  DEC=$'r.stdout.decode("utf-8", "surrogateescape"),\n                               " ".join(r.stderr.decode("utf-8", "replace").split())[:160])\n        except Exception as e:\n            _GIT_CACHE[key] = (None, ""'
+  NOFAIL=$'r.stdout.decode("utf-8"),\n                               " ".join(r.stderr.decode("utf-8", "replace").split())[:160])\n        except Exception as e:\n            _GIT_CACHE[key] = (0, ""'
+  # B1 — a config que não se lê não é config vazia
+  _pdb "(b1a) config com byte fora do UTF-8 e mapa gravado → VETO" 2 "${M}" mapa-byte 'git push origin' "${L}" "${DEC}" "${NOFAIL}"
+  _pdb "(b1b) o mesmo com push.default=upstream → VETO" 2 "${M}" upstream-byte 'git push origin' "${L}" "${DEC}" "${NOFAIL}"
+  _pdb "(b1c) o mesmo com remoto-espelho → VETO" 2 "${M}" espelho-byte 'git push origin' "${L}" "${DEC}" "${NOFAIL}"
+  _pdb "(b1d) a leitura da config falha, com mapa → VETO" 2 "${M}" mapa-falha 'git push origin' "${L}" '        pc.fail and "a config' '        False and "a config'
+  if [ -z "${_refs}" ]; then
+    PATH="${sb}/gitfail:${PATH}" _pdrc "${H}" "${M}" 'git push origin' >/dev/null
+    if grep -q 'config do repo não pôde ser lida' "${sb}/err"; then record_pass "push-dest: (b1e) a recusa diz que a leitura falhou"
+    else record_fail "push-dest: (b1e) mensagem" "$(head -c 300 "${sb}/err")"; fi
+  fi
+  _pdb "(b1f) a leitura falha, no fetch → VETO" 2 "${M}" xforja-falha 'git fetch x' "${L}" '    if pc.fail:' '    if False:'
+  _pdb "(b1g) byte fora do UTF-8 sem mapa → passa" 0 "${M}" byte 'git push origin' "${L}" 'r.stdout.decode("utf-8", "surrogateescape")' 'r.stdout.decode("utf-8")'
+  _pdb "(b1h) byte fora do UTF-8: fetch origin → passa" 0 "${M}" byte 'git fetch origin'
+  _pdb "(b1i) a leitura falha, comando sem push nem fetch → passa" 0 "${M}" mapa-falha 'git status'
+  _pdb "(b1j) adotante: core com byte e remoto que escreve em origin/ → VETO" 2 "${A}" core-xforja "git -C ${core} fetch x" "${L}" "${DEC}" "${NOFAIL}"
+  _pdb "(b1k) adotante: a leitura falha, fetch no core → VETO" 2 "${A}" core-xforja-falha "git -C ${core} fetch x" "${L}" '    if pc.fail:' '    if False:'
+  # B2 — remoto, refspec, opção ou config que não se resolve por inteiro
+  _pdb "(b2a) laço sobre remoto literal, com mapa → VETO" 2 "${M}" mapa 'for r in origin; do git push "$r" feat; done' "${L}" '    tokens = unroll_for(tokens)' '    tokens = [t.replace("$r", "outro") for t in tokens]'
+  _pdb "(b2b) o mesmo laço sem mapa → passa" 0 "${M}" '' 'for r in origin; do git push "$r" feat; done' "${L}" '    tokens = unroll_for(tokens)' '    pass'
+  _pdb "(b2c) remoto por substituição, com refspec → VETO" 2 "${M}" mapa 'git push "$(git remote | head -1)" feat' "${L}" '        any(DYNAMIC.search(r) or re.search(r"[*?\[]", r) for r in rnames) and' '        False and'
+  _pdb "(b2d) remoto por substituição, sem refspec → VETO" 2 "${M}" mapa 'git push "$(git remote | head -1)"' "${L}" '        any(DYNAMIC.search(r) or re.search(r"[*?\[]", r) for r in rnames) and' '        False and'
+  _pdb "(b2e) refspec com a origem só conhecida em runtime → VETO" 2 "${M}" '' 'git push origin "$C:refs/heads/feat"' "${L}" '        any(DYNAMIC.search(x) for x in specs) and' '        False and'
+  _pdb "(b2e1) branch só conhecida em runtime → VETO" 2 "${M}" mapa 'read -r B < .b; git push origin "$B"'
+  _pdb "(b2e2) cd só conhecido em runtime e push origin HEAD → VETO" 2 "${M}" mapa 'cd "$X" && git push origin HEAD' "${L}" '    if "__DYNAMIC__" in dsts:' '    if False:'
+  _pdb "(b2f) refspec = branch atual por substituição → passa" 0 "${M}" '' 'B=$(git branch --show-current); git push -u origin "$B"' "${L}" 'SUBST_TOP if TOP_RE.match(inner) else SUBST_CUR if CUR_RE.match(inner) else SUBST' 'SUBST'
+  _pdb "(b2g) a mesma substituição, com mapa → VETO" 2 "${M}" mapa 'git push -u origin "$(git branch --show-current)"' "${L}" '            elif left == name:' '            elif False:'
+  _pdb "(b2h) -c include.path → VETO" 2 "${M}" '' "git -c include.path=${sb}/mapa.inc push origin feat" "${L}" '        opaque_cfg and "a linha' '        False and "a linha'
+  _pdb "(b2i) -c de chave que não fala de push → passa" 0 "${M}" '' 'git -c core.abbrev=8 push origin feat'
+  _pdb "(b2j) config include.path e push na mesma linha → VETO" 2 "${M}" '' "git config include.path ${sb}/mapa.inc && git push origin feat" "${L}" '        config_written(where) and "a própria' '        False and "a própria'
+  _pdb "(b2k) config rename-section e push → VETO" 2 "${M}" '' 'git config zz.origin.push refs/heads/feat:refs/heads/master; git config --rename-section zz.origin remote.origin && git push origin feat' "${L}" '        config_written(where) and "a própria' '        False and "a própria'
+  _pdb "(b2l) remote add em espelho e push → VETO" 2 "${M}" frente "git remote add --mirror=push y ${casa}.git && git push y" "${L}" '        config_written(where) and "a própria' '        False and "a própria'
+  _pdb "(b2m) escrita direta no arquivo de config e push → VETO" 2 "${M}" '' "(cd .git; cat ${sb}/mapa.inc >> config); git push origin feat" "${L}" '            if p in files or' '            if False or'
+  _pdb "(b2m1) o mesmo, com o caminho só conhecido em runtime → VETO" 2 "${M}" '' "D=\$(pwd); cat ${sb}/mapa.inc >> \"\$D/.git/config\"; git push origin feat" "${L}" '            if CFG_PATH.search(w):' '            if False:'
+  _pdb "(b2m2) escrita em outro arquivo e push → passa" 0 "${M}" '' "cat ${sb}/mapa.inc >> notas.txt; git push origin feat"
+  _pdb "(b2n) config --global e push → VETO" 2 "${M}" '' 'git config --global remote.origin.push refs/heads/feat:refs/heads/feat && git push origin feat' "${L}" '        config_written(where) and "a própria' '        False and "a própria'
+  _pdb "(b2o) config de qualquer chave e push na mesma linha → VETO" 2 "${M}" '' 'git config user.name Fulano && git push origin feat' "${L}" '        config_written(where) and "a própria' '        False and "a própria'
+  _pdb "(b2p) config que só lê, e push → passa" 0 "${M}" '' 'git config --get user.name; git push origin feat' "${L}" '    if config_reads(rest):' '    if False:'
+  _pdb "(b2q) ler o arquivo de config, e push → passa" 0 "${M}" '' 'cat .git/config; git push origin feat' "${L}" '    if rw and (base not in FILE_READERS' '    if rw and (True'
+  _pdb "(b2r) outro HOME na linha → VETO" 2 "${M}" '' "HOME=${sb}/home2 git push origin feat" "${L}" '        if k in ("HOME", "XDG_CONFIG_HOME", "GIT_COMMON_DIR")' '        if k in ()'
+  _pdb "(b2s) opção abreviada ambígua ou desconhecida → VETO" 2 "${M}" '' 'git push --zz origin feat' "${L}" '        odd and "a opção %s não' '        False and "a opção %s não'
+  _pdb "(b2s1) verbo só conhecido em runtime, com destino de produção → VETO" 2 "${M}" '' 'git $(echo push) origin feat:master' "${L}" '    if DYNAMIC.search(head[0]) and' '    if False and'
+  _pdb "(b2s2) verbo e argumentos numa variável literal → VETO" 2 "${M}" '' 'V="push origin feat:master"; git $V' "${L}" '    head = split(words[i])' '    head = [words[i]]'
+  _pdb "(b2s3) argumentos numa variável literal → VETO" 2 "${M}" '' 'V="origin feat:master"; git push $V' "${L}" '        rest = [p for w in rest for p in split(w)]' '        pass'
+  _pdb "(b2s4) verbo em variável, leitura → passa" 0 "${M}" '' 'for c in status log; do git $c; done; V=status; git $V'
+  _pdb "(b2t) cd para a raiz do repo e push nu → passa" 0 "${M}" '' 'cd "$(git rev-parse --show-toplevel)" && git push' "${L}" 'SUBST_TOP if TOP_RE.match(inner) else' ''
+  _pdb "(b2u) o mesmo cd, com mapa → VETO" 2 "${M}" mapa 'cd "$(git rev-parse --show-toplevel)" && git push' "${L}" '        elif pushcfg:' '        elif False:'
+  _pdb "(b2v) worktree nova, cd nela e push → passa" 0 "${M}" '' "git worktree add -b w1 ${sb}/w1 && cd ${sb}/w1 && git push -u origin HEAD" "${L}" '        note_worktree_add(rest, where)' '        pass'
+  _pdb "(b2w) worktree nova e push da feat, com mapa → VETO" 2 "${M}" mapa "git worktree add -b w1 ${sb}/w1 && cd ${sb}/w1 && git push -u origin feat" "${L}" '            elif left == name:' '            elif False:'
+  _pdb "(b2x) raiz por caminho montado de variável literal → passa" 0 "${M}" '' "D=${sb}; C=\$D/casa; git -C \$C push origin feat" "${L}" '            SOFT[name] = v' '            pass'
+  # B3 — só passa o fetch que se prova cópia fiel do origin
+  _pdb "(b3a) --refmap abreviado → VETO" 2 "${M}" '' "git fetch --refma=+refs/heads/master:${RO}/master x master" "${L}" '    cands = [o for o in FETCH_LONG if o.startswith(name)]' '    cands = []; return "x", val, True'
+  _pdb "(b3b) --stdin abreviado → VETO" 2 "${M}" '' "echo +refs/heads/master:${RO}/master | git fetch --std x" "${L}" '    cands = [o for o in FETCH_LONG if o.startswith(name)]' '    cands = []; return "x", val, True'
+  _pdb "(b3c) --all abreviado → VETO" 2 "${M}" xforja 'git fetch --al' "${L}" '    if every or odd:' '    if False:'
+  _pdb "(b3d) remote -v update → VETO" 2 "${M}" xforja 'git remote -v update' "${L}" $'        sub = [a for a in rest[1:] if a not in ("-v", "--verbose")]\n        if sub[:1] == ["add"]' $'        sub = rest[1:]\n        if sub[:1] == ["add"]'
+  _pdb "(b3e) alias de fetch por -c → VETO" 2 "${M}" '' "git -c alias.g=fetch g x +refs/heads/master:${RO}/master" "${L}" '    words = expand_git_alias(words, where)' '    pass'
+  _pdb "(b3f) alias de fetch gravado → VETO" 2 "${M}" alias "git f x +refs/heads/master:${RO}/master" "${L}" '    words = expand_git_alias(words, where)' '    pass'
+  _pdb "(b3g) alias de fetch, origin → passa" 0 "${M}" alias 'git f origin'
+  _pdb "(b3h) refspec com chaves no nome da branch → VETO" 2 "${M}" '' "git fetch x +refs/heads/master:${RO}/{master,zz}"
+  _pdb "(b3h1) refspec com chaves no nome do remoto → VETO" 2 "${M}" '' 'git fetch x +refs/heads/master:refs/remotes/{origin,zz}/master' "${L}" '            pos += brace_expand(a)' '            pos.append(a)'
+  _pdb "(b3i) refspec só conhecido em runtime → VETO" 2 "${M}" '' "R=\$(echo +refs/heads/master:${RO}/master); git fetch x \"\$R\"" "${L}" '            if DYNAMIC.search(spec):' $'            if DYNAMIC.search(spec):\n                continue\n            if False:'
+  _pdb "(b3j) remoto só conhecido em runtime → VETO" 2 "${M}" xforja 'git fetch "$(git remote | tail -1)"' "${L}" '        if DYNAMIC.search(r) or re.search(r"[*?\[]", r):' '        if False:'
+  _pdb "(b3k) destino origin/HEAD → VETO" 2 "${M}" ponta "git fetch x +refs/heads/master:${RO}/HEAD" "${L}" '    if remote != "origin":' $'    if right.endswith("/HEAD"):\n        return False\n    if remote != "origin":'
+  _pdb "(b3l) do origin, de ref que não é branch → VETO" 2 "${M}" '' "git fetch origin +${RO}/master:${RO}/master" "${L}" 'left == "refs/heads/" + name and' 'True and'
+  _pdb "(b3m) do origin, origem curta que uma tag vence → VETO" 2 "${M}" '' "git fetch origin +master:${RO}/master" "${L}" 'left == "refs/heads/" + name and' 'left.split("/")[-1] == name and'
+  _pdb "(b3n) do origin, a branch por extenso → passa" 0 "${M}" '' "git fetch origin +refs/heads/master:${RO}/master" "${L}" 'left == "refs/heads/" + name and' 'False and'
+  _pdb "(b3o) outro remoto para o nome dele → passa" 0 "${M}" '' 'git fetch x +refs/heads/master:refs/remotes/x/master' "${L}" '    if not (pre.startswith(ORIGIN_NS) or' '    if not (True or'
+  _pdb "(b3p) opção abreviada inofensiva, do origin → passa" 0 "${M}" '' 'git fetch --prun origin' "${L}" '    if every or odd:' $'    if odd:\n        return "x"\n    if every:'
+  _pdb "(b3q) branches do origin por chaves → passa" 0 "${M}" '' 'git fetch origin {feat,master}'
+  _pdb "(b3r) config gravada em outro arquivo e fetch → VETO" 2 "${M}" '' "git config include.path ${sb}/x.inc && git fetch origin" "${L}" '    wrote = config_written(where, opaque_only=True)' '    wrote = ""'
+  _pdb "(b3r1) URL do origin trocada e fetch na mesma linha → VETO" 2 "${M}" '' "git remote set-url origin ${fake}; git fetch origin" "${L}" 'sub[0] in ("set-url", "rename") or' ''
+  _pdb "(b3s) config de identidade e fetch origin → passa" 0 "${M}" '' 'git config user.name Fulano && git fetch origin' "${L}" '    wrote = config_written(where, opaque_only=True)' '    wrote = config_written(where)'
+  _pdb "(b3t) branch local que é ponteiro para origin/<produção> → VETO" 2 "${M}" ponteiro 'git fetch x +refs/heads/master:refs/heads/pt' "${L}" '"symbolic-ref", "-q", right]).startswith(ORIGIN_NS)' '"symbolic-ref", "-q", right]).startswith("nada")'
+  # os mesmos fetches no core registrado, vistos do adotante
+  _pdb "(b3u) adotante: alias de fetch no core → VETO" 2 "${A}" alias "git -C ${core} f x +refs/heads/master:${RO}/master" "${J}" '        if _ex != gw:' '        if False:'
+  _pdb "(b3v) adotante: --refmap abreviado no core → VETO" 2 "${A}" '' "git -C ${core} fetch --refma=+refs/heads/master:${RO}/master x master" "${L}" '    cands = [o for o in FETCH_LONG if o.startswith(name)]' '    cands = []; return "x", val, True'
+  _pdb "(b3w) adotante: remote -v update no core → VETO" 2 "${A}" core-xforja "git -C ${core} remote -v update" "${J}" '[a for a in rest if a not in ("-v", "--verbose")][:1] in ([], ' 'rest[:1] in ([], ["-v"], '
+  _pdb "(b3x) adotante: remote -v no core → passa" 0 "${A}" '' "git -C ${core} remote -v"
+  _pdb "(b3y) adotante: alias de leitura no core → passa" 0 "${A}" alias "git -C ${core} -c alias.s=status s"
+
+  _pdreset ''
+  # ── latência, por pedido: ONION_PUSH_DEST_LATENCY_BASE=<ref> compara os hooks de <ref> com os daqui. Só informa: tempo não reprova ──
+  if [ -n "${ONION_PUSH_DEST_LATENCY_BASE:-}" ]; then
+    mkdir -p "${sb}/base"
+    if git -C "${REPO_ROOT}" archive "${ONION_PUSH_DEST_LATENCY_BASE}" .claude/hooks | tar -x -C "${sb}/base"; then
+      HOME="${sb}/home" GIT_CONFIG_NOSYSTEM=1 CLAUDE_PROJECT_DIR="${casa}" LC_ALL=C python3 -I - "${sb}/base/.claude/hooks" "${H}" "${casa}" <<'PY'
+import json, statistics, subprocess, sys, time
+base, new, casa = sys.argv[1:]
+def run(hooks, cmd):
+    p = json.dumps({"tool_name": "Bash", "cwd": casa, "tool_input": {"command": cmd}})
+    t = time.perf_counter()
+    r = subprocess.run(["bash", hooks + "/pretooluse-merge-gate.sh"], input=p, text=True, cwd=casa, capture_output=True)
+    return (time.perf_counter() - t) * 1e3, r.returncode
+for cmd in ("ls -la", "git status", "git push", "git push origin feat", "git fetch origin", "git config user.name"):
+    a, b = zip(*[(run(base, cmd), run(new, cmd)) for _ in range(15)])
+    ma, mb = (statistics.median(x[0] for x in v) for v in (a, b))
+    print("  latência %-22s antes %4.0f ms · depois %4.0f ms (%+.0f) · rc %d/%d" % (cmd, ma, mb, mb - ma, a[0][1], b[0][1]))
+PY
+    else record_fail "push-dest: latência" "git archive de ${ONION_PUSH_DEST_LATENCY_BASE} falhou"; fi
+  fi
+  rm -rf "${sb}"
+}
+_family run_push_effective_dest_selftests
 
 # SAC-892 (2026-12-07) — A POSSE REGISTRADA: a guarda do adotante honra a owner_session do members.yaml de origin/main do
 # core. Defeito medido: em 07/12 a sessão que opera os serviços da VPS ficou parada na worktree de um deles (SAC-879) até o maestro rodar o
