@@ -28,6 +28,9 @@
 #   onion-attach                       lista as sessões: nome, onde está, se está viva e o comando exato para entrar
 #   onion-attach <nome> [--dry-run]    entra (ou reabre) a sessão; --dry-run só diz o que faria
 #   onion-attach <nome> --resume <id>  reabre aquela conversa (a escolha depois de um «ambíguo»)
+#   onion-attach <nome> --dir <pasta>  onde está o repo, se não for na pasta do usuário logado: a pasta do repo ou a que o
+#                                      contém (--dir ~/projetos acha ~/projetos/<nome>). Só pesa na REABERTURA: escolhe
+#                                      a conversa nascida ali. Pedido do maestro, 2026-12-16.
 #   onion-attach <nome> --mode <modo>  o modo de permissão da REABERTURA (padrão bypassPermissions; ONION_ATTACH_MODE
 #                                      troca o padrão; `--mode default` volta aos diálogos). Sessão VIVA não muda de
 #                                      modo (o processo é o mesmo; o --mode digitado é avisado). Ordem do maestro, 2026-12-07
@@ -65,7 +68,7 @@ AMBIG_SECS="${ONION_ATTACH_AMBIG_SECS:-120}"
 say() { printf '%s\n' "$*"; }
 die() { printf 'onion-attach: %s\n' "$1" >&2; exit "${2:-2}"; }
 
-NAME="" DRY=0 RESUME="" INSTALL=0 INSTALL_TMUX=0 CHECK=0
+NAME="" DRY=0 RESUME="" DIR_ARG="" INSTALL=0 INSTALL_TMUX=0 CHECK=0
 # o modo da reabertura: bypassPermissions por padrão (ordem do maestro, D_ONION_ATTACH_DEFAULT_BYPASS_1207, card SAC-927).
 # O veto de hook (exit 2) segue valendo nesse modo, mas é camada de conformidade, não fronteira de segurança (o deny não
 # segura toda forma de comando em bypass): .claude/commands/common/prompts/guard-doctrine.md.
@@ -79,6 +82,7 @@ while [ $# -gt 0 ]; do
     --install-tmux) INSTALL_TMUX=1 ;;
     --check) CHECK=1 ;;
     --resume) shift; RESUME="${1:-}"; [ -n "${RESUME}" ] || die "--resume pede o id da conversa" ;;
+    --dir) shift; DIR_ARG="${1:-}"; [ -n "${DIR_ARG}" ] || die "--dir pede a pasta" ;;
     -h|--help) sed -n '/^# Uso:/,/^# Saída/p' "${SELF}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die "opção desconhecida: $1" ;;
     *) [ -z "${NAME}" ] || die "um nome por vez (veio «${NAME}» e «$1»)"; NAME="$1" ;;
@@ -99,6 +103,12 @@ check_mode() {
 warn_live_mode() { [ "${MODE_SRC}" != "--mode" ] || say "onion-attach: ⚠️ «${NAME}» está viva: --mode ${MODE} não se aplica (o modo é o do processo que já roda). Para outro modo: /exit nela e onion-attach ${NAME} --mode ${MODE}." >&2; }
 [ -z "${RESUME}" ] || [[ "${RESUME}" =~ ^[A-Za-z0-9][A-Za-z0-9-]{7,63}$ ]] || die "id inválido: «${RESUME}»"
 [ -z "${RESUME}" ] || [ -n "${NAME}" ] || die "--resume pede o nome da sessão junto"
+[ -z "${DIR_ARG}" ] || [ -n "${NAME}" ] || die "--dir pede o nome da sessão junto"
+# a pasta do repo, ou a que o contém (a mesma regra do session-open.sh), no caminho canônico
+if [ -n "${DIR_ARG}" ]; then
+  if [ ! -e "${DIR_ARG}/.git" ] && [ -e "${DIR_ARG}/${NAME}/.git" ]; then DIR_ARG="${DIR_ARG}/${NAME}"; fi
+  DIR_ARG="$(realpath -m -- "${DIR_ARG}")"
+fi
 [ "${INSTALL}" -eq 0 ] || [ "${INSTALL_TMUX}" -eq 0 ] || die "--install e --install-tmux se rodam um de cada vez"
 [ "${CHECK}" -eq 0 ] || [ "${INSTALL_TMUX}" -eq 1 ] || die "--check só vale com --install-tmux"
 
@@ -290,7 +300,11 @@ if [ -n "${RESUME}" ]; then
   [ "${rt}" = "${NAME}" ] || say "onion-attach: ⚠️ a conversa ${RESUME} tem o título «${rt}», não «${NAME}»: confira o id; ela reabre com o nome «${NAME}»." >&2
 else
   rows="$(bash "${TRANSCRIPT}" by-title "${NAME}" --projects "${PROJECTS_DIR}")"; rc=$?
-  [ "${rc}" -ne 1 ] || die "«${NAME}» não está viva (tmux nem fundo nativo) e não achei conversa com esse título em ${PROJECTS_DIR}. Para abrir uma NOVA: bash ${SESSION_OPEN} ${NAME} --new" 5
+  # com --dir, só as conversas nascidas naquela pasta contam
+  if [ "${rc}" -eq 0 ] && [ -n "${DIR_ARG}" ]; then
+    rows="$(D="${DIR_ARG}" awk -F'\t' '$3 == ENVIRON["D"]' <<< "${rows}")"; [ -n "${rows}" ] || rc=1
+  fi
+  [ "${rc}" -ne 1 ] || die "«${NAME}» não está viva (tmux nem fundo nativo) e não achei conversa com esse título em ${PROJECTS_DIR}${DIR_ARG:+, nascida em ${DIR_ARG}}. Para abrir uma NOVA: bash ${SESSION_OPEN} ${NAME} --new$([ -z "${DIR_ARG}" ] || printf ' --dir %q' "${DIR_ARG}")" 5
   [ "${rc}" -eq 0 ] || die "o leitor de transcript falhou (rc ${rc})" 2
   row="$(head -1 <<< "${rows}")"
   n="$(wc -l <<< "${rows}")"
@@ -309,6 +323,7 @@ else
   fi
 fi
 IFS=$'\t' read -r m id d _p last _t <<< "${row}"
+[ -z "${DIR_ARG}" ] || d="${DIR_ARG}"
 [ "${d}" != "-" ] || die "a conversa ${id} não grava a pasta onde nasceu: reabra à mão com bash ${SESSION_OPEN} ${NAME} --resume ${id} --dir <pasta>" 5
 say "onion-attach: «${NAME}» está fechada; a conversa é a ${id} ($(fmt_date "${m}")), nascida em ${d}."
 if [ -z "${RESUME}" ] && [ "$(wc -l <<< "${rows}")" -gt 1 ]; then

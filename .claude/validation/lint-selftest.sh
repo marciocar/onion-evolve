@@ -75556,6 +75556,29 @@ SO_TMUX
     [ "${r%%$'\t'*}" = 5 ] && grep -qF 'Nunca --continue' <<< "${r}" && [ "${r2%%$'\t'*}" = 0 ] && grep -qF "'${sb}/claude --name nohist'" <<< "${r2}"; }
   _so_case "(m) sem sessão com o nome: recusa rc 5 sem --new; com --new abre nova" _so_m \
     '[ "${NEW}" -eq 1 ] || die "não achei sessão' 'true || die "não achei sessão'
+  # (hu) OUTRA MÁQUINA (maestro, 2026-12-16): o registro diz /home/<quem o escreveu>/<repo>; vale a pasta do usuário logado
+  sed -E "s#${HM}/myrepo#/home/quem-escreveu/myrepo#; s#${HM}/repoA#/Users/quem-escreveu/repoA#" "${sb}/members.yaml" > "${sb}/members-hu.yaml"
+  _so_hu() { local r r2; r="$(SO_TSESS="" SO_MEMBERS="${sb}/members-hu.yaml" _so_run "$1" myrepo --dry-run)"; r2="$(SO_TSESS="" SO_MEMBERS="${sb}/members-hu.yaml" _so_run "$1" repoA --dry-run)"
+    SO_WHY="$(tr '\t' ' ' <<< "${r} || ${r2}")"
+    grep -q '/home/quem-escreveu/myrepo' "${sb}/members-hu.yaml" && grep -q '/Users/quem-escreveu/repoA' "${sb}/members-hu.yaml" \
+      && [ "${r%%$'\t'*}" = 0 ] && grep -qF -- "-c ${HM}/myrepo " <<< "${r}" && [ "${r2%%$'\t'*}" = 0 ] && grep -qF -- "-c ${HM}/repoA " <<< "${r2}"; }
+  _so_case_own "(hu) registro escrito por outro usuário: abre na pasta do usuário logado" _so_hu \
+    'mt="$(_own_members_tsv <<< "${OWN_REG}" | _own_rehome)"' 'mt="$(_own_members_tsv <<< "${OWN_REG}")"'
+  # (hu2) caminho fora de pasta de usuário não se traduz, e a pasta que já é a do usuário não dobra
+  printf 'members:\n  - id: m-opt\n    kind: adopter\n    owner_session: opt\n    remote: onion-bancada/opt\n    local_path: /opt/quem/opt\n  - id: m-eu\n    kind: adopter\n    owner_session: eu\n    remote: onion-bancada/eu\n    local_path: /home/aqui/sub/eu\n' > "${sb}/members-hu2.yaml"
+  _so_hu2() { local r; r="$(bash "${SO_OWN:-${own}}" list --members "${sb}/members-hu2.yaml" --private "${sb}/sem-lista.tsv" --home /home/aqui/sub 2>&1)"; SO_WHY="$(tr '\t\n' ' |' <<< "${r}")"
+    grep -qF $'\t/opt/quem/opt\t' <<< "${r}" && grep -qF $'\t/home/aqui/sub/eu\t' <<< "${r}"; }
+  _so_case_own "(hu2) fora de pasta de usuário, ou já na minha: o caminho não muda" _so_hu2 \
+    'index($5, h "/") != 1 && ' ''
+  # (dir) --dir sem --resume: a pasta do repo, ou a que o contém, vence o registro
+  mkdir -p "${HM}/proj/myrepo" && git init -q -b main "${HM}/proj/myrepo" >/dev/null 2>&1
+  _so_dir() { local r r2; r="$(SO_TSESS="" _so_run "$1" myrepo --new --dir "${HM}/proj/myrepo" --dry-run)"; r2="$(SO_TSESS="" _so_run "$1" myrepo --new --dir "${HM}/proj" --dry-run)"
+    SO_WHY="$(tr '\t' ' ' <<< "${r} || ${r2}")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -qF -- "-c ${HM}/proj/myrepo " <<< "${r}" && [ "${r2%%$'\t'*}" = 0 ] && grep -qF -- "-c ${HM}/proj/myrepo " <<< "${r2}"; }
+  _so_case "(dir) --dir sem --resume: a pasta do repo ou a que o contém" _so_dir \
+    'printf '\''%s'\'' "${DIR_ARG}/$1"; else' 'printf '\''%s'\'' "${DIR_ARG}"; else'
+  _so_case "(dir2) --dir sem --resume vence a pasta do registro" _so_dir \
+    'if [ -n "${RESUME}" ] || [ -n "${DIR_ARG}" ]; then loc=' 'if [ -n "${RESUME}" ]; then loc='
   # (p) --continue é recusado com o porquê (retomada só por id)
   _so_p() { local r; r="$(_so_run "$1" myrepo --continue --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 2 ] && grep -qF 'sempre por id exato' <<< "${r}"; }
@@ -76165,6 +76188,21 @@ OA_TMUX
     [ "${r%%$'\t'*}" = 0 ] && grep -qxF -- '-L srvB attach -t =alpha' "${sb}/tlog" && ! grep -q 'switch-client' "${sb}/tlog"; }
   _oa_case "(a) servidor certo: anexa no servidor onde a sessão está (-L srvB)" _oa_a \
     'run "${TMUX_BIN}" -L "${srv}" attach -t "=${NAME}"' 'run "${TMUX_BIN}" attach -t "=${NAME}"'
+  # (dir) --dir escolhe a conversa nascida naquela pasta (eps tem duas, em pastas diferentes), e aceita a que a contém
+  mkdir -p "${HM}/proj/eps/.git"; _oa_tr "${HM}/proj/eps" 30000000-e3 eps "$((NOW - 172800))"
+  _oa_dir() { local r r2; r="$(_oa_run "$1" eps --dir "${HM}/repoE2")"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|solog=$(tr '\n' '|' < "${sb}/solog")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -qF -- "eps --resume 30000000-e2 --dir ${HM}/repoE2" "${sb}/solog" || return 1
+    r2="$(_oa_run "$1" eps --dir "${HM}/proj")"; OA_WHY="${OA_WHY} || $(tr '\t' ' ' <<< "${r2}")|solog=$(tr '\n' '|' < "${sb}/solog")"
+    [ "${r2%%$'\t'*}" = 0 ] && grep -qF -- "eps --resume 30000000-e3 --dir ${HM}/proj/eps" "${sb}/solog"; }
+  _oa_case "(dir) --dir: a conversa nascida naquela pasta, sem ambiguidade" _oa_dir \
+    "awk -F'\\t' '\$3 == ENVIRON[\"D\"]'" "awk -F'\\t' '1'"
+  _oa_case "(dir2) --dir com a pasta que contém o repo" _oa_dir \
+    'then DIR_ARG="${DIR_ARG}/${NAME}"; fi' 'then :; fi'
+  # (dir3) sem conversa naquela pasta: a dica de sessão NOVA leva o --dir
+  _oa_dir3() { local r; r="$(_oa_run "$1" eps --dir "${HM}/repoZ")"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 5 ] && grep -qF -- "eps --new --dir ${HM}/repoZ" <<< "${r}" && [ ! -s "${sb}/solog" ]; }
+  _oa_case "(dir3) sem conversa naquela pasta: a dica de nova leva o --dir" _oa_dir3 \
+    "|| printf ' --dir %q' \"\${DIR_ARG}\"" "|| printf ''"
   # (b) dentro do MESMO servidor tmux: switch-client, nunca attach aninhado
   _oa_b() { local r; r="$(OA_TMUX="${sb}/sock/srvB,4242,0" _oa_run "$1" alpha)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|tlog=$(tr '\n' '|' < "${sb}/tlog")"
     [ "${r%%$'\t'*}" = 0 ] && grep -qxF -- '-L srvB switch-client -t =alpha' "${sb}/tlog" && ! grep -q ' attach ' "${sb}/tlog"; }
