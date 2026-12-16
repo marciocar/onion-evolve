@@ -192,6 +192,7 @@ nodes:
     provenance:
       source: "maestro, digitado na sessão do core"
       locator: "prompt do maestro, 2026-12-16"
+      method: "testimony: ordem do maestro, digitada em 16/12"
 edges:
   - from: D_ONION_ATTACH_ONE_ENTRY_1125
     to: E_OAT_TWO_TMUX_KINDS_AND_NATIVE_BG_1125
