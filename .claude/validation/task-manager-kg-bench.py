@@ -205,6 +205,36 @@ def c_roundtrip(tm):
     return must_ok(root)
 
 
+def c_numtext(tm):
+    """Texto com forma de número do YAML 1.2 (KG-3): título/rótulo, comentário, autor, projeto e descrição voltam texto no
+    leitor do contrato; id, datas e prioridade seguem como eram. O adapter relê pelo 1.1 e não vê a troca: quem julga é o
+    kg_validate."""
+    for v in ("1234567890e12345", "0123456789012389", "1234567890123456", "12e3"):
+        root = new_root()
+        rc, _, err = run(tm, root, "item.create", "--title", v, "--project", v, "--priority", "2")
+        if rc != 0:
+            return f"item.create com título {v} saiu rc {rc}: {err[-120:]}"
+        for a in (["comment.add", "KG-1", v, "--by", v], ["item.update", "KG-1", "--title", v, "--description", v]):
+            rc, _, err = run(tm, root, *a)
+            if rc != 0:
+                return f"{a[0]} com {v} saiu rc {rc}: {err[-120:]}"
+        text = kg_store.VersionedStore(root).read("cards/kg-1.kg.yaml")
+        node = next(n for n in kg_validate.parse_v1(text)[0]["nodes"] if n["id"] == "KG_1")
+        xt = node["x_task"]
+        got = [node["label"], node["narrative"], xt["project"], xt["comments"][0]["body"], xt["comments"][0]["by"]]
+        if got != [v] * 5:
+            return f"{v} lido pelo contrato como {got!r}"
+        if "- id: KG_1\n" not in text or f"created_at: '{xt['created_at']}'" not in text or xt["priority"] != 2:
+            return f"id, data ou prioridade mudou de forma com {v}"
+        rc, out, err = run(tm, root, "item.read", "KG-1")
+        if rc != 0 or out["title"] != v or out["comments"][0]["body"] != v or out["project"]["name"] != v:
+            return f"item.read com {v}: rc {rc} {err[:100]}"
+        why = must_ok(root)
+        if why:
+            return why
+    return None
+
+
 def c_transition(tm):
     root = new_root()
     run(tm, root, "item.create", "--title", "T")
@@ -600,6 +630,7 @@ def c_novendor(tm):
 CASES = [
     ("create", "item.create grava o card no grafo, lido por fora do adapter, e o armazém passa no contrato e no gate", c_create),
     ("roundtrip", "ida e volta sem perda: create + comment.add voltam iguais no item.read, no item.list e no grafo", c_roundtrip),
+    ("numtext", "título, comentário, autor, projeto e descrição com forma de número voltam texto no leitor do contrato", c_numtext),
     ("transition", "status.transition grava estado, status do contrato e histórico; estado desconhecido sai rc 2", c_transition),
     ("conflict", "sha velho no --expected-sha256 dá conflito rc 1 e nada é gravado", c_conflict),
     ("list", "item.list filtra por state.type, ordena do mais novo e marca truncated no --limit", c_list_filter),
@@ -670,10 +701,13 @@ MUTANTS = [
     ('        print("\\n".join(CAPABILITIES))', '        print("\\n".join(CAPABILITIES + ["item.archive"]))', "parity"),
     ('               "edges": [{"from": nid, "to": f"{nid}_BOARD", "edge_type": "TRACES_TO"}]}',
      '               "edges": []}', "create"),
+    ('Dumper=yaml_text.TextSafeDumper', 'Dumper=yaml.SafeDumper', "numtext"),
+    # aspas em tudo: o texto voltaria texto, mas o id e a prioridade mudariam de forma
+    ('Dumper=yaml_text.TextSafeDumper', 'Dumper=yaml_text.TextSafeDumper, default_style="\'"', "numtext"),
     # SAC-1191: o armazém carrega depois do --capabilities. O defeito de volta (import no topo do módulo), a carga antes
     # do --capabilities e o verbo real sem carga mordem o (novendor).
-    ('kg_store = yaml = LOADER = None\n',
-     'kg_store = yaml = LOADER = None\nsys.path.insert(0, str(REPO / "vendor" / "kg-ssot" / "tools"))\nimport kg_store\n',
+    ('kg_store = yaml = yaml_text = LOADER = None\n',
+     'kg_store = yaml = yaml_text = LOADER = None\nsys.path.insert(0, str(REPO / "vendor" / "kg-ssot" / "tools"))\nimport kg_store\n',
      "novendor"),
     ('def main(argv):\n    if argv[:1] == ["--capabilities"]:',
      'def main(argv):\n    load_store()\n    if argv[:1] == ["--capabilities"]:', "novendor"),
@@ -689,6 +723,8 @@ def copy_tree(dst):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(tm, n))
     for n in ("kg.py", "kg.capabilities.tsv"):
         shutil.copy2(os.path.join(TM_DIR, "adapters", n), os.path.join(tm, "adapters", n))
+    os.makedirs(os.path.join(dst, ".claude", "utils", "kg"))
+    shutil.copy2(os.path.join(ROOT, ".claude", "utils", "kg", "yaml_text.py"), os.path.join(dst, ".claude", "utils", "kg"))
     os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
     os.symlink(VENDOR, os.path.join(dst, "vendor", "kg-ssot", "tools"))
     return tm

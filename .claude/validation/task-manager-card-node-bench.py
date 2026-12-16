@@ -80,6 +80,8 @@ def build_tree(dst, vendor=True):
     for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "quota-fallback.py", "card-node.py"):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(tm, n))
     shutil.copy2(os.path.join(TM_DIR, "adapters", "kg.py"), os.path.join(tm, "adapters", "kg.py"))
+    os.makedirs(os.path.join(dst, ".claude", "utils", "kg"))
+    shutil.copy2(os.path.join(ROOT, ".claude", "utils", "kg", "yaml_text.py"), os.path.join(dst, ".claude", "utils", "kg"))
     shutil.copy2(os.path.join(ROOT, ".claude", "validation", "baton-pulse.sh"), os.path.join(tm, PULSE))
     shutil.copy2(os.path.join(ROOT, ".claude", "validation", "task-manager-clickup-bench.py"), os.path.join(tm, "../clickup-bench.py"))
     with open(os.path.join(tm, "adapters", "linear.py"), "w", encoding="utf-8") as fh:

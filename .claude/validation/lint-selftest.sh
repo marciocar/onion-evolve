@@ -75635,7 +75635,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     a="$(ONION_DIARY_DIR="${d}" DIARY_GATES_DIR="${REPO_ROOT}/.claude/validation" DIARY_NOW="${NOW}" _bpr "$1" --quiet --last-sha 0000000000000000 --diary)"
     f="$(ls "${d}"/*/diary-*.kg.yaml 2>/dev/null | head -1)"
     BP_WHY="sha=${sha} · arquivo=${f:-nenhum} · $(grep -A2 'Diário de hora em hora' <<< "${a}" | tr '\n' '|' | head -c 300)"
-    [ -n "${sha}" ] && [ -n "${f}" ] && grep -q 'diário: gravado' <<< "${a}" && grep -q "pulse_state_sha: ${sha}" "${f}"; }
+    [ -n "${sha}" ] && [ -n "${f}" ] && grep -q 'diário: gravado' <<< "${a}" && grep -q "pulse_state_sha: '${sha}'" "${f}"; }
   _bpcase "(c2) --diary grava o nó do diário a partir do TSV do mesmo pulso" \
     ' _diary_section;' '' _bp_c2
   # (d) a fila vem SÓ de dono declarado: beta (citada na prosa de D_B, dona de D_D já done) fica sem fila; D_N sai sem sessão
@@ -82797,16 +82797,16 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(a, f"xd.update(fingerpr
   _db_o2() { _db_sha "$1" 1234567890123456 1234567890123456789012345678901234567890; }
   _db_o3() { _db_sha "$1" 0123456789012389 0000000000000000000000000000000000000e12; }
   _db_o4() { _db_sha "$1" abcdef0123456789 abcdef0123456789abcdef0123456789abcdef01; }
-  local dbo_old="D.add_representer(str, text_repr)"
-  _dbcase "(o1) sha em notação científica (estouraria em infinito) é gravado e lido como texto" "${dbo_old}" "pass" _db_o1
-  _dbcase "(o2) sha só de dígitos é lido como texto" "${dbo_old}" "D.add_representer(str, lambda d, s: d.represent_scalar('tag:yaml.org,2002:int' if s.isdigit() else 'tag:yaml.org,2002:str', s))" _db_o2
-  _dbcase "(o3) sha com zero à esquerda é lido como texto (antes: rc 0 e número, calado)" "${dbo_old}" "pass" _db_o3
-  _dbcase "(o4) sha comum sai entre aspas como os outros" "SHA_TEXT.fullmatch(s) or NUM_12.fullmatch(s)" "NUM_12.fullmatch(s)" _db_o4
+  local dbo_old="class D(yaml_text.TextSafeDumper):" dbo_plain="class D(yaml.SafeDumper):"
+  _dbcase "(o1) sha em notação científica (estouraria em infinito) é gravado e lido como texto" "${dbo_old}" "${dbo_plain}" _db_o1
+  _dbcase "(o2) sha só de dígitos é lido como texto" "${dbo_old}" "yaml_text.TextSafeDumper.add_representer(str, lambda d, s: d.represent_scalar('tag:yaml.org,2002:int' if s.isdigit() else 'tag:yaml.org,2002:str', s))"$'\n'"${dbo_old}" _db_o2
+  _dbcase "(o3) sha com zero à esquerda é lido como texto (antes: rc 0 e número, calado)" "${dbo_old}" "${dbo_plain}" _db_o3
+  _dbcase "(o4) sha comum sai entre aspas como os outros" "${dbo_old}" "yaml_text.SHA_TEXT = re.compile('(?!)')"$'\n'"${dbo_old}" _db_o4
   # (p) a classe, não só o sha: outro texto que o 1.2 leria como número (aqui, a chave da classe de CI) segue texto
   _db_p() { local o="${sb}/op.$RANDOM" r="${sb}/rp.$RANDOM" a; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" 12e3
     a="$(_db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml")"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
     grep -q '^rc=0$' <<< "${a}" && [ "$(_db_contract "${o}/diary-2026-12.kg.yaml" 'x["open_prs_by_ci"]')" = "{'12e3': 1}" ]; }
-  _dbcase "(p) texto curto com forma de número segue texto" "SHA_TEXT.fullmatch(s) or NUM_12.fullmatch(s)" "SHA_TEXT.fullmatch(s)" _db_p
+  _dbcase "(p) texto curto com forma de número segue texto" "${dbo_old}" "yaml_text.NUM_12 = re.compile('(?!)')"$'\n'"${dbo_old}" _db_p
   rm -rf "${sb}"
 }
 _family run_diary_beat_selftests

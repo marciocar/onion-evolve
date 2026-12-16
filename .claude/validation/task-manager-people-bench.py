@@ -909,6 +909,8 @@ def copy_tree(dst):
     for p in ("linear", "clickup", "kg"):
         for ext in (".py", ".capabilities.tsv"):
             shutil.copy2(os.path.join(TM_DIR, "adapters", p + ext), os.path.join(tm, "adapters", p + ext))
+    os.makedirs(os.path.join(dst, ".claude", "utils", "kg"))
+    shutil.copy2(os.path.join(ROOT, ".claude", "utils", "kg", "yaml_text.py"), os.path.join(dst, ".claude", "utils", "kg"))
     os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
     os.symlink(VENDOR, os.path.join(dst, "vendor", "kg-ssot", "tools"))
     return tm
