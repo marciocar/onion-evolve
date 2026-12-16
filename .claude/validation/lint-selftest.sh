@@ -62470,6 +62470,117 @@ PYMS
 }
 _family run_machine_slots_selftests
 
+# ── bench_tmp_root — A BANCADA NÃO DEIXA PASTA EM /tmp (SAC-1136) ───────────────────────────────────────────
+# Catraca da raiz temporária por execução: numa cópia da bancada com famílias sintéticas que vazam de propósito, o
+# TMPDIR isolado termina VAZIO no fim normal (a), morta por TERM no meio da família (b) e com o pai paralelo morto por
+# TERM e os workers no ar (c). Cada caso tem o seu mutante, e a (b) tem o dela para não ser eco da (a).
+run_bench_tmp_root_selftests() {
+  local sut="${SCRIPT_DIR}/lint-selftest.sh"
+  command -v python3 >/dev/null 2>&1 || { record_skip "bench-tmp-root: python3 ausente"; return 0; }
+  local d v; d="$(mktemp -d)"
+  # docs/ por link para o sandbox: nenhuma família sintética escreve nele, e a cópia inteira custaria 113 MB
+  cp -a "${SANDBOX}/.claude" "${d}/.claude"; cp -a "${SANDBOX}/CLAUDE.md" "${d}/CLAUDE.md"; ln -s "${SANDBOX}/docs" "${d}/docs"
+  python3 -I - "${sut}" "${d}/.claude/validation" <<'PYBTR' || { record_fail "bench-tmp-root: montagem" "a âncora da cura não está UMA vez na bancada: a raiz temporária sumiu ou mudou de forma"; return 0; }
+import sys, textwrap
+s = open(sys.argv[1], encoding="utf-8").read(); out = sys.argv[2]
+i = s.rindex('echo "=== Sumário do auto-teste de guardas ==="')
+k = s.rfind('if [ "${SELFTEST_LIST}" = "1" ]; then SUMMARY_PRINTED=1; exit 0; fi', 0, i)
+# recuadas de propósito: na coluna 0 o --list/--map/harness as leriam como famílias reais
+syn = textwrap.dedent(r'''
+    run_zz_leak_selftests() {
+      local m="${ZZ_MARK:?}" a b c
+      a="$(mktemp -d)"; b="$(TMPDIR=/tmp mktemp -d)"; c="$( (mktemp -d) )/filho"; mkdir -p "${c}/so-leitura/x"
+      chmod 500 "${c}/so-leitura"; printf '%s\n' "${a}" "${b}" "${c%/filho}" >> "${m}/paths"
+      record_pass "zz leak"
+    }
+    _family run_zz_leak_selftests
+    run_zz_hold1_selftests() {
+      local m="${ZZ_MARK:?}" a; a="$(mktemp -d)"; printf '%s\n' "${a}" >> "${m}/paths"; echo "$$" > "${m}/bench1.pid"
+      bash -c 'echo "$$" > "$1/child1.pid"; exec sleep 90' _ "${m}"
+      record_pass "zz hold1"
+    }
+    _family run_zz_hold1_selftests
+    run_zz_hold2_selftests() {
+      local m="${ZZ_MARK:?}" a; a="$(mktemp -d)"; printf '%s\n' "${a}" >> "${m}/paths"; echo "$$" > "${m}/bench2.pid"
+      bash -c 'echo "$$" > "$1/child2.pid"; exec sleep 90' _ "${m}"
+      record_pass "zz hold2"
+    }
+    _family run_zz_hold2_selftests
+''')
+base = s[:k] + syn + s[k:]
+# as âncoras vêm partidas em duas: inteiras, casariam com este próprio texto
+muts = {
+    "sut": None,
+    "noroot": ('if BENCH_TMPROOT="$(mktemp -d ' + '"${BENCH_TMPBASE}/onion-bench.XXXXXX")"; then', 'if false; then'),
+    "noliteral": ('  mktemp() { if [ "${TMPDIR:-}" ' + '= /tmp ]; then', '  mktemp() { if false; then'),
+    "normalonly": ('2>/dev/null || true; _bench_tmp_' + 'cleanup; }', '2>/dev/null || true; if [ "${SUMMARY_PRINTED}" = 1 ]; then _bench_tmp_cleanup; fi; }'),
+    "orphanworkers": ('  if [ "${BENCH_WORKERS_LIVE}" = 1 ]; ' + 'then', '  if false; then'),
+}
+for name, m in muts.items():
+    t = base
+    if m:
+        if t.count(m[0]) != 1: sys.exit(name + ": " + str(t.count(m[0])))
+        t = t.replace(*m)
+    open(f"{out}/btr-{name}.sh", "w", encoding="utf-8").write(t)
+PYBTR
+  local BTR_ISO BTR_M BTR_RC BTR_OUT BTR_LEFT
+  _btr_prep() { BTR_ISO="${d}/iso-$1"; BTR_M="${d}/mark-$1"; mkdir -p "${BTR_ISO}" "${BTR_M}"; : > "${BTR_M}/paths"; BTR_RC=0; BTR_OUT=""; }
+  # sobras = o que ficou no TMPDIR isolado + o que a família criou em qualquer outro lugar (o /tmp literal)
+  _btr_left() {
+    local p n; n="$(find "${BTR_ISO}" -mindepth 1 -maxdepth 1 | wc -l)"
+    while IFS= read -r p; do case "${p}" in "${BTR_ISO}"/*) ;; *) [ ! -e "${p}" ] || n=$((n + 1)) ;; esac; done < "${BTR_M}/paths"
+    BTR_LEFT="${n}"
+  }
+  _btr_sweep() {   # o mutante vaza de propósito: mata os filhos dele e apaga só o que ele mesmo registrou
+    local f p
+    for f in "${BTR_M}"/*.pid; do [ -f "${f}" ] || continue; kill -9 "$(cat "${f}")" 2>/dev/null || true; done
+    while IFS= read -r p; do case "${p}" in /tmp/tmp.*) chmod -R u+rwx "${p}" 2>/dev/null; rm -rf -- "${p}" ;; esac; done < "${BTR_M}/paths"
+    return 0
+  }
+  _btr_normal() {
+    _btr_prep "a-$1"
+    BTR_OUT="$(TMPDIR="${BTR_ISO}" ZZ_MARK="${BTR_M}" bash "${d}/.claude/validation/btr-$1.sh" --families zz_leak 2>&1)" || BTR_RC=$?
+    _btr_left; _btr_sweep
+  }
+  _btr_term() {   # $1 = variante · $2 = nº de workers (1 = serial): TERM só no processo de topo, com a família no ar
+    local i=0 j fams=zz_hold1 pid; [ "$2" = 1 ] || fams=zz_hold1,zz_hold2
+    _btr_prep "t$2-$1"
+    TMPDIR="${BTR_ISO}" ZZ_MARK="${BTR_M}" bash "${d}/.claude/validation/btr-$1.sh" --families "${fams}" --jobs "$2" > "${BTR_M}/out" 2>&1 & pid=$!
+    for (( j=1; j<=$2; j++ )); do
+      while [ ! -s "${BTR_M}/child${j}.pid" ] && [ "${i}" -lt 600 ] && kill -0 "${pid}" 2>/dev/null; do sleep 0.2; i=$((i + 1)); done
+    done
+    _btr_left; local during="${BTR_LEFT}"
+    kill -TERM "${pid}" 2>/dev/null || true; wait "${pid}" 2>/dev/null || BTR_RC=$?
+    # o worker limpa a raiz dele DEPOIS que o pai saiu: espera com teto, e o mutante gasta o teto inteiro
+    i=0; _btr_left; while [ "${BTR_LEFT}" -gt 0 ] && [ "${i}" -lt 50 ]; do sleep 0.2; i=$((i + 1)); _btr_left; done
+    BTR_OUT="durante=${during} $(tail -3 "${BTR_M}/out" | tr '\n' '|' | cut -c1-160)"
+    [ "${during}" -ge "$2" ] || BTR_RC="sem-raiz-durante"
+    _btr_sweep
+  }
+  _btr_normal sut
+  if [ "${BTR_RC}" = 0 ] && grep -q 'Passaram : 1$' <<< "${BTR_OUT}" && [ "$(wc -l < "${BTR_M}/paths")" = 3 ] && [ "${BTR_LEFT}" = 0 ]; then
+    record_pass "bench-tmp-root: (a) família que vaza (solto, TMPDIR=/tmp literal, subshell, pasta sem escrita) ⇒ 0 sobras no fim"
+  else record_fail "bench-tmp-root: (a) fim normal" "rc=${BTR_RC} sobras=${BTR_LEFT}: $(tail -3 <<< "${BTR_OUT}" | tr '\n' '|' | cut -c1-200)"; fi
+  for v in noroot noliteral; do
+    _btr_normal "${v}"
+    if [ "${BTR_RC}" = 0 ] && [ "$(wc -l < "${BTR_M}/paths")" = 3 ] && [ "${BTR_LEFT}" -gt 0 ]; then record_pass "bench-tmp-root: (a-MUT ${v}) roda verde e deixa ${BTR_LEFT} sobra(s): (a) é load-bearing"
+    else record_fail "bench-tmp-root: (a-MUT ${v})" "rc=${BTR_RC} sobras=${BTR_LEFT} (esperado rc 0 e sobras)"; fi
+  done
+  _btr_term sut 1
+  if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" = 0 ]; then record_pass "bench-tmp-root: (b) TERM no meio da família ⇒ morre (143) e deixa 0 sobras"
+  else record_fail "bench-tmp-root: (b) TERM" "rc=${BTR_RC} sobras=${BTR_LEFT} ${BTR_OUT}"; fi
+  _btr_normal normalonly; local n_ok="${BTR_LEFT}/${BTR_RC}"; _btr_term normalonly 1
+  if [ "${n_ok}" = 0/0 ] && [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" -gt 0 ]; then record_pass "bench-tmp-root: (b-MUT) limpar só no fim normal passa em (a) e deixa sobra sob TERM: (b) é load-bearing"
+  else record_fail "bench-tmp-root: (b-MUT)" "normal=${n_ok} (esperado 0/0) TERM rc=${BTR_RC} sobras=${BTR_LEFT}"; fi
+  _btr_term sut 2
+  if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" = 0 ]; then record_pass "bench-tmp-root: (c) TERM no pai com 2 workers no ar ⇒ pai e workers limpam, 0 sobras"
+  else record_fail "bench-tmp-root: (c) TERM no pai paralelo" "rc=${BTR_RC} sobras=${BTR_LEFT} ${BTR_OUT}"; fi
+  _btr_term orphanworkers 2
+  if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" -gt 0 ]; then record_pass "bench-tmp-root: (c-MUT) pai que não avisa os workers deixa ${BTR_LEFT} raiz(es) no ar: (c) é load-bearing"
+  else record_fail "bench-tmp-root: (c-MUT)" "rc=${BTR_RC} sobras=${BTR_LEFT}"; fi
+}
+_family run_bench_tmp_root_selftests
+
 # ── merge_skip_ci — merge SEM o CI do head novo depois de auto-rebase LIMPO (D_MERGE_SEM_CI_APOS_REBASE_LIMPO) ──
 # POR QUE EXISTE (selo do maestro, 2026-10-13, "A agora, B se precisar"): cada merge da fila
 # (ops/merge-serial.sh → ops/pr-merge-verified.sh) levava 20–25 min, quase tudo esperando o CI do head
