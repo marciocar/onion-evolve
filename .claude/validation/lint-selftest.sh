@@ -75665,6 +75665,18 @@ Se o repo' '${n} --new [--dir <pasta do repo>]
 Se o repo'
   _so_case "(dir14) a dica de --new cita o caminho do core com espaço" _so_dir13 \
     '$(printf '\''%q'\'' "${BASH_SOURCE[0]}") ${n} --new' '${BASH_SOURCE[0]} ${n} --new'
+  # (dir15) CONVERSA ilegível em pasta que se lê: sem outra que case, rc 2, também com --new; (dir16) com outra, retoma e avisa
+  if [ "$(id -u)" -eq 0 ]; then record_skip "session-open: (dir15) root lê chmod 000 (caso não exercido)"; else
+    mkdir -p "${sb}/pj-nr/${encM}"; printf '{"customTitle":"myrepo"}\n' > "${sb}/pj-nr/${encM}/77000000-nr.jsonl"; chmod 000 "${sb}/pj-nr/${encM}/77000000-nr.jsonl"
+    _so_dir15() { local r new; for new in "" --new; do r="$(SO_TSESS="" SO_PJ="${sb}/pj-nr" _so_run "$1" myrepo ${new} --dry-run)"; SO_WHY="${new}: $(tr '\t' ' ' <<< "${r}")"
+        [ "${r%%$'\t'*}" = 2 ] && grep -qF "não consegui ler 1 conversa(s) de ${HM}/myrepo" <<< "${r}" && ! grep -qE 'rode de novo com --new|ensaio:' <<< "${r}" || return 1; done; }
+    _so_case "(dir15) conversa ilegível e nenhuma que case: rc 2, também com --new" _so_dir15 \
+      '[ -n "${best}" ] || { say "session-open: não consegui ler' 'true || { say "session-open: não consegui ler'
+    _so_dir16() { local r; printf '{"customTitle":"myrepo"}\n' > "${sb}/pj-nr/${encM}/77000000-ok.jsonl"; r="$(SO_TSESS="" SO_PJ="${sb}/pj-nr" _so_run "$1" myrepo --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+      [ "${r%%$'\t'*}" = 0 ] && grep -qF -- '--resume 77000000-ok' <<< "${r}" && grep -qF 'não consegui ler 1 conversa(s)' <<< "${r}"; }
+    _so_case "(dir16) conversa ilegível e outra que casa: retoma e avisa" _so_dir16 \
+      'if [ "${nun}" -gt 0 ]; then' 'if false; then'
+  fi
   # (p) --continue é recusado com o porquê (retomada só por id)
   _so_p() { local r; r="$(_so_run "$1" myrepo --continue --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 2 ] && grep -qF 'sempre por id exato' <<< "${r}"; }
@@ -76381,6 +76393,42 @@ OA_TMUX
     "bash %q %q --new'" "bash %q %q --new [--dir <pasta do repo>]'"
   _oa_case "(np7) a dica de --new cita o caminho do core com espaço" _oa_np6 \
     "bash %q %q --new'" "bash %s %q --new'"
+  # (np8) CONVERSA ilegível em pasta que se lê (a classe do bloqueante da 4ª passada): sem outra que case, rc 2, sem --new
+  #       (sem --dir, e com o --dir da pasta dela, mesmo se o título casa noutra pasta); o --dir de pasta limpa segue rc 5;
+  #       com outra que case, reabre e avisa; o --resume do id dela é leitura que falhou
+  if [ "$(id -u)" -eq 0 ]; then record_skip "onion-attach: (np8) root lê chmod 000 (caso não exercido)"; else
+    local PJ0="${PJ}"; PJ="${sb}/pj-nr"
+    _oa_tr "${HM}/repoZ" 60000000-z1 zulu "$((NOW - 60))"; _oa_tr "${HM}/repoY" 60000000-y1 yank "$((NOW - 60))"; _oa_tr "${HM}/repoX" 60000000-x1 xis "$((NOW - 60))"
+    PJ="${PJ0}"; local nrf; nrf="$(ls "${sb}"/pj-nr/*/60000000-z1.jsonl)"; chmod 000 "${nrf}"
+    _oa_nr() { OA_PJ="${sb}/pj-nr" OA_AGENTS="${sb}/agents-empty.json" _oa_run "$@"; }
+    _oa_nr2() { [ "${1%%$'\t'*}" = 2 ] && grep -qF "$2" <<< "$1" && ! grep -qE -- '--new|não achei' <<< "$1" && [ ! -s "${sb}/solog" ]; }
+    _oa_np8() { local r; r="$(_oa_nr "$1" zulu)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"; _oa_nr2 "${r}" 'não consegui ler 1 conversa(s)'; }
+    _oa_case_tr "(np8) conversa ilegível e nenhuma que case: rc 2, nunca «abra uma nova»" _oa_np8 \
+      'não sei se há conversa «${KEY}»" >&2; exit 6; }' 'não sei se há conversa «${KEY}»" >&2; exit 1; }'
+    _oa_np9() { local r r2; r="$(_oa_nr "$1" yank --dir "${HM}/repoZ")"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"; _oa_nr2 "${r}" "não consegui ler 1 conversa(s) de ${HM}/repoZ" || return 1
+      r2="$(_oa_nr "$1" zulu --dir "${HM}/repoX")"; OA_WHY="$(tr '\t' ' ' <<< "${r2}")"; [ "${r2%%$'\t'*}" = 5 ] && grep -qF -- "zulu --new --dir ${HM}/repoX" <<< "${r2}"; }
+    _oa_case "(np9) com --dir, conta a conversa ilegível daquela pasta: rc 2" _oa_np9 \
+      '[ -n "${rows}" ] || rc=6' '[ -n "${rows}" ] || rc=1'
+    _oa_case "(np10) com --dir, a ilegível de OUTRA pasta não conta: rc 5" _oa_np9 \
+      '[ "${nun}" -gt 0 ] || rc=1' 'true'
+    _oa_np11() { local r; r="$(_oa_nr "$1" yank)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
+      [ "${r%%$'\t'*}" = 0 ] && grep -qF 'não se leu (1 conversa(s))' <<< "${r}" && grep -q -- '^yank --resume 60000000-y1' "${sb}/solog"; }
+    _oa_case_tr "(np11) conversa ilegível e outra que casa: reabre e avisa" _oa_np11 \
+      'if [ "${UNREAD}" -gt 0 ] || [ "${grc}" -eq 2 ]; then' 'if false; then'
+    _oa_np12() { local r; r="$(_oa_nr "$1" zulu --resume 60000000-z1)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"; _oa_nr2 "${r}" 'não consegui ler a conversa 60000000-z1'; }
+    _oa_case_tr "(np12) --resume de conversa ilegível: rc 2, nunca «não achei»" _oa_np12 \
+      '[ "${MODE}" != by-id ] || {' 'true || {'
+    chmod 600 "${nrf}"; chmod 000 "${nrf%/*}"
+    _oa_np13() { local r; r="$(_oa_nr "$1" zulu --resume 60000000-z1)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"; _oa_nr2 "${r}" 'há pasta de conversas que não se lê'; }
+    _oa_case_tr "(np13) --resume de id em pasta de conversas ilegível: rc 2" _oa_np13 \
+      'if [ -z "${files}" ] && [ "$(_unread_dirs' 'if false && [ "$(_unread_dirs'
+    chmod 700 "${nrf%/*}"; chmod 400 "${sb}/pj-nr"
+    _oa_np14() { local r; r="$(_oa_nr "$1" zulu)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"; _oa_nr2 "${r}" 'leitor de transcript falhou' || return 1
+      r="$(_oa_nr "$1" zulu --resume 60000000-z1)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"; _oa_nr2 "${r}" 'leitor de transcript falhou'; }
+    _oa_case_tr "(np14) projects 400 (lista, não atravessa): rc 2" _oa_np14 \
+      '[ -r "${PROJECTS}" ] && [ -x "${PROJECTS}" ] ||' '[ -r "${PROJECTS}" ] ||'
+    chmod 700 "${sb}/pj-nr"
+  fi
   # (b) dentro do MESMO servidor tmux: switch-client, nunca attach aninhado
   _oa_b() { local r; r="$(OA_TMUX="${sb}/sock/srvB,4242,0" _oa_run "$1" alpha)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|tlog=$(tr '\n' '|' < "${sb}/tlog")"
     [ "${r%%$'\t'*}" = 0 ] && grep -qxF -- '-L srvB switch-client -t =alpha' "${sb}/tlog" && ! grep -q ' attach ' "${sb}/tlog"; }
@@ -76585,7 +76633,7 @@ args=("${NAME}"' 'args=("${NAME}"'
     [ "${r%%$'\t'*}" = 2 ] && ! grep -qF -- '--new' <<< "${r}" && [ ! -s "${sb}/solog" ]; }
   _oa_run_pj() { local w="$1" pj="$2" PJ_SAVE; shift 2; PJ_SAVE="${PJ}"; PJ="${pj}"; _oa_run "${w}" "$@"; PJ="${PJ_SAVE}"; }
   _oa_case_tr "(k) pasta de projetos ilegível: rc 2, nunca «abra uma nova»" _oa_k \
-    '[ -d "${PROJECTS}" ] && [ -r "${PROJECTS}" ] || { echo "session-transcript: não li a pasta de projetos ${PROJECTS}" >&2; exit 2; }' \
+    '[ -d "${PROJECTS}" ] && [ -r "${PROJECTS}" ] && [ -x "${PROJECTS}" ] || { echo "session-transcript: não li a pasta de projetos ${PROJECTS}" >&2; exit 2; }' \
     '[ -d "${PROJECTS}" ] || exit 1'
   # ── --install-tmux (ops/tmux/install-tmux-conf.sh): a config vai COPIADA para ~/.config/onion/tmux.conf, fora do repo,
   # e o ~/.tmux.conf ganha UMA linha `source-file -q ~/.config/onion/tmux.conf`. Os mutantes são do instalador; o

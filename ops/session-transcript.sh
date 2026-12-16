@@ -17,16 +17,19 @@
 #   session-transcript.sh by-id <id>          → TSV: mtime id pasta caminho último-cwd título (rc 1 nenhum · 5 mais de um)
 #   session-transcript.sh by-title <nome>     → o mesmo TSV, uma linha por conversa cujo ÚLTIMO título é <nome>, da mais
 #                                               recente para a mais antiga (rc 1 nenhuma)
+#   session-transcript.sh unread <pasta>      → quantas conversas nascidas naquela pasta não se leem (a própria pasta de
+#                                               conversas dela, ilegível, conta 1; ausente, 0)
 # Opção: --projects <dir> (padrão ${SESSION_TRANSCRIPT_PROJECTS:-~/.claude/projects}). Teto da busca por título:
 # SESSION_TRANSCRIPT_TIMEOUT segundos (padrão 60); estouro sai com rc 2, nunca «nenhuma».
 # Campo que não se mede vira «-» (ex.: pasta sem cwd compatível). Só lê: do transcript lê o título e os `cwd`, nunca a
-# conversa. Saída: 0 achou · 1 nenhum · 2 uso · 5 ambíguo (by-id com o mesmo id em duas pastas).
+# conversa. Saída: 0 achou · 1 nenhum · 2 uso ou leitura que falhou · 5 ambíguo (by-id com o mesmo id em duas pastas) ·
+# 6 by-title sem achado e com conversa que não se leu (KG-6, 2026-12-16: não é «nenhuma»; com achado, abre e avisa).
 # Bancada: run_onion_attach_selftests e run_session_open_selftests (lint-selftest.sh).
 # ===========================================================================
 set -uo pipefail
 
 PROJECTS="${SESSION_TRANSCRIPT_PROJECTS:-${HOME}/.claude/projects}"
-_usage() { printf 'uso: session-transcript.sh by-id <id> | by-title <nome> [--projects <dir>]\n' >&2; exit 2; }
+_usage() { printf 'uso: session-transcript.sh by-id <id> | by-title <nome> | unread <pasta> [--projects <dir>]\n' >&2; exit 2; }
 [ $# -ge 2 ] || _usage
 MODE="$1" KEY="$2"; shift 2
 while [ $# -gt 0 ]; do
@@ -38,13 +41,26 @@ while [ $# -gt 0 ]; do
 done
 command -v python3 >/dev/null 2>&1 || { echo "session-transcript: python3 ausente" >&2; exit 2; }
 # pasta de projetos ausente ou ilegível NÃO é «nenhuma conversa» (quem chama sugeriria abrir uma nova): rc 2
-[ -d "${PROJECTS}" ] && [ -r "${PROJECTS}" ] || { echo "session-transcript: não li a pasta de projetos ${PROJECTS}" >&2; exit 2; }
+[ -d "${PROJECTS}" ] && [ -r "${PROJECTS}" ] && [ -x "${PROJECTS}" ] || { echo "session-transcript: não li a pasta de projetos ${PROJECTS}" >&2; exit 2; }
 
+# as pastas de conversa que não se leem e, nas que se leem, os transcritos sem permissão. Só o nível da conversa: o
+# transcrito de subagente, mais fundo, não é conversa que se retome. $@ = as pastas
+_unread_dirs() { local d n=0; for d in "$@"; do [ -d "${d}" ] || continue; { [ -r "${d}" ] && [ -x "${d}" ]; } || n=$((n + 1)); done; printf '%s' "${n}"; }
+_unread_files() { local d f n=0; for d in "$@"; do for f in "${d%/}"/*.jsonl; do [ -f "${f}" ] && [ ! -r "${f}" ] && n=$((n + 1)); done; done; printf '%s' "${n}"; }
+
+UNREAD=0 grc=0
 case "${MODE}" in
+  unread)
+    e="${PROJECTS}/$(sed 's#[^A-Za-z0-9-]#-#g' <<< "${KEY}")"
+    printf '%s\n' "$(( $(_unread_dirs "${e}") + $(_unread_files "${e}") ))"; exit 0 ;;
   by-id)
     [[ "${KEY}" =~ ^[A-Za-z0-9][A-Za-z0-9-]{7,63}$ ]] || { echo "session-transcript: id inválido: «${KEY}»" >&2; exit 2; }
     # o id é o nome do arquivo: nenhuma varredura de conteúdo
-    files="$(find "${PROJECTS}" -mindepth 2 -maxdepth 2 -type f -name "${KEY}.jsonl" 2>/dev/null)" ;;
+    files="$(find "${PROJECTS}" -mindepth 2 -maxdepth 2 -type f -name "${KEY}.jsonl" 2>/dev/null)"
+    # pasta que não se lê pode guardar o id: sem achado, não é «nenhum»
+    if [ -z "${files}" ] && [ "$(_unread_dirs "${PROJECTS}"/*/)" -gt 0 ]; then
+      echo "session-transcript: há pasta de conversas que não se lê em ${PROJECTS}: não sei se o id ${KEY} está nela" >&2; exit 2
+    fi ;;
   by-title)
     [[ "${KEY}" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ ]] || { echo "session-transcript: nome inválido: «${KEY}»" >&2; exit 2; }
     # pré-filtro em C (o título aparece em algum ponto do arquivo); o ÚLTIMO título é conferido no python
@@ -58,14 +74,16 @@ case "${MODE}" in
       echo "session-transcript: a busca por «${KEY}» em ${PROJECTS} estourou o teto de ${SESSION_TRANSCRIPT_TIMEOUT:-60}s (SESSION_TRANSCRIPT_TIMEOUT): não sei se há conversa" >&2
       exit 2
     fi
-    # rc 2 do grep = erro de leitura: sem nenhum achado, não é «nenhuma» (rc 2); com achados, segue e diz
-    if [ "${grc}" -eq 2 ]; then
-      [ -n "${files}" ] || { echo "session-transcript: erro de leitura em ${PROJECTS}: não sei se há conversa «${KEY}»" >&2; exit 2; }
-      echo "session-transcript: ⚠️ parte de ${PROJECTS} não se leu: pode haver conversa «${KEY}» mais recente fora da lista" >&2
-    fi ;;
+    UNREAD=$(( $(_unread_dirs "${PROJECTS}"/*/) + $(_unread_files "${PROJECTS}"/*/) )) ;;
   *) _usage ;;
 esac
-[ -n "${files}" ] || exit 1
+# sem achado: conversa que não se leu (rc 6) e erro de leitura do grep (rc 2) não são «nenhuma» (rc 1)
+_none() {
+  [ "${UNREAD}" -eq 0 ] || { echo "session-transcript: não consegui ler ${UNREAD} conversa(s) em ${PROJECTS}: não sei se há conversa «${KEY}»" >&2; exit 6; }
+  [ "${grc}" -ne 2 ] || { echo "session-transcript: erro de leitura em ${PROJECTS}: não sei se há conversa «${KEY}»" >&2; exit 2; }
+  exit 1
+}
+[ -n "${files}" ] || _none
 
 out="$(python3 -I -c '
 import json, os, re, sys
@@ -99,7 +117,14 @@ for path in sys.stdin.read().splitlines():
 rows.sort(key=lambda r: -r[0])
 for r in rows: print("\t".join(str(v) for v in r))
 ' "${MODE}" "${KEY}" <<< "${files}")" || exit 2
-[ -n "${out}" ] || exit 1
+if [ -z "${out}" ]; then
+  # by-id: o arquivo existe (o find o achou) e não deu linha, então não se leu
+  [ "${MODE}" != by-id ] || { echo "session-transcript: não consegui ler a conversa ${KEY} em ${PROJECTS}" >&2; exit 2; }
+  _none
+fi
+if [ "${UNREAD}" -gt 0 ] || [ "${grc}" -eq 2 ]; then
+  echo "session-transcript: ⚠️ parte de ${PROJECTS} não se leu (${UNREAD} conversa(s)): pode haver conversa «${KEY}» mais recente fora da lista" >&2
+fi
 printf '%s\n' "${out}"
 if [ "${MODE}" = by-id ] && [ "$(wc -l <<< "${out}")" -gt 1 ]; then
   echo "session-transcript: o id ${KEY} tem transcript em mais de uma pasta: ambíguo" >&2; exit 5
