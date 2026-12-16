@@ -334,9 +334,11 @@ def v_item_read(args):
     out = view(key, node, full=not o.get("lean"))
     out["sha256"] = sha
     if not o.get("lean"):
-        subs = [k for k, n in all_cards(st) if n["x_task"].get("parent") == key]
+        # title e state como no linear.py: o engineer-cycle.sh (etapa work) lê daqui se a subtarefa está Done (KG-6)
+        subs = [view(k, n, with_description=False) for k, n in all_cards(st) if n["x_task"].get("parent") == key]
         out["hierarchy"] = {"parent": node["x_task"].get("parent"), "subtasks": [
-            {"identifier": k} for k in sorted(subs, key=lambda k: int(k[3:]))]}
+            {"identifier": v["identifier"], "title": v["title"], "state": v["state"]}
+            for v in sorted(subs, key=lambda v: int(v["identifier"][3:]))]}
     return out
 
 

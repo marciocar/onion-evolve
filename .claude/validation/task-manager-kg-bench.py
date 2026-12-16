@@ -265,9 +265,14 @@ def c_parent(tm):
     rc, subs, _ = run(tm, root, "hierarchy.subtask_list", "KG-1")
     if rc != 0 or [s["identifier"] for s in (subs or {}).get("subtasks", [])] != ["KG-2"]:
         return f"subtask_list devolveu {subs}"
-    rc, out, _ = run(tm, root, "item.read", "KG-1")
-    if rc != 0 or (out or {}).get("hierarchy", {}).get("subtasks") != [{"identifier": "KG-2"}]:
-        return f"item.read KG-1 não traz a subtarefa na hierarquia: {str((out or {}).get('hierarchy'))[:100]}"
+    # a mãe diz o título e o estado da filha, antes e depois da transição: é daí que o condutor do ciclo mede a etapa work
+    for name, kind in (("Backlog", "backlog"), ("Done", "completed")):
+        if name == "Done" and run(tm, root, "status.transition", "KG-2", "Done")[0] != 0:
+            return "status.transition KG-2 Done falhou"
+        rc, out, _ = run(tm, root, "item.read", "KG-1")
+        want = [{"identifier": "KG-2", "title": "Filha", "state": {"name": name, "type": kind}}]
+        if rc != 0 or (out or {}).get("hierarchy", {}).get("subtasks") != want:
+            return f"item.read KG-1 não traz a subtarefa com título e estado {name}: {str((out or {}).get('hierarchy'))[:160]}"
     return must_ok(root)
 
 
@@ -593,7 +598,10 @@ MUTANTS = [
     ('        if before and (v["updatedAt"] or "") >= before:', '        if before and (v["updatedAt"] or "") < before:', "filters"),
     ('        except (OSError, UnicodeDecodeError) as exc:', '        except OSError as exc:', "body"),
     ('        if a == "--":', '        if False:', "body"),
-    ('        subs = [k for k, n in all_cards(st) if n["x_task"].get("parent") == key]', '        subs = []', "parent"),
+    ('        subs = [view(k, n, with_description=False) for k, n in all_cards(st) if n["x_task"].get("parent") == key]',
+     '        subs = []', "parent"),
+    ('            {"identifier": v["identifier"], "title": v["title"], "state": v["state"]}\n',
+     '            {"identifier": v["identifier"]}\n', "parent"),
     ('            return UNCHANGED\n', '            pass\n', "transition"),
     ('        print("\\n".join(CAPABILITIES))', '        print("\\n".join(CAPABILITIES + ["item.archive"]))', "parity"),
     ('               "edges": [{"from": nid, "to": f"{nid}_BOARD", "edge_type": "TRACES_TO"}]}',
