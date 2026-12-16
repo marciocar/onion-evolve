@@ -2544,6 +2544,17 @@ def leaves_early(prog):  # `exit` fora do END; `#` só é comentário de awk dep
     prog = re.sub(r'(?m)(?:^|(?<=\s))#[^\n]*', '', prog)
     return re.search(r'\bexit\b', re.split(r'\bEND\s*\{', prog)[0])
 ASSIGN = re.compile(r'(?:^|[;&|{(]|\b(?:then|do|else|if|elif|while|until)\b|!)\s*(?:\w+=(?:"[^"]*"|[^\s"]*)\s+)*\w+\+?=(?:"[^"]*|[^\s"]*)$')
+def inside_quotes(s):  # o ponto em que s acaba está dentro de aspas? `; rc=${rc} out='$(…)'` no texto de record_fail é prosa
+    q, i = '', 0
+    while i < len(s):
+        if s[i] == '\\' and q != "'":
+            i += 2; continue
+        if not q and s[i] in '"\'':
+            q = s[i]
+        elif s[i] == q:
+            q = ''
+        i += 1
+    return bool(q)
 def armed(pos, end):
     b = txt.rfind('\n', 0, pos) + 1
     while b > 1 and txt[b - 2] == '\\':
@@ -2565,7 +2576,8 @@ def armed(pos, end):
     head = txt[b:subs[-1]]
     if re.search(r'\b(?:local|export|readonly|declare)\s[^;]*$', head):
         return False
-    return bool(ASSIGN.search(head))
+    m = ASSIGN.search(head)
+    return bool(m) and not inside_quotes(head[:m.start()])
 fns = [(m.start(), m.group(1)) for m in re.finditer(r'(?m)^(\w+)\(\)', txt)]
 for form, rx in FORMS:
     for m in re.finditer(rx, txt):
@@ -2577,7 +2589,7 @@ for form, rx in FORMS:
 PY
 }
 
-# O passivo de 2026-12-16, nomeado por forma e função: 14 sítios. SÓ ENCOLHE: curou, baixe o número ou tire a linha.
+# O passivo de 2026-12-16, nomeado por forma e função: 13 sítios. SÓ ENCOLHE: curou, baixe o número ou tire a linha.
 # Nunca some aqui um sítio novo; a cura é `leitor … <<< "${var}"`.
 _early_close_baseline() {
   cat <<'BASE'
@@ -2589,7 +2601,6 @@ grep-m run_decide_selftests 1
 grep-q run_cycle_receipt_selftests 1
 grep-q run_r84_pathspec_selftests 4
 head _selftest_local_families 1
-head run_diary_crumbs_selftests 1
 head run_kg_migrate_v3_selftests 1
 head run_kg_open_queue_selftests 1
 head run_scene_selftests 1
@@ -2691,6 +2702,7 @@ x="$(git ls-remote --tags "$y" @ awk '/^# a/{exit} {print}')"
 x="$(_emit "$y" @ head -1)"
 x="a $(printf '%s\n' "$y" @ sed -n '1p;1q')"
 local x; x="$(echo "$y" @ grep -m1 z)"
+[ -n "$z" ] && x="$(_emit "$y" @ head -1)"
 if printf '%s' "$y" @ LC_ALL=C grep -qF z; then :; fi
 BAD
   # e o que não arma, ou não fecha cedo, passa
@@ -2702,12 +2714,13 @@ x="$(awk -F'\t' '$1=="a"{print $9; exit}' <<< "$y")"
 x="$(head -1 <<< "$y")"
 if printf '%s' "$y" @ awk '$1=="a"{f=1} END{exit !f}'; then :; fi
 record_fail "caso" "veio: $(_emit "$y" @ head -c 200)"
+else record_fail "caso" "veio; rc=${rc} out='$(_emit "$y" @ head -2)'"; fi
 [ "$(_emit "$y" @ head -1)" = a ]
 x="$(_emit "$y" @ head -1 || true)"
 x="$(printf '%s\n' "$y" @ sed -n '1p')"
 # x="$(_emit "$y" @ head -1)"
 GOOD
-  if [ -z "${_ecbad}" ]; then record_pass "shell-pipefail: a varredura acusa as 5 formas armadas e cala nas 8 inofensivas (here-string, END, argumento, || true, comentário)"
+  if [ -z "${_ecbad}" ]; then record_pass "shell-pipefail: a varredura acusa as 5 formas armadas e cala nas 9 inofensivas (here-string, END, argumento, rc= dentro do texto, || true, comentário)"
   else record_fail "shell-pipefail: varredura do leitor que fecha cedo" "${_ecbad}"; fi
   # mutantes sobre a bancada REAL: volta a forma que o SAC-1128 curou; e cura sem baixar a linha de base
   local _ec_i=0 _ec_m=0
@@ -70638,15 +70651,21 @@ SLEEPSTUB
   _llcase "(p2) P1 por ONION_LOAD_PRIORITY retoma em 13 (abaixo de HIGH), sem esperar 12" \
     '[ "${LL_PRIO}" = 1 ] && res="${LL_HIGH}"' ':' _c_p1res
   # (p3) quem tem classe mais baixa cede a vez ao bilhete VIVO de classe mais alta, mesmo com vaga livre
-  _c_p3yield() { _llset 3.00; rm -f "${d}/ran"; mkdir -p "${d}/vaga"; chmod 700 "${d}/vaga"; sleep 20 & local sp=$! a
+  _c_p3yield() { _llset 3.00; _llseq; rm -f "${d}/ran" "${d}/ran2"; mkdir -p "${d}/vaga"; chmod 700 "${d}/vaga"; sleep 120 & local sp=$! a b wp ok=1
     printf 'classe P1 · pid %s · início %s · pidns %s · desde x · bancada\n' "${sp}" "$(awk '{ print $22 }' "/proc/${sp}/stat")" \
       "$(readlink /proc/self/ns/pid | tr -dc 0-9)" > "${d}/vaga/queue.${sp}"
-    a="$(LLR_ENV='ONION_LOAD_PRIORITY=P2' _llr "$1" run --max 2 -- touch "${d}/ran")"; kill "${sp}" 2>/dev/null; wait "${sp}" 2>/dev/null
-    # a frase do TETO, que sai sempre que o rc 4 vem de ceder; o aviso «cedo a vez» só sai se a 1ª olhada na fila acontece
-    # antes do teto, e sob carga o lease chega a ela já com 2 s gastos (SAC-1128)
-    LL_WHY="${a}"; [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ] && [[ "${a#*|}" == *"TETO ESTOURADO cedendo a vez a P1 "* ]]; }
+    a="$(LLR_ENV='ONION_LOAD_PRIORITY=P2' _llr "$1" run --max 2 -- touch "${d}/ran")"
+    # o aviso «cedo a vez» só sai se a 1ª olhada na fila vem antes do teto, e com teto de 2 s a máquina lenta o perdia
+    # (SAC-1128): ele se cobra à parte, sem teto a estourar. O P1 só sai da fila depois de o P2 ter cedido (polled)
+    ( PATH="${d}/bin:${PATH}"; LLR_ENV='ONION_LOAD_PRIORITY=P2' _llr "$1" run --max 60 -- touch "${d}/ran2" > "${d}/p3.out" ) & wp=$!
+    _llpolled && [ ! -e "${d}/ran2" ] || ok=0
+    kill "${sp}" 2>/dev/null; wait "${sp}" 2>/dev/null; wait "${wp}" 2>/dev/null || true; b="$(cat "${d}/p3.out")"
+    LL_WHY="teto ${a} · aviso ${b} (esperou: ${ok})"; [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ] && [[ "${a#*|}" == *"TETO ESTOURADO cedendo a vez a P1 "* ]] \
+      && [ "${ok}" = 1 ] && [ "${b%%|*}" = 0 ] && [ -e "${d}/ran2" ] && [[ "${b#*|}" == *"cedo a vez"*"P1"* ]]; }
   _llcase "(p3) P2 cede a vez ao bilhete vivo de um P1, mesmo com vaga livre (rc 4, não roda)" \
     'if out_by="$(_ll_outranked "${d}")"; then' 'if false; then' _c_p3yield
+  _llcase "(p3b) e avisa que cedeu, antes de estourar o teto" \
+    '[ "${said_prio}" = 1 ] || { said_prio=1; echo' '[ "${said_prio}" = 1 ] || { said_prio=1; true' _c_p3yield
   # (p4) bilhete de dono MORTO não trava a fila: é apagado e o P3 entra
   _c_p4dead() { _llset 3.00; rm -f "${d}/ran"; mkdir -p "${d}/vaga"; chmod 700 "${d}/vaga"; local a
     printf 'classe P1 · pid 999999999 · início 1 · pidns %s · desde x · morto\n' "$(readlink /proc/self/ns/pid | tr -dc 0-9)" > "${d}/vaga/queue.999999999"
@@ -70754,12 +70773,31 @@ SLEEPSTUB
     LL_WHY="${a}"; [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ] && [[ "${a#*|}" == *"1 donos para 1 vagas"* ]]; }
   _llcase "(u3) dono legítimo na vaga extra (slot.1) segue na conta: com N=1 o 2º passo pesado não entra" \
     'scan=$(( 2 * LL_SLOTS_MAX ))' 'scan="${LL_SLOTS_MAX}"' _c_extra
-  # (v2) holder recém-gravado (menos de 5 s) não se julga morto: o motor antigo grava o holder fora da trava. O mtime vai
-  #      1 min à frente: com «agora», sob carga o lease o lia já com mais de 5 s e o dava por morto, com razão (SAC-1128)
-  _c_ofresh() { local a; a="$(LLW="$1" _llorph "pid 999999 · pr-finalize · desde $(_llnow)" '+1 minute')"; LL_WHY="${a}"
-    [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ]; }
-  _llcase "(v2) holder gravado agora com pid morto CONTA (janela do motor antigo, que grava fora da trava)" \
-    '[ $(( now - t )) -ge "${LL_STALE_GRACE}" ] || return 1' ': || return 1' _c_ofresh
+  # (v2) holder recém-gravado (menos de 5 s) não se julga morto: o motor antigo grava o holder fora da trava. A idade vem
+  #      de um `date` de mentira no PATH, nunca do relógio: com mtime «agora» a máquina lenta o lia já com mais de 5 s, e
+  #      com mtime no futuro a idade era negativa e até a carência 0 passava (refutador isolado, SAC-1128). Conta com 0 e
+  #      4 s; com 5 s não conta
+  mkdir -p "${d}/clk"
+  { printf '#!/usr/bin/env bash\nreal=%q\n' "$(type -P date)"; cat <<'DATESTUB'
+[ "$*" = "-u +%s" ] || exec "${real}" "$@"
+echo "${LL_FAKE_NOW:?}"
+DATESTUB
+  } > "${d}/clk/date"
+  chmod +x "${d}/clk/date"
+  _c_ofresh() { local a age ok=1; LL_WHY=""
+    for age in 0 4 5; do
+      a="$(PATH="${d}/clk:${PATH}" LL_FAKE_NOW=$(( 1700000000 + age )) LLW="$1" _llorph "pid 999999 · pr-finalize · desde 2023-11-14T22:13:20Z" '@1700000000')"
+      LL_WHY="${LL_WHY}${age}s: ${a} · "
+      if [ "${age}" -lt 5 ]; then [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ] || ok=0
+      else [ "${a%%|*}" = 0 ] && [ -e "${d}/ran" ] && [[ "${a#*|}" == *"dono pid 999999 MORTO"* ]] || ok=0; fi
+    done
+    [ "${ok}" = 1 ]; }
+  _llcase "(v2) holder de pid morto gravado há 0 e 4 s CONTA, há 5 s não (janela do motor antigo, que grava fora da trava)" \
+    'LL_STALE_GRACE=5 ' 'LL_STALE_GRACE=0 ' _c_ofresh
+  _llcase "(v2b) a carência é de 5 s: com 4 o holder de 4 s cairia" \
+    'LL_STALE_GRACE=5 ' 'LL_STALE_GRACE=4 ' _c_ofresh
+  _llcase "(v2c) e não passa de 5 s" \
+    '[ $(( now - t )) -ge "${LL_STALE_GRACE}" ] || return 1' '[ $(( now - t )) -gt "${LL_STALE_GRACE}" ] || return 1' _c_ofresh
   # (v3) holder de OUTRO PID namespace (sandbox) CONTA: o pid gravado não é o deste /proc
   _c_ons() { rm -rf "${d}/proc" "${d}/ran"; _llset 3.00; _llhold || return 1; mkdir -p "${d}/proc/self/ns"; ln -s 'pid:[222]' "${d}/proc/self/ns/pid"
     printf 'pid 999999 · pr-finalize · desde %s · início 5 · pai 7 · pidns 111' "$(_llnow)" > "${d}/vaga/slot.0.holder"; touch -d '-1 minute' "${d}/vaga/slot.0.holder"
