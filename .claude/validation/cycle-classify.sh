@@ -30,7 +30,7 @@
 # Uso:
 #   cycle-classify.sh classify [--subject S] [--body-file F] [--branch B]   (caminhos no stdin, um por linha)
 #       → TSV: class  reason  card  session  light
-#   cycle-classify.sh worktree <dir> [--base <ref>]                         (padrão do base: origin/main)
+#   cycle-classify.sh worktree <dir> [--base <ref>]                         (padrão do base: origin/<integração>, senão origin/main)
 #       → TSV: verdict  dir  branch  class  card  session  head_epoch  dirty  upstream  reason
 #       upstream: in-base (o conteúdo commitado já é o do base, ou o patch da branch aplica ao contrário sobre ele: mergeada) | gone (branch remota apagada)
 #                 | tracked | none
@@ -144,6 +144,17 @@ def sessions_in(root, branch):
             if branch and re.search(r'(?<![\w/.-])' + re.escape(branch) + r'(?![\w/.-])', txt): hits.append(n); break
     return hits
 
+def default_base(top):
+    """origin/<branch de integração> da casa, se a ref existe; senão origin/main. Com a base fixa em origin/main, o aviso
+    saía «não medido» no adotante que integra em master ou develop (SAC-592)."""
+    sc = os.path.join(top, '.claude', 'validation', 'resolve-integration-branch.sh')
+    if os.path.isfile(sc):
+        r = subprocess.run(['bash', sc, top], capture_output=True, text=True)
+        ib = r.stdout.strip()
+        if r.returncode == 0 and re.fullmatch(r'\w[\w./-]*', ib) and git(top, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/' + ib)[0] == 0:
+            return 'origin/' + ib
+    return 'origin/main'
+
 mode, args = sys.argv[1], sys.argv[2:]
 opt = {}
 pos = []
@@ -174,7 +185,7 @@ if br in ('main', 'master', 'HEAD'):
     # o checkout na branch padrão (ou destacado) não se classifica: o trabalho nasce em branch própria, e a guarda de
     # commit na branch padrão já barra o commit lá. Sem este corte, a telemetria do checkout principal viraria aviso.
     print(tsv('CYCLE_DEFAULT_BRANCH', top, br, '-', '-', '-', '-', '-', '-', 'branch padrão ou destacada: o ciclo se mede na branch de feature')); sys.exit(0)
-base = opt.get('--base', 'origin/main')
+base = opt.get('--base') or default_base(top)
 rc, mb = git(top, 'merge-base', 'HEAD', base)
 if rc != 0:
     print(tsv('CYCLE_UNMEASURED', top, br, '-', '-', '-', '-', '-', '-', f'sem merge-base com {base}: não medido, não é «sem trabalho»')); sys.exit(0)
