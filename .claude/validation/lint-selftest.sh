@@ -75577,7 +75577,7 @@ SO_TMUX
     SO_WHY="$(tr '\t' ' ' <<< "${r} || ${r2}")"
     [ "${r%%$'\t'*}" = 0 ] && grep -qF -- "-c ${HM}/proj/myrepo " <<< "${r}" && [ "${r2%%$'\t'*}" = 0 ] && grep -qF -- "-c ${HM}/proj/myrepo " <<< "${r2}"; }
   _so_case "(dir) --dir sem --resume: a pasta do repo ou a que o contém" _so_dir \
-    'printf '\''%s'\'' "${DIR_ARG}/$1"; else' 'printf '\''%s'\'' "${DIR_ARG}"; else'
+    'is_repo "${DIR_ARG}/${c}" && { printf '\''%s'\'' "${DIR_ARG}/${c}"' 'is_repo "${DIR_ARG}/${c}" && { printf '\''%s'\'' "${DIR_ARG}"'
   _so_case "(dir2) --dir sem --resume vence a pasta do registro" _so_dir \
     'if [ -n "${RESUME}" ] || [ -n "${DIR_ARG}" ]; then loc=' 'if [ -n "${RESUME}" ]; then loc='
   # (dir3/dir4) REVISOR, 2026-12-16: o repo de serviço de uma sessão dona de vários repos. O --dir tenta o nome DIGITADO,
@@ -76017,8 +76017,8 @@ print(s[a:b].replace("'"'"'\"'"'"'\"'"'"'", "'"'"'"))' "${pmv}")" || { SO_WHY="n
     [ "${r%%$'\t'*}" = 0 ] && grep -qF "new-session -d -s multi -c ${HM}/multiB " <<< "${r}"; }
   _so_case "(rd2) --dir explícito vence o transcript na retomada" _so_rd2 \
     '  if [ -n "${DIR_ARG}" ]; then
-    d=' '  if false; then
-    d='
+    # a ordem do onion-attach' '  if false; then
+    # a ordem do onion-attach'
   # (rd3) --resume de id SEM transcript: recusa rc 5 e pede --dir, nunca abre numa pasta adivinhada
   _so_rd3() { local r; r="$(SO_TSESS="" SO_MEMBERS="${sb}/members-multi.yaml" _so_run "$1" multi --dry-run --resume 99999999-none)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 5 ] && grep -qF 'não achei o transcript do id 99999999-none' <<< "${r}" && ! grep -q 'ensaio:' <<< "${r}"; }
@@ -76231,7 +76231,7 @@ OA_TMUX
   _oa_case "(dir) --dir: a conversa nascida naquela pasta, sem ambiguidade" _oa_dir \
     "awk -F'\\t' '\$3 == ENVIRON[\"D\"]'" "awk -F'\\t' '1'"
   _oa_case "(dir2) --dir com a pasta que contém o repo" _oa_dir \
-    'then DIR_ARG="${DIR_ARG}/${NAME}"; fi' 'then :; fi'
+    '{ DIR_ARG="${DIR_ARG}/${c}"; break; }' '{ break; }'
   # (dir3) sem conversa naquela pasta: a dica de sessão NOVA leva o --dir
   _oa_dir3() { local r; r="$(_oa_run "$1" eps --dir "${HM}/repoZ")"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 5 ] && grep -qF -- "eps --new --dir ${HM}/repoZ" <<< "${r}" && [ ! -s "${sb}/solog" ]; }
@@ -76448,7 +76448,7 @@ args=("${NAME}"' 'args=("${NAME}"'
   _oa_e3() { local r; r="$(OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" eps --resume 30000000-e2)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|solog=$(tr '\n' '|' < "${sb}/solog")"
     [ "${r%%$'\t'*}" = 0 ] && grep -qxF "eps --resume 30000000-e2 --dir ${HM}/repoE2 --mode bypassPermissions" "${sb}/solog"; }
   _oa_case "(e3) --resume escolhe a conversa depois do ambíguo" _oa_e3 \
-    '  row="$(bash "${TRANSCRIPT}" by-id "${RESUME}"' '  row="$(bash "${TRANSCRIPT}" by-title "${NAME}"'
+    '  row="$(tr_read by-id "${RESUME}")"' '  row="$(tr_read by-title "${NAME}")"'
   # (n1) --resume <id> cuja conversa tem OUTRO título: avisa no stderr e reabre assim mesmo (não recusa)
   _oa_n1() { local r; r="$(OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" eps --resume 10000000-gnew)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 0 ] && grep -qF 'tem o título «gamma», não «eps»' <<< "${r}" && grep -q -- '^eps --resume 10000000-gnew' "${sb}/solog"; }
@@ -76476,8 +76476,10 @@ args=("${NAME}"' 'args=("${NAME}"'
     [ "${r%%$'\t'*}" = 3 ] && grep -qF 'não troca a conversa de uma sessão viva' <<< "${r}" && [ ! -s "${sb}/solog" ]; }
   _oa_case "(j) --resume com a sessão viva no tmux: rc 3, não reabre" _oa_j \
     'if [ -n "${RESUME}" ] && [ "${#hits[@]}" -gt 0 ]; then' 'if false; then'
-  # (k) pasta de projetos ilegível NÃO vira «nenhuma conversa» (que mandaria abrir uma NOVA): rc 2, sem sugerir --new
-  _oa_k() { local r; r="$(OA_AGENTS="${sb}/agents-empty.json" _oa_run_pj "$1" "${sb}/nao-existe" gamma)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
+  # (k) pasta de projetos que EXISTE e não se lê como pasta NÃO vira «nenhuma conversa» (que mandaria abrir uma NOVA):
+  #     rc 2, sem sugerir --new. A AUSENTE é «nenhuma conversa» desde o KG-6 (caso (np), a máquina nova do maestro)
+  : > "${sb}/pj-arquivo"
+  _oa_k() { local r; r="$(OA_AGENTS="${sb}/agents-empty.json" _oa_run_pj "$1" "${sb}/pj-arquivo" gamma)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 2 ] && ! grep -qF -- '--new' <<< "${r}" && [ ! -s "${sb}/solog" ]; }
   _oa_run_pj() { local w="$1" pj="$2" PJ_SAVE; shift 2; PJ_SAVE="${PJ}"; PJ="${pj}"; _oa_run "${w}" "$@"; PJ="${PJ_SAVE}"; }
   _oa_case_tr "(k) pasta de projetos ilegível: rc 2, nunca «abra uma nova»" _oa_k \
