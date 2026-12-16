@@ -1891,7 +1891,9 @@ _mutant_clean_control() {
 # máquina saudável. Sinal de campo 2026-07-25 (adotante): o mesmo defeito custou um deploy.
 # Em STRICT (CI) um skip é FALHA — ver bloco do sumário. [[fix-must-become-mechanism]]
 record_skip() { SKIP=$((SKIP + 1)); SKIPPED_CASES+=("${1}"); echo "  ⊘ ${1}"; }
-# _emit — emissor IMUNE a EPIPE para `… | grep -q` / `| head` (leitor que fecha cedo). Com saída > 64 KB (triplas,
+# ⚠️ NÃO é imune (medido em 2026-12-16, SAC-1128: 4 a 6 falhas em 1500 com 1430 bytes e 1 CPU): o SIGPIPE mata o
+# subshell do pipe antes do `|| true`. Em atribuição ou veredito use here-string; a guarda é a _early_close_judge.
+# _emit — emissor para `… | grep -q` / `| head` (leitor que fecha cedo). Com saída > 64 KB (triplas,
 # radar) o leitor fecha antes do printf terminar; sob pipefail o status do pipeline vira o EPIPE do printf e o `if`
 # vê falha — falso ✗ que só aparece com timing de CI (2 cores) e só com --jobs>1 mudou a agenda. 337 sítios
 # (2026-09-03, PR #780: `graph: members ingest` e `rules-registry (f)` foram os dois que dispararam).
@@ -2514,6 +2516,99 @@ PYEOF
 # derivado do members.yaml → HARD; sem ele → limpo. Termo do members.yaml, não
 # hardcoded (nome no teste seria o próprio vazamento que a regra combate).
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Leitor que fecha cedo DENTRO da bancada (SAC-1128). O `printf` embutido do bash escreve uma linha por vez no
+# pipe; se o leitor sai no 1º achado (`awk …exit`, `head`, `sed Nq`, `grep -q`, `grep -m`), a linha seguinte leva
+# SIGPIPE, o pipefail devolve 141 e, sob `set -e`, a atribuição mata o worker da família. Medido em 2026-12-16 com
+# 1430 bytes e 1 CPU: 2 a 6 falhas em 1500 por forma (o `_emit` incluído), 0 em 1500 com here-string.
+# Só acusa onde o status ARMA: atribuição sem `local` ou comando direto. `[ "$(…)" = x ]`, argumento de record_* e
+# `local x="$(…)"` descartam o status da substituição e ficam de fora. Para `awk` e `sed q` vale qualquer produtor;
+# para `head` e `grep` só printf, echo e _emit (`cat`/`grep` escrevem em bloco: 0 em 1500 com 1430 bytes; acima do
+# buffer deles a corrida existe e esta guarda NÃO a vê). Saída: <forma><TAB><função><TAB><linha>.
+# ---------------------------------------------------------------------------
+_early_close_scan() { # $1=arquivo
+  python3 - "$1" <<'PY'
+import re, sys
+src = open(sys.argv[1], encoding='utf-8').read()
+txt = re.sub(r'(?m)^[ \t]*#.*$', lambda m: ' ' * len(m.group(0)), src)
+BUILTIN = r'''(?:\bprintf\s+(?:'[^'\n]*'|"[^"\n]*")(?:\s+(?:"[^"\n]*"|\$\w+))*|\b(?:echo|_emit)\s+(?:"[^"\n]*"|\$\w+))(?:\s*2>/dev/null)?\s*'''
+PIPE = r'(?<!\|)\|(?!\|)\s*(?:\\\n\s*)?(?:\w+=\S+\s+)*'
+FORMS = (
+    ('awk-exit', PIPE + r"""awk\b(?:\s+-F\s*(?:'[^']*'|"[^"]*"|[^\s'"]+)|\s+-v\s*\w+=(?:"[^"\n]*"|'[^'\n]*'|[^\s'"]+))*\s+'(?P<prog>[^']*)'"""),
+    ('sed-q', PIPE + r"""sed\b(?:\s+-\w+)*\s+(?:'[^'\n]*?[\d/$;{]\s*q\s*;?\s*\}?'|"[^"\n]*?[\d/$;{]\s*q\s*;?\s*\}?"|\d+q\b)"""),
+    ('head', BUILTIN + PIPE + r'head\b'),
+    ('grep-q', BUILTIN + PIPE + r'grep\s+(?:-\S+\s+)*(?:-[a-zA-Z]*q|--quiet)'),
+    ('grep-m', BUILTIN + PIPE + r'grep\s+(?:-\S+\s+)*(?:-[a-zA-Z]*m\s*\d|--max-count)'),
+)
+def leaves_early(prog):  # `exit` fora do END; `#` só é comentário de awk depois de espaço (há `#` dentro de regex)
+    prog = re.sub(r'(?m)(?:^|(?<=\s))#[^\n]*', '', prog)
+    return re.search(r'\bexit\b', re.split(r'\bEND\s*\{', prog)[0])
+ASSIGN = re.compile(r'(?:^|[;&|{(]|\b(?:then|do|else|if|elif|while|until)\b|!)\s*(?:\w+=(?:"[^"]*"|[^\s"]*)\s+)*\w+\+?=(?:"[^"]*|[^\s"]*)$')
+def armed(pos, end):
+    b = txt.rfind('\n', 0, pos) + 1
+    while b > 1 and txt[b - 2] == '\\':
+        b = txt.rfind('\n', 0, b - 1) + 1
+    stack, i = [], b
+    while i < pos:
+        if txt.startswith('$(', i):
+            stack.append(i); i += 2; continue
+        if txt[i] == '(':
+            stack.append(None)
+        elif txt[i] == ')' and stack:
+            stack.pop()
+        i += 1
+    subs = [x for x in stack if x is not None]
+    if not subs:
+        return True
+    if re.search(r'^[^()\n]*\|\|\s*(?:true|:)\s*\)', txt[end:]):
+        return False
+    head = txt[b:subs[-1]]
+    if re.search(r'\b(?:local|export|readonly|declare)\s[^;]*$', head):
+        return False
+    return bool(ASSIGN.search(head))
+fns = [(m.start(), m.group(1)) for m in re.finditer(r'(?m)^(\w+)\(\)', txt)]
+for form, rx in FORMS:
+    for m in re.finditer(rx, txt):
+        if form == 'awk-exit' and not leaves_early(m.group('prog')):
+            continue
+        if armed(m.start(), m.end()):
+            fn = next((n for s, n in reversed(fns) if s <= m.start()), '-')
+            print('%s\t%s\t%d' % (form, fn, txt.count('\n', 0, m.start()) + 1))
+PY
+}
+
+# O passivo de 2026-12-16, nomeado por forma e função: 14 sítios. SÓ ENCOLHE: curou, baixe o número ou tire a linha.
+# Nunca some aqui um sítio novo; a cura é `leitor … <<< "${var}"`.
+_early_close_baseline() {
+  cat <<'BASE'
+# forma função sítios (o cabeçalho fica mesmo com a lista vazia: sem 1ª linha o awk leria os sítios como linha de base)
+awk-exit run_adopt_robust_selftests 1
+awk-exit run_kg_writer_backup_selftests 1
+awk-exit run_publish_selftests 1
+grep-m run_decide_selftests 1
+grep-q run_cycle_receipt_selftests 1
+grep-q run_r84_pathspec_selftests 4
+head _selftest_local_families 1
+head run_diary_crumbs_selftests 1
+head run_kg_migrate_v3_selftests 1
+head run_kg_open_queue_selftests 1
+head run_scene_selftests 1
+BASE
+}
+
+_early_close_judge() { # $1=arquivo · rc 0 = igual à linha de base; 1 = sítio novo ou linha de base frouxa; 2 = não mediu
+  local _sites
+  _sites="$(_early_close_scan "$1")" || { echo "a varredura não rodou sobre $1"; return 2; }
+  awk -F'\t' '
+    NR==FNR { if (/^#/) next; split($0, b, " "); if (b[1] != "") tol[b[1] "\t" b[2]] = b[3]; next }
+    $1 != "" { k = $1 "\t" $2; n[k]++; at[k] = at[k] " l." $3 }
+    END {
+      for (k in n)   if (n[k] > tol[k] + 0) { split(k, p, "\t"); print "NOVO " p[1] " em " p[2] " (" n[k] " > " tol[k] + 0 "):" at[k]; bad = 1 }
+      for (k in tol) if (n[k] + 0 < tol[k]) { split(k, p, "\t"); print "FROUXA " p[1] " em " p[2] " (" n[k] + 0 " < " tol[k] ")"; bad = 1 }
+      exit bad
+    }' <(_early_close_baseline) <(printf '%s\n' "${_sites}")
+}
+
 run_shell_pipefail_robustness_selftests() {
   # GUARD de classe (fix-must-become-mechanism): sob `set -o pipefail`, `sort … | head`
   # deixa o `sort` upstream levar EPIPE no fflush de saída quando o `head` fecha o pipe
@@ -2575,6 +2670,60 @@ PY
     record_fail "shell-locale: conjunto [...] com caractere multibyte — em locale C casa um BYTE, não o caractere" \
       "troque por alternância (—|–|x): $(_emit "${_mb_hits}" | sed -n '1,3p' | tr '\n' ';')"
   fi
+
+  # ── 3ª CLASSE, a mesma corrida DENTRO da bancada (SAC-1128): leitor que fecha cedo onde o status arma.
+  local _ec _ecd _ecp='|' _ecf _ecl _ecbad="" _ecr=0
+  _ec="$(_early_close_judge "${SCRIPT_DIR}/lint-selftest.sh" 2>&1)" || _ecr=$?
+  if [ "${_ecr}" -eq 0 ]; then
+    record_pass "shell-pipefail: leitor que fecha cedo na bancada — nenhum sítio novo, linha de base justa"
+  else
+    record_fail "shell-pipefail: leitor que fecha cedo na bancada (SAC-1128)" \
+      "sítio NOVO: troque o pipe por here-string (leitor … <<< \"\${var}\"); FROUXA: baixe a linha em _early_close_baseline. $(tr '\n' ';' <<< "${_ec}")"
+  fi
+  _ecd="$(mktemp -d)"; _ecf="${_ecd}/case.sh"
+  # as formas proibidas são acusadas (o pipe entra por variável para a varredura não achar a própria fixture)
+  while IFS= read -r _ecl; do
+    printf 'f() {\n  %s\n}\n' "${_ecl//@/${_ecp}}" > "${_ecf}"
+    [ -n "$(_early_close_scan "${_ecf}")" ] || _ecbad="${_ecbad} calou:«${_ecl}»"
+  done <<'BAD'
+x="$(printf '%s\n' "$y" @ awk -F'\t' -v t="$1" '$1==t{print $9; exit}')"
+x="$(git ls-remote --tags "$y" @ awk '/^# a/{exit} {print}')"
+x="$(_emit "$y" @ head -1)"
+x="a $(printf '%s\n' "$y" @ sed -n '1p;1q')"
+local x; x="$(echo "$y" @ grep -m1 z)"
+if printf '%s' "$y" @ LC_ALL=C grep -qF z; then :; fi
+BAD
+  # e o que não arma, ou não fecha cedo, passa
+  while IFS= read -r _ecl; do
+    printf 'f() {\n  %s\n}\n' "${_ecl//@/${_ecp}}" > "${_ecf}"
+    [ -z "$(_early_close_scan "${_ecf}")" ] || _ecbad="${_ecbad} acusou:«${_ecl}»"
+  done <<'GOOD'
+x="$(awk -F'\t' '$1=="a"{print $9; exit}' <<< "$y")"
+x="$(head -1 <<< "$y")"
+if printf '%s' "$y" @ awk '$1=="a"{f=1} END{exit !f}'; then :; fi
+record_fail "caso" "veio: $(_emit "$y" @ head -c 200)"
+[ "$(_emit "$y" @ head -1)" = a ]
+x="$(_emit "$y" @ head -1 || true)"
+x="$(printf '%s\n' "$y" @ sed -n '1p')"
+# x="$(_emit "$y" @ head -1)"
+GOOD
+  if [ -z "${_ecbad}" ]; then record_pass "shell-pipefail: a varredura acusa as 5 formas armadas e cala nas 8 inofensivas (here-string, END, argumento, || true, comentário)"
+  else record_fail "shell-pipefail: varredura do leitor que fecha cedo" "${_ecbad}"; fi
+  # mutantes sobre a bancada REAL: volta a forma que o SAC-1128 curou; e cura sem baixar a linha de base
+  local _ec_i=0 _ec_m=0
+  _early_close_judge "${SCRIPT_DIR}/lint-selftest.sh" > /dev/null 2>&1 || _ec_i=$?
+  sed -E 's/^(  _act\(\) \{ )(awk .*) <<< "\$1"; \}$/\1_emit "$1" '"${_ecp}"' \2; }/' "${SCRIPT_DIR}/lint-selftest.sh" > "${_ecd}/back.sh"
+  _early_close_judge "${_ecd}/back.sh" > /dev/null 2>&1 || _ec_m=$?
+  _prove_mutation "shell-pipefail: (MUT) a forma curada que volta é acusada" "${SCRIPT_DIR}/lint-selftest.sh" "${_ecd}/back.sh" "${_ec_i}" "${_ec_m}"
+  _ec_m=0
+  sed "/_mtag=/s/; exit}/}/" "${SCRIPT_DIR}/lint-selftest.sh" > "${_ecd}/loose.sh"
+  _early_close_judge "${_ecd}/loose.sh" > /dev/null 2>&1 || _ec_m=$?
+  _prove_mutation "shell-pipefail: (MUT) sítio curado com a linha de base frouxa é acusado" "${SCRIPT_DIR}/lint-selftest.sh" "${_ecd}/loose.sh" "${_ec_i}" "${_ec_m}"
+  # com a lista zerada, o sítio novo ainda é acusado (subshell: a troca da linha de base morre ali)
+  if ( _early_close_baseline() { echo '# vazia'; }; _early_close_judge "${_ecd}/back.sh" > /dev/null 2>&1 ); then
+    record_fail "shell-pipefail: linha de base vazia" "aprovou a bancada com sítios: a lista zerada virou passe livre"
+  else record_pass "shell-pipefail: com a linha de base vazia, todo sítio é acusado"; fi
+  rm -rf "${_ecd}"
 
   # ── 2ª CLASSE, MEDIDA em 2026-09-04 (o `/meta:drive` abriu o nó Q_KG_BACKLOG_E_INTERMITENTE_EM_PARALELO):
   # `_emit "$saida" | grep -q PADRAO` em posição de VEREDITO devolve FALSO com o padrão PRESENTE sob
