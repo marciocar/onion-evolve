@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 ARGS = [a for a in sys.argv[1:] if a != "--demo"]
 ROOT = os.path.abspath(ARGS[0] if ARGS else subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True,
@@ -40,6 +41,7 @@ class Linear:
 
     def __init__(self, cap=1):
         self.cap, self.mode = cap, None
+        self.hold_s = 0      # segura o próximo issueCreate antes de criar: sobrepõe dois syncs de forma determinística
         self.issues, self.comments = [], []
         self.create("11111111-1111-4111-8111-111111111111", {"title": "Card que já existia", "description": ""})
 
@@ -88,6 +90,8 @@ def make_handler(lin):
                 return self.err("Authentication required, not authenticated", 401)
             if "issueCreate(" in q or "commentCreate(" in q:
                 inp, is_issue = v["in"], "issueCreate(" in q
+                hold, lin.hold_s = (lin.hold_s, 0) if is_issue else (0, lin.hold_s)
+                time.sleep(hold)
                 if lin.mode == "rate":
                     return self.err("Rate limit exceeded", 400)
                 full = len(lin.issues) >= lin.cap
@@ -335,7 +339,7 @@ def c_parallel(tm=None):
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         made = list(pool.map(lambda n: w.run("hierarchy.subtask_create", "SAC-1", "--title", f"Filha {n}"), range(4)))
         need(all(rc == 0 for rc, _, _ in made) and len({o["identifier"] for _, o, _ in made}) == 4, f"criação em paralelo: {made}")
-        w.lin.cap = 9
+        w.lin.cap, w.lin.hold_s = 9, 4
         done = list(pool.map(lambda _: w.run("sync"), range(3)))
     need(all(rc == 0 for rc, _, _ in done), f"sync em paralelo: {done}")
     need(sorted(w.titles()[1:]) == [f"Filha {n}" for n in range(4)], f"duplicou ou perdeu: {w.titles()}")
