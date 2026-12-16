@@ -219,7 +219,7 @@ title_of() { grep -oE '"customTitle":"[^"]*"' "$1" 2>/dev/null | tail -1 | sed -
 # nome + pasta → RID e RID_SRC. rc 0 achou · 1 nenhum · 2 pasta de conversas ilegível · 3 já vivo · 5 ambíguo. PEERS_NOTE diz se o harness não foi medido.
 RID="" RID_SRC="" PEERS_NOTE="" PEERS=""
 resolve_id() {
-  local n="$1" dir="$2" hits ids cnt enc unread="" f t m best="" bestm=0 second=0 nhit=0
+  local n="$1" dir="$2" hits ids cnt enc unread="" nun="" f t m best="" bestm=0 second=0 nhit=0
   RID="" RID_SRC=""
   if PEERS="$(peers_tsv)"; then PEERS_NOTE=""
   else
@@ -268,6 +268,13 @@ resolve_id() {
           nhit=$((nhit + 1))
           if [ -z "${best}" ]; then best="${f}"; bestm="${m}"; else second="${m}"; break; fi
         done < <(ls -1t "${PROJECTS_DIR}/${enc}"/*.jsonl 2>/dev/null | head -200)
+      fi
+      # conversa desta pasta que não se lê: sem outra que case, não é «nenhuma» (rc 2, também com --new); com outra, avisa
+      nun="$(bash "${TRANSCRIPT}" unread "${dir}" --projects "${PROJECTS_DIR}" 2>/dev/null)" || { projects_absent && nun=0; }
+      [[ "${nun}" =~ ^[0-9]+$ ]] || { say "session-open: não medi se há conversa ilegível em ${PROJECTS_DIR}/${enc} (leitor: ${TRANSCRIPT}): não abro às cegas." >&2; return 2; }
+      if [ "${nun}" -gt 0 ]; then
+        [ -n "${best}" ] || { say "session-open: não consegui ler ${nun} conversa(s) de ${dir}, e nenhuma das lidas tem o título «${n}»: não sei se ela já existe, e não abro às cegas, nem com --new. Confira a permissão dos arquivos em ${PROJECTS_DIR}/${enc} e rode de novo." >&2; return 2; }
+        say "session-open: ⚠️ não consegui ler ${nun} conversa(s) de ${dir}: pode haver uma «${n}» mais recente entre elas." >&2
       fi
       [ -n "${best}" ] || return 1
       if [ "${nhit}" -gt 1 ] && [ $(( bestm - second )) -le "${AMBIG_SECS}" ]; then

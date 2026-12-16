@@ -348,7 +348,15 @@ else
   rows="$(tr_read by-title "${NAME}")"; rc=$?
   # com --dir, só as conversas nascidas naquela pasta contam
   if [ "${rc}" -eq 0 ] && [ -n "${DIR_ARG}" ]; then
-    rows="$(D="${DIR_ARG}" awk -F'\t' '$3 == ENVIRON["D"]' <<< "${rows}")"; [ -n "${rows}" ] || rc=1
+    rows="$(D="${DIR_ARG}" awk -F'\t' '$3 == ENVIRON["D"]' <<< "${rows}")"; [ -n "${rows}" ] || rc=6
+  fi
+  # rc 6 = sem achado e com conversa que não se leu: não é «nenhuma». Com --dir, só contam as daquela pasta
+  if [ "${rc}" -eq 6 ]; then
+    if [ -n "${DIR_ARG}" ]; then
+      nun="$(tr_read unread "${DIR_ARG}")" || die "o leitor de transcript falhou ao contar as conversas de ${DIR_ARG}" 2
+      [ "${nun}" -gt 0 ] || rc=1
+    fi
+    [ "${rc}" -ne 6 ] || die "não consegui ler ${nun:+${nun} }conversa(s)${DIR_ARG:+ de ${DIR_ARG}}, e nenhuma das lidas tem o título «${NAME}»: não sei se ela já existe. Confira a permissão dos arquivos em ${PROJECTS_DIR} e rode de novo." 2
   fi
   [ "${rc}" -ne 1 ] || die "«${NAME}» não está viva (tmux nem fundo nativo) e não achei conversa com esse título em ${PROJECTS_DIR}${DIR_ARG:+, nascida em ${DIR_ARG}}. $(new_hint)" 5
   [ "${rc}" -eq 0 ] || die "o leitor de transcript falhou (rc ${rc})" 2
