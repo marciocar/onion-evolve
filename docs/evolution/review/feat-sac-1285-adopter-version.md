@@ -2,7 +2,8 @@
 branch: feat/sac-1285-adopter-version
 pr: pendente
 date: 2026-12-15
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 185af82026af1e348effe0be347211e17ab8fa6e8b0222d9eb30bb72e698575b
+reviewed_code_sha256: 84b5621477e6fdd0701ac4d88a6572a3dff8093b4a3e25a3ade5e82a2547f517
 reviewed_head: a457ede4326a19846e34cc69bcbe49e424c9a278
 findings_total: 36
 findings_real: 35
