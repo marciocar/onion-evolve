@@ -2,7 +2,8 @@
 branch: feat/memory-intake-graph
 pr: pendente
 date: 2026-12-16
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 9c173be5c508484a1d376d441f935e8bc0e069885edad8cf044bf37b6c11e92c
+reviewed_code_sha256: 701da2eb49c8bfa847382d24fb16ccb27e17e9f3775b7088a963a7dfb36a322e
 reviewed_head: ef47418135eaefd992be303b349abd13777ace5b
 findings_total: 16
 findings_real: 16
