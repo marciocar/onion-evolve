@@ -20,6 +20,7 @@ flowchart TD
   onion_plugins["onion-plugins<br/>plugins · greenfield"]:::plugins
   onion_codex["onion-codex<br/>standalone · distilled"]:::standalone
   marcio_pessoal["marcio-pessoal<br/>standalone · regulated"]:::standalone
+  second_brain_marcio["second-brain-marcio<br/>standalone · regulated"]:::standalone
   onion_pedro["onion-pedro<br/>standalone · greenfield"]:::standalone
   onion_arthur["onion-arthur<br/>standalone · greenfield"]:::standalone
   poc_venda_direta_pdi["poc-venda-direta-pdi<br/>standalone · greenfield"]:::standalone
@@ -69,6 +70,7 @@ flowchart TD
   onion_plugins -->|adopts| onion_evolve
   onion_codex -->|adopts| onion_evolve
   marcio_pessoal -->|adopts| onion_evolve
+  second_brain_marcio -->|adopts| onion_evolve
   onion_pedro -->|adopts| onion_evolve
   onion_arthur -->|adopts| onion_evolve
   poc_venda_direta_pdi -->|adopts| onion_evolve
@@ -126,6 +128,7 @@ flowchart TD
 | onion-plugins | plugins | greenfield | plugin-marketplace, public-distribution, claude-code | `eb598aa5bcdd` |
 | onion-codex | standalone | distilled | substrate-port, openai-codex, portability-proof, deterministic-guards | `n/a` |
 | marcio-pessoal | standalone | regulated | life-kg, kg-sdaal-method, research-arm, n1-dogfood | `n/a` |
+| second-brain-marcio | standalone | regulated | second-brain | `19304c943bcb` |
 | onion-pedro | standalone | greenfield | field-dogfood, greenfield-adoption, compliance | `165e1e13b11f` |
 | onion-arthur | standalone | greenfield | greenfield-adoption, design, branding, storytelling | `165e1e13b11f` |
 | poc-venda-direta-pdi | standalone | greenfield | greenfield-adoption, document-comparison, compliance-nda, public-procurement | `219e9a5f365b` |
