@@ -75621,7 +75621,7 @@ SO_TMUX
   _so_e() { local r; r="$(SO_TSESS="" _so_run "$1" notrepo --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 2 ] && grep -qF 'não é um repositório git' <<< "${r}"; }
   _so_case "(e) nome que não é repo git: rc 2" _so_e \
-    '[ -d "${dir}/.git" ] || [ -f "${dir}/.git" ] || die "«${dir}» não é um repositório git: o nome da sessão é o nome do repo"' \
+    '[ -d "${dir}/.git" ] || [ -f "${dir}/.git" ] || die "«${dir}» não é um repositório git: o nome da sessão é o nome do repo. O repo está noutra pasta? Passe-a: --dir <pasta>"' \
     ': # mutante: não confere o .git'
   # (f) cwd ILEGÍVEL de um claude do MESMO dono NÃO vira «nenhum processo»: recusa rc 3 (fail-closed). O /proc falso é
   #     do usuário do teste, então SEM SO_UID o dono do processo == MY_UID (mesmo dono)
@@ -75979,14 +75979,14 @@ print(s[a:b].replace("'"'"'\"'"'"'\"'"'"'", "'"'"'"))' "${pmv}")" || { SO_WHY="n
     [ "${r%%$'\t'*}" = 0 ] && grep -qF "new-session -d -s multi -c ${HM}/multiA '${sb}/claude --resume 77777777-mul'" <<< "${r}" \
       && grep -qF 'a pasta da retomada vem do transcript do id 77777777-mul' <<< "${r}"; }
   _so_case "(rd1) --resume com registro ambíguo: a pasta vem do transcript do id" _so_rd1 \
-    'if [ -n "${RESUME}" ]; then loc="$(locate_resume "${n}")"' 'if false; then loc="$(locate_resume "${n}")"'
+    'if [ -n "${RESUME}" ] || [ -n "${DIR_ARG}" ]; then loc="$(locate_resume "${n}")"' 'if false; then loc="$(locate_resume "${n}")"'
   # (rd2) --dir explícito vence o transcript
   _so_rd2() { local r; r="$(SO_TSESS="" SO_MEMBERS="${sb}/members-multi.yaml" _so_run "$1" multi --dry-run --resume 77777777-mul --dir "${HM}/multiB")"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 0 ] && grep -qF "new-session -d -s multi -c ${HM}/multiB " <<< "${r}"; }
   _so_case "(rd2) --dir explícito vence o transcript na retomada" _so_rd2 \
     '  if [ -n "${DIR_ARG}" ]; then
-    say' '  if false; then
-    say'
+    d=' '  if false; then
+    d='
   # (rd3) --resume de id SEM transcript: recusa rc 5 e pede --dir, nunca abre numa pasta adivinhada
   _so_rd3() { local r; r="$(SO_TSESS="" SO_MEMBERS="${sb}/members-multi.yaml" _so_run "$1" multi --dry-run --resume 99999999-none)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 5 ] && grep -qF 'não achei o transcript do id 99999999-none' <<< "${r}" && ! grep -q 'ensaio:' <<< "${r}"; }
