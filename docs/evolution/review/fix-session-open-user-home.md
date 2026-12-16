@@ -4,16 +4,16 @@ pr: pendente
 date: 2026-12-16
 reviewed_diff_sha256: pendente
 reviewed_head: PREENCHA
-findings_total: 15
-findings_real: 15
-findings_blocking: 4
+findings_total: 20
+findings_real: 20
+findings_blocking: 6
 tokens: 0
-duration_min: 6
-findings_fixed: 13
+duration_min: 29
+findings_fixed: 15
 verdict: REJECTED_AND_FIXED
 elenxo: true
 reviewer: PREENCHA
-nota: "Contagens da 1ª à 3ª passada reconstruídas dos corpos de commit da branch (1da5511e8, 607ccaf93) e do relato da sessão coordenadora, e as da 4ª do relato dela; os relatórios dos revisores ficam com ela. tokens = 0: não medido. duration_min = 6 é só a 4ª passada (aproximado); as três primeiras não foram medidas. reviewed_head, reviewer e elenxo_isolado ficam para a 5ª passada (delta 183ec450c..head), porque a cura da 4ª mudou código."
+nota: "Contagens da 1ª à 3ª passada reconstruídas dos corpos de commit da branch (1da5511e8, 607ccaf93) e do relato da sessão coordenadora, e as da 4ª do relato dela; os relatórios dos revisores ficam com ela. tokens = 0: não medido. duration_min = 29 é a 4ª (~6) mais a 5ª (23); as três primeiras não foram medidas."
 ---
 
 # Passada adversarial: `fix/session-open-user-home`
@@ -59,7 +59,19 @@ de quem roda), e os dois aceitam `--dir` com ou sem `--resume`: a pasta do repo 
    Curado junto, da mesma classe, achado por quem curava (não conta nos 4): um **transcrito ilegível numa pasta que se
    lê** era pulado como se não tivesse o título. Agora, sem outra conversa que case, é rc 2 («não consegui ler N
    conversa(s)»), sem `--new`; com outra que case, abre e avisa. A contagem mora no leitor (`session-transcript.sh`, modo
-   `unread` e rc 6 do `by-title`), e os dois scripts a usam. O `--resume` do id ilegível também é rc 2.
+   `unread` e rc 6 do `by-title`), e os dois scripts a usam. O `--resume` do id ilegível
+   também é rc 2, salvo no `session-open` com `--dir` (Limites, 3).
+5. **Delta `69b3a1f45..b1f026a70`, REPROVADO** (5 achados, 2 bloqueantes; 23 min), os dois por texto que afirmava mais do
+   que o código faz, com o comportamento igual ao anterior ao delta:
+   - **bloqueante, curado no texto**: o `session-open --resume <id> --dir <pasta>` abre com a conversa ilegível, e a
+     recusa sem `--dir` mandava «passe --dir» sem dizer que ele pula a leitura. É escape declarado (Limites, 3): a
+     recusa agora manda conferir a permissão e diz o que o `--dir` faz.
+   - **bloqueante, curado**: com o registro de posse ambíguo e a conversa ilegível, a mensagem dizia que a conversa não
+     existia. Agora diz que não a achou entre as que consegue ler. O rc 2 já estava certo.
+   - três não bloqueantes, declarados em Limites (4 a 6).
+
+   A direção foi parar de alargar: a cada passada, uma permissão mais rara. O cenário do maestro (máquina nova, pasta do
+   usuário logado, `--dir`) passa desde a 1ª.
 
 ## Mutantes
 
@@ -76,3 +88,10 @@ Cada cura tem caso e mutante na bancada, conferidos pelas famílias `session_ope
    `state` só aparece no `item.list` sem filtro.
 2. **(c) `project.read` e `status.transition` do `kg.py`** seguem sem a proteção contra card sem `state` que o
    `item.read` e o `item.list` ganharam. Não exercido por caso nesta branch.
+3. **`session-open --resume <id> --dir <pasta>` não lê o transcript**, e a sessão parada que o harness lista pelo nome
+   também abre sem essa leitura: nos dois casos o id já é conhecido, e quem responde pela conversa ilegível é o
+   `claude --resume`. O `onion-attach` confere e recusa.
+4. **Conversa ilegível de OUTRO projeto**, sem conversa do repo pedido: o `onion-attach` sem `--dir` dá rc 2, porque
+   procura o título em todas as pastas. A saída é o `--dir` ou o `session-open --new`; a mensagem não os cita.
+5. **Pasta `subagents` ilegível de outro projeto**: o `onion-attach` dá rc 2 também com `--dir`. Já era assim na main.
+6. O ramo «erro de leitura» do leitor (o `grep` que falha no meio) não tem caso na bancada.
