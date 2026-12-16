@@ -12,6 +12,7 @@ duration_min: 12
 findings_fixed: 14
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: subagente isolado (clone sem remoto, só leitura, reprova na dúvida), três passadas
 nota: "tokens é a leitura do harness ao fim da 3ª passada; não separei por passada. Bancada e mutantes NÃO MEDIDOS pelo refutador (limite de CPU da VPS)."
 ---
