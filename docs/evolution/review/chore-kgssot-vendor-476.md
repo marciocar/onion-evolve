@@ -3,17 +3,18 @@ branch: chore/kgssot-vendor-476
 pr: pendente
 date: 2026-12-15
 reviewed_diff_sha256: pendente
-reviewed_head: PREENCHA
-findings_total: PREENCHA
-findings_real: PREENCHA
-findings_blocking: PREENCHA
-tokens: 0
-duration_min: PREENCHA
-findings_fixed: PREENCHA
-verdict: PREENCHA
-elenxo: PREENCHA
-reviewer: PREENCHA
-nota: "passada isolada ainda não feita: tokens 0 = não medido; os campos PREENCHA esperam por ela"
+reviewed_head: d98dd3af6829101e9d7b5c7e16c328b02408b78d
+findings_total: 4
+findings_real: 4
+findings_blocking: 0
+tokens: 153255
+duration_min: 7
+findings_fixed: 2
+verdict: APPROVED
+elenxo: true
+elenxo_isolado: true
+reviewer: refuter-1280 (code-reviewer, cópia mktemp só leitura)
+nota: "os 2 corrigidos são deste texto (achados 2 e 3); os outros 2 viraram os cards SAC-1317 e SAC-1318"
 ---
 
 # Passada adversarial: `chore/kgssot-vendor-476`
@@ -26,11 +27,14 @@ nota: "passada isolada ainda não feita: tokens 0 = não medido; os campos PREEN
 branch e não subiu sozinha. O `change` do `spec/release.json` diz class security, contract_changed true,
 verdicts_changed true, advisories CVE-2026-142207.
 
-- **PyYAML 6.0.5** no `requirements.txt` com hash. Depois do merge, o venv `~/.venvs/onion-core` se reinstala por ele.
+- **PyYAML 6.0.5** no `requirements.txt` com hash. Nada se reinstala sozinho: depois do merge,
+  o core roda à mão, no venv `~/.venvs/onion-core`, `pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt`.
+  Os demais ambientes Python que usam esse pino estão no SAC-1317.
 - **Contrato v4.37**, só SHOULD: o perfil `x_event`, julgado só quando presente.
-- **Efeito nos vereditos dos grafos do core: zero mudança.** Medido no GitHub sobre o mesmo corpus: a main 809be9da3
-  com a 4.75.0 (run 49661512704) e esta branch com a 4.77.0 (run 49672683197). Os 299 grafos passam no MUST nas duas, e
-  as 11 contagens SHOULD são idênticas. Ressalva: o SHOULD foi comparado pelo total de cada código, não grafo a grafo.
+- **Efeito nos vereditos dos grafos do core: zero mudança.** Medido no GitHub: a main 809be9da3 com a 4.75.0 (run
+  49661512704) e o head d98dd3af6 com a 4.77.0 (run 49677237434). Os 299 grafos passam no MUST nas duas, e as 11
+  contagens SHOULD são idênticas. Essa medição compara o SHOULD pelo total de cada código; a comparação grafo a grafo é
+  da passada isolada: 347 grafos versionados fora do vendor, com zero diferença.
 - **Linha de base do gate** (`.kg-ssot/gate`), regravada com `kg_gate.py --update` pelos `--exclude` do CI, sem aceitar
   regressão:
   - identidade em `contract.json`: contrato 4.36 para 4.37 e kit 4.73.0 para 4.77.0;
@@ -40,10 +44,30 @@ verdicts_changed true, advisories CVE-2026-142207.
   - 3 registros novos, com MUST e SHOULD vazios: `codetavern-factory-2026-12`, `hourly-diary-2026-12` e
     `transcript-search-2026-12`.
 
-A passada isolada (refutador) está PENDENTE. Os campos PREENCHA esperam essa passada. Card SAC-1280.
+Bancada completa (run 49681301660) e lint completo (run 49677237434) verdes no head d98dd3af6. Card SAC-1280.
 
 ## Achados
 
+1. (LIMITE, SAC-1317) O merge troca o pino, não o que já está instalado em outros ambientes Python. A exposição é
+   anterior à branch, que não a piora.
+2. (LIMITE, corrigido) O texto dizia que o venv «se reinstala», como se fosse automático. É passo manual, agora com o
+   comando.
+3. (LIMITE, corrigido) O run citado para os vereditos era do head c682a090d, anterior à regravação da base. Agora cita o
+   do head revisado, com as mesmas contagens.
+4. (LIMITE, SAC-1318) Três comentários do core ainda descrevem o PyYAML 6.0.3 sem wheel cp315
+   (`.github/workflows/onion-validate.yml:109`, `ops/migrate-python-service.sh:9` e `:38`). São anteriores à branch.
+
+Resistiu à refutação: a superfície (61 arquivos, nenhum fora do escopo); a origem (atestação rc 0 e 1356 arquivos iguais
+ao manifesto por sha256); os hashes do PyYAML 6.0.5 iguais aos do PyPI; e a base do gate, que regravada a partir da
+antiga sem aceitar regressão dá o mesmo resultado.
+
 ## Mutantes
 
+Não se aplica: a subida não muda código do core. A conferência é o hash contra a release atestada.
+
 ## Limites declarados
+
+- A junção com a main posterior a 809be9da3 não foi testada: o `git merge-tree` contra 773183c28 sai sem conflito, e o
+  rebase vem no pr-finalize.
+- A suíte de conformidade do vendor (1100 casos) não foi rodada pelo refutador.
+- O efeito nos adotantes e nas portas não foi medido.
