@@ -106,3 +106,15 @@
 {"session_id":"d166537c-9a34-464f-a18d-06e46334b3a2","branch":"main","started_at":1792434626,"ended_at":1792438114,"duration_s":3488}
 {"session_id":"b116ef25-f0de-4893-9fcf-e6f30abcf193","branch":"main","started_at":1792438784,"ended_at":1792438784,"duration_s":0}
 {"session_id":"1c3b4688-d85d-45ed-91f8-8a6ad4b876f3","branch":"main","started_at":1792438788,"ended_at":1792580016,"duration_s":141228}
+{"session_id":"973701a7-cc74-436a-ad79-97ceb60f2f9e","branch":"fix/session-open-user-home","started_at":1797418053,"ended_at":1797418056,"duration_s":3}
+{"session_id":"31e5cdde-dbc3-4b02-bfb4-dd89c1d44450","branch":"fix/session-open-user-home","started_at":1797418057,"ended_at":1797418060,"duration_s":3}
+{"session_id":"6744db02-6eac-4bb4-8808-88defeb095f8","branch":"fix/session-open-user-home","started_at":1797418061,"ended_at":1797418064,"duration_s":3}
+{"session_id":"5f0fc018-a9a5-44ce-816a-97d5a227643a","branch":"fix/session-open-user-home","started_at":1797418065,"ended_at":1797418068,"duration_s":3}
+{"session_id":"10924944-49a9-45eb-a33e-bde27cca0447","branch":"fix/session-open-user-home","started_at":1797418070,"ended_at":1797418072,"duration_s":2}
+{"session_id":"7f1df750-cb8d-43b8-a752-b4b7510cd2d3","branch":"fix/session-open-user-home","started_at":1797418073,"ended_at":1797418076,"duration_s":3}
+{"session_id":"dc1e749d-a209-4736-8503-421a6d982949","branch":"fix/session-open-user-home","started_at":1797418077,"ended_at":1797418081,"duration_s":4}
+{"session_id":"bff35b95-7f2b-45ce-8fc6-9f746d016d55","branch":"fix/session-open-user-home","started_at":1797418084,"ended_at":1797418087,"duration_s":3}
+{"session_id":"a0d5959a-27bf-4333-b130-1cc84e2692c8","branch":"fix/session-open-user-home","started_at":1797418089,"ended_at":1797418091,"duration_s":2}
+{"session_id":"6b3d565c-8893-47f0-96ff-4c3a232f8469","branch":"fix/session-open-user-home","started_at":1797418093,"ended_at":1797418095,"duration_s":2}
+{"session_id":"78b705ee-3c1b-46c3-8f5b-1f51a0b9a030","branch":"fix/session-open-user-home","started_at":1797418097,"ended_at":1797418099,"duration_s":2}
+{"session_id":"715563f5-2787-4a23-8795-983d93b3d084","branch":"fix/session-open-user-home","started_at":1797418101,"ended_at":1797418103,"duration_s":2}
