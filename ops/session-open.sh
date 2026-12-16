@@ -3,9 +3,13 @@
 # session-open.sh — o ABRIDOR ÚNICO das sessões longas do Claude Code nesta máquina (core-only).
 #
 # Uso:
-#   bash ops/session-open.sh <nome> [--dry-run] [--no-attach] [--resume <id> [--dir <pasta>] | --new] [--mode <permission-mode>]
+#   bash ops/session-open.sh <nome> [--dry-run] [--no-attach] [--resume <id> | --new] [--dir <pasta>] [--mode <permission-mode>]
 #   bash ops/session-open.sh --all  [--dry-run]   reabre, sem anexar, toda sessão dona do registro de posse
 #   bash ops/session-open.sh --list               o que existe: sessão tmux, processo claude e pasta de cada sessão dona
+#
+# A PASTA (pedido do maestro, 2026-12-16): por padrão é a do registro de posse, na pasta do USUÁRIO LOGADO (o ownership.sh
+# traduz o /home/<x> de quem escreveu o registro). Com --dir, é a que você passar: a do repo, ou a que o contém
+# (--dir ~/projetos acha ~/projetos/<nome>).
 #
 # O padrão (D_SESSION_ACCESS_TMUX_MOSH_RESUME_BY_ID_1120 e D_SESSION_ONE_OWNERSHIP_REGISTRY_BY_NAME_1120, 2026-11-20,
 # sobre D_SESSION_CAP_8_AND_TMUX_MIGRATION_1116):
@@ -110,7 +114,6 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -z "${RESUME}" ] || [ "${NEW}" -eq 0 ] || die "--resume e --new se excluem"
-[ -z "${DIR_ARG}" ] || [ -n "${RESUME}" ] || die "--dir só vale com --resume <id> (sem id, a pasta vem do registro de posse)"
 ID_RE='^[A-Za-z0-9][A-Za-z0-9-]{7,63}$'
 [ -z "${RESUME}" ] || [[ "${RESUME}" =~ ${ID_RE} ]] || die "id de sessão inválido: «${RESUME}»"
 case "${MODE}" in ''|default|acceptEdits|plan|auto|dontAsk|bypassPermissions) ;; *) die "--mode fora da lista (default, acceptEdits, plan, auto, dontAsk, bypassPermissions): «${MODE}»" ;; esac
@@ -351,8 +354,9 @@ locate_resume() {
     row="$(bash "${OWNERSHIP}" who "${n}" "${OWN_ARGS[@]}" 2>/dev/null)" && IFS=$'\t' read -r _id _k _o sn _lp _v _r <<< "${row}"
   fi
   if [ -n "${DIR_ARG}" ]; then
-    say "session-open: a pasta da retomada vem de --dir: ${DIR_ARG}." >&2
-    printf '%s\t%s\t%s\n' "${sn}" "${DIR_ARG}" "${n}"; return 0
+    d="$(pick_dir "${sn}")"
+    say "session-open: a pasta vem de --dir: ${d}." >&2
+    printf '%s\t%s\t%s\n' "${sn}" "${d}" "${n}"; return 0
   fi
   [ -f "${TRANSCRIPT}" ] || die "leitor de transcript ausente (${TRANSCRIPT}): passe a pasta com --dir"
   row="$(bash "${TRANSCRIPT}" by-id "${RESUME}" --projects "${PROJECTS_DIR}" 2>/dev/null)"; rc=$?
@@ -378,16 +382,21 @@ locate_resume() {
   printf '%s\t%s\t%s\n' "${sn}" "${d}" "${n}"
 }
 
+# --dir: a pasta do repo, ou a que o contém (<pasta>/<nome>). A pasta que já é repo vence. Sem nenhum dos dois, devolve a
+# dada, e o open_one recusa com ela na mensagem.
+is_repo() { [ -d "$1/.git" ] || [ -f "$1/.git" ]; }
+pick_dir() { if ! is_repo "${DIR_ARG}" && is_repo "${DIR_ARG}/$1"; then printf '%s' "${DIR_ARG}/$1"; else printf '%s' "${DIR_ARG}"; fi; }
+
 open_one() {  # $1 = nome, $2 = anexar (1|0), $3 = pasta (opcional: --all já a sabe)
   local n="$1" attach="$2" dir="${3:-}" key cmd out rc loc
   valid_name "${n}" || die "nome inválido: «${n}» (letras, dígitos, ponto, hífen e sublinhado)"
   if [ -z "${dir}" ]; then
-    if [ -n "${RESUME}" ]; then loc="$(locate_resume "${n}")" || exit $?; else loc="$(locate "${n}")" || exit $?; fi
+    if [ -n "${RESUME}" ] || [ -n "${DIR_ARG}" ]; then loc="$(locate_resume "${n}")" || exit $?; else loc="$(locate "${n}")" || exit $?; fi
     IFS=$'\t' read -r n dir key <<< "${loc}"
   else key="${n}"; fi
   valid_name "${n}" || die "nome de sessão inválido no registro: «${n}»"
   dir="$(realpath -m -- "${dir}")"   # o /proc dá o cwd canônico: barra final ou `..` no registro furariam a comparação
-  [ -d "${dir}/.git" ] || [ -f "${dir}/.git" ] || die "«${dir}» não é um repositório git: o nome da sessão é o nome do repo"
+  [ -d "${dir}/.git" ] || [ -f "${dir}/.git" ] || die "«${dir}» não é um repositório git: o nome da sessão é o nome do repo. O repo está noutra pasta? Passe-a: --dir <pasta>"
 
   preflight "${key}"
   if has_tmux_session "${n}"; then
@@ -508,5 +517,5 @@ if [ "${ALL}" -eq 1 ]; then
   exit "${worst}"
 fi
 
-[ -n "${NAME}" ] || die "uso: session-open.sh <nome> [--dry-run] [--no-attach] [--resume <id> [--dir <pasta>] | --new] [--mode <modo>] | --all | --list"
+[ -n "${NAME}" ] || die "uso: session-open.sh <nome> [--dry-run] [--no-attach] [--resume <id> | --new] [--dir <pasta>] [--mode <modo>] | --all | --list"
 open_one "${NAME}" "${ATTACH}"

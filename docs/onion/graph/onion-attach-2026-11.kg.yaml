@@ -177,6 +177,21 @@ nodes:
       locator: "prompt do maestro, 2026-12-07"
       method: "testimony: decisão do maestro, 07/12"
       locality: "pessoa"
+  - id: D_ONION_ATTACH_LOGGED_USER_HOME_1216
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-16"
+    verified_against: "ops/session-open.sh e ops/onion-attach.sh na branch fix/session-open-user-home, com HOME de outro usuário; ownership.sh list idêntico ao da main na máquina do core"
+    label: "O onion-attach e o session-open procuram o repo na pasta do usuário logado; --dir aponta outra, a do repo ou a que o contém."
+    narrative: "Ordem do maestro em 16/12, ao rodar o atalho em outra máquina: a pasta do usuário logado por padrão e um parâmetro para passar outra. Causa: o local_path do members.yaml é o da máquina onde o registro foi escrito, e o leitor de posse o devolvia tal qual. A tradução da pasta do usuário fica no leitor único, então vale para todo consumidor dele; caminho absoluto fora de /home e /Users não muda. LIMITE: o repo com outro nome de pasta na outra máquina não se acha sozinho, pede --dir."
+    trace: "ops/session-open.sh; ops/onion-attach.sh; .claude/utils/orchestration/ownership.sh; docs/knowledge-base/concepts/tmux-operation-guide.md"
+    provenance:
+      source: "maestro, digitado na sessão do core"
+      locator: "prompt do maestro, 2026-12-16"
 edges:
   - from: D_ONION_ATTACH_ONE_ENTRY_1125
     to: E_OAT_TWO_TMUX_KINDS_AND_NATIVE_BG_1125
@@ -209,6 +224,9 @@ edges:
     to: E_OAT_TWO_TMUX_KINDS_AND_NATIVE_BG_1125
     edge_type: TRACES_TO
   - from: D_ONION_ATTACH_DEFAULT_BYPASS_1207
+    to: D_ONION_ATTACH_ONE_ENTRY_1125
+    edge_type: TRACES_TO
+  - from: D_ONION_ATTACH_LOGGED_USER_HOME_1216
     to: D_ONION_ATTACH_ONE_ENTRY_1125
     edge_type: TRACES_TO
 external_edges:

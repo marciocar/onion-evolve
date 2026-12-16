@@ -28,6 +28,9 @@
 #   ownership.sh list                        → TSV de toda sessão dona: member_id session_name local_path via
 #   ownership.sh row <dono/repo>             → «kind<TAB>owner_session» do membro cujo remote é o slug (a busca da catraca)
 # Opções: --members <arquivo> · --private <arquivo> · --home <dir> (a pasta do membro privado é <home>/<repo do slug>)
+# PASTA EM OUTRA MÁQUINA (pedido do maestro, 2026-12-16): o `local_path` do registro é o da máquina onde ele foi escrito
+# (`/home/<alguém>/<repo>`). Este leitor troca a pasta do usuário pela de --home (padrão: $HOME), então o mesmo registro
+# serve a qualquer usuário. Só /home/<x>/ e /Users/<x>/ se traduzem; outro caminho absoluto fica como está.
 # Ambiente de bancada: ONION_OWNERSHIP_CORE (o slug do core; padrão, a constante da catraca).
 # Saída: 0 ok/sim · 1 não (merge-alone) ou nenhum dono (who) · 2 uso ou registro ilegível.
 # ===========================================================================
@@ -57,6 +60,13 @@ _own_registry() {
   [ -r "${_OWN_CORE_DIR}/docs/evolution/federation/members.yaml" ] \
     || _own_die "não li o members.yaml (nem de origin/main nem da árvore de ${_OWN_CORE_DIR})"
   OWN_REG="$(cat -- "${_OWN_CORE_DIR}/docs/evolution/federation/members.yaml")"; OWN_REG_SRC="árvore"
+}
+
+# a pasta do usuário que escreveu o registro → a do usuário de --home; o que não mora numa pasta de usuário não muda
+_own_rehome() {
+  OWN_AWK_HOME="${OWN_HOME%/}" awk 'BEGIN { FS = OFS = "\t"; h = ENVIRON["OWN_AWK_HOME"] }
+    h != "" && index($5, h "/") != 1 && match($5, /^\/(home|Users)\/[^\/]+\//) { $5 = h "/" substr($5, RLENGTH + 1) }
+    { print }'
 }
 
 # members.yaml → uma linha por membro: id kind owner_session remote(normalizado como a catraca) local_path
@@ -133,7 +143,7 @@ _own_private_tsv() {  # $1 = members_tsv
 _own_load() {
   local mt pt
   _own_registry
-  mt="$(_own_members_tsv <<< "${OWN_REG}")"
+  mt="$(_own_members_tsv <<< "${OWN_REG}" | _own_rehome)"
   pt="$(_own_private_tsv "${mt}"; printf '\n#OWN_NOTE#%s' "${OWN_PRIV_NOTE}")"   # a nota volta no fim: o subshell a perderia
   OWN_PRIV_NOTE="${pt##*#OWN_NOTE#}"; pt="${pt%#OWN_NOTE#*}"
   OWN_TBL="$(awk -F'\t' 'BEGIN{OFS="\t"} NF {

@@ -125,6 +125,7 @@ ele pode desfazer a config da casa.
 | Ver todas as sessões e o comando de cada uma | `onion-attach` |
 | Entrar numa sessão pelo nome | `onion-attach <nome>` |
 | Ver o que ele faria, sem fazer | `onion-attach <nome> --dry-run` |
+| O repo está noutra pasta (por padrão, a do usuário logado) | `onion-attach <nome> --dir <pasta>`: a pasta do repo ou a que o contém |
 | Reabrir com outro modo de permissão (o padrão é `bypassPermissions`) | `onion-attach <nome> --mode default` |
 | Instalar o atalho (uma vez) | `onion-attach --install` (cria o link em `~/.local/bin` e avisa se essa pasta não está no `PATH`) |
 | Abrir uma sessão nova com nome | o abridor de sessões do core, com `--new` |
@@ -154,6 +155,7 @@ O `onion-attach <nome>` acha a sessão onde ela estiver:
 | Sintoma | O que fazer |
 |---|---|
 | «a sessão sumiu» | `onion-attach` lista o que está vivo. Se ela não aparece, `onion-attach <nome>` a reabre pela conversa. |
+| «estou em outra máquina» | O repo é procurado na pasta do usuário logado, não na da VPS. Na 1ª vez não há conversa para reabrir: rode `bash ~/onion-evolve/ops/session-open.sh <nome> --new`, com `--dir <pasta>` se o repo estiver noutro lugar. |
 | «não sei o id» | Não precisa saber: `onion-attach <nome>` acha o id pelo nome da conversa. |
 | «ele disse ambíguo» | Há duas conversas com o mesmo nome que mudaram quase juntas, ou em pastas diferentes. Ele lista as duas, com data; escolha com `onion-attach <nome> --resume <id>`. |
 | «saí da sessão e caí no terminal de fora» | A sessão de destino sumiu entre a saída e a entrada. A sessão de onde você saiu continua viva. Rode `onion-attach <nome>` de novo. |
