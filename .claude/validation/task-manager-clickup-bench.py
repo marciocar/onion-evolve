@@ -249,7 +249,7 @@ class Fake:
         handler = type("H", (Handler,), {"store": self.store})
         self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self.port = self.srv.server_address[1]
-        self.th = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self.th = threading.Thread(target=self.srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)  # 0,01: o shutdown() só volta no giro seguinte, e o padrão (0,5 s) parava cada caso meio segundo
         self.th.start()
         return self
 
