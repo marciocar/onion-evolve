@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/04-contract.md sha256:166b9faaed8f57c2 -->
+<!-- translation-of: docs/manual/04-contract.md sha256:50e4df10a4f14738 -->
 # 4. O contrato
 
 [English](../04-contract.md) | **Português (Brasil)**
@@ -207,6 +207,7 @@ rótulo de versão próprio (v4.4 na 4.11.0, v4.5 na 4.12.0, v4.6 na 4.13.0, v4.
 | 4.29 | Contrato v4.15, sem mudança. O extra `rdf` lê a exportação PROV, e o `kg_prov_export.py --full` exporta o documento inteiro; na 4.29.1, a ponta de aresta malformada vai como literal |
 | 4.30 | Contrato v4.15, sem mudança. A skill de agente (`skills/kg-ssot/`, formato Agent Skills) e o marketplace de plugin do Claude Code |
 | 4.31 | Contrato v4.15, sem mudança. O site de documentação e a demo, publicados só no repositório público (`mirror_only`); na 4.31.1, o site renderiza os blocos de código |
+| 4.78 | Contrato v4.37, sem mudança. O `tools/kg_change.py` viaja: o plano de mudança por id, com `check`, `apply` e `revert` (capítulo 8); esta release declara `feature` com o escopo `kg_change check apply revert`: nenhum veredito muda (1100 casos) |
 | 4.77 | Contrato v4.37, só SHOULD: o evento externo `x_event`, um perfil de nó aberto com os nomes do núcleo do CloudEvents 1.0, julgado só quando presente (`id`, `source`, `specversion` e `type` obrigatórios, em texto não vazio; `time` data e hora RFC 3339 entre aspas; `subject`, `datacontenttype` e `dataschema` opcionais), com o aviso `form.required|range|type|pattern.node.x_event[.<atributo>]`; local ao nó, então dívida herdada no gate do adotante; uma release de segurança: o PyYAML fixado sobe para a 6.0.5 (CVE-2026-142207, CPU quadrática com inteiros em base 60 na saída humana do `kg_validate`, no `kg_trace` e no `kg_migrate`); esta release declara `security` (1100 casos) |
 | 4.76 | Contrato v4.36, sem mudança. O primeiro token do `change.scope` do `spec/release.json` também aceita `release`, para uma mudança no metadado da própria release (capítulo 6); esta release declara `feature` com o escopo `release change.scope`: nenhum veredito muda (1087 casos) |
 | 4.75 | Contrato v4.36, sem mudança. O `spec/release.json` declara a classe da mudança num objeto `change` (`class`, `contract_changed`, `verdicts_changed`, `scope`, `advisories`), para a ferramenta que automatiza a atualização (capítulo 6); esta release declara `feature`: nenhum veredito muda (1087 casos) |

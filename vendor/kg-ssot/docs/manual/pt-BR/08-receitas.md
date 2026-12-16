@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/08-recipes.md sha256:09477a8ea8e7c9ec -->
+<!-- translation-of: docs/manual/08-recipes.md sha256:300410d88a38f183 -->
 # 8. Receitas
 
 [English](../08-recipes.md) | **Português (Brasil)**
@@ -187,7 +187,9 @@ REPROVA docs/wrong.kg.yaml
 
 ## Editar um grafo com segurança, hoje
 
-Este é o caminho seguro com as ferramentas que existem hoje. Um plano de mudança por id de nó está previsto, sem data (veja o fim).
+Este é o caminho seguro com a edição à mão. Desde a 4.78.0, um plano de mudança por id de nó faz o mesmo tipo de
+mudança com uma conferência antes de gravar e um revert depois (veja
+[Mudar um grafo por id com um plano](#mudar-um-grafo-por-id-com-um-plano)).
 
 1. **Edite numa branch.** `git switch -c edit-payments-graph`, e então edite o `.kg.yaml` (ou o `.kg.json`).
 2. **Valide o arquivo e os nós tocados.**
@@ -221,9 +223,114 @@ Este é o caminho seguro com as ferramentas que existem hoje. Um plano de mudan�
        --message "revert to version 1" --expected-sha256 <sha256 da cabeça>
    ```
 
-**O que ainda não existe.** Não há patch por id de nó que falhe alto quando o id não está lá, nem plano de mudança
-validado antes de ser aplicado, nem revert de um plano assim. Eles estão previstos, sem data. Até lá, a branch, a
-validação, o diff e o histórico acima são o caminho seguro.
+**Por id de nó.** Para uma mudança que cita os nós por id, falha alto quando um id não está lá, é validada antes
+de ser aplicada e pode ser revertida, use o plano abaixo. A branch, a validação e o diff acima continuam valendo.
+
+## Mudar um grafo por id com um plano
+
+Desde a 4.78.0, o `kg_change.py` aplica um plano de mudança por id de nó a arquivos `.kg.yaml`. Ele confere o plano
+antes de gravar, grava todos os arquivos ou nenhum, e guarda um recibo que desfaz a mudança byte a byte. A edição é
+cirúrgica: só as linhas do campo mudam, e os comentários, a ordem e o formato do resto ficam byte a byte.
+
+O plano é um arquivo JSON com uma lista de operações. Cada uma diz o seu `op` e o seu `file`, o caminho do `.kg.yaml`
+relativo a `--root`. Digamos que o `graphs/payments.kg.yaml` comece assim, e passe no MUST:
+
+```yaml
+meta:
+  schema_version: "1"
+  id: payments
+nodes:
+  - id: C_REFUND_WINDOW_14D
+    node_type: claim
+    plane: PROD
+    status: open
+    impact: 3
+    confidence: 0.7
+    label: "Refunds are accepted for 14 days."
+    provenance:
+      source: "docs/policy/refunds.md"
+      locator: "section 2"
+      method: "measurement: read the published policy"
+  - id: D_REFUND_FLOW
+    node_type: decision
+    plane: PROD
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Refund flow follows the window."
+    provenance:
+      source: "docs/policy/refunds.md"
+      locator: "section 3"
+      method: "measurement: read the published policy"
+edges:
+  - from: D_REFUND_FLOW
+    to: C_REFUND_WINDOW_14D
+    edge_type: TRACES_TO
+```
+
+Este plano troca a afirmação dos 14 dias por uma nova, sem apagar a antiga:
+
+```json
+{"operations": [
+  {"op": "add-node", "file": "graphs/payments.kg.yaml",
+   "node": {"id": "C_REFUND_WINDOW_30D", "node_type": "claim", "plane": "PROD", "status": "open", "impact": 3,
+            "confidence": 0.8, "label": "Refunds are accepted for 30 days.",
+            "provenance": {"source": "docs/policy/refunds.md", "locator": "section 2",
+                           "method": "measurement: read the published policy"}}},
+  {"op": "invalidate", "file": "graphs/payments.kg.yaml", "id": "C_REFUND_WINDOW_14D", "status": "superseded",
+   "successor": "C_REFUND_WINDOW_30D", "reason": "the policy changed to 30 days"},
+  {"op": "set", "file": "graphs/payments.kg.yaml", "id": "D_REFUND_FLOW", "field": "confidence", "value": 0.9}
+]}
+```
+
+As operações:
+
+- `set` troca um campo escalar no topo de um nó (texto, número, booleano ou null). O campo que não existe entra no
+  fim do nó, ou logo depois do campo que o `"after"` cita. O `"value_file"`, no lugar do `"value"`, lê o valor
+  verbatim de um arquivo UTF-8 ao lado do plano. Recusa `id`, `node_type` e o campo cujo valor é mapa ou lista.
+- `append` soma texto ao fim de um campo de texto, separado por um espaço. Nunca cria o campo.
+- `add-node` acrescenta o nó no fim de `nodes:`. O id que já existe é recusado, com o id na mensagem.
+- `add-edge` acrescenta uma aresta entre dois nós do mesmo grafo (`from`, `to`, `edge_type` e qualquer outro campo de
+  aresta). Recusa a ponta que não é nó do grafo, a aresta que já existe com o mesmo `from`, `to` e `edge_type`, e o
+  `edge_type` que o esquema MUST vigente não lista.
+- `invalidate` nunca apaga. Põe o `status` em `superseded` ou `refuted`, acrescenta a aresta que o contrato lê
+  (`sucessor SUPERSEDES nó`, ou `sucessor REFUTES nó`) e grava o motivo em `x_invalidated` (`reason`, `at`, e
+  `successor` ou `no_successor: true`). Sem sucessor, recusa, a não ser que o plano diga `"no_successor": true`; aí o
+  `integrity.superseded-without-successor` continua avisando.
+
+Depois, três comandos:
+
+```bash
+python3 -I -B vendor/kg-ssot/tools/kg_change.py check plan.json --root . --out check.json
+python3 -I -B vendor/kg-ssot/tools/kg_change.py apply plan.json --root . --expect check.json
+python3 -I -B vendor/kg-ssot/tools/kg_change.py revert .kg-change/<receipt>.json --root .
+```
+
+- `check` aplica o plano em memória e não grava nada. Imprime o diff unificado, o veredito MUST de cada arquivo como
+  ele ficaria e o sha256 de cada arquivo antes e depois. O `--out` grava esses sha256 para o apply.
+- `apply` refaz o check, e não grava nada se um arquivo reprova no MUST ou, com `--expect`, se o plano, um grafo ou
+  um `value_file` mudou desde o check. Depois grava o recibo, e só então troca cada arquivo, de forma atômica. Se uma
+  troca falha, desfaz as que já foram feitas.
+- `revert` devolve cada arquivo aos bytes de antes do apply, com o mesmo sha256. Recusa, sem gravar nada, quando um
+  arquivo mudou depois do apply (o sha256 dele não é nem o de antes nem o de depois). O arquivo que já voltou conta
+  como revertido, então o revert alcança também um apply que morreu no meio. Depois de devolver, avisa, sem vetar, se
+  um arquivo devolvido reprova no MUST.
+
+O recibo vai para `<root>/.kg-change/` (o `--receipt` escolhe outro caminho `.json`). Ele guarda o texto inteiro de
+cada arquivo antes da mudança, então ponha `.kg-change/` no seu `.gitignore`, a não ser que queira guardá-lo. Ele é
+um `.json`, nunca `.kg.yaml` nem `.kg.json`, então o gate nunca o lê como grafo. O recibo não é assinado: quem pode
+reescrevê-lo também pode reescrever o grafo. O código de saída é `0` quando deu certo; `1` quando recusou (uma
+operação inválida, um veredito que reprova, um arquivo que mudou, um recibo que não confere, um plano ou recibo que
+não existe ou não se lê); `2` no uso errado; e `3` quando a gravação falhou no meio: uma troca falhou no `apply` (as
+já feitas são desfeitas; se o desfazer também falha, a mensagem manda rodar o `revert`), um arquivo não ficou com o
+sha256 esperado depois do `apply` (rode o `revert` com o recibo), ou o `revert` não conseguiu devolver um arquivo, ou o
+arquivo devolvido não tem o sha256 de antes (rode o `revert` de novo).
+
+**Limites.** Só `.kg.yaml`, não `.kg.json`. Só campo escalar no topo de um nó: nada de caminho com ponto, e nada de
+mapa ou lista no `set`. Aresta só entre nós do mesmo grafo: nada de `external_edges`. Nada de remover nó ou aresta. O
+`value_file` só no `set`. O leiaute que a ferramenta não sabe editar sem perder um comentário ou mudar outra coisa é
+recusado com rc 1, nunca editado em silêncio. A forma do plano e a do recibo não fazem parte do contrato: não há
+esquema para elas em `spec/`, então elas não têm a garantia de versão do contrato.
 
 ## Travar o ganho depois de pagar dívida
 

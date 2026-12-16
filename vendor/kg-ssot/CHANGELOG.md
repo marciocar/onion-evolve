@@ -10,6 +10,33 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.78.0] - 2026-12-16
+
+No contract change (it stays v4.37) and no verdict change for any command. `tools/kg_change.py` ships: the change
+plan by node id, with `check`, `apply` and `revert` (manual, chapter 8). This release declares `class: feature` with
+the scope `kg_change check apply revert` (`contract_changed: false`, `verdicts_changed: false`). The contract identity
+does not change, and the gate brings no ratchet debt to accept. The other tools and their output do not change.
+
+### Added
+
+- `tools/kg_change.py`, the change plan by node id for `.kg.yaml` files. A JSON plan lists operations by id: `set` (a
+  scalar field at the top of a node, with `after` to place a new field and `value_file` to read the value from a
+  file), `append` (text at the end of a text field), `add-node`, `add-edge` (between nodes of the same graph, with
+  the `edge_type` read from the current MUST schema) and `invalidate` (`superseded` or `refuted`, with the contract
+  edge from the successor and the reason in `x_invalidated`; it never deletes). `check` applies the plan in memory and
+  prints the diff, the MUST verdict and the sha256 before and after, without writing. `apply` writes all the files or
+  none, only when every file passes MUST and, with `--expect`, nothing changed since the check; it writes a receipt
+  before the first file is replaced, and each replacement is atomic. `revert` returns the files to their bytes before,
+  with the same sha256, and refuses a file that changed after the apply. The edit is surgical: comments, order and
+  the format of the rest stay byte for byte, and a layout the tool cannot edit is refused, never edited silently. Its
+  human output follows the output language, like the other tools. Limits: `.kg.yaml` only, no `external_edges`, no
+  removal, and the form of the plan and of the receipt is not part of the contract. Exit codes: `0` done; `1`
+  refused (including a plan or receipt that does not exist or cannot be read); `2` usage error; `3` writing failed
+  partway: a replacement failed during `apply` (the ones done are undone, and if the undo fails the message says to
+  run `revert`), a file did not end with the expected sha256 after `apply`, or `revert` could not restore a file or
+  the restored file does not have the sha256 from before. It is in `files`, not in the `gate` profile, and not in the
+  PyPI package.
+
 ## [4.77.0] - 2026-12-15
 
 Contract v4.37, SHOULD only: no graph that passed fails, and no MUST verdict changes. An external event recorded on a

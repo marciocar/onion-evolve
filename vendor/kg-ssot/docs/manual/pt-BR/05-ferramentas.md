@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:75f98f09c7395e1d -->
+<!-- translation-of: docs/manual/05-tools.md sha256:1fe892ce63390934 -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -386,7 +386,7 @@ commit (um grafo apagado não é arquivo staged, e o hook ainda tem de rodar), s
 
 ```yaml
 - repo: https://github.com/marciocar/kg-ssot
-  rev: kg-ssot-v4.77.0
+  rev: kg-ssot-v4.78.0
   hooks:
     - id: kg-gate-staged
 ```
@@ -976,6 +976,22 @@ python3 -I -B vendor/kg-ssot/tools/kg_store.py --backend git --root areas/ana \
   tamanho máximo, número de grafos, timeout e a trava entre processos onde não há `flock` nem `msvcrt`.
 - **O rc do CLI:** 0 gravou ou leu, 1 recusado (`gate`, `conflict`, `missing`, nome inexistente) e 2 entrada
   quebrada ou `not_judged`.
+
+## `kg_change.py`: o plano de mudança por id
+
+Desde a 4.78.0. O `kg_change.py` aplica um plano JSON de operações por id de nó (`set`, `append`, `add-node`,
+`add-edge`, `invalidate`) a arquivos `.kg.yaml`: o `check` mostra o diff e o veredito MUST sem gravar, o `apply` grava
+todos os arquivos ou nenhum depois da mesma conferência e guarda um recibo, e o `revert` devolve os arquivos aos bytes
+de antes, com o mesmo sha256. A receita, as operações e os limites estão no
+[capítulo 8](08-receitas.md#mudar-um-grafo-por-id-com-um-plano).
+
+```text
+kg_change.py check PLAN.json --root DIR [--out CHECK.json]
+kg_change.py apply PLAN.json --root DIR [--expect CHECK.json] [--receipt PATH.json]
+kg_change.py revert RECEIPT.json --root DIR
+```
+
+Ele viaja na release completa, não no perfil `gate` nem no pacote PyPI.
 
 ## `kg_mcp.py`: o servidor MCP de referência
 

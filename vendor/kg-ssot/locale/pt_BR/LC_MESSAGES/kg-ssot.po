@@ -6575,3 +6575,334 @@ msgstr "GATE QUEBRADO  --staged ainda não aplica {options}: rode essas opções
 
 msgid "✗ reverse dependent left with integrity.dangling-external: {graph} cites {ends}, which the commit removes"
 msgstr "✗ dependente reverso fica com integrity.dangling-external: {graph} cita {ends}, que o commit remove"
+
+# kg_change.py
+msgid "text with a lone surrogate is not valid UTF-8"
+msgstr "texto com surrogate solto não é UTF-8 válido"
+
+msgid "a non-finite number does not fit the contract"
+msgstr "número não finito não cabe no contrato"
+
+msgid "value that is not a scalar: {kind}"
+msgstr "valor que não é escalar: {kind}"
+
+msgid "key that is not text: {key}"
+msgstr "chave que não é texto: {key}"
+
+msgid "value that cannot be written: {kind}"
+msgstr "valor que não se escreve: {kind}"
+
+msgid "{name}: the file does not parse as the contract reads it ({code})"
+msgstr "{name}: o arquivo não parseia como o contrato o lê ({code})"
+
+msgid "not a mapping"
+msgstr "não é um mapa"
+
+msgid "{name}: the file has no nodes key at the top"
+msgstr "{name}: o arquivo não tem a chave nodes no topo"
+
+msgid "{name}: the layout of nodes is not the block layout the tool edits"
+msgstr "{name}: o leiaute de nodes não é o de bloco que a ferramenta edita"
+
+msgid "{name}: id does not exist: {id}"
+msgstr "{name}: id não existe: {id}"
+
+msgid "{name}: repeated id, the operation would be ambiguous: {id}"
+msgstr "{name}: id repetido, a operação seria ambígua: {id}"
+
+msgid "{name}: the text does not compose ({error})"
+msgstr "{name}: o texto não se compõe ({error})"
+
+msgid "{name}: {id}.{field} cannot be located in the text"
+msgstr "{name}: {id}.{field} não se localiza no texto"
+
+msgid "{name}: {id} has no field {after}, which after cites"
+msgstr "{name}: {id} não tem o campo {after} que o after cita"
+
+msgid "{name}: {id}.{field} is not where the layout says; nothing is written"
+msgstr "{name}: {id}.{field} não está onde o leiaute diz; nada é gravado"
+
+msgid "{where} has a comment between the key and the value, which the tool cannot put back; edit by hand"
+msgstr "{where} tem comentário entre a chave e o valor, que a fatia não sabe devolver; edite à mão"
+
+msgid "{where} is a mapping or a list with a comment inside, which the tool cannot put back; edit by hand"
+msgstr "{where} é mapa ou lista com comentário dentro, que a fatia não sabe devolver; edite à mão"
+
+msgid "{where}: the block header is not in the form the tool reads"
+msgstr "{where}: o cabeçalho do bloco não está na forma que a fatia lê"
+
+msgid "{where}: there is text outside the value that the tool cannot read; nothing is written"
+msgstr "{where}: há texto fora do valor que a fatia não sabe ler; nada é gravado"
+
+msgid "{where} has two end-of-line comments, which the new line cannot hold; edit by hand"
+msgstr "{where} tem dois comentários de fim de linha, que a linha nova não comporta; edite à mão"
+
+msgid "{name}: nodes in flow style ([] or {{}}) is not the layout the tool edits"
+msgstr "{name}: nodes em fluxo ([] ou {{}}) não é o leiaute que a ferramenta edita"
+
+msgid "edges: null (or ~)"
+msgstr "edges: null (ou ~)"
+
+msgid "edges in flow style"
+msgstr "edges em fluxo"
+
+msgid "{name}: {what} is not the layout the tool edits; write edges: [] or edges:"
+msgstr "{name}: {what} não é o leiaute que a ferramenta edita; escreva edges: [] ou edges:"
+
+msgid "operation {op} without a valid {key}"
+msgstr "operação {op} sem {key} válido"
+
+msgid "{verb} does not change {field}: {id}"
+msgstr "{verb} não troca {field}: {id}"
+
+msgid "field outside the simple form (no dot, no quotes): {field}"
+msgstr "campo fora da forma simples (sem ponto, sem aspas): {field}"
+
+msgid "operation 'set' without value (nor value_file)"
+msgstr "operação 'set' sem value (nem value_file)"
+
+msgid "after outside the simple form (no dot, no quotes): {after}"
+msgstr "after fora da forma simples (sem ponto, sem aspas): {after}"
+
+msgid "set only writes a scalar value: {id}.{field}"
+msgstr "set só escreve valor escalar: {id}.{field}"
+
+msgid "set only changes a scalar field, and {id}.{field} is {kind}"
+msgstr "set só troca campo escalar, e {id}.{field} é {kind}"
+
+msgid "operation 'append' without a text in text: {id}.{field}"
+msgstr "operação 'append' sem text de texto: {id}.{field}"
+
+msgid "{name}: {id} has no field {field}; append does not create a field (use set)"
+msgstr "{name}: {id} não tem o campo {field}; o append não cria campo (use o set)"
+
+msgid "append only adds to a text, and {id}.{field} is {kind}"
+msgstr "append só soma a um texto, e {id}.{field} é {kind}"
+
+msgid "the edge types of the contract cannot be read ({error})"
+msgstr "os tipos de aresta do contrato não se leem ({error})"
+
+msgid "the edge types of the contract are not a list of texts"
+msgstr "os tipos de aresta do contrato não são uma lista de textos"
+
+msgid "edge_type outside the contract: {kind} (the contract has {types})"
+msgstr "edge_type fora do contrato: {kind} (o contrato tem {types})"
+
+msgid "{name}: the edge end is not in the graph: {end}"
+msgstr "{name}: a ponta da aresta não existe no grafo: {end}"
+
+msgid "{name}: the edge already exists: {source} {kind} {target}"
+msgstr "{name}: a aresta já existe: {source} {kind} {target}"
+
+msgid "edge field outside the simple form: {key}"
+msgstr "campo da aresta fora da forma simples: {key}"
+
+msgid "operation 'add-node' without a node with a text id"
+msgstr "operação 'add-node' sem node com id de texto"
+
+msgid "{name}: id already exists: {id}"
+msgstr "{name}: id já existe: {id}"
+
+msgid "invalidate asks for status superseded or refuted: {id}"
+msgstr "invalidate pede status superseded ou refuted: {id}"
+
+msgid "successor that is not an id: {id}"
+msgstr "successor que não é id: {id}"
+
+msgid "invalidate without a successor: {id} (give the successor, or \"no_successor\": true)"
+msgstr "invalidate sem sucessor: {id} (dê o successor, ou \"no_successor\": true)"
+
+msgid "invalidate with successor and no_successor at the same time: {id}"
+msgstr "invalidate com successor e no_successor ao mesmo tempo: {id}"
+
+msgid "a node does not succeed itself: {id}"
+msgstr "o nó não sucede a si mesmo: {id}"
+
+msgid "at that is not a YYYY-MM-DD date: {at}"
+msgstr "at que não é data AAAA-MM-DD: {at}"
+
+msgid "{id} is already {status}"
+msgstr "{id} já está {status}"
+
+msgid "unknown operation: {op}"
+msgstr "operação desconhecida: {op}"
+
+msgid "{name}: the edit of {what} does not come out as asked in this layout; nothing is written"
+msgstr "{name}: a edição de {what} não sai como pedida neste leiaute; nada é gravado"
+
+msgid "unreadable plan: {error}"
+msgstr "plano ilegível: {error}"
+
+msgid "the plan is a non-empty list of operations ({\"operations\": [...]})"
+msgstr "o plano é uma lista de operações não vazia ({\"operations\": [...]})"
+
+msgid "file must be relative to --root: {file}"
+msgstr "file tem de ser relativo a --root: {file}"
+
+msgid "file outside the form (relative, no .., ending in .kg.yaml): {file}"
+msgstr "file fora da forma (relativo, sem .., terminado em .kg.yaml): {file}"
+
+msgid "file goes through a symbolic link: {file}"
+msgstr "file passa por link simbólico: {file}"
+
+msgid "file does not exist under --root: {file}"
+msgstr "file não existe sob --root: {file}"
+
+msgid "value_file that is not a path: {file}"
+msgstr "value_file que não é caminho: {file}"
+
+msgid "value_file with ..: {file} (the path does not leave the plan's folder)"
+msgstr "value_file com ..: {file} (o caminho não sai da pasta do plano)"
+
+msgid "relative value_file without the plan's folder: {file}"
+msgstr "value_file relativo sem a pasta do plano: {file}"
+
+msgid "value_file goes through a symbolic link: {file}"
+msgstr "value_file passa por link simbólico: {file}"
+
+msgid "value_file outside the plan's folder and --root: {file}"
+msgstr "value_file fora da pasta do plano e de --root: {file}"
+
+msgid "value_file does not exist or is not a file: {file}"
+msgstr "value_file não existe ou não é arquivo: {file}"
+
+msgid "value_file is not UTF-8: {file}"
+msgstr "value_file não é UTF-8: {file}"
+
+msgid "value_file only works in set, not in {op}"
+msgstr "value_file só vale no set, não em {op}"
+
+msgid "set with value and value_file at the same time: {id}"
+msgstr "set com value e value_file ao mesmo tempo: {id}"
+
+msgid "value_file changed while the plan was read: {file}"
+msgstr "value_file mudou durante a leitura do plano: {file}"
+
+msgid "{file} is not UTF-8"
+msgstr "{file} não é UTF-8"
+
+msgid "no MUST"
+msgstr "nenhum MUST"
+
+msgid "verdict {file}: {verdict} ({codes}; {count} SHOULD warning(s))"
+msgstr "veredito {file}: {verdict} ({codes}; {count} aviso(s) SHOULD)"
+
+msgid "sha256 {file}: before {before} after {after}"
+msgstr "sha256 {file}: antes {before} depois {after}"
+
+msgid "the receipt is a .json and never .kg.yaml nor .kg.json: it cannot become a graph"
+msgstr "o recibo é um .json e nunca .kg.yaml nem .kg.json: ele não pode virar grafo"
+
+msgid "{folder} is a symbolic link: the receipt does not leave --root; nothing written"
+msgstr "{folder} é link simbólico: o recibo não sai de --root; nada gravado"
+
+msgid "the receipt already exists: {path}"
+msgstr "o recibo já existe: {path}"
+
+msgid "the receipt cannot be written to {path} ({error}); nothing written"
+msgstr "o recibo não se grava em {path} ({error}); nada gravado"
+
+msgid "failure forced by the test at swap {n}"
+msgstr "falha forçada pelo teste na troca {n}"
+
+msgid "{file} changed between the check and the swap"
+msgstr "{file} mudou entre o check e a troca"
+
+msgid "the swap failed ({error}) and so did the undo, in {files}: run kg_change.py revert {receipt} --root {root}"
+msgstr "a troca falhou ({error}) e o desfazer também, em {files}: rode kg_change.py revert {receipt} --root {root}"
+
+msgid "the swap failed ({error}); the {count} swap(s) done were undone"
+msgstr "a troca falhou ({error}); as {count} troca(s) feitas foram desfeitas"
+
+msgid "FAIL: {files}; nothing would be written"
+msgstr "REPROVA: {files}; nada seria gravado"
+
+msgid "NOTHING CHANGED: the plan changes no file"
+msgstr "NADA MUDOU: o plano não muda nenhum arquivo"
+
+msgid "PASS: the plan can be applied"
+msgstr "PASSA: o plano pode ser aplicado"
+
+msgid "unreadable --expect: {error}"
+msgstr "--expect ilegível: {error}"
+
+msgid "--expect is not the output of check (kg-change.check/1)"
+msgstr "--expect não é a saída do check (kg-change.check/1)"
+
+msgid "the plan changed since the check; nothing written"
+msgstr "o plano mudou desde o check; nada gravado"
+
+msgid "the value_file {file} changed since the check; nothing written"
+msgstr "o value_file {file} mudou desde o check; nada gravado"
+
+msgid "the files of the plan are not those of the check; nothing written"
+msgstr "os arquivos do plano não são os do check; nada gravado"
+
+msgid "{file} changed since the check; nothing written"
+msgstr "{file} mudou desde o check; nada gravado"
+
+msgid "{file} would come out different from the check; nothing written"
+msgstr "{file} sairia diferente do check; nada gravado"
+
+msgid "FAIL: {files}; nothing written"
+msgstr "REPROVA: {files}; nada gravado"
+
+msgid "NOTHING CHANGED: the plan changes no file; nothing written, no receipt"
+msgstr "NADA MUDOU: o plano não muda nenhum arquivo; nada gravado, sem recibo"
+
+msgid "{file} did not end with the expected sha256; run revert with {receipt}"
+msgstr "{file} não ficou com o sha256 esperado; rode o revert com {receipt}"
+
+msgid "APPLIED: {count} file(s); receipt at {receipt}"
+msgstr "APLICADO: {count} arquivo(s); recibo em {receipt}"
+
+msgid "unreadable receipt: {error}"
+msgstr "recibo ilegível: {error}"
+
+msgid "not a kg_change receipt (kg-change.receipt/1)"
+msgstr "não é um recibo do kg_change (kg-change.receipt/1)"
+
+msgid "the receipt does not match: the before text of {file} does not have the recorded sha256"
+msgstr "o recibo não confere: o texto de antes de {file} não tem o sha256 gravado"
+
+msgid "{file}: already at before"
+msgstr "{file}: já está no antes"
+
+msgid "{file} changed after the apply (sha256 {sha256}, neither the before nor the after one); nothing reverted"
+msgstr "{file} mudou depois do apply (sha256 {sha256}, nem o de antes nem o de depois); nada revertido"
+
+msgid "restoring {file} failed ({error}); run revert again"
+msgstr "a volta de {file} falhou ({error}); rode o revert de novo"
+
+msgid "{file} did not return to the before sha256"
+msgstr "{file} não voltou ao sha256 de antes"
+
+msgid "{file}: reverted ({sha256})"
+msgstr "{file}: revertido ({sha256})"
+
+msgid "WARNING: {file} is back at before and fails MUST ({codes}); revert does not veto"
+msgstr "AVISO: {file} voltou ao antes e reprova no MUST ({codes}); o revert não veta"
+
+msgid "REVERTED: {count} file(s) returned to before"
+msgstr "REVERTIDO: {count} arquivo(s) devolvido(s) ao antes"
+
+msgid "The change plan by id of a .kg.yaml."
+msgstr "O plano de mudança por id do .kg.yaml."
+
+msgid "write the before and after sha256 to a JSON for apply --expect"
+msgstr "grava os sha256 de antes e de depois num JSON para o apply --expect"
+
+msgid "the output of check --out: vetoes if anything changed since then"
+msgstr "a saída do check --out: veta se algo mudou desde ele"
+
+msgid "the .json path of the receipt (default: <root>/.kg-change/...)"
+msgstr "o caminho .json do recibo (padrão: <root>/.kg-change/...)"
+
+msgid "--root is not a folder: {root}"
+msgstr "--root não é uma pasta: {root}"
+
+msgid "REFUSED: {error}"
+msgstr "RECUSADO: {error}"
+
+msgid "FAILED: {error}"
+msgstr "FALHOU: {error}"

@@ -383,7 +383,7 @@ every commit (a deleted graph is not a staged file, and the hook still has to ru
 
 ```yaml
 - repo: https://github.com/marciocar/kg-ssot
-  rev: kg-ssot-v4.77.0
+  rev: kg-ssot-v4.78.0
   hooks:
     - id: kg-gate-staged
 ```
@@ -989,6 +989,22 @@ python3 -I -B vendor/kg-ssot/tools/kg_store.py --backend git --root areas/ana \
   size, number of graphs, timeout, and the cross-process lock where there is neither `flock` nor `msvcrt`.
 - **The CLI rc:** 0 written or read, 1 refused (`gate`, `conflict`, `missing`, a name that does not exist), and 2
   broken input or `not_judged`.
+
+## `kg_change.py`: the change plan by id
+
+Since 4.78.0. `kg_change.py` applies a JSON plan of operations by node id (`set`, `append`, `add-node`, `add-edge`,
+`invalidate`) to `.kg.yaml` files: `check` shows the diff and the MUST verdict without writing, `apply` writes all the
+files or none after the same check and keeps a receipt, and `revert` returns the files to their bytes before, with the
+same sha256. The recipe, the operations and the limits are in
+[chapter 8](08-recipes.md#change-a-graph-by-node-id-with-a-plan).
+
+```text
+kg_change.py check PLAN.json --root DIR [--out CHECK.json]
+kg_change.py apply PLAN.json --root DIR [--expect CHECK.json] [--receipt PATH.json]
+kg_change.py revert RECEIPT.json --root DIR
+```
+
+It ships in the full release, not in the `gate` profile, and not in the PyPI package.
 
 ## `kg_mcp.py`: the reference MCP server
 

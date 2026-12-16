@@ -10,6 +10,33 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.78.0] - 2026-12-16
+
+Nenhuma mudança de contrato (segue v4.37) e nenhuma mudança de veredito de comando. O `tools/kg_change.py` viaja: o
+plano de mudança por id de nó, com `check`, `apply` e `revert` (manual, capítulo 8). Esta release declara
+`class: feature` com o escopo `kg_change check apply revert` (`contract_changed: false`, `verdicts_changed: false`). A
+identidade do contrato não muda, e o gate não traz dívida de catraca para aceitar. As outras ferramentas e a saída
+delas não mudam.
+
+### Adicionado
+
+- O `tools/kg_change.py`, o plano de mudança por id de nó para arquivos `.kg.yaml`. Um plano JSON lista operações por
+  id: `set` (um campo escalar no topo de um nó, com `after` para posicionar um campo novo e `value_file` para ler o
+  valor de um arquivo), `append` (texto no fim de um campo de texto), `add-node`, `add-edge` (entre nós do mesmo
+  grafo, com o `edge_type` lido do esquema MUST vigente) e `invalidate` (`superseded` ou `refuted`, com a aresta do
+  contrato a partir do sucessor e o motivo em `x_invalidated`; nunca apaga). O `check` aplica o plano em memória e
+  imprime o diff, o veredito MUST e o sha256 de antes e de depois, sem gravar. O `apply` grava todos os arquivos ou
+  nenhum, só quando cada arquivo passa no MUST e, com `--expect`, nada mudou desde o check; grava um recibo antes da
+  primeira troca, e cada troca é atômica. O `revert` devolve os arquivos aos bytes de antes, com o mesmo sha256, e
+  recusa o arquivo que mudou depois do apply. A edição é cirúrgica: comentários, ordem e o formato do resto ficam byte
+  a byte, e o leiaute que a ferramenta não sabe editar é recusado, nunca editado em silêncio. A saída humana segue a
+  língua de saída, como nas outras ferramentas. Limites: só `.kg.yaml`, nada de `external_edges`, nada de remoção, e a
+  forma do plano e a do recibo não fazem parte do contrato. Códigos de saída: `0` feito; `1` recusa (inclusive o
+  plano ou recibo que não existe ou não se lê); `2` uso errado; `3` a gravação falhou no meio: uma troca falhou no
+  `apply` (as feitas são desfeitas, e se o desfazer falha a mensagem manda rodar o `revert`), um arquivo não ficou com
+  o sha256 esperado depois do `apply`, ou o `revert` não conseguiu devolver um arquivo ou o arquivo devolvido não tem o
+  sha256 de antes. Ele está em `files`, não no perfil `gate` nem no pacote PyPI.
+
 ## [4.77.0] - 2026-12-15
 
 Contrato v4.37, só SHOULD: nenhum grafo que passava reprova, e nenhum veredito MUST muda. O evento externo gravado num
