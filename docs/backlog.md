@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1632 itens abertos** em 203 grafo(s) com aberto (de 264 no escopo) · 192 grupo(s), agrupados por `owner:` (85 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1633 itens abertos** em 203 grafo(s) com aberto (de 264 no escopo) · 192 grupo(s), agrupados por `owner:` (86 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1273,7 +1273,7 @@
 | 14.0 | `D_PODA_INSTRUCTION_BLOAT_MEDIDA` | meta-research-lens-2026-09 | DECISAO PROPOSTA (fio proprio, GATED): medir o que do CLAUDE.md/skills/rules carrega SEMPRE vs sob demanda (InstructionsLoaded hoo |
 | 6.3 | `D_BUSCA_COMO_SDAAL_GATED` | meta-research-lens-2026-09 | DECISAO PROPOSTA (GATED): adapter de busca em .claude/utils/search/ (irmao do task-manager: WebSearch nativo default; MCP Exa/Tavi |
 
-## core — 52 item(ns)
+## core — 53 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -1287,6 +1287,7 @@
 | 12.5 | `Q_PF_IDENTITY_ROLE_1123` | persona-fases-2-3-2026-11 | A resolução de identidade e papel: o usuário do chat vira pessoa pelo provedor de identidade da família, e a pessoa vira papel |
 | 12.0 | `Q_HOURLY_DIARY_1214` | hourly-diary-2026-12 | A batida da batuta consegue manter um diário de hora em hora, medido e sem vazamento, que sirva de material de treino depois? |
 | 10.0 | `Q_PF_CHAT_SESSION_BRIDGE_1124` | persona-fases-2-3-2026-11 | A ponte entre o serviço do chat e a sessão do adotante: contrato versionado e daemon na mensageria, com a instância rodando com |
+| 9.6 | `D_TM_LOCAL_FALLBACK_ON_QUOTA_1216` | rito-task-manager-2026-09 | Teto do provider não para o trabalho (SAC-1294): recusa por COTA grava no kg local pelo quota-fallback.py (rc 0, id KG-n) e o tm. |
 | 9.6 | `Q_BATON_PHASE2_MATCH_AND_MEASURE_1112` | forge-baton-2026-11 | fase 2: casar a sessão ociosa com a fila dela (oferta, nunca ordem) e medir por um dia as horas ociosas com fila, antes e depois  |
 | 9.6 | `Q_CBV_MIGRAR_VALIDADOR_V1` | company-brain-vendor-2026-11 | Migrar o validador v1 do core (voice-conduct-check.sh/.py e o esquema em .claude/utils/company-brain/) para o validador vendorizad |
 | 8.0 | `Q_COORD_DESIGN_ONDA2_SAIDA_NOS_ADOTANTES` | coordenacao-sessoes-2026-10 | A onda 2 do design: a saída (identidade, deck e componentes mínimos locais) nos dois adotantes de gamificação, depois da onda  |
