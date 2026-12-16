@@ -31,6 +31,7 @@ task-manager/
 ├── detector.md        # Detecção de provedor
 ├── factory.md         # Factory para adapters
 ├── tm.sh              # EXECUTÁVEL: tm.sh <capability> [args] → adapter executável do provider ativo (JSON)
+├── quota-fallback.py  # Queda para o kg local quando o provider recusa por cota, e o `tm.sh sync`
 ├── velocity-meter.py  # Planejado × executado por categoria e data proposta com faixa (só leitura, sobre o tm.sh)
 └── adapters/
     ├── clickup.md     # Adapter ClickUp
@@ -155,6 +156,32 @@ só na memoria». O `tm.sh` passa todo `item.create` pelo `create-search-gate.py
 - **Bancada:** `.claude/validation/task-manager-create-search-bench.py` (família `run_task_manager_create_search_selftests`):
   21 casos e 21 mutantes, cada mutante revertendo uma cura. Sem caso: a falha com rc diferente de zero do
   `kg-corpus-grep` (a bancada prova o «zero grafos lidos»); fora de git, o recibo vale só para o mesmo diretório.
+
+## Teto do provider: grava local e sincroniza depois (`tm.sh sync`)
+
+O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage limit exceeded». Desde o SAC-1294
+(2026-12-16) isso não para o trabalho: o `tm.sh` passa o Linear pelo `quota-fallback.py`.
+
+| Situação | O que acontece |
+|---|---|
+| `item.create`, `hierarchy.subtask_create` ou `comment.add` recusado **por cota** | grava pelo adapter `kg` local, **rc 0**, «gravado local, aguardando sync» no stderr, JSON com o id `KG-<n>`, `"local": true` e `"pending_sync": true` |
+| qualquer outro erro (rede, chave, uso, limite de requisições) | falha como antes; nada se grava local |
+| o local também não grava (sem a kg-ssot vendorizada, sem PyYAML, pasta sem escrita) | rc da recusa e «NÃO foi gravado em lugar nenhum» |
+| id `KG-<n>` num verbo | pendente: opera no card local; já enviado: vira o id remoto |
+| `item.read` e `hierarchy.subtask_list` da mãe remota | as subtarefas locais pendentes entram na lista, marcadas `"local": true` |
+| `tm.sh sync --dry-run` | lista os pendentes |
+| `tm.sh sync` | sobe na ordem em que nasceram, com a mãe e os relacionados já no id remoto; rc 0 tudo subiu, **rc 1** algum item falhou e segue pendente, **rc 3** segue sem espaço |
+
+- **Onde:** `~/.local/state/onion/tm-local/<repo>-<hash>/` (pasta 0700, fora do repo), um armazém por repositório, comum
+  às worktrees dele. `TM_LOCAL_ROOT` troca o caminho. Não é o `KG_TASKS_ROOT`, que é a fonte do provider `kg`.
+- **Não duplica:** o uuid do envio se grava antes da chamada e vai como id da issue ou do comentário. Queda entre criar e
+  marcar: o `sync` seguinte procura o uuid no Linear e só marca. O portão «buscar antes de abrir» também vê os pendentes.
+- **Nada agenda o `sync`:** a sessão ou a batida da batuta o chama, depois de arquivar cards fechados.
+- **Limites:** só o Linear (o único com a recusa medida); `item.list` e `search.query` não mostram os pendentes; o
+  comentário sobe com a hora do `sync`; texto que cita um `KG-<n>` ainda não enviado sobe com o id local; nenhum backup
+  cobre a pasta. A recusa do id repetido vem do schema público do Linear e não foi medida ao vivo.
+- **Bancada:** `.claude/validation/task-manager-quota-fallback-bench.py` (família
+  `run_task_manager_quota_fallback_selftests`), contra um Linear falso com teto; `--demo` mostra uma execução inteira.
 
 ## Referências internas
 
