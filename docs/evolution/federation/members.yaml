@@ -517,7 +517,7 @@ members:
     onion_version: 19304c943bcb # do carimbo: a sessão dona adotou em 2026-12-16 (merge 308a3b668f1c no repo dele)
     integration_branch: main
     adopted_at: 2026-12-16
-    mode: regulated             # nada sobe sem gate humano explícito
+    mode: regulated             # difere do carimbo (greenfield) de propósito: nada sobe sem gate humano explícito
     personality_summary: "Second Brain pessoal, instância do molde do company-brain. Conteúdo privado: nada dele vem ao core."
     specializations: [second-brain]
     personality_last_sync: n/a
