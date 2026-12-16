@@ -439,7 +439,7 @@ nodes:
     status: open
     plane: DEV
     verified_at: "2026-12-16"
-    verified_against: "task-manager-quota-fallback-bench.py em 2026-12-16: 16/16 casos, 28/28 mutantes, cópia limpa verde, contra um Linear falso com teto"
+    verified_against: "task-manager-quota-fallback-bench.py em 2026-12-16: 21/21 casos, 39/39 mutantes, cópia limpa verde, contra um Linear falso com teto"
     narrative: |-
       Palavra do maestro em 2026-12-15: «ele faz localmente o tm, ou seja, não ter espaço não é desculpa». Quem classifica a cota é o adapter (JSON reason quota), nunca a prosa. Um armazém por repositório, para o sync não subir ao workspace de outro. A idempotência vem do uuid escolhido pelo cliente (IssueCreateInput.id e CommentCreateInput.id no schema público do Linear, lido em 2026-12-16), gravado antes do envio. Lacuna: a recusa do id repetido pelo Linear real e a queda contra a recusa real não foram medidas ao vivo (em 2026-12-16 o Linear aceitou criar SAC-1330 e SAC-1331). Nada agenda o sync. Fecha no merge do PR do SAC-1294.
     provenance:
