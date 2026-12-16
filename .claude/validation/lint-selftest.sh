@@ -57675,9 +57675,9 @@ run_task_manager_quota_fallback_selftests() {
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/quota-fallback.py" ] || { record_fail "task-manager-quota-fallback" "bancada ou quota-fallback.py ausente"; return; }
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-quota-fallback: python3 ausente"; return; }
   local out rc n_ok n_cases n_kill n_mut
-  if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID timeout 600 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
+  if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID timeout 1200 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
   read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-quota-fallback-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "${out}")"
-  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 16 ] && [ "${n_mut}" -ge 28 ]; then
+  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 21 ] && [ "${n_mut}" -ge 39 ]; then
     record_pass "task-manager-quota-fallback: ${n_ok}/${n_cases} casos verdes contra o Linear falso, cópia limpa verde, ${n_kill}/${n_mut} mutantes mordem"
   else
     record_fail "task-manager-quota-fallback: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"

@@ -37,13 +37,14 @@ AT = "2026-12-16T00:00:00.000Z"
 
 class Linear:
     """Estado do Linear falso. cap = issues que cabem. mode: None | rate | auth | quota400 | dropissue | dropcomment |
-    quotacomment | noupdate (dropX cria e derruba a conexão uma vez, como uma queda entre criar e marcar; noupdate recusa
+    quotacomment | noupdate | nostate (nostate recusa só a troca de estado) (dropX cria e derruba a conexão uma vez, como uma queda entre criar e marcar; noupdate recusa
     o issueUpdate)."""
 
     def __init__(self, cap=1):
         self.cap, self.mode = cap, None
         self.hold_s = 0      # segura o próximo issueCreate antes de criar: sobrepõe dois syncs de forma determinística
         self.quota_msg, self.rate_msg = "usage limit exceeded", "Rate limit exceeded"
+        self.normalize = False      # o provider reescreve o markdown que recebe num issueUpdate: «* x» volta «- x»
         self.issues, self.comments = [], []
         self.create("11111111-1111-4111-8111-111111111111", {"title": "Card que já existia", "description": ""})
 
@@ -117,9 +118,11 @@ def make_handler(lin):
                 return self.out({"data": data})
             if "issueUpdate(" in q:
                 row = lin.find(v["id"])
-                if row is None or lin.mode == "noupdate":
+                if row is None or lin.mode == "noupdate" or (lin.mode == "nostate" and "stateId" in v["in"]):
                     return self.err("Entity not found: Issue" if row is None else "Internal server error")
                 row.update({k: v["in"][k] for k in ("title", "description") if k in v["in"]})
+                if lin.normalize and "description" in v["in"]:
+                    row["description"] = row["description"].replace("* ", "- ")
                 if "stateId" in v["in"]:
                     done = v["in"]["stateId"] == "s-done"
                     row["state"] = {"id": v["in"]["stateId"], "name": "Done" if done else "Backlog",
@@ -127,6 +130,7 @@ def make_handler(lin):
                 return self.out({"data": {"issueUpdate": {"success": True, "issue": lin.view(row)}}})
             if "workflowStates(" in q:
                 return self.out({"data": {"workflowStates": {"nodes": [{"id": "s", "name": "Backlog", "type": "backlog"},
+                                                                       {"id": "s-qa", "name": "QA", "type": "started"},
                                                                        {"id": "s-done", "name": "Done", "type": "completed"}]}}})
             if "issue(id" in q:
                 row = lin.find(v["id"])
@@ -418,10 +422,17 @@ def c_delivery_fails(tm=None):
     need(rc == 0 and out.get("identifier") == "KG-3" and "NÃO foi gravado" not in err and "não repita" in err,
          f"o card entrou e a saída não diz qual: rc {rc} {out} {err[:200]}")
     rc, out, err = w.run("item.read", "KG-3")
+    os.mkdir(os.path.join(delivery, "KG-4.json"))
+    _, _, known = w.new("quatro", "--state", "Done")
+    os.rmdir(os.path.join(delivery, "KG-4.json"))
+    os.mkdir(os.path.join(delivery, "KG-5.json"))
+    _, _, unknown = w.new("cinco", "--state", "QA", "--team", "SAC")
+    os.rmdir(os.path.join(delivery, "KG-5.json"))
+    need("como foi pedido" in known and "sem o --team SAC e sem o --state QA" in unknown, f"o que se perde está errado: {known} / {unknown}")
     need(rc == 0 and out.get("title") == "três", f"card sem registro de entrega não se lê: rc {rc} {err[:200]}")
     w.lin.cap = 9
     rc, _, err = w.run("sync")
-    need(rc == 0 and w.titles()[1:] == ["um", "dois", "três"], f"perdeu ou duplicou: rc {rc} {w.titles()} {err[:200]}")
+    need(rc == 0 and w.titles()[1:] == ["um", "dois", "três", "quatro", "cinco"], f"perdeu ou duplicou: rc {rc} {w.titles()} {err[:200]}")
 
 
 def c_unreadable_delivery(tm=None):
@@ -433,6 +444,140 @@ def c_unreadable_delivery(tm=None):
     w.lin.cap = 9
     rc, _, err = w.run("sync")
     need(rc != 0 and path in err and len(w.lin.issues) == 1, f"registro ilegível sem o caminho a consertar: rc {rc} {err[:300]}")
+
+
+OLD = {"title": "T velho", "description": "D velho", "state": "Backlog"}
+MINE = {"title": "T do local", "description": "D do local", "state": "Done"}
+THEIRS = {"title": "T do Linear", "description": "D do Linear", "state": "In Review"}
+
+
+def lost_reply(tm):
+    """Card criado no Linear com a resposta perdida: no local ele segue sem confirmação."""
+    w = World(tm)
+    key = w.new(OLD["title"], "--description", OLD["description"])[1]["identifier"]
+    w.lin.cap, w.lin.mode = 9, "dropissue"
+    need(w.run("sync")[0] == 1 and len(w.lin.issues) == 2 and w.lin.mode is None, "a resposta perdida não deixou o envio incerto")
+    return w, key
+
+
+def edit_local(w, key, field, value):
+    args = ("status.transition", key, value) if field == "state" else ("item.update", key, f"--{field}", value)
+    need(w.run(*args)[0] == 0, f"a edição local de {field} falhou")
+
+
+def edit_remote(w, field, value):
+    w.lin.issues[-1][field] = {"id": "s-x", "name": value, "type": "started"} if field == "state" else value
+
+
+def remote_values(w):
+    r = w.lin.issues[-1]
+    return {"title": r["title"], "description": r["description"].split("\n\nRelacionados")[0], "state": r["state"]["name"]}
+
+
+def c_one_side(tm=None):
+    for field in OLD:
+        other = {"title": "description", "description": "state", "state": "title"}[field]
+        w, key = lost_reply(tm)
+        edit_local(w, key, field, MINE[field])
+        edit_remote(w, other, THEIRS[other])
+        rc, out, err = w.run("sync")
+        want = {**OLD, field: MINE[field], other: THEIRS[other]}
+        need(rc == 0 and remote_values(w) == want, f"{field} no local e {other} no Linear: rc {rc} {remote_values(w)} {err[:200]}")
+        need(out["conflicts"] == [] and not err, f"conflito falso em campos diferentes: {out['conflicts']} {err[:200]}")
+        need(not os.path.exists(os.path.join(w.root(), "overwritten")), "guardou cópia sem conflito")
+
+
+def c_both_sides(tm=None):
+    for field in OLD:
+        w, key = lost_reply(tm)
+        edit_local(w, key, field, MINE[field])
+        edit_remote(w, field, THEIRS[field])
+        rc, out, err = w.run("sync")
+        need(rc == 0 and remote_values(w) == {**OLD, field: MINE[field]}, f"{field}: rc {rc} {remote_values(w)} {err[:200]}")
+        need([(c["field"], c["remote"]) for c in out["conflicts"]] == [(field, "SAC-2")], f"{field} sobrescrito calado: {out}")
+        path = out["conflicts"][0]["file"]
+        with open(path, encoding="utf-8") as fh:
+            need(fh.read() == THEIRS[field], f"a cópia de {field} não é o valor do Linear")
+        need(os.stat(path).st_mode & 0o777 == 0o600, "a cópia não é 0600")
+        need(all(x in err for x in (field, "SAC-2", path)), f"o aviso não diz campo, id e caminho: {err[:300]}")
+
+
+def c_second_conflict(tm=None):
+    w, key = lost_reply(tm)
+    edit_local(w, key, "title", MINE["title"])
+    edit_remote(w, "title", "Linear 1")
+    folder = os.path.join(w.root(), "overwritten")
+    with open(folder, "w", encoding="utf-8"):      # um arquivo no lugar da pasta: a cópia não se grava
+        pass
+    rc, out, _ = w.run("sync")
+    need(rc == 1 and out.get("pending") == [key] and w.titles()[-1] == "Linear 1", f"sobrescreveu sem guardar: rc {rc} {out} {w.titles()}")
+    os.remove(folder)
+    w.lin.mode = "noupdate"
+    need(w.run("sync")[0] == 1, "o envio recusado saiu com rc 0")
+    need(w.run("sync")[1]["conflicts"] == [], "o mesmo valor foi guardado duas vezes")
+    edit_remote(w, "title", "Linear 2")
+    w.lin.mode = None
+    rc, _, err = w.run("sync")
+    kept = []
+    for n in os.listdir(folder):
+        with open(os.path.join(folder, n), encoding="utf-8") as fh:
+            kept.append(fh.read())
+    need(rc == 0 and w.titles()[-1] == MINE["title"] and sorted(kept) == ["Linear 1", "Linear 2"], f"rc {rc} {w.titles()} {kept} {err[:200]}")
+
+
+def c_resume(tm=None):
+    w, key = lost_reply(tm)
+    w.lin.normalize = True
+    for field, value in {**MINE, "description": "* item"}.items():
+        edit_local(w, key, field, value)
+    w.lin.mode = "nostate"
+    rc, out, _ = w.run("sync")
+    need(rc == 1 and out["conflicts"] == [] and out["pending"] == [key], f"rc {rc} {out}")
+    edit_local(w, key, "description", "* item 2")      # o Linear devolveu «- item»: é o nosso envio, não edição de lá
+    edit_remote(w, "title", THEIRS["title"])           # este sim é edição de lá, e o título local já tinha subido
+    w.lin.mode = None
+    rc, out, err = w.run("sync")
+    need(rc == 0 and out["conflicts"] == [], f"tratou o próprio envio como edição do Linear: rc {rc} {out} {err[:200]}")
+    need(remote_values(w) == {"title": THEIRS["title"], "description": "- item 2", "state": "Done"}, f"{remote_values(w)}")
+
+
+def c_kg_killed(tm=None):
+    copy = os.path.join(tempfile.mkdtemp(dir=SCRATCH), "t")
+    if tm:
+        shutil.copytree(os.path.abspath(os.path.join(tm, "..", "..", "..")), copy, symlinks=True)
+        tm = os.path.join(copy, ".claude", "utils", "task-manager")
+    else:
+        tm = build_tree(copy)
+    kg = os.path.join(tm, "adapters", "kg.py")
+    with open(kg, encoding="utf-8") as fh:
+        src = fh.read()
+    mark = 'if __name__ == "__main__":'
+    need(src.count(mark) == 1, "a âncora do adapter kg mudou")
+
+    def killed(w, verb, after, *args):
+        die = f'if sys.argv[1:2] == ["{verb}"]:\n    {"main(sys.argv[1:]); " if after else ""}os.kill(os.getpid(), 9)\n'
+        with open(kg, "w", encoding="utf-8") as fh:
+            fh.write(src.replace(mark, "import os\n" + die + mark))
+        rc, out, err = w.run(*args)
+        with open(kg, "w", encoding="utf-8") as fh:
+            fh.write(src)
+        need(rc == 1 and not out and "não sei se foi gravado" in err and "NÃO foi gravado" not in err, f"{verb}: rc {rc} {err[:300]}")
+        return err
+    for after in (False, True):
+        w = World(tm)
+        w.new("base")
+        err = killed(w, "item.create", after, "item.create", "--title", "alvo", "--related", "SAC-1")
+        titles = [c["title"] for c in w.run("sync", "--dry-run")[1].get("cards", [])]
+        need("sync --dry-run" in err and ("alvo" in titles) == after, f"o dry-run não distingue: {titles} {err[:300]}")
+        err = killed(w, "comment.add", after, "comment.add", "KG-1", "nota")
+        seen = [c["body"].strip() for c in w.run("item.read", "KG-1")[1]["comments"]]
+        need("item.read KG-1" in err and seen == ["nota"] * after, f"o item.read não distingue: {seen} {err[:300]}")
+        w.lin.mode = "quotacomment"
+        err = killed(w, "comment.add", after, "comment.add", "SAC-1", "nota remota")
+        path = re.search(r"aparece em (/\S+)", err)
+        need(path, f"não diz onde conferir o comentário de card remoto: {err[:300]}")
+        with open(path.group(1), encoding="utf-8") as fh:
+            need(("nota remota" in fh.read()) == after, "o arquivo do espelho não distingue os dois desfechos")
 
 
 CASES = [
@@ -451,6 +596,11 @@ CASES = [
     ("editsend", "edição feita DURANTE o envio chega ao remoto", c_edit_during_send),
     ("delivery", "entrega que não se grava: a mensagem é verdadeira e repetir não duplica", c_delivery_fails),
     ("unreadable", "registro de entrega ilegível: a mensagem diz o arquivo a consertar", c_unreadable_delivery),
+    ("oneside", "campo mudado num lado só: cada lado mantém a sua edição, sem conflito", c_one_side),
+    ("bothsides", "mesmo campo mudado nos dois lados: vence o local, e o valor do Linear fica guardado e avisado", c_both_sides),
+    ("guard", "sem guardar não sobrescreve, e o 2º conflito não apaga o 1º", c_second_conflict),
+    ("resume", "item.update passa e a troca de estado falha: o próximo sync não confunde o próprio envio", c_resume),
+    ("kgkilled", "adapter kg morto no meio: onde a mensagem manda conferir distingue os dois desfechos", c_kg_killed),
     ("scope", "o sync de um repo não sobe o pendente de outro", c_repo_scope),
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
@@ -461,9 +611,20 @@ MUTANTS = [
      "        return True\n    except (ValueError, AttributeError):\n        return False", "other"),
     ("limite de requisições vira cota", LI, 'r"^\\s*usage limit exceeded\\b"', 'r".*limit exceeded"', "other"),
     ("cota só com o texto exato", LI, 'r"^\\s*usage limit exceeded\\b"', 'r"^\\s*usage limit exceeded$"', "local"),
-    ("edição perdida na resposta perdida", QF, '            catch_up(local, remote, card, e, made["identifier"])\n', "            pass\n", "editloss"),
-    ("estado perdido na resposta perdida", QF, '    if any(s["state"] != now["state"] for s in sent):', "    if False:", "editloss"),
-    ("envio incerto esquecido", QF, "sent=[*uncertain, fingerprint(card)])", "sent=[fingerprint(card)])", "editloss"),
+    ("edição perdida na resposta perdida", QF, '            catch_up(local, remote, key, card, e, made, conflicts)\n', "            pass\n", "editloss"),
+    ("estado perdido na resposta perdida", QF, ', ("state", "status.transition"))', ")", "editloss"),
+    ("envio incerto esquecido", QF, "sent=[*uncertain, birth])", "sent=[birth])", "editloss"),
+    ("sobe campo que não mudou", QF, "        if all(s[field][0] == mine for s in e[\"sent\"]):", "        if False:", "oneside"),
+    ("sobrescreve sem guardar", QF, "                path = keep_remote(local, key, field, ident, found[field])", "                path = \"\"", "bothsides"),
+    ("conflito não visto", QF, "            if there(field, found[field]) not in [", "            if False and there(field, found[field]) not in [", "bothsides"),
+    ("cópia legível por todos", QF, "os.O_EXCL, 0o600)", "os.O_EXCL, 0o644)", "bothsides"),
+    ("cópia com nome fixo", QF, "{key}-{field}-{uuid.uuid4().hex[:12]}.txt", "{key}-{field}.txt", "guard"),
+    ("sem cópia e sobrescreve", QF, "        raise Fail(f\"{field} de {ident} mudou", "        str(f\"{field} de {ident} mudou", "guard"),
+    ("campo confirmado esquecido", QF, "            s[field][0] = mine", "            pass", "resume"),
+    ("texto devolvido esquecido", QF, "                known.append(there(field, back[field]))", "                pass", "resume"),
+    ("dry-run sem o título", QF, "        out[\"cards\"] = [", "        _ = [", "kgkilled"),
+    ("conferir comentário no lugar errado", QF, " if entry else\n", " if True else\n", "kgkilled"),
+    ("perda de --state mal dita", QF, " not in KG_STATES - {\"backlog\"}:", " in KG_STATES:", "delivery"),
     ("edição sem trava", QF, "    with local.lock():      # a mesma trava do sync", "    if True:      # a mesma trava do sync", "editsend"),
     ("entrega só depois do card", QF, "            local.save(\"birth\", {", "            dict({", "delivery"),
     ("card gravado dito não gravado", QF, "        if card is None:\n            return not_recorded", "        if True:\n            return not_recorded", "delivery"),
@@ -473,7 +634,7 @@ MUTANTS = [
     ("sem trava", QF, "fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)", "pass", "parallel"),
     ("pasta aberta", QF, "        os.chmod(self.root, 0o700)\n", "        os.chmod(self.root, 0o755)\n", "local"),
     ("filha sem mãe no sync", QF, '("--parent", parent_remote),', '("--parent", None),', "sync"),
-    ("relacionado com id local", QF, '("--description", swap_refs(local, card.get("description")))',
+    ("relacionado com id local", QF, '("--description", going["description"])',
      '("--description", card.get("description"))', "sync"),
     ("enviado não marcado", QF, 'status="sent", dirty=True)\n    local.save(key, e)', 'status="sent", dirty=False)', "rerun"),
     ("envio sem o uuid", QF, '        args = ["--id", e["uuid"], "--title",', '        args = ["--title",', "crash"),
@@ -485,7 +646,7 @@ MUTANTS = [
     ("comentário esquecido", QF, '            e["dirty"] = True ', '            e["dirty"] = False ', "comment"),
     ("portão cego aos pendentes", GA, "        tm = search_local(provider, kind, exe, terms) + search_tm(",
      "        tm = search_tm(", "gate"),
-    ("rc 0 sem registro", QF, '    return getattr(exc, "rc", 1) if refused is None else refused.returncode', "    return 0", "unrecorded"),
+    ("rc 0 sem registro", QF, '    return max(getattr(exc, "rc", 1), 1) if refused is None else refused.returncode', "    return 0", "unrecorded"),
     ("armazém único da máquina", QF, 'f"{slug}-{hashlib.sha256(home.encode()).hexdigest()[:8]}"', '"todos"', "scope"),
     ("mãe não mostra a filha local", QF, "    if not kids:", "    if True:", "subtask"),
 ]

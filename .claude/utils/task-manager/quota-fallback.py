@@ -24,7 +24,7 @@ Comentário ou subtarefa de card REMOTO mora num card-espelho (project = tm-mirr
 
 Não duplicar: o uuid do envio é gravado ANTES da chamada e vai como id da issue ou do comentário. Queda entre criar e
 marcar deixa "sending": o sync seguinte procura aquele uuid no remoto e, se achar, marca, subindo antes a edição local
-feita desde o envio (o "sent" guarda o hash do que foi enviado). Se a procura errar, o provider recusa o id repetido.
+feita desde o envio, campo a campo (catch_up). Se a procura errar, o provider recusa o id repetido.
 Uma trava por armazém serializa a gravação local e cada passo do sync.
 Só quem chama dispara o sync: nada aqui agenda.
 """
@@ -238,27 +238,31 @@ def create(local, remote, verb, args):
             os.replace(os.path.join(local.delivery, "birth.json"), os.path.join(local.delivery, f"{card['identifier']}.json"))
     except (Fail, OSError, subprocess.SubprocessError, ValueError) as e:
         if card is None:
-            return not_recorded(refused, e, tried)
+            return not_recorded(refused, e, tried and "o título aparece em tm.sh sync --dry-run")
         unsaved = e      # o card ESTÁ no armazém, e sem registro vale como pendente
     if unsaved:
+        # sem registro, o sync só sabe o que está no card: o estado que o kg conhece sobe; o resto do pedido se perde
+        lost = [f"--team {o['team']}"] if o.get("team") and not parent else []
+        if state and state.lower() not in KG_STATES - {"backlog"}:
+            lost.append(f"--state {state}")
         say(f"{card['identifier']} está no armazém, mas sem o registro de entrega ({unsaved}): não repita a criação; "
-            "o sync o sobe sem o --team e o --state pedidos")
+            f"o sync o sobe{' sem o ' + ' e sem o '.join(lost) if lost else ' como foi pedido'}")
     why = f"o {remote.provider} recusou por cota" if refused else f"a mãe {parent} ainda não subiu"
     say(f"{why}; {card['identifier']} {NOTICE} (tm.sh sync)")
     emit({**card, "local": True, "pending_sync": True, "provider": remote.provider})
     return 0
 
 
-def not_recorded(refused, exc, tried):
-    """tried = o adapter kg chegou a ser chamado para gravar. A recusa dele (rc > 0) garante que nada entrou; morto por
+def not_recorded(refused, exc, check):
+    """check = onde conferir, quando o adapter kg chegou a ser chamado para gravar. A recusa dele (rc > 0) garante que nada entrou; morto por
     sinal ou com resposta ilegível, não se sabe, e a mensagem diz isso."""
     if refused is not None:
         sys.stderr.write(refused.stderr)
-    if tried and not (isinstance(exc, Fail) and exc.rc > 0):
-        say(f"não sei se foi gravado no armazém local: confira com tm.sh sync --dry-run antes de repetir ({exc})")
+    if check and not (isinstance(exc, Fail) and exc.rc > 0):
+        say(f"não sei se foi gravado no armazém local: antes de repetir, confira: se entrou, {check} ({exc})")
     else:
         say(f"NÃO foi gravado em lugar nenhum: {exc}")
-    return getattr(exc, "rc", 1) if refused is None else refused.returncode
+    return max(getattr(exc, "rc", 1), 1) if refused is None else refused.returncode     # morto por sinal: rc < 0
 
 
 # ── comentar ─────────────────────────────────────────────────────────────────
@@ -304,17 +308,19 @@ def comment(local, remote, args):
         refused = remote.call("comment.add", *rargs, stdin=stdin)
         if ident is None or not is_quota(refused):
             return replay(refused)
-    tried = False
+    check = None
     try:
         with local.lock():
             key = ident if entry else local.mirror(ident)
             e = local.entry(key)
             e["dirty"] = True     # antes de gravar: a queda no meio deixa o card marcado, nunca um comentário esquecido
             local.save(key, e)
-            tried = True
+            # o comentário pendente de card remoto não aparece no item.read dele: só no arquivo do espelho
+            check = (f"o comentário aparece em tm.sh item.read {key}" if entry else
+                     f"o comentário aparece em {os.path.join(local.root, 'store', 'cards', key.lower() + '.kg.yaml')}")
             out = local.kg("comment.add", key, "--body-file", "/dev/stdin", stdin=body)
     except (Fail, OSError, subprocess.SubprocessError, ValueError) as exc:
-        return not_recorded(refused, exc, tried)
+        return not_recorded(refused, exc, check)
     say(f"comentário de {ident} {NOTICE} (tm.sh sync)")
     emit({**out["comment"], "body": body, "issue": ident, "local_issue": key, "local": True, "pending_sync": True,
           "provider": remote.provider})
@@ -381,24 +387,67 @@ def swap_refs(local, text):
     return REF_RE.sub(one, text or "")
 
 
-def fingerprint(card):
-    """O que o armazém local deixa editar, como estava no envio: conteúdo e estado."""
-    text = json.dumps([card["title"], card.get("description") or ""], ensure_ascii=False)
-    return {"content": hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest(), "state": card["state"]["name"]}
+FIELDS = (("title", "item.update"), ("description", "item.update"), ("state", "status.transition"))
 
 
-def catch_up(local, remote, card, e, ident):
-    """O card já está lá de um envio sem confirmação. Se foi editado no local desde QUALQUER um dos envios incertos, a
-    edição sobe antes de marcar como enviado: depois da marca o local não é mais lido."""
-    now, sent = fingerprint(card), e.get("sent") or []
-    if any(s["content"] != now["content"] for s in sent):
-        push(remote, "item.update", ident, "--title", swap_refs(local, card["title"]),
-             "--description", swap_refs(local, card.get("description")))
-    if any(s["state"] != now["state"] for s in sent):
-        push(remote, "status.transition", ident, now["state"])
+def digest(text):
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
 
 
-def send_card(local, remote, key, card, e):
+def values(card):
+    return {"title": card["title"], "description": card.get("description") or "", "state": card["state"]["name"]}
+
+
+def there(field, text):
+    """O hash de um valor como o provider o guarda: espaço nas pontas e maiúscula do estado não são edição."""
+    return digest(text.strip().lower() if field == "state" else text.strip())
+
+
+def keep_remote(local, key, field, ident, text):
+    """Grava num arquivo novo o valor que está no provider e vai ser trocado pelo local. Falhou, nada se sobrescreve."""
+    folder = os.path.join(local.root, "overwritten")
+    path = os.path.join(folder, f"{key}-{field}-{uuid.uuid4().hex[:12]}.txt")
+    try:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+    except (OSError, ValueError) as exc:
+        raise Fail(f"{field} de {ident} mudou nos dois lados e não consegui guardar o valor de lá ({exc}); não sobrescrevi")
+    return path
+
+
+def catch_up(local, remote, key, card, e, made, conflicts):
+    """O card já está lá de um envio sem confirmação (`made`). Campo a campo, sobe só o que mudou no LOCAL desde um dos
+    envios incertos. Se o mesmo campo também mudou lá, vence o local, e o valor de lá é guardado antes e avisado.
+    "sent" = por envio incerto, [hash local, hash do que foi enviado] de cada campo. "known" = hashes de valores de lá
+    que não são edição alheia por descobrir: os que este sync mandou, como o provider os devolveu, e os já guardados."""
+    ident, now, found = made["identifier"], values(card), values(made)
+    for field, verb in FIELDS:
+        mine = digest(now[field])
+        if all(s[field][0] == mine for s in e["sent"]):
+            continue
+        want = now[field] if field == "state" else swap_refs(local, now[field])
+        if there(field, found[field]) != there(field, want):
+            known = e.setdefault("known", {}).setdefault(field, [])
+            if there(field, found[field]) not in [*known, *(s[field][1] for s in e["sent"])]:
+                path = keep_remote(local, key, field, ident, found[field])
+                conflicts.append({"field": field, "local": key, "remote": ident, "file": path})
+                say(f"{field} de {ident} não é o que foi enviado e mudou também em {key}: vale o local; "
+                    f"o valor que estava lá ficou em {path}")
+                known.append(there(field, found[field]))
+            known.append(there(field, want))     # antes do envio: a resposta pode se perder
+            local.save(key, e)
+            back = push(remote, verb, ident, *([want] if field == "state" else [f"--{field}", want]))
+            if field != "state" and isinstance(back.get(field), str):
+                known.append(there(field, back[field]))
+        for s in e["sent"]:
+            s[field][0] = mine
+        local.save(key, e)
+
+
+def send_card(local, remote, key, card, e, conflicts):
     parent = (card.get("parent") or {}).get("identifier")
     parent_remote = (local.entry(parent) or {}).get("remote") if parent else None
     if parent and not parent_remote:
@@ -408,18 +457,22 @@ def send_card(local, remote, key, card, e):
         r = remote.call("item.read", e["uuid"], "--lean")
         made = json.loads(r.stdout) if r.returncode == 0 else None
         if made:
-            catch_up(local, remote, card, e, made["identifier"])
+            catch_up(local, remote, key, card, e, made, conflicts)
     if made is None:
         e.setdefault("uuid", str(uuid.uuid4()))
         uncertain = (e.get("sent") or []) if e.get("status") == "sending" else []
-        e.update(status="sending", sent=[*uncertain, fingerprint(card)])
-        local.save(key, e)
         state = card["state"]["name"]
         asked = e.get("state") or ""
         if state.lower() == (asked.lower() if asked.lower() in KG_STATES else "backlog"):
             state = e.get("state")         # ninguém o mexeu no local: vale o que foi pedido ao criar, ou o padrão de lá
-        args = ["--id", e["uuid"], "--title", swap_refs(local, card["title"])]
-        for name, value in (("--description", swap_refs(local, card.get("description"))),
+        # sem --state, o estado é o padrão do time, que não se sabe daqui: supõe Backlog
+        going = {"title": swap_refs(local, card["title"]), "description": swap_refs(local, card.get("description")),
+                 "state": state or "Backlog"}
+        birth = {f: [digest(v), there(f, going[f])] for f, v in values(card).items()}
+        e.update(status="sending", sent=[*uncertain, birth])
+        local.save(key, e)
+        args = ["--id", e["uuid"], "--title", going["title"]]
+        for name, value in (("--description", going["description"]),
                             ("--project", (card.get("project") or {}).get("name")), ("--parent", parent_remote),
                             ("--team", None if parent_remote else e.get("team")), ("--state", state),
                             ("--priority", str(card["priority"]) if card.get("priority") else None)):
@@ -474,8 +527,11 @@ def waiting(e):
 def sync(local, remote, args):
     if args not in ([], ["--dry-run"]):
         raise Fail("uso: tm.sh sync [--dry-run]", 2)
-    queue = [k for k, (_, e) in local.cards().items() if waiting(e)]
-    out = {"synced": [], "comments_sent": 0, "failed": [], "pending": queue, "stopped": None}
+    cards = local.cards()
+    queue = [k for k, (_, e) in cards.items() if waiting(e)]
+    out = {"synced": [], "comments_sent": 0, "failed": [], "conflicts": [], "pending": queue, "stopped": None}
+    if args:
+        out["cards"] = [{"local": k, "title": cards[k][0]["title"]} for k in queue]
     if args or not queue:
         emit(out)
         return 0
@@ -484,13 +540,13 @@ def sync(local, remote, args):
             with local.lock():
                 card, e = local.cards()[key]     # relê sob a trava: outro sync pode ter acabado de enviar
                 if not e.get("remote"):
-                    out["synced"].append(send_card(local, remote, key, card, e))
+                    out["synced"].append(send_card(local, remote, key, card, e, out["conflicts"]))
                 if e.get("dirty"):
                     out["comments_sent"] += send_comments(local, remote, key, e)
         except Quota:
             out["stopped"] = "quota"
             break
-        except Fail as exc:
+        except (Fail, OSError) as exc:
             out["failed"].append({"local": key, "error": str(exc)})
     out["pending"] = [k for k, (_, e) in local.cards().items() if waiting(e)]
     emit(out)
