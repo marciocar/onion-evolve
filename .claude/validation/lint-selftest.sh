@@ -51434,11 +51434,11 @@ PY
   git clone -q "${al}" "${_kc}" >/dev/null 2>&1
   for _kf in cycle-classify.sh baton-pulse.sh engineer-cycle.sh; do [ -f "${_kc}/.claude/validation/${_kf}" ] || _kbad="${_kbad} não-viajou:${_kf}"; done
   _kb="$("${_kg[@]}" rev-parse --abbrev-ref HEAD)"
-  "${_kg[@]}" checkout -q -b feat/regra; printf '#!/usr/bin/env bash\ntrue\n' > "${_kc}/.claude/validation/da-casa.sh"; chmod +x "${_kc}/.claude/validation/da-casa.sh"
+  "${_kg[@]}" checkout -q -b feat/house-guard; printf '#!/usr/bin/env bash\ntrue\n' > "${_kc}/.claude/validation/da-casa.sh"; chmod +x "${_kc}/.claude/validation/da-casa.sh"
   "${_kg[@]}" add -A; "${_kg[@]}" commit -qm "feat: guarda da casa"
-  "${_kg[@]}" checkout -q --detach "origin/${_kb}"; "${_kg[@]}" merge -q --no-ff -m merge feat/regra >/dev/null 2>&1; _ks="$("${_kg[@]}" rev-parse HEAD)"
+  "${_kg[@]}" checkout -q --detach "origin/${_kb}"; "${_kg[@]}" merge -q --no-ff -m merge feat/house-guard >/dev/null 2>&1; _ks="$("${_kg[@]}" rev-parse HEAD)"
   printf '{"pull_request":{"body":"Resumo"}}' > "${d}/ev-sem.json"; printf '{"pull_request":{"body":"Resumo\\r\\nTrivial: guarda local"}}' > "${d}/ev-com.json"
-  _as_ci() { ( cd "${_kc}" && env GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF="${_kb}" GITHUB_HEAD_REF=feat/regra GITHUB_SHA="${_ks}" \
+  _as_ci() { ( cd "${_kc}" && env GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF="${_kb}" GITHUB_HEAD_REF=feat/house-guard GITHUB_SHA="${_ks}" \
       GITHUB_REF=refs/pull/1/merge GITHUB_EVENT_PATH="$1" LC_ALL=C.UTF-8 ONION_LINT_HARD_FILE="${d}/hard-ci.lst" bash .claude/validation/lint-artifacts.sh 2>&1 ); }
   for _ki in sem com; do
     : > "${d}/hard-ci.lst"; _r=0; _ko="$(_as_ci "${d}/ev-${_ki}.json")" || _r=$?
@@ -74218,6 +74218,13 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     rm -rf "${sb}/wt/.claude/sessions"; CC_WHY="sem: ${a} | com: ${b}"
     [ "$(cut -f1 <<< "${a}")" = CYCLE_IMPORTANT_NO_SESSION ] && [ "$(cut -f1 <<< "${b}")" = CYCLE_OK ] && [ "$(cut -f5 <<< "${a}")" = SAC-9 ]; }
   _ccase "worktree sem sessão avisa, com sessão é ok" cycle-classify.sh "elif sess != 'no': v = 'CYCLE_OK'" "elif False: v = 'CYCLE_OK'" _cc_f
+  # (f2) SAC-592: no repo que integra em develop, sem origin/main, a base sai do resolve-integration-branch.sh
+  "${G[@]}" init -q -b develop "${sb}/od"; mkdir -p "${sb}/od/.claude/validation"; cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "${sb}/od/.claude/validation/"
+  "${G[@]}" -C "${sb}/od" add -A; "${G[@]}" -C "${sb}/od" commit -q -m base; "${G[@]}" clone -q "${sb}/od" "${sb}/rd"
+  "${G[@]}" -C "${sb}/rd" worktree add -q -b feat/d "${sb}/wd" origin/develop
+  printf 'b\n' > "${sb}/wd/.claude/validation/y.sh"; "${G[@]}" -C "${sb}/wd" add -A; "${G[@]}" -C "${sb}/wd" commit -qm "feat: SAC-9"
+  _cc_f2() { local o; o="$(bash "$1/cycle-classify.sh" worktree "${sb}/wd")"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = CYCLE_IMPORTANT_NO_SESSION ]; }
+  _ccase "a base do aviso é a branch de integração da casa" cycle-classify.sh "opt.get('--base') or default_base(top)" "opt.get('--base', 'origin/main')" _cc_f2
   # (g) o patch da branch já está na base, que andou no mesmo arquivo depois ⇒ in-base
   _cc_g() { local o; o="$(bash "$1/cycle-classify.sh" worktree "${sb}/ib")"; CC_WHY="${o}"; [ "$(cut -f9 <<< "${o}")" = in-base ]; }
   _ccase "patch já na base é in-base" cycle-classify.sh "if _ap.returncode == 0: ups = 'in-base'" "if False: ups = 'in-base'" _cc_g
