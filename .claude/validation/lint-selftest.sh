@@ -36858,14 +36858,14 @@ KGEOF
 
     local o0 h0 s0 o1 h1 s1 o2 h2 s2
     o0="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sbl}" 2>&1 || true)"
-    h0="$(printf '%s' "${o0}" | awk -F': *' '/HARD[[:space:]]*:/{print $2; exit}')"
-    s0="$(printf '%s' "${o0}" | awk -F': *' '/SOFT[[:space:]]*:/{print $2; exit}')"
+    h0="$(awk -F': *' '/HARD[[:space:]]*:/{print $2; exit}' <<< "${o0}")"
+    s0="$(awk -F': *' '/SOFT[[:space:]]*:/{print $2; exit}' <<< "${o0}")"
 
     # (1) documento NOVO sem nó e fora do baseline ⇒ soma exatamente 1 HARD.
     mkdir -p "$(dirname "${sb}/${probe_new}")"   # adotante sem docs/analysis/: o printf abortava a suíte (medido na cópia da Sacola, 2026-09-03)
     printf '# sonda nova\n' > "${sb}/${probe_new}"
     o1="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/${probe_new}" 2>&1 || true)"
-    h1="$(printf '%s' "${o1}" | awk -F': *' '/HARD[[:space:]]*:/{print $2; exit}')"
+    h1="$(awk -F': *' '/HARD[[:space:]]*:/{print $2; exit}' <<< "${o1}")"
     if [ "${h1}" = "$((h0 + 1))" ] && grep -qF "${probe_new}" <<< "${o1}"; then
       record_pass "kg-provenance: (P1) SEVERIDADE por DELTA — documento novo sem nó soma HARD (${h0}→${h1})"
     else
@@ -36878,8 +36878,8 @@ KGEOF
     printf '# sonda passivo\n' > "${sb}/${probe_pass}"
     printf '%s\n' "${probe_pass}" >> "${sbl}"
     o2="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/${probe_pass}" 2>&1 || true)"
-    h2="$(printf '%s' "${o2}" | awk -F': *' '/HARD[[:space:]]*:/{print $2; exit}')"
-    s2="$(printf '%s' "${o2}" | awk -F': *' '/SOFT[[:space:]]*:/{print $2; exit}')"
+    h2="$(awk -F': *' '/HARD[[:space:]]*:/{print $2; exit}' <<< "${o2}")"
+    s2="$(awk -F': *' '/SOFT[[:space:]]*:/{print $2; exit}' <<< "${o2}")"
     if [ "${h2}" = "${h0}" ]; then
       record_pass "kg-provenance: (P1) SEVERIDADE por DELTA — documento do baseline NÃO soma HARD (${h0}→${h2}, SOFT ${s0}→${s2})"
     else
@@ -37423,10 +37423,10 @@ run_kg_born_marker_selftests() {
       record_fail "kg-born-marker: delta setup" "sandbox sem migalha real p/ baseline do delta"
     else
       o0="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/${base_crumb}" 2>&1 || true)"
-      h0="$(printf '%s' "${o0}" | awk -F': *' '/HARD[[:space:]]*:/{print $2; exit}')"
+      h0="$(awk -F': *' '/HARD[[:space:]]*:/{print $2; exit}' <<< "${o0}")"
       printf '%s\n' '---' 'type: decision' 'kg: docs/analysis/nao-existe-selftest.kg.yaml' '---' '# sonda' > "${sb}/${probe}"
       o1="$(cd "${sb}" && bash .claude/validation/lint-artifacts.sh --only="${sb}/${probe}" 2>&1 || true)"
-      h1="$(printf '%s' "${o1}" | awk -F': *' '/HARD[[:space:]]*:/{print $2; exit}')"
+      h1="$(awk -F': *' '/HARD[[:space:]]*:/{print $2; exit}' <<< "${o1}")"
       if [ "${h1}" = "$((h0 + 1))" ] && grep -qF "${probe}" <<< "${o1}"; then
         record_pass "kg-born-marker: SEVERIDADE por DELTA — migalha com kg: pendurado soma HARD no lint real (${h0}→${h1})"
       else
@@ -41739,8 +41739,9 @@ run_adopt_update_source_selftests() {
 
   # (s8) A PROSA DO adopt.md, EXECUTADA: o bloco do --update até o `SOURCE_ROOT=` resolvido, com o HEAD
   #      atrás da ponta ⇒ o bloco PARA antes de NOW. MUTANTE: `eval "$(bash …)"` numa linha só (o rc some).
-  local blk; blk="$(awk '/^## Atualizar um repo adotado/{f=1} f==1 && /^```bash/{f=2; next} f==2 && /^```/{exit} f==2{print}' "${md}" \
-    | awk '{print} /SOURCE_ROOT="\$UPDATE_SOURCE_ROOT"/{exit}')"
+  # Um awk só: com o corte num 2º awk depois do pipe, o 1º levava SIGPIPE de vez em quando (bloco > 4096 bytes), e o
+  # rc 141 sob pipefail matava o worker (SAC-1338, CI do #1915).
+  local blk; blk="$(awk '/^## Atualizar um repo adotado/{f=1} f==1 && /^```bash/{f=2; next} f==2 && /^```/{exit} f==2{print; if (/SOURCE_ROOT="\$UPDATE_SOURCE_ROOT"/) exit}' "${md}")"
   if ! grep -q 'resolve-update-source.sh' <<< "${blk}" || ! grep -q 'SOURCE_ROOT="\$UPDATE_SOURCE_ROOT"' <<< "${blk}"; then
     record_fail "adopt-update-source: (s8) setup" "não extraí do adopt.md o bloco do --update com o resolvedor"
   else
