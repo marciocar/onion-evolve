@@ -4,16 +4,15 @@ pr: pendente
 date: 2026-12-16
 reviewed_diff_sha256: pendente
 reviewed_head: PREENCHA
-findings_total: PREENCHA
-findings_real: PREENCHA
-findings_blocking: PREENCHA
-tokens: PREENCHA
-duration_min: PREENCHA
-findings_fixed: PREENCHA
+findings_total: 0
+findings_real: 0
+tokens: 0
+duration_min: 0
+findings_fixed: 0
 verdict: PREENCHA
 elenxo: PREENCHA
 reviewer: PREENCHA
-nota: "revisão ainda não feita: os campos PREENCHA são do refutador, que o core abre"
+nota: "revisão ainda não feita: os zeros são não medido, e verdict, elenxo e reviewer ficam para o refutador que o core abre"
 ---
 
 # Passada adversarial: `fix/sac-1136-tmp-leak`
