@@ -2,7 +2,8 @@
 branch: docs/seal-muse-dissect-1026
 pr: pendente
 date: 2026-12-16
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 08d5ccf76310a1f9963f4e512d40cdd8ec1ef0cbec5535acc700e631cfb69a1b
+reviewed_code_sha256: 1306bb4c24ab6458694d0065ea67b8c89c9c4d09d387074b1bc55a036f44f335
 reviewed_head: edc0d862f
 findings_total: 7
 findings_real: 3
