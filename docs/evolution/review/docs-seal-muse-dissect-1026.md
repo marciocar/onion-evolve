@@ -1,15 +1,15 @@
 ---
 branch: docs/seal-muse-dissect-1026
 pr: pendente
-date: 2026-12-08
+date: 2026-12-16
 reviewed_diff_sha256: pendente
 reviewed_head: 1612064dd
-findings_total: 4
-findings_real: 1
-findings_blocking: 0
-tokens: 160000
-duration_min: 2
-findings_fixed: 1
+findings_total: 7
+findings_real: 3
+findings_blocking: 1
+tokens: 240000
+duration_min: 3
+findings_fixed: 3
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
@@ -29,6 +29,12 @@ nota: "selo do core sobre a dissecação do Muse (SAC-1026), depois de duas refu
 2. (non-blocking) `x_dissect_max_level`, `x_park_trigger` e `x_watch_list` são campos novos que nenhuma guarda lê; não colidem com esquema (grep vazio em .claude e vendor).
 3. (non-blocking) O HTTP 200 em dev.meta.ai e o trecho verbatim do llm-gateway não foram reconferidos nesta passada; estão rotulados como leitura do core e do refutador.
 4. (ok) Os ids e SHAs da curadoria citados existem; teto 8 respeitado (5 nós, 3 arestas); radar e contrato rc 0.
+
+### 3ª passada (2026-12-16), só no nó `D_PERSONAL_ASSISTANT_REFERENCE_1216`
+
+5. (blocking, curado) O rótulo atribuía ao maestro a frase sobre a mensageria, que é doutrina do core; ele só perguntou. Cura: a frase saiu do rótulo, e a narrative separa a pergunta dele da resposta do core.
+6. (non-blocking, curado) O nó não dizia que o parquear do Muse segue valendo. Cura: agora diz.
+7. (ok) Sem contradição no grafo, sem dado pessoal novo no diff e radar rc 0.
 
 ## Mutantes
 

@@ -97,6 +97,23 @@ nodes:
       locator: "pergunta registrada de 2026-12-08: «A curadoria emendou a dissecação do Muse (PR 427) e propõe PARQUEAR, família app, nível 1 da escada, com o gatilho «Claude Code suportar backend não-Claude»: o core sela?»"
       method: "testimony: decisão do core dentro da autorização do maestro, 2026-12-08, com revisão do maestro pendente"
       locality: "pessoa"
+  - id: D_PERSONAL_ASSISTANT_REFERENCE_1216
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-16"
+    verified_against: "decisão do maestro em 2026-12-16, por pergunta com opções (/meta:decide): escolhida «Sim: o Second Brain vira a referência»"
+    label: "Diante de assistentes pessoais de terceiros, a referência da casa passa a ser o Second Brain no padrão do brain-granaai, e a onion-central fica só como o canal de WhatsApp dele. O parquear do código do Muse segue valendo."
+    narrative: "Selado por /meta:decide em 2026-12-16: escolhida «Sim: o Second Brain vira a referência»; descartadas: «Não: fica a onion-central como superação». Destino: desenho (fica como texto, sem guarda a cobrar). Na mesma resposta o maestro perguntou como entram a mensageria, o ecossistema, o A2A e as filas: é pergunta, não decisão. A resposta do core, que não é fala dele: essas peças transportam entre as partes, e mensagem de par não concede permissão (princípio 13 de .claude/rules/core-principles.md)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-16: «Quem supera o Muse passa a ser o Second Brain no padrão do brain-granaai, com a onion-central só como canal de WhatsApp?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-16"
+      locality: "pessoa"
 edges:
   - from: E_CS_ONDA2_RESPOSTAS_DO_CORE_1108
     to: D_SEAL_PIECE_CH_MECHANISM_1108
@@ -106,4 +123,7 @@ edges:
     edge_type: SUPPORTS
   - from: D_SEAL_MUSE_PARK_1208
     to: E_CS_MUSE_DISSECT_REFUTED_1208
+    edge_type: TRACES_TO
+  - from: D_PERSONAL_ASSISTANT_REFERENCE_1216
+    to: D_SEAL_MUSE_PARK_1208
     edge_type: TRACES_TO
