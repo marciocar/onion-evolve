@@ -32,6 +32,7 @@ Só `.claude/validation/lint-selftest.sh` (SAC-1128, SAC-1185, SAC-1188).
 
 - `(ot23)`: a última entrada do transcript recua 10 s, para as duas palavras não caírem no mesmo segundo.
 - `load_lease` (d, p, p2, p3, p7, v2): a espera passa a ser por evento, com um `sleep` de teste que conta as sondagens.
+- `load_lease` (l): o corte de 10 s, que só serve ao laço sem fim do mutante de `(m)`, passa a 60 s; `(m)` segue em 10.
 - `kg_gate_ci`: o preparo que cai vira falha nomeada; antes matava o worker sem dizer o motivo.
 - 11 leituras `printf | awk '…exit'` passam a here-string.
 - Guarda nova na família `shell_pipefail_robustness`: leitor que fecha cedo onde o status arma. Os 13 sítios que sobram
@@ -62,9 +63,16 @@ No código de a13f2aeb2, uma por vez, pelo lease (passaram/puladas/falharam): `s
 `load_lease` 92/0/0, `pr_merge_verified` 498/0/0. Total: 754. Pré-voo em 6dcac5425, no ambiente do
 runner: verde, 803 casos em 10 famílias (as 8 mais `corpus_grep` e `kg_freshness`). A bancada completa é do CI.
 
-Depois das curas da 1ª passada, em 8a5bba10f, só as duas famílias que elas tocam foram refeitas: `load_lease` 98/0/0
-(49 mutantes, todos mortos; os 6 casos a mais são `(p3b)`, `(v2b)` e `(v2c)` com seus mutantes) e
-`shell_pipefail_robustness` 8/0/0 (2 mutantes mortos). As outras seis e o pré-voo não se repetiram nesse código.
+Depois das curas da 1ª passada só as duas famílias que elas tocam foram refeitas. Os 6 casos a mais da `load_lease` são
+`(p3b)`, `(v2b)` e `(v2c)`, com seus mutantes.
+
+| Código | `load_lease` | `load_lease` com `awk` atrasado em 0,4 s | `shell_pipefail_robustness` |
+|---|---|---|---|
+| 8a5bba10f | 98/0/0 (49 mutantes mortos) | 96 passaram, `(l)` e seu mutante falharam (rc 124) | 8/0/0 (2 mutantes mortos) |
+| 09767a460, sobre 6ac709c14, com `(l)` curado | 98/0/0 (49) | 98/0/0 (49) | 8/0/0 (2) |
+
+Lint em 09767a460: 0 HARD, 23 SOFT. Antes do rebase havia 1 HARD, a REGRA 126 (mapa vivo do ciclo em sincronia com as
+fontes), por `cycle-map.html` defasado; regenerado.
 
 ## Limites declarados
 
@@ -85,3 +93,5 @@ Depois das curas da 1ª passada, em 8a5bba10f, só as duas famílias que elas to
 - O ciclo formal abriu depois das curas. As etapas de `refine` a `work` fase 1 documentam o trabalho; não o guiaram.
 - A cura do `kg_gate_ci` foi provada à mão (código antigo aborta em 5 de 5, o novo falha com nome); não há mutante na bancada.
 - Os quatro revisores de branch do `/engineer:pre-pr` não rodaram; a leitura independente é a da passada isolada.
+- As outras seis famílias e o pré-voo não se repetiram depois das curas nem do rebase. A máquina lenta foi simulada só com
+  o `awk` atrasado, uma rodada por código; atraso em outros comandos não foi medido.
