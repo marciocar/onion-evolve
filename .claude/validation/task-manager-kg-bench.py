@@ -277,6 +277,18 @@ def c_parent(tm):
     if bad:
         return bad
     # uma filha sem `state:` no disco entra com state nulo, e a leitura da mãe segue rc 0 (KG-6, achado do revisor)
+    root, why = stateless_child(tm)
+    if why:
+        return why
+    rc, out, err = run(tm, root, "item.read", "KG-1")
+    want = [{"identifier": "KG-2", "title": "Sem estado", "state": None}]
+    if rc != 0 or (out or {}).get("hierarchy", {}).get("subtasks") != want or "Traceback" in err:
+        return f"filha sem state derrubou o item.read da mãe: rc {rc} {str((out or {}).get('hierarchy'))[:120]} ({err[:80]})"
+    return None
+
+
+def stateless_child(tm):
+    """Armazém com a mãe KG-1 e a filha KG-2 cujo `state:` foi tirado à mão do disco: (root, None) ou (None, motivo)."""
     root = new_root()
     run(tm, root, "item.create", "--title", "Mãe")
     run(tm, root, "hierarchy.subtask_create", "KG-1", "--title", "Sem estado")
@@ -284,12 +296,35 @@ def c_parent(tm):
     txt = open(f, encoding="utf-8").read()
     cut = "\n".join(ln for ln in txt.split("\n") if not ln.strip().startswith("state:"))
     if cut == txt:
-        return "a bancada não achou a linha state: da filha para tirar"
+        return None, "a bancada não achou a linha state: da filha para tirar"
     open(f, "w", encoding="utf-8").write(cut)
-    rc, out, err = run(tm, root, "item.read", "KG-1")
-    want = [{"identifier": "KG-2", "title": "Sem estado", "state": None}]
-    if rc != 0 or (out or {}).get("hierarchy", {}).get("subtasks") != want or "Traceback" in err:
-        return f"filha sem state derrubou o item.read da mãe: rc {rc} {str((out or {}).get('hierarchy'))[:120]} ({err[:80]})"
+    return root, None
+
+
+def c_stateless_read(tm):
+    root, why = stateless_child(tm)
+    if why:
+        return why
+    rc, out, err = run(tm, root, "item.read", "KG-2")
+    if rc != 0 or (out or {}).get("identifier") != "KG-2" or "state" not in (out or {}) or out["state"] is not None \
+            or "Traceback" in err:
+        return f"card sem state no item.read dele: rc {rc} state={str((out or {}).get('state'))[:60]} ({err[:80]})"
+    return None
+
+
+def c_stateless_list(tm):
+    root, why = stateless_child(tm)
+    if why:
+        return why
+    rc, out, err = run(tm, root, "item.list")
+    got = {i["identifier"]: i["state"] for i in (out or {}).get("issues", [])}
+    if rc != 0 or got != {"KG-1": {"name": "Backlog", "type": "backlog"}, "KG-2": None} or "Traceback" in err:
+        return f"card sem state derrubou o item.list: rc {rc} {str(got)[:120]} ({err[:80]})"
+    for flt in (("--state", "Backlog"), ("--state-type", "backlog")):
+        rc, out, err = run(tm, root, "item.list", *flt)
+        ids = [i["identifier"] for i in (out or {}).get("issues", [])]
+        if rc != 0 or ids != ["KG-1"] or "Traceback" in err:
+            return f"item.list {' '.join(flt)} com card sem state: rc {rc} {ids} ({err[:80]})"
     return None
 
 
@@ -567,6 +602,8 @@ CASES = [
     ("conflict", "sha velho no --expected-sha256 dá conflito rc 1 e nada é gravado", c_conflict),
     ("list", "item.list filtra por state.type, ordena do mais novo e marca truncated no --limit", c_list_filter),
     ("parent", "subtarefa exige mãe existente e aparece no subtask_list", c_parent),
+    ("stateless_read", "card sem state: no disco sai no item.read dele com state nulo, rc 0", c_stateless_read),
+    ("stateless_list", "card sem state: no disco sai no item.list com state nulo, e os filtros de estado o pulam", c_stateless_list),
     ("root", "sem KG_TASKS_ROOT, ou com caminho relativo, sai rc 2 sem tocar disco", c_root),
     ("inrepo", "KG_TASKS_ROOT dentro de repo git sai rc 2 sem criar pasta: o armazém nunca entra na varredura do repo", c_inrepo),
     ("strict", "id com quebra de linha, dias fora da escala, mãe vazia e busca com limite < 1 saem rc 2; sem mudança com sha velho é conflito", c_strict),
@@ -580,6 +617,12 @@ CASES = [
 
 # (âncora no kg.py, substituição, caso que TEM de reprovar)
 MUTANTS = [
+    ('           "state": sub_state(xt.get("state")),', '           "state": sub_state(xt["state"]),', "stateless_read"),
+    ('           "state": sub_state(xt.get("state")),', '           "state": sub_state(xt["state"]),', "stateless_list"),
+    ('        if o.get("state") and (v["state"] or {}).get("name", "").lower() != o["state"].lower():',
+     '        if o.get("state") and v["state"]["name"].lower() != o["state"].lower():', "stateless_list"),
+    ('        if types and (v["state"] or {}).get("type") not in types:',
+     '        if types and v["state"]["type"] not in types:', "stateless_list"),
     ('    if not isinstance(nodes, list):  # vazio, texto solto, lista na raiz: YAML válido com a forma errada\n',
      '    if False:\n', "strict"),
     ('            a.encode("utf-8")\n', '            pass\n', "strict"),

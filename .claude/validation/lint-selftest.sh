@@ -75610,7 +75610,16 @@ SO_TMUX
   _so_dir7() { local r; r="$(SO_TSESS="" SO_PJ="${sb}/sem-projetos" _so_run "$1" myrepo --resume 12345678-abcd --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 5 ] && grep -qF 'não achei o transcript do id 12345678-abcd' <<< "${r}"; }
   _so_case "(dir7) sem pasta de projetos: --resume diz não achei, rc 5" _so_dir7 \
-    'if [ -e "${PROJECTS_DIR}" ]; then row=' 'if true; then row='
+    'if [ -d "${pm}" ] && [ -x "${pm}" ] && [ ! -e "${PROJECTS_DIR}" ] && [ ! -L "${PROJECTS_DIR}" ]; then rc=1' 'if false; then rc=1'
+  # (dir8) REVISOR DO DELTA: pasta-mãe sem permissão (o -e dá falso também aí) NÃO é «não achei»: rc 2 do leitor
+  if [ "$(id -u)" -eq 0 ]; then record_skip "session-open: (dir8) root atravessa chmod 000 (caso não exercido)"; else
+    mkdir -p "${sb}/lock/projects"; chmod 000 "${sb}/lock"
+    _so_dir8() { local r; r="$(SO_TSESS="" SO_PJ="${sb}/lock/projects" _so_run "$1" myrepo --resume 12345678-abcd --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+      [ "${r%%$'\t'*}" = 2 ] && grep -qF 'o leitor de transcript falhou' <<< "${r}" && ! grep -qF 'não achei' <<< "${r}"; }
+    _so_case "(dir8) pasta-mãe sem permissão: rc 2, nunca «não achei»" _so_dir8 \
+      'if [ -d "${pm}" ] && [ -x "${pm}" ] && [ ! -e' 'if [ ! -e'
+    chmod 700 "${sb}/lock"
+  fi
   # (p) --continue é recusado com o porquê (retomada só por id)
   _so_p() { local r; r="$(_so_run "$1" myrepo --continue --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 2 ] && grep -qF 'sempre por id exato' <<< "${r}"; }
@@ -76278,7 +76287,16 @@ OA_TMUX
   _oa_np() { local r; r="$(OA_PJ="${sb}/sem-projetos" _oa_run "$1" eps --dir "${HM}/repoZ")"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 5 ] && grep -qF -- "eps --new --dir ${HM}/repoZ" <<< "${r}" && ! grep -qF 'leitor de transcript falhou' <<< "${r}"; }
   _oa_case "(np) sem pasta de projetos: nenhuma conversa e a dica com --dir" _oa_np \
-    'if [ -e "${PROJECTS_DIR}" ]; then bash' 'if true; then bash'
+    'if projects_absent; then return 1' 'if false; then return 1'
+  # (np2) REVISOR DO DELTA: pasta-mãe sem permissão (o -e dá falso também aí) NÃO é «nenhuma conversa»: rc 2, sem --new
+  if [ "$(id -u)" -eq 0 ]; then record_skip "onion-attach: (np2) root atravessa chmod 000 (caso não exercido)"; else
+    mkdir -p "${sb}/lock/projects"; chmod 000 "${sb}/lock"
+    _oa_np2() { local r; r="$(OA_PJ="${sb}/lock/projects" _oa_run "$1" eps --dir "${HM}/repoZ")"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
+      [ "${r%%$'\t'*}" = 2 ] && grep -qF 'leitor de transcript falhou' <<< "${r}" && ! grep -qF -- '--new' <<< "${r}"; }
+    _oa_case "(np2) pasta-mãe sem permissão: rc 2, nunca «abra uma nova»" _oa_np2 \
+      '[ -d "${m}" ] && [ -x "${m}" ] && [ ! -e' '[ ! -e'
+    chmod 700 "${sb}/lock"
+  fi
   # (b) dentro do MESMO servidor tmux: switch-client, nunca attach aninhado
   _oa_b() { local r; r="$(OA_TMUX="${sb}/sock/srvB,4242,0" _oa_run "$1" alpha)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|tlog=$(tr '\n' '|' < "${sb}/tlog")"
     [ "${r%%$'\t'*}" = 0 ] && grep -qxF -- '-L srvB switch-client -t =alpha' "${sb}/tlog" && ! grep -q ' attach ' "${sb}/tlog"; }
