@@ -3,16 +3,18 @@ branch: fix/sac-1136-tmp-leak
 pr: pendente
 date: 2026-12-16
 reviewed_diff_sha256: pendente
-reviewed_head: PREENCHA
-findings_total: 0
-findings_real: 0
+reviewed_head: 528e64a97
+findings_total: 5
+findings_real: 5
+findings_blocking: 0
 tokens: 0
-duration_min: 0
-findings_fixed: 0
-verdict: PREENCHA
-elenxo: PREENCHA
-reviewer: PREENCHA
-nota: "revisão ainda não feita: os zeros são não medido, e verdict, elenxo e reviewer ficam para o refutador que o core abre"
+duration_min: 91
+findings_fixed: 1
+verdict: APPROVED
+elenxo: true
+elenxo_isolado: true
+reviewer: "passada adversarial isolada (agente separado, só leitura)"
+nota: "tokens: 0 é não medido; nenhum achado bloqueia: o (c) era texto deste resíduo e foi corrigido, os outros quatro são limites declarados"
 ---
 
 # Passada adversarial: `fix/sac-1136-tmp-leak`
@@ -26,7 +28,16 @@ morre avisa os workers. `ops/docker-engine-migrate.sh` e `ops/workspace-adopt-sy
 
 ## Achados
 
-Pendente: o refutador ainda não leu este código.
+A passada isolada leu o `528e64a97` e aprovou: 5 achados, nenhum bloqueia. O código não mudou depois dela.
+
+- (a) `TMPDIR` relativo vaza a raiz. Limite declarado; a cura vai em card próprio.
+- (b) O conserto do trap nos dois scripts de `ops/` não tem caso próprio. Limite declarado; vai no mesmo card.
+- (c) Este resíduo dizia que só 30 famílias tinham rodado, e o pré-voo completo já tinha rodado todas. Corrigido aqui.
+- (d) O neto solto que recria a raiz depois do `rm` não estava declarado. Declarado abaixo.
+- (e) O comentário do código sobre o INT é amplo demais. Declarado abaixo.
+
+Medido pela passada, sobras na `main` e no head: kg_ratchet_direction 37 e 0, docker_engine_migrate 13 e 0, kg_verification
+8 e 0, a2a_verify 5 e 0. TERM no meio da a2a_verify: 81 na `main`, 0 no head. Ela matou 10 mutantes.
 
 ## Mutantes
 
@@ -45,7 +56,14 @@ docker_engine_migrate 13 e 0, kg_verification 8 e 0, a2a_verify 5 e 0, de_identi
 - Script que a bancada roda sob `env -i` perde o `TMPDIR` e usa `/tmp` direto; se não limpar, a pasta sobra.
 - A `kg_writer_backup` reprova 11 casos sob `nohup`, que faz os filhos herdarem o HUP ignorado, e a família testa o HUP.
   Reproduzido em 2026-12-16 com o mesmo código: 11 falhas com `nohup`, 36 de 36 sem ele. Não foi medido na `main`.
-- Só 30 famílias rodaram com a raiz nova. As demais ficam para o CI.
+- O pré-voo completo rodou todas as famílias com a raiz nova no `528e64a97`: 10.708 casos, verde. A contagem de sobras antes
+  e depois só foi feita nas famílias listadas acima.
+- `TMPDIR` relativo: a limpeza faz `cd /` antes do `rm`, o caminho deixa de resolver e a raiz sobra.
+- O conserto do trap em `ops/docker-engine-migrate.sh` e `ops/workspace-adopt-sync.sh` não tem caso próprio na bancada.
+- Processo neto solto, ainda vivo depois do `rm`, pode recriar a raiz, e ninguém a apaga de novo.
+- O comentário da bancada diz que o bash roda o EXIT na hora ao morrer por INT, mesmo esperando filho. Não vale para o INT
+  mandado só ao pai serial: ele espera o filho acabar (90 s no teste) e sai 0, igual à `main`.
+- A passada não mediu: `kg_writer_backup` sob `nohup`, `kill -9`, `env -i` e `vendor_branch` na `main`.
 - A evidência de falha da `outbox_channel` (`outbox-severidade-*`) fica fora da raiz de propósito e sobra quando ela reprova.
 - As pastas antigas não foram apagadas por este PR.
 - As etapas do ciclo de `refine` a `task-check` foram registradas depois da cura. Elas documentam o trabalho; não o guiaram.
