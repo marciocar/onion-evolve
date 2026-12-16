@@ -159,7 +159,7 @@ cmd_verify() {
 # ── selftest: sandbox, sem sudo, nunca toca o real ──
 selftest() {
   local pass=0 fail=0 SB ws st out rc
-  SB="$(mktemp -d)"; trap 'rm -rf "${SB:-}"' EXIT
+  SB="$(mktemp -d)"; trap "rm -rf -- '${SB}'" EXIT   # valor agora: SB é local e já não existe no EXIT (SAC-1136)
   PREFIX="$SB/workspaces"; BACKUP_DIR="$SB/backups"; OWNER="$(id -un):$(id -gn)"; SUDO_CMD=""; RUN_AS_SERVICE=()
   ok() { echo "  ✓ $1"; pass=$((pass+1)); }
   ko() { echo "  ✗ $1"; fail=$((fail+1)); }
