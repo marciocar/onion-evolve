@@ -158,6 +158,9 @@ O condutor não reescreve o critério; só o chama.
     (sem isso, trocar só o `pre_pr_head` por um commit posterior passava);
   - o OK declara qual medida valeu; o CI faz checkout destacado do head e o juiz lê a branch pelo
     `GITHUB_HEAD_REF`.
+  **No adotante, no hub e no standalone a regra só avisa** (SAC-592): todo achado sai SOFT, porque o ciclo
+  obrigatório foi decidido para o core. Só ali o `Trivial: <motivo>` do corpo do PR dispensa o aviso; o juiz lê o corpo
+  do `GITHUB_EVENT_PATH` (`lint-pr --event-body`), e no merge-ref do Actions mede a cabeça do PR, não o merge.
   A etapa `pr` é o próprio PR em que o CI roda. Transição, com prazo final: PR cujo 1º commit tem **data de
   commit** anterior a 2026-12-05 sai SOFT **até 2026-12-19** (`LEGACY_SOFT_UNTIL`); dali em diante tudo é HARD.
   As duas datas se forjam: a de autor (`GIT_AUTHOR_DATE`) e a de commit (`GIT_COMMITTER_DATE`,

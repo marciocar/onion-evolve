@@ -62,7 +62,7 @@
 #   engineer-cycle.sh advance <CARD> <etapa>         → mede, transiciona no TM, comenta e grava; etapa fora de ordem recusa
 #   engineer-cycle.sh rewind  <CARD> <etapa>         → apaga a etapa e as seguintes (refazer o pre-pr depois de um commit)
 #   engineer-cycle.sh --status [--tsv]               → os cards em ciclo, a etapa de cada um e «recibo: sim/não» por etapa
-#   engineer-cycle.sh lint-pr [--repo DIR]           → o juiz da REGRA 125: PR de maquinaria traz carimbo do ciclo válido
+#   engineer-cycle.sh lint-pr [--repo DIR] [--event-body] → o juiz da REGRA 125: PR de maquinaria traz carimbo do ciclo válido
 #                                                      (rc 0 vale · 1 viola, linhas SEV\tcaminho\tmotivo · 2|3 não julgou)
 #   engineer-cycle.sh describe-json                  → o condutor como dado (réguas, comandos, status, recibo, recusas
 #                                                      extraídas da AST de measure/gate/transition), para o mapa vivo
@@ -85,7 +85,7 @@ command -v python3 >/dev/null 2>&1 || { echo "engineer-cycle: python3 ausente" >
 export CYCLE_HERE="${HERE}"
 
 PYSRC="$(cat <<'PY'
-import datetime, json, os, re, shlex, stat, subprocess, sys
+import datetime, json, os, re, shlex, stat, subprocess, sys, tempfile
 
 HERE = os.environ['CYCLE_HERE']
 # a chave ABC-123 (a forma de chave legível, em qualquer provider que a use) ou o id nativo do ClickUp (5 a 15 de [a-z0-9] com letra e dígito, a
@@ -601,7 +601,7 @@ def write_stamp(st, cid=None):
     with open(p, 'w', encoding='utf-8') as f: json.dump(stamp, f, ensure_ascii=False, indent=1, sort_keys=True); f.write('\n')
     return os.path.join(STAMP_DIR, card + '.json')
 
-def judge_stamp(repo, rel, br, base_ref):
+def judge_stamp(repo, rel, br, base_ref, hd='HEAD'):
     """Os problemas de um carimbo e COMO o código foi medido: (lista vazia = vale, «delta»|«code_id …»). Mede o que o CI
     tem: o arquivo no HEAD e o código do HEAD."""
     card = os.path.basename(rel)[:-5]
@@ -619,7 +619,7 @@ def judge_stamp(repo, rel, br, base_ref):
         ib = integration(repo)
         if sb not in (base_ref, 'origin/' + ib if ib else None):
             note = f'{rel}: a base do carimbo {sb} não é a do PR ({base_ref}) nem a de integração: não vale, medi com {base_ref}'
-        elif any(git(['merge-base', '--is-ancestor', c, 'refs/remotes/' + sb], repo).returncode == 0 for c in (pre0, 'HEAD') if c):
+        elif any(git(['merge-base', '--is-ancestor', c, 'refs/remotes/' + sb], repo).returncode == 0 for c in (pre0, hd) if c):
             note = f'{rel}: a base do carimbo {sb} já contém o código do PR (o pre_pr_head ou o HEAD): não vale, medi com {base_ref}'
         else: base_ref = sb
     # o code_id do diff VAZIO não mede código nenhum: o PR de maquinaria nunca o tem (B2 do refutador do SAC-774)
@@ -647,8 +647,8 @@ def judge_stamp(repo, rel, br, base_ref):
     # não está no repo (o force-push depois do rebase o deixa inalcançável; o CI usa fetch-depth 0), e o OK declara qual medida valeu.
     pre = d.get('pre_pr_head') if isinstance(d.get('pre_pr_head'), str) else ''
     have = bool(re.fullmatch(r'[0-9a-f]{40}', pre)) and git(['cat-file', '-e', pre + '^{commit}'], repo).returncode == 0
-    if have and git(['merge-base', '--is-ancestor', pre, 'HEAD'], repo).returncode == 0:
-        dd = git(['diff', '--name-only', '--no-renames', pre, 'HEAD'], repo)
+    if have and git(['merge-base', '--is-ancestor', pre, hd], repo).returncode == 0:
+        dd = git(['diff', '--name-only', '--no-renames', pre, hd], repo)
         if dd.returncode != 0: out.append(f'{rel}: não medi o delta desde o pre-pr ({pre[:12]})'); return out, 'delta'
         # o code_id também vale no modo delta (3ª passada, achado 1): sem isto, trocar só o pre_pr_head do carimbo pelo
         # sha de um commit com código posterior ao pre-pr passava, e o code_id era campo morto
@@ -663,7 +663,7 @@ def judge_stamp(repo, rel, br, base_ref):
         if out and note: out.append(note)
         return out, 'delta'
     how = 'code_id: ' + ('cabeça rebaseada' if have else 'o HEAD do pre-pr não está neste clone')
-    now_id = code_id(repo, 'HEAD', br, base_ref)
+    now_id = code_id(repo, hd, br, base_ref)
     if not d.get('code_id') or now_id is None: out.append(f'{rel}: não medi a identidade do código (sem onion-regen-lib.sh ou sem base)')
     elif d['code_id'] != now_id:
         out.append(f'{rel}: o código mudou depois do pre-pr (carimbo {d["code_id"][:12]}, HEAD {now_id[:12]}): '
@@ -671,11 +671,30 @@ def judge_stamp(repo, rel, br, base_ref):
     if out and note: out.append(note)
     return out, how
 
+def pr_head(repo):
+    """A cabeça do PR. O checkout padrão do Actions (o do molde do adotante) é o merge-ref: HEAD é o merge da base com a
+    cabeça, e o delta desde o pre-pr incluiria o que a base andou. Ali GITHUB_SHA é o próprio merge, e a cabeça é o 2º pai.
+    No core o checkout é o da cabeça (GITHUB_SHA é outro commit): nada muda."""
+    sha = git(['rev-parse', 'HEAD'], repo).stdout.strip()
+    if sha and sha == os.environ.get('GITHUB_SHA') and re.fullmatch(r'refs/pull/\d+/merge', os.environ.get('GITHUB_REF', '')):
+        p2 = git(['rev-parse', '--verify', '--quiet', 'HEAD^2'], repo)
+        if p2.returncode == 0: return p2.stdout.strip()
+    return 'HEAD'
+
+def event_body():
+    """O corpo do PR pelo arquivo de evento do Actions (GITHUB_EVENT_PATH), ou None se não deu para ler. Vem como DADO de um
+    arquivo, nunca interpolado no workflow."""
+    try:
+        with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as f: return json.load(f)['pull_request'].get('body') or ''
+    except (KeyError, OSError, ValueError, TypeError, AttributeError): return None
+
 def lint_pr(argv):
     """O juiz da REGRA 125. rc 0 vale (ou não se aplica), rc 1 viola (linhas «HARD|SOFT\\t<caminho>\\t<motivo>»), rc 2|3 não
     julgou (2: uso errado ou exceção da casa, 3: não leu o repo ou a branch).
     Fail-closed: branch que não se lê (HEAD destacado sem GITHUB_HEAD_REF, git falhando) é rc 3, que a REGRA 125 mostra
-    como SOFT [ciclo/NAO-JULGOU], nunca rc 0 «fora de escopo» (achado 6 do refutador). Só main/master ficam fora."""
+    como SOFT [ciclo/NAO-JULGOU], nunca rc 0 «fora de escopo» (achado 6 do refutador). Só main/master ficam fora.
+    --event-body (SAC-592): o corpo do PR entra na classificação, e o `Trivial: <motivo>` dele rebaixa. Só o adotante o
+    passa, onde a regra é aviso; no core ele afrouxaria um HARD por uma linha de texto."""
     if '--repo' in argv and (argv.index('--repo') + 1 >= len(argv) or not argv[argv.index('--repo') + 1]
                              or argv[argv.index('--repo') + 1].startswith('-')):
         raise Unmeasured('lint-pr --repo exige o diretório do repositório')
@@ -688,23 +707,27 @@ def lint_pr(argv):
     br = os.environ.get('GITHUB_HEAD_REF') or git(['rev-parse', '--abbrev-ref', 'HEAD'], repo).stdout.strip()
     if br in ('main', 'master'): print(f'fora de escopo: branch {br}'); return 0
     if br in ('HEAD', ''): print('não li a branch (HEAD destacado sem GITHUB_HEAD_REF, ou o git falhou)', file=sys.stderr); return 3
-    mb = git(['merge-base', base_ref, 'HEAD'], repo)
-    if mb.returncode != 0: mb = git(['merge-base', 'main', 'HEAD'], repo)
+    hd = pr_head(repo)
+    mb = git(['merge-base', base_ref, hd], repo)
+    if mb.returncode != 0: mb = git(['merge-base', 'main', hd], repo)
     if mb.returncode != 0: print(f'sem merge-base com {base_ref} nem main', file=sys.stderr); return 3
     base = mb.stdout.strip()
-    dr = git(['diff', '--name-only', '--no-renames', base, 'HEAD'], repo)
+    dr = git(['diff', '--name-only', '--no-renames', base, hd], repo)
     if dr.returncode != 0: print(f'não medi o diff contra {base[:12]}: {dr.stderr.strip()[:200]}', file=sys.stderr); return 3
     files = [x for x in dr.stdout.splitlines() if x]
     if not files: print('sem diff'); return 0
     cls = os.environ.get('CYCLE_CLASSIFY') or os.path.join(HERE, 'cycle-classify.sh')
-    r = subprocess.run(['bash', cls, 'classify', '--branch', br], input='\n'.join(files) + '\n', capture_output=True, text=True, cwd=repo)
+    body, extra = event_body() if '--event-body' in argv else None, []
+    with tempfile.NamedTemporaryFile('w', encoding='utf-8', errors='replace', suffix='.md') as bf:
+        if body: bf.write(body); bf.flush(); extra = ['--body-file', bf.name]
+        r = subprocess.run(['bash', cls, 'classify', '--branch', br, *extra], input='\n'.join(files) + '\n', capture_output=True, text=True, cwd=repo)
     klass = r.stdout.split('\t')[0].strip()
     if r.returncode != 0 or not klass: print(f'o cycle-classify não mediu: {r.stderr.strip()[:200]}', file=sys.stderr); return 3
     if klass != 'important': print(f'{klass}: o caminho leve não exige carimbo'); return 0
-    stamps = [x for x in files if re.fullmatch(re.escape(STAMP_DIR) + r'/[A-Z]{2,6}-[0-9]+\.json', x) and os.path.isfile(os.path.join(repo, x))]
+    stamps = [x for x in files if x.startswith(STAMP_DIR + '/') and x.endswith('.json') and CARD_RE.match(x[len(STAMP_DIR) + 1:-5]) and os.path.isfile(os.path.join(repo, x))]
     probs = []
     for rel in stamps:
-        pr, how = judge_stamp(repo, rel, br, base_ref)
+        pr, how = judge_stamp(repo, rel, br, base_ref, hd)
         if not pr: print(f'OK: {rel} (código medido por {how})'); return 0
         probs += pr
     if not stamps:
@@ -715,7 +738,7 @@ def lint_pr(argv):
     # (GIT_COMMITTER_DATE, «rebase --committer-date-is-author-date»); a de commit é a escolhida porque o rebase de rotina a
     # reescreve, não porque ela não se forja. Forjá-la para antes do corte compra o SOFT até LEGACY_SOFT_UNTIL: o teto é
     # o prazo (2ª passada, achado 2). O PR legado rebaseado depois do corte vira HARD: o caminho é conduzir o card
-    first = git(['log', '--reverse', '--format=%ct', f'{base}..HEAD'], repo).stdout.split()
+    first = git(['log', '--reverse', '--format=%ct', f'{base}..{hd}'], repo).stdout.split()
     legacy = bool(first) and first[0].isdigit() and int(first[0]) < epoch(LEGACY_CUTOFF)
     sev = 'SOFT' if legacy and epoch(now()) < epoch(LEGACY_SOFT_UNTIL) else 'HARD'
     for p_ in probs: print(f'{sev}\t{STAMP_DIR}\t{p_}' + ('  [legado: PR começado antes do corte da fatia 2]' if sev == 'SOFT' else ''))
@@ -1240,7 +1263,7 @@ def main(argv):
     save(st)
     nx = due(st); print(f'{card} {stage}: ACEITA; devida: {nx or "FECHADO"}' + (f' → {cmd_of(nx, card, st)}' if nx else ''))
     if rel and push(st):
-        # no push não há PR: nem pr-finalize nem a REGRA 125 (que no adotante nem existe) entram (A3 do refutador)
+        # no push não há PR: nem pr-finalize nem a REGRA 125 entram (A3 do refutador)
         print(f'{card}: carimbo do ciclo escrito em {rel}; commite-o antes do push em {st["target"]} (a etapa pr o tolera '
               f'como só carimbo; na entrega por push ele é registro, nenhum juiz o lê)')
     elif rel:
