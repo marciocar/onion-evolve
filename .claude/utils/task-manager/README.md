@@ -166,7 +166,8 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
 |---|---|
 | `item.create`, `hierarchy.subtask_create` ou `comment.add` recusado **por cota** | grava pelo adapter `kg` local, **rc 0**, «gravado local, aguardando sync» no stderr, JSON com o id `KG-<n>`, `"local": true` e `"pending_sync": true` |
 | qualquer outro erro (rede, chave, uso, limite de requisições) | falha como antes; nada se grava local |
-| o local também não grava (sem a kg-ssot vendorizada, sem PyYAML, pasta sem escrita) | rc da recusa e «NÃO foi gravado em lugar nenhum» |
+| o local também não grava (sem a kg-ssot vendorizada, sem PyYAML, pasta sem escrita) | rc da recusa e «NÃO foi gravado em lugar nenhum»; se o card entrou e só o registro de entrega falhou, rc 0, o id `KG-<n>` e «não repita a criação» |
+| registro de entrega ilegível | os comandos que o leem falham e dizem o arquivo a consertar |
 | id `KG-<n>` num verbo | pendente: opera no card local; já enviado: vira o id remoto |
 | `item.read` e `hierarchy.subtask_list` da mãe remota | as subtarefas locais pendentes entram na lista, marcadas `"local": true` |
 | `tm.sh sync --dry-run` | lista os pendentes |
@@ -175,11 +176,15 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
 - **Onde:** `~/.local/state/onion/tm-local/<repo>-<hash>/` (pasta 0700, fora do repo), um armazém por repositório, comum
   às worktrees dele. `TM_LOCAL_ROOT` troca o caminho. Não é o `KG_TASKS_ROOT`, que é a fonte do provider `kg`.
 - **Não duplica:** o uuid do envio se grava antes da chamada e vai como id da issue ou do comentário. Queda entre criar e
-  marcar: o `sync` seguinte procura o uuid no Linear e só marca. O portão «buscar antes de abrir» também vê os pendentes.
+  marcar: o `sync` seguinte procura o uuid no Linear, sobe a edição local feita desde o envio e então marca. O portão
+  «buscar antes de abrir» também vê os pendentes.
 - **Nada agenda o `sync`:** a sessão ou a batida da batuta o chama, depois de arquivar cards fechados.
 - **Limites:** só o Linear (o único com a recusa medida); `item.list` e `search.query` não mostram os pendentes; o
-  comentário sobe com a hora do `sync`; texto que cita um `KG-<n>` ainda não enviado sobe com o id local; nenhum backup
-  cobre a pasta. A recusa do id repetido vem do schema público do Linear e não foi medida ao vivo.
+  comentário sobe com a hora do `sync`; o comentário pendente num card remoto não aparece no `item.read` dele; todo
+  `KG-<n>` já enviado que o texto cite, mesmo como exemplo, é trocado pelo id remoto, e o ainda não enviado sobe com o
+  id local; mover ou renomear o repositório troca o `<hash>` e deixa os pendentes na pasta antiga (aponte o
+  `TM_LOCAL_ROOT` para ela); a proteção de leitura é a da pasta 0700, não a de cada arquivo; nenhum backup cobre a pasta.
+  A recusa do id repetido vem do schema público do Linear e não foi medida ao vivo.
 - **Bancada:** `.claude/validation/task-manager-quota-fallback-bench.py` (família
   `run_task_manager_quota_fallback_selftests`), contra um Linear falso com teto; `--demo` mostra uma execução inteira.
 
