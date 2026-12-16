@@ -95,10 +95,22 @@ ID_RE = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 
 
+# Recusa por COTA do plano (teto de issues ativas): medida em 2026-11-21 e 2026-12-14 como `errors[].message` =
+# «usage limit exceeded». Âncora no texto INTEIRO: «Rate limit exceeded» é outra coisa (passa sozinho com o tempo).
+QUOTA_RE = re.compile(r"^\s*usage limit exceeded\W*$", re.I)
+
+
 class TmError(Exception):
-    def __init__(self, msg, rc=1):
+    def __init__(self, msg, rc=1, reason=None):
         super().__init__(msg)
         self.rc = rc
+        self.reason = reason  # "quota" sai no JSON do stdout: o quota-fallback.py lê isto, nunca a prosa
+
+
+def _quota_reason(errors):
+    if not isinstance(errors, list):
+        return None
+    return "quota" if any(isinstance(e, dict) and QUOTA_RE.match(str(e.get("message", ""))) for e in errors) else None
 
 
 def _file_value(path, key):
@@ -143,8 +155,12 @@ def gql(query, variables=None):
         with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", "replace")[:500]
-        raise TmError(f"HTTP {e.code} do Linear: {detail}")
+        raw = e.read().decode("utf-8", "replace")
+        try:
+            body_errors = json.loads(raw).get("errors")
+        except (ValueError, AttributeError):
+            body_errors = None
+        raise TmError(f"HTTP {e.code} do Linear: {raw[:500]}", reason=_quota_reason(body_errors))
     except urllib.error.URLError as e:
         raise TmError(f"falha de rede falando com o Linear: {e.reason}")
     except (TimeoutError, OSError, http.client.HTTPException) as e:
@@ -153,7 +169,7 @@ def gql(query, variables=None):
     # GraphQL devolve 200 com `errors` — isso é ERRO, nunca sucesso parcial silencioso
     if payload.get("errors"):
         msgs = "; ".join(str(err.get("message", err)) for err in payload["errors"])
-        raise TmError(f"GraphQL errors: {msgs}")
+        raise TmError(f"GraphQL errors: {msgs}", reason=_quota_reason(payload["errors"]))
     return payload.get("data") or {}
 
 
@@ -269,11 +285,20 @@ def _issue_update(ident, patch):
     return r["issue"]
 
 
-def _create(title, description=None, project=None, parent=None, team=None, priority=None, state=None):
+def _client_id(value):
+    """UUID v4 escolhido por quem chama (IssueCreateInput.id, CommentCreateInput.id): repetir o envio não duplica."""
+    if not UUID_RE.match(value):
+        raise TmError(f"--id exige um UUID: '{value}'", 2)
+    return value
+
+
+def _create(title, description=None, project=None, parent=None, team=None, priority=None, state=None, client_id=None):
     proj = _project(project) if project else None
     par = _issue(parent) if parent else None
     team_id = par["team"]["id"] if par else _team_id(team, project=proj)
     inp = {"title": title, "teamId": team_id}
+    if client_id is not None:
+        inp["id"] = _client_id(client_id)
     if description is not None:
         inp["description"] = description
     if proj:
@@ -734,10 +759,10 @@ def v_attachment_add(args):
 
 
 def v_item_create(args):
-    o, _ = _opts(args, ["title", "description", "project", "parent", "team", "priority", "state"])
+    o, _ = _opts(args, ["title", "description", "project", "parent", "team", "priority", "state", "id"])
     if not o.get("title"):
-        raise TmError("uso: tm.sh item.create --title <t> [--description <d>] [--project <nome|id>] [--parent <ID>] [--team <KEY>] [--priority <p>] [--state <nome>]", 2)
-    return _create(o["title"], o.get("description"), o.get("project"), o.get("parent"), o.get("team"), o.get("priority"), o.get("state"))
+        raise TmError("uso: tm.sh item.create --title <t> [--description <d>] [--project <nome|id>] [--parent <ID>] [--team <KEY>] [--priority <p>] [--state <nome>] [--id <uuid>]", 2)
+    return _create(o["title"], o.get("description"), o.get("project"), o.get("parent"), o.get("team"), o.get("priority"), o.get("state"), o.get("id"))
 
 
 def v_item_update(args):
@@ -1021,7 +1046,7 @@ def v_due_date_set(args):
 
 
 def _comment_opts(args):
-    """Parse do comment.add: só `--body-file <arq>`, `--body-file=<arq>` e `--` (fim das opções) são opções.
+    """Parse do comment.add: só `--body-file <arq>`, `--id <uuid>` (as duas também com `=`) e `--` (fim das opções) são opções.
     Token com forma de flag (`--palavra`) e desconhecido é erro de uso; texto que só COMEÇA com traços (`--- régua`,
     `-- nota`) é corpo, não flag (achado do refutador, 2026-10-16)."""
     o, pos, i, ended = {}, [], 0, False
@@ -1031,14 +1056,14 @@ def _comment_opts(args):
             ended = True
         elif not ended and re.match(r"^--[a-z][a-z-]*(=.*)?$", a):
             k, eq, v = a[2:].partition("=")
-            if k != "body-file":
-                raise TmError(f"opção desconhecida: --{k} (aceita: --body-file; texto que começa com traços vai depois de --)", 2)
+            if k not in ("body-file", "id"):
+                raise TmError(f"opção desconhecida: --{k} (aceitas: --body-file, --id; texto que começa com traços vai depois de --)", 2)
             if not eq:
                 if i + 1 >= len(args):
-                    raise TmError("--body-file exige valor", 2)
+                    raise TmError(f"--{k} exige valor", 2)
                 i += 1
                 v = args[i]
-            o["body-file"] = v
+            o[k] = v
         else:
             pos.append(a)
         i += 1
@@ -1068,9 +1093,10 @@ def v_comment_add(args):
         body = sys.stdin.read() if pos[1] == "-" else pos[1]
     if not body.strip():
         raise TmError("corpo do comentário vazio", 2)
+    extra = {"id": _client_id(o["id"])} if o.get("id") is not None else {}
     iss = _issue(pos[0])
     data = gql("mutation($in:CommentCreateInput!){ commentCreate(input:$in){ success comment { id body createdAt url user { id name } } } }",
-               {"in": {"issueId": iss["id"], "body": body}})
+               {"in": {"issueId": iss["id"], "body": body, **extra}})
     r = data.get("commentCreate") or {}
     if not r.get("success"):
         raise TmError("commentCreate não confirmou sucesso")
@@ -1170,6 +1196,8 @@ def main(argv):
         result = fn(argv[1:])
     except TmError as e:
         print(f"tm (linear): {e}", file=sys.stderr)
+        if e.reason:
+            print(json.dumps({"ok": False, "reason": e.reason}))
         return e.rc
     except (KeyError, TypeError, ValueError) as e:
         # forma de resposta inesperada: erro do provedor nomeado, nunca traceback cru nem sucesso
