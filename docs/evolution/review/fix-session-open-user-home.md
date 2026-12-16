@@ -3,7 +3,7 @@ branch: fix/session-open-user-home
 pr: pendente
 date: 2026-12-16
 reviewed_diff_sha256: pendente
-reviewed_head: acac4314aab915b5dc0f9cea920afea5f432af5a
+reviewed_head: 9d2a44397cfd4ea30bf0df14af139b49ad1bf827
 findings_total: 23
 findings_real: 23
 findings_blocking: 7
@@ -13,7 +13,7 @@ findings_fixed: 17
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "subagentes general-purpose só leitura, em cópia mktemp, com mandato de refutar e reprovar na dúvida; seis passadas, a 5ª e a 6ª do mesmo revisor"
+reviewer: "subagentes general-purpose só leitura, em cópia mktemp, com mandato de refutar e reprovar na dúvida; sete passadas, a 5ª e a 6ª do mesmo revisor"
 nota: "Contagens da 1ª à 3ª passada reconstruídas dos corpos de commit da branch (1da5511e8, 607ccaf93) e do relato da sessão coordenadora, e as da 4ª do relato dela; os relatórios dos revisores ficam com ela. tokens = 0: não medido. duration_min = 41 é a 4ª (~6), a 5ª (23) e a 6ª (12); as três primeiras não foram medidas."
 ---
 
@@ -78,6 +78,10 @@ de quem roda), e os dois aceitam `--dir` com ou sem `--resume`: a pasta do repo 
    passada. Não bloqueante corrigido: o limite 5 falava do `--dir` na main, onde ele não existe. Não bloqueante
    declarado: o cabeçalho do `session-open` diz que o transcript «não se lê» com `--resume` e `--dir`; o exato é que a
    leitura não se CONFERE (com outra sessão viva, o aviso de cópia ainda o lê).
+
+7. **Delta `acac4314a..9d2a44397`, APROVADO** (0 achados; ~1 min, ~90 mil tokens, revisor novo): o rebase sobre a
+   `c91877f33` não mudou linha nenhuma de código, e o nó do grafo ganhou o `provenance.method`, conferido contra a
+   ordem digitada pelo maestro.
 
 ## Mutantes
 
