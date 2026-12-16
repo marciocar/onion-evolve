@@ -45,3 +45,7 @@ repetição: (s8) 22 falhas em 3000 antes, 0 em 3000 depois; total SOFT 1 em 900
 - A varredura do `lint-selftest.sh` foi por texto (96 atribuições e 25 funções) e mediu 13 famílias; as outras 41 não foram
   medidas. A lista está no SAC-1338.
 - Nas 7 atribuições, só a leitura do total SOFT falhou de fato; as de HARD foram curadas por terem a mesma forma e tamanho.
+- As etapas do ciclo de `refine` a `task-check` foram registradas depois da cura: o ciclo abriu no caminho leve e o gate do
+  pre-pr pediu o completo. Elas documentam o trabalho; não o guiaram.
+- Os quatro revisores de branch do `/engineer:pre-pr` não rodaram, por decisão do core: o delta tem 19 linhas, só de
+  bancada, e a passada isolada reproduziu a falha e a cura por conta própria.
