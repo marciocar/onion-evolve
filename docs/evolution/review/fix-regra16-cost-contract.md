@@ -2,7 +2,8 @@
 branch: fix/regra16-cost-contract
 pr: pendente
 date: 2026-12-15
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: c986f6a29e023c891930709f1a722332c7fa1e6632ad188b2abb2f35e977d0c1
+reviewed_code_sha256: 2626499e5bd5426db0370be2d97850309cab8887b6602dd476ac68afee81af05
 reviewed_head: b2a397bffe5bb2d853e2843b9c96dcf38913438b
 findings_total: 10
 findings_real: 10
