@@ -311,11 +311,22 @@ fi
 
 # fechada: a conversa pelo título (ou a escolhida por --resume), reaberta pelo abridor único
 [ -f "${TRANSCRIPT}" ] || die "leitor de transcript ausente (${TRANSCRIPT})" 2
-# máquina onde o Claude Code ainda não gravou conversa: «nenhuma conversa» só quando a pasta-mãe existe e se atravessa
-# e a pasta não existe. Qualquer outro caso (pasta ilegível, ou mãe sem permissão, onde o -e também dá falso) vai ao
-# leitor, que sai rc 2: pasta que não se lê nunca vira «abra uma nova».
-projects_absent() { local m; m="$(dirname -- "${PROJECTS_DIR}")"; [ -d "${m}" ] && [ -x "${m}" ] && [ ! -e "${PROJECTS_DIR}" ] && [ ! -L "${PROJECTS_DIR}" ]; }
-tr_read() { if projects_absent; then return 1; else bash "${TRANSCRIPT}" "$@" --projects "${PROJECTS_DIR}"; fi; }
+# máquina onde o Claude Code ainda não gravou conversa (nem o ~/.claude existe, o cenário do maestro): «nenhuma conversa»
+# só quando a pasta e as ancestrais que faltam não existem (nem como link) e a 1ª ancestral que existe é uma pasta que se
+# atravessa. Qualquer outro caso (pasta ilegível, ou ancestral sem permissão, onde o -e também dá falso) vai ao leitor,
+# que sai rc 2: pasta que não se lê nunca vira «abra uma nova». A mesma regra do ops/session-open.sh.
+projects_absent() {
+  local p="${PROJECTS_DIR}"
+  while [ ! -e "${p}" ] && [ ! -L "${p}" ]; do
+    case "${p}" in /|.) return 1 ;; esac
+    p="$(dirname -- "${p}")"
+  done
+  [ "${p}" != "${PROJECTS_DIR}" ] && [ -d "${p}" ] && [ -x "${p}" ]
+}
+if projects_absent; then
+  die "nenhuma conversa nesta máquina: ${PROJECTS_DIR} não existe (o Claude Code ainda não gravou conversa aqui)$([ -z "${RESUME}" ] || printf ', então a %s não está aqui' "${RESUME}"). Para abrir uma NOVA: bash ${SESSION_OPEN} ${NAME} --new $(if [ -n "${DIR_ARG}" ]; then printf -- '--dir %q' "${DIR_ARG}"; else printf -- '[--dir <pasta do repo, se ele não estiver na pasta do usuário logado>]'; fi)" 5
+fi
+tr_read() { bash "${TRANSCRIPT}" "$@" --projects "${PROJECTS_DIR}"; }
 if [ -n "${RESUME}" ]; then
   row="$(tr_read by-id "${RESUME}")"; rc=$?
   [ "${rc}" -eq 0 ] || die "não achei uma conversa só com o id ${RESUME} (rc ${rc})" 5
