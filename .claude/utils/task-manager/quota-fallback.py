@@ -23,8 +23,9 @@ por repositório: o sync de um repo nunca sobe ao workspace de outro. TM_LOCAL_R
 Comentário ou subtarefa de card REMOTO mora num card-espelho (project = tm-mirror, título = id remoto), que não sobe.
 
 Não duplicar: o uuid do envio é gravado ANTES da chamada e vai como id da issue ou do comentário. Queda entre criar e
-marcar deixa "sending": o sync seguinte procura aquele uuid no remoto e, se achar, só marca. Se a procura errar, o
-provider recusa o id repetido. Uma trava por armazém serializa a gravação local e cada passo do sync.
+marcar deixa "sending": o sync seguinte procura aquele uuid no remoto e, se achar, marca, subindo antes a edição local
+feita desde o envio (o "sent" guarda o hash do que foi enviado). Se a procura errar, o provider recusa o id repetido.
+Uma trava por armazém serializa a gravação local e cada passo do sync.
 Só quem chama dispara o sync: nada aqui agenda.
 """
 import contextlib
@@ -109,14 +110,23 @@ class Local:
             raise Fail(f"o adapter kg local recusou {args[0]} (rc {r.returncode}): {r.stderr.strip()[:400]}", r.returncode)
         return json.loads(r.stdout)
 
-    def entry(self, key):
+    def entry(self, key, card=None):
+        """O registro de entrega de um card. Card sem registro (queda entre gravar o card e a entrega) vale como
+        pendente: nada some calado. None = o card não é deste armazém."""
+        path = os.path.join(self.delivery, f"{key}.json")
         try:
-            with open(os.path.join(self.delivery, f"{key}.json"), encoding="utf-8") as fh:
+            with open(path, encoding="utf-8") as fh:
                 return json.load(fh)
         except FileNotFoundError:
-            return None
-        except ValueError as e:
-            raise Fail(f"registro de entrega de {key} ilegível ({e}); não envio sem saber se já foi")
+            pass
+        except (OSError, ValueError) as e:
+            raise Fail(f"registro de entrega de {key} ilegível: conserte {path} ({e}). Não envio sem saber se já foi")
+        if card is None:
+            if not os.path.isfile(os.path.join(self.root, "store", "cards", f"{key.lower()}.kg.yaml")):
+                return None
+            card = self.kg("item.read", key, "--lean")
+        mirror = (card.get("project") or {}).get("name") == MIRROR
+        return {"remote": card["title"] if mirror else None, "status": "sent" if mirror else "pending", "dirty": True}
 
     def save(self, key, entry):
         path = os.path.join(self.delivery, f"{key}.json")
@@ -127,19 +137,12 @@ class Local:
         os.replace(path + ".tmp", path)
 
     def cards(self):
-        """{KG-n: (card, entrega)} na ordem de nascimento. Card sem registro (queda entre gravar o card e a entrega)
-        entra como pendente: nada some calado."""
+        """{KG-n: (card, entrega)} na ordem de nascimento."""
         if not self.exists():
             return {}
         rows = self.kg("item.list", "--with-description", "--limit", "1000000")["issues"]
-        out = {}
-        for c in sorted(rows, key=lambda c: int(c["identifier"][3:])):
-            e = self.entry(c["identifier"])
-            if e is None:
-                mirror = (c.get("project") or {}).get("name") == MIRROR
-                e = {"remote": c["title"] if mirror else None, "status": "sent" if mirror else "pending", "dirty": True}
-            out[c["identifier"]] = (c, e)
-        return out
+        return {c["identifier"]: (c, self.entry(c["identifier"], c))
+                for c in sorted(rows, key=lambda c: int(c["identifier"][3:]))}
 
     def by_remote(self, remote):
         return next((k for k, (_, e) in self.cards().items() if e.get("remote") == remote), None)
@@ -214,6 +217,7 @@ def create(local, remote, verb, args):
             return replay(refused)
     elif not (o.get("title") or "").strip():
         raise Fail(f"{verb} exige --title", 2)
+    card, tried, unsaved = None, False, None
     try:
         with local.lock():
             # relê sob a trava: a mãe pode ter subido enquanto esperávamos, e o id local dela segue valendo
@@ -225,21 +229,35 @@ def create(local, remote, verb, args):
                                 ("--state", state if state and state.lower() in KG_STATES else None)):
                 if value:   # o kg.py recusa valor que começa com --; a quebra de linha antes não muda o markdown
                     kg_args += [name, "\n" + value if name == "--description" and value.startswith("--") else value]
+            # a entrega se grava ANTES do card, com nome provisório: disco cheio ou pasta sem escrita param aqui, sem
+            # card no armazém, e quem repetir não duplica
+            local.save("birth", {"remote": None, "status": "pending", "dirty": False, "uuid": str(uuid.uuid4()),
+                                 "team": o.get("team"), "state": state})
+            tried = True
             card = local.kg("item.create", *kg_args)
-            local.save(card["identifier"], {"remote": None, "status": "pending", "dirty": False, "uuid": str(uuid.uuid4()),
-                                            "team": o.get("team"), "state": state, "state_at_birth": card["state"]["name"]})
+            os.replace(os.path.join(local.delivery, "birth.json"), os.path.join(local.delivery, f"{card['identifier']}.json"))
     except (Fail, OSError, subprocess.SubprocessError, ValueError) as e:
-        return not_recorded(refused, e)
+        if card is None:
+            return not_recorded(refused, e, tried)
+        unsaved = e      # o card ESTÁ no armazém, e sem registro vale como pendente
+    if unsaved:
+        say(f"{card['identifier']} está no armazém, mas sem o registro de entrega ({unsaved}): não repita a criação; "
+            "o sync o sobe sem o --team e o --state pedidos")
     why = f"o {remote.provider} recusou por cota" if refused else f"a mãe {parent} ainda não subiu"
     say(f"{why}; {card['identifier']} {NOTICE} (tm.sh sync)")
     emit({**card, "local": True, "pending_sync": True, "provider": remote.provider})
     return 0
 
 
-def not_recorded(refused, exc):
+def not_recorded(refused, exc, tried):
+    """tried = o adapter kg chegou a ser chamado para gravar. A recusa dele (rc > 0) garante que nada entrou; morto por
+    sinal ou com resposta ilegível, não se sabe, e a mensagem diz isso."""
     if refused is not None:
         sys.stderr.write(refused.stderr)
-    say(f"NÃO foi gravado em lugar nenhum: {exc}")
+    if tried and not (isinstance(exc, Fail) and exc.rc > 0):
+        say(f"não sei se foi gravado no armazém local: confira com tm.sh sync --dry-run antes de repetir ({exc})")
+    else:
+        say(f"NÃO foi gravado em lugar nenhum: {exc}")
     return getattr(exc, "rc", 1) if refused is None else refused.returncode
 
 
@@ -286,15 +304,17 @@ def comment(local, remote, args):
         refused = remote.call("comment.add", *rargs, stdin=stdin)
         if ident is None or not is_quota(refused):
             return replay(refused)
+    tried = False
     try:
         with local.lock():
             key = ident if entry else local.mirror(ident)
             e = local.entry(key)
             e["dirty"] = True     # antes de gravar: a queda no meio deixa o card marcado, nunca um comentário esquecido
             local.save(key, e)
+            tried = True
             out = local.kg("comment.add", key, "--body-file", "/dev/stdin", stdin=body)
     except (Fail, OSError, subprocess.SubprocessError, ValueError) as exc:
-        return not_recorded(refused, exc)
+        return not_recorded(refused, exc, tried)
     say(f"comentário de {ident} {NOTICE} (tm.sh sync)")
     emit({**out["comment"], "body": body, "issue": ident, "local_issue": key, "local": True, "pending_sync": True,
           "provider": remote.provider})
@@ -361,6 +381,23 @@ def swap_refs(local, text):
     return REF_RE.sub(one, text or "")
 
 
+def fingerprint(card):
+    """O que o armazém local deixa editar, como estava no envio: conteúdo e estado."""
+    text = json.dumps([card["title"], card.get("description") or ""], ensure_ascii=False)
+    return {"content": hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest(), "state": card["state"]["name"]}
+
+
+def catch_up(local, remote, card, e, ident):
+    """O card já está lá de um envio sem confirmação. Se foi editado no local desde QUALQUER um dos envios incertos, a
+    edição sobe antes de marcar como enviado: depois da marca o local não é mais lido."""
+    now, sent = fingerprint(card), e.get("sent") or []
+    if any(s["content"] != now["content"] for s in sent):
+        push(remote, "item.update", ident, "--title", swap_refs(local, card["title"]),
+             "--description", swap_refs(local, card.get("description")))
+    if any(s["state"] != now["state"] for s in sent):
+        push(remote, "status.transition", ident, now["state"])
+
+
 def send_card(local, remote, key, card, e):
     parent = (card.get("parent") or {}).get("identifier")
     parent_remote = (local.entry(parent) or {}).get("remote") if parent else None
@@ -370,12 +407,16 @@ def send_card(local, remote, key, card, e):
     if e.get("status") == "sending":       # um envio anterior não foi confirmado: já existe lá?
         r = remote.call("item.read", e["uuid"], "--lean")
         made = json.loads(r.stdout) if r.returncode == 0 else None
+        if made:
+            catch_up(local, remote, card, e, made["identifier"])
     if made is None:
         e.setdefault("uuid", str(uuid.uuid4()))
-        e["status"] = "sending"
+        uncertain = (e.get("sent") or []) if e.get("status") == "sending" else []
+        e.update(status="sending", sent=[*uncertain, fingerprint(card)])
         local.save(key, e)
         state = card["state"]["name"]
-        if state == e.get("state_at_birth", "Backlog"):
+        asked = e.get("state") or ""
+        if state.lower() == (asked.lower() if asked.lower() in KG_STATES else "backlog"):
             state = e.get("state")         # ninguém o mexeu no local: vale o que foi pedido ao criar, ou o padrão de lá
         args = ["--id", e["uuid"], "--title", swap_refs(local, card["title"])]
         for name, value in (("--description", swap_refs(local, card.get("description"))),
@@ -387,7 +428,8 @@ def send_card(local, remote, key, card, e):
         try:
             made = push(remote, "item.create", *args)
         except Quota:
-            e["status"] = "pending"        # a cota recusou: com certeza não foi criado
+            # ESTE envio com certeza não criou; um anterior sem confirmação continua incerto
+            e.update(status="sending" if uncertain else "pending", sent=uncertain)
             local.save(key, e)
             raise
     e.update(remote=made["identifier"], url=made.get("url"), status="sent", dirty=True)

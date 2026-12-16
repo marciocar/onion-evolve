@@ -96,8 +96,9 @@ UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 
 
 # Recusa por COTA do plano (teto de issues ativas): medida em 2026-11-21 e 2026-12-14 como `errors[].message` =
-# «usage limit exceeded». Âncora no texto INTEIRO: «Rate limit exceeded» é outra coisa (passa sozinho com o tempo).
-QUOTA_RE = re.compile(r"^\s*usage limit exceeded\W*$", re.I)
+# «usage limit exceeded». Âncora no COMEÇO (o texto pode seguir: «…: upgrade»): «Rate limit exceeded», «API usage limit
+# exceeded» e «File size limit exceeded» são outra coisa e seguem falhando.
+QUOTA_RE = re.compile(r"^\s*usage limit exceeded\b", re.I)
 
 
 class TmError(Exception):

@@ -37,11 +37,13 @@ AT = "2026-12-16T00:00:00.000Z"
 
 class Linear:
     """Estado do Linear falso. cap = issues que cabem. mode: None | rate | auth | quota400 | dropissue | dropcomment |
-    quotacomment (dropX cria e derruba a conexão uma vez, como uma queda entre criar e marcar)."""
+    quotacomment | noupdate (dropX cria e derruba a conexão uma vez, como uma queda entre criar e marcar; noupdate recusa
+    o issueUpdate)."""
 
     def __init__(self, cap=1):
         self.cap, self.mode = cap, None
         self.hold_s = 0      # segura o próximo issueCreate antes de criar: sobrepõe dois syncs de forma determinística
+        self.quota_msg, self.rate_msg = "usage limit exceeded", "Rate limit exceeded"
         self.issues, self.comments = [], []
         self.create("11111111-1111-4111-8111-111111111111", {"title": "Card que já existia", "description": ""})
 
@@ -93,10 +95,10 @@ def make_handler(lin):
                 hold, lin.hold_s = (lin.hold_s, 0) if is_issue else (0, lin.hold_s)
                 time.sleep(hold)
                 if lin.mode == "rate":
-                    return self.err("Rate limit exceeded", 400)
+                    return self.err(lin.rate_msg, 400)
                 full = len(lin.issues) >= lin.cap
                 if (is_issue and full) or (not is_issue and lin.mode == "quotacomment"):
-                    return self.err("usage limit exceeded", 400 if lin.mode == "quota400" else 200)
+                    return self.err(lin.quota_msg, 400 if lin.mode == "quota400" else 200)
                 uid = inp.get("id") or f"gerado-{len(lin.issues)}-{len(lin.comments)}"
                 if any(r["id"] == uid for r in lin.issues + lin.comments):
                     return self.err("Entity with this id already exists")
@@ -113,6 +115,16 @@ def make_handler(lin):
                     self.close_connection = True      # criou lá, e a resposta nunca chega
                     return None
                 return self.out({"data": data})
+            if "issueUpdate(" in q:
+                row = lin.find(v["id"])
+                if row is None or lin.mode == "noupdate":
+                    return self.err("Entity not found: Issue" if row is None else "Internal server error")
+                row.update({k: v["in"][k] for k in ("title", "description") if k in v["in"]})
+                if "stateId" in v["in"]:
+                    done = v["in"]["stateId"] == "s-done"
+                    row["state"] = {"id": v["in"]["stateId"], "name": "Done" if done else "Backlog",
+                                    "type": "completed" if done else "backlog"}
+                return self.out({"data": {"issueUpdate": {"success": True, "issue": lin.view(row)}}})
             if "workflowStates(" in q:
                 return self.out({"data": {"workflowStates": {"nodes": [{"id": "s", "name": "Backlog", "type": "backlog"},
                                                                        {"id": "s-done", "name": "Done", "type": "completed"}]}}})
@@ -188,6 +200,9 @@ def c_local(tm=None):
         need(rc == 0 and out.get("pending_sync") and re.match(r"KG-\d+$", out.get("identifier", "")), f"rc {rc}, {out}, {err[:200]}")
         need("gravado local, aguardando sync" in err and out["priority"] == 2, f"sem o aviso ou a prioridade: {err[:200]}")
         need(out["description"].startswith("corpo") and "SAC-1" in out["description"], "o corpo ou os relacionados se perderam")
+    w.lin.quota_msg = "Usage limit exceeded: upgrade your plan"
+    rc, out, err = w.new("Zebra com texto a mais")
+    need(rc == 0 and out.get("pending_sync"), f"a cota com texto a mais não foi reconhecida: rc {rc} {err[:200]}")
     need(len(w.lin.issues) == 1, "criou no remoto cheio")
     need(os.stat(w.root()).st_mode & 0o777 == 0o700, "a pasta local não é 0700")
     need(not w.root().startswith(w.repo), "o armazém local ficou dentro do repo")
@@ -216,6 +231,10 @@ def c_other_errors(tm=None):
         need(rc == 1 and not out.get("pending_sync"), f"erro {mode} caiu para o local: rc {rc} {out}")
         rc, out, _ = w.run("comment.add", "SAC-1", "oi")
         need(rc == 1 and not out.get("pending_sync"), f"comentário com erro {mode} caiu para o local: rc {rc} {out}")
+    w.lin.mode = "rate"
+    for w.lin.rate_msg in ("API usage limit exceeded", "File size limit exceeded"):
+        rc, out, _ = w.run("hierarchy.subtask_create", "SAC-1", "--title", "Filha")
+        need(rc == 1 and not out.get("pending_sync"), f"«{w.lin.rate_msg}» caiu para o local: rc {rc} {out}")
     w.lin.mode = None
     rc, out, _ = w.run("comment.add", "SAC-1", "oi", port=1)
     need(rc == 1 and not out.get("pending_sync"), f"rede fora caiu para o local: rc {rc} {out}")
@@ -345,6 +364,77 @@ def c_parallel(tm=None):
     need(sorted(w.titles()[1:]) == [f"Filha {n}" for n in range(4)], f"duplicou ou perdeu: {w.titles()}")
 
 
+def c_edit_after_loss(tm=None):
+    w = World(tm)
+    _, card, _ = w.new("Título velho", "--description", "corpo velho")
+    key = card["identifier"]
+    w.lin.cap, w.lin.mode = 9, "dropissue"
+    rc, _, _ = w.run("sync")
+    need(rc == 1 and len(w.lin.issues) == 2, f"a resposta perdida não deixou o envio incerto: rc {rc}")
+    w.run("item.update", key, "--title", "Título NOVO", "--description", "corpo NOVO")
+    w.run("status.transition", key, "Done")
+    w.lin.mode = "rate"      # a procura falha, o reenvio é recusado: o 1º envio continua sendo a referência
+    rc, _, _ = w.run("sync", port=1)
+    need(rc == 1, f"sync sem rede saiu rc {rc}")
+    w.lin.mode = "noupdate"
+    rc, out, _ = w.run("sync")
+    need(rc == 1 and out["pending"] == [key], f"a edição não subiu e o card foi dado por enviado: rc {rc} {out}")
+    w.lin.mode = None
+    rc, out, err = w.run("sync")
+    r = w.lin.issues[-1]
+    need(rc == 0 and len(w.lin.issues) == 2 and (r["title"], r["description"], r["state"]["name"]) ==
+         ("Título NOVO", "corpo NOVO", "Done"), f"a edição local se perdeu: rc {rc} {r['title']!r} {r['state']['name']} {err[:200]}")
+
+
+def c_edit_during_send(tm=None):
+    w = World(tm)
+    key = w.new("velho")[1]["identifier"]
+    w.lin.cap, w.lin.hold_s = 9, 5
+    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+        job = pool.submit(w.run, "sync")
+        limit = time.monotonic() + 60
+        while w.lin.hold_s and time.monotonic() < limit:      # o envio chegou ao provider e está em voo
+            time.sleep(0.05)
+        need(not w.lin.hold_s, "o sync não chegou a enviar")
+        rc, _, err = w.run("item.update", key, "--title", "novo")
+        need(rc == 0 and job.result()[0] == 0, f"rc {rc} {job.result()} {err[:200]}")
+    need(w.titles()[1:] == ["novo"], f"a edição feita durante o envio se perdeu: {w.titles()}")
+
+
+def c_delivery_fails(tm=None):
+    w = World(tm)
+    w.new("um")
+    delivery = os.path.join(w.root(), "delivery")
+    os.chmod(delivery, 0o500)
+    rc, out, err = w.new("dois")
+    os.chmod(delivery, 0o700)
+    need(rc == 1 and not out and "NÃO foi gravado em lugar nenhum" in err, f"rc {rc} {out} {err[:200]}")
+    _, out, _ = w.run("sync", "--dry-run")
+    need(out["pending"] == ["KG-1"], f"disse que não gravou e o card está no armazém: {out['pending']}")
+    w.new("dois")
+    os.mkdir(os.path.join(delivery, "KG-3.json"))      # a entrega não troca de nome DEPOIS de o card entrar
+    rc, out, err = w.new("três")
+    os.rmdir(os.path.join(delivery, "KG-3.json"))
+    need(rc == 0 and out.get("identifier") == "KG-3" and "NÃO foi gravado" not in err and "não repita" in err,
+         f"o card entrou e a saída não diz qual: rc {rc} {out} {err[:200]}")
+    rc, out, err = w.run("item.read", "KG-3")
+    need(rc == 0 and out.get("title") == "três", f"card sem registro de entrega não se lê: rc {rc} {err[:200]}")
+    w.lin.cap = 9
+    rc, _, err = w.run("sync")
+    need(rc == 0 and w.titles()[1:] == ["um", "dois", "três"], f"perdeu ou duplicou: rc {rc} {w.titles()} {err[:200]}")
+
+
+def c_unreadable_delivery(tm=None):
+    w = World(tm)
+    w.new("um")
+    path = os.path.join(w.root(), "delivery", "KG-1.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("{")
+    w.lin.cap = 9
+    rc, _, err = w.run("sync")
+    need(rc != 0 and path in err and len(w.lin.issues) == 1, f"registro ilegível sem o caminho a consertar: rc {rc} {err[:300]}")
+
+
 CASES = [
     ("local", "cota recusada (HTTP 200 e 400): grava no kg, rc 0, aviso, id local, pasta 0700 fora do repo", c_local),
     ("subtask", "subtarefa de card remoto cai no local, aparece na mãe, e sobe com a mãe e o estado", c_subtask),
@@ -357,6 +447,10 @@ CASES = [
     ("gate", "o portão de busca vale no caminho local e enxerga os pendentes", c_gate),
     ("unrecorded", "sem conseguir gravar no local, o rc é o da recusa, nunca 0", c_not_recorded),
     ("parallel", "4 criações e 3 syncs ao mesmo tempo: nada se perde, nada duplica", c_parallel),
+    ("editloss", "resposta perdida e edição local depois: a edição e o estado sobem antes da marca", c_edit_after_loss),
+    ("editsend", "edição feita DURANTE o envio chega ao remoto", c_edit_during_send),
+    ("delivery", "entrega que não se grava: a mensagem é verdadeira e repetir não duplica", c_delivery_fails),
+    ("unreadable", "registro de entrega ilegível: a mensagem diz o arquivo a consertar", c_unreadable_delivery),
     ("scope", "o sync de um repo não sobe o pendente de outro", c_repo_scope),
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
@@ -365,7 +459,16 @@ MUTANTS = [
     ("qualquer erro vira cota", QF,
      '        return json.loads(r.stdout).get("reason") == "quota"\n    except (ValueError, AttributeError):\n        return False',
      "        return True\n    except (ValueError, AttributeError):\n        return False", "other"),
-    ("limite de requisições vira cota", LI, 'r"^\\s*usage limit exceeded\\W*$"', 'r".*limit exceeded"', "other"),
+    ("limite de requisições vira cota", LI, 'r"^\\s*usage limit exceeded\\b"', 'r".*limit exceeded"', "other"),
+    ("cota só com o texto exato", LI, 'r"^\\s*usage limit exceeded\\b"', 'r"^\\s*usage limit exceeded$"', "local"),
+    ("edição perdida na resposta perdida", QF, '            catch_up(local, remote, card, e, made["identifier"])\n', "            pass\n", "editloss"),
+    ("estado perdido na resposta perdida", QF, '    if any(s["state"] != now["state"] for s in sent):', "    if False:", "editloss"),
+    ("envio incerto esquecido", QF, "sent=[*uncertain, fingerprint(card)])", "sent=[fingerprint(card)])", "editloss"),
+    ("edição sem trava", QF, "    with local.lock():      # a mesma trava do sync", "    if True:      # a mesma trava do sync", "editsend"),
+    ("entrega só depois do card", QF, "            local.save(\"birth\", {", "            dict({", "delivery"),
+    ("card gravado dito não gravado", QF, "        if card is None:\n            return not_recorded", "        if True:\n            return not_recorded", "delivery"),
+    ("card sem registro fora do armazém", QF, "            card = self.kg(\"item.read\", key, \"--lean\")", "            return None", "delivery"),
+    ("registro ilegível sem caminho", QF, "ilegível: conserte {path} ({e})", "ilegível ({e})", "unreadable"),
     ("cota em HTTP 400 ignorada", LI, '{raw[:500]}", reason=_quota_reason(body_errors))', '{raw[:500]}")', "local"),
     ("sem trava", QF, "fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)", "pass", "parallel"),
     ("pasta aberta", QF, "        os.chmod(self.root, 0o700)\n", "        os.chmod(self.root, 0o755)\n", "local"),
