@@ -70883,13 +70883,15 @@ DATESTUB
   # t.sh imita a bancada/o harness: sourça o lease sob teste, chama a porta e anota o que segurava ao rodar
   printf '%s\n' '#!/usr/bin/env bash' '. "${LEASE}"' 'load_lease_reexec teste "$0" "$@" || exit $?' \
     'printf "%s\n" "${ONION_LOAD_LEASE_HELD:-sem}" >> "${RAN}"' > "${d}/t.sh"
-  _llx() {  # $1 = lease sob teste → "rc|saída"; LLX_ENV extra
+  # o `timeout` só corta o laço sem fim do mutante de (m), que o pede curto; em 10 s para todos, a máquina lenta matava
+  # o caminho livre de (l) com rc 124 (medido com o awk atrasado em 0,4 s, SAC-1128)
+  _llx() {  # $1 = lease sob teste → "rc|saída"; LLX_ENV extra; LLX_T = corte em segundos (default 60)
     local w="$1" rc=0 out
     # shellcheck disable=SC2086
     out="$(env -u ONION_LOAD_LEASE_HELD -u ONION_LOAD_LEASE_REEXEC -u GITHUB_ACTIONS -u ONION_LOAD_LEASE -u ONION_LOAD_HIGH \
       -u ONION_LOAD_RESUME -u ONION_LOAD_PSI_HIGH -u ONION_LOAD_WAIT_MAX -u ONION_LOAD_LEASE_CONF LC_ALL=C \
       ONION_LOAD_SOURCE="${d}/loadavg" ONION_LOAD_PSI_DIR="${d}/psi" ONION_LOAD_LEASE_DIR="${d}/vaga" ONION_LOAD_POLL=1 \
-      LEASE="${w}" RAN="${d}/ran" ${LLX_ENV:-} timeout 10 bash "${d}/t.sh" 2>&1)" || rc=$?
+      LEASE="${w}" RAN="${d}/ran" ${LLX_ENV:-} timeout "${LLX_T:-60}" bash "${d}/t.sh" 2>&1)" || rc=$?
     printf '%s|%s' "${rc}" "${out}"
   }
   # (l) vaga livre: roda UMA vez segurando a vaga; vaga com outro dono: teto (rc 4) e NÃO roda
@@ -70902,7 +70904,7 @@ DATESTUB
   _llcase "(l) porta de admissão: chamado direto roda sob a vaga; com a vaga alheia, rc 4 sem rodar" \
     'exec bash "${BASH_SOURCE[0]}" run -- bash "$@"' 'return 0 #' _c_reexec
   # (m) GUARDA DO LAÇO: lease desligado não exporta HELD; sem a guarda o script se re-executaria para sempre
-  _c_loop() { _llset 3.00; rm -f "${d}/ran"; local a n; a="$(LLX_ENV='ONION_LOAD_LEASE=off' _llx "$1")"
+  _c_loop() { _llset 3.00; rm -f "${d}/ran"; local a n; a="$(LLX_T=10 LLX_ENV='ONION_LOAD_LEASE=off' _llx "$1")"
     n="$(wc -l < "${d}/ran" 2>/dev/null || echo 0)"; LL_WHY="${a} · rodou ${n}×"; [ "${a%%|*}" = 0 ] && [ "${n}" = 1 ]; }
   _llcase "(m) lease desligado: a porta roda o script uma vez e termina (guarda do laço)" \
     '[ -n "${ONION_LOAD_LEASE_REEXEC:-}" ] && return 0' 'false && return 0' _c_loop

@@ -62,6 +62,10 @@ No código de a13f2aeb2, uma por vez, pelo lease (passaram/puladas/falharam): `s
 `load_lease` 92/0/0, `pr_merge_verified` 498/0/0. Total: 754. Pré-voo em 6dcac5425, no ambiente do
 runner: verde, 803 casos em 10 famílias (as 8 mais `corpus_grep` e `kg_freshness`). A bancada completa é do CI.
 
+Depois das curas da 1ª passada, em 8a5bba10f, só as duas famílias que elas tocam foram refeitas: `load_lease` 98/0/0
+(49 mutantes, todos mortos; os 6 casos a mais são `(p3b)`, `(v2b)` e `(v2c)` com seus mutantes) e
+`shell_pipefail_robustness` 8/0/0 (2 mutantes mortos). As outras seis e o pré-voo não se repetiram nesse código.
+
 ## Limites declarados
 
 - Das 562 ocorrências de `head` no arquivo (medidas em d95df5f40), 4 armam. Nos 13 sítios da base, 0 falso positivo depois da
