@@ -190,7 +190,8 @@ def write(st, key, doc, message, expected):
 
 # ── visão (a mesma forma do item.read/item.list do linear.py, nos campos que os consumidores leem) ──────
 def sub_state(name):
-    """O estado de uma subtarefa como o view() o diz; sem `state:` no card, None (nunca KeyError na mãe)."""
+    """O estado de um card como o view() o diz; sem `state:` no disco, None (nunca KeyError no item.read, no
+    item.list nem na mãe)."""
     return {"name": name, "type": STATES.get(name, ("backlog", "open"))[0]} if name else None
 
 
@@ -200,7 +201,7 @@ def view(key, node, full=False, with_description=True):
            "priority": xt.get("priority", 0), "estimate": None,
            "createdAt": xt.get("created_at"), "updatedAt": xt.get("updated_at"),
            "dueDate": None, "archivedAt": None,
-           "state": {"name": xt["state"], "type": STATES.get(xt["state"], ("backlog", "open"))[0]},
+           "state": sub_state(xt.get("state")),  # card sem `state:` no disco: state nulo, nunca KeyError (KG-6)
            "team": {"key": "KG"}, "project": {"name": xt["project"]} if xt.get("project") else None,
            "parent": {"identifier": xt["parent"]} if xt.get("parent") else None, "labels": {"nodes": []}}
     if with_description:
@@ -479,9 +480,9 @@ def v_item_list(args):
     rows = []
     for key, node in sorted(all_cards(store()), key=lambda kn: -int(kn[0][3:])):
         v = view(key, node, with_description=bool(o.get("with_description")))
-        if o.get("state") and v["state"]["name"].lower() != o["state"].lower():
+        if o.get("state") and (v["state"] or {}).get("name", "").lower() != o["state"].lower():
             continue
-        if types and v["state"]["type"] not in types:
+        if types and (v["state"] or {}).get("type") not in types:
             continue
         if o.get("project") and (v["project"] or {}).get("name") != o["project"]:
             continue

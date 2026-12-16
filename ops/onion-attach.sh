@@ -311,9 +311,11 @@ fi
 
 # fechada: a conversa pelo título (ou a escolhida por --resume), reaberta pelo abridor único
 [ -f "${TRANSCRIPT}" ] || die "leitor de transcript ausente (${TRANSCRIPT})" 2
-# máquina onde o Claude Code ainda não gravou conversa (sem ${PROJECTS_DIR}): é «nenhuma conversa», não falha do leitor.
-# A pasta que existe e não se lê segue falha (rc 2 do leitor), nunca «abra uma nova».
-tr_read() { if [ -e "${PROJECTS_DIR}" ]; then bash "${TRANSCRIPT}" "$@" --projects "${PROJECTS_DIR}"; else return 1; fi; }
+# máquina onde o Claude Code ainda não gravou conversa: «nenhuma conversa» só quando a pasta-mãe existe e se atravessa
+# e a pasta não existe. Qualquer outro caso (pasta ilegível, ou mãe sem permissão, onde o -e também dá falso) vai ao
+# leitor, que sai rc 2: pasta que não se lê nunca vira «abra uma nova».
+projects_absent() { local m; m="$(dirname -- "${PROJECTS_DIR}")"; [ -d "${m}" ] && [ -x "${m}" ] && [ ! -e "${PROJECTS_DIR}" ] && [ ! -L "${PROJECTS_DIR}" ]; }
+tr_read() { if projects_absent; then return 1; else bash "${TRANSCRIPT}" "$@" --projects "${PROJECTS_DIR}"; fi; }
 if [ -n "${RESUME}" ]; then
   row="$(tr_read by-id "${RESUME}")"; rc=$?
   [ "${rc}" -eq 0 ] || die "não achei uma conversa só com o id ${RESUME} (rc ${rc})" 5

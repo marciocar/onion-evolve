@@ -361,8 +361,11 @@ locate_resume() {
     printf '%s\t%s\t%s\n' "${sn}" "${d}" "${n}"; return 0
   fi
   [ -f "${TRANSCRIPT}" ] || die "leitor de transcript ausente (${TRANSCRIPT}): passe a pasta com --dir"
-  # máquina sem ${PROJECTS_DIR} (nenhuma conversa ainda): é «não achei», não falha do leitor
-  if [ -e "${PROJECTS_DIR}" ]; then row="$(bash "${TRANSCRIPT}" by-id "${RESUME}" --projects "${PROJECTS_DIR}" 2>/dev/null)"; rc=$?; else rc=1; fi
+  # máquina sem ${PROJECTS_DIR} (nenhuma conversa ainda): «não achei» só quando a pasta-mãe existe e se atravessa e a
+  # pasta não existe (a mesma regra do ops/onion-attach.sh); mãe sem permissão ou pasta ilegível segue falha do leitor
+  local pm; pm="$(dirname -- "${PROJECTS_DIR}")"
+  if [ -d "${pm}" ] && [ -x "${pm}" ] && [ ! -e "${PROJECTS_DIR}" ] && [ ! -L "${PROJECTS_DIR}" ]; then rc=1
+  else row="$(bash "${TRANSCRIPT}" by-id "${RESUME}" --projects "${PROJECTS_DIR}" 2>/dev/null)"; rc=$?; fi
   case "${rc}" in
     0) ;;
     1) die "não achei o transcript do id ${RESUME} em ${PROJECTS_DIR}: confira o id, ou passe a pasta com --dir" 5 ;;
