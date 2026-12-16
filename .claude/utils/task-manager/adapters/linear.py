@@ -1179,6 +1179,7 @@ VERBS = {
     "id.validate": v_id_validate,
 }
 assert sorted(VERBS) == sorted(CAPABILITIES), "CAPABILITIES e VERBS divergem"
+LOCAL_FALLBACK_VERBS = ("item.create", "hierarchy.subtask_create", "comment.add")  # os que o quota-fallback.py grava local
 
 
 def main(argv):
@@ -1196,7 +1197,7 @@ def main(argv):
         result = fn(argv[1:])
     except TmError as e:
         print(f"tm (linear): {e}", file=sys.stderr)
-        if e.reason:
+        if e.reason and argv[0] in LOCAL_FALLBACK_VERBS:  # nos outros verbos o erro segue com o stdout vazio
             print(json.dumps({"ok": False, "reason": e.reason}))
         return e.rc
     except (KeyError, TypeError, ValueError) as e:
