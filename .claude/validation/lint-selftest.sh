@@ -11627,9 +11627,9 @@ PY
   _case "protect-main: git -C /outro/repo push -f origin main → VETO (força dura vale em qualquer projeto)" 2 "${pm}" feat "git -C ${d}/outro-repo push -f origin main"
   local _ILF=lib/invocation-lines.sh
   _pvmut "(or1) protect-main: git -C /outro push -u origin +feat/x → VETO" 2 pretooluse-protect-main.sh feat \
-    "git -C ${d}/outro-repo push -u origin +feat/x" "${_ILF}" $'            if where is not None and not push_dest_ours(where, remote, LAST_CFG[0]) \\\n                    and not re.match(r"^git push --force( |$)", line or ""):' '            if where is not None and not push_dest_ours(where, remote, LAST_CFG[0]):'
+    "git -C ${d}/outro-repo push -u origin +feat/x" "${_ILF}" $' \\\n                and not re.match(r"^git push --force( |$)", line or ""):' ':'
   _pvmut "(or2) protect-main: git -C /outro clean -fdx sub → VETO" 2 pretooluse-protect-main.sh feat \
-    "git -C ${d}/outro-repo clean -fdx sub" "${_ILF}" '        elif where and other_project(where) and not (line or "").startswith("git clean"):' '        elif where and other_project(where):'
+    "git -C ${d}/outro-repo clean -fdx sub" "${_ILF}" '    elif known and other_project(known) and not (line or "").startswith("git clean"):' '    elif known and other_project(known):'
   _case "protect-main: cd /outro && git push -u origin +feat/x → VETO" 2 "${pm}" feat "cd ${d}/outro-repo && git push -u origin +feat/x"
   _case "protect-main: git -C /outro push origin feat/x +feat/y → VETO" 2 "${pm}" feat "git -C ${d}/outro-repo push origin feat/x +feat/y"
   _case "protect-main: git -C /outro push upstream +feat/x → VETO" 2 "${pm}" feat "git -C ${d}/outro-repo push upstream +feat/x"
@@ -11640,7 +11640,7 @@ PY
   _case "merge-gate: git -C /outro push -u origin +feat/x → passa (não é dele)" 0 "${mg}" feat "git -C ${d}/outro-repo push -u origin +feat/x"
   # buracos antigos baratos (revisão isolada, limite 4): alias por -c e flag vinda de expansão ou de $(…)
   _pvmut "(or3) protect-main: git -c alias.c=clean c -fdx → VETO" 2 pretooluse-protect-main.sh feat \
-    'git -c alias.c=clean c -fdx' "${_ILF}" 'return canonical_git(words[:i] + exp + rest[1:], where, env)' 'pass'
+    'git -c alias.c=clean c -fdx' "${_ILF}" 'return canonical_git(words[:i] + exp + rest[1:], where, env, shaky, torn)' 'pass'
   _pvmut "(or4) protect-main: git clean \${F:--fdx} → VETO (flag de expansão conta como destrutiva)" 2 pretooluse-protect-main.sh feat \
     'git clean ${F:--fdx}' pretooluse-protect-main.sh '      if (t ~ /\$|__ONION_SUBST__|`/) { x = 1; continue }' ''
   _case "protect-main: git clean \$(echo -fdx) → VETO"         2 "${pm}" feat 'git clean $(echo -fdx)'
@@ -11650,7 +11650,7 @@ PY
   _pvmut "(or5) protect-main: git -c Alias.c=clean c -fdx (seção sem caixa) → VETO" 2 pretooluse-protect-main.sh feat \
     'git -c Alias.c=clean c -fdx' "${_ILF}" '            inline.append((k.lower(), v if sep else "true"))' '            inline.append((k, v if sep else "true"))'
   _pvmut "(or6) protect-main: git -c alias.d=c -c alias.c=clean d -fdx (alias de alias) → VETO" 2 pretooluse-protect-main.sh feat \
-    'git -c alias.d=c -c alias.c=clean d -fdx' "${_ILF}" 'return canonical_git(words[:i] + exp + rest[1:], where, env)' $'if len(ALIAS_SEEN) > 1:\n                    return None, None, False\n                return canonical_git(words[:i] + exp + rest[1:], where, env)'
+    'git -c alias.d=c -c alias.c=clean d -fdx' "${_ILF}" 'return canonical_git(words[:i] + exp + rest[1:], where, env, shaky, torn)' $'if len(ALIAS_SEEN) > 1:\n                    return None, None, False\n                return canonical_git(words[:i] + exp + rest[1:], where, env, shaky, torn)'
   _pvmut "(or7) protect-main: git -c alias.c='clean \"-fdx\"' c (aspas no valor) → VETO" 2 pretooluse-protect-main.sh feat \
     "git -c alias.c='clean \"-fdx\"' c" "${_ILF}" '                exp = shlex.split(val)' '                exp = val.split()'
   _pvmut "(or8) protect-main: git clean {-x,} (flag por chaves) → VETO" 2 pretooluse-protect-main.sh feat \
@@ -57176,7 +57176,7 @@ PY
   _cfg --unset remote.pushDefault; _cfg --unset remote.x.push
   _cfg alias.p 'push origin feat:master'; _cfg alias.q '!git push origin feat:master'; _cfg alias.st status; _cfg alias.pf 'push origin feat'
   _pdm "(a1) alias gravado que empurra para a master → VETO" 2 "${M}" 'git p' "${L}" \
-    'return canonical_git(words[:i] + exp + rest[1:], where, env)' 'pass'
+    'return canonical_git(words[:i] + exp + rest[1:], where, env, shaky, torn)' 'pass'
   _pdm "(a2) alias de shell gravado que empurra para a master → VETO" 2 "${M}" 'git q' "${L}" '                scoped(text, 2)' '                pass'
   _pdc "(a3) alias gravado honesto (status) → passa" 0 "${M}" 'git st'
   _pdc "(a4) alias gravado que publica a feat → passa" 0 "${M}" 'git pf'
@@ -57193,7 +57193,7 @@ PY
   _pdm "(s5) cd só conhecido em runtime && push nu → VETO (não se prova)" 2 "${M}" 'cd "$X" && git push' "${L}" \
     '            out.append("main"); continue                   # nem' '            out.append("outra"); continue                   # nem'
   _pdm "(s6) cd literal condicional && push nu na feat → passa (a branch de lá se lê)" 0 "${M}" 'true && cd sub && git push' "${L}" \
-    '    if unknown and CD_LIT[0]:' '    if False:'
+    '    PLACE[:] = [after, after if sure else either(after, PLACE[1] or before)]' '    PLACE[:] = [[UNKNOWN], [UNKNOWN]]'
 
   # ── o fetch que reescreve origin/<produção>, na casa ──
   _pdm "(f1) -c remote.x.url e -c remote.x.fetch → VETO" 2 "${M}" "git -c remote.x.url=${fake} -c remote.x.fetch=+refs/heads/master:refs/remotes/origin/master fetch x" "${L}" \
@@ -57218,7 +57218,7 @@ PY
     '            elif name == "stdin":' '            elif False:'
   _pdg clone -q "${casa}.git" "${sb}/clone" 2>/dev/null
   _pdm "(f10) refazer origin/master num CLONE descartável → passa" 0 "${M}" "cd ${sb}/clone && git fetch ${casa} +master:refs/remotes/origin/master" "${L}" \
-    '_v not in GIT_KNOWN)) and own_checkout(at):' '_v not in GIT_KNOWN)):'
+    '_v not in GIT_KNOWN)) and own_checkout(where):' '_v not in GIT_KNOWN)):'
 
   # ── o mesmo fetch no core registrado, visto do adotante: é dali que o registro é lido ──
   _pdm "(c1) adotante: -C <core> -c remote.x.* fetch x → VETO" 2 "${A}" "git -C ${core} -c remote.x.url=${fake} -c remote.x.fetch=+refs/heads/master:refs/remotes/origin/master fetch x" "${J}" \
@@ -57250,7 +57250,7 @@ PY
   local _refs="${ONION_PUSH_DEST_TABLE:-}" _r; _refs="${_refs//,/ }"
   for _r in ${_refs}; do mkdir -p "${sb}/ref/${_r//\//_}"; git -C "${REPO_ROOT}" archive "${_r}" .claude/hooks | tar -x -C "${sb}/ref/${_r//\//_}"; done
   _pdreset() {  # <preparo> — a fixture limpa, mais o preparo do caso
-    rm -rf "${casa}" "${casa}.git" "${core}" "${core}.git" "${sb}/w1"; cp -a "${sb}/tpl/." "${sb}/"
+    rm -rf "${casa}" "${casa}.git" "${core}" "${core}.git" "${sb}/w1" "${sb}/w2"; cp -a "${sb}/tpl/." "${sb}/"
     case "$1" in
       '') ;;
       mapa*) _cfg remote.origin.push refs/heads/feat:refs/heads/master ;;&
@@ -57262,6 +57262,9 @@ PY
       frente*) _pdg -C "${casa}" update-ref refs/heads/master feat ;;
       ponta*) _pdg -C "${casa}" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/master ;;
       ponteiro*) _pdg -C "${casa}" symbolic-ref refs/heads/pt refs/remotes/origin/master ;;
+      pt-origin*) _pdg -C "${casa}" symbolic-ref refs/remotes/origin/pt refs/remotes/origin/master ;;
+      sentada*) _pdg -C "${casa}" checkout -q master; _pdg -C "${casa}" commit -q --allow-empty -m local
+        _pdg -C "${casa}" worktree add -q -b outra "${sb}/w2" feat; _cfg alias.up '!git push origin HEAD' ;;
       alias*) _cfg alias.f 'fetch'; _pdg -C "${core}" config alias.f fetch ;;
     esac
   }
@@ -57362,7 +57365,7 @@ PY2
   _pdb "(b2u) o mesmo cd, com mapa → VETO" 2 "${M}" mapa 'cd "$(git rev-parse --show-toplevel)" && git push' "${L}" '        elif pushcfg:' '        elif False:'
   _pdb "(b2v) worktree nova, cd nela e push → passa" 0 "${M}" '' "git worktree add -b w1 ${sb}/w1 && cd ${sb}/w1 && git push -u origin HEAD" "${L}" '        note_worktree_add(rest, where)' '        pass'
   _pdb "(b2w) worktree nova e push da feat, com mapa → VETO" 2 "${M}" mapa "git worktree add -b w1 ${sb}/w1 && cd ${sb}/w1 && git push -u origin feat" "${L}" '            elif left == name:' '            elif False:'
-  _pdb "(b2x) raiz por caminho montado de variável literal → passa" 0 "${M}" '' "D=${sb}; C=\$D/casa; git -C \$C push origin feat" "${L}" '            SOFT[name] = v' '            pass'
+  _pdb "(b2x) raiz por caminho montado de variável literal → passa" 0 "${M}" '' "D=${sb}; C=\$D/casa; git -C \$C push origin HEAD" "${L}" '            SOFT[name] = v' '            pass'
   # B3 — só passa o fetch que se prova cópia fiel do origin
   _pdb "(b3a) --refmap abreviado → VETO" 2 "${M}" '' "git fetch --refma=+refs/heads/master:${RO}/master x master" "${L}" '    cands = [o for o in FETCH_LONG if o.startswith(name)]' '    cands = []; return "x", val, True'
   _pdb "(b3b) --stdin abreviado → VETO" 2 "${M}" '' "echo +refs/heads/master:${RO}/master | git fetch --std x" "${L}" '    cands = [o for o in FETCH_LONG if o.startswith(name)]' '    cands = []; return "x", val, True'
@@ -57375,23 +57378,98 @@ PY2
   _pdb "(b3h1) refspec com chaves no nome do remoto → VETO" 2 "${M}" '' 'git fetch x +refs/heads/master:refs/remotes/{origin,zz}/master' "${L}" '            pos += brace_expand(a)' '            pos.append(a)'
   _pdb "(b3i) refspec só conhecido em runtime → VETO" 2 "${M}" '' "R=\$(echo +refs/heads/master:${RO}/master); git fetch x \"\$R\"" "${L}" '            if DYNAMIC.search(spec):' $'            if DYNAMIC.search(spec):\n                continue\n            if False:'
   _pdb "(b3j) remoto só conhecido em runtime → VETO" 2 "${M}" xforja 'git fetch "$(git remote | tail -1)"' "${L}" '        if DYNAMIC.search(r) or re.search(r"[*?\[]", r):' '        if False:'
-  _pdb "(b3k) destino origin/HEAD → VETO" 2 "${M}" ponta "git fetch x +refs/heads/master:${RO}/HEAD" "${L}" '    if remote != "origin":' $'    if right.endswith("/HEAD"):\n        return False\n    if remote != "origin":'
+  _pdb "(b3k) destino origin/HEAD → VETO" 2 "${M}" ponta "git fetch x +refs/heads/master:${RO}/HEAD" "${L}" '        if not right.startswith(ORIGIN_NS) or not (' '        if right.endswith("/master") or not right.startswith(ORIGIN_NS) or not ('
+  _pdb "(b3k1) destino origin/HEAD sem ponteiro gravado → VETO" 2 "${M}" '' "git fetch x +refs/heads/master:${RO}/HEAD" "${L}" 'name.upper() == "HEAD" or' ''
   _pdb "(b3l) do origin, de ref que não é branch → VETO" 2 "${M}" '' "git fetch origin +${RO}/master:${RO}/master" "${L}" 'left == "refs/heads/" + name and' 'True and'
   _pdb "(b3m) do origin, origem curta que uma tag vence → VETO" 2 "${M}" '' "git fetch origin +master:${RO}/master" "${L}" 'left == "refs/heads/" + name and' 'left.split("/")[-1] == name and'
   _pdb "(b3n) do origin, a branch por extenso → passa" 0 "${M}" '' "git fetch origin +refs/heads/master:${RO}/master" "${L}" 'left == "refs/heads/" + name and' 'False and'
-  _pdb "(b3o) outro remoto para o nome dele → passa" 0 "${M}" '' 'git fetch x +refs/heads/master:refs/remotes/x/master' "${L}" '    if not (pre.startswith(ORIGIN_NS) or' '    if not (True or'
+  _pdb "(b3o) outro remoto para o nome dele → passa" 0 "${M}" '' 'git fetch x +refs/heads/master:refs/remotes/x/master' "${L}" '        if not right.startswith(ORIGIN_NS) or not (' '        if False and not ('
   _pdb "(b3p) opção abreviada inofensiva, do origin → passa" 0 "${M}" '' 'git fetch --prun origin' "${L}" '    if every or odd:' $'    if odd:\n        return "x"\n    if every:'
   _pdb "(b3q) branches do origin por chaves → passa" 0 "${M}" '' 'git fetch origin {feat,master}'
   _pdb "(b3r) config gravada em outro arquivo e fetch → VETO" 2 "${M}" '' "git config include.path ${sb}/x.inc && git fetch origin" "${L}" '    wrote = config_written(where, opaque_only=True)' '    wrote = ""'
   _pdb "(b3r1) URL do origin trocada e fetch na mesma linha → VETO" 2 "${M}" '' "git remote set-url origin ${fake}; git fetch origin" "${L}" 'sub[0] in ("set-url", "rename") or' ''
   _pdb "(b3s) config de identidade e fetch origin → passa" 0 "${M}" '' 'git config user.name Fulano && git fetch origin' "${L}" '    wrote = config_written(where, opaque_only=True)' '    wrote = config_written(where)'
-  _pdb "(b3t) branch local que é ponteiro para origin/<produção> → VETO" 2 "${M}" ponteiro 'git fetch x +refs/heads/master:refs/heads/pt' "${L}" '"symbolic-ref", "-q", right]).startswith(ORIGIN_NS)' '"symbolic-ref", "-q", right]).startswith("nada")'
+  _pdb "(b3t) branch local que é ponteiro para origin/<produção> → VETO" 2 "${M}" ponteiro 'git fetch x +refs/heads/master:refs/heads/pt' "${L}" '        right = (_git(' '        right = right or (_git('
   # os mesmos fetches no core registrado, vistos do adotante
   _pdb "(b3u) adotante: alias de fetch no core → VETO" 2 "${A}" alias "git -C ${core} f x +refs/heads/master:${RO}/master" "${J}" '        if _ex != gw:' '        if False:'
   _pdb "(b3v) adotante: --refmap abreviado no core → VETO" 2 "${A}" '' "git -C ${core} fetch --refma=+refs/heads/master:${RO}/master x master" "${L}" '    cands = [o for o in FETCH_LONG if o.startswith(name)]' '    cands = []; return "x", val, True'
   _pdb "(b3w) adotante: remote -v update no core → VETO" 2 "${A}" core-xforja "git -C ${core} remote -v update" "${J}" '[a for a in rest if a not in ("-v", "--verbose")][:1] in ([], ' 'rest[:1] in ([], ["-v"], '
   _pdb "(b3x) adotante: remote -v no core → passa" 0 "${A}" '' "git -C ${core} remote -v"
   _pdb "(b3y) adotante: alias de leitura no core → passa" 0 "${A}" alias "git -C ${core} -c alias.s=status s"
+
+  # ── 2ª PASSADA ISOLADA (16/12): o `cd` que se supunha certo, a pasta só conhecida em runtime, e o fetch de destino literal ──
+  # T — sentada na produção, com commit local, a feat já existente e a worktree w2 na branch `outra`. Se o `cd` pode falhar ou não
+  # rodar, o push se julga também da pasta atual. O que liga o `cd` ao push (`&&`, `|| exit`, `set -e`, condição do `if`) passa.
+  local TORN='after if sure else either(after, PLACE[1] or before)]' TORN0='after]'
+  local ADDF='git worktree add -b feat ../w1' ADDN='git worktree add -b nova ../w1'
+  _pdb "(t1) worktree add; cd; push com lease → VETO" 2 "${M}" sentada "${ADDF}; cd ../w1; git push --force-with-lease origin HEAD" "${L}" "${TORN}" "${TORN0}"
+  _pdb "(t1a) o mesmo, no protect-main → VETO" 2 protect-main sentada "${ADDF}; cd ../w1; git push --force-with-lease origin HEAD" "${L}" "${TORN}" "${TORN0}"
+  _pdb "(t1b) o mesmo, push nu → VETO" 2 "${M}" sentada "${ADDF}; cd ../w1; git push" "${L}" "${TORN}" "${TORN0}"
+  _pdb "(t1c) o mesmo, com -f → VETO" 2 "${M}" sentada "${ADDF}; cd ../w1; git push -f origin HEAD" "${L}" "${TORN}" "${TORN0}"
+  _pdb "(t1d) o mesmo, uma linha por comando → VETO" 2 "${M}" sentada "${ADDF}"$'\ncd ../w1\ngit push origin HEAD' "${L}" "${TORN}" "${TORN0}"
+  _pdb "(t2) cd sob condição falsa; push → VETO" 2 "${M}" sentada '[ -d nada ] && cd ../w2; git push origin HEAD' "${L}" 'PLACE[1] = either(PLACE[1] or places(), self.torn)' 'pass'
+  _pdb "(t3) cd que o || pula && push → VETO" 2 "${M}" sentada 'true || cd ../w2 && git push origin HEAD' "${L}" '            if self.op.startswith("|") or after in' '            if after in'
+  _pdb "(t4) cd dentro de pipe && push → VETO" 2 "${M}" sentada 'cd ../w2 | cat && git push origin HEAD' "${L}" 'or after in ("|", "|&", "&"):' ':'
+  _pdb "(t5) cd dentro de if que não roda; push → VETO" 2 "${M}" sentada 'if [ -d nada ]; then cd ../w2; fi; git push origin HEAD' "${L}" 'PLACE[:] = [end if kind == "{" else either(end, skipped), either(end, skipped)]' 'PLACE[:] = [end, end]'
+  _pdb "(t6) o mesmo por alias de shell gravado → VETO" 2 "${M}" sentada '[ -d nada ] && cd ../w2; git up' "${L}" '                    ALIAS_SEEN.discard(text) ' '                    pass '
+  _pdb "(t7) set -e não cobre o cd sob condição → VETO" 2 "${M}" sentada 'set -e; [ -d nada ] && cd ../w2; git push origin HEAD' "${L}" 'self.errexit and self.alone and' 'self.errexit and'
+  _pdb "(t7a) ! cd && push: só segue quando o cd falha → VETO" 2 "${M}" sentada "${ADDF}; ! cd ../w1 && git push origin HEAD" "${L}" 'if "!" in seg[:2]:' 'if False:'
+  _pdb "(t8) worktree nova, tudo com && → passa" 0 "${M}" sentada "${ADDN} && cd ../w1 && git push -u origin HEAD" "${L}" '        if op != "&&" and not (' '        if not ('
+  _pdb "(t8a) o mesmo, com && no fim da linha → passa" 0 "${M}" sentada "${ADDN} &&"$'\ncd ../w1 &&\ngit push -u origin HEAD' "${L}" 'or ch.strip("\n") == "" and fresh and chain.op != ";":' 'or False:'
+  _pdb "(t8b) o mesmo, com o push num grupo → passa" 0 "${M}" sentada "${ADDN} && cd ../w1 && { git status; git push -u origin HEAD; }" "${L}" $'                if w == "{":\n                    self.both(places())' $'                if False:\n                    pass'
+  _pdb "(t9) cd || exit 1; push → passa" 0 "${M}" sentada "${ADDN}; cd ../w1 || exit 1; git push -u origin HEAD" "${L}" '            if self.left and self.op == "||" and self.won is not None:' '            if False:'
+  _pdb "(t9a) cd || { aviso; exit 1; }; push → passa" 0 "${M}" sentada "${ADDN}; cd ../w1 || { echo erro; exit 1; }; git push -u origin HEAD" "${L}" '                elif won is not None and self.left:' '                elif False:'
+  _pdb "(t9b) cd || echo; push → VETO" 2 "${M}" sentada "${ADDN}; cd ../w1 || echo erro; git push -u origin HEAD" "${L}" 'self.left = ws[0] in ("exit", "return")' 'self.left = True'
+  _pdb "(t10) set -e, um comando por linha → passa" 0 "${M}" sentada $'set -euo pipefail\n'"${ADDN}"$'\ncd ../w1\ngit push -u origin HEAD' "${L}" 'self.errexit = a[0] == "-"' 'self.errexit = False'
+  _pdb "(t11) if cd; then push; fi → passa" 0 "${M}" sentada "${ADDN}; if cd ../w1; then git push -u origin HEAD; fi" "${L}" 'self.both(self.pre if self.frames[-1][0] in ("if", "while") else places())' 'pass'
+  _pdb "(t13) cd no corpo de função que ninguém chama → VETO" 2 "${M}" sentada 'f(){ cd ../w2; }; git push --force-with-lease origin HEAD' "${L}" '                if kind == "function":' '                if False:'
+  _pdb "(t13a) o mesmo, com a palavra function → VETO" 2 "${M}" sentada 'function f { cd ../w2; }; git push origin HEAD' "${L}" '"case", "{", "function"):' '"case", "{"):'
+  _pdb "(t13b) função chamada sob condição falsa → VETO" 2 "${M}" sentada 'f(){ cd ../w2; }; [ -d nada ] && f; git push origin HEAD' "${L}" 'PLACE[1] = either(PLACE[1] or places(), self.torn)' 'pass'
+  _pdb "(t13c) função chamada, push → passa" 0 "${M}" sentada 'f(){ cd ../w2; }; f; git push -u origin HEAD'
+  _pdb "(t14) lista com cd mandada para o fundo; push → VETO" 2 "${M}" sentada 'cd ../w2 && ls & git push origin HEAD' "${L}" 'self.both(either(places(), self.base))' 'pass'
+  _pdb "(t15) grupo com cd num pipe; push → VETO" 2 "${M}" sentada '{ cd ../w2; } | cat; git push origin HEAD' "${L}" '                self.now = self.torn = entry' '                self.now = self.torn = places()'
+  _pdb "(t16) cd literal sob condição falsa; fetch que reescreve a produção → VETO" 2 "${M}" sentada "[ -d nada ] && cd ${sb}/clone; git fetch x +refs/heads/master:${RO}/master" "${L}" '    if (first or not blind) and where' '    if first and where'
+  _pdb "(t16a) o mesmo fetch num clone de pasta só conhecida em runtime → passa" 0 "${M}" sentada "D=\$(mktemp -d); git clone -q ../casa.git \$D/r; cd \$D/r; git fetch -q \"\$U\" +master:${RO}/master" "${L}" '    if (first or not blind) and where' '    if where'
+  local _dia
+  for _dia in "${ADDN}; cd ../w1; git push -u origin nova:nova" "${ADDN}; cd ../w1; git push -u origin nova" 'cd ../w2; git push -u origin HEAD' 'cd ../w2 && git push' \
+              'cd ../w2 || exit 1; git push -u origin HEAD' 'if [ -d ../w2 ]; then cd ../w2; git push -u origin HEAD; fi' '(cd ../w2 && git push -u origin HEAD)' \
+              'git -C ../w2 push -u origin HEAD' 'git push origin feat' 'for b in feat outra; do git push origin "$b:$b"; done'; do
+    _pdb "(t12) dia a dia, sentada na produção: ${_dia} → passa" 0 "${M}" sentada "${_dia}"
+  done
+  # U — a pasta só se conhece em runtime: destino literal passa, e a config da casa (a pasta pode ser a casa) segue valendo
+  local DYN='        where = UNKNOWN                                    # `-C "$d"`' DYN0='        pass                                               # `-C "$d"`'
+  _pdb "(u0) -C literal em pasta que a linha cria → passa" 0 "${M}" '' 'git clone -q ../casa.git ../novo && git -C ../novo push origin feat:feat' "${L}" "${DYN}" "${DYN0}"
+  _pdb "(u1) -C montado em runtime, branch por extenso → passa" 0 "${M}" '' 'W=$(dirname $PWD); git -C $W/casa push origin feat' "${L}" "${DYN}" "${DYN0}"
+  _pdb "(u2) laço sobre repos, feat:feat → passa" 0 "${M}" '' 'for d in ../ca*; do git -C "$d" push origin feat:feat; done' "${L}" "${DYN}" "${DYN0}"
+  _pdb "(u2a) o mesmo laço com cd → passa" 0 "${M}" '' 'for d in ../ca*; do (cd "$d" && git push origin feat:feat); done'
+  _pdb "(u3) laço sobre repos, só a origem, com mapa na casa → VETO" 2 "${M}" mapa 'for d in ../ca*; do git -C "$d" push origin feat; done' "${L}" '        self.file = repo_cfg(bases[0])' '        self.file = {} if self.wide else repo_cfg(bases[0])'
+  _pdb "(u3a) o mesmo por cd → VETO" 2 "${M}" mapa 'cd "$X" && git push origin feat' "${L}" '        self.file = repo_cfg(bases[0])' '        self.file = {} if self.wide else repo_cfg(bases[0])'
+  _pdb "(u3b) com mapa na casa, feat:feat → passa" 0 "${M}" mapa 'for d in ../ca*; do git -C "$d" push origin feat:feat; done'
+  _pdb "(u4) laço sobre repos, remoto em runtime → VETO" 2 "${M}" '' 'for d in ../ca*; do git -C "$d" push "$(git remote | head -1)" feat:feat; done' "${L}" '        any(DYNAMIC.search(r) or re.search(r"[*?\[]", r) for r in rnames) and' '        False and'
+  _pdb "(u5) laço sobre repos, destino de produção → VETO" 2 "${M}" '' 'for d in ../ca*; do git -C "$d" push origin feat:master; done'
+  _pdb "(u6) laço sobre repos, HEAD → VETO (a branch de lá não se lê)" 2 "${M}" '' 'for d in ../ca*; do git -C "$d" push origin HEAD; done' "${L}" '    if "__DYNAMIC__" in dsts:' '    if False:'
+  _pdb "(u7) adotante: pasta em runtime, fetch origin → passa" 0 "${A}" '' 'git -C "$C" fetch origin'
+  # as recusas dizem a causa real, e a forma que elas ensinam passa (colada do texto, com o mesmo prefixo)
+  if [ -z "${_refs}" ]; then
+    local _mp _mx _mt _mf
+    while IFS='~' read -r _mp _mx _mt _mf; do
+      _pdreset "${_mp}"
+      if [ "$(_pdrc "${H}" "${M}" "${_mx}")" = 2 ] && LC_ALL=C.UTF-8 grep -q -- "${_mt}" "${sb}/err" && ! LC_ALL=C.UTF-8 grep -q 'não pôde ser lida' "${sb}/err" \
+        && [ "$(_pdrc "${H}" "${M}" "${_mf}")" = 0 ]; then record_pass "push-dest: (msg) ${_mx} → causa real, e a forma ensinada passa"
+      else record_fail "push-dest: (msg) ${_mx}" "$(head -c 400 "${sb}/err")"; fi
+    done <<EOF_MSG
+sentada~${ADDN}; cd ../w1; git push origin HEAD~pode falhar ou não rodar~${ADDN} && cd ../w1 && git push origin HEAD
+sentada~${ADDN}; cd ../w1; git push~pode falhar ou não rodar~${ADDN}; cd ../w1; git push origin nova:nova
+~for d in ../ca*; do git -C "\$d" push origin HEAD; done~a pasta onde o git roda só se conhece em runtime~for d in ../ca*; do git -C "\$d" push origin feat:feat; done
+EOF_MSG
+  fi
+  # V — o fetch de destino por extenso só importa quando o destino é a produção, ou ponteiro para ela
+  local LIT='is_protected(name, where)):'
+  _pdb "(v1) fetch origin feat:refs/remotes/origin/feat → passa" 0 "${M}" '' "git fetch origin feat:${RO}/feat" "${L}" "${LIT}" 'True):'
+  _pdb "(v1a) o mesmo no core, visto do adotante: escrita de ref → VETO, como antes" 2 "${A}" '' "git -C ${core} fetch origin feat:${RO}/feat"
+  _pdb "(v2) de outro remoto, destino origin/feat → passa" 0 "${M}" '' "git fetch x +refs/heads/master:${RO}/feat" "${L}" "${LIT}" 'True):'
+  _pdb "(v3) destino por extenso na produção → VETO" 2 "${M}" '' "git fetch origin feat:${RO}/master" "${L}" "${LIT}" 'False):'
+  _pdb "(v4) destino que é ponteiro para a produção → VETO" 2 "${M}" pt-origin "git fetch origin feat:${RO}/pt" "${L}" '        right = (_git(' '        right = right or (_git('
 
   _pdreset ''
   # ── latência, por pedido: ONION_PUSH_DEST_LATENCY_BASE=<ref> compara os hooks de <ref> com os daqui. Só informa: tempo não reprova ──
@@ -59115,7 +59193,7 @@ PY
       "$([ "${got_i}" = "${exp}" ] && echo 0 || echo 1)" "$([ "${got_m}" = "${exp}" ] && echo 0 || echo 1)"
     rm -rf "${mh}"
   done <<'EOF_MUT'
-        if GITDIRS:	        if False:	lib/invocation-lines.sh	a4
+    if GITDIRS and first:	    if False:	lib/invocation-lines.sh	a4
         return "wipe" if longs & {"--hard", "--merge"} else "mutate"	        return "mutate"	pretooluse-destructive-git-guard.sh	a4
             cd_missing = True	            pass	pretooluse-destructive-git-guard.sh	r14
             ok = rt == PP or	            ok = False or	pretooluse-destructive-git-guard.sh	a4

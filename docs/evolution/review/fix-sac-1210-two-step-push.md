@@ -3,18 +3,18 @@ branch: fix/sac-1210-two-step-push
 pr: pendente
 date: 2026-12-16
 reviewed_diff_sha256: pendente
-reviewed_head: 70caa104057a
-findings_total: 3
-findings_real: 3
-findings_blocking: 3
+reviewed_head: 665845f7a32d
+findings_total: 10
+findings_real: 10
+findings_blocking: 5
 tokens: 0
-duration_min: 0
-findings_fixed: 3
+duration_min: 27
+findings_fixed: 7
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "subagente separado, só leitura, que não escreveu o diff (1ª passada sobre a cura inicial)"
-nota: "A cura dos três bloqueios foi escrita depois da passada e ainda NÃO foi relida por um refutador: reviewed_head aponta o que ele leu, e o carimbo recusa até a 2ª passada trocar o head. tokens e duration_min não foram medidos (0). Os detalhes das formas ficam no card, porque este repo é público."
+reviewer: "subagente separado, só leitura, que não escreveu o diff (1ª passada em 70caa104057a, 2ª em 665845f7a)"
+nota: "A cura da 2ª passada foi escrita depois dela e ainda NÃO foi relida: reviewed_head aponta o que o refutador leu, e o carimbo recusa até o revisor final trocar o head, os totais e o verdict. tokens não foi medido (0); duration_min é só o da 2ª passada. Os detalhes das formas ficam no card, porque este repo é público."
 ---
 
 # Passada adversarial: `fix/sac-1210-two-step-push`
@@ -34,6 +34,11 @@ causa e a forma que passa.
    forma que passa: escrever o refspec por extenso, ou `git fetch origin`.
 3. **A config que não se lê não é config vazia**: falha de leitura recusa push e fetch; byte fora do UTF-8 na config
    se lê normalmente.
+4. **O `cd` que pode falhar ou não rodar vale pelas duas pastas** (2ª passada): o push se julga na pasta nova e na atual, e
+   recusa se uma delas estiver na produção. Passa quando o `cd` está ligado ao push por `&&`, por `|| exit`, por `set -e`
+   ou pela condição do `if`. A recusa ensina a ligar por `&&`, ou a dizer o destino.
+5. **Pasta só conhecida em runtime** (2ª passada): branch por extenso passa; o que depende da branch atual de lá recusa,
+   com essa causa; a config consultada é a da casa.
 
 ## Achados
 
@@ -41,16 +46,43 @@ causa e a forma que passa.
    falha ao ler a config deixava a guarda aberta (regressão); destino que não se resolve por inteiro passava; fetch
    que reescreve a referência local de produção a partir de outra fonte passava. Direção seguida: inverter para a
    lista do que se prova seguro.
-2. **2ª passada: pendente**, sobre o head que sair do squash.
+2. **Head `665845f7a`, REPROVADO** (2ª passada, 27 min, 7 achados, 2 bloqueantes), por classe:
+   - (bloqueante) o `cd` se supunha certo, e o push se julgava só pela pasta nova. Regressão: a base barrava a forma com
+     força. Curado;
+   - (bloqueante) falso veto por pasta só conhecida em runtime, com causa falsa na mensagem e forma ensinada que também
+     recusava. Curado;
+   - (tratado como bloqueante a pedido do core) o fetch com destino por extenso fora da produção recusava. Curado;
+   - valor dinâmico no lado da origem do refspec, e remoto-espelho ou config ilegível: declarados em Limites;
+   - duas classes que já existem na base: card próprio (KG-40, local, a sincronizar com o Linear);
+   - a frase «sem veto a menos» do grafo: corrigida e remedida.
+3. **Achado do autor durante a cura** (não é de revisor): o `cd` dentro de corpo de função, de lista mandada para o fundo e
+   de grupo em pipe tinha o mesmo defeito, e um deles também era regressão contra a base. Curado, com caso e mutante.
+4. **Revisor final: PENDENTE.** Campos a preencher: `reviewed_head`, `findings_total`, `findings_real`, `findings_blocking`,
+   `findings_fixed`, `tokens`, `duration_min`, `verdict`.
+
+## Medições da 2ª cura
+
+- Comandos reais: 1.930 de 14 dias, contra a base `0682e887f`, em merge-gate e protect-main: **0 vetos a menos**,
+  46 a mais. Reposta no disco a worktree que já foi removida desde então, restam 18 a mais, todos de classe declarada.
+- Latência medida pelo revisor da 2ª passada (mediana, base contra `665845f7a`): `git push` 200 → 232 ms, `git status`
+  156 → 185 ms, comando comum 143 → 151 ms.
+- Latência do código final, medida pelo autor: `git push` 185 → 241 ms, `git status` 144 → 187 ms, comando comum
+  121 → 143 ms, `cd` e push 213 → 235 ms (mediana de 15, base contra agora, intercaladas, carga de 9,6 a 10,1).
 
 ## Mutantes
 
-72 cenários novos para os três bloqueios, cada um com mutante que morde e controle vizinho que passa, na família
+72 cenários novos para os três bloqueios da 1ª passada e 45 para a 2ª, na família
 `push_effective_dest` da bancada (`.claude/validation/lint-selftest.sh`). A tabela forma × (base, 1ª cura, agora,
 git real) sai por `ONION_PUSH_DEST_TABLE=<refs>` e fica fora do repo.
 
 ## Limites declarados
 
-Por classe, sem inventário (o inventário mora nos cards): o que um comando anterior já mudou na identidade do origin
-ou no transporte; o que só se conhece em runtime sem nada literal que o denuncie; script em arquivo; escrita de ref
+Por classe, sem inventário (o inventário mora nos cards).
+
+Não vê: o que um comando anterior já mudou na identidade do origin ou no transporte; a config de outro repo, e o fetch,
+quando a pasta só se conhece em runtime; o que só se conhece em runtime sem nada literal que o denuncie; script em arquivo; escrita de ref
 por outra via (SAC-1336); branch de integração que não é a produção (SAC-1335). Medido só no git 2.43.
+
+Recusa a mais: origem do refspec só conhecida em runtime, ainda que o destino seja literal; remoto-espelho e config
+ilegível, que recusam também a forma com o destino por extenso; e o `cd` para pasta que a própria linha cria, quando nada o
+liga ao push e a pasta atual está na produção.
