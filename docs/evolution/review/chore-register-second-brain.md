@@ -2,7 +2,8 @@
 branch: chore/register-second-brain
 pr: pendente
 date: 2026-12-16
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: bbfb09846176da4f233b625b7da9f9edffae758e6588b72ee8a4033b4b1791f8
+reviewed_code_sha256: 95f1ca071d152149740c3caf14d5f5db2b5af4f857e2b050463b28057af56da3
 reviewed_head: d86e49c555623aa1956f54a2018c79fb4b67bf5f
 findings_total: 8
 findings_real: 8
