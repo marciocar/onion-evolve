@@ -9621,7 +9621,9 @@ _og_dissect_states() {
   tsv="$(bash "${sut}" "${d}" --tsv 2>&1)"
   bash "${sut}" "${d}" --check-verdict semmarca >/dev/null 2>&1; r1=$?
   bash "${sut}" "${d}" --check-verdict completa >/dev/null 2>&1; r2=$?
-  _st() { printf '%s\n' "${tsv}" | awk -F'\t' -v t="$1" '$1==t{print $9; exit}'; }
+  # here-string, nunca `printf … | awk '…exit'`: o printf do bash escreve UMA LINHA por vez, e o awk que sai na 1ª linha que
+  # casa deixa as seguintes sem leitor (SIGPIPE, rc 141 sob pipefail): 20 em 8000 com 1155 bytes num só núcleo (SAC-1128)
+  _st() { awk -F'\t' -v t="$1" '$1==t{print $9; exit}' <<< "${tsv}"; }
   printf '%s|%s|%s|%s|%s|%s|%s|%s|%s\n' "$(_st semmarca)" "${r1}" "$(_st completa)" "${r2}" "$(_st nenhuma)" "$(_st semaresta)" "$(_st refutes)" "$(_st fpos)" "$(_st enchimento)"
   rm -rf "${d}"
 }
@@ -9665,7 +9667,7 @@ _og_empty_states() {
   printf 'meta:\n  id: metasup\n  x_dissect_tool: metasup\n  x_dissect_verdict: rejeitar\n  x_dissect_criterion: "pdftotext a.pdf - | wc -c"\n  x_dissect_overcoming: S_X\nnodes:\n  - id: S_X\n    node_type: evidence\n    status: confirmed\n    verified_at: "2026-10-15"\n    verified_against: bancada-reproduzida\n    label: "s"\n\nedges:\n  - from: S_X\n    edge_type: TRACES_TO\n' > "${d}/docs/evolution/dissect/metasup.kg.yaml"
   git -C "${d}" add -A >/dev/null 2>&1
   tsv="$(bash "${sut}" "${d}" --tsv 2>&1)"
-  for t in vazio metav ovvazio metasup; do printf '%s=%s;' "${t}" "$(printf '%s\n' "${tsv}" | awk -F'\t' -v t="${t}" '$1==t{print $9; exit}')"; done
+  for t in vazio metav ovvazio metasup; do printf '%s=%s;' "${t}" "$(awk -F'\t' -v t="${t}" '$1==t{print $9; exit}' <<< "${tsv}")"; done
   bash "${sut}" "${d}" --check-verdict vazio >/dev/null 2>&1; printf 'rc-vazio=%s\n' "$?"
   rm -rf "${d}"
 }
@@ -9736,7 +9738,7 @@ _og_consolo_states() {
   _og_ckg aninhado '    status: open\n    provenance:\n      status: confirmed\n    verified_at: "2026-10-15"\n    verified_against: bancada-reproduzida\n' S_SUP ''
   git -C "${d}" add -A >/dev/null 2>&1
   tsv="$(bash "${sut}" "${d}" --tsv 2>&1)"
-  for t in real futuro emcura ancorada proprio deriva quo citafonte indireta ilegivel vgtraco isohora variante aninhado; do printf '%s=%s;' "${t}" "$(printf '%s\n' "${tsv}" | awk -F'\t' -v t="${t}" '$1==t{print $9; exit}')"; done
+  for t in real futuro emcura ancorada proprio deriva quo citafonte indireta ilegivel vgtraco isohora variante aninhado; do printf '%s=%s;' "${t}" "$(awk -F'\t' -v t="${t}" '$1==t{print $9; exit}' <<< "${tsv}")"; done
   bash "${sut}" "${d}" --check-verdict deriva >/dev/null 2>&1; printf 'rc-deriva=%s\n' "$?"
   rm -rf "${d}"
 }
@@ -10363,8 +10365,8 @@ PYF
       FAKE_INST_PyYAML=6.0.3 FAKE_INST_jsonschema=4.26.0 FAKE_CALLS="${d}/calls" \
       "${ev[@]}" bash "${sut}" "${d}/repo" "$@" 2>/dev/null </dev/null
   }
-  _st() { printf '%s\n' "$1" | awk -F'\t' -v s="$2" '$1==s{print $4"|"$2"|"$3; exit}'; }
-  _act() { printf '%s\n' "$1" | awk -F'\t' -v s="$2" '$1==s{print $5; exit}'; }
+  _st() { awk -F'\t' -v s="$2" '$1==s{print $4"|"$2"|"$3; exit}' <<< "$1"; }
+  _act() { awk -F'\t' -v s="$2" '$1==s{print $5; exit}' <<< "$1"; }
   _ncalls() { [ -f "${d}/calls" ] && grep -c . "${d}/calls" || echo 0; }
   local o r n1 n2
   # (a) tudo em dia ⇒ --notice CALA (o caso honesto)
@@ -31276,6 +31278,20 @@ e={"parentUuid":str(uuid.uuid4()),"isSidechain":False,"attachment":q,"type":"att
 if a[4]=="1": e["isMeta"]=True
 print(json.dumps(e))' "$@" >> "${_ottp}"
   }
+  _otage() { # recua 10 s a ÚLTIMA entrada do transcript (a palavra do meio do turno já usada): $1=rótulo
+    # (ot23, SAC-1128/1185) entre duas palavras do maestro cabem um pedido e a leitura dele; a bancada as grava a ~2 s uma da
+    # outra, com horário de segundo inteiro. O motor escolhe a palavra MAIS PERTO da aprovação: quando a 2ª cai no segundo
+    # seguinte ao da aprovação e a 1ª no anterior, dá empate e vence a 1ª, já usada. O recuo devolve a distância real.
+    python3 -I - "${_ottp}" <<'PYAGE' || record_fail "pr-merge-verified: $1" "a última entrada do transcript não é a palavra do meio do turno"
+import datetime, json, sys
+p = sys.argv[1]; L = open(p, encoding="utf-8").read().splitlines(); e = json.loads(L[-1])
+if e.get("type") != "attachment": sys.exit(1)
+f = "%Y-%m-%dT%H:%M:%S.000Z"
+ts = (datetime.datetime.strptime(e["timestamp"], f) - datetime.timedelta(seconds=10)).strftime(f)
+e["timestamp"] = e["attachment"]["timestamp"] = ts; L[-1] = json.dumps(e)
+open(p, "w", encoding="utf-8").write("\n".join(L) + "\n")
+PYAGE
+  }
   _otarmm() { # MEIO DO TURNO: abre o turno (entrada de topo do prompt_id, $1=kind do turno), pede, a palavra pelo hook com o
     # prompt_id DO TURNO (o que o payload traz, medido) e a mensagem como queued_command; resto = args do _ottm a partir de kind
     local _tk="${1:-human}"; shift || true
@@ -31479,11 +31495,11 @@ json.dump(r,open(p,"w"))' "${_otreq}" "${_otx}" "$1"
   _otrun "${fc}" "${_pi}" --one-touch; _otcase "(ot24-MUT) com o livro só pelo hash, a palavra do meio do turno se reusaria — o id da palavra no livro é a causa" 0 "pelo «pode rodar»"
   _otrestore
   # (ot23) SEGUNDA palavra no mesmo turno, para outro pedido: id da palavra = prompt_id/uuid da mensagem ⇒ mergeia
-  _otrun "${fc}" "${_pi}" --one-touch-request; _othook "pode rodar" "${_otpid}" >/dev/null; _ottm "${_otpid}" human 1 0 "pode rodar"
+  _otage "(ot23)"; _otrun "${fc}" "${_pi}" --one-touch-request; _othook "pode rodar" "${_otpid}" >/dev/null; _ottm "${_otpid}" human 1 0 "pode rodar"
   _otrun "${fc}" "${_pi}" --one-touch; _otcase "(ot23) segunda palavra do meio do turno no MESMO turno, novo pedido ⇒ mergeia (cada mensagem é uma palavra)" 0 "pelo «pode rodar»"
   _otmut 's/^            cands.append((abs(when - granted), when, ts, pid + "\/" + src + wsuf, {$/            cands.append((abs(when - granted), when, ts, pid + wsuf, {/' "(ot23-MUT)"
   # sob o mutante, a 1ª palavra de um turno NOVO grava o prompt_id cru no livro; a 2ª do mesmo turno cai nele
-  _otarmm; _otrun "${fc}" "${_pi}" --one-touch
+  _otarmm; _otrun "${fc}" "${_pi}" --one-touch; _otage "(ot23-MUT)"
   _otrun "${fc}" "${_pi}" --one-touch-request; _othook "pode rodar" "${_otpid}" >/dev/null; _ottm "${_otpid}" human 1 0 "pode rodar"
   _otrun "${fc}" "${_pi}" --one-touch; _otcase "(ot23-MUT) com o id da palavra = prompt_id do turno, a 2ª palavra seria dada como usada — o uuid da mensagem é a causa" 1 "já foi usada"
   _otrestore
@@ -45104,7 +45120,13 @@ run_kg_gate_ci_selftests() {
   _kgg_seed() { printf 'meta:\n  id: banco\n  title: "bancada"\nnodes:\n  - id: E_A\n    node_type: evidence\n    status: open\n    label: "a"\n  - id: D_OLD\n    node_type: decision\n    status: done\n    label: "%s"\nedges: []\n' "$1" > "${sb}/docs/g/b.kg.yaml"; }
   _kgg_seed "d"
   (cd "${sb}" && git init -q && git config user.email t@t && git config user.name t && git add -A >/dev/null 2>&1)
-  (cd "${sb}" && bash ops/kg-vocab-ci.sh --update >/dev/null 2>&1 && bash ops/kg-gate-ci.sh --update >/dev/null 2>&1)
+  # O preparo que cai se DIZ (SAC-1188): com o vendor fora do carimbo (arquivo editado à mão) o --update sai rc 1, e a linha
+  # solta sob `set -e` matava o worker calado; o último ✓ impresso era o da família anterior (corelay), que levou a culpa.
+  local prep
+  if ! prep="$(cd "${sb}" && { bash ops/kg-vocab-ci.sh --update && bash ops/kg-gate-ci.sh --update; } 2>&1)"; then
+    record_fail "kg-gate-ci: (preparo) gravar as bases com o vendor desta árvore" "$(tail -2 <<< "${prep}" | tr '\n' ' ' | cut -c1-300)"
+    unset -f _kgg_seed; return
+  fi
   # o --touched precisa de base: a seed vira commit e a origin/main aponta para ele
   (cd "${sb}" && git add -A >/dev/null 2>&1 && git commit -qm seed --no-verify && git update-ref refs/remotes/origin/main HEAD)
   # (b)-(d) rodam sem GITHUB_ACTIONS: a bancada roda no CI, e lá o wrapper recusa a variável de propósito (caso e)
@@ -52284,7 +52306,7 @@ run_forge_selftests() {
 
   _fg() { git -C "${d}" add -A >/dev/null 2>&1
           if _fg_out="$(bash "${sut}" "${d}" --tsv 2>&1)"; then _fg_rc=0; else _fg_rc=$?; fi }
-  _fg_pecas() { printf '%s\n' "${_fg_out}" | awk -F'\t' -v c="$1" '$2==c{print $1; exit}'; }
+  _fg_pecas() { awk -F'\t' -v c="$1" '$2==c{print $1; exit}' <<< "${_fg_out}"; }
 
   # (a) superfície que CITA as 6 peças ⇒ 7/7. O nome do diretório (`onion-exemplo`) não bate com o
   #     radical dos arquivos (`exemplo-*`), que é exatamente o 2o erro de 2026-09-28: se o censo
@@ -52504,7 +52526,7 @@ run_dissect_selftests() {
   local _dc_out _dc_rc
   _dc() { git -C "${d}" add -A >/dev/null 2>&1
           if _dc_out="$(bash "${sut}" "${d}" "${1:---tsv}" 2>&1)"; then _dc_rc=0; else _dc_rc=$?; fi }
-  _col() { printf '%s\n' "${_dc_out}" | awk -F'\t' -v t="$1" -v c="$2" '$1==t{print $c; exit}'; }
+  _col() { awk -F'\t' -v t="$1" -v c="$2" '$1==t{print $c; exit}' <<< "${_dc_out}"; }
 
   # (f) CORPUS PRESENTE e ZERO dissecação ⇒ rc=0 com a frase que DISTINGUE de "não pude medir".
   #     É o par-polaridade do caso (e): confundir os dois é o que faz um censo vazio passar por
@@ -52717,7 +52739,7 @@ KG
   local _sec_est _sec_int _last
   _sec_est="$(printf '%s\n' "${_dc_out}" | awk '/^## /{on=($0 ~ /^## estudos/)} on' )"
   _sec_int="$(printf '%s\n' "${_dc_out}" | awk '/^## /{on=($0 ~ /^## interrompidas/)} on' )"
-  _last="$(printf '%s\n' "${_dc_out}" | awk -F' [|] ' '$1=="alpha"{v=$NF; gsub(/[[:space:]]/,"",v); print v; exit}')"
+  _last="$(awk -F' [|] ' '$1=="alpha"{v=$NF; gsub(/[[:space:]]/,"",v); print v; exit}' <<< "${_dc_out}")"
   if grep -q 'epsilon' <<< "${_sec_est}" && ! grep -q 'zeta' <<< "${_sec_est}" \
      && grep -q 'zeta' <<< "${_sec_int}" && ! grep -q 'epsilon' <<< "${_sec_int}" && [ "${_last}" = "fresco" ]; then
     record_pass "dissect: (m) --markdown separa estudos de interrompidas e mantem frescor na ultima coluna"
@@ -52917,8 +52939,8 @@ KG
   _adplan pscope produto-z "services/auth/**"
   if ado="$(bash "${sut}" "${ad}" --tsv 2>&1)"; then adrc=0; else adrc=$?; fi
   local sc_s sc_n
-  sc_s="$(printf '%s\n' "${ado}" | awk -F'\t' '$1=="pscope"{print $10; exit}')"
-  sc_n="$(printf '%s\n' "${ado}" | awk -F'\t' '$1=="pself"{print $10; exit}')"
+  sc_s="$(awk -F'\t' '$1=="pscope"{print $10; exit}' <<< "${ado}")"
+  sc_n="$(awk -F'\t' '$1=="pself"{print $10; exit}' <<< "${ado}")"
   if [ "${sc_s}" = "services/auth/**" ] && [ "${sc_n}" = "-" ]; then
     record_pass "dissect: (k1) x_dissect_scope sai na coluna escopo; ausente ⇒ '-' (o repo inteiro)"
   else record_fail "dissect: (k1)" "esperado services/auth/** e '-', veio '${sc_s}' e '${sc_n}'"; fi
@@ -53295,7 +53317,7 @@ run_guard_io_classify_selftests() {
   local _g_out _g_rc
   _g() { if _g_out="$(bash "${sut}" "${d}" --tsv 2>&1)"; then _g_rc=0; else _g_rc=$?; fi }
   # classe da linha N do pre-commit, lida do TSV (campo 1 = classe, 3 = linha)
-  _cls() { printf '%s\n' "${_g_out}" | awk -F'\t' -v l="$1" '$2=="pre-commit" && $3==l {print $1; exit}'; }
+  _cls() { awk -F'\t' -v l="$1" '$2=="pre-commit" && $3==l {print $1; exit}' <<< "${_g_out}"; }
 
   # (a) `git add` no inicio da linha ⇒ ESCRITOR (o caminho feliz).
   printf 'git add "${f}"\n' > "${d}/.githooks/pre-commit"
@@ -70352,6 +70374,24 @@ if o in s:
     ( for _s in ${LL_HOLD:-0}; do exec {_f}>"${d}/vaga/slot.${_s}.lock"; flock -x "${_f}"; done; : > "${d}/held"; i=0; while [ ! -e "${d}/stop" ] && [ "${i}" -lt 300 ]; do sleep 0.1; i=$((i+1)); done ) &
     LL_HP=$!; local i; for i in $(seq 1 100); do [ -e "${d}/held" ] && return 0; sleep 0.1; done; return 1; }
   _llunhold() { : > "${d}/stop"; wait "${LL_HP}" 2>/dev/null || true; rm -f "${d}/held" "${d}/stop"; }
+  # A ORDEM VEM DO PRÓPRIO LEASE, nunca do relógio (SAC-1128). Os casos (d), (p), (p2) e (p7) mudavam a carga 1,5 s depois
+  # de disparar o lease em paralelo. Com a máquina carregada o lease ainda não tinha chegado, lia a carga JÁ mudada e
+  # liberava «na chegada»: o mutante satisfazia o caso (reproduzido atrasando o awk em 0,4 s). Aqui o `sleep` do PATH é o
+  # relógio: cada sondagem do lease (a prova de que ele leu a carga e esperou) consome uma linha de ${d}/seq, que vira a
+  # carga da leitura seguinte, e cria ${d}/polled; com ${d}/free, manda o dono da vaga 0 soltá-la e só volta com ela solta. Sem
+  # linha na fila, dorme de verdade.
+  mkdir -p "${d}/bin"
+  { printf '#!/usr/bin/env bash\nd=%q real=%q\n' "${d}" "$(type -P sleep)"; cat <<'SLEEPSTUB'
+l=""; [ ! -s "${d}/seq" ] || { l="$(sed -n '1p' "${d}/seq")"; sed -i '1d' "${d}/seq"; }
+[ -z "${l}" ] || { printf '%s 1.00 1.00 1/100 1\n' "${l}" > "${d}/loadavg.tmp" && mv -f "${d}/loadavg.tmp" "${d}/loadavg"; }
+[ ! -e "${d}/free" ] || { rm -f "${d}/free"; : > "${d}/stop"; flock "${d}/vaga/slot.0.lock" true; }
+: > "${d}/polled"
+[ -n "${l}" ] || exec "${real}" "$@"
+SLEEPSTUB
+  } > "${d}/bin/sleep"
+  chmod +x "${d}/bin/sleep"
+  _llseq() { rm -f "${d}/polled"; : > "${d}/seq"; [ "$#" -eq 0 ] || printf '%s\n' "$@" > "${d}/seq"; }
+  _llpolled() { local i; for i in $(seq 1 300); do [ -e "${d}/polled" ] && return 0; sleep 0.1; done; return 1; }   # o lease sondou 1x
   # (a) livre: load 3 → check rc 0 e wait libera na chegada
   _c_free() { _llset 3.00; local a b; a="$(_llr "$1" check)"; b="$(_llr "$1" wait --max 5)"
     LL_WHY="check ${a} · wait ${b}"; [ "${a%%|*}" = 0 ] && [ "${b%%|*}" = 0 ] && [[ "${b#*|}" == *"liberou"*"na chegada"* ]]; }
@@ -70369,8 +70409,8 @@ if o in s:
       return 4' 'o trabalho pesado NÃO foi liberado" >&2
       return 0' _c_ceiling
   # (d) histerese: chega a 16, cai a 13 (abaixo de 15 mas não de 12: NÃO libera), depois 11 ⇒ libera em 11
-  _c_hyst() { _llset 16.00; ( sleep 1.5; _llset 13.00; sleep 3; _llset 11.00 ) & local wp=$! a
-    a="$(_llr "$1" wait --max 20)"; wait "${wp}" 2>/dev/null || true; LL_WHY="${a}"
+  _c_hyst() { _llset 16.00; _llseq 13.00 13.00 11.00; local a
+    a="$(PATH="${d}/bin:${PATH}" _llr "$1" wait --max 20)"; LL_WHY="${a}"
     [ "${a%%|*}" = 0 ] && [[ "${a#*|}" == *"liberou — load 11.00 < 12"* ]]; }
   _llcase "(d) histerese: 16 → 13 não libera; libera só abaixo de 12" \
     'if _ll_lt "${l}" "${res}" && ! _ll_psi_busy; then' 'if _ll_lt "${l}" "${LL_HIGH}" && ! _ll_psi_busy; then' _c_hyst
@@ -70430,11 +70470,12 @@ if o in s:
   _llcase "(p1c) com SLOTS_MAX 1 o P1 não ganha vaga extra (não fura o teto)" \
     '[ "${k}" -lt "${LL_SLOTS_MAX}" ]; then k=$(( k + 1 ))' 'true; then k=$(( k + 1 ))' _c_p1cap
   # (p7) INVERSÃO (refutador isolado, 29/11): o P2 que ainda espera a carga abaixo de 12 não trava o P3 que já pode entrar
-  _c_p7inv() { _llset 16.00; rm -f "${d}/ran3"; local wp a
-    # o teto do P2 (7 s) passa do fim do teto do P3 (1,5 + 2,5 s): o P3 só entra se o P2 em espera não o travar
-    ( LLR_ENV='ONION_LOAD_PRIORITY=P2' _llr "$1" run --max 7 -- true > "${d}/p2.out" ) & wp=$!
-    sleep 1.5; _llset 13.00
-    a="$(_llr "$1" run --max 2 -- touch "${d}/ran3")"; wait "${wp}" 2>/dev/null || true
+  _c_p7inv() { _llset 16.00; _llseq; rm -f "${d}/ran3"; local wp a="" ok=1
+    # o P2 sonda a carga alta (polled) ANTES de ela cair a 13, e só sai depois do P3, quando a carga cai a 3
+    ( PATH="${d}/bin:${PATH}"; LLR_ENV='ONION_LOAD_PRIORITY=P2' _llr "$1" run --max 60 -- true > "${d}/p2.out" ) & wp=$!
+    _llpolled || ok=0; _llset 13.00
+    [ "${ok}" = 0 ] || a="$(_llr "$1" run --max 2 -- touch "${d}/ran3")"
+    _llset 3.00; wait "${wp}" 2>/dev/null || true
     LL_WHY="P3 ${a} · P2 $(cat "${d}/p2.out" 2>/dev/null | head -c 200)"; [ "${a%%|*}" = 0 ] && [ -e "${d}/ran3" ]; }
   _llcase "(p7) P2 esperando a carga não trava o P3 que já passou a régua (load 13)" \
     '  load_lease_wait "${max}"; rc=$?; [ "${rc}" = 0 ] || return "${rc}"
@@ -70442,8 +70483,8 @@ if o in s:
   load_lease_wait "${max}"; rc=$?; [ "${rc}" = 0 ] || return "${rc}"
   # o bilhete entra DEPOIS' _c_p7inv
   # (p2) o P1 retoma abaixo de HIGH: chega a 16, cai a 13 ⇒ o P1 libera em 13 (o P3 só abaixo de 12, caso d)
-  _c_p1res() { _llset 16.00; ( sleep 1.5; _llset 13.00 ) & local wp=$! a
-    a="$(LLR_ENV='ONION_LOAD_PRIORITY=P1' _llr "$1" wait --max 6)"; wait "${wp}" 2>/dev/null || true; LL_WHY="${a}"
+  _c_p1res() { _llset 16.00; _llseq 13.00; local a
+    a="$(PATH="${d}/bin:${PATH}" LLR_ENV='ONION_LOAD_PRIORITY=P1' _llr "$1" wait --max 6)"; LL_WHY="${a}"
     [ "${a%%|*}" = 0 ] && [[ "${a#*|}" == *"liberou — load 13.00 < 15"* ]]; }
   _llcase "(p2) P1 por ONION_LOAD_PRIORITY retoma em 13 (abaixo de HIGH), sem esperar 12" \
     '[ "${LL_PRIO}" = 1 ] && res="${LL_HIGH}"' ':' _c_p1res
@@ -70452,7 +70493,9 @@ if o in s:
     printf 'classe P1 · pid %s · início %s · pidns %s · desde x · bancada\n' "${sp}" "$(awk '{ print $22 }' "/proc/${sp}/stat")" \
       "$(readlink /proc/self/ns/pid | tr -dc 0-9)" > "${d}/vaga/queue.${sp}"
     a="$(LLR_ENV='ONION_LOAD_PRIORITY=P2' _llr "$1" run --max 2 -- touch "${d}/ran")"; kill "${sp}" 2>/dev/null; wait "${sp}" 2>/dev/null
-    LL_WHY="${a}"; [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ] && [[ "${a#*|}" == *"cedo a vez"*"P1"* ]]; }
+    # a frase do TETO, que sai sempre que o rc 4 vem de ceder; o aviso «cedo a vez» só sai se a 1ª olhada na fila acontece
+    # antes do teto, e sob carga o lease chega a ela já com 2 s gastos (SAC-1128)
+    LL_WHY="${a}"; [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ] && [[ "${a#*|}" == *"TETO ESTOURADO cedendo a vez a P1 "* ]]; }
   _llcase "(p3) P2 cede a vez ao bilhete vivo de um P1, mesmo com vaga livre (rc 4, não roda)" \
     'if out_by="$(_ll_outranked "${d}")"; then' 'if false; then' _c_p3yield
   # (p4) bilhete de dono MORTO não trava a fila: é apagado e o P3 entra
@@ -70511,16 +70554,17 @@ if o in s:
   _llcase "(o) carga baixa (load 3): N=4 e duas tarefas pesadas rodam juntas" \
     'if (k > m) k = m; print k }' 'print 1 }' _c_two
   # (p) carga ALTA: nenhuma nova entra, nem quando uma vaga SE SOLTA durante a espera. A espera pela vaga re-julga a
-  #     carga: aqui ela sobe a 16 enquanto B espera, e o dono solta a vaga; B não pode entrar até o teto.
-  _c_high() { _llset 16.00; rm -f "${d}/ran"; local a b
+  #     carga: aqui ela sobe a 16 enquanto B espera, e o dono solta a vaga; B só pode entrar quando ela cair a 3.
+  _c_high() { _llset 16.00; rm -f "${d}/ran" "${d}/ran2"; local a b
     a="$(_llr "$1" run --max 2 -- touch "${d}/ran")"
     _llset 3.00; _llhold || { LL_WHY="o dono de teste não pegou a vaga"; return 1; }
-    ( sleep 1.5; _llset 16.00; sleep 0.5; : > "${d}/stop" ) &
-    local hp=$!
-    b="$(LLR_ENV='ONION_LOAD_SLOTS_MAX=1' _llr "$1" run --max 6 -- touch "${d}/ran")"
-    wait "${hp}" 2>/dev/null || true; _llunhold; _llset 3.00
+    # a 1ª sondagem do B (ele já passou a carga e espera a VAGA) sobe a carga a 16 e solta a vaga; a 2ª a baixa a 3. O
+    # intacto só entra com load 3; quem não re-julga a carga entra com 16. Sem teto a estourar, a máquina lenta não decide
+    _llseq 16.00 3.00; : > "${d}/free"
+    b="$(PATH="${d}/bin:${PATH}" LLR_ENV='ONION_LOAD_SLOTS_MAX=1' _llr "$1" run --max 60 -- touch "${d}/ran2")"
+    rm -f "${d}/free"; _llunhold; _llset 3.00
     LL_WHY="na chegada ${a} · durante a espera ${b}"
-    [ "${a%%|*}" = 4 ] && [ "${b%%|*}" = 4 ] && [ ! -e "${d}/ran" ]; }
+    [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ] && [ "${b%%|*}" = 0 ] && [ -e "${d}/ran2" ] && [[ "${b#*|}" == *"PEGA (1 de 1: N derivado de load 3.00;"* ]]; }
   _llcase "(p) carga alta: nenhuma nova entra, nem com vaga solta durante a espera" \
     'if _ll_ge "${l}" "${LL_HIGH}" || _ll_psi_busy; then' 'if false; then' _c_high
   # (q) carga MÉDIA: load 10,5 ⇒ N = piso(1,5/2) cai a 1; com a vaga 1 tomada, a 2ª NÃO entra (o N é medido, não fixo)
@@ -70561,8 +70605,9 @@ if o in s:
     LL_WHY="${a}"; [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ] && [[ "${a#*|}" == *"1 donos para 1 vagas"* ]]; }
   _llcase "(u3) dono legítimo na vaga extra (slot.1) segue na conta: com N=1 o 2º passo pesado não entra" \
     'scan=$(( 2 * LL_SLOTS_MAX ))' 'scan="${LL_SLOTS_MAX}"' _c_extra
-  # (v2) holder recém-gravado (menos de 5 s) não se julga morto: o motor antigo grava o holder fora da trava
-  _c_ofresh() { local a; a="$(LLW="$1" _llorph "pid 999999 · pr-finalize · desde $(_llnow)" now)"; LL_WHY="${a}"
+  # (v2) holder recém-gravado (menos de 5 s) não se julga morto: o motor antigo grava o holder fora da trava. O mtime vai
+  #      1 min à frente: com «agora», sob carga o lease o lia já com mais de 5 s e o dava por morto, com razão (SAC-1128)
+  _c_ofresh() { local a; a="$(LLW="$1" _llorph "pid 999999 · pr-finalize · desde $(_llnow)" '+1 minute')"; LL_WHY="${a}"
     [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ]; }
   _llcase "(v2) holder gravado agora com pid morto CONTA (janela do motor antigo, que grava fora da trava)" \
     '[ $(( now - t )) -ge "${LL_STALE_GRACE}" ] || return 1' ': || return 1' _c_ofresh
