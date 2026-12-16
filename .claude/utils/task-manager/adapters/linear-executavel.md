@@ -32,5 +32,7 @@ Nada foi deletado nem arquivado.
 - MEDIDO AO VIVO 2026-10-11 search.query: `issues(filter:{title:{containsIgnoreCase}})` achou SAC-109 e SAC-110 pelo prefixo do título, e SAC-65 por uma palavra do título.
 - MEDIDO AO VIVO 2026-10-11 project.list: `teams` + `projects` devolveram 1 team (SAC) e 6 projetos.
 - MEDIDO AO VIVO 2026-10-11 project.read: por id de projeto devolve o Project com seus teams; pela key `SAC` devolve o team.
+- Recusa por cota (recebida em 2026-11-21 e 2026-12-14): `errors[].message` = «usage limit exceeded» em `issueCreate`. O executável sai rc 1 com `{"ok": false, "reason": "quota"}` no stdout, e o `tm.sh` grava local: [README](../README.md) §Teto do provider.
+- `--id <uuid>` em `item.create` e `comment.add` manda o id escolhido por quem chama (`IssueCreateInput.id`, `CommentCreateInput.id`, schema público lido em 2026-12-16); **não exercitado ao vivo**, só na bancada.
 - Erro HTTP: chave inválida devolve **HTTP 401** e o executável sai rc 1 com a mensagem do Linear (a chave nunca é impressa).
 - **Não exercitado:** `item.delete` — segue `unverified` e fora do executável. Arquivar é o `item.archive` (seção «Arquivar» de [`linear.md`](linear.md)).

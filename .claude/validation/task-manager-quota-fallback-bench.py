@@ -14,6 +14,7 @@ Três partes, no molde das bancadas do task manager: CASOS; CÓPIA LIMPA verde n
 UMA cura e exige que o caso dela reprove. `--demo` imprime uma execução de ponta a ponta e sai.
 Saída: `ok   …` por verde, `FALHA (n):` com `- …`; última linha com as contagens; rc 0 ou 1.
 """
+import concurrent.futures
 import http.server
 import json
 import os
@@ -329,6 +330,17 @@ def c_repo_scope(tm=None):
     need(rc == 0 and out["synced"] == [] and len(w.lin.issues) == 1, f"o sync de outro repo subiu o card deste: {out}")
 
 
+def c_parallel(tm=None):
+    w = World(tm)
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        made = list(pool.map(lambda n: w.run("hierarchy.subtask_create", "SAC-1", "--title", f"Filha {n}"), range(4)))
+        need(all(rc == 0 for rc, _, _ in made) and len({o["identifier"] for _, o, _ in made}) == 4, f"criação em paralelo: {made}")
+        w.lin.cap = 9
+        done = list(pool.map(lambda _: w.run("sync"), range(3)))
+    need(all(rc == 0 for rc, _, _ in done), f"sync em paralelo: {done}")
+    need(sorted(w.titles()[1:]) == [f"Filha {n}" for n in range(4)], f"duplicou ou perdeu: {w.titles()}")
+
+
 CASES = [
     ("local", "cota recusada (HTTP 200 e 400): grava no kg, rc 0, aviso, id local, pasta 0700 fora do repo", c_local),
     ("subtask", "subtarefa de card remoto cai no local, aparece na mãe, e sobe com a mãe e o estado", c_subtask),
@@ -340,6 +352,7 @@ CASES = [
     ("comment", "comentário recusado por cota (entrada padrão) sobe inteiro, sem criar issue", c_comment),
     ("gate", "o portão de busca vale no caminho local e enxerga os pendentes", c_gate),
     ("unrecorded", "sem conseguir gravar no local, o rc é o da recusa, nunca 0", c_not_recorded),
+    ("parallel", "4 criações e 3 syncs ao mesmo tempo: nada se perde, nada duplica", c_parallel),
     ("scope", "o sync de um repo não sobe o pendente de outro", c_repo_scope),
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
@@ -350,6 +363,7 @@ MUTANTS = [
      "        return True\n    except (ValueError, AttributeError):\n        return False", "other"),
     ("limite de requisições vira cota", LI, 'r"^\\s*usage limit exceeded\\W*$"', 'r".*limit exceeded"', "other"),
     ("cota em HTTP 400 ignorada", LI, '{raw[:500]}", reason=_quota_reason(body_errors))', '{raw[:500]}")', "local"),
+    ("sem trava", QF, "fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)", "pass", "parallel"),
     ("pasta aberta", QF, "        os.chmod(self.root, 0o700)\n", "        os.chmod(self.root, 0o755)\n", "local"),
     ("filha sem mãe no sync", QF, '("--parent", parent_remote),', '("--parent", None),', "sync"),
     ("relacionado com id local", QF, '("--description", swap_refs(local, card.get("description")))',

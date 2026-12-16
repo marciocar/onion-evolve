@@ -187,6 +187,8 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
      de card ainda aberto;
    - se um backup falha, nada é arquivado na rodada.
 
+   Depois de abrir espaço, rode `tm.sh sync` (SAC-1294): sobe o que a recusa por cota deixou no kg local; rc 3 = sem espaço ainda.
+
    Sem a flag, a seção «Teto de ativos do Linear» é dry-run: diz quantos ativos há e o que arquivaria. No `--quiet`,
    «nada a fazer» cala. Cache de 10 min; `--no-backlog` desliga a seção.
 
