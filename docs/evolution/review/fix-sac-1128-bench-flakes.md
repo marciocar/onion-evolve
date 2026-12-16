@@ -54,7 +54,8 @@ Passada ainda não feita: o core abre o refutador. O frontmatter fica em `PREENC
 
 No código de a13f2aeb2, uma por vez, pelo lease (passaram/puladas/falharam): `shell_pipefail_robustness` 8/0/0,
 `currency_census` 68/0/0, `kg_gate_ci` 9/0/0, `dissect` 63/0/0, `forge` 10/0/0, `guard_io_classify` 6/0/0,
-`load_lease` 92/0/0, `pr_merge_verified` 498/0/0. Total: 754. O pré-voo completo ainda não rodou.
+`load_lease` 92/0/0, `pr_merge_verified` 498/0/0. Total: 754. Pré-voo em 6dcac5425, no ambiente do
+runner: verde, 803 casos em 10 famílias (as 8 mais `corpus_grep` e `kg_freshness`). A bancada completa é do CI.
 
 ## Limites declarados
 
@@ -69,3 +70,4 @@ No código de a13f2aeb2, uma por vez, pelo lease (passaram/puladas/falharam): `s
 - SAC-1188: o aborto da própria família `corelay` não se reproduziu; quem morria era a `kg_gate_ci`.
 - O ciclo formal abriu depois das curas. As etapas de `refine` a `work` fase 1 documentam o trabalho; não o guiaram.
 - A cura do `kg_gate_ci` foi provada à mão (código antigo aborta em 5 de 5, o novo falha com nome); não há mutante na bancada.
+- Os quatro revisores de branch do `/engineer:pre-pr` não rodaram; a leitura independente é a da passada isolada.
