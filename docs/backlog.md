@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1635 itens abertos** em 203 grafo(s) com aberto (de 264 no escopo) · 192 grupo(s), agrupados por `owner:` (88 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1634 itens abertos** em 204 grafo(s) com aberto (de 265 no escopo) · 193 grupo(s), agrupados por `owner:` (86 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1273,7 +1273,7 @@
 | 14.0 | `D_PODA_INSTRUCTION_BLOAT_MEDIDA` | meta-research-lens-2026-09 | DECISAO PROPOSTA (fio proprio, GATED): medir o que do CLAUDE.md/skills/rules carrega SEMPRE vs sob demanda (InstructionsLoaded hoo |
 | 6.3 | `D_BUSCA_COMO_SDAAL_GATED` | meta-research-lens-2026-09 | DECISAO PROPOSTA (GATED): adapter de busca em .claude/utils/search/ (irmao do task-manager: WebSearch nativo default; MCP Exa/Tavi |
 
-## core — 55 item(ns)
+## core — 53 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -1286,9 +1286,7 @@
 | 13.6 | `Q_CORE_AGENT_CARD_A2A_1_0_1118` | outside-in-primaries-2026-11 | O Agent Card do core declara o protocolo A2A atual e só os esquemas que respondem? |
 | 12.5 | `Q_PF_IDENTITY_ROLE_1123` | persona-fases-2-3-2026-11 | A resolução de identidade e papel: o usuário do chat vira pessoa pelo provedor de identidade da família, e a pessoa vira papel |
 | 12.0 | `Q_HOURLY_DIARY_1214` | hourly-diary-2026-12 | A batida da batuta consegue manter um diário de hora em hora, medido e sem vazamento, que sirva de material de treino depois? |
-| 11.2 | `D_CARD_NODE_LIVES_OUTSIDE_REPO_1216` | rito-task-manager-2026-09 | Todo card tem nó (SAC-1244): o tm.sh cria, junto com o card, um grafo por card FORA do repo, e o --node liga esse nó ao nó do r |
 | 10.0 | `Q_PF_CHAT_SESSION_BRIDGE_1124` | persona-fases-2-3-2026-11 | A ponte entre o serviço do chat e a sessão do adotante: contrato versionado e daemon na mensageria, com a instância rodando com |
-| 9.6 | `C_CARD_NODE_CRITERION_V1` | rito-task-manager-2026-09 | Critério pré-registrado do SAC-1244 (v1): abertos com nó, nós com aresta para fora, duplicados, divergência, custo por card e |
 | 9.6 | `D_TM_LOCAL_FALLBACK_ON_QUOTA_1216` | rito-task-manager-2026-09 | Teto do provider não para o trabalho (SAC-1294): recusa por COTA grava no kg local pelo quota-fallback.py (rc 0, id KG-n) e o tm. |
 | 9.6 | `Q_BATON_PHASE2_MATCH_AND_MEASURE_1112` | forge-baton-2026-11 | fase 2: casar a sessão ociosa com a fila dela (oferta, nunca ordem) e medir por um dia as horas ociosas com fila, antes e depois  |
 | 9.6 | `Q_CBV_MIGRAR_VALIDADOR_V1` | company-brain-vendor-2026-11 | Migrar o validador v1 do core (voice-conduct-check.sh/.py e o esquema em .claude/utils/company-brain/) para o validador vendorizad |
@@ -1617,6 +1615,12 @@
 | 5.4 | `C_TETO_VOCABULARIO_E_LABEL` | projection-ids-2026-10 | TETO declarado: o P7 só conhece os termos derivados do members.yaml e os do client-terms.txt (falha pelo vocabulário: nome não  |
 | 3.6 | `C_TETO_HISTORICO_CITA_A_FORMA_ANTIGA` | projection-ids-2026-10 | TETO declarado: registros históricos citam os ids e o caminho antigos e não resolvem por busca exata; a ponte é o sufixo preser |
 | 3.6 | `C_TETO_P9_PAPEL_DECLARADO_PELO_STAMP` | projection-ids-2026-10 | TETO declarado: o papel vem do stamp, que é dado editável. Stamp falso de adotante no core desliga o default local (o CI segue p |
+
+## push-effective-dest-2026-12 — 1 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 17.0 | `D_DESTINO_EFETIVO_PELA_CONFIG` | push-effective-dest-2026-12 | O destino do push sai da config real do repo, na lib partilhada; a gravação de config e o fetch caem pelo EFEITO (levar à produ |
 
 ## private-repo-cite-2026-11 — 2 item(ns)
 

@@ -16,6 +16,11 @@
 #      `x:main`) ou push NU sentado em main. Main desta casa só muda por merge de PR no forge;
 #      um push de main pela sessão é bypass de PR/CI inteiro (o force já é vetado pelo hook irmão).
 #
+#      Desde 2026-12-16 (SAC-1210) o destino é o EFETIVO, lido da config do repo: remote.*.push, push.default, branch.*.merge,
+#      pushRemote, alias gravado. `git push origin feat` com a feat mapeada para a main também cai.
+#  (d) o 1º passo disso: `git config` que leva o push à produção; e o fetch, pull ou `remote update` que reescreve
+#      refs/remotes/origin/<produção> de outra fonte (`-c remote.x.*`, `--refmap`, URL com `+main:…`, insteadOf).
+#
 # ── O QUE NÃO VETA (fronteira declarada) ─────────────────────────────────────────────────
 #  · O script `ops/pr-merge-verified.sh` (core-only) chama `gh pr merge` POR DENTRO — o hook só vê a string do
 #    modelo, não subprocessos. É exatamente o que se quer: o caminho verificado passa, o nu não.
@@ -153,7 +158,21 @@ fi
 # (b2) `gh repo sync <repo-remoto>` reescreve a branch do HOST (padrão: a main) — a lib só emite esta
 #      linha quando há repo posicional; sem ele o sync é do clone local
 grep -qE '^gh repo sync --remote [^[:space:]]+ --branch main([[:space:]]|$)' <<< "$inv" && deny "'gh repo sync' na main do repo remoto negado"
+# (b3) config que leva o push à produção, e fetch ou config que reescreve origin/<produção> (SAC-1210, 2026-12-16). O primeiro
+#      passo de um push em dois passos: a config é gravada numa chamada e o push sem refspec vem na outra. A lib julga pelo
+#      EFEITO na config real do repo, não pela chave: `remote.origin.push feat:feat` e `push.default current` passam.
+deny_ref() {
+  [ "$ADVISE" = 1 ] && advise "$1"
+  echo "GUARDA-PRETOOLUSE$([ "$ADOPTER" = 1 ] && printf ' (adotante)'): $1. Negado. $2 Se for deliberado, o maestro roda fora da sessão." >&2
+  exit 2
+}
+w=$(sed -n 's/^__ONION_CFGWRITE__ //p' <<< "$inv" | head -n 1)
+[ -n "$w" ] && deny_ref "$w" "Publique a branch dizendo o destino: git push -u origin <branch>:<branch>; a produção só muda por merge de PR verificado."
+w=$(sed -n 's/^__ONION_FETCHFORGE__ //p' <<< "$inv" | head -n 1)
+[ -n "$w" ] && deny_ref "fetch que reescreve a referência da produção (refs/remotes/origin/…), de onde o registro e as travas leem: $w" "Atualize pela fonte dela: git fetch origin. Para ler outro remoto, traga para o nome dele (refs/remotes/<remoto>/…)."
 # (c) git push não-force com alvo main
+why=$(sed -n 's/^__ONION_PUSHWHY__ //p' <<< "$inv" | head -n 1)
+[ -n "$why" ] && why="; ${why}; para publicar a branch de trabalho, diga o destino: git push origin <branch>:<branch>"
 push_lines=$(printf '%s\n' "$inv" | grep -E '^git[[:space:]]+push([[:space:]]|$)')
 [ -z "$push_lines" ] && exit 0
 while IFS= read -r line; do
@@ -161,7 +180,7 @@ while IFS= read -r line; do
   # refspec explícito: `main` como token final, `HEAD:main`, `algo:main`, `refs/heads/main` — `main` é o
   # NOME do ramo protegido: a lib converte nele o ramo de produção resolvido (paridade com o protect-main)
   if grep -qE '([[:space:]]|:)(refs/heads/)?main([[:space:]]|$)' <<< "$line"; then
-    deny "'git push' com alvo MAIN negado ($line)"
+    deny "'git push' com alvo MAIN negado ($line${why})"
   fi
   # push NU (só flags) sentado em main
   # (`--tags` sem refspec empurra SÓ as tags, e a linha canônica já o diz: a branch não vai — medido, 2026-11-06)

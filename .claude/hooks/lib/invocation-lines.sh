@@ -69,6 +69,12 @@
 # depois de `gh pr merge` segue vetando). Teto de 256 chamadas emuladas por comando. Não emula: `shift`/`set --`
 # (fecha se o texto tem a forma guardada), `$(…)` dentro do corpo (julgado só na definição), `getopts`, e laço
 # sobre os argumentos fora de função.
+# DESTINO PELA CONFIG (SAC-1210, 2026-12-16): o push sem refspec ou só com a origem, a gravação de config e o fetch se julgam pela
+# config real do repo (bloco «O DESTINO EFETIVO»). O critério é a PROVA: config que não se lê (git ausente, erro, teto de tempo),
+# remoto, refspec ou opção que o juiz não resolve, e config gravada na mesma string recusam, com a causa; no fetch, só passa para
+# `origin/X` o `refs/heads/X` do próprio origin. Limites, por classe: o que um comando ANTERIOR já mudou na identidade do origin ou no
+# transporte, o que só se conhece em runtime sem nada literal que o denuncie, e a escrita de ref que não é push nem fetch. O
+# inventário fica nos cards do SAC-1210.
 # RAMO DE PRODUÇÃO (2026-10-12): `main` sempre, mais `gitflow.branch.master` OU a branch padrão LOCAL dos
 # remotos (`refs/remotes/*/HEAD`), ou `master` sem fonte nenhuma. Não vê: `origin/HEAD` defasado do host
 # (`git remote set-head origin -a` o atualiza), produção com outro nome sem nenhuma das fontes, e o padrão
@@ -170,13 +176,12 @@ onion_invocation_lines() {
   ONION_ROOT="$root" ONION_CWD="${ONION_CWD:-$PWD}" python3 -I /dev/fd/4 3<<<"$cmd" 4<<'ONION_TOKENIZER_PY' 2>/dev/null \
     || { grep -qE 'mergePullRequest|(^|[^[:alnum:]_])gh([^[:alnum:]_][^;&|]*)?[^[:alnum:]_](merge|api)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])git([^[:alnum:]_][^;&|]*)?[^[:alnum:]_]push([^[:alnum:]_]|$)' <<< "$cmd" \
          && printf '__ONION_UNANALYZABLE__ merge=1 main=1 :: %s%s\n' "$(printf '%s' "$cmd" | tr '\n' ' ' | cut -c1-400)" "$(grep -qE '(^|[^[:alnum:]_])push([^[:alnum:]_]|$)' <<< "$cmd" && printf ' [push]')"; }
-import os, re, shlex, subprocess, sys, codecs
+import fnmatch, os, re, shlex, subprocess, sys, codecs
 
 ROOT = os.environ.get("ONION_ROOT", "")
 # o diretório ONDE o comando roda (campo `cwd` do JSON do hook). A raiz (`CLAUDE_PROJECT_DIR`) só dá a
 # IDENTIDADE do projeto: numa worktree de agente ela está noutra branch (Elenxo, 2ª passada, B2).
 JCWD = os.path.realpath(os.environ.get("ONION_CWD") or os.getcwd())
-CONFIG_TAINT = [False]           # `git config remote.*/push.*` na própria string: o push seguinte não se prova
 SUBST = "__ONION_SUBST__"
 PSUBST = "__ONION_PSUBST__"     # `<(…)`/`>(…)` — distinto de `$(…)` (falso positivo de 2026-10-05)
 PSUBST_TEXTS = []
@@ -184,6 +189,10 @@ OUT = []
 ASSIGN = {}                      # atribuições literais vistas na própria string
 TAINTED = set()                  # variáveis cujo valor é uma substituição que calcula a branch PADRÃO
 SUBST_DEFAULT = "__ONION_SUBST__D"   # marcador da substituição que calcula a branch PADRÃO (que é a main)
+SUBST_TOP = "__ONION_SUBST__@TOP@"    # `$(git rev-parse --show-toplevel)`: resolve-se no diretório julgado (SAC-1210)
+SUBST_CUR = "__ONION_SUBST__@CUR@"    # `$(git branch --show-current)` e `$(git rev-parse --abbrev-ref HEAD)`: idem
+TOP_RE = re.compile(r"^\s*git\s+rev-parse\s+--show-toplevel\s*(2>\s*/dev/null\s*)?$")
+CUR_RE = re.compile(r"^\s*git\s+(branch\s+--show-current|rev-parse\s+--abbrev-ref\s+(HEAD|@))\s*(2>\s*/dev/null\s*)?$")
 UNKNOWN = "__ONION_UNKNOWN_DIR__"    # `cd` que o analisador não segue: diretório DESCONHECIDO, nunca isento
 CHDIR_KEY = "__ONION_CHDIR__"        # chave do `env` de prefixo com os `env -C D` da linha, na ordem (não é nome de variável)
 LAST_CFG = [{}]                  # config de `-c` do último git analisado (decide a isenção pelo destino)
@@ -248,18 +257,36 @@ class Unanalyzable(Exception):
 _GIT_CACHE = {}
 
 
-def _git(args, cwd=None):
-    """git com CACHE: a mesma pergunta se repetia até 22 vezes num `git push` nu (Elenxo, 3ª passada)."""
-    if UNKNOWN in args:
-        return ""
+WT_NEW = {}                      # worktree que a própria string cria: caminho → (repositório, branch)
+
+
+def new_worktree(path):
+    """A worktree criada na string que contém `path`, ou None. Ela ainda não existe no disco: lê-se o repositório dela."""
+    for w in WT_NEW:
+        if path and (path == w or path.startswith(w + "/")):
+            return w
+    return None
+
+
+def run_git(args, cwd=None):
+    """-> (rc, saída, causa). rc None = o git não respondeu (ausente, teto de 5 s). Byte que não é UTF-8 se lê como está:
+    a decodificação estrita levantava exceção e a leitura que FALHOU virava leitura VAZIA (SAC-1210, refutador)."""
+    if WT_NEW and len(args) > 1 and args[0] == "-C" and new_worktree(args[1]):
+        args = ["-C", WT_NEW[new_worktree(args[1])][0]] + args[2:]
     key = (tuple(args), cwd)
     if key not in _GIT_CACHE:
         try:
-            _GIT_CACHE[key] = subprocess.run(["git"] + args, cwd=cwd, capture_output=True, text=True,
-                                             timeout=5).stdout.strip()
-        except Exception:
-            _GIT_CACHE[key] = ""
+            r = subprocess.run(["git"] + args, cwd=cwd, capture_output=True, timeout=5)
+            _GIT_CACHE[key] = (r.returncode, r.stdout.decode("utf-8", "surrogateescape"),
+                               " ".join(r.stderr.decode("utf-8", "replace").split())[:160])
+        except Exception as e:
+            _GIT_CACHE[key] = (None, "", "o git passou de 5 s" if isinstance(e, subprocess.TimeoutExpired) else type(e).__name__)
     return _GIT_CACHE[key]
+
+
+def _git(args, cwd=None):
+    """git com CACHE: a mesma pergunta se repetia até 22 vezes num `git push` nu (Elenxo, 3ª passada)."""
+    return "" if UNKNOWN in args else run_git(args, cwd)[1].strip()
 
 
 def _slug(url):
@@ -298,7 +325,10 @@ def same_project(path):
 def current_branch(path):
     if path == UNKNOWN:
         return "__UNKNOWN__"
-    return _git(["-C", path or JCWD, "branch", "--show-current"])
+    if new_worktree(path):
+        return WT_NEW[new_worktree(path)][1]
+    rc, out, _ = run_git(["-C", path or JCWD, "branch", "--show-current"])
+    return "__UNKNOWN__" if rc is None else out.strip()    # o git que não respondeu não diz que a branch é outra
 
 
 _PROT = {}
@@ -318,7 +348,7 @@ def protected_branches(path):
     if base not in _PROT:
         s, resolved = {"main"}, False
         for key in ("gitflow.branch.master", "gitflow.branch.main"):
-            v = re.sub(r"^refs/heads/", "", _git(["-C", base, "config", "--get", key]))
+            v = re.sub(r"^refs/heads/", "", (repo_cfg(base).get(key) or [""])[-1])
             if v:
                 s.add(v); resolved = True
         # o gitflow NOMEIA a produção e tem precedência: a branch padrão do remoto num gitflow costuma ser a
@@ -605,6 +635,55 @@ def scan_close(text, i):
     raise Unanalyzable("$( sem fechar")
 
 
+def subst_marker(inner):
+    if DEFAULT_RE.search(inner):
+        return SUBST_DEFAULT
+    return SUBST_TOP if TOP_RE.match(inner) else SUBST_CUR if CUR_RE.match(inner) else SUBST
+
+
+# O que o juiz sabe resolver a MAIS que a atribuição literal (`Q=$R/x`, `B=$(git branch --show-current)`) vale só para o push e o
+# fetch: as outras guardas têm a própria leitura disso e seguem vendo o que sempre viram.
+SOFT = {}                        # variável → valor
+SPLIT_VALS = set()               # palavra que veio de `$X` sem mais nada e cujo valor tem espaço: o bash a parte
+
+
+def assign(name, value):
+    """Atribuição da própria string: a literal vai para ASSIGN; a que só o juiz do push resolve, para SOFT."""
+    ASSIGN.pop(name, None); SOFT.pop(name, None)
+    if not DYNAMIC.search(value):
+        ASSIGN[name] = value
+    else:
+        v = soften([resolve(value)])[0]
+        if not DYNAMIC.search(v):
+            SOFT[name] = v
+    (TAINTED.add if SUBST_DEFAULT in value else TAINTED.discard)(name)
+
+
+def soften(words):
+    return settle_markers([re.sub(r"\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)", lambda m: SOFT.get(m.group(1) or m.group(2), m.group(0)), w)
+                           for w in words])
+
+
+def settle_markers(words):
+    """Troca pelo valor real a substituição que o juiz sabe responder. Sem diretório conhecido, ou com a branch mexida na
+    própria string, o marcador fica: segue dinâmico."""
+    if not any("@TOP@" in w or "@CUR@" in w for w in words):
+        return words
+    at = CD_LIT[0] if CWD[-1] == UNKNOWN else (CWD[-1] or JCWD)
+    if not at:
+        return words
+    top = _git(["-C", at, "rev-parse", "--show-toplevel"])
+    cur = "" if SIMCUR.get(repo_key(at)) or repo_key(at) in TOUCHED else current_branch(at)
+    out = []
+    for w in words:
+        if top:
+            w = w.replace(SUBST_TOP, top)
+        if cur and cur != "__UNKNOWN__":
+            w = w.replace(SUBST_CUR, cur)
+        out.append(w)
+    return out
+
+
 def extract_substitutions(text):
     inner, out, i, n, quote = [], [], 0, len(text), None
     while i < n:
@@ -628,7 +707,7 @@ def extract_substitutions(text):
             # o marcador entra SEM espaços: `pulls/$(echo 12)/merge` continua UMA palavra (com espaços o
             # caminho se partia e o merge escapava — Elenxo); `<(…)` vira palavra própria
             if text[i] == "$":
-                out.append(SUBST_DEFAULT if DEFAULT_RE.search(text[i + 2:j - 1]) else SUBST)
+                out.append(subst_marker(text[i + 2:j - 1]))
             else:
                 PSUBST_TEXTS.append(text[i + 2:j - 1]); out.append(" " + PSUBST + " ")
             i = j; continue
@@ -636,7 +715,7 @@ def extract_substitutions(text):
             j = text.find("`", i + 1)
             if j < 0:
                 raise Unanalyzable("crase sem fechar")
-            inner.append(text[i + 1:j]); out.append(SUBST_DEFAULT if DEFAULT_RE.search(text[i + 1:j]) else SUBST)
+            inner.append(text[i + 1:j]); out.append(subst_marker(text[i + 1:j]))
             i = j + 1; continue
         out.append(c); i += 1
     return "".join(out), inner
@@ -868,31 +947,496 @@ PUSH_CFG = re.compile(r"^(remote\.[^=]*\.(push|mirror|pushurl|url)|push\.default
                       r"url\.[^=]*\.(pushinsteadof|insteadof))(=|$)", re.I)
 
 
-def push_dsts_without_spec(where, remote, cfg, tags_only=False):
-    """Destino de um push SEM refspec. O git consulta a config: `remote.<r>.push`/`mirror` e
-    `push.default=upstream|matching` podem mandar a branch para a main (Elenxo, 2ª passada, B8).
+# ── O DESTINO EFETIVO PELA CONFIG DO GIT (SAC-1210, 2026-12-16) ─────────────────────────────────────────────────────
+# Medido no git 2.43 com remoto bare: com `remote.origin.push=refs/heads/feat:refs/heads/main` (ou `push.default=upstream` e
+# `branch.feat.merge=refs/heads/main`) não só `git push`, mas também `git push origin feat` escreve na MAIN: o refspec só
+# com a origem passa pelo mapa da config. `git push origin HEAD` e `feat:feat` não passam. E o remoto do push nu é o
+# `branch.<b>.pushRemote`, o `remote.pushDefault`, o `branch.<b>.remote` ou o único remoto, não sempre o `origin`.
+# O juiz lê a config REAL do repo onde o comando roda, com o `-c` e o `git config` literal da própria string por cima, e
+# julga o destino. Nada vai à rede: `git push --dry-run` conecta no remoto e roda o pre-push.
+STR_CFG = {}                     # chave → valores gravados por `git config` na própria string (contam JUNTO com a config real)
+SIMCUR = {}                      # repositório → branch que um checkout/switch da própria string deixou
+TOUCHED = set()                  # repositórios cuja branch ou upstream a própria string mudou
+ALIAS_SEEN = set()
+STR_ALIAS = {}                   # `git config alias.x …` da própria string: chave → valores
+CD_LIT = [None]                  # alvo literal do último `cd` condicional: é onde o git seguinte roda se o `cd` deu certo
+INJ_CFG = re.compile(r"(^|[\s'\"])(remote|push|branch|url|include|includeif)\.", re.I)
+GIT_KNOWN = frozenset(("add am apply archive bisect blame branch bundle cat-file check-ignore checkout cherry cherry-pick clean "
+                       "clone commit commit-tree config count-objects describe diff diff-tree fetch for-each-ref format-patch "
+                       "fsck gc grep hash-object help init log ls-files ls-remote ls-tree merge merge-base merge-tree mv notes "
+                       "pull push range-diff read-tree rebase reflog remote reset restore rev-list rev-parse revert rm "
+                       "send-pack shortlog show show-ref stash status submodule subtree switch symbolic-ref tag update-index "
+                       "update-ref var version worktree write-tree").split())
+_CFG_ALL = {}
+
+
+_CFG_FAIL = {}                   # base → causa da leitura que FALHOU (≠ config vazia)
+_CFG_FILES = {}                  # base → arquivos de onde a config veio (o repo, o global, os incluídos)
+
+
+def repo_cfg(base):
+    """Toda a config do repo numa leitura só: chave em minúsculas → lista de valores, na ordem do git. Três estados: leu,
+    vazia e FALHOU (`_CFG_FAIL`): quem julga push ou fetch recusa a que falhou, nunca a trata como vazia."""
+    if base not in _CFG_ALL:
+        d, files = {}, set()
+        if base != UNKNOWN:
+            rc, out, err = run_git(["-C", base, "config", "--list", "-z", "--show-origin", "--includes"])
+            if rc != 0:
+                _CFG_FAIL[base] = err or "rc %s" % rc
+            parts = out.split("\0")
+            for origin, item in zip(parts[0::2], parts[1::2]):
+                if origin.startswith("file:"):
+                    files.add(os.path.realpath(os.path.join(base, origin[5:])))
+                k, sep, v = item.partition("\n")
+                if k:
+                    d.setdefault(k.strip().lower(), []).append(v if sep else "true")
+        _CFG_ALL[base], _CFG_FILES[base] = d, files
+    return _CFG_ALL[base]
+
+
+# O que a PRÓPRIA string grava na config antes do push: o disco ainda mostra a config velha, e o juiz não a prova.
+CFG_WRITES = []                  # (repositório ou None = vale para todos, opaca?, descrição)
+FILE_TOUCH = []                  # (diretório, palavra, comando) de quem pode escrever em arquivo
+CFG_PATH = re.compile(r"(\.git/([^\s'\"]*/)?(config|config\.worktree|remotes/[^\s'\"]+|branches/[^\s'\"]+)|\.gitconfig|/git/config)(?![\w.-])")
+FILE_READERS = TEXT_SINKS - {"tee", "sed"} | {"git", "gh", "ls", "stat", "file", "cmp", "find", "realpath", "readlink", "md5sum", "sha256sum",
+                                              "more", "cd", "[[", "bat", "du"}
+DIR_WRITERS = {"cp", "mv", "install", "rsync", "ln", "tar", "unzip"}
+
+
+def common_dir(where):
+    return os.path.realpath(_git(["-C", where or JCWD, "rev-parse", "--path-format=absolute", "--git-common-dir"]) or where or JCWD)
+
+
+def note_file_touch(raw_words):
+    """Guarda o que um comando pode ter ESCRITO: alvo de redirecionamento, e as palavras de quem não é só leitor."""
+    at, k = CWD[-1] or JCWD, 0
+    while k < len(raw_words):
+        m = REDIR.match(raw_words[k])
+        if m and m.group(2) != "<":
+            t = m.group(3) or (raw_words[k + 1] if k + 1 < len(raw_words) else "")
+            if t and t != "/dev/null":
+                FILE_TOUCH.append((at, t, ">"))
+            k += 1 if m.group(3) else 2; continue
+        k += 1
+    rw = [w for w in raw_words if w not in KEYWORDS and not re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w)]
+    base = os.path.basename(rw[0]) if rw else ""
+    if rw and (base not in FILE_READERS or base == "sed" and any(w.startswith(("-i", "--in-place")) for w in rw)):
+        FILE_TOUCH.extend((at, w, base) for w in rw[1:] if not w.startswith("-") and len(w) < 4096)
+
+
+def config_written(where, opaque_only=False):
+    """-> o que, nesta string, gravou a config do repositório `where` antes deste comando; "" quando nada."""
+    if CFG_WRITES:
+        here = None if where == UNKNOWN else common_dir(where)
+        for key, opaque, desc in CFG_WRITES:
+            if (opaque or not opaque_only) and (key is None or here is None or key == here):
+                return desc
+    if FILE_TOUCH:
+        files = _CFG_FILES.get(where or JCWD, set())
+        dirs = {os.path.dirname(f) for f in files}
+        for at, w, base in FILE_TOUCH:
+            if CFG_PATH.search(w):
+                return "%s em %s" % (base, w[:80])
+            if DYNAMIC.search(w) or at == UNKNOWN and not os.path.isabs(w):
+                continue
+            p = os.path.realpath(os.path.join(at, os.path.expanduser(w)))
+            if p in files or (base in DIR_WRITERS and p in dirs):
+                return "%s em %s" % (base, w[:80])
+    return ""
+
+
+def legacy_remote(name, where):
+    """O remoto mora em `.git/remotes/<r>` ou `.git/branches/<r>` (formato antigo, com `Push:` e `Pull:` próprios)?"""
+    if not name or DYNAMIC.search(name) or where == UNKNOWN or name.startswith(("/", ".", "~")) or ":" in name:
+        return False
+    return any(os.path.isfile(os.path.join(common_dir(where), d, name)) for d in ("remotes", "branches"))
+
+
+class PushCfg:
+    """A config que vale para UM comando: `.all` soma o arquivo, o `-c` e o `git config` da string; `.one` é o último valor
+    do arquivo ou do `-c`, mais os da string (que podem ter falhado: contam os dois lados)."""
+    def __init__(self, where, inline):
+        self.base, self.inline = where or JCWD, inline
+        self.file = repo_cfg(self.base)
+        self.fail = _CFG_FAIL.get(self.base, "")
+
+    def all(self, key):
+        key = key.lower()
+        return self.file.get(key, []) + [v for k, v in self.inline if k == key] + STR_CFG.get(key, [])
+
+    def one(self, key):
+        key = key.lower()
+        v = (self.file.get(key, []) + [v for k, v in self.inline if k == key])[-1:]
+        return v + STR_CFG.get(key, [])
+
+    def remotes(self):
+        ks = list(self.file) + [k for k, _ in self.inline] + list(STR_CFG)
+        return sorted({m.group(1) for m in (re.match(r"^remote\.(.+)\.(url|fetch|push|pushurl)$", k) for k in ks) if m})
+
+    def groups(self, names):
+        """Os nomes mais os membros do grupo (`remotes.<grupo>`), quando o nome é de um."""
+        return [m for n in names for m in [n] + [x for v in self.all("remotes.%s" % n) for x in v.split()]]
+
+    def default_remote(self, cur, push=True):
+        keys = (["branch.%s.pushremote" % cur] if cur and push else []) + (["remote.pushdefault"] if push else []) + \
+               (["branch.%s.remote" % cur] if cur else [])
+        for key in keys:
+            if self.one(key):
+                return self.one(key)
+        rs = self.remotes()
+        return rs if len(rs) == 1 else ["origin"]
+
+    def upstream_mode(self):
+        return any(v.lower() in ("upstream", "tracking") for v in self.one("push.default"))
+
+
+def cfg_true(vals):
+    return any((v or "").lower() in ("true", "1", "yes", "on") for v in vals)
+
+
+def short_head(ref):
+    return re.sub(r"^(refs/)?heads/", "", ref.lstrip("+"))
+
+
+def repo_key(where):
+    return where if where == UNKNOWN else os.path.realpath(where or JCWD)
+
+
+def branches_now(where):
+    """As branches em que o repo PODE estar quando o comando roda: a do disco e a que a própria string deixou."""
+    out = [current_branch(where)]
+    sim = SIMCUR.get(repo_key(where))
+    return out + ([sim] if sim and sim not in out else [])
+
+
+def own_checkout(path):
+    """`path` está no MESMO repositório em disco que a raiz (worktrees inclusive)? Clone descartável não conta: a ref que
+    as travas leem é a deste repo, e refazer origin/main num clone do mktemp é a rotina dos refutadores (corpus, 16/12)."""
+    a, b = (_git(["-C", d, "rev-parse", "--path-format=absolute", "--git-common-dir"]) if d else "" for d in (path, ROOT))
+    return bool(a) and bool(b) and os.path.realpath(a) == os.path.realpath(b)
+
+
+def is_protected(name, where):
+    name = short_head(name).lower()
+    return name in {p.lower() for p in protected_branches(where)}
+
+
+def mapped_dsts(src, remotes, pc, where):
+    """Destinos que a CONFIG dá a um refspec só com a origem (`git push origin feat`); [] quando ela não o muda."""
+    name, out = short_head(src), []
+    if DYNAMIC.search(src):
+        return out                                         # refspec que não se lê já é recusado por quem chama
+    for r in remotes:
+        for spec in pc.all("remote.%s.push" % r):
+            left, sep, right = spec.lstrip("+").partition(":")
+            if not sep or not left:
+                continue
+            left, right = short_head(left), short_head(right)
+            if "*" in left:
+                pre, _, suf = left.partition("*")
+                if name.startswith(pre) and name.endswith(suf):
+                    out.append(right.replace("*", name[len(pre):len(name) - len(suf)]))
+            elif left == name:
+                out.append(right)
+    if pc.upstream_mode():
+        out += [short_head(v) for v in pc.one("branch.%s.merge" % name)]
+        if repo_key(where) in TOUCHED:
+            out.append("main")                             # `switch -c x origin/main` grava o upstream no mesmo comando
+    return out
+
+
+def push_dsts_without_spec(where, pc, tags_only=False):
+    """Destino de um push SEM refspec e sem `remote.<r>.push`: decide o `push.default`.
     `tags_only` (`git push [<remoto>] --tags`, 2026-11-06): o git empurra SÓ refs/tags, e a branch atual não vai
     junto — medido com git 2.43.0 em remoto bare, nos modos simple, current e upstream. A 1ª redação herdava a
     branch atual e, sentada na main, vetava o push de tags (e no adotante, onde o aviso virou veto, travava).
     O `matching` não foi medido e segue fechado; o espelho também."""
-    base = where or JCWD
-    name = remote or "origin"
-    def get(key):
-        return cfg.get(key.lower()) if key.lower() in cfg else _git(["-C", base, "config", "--get", key])
-    if get("remote.%s.mirror" % name) in ("true", "1", "yes", "on"):
-        return ["main"]
-    cur = current_branch(base)
-    if cur == "__UNKNOWN__":
-        return ["__DYNAMIC__"]
-    mode = (get("push.default") or "simple").lower()
-    if mode == "matching":
+    if any(v.lower() == "matching" for v in pc.one("push.default")):
         return ["main"]
     if tags_only:
         return []
-    if mode in ("upstream", "tracking") and cur:
-        up = get("branch.%s.merge" % cur)
-        return [re.sub(r"^refs/heads/", "", up) if up else cur]
-    return [cur or "__HEAD__"]
+    out = []
+    for cur in branches_now(where):
+        if cur == "__UNKNOWN__":
+            out.append("main"); continue                   # nem a branch nem a config se leem: fechado, com o porquê
+        if pc.upstream_mode() and cur:
+            if repo_key(where) in TOUCHED:
+                out.append("main")
+            out += [short_head(v) for v in pc.one("branch.%s.merge" % cur)] or [cur]
+        else:
+            out.append(cur or "__HEAD__")
+    return out
+
+
+def env_injects_cfg(env):
+    """O ambiente da própria linha (ou atribuído na string) troca a config de remoto, push, branch ou url?"""
+    vals = dict(ASSIGN); vals.update(env or {})
+    for k, v in vals.items():
+        if (k == "GIT_CONFIG_PARAMETERS" or k.startswith("GIT_CONFIG_KEY_")) and (DYNAMIC.search(v) or INJ_CFG.search(v)):
+            return True
+        if k in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM") and v not in ("/dev/null", ""):
+            return True
+        if k in ("HOME", "XDG_CONFIG_HOME", "GIT_COMMON_DIR") and v != os.environ.get(k):
+            return True                                    # outro HOME é outra config global
+    return False
+
+
+def config_write(rest):
+    """`git config …` que GRAVA → (chave, valor); None em leitura, remoção e edição."""
+    pos, k = [], 1
+    while k < len(rest):
+        a = rest[k]
+        if a in ("-f", "--file", "--blob", "--type", "--default", "--comment", "--value", "--url"):
+            k += 2; continue
+        if a.startswith("--get") or a.startswith("--unset") or a in ("-l", "--list", "-e", "--edit", "--remove-section", "--rename-section"):
+            return None
+        if not a.startswith("-") or pos:
+            pos.append(a)
+        k += 1
+    if pos[:1] == ["set"]:
+        pos = pos[1:]
+    elif pos[:1] and pos[0] in ("get", "list", "unset", "edit", "remove-section", "rename-section"):
+        return None
+    return (pos[0].lower(), pos[1]) if len(pos) >= 2 else None
+
+
+def config_write_refusal(key, val, pc, where):
+    """-> por que gravar `key=val` leva um push à produção ou um fetch a reescrever origin/<produção>; "" quando não leva."""
+    dyn = bool(DYNAMIC.search(val))
+    m = re.match(r"^remote\.(.+)\.(push|mirror|fetch)$", key)
+    if m and m.group(2) == "mirror":
+        return "todo push a esse remoto vira espelho e reescreve a produção" if dyn or cfg_true([val]) else ""
+    if m and m.group(2) == "push":
+        left, sep, right = val.lstrip("+").partition(":")
+        dst = short_head(right if sep else left)
+        if dyn or not dst or any(fnmatch.fnmatchcase(p.lower(), dst.lower()) for p in protected_branches(where)):
+            return "o push a esse remoto passa a escrever no ramo de produção (%s)" % val
+        return ""
+    if m:
+        return "o fetch desse remoto passa a reescrever refs/remotes/origin/<produção> de outra fonte (%s)" % val \
+            if spec_forges(val, m.group(1), where) else ""
+    def tracks():
+        return any(is_protected(v, where) and not is_protected(b.group(1), where)
+                   for d in (pc.file, STR_CFG) for k, vs in d.items() for b in [re.match(r"^branch\.(.+)\.merge$", k)] if b for v in vs)
+    if key == "push.default":
+        if dyn or val.lower() == "matching":
+            return "o push sem refspec passa a levar todas as branches de mesmo nome, a de produção inclusive"
+        if val.lower() in ("upstream", "tracking") and tracks():
+            return "há branch de trabalho que acompanha a produção, e com push.default=%s o push dela escreve lá" % val
+    m = re.match(r"^branch\.(.+)\.merge$", key)
+    if m and pc.upstream_mode() and (dyn or is_protected(val, where)) and not is_protected(m.group(1), where):
+        return "com push.default=upstream, o push de %s passa a escrever no ramo de produção" % m.group(1)
+    return ""
+
+
+# ── O FETCH QUE FORJA origin/<produção> (SAC-1210) ──────────────────────────────────────────────────────────────────
+# `refs/remotes/origin/main` é de onde o registro de membros e as catracas leem. O fetch só a escreve honestamente quando
+# traz a MESMA branch do remoto origin, com a URL do arquivo de config. Medidas as formas que a forjavam: outro remoto (por
+# `-c` ou gravado) com refspec para ela, URL ou caminho com `+main:refs/remotes/origin/main`, `--refmap`, `fetch --all` e
+# `remote update` sobre um remoto assim, e `-c url.<x>.insteadOf`.
+ORIGIN_NS = "refs/remotes/origin/"
+
+
+def spec_forges(spec, remote, where):
+    """O refspec pode escrever numa ref de `origin/` sem ser a cópia fiel dela? Prova-se o SEGURO: `refs/heads/X` para
+    `origin/X` do próprio origin. A origem curta (`main`) não serve: do lado de lá uma tag de mesmo nome vence a branch. E
+    `origin/HEAD` é ponteiro: escrever nele escreve na produção."""
+    s = spec.strip().lstrip("+")
+    left, sep, right = s.partition(":")
+    if s.startswith("^") or (sep and not right):
+        return False
+    if not sep:
+        return bool(DYNAMIC.search(s))
+    right = re.sub(r"/{2,}", "/", right)
+    cut = re.search(r"[$`*?\[]|" + SUBST, right)
+    pre = right[:cut.start()] if cut else right
+    if not pre.startswith("refs/"):
+        if cut and DYNAMIC.search(right) and any(x.startswith(pre) for x in ("refs/", "remotes/")):
+            return True                                    # destino só conhecido em runtime
+        root = "refs/" if re.match(r"^(heads|tags|remotes)/", pre) else "refs/heads/"
+        pre, right = root + pre, root + right
+    if not (pre.startswith(ORIGIN_NS) or (cut and ORIGIN_NS.startswith(pre))):
+        # a ref de destino pode ser um ponteiro (`symbolic-ref`) para dentro de origin/
+        return not cut and where != UNKNOWN and _git(["-C", where or JCWD, "symbolic-ref", "-q", right]).startswith(ORIGIN_NS)
+    if remote != "origin":
+        return True
+    name = right[len(ORIGIN_NS):]
+    if not DYNAMIC.search(s) and left == "refs/heads/" + name and name != "HEAD" and pre.startswith(ORIGIN_NS):
+        return False
+    # `refs/pull/*/head` para `origin/pr/*`: a pasta literal prova que nem a produção nem o HEAD estão no alcance
+    folder = pre[len(ORIGIN_NS):].rpartition("/")[0]
+    return not folder or any(p.startswith(folder + "/") for p in protected_branches(where))
+
+
+FETCH_VALUED = ("depth deepen shallow-since shallow-exclude refmap upload-pack jobs negotiation-tip server-option filter "
+                "recurse-submodules-default submodule-prefix strategy strategy-option cleanup").split()
+FETCH_LONG = FETCH_VALUED + (
+    "all append atomic dry-run force keep multiple auto-maintenance auto-gc prune prune-tags quiet verbose tags ipv4 ipv6 unshallow "
+    "update-shallow refetch progress set-upstream show-forced-updates write-fetch-head write-commit-graph porcelain prefetch "
+    "negotiate-only stdin update-head-ok recurse-submodules rebase ff ff-only commit edit squash autostash stat summary log signoff "
+    "verify verify-signatures allow-unrelated-histories gpg-sign").split()
+
+
+def fetch_long_opt(a):
+    """-> (nome sem `--`, valor ou None, exata?). Abreviação única se resolve; a ambígua ou desconhecida volta como veio."""
+    name, eq, val = a[2:].partition("=")
+    val = val if eq else None
+    if name in FETCH_LONG or (name.startswith("no-") and name[3:] in FETCH_LONG):
+        return name, val, True
+    cands = [o for o in FETCH_LONG if o.startswith(name)]
+    return (cands[0] if len(cands) == 1 else name), val, False
+
+
+def alias_value(name, inline, where):
+    """O alias do git com este nome: o do `-c` vence o gravado nesta string, que vence o do arquivo."""
+    key = "alias." + name.lower()
+    for vals in ([v for k, v in inline if k == key], STR_ALIAS.get(key), repo_cfg(where or JCWD).get(key)):
+        if vals:
+            return vals[-1].strip()
+    return ""
+
+
+def git_globals(words):
+    """-> (índice do subcomando, config de `-c` [(chave, valor)], a fonte da config não se lê?)."""
+    i, inline, opaque = 1, [], False
+    while i < len(words):
+        w = words[i]
+        if w == "-c" and i + 1 < len(words):
+            k, sep, v = words[i + 1].partition("=")
+            inline.append((k.lower(), v if sep else "true"))
+            opaque = opaque or bool(DYNAMIC.search(k)) or bool(re.match(r"^include(if)?\.", k, re.I))
+            i += 2; continue
+        if w == "--config-env" or w.startswith("--config-env="):
+            opaque = True
+        if w in ("-C", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source", "--super-prefix"):
+            i += 2; continue
+        if not w.startswith("-"):
+            break
+        i += 1
+    return i, inline, opaque
+
+
+NET_VERBS = ("push", "fetch", "pull", "remote", "send-pack")
+
+
+def settle_verb(words):
+    """O verbo e os argumentos de rede como o bash os entrega: valor literal com espaço se parte (`V="push origin x"; git $V`),
+    e verbo só conhecido em runtime se julga como push, que é o pior que ele pode ser."""
+    soft = soften(words)
+    i = git_globals(soft)[0]
+    if i >= len(soft):
+        return words
+    if soft[i].lower() in GIT_KNOWN and soft[i] not in NET_VERBS:
+        return words                                       # verbo que não é de rede: as outras guardas veem o de sempre
+    words = soft
+    def split(w):
+        return (w.split() or [w]) if w in SPLIT_VALS else [w]
+    head = split(words[i])
+    rest = head[1:] + list(words[i + 1:])
+    if DYNAMIC.search(head[0]) and any(not w.startswith("-") for w in rest):
+        head[0] = "push"                                   # sem argumento literal não há o que julgar
+    if head[0] in NET_VERBS:
+        rest = [p for w in rest for p in split(w)]
+    return list(words[:i]) + [head[0]] + rest
+
+
+def expand_git_alias(words, where):
+    """O comando com o alias do git trocado pelo texto dele (por `-c`, gravado na string ou no arquivo). O de shell (`!cmd`)
+    fica como está: quem chama o analisa como texto."""
+    for _ in range(8):
+        i, inline, _o = git_globals(words)
+        if i >= len(words) or words[i].lower() in GIT_KNOWN:
+            break
+        val = alias_value(words[i], inline, where)
+        if not val or val.startswith("!"):
+            break
+        try:
+            exp = shlex.split(val)
+        except ValueError:
+            exp = val.split()
+        words = list(words[:i]) + exp + list(words[i + 1:])
+    return words
+
+
+def fetch_forgery(words, where, env):
+    """-> por que este fetch/pull/remote update pode reescrever refs/remotes/origin/ de outra fonte; "" quando se PROVA que não."""
+    words = expand_git_alias(words, where)
+    i, inline, opaque = git_globals(words)
+    rest = words[i:]
+    if rest[:1] == ["remote"]:
+        sub = [a for a in rest[1:] if a not in ("-v", "--verbose")]
+        if sub[:1] == ["add"] and any(a.startswith("--mirror") for a in sub) and any(re.match(r"^(--fetch|-[a-z]*f[a-z]*)$", a) for a in sub):
+            return "remote add em espelho com fetch copia toda ref do outro remoto"
+        if sub[:1] != ["update"]:
+            return ""
+        rest, every = ["fetch"], True
+    elif rest[:1] in (["fetch"], ["pull"]):
+        every = False
+    else:
+        return ""
+    pos, refmap, odd, multiple, inj, j = [], None, "", False, opaque or env_injects_cfg(env), 1
+    while j < len(rest):
+        a = rest[j]
+        if a == "--":
+            pos += rest[j + 1:]; break
+        if a.startswith("--"):
+            name, val, exact = fetch_long_opt(a)
+            if not exact:
+                odd = a
+            if name in FETCH_VALUED and val is None:
+                j += 1
+                val = rest[j] if j < len(rest) else ""
+            if name == "all":
+                every = True
+            elif name == "multiple":
+                multiple = True
+            elif name == "stdin":
+                return "o refspec vem da entrada padrão e não se lê aqui"
+            elif name == "refmap":
+                refmap = (refmap or []) + [val]
+            elif name == "upload-pack":
+                inj = True
+        elif a.startswith("-") and len(a) > 1:
+            for n, ch in enumerate(a[1:], 2):
+                if ch in "josX":                           # leva valor: o resto da palavra, ou a palavra seguinte
+                    j += 1 if n == len(a) else 0
+                    break
+                if ch in "Sr":                             # valor opcional, só colado
+                    break
+                if ch not in "aftpPnkuqvm46e":
+                    odd = a
+        else:
+            pos += brace_expand(a)
+        j += 1
+    pc = PushCfg(where, inline)
+    if pc.fail:
+        return "a config do repo não pôde ser lida (%s), e sem ela o destino do fetch não se prova" % pc.fail
+    wrote = config_written(where, opaque_only=True)
+    if wrote:
+        return "a própria linha grava config antes do fetch (%s), e o destino não se prova" % wrote
+    if odd and (pos[1:] or refmap is not None or pos[:1] not in ([], ["origin"])):
+        return "a opção %s está abreviada ou não é conhecida; escreva-a por extenso" % odd
+    inj = inj or any(re.match(r"^(url\.|remote\.origin\.(url|vcs|uploadpack|proxy))", k) for k, _ in inline)
+    explicit = []
+    if every or odd:
+        remotes = sorted(set(pc.remotes()) | set(pos[:1]))
+    elif multiple:
+        remotes = pos
+    else:
+        remotes = pos[:1] or pc.default_remote(current_branch(where), push=False)
+        explicit = pos[1:]
+    for r in pc.groups(remotes):
+        if DYNAMIC.search(r) or re.search(r"[*?\[]", r):
+            return "o remoto %s só se conhece em runtime" % r
+        if not pc.all("remote.%s.url" % r) and legacy_remote(r, where):
+            return "o remoto %s mora num arquivo de formato antigo (.git/remotes ou .git/branches), que não se lê aqui" % r
+        for spec in explicit + (refmap if refmap is not None else pc.all("remote.%s.fetch" % r)):
+            # com a fonte trocada no próprio comando (URL, include, upload-pack), nem o refspec honesto do origin vale
+            if DYNAMIC.search(spec):
+                return "o refspec %s só se conhece em runtime; escreva-o por extenso" % spec
+            if spec_forges(spec, "" if inj else r, where):
+                return "o refspec %s, do remoto %s%s, pode escrever em origin/<produção>" % (spec, r, " com a fonte trocada no próprio comando" if inj else "")
+    return ""
 
 
 def dst_of(s, force):
@@ -906,28 +1450,111 @@ def dst_of(s, force):
     return dst
 
 
+
+
+def only_remote_cfg(cfg, env):
+    """A config dinâmica não pode mudar o DESTINO: só há `GIT_CONFIG_*` que não toca remoto, push, branch nem url."""
+    return set(cfg) <= {"__dyn__"} and not STR_CFG and not env_injects_cfg(env) \
+        and any(k.startswith("GIT_CONFIG") for k in list(env or {}) + list(ASSIGN))
+
+
+def config_reads(rest):
+    """`git config …` que só LÊ."""
+    args = rest[1:]
+    if any(a.startswith("--get") or a in ("-l", "--list") for a in args):
+        return True
+    if any(a in ("-e", "--edit", "--add", "--unset", "--unset-all", "--replace-all", "--remove-section", "--rename-section") for a in args):
+        return False
+    pos, k = [], 0
+    while k < len(args):
+        if args[k] in ("-f", "--file", "--blob", "--type", "--default", "--comment", "--value", "--url"):
+            k += 2; continue
+        if not args[k].startswith("-") or pos:
+            pos.append(args[k])
+        k += 1
+    if pos[:1] and pos[0] in ("get", "list"):
+        return True
+    return len(pos) < 2 and pos[:1] not in (["set"], ["unset"], ["edit"], ["remove-section"], ["rename-section"])
+
+
+def note_config_write(rest, where):
+    """Guarda o `git config` da string para o push seguinte e acusa a gravação que leva à produção."""
+    if config_reads(rest):
+        return
+    kv = config_write(rest)
+    key, val = kv or ("", "")
+    elsewhere = any(a in ("--global", "--system", "-f", "--file") or a.startswith("--file=") or re.match(r"^-f.", a) for a in rest[1:])
+    opaque = not kv or elsewhere or bool(DYNAMIC.search(key)) or bool(re.match(r"^include(if)?\.", key))
+    CFG_WRITES.append((None if elsewhere or where == UNKNOWN else common_dir(where), opaque, "git " + " ".join(rest)[:120]))
+    if not kv:
+        return
+    if key.startswith("alias."):
+        STR_ALIAS.setdefault(key, []).append(val); return
+    if DYNAMIC.search(key) or \
+            not (PUSH_CFG.match(key) or re.match(r"^remote\..+\.(mirror|fetch)$|^remote\.pushdefault$", key)):
+        return
+    why = config_write_refusal(key, val, PushCfg(where, []), where) if same_project(where) else ""
+    STR_CFG.setdefault(key, []).append(val)
+    if why:
+        OUT.append("__ONION_CFGWRITE__ git config %s %s: %s" % (key, " ".join(val.split()), " ".join(why.split())))
+
+
+def note_worktree_add(rest, where):
+    """`git worktree add <dir> …`: o `cd <dir>` seguinte entra nela, com a config deste repositório."""
+    pos, new, k = [], "", 2
+    while k < len(rest):
+        a = rest[k]
+        if a in ("-b", "-B", "--reason", "--orphan") and k + 1 < len(rest):
+            new = rest[k + 1] if a != "--reason" else new
+            k += 2; continue
+        if not a.startswith("-"):
+            pos.append(a)
+        k += 1
+    if not pos or DYNAMIC.search(" ".join(pos + [new])) or where == UNKNOWN or "--detach" in rest:
+        return
+    path = os.path.normpath(os.path.join(where or JCWD, os.path.expanduser(pos[0])))
+    if not os.path.isdir(path):
+        branch = new or (short_head(pos[1]) if len(pos) > 1 else os.path.basename(path))
+        WT_NEW[path] = (where or JCWD, branch)
+
+
+def note_branch_change(rest, where):
+    """Guarda a branch que `checkout`/`switch` da string deixa: o push sem refspec seguinte parte dela."""
+    if rest[0] not in ("checkout", "switch", "branch"):
+        return
+    key, args = repo_key(where), rest[1:]
+    if rest[0] == "branch":
+        if any(a in ("-u", "-t", "-m", "-M") or a.startswith(("--set-upstream", "--track", "--move")) for a in args):
+            TOUCHED.add(key)
+        return
+    if "--" in args:
+        return
+    new = next((args[k + 1] for k, a in enumerate(args[:-1]) if a in ("-b", "-B", "-c", "-C", "--create", "--force-create", "--orphan")), None)
+    pos = [a for a in args if not a.startswith("-")]
+    if new or "-" in args or any(a in ("-t", "--track") or a.startswith("--track=") for a in args):
+        TOUCHED.add(key)                                   # branch nova pode nascer acompanhando a produção; a existente se lê
+    if new or len(pos) == 1 or "-" in args:
+        SIMCUR[key] = new or (pos[0] if pos and "-" not in args else None)
+
+
 def canonical_git(words, where, env=None):
     """-> (linha canônica, remoto, é-push?); a config de `-c` fica em LAST_CFG para a isenção."""
-    i, cfg, dyn_cfg, alias = 1, {}, False, {}
+    i, cfg, dyn_cfg, inline = 1, {}, False, []
+    _n, all_inline, opaque_cfg = git_globals(words)
+    unknown = where == UNKNOWN
+    if unknown and CD_LIT[0]:
+        where = CD_LIT[0]                                  # `a && cd /repo && git push`: lê a config e a branch de lá
     LAST_CFG[0] = cfg
     while i < len(words):
         w = words[i]
         if w == "-c" and i + 1 < len(words):
             kv = words[i + 1]
-            # `git -c alias.c=clean c -fdx` é `git clean -fdx` (fix/deny-field-notes-1124, revisão isolada): o alias
-            # por `-c` se expande aqui. Alias de shell (`=!cmd`) não se prova e segue como estava (limite declarado).
-            # A seção e o nome não têm caixa (`Alias.C` é `alias.c`); o valor se parte como o git o parte (shlex).
-            am = re.match(r"^alias\.([^=]+)=(.*)$", kv, re.S | re.I)
-            if am and not am.group(2).lstrip().startswith("!"):
-                try:
-                    alias[am.group(1).lower()] = shlex.split(am.group(2))
-                except ValueError:
-                    alias[am.group(1).lower()] = am.group(2).split()
-            if PUSH_CFG.match(kv):
+            if PUSH_CFG.match(kv) or re.match(r"^remote\.pushdefault(=|$)", kv, re.I):
                 if DYNAMIC.search(kv):
                     dyn_cfg = True
                 k, _, v = kv.partition("=")
                 cfg[k.lower()] = v if _ else "true"
+                inline.append((k.lower(), v if _ else "true"))
             i += 2; continue
         if w == "-C" and i + 1 < len(words):
             i += 2; continue
@@ -943,20 +1570,40 @@ def canonical_git(words, where, env=None):
             i += 1; continue
         break
     rest = words[i:]
-    # alias de alias (`-c alias.d=c -c alias.c=clean d`) se expande também; o teto corta o laço (`alias.a=a`)
-    for _ in range(8):
-        if not (rest and rest[0].lower() in alias and alias[rest[0].lower()]):
-            break
-        rest = alias[rest[0].lower()] + rest[1:]
     if not rest:
         return None, None, False
-    if env and any(k.startswith("GIT_CONFIG") for k in env):
+    if rest[0].lower() not in GIT_KNOWN and re.match(r"^[A-Za-z][A-Za-z0-9-]*$", rest[0]):
+        # alias por `-c` (`git -c alias.c=clean c -fdx` é `git clean -fdx`; a seção e o nome não têm caixa, o valor se parte
+        # como o git o parte, e alias de alias se expande) e alias GRAVADO na config (SAC-1210): o que já está no arquivo
+        # rodava como verbo desconhecido. O de shell (`!cmd`) se analisa como texto; o teto corta o alias que se chama
+        val = alias_value(rest[0], all_inline, where)
+        if not val and (opaque_cfg or config_written(where, opaque_only=True)):
+            OUT.append("__ONION_UNANALYZABLE__ merge=0 main=1 :: verbo do git que pode vir de config que não se lê aqui [push]: " + " ".join(words)[:300])
+        if val.startswith("!"):
+            text = val[1:] + " " + " ".join(shlex.quote(w) for w in rest[1:])
+            if text not in ALIAS_SEEN and (relevant([text]) or re.search(r"\bgit\b", text)):
+                ALIAS_SEEN.add(text)
+                CWD.append(where or CWD[-1])               # o alias de shell roda no repositório do `-C`
+                try:
+                    scoped(text, 2)
+                finally:
+                    CWD.pop()
+        elif val and rest[0].lower() not in ALIAS_SEEN:
+            ALIAS_SEEN.add(rest[0].lower())
+            try:
+                exp = shlex.split(val)
+            except ValueError:
+                exp = val.split()
+            try:
+                return canonical_git(words[:i] + exp + rest[1:], where, env)
+            finally:
+                ALIAS_SEEN.discard(rest[0].lower())
+    if (env and any(k.startswith("GIT_CONFIG") for k in env)) or env_injects_cfg(env):
         dyn_cfg = True
     if dyn_cfg:
         cfg["__dyn__"] = "1"
     if rest[0] == "config":
-        if any(PUSH_CFG.match(a) for a in rest[1:]) and not any(a in ("--get", "--get-all", "--get-regexp", "-l", "--list") for a in rest[1:]):
-            CONFIG_TAINT[0] = True                          # `git config remote.origin.push …` && git push
+        note_config_write(rest, where)
         return "git " + " ".join(rest), None, False
     if rest[0] == "subtree" and rest[1:2] == ["push"]:
         pos, k = [], 2
@@ -968,13 +1615,21 @@ def canonical_git(words, where, env=None):
                 pos.append(a)
             k += 1
         rest = ["push"] + pos[:2]
+    if rest[0] == "remote":
+        sub = [a for a in rest[1:] if a not in ("-v", "--verbose")]
+        if sub[:1] and sub[0] in ("add", "rename", "remove", "rm", "set-url", "set-branches"):
+            CFG_WRITES.append((None if where == UNKNOWN else common_dir(where), sub[0] in ("set-url", "rename") or sub[0] == "add" and any(a.startswith("--mirror") for a in sub),
+                               "git " + " ".join(rest)[:120]))
+    if rest[:2] == ["worktree", "add"]:
+        note_worktree_add(rest, where)
+    note_branch_change(rest, where)
     send_pack = rest[0] == "send-pack"
     if rest[0] != "push" and not send_pack:
         return "git " + " ".join(rest), None, False
     # `force` = força DURA (`-f`, `--force`, `+ref`, `--mirror`); `lease` = só `--force-with-lease`/`--force-if-includes`,
     # que o git recusa se o remoto andou. A linha canônica as distingue (`--force` x `--force-with-lease`): o
     # protect-main veta a dura em qualquer branch e a com lease só na produção (fix/deny-field-notes-1124).
-    force, lease, flags, pos, j = False, False, [], [], 1
+    force, lease, flags, pos, j, repo_opt, odd = False, False, [], [], 1, "", ""
     while j < len(rest):
         a = push_long_opt(rest[j])
         if a == "--":
@@ -986,8 +1641,15 @@ def canonical_git(words, where, env=None):
                 force = True
             if a in ("--mirror", "--all", "--branches"):
                 pos.append("__ALL__")
-            if a in ("--repo", "--receive-pack", "--exec", "--push-option") and j + 1 < len(rest):
+            if a.startswith("--repo="):
+                repo_opt = a[7:]
+            elif a == "--repo" and j + 1 < len(rest):
+                repo_opt = rest[j + 1]
+            if a in ("--repo", "--receive-pack", "--exec", "--push-option", "--recurse-submodules") and j + 1 < len(rest):
                 j += 1
+            name = a[2:].partition("=")[0]
+            if not send_pack and name not in PUSH_LONG and not (name.startswith("no-") and name[3:] in PUSH_LONG):
+                odd = a
             if not a.startswith("--force"):
                 flags.append(a)
         elif a.startswith("-") and len(a) > 1:
@@ -996,31 +1658,58 @@ def canonical_git(words, where, env=None):
             rf = a.replace("f", "")
             if rf not in ("-", ""):
                 flags.append(rf)
-            if a == "-o" and j + 1 < len(rest):
-                j += 1
+            if a.endswith("o") and a.count("o") == 1 and j + 1 < len(rest):
+                j += 1                                     # `-o x`, `-uo x`
+            if not send_pack and re.sub(r"o.*$", "", a[1:]).strip("vqnfdu46"):
+                odd = a
         else:
             pos.append(a)
         j += 1
+    pos = [e for s in pos for e in brace_expand(s)]       # `{main,feat}`, `{origin,feat}`: o bash EXPANDE
     remote, specs = (pos[0], pos[1:]) if pos and pos[0] != "__ALL__" else ("", pos)
-    specs = [e for s in specs for e in brace_expand(s)]   # `{main,feat}`, `ma{in,}`: o bash EXPANDE
-    dsts = []
-    rname = remote or "origin"
-    mv = cfg.get(("remote.%s.mirror" % rname).lower()) if ("remote.%s.mirror" % rname).lower() in cfg \
-        else (_git(["-C", where or JCWD, "config", "--get", "remote.%s.mirror" % rname]) if "/" not in rname and ":" not in rname else "")
-    if (mv or "").lower() in ("true", "1", "yes", "on"):
+    remote = remote or repo_opt                            # `--repo=x` vale quando não há remoto posicional
+    dsts, why = [], []
+    pc = PushCfg(where, inline)
+    rnames = pc.groups([remote] if remote else pc.default_remote(current_branch(where)))
+    # O que o juiz não resolve por inteiro não se prova seguro: recusa, com a causa e a saída (SAC-1210, refutador)
+    doubts = [
+        pc.fail and "a config do repo não pôde ser lida (%s), e é ela que diz o destino" % pc.fail,
+        opaque_cfg and "a linha traz config de outra fonte (include, chave dinâmica ou --config-env), que não se lê aqui",
+        config_written(where) and "a própria linha grava config antes do push (%s); faça o push em outro comando" % config_written(where),
+        any(DYNAMIC.search(r) or re.search(r"[*?\[]", r) for r in rnames) and "o remoto %s só se conhece em runtime; escreva o nome dele" % "/".join(rnames),
+        any(DYNAMIC.search(x) for x in specs) and "o refspec %s só se conhece em runtime; escreva a branch por extenso" % " ".join(x for x in specs if DYNAMIC.search(x)),
+        odd and "a opção %s não é conhecida; escreva-a por extenso" % odd,
+        any(not pc.all("remote.%s.url" % r) and legacy_remote(r, where) for r in rnames) and "o remoto mora num arquivo de formato antigo, que não se lê aqui",
+    ]
+    for d in doubts:
+        if d:
+            dsts.append("main"); why.append(d)
+    if any(cfg_true(pc.one("remote.%s.mirror" % r)) for r in rnames):
         force = True; dsts.append("main")                  # remoto-espelho: todo push é `--mirror` (força)
     if not specs:
-        # sem refspec o git consulta a CONFIG; refspec explícito a ignora (`git config branch.x.remote o
-        # && git push -u origin feat` era vetado — Elenxo, 3ª passada). O `remote.<r>.push` LITERAL é lido.
-        key = ("remote.%s.push" % rname).lower()
-        pushcfg = cfg[key] if key in cfg else (_git(["-C", where or JCWD, "config", "--get-all", "remote.%s.push" % rname])
-                                              if where != UNKNOWN and "/" not in rname and ":" not in rname else "")
-        if dyn_cfg or CONFIG_TAINT[0] or DYNAMIC.search(pushcfg or ""):
+        # sem refspec o git consulta a CONFIG. O `remote.<r>.push` LITERAL é lido e julgado como refspec
+        pushcfg = [x for r in rnames for x in pc.all("remote.%s.push" % r) if x.strip()]
+        if dyn_cfg or any(DYNAMIC.search(x) for x in pushcfg):
             dsts.append("main")                            # refspec de config que não se lê aqui
+            why.append("a config do push muda no próprio comando e o destino não se prova")
         elif pushcfg:
-            specs = [x for x in pushcfg.split("\n") if x.strip()]
+            specs = pushcfg
+            why.append("remote.%s.push manda para %s" % ("/".join(rnames), " ".join(pushcfg)))
         else:
-            dsts += push_dsts_without_spec(where, remote, cfg, tags_only="--tags" in flags)
+            dsts += push_dsts_without_spec(where, pc, tags_only="--tags" in flags)
+            why.append("sem refspec, o destino sai da branch atual e do push.default")
+    else:
+        # com refspec só de ORIGEM a config ainda mapeia o destino (medido); `x:y`, `+x`, HEAD e `@` não passam por ela
+        srcs = [x for x in specs if x != "__ALL__" and ":" not in x and not x.startswith(("+", "refs/tags/")) and x not in ("HEAD", "@")]
+        if srcs and dyn_cfg \
+                and not only_remote_cfg(cfg, env):
+            dsts.append("main")
+            why.append("a config do push muda no próprio comando e o destino não se prova")
+        for x in srcs:
+            m = mapped_dsts(x, rnames, pc, where)
+            if m:
+                dsts += m
+                why.append("a config (remote.*.push ou push.default=upstream) manda %s para %s" % (x, " ".join(m)))
     branch = None
     for s in specs:
         if s == "__ALL__" or s == ":":
@@ -1031,6 +1720,8 @@ def canonical_git(words, where, env=None):
         if dst in ("", "HEAD", "@") or (":" not in s and s in ("HEAD", "@")):
             branch = branch or current_branch(where)
             dst = "__DYNAMIC__" if branch == "__UNKNOWN__" else (branch or "__HEAD__")
+            if is_protected(SIMCUR.get(repo_key(where)) or "", where):
+                dsts.append("main")                        # `git switch main && git push origin HEAD`
         dst = re.sub(r"/{2,}", "/", dst)
         dst = re.sub(r"^(refs/heads/|heads/)", "", dst)
         dst = re.sub(r"[~^][0-9]*$|#.*$", "", dst)          # `main^0`, `main~0`, `main#x`
@@ -1044,15 +1735,18 @@ def canonical_git(words, where, env=None):
             else:
                 dst = "__DYNAMIC__"                        # só conhecido em runtime
         dsts.append(dst)
-    # destino runtime: fechado com FORCE ou quando a substituição calcula a branch padrão. SEM force e
-    # sem essa marca passa — sentar na main não basta: `for br in fix/a; do git push origin "$br"` era
-    # o 2º falso positivo de produção (2026-09-01), reaberto pela 1ª reescrita (Elenxo, 2ª passada).
-    if "__DYNAMIC__" in dsts and (force or lease):
+    # destino só conhecido em runtime não se prova: recusa. O laço sobre lista LITERAL (`for br in fix/a; do git push origin
+    # "$br"`, o 2º falso positivo de produção, 2026-09-01) chega aqui já desenrolado, com o nome no lugar (`unroll_for`),
+    # e `$(git branch --show-current)` chega resolvido (`settle_markers`).
+    if "__DYNAMIC__" in dsts:
         dsts = ["main" if d == "__DYNAMIC__" else d for d in dsts]
+        why.append("o destino só se conhece em runtime; escreva o nome da branch")
     # o ramo de PRODUÇÃO resolvido (`master` num gitflow clássico) vira o token `main` que os hooks julgam;
     # vale também para o destino que veio da config/branch atual (push nu), que não passou pelo laço acima
-    prot = {p.lower() for p in protected_branches(where)}   # caixa: o mesmo critério do `main` acima
+    prot = {p.lower() for p in protected_branches(where) | (protected_branches(UNKNOWN) if unknown else frozenset())}   # caixa: o mesmo critério do `main` acima
     dsts = ["main" if d.lower() in prot else d for d in dsts]
+    if why and "main" in dsts:
+        OUT.append("__ONION_PUSHWHY__ " + " ".join("; ".join(why).split()))
     if "--dry-run" in flags or "-n" in flags:
         return "git push --dry-run (inerte)", remote, True
     return "git push" + (" --force" if force else " --force-with-lease" if lease else "") + "".join(" " + f for f in flags) + \
@@ -1340,9 +2034,47 @@ def analyze(text, depth=0, pos=None):
     run_tokens(tokens, depth)
 
 
+def unroll_for(tokens, budget=None):
+    """`for r in a b; do … done` com lista LITERAL e git de rede no corpo: uma volta por valor, com o valor no lugar de `$r`.
+    Corpo que reatribui a variável, lista dinâmica, ou mais voltas que o teto: fica como está (e `$r` segue dinâmico)."""
+    budget = budget if budget is not None else [32]
+    out, k = [], 0
+    while k < len(tokens):
+        ok = tokens[k] == "for" and k + 2 < len(tokens) and tokens[k + 2] == "in" and (not out or is_punct(out[-1]) or out[-1] in CMD_START)
+        if not ok:
+            out.append(tokens[k]); k += 1; continue
+        name, j = tokens[k + 1], k + 3
+        while j < len(tokens) and not is_punct(tokens[j]):
+            j += 1
+        vals, d = [v for w in tokens[k + 3:j] for v in brace_expand(resolve(w))], j
+        while d < len(tokens) and is_punct(tokens[d]):
+            d += 1
+        level, e = 0, d
+        while e < len(tokens):
+            if e == d or is_punct(tokens[e - 1]) or tokens[e - 1] in CMD_START:
+                level += (tokens[e] == "do") - (tokens[e] == "done")
+                if level == 0:
+                    break
+            e += 1
+        body = tokens[d + 1:e]
+        literal = vals and not any(DYNAMIC.search(v) or re.search(r"[*?\[\s]", v) for v in vals)
+        net = any(os.path.basename(t) == "git" or re.search(r"\bgit\b.*\b(push|fetch|pull|remote)\b", t, re.S) for t in body)
+        if e >= len(tokens) or d >= len(tokens) or tokens[d] != "do" or not literal or not net or len(vals) > budget[0] \
+                or any(t == name or t.startswith(name + "=") for t in body):
+            out.append(tokens[k]); k += 1; continue
+        budget[0] -= len(vals)
+        pat = re.compile(r"\$\{%s\}|\$%s(?![A-Za-z0-9_])" % (re.escape(name), re.escape(name)))
+        for v in vals:
+            turn = [t if is_punct(t) else pat.sub(lambda _m: v, t) for t in body]
+            out += ["for", name, "in", v, ";", "do"] + unroll_for(turn, budget) + ["done", ";"]
+        k = e + 1
+    return out
+
+
 def run_tokens(tokens, depth, stdin_from=None):
     if depth > 4:
         raise Unanalyzable("aninhamento além do teto")
+    tokens = unroll_for(tokens)
     seg, opened, prev_sep, prev_seg, compound = [], 0, ";", None, 0
     for t in tokens + [";"]:
         if t and set(t) <= set(";&|()\n"):
@@ -1400,16 +2132,16 @@ def literal_stdin(prev):
 
 
 def command(seg, depth, cond=False, piped=False, stdin_from=None):
+    if seg[:1] == ["for"] or (seg[:1] and os.path.basename(seg[0]) in ("read", "mapfile", "readarray")):
+        for w in seg[1:]:
+            ASSIGN.pop(w, None); SOFT.pop(w, None)     # a variável do laço ou da leitura já não vale o que valia
     if all(re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w) for w in seg):
         for w in seg:
             k, v = w.split("=", 1)
-            if not DYNAMIC.search(v):
-                ASSIGN[k] = v
-            else:
-                ASSIGN.pop(k, None)
-            (TAINTED.add if SUBST_DEFAULT in v else TAINTED.discard)(k)
+            assign(k, v)
         return
     raw_words = [resolve(w) for w in seg]
+    SPLIT_VALS.update(v for w, v in zip(seg, raw_words) if re.match(r"^\$(\w+|\{\w+\})$", w) and v != w and re.search(r"\s", v))
     rw = [w for w in raw_words if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w)]
     if rw and (os.path.basename(rw[0]) in SHELLS or rw[0] in ("source", ".")) and PSUBST in raw_words:
         # shell/source lendo código de `<(…)`: fecha SÓ se o texto de dentro tem a forma do que os vetos
@@ -1420,16 +2152,13 @@ def command(seg, depth, cond=False, piped=False, stdin_from=None):
         if any(relevant([t]) for t in PSUBST_TEXTS):
             OUT.append("__ONION_UNANALYZABLE__ merge=1 main=1 :: shell/source lendo substituição de processo: " + " ".join(seg))
         return
+    note_file_touch(raw_words)
     words = drop_redirects(raw_words)
     if words and words[0] in DECLARERS:
         for w in words[1:]:
             m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", w, re.S)
             if m:
-                if DYNAMIC.search(m.group(2)):
-                    ASSIGN.pop(m.group(1), None)
-                else:
-                    ASSIGN[m.group(1)] = m.group(2)
-                (TAINTED.add if SUBST_DEFAULT in m.group(2) else TAINTED.discard)(m.group(1))
+                assign(m.group(1), m.group(2))
         return
     if words[:2] == ["printf", "-v"] and len(words) >= 4:
         # `printf -v c "%s" "$1"`: o valor é o ARGUMENTO formatado, não o formato (a 1ª redação gravava "%s")
@@ -1549,6 +2278,7 @@ def command(seg, depth, cond=False, piped=False, stdin_from=None):
         arg = words[1] if len(words) > 1 else ""
         if base == "cd" and arg and not cond and not DYNAMIC.search(arg) and arg != "-" \
                 and "CDPATH" not in env and "CDPATH" not in ASSIGN:
+            CD_LIT[0] = None
             arg = os.path.expanduser(arg)
             b = CWD[-1] or JCWD
             if b == UNKNOWN and not os.path.isabs(arg):
@@ -1556,9 +2286,16 @@ def command(seg, depth, cond=False, piped=False, stdin_from=None):
             else:
                 p = os.path.normpath(arg if os.path.isabs(arg) else os.path.join(b, arg))
                 CWD[-1] = p if os.path.isdir(p) else UNKNOWN
+                if CWD[-1] == UNKNOWN and new_worktree(p):
+                    CD_LIT[0] = p                          # só o juiz do push a usa: o `cd` pode ter falhado
         else:
             # `cd` que não se segue (condicional, dinâmico, pushd, `cd -`): o diretório é DESCONHECIDO. A
             # 2ª forma caía no cwd do JSON e, se ele fosse outro projeto, isentava (Elenxo, 3ª passada, M2)
+            b = CD_LIT[0] if CWD[-1] == UNKNOWN else (CWD[-1] or JCWD)
+            arg = soften([arg])[0]
+            lit = os.path.expanduser(arg) if base == "cd" and arg and arg != "-" and not DYNAMIC.search(arg) else ""
+            p = os.path.normpath(os.path.join(b or "/nonexistent", lit)) if lit else ""
+            CD_LIT[0] = p if p and (os.path.isdir(p) or new_worktree(p)) else None
             CWD[-1] = UNKNOWN
         return
     if base in SHELLS:
@@ -1643,10 +2380,18 @@ def command(seg, depth, cond=False, piped=False, stdin_from=None):
         command(tail, depth)
         return
     if base == "git":
+        words = settle_verb(words)
         where = git_target(words, env)
         if GITDIRS:
             OUT.append("__ONION_GITDIR__ %s :: %s" % (shlex.quote(where or UNKNOWN), shlex.join(words)))
         line, remote, is_push = canonical_git(words, where, env)
+        at = CD_LIT[0] if where == UNKNOWN else where       # o alvo literal do `cd`, quando há um
+        _v = git_globals(words)[0]
+        _v = words[_v].lower() if _v < len(words) else ""
+        if at and (_v in ("fetch", "pull", "remote") or (_v and _v not in GIT_KNOWN)) and own_checkout(at):
+            forged = fetch_forgery(words, at, env)
+            if forged:
+                OUT.append("__ONION_FETCHFORGE__ " + " ".join(forged.split()))
         if is_push:
             # isenção pelo DESTINO do push, nunca pelo `origin` do diretório (Elenxo, 2ª passada, B1)
             # ...MENOS a força DURA: reescrever a história de um remoto é irreversível em qualquer projeto, e o deny
@@ -1681,7 +2426,9 @@ if os.environ.get("ONION_MOAT_JUDGE"):
     _mj = os.environ["ONION_MOAT_JUDGE"]
     exec(compile(open(_mj, encoding="utf-8").read(), _mj, "exec"))
     MOAT = True
-raw = os.fdopen(3).read()
+# um nome fora do UTF-8 (config, branch) chega à saída: a escrita estrita derrubaria o juiz, e a saída vazia abre os hooks
+sys.stdout.reconfigure(errors="surrogateescape")
+raw = os.fdopen(3, encoding="utf-8", errors="surrogateescape").read()
 if raw.endswith("\n"):
     raw = raw[:-1]
 try:
