@@ -273,7 +273,24 @@ def c_parent(tm):
         want = [{"identifier": "KG-2", "title": "Filha", "state": {"name": name, "type": kind}}]
         if rc != 0 or (out or {}).get("hierarchy", {}).get("subtasks") != want:
             return f"item.read KG-1 não traz a subtarefa com título e estado {name}: {str((out or {}).get('hierarchy'))[:160]}"
-    return must_ok(root)
+    bad = must_ok(root)
+    if bad:
+        return bad
+    # uma filha sem `state:` no disco entra com state nulo, e a leitura da mãe segue rc 0 (KG-6, achado do revisor)
+    root = new_root()
+    run(tm, root, "item.create", "--title", "Mãe")
+    run(tm, root, "hierarchy.subtask_create", "KG-1", "--title", "Sem estado")
+    f = os.path.join(root, "cards", "kg-2.kg.yaml")
+    txt = open(f, encoding="utf-8").read()
+    cut = "\n".join(ln for ln in txt.split("\n") if not ln.strip().startswith("state:"))
+    if cut == txt:
+        return "a bancada não achou a linha state: da filha para tirar"
+    open(f, "w", encoding="utf-8").write(cut)
+    rc, out, err = run(tm, root, "item.read", "KG-1")
+    want = [{"identifier": "KG-2", "title": "Sem estado", "state": None}]
+    if rc != 0 or (out or {}).get("hierarchy", {}).get("subtasks") != want or "Traceback" in err:
+        return f"filha sem state derrubou o item.read da mãe: rc {rc} {str((out or {}).get('hierarchy'))[:120]} ({err[:80]})"
+    return None
 
 
 def c_root(tm):
@@ -598,10 +615,12 @@ MUTANTS = [
     ('        if before and (v["updatedAt"] or "") >= before:', '        if before and (v["updatedAt"] or "") < before:', "filters"),
     ('        except (OSError, UnicodeDecodeError) as exc:', '        except OSError as exc:', "body"),
     ('        if a == "--":', '        if False:', "body"),
-    ('        subs = [view(k, n, with_description=False) for k, n in all_cards(st) if n["x_task"].get("parent") == key]',
+    ('        subs = [(k, n) for k, n in all_cards(st) if n["x_task"].get("parent") == key]',
      '        subs = []', "parent"),
-    ('            {"identifier": v["identifier"], "title": v["title"], "state": v["state"]}\n',
-     '            {"identifier": v["identifier"]}\n', "parent"),
+    ('            {"identifier": k, "title": n.get("label", ""), "state": sub_state(n["x_task"].get("state"))}\n',
+     '            {"identifier": k}\n', "parent"),
+    ('            {"identifier": k, "title": n.get("label", ""), "state": sub_state(n["x_task"].get("state"))}\n',
+     '            {"identifier": k, "title": n.get("label", ""), "state": sub_state(n["x_task"]["state"])}\n', "parent"),
     ('            return UNCHANGED\n', '            pass\n', "transition"),
     ('        print("\\n".join(CAPABILITIES))', '        print("\\n".join(CAPABILITIES + ["item.archive"]))', "parity"),
     ('               "edges": [{"from": nid, "to": f"{nid}_BOARD", "edge_type": "TRACES_TO"}]}',
