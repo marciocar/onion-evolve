@@ -36,7 +36,8 @@ membro é `client`. Hoje são `internal` os serviços da VPS, o vigia e o onion-
 | `onion-core` | porta | sim | — | — | client |
 | `onion-plugins` | porta | sim | — | — | client |
 | `onion-codex` | porte | sim | — | — | client |
-| `marcio-pessoal` | second brain | não | `second-brain-marcio` | renomear quando o Second Brain ganhar repo próprio no notebook e entrar na rede A2A | client |
+| `marcio-pessoal` | braço de pesquisa do método (linhagem do second brain) | n/a | — | — | client |
+| `second-brain-marcio` | second brain | sim | — | — | client |
 | `onion-pedro` | projeto adotante (o prefixo onion- é anterior ao padrão) | n/a | — | — | client |
 | `onion-arthur` | projeto adotante (o prefixo onion- é anterior ao padrão) | n/a | — | — | client |
 | `poc-venda-direta-pdi` | projeto adotante | n/a | — | — | client |
