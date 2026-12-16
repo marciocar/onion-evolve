@@ -75432,6 +75432,7 @@ run_session_open_selftests() {
 printf '%s\n' "$*" >> "${SO_TLOG}"
 list="${SO_TSESS:-}"
 if [ "$1" = "-L" ]; then list="${SO_TSESS_L:-}"; shift 2; fi
+[ "$1" = "display-message" ] && { printf '%s\n' "${SO_TPATH:-}"; exit 0; }
 if [ "$1" = "has-session" ]; then
   want="${3#=}"; for s in ${list}; do [ "${s}" = "${want}" ] && exit 0; done; exit 1
 fi
@@ -75474,7 +75475,7 @@ SO_TMUX
     # CI/GITHUB_ACTIONS saem: no CI a lista privada não se lê (desenho da catraca), e a bancada a exercita; o caso (g8)
     # prova o lado do CI à parte. SO_CI=1 devolve CI=true.
     if o="$(env -u CI -u GITHUB_ACTIONS ${SO_CI:+CI=true} SESSION_OPEN_HOME="${HM}" SESSION_OPEN_PROC="${SO_PROC:-${sb}/proc-empty}" SESSION_OPEN_TMUX="${sb}/tmux" \
-            SESSION_OPEN_CLAUDE="${sb}/claude" SESSION_OPEN_PROJECTS="${PJ}" SESSION_OPEN_MEMBERS="${SO_MEMBERS:-${sb}/members.yaml}" \
+            SESSION_OPEN_CLAUDE="${sb}/claude" SESSION_OPEN_PROJECTS="${SO_PJ:-${PJ}}" SESSION_OPEN_MEMBERS="${SO_MEMBERS:-${sb}/members.yaml}" \
             SESSION_OPEN_OWNERSHIP="${SO_OWN:-${own}}" SESSION_OPEN_LIVENESS="${SO_LIV:-${liv}}" ONION_PRIVATE_OWNERS_FILE="${SO_PRIV:-${sb}/sem-lista.tsv}" \
             ONION_OWNERSHIP_CORE=onion-bancada/core SO_AGENTS="${SO_AGENTS:-${sb}/agents-empty.json}" \
             SESSION_OPEN_TRANSCRIPT="${REPO_ROOT}/ops/session-transcript.sh" \
@@ -75579,6 +75580,37 @@ SO_TMUX
     'printf '\''%s'\'' "${DIR_ARG}/$1"; else' 'printf '\''%s'\'' "${DIR_ARG}"; else'
   _so_case "(dir2) --dir sem --resume vence a pasta do registro" _so_dir \
     'if [ -n "${RESUME}" ] || [ -n "${DIR_ARG}" ]; then loc=' 'if [ -n "${RESUME}" ]; then loc='
+  # (dir3/dir4) REVISOR, 2026-12-16: o repo de serviço de uma sessão dona de vários repos. O --dir tenta o nome DIGITADO,
+  #     depois a pasta do local_path, e só então a sessão dona (antes, a dona vinha primeiro e abria o repo errado)
+  printf 'members:\n  - id: dona\n    kind: adopter\n    owner_session: dona\n    remote: github.com/onion-bancada/dona\n    local_path: /home/quem/dona\n  - id: svcw\n    kind: adopter\n    owner_session: dona\n    remote: github.com/onion-bancada/svcw\n    local_path: /home/quem/svcw-alt\n  - id: svcx\n    kind: adopter\n    owner_session: dona\n    remote: github.com/onion-bancada/svcx\n    local_path: /home/quem/pasta-x\n' > "${sb}/members-svc.yaml"
+  local d_; for d_ in dona svcw pasta-x; do mkdir -p "${HM}/svc/${d_}" && git init -q -b main "${HM}/svc/${d_}" >/dev/null 2>&1; done
+  _so_dir3() { local r; r="$(SO_TSESS="" SO_MEMBERS="${sb}/members-svc.yaml" _so_run "$1" svcw --new --dir "${HM}/svc" --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -qF -- "-c ${HM}/svc/svcw " <<< "${r}"; }
+  _so_case "(dir3) --dir: o nome digitado vence a sessão dona (repo de serviço)" _so_dir3 \
+    'd="$(pick_dir "${n}" "$([ "${lp}" = "-" ] || basename -- "${lp}")" "${sn}")"' 'd="$(pick_dir "${sn}")"'
+  _so_dir4() { local r; r="$(SO_TSESS="" SO_MEMBERS="${sb}/members-svc.yaml" _so_run "$1" svcx --new --dir "${HM}/svc" --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -qF -- "-c ${HM}/svc/pasta-x " <<< "${r}"; }
+  _so_case "(dir4) --dir: a pasta do local_path vem antes da sessão dona" _so_dir4 \
+    'd="$(pick_dir "${n}" "$([ "${lp}" = "-" ] || basename -- "${lp}")" "${sn}")"' 'd="$(pick_dir "${n}" "" "${sn}")"'
+  # (dir5) --list com --dir recusa rc 2 (a lista sai do registro, o --dir não teria onde valer)
+  _so_dir5() { local r; r="$(SO_TSESS="" _so_run "$1" --list --dir "${HM}/proj")"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 2 ] && grep -qF -- '--list não leva --dir' <<< "${r}"; }
+  _so_case "(dir5) --list --dir recusa rc 2" _so_dir5 \
+    '  [ -z "${DIR_ARG}" ] || die "--list não leva --dir' '  true || die "--list não leva --dir'
+  # (dir6) --dir numa sessão VIVA no tmux noutra pasta: anexa e avisa com as duas pastas; na mesma pasta, calado
+  _so_dir6() { local r r2; r="$(SO_TSESS="" SO_TSESS_L=myrepo SO_TPATH=/outra/pasta _so_run "$1" myrepo --dir "${HM}/myrepo" --dry-run)"
+    r2="$(SO_TSESS="" SO_TSESS_L=myrepo SO_TPATH="${HM}/myrepo" _so_run "$1" myrepo --dir "${HM}/myrepo" --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r} || ${r2}")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -qF "«myrepo» está viva em /outra/pasta: --dir ${HM}/myrepo não se aplica" <<< "${r}" \
+      && [ "${r2%%$'\t'*}" = 0 ] && ! grep -qF 'não se aplica' <<< "${r2}"; }
+  _so_case "(dir6) --dir em sessão viva noutra pasta: avisa" _so_dir6 \
+    '    if [ -n "${DIR_ARG}" ]; then
+      local sp' '    if false; then
+      local sp'
+  # (dir7) máquina sem a pasta de projetos: --resume dá «não achei» (rc 5), não «o leitor falhou» (rc 2)
+  _so_dir7() { local r; r="$(SO_TSESS="" SO_PJ="${sb}/sem-projetos" _so_run "$1" myrepo --resume 12345678-abcd --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 5 ] && grep -qF 'não achei o transcript do id 12345678-abcd' <<< "${r}"; }
+  _so_case "(dir7) sem pasta de projetos: --resume diz não achei, rc 5" _so_dir7 \
+    'if [ -e "${PROJECTS_DIR}" ]; then row=' 'if true; then row='
   # (p) --continue é recusado com o porquê (retomada só por id)
   _so_p() { local r; r="$(_so_run "$1" myrepo --continue --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 2 ] && grep -qF 'sempre por id exato' <<< "${r}"; }
@@ -76133,6 +76165,7 @@ case "$1" in
   source-file) [ "${OA_SRCFAIL:-}" = "${srv}" ] && exit 1; exit 0 ;;
   has-session) [ -f "${f}" ] && grep -qxF -- "${3#=}" "${f}" ;;
   attach|switch-client) exit 0 ;;
+  display-message) printf '%s\n' "${OA_TPATH:-}" ;;
   *) exit 1 ;;
 esac
 OA_TMUX
@@ -76159,7 +76192,8 @@ OA_TMUX
   _oa_run() {  # $1=SUT, resto=args → "rc<TAB>saída-numa-linha"; OA_* do ambiente de chamada
     local w="$1" o rc; shift; : > "${sb}/tlog"; : > "${sb}/clog"; : > "${sb}/solog"
     if o="$(env -u TMUX -u ONION_ATTACH_MODE ${OA_TMUX:+TMUX="${OA_TMUX}"} ${OA_MODE:+ONION_ATTACH_MODE="${OA_MODE}"} HOME="${HM}" PATH="${OA_PATH:-${PATH}}" ONION_ATTACH_TMUX="${sb}/tmux" ONION_ATTACH_CLAUDE="${sb}/claude" \
-            ONION_ATTACH_SOCKDIR="${sb}/sock" ONION_ATTACH_PROJECTS="${PJ}" ONION_ATTACH_SESSION_OPEN="${sb}/session-open" \
+            ONION_ATTACH_SOCKDIR="${sb}/sock" ONION_ATTACH_PROJECTS="${OA_PJ:-${PJ}}" ONION_ATTACH_SESSION_OPEN="${sb}/session-open" \
+            ONION_ATTACH_OWNERSHIP="${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" ONION_ATTACH_MEMBERS="${sb}/members-svc.yaml" ONION_OWNERSHIP_CORE=onion-bancada/core \
             ONION_ATTACH_TRANSCRIPT="${OA_TRS:-${trs}}" ONION_ATTACH_LIVENESS="${OA_LIVE:-${sb}/sem-helper.sh}" \
             ONION_ATTACH_BIN_DIR="${sb}/bin" ONION_ATTACH_TMUX_INSTALLER="${OA_INST:-${REPO_ROOT}/ops/tmux/install-tmux-conf.sh}" ONION_TMUX_CONF="${OA_HOUSE:-${sb}/house.conf}" OA_SRCFAIL="${OA_SRCFAIL:-}" OA_NCLIENTS="${OA_NCLIENTS:-1}" OA_DISPFAIL="${OA_DISPFAIL:-}" OA_LCFAIL="${OA_LCFAIL:-}" ${OA_TMUX:+TMUX_PANE=%1} OA_SRV="${sb}/srv" OA_TLOG="${sb}/tlog" OA_CLOG="${sb}/clog" OA_SOLOG="${sb}/solog" \
             OA_AGENTS="${OA_AGENTS:-${sb}/agents.json}" LC_ALL=C bash "${w}" "$@" 2>&1)"; then rc=0; else rc=$?; fi
@@ -76203,6 +76237,48 @@ OA_TMUX
     [ "${r%%$'\t'*}" = 5 ] && grep -qF -- "eps --new --dir ${HM}/repoZ" <<< "${r}" && [ ! -s "${sb}/solog" ]; }
   _oa_case "(dir3) sem conversa naquela pasta: a dica de nova leva o --dir" _oa_dir3 \
     "|| printf ' --dir %q' \"\${DIR_ARG}\"" "|| printf ''"
+  # (dir4/dir5) REVISOR, 2026-12-16: a mesma ordem do session-open, pelo leitor de posse: nome digitado, pasta do
+  #     local_path, sessão dona. O registro de fixture é o members-svc.yaml (_oa_run)
+  printf 'members:\n  - id: dona\n    kind: adopter\n    owner_session: dona\n    remote: github.com/onion-bancada/dona\n    local_path: /home/quem/dona\n  - id: svcw\n    kind: adopter\n    owner_session: dona\n    remote: github.com/onion-bancada/svcw\n    local_path: /home/quem/svcw-alt\n  - id: svcx\n    kind: adopter\n    owner_session: dona\n    remote: github.com/onion-bancada/svcx\n    local_path: /home/quem/pasta-x\n' > "${sb}/members-svc.yaml"
+  local d_; for d_ in dona svcw pasta-x; do mkdir -p "${HM}/svc/${d_}/.git"; done
+  _oa_dir4() { local r; r="$(_oa_run "$1" svcw --dir "${HM}/svc")"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 5 ] && grep -qF -- "svcw --new --dir ${HM}/svc/svcw" <<< "${r}"; }
+  _oa_case "(dir4) --dir: o nome digitado vence a sessão dona" _oa_dir4 \
+    '    cands=("${NAME}")' '    cands=()'
+  _oa_dir5() { local r; r="$(_oa_run "$1" svcx --dir "${HM}/svc")"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 5 ] && grep -qF -- "svcx --new --dir ${HM}/svc/pasta-x" <<< "${r}"; }
+  _oa_case "(dir5) --dir: a pasta do local_path vem antes da sessão dona" _oa_dir5 \
+    '[ "${olp:--}" = "-" ] || cands+=("$(basename -- "${olp}")"); ' ''
+  # (rs1) --resume com --dir de OUTRA pasta: recusa rc 5 dizendo as duas, sem reabrir; com a pasta do transcript, reabre
+  _oa_rs1() { local r r2; r="$(_oa_run "$1" gamma --resume 10000000-gnew --dir "${HM}/repoE1")"
+    r2="$(_oa_run "$1" gamma --resume 10000000-gnew --dir "${HM}/repoG")"; OA_WHY="$(tr '\t' ' ' <<< "${r} || ${r2}")|solog=$(tr '\n' '|' < "${sb}/solog")"
+    [ "${r%%$'\t'*}" = 5 ] && grep -qF "nasceu em ${HM}/repoG, não em ${HM}/repoE1 (--dir)" <<< "${r}" \
+      && [ "${r2%%$'\t'*}" = 0 ] && grep -qF -- "gamma --resume 10000000-gnew --dir ${HM}/repoG " "${sb}/solog"; }
+  _oa_case "(rs1) --resume com --dir de outra pasta: recusa dizendo as duas" _oa_rs1 \
+    '[ "${DIR_ARG}" = "$(realpath -m -- "${d}")" ] || die' 'true || die'
+  # (rs2) transcript sem a pasta gravada: vale o --dir cuja codificação é a do transcript; outro, recusa
+  local encN; encN="$(sed 's#[^A-Za-z0-9-]#-#g' <<< "${HM}/repoN")"; mkdir -p "${PJ}/${encN}"
+  printf '{"type":"custom-title","customTitle":"enne","sessionId":"50000000-n"}\n' > "${PJ}/${encN}/50000000-n.jsonl"
+  _oa_rs2() { local r r2; r="$(_oa_run "$1" enne --resume 50000000-n --dir "${HM}/repoE1")"
+    r2="$(_oa_run "$1" enne --resume 50000000-n --dir "${HM}/repoN")"; OA_WHY="$(tr '\t' ' ' <<< "${r} || ${r2}")|solog=$(tr '\n' '|' < "${sb}/solog")"
+    [ "${r%%$'\t'*}" = 5 ] && grep -qF "a pasta do transcript (${encN}) não é a do --dir (${HM}/repoE1)" <<< "${r}" \
+      && [ "${r2%%$'\t'*}" = 0 ] && grep -qF -- "enne --resume 50000000-n --dir ${HM}/repoN " "${sb}/solog"; }
+  _oa_case "(rs2) --resume sem pasta gravada: só o --dir da pasta do transcript" _oa_rs2 \
+    '[ "$(sed '"'"'s#[^A-Za-z0-9-]#-#g'"'"' <<< "${DIR_ARG}")" = "${tf}" ] || die' 'true || die'
+  # (lv) --dir numa sessão VIVA noutra pasta avisa (tmux e fundo nativo), como o --mode
+  _oa_lv() { local r r2; r="$(OA_TPATH=/outra/pasta _oa_run "$1" alpha --dir "${HM}/repoE1")"
+    r2="$(_oa_run "$1" beta --dir "${HM}/repoE1")"; OA_WHY="$(tr '\t' ' ' <<< "${r} || ${r2}")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -qF "«alpha» está viva em /outra/pasta: --dir ${HM}/repoE1 não se aplica" <<< "${r}" \
+      && [ "${r2%%$'\t'*}" = 0 ] && grep -qF "«beta» está viva em /x: --dir ${HM}/repoE1 não se aplica" <<< "${r2}"; }
+  _oa_case "(lv) --dir em sessão viva no tmux noutra pasta: avisa" _oa_lv \
+    '    [ -z "${DIR_ARG}" ] || warn_live_dir "$(' '    true || warn_live_dir "$('
+  _oa_case "(lv2) --dir em sessão de fundo viva noutra pasta: avisa" _oa_lv \
+    'warn_live_mode; warn_live_dir "${bgcw:-}"' 'warn_live_mode'
+  # (np) máquina sem a pasta de projetos (o cenário do maestro): «nenhuma conversa», rc 5, e a dica de nova leva o --dir
+  _oa_np() { local r; r="$(OA_PJ="${sb}/sem-projetos" _oa_run "$1" eps --dir "${HM}/repoZ")"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 5 ] && grep -qF -- "eps --new --dir ${HM}/repoZ" <<< "${r}" && ! grep -qF 'leitor de transcript falhou' <<< "${r}"; }
+  _oa_case "(np) sem pasta de projetos: nenhuma conversa e a dica com --dir" _oa_np \
+    'if [ -e "${PROJECTS_DIR}" ]; then bash' 'if true; then bash'
   # (b) dentro do MESMO servidor tmux: switch-client, nunca attach aninhado
   _oa_b() { local r; r="$(OA_TMUX="${sb}/sock/srvB,4242,0" _oa_run "$1" alpha)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|tlog=$(tr '\n' '|' < "${sb}/tlog")"
     [ "${r%%$'\t'*}" = 0 ] && grep -qxF -- '-L srvB switch-client -t =alpha' "${sb}/tlog" && ! grep -q ' attach ' "${sb}/tlog"; }
