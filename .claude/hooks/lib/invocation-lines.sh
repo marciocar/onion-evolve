@@ -1672,10 +1672,12 @@ def canonical_git(words, where, env=None):
     pc = PushCfg(where, inline)
     rnames = pc.groups([remote] if remote else pc.default_remote(current_branch(where)))
     # O que o juiz não resolve por inteiro não se prova seguro: recusa, com a causa e a saída (SAC-1210, refutador)
+    wrote = config_written(where)
+    same = wrote and "a própria linha grava config antes do push (%s); faça o push em outro comando" % wrote
     doubts = [
         pc.fail and "a config do repo não pôde ser lida (%s), e é ela que diz o destino" % pc.fail,
         opaque_cfg and "a linha traz config de outra fonte (include, chave dinâmica ou --config-env), que não se lê aqui",
-        config_written(where) and "a própria linha grava config antes do push (%s); faça o push em outro comando" % config_written(where),
+        same,
         any(DYNAMIC.search(r) or re.search(r"[*?\[]", r) for r in rnames) and "o remoto %s só se conhece em runtime; escreva o nome dele" % "/".join(rnames),
         any(DYNAMIC.search(x) for x in specs) and "o refspec %s só se conhece em runtime; escreva a branch por extenso" % " ".join(x for x in specs if DYNAMIC.search(x)),
         odd and "a opção %s não é conhecida; escreva-a por extenso" % odd,
@@ -1749,6 +1751,10 @@ def canonical_git(words, where, env=None):
         OUT.append("__ONION_PUSHWHY__ " + " ".join("; ".join(why).split()))
     if "--dry-run" in flags or "-n" in flags:
         return "git push --dry-run (inerte)", remote, True
+    # A dúvida da config gravada na mesma linha entra como UM `main` a mais. Se é o único, o destino nomeado
+    # não é a produção, e a recusa diz a causa real em vez de «alvo MAIN» (SAC-1210, 2026-12-16)
+    if same and dsts.count("main") == 1:
+        OUT.append("__ONION_PUSHSAMELINE__ " + " ".join(wrote.split()))
     return "git push" + (" --force" if force else " --force-with-lease" if lease else "") + "".join(" " + f for f in flags) + \
            (" " + remote if remote else "") + "".join(" " + d for d in dsts), remote, True
 

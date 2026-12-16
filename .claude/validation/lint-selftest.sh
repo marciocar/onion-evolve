@@ -57311,14 +57311,45 @@ PY
   _pdb "(b2g) a mesma substituição, com mapa → VETO" 2 "${M}" mapa 'git push -u origin "$(git branch --show-current)"' "${L}" '            elif left == name:' '            elif False:'
   _pdb "(b2h) -c include.path → VETO" 2 "${M}" '' "git -c include.path=${sb}/mapa.inc push origin feat" "${L}" '        opaque_cfg and "a linha' '        False and "a linha'
   _pdb "(b2i) -c de chave que não fala de push → passa" 0 "${M}" '' 'git -c core.abbrev=8 push origin feat'
-  _pdb "(b2j) config include.path e push na mesma linha → VETO" 2 "${M}" '' "git config include.path ${sb}/mapa.inc && git push origin feat" "${L}" '        config_written(where) and "a própria' '        False and "a própria'
-  _pdb "(b2k) config rename-section e push → VETO" 2 "${M}" '' 'git config zz.origin.push refs/heads/feat:refs/heads/master; git config --rename-section zz.origin remote.origin && git push origin feat' "${L}" '        config_written(where) and "a própria' '        False and "a própria'
-  _pdb "(b2l) remote add em espelho e push → VETO" 2 "${M}" frente "git remote add --mirror=push y ${casa}.git && git push y" "${L}" '        config_written(where) and "a própria' '        False and "a própria'
+  _pdb "(b2j) config include.path e push na mesma linha → VETO" 2 "${M}" '' "git config include.path ${sb}/mapa.inc && git push origin feat" "${L}" '    same = wrote and "a própria' '    same = False and "a própria'
+  _pdb "(b2k) config rename-section e push → VETO" 2 "${M}" '' 'git config zz.origin.push refs/heads/feat:refs/heads/master; git config --rename-section zz.origin remote.origin && git push origin feat' "${L}" '    same = wrote and "a própria' '    same = False and "a própria'
+  _pdb "(b2l) remote add em espelho e push → VETO" 2 "${M}" frente "git remote add --mirror=push y ${casa}.git && git push y" "${L}" '    same = wrote and "a própria' '    same = False and "a própria'
   _pdb "(b2m) escrita direta no arquivo de config e push → VETO" 2 "${M}" '' "(cd .git; cat ${sb}/mapa.inc >> config); git push origin feat" "${L}" '            if p in files or' '            if False or'
   _pdb "(b2m1) o mesmo, com o caminho só conhecido em runtime → VETO" 2 "${M}" '' "D=\$(pwd); cat ${sb}/mapa.inc >> \"\$D/.git/config\"; git push origin feat" "${L}" '            if CFG_PATH.search(w):' '            if False:'
   _pdb "(b2m2) escrita em outro arquivo e push → passa" 0 "${M}" '' "cat ${sb}/mapa.inc >> notas.txt; git push origin feat"
-  _pdb "(b2n) config --global e push → VETO" 2 "${M}" '' 'git config --global remote.origin.push refs/heads/feat:refs/heads/feat && git push origin feat' "${L}" '        config_written(where) and "a própria' '        False and "a própria'
-  _pdb "(b2o) config de qualquer chave e push na mesma linha → VETO" 2 "${M}" '' 'git config user.name Fulano && git push origin feat' "${L}" '        config_written(where) and "a própria' '        False and "a própria'
+  _pdb "(b2n) config --global e push → VETO" 2 "${M}" '' 'git config --global remote.origin.push refs/heads/feat:refs/heads/feat && git push origin feat' "${L}" '    same = wrote and "a própria' '    same = False and "a própria'
+  _pdb "(b2o) config de qualquer chave e push na mesma linha → VETO" 2 "${M}" '' 'git config user.name Fulano && git push origin feat' "${L}" '    same = wrote and "a própria' '    same = False and "a própria'
+  # (b2o-*) a recusa de config e push na mesma linha diz a causa real e ensina a forma que passa, sem nomear a
+  # produção que a linha não pede; quando a linha também mira a produção, a recusa segue nomeando-a (SAC-1210)
+  if [ -z "${_refs}" ] && [ -z "${ONION_PUSH_DEST_TABLE:-}" ]; then
+    _pdmsg() {  # <sameline|prod> → 0 quando a mensagem em ${sb}/err é a esperada
+      if [ "$1" = sameline ]; then
+        LC_ALL=C.UTF-8 grep -q 'mesma linha que grava config' "${sb}/err" && LC_ALL=C.UTF-8 grep -q 'o push no seguinte' "${sb}/err" \
+          && ! LC_ALL=C.UTF-8 grep -qiwE 'main|master' "${sb}/err"
+      else LC_ALL=C.UTF-8 grep -q 'alvo MAIN' "${sb}/err"; fi
+    }
+    local _mc _mk _mx _mo _mn _mr _ma _mb
+    for _mc in 'sameline|git config user.name Fulano && git push origin feat/x|    if same and dsts.count("main") == 1:|    if False:' \
+               'prod|git config user.name Fulano && git push origin master|    if same and dsts.count("main") == 1:|    if same:'; do
+      IFS='|' read -r _mk _mx _mo _mn <<< "${_mc}"
+      _pdreset ''
+      _mr="$(_pdrc "${H}" "${M}" "${_mx}")"
+      if [ "${_mr}" = 2 ] && _pdmsg "${_mk}"; then record_pass "push-dest: (b2o-${_mk}) ${_mx} → VETO com a causa certa"
+      else record_fail "push-dest: (b2o-${_mk}) mensagem" "rc=${_mr} — $(head -c 300 "${sb}/err")"; fi
+      mh="$(mktemp -d "${sb}/mut.XXXXXX")"; cp -r "${H}/." "${mh}/"
+      _ma=1; _mb=1
+      [ "$(_pdrc "${mh}" "${M}" "${_mx}")" = 2 ] && _pdmsg "${_mk}" && _ma=0      # controle: a cópia limpa, no mesmo arranjo
+      OLD="${_mo}" NEW="${_mn}" python3 -I - "${mh}/${L}" <<'PY2'
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if s.count(o) == 1:
+    open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"]))
+PY2
+      [ "$(_pdrc "${mh}" "${M}" "${_mx}")" = 2 ] && _pdmsg "${_mk}" && _mb=0
+      _prove_mutation "push-dest: (b2o-${_mk}) mensagem (MUT)" "${H}/${L}" "${mh}/${L}" "${_ma}" "${_mb}"
+      rm -rf "${mh}"
+    done
+  fi
   _pdb "(b2p) config que só lê, e push → passa" 0 "${M}" '' 'git config --get user.name; git push origin feat' "${L}" '    if config_reads(rest):' '    if False:'
   _pdb "(b2q) ler o arquivo de config, e push → passa" 0 "${M}" '' 'cat .git/config; git push origin feat' "${L}" '    if rw and (base not in FILE_READERS' '    if rw and (True'
   _pdb "(b2r) outro HOME na linha → VETO" 2 "${M}" '' "HOME=${sb}/home2 git push origin feat" "${L}" '        if k in ("HOME", "XDG_CONFIG_HOME", "GIT_COMMON_DIR")' '        if k in ()'
