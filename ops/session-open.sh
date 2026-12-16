@@ -361,11 +361,10 @@ locate_resume() {
     printf '%s\t%s\t%s\n' "${sn}" "${d}" "${n}"; return 0
   fi
   [ -f "${TRANSCRIPT}" ] || die "leitor de transcript ausente (${TRANSCRIPT}): passe a pasta com --dir"
-  # máquina sem ${PROJECTS_DIR} (nenhuma conversa ainda): «não achei» só quando a pasta-mãe existe e se atravessa e a
-  # pasta não existe (a mesma regra do ops/onion-attach.sh); mãe sem permissão ou pasta ilegível segue falha do leitor
-  local pm; pm="$(dirname -- "${PROJECTS_DIR}")"
-  if [ -d "${pm}" ] && [ -x "${pm}" ] && [ ! -e "${PROJECTS_DIR}" ] && [ ! -L "${PROJECTS_DIR}" ]; then rc=1
-  else row="$(bash "${TRANSCRIPT}" by-id "${RESUME}" --projects "${PROJECTS_DIR}" 2>/dev/null)"; rc=$?; fi
+  # máquina sem ${PROJECTS_DIR} (nenhuma conversa ainda, nem o ~/.claude): rc 5 com a dica de --new e --dir, pela regra
+  # do projects_absent; ancestral sem permissão ou pasta ilegível segue falha do leitor (rc 2)
+  projects_absent && die "não achei o transcript do id ${RESUME}: nenhuma conversa nesta máquina (${PROJECTS_DIR} não existe; o Claude Code ainda não gravou conversa aqui). Para abrir uma NOVA: bash ${BASH_SOURCE[0]} ${n} --new [--dir <pasta do repo, se ele não estiver na pasta do usuário logado>]" 5
+  row="$(bash "${TRANSCRIPT}" by-id "${RESUME}" --projects "${PROJECTS_DIR}" 2>/dev/null)"; rc=$?
   case "${rc}" in
     0) ;;
     1) die "não achei o transcript do id ${RESUME} em ${PROJECTS_DIR}: confira o id, ou passe a pasta com --dir" 5 ;;
@@ -386,6 +385,19 @@ locate_resume() {
   fi
   say "session-open: a pasta da retomada vem do transcript do id ${RESUME}: ${d}$([ "${last}" = "${d}" ] || [ "${last}" = "-" ] || printf ' (o último cwd foi %s; a conversa se acha pela pasta onde nasceu)' "${last}")." >&2
   printf '%s\t%s\t%s\n' "${sn}" "${d}" "${n}"
+}
+
+# «nenhuma conversa nesta máquina»: a pasta de projetos e as ancestrais que faltam não existem (nem como link) e a 1ª
+# ancestral que existe é uma pasta que se atravessa (a avó atravessável com o ~/.claude ausente é o cenário do maestro,
+# KG-6). Ancestral sem permissão (o -e dá falso também aí) ou pasta ilegível não é ausência. A mesma regra do
+# ops/onion-attach.sh.
+projects_absent() {
+  local p="${PROJECTS_DIR}"
+  while [ ! -e "${p}" ] && [ ! -L "${p}" ]; do
+    case "${p}" in /|.) return 1 ;; esac
+    p="$(dirname -- "${p}")"
+  done
+  [ "${p}" != "${PROJECTS_DIR}" ] && [ -d "${p}" ] && [ -x "${p}" ]
 }
 
 # --dir: a pasta do repo, ou a que o contém (<pasta>/<nome>). A pasta que já é repo vence; senão, o 1º nome dado que é
