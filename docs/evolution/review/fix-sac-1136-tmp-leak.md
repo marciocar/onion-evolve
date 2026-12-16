@@ -2,7 +2,8 @@
 branch: fix/sac-1136-tmp-leak
 pr: pendente
 date: 2026-12-16
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 79166d93ee9803e166302fd01dfe336fb962ee31a468e8ee582f1733b7b48fd9
+reviewed_code_sha256: 160205328b42a36663c75e5c5fa28b2afd955a864e9d2edb1b50e2be2c108ce8
 reviewed_head: 528e64a97
 findings_total: 5
 findings_real: 5
