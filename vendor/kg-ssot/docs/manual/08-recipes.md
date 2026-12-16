@@ -184,7 +184,9 @@ FAIL docs/wrong.kg.yaml
 
 ## Edit a graph safely, today
 
-This is the safe path with the tools that exist today. A change plan by node id is planned, with no date (see the end).
+This is the safe path with plain edits. Since 4.78.0, a change plan by node id makes the same kind of change with
+a check before it writes and a revert after it (see
+[Change a graph by node id with a plan](#change-a-graph-by-node-id-with-a-plan)).
 
 1. **Edit on a branch.** `git switch -c edit-payments-graph`, then edit the `.kg.yaml` (or `.kg.json`).
 2. **Validate the file and the touched nodes.**
@@ -218,9 +220,115 @@ This is the safe path with the tools that exist today. A change plan by node id 
        --message "revert to version 1" --expected-sha256 <sha256 of the head>
    ```
 
-**What does not exist yet.** There is no patch by node id that fails loudly when the id is not there, no change plan
-that is validated before it is applied, and no revert of such a plan. They are planned, with no date. Until then, the
-branch, the validation, the diff and the history above are the safe path.
+**By node id.** For a change that names nodes by id, fails loudly when an id is not there, is validated before it
+is applied, and can be reverted, use the plan below. The branch, the validation and the diff above still apply.
+
+## Change a graph by node id with a plan
+
+Since 4.78.0, `kg_change.py` applies a change plan by node id to `.kg.yaml` files. It checks the plan before it
+writes, writes all the files or none, and keeps a receipt that undoes the change byte for byte. The edit is surgical:
+only the lines of the field change, and the comments, the order and the format of the rest stay byte for byte.
+
+The plan is a JSON file with a list of operations. Each one names its `op` and its `file`, the path of the `.kg.yaml`
+relative to `--root`. Say `graphs/payments.kg.yaml` starts like this, and passes MUST:
+
+```yaml
+meta:
+  schema_version: "1"
+  id: payments
+nodes:
+  - id: C_REFUND_WINDOW_14D
+    node_type: claim
+    plane: PROD
+    status: open
+    impact: 3
+    confidence: 0.7
+    label: "Refunds are accepted for 14 days."
+    provenance:
+      source: "docs/policy/refunds.md"
+      locator: "section 2"
+      method: "measurement: read the published policy"
+  - id: D_REFUND_FLOW
+    node_type: decision
+    plane: PROD
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Refund flow follows the window."
+    provenance:
+      source: "docs/policy/refunds.md"
+      locator: "section 3"
+      method: "measurement: read the published policy"
+edges:
+  - from: D_REFUND_FLOW
+    to: C_REFUND_WINDOW_14D
+    edge_type: TRACES_TO
+```
+
+This plan replaces the 14-day claim by a new one, without deleting the old one:
+
+```json
+{"operations": [
+  {"op": "add-node", "file": "graphs/payments.kg.yaml",
+   "node": {"id": "C_REFUND_WINDOW_30D", "node_type": "claim", "plane": "PROD", "status": "open", "impact": 3,
+            "confidence": 0.8, "label": "Refunds are accepted for 30 days.",
+            "provenance": {"source": "docs/policy/refunds.md", "locator": "section 2",
+                           "method": "measurement: read the published policy"}}},
+  {"op": "invalidate", "file": "graphs/payments.kg.yaml", "id": "C_REFUND_WINDOW_14D", "status": "superseded",
+   "successor": "C_REFUND_WINDOW_30D", "reason": "the policy changed to 30 days"},
+  {"op": "set", "file": "graphs/payments.kg.yaml", "id": "D_REFUND_FLOW", "field": "confidence", "value": 0.9}
+]}
+```
+
+The operations:
+
+- `set` replaces a scalar field at the top of a node (text, number, boolean or null). A field that is not there is
+  added at the end of the node, or right after the field named in `"after"`. `"value_file"`, in place of `"value"`,
+  reads the value verbatim from a UTF-8 file next to the plan. It refuses `id`, `node_type`, and a field whose value
+  is a mapping or a list.
+- `append` adds text to the end of a text field, separated by a space. It never creates the field.
+- `add-node` adds the node at the end of `nodes:`. An id that already exists is refused, with the id in the message.
+- `add-edge` adds an edge between two nodes of the same graph (`from`, `to`, `edge_type`, and any other edge field).
+  It refuses an end that is not a node of the graph, an edge that already exists with the same `from`, `to` and
+  `edge_type`, and an `edge_type` that the current MUST schema does not list.
+- `invalidate` never deletes. It sets `status` to `superseded` or `refuted`, adds the edge the contract reads
+  (`successor SUPERSEDES node`, or `successor REFUTES node`), and records the reason in `x_invalidated` (`reason`,
+  `at`, and `successor` or `no_successor: true`). Without a successor it refuses, unless the plan says
+  `"no_successor": true`; then `integrity.superseded-without-successor` still warns.
+
+Then three commands:
+
+```bash
+python3 -I -B vendor/kg-ssot/tools/kg_change.py check plan.json --root . --out check.json
+python3 -I -B vendor/kg-ssot/tools/kg_change.py apply plan.json --root . --expect check.json
+python3 -I -B vendor/kg-ssot/tools/kg_change.py revert .kg-change/<receipt>.json --root .
+```
+
+- `check` applies the plan in memory and writes nothing. It prints the unified diff, the MUST verdict of each file as
+  it would be, and the sha256 of each file before and after. `--out` records those sha256 for the apply.
+- `apply` runs the check again, and writes nothing if a file fails MUST or, with `--expect`, if the plan, a graph or
+  a `value_file` changed since the check. Then it writes the receipt, and only then replaces each file, atomically. If
+  a replacement fails, it undoes the ones already done.
+- `revert` returns each file to its bytes before the apply, with the same sha256. It refuses, writing nothing, when a
+  file changed after the apply (its sha256 is neither the one before nor the one after). A file that is already back
+  counts as reverted, so a revert also reaches an apply that died halfway. After it restores, it warns, without
+  vetoing, if a restored file fails MUST.
+
+The receipt goes to `<root>/.kg-change/` (`--receipt` picks another `.json` path). It holds the whole text of each
+file before the change, so add `.kg-change/` to your `.gitignore` unless you mean to keep it. It is a `.json`, never a
+`.kg.yaml` or `.kg.json`, so the gate never reads it as a graph. The receipt is not signed: whoever can rewrite it can
+also rewrite the graph. The exit code is `0` when it worked; `1` when it refused (an invalid operation, a verdict that
+fails, a file that changed, a receipt that does not match, a plan or receipt that does not exist or cannot be read);
+`2` on a usage error; and `3` when writing failed partway: a replacement failed during `apply` (the ones already done
+are undone; if the undo fails too, the message says to run `revert`), a file did not end with the expected sha256
+after `apply` (run `revert` with the receipt), or `revert` could not restore a file, or the restored file does not have
+the sha256 from before (run `revert` again).
+
+**Limits.** Only `.kg.yaml`, not `.kg.json`. Only a scalar field at the top of a node: no dotted path, and no mapping
+or list in `set`. An edge only between nodes of the same graph: no `external_edges`. No removal of a node or an edge.
+`value_file` only in `set`. A layout that the tool cannot edit without losing a comment or changing something else is
+refused with rc 1, never edited silently. The form of the plan and of the receipt is not part of the contract: there
+is no schema for them in `spec/`, so they do not carry the contract's version guarantee.
 
 ## Lock in the gain after paying down debt
 

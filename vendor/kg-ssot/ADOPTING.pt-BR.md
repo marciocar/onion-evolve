@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:c47e4ec593ea4999 -->
+<!-- translation-of: ADOPTING.md sha256:43f7bbbda9af0044 -->
 
 # Adotar o contrato KG-SSOT
 
@@ -466,6 +466,18 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.77.0` para a `kg-ssot-v4.78.0`, nada é obrigatório para o gate: o contrato (v4.37), a identidade dele e
+os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida de catraca para aceitar. O que você ganha é
+uma ferramenta nova na release completa, o `tools/kg_change.py`: um plano de mudança por id de nó para arquivos
+`.kg.yaml`, com `check` (o diff e o veredito MUST, sem gravar), `apply` (todos os arquivos ou nenhum, com um recibo) e
+`revert` (de volta aos bytes de antes, com o mesmo sha256). A receita, as operações e os limites estão no manual,
+capítulo 8. Usá-lo é opcional; se usar, ponha `.kg-change/` (onde ficam os recibos) no seu `.gitignore`, a não ser que
+queira guardá-los. Ele não está no perfil `gate`, então um vendor com `--profile gate` não o traz. No perfil `gate`,
+mudam o `ADOPTING.md`, o `spec/release.json`, o `locale/` (as mensagens em português da ferramenta nova) e a tabela
+`spec/kg-contract-identities.json` (que ganha a tag 4.78.0 na identidade 4.37), e o vendor não traz arquivo novo; a
+release completa ganha o `tools/kg_change.py`. Traga a release com
+`python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.78.0 --source https://github.com/marciocar/kg-ssot`.
 
 Da `kg-ssot-v4.76.0` para a `kg-ssot-v4.77.0`, entra o contrato v4.37, só SHOULD: nenhum grafo que passava
 reprova, e nenhum veredito MUST muda. O evento externo gravado num nó ganha um perfil de nó canônico, o `x_event`, com

@@ -465,6 +465,18 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.77.0` to `kg-ssot-v4.78.0`, nothing is required for the gate: the contract (v4.37), its identity and
+the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. What you gain is a
+new tool in the full release, `tools/kg_change.py`: a change plan by node id for `.kg.yaml` files, with `check` (the
+diff and the MUST verdict, without writing), `apply` (all the files or none, with a receipt) and `revert` (back to the
+bytes before, with the same sha256). The recipe, the operations and the limits are in the manual, chapter 8. Using it
+is optional; if you do, add `.kg-change/` (where the receipts go) to your `.gitignore` unless you mean to keep them.
+It is not in the `gate` profile, so a vendor with `--profile gate` does not bring it. In the `gate` profile,
+`ADOPTING.md`, `spec/release.json`, `locale/` (the Portuguese messages of the new tool) and the table
+`spec/kg-contract-identities.json` (which gains the tag 4.78.0 on the 4.37 identity) change, and the vendor brings no
+new file; the full release gains `tools/kg_change.py`. Bring the release with
+`python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.78.0 --source https://github.com/marciocar/kg-ssot`.
+
 From `kg-ssot-v4.76.0` to `kg-ssot-v4.77.0`, contract v4.37 comes in, SHOULD only: no graph that passed
 fails, and no MUST verdict changes. An external event recorded on a node gets a canonical node profile, `x_event`, with
 the names of the CloudEvents 1.0 core, judged only when present (manual, chapter 4): `id`, `source`, `specversion` and
