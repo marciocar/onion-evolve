@@ -38,6 +38,7 @@ import unicodedata
 HERE = os.path.dirname(os.path.abspath(__file__))
 KG_GREP = os.path.normpath(os.path.join(HERE, "..", "..", "validation", "kg-corpus-grep.sh"))
 KG_FIXTURE_PATHS = os.path.normpath(os.path.join(HERE, "..", "..", "validation", "kg-fixture-paths.sh"))
+QUOTA_FALLBACK = os.path.join(HERE, "quota-fallback.py")
 TERM_LIMIT = 25
 RECEIPT_TTL_S = 24 * 3600
 CALL_TIMEOUT_S = 30
@@ -112,6 +113,24 @@ def norm_hit(h):
     if isinstance(st, dict):
         st = st.get("status") or st.get("name")
     return {"id": h.get("custom_id") or h.get("id"), "state": st, "title": h.get("name", "")}
+
+
+def search_local(provider, kind, exe, terms):
+    """Cards gravados no kg local à espera do sync (SAC-1294): o provedor ainda não os conhece, e sem esta busca o
+    mesmo card nasceria duas vezes enquanto durasse o teto."""
+    if provider != "linear" or not os.path.isfile(QUOTA_FALLBACK):
+        return []
+    r = subprocess.run(["python3", "-I", "-B", QUOTA_FALLBACK, provider, kind, exe, "local.pending"],
+                       capture_output=True, text=True, timeout=CALL_TIMEOUT_S)
+    if r.returncode != 0:
+        raise RuntimeError(f"a lista dos cards locais pendentes saiu rc {r.returncode}: {r.stderr.strip()[:200]}")
+    out = []
+    for h in json.loads(r.stdout)["issues"]:
+        n = norm_hit(h)
+        n["hits"] = score(n["title"], terms)
+        if n["hits"] >= need_hits(len(terms)):
+            out.append(n)
+    return out
 
 
 def search_tm(kind, exe, terms, gaps):
@@ -278,9 +297,9 @@ def search(provider, kind, exe, title):
             "escreva um título que diga o assunto", 2)
     gaps = []
     try:
-        tm = search_tm(kind, exe, terms, gaps)
+        tm = search_local(provider, kind, exe, terms) + search_tm(kind, exe, terms, gaps)
         kg = search_graphs(terms, gaps)
-    except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+    except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
         die(f"LACUNA: a busca falhou ({e}). Isto NÃO é «nenhum candidato»: nada foi criado (falha fechada). "
             "Repita quando a busca voltar.", 2)
     for g in gaps:
@@ -363,7 +382,7 @@ def main():
     opt_value(args, "--description")   # recusa a repetida antes de qualquer busca
     if title is None:
         # sem --title o executável dá o uso; não há o que criar, nem o que buscar
-        os.execvp(*_exec(kind, exe, ["item.create", *args]))
+        os.execvp(*_exec(provider, kind, exe, ["item.create", *args]))
     if not title.strip() or title.startswith("--"):
         die(f"--title sem valor (veio «{title}»): o título é o que a busca usa", 2)
     if related:
@@ -374,7 +393,7 @@ def main():
         footer = f"Relacionados (busca antes de abrir): {', '.join(ids)}"
         if no_match:
             footer += f"\nBusca antes de abrir: {no_match[0]}"
-        os.execvp(*_exec(kind, exe, ["item.create", *with_footer(args, footer)]))
+        os.execvp(*_exec(provider, kind, exe, ["item.create", *with_footer(args, footer)]))
     if no_match:
         rpath = receipt_path(provider, title)
         rec = load_receipt(rpath)
@@ -391,7 +410,7 @@ def main():
         for g in rec["gaps"]:
             footer += f"\nLacuna da busca: {g}"
         consume_receipt(rpath)
-        os.execvp(*_exec(kind, exe, ["item.create", *with_footer(args, footer)]))
+        os.execvp(*_exec(provider, kind, exe, ["item.create", *with_footer(args, footer)]))
     rec = search(provider, kind, exe, title)
     n_tm, n_kg = len(rec["task_manager"]), len(rec["graphs"])
     terms = " ".join(rec["terms"])
@@ -402,7 +421,10 @@ def main():
            f'repita com --no-match "{terms}" (grava a busca no corpo)')
 
 
-def _exec(kind, exe, args):
+def _exec(provider, kind, exe, args):
+    # no provedor remoto com teto, a criação passa pelo embrulho que grava local quando a cota recusa (SAC-1294)
+    if provider == "linear" and os.path.isfile(QUOTA_FALLBACK):
+        return "python3", ["python3", "-I", "-B", QUOTA_FALLBACK, provider, kind, exe, *args]
     cmd = (["python3", "-I", "-B", exe] if kind == "py" else ["bash", exe]) + args
     return cmd[0], cmd
 

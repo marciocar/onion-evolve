@@ -1,0 +1,490 @@
+#!/usr/bin/env python3
+"""quota-fallback.py — o tm.sh grava no kg LOCAL quando o provider remoto recusa por cota, e sobe depois (SAC-1294).
+
+Por que existe: o plano grátis do Linear para em 250 issues ativas e recusa criar com «usage limit exceeded». O tm.sh
+saía rc 1 e o trabalho parava, ou o card virava .md solto. Palavra do maestro em 2026-12-15: «ele faz localmente o tm,
+ou seja, não ter espaço não é desculpa».
+
+Contrato (o tm.sh e o create-search-gate.py chamam `quota-fallback.py <provider> <py|sh> <executável> <verbo> [args]`):
+  · item.create, hierarchy.subtask_create, comment.add: tenta o remoto. SÓ quando o executável devolve rc ≠ 0 com o JSON
+    {"reason": "quota"} grava pelo adapters/kg.py, sai rc 0, avisa no stderr e devolve o id KG-<n> com "pending_sync".
+    Qualquer outro erro passa como veio. Se nem o local grava, o rc é o da recusa: nunca um rc 0 sem registro;
+  · id KG-<n> do armazém local: pendente opera no local; já enviado vira o id remoto e opera no provider;
+  · item.read e hierarchy.subtask_list de card remoto: as subtarefas locais pendentes entram na lista, com "local": true;
+  · sync [--dry-run]: sobe os pendentes na ordem em que nasceram. rc 0 nada ficou para trás · 1 algum item falhou e
+    segue pendente · 3 o provider segue sem espaço (parou ali; o resto segue pendente);
+  · local.pending: os cards locais ainda não enviados (o portão de busca do item.create lê daqui);
+  · o resto é repassado ao executável sem tocar.
+
+Onde grava: ${XDG_STATE_HOME:-~/.local/state}/onion/tm-local/<repo>-<hash do git common dir>/ (pasta 0700), um armazém
+por repositório: o sync de um repo nunca sobe ao workspace de outro. TM_LOCAL_ROOT (absoluto) troca o caminho. Dentro:
+  store/      o armazém do adapter kg (um grafo por card; a FONTE do conteúdo)
+  delivery/   um KG-<n>.json por card: o uuid do envio, o estado da entrega e o id remoto
+Comentário ou subtarefa de card REMOTO mora num card-espelho (project = tm-mirror, título = id remoto), que não sobe.
+
+Não duplicar: o uuid do envio é gravado ANTES da chamada e vai como id da issue ou do comentário. Queda entre criar e
+marcar deixa "sending": o sync seguinte procura aquele uuid no remoto e, se achar, só marca. Se a procura errar, o
+provider recusa o id repetido. Uma trava por armazém serializa a gravação local e cada passo do sync.
+Só quem chama dispara o sync: nada aqui agenda.
+"""
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import uuid
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KG = os.path.join(HERE, "adapters", "kg.py")
+KEY_RE = re.compile(r"^KG-[1-9][0-9]{0,8}$")
+REF_RE = re.compile(r"(?<![\w-])KG-[1-9][0-9]{0,8}(?![\w-])")
+MIRROR = "tm-mirror"
+KG_STATES = {"backlog", "todo", "in progress", "in review", "done", "canceled"}
+PRIORITY = {"none": "0", "urgent": "1", "high": "2", "normal": "3", "medium": "3", "low": "4"}
+LOCK_WAIT_S = 120
+NOTICE = "gravado local, aguardando sync"
+
+
+class Fail(Exception):
+    def __init__(self, msg, rc=1):
+        super().__init__(msg)
+        self.rc = rc
+
+
+def say(msg):
+    print(f"tm (local): {msg}", file=sys.stderr)
+
+
+def emit(obj):
+    print(json.dumps(obj, ensure_ascii=False, indent=2))
+
+
+# ── armazém local ────────────────────────────────────────────────────────────
+def root_dir():
+    forced = os.environ.get("TM_LOCAL_ROOT", "").strip()
+    if forced:
+        if not os.path.isabs(forced):
+            raise Fail(f"TM_LOCAL_ROOT precisa ser caminho absoluto (recebi '{forced}')", 2)
+        return forced
+    r = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True)
+    home = os.path.realpath(r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else os.getcwd())
+    name = os.path.basename(os.path.dirname(home) if os.path.basename(home) == ".git" else home)
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    slug = re.sub(r"[^A-Za-z0-9._-]", "_", name) or "repo"
+    return os.path.join(base, "onion", "tm-local", f"{slug}-{hashlib.sha256(home.encode()).hexdigest()[:8]}")
+
+
+class Local:
+    def __init__(self):
+        self.root = root_dir()
+        self.delivery = os.path.join(self.root, "delivery")
+
+    def exists(self):
+        return os.path.isdir(os.path.join(self.root, "store"))
+
+    @contextlib.contextmanager
+    def lock(self):
+        os.makedirs(self.delivery, mode=0o700, exist_ok=True)
+        os.chmod(self.root, 0o700)
+        with open(os.path.join(self.root, ".lock"), "w") as fh:
+            limit = time.monotonic() + LOCK_WAIT_S
+            while True:
+                try:
+                    fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() > limit:
+                        raise Fail(f"o armazém local {self.root} está travado há {LOCK_WAIT_S}s por outro processo")
+                    time.sleep(0.1)
+            yield
+
+    def kg(self, *args, stdin=None):
+        env = {**os.environ, "KG_TASKS_ROOT": os.path.join(self.root, "store")}
+        r = subprocess.run(["python3", "-I", "-B", KG, *args], capture_output=True, text=True, env=env, input=stdin)
+        if r.returncode != 0:
+            raise Fail(f"o adapter kg local recusou {args[0]} (rc {r.returncode}): {r.stderr.strip()[:400]}", r.returncode)
+        return json.loads(r.stdout)
+
+    def entry(self, key):
+        try:
+            with open(os.path.join(self.delivery, f"{key}.json"), encoding="utf-8") as fh:
+                return json.load(fh)
+        except FileNotFoundError:
+            return None
+        except ValueError as e:
+            raise Fail(f"registro de entrega de {key} ilegível ({e}); não envio sem saber se já foi")
+
+    def save(self, key, entry):
+        path = os.path.join(self.delivery, f"{key}.json")
+        with open(path + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(entry, fh, ensure_ascii=False, indent=1)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(path + ".tmp", path)
+
+    def cards(self):
+        """{KG-n: (card, entrega)} na ordem de nascimento. Card sem registro (queda entre gravar o card e a entrega)
+        entra como pendente: nada some calado."""
+        if not self.exists():
+            return {}
+        rows = self.kg("item.list", "--with-description", "--limit", "1000000")["issues"]
+        out = {}
+        for c in sorted(rows, key=lambda c: int(c["identifier"][3:])):
+            e = self.entry(c["identifier"])
+            if e is None:
+                mirror = (c.get("project") or {}).get("name") == MIRROR
+                e = {"remote": c["title"] if mirror else None, "status": "sent" if mirror else "pending", "dirty": True}
+            out[c["identifier"]] = (c, e)
+        return out
+
+    def by_remote(self, remote):
+        return next((k for k, (_, e) in self.cards().items() if e.get("remote") == remote), None)
+
+    def mirror(self, remote):
+        """O card local que representa o card remoto: o que subiu de lá, ou um espelho novo."""
+        key = self.by_remote(remote)
+        if key is None:
+            key = self.kg("item.create", "--title", remote, "--project", MIRROR)["identifier"]
+            self.save(key, {"remote": remote, "status": "sent", "dirty": False})
+        return key
+
+
+# ── provider remoto ──────────────────────────────────────────────────────────
+class Remote:
+    def __init__(self, provider, kind, exe):
+        self.provider = provider
+        self.cmd = ["python3", "-I", "-B", exe] if kind == "py" else ["bash", exe]
+
+    def call(self, *args, stdin=None):
+        return subprocess.run([*self.cmd, *args], capture_output=True, text=True, input=stdin)
+
+    def become(self, args):
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os.execvp(self.cmd[0], [*self.cmd, *args])
+
+
+def is_quota(r):
+    if r.returncode == 0:
+        return False
+    try:
+        return json.loads(r.stdout).get("reason") == "quota"
+    except (ValueError, AttributeError):
+        return False
+
+
+def replay(r):
+    sys.stdout.write(r.stdout)
+    sys.stderr.write(r.stderr)
+    return r.returncode
+
+
+def parse_opts(args):
+    """--chave valor e posicionais, já aceitos pelo executável remoto ou conferidos aqui."""
+    o, pos, i = {}, [], 0
+    while i < len(args):
+        if args[i].startswith("--"):
+            if i + 1 >= len(args):
+                raise Fail(f"{args[i]} exige valor", 2)
+            o[args[i][2:]] = args[i + 1]
+            i += 2
+        else:
+            pos.append(args[i])
+            i += 1
+    return o, pos
+
+
+# ── criar ────────────────────────────────────────────────────────────────────
+def create(local, remote, verb, args):
+    o, pos = parse_opts(args)
+    is_sub = verb == "hierarchy.subtask_create"
+    parent = (pos[0] if pos else None) if is_sub else o.get("parent")
+    refused = None
+    parent_entry = local.entry(parent) if parent and KEY_RE.match(parent) else None
+    if parent_entry and parent_entry.get("remote"):   # a mãe já subiu: vale o id remoto
+        args = [parent_entry["remote"] if a == parent else a for a in args]
+        parent, parent_entry = parent_entry["remote"], None
+    if parent_entry is None:
+        refused = remote.call(verb, *args)
+        if not is_quota(refused):
+            return replay(refused)
+    elif not (o.get("title") or "").strip():
+        raise Fail(f"{verb} exige --title", 2)
+    try:
+        with local.lock():
+            # relê sob a trava: a mãe pode ter subido enquanto esperávamos, e o id local dela segue valendo
+            pkey = parent if parent_entry else (local.mirror(parent) if parent else None)
+            state = o.get("state")
+            prio = str(o.get("priority", "0")).lower()
+            kg_args = ["--title", o["title"], "--priority", PRIORITY.get(prio, prio)]
+            for name, value in (("--description", o.get("description")), ("--project", o.get("project")), ("--parent", pkey),
+                                ("--state", state if state and state.lower() in KG_STATES else None)):
+                if value:   # o kg.py recusa valor que começa com --; a quebra de linha antes não muda o markdown
+                    kg_args += [name, "\n" + value if name == "--description" and value.startswith("--") else value]
+            card = local.kg("item.create", *kg_args)
+            local.save(card["identifier"], {"remote": None, "status": "pending", "dirty": False, "uuid": str(uuid.uuid4()),
+                                            "team": o.get("team"), "state": state, "state_at_birth": card["state"]["name"]})
+    except (Fail, OSError, subprocess.SubprocessError, ValueError) as e:
+        return not_recorded(refused, e)
+    why = f"o {remote.provider} recusou por cota" if refused else f"a mãe {parent} ainda não subiu"
+    say(f"{why}; {card['identifier']} {NOTICE} (tm.sh sync)")
+    emit({**card, "local": True, "pending_sync": True, "provider": remote.provider})
+    return 0
+
+
+def not_recorded(refused, exc):
+    if refused is not None:
+        sys.stderr.write(refused.stderr)
+    say(f"NÃO foi gravado em lugar nenhum: {exc}")
+    return getattr(exc, "rc", 1) if refused is None else refused.returncode
+
+
+# ── comentar ─────────────────────────────────────────────────────────────────
+def comment_body(args):
+    """(id, corpo, args para o remoto, stdin do remoto). A entrada padrão só se lê uma vez: daqui ela vai aos dois."""
+    pos, path, i, ended = [], None, 0, False
+    while i < len(args):
+        a = args[i]
+        if not ended and a == "--":
+            ended = True
+        elif not ended and (a == "--body-file" or a.startswith("--body-file=")):
+            if "=" in a:
+                path = a.split("=", 1)[1]
+            else:
+                i += 1
+                path = args[i] if i < len(args) else None
+        else:
+            pos.append(a)
+        i += 1
+    if path is None and len(pos) == 2 and pos[1] == "-":
+        body = sys.stdin.read()
+        return pos[0], body, [pos[0], "--body-file", "/dev/stdin"], body
+    if path is not None and len(pos) == 1:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                body = fh.read()
+        except (OSError, UnicodeDecodeError) as e:
+            raise Fail(f"--body-file ilegível: {e}", 2)
+        return pos[0], body, [pos[0], "--body-file", "/dev/stdin"], body
+    if path is None and len(pos) == 2:
+        return pos[0], pos[1], args, None
+    return None, None, args, None    # forma errada: o executável dá o uso
+
+
+def comment(local, remote, args):
+    ident, body, rargs, stdin = comment_body(args)
+    entry = local.entry(ident) if ident and KEY_RE.match(ident) else None
+    if entry and entry.get("remote"):
+        rargs = [entry["remote"] if a == ident else a for a in rargs]
+        ident, entry = entry["remote"], None
+    refused = None
+    if entry is None:
+        refused = remote.call("comment.add", *rargs, stdin=stdin)
+        if ident is None or not is_quota(refused):
+            return replay(refused)
+    try:
+        with local.lock():
+            key = ident if entry else local.mirror(ident)
+            e = local.entry(key)
+            e["dirty"] = True     # antes de gravar: a queda no meio deixa o card marcado, nunca um comentário esquecido
+            local.save(key, e)
+            out = local.kg("comment.add", key, "--body-file", "/dev/stdin", stdin=body)
+    except (Fail, OSError, subprocess.SubprocessError, ValueError) as exc:
+        return not_recorded(refused, exc)
+    say(f"comentário de {ident} {NOTICE} (tm.sh sync)")
+    emit({**out["comment"], "body": body, "issue": ident, "local_issue": key, "local": True, "pending_sync": True,
+          "provider": remote.provider})
+    return 0
+
+
+# ── ler ──────────────────────────────────────────────────────────────────────
+def with_local_children(local, remote, verb, args):
+    r = remote.call(verb, *args)
+    if r.returncode != 0:
+        return replay(r)
+    data = json.loads(r.stdout)
+    ident = data.get("identifier") if verb == "item.read" else data.get("parent")
+    try:
+        cards = local.cards()
+    except (Fail, OSError, ValueError) as e:     # o armazém local com defeito não derruba a leitura do remoto
+        say(f"lacuna: não li as subtarefas locais pendentes ({e})")
+        return replay(r)
+    keys = {k for k, (_, e) in cards.items() if e.get("remote") == ident}
+    kids = [{"identifier": c["identifier"], "title": c["title"], "state": c["state"], "local": True, "pending_sync": True}
+            for c, e in cards.values() if not e.get("remote") and (c.get("parent") or {}).get("identifier") in keys]
+    if not kids:
+        return replay(r)
+    box = data.get("hierarchy") if verb == "item.read" else data
+    if not isinstance(box, dict):     # item.read --lean não traz a hierarquia
+        return replay(r)
+    box["subtasks"] = list(box.get("subtasks") or []) + kids
+    if "count" in box:
+        box["count"] = len(box["subtasks"])
+    sys.stderr.write(r.stderr)
+    emit(data)
+    return 0
+
+
+def on_local_card(local, remote, verb, args):
+    key = args[0]
+    with local.lock():      # a mesma trava do sync: a edição não cai entre ele ler o card e marcar o envio
+        entry = local.entry(key)
+        if not entry or not entry.get("remote"):
+            out = local.kg(verb, *args)
+            emit({**out, "local": True, "pending_sync": True} if isinstance(out, dict) else out)
+            return 0
+    remote.become([verb, entry["remote"], *args[1:]])
+
+
+# ── sync ─────────────────────────────────────────────────────────────────────
+class Quota(Exception):
+    pass
+
+
+def push(remote, verb, *args, stdin=None):
+    r = remote.call(verb, *args, stdin=stdin)
+    if is_quota(r):
+        raise Quota()
+    if r.returncode != 0:
+        raise Fail(f"{verb}: {r.stderr.strip()[:300]}")
+    return json.loads(r.stdout)
+
+
+def swap_refs(local, text):
+    def one(m):
+        e = local.entry(m.group(0))
+        return (e or {}).get("remote") or m.group(0)
+    return REF_RE.sub(one, text or "")
+
+
+def send_card(local, remote, key, card, e):
+    parent = (card.get("parent") or {}).get("identifier")
+    parent_remote = (local.entry(parent) or {}).get("remote") if parent else None
+    if parent and not parent_remote:
+        raise Fail(f"a mãe {parent} ainda não subiu")
+    made = None
+    if e.get("status") == "sending":       # um envio anterior não foi confirmado: já existe lá?
+        r = remote.call("item.read", e["uuid"], "--lean")
+        made = json.loads(r.stdout) if r.returncode == 0 else None
+    if made is None:
+        e.setdefault("uuid", str(uuid.uuid4()))
+        e["status"] = "sending"
+        local.save(key, e)
+        state = card["state"]["name"]
+        if state == e.get("state_at_birth", "Backlog"):
+            state = e.get("state")         # ninguém o mexeu no local: vale o que foi pedido ao criar, ou o padrão de lá
+        args = ["--id", e["uuid"], "--title", swap_refs(local, card["title"])]
+        for name, value in (("--description", swap_refs(local, card.get("description"))),
+                            ("--project", (card.get("project") or {}).get("name")), ("--parent", parent_remote),
+                            ("--team", None if parent_remote else e.get("team")), ("--state", state),
+                            ("--priority", str(card["priority"]) if card.get("priority") else None)):
+            if value:
+                args += [name, value]
+        try:
+            made = push(remote, "item.create", *args)
+        except Quota:
+            e["status"] = "pending"        # a cota recusou: com certeza não foi criado
+            local.save(key, e)
+            raise
+    e.update(remote=made["identifier"], url=made.get("url"), status="sent", dirty=True)
+    local.save(key, e)
+    return {"local": key, "remote": made["identifier"], "url": made.get("url")}
+
+
+def send_comments(local, remote, key, e):
+    sent = 0
+    done = e.setdefault("comments", {})
+    for c in local.kg("item.read", key)["comments"]:
+        n = c["id"].split("#c")[1]
+        d = done.setdefault(n, {"uuid": str(uuid.uuid4()), "status": "pending"})
+        if d["status"] == "sent":
+            continue
+        if d["status"] == "sending":
+            there = {x["id"] for x in push(remote, "comment.list", e["remote"])["comments"]}
+        else:
+            there = set()
+            d["status"] = "sending"
+            local.save(key, e)
+        if d["uuid"] not in there:
+            try:
+                push(remote, "comment.add", e["remote"], "--id", d["uuid"], "--body-file", "/dev/stdin",
+                     stdin=swap_refs(local, c["body"]))
+            except Quota:
+                d["status"] = "pending"
+                local.save(key, e)
+                raise
+        d["status"] = "sent"
+        local.save(key, e)
+        sent += 1
+    e["dirty"] = False
+    local.save(key, e)
+    return sent
+
+
+def waiting(e):
+    return not e.get("remote") or bool(e.get("dirty"))
+
+
+def sync(local, remote, args):
+    if args not in ([], ["--dry-run"]):
+        raise Fail("uso: tm.sh sync [--dry-run]", 2)
+    queue = [k for k, (_, e) in local.cards().items() if waiting(e)]
+    out = {"synced": [], "comments_sent": 0, "failed": [], "pending": queue, "stopped": None}
+    if args or not queue:
+        emit(out)
+        return 0
+    for key in queue:
+        try:
+            with local.lock():
+                card, e = local.cards()[key]     # relê sob a trava: outro sync pode ter acabado de enviar
+                if not e.get("remote"):
+                    out["synced"].append(send_card(local, remote, key, card, e))
+                if e.get("dirty"):
+                    out["comments_sent"] += send_comments(local, remote, key, e)
+        except Quota:
+            out["stopped"] = "quota"
+            break
+        except Fail as exc:
+            out["failed"].append({"local": key, "error": str(exc)})
+    out["pending"] = [k for k, (_, e) in local.cards().items() if waiting(e)]
+    emit(out)
+    if out["stopped"]:
+        say(f"o {remote.provider} segue sem espaço: {len(out['pending'])} pendente(s) guardado(s) em {local.root}")
+        return 3
+    for f in out["failed"]:
+        say(f"{f['local']} não subiu e segue pendente: {f['error']}")
+    return 1 if out["failed"] else 0
+
+
+def main(argv):
+    if len(argv) < 4:
+        raise Fail("uso interno: quota-fallback.py <provider> <py|sh> <executável> <verbo> [args]", 2)
+    remote, verb, args = Remote(*argv[:3]), argv[3], argv[4:]
+    if verb == "item.create" or verb == "hierarchy.subtask_create":
+        return create(Local(), remote, verb, args)
+    if verb == "comment.add":
+        return comment(Local(), remote, args)
+    if verb == "sync":
+        return sync(Local(), remote, args)
+    if verb == "local.pending":
+        emit({"issues": [c for c, e in Local().cards().values() if not e.get("remote")]})
+        return 0
+    if verb in ("item.read", "hierarchy.subtask_list") or (args and KEY_RE.match(args[0])):
+        local = Local()
+        if args and KEY_RE.match(args[0]) and local.entry(args[0]):
+            return on_local_card(local, remote, verb, args)
+        if verb in ("item.read", "hierarchy.subtask_list") and local.exists():
+            return with_local_children(local, remote, verb, args)
+    remote.become([verb, *args])
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Fail as exc:
+        say(str(exc))
+        sys.exit(exc.rc)
