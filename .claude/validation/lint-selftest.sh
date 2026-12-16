@@ -75624,12 +75624,47 @@ SO_TMUX
   #        faltam, com a avó atravessável. --resume dá «nenhuma conversa», rc 5, com a dica de --new e do --dir
   mkdir -p "${sb}/maquina-nova"
   _so_dir9() { local r; r="$(SO_TSESS="" SO_PJ="${sb}/maquina-nova/.claude/projects" _so_run "$1" myrepo --resume 12345678-abcd --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
-    [ "${r%%$'\t'*}" = 5 ] && grep -qF 'nenhuma conversa nesta máquina' <<< "${r}" && grep -qF -- 'myrepo --new [--dir <pasta' <<< "${r}" \
+    [ "${r%%$'\t'*}" = 5 ] && grep -qF 'nenhuma conversa nesta máquina' <<< "${r}" && grep -qF -- 'myrepo --new|' <<< "${r}" && grep -qF 'acrescente --dir' <<< "${r}" \
       && ! grep -qF 'o leitor de transcript falhou' <<< "${r}"; }
   _so_case "(dir9) sem ~/.claude (mãe e pasta ausentes): --resume diz nenhuma conversa, rc 5" _so_dir9 \
     '    p="$(dirname -- "${p}")"
   done' '    p="$(dirname -- "${p}")"; break
   done'
+  # (dir10) 4ª PASSADA: SEM --resume, pasta de conversas que não se lê (arquivo, link quebrado, mãe ou ela sem permissão)
+  #         NÃO é «nenhuma conversa»: rc 2, também com --new, sem sugerir --new e sem ensaiar a abertura
+  local so_bad=("${sb}/pj-arquivo" "${sb}/pj-link"); : > "${sb}/pj-arquivo"; ln -sfn "${sb}/alvo-que-nao-existe" "${sb}/pj-link"
+  if [ "$(id -u)" -ne 0 ]; then mkdir -p "${sb}/lock2/projects" "${sb}/lock3"; chmod 000 "${sb}/lock2" "${sb}/lock3"; so_bad+=("${sb}/lock2/projects" "${sb}/lock3"); fi
+  _so_dir10() { local r pj new; for pj in "${so_bad[@]}"; do for new in "" --new; do
+      r="$(SO_TSESS="" SO_PJ="${pj}" _so_run "$1" myrepo ${new} --dry-run)"; SO_WHY="${pj} ${new}: $(tr '\t' ' ' <<< "${r}")"
+      [ "${r%%$'\t'*}" = 2 ] && grep -qF "não li a pasta de conversas ${pj}" <<< "${r}" && ! grep -qE 'rode de novo com --new|ensaio:' <<< "${r}" || return 1
+    done; done; }
+  _so_case "(dir10) pasta de conversas ilegível, sem --resume: rc 2, também com --new" _so_dir10 \
+    'if ! projects_absent && ! dir_readable "${PROJECTS_DIR}"; then' 'if false; then'
+  [ "$(id -u)" -eq 0 ] || chmod 700 "${sb}/lock2" "${sb}/lock3"
+  # (dir11) o mesmo com a pasta DAQUELE repo dentro da de projetos
+  local encM; encM="$(sed 's#[^A-Za-z0-9-]#-#g' <<< "${HM}/myrepo")"; mkdir -p "${sb}/pj-enc"; : > "${sb}/pj-enc/${encM}"
+  _so_dir11() { local r; r="$(SO_TSESS="" SO_PJ="${sb}/pj-enc" _so_run "$1" myrepo --new --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 2 ] && grep -qF "não li a pasta de conversas ${sb}/pj-enc/${encM}" <<< "${r}" && ! grep -qF 'ensaio:' <<< "${r}"; }
+  _so_case "(dir11) pasta do repo ilegível dentro da de projetos: rc 2" _so_dir11 \
+    '&& ! dir_readable "${PROJECTS_DIR}/${enc}"; then' '&& false; then'
+  # (dir12) a máquina sem ~/.claude segue «nenhuma»: rc 5 com a dica de --new, e com --new abre
+  _so_dir12() { local r r2; r="$(SO_TSESS="" SO_PJ="${sb}/maquina-nova/.claude/projects" _so_run "$1" myrepo --dry-run)"
+    r2="$(SO_TSESS="" SO_PJ="${sb}/maquina-nova/.claude/projects" _so_run "$1" myrepo --new --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r} || ${r2}")"
+    [ "${r%%$'\t'*}" = 5 ] && grep -qF 'rode de novo com --new' <<< "${r}" && [ "${r2%%$'\t'*}" = 0 ] && grep -qF "'${sb}/claude --name myrepo'" <<< "${r2}"; }
+  _so_case "(dir12) sem ~/.claude e sem --resume: rc 5 com a dica, e --new abre" _so_dir12 \
+    'if ! projects_absent && ! dir_readable' 'if ! dir_readable'
+  # (dir13) a dica de sessão NOVA cola inteira, com o core num caminho com espaço: a linha se parte em bash, script, nome, --new
+  mkdir -p "${sb}/com espaco"
+  _so_dir13() { local r c; cp "$1" "${sb}/com espaco/session-open.sh"
+    r="$(SO_TSESS="" SO_PJ="${sb}/maquina-nova/.claude/projects" _so_run "${sb}/com espaco/session-open.sh" myrepo --resume 12345678-abcd --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    c="$(tr '|' '\n' <<< "${r}" | grep -- '^ *bash ')" || return 1
+    ( cd "${sb}" && eval "set -- ${c}" 2>/dev/null && [ $# -eq 4 ] && [ "$2" = "${sb}/com espaco/session-open.sh" ] && [ "$3 $4" = "myrepo --new" ] ); }
+  _so_case "(dir13) a dica de --new cola inteira (sem marcador na linha)" _so_dir13 \
+    '${n} --new
+Se o repo' '${n} --new [--dir <pasta do repo>]
+Se o repo'
+  _so_case "(dir14) a dica de --new cita o caminho do core com espaço" _so_dir13 \
+    '$(printf '\''%q'\'' "${BASH_SOURCE[0]}") ${n} --new' '${BASH_SOURCE[0]} ${n} --new'
   # (p) --continue é recusado com o porquê (retomada só por id)
   _so_p() { local r; r="$(_so_run "$1" myrepo --continue --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 2 ] && grep -qF 'sempre por id exato' <<< "${r}"; }
@@ -76211,7 +76246,7 @@ OA_TMUX
   _oa_run() {  # $1=SUT, resto=args → "rc<TAB>saída-numa-linha"; OA_* do ambiente de chamada
     local w="$1" o rc; shift; : > "${sb}/tlog"; : > "${sb}/clog"; : > "${sb}/solog"
     if o="$(env -u TMUX -u ONION_ATTACH_MODE ${OA_TMUX:+TMUX="${OA_TMUX}"} ${OA_MODE:+ONION_ATTACH_MODE="${OA_MODE}"} HOME="${HM}" PATH="${OA_PATH:-${PATH}}" ONION_ATTACH_TMUX="${sb}/tmux" ONION_ATTACH_CLAUDE="${sb}/claude" \
-            ONION_ATTACH_SOCKDIR="${sb}/sock" ONION_ATTACH_PROJECTS="${OA_PJ:-${PJ}}" ONION_ATTACH_SESSION_OPEN="${sb}/session-open" \
+            ONION_ATTACH_SOCKDIR="${sb}/sock" ONION_ATTACH_PROJECTS="${OA_PJ:-${PJ}}" ONION_ATTACH_SESSION_OPEN="${OA_SO:-${sb}/session-open}" \
             ONION_ATTACH_OWNERSHIP="${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" ONION_ATTACH_MEMBERS="${sb}/members-svc.yaml" ONION_OWNERSHIP_CORE=onion-bancada/core \
             ONION_ATTACH_TRANSCRIPT="${OA_TRS:-${trs}}" ONION_ATTACH_LIVENESS="${OA_LIVE:-${sb}/sem-helper.sh}" \
             ONION_ATTACH_BIN_DIR="${sb}/bin" ONION_ATTACH_TMUX_INSTALLER="${OA_INST:-${REPO_ROOT}/ops/tmux/install-tmux-conf.sh}" ONION_TMUX_CONF="${OA_HOUSE:-${sb}/house.conf}" OA_SRCFAIL="${OA_SRCFAIL:-}" OA_NCLIENTS="${OA_NCLIENTS:-1}" OA_DISPFAIL="${OA_DISPFAIL:-}" OA_LCFAIL="${OA_LCFAIL:-}" ${OA_TMUX:+TMUX_PANE=%1} OA_SRV="${sb}/srv" OA_TLOG="${sb}/tlog" OA_CLOG="${sb}/clog" OA_SOLOG="${sb}/solog" \
@@ -76255,7 +76290,7 @@ OA_TMUX
   _oa_dir3() { local r; r="$(_oa_run "$1" eps --dir "${HM}/repoZ")"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 5 ] && grep -qF -- "eps --new --dir ${HM}/repoZ" <<< "${r}" && [ ! -s "${sb}/solog" ]; }
   _oa_case "(dir3) sem conversa naquela pasta: a dica de nova leva o --dir" _oa_dir3 \
-    "|| printf ' --dir %q' \"\${DIR_ARG}\"" "|| printf ''"
+    "then printf ' --dir %q' \"\${DIR_ARG}\"" "then printf ''"
   # (dir4/dir5) REVISOR, 2026-12-16: a mesma ordem do session-open, pelo leitor de posse: nome digitado, pasta do
   #     local_path, sessão dona. O registro de fixture é o members-svc.yaml (_oa_run)
   printf 'members:\n  - id: dona\n    kind: adopter\n    owner_session: dona\n    remote: github.com/onion-bancada/dona\n    local_path: /home/quem/dona\n  - id: svcw\n    kind: adopter\n    owner_session: dona\n    remote: github.com/onion-bancada/svcw\n    local_path: /home/quem/svcw-alt\n  - id: svcx\n    kind: adopter\n    owner_session: dona\n    remote: github.com/onion-bancada/svcx\n    local_path: /home/quem/pasta-x\n' > "${sb}/members-svc.yaml"
@@ -76313,13 +76348,39 @@ OA_TMUX
   mkdir -p "${sb}/maquina-nova"
   _oa_np3() { local r r2; r="$(OA_PJ="${sb}/maquina-nova/.claude/projects" _oa_run "$1" eps)"
     r2="$(OA_PJ="${sb}/maquina-nova/.claude/projects" OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" eps --resume 30000000-e2)"; OA_WHY="$(tr '\t' ' ' <<< "${r} || ${r2}")"
-    [ "${r%%$'\t'*}" = 5 ] && grep -qF 'nenhuma conversa nesta máquina' <<< "${r}" && grep -qF -- 'eps --new [--dir <pasta' <<< "${r}" \
+    [ "${r%%$'\t'*}" = 5 ] && grep -qF 'nenhuma conversa nesta máquina' <<< "${r}" && grep -qF -- 'eps --new|' <<< "${r}" && grep -qF 'acrescente --dir' <<< "${r}" \
       && [ "${r2%%$'\t'*}" = 5 ] && grep -qF 'a 30000000-e2 não está aqui' <<< "${r2}" \
       && ! grep -qF 'leitor de transcript falhou' <<< "${r} ${r2}"; }
   _oa_case "(np3) sem ~/.claude (mãe e pasta ausentes): nenhuma conversa, rc 5, dica de --new e --dir" _oa_np3 \
     '    p="$(dirname -- "${p}")"
   done' '    p="$(dirname -- "${p}")"; break
   done'
+  # (np4) 4ª PASSADA: --resume com a pasta de conversas que não se lê (arquivo, link quebrado, mãe ou ela sem permissão) é
+  #       leitura que falhou, rc 2, nunca «não achei»
+  local oa_bad=("${sb}/np4-arquivo" "${sb}/np4-link"); : > "${sb}/np4-arquivo"; ln -sfn "${sb}/alvo-que-nao-existe" "${sb}/np4-link"
+  if [ "$(id -u)" -ne 0 ]; then mkdir -p "${sb}/lock2/projects" "${sb}/lock3"; chmod 000 "${sb}/lock2" "${sb}/lock3"; oa_bad+=("${sb}/lock2/projects" "${sb}/lock3"); fi
+  _oa_np4() { local r pj; for pj in "${oa_bad[@]}"; do
+      r="$(OA_PJ="${pj}" OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" eps --resume 30000000-e2)"; OA_WHY="${pj}: $(tr '\t' ' ' <<< "${r}")"
+      [ "${r%%$'\t'*}" = 2 ] && grep -qF 'leitor de transcript falhou (rc 2) para o id 30000000-e2' <<< "${r}" && ! grep -qE 'não achei|--new' <<< "${r}" && [ ! -s "${sb}/solog" ] || return 1
+    done; }
+  _oa_case "(np4) --resume com pasta de conversas ilegível: rc 2, nunca «não achei»" _oa_np4 \
+    '    1|5) die "não achei uma conversa' '    *) die "não achei uma conversa'
+  [ "$(id -u)" -eq 0 ] || chmod 700 "${sb}/lock2" "${sb}/lock3"
+  # (np5) e o id que não existe numa pasta que se lê segue «não achei», rc 5
+  _oa_np5() { local r; r="$(OA_AGENTS="${sb}/agents-empty.json" _oa_run "$1" eps --resume 99999999-none)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 5 ] && grep -qF 'não achei uma conversa só com o id 99999999-none' <<< "${r}"; }
+  _oa_case "(np5) --resume de id inexistente em pasta legível: rc 5" _oa_np5 \
+    '    1|5) die "não achei uma conversa' '    5) die "não achei uma conversa'
+  # (np6) a dica de sessão NOVA se cola e RODA, com o core num caminho com espaço: o abridor de mentira recebe «eps --new»
+  mkdir -p "${sb}/com espaco"; cp "${sb}/session-open" "${sb}/com espaco/session-open"
+  _oa_np6() { local r c; r="$(OA_SO="${sb}/com espaco/session-open" OA_PJ="${sb}/maquina-nova/.claude/projects" _oa_run "$1" eps)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")"
+    c="$(tr '|' '\n' <<< "${r}" | grep -- '^ *bash ')" || return 1
+    ( cd "${sb}" && OA_SOLOG="${sb}/solog" bash -c "${c}" ) >/dev/null 2>&1; OA_WHY="${OA_WHY}|solog=$(tr '\n' '|' < "${sb}/solog")"
+    [ "$(cat "${sb}/solog")" = "eps --new" ]; }
+  _oa_case "(np6) a dica de --new cola inteira e roda (sem marcador na linha)" _oa_np6 \
+    "bash %q %q --new'" "bash %q %q --new [--dir <pasta do repo>]'"
+  _oa_case "(np7) a dica de --new cita o caminho do core com espaço" _oa_np6 \
+    "bash %q %q --new'" "bash %s %q --new'"
   # (b) dentro do MESMO servidor tmux: switch-client, nunca attach aninhado
   _oa_b() { local r; r="$(OA_TMUX="${sb}/sock/srvB,4242,0" _oa_run "$1" alpha)"; OA_WHY="$(tr '\t' ' ' <<< "${r}")|tlog=$(tr '\n' '|' < "${sb}/tlog")"
     [ "${r%%$'\t'*}" = 0 ] && grep -qxF -- '-L srvB switch-client -t =alpha' "${sb}/tlog" && ! grep -q ' attach ' "${sb}/tlog"; }

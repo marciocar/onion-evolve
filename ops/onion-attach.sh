@@ -43,7 +43,7 @@
 #                                      source-file, sem sobrescrever nada, e a recarrega em cada servidor vivo
 #                                      (pelo ops/tmux/install-tmux-conf.sh; --check só mede)
 #
-# Saída: 0 entrou/listou/ensaiou · 2 uso · 3 não entra daqui (interativa fora do tmux, mais de um terminal na sessão
+# Saída: 0 entrou/listou/ensaiou · 2 uso, ou pasta de conversas ilegível · 3 não entra daqui (interativa fora do tmux, mais de um terminal na sessão
 # tmux atual, link
 # alheio no --install; no --install-tmux, as recusas do instalador) · 4 tmux
 # ou claude ausente · 5 nada achado, ou ambíguo. Na reabertura, o rc é o do session-open.
@@ -323,13 +323,24 @@ projects_absent() {
   done
   [ "${p}" != "${PROJECTS_DIR}" ] && [ -d "${p}" ] && [ -x "${p}" ]
 }
+# a dica de sessão NOVA: o comando numa linha só dele, citado e sem marcador, para colar inteiro; o --dir que falta é frase à parte
+new_hint() {
+  printf 'Para abrir uma NOVA:\n  bash %q %q --new' "${SESSION_OPEN}" "${NAME}"
+  if [ -n "${DIR_ARG}" ]; then printf ' --dir %q' "${DIR_ARG}"
+  else printf '\nSe o repo não estiver na pasta do usuário logado, acrescente --dir e a pasta dele.'; fi
+}
 if projects_absent; then
-  die "nenhuma conversa nesta máquina: ${PROJECTS_DIR} não existe (o Claude Code ainda não gravou conversa aqui)$([ -z "${RESUME}" ] || printf ', então a %s não está aqui' "${RESUME}"). Para abrir uma NOVA: bash ${SESSION_OPEN} ${NAME} --new $(if [ -n "${DIR_ARG}" ]; then printf -- '--dir %q' "${DIR_ARG}"; else printf -- '[--dir <pasta do repo, se ele não estiver na pasta do usuário logado>]'; fi)" 5
+  die "nenhuma conversa nesta máquina: ${PROJECTS_DIR} não existe (o Claude Code ainda não gravou conversa aqui)$([ -z "${RESUME}" ] || printf ', então a %s não está aqui' "${RESUME}"). $(new_hint)" 5
 fi
 tr_read() { bash "${TRANSCRIPT}" "$@" --projects "${PROJECTS_DIR}"; }
 if [ -n "${RESUME}" ]; then
   row="$(tr_read by-id "${RESUME}")"; rc=$?
-  [ "${rc}" -eq 0 ] || die "não achei uma conversa só com o id ${RESUME} (rc ${rc})" 5
+  # rc 1 (nenhuma) e 5 (em mais de uma pasta) são resposta; o resto é leitura que falhou: rc 2, nunca «não achei»
+  case "${rc}" in
+    0) ;;
+    1|5) die "não achei uma conversa só com o id ${RESUME} (rc ${rc})" 5 ;;
+    *) die "o leitor de transcript falhou (rc ${rc}) para o id ${RESUME}: não sei se a conversa está em ${PROJECTS_DIR}; confira a permissão da pasta" 2 ;;
+  esac
   # o título da conversa escolhida não é o nome pedido: avisa (não recusa; a sessão reabre com o nome pedido)
   IFS=$'\t' read -r _m _i _d _p _l rt <<< "${row}"
   [ "${rt}" = "${NAME}" ] || say "onion-attach: ⚠️ a conversa ${RESUME} tem o título «${rt}», não «${NAME}»: confira o id; ela reabre com o nome «${NAME}»." >&2
@@ -339,7 +350,7 @@ else
   if [ "${rc}" -eq 0 ] && [ -n "${DIR_ARG}" ]; then
     rows="$(D="${DIR_ARG}" awk -F'\t' '$3 == ENVIRON["D"]' <<< "${rows}")"; [ -n "${rows}" ] || rc=1
   fi
-  [ "${rc}" -ne 1 ] || die "«${NAME}» não está viva (tmux nem fundo nativo) e não achei conversa com esse título em ${PROJECTS_DIR}${DIR_ARG:+, nascida em ${DIR_ARG}}. Para abrir uma NOVA: bash ${SESSION_OPEN} ${NAME} --new$([ -z "${DIR_ARG}" ] || printf ' --dir %q' "${DIR_ARG}")" 5
+  [ "${rc}" -ne 1 ] || die "«${NAME}» não está viva (tmux nem fundo nativo) e não achei conversa com esse título em ${PROJECTS_DIR}${DIR_ARG:+, nascida em ${DIR_ARG}}. $(new_hint)" 5
   [ "${rc}" -eq 0 ] || die "o leitor de transcript falhou (rc ${rc})" 2
   row="$(head -1 <<< "${rows}")"
   n="$(wc -l <<< "${rows}")"
@@ -369,7 +380,7 @@ if [ -n "${DIR_ARG}" ] && [ -n "${RESUME}" ]; then
     d="${DIR_ARG}"
   fi
 fi
-[ "${d}" != "-" ] || die "a conversa ${id} não grava a pasta onde nasceu: reabra à mão com bash ${SESSION_OPEN} ${NAME} --resume ${id} --dir <pasta>" 5
+[ "${d}" != "-" ] || die "a conversa ${id} não grava a pasta onde nasceu: reabra à mão com bash $(printf '%q' "${SESSION_OPEN}") ${NAME} --resume ${id} --dir <pasta>" 5
 say "onion-attach: «${NAME}» está fechada; a conversa é a ${id} ($(fmt_date "${m}")), nascida em ${d}."
 if [ -z "${RESUME}" ] && [ "$(wc -l <<< "${rows}")" -gt 1 ]; then
   say "onion-attach: conversas mais antigas com o mesmo título, na mesma pasta (o histórico de reinícios; para uma delas, --resume <id>):"
