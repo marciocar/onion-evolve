@@ -70,7 +70,9 @@ _own_members_tsv() {
     /^[[:space:]]+kind:/ { k = $0; sub(/^[[:space:]]+kind:[[:space:]]*/, "", k); sub(/[[:space:]#].*$/, "", k); kind = k }
     /^[[:space:]]+owner_session:/ { own = val($0, "owner_session"); sub(/[[:space:]#].*$/, "", own) }
     /^[[:space:]]+remote:/ { v = $0; sub(/^[[:space:]]+remote:[[:space:]]*/, "", v); rem = norm(v) }
-    /^[[:space:]]+local_path:/ { lp = val($0, "local_path"); if (lp ~ /^\//) { gsub(/\/+/, "/", lp); sub(/\/$/, "", lp) } }
+    # `n/a` (clone ausente nesta máquina ou nome privado) é pasta DESCONHECIDA, nunca caminho: lida como caminho, ela virava
+    # o nome de sessão «a» e casava vários membros (achado da passada isolada do SAC-1323, 2026-12-16)
+    /^[[:space:]]+local_path:/ { lp = val($0, "local_path"); if (lp == "n/a") lp = ""; if (lp ~ /^\//) { gsub(/\/+/, "/", lp); sub(/\/$/, "", lp) } }
     END { flush() }'
 }
 
