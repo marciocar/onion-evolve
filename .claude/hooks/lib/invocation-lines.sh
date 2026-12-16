@@ -72,9 +72,13 @@
 # DESTINO PELA CONFIG (SAC-1210, 2026-12-16): o push sem refspec ou só com a origem, a gravação de config e o fetch se julgam pela
 # config real do repo (bloco «O DESTINO EFETIVO»). O critério é a PROVA: config que não se lê (git ausente, erro, teto de tempo),
 # remoto, refspec ou opção que o juiz não resolve, e config gravada na mesma string recusam, com a causa; no fetch, só passa para
-# `origin/X` o `refs/heads/X` do próprio origin. Limites, por classe: o que um comando ANTERIOR já mudou na identidade do origin ou no
-# transporte, o que só se conhece em runtime sem nada literal que o denuncie, e a escrita de ref que não é push nem fetch. O
-# inventário fica nos cards do SAC-1210.
+# `origin/<produção>` o `refs/heads/<produção>` do próprio origin (outro destino por extenso passa). O `cd` que pode falhar ou não
+# rodar vale pelas DUAS pastas: o push se julga na nova e na atual (bloco «ONDE O GIT PODE RODAR»). Pasta só conhecida em runtime:
+# o destino por extenso passa, o que depende da branch de lá recusa, e a config que vale é a da casa.
+# Limites, por classe. Não vê: o que um comando ANTERIOR já mudou na identidade do origin ou no transporte; a config de OUTRO repo
+# cuja pasta só se conhece em runtime; o que só se conhece em runtime sem nada literal que o denuncie; a escrita de ref que não é
+# push nem fetch. Recusa a mais: origem do refspec só conhecida em runtime, ainda que o destino seja literal; e remoto-espelho ou
+# config ilegível, que recusam também a forma com o destino por extenso. O inventário fica nos cards do SAC-1210.
 # RAMO DE PRODUÇÃO (2026-10-12): `main` sempre, mais `gitflow.branch.master` OU a branch padrão LOCAL dos
 # remotos (`refs/remotes/*/HEAD`), ou `master` sem fonte nenhuma. Não vê: `origin/HEAD` defasado do host
 # (`git remote set-head origin -a` o atualiza), produção com outro nome sem nenhuma das fontes, e o padrão
@@ -669,8 +673,8 @@ def settle_markers(words):
     própria string, o marcador fica: segue dinâmico."""
     if not any("@TOP@" in w or "@CUR@" in w for w in words):
         return words
-    at = CD_LIT[0] if CWD[-1] == UNKNOWN else (CWD[-1] or JCWD)
-    if not at:
+    at = places()[0]
+    if at == UNKNOWN or len(places()) > 1:
         return words
     top = _git(["-C", at, "rev-parse", "--show-toplevel"])
     cur = "" if SIMCUR.get(repo_key(at)) or repo_key(at) in TOUCHED else current_branch(at)
@@ -871,6 +875,114 @@ def gh_other_project(words, env):
     return "api" not in words
 
 
+# ── ONDE O GIT PODE RODAR (SAC-1210, 2ª passada) ────────────────────────────────────────────────────────────────────
+# `worktree add …; cd …; git push` roda na pasta ATUAL quando o `cd` falha. O juiz do push guarda as pastas possíveis: onde
+# está enquanto a cadeia de `&&` segue (o `cd` deu certo) e onde pode estar quando ela se rompe (`;`, quebra de linha,
+# `||`, pipe, condição). Julga-se o push em CADA uma. A CWD continua como era para as outras guardas.
+PLACE = [None, None]             # [pastas enquanto a cadeia segue, pastas se ela se romper]; None = a da CWD
+
+
+class FnBrace(str):
+    """A `{` que abre o corpo de uma função: ele se julga na definição, mas o `cd` dele só vale na chamada."""
+
+
+def places():
+    return PLACE[0] or [CWD[-1] or JCWD]
+
+
+def either(*lists):
+    """As pastas das listas, sem repetir, na ordem; além de 8 não se enumera."""
+    out = list(dict.fromkeys(x for l in lists for x in l))
+    return out if len(out) <= 8 else [UNKNOWN]
+
+
+def move_place(lit):
+    """O `cd` para `lit` (None = não se segue). Só é certo o que vai para pasta que já existe."""
+    before, after, sure = places(), [], True
+    for b in before:
+        p = os.path.normpath(os.path.join(b, lit)) if lit and (b != UNKNOWN or os.path.isabs(lit)) else UNKNOWN
+        if p == UNKNOWN or not os.path.isdir(p):
+            sure, p = False, p if new_worktree(p) else UNKNOWN
+        after.append(p)
+    after = either(after)                                  # a nova vem primeiro
+    PLACE[:] = [after, after if sure else either(after, PLACE[1] or before)]
+
+
+class Chain:
+    """A cadeia de comandos de um texto: diz se o `cd` que passou vale, e até quando o sucesso dele segue provado."""
+    def __init__(self):
+        self.op, self.won, self.alone, self.errexit, self.frames, self.left = ";", None, True, False, [], False
+        self.pre = self.base = self.now = self.torn = places()
+
+    def both(self, dirs):
+        PLACE[:] = [list(dirs), list(dirs)]
+
+    def start(self, seg):
+        self.now, self.torn = places(), PLACE[1] or places()
+        for w in seg:
+            if w in ("if", "while", "until", "for", "case", "{", "function"):
+                # quadro: [palavra, pastas se o bloco não rodar, pastas no fim de cada ramo, o que vale se o `||` não rodar, pastas na entrada]
+                self.frames.append(["function" if isinstance(w, FnBrace) else w, [] if w == "{" and self.op not in ("&&", "||") else self.torn, [],
+                                    self.won if self.op == "||" else None, self.torn])
+                if w == "{":
+                    self.both(places())
+                if w == "function":
+                    break
+            elif w in ("then", "do") and self.frames:
+                self.frames[-1][1] = either(self.frames[-1][1], places())
+                # o corpo só roda se a condição deu certo: o separador antes de `then` vale por `&&`
+                self.both(self.pre if self.frames[-1][0] in ("if", "while") else places())
+            elif w in ("else", "elif") and self.frames:
+                self.frames[-1][2] += places(); self.both(self.frames[-1][1])
+                if w == "else":
+                    self.frames[-1][1] = []
+            elif w in ("}", "fi", "done", "esac") and self.frames:
+                kind, skipped, ends, won, entry = self.frames.pop()
+                end = either(places(), ends)
+                PLACE[:] = [end if kind == "{" else either(end, skipped), either(end, skipped)]
+                if kind == "function":
+                    self.both(entry)
+                elif won is not None and self.left:
+                    self.both(won)                         # `cd x || { …; exit 1; }`: quem segue passou pelo `cd`
+                self.now = self.torn = entry
+                continue
+            elif w != "!":
+                break
+            self.now, self.torn = places(), PLACE[1] or places()
+
+    def end(self, seg, after):
+        """`after` é o operador que vem depois. Um comando que mudou de pasta (o `cd`, ou a função que o traz) só vale se rodou."""
+        ws = [w for w in seg if w not in KEYWORDS]
+        if places() != self.now:
+            if self.op.startswith("|") or after in ("|", "|&", "&"):
+                self.both(either(places(), PLACE[1] or [], self.now, self.torn))   # `a || cd x` pode não rodar; no pipe e no fundo não vale fora
+            elif self.op == "&&":
+                PLACE[1] = either(PLACE[1] or places(), self.torn)
+        if "!" in seg[:2]:
+            PLACE[0] = PLACE[1]                            # `! cd x && …` segue quando o `cd` FALHOU
+        if ws:
+            self.left = ws[0] in ("exit", "return")
+            if self.left and self.op == "||" and self.won is not None:
+                self.both(self.won)
+            if ws[0] == "set" and not self.frames and self.op == ";":
+                for a in ws[1:]:
+                    if re.match(r"^[-+][a-z]*e", a):
+                        self.errexit = a[0] == "-"
+
+    def sep(self, op, nested):
+        self.pre = places()
+        if op == "||":
+            self.won = places()
+        # com `set -e`, o comando sozinho na linha que falha encerra o script: quem segue passou por ele
+        if op != "&&" and not (op == ";" and self.errexit and self.alone and not nested and not self.frames):
+            PLACE[0] = PLACE[1]
+        if op == "&":
+            self.both(either(places(), self.base))         # a lista inteira foi para o fundo: o `cd` dela não vale aqui
+        if op in (";", "&"):
+            self.base = places()
+        self.alone, self.op = op == ";", op
+
+
 def git_target(words, env):
     """Repositório que o git vai operar. `--git-dir`/`GIT_DIR` DECIDEM (relativos ao `-C`/cwd); `-C` e o
     `cd` dão o cwd; `--work-tree` NÃO muda o repositório (a 1ª versão o tratava como alvo e isentava
@@ -959,7 +1071,6 @@ SIMCUR = {}                      # repositório → branch que um checkout/switc
 TOUCHED = set()                  # repositórios cuja branch ou upstream a própria string mudou
 ALIAS_SEEN = set()
 STR_ALIAS = {}                   # `git config alias.x …` da própria string: chave → valores
-CD_LIT = [None]                  # alvo literal do último `cd` condicional: é onde o git seguinte roda se o `cd` deu certo
 INJ_CFG = re.compile(r"(^|[\s'\"])(remote|push|branch|url|include|includeif)\.", re.I)
 GIT_KNOWN = frozenset(("add am apply archive bisect blame branch bundle cat-file check-ignore checkout cherry cherry-pick clean "
                        "clone commit commit-tree config count-objects describe diff diff-tree fetch for-each-ref format-patch "
@@ -1056,9 +1167,13 @@ class PushCfg:
     """A config que vale para UM comando: `.all` soma o arquivo, o `-c` e o `git config` da string; `.one` é o último valor
     do arquivo ou do `-c`, mais os da string (que podem ter falhado: contam os dois lados)."""
     def __init__(self, where, inline):
-        self.base, self.inline = where or JCWD, inline
-        self.file = repo_cfg(self.base)
-        self.fail = _CFG_FAIL.get(self.base, "")
+        self.inline, self.wide = inline, where == UNKNOWN
+        # pasta só conhecida em runtime: ou é a casa, e vale a config dela, ou é outro repo, que daqui não se lê (limite)
+        bases = list({common_dir(b): b for b in (ROOT, JCWD) if b}.values()) if self.wide else [where or JCWD]
+        self.file = repo_cfg(bases[0])
+        for b in bases[1:]:
+            self.file = {k: self.file.get(k, []) + repo_cfg(b).get(k, []) for k in {**self.file, **repo_cfg(b)}}
+        self.fail = next((_CFG_FAIL[b] for b in bases if b in _CFG_FAIL), "")
 
     def all(self, key):
         key = key.lower()
@@ -1066,7 +1181,8 @@ class PushCfg:
 
     def one(self, key):
         key = key.lower()
-        v = (self.file.get(key, []) + [v for k, v in self.inline if k == key])[-1:]
+        v = self.file.get(key, []) + [v for k, v in self.inline if k == key]
+        v = v if self.wide else v[-1:]
         return v + STR_CFG.get(key, [])
 
     def remotes(self):
@@ -1238,8 +1354,8 @@ ORIGIN_NS = "refs/remotes/origin/"
 
 
 def spec_forges(spec, remote, where):
-    """O refspec pode escrever numa ref de `origin/` sem ser a cópia fiel dela? Prova-se o SEGURO: `refs/heads/X` para
-    `origin/X` do próprio origin. A origem curta (`main`) não serve: do lado de lá uma tag de mesmo nome vence a branch. E
+    """O refspec pode escrever em `origin/<produção>` sem ser a cópia fiel dela? Prova-se o SEGURO: destino por extenso que não
+    é a produção nem ponteiro para ela, ou `refs/heads/X` para `origin/X` do próprio origin. A origem curta (`main`) não serve: do lado de lá uma tag de mesmo nome vence a branch. E
     `origin/HEAD` é ponteiro: escrever nele escreve na produção."""
     s = spec.strip().lstrip("+")
     left, sep, right = s.partition(":")
@@ -1255,9 +1371,15 @@ def spec_forges(spec, remote, where):
             return True                                    # destino só conhecido em runtime
         root = "refs/" if re.match(r"^(heads|tags|remotes)/", pre) else "refs/heads/"
         pre, right = root + pre, root + right
-    if not (pre.startswith(ORIGIN_NS) or (cut and ORIGIN_NS.startswith(pre))):
-        # a ref de destino pode ser um ponteiro (`symbolic-ref`) para dentro de origin/
-        return not cut and where != UNKNOWN and _git(["-C", where or JCWD, "symbolic-ref", "-q", right]).startswith(ORIGIN_NS)
+    if not cut:
+        # destino por extenso: só importa a produção. A ref pode ser um ponteiro (`symbolic-ref`) para ela
+        right = (_git(["-C", where or JCWD, "symbolic-ref", "-q", right]) if where != UNKNOWN else "") or right
+        name = right[len(ORIGIN_NS):]
+        if not right.startswith(ORIGIN_NS) or not (name.upper() == "HEAD" or is_protected(name, where)):
+            return False
+        pre = right
+    elif not (pre.startswith(ORIGIN_NS) or ORIGIN_NS.startswith(pre)):
+        return False
     if remote != "origin":
         return True
     name = right[len(ORIGIN_NS):]
@@ -1360,6 +1482,8 @@ def expand_git_alias(words, where):
 
 def fetch_forgery(words, where, env):
     """-> por que este fetch/pull/remote update pode reescrever refs/remotes/origin/ de outra fonte; "" quando se PROVA que não."""
+    if where and DYNAMIC.search(where):
+        where = UNKNOWN
     words = expand_git_alias(words, where)
     i, inline, opaque = git_globals(words)
     rest = words[i:]
@@ -1428,6 +1552,8 @@ def fetch_forgery(words, where, env):
     for r in pc.groups(remotes):
         if DYNAMIC.search(r) or re.search(r"[*?\[]", r):
             return "o remoto %s só se conhece em runtime" % r
+        if where == UNKNOWN and r != "origin" and not pc.all("remote.%s.fetch" % r) and not explicit:
+            return "a pasta só se conhece em runtime, e o que o remoto %s escreve sai da config dela" % r
         if not pc.all("remote.%s.url" % r) and legacy_remote(r, where):
             return "o remoto %s mora num arquivo de formato antigo (.git/remotes ou .git/branches), que não se lê aqui" % r
         for spec in explicit + (refmap if refmap is not None else pc.all("remote.%s.fetch" % r)):
@@ -1537,13 +1663,14 @@ def note_branch_change(rest, where):
         SIMCUR[key] = new or (pos[0] if pos and "-" not in args else None)
 
 
-def canonical_git(words, where, env=None):
-    """-> (linha canônica, remoto, é-push?); a config de `-c` fica em LAST_CFG para a isenção."""
+def canonical_git(words, where, env=None, shaky=False, torn=""):
+    """-> (linha canônica, remoto, é-push?); a config de `-c` fica em LAST_CFG para a isenção. `shaky`: a pasta saiu de um
+    `cd` que não se prova (a produção pode ser a de outro repo); `torn`: a causa, quando há mais de uma pasta possível."""
     i, cfg, dyn_cfg, inline = 1, {}, False, []
     _n, all_inline, opaque_cfg = git_globals(words)
+    if where and where != UNKNOWN and not new_worktree(where) and not os.path.isdir(where):
+        where = UNKNOWN                                    # `-C "$d"`, ou pasta que a linha ainda vai criar
     unknown = where == UNKNOWN
-    if unknown and CD_LIT[0]:
-        where = CD_LIT[0]                                  # `a && cd /repo && git push`: lê a config e a branch de lá
     LAST_CFG[0] = cfg
     while i < len(words):
         w = words[i]
@@ -1584,10 +1711,12 @@ def canonical_git(words, where, env=None):
             if text not in ALIAS_SEEN and (relevant([text]) or re.search(r"\bgit\b", text)):
                 ALIAS_SEEN.add(text)
                 CWD.append(where or CWD[-1])               # o alias de shell roda no repositório do `-C`
+                place, PLACE[:] = PLACE[:], [None, None]
                 try:
                     scoped(text, 2)
                 finally:
-                    CWD.pop()
+                    CWD.pop(); PLACE[:] = place
+                    ALIAS_SEEN.discard(text)               # só barra a recursão: a outra pasta possível também se julga
         elif val and rest[0].lower() not in ALIAS_SEEN:
             ALIAS_SEEN.add(rest[0].lower())
             try:
@@ -1595,7 +1724,7 @@ def canonical_git(words, where, env=None):
             except ValueError:
                 exp = val.split()
             try:
-                return canonical_git(words[:i] + exp + rest[1:], where, env)
+                return canonical_git(words[:i] + exp + rest[1:], where, env, shaky, torn)
             finally:
                 ALIAS_SEEN.discard(rest[0].lower())
     if (env and any(k.startswith("GIT_CONFIG") for k in env)) or env_injects_cfg(env):
@@ -1745,8 +1874,13 @@ def canonical_git(words, where, env=None):
         why.append("o destino só se conhece em runtime; escreva o nome da branch")
     # o ramo de PRODUÇÃO resolvido (`master` num gitflow clássico) vira o token `main` que os hooks julgam;
     # vale também para o destino que veio da config/branch atual (push nu), que não passou pelo laço acima
-    prot = {p.lower() for p in protected_branches(where) | (protected_branches(UNKNOWN) if unknown else frozenset())}   # caixa: o mesmo critério do `main` acima
+    prot = {p.lower() for p in protected_branches(where) | (protected_branches(UNKNOWN) if unknown or shaky else frozenset())
+            | (protected_branches(ROOT) if unknown and ROOT else frozenset())}   # caixa: o mesmo critério do `main` acima
     dsts = ["main" if d.lower() in prot else d for d in dsts]
+    if unknown and "main" in dsts and (not specs or any(x.lstrip("+") in ("HEAD", "@") for x in specs)):
+        why.insert(0, "a pasta onde o git roda só se conhece em runtime (ou ainda não existe), e com ela a branch atual")
+    if torn and "main" in dsts:
+        why.insert(0, torn)
     if why and "main" in dsts:
         OUT.append("__ONION_PUSHWHY__ " + " ".join("; ".join(why).split()))
     if "--dry-run" in flags or "-n" in flags:
@@ -1944,7 +2078,7 @@ def collect_functions(tokens):
                 # o corpo segue julgado NA DEFINIÇÃO (o literal dele veta como antes), mas com os posicionais
                 # VAZIOS: `$1` dinâmico ali é ruído — a chamada é que os conhece, e é emulada. Sem isto, o ponto
                 # opaco (`bash -c "$1"`) julgaria a string inteira e fecharia toda leitura feita por função
-                out.extend(tokens[k:j + 1] if t == "function" else [";", "{"])
+                out.extend(tokens[k:j + 1] if t == "function" else [";", FnBrace("{")])
                 out.extend(substitute_positional(body, [name]))
                 out.append("}")
                 k = e + 1
@@ -1971,7 +2105,7 @@ def substitute_positional(tokens, pos):
         return pos[n] if n < len(pos) else ""
     out = []
     for t in tokens:
-        if is_punct(t):
+        if is_punct(t) or isinstance(t, FnBrace):
             out.append(t)
         elif t in ("$@", "${@}"):
             out.extend(pos[1:])                         # `"$@"`: uma palavra por argumento
@@ -2081,7 +2215,7 @@ def run_tokens(tokens, depth, stdin_from=None):
     if depth > 4:
         raise Unanalyzable("aninhamento além do teto")
     tokens = unroll_for(tokens)
-    seg, opened, prev_sep, prev_seg, compound = [], 0, ";", None, 0
+    seg, opened, prev_sep, prev_seg, compound, chain, saved = [], 0, ";", None, 0, Chain(), []
     for t in tokens + [";"]:
         if t and set(t) <= set(";&|()\n"):
             if seg:
@@ -2095,30 +2229,42 @@ def run_tokens(tokens, depth, stdin_from=None):
                 src = prev_seg if prev_sep == "|" else None
                 if stdin_from and (src is None or [os.path.basename(x) for x in src] == ["cat"]):
                     src = list(stdin_from)
+                chain.start(seg)
                 command(seg, depth, cond=cond, piped=src is not None, stdin_from=src)
+                chain.end(seg, (re.findall(r"^(&&|\|\||\|&|[|&;])", t) or [";"])[0])
                 if seg[-1] in ("fi", "done", "esac", "}") or first in ("fi", "done", "esac", "}"):
                     compound = max(0, compound - 1)
+            fresh = not seg
             prev_seg = seg or prev_seg
             seg = []
             if t.strip("()"):
                 prev_sep = t.strip("()").strip("\n") or ";"
-            for ch in t:
+            for ch in re.findall(r"&&|\|\||\|&|[()|&]|[;\n]+", t):
                 if ch == "(":
                     CWD.append(CWD[-1]); opened += 1
+                    saved.append((PLACE[:], chain.op)); chain.both(places()); chain.op = ";"
                 elif ch == ")" and opened:
                     CWD.pop(); opened -= 1
+                    PLACE[:], chain.op = saved.pop()
+                elif ch == ")" or ch.strip("\n") == "" and fresh and chain.op != ";":
+                    continue                               # padrão do `case`; quebra depois de `&&` continua a linha
+                else:
+                    chain.sep(";" if ch[0] in ";\n" else ch, opened)
+                fresh = True
         else:
             seg.append(t)
 
 
 def scoped(text, depth, pos=None):
     """Subshell, substituição e `sh -c` têm escopo PRÓPRIO de diretório."""
-    base = len(CWD)
+    base, place = len(CWD), PLACE[:]
     CWD.append(CWD[-1])
+    PLACE[1] = PLACE[0]
     try:
         analyze(text, depth, pos)
     finally:
         del CWD[base:]                  # restaura o TAMANHO, nunca `pop` às cegas
+        PLACE[:] = place
 
 
 def literal_stdin(prev):
@@ -2135,6 +2281,51 @@ def literal_stdin(prev):
         return shlex.split(" ".join(args).replace("\\n", " "))
     except ValueError:
         return None
+
+
+def git_command(words, env):
+    """O git em cada pasta onde ele pode rodar. Só o que o juiz do push lê (rede, config, branch, alias) se repete."""
+    i, spots, keep = git_globals(words)[0], places(), PLACE[:]
+    verb = words[i].lower() if i < len(words) else ""
+    if verb in GIT_KNOWN and verb not in NET_VERBS + ("config", "switch", "checkout", "branch", "worktree", "subtree"):
+        spots = spots[:1]
+    try:
+        for n, spot in enumerate(spots):
+            PLACE[:] = [[spot], [spot]]
+            git_at(settle_verb(words), env, spot, n == 0, len(spots) > 1, UNKNOWN in spots)
+    finally:
+        PLACE[:] = keep
+
+
+def git_at(words, env, spot, first, torn, blind):
+    known = git_target(words, env)                          # o que as outras guardas sempre viram: decide a isenção
+    top, CWD[-1] = CWD[-1], spot
+    where = git_target(words, env)
+    CWD[-1] = top
+    if GITDIRS and first:
+        OUT.append("__ONION_GITDIR__ %s :: %s" % (shlex.quote(known or UNKNOWN), shlex.join(words)))
+    line, remote, is_push = canonical_git(words, where, env, known == UNKNOWN,
+                                          torn and "o `cd` da linha pode falhar ou não rodar, e aí o push sai de outra pasta (%s); ligue o `cd` ao push só com &&" % spot)
+    _v = git_globals(words)[0]
+    _v = words[_v].lower() if _v < len(words) else ""
+    # refazer origin/<produção> num clone descartável, de pasta só conhecida em runtime, é rotina de revisão: ali o fetch só se
+    # julga na pasta provada (limite); com o `cd` literal, em todas
+    if (first or not blind) and where and where != UNKNOWN and (_v in ("fetch", "pull", "remote") or (_v and _v not in GIT_KNOWN)) and own_checkout(where):
+        forged = fetch_forgery(words, where, env)
+        if forged:
+            OUT.append("__ONION_FETCHFORGE__ " + " ".join(forged.split()))
+    if is_push:
+        # isenção pelo DESTINO do push, nunca pelo `origin` do diretório (Elenxo, 2ª passada, B1)
+        # ...MENOS a força DURA: reescrever a história de um remoto é irreversível em qualquer projeto, e o deny
+        # deixou de barrar o `+ref` fora de `origin +` (fix/deny-field-notes-1124, revisão isolada, bloqueio 1)
+        if known is not None and not push_dest_ours(known if known == UNKNOWN else where, remote, LAST_CFG[0]) \
+                and not re.match(r"^git push --force( |$)", line or ""):
+            return
+    elif known and other_project(known) and not (line or "").startswith("git clean"):
+        # o `git clean` de outro projeto segue para o juiz: apagar o ignorado é perda em qualquer pasta (bloqueio 2)
+        return
+    if line:
+        OUT.append(line)
 
 
 def command(seg, depth, cond=False, piped=False, stdin_from=None):
@@ -2200,10 +2391,11 @@ def command(seg, depth, cond=False, piped=False, stdin_from=None):
         for c in env.pop(CHDIR_KEY):
             b = chdir_target(c, b)
         CWD.append(b)
+        place, PLACE[:] = PLACE[:], [None, None]
         try:
             command(["%s=%s" % kv for kv in env.items()] + list(words), depth, cond, piped, stdin_from)
         finally:
-            CWD.pop()
+            CWD.pop(); PLACE[:] = place
         return
     if " " in words[0] and not DYNAMIC.search(words[0]):
         try:
@@ -2284,24 +2476,20 @@ def command(seg, depth, cond=False, piped=False, stdin_from=None):
         arg = words[1] if len(words) > 1 else ""
         if base == "cd" and arg and not cond and not DYNAMIC.search(arg) and arg != "-" \
                 and "CDPATH" not in env and "CDPATH" not in ASSIGN:
-            CD_LIT[0] = None
             arg = os.path.expanduser(arg)
+            move_place(arg)
             b = CWD[-1] or JCWD
             if b == UNKNOWN and not os.path.isabs(arg):
                 CWD[-1] = UNKNOWN
             else:
                 p = os.path.normpath(arg if os.path.isabs(arg) else os.path.join(b, arg))
                 CWD[-1] = p if os.path.isdir(p) else UNKNOWN
-                if CWD[-1] == UNKNOWN and new_worktree(p):
-                    CD_LIT[0] = p                          # só o juiz do push a usa: o `cd` pode ter falhado
         else:
             # `cd` que não se segue (condicional, dinâmico, pushd, `cd -`): o diretório é DESCONHECIDO. A
             # 2ª forma caía no cwd do JSON e, se ele fosse outro projeto, isentava (Elenxo, 3ª passada, M2)
-            b = CD_LIT[0] if CWD[-1] == UNKNOWN else (CWD[-1] or JCWD)
             arg = soften([arg])[0]
-            lit = os.path.expanduser(arg) if base == "cd" and arg and arg != "-" and not DYNAMIC.search(arg) else ""
-            p = os.path.normpath(os.path.join(b or "/nonexistent", lit)) if lit else ""
-            CD_LIT[0] = p if p and (os.path.isdir(p) or new_worktree(p)) else None
+            move_place(os.path.expanduser(arg) if base == "cd" and arg and arg != "-" and not DYNAMIC.search(arg)
+                       and "CDPATH" not in env and "CDPATH" not in ASSIGN else None)
             CWD[-1] = UNKNOWN
         return
     if base in SHELLS:
@@ -2386,30 +2574,7 @@ def command(seg, depth, cond=False, piped=False, stdin_from=None):
         command(tail, depth)
         return
     if base == "git":
-        words = settle_verb(words)
-        where = git_target(words, env)
-        if GITDIRS:
-            OUT.append("__ONION_GITDIR__ %s :: %s" % (shlex.quote(where or UNKNOWN), shlex.join(words)))
-        line, remote, is_push = canonical_git(words, where, env)
-        at = CD_LIT[0] if where == UNKNOWN else where       # o alvo literal do `cd`, quando há um
-        _v = git_globals(words)[0]
-        _v = words[_v].lower() if _v < len(words) else ""
-        if at and (_v in ("fetch", "pull", "remote") or (_v and _v not in GIT_KNOWN)) and own_checkout(at):
-            forged = fetch_forgery(words, at, env)
-            if forged:
-                OUT.append("__ONION_FETCHFORGE__ " + " ".join(forged.split()))
-        if is_push:
-            # isenção pelo DESTINO do push, nunca pelo `origin` do diretório (Elenxo, 2ª passada, B1)
-            # ...MENOS a força DURA: reescrever a história de um remoto é irreversível em qualquer projeto, e o deny
-            # deixou de barrar o `+ref` fora de `origin +` (fix/deny-field-notes-1124, revisão isolada, bloqueio 1)
-            if where is not None and not push_dest_ours(where, remote, LAST_CFG[0]) \
-                    and not re.match(r"^git push --force( |$)", line or ""):
-                return
-        elif where and other_project(where) and not (line or "").startswith("git clean"):
-            # o `git clean` de outro projeto segue para o juiz: apagar o ignorado é perda em qualquer pasta (bloqueio 2)
-            return
-        if line:
-            OUT.append(line)
+        git_command(words, env)
     elif base == "rm" and MIRROR:
         # o juiz do espelho decide (recursivo + alvo da raiz/home/.git); leva o diretório julgado, porque `cd <fixture> &&
         # rm -rf .git` apaga o .git de uma cópia de trabalho, não o do projeto (falso positivo medido no corpus de transcripts)
