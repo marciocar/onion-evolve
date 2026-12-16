@@ -1,6 +1,6 @@
 ---
 branch: feat/sac-1285-adopter-version
-pr: pendente
+pr: 1917
 date: 2026-12-15
 reviewed_diff_sha256: 185af82026af1e348effe0be347211e17ab8fa6e8b0222d9eb30bb72e698575b
 reviewed_code_sha256: 84b5621477e6fdd0701ac4d88a6572a3dff8093b4a3e25a3ade5e82a2547f517
@@ -13,8 +13,9 @@ duration_min: 28
 findings_fixed: 30
 verdict: REJECTED_AND_FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: "dois subagentes general-purpose só leitura: um na 1ª passada, outro na 2ª e nos quatro deltas"
-nota: "tokens = último contador informado de cada revisor (172135 + 351720). Mutantes: 65 no head lido, 64 mortos e 1 sobrevivente explicado (relato da sessão coordenadora)."
+nota: "elenxo_isolado: true porque os dois revisores são subagentes separados, que não escreveram o diff. tokens = último contador informado de cada revisor (172135 + 351720). Mutantes: 65 no head lido, 64 mortos e 1 sobrevivente explicado (relato da sessão coordenadora)."
 ---
 
 # Passada adversarial: `feat/sac-1285-adopter-version`
