@@ -2,29 +2,23 @@
 branch: fix/sac-1128-bench-flakes
 pr: pendente
 date: 2026-12-16
-reviewed_diff_sha256: pendente
-reviewed_head: PREENCHA
-findings_total: PREENCHA
-findings_real: PREENCHA
-findings_blocking: PREENCHA
-tokens: PREENCHA
-duration_min: PREENCHA
-findings_fixed: PREENCHA
-verdict: PREENCHA
-elenxo: PREENCHA
-reviewer: PREENCHA
-nota: ""
+reviewed_diff_sha256: 1d20cda990fd711b79476de5b3f749faee67abb19524d3502a7ac01c0da1a5b7
+reviewed_code_sha256: e760c69347134690c270e9e8f03374712b3aaa623be87161a150c0fb01cc1bd1
+reviewed_head: d3e14ddc69655e707309b099bfcfe96339daf2af
+findings_total: 4
+findings_real: 4
+findings_blocking: 0
+tokens: 0
+duration_min: 123
+findings_fixed: 2
+verdict: APPROVED
+elenxo: true
+elenxo_isolado: true
+reviewer: "passada adversarial isolada (agente separado, só leitura, cópia própria)"
+nota: "tokens: 0 é não medido; os números são da 2ª passada, e os 2 bloqueios da 1ª foram curados antes dela; dos 4 achados, c e d eram texto deste resíduo e foram corrigidos, a e b são limites declarados; duration_min é quase todo fila"
 ---
 
 # Passada adversarial: `fix/sac-1128-bench-flakes`
-
-> Preencha o frontmatter: os campos numéricos são números (0 = não medido, dito em `nota:`); `verdict` é um
-> de: APPROVED FIXED REJECTED REJECTED_AND_FIXED NO_FINDINGS; `elenxo` é true ou false. `reviewed_diff_sha256: pendente` fica: o pr-finalize carimba.
-> `reviewed_head` é o commit que o refutador LEU: código escrito depois dele faz o carimbo recusar (re-revise e troque o head). Commite o código ANTES de pedir a revisão.
-> `findings_blocking` = quantos dos reais BLOQUEIAM (0 ≤ blocking ≤ real); o resto é LIMITE e vai em
-> `## Limites declarados`. Aqui 0 quer dizer "nenhum bloqueia": se a passada não triou, APAGUE a linha
-> (ausente = não triado). Régua: `.claude/commands/common/prompts/review-triage.md`.
-> Confira com `bash .claude/validation/review-artifact-check.sh --schema <este arquivo>`. Apague este bloco.
 
 ## O que muda
 
@@ -41,12 +35,23 @@ Só `.claude/validation/lint-selftest.sh` (SAC-1128, SAC-1185, SAC-1188).
 
 ## Achados
 
-1ª passada isolada, em 55574c8d7: REPROVADO, com 2 bloqueios, curados neste delta. O frontmatter fica em `PREENCHA` até a 2ª.
+1ª passada isolada, em 55574c8d7: REPROVADO, com 2 bloqueios, curados neste delta.
 
 1. (bloqueio) O caso `(v2)` da `load_lease` ficou sem dente: o mtime 1 min à frente dava idade negativa, e até a carência
    0 passava. Cura: `date` de mentira no PATH; com 0 e 4 s o dono conta, com 5 s não. Mutantes: carência 0, carência 4 e `-gt`.
 2. (bloqueio) Havia 1 falso positivo na linha de base, declarado como 0: `head run_diary_crumbs_selftests`, texto de
    `record_fail`. A regex tomava o `; rc=` de dentro das aspas por atribuição. Cura: atribuição dentro de aspas não conta.
+
+2ª passada isolada, em d3e14ddc6: APROVADO, com 4 achados que não bloqueiam. O código não mudou depois dela.
+
+- (a) O `_llr` não tem timeout. Limite declarado; a cura vai no card KG-46 (local, sobe ao Linear no sync).
+- (b) A guarda nova cala em formas conhecidas e acusa uma segura. Limite declarado.
+- (c) A contagem de `head` deste resíduo não se reproduzia. Corrigida.
+- (d) O cabeçalho estava por preencher, e um limite já tinha sido medido. Corrigidos.
+
+Medido pela 2ª passada, famílias inteiras, todas com rc 0 e 0 falhas: `shell_pipefail_robustness` 8, `guard_io_classify` 6,
+`forge` 10, `kg_gate_ci` 9, `currency_census` 68, `dissect` 63, `load_lease` 98, `pr_merge_verified` 498 (com o `(ot23)`).
+Com o `awk` atrasado em 0,4 s, a main falha em `(d)` e `(p3)`, e a branch em nenhum dos dois. Ela leu 10 mutantes: todos morrem.
 
 ## Mutantes
 
@@ -76,10 +81,12 @@ fontes), por `cycle-map.html` defasado; regenerado.
 
 ## Limites declarados
 
-- Das 562 ocorrências de `head` no arquivo (medidas em d95df5f40), 4 armam. Nos 13 sítios da base, 0 falso positivo depois da
-  cura; a 1ª versão tinha 14, com 1 falso.
+- O `_llr` não tem timeout: com um lease quebrado que não re-julga a carga, o caso `(p)` não terminou em cerca de 4 min. A main
+  tem o mesmo risco. A cura vai no card KG-46 (local, sobe ao Linear no sync).
+- Das 585 ocorrências de `| head` no arquivo (`grep -oE '\| *head\b'`, igual em d95df5f40 e em d3e14ddc6), 4 armam. Nos 13 sítios
+  da base, 0 falso positivo depois da cura; a 1ª versão tinha 14, com 1 falso.
 - Formas plantadas pelo revisor: a guarda cala em 39 de 88 que deveriam ser acusadas (braço de `case`, `a+=()`, `$( )`
-  aninhado, `|&`, `{ …; } | head`, `sed 5Q`, `while … break`) e acusa 11 de 20 seguras (`x="$(…)" || true`, por exemplo).
+  aninhado, `|&`, `{ …; } | head`, `| tr | head`, `sed 5Q`, `while … break`) e acusa 11 de 20 seguras (`x="$(…)" || true`, por exemplo).
   Os números são da versão anterior a este delta.
 - A base conta por função, não por sítio: trocar um sítio por outro da mesma forma na mesma função passa.
 - A guarda é textual. Não vê: produtor externo grande (`cat`, `grep`) ligado a `head` ou `grep -q`; `awk -f arquivo`;
@@ -93,5 +100,5 @@ fontes), por `cycle-map.html` defasado; regenerado.
 - O ciclo formal abriu depois das curas. As etapas de `refine` a `work` fase 1 documentam o trabalho; não o guiaram.
 - A cura do `kg_gate_ci` foi provada à mão (código antigo aborta em 5 de 5, o novo falha com nome); não há mutante na bancada.
 - Os quatro revisores de branch do `/engineer:pre-pr` não rodaram; a leitura independente é a da passada isolada.
-- As outras seis famílias e o pré-voo não se repetiram depois das curas nem do rebase. A máquina lenta foi simulada só com
-  o `awk` atrasado, uma rodada por código; atraso em outros comandos não foi medido.
+- A máquina lenta foi simulada só com o `awk` atrasado. Não foram medidos: `git` lento, CPU concorrente, a `load_lease` da 2ª
+  passada e a `pr_merge_verified` inteiras com o `awk` lento, e a taxa do `(ot23)` na main. A 2ª passada não rodou o lint.
