@@ -2,7 +2,8 @@
 branch: fix/selftest-s8-sigpipe
 pr: pendente
 date: 2026-12-16
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: ecde7f7cb1ee935e083580caeaf2a2aff83262879d0618e4dddc982bace31396
+reviewed_code_sha256: 91d13d07fd95fd46040333c5ddc6da5f348d926e8b8d318540bb46000ba9ee69
 reviewed_head: 200058f2f15ab97242ed23352d309d3a5949cd50
 findings_total: 2
 findings_real: 2
