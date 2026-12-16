@@ -67,7 +67,7 @@
 #     ainda cai na recusa genérica (o id não está resolvido naquele laço): passe o id com --resume.
 #     Este abridor nunca roda stop, attach nem rm: só os imprime.
 #
-# Saída: 0 abriu/anexou/ensaiou · 2 uso ou pasta inválida · 3 recusa (sessão viva: duplicaria) · 4 tmux ou claude
+# Saída: 0 abriu/anexou/ensaiou · 2 uso, pasta inválida ou pasta de conversas ilegível (também com --new) · 3 recusa (sessão viva: duplicaria) · 4 tmux ou claude
 # ausente · 5 id não resolvido (ambíguo, ou nenhum sem --new).
 # Este script só abre terminal: não lê .env, não toca serviço, não decide permissão (o modo vem de --mode, senão do
 # que o Claude Code já tem configurado). Do transcript lê só a linha do título (customTitle), nunca a conversa.
@@ -216,10 +216,10 @@ copy_of_resume() {
 # o último título (customTitle) de um transcript: só a linha do título, nunca a conversa
 title_of() { grep -oE '"customTitle":"[^"]*"' "$1" 2>/dev/null | tail -1 | sed -E 's/^"customTitle":"//; s/"$//'; }
 
-# nome + pasta → RID e RID_SRC. rc 0 achou · 1 nenhum · 3 já vivo · 5 ambíguo. PEERS_NOTE diz se o harness não foi medido.
+# nome + pasta → RID e RID_SRC. rc 0 achou · 1 nenhum · 2 pasta de conversas ilegível · 3 já vivo · 5 ambíguo. PEERS_NOTE diz se o harness não foi medido.
 RID="" RID_SRC="" PEERS_NOTE="" PEERS=""
 resolve_id() {
-  local n="$1" dir="$2" hits ids cnt enc f t m best="" bestm=0 second=0 nhit=0
+  local n="$1" dir="$2" hits ids cnt enc unread="" f t m best="" bestm=0 second=0 nhit=0
   RID="" RID_SRC=""
   if PEERS="$(peers_tsv)"; then PEERS_NOTE=""
   else
@@ -255,6 +255,11 @@ resolve_id() {
       RID="${ids}"; RID_SRC="claude agents --json"
     else
       enc="$(sed 's#[^A-Za-z0-9-]#-#g' <<< "${dir}")"
+      # pasta que não se lê NÃO é «nenhuma conversa»: rc 2, também com --new (o --new só abre quando não há conversa, e
+      # aqui não se sabe; o claude também não gravaria o histórico ali). A ausente de verdade segue «nenhuma» (KG-6)
+      if ! projects_absent && ! dir_readable "${PROJECTS_DIR}"; then unread="${PROJECTS_DIR}"
+      elif { [ -e "${PROJECTS_DIR}/${enc}" ] || [ -L "${PROJECTS_DIR}/${enc}" ]; } && ! dir_readable "${PROJECTS_DIR}/${enc}"; then unread="${PROJECTS_DIR}/${enc}"; fi
+      [ -z "${unread}" ] || { say "session-open: não li a pasta de conversas ${unread}: não sei se já há conversa «${n}», e não abro às cegas, nem com --new. Confira a permissão dela (ou o link) e rode de novo." >&2; return 2; }
       if [ -d "${PROJECTS_DIR}/${enc}" ]; then
         while IFS= read -r f; do
           [ -n "${f}" ] || continue
@@ -363,7 +368,9 @@ locate_resume() {
   [ -f "${TRANSCRIPT}" ] || die "leitor de transcript ausente (${TRANSCRIPT}): passe a pasta com --dir"
   # máquina sem ${PROJECTS_DIR} (nenhuma conversa ainda, nem o ~/.claude): rc 5 com a dica de --new e --dir, pela regra
   # do projects_absent; ancestral sem permissão ou pasta ilegível segue falha do leitor (rc 2)
-  projects_absent && die "não achei o transcript do id ${RESUME}: nenhuma conversa nesta máquina (${PROJECTS_DIR} não existe; o Claude Code ainda não gravou conversa aqui). Para abrir uma NOVA: bash ${BASH_SOURCE[0]} ${n} --new [--dir <pasta do repo, se ele não estiver na pasta do usuário logado>]" 5
+  projects_absent && die "não achei o transcript do id ${RESUME}: nenhuma conversa nesta máquina (${PROJECTS_DIR} não existe; o Claude Code ainda não gravou conversa aqui). Para abrir uma NOVA:
+  bash $(printf '%q' "${BASH_SOURCE[0]}") ${n} --new
+Se o repo não estiver na pasta do usuário logado, acrescente --dir e a pasta dele." 5
   row="$(bash "${TRANSCRIPT}" by-id "${RESUME}" --projects "${PROJECTS_DIR}" 2>/dev/null)"; rc=$?
   case "${rc}" in
     0) ;;
@@ -399,6 +406,8 @@ projects_absent() {
   done
   [ "${p}" != "${PROJECTS_DIR}" ] && [ -d "${p}" ] && [ -x "${p}" ]
 }
+
+dir_readable() { [ -d "$1" ] && [ -r "$1" ] && [ -x "$1" ]; }
 
 # --dir: a pasta do repo, ou a que o contém (<pasta>/<nome>). A pasta que já é repo vence; senão, o 1º nome dado que é
 # repo dentro dela (a mesma ordem do ops/onion-attach.sh). Sem nenhum, devolve a dada, e o open_one recusa com ela.
