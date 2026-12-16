@@ -404,7 +404,7 @@ try:
                 return self._send(200, {"results": {"channels": [{"alternatives": [{"transcript": text, "words": dw}]}]}})
 
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()  # 0,01: o shutdown() só volta no giro seguinte, e o padrão (0,5 s) parava cada caso meio segundo
         return srv
 
     def run_smoke(mode, expect_sha="a" * 64, expect_core="c" * 64):
@@ -718,7 +718,7 @@ try:
                                         "results": {"channels": [{"alternatives": [{"transcript": DMETA["reference"], "words": dw}]}]}})
 
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()  # 0,01: o shutdown() só volta no giro seguinte, e o padrão (0,5 s) parava cada caso meio segundo
         return srv
 
     def run_dsmoke(mode):
