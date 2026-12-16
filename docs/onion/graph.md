@@ -964,6 +964,12 @@ sacola-de-ideias	specialization	greenfield-dogfood
 sacola-de-ideias	specialization	institutional	
 sacola-de-ideias	tier	standalone	
 sacola-de-ideias	trust-advises	onion-evolve	
+second-brain-marcio	adopts	onion-evolve	
+second-brain-marcio	mode	regulated	
+second-brain-marcio	pin	19304c943bcb	
+second-brain-marcio	specialization	second-brain	
+second-brain-marcio	tier	standalone	
+second-brain-marcio	trust-advises	onion-evolve	
 security-information-master	related	/docs/build-compliance-docs	
 security-information-master	related	iso-22301-specialist	
 security-information-master	related	iso-27001-specialist	
