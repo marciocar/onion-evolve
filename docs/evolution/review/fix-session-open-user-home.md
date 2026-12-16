@@ -2,8 +2,7 @@
 branch: fix/session-open-user-home
 pr: pendente
 date: 2026-12-16
-reviewed_diff_sha256: 6a1ea18f43a8d2a1a3482dfb0fd87d081235bba40c7f4f1c7d00e6333d4d8ac2
-reviewed_code_sha256: d59da878ed3e151f0400a32fe6ce5ae4251616a030bae1556b2f6e7d6dfc55d4
+reviewed_diff_sha256: pendente
 reviewed_head: acac4314aab915b5dc0f9cea920afea5f432af5a
 findings_total: 23
 findings_real: 23
