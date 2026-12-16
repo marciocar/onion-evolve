@@ -240,7 +240,7 @@ cmd_verify() {
 # ── selftest: stubs no PATH, sem sudo, nunca toca o real ──
 selftest() {
   local pass=0 fail=0 SB rc out
-  SB="$(mktemp -d)"; trap 'rm -rf "${SB:-}"' EXIT
+  SB="$(mktemp -d)"; trap "rm -rf -- '${SB}'" EXIT   # valor agora: SB é local e já não existe no EXIT (SAC-1136)
   STATE_DIR="$SB/state"; KEYRING="$SB/keyrings/docker.asc"; SOURCES="$SB/docker.sources"; DAEMON_JSON="$SB/etc-docker/daemon.json"
   SUDO_CMD=""; WAIT_DOCKER_S=0; WAIT_CONTAINERS_S=0; CADDY_CONF_DIR="$SB/caddy"; BASE_ROUTES=(https://x.test/); BRIDGE_HEALTH="http://127.0.0.1:1/health"
   mkdir -p "$SB/bin" "$SB/caddy" "$SB/etc-docker"; export DKSB="$SB" PATH="$SB/bin:$PATH"

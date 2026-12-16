@@ -362,6 +362,41 @@ if [ -n "${SELFTEST_DISK_REPORT}" ]; then
     exit 2
   fi
 fi
+# ── RAIZ TEMPORÁRIA DA EXECUÇÃO (SAC-1136, 2026-12-16) ────────────────────────────────────────────────────
+# Medido: 11.276 pastas /tmp/tmp.* (~31 GB), com famílias VERDES deixando até 39 cada (o `rm` apaga "$(mktemp -d)/c" e
+# não o pai; o helper cria e ninguém apaga) e o pai paralelo, morto por sinal, deixando o retrato inteiro. Em vez de um
+# trap por mktemp (são ~1.085), UMA raiz por processo: tudo que honra o TMPDIR nasce nela e o EXIT a apaga.
+#  · SINAL: o bash roda o trap de EXIT ao morrer por TERM, INT e HUP, na hora, mesmo esperando filho (medido no 5.2).
+#    Trap próprio de TERM seria PIOR: adia até o comando em primeiro plano acabar, e o `timeout -k` mata antes.
+#  · CADA PROCESSO TEM A SUA: o worker nasce com o TMPDIR original, então o pai morto não apaga o chão do worker. O pai
+#    que sai com worker vivo manda TERM a ele, e cada um limpa a própria raiz.
+#  · `TMPDIR=/tmp mktemp` (a família que não pode cair DENTRO de um repositório) também vem para cá, pela função abaixo:
+#    a raiz nunca nasce num repositório. Por isso o PATH falso das famílias resolve binário com `type -P`, não `command -v`.
+#  ⚠️ LIMITES: kill -9 não roda trap (a raiz sobra, com nome próprio: onion-bench.*); SUT sob `env -i` usa /tmp direto.
+unset BENCH_TMPROOT; BENCH_WORKERS_LIVE=0
+BENCH_TMPBASE="${TMPDIR:-/tmp}"
+if git -C "${BENCH_TMPBASE}" rev-parse --git-dir >/dev/null 2>&1; then BENCH_TMPBASE=/tmp; fi
+_bench_tmp_cleanup() {
+  [ "${BASHPID}" = "$$" ] || return 0
+  if [ "${BENCH_WORKERS_LIVE}" = 1 ]; then kill -TERM $(jobs -pr) 2>/dev/null || true; fi
+  case "${BENCH_TMPROOT:-}" in */onion-bench.??????) ;; *) return 0 ;; esac
+  cd / 2>/dev/null || true
+  local _i
+  for _i in 1 2 3; do   # neto ainda escrevendo, ou pasta que um caso deixou sem permissão de escrita
+    rm -rf --one-file-system -- "${BENCH_TMPROOT}" 2>/dev/null && return 0
+    # só DIRETÓRIO ganha permissão: arquivo pode ser hardlink de algo fora daqui
+    find "${BENCH_TMPROOT}" -xdev -type d ! -perm -700 -exec chmod u+rwx {} + 2>/dev/null || true
+    sleep 0.2
+  done
+  echo "⚠ bancada: não consegui apagar a raiz temporária ${BENCH_TMPROOT}" >&2
+}
+if BENCH_TMPROOT="$(mktemp -d "${BENCH_TMPBASE}/onion-bench.XXXXXX")"; then
+  trap '_bench_abort_guard; _bench_tmp_cleanup' EXIT
+  export TMPDIR="${BENCH_TMPROOT}"
+  mktemp() { if [ "${TMPDIR:-}" = /tmp ]; then TMPDIR="${BENCH_TMPROOT}" command mktemp "$@"; else command mktemp "$@"; fi; }
+else
+  BENCH_TMPROOT=""; echo "⚠ bancada: sem raiz temporária própria em ${BENCH_TMPBASE}; os temporários vão para lá direto e podem sobrar" >&2
+fi
 SELFTEST_DISK_TMPBASE="${TMPDIR:-/tmp}"
 _selftest_disk_probe_free_kb() {   # $1 = caminho → KB livres do FS dele (`-` se o df não respondeu)
   local _v; _v="$(df -Pk "$1" 2>/dev/null | awk 'NR==2{print $4}')" || _v=""
@@ -1575,8 +1610,9 @@ if [ "${SELFTEST_JOBS}" -gt 1 ] && [ "${SELFTEST_CHILD}" = "0" ] && [ "${SELFTES
     else
       SELFTEST_SNAPSHOT=""; echo "  ⚠ arranque: o pai não conseguiu o retrato — cada worker faz o seu (como antes)"
     fi
+    BENCH_WORKERS_LIVE=1
     for (( i=0; i<_j; i++ )); do
-      ONION_SELFTEST_CHILD=1 ONION_SELFTEST_FAMILIES="${_all_csv}" ONION_SELFTEST_STRICT="${STRICT}" \
+      TMPDIR="${BENCH_TMPBASE}" ONION_SELFTEST_CHILD=1 ONION_SELFTEST_FAMILIES="${_all_csv}" ONION_SELFTEST_STRICT="${STRICT}" \
         ONION_SELFTEST_QUEUE="${_tdir}/q" ONION_SELFTEST_SHARD="${i}/${_j}" ONION_SELFTEST_TIMING="${SELFTEST_TIMING}" \
         ONION_SELFTEST_FIXTURES_LANE="${SELFTEST_FIXTURES_LANE}" \
         ONION_SELFTEST_SNAPSHOT="${SELFTEST_SNAPSHOT}" ONION_SELFTEST_INVENTORY_ENV="${SELFTEST_INVENTORY_ENV}" \
@@ -1605,6 +1641,7 @@ if [ "${SELFTEST_JOBS}" -gt 1 ] && [ "${SELFTEST_CHILD}" = "0" ] && [ "${SELFTES
         fi
       fi
     done
+    BENCH_WORKERS_LIVE=0
     for _fam in "${_fams[@]}"; do
       [ "${_fam}" = "fixtures" ] && continue
       if [ ! -e "${_tdir}/q/claimed/${_fam}" ]; then
@@ -1649,7 +1686,7 @@ SANDBOX="$(mktemp -d)"
 #    ficava na linha de baixo do `}` de uma função de uma linha só: rodava UMA vez no top-level, antes de o
 #    mktemp existir (no-op), e nunca no EXIT. Medido: 3188 nós-fixture órfãos em /tmp. Guarda: caso (a2) de
 #    run_kg_backlog_selftests, que lê o corpo da função carregada.
-_bench_on_exit() { _bench_abort_guard; rm -rf "${SANDBOX:-}" "${_SNAPDIR:-}"; rm -f "${_FIXTURE_NODE:-}" 2>/dev/null || true; }
+_bench_on_exit() { _bench_abort_guard; rm -rf "${SANDBOX:-}" "${_SNAPDIR:-}"; rm -f "${_FIXTURE_NODE:-}" 2>/dev/null || true; _bench_tmp_cleanup; }
 trap _bench_on_exit EXIT
 # A CÓPIA EXCLUI AS FIXTURES TRANSITÓRIAS DE OUTROS CASOS. Casos como marketplace-bundle e
 #    moat-boundary criam fixtures NA ÁRVORE VIVA (eles testam o LINT, que varre o dir real), com a
@@ -6029,7 +6066,7 @@ run_worklog_precompact_breadcrumb_selftests() {
   local mkbin c p
   mkbin="$(mktemp -d)"
   for c in cat git date bash sed grep mkdir rm cp mktemp; do
-    p="$(command -v "${c}" 2>/dev/null)"; [ -n "${p}" ] && ln -s "${p}" "${mkbin}/${c}"
+    p="$(type -P "${c}" 2>/dev/null)"; [ -n "${p}" ] && ln -s "${p}" "${mkbin}/${c}"
   done
   d="$(_wpb_sandbox)"
   git -C "${d}" checkout -q -b feature/no-jq
@@ -6335,7 +6372,7 @@ run_worklog_capture_session_selftests() {
   local nojq_dir; nojq_dir="$(mktemp -d)"
   local b p
   for b in bash cat git grep head mktemp mv printf rm sed mkdir; do
-    p="$(command -v "${b}" 2>/dev/null)" && ln -sf "${p}" "${nojq_dir}/${b}"
+    p="$(type -P "${b}" 2>/dev/null)" && ln -sf "${p}" "${nojq_dir}/${b}"
   done
 
   # (g) guarda: sem jq no PATH restrito, `command -v jq` REALMENTE falha
@@ -10508,7 +10545,7 @@ PYF
     || record_fail "currency-census: (l) HOME indefinido" "veio: '${r}'"
   # (m) falta o `timeout` ⇒ AUSENTE (pede coreutils), nunca "inalcançável"
   mkdir -p "${d}/nobin"; local tl
-  for tl in stat cksum sort sed awk head tail readlink mktemp grep cat id date dirname env bash; do ln -sf "$(command -v "${tl}")" "${d}/nobin/${tl}"; done
+  for tl in stat cksum sort sed awk head tail readlink mktemp grep cat id date dirname env bash; do ln -sf "$(type -P "${tl}")" "${d}/nobin/${tl}"; done
   o="$(env PATH="${d}/nobin" bash "${sut}" "${d}/repo" --fresh 2>/dev/null </dev/null)"
   case "$(_st "${o}" ferramentas)|$(_act "${o}" ferramentas)" in ausente*timeout*"peça autorização"*) record_pass "currency-census: (m) sem timeout ⇒ AUSENTE nomeando o timeout" ;;
     *) record_fail "currency-census: (m) ferramenta da medição" "veio: ${o:0:200}" ;; esac
@@ -15542,7 +15579,7 @@ run_gokapi_oidc_selftests() {
   local act="${REPO_ROOT}/ops/bridge-auth/gokapi-oidc-provision.sh" st="${REPO_ROOT}/ops/testing/gokapi-oidc-provision-selftest.sh"
   if [ ! -f "${act}" ] || [ ! -f "${st}" ]; then record_skip "gokapi-oidc: sem ops/bridge-auth/gokapi-oidc-provision.sh (core-only) — nada a testar"; return; fi
   command -v python3 >/dev/null 2>&1 || { record_skip "gokapi-oidc: sem python3 (o Logto simulado) → pulado"; return; }
-  local d; d="$(mktemp -d /tmp/gokapi-oidc-lint.XXXXXX)"
+  local d; d="$(mktemp -d -t gokapi-oidc-lint.XXXXXX)"
   mkdir -p "${d}/ops/testing" "${d}/ops/bridge-auth"; cp "${st}" "${d}/ops/testing/"
   cp "${REPO_ROOT}/ops/bridge-auth/logto-mapi.sh" "${REPO_ROOT}/ops/bridge-auth/logto-provision.sh" "${act}" "${d}/ops/bridge-auth/"
   local want=30 o rc
@@ -15578,7 +15615,7 @@ run_slack_persona_selftests() {
   local wr="${REPO_ROOT}/ops/slack-persona.sh" st="${REPO_ROOT}/ops/testing/slack-persona-selftest.sh"
   if [ ! -f "${wr}" ] || [ ! -f "${st}" ]; then record_skip "slack-persona: sem ops/slack-persona.sh (core-only) — nada a testar"; return; fi
   [ "$(id -u)" = 0 ] && { record_skip "slack-persona: rodando como root (o wrapper recusa root) → pulado"; return; }
-  local d; d="$(mktemp -d /tmp/slack-persona-lint.XXXXXX)"
+  local d; d="$(mktemp -d -t slack-persona-lint.XXXXXX)"
   mkdir -p "${d}/ops/testing"; cp "${st}" "${d}/ops/testing/"; cp "${wr}" "${d}/ops/slack-persona.sh"
   local want=40 o rc
   if o="$(bash "${d}/ops/testing/slack-persona-selftest.sh" 2>&1)"; then rc=0; else rc=$?; fi
@@ -15623,7 +15660,7 @@ run_update_persona_hub_selftests() {
   if [ ! -f "${wr}" ] || [ ! -f "${st}" ]; then record_skip "update-persona-hub: sem ops/update-persona-hub.sh (core-only) — nada a testar"; return; fi
   [ "$(id -u)" = 0 ] && { record_skip "update-persona-hub: rodando como root (o wrapper recusa root) → pulado"; return; }
   command -v flock >/dev/null 2>&1 || { record_skip "update-persona-hub: flock ausente → pulado"; return; }
-  local d; d="$(mktemp -d /tmp/update-persona-hub-lint.XXXXXX)"
+  local d; d="$(mktemp -d -t update-persona-hub-lint.XXXXXX)"
   cp "${wr}" "${d}/update-persona-hub.sh"
   local want=68 o rc
   if o="$(bash "${st}" "${d}/update-persona-hub.sh" 2>&1)"; then rc=0; else rc=$?; fi
@@ -19549,7 +19586,7 @@ _log_declared_veto() { :; }; veto "$1" "$2"' _ $'a"b\\c\nd\xc3\xa9:e' $'l"y\n' 2
   # FAIL-SAFE: openssl fora do PATH → veto tooling-absent (degrade→VETO, nunca skip/allow)
   local bin t p; bin="$(mktemp -d)"
   for t in jq date mktemp python3 grep cat dirname git tr sed sort find awk head cut wc bash sha256sum; do
-    p="$(command -v "$t" 2>/dev/null)"; [ -n "$p" ] && _a2a_tool_link "$p" "${bin}/$t"
+    p="$(type -P "$t" 2>/dev/null)"; [ -n "$p" ] && _a2a_tool_link "$p" "${bin}/$t"
   done
   local se; se="$(_env "$(_jws acme onion-evolve "${NOW}" "$((NOW+3600))" jti-safe)" acme onion-evolve "")"
   rc=0; out="$(PATH="${bin}" A2A_JWKS_DIR="${sb}/jwks" bash "${helper}" --receiver onion-evolve --repo "${sb}" --dry-run --envelope - <<<"${se}" 2>/dev/null)" || rc=$?
@@ -19562,7 +19599,7 @@ _log_declared_veto() { :; }; veto "$1" "$2"' _ $'a"b\\c\nd\xc3\xa9:e' $'l"y\n' 2
   # `mkdir` entrou em 2026-10-14: o anti-replay virou fail-closed (gravar o jti É verificar), e o
   # PATH stubado sem mkdir só passava porque a gravação antiga engolia o erro com `|| true`.
   for t in jq date mktemp mkdir python3 grep cat dirname git tr sed sort find awk head cut wc bash sha256sum openssl; do
-    p="$(command -v "$t" 2>/dev/null)"; [ -n "$p" ] && _a2a_tool_link "$p" "${clkbin}/$t"
+    p="$(type -P "$t" 2>/dev/null)"; [ -n "$p" ] && _a2a_tool_link "$p" "${clkbin}/$t"
   done
   printf '#!/usr/bin/env bash\necho no\n' > "${clkbin}/timedatectl"; chmod +x "${clkbin}/timedatectl"
   local ce; ce="$(_env "$(_jws acme onion-evolve "${NOW}" "$((NOW+3600))" jti-clk1)" acme onion-evolve "")"
@@ -19577,7 +19614,7 @@ _log_declared_veto() { :; }; veto "$1" "$2"' _ $'a"b\\c\nd\xc3\xa9:e' $'l"y\n' 2
   # host SEM nenhuma fonte de tempo + atestado → a camada passa (é para isso que o atestado existe)
   local noclk; noclk="$(mktemp -d)"
   for t in jq date mktemp mkdir python3 grep cat dirname git tr sed sort find awk head cut wc bash sha256sum openssl; do
-    p="$(command -v "$t" 2>/dev/null)"; [ -n "$p" ] && _a2a_tool_link "$p" "${noclk}/$t"
+    p="$(type -P "$t" 2>/dev/null)"; [ -n "$p" ] && _a2a_tool_link "$p" "${noclk}/$t"
   done
   ce="$(_env "$(_jws acme onion-evolve "${NOW}" "$((NOW+3600))" jti-clk3)" acme onion-evolve "")"
   rc=0; out="$(PATH="${noclk}" A2A_CLOCK_TRUST=attested A2A_JWKS_DIR="${sb}/jwks" bash "${helper}" --receiver onion-evolve --repo "${sb}" --dry-run --envelope - <<<"${ce}" 2>/dev/null)" || rc=$?
@@ -19758,7 +19795,7 @@ _log_declared_veto() { :; }; veto "$1" "$2"' _ $'a"b\\c\nd\xc3\xa9:e' $'l"y\n' 2
   # chronyc: leap pendente é sincronizado; "Not synchronised" vence o atestado (paridade com o doctor)
   local chb; chb="$(mktemp -d)"
   for t in jq date mktemp mkdir python3 grep cat dirname git tr sed sort find awk head cut wc bash sha256sum openssl; do
-    p="$(command -v "$t" 2>/dev/null)"; [ -n "$p" ] && _a2a_tool_link "$p" "${chb}/$t"
+    p="$(type -P "$t" 2>/dev/null)"; [ -n "$p" ] && _a2a_tool_link "$p" "${chb}/$t"
   done
   printf '#!/bin/sh\necho "Leap status     : Insert second"\n' > "${chb}/chronyc"; chmod +x "${chb}/chronyc"
   rc=0; out="$(env -u A2A_CLOCK_TRUST PATH="${chb}" A2A_JWKS_DIR="${sb}/jwks" bash "${helper}" --receiver onion-evolve --repo "${sb}" --dry-run --envelope - <<<"$(_env "$(_jws acme onion-evolve "${NOW}" "$((NOW+3600))" jti-ch1)" acme onion-evolve "")" 2>/dev/null)" || rc=$?
@@ -20520,7 +20557,7 @@ STUB
   # relógio sem fonte: PATH só com as ferramentas que o doctor usa, e SEM timedatectl/chronyc/ntpstat
   local nocl="${sb}/bin-noclock" t p; mkdir -p "${nocl}"
   for t in bash env openssl jq python3 stat awk sed grep date mktemp find sort tr cut cat cp mkdir rm git dirname basename wc head curl sha256sum; do
-    p="$(command -v "$t" 2>/dev/null)"; [ -n "$p" ] && ln -sf "$p" "${nocl}/$t"
+    p="$(type -P "$t" 2>/dev/null)"; [ -n "$p" ] && ln -sf "$p" "${nocl}/$t"
   done
   rc=0; out="$(env -u A2A_CLOCK_TRUST PATH="${nocl}" HOME="${sb}/home" XDG_CONFIG_HOME= bash "${doctor}" --member acme --kid acme-1 \
     --members "${reg}" --jwks "${jwks}" --json 2>/dev/null)" || rc=$?
@@ -34713,7 +34750,7 @@ run_design_tokens_selftests() {
   printf '%s' '{"color":{"a":{"$value":"#000000"}}}' > "${d}/docs/design-context/semantic/c.tokens.json"
   local _b _p
   for _b in bash sh grep sed awk cat tr sort mktemp rm dirname basename; do
-    _p="$(command -v "${_b}" 2>/dev/null)" && ln -sf "${_p}" "${d}/bin/${_b}"
+    _p="$(type -P "${_b}" 2>/dev/null)" && ln -sf "${_p}" "${d}/bin/${_b}"
   done
   rc=0; PATH="${d}/bin" bash "${gate}" "${d}" >/dev/null 2>&1 || rc=$?
   if [ "${rc}" -ne 0 ]; then record_pass "design-tokens: (h) jq ausente com contexto PRESENTE → falha (rc=${rc}), nunca 'PULADA'"
@@ -37672,7 +37709,7 @@ run_outbox_channel_selftests() {
   if [ "${hard_com}" = "${hard_sem}" ] && [ "${soft_com}" -gt "${soft_sem}" ]; then
     record_pass "outbox-channel: SEVERIDADE provada — fixtures somam SOFT (${soft_sem}→${soft_com}) e ZERO HARD (${hard_sem})"
   else
-    local _ev="${TMPDIR:-/tmp}/outbox-severidade-$$"
+    local _ev="${BENCH_TMPBASE}/outbox-severidade-$$"
     mkdir -p "${_ev}"
     printf '%s\n' "${out}"  > "${_ev}/com.log"
     printf '%s\n' "${out2}" > "${_ev}/sem.log"
@@ -63889,7 +63926,7 @@ run_plan_contract_migration_selftests() {
   # um PATH sem sha256sum, com o resto do que o helper e a fase 1 chamam
   mkdir -p "${d}/bin"; local _c
   for _c in bash env git sed head tail mktemp rm mkdir cut grep paste ls dirname cat tr sort find xargs; do
-    command -v "${_c}" >/dev/null 2>&1 && ln -sf "$(command -v "${_c}")" "${d}/bin/${_c}"
+    command -v "${_c}" >/dev/null 2>&1 && ln -sf "$(type -P "${_c}")" "${d}/bin/${_c}"
   done
   # o python3 entra por WRAPPER, nunca por symlink (medido na bancada em 2026-10-28): o Python acha o venv pelo
   # pyvenv.cfg ao lado do executável INVOCADO, e pelo symlink em ${d}/bin o sys.prefix virava o Python base do uv,
@@ -68393,7 +68430,7 @@ run_kg_writer_backup_selftests() {
   local wr="${REPO_ROOT}/ops/kg-writer-backup.sh" up="${REPO_ROOT}/ops/update-kg-writer.sh"
   if [ ! -f "${wr}" ]; then record_skip "kg-writer-backup: sem ops/kg-writer-backup.sh (core-only) — nada a testar"; return; fi
   command -v tar >/dev/null 2>&1 || { record_skip "kg-writer-backup: tar ausente → pulado"; return; }
-  local d; d="$(mktemp -d /tmp/kwb-lint.XXXXXX)"
+  local d; d="$(mktemp -d -t kwb-lint.XXXXXX)"
   local bin="${d}/bin" o c n
   _kwb_doubles "${bin}"; mkdir "${d}/base"
   # ── os casos sobre o script de verdade ──
