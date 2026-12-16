@@ -42,21 +42,24 @@ REPO = HERE.parents[3]
 # O armazém (kg_store da kg-ssot) e o PyYAML carregam TARDE, no main() e só para os verbos reais (SAC-1191): o
 # --capabilities é a lista do executável, local e sem dependência, e a REGRA 104 o roda também no adotante e na porta
 # sem vendor/kg-ssot/tools. Carregado no topo, o --capabilities saía rc 2 lá e a REGRA 104 reprovava.
-kg_store = yaml = LOADER = None
+kg_store = yaml = yaml_text = LOADER = None
 
 
 def load_store():
     """Carrega kg_store e yaml nos globais; sem a kg-ssot vendorizada ou sem PyYAML sai rc 2 (configuração)."""
-    global kg_store, yaml, LOADER
+    global kg_store, yaml, yaml_text, LOADER
+    sys.path.insert(0, str(REPO / ".claude" / "utils" / "kg"))
     sys.path.insert(0, str(REPO / "vendor" / "kg-ssot" / "tools"))
     try:
         import kg_store as _kg_store
         import yaml as _yaml
+        import yaml_text as _yaml_text
     except ImportError as exc:  # repo sem a kg-ssot vendorizada (porta, adotante) ou sem PyYAML: configuração, rc 2
-        print(f"tm(kg): o provider kg exige a kg-ssot vendorizada em {REPO / 'vendor' / 'kg-ssot'} e o PyYAML; "
+        print(f"tm(kg): o provider kg exige a kg-ssot vendorizada em {REPO / 'vendor' / 'kg-ssot'} e o PyYAML, "
+              f"mais o .claude/utils/kg/yaml_text.py; "
               f"faltou: {exc.name or exc}", file=sys.stderr)
         sys.exit(2)
-    kg_store, yaml = _kg_store, _yaml
+    kg_store, yaml, yaml_text = _kg_store, _yaml, _yaml_text
     LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
@@ -157,7 +160,8 @@ def card_node(doc, key):
 
 
 def dump(doc):
-    return yaml.safe_dump(doc, allow_unicode=True, sort_keys=False, width=1000)
+    # o título, o comentário ou o projeto com forma de número volta texto no leitor do contrato (KG-3)
+    return yaml.dump(doc, Dumper=yaml_text.TextSafeDumper, allow_unicode=True, sort_keys=False, width=1000)
 
 
 def all_cards(st):
