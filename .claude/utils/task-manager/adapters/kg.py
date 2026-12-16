@@ -189,6 +189,11 @@ def write(st, key, doc, message, expected):
 
 
 # ── visão (a mesma forma do item.read/item.list do linear.py, nos campos que os consumidores leem) ──────
+def sub_state(name):
+    """O estado de uma subtarefa como o view() o diz; sem `state:` no card, None (nunca KeyError na mãe)."""
+    return {"name": name, "type": STATES.get(name, ("backlog", "open"))[0]} if name else None
+
+
 def view(key, node, full=False, with_description=True):
     xt = node["x_task"]
     out = {"id": key, "identifier": key, "title": node.get("label", ""), "url": None,
@@ -334,11 +339,12 @@ def v_item_read(args):
     out = view(key, node, full=not o.get("lean"))
     out["sha256"] = sha
     if not o.get("lean"):
-        # title e state como no linear.py: o engineer-cycle.sh (etapa work) lê daqui se a subtarefa está Done (KG-6)
-        subs = [view(k, n, with_description=False) for k, n in all_cards(st) if n["x_task"].get("parent") == key]
+        # title e state como no linear.py: o engineer-cycle.sh (etapa work) lê daqui se a subtarefa está Done (KG-6).
+        # Subtarefa sem `state:` no disco entra com state nulo: uma filha torta não derruba a leitura da mãe.
+        subs = [(k, n) for k, n in all_cards(st) if n["x_task"].get("parent") == key]
         out["hierarchy"] = {"parent": node["x_task"].get("parent"), "subtasks": [
-            {"identifier": v["identifier"], "title": v["title"], "state": v["state"]}
-            for v in sorted(subs, key=lambda v: int(v["identifier"][3:]))]}
+            {"identifier": k, "title": n.get("label", ""), "state": sub_state(n["x_task"].get("state"))}
+            for k, n in sorted(subs, key=lambda kn: int(kn[0][3:]))]}
     return out
 
 

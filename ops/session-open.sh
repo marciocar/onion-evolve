@@ -349,17 +349,20 @@ locate_by_title() {
 # --resume <id>: a pasta vem de --dir ou do transcript DAQUELE id, nunca do registro (ambíguo para dona de várias peças).
 # O nome da sessão vem do registro quando ele responde por um membro só; senão, é o nome dado.
 locate_resume() {
-  local n="$1" sn="$1" row rc d m _id _p last _t
+  local n="$1" sn="$1" lp="-" row rc d m _id _p last _t
   if [ -f "${OWNERSHIP}" ]; then
-    row="$(bash "${OWNERSHIP}" who "${n}" "${OWN_ARGS[@]}" 2>/dev/null)" && IFS=$'\t' read -r _id _k _o sn _lp _v _r <<< "${row}"
+    row="$(bash "${OWNERSHIP}" who "${n}" "${OWN_ARGS[@]}" 2>/dev/null)" && IFS=$'\t' read -r _id _k _o sn lp _v _r <<< "${row}"
   fi
   if [ -n "${DIR_ARG}" ]; then
-    d="$(pick_dir "${sn}")"
+    # a ordem do onion-attach: o nome digitado, a pasta do local_path, e só então a sessão dona (que pode ser dona de
+    # vários repos: o nome dela não é o do repo de serviço pedido)
+    d="$(pick_dir "${n}" "$([ "${lp}" = "-" ] || basename -- "${lp}")" "${sn}")"
     say "session-open: a pasta vem de --dir: ${d}." >&2
     printf '%s\t%s\t%s\n' "${sn}" "${d}" "${n}"; return 0
   fi
   [ -f "${TRANSCRIPT}" ] || die "leitor de transcript ausente (${TRANSCRIPT}): passe a pasta com --dir"
-  row="$(bash "${TRANSCRIPT}" by-id "${RESUME}" --projects "${PROJECTS_DIR}" 2>/dev/null)"; rc=$?
+  # máquina sem ${PROJECTS_DIR} (nenhuma conversa ainda): é «não achei», não falha do leitor
+  if [ -e "${PROJECTS_DIR}" ]; then row="$(bash "${TRANSCRIPT}" by-id "${RESUME}" --projects "${PROJECTS_DIR}" 2>/dev/null)"; rc=$?; else rc=1; fi
   case "${rc}" in
     0) ;;
     1) die "não achei o transcript do id ${RESUME} em ${PROJECTS_DIR}: confira o id, ou passe a pasta com --dir" 5 ;;
@@ -382,10 +385,15 @@ locate_resume() {
   printf '%s\t%s\t%s\n' "${sn}" "${d}" "${n}"
 }
 
-# --dir: a pasta do repo, ou a que o contém (<pasta>/<nome>). A pasta que já é repo vence. Sem nenhum dos dois, devolve a
-# dada, e o open_one recusa com ela na mensagem.
+# --dir: a pasta do repo, ou a que o contém (<pasta>/<nome>). A pasta que já é repo vence; senão, o 1º nome dado que é
+# repo dentro dela (a mesma ordem do ops/onion-attach.sh). Sem nenhum, devolve a dada, e o open_one recusa com ela.
 is_repo() { [ -d "$1/.git" ] || [ -f "$1/.git" ]; }
-pick_dir() { if ! is_repo "${DIR_ARG}" && is_repo "${DIR_ARG}/$1"; then printf '%s' "${DIR_ARG}/$1"; else printf '%s' "${DIR_ARG}"; fi; }
+pick_dir() {
+  local c
+  is_repo "${DIR_ARG}" && { printf '%s' "${DIR_ARG}"; return 0; }
+  for c in "$@"; do [ -n "${c}" ] && is_repo "${DIR_ARG}/${c}" && { printf '%s' "${DIR_ARG}/${c}"; return 0; }; done
+  printf '%s' "${DIR_ARG}"
+}
 
 open_one() {  # $1 = nome, $2 = anexar (1|0), $3 = pasta (opcional: --all já a sabe)
   local n="$1" attach="$2" dir="${3:-}" key cmd out rc loc
@@ -401,6 +409,12 @@ open_one() {  # $1 = nome, $2 = anexar (1|0), $3 = pasta (opcional: --all já a 
   preflight "${key}"
   if has_tmux_session "${n}"; then
     say "session-open: a sessão tmux «${n}» já existe — anexo, não crio outra."
+    # --dir não muda a pasta de uma sessão viva: dito, como o --mode no onion-attach, nunca ignorado calado
+    if [ -n "${DIR_ARG}" ]; then
+      local sp; sp="$(if [ "${TMUX_SRV}" = default ]; then "${TMUX_BIN}" display-message -p -t "=${n}" '#{session_path}'; else "${TMUX_BIN}" -L "${n}" display-message -p -t "=${n}" '#{session_path}'; fi 2>/dev/null)"
+      [ -n "${sp}" ] && [ "$(realpath -m -- "${sp}")" = "${dir}" ] \
+        || say "session-open: ⚠️ «${n}» está viva$([ -z "${sp}" ] || printf ' em %s' "${sp}"): --dir ${dir} não se aplica (a pasta é a do processo que já roda$([ -n "${sp}" ] || printf '; não medi qual')). Para outra pasta: /exit nela e rode de novo com --dir."
+    fi
     # a sessão tmux existe, mas pode haver OUTRA cópia fora dela (aberta à mão num terminal): avisa, não mata. Lacuna
     # NOMEADA se não deu para medir um processo do MESMO dono (rc 2), em vez de engolir o erro em silêncio.
     out="$(claude_pids "${dir}" out)"; rc=$?
@@ -491,6 +505,7 @@ command -v "${TMUX_BIN}" >/dev/null 2>&1 || die "tmux ausente (${TMUX_BIN})" 4
 [ "${DRY}" -eq 1 ] || command -v "${CLAUDE_BIN}" >/dev/null 2>&1 || die "claude ausente (${CLAUDE_BIN})" 4
 
 if [ "${LIST}" -eq 1 ]; then
+  [ -z "${DIR_ARG}" ] || die "--list não leva --dir: a lista sai do registro de posse"
   names="$(roster)" || exit $?
   printf '%-22s %-16s %-18s %s\n' "nome" "tmux (servidor)" "claude (pid)" "pasta"
   while IFS=$'\t' read -r n d; do

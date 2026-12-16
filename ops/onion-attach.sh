@@ -29,8 +29,10 @@
 #   onion-attach <nome> [--dry-run]    entra (ou reabre) a sessão; --dry-run só diz o que faria
 #   onion-attach <nome> --resume <id>  reabre aquela conversa (a escolha depois de um «ambíguo»)
 #   onion-attach <nome> --dir <pasta>  onde está o repo, se não for na pasta do usuário logado: a pasta do repo ou a que o
-#                                      contém (--dir ~/projetos acha ~/projetos/<nome>). Só pesa na REABERTURA: escolhe
-#                                      a conversa nascida ali. Pedido do maestro, 2026-12-16.
+#                                      contém (--dir ~/projetos acha ~/projetos/<nome>; depois a pasta do local_path e a
+#                                      sessão dona do registro, a mesma ordem do session-open). Só pesa na REABERTURA:
+#                                      escolhe a conversa nascida ali; com --resume, tem de ser a pasta do transcript, e
+#                                      sessão viva avisa. Pedido do maestro, 2026-12-16.
 #   onion-attach <nome> --mode <modo>  o modo de permissão da REABERTURA (padrão bypassPermissions; ONION_ATTACH_MODE
 #                                      troca o padrão; `--mode default` volta aos diálogos). Sessão VIVA não muda de
 #                                      modo (o processo é o mesmo; o --mode digitado é avisado). Ordem do maestro, 2026-12-07
@@ -60,6 +62,7 @@ SOCK_DIR="${ONION_ATTACH_SOCKDIR:-${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)}"
 PROJECTS_DIR="${ONION_ATTACH_PROJECTS:-${HOME}/.claude/projects}"
 SESSION_OPEN="${ONION_ATTACH_SESSION_OPEN:-${OPS_DIR}/session-open.sh}"
 TRANSCRIPT="${ONION_ATTACH_TRANSCRIPT:-${OPS_DIR}/session-transcript.sh}"
+OWNERSHIP="${ONION_ATTACH_OWNERSHIP:-${ROOT_DIR}/.claude/utils/orchestration/ownership.sh}"
 LIVENESS="${ONION_ATTACH_LIVENESS:-${ROOT_DIR}/.claude/utils/orchestration/session-liveness.sh}"
 BIN_DIR="${ONION_ATTACH_BIN_DIR:-${HOME}/.local/bin}"
 TMUX_INSTALLER="${ONION_ATTACH_TMUX_INSTALLER:-${OPS_DIR}/tmux/install-tmux-conf.sh}"
@@ -101,12 +104,27 @@ check_mode() {
 [ "${MODE_SRC}" != "--mode" ] || [ -n "${NAME}" ] || die "--mode pede o nome da sessão junto"
 # sessão VIVA não muda de modo (o processo é o mesmo): o --mode digitado é dito, nunca ignorado calado
 warn_live_mode() { [ "${MODE_SRC}" != "--mode" ] || say "onion-attach: ⚠️ «${NAME}» está viva: --mode ${MODE} não se aplica (o modo é o do processo que já roda). Para outro modo: /exit nela e onion-attach ${NAME} --mode ${MODE}." >&2; }
+# o mesmo para o --dir: $1 = a pasta da sessão viva («» = não medida); na mesma pasta, calado
+warn_live_dir() {
+  [ -n "${DIR_ARG}" ] || return 0
+  [ -n "$1" ] && [ "$1" != "-" ] && [ "$(realpath -m -- "$1")" = "${DIR_ARG}" ] && return 0
+  say "onion-attach: ⚠️ «${NAME}» está viva$([ -z "$1" ] || [ "$1" = "-" ] || printf ' em %s' "$1"): --dir ${DIR_ARG} não se aplica (a pasta é a do processo que já roda$([ -n "$1" ] && [ "$1" != "-" ] || printf '; não medi qual')). Para outra pasta: /exit nela e onion-attach ${NAME} --dir ${DIR_ARG}." >&2
+}
 [ -z "${RESUME}" ] || [[ "${RESUME}" =~ ^[A-Za-z0-9][A-Za-z0-9-]{7,63}$ ]] || die "id inválido: «${RESUME}»"
 [ -z "${RESUME}" ] || [ -n "${NAME}" ] || die "--resume pede o nome da sessão junto"
 [ -z "${DIR_ARG}" ] || [ -n "${NAME}" ] || die "--dir pede o nome da sessão junto"
-# a pasta do repo, ou a que o contém (a mesma regra do session-open.sh), no caminho canônico
+# a pasta do repo, ou a que o contém, no caminho canônico. A mesma ordem do pick_dir do session-open.sh: a pasta que já é
+# repo; senão <pasta>/<nome digitado>, <pasta>/<pasta do local_path> e <pasta>/<sessão dona>, pelo leitor de posse.
 if [ -n "${DIR_ARG}" ]; then
-  if [ ! -e "${DIR_ARG}/.git" ] && [ -e "${DIR_ARG}/${NAME}/.git" ]; then DIR_ARG="${DIR_ARG}/${NAME}"; fi
+  if [ ! -e "${DIR_ARG}/.git" ]; then
+    cands=("${NAME}")
+    if [ ! -e "${DIR_ARG}/${NAME}/.git" ] && [ -f "${OWNERSHIP}" ] \
+       && orow="$(bash "${OWNERSHIP}" who "${NAME}" ${ONION_ATTACH_MEMBERS:+--members "${ONION_ATTACH_MEMBERS}"} --home "${HOME}" 2>/dev/null)"; then
+      IFS=$'\t' read -r _oid _ok _oo osn olp _ov _or <<< "${orow}"
+      [ "${olp:--}" = "-" ] || cands+=("$(basename -- "${olp}")"); cands+=("${osn:-}")
+    fi
+    for c in "${cands[@]}"; do [ -n "${c}" ] && [ -e "${DIR_ARG}/${c}/.git" ] && { DIR_ARG="${DIR_ARG}/${c}"; break; }; done
+  fi
   DIR_ARG="$(realpath -m -- "${DIR_ARG}")"
 fi
 [ "${INSTALL}" -eq 0 ] || [ "${INSTALL_TMUX}" -eq 0 ] || die "--install e --install-tmux se rodam um de cada vez"
@@ -254,6 +272,7 @@ if [ -z "${RESUME}" ]; then
   if [ "${#hits[@]}" -eq 1 ]; then
     srv="${hits[0]}"
     say "onion-attach: «${NAME}» está no servidor tmux «${srv}»."; warn_live_mode
+    [ -z "${DIR_ARG}" ] || warn_live_dir "$("${TMUX_BIN}" -L "${srv}" display-message -p -t "=${NAME}" '#{session_path}' 2>/dev/null)"
     if [ -n "${TMUX:-}" ]; then
       cur="${TMUX%%,*}"
       one_client_or_refuse "${cur}"
@@ -272,7 +291,7 @@ if [ -z "${RESUME}" ]; then
   while IFS=$'\t' read -r sid short k st p nm cw; do
     [ -n "${sid}" ] && [ "${nm}" = "${NAME}" ] || continue
     is_live "${k}" "${st}" "${p}" || continue
-    if [ "${k}" = background ]; then bg+=("${short}"); else inter="${inter}pid ${p} em ${cw}; "; fi
+    if [ "${k}" = background ]; then bg+=("${short}"); bgcw="${cw}"; else inter="${inter}pid ${p} em ${cw}; "; fi
   done <<< "${PEERS}"
   if [ "${#bg[@]}" -gt 1 ]; then
     say "onion-attach: há ${#bg[@]} sessões de fundo vivas com o nome «${NAME}»: ambíguo, não escolho. Entre na certa:" >&2
@@ -280,7 +299,7 @@ if [ -z "${RESUME}" ]; then
     exit 5
   fi
   if [ "${#bg[@]}" -eq 1 ]; then
-    say "onion-attach: «${NAME}» é uma sessão de fundo nativa (id ${bg[0]})."; warn_live_mode
+    say "onion-attach: «${NAME}» é uma sessão de fundo nativa (id ${bg[0]})."; warn_live_mode; warn_live_dir "${bgcw:-}"
     # dentro de um tmux, o `claude attach` roda no PRÓPRIO painel: ninguém é desanexado do tmux (revisão isolada 25/11)
     run "${CLAUDE_BIN}" attach "${bg[0]}"
   fi
@@ -292,14 +311,17 @@ fi
 
 # fechada: a conversa pelo título (ou a escolhida por --resume), reaberta pelo abridor único
 [ -f "${TRANSCRIPT}" ] || die "leitor de transcript ausente (${TRANSCRIPT})" 2
+# máquina onde o Claude Code ainda não gravou conversa (sem ${PROJECTS_DIR}): é «nenhuma conversa», não falha do leitor.
+# A pasta que existe e não se lê segue falha (rc 2 do leitor), nunca «abra uma nova».
+tr_read() { if [ -e "${PROJECTS_DIR}" ]; then bash "${TRANSCRIPT}" "$@" --projects "${PROJECTS_DIR}"; else return 1; fi; }
 if [ -n "${RESUME}" ]; then
-  row="$(bash "${TRANSCRIPT}" by-id "${RESUME}" --projects "${PROJECTS_DIR}")"; rc=$?
+  row="$(tr_read by-id "${RESUME}")"; rc=$?
   [ "${rc}" -eq 0 ] || die "não achei uma conversa só com o id ${RESUME} (rc ${rc})" 5
   # o título da conversa escolhida não é o nome pedido: avisa (não recusa; a sessão reabre com o nome pedido)
   IFS=$'\t' read -r _m _i _d _p _l rt <<< "${row}"
   [ "${rt}" = "${NAME}" ] || say "onion-attach: ⚠️ a conversa ${RESUME} tem o título «${rt}», não «${NAME}»: confira o id; ela reabre com o nome «${NAME}»." >&2
 else
-  rows="$(bash "${TRANSCRIPT}" by-title "${NAME}" --projects "${PROJECTS_DIR}")"; rc=$?
+  rows="$(tr_read by-title "${NAME}")"; rc=$?
   # com --dir, só as conversas nascidas naquela pasta contam
   if [ "${rc}" -eq 0 ] && [ -n "${DIR_ARG}" ]; then
     rows="$(D="${DIR_ARG}" awk -F'\t' '$3 == ENVIRON["D"]' <<< "${rows}")"; [ -n "${rows}" ] || rc=1
@@ -323,7 +345,17 @@ else
   fi
 fi
 IFS=$'\t' read -r m id d _p last _t <<< "${row}"
-[ -z "${DIR_ARG}" ] || d="${DIR_ARG}"
+# com --resume, o --dir tem de ser a pasta do transcript: o `claude --resume` só acha a conversa onde ela nasceu. Sem a
+# pasta gravada, vale a pasta cuja codificação é a do transcript. Diferente: recusa dizendo as duas.
+if [ -n "${DIR_ARG}" ] && [ -n "${RESUME}" ]; then
+  tf="$(basename -- "$(dirname -- "${_p}")")"
+  if [ "${d}" != "-" ]; then
+    [ "${DIR_ARG}" = "$(realpath -m -- "${d}")" ] || die "a conversa ${id} nasceu em ${d}, não em ${DIR_ARG} (--dir): o claude --resume só a acha na pasta onde nasceu. Tire o --dir, ou passe --dir ${d}" 5
+  else
+    [ "$(sed 's#[^A-Za-z0-9-]#-#g' <<< "${DIR_ARG}")" = "${tf}" ] || die "a conversa ${id} não grava a pasta onde nasceu, e a pasta do transcript (${tf}) não é a do --dir (${DIR_ARG}): o claude --resume só a acha na pasta onde nasceu" 5
+    d="${DIR_ARG}"
+  fi
+fi
 [ "${d}" != "-" ] || die "a conversa ${id} não grava a pasta onde nasceu: reabra à mão com bash ${SESSION_OPEN} ${NAME} --resume ${id} --dir <pasta>" 5
 say "onion-attach: «${NAME}» está fechada; a conversa é a ${id} ($(fmt_date "${m}")), nascida em ${d}."
 if [ -z "${RESUME}" ] && [ "$(wc -l <<< "${rows}")" -gt 1 ]; then
