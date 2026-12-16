@@ -51426,6 +51426,31 @@ PY
   _as_rb_mutant pin-da-adocao ' and not same(cur, adopt)' '' '*f:pin-da-adocao-entrou-na-lista*'
   unset -f _as_rb_fixture _as_rb_prep _as_rb_refuse _as_rb_run _as_rb_mutant
 
+  # (k) SAC-592: a trava do ciclo chega ao adotante pelo corte do --update E roda no CI dele. O PR é de maquinaria, o
+  #     checkout é o do molde (o merge-ref) e o ambiente é o do Actions: o lint inteiro sai rc 0 com a REGRA 125 em aviso;
+  #     com `Trivial: <motivo>` no corpo do PR a regra cala. O molde não cita o corpo por expressão (injeção).
+  local _kc="${d}/ci" _kb _ks _kf _kbad="" _ko _ki _tpl="${REPO_ROOT}/.claude/utils/adopt/ci-workflow-onion.tpl"
+  local -a _kg=(git -C "${_kc}" -c user.name=bancada -c user.email=bancada@example.invalid -c commit.gpgsign=false)
+  git clone -q "${al}" "${_kc}" >/dev/null 2>&1
+  for _kf in cycle-classify.sh baton-pulse.sh engineer-cycle.sh; do [ -f "${_kc}/.claude/validation/${_kf}" ] || _kbad="${_kbad} não-viajou:${_kf}"; done
+  _kb="$("${_kg[@]}" rev-parse --abbrev-ref HEAD)"
+  "${_kg[@]}" checkout -q -b feat/regra; printf '#!/usr/bin/env bash\ntrue\n' > "${_kc}/.claude/validation/da-casa.sh"; chmod +x "${_kc}/.claude/validation/da-casa.sh"
+  "${_kg[@]}" add -A; "${_kg[@]}" commit -qm "feat: guarda da casa"
+  "${_kg[@]}" checkout -q --detach "origin/${_kb}"; "${_kg[@]}" merge -q --no-ff -m merge feat/regra >/dev/null 2>&1; _ks="$("${_kg[@]}" rev-parse HEAD)"
+  printf '{"pull_request":{"body":"Resumo"}}' > "${d}/ev-sem.json"; printf '{"pull_request":{"body":"Resumo\\r\\nTrivial: guarda local"}}' > "${d}/ev-com.json"
+  _as_ci() { ( cd "${_kc}" && env GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF="${_kb}" GITHUB_HEAD_REF=feat/regra GITHUB_SHA="${_ks}" \
+      GITHUB_REF=refs/pull/1/merge GITHUB_EVENT_PATH="$1" LC_ALL=C.UTF-8 ONION_LINT_HARD_FILE="${d}/hard-ci.lst" bash .claude/validation/lint-artifacts.sh 2>&1 ); }
+  for _ki in sem com; do
+    : > "${d}/hard-ci.lst"; _r=0; _ko="$(_as_ci "${d}/ev-${_ki}.json")" || _r=$?
+    [ "${_r}" = 0 ] || _kbad="${_kbad} lint-${_ki}:rc${_r}($(head -2 "${d}/hard-ci.lst" | cut -c1-200 | tr '\n' ' '))"
+    case "${_ki}:$(grep -c '^VIOLATION: .*REGRA 125 .*não traz carimbo.*Trivial: <motivo>' <<< "${_ko}" || true)" in sem:1|com:0) : ;; *) _kbad="${_kbad} regra-125-${_ki}:$(grep 'REGRA 125' <<< "${_ko}" | head -2 | cut -c1-200)" ;; esac
+  done
+  grep -q 'REGRA 125' "${_tpl}" && grep -q 'GITHUB_EVENT_PATH' "${_tpl}" && grep -q 'lint-artifacts.sh' "${_tpl}" || _kbad="${_kbad} molde-não-declara-a-regra"
+  ! grep -qE '\$\{\{[^}]*pull_request\.(body|title)' "${_tpl}" || _kbad="${_kbad} molde-interpola-o-corpo"
+  if [ -z "${_kbad}" ]; then record_pass "adopter-shape: (k) a trava do ciclo viaja e a REGRA 125 avisa no CI do adotante (lint rc 0), e cala com Trivial: <motivo> no corpo do PR"
+  else record_fail "adopter-shape: (k)" "${_kbad}"; fi
+  unset -f _as_ci
+
   rm -rf "${d}"
 }
 
@@ -66572,6 +66597,34 @@ DEC_DEST
   if [ -z "${_sd}" ]; then
     record_pass "decide: (s19) destino declarado: sem destino, torto, mechanism sem guard, guard fora da forma ou Q_ inexistente, design com guard e lote com destino → rc 2 sem escrever; mechanism com Q_ e com card, design no --new gravam x_destination/x_guard e o radar sai 0; (MUT) sem a checagem do Q_, design aceitando guard e guarda igual ao próprio nó reprovam, a cópia limpa passa; guarda própria recusada e x_guard_done antigo não sobrevive"
   else record_fail "decide: (s19)" "${_sd} $(_emit "${out}" | tail -2 | tr '\n' ' ')"; fi
+  # (s19b) SAC-590: o selo com destino mecanismo aponta o /engineer:start em stderr (card: o próprio; Q_: diz que falta o
+  #        card), o stdout não leva a linha, e o desenho não aponta nada. Mutantes na mesma cópia que a limpa
+  local _nx="${sb}/seal-next" _nxv _nxres="" _nxd _o _e _c
+  for _nxv in limpa m1 m2; do
+    _nxd="${_nx}/${_nxv}"; mkdir -p "${_nxd}/validation" "${_nxd}/utils/kg"; cp "${seal}" "${_nxd}/validation/"
+    printf '#!/usr/bin/env bash\nexec bash "%s" "$@"\n' "${REPO_ROOT}/.claude/validation/kg-radar.sh" > "${_nxd}/validation/kg-radar.sh"
+    cp "${REPO_ROOT}/.claude/utils/kg/kgssot-tools.sh" "${_nxd}/utils/kg/"
+    case "${_nxv}" in
+      m1) sed -i 's|^    \*) echo "▶ Próximo: /engineer:start ${GUARD}" >&2 ;;|    *) echo "▶ Próximo: /engineer:start ${GUARD}" ;;|' "${_nxd}/validation/kg-decide-seal.sh" ;;
+      m2) sed -i 's|^if \[ "${DESTINATION}" = mechanism \]; then$|if true; then|' "${_nxd}/validation/kg-decide-seal.sh" ;;
+    esac
+    if [ "${_nxv}" != limpa ] && cmp -s "${seal}" "${_nxd}/validation/kg-decide-seal.sh"; then _nxres="${_nxres} ${_nxv}:âncora-não-casou"; continue; fi
+    _nxres="${_nxres} ${_nxv}:"
+    for _c in "mechanism SAC-123" "mechanism Q_GUARDA" "design"; do
+      _dec_graph nx "$(_dec_node D_NX decision open 'decidir')" "$(_dec_node Q_GUARDA question open 'construir')" > "${_nxd}/g.kg.yaml"
+      local -a _nxa=(--destination "${_c%% *}"); [ "${_c}" = design ] || _nxa+=(--guard "${_c#* }")
+      rc=0; _o="$(bash "${_nxd}/validation/kg-decide-seal.sh" "${_nxd}/g.kg.yaml" D_NX --chosen a --rejected b --date 2026-10-12 --question q "${_nxa[@]}" 2>"${_nxd}/err")" || rc=$?
+      _e="$(grep '▶ Próximo:' "${_nxd}/err" || true)"
+      if grep -q '▶' <<< "${_o}"; then _nxres="${_nxres}S"
+      elif [ "${rc}" -ne 0 ]; then _nxres="${_nxres}x"
+      elif [ "${_e}" = "▶ Próximo: /engineer:start SAC-123" ]; then _nxres="${_nxres}c"
+      elif grep -q '/engineer:start <card> — a guarda Q_GUARDA ainda não tem card' <<< "${_e}"; then _nxres="${_nxres}q"
+      elif [ -z "${_e}" ]; then _nxres="${_nxres}-"; else _nxres="${_nxres}?"; fi
+    done
+  done
+  if [ "${_nxres}" = " limpa:cq- m1:Sq- m2:cq?" ]; then
+    record_pass "decide: (s19b) o selo mecanismo aponta o /engineer:start só em stderr (card, ou Q_ sem card), o desenho não aponta; (MUT) linha no stdout e desenho apontando reprovam"
+  else record_fail "decide: (s19b)" "esperado ' limpa:cq- m1:Sq- m2:cq?'; saiu '${_nxres}'"; fi
   # (s20) a DÍVIDA DE GUARDA no medidor: decisão mechanism sem a guarda feita vira linha guard-debt; feita (o Q_ fechado,
   #       ou x_guard_done) não; design não; o selo ANTIGO sem o campo não (catraca); o Q_ que não existe vira linha e
   #       aviso. Mutantes, na mesma cópia que a limpa: o Q_ fechado deixa de quitar (M3), o selo sem campo entra na
@@ -74148,7 +74201,11 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _ccase "comando em .claude/ com chore: é importante" cycle-classify.sh "    if p.startswith('.claude/'): return False" "    if False: return False" _cc_b
   # (c) o marcador «Trivial: <motivo>» no corpo é o caminho leve
   _cc_c() { local o; o="$(printf 'ops/a.sh\n' | bash "$1/cycle-classify.sh" classify --body-file "${sb}/light.txt")"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = trivial ] && [ "$(cut -f5 <<< "${o}")" = "só renomeia um rótulo" ]; }
-  _ccase "Trivial: <motivo> é o caminho leve" cycle-classify.sh "LIGHT = re.compile(r'^\\s*Trivial:" "LIGHT = re.compile(r'^\\s*NUNCA:" _cc_c
+  _ccase "Trivial: <motivo> é o caminho leve" cycle-classify.sh "LIGHT = re.compile(r'^[ \\t]*Trivial:" "LIGHT = re.compile(r'^[ \\t]*NUNCA:" _cc_c
+  # (c2) «Trivial:» sem motivo não rebaixa, nem com texto na linha de baixo (SAC-592: o corpo do PR do adotante decide)
+  _cc_c2() { local o; printf 'Trivial:\nOutro parágrafo do corpo\n' > "${sb}/light0.txt"
+    o="$(printf 'ops/a.sh\n' | bash "$1/cycle-classify.sh" classify --body-file "${sb}/light0.txt")"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = important ]; }
+  _ccase "Trivial: sem motivo não vale, nem com a linha de baixo" cycle-classify.sh "Trivial:[ \\t]*(" "Trivial:\\s*(" _cc_c2
   # (d) «UTF-8» não é card; «SAC-9» é
   _cc_d() { local o; o="$(_cc "$1" "fix: UTF-8 na fronteira, SAC-9" ops/a.sh)"; CC_WHY="${o}"; [ "$(cut -f3 <<< "${o}")" = "SAC-9" ]; }
   _ccase "sigla UTF-8 não é card" cycle-classify.sh "NOT_CARD = {'UTF', " "NOT_CARD = {'XXX', " _cc_d
@@ -74940,11 +74997,12 @@ p = sys.argv[1]; d = json.load(open(p)); exec(os.environ["PYX"]); json.dump(d, o
   # com um juiz stub: rc 0 → nada; rc 3 → SOFT [ciclo/NAO-JULGOU]; rc 1 com linha HARD → HARD no caminho; fora de PR → nada
   local LA="${REPO_ROOT}/.claude/validation/lint-artifacts.sh" k11="${sb}/r125"; mkdir -p "${k11}/sd"
   awk '/^check_cycle_stamp_in_pr\(\) \{/,/^}/' "${LA}" > "${k11}/fn.sh"
-  printf '#!/usr/bin/env bash\nprintf "%%b" "${JOUT}"; exit "${JRC}"\n' > "${k11}/sd/engineer-cycle.sh"
+  printf '#!/usr/bin/env bash\n[ -z "${JARGS:-}" ] || printf "%%s\\n" "$*" > "${JARGS}"\nprintf "%%b" "${JOUT}"; exit "${JRC}"\n' > "${k11}/sd/engineer-cycle.sh"
   _ec_r125() {  # <fn.sh> <evento> <rc do juiz> <saída do juiz>
     GITHUB_EVENT_NAME="$2" JRC="$3" JOUT="$4" FN="$1" SD="${k11}/sd" bash -c '
 violation() { printf "V\t%s\t%s\t%s\n" "$1" "$2" "$3"; }
-IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; check_cycle_stamp_in_pr'; }
+_na_for_role() { return 1; }; _role() { printf "%s" "${ROLE:-source}"; }
+IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; check_cycle_stamp_in_pr'; }
   _ec_y11() { local f="$1" a b c e
     a="$(_ec_r125 "${f}" pull_request 0 'OK')"; b="$(_ec_r125 "${f}" pull_request 3 'boom')"
     c="$(_ec_r125 "${f}" pull_request 1 'HARD\tdocs/evolution/cycle\tsem carimbo')"; e="$(_ec_r125 "${f}" '' 1 'HARD\tdocs/evolution/cycle\tsem carimbo')"
@@ -74958,6 +75016,58 @@ IS_DERIVED=0; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; . "${FN}"; che
     sed 's/if \[ "${rc}" != 1 \]; then/if false; then/' "${k11}/fn.sh" > "${k11}/fn-mut.sh"; _ec_y11 "${k11}/fn-mut.sh" && m11=0
     _prove_mutation "engineer_cycle: a REGRA 125 repassa rc 0, rc 3 (SOFT) e rc 1 (HARD) do juiz (MUT)" "${k11}/fn.sh" "${k11}/fn-mut.sh" "${r11}" "${m11}"
   else record_fail "engineer_cycle: a REGRA 125 repassa rc 0, rc 3 (SOFT) e rc 1 (HARD) do juiz" "check_cycle_stamp_in_pr não extraída de ${LA}"; fi
+  # (y13) SAC-592: fora da fonte o HARD do juiz sai SOFT, com a saída dita, e o juiz recebe --event-body; na fonte segue
+  # HARD e o corpo não entra. Três formas de «fora»: o papel adopted, o standalone (IS_DERIVED=0 na porta) e o source
+  # derivado (decoupled_from). Mutantes: o rebaixamento some; a fonte passa a ler o corpo
+  _ec_y13() { local f="$1" o a role der n=0; EC_WHY=""
+    for a in source:0:HARD adopted:1:SOFT hub:1:SOFT standalone:0:SOFT source:1:SOFT; do
+      role="${a%%:*}"; der="${a#*:}"; der="${der%%:*}"; rm -f "${k11}/args"
+      o="$(ROLE="${role}" DERIVED="${der}" JARGS="${k11}/args" _ec_r125 "${f}" pull_request 1 'HARD\tdocs/evolution/cycle\tsem carimbo')"
+      EC_WHY="${EC_WHY} | ${a}: [${o}] juiz: $(cat "${k11}/args" 2>/dev/null)"
+      [ "$(cut -f2 <<< "${o}")" = "${a##*:}" ] || return 1
+      if [ "${a##*:}" = SOFT ]; then grep -q 'Trivial: <motivo>' <<< "${o}" && grep -q -- '--event-body' "${k11}/args" || return 1
+      else ! grep -q 'Trivial:' <<< "${o}" && ! grep -q -- '--event-body' "${k11}/args" || return 1; fi
+      n=$((n + 1))
+    done; [ "${n}" = 5 ]; }
+  _ec_y13_mut() {  # <nome> <OLD> <NEW>
+    local r13=1 m13=1; _ec_y13 "${k11}/fn.sh" && r13=0
+    if [ "${r13}" = 0 ]; then record_pass "engineer_cycle: $1"; else record_fail "engineer_cycle: $1" "${EC_WHY}"; fi
+    OLD="$2" NEW="$3" python3 -c 'import os,sys; s=open(sys.argv[1],encoding="utf-8").read(); open(sys.argv[2],"w",encoding="utf-8").write(s.replace(os.environ["OLD"],os.environ["NEW"],1))' "${k11}/fn.sh" "${k11}/fn-m13.sh"
+    _ec_y13 "${k11}/fn-m13.sh" && m13=0
+    _prove_mutation "engineer_cycle: $1 (MUT)" "${k11}/fn.sh" "${k11}/fn-m13.sh" "${r13}" "${m13}"; }
+  if [ -s "${k11}/fn.sh" ]; then
+    _ec_y13_mut "fora da fonte a REGRA 125 só avisa" '[ "${source}" = 1 ] || sev=SOFT' ':'
+    _ec_y13_mut "na fonte o corpo do PR não chega ao juiz" 'local -a event=()' 'local -a event=(--event-body)'
+  fi
+  # (y14) SAC-592: --event-body lê o corpo do PR do GITHUB_EVENT_PATH; sem a flag o mesmo corpo não rebaixa nada.
+  # Evento ilegível = sem corpo: segue importante, nunca isento
+  _ec_wt "${sb}/ly" feat/y14 2026-12-06T10:00:00Z .claude/validation/x.sh
+  printf '{"pull_request":{"body":"Resumo\\r\\nTrivial: só um rótulo\\r\\n"}}' > "${sb}/ev.json"; printf 'nada' > "${sb}/ev-bad.json"
+  _ec_ev() { env GITHUB_HEAD_REF=feat/y14 GITHUB_EVENT_PATH="$2" CYCLE_BASE=origin/main CYCLE_NOW=2026-12-20T12:00:00.000Z bash "$1/engineer-cycle.sh" lint-pr --repo "${sb}/ly" "${@:3}" 2>&1; }
+  _ec_y14() { local a b c ra rb rc; a="$(_ec_ev "$1" "${sb}/ev.json" --event-body)"; ra=$?; b="$(_ec_ev "$1" "${sb}/ev.json")"; rb=$?
+    c="$(_ec_ev "$1" "${sb}/ev-bad.json" --event-body)"; rc=$?; EC_WHY="com: ${ra} ${a} | sem a flag: ${rb} ${b} | evento ruim: ${rc} ${c}"
+    [ "${ra}" = 0 ] && grep -q 'caminho leve' <<< "${a}" && [ "${rb}" = 1 ] && grep -q '^HARD' <<< "${b}" && [ "${rc}" = 1 ]; }
+  _eccase "--event-body lê o Trivial: do corpo do PR" "event_body() if '--event-body' in argv else None, []" "None, []" _ec_y14
+  _eccase "sem --event-body o corpo do PR não rebaixa" "event_body() if '--event-body' in argv else None, []" "event_body(), []" _ec_y14
+  # (y15) SAC-592: no merge-ref do Actions (o checkout padrão do molde) o juiz mede a cabeça do PR. O ciclo real, a base
+  # anda em outro arquivo de maquinaria, HEAD = merge(base, cabeça): o carimbo vale; medindo o merge, o delta traria a base
+  _ec_y15() { local w o rc n h m; n="$(date +%N)"; w="${sb}/ly15${n}"; _ec_wt "${w}" "feat/y15${n}" 2026-12-06T10:00:00Z .claude/validation/x.sh
+    _ec_cycle "$1" "${w}" || return 1
+    h="$("${G[@]}" -C "${w}" rev-parse HEAD)"; "${G[@]}" -C "${w}" checkout -q --detach origin/main
+    printf 'b\n' > "${w}/.claude/validation/base-andou-${n}.sh"; "${G[@]}" -C "${w}" add -A; "${G[@]}" -C "${w}" commit -qm "feat: a base anda"
+    "${G[@]}" -C "${w}" update-ref "refs/remotes/origin/b15${n}" HEAD; "${G[@]}" -C "${w}" merge -q --no-ff -m merge "${h}" >/dev/null 2>&1; m="$("${G[@]}" -C "${w}" rev-parse HEAD)"
+    o="$(env -u CYCLE_BASE GITHUB_BASE_REF="b15${n}" GITHUB_HEAD_REF="feat/y15${n}" GITHUB_SHA="${m}" GITHUB_REF=refs/pull/7/merge CYCLE_NOW=2026-12-20T12:00:00.000Z \
+      bash "$1/engineer-cycle.sh" lint-pr --repo "${w}" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o} | 2º pai: $("${G[@]}" -C "${w}" rev-parse HEAD^2 2>&1)"
+    [ "${rc}" = 0 ] && grep -q '^OK: docs/evolution/cycle/SAC-9.json' <<< "${o}"; }
+  _eccase "no merge-ref do Actions o juiz mede a cabeça do PR" "        if p2.returncode == 0: return p2.stdout.strip()" "        pass" _ec_y15
+  # (y16) SAC-592: o carimbo de card nativo do ClickUp é achado (o condutor o escreve; o juiz só via ABC-123)
+  _ec_y16() { local w o rc n; n="$(date +%N)"; w="${sb}/ly16${n}"; _ec_wt "${w}" "feat/y16${n}" 2026-12-06T10:00:00Z .claude/validation/x.sh
+    _ec_cycle "$1" "${w}" || return 1
+    "${G[@]}" -C "${w}" mv docs/evolution/cycle/SAC-9.json docs/evolution/cycle/86adfe9eb.json; sed -i 's/"card": "SAC-9"/"card": "86adfe9eb"/' "${w}/docs/evolution/cycle/86adfe9eb.json"
+    "${G[@]}" -C "${w}" commit -qam "docs: carimbo"; "${G[@]}" -C "${w}" commit -q --amend --no-edit
+    o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && grep -q '^OK: docs/evolution/cycle/86adfe9eb.json' <<< "${o}"; }
+  _eccase "o juiz acha o carimbo de card nativo do ClickUp" "CARD_RE.match(x[len(STAMP_DIR) + 1:-5])" "ID_RE.match(x[len(STAMP_DIR) + 1:-5])" _ec_y16
   # (x5) o rebase de rotina (pr-finalize) reescreve a cabeça: Q2 = Q1 reaplicado sobre a main que avançou + o carimbo
   # não descende do HEAD do pre-pr (Q1), mas tem a mesma identidade de código: o pr aceita; Q3 (Q2 + código) recusa
   "${G[@]}" clone -q "${sb}/lo" "${sb}/lq"; "${G[@]}" -C "${sb}/lq" worktree add -q -b feat/q "${sb}/tq" origin/main

@@ -69,7 +69,8 @@ def _provider():
         return ''
 NOT_CARD = {'UTF', 'ISO', 'SHA', 'RFC', 'CVE', 'SOC', 'TLS', 'AES', 'RSA', 'MD', 'ADR', 'HTTP', 'IEC', 'NBR', 'ABNT', 'WCAG', 'GPT',
             'CHANGE', 'HMAC', 'PR'}
-LIGHT = re.compile(r'^\s*Trivial:\s*(\S.*)$', re.M)
+# espaço e tab, nunca \s: com ele «Trivial:» sem motivo casava a linha SEGUINTE do corpo como motivo
+LIGHT = re.compile(r'^[ \t]*Trivial:[ \t]*(\S.*)$', re.M)
 SESS_REF = re.compile(r'\.claude/sessions/[A-Za-z0-9._-]+')
 RUNTIME = re.compile(r'^\.claude/[^/]+\.jsonl$')
 PREFIX = re.compile(r'^\s*(docs|chore)(\([^)]*\))?!?:', re.I)

@@ -62,5 +62,10 @@ jobs:
             python3 -m pip install --quiet ${rh} -r "${KGSSOT_REQ}"
           fi
 
+      # Aqui roda também a REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos), em aviso: ela não barra o PR.
+      # Ela lê o corpo do PR do arquivo de evento que o runner já tem (GITHUB_EVENT_PATH), e a linha
+      # `Trivial: <motivo>` no corpo dispensa o aviso. Não passe o corpo por expressão do Actions dentro de um `run:`:
+      # é texto de quem abriu o PR, e ali viraria comando. O aviso some na próxima rodada do lint: editar só o corpo
+      # não dispara este workflow. PR que não toca os `paths:` acima não é julgado.
       - name: Lint determinístico de artefatos Onion
         run: bash .claude/validation/lint-artifacts.sh

@@ -7019,7 +7019,7 @@ check_projection_not_in_pr
 # previne: frente importante do core que chega ao PR sem ter passado pelo /engineer:cycle — o ciclo contornável
 #   por prosa que a fatia 1 do SAC-707 só mostrava (SAC-709, fase 4; decisão do maestro de 02/12: depois das fatias 1 e
 #   2, o ciclo com recibo é obrigatório para card importante do core).
-# aplica-se: source
+# aplica-se: source, adopted, hub, standalone
 #   ONDE MEDE: o estado do ciclo mora fora do git (.claude/sessions/_cycle/) e o CI não o lê. Por isso o condutor, ao
 #   aceitar o pre-pr, escreve o CARIMBO VERSIONADO docs/evolution/cycle/<CARD>.json (etapas, recibos e a identidade do
 #   código pela normalização da casa, estável sob rebase); a sessão o commita antes do pr-finalize, e esta regra o julga.
@@ -7042,6 +7042,10 @@ check_projection_not_in_pr
 #   prazo. O rebase reescreve a de commit, e o PR legado rebaseado depois do corte vira HARD (aceito: o caminho é o ciclo). O ciclo
 #   legado só vale para card começado antes do corte. Juiz que não leu (HEAD destacado sem GITHUB_HEAD_REF, git falhando)
 #   sai rc 3 e vira SOFT [ciclo/NAO-JULGOU], nunca «fora de escopo».
+#   FORA DA FONTE É SEMPRE AVISO (SAC-592, 2026-12-16): no adotante, no hub e no standalone todo achado sai SOFT. O ciclo
+#   obrigatório foi decidido para o core; lá a regra mostra, não barra. E só lá o `Trivial: <motivo>` do corpo do PR vale
+#   como caminho leve: o juiz lê o corpo do GITHUB_EVENT_PATH, que todo runner do Actions tem, e por isso o workflow
+#   antigo do adotante (o --update não o sobrescreve) serve sem mudança. Fora do Actions não há evento, e ela cala.
 #   TETO: o carimbo é arquivo do PR, escrito pelo condutor e editável por quem o commita; a regra torna o atalho visível
 #   no histórico, não impossível. Atalhos nomeados: rebaixar o carimbo à mão para receipt_policy legacy com began_at
 #   antigo tira a exigência de recibo (e passa mesmo depois de 19/12); o carimbo válido de QUALQUER card aprova (não
@@ -7050,21 +7054,28 @@ check_projection_not_in_pr
 #   na cabeça rebaseada (o rebase do fechamento é o caminho normal), linha movida na mesma função ou em arquivo sem contexto de função (JSON, YAML) não muda a identidade do código (-U0); SAC-780.
 # ===========================================================================
 check_cycle_stamp_in_pr() {
+  _na_for_role && return 0
   [ "${GITHUB_EVENT_NAME:-}" = pull_request ] || return 0
-  [ "${IS_DERIVED}" -eq 1 ] && return 0
   [ -n "${ONLY_PATH}" ] && return 0        # é regra de PR, não de arquivo
   local judge="${SCRIPT_DIR}/engineer-cycle.sh"
   [ -f "${judge}" ] || return 0
   local _R="REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos)"
-  local out rc=0 sev path msg
-  out="$(bash "${judge}" lint-pr --repo "${REPO_ROOT}" 2>&1)" || rc=$?
+  local out rc=0 sev path msg hint="" source=1
+  local -a event=()
+  if [ "$(_role)" != source ] || [ "${IS_DERIVED}" -eq 1 ]; then
+    source=0; event=(--event-body)
+    hint=" — aviso, não barra; se este PR dispensa o ciclo, escreva «Trivial: <motivo>» no corpo dele"
+  fi
+  out="$(bash "${judge}" lint-pr --repo "${REPO_ROOT}" "${event[@]}" 2>&1)" || rc=$?
   [ "${rc}" = 0 ] && return 0
   if [ "${rc}" != 1 ]; then
     violation "SOFT" "${judge}" "${_R}: [ciclo/NAO-JULGOU] rc ${rc} — esta guarda NÃO verificou o carimbo: $(printf '%s' "${out}" | head -c 300 | tr '\n' ' ')"
     return 0
   fi
   while IFS=$'\t' read -r sev path msg; do
-    case "${sev}" in HARD|SOFT) violation "${sev}" "${REPO_ROOT}/${path}" "${_R}: ${msg}" ;; esac
+    case "${sev}" in HARD|SOFT) : ;; *) continue ;; esac
+    [ "${source}" = 1 ] || sev=SOFT
+    violation "${sev}" "${REPO_ROOT}/${path}" "${_R}: ${msg}${hint}"
   done <<< "${out}"
   return 0
 }
