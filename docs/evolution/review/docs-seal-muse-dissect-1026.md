@@ -3,7 +3,7 @@ branch: docs/seal-muse-dissect-1026
 pr: pendente
 date: 2026-12-16
 reviewed_diff_sha256: pendente
-reviewed_head: 1612064dd
+reviewed_head: edc0d862f
 findings_total: 7
 findings_real: 3
 findings_blocking: 1
