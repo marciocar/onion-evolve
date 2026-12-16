@@ -2,7 +2,8 @@
 branch: feat/sac-1294-tm-local-fallback
 pr: pendente
 date: 2026-12-16
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 78cc6bcb557416a2facfccb43b08c75fe348c5bc86e066d6d37d2033f533eae5
+reviewed_code_sha256: cbba4f80ae87f8426367674948a4137f0898b5666ab338673bfe6dacc293464b
 reviewed_head: 94fa56af4bf55818dbf04be484304d65c7e5d4fc
 findings_total: 18
 findings_real: 18
