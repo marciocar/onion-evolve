@@ -39,6 +39,8 @@
 #     de várias peças (a sessão de serviços casa 6 membros, e o abridor recusava). Sem --resume, o registro segue mandando;
 #     quando ele não responde (rc 2: ambíguo ou ilegível), a pasta vem da conversa mais recente com o título, DITA.
 #     O leitor do transcript é o ops/session-transcript.sh (o mesmo que o ops/onion-attach.sh usa).
+#     ESCAPE DECLARADO: com --resume <id> E --dir <pasta>, os dois dados são do maestro e o transcript não se lê; a
+#     conversa ilegível não recusa ali (quem responde é o `claude --resume`). O onion-attach confere os dois e recusa.
 #   · O tmux NÃO sobrevive a reboot: depois de um, `--all` reabre as sessões donas do registro, cada uma pelo seu id
 #     (no boot, pelo systemd do usuário: ops/session-boot.sh install). Cada sessão vive no PRÓPRIO servidor tmux
 #     (`tmux -L <nome>`): a queda de um servidor leva só aquela sessão (2026-11-22: o servidor único levou cinco).
@@ -333,7 +335,7 @@ locate() {
     fi
     # rc 2 (ambíguo ou ilegível): a pasta vem da conversa mais recente com o título, dita; sem conversa, recusa
     [ "${rc}" -eq 2 ] && { locate_by_title "${n}" && return 0
-      die "o registro de posse não respondeu por «${n}» (ilegível ou ambíguo) e não há conversa com esse título que diga a pasta: rode bash ${OWNERSHIP} who ${n}, ou retome com --resume <id> [--dir <pasta>]"; }
+      die "o registro de posse não respondeu por «${n}» (ilegível ou ambíguo) e não achei, entre as conversas que consigo ler, uma com esse título que diga a pasta: rode bash ${OWNERSHIP} who ${n}, ou retome com --resume <id> [--dir <pasta>]"; }
   fi
   [ "${n}" = core ] && n="onion-evolve"
   printf '%s\t%s\t%s\n' "${n}" "${HOME_DIR}/${n}" "${n}"
@@ -383,7 +385,7 @@ Se o repo não estiver na pasta do usuário logado, acrescente --dir e a pasta d
     0) ;;
     1) die "não achei o transcript do id ${RESUME} em ${PROJECTS_DIR}: confira o id, ou passe a pasta com --dir" 5 ;;
     5) die "o id ${RESUME} tem transcript em mais de uma pasta: ambíguo, não escolho; passe a pasta com --dir" 5 ;;
-    *) die "o leitor de transcript falhou (rc ${rc}) para o id ${RESUME}: passe a pasta com --dir" ;;
+    *) die "o leitor de transcript falhou (rc ${rc}) para o id ${RESUME}: confira a permissão de ${PROJECTS_DIR}. Se você tem certeza do id e da pasta, o --dir <pasta> retoma sem ler o transcript" ;;
   esac
   IFS=$'\t' read -r m _id d tpath last _t <<< "${row}"
   # transcript sem `cwd` compatível com a pasta dele: tenta a pasta que o nome dá (registro de posse, conversa com o
