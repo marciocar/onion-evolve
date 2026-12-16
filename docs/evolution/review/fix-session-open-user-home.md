@@ -3,17 +3,18 @@ branch: fix/session-open-user-home
 pr: pendente
 date: 2026-12-16
 reviewed_diff_sha256: pendente
-reviewed_head: PREENCHA
-findings_total: 20
-findings_real: 20
-findings_blocking: 6
+reviewed_head: acac4314aab915b5dc0f9cea920afea5f432af5a
+findings_total: 23
+findings_real: 23
+findings_blocking: 7
 tokens: 0
-duration_min: 29
-findings_fixed: 15
+duration_min: 41
+findings_fixed: 17
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: PREENCHA
-nota: "Contagens da 1ª à 3ª passada reconstruídas dos corpos de commit da branch (1da5511e8, 607ccaf93) e do relato da sessão coordenadora, e as da 4ª do relato dela; os relatórios dos revisores ficam com ela. tokens = 0: não medido. duration_min = 29 é a 4ª (~6) mais a 5ª (23); as três primeiras não foram medidas."
+elenxo_isolado: true
+reviewer: "subagentes general-purpose só leitura, em cópia mktemp, com mandato de refutar e reprovar na dúvida; seis passadas, a 5ª e a 6ª do mesmo revisor"
+nota: "Contagens da 1ª à 3ª passada reconstruídas dos corpos de commit da branch (1da5511e8, 607ccaf93) e do relato da sessão coordenadora, e as da 4ª do relato dela; os relatórios dos revisores ficam com ela. tokens = 0: não medido. duration_min = 41 é a 4ª (~6), a 5ª (23) e a 6ª (12); as três primeiras não foram medidas."
 ---
 
 # Passada adversarial: `fix/session-open-user-home`
@@ -70,8 +71,13 @@ de quem roda), e os dois aceitam `--dir` com ou sem `--resume`: a pasta do repo 
      existia. Agora diz que não a achou entre as que consegue ler. O rc 2 já estava certo.
    - três não bloqueantes, declarados em Limites (4 a 6).
 
-   A direção foi parar de alargar: a cada passada, uma permissão mais rara. O cenário do maestro (máquina nova, pasta do
-   usuário logado, `--dir`) passa desde a 1ª.
+   A direção foi parar de alargar: a cada passada, uma permissão mais rara. A pasta do
+   usuário logado e o `--dir` passam desde a 1ª; a máquina nova, sem `~/.claude`, desde a cura (a), depois da 3ª.
+6. **Delta `b1f026a70..acac4314a`, só texto: REPROVADO por uma frase deste resíduo** (3 achados, 1 bloqueante; 12 min), a
+   que dizia «passa desde a 1ª» também da máquina nova. Corrigida aqui; o revisor aprovou com essa correção, sem outra
+   passada. Não bloqueante corrigido: o limite 5 falava do `--dir` na main, onde ele não existe. Não bloqueante
+   declarado: o cabeçalho do `session-open` diz que o transcript «não se lê» com `--resume` e `--dir`; o exato é que a
+   leitura não se CONFERE (com outra sessão viva, o aviso de cópia ainda o lê).
 
 ## Mutantes
 
@@ -93,5 +99,6 @@ Cada cura tem caso e mutante na bancada, conferidos pelas famílias `session_ope
    `claude --resume`. O `onion-attach` confere e recusa.
 4. **Conversa ilegível de OUTRO projeto**, sem conversa do repo pedido: o `onion-attach` sem `--dir` dá rc 2, porque
    procura o título em todas as pastas. A saída é o `--dir` ou o `session-open --new`; a mensagem não os cita.
-5. **Pasta `subagents` ilegível de outro projeto**: o `onion-attach` dá rc 2 também com `--dir`. Já era assim na main.
+5. **Pasta `subagents` ilegível de outro projeto**: o `onion-attach` dá rc 2 também com `--dir`. Sem `--dir`, já era assim na
+   main.
 6. O ramo «erro de leitura» do leitor (o `grep` que falha no meio) não tem caso na bancada.
