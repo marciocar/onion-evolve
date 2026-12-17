@@ -3,16 +3,18 @@ branch: feat/sac-1244-card-node
 pr: pendente
 date: 2026-12-17
 reviewed_diff_sha256: pendente
-reviewed_head: PREENCHA
-findings_total: 0
-findings_real: 0
+reviewed_head: 291bcf1cd
+findings_total: 7
+findings_real: 7
+findings_blocking: 0
 tokens: 0
 duration_min: 0
-findings_fixed: 0
-verdict: PREENCHA
-elenxo: PREENCHA
-reviewer: PREENCHA
-nota: "passada isolada ainda não feita: os zeros são não medido, e verdict, elenxo e reviewer ficam para o refutador que o core abre"
+findings_fixed: 1
+verdict: APPROVED
+elenxo: true
+elenxo_isolado: true
+reviewer: "Passada isolada aberta pelo core (sessão dona) sobre o head 291bcf1cd, só leitura, com mandato de refutar: APPROVED, sem bloqueante; 6 limites (viraram o card SAC-1426) e 1 texto (o cabeçalho do card-node.py citava store/cards/sac-<n>.kg.yaml), corrigido."
+nota: "tokens e duration_min 0 = não medido nesta sessão (a passada é do core). Depois da revisão entraram só o texto (cabeçalho do card-node.py e a ressalva da ACL no README) e o caso evil da bancada, sem mudar lógica."
 ---
 
 # Passada adversarial: `feat/sac-1244-card-node`
@@ -34,15 +36,26 @@ vinha «worktree-sem-env» e os cards locais saíam da conta, calados); remediç
 
 ## Achados
 
-Passada isolada pendente: o core abre o refutador sobre o head deste resíduo.
+Passada isolada do core sobre `291bcf1cd`: APPROVED, nenhum bloqueante.
+
+- 1 texto, corrigido: o cabeçalho do `card-node.py` dizia `store/cards/sac-<n>.kg.yaml`; o código grava em
+  `store/<card>/card.kg.yaml`.
+- 6 limites, que viraram o card SAC-1426 (ver `## Limites declarados`).
+- Pedido da revisão, cumprido só com teste: o caso `evil` (o provider devolve o id `../../evil`: o card nasce, o nó não, e
+  nada se grava fora do armazém) e o mutante que tira o `CARD_RE.match(key)` do create, a única barreira contra gravar fora.
+
+Depois da revisão entraram só o texto e o caso `evil`; nenhuma linha de lógica mudou.
 
 ## Mutantes
 
-`task-manager-card-node-bench.py`: 21/21 casos verdes, 35/35 mutantes reprovados, cópia limpa verde. Entre os novos: a
+`task-manager-card-node-bench.py`: 22/22 casos verdes, 36/36 mutantes reprovados, cópia limpa verde (o 22º caso e o 36º mutante são o `evil` e o «id sem conferência», pedidos pela revisão). Entre os novos: a
 bancada do ClickUp sem pasta própria (caso `real`, com HOME isca), o medidor que chama o env-check sem o arquivo de ambiente
 (caso `worktree`), a busca sem os nós de card e sem o vizinho, o arquivo dos nós aberto (umask 022).
 
 ## Limites declarados
+
+Os 6 limites da passada isolada estão no card SAC-1426. Os que esta sessão já declarava:
+
 
 - **`store/` nasce 0755 na máquina real.** As pastas de estado do usuário têm ACL padrão, que vence o umask 077 do
   `card-node.py`. A barreira é a raiz `<repo>-<hash>/`, que o código força a 0700 com `chmod`. A bancada confere 0700/0600

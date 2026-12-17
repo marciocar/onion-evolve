@@ -55,7 +55,7 @@ if v in ("item.create", "hierarchy.subtask_create"):
     if "--node" in r: bye("opção desconhecida: --node", 2)
     if db["mode"] == "quota":
         print(json.dumps({"ok": False, "reason": "quota"})); bye("usage limit exceeded")
-    k = "SAC-%d" % (len(db["cards"]) + 1)
+    k = "../../evil" if db["mode"] == "evil" else "SAC-%d" % (len(db["cards"]) + 1)
     flags = r[1:] if v != "item.create" else r
     o = dict(zip(flags[::2], flags[1::2]))
     db["cards"][k] = {"title": o["--title"], "description": o.get("--description"), "state": "Backlog"}
@@ -213,6 +213,22 @@ def c_store_closed(tm=None):
     rc, _, err = w.new()
     if rc != 1 or w.data()["cards"] or "Cura" not in err:
         return f"armazém que não abre tem de sair rc 1 sem criar: rc {rc}, {w.data()['cards']} ({err[:200]})"
+    return ""
+
+
+def c_evil_id(tm=None):
+    """O provider devolve o id `../../evil`: o card nasce, o nó não, e nada se grava fora do armazém. O CARD_RE do create
+    é a única barreira contra o caminho que sobe de pasta."""
+    w = World(tm)
+    w.mode("evil")
+    rc, out, err = w.new("Zebra maligna")
+    store = os.path.realpath(os.path.join(w.nodes, "store"))
+    outside = [os.path.join(d, f) for d, _, fs in os.walk(w.base) for f in fs
+               if f == "card.kg.yaml" and not os.path.realpath(os.path.join(d, f)).startswith(store + os.sep)]
+    node = out.get("node", {}) if isinstance(out, dict) else {}
+    if rc != 0 or out.get("identifier") != "../../evil" or "error" not in node or outside \
+            or os.path.exists(os.path.join(w.base, "evil")):
+        return f"id que sobe de pasta: rc {rc}, nó {node}, fora do armazém {outside} ({err[:200]})"
     return ""
 
 
@@ -523,6 +539,7 @@ CASES = [
     ("reconcile", "reconcile: dry-run não grava; --apply alinha o card fechado por fora", c_reconcile),
     ("ensure", "ensure cria o nó de card antigo e soma arestas sem repetir", c_ensure),
     ("import", "importador: dry-run não grava, nada da triagem vaza, --apply é idempotente", c_import),
+    ("evil", "id do provider que sobe de pasta: o card nasce, o nó não, nada fora do armazém", c_evil_id),
     ("search", "a busca de antes de abrir lê os nós de card, pelo título e pelo vizinho", c_search),
     ("real", "nenhuma bancada do tm.sh grava na pasta de verdade dos nós", c_real_store),
     ("worktree", "numa worktree, o medidor lê o provider onde o tm.sh lê e conta o card local", c_worktree),
@@ -535,6 +552,7 @@ PLAN = "        plan = cn.preflight(provider, refs, related, parent)\n"
 MUTANTS = [
     ("card sem nó", CN, '    if gap:\n        data["node"]', '    if True:\n        data["node"]', "node"),
     ("corpo sem o nó", GATE, "        if refs:\n", "        if False:\n", "node"),
+    ("id sem conferência", CN, '        if not key or not CARD_RE.match(str(key)):', '        if not key:', "evil"),
     ("arquivo aberto", CN, "    old = os.umask(0o077)", "    old = os.umask(0o022)", "node"),
     ("busca sem os nós", GATE, 'kg = search_card_nodes(provider, terms, {c["id"] for c in tm}, gaps) + ', "kg = ", "search"),
     ("busca sem o vizinho", CN, 'score(" ".join([node["label"], *refs]))', 'score(node["label"])', "search"),
