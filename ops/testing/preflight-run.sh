@@ -224,8 +224,12 @@ art_sampler=""
 if [ -n "${ART}" ]; then
   sel+=(--report "${ART}/report.tsv"); art_start="$(date -u +%FT%TZ)"; art_state="$(_art_state)"; art_head="$(git rev-parse HEAD 2>/dev/null)"
   art_jobs=1; case " ${sel[*]} " in *" --jobs auto "*) art_jobs="$(nproc 2>/dev/null || echo auto)" ;; esac
-  # carga máxima: amostra a cada 5 s; morre com este processo
-  ( m=0; while kill -0 "$$" 2>/dev/null; do l="$(cut -d' ' -f1 /proc/loadavg 2>/dev/null)"; m="$(awk -v a="${m}" -v b="${l:-0}" 'BEGIN{print (b>a)?b:a}')"; printf '%s\n' "${m}" > "${ART}/load"; sleep 5; done ) >/dev/null 2>&1 &
+  # carga máxima: uma amostra JÁ (e outra no fim), depois uma a cada 5 s; o amostrador morre com este processo. Sem a
+  # amostra síncrona, a bancada que termina antes da 1ª volta do amostrador deixava load_max vazio (CI do #1932).
+  _art_load() { local l m; l="$(cut -d' ' -f1 /proc/loadavg 2>/dev/null)"; m="$(cat "${ART}/load" 2>/dev/null)"
+    m="$(awk -v a="${m:-0}" -v b="${l:-0}" 'BEGIN{print (b>a)?b:a}')"; printf '%s\n' "${m}" > "${ART}/load.tmp" && mv -f "${ART}/load.tmp" "${ART}/load"; }
+  _art_load
+  ( while kill -0 "$$" 2>/dev/null; do sleep 5; _art_load; done ) >/dev/null 2>&1 &
   art_sampler=$!
 fi
 home="$(mktemp -d)"; printf '[user]\n\tuseConfigOnly = true\n' > "${home}/.gitconfig"
@@ -238,7 +242,7 @@ out="$(env -i PATH="${PATH}" HOME="${home}" GIT_CONFIG_NOSYSTEM=1 LC_ALL=C TERM=
   bash .claude/validation/lint-selftest.sh ${sel[@]+"${sel[@]}"} 2>&1)"; rc=$?
 rm -rf "${home}"
 if [ -n "${ART}" ]; then
-  kill "${art_sampler}" 2>/dev/null; wait "${art_sampler}" 2>/dev/null
+  kill "${art_sampler}" 2>/dev/null; wait "${art_sampler}" 2>/dev/null; _art_load
   printf '%s\n' "${out}" > "${ART}/bench.log"
   {
     printf 'schema\tonion-preflight-run/1\nhead\t%s\ntree\t%s\nfull\t%s\nselected\t%s\nenv\tenv-i\n' "${art_head}" "${tree}" "${full}" "${fams}"

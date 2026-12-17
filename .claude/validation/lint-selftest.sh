@@ -61432,7 +61432,7 @@ run_preflight_receipt_selftests() {
   [ -f "${st}" ] || { record_skip "preflight-receipt: ops/ ausente (adotante) → pulado"; return; }
   command -v flock >/dev/null 2>&1 || { record_skip "preflight-receipt: flock ausente → pulado"; return; }
   local mode want o rc line
-  for mode in casos:44 mutantes:38; do
+  for mode in casos:44 mutantes:39; do
     want="${mode#*:}"; mode="${mode%%:*}"
     if [ "${mode}" = casos ]; then o="$(bash "${st}" 2>&1)"; rc=$?; else o="$(bash "${st}" --mutants 2>&1)"; rc=$?; fi
     while IFS= read -r line; do
