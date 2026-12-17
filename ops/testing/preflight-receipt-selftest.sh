@@ -64,6 +64,7 @@ rec	    if len(rec["skips"]) != rec["total"][2]:	    if False:	pulado-sem-nome
 rec	    if extra:	    if False:	pulado-fora
 rec	    if any(not p.strip() for p in allow):	    if False:	lista-prefixo-vazio
 rec	    if not HEX40.fullmatch(rec["commit"]):	    if False:	commit-curto
+rec	    return [("recibo aceito", k[1], k[2]) for k in sorted(front, key=lambda k: k[1])]	    return [("recibo aceito", k[1], k[2]) for k in sorted(front, key=lambda k: k[0])[-1:]]	referencia-merge
 rec	        if key[1] == commit or git("merge-base", "--is-ancestor", key[1], commit).returncode != 0:	        if key[1] == commit or git("cat-file", "-e", key[1]).returncode != 0:	referencia-irma
 rec	        if rec["scripts"].get(p) != blob_sha(rec["commit"], p):	        if False:	script
 rec	    if now - end > dt.timedelta(hours=MAX_AGE_H):	    if False:	velho
@@ -74,7 +75,7 @@ rec	        raise Unmeasured(f"não tenho o commit {commit[:12]} aqui: rode git 
 rec	        if cold:	        if False:	queda-intocada
 rec	        hit = touched(ref[1], rec["commit"], drops) if drops else set()	        hit = set()	queda-tocada
 rec	    if r.returncode != 0 or not m or m[1] == "ALL":	    if m and m[1] == "ALL":\n        return set(fams)\n    if r.returncode != 0 or not m:	queda-mapa-total
-rec	    if ref is None and a.reference_tsv:	    if False:	referencia-ci
+rec	    if not refs and a.reference_tsv:	    if False:	referencia-ci
 rec	    os.chmod(d, 0o700)	    os.chmod(d, 0o755)	aceito
 rec	"--record-green", rec["tree"], "1", rec["selected"])	"--record-green", rec["tree"], "0", rec["selected"])	aceito
 rec	    if not HEX40.fullmatch(a.commit):	    if False:	emit-branch
@@ -192,9 +193,10 @@ if on referencia-ci; then
   rm -f "${CFG}/touched"; cp "${W}/good.json" "${W}/x.json"
   refuse referencia-ci 2 "CI da main" "sem recibo anterior, a queda contra o CI da main é «não medi»" --reference-tsv "${W}/ci.tsv" --reference-commit "${C1}"
 fi
-if on queda-intocada || on queda-tocada || on queda-mapa-total || on referencia-recibo || on referencia-irma; then
-  # a referência é o recibo aceito do ANCESTRAL: o de C1 (o bom), com alfa trocado, julga o recibo de C2, filho dele
-  g commit -q --allow-empty -m dois; C2="$(g rev-parse HEAD)"; pf --artifacts "${W}/a2" >/dev/null; em "${C2}" "${W}/a2" "${W}/r2.json" >/dev/null 2>&1
+if on queda-intocada || on queda-tocada || on queda-mapa-total || on referencia-recibo || on referencia-irma || on referencia-merge; then
+  # a referência é o recibo aceito do ANCESTRAL: o de C1 (o bom), com alfa trocado, julga o recibo de C2. C2 é um MERGE de
+  # C1 com P2, uma raiz paralela: os dois pais são ancestrais, e nenhum é ancestral do outro
+  P2="$(g commit-tree "${C1}^{tree}" -m p2)"; C2="$(g commit-tree "${C1}^{tree}" -p "${C1}" -p "${P2}" -m dois)"; g reset -q --hard "${C2}"; pf --artifacts "${W}/a2" >/dev/null; em "${C2}" "${W}/a2" "${W}/r2.json" >/dev/null 2>&1
   prev() { fresh; rcpt import "${W}/good.json" >/dev/null; python3 -I - "${XDG_STATE_HOME}/onion/preflight-receipts" "$1" <<'PY'
 import glob, json, sys
 p = glob.glob(sys.argv[1] + "/*.json")[0]; d = json.load(open(p)); d["receipt"]["families"]["alfa"][0] = int(sys.argv[2]); json.dump(d, open(p, "w"))
@@ -213,6 +215,16 @@ json.dump(d, open(sys.argv[1] + "/" + sys.argv[2] + "-irma.json", "w"))
 PY
     o="$(rcpt import "${W}/r2.json")"; rc=$?
     if [ "${rc}" = 2 ] && grep -q 'perdeu casos.*alfa 6→4' <<< "${o}" && [ ! -e "${MARK}" ]; then ok "(referencia-irma) recibo de irmã mais novo não vira referência: a queda contra o ancestral segue rc 2"; else bad "(referencia-irma)" "rc=${rc} ${o}"; fi; fi
+  if on referencia-merge; then rm -f "${CFG}/touched"; prev 6
+    # o outro pai (P2) com recibo guardado mais novo e alfa 4 não pode virar a régua sozinho: a queda contra C1 segue valendo
+    python3 -I - "${XDG_STATE_HOME}/onion/preflight-receipts" "${P2}" <<'PY'
+import glob, json, sys
+d = json.load(open(glob.glob(sys.argv[1] + "/*.json")[0])); d["receipt"]["commit"] = sys.argv[2]
+d["receipt"]["families"]["alfa"][0] = 4; d["receipt"]["end"] = "2999-01-01T00:00:00Z"
+json.dump(d, open(sys.argv[1] + "/" + sys.argv[2] + "-pai.json", "w"))
+PY
+    o="$(rcpt import "${W}/r2.json")"; rc=$?
+    if [ "${rc}" = 2 ] && grep -q "perdeu casos.*desde recibo aceito ${C1:0:12}.*alfa 6→4" <<< "${o}" && [ ! -e "${MARK}" ]; then ok "(referencia-merge) os dois pais de um merge valem: o pai mais novo não esconde a queda contra o outro"; else bad "(referencia-merge)" "rc=${rc} ${o}"; fi; fi
   if on queda-intocada; then rm -f "${CFG}/touched"; prev 6; o="$(rcpt import "${W}/r2.json")"; rc=$?
     if [ "${rc}" = 2 ] && grep -q 'perdeu casos.*alfa 6→4' <<< "${o}" && [ ! -e "${MARK}" ]; then ok "(queda-intocada) família intocada que perde casos ⇒ rc 2, sem carimbo"; else bad "(queda-intocada)" "rc=${rc} ${o}"; fi; fi
   if on queda-tocada; then echo "alfa,outra" > "${CFG}/touched"; prev 6; o="$(rcpt import "${W}/r2.json")"; rc=$?; rm -f "${CFG}/touched"
