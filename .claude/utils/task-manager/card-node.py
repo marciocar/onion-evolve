@@ -504,7 +504,8 @@ def env_file():
 
 
 def provider_name():
-    """O provider ativo. Resposta fora da lista (worktree sem .env, ilegível) é NÃO MEDI, nunca um provider a menos."""
+    """O provider ativo. Resposta fora da lista é NÃO MEDI, nunca um provider a menos. Defesa em profundidade: com o mesmo
+    arquivo de ambiente o tm.sh também recusa, então a bancada não tem mutante que isole esta linha (medido em 2026-12-17)."""
     r = subprocess.run(["bash", str(HERE / "env-check.sh"), "--env", env_file(), "--provider"], capture_output=True, text=True)
     name = r.stdout.strip()
     if r.returncode != 0 or name not in PROVIDERS:

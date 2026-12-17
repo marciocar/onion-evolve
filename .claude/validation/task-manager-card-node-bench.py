@@ -541,7 +541,6 @@ MUTANTS = [
     ("nó ilegível calado na busca", CN, '            raise Fail(f"o nó de card', '            continue\n            raise Fail(f"o nó de card', "notmeasured"),
     ("bancada na pasta de verdade", "../clickup-bench.py", 'env.update({"TM_CARD_NODES_ROOT": NODES, "TASK_MANAGER_PROVIDER": "clickup", "TM_ENV_FILE": os.path.join(tm_dir', 'env.update({"TASK_MANAGER_PROVIDER": "clickup", "TM_ENV_FILE": os.path.join(tm_dir', "real"),
     ("provider só da worktree", CN, '"--env", env_file(), "--provider"', '"--provider"', "worktree"),
-    ("provider ilegível vale", CN, "    if r.returncode != 0 or name not in PROVIDERS:", "    if False:", "worktree"),
     ("pasta aberta", CN, "os.chmod(root, 0o700)", "os.chmod(root, 0o755)", "node"),
     ("só caminho inteiro", CN, ' or os.path.basename(p) in (name, f"{name}.kg.yaml")', "", "short"),
     ("nó não conferido", CN, "    if nid not in graph_ids(root / hits[0]):", "    if False:", "missing"),
