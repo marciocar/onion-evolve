@@ -61423,6 +61423,30 @@ run_preflight_shadow_selftests() {
 }
 _family run_preflight_shadow_selftests
 
+# Modo preflight-receipt — o RECIBO do pré-voo (KG-36, 2026-12-16): uma máquina roda a completa, a outra importa o verde.
+# A bancada é ops/testing/preflight-receipt-selftest.sh (repo e bancada de mentira, preflight-run.sh e recibo REAIS): (a) os
+# casos, com a contagem exata; (m) um mutante por guarda, cada um reprovando no caso dela. Cada linha vira um registro aqui.
+run_preflight_receipt_selftests() {
+  local -; set +e
+  local st="${REPO_ROOT}/ops/testing/preflight-receipt-selftest.sh"
+  [ -f "${st}" ] || { record_skip "preflight-receipt: ops/ ausente (adotante) → pulado"; return; }
+  command -v flock >/dev/null 2>&1 || { record_skip "preflight-receipt: flock ausente → pulado"; return; }
+  local mode want o rc line
+  for mode in casos:40 mutantes:34; do
+    want="${mode#*:}"; mode="${mode%%:*}"
+    if [ "${mode}" = casos ]; then o="$(bash "${st}" 2>&1)"; rc=$?; else o="$(bash "${st}" --mutants 2>&1)"; rc=$?; fi
+    while IFS= read -r line; do
+      case "${line}" in
+        '  ✓ '*) record_pass "preflight-receipt: ${line#  ✓ }" ;;
+        '  ✗ '*) record_fail "preflight-receipt: ${mode}" "${line#  ✗ }" ;;
+      esac
+    done <<< "${o}"
+    if [ "${rc}" = 0 ] && grep -q "^selftest: ${want} ok · 0 falha(s)$" <<< "${o}"; then record_pass "preflight-receipt: contagem de ${mode} exata (${want})"
+    else record_fail "preflight-receipt: contagem de ${mode}" "rc=${rc}, quero ${want}: $(tail -1 <<< "${o}")"; fi
+  done
+}
+_family run_preflight_receipt_selftests
+
 # Modo residue-schema — o ESQUEMA do resíduo da REGRA 56 tem fonte única (o validador) e é cobrado ANTES do pré-voo
 # (SAC-142, decisão do maestro de 2026-10-15). Medido de 10-05 a 10-15: 12 resíduos nasceram fora do esquema,
 # escritos à mão por falta de gerador, e o pr-finalize só os achava no fim. Os casos exercitam o validador e o

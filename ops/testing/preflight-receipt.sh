@@ -1,0 +1,370 @@
+#!/usr/bin/env bash
+# =============================================================================
+# preflight-receipt.sh — o RECIBO do pré-voo: uma máquina roda a bancada completa, a outra aproveita o verde
+#
+# POR QUÊ (KG-36, 2026-12-16): a completa leva ~33 min no notebook e pesa na VPS, onde o provedor corta a CPU por uso
+#   contínuo. A mesma ÁRVORE git é o mesmo conteúdo nas duas máquinas, e o cache do pré-voo (onion-preflight-ok) já é
+#   por árvore: basta levar a linha com a prova de que a rodada aconteceu, inteira, naquele commit.
+#
+# O QUE ELE NÃO É: proteção contra forja. Quem escreve o JSON pode mentir, e o hash do próprio recibo só pega corrupção
+#   no caminho. O recibo evita repetir trabalho entre sessões que se confiam; o CI segue sendo o juiz do merge.
+#
+# USO
+#   1. na máquina que roda, com o checkout LIMPO no commit:
+#        ONION_SELFTEST_FULL=1 bash ops/testing/preflight-run.sh --artifacts <dir ABS>
+#        preflight-receipt.sh emit <commit de 40 hex> --artifacts <dir> --requested-by <quem pediu> --read-by <quem leu>
+#                             --machine <rótulo> [--repeat <tsv>]... [--out <json>]
+#   2. na máquina que aproveita:
+#        preflight-receipt.sh import <json> [--reference-tsv <report.tsv do CI da main> --reference-commit <sha>]
+#
+# O IMPORT RECUSA (rc 1, com a causa): recibo alterado; commit e árvore que não batem; rc ≠ 0; qualquer vermelho; rodada
+#   que não é a completa do commit (as famílias têm de ser exatamente as do `lint-selftest.sh --list` DAQUELE commit);
+#   conta que não fecha (famílias = TOTAL = sumário do log); scripts que não são os do commit; disco sujo na rodada;
+#   pulado fora de preflight-receipt-skips.tsv; recibo com mais de 24 h ou do futuro; sem quem pediu e quem leu.
+#   NÃO MEDIU (rc 2): não tenho o commit; o --list falhou; família que o diff não tocou perdeu casos contra a referência.
+#   Referência = o último recibo aceito cujo commit existe aqui; na falta, o TSV do CI que o chamador der; sem nenhum,
+#   diz «sem referência» e segue. Família TOCADA que perde casos sai como aviso: cortar caso pode ser o próprio diff.
+#   Versão de ferramenta diferente da daqui é aviso.
+#   rc 0: acrescenta a linha ao onion-preflight-ok e guarda o recibo, modo 600, fora do repo.
+#
+# VERMELHO REPETIDO (--repeat): fica registrado e NÃO salva o recibo. Intermitente pede rodada nova; aceitar por
+#   repetição afrouxaria a guarda, e essa decisão é do maestro.
+# Bancada: ops/testing/preflight-receipt-selftest.sh, pela família run_preflight_receipt_selftests.
+# =============================================================================
+set -uo pipefail
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+usage() { sed -n '/^# USO/,/^# O IMPORT/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//' >&2; exit 2; }
+case "${1:-}" in emit|import) ;; *) usage ;; esac
+command -v python3 >/dev/null 2>&1 || { echo "recibo: python3 ausente — NÃO MEDI" >&2; exit 2; }
+git rev-parse --git-dir >/dev/null 2>&1 || { echo "recibo: fora de um repo git — NÃO MEDI" >&2; exit 2; }
+
+exec python3 -I -B - "${SELF_DIR}" "$@" <<'PY'
+import argparse, datetime as dt, getpass, hashlib, json, os, re, subprocess, sys, tempfile
+
+SELF_DIR = sys.argv[1]
+SCHEMA = "onion-preflight-receipt/1"
+BENCH, RUNNER = ".claude/validation/lint-selftest.sh", "ops/testing/preflight-run.sh"
+MAX_AGE_H, FUTURE_MIN = 24, 5
+HEX40 = re.compile(r"[0-9a-f]{40}")
+
+
+class Refused(Exception):
+    """O recibo não vale: rc 1."""
+
+
+class Unmeasured(Exception):
+    """Não deu para julgar: rc 2."""
+
+
+def run(*cmd, cwd=None, text=True):
+    return subprocess.run(cmd, capture_output=True, text=text, cwd=cwd)
+
+
+def git(*args, text=True):
+    return run("git", *args, text=text)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def read(path):
+    try:
+        with open(path, "rb") as fh:
+            return fh.read()
+    except OSError as e:
+        raise Unmeasured(f"não li {path}: {e.strerror}")
+
+
+def tree_of(commit):
+    r = git("rev-parse", "--verify", "-q", f"{commit}^{{tree}}")
+    if r.returncode != 0:
+        raise Unmeasured(f"não tenho o commit {commit[:12]} aqui: rode git fetch origin {commit}")
+    return r.stdout.strip()
+
+
+def blob_sha(commit, path):
+    r = git("show", f"{commit}:{path}", text=False)
+    if r.returncode != 0:
+        raise Unmeasured(f"o commit {commit[:12]} não tem {path}")
+    return sha(r.stdout)
+
+
+def families_of(commit):
+    """As famílias da bancada DO COMMIT, pelo --list dela, que não roda guarda nenhuma."""
+    with tempfile.TemporaryDirectory(prefix="onion-receipt-") as d:
+        tar = git("archive", commit, ".claude", "ops", text=False)
+        if tar.returncode != 0:
+            raise Unmeasured(f"git archive de {commit[:12]} falhou: {tar.stderr.decode(errors='replace').strip()[:200]}")
+        if subprocess.run(["tar", "x", "-C", d], input=tar.stdout, capture_output=True).returncode != 0:
+            raise Unmeasured("não extraí a bancada do commit")
+        r = run("bash", os.path.join(d, BENCH), "--list", cwd=d)
+    fams = [x for x in r.stdout.splitlines() if re.fullmatch(r"[a-z0-9_]+", x)]
+    if r.returncode != 0 or not fams:
+        raise Unmeasured(f"o --list da bancada de {commit[:12]} falhou (rc {r.returncode})")
+    return fams
+
+
+def parse_report(raw):
+    """report.tsv → famílias somadas (a fixtures sai uma vez por fatia), vermelhos e pulados nomeados, e o TOTAL."""
+    fams, reds, skips, total = {}, [], [], None
+    for line in raw.decode("utf-8", "replace").splitlines():
+        c = line.split("\t")
+        if c[0] == "familia" or not line.strip():
+            continue
+        if c[0] == "FAIL":
+            reds.append("\t".join(c[1:]))
+        elif c[0] == "SKIP":
+            skips.append("\t".join(c[1:]))
+        elif len(c) >= 4 and all(x.isdigit() for x in c[1:4]):
+            n = [int(x) for x in c[1:4]]
+            if c[0] == "TOTAL":
+                total = n
+            else:
+                fams[c[0]] = [a + b for a, b in zip(fams.get(c[0], [0, 0, 0]), n)]
+        else:
+            raise Unmeasured(f"linha fora do formato no report.tsv: {line[:120]!r}")
+    if total is None:
+        raise Unmeasured("o report.tsv não tem a linha TOTAL: a bancada não terminou")
+    return fams, reds, skips, total
+
+
+def log_counts(raw):
+    text, out = raw.decode("utf-8", "replace"), []
+    for label in ("Passaram", "Falharam", "Pularam"):
+        m = re.findall(rf"^\s*{label}\s*:\s*(\d+)", text, re.M)
+        if not m:
+            raise Unmeasured(f"o log não tem a linha «{label}»: a bancada não terminou")
+        out.append(int(m[-1]))
+    return out
+
+
+def scrub(text):
+    """Recibo viaja: sai sem caminho de casa nem nome de usuário."""
+    text = re.sub(r"/(home|Users)/[^/\s]+", "~", text)
+    return re.sub(rf"\b{re.escape(getpass.getuser())}\b", "<usuário>", text)
+
+
+def seal(rec):
+    body = {k: v for k, v in rec.items() if k != "receipt_sha256"}
+    return sha(json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode())
+
+
+def ts(s):
+    try:
+        return dt.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+    except (TypeError, ValueError):
+        raise Refused(f"data fora do formato: {s!r}")
+
+
+def emit(a):
+    if not HEX40.fullmatch(a.commit):
+        raise Refused("o commit vem inteiro, com 40 caracteres: nunca branch nem sha curto")
+    for flag, v in (("--requested-by", a.requested_by), ("--read-by", a.read_by)):
+        if not v.strip():
+            raise Refused(f"{flag} vazio: o recibo guarda quem pediu e quem leu o commit")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", a.machine) or a.machine == getpass.getuser().lower():
+        raise Refused("--machine é um rótulo curto (a-z, 0-9 e hífen), e não o nome do usuário")
+    tree = tree_of(a.commit)
+    meta = dict(x.split("\t", 1) for x in read(os.path.join(a.artifacts, "meta.tsv")).decode().splitlines() if "\t" in x)
+    log, tsv = read(os.path.join(a.artifacts, "bench.log")), read(os.path.join(a.artifacts, "report.tsv"))
+    if meta.get("head") != a.commit or meta.get("tree") != tree:
+        raise Refused(f"a rodada foi no head {meta.get('head', '?')[:12]}, árvore {meta.get('tree', '?')[:12]}; o pedido é {a.commit[:12]}, árvore {tree[:12]}")
+    if (meta.get("state_start"), meta.get("state_end")) != ("limpo", "limpo"):
+        raise Refused(f"o disco não era o commit: {meta.get('state_start')} no início, {meta.get('state_end')} no fim")
+    top = git("rev-parse", "--show-toplevel").stdout.strip()
+    scripts = {p: sha(read(os.path.join(top, p))) for p in (RUNNER, BENCH)}      # do disco, de propósito
+    for p, h in scripts.items():
+        if h != blob_sha(a.commit, p):
+            raise Refused(f"{p} no disco não é o do commit")
+    fams, reds, skips, total = parse_report(tsv)
+    repeats = []
+    for path in a.repeat:
+        raw = read(path)
+        rf, rr, _, rt = parse_report(raw)
+        repeats.append({"families": sorted(rf), "total": rt, "reds": [scrub(x) for x in rr], "tsv_sha256": sha(raw)})
+    missing = sorted(set(families_of(a.commit)) ^ set(fams))
+    rec = {"schema": SCHEMA, "commit": a.commit, "tree": tree, "requested_by": a.requested_by.strip(), "read_by": a.read_by.strip(),
+           "machine": a.machine, "complete": meta.get("full") == "1" and not missing, "selected": meta.get("selected", ""),
+           "rc": int(meta.get("rc", "-1")), "families": {k: fams[k] for k in sorted(fams)}, "total": total, "log_total": log_counts(log),
+           "reds": [scrub(x) for x in reds], "red_repeats": repeats, "skips": [scrub(x) for x in skips],
+           "log_sha256": sha(log), "tsv_sha256": sha(tsv), "scripts": scripts, "start": meta.get("start"), "end": meta.get("end"),
+           "jobs": meta.get("jobs"), "load_max": meta.get("load_max"), "env": meta.get("env"), "state": "limpo",
+           "versions": {k[8:]: scrub(v) for k, v in meta.items() if k.startswith("version.")}}
+    rec["receipt_sha256"] = seal(rec)
+    out = json.dumps(rec, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as fh:
+            fh.write(out)
+    else:
+        sys.stdout.write(out)
+    print(f"recibo {rec['receipt_sha256'][:12]} de {a.commit[:12]}: {'completa' if rec['complete'] else 'NÃO completa'}, rc {rec['rc']}, "
+          f"{total[0]} ✓ · {total[1]} ✗ · {total[2]} ⊘", file=sys.stderr)
+    if missing:
+        print(f"recibo: famílias que faltam ou sobram: {', '.join(missing[:8])}", file=sys.stderr)
+    if rec["rc"] != 0 or not rec["complete"]:
+        print("recibo: fica como registro; o import vai recusá-lo", file=sys.stderr)
+
+
+def store_dir():
+    return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "onion", "preflight-receipts")
+
+
+def previous(commit):
+    """O último recibo aceito, de outro commit que exista aqui."""
+    best = None
+    try:
+        names = sorted(os.listdir(store_dir()))
+    except FileNotFoundError:
+        return None
+    for n in names:
+        if not n.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(store_dir(), n), encoding="utf-8") as fh:
+                r = json.load(fh)["receipt"]
+            key = (r["end"], r["commit"], r["families"])
+        except (OSError, ValueError, KeyError, TypeError):
+            print(f"recibo: aviso: guardado ilegível, ignorado: {n}", file=sys.stderr)
+            continue
+        if key[1] != commit and git("cat-file", "-e", f"{key[1]}^{{commit}}").returncode == 0 and (best is None or key[0] > best[0]):
+            best = key
+    return best and ("recibo aceito", best[1], best[2])
+
+
+def touched(old, new, fams):
+    """Famílias que o diff toca, pela linha de máquina do mapa da bancada daqui. «ALL» é o failsafe dela (não decidiu), e
+    conta como NENHUMA: dizer que tudo foi tocado rebaixaria toda queda a aviso."""
+    top = git("rev-parse", "--show-toplevel").stdout.strip()
+    r = run("bash", os.path.join(top, BENCH), "--dry-run", "--affected-range", f"{old}...{new}", cwd=top)
+    m = re.search(r"^#ONION_SELFTEST_SELECTION covered=(\S*)$", r.stdout, re.M)
+    if r.returncode != 0 or not m or m[1] == "ALL":
+        return set()
+    return set(m[1].split(",")) & set(fams)
+
+
+def imports(a):
+    raw = read(a.receipt)
+    try:
+        rec = json.loads(raw)
+    except ValueError:
+        raise Refused("o recibo não é JSON: chegou cortado ou alterado")
+    if not isinstance(rec, dict) or rec.get("schema") != SCHEMA:
+        raise Refused(f"esquema desconhecido: {rec.get('schema') if isinstance(rec, dict) else type(rec).__name__}")
+    if rec.get("receipt_sha256") != seal(rec):
+        raise Refused("o recibo foi alterado no caminho: o hash dele não bate")
+    need = {"commit": str, "tree": str, "requested_by": str, "read_by": str, "complete": bool, "rc": int, "families": dict, "total": list,
+            "log_total": list, "reds": list, "skips": list, "scripts": dict, "start": str, "end": str, "state": str, "versions": dict, "selected": str}
+    for k, t in need.items():
+        if not isinstance(rec.get(k), t):
+            raise Refused(f"campo ausente ou do tipo errado: {k}")
+    if not HEX40.fullmatch(rec["commit"]):
+        raise Refused("o commit do recibo não é um sha inteiro")
+    if not rec["requested_by"] or not rec["read_by"]:
+        raise Refused("o recibo não diz quem pediu ou quem leu o commit")
+    now, end, start = dt.datetime.now(dt.timezone.utc), ts(rec["end"]), ts(rec["start"])
+    if start > end or end > now + dt.timedelta(minutes=FUTURE_MIN):
+        raise Refused(f"datas impossíveis: {rec['start']} a {rec['end']}")
+    if now - end > dt.timedelta(hours=MAX_AGE_H):
+        raise Refused(f"recibo velho: terminou em {rec['end']}, e o limite é {MAX_AGE_H} h")
+    if rec["tree"] != tree_of(rec["commit"]):
+        raise Refused("a árvore do recibo não é a do commit")
+    if rec["state"] != "limpo":
+        raise Refused("o disco não era o commit durante a rodada")
+    for p in (RUNNER, BENCH):
+        if rec["scripts"].get(p) != blob_sha(rec["commit"], p):
+            raise Refused(f"{p} da rodada não é o do commit")
+    if rec["rc"] != 0:
+        raise Refused(f"a bancada saiu rc {rec['rc']}")
+    if rec["reds"] or rec["total"][1:2] != [0]:
+        raise Refused(f"há vermelho, e repetição isolada não salva o recibo: {'; '.join(rec['reds'])[:200]}")
+    fams = rec["families"]
+    want = set(families_of(rec["commit"]))
+    diff = sorted(want ^ set(fams))
+    if diff or not rec["complete"]:
+        raise Refused(f"não é a completa do commit: {len(want)} famílias esperadas, {len(fams)} no recibo; diferença: {', '.join(diff[:8]) or 'nenhuma, mas a rodada não pediu a completa'}")
+    if not all(isinstance(v, list) and len(v) == 3 and all(type(x) is int and x >= 0 for x in v) for v in fams.values()):
+        raise Refused("contagem de família fora do formato")
+    summed = [sum(v[i] for v in fams.values()) for i in range(3)]
+    if not summed == rec["total"] == rec["log_total"]:
+        raise Refused(f"a conta não fecha: famílias {summed}, TOTAL {rec['total']}, log {rec['log_total']}")
+    if len(rec["skips"]) != rec["total"][2]:
+        raise Refused(f"{rec['total'][2]} pulados na conta e {len(rec['skips'])} nomeados")
+    allow = [x.split("\t")[0] for x in read(os.path.join(SELF_DIR, "preflight-receipt-skips.tsv")).decode().splitlines() if x.strip() and not x.startswith("#")]
+    extra = [s for s in rec["skips"] if not any(s.startswith(p) for p in allow)]
+    if extra:
+        raise Refused(f"pulado fora da lista aceita: {'; '.join(extra)[:300]}")
+    # referência
+    ref = previous(rec["commit"])
+    if ref is None and a.reference_tsv:
+        if not a.reference_commit or not HEX40.fullmatch(a.reference_commit):
+            raise Unmeasured("--reference-tsv pede --reference-commit com o sha inteiro")
+        tree_of(a.reference_commit)
+        ref = ("CI da main", a.reference_commit, parse_report(read(a.reference_tsv))[0])
+    warn, label = [], "sem referência: nenhum recibo aceito antes, e nenhum TSV do CI dado"
+    if ref:
+        label = f"{ref[0]} {ref[1][:12]}"
+        drops = {f: (sum(v), sum(fams[f])) for f, v in ref[2].items() if f in fams and sum(fams[f]) < sum(v)}
+        hit = touched(ref[1], rec["commit"], drops) if drops else set()
+        cold = [f"{f} {o}→{n}" for f, (o, n) in sorted(drops.items()) if f not in hit]
+        if cold:
+            raise Unmeasured(f"família perdeu casos, e o mapa não diz que o diff desde {label} a toca: {', '.join(cold[:6])}")
+        warn += [f"família tocada pelo diff perdeu casos: {f} {drops[f][0]}→{drops[f][1]}" for f in sorted(hit)]
+    here = {"python": ("python3", "-V"), "pyyaml": ("python3", "-I", "-c", "import yaml; print(yaml.__version__)"), "node": ("node", "--version"), "git": ("git", "--version")}
+    for k, cmd in here.items():
+        try:
+            mine = (run(*cmd).stdout.strip().splitlines() or ["ausente"])[0]
+        except OSError:
+            mine = "ausente"
+        if rec["versions"].get(k) != mine:
+            warn.append(f"versão de {k}: {rec['versions'].get(k)} na rodada, {mine} aqui")
+    # guarda o recibo ANTES de carimbar: carimbo sem recibo não teria de onde ser conferido
+    d = store_dir()
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    os.chmod(d, 0o700)
+    dest = os.path.join(d, f"{rec['commit']}-{rec['receipt_sha256'][:12]}.json")
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".receipt-")      # mkstemp já cria 600
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump({"receipt": rec, "reference": label, "imported_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "warnings": warn}, fh, ensure_ascii=False, indent=1)
+    os.replace(tmp, dest)
+    r = run("bash", os.path.join(SELF_DIR, "preflight-run.sh"), "--record-green", rec["tree"], "1", rec["selected"])
+    if r.returncode != 0:
+        os.unlink(dest)
+        raise Unmeasured(f"não carimbei o cache: {r.stderr.strip()[:200]}")
+    for w in warn:
+        print(f"recibo: aviso: {w}", file=sys.stderr)
+    print(f"recibo ACEITO: {rec['commit'][:12]}, {rec['total'][0]} ✓ · 0 ✗ · {rec['total'][2]} ⊘, {len(fams)} famílias, pedido por {rec['requested_by']}; "
+          f"referência: {label}; guardado em {dest}")
+
+
+def main():
+    p = argparse.ArgumentParser(prog="preflight-receipt.sh", allow_abbrev=False)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    e = sub.add_parser("emit", allow_abbrev=False)
+    e.add_argument("commit")
+    for f in ("--artifacts", "--requested-by", "--read-by", "--machine"):
+        e.add_argument(f, required=True)
+    e.add_argument("--repeat", action="append", default=[])
+    e.add_argument("--out")
+    i = sub.add_parser("import", allow_abbrev=False)
+    i.add_argument("receipt")
+    i.add_argument("--reference-tsv")
+    i.add_argument("--reference-commit")
+    a = p.parse_args(sys.argv[2:])
+    try:
+        (emit if a.cmd == "emit" else imports)(a)
+    except Refused as e:
+        print(f"recibo RECUSADO: {e}", file=sys.stderr)
+        return 1
+    except Unmeasured as e:
+        print(f"recibo NÃO MEDIDO: {e}", file=sys.stderr)
+        return 2
+    except Exception as e:  # noqa: BLE001 — recibo torto nunca vira aceite nem traceback
+        print(f"recibo NÃO MEDIDO: exceção {type(e).__name__}: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
+sys.exit(main())
+PY
