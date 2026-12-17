@@ -542,12 +542,13 @@ nodes:
     confidence: 0.9
     verified_at: "2026-12-17"
     verified_against: "backlog-balance.py measure sobre tm.sh item.list --include-archived (1239 cards, truncated false), 2026-12-17T16:30Z"
+    trace: docs/analysis/backlog-triage-2026-12-17.md
     label: "Linha de base do backlog em 17/12: 488 abertos reais (229 visíveis + 259 arquivados ainda abertos), saldo da semana +39 (275 criados, 236 fechados) e +118, +74, +43, +55 nas quatro anteriores. A triagem lida dos 253 candidatos propõe fechar 69 (48 entregues, 3 duplicados, 18 obsoletos)."
     narrative: |-
       O contador visível escondia mais da metade: o teto do plano gratuito do Linear conta só os não arquivados, e em 03/12 193 abertos foram arquivados no estouro. Em 17/12 o teto voltou (as subtarefas do SAC-1295 caíram no kg local por cota). Triagem: o classificador determinístico (ops/backlog-triage.py) acertou 20 de 139 «entregue» candidatos; 113 eram vivos citados por PR que só menciona o card. Refutador separado numa amostra de 20: 14 confirmam, entregue 7/8 e vivo 4/4, duplicado 1/3 e obsoleto 2/5 (classes fracas). Achado lateral: ao menos 10 cards com cura pronta em branch sem PR. Relatório: docs/analysis/backlog-triage-2026-12-17.md.
     provenance:
       source: "sessão de execução do SAC-1295"
-      locator: "docs/analysis/backlog-triage-2026-12-17.md · ~/.local/state/onion/backlog-triage/triage-2026-12-17.tsv"
+      locator: "docs/analysis/backlog-triage-2026-12-17.md · ⟨planilha triage-2026-12-17.tsv no estado local do core, fora do repo⟩"
       method: "measurement: item.list real só de leitura, 253 item.read, 4 leitores e 1 refutador separado"
       locality: "repo"
   - id: D_BACKLOG_INFLOW_BRAKE_1217
