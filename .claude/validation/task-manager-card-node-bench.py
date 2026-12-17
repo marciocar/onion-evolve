@@ -139,6 +139,8 @@ class World:
         return p.returncode, out, p.stderr.strip()
 
     def run(self, *args):
+        if args[:1] == ("item.create",) and "--origin" not in args:
+            args = (*args, "--origin", "pedido")   # a origem é obrigatória (SAC-1295); esta bancada mede outra coisa e declara «pedido»
         return self.exec(["bash", os.path.join(self.tm, "tm.sh"), *args])
 
     def cn(self, *args):

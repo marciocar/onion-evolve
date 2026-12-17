@@ -24,6 +24,13 @@ Contrato (o tm.sh chama `create-search-gate.py <provider> <py|sh> <executável> 
     do provedor remoto também falharia;
   · executável sem `search.query`: só os grafos, e a lacuna vai no stderr e no corpo. Repo sem grafo versionado ou
     instalação sem o kg-corpus-grep: idem, lacuna declarada que não bloqueia.
+  · --origin pedido|achado|ideia|subtarefa (SAC-1295): OBRIGATÓRIA, antes de qualquer busca. Ausente sai rc 1 com o
+    JSON do portão («gate»: «create-origin»); valor fora da lista ou repetida, rc 2. Vai no corpo como «Origem: <x>»;
+  · FREIO DE ENTRADA (SAC-1295): card de dono [core] (título começa por «[core»), sem --parent, no Backlog (--state/
+    --status ausente ou «Backlog»), origem achado ou ideia e prioridade baixa (ausente, 0, 3 ou 4) só abre com o saldo
+    de 7 dias ≤ 0 (backlog-balance.py, cache de 1 h). Saldo positivo sai rc 1 («gate»: «create-brake») salvo
+    `--replaces <id>` (o card que este fecha ou junta, gravado no corpo) ou prioridade 1/2. Saldo que não se mede é
+    LACUNA rc 2, nada criado (como a busca); executável sem `item.list` não mede e a lacuna vai no stderr, sem frear;
 Fora (declarado): `hierarchy.subtask_create`, porque a mãe já é a relação; provedor `none` e provedor sem
 executável, porque o tm.sh sai rc 2 antes (nada é criado); busca semântica (embeddings): a busca é por termo.
 Saída: JSON em stdout (o do provedor quando cria; o do portão quando recusa) · prosa pt-BR em stderr.
@@ -42,6 +49,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KG_GREP = os.path.normpath(os.path.join(HERE, "..", "..", "validation", "kg-corpus-grep.sh"))
 KG_FIXTURE_PATHS = os.path.normpath(os.path.join(HERE, "..", "..", "validation", "kg-fixture-paths.sh"))
 QUOTA_FALLBACK = os.path.join(HERE, "quota-fallback.py")
+BACKLOG_BALANCE = os.path.join(HERE, "backlog-balance.py")
+ORIGINS = ("pedido", "achado", "ideia", "subtarefa")
+BRAKE_ORIGINS = ("achado", "ideia")
+BRAKE_MAX_AGE_S = 3600
+PRIO_NAMES = {"none": 0, "urgent": 1, "high": 2, "normal": 3, "medium": 3, "low": 4}
+ORIGIN_FOOTER = None   # «Origem: <x>» (e «Substitui: <id>»), posto no corpo por create(), depois das outras linhas
+CORE_OWNER = re.compile(r"^\s*\[\s*core\b", re.I)
 CARD_NODE = os.path.join(HERE, "card-node.py")
 TERM_LIMIT = 25
 RECEIPT_TTL_S = 24 * 3600
@@ -399,6 +413,8 @@ def main():
     related, args = pop_flag(args, "--related")
     no_match, args = pop_flag(args, "--no-match")
     nodes, args = pop_flag(args, "--node")
+    origin, args = pop_flag(args, "--origin")
+    replaces, args = pop_flag(args, "--replaces")
     _, title = opt_value(args, "--title")
     _, parent = opt_value(args, "--parent")
     cn = card_node()
@@ -409,6 +425,9 @@ def main():
         os.execvp(cmd[0], cmd)
     if not title.strip() or title.startswith("--"):
         die(f"--title sem valor (veio «{title}»): o título é o que a busca usa", 2)
+    global ORIGIN_FOOTER
+    ORIGIN_FOOTER = check_origin(origin, replaces)
+    brake(provider, kind, exe, title, origin[0], replaces, args, parent)
     if related:
         ids = [x for v in related for x in re.split(r"[,\s]+", v) if x]
         bad = [x for x in ids if not ID_OK.match(x)]
@@ -444,6 +463,74 @@ def main():
            f'repita com --no-match "{terms}" (grava a busca no corpo)')
 
 
+def check_origin(origin, replaces):
+    """A origem do card é obrigatória (SAC-1295): sem ela não se mede de onde vem a entrada."""
+    if len(origin) > 1:
+        die("--origin repetida: passe uma só", 2)
+    if not origin:
+        print(json.dumps({"gate": "create-origin", "created": False, "origins": list(ORIGINS)}, ensure_ascii=False))
+        print("tm (origem do card): RECUSADO, nada criado: falta --origin pedido|achado|ideia|subtarefa (pedido = o maestro "
+              "ou o adotante pediu; achado = defeito ou lacuna medida; ideia = proposta sem pedido; subtarefa = fatia de "
+              "um card). A origem mede de onde vem a entrada do backlog (SAC-1295)", file=sys.stderr)
+        sys.exit(1)
+    if origin[0] not in ORIGINS:
+        die(f"--origin «{origin[0]}» fora da lista ({'|'.join(ORIGINS)})", 2)
+    if len(replaces) > 1:
+        die("--replaces repetida: passe um id só (o card que este fecha ou junta)", 2)
+    if replaces and not ID_OK.match(replaces[0]):
+        die(f"--replaces com id inválido: {replaces[0]}", 2)
+    footer = f"Origem: {origin[0]}"
+    if replaces:
+        footer += f"\nSubstitui: {replaces[0]} (este card fecha ou junta aquele)"
+    return footer
+
+
+def _prio(v):
+    if v is None:
+        return 0
+    v = v.strip().lower()
+    if v in PRIO_NAMES:
+        return PRIO_NAMES[v]
+    return int(v) if v.isdigit() else 0
+
+
+def brake(provider, kind, exe, title, origin, replaces, args, parent):
+    """O freio de entrada (SAC-1295): com o saldo de 7 dias positivo, card novo de backlog [core] de achado ou ideia em
+    prioridade baixa não abre, salvo --replaces ou prioridade 1/2. Só mede quando o card está no alcance do freio."""
+    _, prio = opt_value(args, "--priority")
+    _, state = opt_value(args, "--state")
+    _, status = opt_value(args, "--status")
+    st = state if state is not None else status
+    in_scope = (CORE_OWNER.match(title) and parent is None and origin in BRAKE_ORIGINS
+                and _prio(prio) not in (1, 2) and (st is None or fold(st).strip() == "backlog"))
+    if not in_scope or replaces:
+        return
+    caps = tm_capabilities(kind, exe)
+    if caps is None:
+        die("LACUNA: não li as capacidades do executável; o freio de entrada não se mede e nada foi criado", 2)
+    if "item.list" not in caps:
+        print(f"tm (freio de entrada): LACUNA declarada: o executável de {provider} não tem item.list, o saldo não se "
+              "mede e o freio não atua", file=sys.stderr)
+        return
+    spec = importlib.util.spec_from_file_location("backlog_balance", BACKLOG_BALANCE)
+    bb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bb)
+    try:
+        res = bb.measure(kind, exe, BRAKE_MAX_AGE_S)
+    except bb.Unmeasured as e:
+        die(f"LACUNA: o saldo do backlog não se mediu ({e}); o card está no alcance do freio e nada foi criado. "
+            "Repita quando a leitura voltar, ou use --replaces <id> / prioridade 1|2 se couber", 2)
+    if res["balance_7d"] <= 0:
+        return
+    print(json.dumps({"gate": "create-brake", "created": False, "balance_7d": res["balance_7d"],
+                      "open_real": res["open_real"], "measured_at": res["measured_at"]}, ensure_ascii=False))
+    print(f"tm (freio de entrada): RECUSADO, nada criado: o backlog abriu mais do que fechou nos últimos 7 dias (saldo "
+          f"{res['balance_7d']:+d}, {res['open_real']} abertos reais, {res.get('source', '')}). Card [core] de {origin} em "
+          "prioridade baixa só abre com saldo ≤ 0. Saídas: feche ou junte outro e passe --replaces <id>; se é urgente, "
+          "--priority 1|2; se cabe num card aberto, comente nele (SAC-1295)", file=sys.stderr)
+    sys.exit(1)
+
+
 def card_node():
     """O card-node.py como módulo: a conferência do nó e a criação correm no processo do portão (SAC-1244)."""
     spec = importlib.util.spec_from_file_location("card_node", CARD_NODE)
@@ -458,6 +545,8 @@ def create(cn, provider, kind, exe, args, nodes, related, parent, before=lambda:
         refs = cn.split_ids(nodes)
         plan = cn.preflight(provider, refs, related, parent)
         before()
+        if ORIGIN_FOOTER:
+            args = with_footer(args, ORIGIN_FOOTER)
         if refs:
             args = with_footer(args, f"Nó no grafo: {', '.join(ref for ref, *_ in plan[0][:len(refs)])}")
         sys.exit(cn.create(provider, kind, exe, "item.create", args, plan))

@@ -1,0 +1,82 @@
+# Freio de entrada do backlog — medir o saldo e segurar o que entra
+
+> **Versão**: 1.0.0 | **Última atualização**: 2026-12-17 | **Categoria**: Conceitos
+> Um backlog que recebe mais cards do que fecha cresce sem fim, e nenhuma triagem dá conta. A cura é de
+> fluxo: medir **entrada contra saída**, contar os abertos **de verdade** e frear a entrada de baixo valor
+> enquanto o saldo for positivo.
+
+---
+
+## 📋 Metadata
+
+| Campo | Valor |
+|-------|-------|
+| **Versão** | 1.0.0 |
+| **Data de Criação** | 2026-12-17 |
+| **Categoria** | Conceitos |
+| **Origem** | Pedido do maestro em 2026-12-17 (SAC-1295), citado abaixo |
+| **Grafo** | `docs/onion/graph/rito-task-manager-2026-09.kg.yaml` (decisão `D_BACKLOG_INFLOW_BRAKE_1217`) |
+| **Mecanismo** | `.claude/utils/task-manager/backlog-balance.py` (o saldo) · `create-search-gate.py` (origem e freio) · `adapters/linear.py` (guarda do arquivamento) · `baton-pulse.sh` (a linha no pulso) |
+| **Triagem** | `ops/backlog-triage.py` (core-only) · relatório `docs/analysis/backlog-triage-2026-12-17.md` |
+
+---
+
+## Por que existe
+
+O maestro, em 17/12: «estamos abrindo mais cards que fechando», e sobre a primeira proposta: «mesmo não criando
+como CARD voce está aumentando o número das tarefas sem finalização. Quais são os caminhos e ações efetivas,
+pensadas, medidas e não só imaginadas sem critério».
+
+Medido no mesmo dia: 870 cards criados em 30 dias (38% subtarefas), saldo de **+39 na semana** (+118, +74, +43 e
++55 nas quatro anteriores) e **488 abertos reais**, dos quais **259 arquivados ainda abertos**. O contador visível
+(229) escondia mais da metade: o teto do plano gratuito do Linear conta só os cards não arquivados, e arquivar
+aberto aliviava o teto sem fechar nada.
+
+## O padrão de mercado (consolidado)
+
+- **Lei de Little**: num sistema estável, `WIP = vazão × tempo de ciclo` (L = λW; J. D. C. Little, *Operations
+  Research* 9(3), 1961). Ela só vale em estado estável: quando a **chegada passa da saída**, o sistema não está em
+  regime e o WIP cresce sem limite ([Capgemini, Little's Law and Kanban](https://capgemini.github.io/agile/Littles-Law-and-KanBan);
+  [Businessmap](https://businessmap.io/continuous-flow/littles-law)).
+- **Limite de WIP (Kanban)**: o limite existe para manter o sistema em regime; é o mecanismo que impede a chegada de
+  passar da saída ([Zoho, métricas Kanban](https://www.zoho.com/sprints/track-kanban-metrics.html);
+  [InfoQ, How Kanban works](https://www.infoq.com/articles/how-kanban-works)).
+- **Leitura para o Onion**: com 488 abertos e vazão de ~236 fechamentos por semana, um card novo de backlog espera,
+  em média, ~2 semanas só pela fila (488 ÷ 236), e a espera cresce a cada semana de saldo positivo. Card de achado ou
+  ideia de baixa prioridade aberto nessa fila tende a virar o «aberto parado» que a triagem depois precisa ler.
+
+## O que é nosso (cunhagem declarada)
+
+O mercado limita o WIP **em execução** (colunas do quadro). Aqui o freio fica na **porta de entrada do backlog**,
+porque o chamador que abre card é quase sempre agente, e o conselho («não abra card à toa») já falhou. O freio é
+condicional ao saldo medido, tem escape declarado e grava no corpo do card o motivo do escape.
+
+## O mecanismo
+
+1. **Contar de verdade** — `backlog-balance.py measure`: abertos reais (visíveis + arquivados ainda abertos) e
+   criados/fechados por semana, de `item.list --include-archived`. Lista truncada ou sem arquivados é NÃO MEDI.
+2. **Ver no pulso** — o `/meta:baton` mostra a linha «Saldo do backlog» (cache de 1 h).
+3. **Origem obrigatória** — `tm.sh item.create --origin pedido|achado|ideia|subtarefa`; sem ela, rc 1. A origem vai
+   no corpo e permite medir de onde vem a entrada.
+4. **Freio** — com saldo de 7 dias positivo, card `[core]` de `achado` ou `ideia`, no Backlog e em prioridade baixa
+   (ausente, 0, 3, 4) é recusado, salvo `--replaces <id>` (o card que este fecha ou junta, gravado no corpo) ou
+   prioridade 1/2. Pedido do maestro e subtarefa nunca são freados.
+5. **Não esconder aberto** — `tm.sh item.archive` recusa card aberto salvo `--allow-open "<motivo>"`.
+6. **Triar com leitura** — `ops/backlog-triage.py` propõe candidatos; a classe final é de quem leu o card inteiro, e
+   um refutador separado confere uma amostra. Fechar é selo do maestro.
+
+## Critério e re-medição
+
+- **Sucesso**: saldo semanal ≤ 0 por 2 semanas seguidas **e** menos de 250 abertos reais até 2026-12-31.
+- **Re-medição**: `python3 .claude/utils/task-manager/backlog-balance.py measure` em 2026-12-24 e 2026-12-31, com o
+  número no nó `D_BACKLOG_INFLOW_BRAKE_1217`.
+- **Refutador**: se o saldo seguir positivo com o freio ligado, a entrada vem de pedido ou subtarefa (a origem diz
+  qual), e o freio precisa de outro alvo; se os abertos reais caírem só por fechamento em lote sem o saldo virar, a
+  cura é a triagem, não o freio.
+
+## Limites declarados
+
+- O dono vem do título (`[core…]`): o adapter não escreve label.
+- O freio só vê o `tm.sh`: card aberto pela interface do Linear não passa por ele (o pulso mostra o saldo mesmo assim).
+- Subtarefa (`hierarchy.subtask_create`) não passa pelo portão: a mãe é a relação, e a origem é implícita.
+- O saldo conta todos os cards do workspace, de todas as equipes e sessões.

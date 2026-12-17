@@ -58,7 +58,7 @@ fora do core, o gate local do repo verde no mesmo head. Rode as famílias tocada
 refutador. Pular o pré-voo para validar a própria cura empurra a descoberta para o CI e multiplica as passadas
 (no #1873 foram 9). `--no-verify` só vale como checkpoint declarado, e o pré-voo passa depois dele.
 
-**Cura fora do escopo do card** vira card próprio (`tm.sh item.create`, depois da busca que ele faz e com `--related` ou `--no-match`) e PR próprio; o resíduo da passada declara
+**Cura fora do escopo do card** vira card próprio (`tm.sh item.create`, depois da busca que ele faz, com `--related` ou `--no-match` e `--origin achado`) e PR próprio; o resíduo da passada declara
 o que saiu e para onde, nunca leva a cura de carona.
 
 ### 📋 AUTO-UPDATE:

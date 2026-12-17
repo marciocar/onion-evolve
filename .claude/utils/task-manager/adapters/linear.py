@@ -788,9 +788,17 @@ def _archive_view(ident):
 
 
 def v_item_archive(args):
-    usage = "item.archive <ID> [--dry-run]"
+    usage = 'item.archive <ID> [--dry-run] [--allow-open "<motivo>"]'
     dry_run = "--dry-run" in args
-    pos = [a for a in args if a != "--dry-run"]
+    rest = [a for a in args if a != "--dry-run"]
+    allow_open = None
+    if "--allow-open" in rest:
+        i = rest.index("--allow-open")
+        if i + 1 >= len(rest) or not rest[i + 1].strip() or rest[i + 1].startswith("--") or rest.count("--allow-open") > 1:
+            raise TmError(f"uso: tm.sh {usage} (--allow-open exige o motivo, uma vez)", 2)
+        allow_open = rest[i + 1].strip()
+        rest = rest[:i] + rest[i + 2:]
+    pos = rest
     if any(a.startswith("--") for a in pos) or len(pos) != 1:
         raise TmError(f"uso: tm.sh {usage}", 2)
     if not (ID_RE.match(pos[0]) or UUID_RE.match(pos[0])):
@@ -800,6 +808,14 @@ def v_item_archive(args):
     # Idempotente: arquivar de novo não chama a mutação. Quem repete um lote interrompido não vê erro nem duplica escrita.
     if iss.get("archivedAt"):
         return {**base, "archived": True, "already_archived": True, "archivedAt": iss["archivedAt"]}
+    # Arquivar card ABERTO o esconde do contador sem fechá-lo (SAC-1295): em 03/12, 193 abertos foram arquivados no
+    # estouro do teto e o backlog visível caiu de 488 reais para 230. Só com --allow-open "<motivo>", que volta no JSON.
+    stype = (iss.get("state") or {}).get("type")
+    if stype not in ("completed", "canceled") and allow_open is None:
+        raise TmError(f"recusado: {iss['identifier']} está aberto (estado {(iss.get('state') or {}).get('name')}); arquivar "
+                      "esconde o card sem fechá-lo. Feche ou cancele antes, ou passe --allow-open \"<motivo>\"", 1)
+    if allow_open is not None:
+        base["allow_open"] = allow_open
     if dry_run:
         return {**base, "archived": False, "already_archived": False, "would_archive": True}
     data = gql("mutation IssueArchive($id:String!){ issueArchive(id:$id){ success } }", {"id": iss["id"]})
