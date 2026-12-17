@@ -1,27 +1,36 @@
 #!/usr/bin/env python3
-"""scene_lint.py: lint of a scene.v1 file (the Onion scene contract, SAC-1154).
+"""scene_lint.py: lint de um arquivo scene.v1 (o contrato de cena do Onion, SAC-1154).
 
-Usage:
-  python3 -I scene_lint.py <scene.yaml> [--json]
+Uso:
+  python3 -I scene_lint.py <cena.yaml> [--json]
 
-Exit codes:
-  0  scene is valid
-  1  scene has defects (one line per defect: `scene-lint: <code> <path>: <message>`)
-  2  could not measure (usage, missing file, YAML parse error, PyYAML missing)
+Códigos de saída:
+  0  a cena é válida
+  1  a cena tem defeitos (uma linha por defeito: `scene-lint: <código> <caminho>: <mensagem>`)
+  2  não mediu (uso, flag desconhecida, arquivo ausente, YAML quebrado, PyYAML ausente)
 
-Two layers:
-  1. shape: a small subset validator (type, required, properties, additionalProperties, items, enum,
-     pattern, minimum) reads schema/scene.v1.schema.json, so the schema file is the single source of the shape;
-  2. rules: the named defects that the shape cannot express, each with its own code:
-       unknown-source               a binding points to a source not declared in `sources`
-       actor-without-binding        an actor has no binding (it would always render as unmeasured)
-       state-without-sentence       a state has no human sentence (the 2D, the tooltip and the screen reader need it)
-       source-without-stale-after   a source has no freshness limit (the live dot could never turn amber)
-       state-color-reused-by-station a station color equals a state color (order color and state color must not mix)
-       unknown-state                default_state, a binding map value or a transition names an undeclared state
-       unknown-station              an actor sits on a room/station that does not exist
-       duplicate-id                 two rooms, two stations of a room or two actors share an id
-The defects are the ones sealed in D_CODETAVERN_VERDICT (docs/evolution/dissect/codetavern-factory-2026-12/).
+Três camadas:
+  0. arquivo: chave repetida no mesmo mapa YAML é defeito (duplicate-key); o PyYAML ficaria com a última em silêncio;
+  1. forma: um validador do subconjunto de JSON Schema (type, required, properties, additionalProperties, items, enum,
+     pattern, minimum) lê schema/scene.v1.schema.json, então o arquivo do schema é a fonte única da forma. O pattern
+     segue o ECMA do JSON Schema: o `$` final não aceita um \n antes do fim (no `re` do Python aceitaria);
+  2. regras: os defeitos nomeados que a forma não exprime, cada um com o próprio código:
+       unknown-source               um binding aponta uma fonte que não está em `sources`
+       actor-without-binding        um ator não tem binding (sairia sempre «não medido»)
+       state-without-sentence       um estado não tem frase humana (o 2D, a dica e o leitor de tela precisam dela)
+       source-without-stale-after   uma fonte não tem limite de frescor (o ponto ao vivo nunca ficaria âmbar)
+       state-color-reused-by-station a cor de uma estação é a cor de um estado (cor de ordem e cor de estado não se misturam)
+       state-color-repeated         dois estados com a mesma cor (a cor é o sinal do estado; repetida, não distingue)
+       unknown-state                default_state, um valor do map ou uma transição nomeia um estado não declarado
+       unknown-station              um ator está numa sala/estação que não existe
+       duplicate-id                 duas salas, duas estações de uma sala ou dois atores com o mesmo id
+       unknown-kind                 o binding pede um kind que o retrato da fonte nunca emite (nunca casaria)
+       empty-match                  o binding tem match vazio (casaria a 1ª linha do kind, de qualquer repo)
+       unknown-class                uma chave do map não é classe da linha session do retrato (nunca seria usada)
+Os defeitos de unknown-source a duplicate-id são os selados em D_CODETAVERN_VERDICT
+(docs/evolution/dissect/codetavern-factory-2026-12/); os quatro últimos e o duplicate-key vêm do achado 3 do SAC-1154,
+curado no KG-76. A lista de kinds e de classes é a do adaptador (adapter_baton_pulse.SNAPSHOT_KINDS e
+SESSION_CLASSES), que a bancada compara com o baton-pulse.sh. As classes dos outros kinds são abertas e não se conferem.
 """
 import json
 import os
@@ -29,6 +38,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True  # o import tardio do adaptador não cria __pycache__ (KG-76)
 SCHEMA_PATH = os.path.join(HERE, "schema", "scene.v1.schema.json")
 
 
@@ -46,15 +56,22 @@ def _type_ok(value, t):
     return True
 
 
+def _ecma_pattern(pattern):
+    """O `$` final do JSON Schema (ECMA, sem a flag m) só casa no fim; no `re` casaria antes de um \\n final."""
+    if pattern.endswith("$") and not pattern.endswith("\\$"):
+        return pattern[:-1] + r"\Z"
+    return pattern
+
+
 def shape_errors(value, schema, path="$"):
-    """Validate `value` against the subset of JSON Schema used by scene.v1.schema.json."""
+    """Valida `value` contra o subconjunto de JSON Schema usado pelo scene.v1.schema.json."""
     errs = []
     t = schema.get("type")
     if t and not _type_ok(value, t):
         return [("shape", path, f"expected {t}, got {type(value).__name__}")]
     if "enum" in schema and value not in schema["enum"]:
         errs.append(("shape", path, f"value {value!r} not in {schema['enum']}"))
-    if "pattern" in schema and isinstance(value, str) and not re.search(schema["pattern"], value):
+    if "pattern" in schema and isinstance(value, str) and not re.search(_ecma_pattern(schema["pattern"]), value):
         errs.append(("shape", path, f"value {value!r} does not match {schema['pattern']}"))
     if "minimum" in schema and isinstance(value, int) and value < schema["minimum"]:
         errs.append(("shape", path, f"value {value} below minimum {schema['minimum']}"))
@@ -96,6 +113,9 @@ def rule_errors(scene):
             errs.append(("state-without-sentence", f"$.states.{st_id}", "declare a short human sentence"))
         color = str(((st.get("visual") or {}).get("color")) or "").lower()
         if color:
+            if color in state_colors:
+                errs.append(("state-color-repeated", f"$.states.{st_id}",
+                             f"color {color} is already the color of state {state_colors[color]!r}"))
             state_colors.setdefault(color, st_id)
 
     ds = scene.get("default_state")
@@ -145,6 +165,18 @@ def rule_errors(scene):
         for cls, st in (b.get("map") or {}).items():
             if st not in states:
                 errs.append(("unknown-state", f"{p}.binding.map.{cls}", f"state {st!r} is not declared"))
+        if not b.get("match"):
+            errs.append(("empty-match", f"{p}.binding.match", "an empty match takes the first row of the kind, from any repo"))
+        adapter = ((sources.get(b.get("source")) or {}) if isinstance(sources.get(b.get("source")), dict) else {}).get("adapter")
+        if adapter == "baton-pulse":
+            kinds, session_classes = _baton_pulse_contract()
+            if b.get("kind") not in kinds:
+                errs.append(("unknown-kind", f"{p}.binding.kind", f"kind {b.get('kind')!r} is never written by baton-pulse --tsv"))
+            elif b.get("kind") == "session":
+                for cls in (b.get("map") or {}):
+                    if cls not in session_classes:
+                        errs.append(("unknown-class", f"{p}.binding.map.{cls}",
+                                     f"class {cls!r} is not a session class of baton-pulse ({', '.join(session_classes)})"))
 
     for ti, tr in enumerate(scene.get("transitions") or []):
         if not isinstance(tr, dict):
@@ -155,43 +187,87 @@ def rule_errors(scene):
     return errs
 
 
+def _baton_pulse_contract():
+    """Os kinds e as classes de sessão do retrato, lidos do adaptador (import tardio: o adaptador importa este módulo)."""
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)  # o -I não põe a pasta do script no caminho
+    import adapter_baton_pulse  # noqa: E402
+    return adapter_baton_pulse.SNAPSHOT_KINDS, adapter_baton_pulse.SESSION_CLASSES
+
+
+class DuplicateKey(ValueError):
+    """Chave repetida no mesmo mapa YAML: defeito do arquivo (rc 1), não falha de leitura (rc 2)."""
+
+    def __init__(self, key, line):
+        super().__init__(f"key {key!r} repeated in the same mapping (line {line})")
+        self.key, self.line = key, line
+
+
 def lint(scene, schema):
     errs = shape_errors(scene, schema)
-    # the rules assume the shape: with a shape defect they would trip on a wrong type and crash (rc 1 that means
-    # nothing). Fix the shape first; the rules run on the next pass.
+    # as regras supõem a forma: com defeito de forma elas tropeçariam num tipo errado e cairiam (um rc 1 que não diz
+    # nada). Cure a forma primeiro; as regras rodam na passada seguinte.
     if isinstance(scene, dict) and not errs:
         errs.extend(rule_errors(scene))
     return errs
 
 
 def load_yaml(path):
+    """Carrega a cena com o SafeLoader, recusando chave repetida no mesmo mapa (DuplicateKey)."""
     try:
-        import yaml  # PyYAML: already a dependency of the core (kg-ssot)
+        import yaml  # PyYAML: já é dependência do core (kg-ssot)
     except ImportError:
         raise RuntimeError("PyYAML is not installed")
+
+    class _Loader(yaml.SafeLoader):
+        pass
+
+    def _mapping(loader, node, deep=False):
+        # confere as chaves escritas no próprio mapa, antes do flatten do merge (<<): a chave que sobrescreve um
+        # merge é o uso pretendido da âncora, não repetição
+        seen = set()
+        for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                continue
+            key = loader.construct_object(key_node, deep=True)
+            if key in seen:
+                raise DuplicateKey(key, key_node.start_mark.line + 1)
+            seen.add(key)
+        return yaml.SafeLoader.construct_mapping(loader, node, deep=deep)
+
+    _Loader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _mapping)
     with open(path, encoding="utf-8") as fh:
-        return yaml.safe_load(fh)
+        return yaml.load(fh, Loader=_Loader)  # noqa: S506  (o _Loader herda do SafeLoader)
 
 
 def main(argv):
     args = [a for a in argv if not a.startswith("--")]
-    as_json = "--json" in argv
-    if len(args) != 1:
+    flags = [a for a in argv if a.startswith("--")]
+    as_json = "--json" in flags
+    # flag desconhecida é uso errado (rc 2), nunca «ok» (achado 6 do SAC-1154: `--jsno` saía rc 0 sem o JSON)
+    if len(args) != 1 or any(f != "--json" for f in flags):
         print("usage: scene_lint.py <scene.yaml> [--json]", file=sys.stderr)
         return 2
     try:
         scene = load_yaml(args[0])
         with open(SCHEMA_PATH, encoding="utf-8") as fh:
             schema = json.load(fh)
+    except DuplicateKey as exc:  # vem antes do ValueError: é defeito do arquivo (rc 1), não falha de leitura
+        defects = [{"code": "duplicate-key", "path": f"line {exc.line}", "message": str(exc)}]
+        if as_json:
+            print(json.dumps({"file": args[0], "ok": False, "defects": defects}, ensure_ascii=False))
+        else:
+            print(f"scene-lint: duplicate-key line {exc.line}: {exc}")
+        return 1
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"scene-lint: NOT MEASURED: {exc}", file=sys.stderr)
         return 2
-    except Exception as exc:  # YAML parse errors have their own class per PyYAML version
+    except Exception as exc:  # os erros de parse do YAML têm classe própria por versão do PyYAML
         print(f"scene-lint: NOT MEASURED: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
     try:
         errs = lint(scene, schema)
-    except Exception as exc:  # a defect the shape check did not catch must never read as «has defects» (rc 1)
+    except Exception as exc:  # um defeito que a forma não pegou nunca pode sair como «tem defeitos» (rc 1)
         print(f"scene-lint: NOT MEASURED: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
     if as_json:

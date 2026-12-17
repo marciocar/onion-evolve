@@ -9,7 +9,7 @@ meta:
   x_dissect_against: onion
   x_dissect_family: ferramenta
   x_study_destination: core
-  x_who_pays: "a codetavern publica o kit como vitrine do próprio trabalho (página com tour narrado); sem preço e sem licença declarada, não abre via de bilhetagem nem de reuso de código para o Onion"
+  x_who_pays: "a codetavern vende o guia de montagem como assinatura («7 days free, then $49 a month», E_V2_PAGE_PRODUCTION_AND_PRICE) e publica o kit como vitrine; quem paga é quem quer montar a própria fábrica de vídeo. Sem licença declarada no kit, não abre via de bilhetagem nem de reuso de código para o Onion (corrigido no KG-76: dizia «sem preço»)"
   x_unverified:
     - "comportamento em execução: o código NÃO foi rodado (ordem do líder; sem licença, dado não confiável); todo o N2 é leitura"
     - "ffmpeg e Whisper: não aparecem no kit (grep sem casamento útil); se a produção os usa, isso não foi medido"

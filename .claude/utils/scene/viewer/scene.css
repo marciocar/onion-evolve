@@ -33,7 +33,7 @@ main { display: flex; gap: 16px; padding: 16px 20px; }
 .actor:focus .halo, .actor:hover .halo { stroke: var(--text); stroke-width: 2; }
 .actor-label { font-size: 11px; fill: var(--text); }
 .actor-state { font-size: 11px; font-weight: 600; }
-/* old data: the figure fades, the words stay readable (they say what is known and what is not) */
+/* dado velho: a figura esmaece, as palavras seguem legíveis (dizem o que se sabe e o que não se sabe) */
 #floor.old .actor :is(circle, rect, line, path) { opacity: .4; }
 #floor.old .actor-label, #floor.old .actor-state { opacity: .8; }
 .panel { width: 300px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; align-self: flex-start; }
@@ -44,7 +44,7 @@ main { display: flex; gap: 16px; padding: 16px 20px; }
 .panel button { margin-top: 10px; background: var(--line); color: var(--text); border: 0; border-radius: 999px; padding: 6px 14px; font: inherit; cursor: pointer; }
 .tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 12px; max-width: 280px; }
 .tip b { display: block; }
-/* poses: motion only where it carries meaning, and never with reduced motion */
+/* poses: movimento só onde ele carrega sentido, e nunca com movimento reduzido */
 .pose-work .tool { animation: hammer 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 0% 100%; }
 .pose-wave .arm { animation: wave 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 0% 100%; }
 .pose-fail .halo { animation: blink 1.4s steps(2, start) infinite; }
@@ -57,7 +57,7 @@ main { display: flex; gap: 16px; padding: 16px 20px; }
   .pose-work .tool, .pose-wave .arm, .pose-fail .halo, .flash .halo { animation: none; }
   .flash .halo { stroke: #fff; stroke-width: 3; }
 }
-/* 3D (scene3d.js): the canvas fills the stage; labels are HTML projected over it */
+/* 3D (scene3d.js): o canvas ocupa o palco; os rótulos são HTML projetado sobre ele */
 .mode-link { color: var(--muted); }
 .stage { position: relative; flex: 1; min-height: 520px; height: calc(100vh - 120px); overflow: hidden; border-radius: 16px; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

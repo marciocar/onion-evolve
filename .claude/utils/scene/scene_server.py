@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
-"""scene_server.py: local, read-only viewer of a scene.v1 projection (SAC-1154).
+"""scene_server.py: visor local, só leitura, de uma projeção scene.v1 (SAC-1154).
 
-Usage:
-  python3 -I scene_server.py --scene <scene.yaml> [--tsv <pulse-latest.tsv>] [--port 4180]
-  python3 -I scene_server.py --demo [--port 4180]        (synthetic scene and snapshot from demo/)
+Uso:
+  python3 -I scene_server.py --scene <cena.yaml> [--tsv <pulse-latest.tsv>] [--port 4180]
+  python3 -I scene_server.py --demo [--port 4180]        (cena e retrato sintéticos de demo/)
 
-Guarantees (each one has a case in run_scene_selftests):
-  - binds 127.0.0.1 only (there is no option to change it);
-  - refuses a Host header that is not 127.0.0.1:<port> or localhost:<port> with 403 (DNS rebinding);
-  - accepts only GET and HEAD; every other method gets 405 and nothing is written anywhere;
-  - serves a fixed allowlist of files from viewer/, never a path taken from the URL;
-  - /api/state?rev=<rev> answers {"same": true} when nothing changed (conditional polling);
-  - every response carries the same security headers (CSP, nosniff, no-store), the stdlib errors included: a malformed
-    request line (400), a bad HTTP version (505), HTTP/0.9 (400), a URL or header too long (414, 431) answer short JSON.
+Garantias (cada uma tem um caso em run_scene_selftests):
+  - escuta só em 127.0.0.1 (não há opção para mudar);
+  - recusa com 403 um Host que não seja 127.0.0.1:<porta> ou localhost:<porta> (DNS rebinding);
+  - aceita só GET e HEAD; todo outro método recebe 405, e nada é escrito em lugar nenhum;
+  - serve uma lista fixa de arquivos de viewer/, nunca um caminho tirado da URL;
+  - /api/state?rev=<rev> responde {"same": true} quando nada mudou (polling condicional);
+  - /api/state sempre responde: se o adaptador falhar, o estado sai «unmeasured» com o motivo (KG-76), nunca a
+    conexão fechada sem resposta;
+  - toda resposta leva os mesmos cabeçalhos de segurança (CSP, nosniff, no-store), os erros da biblioteca inclusos:
+    linha de requisição malformada (400), versão HTTP ruim (505), HTTP/0.9 (400), URL ou cabeçalho longo demais
+    (414, 431) respondem um JSON curto;
+  - porta ocupada sai rc 2 com uma linha «NOT MEASURED», sem traceback (KG-76).
 
-Routes: / and /index.html (2D viewer), /3d (3D viewer, falls back to /?3d=no-webgl without WebGL), /scene.js,
-/scene3d.js, /scene.css, /api/scene (rooms, stations, states, actor titles), /api/state; any other path answers 404.
+Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /scene.js, /scene3d.js,
+/scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state; qualquer outro caminho dá 404.
 """
 import hashlib
 import http.server
@@ -26,6 +30,7 @@ import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True  # importar os vizinhos não cria __pycache__: nada é escrito (KG-76)
 import adapter_baton_pulse  # noqa: E402
 import scene_lint  # noqa: E402
 
@@ -43,7 +48,7 @@ CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 's
 
 
 def public_scene(scene):
-    """The part of the scene the browser needs: no bindings (they name repos and columns, not needed to draw)."""
+    """A parte da cena de que o navegador precisa: sem os bindings (eles nomeiam repos e colunas, e não servem ao desenho)."""
     return {
         "id": scene.get("id"), "title": scene.get("title"),
         "rooms": scene.get("rooms") or [],
@@ -60,11 +65,19 @@ def make_handler(scene, tsv_path, port):
     scene_json = json.dumps(public_scene(scene), ensure_ascii=False).encode("utf-8")
 
     def state_payload():
-        result, refusal = adapter_baton_pulse.resolve(scene, tsv_path)
+        try:
+            result, refusal = adapter_baton_pulse.resolve(scene, tsv_path)
+        except Exception as exc:  # noqa: BLE001
+            # Falha do adaptador não derruba a rota (KG-76): o .meta fora de UTF-8 levantava UnicodeDecodeError aqui e
+            # o socketserver fechava a conexão sem resposta. Hoje o adaptador trata esse caso; esta rede pega o próximo
+            # que ninguém previu, e o visor mostra «não medido» com o motivo em vez de ficar sem ponto ao vivo.
+            result, refusal = {"scene": scene.get("id"), "source": "baton-pulse", "status": "unmeasured",
+                               "reason": f"o adaptador falhou ao ler o retrato ({type(exc).__name__})",
+                               "rev": None, "at": None, "age_s": None, "attention": 0, "actors": []}, None
         if refusal:
             result = {"scene": scene.get("id"), "source": "baton-pulse", "status": "refused", "reason": refusal,
                       "rev": None, "at": None, "age_s": None, "attention": 0, "actors": []}
-        # the revision covers the snapshot bytes AND the verdict about them (a file that goes stale changes the rev)
+        # a revisão cobre os bytes do retrato E o veredito sobre eles (um arquivo que envelhece muda a rev)
         result["rev"] = hashlib.sha256(f"{result.get('rev')}|{result['status']}|{result.get('at')}".encode()).hexdigest()[:32]
         return result
 
@@ -72,14 +85,14 @@ def make_handler(scene, tsv_path, port):
         server_version = "onion-scene/1"
         sys_version = ""
 
-        def log_message(self, fmt, *args):  # quiet by default; the bench reads status codes, not logs
+        def log_message(self, fmt, *args):  # calado por padrão; a bancada lê os códigos de status, não o log
             if os.environ.get("ONION_SCENE_LOG"):
                 sys.stderr.write("scene-server: " + (fmt % args) + "\n")
 
         def parse_request(self):
             if not super().parse_request():
                 return False
-            if self.request_version == "HTTP/0.9":   # HTTP/0.9 has no headers, so the CSP could not travel: refused
+            if self.request_version == "HTTP/0.9":   # o HTTP/0.9 não tem cabeçalhos, o CSP não viajaria: recusado
                 self.send_error(400, "HTTP/0.9 is not served")
                 return False
             if self.command not in ("GET", "HEAD"):
@@ -91,15 +104,15 @@ def make_handler(scene, tsv_path, port):
             return True
 
         def send_error(self, code, message=None, explain=None):
-            # the stdlib errors (400 bad request line, 414, 431, 505) leave from parse_request and handle_one_request
-            # before _send and the Host check; they go out through _send too, so every response carries the CSP
-            # (protocol_version stays HTTP/1.0: one request per connection, so an unread body never desyncs the next one)
+            # os erros da biblioteca (400 de linha ruim, 414, 431, 505) saem do parse_request e do handle_one_request
+            # antes do _send e da checagem de Host; eles também saem pelo _send, e toda resposta leva o CSP
+            # (o protocol_version fica em HTTP/1.0: uma requisição por conexão, e um corpo não lido nunca desalinha a próxima)
             self.log_error("code %d, message %s", code, message)
             short = self.responses.get(code, ("error",))[0]
             self._send(code, json.dumps({"error": short}).encode("utf-8"), "application/json", extra={"Connection": "close"})
 
         def _send(self, code, body, ctype, extra=None):
-            if self.request_version == "HTTP/0.9":   # an HTTP/0.9 reply has no headers: answer in HTTP/1.0 so they go out
+            if self.request_version == "HTTP/0.9":   # a resposta HTTP/0.9 não tem cabeçalhos: responde em HTTP/1.0 para eles saírem
                 self.request_version = "HTTP/1.0"
             self.send_response(code)
             self.send_header("Content-Type", ctype)
@@ -111,8 +124,9 @@ def make_handler(scene, tsv_path, port):
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
-            # a 505 leaves parse_request before self.command is set: the method comes from the request line then,
-            # split on any whitespace like the library does (a tab or a leading blank still names HEAD); an empty line has none
+            # a 505 (e os 400 da primeira linha) saem do parse_request antes de o self.command existir: o método vem então
+            # da linha de requisição, partida em qualquer branco como a biblioteca faz (tab ou branco inicial ainda nomeiam
+            # o HEAD); a linha vazia não tem método
             words = (getattr(self, "requestline", "") or "").split(None, 1)
             method = self.command or (words[0] if words else "")
             if method != "HEAD":
@@ -177,8 +191,14 @@ def main(argv):
         print("scene-server: the scene has defects; fix them before serving", file=sys.stderr)
         return 1
     tsv = tsv or adapter_baton_pulse.default_tsv()
-    httpd = http.server.ThreadingHTTPServer((BIND, port), http.server.BaseHTTPRequestHandler)
-    # --port 0 lets the OS pick (the bench uses it); the Host allowlist must name the port actually bound
+    try:
+        httpd = http.server.ThreadingHTTPServer((BIND, port), http.server.BaseHTTPRequestHandler)
+    except OSError as exc:
+        # porta ocupada ou proibida: uma linha legível e rc 2 (não mediu), nunca o traceback (achado 6 do SAC-1154)
+        print(f"scene-server: NOT MEASURED: a porta {port} em {BIND} não abriu ({exc.strerror or type(exc).__name__}); "
+              "escolha outra com --port", file=sys.stderr)
+        return 2
+    # --port 0 deixa o sistema escolher (a bancada usa); a lista de Host tem de nomear a porta de fato aberta
     httpd.RequestHandlerClass = make_handler(scene, tsv, httpd.server_address[1])
     print(f"scene-server: http://{BIND}:{httpd.server_address[1]}/ (read only; snapshot {tsv})", flush=True)
     try:
