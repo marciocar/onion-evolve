@@ -114,7 +114,8 @@ The published tags are listed by `git ls-remote --tags https://github.com/marcio
   `kg_query.py`, `kg_vocab.py`, `kg_migrate.py`, and `kg_diff.py --from`) leave it out by default, and
   `--no-default-excludes` brings it back; a stamp at the root of what is read does not count, so reading the vendor
   folder itself reads its graphs. The store
-  (`kg_store.py`, and the MCP server over it) reads its own area, where no vendor lives, and does not apply the rule.
+  (`kg_store.py`) reads its own area and does not apply the rule; the MCP server over it (`kg_mcp.py`) does, since
+  4.79.0, with the same defaults and `--exclude` / `--no-default-excludes` as `kg_query.py`.
   A tool of your own that walks your graphs can follow the same rule with `kg_validate.find_vendor_dirs(root)` and
   `kg_validate.in_vendor(path, dirs)`, instead of a fixed `vendor/` path.
 - **Commit:** the vendor tool does not commit. In a PR of its own, you commit the whole directory with the stamp.
@@ -464,6 +465,25 @@ MUST without SHOULD debt are recorded by `python3 -I -B vendor/kg-ssot/tools/kg_
 the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
+
+From `kg-ssot-v4.78.0` to `kg-ssot-v4.79.0`, nothing changes for the gate, and **one behavior change comes in the
+reference MCP server** (`kg_mcp.py`): it leaves out the same paths as `kg_query.py --root`. By default `vendor/*`,
+`fixtures/*`, `*/fixtures/*`, `docs/materials/*` and every folder with the vendor stamp are invisible to `kg_list`,
+`kg_get`, `kg_query`, `kg_terms` and `kg_history` (`kg_get` of an excluded path answers "not found" and says the path
+is excluded), and `kg_write` / `kg_delete` there are refused. `--exclude GLOB` (repeatable) adds patterns, and
+`--no-default-excludes` drops the defaults and the stamp rule. **If you keep graphs of your own under `vendor/`,
+`fixtures/` or `docs/materials/` and serve them through the MCP server, add `--no-default-excludes`** to the server's
+command line (or to the client configuration that starts it). In the MCP Bundle (Claude Desktop), turn on the
+extension setting **Include vendor and fixtures** instead: the bundle does not take command-line options. `kg_validate`
+and the judgment of each write keep the whole store as the corpus, and `--max-graphs` still counts the excluded
+graphs. A second fix: `--read-only` no longer writes anything (with `--backend git` it used to add
+`.kg-store.lock` to `.git/info/exclude` and create that file at the root), and `--init` with `--read-only` has no
+effect. The contract (v4.37), its identity and the verdicts are the same, the gate prints no new notice, and there is
+no ratchet debt to accept. In the `gate` profile, `ADOPTING.md`, `spec/release.json`, `locale/` (the Portuguese
+messages of the server) and the table `spec/kg-contract-identities.json` (which gains the tag 4.79.0 on the 4.37
+identity) change, and the vendor brings no new file; in the full release, `tools/kg_mcp.py`, `tools/kg_store.py` and
+`packaging/mcpb/` change. Bring the release with
+`python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.79.0 --source https://github.com/marciocar/kg-ssot`.
 
 From `kg-ssot-v4.77.0` to `kg-ssot-v4.78.0`, nothing is required for the gate: the contract (v4.37), its identity and
 the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. What you gain is a

@@ -10,6 +10,48 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.79.0] - 2026-12-17
+
+Nenhuma mudança de contrato (segue v4.37) e nenhuma mudança de veredito do validador nem do gate. O servidor MCP de
+referência (`tools/kg_mcp.py`) deixa de fora os mesmos caminhos que o `kg_query.py --root`, e o `--read-only` não
+grava nada no armazém. Esta release declara `class: feature` com o escopo `kg_mcp --exclude --no-default-excludes`,
+`kg_mcp --read-only`, `kg_store open_store read_only` e `packaging mcpb include_vendor_and_fixtures`
+(`contract_changed: false`, `verdicts_changed: false`). A identidade do contrato não muda, e o gate não traz dívida
+de catraca para aceitar. **Uma mudança de comportamento para quem usa o servidor MCP:** se você guarda grafos seus sob
+`vendor/`, `fixtures/` ou `docs/materials/`, suba o servidor com `--no-default-excludes` (no MCP Bundle, ligue
+**Include vendor and fixtures**).
+
+### Alterado
+
+- **Mudança de comportamento no servidor MCP de referência (`tools/kg_mcp.py`): ele passa a deixar de fora os mesmos
+  caminhos que o `kg_query.py --root`.** O servidor recebe `--exclude GLOB` (repetível) e `--no-default-excludes`, com
+  os mesmos padrões (`vendor/*`, `fixtures/*`, `*/fixtures/*`, `docs/materials/*` e toda pasta com o carimbo do
+  vendor, `.kg-ssot-version`) e a mesma regra de casamento (`kg_query.file_kept`, fnmatch sobre o nome no armazém, com
+  `*` atravessando `/`). O grafo excluído é invisível para `kg_list`, `kg_get`, `kg_query`, `kg_terms` e `kg_history`:
+  `kg_get` e `kg_history` respondem "não encontrado", com a mensagem que diz que o caminho está excluído (a mesma,
+  exista o grafo ou não). `kg_write` e `kg_delete` num caminho excluído são recusados com esse motivo: o servidor não
+  grava onde não lê. O `kg_validate`, e o julgamento de cada gravação, seguem com o armazém inteiro como corpus, com os
+  excluídos: o filtro tira ruído da leitura, não muda o que o contrato julga. No perfil "atrás de proxy", o filtro vale
+  dentro de cada área, sobre o nome relativo a ela. Até a 4.78.0 o servidor listava tudo; no clone de um repositório
+  que vendoriza o kit, o `kg_list` devolvia as fixtures de conformidade do vendor ao lado dos grafos reais. **Se você
+  guarda grafos seus sob `vendor/`, `fixtures/` ou `docs/materials/`, suba o servidor com `--no-default-excludes`** (e,
+  se precisar, com os seus `--exclude`). No MCP Bundle (Claude Desktop e outros clientes), a mesma chave é a nova
+  opção do usuário **Include vendor and fixtures** (`include_vendor_and_fixtures`, desligada por padrão): o armazém que
+  guardou grafos sob `fixtures/` ou `vendor/` pelo bundle a liga nas configurações da extensão. O `--max-graphs` segue
+  contando todo grafo do armazém, os excluídos inclusive, porque limita o que o armazém guarda, não o que o servidor
+  mostra.
+
+### Corrigido
+
+- **O `kg_mcp.py --read-only` não grava nada.** Com `--backend git` (fora do `--serve-ref`), abrir o armazém
+  acrescentava a linha `.kg-store.lock` ao `.git/info/exclude` e criava o arquivo `.kg-store.lock` na raiz, mesmo com
+  `--read-only`. O armazém passa a receber `read_only` (`kg_store.open_store(..., read_only=True)`, nos três backends):
+  nada é criado, alterado ou apagado sob a raiz nem no `.git` dela, e `write`, `delete` e `write_many` são recusados.
+  O `--init` com `--read-only` também não cria nada: fica sem efeito, com aviso no stderr. Por isso, o
+  `--init --read-only` numa raiz que não existe deixa de subir (rc 2, a raiz não abre), a não ser com
+  `--store-optional`, que sobe só com `kg_validate` e `kg_schema_help` e diz o motivo ao modelo. O MCP Bundle com a
+  opção só de leitura deixa de criar a pasta do armazém.
+
 ## [4.78.0] - 2026-12-16
 
 Nenhuma mudança de contrato (segue v4.37) e nenhuma mudança de veredito de comando. O `tools/kg_change.py` viaja: o

@@ -21,7 +21,7 @@ Run this at the root of your repository, with Python 3.12 or later (the floor si
 ```bash
 # 1. bring in the release, by tag, from the public repository
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.78.0 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.79.0 --dest vendor/kg-ssot
 
 # 2. the dependencies in a venv, then the baseline (the gate only measures tracked files: git add first)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -222,8 +222,9 @@ was verified, and a `TRACES_TO` edge to the code or test that implements it. The
 - **In an MCP client, such as Claude Desktop:** since 4.9.0, the reference MCP server also ships as an MCP Bundle
   (`kg-ssot-<version>.mcpb`). It is attached to the tag's release in the public repository after the `kg-ssot`
   package of the same version is on PyPI, because the bundle installs the package from there. During install, the
-  client asks for the store directory and whether the server is read-only, and it installs the package with `uv` on
-  your machine. `uv` creates the environment inside the extension folder, locked by a `uv.lock` with the hash of
+  client asks for the store directory, whether the server is read-only, and whether to include the graphs under
+  `vendor/`, `fixtures/` and `docs/materials/` (off by default, the server's `--no-default-excludes`), and it
+  installs the package with `uv` on your machine. `uv` creates the environment inside the extension folder, locked by a `uv.lock` with the hash of
   every dependency. The bundle carries GitHub's provenance attestation
   (`gh attestation verify kg-ssot-<version>.mcpb --repo marciocar/kg-ssot`) and is listed in the official MCP
   Registry as `io.github.marciocar/kg-ssot`. The store is the versioned one: every write is recorded, and

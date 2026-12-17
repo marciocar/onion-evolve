@@ -28,7 +28,8 @@ def session(bundle, wheels, root, read_only, calls):
     env = dict(os.environ, UV_FIND_LINKS=str(wheels))
     manifest = json.loads((pathlib.Path(bundle) / "manifest.json").read_text(encoding="utf-8"))
     cfg = manifest["server"]["mcp_config"]
-    sub = {"${__dirname}": str(bundle), "${user_config.root}": str(root), "${user_config.read_only}": read_only}
+    sub = {"${__dirname}": str(bundle), "${user_config.root}": str(root), "${user_config.read_only}": read_only,
+           "${user_config.include_vendor_and_fixtures}": "false"}
     args = [sub.get(a, a) for a in cfg["args"]]
     p = subprocess.run([cfg["command"], *args], input="\n".join(json.dumps(m) for m in msgs) + "\n",
                        capture_output=True, text=True, encoding="utf-8", errors="replace", env=env,

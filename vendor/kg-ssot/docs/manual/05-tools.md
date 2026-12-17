@@ -383,7 +383,7 @@ every commit (a deleted graph is not a staged file, and the hook still has to ru
 
 ```yaml
 - repo: https://github.com/marciocar/kg-ssot
-  rev: kg-ssot-v4.78.0
+  rev: kg-ssot-v4.79.0
   hooks:
     - id: kg-gate-staged
 ```
@@ -1031,7 +1031,18 @@ Since 4.17.2, each tool announces the MCP annotations in `tools/list`: the read 
 hints for the client to ask for or skip confirmation; the store's gate still decides what gets written.
 
 Without `--root`, only `kg_validate` and `kg_schema_help` appear. With `--read-only`, `kg_write` and `kg_delete` drop
-out of the list.
+out of the list, and the store opens read-only: nothing is created, changed or removed under the root or its `.git`
+(not even the `.kg-store.lock` lock or its line in `.git/info/exclude`), and `--init` has no effect.
+
+The server leaves out the same paths as `kg_query.py --root`: by default `vendor/*`, `fixtures/*`, `*/fixtures/*`,
+`docs/materials/*` and every folder with the vendor stamp (`.kg-ssot-version`). `--exclude GLOB` (repeatable) adds
+patterns, matched with fnmatch on the name in the store (`*` crosses `/`), and `--no-default-excludes` drops the
+defaults and the stamp rule. An excluded graph is invisible to `kg_list`, `kg_get`, `kg_query`, `kg_terms` and
+`kg_history` (`kg_get` and `kg_history` answer "not found", saying the path is excluded), and `kg_write` and
+`kg_delete` on it are refused: the server does not write where it does not read. `kg_validate` and the judgment of
+each write still use the whole store as the corpus. In the behind-proxy profile the filter applies inside each area.
+Until 4.78.0 the server listed everything: if you keep graphs of your own under `vendor/` or `fixtures/`, pass
+`--no-default-excludes`.
 
 With `--store-optional`, a root that does not open (a file in place of the folder, a folder without permission) does
 not bring the server down. It starts with only `kg_validate` and `kg_schema_help` and tells the model why, in the
@@ -1060,7 +1071,8 @@ A client configuration over stdio, with a versioned store outside the repository
 | `--backend disk\|git\|versioned` | The kind of store (default `disk`) |
 | `--init` | Creates the root if it does not exist |
 | `--author "Name <email>"` | Who signs the writes |
-| `--read-only` | Removes `kg_write` and `kg_delete` |
+| `--read-only` | Removes `kg_write` and `kg_delete`; the store opens read-only and nothing under the root or its `.git` is written |
+| `--exclude GLOB` · `--no-default-excludes` | Paths left out of every read tool, added to the defaults of `kg_query.py` (`vendor/*`, `fixtures/*`, `*/fixtures/*`, `docs/materials/*`, the vendor stamp); writes there are refused. `--no-default-excludes` drops the defaults |
 | `--http PORT` · `--host H` · `--allow-remote` | HTTP instead of stdio; off the loopback, only with `--allow-remote`, which requires `--secret-env` or `--secret-file` |
 | `--secret-env VAR` · `--secret-header H` | The shared secret, read from the variable `VAR`, that each HTTP request carries in header `H` (default `X-Api-Key`), compared with hmac |
 | `--secret-file @FILE` | Instead of `--secret-env` (the two are exclusive): the shared secret read from a file, on one line, and read again when the file changes; the value never shows in output or errors (see *The secret from a file* below) |
@@ -1071,7 +1083,7 @@ A client configuration over stdio, with a versioned store outside the repository
 | `--verify-signers @FILE` | Only with `--serve-ref`, and required for a tag: the git `allowed_signers` file; the tag, or the tip commit of the branch, must carry a valid SSH signature, at startup and at every change of the ref |
 | `--serve-state DIR` | Only with a tag pattern of `--serve-ref`, and required with one: a directory outside the clone and outside `--root` that keeps the highest version already served (the version floor); a lower version is never served, also after a restart |
 | `--max-bytes N` | The maximum size of a graph (default 2,000,000) |
-| `--max-graphs N` | Graphs per store, or per area in the profile; past that, a new name is refused |
+| `--max-graphs N` | Graphs per store, or per area in the profile; past that, a new name is refused. The count includes the graphs the path filter leaves out |
 | `--max-concurrent N` | HTTP requests at the same time; past that, 503 |
 | `--store-optional` | A root that does not open does not bring the server down: it starts without a store and tells the model why |
 | `--gate-cmd CMD` · `--gate-timeout S` | An external gate after the contract, on every write and removal, also per area in the profile (see `kg_store.py`) |

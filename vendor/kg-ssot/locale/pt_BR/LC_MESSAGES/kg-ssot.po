@@ -999,8 +999,12 @@ msgid "with --identity-header, the authenticated identity signs: remove --author
 msgstr "com --identity-header, quem assina é a identidade autenticada: tire o --author"
 
 #: tools/kg_mcp.py
-msgid "without kg_write or kg_delete"
-msgstr "sem kg_write nem kg_delete"
+msgid "without kg_write or kg_delete; the store opens read-only and nothing is created, changed or removed under the root or its .git"
+msgstr "sem kg_write nem kg_delete; o armazém abre só de leitura, e nada é criado, alterado ou apagado sob a raiz nem no .git dela"
+
+#: tools/kg_mcp.py
+msgid "kg-ssot: --init has no effect with --read-only: a read-only server creates nothing"
+msgstr "kg-ssot: o --init não tem efeito com --read-only: o servidor só de leitura não cria nada"
 
 #: tools/kg_mcp.py tools/kg_query.py
 msgid "words the label contains, all of them, case-insensitive"
@@ -5296,6 +5300,14 @@ msgstr "as tags {a} e {b} têm a mesma versão: o padrão {ref} não escolhe"
 #: tools/kg_store.py
 msgid "this store serves the ref {ref}: it does not write"
 msgstr "este armazém serve a ref {ref}: ele não grava"
+
+#: tools/kg_store.py
+msgid "this store is read-only: it does not write"
+msgstr "este armazém é só de leitura: ele não grava"
+
+#: tools/kg_store.py
+msgid "a read-only store does not create anything: init does not go with read_only"
+msgstr "o armazém só de leitura não cria nada: init não combina com read_only"
 
 #: tools/kg_store.py
 msgid "{ref} does not point to a commit"
