@@ -75067,6 +75067,19 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
       bash "$1/engineer-cycle.sh" lint-pr --repo "${w}" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o} | 2º pai: $("${G[@]}" -C "${w}" rev-parse HEAD^2 2>&1)"
     [ "${rc}" = 0 ] && grep -q '^OK: docs/evolution/cycle/SAC-9.json' <<< "${o}"; }
   _eccase "no merge-ref do Actions o juiz mede a cabeça do PR" "        if p2.returncode == 0: return p2.stdout.strip()" "        pass" _ec_y15
+  # (y15b) SAC-592, revisão isolada: a cabeça do PR é um merge da main na branch, e o checkout é o da cabeça (GITHUB_SHA
+  # é outro commit, o merge-ref que o Actions não baixou). O juiz mede o HEAD: o PR de maquinaria sem carimbo é HARD.
+  # Sem conferir GITHUB_SHA, o 2º pai (a main) viraria a cabeça e o delta sairia vazio, rc 0 «fora de escopo».
+  _ec_y15b() { local w o rc n; n="$(date +%N)"; w="${sb}/ly15b${n}"; _ec_wt "${w}" "feat/y15b${n}" 2026-12-06T10:00:00Z .claude/validation/x.sh
+    "${G[@]}" -C "${w}" checkout -q --detach origin/main
+    printf 'b\n' > "${w}/.claude/validation/base-andou-b${n}.sh"; "${G[@]}" -C "${w}" add -A; "${G[@]}" -C "${w}" commit -qm "feat: a base anda"
+    "${G[@]}" -C "${w}" update-ref "refs/remotes/origin/b15b${n}" HEAD; "${G[@]}" -C "${w}" checkout -q "feat/y15b${n}"
+    "${G[@]}" -C "${w}" merge -q --no-ff -m "merge main" "refs/remotes/origin/b15b${n}" >/dev/null 2>&1
+    o="$(env -u CYCLE_BASE GITHUB_BASE_REF="b15b${n}" GITHUB_HEAD_REF="feat/y15b${n}" GITHUB_SHA=0000000000000000000000000000000000000001 \
+      GITHUB_REF=refs/pull/8/merge CYCLE_NOW=2026-12-20T12:00:00.000Z bash "$1/engineer-cycle.sh" lint-pr --repo "${w}" 2>&1)"; rc=$?
+    EC_WHY="rc=${rc} ${o} | 2º pai: $("${G[@]}" -C "${w}" rev-parse HEAD^2 2>&1)"
+    [ "${rc}" = 1 ] && grep -q '^HARD' <<< "${o}" && grep -q 'não traz carimbo' <<< "${o}"; }
+  _eccase "cabeça que é merge da main, fora do merge-ref, segue medida no HEAD" "if sha and sha == os.environ.get('GITHUB_SHA') and re.fullmatch" "if sha and re.fullmatch" _ec_y15b
   # (y16) SAC-592: o carimbo de card nativo do ClickUp é achado (o condutor o escreve; o juiz só via ABC-123)
   _ec_y16() { local w o rc n; n="$(date +%N)"; w="${sb}/ly16${n}"; _ec_wt "${w}" "feat/y16${n}" 2026-12-06T10:00:00Z .claude/validation/x.sh
     _ec_cycle "$1" "${w}" || return 1
