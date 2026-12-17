@@ -14,7 +14,8 @@
 #             LACUNA           o próximo turno não diz quando começou (linha com «-» no início), OU houve turno SEM LINHA
 #                              dentro do vazio: a sessão rodou o pulso ali (batida dela no histórico, ou a hora do pulso
 #                              do próximo turno cai dentro do vazio). Turno sem linha (gravação que falhou, guarda
-#                              desligada, hook sem python3) nunca vira parada; o turno sem linha E sem pulso fica invisível
+#                              desligada, hook sem python3) só vira LACUNA quando a sessão rodou o pulso nele; o turno
+#                              sem linha E sem pulso fica invisível, e o vazio em volta dele pode sair como parada
 #             CARGA_ALTA       alguma batida do histórico dentro do vazio, ou a carga da própria linha, ≥ --load-max (12)
 #             SEM_PROVA        alguma das medidas não foi medida: vagas, cards, agentes e colegas vêm do carimbo da linha
 #                              se ele tem até --pulse-max-h horas (2) no fim do turno; senão, da última batida da sessão
