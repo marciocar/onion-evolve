@@ -2,7 +2,8 @@
 branch: fix/kg-57-backup-hup-race
 pr: pendente
 date: 2026-12-17
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 6751d500fc89c6d6b07ad1720cd316275f16d9f4198fba6b06cbcf55a4778d55
+reviewed_code_sha256: ec8e4f773cf5434f7aa2239fabb4d25e7934d39032c6abb28f667a967fc86713
 reviewed_head: e4f6d3d9784671978147fc9468596c2f222228ed
 findings_total: 4
 findings_real: 4
