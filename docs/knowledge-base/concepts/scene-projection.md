@@ -1,6 +1,6 @@
 # Projeção em cena: os rituais e os agentes de um adotante vistos como um lugar
 
-> **Versão**: 1.2.0 | **Última atualização**: 2026-12-14 | **Categoria**: Conceitos
+> **Versão**: 1.3.0 | **Última atualização**: 2026-12-17 | **Categoria**: Conceitos
 > Uma **cena** é a projeção, só leitura, de um estado que o Onion já mede (o pulso da batuta, por
 > exemplo) num lugar com salas, estações e atores. O contrato é o **scene.v1**: a cena declara as
 > fontes, os estados e o mapa de classe medida para estado. O visor só desenha o que o adaptador
@@ -12,15 +12,15 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.2.0 |
+| **Versão** | 1.3.0 |
 | **Data de Criação** | 2026-12-12 |
-| **Última Atualização** | 2026-12-14 (fatia 2: o visor 3D, SAC-1211) |
+| **Última Atualização** | 2026-12-17 (fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
 | **Categoria** | Conceitos |
 | **Grafo** | `docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml` (decisão `D_CODETAVERN_VERDICT`, molde `P_MOLD_SCENE_V1_VISUAL`) |
-| **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211 |
+| **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174) |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
-| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 48 casos do 3D, de (p) a (u5), com 94 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um) |
+| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 48 casos do 3D, de (p) a (u5), com 94 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um; mais 15 casos da fatia 3, de (v1) a (v9), com 11 mutantes, e 5 códigos novos do lint nos casos (b) e (d)) |
 
 ---
 
@@ -33,12 +33,13 @@ Cinco padrões de valor, colhidos da referência e selados no grafo de dissecaç
    a lista «Sua vez» leem esse mesmo objeto. São duas formas: o 2D (SVG, em `/`) e o 3D (WebGL, em `/3d`),
    e a guarda do visor reprova o 3D que tira a aparência de outro lugar.
 2. **Linguagem corporal por estado.** Cada estado tem uma pose (`work`, `wave`, `rest`, `blocked`,
-   `pass`, `fail`, `away`), uma cor e um selo. A cor de estado nunca repete a cor de uma estação (o
-   lint reprova `state-color-reused-by-station`).
+   `pass`, `fail`, `away`), uma cor e um selo. A cor de estado nunca repete a cor de uma estação nem a
+   de outro estado (o lint reprova `state-color-reused-by-station` e `state-color-repeated`).
 3. **«Sua vez» primeiro.** O topo mostra quantos atores pedem a atenção de quem olha e quem são.
 4. **O ponto ao vivo nomeia a fonte atrasada.** Fica verde com o retrato fresco. Fica âmbar quando
    a fonte passou do `stale_after`, quando o retrato saiu degradado ou quando o servidor parou de
-   responder, e nos três casos diz qual fonte e por quê. Fica vermelho na recusa.
+   responder, e nos três casos diz qual fonte e por quê. Fica vermelho na recusa. O velho vence o
+   degradado: um retrato degradado que passa do `stale_after` sai «stale», com a degradação no motivo.
 5. **Degradação.** Com `prefers-reduced-motion` não há animação, e com a aba oculta o polling cai
    de 4 s para 30 s. O retrato ausente vira «não medido» em todo ator, nunca uma cena vazia.
 
@@ -47,9 +48,9 @@ Cinco padrões de valor, colhidos da referência e selados no grafo de dissecaç
 | Peça | O que faz | Retorno |
 |---|---|---|
 | `schema/scene.v1.schema.json` | a forma (fonte única) | — |
-| `scene_lint.py <cena>` | forma + regras nomeadas (`unknown-source`, `actor-without-binding`, `state-without-sentence`, `source-without-stale-after`, `state-color-reused-by-station`, `unknown-state`, `unknown-station`, `duplicate-id`) | 0 ok · 1 defeito · 2 não mediu |
-| `adapter_baton_pulse.py <cena> [--tsv F]` | lê o `pulse-latest.tsv` com o cabeçalho conferido contra o `SNAPSHOT_HEADER` do `baton-pulse.sh`; o degradado vem da linha `measure/sessions` do próprio TSV, e um `.meta` de outra rodada (`state_sha` diferente) é ignorado | 0 (medido, degradado, stale ou não medido, no JSON) · 1 recusa de cabeçalho · 2 não mediu |
-| `scene_server.py --scene <cena> \| --demo` | serve o visor em `127.0.0.1` (fixo), recusa Host fora do loopback (403) e todo método que não é GET/HEAD (405) | — |
+| `scene_lint.py <cena>` | chave YAML repetida (`duplicate-key`), forma (o `$` do pattern é o do JSON Schema: id com `\n` final reprova) + regras nomeadas (`unknown-source`, `actor-without-binding`, `state-without-sentence`, `source-without-stale-after`, `state-color-reused-by-station`, `state-color-repeated`, `unknown-state`, `unknown-station`, `duplicate-id`, `unknown-kind`, `empty-match`, `unknown-class`); flag desconhecida é uso errado | 0 ok · 1 defeito · 2 não mediu |
+| `adapter_baton_pulse.py <cena> [--tsv F]` | lê o `pulse-latest.tsv` com o cabeçalho conferido contra o `SNAPSHOT_HEADER` do `baton-pulse.sh`; sai degradado com a linha `measure/sessions` DEGRADED, com o `.meta` em rc=3, com o retrato truncado (sem a linha final `sha`) e com o `.meta` fora de UTF-8 (ignorado, a lacuna no motivo); um `.meta` de outra rodada (`state_sha` diferente) é ignorado | 0 (medido, degradado, stale ou não medido, no JSON) · 1 recusa de cabeçalho · 2 não mediu |
+| `scene_server.py --scene <cena> \| --demo` | serve o visor em `127.0.0.1` (fixo), recusa Host fora do loopback (403) e todo método que não é GET/HEAD (405); o `/api/state` sempre responde (falha do adaptador vira «não medido» com o motivo); porta ocupada sai rc 2 com «NOT MEASURED» | — · 2 porta que não abre |
 | `viewer/` | o 2D em SVG (`/`) e o 3D em WebGL (`/3d`) | — |
 | `scene_viewer_check.py [viewer/]` | guarda estática do visor: `external-url` (lê o valor inteiro entre aspas: nada que comece com esquema ou com `//`, `\\`, `/\` ou `\/` fora do loopback, também o valor sem aspas de atributo e de url(), nada de «//host» em src/href/(form)action/poster/data/background/ping/(image)srcset/url()/import, nada de CDN, e nenhum WebSocket/EventSource nos visores; no 3D quem barra é o `3d-own-state`), `3d-own-state` (o 3D só lê `/api/scene` e `/api/state` e tira a pose do `visual` do ator), `3d-no-fallback` (sem WebGL cai no 2D com `/?3d=no-webgl`, o shader falho com `/?3d=shader` e o contexto perdido com `/?3d=context-lost`; o 2D lê os três e avisa cada um com o seu texto; as âncoras contam sem comentário comum, com o limite do stripper declarado) | 0 ok · 1 defeito · 2 não mediu |
 
@@ -86,7 +87,17 @@ A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
 
 ## 🔒 Garantias e limites
 
-- **Só leitura:** nenhuma peça escreve, chama rede externa ou roda o pulso.
+- **Só leitura:** nenhuma peça escreve, chama rede externa ou roda o pulso. Isso inclui o `__pycache__`: o
+  servidor, o adaptador e o lint ligam o `sys.dont_write_bytecode` antes de importar o vizinho, e o caso (v8) mede
+  numa cópia limpa (até o KG-76, o import criava a pasta, e o caso (j) da própria bancada a criava no repo).
+- **O retrato ruim nunca derruba o visor (KG-76):** o `.meta` fora de UTF-8 levantava `UnicodeDecodeError` no
+  adaptador, e o `/api/state` fechava a conexão sem resposta. Hoje o `.meta` é lido em bytes; fora de UTF-8, é
+  ignorado e a lacuna sai no motivo (v1), e qualquer outra falha do adaptador vira «não medido» com o nome da exceção,
+  em 200 (v2). Os dois têm mutante.
+- **LIMITE das classes conferidas:** o `unknown-class` confere só o `map` de um binding `kind: session`, cujas classes
+  são a tupla `CLASSES` do `baton-pulse.sh`. As classes dos outros kinds são abertas (o `pr` sai `CI_<estado do CI>`,
+  o `agent` e o `piece` trazem a classe da fonte deles), e uma lista fixa aqui mentiria na primeira classe nova. O
+  `unknown-kind` confere todos os kinds, e o caso (v9) os compara com o `--tsv` do pulso.
 - **Sem dado de sessão no repo:** a demo é sintética (`demo-core`, `demo-hub`…). A cena pública
   (`/api/scene`) não leva o binding nem os nomes de repo.
 - **Sem URL externa no visor, e a barreira é o CSP:** o scene_server manda em toda resposta, `/3d` inclusa, o CSP

@@ -1,13 +1,13 @@
-// scene.js: the 2D (SVG) viewer of a scene.v1 projection (SAC-1154). Read only: it only GETs /api/scene and /api/state.
-// One state function feeds everything: the adapter resolves each actor to {state, sentence, attention, visual}, and the
-// figure, the tooltip, the side panel, the screen-reader label and the «Sua vez» list all read that same object.
+// scene.js: o visor 2D (SVG) de uma projeção scene.v1 (SAC-1154). Só leitura: faz só GET em /api/scene e /api/state.
+// Uma função de estado alimenta tudo: o adaptador resolve cada ator em {state, sentence, attention, visual}, e a
+// figura, a dica, o painel lateral, o rótulo do leitor de tela e a lista «Sua vez» leem esse mesmo objeto.
 (() => {
   'use strict';
   const NS = 'http://www.w3.org/2000/svg';
   const $ = id => document.getElementById(id);
   const RAMP = ['#F2A65A', '#F08A7E', '#EF6F9B', '#D46BD8', '#A77BF3', '#6E8CF7', '#4FB3E8', '#3CC7B5', '#5AD177'];
   const STW = 170, STH = 172, GAP = 14, ROOMH = 222, PAD = 20;
-  const LATE_MS = 60000;            // the server did not answer for a minute: the dot turns amber
+  const LATE_MS = 60000;            // o servidor não respondeu por um minuto: o ponto fica âmbar
   let scene = null, state = null, rev = '', lastOk = 0, timer = 0, focused = null;
   const prevState = new Map();
 
@@ -25,7 +25,7 @@
     return r.json();
   }
 
-  // ── layout: rooms are bands, stations are numbered tiles in order, actors stand inside their station ──
+  // ── leiaute: salas são faixas, estações são ladrilhos numerados em ordem, atores ficam dentro da estação ──
   function stationIndex() {
     const list = [];
     (scene.rooms || []).forEach((room, ri) => (room.stations || []).forEach((st, si) => list.push({ room, st, ri, si, key: `${room.id}/${st.id}` })));
@@ -47,7 +47,7 @@
         n += 1;
         const x = PAD + si * (STW + GAP), y = y0 + 24;
         const g = el('g', { class: 'station', 'data-key': `${room.id}/${st.id}`, 'data-num': String(n) }, svg);
-        // the station color is identity, not state: a tint plus a border, so the state colors are what stands out
+        // a cor da estação é identidade, não estado: uma tinta e uma borda, para que as cores de estado sejam o que salta
         const sc = st.color || RAMP[(n - 1) % RAMP.length];
         el('rect', { x, y, width: STW, height: STH, rx: 16, class: 'station-rect', fill: sc, 'fill-opacity': '.12', stroke: sc, 'stroke-opacity': '.85' }, g);
         el('text', { x: x + 12, y: y + 28, class: 'station-num' }, g).textContent = String(n).padStart(2, '0');
@@ -64,7 +64,7 @@
       const x = PAD + s.si * (STW + GAP), y = PAD + s.ri * ROOMH + 24;
       const here = byStation.get(s.key) || [];
       here.forEach((a, i) => {
-        // actors spread evenly across the tile, so the centered label never leaves it
+        // os atores se espalham por igual no ladrilho, e o rótulo centrado nunca sai dele
         const ax = x + (STW * (i + 1)) / (here.length + 1);
         const ag = el('g', { class: 'actor', tabindex: '0', role: 'button', 'data-actor': a.id,
           transform: `translate(${ax}, ${y + 96})` }, g);
@@ -78,8 +78,8 @@
     }
   }
 
-  // ── a figure per pose: work (bench, tool moving), wave (front, arm up), rest (head bowed), away (dashed),
-  //    blocked (stop mark), pass (check), fail (blinking ring). Color and badge come from the state. ──
+  // ── uma figura por pose: work (bancada, ferramenta mexendo), wave (de frente, braço erguido), rest (cabeça baixa),
+  //    away (tracejada), blocked (marca de parada), pass (visto), fail (anel piscando). Cor e selo vêm do estado. ──
   function drawActor(ag, a) {
     ag.replaceChildren();
     const v = a.visual || {}, pose = v.pose || 'away', color = v.color || '#5A5F66';
@@ -98,12 +98,12 @@
     if (pose === 'fail') el('text', { x: 14, y: -20, fill: '#ff453a', 'font-size': 16, 'font-weight': 700 }, ag).textContent = '!';
     if (v.badge === 'attention' || a.attention) el('rect', { x: -14, y: 8, width: 28, height: 8, rx: 4, fill: '#30d158' }, ag);
     el('text', { x: 0, y: 30, 'text-anchor': 'middle', class: 'actor-label' }, ag).textContent = a.title;
-    // the state in words, under the name: the same sentence the panel and the tooltip read (one state function)
+    // o estado em palavras, sob o nome: a mesma frase que o painel e a dica leem (uma função de estado)
     const st = el('text', { x: 0, y: 45, 'text-anchor': 'middle', class: 'actor-state', fill: color }, ag);
     wrap(a.sentence || '', 24, 2).forEach((line, i) => { const t = el('tspan', { x: 0, dy: i ? 13 : 0 }, st); t.textContent = line; });
   }
 
-  // word wrap for SVG text: at most `max` lines of about `width` characters, the last one with an ellipsis
+  // quebra de linha do texto SVG: no máximo `max` linhas de uns `width` caracteres, a última com reticências
   function wrap(text, width, max) {
     const lines = []; let cur = '';
     for (const w of text.split(/\s+/).filter(Boolean)) {
@@ -127,7 +127,7 @@
       }
       prevState.set(a.id, a.state);
     }
-    // «Sua vez»: the count and the list of actors whose state asks for attention
+    // «Sua vez»: a contagem e a lista dos atores cujo estado pede atenção
     const mine = (state.actors || []).filter(a => a.attention);
     $('yourmove').classList.toggle('has', mine.length > 0);
     $('yourmove-n').textContent = String(mine.length);
@@ -141,8 +141,8 @@
     if (!$('panel').hidden && $('panel').dataset.actor) openPanel($('panel').dataset.actor);
   }
 
-  // the live dot speaks only of the SOURCE (fresh, late, partial, refused, not measured): an actor in alarm says so
-  // itself, on the floor. Mixing both made a red dot next to an amber «late» sentence (seen in the browser).
+  // o ponto ao vivo fala só da FONTE (fresca, atrasada, parcial, recusada, não medida): o ator em alarme diz isso
+  // ele mesmo, no piso. Misturar os dois punha um ponto vermelho ao lado da frase âmbar «atrasada» (visto no navegador).
   function renderLive() {
     const live = $('live'), t = $('live-text');
     const src = Object.values((scene && scene.sources) || {})[0] || { title: 'fonte' };
@@ -154,9 +154,9 @@
     else if (cls === 'refused') text = `Recusado: ${state.reason}`;
     else text = `Não medido: ${state ? state.reason : 'sem resposta'}`;
     live.className = `live ${cls}`;
-    // old data must not look fresh: the figures fade while the dot is not green
+    // dado velho não pode parecer fresco: as figuras esmaecem enquanto o ponto não está verde
     $('floor').classList.toggle('old', cls !== 'measured');
-    // the «Sua vez» count is old too: it stays readable but stops looking like a fresh green call (seen in the browser, SAC-1211)
+    // a contagem da «Sua vez» também está velha: segue legível, mas deixa de parecer um chamado verde e fresco (visto no navegador, SAC-1211)
     $('yourmove').classList.toggle('old', cls !== 'measured');
     t.textContent = text;
   }
@@ -198,8 +198,8 @@
     else if (e.key === 'Escape') { closePanel(); $('movelist').hidden = true; $('yourmove').setAttribute('aria-expanded', 'false'); }
   });
   $('panel-close').addEventListener('click', closePanel);
-  // the 3D falls back here when the browser has no WebGL, the shader fails or the context is lost (scene3d.js): say
-  // which one instead of offering the link again
+  // o 3D cai aqui quando o navegador não tem WebGL, o shader falha ou o contexto se perde (scene3d.js): diga qual
+  // dos três, em vez de oferecer o link de novo
   const fell = new URLSearchParams(location.search).get('3d');
   const FELL_TEXT = {
     'no-webgl': '3D indisponível: este navegador não tem WebGL',
@@ -217,7 +217,7 @@
     const ul = $('movelist'), open = ul.hidden; ul.hidden = !open; $('yourmove').setAttribute('aria-expanded', String(open));
   });
 
-  // conditional polling: 4 s with the tab visible, 30 s hidden; the server answers {same:true} when nothing changed
+  // polling condicional: 4 s com a aba visível, 30 s oculta; o servidor responde {same:true} quando nada mudou
   async function poll() {
     try {
       const d = await getJSON('/api/state' + (rev ? `?rev=${encodeURIComponent(rev)}` : ''));

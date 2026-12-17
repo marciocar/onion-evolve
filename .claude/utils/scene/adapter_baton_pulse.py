@@ -1,26 +1,32 @@
 #!/usr/bin/env python3
-"""adapter_baton_pulse.py: reads the baton-pulse snapshot and resolves a scene.v1 into actor states (SAC-1154).
+"""adapter_baton_pulse.py: lê o retrato do baton-pulse e resolve uma scene.v1 em estados de ator (SAC-1154).
 
-Usage:
-  python3 -I adapter_baton_pulse.py <scene.yaml> [--tsv <pulse-latest.tsv>]
+Uso:
+  python3 -I adapter_baton_pulse.py <cena.yaml> [--tsv <pulse-latest.tsv>]
 
-Without --tsv the snapshot is ${BATON_STATE_DIR:-$XDG_STATE_HOME/onion/baton}/pulse-latest.tsv, the file that
-`.claude/validation/baton-pulse.sh --snapshot` writes (and `ops/baton-pulse-timer.sh` (core-only) schedules in the core).
-The `.meta` next to it (pulse-latest.meta) is read when present.
+Sem --tsv, o retrato é ${BATON_STATE_DIR:-$XDG_STATE_HOME/onion/baton}/pulse-latest.tsv, o arquivo que
+`.claude/validation/baton-pulse.sh --snapshot` grava (e que o `ops/baton-pulse-timer.sh` (core-only) agenda no core).
+O `.meta` ao lado (pulse-latest.meta) é lido quando existe.
 
-Output: one JSON object on stdout:
+Saída: um objeto JSON no stdout:
   {"scene": id, "source": "baton-pulse", "status": "measured" | "degraded" | "unmeasured" | "stale",
-   "rev": sha256 of the TSV or null, "at": ISO time of the snapshot or null, "age_s": int or null,
-   "reason": text when not measured, "attention": n,
+   "rev": sha256 do TSV ou null, "at": hora ISO do retrato ou null, "age_s": int ou null,
+   "reason": texto quando não está medido, "attention": n,
    "actors": [{"id", "title", "station", "state", "class", "sentence", "attention", "visual", "matches", "row"}]}
 
-Exit codes:
-  0  measured (also degraded or stale: the JSON says which, the viewer turns the live dot amber)
-  0  unmeasured when the snapshot file is missing: every actor gets state "unmeasured", never an empty scene
-  1  refused: the TSV header is not the contract header (the snapshot changed shape: never guess columns)
-  2  could not measure: usage, scene unreadable or invalid (run scene_lint.py), PyYAML missing
+Quando sai «degraded» (KG-76 e achados 2 e 5 do SAC-1154):
+  - o retrato está truncado: a última linha não é a `sha` com que o baton-pulse.sh fecha todo retrato;
+  - o .meta existe e não é UTF-8: é ignorado, e a hora vem do mtime do retrato (lacuna declarada, nunca exceção);
+  - o .meta diz rc=3, ou a linha measure/sessions do TSV diz DEGRADED.
+  O «stale» vence o «degraded»: passou do stale_after, sai «stale» e o motivo da degradação segue no texto.
 
-Read only: this adapter never writes, never runs baton-pulse.sh and never calls the network.
+Códigos de saída:
+  0  medido (também degradado ou stale: o JSON diz qual, e o visor põe o ponto ao vivo em âmbar)
+  0  não medido quando o retrato não existe: todo ator recebe o estado "unmeasured", nunca uma cena vazia
+  1  recusa: o cabeçalho do TSV não é o do contrato (o retrato mudou de forma: nunca adivinhar colunas)
+  2  não mediu: uso, cena ilegível ou inválida (rode o scene_lint.py), PyYAML ausente
+
+Só leitura: este adaptador nunca escreve (nem __pycache__), nunca roda o baton-pulse.sh e nunca usa a rede.
 """
 import datetime as _dt
 import hashlib
@@ -30,11 +36,20 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import scene_lint  # noqa: E402  (same folder; -I does not add it)
+sys.dont_write_bytecode = True  # importar o vizinho não cria __pycache__: a KB promete que nada é escrito (KG-76)
+import scene_lint  # noqa: E402  (mesma pasta; o -I não a põe no caminho)
 
-# The column header is the snapshot CONTRACT (baton-pulse.sh: SNAPSHOT_HEADER). If it changes there, it changes here
-# in the same PR; the bench (run_scene_selftests) compares both.
+# O cabeçalho de colunas é o CONTRATO do retrato (baton-pulse.sh: SNAPSHOT_HEADER). Se mudar lá, muda aqui no mesmo
+# PR; a bancada (run_scene_selftests) compara os dois.
 CONTRACT_HEADER = ["kind", "ref", "class", "repo", "idle_min", "queue", "source", "detail"]
+# Os valores da coluna `kind` que o --tsv do baton-pulse.sh emite, e as classes da linha `session` (a tupla CLASSES de
+# lá). O lint de cena usa os dois para recusar um binding que nunca casaria; a bancada (caso v3) os compara com o
+# baton-pulse.sh. As classes dos outros kinds são abertas (o `pr` sai CI_<estado do CI>): só a `session` é conferida.
+SNAPSHOT_KINDS = ("dispatch", "drain", "offload", "escalate", "session", "orphan_queue", "pr", "thread", "agent", "piece",
+                  "hygiene", "cycle", "signal", "alarm", "maestro", "load", "cpu", "proc_orphan", "tmp_acc", "config_dirs",
+                  "backlog", "agent_slots", "offer", "stale_beacons", "change", "gap", "warn", "measure", "sha")
+SESSION_CLASSES = ("ACTIVE", "IDLE_WITH_QUEUE", "IDLE_WITH_BACKLOG", "IDLE_NO_QUEUE", "PARKED", "UNREACHABLE", "PARK_UNMEASURED")
+META_NOT_UTF8 = object()  # sentinela: o .meta existe e não é UTF-8 (lacuna declarada, nunca exceção)
 UNMEASURED = {"sentence": "Não medido: sem retrato do pulso", "visual": {"pose": "away", "color": "#9AA0A8", "badge": "none"}}
 
 
@@ -45,19 +60,29 @@ def default_tsv():
 
 
 def read_meta(path):
-    meta = {}
+    """Lê o .meta (linhas chave=valor). None se não existe ou não se lê; META_NOT_UTF8 se os bytes não são UTF-8.
+
+    Antes do KG-76 o arquivo era aberto em modo texto e um byte fora de UTF-8 levantava UnicodeDecodeError, que não é
+    OSError: o adaptador caía e o /api/state parava de responder. Agora os bytes são lidos e decodificados aqui, e a
+    falha vira lacuna que o resolve() declara.
+    """
     try:
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                line = line.rstrip("\n")
-                if "=" in line:
-                    k, v = line.split("=", 1)
-                    meta[k.strip()] = v.strip()
-                elif "\t" in line:
-                    k, v = line.split("\t", 1)
-                    meta[k.strip()] = v.strip()
+        with open(path, "rb") as fh:
+            raw = fh.read()
     except OSError:
         return None
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return META_NOT_UTF8
+    meta = {}
+    for line in text.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            meta[k.strip()] = v.strip()
+        elif "\t" in line:
+            k, v = line.split("\t", 1)
+            meta[k.strip()] = v.strip()
     return meta
 
 
@@ -67,7 +92,7 @@ def _iso_mtime(path):
 
 
 def human_age(seconds):
-    """3 h 05 min, 20 min, 45 s: the live dot is read by a person, not by a parser."""
+    """3 h 05 min, 20 min, 45 s: o ponto ao vivo é lido por uma pessoa, não por um parser."""
     seconds = int(seconds)
     if seconds < 60:
         return f"{seconds} s"
@@ -92,7 +117,7 @@ def resolve(scene, tsv_path, now=None):
     except FileNotFoundError:
         result["status"] = "unmeasured"
         result["reason"] = "o retrato pulse-latest.tsv não existe: agende o baton-pulse --snapshot (veja a KB scene-projection)"
-    except OSError as exc:  # unreadable or vanished between runs: say so, never keep showing the last good state
+    except OSError as exc:  # ilegível ou sumiu entre duas rodadas: diga isso, nunca siga mostrando o último estado bom
         result["status"] = "unmeasured"
         result["reason"] = f"o retrato pulse-latest.tsv não pôde ser lido ({type(exc).__name__})"
     if raw is not None:
@@ -102,19 +127,29 @@ def resolve(scene, tsv_path, now=None):
         if header != CONTRACT_HEADER:
             return None, f"cabeçalho do retrato fora do contrato: lido {header!r}, esperado {CONTRACT_HEADER!r}"
         rows = [dict(zip(CONTRACT_HEADER, ln.split("\t"))) for ln in lines[1:] if ln.strip()]
+        degraded = []  # cada motivo de degradação, na ordem em que foi visto; o status sai «degraded» se houver algum
+        # O baton-pulse.sh fecha o retrato com a linha `sha` e recusa publicar saída sem ela (_why «saída parcial»).
+        # Retrato cuja última linha não é `sha` foi cortado no caminho: medido, mas incompleto (achado 2 do SAC-1154).
+        if not rows or rows[-1].get("kind") != "sha":
+            degraded.append("o retrato está truncado: falta a linha final sha, e parte das linhas pode ter se perdido")
         try:
             result["at"], mtime = _iso_mtime(tsv_path)
         except OSError:
             result["at"], mtime = None, now
         meta = read_meta(os.path.splitext(tsv_path)[0] + ".meta")
-        # The .meta and the .tsv are swapped by two renames, not one: a .meta from the previous round must not lend its
-        # time or its verdict to the new .tsv. baton-pulse.sh writes state_sha in the .meta and `sha\t<state>` as the
-        # TSV's last line; when both exist and differ, the .meta is ignored.
+        if meta is META_NOT_UTF8:
+            # lacuna declarada (KG-76): sem o .meta não há hora nem rc da rodada; a hora vem do mtime do retrato e o
+            # veredito, da linha measure do próprio TSV
+            meta = None
+            degraded.append("o pulse-latest.meta não é UTF-8 e foi ignorado: a hora vem do arquivo do retrato")
+        # O .meta e o .tsv trocam por dois rename, não um: um .meta da rodada anterior não pode emprestar a hora nem o
+        # veredito ao .tsv novo. O baton-pulse.sh grava state_sha no .meta e `sha\t<estado>` como última linha do TSV;
+        # quando os dois existem e diferem, o .meta é ignorado.
         tsv_sha = next((r.get("ref") for r in reversed(rows) if r.get("kind") == "sha"), None)
         if meta and meta.get("state_sha") and tsv_sha and meta["state_sha"] != tsv_sha:
             meta = None
         if meta:
-            # baton-pulse.sh writes key=value lines: at (ISO UTC, AAAA-MM-DDTHH:MM:SSZ), rc, sha, duration_s
+            # o baton-pulse.sh escreve linhas chave=valor: at (ISO UTC, AAAA-MM-DDTHH:MM:SSZ), rc, sha, duration_s
             if meta.get("at"):
                 try:
                     mtime = _dt.datetime.strptime(meta["at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=_dt.timezone.utc).timestamp()
@@ -122,17 +157,21 @@ def resolve(scene, tsv_path, now=None):
                 except ValueError:
                     pass
             if str(meta.get("rc", "0")) == "3":
-                result["status"] = "degraded"
-                result["reason"] = "o pulso gravou o retrato degradado (rc 3): parte das fontes não foi medida"
-        # the TSV's own machine line is the race-free verdict (the same one baton-pulse.sh uses to write rc=3)
+                degraded.append("o pulso gravou o retrato degradado (rc 3): parte das fontes não foi medida")
+        # a linha de máquina do próprio TSV é o veredito sem corrida (a mesma que o baton-pulse.sh usa para gravar rc=3)
         measure = next((r for r in rows if r.get("kind") == "measure" and r.get("ref") == "sessions"), None)
         if measure and measure.get("class") == "DEGRADED":
+            degraded.append("o pulso gravou o retrato degradado: as sessões não foram medidas")
+        if degraded:
             result["status"] = "degraded"
-            result["reason"] = "o pulso gravou o retrato degradado: as sessões não foram medidas"
+            result["reason"] = "; ".join(degraded)
         result["age_s"] = int(max(0, now - mtime))
-        if result["status"] == "measured" and isinstance(stale_after, int) and result["age_s"] > stale_after:
+        # O velho vence o degradado (achado 5 do SAC-1154): um retrato degradado de três horas não pode seguir
+        # «degradado» para sempre, porque o que ele diz já passou. O motivo da degradação fica no texto.
+        if result["status"] in ("measured", "degraded") and isinstance(stale_after, int) and result["age_s"] > stale_after:
+            was = f"; e já era degradado: {result['reason']}" if result["status"] == "degraded" else ""
             result["status"] = "stale"
-            result["reason"] = f"o retrato tem {human_age(result['age_s'])}, acima do limite de {human_age(stale_after)} da fonte"
+            result["reason"] = f"o retrato tem {human_age(result['age_s'])}, acima do limite de {human_age(stale_after)} da fonte{was}"
 
     for actor in scene.get("actors") or []:
         b = actor.get("binding") or {}

@@ -79784,7 +79784,7 @@ _family run_test_workers_selftests
 
 run_scene_selftests() {
   echo ""
-  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211)"
+  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76)"
   # selftest-covers: .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv .claude/utils/scene/scene_server.py .claude/utils/scene/viewer/index.html .claude/utils/scene/viewer/scene.js .claude/utils/scene/viewer/scene.css .claude/utils/scene/scene_viewer_check.py .claude/utils/scene/viewer/index3d.html .claude/utils/scene/viewer/scene3d.js
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out rc code
   if [ ! -f "${sc}/scene_lint.py" ]; then record_fail "scene" "SUT ausente: ${sc}/scene_lint.py"; return; fi
@@ -79807,13 +79807,20 @@ s = copy.deepcopy(base); s["states"]["idle"]["visual"]["pose"] = "dance"; w("sha
 s = copy.deepcopy(base); s["actors"].append(copy.deepcopy(s["actors"][0])); w("duplicate-id", s)
 s = copy.deepcopy(base); s["default_state"] = "ghost"; w("unknown-default", s)
 s = copy.deepcopy(base); s["states"] = [1]; w("wrong-type", s)
+# KG-76 (achado 3 do SAC-1154): kind que o pulso nunca emite, match vazio, classe fora das de sessão, cor de estado repetida, id com \n
+s = copy.deepcopy(base); s["actors"][0]["binding"]["kind"] = "sessao"; w("unknown-kind", s)
+s = copy.deepcopy(base); s["actors"][0]["binding"]["match"] = {}; w("empty-match", s)
+s = copy.deepcopy(base); s["actors"][0]["binding"]["map"]["ACTIV"] = "working"; w("unknown-class", s)
+s = copy.deepcopy(base); s["states"]["idle"]["visual"]["color"] = s["states"]["working"]["visual"]["color"]; w("state-color-repeated", s)
+s = copy.deepcopy(base); s["actors"][0]["id"] = "core\n"; w("id-newline", s)
+open(f"{out}/duplicate-key.yaml", "w", encoding="utf-8").write(open(sys.argv[1], encoding="utf-8").read() + "title: outro título\n")
 PY
   # (a) a cena da demo é válida (rc 0): sem isso todo caso negativo abaixo pode estar reprovando por outro motivo
   _sc_lint "${sc}/scene_lint.py" "${sc}/demo/scene.demo.yaml"
   if [ "${rc}" = "0" ]; then record_pass "scene: (a) a cena da demo passa no lint (rc 0)"
   else record_fail "scene: (a)" "demo reprovou: rc=${rc} $(_emit "${out}" | head -c 300)"; fi
   # (b) cada defeito nomeado reprova com o PRÓPRIO código (rc 1)
-  for code in unknown-source actor-without-binding state-without-sentence source-without-stale-after state-color-reused-by-station unknown-state unknown-station shape duplicate-id; do
+  for code in unknown-source actor-without-binding state-without-sentence source-without-stale-after state-color-reused-by-station unknown-state unknown-station shape duplicate-id unknown-kind empty-match unknown-class state-color-repeated duplicate-key; do
     _sc_lint "${sc}/scene_lint.py" "${sb}/${code}.yaml"
     if [ "${rc}" = "1" ] && grep -q "scene-lint: ${code} " <<< "${out}"; then record_pass "scene: (b) ${code} reprova com o próprio código (rc 1)"
     else record_fail "scene: (b) ${code}" "esperado rc 1 com o código, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
@@ -79841,10 +79848,12 @@ s=open(sys.argv[1],encoding="utf-8").read(); a="        errs.extend(rule_errors(
 if s.count(a)!=1: sys.exit(3)
 open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        pass"))' "${sc}/scene_lint.py" "${sb}/mut/scene_lint.py"; then
     local survived=""
-    for code in unknown-source actor-without-binding state-without-sentence source-without-stale-after state-color-reused-by-station unknown-state unknown-station duplicate-id; do
+    # o lint lê os kinds e as classes do adaptador (import tardio): a cópia do mutante precisa dele ao lado
+    cp "${sc}/adapter_baton_pulse.py" "${sb}/mut/"
+    for code in unknown-source actor-without-binding state-without-sentence source-without-stale-after state-color-reused-by-station unknown-state unknown-station duplicate-id unknown-kind empty-match unknown-class state-color-repeated; do
       _sc_lint "${sb}/mut/scene_lint.py" "${sb}/${code}.yaml"; [ "${rc}" = "0" ] || survived="${survived} ${code}(rc=${rc})"
     done
-    if [ -z "${survived}" ]; then record_pass "scene: (d) mutante sem as regras deixa passar os 8 defeitos: os casos (b) dependem da regra"
+    if [ -z "${survived}" ]; then record_pass "scene: (d) mutante sem as regras deixa passar os 12 defeitos: os casos (b) dependem da regra"
     else record_fail "scene: (d) mutante" "o mutante ainda reprova:${survived}"; fi
   else record_fail "scene: (d)" "âncora do mutante não casou 1 vez no scene_lint.py"; fi
   # ── adaptador baton-pulse (fase 2) ──
@@ -79876,7 +79885,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        pass"))' "${sc
   # (j) o cabeçalho do adaptador é O MESMO do contrato do baton-pulse.sh (SNAPSHOT_HEADER): mudou lá, muda aqui no mesmo PR
   local bp_h ad_h
   bp_h="$(sed -n "s/^SNAPSHOT_HEADER=\$'\\(.*\\)'\$/\\1/p" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" | sed 's/\\t/,/g')"
-  ad_h="$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a; print(",".join(a.CONTRACT_HEADER))' "${sc}" 2>/dev/null)"
+  ad_h="$(python3 -I -c 'import sys; sys.dont_write_bytecode=True; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a; print(",".join(a.CONTRACT_HEADER))' "${sc}" 2>/dev/null)"
   if [ -n "${bp_h}" ] && [ "${bp_h}" = "${ad_h}" ]; then record_pass "scene: (j) o cabeçalho do adaptador é o SNAPSHOT_HEADER do baton-pulse.sh"
   else record_fail "scene: (j)" "baton-pulse=«${bp_h}» adaptador=«${ad_h}»"; fi
   # (i2) ilegível: o retrato sem permissão de leitura sai «não medido» com a razão, nunca o último estado bom
@@ -80584,6 +80593,137 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
       else record_fail "scene: (s)" "real=«${la}» mutante=«${lm}»"; fi
     else record_fail "scene: (s)" "mutação não aplicada: BIND = \"127.0.0.1\" não casou 1 vez no scene_server.py"; fi
   fi
+  # ── KG-76 (fatia 3): o .meta fora de UTF-8, o retrato truncado, o degradado que envelhece, as regras novas do lint,
+  #    a flag desconhecida, a porta ocupada e o __pycache__ (achados 2 a 6 do SAC-1154 e o defeito do SAC-1225) ──
+  # (v1) .meta fora de UTF-8: o adaptador responde rc 0, «degraded», e declara a lacuna no motivo (antes: UnicodeDecodeError)
+  cp "${demo_tsv}" "${sb}/latin.tsv"; printf 'at=%s\nrc=0\nnota=retrato da m\xe1quina\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${sb}/latin.meta"
+  _sc_ad "${ad}" "${sb}/latin.tsv"; j="$(_sc_j 'd["status"]+"|"+str("não é UTF-8" in d["reason"])+"|"+str(len(d["actors"]))')"
+  if [ "${rc}" = "0" ] && [ "${j}" = "degraded|True|4" ] && ! grep -q Traceback <<< "${out}"; then record_pass "scene: (v1) .meta fora de UTF-8 sai degradado com a lacuna declarada, os 4 atores resolvidos (rc 0)"
+  else record_fail "scene: (v1)" "rc=${rc} lido=${j}: $(_emit "${out}" | head -c 300)"; fi
+  # (v1m) MUTANTE: sem a sentinela, o decode volta a levantar e o adaptador cai com traceback: o (v1) depende dela
+  rm -rf "${sb}/mututf"; mkdir -p "${sb}/mututf"; cp "${sc}/scene_lint.py" "${sb}/mututf/"; cp -r "${sc}/schema" "${sb}/mututf/"
+  if _scene3d_mutate "${ad}" "${sb}/mututf/adapter_baton_pulse.py" '    except UnicodeDecodeError:
+        return META_NOT_UTF8' '    except ZeroDivisionError:
+        return META_NOT_UTF8'; then
+    _sc_ad "${sb}/mututf/adapter_baton_pulse.py" "${sb}/latin.tsv"
+    if [ "${rc}" != "0" ] && grep -q UnicodeDecodeError <<< "${out}"; then record_pass "scene: (v1m) mutante sem a sentinela do .meta cai com UnicodeDecodeError (rc ${rc}): o (v1) depende dela"
+    else record_fail "scene: (v1m) mutante" "sobreviveu: rc=${rc} $(_emit "${out}" | head -c 200)"; fi
+  else record_fail "scene: (v1m)" "mutação não aplicada: o except UnicodeDecodeError não casou 1 vez no adapter_baton_pulse.py"; fi
+  # (v2) o /api/state sempre responde: o servidor real com o .meta fora de UTF-8 dá 200 «degraded»; o servidor real com o
+  #      adaptador mutante (que levanta) dá 200 «unmeasured» com o motivo; o MUTANTE do servidor sem a rede fica sem resposta
+  if command -v curl >/dev/null 2>&1; then
+    _sc_srv_tsv() {  # $1 = scene_server.py · $2 = retrato · URL em ${sb}/url
+      : > "${sb}/srv.log"; python3 -I "$1" --scene "${sc}/demo/scene.demo.yaml" --tsv "$2" --port 0 > "${sb}/srv.log" 2>&1 &
+      echo $! > "${sb}/pid"; local i=0; while [ "${i}" -lt 40 ] && ! grep -q 'http://127.0.0.1:' "${sb}/srv.log"; do sleep 0.25; i=$((i + 1)); done
+      { grep -o 'http://127.0.0.1:[0-9]*' "${sb}/srv.log" || true; } | head -1 > "${sb}/url"
+    }
+    local st_real st_net st_mut
+    _sc_srv_tsv "${sc}/scene_server.py" "${sb}/latin.tsv"; u="$(cat "${sb}/url")"
+    st_real="$(curl -s -m 5 -w ' %{http_code}' "${u}/api/state" 2>/dev/null | python3 -I -c 'import sys,json; b,c=sys.stdin.read().rsplit(" ",1); print(json.loads(b)["status"], c)' 2>/dev/null || true)"; _sc_srv_down
+    rm -rf "${sb}/mutnet"; mkdir -p "${sb}/mutnet"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_server.py" "${sb}/mutnet/"
+    cp "${sb}/mututf/adapter_baton_pulse.py" "${sb}/mutnet/" 2>/dev/null || true
+    _sc_srv_tsv "${sb}/mutnet/scene_server.py" "${sb}/latin.tsv"; u="$(cat "${sb}/url")"
+    st_net="$(curl -s -m 5 "${u}/api/state" 2>/dev/null | python3 -I -c 'import sys,json; d=json.load(sys.stdin); print(d["status"], "falhou" in d["reason"])' 2>/dev/null || true)"; _sc_srv_down
+    if [ "${st_real}" = "degraded 200" ] && [ "${st_net}" = "unmeasured True" ]; then record_pass "scene: (v2) /api/state responde com o .meta fora de UTF-8 (200 degraded) e com o adaptador que levanta (unmeasured com o motivo)"
+    else record_fail "scene: (v2)" "real=«${st_real}» adaptador-que-levanta=«${st_net}»"; fi
+    if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutnet/scene_server.py" '        except Exception as exc:  # noqa: BLE001' '        except ZeroDivisionError as exc:  # noqa: BLE001'; then
+      _sc_srv_tsv "${sb}/mutnet/scene_server.py" "${sb}/latin.tsv"; u="$(cat "${sb}/url")"
+      st_mut="$(_sc_code "${u}/api/state")"; _sc_srv_down
+      if [ -n "${u}" ] && [ "${st_mut}" != "200" ]; then record_pass "scene: (v2m) mutante do servidor sem a rede do /api/state fica sem resposta (${st_mut:-vazio}): o (v2) depende dela"
+      else record_fail "scene: (v2m) mutante" "o mutante ainda respondeu 200"; fi
+    else record_fail "scene: (v2m)" "mutação não aplicada: o except da rede não casou 1 vez no scene_server.py"; fi
+  else record_skip "scene: (v2) curl ausente, o /api/state com o .meta fora de UTF-8 não foi medido"; fi
+  # (v3) retrato truncado (sem a linha final sha) sai degradado; o MUTANTE sem a conferência o dá como medido
+  grep -v '^sha	' "${demo_tsv}" > "${sb}/trunc.tsv"; printf 'at=%s\nrc=0\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${sb}/trunc.meta"
+  cp "${demo_tsv}" "${sb}/whole.tsv"; cp "${sb}/trunc.meta" "${sb}/whole.meta"
+  local j_whole
+  _sc_ad "${ad}" "${sb}/whole.tsv"; j_whole="$(_sc_j 'd["status"]')"
+  _sc_ad "${ad}" "${sb}/trunc.tsv"; j="$(_sc_j 'd["status"]+"|"+str("truncado" in d["reason"])')"
+  if [ "${j_whole}" = "measured" ] && [ "${rc}" = "0" ] && [ "${j}" = "degraded|True" ]; then record_pass "scene: (v3) o retrato inteiro sai medido e o truncado (sem a linha sha) sai degradado"
+  else record_fail "scene: (v3)" "inteiro=${j_whole} truncado rc=${rc} lido=${j}"; fi
+  rm -rf "${sb}/muttr"; mkdir -p "${sb}/muttr"; cp "${sc}/scene_lint.py" "${sb}/muttr/"; cp -r "${sc}/schema" "${sb}/muttr/"
+  if _scene3d_mutate "${ad}" "${sb}/muttr/adapter_baton_pulse.py" '        if not rows or rows[-1].get("kind") != "sha":' '        if False:'; then
+    _sc_ad "${sb}/muttr/adapter_baton_pulse.py" "${sb}/trunc.tsv"; j="$(_sc_j 'd["status"]')"
+    if [ "${j}" = "measured" ]; then record_pass "scene: (v3m) mutante sem a conferência da linha sha dá o retrato truncado como medido: o (v3) depende dela"
+    else record_fail "scene: (v3m) mutante" "sobreviveu: status=${j}"; fi
+  else record_fail "scene: (v3m)" "mutação não aplicada: a conferência da linha sha não casou 1 vez no adapter_baton_pulse.py"; fi
+  # (v4) o degradado envelhece: rc=3 com hora de 2020 sai «stale» e o motivo da degradação segue no texto
+  cp "${demo_tsv}" "${sb}/olddeg.tsv"; printf 'at=2020-01-01T00:00:00Z\nrc=3\n' > "${sb}/olddeg.meta"
+  _sc_ad "${ad}" "${sb}/olddeg.tsv"; j="$(_sc_j 'd["status"]+"|"+str("já era degradado" in d["reason"])')"
+  if [ "${rc}" = "0" ] && [ "${j}" = "stale|True" ]; then record_pass "scene: (v4) retrato degradado acima do stale_after sai «stale», com a degradação no motivo"
+  else record_fail "scene: (v4)" "rc=${rc} lido=${j}"; fi
+  rm -rf "${sb}/mutold"; mkdir -p "${sb}/mutold"; cp "${sc}/scene_lint.py" "${sb}/mutold/"; cp -r "${sc}/schema" "${sb}/mutold/"
+  if _scene3d_mutate "${ad}" "${sb}/mutold/adapter_baton_pulse.py" 'if result["status"] in ("measured", "degraded") and' 'if result["status"] in ("measured",) and'; then
+    _sc_ad "${sb}/mutold/adapter_baton_pulse.py" "${sb}/olddeg.tsv"; j="$(_sc_j 'd["status"]')"
+    if [ "${j}" = "degraded" ]; then record_pass "scene: (v4m) mutante em que só o medido envelhece deixa o degradado velho «degraded» para sempre: o (v4) depende disso"
+    else record_fail "scene: (v4m) mutante" "sobreviveu: status=${j}"; fi
+  else record_fail "scene: (v4m)" "mutação não aplicada: a condição do stale não casou 1 vez no adapter_baton_pulse.py"; fi
+  # (v5) chave YAML repetida e id com \n: o arquivo tem defeito (rc 1), nunca «ok»; e o merge (<<) da demo segue válido (caso a)
+  _sc_lint "${sc}/scene_lint.py" "${sb}/id-newline.yaml"
+  if [ "${rc}" = "1" ] && grep -q 'scene-lint: shape \$.actors\[0\].id' <<< "${out}"; then record_pass "scene: (v5) id com \\n final reprova pela forma (o \$ do pattern é o do JSON Schema)"
+  else record_fail "scene: (v5) id" "rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  rm -rf "${sb}/mutlint"; mkdir -p "${sb}/mutlint"; cp "${sc}/adapter_baton_pulse.py" "${sb}/mutlint/"; cp -r "${sc}/schema" "${sb}/mutlint/"
+  if _scene3d_mutate "${sc}/scene_lint.py" "${sb}/mutlint/scene_lint.py" '            if key in seen:' '            if False:'; then
+    _sc_lint "${sb}/mutlint/scene_lint.py" "${sb}/duplicate-key.yaml"
+    if [ "${rc}" = "0" ]; then record_pass "scene: (v5m) mutante sem a conferência de chave repetida dá a cena como ok: o (b) duplicate-key depende dela"
+    else record_fail "scene: (v5m) mutante" "sobreviveu: rc=${rc}"; fi
+  else record_fail "scene: (v5m)" "mutação não aplicada: a conferência de chave repetida não casou 1 vez no scene_lint.py"; fi
+  if _scene3d_mutate "${sc}/scene_lint.py" "${sb}/mutlint/scene_lint.py" '        return pattern[:-1] + r"\Z"' '        return pattern'; then
+    _sc_lint "${sb}/mutlint/scene_lint.py" "${sb}/id-newline.yaml"
+    if [ "${rc}" = "0" ]; then record_pass "scene: (v5m2) mutante com o \$ do re do Python aceita o id com \\n: o (v5) depende do pattern ECMA"
+    else record_fail "scene: (v5m2) mutante" "sobreviveu: rc=${rc}"; fi
+  else record_fail "scene: (v5m2)" "mutação não aplicada: o _ecma_pattern não casou 1 vez no scene_lint.py"; fi
+  # (v6) flag desconhecida é uso errado (rc 2), nunca «ok»; o MUTANTE que aceita qualquer flag sai rc 0
+  _sc_lint_args() { if out="$(python3 -I "$@" 2>&1)"; then rc=0; else rc=$?; fi; }
+  _sc_lint_args "${sc}/scene_lint.py" "${sc}/demo/scene.demo.yaml" --jsno
+  local rc_flag="${rc}"
+  if _scene3d_mutate "${sc}/scene_lint.py" "${sb}/mutlint/scene_lint.py" 'if len(args) != 1 or any(f != "--json" for f in flags):' 'if len(args) != 1:'; then
+    _sc_lint_args "${sb}/mutlint/scene_lint.py" "${sc}/demo/scene.demo.yaml" --jsno
+    if [ "${rc_flag}" = "2" ] && [ "${rc}" = "0" ]; then record_pass "scene: (v6) flag desconhecida sai rc 2; o mutante que a ignora sai rc 0"
+    else record_fail "scene: (v6)" "real rc=${rc_flag}, mutante rc=${rc}"; fi
+  else record_fail "scene: (v6)" "mutação não aplicada: a conferência das flags não casou 1 vez no scene_lint.py"; fi
+  # (v7) porta ocupada: rc 2 com «NOT MEASURED» e sem traceback; o MUTANTE sem o except cai com traceback
+  if command -v curl >/dev/null 2>&1; then
+    local busy_port rc_busy out_busy
+    _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; busy_port="${u##*:}"
+    if [ -n "${busy_port}" ]; then
+      if out_busy="$(timeout 10 python3 -I "${sc}/scene_server.py" --demo --port "${busy_port}" 2>&1)"; then rc_busy=0; else rc_busy=$?; fi
+      rm -rf "${sb}/mutport"; mkdir -p "${sb}/mutport"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutport/"
+      if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutport/scene_server.py" '    except OSError as exc:
+        # porta ocupada' '    except ZeroDivisionError as exc:
+        # porta ocupada'; then
+        if out="$(timeout 10 python3 -I "${sb}/mutport/scene_server.py" --demo --port "${busy_port}" 2>&1)"; then rc=0; else rc=$?; fi
+        if [ "${rc_busy}" = "2" ] && grep -q 'NOT MEASURED' <<< "${out_busy}" && ! grep -q Traceback <<< "${out_busy}" && grep -q Traceback <<< "${out}"; then
+          record_pass "scene: (v7) porta ocupada sai rc 2 com NOT MEASURED, sem traceback; o mutante sem o except cai com traceback"
+        else record_fail "scene: (v7)" "real rc=${rc_busy} $(_emit "${out_busy}" | head -c 200) · mutante rc=${rc}"; fi
+      else record_fail "scene: (v7)" "mutação não aplicada: o except OSError da porta não casou 1 vez no scene_server.py"; fi
+    else record_fail "scene: (v7)" "o servidor que ocuparia a porta não subiu"; fi
+    _sc_srv_down
+  else record_skip "scene: (v7) curl ausente, a porta ocupada não foi medida"; fi
+  # (v8) nada é escrito: lint, adaptador e guarda numa cópia limpa não criam __pycache__; o MUTANTE sem o
+  #      dont_write_bytecode no adaptador cria (o import do scene_lint grava o .pyc)
+  rm -rf "${sb}/clean" "${sb}/mutpyc"; mkdir -p "${sb}/clean" "${sb}/mutpyc"
+  cp -r "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_viewer_check.py" "${sc}/schema" "${sc}/demo" "${sc}/viewer" "${sb}/clean/"
+  python3 -I "${sb}/clean/scene_lint.py" "${sb}/clean/demo/scene.demo.yaml" >/dev/null 2>&1 || true
+  python3 -I "${sb}/clean/adapter_baton_pulse.py" "${sb}/clean/demo/scene.demo.yaml" --tsv "${demo_tsv}" >/dev/null 2>&1 || true
+  python3 -I "${sb}/clean/scene_viewer_check.py" "${sb}/clean/viewer" >/dev/null 2>&1 || true
+  cp -r "${sc}/scene_lint.py" "${sc}/schema" "${sc}/demo" "${sb}/mutpyc/"
+  if _scene3d_mutate "${ad}" "${sb}/mutpyc/adapter_baton_pulse.py" 'sys.dont_write_bytecode = True  # importar o vizinho' 'sys.dont_write_bytecode = False  # importar o vizinho'; then
+    python3 -I "${sb}/mutpyc/adapter_baton_pulse.py" "${sb}/mutpyc/demo/scene.demo.yaml" --tsv "${demo_tsv}" >/dev/null 2>&1 || true
+    if [ ! -e "${sb}/clean/__pycache__" ] && [ -d "${sb}/mutpyc/__pycache__" ]; then record_pass "scene: (v8) lint, adaptador e guarda não criam __pycache__; o mutante sem o dont_write_bytecode cria"
+    else record_fail "scene: (v8)" "limpa com pycache=$([ -e "${sb}/clean/__pycache__" ] && echo sim || echo não) mutante com pycache=$([ -d "${sb}/mutpyc/__pycache__" ] && echo sim || echo não)"; fi
+  else record_fail "scene: (v8)" "mutação não aplicada: o dont_write_bytecode não casou 1 vez no adapter_baton_pulse.py"; fi
+  # (v9) os kinds e as classes de sessão do adaptador são os do baton-pulse.sh: mudou lá, muda aqui no mesmo PR (como o (j))
+  local bp_k ad_k bp_c ad_c
+  bp_k="$(python3 -I -c 'import re,sys
+s=open(sys.argv[1],encoding="utf-8").read(); a=s.index("if fmt == \x27--tsv\x27 or _tsv_out:"); b=s.index("print(f\x27sha\\t", a)
+blk=s[a:b+20]; k=set(re.findall(r"print\(f?\x27([a-z_]+)\\t", blk))|set(re.findall(r"for (?:x|v) in \(\x27([a-z_]+)\x27,", blk)); k.discard("kind")
+print(",".join(sorted(k)))' "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>/dev/null)"
+  ad_k="$(python3 -I -c 'import sys; sys.dont_write_bytecode=True; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a; print(",".join(sorted(a.SNAPSHOT_KINDS)))' "${sc}" 2>/dev/null)"
+  bp_c="$(sed -n "s/^CLASSES = (\(.*\))\$/\1/p" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" | tr -d "' ")"
+  ad_c="$(python3 -I -c 'import sys; sys.dont_write_bytecode=True; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a; print(",".join(a.SESSION_CLASSES))' "${sc}" 2>/dev/null)"
+  if [ -n "${bp_k}" ] && [ "${bp_k}" = "${ad_k}" ] && [ -n "${bp_c}" ] && [ "${bp_c}" = "${ad_c}" ]; then record_pass "scene: (v9) os kinds e as classes de sessão do adaptador são os do baton-pulse.sh"
+  else record_fail "scene: (v9)" "kinds pulso=«${bp_k}» adaptador=«${ad_k}» · classes pulso=«${bp_c}» adaptador=«${ad_c}»"; fi
   rm -rf "${sb}"
 }
 _family run_scene_selftests
