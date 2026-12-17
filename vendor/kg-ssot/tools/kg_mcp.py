@@ -55,8 +55,24 @@ inválida, e reabre quando volta a verificar. No perfil, vale para cada área ab
 (--secret-file @ARQ, no lugar de --secret-env): uma linha, relida quando o arquivo muda, e o valor nunca sai em
 mensagem.
 
+O filtro de caminhos (--exclude GLOB, repetível, e --no-default-excludes): os mesmos padrões e a mesma regra de
+arquivo do kg_query.py --root (kg_query.file_kept). Por padrão ficam de fora vendor/*, fixtures/*, */fixtures/* e
+docs/materials/*, e toda pasta com o carimbo do vendor (.kg-ssot-version); --exclude soma padrões (fnmatch sobre o
+nome no armazém, com * atravessando /), e --no-default-excludes tira os padrões e o carimbo, deixando só os --exclude
+dados. O grafo excluído é invisível para kg_list, kg_get, kg_query, kg_terms e kg_history: kg_get e kg_history dele
+respondem "não encontrado", com a mensagem que diz que o caminho está excluído (a mesma, exista o grafo ou não).
+kg_write e kg_delete num caminho excluído são recusados com esse motivo: o servidor não grava onde não lê. O
+kg_validate e o julgamento de cada gravação seguem contra o armazém inteiro (o corpus do gate do armazém), com os
+excluídos: o filtro tira ruído da leitura, não muda o que o contrato julga. No perfil "atrás de proxy", o filtro vale
+dentro de cada área, sobre o nome relativo a ela. Mudança de comportamento: antes o servidor listava tudo; quem guarda
+grafos sob vendor/ ou fixtures/ passa --no-default-excludes.
+
+O --read-only não grava nada: o armazém abre só de leitura (kg_store read_only), sem a trava .kg-store.lock e sem a
+linha dela no .git/info/exclude, e o --init com --read-only não cria a raiz (fica sem efeito, com aviso no stderr).
+
 Uso:
   kg_mcp.py --root DIR [--backend disk|git|versioned] [--init] [--author "Nome <email>"] [--read-only]
+            [--exclude GLOB]... [--no-default-excludes]
             [--serve-ref REF [--verify-signers @ARQ] [--serve-state DIR]]
             [--http PORTA [--host 127.0.0.1] [--allow-remote] [--secret-env VAR|--secret-file @ARQ [--secret-header H]]
                           [--identity-header H [--area-policy ARQUIVO [--area-policy-digest D]]] [--max-concurrent N]] [--max-bytes N]
@@ -825,6 +841,122 @@ class CeilingStore:
         return self._store.history(name)
 
 
+class PathFilter:
+    """O filtro de caminhos do servidor (--exclude, --no-default-excludes): os padrões e a regra de arquivo do
+    kg_query.py --root, sem reimplementar nada. defaults soma kg_query.DEFAULT_EXCLUDE e liga o carimbo do vendor."""
+
+    def __init__(self, exclude=(), defaults=True):
+        self.defaults = bool(defaults)
+        self.patterns = (kg_query.DEFAULT_EXCLUDE if self.defaults else ()) + tuple(exclude)
+
+    @property
+    def active(self):
+        return self.defaults or bool(self.patterns)
+
+
+class ExcludedStore:
+    """Um armazém visto pelo filtro de caminhos: o grafo excluído some de list, list_texts, read e history (NotFound
+    com o motivo), e write, delete e write_many nele são recusados (StoreError). O resto (o corpus do kg_validate, a
+    trava, o retrato da ref servida) vai direto ao armazém de baixo."""
+
+    def __init__(self, store, path_filter):
+        self._store, self._filter = store, path_filter
+        self._git_vendors = (None, ())  # (carimbo do .git/index, pastas): o ls-files só roda quando o índice muda
+
+    def __getattr__(self, attr):
+        return getattr(self._store, attr)
+
+    def _vendors(self, names):
+        """As pastas com o carimbo do vendor que contêm algum dos nomes, pela regra pública (kg_validate.vendor_dirs e
+        in_vendor): no GitStore, os carimbos rastreados (ou os da árvore da ref servida); no disco e no versionado, os
+        do disco. Sem os defaults, nenhuma. O custo não cresce com a árvore: no disco, só as pastas acima dos nomes são
+        conferidas (um lstat por pasta); no git, a lista dos rastreados fica em cache pelo carimbo do .git/index, e na
+        ref servida o retrato já está em memória."""
+        if not self._filter.defaults:
+            return ()
+        base = self._store
+        if getattr(base, "serve", None) is not None:
+            snap = base.served()
+            return kg_validate.vendor_dirs(snap[1]) if snap is not None else ()
+        if isinstance(base, kg_store.GitStore):
+            try:
+                st = os.stat(base.root / ".git" / "index")
+                stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
+            except OSError:
+                stamp = None
+            cached_stamp, dirs = self._git_vendors
+            if stamp is None or stamp != cached_stamp:
+                out = base._git("ls-files", "-z", check=False)
+                listed = out.stdout.decode("utf-8", "surrogateescape").split("\0") if out.returncode == 0 else []
+                dirs = kg_validate.vendor_dirs(n for n in listed if n)
+                self._git_vendors = (stamp, dirs)
+            return dirs
+        folders = {"/".join(n.split("/")[:k]) for n in names for k in range(1, n.count("/") + 1)}
+        stamps = [f"{d}/{kg_validate.VENDOR_STAMP}" for d in sorted(folders)
+                  if os.path.lexists(base.root / d / kg_validate.VENDOR_STAMP)]
+        return kg_validate.vendor_dirs(stamps)
+
+    def kept(self, name, vendors=None):
+        return kg_query.file_kept(name, self._filter.patterns, self._vendors([name]) if vendors is None else vendors)
+
+    @staticmethod
+    def _excluded(name):
+        return P_("{name} is excluded by this server's path filter (--exclude, or the default excludes: vendor/*, "
+                  "fixtures/*, */fixtures/*, docs/materials/* and the vendor stamp; the operator lifts the defaults "
+                  "with --no-default-excludes, or in the MCP Bundle with the setting Include vendor and fixtures)"
+                  ).format(name=name)
+
+    def _guard_read(self, name):
+        if isinstance(name, str):
+            kg_store.check_name(name)  # a forma do nome antes do filtro: nenhum lstat fora da raiz
+        if isinstance(name, str) and not self.kept(name):
+            raise kg_store.NotFound(self._excluded(name))
+
+    def _guard_write(self, name):
+        if isinstance(name, str):
+            kg_store.check_name(name)
+        if isinstance(name, str) and not self.kept(name):
+            raise kg_store.StoreError(self._excluded(name) + P_(": this server does not write where it does not read"))
+
+    def list(self):
+        names = self._store.list()
+        vendors = self._vendors(names)
+        return [n for n in names if self.kept(n, vendors)]
+
+    def list_texts(self):
+        items = self._store.list_texts()
+        vendors = self._vendors([n for n, _t in items])
+        return [(n, t) for n, t in items if self.kept(n, vendors)]
+
+    def read(self, name, ref=None):
+        self._guard_read(name)
+        return self._store.read(name, ref)
+
+    def history(self, name):
+        self._guard_read(name)
+        return self._store.history(name)
+
+    def write(self, name, *args, **kw):
+        self._guard_write(name)
+        return self._store.write(name, *args, **kw)
+
+    def delete(self, name, *args, **kw):
+        self._guard_write(name)
+        return self._store.delete(name, *args, **kw)
+
+    def write_many(self, changes, *args, **kw):
+        for c in changes or ():
+            self._guard_write(c[0] if isinstance(c, (list, tuple)) and c else None)
+        return self._store.write_many(changes, *args, **kw)
+
+
+def with_filter(store, path_filter):
+    """O armazém com o filtro de caminhos, ou o próprio quando não há filtro (--no-default-excludes sem --exclude)."""
+    if store is None or path_filter is None or not path_filter.active:
+        return store
+    return ExcludedStore(store, path_filter)
+
+
 class AreaView:
     """O armazém como uma identidade o lê sob --area-policy: a própria área, com os nomes de sempre, mais as áreas que
     ela pode ler, com o nome @<área>/<grafo>. Nome de área que o armazém recusa (@): não colide com grafo de ninguém, e
@@ -1005,13 +1137,14 @@ class Profile:
     das áreas abertas, protegido por trava, chaveado pela identidade e nunca 'a identidade atual'."""
 
     def __init__(self, identity_header, secret, secret_header, root, backend, read_only=False, root_error=None,
-                 gate=None, policy=None, serve=None):
+                 gate=None, policy=None, serve=None, path_filter=None):
         # secret: o texto, ou um SecretFile (--secret-file), lido a cada requisição
         self.identity_header, self.secret, self.secret_header = identity_header, secret, secret_header
         self.root, self.backend = pathlib.Path(root) if root is not None else None, backend
         self.read_only, self.root_error, self.gate = read_only, root_error, gate
         self.policy = policy
         self.serve = serve  # a ref servida (kg_store.ServeRef) em cada área aberta, ou None
+        self.path_filter = path_filter  # o filtro de caminhos (PathFilter), dentro de cada área, ou None
         self._areas = {}
         self._shared = {}
         self._lock = threading.Lock()
@@ -1026,9 +1159,13 @@ class Profile:
         return hmac.compare_digest((given or "").encode("utf-8"), secret.encode("utf-8"))
 
     def open_area(self, path, init=False, gate=None):
-        """O armazém de uma área, com a ref servida quando há uma."""
+        """O armazém de uma área, com a ref servida quando há uma, só de leitura com --read-only (nada se grava na
+        área, nem a trava) e com o filtro de caminhos."""
         extra = {"serve": self.serve} if self.serve is not None else {}
-        return kg_store.open_store(self.backend, path, init=init, gate=gate, **extra)
+        if self.read_only:
+            extra["read_only"] = True
+            init = False
+        return with_filter(kg_store.open_store(self.backend, path, init=init, gate=gate, **extra), self.path_filter)
 
     def context(self, identity, need_store=True):
         """O contexto de uma requisição autenticada. need_store=False (initialize, ping) não abre nem cria a área; e,
@@ -1253,7 +1390,7 @@ class Server:
                 walk(s._own)
                 for reader in s._readers.values():
                     walk(reader)
-            elif isinstance(s, CeilingStore):
+            elif isinstance(s, (CeilingStore, ExcludedStore)):
                 walk(s._store)
             elif getattr(s, "serve", None) is not None:
                 out.append(s)
@@ -1803,7 +1940,13 @@ def main(argv=None):
     ap.add_argument("--backend", choices=sorted(kg_store.BACKENDS), default="disk")
     ap.add_argument("--init", action="store_true")
     ap.add_argument("--author", help=_("who signs the writes, as 'Name <email>'"))
-    ap.add_argument("--read-only", action="store_true", help=_("without kg_write or kg_delete"))
+    ap.add_argument("--read-only", action="store_true",
+                    help=_("without kg_write or kg_delete; the store opens read-only and nothing is created, changed or "
+                           "removed under the root or its .git"))
+    ap.add_argument("--exclude", action="append", default=[], metavar="GLOB",
+                    help=_("with --root, paths to leave out (repeatable), added to the defaults: ")
+                    + ", ".join(kg_query.DEFAULT_EXCLUDE))
+    ap.add_argument("--no-default-excludes", action="store_true", help=_("with --root, also read the vendor and the fixtures"))
     ap.add_argument("--http", type=int, metavar=_("PORT"), help=_("serves HTTP instead of stdio"))
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--allow-remote", action="store_true",
@@ -1958,14 +2101,19 @@ def main(argv=None):
             kg_store.install_term_handler()  # um SIGTERM do cliente MCP mata os gates antes de o servidor sair
     except kg_store.StoreError as exc:
         return broken(str(exc))
+    if args.init and args.read_only:  # o --read-only vence: nada se cria (o MCPB e configs antigas passam os dois)
+        print(_("kg-ssot: --init has no effect with --read-only: a read-only server creates nothing"), file=sys.stderr)
+        args.init = False
+    path_filter = PathFilter(args.exclude, not args.no_default_excludes)
     store = store_error = None
     if args.root is not None and not args.identity_header:  # no perfil, a raiz guarda as áreas, uma por identidade
         # --root "" é raiz vazia, recusada pelo armazém, não "sem armazém" calado
         try:
             # com --store-optional o erro vai ao modelo (protocolo, em inglês); sem ele, à pessoa (na língua do ambiente)
             with kg_i18n.machine() if args.store_optional and serve is None else contextlib.nullcontext():
-                store = kg_store.open_store(args.backend, args.root, init=args.init, gate=gate,
-                                            **({"serve": serve} if serve is not None else {}))
+                store = with_filter(kg_store.open_store(
+                    args.backend, args.root, init=args.init, gate=gate, **({"serve": serve} if serve is not None else {}),
+                    **({"read_only": True} if args.read_only else {})), path_filter)
         except (kg_store.StoreError, OSError, ValueError, RuntimeError) as exc:  # sem permissão, NUL, laço de link
             if serve is not None:  # a ref que não verifica nunca sobe, nem com --store-optional
                 return broken(_("--serve-ref: {error}").format(error=exc))
@@ -2005,7 +2153,8 @@ def main(argv=None):
                 print(_("kg-ssot: {error}; the server starts with only kg_validate and kg_schema_help").format(
                     error=root_error), file=sys.stderr)
         profile = Profile(args.identity_header, secret, args.secret_header, root, args.backend,
-                          read_only=args.read_only, root_error=root_error, gate=gate, policy=policy, serve=serve)
+                          read_only=args.read_only, root_error=root_error, gate=gate, policy=policy, serve=serve,
+                          path_filter=path_filter)
         if serve is not None and root is not None and policy is not None:
             # na partida, cada área compartilhada que já existe tem de servir a ref: a que não serve não deixa subir
             for area in policy.shared_areas():

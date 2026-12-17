@@ -7,6 +7,8 @@ Biblioteca primeiro, CLI por cima. Três armazéns com a mesma interface (read, 
                         com serve=ServeRef(ref, signers), só de leitura: a árvore do commit de uma ref (branch que o
                         HEAD contém, ou tag SSH assinada), nunca a árvore de trabalho, relida quando a ref muda;
   VersionedStore(root)  a cabeça em disco mais um registro de eventos e as versões em `.kg-store/`, sem git.
+Os três aceitam read_only=True: o armazém só lê e nunca cria, altera ou apaga nada na raiz nem no .git (nem a trava
+`.kg-store.lock`, nem a linha dela no .git/info/exclude); gravar, remover e init são recusados (StoreError).
 
 O gate (o que nenhum dos três pula):
   - write() julga o candidato pelo contrato (kg_validate.judge) com a ponta externa conferida contra o próprio
@@ -431,8 +433,13 @@ class DiskStore:
     """A cabeça em disco. history() é vazio: este armazém não guarda versão anterior."""
     backend = "disk"
 
-    def __init__(self, root, schema=None, init=False, gate=None):
+    def __init__(self, root, schema=None, init=False, gate=None, read_only=False):
         self.gate = gate  # o gate externo (CommandGate ou um chamável (name, text, op) -> (doc, erro)), depois do contrato
+        # read_only: nada se cria, altera ou apaga na raiz nem no .git; a trava (o único arquivo que uma leitura poderia
+        # criar) é recusada, e com ela write, delete e write_many
+        self.read_only = bool(read_only)
+        if self.read_only and init:
+            raise StoreError(_("a read-only store does not create anything: init does not go with read_only"))
         if PATH_MODE not in ("posix", "win"):
             raise StoreError(_("the store requires POSIX (os.open with dir_fd and O_NOFOLLOW) or Windows"))
         self._posix = PATH_MODE == "posix"
@@ -701,6 +708,8 @@ class DiskStore:
             self._write_head(name, previous)
 
     def _lock(self):
+        if self.read_only:
+            raise StoreError(_("this store is read-only: it does not write"))
         if not self._posix:
             try:
                 fd = self._win_open(self.root / LOCK, os.O_RDWR | os.O_CREAT, exists=False)
@@ -1491,8 +1500,8 @@ class GitStore(DiskStore):
     backend = "git"
 
     def __init__(self, root, schema=None, init=False, committer=("kg-store", "kg-store@localhost"), gate=None,
-                 serve=None):
-        super().__init__(root, schema, init, gate)
+                 serve=None, read_only=False):
+        super().__init__(root, schema, init, gate, read_only)
         self.committer = committer
         # serve (ServeRef): o armazém serve só o conteúdo de uma ref, só de leitura; None é a árvore de trabalho
         self.serve = serve
@@ -1513,6 +1522,8 @@ class GitStore(DiskStore):
             self._snap, self._blobs, self._closed_reason = None, {}, None
             self._serve_stamp = self._ref_stamp()
             self._snap = self._snapshot(serve.resolve(self))
+            return
+        if self.read_only:  # só leitura: o .git/info/exclude fica como está (sem a trava, não há o que esconder)
             return
         exclude = git / "info" / "exclude"  # a trava do armazém não é conteúdo: fica fora do status
         try:
@@ -1564,6 +1575,8 @@ class GitStore(DiskStore):
         if not setup:
             env.update({"GIT_DIR": str(self.root / ".git"), "GIT_WORK_TREE": str(self.root)})
         served = getattr(self, "serve", None) is not None
+        if getattr(self, "read_only", False):  # nem o refresh oportunista do índice (o git status o regravaria)
+            env["GIT_OPTIONAL_LOCKS"] = "0"
         if served:  # o objeto substituído (git replace) e o enxerto não trocam o conteúdo depois da verificação
             # e o clone parcial não busca o objeto que falta (o lazy fetch rodaria o uploadpack da config do clone)
             env.update({"GIT_NO_REPLACE_OBJECTS": "1", "GIT_GRAFT_FILE": os.devnull, "GIT_OPTIONAL_LOCKS": "0",

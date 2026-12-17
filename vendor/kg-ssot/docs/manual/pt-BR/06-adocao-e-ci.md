@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/06-adoption-and-ci.md sha256:5e69353d28bd1397 -->
+<!-- translation-of: docs/manual/06-adoption-and-ci.md sha256:4990e605188352c2 -->
 # 6. Adoção e CI
 
 [English](../06-adoption-and-ci.md) | **Português (Brasil)**
@@ -24,7 +24,7 @@ Rode isto na raiz do seu repositório, com Python 3.12 ou mais (o piso desde a 4
 ```bash
 # 1. trazer a release, por tag, do repositório público
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.78.0 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.79.0 --dest vendor/kg-ssot
 
 # 2. as dependências num venv, e a linha de base (o gate só mede arquivo rastreado: git add antes)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -228,8 +228,9 @@ que foi conferida e uma aresta `TRACES_TO` até o código ou o teste que a imple
 - **Num cliente de MCP, como o Claude Desktop:** desde a 4.9.0, o servidor MCP de referência também sai como MCP
   Bundle (`kg-ssot-<versão>.mcpb`). Ele é anexado à release da tag no repositório público depois que o pacote
   `kg-ssot` da mesma versão sai no PyPI, porque o bundle instala o pacote de lá. Na instalação, o cliente pergunta o
-  diretório do armazém e se o servidor fica só leitura, e instala o pacote pelo `uv` na sua máquina. O `uv` cria o
-  ambiente dentro da pasta da extensão, travado por um `uv.lock` com o hash de cada dependência. O bundle traz a
+  diretório do armazém, se o servidor fica só leitura e se inclui os grafos sob `vendor/`, `fixtures/` e
+  `docs/materials/` (desligado por padrão; é o `--no-default-excludes` do servidor), e instala o pacote pelo `uv`
+  na sua máquina. O `uv` cria o ambiente dentro da pasta da extensão, travado por um `uv.lock` com o hash de cada dependência. O bundle traz a
   atestação de proveniência do GitHub
   (`gh attestation verify kg-ssot-<versão>.mcpb --repo marciocar/kg-ssot`) e aparece no MCP Registry oficial como
   `io.github.marciocar/kg-ssot`. O armazém é o versionado: cada gravação fica registrada, e o `kg_history` a mostra.

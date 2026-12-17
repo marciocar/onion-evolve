@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:1fe892ce63390934 -->
+<!-- translation-of: docs/manual/05-tools.md sha256:bb9fd54101673c29 -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -386,7 +386,7 @@ commit (um grafo apagado não é arquivo staged, e o hook ainda tem de rodar), s
 
 ```yaml
 - repo: https://github.com/marciocar/kg-ssot
-  rev: kg-ssot-v4.78.0
+  rev: kg-ssot-v4.79.0
   hooks:
     - id: kg-gate-staged
 ```
@@ -1018,7 +1018,18 @@ Desde a 4.17.2, cada ferramenta anuncia no `tools/list` as anotações do MCP: a
 pedir ou dispensar a confirmação; o gate do armazém segue decidindo o que é gravado.
 
 Sem `--root`, só `kg_validate` e `kg_schema_help` aparecem. Com `--read-only`, `kg_write` e `kg_delete` somem da
-lista.
+lista, e o armazém abre só de leitura: nada é criado, alterado ou apagado sob a raiz nem no `.git` dela (nem a trava
+`.kg-store.lock`, nem a linha dela no `.git/info/exclude`), e o `--init` fica sem efeito.
+
+O servidor deixa de fora os mesmos caminhos que o `kg_query.py --root`: por padrão, `vendor/*`, `fixtures/*`,
+`*/fixtures/*`, `docs/materials/*` e toda pasta com o carimbo do vendor (`.kg-ssot-version`). O `--exclude GLOB`
+(repetível) soma padrões, casados por fnmatch sobre o nome no armazém (`*` atravessa `/`), e o
+`--no-default-excludes` tira os padrões e a regra do carimbo. O grafo excluído é invisível para `kg_list`, `kg_get`,
+`kg_query`, `kg_terms` e `kg_history` (`kg_get` e `kg_history` respondem "não encontrado", dizendo que o caminho está
+excluído), e `kg_write` e `kg_delete` nele são recusados: o servidor não grava onde não lê. O `kg_validate` e o
+julgamento de cada gravação seguem com o armazém inteiro como corpus. No perfil "atrás de proxy", o filtro vale dentro
+de cada área. Até a 4.78.0 o servidor listava tudo: se você guarda grafos seus sob `vendor/` ou `fixtures/`, passe
+`--no-default-excludes`.
 
 Com `--store-optional`, uma raiz que não abre (um arquivo no lugar da pasta, uma pasta sem permissão) não derruba o
 servidor. Ele sobe só com `kg_validate` e `kg_schema_help` e diz o motivo ao modelo, nas instruções, na descrição das
@@ -1046,7 +1057,8 @@ Uma configuração de cliente por stdio, com um armazém versionado fora do repo
 | `--backend disk\|git\|versioned` | O tipo de armazém (default `disk`) |
 | `--init` | Cria a raiz se não existir |
 | `--author "Name <email>"` | Quem assina as gravações |
-| `--read-only` | Tira `kg_write` e `kg_delete` |
+| `--read-only` | Tira `kg_write` e `kg_delete`; o armazém abre só de leitura e nada sob a raiz nem no `.git` dela é gravado |
+| `--exclude GLOB` · `--no-default-excludes` | Caminhos fora de toda ferramenta de leitura, somados aos padrões do `kg_query.py` (`vendor/*`, `fixtures/*`, `*/fixtures/*`, `docs/materials/*`, o carimbo do vendor); gravar ali é recusado. O `--no-default-excludes` tira os padrões |
 | `--http PORT` · `--host H` · `--allow-remote` | HTTP no lugar do stdio; fora do loopback, só com `--allow-remote`, que exige `--secret-env` ou `--secret-file` |
 | `--secret-env VAR` · `--secret-header H` | O segredo compartilhado, lido da variável `VAR`, que cada requisição HTTP traz no header `H` (padrão `X-Api-Key`), comparado por hmac |
 | `--secret-file @ARQ` | No lugar de `--secret-env` (as duas se excluem): o segredo compartilhado lido de um arquivo, numa linha, e relido quando o arquivo muda; o valor nunca aparece na saída nem nos erros (veja *O segredo de arquivo* abaixo) |
@@ -1057,7 +1069,7 @@ Uma configuração de cliente por stdio, com um armazém versionado fora do repo
 | `--verify-signers @ARQ` | Só com `--serve-ref`, e obrigatório para tag: o arquivo `allowed_signers` do git; a tag, ou o commit da ponta da branch, tem de ter assinatura SSH válida, na partida e a cada troca da ref |
 | `--serve-state DIR` | Só com um padrão de tag do `--serve-ref`, e obrigatório com ele: um diretório fora do clone e fora de `--root` que guarda a maior versão já servida (o piso de versão); uma versão menor nunca é servida, também depois de reiniciar |
 | `--max-bytes N` | O tamanho máximo de um grafo (default 2.000.000) |
-| `--max-graphs N` | Grafos por armazém, ou por área no perfil; além disso, um nome novo é recusado |
+| `--max-graphs N` | Grafos por armazém, ou por área no perfil; além disso, um nome novo é recusado. A conta inclui os grafos que o filtro de caminhos deixa de fora |
 | `--max-concurrent N` | Requisições HTTP ao mesmo tempo; além disso, 503 |
 | `--store-optional` | Uma raiz que não abre não derruba o servidor: ele sobe sem armazém e diz o motivo ao modelo |
 | `--gate-cmd CMD` · `--gate-timeout S` | Um gate externo depois do contrato, em toda gravação e remoção, também por área no perfil (veja o `kg_store.py`) |

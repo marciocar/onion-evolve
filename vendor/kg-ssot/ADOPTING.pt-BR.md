@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:43f7bbbda9af0044 -->
+<!-- translation-of: ADOPTING.md sha256:f162422f4ec86655 -->
 
 # Adotar o contrato KG-SSOT
 
@@ -118,7 +118,8 @@ As tags publicadas estão em `git ls-remote --tags https://github.com/marciocar/
   (`kg_gate.py`, `kg_query.py`, `kg_vocab.py`, `kg_migrate.py` e `kg_diff.py --from`) a deixam de fora por padrão, e o
   `--no-default-excludes` a traz de volta; o carimbo na raiz do que se lê não conta, e ler a própria pasta do vendor
   lê os grafos dela. O
-  armazém (`kg_store.py`, e o servidor MCP por cima dele) lê a área dele, onde não mora vendor, e não aplica a regra. Uma ferramenta sua que percorre os seus grafos pode seguir a mesma regra com
+  armazém (`kg_store.py`) lê a área dele e não aplica a regra; o servidor MCP por cima dele (`kg_mcp.py`) aplica,
+  desde a 4.79.0, com os mesmos padrões e o mesmo `--exclude` / `--no-default-excludes` do `kg_query.py`. Uma ferramenta sua que percorre os seus grafos pode seguir a mesma regra com
   `kg_validate.find_vendor_dirs(raiz)` e `kg_validate.in_vendor(caminho, pastas)`, no lugar de um caminho fixo
   `vendor/`.
 - **Commit:** o vendor não commita. Num PR próprio, o adotante commita o diretório inteiro com o carimbo.
@@ -466,6 +467,25 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.78.0` para a `kg-ssot-v4.79.0`, nada muda para o gate, e **entra uma mudança de comportamento no
+servidor MCP de referência** (`kg_mcp.py`): ele deixa de fora os mesmos caminhos que o `kg_query.py --root`. Por
+padrão, `vendor/*`, `fixtures/*`, `*/fixtures/*`, `docs/materials/*` e toda pasta com o carimbo do vendor ficam
+invisíveis para `kg_list`, `kg_get`, `kg_query`, `kg_terms` e `kg_history` (o `kg_get` de um caminho excluído
+responde "não encontrado" e diz que o caminho está excluído), e `kg_write` / `kg_delete` ali são recusados. O
+`--exclude GLOB` (repetível) soma padrões, e o `--no-default-excludes` tira os padrões e a regra do carimbo. **Se você
+guarda grafos seus sob `vendor/`, `fixtures/` ou `docs/materials/` e os serve pelo servidor MCP, acrescente
+`--no-default-excludes`** à linha de comando do servidor (ou à configuração do cliente que o sobe). No MCP Bundle (Claude Desktop), ligue
+a opção da extensão **Include vendor and fixtures**: o bundle não recebe opções de linha de comando. O `kg_validate` e
+o julgamento de cada gravação seguem com o armazém inteiro como corpus, e o `--max-graphs` segue contando os grafos
+excluídos. Uma segunda correção: o `--read-only` deixa de
+gravar qualquer coisa (com `--backend git`, ele acrescentava `.kg-store.lock` ao `.git/info/exclude` e criava esse
+arquivo na raiz), e o `--init` com `--read-only` fica sem efeito. O contrato (v4.37), a identidade dele e os vereditos
+são os mesmos, o gate não imprime aviso novo, e não há dívida de catraca para aceitar. No perfil `gate`, mudam o
+`ADOPTING.md`, o `spec/release.json`, o `locale/` (as mensagens em português do servidor) e a tabela
+`spec/kg-contract-identities.json` (que ganha a tag 4.79.0 na identidade 4.37), e o vendor não traz arquivo novo; na
+release completa, mudam o `tools/kg_mcp.py`, o `tools/kg_store.py` e o `packaging/mcpb/`. Traga a release com
+`python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.79.0 --source https://github.com/marciocar/kg-ssot`.
 
 Da `kg-ssot-v4.77.0` para a `kg-ssot-v4.78.0`, nada é obrigatório para o gate: o contrato (v4.37), a identidade dele e
 os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida de catraca para aceitar. O que você ganha é

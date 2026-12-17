@@ -10,6 +10,48 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.79.0] - 2026-12-17
+
+No contract change (it stays v4.37) and no verdict change for the validator or the gate. The reference MCP server
+(`tools/kg_mcp.py`) leaves out the same paths as `kg_query.py --root`, and `--read-only` writes nothing under the
+store. This release declares `class: feature` with the scope `kg_mcp --exclude --no-default-excludes`,
+`kg_mcp --read-only`, `kg_store open_store read_only` and `packaging mcpb include_vendor_and_fixtures`
+(`contract_changed: false`, `verdicts_changed: false`). The contract identity does not change, and the gate brings no
+ratchet debt to accept. **One behavior change for MCP server users:** if you keep graphs of your own under `vendor/`,
+`fixtures/` or `docs/materials/`, start the server with `--no-default-excludes` (in the MCP Bundle, turn on
+**Include vendor and fixtures**).
+
+### Changed
+
+- **Behavior change in the reference MCP server (`tools/kg_mcp.py`): it now leaves out the same paths as
+  `kg_query.py --root`.** The server takes `--exclude GLOB` (repeatable) and `--no-default-excludes`, with the same
+  defaults (`vendor/*`, `fixtures/*`, `*/fixtures/*`, `docs/materials/*`, and every folder with the vendor stamp
+  `.kg-ssot-version`) and the same matching rule (`kg_query.file_kept`, fnmatch on the name in the store, `*` crosses
+  `/`). An excluded graph is invisible to `kg_list`, `kg_get`, `kg_query`, `kg_terms` and `kg_history`: `kg_get` and
+  `kg_history` answer "not found" with a message that says the path is excluded (the same whether the graph exists or
+  not). `kg_write` and `kg_delete` on an excluded path are refused with that reason: the server does not write where
+  it does not read. `kg_validate`, and the judgment of every write, still use the whole store as the corpus, excluded
+  graphs included: the filter removes noise from reading, it does not change what the contract judges. In the
+  behind-proxy profile the filter applies inside each area, on the name relative to it. Until 4.78.0 the server listed
+  everything; on a clone of a repository that vendors the kit, `kg_list` returned the vendor's conformance fixtures
+  next to the real graphs. **If you keep graphs of your own under `vendor/`, `fixtures/` or `docs/materials/`, start
+  the server with `--no-default-excludes`** (and, if needed, your own `--exclude`). In the MCP Bundle (Claude Desktop
+  and other clients), the same switch is the new user setting **Include vendor and fixtures**
+  (`include_vendor_and_fixtures`, off by default): a store that kept graphs under `fixtures/` or `vendor/` through the
+  bundle turns it on in the extension settings. `--max-graphs` still counts every graph in the store, excluded ones
+  included, because it limits what the store holds, not what the server shows.
+
+### Fixed
+
+- **`kg_mcp.py --read-only` writes nothing.** With `--backend git` (outside `--serve-ref`), opening the store added the
+  line `.kg-store.lock` to `.git/info/exclude` and created the file `.kg-store.lock` at the root, even with
+  `--read-only`. The store now takes `read_only` (`kg_store.open_store(..., read_only=True)`, in the three backends):
+  nothing is created, changed or removed under the root or its `.git`, and `write`, `delete` and `write_many` are
+  refused. `--init` with `--read-only` creates nothing either: it has no effect, with a notice on stderr. So
+  `--init --read-only` on a root that does not exist no longer starts (rc 2, the root does not open), unless
+  `--store-optional` is given, which starts with only `kg_validate` and `kg_schema_help` and tells the model why. The
+  MCP Bundle with the read-only setting no longer creates the store folder.
+
 ## [4.78.0] - 2026-12-16
 
 No contract change (it stays v4.37) and no verdict change for any command. `tools/kg_change.py` ships: the change

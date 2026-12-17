@@ -33,7 +33,9 @@
         "--root",
         "${user_config.root}",
         "--read-only",
-        "${user_config.read_only}"
+        "${user_config.read_only}",
+        "--include-vendor-and-fixtures",
+        "${user_config.include_vendor_and_fixtures}"
       ]
     }
   },
@@ -109,6 +111,13 @@
       "type": "boolean",
       "title": "Read only",
       "description": "No kg_write or kg_delete: the model only validates and reads.",
+      "required": false,
+      "default": false
+    },
+    "include_vendor_and_fixtures": {
+      "type": "boolean",
+      "title": "Include vendor and fixtures",
+      "description": "Also list, read and write graphs under vendor/, fixtures/, */fixtures/ and docs/materials/, and in folders stamped as the KG-SSOT vendor. Off by default: these paths are left out. Turn it on if you keep graphs of your own there.",
       "required": false,
       "default": false
     }
