@@ -90,7 +90,7 @@
 #   DRENAR           (SAC-1293, 2026-12-15) linha de ação exigida com CARGA ALTA e FILA PARADA juntas. Medido em 15/12: das
 #                    ~11Z às ~14:20Z a carga ficou entre 20 e 31, a cabeça da fila de PRs ficou horas com «FALTA carga» e o
 #                    /loop não emitiu ação. Carga alta: a sequência contínua de batidas ≥ BATON_DRAIN_LOAD (padrão 15) no
-#                    histórico <estado>/load-history.tsv (epoch, load1, cpu_total, cpu_steal; as últimas 200, atômico, 0600;
+#                    histórico <estado>/load-history.tsv (epoch, load1, cpu_total, cpu_steal e, desde o SAC-1344, as 6 medidas da batida; 14 dias, atômico, 0600;
 #                    linha torta, byte inválido ou load não finito vira uma lacuna), terminando na atual e cobrindo
 #                    ≥ BATON_DRAIN_MIN_S (300 s). Cada buraco da sequência ≤ BATON_DRAIN_GAP_S (1200 s); buraco maior a
 #                    quebra. LIMITE DA CORRIDA: duas sessões gravando o histórico ao mesmo tempo podem perder uma linha (a
