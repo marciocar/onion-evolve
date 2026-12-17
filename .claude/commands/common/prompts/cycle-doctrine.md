@@ -39,6 +39,9 @@ forma do código do `clickup.py` (`name`, `status.status`, comentários `text`/`
 `custom_id`/`id`); a bancada prova os comentários e o status, não o título nem a subtarefa. A primeira
 condução real num ClickUp é a medição que falta.
 Duas execuções no mesmo card não correm juntas: há trava por card.
+A worktree gravada no `begin` segue a regra da entrega (KG-72): `begin <CARD> --worktree DIR` num ciclo que
+ainda não passou do pre-pr a troca (DIR existe e é a raiz de uma worktree do mesmo repo, senão rc 1), comenta
+«worktree trocada: A → B» no card e mantém as etapas aceitas; depois do pre-pr recusa e nomeia `rewind <CARD> pre-pr`.
 
 ## 2. O caminho leve é declarado e medido
 
