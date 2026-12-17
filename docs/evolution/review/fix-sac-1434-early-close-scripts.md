@@ -2,7 +2,7 @@
 branch: fix/sac-1434-early-close-scripts
 pr: pendente
 date: 2026-12-17
-reviewed_diff_sha256: 26434198520bf30581205ddf428dfa262fea07e1d44f5e0345d7701abea27a9f
+reviewed_diff_sha256: fe31a23636e933f19e18e32bae0383fd5e97ad75622f76e356e4da0487e0279f
 reviewed_code_sha256: 6c990957b54dbae702e7c1240fce5993ee5f4fb4f8367d9d10b613cdfc4b7269
 reviewed_head: 2b5d6e16e
 findings_total: 6
