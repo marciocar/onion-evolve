@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1637 itens abertos** em 203 grafo(s) com aberto (de 264 no escopo) · 192 grupo(s), agrupados por `owner:` (88 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1628 itens abertos** em 203 grafo(s) com aberto (de 265 no escopo) · 192 grupo(s), agrupados por `owner:` (85 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -546,7 +546,7 @@
 | 3.0 | `C_SUPERACAO_20261125_RELAY_SHUTDOWN_NOTION_MAIL_AGENTS` | second-brain-company-brain-2026-11 | O Relay.app encerrou (free 15/08/2026, pagas 14/09/2026; equipe foi ao Chrome do Google). O Notion Mail não foi absorção: a Not |
 | 3.0 | `C_SUPERACAO_20261125_STANFORD_HCP_USER_GOVERNED_NOT_EMPLOYER` | second-brain-company-brain-2026-11 | Stanford DEL (03/2026): contexto pessoal é camada governada pelo usuário, compartilhável por papel, consentimento e finalidade; |
 
-## memory-mechanisms-2026-11 — 68 item(ns)
+## memory-mechanisms-2026-11 — 63 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -598,12 +598,7 @@
 | 4.2 | `A_CURE_ORCHESTRATION_BY_PULSE` | memory-mechanisms-2026-11 | Cura parcial: o /meta:baton pergunta a cada sessão viva quando chamado; não cobre a batida que ninguém chama (houve lembrete em |
 | 4.2 | `A_CURE_RESEARCH_BY_SKILL` | memory-mechanisms-2026-11 | Cura parcial: a skill onion-research injeta o corpus quando ativa; não cobre a opinião dada sem pesquisa, que voltou em 08/11 e  |
 | 4.2 | `A_SUBAGENT_BG_WAIT_HOOK` | memory-mechanisms-2026-11 | Cura parcial: o hook pretooluse-subagent-background-wait.sh pega a espera de fundo do subagente, mas não a do colega de time. |
-| 4.2 | `Q_MECH_AGENT_OPERATION` | memory-mechanisms-2026-11 | Operação de agentes, do tmux e da carga da VPS (scratchpad, painéis, fechar quem terminou, reinício, copiar e colar, órfão p |
-| 4.2 | `Q_MECH_BENCH_HARNESS_LESSONS` | memory-mechanisms-2026-11 | Lições de bancada e harness (runner espelhado, locale, fixture, mutante, pipefail, ugrep, contagem): qual lint ou família as co |
-| 4.2 | `Q_MECH_GIT_PR_MECHANICS` | memory-mechanisms-2026-11 | Lições de mecânica de git e PR (empilhado, rebase, sync, worktree, smoke, fila): qual guarda ou motor as faz valer sozinho? |
-| 4.2 | `Q_MECH_TM_HYGIENE` | memory-mechanisms-2026-11 | Higiene do task manager e do mapa (card no Linear, buscar antes, teto de abertos, nó por card, prazo, decisão mapeada): qual mec |
 | 4.0 | `Q_MECH_ANSWER_BEFORE_ACTING` | memory-mechanisms-2026-11 | Qual mecanismo pega a pergunta do maestro respondida com trabalho? E a tática tirada do núcleo pela curadoria, a decisão dele p |
-| 4.0 | `Q_MECH_BATON_PULLS_BY_PRIORITY` | memory-mechanisms-2026-11 | Tática tirada do núcleo pela curadoria: com vaga de carga, a batuta puxa o próximo card por prioridade e encadeamento. O despac |
 | 4.0 | `Q_MECH_CORE_THINKS_FOR_ECOSYSTEM` | memory-mechanisms-2026-11 | Qual mecanismo confere o que já roda na VPS antes de instalar um serviço novo? (candidato da auditoria: hook PreToolUse em docke |
 | 4.0 | `Q_MECH_DECLARED_IS_NOT_VERIFIED` | memory-mechanisms-2026-11 | Qual mecanismo cobra rotular a fonte e contar o produzido, além do resultado vazio que o bash-empty-result-guard.sh já pega? |
 | 4.0 | `Q_MECH_DOGFOOD` | memory-mechanisms-2026-11 | Qual mecanismo pega a reimplementação à mão de um comando do Onion fora da API de provider (que o pretooluse-direct-provider-a |
@@ -1275,7 +1270,7 @@
 | 14.0 | `D_PODA_INSTRUCTION_BLOAT_MEDIDA` | meta-research-lens-2026-09 | DECISAO PROPOSTA (fio proprio, GATED): medir o que do CLAUDE.md/skills/rules carrega SEMPRE vs sob demanda (InstructionsLoaded hoo |
 | 6.3 | `D_BUSCA_COMO_SDAAL_GATED` | meta-research-lens-2026-09 | DECISAO PROPOSTA (GATED): adapter de busca em .claude/utils/search/ (irmao do task-manager: WebSearch nativo default; MCP Exa/Tavi |
 
-## core — 55 item(ns)
+## core — 52 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -1287,11 +1282,8 @@
 | 13.6 | `D_SESSION_HYGIENE_TMUX_WORKTREE_1114` | forge-baton-2026-11 | Higiene das sessões na VPS: toda sessão claude longa roda em tmux nomeado; a 2ª sessão interativa no mesmo checkout abre com c |
 | 13.6 | `Q_CORE_AGENT_CARD_A2A_1_0_1118` | outside-in-primaries-2026-11 | O Agent Card do core declara o protocolo A2A atual e só os esquemas que respondem? |
 | 12.5 | `Q_PF_IDENTITY_ROLE_1123` | persona-fases-2-3-2026-11 | A resolução de identidade e papel: o usuário do chat vira pessoa pelo provedor de identidade da família, e a pessoa vira papel |
-| 12.0 | `Q_HOURLY_DIARY_1214` | hourly-diary-2026-12 | A batida da batuta consegue manter um diário de hora em hora, medido e sem vazamento, que sirva de material de treino depois? |
-| 11.2 | `D_CARD_NODE_LIVES_OUTSIDE_REPO_1216` | rito-task-manager-2026-09 | Todo card tem nó (SAC-1244): o tm.sh cria, junto com o card, um grafo por card FORA do repo, e o --node liga esse nó ao nó do r |
 | 10.0 | `Q_PF_CHAT_SESSION_BRIDGE_1124` | persona-fases-2-3-2026-11 | A ponte entre o serviço do chat e a sessão do adotante: contrato versionado e daemon na mensageria, com a instância rodando com |
 | 9.6 | `C_CARD_NODE_CRITERION_V1` | rito-task-manager-2026-09 | Critério pré-registrado do SAC-1244 (v1): abertos com nó, nós com aresta para fora, duplicados, divergência, custo por card e |
-| 9.6 | `D_TM_LOCAL_FALLBACK_ON_QUOTA_1216` | rito-task-manager-2026-09 | Teto do provider não para o trabalho (SAC-1294): recusa por COTA grava no kg local pelo quota-fallback.py (rc 0, id KG-n) e o tm. |
 | 9.6 | `Q_BATON_PHASE2_MATCH_AND_MEASURE_1112` | forge-baton-2026-11 | fase 2: casar a sessão ociosa com a fila dela (oferta, nunca ordem) e medir por um dia as horas ociosas com fila, antes e depois  |
 | 9.6 | `Q_CBV_MIGRAR_VALIDADOR_V1` | company-brain-vendor-2026-11 | Migrar o validador v1 do core (voice-conduct-check.sh/.py e o esquema em .claude/utils/company-brain/) para o validador vendorizad |
 | 8.0 | `Q_COORD_DESIGN_ONDA2_SAIDA_NOS_ADOTANTES` | coordenacao-sessoes-2026-10 | A onda 2 do design: a saída (identidade, deck e componentes mínimos locais) nos dois adotantes de gamificação, depois da onda  |
@@ -1591,15 +1583,6 @@
 | 5.1 | `Q_docker_cgroup_driver` | m2-bridge-logto-2026-07 | FIX L2: a semântica de cgroup_parent depende do cgroup driver do docker. Medido: driver = systemd (há system.slice/docker-<hash> |
 | 4.8 | `Q_signup_close_not_via_api` | m2-bridge-logto-2026-07 | DIVIDA NOMEADA: o fechamento do registro do tenant `admin` (sign_up identifiers -> []) foi feito por SQL direto, nao pela API nem  |
 | 3.6 | `Q_gated_m3` | m2-bridge-logto-2026-07 | GATED (não neste flip): RBAC MULTI-OPERADOR / plataforma admin M3 (Logto Organizations só no gatilho 1º role:consumer real) — |
-
-## door-role-parity-2026-09 — 4 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 17.0 | `D_VERSAO_DO_ADOTANTE_DERIVADA_PELO_CORE` | door-role-parity-2026-09 | a versão do adotante é a derivada do pin dele, estilo git describe --long (onion-vX.Y.Z-N-g<sha12>, N=0 no pin da release): o co |
-| 7.2 | `Q_PREDICADO_SUCESSOR` | door-role-parity-2026-09 | a paridade é cega a 'ambas as fontes erradas do mesmo modo'; o sucessor mede o CONTEÚDO da porta contra o corte (vendor-manifest |
-| 6.3 | `Q_ROLE_DUPLA_LEITURA` | door-role-parity-2026-09 | o campo role: do members.yaml é projetado como tier (graph.sh:81) E lido como corte de papel; nas portas convergem por capacidade |
-| 5.4 | `Q_DURABLE_COMMIT_DEIXA_GITIGNORE_FORA` | door-role-parity-2026-09 | o commit durável da adoção deixa .gitignore e .env.example fora: a proteção de segredo que a adoção escreve no .gitignore n |
 
 ## ops-citation-travel-2026-10 — 5 item(ns)
 
@@ -2156,6 +2139,14 @@
 | 7.5 | `Q_MA_CROSS_REPO` | company-brain-multiaudiencia-2026-10 | Aresta e corpus entre repos, agora que a superfície de escrita põe o grafo do conhecimento e o grafo técnico em repos diferente |
 | 6.0 | `Q_COORD_KGSSOT_ARESTA_ENTRE_REPOS_URL_FIXADA` | coordenacao-sessoes-2026-10 | A aresta tipada entre repos (ponta por URL e grafo de submodule): parqueada com gatilho pela decisão D_CROSS_REPO_CONTRACT_1104 d |
 | 3.0 | `Q_COORD_KGSSOT_GATILHOS_DE_CAMPO_DO_PRODUTO` | coordenacao-sessoes-2026-10 | Os gatilhos de campo do produto kg-ssot, agrupados: refutação entre verticais, prazo de qualquer tipo, o perfil B do x_event e a |
+
+## door-role-parity-2026-09 — 3 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 7.2 | `Q_PREDICADO_SUCESSOR` | door-role-parity-2026-09 | a paridade é cega a 'ambas as fontes erradas do mesmo modo'; o sucessor mede o CONTEÚDO da porta contra o corte (vendor-manifest |
+| 6.3 | `Q_ROLE_DUPLA_LEITURA` | door-role-parity-2026-09 | o campo role: do members.yaml é projetado como tier (graph.sh:81) E lido como corte de papel; nas portas convergem por capacidade |
+| 5.4 | `Q_DURABLE_COMMIT_DEIXA_GITIGNORE_FORA` | door-role-parity-2026-09 | o commit durável da adoção deixa .gitignore e .env.example fora: a proteção de segredo que a adoção escreve no .gitignore n |
 
 ## forge-cc-update-2026-10 — 2 item(ns)
 
