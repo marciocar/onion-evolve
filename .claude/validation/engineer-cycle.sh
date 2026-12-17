@@ -270,17 +270,17 @@ def common_dir(d):
     r = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], d)
     return os.path.realpath(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else None
 
-def rebind_worktree(st, raw):
-    """`begin <CARD> --worktree DIR` num ciclo aberto (KG-72): antes do pre-pr regrava a worktree, como a entrega; depois
+def rebind_check(st, raw):
+    """`begin <CARD> --worktree DIR` num ciclo aberto (KG-72): antes do pre-pr a worktree se troca, como a entrega; depois
     dele recusa, porque o HEAD que o pre-pr mediu é da worktree gravada. DIR tem de existir, ser a raiz de uma worktree
-    git e do MESMO repo (git-common-dir igual ao da gravada; sumida ela, ao do cwd). Comenta no card ANTES de gravar:
-    falhou o tm.sh, nada muda. Devolve True se trocou."""
+    git e do MESMO repo (git-common-dir igual ao da gravada; sumida ela, ao do cwd). Só mede, sem efeito: devolve o
+    caminho novo, ou None se é a mesma worktree. A troca grava em rebind_commit, depois de julgado o --target."""
     card, old = st['card'], st.get('worktree') or ''
     new = os.path.realpath(raw)
-    if old and new == os.path.realpath(old): return False
+    if old and new == os.path.realpath(old): return None
     if 'pre-pr' in st['stages']:
         raise Refuse(f'{card} já passou do pre-pr, que mediu o HEAD de {old}: a worktree não muda depois dele '
-                     f'(«engineer-cycle.sh rewind {card} pre-pr» e então «engineer-cycle.sh begin {card} --worktree {raw}»)')
+                     f'(«engineer-cycle.sh rewind {card} pre-pr» e então «engineer-cycle.sh begin {card} --worktree {new}»)')
     if not os.path.isdir(new): raise Refuse(f'--worktree {raw}: o diretório não existe (worktree mantida: {old})')
     top = git(['rev-parse', '--show-toplevel'], new)
     if top.returncode != 0 or os.path.realpath(top.stdout.strip()) != new:
@@ -290,12 +290,16 @@ def rebind_worktree(st, raw):
     if ref is None: raise Refuse(f'--worktree {raw}: sem a worktree gravada nem um repo no cwd, não medi se é o mesmo repo')
     if common_dir(new) != ref:
         raise Refuse(f'--worktree {raw}: é de outro repositório ({common_dir(new)}, não {ref}); worktree mantida: {old}')
-    r = tm(['comment.add', card, '--', f'🔀 **Ciclo /engineer:cycle — worktree trocada**: {old} → {new}. As etapas aceitas '
+    return new
+
+def rebind_commit(st, new):
+    """Grava a troca medida no rebind_check. Comenta no card ANTES de gravar: falhou o tm.sh, nada muda."""
+    card, old = st['card'], st.get('worktree') or ''
+    r = tm(['comment.add', card, '--', f'🔀 **Ciclo /engineer:cycle** — worktree trocada: {old} → {new}. As etapas aceitas '
             f'ficam; as seguintes medem a worktree nova. ({now()})'], new)
     if r.returncode != 0: raise Refuse(f'o comentário da troca de worktree falhou: {r.stderr.strip()[:200]} (nada trocado)')
     st['worktree'] = new; save(st)
     print(f'{card}: worktree trocada: {old} → {new}')
-    return True
 
 def base_ref(st=None):
     """A base do pre-pr (SAC-774), nesta ordem: CYCLE_BASE (override explícito) → origin/<target> da entrega por push →
@@ -1234,12 +1238,14 @@ def main(argv):
                                 or git(['check-ref-format', '--branch', tgt], os.getcwd()).returncode != 0):
             raise Unmeasured(f'--target {tgt!r} não é nome de branch')
         st = load(card)
-        # a worktree segue a regra da entrega: troca antes do pre-pr, recusa depois (KG-72)
-        if st and '--worktree' in opts: rebind_worktree(st, opts['--worktree'])
+        # a worktree segue a regra da entrega: troca antes do pre-pr, recusa depois (KG-72). Mede antes, grava depois de
+        # julgado o --target: o destino inválido não deixa a worktree trocada (achado 1 do refutador do KG-72)
+        rb = rebind_check(st, opts['--worktree']) if st and '--worktree' in opts else None
         # a retomada com a mesma entrega não re-julga o destino: depois do push ele já contém o HEAD (revisor do pre-pr, 3)
         if tgt is not None and not (st and (st.get('delivery'), st.get('target')) == (dlv, tgt)):
-            check_target((st or {}).get('worktree') or os.path.abspath(opts.get('--worktree') or (
+            check_target(rb or (st or {}).get('worktree') or os.path.abspath(opts.get('--worktree') or (
                 git(['rev-parse', '--show-toplevel'], os.getcwd()).stdout.strip() or os.getcwd())), tgt)
+        if rb: rebind_commit(st, rb)
         if st and dlv and (st.get('delivery') or 'pr', st.get('target')) != (dlv, tgt):
             if 'pre-pr' in st['stages']:
                 raise Unmeasured(f'{card} já passou do pre-pr com entrega {st.get("delivery") or "pr"}: a entrega não muda depois dele '

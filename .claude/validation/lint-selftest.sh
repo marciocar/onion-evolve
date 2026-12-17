@@ -76313,7 +76313,7 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     [ "${rc}" = 0 ] && grep -qF "worktree trocada: ${sb}/td → ${rti}" <<< "${o}" && grep -qF "\"worktree\": \"${rti}\"" "${sb}/st/SAC-9.json" \
       && grep -q '^comment.add SAC-9 -- .*worktree trocada' "${sb}/log" && grep -q '"refine"' "${sb}/st/SAC-9.json"; }
   _eccase "begin --worktree troca a worktree antes do pre-pr (KG-72)" \
-    "        if st and '--worktree' in opts: rebind_worktree(st, opts['--worktree'])" "        pass" _ec_k1
+    "        rb = rebind_check(st, opts['--worktree']) if st and '--worktree' in opts else None" "        rb = None" _ec_k1
   _ec_k2() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check,pre-pr "${tdh}"
     o="$(_ec "$1" begin SAC-9 --worktree "${sb}/ti" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'rewind SAC-9 pre-pr' <<< "${o}" && grep -qF "\"worktree\": \"${sb}/td\"" "${sb}/st/SAC-9.json" \
@@ -76335,6 +76335,14 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     [ "${rc}" = 1 ] && grep -qF "\"worktree\": \"${sb}/td\"" "${sb}/st/SAC-9.json"; }
   _eccase "begin --worktree com o comentário falhando não troca nada (KG-72)" \
     "    if r.returncode != 0: raise Refuse(f'o comentário da troca de worktree falhou" "    if False: raise Refuse(f'o comentário da troca de worktree falhou" _ec_k4
+  # o --target inválido na mesma chamada não deixa a worktree trocada (achado 1 do refutador do KG-72)
+  _ec_k5() { local o rc; _ec_state full "${sb}/td" collect,refine
+    o="$(_ec "$1" begin SAC-9 --worktree "${sb}/ti" --delivery push --target nao-existe 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" != 0 ] && grep -qF "\"worktree\": \"${sb}/td\"" "${sb}/st/SAC-9.json" && ! grep -q 'worktree trocada' "${sb}/log"; }
+  _eccase "begin --worktree com --target inválido não troca a worktree (KG-72)" \
+    "        rb = rebind_check(st, opts['--worktree']) if st and '--worktree' in opts else None" \
+    "        rb = rebind_check(st, opts['--worktree']) if st and '--worktree' in opts else None
+        if rb: rebind_commit(st, rb)" _ec_k5
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
