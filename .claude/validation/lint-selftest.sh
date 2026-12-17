@@ -69073,7 +69073,10 @@ _kwb_cases() {
     local envs=()
     while [ "$#" -gt 0 ] && [ "$1" != -- ]; do envs+=("$1"); shift; done
     [ "$#" -gt 0 ] && shift
-    env -u SUDO_USER -u ONION_KG_BACKUP_OWNER -u ONION_KG_BACKUP_OWNER_HOME -u ONION_KG_WRITER_ROOT -u ONION_KG_BACKUP_KEEP \
+    # --default-signal=HUP (KG-57, 2026-12-17): quem chama a bancada pode ter nascido com o HUP IGNORADO (nohup, `setsid nohup`), e
+    # o bash não arma trap para sinal ignorado na entrada. Sem isto, o caso (v) testava o ambiente de quem chamou, não o
+    # script: medido no notebook, 6 de 6 vermelhos sob nohup e 2 de 2 verdes sem ele. O caso (v2) prova que isto segura.
+    env --default-signal=HUP -u SUDO_USER -u ONION_KG_BACKUP_OWNER -u ONION_KG_BACKUP_OWNER_HOME -u ONION_KG_WRITER_ROOT -u ONION_KG_BACKUP_KEEP \
       -u KWB_TAR_FAIL -u KWB_TAR_NO_GIT -u KWB_GPG_FAIL -u KWB_GPG_NO_PACKET -u KWB_SHRED_FAIL -u KWB_ID_ROOT \
       -u KWB_GPG_HUP_PARENT \
       TMPDIR="${s}/tmp" KWB_LOG="${s}/log" KWB_REAL_TAR="${real_tar}" \
@@ -69264,6 +69267,14 @@ _kwb_cases() {
   grep -qE "^shred -u -- ${s}/tmp/" "${s}/log" || why="${why} claro-nao-triturado"
   _kwb_end hup-durante-a-cifra-nao-deixa-claro
 
+  # (v2) o mesmo HUP, com o sinal IGNORADO por quem chamou a bancada (o `nohup` de uma rodada longa): o executor o devolve
+  #      ao padrão, e o script segue saindo 129 sem deixar claro (KG-57)
+  _kwb_new; ( trap '' HUP; _kwb_run KWB_GPG_HUP_PARENT=1 --; echo "${rc}" > "${s}/rc.v2" ); rc="$(cat "${s}/rc.v2")"; rm -f "${s}/rc.v2"
+  [ "${rc}" -eq 129 ] || why="${why} rc=${rc}"
+  _kwb_empty "${s}/dest" || why="${why} sobrou-no-destino"
+  _kwb_empty "${s}/tmp" || why="${why} claro-sobrou"
+  _kwb_end hup-herdado-ignorado-ainda-sai-129
+
   # (w) relógio para trás: 14 diários com carimbo no futuro; o recém-nascido ordena como o mais antigo e tem de ficar
   _kwb_new; mkdir -m 700 "${s}/dest"
   for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14; do _kwb_plant "onion-chat-kg-daily-209901${i}-000000.tar.gz.gpg"; done
@@ -69285,15 +69296,15 @@ run_kg_writer_backup_selftests() {
   _kwb_doubles "${bin}"; mkdir "${d}/base"
   # ── os casos sobre o script de verdade ──
   o="$(_kwb_cases "${wr}" "${d}/base" "${bin}" 2>&1)"
-  local cases="feliz-gpg-600-destino-700-sem-claro tar-sem-git-head-recusa gpg-falha-nada-no-destino-claro-triturado gpg-sem-pacote-apagado retencao-16-ficam-14-rotulados-intactos zero-diarios-nao-falha rotulo-invalido-recusa-antes-de-escrever dono-nao-derivavel-recusa root-com-sudo-user-escreve-como-o-dono symlink-no-destino-nao-alcanca-fora destino-symlink-recusa shred-falha-claro-removido-com-aviso raiz-de-dados-symlink-recusa destinatarios-vazio-ou-opcao-recusa tar-falha-nada-no-destino rotulo-pre-sem-retencao raiz-vazia-backup-vazio-sai-0 area-sem-git-recusa hup-durante-a-cifra-nao-deixa-claro relogio-para-tras-recem-nascido-fica"
+  local cases="feliz-gpg-600-destino-700-sem-claro tar-sem-git-head-recusa gpg-falha-nada-no-destino-claro-triturado gpg-sem-pacote-apagado retencao-16-ficam-14-rotulados-intactos zero-diarios-nao-falha rotulo-invalido-recusa-antes-de-escrever dono-nao-derivavel-recusa root-com-sudo-user-escreve-como-o-dono symlink-no-destino-nao-alcanca-fora destino-symlink-recusa shred-falha-claro-removido-com-aviso raiz-de-dados-symlink-recusa destinatarios-vazio-ou-opcao-recusa tar-falha-nada-no-destino rotulo-pre-sem-retencao raiz-vazia-backup-vazio-sai-0 area-sem-git-recusa hup-durante-a-cifra-nao-deixa-claro hup-herdado-ignorado-ainda-sai-129 relogio-para-tras-recem-nascido-fica"
   local baseline=1
   for c in ${cases}; do
     if grep -qx "OK ${c}" <<< "${o}"; then record_pass "kg-writer-backup: ${c}"
     else baseline=0; record_fail "kg-writer-backup: ${c}" "$(grep -E "^FAIL ${c}( |\$)" <<< "${o}" | head -1 | cut -c1-200) $(grep -vE '^(OK|FAIL) ' <<< "${o}" | head -2 | tr '\n' '|' | cut -c1-200)"; fi
   done
   n="$(grep -cE '^(OK|FAIL) ' <<< "${o}" || true)"
-  if [ "${n}" = 20 ]; then record_pass "kg-writer-backup: a bancada emitiu os 20 casos, nem mais nem menos"
-  else baseline=0; record_fail "kg-writer-backup: contagem de casos" "esperava 20, vieram ${n}"; fi
+  if [ "${n}" = 21 ]; then record_pass "kg-writer-backup: a bancada emitiu os 21 casos, nem mais nem menos"
+  else baseline=0; record_fail "kg-writer-backup: contagem de casos" "esperava 21, vieram ${n}"; fi
   # ── (m) um mutante por garantia central: âncora@@troca@@caso que tem de reprovar ──
   local m from to want rest mo
   while IFS= read -r m; do
