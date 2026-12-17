@@ -62,6 +62,9 @@ rec	    if not summed == rec["total"] == rec["log_total"]:	    if not summed == 
 rec	    if not summed == rec["total"] == rec["log_total"]:	    if not rec["total"] == rec["log_total"]:	conta-familia
 rec	    if len(rec["skips"]) != rec["total"][2]:	    if False:	pulado-sem-nome
 rec	    if extra:	    if False:	pulado-fora
+rec	    if any(not p.strip() for p in allow):	    if False:	lista-prefixo-vazio
+rec	    if not HEX40.fullmatch(rec["commit"]):	    if False:	commit-curto
+rec	        if key[1] == commit or git("merge-base", "--is-ancestor", key[1], commit).returncode != 0:	        if key[1] == commit or git("cat-file", "-e", key[1]).returncode != 0:	referencia-irma
 rec	        if rec["scripts"].get(p) != blob_sha(rec["commit"], p):	        if False:	script
 rec	    if now - end > dt.timedelta(hours=MAX_AGE_H):	    if False:	velho
 rec	    if start > end or end > now + dt.timedelta(minutes=FUTURE_MIN):	    if False:	futuro
@@ -157,9 +160,15 @@ if on aceito; then
   else bad "(aceito)" "rc=${rc} mark=$(cat "${MARK}" 2>&1) ${o}"; fi
 fi
 # ── o import recusa ──
-if on byte; then sed 's/"machine": "notebook"/"machine": "notebooK"/' "${W}/good.json" > "${W}/x.json"; refuse byte 1 "foi alterado no caminho" "um byte trocado"; fi
+if on byte; then sed 's/"machine": "notebook"/"machine": "notebooK"/' "${W}/good.json" > "${W}/x.json"; refuse byte 1 "o hash dele não bate" "um byte trocado"; fi
 if on cortado; then head -c 400 "${W}/good.json" > "${W}/x.json"; refuse cortado 1 "não é JSON" "recibo cortado"; fi
 edit arvore 1 "a árvore do recibo não é a do commit" "árvore de outro commit" 'r["tree"] = "1" * 40'
+edit commit-curto 1 "não é um sha inteiro" "commit que não é o sha inteiro (HEAD)" 'r["commit"] = "HEAD"'
+if on lista-prefixo-vazio; then
+  cp "${R}/ops/testing/preflight-receipt-skips.tsv" "${W}/skips.bak"; printf '\tqualquer pulado\n' >> "${R}/ops/testing/preflight-receipt-skips.tsv"
+  cp "${W}/good.json" "${W}/x.json"; refuse lista-prefixo-vazio 2 "prefixo vazio" "linha da lista de pulados com prefixo vazio ⇒ não medi"
+  cp "${W}/skips.bak" "${R}/ops/testing/preflight-receipt-skips.tsv"
+fi
 edit commit-ausente 2 "não tenho o commit" "commit que não existe aqui" 'r["commit"] = "2" * 40'
 edit rc 1 "a bancada saiu rc 1" "rc diferente de 0" 'r["rc"] = 1'
 edit vermelho 1 "há vermelho" "vermelho com 3 repetições verdes registradas não salva" 'r["reds"] = ["beta: (x)"]; r["red_repeats"] = [{"families": ["beta"], "total": [4, 0, 0]}] * 3'
@@ -183,20 +192,32 @@ if on referencia-ci; then
   rm -f "${CFG}/touched"; cp "${W}/good.json" "${W}/x.json"
   refuse referencia-ci 2 "CI da main" "sem recibo anterior, a queda contra o CI da main é «não medi»" --reference-tsv "${W}/ci.tsv" --reference-commit "${C1}"
 fi
-if on queda-intocada || on queda-tocada || on queda-mapa-total || on referencia-recibo; then
+if on queda-intocada || on queda-tocada || on queda-mapa-total || on referencia-recibo || on referencia-irma; then
+  # a referência é o recibo aceito do ANCESTRAL: o de C1 (o bom), com alfa trocado, julga o recibo de C2, filho dele
   g commit -q --allow-empty -m dois; C2="$(g rev-parse HEAD)"; pf --artifacts "${W}/a2" >/dev/null; em "${C2}" "${W}/a2" "${W}/r2.json" >/dev/null 2>&1
-  prev() { fresh; rcpt import "${W}/r2.json" >/dev/null; python3 -I - "${XDG_STATE_HOME}/onion/preflight-receipts" "$1" <<'PY'
+  prev() { fresh; rcpt import "${W}/good.json" >/dev/null; python3 -I - "${XDG_STATE_HOME}/onion/preflight-receipts" "$1" <<'PY'
 import glob, json, sys
 p = glob.glob(sys.argv[1] + "/*.json")[0]; d = json.load(open(p)); d["receipt"]["families"]["alfa"][0] = int(sys.argv[2]); json.dump(d, open(p, "w"))
 PY
     rm -f "${MARK}"; }
-  if on referencia-recibo; then prev 4; o="$(rcpt import "${W}/good.json")"; rc=$?
-    if [ "${rc}" = 0 ] && grep -q "referência: recibo aceito ${C2:0:12}" <<< "${o}"; then ok "(referencia-recibo) o último recibo aceito vale como referência"; else bad "(referencia-recibo)" "rc=${rc} ${o}"; fi; fi
-  if on queda-intocada; then rm -f "${CFG}/touched"; prev 6; o="$(rcpt import "${W}/good.json")"; rc=$?
+  if on referencia-recibo; then prev 4; o="$(rcpt import "${W}/r2.json")"; rc=$?
+    if [ "${rc}" = 0 ] && grep -q "referência: recibo aceito ${C1:0:12}" <<< "${o}"; then ok "(referencia-recibo) o recibo aceito do ancestral vale como referência"; else bad "(referencia-recibo)" "rc=${rc} ${o}"; fi; fi
+  if on referencia-irma; then rm -f "${CFG}/touched"; prev 6
+    # uma IRMÃ (C3, filha de C1 como C2) com recibo guardado mais novo e alfa 4 não pode virar a régua e esconder a queda 6→4
+    C3="$(g commit-tree "${C1}^{tree}" -p "${C1}" -m tres)"
+    python3 -I - "${XDG_STATE_HOME}/onion/preflight-receipts" "${C3}" <<'PY'
+import glob, json, sys
+d = json.load(open(glob.glob(sys.argv[1] + "/*.json")[0])); d["receipt"]["commit"] = sys.argv[2]
+d["receipt"]["families"]["alfa"][0] = 4; d["receipt"]["end"] = "2999-01-01T00:00:00Z"
+json.dump(d, open(sys.argv[1] + "/" + sys.argv[2] + "-irma.json", "w"))
+PY
+    o="$(rcpt import "${W}/r2.json")"; rc=$?
+    if [ "${rc}" = 2 ] && grep -q 'perdeu casos.*alfa 6→4' <<< "${o}" && [ ! -e "${MARK}" ]; then ok "(referencia-irma) recibo de irmã mais novo não vira referência: a queda contra o ancestral segue rc 2"; else bad "(referencia-irma)" "rc=${rc} ${o}"; fi; fi
+  if on queda-intocada; then rm -f "${CFG}/touched"; prev 6; o="$(rcpt import "${W}/r2.json")"; rc=$?
     if [ "${rc}" = 2 ] && grep -q 'perdeu casos.*alfa 6→4' <<< "${o}" && [ ! -e "${MARK}" ]; then ok "(queda-intocada) família intocada que perde casos ⇒ rc 2, sem carimbo"; else bad "(queda-intocada)" "rc=${rc} ${o}"; fi; fi
-  if on queda-tocada; then echo "alfa,outra" > "${CFG}/touched"; prev 6; o="$(rcpt import "${W}/good.json")"; rc=$?; rm -f "${CFG}/touched"
+  if on queda-tocada; then echo "alfa,outra" > "${CFG}/touched"; prev 6; o="$(rcpt import "${W}/r2.json")"; rc=$?; rm -f "${CFG}/touched"
     if [ "${rc}" = 0 ] && grep -q 'aviso: família tocada pelo diff perdeu casos: alfa 6→4' <<< "${o}"; then ok "(queda-tocada) família tocada que perde casos ⇒ aceita com aviso"; else bad "(queda-tocada)" "rc=${rc} ${o}"; fi; fi
-  if on queda-mapa-total; then echo ALL > "${CFG}/touched"; prev 6; o="$(rcpt import "${W}/good.json")"; rc=$?; rm -f "${CFG}/touched"
+  if on queda-mapa-total; then echo ALL > "${CFG}/touched"; prev 6; o="$(rcpt import "${W}/r2.json")"; rc=$?; rm -f "${CFG}/touched"
     if [ "${rc}" = 2 ] && grep -q 'perdeu casos.*alfa 6→4' <<< "${o}" && [ ! -e "${MARK}" ]; then ok "(queda-mapa-total) o mapa que não decide (ALL) não rebaixa a queda a aviso"; else bad "(queda-mapa-total)" "rc=${rc} ${o}"; fi; fi
   g reset -q --hard "${C1}"
 fi
