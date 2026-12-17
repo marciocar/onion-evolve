@@ -7,7 +7,8 @@
 #   por árvore: basta levar a linha com a prova de que a rodada aconteceu, inteira, naquele commit.
 #
 # O QUE ELE NÃO É: proteção contra forja. Quem escreve o JSON pode mentir, e o hash do próprio recibo só pega corrupção
-#   no caminho. O recibo evita repetir trabalho entre sessões que se confiam; o CI segue sendo o juiz do merge.
+#   no caminho. O recibo evita repetir trabalho entre sessões que se confiam; o CI segue sendo o juiz do merge. O carimbo
+#   importado libera o --stamped (o atalho do pr-finalize e a passada do pre-pr/pr), nunca o CI.
 #
 # USO
 #   1. na máquina que roda, com o checkout LIMPO no commit:
@@ -17,12 +18,14 @@
 #   2. na máquina que aproveita:
 #        preflight-receipt.sh import <json> [--reference-tsv <report.tsv do CI da main> --reference-commit <sha>]
 #
-# O IMPORT RECUSA (rc 1, com a causa): recibo alterado; commit e árvore que não batem; rc ≠ 0; qualquer vermelho; rodada
+# O IMPORT RECUSA (rc 1, com a causa): recibo corrompido no caminho (o hash não bate; quem refaz o hash passa); commit e árvore que não batem; rc ≠ 0; qualquer vermelho; rodada
 #   que não é a completa do commit (as famílias têm de ser exatamente as do `lint-selftest.sh --list` DAQUELE commit);
 #   conta que não fecha (famílias = TOTAL = sumário do log); scripts que não são os do commit; disco sujo na rodada;
 #   pulado fora de preflight-receipt-skips.tsv; recibo com mais de 24 h ou do futuro; sem quem pediu e quem leu.
-#   NÃO MEDIU (rc 2): não tenho o commit; o --list falhou; família que o diff não tocou perdeu casos contra a referência.
-#   Referência = o último recibo aceito cujo commit existe aqui; na falta, o TSV do CI que o chamador der; sem nenhum,
+#   NÃO MEDIU (rc 2): não tenho o commit; o --list falhou; a lista de pulados tem prefixo vazio; família que o diff não
+#   tocou perdeu casos contra a referência.
+#   Referência = o recibo aceito do ANCESTRAL mais próximo do commit (irmã não vale: o mapa mede o diff desde o ponto de
+#   fork e não veria o que mudou do lado dela); na falta, o TSV do CI que o chamador der; sem nenhum,
 #   diz «sem referência» e segue. Família TOCADA que perde casos sai como aviso: cortar caso pode ser o próprio diff.
 #   Versão de ferramenta diferente da daqui é aviso.
 #   rc 0: acrescenta a linha ao onion-preflight-ok e guarda o recibo, modo 600, fora do repo.
@@ -212,7 +215,8 @@ def store_dir():
 
 
 def previous(commit):
-    """O último recibo aceito, de outro commit que exista aqui."""
+    """O recibo aceito do ancestral mais próximo do commit (KG-36, achado 1 da passada isolada): com qualquer commit, a
+    régua mudava com a ordem de import, e uma irmã mais nova escondia a queda que o ancestral mostrava."""
     best = None
     try:
         names = sorted(os.listdir(store_dir()))
@@ -228,7 +232,10 @@ def previous(commit):
         except (OSError, ValueError, KeyError, TypeError):
             print(f"recibo: aviso: guardado ilegível, ignorado: {n}", file=sys.stderr)
             continue
-        if key[1] != commit and git("cat-file", "-e", f"{key[1]}^{{commit}}").returncode == 0 and (best is None or key[0] > best[0]):
+        if key[1] == commit or git("merge-base", "--is-ancestor", key[1], commit).returncode != 0:
+            continue
+        if best is None or (best[1] != key[1] and git("merge-base", "--is-ancestor", best[1], key[1]).returncode == 0) \
+                or (git("merge-base", "--is-ancestor", key[1], best[1]).returncode != 0 and key[0] > best[0]):
             best = key
     return best and ("recibo aceito", best[1], best[2])
 
@@ -253,7 +260,7 @@ def imports(a):
     if not isinstance(rec, dict) or rec.get("schema") != SCHEMA:
         raise Refused(f"esquema desconhecido: {rec.get('schema') if isinstance(rec, dict) else type(rec).__name__}")
     if rec.get("receipt_sha256") != seal(rec):
-        raise Refused("o recibo foi alterado no caminho: o hash dele não bate")
+        raise Refused("o recibo chegou corrompido: o hash dele não bate (o hash pega corrupção no caminho, não forja)")
     need = {"commit": str, "tree": str, "requested_by": str, "read_by": str, "complete": bool, "rc": int, "families": dict, "total": list,
             "log_total": list, "reds": list, "skips": list, "scripts": dict, "start": str, "end": str, "state": str, "versions": dict, "selected": str}
     for k, t in need.items():
@@ -292,6 +299,8 @@ def imports(a):
     if len(rec["skips"]) != rec["total"][2]:
         raise Refused(f"{rec['total'][2]} pulados na conta e {len(rec['skips'])} nomeados")
     allow = [x.split("\t")[0] for x in read(os.path.join(SELF_DIR, "preflight-receipt-skips.tsv")).decode().splitlines() if x.strip() and not x.startswith("#")]
+    if any(not p.strip() for p in allow):
+        raise Unmeasured("a lista de pulados tem linha com prefixo vazio, que aceitaria qualquer pulado")
     extra = [s for s in rec["skips"] if not any(s.startswith(p) for p in allow)]
     if extra:
         raise Refused(f"pulado fora da lista aceita: {'; '.join(extra)[:300]}")
