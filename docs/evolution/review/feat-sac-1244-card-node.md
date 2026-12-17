@@ -3,7 +3,7 @@ branch: feat/sac-1244-card-node
 pr: pendente
 date: 2026-12-17
 reviewed_diff_sha256: pendente
-reviewed_head: 291bcf1cd
+reviewed_head: 75d2e5efa
 findings_total: 7
 findings_real: 7
 findings_blocking: 0
@@ -45,6 +45,8 @@ Passada isolada do core sobre `291bcf1cd`: APPROVED, nenhum bloqueante.
   nada se grava fora do armazém) e o mutante que tira o `CARD_RE.match(key)` do create, a única barreira contra gravar fora.
 
 Depois da revisão entraram só o texto e o caso `evil`; nenhuma linha de lógica mudou.
+
+Delta 291bcf1cd..75d2e5efa conferido pelo core por leitura (comentário, README e um caso de bancada, sem lógica de produção); a passada isolada leu 291bcf1cd.
 
 ## Mutantes
 
